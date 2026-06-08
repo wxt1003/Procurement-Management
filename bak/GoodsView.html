@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>EquiDebt ERP - Goods Management</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .status-debt-red { border-left: 3px solid #be123c; }
+        .status-credit-blue { border-left: 3px solid #0369a1; }
+        .status-success-emerald { border-left: 3px solid #047857; }
+        
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #cbd5e1; }
+    </style>
+<script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                "secondary-fixed": "#d3e4fe",
+                "text-body": "#334155",
+                "error-container": "#ffdad6",
+                "tertiary-fixed-dim": "#ffb691",
+                "secondary-container": "#d0e1fb",
+                "primary": "#00236f",
+                "on-surface": "#1a1b21",
+                "tertiary-fixed": "#ffdbcb",
+                "surface-container": "#eeedf4",
+                "tertiary-container": "#6e2c00",
+                "surface-container-highest": "#e3e1e9",
+                "border-subtle": "#e2e8f0",
+                "primary-container": "#1e3a8a",
+                "surface-bright": "#faf8ff",
+                "outline-variant": "#c5c5d3",
+                "surface": "#faf8ff",
+                "on-secondary-fixed-variant": "#38485d",
+                "on-secondary-fixed": "#0b1c30",
+                "on-secondary": "#ffffff",
+                "on-surface-variant": "#444651",
+                "outline": "#757682",
+                "on-background": "#1a1b21",
+                "on-primary-fixed-variant": "#264191",
+                "surface-container-low": "#f4f3fa",
+                "surface-container-high": "#e9e7ef",
+                "credit-blue": "#0369a1",
+                "surface-tint": "#4059aa",
+                "surface-variant": "#e3e1e9",
+                "primary-fixed-dim": "#b6c4ff",
+                "text-heading": "#0f172a",
+                "on-tertiary-fixed": "#341100",
+                "inverse-on-surface": "#f1f0f7",
+                "debt-red": "#be123c",
+                "on-error": "#ffffff",
+                "on-tertiary": "#ffffff",
+                "surface-muted": "#f8fafc",
+                "surface-dim": "#dad9e1",
+                "tertiary": "#4b1c00",
+                "success-emerald": "#047857",
+                "secondary": "#505f76",
+                "inverse-surface": "#2f3036",
+                "inverse-primary": "#b6c4ff",
+                "secondary-fixed-dim": "#b7c8e1",
+                "error": "#ba1a1a",
+                "on-tertiary-fixed-variant": "#773205",
+                "on-tertiary-container": "#f39461",
+                "on-error-container": "#93000a",
+                "on-secondary-container": "#54647a",
+                "warning-amber": "#b45309",
+                "surface-container-lowest": "#ffffff",
+                "on-primary": "#ffffff",
+                "background": "#faf8ff",
+                "on-primary-fixed": "#00164e",
+                "on-primary-container": "#90a8ff",
+                "primary-fixed": "#dce1ff"
+              },
+              "borderRadius": {
+                "DEFAULT": "0.125rem",
+                "lg": "0.25rem",
+                "xl": "0.5rem",
+                "full": "0.75rem"
+              },
+              "spacing": {
+                "toolbar-gap": "8px",
+                "kpi-gap": "24px",
+                "table-cell-padding": "10px 12px",
+                "container-padding": "16px",
+                "unit": "4px"
+              },
+              "fontFamily": {
+                "body-lg": ["Hanken Grotesk"],
+                "label-md": ["JetBrains Mono"],
+                "headline-md": ["Hanken Grotesk"],
+                "label-sm": ["Hanken Grotesk"],
+                "headline-lg": ["Hanken Grotesk"],
+                "body-md": ["Hanken Grotesk"]
+              },
+              "fontSize": {
+                "body-lg": ["15px", {"lineHeight": "22px", "fontWeight": "600"}],
+                "label-md": ["12px", {"lineHeight": "16px", "fontWeight": "500"}],
+                "headline-md": ["18px", {"lineHeight": "24px", "fontWeight": "600"}],
+                "label-sm": ["11px", {"lineHeight": "14px", "fontWeight": "500"}],
+                "headline-lg": ["24px", {"lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+                "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}]
+              }
+            }
+          }
+        }
+    </script>
+</head>
+<body class="bg-background text-text-body font-body-md antialiased overflow-x-hidden">
+<!-- SideNavBar (Authority: JSON & Strategy) -->
+<aside class="fixed left-0 top-0 h-full flex flex-col py-6 px-4 z-40 bg-primary dark:bg-on-surface shadow-md w-64 transition-all duration-200 ease-in-out">
+<div class="mb-10 flex items-center gap-3 px-2">
+<div class="w-10 h-10 bg-on-primary-fixed-variant rounded-lg flex items-center justify-center overflow-hidden">
+<img alt="Organization Logo" class="w-8 h-8" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC26sTv2bWJXyAdesKHTc7fJ00EY5gDjuZ46fv7Wjwbgs19zQthIDLkYzMxixAx4nEK-wpPUckeg_3nxj6rFgLj_7u9oD2bwiKJndewVYiqUbvCjX8-kyxUVXC05dQlYUEycxok_EqiwzVTEb_O7auMfOz0keEIQyH61YbLasut__g5_gK7UH4986lPfhqFGqWkniY6bd88dWeJUKPTxYVFnfY0EdhrefredbdcDQNMAcmJwIm3_9Nx7Vr_mGpV0lX2-pIcBW5HVh0"/>
+</div>
+<div>
+<h1 class="text-headline-md font-headline-md text-on-primary leading-tight">Global Finance</h1>
+<p class="text-label-sm font-label-sm text-on-primary/60 uppercase tracking-wider">Debt Management Div</p>
+</div>
+</div>
+<nav class="flex-1 space-y-1">
+<a class="flex items-center gap-3 px-3 py-2.5 text-on-primary/70 hover:text-on-primary hover:bg-on-primary-fixed-variant/20 rounded-lg transition-all font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined">dashboard</span>
+                Dashboard
+            </a>
+<a class="flex items-center gap-3 px-3 py-2.5 bg-primary-container text-on-primary-container rounded-lg transition-all font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined">payments</span>
+                Accounts
+            </a>
+<a class="flex items-center gap-3 px-3 py-2.5 text-on-primary/70 hover:text-on-primary hover:bg-on-primary-fixed-variant/20 rounded-lg transition-all font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined">account_balance_wallet</span>
+                Collections
+            </a>
+<a class="flex items-center gap-3 px-3 py-2.5 text-on-primary/70 hover:text-on-primary hover:bg-on-primary-fixed-variant/20 rounded-lg transition-all font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined">analytics</span>
+                Reports
+            </a>
+<a class="flex items-center gap-3 px-3 py-2.5 text-on-primary/70 hover:text-on-primary hover:bg-on-primary-fixed-variant/20 rounded-lg transition-all font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined">history</span>
+                Audit Trail
+            </a>
+<a class="flex items-center gap-3 px-3 py-2.5 text-on-primary/70 hover:text-on-primary hover:bg-on-primary-fixed-variant/20 rounded-lg transition-all font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined">domain</span>
+                Entities
+            </a>
+</nav>
+<div class="mt-auto space-y-1 border-t border-on-primary/10 pt-6">
+<a class="flex items-center gap-3 px-3 py-2.5 text-on-primary/70 hover:text-on-primary hover:bg-on-primary-fixed-variant/20 rounded-lg transition-all font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined">support_agent</span>
+                Support
+            </a>
+<a class="flex items-center gap-3 px-3 py-2.5 text-on-primary/70 hover:text-on-primary hover:bg-on-primary-fixed-variant/20 rounded-lg transition-all font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined">logout</span>
+                Logout
+            </a>
+</div>
+</aside>
+<!-- Main Content Canvas -->
+<main class="ml-64 min-h-screen">
+<!-- TopAppBar -->
+<header class="flex justify-between items-center h-[48px] px-container-padding w-full z-50 bg-surface-muted border-b border-border-subtle sticky top-0">
+<div class="flex items-center gap-4">
+<span class="text-headline-md font-headline-lg text-primary">EquiDebt ERP</span>
+<div class="h-6 w-px bg-outline-variant mx-2"></div>
+<div class="flex items-center gap-6">
+<span class="text-body-md font-body-md text-primary dark:text-inverse-primary font-bold border-b-2 border-primary cursor-pointer h-[48px] flex items-center">Inventory Management</span>
+<span class="text-body-md font-body-md text-secondary hover:bg-surface-container transition-colors cursor-pointer px-2 h-[48px] flex items-center">Warehouse Logistics</span>
+</div>
+</div>
+<div class="flex items-center gap-toolbar-gap">
+<div class="relative">
+<span class="absolute left-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-outline text-[18px]">search</span>
+<input class="h-9 w-64 bg-surface-container-low border border-border-subtle rounded-lg pl-9 pr-4 text-body-md focus:outline-none focus:ring-2 focus:ring-primary/15 focus:border-primary transition-all" placeholder="Global search..." type="text"/>
+</div>
+<button class="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-surface-container transition-colors text-secondary">
+<span class="material-symbols-outlined">notifications</span>
+</button>
+<button class="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-surface-container transition-colors text-secondary">
+<span class="material-symbols-outlined">settings</span>
+</button>
+<button class="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-surface-container transition-colors text-secondary">
+<span class="material-symbols-outlined">help</span>
+</button>
+<div class="w-8 h-8 rounded-full bg-primary-fixed overflow-hidden ml-2 cursor-pointer border border-border-subtle">
+<img alt="User profile" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCLJsPwysn7HBIYDSZk-OkfwZSBv-1TtFegChRkzqjy11ukyYjE3hvi28k003J0Xyq2LVVYJsg-l_nc3YkdIwEgOuuCGGPuA90GFA0IE6hPzw11Qc6pB7mUdllG1r4dJLzPpQEfucn-b0FMwGT7GZKb2kWOiI9PMHzO0C8hqFBREi62Mw5YEbxzTqGHYPE_HX1BE1IFaSuc8GLshiOXBo9V_Y36orx28NcEM2D3pRGNE-UyOoEF_lcP2gsRst2jEgtfsgwbGfvIuIk"/>
+</div>
+</div>
+</header>
+<div class="p-container-padding space-y-6">
+<!-- Dashboard Top Section: KPI Grid & Action Card -->
+<div class="grid grid-cols-12 gap-kpi-gap">
+<!-- KPI 2x2 Grid -->
+<div class="col-span-8 grid grid-cols-2 gap-4">
+<div class="p-5 bg-surface-muted rounded-xl border border-border-subtle flex flex-col justify-between min-h-[140px]">
+<div class="flex items-center justify-between">
+<span class="text-label-sm font-label-sm text-secondary uppercase tracking-widest">Total Goods Value</span>
+<span class="material-symbols-outlined text-primary">inventory_2</span>
+</div>
+<div>
+<div class="text-headline-lg font-headline-lg text-text-heading">$4,289,500</div>
+<div class="flex items-center gap-1 mt-1 text-success-emerald font-label-md text-label-md">
+<span class="material-symbols-outlined text-sm">trending_up</span>
+<span>+12.5% vs last month</span>
+</div>
+</div>
+</div>
+<div class="p-5 bg-surface-muted rounded-xl border border-border-subtle flex flex-col justify-between min-h-[140px]">
+<div class="flex items-center justify-between">
+<span class="text-label-sm font-label-sm text-secondary uppercase tracking-widest">Outstanding Debts</span>
+<span class="material-symbols-outlined text-debt-red">account_balance</span>
+</div>
+<div>
+<div class="text-headline-lg font-headline-lg text-debt-red">$842,100</div>
+<div class="flex items-center gap-1 mt-1 text-debt-red font-label-md text-label-md">
+<span class="material-symbols-outlined text-sm">warning</span>
+<span>18 accounts critical</span>
+</div>
+</div>
+</div>
+<div class="p-5 bg-surface-muted rounded-xl border border-border-subtle flex flex-col justify-between min-h-[140px]">
+<div class="flex items-center justify-between">
+<span class="text-label-sm font-label-sm text-secondary uppercase tracking-widest">Active Contracts</span>
+<span class="material-symbols-outlined text-credit-blue">description</span>
+</div>
+<div>
+<div class="text-headline-lg font-headline-lg text-text-heading">156</div>
+<div class="flex items-center gap-1 mt-1 text-secondary font-label-md text-label-md">
+<span>24 pending renewal</span>
+</div>
+</div>
+</div>
+<div class="p-5 bg-surface-muted rounded-xl border border-border-subtle flex flex-col justify-between min-h-[140px]">
+<div class="flex items-center justify-between">
+<span class="text-label-sm font-label-sm text-secondary uppercase tracking-widest">Stock Health Index</span>
+<span class="material-symbols-outlined text-warning-amber">analytics</span>
+</div>
+<div>
+<div class="text-headline-lg font-headline-lg text-text-heading">94.2%</div>
+<div class="flex items-center gap-1 mt-1 text-success-emerald font-label-md text-label-md">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Optimized</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Action Card (Top Right) -->
+<div class="col-span-4 bg-primary text-on-primary rounded-xl p-6 flex flex-col justify-between shadow-lg relative overflow-hidden group">
+<div class="relative z-10">
+<h2 class="text-headline-md font-headline-md mb-2">Quick Management</h2>
+<p class="text-body-md font-body-md text-on-primary/80 mb-6">Execute primary logistics actions and export compliance reports.</p>
+</div>
+<div class="space-y-3 relative z-10">
+<button class="w-full bg-on-primary text-primary font-body-lg py-3 rounded-lg flex items-center justify-center gap-2 hover:bg-primary-fixed transition-colors">
+<span class="material-symbols-outlined">add_box</span>
+                            Add New Goods
+                        </button>
+<div class="grid grid-cols-2 gap-3">
+<button class="bg-on-primary/10 border border-on-primary/20 text-on-primary font-body-md py-2.5 rounded-lg flex items-center justify-center gap-2 hover:bg-on-primary/20 transition-colors">
+<span class="material-symbols-outlined text-[20px]">upload</span>
+                                Import
+                            </button>
+<button class="bg-on-primary/10 border border-on-primary/20 text-on-primary font-body-md py-2.5 rounded-lg flex items-center justify-center gap-2 hover:bg-on-primary/20 transition-colors">
+<span class="material-symbols-outlined text-[20px]">download</span>
+                                Export
+                            </button>
+</div>
+</div>
+<!-- Decorative background element -->
+<div class="absolute -right-12 -top-12 w-48 h-48 bg-on-primary/5 rounded-full blur-3xl group-hover:scale-125 transition-transform duration-700"></div>
+</div>
+</div>
+<!-- Horizontal Filter Bar -->
+<div class="flex items-center gap-4 py-4 px-6 bg-surface-container-lowest rounded-xl border border-border-subtle shadow-sm">
+<div class="flex-1 flex items-center gap-3">
+<div class="flex items-center gap-2 px-3 py-1.5 bg-surface-muted border border-border-subtle rounded-lg">
+<span class="material-symbols-outlined text-outline text-[18px]">filter_list</span>
+<span class="text-label-md font-label-md text-secondary">Filters:</span>
+</div>
+<select class="h-9 bg-surface-muted border border-border-subtle rounded-lg px-3 text-body-md focus:ring-2 focus:ring-primary/15 focus:border-primary">
+<option>All Goods</option>
+<option>Raw Materials</option>
+<option>Finished Products</option>
+</select>
+<select class="h-9 bg-surface-muted border border-border-subtle rounded-lg px-3 text-body-md focus:ring-2 focus:ring-primary/15 focus:border-primary">
+<option>Payment Status: All</option>
+<option>Settled</option>
+<option>In Debt</option>
+</select>
+<select class="h-9 bg-surface-muted border border-border-subtle rounded-lg px-3 text-body-md focus:ring-2 focus:ring-primary/15 focus:border-primary">
+<option>Warehouse A</option>
+<option>Warehouse B</option>
+<option>In Transit</option>
+</select>
+</div>
+<div class="flex items-center gap-2">
+<button class="h-9 px-4 text-primary font-body-md border border-primary/20 rounded-lg hover:bg-primary/5 transition-colors">Reset</button>
+<button class="h-9 px-6 bg-primary text-on-primary font-body-md rounded-lg shadow-sm hover:shadow transition-shadow">Apply Filters</button>
+</div>
+</div>
+<!-- Data Table Container -->
+<div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-sm overflow-hidden">
+<div class="px-6 py-4 border-b border-border-subtle flex justify-between items-center">
+<h3 class="text-headline-md font-headline-md text-text-heading">Inventory &amp; Account Ledgers</h3>
+<div class="flex items-center gap-2">
+<span class="text-label-md font-label-md text-secondary">Showing 24 of 1,248 entries</span>
+</div>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead class="bg-surface-muted text-label-md font-label-md text-secondary border-b border-border-subtle uppercase tracking-wider">
+<tr>
+<th class="px-6 py-3 font-medium">SKU / Good ID</th>
+<th class="px-6 py-3 font-medium">Product Category</th>
+<th class="px-6 py-3 font-medium">Entity Status</th>
+<th class="px-6 py-3 font-medium">Balance Status</th>
+<th class="px-6 py-3 font-medium text-right">Value (USD)</th>
+<th class="px-6 py-3 font-medium">Actions</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-border-subtle text-body-md">
+<!-- Row 1: Individual / Debt -->
+<tr class="hover:bg-surface-muted transition-colors status-debt-red">
+<td class="px-6 py-table-cell-padding">
+<div class="font-body-lg text-text-heading">#PRD-88219</div>
+<div class="text-label-sm text-secondary">Titanium Alloy Grade 5</div>
+</td>
+<td class="px-6 py-table-cell-padding">
+<span class="px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-label-sm font-label-sm">Retail</span>
+</td>
+<td class="px-6 py-table-cell-padding">
+<div class="flex items-center gap-2">
+<div class="w-1.5 h-1.5 rounded-full bg-success-emerald"></div>
+<span class="text-success-emerald font-body-md">Individual</span>
+</div>
+</td>
+<td class="px-6 py-table-cell-padding">
+<span class="px-2.5 py-1 rounded bg-error-container text-debt-red text-label-sm font-label-md">-$14,500 (Owed)</span>
+</td>
+<td class="px-6 py-table-cell-padding text-right font-label-md">245,000.00</td>
+<td class="px-6 py-table-cell-padding">
+<button class="w-8 h-8 rounded hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-secondary">more_vert</span></button>
+</td>
+</tr>
+<!-- Row 2: Company / Credit -->
+<tr class="hover:bg-surface-muted transition-colors status-credit-blue">
+<td class="px-6 py-table-cell-padding">
+<div class="font-body-lg text-text-heading">#PRD-99102</div>
+<div class="text-label-sm text-secondary">Advanced Sensor Modules</div>
+</td>
+<td class="px-6 py-table-cell-padding">
+<span class="px-2.5 py-0.5 rounded-full bg-primary-fixed text-primary text-label-sm font-label-sm">Company</span>
+</td>
+<td class="px-6 py-table-cell-padding">
+<div class="flex items-center gap-2">
+<div class="w-1.5 h-1.5 rounded-full bg-primary"></div>
+<span class="text-primary font-body-md">Enterprise</span>
+</div>
+</td>
+<td class="px-6 py-table-cell-padding">
+<span class="px-2.5 py-1 rounded bg-secondary-container text-credit-blue text-label-sm font-label-md">+$82,000 (Credit)</span>
+</td>
+<td class="px-6 py-table-cell-padding text-right font-label-md">1,210,000.00</td>
+<td class="px-6 py-table-cell-padding">
+<button class="w-8 h-8 rounded hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-secondary">more_vert</span></button>
+</td>
+</tr>
+<!-- Row 3: Retail / Settled -->
+<tr class="hover:bg-surface-muted transition-colors status-success-emerald">
+<td class="px-6 py-table-cell-padding opacity-80">
+<div class="font-body-lg text-text-heading">#PRD-10443</div>
+<div class="text-label-sm text-secondary">Circuitry Harness B-Series</div>
+</td>
+<td class="px-6 py-table-cell-padding opacity-80">
+<span class="px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-warning-amber text-label-sm font-label-sm">Retail</span>
+</td>
+<td class="px-6 py-table-cell-padding opacity-80">
+<div class="flex items-center gap-2">
+<div class="w-1.5 h-1.5 rounded-full bg-success-emerald"></div>
+<span class="text-success-emerald font-body-md">Individual</span>
+</div>
+</td>
+<td class="px-6 py-table-cell-padding opacity-80">
+<span class="px-2.5 py-1 rounded bg-surface-container-high text-secondary text-label-sm font-label-md">Settled</span>
+</td>
+<td class="px-6 py-table-cell-padding text-right font-label-md opacity-80">54,200.00</td>
+<td class="px-6 py-table-cell-padding opacity-80">
+<button class="w-8 h-8 rounded hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-secondary">more_vert</span></button>
+</td>
+</tr>
+<!-- Row 4: Debt -->
+<tr class="hover:bg-surface-muted transition-colors status-debt-red">
+<td class="px-6 py-table-cell-padding">
+<div class="font-body-lg text-text-heading">#PRD-22910</div>
+<div class="text-label-sm text-secondary">Industrial Coolant XL</div>
+</td>
+<td class="px-6 py-table-cell-padding">
+<span class="px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-label-sm font-label-sm">Retail</span>
+</td>
+<td class="px-6 py-table-cell-padding">
+<div class="flex items-center gap-2">
+<div class="w-1.5 h-1.5 rounded-full bg-success-emerald"></div>
+<span class="text-success-emerald font-body-md">Individual</span>
+</div>
+</td>
+<td class="px-6 py-table-cell-padding">
+<span class="px-2.5 py-1 rounded bg-error-container text-debt-red text-label-sm font-label-md">-$2,100 (Owed)</span>
+</td>
+<td class="px-6 py-table-cell-padding text-right font-label-md">12,850.00</td>
+<td class="px-6 py-table-cell-padding">
+<button class="w-8 h-8 rounded hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-secondary">more_vert</span></button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Pagination -->
+<div class="px-6 py-4 bg-surface-muted border-t border-border-subtle flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="text-label-md font-label-md text-secondary">Rows per page:</span>
+<select class="bg-transparent border-none text-label-md font-label-md focus:ring-0">
+<option>10</option>
+<option>25</option>
+<option>50</option>
+</select>
+</div>
+<div class="flex items-center gap-4">
+<button class="w-8 h-8 rounded border border-border-subtle flex items-center justify-center hover:bg-surface-container transition-colors disabled:opacity-30" disabled="">
+<span class="material-symbols-outlined text-[18px]">chevron_left</span>
+</button>
+<div class="flex items-center gap-1">
+<button class="w-8 h-8 rounded bg-primary text-on-primary text-label-md font-label-md">1</button>
+<button class="w-8 h-8 rounded hover:bg-surface-container text-label-md font-label-md transition-colors">2</button>
+<button class="w-8 h-8 rounded hover:bg-surface-container text-label-md font-label-md transition-colors">3</button>
+<span class="text-secondary px-1">...</span>
+<button class="w-8 h-8 rounded hover:bg-surface-container text-label-md font-label-md transition-colors">48</button>
+</div>
+<button class="w-8 h-8 rounded border border-border-subtle flex items-center justify-center hover:bg-surface-container transition-colors">
+<span class="material-symbols-outlined text-[18px]">chevron_right</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</main>
+<script>
+        // Simple micro-interaction for active nav states if clicked
+        document.querySelectorAll('nav a').forEach(link => {
+            link.addEventListener('click', (e) => {
+                document.querySelectorAll('nav a').forEach(l => {
+                    l.classList.remove('bg-primary-container', 'text-on-primary-container');
+                    l.classList.add('text-on-primary/70');
+                });
+                link.classList.add('bg-primary-container', 'text-on-primary-container');
+                link.classList.remove('text-on-primary/70');
+            });
+        });
+    </script>
+</body></html>

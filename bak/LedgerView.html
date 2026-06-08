@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LedgerView - EquiDebt ERP</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style>
+        body { font-family: 'Hanken Grotesk', sans-serif; }
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+            vertical-align: middle;
+        }
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
+        .ledger-card-active { border-left-width: 4px; }
+    </style>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "text-body": "#334155",
+                        "surface-container-high": "#e9e7ef",
+                        "on-tertiary-fixed-variant": "#773205",
+                        "outline-variant": "#c5c5d3",
+                        "credit-blue": "#0369a1",
+                        "secondary-fixed-dim": "#b7c8e1",
+                        "on-tertiary": "#ffffff",
+                        "on-primary-fixed-variant": "#264191",
+                        "surface-tint": "#4059aa",
+                        "tertiary-container": "#6e2c00",
+                        "warning-amber": "#b45309",
+                        "on-error": "#ffffff",
+                        "border-subtle": "#e2e8f0",
+                        "surface-variant": "#e3e1e9",
+                        "surface-muted": "#f8fafc",
+                        "on-surface-variant": "#444651",
+                        "error-container": "#ffdad6",
+                        "error": "#ba1a1a",
+                        "success-emerald": "#047857",
+                        "tertiary": "#4b1c00",
+                        "surface-container-highest": "#e3e1e9",
+                        "on-surface": "#1a1b21",
+                        "primary-fixed-dim": "#b6c4ff",
+                        "on-tertiary-container": "#f39461",
+                        "on-tertiary-fixed": "#341100",
+                        "surface-container-low": "#f4f3fa",
+                        "on-primary-container": "#90a8ff",
+                        "outline": "#757682",
+                        "on-error-container": "#93000a",
+                        "on-background": "#1a1b21",
+                        "background": "#faf8ff",
+                        "on-secondary-fixed": "#0b1c30",
+                        "surface-dim": "#dad9e1",
+                        "surface": "#faf8ff",
+                        "secondary": "#505f76",
+                        "on-primary-fixed": "#00164e",
+                        "on-secondary-container": "#54647a",
+                        "tertiary-fixed": "#ffdbcb",
+                        "debt-red": "#be123c",
+                        "on-secondary-fixed-variant": "#38485d",
+                        "on-primary": "#ffffff",
+                        "inverse-surface": "#2f3036",
+                        "inverse-primary": "#b6c4ff",
+                        "secondary-fixed": "#d3e4fe",
+                        "inverse-on-surface": "#f1f0f7",
+                        "surface-container": "#eeedf4",
+                        "primary-container": "#1e3a8a",
+                        "primary-fixed": "#dce1ff",
+                        "secondary-container": "#d0e1fb",
+                        "surface-bright": "#faf8ff",
+                        "text-heading": "#0f172a",
+                        "surface-container-lowest": "#ffffff",
+                        "primary": "#00236f",
+                        "tertiary-fixed-dim": "#ffb691",
+                        "on-secondary": "#ffffff"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.125rem",
+                        "lg": "0.25rem",
+                        "xl": "0.5rem",
+                        "full": "0.75rem"
+                    },
+                    "spacing": {
+                        "unit": "4px",
+                        "table-cell-padding": "10px 12px",
+                        "toolbar-gap": "8px",
+                        "kpi-gap": "24px",
+                        "container-padding": "16px"
+                    },
+                    "fontFamily": {
+                        "label-sm": ["Hanken Grotesk"],
+                        "headline-lg": ["Hanken Grotesk"],
+                        "body-md": ["Hanken Grotesk"],
+                        "headline-md": ["Hanken Grotesk"],
+                        "body-lg": ["Hanken Grotesk"],
+                        "label-md": ["JetBrains Mono"]
+                    },
+                    "fontSize": {
+                        "label-sm": ["11px", {"lineHeight": "14px", "fontWeight": "500"}],
+                        "headline-lg": ["24px", {"lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+                        "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+                        "headline-md": ["18px", {"lineHeight": "24px", "fontWeight": "600"}],
+                        "body-lg": ["15px", {"lineHeight": "22px", "fontWeight": "600"}],
+                        "label-md": ["12px", {"lineHeight": "16px", "fontWeight": "500"}]
+                    }
+                },
+            },
+        }
+    </script>
+</head>
+<body class="bg-background text-text-body overflow-hidden">
+<!-- Sidebar Navigation Shell -->
+<aside class="fixed left-0 top-0 h-full flex flex-col py-6 px-4 z-40 bg-primary dark:bg-on-surface docked w-64 shadow-md">
+<div class="flex items-center gap-3 px-2 mb-8">
+<div class="w-10 h-10 bg-on-primary-container rounded-lg flex items-center justify-center">
+<span class="material-symbols-outlined text-primary text-2xl">domain</span>
+</div>
+<div>
+<h1 class="text-headline-md font-headline-md text-on-primary leading-tight">Global Finance</h1>
+<p class="text-label-sm font-label-sm text-on-primary/60">Debt Management Div</p>
+</div>
+</div>
+<nav class="flex-1 space-y-1">
+<a class="flex items-center gap-3 px-3 py-2.5 text-on-primary/70 hover:text-on-primary hover:bg-on-primary-fixed-variant/20 transition-all duration-200 ease-in-out font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined">dashboard</span> Dashboard
+            </a>
+<a class="flex items-center gap-3 px-3 py-2.5 bg-primary-container text-on-primary-container rounded-lg font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined">payments</span> Accounts
+            </a>
+<a class="flex items-center gap-3 px-3 py-2.5 text-on-primary/70 hover:text-on-primary hover:bg-on-primary-fixed-variant/20 transition-all duration-200 ease-in-out font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined">account_balance_wallet</span> Collections
+            </a>
+<a class="flex items-center gap-3 px-3 py-2.5 text-on-primary/70 hover:text-on-primary hover:bg-on-primary-fixed-variant/20 transition-all duration-200 ease-in-out font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined">analytics</span> Reports
+            </a>
+<a class="flex items-center gap-3 px-3 py-2.5 text-on-primary/70 hover:text-on-primary hover:bg-on-primary-fixed-variant/20 transition-all duration-200 ease-in-out font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined">history</span> Audit Trail
+            </a>
+<a class="flex items-center gap-3 px-3 py-2.5 text-on-primary/70 hover:text-on-primary hover:bg-on-primary-fixed-variant/20 transition-all duration-200 ease-in-out font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined">domain</span> Entities
+            </a>
+</nav>
+<div class="mt-auto pt-6 border-t border-on-primary/10">
+<button class="w-full mb-4 bg-primary-fixed text-on-primary-fixed py-2 px-4 rounded-lg font-body-md text-body-md font-bold flex items-center justify-center gap-2">
+<span class="material-symbols-outlined text-[18px]">add</span> Quick Action
+            </button>
+<a class="flex items-center gap-3 px-3 py-2 text-on-primary/70 hover:text-on-primary font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined">support_agent</span> Support
+            </a>
+<a class="flex items-center gap-3 px-3 py-2 text-on-primary/70 hover:text-on-primary font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined">logout</span> Logout
+            </a>
+</div>
+</aside>
+<!-- Main Workspace -->
+<main class="ml-64 flex flex-col h-screen">
+<!-- Top Navigation Bar -->
+<header class="flex justify-between items-center h-[48px] px-container-padding w-full z-50 bg-surface-muted border-b border-border-subtle">
+<div class="flex items-center gap-4">
+<span class="text-headline-md font-headline-lg text-primary">EquiDebt ERP</span>
+<div class="relative group">
+<span class="material-symbols-outlined absolute left-2 top-1/2 -translate-y-1/2 text-outline text-body-md">search</span>
+<input class="h-8 pl-8 pr-4 bg-surface-container border-none rounded-lg text-body-md focus:ring-2 focus:ring-primary/20 w-64 transition-all group-hover:w-80" placeholder="Global Ledger Search..." type="text"/>
+</div>
+</div>
+<div class="flex items-center gap-toolbar-gap">
+<button class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-surface-container transition-colors text-secondary"><span class="material-symbols-outlined">notifications</span></button>
+<button class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-surface-container transition-colors text-secondary"><span class="material-symbols-outlined">settings</span></button>
+<button class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-surface-container transition-colors text-secondary"><span class="material-symbols-outlined">help</span></button>
+<div class="h-8 w-[1px] bg-border-subtle mx-2"></div>
+<div class="flex items-center gap-2 cursor-pointer active:opacity-80 transition-opacity">
+<img alt="User profile" class="w-7 h-7 rounded-full border border-border-subtle" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBWUMH8PHy6phytZYks8ZbXJhzeq6ZfLxrMkTp-ub9b3dlWbse6SZoxNnulBFU64NEAYoRpE6Tywon_yUh2SjpccLSbfQNdetb8nxhCZira1Nw6bNnJaOyX4r7Yue0znychZii9RP98fZ057NXLsyoxqINVQHMi9pprWzzhL-cugOp5FkGsH74vbfYsd4NMfKydsarTXdz7NhXkgTG8_WkDto0rvViMcp_Hi4LdUPlPm9tVYEdnf2-lU7VEufqiR8vt8aH0tNijETc"/>
+<span class="text-body-md font-body-md text-primary font-bold">Admin Portal</span>
+</div>
+</div>
+</header>
+<!-- Content Area -->
+<div class="flex-1 p-6 overflow-hidden flex flex-col gap-6">
+<!-- KPI Dashboard Row -->
+<div class="grid grid-cols-4 gap-kpi-gap">
+<div class="bg-surface-muted p-4 rounded-xl border-l-4 border-debt-red shadow-sm">
+<div class="flex items-center justify-between mb-1">
+<span class="text-label-md font-label-md text-secondary uppercase tracking-wider">Total Receivable</span>
+<span class="material-symbols-outlined text-debt-red">trending_up</span>
+</div>
+<div class="text-headline-lg font-headline-lg text-debt-red">$2,410,500</div>
+<div class="text-label-sm font-label-sm text-success-emerald mt-1 flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">arrow_upward</span> +4.2% from last month
+                    </div>
+</div>
+<div class="bg-surface-muted p-4 rounded-xl border-l-4 border-warning-amber shadow-sm">
+<div class="flex items-center justify-between mb-1">
+<span class="text-label-md font-label-md text-secondary uppercase tracking-wider">Debt Ledger Count</span>
+<span class="material-symbols-outlined text-warning-amber">folder_shared</span>
+</div>
+<div class="text-headline-lg font-headline-lg text-text-heading">1,248</div>
+<div class="text-label-sm font-label-sm text-secondary mt-1">84% Portfolio Coverage</div>
+</div>
+<div class="bg-surface-muted p-4 rounded-xl border-l-4 border-credit-blue shadow-sm">
+<div class="flex items-center justify-between mb-1">
+<span class="text-label-md font-label-md text-secondary uppercase tracking-wider">Active Ledgers</span>
+<span class="material-symbols-outlined text-credit-blue">dynamic_feed</span>
+</div>
+<div class="text-headline-lg font-headline-lg text-credit-blue">942</div>
+<div class="text-label-sm font-label-sm text-secondary mt-1">Currently in collection</div>
+</div>
+<div class="bg-surface-muted p-4 rounded-xl border-l-4 border-outline shadow-sm">
+<div class="flex items-center justify-between mb-1">
+<span class="text-label-md font-label-md text-secondary uppercase tracking-wider">Total Transactions</span>
+<span class="material-symbols-outlined text-secondary">swap_horiz</span>
+</div>
+<div class="text-headline-lg font-headline-lg text-text-heading">14.8k</div>
+<div class="text-label-sm font-label-sm text-secondary mt-1">Processed this period</div>
+</div>
+</div>
+<!-- Filter and Utility Bar -->
+<div class="bg-surface-container-low p-3 rounded-xl flex items-center justify-between gap-4">
+<div class="flex items-center gap-4 flex-1">
+<div class="flex bg-white rounded-lg border border-border-subtle p-1">
+<button class="px-4 py-1.5 text-label-md font-label-md bg-primary text-white rounded-md">Active</button>
+<button class="px-4 py-1.5 text-label-md font-label-md text-secondary hover:bg-surface-muted rounded-md">Archived</button>
+</div>
+<select class="h-9 px-3 border border-border-subtle rounded-lg text-body-md focus:ring-primary focus:border-primary bg-white min-w-[140px]">
+<option>All Types</option>
+<option>Individual</option>
+<option>Corporate</option>
+<option>Retail</option>
+</select>
+<select class="h-9 px-3 border border-border-subtle rounded-lg text-body-md focus:ring-primary focus:border-primary bg-white min-w-[140px]">
+<option>Sort: Newest First</option>
+<option>Sort: Amount High-Low</option>
+<option>Sort: Name A-Z</option>
+</select>
+</div>
+<div class="flex items-center gap-2">
+<button class="h-9 px-4 border border-border-subtle rounded-lg text-body-md font-bold text-secondary hover:bg-surface-muted flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px]">filter_list</span> More Filters
+                    </button>
+<button class="h-9 px-4 bg-primary text-white rounded-lg text-body-md font-bold flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px]">add</span> New Ledger
+                    </button>
+</div>
+</div>
+<!-- Split View Layout -->
+<div class="flex-1 flex gap-6 overflow-hidden">
+<!-- Master: Ledger List -->
+<div class="w-2/5 flex flex-col gap-3 overflow-y-auto pr-2 custom-scrollbar">
+<!-- Ledger Card 1 (Active Debt) -->
+<div class="bg-white p-4 rounded-xl shadow-sm border border-border-subtle border-l-4 border-l-debt-red hover:shadow-md transition-shadow cursor-pointer relative group">
+<div class="flex justify-between items-start mb-2">
+<div>
+<h3 class="text-body-lg font-body-lg text-text-heading">1224 Financial District, Block C</h3>
+<div class="flex items-center gap-2 mt-1">
+<span class="material-symbols-outlined text-[16px] text-credit-blue">domain</span>
+<span class="text-label-md font-label-md text-secondary">NovaStream Corp</span>
+<span class="px-2 py-0.5 bg-secondary-container text-on-secondary-container rounded text-[10px] font-bold uppercase tracking-tighter">Company</span>
+</div>
+</div>
+<span class="text-headline-md font-headline-md text-debt-red">$12,450.00</span>
+</div>
+<div class="flex items-center gap-2 mt-4">
+<span class="px-2 py-1 bg-surface-muted rounded-full text-label-sm font-label-sm text-secondary hover:bg-surface-container transition-colors">
+<span class="material-symbols-outlined text-[14px]">phone</span> +1 442 990
+                            </span>
+<span class="px-2 py-1 bg-surface-muted rounded-full text-label-sm font-label-sm text-secondary hover:bg-surface-container transition-colors">
+<span class="material-symbols-outlined text-[14px]">person</span> R. Jenkins
+                            </span>
+<div class="ml-auto flex items-center gap-1 text-label-sm font-label-sm text-debt-red bg-error-container/30 px-2 py-1 rounded-full">
+<span class="w-1.5 h-1.5 bg-debt-red rounded-full animate-pulse"></span> Overdue
+                            </div>
+</div>
+</div>
+<!-- Ledger Card 2 (Active Credit) -->
+<div class="bg-white p-4 rounded-xl shadow-sm border border-border-subtle border-l-4 border-l-credit-blue hover:shadow-md transition-shadow cursor-pointer relative group">
+<div class="flex justify-between items-start mb-2">
+<div>
+<h3 class="text-body-lg font-body-lg text-text-heading">45B Primrose Lane, North Wing</h3>
+<div class="flex items-center gap-2 mt-1">
+<span class="material-symbols-outlined text-[16px] text-success-emerald">person</span>
+<span class="text-label-md font-label-md text-secondary">Sarah Al-Fayed</span>
+<span class="px-2 py-0.5 bg-success-emerald/10 text-success-emerald rounded text-[10px] font-bold uppercase tracking-tighter">Individual</span>
+</div>
+</div>
+<span class="text-headline-md font-headline-md text-credit-blue">$2,100.00</span>
+</div>
+<div class="flex items-center gap-2 mt-4">
+<span class="px-2 py-1 bg-surface-muted rounded-full text-label-sm font-label-sm text-secondary">
+<span class="material-symbols-outlined text-[14px]">phone</span> +1 887 221
+                            </span>
+<div class="ml-auto flex items-center gap-1 text-label-sm font-label-sm text-credit-blue bg-secondary-container/30 px-2 py-1 rounded-full">
+                                Paid Ahead
+                            </div>
+</div>
+</div>
+<!-- Ledger Card 3 (Archived/Inactive) -->
+<div class="bg-surface-muted opacity-70 p-4 rounded-xl shadow-sm border border-border-subtle border-l-4 border-l-outline grayscale-[0.5] cursor-not-allowed">
+<div class="flex justify-between items-start mb-2">
+<div>
+<h3 class="text-body-lg font-body-lg text-secondary">908 Industrial Estate, Unit 4</h3>
+<div class="flex items-center gap-2 mt-1">
+<span class="material-symbols-outlined text-[16px] text-outline">business_center</span>
+<span class="text-label-md font-label-md text-outline">Apex Logistics Ltd</span>
+<span class="px-2 py-0.5 bg-outline-variant text-outline rounded text-[10px] font-bold uppercase tracking-tighter">Archived</span>
+</div>
+</div>
+<span class="text-headline-md font-headline-md text-outline">$0.00</span>
+</div>
+<div class="mt-4 text-label-sm font-label-sm text-outline italic">Account settled and archived on Oct 12, 2023</div>
+</div>
+<!-- Ledger Card 4 (Debt) -->
+<div class="bg-white p-4 rounded-xl shadow-sm border border-border-subtle border-l-4 border-l-debt-red hover:shadow-md transition-shadow cursor-pointer relative group">
+<div class="flex justify-between items-start mb-2">
+<div>
+<h3 class="text-body-lg font-body-lg text-text-heading">High Street Plaza, Suite 202</h3>
+<div class="flex items-center gap-2 mt-1">
+<span class="material-symbols-outlined text-[16px] text-warning-amber">shopping_cart</span>
+<span class="text-label-md font-label-md text-secondary">The Coffee Beanery</span>
+<span class="px-2 py-0.5 bg-tertiary-fixed text-on-tertiary-fixed rounded text-[10px] font-bold uppercase tracking-tighter">Retail</span>
+</div>
+</div>
+<span class="text-headline-md font-headline-md text-debt-red">$450.75</span>
+</div>
+<div class="flex items-center gap-2 mt-4">
+<span class="px-2 py-1 bg-surface-muted rounded-full text-label-sm font-label-sm text-secondary">
+<span class="material-symbols-outlined text-[14px]">phone</span> +1 332 110
+                            </span>
+<div class="ml-auto flex items-center gap-1 text-label-sm font-label-sm text-warning-amber bg-tertiary-fixed/30 px-2 py-1 rounded-full">
+                                Pending Review
+                            </div>
+</div>
+</div>
+</div>
+<!-- Detail: Ledger Inline Pane -->
+<div class="w-3/5 bg-white rounded-2xl shadow-lg border border-border-subtle flex flex-col overflow-hidden">
+<!-- Detail Header -->
+<div class="p-6 bg-surface-muted border-b border-border-subtle flex items-start gap-6">
+<img alt="Customer Identity" class="w-20 h-20 rounded-2xl border-2 border-white shadow-md object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCW4Fl6NFa-O6DqvDc3c5JqoxhBJVToB1SNEk92lZ0EjZRrYeeWNPUgyZjoQGsDfd7t-pyjTheInqZKQeehuNd9QKGrcsl_FeHS2CMwI7HQsNSa5BTo3Y6KX58rG07KVBu_kA_nN7GawwwMJe8yJGj6FQ3QRgI9ESPLBaG3REAdqylr5p5nV5zEG54BYVVQ3owXkCHm-7LJFmHYAdcwt-p_m3y50lgaoHj_2vLHjzdcOmwdJhhuC9EVMS2K3mH3Mc5Khg_tUQAL7vw"/>
+<div class="flex-1">
+<div class="flex justify-between items-start">
+<div>
+<h2 class="text-headline-lg font-headline-lg text-text-heading">1224 Financial District, Block C</h2>
+<p class="text-body-md font-body-md text-secondary flex items-center gap-2 mt-1">
+<span class="material-symbols-outlined text-[18px]">business</span> NovaStream Corp (Global Headquarters)
+                                    </p>
+</div>
+<button class="p-2 hover:bg-surface-container rounded-full text-secondary transition-colors">
+<span class="material-symbols-outlined">more_vert</span>
+</button>
+</div>
+<div class="flex gap-2 mt-3">
+<span class="px-3 py-1 bg-primary text-white text-label-sm font-label-sm rounded-full flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px]">verified</span> Active Account
+                                </span>
+<span class="px-3 py-1 bg-white border border-border-subtle text-secondary text-label-sm font-label-sm rounded-full flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px]">location_on</span> NYC Office Hub
+                                </span>
+</div>
+</div>
+</div>
+<!-- Summary & Actions -->
+<div class="p-6 flex gap-6 border-b border-border-subtle">
+<div class="flex-1 bg-error-container/10 p-4 rounded-xl border border-error-container flex flex-col justify-center">
+<span class="text-label-md font-label-md text-debt-red uppercase tracking-widest font-bold">Current Debt</span>
+<div class="text-[32px] font-headline-lg text-debt-red leading-none mt-1">$12,450.00</div>
+<p class="text-label-sm font-label-sm text-debt-red/70 mt-2">Due since Jan 15, 2024 (45 days overdue)</p>
+</div>
+<div class="flex flex-col gap-2 w-48">
+<button class="flex items-center justify-center gap-2 bg-debt-red text-white py-2 rounded-lg font-body-md font-bold hover:brightness-110 transition-all">
+<span class="material-symbols-outlined text-[20px]">add</span> Record Debt
+                            </button>
+<button class="flex items-center justify-center gap-2 bg-credit-blue text-white py-2 rounded-lg font-body-md font-bold hover:brightness-110 transition-all">
+<span class="material-symbols-outlined text-[20px]">payments</span> Record Pay
+                            </button>
+<button class="flex items-center justify-center gap-2 bg-surface-container text-secondary py-2 rounded-lg font-body-md font-bold hover:bg-surface-container-highest transition-all">
+<span class="material-symbols-outlined text-[20px]">archive</span> Archive
+                            </button>
+</div>
+</div>
+<!-- Transaction Timeline -->
+<div class="flex-1 overflow-y-auto p-6 custom-scrollbar bg-white">
+<div class="flex items-center justify-between mb-6">
+<h4 class="text-body-lg font-body-lg text-text-heading">Transaction History</h4>
+<button class="text-label-md font-label-md text-primary font-bold hover:underline">View All Exports</button>
+</div>
+<!-- Timeline Entries -->
+<div class="space-y-8 relative">
+<!-- Connector Line -->
+<div class="absolute left-2.5 top-2 bottom-2 w-0.5 bg-border-subtle"></div>
+<!-- Group: February 2024 -->
+<div class="relative pl-10">
+<div class="absolute left-0 top-0 w-5 h-5 bg-white border-2 border-debt-red rounded-full flex items-center justify-center">
+<div class="w-2 h-2 bg-debt-red rounded-full"></div>
+</div>
+<div class="flex justify-between items-center">
+<div>
+<p class="text-label-md font-label-md text-secondary">FEB 14, 2024</p>
+<h5 class="text-body-md font-body-md text-text-heading font-bold mt-1">System Maintenance Fee Applied</h5>
+<p class="text-label-sm font-label-sm text-secondary">Automated recurring billing cycle #12</p>
+</div>
+<div class="text-right">
+<div class="text-body-lg font-body-lg text-debt-red">+$450.00</div>
+<div class="text-label-sm font-label-sm text-outline">Bal: $12,450.00</div>
+</div>
+</div>
+</div>
+<!-- Group: January 2024 -->
+<div class="relative pl-10">
+<div class="absolute left-0 top-0 w-5 h-5 bg-white border-2 border-success-emerald rounded-full flex items-center justify-center">
+<div class="w-2 h-2 bg-success-emerald rounded-full"></div>
+</div>
+<div class="flex justify-between items-center">
+<div>
+<p class="text-label-md font-label-md text-secondary">JAN 28, 2024</p>
+<h5 class="text-body-md font-body-md text-text-heading font-bold mt-1">Wire Transfer Recieved</h5>
+<p class="text-label-sm font-label-sm text-secondary">Ref: TXN-0092831 - J.P. Morgan</p>
+</div>
+<div class="text-right">
+<div class="text-body-lg font-body-lg text-success-emerald">-$2,000.00</div>
+<div class="text-label-sm font-label-sm text-outline">Bal: $12,000.00</div>
+</div>
+</div>
+</div>
+<div class="relative pl-10">
+<div class="absolute left-0 top-0 w-5 h-5 bg-white border-2 border-debt-red rounded-full flex items-center justify-center">
+<div class="w-2 h-2 bg-debt-red rounded-full"></div>
+</div>
+<div class="flex justify-between items-center">
+<div>
+<p class="text-label-md font-label-md text-secondary">JAN 15, 2024</p>
+<h5 class="text-body-md font-body-md text-text-heading font-bold mt-1">Invoice #IV-2024-001 Issued</h5>
+<p class="text-label-sm font-label-sm text-secondary">Annual Service Agreement Renewal</p>
+</div>
+<div class="text-right">
+<div class="text-body-lg font-body-lg text-debt-red">+$14,000.00</div>
+<div class="text-label-sm font-label-sm text-outline">Bal: $14,000.00</div>
+</div>
+</div>
+</div>
+<!-- End Marker -->
+<div class="relative pl-10">
+<div class="absolute left-1 top-0 w-3 h-3 bg-border-subtle rounded-full"></div>
+<p class="text-label-sm font-label-sm text-outline italic">Account opened on Dec 01, 2023</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- Micro-interaction Scripts -->
+<script>
+        // Simple logic to toggle active states on ledger cards for demo
+        document.querySelectorAll('.master-detail-card').forEach(card => {
+            card.addEventListener('click', () => {
+                document.querySelectorAll('.master-detail-card').forEach(c => c.classList.remove('ring-2', 'ring-primary'));
+                card.classList.add('ring-2', 'ring-primary');
+            });
+        });
+    </script>
+</body></html>

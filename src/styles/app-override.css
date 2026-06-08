@@ -1,0 +1,52 @@
+/* [VISUAL ONLY] Precise patches — definePreset cannot cover these */
+
+/* ── DataTable header: uppercase + letter spacing ── */
+.p-datatable .p-datatable-thead > tr > th {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* ── DataTable body: tighter font size ── */
+.p-datatable .p-datatable-tbody > tr > td {
+  font-size: 13px;
+}
+
+/* ── Row hover transition ── */
+.p-datatable .p-datatable-tbody > tr {
+  transition: background-color 0.15s ease;
+}
+
+/* ── Action column: fade-in on hover ── */
+.p-datatable .p-datatable-tbody > tr .mini-acts {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.p-datatable .p-datatable-tbody > tr:hover .mini-acts {
+  opacity: 1;
+}
+
+/* ── Button micro-interaction ── */
+.p-button {
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition: all 0.15s ease;
+}
+
+/* ── KPI / Dashboard stat cards: left color accent ── */
+.kpi-card {
+  position: relative;
+  border-left: 3px solid transparent;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.kpi-card.c-blue  { border-left-color: #4F63D2; }
+.kpi-card.c-amber { border-left-color: #F59E0B; }
+.kpi-card.c-red   { border-left-color: #EF4444; }
+.kpi-card.c-green { border-left-color: #10B981; }
+
+/* ── Scrollbar refinement ── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #94A3B8; }

@@ -1,0 +1,30 @@
+/* [VISUAL ONLY] Typography system */
+
+@font-face {
+  font-family: 'PingFangSC-Medium';
+  src: url('../../fonts/PingFangSC-Medium.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'PingFangSC-Semibold';
+  src: url('../../fonts/PingFangSC-Semibold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-sans: 'PingFangSC-Medium', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}

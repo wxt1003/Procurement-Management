@@ -1,0 +1,95 @@
+import { apiDelete, apiGet, apiPost, apiPut } from './api'
+import type {
+  Customer, Ledger, DebtTransaction,
+  CreateCustomerDto, CreateLedgerDto, CreateDebtTxDto,
+} from '../types'
+
+export async function getCustomers(options: { includeInactive?: boolean } = {}): Promise<Customer[]> {
+  try { return await apiGet<Customer[]>(`/api/debt/customers${toQueryString(options)}`) }
+  catch (e) { console.error('[debt:getCustomers] failed:', e); return [] }
+}
+
+export async function getLedgers(): Promise<Ledger[]> {
+  try { return await apiGet<Ledger[]>('/api/debt/ledgers') }
+  catch (e) { console.error('[debt:getLedgers] failed:', e); return [] }
+}
+
+export async function getLedgersByCustomer(customerId: number): Promise<Ledger[]> {
+  try { return await apiGet<Ledger[]>(`/api/debt/ledgers${toQueryString({ customerId })}`) }
+  catch (e) { console.error('[debt:getLedgersByCustomer] failed:', e); return [] }
+}
+
+export async function getLedgerTransactions(ledgerId: number): Promise<DebtTransaction[]> {
+  try { return await apiGet<DebtTransaction[]>(`/api/debt/ledgers/${ledgerId}/transactions`) }
+  catch (e) { console.error('[debt:getLedgerTransactions] failed:', e); return [] }
+}
+
+export async function createCustomer(dto: CreateCustomerDto): Promise<Customer> {
+  return apiPost<Customer>('/api/debt/customers', dto)
+}
+
+export async function updateCustomer(customerId: number, dto: CreateCustomerDto): Promise<Customer> {
+  return apiPut<Customer>(`/api/debt/customers/${customerId}`, dto)
+}
+
+export async function setCustomerActive(customerId: number, active: boolean): Promise<Customer> {
+  return apiPut<Customer>(`/api/debt/customers/${customerId}/active`, { active })
+}
+
+export async function createLedger(dto: CreateLedgerDto & { remark?: string }): Promise<Ledger> {
+  return apiPost<Ledger>('/api/debt/ledgers', dto)
+}
+
+export async function updateLedger(ledgerId: number, dto: CreateLedgerDto & { remark?: string }): Promise<Ledger> {
+  return apiPut<Ledger>(`/api/debt/ledgers/${ledgerId}`, dto)
+}
+
+export async function createDebtTransaction(dto: CreateDebtTxDto): Promise<DebtTransaction> {
+  return apiPost<DebtTransaction>('/api/debt/transactions', dto)
+}
+
+export async function debtOrderNoExists(orderNo: string, excludeTxId?: number | string): Promise<boolean> {
+  try { return await apiGet<boolean>(`/api/debt/order-no-exists${toQueryString({ orderNo, excludeTxId })}`) }
+  catch (e) { console.error('[debt:orderNoExists] failed:', e); return false }
+}
+
+export async function updateDebtTransaction(txId: number | string, dto: CreateDebtTxDto): Promise<DebtTransaction> {
+  return apiPut<DebtTransaction>(`/api/debt/transactions/${txId}`, dto)
+}
+
+export async function deleteDebtTransaction(ledgerId: number, txId: number | string): Promise<void> {
+  return apiDelete<void>(`/api/debt/ledgers/${ledgerId}/transactions/${txId}`)
+}
+
+export async function archiveLedger(ledgerId: number): Promise<Ledger> {
+  return apiPost<Ledger>(`/api/debt/ledgers/${ledgerId}/archive`)
+}
+
+const AVATAR_COLORS = ['#6366f1', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981', '#06b6d4', '#ef4444', '#3b82f6']
+export function avatarColor(customerId: number): string {
+  return AVATAR_COLORS[customerId % AVATAR_COLORS.length]
+}
+
+export function customerInitial(name: string, type?: 'COMPANY' | 'INDIVIDUAL' | 'RETAIL'): string {
+  const raw = (name ?? '').trim()
+  if (type === 'RETAIL') return '零售'
+  if (!raw) return type === 'COMPANY' ? '企' : '人'
+
+  if (/^[\x00-\x7F]+$/.test(raw)) {
+    const words = raw.split(/\s+/).filter(Boolean)
+    if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase()
+    return raw.slice(0, 2).toUpperCase()
+  }
+
+  return type === 'INDIVIDUAL' ? raw.charAt(0) : raw.slice(0, 2)
+}
+
+function toQueryString(params?: object) {
+  if (!params) return ''
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+  }
+  const query = search.toString()
+  return query ? `?${query}` : ''
+}
