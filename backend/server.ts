@@ -1,4 +1,5 @@
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
+import packageJson from '../package.json'
 import {
   addGoodsSpec,
   addGoodsUnit,
@@ -6,22 +7,31 @@ import {
   addPaymentMethod,
   addSupplierType,
   archiveDebtLedger,
+  backupDatabase,
+  createAttendanceEmployee,
   createGoods,
   createPurchase,
   createDebtCustomer,
   createDebtLedger,
   createDebtTransaction,
+  createDepositRecord,
   createSupplier,
   clearLogs,
+  createTodoTask,
   deleteGoods,
+  deleteAttendanceEmployee,
   deleteGoodsSpec,
   deleteGoodsUnit,
   deletePurchase,
   deleteDebtTransaction,
+  deleteDepositRecord,
   deleteSupplier,
   deletePaymentMethod,
   deleteSupplierType,
+  deleteTodoTask,
   getGoods,
+  getAttendanceEmployees,
+  getAttendanceRecords,
   getGoodsStats,
   getGoodsSpecs,
   getGoodsUnits,
@@ -32,8 +42,12 @@ import {
   getDebtLedgerTransactions,
   getDebtLedgers,
   getDebtLedgersByCustomer,
+  getDebtSalesOrders,
+  getDepositRecord,
+  getDepositRecords,
   getAccountEntriesByDate,
   getAccountEntrySummary,
+  getLinkedDebtOrderRefs,
   getPaymentBalancesBeforeDate,
   getPaymentInitialBalanceStatus,
   getPaymentMethods,
@@ -42,27 +56,37 @@ import {
   getPurchases,
   getSupplierTypes,
   getSuppliers,
+  getTodoTasks,
   openAppDatabase,
   rebuildDatabase,
+  reorderTodoTasks,
   searchGoodsByCode,
   saveAccountEntriesForDate,
+  saveAttendanceRecord,
   setDatabaseRebuildPassword,
   setPaymentInitialBalances,
   setDebtCustomerActive,
   updateDebtCustomer,
   updateDebtLedger,
   updateDebtTransaction,
+  updateDepositRecord,
+  updateAttendanceEmployee,
   updateGoods,
   updatePurchase,
   updateSupplier,
+  updateTodoTask,
   debtOrderNoExists,
   type AppDatabase,
-  type GoodsFilters,
-  type LogFilters,
-  type PurchaseFilters,
-  type SupplierFilters,
 } from './db'
-
+import { readJsonBody, readOptionalNumber, readRouteId, sendJson, setCorsHeaders } from './http'
+import {
+  readDepositFilters,
+  readGoodsFilters,
+  readLogFilters,
+  readPurchaseFilters,
+  readSupplierFilters,
+  readTodoFilters,
+} from './requestFilters'
 export interface ApiServerOptions {
   dbPath: string
   host?: string
@@ -76,16 +100,18 @@ export interface ApiServerHandle {
 
 interface ApiContext {
   db: AppDatabase
+  dbPath: string
+  clients: Map<string, number>
 }
 
-const DEFAULT_HOST = '127.0.0.1'
+const DEFAULT_HOST = '0.0.0.0'
 const DEFAULT_PORT = 31230
 
 export async function startApiServer(options: ApiServerOptions): Promise<ApiServerHandle> {
   const host = options.host ?? DEFAULT_HOST
   const port = options.port ?? Number(process.env.PROCUREMENT_API_PORT || DEFAULT_PORT)
   const db = openAppDatabase(options.dbPath)
-  const context: ApiContext = { db }
+  const context: ApiContext = { db, dbPath: options.dbPath, clients: new Map() }
 
   const server = http.createServer((req, res) => {
     routeRequest(context, req, res).catch(error => {
@@ -104,10 +130,16 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   const address = server.address()
   const actualPort = typeof address === 'object' && address ? address.port : port
   return {
-    baseUrl: `http://${host}:${actualPort}`,
+    baseUrl: `http://127.0.0.1:${actualPort}`,
     close: () => new Promise(resolve => {
-      server.close(() => {
-        db.close()
+      server.close(async () => {
+        try {
+          await backupDatabase(db, options.dbPath, 'auto')
+        } catch (error) {
+          console.error('[db] auto backup failed:', error)
+        } finally {
+          db.close()
+        }
         resolve()
       })
     }),
@@ -116,6 +148,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
 
 async function routeRequest(context: ApiContext, req: IncomingMessage, res: ServerResponse) {
   setCorsHeaders(res)
+  trackClient(context, req)
   if (req.method === 'OPTIONS') {
     res.writeHead(204)
     res.end()
@@ -126,7 +159,7 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
   const pathname = decodeURIComponent(url.pathname)
 
   if (req.method === 'GET' && pathname === '/api/health') {
-    sendJson(res, 200, { ok: true, data: { status: 'ok' } })
+    sendJson(res, 200, { ok: true, data: getHealthStatus(context, req) })
     return
   }
 
@@ -167,6 +200,71 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
     return
   }
 
+  if (req.method === 'GET' && pathname === '/api/todos') {
+    sendJson(res, 200, { ok: true, data: getTodoTasks(context.db, readTodoFilters(url)) })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/todos') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: createTodoTask(context.db, body) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname === '/api/todos/reorder') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: reorderTodoTasks(context.db, body?.tasks) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname.startsWith('/api/todos/')) {
+    const id = readRouteId(pathname, '/api/todos/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: updateTodoTask(context.db, id, body) })
+    return
+  }
+
+  if (req.method === 'DELETE' && pathname.startsWith('/api/todos/')) {
+    const id = readRouteId(pathname, '/api/todos/')
+    sendJson(res, 200, { ok: true, data: deleteTodoTask(context.db, id) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/attendance/employees') {
+    sendJson(res, 200, { ok: true, data: getAttendanceEmployees(context.db) })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/attendance/employees') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: createAttendanceEmployee(context.db, body) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname.startsWith('/api/attendance/employees/')) {
+    const id = readRouteId(pathname, '/api/attendance/employees/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: updateAttendanceEmployee(context.db, id, body) })
+    return
+  }
+
+  if (req.method === 'DELETE' && pathname.startsWith('/api/attendance/employees/')) {
+    const id = readRouteId(pathname, '/api/attendance/employees/')
+    sendJson(res, 200, { ok: true, data: deleteAttendanceEmployee(context.db, id) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/attendance/records') {
+    sendJson(res, 200, { ok: true, data: getAttendanceRecords(context.db, url.searchParams.get('month')) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname === '/api/attendance/records') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: saveAttendanceRecord(context.db, body) })
+    return
+  }
+
   if (req.method === 'GET' && pathname === '/api/purchases') {
     sendJson(res, 200, { ok: true, data: getPurchases(context.db, readPurchaseFilters(url)) })
     return
@@ -192,6 +290,11 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
     return
   }
 
+  if (req.method === 'GET' && pathname === '/api/account-entries/linked-debt-orders') {
+    sendJson(res, 200, { ok: true, data: getLinkedDebtOrderRefs(context.db) })
+    return
+  }
+
   if (req.method === 'GET' && pathname === '/api/account-entries/payment-balances-before') {
     sendJson(res, 200, { ok: true, data: getPaymentBalancesBeforeDate(context.db, url.searchParams.get('date')) })
     return
@@ -200,6 +303,36 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
   if (req.method === 'PUT' && pathname === '/api/account-entries/day') {
     const body = await readJsonBody(req)
     sendJson(res, 200, { ok: true, data: saveAccountEntriesForDate(context.db, body?.date, body?.entries) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/deposits') {
+    sendJson(res, 200, { ok: true, data: getDepositRecords(context.db, readDepositFilters(url)) })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/deposits') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: createDepositRecord(context.db, body) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname.startsWith('/api/deposits/')) {
+    const id = readRouteId(pathname, '/api/deposits/')
+    sendJson(res, 200, { ok: true, data: getDepositRecord(context.db, id) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname.startsWith('/api/deposits/')) {
+    const id = readRouteId(pathname, '/api/deposits/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: updateDepositRecord(context.db, id, body) })
+    return
+  }
+
+  if (req.method === 'DELETE' && pathname.startsWith('/api/deposits/')) {
+    const id = readRouteId(pathname, '/api/deposits/')
+    sendJson(res, 200, { ok: true, data: deleteDepositRecord(context.db, id) })
     return
   }
 
@@ -285,6 +418,11 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
       ok: true,
       data: debtOrderNoExists(context.db, url.searchParams.get('orderNo') || '', url.searchParams.get('excludeTxId') || undefined),
     })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/debt/sales-orders') {
+    sendJson(res, 200, { ok: true, data: getDebtSalesOrders(context.db, url.searchParams.get('query') || '') })
     return
   }
 
@@ -454,82 +592,49 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
     return
   }
 
+  if (req.method === 'POST' && pathname === '/api/settings/database-backup') {
+    sendJson(res, 200, { ok: true, data: await backupDatabase(context.db, context.dbPath, 'manual') })
+    return
+  }
+
   sendJson(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: 'API route not found' } })
 }
 
-function setCorsHeaders(res: ServerResponse) {
-  res.setHeader('Access-Control-Allow-Origin', '*')
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS')
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+function trackClient(context: ApiContext, req: IncomingMessage) {
+  const address = normalizeClientAddress(req.socket.remoteAddress)
+  if (!address) return
+  context.clients.set(address, Date.now())
+  pruneInactiveClients(context)
 }
 
-function readSupplierFilters(url: URL): SupplierFilters {
+function getHealthStatus(context: ApiContext, req: IncomingMessage) {
+  pruneInactiveClients(context)
+  const clientAddress = normalizeClientAddress(req.socket.remoteAddress)
+  const lanClients = Array.from(context.clients.keys()).filter(address => !isLocalAddress(address))
   return {
-    type: url.searchParams.get('type') || undefined,
-    name: url.searchParams.get('name') || undefined,
-    page: readOptionalNumber(url.searchParams.get('page')),
-    pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
+    status: 'ok',
+    version: packageJson.version,
+    clientAddress,
+    isLocalClient: isLocalAddress(clientAddress),
+    lanClientCount: lanClients.length,
+    lanClients,
   }
 }
 
-function readGoodsFilters(url: URL): GoodsFilters {
-  return {
-    supplierId: readOptionalNumber(url.searchParams.get('supplierId')),
-    code: url.searchParams.get('code') || undefined,
-    spec: url.searchParams.get('spec') || undefined,
-    page: readOptionalNumber(url.searchParams.get('page')),
-    pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
+function pruneInactiveClients(context: ApiContext) {
+  const cutoff = Date.now() - 30_000
+  for (const [address, lastSeen] of context.clients) {
+    if (lastSeen < cutoff) context.clients.delete(address)
   }
 }
 
-function readLogFilters(url: URL): LogFilters {
-  return {
-    dateFrom: url.searchParams.get('dateFrom') || undefined,
-    dateTo: url.searchParams.get('dateTo') || undefined,
-    search: url.searchParams.get('search') || undefined,
-    category: url.searchParams.get('category') || undefined,
-    action: url.searchParams.get('action') || undefined,
-    page: readOptionalNumber(url.searchParams.get('page')),
-    pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
-  }
+function normalizeClientAddress(address: string | undefined) {
+  if (!address) return ''
+  if (address.startsWith('::ffff:')) return address.slice('::ffff:'.length)
+  return address
 }
 
-function readPurchaseFilters(url: URL): PurchaseFilters {
-  return {
-    dateFrom: url.searchParams.get('dateFrom') || undefined,
-    dateTo: url.searchParams.get('dateTo') || undefined,
-    supplierId: readOptionalNumber(url.searchParams.get('supplierId')),
-    stockStatus: readOptionalNumber(url.searchParams.get('stockStatus')),
-    payStatus: readOptionalNumber(url.searchParams.get('payStatus')),
-    search: url.searchParams.get('search') || undefined,
-    qtyDirection: url.searchParams.get('qtyDirection') || undefined,
-    page: readOptionalNumber(url.searchParams.get('page')),
-    pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
-  }
-}
-
-function readOptionalNumber(value: string | null) {
-  if (value == null || value === '') return undefined
-  const number = Number(value)
-  return Number.isFinite(number) ? number : undefined
-}
-
-function readRouteId(pathname: string, prefix: string) {
-  const id = Number(pathname.slice(prefix.length))
-  if (!Number.isInteger(id) || id <= 0) throw new Error('无效的 ID')
-  return id
-}
-
-async function readJsonBody(req: IncomingMessage) {
-  const chunks: Buffer[] = []
-  for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
-  if (chunks.length === 0) return {}
-  const raw = Buffer.concat(chunks).toString('utf8')
-  if (!raw.trim()) return {}
-  return JSON.parse(raw)
-}
-
-function sendJson(res: ServerResponse, statusCode: number, payload: unknown) {
-  res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' })
-  res.end(JSON.stringify(payload))
+function isLocalAddress(address: string | undefined) {
+  const value = normalizeClientAddress(address)
+  return !value || value === '::1' || value === '127.0.0.1' || value.startsWith('127.')
 }

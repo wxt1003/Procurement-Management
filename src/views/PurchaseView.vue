@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, onActivated, nextTick } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, onActivated, onDeactivated, nextTick } from 'vue'
 import { useToast } from 'primevue/usetoast'
+import type { ToastMessageOptions } from 'primevue/toast'
 import { useConfirm } from 'primevue/useconfirm'
-import DataTable from 'primevue/datatable'
+import DataTable, { type DataTableRowContextMenuEvent } from 'primevue/datatable'
 import Column from 'primevue/column'
 import ColumnGroup from 'primevue/columngroup'
 import Row from 'primevue/row'
@@ -10,18 +11,20 @@ import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import Select from 'primevue/select'
+import Dialog from 'primevue/dialog'
 import DatePicker from 'primevue/datepicker'
 import Tag from 'primevue/tag'
-import Dialog from 'primevue/dialog'
 import AutoComplete from 'primevue/autocomplete'
 import { getPurchaseRecords, getDashboardStats, createPurchaseRecord, updatePurchaseRecord, deletePurchaseRecord, getPurchaseAddresses } from '../services/purchaseService'
 import { searchByCode, createGoods, getGoodsUnits, getGoodsSpecs } from '../services/goodsService'
 import { getSuppliers } from '../services/supplierService'
 import { getPaymentMethods } from '../services/settingsService'
-import { checkApiHealth } from '../services/api'
 import GoodsPickerModal from '../components/purchase/GoodsPickerModal.vue'
+import PurchasePaymentDialog from '../components/purchase/PurchasePaymentDialog.vue'
 import GoodsFormModal from '../components/goods/GoodsFormModal.vue'
 import Pagination from '../components/layout/Pagination.vue'
+import { downloadExcel as downloadExcelFile } from '../utils/excel'
+import { errMsg } from '../utils/errors'
 import type { PurchaseRecord, PurchaseFilters, Goods, StockStatus, QtyDirection, DashboardStats, Supplier } from '../types'
 
 // ─── State ─────────────────────────────────────────────────────────────────
@@ -29,21 +32,21 @@ const records = ref<PurchaseRecord[]>([])
 const stats = ref<DashboardStats | null>(null)
 const total = ref(0)
 const page = ref(1)
-const pageSize = ref(50)
+const pageSize = ref(25)
 const loading = ref(false)
 const exporting = ref(false)
-const apiOnline = ref<boolean | null>(null)
-const apiChecking = ref(false)
-const lastApiCheckAt = ref<Date | null>(null)
-let apiHealthTimer: number | null = null
 const selected = ref<PurchaseRecord[]>([])
+const purchaseCopyDialogVisible = ref(false)
+const purchaseCopyRows = ref<PurchaseRecord[]>([])
 
 const toast = useToast()
+const PURCHASE_TOAST_LIFE = 3000
+function showToast(message: ToastMessageOptions) {
+  toast.add({ ...message, life: PURCHASE_TOAST_LIFE })
+}
 const confirm = useConfirm()
 
 const SL = ['未入库', '已入库', '已打单'] as const
-type StockSeverity = 'secondary' | 'success' | 'info'
-const SL_SEVERITY: StockSeverity[] = ['secondary', 'success', 'info']
 
 const STOCK_OPTIONS = [
   { label: '未入库',       value: 0 as StockStatus },
@@ -72,33 +75,6 @@ const filters = reactive<{
   stockStatus: null, payStatus: null, supplierId: null, qtyDirection: null,
 })
 
-const systemStatus = computed(() => {
-  if (apiChecking.value && apiOnline.value == null) {
-    return { text: '检查连接中', detail: '正在连接 Node API', tone: 'checking', icon: 'ti ti-loader-2' }
-  }
-  if (apiOnline.value === false) {
-    return { text: '连接异常', detail: 'Node API 未连接', tone: 'error', icon: 'ti ti-alert-triangle' }
-  }
-  if (loading.value || exporting.value) {
-    return { text: '正在同步', detail: 'Node API 连接正常', tone: 'syncing', icon: 'ti ti-refresh' }
-  }
-  return { text: '系统就绪', detail: 'Node API 连接正常', tone: 'ready', icon: 'ti ti-plug-connected' }
-})
-
-const lastApiCheckLabel = computed(() => {
-  if (!lastApiCheckAt.value) return '未检查'
-  return lastApiCheckAt.value.toLocaleTimeString('zh-CN', { hour12: false })
-})
-
-async function refreshApiHealth() {
-  apiChecking.value = true
-  try {
-    apiOnline.value = await checkApiHealth()
-    lastApiCheckAt.value = new Date()
-  } finally {
-    apiChecking.value = false
-  }
-}
 
 // Supplier options for filter dropdown
 const suppliers = ref<Supplier[]>([])
@@ -113,6 +89,30 @@ const SUPPLIER_TYPE_LABEL: Record<string, string> = {
 }
 function supplierTypeLabel(type: string) {
   return SUPPLIER_TYPE_LABEL[type] ?? type
+}
+
+const SUPPLIER_TYPE_COLORS = [
+  { background: '#e0f2fe', color: '#0369a1' },
+  { background: '#fef3c7', color: '#b45309' },
+  { background: '#d1fae5', color: '#047857' },
+  { background: '#fce7f3', color: '#be185d' },
+  { background: '#ede9fe', color: '#6d28d9' },
+  { background: '#ccfbf1', color: '#0f766e' },
+  { background: '#fee2e2', color: '#b91c1c' },
+  { background: '#e0e7ff', color: '#4338ca' },
+  { background: '#ecfccb', color: '#4d7c0f' },
+  { background: '#ffedd5', color: '#c2410c' },
+]
+
+function supplierTypeStyle(type?: string | null) {
+  const normalized = supplierTypeLabel(type ?? '').trim()
+  if (!normalized) return { background: '#e2e8f0', color: '#64748b' }
+
+  let hash = 0
+  for (const char of normalized) {
+    hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  }
+  return SUPPLIER_TYPE_COLORS[hash % SUPPLIER_TYPE_COLORS.length]
 }
 
 function searchSupplierFilter(event: { query: string }) {
@@ -154,6 +154,7 @@ type FormState = {
   code: string
   goodsId: number | null
   spec: string
+  specUnit: string
   unit: string
   supplierName: string
   supplierId: number | null
@@ -168,6 +169,7 @@ const form = reactive<FormState>({
   code: '',
   goodsId: null,
   spec: '',
+  specUnit: '',
   unit: '',
   supplierName: '',
   supplierId: null,
@@ -222,21 +224,33 @@ async function onCodeEnter() {
 
 // Autofill strip is shown once a goods item has been resolved
 const hasAutofill = computed(() =>
-  Boolean(form.supplierName || form.spec || form.unit)
+  Boolean(form.supplierName || form.spec || form.specUnit || form.unit)
 )
+
+function formatSpecDisplay(spec: string, specUnit?: string | null) {
+  const cleanSpec = String(spec ?? '').trim()
+  const cleanUnit = String(specUnit ?? '').trim()
+  if (!cleanSpec || !cleanUnit) return cleanSpec
+  const escapedUnit = cleanUnit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (new RegExp(`\\d+(?:\\.\\d+)?\\s*${escapedUnit}\\b`, 'i').test(cleanSpec)) return cleanSpec
+  return cleanSpec.replace(/\d+(?:\.\d+)?/g, value => `${value}${cleanUnit}`)
+}
 
 // Tracks the last code that was successfully resolved against the goods catalog.
 // Used to detect when the user types a code that hasn't been verified yet.
 const verifiedCode = ref('')
+const goodsLookupMiss = ref(false)
 
 // Auto-clear field errors when user (or autofill) updates the value
 watch(() => form.code, (newCode) => {
   codeErr.value = false
+  goodsLookupMiss.value = false
   if (newCode.trim() !== verifiedCode.value) {
     // User is editing the code away from the last verified value —
     // drop the autofilled goods info so a fresh lookup is required before save.
     form.goodsId = null
     form.spec = ''
+    form.specUnit = ''
     form.unit = ''
     form.supplierId = null
     form.supplierName = ''
@@ -258,16 +272,19 @@ function fillGoods(g: Goods) {
   form.goodsId = g.id
   form.code = g.code
   form.spec = g.spec
+  form.specUnit = g.specUnit
   form.unit = g.unit
   form.supplierId = g.supplierId
   form.supplierName = g.supplierName
   form.price = g.price
+  goodsLookupMiss.value = false
   supplierErr.value = false
 }
 
 function clearAutoFill() {
   form.goodsId = null
   form.spec = ''
+  form.specUnit = ''
   form.unit = ''
   form.supplierId = null
   form.supplierName = ''
@@ -277,15 +294,18 @@ function clearAutoFill() {
 
 async function onCodeInput() {
   const code = form.code.trim()
+  goodsLookupMiss.value = false
   if (!code) { clearAutoFill(); return }
   const results = await searchByCode(code)
   if (results.length === 1) {
     fillGoods(results[0])
   } else if (results.length > 1) {
+    goodsLookupMiss.value = false
     pickerGoods.value = results
     pickerVisible.value = true
   } else {
     clearAutoFill()
+    goodsLookupMiss.value = true
   }
 }
 
@@ -303,12 +323,14 @@ function resetForm() {
   form.code = ''
   form.goodsId = null
   form.spec = ''
+  form.specUnit = ''
   form.unit = ''
   form.price = null
   form.qty = null
   form.address = ''
   form.remark = ''
   verifiedCode.value = ''
+  goodsLookupMiss.value = false
   supplierErr.value = false
   codeErr.value = false
   specErr.value = false
@@ -344,7 +366,7 @@ function recordLockReason(r: PurchaseRecord) {
 
 function openEdit(r: PurchaseRecord) {
   if (!isRecordEditable(r)) {
-    toast.add({
+    showToast({
       severity: 'warn',
       summary: '该记录不可编辑',
       detail: `状态：${recordLockReason(r)}，请先撤销入库或付款`,
@@ -360,6 +382,7 @@ function openEdit(r: PurchaseRecord) {
   form.goodsId = r.goodsId
   form.code = r.code
   form.spec = r.spec
+  form.specUnit = r.specUnit || ''
   form.unit = r.unit
   form.supplierId = r.supplierId
   form.supplierName = r.supplierName
@@ -374,7 +397,7 @@ async function doSave() {
   // Guard: cannot save edits to a record that has since become non-editable
   // (e.g. another user/tab marked it stocked or paid).
   if (editingRecord.value && !isRecordEditable(editingRecord.value)) {
-    toast.add({
+    showToast({
       severity: 'warn',
       summary: '该记录已不可编辑',
       detail: `状态：${recordLockReason(editingRecord.value)}`,
@@ -401,7 +424,7 @@ async function doSave() {
     } else if (results.length > 1) {
       pickerGoods.value = results
       pickerVisible.value = true
-      toast.add({ severity: 'warn', summary: '请先选择商品', detail: '存在多个匹配编号，请在弹窗中选择', life: 3000 })
+      showToast({ severity: 'warn', summary: '请先选择商品', detail: '存在多个匹配编号，请在弹窗中选择', life: 3000 })
       return
     } else {
       codeErr.value = true
@@ -431,7 +454,7 @@ async function doSave() {
 
   if (hasError) {
     if (codeUnverified) {
-      toast.add({
+      showToast({
         severity: 'warn',
         summary: '编号未匹配到商品',
         detail: `「${trimmedCode}」不在商品库中，请检查编号或先在商品管理中创建`,
@@ -448,7 +471,7 @@ async function doSave() {
       (form.qty == null || form.qty === 0) && '数量（不能为0）',
       priceErr.value && '单价（必须大于0）',
     ].filter(Boolean).join('、')
-    toast.add({ severity: 'warn', summary: '请补全必填项', detail: `缺少：${missing}`, life: 3000 })
+    showToast({ severity: 'warn', summary: '请补全必填项', detail: `缺少：${missing}`, life: 3000 })
     return
   }
 
@@ -469,7 +492,7 @@ async function doSave() {
   try {
     if (editingRecord.value) {
       await updatePurchaseRecord(editingRecord.value.id, payload)
-      toast.add({ severity: 'success', summary: '已更新进货记录', detail: form.code, life: 2000 })
+      showToast({ severity: 'success', summary: '已更新进货记录', detail: form.code, life: 2000 })
     } else {
       await createPurchaseRecord({
         ...payload,
@@ -479,13 +502,13 @@ async function doSave() {
         payDate: null,
         payMethod: null,
       })
-      toast.add({ severity: 'success', summary: '已新增进货记录', detail: form.code, life: 2000 })
+      showToast({ severity: 'success', summary: '已新增进货记录', detail: form.code, life: 2000 })
     }
     resetForm()
     await loadRecords()
     focusCodeInput()
-  } catch (e: any) {
-    toast.add({ severity: 'error', summary: '保存失败', detail: e?.message || String(e), life: 4000 })
+  } catch (error) {
+    showToast({ severity: 'error', summary: '保存失败', detail: errMsg(error), life: 4000 })
   }
 }
 
@@ -502,10 +525,10 @@ function removeRecord(r: PurchaseRecord) {
         await deletePurchaseRecord(r.id)
         selected.value = selected.value.filter(item => item.id !== r.id)
         if (editingRecord.value?.id === r.id) resetForm()
-        toast.add({ severity: 'info', summary: '已删除', detail: r.code, life: 2000 })
+        showToast({ severity: 'info', summary: '已删除', detail: r.code, life: 2000 })
         await loadRecords()
-      } catch (e: any) {
-        toast.add({ severity: 'error', summary: '删除失败', detail: e?.message || String(e), life: 4000 })
+      } catch (error) {
+        showToast({ severity: 'error', summary: '删除失败', detail: errMsg(error), life: 4000 })
       }
     },
   })
@@ -557,7 +580,7 @@ async function cyclePayStatus(r: PurchaseRecord) {
       accept: async () => {
         await updatePurchaseRecord(r.id, { payStatus: 0, payAmount: null, payDate: null, payMethod: null })
         await loadRecords()
-        toast.add({ severity: 'info', summary: '已撤销付款', detail: r.code, life: 2000 })
+        showToast({ severity: 'info', summary: '已撤销付款', detail: r.code, life: 2000 })
       },
     })
     return
@@ -582,9 +605,58 @@ function formatCurrency(v: number) {
   return v.toLocaleString('zh-CN', { style: 'currency', currency: 'CNY' })
 }
 
+function formatSignedNumber(value: number, digits = 0) {
+  const n = Number(value || 0)
+  const formatted = Math.abs(n).toFixed(digits)
+  return n < 0 ? `(${formatted})` : formatted
+}
+
+function copyTextToClipboard(text: string) {
+  if (navigator.clipboard?.writeText) {
+    return navigator.clipboard.writeText(text)
+  }
+
+  const el = document.createElement('textarea')
+  el.value = text
+  el.setAttribute('readonly', '')
+  el.style.position = 'fixed'
+  el.style.opacity = '0'
+  document.body.appendChild(el)
+  el.select()
+  document.execCommand('copy')
+  document.body.removeChild(el)
+  return Promise.resolve()
+}
+
 function fillDefaultPaymentAmount() {
   paymentAmount.value = paymentDefaultAmount.value
   if (paymentErr.value) paymentErr.value = ''
+}
+
+function selectPaymentMethod(method: string) {
+  paymentMethod.value = method
+  paymentErr.value = ''
+}
+
+function onPaymentMethodKeydown(event: KeyboardEvent, method: string) {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
+  if (!paymentMethods.value.length) return
+
+  event.preventDefault()
+  const currentIndex = paymentMethods.value.indexOf(method)
+  const lastIndex = paymentMethods.value.length - 1
+  let nextIndex = currentIndex >= 0 ? currentIndex : 0
+
+  if (event.key === 'Home') nextIndex = 0
+  else if (event.key === 'End') nextIndex = lastIndex
+  else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = nextIndex <= 0 ? lastIndex : nextIndex - 1
+  else nextIndex = nextIndex >= lastIndex ? 0 : nextIndex + 1
+
+  selectPaymentMethod(paymentMethods.value[nextIndex])
+  nextTick(() => {
+    const buttons = document.querySelectorAll<HTMLButtonElement>('.payment-method-tag')
+    buttons[nextIndex]?.focus()
+  })
 }
 
 async function confirmPayment() {
@@ -644,7 +716,7 @@ async function doConfirmPayment() {
     paymentSaving.value = false
     closePaymentDialog()
     await loadRecords()
-    toast.add({ severity: 'success', summary: '已设为已付款', life: 2000 })
+    showToast({ severity: 'success', summary: '已设为已付款', life: 2000 })
   } catch (err: any) {
     paymentSaving.value = false
     paymentErr.value = err?.message || '保存失败，请重试'
@@ -674,12 +746,8 @@ async function loadRecords() {
     records.value = result.rows
     total.value = result.total
     stats.value = s
-    apiOnline.value = true
-    lastApiCheckAt.value = new Date()
   } catch (e) {
-    apiOnline.value = false
-    lastApiCheckAt.value = new Date()
-    toast.add({ severity: 'error', summary: 'Node API 连接异常', detail: e instanceof Error ? e.message : String(e), life: 4000 })
+    showToast({ severity: 'error', summary: 'Node API 连接异常', detail: e instanceof Error ? e.message : String(e), life: 4000 })
   } finally {
     loading.value = false
   }
@@ -717,65 +785,219 @@ function resetFilters() {
 // ─── Footer totals (current page only — server-paged) ──────────────────────
 const totalQty = computed(() => records.value.reduce((s, r) => s + r.qty, 0))
 const totalSub = computed(() => records.value.reduce((s, r) => s + r.subtotal, 0))
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
 
 // ─── Excel export ──────────────────────────────────────────────────────────
-function escapeExcel(value: unknown) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-}
-
 function downloadExcel(rows: PurchaseRecord[]) {
-  const headers = ['进货日期', '编号', '规格', '数量', '单位', '供货商', '单价', '小计', '入库状态', '付款状态', '付款金额', '付款日期', '客户地址', '备注']
-  const body = rows.map(r => [
-    r.date, r.code, r.spec, r.qty, r.unit, r.supplierName,
-    r.price, r.subtotal.toFixed(2),
-    SL[r.stockStatus] ?? '',
-    r.payStatus === 1 ? '已付款' : '未付款',
-    r.payAmount != null ? r.payAmount.toFixed(2) : '',
-    r.payDate ?? '',
-    r.address, r.remark,
-  ])
-  const html = `<!doctype html>
-<html><head><meta charset="utf-8">
-<style>table{border-collapse:collapse}th,td{border:1px solid #999;padding:4px 8px;white-space:nowrap}.num{mso-number-format:"0.00"}.text{mso-number-format:"\\@"}</style>
-</head><body><table>
-<thead><tr>${headers.map(h => `<th>${escapeExcel(h)}</th>`).join('')}</tr></thead>
-<tbody>${body.map(row => `<tr>${row.map((cell, i) => `<td class="${[6, 7, 10].includes(i) ? 'num' : 'text'}">${escapeExcel(cell)}</td>`).join('')}</tr>`).join('')}</tbody>
-</table></body></html>`
-  const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `purchase-records-${new Date().toISOString().slice(0, 10)}.xls`
-  document.body.appendChild(a); a.click(); document.body.removeChild(a)
-  URL.revokeObjectURL(url)
+  downloadExcelFile({
+    filename: `purchase-records-${new Date().toISOString().slice(0, 10)}.xls`,
+    headers: ['进货日期', '编号', '规格', '数量', '单位', '供货商', '单价', '小计', '入库状态', '付款状态', '付款金额', '付款日期', '客户地址', '备注'],
+    rows,
+    mapRow: row => [
+      row.date,
+      row.code,
+      row.spec,
+      row.qty,
+      row.unit,
+      row.supplierName,
+      row.price,
+      row.subtotal.toFixed(2),
+      SL[row.stockStatus] ?? '',
+      row.payStatus === 1 ? '已付款' : '未付款',
+      row.payAmount != null ? row.payAmount.toFixed(2) : '',
+      row.payDate ?? '',
+      row.address,
+      row.remark,
+    ],
+    cellClass: (_cell, index) => [6, 7, 10].includes(index) ? 'num' : 'text',
+  })
 }
-
 async function exportExcel() {
   if (exporting.value) return
   exporting.value = true
   try {
     if (selected.value.length > 0) {
       downloadExcel(selected.value)
-      toast.add({ severity: 'success', summary: '导出成功', detail: `${selected.value.length} 条已选记录`, life: 2000 })
+      showToast({ severity: 'success', summary: '导出成功', detail: `${selected.value.length} 条已选记录`, life: 2000 })
       return
     }
     const result = await getPurchaseRecords(buildRecordFilters(1, Math.max(total.value, pageSize.value)))
     if (result.rows.length === 0) {
-      toast.add({ severity: 'warn', summary: '没有可导出的进货记录', life: 2000 })
+      showToast({ severity: 'warn', summary: '没有可导出的进货记录', life: 2000 })
       return
     }
     downloadExcel(result.rows)
-    toast.add({ severity: 'success', summary: '导出成功', detail: `${result.rows.length} 条`, life: 2000 })
+    showToast({ severity: 'success', summary: '导出成功', detail: `${result.rows.length} 条`, life: 2000 })
   } finally {
     exporting.value = false
   }
 }
 
 // ─── F1/F2 shortcuts ───────────────────────────────────────────────────────
+function formatPurchaseCopySpec(row: PurchaseRecord) {
+  return formatSpecDisplay(row.spec, row.specUnit).replace(/\s*mm\b/gi, '').trim()
+}
+
+function formatPurchaseClipboardRow(row: PurchaseRecord) {
+  return [
+    row.code,
+    formatPurchaseCopySpec(row),
+    formatSignedNumber(row.qty),
+    row.unit || '',
+    Number(row.price || 0).toFixed(2),
+  ].join(' | ')
+}
+
+function getPurchaseCopyRows() {
+  return purchaseCopyRows.value.length > 0 ? purchaseCopyRows.value : selected.value
+}
+
+async function copySelectedPurchaseRows() {
+  const rows = getPurchaseCopyRows()
+  if (rows.length === 0) {
+    showToast({ severity: 'warn', summary: '请先选择进货记录', life: 1600 })
+    return
+  }
+
+  const text = rows.map(formatPurchaseClipboardRow).join('\n')
+  try {
+    await copyTextToClipboard(text)
+    showToast({ severity: 'success', summary: '已复制为文本', detail: `${rows.length} 条记录`, life: 1800 })
+  } catch (error) {
+    showToast({ severity: 'error', summary: '复制失败', detail: errMsg(error), life: 2500 })
+  }
+}
+
+function buildPurchaseCopyImageBlob(rows: PurchaseRecord[]) {
+  const headers = ['编号', '规格', '数量', '单位', '单价']
+  const body = rows.map(row => [
+    row.code,
+    formatPurchaseCopySpec(row),
+    formatSignedNumber(row.qty),
+    row.unit || '',
+    Number(row.price || 0).toFixed(2),
+  ])
+
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return Promise.reject(new Error('无法创建图片'))
+
+  const dpr = Math.max(1, window.devicePixelRatio || 1)
+  const paddingX = 16
+  const tablePadding = 18
+  const headerHeight = 38
+  const rowHeight = 36
+  const font = '14px Microsoft YaHei, PingFang SC, Arial, sans-serif'
+  const headerFont = '700 14px Microsoft YaHei, PingFang SC, Arial, sans-serif'
+  const minWidths = [120, 220, 92, 82, 96]
+
+  ctx.font = font
+  const colWidths = headers.map((header, index) => {
+    const values = [header, ...body.map(row => row[index] || '')]
+    const measured = Math.ceil(Math.max(...values.map(value => ctx.measureText(value).width)) + paddingX * 2)
+    return Math.max(minWidths[index], measured)
+  })
+
+  const width = tablePadding * 2 + colWidths.reduce((sum, width) => sum + width, 0)
+  const height = tablePadding * 2 + headerHeight + rowHeight * Math.max(1, body.length)
+  canvas.width = Math.ceil(width * dpr)
+  canvas.height = Math.ceil(height * dpr)
+  canvas.style.width = `${width}px`
+  canvas.style.height = `${height}px`
+  ctx.scale(dpr, dpr)
+
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, width, height)
+  ctx.strokeStyle = '#d1d5db'
+  ctx.lineWidth = 1
+
+  let x = tablePadding
+  const y = tablePadding
+  ctx.fillStyle = '#f8fafc'
+  ctx.fillRect(tablePadding, y, width - tablePadding * 2, headerHeight)
+  ctx.font = headerFont
+  ctx.fillStyle = '#111827'
+  headers.forEach((header, index) => {
+    ctx.fillText(header, x + paddingX, y + 24)
+    x += colWidths[index]
+  })
+
+  ctx.font = font
+  body.forEach((row, rowIndex) => {
+    const rowY = y + headerHeight + rowIndex * rowHeight
+    ctx.fillStyle = rowIndex % 2 === 0 ? '#ffffff' : '#f9fafb'
+    ctx.fillRect(tablePadding, rowY, width - tablePadding * 2, rowHeight)
+    ctx.fillStyle = '#1f2937'
+    x = tablePadding
+    row.forEach((value, index) => {
+      ctx.fillText(value || '-', x + paddingX, rowY + 23)
+      x += colWidths[index]
+    })
+  })
+
+  x = tablePadding
+  ctx.strokeStyle = '#d1d5db'
+  ctx.strokeRect(tablePadding, y, width - tablePadding * 2, headerHeight + rowHeight * Math.max(1, body.length))
+  for (const colWidth of colWidths.slice(0, -1)) {
+    x += colWidth
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(x, y + headerHeight + rowHeight * Math.max(1, body.length))
+    ctx.stroke()
+  }
+  for (let i = 1; i <= body.length; i += 1) {
+    const lineY = y + headerHeight + rowHeight * i
+    ctx.beginPath()
+    ctx.moveTo(tablePadding, lineY)
+    ctx.lineTo(width - tablePadding, lineY)
+    ctx.stroke()
+  }
+
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(blob => {
+      if (blob) resolve(blob)
+      else reject(new Error('生成图片失败'))
+    }, 'image/png')
+  })
+}
+
+async function copyPurchaseRowsAsImage() {
+  const rows = getPurchaseCopyRows()
+  if (rows.length === 0) {
+    showToast({ severity: 'warn', summary: '请先选择进货记录', life: 1600 })
+    return
+  }
+  if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+    showToast({ severity: 'error', summary: '当前环境不支持复制图片', life: 2600 })
+    return
+  }
+
+  try {
+    const blob = await buildPurchaseCopyImageBlob(rows)
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+    showToast({ severity: 'success', summary: '已复制为图片', detail: `${rows.length} 条记录`, life: 1800 })
+  } catch (error) {
+    showToast({ severity: 'error', summary: '复制图片失败', detail: errMsg(error), life: 3000 })
+  }
+}
+
+function openPurchaseCopyDialog() {
+  if (selected.value.length === 0) {
+    showToast({ severity: 'warn', summary: '请先选择进货记录', life: 1800 })
+    return
+  }
+  purchaseCopyRows.value = selected.value.slice()
+  purchaseCopyDialogVisible.value = true
+}
+
+function onPurchaseRowContextMenu(event: DataTableRowContextMenuEvent) {
+  event.originalEvent.preventDefault()
+  openPurchaseCopyDialog()
+}
+
 async function onPurchaseShortcut(e: KeyboardEvent) {
   // Don't fire while any modal is open (payment / picker / quick-add)
-  if (paymentTarget.value || pickerVisible.value || quickAddVisible.value) return
+  if (paymentTarget.value || pickerVisible.value || quickAddVisible.value || purchaseCopyDialogVisible.value) return
   if (e.key !== 'F1' && e.key !== 'F2') return
   e.preventDefault()
   // Force the focused input to commit its pending value to v-model.
@@ -808,7 +1030,7 @@ function openQuickAddGoods() {
   // Pre-fill with current code so the user doesn't have to re-type it
   const code = form.code.trim()
   if (code) {
-    quickAddPrefill.value = { id: 0, code, spec: '', unit: '', supplierId: 0, supplierName: '', price: 0, remark: '' }
+    quickAddPrefill.value = { id: 0, code, spec: '', specUnit: '', unit: '', supplierId: 0, supplierName: '', price: 0, remark: '' }
   } else {
     quickAddPrefill.value = null
   }
@@ -821,11 +1043,12 @@ async function loadGoodsMeta() {
   goodsSpecs.value = specs
 }
 
-async function onQuickAddSave(data: { code: string; spec: string; unit: string; supplierId: number; supplierName: string; price: number; remark: string }) {
+async function onQuickAddSave(data: { code: string; spec: string; specUnit: string; unit: string; supplierId: number; supplierName: string; price: number; remark: string }) {
   try {
     const created = await createGoods({
       code: data.code,
       spec: data.spec,
+      specUnit: data.specUnit,
       unit: data.unit,
       supplierId: data.supplierId,
       supplierName: data.supplierName,
@@ -835,9 +1058,9 @@ async function onQuickAddSave(data: { code: string; spec: string; unit: string; 
     quickAddVisible.value = false
     // Auto-fill the purchase form with the newly created goods
     fillGoods(created)
-    toast.add({ severity: 'success', summary: '商品已创建', detail: `${created.code} ${created.spec}`, life: 2500 })
-  } catch (e: any) {
-    toast.add({ severity: 'error', summary: '创建商品失败', detail: e?.message || String(e), life: 4000 })
+    showToast({ severity: 'success', summary: '商品已创建', detail: `${created.code} ${created.spec}`, life: 2500 })
+  } catch (error) {
+    showToast({ severity: 'error', summary: '创建商品失败', detail: errMsg(error), life: 4000 })
   }
 }
 
@@ -845,57 +1068,68 @@ async function loadPaymentMethodOptions() {
   paymentMethods.value = await getPaymentMethods()
 }
 
+let purchaseShortcutActive = false
+
+function enablePurchaseShortcut() {
+  if (purchaseShortcutActive) return
+  window.addEventListener('keydown', onPurchaseShortcut)
+  purchaseShortcutActive = true
+}
+
+function disablePurchaseShortcut() {
+  if (!purchaseShortcutActive) return
+  window.removeEventListener('keydown', onPurchaseShortcut)
+  purchaseShortcutActive = false
+}
+
 onMounted(() => {
-  refreshApiHealth()
-  apiHealthTimer = window.setInterval(refreshApiHealth, 10_000)
   loadRecords()
   loadSuppliers()
   loadGoodsMeta()
   loadPaymentMethodOptions()
   focusCodeInput()
-  window.addEventListener('keydown', onPurchaseShortcut)
 })
-onActivated(focusCodeInput)
-onBeforeUnmount(() => {
-  if (apiHealthTimer) {
-    window.clearInterval(apiHealthTimer)
-    apiHealthTimer = null
-  }
-  window.removeEventListener('keydown', onPurchaseShortcut)
+
+onActivated(() => {
+  enablePurchaseShortcut()
+  focusCodeInput()
 })
+
+onDeactivated(disablePurchaseShortcut)
+onBeforeUnmount(disablePurchaseShortcut)
 </script>
 
 <template>
   <div class="purchase-page">
     <div class="kpi-row">
       <div class="kpi-item c-primary">
-        <span class="kpi-lbl">本月进货 (Monthly Purchase)</span>
+        <span class="kpi-lbl">本月进货</span>
         <span class="kpi-val">¥{{ stats?.monthlyAmount?.toLocaleString() ?? '—' }}</span>
-		<p>扣除退货的本月进货总金额</p>
+        <p>扣除退货的本月进货总金额</p>
         <i class="ti ti-shopping-cart"></i>
       </div>
       <div class="kpi-item c-warn">
-        <span class="kpi-lbl">未入库 (Unstocked)</span>
+        <span class="kpi-lbl">未入库</span>
         <span class="kpi-val">{{ stats?.unstockedCount ?? '—' }}</span>
-		<p>所有未入库的进货记录</p>
+        <p>所有未入库的进货记录</p>
         <i class="ti ti-package-off"></i>
       </div>
       <div class="kpi-item c-warn">
-        <span class="kpi-lbl">未开票 (Uninvoiced)</span>
+        <span class="kpi-lbl">未开票</span>
         <span class="kpi-val">{{ stats?.uninvoicedCount ?? '—' }}</span>
-		<p>已入库未开票的进货记录数</p>
+        <p>已入库未开票的进货记录数</p>
         <i class="ti ti-receipt-off"></i>
       </div>
-      <div class="kpi-item c-danger">
-        <span class="kpi-lbl">未付款（{{ stats?.unpaidSupplierCount ?? 0 }}家） (Unpaid Amount)</span>
+      <div class="kpi-item c-danger is-priority">
+        <span class="kpi-lbl">未付款（{{ stats?.unpaidSupplierCount ?? 0 }}家）</span>
         <span class="kpi-val">¥{{ stats?.unpaidAmount?.toLocaleString() ?? '—' }}</span>
-		<p>截止当前所有未付款的金额</p>
+        <p>截止当前所有未付款的金额</p>
         <i class="ti ti-cash-off"></i>
       </div>
       <div class="kpi-item">
-        <span class="kpi-lbl">总记录（本月{{ stats?.monthlyRecords ?? 0 }}） (Total Records)</span>
+        <span class="kpi-lbl">总记录（本月{{ stats?.monthlyRecords ?? 0 }}）</span>
         <span class="kpi-val">{{ stats?.totalRecords ?? '—' }}</span>
-		<p>当月的所有进货、退货记录条目</p>
+        <p>当月的所有进货、退货记录条目</p>
         <i class="ti ti-list-check"></i>
       </div>
     </div>
@@ -952,25 +1186,33 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <div class="entry-autofill" :class="{ 'is-empty': !hasAutofill, 'is-invalid': supplierErr || specErr || unitErr }">
+            <div class="entry-autofill" :class="{ 'is-empty': !hasAutofill && !goodsLookupMiss, 'is-miss': goodsLookupMiss, 'is-invalid': supplierErr || specErr || unitErr }">
               <template v-if="hasAutofill">
                 <span class="entry-autofill-label">
                   <i class="ti ti-sparkles"></i>识别信息
                 </span>
                 <span v-if="form.supplierName" class="entry-chip is-supplier"
                       :class="{ 'is-invalid': supplierErr }"
-                      :title="form.supplierName">
+                      v-tooltip.top="form.supplierName"
+                      :aria-label="`供货商：${form.supplierName}`">
                   <i class="ti ti-building-store"></i>{{ form.supplierName }}
                 </span>
                 <span v-if="form.supplierName && (form.spec || form.unit)" class="entry-autofill-divider" aria-hidden="true"></span>
                 <span v-if="form.spec" class="entry-chip" :class="{ 'is-invalid': specErr }">
-                  <i class="ti ti-ruler-measure"></i>{{ form.spec }}
+                  <i class="ti ti-ruler-measure"></i>{{ formatSpecDisplay(form.spec, form.specUnit) }}
                 </span>
                 <span v-if="form.spec && form.unit" class="entry-autofill-divider" aria-hidden="true"></span>
                 <span v-if="form.unit" class="entry-chip is-unit" :class="{ 'is-invalid': unitErr }">
                   <i class="ti ti-package"></i>{{ form.unit }}
                 </span>
+                <button type="button" class="entry-autofill-add-link" @click="openQuickAddGoods">
+                  信息不正确？点击新增
+                </button>
               </template>
+              <span v-else-if="goodsLookupMiss" class="entry-autofill-miss">
+                <i class="ti ti-alert-triangle"></i>
+                未匹配到商品编号「{{ form.code.trim() }}」，请检查编号或点击“新增”创建商品档案
+              </span>
               <span v-else class="entry-autofill-hint">
                 <i class="ti ti-info-circle"></i>输入编号回车后将在此显示商品信息（供货商、规格、单位）
               </span>
@@ -1035,22 +1277,8 @@ onBeforeUnmount(() => {
           />
         </header>
         <div class="filter-grid">
-          <div class="filter-field">
-            <label class="entry-label">起始日期</label>
-            <DatePicker v-model="filters.dateFrom" date-format="yy-mm-dd" show-icon icon-display="input"
-                        class="filter-input" placeholder="起" @date-select="applyFilters" @clear="applyFilters" />
-          </div>
-          <div class="filter-field">
-            <label class="entry-label">结束日期</label>
-            <DatePicker v-model="filters.dateTo" date-format="yy-mm-dd" show-icon icon-display="input"
-                        class="filter-input" placeholder="止" @date-select="applyFilters" @clear="applyFilters" />
-          </div>
-          <Select v-model="filters.stockStatus" :options="STOCK_OPTIONS" option-label="label" option-value="value"
-                  placeholder="全部入库状态" show-clear class="filter-input" @change="applyFilters" />
-          <Select v-model="filters.payStatus" :options="PAY_OPTIONS" option-label="label" option-value="value"
-                  placeholder="全部付款状态" show-clear class="filter-input" @change="applyFilters" />
-          <Select v-model="filters.qtyDirection" :options="QTY_OPTIONS" option-label="label" option-value="value"
-                  placeholder="进货 or 退货" show-clear class="filter-input filter-span" @change="applyFilters" />
+          <InputText v-model="filters.search" class="filter-input filter-span"
+                     placeholder="编号 / 规格 / 供货商…" @keyup.enter="applyFilters" />
           <AutoComplete
             v-model="selectedSupplier"
             :suggestions="supplierSuggestions"
@@ -1083,8 +1311,22 @@ onBeforeUnmount(() => {
               </div>
             </template>
           </AutoComplete>
-          <InputText v-model="filters.search" class="filter-input filter-span"
-                     placeholder="编号 / 规格 / 供货商…" @keyup.enter="applyFilters" />
+          <div class="filter-field">
+            <label class="entry-label">起始日期</label>
+            <DatePicker v-model="filters.dateFrom" date-format="yy-mm-dd" show-icon icon-display="input"
+                        class="filter-input" placeholder="起" @date-select="applyFilters" @clear="applyFilters" />
+          </div>
+          <div class="filter-field">
+            <label class="entry-label">结束日期</label>
+            <DatePicker v-model="filters.dateTo" date-format="yy-mm-dd" show-icon icon-display="input"
+                        class="filter-input" placeholder="止" @date-select="applyFilters" @clear="applyFilters" />
+          </div>
+          <Select v-model="filters.stockStatus" :options="STOCK_OPTIONS" option-label="label" option-value="value"
+                  placeholder="全部入库状态" show-clear class="filter-input" @change="applyFilters" />
+          <Select v-model="filters.payStatus" :options="PAY_OPTIONS" option-label="label" option-value="value"
+                  placeholder="全部付款状态" show-clear class="filter-input" @change="applyFilters" />
+          <Select v-model="filters.qtyDirection" :options="QTY_OPTIONS" option-label="label" option-value="value"
+                  placeholder="进货 or 退货" show-clear class="filter-input filter-span" @change="applyFilters" />
           <div class="filter-actions filter-span">
             <Button icon="ti ti-search" label="立即查询" @click="applyFilters" />
             <Button icon="ti ti-refresh" label="重置筛选" severity="secondary" outlined @click="resetFilters" />
@@ -1100,11 +1342,12 @@ onBeforeUnmount(() => {
       :loading="loading"
       data-key="id"
       size="small"
-      striped-rows
       scrollable
       scroll-height="flex"
       :row-hover="true"
+      context-menu
       :row-class="(data: PurchaseRecord) => data.qty < 0 ? 'row-return' : ''"
+      @row-contextmenu="onPurchaseRowContextMenu"
       class="pv-datatable"
     >
       <template #empty>
@@ -1115,7 +1358,7 @@ onBeforeUnmount(() => {
       </template>
 
       <Column selection-mode="multiple" header-style="width:36px" />
-      <Column field="date" header="进货日期" style="width:104px">
+      <Column field="date" header="进货日期" style="width:120px">
         <template #body="{ data }">
           <span class="purchase-date-cell">{{ data.date }}</span>
         </template>
@@ -1123,105 +1366,129 @@ onBeforeUnmount(() => {
       <Column field="supplierName" header="供货商" style="width:auto">
         <template #body="{ data }">
           <span class="pv-supplier-cell">
-            <span class="supplier-kind" :title="data.supplierType ? supplierTypeLabel(data.supplierType) : '供货商'">
+            <span
+              class="supplier-kind"
+              :style="supplierTypeStyle(data.supplierType)"
+              v-tooltip.top="data.supplierType ? supplierTypeLabel(data.supplierType) : '供货商'"
+            >
               {{ data.supplierType ? supplierTypeLabel(data.supplierType) : '供货商' }}
             </span>
             <span class="supplier-name">{{ data.supplierName }}</span>
           </span>
         </template>
       </Column>
-      <Column header="编号 / 规格" style="width:auto">
+      <Column field="code" header="编号" style="width:220px">
         <template #body="{ data }">
-          <div class="goods-cell">
-            <span class="goods-code pv-mono pv-semibold-number" :class="{ 'is-return': data.qty < 0 }">{{ data.code }}</span>
-            <span class="goods-spec" :class="{ 'pv-muted': !data.spec }">{{ data.spec || '—' }}</span>
-          </div>
+          <span class="goods-code pv-mono pv-semibold-number">{{ data.code }}</span>
         </template>
       </Column>
-      <Column field="qty" header="数量(单位)" style="width:100px" header-class="pv-header-right" header-style="text-align:right" body-style="text-align:right">
+      <Column field="spec" header="规格" style="width:140px">
         <template #body="{ data }">
-          <span class="qty-cell pv-num" :class="{ 'is-return': data.qty < 0 }">
-            <span class="pv-semibold-number">{{ data.qty }}</span>
+          <span class="goods-spec" :class="{ 'pv-muted': !data.spec }">{{ formatSpecDisplay(data.spec, data.specUnit) || '—' }}</span>
+        </template>
+      </Column>
+      <Column field="qty" header="数量(单位)" style="width:100px" header-style="text-align:left" body-style="text-align:left">
+        <template #body="{ data }">
+          <span class="qty-cell pv-num" :class="{ 'pv-negative-number': Number(data.qty) < 0 }">
+            <span class="pv-semibold-number">{{ formatSignedNumber(data.qty) }}</span>
             <span class="qty-unit">{{ data.unit }}</span>
           </span>
         </template>
       </Column>
-      <Column field="price" header="单价" style="width:96px" header-class="pv-header-right" header-style="text-align:right" body-style="text-align:right">
+      <Column field="price" header="单价" style="width:96px" header-style="text-align:left" body-style="text-align:left">
         <template #body="{ data }">
           <span class="pv-num pv-price">¥{{ Number(data.price).toFixed(2) }}</span>
         </template>
       </Column>
-      <Column field="subtotal" header="小计" style="width:120px" header-class="pv-header-right" header-style="text-align:right" body-style="text-align:right">
+      <Column field="subtotal" header="小计" style="width:120px" header-style="text-align:left" body-style="text-align:left">
         <template #body="{ data }">
-          <strong class="pv-num pv-subtotal pv-semibold-number" :class="{ 'is-return': data.subtotal < 0 }">¥{{ Number(data.subtotal).toFixed(2) }}</strong>
+          <strong class="pv-num pv-subtotal pv-semibold-number" :class="{ 'pv-negative-number': Number(data.subtotal) < 0 }">¥{{ formatSignedNumber(data.subtotal, 2) }}</strong>
         </template>
       </Column>
       <Column header="入库状态" style="width:112px" header-class="pv-header-center" header-style="text-align:center" body-style="text-align:center">
         <template #body="{ data }">
           <div class="status-stack">
-            <Tag
-              :value="SL[data.stockStatus]"
-              :severity="SL_SEVERITY[data.stockStatus]"
-              class="tag-click"
+            <button
+              type="button"
+              class="status-pill status-pill--stock"
+              :class="`status-pill--stock-${data.stockStatus}`"
+              title="点击切换"
               @click="cycleStockStatus(data)"
-              v-tooltip.top="'点击切换'"
-            />
+            >
+              {{ SL[data.stockStatus] }}
+            </button>
           </div>
         </template>
       </Column>
-      <Column header="付款状态" style="width:120px" header-class="pv-header-center" header-style="text-align:center" body-style="text-align:center">
+      <Column header="付款状态" style="width:136px" header-class="pv-header-center" header-style="text-align:center" body-style="text-align:center">
         <template #body="{ data }">
           <div class="status-stack">
-            <Tag
+            <button
               v-if="data.payStatus !== 1"
-              value="未付款"
-              severity="warn"
-              class="tag-click"
+              type="button"
+              class="status-pill status-pill--pay-unpaid"
+              title="Set paid"
               @click="cyclePayStatus(data)"
-              v-tooltip.top="'点击设为已付款'"
-            />
-            <div v-else class="paid-info" @click="cyclePayStatus(data)" v-tooltip.top="'点击撤销付款'">
+            >
+              未付款
+            </button>
+            <div v-else class="paid-info" title="点击撤销付款" @click="cyclePayStatus(data)">
               <strong class="paid-amount">¥{{ data.payAmount?.toFixed(2) }}<span v-if="data.payMethod" class="paid-method">（{{ data.payMethod }}）</span></strong>
-              <span class="paid-date">{{ data.payDate }}</span>
+              <span v-if="data.payDate" class="paid-date">{{ data.payDate }}</span>
             </div>
           </div>
         </template>
       </Column>
-      <Column header="备注 / 地址" style="min-width:180px">
+      <Column header="备注 / 地址" style="min-width:284px">
         <template #body="{ data }">
           <div class="note-cell">
-            <span class="note-address" :class="{ 'pv-muted': !data.address }">{{ data.address || '—' }}</span>
-            <span v-if="data.remark" class="note-remark">{{ data.remark }}</span>
+            <div class="note-text">
+              <span class="note-address" :class="{ 'pv-muted': !data.address }">{{ data.address || '—' }}</span>
+              <span v-if="data.remark" class="note-remark">{{ data.remark }}</span>
+            </div>
+            <div class="action-button-row">
+              <button
+                v-if="isRecordEditable(data)"
+                type="button"
+                class="row-action-btn"
+                aria-label="编辑"
+                title="编辑"
+                @click.stop="openEdit(data)"
+              >
+                <i class="ti ti-edit"></i>
+              </button>
+              <button
+                v-else
+                type="button"
+                class="row-action-btn row-action-btn--disabled"
+                aria-label="不可编辑"
+                disabled
+                :title="`${recordLockReason(data)}状态下，不可编辑`"
+              >
+                <i class="ti ti-lock"></i>
+              </button>
+              <button
+                type="button"
+                class="row-action-btn row-action-btn--danger"
+                aria-label="删除"
+                title="删除"
+                @click.stop="removeRecord(data)"
+              >
+                <i class="ti ti-trash"></i>
+              </button>
+            </div>
           </div>
-        </template>
-      </Column>
-      <Column header="操作" header-style="width:80px" body-style="width:80px;text-align:center">
-        <template #body="{ data }">
-          <Button
-            v-if="isRecordEditable(data)"
-            icon="ti ti-edit"
-            severity="secondary" text rounded size="small"
-            v-tooltip.top="'编辑'"
-            @click.stop="openEdit(data)"
-          />
-          <Button
-            v-else
-            icon="ti ti-lock"
-            severity="secondary" text rounded size="small" disabled
-            v-tooltip.top="`${recordLockReason(data)}状态下，不可编辑`"
-          />
-          <Button icon="ti ti-trash" severity="danger" text rounded size="small" v-tooltip.top="'删除'" @click.stop="removeRecord(data)" />
         </template>
       </Column>
 
       <!-- Footer summary row for the visible page -->
       <ColumnGroup type="footer">
         <Row>
-          <Column footer="本页合计：" :colspan="4" footer-style="text-align:right" />
-          <Column :footer="String(totalQty)" />
+          <Column :footer="`本页合计（共 ${totalPages} 页）：`" :colspan="5" footer-style="text-align:right" />
+          <Column :footer="formatSignedNumber(totalQty)" />
           <Column :colspan="1" />
-          <Column :footer="`¥${totalSub.toFixed(2)}`" footer-style="color:#c62828;font-weight:700" />
-          <Column :colspan="4" />
+          <Column :footer="`¥${formatSignedNumber(totalSub, 2)}`" footer-style="color:#2b5797;font-weight:700" />
+          <Column :colspan="3" />
         </Row>
       </ColumnGroup>
     </DataTable>
@@ -1235,22 +1502,52 @@ onBeforeUnmount(() => {
     @update:pageSize="onPageSizeChange"
   />
 
-  <div class="purchase-status-bar" :class="`is-${systemStatus.tone}`" role="status" aria-live="polite">
-    <span class="purchase-status-ready">
-      <span class="purchase-status-dot"></span>
-      <span class="purchase-status-text">
-        <i :class="systemStatus.icon"></i>
-        <span>{{ systemStatus.text }}</span>
-        <small>{{ systemStatus.detail }} · {{ lastApiCheckLabel }}</small>
-      </span>
-    </span>
-    <span class="purchase-status-divider"></span>
-    <span class="purchase-status-shortcut"><kbd>F1</kbd> 保存</span>
-    <span class="purchase-status-shortcut"><kbd>F2</kbd> 清空</span>
-  </div>
   </div>
 
   <!-- ─── Goods picker ───────────────────────────────────────────────── -->
+  <Dialog
+    v-model:visible="purchaseCopyDialogVisible"
+    modal
+    header="复制进货记录"
+    :draggable="false"
+    :style="{ width: '680px', maxWidth: 'calc(100vw - 32px)' }"
+    class="purchase-copy-dialog"
+  >
+    <div class="purchase-copy-body">
+      <div class="purchase-copy-summary">
+        <span>已选 {{ purchaseCopyRows.length }} 条记录</span>
+      </div>
+      <div class="purchase-copy-table-wrap">
+        <table class="purchase-copy-table">
+          <thead>
+            <tr>
+              <th>编号</th>
+              <th>规格</th>
+              <th>数量</th>
+              <th>单位</th>
+              <th>单价</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in purchaseCopyRows" :key="row.id">
+              <td>{{ row.code }}</td>
+              <td>{{ formatPurchaseCopySpec(row) }}</td>
+              <td>{{ formatSignedNumber(row.qty) }}</td>
+              <td>{{ row.unit }}</td>
+              <td>{{ Number(row.price || 0).toFixed(2) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <template #footer>
+      <div class="purchase-copy-actions">
+        <Button label="复制为文本" icon="ti ti-copy" severity="secondary" outlined @click="copySelectedPurchaseRows" />
+        <Button label="复制为图片" icon="ti ti-photo" @click="copyPurchaseRowsAsImage" />
+      </div>
+    </template>
+  </Dialog>
   <GoodsPickerModal
     :visible="pickerVisible"
     :code="form.code"
@@ -1259,137 +1556,23 @@ onBeforeUnmount(() => {
     @close="pickerVisible = false"
   />
 
-  <!-- ─── Payment dialog ─────────────────────────────────────────────── -->
-  <Dialog
-    :visible="!!paymentTarget"
-    @update:visible="(v: boolean) => { if (!v) closePaymentDialog() }"
-    modal
-    :style="{ width: '560px' }"
-    :draggable="false"
-    :dismissable-mask="!paymentSaving"
-    :closable="!paymentSaving"
-    :pt="{
-      root:    { class: 'payment-dialog' },
-      header:  { style: 'padding: 16px 20px; border-bottom: 1px solid #e5e7eb;' },
-      content: { style: 'padding: 0; background: #f8fafc;' },
-      footer:  { style: 'padding: 12px 20px; border-top: 1px solid #e5e7eb; background: #fff;' },
-    }"
-  >
-    <template #header>
-      <div class="payment-dialog-hd">
-        <span class="payment-dialog-hd-icon" :class="{ 'is-return': isReturnPayment }">
-          <i :class="isReturnPayment ? 'ti ti-arrow-back-up' : 'ti ti-cash'"></i>
-        </span>
-        <div class="payment-dialog-hd-text">
-          <span class="payment-dialog-hd-title">{{ isReturnPayment ? '登记退款' : '登记付款' }}</span>
-          <span class="payment-dialog-hd-sub">
-            {{ isReturnPayment ? '输入实际收到的退款金额（负数）并选择退款方式' : '输入实际付款金额并选择付款方式' }}
-          </span>
-        </div>
-      </div>
-    </template>
-
-    <div v-if="paymentTarget" class="payment-body">
-      <!-- Record summary -->
-      <section class="payment-summary">
-        <div class="payment-summary-main">
-          <span class="payment-summary-code">{{ paymentTarget.code }}</span>
-          <span class="payment-summary-spec">{{ paymentTarget.spec }}</span>
-        </div>
-        <div class="payment-summary-meta">
-          <span><i class="ti ti-calendar"></i>{{ paymentTarget.date }}</span>
-          <span><i class="ti ti-building-store"></i>{{ paymentTarget.supplierName }}</span>
-          <span><i class="ti ti-package"></i>{{ paymentTarget.qty }} {{ paymentTarget.unit }}</span>
-        </div>
-      </section>
-
-      <!-- Amount section -->
-      <section class="payment-section">
-        <header class="payment-section-hd">
-          <span class="payment-section-title">{{ isReturnPayment ? '退款金额' : '付款金额' }}</span>
-          <span class="payment-section-aside">
-            {{ isReturnPayment ? '应退' : '应付' }} <strong>{{ formatCurrency(paymentDefaultAmount) }}</strong>
-          </span>
-        </header>
-        <div class="payment-amount-wrap" :class="{ 'is-over': paymentExceeds, 'is-return': isReturnPayment }">
-          <span class="payment-amount-currency" aria-hidden="true">¥</span>
-          <InputNumber
-            v-model="paymentAmount"
-            :min="isReturnPayment ? undefined : 0"
-            :max="isReturnPayment ? 0 : undefined"
-            :max-fraction-digits="2"
-            mode="decimal" locale="zh-CN"
-            :input-style="{ width: '100%' }"
-            autofocus
-            class="payment-amount-input"
-            @keyup.enter="confirmPayment"
-          />
-          <button
-            type="button"
-            class="payment-amount-reset"
-            v-tooltip.top="`恢复默认 ${formatCurrency(paymentDefaultAmount)}`"
-            :disabled="paymentAmount === paymentDefaultAmount"
-            @click="fillDefaultPaymentAmount"
-          >
-            <i class="ti ti-rotate"></i>
-            <span>恢复</span>
-          </button>
-        </div>
-        <div class="payment-amount-foot">
-          <span v-if="paymentExceeds" class="payment-amount-warning">
-            <i class="ti ti-alert-triangle"></i>
-            高于{{ isReturnPayment ? '应退' : '应付' }} {{ formatCurrency(paymentOverage) }}，保存时需再次确认
-          </span>
-          <span v-else-if="isReturnPayment" class="payment-amount-foot-hint payment-amount-foot-return">
-            <i class="ti ti-info-circle"></i>
-            退货记录请输入 0 或负数表示实际退款
-          </span>
-          <span v-else class="payment-amount-foot-hint">
-            <i class="ti ti-info-circle"></i>
-            按 <kbd>Enter</kbd> 快速保存
-          </span>
-        </div>
-      </section>
-
-      <!-- Payment method section -->
-      <section class="payment-section">
-        <header class="payment-section-hd">
-          <span class="payment-section-title">付款方式</span>
-          <span v-if="paymentMethod" class="payment-section-aside payment-section-aside-active">
-            <i class="ti ti-check"></i>已选择 {{ paymentMethod }}
-          </span>
-        </header>
-        <div class="payment-method-tags" role="radiogroup" aria-label="付款方式">
-          <button
-            v-for="m in paymentMethods"
-            :key="m"
-            type="button"
-            role="radio"
-            :aria-checked="paymentMethod === m"
-            class="payment-method-tag"
-            :class="{ 'is-active': paymentMethod === m }"
-            @click="paymentMethod = m; paymentErr = ''"
-          >
-            <i class="ti ti-check payment-method-tag-check" aria-hidden="true"></i>
-            <span class="payment-method-tag-label">{{ m }}</span>
-          </button>
-          <span v-if="!paymentMethods.length" class="payment-method-empty">未配置付款方式，请前往设置页添加</span>
-        </div>
-      </section>
-
-      <p v-if="paymentErr" class="payment-error">
-        <i class="ti ti-alert-circle"></i>{{ paymentErr }}
-      </p>
-    </div>
-
-    <template #footer>
-      <div class="payment-footer">
-        <Button label="取消" severity="secondary" outlined :disabled="paymentSaving" @click="closePaymentDialog" />
-        <Button :label="paymentSaving ? '保存中…' : '保存付款'" icon="ti ti-device-floppy"
-                :loading="paymentSaving" @click="confirmPayment" />
-      </div>
-    </template>
-  </Dialog>
+  <PurchasePaymentDialog
+    :target="paymentTarget"
+    v-model:amount="paymentAmount"
+    :default-amount="paymentDefaultAmount"
+    :method="paymentMethod"
+    :methods="paymentMethods"
+    :error="paymentErr"
+    :saving="paymentSaving"
+    :is-return="isReturnPayment"
+    :exceeds="paymentExceeds"
+    :overage="paymentOverage"
+    @close="closePaymentDialog"
+    @confirm="confirmPayment"
+    @fill-default="fillDefaultPaymentAmount"
+    @select-method="selectPaymentMethod"
+    @method-keydown="onPaymentMethodKeydown"
+  />
 
   <!-- ─── Quick-add goods modal ──────────────────────────────────────── -->
   <GoodsFormModal
@@ -1411,7 +1594,7 @@ onBeforeUnmount(() => {
 .kpi-item      { display: inline-flex; align-items: baseline; gap: 6px; font-size: 12px; color: #666; }
 .kpi-item i    { font-size: 14px; color: #999; align-self: center; }
 .kpi-item p    { margin: 0; color: #94a3b8; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kpi-val       { font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 14px; font-weight: 900; color: #1a2745; font-variant-numeric: tabular-nums; -webkit-text-stroke: .35px currentColor; }
+.kpi-val       { font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 14px; font-weight: 900; color: #1a2745; font-variant-numeric: tabular-nums; }
 .kpi-lbl       { color: #888; }
 .kpi-item.c-primary i, .kpi-item.c-primary .kpi-val { color: #3b5998; }
 .kpi-item.c-warn    i, .kpi-item.c-warn    .kpi-val { color: #b56c00; }
@@ -1545,6 +1728,11 @@ onBeforeUnmount(() => {
   border-color: #fca5a5;
   border-style: solid;
 }
+.entry-autofill.is-miss {
+  background: #fff7ed;
+  border-color: #fb923c;
+  border-style: solid;
+}
 .entry-autofill-label {
   display: inline-flex; align-items: center; gap: 4px;
   font-size: 11px; font-weight: 600;
@@ -1557,6 +1745,28 @@ onBeforeUnmount(() => {
   font-size: 12px; color: #9ca3af; font-style: italic;
 }
 .entry-autofill-hint i { font-size: 14px; }
+.entry-autofill-miss {
+  display: inline-flex; align-items: center; gap: 7px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #c2410c;
+}
+.entry-autofill-miss i { font-size: 15px; flex-shrink: 0; }
+.entry-autofill-add-link {
+  border: 0;
+  background: transparent;
+  color: #2563eb;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 3px 2px;
+  cursor: pointer;
+}
+.entry-autofill-add-link:hover {
+  color: #1d4ed8;
+  text-decoration: underline;
+}
 .entry-autofill-divider {
   width: 1px;
   height: 14px;
@@ -1699,13 +1909,56 @@ onBeforeUnmount(() => {
 :deep(.row-return:hover) { background-color: inherit !important; }
 :deep(.row-return td) { color: inherit; }
 
-/* Payment info (dual-line cell) */
-.paid-info     { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.25;
-                 cursor: pointer; padding: 2px 6px; border-radius: 3px; transition: background .12s; }
-.paid-info:hover { background: #edf3fc; }
-.paid-amount   { font-size: 12px; font-weight: 700; color: #0d6e56; font-variant-numeric: tabular-nums; }
-.paid-method   { font-weight: 500; color: #3b5998; }
-.paid-date     { font-size: 10px; color: #888; }
+/* Payment info: amount, method and date remain visible; hover only describes the reversal action. */
+.paid-info {
+  box-sizing: border-box;
+  width: 112px;
+  max-width: 112px;
+  min-height: 42px;
+  height: 42px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  overflow: hidden;
+  padding: 4px 10px;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  background: #eefdf3;
+  color: #166534;
+  line-height: 1.1;
+  cursor: pointer;
+  transition: background .12s ease, border-color .12s ease;
+}
+.paid-info:hover { background: #dcfce7; border-color: #86efac; }
+.paid-amount {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: #166534;
+  font-size: 12px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+.paid-method { display: inline; color: #15803d; font-size: 11px; font-weight: 650; }
+.paid-date {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: #6b7280;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
 
 /* ── Rebuilt purchase workspace ─────────────────────────────────── */
 .purchase-page {
@@ -1740,10 +1993,12 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     "label icon"
-    "value icon";
+    "value icon"
+    "desc icon";
   align-items: center;
   column-gap: 12px;
-  padding: 14px 16px;
+  row-gap: 3px;
+  padding: 11px 14px;
   border: 1px solid #e2e8f0;
   border-left: 4px solid #94a3b8;
   border-radius: 8px;
@@ -1752,24 +2007,25 @@ onBeforeUnmount(() => {
   transition: box-shadow .18s ease;
 }
 .kpi-item:hover {
-  box-shadow: 0 6px 12px rgba(15, 23, 42, .12);
+  border-color: #cbd5e1;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, .08);
 }
 .kpi-item i {
   grid-area: icon;
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: 0;
   background: transparent;
-  font-size: 30px;
-  opacity: .2;
+  font-size: 26px;
+  opacity: .16;
 }
 .kpi-val {
   grid-area: value;
   min-width: 0;
-  font-size: 19px;
+  font-size: 18px;
   line-height: 1.2;
   font-family: 'PingFangSC-Semibold', var(--font-sans);
   font-weight: 900;
@@ -1778,13 +2034,12 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  -webkit-text-stroke: .35px currentColor;
 }
 .kpi-lbl {
   grid-area: label;
   min-width: 0;
   margin-bottom: 4px;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 650;
   color: #64748b;
   letter-spacing: .04em;
@@ -1792,9 +2047,25 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.kpi-item.c-primary { border-left-color: #3b5998; }
+.kpi-item p {
+  grid-area: desc;
+  min-width: 0;
+  margin: 0;
+  color: #94a3b8;
+  font-size: 10.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kpi-item.c-primary { border-left-color: #00236f; }
 .kpi-item.c-warn { border-left-color: #b56c00; }
 .kpi-item.c-danger { border-left-color: #c62828; }
+.kpi-item.is-priority .kpi-val {
+  font-size: 21px;
+  font-weight: 950;
+  color: #b91c1c;
+}
 
 .form-panel,
 .filter-panel,
@@ -1822,10 +2093,6 @@ onBeforeUnmount(() => {
   background: #f8fafc;
   color: #1f3f77;
 }
-.filter-panel-hd {
-  background: transparent;
-  border-bottom: 0;
-}
 .panel-title-wrap {
   display: inline-flex;
   align-items: center;
@@ -1835,7 +2102,7 @@ onBeforeUnmount(() => {
   font-weight: 750;
   color: #0f172a;
 }
-.panel-title-wrap i { font-size: 17px; color: #3b5998; }
+.panel-title-wrap i { font-size: 17px; color: #00236f; }
 .form-panel-hint {
   display: inline-flex;
   align-items: center;
@@ -1864,97 +2131,6 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
-.purchase-status-bar {
-  position: fixed;
-  right: 18px;
-  bottom: 16px;
-  z-index: 50;
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 14px;
-  border: 1px solid rgba(255, 255, 255, .2);
-  border-radius: 999px;
-  background: rgba(59, 89, 152, .92);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, .2);
-  color: #fff;
-  font-size: 11px;
-  backdrop-filter: blur(8px);
-}
-.purchase-status-bar.is-error {
-  background: rgba(185, 28, 28, .94);
-}
-.purchase-status-bar.is-syncing,
-.purchase-status-bar.is-checking {
-  background: rgba(181, 108, 0, .94);
-}
-.purchase-status-ready,
-.purchase-status-shortcut {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  white-space: nowrap;
-}
-.purchase-status-ready { font-weight: 600; }
-.purchase-status-text {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.purchase-status-text > i {
-  font-size: 14px;
-}
-.purchase-status-bar.is-syncing .purchase-status-text > i,
-.purchase-status-bar.is-checking .purchase-status-text > i {
-  animation: purchase-status-spin 1s linear infinite;
-}
-.purchase-status-text small {
-  margin-left: 3px;
-  color: rgba(255, 255, 255, .78);
-  font-size: 10px;
-  font-weight: 500;
-}
-.purchase-status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #34d399;
-  box-shadow: 0 0 0 3px rgba(52, 211, 153, .16);
-  animation: purchase-status-pulse 1.8s ease-in-out infinite;
-}
-.purchase-status-bar.is-error .purchase-status-dot {
-  background: #fecaca;
-  box-shadow: 0 0 0 3px rgba(254, 202, 202, .18);
-}
-.purchase-status-bar.is-syncing .purchase-status-dot,
-.purchase-status-bar.is-checking .purchase-status-dot {
-  background: #fde68a;
-  box-shadow: 0 0 0 3px rgba(253, 230, 138, .18);
-}
-.purchase-status-divider {
-  width: 1px;
-  height: 13px;
-  background: rgba(255, 255, 255, .22);
-}
-.purchase-status-shortcut kbd {
-  min-width: 22px;
-  padding: 0 4px;
-  border: 1px solid rgba(255, 255, 255, .22);
-  border-radius: 3px;
-  background: rgba(255, 255, 255, .1);
-  color: inherit;
-  font-family: inherit;
-  font-size: 10px;
-  line-height: 16px;
-  text-align: center;
-}
-@keyframes purchase-status-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: .45; }
-}
-@keyframes purchase-status-spin {
-  to { transform: rotate(360deg); }
-}
 
 .entry-form {
   grid-template-columns: minmax(0, 1fr) 178px;
@@ -1984,8 +2160,8 @@ onBeforeUnmount(() => {
 }
 :deep(.entry-code-input) { height: 34px; }
 .entry-autofill {
-  min-height: 38px;
-  padding: 7px 10px;
+  min-height: 34px;
+  padding: 5px 10px;
   border-radius: 8px;
   background: #f8fafc;
 }
@@ -2001,11 +2177,12 @@ onBeforeUnmount(() => {
 .entry-subtotal-box {
   height: 100%;
   border-radius: 8px;
-  background: #f4f7ff;
+  background: #f8faff;
 }
 .entry-subtotal-value {
   font-size: 19px;
   font-weight: 800;
+  color: #00236f;
 }
 .entry-commit-btn { min-height: 38px; height: 38px; }
 .entry-reset-btn { height: 38px; }
@@ -2066,33 +2243,11 @@ onBeforeUnmount(() => {
   border-color: #e2e8f0;
 }
 :deep(.pv-datatable .p-datatable-thead > tr > th.pv-header-right .p-datatable-column-header-content) {
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 :deep(.pv-datatable .p-datatable-thead > tr > th.pv-header-center .p-datatable-column-header-content) {
   justify-content: center;
 }
-:deep(.pv-datatable .p-datatable-tbody > tr > td) {
-  padding: 9px 12px;
-  border-color: #eef2f7;
-  vertical-align: middle;
-}
-:deep(.pv-datatable .p-datatable-tbody > tr:hover > td) {
-  background: #f8fafc;
-}
-:deep(.pv-datatable .p-datatable-tbody > tr:not(.row-return):hover > td:first-child) {
-  box-shadow: inset 4px 0 0 0 #00236f;
-}
-:deep(.pv-datatable .p-datatable-tbody > tr.row-return > td:first-child) {
-  box-shadow: inset 4px 0 0 0 #047857;
-}
-:deep(.pv-datatable .p-datatable-tbody > tr.row-return > td) {
-  background: inherit !important;
-  color: inherit;
-}
-:deep(.pv-datatable .p-datatable-tbody > tr.row-return:hover > td) {
-  background: #f8fafc !important;
-}
-
 .purchase-date-cell {
   font-variant-numeric: tabular-nums;
   color: #475569;
@@ -2149,7 +2304,7 @@ onBeforeUnmount(() => {
 .goods-spec,
 .note-address {
   min-width: 0;
-  color: #64748b;
+  color: #3b3b3b;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2161,14 +2316,14 @@ onBeforeUnmount(() => {
 .qty-cell {
   display: inline-flex;
   align-items: baseline;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 5px;
   width: 100%;
   font-size: 13.5px;
-  font-weight: 900 !important;
-  color: #000 !important;
+  font-weight: 650 !important;
+  color: #334155 !important;
 }
-.pv-price { color: #000; }
+.pv-price { color: #334155; }
 .qty-unit {
   display: inline-block;
   color: #94a3b8;
@@ -2177,16 +2332,18 @@ onBeforeUnmount(() => {
   line-height: 1;
 }
 .status-stack {
+  min-height: 32px;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 2px;
 }
 .pv-subtotal,
 :deep(.pv-subtotal) {
   font-size: 13.5px;
-  color: #0369a1 !important;
-  font-weight: 600 !important;
+  color: #2b5797 !important;
+  font-weight: 800 !important;
 }
 .goods-code.is-return,
 :deep(.goods-code.is-return),
@@ -2198,8 +2355,8 @@ onBeforeUnmount(() => {
 }
 .note-remark {
   min-width: 0;
-  color: #94a3b8;
-  font-size: 11px;
+  color: #3b3b3b;
+  font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2220,240 +2377,560 @@ onBeforeUnmount(() => {
   .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* ── Payment dialog ─────────────────────────────────────────────── */
-.payment-dialog-hd { display: flex; align-items: center; gap: 12px; }
-.payment-dialog-hd-icon {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 36px; height: 36px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #3b5998 0%, #2b5797 100%);
-  color: #fff; font-size: 20px;
-  flex-shrink: 0;
+/* Purchase table visual cleanup */
+:deep(.pv-datatable .p-datatable-tbody > tr > td) {
+  font-size: 12.5px;
+  color: #334155;
 }
-.payment-dialog-hd-icon.is-return {
-  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+:deep(.pv-datatable .p-datatable-tbody > tr:not(.row-return):hover > td:first-child) {
+  box-shadow: inset 4px 0 0 0 #64748b;
 }
-.payment-dialog-hd-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.payment-dialog-hd-title { font-size: 15px; font-weight: 700; color: #0f172a; line-height: 1.2; }
-.payment-dialog-hd-sub   { font-size: 12px; color: #6b7280; line-height: 1.2; }
-
-.payment-body { display: flex; flex-direction: column; padding: 16px 20px 4px; gap: 14px; }
-
-/* Record summary card */
-.payment-summary {
-  padding: 12px 14px;
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  display: flex; flex-direction: column; gap: 6px;
-}
-.payment-summary-main { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
-.payment-summary-code {
-  font-size: 14px; font-weight: 700; color: #1f2937;
-  font-variant-numeric: tabular-nums;
-  padding: 1px 8px;
-  background: #f1f5f9;
-  border-radius: 4px;
-}
-.payment-summary-spec { font-size: 13px; color: #475569; font-weight: 500; }
-.payment-summary-meta {
-  display: flex; flex-wrap: wrap; gap: 4px 14px;
-  font-size: 12px; color: #6b7280;
-}
-.payment-summary-meta span { display: inline-flex; align-items: center; gap: 4px; }
-.payment-summary-meta i { font-size: 13px; opacity: .7; }
-
-/* Section block */
-.payment-section {
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 12px 14px;
-  display: flex; flex-direction: column; gap: 8px;
-}
-.payment-section-hd {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  font-size: 12px;
-}
-.payment-section-title {
-  font-weight: 600; color: #334155;
-  letter-spacing: .04em;
-}
-.payment-section-aside {
-  font-size: 12px; color: #64748b;
-  font-variant-numeric: tabular-nums;
-}
-.payment-section-aside strong { color: #0f172a; font-weight: 700; }
-.payment-section-aside-active {
-  display: inline-flex; align-items: center; gap: 4px;
-  color: var(--p-primary-700, #2b5797); font-weight: 600;
-}
-.payment-section-aside-active i { font-size: 14px; }
-
-/* Currency-styled amount input */
-.payment-amount-wrap {
-  position: relative;
-  display: flex; align-items: stretch;
-  height: 56px;
-  background: linear-gradient(135deg, #f8fafc 0%, #eef2f7 100%);
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  transition: border-color .15s, box-shadow .15s, background-color .15s;
-}
-.payment-amount-wrap:focus-within {
-  border-color: var(--p-primary-500, #3b5998);
-  background: #fff;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-primary-500, #3b5998) 18%, transparent);
-}
-.payment-amount-wrap.is-over {
-  border-color: #f59e0b;
-  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
-}
-.payment-amount-wrap.is-over:focus-within {
-  box-shadow: 0 0 0 3px rgba(245, 158, 11, .22);
-}
-.payment-amount-wrap.is-return {
-  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
-  border-color: #86efac;
-}
-.payment-amount-wrap.is-return:focus-within {
-  border-color: #16a34a;
-  box-shadow: 0 0 0 3px rgba(22, 163, 74, .22);
-}
-/* When both is-over and is-return, the over warning takes precedence */
-.payment-amount-wrap.is-over.is-return {
-  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
-  border-color: #f59e0b;
-}
-
-.payment-amount-currency {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 44px;
-  font-size: 26px; font-weight: 700;
-  color: #64748b;
-  border-right: 1px solid color-mix(in srgb, currentColor 12%, transparent);
-  user-select: none;
-}
-.payment-amount-wrap.is-over .payment-amount-currency { color: #b45309; }
-.payment-amount-wrap.is-return .payment-amount-currency { color: #15803d; }
-.payment-amount-wrap.is-over.is-return .payment-amount-currency { color: #b45309; }
-.payment-amount-wrap:focus-within .payment-amount-currency { color: var(--p-primary-700, #2b5797); }
-
-:deep(.payment-amount-input.p-inputnumber) { flex: 1; min-width: 0; }
-:deep(.payment-amount-input.p-inputnumber input) {
-  width: 100%; height: 54px;
-  padding: 0 14px;
-  border: none !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  font-size: 26px; font-weight: 700;
-  color: #0f172a;
-  letter-spacing: .02em;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-:deep(.payment-amount-input.p-inputnumber input:focus) { box-shadow: none !important; }
-.payment-amount-wrap.is-over :deep(.payment-amount-input.p-inputnumber input) { color: #92400e; }
-.payment-amount-wrap.is-return :deep(.payment-amount-input.p-inputnumber input) { color: #15803d; }
-.payment-amount-wrap.is-over.is-return :deep(.payment-amount-input.p-inputnumber input) { color: #92400e; }
-
-.payment-amount-reset {
-  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  padding: 0 12px;
-  border: none;
-  background: transparent;
-  color: #64748b;
-  font: inherit; font-size: 12px; font-weight: 500;
-  cursor: pointer;
-  border-left: 1px solid color-mix(in srgb, currentColor 18%, transparent);
-  border-radius: 0 10px 10px 0;
-  transition: background-color .12s, color .12s;
-}
-.payment-amount-reset:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--p-primary-500, #3b5998) 8%, transparent);
-  color: var(--p-primary-600, #2d4373);
-}
-.payment-amount-reset:disabled { opacity: .35; cursor: default; }
-.payment-amount-reset i { font-size: 15px; }
-
-.payment-amount-foot {
-  display: flex; align-items: center; min-height: 18px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-.payment-amount-foot-hint {
-  display: inline-flex; align-items: center; gap: 4px;
-  color: #94a3b8;
-}
-.payment-amount-foot-hint kbd {
-  padding: 0 4px; font-size: 10px;
-  background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 3px;
-  color: #475569; font-family: inherit;
-}
-.payment-amount-foot-return { color: #15803d; }
-.payment-amount-warning {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 3px 9px;
-  background: #fef3c7;
-  border: 1px solid #fcd34d;
-  border-radius: 11px;
-  color: #92400e;
+.supplier-kind {
+  height: 18px;
+  max-width: 68px;
+  padding: 0 6px;
+  border: 1px solid #dbe3ef !important;
+  background: #f8fafc !important;
+  color: #64748b !important;
+  font-size: 10.5px;
   font-weight: 600;
 }
-.payment-amount-warning i { font-size: 13px; }
-
-.payment-method-tags {
-  display: flex; flex-wrap: wrap; gap: 6px;
+.supplier-name {
+  color: #334155;
+  font-weight: 600;
 }
-.payment-method-tag {
-  display: inline-flex; align-items: center; gap: 4px;
-  padding: 6px 14px;
+.goods-code,
+:deep(.goods-code),
+.qty-cell,
+:deep(.qty-cell),
+.pv-subtotal,
+:deep(.pv-subtotal) {
+  color: #334155 !important;
+  font-size: 12.5px;
+  font-weight: 650 !important;
+}
+.goods-spec,
+.note-address,
+.note-remark {
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.25;
+}
+.qty-unit {
+  color: #94a3b8;
+  font-size: 11px;
+}
+.pv-price {
+  color: #334155;
+  font-size: 12.5px;
+}
+.status-stack {
+  min-height: 28px;
+}
+:deep(.tag-click.p-tag) {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid #dbe3ef;
+  border-radius: 999px;
+  background: #f8fafc !important;
+  color: #475569 !important;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+:deep(.tag-click.p-tag .p-tag-label) {
+  line-height: 20px;
+}
+:deep(.tag-click.p-tag-warn) {
+  border-color: #fed7aa;
+  background: #fff7ed !important;
+  color: #9a3412 !important;
+}
+:deep(.tag-click.p-tag-success) {
+  border-color: #bbf7d0;
+  background: #f0fdf4 !important;
+  color: #166534 !important;
+}
+/* Purchase table: clean inventory-list visual refresh */
+.pv-table-wrap {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
   background: #fff;
-  border: 1px solid #d1d5db;
-  border-radius: 18px;
-  /* Keep weight constant across states so selecting a tag never reflows widths */
-  font: inherit; font-size: 12px; font-weight: 600; color: #4b5563;
-  cursor: pointer;
-  transition: background-color .12s, border-color .12s, color .12s, box-shadow .12s;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
 }
-.payment-method-tag:hover {
-  background: #f3f4f6;
-  border-color: #9ca3af;
-  color: #1f2937;
-}
-.payment-method-tag.is-active {
-  background: var(--p-primary-500, #3b5998);
-  border-color: var(--p-primary-500, #3b5998);
-  color: var(--p-primary-contrast-color, #fff);
-  /* Inset ring instead of outset shadow so neighbours don't reflow */
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, white 55%, transparent);
-}
-.payment-method-tag.is-active:hover {
-  background: var(--p-primary-600, #2d4373);
-  border-color: var(--p-primary-600, #2d4373);
-  color: var(--p-primary-contrast-color, #fff);
-}
-/* Always reserve space for the check icon; only its opacity toggles */
-.payment-method-tag-check {
-  font-size: 14px; width: 14px; flex-shrink: 0;
-  opacity: 0;
-  transition: opacity .12s;
-}
-.payment-method-tag.is-active .payment-method-tag-check { opacity: 1; }
-.payment-method-tag-label { line-height: 1; }
-.payment-method-empty {
-  font-size: 12px; color: #9ca3af; font-style: italic;
-}
-.payment-error {
-  display: flex; align-items: center; gap: 6px;
-  margin: 0;
-  padding: 8px 12px;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  border-radius: 6px;
-  color: #b91c1c; font-size: 12px; font-weight: 500;
-}
-.payment-error i { font-size: 15px; }
 
-.payment-footer { display: flex; justify-content: flex-end; gap: 8px; }
+.pv-datatable {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  color: #1f2937;
+  font-size: 13px;
+}
+
+:deep(.pv-datatable .p-datatable-table-container),
+:deep(.pv-datatable .p-datatable-wrapper) {
+  border-radius: 8px;
+  background: #fff;
+}
+
+:deep(.pv-datatable table) {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+:deep(.pv-datatable .p-datatable-thead > tr > th) {
+  height: 48px;
+  padding: 0 16px;
+  border-width: 0 0 1px 0;
+  border-color: #e5e7eb;
+  background: #f8fafc;
+  color: #374151;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+:deep(.pv-datatable .p-datatable-thead > tr > th:first-child) {
+  padding-left: 18px;
+  border-top-left-radius: 8px;
+}
+
+:deep(.pv-datatable .p-datatable-thead > tr > th:last-child) {
+  padding-right: 18px;
+  border-top-right-radius: 8px;
+}
+
+:deep(.pv-datatable .p-datatable-column-header-content) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+:deep(.pv-datatable .p-datatable-tbody > tr) {
+  height: 64px;
+  background: #fff;
+  cursor: default;
+  transition: background-color .14s ease, box-shadow .14s ease;
+}
+
+:deep(.pv-datatable .p-datatable-tbody > tr > td) {
+  height: 64px;
+  padding: 7px 16px;
+  border-width: 0;
+  border-color: transparent;
+  background: inherit;
+  color: #1f2937;
+  font-size: 13px;
+  line-height: 1.35;
+  vertical-align: middle;
+}
+
+:deep(.pv-datatable .p-datatable-tbody > tr:hover > td),
+:deep(.pv-datatable .p-datatable-tbody > tr.p-highlight > td),
+:deep(.pv-datatable .p-datatable-tbody > tr.p-row-selected > td) {
+  background: #eef4fb;
+}
+
+:deep(.pv-datatable .p-datatable-tbody > tr:hover > td:first-child),
+:deep(.pv-datatable .p-datatable-tbody > tr.p-highlight > td:first-child),
+:deep(.pv-datatable .p-datatable-tbody > tr.p-row-selected > td:first-child) {
+  box-shadow: inset 3px 0 0 #94a3b8;
+}
+
+:deep(.pv-datatable .p-datatable-tbody > tr.row-return > td:first-child),
+:deep(.pv-datatable .p-datatable-tbody > tr.row-return:hover > td:first-child) {
+  box-shadow: inset 3px 0 0 #10b981;
+}
+
+:deep(.pv-datatable .p-datatable-tbody > tr.row-return > td),
+:deep(.pv-datatable .p-datatable-tbody > tr.row-return:hover > td) {
+  background: #f0fdf4 !important;
+}
+
+:deep(.pv-datatable .p-datatable-tfoot > tr > td) {
+  height: 46px;
+  padding: 10px 16px;
+  border-width: 1px 0 0 0;
+  border-color: #e5e7eb;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.purchase-date-cell,
+.pv-price,
+.pv-num {
+  color: #1f2937;
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-supplier-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.supplier-kind {
+  flex-shrink: 0;
+  height: 20px;
+  max-width: 76px;
+  padding: 0 7px;
+  border: 1px solid #d1d5db !important;
+  border-radius: 5px;
+  background: #f8fafc !important;
+  color: #64748b !important;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.supplier-name,
+.goods-code,
+:deep(.goods-code),
+.qty-cell,
+:deep(.qty-cell),
+.pv-subtotal,
+:deep(.pv-subtotal) {
+  color: #111827 !important;
+  font-size: 13px;
+  font-weight: 700 !important;
+}
+
+.pv-negative-number,
+.pv-negative-number .qty-unit,
+:deep(.pv-negative-number),
+:deep(.pv-negative-number .qty-unit) {
+  color: #dc2626 !important;
+}
+
+.goods-spec,
+.note-address,
+.note-remark,
+.qty-unit,
+.pv-muted {
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.note-cell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+}
+
+.note-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.note-address,
+.note-remark,
+.supplier-name,
+.goods-spec {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-stack {
+  min-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.status-pill {
+  min-width: 72px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #374151;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  transition: opacity .12s ease, background .12s ease, border-color .12s ease, color .12s ease;
+}
+
+.status-pill:hover {
+  opacity: .8;
+}
+
+.status-pill--stock-0 {
+  border-color: #fed7aa;
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.status-pill--stock-1 {
+  border-color: #bbf7d0;
+  background: #eefdf3;
+  color: #166534;
+}
+
+.status-pill--stock-2 {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.status-pill--pay-unpaid {
+  border-color: #e7ddca;
+  background: #f7f3ec;
+  color: #7c531c;
+}
+
+:deep(.tag-click.p-tag) {
+  min-width: 72px;
+  height: 28px;
+  justify-content: center;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid #d1d5db;
+  background: #f8fafc !important;
+  color: #374151 !important;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+:deep(.tag-click.p-tag-success) {
+  border-color: #bbf7d0;
+  background: #eefdf3 !important;
+  color: #166534 !important;
+}
+
+:deep(.tag-click.p-tag-danger) {
+  border-color: #fecaca;
+  background: #fff1f2 !important;
+  color: #dc2626 !important;
+}
+
+:deep(.tag-click.p-tag-warn),
+:deep(.tag-click.p-tag-warning) {
+  border-color: #e7ddca;
+  background: #f7f3ec !important;
+  color: #7c531c !important;
+}
+
+:deep(.pv-datatable .p-button.p-button-text.p-button-rounded) {
+  width: 40px;
+  height: 40px;
+  margin: 0 2px;
+  border: 1px solid #d1d5db;
+  border-radius: 7px;
+  background: #fff;
+  color: #4b5563;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .08);
+}
+
+:deep(.pv-datatable .p-button.p-button-text.p-button-rounded:hover) {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+  color: #111827;
+}
+
+:deep(.pv-datatable .p-button.p-button-danger.p-button-text.p-button-rounded:hover) {
+  border-color: #fecaca;
+  background: #fff1f2;
+  color: #dc2626;
+}
+
+:deep(.pv-datatable .p-checkbox-box) {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+.action-button-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  justify-self: end;
+  min-width: 74px;
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity .14s ease, transform .14s ease;
+  pointer-events: none;
+}
+
+.row-action-btn {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #4b5563;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
+  cursor: pointer;
+  transition: background .12s ease, border-color .12s ease, color .12s ease, box-shadow .12s ease, transform .12s ease;
+}
+
+.row-action-btn i {
+  font-size: 13px;
+}
+
+.row-action-btn:hover:not(:disabled) {
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .08);
+}
+
+.row-action-btn--danger:hover:not(:disabled) {
+  border-color: #fecaca;
+  background: #fff1f2;
+  color: #dc2626;
+}
+
+.row-action-btn--disabled,
+.row-action-btn:disabled {
+  opacity: .58;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+:deep(.pv-datatable .p-datatable-tbody > tr:hover > td) .action-button-row,
+:deep(.pv-datatable .p-datatable-tbody > tr > td:focus-within) .action-button-row {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+:deep(.pv-datatable .p-button.p-button-text.p-button-rounded) {
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #4b5563;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
+}
+
+:deep(.pv-datatable .p-button.p-button-text.p-button-rounded:hover) {
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .08);
+}
+
+:deep(.pv-datatable .p-button.p-button-text.p-button-rounded .p-button-icon) {
+  font-size: 13px;
+}
+/* Purchase table numeric constraints */
+:deep(.pv-datatable .p-datatable-tbody > tr > td:nth-child(9)) {
+  overflow: hidden;
+}
+/* Stock status tag color separation */
+:deep(.tag-click.p-tag-secondary) {
+  border-color: #fed7aa;
+  background: #fff7ed !important;
+  color: #c2410c !important;
+}
+
+:deep(.tag-click.p-tag-info) {
+  border-color: #bfdbfe;
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+}
+.purchase-copy-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.purchase-copy-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #475569;
+  font-size: 13px;
+}
+
+.purchase-copy-table-wrap {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.purchase-copy-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  color: #1f2937;
+  font-size: 13px;
+}
+
+.purchase-copy-table th,
+.purchase-copy-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #eef2f7;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.purchase-copy-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f8fafc;
+  color: #374151;
+  font-weight: 750;
+}
+
+.purchase-copy-table th:nth-child(1),
+.purchase-copy-table td:nth-child(1) { width: 24%; }
+.purchase-copy-table th:nth-child(2),
+.purchase-copy-table td:nth-child(2) { width: 34%; }
+.purchase-copy-table th:nth-child(3),
+.purchase-copy-table td:nth-child(3) { width: 14%; }
+.purchase-copy-table th:nth-child(4),
+.purchase-copy-table td:nth-child(4) { width: 12%; }
+.purchase-copy-table th:nth-child(5),
+.purchase-copy-table td:nth-child(5) { width: 16%; }
+
+.purchase-copy-table tbody tr:nth-child(even) td {
+  background: #f9fafb;
+}
+
+.purchase-copy-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.purchase-copy-actions {
+  width: 100%;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
 </style>

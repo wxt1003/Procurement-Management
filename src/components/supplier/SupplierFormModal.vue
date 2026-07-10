@@ -4,6 +4,7 @@ import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Button from 'primevue/button'
 import { addSupplierType, deleteSupplierType } from '../../services/supplierService'
+import { errMsg } from '../../utils/errors'
 import type { Supplier, CreateSupplierDto } from '../../types'
 
 const props = defineProps<{
@@ -98,8 +99,8 @@ async function confirmAddType() {
     emit('typeAdded', saved)
     addingType.value = false
     newType.value = ''
-  } catch (e: any) {
-    typeErr.value = e?.message || '新增类型失败'
+  } catch (error) {
+    typeErr.value = errMsg(error, '新增类型失败')
   }
 }
 
@@ -109,8 +110,8 @@ async function removeType(type: string) {
     localTypes.value = localTypes.value.filter(item => item !== type)
     if (form.type === type) form.type = localTypes.value[0] ?? ''
     emit('typeAdded', type)
-  } catch (e: any) {
-    typeErr.value = e?.message || '删除类型失败'
+  } catch (error) {
+    typeErr.value = errMsg(error, '删除类型失败')
   }
 }
 

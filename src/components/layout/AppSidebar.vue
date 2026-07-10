@@ -1,6 +1,7 @@
-<script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+﻿<script setup lang="ts">
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import { getApiHealthStatus, type ApiHealthStatus } from '../../services/api'
 
 interface NavLeaf {
   path: string
@@ -18,10 +19,17 @@ type NavEntry =
 
 const router = useRouter()
 const route = useRoute()
+const apiOnline = ref<boolean | null>(null)
+const apiChecking = ref(false)
+const apiHealth = ref<ApiHealthStatus | null>(null)
+const lastApiCheckAt = ref<Date | null>(null)
+let apiHealthTimer: number | null = null
+const appVersion = __APP_VERSION__
 
 const navEntries: NavEntry[] = [
   { kind: 'leaf', item: { path: '/purchase', label: '进货记录', icon: 'ti-clipboard-list' } },
-  { kind: 'leaf', item: { path: '/account', label: '每日流水', icon: 'ti-table' } },
+  { kind: 'leaf', item: { path: '/account', label: '流水&定金', icon: 'ti-table' } },
+  { kind: 'leaf', item: { path: '/todo', label: 'To-Do List', icon: 'ti-list-check' } },
   { kind: 'group', group: {
       label: '欠款管理', icon: 'ti-receipt',
       children: [
@@ -30,10 +38,11 @@ const navEntries: NavEntry[] = [
       ],
   }},
   { kind: 'group', group: {
-      label: '基础数据', icon: 'ti-database',
+      label: '数据管理', icon: 'ti-database',
       children: [
         { path: '/supplier', label: '供货商管理', icon: 'ti-building-store' },
         { path: '/goods',    label: '商品管理',   icon: 'ti-box' },
+        { path: '/attendance', label: '考勤管理', icon: 'ti-calendar-check' },
       ],
   }},
   { kind: 'leaf', item: { path: '/log', label: '操作日志', icon: 'ti-file-description' } },
@@ -54,6 +63,42 @@ const isOpen = computed(() => (g: NavGroup) =>
   openGroups.value[g.label] ?? isGroupActive(g)
 )
 
+const systemStatus = computed(() => {
+  if (apiChecking.value && apiOnline.value == null) {
+    return { text: '检查中', detail: 'Node API', tone: 'checking', icon: 'ti ti-loader-2' }
+  }
+  if (apiOnline.value === false) {
+    return { text: '连接异常', detail: 'Node API状态：未连接', tone: 'error', icon: 'ti ti-alert-triangle' }
+  }
+  return { text: '系统就绪', detail: 'Node API状态：正常', tone: 'ready', icon: 'ti ti-plug-connected' }
+})
+
+const lanClientLabel = computed(() => {
+  if (apiOnline.value !== true || !apiHealth.value) return '局域网未连接'
+  const count = apiHealth.value.lanClientCount ?? 0
+  return count > 0 ? `局域网已连接：${count} 台` : '在线客户端：仅本机'
+})
+
+const lastApiCheckLabel = computed(() => {
+  if (!lastApiCheckAt.value) return '未检查'
+  return lastApiCheckAt.value.toLocaleTimeString('zh-CN', { hour12: false })
+})
+
+async function refreshApiHealth() {
+  apiChecking.value = true
+  try {
+    const health = await getApiHealthStatus()
+    apiHealth.value = health
+    apiOnline.value = health.status === 'ok'
+    lastApiCheckAt.value = new Date()
+  } catch {
+    apiHealth.value = null
+    apiOnline.value = false
+  } finally {
+    apiChecking.value = false
+  }
+}
+
 // Auto-open the active group on route change
 watch(() => route.path, () => {
   for (const e of navEntries) {
@@ -62,6 +107,18 @@ watch(() => route.path, () => {
     }
   }
 }, { immediate: true })
+
+onMounted(() => {
+  refreshApiHealth()
+  apiHealthTimer = window.setInterval(refreshApiHealth, 10_000)
+})
+
+onBeforeUnmount(() => {
+  if (apiHealthTimer) {
+    window.clearInterval(apiHealthTimer)
+    apiHealthTimer = null
+  }
+})
 </script>
 
 <template>
@@ -69,7 +126,7 @@ watch(() => route.path, () => {
     <!-- Logo -->
     <div class="sidebar-logo">
       <div class="logo-icon"><i class="ti ti-package"></i></div>
-      <span class="logo-text">OneSystem v1.0</span>
+      <span class="logo-text">数据管理平台 v{{ appVersion }}</span>
     </div>
 
     <!-- Navigation -->
@@ -120,6 +177,19 @@ watch(() => route.path, () => {
 
     <!-- Bottom -->
     <div class="sidebar-bottom">
+      <div class="sidebar-status" :class="`is-${systemStatus.tone}`" role="status" aria-live="polite">
+        <div class="sidebar-status-main">
+          <span class="sidebar-status-dot"></span>
+          <i :class="systemStatus.icon"></i>
+          <span>{{ systemStatus.text }}</span>
+        </div>
+        <div class="sidebar-status-meta">
+          <span>{{ systemStatus.detail }}</span>
+          <span>{{ lanClientLabel }}</span>
+          <span>{{ lastApiCheckLabel }}</span>
+        </div>
+      </div>
+
       <div class="nav-item" :class="{ active: route.path === '/settings' }" @click="router.push('/settings')">
         <div class="nav-icon"><i class="ti ti-settings"></i></div>
         <span class="nav-label">系统设置</span>
@@ -156,7 +226,7 @@ watch(() => route.path, () => {
   box-shadow: 0 2px 8px rgba(59,130,246,.35);
 }
 .logo-text {
-  font-size: 16px; font-weight: 700; color: #fff;
+  font-size: 14px; font-weight: 700; color: #fff;
   letter-spacing: .02em;
 }
 
@@ -298,6 +368,76 @@ watch(() => route.path, () => {
 /* ── Bottom section ───────────────────────────────────────── */
 .sidebar-bottom {
   padding: 8px 10px 14px;
-  border-top: 1px solid rgba(255,255,255,.06);
+}
+.sidebar-status {
+  position: relative;
+  margin: 0 0 10px;
+  padding: 10px 12px 12px;
+  border: 1px solid rgba(96, 165, 250, .22);
+  border-radius: 8px;
+  background: rgba(15, 23, 42, .28);
+  color: #e5edf8;
+}
+.sidebar-status::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -7px;
+  height: 1px;
+  background: rgba(255,255,255,.08);
+}
+.sidebar-status.is-error {
+  border-color: rgba(248, 113, 113, .32);
+  background: rgba(127, 29, 29, .22);
+}
+.sidebar-status.is-checking {
+  border-color: rgba(251, 191, 36, .32);
+  background: rgba(120, 53, 15, .22);
+}
+.sidebar-status-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.sidebar-status-main i {
+  font-size: 14px;
+  color: #93c5fd;
+}
+.sidebar-status.is-error .sidebar-status-main i {
+  color: #fca5a5;
+}
+.sidebar-status.is-checking .sidebar-status-main i {
+  color: #fcd34d;
+  animation: sidebar-status-spin 1s linear infinite;
+}
+.sidebar-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, .14);
+  flex-shrink: 0;
+}
+.sidebar-status.is-error .sidebar-status-dot {
+  background: #fca5a5;
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, .14);
+}
+.sidebar-status.is-checking .sidebar-status-dot {
+  background: #fcd34d;
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, .14);
+}
+.sidebar-status-meta {
+  display: grid;
+  gap: 3px;
+  margin-top: 7px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: rgba(203, 213, 225, .82);
+}
+@keyframes sidebar-status-spin {
+  to { transform: rotate(360deg); }
 }
 </style>

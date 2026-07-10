@@ -1,7 +1,7 @@
-import { apiDelete, apiGet, apiPost, apiPut } from './api'
+import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import type {
   Customer, Ledger, DebtTransaction,
-  CreateCustomerDto, CreateLedgerDto, CreateDebtTxDto,
+  CreateCustomerDto, CreateLedgerDto, CreateDebtTxDto, DebtSalesOrder,
 } from '../types'
 
 export async function getCustomers(options: { includeInactive?: boolean } = {}): Promise<Customer[]> {
@@ -53,6 +53,11 @@ export async function debtOrderNoExists(orderNo: string, excludeTxId?: number | 
   catch (e) { console.error('[debt:orderNoExists] failed:', e); return false }
 }
 
+export async function getDebtSalesOrders(query = ''): Promise<DebtSalesOrder[]> {
+  try { return await apiGet<DebtSalesOrder[]>(`/api/debt/sales-orders${toQueryString({ query })}`) }
+  catch (e) { console.error('[debt:salesOrders] failed:', e); return [] }
+}
+
 export async function updateDebtTransaction(txId: number | string, dto: CreateDebtTxDto): Promise<DebtTransaction> {
   return apiPut<DebtTransaction>(`/api/debt/transactions/${txId}`, dto)
 }
@@ -84,12 +89,3 @@ export function customerInitial(name: string, type?: 'COMPANY' | 'INDIVIDUAL' | 
   return type === 'INDIVIDUAL' ? raw.charAt(0) : raw.slice(0, 2)
 }
 
-function toQueryString(params?: object) {
-  if (!params) return ''
-  const search = new URLSearchParams()
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
-  }
-  const query = search.toString()
-  return query ? `?${query}` : ''
-}

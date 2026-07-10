@@ -8,6 +8,7 @@ const router = useRouter()
 const links = [
   { path: '/purchase', label: '进货记录', icon: 'ti ti-clipboard-list', navKey: 'purchase' },
   { path: '/account', label: '每日流水', icon: 'ti ti-table', navKey: 'account' },
+  { path: '/todo', label: '待办事项', icon: 'ti ti-list-check', navKey: 'todo' },
   { path: '/supplier', label: '供货商管理', icon: 'ti ti-building-store', navKey: 'supplier' },
   { path: '/goods', label: '商品管理', icon: 'ti ti-box', navKey: 'goods' },
   { path: '/settings', label: '系统设置', icon: 'ti ti-settings', navKey: 'settings' },

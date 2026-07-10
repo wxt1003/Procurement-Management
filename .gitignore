@@ -31,6 +31,31 @@ dist-ssr
 .kiro
 tsconfig.node.tsbuildinfo
 # Local SQLite database (dev only)
-procurement.db
-procurement.db-wal
-procurement.db-shm
+*.db
+*.db-wal
+*.db-shm
+backups/
+
+# Local config
+client-config.json
+
+# Backups / duplicate source snapshots
+*.bak
+*.gpt
+*副本*
+bak/
+
+# Script outputs and scratch imports
+scripts/__pycache__/
+scripts/*.xlsx
+scripts/*.csv
+*-prototype.html
+
+# Local archive exports
+*.7z
+
+# Local notes / prototypes
+new.txt
+脚本执行命令.txt
+src/views/debt/LedgerView.html
+src/views/debt/LedgerView-design-language.md

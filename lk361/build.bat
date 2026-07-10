@@ -1,0 +1,1 @@
+pyinstaller --onedir --windowed --name filetool --icon bb.png lk361_login.py

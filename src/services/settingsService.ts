@@ -38,3 +38,14 @@ export async function setDatabaseRebuildPassword(password: string): Promise<void
 export async function rebuildDatabase(password: string): Promise<boolean> {
   return apiPost<boolean>('/api/settings/database-rebuild', { password })
 }
+
+export interface DatabaseBackupResult {
+  fileName: string
+  path: string
+  size: number
+  createdAt: string
+}
+
+export async function backupDatabase(): Promise<DatabaseBackupResult> {
+  return apiPost<DatabaseBackupResult>('/api/settings/database-backup')
+}

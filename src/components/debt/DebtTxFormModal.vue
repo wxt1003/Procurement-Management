@@ -1,3 +1,7 @@
+<script lang="ts">
+let sessionLockedOrderDate: Date | null = null
+</script>
+
 <script setup lang="ts">
 import { reactive, computed, watch, ref, nextTick } from 'vue'
 import Dialog from 'primevue/dialog'
@@ -11,17 +15,27 @@ import { avatarColor, customerInitial } from '../../services/debtService'
 import { getPaymentMethods } from '../../services/settingsService'
 import type { Ledger, DebtTransaction, DebtTxType, CreateDebtTxDto } from '../../types'
 
+interface PaymentPrefill {
+  key: number
+  amount: number
+  method: string
+  depositOrderNo?: string
+  remark: string
+}
+
 const props = defineProps<{
   visible: boolean
   mode: DebtTxType
   ledger: Ledger | null
   editingTx?: DebtTransaction | null
   resetKey?: number
+  paymentPrefill?: PaymentPrefill | null
 }>()
 
 const emit = defineEmits<{
   save:  [data: CreateDebtTxDto, options?: { closeAfterSave: boolean }]
   close: []
+  openDepositPicker: []
 }>()
 
 interface FormState {
@@ -31,21 +45,22 @@ interface FormState {
   expenseCategory: string
   amount: number | null
   method: string
+  depositOrderNo: string
   date: Date
   remark: string
 }
 
 const form = reactive<FormState>({
   debtType: 'order', orderSeq: '', orderDate: new Date(), expenseCategory: '运费',
-  amount: null, method: '微信', date: new Date(), remark: '',
+  amount: null, method: '微信', depositOrderNo: '', date: new Date(), remark: '',
 })
-
-// Internal tab state — initialized from prop, but user can switch freely
+// Internal tab state - initialized from prop, but user can switch freely
 const currentMode = ref<DebtTxType>(props.mode)
 const amountInput = ref<any>(null)
 const orderSeqInput = ref<any>(null)
 const remarkInput = ref<any>(null)
 let focusTimer: number | null = null
+const orderDateLocked = ref(Boolean(sessionLockedOrderDate))
 
 const paymentMethods = ref<string[]>([])
 const expenseCategories = ref(['运费', '搬运费', '加工费', '其他杂费'])
@@ -56,7 +71,7 @@ const DEBT_TYPE_OPTIONS = [
   { label: '费用',   value: 'expense' as const },
 ]
 
-const orderPrefix = computed(() => (Number(form.amount) || 0) < 0 ? 'THD' : 'CKD')
+const orderPrefix = computed(() => (Number(form.amount) || 0) < 0 ? 'XSTHD' : 'XSCKD')
 const orderSeqRaw = computed(() => form.orderSeq.trim())
 const orderSeqInvalid = computed(() => orderSeqRaw.value.length > 4)
 const normalizedOrderSeq = computed(() => orderSeqRaw.value.padStart(4, '0'))
@@ -70,12 +85,30 @@ const generatedOrderNo = computed(() => {
   return `${orderPrefix.value}-${y}${m}${d}-${normalizedOrderSeq.value}`
 })
 
+function cloneDate(date: Date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
+}
+
+function defaultOrderDate() {
+  return sessionLockedOrderDate ? cloneDate(sessionLockedOrderDate) : new Date()
+}
+
+function toggleOrderDateLock() {
+  if (orderDateLocked.value) {
+    sessionLockedOrderDate = null
+    orderDateLocked.value = false
+    return
+  }
+  sessionLockedOrderDate = cloneDate(form.orderDate)
+  orderDateLocked.value = true
+}
+
 function resetForm(resetMode = false) {
   if (props.editingTx) {
     currentMode.value = props.editingTx.type
     const orderNo = props.editingTx.orderNo || ''
     const expenseMatch = orderNo.match(/^\[(.+)\]$/)
-    const orderMatch = orderNo.match(/^(CKD|THD)-(\d{4})(\d{2})(\d{2})-(.+)$/)
+    const orderMatch = orderNo.match(/^(XSCKD|XSTHD|CKD|THD)-(\d{4})(\d{2})(\d{2})-(.+)$/)
     form.debtType = expenseMatch ? 'expense' : 'order'
     form.orderSeq = expenseMatch ? '' : (orderMatch?.[5] || orderNo)
     form.orderDate = orderMatch
@@ -84,16 +117,18 @@ function resetForm(resetMode = false) {
     form.expenseCategory = expenseMatch?.[1] || '运费'
     form.amount = props.editingTx.amount
     form.method = props.editingTx.method || paymentMethods.value[0] || ''
+    form.depositOrderNo = props.editingTx.depositOrderNo || ''
     form.date = new Date(`${props.editingTx.date}T00:00:00`)
     form.remark = props.editingTx.remark || ''
   } else {
     if (resetMode) currentMode.value = props.mode
     form.debtType = 'order'
     form.orderSeq = ''
-    form.orderDate = new Date()
+    form.orderDate = defaultOrderDate()
     form.expenseCategory = '运费'
     form.amount = null
     form.method = paymentMethods.value[0] || ''
+    form.depositOrderNo = ''
     form.date = new Date()
     form.remark = ''
   }
@@ -183,26 +218,89 @@ watch(() => props.editingTx, () => {
   focusAmount()
 })
 
+watch(() => props.paymentPrefill?.key, () => {
+  const prefill = props.paymentPrefill
+  if (!props.visible || !prefill) return
+  currentMode.value = 'PAYMENT'
+  form.amount = Number(prefill.amount || 0)
+  form.method = prefill.method || form.method
+  form.depositOrderNo = prefill.depositOrderNo || ''
+  form.remark = prefill.remark
+  focusAmount(true)
+})
+
 // Switching tabs resets the volatile fields but keeps date/remark/amount for convenience
 function switchMode(m: DebtTxType) {
   if (currentMode.value === m) return
   currentMode.value = m
 }
 
+function onModeTabKeydown(event: KeyboardEvent) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+  const nextMode = event.key === 'ArrowRight' || event.key === 'End' ? 'PAYMENT' : 'DEBT'
+  switchMode(nextMode)
+  nextTick(() => {
+    document.querySelector<HTMLButtonElement>(`.tx-tab[data-mode="${nextMode}"]`)?.focus()
+  })
+}
+
+function selectExpenseCategory(category: string) {
+  form.expenseCategory = category
+}
+
+function selectPaymentMethod(method: string) {
+  form.method = method
+}
+
+function onOptionRadioKeydown(event: KeyboardEvent, options: string[], current: string, select: (value: string) => void, selector: string) {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
+  if (!options.length) return
+  event.preventDefault()
+
+  const lastIndex = options.length - 1
+  const currentIndex = Math.max(0, options.indexOf(current))
+  let nextIndex = currentIndex
+  if (event.key === 'Home') nextIndex = 0
+  else if (event.key === 'End') nextIndex = lastIndex
+  else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = currentIndex <= 0 ? lastIndex : currentIndex - 1
+  else nextIndex = currentIndex >= lastIndex ? 0 : currentIndex + 1
+
+  select(options[nextIndex])
+  nextTick(() => {
+    document.querySelectorAll<HTMLButtonElement>(selector)[nextIndex]?.focus()
+  })
+}
+
 const previewBalance = computed(() => {
   if (!props.ledger) return 0
   const cur = props.ledger.total
   const amt = Number(form.amount) || 0
-  return currentMode.value === 'DEBT' ? cur + amt : cur - amt
+  const editingBase = props.editingTx
+    ? (props.editingTx.type === 'DEBT' ? cur - props.editingTx.amount : cur + props.editingTx.amount)
+    : cur
+  return currentMode.value === 'DEBT' ? editingBase + amt : editingBase - amt
 })
 
-const previewDeltaText = computed(() => {
-  const amt = Number(form.amount) || 0
-  const sign = currentMode.value === 'DEBT'
-    ? (amt < 0 ? '−' : '+')
-    : '−'
-  return `${sign}¥${Math.abs(amt).toLocaleString()}`
+const previewNetDelta = computed(() => {
+  if (!props.ledger) return 0
+  return previewBalance.value - props.ledger.total
 })
+
+const previewNetDeltaText = computed(() => {
+  const delta = previewNetDelta.value
+  if (delta === 0) return '¥0'
+  const sign = delta < 0 ? '-' : '+'
+  return `${sign}¥${Math.abs(delta).toLocaleString()}`
+})
+
+const previewNetDeltaClass = computed(() => {
+  if (previewNetDelta.value > 0) return 'delta-debt'
+  if (previewNetDelta.value < 0) return 'delta-paid'
+  return 'delta-neutral'
+})
+
+const previewDeltaText = previewNetDeltaText
 
 const canSave = computed(() => {
   if (!props.ledger) return false
@@ -236,6 +334,7 @@ function doSave(closeAfterSave: boolean) {
     else base.orderNo = `[${form.expenseCategory}]`
   } else {
     base.method = form.method
+    if (form.depositOrderNo) base.depositOrderNo = form.depositOrderNo
   }
   emit('save', base, { closeAfterSave })
 }
@@ -262,14 +361,21 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
     </template>
 
     <div class="tx-panel">
-      <!-- Tabs -->
-      <div class="tx-tabs">
-        <button type="button" class="tx-tab" :class="{ active: currentMode === 'DEBT', 'tab-debt': currentMode === 'DEBT' }"
+      <div class="tx-tabs" role="tablist" aria-label="流水类型">
+        <button type="button" class="tx-tab" data-mode="DEBT" role="tab"
+                :aria-selected="currentMode === 'DEBT'"
+                :tabindex="currentMode === 'DEBT' ? 0 : -1"
+                :class="{ active: currentMode === 'DEBT', 'tab-debt': currentMode === 'DEBT' }"
+                @keydown="onModeTabKeydown"
                 @click="switchMode('DEBT')">
           <i class="ti ti-arrow-down-right"></i>
           <span>记欠款</span>
         </button>
-        <button type="button" class="tx-tab" :class="{ active: currentMode === 'PAYMENT', 'tab-paid': currentMode === 'PAYMENT' }"
+        <button type="button" class="tx-tab" data-mode="PAYMENT" role="tab"
+                :aria-selected="currentMode === 'PAYMENT'"
+                :tabindex="currentMode === 'PAYMENT' ? 0 : -1"
+                :class="{ active: currentMode === 'PAYMENT', 'tab-paid': currentMode === 'PAYMENT' }"
+                @keydown="onModeTabKeydown"
                 @click="switchMode('PAYMENT')">
           <i class="ti ti-arrow-up-left"></i>
           <span>记收款</span>
@@ -277,7 +383,6 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
         <div class="tx-tab-indicator" :class="currentMode === 'DEBT' ? 'pos-left' : 'pos-right'"></div>
       </div>
 
-      <!-- Ledger context -->
       <div v-if="ledger" class="ctx">
         <div class="ctx-avatar" :style="{ background: avatarColor(ledger.customerId) }">{{ customerInitial(ledger.customer, ledger.type) }}</div>
         <div class="ctx-meta">
@@ -293,134 +398,163 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
       </div>
 
       <div class="tx-form">
-      <!-- Debt type (only when recording debt) -->
-      <div v-if="currentMode === 'DEBT'" class="field">
-        <label class="lbl">欠款</label>
-        <SelectButton v-model="form.debtType" :options="DEBT_TYPE_OPTIONS" option-label="label" option-value="value"
-                      size="small" :allow-empty="false" />
-      </div>
-      <div class="form-row first-row">
-        <div class="field">
-          <label class="lbl">记账日期 <span class="req">*</span></label>
-          <DatePicker v-model="form.date" date-format="yy-mm-dd" class="tx-date-picker" show-icon />
+        <div v-if="currentMode === 'DEBT'" class="field">
+          <label class="lbl">单据类型</label>
+          <SelectButton v-model="form.debtType" :options="DEBT_TYPE_OPTIONS" option-label="label" option-value="value"
+                        size="small" :allow-empty="false" />
         </div>
-        <div class="field">
-          <label class="lbl">{{ currentMode === 'DEBT' ? '单据金额' : '收款金额' }} <span class="req">*</span></label>
-          <InputNumber ref="amountInput" v-model="form.amount" :min="currentMode === 'PAYMENT' ? 0 : undefined" :max-fraction-digits="2" placeholder="0.00"
-                       mode="currency" currency="CNY" locale="zh-CN" :show-buttons="false" class="full"
-                       :class="currentMode === 'DEBT' ? 'amt-debt' : 'amt-paid'"
-                       :pt="{ pcInputText: { root: { autofocus: true } } }"
-                       @keydown.enter.prevent="focusNextTxInput('amount')" />
-        </div>
-      </div>
 
-      <div v-if="currentMode === 'DEBT' && form.debtType === 'order'" class="field">
-        <label class="lbl">销售单号 <span class="req">*</span></label>
-        <div class="order-builder">
-          <div class="order-number-row">
-            <span class="order-prefix" :class="orderPrefix === 'THD' ? 'return' : 'out'">{{ orderPrefix }}</span>
-            <DatePicker v-model="form.orderDate" date-format="yy-mm-dd" class="order-date-picker" show-icon />
-            <InputText ref="orderSeqInput" v-model="form.orderSeq" placeholder="单号" class="order-seq" :class="{ 'p-invalid': orderSeqInvalid }"
-                       @keydown.enter.prevent="focusNextTxInput('orderSeq')" />
+        <div class="form-row first-row">
+          <div class="field">
+            <label class="lbl">记账日期 <span class="req">*</span></label>
+            <DatePicker v-model="form.date" date-format="yy-mm-dd" class="tx-date-picker" show-icon />
           </div>
-          <div class="order-preview">{{ generatedOrderNo }}</div>
-          <small v-if="orderSeqInvalid" class="order-error">
-            <i class="ti ti-alert-triangle"></i>销售单号数字最多 4 位
-          </small>
+          <div class="field">
+            <label class="lbl">{{ currentMode === 'DEBT' ? '单据金额' : '收款金额' }} <span class="req">*</span></label>
+            <div class="amount-action-row">
+              <InputNumber ref="amountInput" v-model="form.amount" :min="currentMode === 'PAYMENT' ? 0 : undefined" :max-fraction-digits="2" placeholder="0.00"
+                           mode="currency" currency="CNY" locale="zh-CN" :show-buttons="false" class="full"
+                           :class="currentMode === 'DEBT' ? 'amt-debt' : 'amt-paid'"
+                           :pt="{ pcInputText: { root: { autofocus: true } } }"
+                           @keydown.enter.prevent="focusNextTxInput('amount')" />
+              <Button
+                v-if="currentMode === 'PAYMENT' && !editingTx"
+                type="button"
+                icon="ti ti-coins"
+                label="定金"
+                severity="secondary"
+                outlined
+                class="deposit-pick-btn"
+                @click="emit('openDepositPicker')"
+              />
+            </div>
+          </div>
         </div>
-      </div>
-      <div v-if="currentMode === 'DEBT' && form.debtType === 'expense'" class="field">
-        <label class="lbl">费用类目 <span class="req">*</span></label>
-        <div class="expense-tags method-grid">
-          <button v-for="c in expenseCategories" :key="c" type="button"
-                  :class="['expense-tag', 'method-card', { active: form.expenseCategory === c }]"
-                  @click="form.expenseCategory = c">
-            <span>{{ c }}</span>
-            <i class="ti ti-x expense-tag-remove" @click.stop="removeExpenseCategory(c)"></i>
-          </button>
-          <span v-if="addingExpenseCategory" class="expense-add-inline">
-            <InputText v-model="newExpenseCategory" placeholder="新类目" size="small"
-                       @keydown.enter.prevent="saveExpenseCategory"
-                       @keydown.esc.prevent="addingExpenseCategory = false" />
-            <button type="button" class="expense-mini-btn" @click="saveExpenseCategory">
-              <i class="ti ti-check"></i>
+
+        <div v-if="currentMode === 'DEBT' && form.debtType === 'order'" class="field">
+          <label class="lbl">销售单号<span class="req">*</span></label>
+          <div class="order-builder">
+            <div class="order-number-row">
+              <span class="order-prefix" :class="orderPrefix === 'XSTHD' ? 'return' : 'out'">{{ orderPrefix }}</span>
+              <DatePicker v-model="form.orderDate" date-format="yy-mm-dd" class="order-date-picker" show-icon />
+              <span class="order-seq-wrap" :class="{ 'is-locked': orderDateLocked }">
+                <InputText ref="orderSeqInput" v-model="form.orderSeq" placeholder="单号(自动补全)" class="order-seq" :class="{ 'p-invalid': orderSeqInvalid }"
+                           @keydown.enter.prevent="focusNextTxInput('orderSeq')" />
+                <button
+                  type="button"
+                  class="order-date-lock-btn"
+                  :class="{ 'is-locked': orderDateLocked }"
+                  :aria-pressed="orderDateLocked"
+                  :aria-label="orderDateLocked ? '取消锁定销售单日期' : '锁定销售单日期'"
+                  @click="toggleOrderDateLock"
+                >
+                  <i :class="orderDateLocked ? 'ti ti-lock' : 'ti ti-lock-open'"></i>
+                </button>
+              </span>
+            </div>
+            <div class="order-preview">完整单号预览：{{ generatedOrderNo }}</div>
+            <small v-if="orderSeqInvalid" class="order-error">
+              <i class="ti ti-alert-triangle"></i>销售单号数字最多 4 位
+            </small>
+          </div>
+        </div>
+
+        <div v-if="currentMode === 'DEBT' && form.debtType === 'expense'" class="field">
+          <label class="lbl">费用类目 <span class="req">*</span></label>
+          <div class="expense-tags method-grid" role="radiogroup" aria-label="费用类目">
+            <button v-for="c in expenseCategories" :key="c" type="button"
+                    :class="['expense-tag', 'method-card', { active: form.expenseCategory === c }]"
+                    role="radio"
+                    :aria-checked="form.expenseCategory === c"
+                    :tabindex="form.expenseCategory === c ? 0 : -1"
+                    @keydown="onOptionRadioKeydown($event, expenseCategories, c, selectExpenseCategory, '.expense-tag.method-card')"
+                    @click="selectExpenseCategory(c)">
+              <span>{{ c }}</span>
+              <i class="ti ti-x expense-tag-remove" role="button" tabindex="-1" :aria-label="`删除类目 ${c}`" @click.stop="removeExpenseCategory(c)"></i>
             </button>
-          </span>
-          <button v-else type="button" class="expense-add-btn method-card" @click="startAddExpenseCategory">
-            <i class="ti ti-plus"></i>新增
-          </button>
-        </div>
-      </div>
-
-      <!-- Payment method (only when recording payment) -->
-      <div v-if="currentMode === 'PAYMENT'" class="field">
-        <label class="lbl">收款方式 <span class="req">*</span></label>
-        <div class="method-grid">
-          <button v-for="m in paymentMethods" :key="m" type="button"
-                  :class="['method-card', { active: form.method === m }]"
-                  @click="form.method = m">{{ m }}</button>
-          <span v-if="!paymentMethods.length" class="method-empty">未配置付款方式，请前往系统设置添加</span>
-        </div>
-      </div>
-
-      <!-- Remark -->
-      <div class="field">
-        <label class="lbl">备注 <span class="lbl-hint">(选填)</span></label>
-        <Textarea ref="remarkInput" v-model="form.remark" placeholder="经手人 / 货品概要…" rows="2" auto-resize class="full"
-                  @keydown.enter.prevent="focusNextTxInput('remark')" />
-      </div>
-
-      <!-- Preview -->
-      <div v-if="ledger" class="preview" :class="currentMode === 'DEBT' ? 'pv-debt' : 'pv-paid'">
-        <div class="preview-flow">
-          <div class="preview-step">
-            <div class="preview-step-label">当前</div>
-            <div class="preview-step-value" :class="ledger.total < 0 ? 'num-credit' : ''">
-              {{ ledger.total < 0 ? '结余 ¥' + Math.abs(ledger.total).toLocaleString() : '¥' + ledger.total.toLocaleString() }}
-            </div>
-          </div>
-          <div class="preview-delta-wrap">
-            <span class="preview-delta" :class="currentMode === 'DEBT' ? 'delta-debt' : 'delta-paid'">
-              {{ previewDeltaText }}
+            <span v-if="addingExpenseCategory" class="expense-add-inline">
+              <InputText v-model="newExpenseCategory" placeholder="新类目" size="small"
+                         @keydown.enter.prevent="saveExpenseCategory"
+                         @keydown.esc.prevent="addingExpenseCategory = false" />
+              <button type="button" class="expense-mini-btn" @click="saveExpenseCategory">
+                <i class="ti ti-check"></i>
+              </button>
             </span>
-            <i class="ti ti-arrow-right preview-arrow"></i>
+            <button v-else type="button" class="expense-add-btn method-card" @click="startAddExpenseCategory">
+              <i class="ti ti-plus"></i>新增
+            </button>
           </div>
-          <div class="preview-step align-right">
-            <div class="preview-step-label">变动后</div>
-            <div class="preview-step-value"
-                 :class="previewBalance > 0 ? 'num-debt' : (previewBalance < 0 ? 'num-credit' : 'num-clear')">
-              {{ previewBalance < 0 ? '结余 ¥' + Math.abs(previewBalance).toLocaleString() : '¥' + previewBalance.toLocaleString() }}
+        </div>
+
+        <div v-if="currentMode === 'PAYMENT'" class="field">
+          <label class="lbl">收款方式 <span class="req">*</span></label>
+          <div class="method-grid" role="radiogroup" aria-label="收款方式">
+            <button v-for="m in paymentMethods" :key="m" type="button"
+                    :class="['method-card', 'payment-method-card', { active: form.method === m }]"
+                    role="radio"
+                    :aria-checked="form.method === m"
+                    :tabindex="form.method === m ? 0 : -1"
+                    @keydown="onOptionRadioKeydown($event, paymentMethods, m, selectPaymentMethod, '.payment-method-card')"
+                    @click="selectPaymentMethod(m)">{{ m }}</button>
+            <span v-if="!paymentMethods.length" class="method-empty">未配置付款方式，请前往系统设置添加</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="lbl">备注 <span class="lbl-hint">(选填)</span></label>
+          <Textarea ref="remarkInput" v-model="form.remark" placeholder="经手人 / 货品概要..." rows="2" auto-resize class="full"
+                    @keydown.enter.prevent="focusNextTxInput('remark')" />
+        </div>
+
+        <div v-if="ledger" class="preview" :class="currentMode === 'DEBT' ? 'pv-debt' : 'pv-paid'">
+          <div class="preview-flow">
+            <div class="preview-step">
+              <div class="preview-step-label">当前</div>
+              <div class="preview-step-value" :class="ledger.total < 0 ? 'num-credit' : ''">
+                {{ ledger.total < 0 ? '结余 ¥' + Math.abs(ledger.total).toLocaleString() : '¥' + ledger.total.toLocaleString() }}
+              </div>
+            </div>
+            <div class="preview-delta-wrap">
+              <span class="preview-delta" :class="previewNetDeltaClass">
+                {{ previewDeltaText }}
+              </span>
+              <i class="ti ti-arrow-right preview-arrow"></i>
+            </div>
+            <div class="preview-step align-right">
+              <div class="preview-step-label">变动后</div>
+              <div class="preview-step-value"
+                   :class="previewBalance > 0 ? 'num-debt' : (previewBalance < 0 ? 'num-credit' : 'num-clear')">
+                {{ previewBalance < 0 ? '结余 ¥' + Math.abs(previewBalance).toLocaleString() : '¥' + previewBalance.toLocaleString() }}
+              </div>
             </div>
           </div>
+          <div v-if="!(form.amount ?? 0)" class="preview-tip tip-muted">
+            <i class="ti ti-info-circle"></i>输入金额后将自动计算变动后的账本余额
+          </div>
+          <div v-else-if="currentMode === 'PAYMENT' && previewBalance === 0" class="preview-tip tip-clear">
+            <i class="ti ti-circle-check"></i>此次收款将清零账本
+          </div>
+          <div v-else-if="currentMode === 'PAYMENT' && previewBalance < 0" class="preview-tip tip-credit">
+            <i class="ti ti-info-circle"></i>本次收款超出待收，将形成 ¥{{ Math.abs(previewBalance).toLocaleString() }} 客户结余，可抵扣后续欠款
+          </div>
+          <div v-else class="preview-tip tip-muted">
+            <i class="ti ti-calculator"></i>保存后账本余额将按上方金额更新
+          </div>
         </div>
-        <div v-if="!(form.amount ?? 0)" class="preview-tip tip-muted">
-          <i class="ti ti-info-circle"></i>输入金额后将自动计算变动后的账本余额
-        </div>
-        <div v-else-if="currentMode === 'PAYMENT' && previewBalance === 0" class="preview-tip tip-clear">
-          <i class="ti ti-circle-check"></i>此次收款将清零账本
-        </div>
-        <div v-else-if="currentMode === 'PAYMENT' && previewBalance < 0" class="preview-tip tip-credit">
-          <i class="ti ti-info-circle"></i>本次收款超出待收，将形成 ¥{{ Math.abs(previewBalance).toLocaleString() }} 客户结余，可抵扣后续欠款
-        </div>
-        <div v-else class="preview-tip tip-muted">
-          <i class="ti ti-calculator"></i>保存后账本余额将按上方金额更新
-        </div>
-      </div>
       </div>
     </div>
 
     <template #footer>
-      <Button label="取消" severity="secondary" text @click="emit('close')" />
+      <Button label="取消" severity="secondary" outlined class="tx-cancel-btn" @click="emit('close')" />
       <Button v-if="!editingTx" label="保存并继续"
               icon="ti ti-copy-plus" :disabled="!canSave"
-              severity="secondary" outlined @click="doSave(false)" />
+              severity="secondary" outlined class="save-continue-btn" @click="doSave(false)" />
       <Button :label="editingTx ? '保存修改' : '保存并关闭'"
               icon="ti ti-device-floppy" :disabled="!canSave"
               :severity="currentMode === 'DEBT' ? 'danger' : 'success'" @click="doSave(true)" />
     </template>
   </Dialog>
 </template>
-
 <style scoped>
 :deep(.tx-dialog) {
   border-radius: 11px;
@@ -443,8 +577,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   justify-content: flex-end;
   gap: 9px;
   padding: 15px 23px 23px !important;
-  border-top: 0;
-  background: #fff;
+  border-top: 1px solid #e5eaf1;
+  background: #fbfcfe;
 }
 
 :deep(.tx-dlg-footer .p-button) {
@@ -452,6 +586,39 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   height: 39px;
   border-radius: 6px;
   font-weight: 700;
+}
+
+:deep(.tx-dlg-footer .tx-cancel-btn.p-button:not(:disabled)) {
+  border-color: #94a3b8 !important;
+  background: #f1f5f9 !important;
+  color: #334155 !important;
+}
+
+:deep(.tx-dlg-footer .tx-cancel-btn.p-button:not(:disabled):hover) {
+  border-color: #64748b !important;
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+:deep(.tx-dlg-footer .save-continue-btn.p-button:not(:disabled)) {
+  border-color: #2563eb !important;
+  background: #fff !important;
+  color: #2563eb !important;
+  box-shadow: none;
+}
+
+:deep(.tx-dlg-footer .save-continue-btn.p-button:not(:disabled):hover) {
+  border-color: #1d4ed8 !important;
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+}
+
+:deep(.tx-dlg-footer .save-continue-btn.p-button:disabled) {
+  border-color: #e2e8f0 !important;
+  background: #f8fafc !important;
+  color: #94a3b8 !important;
+  box-shadow: none;
+  opacity: 1;
 }
 
 .tx-header {
@@ -677,6 +844,18 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   width: 100%;
 }
 
+.amount-action-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.deposit-pick-btn {
+  height: 36px;
+  flex-shrink: 0;
+}
+
 :deep(.p-inputtext),
 :deep(.p-inputnumber),
 :deep(.p-inputnumber-input),
@@ -722,7 +901,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 :deep(.p-selectbutton) {
-  width: 131px;
+  width: 100%;
 }
 
 :deep(.p-selectbutton .p-togglebutton) {
@@ -791,7 +970,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .order-prefix.return {
-  background: #2563eb;
+  background: #d97706;
 }
 
 .order-date-picker {
@@ -801,6 +980,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .order-date-picker :deep(.p-inputtext),
 .order-date-picker :deep(.p-datepicker-dropdown),
+.order-seq-wrap,
 .order-seq {
   height: 39px;
   border-top: 0 !important;
@@ -824,11 +1004,57 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   min-width: 0;
   border: 0 !important;
   padding-left: 12px !important;
+  padding-right: 8px !important;
   font-weight: 700;
 }
 
 .order-seq.p-invalid {
   background: #fef2f2;
+}
+
+.order-seq-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 39px;
+  min-width: 0;
+  background: #fff;
+}
+
+.order-seq-wrap.is-locked {
+  background: #fffbeb;
+}
+
+.order-seq-wrap.is-locked .order-seq {
+  background: #fffbeb;
+}
+
+.order-date-lock-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 39px;
+  height: 39px;
+  border: 0;
+  border-left: 1px solid #cfd6e1;
+  background: #f8fafc;
+  color: #64748b;
+  cursor: pointer;
+  font-size: 15px;
+  transition: background-color .12s, color .12s;
+}
+
+.order-date-lock-btn:hover {
+  background: #eef2f7;
+  color: #334155;
+}
+
+.order-date-lock-btn.is-locked {
+  background: #f59e0b;
+  color: #fff;
+}
+
+.order-date-lock-btn.is-locked:hover {
+  background: #d97706;
+  color: #fff;
 }
 
 .order-preview {
@@ -906,6 +1132,15 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   justify-content: center;
   color: #94a3b8;
   font-size: 10px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s, background-color .12s, color .12s;
+}
+
+.expense-tag.method-card:hover .expense-tag-remove,
+.expense-tag.method-card:focus-within .expense-tag-remove {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .expense-tag-remove:hover {
@@ -1027,6 +1262,12 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   color: #047857;
   border-color: #a7f3d0;
   background: #f0fdf4;
+}
+
+.preview-delta.delta-neutral {
+  color: #64748b;
+  border-color: #cbd5e1;
+  background: #f8fafc;
 }
 
 .preview-arrow {

@@ -16,6 +16,7 @@ export interface Goods {
   id: number
   code: string
   spec: string
+  specUnit: string
   unit: string
   supplierId: number
   supplierName: string
@@ -35,6 +36,7 @@ export interface PurchaseRecord {
   goodsId: number
   code: string
   spec: string
+  specUnit?: string
   unit: string
   qty: number
   supplierId: number
@@ -52,7 +54,7 @@ export interface PurchaseRecord {
 }
 
 export type AccountDirection = 'INCOME' | 'EXPENSE'
-export type AccountEntryType = '费用' | '单据号' | '欠款入账' | '其他'
+export type AccountEntryType = '费用' | '销售单' | '定金' | '欠款入账' | '其他'
 
 export interface AccountEntry {
   id: number | string
@@ -61,6 +63,7 @@ export interface AccountEntry {
   entryType: AccountEntryType
   subject: string
   paymentMethod: string
+  depositId?: number | null
   amount: number
   remark: string
   createdAt?: string
@@ -74,6 +77,91 @@ export interface AccountEntrySummary {
   expense: number
   balance: number
   count: number
+}
+
+export interface LinkedDebtOrderRef {
+  orderNo: string
+  date: string
+  entryId: number
+}
+
+export type DepositStatus = 'PENDING_DEDUCTION' | 'DEDUCTED' | 'REFUNDED'
+
+export interface DepositRecord {
+  id: number
+  date: string
+  orderNo: string
+  depositAmount: number
+  paymentMethod: string
+  address: string
+  contact: string
+  contactPhone: string
+  remark: string
+  status: DepositStatus
+  createdAt: string
+  updatedAt: string
+}
+
+export type DepositRecordDraft = Omit<DepositRecord, 'id' | 'createdAt' | 'updatedAt'>
+
+export type TodoStatus = 'TODO' | 'IN_PROGRESS' | 'DONE'
+export type TodoPriority = 'HIGH' | 'MEDIUM' | 'LOW'
+
+export interface TodoTask {
+  id: number
+  title: string
+  description: string
+  status: TodoStatus
+  priority: TodoPriority
+  assignee: string
+  dueDate: string | null
+  sortOrder: number
+  createdAt: string
+  updatedAt: string
+  completedAt: string | null
+}
+
+export type TodoTaskDraft = Omit<TodoTask, 'id' | 'createdAt' | 'updatedAt' | 'completedAt'>
+
+export interface TodoFilters {
+  search?: string
+  status?: TodoStatus | ''
+  priority?: TodoPriority | ''
+  assignee?: string
+  dueFrom?: string
+  dueTo?: string
+}
+
+export interface TodoReorderItem {
+  id: number
+  status: TodoStatus
+  sortOrder: number
+}
+
+export type AttendanceStatus = 'FULL' | 'HALF' | 'REST'
+
+export interface AttendanceEmployee {
+  id: number
+  employeeNo: string
+  name: string
+  createdAt: string
+  updatedAt: string
+}
+
+export type AttendanceEmployeeDraft = Pick<AttendanceEmployee, 'name'> & { employeeNo?: string }
+
+export interface AttendanceRecord {
+  id: number
+  employeeId: number
+  date: string
+  status: AttendanceStatus
+  updatedAt: string
+}
+
+export interface AttendanceRecordDraft {
+  employeeId: number
+  date: string
+  status: AttendanceStatus
 }
 
 export interface LogEntry {
@@ -196,9 +284,23 @@ export interface DebtTransaction {
   date: string
   orderNo?: string
   method?: string
+  depositOrderNo?: string
   remark?: string
   balance: number
   createdAt?: string
+}
+
+export interface DebtSalesOrder {
+  id: number
+  txId: number
+  ledgerId: number
+  customerId: number
+  customer: string
+  address: string
+  orderNo: string
+  orderDate: string
+  amount: number
+  remark: string
 }
 
 export type CreateCustomerDto = Omit<Customer, 'id' | 'status' | 'activeLedgers' | 'totalDebt' | 'createdAt'>

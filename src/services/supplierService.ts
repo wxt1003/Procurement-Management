@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPost, apiPut } from './api'
+import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import type { Supplier, CreateSupplierDto, UpdateSupplierDto, SupplierFilters, PagedResult } from '../types'
 
 export async function getSuppliers(filters?: SupplierFilters): Promise<Supplier[]> {
@@ -50,12 +50,3 @@ export async function deleteSupplier(id: number): Promise<void> {
   catch (e) { console.error('[supplier:delete] failed:', e); throw e }
 }
 
-function toQueryString(params?: Record<string, unknown>) {
-  if (!params) return ''
-  const search = new URLSearchParams()
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
-  }
-  const query = search.toString()
-  return query ? `?${query}` : ''
-}

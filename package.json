@@ -1,7 +1,7 @@
 {
   "name": "procurement-management",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.2.15",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,8 +15,10 @@
     "better-sqlite3": "^12.9.0",
     "primeicons": "^7.0.0",
     "primevue": "^4.5.5",
+    "sortablejs": "^1.15.7",
     "vue": "^3.4.21",
-    "vue-router": "^4.6.4"
+    "vue-router": "^4.6.4",
+    "vuedraggable": "^4.1.0"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",

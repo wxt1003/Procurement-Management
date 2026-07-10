@@ -7,7 +7,9 @@ import Dialog from 'primevue/dialog'
 import {
   getPaymentMethods, addPaymentMethod, deletePaymentMethod,
   getDatabaseRebuildStatus, setDatabaseRebuildPassword, rebuildDatabase,
+  backupDatabase,
 } from '../services/settingsService'
+import { errMsg } from '../utils/errors'
 
 const toast = useToast()
 
@@ -25,6 +27,8 @@ const rebuildPassword = ref('')
 const rebuildErr = ref('')
 const setupErr = ref('')
 const rebuildBusy = ref(false)
+const backupBusy = ref(false)
+const lastBackupPath = ref('')
 
 async function loadPaymentMethods() {
   paymentMethods.value = await getPaymentMethods()
@@ -44,8 +48,8 @@ async function doAddMethod() {
     methodErr.value = ''
     adding.value = false
     toast.add({ severity: 'success', summary: '已添加付款方式', detail: saved, life: 2000 })
-  } catch (e: any) {
-    methodErr.value = e?.message || '添加失败'
+  } catch (error) {
+    methodErr.value = errMsg(error, '添加失败')
   }
 }
 
@@ -54,8 +58,8 @@ async function doDeleteMethod(name: string) {
     await deletePaymentMethod(name)
     paymentMethods.value = paymentMethods.value.filter(m => m !== name)
     toast.add({ severity: 'info', summary: '已删除付款方式', detail: name, life: 2000 })
-  } catch (e: any) {
-    toast.add({ severity: 'error', summary: '删除失败', detail: e?.message || String(e), life: 3000 })
+  } catch (error) {
+    toast.add({ severity: 'error', summary: '删除失败', detail: errMsg(error), life: 3000 })
   }
 }
 
@@ -92,8 +96,8 @@ async function doSetupPassword() {
     rebuildPassword.value = ''
     rebuildVisible.value = true
     toast.add({ severity: 'success', summary: '已设置重建密码', life: 2000 })
-  } catch (e: any) {
-    setupErr.value = e?.message || String(e)
+  } catch (error) {
+    setupErr.value = errMsg(error)
   }
 }
 
@@ -110,11 +114,38 @@ async function doRebuildDatabase() {
     rebuildPassword.value = ''
     await loadPaymentMethods()
     toast.add({ severity: 'success', summary: '数据库已重建', detail: '业务数据已清空并恢复默认基础项', life: 3500 })
-  } catch (e: any) {
-    rebuildErr.value = e?.message || String(e)
+  } catch (error) {
+    rebuildErr.value = errMsg(error)
   } finally {
     rebuildBusy.value = false
   }
+}
+
+async function doBackupDatabase() {
+  backupBusy.value = true
+  try {
+    const result = await backupDatabase()
+    lastBackupPath.value = result.path
+    toast.add({
+      severity: 'success',
+      summary: '数据库已备份',
+      detail: result.fileName,
+      life: 3500,
+    })
+  } catch (error) {
+    toast.add({
+      severity: 'error',
+      summary: '数据库备份失败',
+      detail: errMsg(error),
+      life: 4000,
+    })
+  } finally {
+    backupBusy.value = false
+  }
+}
+
+function formatBackupPath(path: string) {
+  return path || '备份文件会保存到数据库同级的 backups 文件夹'
 }
 
 onMounted(() => {
@@ -183,6 +214,30 @@ onMounted(() => {
             />
           </div>
           <small v-if="methodErr" class="method-err">{{ methodErr }}</small>
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <div class="section-header">
+          <div class="section-icon backup-icon"><i class="ti ti-database-export"></i></div>
+          <div class="section-info">
+            <h2 class="section-title">数据库备份</h2>
+            <p class="section-desc">可手动备份；关闭软件时也会自动备份一次</p>
+          </div>
+        </div>
+
+        <div class="backup-panel">
+          <div class="backup-copy">
+            <div class="backup-title">当前数据库</div>
+            <div class="backup-text">{{ formatBackupPath(lastBackupPath) }}</div>
+          </div>
+          <Button
+            icon="ti ti-device-floppy"
+            label="立即备份"
+            :loading="backupBusy"
+            :disabled="backupBusy"
+            @click="doBackupDatabase"
+          />
         </div>
       </section>
 
@@ -322,6 +377,12 @@ onMounted(() => {
 .danger-icon i {
   color: #dc2626;
 }
+.backup-icon {
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+}
+.backup-icon i {
+  color: #059669;
+}
 .section-info {
   display: flex;
   flex-direction: column;
@@ -442,6 +503,30 @@ onMounted(() => {
   margin-top: 4px;
   font-size: 12px;
   color: #7f1d1d;
+}
+.backup-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  background: #f0fdf4;
+}
+.backup-copy {
+  min-width: 0;
+}
+.backup-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #166534;
+}
+.backup-text {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #166534;
+  word-break: break-all;
 }
 .password-form {
   display: flex;

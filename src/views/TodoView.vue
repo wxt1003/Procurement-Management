@@ -1,0 +1,1085 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useToast } from 'primevue/usetoast'
+import Button from 'primevue/button'
+import InputText from 'primevue/inputtext'
+import Select from 'primevue/select'
+import DatePicker from 'primevue/datepicker'
+import Dialog from 'primevue/dialog'
+import Textarea from 'primevue/textarea'
+import SearchBox from '../components/common/SearchBox.vue'
+import draggable from 'vuedraggable'
+import {
+  createTodoTask,
+  deleteTodoTask,
+  getTodoTasks,
+  reorderTodoTasks,
+  updateTodoTask,
+} from '../services/todoService'
+import { getAttendanceEmployees } from '../services/attendanceService'
+import { dateToIso, todayIso } from '../utils/date'
+import { errMsg } from '../utils/errors'
+import type { AttendanceEmployee, TodoPriority, TodoStatus, TodoTask, TodoTaskDraft } from '../types'
+
+type TodoColumn = {
+  status: TodoStatus
+  title: string
+  icon: string
+  tone: string
+}
+
+const toast = useToast()
+const loading = ref(false)
+const saving = ref(false)
+const tasks = ref<TodoTask[]>([])
+const employees = ref<AttendanceEmployee[]>([])
+const dialogVisible = ref(false)
+const editingTask = ref<TodoTask | null>(null)
+const boardState = reactive<Record<TodoStatus, TodoTask[]>>({
+  TODO: [],
+  IN_PROGRESS: [],
+  DONE: [],
+})
+
+const filters = reactive({
+  search: '',
+  priority: '' as TodoPriority | '',
+  assignee: '',
+  dueFrom: null as Date | null,
+  dueTo: null as Date | null,
+})
+
+const form = reactive<TodoTaskDraft>({
+  title: '',
+  description: '',
+  status: 'TODO',
+  priority: 'MEDIUM',
+  assignee: '',
+  dueDate: null,
+  sortOrder: 0,
+})
+
+const columns: TodoColumn[] = [
+  { status: 'TODO', title: '待处理', icon: 'ti ti-circle', tone: 'todo' },
+  { status: 'IN_PROGRESS', title: '进行中', icon: 'ti ti-progress', tone: 'progress' },
+  { status: 'DONE', title: '已完成', icon: 'ti ti-circle-check', tone: 'done' },
+]
+
+const priorityOptions = [
+  { label: '全部优先级', value: '' },
+  { label: '高', value: 'HIGH' },
+  { label: '中', value: 'MEDIUM' },
+  { label: '低', value: 'LOW' },
+]
+
+const statusOptions = [
+  { label: '待处理', value: 'TODO' },
+  { label: '进行中', value: 'IN_PROGRESS' },
+  { label: '已完成', value: 'DONE' },
+]
+
+const priorityMeta: Record<TodoPriority, { label: string; className: string }> = {
+  HIGH: { label: '高优先级', className: 'priority-high' },
+  MEDIUM: { label: '中优先级', className: 'priority-medium' },
+  LOW: { label: '低优先级', className: 'priority-low' },
+}
+
+const assigneeOptions = computed(() => {
+  const names = Array.from(new Set(tasks.value.map(task => task.assignee).filter(Boolean)))
+  return [{ label: '全部负责人', value: '' }, ...names.map(name => ({ label: name, value: name }))]
+})
+const employeeOptions = computed(() =>
+  employees.value.map(employee => ({ label: employee.name, value: employee.name })),
+)
+
+const filteredTasks = computed(() => {
+  const keyword = filters.search.trim().toLowerCase()
+  const dueFrom = dateToIso(filters.dueFrom)
+  const dueTo = dateToIso(filters.dueTo)
+  return tasks.value.filter(task => {
+    if (keyword) {
+      const text = `${task.title} ${task.description} ${task.assignee}`.toLowerCase()
+      if (!text.includes(keyword)) return false
+    }
+    if (filters.priority && task.priority !== filters.priority) return false
+    if (filters.assignee && task.assignee !== filters.assignee) return false
+    if (dueFrom && (!task.dueDate || task.dueDate < dueFrom)) return false
+    if (dueTo && (!task.dueDate || task.dueDate > dueTo)) return false
+    return true
+  })
+})
+
+const activeCount = computed(() => tasks.value.filter(task => task.status !== 'DONE').length)
+const doneCount = computed(() => tasks.value.filter(task => task.status === 'DONE').length)
+const overdueCount = computed(() => {
+  const today = todayIso()
+  return tasks.value.filter(task => task.status !== 'DONE' && task.dueDate && task.dueDate < today).length
+})
+
+function sortTask(a: TodoTask, b: TodoTask) {
+  return a.sortOrder - b.sortOrder || a.id - b.id
+}
+
+async function loadTasks() {
+  loading.value = true
+  try {
+    tasks.value = await getTodoTasks()
+    syncBoardState()
+  } catch (error) {
+    toast.add({ severity: 'error', summary: '待办加载失败', detail: errMsg(error), life: 3500 })
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadEmployees() {
+  try {
+    employees.value = await getAttendanceEmployees()
+  } catch (error) {
+    toast.add({ severity: 'error', summary: '员工加载失败', detail: errMsg(error), life: 3500 })
+  }
+}
+
+function openCreate(status: TodoStatus = 'TODO') {
+  editingTask.value = null
+  Object.assign(form, {
+    title: '',
+    description: '',
+    status,
+    priority: 'MEDIUM',
+    assignee: '',
+    dueDate: null,
+    sortOrder: 0,
+  })
+  dialogVisible.value = true
+}
+
+function openEdit(task: TodoTask) {
+  editingTask.value = task
+  Object.assign(form, {
+    title: task.title,
+    description: task.description,
+    status: task.status,
+    priority: task.priority,
+    assignee: task.assignee,
+    dueDate: task.dueDate,
+    sortOrder: task.sortOrder,
+  })
+  dialogVisible.value = true
+}
+
+async function saveTask() {
+  const title = form.title.trim()
+  if (!title) {
+    toast.add({ severity: 'warn', summary: '请输入任务标题', life: 1800 })
+    return
+  }
+  saving.value = true
+  try {
+    const payload: TodoTaskDraft = {
+      title,
+      description: form.description.trim(),
+      status: form.status,
+      priority: form.priority,
+      assignee: form.assignee.trim(),
+      dueDate: form.dueDate || null,
+      sortOrder: form.sortOrder,
+    }
+    const saved = editingTask.value
+      ? await updateTodoTask(editingTask.value.id, payload)
+      : await createTodoTask(payload)
+    upsertTask(saved)
+    dialogVisible.value = false
+    toast.add({ severity: 'success', summary: editingTask.value ? '任务已更新' : '任务已创建', detail: saved.title, life: 2200 })
+  } catch (error) {
+    toast.add({ severity: 'error', summary: '保存失败', detail: errMsg(error), life: 3500 })
+  } finally {
+    saving.value = false
+  }
+}
+
+async function removeTask(task: TodoTask) {
+  try {
+    await deleteTodoTask(task.id)
+    tasks.value = tasks.value.filter(item => item.id !== task.id)
+    toast.add({ severity: 'info', summary: '任务已删除', detail: task.title, life: 2200 })
+  } catch (error) {
+    toast.add({ severity: 'error', summary: '删除失败', detail: errMsg(error), life: 3500 })
+  }
+}
+
+async function onDragChange(status: TodoStatus, nextRows: TodoTask[]) {
+  boardState[status] = nextRows.map((task, index) => ({ ...task, status, sortOrder: (index + 1) * 1000 }))
+  const visibleById = new Map(columns.flatMap(column => boardState[column.status]).map(task => [task.id, task]))
+  tasks.value = tasks.value.map(task => visibleById.get(task.id) ?? task)
+  const payload = columns.flatMap(column =>
+    boardState[column.status]
+      .map((task, index) => ({ id: task.id, status: task.status, sortOrder: (index + 1) * 1000 })),
+  )
+  try {
+    tasks.value = await reorderTodoTasks(payload)
+  } catch (error) {
+    toast.add({ severity: 'error', summary: '排序保存失败', detail: errMsg(error), life: 3500 })
+    await loadTasks()
+  }
+}
+
+function upsertTask(task: TodoTask) {
+  const index = tasks.value.findIndex(item => item.id === task.id)
+  if (index >= 0) tasks.value.splice(index, 1, task)
+  else tasks.value.push(task)
+  syncBoardState()
+}
+
+function syncBoardState() {
+  boardState.TODO = filteredTasks.value.filter(task => task.status === 'TODO').sort(sortTask)
+  boardState.IN_PROGRESS = filteredTasks.value.filter(task => task.status === 'IN_PROGRESS').sort(sortTask)
+  boardState.DONE = filteredTasks.value.filter(task => task.status === 'DONE').sort(sortTask)
+}
+function dueLabel(task: TodoTask) {
+  if (!task.dueDate) return '未设置'
+  if (task.status !== 'DONE' && task.dueDate < todayIso()) return `${task.dueDate} 已逾期`
+  if (task.dueDate === todayIso()) return '今天'
+  return task.dueDate
+}
+
+function isOverdue(task: TodoTask) {
+  return task.status !== 'DONE' && !!task.dueDate && task.dueDate < todayIso()
+}
+
+function priorityLabel(priority: TodoPriority) {
+  return priorityMeta[priority]?.label ?? priorityMeta.MEDIUM.label
+}
+
+function priorityClass(priority: TodoPriority) {
+  return priorityMeta[priority]?.className ?? priorityMeta.MEDIUM.className
+}
+
+function isoToDate(value: string | null) {
+  if (!value) return null
+  const date = new Date(`${value}T00:00:00`)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+watch(filteredTasks, syncBoardState)
+
+onMounted(() => {
+  loadTasks()
+  loadEmployees()
+})
+</script>
+
+<template>
+  <div class="todo-page">
+    <header class="todo-workspace-header">
+      <div class="todo-title-block">
+        <span class="page-eyebrow"><i class="ti ti-layout-kanban"></i> 工作安排</span>
+        <h1>待办事项</h1>
+        <p>管理日常工作任务、跟进状态和截止时间</p>
+      </div>
+
+      <section class="todo-summary" aria-label="任务概览">
+        <div class="summary-item summary-active">
+          <i class="ti ti-list-check"></i>
+          <div>
+            <span>待跟进</span>
+            <strong>{{ activeCount }}</strong>
+          </div>
+        </div>
+        <div class="summary-item summary-overdue">
+          <i class="ti ti-alert-triangle"></i>
+          <div>
+            <span>已逾期</span>
+            <strong>{{ overdueCount }}</strong>
+          </div>
+        </div>
+        <div class="summary-item summary-done">
+          <i class="ti ti-circle-check"></i>
+          <div>
+            <span>已完成</span>
+            <strong>{{ doneCount }}</strong>
+          </div>
+        </div>
+      </section>
+
+      <Button icon="ti ti-plus" label="新增任务" @click="openCreate()" />
+    </header>
+
+    <section class="todo-toolbar" aria-label="任务筛选">
+      <div class="toolbar-search">
+        <SearchBox v-model="filters.search" placeholder="搜索任务标题、描述、负责人" />
+      </div>
+      <div class="toolbar-filters">
+        <Select v-model="filters.priority" :options="priorityOptions" placeholder="所有优先级" option-label="label" option-value="value" class="filter-select" />
+        <Select v-model="filters.assignee" :options="assigneeOptions" placeholder="所有负责人" option-label="label" option-value="value" class="filter-select" />
+        <DatePicker v-model="filters.dueFrom" placeholder="开始日期" date-format="yy-mm-dd" show-icon class="date-filter" />
+        <DatePicker v-model="filters.dueTo" placeholder="结束日期" date-format="yy-mm-dd" show-icon class="date-filter" />
+      </div>
+    </section>
+
+    <section class="todo-board-shell">
+      <div class="board-heading">
+        <div>
+          <h2>任务看板</h2>
+          <p>按状态安排工作，直接拖拽任务即可更新进度</p>
+        </div>
+        <span><i class="ti ti-arrows-move"></i> 支持跨列拖拽</span>
+      </div>
+
+      <section class="todo-board" :class="{ 'is-loading': loading }">
+        <article v-for="column in columns" :key="column.status" class="todo-column" :class="`is-${column.tone}`">
+          <header class="column-header">
+            <div>
+              <i :class="column.icon"></i>
+              <span>{{ column.title }}</span>
+              <b>{{ boardState[column.status].length }}</b>
+            </div>
+            <button type="button" class="column-add" @click="openCreate(column.status)">
+              <i class="ti ti-plus"></i>
+            </button>
+          </header>
+
+          <draggable
+            v-model="boardState[column.status]"
+            item-key="id"
+            group="todo"
+            class="task-list"
+            ghost-class="task-ghost"
+            drag-class="task-drag"
+            @change="onDragChange(column.status, boardState[column.status])"
+          >
+            <template #item="{ element: task }">
+              <div class="task-card" :class="[priorityClass(task.priority), { done: task.status === 'DONE', overdue: isOverdue(task) }]">
+                <div class="task-card-top">
+                  <span class="priority-pill" :class="priorityClass(task.priority)">
+                    {{ priorityLabel(task.priority) }}
+                  </span>
+                  <button type="button" class="icon-btn" @click="openEdit(task)">
+                    <i class="ti ti-edit"></i>
+                  </button>
+                </div>
+                <h3>{{ task.title }}</h3>
+                <p v-if="task.description">{{ task.description }}</p>
+                <div class="task-meta">
+                  <span :class="{ danger: isOverdue(task) }"><i class="ti ti-calendar"></i>{{ dueLabel(task) }}</span>
+                  <span><i class="ti ti-user"></i>{{ task.assignee || '未分配' }}</span>
+                </div>
+              </div>
+            </template>
+            <template #footer>
+              <button v-if="boardState[column.status].length === 0" type="button" class="empty-column" @click="openCreate(column.status)">
+                <i class="ti ti-plus"></i>
+                添加任务
+              </button>
+            </template>
+          </draggable>
+        </article>
+      </section>
+    </section>
+
+    <Dialog v-model:visible="dialogVisible" modal :draggable="false" :closable="false" :style="{ width: '560px', maxWidth: 'calc(100vw - 32px)' }"
+            class="todo-task-dialog" :pt="{ header: { class: 'todo-dialog-header-wrap' }, content: { class: 'todo-dialog-content' }, footer: { class: 'todo-dialog-footer' } }">
+      <template #header>
+        <div class="todo-dialog-header">
+          <div class="todo-dialog-icon" :class="editingTask ? 'edit' : 'create'">
+            <i :class="editingTask ? 'ti ti-edit' : 'ti ti-plus'"></i>
+          </div>
+          <div>
+            <h2>{{ editingTask ? '编辑任务' : '新增任务' }}</h2>
+            <p>{{ editingTask ? '调整任务内容、状态和截止日期' : '创建一条新的工作待办并安排跟进状态' }}</p>
+          </div>
+        </div>
+      </template>
+
+      <div class="task-form">
+        <label class="task-field task-field-title">
+          <span>标题 <b>*</b></span>
+          <InputText v-model="form.title" autofocus class="full" @keyup.enter="saveTask" />
+        </label>
+        <label class="task-field">
+          <span>描述</span>
+          <Textarea v-model="form.description" rows="3" auto-resize class="full" />
+        </label>
+        <div class="form-grid">
+          <label class="task-field">
+            <span>状态</span>
+            <Select v-model="form.status" :options="statusOptions" option-label="label" option-value="value" class="full" />
+          </label>
+          <label class="task-field">
+            <span>优先级</span>
+            <Select v-model="form.priority" :options="priorityOptions.slice(1)" option-label="label" option-value="value" class="full" />
+          </label>
+        </div>
+        <div class="form-grid">
+          <label class="task-field">
+            <span>负责人</span>
+            <Select v-model="form.assignee" :options="employeeOptions" option-label="label" option-value="value" class="full" placeholder="请选择" show-clear />
+          </label>
+          <label class="task-field">
+            <span>截止日期</span>
+            <DatePicker
+              :model-value="isoToDate(form.dueDate)"
+              date-format="yy-mm-dd"
+              show-icon
+              class="full"
+              @update:model-value="form.dueDate = dateToIso($event as Date | null) || null"
+            />
+          </label>
+        </div>
+      </div>
+      <template #footer>
+        <div class="todo-dialog-footer-inner">
+          <Button v-if="editingTask" label="删除" icon="ti ti-trash" severity="danger" outlined class="task-delete-btn" @click="removeTask(editingTask); dialogVisible = false" />
+          <span v-else class="task-footer-hint"><i class="ti ti-info-circle"></i>保存后会显示在对应状态列</span>
+          <div class="task-footer-actions">
+            <Button label="取消" severity="secondary" outlined class="task-cancel-btn" @click="dialogVisible = false" />
+            <Button label="保存任务" icon="ti ti-device-floppy" :loading="saving" class="task-save-btn" @click="saveTask" />
+          </div>
+        </div>
+      </template>
+    </Dialog>
+  </div>
+</template>
+
+<style scoped>
+.todo-page {
+  height: 100%;
+  overflow: auto;
+  padding: 18px 20px 24px;
+  background: #f8fafc;
+  color: #172033;
+}
+.todo-workspace-header {
+  display: grid;
+  grid-template-columns: minmax(230px, 1fr) auto auto;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 12px;
+  padding: 14px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .05);
+}
+.todo-title-block {
+  min-width: 0;
+}
+.page-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+}
+.page-eyebrow i {
+  color: #2563eb;
+  font-size: 14px;
+}
+.todo-title-block h1 {
+  margin: 0;
+  margin-top: 2px;
+  color: #0f172a;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+.todo-title-block p {
+  margin: 3px 0 0;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 500;
+}
+.todo-workspace-header :deep(.p-button) {
+  height: 34px;
+  border-color: #00236f;
+  background: #00236f;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 700;
+}
+.todo-summary {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  overflow: hidden;
+}
+.summary-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 98px;
+  padding: 7px 10px;
+  border-right: 1px solid #e2e8f0;
+  background: #fff;
+}
+.summary-item:last-child {
+  border-right: 0;
+}
+.summary-item > i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 14px;
+}
+.summary-item span {
+  display: block;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.1;
+}
+.summary-item strong {
+  display: block;
+  margin-top: 2px;
+  color: #1e3a8a;
+  font-size: 18px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.summary-overdue > i { background: #fff7ed; color: #b45309; }
+.summary-overdue strong { color: #b45309; }
+.summary-done > i { background: #ecfdf5; color: #047857; }
+.summary-done strong { color: #047857; }
+.todo-toolbar {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 9px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+}
+.toolbar-search :deep(.pm-search-box) {
+  display: flex;
+  width: 100%;
+  max-width: none;
+}
+.toolbar-filters {
+  display: grid;
+  grid-template-columns: repeat(4, 138px);
+  gap: 8px;
+}
+.todo-toolbar :deep(.p-inputtext),
+.todo-toolbar :deep(.p-select),
+.todo-toolbar :deep(.p-datepicker) {
+  height: 32px;
+}
+.todo-toolbar :deep(.p-inputtext),
+.todo-toolbar :deep(.p-select-label) {
+  font-size: 11px;
+  font-weight: 600;
+}
+.filter-select,
+.date-filter {
+  width: 100%;
+}
+.todo-board-shell {
+  min-width: 0;
+  padding: 12px;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .05);
+}
+.board-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 2px 11px;
+}
+.board-heading h2 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 800;
+}
+.board-heading p,
+.board-heading > span {
+  margin: 3px 0 0;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 500;
+}
+.board-heading > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  margin: 0;
+}
+.board-heading > span i { color: #2563eb; font-size: 13px; }
+.todo-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(270px, 1fr));
+  gap: 12px;
+  min-width: 834px;
+  align-items: stretch;
+}
+.todo-board.is-loading {
+  opacity: .65;
+  pointer-events: none;
+}
+.todo-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+.column-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 10px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #fff;
+}
+.column-header > div {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 750;
+}
+.column-header i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 14px;
+}
+.column-header b {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+  line-height: 18px;
+  text-align: center;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.is-todo .column-header i { background: #f1f5f9; color: #64748b; }
+.is-progress .column-header i { background: #dbeafe; color: #2563eb; }
+.is-done .column-header i { background: #dcfce7; color: #059669; }
+.is-progress .column-header b { background: #dbeafe; color: #1d4ed8; }
+.is-done .column-header b { background: #dcfce7; color: #047857; }
+.column-add,
+.icon-btn {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+}
+.column-add:hover,
+.icon-btn:hover {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+.task-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: max(360px, calc(100vh - 335px));
+  max-height: calc(100vh - 245px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px;
+  background: #f8fafc;
+}
+.task-list::-webkit-scrollbar {
+  width: 7px;
+}
+.task-list::-webkit-scrollbar-track {
+  background: transparent;
+  border-radius: 999px;
+}
+.task-list::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+  border: 2px solid #f8fafc;
+}
+.task-list::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+.task-card {
+  position: relative;
+  padding: 11px 11px 11px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  background: #fff;
+  cursor: grab;
+  transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+}
+.task-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: #93c5fd;
+}
+.task-card.priority-high::before { background: #ef4444; }
+.task-card.priority-medium::before { background: #2563eb; }
+.task-card.priority-low::before { background: #10b981; }
+.task-card:hover {
+  transform: translateY(-1px);
+  border-color: #bfdbfe;
+  box-shadow: 0 3px 8px rgba(15, 23, 42, .08);
+}
+.task-card.done {
+  background: #f8fafc;
+  opacity: .82;
+}
+.task-card.overdue {
+  border-color: #fecaca;
+  background: #fffafa;
+}
+.task-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.priority-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+}
+.priority-high {
+  background: #ffe4e6;
+  color: #b91c1c;
+}
+.priority-medium {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+.priority-low {
+  background: #d1fae5;
+  color: #047857;
+}
+.task-card h3 {
+  margin: 0;
+  color: #111827;
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 750;
+}
+.task-card.done h3 {
+  color: #64748b;
+  text-decoration: line-through;
+}
+.task-card p {
+  display: -webkit-box;
+  margin: 6px 0 0;
+  overflow: hidden;
+  color: #52657e;
+  font-size: 11px;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.task-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  color: #64748b;
+  font-size: 10px;
+}
+.task-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.task-meta .danger {
+  color: #dc2626;
+  font-weight: 700;
+}
+.empty-column {
+  min-height: 64px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  background: rgba(255,255,255,.72);
+  color: #64748b;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 650;
+}
+.empty-column:hover {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+.task-ghost {
+  opacity: .45;
+}
+.task-drag {
+  cursor: grabbing;
+}
+:deep(.todo-task-dialog) {
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 22px 55px rgba(15, 23, 42, .22);
+}
+:deep(.todo-dialog-header-wrap) {
+  padding: 0 !important;
+  border-bottom: 0;
+  background: transparent;
+}
+:deep(.todo-dialog-content) {
+  padding: 18px 22px 4px !important;
+  background: #f8fafc;
+}
+:deep(.todo-dialog-footer) {
+  padding: 14px 22px 20px !important;
+  border-top: 0;
+  background: #f8fafc;
+}
+.todo-dialog-header {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  padding: 20px 22px 18px;
+  background:
+    linear-gradient(135deg, #f8fbff 0%, #eaf2ff 58%, #ecfdf5 100%);
+  border-bottom: 1px solid rgba(203, 213, 225, .65);
+}
+.todo-dialog-icon {
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  color: #fff;
+  box-shadow: 0 10px 20px rgba(37, 99, 235, .18);
+}
+.todo-dialog-icon.create {
+  background: linear-gradient(135deg, #2563eb, #0f766e);
+}
+.todo-dialog-icon.edit {
+  background: linear-gradient(135deg, #4f46e5, #2563eb);
+}
+.todo-dialog-icon i {
+  font-size: 20px;
+}
+.todo-dialog-header h2 {
+  margin: 0;
+  color: #0f2447;
+  font-size: 18px;
+  font-weight: 850;
+}
+.todo-dialog-header p {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 650;
+}
+.task-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.task-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 1px 0 rgba(15, 23, 42, .03);
+}
+.task-field-title {
+  border-color: #bfdbfe;
+  background: #fbfdff;
+}
+.task-field > span {
+  color: #475569;
+  font-size: 12px;
+  font-weight: 800;
+}
+.task-field > span b {
+  color: #dc2626;
+  font-weight: 900;
+}
+.task-field :deep(.p-inputtext),
+.task-field :deep(.p-select),
+.task-field :deep(.p-datepicker) {
+  width: 100%;
+}
+.task-field-title :deep(.p-inputtext) {
+  height: 38px;
+  font-size: 14px;
+  font-weight: 750;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.todo-dialog-footer-inner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.task-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.task-footer-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 650;
+}
+.task-footer-hint i {
+  color: #2563eb;
+}
+:deep(.todo-dialog-footer .p-button) {
+  min-width: 98px;
+  height: 38px;
+  border-radius: 7px;
+  font-weight: 750;
+}
+:deep(.todo-dialog-footer .task-cancel-btn:not(:disabled)) {
+  border-color: #94a3b8;
+  background: #f1f5f9;
+  color: #334155;
+}
+:deep(.todo-dialog-footer .task-cancel-btn:not(:disabled):hover) {
+  border-color: #64748b;
+  background: #e2e8f0;
+  color: #0f172a;
+}
+:deep(.todo-dialog-footer .task-save-btn:not(:disabled)) {
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+  color: #fff;
+  box-shadow: 0 8px 16px rgba(29, 78, 216, .18);
+}
+:deep(.todo-dialog-footer .task-save-btn:not(:disabled):hover) {
+  border-color: #1e40af;
+  background: #1e40af;
+}
+:deep(.todo-dialog-footer .task-delete-btn:not(:disabled)) {
+  background: #fff;
+}
+.full {
+  width: 100%;
+}
+@media (max-width: 1180px) {
+  .todo-workspace-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .todo-summary {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .summary-item {
+    flex: 1;
+  }
+  .todo-toolbar {
+    grid-template-columns: minmax(220px, 1fr) auto;
+  }
+  .toolbar-filters {
+    grid-template-columns: repeat(2, 138px);
+  }
+}
+@media (max-width: 760px) {
+  .todo-page {
+    padding: 14px 12px 18px;
+  }
+  .todo-workspace-header {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 13px;
+  }
+  .todo-summary {
+    grid-column: auto;
+  }
+  .todo-workspace-header :deep(.p-button) {
+    justify-self: start;
+  }
+  .todo-toolbar {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+  .toolbar-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .board-heading > span {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .todo-board {
+    grid-template-columns: 1fr;
+    min-width: 0;
+  }
+  .task-list {
+    min-height: 320px;
+    max-height: none;
+  }
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .todo-dialog-footer-inner {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .task-footer-actions {
+    width: 100%;
+  }
+  .task-footer-actions :deep(.p-button) {
+    flex: 1;
+  }
+}
+</style>

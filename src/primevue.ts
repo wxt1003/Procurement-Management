@@ -1,4 +1,4 @@
-// Centralized PrimeVue setup with runtime-switchable preset (Aura / Lara / Nora).
+// Centralized PrimeVue setup with runtime-switchable preset (Aura / Material / Lara / Nora).
 import { ref } from 'vue'
 import type { App } from 'vue'
 import PrimeVue from 'primevue/config'
@@ -7,16 +7,18 @@ import ConfirmationService from 'primevue/confirmationservice'
 import Tooltip from 'primevue/tooltip'
 import Aura from '@primevue/themes/aura'
 import Lara from '@primevue/themes/lara'
+import Material from '@primevue/themes/material'
 import Nora from '@primevue/themes/nora'
 import { definePreset, usePreset } from '@primevue/themes'
 
 import 'primeicons/primeicons.css'
 
 // ── Available presets ─────────────────────────────────────────────────────
-export type PresetName = 'aura' | 'lara' | 'nora'
+export type PresetName = 'aura' | 'material' | 'lara' | 'nora'
 
 const BASE_PRESETS = {
   aura: Aura,
+  material: Material,
   lara: Lara,
   nora: Nora,
 } as const
@@ -107,7 +109,7 @@ const DEFAULT_PRESET: PresetName = 'nora'
 function loadSavedPreset(): PresetName {
   try {
     const saved = localStorage.getItem(STORAGE_KEY)
-    if (saved === 'aura' || saved === 'lara' || saved === 'nora') return saved
+    if (saved === 'aura' || saved === 'material' || saved === 'lara' || saved === 'nora') return saved
   } catch { /* ignore (e.g. SSR / non-browser) */ }
   return DEFAULT_PRESET
 }

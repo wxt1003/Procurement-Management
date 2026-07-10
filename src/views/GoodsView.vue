@@ -1,45 +1,71 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
-import { useToast } from 'primevue/usetoast'
-import { useConfirm } from 'primevue/useconfirm'
+import { computed, onMounted, ref } from 'vue'
 import DataTable, { type DataTableRowClickEvent } from 'primevue/datatable'
 import Column from 'primevue/column'
 import Button from 'primevue/button'
-import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Menu from 'primevue/menu'
 import { getGoods, getGoodsPaged, getGoodsStats, getGoodsUnits, getGoodsSpecs, createGoods, updateGoods, deleteGoods } from '../services/goodsService'
 import { getSuppliers } from '../services/supplierService'
 import GoodsFormModal from '../components/goods/GoodsFormModal.vue'
 import Pagination from '../components/layout/Pagination.vue'
+import KpiCard from '../components/common/KpiCard.vue'
+import SearchBox from '../components/common/SearchBox.vue'
+import { useAppToast } from '../composables/useAppToast'
+import { useConfirmDialog } from '../composables/useConfirmDialog'
+import { useCrudModal } from '../composables/useCrudModal'
+import { usePagedList } from '../composables/usePagedList'
+import { downloadExcel as downloadExcelFile, readDelimitedRows } from '../utils/excel'
+import { formatMoney } from '../utils/money'
 import type { Goods, Supplier, GoodsFilters, GoodsStats, CreateGoodsDto } from '../types'
 
-const goods = ref<Goods[]>([])
 const goodsStats = ref<GoodsStats>({ totalGoods: 0, totalCatalogValue: 0, linkedSupplierCount: 0 })
-const total = ref(0)
-const page = ref(1)
-const pageSize = ref(50)
 const suppliers = ref<Supplier[]>([])
 const goodsUnits = ref<string[]>([])
 const goodsSpecs = ref<string[]>([])
-const loading = ref(false)
 const exporting = ref(false)
 const importing = ref(false)
-const filters = ref<GoodsFilters>({ supplierId: '', code: '', spec: '' })
 const selected = ref<Goods[]>([])
-
-const toast = useToast()
-const confirm = useConfirm()
-
-const modalVisible = ref(false)
-const editingGoods = ref<Goods | null>(null)
 const actionMenu = ref()
 const actionGoods = ref<Goods | null>(null)
 
+const appToast = useAppToast()
+const { confirmDanger } = useConfirmDialog()
+const {
+  visible: modalVisible,
+  editing: editingGoods,
+  openAdd,
+  openEdit,
+  close: closeModal,
+} = useCrudModal<Goods>()
+
+const {
+  rows: goods,
+  total,
+  page,
+  pageSize,
+  loading,
+  filters,
+  resultFrom,
+  resultTo,
+  hasFilters,
+  reload: reloadGoods,
+  applyFilters,
+  resetFilters,
+  onPageChange,
+  onPageSizeChange,
+} = usePagedList<Goods, GoodsFilters>({
+  defaultFilters: () => ({ supplierId: '', code: '', spec: '' }),
+  defaultPageSize: 50,
+  load: params => getGoodsPaged(params),
+})
+
 const configuredAttributeCount = computed(() => goodsUnits.value.length + goodsSpecs.value.length)
-const resultFrom = computed(() => total.value === 0 ? 0 : (page.value - 1) * pageSize.value + 1)
-const resultTo = computed(() => Math.min(page.value * pageSize.value, total.value))
-const hasFilters = computed(() => Boolean(filters.value.supplierId || filters.value.code || filters.value.spec))
+const catalogValueText = computed(() => `¥${formatMoney(goodsStats.value.totalCatalogValue)}`)
+const supplierOptions = computed(() => [
+  { label: '全部供应商', value: '' as const },
+  ...suppliers.value.map(supplier => ({ label: supplier.name, value: supplier.id })),
+])
 const specOptions = computed(() => [
   { label: '全部规格', value: '' },
   ...Array.from(new Set(goodsSpecs.value.filter(Boolean))).map(spec => ({ label: spec, value: spec })),
@@ -59,7 +85,7 @@ const actionItems = computed(() => [
     command: () => {
       if (!actionGoods.value) return
       downloadExcel([actionGoods.value])
-      toast.add({ severity: 'success', summary: '导出成功', detail: actionGoods.value.code, life: 2000 })
+      appToast.success('导出成功', actionGoods.value.code, 2000)
     },
   },
   { separator: true },
@@ -73,89 +99,55 @@ const actionItems = computed(() => [
 ])
 
 async function load() {
-  loading.value = true
-  try {
-    const result = await getGoodsPaged({ ...filters.value, page: page.value, pageSize: pageSize.value })
-    goods.value = result.rows
-    total.value = result.total
-  } finally {
-    loading.value = false
-  }
+  await reloadGoods()
 }
 
 async function refreshStats() {
   goodsStats.value = await getGoodsStats()
 }
 
-function applyFilters() {
-  page.value = 1
-  load()
+async function loadSuppliers() {
+  suppliers.value = await getSuppliers()
 }
 
-function resetFilters() {
-  filters.value = { supplierId: '', code: '', spec: '' }
-  page.value = 1
-  load()
+async function loadUnits() {
+  goodsUnits.value = await getGoodsUnits()
 }
 
-function onPageChange(p: number) {
-  page.value = p
-  load()
-}
-
-function onPageSizeChange(size: number) {
-  pageSize.value = size
-}
-
-function openAdd() {
-  editingGoods.value = null
-  modalVisible.value = true
-}
-
-function openEdit(g: Goods) {
-  editingGoods.value = g
-  modalVisible.value = true
+async function loadSpecs() {
+  goodsSpecs.value = await getGoodsSpecs()
 }
 
 async function handleSave(data: CreateGoodsDto) {
   try {
     if (editingGoods.value) {
       await updateGoods(editingGoods.value.id, data)
-      toast.add({ severity: 'success', summary: '已更新', detail: data.code, life: 2000 })
+      appToast.success('已更新', data.code, 2000)
     } else {
       await createGoods(data)
-      toast.add({ severity: 'success', summary: '已新增', detail: data.code, life: 2000 })
+      appToast.success('已新增', data.code, 2000)
     }
-    modalVisible.value = false
-  } catch (e: any) {
-    toast.add({ severity: 'error', summary: '保存失败', detail: e?.message || String(e), life: 4000 })
+    closeModal()
+  } catch (error) {
+    appToast.error('保存失败', error)
   } finally {
-    await load()
-    await refreshStats()
-    await loadSpecs()
+    await Promise.all([load(), refreshStats(), loadUnits(), loadSpecs()])
   }
 }
 
-function remove(g: Goods) {
-  confirm.require({
-    message: `确认删除商品「${g.code} ${g.spec}」？`,
-    header: '删除确认',
-    icon: 'pi pi-exclamation-triangle',
-    rejectLabel: '取消',
-    acceptLabel: '删除',
-    acceptClass: 'p-button-danger',
-    accept: async () => {
-      await deleteGoods(g.id)
-      toast.add({ severity: 'info', summary: '已删除', detail: g.code, life: 2000 })
-      await load()
-      await refreshStats()
-      await loadSpecs()
+function remove(item: Goods) {
+  confirmDanger({
+    message: `确认删除商品「${item.code} ${item.spec}」？`,
+    onAccept: async () => {
+      await deleteGoods(item.id)
+      appToast.info('已删除', item.code, 2000)
+      await Promise.all([load(), refreshStats(), loadSpecs()])
     },
   })
 }
 
-function onRowDoubleClick(e: DataTableRowClickEvent) {
-  openEdit(e.data as Goods)
+function onRowDoubleClick(event: DataTableRowClickEvent) {
+  openEdit(event.data as Goods)
 }
 
 function openActionMenu(event: MouseEvent, item: Goods) {
@@ -170,85 +162,29 @@ function rowClass(item: Goods) {
   }
 }
 
-const supplierOptions = ref<{ label: string; value: number | '' }[]>([])
-
-async function loadUnits() {
-  goodsUnits.value = await getGoodsUnits()
-}
-
-async function loadSpecs() {
-  goodsSpecs.value = await getGoodsSpecs()
-}
-
-// ─── Excel Export ──────────────────────────────────────────────────────────
-function escapeExcel(value: unknown) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-}
-
 function downloadExcel(rows: Goods[]) {
-  const headers = ['编号', '规格', '单位', '供应商', '单价', '备注']
-  const body = rows.map(r => [
-    r.code, r.spec, r.unit, r.supplierName,
-    r.price.toFixed(2), r.remark,
-  ])
-  const html = `<!doctype html>
-<html><head><meta charset="utf-8">
-<style>table{border-collapse:collapse}th,td{border:1px solid #999;padding:4px 8px;white-space:nowrap}.num{mso-number-format:"0.00"}.text{mso-number-format:"\\@"}</style>
-</head><body><table>
-<thead><tr>${headers.map(h => `<th>${escapeExcel(h)}</th>`).join('')}</tr></thead>
-<tbody>${body.map(row => `<tr>${row.map((cell, i) => `<td class="${i === 4 ? 'num' : 'text'}">${escapeExcel(cell)}</td>`).join('')}</tr>`).join('')}</tbody>
-</table></body></html>`
-  const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `goods-${new Date().toISOString().slice(0, 10)}.xls`
-  document.body.appendChild(a); a.click(); document.body.removeChild(a)
-  URL.revokeObjectURL(url)
+  downloadExcelFile({
+    filename: `goods-${new Date().toISOString().slice(0, 10)}.xls`,
+    headers: ['编号', '规格', '规格单位', '单位', '供应商', '单价', '备注'],
+    rows,
+    mapRow: row => [row.code, row.spec, row.specUnit, row.unit, row.supplierName, Number(row.price).toFixed(2), row.remark],
+  })
 }
 
 async function exportExcel() {
   if (exporting.value) return
   exporting.value = true
   try {
-    let rows: Goods[]
-    if (selected.value.length > 0) {
-      rows = selected.value
-    } else {
-      rows = await getGoods({ ...filters.value })
-    }
+    const rows = selected.value.length > 0 ? selected.value : await getGoods({ ...filters.value })
     if (rows.length === 0) {
-      toast.add({ severity: 'warn', summary: '没有可导出的商品数据', life: 2000 })
+      appToast.warn('没有可导出的商品数据', undefined, 2000)
       return
     }
     downloadExcel(rows)
-    toast.add({ severity: 'success', summary: '导出成功', detail: `${rows.length} 条`, life: 2000 })
+    appToast.success('导出成功', `${rows.length} 条`, 2000)
   } finally {
     exporting.value = false
   }
-}
-
-// ─── CSV/Excel Import ──────────────────────────────────────────────────────
-function parseCsvLine(line: string): string[] {
-  const result: string[] = []
-  let current = ''
-  let inQuotes = false
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i]
-    if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') { current += '"'; i++ }
-      else { inQuotes = !inQuotes }
-    } else if (ch === ',' && !inQuotes) {
-      result.push(current.trim()); current = ''
-    } else if (ch === '\t' && !inQuotes) {
-      result.push(current.trim()); current = ''
-    } else {
-      current += ch
-    }
-  }
-  result.push(current.trim())
-  return result
 }
 
 async function importFile() {
@@ -261,37 +197,40 @@ async function importFile() {
     if (!file) return
     importing.value = true
     try {
-      const text = await file.text()
-      const lines = text.split(/\r?\n/).filter(l => l.trim())
-      if (lines.length < 2) {
-        toast.add({ severity: 'warn', summary: '文件为空或格式不正确', detail: '需要表头行 + 数据行', life: 3000 })
+      const { header, rows } = readDelimitedRows(await file.text())
+      if (header.length === 0 || rows.length === 0) {
+        appToast.warn('文件为空或格式不正确', '需要表头行 + 数据行', 3000)
         return
       }
-      // Parse header to detect column mapping
-      const header = parseCsvLine(lines[0]).map(h => h.replace(/^["']|["']$/g, '').trim())
+      const specUnitIndex = header.findIndex(h => /规格(?:的)?单位|规格单位|spec[_\s-]?unit|specUnit/i.test(h))
       const colMap = {
         code: header.findIndex(h => /编号|code/i.test(h)),
-        spec: header.findIndex(h => /规格|spec/i.test(h)),
-        unit: header.findIndex(h => /单位|unit/i.test(h)),
+        spec: header.findIndex((h, index) => index !== specUnitIndex && /规格|spec/i.test(h)),
+        specUnit: specUnitIndex,
+        unit: header.findIndex((h, index) => index !== specUnitIndex && /单位|unit/i.test(h)),
         supplier: header.findIndex(h => /供[应货]商|supplier/i.test(h)),
         price: header.findIndex(h => /单价|price/i.test(h)),
         remark: header.findIndex(h => /备注|remark/i.test(h)),
       }
       if (colMap.code < 0) {
-        toast.add({ severity: 'error', summary: '导入失败', detail: '未找到"编号"列，请确认表头包含：编号、规格、单位、供应商、单价', life: 4000 })
+        appToast.error('导入失败', new Error('未找到"编号"列，请确认表头包含：编号、规格、单位、供应商、单价'))
         return
       }
 
-      let success = 0; let failed = 0
-      for (let i = 1; i < lines.length; i++) {
-        const cols = parseCsvLine(lines[i])
+      let success = 0
+      let failed = 0
+      for (const cols of rows) {
         const code = cols[colMap.code] || ''
-        if (!code) { failed++; continue }
+        if (!code) {
+          failed++
+          continue
+        }
         const supplierName = colMap.supplier >= 0 ? (cols[colMap.supplier] || '') : ''
-        const matched = suppliers.value.find(s => s.name === supplierName)
+        const matched = suppliers.value.find(supplier => supplier.name === supplierName)
         const dto: CreateGoodsDto = {
           code,
           spec: colMap.spec >= 0 ? (cols[colMap.spec] || '') : '',
+          specUnit: colMap.specUnit >= 0 ? (cols[colMap.specUnit] || '') : '',
           unit: colMap.unit >= 0 ? (cols[colMap.unit] || '个') : '个',
           supplierId: matched?.id ?? 0,
           supplierName: matched?.name ?? supplierName,
@@ -301,19 +240,16 @@ async function importFile() {
         try {
           await createGoods(dto)
           success++
-        } catch { failed++ }
+        } catch {
+          failed++
+        }
       }
-      toast.add({
-        severity: failed > 0 ? 'warn' : 'success',
-        summary: '导入完成',
-        detail: `成功 ${success} 条${failed > 0 ? `，失败 ${failed} 条` : ''}`,
-        life: 3000,
-      })
-      await load()
-      await refreshStats()
-      await loadSpecs()
-    } catch (e: any) {
-      toast.add({ severity: 'error', summary: '导入失败', detail: e?.message || String(e), life: 4000 })
+      const detail = `成功 ${success} 条${failed > 0 ? `，失败 ${failed} 条` : ''}`
+      if (failed > 0) appToast.warn('导入完成', detail, 3000)
+      else appToast.success('导入完成', detail, 3000)
+      await Promise.all([load(), refreshStats(), loadSpecs()])
+    } catch (error) {
+      appToast.error('导入失败', error)
     } finally {
       importing.value = false
     }
@@ -322,28 +258,13 @@ async function importFile() {
 }
 
 onMounted(async () => {
-  loading.value = true
-  try {
-    const [pagedResult, s, units, specs, stats] = await Promise.all([
-      getGoodsPaged({ ...filters.value, page: page.value, pageSize: pageSize.value }),
-      getSuppliers(),
-      getGoodsUnits(),
-      getGoodsSpecs(),
-      getGoodsStats(),
-    ])
-    goods.value = pagedResult.rows
-    total.value = pagedResult.total
-    suppliers.value = s
-    goodsUnits.value = units
-    goodsSpecs.value = specs
-    goodsStats.value = stats
-    supplierOptions.value = [
-      { label: '全部供应商', value: '' },
-      ...s.map(sup => ({ label: sup.name, value: sup.id })),
-    ]
-  } finally {
-    loading.value = false
-  }
+  await Promise.all([
+    load(),
+    loadSuppliers(),
+    loadUnits(),
+    loadSpecs(),
+    refreshStats(),
+  ])
 })
 </script>
 
@@ -351,26 +272,10 @@ onMounted(async () => {
   <div class="goods-workspace">
     <section class="goods-overview">
       <div class="overview-grid">
-        <article class="overview-card primary-card">
-          <div class="overview-head"><span>商品总数<small>(Total Goods)</small></span><i class="ti ti-package"></i></div>
-          <strong>{{ goodsStats.totalGoods.toLocaleString() }}</strong>
-          <p>当前商品档案总量</p>
-        </article>
-        <article class="overview-card value-card">
-          <div class="overview-head"><span>目录总价值<small>(Catalog Value)</small></span><i class="ti ti-currency-yen"></i></div>
-          <strong>¥{{ goodsStats.totalCatalogValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</strong>
-          <p>按商品当前单价汇总</p>
-        </article>
-        <article class="overview-card supplier-card">
-          <div class="overview-head"><span>关联供应商<small>(Suppliers)</small></span><i class="ti ti-building-store"></i></div>
-          <strong>{{ goodsStats.linkedSupplierCount }}</strong>
-          <p>已有商品关联的供应商</p>
-        </article>
-        <article class="overview-card config-card">
-          <div class="overview-head"><span>规格与单位<small>(Attributes)</small></span><i class="ti ti-ruler-measure"></i></div>
-          <strong>{{ configuredAttributeCount }}</strong>
-          <p>{{ goodsSpecs.length }} 个规格，{{ goodsUnits.length }} 个单位</p>
-        </article>
+        <KpiCard title="商品总数" subtitle="(Total Goods)" :value="goodsStats.totalGoods.toLocaleString()" description="当前商品档案总量" icon="ti ti-package" tone="primary" />
+        <KpiCard title="目录总价值" subtitle="(Catalog Value)" :value="catalogValueText" description="按商品当前单价汇总" icon="ti ti-currency-yen" tone="success" />
+        <KpiCard title="关联供应商" subtitle="(Suppliers)" :value="goodsStats.linkedSupplierCount" description="已有商品关联的供应商" icon="ti ti-building-store" tone="info" />
+        <KpiCard title="规格与单位" subtitle="(Attributes)" :value="configuredAttributeCount" :description="`${goodsSpecs.length} 个规格，${goodsUnits.length} 个单位`" icon="ti ti-ruler-measure" tone="warning" />
       </div>
 
       <aside class="quick-card">
@@ -400,10 +305,7 @@ onMounted(async () => {
         <Select v-model="filters.spec" :options="specOptions" option-label="label" option-value="value"
                 :filter="specOptions.length > 8" placeholder="全部规格" filter-placeholder="搜索规格"
                 class="spec-filter" @change="applyFilters" />
-        <span class="filter-input">
-          <i class="ti ti-barcode"></i>
-          <InputText v-model="filters.code" placeholder="按商品编号搜索" @keyup.enter="applyFilters" />
-        </span>
+        <SearchBox v-model="filters.code" placeholder="按商品编号搜索" icon="ti ti-barcode" @search="applyFilters" />
       </div>
       <div class="filter-actions">
         <Button icon="ti ti-refresh" label="重置" severity="secondary" outlined :disabled="!hasFilters" @click="resetFilters" />
@@ -450,7 +352,9 @@ onMounted(async () => {
                 <span class="goods-icon"><i class="ti ti-package"></i></span>
                 <div>
                   <strong>{{ data.code }}</strong>
-                  <span :class="{ muted: !data.spec }">{{ data.spec || '未填写规格' }}</span>
+                  <span :class="{ muted: !data.spec }">
+                    {{ data.spec || '未填写规格' }}<template v-if="data.specUnit"> / {{ data.specUnit }}</template>
+                  </span>
                 </div>
               </div>
             </template>
@@ -504,17 +408,12 @@ onMounted(async () => {
     @save="handleSave"
     @unit-added="loadUnits"
     @spec-added="loadSpecs"
-    @close="modalVisible = false"
+    @close="closeModal"
   />
 </template>
 
 <style scoped>
 .goods-workspace {
-  --goods-primary: #00236f;
-  --goods-heading: #0f172a;
-  --goods-body: #334155;
-  --goods-secondary: #505f76;
-  --goods-border: #e2e8f0;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -522,45 +421,12 @@ onMounted(async () => {
   gap: 14px;
   padding: 16px;
   overflow: hidden;
-  background: #f8fafc;
-  color: var(--goods-body);
+  background: var(--pm-color-page);
+  color: var(--pm-color-body);
 }
 
 .goods-overview { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, .8fr); gap: 14px; flex-shrink: 0; }
 .overview-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.overview-card {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "label icon"
-    "value icon"
-    "sub icon";
-  gap: 2px 12px;
-  padding: 14px 16px;
-  border: 1px solid var(--goods-border);
-  border-left: 4px solid #64748b;
-  border-radius: 10px;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, .06);
-  transition: box-shadow .18s ease, transform .18s ease;
-}
-.overview-card:hover { transform: translateY(-1px); box-shadow: 0 8px 18px rgba(15, 23, 42, .1); }
-.overview-head { display: contents; }
-.overview-head span { grid-area: label; min-width: 0; color: #64748b; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.overview-head small { margin-left: 5px; color: #94a3b8; font-size: 10.5px; font-weight: 500; }
-.overview-head i { grid-area: icon; align-self: start; color: #64748b; font-size: 25px; opacity: .55; }
-.overview-card strong { grid-area: value; min-width: 0; overflow: hidden; color: var(--goods-heading); font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 20px; font-weight: 900; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; -webkit-text-stroke: .35px currentColor; }
-.overview-card p { grid-area: sub; margin: 0; color: #94a3b8; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.overview-card.primary-card { border-left-color: var(--goods-primary); }
-.overview-card.primary-card i, .overview-card.primary-card strong { color: var(--goods-primary); }
-.overview-card.value-card { border-left-color: #047857; }
-.overview-card.value-card i, .overview-card.value-card strong { color: #047857; }
-.overview-card.supplier-card { border-left-color: #0369a1; }
-.overview-card.supplier-card i { color: #0369a1; }
-.overview-card.config-card { border-left-color: #b45309; }
-.overview-card.config-card i { color: #b45309; }
-
 .quick-card {
   position: relative;
   overflow: hidden;
@@ -582,7 +448,7 @@ onMounted(async () => {
 .quick-actions { display: flex; flex-direction: column; gap: 6px; }
 .quick-actions > div { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .quick-actions :deep(.p-button) { min-height: 29px; justify-content: center; padding: 0 9px; border-radius: 7px; font-size: 12px; font-weight: 700; }
-.quick-actions :deep(.quick-primary.p-button) { border-color: #fff; background: #fff; color: var(--goods-primary); }
+.quick-actions :deep(.quick-primary.p-button) { border-color: #fff; background: #fff; color: var(--pm-color-primary); }
 .quick-actions :deep(.p-button.p-button-secondary) { border-color: rgba(255,255,255,.24); background: rgba(255,255,255,.08); color: #fff; }
 
 .goods-filter-card {
@@ -591,21 +457,18 @@ onMounted(async () => {
   gap: 12px;
   margin: 0 10px;
   padding: 10px 12px;
-  border: 1px solid var(--goods-border);
+  border: 1px solid var(--pm-color-border);
   border-radius: 10px;
   background: #fff;
   box-shadow: 0 1px 3px rgba(15, 23, 42, .04);
   flex-shrink: 0;
 }
-.filter-title { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; color: var(--goods-secondary); font-size: 11px; font-weight: 700; white-space: nowrap; }
-.filter-title i { color: var(--goods-primary); font-size: 15px; }
+.filter-title { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; color: var(--pm-color-muted); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.filter-title i { color: var(--pm-color-primary); font-size: 15px; }
 .filter-fields { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .supplier-filter { width: 210px; flex-shrink: 0; }
 .spec-filter { width: 190px; flex-shrink: 0; }
-.filter-input { position: relative; display: inline-flex; align-items: center; flex: 1; min-width: 150px; max-width: 360px; }
-.filter-input > i { position: absolute; z-index: 1; left: 10px; color: #94a3b8; font-size: 14px; pointer-events: none; }
-.filter-input :deep(.p-inputtext) { width: 100%; padding-left: 31px; }
-.goods-filter-card :deep(.p-inputtext), .goods-filter-card :deep(.p-select) { height: 34px; border-color: var(--goods-border); border-radius: 7px; font-size: 11px; }
+.goods-filter-card :deep(.p-select) { height: 34px; border-color: var(--pm-color-border); border-radius: var(--pm-radius-md); font-size: 11px; }
 .filter-actions { display: flex; align-items: center; gap: 7px; }
 .filter-actions :deep(.p-button) { height: 34px; padding: 0 12px; border-radius: 7px; font-size: 11px; font-weight: 700; }
 
@@ -615,21 +478,21 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--goods-border);
+  border: 1px solid var(--pm-color-border);
   border-radius: 11px;
   background: #fff;
   box-shadow: 0 2px 7px rgba(15, 23, 42, .06);
 }
-.table-card-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 11px 16px; border-bottom: 1px solid var(--goods-border); }
-.table-card-header h3 { margin: 0; color: var(--goods-heading); font-size: 14px; font-weight: 750; }
+.table-card-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 11px 16px; border-bottom: 1px solid var(--pm-color-border); }
+.table-card-header h3 { margin: 0; color: var(--pm-color-heading); font-size: 14px; font-weight: 750; }
 .table-card-header p { margin: 2px 0 0; color: #94a3b8; font-size: 12px; }
-.table-card-header > span { color: var(--goods-secondary); font-size: 10.5px; font-weight: 600; white-space: nowrap; }
+.table-card-header > span { color: var(--pm-color-muted); font-size: 10.5px; font-weight: 600; white-space: nowrap; }
 .goods-table-wrap { flex: 1; min-height: 0; display: flex; overflow: hidden; }
 .goods-table { flex: 1; min-height: 0; }
 .goods-table :deep(.p-datatable-table-container) { border-radius: 0; }
-.goods-table :deep(.p-datatable-thead > tr > th) { padding: 10px 14px; border-width: 0 0 1px; border-color: var(--goods-border); background: #f8fafc; color: var(--goods-secondary); font-size: 10px; font-weight: 750; letter-spacing: .05em; }
+.goods-table :deep(.p-datatable-thead > tr > th) { padding: 10px 14px; border-width: 0 0 1px; border-color: var(--pm-color-border); background: var(--pm-color-page); color: var(--pm-color-muted); font-size: 10px; font-weight: 750; letter-spacing: .05em; }
 .goods-table :deep(.p-datatable-tbody > tr) { cursor: pointer; transition: background-color .15s ease; }
-.goods-table :deep(.p-datatable-tbody > tr > td) { padding: 9px 14px; border-width: 0 0 1px; border-color: var(--goods-border); color: var(--goods-body); font-size: 12.5px; }
+.goods-table :deep(.p-datatable-tbody > tr > td) { padding: 9px 14px; border-width: 0 0 1px; border-color: var(--pm-color-border); color: var(--pm-color-body); font-size: 12.5px; }
 .goods-table :deep(.p-datatable-tbody > tr:hover > td) { background: #f1f5f9; }
 .goods-table :deep(.p-datatable-tbody > tr > td:first-child) { box-shadow: inset 3px 0 0 #cbd5e1; }
 .goods-table :deep(.p-datatable-tbody > tr.row-missing-supplier > td:first-child) { box-shadow: inset 3px 0 0 #b45309; }
@@ -637,25 +500,25 @@ onMounted(async () => {
 .goods-table :deep(.price-column), .goods-table :deep(.price-column .p-datatable-column-header-content) { justify-content: flex-end; text-align: right; }
 
 .goods-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.goods-icon { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border: 1px solid #cbd8fa; border-radius: 8px; background: #f0f4ff; color: var(--goods-primary); }
+.goods-icon { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border: 1px solid #cbd8fa; border-radius: 8px; background: #f0f4ff; color: var(--pm-color-primary); }
 .goods-icon i { font-size: 17px; }
 .goods-identity > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.goods-identity strong { overflow: hidden; color: var(--goods-heading); font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; -webkit-text-stroke: .2px currentColor; }
+.goods-identity strong { overflow: hidden; color: var(--pm-color-heading); font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; -webkit-text-stroke: .2px currentColor; }
 .goods-identity span:not(.goods-icon) { overflow: hidden; color: #526177; font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .muted { color: #94a3b8 !important; }
-.unit-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; padding: 2px 7px; border: 1px solid #dbe3ee; border-radius: 5px; background: #f8fafc; color: #526177; font-size: 11px; font-weight: 650; }
+.unit-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; padding: 2px 7px; border: 1px solid #dbe3ee; border-radius: 5px; background: var(--pm-color-page); color: #526177; font-size: 11px; font-weight: 650; }
 .supplier-cell { min-width: 0; display: flex; align-items: center; gap: 6px; color: #526177; font-size: 12px; font-weight: 600; }
 .supplier-cell i { flex-shrink: 0; color: #7c8ca3; font-size: 15px; }
 .supplier-cell span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .price-cell { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-.price-cell strong { color: var(--goods-primary); font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; -webkit-text-stroke: .15px currentColor; }
+.price-cell strong { color: var(--pm-color-primary); font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; -webkit-text-stroke: .15px currentColor; }
 .price-cell span { color: #94a3b8; font-size: 10.5px; }
 .remark-cell { display: block; max-width: 100%; overflow: hidden; color: #64748b; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .row-menu-btn { width: 29px; height: 29px; }
 .goods-empty { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; color: #94a3b8; font-size: 11px; }
 .goods-empty > i { color: #cbd5e1; font-size: 32px; }
-.goods-empty strong { color: var(--goods-body); font-size: 12px; }
-.goods-table-card :deep(.pg-bar) { justify-content: flex-end; min-height: 38px; padding: 6px 12px; border-top-color: var(--goods-border); background: #f8fafc; }
+.goods-empty strong { color: var(--pm-color-body); font-size: 12px; }
+.goods-table-card :deep(.pg-bar) { justify-content: flex-end; min-height: 38px; padding: 6px 12px; border-top-color: var(--pm-color-border); background: var(--pm-color-page); }
 :deep(.goods-action-menu) { min-width: 145px; }
 
 @media (max-width: 1280px) {
@@ -678,7 +541,7 @@ onMounted(async () => {
   .quick-actions { min-width: 0; }
   .goods-filter-card { margin: 0; }
   .filter-fields { width: 100%; }
-  .supplier-filter, .spec-filter, .filter-input { width: 100%; max-width: none; flex-basis: 100%; }
+  .supplier-filter, .spec-filter, .pm-search-box { width: 100%; max-width: none; flex-basis: 100%; }
   .filter-actions { width: 100%; justify-content: flex-end; }
 }
 </style>

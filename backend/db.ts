@@ -1,9 +1,69 @@
 import Database from 'better-sqlite3'
 import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { COLUMN_MIGRATIONS, CREATE_API_INDEXES_SQL, CREATE_API_TABLES_SQL, CURRENT_SCHEMA_VERSION, DEFAULT_PAYMENT_METHODS } from './schema'
+import {
+  type AccountEntryInput,
+  type AttendanceEmployeeInput,
+  type AttendanceRecordInput,
+  type AttendanceStatus,
+  type DebtCustomerInput,
+  type DebtLedgerInput,
+  type DebtTransactionInput,
+  type DepositRecordFilters,
+  type DepositRecordInput,
+  type DepositStatus,
+  type GoodsFilters,
+  type GoodsInput,
+  type LinkedDebtOrderRef,
+  type LogFilters,
+  type PurchaseFilters,
+  type PurchaseInput,
+  type SupplierFilters,
+  type SupplierInput,
+  type TodoFilters,
+  type TodoPriority,
+  type TodoReorderInput,
+  type TodoStatus,
+  type TodoTaskInput,
+} from './models'
+
+export type {
+  AccountEntryInput,
+  AttendanceEmployeeInput,
+  AttendanceRecordInput,
+  AttendanceStatus,
+  DebtCustomerInput,
+  DebtLedgerInput,
+  DebtTransactionInput,
+  DepositRecordFilters,
+  DepositRecordInput,
+  DepositStatus,
+  GoodsFilters,
+  GoodsInput,
+  LinkedDebtOrderRef,
+  LogFilters,
+  PurchaseFilters,
+  PurchaseInput,
+  SupplierFilters,
+  SupplierInput,
+  TodoFilters,
+  TodoPriority,
+  TodoReorderInput,
+  TodoStatus,
+  TodoTaskInput,
+} from './models'
 
 export type AppDatabase = Database.Database
 
-const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行']
+export interface DatabaseBackupResult {
+  fileName: string
+  path: string
+  size: number
+  createdAt: string
+}
+
 const DEBT_LEDGER_TOTALS_SQL = `
   SELECT
     l.id,
@@ -23,304 +83,117 @@ const DEBT_LEDGER_TOTALS_SQL = `
     COALESCE(MAX(t.date), l.created_at) AS last_tx
   FROM debt_ledgers l
   JOIN debt_customers c ON c.id = l.customer_id
-  LEFT JOIN debt_transactions t ON t.ledger_id = l.id
+  LEFT JOIN debt_transactions t ON t.ledger_id = l.id AND COALESCE(t.deleted_at, '') = ''
   GROUP BY l.id
 `
 
-export interface SupplierFilters {
-  type?: string
-  name?: string
-  page?: number
-  pageSize?: number
-}
-
-export interface SupplierInput {
-  name?: unknown
-  type?: unknown
-  address?: unknown
-  phone?: unknown
-  remark?: unknown
-}
-
-export interface GoodsFilters {
-  supplierId?: number | string
-  code?: string
-  spec?: string
-  page?: number
-  pageSize?: number
-}
-
-export interface GoodsInput {
-  code?: unknown
-  spec?: unknown
-  unit?: unknown
-  supplierId?: unknown
-  price?: unknown
-  remark?: unknown
-}
-
-export interface LogFilters {
-  dateFrom?: string
-  dateTo?: string
-  search?: string
-  category?: string
-  action?: string
-  page?: number
-  pageSize?: number
-}
-
-export interface PurchaseFilters {
-  dateFrom?: string
-  dateTo?: string
-  supplierId?: number | string
-  stockStatus?: number | string
-  payStatus?: number | string
-  search?: string
-  qtyDirection?: 'in' | 'out' | string
-  page?: number
-  pageSize?: number
-}
-
-export interface AccountEntryInput {
-  id?: unknown
-  date?: unknown
-  direction?: unknown
-  entryType?: unknown
-  subject?: unknown
-  paymentMethod?: unknown
-  amount?: unknown
-  remark?: unknown
-}
-
-export interface PurchaseInput {
-  date?: unknown
-  goodsId?: unknown
-  code?: unknown
-  spec?: unknown
-  unit?: unknown
-  qty?: unknown
-  supplierId?: unknown
-  supplierName?: unknown
-  price?: unknown
-  subtotal?: unknown
-  stockStatus?: unknown
-  payStatus?: unknown
-  payAmount?: unknown
-  payDate?: unknown
-  payMethod?: unknown
-  address?: unknown
-  remark?: unknown
-}
-
-export interface DebtCustomerInput {
-  type?: unknown
-  name?: unknown
-  phone?: unknown
-  remark?: unknown
-}
-
-export interface DebtLedgerInput {
-  customerId?: unknown
-  address?: unknown
-  recipient?: unknown
-  recipientPhone?: unknown
-  remark?: unknown
-}
-
-export interface DebtTransactionInput {
-  ledgerId?: unknown
-  type?: unknown
-  amount?: unknown
-  date?: unknown
-  orderNo?: unknown
-  method?: unknown
-  remark?: unknown
-}
-
 export function openAppDatabase(dbPath: string) {
+  const existingSchemaVersion = readSchemaVersionFromFile(dbPath)
+  if (existingSchemaVersion < CURRENT_SCHEMA_VERSION) {
+    backupDatabaseFileForMigration(dbPath, existingSchemaVersion)
+  }
+
   const db = new Database(dbPath)
   db.pragma('journal_mode = WAL')
   db.pragma('foreign_keys = ON')
   ensureApiTables(db)
   runApiMigrations(db)
+  setSetting(db, 'schema_version', String(CURRENT_SCHEMA_VERSION))
   return db
 }
 
+function readSchemaVersionFromFile(dbPath: string) {
+  if (!fs.existsSync(dbPath)) return CURRENT_SCHEMA_VERSION
+
+  let db: AppDatabase | null = null
+  try {
+    db = new Database(dbPath, { readonly: true, fileMustExist: true })
+    const hasSettings = db.prepare(`
+      SELECT name
+      FROM sqlite_master
+      WHERE type = 'table' AND name = 'app_settings'
+    `).get()
+    if (!hasSettings) return 0
+
+    const row = db.prepare('SELECT value FROM app_settings WHERE key = ?')
+      .get('schema_version') as { value?: string } | undefined
+    const version = Number(row?.value ?? 0)
+    return Number.isFinite(version) ? version : 0
+  } catch {
+    return 0
+  } finally {
+    db?.close()
+  }
+}
+
+function backupDatabaseFileForMigration(dbPath: string, fromVersion: number) {
+  if (!fs.existsSync(dbPath)) return
+
+  const backupDir = path.join(path.dirname(dbPath), 'backups')
+  fs.mkdirSync(backupDir, { recursive: true })
+
+  const createdAt = nowLocal()
+  const timestamp = createdAt.replace(/[-:]/g, '').replace(' ', '-')
+  const targetPath = path.join(backupDir, `procurement-migration-v${fromVersion}-${timestamp}.db`)
+
+  fs.copyFileSync(dbPath, targetPath)
+  for (const ext of ['-wal', '-shm']) {
+    const sidecarPath = dbPath + ext
+    if (fs.existsSync(sidecarPath)) fs.copyFileSync(sidecarPath, targetPath + ext)
+  }
+}
+
 function ensureApiTables(db: AppDatabase) {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS payment_methods (
-      name TEXT PRIMARY KEY
-    );
-
-    CREATE TABLE IF NOT EXISTS app_settings (
-      key   TEXT PRIMARY KEY,
-      value TEXT NOT NULL DEFAULT ''
-    );
-
-    CREATE TABLE IF NOT EXISTS operation_logs (
-      id       INTEGER PRIMARY KEY AUTOINCREMENT,
-      datetime TEXT    NOT NULL,
-      content  TEXT    NOT NULL,
-      category TEXT    NOT NULL DEFAULT 'other'
-    );
-
-    CREATE TABLE IF NOT EXISTS supplier_types (
-      name TEXT PRIMARY KEY
-    );
-
-    CREATE TABLE IF NOT EXISTS goods_units (
-      name TEXT PRIMARY KEY
-    );
-
-    CREATE TABLE IF NOT EXISTS goods_specs (
-      name TEXT PRIMARY KEY
-    );
-
-    CREATE TABLE IF NOT EXISTS suppliers (
-      id      INTEGER PRIMARY KEY AUTOINCREMENT,
-      name    TEXT    NOT NULL,
-      type    TEXT    NOT NULL DEFAULT '生产厂家',
-      address TEXT    NOT NULL DEFAULT '',
-      phone   TEXT    NOT NULL DEFAULT '',
-      remark  TEXT    NOT NULL DEFAULT ''
-    );
-
-    CREATE TABLE IF NOT EXISTS goods (
-      id          INTEGER PRIMARY KEY AUTOINCREMENT,
-      code        TEXT    NOT NULL,
-      spec        TEXT    NOT NULL DEFAULT '',
-      unit        TEXT    NOT NULL DEFAULT '',
-      supplier_id INTEGER NOT NULL DEFAULT 0,
-      price       REAL    NOT NULL DEFAULT 0,
-      remark      TEXT    NOT NULL DEFAULT ''
-    );
-
-    CREATE TABLE IF NOT EXISTS purchase_records (
-      id            INTEGER PRIMARY KEY AUTOINCREMENT,
-      date          TEXT    NOT NULL,
-      goods_id      INTEGER NOT NULL DEFAULT 0,
-      code          TEXT    NOT NULL DEFAULT '',
-      spec          TEXT    NOT NULL DEFAULT '',
-      unit          TEXT    NOT NULL DEFAULT '',
-      qty           REAL    NOT NULL DEFAULT 0,
-      supplier_id   INTEGER NOT NULL DEFAULT 0,
-      supplier_name TEXT    NOT NULL DEFAULT '',
-      price         REAL    NOT NULL DEFAULT 0,
-      subtotal      REAL    NOT NULL DEFAULT 0,
-      stock_status  INTEGER NOT NULL DEFAULT 0,
-      pay_status    INTEGER NOT NULL DEFAULT 0,
-      pay_amount    REAL,
-      pay_date      TEXT,
-      pay_method    TEXT DEFAULT NULL,
-      address       TEXT    NOT NULL DEFAULT '',
-      remark        TEXT    NOT NULL DEFAULT ''
-    );
-
-    CREATE TABLE IF NOT EXISTS account_entries (
-      id             INTEGER PRIMARY KEY AUTOINCREMENT,
-      date           TEXT NOT NULL,
-      direction      TEXT NOT NULL DEFAULT 'EXPENSE',
-      entry_type     TEXT NOT NULL DEFAULT '费用',
-      subject        TEXT NOT NULL DEFAULT '',
-      payment_method TEXT NOT NULL DEFAULT '',
-      amount         REAL NOT NULL DEFAULT 0,
-      remark         TEXT NOT NULL DEFAULT '',
-      created_at     TEXT NOT NULL,
-      updated_at     TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS debt_customers (
-      id         INTEGER PRIMARY KEY AUTOINCREMENT,
-      type       TEXT    NOT NULL DEFAULT 'INDIVIDUAL',
-      name       TEXT    NOT NULL,
-      phone      TEXT    NOT NULL DEFAULT '',
-      remark     TEXT    NOT NULL DEFAULT '',
-      status     TEXT    NOT NULL DEFAULT 'ACTIVE',
-      created_at TEXT    NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS debt_ledgers (
-      id              INTEGER PRIMARY KEY AUTOINCREMENT,
-      customer_id     INTEGER NOT NULL,
-      address         TEXT    NOT NULL,
-      recipient       TEXT    NOT NULL DEFAULT '',
-      recipient_phone TEXT    NOT NULL DEFAULT '',
-      status          TEXT    NOT NULL DEFAULT 'ACTIVE',
-      created_at      TEXT    NOT NULL,
-      remark          TEXT    NOT NULL DEFAULT '',
-      FOREIGN KEY (customer_id) REFERENCES debt_customers(id) ON DELETE CASCADE
-    );
-
-    CREATE TABLE IF NOT EXISTS debt_transactions (
-      id         INTEGER PRIMARY KEY AUTOINCREMENT,
-      ledger_id  INTEGER NOT NULL,
-      type       TEXT    NOT NULL,
-      amount     REAL    NOT NULL DEFAULT 0,
-      date       TEXT    NOT NULL,
-      order_no   TEXT,
-      method     TEXT,
-      remark     TEXT    NOT NULL DEFAULT '',
-      balance    REAL    NOT NULL DEFAULT 0,
-      created_at TEXT    NOT NULL,
-      FOREIGN KEY (ledger_id) REFERENCES debt_ledgers(id) ON DELETE CASCADE
-    );
-  `)
+  db.exec(CREATE_API_TABLES_SQL)
   seedDefaultLookupData(db)
 }
 
 function runApiMigrations(db: AppDatabase) {
-  addColumnIfMissing(db, 'operation_logs', 'category', "TEXT NOT NULL DEFAULT 'other'")
-  addColumnIfMissing(db, 'purchase_records', 'pay_method', 'TEXT DEFAULT NULL')
-  addColumnIfMissing(db, 'purchase_records', 'address', "TEXT NOT NULL DEFAULT ''")
-  addColumnIfMissing(db, 'purchase_records', 'remark', "TEXT NOT NULL DEFAULT ''")
-  addColumnIfMissing(db, 'account_entries', 'entry_type', "TEXT NOT NULL DEFAULT '费用'")
-  addColumnIfMissing(db, 'account_entries', 'updated_at', "TEXT NOT NULL DEFAULT ''")
-  addColumnIfMissing(db, 'debt_customers', 'status', "TEXT NOT NULL DEFAULT 'ACTIVE'")
-  addColumnIfMissing(db, 'debt_ledgers', 'recipient', "TEXT NOT NULL DEFAULT ''")
-  addColumnIfMissing(db, 'debt_ledgers', 'recipient_phone', "TEXT NOT NULL DEFAULT ''")
-  addColumnIfMissing(db, 'debt_ledgers', 'status', "TEXT NOT NULL DEFAULT 'ACTIVE'")
-  addColumnIfMissing(db, 'debt_ledgers', 'remark', "TEXT NOT NULL DEFAULT ''")
-  addColumnIfMissing(db, 'debt_transactions', 'balance', 'REAL NOT NULL DEFAULT 0')
-  addColumnIfMissing(db, 'debt_transactions', 'created_at', "TEXT NOT NULL DEFAULT ''")
+  for (const migration of COLUMN_MIGRATIONS) {
+    addColumnIfMissing(db, migration.table, migration.column, migration.definition)
+  }
+  backfillDebtTransactionDepositOrderNo(db)
 
-  db.exec(`
-    CREATE INDEX IF NOT EXISTS idx_logs_datetime ON operation_logs(datetime);
-    CREATE INDEX IF NOT EXISTS idx_logs_category ON operation_logs(category);
-    CREATE INDEX IF NOT EXISTS idx_logs_datetime_id ON operation_logs(datetime DESC, id DESC);
-    CREATE INDEX IF NOT EXISTS idx_logs_category_datetime_id ON operation_logs(category, datetime DESC, id DESC);
-    CREATE INDEX IF NOT EXISTS idx_suppliers_name ON suppliers(name);
-    CREATE INDEX IF NOT EXISTS idx_suppliers_type ON suppliers(type);
-    CREATE INDEX IF NOT EXISTS idx_goods_code ON goods(code);
-    CREATE INDEX IF NOT EXISTS idx_goods_spec ON goods(spec);
-    CREATE INDEX IF NOT EXISTS idx_goods_supplier_id ON goods(supplier_id);
-    CREATE INDEX IF NOT EXISTS idx_goods_id_desc ON goods(id DESC);
-    CREATE INDEX IF NOT EXISTS idx_goods_supplier_id_id ON goods(supplier_id, id DESC);
-    CREATE INDEX IF NOT EXISTS idx_goods_spec_id ON goods(spec, id DESC);
-    CREATE INDEX IF NOT EXISTS idx_purchase_date_id ON purchase_records(date DESC, id DESC);
-    CREATE INDEX IF NOT EXISTS idx_purchase_supplier ON purchase_records(supplier_id);
-    CREATE INDEX IF NOT EXISTS idx_purchase_stock ON purchase_records(stock_status);
-    CREATE INDEX IF NOT EXISTS idx_purchase_pay ON purchase_records(pay_status);
-    CREATE INDEX IF NOT EXISTS idx_purchase_qty ON purchase_records(qty);
-    CREATE INDEX IF NOT EXISTS idx_account_entries_date_id ON account_entries(date DESC, id DESC);
-    CREATE INDEX IF NOT EXISTS idx_account_entries_method ON account_entries(payment_method);
-    CREATE INDEX IF NOT EXISTS idx_account_entries_direction ON account_entries(direction);
-    CREATE INDEX IF NOT EXISTS idx_debt_customers_name ON debt_customers(name);
-    CREATE INDEX IF NOT EXISTS idx_debt_ledgers_customer ON debt_ledgers(customer_id);
-    CREATE INDEX IF NOT EXISTS idx_debt_ledgers_status ON debt_ledgers(status);
-    CREATE INDEX IF NOT EXISTS idx_debt_transactions_ledger ON debt_transactions(ledger_id);
-    CREATE INDEX IF NOT EXISTS idx_debt_transactions_date ON debt_transactions(date);
-  `)
+  db.exec(CREATE_API_INDEXES_SQL)
 
   migrateSupplierTypeValues(db)
-  migrateDebtFromPurchaseRecords(db)
   seedDefaultLookupData(db)
 }
 
 function addColumnIfMissing(db: AppDatabase, table: string, column: string, definition: string) {
+  if (!tableExists(db, table)) return
   const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
   if (!cols.some(col => col.name === column)) {
     db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
   }
+}
+
+function tableExists(db: AppDatabase, table: string) {
+  const row = db.prepare(`
+    SELECT name
+    FROM sqlite_master
+    WHERE type = 'table' AND name = ?
+  `).get(table)
+  return !!row
+}
+
+function backfillDebtTransactionDepositOrderNo(db: AppDatabase) {
+  const rows = db.prepare(`
+    SELECT id, remark
+    FROM debt_transactions
+    WHERE type = 'PAYMENT'
+      AND COALESCE(deposit_order_no, '') = ''
+      AND remark LIKE '%定金抵扣%'
+      AND COALESCE(deleted_at, '') = ''
+  `).all() as Array<{ id: number, remark: string }>
+  const update = db.prepare('UPDATE debt_transactions SET deposit_order_no = ? WHERE id = ?')
+  const tx = db.transaction(() => {
+    for (const row of rows) {
+      const orderNo = String(row.remark ?? '').match(/定金抵扣\s*[:：]\s*(\S+)/)?.[1]?.trim()
+      if (orderNo) update.run(orderNo, row.id)
+    }
+  })
+  tx()
 }
 
 function migrateSupplierTypeValues(db: AppDatabase) {
@@ -334,6 +207,7 @@ function migrateSupplierTypeValues(db: AppDatabase) {
   tx()
 }
 
+/* Legacy migration disabled: purchase records must not automatically create debt ledgers or debt transactions.
 function migrateDebtFromPurchaseRecords(db: AppDatabase) {
   const rows = db.prepare(`
     SELECT id, date, code, spec, supplier_name, subtotal, pay_status, pay_amount, pay_date, pay_method, address, remark
@@ -372,7 +246,7 @@ function migrateDebtFromPurchaseRecords(db: AppDatabase) {
     }
 
     const existingOrderNos = new Set(
-      (db.prepare("SELECT order_no FROM debt_transactions WHERE order_no LIKE 'PUR-%'").all() as { order_no: string | null }[])
+      (db.prepare("SELECT order_no FROM debt_transactions WHERE order_no LIKE 'PUR-%' AND COALESCE(deleted_at, '') = ''").all() as { order_no: string | null }[])
         .map(row => row.order_no)
         .filter(Boolean) as string[],
     )
@@ -437,10 +311,13 @@ function migrateDebtFromPurchaseRecords(db: AppDatabase) {
   tx()
 }
 
+*/
+
 export function getPaymentMethods(db: AppDatabase) {
   const rows = db.prepare('SELECT name FROM payment_methods ORDER BY rowid').all() as { name: string }[]
   const names = rows.map(row => row.name).filter(Boolean)
-  return [...DEFAULT_PAYMENT_METHODS, ...names.filter(name => !DEFAULT_PAYMENT_METHODS.includes(name))]
+  const defaults = new Set<string>(DEFAULT_PAYMENT_METHODS)
+  return [...DEFAULT_PAYMENT_METHODS, ...names.filter(name => !defaults.has(name))]
 }
 
 export function getPaymentInitialBalances(db: AppDatabase) {
@@ -496,6 +373,83 @@ export function getPaymentBalancesBeforeDate(db: AppDatabase, date: unknown) {
     result[method] = Number(result[method] ?? 0) + Number(row.flow ?? 0)
   }
   return result
+}
+
+export function getDepositRecord(db: AppDatabase, id: number) {
+  const row = db.prepare(`
+    SELECT * FROM deposit_records
+    WHERE id = ? AND COALESCE(deleted_at, '') = ''
+  `).get(id) as Record<string, unknown> | undefined
+  if (!row) throw new Error('定金记录不存在')
+  return rowToDepositRecord(row)
+}
+
+export function getDepositRecords(db: AppDatabase, filters: DepositRecordFilters = {}) {
+  const params: unknown[] = []
+  let where = "WHERE COALESCE(deleted_at, '') = ''"
+  const search = String(filters.search ?? '').trim()
+  if (search) {
+    where += ` AND (
+      order_no LIKE ?
+      OR address LIKE ?
+      OR contact LIKE ?
+      OR contact_phone LIKE ?
+      OR remark LIKE ?
+    )`
+    const like = `%${search}%`
+    params.push(like, like, like, like, like)
+  }
+  const status = normalizeOptionalDepositStatus(filters.status)
+  if (status) {
+    where += ' AND status = ?'
+    params.push(status)
+  }
+
+  return (db.prepare(`
+    SELECT * FROM deposit_records
+    ${where}
+    ORDER BY
+      CASE status
+        WHEN 'PENDING_DEDUCTION' THEN 0
+        WHEN 'DEDUCTED' THEN 1
+        WHEN 'REFUNDED' THEN 2
+        ELSE 0
+      END ASC,
+      date DESC,
+      id DESC
+  `).all(...params) as Record<string, unknown>[]).map(rowToDepositRecord)
+}
+
+export function createDepositRecord(db: AppDatabase, data: DepositRecordInput) {
+  const clean = normalizeDepositRecordInput(data)
+  const now = nowLocal()
+  const result = db.prepare(`
+    INSERT INTO deposit_records
+      (date, order_no, deposit_amount, payment_method, address, contact, contact_phone, remark, status, created_at, updated_at, deleted_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
+  `).run(clean.date, clean.orderNo, clean.depositAmount, clean.paymentMethod, clean.address, clean.contact, clean.contactPhone, clean.remark, clean.status, now, now)
+  return getDepositRecord(db, Number(result.lastInsertRowid))
+}
+
+export function updateDepositRecord(db: AppDatabase, id: number, data: DepositRecordInput) {
+  const clean = normalizeDepositRecordInput(data)
+  const existing = db.prepare("SELECT id FROM deposit_records WHERE id = ? AND COALESCE(deleted_at, '') = ''").get(id)
+  if (!existing) throw new Error('定金记录不存在')
+  db.prepare(`
+    UPDATE deposit_records
+    SET date = ?, order_no = ?, deposit_amount = ?, payment_method = ?, address = ?, contact = ?,
+        contact_phone = ?, remark = ?, status = ?, updated_at = ?
+    WHERE id = ?
+  `).run(clean.date, clean.orderNo, clean.depositAmount, clean.paymentMethod, clean.address, clean.contact, clean.contactPhone, clean.remark, clean.status, nowLocal(), id)
+  const row = db.prepare("SELECT * FROM deposit_records WHERE id = ? AND COALESCE(deleted_at, '') = ''").get(id) as Record<string, unknown>
+  return rowToDepositRecord(row)
+}
+
+export function deleteDepositRecord(db: AppDatabase, id: number) {
+  const row = db.prepare("SELECT id FROM deposit_records WHERE id = ? AND COALESCE(deleted_at, '') = ''").get(id)
+  if (!row) throw new Error('定金记录不存在')
+  db.prepare("UPDATE deposit_records SET deleted_at = ?, updated_at = ? WHERE id = ?").run(nowLocal(), nowLocal(), id)
+  return null
 }
 
 export function getSupplierTypes(db: AppDatabase) {
@@ -730,8 +684,8 @@ export function createGoods(db: AppDatabase, data: GoodsInput) {
     if (clean.unit) db.prepare('INSERT OR IGNORE INTO goods_units (name) VALUES (?)').run(clean.unit)
     if (clean.spec) db.prepare('INSERT OR IGNORE INTO goods_specs (name) VALUES (?)').run(clean.spec)
     const result = db.prepare(
-      'INSERT INTO goods (code, spec, unit, supplier_id, price, remark) VALUES (?, ?, ?, ?, ?, ?)',
-    ).run(clean.code, clean.spec, clean.unit, clean.supplierId, clean.price, clean.remark)
+      'INSERT INTO goods (code, spec, spec_unit, unit, supplier_id, price, remark) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(clean.code, clean.spec, clean.specUnit, clean.unit, clean.supplierId, clean.price, clean.remark)
     const row = getGoodsRow(db, Number(result.lastInsertRowid))
     writeLog(db, `新增商品：<strong>${escapeHtml(clean.code)}</strong> ${escapeHtml(clean.spec)}`, 'goods')
     return rowToGoods(row)
@@ -754,6 +708,10 @@ export function updateGoods(db: AppDatabase, id: number, data: GoodsInput) {
     if (input.spec !== undefined) {
       fields.push('spec = ?')
       params.push(String(input.spec ?? '').trim())
+    }
+    if (input.specUnit !== undefined) {
+      fields.push('spec_unit = ?')
+      params.push(String(input.specUnit ?? '').trim())
     }
     if (input.unit !== undefined) {
       fields.push('unit = ?')
@@ -892,11 +850,42 @@ export function clearLogs(db: AppDatabase) {
 export function getAccountEntriesByDate(db: AppDatabase, date: unknown) {
   const cleanDate = normalizeIsoDate(date)
   return (db.prepare(`
-    SELECT id, date, direction, entry_type, subject, payment_method, amount, remark, created_at, updated_at
+    SELECT id, date, direction, entry_type, subject, payment_method, deposit_id, amount, remark, created_at, updated_at
     FROM account_entries
     WHERE date = ?
     ORDER BY id ASC
   `).all(cleanDate) as Record<string, unknown>[]).map(rowToAccountEntry)
+}
+
+export function getLinkedDebtOrderRefs(db: AppDatabase): LinkedDebtOrderRef[] {
+  const rows = db.prepare(`
+    SELECT id, date, subject, remark
+    FROM account_entries
+    WHERE entry_type = '欠款入账'
+       OR remark LIKE '%关联销售单%'
+    ORDER BY date DESC, id DESC
+  `).all() as Record<string, unknown>[]
+  const refs: LinkedDebtOrderRef[] = []
+  const seen = new Set<string>()
+
+  for (const row of rows) {
+    const entryId = Number(row.id ?? 0)
+    const date = String(row.date ?? '')
+    const haystack = `${String(row.subject ?? '')}\n${String(row.remark ?? '')}`
+    for (const orderNo of extractLinkedDebtOrderNos(haystack)) {
+      const key = `${entryId}:${orderNo}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      refs.push({ orderNo, date, entryId })
+    }
+  }
+
+  return refs
+}
+
+function extractLinkedDebtOrderNos(value: string) {
+  const matches = value.match(/\b(?:XSCKD|XSTHD|CKD|THD)-\d{8}-\d+\b/g)
+  return matches ? Array.from(new Set(matches)) : []
 }
 
 export function saveAccountEntriesForDate(db: AppDatabase, date: unknown, entries: unknown) {
@@ -911,11 +900,11 @@ export function saveAccountEntriesForDate(db: AppDatabase, date: unknown, entrie
     const now = nowLocal()
     const insert = db.prepare(`
       INSERT INTO account_entries
-        (date, direction, entry_type, subject, payment_method, amount, remark, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (date, direction, entry_type, subject, payment_method, deposit_id, amount, remark, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     for (const row of normalized) {
-      insert.run(cleanDate, row.direction, row.entryType, row.subject, row.paymentMethod, row.amount, row.remark, now, now)
+      insert.run(cleanDate, row.direction, row.entryType, row.subject, row.paymentMethod, row.depositId, row.amount, row.remark, now, now)
     }
     writeLog(db, `保存每日流水：<strong>${escapeHtml(cleanDate)}</strong>，共 ${normalized.length} 条`, 'system')
   })
@@ -945,9 +934,10 @@ export function getPurchases(db: AppDatabase, filters: PurchaseFilters = {}) {
   const limit = pageSize
 
   let sql = `
-    SELECT pr.*, s.type AS supplier_type
+    SELECT pr.*, s.type AS supplier_type, g.spec_unit AS spec_unit
     FROM purchase_records pr
     LEFT JOIN suppliers s ON s.id = pr.supplier_id
+    LEFT JOIN goods g ON g.id = pr.goods_id
     WHERE 1=1`
   let countSql = `
     SELECT COUNT(*) AS total
@@ -1157,14 +1147,14 @@ export function getDebtCustomers(db: AppDatabase, options: { includeInactive?: b
       ROUND(COALESCE((
         SELECT SUM(CASE WHEN t.type = 'DEBT' THEN t.amount ELSE -t.amount END)
         FROM debt_ledgers l
-        LEFT JOIN debt_transactions t ON t.ledger_id = l.id
+        LEFT JOIN debt_transactions t ON t.ledger_id = l.id AND COALESCE(t.deleted_at, '') = ''
         WHERE l.customer_id = c.id
       ), 0), 2) AS total_debt,
       (
         SELECT MIN(t.date)
         FROM debt_ledgers l
         JOIN debt_transactions t ON t.ledger_id = l.id
-        WHERE l.customer_id = c.id AND t.type = 'DEBT'
+        WHERE l.customer_id = c.id AND t.type = 'DEBT' AND COALESCE(t.deleted_at, '') = ''
       ) AS debt_since
     FROM debt_customers c
     WHERE (? = 1 OR c.status = 'ACTIVE')
@@ -1187,9 +1177,57 @@ export function getDebtLedgersByCustomer(db: AppDatabase, customerId: number) {
 export function getDebtLedgerTransactions(db: AppDatabase, ledgerId: number) {
   return (db.prepare(`
     SELECT * FROM debt_transactions
-    WHERE ledger_id = ?
+    WHERE ledger_id = ? AND COALESCE(deleted_at, '') = ''
     ORDER BY date DESC, id DESC
   `).all(ledgerId) as Record<string, unknown>[]).map(rowToDebtTx)
+}
+
+export function getDebtSalesOrders(db: AppDatabase, query: unknown = '') {
+  const rawQuery = String(query ?? '').trim()
+  const like = `%${rawQuery}%`
+  const params = rawQuery ? [like, like, like, like] : []
+  const whereSearch = rawQuery
+    ? 'AND (t.order_no LIKE ? OR c.name LIKE ? OR l.address LIKE ? OR t.remark LIKE ?)'
+    : ''
+  return (db.prepare(`
+    SELECT
+      t.id AS tx_id,
+      t.ledger_id,
+      l.customer_id,
+      c.name AS customer,
+      l.address,
+      t.order_no,
+      t.date AS order_date,
+      t.amount,
+      t.remark
+    FROM debt_transactions t
+    JOIN debt_ledgers l ON l.id = t.ledger_id
+    JOIN debt_customers c ON c.id = l.customer_id
+    WHERE t.type = 'DEBT'
+      AND COALESCE(t.deleted_at, '') = ''
+      AND t.order_no IS NOT NULL
+      AND t.order_no NOT LIKE '[%'
+      AND (
+        t.order_no LIKE 'XSCKD-%'
+        OR t.order_no LIKE 'XSTHD-%'
+        OR t.order_no LIKE 'CKD-%'
+        OR t.order_no LIKE 'THD-%'
+      )
+      ${whereSearch}
+    ORDER BY t.date DESC, t.id DESC
+    LIMIT 300
+  `).all(...params) as Record<string, unknown>[]).map(row => ({
+    id: Number(row.tx_id),
+    txId: Number(row.tx_id),
+    ledgerId: Number(row.ledger_id ?? 0),
+    customerId: Number(row.customer_id ?? 0),
+    customer: String(row.customer ?? ''),
+    address: String(row.address ?? ''),
+    orderNo: String(row.order_no ?? ''),
+    orderDate: String(row.order_date ?? ''),
+    amount: Number(row.amount ?? 0),
+    remark: String(row.remark ?? ''),
+  }))
 }
 
 export function debtOrderNoExists(db: AppDatabase, orderNo: unknown, excludeTxId?: number | string) {
@@ -1197,8 +1235,8 @@ export function debtOrderNoExists(db: AppDatabase, orderNo: unknown, excludeTxId
   if (!isSalesOrderNo(value)) return false
   const excludeId = excludeTxId == null || excludeTxId === '' ? null : Number(excludeTxId)
   const row = excludeId
-    ? db.prepare('SELECT id FROM debt_transactions WHERE order_no = ? AND id <> ? LIMIT 1').get(value, excludeId)
-    : db.prepare('SELECT id FROM debt_transactions WHERE order_no = ? LIMIT 1').get(value)
+    ? db.prepare("SELECT id FROM debt_transactions WHERE order_no = ? AND id <> ? AND COALESCE(deleted_at, '') = '' LIMIT 1").get(value, excludeId)
+    : db.prepare("SELECT id FROM debt_transactions WHERE order_no = ? AND COALESCE(deleted_at, '') = '' LIMIT 1").get(value)
   return !!row
 }
 
@@ -1270,9 +1308,9 @@ export function createDebtTransaction(db: AppDatabase, data: DebtTransactionInpu
     if (clean.type === 'DEBT') assertUniqueDebtOrderNo(db, clean.orderNo)
     const result = db.prepare(`
       INSERT INTO debt_transactions
-        (ledger_id, type, amount, date, order_no, method, remark, balance, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
-    `).run(clean.ledgerId, clean.type, clean.amount, clean.date, clean.orderNo, clean.method, clean.remark, nowLocal())
+        (ledger_id, type, amount, date, order_no, method, deposit_order_no, remark, balance, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+    `).run(clean.ledgerId, clean.type, clean.amount, clean.date, clean.orderNo, clean.method, clean.depositOrderNo, clean.remark, nowLocal())
     recomputeDebtLedger(db, clean.ledgerId)
     writeLog(db, `新增欠款流水：账本 ID ${clean.ledgerId}`, 'other')
     const row = db.prepare('SELECT * FROM debt_transactions WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>
@@ -1284,7 +1322,7 @@ export function createDebtTransaction(db: AppDatabase, data: DebtTransactionInpu
 export function updateDebtTransaction(db: AppDatabase, txId: number | string, data: DebtTransactionInput) {
   const updateTx = db.transaction((rawTxId: number | string, input: DebtTransactionInput) => {
     const id = Number(rawTxId)
-    const before = db.prepare('SELECT * FROM debt_transactions WHERE id = ?').get(id) as Record<string, unknown> | undefined
+    const before = db.prepare("SELECT * FROM debt_transactions WHERE id = ? AND COALESCE(deleted_at, '') = ''").get(id) as Record<string, unknown> | undefined
     if (!before) throw new Error('流水不存在')
     const clean = normalizeDebtTransactionInput(input)
     const ledger = db.prepare('SELECT id, status FROM debt_ledgers WHERE id = ?').get(clean.ledgerId) as { status: string } | undefined
@@ -1293,14 +1331,14 @@ export function updateDebtTransaction(db: AppDatabase, txId: number | string, da
     if (clean.type === 'DEBT') assertUniqueDebtOrderNo(db, clean.orderNo, id)
     db.prepare(`
       UPDATE debt_transactions
-      SET ledger_id = ?, type = ?, amount = ?, date = ?, order_no = ?, method = ?, remark = ?
+      SET ledger_id = ?, type = ?, amount = ?, date = ?, order_no = ?, method = ?, deposit_order_no = ?, remark = ?
       WHERE id = ?
-    `).run(clean.ledgerId, clean.type, clean.amount, clean.date, clean.orderNo, clean.method, clean.remark, id)
+    `).run(clean.ledgerId, clean.type, clean.amount, clean.date, clean.orderNo, clean.method, clean.depositOrderNo, clean.remark, id)
     const beforeLedgerId = Number(before.ledger_id)
     recomputeDebtLedger(db, beforeLedgerId)
     if (beforeLedgerId !== clean.ledgerId) recomputeDebtLedger(db, clean.ledgerId)
     writeLog(db, `更新欠款流水：ID ${id}`, 'other')
-    const row = db.prepare('SELECT * FROM debt_transactions WHERE id = ?').get(id) as Record<string, unknown>
+    const row = db.prepare("SELECT * FROM debt_transactions WHERE id = ? AND COALESCE(deleted_at, '') = ''").get(id) as Record<string, unknown>
     return rowToDebtTx(row)
   })
   return updateTx(txId, data)
@@ -1309,15 +1347,152 @@ export function updateDebtTransaction(db: AppDatabase, txId: number | string, da
 export function deleteDebtTransaction(db: AppDatabase, ledgerId: number, txId: number | string) {
   const deleteTx = db.transaction((rawLedgerId: number, rawTxId: number | string) => {
     const id = Number(rawTxId)
-    const before = db.prepare('SELECT * FROM debt_transactions WHERE id = ? AND ledger_id = ?').get(id, rawLedgerId)
+    const before = db.prepare("SELECT * FROM debt_transactions WHERE id = ? AND ledger_id = ? AND COALESCE(deleted_at, '') = ''").get(id, rawLedgerId)
     if (!before) throw new Error('流水不存在')
     const ledger = db.prepare('SELECT status FROM debt_ledgers WHERE id = ?').get(rawLedgerId) as { status?: string } | undefined
     if (ledger?.status === 'ARCHIVED') throw new Error('已归档账本不可删除流水')
-    db.prepare('DELETE FROM debt_transactions WHERE id = ?').run(id)
+    db.prepare("UPDATE debt_transactions SET deleted_at = ? WHERE id = ? AND COALESCE(deleted_at, '') = ''").run(nowLocal(), id)
     recomputeDebtLedger(db, rawLedgerId)
     writeLog(db, `删除欠款流水：ID ${id}`, 'other')
   })
   deleteTx(ledgerId, txId)
+}
+
+export function getTodoTasks(db: AppDatabase, filters: TodoFilters = {}) {
+  const params: unknown[] = []
+  let where = "WHERE COALESCE(deleted_at, '') = ''"
+
+  const search = String(filters.search ?? '').trim()
+  if (search) {
+    where += ' AND (title LIKE ? OR description LIKE ? OR assignee LIKE ?)'
+    const like = `%${search}%`
+    params.push(like, like, like)
+  }
+
+  const status = normalizeOptionalTodoStatus(filters.status)
+  if (status) {
+    where += ' AND status = ?'
+    params.push(status)
+  }
+
+  const priority = normalizeOptionalTodoPriority(filters.priority)
+  if (priority) {
+    where += ' AND priority = ?'
+    params.push(priority)
+  }
+
+  const assignee = String(filters.assignee ?? '').trim()
+  if (assignee) {
+    where += ' AND assignee = ?'
+    params.push(assignee)
+  }
+
+  const dueFrom = normalizeOptionalIsoDate(filters.dueFrom)
+  if (dueFrom) {
+    where += ' AND COALESCE(due_date, "") >= ?'
+    params.push(dueFrom)
+  }
+
+  const dueTo = normalizeOptionalIsoDate(filters.dueTo)
+  if (dueTo) {
+    where += ' AND COALESCE(due_date, "") <= ?'
+    params.push(dueTo)
+  }
+
+  return (db.prepare(`
+    SELECT * FROM todo_tasks
+    ${where}
+    ORDER BY
+      CASE status
+        WHEN 'TODO' THEN 0
+        WHEN 'IN_PROGRESS' THEN 1
+        WHEN 'DONE' THEN 2
+        ELSE 3
+      END ASC,
+      sort_order ASC,
+      id ASC
+  `).all(...params) as Record<string, unknown>[]).map(rowToTodoTask)
+}
+
+export function createTodoTask(db: AppDatabase, data: TodoTaskInput) {
+  const clean = normalizeTodoTaskInput(data, true)
+  const now = nowLocal()
+  const sortOrder = clean.sortOrder ?? nextTodoSortOrder(db, clean.status)
+  const completedAt = clean.status === 'DONE' ? now : null
+  const result = db.prepare(`
+    INSERT INTO todo_tasks
+      (title, description, status, priority, assignee, due_date, sort_order, created_at, updated_at, completed_at, deleted_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
+  `).run(clean.title, clean.description, clean.status, clean.priority, clean.assignee, clean.dueDate, sortOrder, now, now, completedAt)
+  writeLog(db, `新增待办任务：<strong>${escapeHtml(clean.title)}</strong>`, 'system')
+  return getTodoTask(db, Number(result.lastInsertRowid))
+}
+
+export function updateTodoTask(db: AppDatabase, id: number, data: TodoTaskInput) {
+  const before = getTodoTask(db, id)
+  const clean = normalizeTodoTaskInput({ ...before, ...data }, true)
+  const now = nowLocal()
+  const completedAt = clean.status === 'DONE'
+    ? (before.completedAt || now)
+    : null
+  db.prepare(`
+    UPDATE todo_tasks
+    SET title = ?, description = ?, status = ?, priority = ?, assignee = ?, due_date = ?,
+        sort_order = ?, updated_at = ?, completed_at = ?
+    WHERE id = ? AND COALESCE(deleted_at, '') = ''
+  `).run(
+    clean.title,
+    clean.description,
+    clean.status,
+    clean.priority,
+    clean.assignee,
+    clean.dueDate,
+    clean.sortOrder ?? before.sortOrder,
+    now,
+    completedAt,
+    id,
+  )
+  return getTodoTask(db, id)
+}
+
+export function deleteTodoTask(db: AppDatabase, id: number) {
+  const before = getTodoTask(db, id)
+  db.prepare("UPDATE todo_tasks SET deleted_at = ?, updated_at = ? WHERE id = ? AND COALESCE(deleted_at, '') = ''")
+    .run(nowLocal(), nowLocal(), id)
+  writeLog(db, `删除待办任务：<strong>${escapeHtml(before.title)}</strong>`, 'system')
+  return null
+}
+
+export function reorderTodoTasks(db: AppDatabase, items: unknown) {
+  const rows = Array.isArray(items) ? items : []
+  const cleanRows = rows.map(item => {
+    const row = item && typeof item === 'object' ? item as TodoReorderInput : {}
+    const id = readPositiveNumber(row.id) ?? 0
+    if (!id) throw new Error('无效的待办任务 ID')
+    return {
+      id,
+      status: normalizeTodoStatus(row.status),
+      sortOrder: Math.max(0, Math.trunc(readNumber(row.sortOrder))),
+    }
+  })
+  const tx = db.transaction(() => {
+    const update = db.prepare(`
+      UPDATE todo_tasks
+      SET status = ?, sort_order = ?, updated_at = ?,
+          completed_at = CASE
+            WHEN ? = 'DONE' AND completed_at IS NULL THEN ?
+            WHEN ? <> 'DONE' THEN NULL
+            ELSE completed_at
+          END
+      WHERE id = ? AND COALESCE(deleted_at, '') = ''
+    `)
+    const now = nowLocal()
+    for (const row of cleanRows) {
+      update.run(row.status, row.sortOrder, now, row.status, now, row.status, row.id)
+    }
+  })
+  tx()
+  return getTodoTasks(db)
 }
 
 export function archiveDebtLedger(db: AppDatabase, ledgerId: number) {
@@ -1326,6 +1501,82 @@ export function archiveDebtLedger(db: AppDatabase, ledgerId: number) {
   db.prepare("UPDATE debt_ledgers SET status = 'ARCHIVED' WHERE id = ?").run(ledgerId)
   writeLog(db, `归档欠款账本：<strong>${escapeHtml(ledger.address)}</strong>`, 'other')
   return getDebtLedger(db, ledgerId)
+}
+
+export function getAttendanceEmployees(db: AppDatabase) {
+  return (db.prepare(`
+    SELECT *
+    FROM attendance_employees
+    WHERE COALESCE(deleted_at, '') = ''
+    ORDER BY id ASC
+  `).all() as Record<string, unknown>[]).map(rowToAttendanceEmployee)
+}
+
+export function createAttendanceEmployee(db: AppDatabase, data: AttendanceEmployeeInput) {
+  const clean = normalizeAttendanceEmployeeInput(data)
+  const now = nowLocal()
+  const result = db.prepare(`
+    INSERT INTO attendance_employees (employee_no, name, created_at, updated_at, deleted_at)
+    VALUES (?, ?, ?, ?, '')
+  `).run(clean.employeeNo, clean.name, now, now)
+  writeLog(db, `新增考勤员工：<strong>${escapeHtml(clean.name)}</strong>`, 'system')
+  return getAttendanceEmployee(db, Number(result.lastInsertRowid))
+}
+
+export function updateAttendanceEmployee(db: AppDatabase, id: number, data: AttendanceEmployeeInput) {
+  const before = getAttendanceEmployee(db, id)
+  const clean = normalizeAttendanceEmployeeInput({
+    employeeNo: data.employeeNo ?? before.employeeNo,
+    name: data.name ?? before.name,
+  })
+  db.prepare(`
+    UPDATE attendance_employees
+    SET employee_no = ?, name = ?, updated_at = ?
+    WHERE id = ? AND COALESCE(deleted_at, '') = ''
+  `).run(clean.employeeNo, clean.name, nowLocal(), id)
+  writeLog(db, `更新考勤员工：<strong>${escapeHtml(clean.name)}</strong>`, 'system')
+  return getAttendanceEmployee(db, id)
+}
+
+export function deleteAttendanceEmployee(db: AppDatabase, id: number) {
+  const before = getAttendanceEmployee(db, id)
+  const now = nowLocal()
+  db.prepare(`
+    UPDATE attendance_employees
+    SET deleted_at = ?, updated_at = ?
+    WHERE id = ? AND COALESCE(deleted_at, '') = ''
+  `).run(now, now, id)
+  writeLog(db, `删除考勤员工：<strong>${escapeHtml(before.name)}</strong>`, 'system')
+  return null
+}
+
+export function getAttendanceRecords(db: AppDatabase, month: unknown) {
+  const cleanMonth = normalizeAttendanceMonth(month)
+  return (db.prepare(`
+    SELECT r.*
+    FROM attendance_records r
+    JOIN attendance_employees e ON e.id = r.employee_id
+    WHERE r.date >= ? AND r.date <= ? AND COALESCE(e.deleted_at, '') = ''
+    ORDER BY r.date ASC, r.employee_id ASC
+  `).all(`${cleanMonth}-01`, `${cleanMonth}-31`) as Record<string, unknown>[]).map(rowToAttendanceRecord)
+}
+
+export function saveAttendanceRecord(db: AppDatabase, data: AttendanceRecordInput) {
+  const clean = normalizeAttendanceRecordInput(data)
+  const employee = db.prepare(`
+    SELECT id FROM attendance_employees
+    WHERE id = ? AND COALESCE(deleted_at, '') = ''
+  `).get(clean.employeeId)
+  if (!employee) throw new Error('员工不存在')
+
+  db.prepare(`
+    INSERT INTO attendance_records (employee_id, date, status, updated_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(employee_id, date) DO UPDATE SET
+      status = excluded.status,
+      updated_at = excluded.updated_at
+  `).run(clean.employeeId, clean.date, clean.status, nowLocal())
+  return getAttendanceRecord(db, clean.employeeId, clean.date)
 }
 
 export function addPaymentMethod(db: AppDatabase, name: unknown) {
@@ -1365,6 +1616,9 @@ export function rebuildDatabase(db: AppDatabase, password: unknown) {
       DELETE FROM debt_transactions;
       DELETE FROM debt_ledgers;
       DELETE FROM debt_customers;
+      DELETE FROM attendance_records;
+      DELETE FROM attendance_employees;
+      DELETE FROM todo_tasks;
       DELETE FROM purchase_records;
       DELETE FROM goods;
       DELETE FROM suppliers;
@@ -1375,7 +1629,8 @@ export function rebuildDatabase(db: AppDatabase, password: unknown) {
       DELETE FROM operation_logs;
       DELETE FROM sqlite_sequence
         WHERE name IN (
-          'debt_transactions', 'debt_ledgers', 'debt_customers',
+          'debt_transactions', 'debt_ledgers', 'debt_customers', 'todo_tasks',
+          'attendance_records', 'attendance_employees',
           'purchase_records', 'goods', 'suppliers', 'operation_logs'
         );
     `)
@@ -1384,6 +1639,29 @@ export function rebuildDatabase(db: AppDatabase, password: unknown) {
   })
   rebuildTx(password)
   return true
+}
+
+export async function backupDatabase(db: AppDatabase, dbPath: string, mode: 'manual' | 'auto' = 'manual'): Promise<DatabaseBackupResult> {
+  if (!dbPath) throw new Error('数据库路径不存在，无法备份')
+
+  const backupDir = path.join(path.dirname(dbPath), 'backups')
+  fs.mkdirSync(backupDir, { recursive: true })
+
+  const createdAt = nowLocal()
+  const timestamp = createdAt.replace(/[-:]/g, '').replace(' ', '-')
+  const fileName = `procurement-backup-${mode}-${timestamp}.db`
+  const targetPath = path.join(backupDir, fileName)
+
+  writeLog(db, mode === 'manual' ? '手动备份数据库' : '关闭软件时自动备份数据库', 'system')
+  await db.backup(targetPath)
+
+  const stat = fs.statSync(targetPath)
+  return {
+    fileName,
+    path: targetPath,
+    size: stat.size,
+    createdAt,
+  }
 }
 
 function seedDefaultLookupData(db: AppDatabase) {
@@ -1436,6 +1714,7 @@ function normalizeGoodsInput(data: GoodsInput, requireCode: boolean) {
   return {
     code,
     spec: String(data.spec ?? '').trim(),
+    specUnit: String(data.specUnit ?? '').trim(),
     unit: String(data.unit ?? '').trim(),
     supplierId: readPositiveNumber(data.supplierId) ?? 0,
     price: readNumber(data.price),
@@ -1459,6 +1738,7 @@ function rowToGoods(row: Record<string, unknown>) {
     id: Number(row.id),
     code: String(row.code ?? ''),
     spec: String(row.spec ?? ''),
+    specUnit: String(row.spec_unit ?? ''),
     unit: String(row.unit ?? ''),
     supplierId: Number(row.supplier_id ?? 0),
     supplierName: String(row.supplier_name ?? ''),
@@ -1469,9 +1749,10 @@ function rowToGoods(row: Record<string, unknown>) {
 
 function getPurchaseRow(db: AppDatabase, id: number) {
   const row = db.prepare(`
-    SELECT pr.*, s.type AS supplier_type
+    SELECT pr.*, s.type AS supplier_type, g.spec_unit AS spec_unit
     FROM purchase_records pr
     LEFT JOIN suppliers s ON s.id = pr.supplier_id
+    LEFT JOIN goods g ON g.id = pr.goods_id
     WHERE pr.id = ?
   `).get(id) as Record<string, unknown> | undefined
   if (!row) throw new Error(`进货记录不存在（ID:${id}）`)
@@ -1485,6 +1766,7 @@ function rowToPurchase(row: Record<string, unknown>) {
     goodsId: Number(row.goods_id ?? 0),
     code: String(row.code ?? ''),
     spec: String(row.spec ?? ''),
+    specUnit: String(row.spec_unit ?? ''),
     unit: String(row.unit ?? ''),
     qty: Number(row.qty ?? 0),
     supplierId: Number(row.supplier_id ?? 0),
@@ -1503,6 +1785,7 @@ function rowToPurchase(row: Record<string, unknown>) {
 }
 
 function rowToAccountEntry(row: Record<string, unknown>) {
+  const depositId = Number(row.deposit_id ?? 0)
   return {
     id: Number(row.id),
     date: String(row.date ?? ''),
@@ -1510,10 +1793,53 @@ function rowToAccountEntry(row: Record<string, unknown>) {
     entryType: normalizeAccountEntryType(row.entry_type),
     subject: String(row.subject ?? ''),
     paymentMethod: String(row.payment_method ?? ''),
+    depositId: Number.isFinite(depositId) && depositId > 0 ? depositId : null,
     amount: Number(row.amount ?? 0),
     remark: String(row.remark ?? ''),
     createdAt: String(row.created_at ?? ''),
     updatedAt: String(row.updated_at ?? ''),
+  }
+}
+
+function rowToDepositRecord(row: Record<string, unknown>) {
+  return {
+    id: Number(row.id),
+    date: String(row.date ?? ''),
+    orderNo: String(row.order_no ?? ''),
+    depositAmount: Number(row.deposit_amount ?? 0),
+    paymentMethod: String(row.payment_method ?? ''),
+    address: String(row.address ?? ''),
+    contact: String(row.contact ?? ''),
+    contactPhone: String(row.contact_phone ?? ''),
+    remark: String(row.remark ?? ''),
+    status: normalizeDepositStatus(row.status),
+    createdAt: String(row.created_at ?? ''),
+    updatedAt: String(row.updated_at ?? ''),
+  }
+}
+
+function getTodoTask(db: AppDatabase, id: number) {
+  const row = db.prepare(`
+    SELECT * FROM todo_tasks
+    WHERE id = ? AND COALESCE(deleted_at, '') = ''
+  `).get(id) as Record<string, unknown> | undefined
+  if (!row) throw new Error('待办任务不存在')
+  return rowToTodoTask(row)
+}
+
+function rowToTodoTask(row: Record<string, unknown>) {
+  return {
+    id: Number(row.id),
+    title: String(row.title ?? ''),
+    description: String(row.description ?? ''),
+    status: normalizeTodoStatus(row.status),
+    priority: normalizeTodoPriority(row.priority),
+    assignee: String(row.assignee ?? ''),
+    dueDate: row.due_date == null || row.due_date === '' ? null : String(row.due_date),
+    sortOrder: Number(row.sort_order ?? 0),
+    createdAt: String(row.created_at ?? ''),
+    updatedAt: String(row.updated_at ?? ''),
+    completedAt: row.completed_at == null || row.completed_at === '' ? null : String(row.completed_at),
   }
 }
 
@@ -1524,14 +1850,14 @@ function getDebtCustomer(db: AppDatabase, id: number) {
       ROUND(COALESCE((
         SELECT SUM(CASE WHEN t.type = 'DEBT' THEN t.amount ELSE -t.amount END)
         FROM debt_ledgers l
-        LEFT JOIN debt_transactions t ON t.ledger_id = l.id
+        LEFT JOIN debt_transactions t ON t.ledger_id = l.id AND COALESCE(t.deleted_at, '') = ''
         WHERE l.customer_id = c.id
       ), 0), 2) AS total_debt,
       (
         SELECT MIN(t.date)
         FROM debt_ledgers l
         JOIN debt_transactions t ON t.ledger_id = l.id
-        WHERE l.customer_id = c.id AND t.type = 'DEBT'
+        WHERE l.customer_id = c.id AND t.type = 'DEBT' AND COALESCE(t.deleted_at, '') = ''
       ) AS debt_since
     FROM debt_customers c
     WHERE c.id = ?
@@ -1544,6 +1870,46 @@ function getDebtLedger(db: AppDatabase, id: number) {
   const row = db.prepare(`SELECT * FROM (${DEBT_LEDGER_TOTALS_SQL}) WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   if (!row) throw new Error('账本不存在')
   return rowToDebtLedger(row)
+}
+
+function getAttendanceEmployee(db: AppDatabase, id: number) {
+  const row = db.prepare(`
+    SELECT *
+    FROM attendance_employees
+    WHERE id = ? AND COALESCE(deleted_at, '') = ''
+  `).get(id) as Record<string, unknown> | undefined
+  if (!row) throw new Error('员工不存在')
+  return rowToAttendanceEmployee(row)
+}
+
+function getAttendanceRecord(db: AppDatabase, employeeId: number, date: string) {
+  const row = db.prepare(`
+    SELECT *
+    FROM attendance_records
+    WHERE employee_id = ? AND date = ?
+  `).get(employeeId, date) as Record<string, unknown> | undefined
+  if (!row) throw new Error('考勤记录不存在')
+  return rowToAttendanceRecord(row)
+}
+
+function rowToAttendanceEmployee(row: Record<string, unknown>) {
+  return {
+    id: Number(row.id),
+    employeeNo: String(row.employee_no ?? ''),
+    name: String(row.name ?? ''),
+    createdAt: String(row.created_at ?? ''),
+    updatedAt: String(row.updated_at ?? ''),
+  }
+}
+
+function rowToAttendanceRecord(row: Record<string, unknown>) {
+  return {
+    id: Number(row.id),
+    employeeId: Number(row.employee_id ?? 0),
+    date: String(row.date ?? ''),
+    status: normalizeAttendanceStatus(row.status),
+    updatedAt: String(row.updated_at ?? ''),
+  }
 }
 
 function rowToDebtCustomer(row: Record<string, unknown>) {
@@ -1590,6 +1956,7 @@ function rowToDebtTx(row: Record<string, unknown>) {
     date: String(row.date ?? ''),
     orderNo: row.order_no == null ? undefined : String(row.order_no),
     method: row.method == null ? undefined : String(row.method),
+    depositOrderNo: row.deposit_order_no == null ? undefined : String(row.deposit_order_no),
     remark: row.remark ? String(row.remark) : undefined,
     balance: Number(row.balance ?? 0),
     createdAt: row.created_at == null ? undefined : String(row.created_at),
@@ -1600,7 +1967,7 @@ function recomputeDebtLedger(db: AppDatabase, ledgerId: number) {
   const rows = db.prepare(`
     SELECT id, type, amount
     FROM debt_transactions
-    WHERE ledger_id = ?
+    WHERE ledger_id = ? AND COALESCE(deleted_at, '') = ''
     ORDER BY date ASC, id ASC
   `).all(ledgerId) as Array<{ id: number; type: string; amount: number }>
   const update = db.prepare('UPDATE debt_transactions SET balance = ? WHERE id = ?')
@@ -1609,6 +1976,39 @@ function recomputeDebtLedger(db: AppDatabase, ledgerId: number) {
     balance = row.type === 'DEBT' ? balance + row.amount : balance - row.amount
     update.run(balance, row.id)
   }
+}
+
+function normalizeAttendanceEmployeeInput(data: AttendanceEmployeeInput) {
+  const name = String(data.name ?? '').trim()
+  if (!name) throw new Error('员工姓名不能为空')
+  return {
+    employeeNo: String(data.employeeNo ?? '').trim(),
+    name,
+  }
+}
+
+function normalizeAttendanceRecordInput(data: AttendanceRecordInput) {
+  const employeeId = readPositiveNumber(data.employeeId) ?? 0
+  const date = normalizeIsoDate(data.date)
+  if (!employeeId) throw new Error('员工不能为空')
+  return {
+    employeeId,
+    date,
+    status: normalizeAttendanceStatus(data.status),
+  }
+}
+
+function normalizeAttendanceStatus(value: unknown): AttendanceStatus {
+  const text = String(value ?? '').trim()
+  if (text === 'HALF') return 'HALF'
+  if (text === 'REST') return 'REST'
+  return 'FULL'
+}
+
+function normalizeAttendanceMonth(value: unknown) {
+  const text = String(value ?? '').trim()
+  if (/^\d{4}-\d{2}$/.test(text)) return text
+  return nowLocal().slice(0, 7)
 }
 
 function normalizeDebtCustomerInput(data: DebtCustomerInput) {
@@ -1650,8 +2050,88 @@ function normalizeDebtTransactionInput(data: DebtTransactionInput) {
     date,
     orderNo: readNullableString(data.orderNo),
     method: readNullableString(data.method),
+    depositOrderNo: type === 'PAYMENT' ? readNullableString(data.depositOrderNo) : null,
     remark: String(data.remark ?? '').trim(),
   }
+}
+
+function normalizeDepositRecordInput(data: DepositRecordInput) {
+  const date = normalizeIsoDate(data.date)
+  const orderNo = String(data.orderNo ?? '').trim()
+  if (!orderNo) throw new Error('订单号不能为空')
+  return {
+    date,
+    orderNo,
+    depositAmount: readNumber(data.depositAmount),
+    paymentMethod: String(data.paymentMethod ?? '').trim(),
+    address: String(data.address ?? '').trim(),
+    contact: String(data.contact ?? '').trim(),
+    contactPhone: String(data.contactPhone ?? '').trim(),
+    remark: String(data.remark ?? '').trim(),
+    status: normalizeDepositStatus(data.status),
+  }
+}
+
+function normalizeTodoTaskInput(data: TodoTaskInput, requireTitle: boolean) {
+  const title = String(data.title ?? '').trim()
+  if (requireTitle && !title) throw new Error('任务标题不能为空')
+  return {
+    title,
+    description: String(data.description ?? '').trim(),
+    status: normalizeTodoStatus(data.status),
+    priority: normalizeTodoPriority(data.priority),
+    assignee: String(data.assignee ?? '').trim(),
+    dueDate: normalizeOptionalIsoDate(data.dueDate),
+    sortOrder: data.sortOrder === undefined ? undefined : Math.max(0, Math.trunc(readNumber(data.sortOrder))),
+  }
+}
+
+function normalizeTodoStatus(value: unknown): TodoStatus {
+  const text = String(value ?? '').trim()
+  if (text === 'IN_PROGRESS') return 'IN_PROGRESS'
+  if (text === 'DONE') return 'DONE'
+  return 'TODO'
+}
+
+function normalizeOptionalTodoStatus(value: unknown): TodoStatus | '' {
+  const text = String(value ?? '').trim()
+  if (!text) return ''
+  return normalizeTodoStatus(text)
+}
+
+function normalizeTodoPriority(value: unknown): TodoPriority {
+  const text = String(value ?? '').trim()
+  if (text === 'HIGH') return 'HIGH'
+  if (text === 'LOW') return 'LOW'
+  return 'MEDIUM'
+}
+
+function normalizeOptionalTodoPriority(value: unknown): TodoPriority | '' {
+  const text = String(value ?? '').trim()
+  if (!text) return ''
+  return normalizeTodoPriority(text)
+}
+
+function nextTodoSortOrder(db: AppDatabase, status: TodoStatus) {
+  const row = db.prepare(`
+    SELECT COALESCE(MAX(sort_order), 0) AS max_sort
+    FROM todo_tasks
+    WHERE status = ? AND COALESCE(deleted_at, '') = ''
+  `).get(status) as { max_sort?: number } | undefined
+  return Number(row?.max_sort ?? 0) + 1000
+}
+
+function normalizeDepositStatus(status: unknown): DepositStatus {
+  const value = String(status ?? '').trim()
+  if (value === 'DEDUCTED') return 'DEDUCTED'
+  if (value === 'REFUNDED') return 'REFUNDED'
+  return 'PENDING_DEDUCTION'
+}
+
+function normalizeOptionalDepositStatus(status: unknown): DepositStatus | '' {
+  const value = String(status ?? '').trim()
+  if (!value) return ''
+  return normalizeDepositStatus(value)
 }
 
 function isSalesOrderNo(orderNo: unknown) {
@@ -1697,15 +2177,23 @@ function normalizeIsoDate(value: unknown) {
   return nowLocal().slice(0, 10)
 }
 
+function normalizeOptionalIsoDate(value: unknown) {
+  const text = String(value ?? '').trim()
+  if (!text) return null
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null
+}
+
 function normalizeAccountEntryInput(data: AccountEntryInput, date: string) {
   const amount = Number(data.amount ?? 0)
   const cleanAmount = Number.isFinite(amount) ? amount : 0
+  const depositId = Number(data.depositId ?? 0)
   return {
     date,
     direction: cleanAmount >= 0 ? 'INCOME' : 'EXPENSE',
     entryType: normalizeAccountEntryType(data.entryType),
     subject: String(data.subject ?? '').trim(),
     paymentMethod: String(data.paymentMethod ?? '').trim(),
+    depositId: Number.isFinite(depositId) && depositId > 0 ? depositId : null,
     amount: cleanAmount,
     remark: String(data.remark ?? '').trim(),
   }
@@ -1713,7 +2201,9 @@ function normalizeAccountEntryInput(data: AccountEntryInput, date: string) {
 
 function normalizeAccountEntryType(value: unknown) {
   const text = String(value ?? '').trim()
-  return ['费用', '单据号', '欠款入账', '其他'].includes(text) ? text : '费用'
+  if (text === '定金') return '定金'
+  if (text === '单据号') return '销售单'
+  return ['费用', '销售单', '欠款入账', '其他'].includes(text) ? text : '费用'
 }
 
 function writePurchaseUpdateLog(db: AppDatabase, before: Record<string, unknown>, after: Record<string, unknown>) {

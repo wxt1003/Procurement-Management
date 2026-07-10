@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPost, apiPut } from './api'
+import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import type { Goods, CreateGoodsDto, UpdateGoodsDto, GoodsFilters, GoodsStats, PagedResult } from '../types'
 
 export async function getGoods(filters?: GoodsFilters): Promise<Goods[]> {
@@ -59,12 +59,3 @@ export async function deleteGoods(id: number): Promise<void> {
   return apiDelete<void>(`/api/goods/${id}`)
 }
 
-function toQueryString(params?: object) {
-  if (!params) return ''
-  const search = new URLSearchParams()
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
-  }
-  const query = search.toString()
-  return query ? `?${query}` : ''
-}

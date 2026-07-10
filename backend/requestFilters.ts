@@ -1,0 +1,72 @@
+import type {
+  DepositRecordFilters,
+  GoodsFilters,
+  LogFilters,
+  PurchaseFilters,
+  SupplierFilters,
+  TodoFilters,
+} from './models'
+import { readOptionalNumber } from './http'
+
+export function readSupplierFilters(url: URL): SupplierFilters {
+  return {
+    type: url.searchParams.get('type') || undefined,
+    name: url.searchParams.get('name') || undefined,
+    page: readOptionalNumber(url.searchParams.get('page')),
+    pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
+  }
+}
+
+export function readGoodsFilters(url: URL): GoodsFilters {
+  return {
+    supplierId: readOptionalNumber(url.searchParams.get('supplierId')),
+    code: url.searchParams.get('code') || undefined,
+    spec: url.searchParams.get('spec') || undefined,
+    page: readOptionalNumber(url.searchParams.get('page')),
+    pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
+  }
+}
+
+export function readLogFilters(url: URL): LogFilters {
+  return {
+    dateFrom: url.searchParams.get('dateFrom') || undefined,
+    dateTo: url.searchParams.get('dateTo') || undefined,
+    search: url.searchParams.get('search') || undefined,
+    category: url.searchParams.get('category') || undefined,
+    action: url.searchParams.get('action') || undefined,
+    page: readOptionalNumber(url.searchParams.get('page')),
+    pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
+  }
+}
+
+export function readTodoFilters(url: URL): TodoFilters {
+  return {
+    search: url.searchParams.get('search') || undefined,
+    status: url.searchParams.get('status') || undefined,
+    priority: url.searchParams.get('priority') || undefined,
+    assignee: url.searchParams.get('assignee') || undefined,
+    dueFrom: url.searchParams.get('dueFrom') || undefined,
+    dueTo: url.searchParams.get('dueTo') || undefined,
+  }
+}
+
+export function readPurchaseFilters(url: URL): PurchaseFilters {
+  return {
+    dateFrom: url.searchParams.get('dateFrom') || undefined,
+    dateTo: url.searchParams.get('dateTo') || undefined,
+    supplierId: readOptionalNumber(url.searchParams.get('supplierId')),
+    stockStatus: readOptionalNumber(url.searchParams.get('stockStatus')),
+    payStatus: readOptionalNumber(url.searchParams.get('payStatus')),
+    search: url.searchParams.get('search') || undefined,
+    qtyDirection: url.searchParams.get('qtyDirection') || undefined,
+    page: readOptionalNumber(url.searchParams.get('page')),
+    pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
+  }
+}
+
+export function readDepositFilters(url: URL): DepositRecordFilters {
+  return {
+    search: url.searchParams.get('search') || undefined,
+    status: url.searchParams.get('status') || undefined,
+  }
+}

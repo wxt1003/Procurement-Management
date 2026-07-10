@@ -7,6 +7,7 @@ import AutoComplete from 'primevue/autocomplete'
 import Tag from 'primevue/tag'
 import Button from 'primevue/button'
 import { addGoodsUnit, deleteGoodsUnit, addGoodsSpec, deleteGoodsSpec } from '../../services/goodsService'
+import { errMsg } from '../../utils/errors'
 import type { Goods, Supplier } from '../../types'
 
 // Translate legacy English supplier type values to Chinese labels
@@ -22,6 +23,7 @@ function supplierTypeLabel(type: string) {
 type GoodsFormData = {
   code: string
   spec: string
+  specUnit: string
   unit: string
   supplierId: number | null
   price: number | null
@@ -37,7 +39,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  save: [data: { code: string; spec: string; unit: string; supplierId: number; supplierName: string; price: number; remark: string }]
+  save: [data: { code: string; spec: string; specUnit: string; unit: string; supplierId: number; supplierName: string; price: number; remark: string }]
   close: []
   unitAdded: [name: string]
   specAdded: [name: string]
@@ -46,6 +48,7 @@ const emit = defineEmits<{
 const form = reactive<GoodsFormData>({
   code: '',
   spec: '',
+  specUnit: '',
   unit: '',
   supplierId: null,
   price: null,
@@ -128,13 +131,16 @@ async function addSpecFromInput() {
     form.spec = saved
     specErr.value = ''
     emit('specAdded', saved)
-  } catch (e: any) {
-    specErr.value = e?.message || '新增规格失败'
+  } catch (error) {
+    specErr.value = errMsg(error, '新增规格失败')
   }
 }
 
 function syncUnits() {
-  localUnits.value = [...props.goodsUnits.filter(Boolean)]
+  const units = new Set(props.goodsUnits.map(unit => unit.trim()).filter(Boolean))
+  const editingUnit = props.editing?.unit?.trim()
+  if (editingUnit) units.add(editingUnit)
+  localUnits.value = Array.from(units)
 }
 
 function syncSpecs() {
@@ -150,17 +156,6 @@ function inferSpecDimensionUnit(spec: string): SpecDimensionUnit {
   return 'mm'
 }
 
-function formatSpecWithDimensionUnit(spec: string) {
-  const clean = spec.trim()
-  const unit = specDimensionUnit.value
-  if (!clean || !unit) return clean
-  return clean.replace(/\d+(?:\.\d+)?\s*(mm|cm|m)?/gi, match => {
-    const compact = match.replace(/\s+/g, '')
-    if (/(mm|cm|m)$/i.test(compact)) return compact
-    return `${compact}${unit}`
-  })
-}
-
 watch(() => props.visible, (v) => {
   if (!v) return
   syncUnits()
@@ -168,15 +163,17 @@ watch(() => props.visible, (v) => {
   if (props.editing) {
     form.code       = props.editing.code
     form.spec       = props.editing.spec
-    specDimensionUnit.value = inferSpecDimensionUnit(props.editing.spec)
+    form.specUnit   = props.editing.specUnit || ''
+    specDimensionUnit.value = (props.editing.specUnit || inferSpecDimensionUnit(props.editing.spec)) as SpecDimensionUnit
     form.unit       = props.editing.unit
     form.supplierId = props.editing.supplierId || null
-    form.price      = props.editing.price
+    form.price      = props.editing.id === 0 && props.editing.price <= 0 ? null : props.editing.price
     form.remark     = props.editing.remark
     selectedSupplier.value = props.suppliers.find(s => s.id === form.supplierId) ?? null
   } else {
     form.code       = ''
     form.spec       = ''
+    form.specUnit   = ''
     specDimensionUnit.value = 'mm'
     form.unit       = localUnits.value[0] ?? '个'
     form.supplierId = null
@@ -204,11 +201,11 @@ function doSave() {
   if (form.price == null || form.price <= 0) { priceErr.value = true; return }
   const supplierId = form.supplierId
   const supplierName = props.suppliers.find(s => s.id === supplierId)?.name ?? ''
-  const formattedSpec = formatSpecWithDimensionUnit(form.spec)
   emit('save', {
     code: form.code.trim(),
-    spec: formattedSpec,
-    unit: form.unit,
+    spec: form.spec.trim(),
+    specUnit: specDimensionUnit.value,
+    unit: form.unit.trim(),
     supplierId,
     supplierName,
     price: form.price,
@@ -238,8 +235,8 @@ async function confirmAddUnit() {
     emit('unitAdded', saved)
     addingUnit.value = false
     newUnit.value = ''
-  } catch (e: any) {
-    unitErr.value = e?.message || '新增单位失败'
+  } catch (error) {
+    unitErr.value = errMsg(error, '新增单位失败')
   }
 }
 
@@ -249,8 +246,8 @@ async function removeUnit(unit: string) {
     localUnits.value = localUnits.value.filter(item => item !== unit)
     if (form.unit === unit) form.unit = localUnits.value[0] ?? ''
     emit('unitAdded', unit)
-  } catch (e: any) {
-    unitErr.value = e?.message || '删除单位失败'
+  } catch (error) {
+    unitErr.value = errMsg(error, '删除单位失败')
   }
 }
 
@@ -262,8 +259,8 @@ async function removeSpec(spec: string) {
     specSuggestions.value = specSuggestions.value.filter(item => item !== spec)
     if (form.spec === spec) form.spec = ''
     emit('specAdded', spec)
-  } catch (e: any) {
-    specErr.value = e?.message || '删除规格失败'
+  } catch (error) {
+    specErr.value = errMsg(error, '删除规格失败')
   }
 }
 

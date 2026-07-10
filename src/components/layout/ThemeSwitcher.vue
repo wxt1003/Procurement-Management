@@ -12,6 +12,7 @@ interface PresetOption {
 
 const PRESETS: PresetOption[] = [
   { name: 'aura', label: 'Aura', hint: '现代圆润',  icon: 'ti-sparkles' },
+  { name: 'material', label: 'Material', hint: '谷歌质感', icon: 'ti-layers-intersect' },
   { name: 'lara', label: 'Lara', hint: '平衡通用',  icon: 'ti-layout-grid' },
   { name: 'nora', label: 'Nora', hint: '紧凑数据', icon: 'ti-table' },
 ]

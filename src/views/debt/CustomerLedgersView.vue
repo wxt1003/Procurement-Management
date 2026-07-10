@@ -5,9 +5,11 @@ import { useToast } from 'primevue/usetoast'
 import DataTable, { type DataTableRowClickEvent } from 'primevue/datatable'
 import Column from 'primevue/column'
 import Button from 'primevue/button'
-import InputText from 'primevue/inputtext'
 import { getCustomers, getLedgersByCustomer, createLedger, updateLedger } from '../../services/debtService'
 import LedgerFormModal from '../../components/debt/LedgerFormModal.vue'
+import KpiCard from '../../components/common/KpiCard.vue'
+import SearchBox from '../../components/common/SearchBox.vue'
+import { errMsg } from '../../utils/errors'
 import type { Customer, Ledger, LedgerStatus, CreateLedgerDto, CustomerType } from '../../types'
 
 const router = useRouter()
@@ -69,8 +71,8 @@ async function copyText(event: MouseEvent, value?: string | null) {
   try {
     await navigator.clipboard.writeText(text)
     toast.add({ severity: 'success', summary: '已复制电话', detail: text, life: 1600 })
-  } catch (e: any) {
-    toast.add({ severity: 'error', summary: '复制失败', detail: e?.message || String(e), life: 2400 })
+  } catch (error) {
+    toast.add({ severity: 'error', summary: '复制失败', detail: errMsg(error), life: 2400 })
   }
 }
 
@@ -110,8 +112,8 @@ async function onSave(data: CreateLedgerDto & { remark?: string }) {
     modalVisible.value = false
     editingLedger.value = null
     await load()
-  } catch (e: any) {
-    toast.add({ severity: 'error', summary: '保存失败', detail: e?.message || String(e), life: 3500 })
+  } catch (error) {
+    toast.add({ severity: 'error', summary: '保存失败', detail: errMsg(error), life: 3500 })
   }
 }
 
@@ -182,38 +184,14 @@ onMounted(load)
     </header>
 
     <section v-if="customer" class="kpi-grid">
-      <article class="kpi-card kpi-ledgers">
-        <div><span>累计账本<small>(Total Ledgers)</small></span><i class="ti ti-books"></i></div>
-        <strong>{{ ledgers.length }}</strong>
-        <p>该客户全部账本</p>
-      </article>
-      <article class="kpi-card kpi-active">
-        <div><span>活跃账本<small>(Active Ledgers)</small></span><i class="ti ti-book-2"></i></div>
-        <strong>{{ activeCount }}</strong>
-        <p>{{ archivedCount }} 个账本已归档</p>
-      </article>
-      <article class="kpi-card kpi-transactions">
-        <div><span>累计流水<small>(Transactions)</small></span><i class="ti ti-arrows-exchange"></i></div>
-        <strong>{{ totalTx }}</strong>
-        <p>全部账本流水记录</p>
-      </article>
-      <article class="kpi-card kpi-activity">
-        <div><span>最近活动<small>(Last Activity)</small></span><i class="ti ti-clock"></i></div>
-        <strong class="date-value">{{ lastActivity }}</strong>
-        <p>最近一笔账目流水</p>
-      </article>
+      <KpiCard title="累计账本" subtitle="(Total Ledgers)" :value="ledgers.length" description="该客户全部账本" icon="ti ti-books" tone="primary" />
+      <KpiCard title="活跃账本" subtitle="(Active Ledgers)" :value="activeCount" :description="`${archivedCount} 个账本已归档`" icon="ti ti-book-2" tone="success" />
+      <KpiCard title="累计流水" subtitle="(Transactions)" :value="totalTx" description="全部账本流水记录" icon="ti ti-arrows-exchange" tone="info" />
+      <KpiCard title="最近活动" subtitle="(Last Activity)" :value="lastActivity" description="最近一笔账目流水" icon="ti ti-clock" tone="warning" />
     </section>
 
-    <div class="action-toolbar">
-      <Button icon="ti ti-plus" label="新建账本" class="new-ledger-btn" :disabled="!customer" @click="openAdd" />
-      <span>为当前客户建立新的送货地址账本</span>
-    </div>
-
     <div class="filter-bar">
-      <label class="search-box">
-        <i class="ti ti-search"></i>
-        <InputText v-model="search" placeholder="按地址、收货人或电话搜索..." />
-      </label>
+      <SearchBox v-model="search" placeholder="按地址、收货人或电话搜索..." />
       <div class="status-filter">
         <span>账本状态</span>
         <div class="status-segment">
@@ -227,6 +205,7 @@ onMounted(load)
         </div>
       </div>
       <span class="result-count">显示 {{ filtered.length }} / {{ ledgers.length }} 个账本</span>
+      <Button icon="ti ti-plus" label="新建账本" class="new-ledger-btn" :disabled="!customer" @click="openAdd" />
     </div>
 
     <div class="table-area">
@@ -242,7 +221,7 @@ onMounted(load)
       </template>
       <template #loading><div class="empty-state">加载账本中...</div></template>
 
-      <Column field="address" header="送货地址" style="min-width:300px">
+      <Column field="address" header="送货地址" style="width: 34%; min-width: 300px">
         <template #body="{ data }">
           <div class="address-cell">
             <div class="address-icon"><i class="ti ti-map-pin"></i></div>
@@ -267,29 +246,29 @@ onMounted(load)
           </div>
         </template>
       </Column>
-      <Column field="status" header="状态" style="width:110px">
+      <Column field="status" header="状态" style="width: 12%; min-width: 110px">
         <template #body="{ data }">
           <span class="ledger-status" :class="{ archived: data.status === 'ARCHIVED' }"><i></i>{{ statusLabel(data.status) }}</span>
         </template>
       </Column>
-      <Column field="txCount" header="流水" style="width:110px">
+      <Column field="txCount" header="流水" style="width: 13%; min-width: 120px">
         <template #body="{ data }">
           <span class="transaction-count"><i class="ti ti-history"></i>{{ data.txCount }} 条流水</span>
         </template>
       </Column>
-      <Column field="lastTx" header="最近活动" style="width:130px">
+      <Column field="lastTx" header="最近活动" style="width: 14%; min-width: 130px">
         <template #body="{ data }">
           <span class="last-activity">{{ data.lastTx || '—' }}</span>
         </template>
       </Column>
-      <Column field="total" header="当前欠款" style="width:160px" header-class="amount-column" body-class="amount-column">
+      <Column field="total" header="当前欠款" style="width: 17%; min-width: 160px" header-class="amount-column" body-class="amount-column">
         <template #body="{ data }">
           <span class="amount" :class="{ debt: data.total > 0, credit: data.total < 0, zero: data.total === 0 }">
             {{ fmtAmount(data.total) }}
           </span>
         </template>
       </Column>
-      <Column header="操作" header-style="width:92px;text-align:center" body-style="width:92px;text-align:center">
+      <Column header="操作" header-style="width: 10%; min-width: 92px; text-align: right" body-style="width: 10%; min-width: 92px; text-align: right">
         <template #body="{ data }">
           <Button icon="ti ti-pencil" severity="secondary" text rounded
                   v-tooltip.top="'修改送货地址'" @click.stop="openEditLedger(data)" />
@@ -467,39 +446,26 @@ onMounted(load)
 .profile-balance strong.credit { color: var(--credit); }
 
 .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; padding: 14px 22px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
-.kpi-card { min-width: 0; padding: 11px 14px; border: 1px solid var(--border); border-radius: 11px; background: var(--muted-bg); transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
-.kpi-card:hover { transform: translateY(-2px); border-color: #cbd5e1; box-shadow: 0 7px 18px rgba(15, 23, 42, .08); }
-.kpi-card > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--secondary); font-size: 12px; font-weight: 600; }
-.kpi-card small { margin-left: 4px; color: #94a3b8; font-size: 9px; font-weight: 500; }
-.kpi-card > div > i { font-size: 19px; }
-.kpi-card strong { display: block; margin-top: 4px; color: var(--heading); font-size: 20px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
-.kpi-card strong.date-value { font-size: 15px; line-height: 24px; }
-.kpi-card p { margin: 4px 0 0; color: var(--secondary); font-size: 10px; }
 .kpi-ledgers > div > i { color: var(--primary); }
 .kpi-active > div > i { color: var(--warning); }
 .kpi-transactions > div > i { color: var(--credit); }
 .kpi-activity > div > i { color: var(--success); }
 
-.action-toolbar { display: flex; align-items: center; gap: 10px; padding: 10px 22px; flex-shrink: 0; background: #fff; }
-.action-toolbar > span { color: #94a3b8; font-size: 11px; }
-.action-toolbar :deep(.new-ledger-btn.p-button) { height: 34px; padding: 0 13px; border-color: var(--primary); border-radius: 8px; background: var(--primary); font-size: 12px; font-weight: 650; box-shadow: 0 2px 5px rgba(0, 35, 111, .18); }
-
 .filter-bar { min-height: 56px; display: flex; align-items: center; gap: 16px; padding: 9px 22px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--muted-bg); flex-shrink: 0; }
-.search-box { position: relative; flex: 1; max-width: 430px; }
-.search-box > i { position: absolute; z-index: 1; left: 11px; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 17px; pointer-events: none; }
-.search-box :deep(.p-inputtext) { width: 100%; height: 36px; padding: 0 12px 0 34px; border-color: var(--border); border-radius: 8px; color: var(--body); font-size: 12px; }
-.search-box :deep(.p-inputtext:focus) { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(0, 35, 111, .1); }
 .status-filter { display: flex; align-items: center; gap: 8px; color: var(--secondary); font-size: 11px; font-weight: 650; white-space: nowrap; }
 .status-segment { display: inline-flex; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
 .status-segment button { height: 28px; min-width: 48px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #64748b; font-family: inherit; font-size: 11px; font-weight: 650; cursor: pointer; }
 .status-segment button:hover { background: #f8fafc; color: var(--body); }
 .status-segment button.active { background: var(--primary); color: #fff; box-shadow: 0 1px 3px rgba(0, 35, 111, .2); }
 .result-count { margin-left: auto; color: var(--secondary); font-size: 10px; font-weight: 600; white-space: nowrap; }
+.filter-bar :deep(.new-ledger-btn.p-button) { height: 34px; min-height: 34px; flex-shrink: 0; padding: 0 13px; border-color: var(--primary); border-radius: 8px; background: var(--primary); font-size: 12px; font-weight: 650; box-shadow: 0 2px 5px rgba(0, 35, 111, .18); }
+.filter-bar :deep(.new-ledger-btn.p-button .p-button-icon) { font-size: 14px; }
 
 .table-area { flex: 1; min-height: 0; display: flex; padding: 14px 22px 18px; overflow: hidden; background: #fff; }
 .table-card { flex: 1; min-width: 0; min-height: 0; display: flex; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .06); }
 .ledger-table { flex: 1; min-height: 0; }
 .ledger-table :deep(.p-datatable-table-container) { border-radius: 12px; }
+.ledger-table :deep(table) { table-layout: fixed; }
 .ledger-table :deep(.p-datatable-thead > tr > th) { padding: 12px 18px; border-width: 0 0 1px; border-color: var(--border); background: var(--muted-bg); color: var(--secondary); font-size: 11px; font-weight: 700; letter-spacing: .04em; }
 .ledger-table :deep(.p-datatable-tbody > tr) { cursor: pointer; transition: background-color .16s ease; }
 .ledger-table :deep(.p-datatable-tbody > tr > td) { padding: 8px 18px; border-width: 0 0 1px; border-color: var(--border); color: var(--body); font-size: 12px; }
@@ -548,10 +514,9 @@ onMounted(load)
   .profile-balance { align-items: flex-start; padding: 0; border: 0; }
   .profile-contact { flex-wrap: wrap; }
   .kpi-grid { gap: 8px; padding: 10px; }
-  .kpi-card small, .kpi-card p { display: none; }
-  .action-toolbar, .filter-bar { padding-left: 10px; padding-right: 10px; }
+  .filter-bar { padding-left: 10px; padding-right: 10px; }
   .filter-bar { align-items: stretch; flex-wrap: wrap; }
-  .search-box { max-width: none; flex-basis: 100%; }
+  .pm-search-box { max-width: none; flex-basis: 100%; }
   .result-count { margin-left: 0; align-self: center; }
   .table-area { padding: 10px; }
 }

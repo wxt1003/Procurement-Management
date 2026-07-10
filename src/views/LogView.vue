@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
-import { useConfirm } from 'primevue/useconfirm'
-import { useToast } from 'primevue/usetoast'
 import Button from 'primevue/button'
 import DatePicker from 'primevue/datepicker'
-import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Pagination from '../components/layout/Pagination.vue'
+import KpiCard from '../components/common/KpiCard.vue'
+import SearchBox from '../components/common/SearchBox.vue'
+import { useAppToast } from '../composables/useAppToast'
+import { useConfirmDialog } from '../composables/useConfirmDialog'
+import { usePagedList } from '../composables/usePagedList'
+import { dateToIso } from '../utils/date'
 import { clearLogs, getLogs } from '../services/logService'
 import type { LogAction, LogCategory, LogEntry, LogFilters } from '../types'
 
@@ -22,22 +25,45 @@ type CatMeta = {
   tone: 'blue' | 'green' | 'amber' | 'red' | 'gray'
 }
 
-const logs = ref<LogEntry[]>([])
-const total = ref(0)
-const page = ref(1)
-const pageSize = ref(50)
-const loading = ref(false)
-
-const filters = ref<{
+type LogViewFilters = {
   dateFrom: Date | null
   dateTo: Date | null
   search: string
   category: '' | LogCategory
   action: '' | ActionType
-}>({ dateFrom: null, dateTo: null, search: '', category: '', action: '' })
+}
 
-const toast = useToast()
-const confirm = useConfirm()
+const appToast = useAppToast()
+const { confirmDanger } = useConfirmDialog()
+const {
+  rows: logs,
+  total,
+  page,
+  pageSize,
+  loading,
+  filters,
+  resultFrom: showingFrom,
+  resultTo: showingTo,
+  reload: load,
+  applyFilters,
+  resetFilters,
+  onPageChange,
+  onPageSizeChange,
+} = usePagedList<LogEntry, LogViewFilters>({
+  defaultFilters: () => ({ dateFrom: null, dateTo: null, search: '', category: '', action: '' }),
+  defaultPageSize: 50,
+  load: async params => {
+    const clean: LogFilters = { page: params.page, pageSize: params.pageSize }
+    const df = params.dateFrom ? dateToIso(params.dateFrom) : undefined
+    const dt = params.dateTo ? dateToIso(params.dateTo) : undefined
+    if (df) clean.dateFrom = df
+    if (dt) clean.dateTo = dt
+    if (params.search.trim()) clean.search = params.search.trim()
+    if (params.category) clean.category = params.category
+    if (params.action) clean.action = params.action
+    return getLogs(clean)
+  },
+})
 
 const topNavItems = [
   { label: '进货记录', to: '/purchase', icon: 'ti ti-clipboard-list' },
@@ -107,15 +133,6 @@ function detectAction(content: string, category: LogCategory): ActionType {
 function actionMeta(type: ActionType) {
   return ACTION_META[type]
 }
-
-function toIsoDate(d: Date | null) {
-  if (!d) return undefined
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
 function parseDateTime(dt: string) {
   const parsed = new Date(dt.replace(' ', 'T'))
   return Number.isNaN(parsed.getTime()) ? null : parsed
@@ -139,9 +156,9 @@ function relative(dt: string) {
   if (!parsed) return ''
   const diff = Date.now() - parsed.getTime()
   if (diff < 60_000) return '刚刚'
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`
-  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)} 天前`
+  if (diff < 3_600_000) return String(Math.floor(diff / 60_000)) + ' 分钟前'
+  if (diff < 86_400_000) return String(Math.floor(diff / 3_600_000)) + ' 小时前'
+  if (diff < 7 * 86_400_000) return String(Math.floor(diff / 86_400_000)) + ' 天前'
   return parsed.toLocaleDateString('zh-CN')
 }
 
@@ -169,60 +186,16 @@ const stats = computed(() => {
   const systemAlerts = auditRows.value.filter(row => row.action === 'delete' || row.category === 'system').length
   const actors = new Set(auditRows.value.map(row => row.actor))
   return [
-    { label: '本月日志', value: monthly || total.value, icon: 'ti ti-chart-bar', tone: 'blue', note: `当前共 ${total.value} 条` },
-    { label: '安全关注', value: systemAlerts, icon: 'ti ti-shield-exclamation', tone: 'red', note: '系统与高风险操作' },
-    { label: '删除类操作', value: deletions, icon: 'ti ti-trash-x', tone: 'amber', note: '需要重点复核' },
-    { label: '活跃用户', value: actors.size || 1, icon: 'ti ti-users', tone: 'green', note: '基于当前日志' },
+    { label: '本月日志', value: monthly || total.value, icon: 'ti ti-chart-bar', kpiTone: 'info' as const, note: '当前共 ' + total.value + ' 条' },
+    { label: '安全关注', value: systemAlerts, icon: 'ti ti-shield-exclamation', kpiTone: 'danger' as const, note: '系统与高风险操作' },
+    { label: '删除类操作', value: deletions, icon: 'ti ti-trash-x', kpiTone: 'warning' as const, note: '需要重点复核' },
+    { label: '活跃用户', value: actors.size || 1, icon: 'ti ti-users', kpiTone: 'success' as const, note: '基于当前日志' },
   ]
 })
 
-const showingFrom = computed(() => total.value === 0 ? 0 : (page.value - 1) * pageSize.value + 1)
-const showingTo = computed(() => Math.min(page.value * pageSize.value, total.value))
-
-async function load() {
-  loading.value = true
-  try {
-    const clean: LogFilters = { page: page.value, pageSize: pageSize.value }
-    const df = toIsoDate(filters.value.dateFrom)
-    const dt = toIsoDate(filters.value.dateTo)
-    if (df) clean.dateFrom = df
-    if (dt) clean.dateTo = dt
-    if (filters.value.search.trim()) clean.search = filters.value.search.trim()
-    if (filters.value.category) clean.category = filters.value.category
-    if (filters.value.action) clean.action = filters.value.action
-    const result = await getLogs(clean)
-    logs.value = result.rows
-    total.value = result.total
-  } finally {
-    loading.value = false
-  }
-}
-
-function onPageChange(p: number) {
-  page.value = p
-  load()
-}
-
-function onPageSizeChange(size: number) {
-  pageSize.value = size
-  page.value = 1
-  load()
-}
-
-function applyFilters() {
-  page.value = 1
-  load()
-}
-
-function resetFilters() {
-  filters.value = { dateFrom: null, dateTo: null, search: '', category: '', action: '' }
-  page.value = 1
-  load()
-}
-
 function exportCsv() {
   if (visibleRows.value.length === 0) {
-    toast.add({ severity: 'warn', summary: '没有可导出的日志', life: 2000 })
+    appToast.warn('没有可导出的日志', undefined, 2000)
     return
   }
   const header = ['时间', '用户', '模块', '操作', '内容', '客户端', '结果']
@@ -236,7 +209,7 @@ function exportCsv() {
     row.result,
   ])
   const csv = [header, ...rows]
-    .map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))
+    .map(row => row.map(value => '"' + String(value).replace(/"/g, '""') + '"').join(','))
     .join('\r\n')
   const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
@@ -247,22 +220,19 @@ function exportCsv() {
   a.click()
   document.body.removeChild(a)
   URL.revokeObjectURL(url)
-  toast.add({ severity: 'success', summary: '导出成功', detail: `${visibleRows.value.length} 条`, life: 2000 })
+  appToast.success('导出成功', String(visibleRows.value.length) + ' 条', 2000)
 }
 
 function clearAll() {
-  confirm.require({
+  confirmDanger({
     message: '确认清空所有操作日志？此操作不可恢复。',
     header: '清空确认',
-    icon: 'pi pi-exclamation-triangle',
-    rejectLabel: '取消',
     acceptLabel: '清空',
-    acceptClass: 'p-button-danger',
-    accept: async () => {
+    onAccept: async () => {
       const result = await clearLogs()
       page.value = 1
       await load()
-      toast.add({ severity: 'info', summary: '已清空', detail: `${result.cleared} 条`, life: 2000 })
+      appToast.info('已清空', String(result.cleared) + ' 条', 2000)
     },
   })
 }
@@ -296,14 +266,15 @@ onMounted(load)
 
     <main class="log-workspace">
       <section class="kpi-grid">
-        <article v-for="item in stats" :key="item.label" class="kpi-card" :class="`tone-${item.tone}`">
-          <div class="kpi-head">
-            <span>{{ item.label }}</span>
-            <i :class="item.icon"></i>
-          </div>
-          <strong>{{ item.value }}</strong>
-          <small>{{ item.note }}</small>
-        </article>
+        <KpiCard
+          v-for="item in stats"
+          :key="item.label"
+          :title="item.label"
+          :value="item.value"
+          :description="item.note"
+          :icon="item.icon"
+          :tone="item.kpiTone"
+        />
       </section>
 
       <section class="filter-card">
@@ -358,15 +329,7 @@ onMounted(load)
         </div>
 
         <div class="filter-group search-group">
-          <span class="search-box">
-            <i class="ti ti-search"></i>
-            <InputText
-              v-model="filters.search"
-              placeholder="搜索日志内容"
-              size="small"
-              @keyup.enter="applyFilters"
-            />
-          </span>
+          <SearchBox v-model="filters.search" placeholder="搜索日志内容" @search="applyFilters" />
         </div>
 
         <div class="filter-actions">
@@ -572,104 +535,6 @@ onMounted(load)
   gap: 12px;
 }
 
-.kpi-card {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "label icon"
-    "value icon"
-    "sub icon";
-  gap: 2px 12px;
-  padding: 14px 16px;
-  background: #ffffff;
-  border: 1px solid #dfe6f0;
-  border-left: 4px solid #757682;
-  border-radius: 10px;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, .06);
-  transition: box-shadow .18s ease, transform .18s ease;
-}
-
-.kpi-card:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 8px 18px rgba(15, 23, 42, .1);
-}
-
-.kpi-head {
-  display: contents;
-}
-
-.kpi-head span {
-  grid-area: label;
-  min-width: 0;
-  color: #66758a;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: .04em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.kpi-head i {
-  grid-area: icon;
-  align-self: start;
-  color: #64748b;
-  font-size: 25px;
-  opacity: .55;
-}
-
-.kpi-card strong {
-  grid-area: value;
-  min-width: 0;
-  margin-top: 0;
-  font-family: 'PingFangSC-Semibold', var(--font-sans);
-  font-size: 20px;
-  line-height: 1.2;
-  font-weight: 900;
-  color: #13243a;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  -webkit-text-stroke: .35px currentColor;
-}
-
-.kpi-card small {
-  grid-area: sub;
-  min-width: 0;
-  margin-top: 0;
-  color: #7c8798;
-  font-size: 10.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tone-blue { border-left-color: #1261a6; }
-.tone-blue .kpi-head i,
-.tone-blue strong {
-  color: #1261a6;
-}
-
-.tone-red { border-left-color: #b42318; }
-.tone-red .kpi-head i,
-.tone-red strong {
-  color: #b42318;
-}
-
-.tone-amber { border-left-color: #b54708; }
-.tone-amber .kpi-head i,
-.tone-amber strong {
-  color: #b54708;
-}
-
-.tone-green { border-left-color: #027a48; }
-.tone-green .kpi-head i,
-.tone-green strong {
-  color: #027a48;
-}
-
 .filter-card {
   display: flex;
   align-items: center;
@@ -706,25 +571,6 @@ onMounted(load)
 .search-group {
   flex: 1;
   min-width: 220px;
-}
-
-.search-box {
-  position: relative;
-  display: block;
-}
-
-.search-box i {
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  z-index: 1;
-  transform: translateY(-50%);
-  color: #748196;
-}
-
-.search-box :deep(.p-inputtext) {
-  width: 100%;
-  padding-left: 32px;
 }
 
 .filter-card :deep(.p-select),
