@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "来肯云商销售单导出 PDF",
+  "version": "1.0.0",
+  "description": "在来肯云商销售出库单页面将当前单据整理为适合保存的 PDF。",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://erpv4.lk361.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

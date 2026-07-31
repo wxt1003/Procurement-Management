@@ -1,5 +1,20 @@
 ﻿import type { AccountEntryType, DepositStatus } from '../types'
 
+import type { DepositRecord } from '../types'
+
+export const ACCOUNT_ENTRY_TYPE_OPTIONS: AccountEntryType[] = ['费用', '销售单', '定金', '欠款入账', '其他']
+
+export const DEPOSIT_STATUS_OPTIONS: { label: string, value: DepositStatus }[] = [
+  { label: '待抵扣', value: 'PENDING_DEDUCTION' },
+  { label: '已抵扣', value: 'DEDUCTED' },
+  { label: '已退款', value: 'REFUNDED' },
+]
+
+export const DEPOSIT_STATUS_FILTER_OPTIONS: { label: string, value: DepositStatus | '' }[] = [
+  { label: '全部', value: '' },
+  ...DEPOSIT_STATUS_OPTIONS,
+]
+
 export function paymentMethodIcon(method: string) {
   if (/微信|wechat/i.test(method)) return 'ti ti-brand-wechat'
   if (/支付宝|alipay/i.test(method)) return 'ti ti-scan'
@@ -72,10 +87,30 @@ export function depositStatusLabel(status: unknown) {
   return '待抵扣'
 }
 
+export function depositStatusChangedDate(
+  record: Pick<DepositRecord, 'status' | 'updatedAt' | 'statusChangedAt'>,
+) {
+  const status = normalizeDepositStatus(record.status)
+  if (status === 'PENDING_DEDUCTION') return ''
+  const timestamp = String(record.statusChangedAt || record.updatedAt || '').trim()
+  return timestamp.match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? ''
+}
+
+export function depositStatusTooltip(
+  record: Pick<DepositRecord, 'status' | 'statusChangeReason'>,
+) {
+  const status = normalizeDepositStatus(record.status)
+  if (status === 'PENDING_DEDUCTION') return ''
+  const label = depositStatusLabel(status)
+  if (status !== 'REFUNDED') return label
+  const reason = String(record.statusChangeReason ?? '').trim()
+  return `${label}｜退款原因：${reason || '未记录'}`
+}
+
 export function depositStatusIcon(status: unknown) {
   const clean = normalizeDepositStatus(status)
   if (clean === 'DEDUCTED') return 'ti ti-circle-check'
-  if (clean === 'REFUNDED') return 'ti ti-rotate-clockwise'
+  if (clean === 'REFUNDED') return 'ti ti-arrow-back-up'
   return 'ti ti-clock'
 }
 

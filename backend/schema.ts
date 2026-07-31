@@ -1,6 +1,105 @@
-export const CURRENT_SCHEMA_VERSION = 20260621
+export const CURRENT_SCHEMA_VERSION = 20260725
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
+
+export const CREATE_ACCOUNT_ENTRIES_TABLE_SQL = `
+    CREATE TABLE IF NOT EXISTS account_entries (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      sync_key       TEXT NOT NULL DEFAULT '',
+      date           TEXT NOT NULL,
+      direction      TEXT NOT NULL DEFAULT 'EXPENSE',
+      entry_type     TEXT NOT NULL DEFAULT '费用',
+      subject        TEXT NOT NULL DEFAULT '',
+      payment_method TEXT NOT NULL DEFAULT '',
+      deposit_id     INTEGER,
+      debt_ledger_id INTEGER,
+      order_amount_cents INTEGER,
+      settlement_deposit_id INTEGER,
+      deposit_deduction_cents INTEGER NOT NULL DEFAULT 0,
+      write_off_amount_cents INTEGER NOT NULL DEFAULT 0,
+      amount_cents   INTEGER NOT NULL DEFAULT 0,
+      remark         TEXT NOT NULL DEFAULT '',
+      version        INTEGER NOT NULL DEFAULT 1,
+      sort_order     INTEGER NOT NULL DEFAULT 0,
+      created_at     TEXT NOT NULL,
+      updated_at     TEXT NOT NULL,
+      FOREIGN KEY (deposit_id) REFERENCES deposit_records(id),
+      FOREIGN KEY (settlement_deposit_id) REFERENCES deposit_records(id),
+      CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+      CHECK (direction IN ('INCOME', 'EXPENSE')),
+      CHECK (entry_type IN ('费用', '销售单', '定金', '欠款入账', '其他')),
+      CHECK (typeof(amount_cents) = 'integer'),
+      CHECK (order_amount_cents IS NULL OR (typeof(order_amount_cents) = 'integer' AND order_amount_cents > 0)),
+      CHECK (typeof(deposit_deduction_cents) = 'integer' AND deposit_deduction_cents >= 0),
+      CHECK (typeof(write_off_amount_cents) = 'integer' AND write_off_amount_cents >= 0),
+      CHECK (typeof(version) = 'integer' AND version >= 1),
+      CHECK (typeof(sort_order) = 'integer' AND sort_order >= 0),
+      CHECK ((entry_type = '定金' AND deposit_id IS NOT NULL) OR (entry_type <> '定金' AND deposit_id IS NULL)),
+      CHECK (entry_type <> '定金' OR amount_cents > 0),
+      CHECK (
+        (settlement_deposit_id IS NULL AND deposit_deduction_cents = 0)
+        OR (settlement_deposit_id IS NOT NULL AND deposit_deduction_cents > 0)
+      ),
+      CHECK (entry_type IN ('销售单', '欠款入账') OR (
+        order_amount_cents IS NULL AND settlement_deposit_id IS NULL
+        AND deposit_deduction_cents = 0 AND write_off_amount_cents = 0
+      ))
+    );
+`
+
+export const CREATE_DEPOSIT_RECORDS_TABLE_SQL = `
+    CREATE TABLE IF NOT EXISTS deposit_records (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      date            TEXT NOT NULL,
+      order_no        TEXT NOT NULL,
+      deposit_amount_cents INTEGER NOT NULL,
+      payment_method  TEXT NOT NULL,
+      address         TEXT NOT NULL DEFAULT '',
+      contact         TEXT NOT NULL DEFAULT '',
+      contact_phone   TEXT NOT NULL DEFAULT '',
+      remark          TEXT NOT NULL DEFAULT '',
+      status          TEXT NOT NULL DEFAULT 'PENDING_DEDUCTION',
+      origin          TEXT NOT NULL DEFAULT 'MANUAL',
+      version         INTEGER NOT NULL DEFAULT 1,
+      created_at      TEXT NOT NULL,
+      updated_at      TEXT NOT NULL,
+      deleted_at      TEXT NOT NULL DEFAULT '',
+      CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+      CHECK (TRIM(order_no) <> ''),
+      CHECK (typeof(deposit_amount_cents) = 'integer' AND deposit_amount_cents > 0),
+      CHECK (TRIM(payment_method) <> ''),
+      CHECK (status IN ('PENDING_DEDUCTION', 'DEDUCTED', 'REFUNDED')),
+      CHECK (origin IN ('MANUAL', 'ACCOUNT_ENTRY')),
+      CHECK (typeof(version) = 'integer' AND version >= 1)
+    );
+`
+
+export const CREATE_DEBT_TRANSACTIONS_TABLE_SQL = `
+    CREATE TABLE IF NOT EXISTS debt_transactions (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      ledger_id  INTEGER NOT NULL,
+      type       TEXT    NOT NULL,
+      amount_cents INTEGER NOT NULL DEFAULT 0,
+      date       TEXT    NOT NULL,
+      order_no   TEXT,
+      method     TEXT,
+      deposit_order_no TEXT,
+      deposit_id INTEGER,
+      source_type TEXT NOT NULL DEFAULT '',
+      source_key  TEXT NOT NULL DEFAULT '',
+      remark     TEXT    NOT NULL DEFAULT '',
+      balance_cents INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT    NOT NULL,
+      deleted_at TEXT    NOT NULL DEFAULT '',
+      FOREIGN KEY (ledger_id) REFERENCES debt_ledgers(id) ON DELETE CASCADE,
+      FOREIGN KEY (deposit_id) REFERENCES deposit_records(id),
+      CHECK (type IN ('DEBT', 'PAYMENT')),
+      CHECK (typeof(amount_cents) = 'integer'),
+      CHECK (typeof(balance_cents) = 'integer'),
+      CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+      CHECK (deposit_id IS NULL OR type = 'PAYMENT')
+    );
+`
 
 export interface ColumnMigration {
   table: string
@@ -15,6 +114,60 @@ export const CREATE_API_TABLES_SQL = `    CREATE TABLE IF NOT EXISTS payment_met
     CREATE TABLE IF NOT EXISTS app_settings (
       key   TEXT PRIMARY KEY,
       value TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS account_day_revisions (
+      date     TEXT PRIMARY KEY,
+      revision INTEGER NOT NULL DEFAULT 0 CHECK (revision >= 0)
+    );
+
+    CREATE TABLE IF NOT EXISTS command_receipts (
+      command_id   TEXT PRIMARY KEY,
+      command_type TEXT NOT NULL,
+      request_hash TEXT NOT NULL,
+      result_json  TEXT NOT NULL,
+      created_at   TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS data_change_events (
+      sequence          INTEGER PRIMARY KEY AUTOINCREMENT,
+      topics_json       TEXT NOT NULL,
+      affected_dates_json TEXT NOT NULL DEFAULT '[]',
+      account_sync_keys_json TEXT NOT NULL DEFAULT '[]',
+      deposit_ids_json  TEXT NOT NULL DEFAULT '[]',
+      source_client_id  TEXT NOT NULL DEFAULT '',
+      changed_at        TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS api_request_events (
+      id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+      request_id          TEXT NOT NULL,
+      command_id          TEXT NOT NULL DEFAULT '',
+      method              TEXT NOT NULL,
+      path                TEXT NOT NULL,
+      outcome             TEXT NOT NULL,
+      status_code         INTEGER NOT NULL,
+      error_code          TEXT NOT NULL DEFAULT '',
+      client_id           TEXT NOT NULL DEFAULT '',
+      client_version      TEXT NOT NULL DEFAULT '',
+      client_address      TEXT NOT NULL DEFAULT '',
+      database_generation TEXT NOT NULL DEFAULT '',
+      duration_ms         INTEGER NOT NULL DEFAULT 0,
+      details_json        TEXT NOT NULL DEFAULT '{}',
+      created_at          TEXT NOT NULL,
+      CHECK (outcome IN ('SUCCESS', 'VALIDATION_ERROR', 'CONFLICT', 'CLIENT_REJECTED', 'TRANSACTION_ERROR', 'SYNC_RECOVERY')),
+      CHECK (status_code >= 0),
+      CHECK (duration_ms >= 0)
+    );
+
+    CREATE TABLE IF NOT EXISTS api_client_observations (
+      client_key      TEXT PRIMARY KEY,
+      client_id       TEXT NOT NULL DEFAULT '',
+      client_version  TEXT NOT NULL DEFAULT '',
+      client_address  TEXT NOT NULL DEFAULT '',
+      first_seen_at   TEXT NOT NULL,
+      last_seen_at    TEXT NOT NULL,
+      request_count   INTEGER NOT NULL DEFAULT 1 CHECK (request_count >= 1)
     );
 
     CREATE TABLE IF NOT EXISTS operation_logs (
@@ -42,12 +195,14 @@ export const CREATE_API_TABLES_SQL = `    CREATE TABLE IF NOT EXISTS payment_met
       type    TEXT    NOT NULL DEFAULT '生产厂家',
       address TEXT    NOT NULL DEFAULT '',
       phone   TEXT    NOT NULL DEFAULT '',
+      brands  TEXT    NOT NULL DEFAULT '[]',
       remark  TEXT    NOT NULL DEFAULT ''
     );
 
     CREATE TABLE IF NOT EXISTS goods (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,
       code        TEXT    NOT NULL,
+      brand       TEXT    NOT NULL DEFAULT '',
       spec        TEXT    NOT NULL DEFAULT '',
       spec_unit   TEXT    NOT NULL DEFAULT '',
       unit        TEXT    NOT NULL DEFAULT '',
@@ -77,35 +232,9 @@ export const CREATE_API_TABLES_SQL = `    CREATE TABLE IF NOT EXISTS payment_met
       remark        TEXT    NOT NULL DEFAULT ''
     );
 
-    CREATE TABLE IF NOT EXISTS account_entries (
-      id             INTEGER PRIMARY KEY AUTOINCREMENT,
-      date           TEXT NOT NULL,
-      direction      TEXT NOT NULL DEFAULT 'EXPENSE',
-      entry_type     TEXT NOT NULL DEFAULT '费用',
-      subject        TEXT NOT NULL DEFAULT '',
-      payment_method TEXT NOT NULL DEFAULT '',
-      deposit_id     INTEGER,
-      amount         REAL NOT NULL DEFAULT 0,
-      remark         TEXT NOT NULL DEFAULT '',
-      created_at     TEXT NOT NULL,
-      updated_at     TEXT NOT NULL
-    );
+    ${CREATE_DEPOSIT_RECORDS_TABLE_SQL}
 
-    CREATE TABLE IF NOT EXISTS deposit_records (
-      id              INTEGER PRIMARY KEY AUTOINCREMENT,
-      date            TEXT NOT NULL,
-      order_no        TEXT NOT NULL,
-      deposit_amount  REAL NOT NULL DEFAULT 0,
-      payment_method  TEXT NOT NULL DEFAULT '',
-      address         TEXT NOT NULL DEFAULT '',
-      contact         TEXT NOT NULL DEFAULT '',
-      contact_phone   TEXT NOT NULL DEFAULT '',
-      remark          TEXT NOT NULL DEFAULT '',
-      status          TEXT NOT NULL DEFAULT 'PENDING_DEDUCTION',
-      created_at      TEXT NOT NULL,
-      updated_at      TEXT NOT NULL,
-      deleted_at      TEXT NOT NULL DEFAULT ''
-    );
+    ${CREATE_ACCOUNT_ENTRIES_TABLE_SQL}
 
     CREATE TABLE IF NOT EXISTS todo_tasks (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -141,6 +270,17 @@ export const CREATE_API_TABLES_SQL = `    CREATE TABLE IF NOT EXISTS payment_met
       FOREIGN KEY (employee_id) REFERENCES attendance_employees(id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS attendance_salary_configs (
+      id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id           INTEGER NOT NULL,
+      month                 TEXT NOT NULL,
+      monthly_salary        REAL NOT NULL DEFAULT 0,
+      entitled_rest_days    REAL NOT NULL DEFAULT 0,
+      updated_at            TEXT NOT NULL,
+      UNIQUE(employee_id, month),
+      FOREIGN KEY (employee_id) REFERENCES attendance_employees(id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS debt_customers (
       id         INTEGER PRIMARY KEY AUTOINCREMENT,
       type       TEXT    NOT NULL DEFAULT 'INDIVIDUAL',
@@ -163,20 +303,50 @@ export const CREATE_API_TABLES_SQL = `    CREATE TABLE IF NOT EXISTS payment_met
       FOREIGN KEY (customer_id) REFERENCES debt_customers(id) ON DELETE CASCADE
     );
 
-    CREATE TABLE IF NOT EXISTS debt_transactions (
-      id         INTEGER PRIMARY KEY AUTOINCREMENT,
-      ledger_id  INTEGER NOT NULL,
-      type       TEXT    NOT NULL,
-      amount     REAL    NOT NULL DEFAULT 0,
-      date       TEXT    NOT NULL,
-      order_no   TEXT,
-      method     TEXT,
-      deposit_order_no TEXT,
-      remark     TEXT    NOT NULL DEFAULT '',
-      balance    REAL    NOT NULL DEFAULT 0,
-      created_at TEXT    NOT NULL,
-      deleted_at TEXT    NOT NULL DEFAULT '',
-      FOREIGN KEY (ledger_id) REFERENCES debt_ledgers(id) ON DELETE CASCADE
+    ${CREATE_DEBT_TRANSACTIONS_TABLE_SQL}
+
+    CREATE TABLE IF NOT EXISTS quotes (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      quote_no        TEXT    NOT NULL UNIQUE,
+      status          TEXT    NOT NULL DEFAULT 'DRAFT',
+      customer_name   TEXT    NOT NULL DEFAULT '',
+      contact         TEXT    NOT NULL DEFAULT '',
+      contact_phone   TEXT    NOT NULL DEFAULT '',
+      address         TEXT    NOT NULL DEFAULT '',
+      customer_remark TEXT    NOT NULL DEFAULT '',
+      quote_date      TEXT    NOT NULL,
+      valid_until     TEXT    NOT NULL,
+      prepared_by     TEXT    NOT NULL DEFAULT '',
+      remark          TEXT    NOT NULL DEFAULT '',
+      freight_desc    TEXT    NOT NULL DEFAULT '',
+      freight_amount  REAL    NOT NULL DEFAULT 0,
+      other_desc      TEXT    NOT NULL DEFAULT '',
+      other_amount    REAL    NOT NULL DEFAULT 0,
+      fee_items       TEXT    NOT NULL DEFAULT '[]',
+      item_subtotal   REAL    NOT NULL DEFAULT 0,
+      total_amount    REAL    NOT NULL DEFAULT 0,
+      pdf_columns     TEXT    NOT NULL DEFAULT '[]',
+      created_at      TEXT    NOT NULL,
+      updated_at      TEXT    NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS quote_items (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      quote_id      INTEGER NOT NULL,
+      sort_order    INTEGER NOT NULL DEFAULT 0,
+      area          TEXT    NOT NULL DEFAULT '',
+      goods_id      INTEGER NOT NULL,
+      brand         TEXT    NOT NULL DEFAULT '',
+      model         TEXT    NOT NULL DEFAULT '',
+      specification TEXT    NOT NULL DEFAULT '',
+      spec_unit     TEXT    NOT NULL DEFAULT '',
+      unit          TEXT    NOT NULL DEFAULT '',
+      qty           REAL    NOT NULL DEFAULT 0,
+      unit_price    REAL    NOT NULL DEFAULT 0,
+      remark        TEXT    NOT NULL DEFAULT '',
+      amount        REAL    NOT NULL DEFAULT 0,
+      FOREIGN KEY (quote_id) REFERENCES quotes(id) ON DELETE CASCADE,
+      FOREIGN KEY (goods_id) REFERENCES goods(id)
     );
   
 `
@@ -186,10 +356,16 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'purchase_records', column: 'pay_method', definition: 'TEXT DEFAULT NULL' },
   { table: 'purchase_records', column: 'address', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'purchase_records', column: 'remark', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'suppliers', column: 'brands', definition: "TEXT NOT NULL DEFAULT '[]'" },
   { table: 'account_entries', column: 'entry_type', definition: "TEXT NOT NULL DEFAULT '费用'" },
   { table: 'account_entries', column: 'updated_at', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'account_entries', column: 'deposit_id', definition: 'INTEGER' },
+  { table: 'account_entries', column: 'sync_key', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'account_entries', column: 'debt_ledger_id', definition: 'INTEGER' },
+  { table: 'account_entries', column: 'settlement_deposit_id', definition: 'INTEGER' },
   { table: 'deposit_records', column: 'status', definition: "TEXT NOT NULL DEFAULT 'PENDING_DEDUCTION'" },
+  { table: 'deposit_records', column: 'origin', definition: "TEXT NOT NULL DEFAULT 'MANUAL'" },
+  { table: 'deposit_records', column: 'version', definition: 'INTEGER NOT NULL DEFAULT 1' },
   { table: 'deposit_records', column: 'deleted_at', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'todo_tasks', column: 'completed_at', definition: 'TEXT' },
   { table: 'todo_tasks', column: 'deleted_at', definition: "TEXT NOT NULL DEFAULT ''" },
@@ -200,11 +376,17 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'debt_ledgers', column: 'recipient_phone', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'debt_ledgers', column: 'status', definition: "TEXT NOT NULL DEFAULT 'ACTIVE'" },
   { table: 'debt_ledgers', column: 'remark', definition: "TEXT NOT NULL DEFAULT ''" },
-  { table: 'debt_transactions', column: 'balance', definition: 'REAL NOT NULL DEFAULT 0' },
+  { table: 'quotes', column: 'customer_remark', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'quotes', column: 'fee_items', definition: "TEXT NOT NULL DEFAULT '[]'" },
+  { table: 'quote_items', column: 'remark', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'debt_transactions', column: 'created_at', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'debt_transactions', column: 'deleted_at', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'debt_transactions', column: 'deposit_order_no', definition: 'TEXT DEFAULT NULL' },
+  { table: 'debt_transactions', column: 'deposit_id', definition: 'INTEGER' },
+  { table: 'debt_transactions', column: 'source_type', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'debt_transactions', column: 'source_key', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'goods', column: 'spec_unit', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'goods', column: 'brand', definition: "TEXT NOT NULL DEFAULT ''" },
 ]
 
 export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_datetime ON operation_logs(datetime);
@@ -214,6 +396,7 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE INDEX IF NOT EXISTS idx_suppliers_name ON suppliers(name);
     CREATE INDEX IF NOT EXISTS idx_suppliers_type ON suppliers(type);
     CREATE INDEX IF NOT EXISTS idx_goods_code ON goods(code);
+    CREATE INDEX IF NOT EXISTS idx_goods_brand ON goods(brand);
     CREATE INDEX IF NOT EXISTS idx_goods_spec ON goods(spec);
     CREATE INDEX IF NOT EXISTS idx_goods_supplier_id ON goods(supplier_id);
     CREATE INDEX IF NOT EXISTS idx_goods_id_desc ON goods(id DESC);
@@ -225,11 +408,22 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE INDEX IF NOT EXISTS idx_purchase_pay ON purchase_records(pay_status);
     CREATE INDEX IF NOT EXISTS idx_purchase_qty ON purchase_records(qty);
     CREATE INDEX IF NOT EXISTS idx_account_entries_date_id ON account_entries(date DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_account_entries_date_sort ON account_entries(date, sort_order, id);
     CREATE INDEX IF NOT EXISTS idx_account_entries_method ON account_entries(payment_method);
     CREATE INDEX IF NOT EXISTS idx_account_entries_direction ON account_entries(direction);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_account_entries_sync_key ON account_entries(sync_key) WHERE sync_key <> '';
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_account_entries_source_deposit ON account_entries(deposit_id) WHERE deposit_id IS NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_account_entries_settlement_deposit ON account_entries(settlement_deposit_id) WHERE settlement_deposit_id IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_deposit_records_order_no ON deposit_records(order_no);
     CREATE INDEX IF NOT EXISTS idx_deposit_records_date_id ON deposit_records(date DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_deposit_records_deleted_at ON deposit_records(deleted_at);
+    CREATE INDEX IF NOT EXISTS idx_deposit_records_origin ON deposit_records(origin);
+    CREATE INDEX IF NOT EXISTS idx_command_receipts_created_at ON command_receipts(created_at);
+    CREATE INDEX IF NOT EXISTS idx_data_change_events_changed_at ON data_change_events(changed_at);
+    CREATE INDEX IF NOT EXISTS idx_api_request_events_created_at ON api_request_events(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_api_request_events_outcome ON api_request_events(outcome, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_api_request_events_command_id ON api_request_events(command_id) WHERE command_id <> '';
+    CREATE INDEX IF NOT EXISTS idx_api_client_observations_version ON api_client_observations(client_version, last_seen_at DESC);
     CREATE INDEX IF NOT EXISTS idx_todo_tasks_status_sort ON todo_tasks(status, sort_order, id);
     CREATE INDEX IF NOT EXISTS idx_todo_tasks_priority ON todo_tasks(priority);
     CREATE INDEX IF NOT EXISTS idx_todo_tasks_due_date ON todo_tasks(due_date);
@@ -237,6 +431,7 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE INDEX IF NOT EXISTS idx_attendance_employees_deleted_at ON attendance_employees(deleted_at);
     CREATE INDEX IF NOT EXISTS idx_attendance_records_date ON attendance_records(date);
     CREATE INDEX IF NOT EXISTS idx_attendance_records_employee_date ON attendance_records(employee_id, date);
+    CREATE INDEX IF NOT EXISTS idx_attendance_salary_month_employee ON attendance_salary_configs(month, employee_id);
     CREATE INDEX IF NOT EXISTS idx_debt_customers_name ON debt_customers(name);
     CREATE INDEX IF NOT EXISTS idx_debt_ledgers_customer ON debt_ledgers(customer_id);
     CREATE INDEX IF NOT EXISTS idx_debt_ledgers_status ON debt_ledgers(status);
@@ -244,5 +439,13 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE INDEX IF NOT EXISTS idx_debt_transactions_date ON debt_transactions(date);
     CREATE INDEX IF NOT EXISTS idx_debt_transactions_deleted_at ON debt_transactions(deleted_at);
     CREATE INDEX IF NOT EXISTS idx_debt_transactions_deposit_order_no ON debt_transactions(deposit_order_no);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_transactions_deposit_id ON debt_transactions(deposit_id)
+      WHERE deposit_id IS NOT NULL AND COALESCE(deleted_at, '') = '';
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_transactions_source ON debt_transactions(source_type, source_key) WHERE source_type <> '' AND source_key <> '';
+    CREATE INDEX IF NOT EXISTS idx_quotes_quote_no ON quotes(quote_no);
+    CREATE INDEX IF NOT EXISTS idx_quotes_status_date ON quotes(status, quote_date DESC, id DESC);
+    DROP INDEX IF EXISTS idx_quotes_customer_id;
+    CREATE INDEX IF NOT EXISTS idx_quotes_customer_name ON quotes(customer_name);
+    CREATE INDEX IF NOT EXISTS idx_quote_items_quote_sort ON quote_items(quote_id, sort_order, id);
   
 `

@@ -1,0 +1,413 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-07-21T04:53:31.017Z",
+  "execution": {
+    "mode": "READ_ONLY_SOURCE_COPY",
+    "sourceDatabase": "I:\\Procurement Management\\procurement.db",
+    "sourceModified": false
+  },
+  "consistency": {
+    "duplicateSourceDeposits": 0,
+    "duplicateSettlementDeposits": 0,
+    "orphanSourceDeposits": 0,
+    "orphanSettlementDeposits": 0,
+    "deletedSourceDeposits": 0,
+    "deletedSettlementDeposits": 0,
+    "invalidSourceRelations": 0,
+    "invalidSourceValues": 0,
+    "invalidSettlementFields": 0,
+    "invalidSettlementRelations": 0,
+    "negativeSettlementAmounts": 0,
+    "invalidDepositRecords": 0,
+    "duplicateDebtDepositApplications": 0,
+    "orphanDebtTransactionDeposits": 0,
+    "crossModuleDepositApplications": 0,
+    "debtDepositStatusMismatches": 0,
+    "foreignKeyViolations": 0
+  },
+  "deterministicIssues": [],
+  "manualReview": {
+    "untraceableDeductedDeposits": [
+      {
+        "deposit": {
+          "id": 1,
+          "date": "2026-06-19",
+          "orderNo": "623",
+          "depositAmount": 200,
+          "paymentMethod": "微信",
+          "address": "云瑶玉陛陛川2-2-703",
+          "contact": "",
+          "contactPhone": "15826363204",
+          "remark": "",
+          "status": "DEDUCTED",
+          "origin": "ACCOUNT_ENTRY",
+          "version": 1,
+          "createdAt": "2026-06-19 10:04:56",
+          "updatedAt": "2026-06-21 13:51:38"
+        },
+        "sourceEntries": [
+          {
+            "id": 9572,
+            "sync_key": "legacy-account-entry-9572",
+            "date": "2026-06-19",
+            "entry_type": "定金",
+            "subject": "订单号：623，地址：云瑶玉陛陛川2-2-703",
+            "payment_method": "微信",
+            "amount_cents": 20000,
+            "remark": "联系电话：15826363204，"
+          }
+        ],
+        "settlementEntries": [],
+        "debtTransactions": [],
+        "legacyDebtCandidates": [],
+        "reviewReason": "没有账户结算流水或携带 deposit_id 的有效欠款交易；可能是人工修改状态，需要人工确认。",
+        "suggestedActions": [
+          "确认是否为允许的手工已抵扣状态",
+          "如非手工状态，查找原始凭证后再决定补关联或纠正状态"
+        ]
+      },
+      {
+        "deposit": {
+          "id": 2,
+          "date": "2026-06-19",
+          "orderNo": "612",
+          "depositAmount": 1000,
+          "paymentMethod": "农业银行",
+          "address": "鲁能星城外滩江澜6栋24-1",
+          "contact": "蒲老师",
+          "contactPhone": "15320856333",
+          "remark": "有返点",
+          "status": "DEDUCTED",
+          "origin": "ACCOUNT_ENTRY",
+          "version": 1,
+          "createdAt": "2026-06-19 10:06:41",
+          "updatedAt": "2026-06-25 17:00:29"
+        },
+        "sourceEntries": [
+          {
+            "id": 9575,
+            "sync_key": "legacy-account-entry-9575",
+            "date": "2026-06-19",
+            "entry_type": "定金",
+            "subject": "订单号：612，地址：鲁能星城外滩江澜6栋24-1",
+            "payment_method": "农业银行",
+            "amount_cents": 100000,
+            "remark": "联系人：蒲老师\n，联系电话：15320856333，\n有返点"
+          }
+        ],
+        "settlementEntries": [],
+        "debtTransactions": [],
+        "legacyDebtCandidates": [],
+        "reviewReason": "没有账户结算流水或携带 deposit_id 的有效欠款交易；可能是人工修改状态，需要人工确认。",
+        "suggestedActions": [
+          "确认是否为允许的手工已抵扣状态",
+          "如非手工状态，查找原始凭证后再决定补关联或纠正状态"
+        ]
+      },
+      {
+        "deposit": {
+          "id": 5,
+          "date": "2026-06-20",
+          "orderNo": "302",
+          "depositAmount": 500,
+          "paymentMethod": "农业银行",
+          "address": "鲁能星城10街区5栋2单元3-5",
+          "contact": "雷女士",
+          "contactPhone": "18623558096",
+          "remark": "",
+          "status": "DEDUCTED",
+          "origin": "ACCOUNT_ENTRY",
+          "version": 1,
+          "createdAt": "2026-06-20 14:15:23",
+          "updatedAt": "2026-06-23 09:58:27"
+        },
+        "sourceEntries": [
+          {
+            "id": 1744,
+            "sync_key": "legacy-account-entry-1744",
+            "date": "2026-06-20",
+            "entry_type": "定金",
+            "subject": "订单号：302，地址：鲁能星城10街区5栋2单元3-5",
+            "payment_method": "农业银行",
+            "amount_cents": 50000,
+            "remark": "联系人：雷女士\n，联系电话：18623558096，"
+          }
+        ],
+        "settlementEntries": [],
+        "debtTransactions": [],
+        "legacyDebtCandidates": [
+          {
+            "id": 70,
+            "ledger_id": 31,
+            "type": "PAYMENT",
+            "amount_cents": 50000,
+            "date": "2026-06-23",
+            "order_no": null,
+            "method": "农业银行",
+            "deposit_order_no": "302",
+            "source_type": "",
+            "source_key": "",
+            "remark": "定金抵扣：302",
+            "created_at": "2026-06-23 09:58:27"
+          }
+        ],
+        "reviewReason": "存在仅按定金订单号匹配的旧欠款交易，但缺少 deposit_id 权威关联，需要人工确认。",
+        "suggestedActions": [
+          "确认旧欠款交易是否实际使用该定金",
+          "确认后在受控迁移中补充权威关联，或保留为手工状态"
+        ]
+      },
+      {
+        "deposit": {
+          "id": 6,
+          "date": "2026-06-20",
+          "orderNo": "303",
+          "depositAmount": 550,
+          "paymentMethod": "农业银行",
+          "address": "桃李郡6栋2单元2-2",
+          "contact": "凌老师",
+          "contactPhone": "13996022616",
+          "remark": "",
+          "status": "DEDUCTED",
+          "origin": "ACCOUNT_ENTRY",
+          "version": 1,
+          "createdAt": "2026-06-20 16:18:40",
+          "updatedAt": "2026-07-02 10:42:49"
+        },
+        "sourceEntries": [
+          {
+            "id": 1746,
+            "sync_key": "legacy-account-entry-1746",
+            "date": "2026-06-20",
+            "entry_type": "定金",
+            "subject": "订单号：303，地址：桃李郡6栋2单元2-2",
+            "payment_method": "农业银行",
+            "amount_cents": 55000,
+            "remark": ""
+          }
+        ],
+        "settlementEntries": [],
+        "debtTransactions": [],
+        "legacyDebtCandidates": [],
+        "reviewReason": "没有账户结算流水或携带 deposit_id 的有效欠款交易；可能是人工修改状态，需要人工确认。",
+        "suggestedActions": [
+          "确认是否为允许的手工已抵扣状态",
+          "如非手工状态，查找原始凭证后再决定补关联或纠正状态"
+        ]
+      },
+      {
+        "deposit": {
+          "id": 11,
+          "date": "2026-06-23",
+          "orderNo": "657",
+          "depositAmount": 1380,
+          "paymentMethod": "农业银行",
+          "address": "博悦滨江",
+          "contact": "毛肚哥",
+          "contactPhone": "17749916826",
+          "remark": "自提",
+          "status": "DEDUCTED",
+          "origin": "ACCOUNT_ENTRY",
+          "version": 1,
+          "createdAt": "2026-06-23 17:14:53",
+          "updatedAt": "2026-06-28 16:11:00"
+        },
+        "sourceEntries": [
+          {
+            "id": 24073,
+            "sync_key": "legacy-account-entry-24073",
+            "date": "2026-06-23",
+            "entry_type": "定金",
+            "subject": "订单号：657，地址：博悦滨江",
+            "payment_method": "农业银行",
+            "amount_cents": 138000,
+            "remark": ""
+          }
+        ],
+        "settlementEntries": [],
+        "debtTransactions": [],
+        "legacyDebtCandidates": [],
+        "reviewReason": "没有账户结算流水或携带 deposit_id 的有效欠款交易；可能是人工修改状态，需要人工确认。",
+        "suggestedActions": [
+          "确认是否为允许的手工已抵扣状态",
+          "如非手工状态，查找原始凭证后再决定补关联或纠正状态"
+        ]
+      },
+      {
+        "deposit": {
+          "id": 18,
+          "date": "2026-06-27",
+          "orderNo": "667",
+          "depositAmount": 720,
+          "paymentMethod": "农业银行",
+          "address": "江山樾5期北6幢4单元101",
+          "contact": "郑路",
+          "contactPhone": "15002350384",
+          "remark": "",
+          "status": "DEDUCTED",
+          "origin": "ACCOUNT_ENTRY",
+          "version": 1,
+          "createdAt": "2026-06-27 17:28:18",
+          "updatedAt": "2026-07-02 10:43:06"
+        },
+        "sourceEntries": [
+          {
+            "id": 13672,
+            "sync_key": "legacy-account-entry-13672",
+            "date": "2026-06-27",
+            "entry_type": "定金",
+            "subject": "订单号：667，地址：江山樾5期北6幢4单元101",
+            "payment_method": "农业银行",
+            "amount_cents": 72000,
+            "remark": ""
+          }
+        ],
+        "settlementEntries": [],
+        "debtTransactions": [],
+        "legacyDebtCandidates": [],
+        "reviewReason": "没有账户结算流水或携带 deposit_id 的有效欠款交易；可能是人工修改状态，需要人工确认。",
+        "suggestedActions": [
+          "确认是否为允许的手工已抵扣状态",
+          "如非手工状态，查找原始凭证后再决定补关联或纠正状态"
+        ]
+      },
+      {
+        "deposit": {
+          "id": 20,
+          "date": "2026-06-28",
+          "orderNo": "313",
+          "depositAmount": 1370,
+          "paymentMethod": "农业银行",
+          "address": "腾芳大道1号负21号",
+          "contact": "王老师",
+          "contactPhone": "13658206592",
+          "remark": "",
+          "status": "DEDUCTED",
+          "origin": "ACCOUNT_ENTRY",
+          "version": 1,
+          "createdAt": "2026-06-28 16:44:40",
+          "updatedAt": "2026-07-02 10:43:14"
+        },
+        "sourceEntries": [
+          {
+            "id": 20459,
+            "sync_key": "legacy-account-entry-20459",
+            "date": "2026-06-28",
+            "entry_type": "定金",
+            "subject": "订单号：313，地址：腾芳大道1号负21号",
+            "payment_method": "农业银行",
+            "amount_cents": 137000,
+            "remark": ""
+          }
+        ],
+        "settlementEntries": [],
+        "debtTransactions": [],
+        "legacyDebtCandidates": [],
+        "reviewReason": "没有账户结算流水或携带 deposit_id 的有效欠款交易；可能是人工修改状态，需要人工确认。",
+        "suggestedActions": [
+          "确认是否为允许的手工已抵扣状态",
+          "如非手工状态，查找原始凭证后再决定补关联或纠正状态"
+        ]
+      },
+      {
+        "deposit": {
+          "id": 21,
+          "date": "2026-06-28",
+          "orderNo": "2222",
+          "depositAmount": 150,
+          "paymentMethod": "农业银行",
+          "address": "",
+          "contact": "",
+          "contactPhone": "",
+          "remark": "",
+          "status": "DEDUCTED",
+          "origin": "ACCOUNT_ENTRY",
+          "version": 1,
+          "createdAt": "2026-06-29 08:05:28",
+          "updatedAt": "2026-07-02 10:43:19"
+        },
+        "sourceEntries": [
+          {
+            "id": 20460,
+            "sync_key": "legacy-account-entry-20460",
+            "date": "2026-06-28",
+            "entry_type": "定金",
+            "subject": "订单号：2222",
+            "payment_method": "农业银行",
+            "amount_cents": 15000,
+            "remark": ""
+          }
+        ],
+        "settlementEntries": [],
+        "debtTransactions": [],
+        "legacyDebtCandidates": [],
+        "reviewReason": "没有账户结算流水或携带 deposit_id 的有效欠款交易；可能是人工修改状态，需要人工确认。",
+        "suggestedActions": [
+          "确认是否为允许的手工已抵扣状态",
+          "如非手工状态，查找原始凭证后再决定补关联或纠正状态"
+        ]
+      },
+      {
+        "deposit": {
+          "id": 29,
+          "date": "2026-07-01",
+          "orderNo": "566",
+          "depositAmount": 306,
+          "paymentMethod": "农业银行",
+          "address": "13883082397",
+          "contact": "零售",
+          "contactPhone": "13883082397",
+          "remark": "",
+          "status": "DEDUCTED",
+          "origin": "MANUAL",
+          "version": 1,
+          "createdAt": "2026-07-01 14:36:35",
+          "updatedAt": "2026-07-02 10:42:09"
+        },
+        "sourceEntries": [],
+        "settlementEntries": [],
+        "debtTransactions": [],
+        "legacyDebtCandidates": [],
+        "reviewReason": "没有账户结算流水或携带 deposit_id 的有效欠款交易；可能是人工修改状态，需要人工确认。",
+        "suggestedActions": [
+          "确认是否为允许的手工已抵扣状态",
+          "如非手工状态，查找原始凭证后再决定补关联或纠正状态"
+        ]
+      }
+    ]
+  },
+  "summary": {
+    "deterministicIssueCount": 0,
+    "untraceableDeductedDepositCount": 9,
+    "manualReviewBreakdown": {
+      "withLegacyDebtCandidates": 1,
+      "withoutLegacyDebtCandidates": 8
+    },
+    "deductedDepositTraceability": {
+      "total": 20,
+      "accountSettlement": 7,
+      "debtTransaction": 4,
+      "crossModule": 0,
+      "untraceable": 9
+    },
+    "constraintMigrationStatus": "DATA_READY_REVIEW_REQUIRED"
+  },
+  "migrationExecution": {
+    "migration": "ACCOUNT_MONEY_TO_INTEGER_CENTS",
+    "status": "SUCCESS",
+    "fromSchemaVersion": 20260722,
+    "toSchemaVersion": 20260723,
+    "startedAt": "2026-07-21 12:53:30",
+    "completedAt": "2026-07-21 12:53:31",
+    "rolledBack": false,
+    "sourceDatabase": "I:\\Procurement Management\\.tmp\\procurement-account-audit-NdVtYN\\audit-copy.db",
+    "backupPath": "I:\\Procurement Management\\.tmp\\procurement-account-audit-NdVtYN\\backups\\procurement-migration-v20260722-20260721-125330.db",
+    "convertedRows": {
+      "accountEntries": 400,
+      "depositRecords": 46,
+      "debtTransactions": 156
+    },
+    "adjustments": [],
+    "foreignKeyViolations": []
+  }
+}

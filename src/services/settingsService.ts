@@ -1,4 +1,21 @@
 import { apiDelete, apiGet, apiPost, apiPut } from './api'
+import type { QuoteCompanyInfo } from '../types'
+
+export const defaultQuoteCompanyInfo: QuoteCompanyInfo = {
+  name: '1+1 瓷砖仓库集合店',
+  contact: '专注中高端广东砖 · 023-6720 6253（AM 8:30 – PM 17:30）',
+  address: '重庆市渝北区云枣路 1 号（导航：云枣路 1 号）',
+  footerContact: '唐晨，专注中高端广东砖 · 023-6720 6253（AM 8:30 – PM 17:30）',
+}
+
+export async function getQuoteCompanyInfo(): Promise<QuoteCompanyInfo> {
+  try { return await apiGet<QuoteCompanyInfo>('/api/settings/quote-company-info') }
+  catch { return { ...defaultQuoteCompanyInfo } }
+}
+
+export async function setQuoteCompanyInfo(companyInfo: QuoteCompanyInfo): Promise<QuoteCompanyInfo> {
+  return apiPut<QuoteCompanyInfo>('/api/settings/quote-company-info', companyInfo)
+}
 
 export async function getPaymentMethods(): Promise<string[]> {
   try { return await apiGet<string[]>('/api/settings/payment-methods') }

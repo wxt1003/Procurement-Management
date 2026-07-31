@@ -1,0 +1,57 @@
+import { build } from 'esbuild'
+import electronPath from 'electron'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+
+const tempRoot = path.resolve('.tmp')
+await mkdir(tempRoot, { recursive: true })
+const buildDir = await mkdtemp(path.join(tempRoot, 'procurement-account-tests-'))
+const tests = [
+  'backend/account-consistency.test.ts',
+  'backend/account-consistency-audit.test.ts',
+  'backend/account-api.test.ts',
+  'backend/account-concurrency-api.test.ts',
+  'backend/account-row-api.test.ts',
+  'src/services/dataSync.test.ts',
+  'src/utils/asyncCoordination.test.ts',
+  'src/utils/accountRowPersistence.test.ts',
+  'src/utils/accountRecoveryDraft.test.ts',
+  'src/styles/accountWorkspaceStyles.test.ts',
+  'src/domain/accountPresentation.test.ts',
+  'src/utils/money.test.ts',
+]
+
+try {
+  for (const [index, entry] of tests.entries()) {
+    const outputFile = path.join(buildDir, `account-test-${index}.cjs`)
+    await build({
+      entryPoints: [path.resolve(entry)],
+      outfile: outputFile,
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      target: 'node20',
+      external: ['better-sqlite3'],
+      define: { 'import.meta.env.VITE_API_BASE_URL': '""' },
+      logLevel: 'silent',
+    })
+
+    const exitCode = await new Promise((resolve, reject) => {
+      const child = spawn(electronPath, [outputFile], {
+        cwd: process.cwd(),
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+        stdio: 'inherit',
+        windowsHide: true,
+      })
+      child.once('error', reject)
+      child.once('exit', code => resolve(code ?? 1))
+    })
+    if (exitCode !== 0) {
+      process.exitCode = exitCode
+      break
+    }
+  }
+} finally {
+  await rm(buildDir, { recursive: true, force: true })
+}

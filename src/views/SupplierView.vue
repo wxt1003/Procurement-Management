@@ -13,6 +13,7 @@ import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { useCrudModal } from '../composables/useCrudModal'
 import { usePagedList } from '../composables/usePagedList'
+import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { downloadExcel as downloadExcelFile, readDelimitedRows } from '../utils/excel'
 import { supplierTypeClass, supplierTypeLabel, SUPPLIER_LABEL_TO_TYPE } from '../domain/labels'
 import type { Supplier, SupplierFilters, CreateSupplierDto } from '../types'
@@ -79,9 +80,9 @@ function typeTone(type: string) {
   return 'neutral'
 }
 
-async function load() {
+async function load(silent = false) {
   const [, catalog] = await Promise.all([
-    reloadSuppliers(),
+    reloadSuppliers({ silent }),
     getSuppliers(),
   ])
   allSuppliers.value = catalog
@@ -129,9 +130,9 @@ function remove(supplier: Supplier) {
 function downloadExcel(rows: Supplier[]) {
   downloadExcelFile({
     filename: `suppliers-${new Date().toISOString().slice(0, 10)}.xls`,
-    headers: ['供应商名称', '类型', '地址', '电话', '备注'],
+    headers: ['供应商名称', '类型', '品牌', '地址', '电话', '备注'],
     rows,
-    mapRow: row => [row.name, typeLabel(row.type), row.address, row.phone, row.remark],
+    mapRow: row => [row.name, typeLabel(row.type), row.brands.join('、'), row.address, row.phone, row.remark],
   })
 }
 
@@ -171,6 +172,7 @@ async function importFile() {
         type: header.findIndex(h => /类型|type/i.test(h)),
         address: header.findIndex(h => /地址|address/i.test(h)),
         phone: header.findIndex(h => /电话|phone|tel/i.test(h)),
+        brands: header.findIndex(h => /品牌|brands?/i.test(h)),
         remark: header.findIndex(h => /备注|remark/i.test(h)),
       }
       if (colMap.name < 0) {
@@ -192,6 +194,7 @@ async function importFile() {
           type: SUPPLIER_LABEL_TO_TYPE[rawType] ?? (rawType || '生产厂家'),
           address: colMap.address >= 0 ? (cols[colMap.address] || '') : '',
           phone: colMap.phone >= 0 ? (cols[colMap.phone] || '') : '',
+          brands: colMap.brands >= 0 ? (cols[colMap.brands] || '').split(/[、,，]/).map(item => item.trim()).filter(Boolean) : [],
           remark: colMap.remark >= 0 ? (cols[colMap.remark] || '') : '',
         }
         try {
@@ -217,6 +220,10 @@ async function importFile() {
 onMounted(async () => {
   await Promise.all([load(), loadTypes()])
 })
+
+useDataSyncRefresh(['suppliers', 'goods'], async () => {
+  await Promise.all([load(true), loadTypes()])
+})
 </script>
 
 <template>
@@ -231,7 +238,7 @@ onMounted(async () => {
 
     <div class="supplier-toolbar-row">
       <section class="supplier-filter-card">
-        <SearchBox v-model="filters.name" placeholder="按供应商名称搜索..." @search="applyFilters" />
+        <SearchBox v-model="filters.name" placeholder="按供应商名称或品牌搜索..." @search="applyFilters" />
         <Select v-model="filters.type" :options="typeOptions" option-label="label" option-value="value"
                 placeholder="全部类型" class="type-filter" @change="applyFilters" />
         <div class="filter-actions">
@@ -296,6 +303,7 @@ onMounted(async () => {
             <div class="supplier-details">
               <span :class="{ muted: !supplier.phone }"><i class="ti ti-phone"></i>{{ supplier.phone || '未填写电话' }}</span>
               <span :class="{ muted: !supplier.address }"><i class="ti ti-map-pin"></i>{{ supplier.address || '未填写地址' }}</span>
+              <span class="supplier-brand-summary" :class="{ muted: !supplier.brands.length }" :title="supplier.brands.join('、')"><i class="ti ti-tags"></i>{{ supplier.brands.length ? supplier.brands.join('、') : '未维护品牌' }}</span>
               <span class="supplier-remark" :class="{ muted: !supplier.remark }"><i class="ti ti-info-circle"></i>{{ supplier.remark || '暂无备注' }}</span>
             </div>
             <div class="supplier-goods-count">
@@ -375,6 +383,7 @@ onMounted(async () => {
 .supplier-details span { min-width: 0; display: flex; align-items: center; gap: 5px; overflow: hidden; color: #526177; font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 11.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .supplier-details i { flex-shrink: 0; color: #7c8ca3; font-size: 13px; }
 .supplier-details span:first-child { grid-column: 1 / -1; }
+.supplier-details .supplier-brand-summary { grid-column: 1 / -1; }
 .supplier-details .muted { color: #94a3b8; font-weight: 500; }
 .supplier-goods-count { position: absolute; right: 13px; bottom: 12px; width: 58px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; padding-left: 9px; border-left: 1px solid var(--pm-color-border); }
 .supplier-goods-count strong { color: var(--pm-color-primary); font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 22px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; -webkit-text-stroke: .35px currentColor; }

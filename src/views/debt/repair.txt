@@ -1,0 +1,47 @@
+现状（src/views/debt/LedgerView.vue，2266 行）
+
+  ┌────────────────┬──────────┬──────┐
+  │      区块      │   行数   │ 占比 │
+  ├────────────────┼──────────┼──────┤
+  │ <script setup> │ 1–532    │ 23%  │
+  ├────────────────┼──────────┼──────┤
+  │ <template>     │ 534–861  │ 15%  │
+  ├────────────────┼──────────┼──────┤
+  │ <style scoped> │ 863–2266 │ 62%  │
+  └────────────────┴──────────┴──────┘
+
+  CSS 里的实测问题：
+  - 68 条规则完全是死代码，占 285 行 —— 选择器里的 class 在 template 中根本不存在。整片遗留块：.ip-header/.ip-info*/.ip-
+  total*/.ip-stats/.ip-stat-*（旧版详情面板）、.contact-tag/.contact-person/.contact-phone、.ip-sidebar-profile、.profil
+  e-contact-chip、.profile-remark-card、.ip-timeline-header、.cust-avatar、.ledger-action-bar。
+  - 70 个选择器重复定义，因为样式叠了三代：原始块 → WORKSPACE OVERRIDES → RIGHT DETAIL PANEL — COMPACT OVERVIEW。例如
+  .ledger-workspace .ip-body（1764、2174）、.ledger-workspace
+  .ip-tx（1797、2189）、.tx-content（1830、2192）、.profile-balance-card（1575、2095）、.ledger-page-actions
+  :deep(.p-button)（883、1147，两处值还不一样）。改一个样式得先考古三遍，这是当前最大的维护成本。
+
+  script 里的确定性问题
+
+  - copyLedgerText（490–514）把 src/utils/clipboard.ts 里已有的 copyTextToClipboard 整段抄了一遍 —— 现成的 util 只有
+  usePurchaseCopyExport.ts 在用。
+  - 定金选择器逻辑（264–328，normalizeText / depositMatchScore / matchedDepositRows / openDepositPicker /
+  applyDeposit）约 65 行，属于 LedgerDepositPickerDialog 的职责，现在漏在 view 里；normalizeText 也是重复实现。
+  - 打印导出（452–489 + debtSummaryRows/Total/TxCount）约 55 行，属于 LedgerPrintSheets 的配套逻辑。
+  - 筛选排序（39–92）、流水 CRUD 编排（208–431）各成一块，边界清晰。
+
+  建议的拆分顺序（按性价比）
+
+  P0｜纯删除，零行为风险，约 -300 行
+  1. 删掉 68 条死规则。
+  2. 三代重复选择器合并成一处终值。
+  3. copyLedgerText 改用 utils/clipboard.ts，只保留 toast 包装。
+
+  P1｜script 抽 composable，view 降到 ~250 行
+  - useLedgerDepositPicker.ts（含 normalizeText 提到 utils/text.ts）
+  - useLedgerPrint.ts
+  - useLedgerFilters.ts
+
+  P2｜template 抽组件（可选）
+  - LedgerListCard.vue（615–673，左侧卡片）
+  - LedgerDetailPane.vue（679–823，右侧详情，顺带把它自己的 CSS 带走）
+
+  拆完 view 大约 300–400 行，CSS 各自跟着组件走。

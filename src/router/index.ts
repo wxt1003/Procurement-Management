@@ -7,6 +7,8 @@ import LogView from '../views/LogView.vue'
 import SettingsView from '../views/SettingsView.vue'
 import TodoView from '../views/TodoView.vue'
 import AttendanceView from '../views/AttendanceView.vue'
+import QuoteView from '../views/QuoteView.vue'
+import QuoteEditorView from '../views/QuoteEditorView.vue'
 import DebtLedgerView from '../views/debt/LedgerView.vue'
 import DebtCustomerView from '../views/debt/CustomerView.vue'
 import DebtCustomerLedgersView from '../views/debt/CustomerLedgersView.vue'
@@ -45,6 +47,21 @@ const routes = [
     meta: { title: '商品管理', navKey: 'goods', keepAlive: true },
   },
   {
+    path: '/quote',
+    component: QuoteView,
+    meta: { title: '客户报价', navKey: 'quote', keepAlive: true },
+  },
+  {
+    path: '/quote/new',
+    component: QuoteEditorView,
+    meta: { title: '新建报价单', navKey: 'quote' },
+  },
+  {
+    path: '/quote/:id/edit',
+    component: QuoteEditorView,
+    meta: { title: '编辑报价单', navKey: 'quote' },
+  },
+  {
     path: '/debt/ledger',
     component: DebtLedgerView,
     meta: { title: '地址账本', navKey: 'debt-ledger' },
@@ -52,7 +69,7 @@ const routes = [
   {
     path: '/debt/customer',
     component: DebtCustomerView,
-    meta: { title: '客户档案', navKey: 'debt-customer' },
+    meta: { title: '客户档案', navKey: 'debt-customer', keepAlive: true },
   },
   {
     path: '/debt/customer/:id',

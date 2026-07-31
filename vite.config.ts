@@ -20,6 +20,21 @@ export default defineConfig({
           },
         },
       },
+      preload: {
+        input: 'electron/preload.ts',
+        vite: {
+          build: {
+            rollupOptions: {
+              output: {
+                // package.json 是 "type": "module"，而 preload 必须编译成 CommonJS
+                // （sandbox 下不支持 import）。用 .cjs 后缀避免 Electron 按 ESM 解析。
+                entryFileNames: '[name].cjs',
+                chunkFileNames: '[name].cjs',
+              },
+            },
+          },
+        },
+      },
     }),
   ],
 })

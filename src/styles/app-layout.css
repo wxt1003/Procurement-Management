@@ -55,5 +55,5 @@
   flex-direction: column;
   overflow: hidden;
   min-width: 0;
-  background: #F8F9FC;
+  background: var(--pm-color-page);
 }

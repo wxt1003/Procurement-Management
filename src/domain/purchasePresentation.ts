@@ -1,0 +1,102 @@
+import type { PurchaseRecord, QtyDirection, StockStatus } from '../types'
+
+export type PurchaseFilterState = {
+  dateFrom: Date | null
+  dateTo: Date | null
+  search: string
+  stockStatus: StockStatus | null
+  payStatus: 0 | 1 | null
+  supplierId: number | null
+  qtyDirection: QtyDirection | null
+}
+
+export type PurchaseEntryForm = {
+  date: Date
+  code: string
+  goodsId: number | null
+  spec: string
+  specUnit: string
+  unit: string
+  supplierName: string
+  supplierId: number | null
+  qty: number | null
+  price: number | null
+  address: string
+  remark: string
+}
+
+export const PURCHASE_STOCK_LABELS = ['未入库', '已入库', '已打单'] as const
+
+export const PURCHASE_STOCK_OPTIONS = [
+  { label: '未入库', value: 0 as StockStatus },
+  { label: '已入库', value: 1 as StockStatus },
+  { label: '已打单', value: 2 as StockStatus },
+]
+
+export const PURCHASE_PAY_OPTIONS = [
+  { label: '未付款', value: 0 as const },
+  { label: '已付款', value: 1 as const },
+]
+
+export const PURCHASE_QTY_OPTIONS = [
+  { label: '显示进货（数量 > 0）', value: 'in' as QtyDirection },
+  { label: '显示退货（数量 < 0）', value: 'out' as QtyDirection },
+]
+
+const SUPPLIER_TYPE_LABELS: Record<string, string> = {
+  manufacturer: '生产厂家',
+  agent: '代理商',
+  distributor: '经销商',
+}
+
+const SUPPLIER_TYPE_COLORS = [
+  { background: '#e0f2fe', color: '#0369a1' },
+  { background: '#fef3c7', color: '#b45309' },
+  { background: '#d1fae5', color: '#047857' },
+  { background: '#fce7f3', color: '#be185d' },
+  { background: '#ede9fe', color: '#6d28d9' },
+  { background: '#ccfbf1', color: '#0f766e' },
+  { background: '#fee2e2', color: '#b91c1c' },
+  { background: '#e0e7ff', color: '#4338ca' },
+  { background: '#ecfccb', color: '#4d7c0f' },
+  { background: '#ffedd5', color: '#c2410c' },
+]
+
+export function supplierTypeLabel(type?: string | null) {
+  return SUPPLIER_TYPE_LABELS[type ?? ''] ?? type ?? ''
+}
+
+export function supplierTypeStyle(type?: string | null) {
+  const normalized = supplierTypeLabel(type).trim()
+  if (!normalized) return { background: '#e2e8f0', color: '#64748b' }
+
+  let hash = 0
+  for (const char of normalized) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return SUPPLIER_TYPE_COLORS[hash % SUPPLIER_TYPE_COLORS.length]
+}
+
+export function formatPurchaseSpec(spec: string, specUnit?: string | null) {
+  const cleanSpec = String(spec ?? '').trim()
+  const cleanUnit = String(specUnit ?? '').trim()
+  if (!cleanSpec || !cleanUnit) return cleanSpec
+  const escapedUnit = cleanUnit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (new RegExp(`\\d+(?:\\.\\d+)?\\s*${escapedUnit}\\b`, 'i').test(cleanSpec)) return cleanSpec
+  return cleanSpec.replace(/\\d+(?:\.\\d+)?/g, value => `${value}${cleanUnit}`)
+}
+
+export function formatSignedNumber(value: number, digits = 0) {
+  const numberValue = Number(value || 0)
+  const formatted = Math.abs(numberValue).toFixed(digits)
+  return numberValue < 0 ? `(${formatted})` : formatted
+}
+
+export function isPurchaseRecordEditable(record: PurchaseRecord) {
+  return record.stockStatus === 0 && record.payStatus === 0
+}
+
+export function purchaseRecordLockReason(record: PurchaseRecord) {
+  const parts: string[] = []
+  if (record.stockStatus !== 0) parts.push(PURCHASE_STOCK_LABELS[record.stockStatus] ?? '已入库')
+  if (record.payStatus === 1) parts.push('已付款')
+  return parts.join('、')
+}

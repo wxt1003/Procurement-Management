@@ -1,0 +1,398 @@
+### 当前状态（2026-07-21，M2 完成）
+
+M0-M2 已完成：新增定金 structuredClone 回归、R1-R8 规则确认、历史核验安全网、账户/定金/欠款金额整数分迁移和剩余数据库约束均已落地并通过验证。
+
+当前剩余工作集中在 M3-M5：关键 UI/双客户端验收与上线观测、阶段三行级流水保存、阶段四页面拆分与统一细节收口。真实 `procurement.db` 尚未被本轮工具直接迁移；首次以新版本应用打开时会自动备份后执行迁移。
+
+最新固定证据：
+
+- `reports/account-consistency-audit-m2-preflight-2026-07-21.json`
+- `reports/account-consistency-audit-m2-preflight-2026-07-21.md`
+- 真实数据库副本转换 400 条账户流水、46 条定金、156 条欠款交易，舍入调整 0 项。
+- 17 项确定性一致性检查全部为 0；9 条不确定历史记录继续保留人工核验，不自动修改。
+- `npm.cmd test` 六组通过，`npx.cmd vue-tsc --noEmit` 通过，`npm.cmd run build` 通过。
+
+### 早期差距清单（历史基线，保留用于追踪）
+
+阶段一的 P0 原子事务和前端止血基本完成，但还不能按文档宣布全部验收。剩余工作主要集中在阶段二后半、阶段三、阶段四
+  和完整验收测试。
+
+  ### 明确未完成
+
+  1. 金额整数分改造
+
+  数据库金额字段仍是 REAL，前后端也还有 0.005 浮点容差判断，尚未达到统一使用整数“分”的验收标准。
+
+  证据：/F:/source/Procurement Management/backend/schema.ts:105、/F:/source/Procurement Management/backend/db.ts:2142
+
+  2. 阶段三：行级流水保存
+
+  目前仍然按日期删除全部流水后重新插入：
+
+  DELETE FROM account_entries WHERE date = ?
+
+  尚未实现：
+
+  - PATCH /api/account-entries/:syncKey
+  - 行级删除和排序接口
+  - account_entries.version
+  - account_entries.sort_order
+  - 行级乐观锁
+
+  证据：/F:/source/Procurement Management/backend/db.ts:1768、/F:/source/Procurement Management/账户流水与定金一致性问题
+  及修复方案.md:568
+
+  3. 阶段四：页面拆分
+
+  AccountView.vue 仍有六千多行，文档列出的表格、定金、结算、编辑会话等组件和 composable 基本没有拆出来。
+
+  证据：/F:/source/Procurement Management/src/views/AccountView.vue:1、/F:/source/Procurement Management/账户流水与定金
+  一致性问题及修复方案.md:575
+
+  4. 上线观测能力
+
+  以下内容尚未实现：
+
+  - 一致性指标或监控接口
+  - 命令执行日志
+  - 冲突日志
+  - 事务失败尝试的独立日志
+  - 客户端版本分布记录
+
+  现在 command_receipts 只用于幂等回执；服务端只记录客户端地址和时间，没有记录客户端版本。
+
+  证据：/F:/source/Procurement Management/backend/server.ts:790、/F:/source/Procurement Management/backend/db.ts:1805
+
+  5. 历史数据人工核验和迁移报告
+
+  审计脚本目前只输出每类异常的数量，尚未输出：
+
+  - “已抵扣但没有可追溯流水”的详细人工核验清单
+  - 受影响记录 ID
+  - 修复前后状态
+  - 迁移成功/失败及回滚日志
+  - 金额转换异常清单
+
+  所以“现有审计指标为 0”不等于历史状态已经全部人工确认。
+
+  证据：/F:/source/Procurement Management/backend/db.ts:232、/F:/source/Procurement Management/backend/account-
+  consistency-audit.ts:16
+
+  ### 部分完成
+
+  6. 数据同步精细化
+
+  已经有序号、断线补发、受影响日期和实体 ID，但仍有两个缺口：
+
+  - 主题仍是宽泛的 account/deposits/debt-ledgers，没有真正使用 account-day:{date}。
+  - 数据变更事件在业务事务提交后单独写入；如果业务已提交但事件写入失败，其他在线客户端可能暂时收不到通知。
+
+  证据：/F:/source/Procurement Management/backend/server.ts:875、/F:/source/Procurement Management/backend/server.ts:916
+
+  7. 数据库约束没有全部完成
+
+  已经完成 account_entries 的外键、CHECK 和部分唯一索引，但：
+
+  - deposit_records 缺少状态、来源、版本和金额等 CHECK。
+  - 旧数据库的 debt_transactions.deposit_id 是通过 ALTER TABLE 加入的，没有重建旧表来补外键。
+  - 金额字段仍是 REAL。
+
+  8. 自动化验收覆盖不完整
+
+  目前有四组后端/API/纯函数测试，但没有 Vue 组件或浏览器级测试。文档中的这些场景还没有被真实 UI 自动化覆盖：
+
+  - 弹窗停留超过自动保存时间
+  - 弹窗打开后切换窗口
+  - 慢网、断网和响应丢失
+  - 保存中切换日期或退出路由
+  - 分组折叠后的展开和高亮
+  - 两个真实客户端同时提交
+  - 定金弹窗取消不产生任何数据库记录
+  - “欠款入账”流水创建、修改、删除的完整跨表事务
+
+  现有测试入口：/F:/source/Procurement Management/scripts/run-account-consistency-tests.mjs:8
+
+  ### 尚未正式确认的业务规则
+
+  代码目前已经采用了一组默认行为，但项目组还没有在文档中正式确认：
+
+  - 定金按整笔抵扣，不允许分次抵扣。
+  - 相同订单号允许多笔定金。
+  - “已退款”不会自动产生负数资金流水。
+  - 允许手工把定金标为已抵扣或已退款。
+  - 修改定金日期时直接移动原流水。
+  - 已归档欠款地址禁止修改或撤销关联流水。
+  - 多客户端冲突采用“保留草稿或备份后重新加载”，不提供逐字段合并。
+  - 定金备注是否双向同步仍未确定。
+
+  证据：/F:/source/Procurement Management/账户流水与定金一致性问题及修复方案.md:648
+
+  建议剩余工作顺序是：先确认业务规则并补历史人工清单，再完成整数分和约束迁移，然后补齐 UI/双客户端验收测试与同步观测，最
+  后实施阶段三和阶段四。当前可以认为原始 Bug 的核心跨表原子性已经修复，但阶段二及正式上线验收还没有完全结束。
+
+
+  ### 2026-07-21 检查点：新增定金 structuredClone 回归已修复
+
+  现象：从账户流水表格新增定金时提示：
+
+  Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.
+
+  根因：流水行及其 linkedDeposit 草稿是 Vue 响应式 Proxy。保存队列构建不可变请求快照时，AccountView.vue 的 cloneValue()
+  优先对 Proxy 直接调用 structuredClone()，浏览器因此在请求提交前抛出 DataCloneError。
+
+  修复：
+
+  - 在 src/utils/asyncCoordination.ts 新增 cloneJsonSnapshot()。
+  - 通过 JSON/API 边界移除 Vue Proxy，并生成与页面状态隔离的不可变快照。
+  - AccountView.vue 的 cloneValue() 改为统一调用 cloneJsonSnapshot()。
+  - asyncCoordination.test.ts 增加嵌套 Proxy 回归用例，并验证源对象后续修改不会污染已捕获快照。
+
+  验证：
+
+  - npm.cmd test：通过，四组账户一致性/API/同步/保存队列测试全部通过。
+  - npx.cmd vue-tsc --noEmit：通过。
+  - npx.cmd vite build：通过；仅保留项目原有的大 chunk 警告。
+
+  长期任务计划已写入：账户流水与定金一致性修复任务计划.md。
+  下一里程碑为 M1：正式确认业务规则并补齐历史人工核验明细；规则确认前只做只读审计，不修改不确定历史数据。
+
+
+  ### 2026-07-21 检查点：M1 历史核验安全网工程部分完成
+
+  已完成：
+
+  - 新增 backend/account-consistency-report.ts。
+  - 15 项确定性一致性检查现在可输出流水 ID、syncKey、定金 ID、欠款交易 ID 和原始 SQL 证据。
+  - 新增“已抵扣但无权威抵扣关联”人工核验清单，区分正式 account_entries.settlement_deposit_id、正式
+    debt_transactions.deposit_id 和仅按订单号匹配的旧欠款候选。
+  - 审计输出 JSON 和 Markdown 两种格式。
+  - 审计继续复制源数据库并在临时副本上执行，源数据库不写入。
+  - 确定性问题返回退出码 2；只有人工核验项时退出码为 0，并标记 DATA_READY_REVIEW_REQUIRED。
+  - 新增 backend/account-consistency-audit.test.ts，并加入统一 npm test 入口。
+  - 新增 账户流水与定金业务规则决策记录.md，列出 R1-R8 的推荐规则和替代方案影响。
+
+  固定审计基线：
+
+  - reports/account-consistency-audit-m1-baseline-2026-07-21.json
+  - reports/account-consistency-audit-m1-baseline-2026-07-21.md
+  - 15 项确定性问题全部为 0。
+  - 已抵扣定金总数 20：账户结算权威关联 7、欠款交易权威关联 4、跨模块重复 0、无权威关联 9。
+  - 9 条人工核验记录中，1 条存在仅按订单号匹配的旧欠款候选，8 条没有抵扣候选证据。
+  - 旧文档中的“5 条旧欠款关联”应理解为 4 条 deposit_id 权威关联加 1 条订单号候选，不能把候选自动回填。
+
+  验证：
+
+  - npm.cmd test：通过，共五组测试。
+  - npx.cmd vue-tsc --noEmit：通过。
+  - npm.cmd run audit:account-consistency -- procurement.db reports/account-consistency-audit-m1-baseline-2026-07-21.json：通过，退出码 0。
+
+  当时状态：M1 工程部分完成，但尚未正式验收。R1-R8 业务规则仍待项目负责人确认；确认前不进入 M2 的限制性约束迁移，
+  不修改 9 条人工核验历史记录。
+
+
+  ### 2026-07-21 检查点：M2 金额整数分与剩余数据库约束完成
+
+  业务规则：
+
+  - `账户流水与定金业务规则决策记录.md` 已更新为 R1-R8 全部确认。
+  - R1 确认整笔抵扣；R2 订单号允许重复并以定金 ID/客户地址区分；R3 退款状态不自动生成负数流水；R4-R8 按记录中的正式规则执行。
+  - 9 条无法权威追溯的历史“已抵扣”定金继续进入人工清单，没有自动补关联或改状态。
+
+  数据库和金额：
+
+  - 数据库版本由 `20260722` 提升到 `20260723`。
+  - `account_entries` 的开单、抵扣、抹零和流水金额，`deposit_records` 的定金金额，`debt_transactions` 的交易和余额均改为整数分列。
+  - 新增统一金额工具：精确十进制解析、半分远离零舍入、安全整数检查、分/元转换、比较、合计和格式化。
+  - 账户、定金和欠款相关前后端逻辑不再使用分散的 `0.005` 浮点容差；界面合计和欠款预览也按分计算。
+  - `deposit_records` 补齐日期、订单号、金额、付款方式、状态、来源和版本 `CHECK`。
+  - 重建 `debt_transactions`，为 `deposit_id` 补齐到 `deposit_records(id)` 的外键。
+  - 保留整笔抵扣所需的来源定金、结算定金和有效欠款抵扣部分唯一索引；`order_no` 仅使用普通索引，符合 R2。
+
+  迁移安全：
+
+  - 迁移前自动备份数据库并把备份路径写入迁移报告。
+  - 表重建、金额转换、债务余额重算、关键索引创建和外键检查在同一事务内完成。
+  - 成功报告写入 `app_settings` 并输出到 `backups/`；失败输出错误、影响数量、舍入明细和回滚状态。
+  - 自动化测试覆盖旧 REAL 表迁移、多位小数舍入、整数列/外键/约束确认，以及非法历史数据触发回滚并保留旧核心表。
+
+  真实库副本预检：
+
+  - 报告：`reports/account-consistency-audit-m2-preflight-2026-07-21.json` 及同名 Markdown。
+  - 转换记录：账户流水 400、定金 46、欠款交易 156。
+  - 舍入调整：0 项；迁移状态 SUCCESS；回滚否。
+  - 17 项确定性一致性检查全部为 0，`PRAGMA foreign_key_check` 为 0。
+  - 已抵扣追溯基线保持 20 = 7 条账户结算 + 4 条正式欠款关联 + 9 条人工核验，跨模块重复 0。
+  - 审计仍在临时副本上执行，真实 `procurement.db` 未被审计命令修改。
+
+  最终验证：
+
+  - `npm.cmd test`：通过，共六组测试。
+  - `npx.cmd vue-tsc --noEmit`：通过。
+  - `npm.cmd run build`：通过；仅保留原有大 chunk 和 package 元数据警告。
+  - `npm.cmd run audit:account-consistency -- procurement.db reports/account-consistency-audit-m2-preflight-2026-07-21.json`：通过，退出码 0。
+
+  当前状态：M2 已完成。下一里程碑是 M3，先补关键 UI/双客户端验收，再补命令、冲突、事务失败和客户端版本观测。
+
+
+  ### 2026-07-21 检查点：M3 完整验收与上线观测完成
+
+  浏览器关键路径：
+
+  - 使用 `.tmp/m3-browser.db` 启动独立本地验收环境，真实 `procurement.db` 未参与写入。
+  - 定金弹窗填写后停留 11 秒，草稿值保持；取消后正式流水行仍为原类型，数据库不产生定金。
+  - 从流水表格新增定金成功，流水、定金、汇总和付款方式余额同时更新；浏览器控制台错误数为 0，未再出现 `structuredClone`。
+  - 手工状态变更必须填写原因；原因为空时确认按钮禁用，成功后记录原因、客户端、时间和修改前后状态。
+  - 弹窗编辑中路由离开被阻止；按类型分组且“定金”折叠后新增，保存会自动展开并显示新行。
+  - 详细验收记录：`reports/account-deposit-m3-acceptance-2026-07-21.md`。
+
+  并发、事务与同步：
+
+  - 新增双客户端 API 测试：同日 revision 竞争只能一个成功；同一定金并发抵扣只能一个成功，失败方分别收到 `EDIT_CONFLICT` 或 `DEPOSIT_ALREADY_USED`。
+  - “欠款入账”完整覆盖创建、修改和删除；来源交易使用 `ACCOUNT_ENTRY + syncKey` 幂等更新，删除时软删除并重算欠款账本。
+  - 增加事务内人工抛错钩子，验证流水、来源定金、欠款交易、日 revision 和命令回执全部回滚；API 侧记录为 `TRANSACTION_ERROR`。
+  - SSE 事件持久化失败不影响已提交业务结果，但会记录 `SYNC_RECOVERY`、断开现有连接，并在客户端重连时强制全量刷新。
+  - 数据库世代变化会清零客户端同步序号、触发全量刷新并保留未保存草稿恢复副本。
+  - 账户页按 `affectedDates` 精确判断日数据是否相关，不再因其他日期流水变化执行无意义全量刷新。
+
+  上线观测：
+
+  - 数据库版本提升到 `20260724`，新增 `api_request_events` 和 `api_client_observations`。
+  - 服务端记录请求 ID、命令 ID、客户端 ID/版本/地址、数据库世代、结果分类、错误码、耗时和审计详情。
+  - `/api/diagnostics/observability` 可查看 24 小时结果分布、客户端版本分布、近期失败和同步恢复状态。
+  - 前端网络不可达统一转为 `ApiError(code=NETWORK_ERROR, status=0)`，最近 50 条诊断保存在本机；不确定是否已提交的请求保留原 `commandId` 安全重试。
+  - R4 已按确认规则落地：手工创建非待抵扣状态或修改状态均必须填写原因，流水关联定金保持待抵扣，避免隐藏状态纠正。
+
+  真实库副本预检：
+
+  - 报告：`reports/account-consistency-audit-m3-preflight-2026-07-21.json` 及同名 Markdown。
+  - 迁移预演：`20260722 → 20260724`，账户流水 400、定金 46、欠款交易 156，舍入调整 0，回滚否。
+  - 17 项确定性问题全部为 0，外键检查为 0；历史追溯仍为 20 = 7 条账户结算 + 4 条正式欠款关联 + 9 条人工核验。
+
+  最终验证：
+
+  - `npm.cmd test`：通过，共七组测试。
+  - `npx.cmd vue-tsc --noEmit`：通过。
+  - `npm.cmd run build`：通过；仅保留既有大 chunk 和 package 元数据警告。
+  - `npm.cmd run audit:account-consistency -- procurement.db reports/account-consistency-audit-m3-preflight-2026-07-21.json`：通过，退出码 0；审计只操作临时副本。
+
+  当前状态：M3 已完成。下一里程碑为 M4：阶段三行级流水保存。进入前先设计 `account_entries.version`、`sort_order` 和按 `syncKey` 的行级命令协议，继续复用现有跨表事务服务。
+
+
+  ### 2026-07-21 检查点：M4 阶段三行级流水保存完成
+
+  数据库迁移：
+
+  - 数据库版本提升到 `20260725`。
+  - `account_entries` 新增 `version INTEGER NOT NULL DEFAULT 1` 和 `sort_order INTEGER NOT NULL DEFAULT 0`，并增加 `(date, sort_order, id)` 索引。
+  - 旧数据按日期和原 ID 顺序回填从 0 开始的 `sort_order`，版本初始化为 1；迁移在已有备份机制保护下执行。
+  - M2 旧 REAL 表重建路径同步携带 version/sort_order，直接从更旧数据库升级不会丢失行级元数据。
+
+  行级接口与事务：
+
+  - 新增 `PATCH /api/account-entries/:syncKey`：`expectedVersion=0` 创建，正版本修改。
+  - 新增 `DELETE /api/account-entries/:syncKey`：按 `syncKey + expectedVersion` 删除。
+  - 新增 `PUT /api/account-entries/reorder`：验证完整集合和全部行版本后统一更新排序。
+  - 同一行版本冲突返回 `ENTRY_EDIT_CONFLICT`；排序集合或版本冲突返回 `ENTRY_REORDER_CONFLICT`。
+  - 三类命令均使用 `commandId` 回执、数据库世代检查、精确 `affectedDates/accountSyncKeys` 同步元数据和请求观测。
+  - 行级事务先调用原有来源定金、结算定金、欠款入账对账服务，再差量写目标账户行；没有重新引入前端分步提交。
+
+  日聚合兼容：
+
+  - `/api/account-entries/day` 保留供灰度和回退使用，继续使用日 revision 冲突保护。
+  - 内部从整日 `DELETE + INSERT` 改成按 `syncKey` 差量新增、更新、删除；业务未变化的行不更新，ID 和 version 保持不变。
+  - 旧客户端即使暂时使用日接口，也不会再让整日流水 ID/版本全部重建。
+
+  前端切换：
+
+  - 账户页保存基线记录每个 `syncKey` 的服务端版本和排序。
+  - 自动保存先规划删除，再规划单行新增/修改，最后规划排序；每次只提交一个可幂等命令，队列继续处理后续草稿。
+  - 不同流水的编辑不再携带整日 revision；网络结果不确定时保留原请求和 `commandId`，409 冲突只保留目标行草稿。
+  - 服务端成功后只合并目标行 ID、version、sortOrder 和定金关联；请求期间产生的新编辑不会被整日快照覆盖。
+  - 新增 `accountRowPersistence.ts` 和纯规划测试，覆盖新增、修改、删除、排序以及技术字段不触发业务保存。
+
+  自动化验收：
+
+  - 同一天两个不同流水并发新增/修改均成功。
+  - 同一流水同版本并发修改只能一个成功，另一请求明确返回 `ENTRY_EDIT_CONFLICT`。
+  - 排序、排序幂等回放、行级来源定金创建/删除、欠款入账创建/更新/删除均通过。
+  - 行级事务人工抛错时，流水、定金、欠款交易、revision 和命令回执全部回滚。
+  - 旧 `20260724` 测试库迁移后 version 全部为 1，同日 sort_order 按旧 ID 为 0、1……；跨日期重新从 0 开始。
+
+  真实库副本预检：
+
+  - 报告：`reports/account-consistency-audit-m4-preflight-2026-07-21.json` 及同名 Markdown。
+  - 迁移预演：`20260722 → 20260725`；账户流水 400、定金 46、欠款交易 156，舍入调整 0，回滚否。
+  - 17 项确定性问题全部为 0，外键检查为 0；9 条无法权威追溯的历史已抵扣定金继续保留人工核验。
+
+  最终验证：
+
+  - `npm.cmd test`：通过，共九组测试。
+  - `npx.cmd vue-tsc --noEmit`：通过。
+  - `npm.cmd run build`：通过，完整安装包已生成；仅保留既有大 chunk 和 package 元数据警告。
+  - `npm.cmd run audit:account-consistency -- procurement.db reports/account-consistency-audit-m4-preflight-2026-07-21.json`：通过，退出码 0；源数据库未修改。
+  - 浏览器点击级复验未执行：浏览器插件安装目录缺少必需的 `scripts/browser-client.mjs`。临时 API/Vite 启动正常并已关闭，M4 行级协议由规划测试、HTTP 并发测试、类型检查和生产构建覆盖。
+
+  当前状态：M4 已完成。下一里程碑为 M5：拆分账户页面组件和 composable，统一加载、冲突、恢复与提示细节，不再改动已稳定的行级事务语义。
+
+
+  ### 2026-07-21 检查点：M5 页面拆分与统一细节收口完成
+
+  上下文续接：
+
+  - 开始前重新读取任务计划、M4 进度与验收记录、工作区差异，并先运行 M4 九组测试；项目文件能独立恢复所有关键事实，上下文压缩未影响完成度。
+  - 项目要求的 CodeGraph MCP 工具在本次环境中没有暴露，因此使用定向读取、TypeScript 编译和完整回归代替结构索引检查。
+
+  页面拆分：
+
+  - `src/views/AccountView.vue` 只保留 `AccountWorkspace` 路由挂载，共 7 行。
+  - `src/components/AccountWorkspace.vue` 负责提供控制器上下文和编排摘要、流水、定金及弹窗组件。
+  - 新增六个主要账户组件：流水表格、定金管理、定金弹窗、欠款地址选择、结算编辑和余额弹窗。
+  - 原页面状态、自动保存、编辑会话、同步刷新和业务校验迁入 `src/composables/useAccountWorkspace.ts`；子组件共享同一个控制器，不复制关键规则。
+  - 页面样式迁移到 `src/styles/account-workspace.css`，展示枚举集中到 `src/domain/accountPresentation.ts`。
+  - 控制器对外暴露从机械迁移时的 263 个绑定清理为 149 个实际 UI 依赖；移除前端未使用的日 revision 冗余状态。
+
+  统一交互：
+
+  - 自动保存失败增加页内错误状态和安全重试；网络/5xx 仍复用 M4 原命令与 `commandId`。
+  - 行级 409 冲突显示明确状态，本地草稿保留，可选择“备份并重新加载”。
+  - 数据库世代变化或冲突备份按日期写入本机恢复副本；重新加载日期时可以恢复或忽略。
+  - 新增 `accountRecoveryDraft.ts`，统一恢复副本键名、解析、写入、删除和损坏数据安全降级，并加入独立测试。
+  - 通知与确认改为经过项目统一 composable；普通成功仍只在服务端提交后提示，自动保存成功由状态条显示时间。
+
+  文档与部署：
+
+  - README 已从模板说明更新为真实开发、测试、构建、审计、部署、升级和回退步骤。
+  - 修复方案、重构建议、任务计划和 M5 验收记录已更新到当前代码路径。
+  - M5 不修改 schema `20260725`、M4 行级 API 或跨表事务语义。
+
+  最终验证：
+
+  - `npm.cmd test`：通过，共十组测试。
+  - `npx.cmd vue-tsc --noEmit`：通过。
+  - `npm.cmd run build`：通过，完整 Windows 安装包已生成；只保留既有构建警告。
+  - `npm.cmd run audit:account-consistency -- procurement.db reports/account-consistency-audit-m5-final-2026-07-21.json`：通过，退出码 0；真实源数据库未修改。
+  - 最终审计确定性问题 0、外键问题 0；9 条无权威关联的历史已抵扣定金继续人工核验，不自动修改。
+  - 浏览器插件仍缺少 `scripts/browser-client.mjs`，M5 未自动点击复验；M3 点击证据保留，M5 由十组测试、类型检查和完整构建覆盖。
+
+  当前状态：M0-M5 全部完成。下一步为发布前现场人工冒烟、统一升级服务端和客户端，并通过 `/api/diagnostics/observability` 观察版本、冲突和同步恢复情况。
+
+
+  ### 2026-07-21 M5 验收后样式回归修复
+
+  - 修复流水日期控件图标重叠：外置 CSS 中失效的 `:deep(.p-datepicker-input-icon-container)` 已转换为标准选择器，PrimeVue 重复图标重新隐藏。
+  - 修复“点击继续添加”覆盖整个页面：`row-add-entry` 的标准选择器重新命中表格行并建立 `position: relative`，绝对定位按钮只覆盖该行。
+  - 同步展开 `account-workspace.css` 中全部遗留 `:deep(...)` 和 `:global(...)`，避免相同根因继续影响表格、输入框、弹窗和结算浮层。
+  - 新增 `src/styles/accountWorkspaceStyles.test.ts`，固定检查外置 CSS 不再包含 Vue scoped 伪选择器以及两个关键定位规则。
+  - `npm.cmd test` 更新为十一组；`npx.cmd vue-tsc --noEmit` 和 `npx.cmd vite build` 通过。
+  - Browser 插件仍缺少 `scripts/browser-client.mjs`，无法自动点击复验；未使用其他浏览器工具绕过该限制。
+
+
+  ### 2026-07-21 定金状态变更日期展示
+
+  - 定金列表的已抵扣/已退款状态改为单行“图标 + YYYY-MM-DD”；待抵扣继续显示原文字。
+  - 已抵扣使用绿色圆形勾选图标，已退款使用蓝色回退箭头图标；两者不设置底色，鼠标悬停下拉框时通过 tooltip 显示状态名称。
+  - API 新增派生字段 `statusChangedAt`，来源为当前状态变更时同步更新的 `updated_at`；不增加数据库字段或迁移。
+  - 新增状态日期纯展示规则测试，并在 API 冒烟测试中验证退款记录返回状态变更时间。
+  - 已退款状态的 tooltip 同时显示退款原因；原因从最近一次定金状态变更审计记录派生，刚完成退款时直接返回本次填写原因，历史审计缺失时显示“未记录”。
+  - 已抵扣、已退款状态下拉框取消 PrimeVue 禁用态灰色背景，与待抵扣统一使用表格底色。
+  - `npm.cmd test` 十二组通过，`npx.cmd vue-tsc --noEmit` 和 `npx.cmd vite build` 通过。

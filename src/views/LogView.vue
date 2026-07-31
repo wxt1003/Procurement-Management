@@ -465,7 +465,7 @@ onMounted(load)
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #123c69;
+  background: var(--pm-color-primary);
   color: #fff;
   font-size: 18px;
 }
@@ -510,7 +510,7 @@ onMounted(load)
 .top-nav-item:hover,
 .top-nav-item.router-link-active {
   background: #e8f0fb;
-  color: #123c69;
+  color: var(--pm-color-primary);
 }
 
 .top-actions {
@@ -710,7 +710,7 @@ onMounted(load)
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #123c69;
+  background: var(--pm-color-primary);
   color: #fff;
   font-size: 12px;
   font-weight: 700;
@@ -778,7 +778,7 @@ onMounted(load)
 }
 
 .detail-cell :deep(strong) {
-  color: #123c69;
+  color: var(--pm-color-primary);
   font-weight: 800;
 }
 

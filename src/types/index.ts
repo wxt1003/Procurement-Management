@@ -8,6 +8,7 @@ export interface Supplier {
   type: SupplierType
   address: string
   phone: string
+  brands: string[]
   remark: string
   goodsCount?: number
 }
@@ -15,6 +16,7 @@ export interface Supplier {
 export interface Goods {
   id: number
   code: string
+  brand: string
   spec: string
   specUnit: string
   unit: string
@@ -58,19 +60,32 @@ export type AccountEntryType = '费用' | '销售单' | '定金' | '欠款入账
 
 export interface AccountEntry {
   id: number | string
+  syncKey?: string
+  version: number
+  sortOrder: number
   date: string
   direction: AccountDirection
   entryType: AccountEntryType
   subject: string
   paymentMethod: string
   depositId?: number | null
+  debtLedgerId?: number | null
+  orderAmount?: number | null
+  settlementDepositId?: number | null
+  depositDeduction?: number
+  writeOffAmount?: number
   amount: number
   remark: string
   createdAt?: string
   updatedAt?: string
 }
 
-export type AccountEntryDraft = Omit<AccountEntry, 'id' | 'createdAt' | 'updatedAt'> & { id?: number | string }
+export type AccountEntryDraft = Omit<AccountEntry, 'id' | 'version' | 'sortOrder' | 'createdAt' | 'updatedAt'> & {
+  id?: number | string
+  version?: number
+  sortOrder?: number
+  linkedDeposit?: LinkedDepositDraft
+}
 
 export interface AccountEntrySummary {
   income: number
@@ -98,11 +113,20 @@ export interface DepositRecord {
   contactPhone: string
   remark: string
   status: DepositStatus
+  origin: 'MANUAL' | 'ACCOUNT_ENTRY'
+  version: number
   createdAt: string
   updatedAt: string
+  statusChangedAt?: string
+  statusChangeReason?: string
 }
 
-export type DepositRecordDraft = Omit<DepositRecord, 'id' | 'createdAt' | 'updatedAt'>
+export type DepositRecordDraft = Omit<DepositRecord, 'id' | 'origin' | 'version' | 'createdAt' | 'updatedAt' | 'statusChangedAt' | 'statusChangeReason'> & {
+  expectedVersion?: number
+  statusChangeReason?: string
+}
+
+export type LinkedDepositDraft = DepositRecordDraft & { id?: number }
 
 export type TodoStatus = 'TODO' | 'IN_PROGRESS' | 'DONE'
 export type TodoPriority = 'HIGH' | 'MEDIUM' | 'LOW'
@@ -163,6 +187,20 @@ export interface AttendanceRecordDraft {
   date: string
   status: AttendanceStatus
 }
+
+export interface AttendanceSalaryConfig {
+  id: number
+  employeeId: number
+  month: string
+  monthlySalary: number
+  entitledRestDays: number
+  updatedAt: string
+}
+
+export type AttendanceSalaryConfigDraft = Pick<
+  AttendanceSalaryConfig,
+  'employeeId' | 'month' | 'monthlySalary' | 'entitledRestDays'
+>
 
 export interface LogEntry {
   id: number
@@ -285,6 +323,10 @@ export interface DebtTransaction {
   orderNo?: string
   method?: string
   depositOrderNo?: string
+  depositId?: number
+  expectedDepositVersion?: number
+  sourceType?: string
+  sourceKey?: string
   remark?: string
   balance: number
   createdAt?: string
@@ -320,4 +362,93 @@ export interface LedgerFilters {
   search?: string
   page?: number
   pageSize?: number
+}
+
+export type QuoteStatus = 'DRAFT' | 'SENT' | 'CONFIRMED' | 'VOID'
+export type QuotePdfColumn = 'area' | 'brand' | 'model' | 'specification' | 'unit' | 'qty' | 'unitPrice' | 'amount' | 'remark'
+
+export interface QuoteItem {
+  id?: number
+  goodsId: number
+  area: string
+  brand: string
+  model: string
+  specification: string
+  specUnit: string
+  unit: string
+  qty: number
+  unitPrice: number
+  remark: string
+  amount: number
+  sortOrder: number
+}
+
+export interface QuoteFee {
+  description: string
+  amount: number
+}
+
+export interface Quote {
+  id: number
+  quoteNo: string
+  status: QuoteStatus
+  customerName: string
+  contact: string
+  contactPhone: string
+  address: string
+  customerRemark: string
+  quoteDate: string
+  validUntil: string
+  preparedBy: string
+  remark: string
+  freightDesc: string
+  freightAmount: number
+  otherDesc: string
+  otherAmount: number
+  feeItems: QuoteFee[]
+  itemSubtotal: number
+  totalAmount: number
+  itemCount?: number
+  pdfColumns: QuotePdfColumn[]
+  createdAt: string
+  updatedAt: string
+  items?: QuoteItem[]
+}
+
+export interface QuoteDraft {
+  quoteNo?: string
+  expectedUpdatedAt?: string
+  status: QuoteStatus
+  customerName: string
+  contact: string
+  contactPhone: string
+  address: string
+  customerRemark: string
+  quoteDate: string
+  validUntil: string
+  preparedBy: string
+  remark: string
+  freightDesc: string
+  freightAmount: number
+  otherDesc: string
+  otherAmount: number
+  feeItems: QuoteFee[]
+  pdfColumns: QuotePdfColumn[]
+  items: Array<Pick<QuoteItem, 'goodsId' | 'area' | 'qty' | 'unitPrice' | 'remark'>>
+}
+
+export interface QuoteFilters {
+  search?: string
+  status?: QuoteStatus | ''
+  dateFrom?: string
+  dateTo?: string
+  page?: number
+  pageSize?: number
+}
+
+export interface QuoteCompanyInfo {
+  name: string
+  contact: string
+  address: string
+  footerContact: string
 }

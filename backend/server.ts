@@ -1,4 +1,5 @@
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
+import crypto from 'node:crypto'
 import packageJson from '../package.json'
 import {
   addGoodsSpec,
@@ -6,6 +7,7 @@ import {
   addLog,
   addPaymentMethod,
   addSupplierType,
+  appendDataChangeEvent,
   archiveDebtLedger,
   backupDatabase,
   createAttendanceEmployee,
@@ -15,9 +17,11 @@ import {
   createDebtLedger,
   createDebtTransaction,
   createDepositRecord,
+  deleteAccountEntry,
   createSupplier,
   clearLogs,
   createTodoTask,
+  createQuote,
   deleteGoods,
   deleteAttendanceEmployee,
   deleteGoodsSpec,
@@ -32,11 +36,15 @@ import {
   getGoods,
   getAttendanceEmployees,
   getAttendanceRecords,
+  getAttendanceSalaryAccessStatus,
+  getAttendanceSalaryConfigs,
   getGoodsStats,
   getGoodsSpecs,
   getGoodsUnits,
   getLogs,
   getDatabaseRebuildStatus,
+  getDatabaseGeneration,
+  getDataChangeEventsAfter,
   getDashboardStats,
   getDebtCustomers,
   getDebtLedgerTransactions,
@@ -45,26 +53,41 @@ import {
   getDebtSalesOrders,
   getDepositRecord,
   getDepositRecords,
+  getDepositSourceDates,
   getAccountEntriesByDate,
+  getAccountEntriesSnapshot,
   getAccountEntrySummary,
   getLinkedDebtOrderRefs,
+  getLatestDataChangeSequence,
+  getApiObservabilitySummary,
   getPaymentBalancesBeforeDate,
   getPaymentInitialBalanceStatus,
   getPaymentMethods,
+  getQuoteCompanyInfo,
   getPaymentInitialBalances,
   getPurchaseAddresses,
+  getNextQuoteNo,
+  getQuote,
+  getQuotes,
   getPurchases,
   getSupplierTypes,
   getSuppliers,
   getTodoTasks,
   openAppDatabase,
+  recordApiClientObservation,
+  recordApiRequestEvent,
   rebuildDatabase,
+  reorderAccountEntries,
   reorderTodoTasks,
   searchGoodsByCode,
   saveAccountEntriesForDate,
+  patchAccountEntry,
   saveAttendanceRecord,
+  saveAttendanceSalaryConfig,
   setDatabaseRebuildPassword,
   setPaymentInitialBalances,
+  setAttendanceSalaryPassword,
+  setQuoteCompanyInfo,
   setDebtCustomerActive,
   updateDebtCustomer,
   updateDebtLedger,
@@ -75,7 +98,11 @@ import {
   updatePurchase,
   updateSupplier,
   updateTodoTask,
+  updateQuote,
+  updateQuoteStatus,
+  deleteQuote,
   debtOrderNoExists,
+  type ApiRequestOutcome,
   type AppDatabase,
 } from './db'
 import { readJsonBody, readOptionalNumber, readRouteId, sendJson, setCorsHeaders } from './http'
@@ -84,6 +111,7 @@ import {
   readGoodsFilters,
   readLogFilters,
   readPurchaseFilters,
+  readQuoteFilters,
   readSupplierFilters,
   readTodoFilters,
 } from './requestFilters'
@@ -91,6 +119,10 @@ export interface ApiServerOptions {
   dbPath: string
   host?: string
   port?: number
+  testHooks?: {
+    beforePublishDataChange?: () => void
+    beforeAccountSaveCommit?: (command: { commandId: string, date: string }) => void
+  }
 }
 
 export interface ApiServerHandle {
@@ -102,6 +134,12 @@ interface ApiContext {
   db: AppDatabase
   dbPath: string
   clients: Map<string, number>
+  changeStreams: Map<ServerResponse, string>
+  changeRevision: number
+  syncRecoveryRequired: boolean
+  syncRecoveryReason: string
+  syncRecoverySince: string
+  testHooks?: ApiServerOptions['testHooks']
 }
 
 const DEFAULT_HOST = '0.0.0.0'
@@ -111,13 +149,76 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   const host = options.host ?? DEFAULT_HOST
   const port = options.port ?? Number(process.env.PROCUREMENT_API_PORT || DEFAULT_PORT)
   const db = openAppDatabase(options.dbPath)
-  const context: ApiContext = { db, dbPath: options.dbPath, clients: new Map() }
+  const context: ApiContext = {
+    db,
+    dbPath: options.dbPath,
+    clients: new Map(),
+    changeStreams: new Map(),
+    changeRevision: getLatestDataChangeSequence(db),
+    syncRecoveryRequired: false,
+    syncRecoveryReason: '',
+    syncRecoverySince: '',
+    testHooks: options.testHooks,
+  }
 
   const server = http.createServer((req, res) => {
-    routeRequest(context, req, res).catch(error => {
-      sendJson(res, 500, { ok: false, error: { code: 'INTERNAL_ERROR', message: error?.message ?? String(error) } })
-    })
+    const startedAt = Date.now()
+    const requestId = String(req.headers['x-request-id'] ?? '').trim() || crypto.randomUUID()
+    res.setHeader('X-Request-Id', requestId)
+    routeRequest(context, req, res)
+      .then(() => {
+        if (isMutationRequest(req)) {
+          if (res.statusCode >= 400) {
+            safelyRecordRequestEvent(context, req, requestId, startedAt, {
+              outcome: 'TRANSACTION_ERROR',
+              statusCode: res.statusCode,
+              errorCode: `HTTP_${res.statusCode}`,
+            })
+            return
+          }
+          safelyRecordRequestEvent(context, req, requestId, startedAt, {
+            outcome: 'SUCCESS',
+            statusCode: res.statusCode,
+          })
+        }
+        const topics = getMutationTopics(req)
+        if (topics.length > 0) publishDataChangeSafely(context, topics, req, requestId, startedAt)
+      })
+      .catch(error => {
+        const statusCode = Number(error?.statusCode) || 500
+        if (isMutationRequest(req)) {
+          safelyRecordRequestEvent(context, req, requestId, startedAt, {
+            outcome: classifyRequestFailure(statusCode),
+            statusCode,
+            errorCode: error?.code || 'INTERNAL_ERROR',
+            details: error?.details,
+          })
+        }
+        if (!res.headersSent) {
+          sendJson(res, statusCode, {
+            ok: false,
+            error: {
+              code: error?.code || 'INTERNAL_ERROR',
+              message: error?.message ?? String(error),
+              details: withRequestId(error?.details, requestId),
+            },
+          })
+        } else {
+          res.end()
+        }
+      })
   })
+
+  const heartbeatTimer = setInterval(() => {
+    for (const response of context.changeStreams.keys()) {
+      if (response.destroyed) {
+        context.changeStreams.delete(response)
+        continue
+      }
+      response.write(': heartbeat\n\n')
+    }
+  }, 20_000)
+  heartbeatTimer.unref()
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
@@ -132,6 +233,9 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   return {
     baseUrl: `http://127.0.0.1:${actualPort}`,
     close: () => new Promise(resolve => {
+      clearInterval(heartbeatTimer)
+      for (const response of context.changeStreams.keys()) response.end()
+      context.changeStreams.clear()
       server.close(async () => {
         try {
           await backupDatabase(db, options.dbPath, 'auto')
@@ -160,6 +264,28 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
 
   if (req.method === 'GET' && pathname === '/api/health') {
     sendJson(res, 200, { ok: true, data: getHealthStatus(context, req) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/diagnostics/observability') {
+    sendJson(res, 200, {
+      ok: true,
+      data: {
+        ...getApiObservabilitySummary(context.db, readOptionalNumber(url.searchParams.get('limit'))),
+        syncRecovery: {
+          required: context.syncRecoveryRequired,
+          reason: context.syncRecoveryReason,
+          since: context.syncRecoverySince,
+        },
+      },
+    })
+    return
+  }
+
+  assertCompatibleMutationClient(context, req)
+
+  if (req.method === 'GET' && pathname === '/api/events') {
+    openDataChangeStream(context, req, res, url)
     return
   }
 
@@ -200,6 +326,17 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
     return
   }
 
+  if (req.method === 'GET' && pathname === '/api/settings/quote-company-info') {
+    sendJson(res, 200, { ok: true, data: getQuoteCompanyInfo(context.db) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname === '/api/settings/quote-company-info') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: setQuoteCompanyInfo(context.db, body) })
+    return
+  }
+
   if (req.method === 'GET' && pathname === '/api/todos') {
     sendJson(res, 200, { ok: true, data: getTodoTasks(context.db, readTodoFilters(url)) })
     return
@@ -232,6 +369,36 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
 
   if (req.method === 'GET' && pathname === '/api/attendance/employees') {
     sendJson(res, 200, { ok: true, data: getAttendanceEmployees(context.db) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/attendance/salary/status') {
+    sendJson(res, 200, { ok: true, data: getAttendanceSalaryAccessStatus(context.db) })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/attendance/salary/password') {
+    const body = await readJsonBody(req)
+    setAttendanceSalaryPassword(context.db, body?.password)
+    sendJson(res, 200, { ok: true, data: null })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/attendance/salary/access') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, {
+      ok: true,
+      data: getAttendanceSalaryConfigs(context.db, body?.month, body?.password),
+    })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname === '/api/attendance/salary') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, {
+      ok: true,
+      data: saveAttendanceSalaryConfig(context.db, body, body?.password),
+    })
     return
   }
 
@@ -281,7 +448,10 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
   }
 
   if (req.method === 'GET' && pathname === '/api/account-entries') {
-    sendJson(res, 200, { ok: true, data: getAccountEntriesByDate(context.db, url.searchParams.get('date')) })
+    const data = url.searchParams.get('snapshot') === '1'
+      ? getAccountEntriesSnapshot(context.db, url.searchParams.get('date'))
+      : getAccountEntriesByDate(context.db, url.searchParams.get('date'))
+    sendJson(res, 200, { ok: true, data })
     return
   }
 
@@ -302,7 +472,114 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
 
   if (req.method === 'PUT' && pathname === '/api/account-entries/day') {
     const body = await readJsonBody(req)
-    sendJson(res, 200, { ok: true, data: saveAccountEntriesForDate(context.db, body?.date, body?.entries) })
+    setMutationMetadata(req, { commandId: String(body?.commandId ?? '').trim() })
+    const saved = saveAccountEntriesForDate(
+      context.db,
+      body?.date,
+      body?.entries,
+      body?.expectedDayRevision,
+      body?.commandId,
+      body?.expectedDatabaseGeneration,
+      context.testHooks?.beforeAccountSaveCommit
+        ? {
+            afterReconcile: () => context.testHooks?.beforeAccountSaveCommit?.({
+              commandId: String(body?.commandId ?? '').trim(),
+              date: String(body?.date ?? '').trim(),
+            }),
+          }
+        : undefined,
+    )
+    setMutationMetadata(req, {
+      suppressChangeEvent: saved.idempotentReplay === true,
+      affectedDates: [String(body?.date ?? '')].filter(Boolean),
+      accountSyncKeys: Array.isArray(body?.entries)
+        ? body.entries.map((entry: { syncKey?: unknown }) => String(entry?.syncKey ?? '')).filter(Boolean)
+        : [],
+      depositIds: saved.rows.flatMap((entry: { depositId?: number | null, settlementDepositId?: number | null }) =>
+        [entry.depositId, entry.settlementDepositId].filter((id): id is number => Number.isSafeInteger(id) && Number(id) > 0)),
+    })
+    sendJson(res, 200, { ok: true, data: saved })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname === '/api/account-entries/reorder') {
+    const body = await readJsonBody(req)
+    setMutationMetadata(req, { commandId: String(body?.commandId ?? '').trim() })
+    const saved = reorderAccountEntries(
+      context.db,
+      body?.date,
+      body?.items,
+      body?.commandId,
+      body?.expectedDatabaseGeneration,
+    )
+    setMutationMetadata(req, {
+      suppressChangeEvent: saved.idempotentReplay === true || saved.changed === false,
+      affectedDates: [String(body?.date ?? '')].filter(Boolean),
+      accountSyncKeys: Array.isArray(body?.items)
+        ? body.items.map((item: { syncKey?: unknown }) => String(item?.syncKey ?? '')).filter(Boolean)
+        : [],
+    })
+    sendJson(res, 200, { ok: true, data: saved })
+    return
+  }
+
+  if (req.method === 'PATCH' && pathname.startsWith('/api/account-entries/')) {
+    const body = await readJsonBody(req)
+    const syncKey = pathname.slice('/api/account-entries/'.length)
+    setMutationMetadata(req, { commandId: String(body?.commandId ?? '').trim() })
+    const saved = patchAccountEntry(
+      context.db,
+      syncKey,
+      body?.date,
+      body?.entry,
+      body?.expectedVersion,
+      body?.commandId,
+      body?.expectedDatabaseGeneration,
+      context.testHooks?.beforeAccountSaveCommit
+        ? {
+            afterReconcile: () => context.testHooks?.beforeAccountSaveCommit?.({
+              commandId: String(body?.commandId ?? '').trim(),
+              date: String(body?.date ?? '').trim(),
+            }),
+          }
+        : undefined,
+    )
+    setMutationMetadata(req, {
+      suppressChangeEvent: saved.idempotentReplay === true,
+      affectedDates: [String(body?.date ?? '')].filter(Boolean),
+      accountSyncKeys: [syncKey].filter(Boolean),
+      depositIds: saved.affectedDeposits.map((deposit: { id: number }) => deposit.id),
+    })
+    sendJson(res, 200, { ok: true, data: saved })
+    return
+  }
+
+  if (req.method === 'DELETE' && pathname.startsWith('/api/account-entries/')) {
+    const body = await readJsonBody(req)
+    const syncKey = pathname.slice('/api/account-entries/'.length)
+    setMutationMetadata(req, { commandId: String(body?.commandId ?? '').trim() })
+    const saved = deleteAccountEntry(
+      context.db,
+      syncKey,
+      body?.expectedVersion,
+      body?.commandId,
+      body?.expectedDatabaseGeneration,
+      context.testHooks?.beforeAccountSaveCommit
+        ? {
+            afterReconcile: () => context.testHooks?.beforeAccountSaveCommit?.({
+              commandId: String(body?.commandId ?? '').trim(),
+              date: '',
+            }),
+          }
+        : undefined,
+    )
+    setMutationMetadata(req, {
+      suppressChangeEvent: saved.idempotentReplay === true,
+      affectedDates: [saved.date],
+      accountSyncKeys: [syncKey].filter(Boolean),
+      depositIds: saved.affectedDeposits.map((deposit: { id: number }) => deposit.id),
+    })
+    sendJson(res, 200, { ok: true, data: saved })
     return
   }
 
@@ -313,7 +590,24 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
 
   if (req.method === 'POST' && pathname === '/api/deposits') {
     const body = await readJsonBody(req)
-    sendJson(res, 200, { ok: true, data: createDepositRecord(context.db, body) })
+    const requestedStatus = String(body?.status ?? 'PENDING_DEDUCTION').trim()
+    const statusChangeReason = String(body?.statusChangeReason ?? '').trim()
+    if (requestedStatus !== 'PENDING_DEDUCTION' && !statusChangeReason) {
+      throw createRequestValidationError('手工设置定金状态时必须填写原因', { field: 'statusChangeReason' })
+    }
+    const saved = createDepositRecord(context.db, body)
+    setMutationMetadata(req, {
+      depositIds: [saved.id],
+      auditDetails: requestedStatus === 'PENDING_DEDUCTION' ? undefined : {
+        entity: 'deposit',
+        entityId: saved.id,
+        action: 'STATUS_CHANGE',
+        beforeStatus: null,
+        afterStatus: saved.status,
+        reason: statusChangeReason,
+      },
+    })
+    sendJson(res, 200, { ok: true, data: saved })
     return
   }
 
@@ -326,13 +620,36 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
   if (req.method === 'PUT' && pathname.startsWith('/api/deposits/')) {
     const id = readRouteId(pathname, '/api/deposits/')
     const body = await readJsonBody(req)
-    sendJson(res, 200, { ok: true, data: updateDepositRecord(context.db, id, body) })
+    const before = getDepositRecord(context.db, id)
+    const requestedStatus = String(body?.status ?? before.status).trim()
+    const statusChangeReason = String(body?.statusChangeReason ?? '').trim()
+    if (requestedStatus !== before.status && !statusChangeReason) {
+      throw createRequestValidationError('手工修改定金状态时必须填写原因', { field: 'statusChangeReason' })
+    }
+    const beforeDates = getDepositSourceDates(context.db, id)
+    const saved = updateDepositRecord(context.db, id, body)
+    setMutationMetadata(req, {
+      affectedDates: Array.from(new Set([...beforeDates, ...getDepositSourceDates(context.db, id)])),
+      depositIds: [saved.id],
+      auditDetails: requestedStatus === before.status ? undefined : {
+        entity: 'deposit',
+        entityId: saved.id,
+        action: 'STATUS_CHANGE',
+        beforeStatus: before.status,
+        afterStatus: saved.status,
+        reason: statusChangeReason,
+      },
+    })
+    sendJson(res, 200, { ok: true, data: saved })
     return
   }
 
   if (req.method === 'DELETE' && pathname.startsWith('/api/deposits/')) {
     const id = readRouteId(pathname, '/api/deposits/')
-    sendJson(res, 200, { ok: true, data: deleteDepositRecord(context.db, id) })
+    const affectedDates = getDepositSourceDates(context.db, id)
+    const deleted = deleteDepositRecord(context.db, id, url.searchParams.get('expectedVersion'))
+    setMutationMetadata(req, { affectedDates, depositIds: [id] })
+    sendJson(res, 200, { ok: true, data: deleted })
     return
   }
 
@@ -352,6 +669,49 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
   if (req.method === 'DELETE' && pathname.startsWith('/api/purchases/')) {
     const id = readRouteId(pathname, '/api/purchases/')
     deletePurchase(context.db, id)
+    sendJson(res, 200, { ok: true, data: null })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/quotes') {
+    sendJson(res, 200, { ok: true, data: getQuotes(context.db, readQuoteFilters(url)) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/quotes/next-number') {
+    sendJson(res, 200, { ok: true, data: getNextQuoteNo(context.db) })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/quotes') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: createQuote(context.db, body) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname.startsWith('/api/quotes/')) {
+    const id = readRouteId(pathname, '/api/quotes/')
+    sendJson(res, 200, { ok: true, data: getQuote(context.db, id) })
+    return
+  }
+
+  if (req.method === 'PUT' && /^\/api\/quotes\/\d+\/status$/.test(pathname)) {
+    const id = readRouteId(pathname.slice(0, -'/status'.length), '/api/quotes/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: updateQuoteStatus(context.db, id, body?.status) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname.startsWith('/api/quotes/')) {
+    const id = readRouteId(pathname, '/api/quotes/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: updateQuote(context.db, id, body) })
+    return
+  }
+
+  if (req.method === 'DELETE' && pathname.startsWith('/api/quotes/')) {
+    const id = readRouteId(pathname, '/api/quotes/')
+    deleteQuote(context.db, id)
     sendJson(res, 200, { ok: true, data: null })
     return
   }
@@ -428,21 +788,26 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
 
   if (req.method === 'POST' && pathname === '/api/debt/transactions') {
     const body = await readJsonBody(req)
-    sendJson(res, 200, { ok: true, data: createDebtTransaction(context.db, body) })
+    const saved = createDebtTransaction(context.db, body)
+    setMutationMetadata(req, { depositIds: saved.depositId ? [saved.depositId] : [] })
+    sendJson(res, 200, { ok: true, data: saved })
     return
   }
 
   if (req.method === 'PUT' && pathname.startsWith('/api/debt/transactions/')) {
     const id = readRouteId(pathname, '/api/debt/transactions/')
     const body = await readJsonBody(req)
-    sendJson(res, 200, { ok: true, data: updateDebtTransaction(context.db, id, body) })
+    const saved = updateDebtTransaction(context.db, id, body)
+    setMutationMetadata(req, { depositIds: saved.depositId ? [saved.depositId] : [] })
+    sendJson(res, 200, { ok: true, data: saved })
     return
   }
 
   if (req.method === 'DELETE' && pathname.startsWith('/api/debt/ledgers/') && pathname.includes('/transactions/')) {
     const match = pathname.match(/^\/api\/debt\/ledgers\/(\d+)\/transactions\/(\d+)$/)
     if (!match) throw new Error('无效的 ID')
-    deleteDebtTransaction(context.db, Number(match[1]), Number(match[2]))
+    const deleted = deleteDebtTransaction(context.db, Number(match[1]), Number(match[2]))
+    setMutationMetadata(req, { depositIds: deleted.depositId ? [deleted.depositId] : [] })
     sendJson(res, 200, { ok: true, data: null })
     return
   }
@@ -604,7 +969,272 @@ function trackClient(context: ApiContext, req: IncomingMessage) {
   const address = normalizeClientAddress(req.socket.remoteAddress)
   if (!address) return
   context.clients.set(address, Date.now())
+  try {
+    recordApiClientObservation(context.db, {
+      clientId: String(req.headers['x-client-id'] ?? '').trim(),
+      clientVersion: String(req.headers['x-client-version'] ?? '').trim(),
+      clientAddress: address,
+    })
+  } catch (error) {
+    console.error('[observability] client observation failed:', error)
+  }
   pruneInactiveClients(context)
+}
+
+interface MutationMetadata {
+  suppressChangeEvent?: boolean
+  commandId?: string
+  affectedDates?: string[]
+  accountSyncKeys?: string[]
+  depositIds?: number[]
+  auditDetails?: unknown
+}
+
+type MutationRequest = IncomingMessage & { mutationMetadata?: MutationMetadata }
+
+function setMutationMetadata(req: IncomingMessage, metadata: MutationMetadata) {
+  const request = req as MutationRequest
+  request.mutationMetadata = { ...(request.mutationMetadata ?? {}), ...metadata }
+}
+
+function assertCompatibleMutationClient(context: ApiContext, req: IncomingMessage) {
+  const method = req.method ?? 'GET'
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return
+  const clientVersion = String(req.headers['x-client-version'] ?? '').trim()
+  if (clientVersion !== packageJson.version) {
+    const error = new Error('客户端版本过旧，读取仍可继续；请升级后再进行写入操作。') as Error & {
+      statusCode: number
+      code: string
+      details: unknown
+    }
+    error.statusCode = 426
+    error.code = 'CLIENT_UPGRADE_REQUIRED'
+    error.details = { clientVersion: clientVersion || null, serverVersion: packageJson.version }
+    throw error
+  }
+
+  const expectedGeneration = String(req.headers['x-database-generation'] ?? '').trim()
+  const currentGeneration = getDatabaseGeneration(context.db)
+  if (expectedGeneration === currentGeneration) return
+  const error = new Error('数据库已还原或重新启动，请重新加载后再进行写入操作。') as Error & {
+    statusCode: number
+    code: string
+    details: unknown
+  }
+  error.statusCode = 409
+  error.code = expectedGeneration ? 'DATABASE_GENERATION_CHANGED' : 'DATABASE_GENERATION_REQUIRED'
+  error.details = { expectedGeneration: expectedGeneration || null, currentGeneration }
+  throw error
+}
+
+function openDataChangeStream(context: ApiContext, req: IncomingMessage, res: ServerResponse, url: URL) {
+  const clientId = String(url.searchParams.get('clientId') ?? '').trim()
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  })
+  const headerSequence = Number(req.headers['last-event-id'] ?? 0)
+  const querySequence = Number(url.searchParams.get('lastSequence') ?? 0)
+  const lastSequence = Number.isSafeInteger(headerSequence) && headerSequence > 0
+    ? headerSequence
+    : Number.isSafeInteger(querySequence) && querySequence > 0
+      ? querySequence
+      : 0
+  const missingEvents = lastSequence > 0
+    ? getDataChangeEventsAfter(context.db, lastSequence)
+    : []
+  const requiresFullRefresh = lastSequence === 0
+    || context.syncRecoveryRequired
+    || lastSequence > context.changeRevision
+    || (lastSequence < context.changeRevision && (missingEvents.length === 0 || missingEvents[0].sequence !== lastSequence + 1))
+  res.write(`retry: 3000\nevent: connected\ndata: ${JSON.stringify({
+    revision: context.changeRevision,
+    databaseGeneration: getDatabaseGeneration(context.db),
+    requiresFullRefresh,
+    syncRecoveryRequired: context.syncRecoveryRequired,
+  })}\n\n`)
+  if (!requiresFullRefresh) {
+    for (const event of missingEvents) {
+      res.write(`id: ${event.sequence}\nevent: change\ndata: ${JSON.stringify(event)}\n\n`)
+    }
+  }
+  context.changeStreams.set(res, clientId)
+  req.on('close', () => context.changeStreams.delete(res))
+}
+
+function publishDataChange(context: ApiContext, topics: string[], req: IncomingMessage) {
+  context.testHooks?.beforePublishDataChange?.()
+  const sourceClientId = String(req.headers['x-client-id'] ?? '').trim()
+  const metadata = (req as MutationRequest).mutationMetadata ?? {}
+  const change = appendDataChangeEvent(context.db, {
+    topics,
+    affectedDates: metadata.affectedDates ?? [],
+    accountSyncKeys: metadata.accountSyncKeys ?? [],
+    depositIds: metadata.depositIds ?? [],
+    sourceClientId,
+  })
+  context.changeRevision = change.sequence
+  const event = JSON.stringify({
+    revision: change.sequence,
+    topics: change.topics,
+    affectedDates: change.affectedDates,
+    accountSyncKeys: change.accountSyncKeys,
+    depositIds: change.depositIds,
+    sourceClientId,
+    changedAt: change.changedAt,
+    databaseGeneration: getDatabaseGeneration(context.db),
+  })
+  for (const response of context.changeStreams.keys()) {
+    if (response.destroyed) {
+      context.changeStreams.delete(response)
+      continue
+    }
+    response.write(`id: ${change.sequence}\nevent: change\ndata: ${event}\n\n`)
+  }
+}
+
+function publishDataChangeSafely(
+  context: ApiContext,
+  topics: string[],
+  req: IncomingMessage,
+  requestId: string,
+  startedAt: number,
+) {
+  try {
+    publishDataChange(context, topics, req)
+  } catch (error) {
+    context.syncRecoveryRequired = true
+    context.syncRecoveryReason = 'DATA_CHANGE_EVENT_PERSIST_FAILED'
+    context.syncRecoverySince ||= new Date().toISOString()
+    safelyRecordRequestEvent(context, req, requestId, startedAt, {
+      outcome: 'SYNC_RECOVERY',
+      statusCode: 200,
+      errorCode: context.syncRecoveryReason,
+      details: {
+        topics,
+        message: error instanceof Error ? error.message : String(error),
+      },
+    })
+    for (const response of context.changeStreams.keys()) {
+      if (!response.destroyed) response.end()
+    }
+    context.changeStreams.clear()
+    console.error('[sync] change event persistence failed; clients will be forced to full refresh:', error)
+  }
+}
+
+function isMutationRequest(req: IncomingMessage) {
+  return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method ?? 'GET')
+}
+
+function classifyRequestFailure(statusCode: number): ApiRequestOutcome {
+  if (statusCode === 409) return 'CONFLICT'
+  if (statusCode === 422) return 'VALIDATION_ERROR'
+  if (statusCode === 426) return 'CLIENT_REJECTED'
+  return 'TRANSACTION_ERROR'
+}
+
+function createRequestValidationError(message: string, details?: unknown) {
+  const error = new Error(message) as Error & { statusCode: number, code: string, details?: unknown }
+  error.statusCode = 422
+  error.code = 'VALIDATION_ERROR'
+  error.details = details
+  return error
+}
+
+function safelyRecordRequestEvent(
+  context: ApiContext,
+  req: IncomingMessage,
+  requestId: string,
+  startedAt: number,
+  result: {
+    outcome: ApiRequestOutcome
+    statusCode: number
+    errorCode?: string
+    details?: unknown
+  },
+) {
+  try {
+    const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname)
+    const metadata = (req as MutationRequest).mutationMetadata ?? {}
+    recordApiRequestEvent(context.db, {
+      requestId,
+      commandId: metadata.commandId,
+      method: req.method ?? 'GET',
+      path: pathname,
+      outcome: result.outcome,
+      statusCode: result.statusCode,
+      errorCode: result.errorCode,
+      clientId: String(req.headers['x-client-id'] ?? '').trim(),
+      clientVersion: String(req.headers['x-client-version'] ?? '').trim(),
+      clientAddress: normalizeClientAddress(req.socket.remoteAddress),
+      databaseGeneration: getDatabaseGeneration(context.db),
+      durationMs: Date.now() - startedAt,
+      details: result.details ?? metadata.auditDetails,
+    })
+  } catch (error) {
+    console.error('[observability] request event failed:', error)
+  }
+}
+
+function withRequestId(details: unknown, requestId: string) {
+  if (details && typeof details === 'object' && !Array.isArray(details)) {
+    return { ...(details as Record<string, unknown>), requestId }
+  }
+  return details === undefined ? { requestId } : { requestId, originalDetails: details }
+}
+
+function getMutationTopics(req: IncomingMessage) {
+  const method = req.method ?? 'GET'
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return []
+  if ((req as MutationRequest).mutationMetadata?.suppressChangeEvent) return []
+  const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname)
+  const topics = new Set<string>(['logs'])
+
+  if (pathname.startsWith('/api/purchases')) topics.add('purchases')
+  if (pathname.startsWith('/api/quotes')) topics.add('quotes')
+  if (pathname.startsWith('/api/todos')) topics.add('todos')
+  if (pathname.startsWith('/api/attendance')) topics.add('attendance')
+  if (pathname.startsWith('/api/account-entries')) {
+    topics.add('account')
+    topics.add('deposits')
+    topics.add('debt-ledgers')
+    topics.add('debt-customers')
+  }
+  if (pathname.startsWith('/api/account-days')) {
+    topics.add('account')
+    topics.add('deposits')
+    topics.add('debt-ledgers')
+    topics.add('debt-customers')
+  }
+  if (pathname.startsWith('/api/deposits')) {
+    topics.add('deposits')
+    if (((req as MutationRequest).mutationMetadata?.affectedDates?.length ?? 0) > 0) topics.add('account')
+  }
+  if (pathname.startsWith('/api/debt/customers')) topics.add('debt-customers')
+  if (pathname.startsWith('/api/debt/ledgers') || pathname.startsWith('/api/debt/transactions')) {
+    topics.add('debt-ledgers')
+    topics.add('debt-customers')
+    if (pathname.startsWith('/api/debt/transactions')) topics.add('deposits')
+  }
+  if (pathname.startsWith('/api/goods')) topics.add('goods')
+  if (pathname.startsWith('/api/suppliers') || pathname.startsWith('/api/supplier-types')) {
+    topics.add('suppliers')
+    topics.add('goods')
+    topics.add('purchases')
+  }
+  if (pathname.startsWith('/api/settings/payment')) {
+    topics.add('settings')
+    topics.add('account')
+    topics.add('purchases')
+  }
+  if (pathname === '/api/settings/quote-company-info') topics.add('quotes')
+  if (pathname === '/api/logs') topics.add('logs')
+  if (pathname === '/api/settings/database-rebuild') topics.add('all')
+
+  return Array.from(topics)
 }
 
 function getHealthStatus(context: ApiContext, req: IncomingMessage) {
@@ -614,10 +1244,14 @@ function getHealthStatus(context: ApiContext, req: IncomingMessage) {
   return {
     status: 'ok',
     version: packageJson.version,
+    databaseGeneration: getDatabaseGeneration(context.db),
     clientAddress,
     isLocalClient: isLocalAddress(clientAddress),
     lanClientCount: lanClients.length,
     lanClients,
+    syncRecoveryRequired: context.syncRecoveryRequired,
+    syncRecoveryReason: context.syncRecoveryReason,
+    syncRecoverySince: context.syncRecoverySince,
   }
 }
 

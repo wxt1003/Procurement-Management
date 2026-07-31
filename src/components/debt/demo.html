@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>ConstructDebt - Add Transaction</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .acrylic-blur {
+            backdrop-filter: blur(20px);
+            background: rgba(255, 255, 255, 0.7);
+        }
+    </style>
+<script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "surface-container-lowest": "#ffffff",
+                      "surface-container-low": "#f2f3ff",
+                      "on-error-container": "#93000a",
+                      "on-tertiary-container": "#fff1ed",
+                      "on-primary": "#ffffff",
+                      "error-container": "#ffdad6",
+                      "on-secondary-fixed": "#151c22",
+                      "surface-bright": "#faf8ff",
+                      "tertiary-fixed": "#ffdbd0",
+                      "on-secondary-container": "#5e656c",
+                      "tertiary": "#9e3100",
+                      "tertiary-fixed-dim": "#ffb59d",
+                      "secondary": "#585f66",
+                      "outline-variant": "#c3c6d8",
+                      "on-tertiary-fixed-variant": "#832700",
+                      "tertiary-container": "#c84000",
+                      "surface-container-high": "#e7e7f4",
+                      "error": "#ba1a1a",
+                      "primary-fixed-dim": "#b4c5ff",
+                      "primary-container": "#0f62fe",
+                      "on-primary-fixed": "#00174c",
+                      "success": "#198038",
+                      "border-subtle": "#E0E0E0",
+                      "surface-container-highest": "#e1e1ee",
+                      "on-tertiary": "#ffffff",
+                      "surface-tint": "#0052dd",
+                      "inverse-primary": "#b4c5ff",
+                      "primary": "#004ccd",
+                      "on-error": "#ffffff",
+                      "danger": "#DA1E28",
+                      "on-secondary": "#ffffff",
+                      "on-background": "#191b24",
+                      "on-surface": "#191b24",
+                      "surface-acrylic": "rgba(255, 255, 255, 0.7)",
+                      "background-app": "#F4F7FB",
+                      "primary-fixed": "#dbe1ff",
+                      "outline": "#737687",
+                      "secondary-container": "#dce3eb",
+                      "on-tertiary-fixed": "#390c00",
+                      "background": "#faf8ff",
+                      "surface-container": "#ecedfa",
+                      "inverse-surface": "#2e303a",
+                      "secondary-fixed-dim": "#c0c7cf",
+                      "surface": "#faf8ff",
+                      "inverse-on-surface": "#eff0fd",
+                      "on-primary-fixed-variant": "#003da9",
+                      "on-surface-variant": "#424656",
+                      "surface-variant": "#e1e1ee",
+                      "secondary-fixed": "#dce3eb"
+              },
+              "borderRadius": {
+                      "DEFAULT": "0.25rem",
+                      "lg": "0.5rem",
+                      "xl": "0.75rem",
+                      "2xl": "1rem",
+                      "full": "9999px"
+              },
+              "spacing": {
+                      "xs": "8px",
+                      "container-max": "1200px",
+                      "base": "4px",
+                      "md": "16px",
+                      "gutter": "20px",
+                      "sm": "12px",
+                      "lg": "24px",
+                      "xl": "32px"
+              },
+              "fontFamily": {
+                      "title-sm": ["Inter"],
+                      "display-lg": ["Inter"],
+                      "body-md": ["Inter"],
+                      "headline-md": ["Inter"],
+                      "label-caps": ["Inter"],
+                      "body-sm": ["Inter"],
+                      "mono-data": ["JetBrains Mono"]
+              },
+              "fontSize": {
+                      "title-sm": ["18px", {"lineHeight": "24px", "fontWeight": "600"}],
+                      "display-lg": ["36px", {"lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+                      "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+                      "headline-md": ["24px", {"lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "600"}],
+                      "label-caps": ["11px", {"lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "700"}],
+                      "body-sm": ["13px", {"lineHeight": "18px", "fontWeight": "400"}],
+                      "mono-data": ["14px", {"lineHeight": "20px", "fontWeight": "500"}]
+              }
+            },
+          },
+        }
+    </script>
+</head>
+<body class="bg-background-app font-body-md text-on-background min-h-screen">
+<!-- Global Background Layout (Shell) -->
+<div class="flex h-screen overflow-hidden">
+<!-- Sidebar Shell (Shared Component) -->
+<aside class="fixed left-0 top-0 h-full w-[260px] backdrop-blur-xl bg-surface-acrylic border-r border-border-subtle flex flex-col py-lg px-md gap-lg shadow-md z-10">
+<div class="flex items-center gap-sm px-md">
+<span class="font-headline-md text-headline-md font-bold text-primary">ConstructDebt</span>
+</div>
+<nav class="flex flex-col gap-xs flex-1">
+<a class="flex items-center gap-md px-md py-sm bg-primary-container text-on-primary-container rounded-lg font-bold" href="#">
+<span class="material-symbols-outlined" data-icon="dashboard">dashboard</span>
+<span class="font-label-caps text-label-caps">Dashboard</span>
+</a>
+<a class="flex items-center gap-md px-md py-sm text-secondary hover:bg-surface-container-high transition-colors rounded-lg" href="#">
+<span class="material-symbols-outlined" data-icon="group">group</span>
+<span class="font-label-caps text-label-caps">Customers</span>
+</a>
+<a class="flex items-center gap-md px-md py-sm text-secondary hover:bg-surface-container-high transition-colors rounded-lg" href="#">
+<span class="material-symbols-outlined" data-icon="account_balance_wallet">account_balance_wallet</span>
+<span class="font-label-caps text-label-caps">Reports</span>
+</a>
+</nav>
+<div class="mt-auto flex flex-col gap-xs">
+<a class="flex items-center gap-md px-md py-sm text-secondary hover:bg-surface-container-high transition-colors rounded-lg" href="#">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+<span class="font-label-caps text-label-caps">Settings</span>
+</a>
+<a class="flex items-center gap-md px-md py-sm text-secondary hover:bg-surface-container-high transition-colors rounded-lg" href="#">
+<span class="material-symbols-outlined" data-icon="help">help</span>
+<span class="font-label-caps text-label-caps">Support</span>
+</a>
+</div>
+</aside>
+<!-- Main Content Area -->
+<main class="flex-1 ml-[260px] flex flex-col relative overflow-y-auto">
+<!-- TopAppBar Shell -->
+<header class="fixed top-0 right-0 left-[260px] h-16 border-b border-border-subtle bg-surface-bright/80 backdrop-blur-md z-20 flex items-center justify-between px-lg">
+<div class="flex items-center gap-lg">
+<div class="relative">
+<span class="absolute left-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-outline" data-icon="search">search</span>
+<input class="bg-surface-container-low border-none rounded-full pl-10 pr-4 py-2 text-body-sm w-64 focus:ring-2 focus:ring-primary" placeholder="Search ledgers..." type="text"/>
+</div>
+</div>
+<div class="flex items-center gap-md">
+<button class="bg-primary text-on-primary px-md py-xs rounded-lg font-bold font-label-caps text-label-caps flex items-center gap-xs shadow-md hover:scale-[1.02] transition-transform">
+<span class="material-symbols-outlined" data-icon="add">add</span>
+                        Add Transaction
+                    </button>
+<button class="p-xs text-secondary hover:bg-surface-container-high rounded-md transition-colors">
+<span class="material-symbols-outlined" data-icon="notifications">notifications</span>
+</button>
+<div class="h-8 w-8 rounded-full bg-secondary-container flex items-center justify-center overflow-hidden border border-border-subtle">
+<img alt="User Profile" class="w-full h-full object-cover" data-alt="A professional headshot profile photo of a corporate executive in a modern workspace environment with soft lighting and blurred office background, reflecting a reliable and trustworthy financial professional persona." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAaEgmuTqLVVVBwHiMscb0FFxQO3eVsFHN9oMonACDow3oPQKIQ1BWGOtGg5Y9fSQIBPDGBbSAHtSUzRVpGkoK43yuyuZXnL0eGEm4WgUTC_NbtekuyLmuCyc7t9r4ZRdLCIgicRPzx0QTFyHyDSv-NXamWposuDKvukNJZMMT7Obhd5gCH2eLm035DDPbdWnuRPMTZ1-qGoRjwYFFsnYKp6ViskC8CNdTCqgssIGG3lKeKtUdcBg-MhDNUZwPM-deIRIIy2yocjkf2"/>
+</div>
+</div>
+</header>
+<!-- Dashboard Background Content (Simulated) -->
+<div class="p-xl mt-16 space-y-lg opacity-40 select-none pointer-events-none">
+<div class="grid grid-cols-12 gap-gutter">
+<div class="col-span-4 bg-surface-container-lowest p-lg rounded-2xl border border-border-subtle shadow-sm">
+<p class="font-label-caps text-label-caps text-secondary mb-xs">TOTAL RECEIVABLE</p>
+<h2 class="font-display-lg text-display-lg">$1,248,500.00</h2>
+</div>
+<div class="col-span-4 bg-surface-container-lowest p-lg rounded-2xl border border-border-subtle shadow-sm">
+<p class="font-label-caps text-label-caps text-secondary mb-xs">OUTSTANDING DEBT</p>
+<h2 class="font-display-lg text-display-lg text-tertiary">$450,230.15</h2>
+</div>
+<div class="col-span-4 bg-surface-container-lowest p-lg rounded-2xl border border-border-subtle shadow-sm">
+<p class="font-label-caps text-label-caps text-secondary mb-xs">RECENT PAYMENTS</p>
+<h2 class="font-display-lg text-display-lg text-success">$85,000.00</h2>
+</div>
+</div>
+</div>
+<!-- MODAL OVERLAY -->
+<div class="fixed inset-0 z-[100] flex items-center justify-center bg-inverse-surface/30 backdrop-blur-sm px-md">
+<!-- Modal Container -->
+<div class="w-full max-w-lg bg-surface-container-lowest rounded-2xl shadow-2xl border border-border-subtle overflow-hidden flex flex-col animate-in fade-in zoom-in duration-300">
+<!-- Modal Header -->
+<div class="px-xl py-lg flex items-center justify-between border-b border-border-subtle">
+<div>
+<h2 class="font-headline-md text-headline-md text-on-surface">New Entry</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Material Ledger v1.2</p>
+</div>
+<button class="p-xs text-secondary hover:bg-surface-container-high rounded-full transition-colors">
+<span class="material-symbols-outlined" data-icon="close">close</span>
+</button>
+</div>
+<!-- Modal Body / Form -->
+<div class="p-xl flex flex-col gap-lg">
+<!-- Transaction Type Toggle -->
+<div class="flex flex-col gap-xs">
+<label class="font-label-caps text-label-caps text-secondary">TRANSACTION TYPE</label>
+<div class="grid grid-cols-2 bg-surface-container p-1 rounded-xl">
+<button class="py-2 rounded-lg font-bold text-body-md bg-surface-container-lowest shadow-sm border border-border-subtle text-primary">Debt</button>
+<button class="py-2 rounded-lg font-medium text-body-md text-secondary hover:bg-surface-container-low transition-all">Payment</button>
+</div>
+</div>
+<!-- Amount Input (Big) -->
+<div class="flex flex-col gap-xs">
+<label class="font-label-caps text-label-caps text-secondary">AMOUNT</label>
+<div class="relative">
+<span class="absolute left-4 top-1/2 -translate-y-1/2 font-display-lg text-display-lg text-outline-variant">$</span>
+<input class="w-full border-2 border-border-subtle focus:border-primary focus:ring-4 focus:ring-primary/10 rounded-xl pl-12 pr-4 py-4 font-mono-data text-display-lg text-on-surface placeholder:text-surface-container-high transition-all outline-none" placeholder="0.00" step="0.01" type="number"/>
+</div>
+</div>
+<!-- Grid Fields -->
+<div class="grid grid-cols-2 gap-md">
+<div class="flex flex-col gap-xs">
+<label class="font-label-caps text-label-caps text-secondary">DATE</label>
+<div class="relative">
+<input class="w-full border border-border-subtle rounded-lg px-md py-sm text-body-md focus:ring-2 focus:ring-primary focus:border-primary outline-none" type="date"/>
+</div>
+</div>
+<div class="flex flex-col gap-xs">
+<label class="font-label-caps text-label-caps text-secondary">SALES ORDER #</label>
+<input class="w-full border border-border-subtle rounded-lg px-md py-sm text-body-md focus:ring-2 focus:ring-primary focus:border-primary outline-none" placeholder="SO-2948-X" type="text"/>
+</div>
+</div>
+<!-- Payment Method (Conditional UI placeholder) -->
+<!-- 
+                        <div class="flex flex-col gap-xs">
+                            <label class="font-label-caps text-label-caps text-secondary">PAYMENT METHOD</label>
+                            <select class="w-full border border-border-subtle rounded-lg px-md py-sm text-body-md focus:ring-2 focus:ring-primary outline-none bg-surface-container-lowest">
+                                <option>WeChat Pay</option>
+                                <option>Bank Transfer</option>
+                                <option>Cash</option>
+                            </select>
+                        </div> 
+                        -->
+<!-- Remarks -->
+<div class="flex flex-col gap-xs">
+<label class="font-label-caps text-label-caps text-secondary">REMARKS</label>
+<textarea class="w-full border border-border-subtle rounded-lg px-md py-sm text-body-md focus:ring-2 focus:ring-primary focus:border-primary outline-none resize-none" placeholder="Additional details about the entry..." rows="3"></textarea>
+</div>
+</div>
+<!-- Modal Footer -->
+<div class="px-xl py-lg bg-surface-container-low flex items-center justify-end gap-md">
+<button class="px-lg py-sm text-secondary hover:text-on-surface font-bold text-body-md transition-colors">
+                            Cancel
+                        </button>
+<button class="px-xl py-sm bg-primary text-on-primary rounded-lg font-bold text-body-md shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-95 transition-all">
+                            Save Entry
+                        </button>
+</div>
+</div>
+<!-- Info Sidebar (Glassmorphism Accent) -->
+<div class="hidden lg:flex w-72 ml-gutter flex-col gap-gutter">
+<div class="acrylic-blur p-lg rounded-2xl border border-white/40 shadow-xl">
+<h4 class="font-title-sm text-title-sm text-primary mb-md">Quick Summary</h4>
+<div class="space-y-sm">
+<div class="flex justify-between border-b border-border-subtle/30 pb-2">
+<span class="text-body-sm text-secondary">Client Credit</span>
+<span class="text-body-sm font-mono-data text-on-surface">$24,500</span>
+</div>
+<div class="flex justify-between border-b border-border-subtle/30 pb-2">
+<span class="text-body-sm text-secondary">Pending SOs</span>
+<span class="text-body-sm font-mono-data text-on-surface">12</span>
+</div>
+<div class="flex justify-between">
+<span class="text-body-sm text-secondary">Risk Level</span>
+<span class="px-2 py-0.5 bg-success/10 text-success text-[10px] rounded-full font-bold uppercase tracking-wider">Low</span>
+</div>
+</div>
+</div>
+<div class="acrylic-blur p-lg rounded-2xl border border-white/40 shadow-xl overflow-hidden relative min-h-[200px]">
+<div class="absolute inset-0 z-0">
+<img class="w-full h-full object-cover opacity-20" data-alt="A clean, minimalist financial data visualization featuring abstract, rising line graphs in shades of professional corporate blue. The background is a soft, pristine white, maintaining a modern and airy aesthetic consistent with a high-trust B2B financial application dashboard." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAjg7OENz3ev81ptfgPZscblI71X5LVCVs7eXiypaVyoNzaF4IIKGHFOPP0Vbf1pqA10wHn8dD4jTmeg4GKTP1z-_UAFvehXKfnm6ng2DLKqHIvRx7FYyyAcWG76CFXVskydFhF_ge2t5liUiZRWWbhnfN1dYjR3tDiWNrPz8wgJyQrtLcoEg-sUI2OYHUf3sJqTNp-kqFZtLyJ7pqZo6YBvk7x2XzAeu5oVXaMYysBuSf2A4HvIk_NTHP1UVQAzH7kgc-SJbjvaf9k"/>
+</div>
+<div class="relative z-10">
+<h4 class="font-label-caps text-label-caps text-secondary mb-md">DEBT TRAJECTORY</h4>
+<p class="text-body-sm text-on-surface-variant italic leading-relaxed">Maintaining regular payment schedules improves credit terms for future construction projects.</p>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</body></html>

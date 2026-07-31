@@ -6,11 +6,19 @@ import DebtTopNav from './components/layout/DebtTopNav.vue'
 import ProcurementTopNav from './components/layout/ProcurementTopNav.vue'
 import Toast from 'primevue/toast'
 import ConfirmDialog from 'primevue/confirmdialog'
+import { dataSyncState } from './services/dataSync'
 
 const route = useRoute()
 const showDebtTopNav = computed(() => ['debt-ledger', 'debt-customer', 'settings'].includes(route.meta.navKey as string))
-const showProcurementTopNav = computed(() => ['purchase', 'account', 'todo', 'supplier', 'goods'].includes(route.meta.navKey as string))
-const cachedViews = ['PurchaseView', 'AccountView', 'SupplierView', 'GoodsView']
+const showProcurementTopNav = computed(() => ['purchase', 'account', 'todo', 'supplier', 'goods', 'quote'].includes(route.meta.navKey as string))
+const cachedViews = [
+  'PurchaseView',
+  'AccountView',
+  'SupplierView',
+  'GoodsView',
+  'QuoteView',
+  'CustomerView',
+]
 
 function toastIconClass(severity?: string) {
   if (severity === 'success') return 'pi pi-check-circle'
@@ -55,8 +63,35 @@ function toastIconClass(severity?: string) {
     </template>
   </Toast>
   <ConfirmDialog />
+  <div v-if="dataSyncState.refreshingCount > 0" class="data-sync-status">
+    <i class="ti ti-refresh"></i>正在同步最新数据
+  </div>
+  <div v-else-if="dataSyncState.started && !dataSyncState.connected" class="data-sync-status data-sync-status--offline">
+    <i class="ti ti-cloud-off"></i>正在重新连接服务器
+  </div>
 </template>
 <style scoped>
+.data-sync-status {
+  position: fixed;
+  z-index: 1200;
+  right: 18px;
+  bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border: 1px solid #dbe5f2;
+  border-radius: 999px;
+  color: #4b6382;
+  background: rgba(255, 255, 255, .94);
+  box-shadow: 0 6px 20px rgba(28, 48, 76, .12);
+  font-size: 11px;
+  pointer-events: none;
+}
+.data-sync-status i { animation: data-sync-spin .9s linear infinite; }
+.data-sync-status--offline { color: #9a6700; border-color: #f1d99b; background: #fffaf0; }
+.data-sync-status--offline i { animation: none; }
+@keyframes data-sync-spin { to { transform: rotate(360deg); } }
 .app-toast {
   --toast-accent: #2563eb;
   position: relative;

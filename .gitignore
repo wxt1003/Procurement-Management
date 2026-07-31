@@ -39,6 +39,10 @@ backups/
 # Local config
 client-config.json
 
+# Credentials / login sessions (never commit)
+lk361/lk361_cookies.json
+*cookies*.json
+
 # Backups / duplicate source snapshots
 *.bak
 *.gpt

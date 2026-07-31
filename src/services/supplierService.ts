@@ -34,13 +34,13 @@ export async function deleteSupplierType(name: string): Promise<void> {
 }
 
 export async function createSupplier(data: CreateSupplierDto): Promise<Supplier> {
-  const plain = { name: data.name, type: data.type, address: data.address, phone: data.phone, remark: data.remark }
+  const plain = { name: data.name, type: data.type, address: data.address, phone: data.phone, brands: data.brands, remark: data.remark }
   try { return await apiPost<Supplier>('/api/suppliers', plain) }
   catch (e) { console.error('[supplier:create] failed:', e); throw e }
 }
 
 export async function updateSupplier(id: number, data: UpdateSupplierDto): Promise<Supplier> {
-  const plain = { name: data.name, type: data.type, address: data.address, phone: data.phone, remark: data.remark }
+  const plain = { name: data.name, type: data.type, address: data.address, phone: data.phone, brands: data.brands, remark: data.remark }
   try { return await apiPut<Supplier>(`/api/suppliers/${id}`, plain) }
   catch (e) { console.error('[supplier:update] failed:', e); throw e }
 }
@@ -49,4 +49,3 @@ export async function deleteSupplier(id: number): Promise<void> {
   try { return await apiDelete<void>(`/api/suppliers/${id}`) }
   catch (e) { console.error('[supplier:delete] failed:', e); throw e }
 }
-
