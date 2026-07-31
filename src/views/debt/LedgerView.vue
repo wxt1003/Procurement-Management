@@ -25,6 +25,7 @@ import { moneyToCents, sumMoney } from '../../utils/money'
 import { copyTextToClipboard } from '../../utils/clipboard'
 import { useLedgerFilters, TYPE_OPTIONS, SORT_OPTIONS } from '../../composables/useLedgerFilters'
 import { useLedgerPrint } from '../../composables/useLedgerPrint'
+import { useLedgerDepositPicker } from '../../composables/useLedgerDepositPicker'
 import type { Ledger, LedgerStatus, DebtTransaction, DebtTxType, CreateLedgerDto, CreateDebtTxDto, CustomerType, DepositRecord } from '../../types'
 
 const route   = useRoute()
@@ -159,11 +160,16 @@ const txModalMode    = ref<DebtTxType>('DEBT')
 const txModalResetKey = ref(0)
 const editingTx = ref<DebtTransaction | null>(null)
 const txModalLedger = ref<Ledger | null>(null)
-const depositPickerVisible = ref(false)
-const depositPickerLoading = ref(false)
-const depositSearch = ref('')
 const depositRows = ref<DepositRecord[]>([])
-const selectedDeposit = ref<DepositRecord | null>(null)
+const {
+  depositPickerVisible,
+  depositPickerLoading,
+  depositSearch,
+  selectedDeposit,
+  matchedDepositRows,
+  openDepositPicker,
+  closeDepositPicker,
+} = useLedgerDepositPicker(computed(() => inlineLedger.value), depositRows)
 const paymentPrefill = ref<{
   key: number
   amount: number
@@ -210,47 +216,8 @@ function openEditTx(tx: DebtTransaction) {
   txModalVisible.value = true
 }
 
-const matchedDepositRows = computed(() => {
-  const ledger = inlineLedger.value
-  const q = normalizeText(depositSearch.value)
-  const rows = q
-    ? depositRows.value.filter(row => {
-      return normalizeText(row.orderNo).includes(q)
-        || normalizeText(row.address).includes(q)
-        || normalizeText(row.contact).includes(q)
-        || normalizeText(row.contactPhone).includes(q)
-        || normalizeText(row.paymentMethod).includes(q)
-        || normalizeText(row.remark).includes(q)
-        || normalizeText(row.date).includes(q)
-    })
-    : depositRows.value
-  if (!ledger) return rows
-  const address = normalizeText(ledger.address)
-  const customer = normalizeText(ledger.customer)
-  const phone = normalizeText(ledger.recipientPhone || ledger.phone)
-  return rows.slice().sort((a, b) => depositMatchScore(b, address, customer, phone) - depositMatchScore(a, address, customer, phone))
-})
-
-function normalizeText(value: string | undefined) {
-  return (value || '').trim().toLowerCase()
-}
-
-function depositMatchScore(row: DepositRecord, address: string, customer: string, phone: string) {
-  let score = 0
-  const rowAddress = normalizeText(row.address)
-  const rowContact = normalizeText(row.contact)
-  const rowPhone = normalizeText(row.contactPhone)
-  if (address && rowAddress && (rowAddress.includes(address) || address.includes(rowAddress))) score += 4
-  if (customer && rowContact && (rowContact.includes(customer) || customer.includes(rowContact))) score += 2
-  if (phone && rowPhone && rowPhone.includes(phone)) score += 2
-  return score
-}
-
-async function openDepositPicker() {
+async function loadDepositRows() {
   if (!inlineLedger.value) return
-  depositPickerVisible.value = true
-  selectedDeposit.value = null
-  depositSearch.value = ''
   depositPickerLoading.value = true
   try {
     depositRows.value = await getDeposits('', 'PENDING_DEDUCTION')
@@ -259,6 +226,11 @@ async function openDepositPicker() {
   } finally {
     depositPickerLoading.value = false
   }
+}
+
+async function handleOpenDepositPicker() {
+  openDepositPicker()
+  await loadDepositRows()
 }
 
 function applyDeposit(row = selectedDeposit.value) {
@@ -273,7 +245,7 @@ function applyDeposit(row = selectedDeposit.value) {
     expectedDepositVersion: row.version,
     remark: `定金ID：${row.id}\n定金抵扣：${row.orderNo}`,
   }
-  depositPickerVisible.value = false
+  closeDepositPicker()
 }
 
 async function onSaveTx(data: CreateDebtTxDto, options: { closeAfterSave: boolean } = { closeAfterSave: true }) {
@@ -746,14 +718,14 @@ onMounted(load)
                    :editing-tx="editingTx" :reset-key="txModalResetKey"
                    :payment-prefill="paymentPrefill"
                    @save="onSaveTx" @close="closeTxModal"
-                   @open-deposit-picker="openDepositPicker" />
+                   @open-deposit-picker="handleOpenDepositPicker" />
   <LedgerDepositPickerDialog
     :visible="depositPickerVisible"
     v-model:search="depositSearch"
     v-model:selected="selectedDeposit"
     :loading="depositPickerLoading"
     :rows="matchedDepositRows"
-    @close="depositPickerVisible = false"
+    @close="closeDepositPicker"
     @apply="applyDeposit"
   />
   <Menu id="more_actions_menu" ref="moreActionMenu" :model="moreActionItems" popup />
