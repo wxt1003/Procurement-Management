@@ -23,6 +23,7 @@ import type { QuickLedgerDraft } from '../../components/debt/QuickLedgerDialog.v
 import { errMsg } from '../../utils/errors'
 import { moneyToCents, sumMoney } from '../../utils/money'
 import { copyTextToClipboard } from '../../utils/clipboard'
+import { useLedgerFilters, TYPE_OPTIONS, SORT_OPTIONS } from '../../composables/useLedgerFilters'
 import type { Ledger, LedgerStatus, DebtTransaction, DebtTxType, CreateLedgerDto, CreateDebtTxDto, CustomerType, DepositRecord } from '../../types'
 
 const route   = useRoute()
@@ -35,62 +36,7 @@ const confirm = useConfirm()
 
 const ledgers = ref<Ledger[]>([])
 const loading = ref(false)
-const filters = ref<{ status: LedgerStatus | ''; type: CustomerType | ''; search: string }>({ status: 'ACTIVE', type: '', search: '' })
-const hideSettledActiveLedgers = ref(false)
-type SortMode = 'lastTxDesc' | 'lastTxAsc' | 'amountDesc' | 'amountAsc' | 'createdDesc' | 'createdAsc'
-const sortMode = ref<SortMode>('lastTxDesc')
-
-const TYPE_OPTIONS = [
-  { label: '全部', value: '' as const },
-  { label: '公司', value: 'COMPANY' as const },
-  { label: '个人', value: 'INDIVIDUAL' as const },
-  { label: '零售', value: 'RETAIL' as const },
-]
-const SORT_OPTIONS = [
-  { label: '最后流水最新', value: 'lastTxDesc' as const },
-  { label: '最后流水最早', value: 'lastTxAsc' as const },
-  { label: '金额由大到小', value: 'amountDesc' as const },
-  { label: '金额由小到大', value: 'amountAsc' as const },
-  { label: '建档时间最新', value: 'createdDesc' as const },
-  { label: '建档时间最早', value: 'createdAsc' as const },
-]
-
-function compareDate(a: string, b: string, desc: boolean) {
-  const result = (a || '').localeCompare(b || '')
-  return desc ? -result : result
-}
-
-const filtered = computed(() => {
-  const q = filters.value.search.trim().toLowerCase()
-  const rows = ledgers.value.filter(l => {
-    if (filters.value.status && l.status !== filters.value.status) return false
-    if (filters.value.type   && l.type   !== filters.value.type)   return false
-    if (hideSettledActiveLedgers.value && l.status !== 'ARCHIVED' && isSettledAmount(l.total)) return false
-    if (!q) return true
-    return l.address.toLowerCase().includes(q)
-        || l.customer.toLowerCase().includes(q)
-        || (l.phone || '').includes(q)
-        || (l.recipient || '').toLowerCase().includes(q)
-        || (l.recipientPhone || '').includes(q)
-  })
-  return rows.slice().sort((a, b) => {
-    switch (sortMode.value) {
-      case 'lastTxAsc':
-        return compareDate(a.lastTx, b.lastTx, false) || compareDate(a.createdAt, b.createdAt, true)
-      case 'amountDesc':
-        return Math.abs(moneyToCents(b.total)) - Math.abs(moneyToCents(a.total)) || compareDate(a.lastTx, b.lastTx, true)
-      case 'amountAsc':
-        return Math.abs(moneyToCents(a.total)) - Math.abs(moneyToCents(b.total)) || compareDate(a.lastTx, b.lastTx, true)
-      case 'createdDesc':
-        return compareDate(a.createdAt, b.createdAt, true) || compareDate(a.lastTx, b.lastTx, true)
-      case 'createdAsc':
-        return compareDate(a.createdAt, b.createdAt, false) || compareDate(a.lastTx, b.lastTx, true)
-      case 'lastTxDesc':
-      default:
-        return compareDate(a.lastTx, b.lastTx, true) || compareDate(a.createdAt, b.createdAt, true)
-    }
-  })
-})
+const { filters, hideSettledActiveLedgers, sortMode, filtered } = useLedgerFilters(ledgers)
 
 async function load() {
   loading.value = true
