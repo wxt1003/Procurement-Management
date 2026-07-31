@@ -50,3 +50,93 @@
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+/* ── Unified workspace canvas ── */
+:is(
+  .account-page,
+  .attendance-page,
+  .goods-workspace,
+  .log-page,
+  .purchase-page,
+  .quote-editor-page,
+  .quote-workspace,
+  .settings-page,
+  .supplier-workspace,
+  .todo-page,
+  .customer-ledgers-workspace,
+  .customer-workspace,
+  .ledger-workspace
+) {
+  background: var(--pm-color-page) !important;
+}
+
+.customer-workspace,
+.customer-ledgers-workspace {
+  --primary: var(--pm-color-primary) !important;
+}
+
+.ledger-workspace {
+  --ledger-primary: var(--pm-color-primary) !important;
+  --ledger-credit: var(--pm-color-primary) !important;
+}
+
+/* ── Unified functional buttons ── */
+.p-button {
+  border-radius: 8px;
+  font-weight: 650;
+}
+
+.p-button:not(.p-button-secondary):not(.p-button-success):not(.p-button-warn):not(.p-button-danger):not(.p-button-help):not(.p-button-contrast):not(.p-button-outlined):not(.p-button-text):not(.p-button-link) {
+  border-color: var(--pm-color-primary);
+  background: var(--pm-color-primary);
+  color: #fff;
+  box-shadow: 0 2px 7px rgba(47, 104, 178, .18);
+}
+
+.p-button:not(.p-button-secondary):not(.p-button-success):not(.p-button-warn):not(.p-button-danger):not(.p-button-help):not(.p-button-contrast):not(.p-button-outlined):not(.p-button-text):not(.p-button-link):hover:not(:disabled) {
+  border-color: var(--pm-color-primary-hover);
+  background: var(--pm-color-primary-hover);
+  box-shadow: 0 4px 10px rgba(36, 87, 154, .22);
+}
+
+.p-button.p-button-outlined:not(.p-button-secondary):not(.p-button-success):not(.p-button-warn):not(.p-button-danger) {
+  border-color: #9db7d7;
+  background: #fff;
+  color: var(--pm-color-primary);
+}
+
+.p-button.p-button-outlined:not(.p-button-secondary):not(.p-button-success):not(.p-button-warn):not(.p-button-danger):hover:not(:disabled),
+.p-button.p-button-text:not(.p-button-secondary):not(.p-button-success):not(.p-button-warn):not(.p-button-danger):hover:not(:disabled) {
+  background: var(--pm-color-primary-soft);
+  color: var(--pm-color-primary-hover);
+}
+
+.p-button.p-button-secondary.p-button-outlined {
+  border-color: var(--pm-color-border-strong);
+  background: #fff;
+  color: #475569;
+}
+
+.p-button.p-button-secondary.p-button-outlined:hover:not(:disabled) {
+  border-color: #9aa9bc;
+  background: #f8fafc;
+  color: #25364d;
+}
+
+/* Native primary actions used by dense data-entry screens */
+.entry-commit-btn,
+.action-btn--primary,
+.deposit-add-btn {
+  border-color: var(--pm-color-primary) !important;
+  background: var(--pm-color-primary) !important;
+  color: #fff !important;
+  box-shadow: 0 2px 7px rgba(47, 104, 178, .18) !important;
+}
+
+.entry-commit-btn:hover:not(:disabled),
+.action-btn--primary:hover:not(:disabled),
+.deposit-add-btn:hover:not(:disabled) {
+  border-color: var(--pm-color-primary-hover) !important;
+  background: var(--pm-color-primary-hover) !important;
+  box-shadow: 0 4px 10px rgba(36, 87, 154, .22) !important;
+}

@@ -1,0 +1,413 @@
+﻿diff --git a/src/views/PurchaseView.vue b/src/views/PurchaseView.vue
+index ca023d1..395a22c 100644
+--- a/src/views/PurchaseView.vue
++++ b/src/views/PurchaseView.vue
+@@ -628,6 +628,31 @@ function copyTextToClipboard(text: string) {
+   return Promise.resolve()
+ }
+ 
++function purchaseQuantityCopyText(row: PurchaseRecord) {
++  const amount = String(Number(row.qty || 0))
++  const unit = String(row.unit || '').trim()
++  return unit ? `${amount} ${unit}` : amount
++}
++
++function purchaseNoteCopyText(row: PurchaseRecord) {
++  return [row.address, row.remark]
++    .map(value => String(value || '').trim())
++    .filter(Boolean)
++    .join('\n')
++}
++
++async function copyPurchaseCell(value: unknown, label: string) {
++  const text = String(value ?? '').trim()
++  if (!text) return
++
++  try {
++    await copyTextToClipboard(text)
++    showToast({ severity: 'success', summary: `${label}已复制`, detail: text })
++  } catch (error) {
++    showToast({ severity: 'error', summary: '复制失败', detail: errMsg(error) })
++  }
++}
++
+ function fillDefaultPaymentAmount() {
+   paymentAmount.value = paymentDefaultAmount.value
+   if (paymentErr.value) paymentErr.value = ''
+@@ -840,6 +865,7 @@ function formatPurchaseCopySpec(row: PurchaseRecord) {
+ 
+ function formatPurchaseClipboardRow(row: PurchaseRecord) {
+   return [
++    row.supplierName || '',
+     row.code,
+     formatPurchaseCopySpec(row),
+     formatSignedNumber(row.qty),
+@@ -869,8 +895,9 @@ async function copySelectedPurchaseRows() {
+ }
+ 
+ function buildPurchaseCopyImageBlob(rows: PurchaseRecord[]) {
+-  const headers = ['编号', '规格', '数量', '单位', '单价']
++  const headers = ['供货商', '编号', '规格', '数量', '单位', '单价']
+   const body = rows.map(row => [
++    row.supplierName || '',
+     row.code,
+     formatPurchaseCopySpec(row),
+     formatSignedNumber(row.qty),
+@@ -889,7 +916,7 @@ function buildPurchaseCopyImageBlob(rows: PurchaseRecord[]) {
+   const rowHeight = 36
+   const font = '14px Microsoft YaHei, PingFang SC, Arial, sans-serif'
+   const headerFont = '700 14px Microsoft YaHei, PingFang SC, Arial, sans-serif'
+-  const minWidths = [120, 220, 92, 82, 96]
++  const minWidths = [160, 120, 220, 92, 82, 96]
+ 
+   ctx.font = font
+   const colWidths = headers.map((header, index) => {
+@@ -1030,7 +1057,7 @@ function openQuickAddGoods() {
+   // Pre-fill with current code so the user doesn't have to re-type it
+   const code = form.code.trim()
+   if (code) {
+-    quickAddPrefill.value = { id: 0, code, spec: '', specUnit: '', unit: '', supplierId: 0, supplierName: '', price: 0, remark: '' }
++    quickAddPrefill.value = { id: 0, code, brand: '', spec: '', specUnit: '', unit: '', supplierId: 0, supplierName: '', price: 0, remark: '' }
+   } else {
+     quickAddPrefill.value = null
+   }
+@@ -1043,10 +1070,11 @@ async function loadGoodsMeta() {
+   goodsSpecs.value = specs
+ }
+ 
+-async function onQuickAddSave(data: { code: string; spec: string; specUnit: string; unit: string; supplierId: number; supplierName: string; price: number; remark: string }) {
++async function onQuickAddSave(data: { code: string; brand: string; spec: string; specUnit: string; unit: string; supplierId: number; supplierName: string; price: number; remark: string }) {
+   try {
+     const created = await createGoods({
+       code: data.code,
++      brand: data.brand,
+       spec: data.spec,
+       specUnit: data.specUnit,
+       unit: data.unit,
+@@ -1365,44 +1393,113 @@ onBeforeUnmount(disablePurchaseShortcut)
+       </Column>
+       <Column field="supplierName" header="供货商" style="width:auto">
+         <template #body="{ data }">
+-          <span class="pv-supplier-cell">
+-            <span
+-              class="supplier-kind"
+-              :style="supplierTypeStyle(data.supplierType)"
+-              v-tooltip.top="data.supplierType ? supplierTypeLabel(data.supplierType) : '供货商'"
+-            >
+-              {{ data.supplierType ? supplierTypeLabel(data.supplierType) : '供货商' }}
++          <div class="copyable-cell">
++            <span class="pv-supplier-cell">
++              <span
++                class="supplier-kind"
++                :style="supplierTypeStyle(data.supplierType)"
++                v-tooltip.top="data.supplierType ? supplierTypeLabel(data.supplierType) : '供货商'"
++              >
++                {{ data.supplierType ? supplierTypeLabel(data.supplierType) : '供货商' }}
++              </span>
++              <span class="supplier-name">{{ data.supplierName }}</span>
+             </span>
+-            <span class="supplier-name">{{ data.supplierName }}</span>
+-          </span>
++            <button
++              v-if="data.supplierName"
++              type="button"
++              class="cell-copy-btn"
++              aria-label="复制供货商"
++              title="复制供货商"
++              @click.stop="copyPurchaseCell(data.supplierName, '供货商')"
++            >
++              <i class="ti ti-copy"></i>
++            </button>
++          </div>
+         </template>
+       </Column>
+       <Column field="code" header="编号" style="width:220px">
+         <template #body="{ data }">
+-          <span class="goods-code pv-mono pv-semibold-number">{{ data.code }}</span>
++          <div class="copyable-cell">
++            <span class="goods-code pv-mono pv-semibold-number">{{ data.code }}</span>
++            <button
++              v-if="data.code"
++              type="button"
++              class="cell-copy-btn"
++              aria-label="复制编号"
++              title="复制编号"
++              @click.stop="copyPurchaseCell(data.code, '编号')"
++            >
++              <i class="ti ti-copy"></i>
++            </button>
++          </div>
+         </template>
+       </Column>
+       <Column field="spec" header="规格" style="width:140px">
+         <template #body="{ data }">
+-          <span class="goods-spec" :class="{ 'pv-muted': !data.spec }">{{ formatSpecDisplay(data.spec, data.specUnit) || '—' }}</span>
++          <div class="copyable-cell">
++            <span class="goods-spec" :class="{ 'pv-muted': !data.spec }">{{ formatSpecDisplay(data.spec, data.specUnit) || '—' }}</span>
++            <button
++              v-if="formatSpecDisplay(data.spec, data.specUnit)"
++              type="button"
++              class="cell-copy-btn"
++              aria-label="复制规格"
++              title="复制规格"
++              @click.stop="copyPurchaseCell(formatSpecDisplay(data.spec, data.specUnit), '规格')"
++            >
++              <i class="ti ti-copy"></i>
++            </button>
++          </div>
+         </template>
+       </Column>
+       <Column field="qty" header="数量(单位)" style="width:100px" header-style="text-align:left" body-style="text-align:left">
+         <template #body="{ data }">
+-          <span class="qty-cell pv-num" :class="{ 'pv-negative-number': Number(data.qty) < 0 }">
+-            <span class="pv-semibold-number">{{ formatSignedNumber(data.qty) }}</span>
+-            <span class="qty-unit">{{ data.unit }}</span>
+-          </span>
++          <div class="copyable-cell">
++            <span class="qty-cell pv-num" :class="{ 'pv-negative-number': Number(data.qty) < 0 }">
++              <span class="pv-semibold-number">{{ formatSignedNumber(data.qty) }}</span>
++              <span class="qty-unit">{{ data.unit }}</span>
++            </span>
++            <button
++              type="button"
++              class="cell-copy-btn"
++              aria-label="复制数量和单位"
++              title="复制数量和单位"
++              @click.stop="copyPurchaseCell(purchaseQuantityCopyText(data), '数量和单位')"
++            >
++              <i class="ti ti-copy"></i>
++            </button>
++          </div>
+         </template>
+       </Column>
+       <Column field="price" header="单价" style="width:96px" header-style="text-align:left" body-style="text-align:left">
+         <template #body="{ data }">
+-          <span class="pv-num pv-price">¥{{ Number(data.price).toFixed(2) }}</span>
++          <div class="copyable-cell">
++            <span class="pv-num pv-price">¥{{ Number(data.price).toFixed(2) }}</span>
++            <button
++              type="button"
++              class="cell-copy-btn"
++              aria-label="复制单价"
++              title="复制单价"
++              @click.stop="copyPurchaseCell(Number(data.price).toFixed(2), '单价')"
++            >
++              <i class="ti ti-copy"></i>
++            </button>
++          </div>
+         </template>
+       </Column>
+       <Column field="subtotal" header="小计" style="width:120px" header-style="text-align:left" body-style="text-align:left">
+         <template #body="{ data }">
+-          <strong class="pv-num pv-subtotal pv-semibold-number" :class="{ 'pv-negative-number': Number(data.subtotal) < 0 }">¥{{ formatSignedNumber(data.subtotal, 2) }}</strong>
++          <div class="copyable-cell">
++            <strong class="pv-num pv-subtotal pv-semibold-number" :class="{ 'pv-negative-number': Number(data.subtotal) < 0 }">¥{{ formatSignedNumber(data.subtotal, 2) }}</strong>
++            <button
++              type="button"
++              class="cell-copy-btn"
++              aria-label="复制小计"
++              title="复制小计"
++              @click.stop="copyPurchaseCell(Number(data.subtotal).toFixed(2), '小计')"
++            >
++              <i class="ti ti-copy"></i>
++            </button>
++          </div>
+         </template>
+       </Column>
+       <Column header="入库状态" style="width:112px" header-class="pv-header-center" header-style="text-align:center" body-style="text-align:center">
+@@ -1442,9 +1539,21 @@ onBeforeUnmount(disablePurchaseShortcut)
+       <Column header="备注 / 地址" style="min-width:284px">
+         <template #body="{ data }">
+           <div class="note-cell">
+-            <div class="note-text">
+-              <span class="note-address" :class="{ 'pv-muted': !data.address }">{{ data.address || '—' }}</span>
+-              <span v-if="data.remark" class="note-remark">{{ data.remark }}</span>
++            <div class="copyable-cell copyable-cell--note">
++              <div class="note-text">
++                <span class="note-address" :class="{ 'pv-muted': !data.address }">{{ data.address || '—' }}</span>
++                <span v-if="data.remark" class="note-remark">{{ data.remark }}</span>
++              </div>
++              <button
++                v-if="purchaseNoteCopyText(data)"
++                type="button"
++                class="cell-copy-btn"
++                aria-label="复制备注和地址"
++                title="复制备注和地址"
++                @click.stop="copyPurchaseCell(purchaseNoteCopyText(data), '备注和地址')"
++              >
++                <i class="ti ti-copy"></i>
++              </button>
+             </div>
+             <div class="action-button-row">
+               <button
+@@ -1510,7 +1619,7 @@ onBeforeUnmount(disablePurchaseShortcut)
+     modal
+     header="复制进货记录"
+     :draggable="false"
+-    :style="{ width: '680px', maxWidth: 'calc(100vw - 32px)' }"
++    :style="{ width: '820px', maxWidth: 'calc(100vw - 32px)' }"
+     class="purchase-copy-dialog"
+   >
+     <div class="purchase-copy-body">
+@@ -1521,6 +1630,7 @@ onBeforeUnmount(disablePurchaseShortcut)
+         <table class="purchase-copy-table">
+           <thead>
+             <tr>
++              <th>供货商</th>
+               <th>编号</th>
+               <th>规格</th>
+               <th>数量</th>
+@@ -1530,6 +1640,7 @@ onBeforeUnmount(disablePurchaseShortcut)
+           </thead>
+           <tbody>
+             <tr v-for="row in purchaseCopyRows" :key="row.id">
++              <td :title="row.supplierName || ''">{{ row.supplierName || '-' }}</td>
+               <td>{{ row.code }}</td>
+               <td>{{ formatPurchaseCopySpec(row) }}</td>
+               <td>{{ formatSignedNumber(row.qty) }}</td>
+@@ -2058,7 +2169,7 @@ onBeforeUnmount(disablePurchaseShortcut)
+   overflow: hidden;
+   text-overflow: ellipsis;
+ }
+-.kpi-item.c-primary { border-left-color: #00236f; }
++.kpi-item.c-primary { border-left-color: var(--pm-color-primary); }
+ .kpi-item.c-warn { border-left-color: #b56c00; }
+ .kpi-item.c-danger { border-left-color: #c62828; }
+ .kpi-item.is-priority .kpi-val {
+@@ -2102,7 +2213,7 @@ onBeforeUnmount(disablePurchaseShortcut)
+   font-weight: 750;
+   color: #0f172a;
+ }
+-.panel-title-wrap i { font-size: 17px; color: #00236f; }
++.panel-title-wrap i { font-size: 17px; color: var(--pm-color-primary); }
+ .form-panel-hint {
+   display: inline-flex;
+   align-items: center;
+@@ -2182,7 +2293,7 @@ onBeforeUnmount(disablePurchaseShortcut)
+ .entry-subtotal-value {
+   font-size: 19px;
+   font-weight: 800;
+-  color: #00236f;
++  color: var(--pm-color-primary);
+ }
+ .entry-commit-btn { min-height: 38px; height: 38px; }
+ .entry-reset-btn { height: 38px; }
+@@ -2299,7 +2410,7 @@ onBeforeUnmount(disablePurchaseShortcut)
+ :deep(.goods-code) {
+   font-size: 13.5px;
+   font-weight: 600 !important;
+-  color: #00236f !important;
++  color: var(--pm-color-primary) !important;
+ }
+ .goods-spec,
+ .note-address {
+@@ -2646,6 +2757,65 @@ onBeforeUnmount(disablePurchaseShortcut)
+   white-space: nowrap;
+ }
+ 
++.copyable-cell {
++  position: relative;
++  box-sizing: border-box;
++  width: 100%;
++  min-width: 0;
++  display: flex;
++  align-items: center;
++  padding-right: 27px;
++}
++
++.copyable-cell--note {
++  align-self: stretch;
++}
++
++.copyable-cell > :not(.cell-copy-btn) {
++  min-width: 0;
++}
++
++.cell-copy-btn {
++  position: absolute;
++  top: 50%;
++  right: 0;
++  width: 24px;
++  height: 24px;
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  padding: 0;
++  border: 1px solid #cbd5e1;
++  border-radius: 6px;
++  background: rgba(255, 255, 255, .96);
++  color: #64748b;
++  box-shadow: 0 1px 3px rgba(15, 23, 42, .1);
++  opacity: 0;
++  transform: translateY(-50%) scale(.92);
++  pointer-events: none;
++  cursor: pointer;
++  transition: opacity .12s ease, transform .12s ease, border-color .12s ease, background .12s ease, color .12s ease;
++}
++
++.cell-copy-btn i {
++  font-size: 12px;
++}
++
++.copyable-cell:hover .cell-copy-btn,
++.copyable-cell:focus-within .cell-copy-btn {
++  opacity: 1;
++  transform: translateY(-50%) scale(1);
++  pointer-events: auto;
++}
++
++.cell-copy-btn:hover,
++.cell-copy-btn:focus-visible {
++  border-color: #93c5fd;
++  outline: none;
++  background: #eff6ff;
++  color: #1d4ed8;
++}
++
+ .status-stack {
+   min-height: 26px;
+   display: inline-flex;
+@@ -2909,15 +3079,17 @@ onBeforeUnmount(disablePurchaseShortcut)
+ }
+ 
+ .purchase-copy-table th:nth-child(1),
+-.purchase-copy-table td:nth-child(1) { width: 24%; }
++.purchase-copy-table td:nth-child(1) { width: 23%; }
+ .purchase-copy-table th:nth-child(2),
+-.purchase-copy-table td:nth-child(2) { width: 34%; }
++.purchase-copy-table td:nth-child(2) { width: 18%; }
+ .purchase-copy-table th:nth-child(3),
+-.purchase-copy-table td:nth-child(3) { width: 14%; }
++.purchase-copy-table td:nth-child(3) { width: 25%; }
+ .purchase-copy-table th:nth-child(4),
+-.purchase-copy-table td:nth-child(4) { width: 12%; }
++.purchase-copy-table td:nth-child(4) { width: 10%; }
+ .purchase-copy-table th:nth-child(5),
+-.purchase-copy-table td:nth-child(5) { width: 16%; }
++.purchase-copy-table td:nth-child(5) { width: 9%; }
++.purchase-copy-table th:nth-child(6),
++.purchase-copy-table td:nth-child(6) { width: 15%; }
+ 
+ .purchase-copy-table tbody tr:nth-child(even) td {
+   background: #f9fafb;
+@@ -2933,4 +3105,18 @@ onBeforeUnmount(disablePurchaseShortcut)
+   justify-content: flex-end;
+   gap: 8px;
+ }
++
++:global(.purchase-copy-dialog .p-dialog-close-button) {
++  width: 32px;
++  height: 32px;
++  border: 1px solid #dbe3ed;
++  border-radius: 8px;
++  background: #f8fafc;
++  color: #64748b;
++  box-shadow: none;
++}
++
++:global(.purchase-copy-dialog .p-dialog-close-button:hover) {
++  border-color: #cbd5e1;
++  background: #eef2f7;
++  color: #0f172a;
++}
+ </style>

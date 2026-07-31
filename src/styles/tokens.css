@@ -1,6 +1,8 @@
 :root {
-  --pm-color-primary: #00236f;
-  --pm-color-primary-hover: #0057c2;
+  --pm-color-primary: #2f68b2;
+  --pm-color-primary-hover: #24579a;
+  --pm-color-primary-active: #1f477d;
+  --pm-color-primary-soft: #eaf1fb;
   --pm-color-heading: #0f172a;
   --pm-color-body: #334155;
   --pm-color-muted: #64748b;
@@ -8,7 +10,8 @@
   --pm-color-border: #e2e8f0;
   --pm-color-border-strong: #cbd5e1;
   --pm-color-surface: #ffffff;
-  --pm-color-page: #f8fafc;
+  --pm-color-page: #f5f7fb;
+  --pm-color-surface-subtle: #f8fafc;
   --pm-color-info: #0369a1;
   --pm-color-warning: #b45309;
   --pm-color-success: #047857;

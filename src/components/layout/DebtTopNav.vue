@@ -43,52 +43,55 @@ const links = [
 
 <style scoped>
 .debt-top-nav {
-  height: 48px;
+  height: 52px;
   display: flex;
   align-items: center;
-  gap: 22px;
+  gap: 20px;
   padding: 0 18px;
-  border-bottom: 1px solid #e2e8f0;
-  background: #f8fafc;
+  border-bottom: 1px solid #dfe6ef;
+  background: rgba(255,255,255,.96);
   flex-shrink: 0;
   color: #334155;
 }
 .debt-nav-brand { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
-.debt-brand-icon { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border-radius: 7px; background: #00236f; color: #fff; }
+.debt-brand-icon { width:30px; height:30px; display:flex; align-items:center; justify-content:center; border-radius:8px; background:var(--pm-color-primary); color:#fff; box-shadow:0 3px 8px rgba(47,104,178,.16); }
 .debt-brand-icon i { font-size: 16px; }
-.debt-nav-brand strong { color: #00236f; font-size: 14px; font-weight: 750; }
-.debt-nav-links { height: 100%; display: flex; align-items: stretch; gap: 2px; }
+.debt-nav-brand strong { color:#243b5a; font-size:14px; font-weight:800; }
+.debt-nav-links { min-width:0; height:100%; display:flex; align-items:stretch; gap:2px; overflow-x:auto; }
+.debt-nav-links::-webkit-scrollbar { display: none; }
 .debt-nav-links button {
   position: relative;
-  min-width: 90px;
+  min-width: 92px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 0 13px;
+  flex: 0 0 auto;
+  padding: 0 12px;
   border: 0;
+  border-radius: 0;
   background: transparent;
   color: #64748b;
   font-family: inherit;
   font-size: 12px;
   font-weight: 650;
   cursor: pointer;
-  transition: color .16s ease, background .16s ease;
+  transition: color .16s ease,background .16s ease;
 }
-.debt-nav-links button::after { content: ""; position: absolute; right: 12px; bottom: 0; left: 12px; height: 2px; border-radius: 2px 2px 0 0; background: transparent; }
-.debt-nav-links button:hover { color: #334155; background: #f1f5f9; }
-.debt-nav-links button.active { color: #00236f; background: #eef2f8; }
-.debt-nav-links button.active::after { background: #00236f; }
+.debt-nav-links button::after { content:""; position:absolute; right:13px; bottom:0; left:13px; height:2px; border-radius:2px 2px 0 0; background:transparent; transition:background .16s ease; }
+.debt-nav-links button:hover { color:#294666; background:#f6f8fb; }
+.debt-nav-links button.active { color:var(--pm-color-primary); background:#f8fafc; font-weight:750; }
+.debt-nav-links button.active::after { background:var(--pm-color-primary); }
 .debt-nav-links i { font-size: 15px; }
 .debt-nav-actions { margin-left: auto; display: flex; align-items: center; gap: 5px; }
-.nav-icon-btn { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: #64748b; font-family: inherit; font-size: 16px; cursor: pointer; }
-.nav-icon-btn:hover { color: #00236f; background: #e9eef5; }
-.nav-divider { width: 1px; height: 24px; margin: 0 5px; background: #e2e8f0; }
+.nav-icon-btn { width:30px; height:30px; display:flex; align-items:center; justify-content:center; border:0; border-radius:8px; background:transparent; color:#64748b; font-family:inherit; font-size:16px; cursor:pointer; }
+.nav-icon-btn:hover { color:var(--pm-color-primary); background:var(--pm-color-primary-soft); }
+.nav-divider { width: 1px; height: 24px; margin: 0 4px; background: #dce4ee; }
 
 @media (max-width: 720px) {
   .debt-top-nav { gap: 8px; padding: 0 8px; }
   .debt-nav-brand strong { display: none; }
-  .debt-nav-links { overflow-x: auto; }
+  .debt-nav-links { flex: 1; }
   .debt-nav-links button { min-width: auto; padding: 0 9px; }
 }
 </style>

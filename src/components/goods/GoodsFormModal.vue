@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { reactive, watch, ref } from 'vue'
+import { computed, reactive, watch, ref } from 'vue'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import AutoComplete from 'primevue/autocomplete'
+import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import Button from 'primevue/button'
 import { addGoodsUnit, deleteGoodsUnit, addGoodsSpec, deleteGoodsSpec } from '../../services/goodsService'
@@ -22,6 +23,7 @@ function supplierTypeLabel(type: string) {
 
 type GoodsFormData = {
   code: string
+  brand: string
   spec: string
   specUnit: string
   unit: string
@@ -36,10 +38,11 @@ const props = defineProps<{
   suppliers: Supplier[]
   goodsUnits: string[]
   goodsSpecs: string[]
+  initialCode?: string
 }>()
 
 const emit = defineEmits<{
-  save: [data: { code: string; spec: string; specUnit: string; unit: string; supplierId: number; supplierName: string; price: number; remark: string }]
+  save: [data: { code: string; brand: string; spec: string; specUnit: string; unit: string; supplierId: number; supplierName: string; price: number; remark: string }]
   close: []
   unitAdded: [name: string]
   specAdded: [name: string]
@@ -47,6 +50,7 @@ const emit = defineEmits<{
 
 const form = reactive<GoodsFormData>({
   code: '',
+  brand: '',
   spec: '',
   specUnit: '',
   unit: '',
@@ -72,6 +76,20 @@ const priceErr = ref(false)
 const selectedSupplier = ref<Supplier | null>(null)
 const supplierSuggestions = ref<Supplier[]>([])
 
+const supplierBrandOptions = computed(() => {
+  const supplier = props.suppliers.find(item => item.id === form.supplierId)
+    ?? selectedSupplier.value
+  return Array.from(new Set(
+    (supplier?.brands ?? []).map(brand => brand.trim()).filter(Boolean),
+  ))
+})
+
+const brandPlaceholder = computed(() => {
+  if (!form.supplierId) return '请先选择供应商'
+  if (!supplierBrandOptions.value.length) return '该供应商暂未维护品牌'
+  return '请选择品牌'
+})
+
 function searchSuppliers(event: { query: string }) {
   const q = event.query.trim().toLowerCase()
   if (!q) {
@@ -89,11 +107,19 @@ function searchSuppliers(event: { query: string }) {
 
 function onSupplierSelect(event: { value: Supplier }) {
   form.supplierId = event.value.id
+  selectedSupplier.value = event.value
+  const brands = Array.from(new Set(
+    (event.value.brands ?? []).map(brand => brand.trim()).filter(Boolean),
+  ))
+  if (!brands.includes(form.brand)) {
+    form.brand = brands.length === 1 ? brands[0] : ''
+  }
   supplierErr.value = false
 }
 
 function onSupplierClear() {
   form.supplierId = null
+  form.brand = ''
   selectedSupplier.value = null
 }
 
@@ -162,6 +188,7 @@ watch(() => props.visible, (v) => {
   syncSpecs()
   if (props.editing) {
     form.code       = props.editing.code
+    form.brand      = props.editing.brand || ''
     form.spec       = props.editing.spec
     form.specUnit   = props.editing.specUnit || ''
     specDimensionUnit.value = (props.editing.specUnit || inferSpecDimensionUnit(props.editing.spec)) as SpecDimensionUnit
@@ -170,8 +197,13 @@ watch(() => props.visible, (v) => {
     form.price      = props.editing.id === 0 && props.editing.price <= 0 ? null : props.editing.price
     form.remark     = props.editing.remark
     selectedSupplier.value = props.suppliers.find(s => s.id === form.supplierId) ?? null
+    const configuredBrands = supplierBrandOptions.value
+    if (!configuredBrands.includes(form.brand)) {
+      form.brand = configuredBrands.length === 1 ? configuredBrands[0] : ''
+    }
   } else {
-    form.code       = ''
+    form.code       = props.initialCode?.trim() || ''
+    form.brand      = ''
     form.spec       = ''
     form.specUnit   = ''
     specDimensionUnit.value = 'mm'
@@ -203,6 +235,7 @@ function doSave() {
   const supplierName = props.suppliers.find(s => s.id === supplierId)?.name ?? ''
   emit('save', {
     code: form.code.trim(),
+    brand: form.brand.trim(),
     spec: form.spec.trim(),
     specUnit: specDimensionUnit.value,
     unit: form.unit.trim(),
@@ -462,6 +495,24 @@ function onUpdateVisible(v: boolean) {
             <small v-if="supplierErr" class="sf-err-msg">请选择供应商</small>
           </div>
 
+          <label class="sf-label">品牌</label>
+          <div>
+            <Select
+              v-model="form.brand"
+              :options="supplierBrandOptions"
+              :placeholder="brandPlaceholder"
+              :disabled="!form.supplierId || supplierBrandOptions.length === 0"
+              show-clear
+              class="sf-full"
+            />
+            <small
+              v-if="form.supplierId && supplierBrandOptions.length === 0"
+              class="brand-empty-hint"
+            >
+              该供应商尚未维护品牌，请先到「供应商管理」添加
+            </small>
+          </div>
+
           <label class="sf-label">单价<span class="sf-req">*</span></label>
           <div>
             <InputNumber
@@ -525,6 +576,7 @@ function onUpdateVisible(v: boolean) {
 .sf-req     { color: #d93025; }
 .sf-full    { width: 100%; }
 .sf-err-msg { display: block; margin-top: 2px; color: #d93025; font-size: 11px; }
+.brand-empty-hint { display: block; margin-top: 4px; color: #94a3b8; font-size: 11px; }
 .entity-readonly { background: #f8fafc; }
 .unit-tags  { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .unit-tag   {

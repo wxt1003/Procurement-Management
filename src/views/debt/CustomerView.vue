@@ -3,17 +3,18 @@ import { computed, ref, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
-import DataTable, { type DataTableRowClickEvent } from 'primevue/datatable'
-import Column from 'primevue/column'
 import Button from 'primevue/button'
 import Menu from 'primevue/menu'
 import ToggleSwitch from 'primevue/toggleswitch'
+import Select from 'primevue/select'
 import { getCustomers, createCustomer, updateCustomer, createLedger, setCustomerActive } from '../../services/debtService'
 import CustomerFormModal from '../../components/debt/CustomerFormModal.vue'
 import KpiCard from '../../components/common/KpiCard.vue'
 import SearchBox from '../../components/common/SearchBox.vue'
 import Pagination from '../../components/layout/Pagination.vue'
 import { errMsg } from '../../utils/errors'
+import { moneyToCents, sumMoney } from '../../utils/money'
+import { useDataSyncRefresh } from '../../composables/useDataSyncRefresh'
 import type { Customer, CreateCustomerDto, CustomerType } from '../../types'
 
 const router = useRouter()
@@ -22,46 +23,47 @@ const confirm = useConfirm()
 
 const customers = ref<Customer[]>([])
 const loading = ref(false)
-type AmountSort = '' | 'debt_desc' | 'debt_asc'
-type DebtAgeSort = '' | 'age_desc' | 'age_asc'
-const filters = ref<{ type: CustomerType | ''; search: string; amountSort: AmountSort; debtAgeSort: DebtAgeSort }>({
+const customersLoaded = ref(false)
+type BalanceFilter = '' | 'debt' | 'settled' | 'credit'
+type SortMode = '' | 'debt_desc' | 'debt_asc' | 'age_oldest' | 'age_newest'
+const filters = ref<{ type: CustomerType | ''; search: string; balance: BalanceFilter; sort: SortMode }>({
   type: '',
   search: '',
-  amountSort: '',
-  debtAgeSort: '',
+  balance: '',
+  sort: '',
 })
 const showInactive = ref(false)
 const page = ref(1)
 const pageSize = ref(25)
 
 const TYPE_OPTIONS = [
-  { label: '全部客户', value: '' as const },
+  { label: '全部',     value: '' as const },
   { label: '公司',     value: 'COMPANY' as const },
   { label: '个人',     value: 'INDIVIDUAL' as const },
   { label: '零售',     value: 'RETAIL' as const },
 ]
-const AMOUNT_SORT_OPTIONS = [
-  { label: '默认排序', value: '' as const },
-  { label: '金额高->低', value: 'debt_desc' as const },
-  { label: '金额低->高', value: 'debt_asc' as const },
+const BALANCE_OPTIONS = [
+  { label: '全部余额', value: '' as const },
+  { label: '有欠款', value: 'debt' as const },
+  { label: '已结清', value: 'settled' as const },
+  { label: '有结余', value: 'credit' as const },
 ]
-const DEBT_AGE_SORT_OPTIONS = [
+const SORT_OPTIONS = [
   { label: '默认排序', value: '' as const },
-  { label: '由远到近', value: 'age_desc' as const },
-  { label: '由近到远', value: 'age_asc' as const },
+  { label: '欠款金额：高到低', value: 'debt_desc' as const },
+  { label: '欠款金额：低到高', value: 'debt_asc' as const },
+  { label: '欠款时间：由远到近', value: 'age_oldest' as const },
+  { label: '欠款时间：由近到远', value: 'age_newest' as const },
 ]
 const filtered = computed(() => {
   const q = filters.value.search.trim().toLowerCase()
   const rows = customers.value.filter(c => {
     if (filters.value.type && c.type !== filters.value.type) return false
+    if (filters.value.balance && balanceKind(c.totalDebt) !== filters.value.balance) return false
     if (!q) return true
     return c.name.toLowerCase().includes(q) || (c.phone || '').includes(q)
   })
-  return rows.sort((a, b) => {
-    const amountDelta = compareAmount(a, b)
-    if (amountDelta !== 0) return amountDelta
-    return compareDebtAge(a, b)
-  })
+  return rows.sort(compareCustomers)
 })
 const totalPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize.value)))
 const pagedCustomers = computed(() => {
@@ -69,16 +71,18 @@ const pagedCustomers = computed(() => {
   return filtered.value.slice(start, start + pageSize.value)
 })
 
-const totalDebt = computed(() => customers.value.reduce((sum, c) => sum + c.totalDebt, 0))
-const debtCustomerCount = computed(() => customers.value.filter(c => c.totalDebt > 0).length)
+const totalDebt = computed(() => sumMoney(customers.value.map(c => c.totalDebt)))
+const debtCustomerCount = computed(() => customers.value.filter(c => moneyToCents(c.totalDebt) > 0).length)
 const activeLedgerCount = computed(() => customers.value.reduce((sum, c) => sum + c.activeLedgers, 0))
 
-async function load() {
-  loading.value = true
+async function load(silent = false) {
+  const showLoading = !silent || !customersLoaded.value
+  if (showLoading) loading.value = true
   try {
     customers.value = await getCustomers({ includeInactive: showInactive.value })
+    customersLoaded.value = true
   } finally {
-    loading.value = false
+    if (showLoading) loading.value = false
   }
 }
 
@@ -108,6 +112,7 @@ async function onSave(data: CreateCustomerDto & { withLedger: boolean; address?:
       await load()
       return
     }
+
     const created = await createCustomer({
       type: data.type, name: data.name, phone: data.phone, remark: data.remark,
     })
@@ -224,21 +229,17 @@ async function copyPhone(event: MouseEvent, customer: Customer) {
   }
 }
 
-function onRowDoubleClick(e: DataTableRowClickEvent) {
-  openCustomerLedgers(e.data as Customer)
-}
-
 function rowClass(data: Customer) {
   return {
-    'row-has-debt': data.totalDebt > 0,
-    'row-has-credit': data.totalDebt < 0,
-    'row-neutral': data.totalDebt === 0,
+    'row-has-debt': balanceKind(data.totalDebt) === 'debt',
+    'row-has-credit': balanceKind(data.totalDebt) === 'credit',
+    'row-neutral': balanceKind(data.totalDebt) === 'settled',
     'row-inactive': data.status === 'INACTIVE',
   }
 }
 
 function fmtAmount(v: number) {
-  return v < 0 ? `¥(${Math.abs(v).toLocaleString()})` : `¥${v.toLocaleString()}`
+  return v < 0 ? `(¥${Math.abs(v).toLocaleString()})` : `¥${v.toLocaleString()}`
 }
 
 function typeLabel(t: CustomerType) {
@@ -252,10 +253,22 @@ function typeIcon(t: CustomerType) {
   return 'ti ti-user'
 }
 
-function compareAmount(a: Customer, b: Customer) {
-  if (!filters.value.amountSort) return 0
-  const delta = a.totalDebt - b.totalDebt
-  return filters.value.amountSort === 'debt_desc' ? -delta : delta
+function balanceKind(value: number): Exclude<BalanceFilter, ''> {
+  const cents = moneyToCents(value)
+  if (cents === 0) return 'settled'
+  return cents > 0 ? 'debt' : 'credit'
+}
+
+function balanceLabel(value: number) {
+  const kind = balanceKind(value)
+  if (kind === 'debt') return '待收款'
+  if (kind === 'credit') return '客户结余'
+  return '已结清'
+}
+
+function relationshipDate(c: Customer) {
+  if (balanceKind(c.totalDebt) === 'debt' && c.debtSince) return `欠款始于 ${c.debtSince}`
+  return `建档于 ${c.createdAt}`
 }
 
 function debtAgeValue(c: Customer) {
@@ -264,13 +277,15 @@ function debtAgeValue(c: Customer) {
   return Number.isFinite(time) ? time : 0
 }
 
-function compareDebtAge(a: Customer, b: Customer) {
-  if (!filters.value.debtAgeSort) return 0
+function compareCustomers(a: Customer, b: Customer) {
+  if (filters.value.sort === 'debt_desc') return b.totalDebt - a.totalDebt
+  if (filters.value.sort === 'debt_asc') return a.totalDebt - b.totalDebt
+  if (filters.value.sort !== 'age_oldest' && filters.value.sort !== 'age_newest') return 0
   const aHasDebt = a.totalDebt > 0
   const bHasDebt = b.totalDebt > 0
   if (aHasDebt !== bHasDebt) return aHasDebt ? -1 : 1
   const delta = debtAgeValue(a) - debtAgeValue(b)
-  return filters.value.debtAgeSort === 'age_desc' ? delta : -delta
+  return filters.value.sort === 'age_oldest' ? delta : -delta
 }
 
 watch(filters, () => {
@@ -282,6 +297,7 @@ watch([() => filtered.value.length, pageSize], () => {
 })
 
 onMounted(load)
+useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 </script>
 
 <template>
@@ -298,7 +314,7 @@ onMounted(load)
       <section class="filter-card">
         <div class="filter-bar">
           <SearchBox v-model="filters.search" placeholder="按客户名称或电话搜索..." />
-          <div class="type-filter">
+          <div class="filter-group">
             <div class="type-segment" aria-label="客户类型">
               <button
                 v-for="option in TYPE_OPTIONS"
@@ -309,28 +325,28 @@ onMounted(load)
               >{{ option.label }}</button>
             </div>
           </div>
-          <div class="type-filter">
-            <div class="type-segment" aria-label="金额排序">
+          <div class="filter-group">
+            <div class="type-segment" aria-label="余额状态">
               <button
-                v-for="option in AMOUNT_SORT_OPTIONS"
-                :key="option.value || 'amount-default'"
+                v-for="option in BALANCE_OPTIONS"
+                :key="option.value || 'balance-all'"
                 type="button"
-                :class="{ active: filters.amountSort === option.value }"
-                @click="filters.amountSort = option.value"
+                :class="{ active: filters.balance === option.value }"
+                @click="filters.balance = option.value"
               >{{ option.label }}</button>
             </div>
           </div>
-          <div class="type-filter">
-            <div class="type-segment" aria-label="欠款时间排序">
-              <button
-                v-for="option in DEBT_AGE_SORT_OPTIONS"
-                :key="option.value || 'age-default'"
-                type="button"
-                :class="{ active: filters.debtAgeSort === option.value }"
-                @click="filters.debtAgeSort = option.value"
-              >{{ option.label }}</button>
-            </div>
-          </div>
+          <label class="sort-control">
+            <Select
+              v-model="filters.sort"
+              :options="SORT_OPTIONS"
+              placeholder="默认排序"
+              option-label="label"
+              option-value="value"
+              class="customer-sort"
+              aria-label="客户排序"
+            />
+          </label>
           <label class="inactive-switch">
             <ToggleSwitch v-model="showInactive" @change="onInactiveScopeChange" />
             <span>显示不活跃客户</span>
@@ -350,109 +366,117 @@ onMounted(load)
 
     <div class="table-area">
       <div class="table-card">
-        <DataTable
-          :value="pagedCustomers"
-          :loading="loading"
-          data-key="id"
-          scrollable
-          scroll-height="flex"
-          :row-hover="true"
-          :row-class="rowClass"
-          class="customer-table"
-          @row-dblclick="onRowDoubleClick"
-        >
-          <template #empty>
-            <div class="empty-state">
-              <i class="ti ti-users-group"></i>
-              <strong>暂无客户</strong>
-              <span>添加客户后，可在这里管理客户账本。</span>
-              <Button icon="ti ti-plus" label="添加客户" size="small" @click="openAdd" />
-            </div>
-          </template>
-          <template #loading><div class="empty-state">正在加载客户...</div></template>
+        <div class="directory-head" aria-hidden="true">
+          <span>客户档案</span>
+          <span>往来概况</span>
+          <span class="align-right">往来余额</span>
+          <span class="align-right">操作</span>
+        </div>
 
-          <Column field="name" header="客户" style="width: 34%; min-width: 300px">
-            <template #body="{ data }">
-              <div class="customer-cell">
-                <div class="customer-type-icon" :class="`type-${data.type.toLowerCase()}`">
-                  <i :class="typeIcon(data.type)"></i>
-                </div>
-                <div class="customer-meta">
+        <div v-if="loading" class="empty-state directory-state">
+          <i class="ti ti-loader-2 loading-icon"></i>
+          <strong>正在加载客户</strong>
+        </div>
+
+        <div v-else-if="pagedCustomers.length === 0" class="empty-state directory-state">
+          <i class="ti ti-users-group"></i>
+          <strong>暂无匹配客户</strong>
+          <span>{{ customers.length ? '尝试调整搜索或筛选条件。' : '添加客户后，可在这里管理客户账本。' }}</span>
+          <Button v-if="customers.length === 0" icon="ti ti-plus" label="添加客户" size="small" @click="openAdd" />
+        </div>
+
+        <div v-else class="customer-directory-scroll" role="list">
+          <article
+            v-for="data in pagedCustomers"
+            :key="data.id"
+            class="customer-row"
+            :class="rowClass(data)"
+            role="listitem"
+            tabindex="0"
+            :aria-label="`查看${data.name}的客户账本`"
+            @click="openCustomerLedgers(data)"
+            @keydown.enter.prevent="openCustomerLedgers(data)"
+          >
+            <div class="customer-cell">
+              <div class="customer-type-icon" :class="`type-${data.type.toLowerCase()}`">
+                <i :class="typeIcon(data.type)"></i>
+              </div>
+              <div class="customer-meta">
+                <div class="customer-name-line">
                   <span class="customer-name">{{ data.name }}</span>
-                  <div class="customer-detail">
-                    <span class="type-pill" :class="`type-${data.type.toLowerCase()}`">{{ typeLabel(data.type) }}</span>
-                    <span class="customer-phone" :class="{ muted: !data.phone }">
-                      <i class="ti ti-phone"></i>{{ data.phone || '未填写电话' }}
-                    </span>
-                    <button
-                      v-if="data.phone"
-                      type="button"
-                      class="copy-phone-btn"
-                      title="复制电话"
-                      @click="copyPhone($event, data)"
-                    >
-                      <i class="ti ti-copy"></i>
-                    </button>
-                  </div>
-                  <p v-if="data.remark" class="customer-remark">"{{ data.remark }}"</p>
+                  <span class="type-pill" :class="`type-${data.type.toLowerCase()}`">{{ typeLabel(data.type) }}</span>
+                  <span class="customer-status" :class="{ inactive: data.status === 'INACTIVE' }">
+                    <i></i>{{ data.status === 'INACTIVE' ? '不活跃' : '活跃' }}
+                  </span>
+                </div>
+                <div class="customer-detail">
+                  <span class="customer-phone" :class="{ muted: !data.phone }">
+                    <i class="ti ti-phone"></i>{{ data.phone || '未填写电话' }}
+                  </span>
+                  <button
+                    v-if="data.phone"
+                    type="button"
+                    class="copy-phone-btn"
+                    :title="`复制${data.name}的电话`"
+                    :aria-label="`复制${data.name}的电话`"
+                    @click="copyPhone($event, data)"
+                  >
+                    <i class="ti ti-copy"></i>
+                  </button>
+                  <span v-if="data.remark" class="customer-remark"><i></i>{{ data.remark }}</span>
                 </div>
               </div>
-            </template>
-          </Column>
-          <Column field="status" header="状态" style="width: 12%; min-width: 110px">
-            <template #body="{ data }">
-              <span class="status-label" :class="{ inactive: data.status === 'INACTIVE' }">
-                <i></i>{{ data.status === 'INACTIVE' ? '不活跃' : '活跃' }}
+            </div>
+
+            <div class="relationship-cell">
+              <button type="button" class="ledger-count" @click.stop="openCustomerLedgers(data)">
+                <i class="ti ti-book-2"></i>
+                <strong>{{ data.activeLedgers }}</strong> 个账本
+              </button>
+              <span class="relationship-date" :class="{ debt: balanceKind(data.totalDebt) === 'debt' }">
+                <i :class="balanceKind(data.totalDebt) === 'debt' ? 'ti ti-calendar-dollar' : 'ti ti-calendar' "></i>
+                {{ relationshipDate(data) }}
               </span>
-            </template>
-          </Column>
-          <Column field="activeLedgers" header="账本" style="width: 13%; min-width: 120px">
-            <template #body="{ data }">
-              <span class="ledger-count"><i class="ti ti-book-2"></i>{{ data.activeLedgers }} 个账本</span>
-            </template>
-          </Column>
-          <Column
-            field="totalDebt"
-            header="欠款总额"
-            style="width: 17%; min-width: 160px"
-            header-style="text-align: center"
-            body-style="text-align: center"
-            header-class="amount-column"
-            body-class="amount-column"
-          >
-            <template #body="{ data }">
+            </div>
+
+            <div class="balance-cell">
+              <span class="balance-label">{{ balanceLabel(data.totalDebt) }}</span>
               <span
                 class="amount"
-                :class="{ debt: data.totalDebt > 0, credit: data.totalDebt < 0, zero: data.totalDebt === 0 }"
-              >
-                {{ fmtAmount(data.totalDebt) }}
-              </span>
-            </template>
-          </Column>
-          <Column field="createdAt" header="创建时间" style="width: 14%; min-width: 130px">
-            <template #body="{ data }"><span class="created-at">{{ data.createdAt }}</span></template>
-          </Column>
-          <Column header="操作" header-style="width: 10%; min-width: 76px; text-align: right" body-style="width: 10%; min-width: 76px; text-align: right">
-            <template #body="{ data }">
+                :class="{
+                  debt: balanceKind(data.totalDebt) === 'debt',
+                  credit: balanceKind(data.totalDebt) === 'credit',
+                  zero: balanceKind(data.totalDebt) === 'settled',
+                }"
+              >{{ fmtAmount(data.totalDebt) }}</span>
+            </div>
+
+            <div class="row-actions">
+              <button type="button" class="ledger-open-link" @click.stop="openCustomerLedgers(data)">
+                查看账本<i class="ti ti-chevron-right"></i>
+              </button>
               <Button
                 icon="ti ti-dots-vertical"
                 severity="secondary"
                 text
                 rounded
                 class="row-menu-btn"
-                v-tooltip.top="'操作'"
+                v-tooltip.top="'更多操作'"
                 @click.stop="openActionMenu($event, data)"
               />
-            </template>
-          </Column>
-        </DataTable>
-        <Pagination
-          :total="filtered.length"
-          :page="page"
-          :pageSize="pageSize"
-          @change="onPageChange"
-          @update:pageSize="onPageSizeChange"
-        />
+            </div>
+          </article>
+        </div>
+
+        <footer class="customer-pagination">
+          <Pagination
+            :total="filtered.length"
+            :page="page"
+            :pageSize="pageSize"
+            @change="onPageChange"
+            @update:pageSize="onPageSizeChange"
+          />
+        </footer>
       </div>
     </div>
   </div>
@@ -469,7 +493,7 @@ onMounted(load)
 
 <style scoped>
 .customer-workspace {
-  --primary: #00236f;
+  --primary: var(--pm-color-primary);
   --debt: #be123c;
   --credit: #0369a1;
   --success: #047857;
@@ -505,8 +529,8 @@ onMounted(load)
   padding: 18px 22px;
   flex-shrink: 0;
 }
-.type-segment { display: inline-flex; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
-.type-segment button { min-width: 44px; height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #64748b; font-family: inherit; font-size: 11px; font-weight: 650; cursor: pointer; white-space: nowrap; }
+.type-segment { display: inline-flex; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: #f8fafc; }
+.type-segment button { min-width: 42px; height: 28px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; color: #64748b; font-family: inherit; font-size: 11px; font-weight: 650; cursor: pointer; white-space: nowrap; }
 .type-segment button:hover { background: #f8fafc; color: var(--body); }
 .type-segment button.active { background: var(--primary); color: #fff; box-shadow: none; }
 
@@ -543,7 +567,12 @@ onMounted(load)
   background: transparent;
   overflow: visible;
 }
-.type-filter { display: flex; align-items: center; gap: 8px; color: var(--secondary); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.filter-group,
+.sort-control { display: inline-flex; align-items: center; gap: 7px; min-width: 0; white-space: nowrap; }
+.filter-label { color: #7c8aa0; font-size: 10.5px; font-weight: 750; letter-spacing: .04em; white-space: nowrap; }
+.customer-sort { width: 168px; height: 36px; }
+.customer-sort :deep(.p-select-label) { display: flex; align-items: center; padding: 0 10px; color: #475569; font-size: 11px; font-weight: 650; }
+.customer-sort :deep(.p-select-dropdown) { width: 30px; color: #64748b; }
 .inactive-switch { display: inline-flex; align-items: center; gap: 8px; color: var(--secondary); font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .inactive-switch :deep(.p-toggleswitch) { width: 36px; height: 20px; }
 .inactive-switch :deep(.p-toggleswitch-slider::before) { width: 14px; height: 14px; margin-top: -7px; }
@@ -553,66 +582,103 @@ onMounted(load)
   .result-count { margin-left: 0; }
 }
 
-.table-area { flex: 1; min-height: 0; display: flex; padding: 8px 22px 20px; overflow: hidden; background: #fff; }
-.table-card { flex: 1; min-width: 0; min-height: 0; display: flex; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .06); }
-.customer-table { flex: 1; min-height: 0; }
-.customer-table :deep(.p-datatable-table-container) { border-radius: 12px; }
-.customer-table :deep(table) { table-layout: fixed; }
-.customer-table :deep(.p-datatable-thead > tr > th) {
-  padding: 12px 24px;
-  border-width: 0 0 1px;
-  border-color: var(--border);
-  background: var(--muted);
-  color: var(--secondary);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .08em;
-  text-transform: uppercase;
+.table-area { flex: 1; min-height: 0; display: flex; padding: 8px 22px 20px; overflow: hidden; background: var(--pm-color-page); }
+.table-card { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .06); }
+.directory-head,
+.customer-row {
+  display: grid;
+  grid-template-columns: minmax(300px, 1.5fr) minmax(200px, .72fr) minmax(150px, .5fr) 132px;
+  align-items: center;
+  gap: 24px;
 }
-.customer-table :deep(.p-datatable-tbody > tr) { cursor: pointer; transition: background-color .16s ease; }
-.customer-table :deep(.p-datatable-tbody > tr > td) { padding: 16px 24px; border-width: 0 0 1px; border-color: var(--border); color: var(--body); font-size: 12px; }
-.customer-table :deep(.p-datatable-tbody > tr:hover > td) { background: #f1f5f9; }
-.customer-table :deep(.p-datatable-tbody > tr.row-has-debt > td:first-child) { box-shadow: inset 4px 0 0 var(--debt); }
-.customer-table :deep(.p-datatable-tbody > tr.row-has-credit > td:first-child) { box-shadow: inset 4px 0 0 var(--credit); }
-.customer-table :deep(.p-datatable-tbody > tr.row-neutral > td:first-child) { box-shadow: inset 4px 0 0 #cbd5e1; }
-.customer-table :deep(.p-datatable-tbody > tr.row-inactive > td) { background: rgba(248, 250, 252, .72); color: #94a3b8; opacity: .72; }
-.customer-table :deep(.p-datatable-tbody > tr.row-inactive:hover > td) { background: #f1f5f9; }
-.customer-table :deep(.amount-column),
-.customer-table :deep(.amount-column .p-datatable-column-header-content) { justify-content: center; text-align: center; }
+.directory-head {
+  flex: 0 0 auto;
+  padding: 11px 20px 10px 23px;
+  border-bottom: 1px solid var(--border);
+  background: #f8fafc;
+  color: #6b7a90;
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: .07em;
+}
+.directory-head .align-right { text-align: right; }
+.customer-directory-scroll { flex: 1; min-height: 0; overflow: auto; }
+.customer-row {
+  position: relative;
+  min-height: 68px;
+  padding: 9px 20px;
+  border-bottom: 1px solid #e8edf3;
+  border-left: 3px solid transparent;
+  background: #fff;
+  cursor: pointer;
+  outline: none;
+  transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.customer-row:last-child { border-bottom-color: transparent; }
+.customer-row.row-has-debt { border-left-color: var(--debt); }
+.customer-row.row-has-credit { border-left-color: var(--credit); }
+.customer-row.row-neutral { border-left-color: #cbd5e1; }
+.customer-row:hover { background: #f7f9fc; box-shadow: inset 0 0 0 1px rgba(37, 99, 235, .05); }
+.customer-row:focus-visible { z-index: 1; box-shadow: inset 0 0 0 2px rgba(37, 99, 235, .32); }
+.customer-row.row-inactive { background: rgba(248, 250, 252, .78); opacity: .66; }
+.customer-row.row-inactive:hover { background: #f1f5f9; opacity: .82; }
+.customer-pagination { flex-shrink: 0; }
+.customer-pagination :deep(.pg-bar) { justify-content: flex-end; padding: 7px 12px; background: #f8fafc; border-color: var(--border); }
+.customer-pagination :deep(.pg-info) { margin-right: auto; color: var(--secondary); }
+.customer-pagination :deep(.pg-size) { margin-left: 10px; }
 
-.customer-cell { display: flex; align-items: center; gap: 16px; min-width: 0; }
-.customer-type-icon { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; border: 0; border-radius: 8px; }
-.customer-type-icon i { font-size: 20px; }
-.customer-type-icon.type-company { color: #778ede; background: var(--primary); }
-.customer-type-icon.type-individual { color: #7b2e18; background: #ffdbd1; }
-.customer-type-icon.type-retail { color: var(--secondary); background: #d4e3ff; }
+.customer-cell { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.customer-type-icon { width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; border: 1px solid; border-radius: 10px; box-shadow: none; }
+.customer-type-icon i { font-size: 19px; }
+.customer-type-icon.type-company { color: #2563eb; background: #eff6ff; border-color: #bfdbfe; }
+.customer-type-icon.type-individual { color: #047857; background: #ecfdf5; border-color: #a7f3d0; }
+.customer-type-icon.type-retail { color: #b45309; background: #fffbeb; border-color: #fde68a; }
 .customer-meta { width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.customer-name { overflow: hidden; color: var(--heading); font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.customer-detail { min-width: 0; min-height: 20px; display: flex; align-items: center; gap: 8px; overflow: hidden; color: var(--secondary); font-size: 12px; font-weight: 500; line-height: 1.35; white-space: nowrap; }
-.type-pill { padding: 4px 9px; border: 0; border-radius: 5px; font-size: 11px; font-weight: 750; line-height: 1.2; letter-spacing: .02em; text-transform: uppercase; }
-.type-pill.type-company { color: #57657b; background: #d5e3fd; }
-.type-pill.type-individual { color: #7b2e18; background: #ffdbd1; }
-.type-pill.type-retail { color: #9a3412; background: #ffedd5; }
-.customer-phone { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
-.customer-phone > i { color: #7c8ca3; font-size: 13px; }
+.customer-name-line { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.customer-name { overflow: hidden; color: var(--heading); font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 13px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+.customer-detail { min-width: 0; min-height: 18px; display: flex; align-items: center; gap: 6px; overflow: hidden; color: var(--secondary); font-size: 11px; font-weight: 500; line-height: 1.3; white-space: nowrap; }
+.type-pill { flex: 0 0 auto; padding: 2px 7px; border: 0; border-radius: 5px; font-size: 9.5px; font-weight: 750; line-height: 1.35; }
+.type-pill.type-company { color: #1d4ed8; background: #dbeafe; }
+.type-pill.type-individual { color: #047857; background: #d1fae5; }
+.type-pill.type-retail { color: #a16207; background: #fef3c7; }
+.customer-status { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; color: var(--success); font-size: 10px; font-weight: 700; }
+.customer-status i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.customer-status.inactive { color: #94a3b8; }
+.customer-phone { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 11px; font-variant-numeric: tabular-nums; }
+.customer-phone > i { color: #7c8ca3; font-size: 12px; }
 .copy-phone-btn { width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #64748b; cursor: pointer; }
 .copy-phone-btn:hover { background: #e9eef9; color: var(--primary); }
-.copy-phone-btn i { font-size: 13px; }
+.copy-phone-btn i { font-size: 12px; }
 .customer-detail .muted { color: #8b98aa; font-weight: 500; }
-.customer-remark { overflow: hidden; max-width: 520px; margin: 1px 0 0; color: #94a3b8; font-size: 11px; font-style: italic; font-weight: 500; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
-.status-label { display: inline-flex; align-items: center; gap: 8px; color: var(--success); font-size: 12px; font-weight: 700; }
-.status-label i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-.status-label.inactive { color: #94a3b8; }
-.ledger-count { display: inline-flex; align-items: center; gap: 8px; color: var(--secondary); font-weight: 650; white-space: nowrap; }
-.ledger-count i { color: #64748b; font-size: 18px; }
-.amount { color: var(--secondary); font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; -webkit-text-stroke: .25px currentColor; }
+.customer-remark { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; color: #8b98aa; font-size: 10.5px; font-style: normal; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.customer-remark i { width: 3px; height: 3px; flex: 0 0 auto; border-radius: 50%; background: #cbd5e1; }
+.relationship-cell { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.ledger-count { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: transparent; color: #475569; font-family: inherit; font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.ledger-count i { color: #64748b; font-size: 14px; }
+.ledger-count strong { color: #1e293b; font-size: 12px; font-weight: 800; }
+.ledger-count:hover,
+.ledger-count:hover strong,
+.ledger-count:hover i { color: var(--primary); }
+.relationship-date { display: inline-flex; align-items: center; gap: 4px; overflow: hidden; max-width: 100%; color: #94a3b8; font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+.relationship-date i { flex: 0 0 auto; font-size: 11px; }
+.relationship-date.debt { color: #9f4660; }
+.balance-cell { min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; text-align: right; }
+.balance-label { color: #94a3b8; font-size: 10px; font-weight: 650; }
+.amount { color: var(--secondary); font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; -webkit-text-stroke: .2px currentColor; }
 .amount.debt { color: var(--debt); }
 .amount.credit { color: var(--credit); }
-.amount.zero { color: var(--secondary); }
-.created-at { color: var(--secondary); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.amount.zero { color: #64748b; }
+.row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.ledger-open-link { display: inline-flex; align-items: center; gap: 3px; height: 28px; padding: 0 7px; border: 0; border-radius: 6px; background: transparent; color: #64748b; font-family: inherit; font-size: 10.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.ledger-open-link i { font-size: 11px; transition: transform .15s ease; }
+.ledger-open-link:hover { background: #eaf1fb; color: var(--primary); }
+.ledger-open-link:hover i { transform: translateX(2px); }
 .empty-state { min-height: 230px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #94a3b8; font-size: 12px; }
+.directory-state { flex: 1; min-height: 0; }
 .empty-state > i { font-size: 34px; color: #cbd5e1; }
 .empty-state strong { color: var(--body); font-size: 13px; }
+.loading-icon { animation: customer-spin 1s linear infinite; }
+@keyframes customer-spin { to { transform: rotate(360deg); } }
 
 :deep(.row-menu-btn.p-button) { width: 30px; height: 30px; color: #64748b; }
 :deep(.row-menu-btn.p-button:hover) { color: var(--primary); background: #e9eef9; }
@@ -621,6 +687,28 @@ onMounted(load)
 :deep(.customer-action-menu .p-menu-item-content) { border-radius: 6px; }
 :deep(.customer-action-menu .p-menu-item-link) { gap: 8px; padding: 8px 10px; font-size: 13px; }
 :deep(.customer-action-menu .p-menu-item-icon) { font-size: 15px; }
+
+@media (max-width: 1900px) {
+  .filter-bar { flex-wrap: wrap; }
+  .result-count { margin-left: 0; }
+}
+
+@media (max-width: 1180px) {
+  .directory-head { display: none; }
+  .customer-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "identity balance"
+      "relationship actions";
+    gap: 7px 18px;
+    min-height: 86px;
+    padding: 10px 14px;
+  }
+  .customer-cell { grid-area: identity; }
+  .relationship-cell { grid-area: relationship; flex-direction: row; align-items: center; gap: 12px; padding-left: 50px; }
+  .balance-cell { grid-area: balance; align-self: center; }
+  .row-actions { grid-area: actions; }
+}
 
 @media (max-width: 1050px) {
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -631,8 +719,16 @@ onMounted(load)
   .customer-page-actions { width: 100%; flex-wrap: wrap; justify-content: flex-end; }
   .customer-actions-card { width: 100%; }
   .filter-bar { align-items: stretch; flex-wrap: wrap; }
+  .filter-group,
+  .sort-control { flex: 1 1 auto; flex-wrap: wrap; }
+  .customer-sort { flex: 1; min-width: 170px; }
   .pm-search-box { max-width: none; flex-basis: 100%; }
   .result-count { margin-left: 0; align-self: center; }
   .table-area { padding: 10px; }
+  .customer-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
+  .relationship-cell { padding-left: 0; }
+  .relationship-date { display: none; }
+  .ledger-open-link { font-size: 0; }
+  .ledger-open-link i { font-size: 13px; }
 }
 </style>

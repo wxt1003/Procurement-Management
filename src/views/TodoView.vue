@@ -492,8 +492,8 @@ onMounted(() => {
 }
 .todo-workspace-header :deep(.p-button) {
   height: 34px;
-  border-color: #00236f;
-  background: #00236f;
+  border-color: var(--pm-color-primary);
+  background: var(--pm-color-primary);
   box-shadow: none;
   font-size: 12px;
   font-weight: 700;
@@ -1000,14 +1000,14 @@ onMounted(() => {
   color: #0f172a;
 }
 :deep(.todo-dialog-footer .task-save-btn:not(:disabled)) {
-  border-color: #1d4ed8;
-  background: #1d4ed8;
+  border-color: var(--pm-color-primary);
+  background: var(--pm-color-primary);
   color: #fff;
   box-shadow: 0 8px 16px rgba(29, 78, 216, .18);
 }
 :deep(.todo-dialog-footer .task-save-btn:not(:disabled):hover) {
-  border-color: #1e40af;
-  background: #1e40af;
+  border-color: var(--pm-color-primary-hover);
+  background: var(--pm-color-primary-hover);
 }
 :deep(.todo-dialog-footer .task-delete-btn:not(:disabled)) {
   background: #fff;

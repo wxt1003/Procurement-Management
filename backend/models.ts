@@ -15,6 +15,7 @@ export interface SupplierInput {
   type?: unknown
   address?: unknown
   phone?: unknown
+  brands?: unknown
   remark?: unknown
 }
 
@@ -28,12 +29,54 @@ export interface GoodsFilters {
 
 export interface GoodsInput {
   code?: unknown
+  brand?: unknown
   spec?: unknown
   specUnit?: unknown
   unit?: unknown
   supplierId?: unknown
   price?: unknown
   remark?: unknown
+}
+
+export type QuoteStatus = 'DRAFT' | 'SENT' | 'CONFIRMED' | 'VOID'
+
+export interface QuoteFilters {
+  search?: string
+  status?: string
+  dateFrom?: string
+  dateTo?: string
+  page?: number
+  pageSize?: number
+}
+
+export interface QuoteItemInput {
+  goodsId?: unknown
+  area?: unknown
+  qty?: unknown
+  unitPrice?: unknown
+  remark?: unknown
+}
+
+export interface QuoteInput {
+  quoteNo?: unknown
+  expectedUpdatedAt?: unknown
+  status?: unknown
+  customerName?: unknown
+  contact?: unknown
+  contactPhone?: unknown
+  address?: unknown
+  customerRemark?: unknown
+  quoteDate?: unknown
+  validUntil?: unknown
+  preparedBy?: unknown
+  remark?: unknown
+  freightDesc?: unknown
+  freightAmount?: unknown
+  otherDesc?: unknown
+  otherAmount?: unknown
+  feeItems?: unknown
+  pdfColumns?: unknown
+  items?: unknown
 }
 
 export interface LogFilters {
@@ -60,14 +103,36 @@ export interface PurchaseFilters {
 
 export interface AccountEntryInput {
   id?: unknown
+  syncKey?: unknown
+  version?: unknown
+  sortOrder?: unknown
   date?: unknown
   direction?: unknown
   entryType?: unknown
   subject?: unknown
   paymentMethod?: unknown
   depositId?: unknown
+  debtLedgerId?: unknown
+  orderAmount?: unknown
+  settlementDepositId?: unknown
+  depositDeduction?: unknown
+  writeOffAmount?: unknown
   amount?: unknown
   remark?: unknown
+  linkedDeposit?: unknown
+}
+
+export interface LinkedDepositInput extends DepositRecordInput {
+  id?: unknown
+  expectedVersion?: unknown
+}
+
+export interface SaveAccountDayCommandInput {
+  commandId?: unknown
+  date?: unknown
+  expectedDayRevision?: unknown
+  expectedDatabaseGeneration?: unknown
+  entries?: unknown
 }
 
 export interface LinkedDebtOrderRef {
@@ -86,6 +151,8 @@ export interface DepositRecordInput {
   contactPhone?: unknown
   remark?: unknown
   status?: unknown
+  statusChangeReason?: unknown
+  expectedVersion?: unknown
 }
 
 export interface DepositRecordFilters {
@@ -127,6 +194,13 @@ export interface AttendanceRecordInput {
   employeeId?: unknown
   date?: unknown
   status?: unknown
+}
+
+export interface AttendanceSalaryConfigInput {
+  employeeId?: unknown
+  month?: unknown
+  monthlySalary?: unknown
+  entitledRestDays?: unknown
 }
 
 export interface PurchaseInput {
@@ -172,5 +246,7 @@ export interface DebtTransactionInput {
   orderNo?: unknown
   method?: unknown
   depositOrderNo?: unknown
+  depositId?: unknown
+  expectedDepositVersion?: unknown
   remark?: unknown
 }

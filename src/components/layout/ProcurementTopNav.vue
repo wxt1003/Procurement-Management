@@ -11,6 +11,7 @@ const links = [
   { path: '/todo', label: '待办事项', icon: 'ti ti-list-check', navKey: 'todo' },
   { path: '/supplier', label: '供货商管理', icon: 'ti ti-building-store', navKey: 'supplier' },
   { path: '/goods', label: '商品管理', icon: 'ti ti-box', navKey: 'goods' },
+  { path: '/quote', label: '客户报价', icon: 'ti ti-file-invoice', navKey: 'quote' },
   { path: '/settings', label: '系统设置', icon: 'ti ti-settings', navKey: 'settings' },
 ]
 </script>
@@ -45,21 +46,22 @@ const links = [
 
 <style scoped>
 .procurement-top-nav {
-  height: 48px;
+  height: 52px;
   display: flex;
   align-items: center;
-  gap: 22px;
+  gap: 20px;
   padding: 0 18px;
-  border-bottom: 1px solid #e2e8f0;
-  background: #f8fafc;
+  border-bottom: 1px solid #dfe6ef;
+  background: rgba(255,255,255,.96);
   flex-shrink: 0;
   color: #334155;
 }
 .procurement-nav-brand { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
-.procurement-brand-icon { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border-radius: 7px; background: #00236f; color: #fff; }
+.procurement-brand-icon { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--pm-color-primary); color: #fff; box-shadow: 0 3px 8px rgba(47,104,178,.16); }
 .procurement-brand-icon i { font-size: 16px; }
-.procurement-nav-brand strong { color: #00236f; font-size: 14px; font-weight: 750; }
-.procurement-nav-links { height: 100%; display: flex; align-items: stretch; gap: 2px; }
+.procurement-nav-brand strong { color: #243b5a; font-size: 14px; font-weight: 800; }
+.procurement-nav-links { min-width: 0; height: 100%; display: flex; align-items: stretch; gap: 2px; overflow-x: auto; }
+.procurement-nav-links::-webkit-scrollbar { display: none; }
 .procurement-nav-links button {
   position: relative;
   min-width: 90px;
@@ -67,30 +69,32 @@ const links = [
   align-items: center;
   justify-content: center;
   gap: 6px;
+  flex: 0 0 auto;
   padding: 0 13px;
   border: 0;
+  border-radius: 0;
   background: transparent;
   color: #64748b;
   font-family: inherit;
   font-size: 12px;
   font-weight: 650;
   cursor: pointer;
-  transition: color .16s ease, background .16s ease;
+  transition: color .16s ease,background .16s ease;
 }
-.procurement-nav-links button::after { content: ""; position: absolute; right: 12px; bottom: 0; left: 12px; height: 2px; border-radius: 2px 2px 0 0; background: transparent; }
-.procurement-nav-links button:hover { color: #334155; background: #f1f5f9; }
-.procurement-nav-links button.active { color: #00236f; background: #eef2f8; }
-.procurement-nav-links button.active::after { background: #00236f; }
+.procurement-nav-links button::after { content:""; position:absolute; right:13px; bottom:0; left:13px; height:2px; border-radius:2px 2px 0 0; background:transparent; transition:background .16s ease; }
+.procurement-nav-links button:hover { color:#294666; background:#f6f8fb; }
+.procurement-nav-links button.active { color:var(--pm-color-primary); background:#f8fafc; font-weight:750; }
+.procurement-nav-links button.active::after { background:var(--pm-color-primary); }
 .procurement-nav-links i { font-size: 15px; }
 .procurement-nav-actions { margin-left: auto; display: flex; align-items: center; gap: 5px; }
-.nav-icon-btn { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: #64748b; font-family: inherit; font-size: 16px; cursor: pointer; }
-.nav-icon-btn:hover { color: #00236f; background: #e9eef5; }
-.nav-divider { width: 1px; height: 24px; margin: 0 5px; background: #e2e8f0; }
+.nav-icon-btn { width:30px; height:30px; display:flex; align-items:center; justify-content:center; border:0; border-radius:8px; background:transparent; color:#64748b; font-family:inherit; font-size:16px; cursor:pointer; }
+.nav-icon-btn:hover { color:var(--pm-color-primary); background:var(--pm-color-primary-soft); }
+.nav-divider { width: 1px; height: 24px; margin: 0 4px; background: #dce4ee; }
 
 @media (max-width: 820px) {
   .procurement-top-nav { gap: 8px; padding: 0 8px; }
   .procurement-nav-brand strong { display: none; }
-  .procurement-nav-links { overflow-x: auto; }
+  .procurement-nav-links { flex:1; }
   .procurement-nav-links button { min-width: auto; padding: 0 9px; }
 }
 </style>

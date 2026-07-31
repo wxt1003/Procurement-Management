@@ -1,0 +1,423 @@
+﻿import { computed, nextTick, reactive, ref, watch } from 'vue'
+import type { ToastMessageOptions } from 'primevue/toast'
+import type { PurchaseEntryPanelExpose } from '../../components/purchase/PurchaseEntryPanel.vue'
+import { createPurchaseRecord, getPurchaseAddresses, updatePurchaseRecord } from '../../services/purchaseService'
+import { createGoods, getGoodsSpecs, getGoodsUnits, searchByCode } from '../../services/goodsService'
+import { errMsg } from '../../utils/errors'
+import {
+  isPurchaseRecordEditable as isRecordEditable,
+  purchaseRecordLockReason as recordLockReason,
+  type PurchaseEntryForm,
+} from '../../domain/purchasePresentation'
+import type { Goods, PurchaseRecord } from '../../types'
+
+type Options = {
+  loadRecords: () => Promise<void>
+  showToast: (message: ToastMessageOptions) => void
+}
+
+export function usePurchaseEntry({ loadRecords, showToast }: Options) {
+  // ─── Address autocomplete (form input) ─────────────────────────────────────
+  const addressSuggestions = ref<string[]>([])
+
+  async function searchAddresses(event: { query: string }) {
+    // AutoComplete in free-text mode passes the typed string as event.query.
+    // Pull matching distinct addresses from existing purchase records.
+    addressSuggestions.value = await getPurchaseAddresses(event.query)
+  }
+
+  // ─── Form ──────────────────────────────────────────────────────────────────
+  const form = reactive<PurchaseEntryForm>({
+    date: new Date(),
+    code: '',
+    goodsId: null,
+    spec: '',
+    specUnit: '',
+    unit: '',
+    supplierName: '',
+    supplierId: null,
+    qty: null,
+    price: null,
+    address: '',
+    remark: '',
+  })
+
+  const supplierErr = ref(false)
+  const codeErr = ref(false)
+  const specErr = ref(false)
+  const unitErr = ref(false)
+  const priceErr = ref(false)
+  const editingRecord = ref<PurchaseRecord | null>(null)
+  const entryPanel = ref<PurchaseEntryPanelExpose | null>(null)
+  const subtotal = computed(() =>
+    form.qty != null && form.price != null ? Number((form.qty * form.price).toFixed(2)) : null
+  )
+
+  function focusCodeInput() {
+    nextTick(() => entryPanel.value?.focusCodeInput())
+  }
+
+  async function onCodeEnter() {
+    await onCodeInput()
+    await nextTick()
+    entryPanel.value?.focusNextEntryInput('code')
+  }
+
+  // Autofill strip is shown once a goods item has been resolved
+  const hasAutofill = computed(() =>
+    Boolean(form.supplierName || form.spec || form.specUnit || form.unit)
+  )
+
+  function formatSpecDisplay(spec: string, specUnit?: string | null) {
+    const cleanSpec = String(spec ?? '').trim()
+    const cleanUnit = String(specUnit ?? '').trim()
+    if (!cleanSpec || !cleanUnit) return cleanSpec
+    const escapedUnit = cleanUnit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    if (new RegExp(`\\d+(?:\\.\\d+)?\\s*${escapedUnit}\\b`, 'i').test(cleanSpec)) return cleanSpec
+    return cleanSpec.replace(/\d+(?:\.\d+)?/g, value => `${value}${cleanUnit}`)
+  }
+
+  // Tracks the last code that was successfully resolved against the goods catalog.
+  // Used to detect when the user types a code that hasn't been verified yet.
+  const verifiedCode = ref('')
+  const goodsLookupMiss = ref(false)
+
+  // Auto-clear field errors when user (or autofill) updates the value
+  watch(() => form.code, (newCode) => {
+    codeErr.value = false
+    goodsLookupMiss.value = false
+    if (newCode.trim() !== verifiedCode.value) {
+      // User is editing the code away from the last verified value —
+      // drop the autofilled goods info so a fresh lookup is required before save.
+      form.goodsId = null
+      form.spec = ''
+      form.specUnit = ''
+      form.unit = ''
+      form.supplierId = null
+      form.supplierName = ''
+      verifiedCode.value = ''
+    }
+  })
+  watch(() => form.spec,         () => { specErr.value     = false })
+  watch(() => form.unit,         () => { unitErr.value     = false })
+  watch(() => form.supplierName, () => { supplierErr.value = false })
+  watch(() => form.price,        () => { priceErr.value    = false })
+
+  // ─── Goods picker modal ────────────────────────────────────────────────────
+  const pickerVisible = ref(false)
+  const pickerGoods = ref<Goods[]>([])
+
+  function fillGoods(g: Goods) {
+    // Set verifiedCode first so the form.code watcher does not wipe the autofill
+    verifiedCode.value = g.code
+    form.goodsId = g.id
+    form.code = g.code
+    form.spec = g.spec
+    form.specUnit = g.specUnit
+    form.unit = g.unit
+    form.supplierId = g.supplierId
+    form.supplierName = g.supplierName
+    form.price = g.price
+    goodsLookupMiss.value = false
+    supplierErr.value = false
+  }
+
+  function clearAutoFill() {
+    form.goodsId = null
+    form.spec = ''
+    form.specUnit = ''
+    form.unit = ''
+    form.supplierId = null
+    form.supplierName = ''
+    form.price = null
+    verifiedCode.value = ''
+  }
+
+  async function onCodeInput() {
+    const code = form.code.trim()
+    goodsLookupMiss.value = false
+    if (!code) { clearAutoFill(); return }
+    const results = await searchByCode(code)
+    if (results.length === 1) {
+      fillGoods(results[0])
+    } else if (results.length > 1) {
+      goodsLookupMiss.value = false
+      pickerGoods.value = results
+      pickerVisible.value = true
+    } else {
+      clearAutoFill()
+      goodsLookupMiss.value = true
+    }
+  }
+
+  function onPickerSelect(g: Goods) {
+    fillGoods(g)
+    pickerVisible.value = false
+  }
+
+  // ─── Reset / Save form ─────────────────────────────────────────────────────
+  function resetForm() {
+    editingRecord.value = null
+    form.date = new Date()
+    form.supplierName = ''
+    form.supplierId = null
+    form.code = ''
+    form.goodsId = null
+    form.spec = ''
+    form.specUnit = ''
+    form.unit = ''
+    form.price = null
+    form.qty = null
+    form.address = ''
+    form.remark = ''
+    verifiedCode.value = ''
+    goodsLookupMiss.value = false
+    supplierErr.value = false
+    codeErr.value = false
+    specErr.value = false
+    unitErr.value = false
+    priceErr.value = false
+    focusCodeInput()
+  }
+
+  function dateToIso(d: Date) {
+    const y = d.getFullYear()
+    const m = String(d.getMonth() + 1).padStart(2, '0')
+    const day = String(d.getDate()).padStart(2, '0')
+    return `${y}-${m}-${day}`
+  }
+
+  function isoToDate(value: string) {
+    const [y, m, d] = value.split('-').map(Number)
+    const date = new Date(y, (m || 1) - 1, d || 1)
+    return Number.isNaN(date.getTime()) ? new Date() : date
+  }
+
+  function openEdit(r: PurchaseRecord) {
+    if (!isRecordEditable(r)) {
+      showToast({
+        severity: 'warn',
+        summary: '该记录不可编辑',
+        detail: `状态：${recordLockReason(r)}，请先撤销入库或付款`,
+        life: 3500,
+      })
+      return
+    }
+    editingRecord.value = r
+    form.date = isoToDate(r.date)
+    // Mark the existing code as verified so editing other fields does not
+    // accidentally invalidate the autofilled goods info.
+    verifiedCode.value = r.code
+    form.goodsId = r.goodsId
+    form.code = r.code
+    form.spec = r.spec
+    form.specUnit = r.specUnit || ''
+    form.unit = r.unit
+    form.supplierId = r.supplierId
+    form.supplierName = r.supplierName
+    form.qty = r.qty
+    form.price = r.price
+    form.address = r.address
+    form.remark = r.remark
+    supplierErr.value = false
+  }
+
+  async function doSave() {
+    // Guard: cannot save edits to a record that has since become non-editable
+    // (e.g. another user/tab marked it stocked or paid).
+    if (editingRecord.value && !isRecordEditable(editingRecord.value)) {
+      showToast({
+        severity: 'warn',
+        summary: '该记录已不可编辑',
+        detail: `状态：${recordLockReason(editingRecord.value)}`,
+        life: 3500,
+      })
+      resetForm()
+      return
+    }
+
+    // ── Validate required fields ──────────────────────────────────────────
+    let hasError = false
+    let codeUnverified = false
+
+    const trimmedCode = form.code.trim()
+    if (!trimmedCode) {
+      codeErr.value = true
+      hasError = true
+    } else if (trimmedCode !== verifiedCode.value || !form.goodsId) {
+      // The typed code has not been confirmed against the goods catalog.
+      // Try a final silent lookup so users do not have to press Enter explicitly.
+      const results = await searchByCode(trimmedCode)
+      if (results.length === 1) {
+        fillGoods(results[0])
+      } else if (results.length > 1) {
+        pickerGoods.value = results
+        pickerVisible.value = true
+        showToast({ severity: 'warn', summary: '请先选择商品', detail: '存在多个匹配编号，请在弹窗中选择', life: 3000 })
+        return
+      } else {
+        codeErr.value = true
+        codeUnverified = true
+        hasError = true
+      }
+    }
+    if (!form.spec.trim()) {
+      specErr.value = true
+      hasError = true
+    }
+    if (!form.unit.trim()) {
+      unitErr.value = true
+      hasError = true
+    }
+    if (!form.supplierName.trim()) {
+      supplierErr.value = true
+      hasError = true
+    }
+    if (form.qty == null || form.qty === 0) {
+      hasError = true
+    }
+    if (form.price == null || form.price <= 0) {
+      priceErr.value = true
+      hasError = true
+    }
+
+    if (hasError) {
+      if (codeUnverified) {
+        showToast({
+          severity: 'warn',
+          summary: '编号未匹配到商品',
+          detail: `「${trimmedCode}」不在商品库中，请检查编号或先在商品管理中创建`,
+          life: 4000,
+        })
+        return
+      }
+      // Show a single toast pointing to the root cause
+      const missing = [
+        codeErr.value && '编号',
+        specErr.value && '规格',
+        unitErr.value && '单位',
+        supplierErr.value && '供货商',
+        (form.qty == null || form.qty === 0) && '数量（不能为0）',
+        priceErr.value && '单价（必须大于0）',
+      ].filter(Boolean).join('、')
+      showToast({ severity: 'warn', summary: '请补全必填项', detail: `缺少：${missing}`, life: 3000 })
+      return
+    }
+
+    // ── Build payload & save ──────────────────────────────────────────────
+    const payload = {
+      date: dateToIso(form.date),
+      goodsId: form.goodsId ?? 0,
+      code: form.code,
+      spec: form.spec,
+      unit: form.unit,
+      qty: form.qty ?? 0,
+      supplierId: form.supplierId ?? 0,
+      supplierName: form.supplierName,
+      price: form.price ?? 0,
+      address: form.address,
+      remark: form.remark,
+    }
+    try {
+      if (editingRecord.value) {
+        await updatePurchaseRecord(editingRecord.value.id, payload)
+        showToast({ severity: 'success', summary: '已更新进货记录', detail: form.code, life: 2000 })
+      } else {
+        await createPurchaseRecord({
+          ...payload,
+          stockStatus: 0,
+          payStatus: 0,
+          payAmount: null,
+          payDate: null,
+          payMethod: null,
+        })
+        showToast({ severity: 'success', summary: '已新增进货记录', detail: form.code, life: 2000 })
+      }
+      resetForm()
+      await loadRecords()
+      focusCodeInput()
+    } catch (error) {
+      showToast({ severity: 'error', summary: '保存失败', detail: errMsg(error), life: 4000 })
+    }
+  }
+
+
+  // ─── Quick-add goods modal ─────────────────────────────────────────────────
+  const quickAddVisible = ref(false)
+  const goodsUnits = ref<string[]>([])
+  const goodsSpecs = ref<string[]>([])
+  const quickAddPrefill = ref<Goods | null>(null)
+
+  function openQuickAddGoods() {
+    // Pre-fill with current code so the user doesn't have to re-type it
+    const code = form.code.trim()
+    if (code) {
+      quickAddPrefill.value = { id: 0, code, brand: '', spec: '', specUnit: '', unit: '', supplierId: 0, supplierName: '', price: 0, remark: '' }
+    } else {
+      quickAddPrefill.value = null
+    }
+    quickAddVisible.value = true
+  }
+
+  async function loadGoodsMeta() {
+    const [units, specs] = await Promise.all([getGoodsUnits(), getGoodsSpecs()])
+    goodsUnits.value = units
+    goodsSpecs.value = specs
+  }
+
+  async function onQuickAddSave(data: { code: string; brand: string; spec: string; specUnit: string; unit: string; supplierId: number; supplierName: string; price: number; remark: string }) {
+    try {
+      const created = await createGoods({
+        code: data.code,
+        brand: data.brand,
+        spec: data.spec,
+        specUnit: data.specUnit,
+        unit: data.unit,
+        supplierId: data.supplierId,
+        supplierName: data.supplierName,
+        price: data.price,
+        remark: data.remark,
+      })
+      quickAddVisible.value = false
+      // Auto-fill the purchase form with the newly created goods
+      fillGoods(created)
+      showToast({ severity: 'success', summary: '商品已创建', detail: `${created.code} ${created.spec}`, life: 2500 })
+    } catch (error) {
+      showToast({ severity: 'error', summary: '创建商品失败', detail: errMsg(error), life: 4000 })
+    }
+  }
+
+
+  return {
+    addressSuggestions,
+    form,
+    supplierErr,
+    codeErr,
+    specErr,
+    unitErr,
+    priceErr,
+    editingRecord,
+    entryPanel,
+    subtotal,
+    hasAutofill,
+    goodsLookupMiss,
+    formatSpecDisplay,
+    pickerVisible,
+    pickerGoods,
+    quickAddVisible,
+    goodsUnits,
+    goodsSpecs,
+    quickAddPrefill,
+    focusCodeInput,
+    onCodeEnter,
+    onCodeInput,
+    onPickerSelect,
+    openQuickAddGoods,
+    searchAddresses,
+    doSave,
+    resetForm,
+    openEdit,
+    loadGoodsMeta,
+    onQuickAddSave,
+  }
+}

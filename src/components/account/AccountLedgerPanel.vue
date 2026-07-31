@@ -1,0 +1,572 @@
+<script setup lang="ts">
+import DataTable from 'primevue/datatable'
+import Column from 'primevue/column'
+import DatePicker from 'primevue/datepicker'
+import InputText from 'primevue/inputtext'
+import InputNumber from 'primevue/inputnumber'
+import Select from 'primevue/select'
+import PaymentMethodPill from './PaymentMethodPill.vue'
+import AccountSubnav from './AccountSubnav.vue'
+import { entryTypeIcon, entryTypePillStyle, paymentMethodIcon, paymentMethodPillStyle } from '../../domain/accountPresentation'
+import { moneyToCents } from '../../utils/money'
+import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
+import type { TableRow } from '../../composables/useAccountWorkspace'
+
+const {
+  selectedDate,
+  accountSubView,
+  balanceDisplayDialogVisible,
+  balanceActionsExpanded,
+  debtOrderDialogVisible,
+  depositDialogVisible,
+  destructiveEditSyncKey,
+  salesSettlementVisible,
+  initialBalanceLocked,
+  loading,
+  saving,
+  saveError,
+  hasSaveConflict,
+  recoveryDraftAvailable,
+  recoveryDraftTimeText,
+  recoveryDraftReasonText,
+  groupMode,
+  groupModeOptions,
+  subjectSearch,
+  flashingRowId,
+  paymentOptions,
+  entryTypeOptions,
+  tableRows,
+  hasPendingChanges,
+  saveStatusText,
+  displayedMethodBalances,
+  visibleDebtEntrySubjectParts,
+  depositSubjectParts,
+  salesSettlementBalance,
+  isSettlementEntryType,
+  hasSalesSettlement,
+  salesSettlementBadgeText,
+  salesSettlementTitle,
+  openSalesSettlement,
+  saleOrderPrefix,
+  isBillEntryType,
+  billPrefixForRow,
+  billSuffixForRow,
+  updateBillSubject,
+  commitBillSubject,
+  updateEntryPaymentMethod,
+  handleEntryTypeChange,
+  openDebtOrderDialog,
+  depositSummary,
+  openDepositDialog,
+  formatNumber,
+  formatMoney,
+  formatLedgerAmount,
+  expenseFlowIcon,
+  expenseFlowClass,
+  isPaymentGroupCollapsed,
+  togglePaymentGroup,
+  isAddRowEntry,
+  isPaymentGroupEntry,
+  rowNumber,
+  isEntryCellSelected,
+  shouldShowEntryCellEditor,
+  selectEntryCell,
+  markEntryCellEditing,
+  beginEntryCellEdit,
+  finishEntryCellEdit,
+  handleSubjectCellDblClick,
+  handleEntryRowReorder,
+  addRow,
+  removeRow,
+  openBalanceDialog,
+  amountClass,
+  handleAmountFocus,
+  focusRowRemark,
+  handlePaymentEnter,
+  handleEntryTypeEnter,
+  focusEntryCell,
+  discardAccountRecoveryDraft,
+  restoreAccountRecoveryDraft,
+  backupAndReloadAccount,
+  retryAccountSave,
+} = useAccountWorkspace()
+</script>
+
+<template>
+<section v-show="accountSubView === 'entries'" class="table-card">
+      <!-- Table header toolbar -->
+      <div class="table-toolbar table-tabbar">
+        <div class="table-toolbar-left">
+          <AccountSubnav v-model="accountSubView" />
+        </div>
+      </div>
+
+      <div class="ledger-actionbar">
+        <div class="ledger-actionbar-left">
+          <div class="date-picker-wrap">
+            <i class="ti ti-calendar-event date-picker-icon"></i>
+            <DatePicker
+              v-model="selectedDate"
+              date-format="yy-mm-dd"
+              show-icon
+              icon-display="input"
+              class="grid-date-picker"
+              :disabled="depositDialogVisible || debtOrderDialogVisible || salesSettlementVisible || !!destructiveEditSyncKey"
+            />
+          </div>
+          <Select
+            v-model="groupMode"
+            :options="groupModeOptions"
+            option-label="label"
+            option-value="value"
+            class="group-mode-select"
+          />
+          <div class="subject-search-wrap">
+            <i class="ti ti-search subject-search-icon"></i>
+            <InputText
+              v-model="subjectSearch"
+              placeholder="搜索科目、金额、备注"
+              class="subject-search-input"
+            />
+          </div>
+          <div class="save-status-chip" :class="{ 'save-status-chip--error': saveError, 'save-status-chip--saving': saving && !saveError, 'save-status-chip--pending': hasPendingChanges && !saving && !saveError }">
+            <i :class="saveError ? 'ti ti-alert-circle' : saving ? 'ti ti-cloud-upload' : hasPendingChanges ? 'ti ti-clock' : 'ti ti-circle-check'"></i>
+            <span>{{ saveStatusText }}</span>
+          </div>
+        </div>
+        <div class="ledger-actionbar-right">
+          <div class="balance-strip">
+            <div class="balance-pills-wrap">
+              <article
+                v-for="item in displayedMethodBalances"
+                :key="item.method"
+                class="balance-pill"
+                :style="paymentMethodPillStyle(item.method)"
+              >
+                <i :class="paymentMethodIcon(item.method)"></i>
+                <span class="balance-pill-name">{{ item.method }}</span>
+                <strong class="balance-pill-value" :class="item.balance >= 0 ? 'val-income' : 'val-expense'">
+                  ￥{{ formatMoney(item.balance) }}
+                </strong>
+              </article>
+              <button v-if="!displayedMethodBalances.length" type="button" class="balance-empty-hint" @click="balanceDisplayDialogVisible = true">
+                <i class="ti ti-eye-off"></i>
+                <span>点击配置余额显示</span>
+              </button>
+            </div>
+            <div class="balance-action-group">
+              <button
+                type="button"
+                class="balance-action-toggle"
+                :aria-label="balanceActionsExpanded ? '收起余额设置' : '展开余额设置'"
+                @click="balanceActionsExpanded = !balanceActionsExpanded"
+              >
+                <i :class="balanceActionsExpanded ? 'ti ti-chevron-right' : 'ti ti-chevron-left'"></i>
+              </button>
+              <button v-if="balanceActionsExpanded" type="button" class="balance-strip-config" @click="balanceDisplayDialogVisible = true">
+                <i class="ti ti-settings"></i>
+                <span>显示设置</span>
+              </button>
+              <button
+                v-if="balanceActionsExpanded"
+                type="button"
+                class="balance-strip-config"
+                :class="{ 'balance-strip-config--locked': initialBalanceLocked }"
+                :disabled="initialBalanceLocked"
+                @click="openBalanceDialog"
+              >
+                <i class="ti ti-coins"></i>
+                <span>{{ initialBalanceLocked ? '初始已设' : '设置初始' }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div
+        v-if="saveError"
+        class="account-state-notice account-state-notice--error"
+        :class="{ 'account-state-notice--conflict': hasSaveConflict }"
+        role="alert"
+      >
+        <i :class="hasSaveConflict ? 'ti ti-arrows-exchange' : 'ti ti-cloud-exclamation'"></i>
+        <div>
+          <strong>{{ hasSaveConflict ? '其他客户端已修改目标流水' : '自动保存暂时失败' }}</strong>
+          <span>{{ saveError }}；本地修改仍保留。</span>
+        </div>
+        <button
+          v-if="hasSaveConflict"
+          type="button"
+          class="account-state-notice-action"
+          @click="backupAndReloadAccount"
+        >
+          备份并重新加载
+        </button>
+        <button
+          v-else
+          type="button"
+          class="account-state-notice-action"
+          @click="retryAccountSave"
+        >
+          重试保存
+        </button>
+      </div>
+
+      <div v-if="recoveryDraftAvailable" class="account-state-notice account-state-notice--recovery" role="status">
+        <i class="ti ti-history"></i>
+        <div>
+          <strong>发现本机恢复副本</strong>
+          <span>{{ recoveryDraftReasonText }} · {{ recoveryDraftTimeText }}</span>
+        </div>
+        <button type="button" class="account-state-notice-action" @click="discardAccountRecoveryDraft">
+          忽略
+        </button>
+        <button type="button" class="account-state-notice-action account-state-notice-action--primary" @click="restoreAccountRecoveryDraft">
+          恢复草稿
+        </button>
+      </div>
+
+      <DataTable
+        :value="tableRows"
+        :loading="loading"
+        data-key="id"
+        scrollable
+        scroll-height="flex"
+        :reorderable-rows="groupMode === 'none'"
+        @row-reorder="handleEntryRowReorder"
+        :row-class="(data: TableRow) => {
+          if (isAddRowEntry(data)) return 'row-add-entry'
+          if (isPaymentGroupEntry(data)) return 'row-payment-group'
+          return {
+              'row-income': Number(data.amount || 0) > 0,
+              'row-expense': Number(data.amount || 0) < 0,
+              'row-neutral': Number(data.amount || 0) === 0,
+              'row-empty-flash': flashingRowId === data.id,
+            }
+        }"
+        class="account-table"
+      >
+        <template #empty>
+          <div class="empty-state">
+            <i class="ti ti-inbox empty-state-icon"></i>
+            <p>暂无流水记录</p>
+            <span>点击下方「+ 点击继续添加」开始记录</span>
+          </div>
+        </template>
+
+        <Column v-if="groupMode === 'none'" row-reorder style="width:28px" body-style="text-align:center; padding-left:8px; padding-right:4px" />
+        <Column header="ID" style="width:68px">
+          <template #body="{ data }">
+            <div v-if="isPaymentGroupEntry(data)" class="payment-group-strip">
+              <div class="payment-group-strip-left">
+                <button
+                  type="button"
+                  class="payment-group-toggle"
+                  :aria-label="isPaymentGroupCollapsed(data.paymentMethod) ? '展开分组' : '折叠分组'"
+                  @click="togglePaymentGroup(data.paymentMethod)"
+                >
+                  <i :class="isPaymentGroupCollapsed(data.paymentMethod) ? 'ti ti-chevron-right' : 'ti ti-chevron-down'"></i>
+                </button>
+                <span class="payment-group-method-pill">
+                  <i :class="groupMode === 'type' ? entryTypeIcon(data.paymentMethod) : paymentMethodIcon(data.paymentMethod)"></i>
+                  <strong>{{ data.paymentMethod }}</strong>
+                </span>
+                <span class="payment-group-count">{{ formatNumber(data.count) }} 条</span>
+              </div>
+            </div>
+            <em v-if="isPaymentGroupEntry(data)" class="payment-group-subtotal">
+              小计 ￥{{ formatMoney(data.total) }}
+            </em>
+            <button v-if="isAddRowEntry(data)" type="button" class="add-row-strip" @click="addRow">
+              <i class="ti ti-plus"></i>
+              <span>点击继续添加</span>
+            </button>
+            <template v-else-if="!isPaymentGroupEntry(data)">
+              <span class="row-number">{{ rowNumber(data) }}</span>
+            </template>
+          </template>
+        </Column>
+        <Column style="width:200px">
+          <template #header>
+            <span>类型</span>
+          </template>
+          <template #body="{ data }">
+            <Select
+              v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && shouldShowEntryCellEditor(data, 'entryType')"
+              :model-value="data.entryType"
+              :options="entryTypeOptions"
+              option-label="label"
+              option-value="value"
+              class="cell-control payment-control entry-type-control"
+              placeholder="选择类型"
+              @focus="markEntryCellEditing(data, 'entryType')"
+              @update:model-value="handleEntryTypeChange(data, $event); finishEntryCellEdit(data, 'entryType')"
+              @hide="finishEntryCellEdit(data, 'entryType')"
+              @keydown.enter="handleEntryTypeEnter"
+            >
+              <template #value="{ value, placeholder }">
+                <span v-if="value" class="entry-type-value-wrap">
+                  <span class="payment-method-pill entry-type-pill" :style="entryTypePillStyle(value)">
+                    <i :class="entryTypeIcon(value)"></i>
+                    <span>{{ value }}</span>
+                  </span>
+                  <i v-if="expenseFlowIcon(data)" class="expense-flow-icon" :class="[expenseFlowIcon(data), expenseFlowClass(data)]"></i>
+                </span>
+                <span v-else class="payment-placeholder">{{ placeholder }}</span>
+              </template>
+              <template #option="{ option }">
+                <span class="payment-method-pill payment-method-pill-option entry-type-pill" :style="entryTypePillStyle(option.value)">
+                  <i :class="entryTypeIcon(option.value)"></i>
+                  <span>{{ option.label }}</span>
+                </span>
+              </template>
+            </Select>
+            <button
+              v-else-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data)"
+              type="button"
+              class="ledger-cell-view"
+              :class="{ 'ledger-cell-view--selected': isEntryCellSelected(data, 'entryType') }"
+              @click="selectEntryCell(data, 'entryType')"
+              @dblclick="beginEntryCellEdit(data, 'entryType', $event)"
+            >
+              <span class="entry-type-value-wrap">
+                <span class="payment-method-pill entry-type-pill" :style="entryTypePillStyle(data.entryType)">
+                  <i :class="entryTypeIcon(data.entryType)"></i>
+                  <span>{{ data.entryType }}</span>
+                </span>
+                <i v-if="expenseFlowIcon(data)" class="expense-flow-icon" :class="[expenseFlowIcon(data), expenseFlowClass(data)]"></i>
+              </span>
+            </button>
+          </template>
+        </Column>
+        <Column header="科目" style="min-width:240px">
+          <template #body="{ data }">
+            <div
+              v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && isBillEntryType(data.entryType) && shouldShowEntryCellEditor(data, 'subject')"
+              class="bill-subject-control subject-control"
+            >
+              <span
+                v-if="data.entryType === '销售单'"
+                class="bill-kind-pill"
+                :class="Number(data.amount || 0) < 0 ? 'bill-kind-pill--return' : 'bill-kind-pill--out'"
+              >
+                {{ saleOrderPrefix(data) }}
+              </span>
+              <span class="bill-subject-prefix">
+                {{ billPrefixForRow(data).replace(`${saleOrderPrefix(data)}-`, '') }}
+              </span>
+              <InputText
+                :model-value="billSuffixForRow(data)"
+                class="bill-number-input"
+                inputmode="numeric"
+                placeholder="0001"
+                @update:model-value="updateBillSubject(data, $event)"
+                @focus="markEntryCellEditing(data, 'subject')"
+                @blur="commitBillSubject(data); finishEntryCellEdit(data, 'subject')"
+                @keydown.enter.prevent="commitBillSubject(data); focusEntryCell($event, 'payment')"
+              />
+            </div>
+            <button
+              v-else-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && data.entryType === '欠款入账' && shouldShowEntryCellEditor(data, 'subject')"
+              type="button"
+              class="debt-link-control subject-control"
+              @click="openDebtOrderDialog(data)"
+              @keydown.enter.prevent="openDebtOrderDialog(data)"
+            >
+              <i class="ti ti-link"></i>
+              <span v-if="!data.subject">{{ '选择欠款地址' }}</span>
+              <span v-else class="subject-chip-wrap">
+                <em v-for="part in visibleDebtEntrySubjectParts(data.subject)" :key="part">{{ part }}</em>
+              </span>
+            </button>
+            <button
+              v-else-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && data.entryType === '定金' && shouldShowEntryCellEditor(data, 'subject')"
+              type="button"
+              class="deposit-link-control subject-control"
+              @click="openDepositDialog(data)"
+              @keydown.enter.prevent="openDepositDialog(data)"
+            >
+              <i class="ti ti-coins"></i>
+              <span v-if="!data.subject">{{ depositSummary(data) }}</span>
+              <span v-else class="subject-chip-wrap">
+                <em v-for="part in depositSubjectParts(data.subject)" :key="part">{{ part }}</em>
+              </span>
+            </button>
+            <InputText
+              v-else-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && shouldShowEntryCellEditor(data, 'subject')"
+              v-model="data.subject"
+              class="cell-control subject-control"
+              placeholder="输入科目名称"
+              @focus="markEntryCellEditing(data, 'subject')"
+              @blur="finishEntryCellEdit(data, 'subject')"
+              @keydown.enter.prevent="focusEntryCell($event, 'payment')"
+            />
+            <button
+              v-else-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data)"
+              type="button"
+              class="ledger-cell-view ledger-cell-view--subject"
+              :class="{
+                'ledger-cell-view--selected': isEntryCellSelected(data, 'subject'),
+                'ledger-cell-view--debt': data.entryType === '欠款入账',
+                'ledger-cell-view--deposit': data.entryType === '定金',
+              }"
+              @click="selectEntryCell(data, 'subject')"
+              @dblclick="handleSubjectCellDblClick(data, $event)"
+            >
+              <span v-if="isBillEntryType(data.entryType)" class="ledger-cell-subject-line">
+                <span
+                  class="bill-kind-pill"
+                  :class="Number(data.amount || 0) < 0 ? 'bill-kind-pill--return' : 'bill-kind-pill--out'"
+                >
+                  {{ saleOrderPrefix(data) }}
+                </span>
+                <span>{{ data.subject }}</span>
+              </span>
+              <template v-else-if="data.entryType === '欠款入账'">
+                <i class="ti ti-link"></i>
+                <span class="subject-chip-wrap">
+                  <em v-for="part in visibleDebtEntrySubjectParts(data.subject)" :key="part">{{ part }}</em>
+                </span>
+              </template>
+              <template v-else-if="data.entryType === '定金'">
+                <i class="ti ti-coins"></i>
+                <span class="subject-chip-wrap">
+                  <em v-for="part in depositSubjectParts(data.subject)" :key="part">{{ part }}</em>
+                </span>
+              </template>
+              <span v-else>{{ data.subject }}</span>
+            </button>
+          </template>
+        </Column>
+        <Column style="width:180px">
+          <template #header>
+            <span>支付方式</span>
+          </template>
+          <template #body="{ data }">
+            <Select
+              v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && shouldShowEntryCellEditor(data, 'paymentMethod')"
+              :model-value="data.paymentMethod"
+              :options="paymentOptions"
+              option-label="label"
+              option-value="value"
+              class="cell-control payment-control"
+              placeholder="选择方式"
+              @focus="markEntryCellEditing(data, 'paymentMethod')"
+              @update:model-value="updateEntryPaymentMethod(data, $event); finishEntryCellEdit(data, 'paymentMethod')"
+              @hide="finishEntryCellEdit(data, 'paymentMethod')"
+              @keydown.enter="handlePaymentEnter"
+            >
+              <template #value="{ value, placeholder }">
+                <PaymentMethodPill v-if="value" :method="value" />
+                <span v-else class="payment-placeholder">{{ placeholder }}</span>
+              </template>
+              <template #option="{ option }">
+                <PaymentMethodPill :method="option.value" :label="option.label" option />
+              </template>
+            </Select>
+            <button
+              v-else-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data)"
+              type="button"
+              class="ledger-cell-view"
+              :class="{ 'ledger-cell-view--selected': isEntryCellSelected(data, 'paymentMethod') }"
+              @click="selectEntryCell(data, 'paymentMethod')"
+              @dblclick="beginEntryCellEdit(data, 'paymentMethod', $event)"
+            >
+              <PaymentMethodPill :method="data.paymentMethod" />
+            </button>
+          </template>
+        </Column>
+        <Column header="实收金额" style="width:190px">
+          <template #body="{ data }">
+            <div v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data)" class="amount-cell-shell">
+              <InputNumber
+                v-if="data.entryType !== '定金' && shouldShowEntryCellEditor(data, 'amount')"
+                v-model="data.amount"
+                mode="decimal"
+                locale="zh-CN"
+                :use-grouping="true"
+                :min-fraction-digits="2"
+                :max-fraction-digits="2"
+                inputmode="decimal"
+                class="cell-control amount-control"
+                :class="amountClass(data)"
+                @focus="markEntryCellEditing(data, 'amount'); handleAmountFocus($event)"
+                @blur="finishEntryCellEdit(data, 'amount')"
+                @focusout="finishEntryCellEdit(data, 'amount')"
+                @keydown.enter.prevent="focusRowRemark"
+                @mouseup.prevent
+              />
+              <button
+                v-else
+                type="button"
+                class="ledger-cell-view ledger-cell-view--amount"
+                :class="[
+                  { 'ledger-cell-view--selected': isEntryCellSelected(data, 'amount') },
+                  amountClass(data),
+                ]"
+                @click="selectEntryCell(data, 'amount')"
+                @dblclick="data.entryType === '定金' ? openDepositDialog(data) : beginEntryCellEdit(data, 'amount', $event)"
+              >
+                {{ formatLedgerAmount(data.amount) }}
+              </button>
+              <button
+                v-if="isSettlementEntryType(data.entryType) && Number(data.amount || 0) >= 0"
+                type="button"
+                class="sales-settlement-chip"
+                :class="{
+                  'sales-settlement-chip--configured': hasSalesSettlement(data),
+                  'sales-settlement-chip--outstanding': moneyToCents(salesSettlementBalance(data)) > 0,
+                }"
+                :title="salesSettlementTitle(data)"
+                @click.stop="openSalesSettlement($event, data)"
+                @dblclick.stop
+              >
+                <i class="ti ti-coins"></i>
+                <span>{{ hasSalesSettlement(data) ? salesSettlementBadgeText(data) : '结算' }}</span>
+              </button>
+            </div>
+          </template>
+        </Column>
+        <Column header="备注" style="min-width:200px">
+          <template #body="{ data }">
+            <InputText
+              v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && shouldShowEntryCellEditor(data, 'remark')"
+              v-model="data.remark"
+              class="cell-control remark-control"
+              v-tooltip.top="data.remark || ''"
+              @focus="markEntryCellEditing(data, 'remark')"
+              @blur="finishEntryCellEdit(data, 'remark')"
+              @keydown.enter.prevent="focusEntryCell($event, 'next-subject')"
+            />
+            <button
+              v-else-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data)"
+              type="button"
+              class="ledger-cell-view ledger-cell-view--remark"
+              :class="{ 'ledger-cell-view--selected': isEntryCellSelected(data, 'remark') }"
+              :title="data.remark"
+              @click="selectEntryCell(data, 'remark')"
+              @dblclick="beginEntryCellEdit(data, 'remark', $event)"
+            >
+              {{ data.remark }}
+            </button>
+          </template>
+        </Column>
+        <Column style="width:52px" body-style="text-align:center">
+          <template #header>
+            <span class="col-header-center">操作</span>
+          </template>
+          <template #body="{ data }">
+            <button
+              v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data)"
+              type="button"
+              class="delete-row-btn ledger-delete-row-btn"
+              aria-label="删除行"
+              @click="removeRow(data)"
+            >
+              <i class="ti ti-trash"></i>
+            </button>
+          </template>
+        </Column>
+      </DataTable>
+    </section>
+</template>

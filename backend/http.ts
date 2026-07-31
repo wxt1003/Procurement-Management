@@ -3,7 +3,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 export function setCorsHeaders(res: ServerResponse) {
   res.setHeader('Access-Control-Allow-Origin', '*')
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS')
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type, X-Client-Id, X-Client-Version, X-Database-Generation, X-Request-Id, Last-Event-ID',
+  )
+  res.setHeader('Access-Control-Expose-Headers', 'X-Request-Id')
 }
 
 export function readOptionalNumber(value: string | null) {

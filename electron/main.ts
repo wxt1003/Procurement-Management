@@ -1,8 +1,15 @@
-import { app, BrowserWindow, Menu, dialog } from 'electron'
+import { app, BrowserWindow, Menu, dialog, ipcMain } from 'electron'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import fs from 'node:fs'
 import { startApiServer, type ApiServerHandle } from '../backend/server'
+import {
+  LOCAL_API_BASE_URL,
+  REMOTE_CONFIG_CHANNELS,
+  normalizeApiBaseUrl,
+  type RemoteConfigSource,
+  type RemoteConfigState,
+} from './remoteConfigContract'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -18,6 +25,7 @@ let win: BrowserWindow | null
 let apiServer: ApiServerHandle | null = null
 let quitAfterCleanup = false
 let remoteApiBaseUrl = ''
+let activeMode: RemoteConfigState['activeMode'] = 'local'
 
 Menu.setApplicationMenu(null)
 
@@ -27,6 +35,11 @@ function createWindow() {
     icon: app.isPackaged
       ? path.join(process.resourcesPath, 'icon.ico')
       : path.join(process.env.APP_ROOT, 'build', 'icon.ico'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
   })
 
   if (VITE_DEV_SERVER_URL) {
@@ -84,20 +97,111 @@ function resolveRuntimeDir(): string {
   return path.dirname(app.getPath('exe'))
 }
 
-function readRemoteApiBaseUrl(): string {
-  const configPath = path.join(resolveRuntimeDir(), 'client-config.json')
-  if (!fs.existsSync(configPath)) return ''
+// Legacy location: next to the executable (or the repo root in dev). Kept readable so
+// customers who already hand-created client-config.json keep working after an update.
+function resolveLegacyConfigPath(): string {
+  return path.join(resolveRuntimeDir(), 'client-config.json')
+}
 
+// New location: userData is always writable, unlike an install dir under Program Files.
+// In dev we keep writing to the repo root so the file devs already edit stays authoritative.
+function resolveWritableConfigPath(): string {
+  if (!app.isPackaged && process.env.APP_ROOT) return resolveLegacyConfigPath()
+  return path.join(app.getPath('userData'), 'client-config.json')
+}
+
+// Returns null when the file is absent or unusable, '' when it explicitly selects local mode.
+function parseConfigFile(configPath: string): string | null {
+  if (!fs.existsSync(configPath)) return null
+  const raw = fs.readFileSync(configPath, 'utf8')
+  if (!raw.trim()) return ''
+  const config = JSON.parse(raw) as { apiBaseUrl?: unknown }
+  const value = String(config.apiBaseUrl ?? '').trim()
+  if (!value) return ''
+  const normalized = normalizeApiBaseUrl(value)
+  if (!normalized) throw new Error('apiBaseUrl must start with http:// or https://')
+  return normalized
+}
+
+// The writable file wins even when it selects local mode, otherwise a stale legacy file
+// would drag the client back into remote mode after the user switched it off in the UI.
+function readStoredConfig(): { apiBaseUrl: string; source: RemoteConfigSource } {
+  const writablePath = resolveWritableConfigPath()
+  const legacyPath = resolveLegacyConfigPath()
+  const candidates: Array<{ path: string; source: RemoteConfigSource }> = [{ path: writablePath, source: 'user' }]
+  if (legacyPath !== writablePath) candidates.push({ path: legacyPath, source: 'legacy' })
+
+  for (const candidate of candidates) {
+    try {
+      const value = parseConfigFile(candidate.path)
+      if (value === null) continue
+      return { apiBaseUrl: value, source: candidate.source }
+    } catch (error) {
+      console.warn(
+        `[config] ignored invalid ${candidate.path}; falling back:`,
+        error instanceof Error ? error.message : String(error),
+      )
+    }
+  }
+  return { apiBaseUrl: '', source: 'none' }
+}
+
+function writeStoredConfig(apiBaseUrl: string) {
+  const configPath = resolveWritableConfigPath()
+  fs.mkdirSync(path.dirname(configPath), { recursive: true })
+  fs.writeFileSync(configPath, `${JSON.stringify({ apiBaseUrl }, null, 2)}\n`, 'utf8')
+}
+
+function buildRemoteConfigState(): RemoteConfigState {
+  const stored = readStoredConfig()
+  const runningApiBaseUrl = activeMode === 'remote' ? remoteApiBaseUrl : ''
+  return {
+    apiBaseUrl: stored.apiBaseUrl,
+    source: stored.source,
+    configPath: resolveWritableConfigPath(),
+    legacyConfigPath: resolveLegacyConfigPath(),
+    activeMode,
+    activeApiBaseUrl: remoteApiBaseUrl || LOCAL_API_BASE_URL,
+    clientVersion: app.getVersion(),
+    restartRequired: stored.apiBaseUrl !== runningApiBaseUrl,
+  }
+}
+
+// app.quit() first so 'before-quit' closes the API server and runs the auto backup;
+// relaunch is queued and fires once that teardown finishes.
+function relaunchApp() {
+  app.relaunch()
+  app.quit()
+}
+
+function registerRemoteConfigIpc() {
+  ipcMain.handle(REMOTE_CONFIG_CHANNELS.get, () => buildRemoteConfigState())
+
+  ipcMain.handle(REMOTE_CONFIG_CHANNELS.save, (_event, rawApiBaseUrl: unknown) => {
+    const requested = String(rawApiBaseUrl ?? '').trim()
+    const normalized = requested ? normalizeApiBaseUrl(requested) : ''
+    if (requested && !normalized) throw new Error('服务器地址必须以 http:// 或 https:// 开头')
+    writeStoredConfig(normalized)
+    return buildRemoteConfigState()
+  })
+
+  ipcMain.handle(REMOTE_CONFIG_CHANNELS.relaunch, () => {
+    relaunchApp()
+  })
+}
+
+async function reuseRunningLocalApi(): Promise<boolean> {
+  const apiBaseUrl = LOCAL_API_BASE_URL
   try {
-    const raw = fs.readFileSync(configPath, 'utf8')
-    const config = JSON.parse(raw) as { apiBaseUrl?: unknown }
-    const value = String(config.apiBaseUrl ?? '').trim().replace(/\/+$/, '')
-    if (!value) return ''
-    if (!/^https?:\/\/[^/]+/i.test(value)) throw new Error('apiBaseUrl must start with http:// or https://')
-    return value
-  } catch (error) {
-    console.error('[config] failed to read client-config.json:', error)
-    return ''
+    const response = await fetch(apiBaseUrl + '/api/health')
+    const payload = await response.json().catch(() => null) as HealthResponse | null
+    const serverVersion = typeof payload?.data?.version === 'string' ? payload.data.version.trim() : ''
+    if (!response.ok || payload?.ok !== true || serverVersion !== app.getVersion()) return false
+    remoteApiBaseUrl = apiBaseUrl
+    console.log('[api] reused running local API on port 31230')
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -109,6 +213,46 @@ type HealthResponse = {
   }
 }
 
+// A bad address used to be a dead end: the app quit before any window opened, so the user
+// could not reach the settings page to fix it. Always offer a switch back to local mode.
+async function offerLocalModeRecovery(options: {
+  type: 'warning' | 'error'
+  title: string
+  message: string
+  detail: string
+}) {
+  const { response } = await dialog.showMessageBox({
+    type: options.type,
+    title: options.title,
+    message: options.message,
+    detail: `${options.detail}\n\n当前远程地址：${remoteApiBaseUrl}\n配置文件：${resolveWritableConfigPath()}`,
+    buttons: ['改为本地模式并重启', '退出'],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+  })
+
+  if (response === 0) {
+    try {
+      writeStoredConfig('')
+      relaunchApp()
+      return
+    } catch (error) {
+      await dialog.showMessageBox({
+        type: 'error',
+        title: '无法清除远程配置',
+        message: '写入配置文件失败，请手工删除该文件后重新打开软件。',
+        detail: `${resolveWritableConfigPath()}\n\n${error instanceof Error ? error.message : String(error)}`,
+        buttons: ['退出'],
+        noLink: true,
+      })
+    }
+  }
+
+  quitAfterCleanup = true
+  app.quit()
+}
+
 async function validateRemoteServerVersion(apiBaseUrl: string): Promise<boolean> {
   const clientVersion = app.getVersion()
   try {
@@ -117,31 +261,22 @@ async function validateRemoteServerVersion(apiBaseUrl: string): Promise<boolean>
     const serverVersion = typeof payload?.data?.version === 'string' ? payload.data.version.trim() : ''
     if (response.ok && payload?.ok === true && serverVersion === clientVersion) return true
 
-    const displayServerVersion = serverVersion || 'unknown'
-    await dialog.showMessageBox({
+    await offerLocalModeRecovery({
       type: 'warning',
-      title: 'Version mismatch',
-      message: 'The client and server versions do not match. Please update the client and reopen the app.',
-      detail: `Client version: ${clientVersion}\nServer version: ${displayServerVersion}`,
-      buttons: ['Exit'],
-      defaultId: 0,
-      noLink: true,
+      title: '版本不一致',
+      message: '客户端与服务端版本不一致，请升级客户端后重新打开软件。',
+      detail: `客户端版本：${clientVersion}\n服务端版本：${serverVersion || '未知'}`,
     })
   } catch (error) {
     console.error('[api] remote version check failed:', error)
-    await dialog.showMessageBox({
+    await offerLocalModeRecovery({
       type: 'error',
-      title: 'Server connection failed',
-      message: 'Unable to verify client and server versions. Please confirm the server is running and try again.',
+      title: '连接服务器失败',
+      message: '无法连接到远程服务器，请确认服务端已启动且地址正确。',
       detail: error instanceof Error ? error.message : String(error),
-      buttons: ['Exit'],
-      defaultId: 0,
-      noLink: true,
     })
   }
 
-  quitAfterCleanup = true
-  app.quit()
   return false
 }
 function migrateDbLocation(targetPath: string) {
@@ -165,17 +300,39 @@ function migrateDbLocation(targetPath: string) {
 }
 
 app.whenReady().then(async () => {
-  remoteApiBaseUrl = readRemoteApiBaseUrl()
-  if (remoteApiBaseUrl) {
-    console.log(`[api] remote client mode: ${remoteApiBaseUrl}`)
-    if (!(await validateRemoteServerVersion(remoteApiBaseUrl))) return
-    createWindow()
-    return
-  }
+  try {
+    registerRemoteConfigIpc()
 
-  const dbPath = resolveDbPath()
-  migrateDbLocation(dbPath)
-  apiServer = await startApiServer({ dbPath })
-  console.log(`[api] listening on ${apiServer.baseUrl}`)
-  createWindow()
+    const stored = readStoredConfig()
+    if (stored.apiBaseUrl) {
+      remoteApiBaseUrl = stored.apiBaseUrl
+      activeMode = 'remote'
+      console.log(`[api] remote client mode: ${remoteApiBaseUrl} (from ${stored.source} config)`)
+      if (!(await validateRemoteServerVersion(remoteApiBaseUrl))) return
+      createWindow()
+      return
+    }
+
+    const dbPath = resolveDbPath()
+    migrateDbLocation(dbPath)
+    try {
+      apiServer = await startApiServer({ dbPath })
+      console.log(`[api] listening on ${apiServer.baseUrl}`)
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | undefined)?.code
+      if (code !== 'EADDRINUSE' || !(await reuseRunningLocalApi())) throw error
+    }
+    createWindow()
+  } catch (error) {
+    console.error('[startup] failed:', error)
+    await dialog.showMessageBox({
+      type: 'error',
+      title: '启动失败',
+      message: '无法连接到本地数据服务。',
+      detail: error instanceof Error ? error.message : String(error),
+      buttons: ['退出'],
+    })
+    quitAfterCleanup = true
+    app.quit()
+  }
 })

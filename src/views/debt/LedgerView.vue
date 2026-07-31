@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
 import type { ToastMessageOptions } from 'primevue/toast'
@@ -12,7 +12,7 @@ import {
   getLedgers, getLedgerTransactions, createCustomer, createLedger, createDebtTransaction, updateDebtTransaction,
   deleteDebtTransaction, archiveLedger, debtOrderNoExists,
 } from '../../services/debtService'
-import { getDeposit, getDeposits, updateDeposit } from '../../services/depositService'
+import { getDeposits } from '../../services/depositService'
 import LedgerFormModal from '../../components/debt/LedgerFormModal.vue'
 import DebtTxFormModal from '../../components/debt/DebtTxFormModal.vue'
 import LedgerKpiRow from '../../components/debt/LedgerKpiRow.vue'
@@ -21,6 +21,11 @@ import QuickLedgerDialog from '../../components/debt/QuickLedgerDialog.vue'
 import LedgerDepositPickerDialog from '../../components/debt/LedgerDepositPickerDialog.vue'
 import type { QuickLedgerDraft } from '../../components/debt/QuickLedgerDialog.vue'
 import { errMsg } from '../../utils/errors'
+import { moneyToCents, sumMoney } from '../../utils/money'
+import { copyTextToClipboard } from '../../utils/clipboard'
+import { useLedgerFilters, TYPE_OPTIONS, SORT_OPTIONS } from '../../composables/useLedgerFilters'
+import { useLedgerPrint } from '../../composables/useLedgerPrint'
+import { useLedgerDepositPicker } from '../../composables/useLedgerDepositPicker'
 import type { Ledger, LedgerStatus, DebtTransaction, DebtTxType, CreateLedgerDto, CreateDebtTxDto, CustomerType, DepositRecord } from '../../types'
 
 const route   = useRoute()
@@ -33,62 +38,16 @@ const confirm = useConfirm()
 
 const ledgers = ref<Ledger[]>([])
 const loading = ref(false)
-const filters = ref<{ status: LedgerStatus | ''; type: CustomerType | ''; search: string }>({ status: 'ACTIVE', type: '', search: '' })
-const hideSettledActiveLedgers = ref(true)
-type SortMode = 'lastTxDesc' | 'lastTxAsc' | 'amountDesc' | 'amountAsc' | 'createdDesc' | 'createdAsc'
-const sortMode = ref<SortMode>('lastTxDesc')
-
-const TYPE_OPTIONS = [
-  { label: '全部', value: '' as const },
-  { label: '公司', value: 'COMPANY' as const },
-  { label: '个人', value: 'INDIVIDUAL' as const },
-  { label: '零售', value: 'RETAIL' as const },
-]
-const SORT_OPTIONS = [
-  { label: '最后流水最新', value: 'lastTxDesc' as const },
-  { label: '最后流水最早', value: 'lastTxAsc' as const },
-  { label: '金额由大到小', value: 'amountDesc' as const },
-  { label: '金额由小到大', value: 'amountAsc' as const },
-  { label: '建档时间最新', value: 'createdDesc' as const },
-  { label: '建档时间最早', value: 'createdAsc' as const },
-]
-
-function compareDate(a: string, b: string, desc: boolean) {
-  const result = (a || '').localeCompare(b || '')
-  return desc ? -result : result
-}
-
-const filtered = computed(() => {
-  const q = filters.value.search.trim().toLowerCase()
-  const rows = ledgers.value.filter(l => {
-    if (filters.value.status && l.status !== filters.value.status) return false
-    if (filters.value.type   && l.type   !== filters.value.type)   return false
-    if (hideSettledActiveLedgers.value && l.status !== 'ARCHIVED' && isSettledAmount(l.total)) return false
-    if (!q) return true
-    return l.address.toLowerCase().includes(q)
-        || l.customer.toLowerCase().includes(q)
-        || (l.phone || '').includes(q)
-        || (l.recipient || '').toLowerCase().includes(q)
-        || (l.recipientPhone || '').includes(q)
-  })
-  return rows.slice().sort((a, b) => {
-    switch (sortMode.value) {
-      case 'lastTxAsc':
-        return compareDate(a.lastTx, b.lastTx, false) || compareDate(a.createdAt, b.createdAt, true)
-      case 'amountDesc':
-        return Math.abs(b.total) - Math.abs(a.total) || compareDate(a.lastTx, b.lastTx, true)
-      case 'amountAsc':
-        return Math.abs(a.total) - Math.abs(b.total) || compareDate(a.lastTx, b.lastTx, true)
-      case 'createdDesc':
-        return compareDate(a.createdAt, b.createdAt, true) || compareDate(a.lastTx, b.lastTx, true)
-      case 'createdAsc':
-        return compareDate(a.createdAt, b.createdAt, false) || compareDate(a.lastTx, b.lastTx, true)
-      case 'lastTxDesc':
-      default:
-        return compareDate(a.lastTx, b.lastTx, true) || compareDate(a.createdAt, b.createdAt, true)
-    }
-  })
-})
+const { filters, hideSettledActiveLedgers, sortMode, filtered } = useLedgerFilters(ledgers)
+const {
+  printGeneratedAt,
+  printMode,
+  debtSummaryRows,
+  debtSummaryTotal,
+  debtSummaryTxCount,
+  exportCurrentLedgerPdf,
+  exportDebtSummaryPdf,
+} = useLedgerPrint(ledgers, computed(() => inlineLedger.value))
 
 async function load() {
   loading.value = true
@@ -118,23 +77,15 @@ function closeInline() {
   inlineTx.value = []
 }
 
-const inlineAccDebt = computed(() => inlineTx.value.filter(t => t.type === 'DEBT').reduce((s, t) => s + t.amount, 0))
-const inlineAccPaid = computed(() => inlineTx.value.filter(t => t.type === 'PAYMENT').reduce((s, t) => s + t.amount, 0))
-const totalReceivable = computed(() => ledgers.value.reduce((s, l) => s + l.total, 0))
-const debtLedgerCount = computed(() => ledgers.value.filter(l => l.total > 0 && l.status === 'ACTIVE').length)
+const inlineAccDebt = computed(() => sumMoney(inlineTx.value.filter(t => t.type === 'DEBT').map(t => t.amount)))
+const inlineAccPaid = computed(() => sumMoney(inlineTx.value.filter(t => t.type === 'PAYMENT').map(t => t.amount)))
+const totalReceivable = computed(() => sumMoney(ledgers.value.map(l => l.total)))
+const debtLedgerCount = computed(() => ledgers.value.filter(l => moneyToCents(l.total) > 0 && l.status === 'ACTIVE').length)
 const activeLedgerCount = computed(() => ledgers.value.filter(l => l.status === 'ACTIVE').length)
-const creditLedgerCount = computed(() => ledgers.value.filter(l => l.total < 0).length)
+const creditLedgerCount = computed(() => ledgers.value.filter(l => moneyToCents(l.total) < 0).length)
 const totalTxCount = computed(() => ledgers.value.reduce((s, l) => s + l.txCount, 0))
-const debtSummaryRows = computed(() => {
-  return ledgers.value
-    .filter(l => l.status === 'ACTIVE' && l.total > 0)
-    .slice()
-    .sort((a, b) => b.total - a.total || a.address.localeCompare(b.address))
-})
-const debtSummaryTotal = computed(() => debtSummaryRows.value.reduce((s, l) => s + l.total, 0))
-const debtSummaryTxCount = computed(() => debtSummaryRows.value.reduce((s, l) => s + l.txCount, 0))
 function isSettledAmount(v: number) {
-  return Math.abs(v) < 0.005
+  return moneyToCents(v) === 0
 }
 
 interface MonthGroup { month: string; items: DebtTransaction[] }
@@ -158,7 +109,7 @@ const moreActionItems = computed(() => [
     label: '打印所有欠款',
     icon: 'ti ti-file-type-pdf',
     command: () => {
-      exportDebtSummaryPdf()
+      exportDebtSummaryPdf(showToast)
     }
   }
 ])
@@ -209,12 +160,25 @@ const txModalMode    = ref<DebtTxType>('DEBT')
 const txModalResetKey = ref(0)
 const editingTx = ref<DebtTransaction | null>(null)
 const txModalLedger = ref<Ledger | null>(null)
-const depositPickerVisible = ref(false)
-const depositPickerLoading = ref(false)
-const depositSearch = ref('')
 const depositRows = ref<DepositRecord[]>([])
-const selectedDeposit = ref<DepositRecord | null>(null)
-const paymentPrefill = ref<{ key: number; amount: number; method: string; depositOrderNo?: string; remark: string } | null>(null)
+const {
+  depositPickerVisible,
+  depositPickerLoading,
+  depositSearch,
+  selectedDeposit,
+  matchedDepositRows,
+  openDepositPicker,
+  closeDepositPicker,
+} = useLedgerDepositPicker(computed(() => inlineLedger.value), depositRows)
+const paymentPrefill = ref<{
+  key: number
+  amount: number
+  method: string
+  depositOrderNo?: string
+  depositId?: number
+  expectedDepositVersion?: number
+  remark: string
+} | null>(null)
 
 function cloneLedgerForTxModal(ledger: Ledger): Ledger {
   return { ...ledger }
@@ -242,53 +206,18 @@ function openEditTx(tx: DebtTransaction) {
     showToast({ severity: 'warn', summary: '已归档账本不可编辑', life: 2000 })
     return
   }
+  if (tx.sourceType === 'ACCOUNT_ENTRY') {
+    showToast({ severity: 'info', summary: '请在资金流水中修改这笔收款', life: 2600 })
+    return
+  }
   editingTx.value = tx
   txModalLedger.value = cloneLedgerForTxModal(inlineLedger.value)
   txModalMode.value = tx.type
   txModalVisible.value = true
 }
 
-const matchedDepositRows = computed(() => {
-  const ledger = inlineLedger.value
-  const q = normalizeText(depositSearch.value)
-  const rows = q
-    ? depositRows.value.filter(row => {
-      return normalizeText(row.orderNo).includes(q)
-        || normalizeText(row.address).includes(q)
-        || normalizeText(row.contact).includes(q)
-        || normalizeText(row.contactPhone).includes(q)
-        || normalizeText(row.paymentMethod).includes(q)
-        || normalizeText(row.remark).includes(q)
-        || normalizeText(row.date).includes(q)
-    })
-    : depositRows.value
-  if (!ledger) return rows
-  const address = normalizeText(ledger.address)
-  const customer = normalizeText(ledger.customer)
-  const phone = normalizeText(ledger.recipientPhone || ledger.phone)
-  return rows.slice().sort((a, b) => depositMatchScore(b, address, customer, phone) - depositMatchScore(a, address, customer, phone))
-})
-
-function normalizeText(value: string | undefined) {
-  return (value || '').trim().toLowerCase()
-}
-
-function depositMatchScore(row: DepositRecord, address: string, customer: string, phone: string) {
-  let score = 0
-  const rowAddress = normalizeText(row.address)
-  const rowContact = normalizeText(row.contact)
-  const rowPhone = normalizeText(row.contactPhone)
-  if (address && rowAddress && (rowAddress.includes(address) || address.includes(rowAddress))) score += 4
-  if (customer && rowContact && (rowContact.includes(customer) || customer.includes(rowContact))) score += 2
-  if (phone && rowPhone && rowPhone.includes(phone)) score += 2
-  return score
-}
-
-async function openDepositPicker() {
+async function loadDepositRows() {
   if (!inlineLedger.value) return
-  depositPickerVisible.value = true
-  selectedDeposit.value = null
-  depositSearch.value = ''
   depositPickerLoading.value = true
   try {
     depositRows.value = await getDeposits('', 'PENDING_DEDUCTION')
@@ -299,6 +228,11 @@ async function openDepositPicker() {
   }
 }
 
+async function handleOpenDepositPicker() {
+  openDepositPicker()
+  await loadDepositRows()
+}
+
 function applyDeposit(row = selectedDeposit.value) {
   if (!row) return
   selectedDeposit.value = row
@@ -307,34 +241,13 @@ function applyDeposit(row = selectedDeposit.value) {
     amount: Number(row.depositAmount || 0),
     method: row.paymentMethod || '',
     depositOrderNo: row.orderNo,
+    depositId: row.id,
+    expectedDepositVersion: row.version,
     remark: `定金ID：${row.id}\n定金抵扣：${row.orderNo}`,
   }
-  depositPickerVisible.value = false
+  closeDepositPicker()
 }
 
-async function markDepositDeducted(orderNo: string | undefined) {
-  const cleanOrderNo = (orderNo || '').trim()
-  if (!cleanOrderNo) return
-  const record = selectedDeposit.value?.orderNo === cleanOrderNo ? selectedDeposit.value : null
-  if (!record || record.status === 'DEDUCTED') return
-  const saved = await updateDeposit(record.id, { ...record, status: 'DEDUCTED' })
-  depositRows.value = depositRows.value.filter(row => row.id !== saved.id)
-  if (selectedDeposit.value?.id === saved.id) selectedDeposit.value = null
-}
-
-function extractDepositIdFromRemark(remark: string | undefined) {
-  const match = String(remark || '').match(/^定金ID\s*[:：]\s*(\d+)/m)
-  const id = Number(match?.[1])
-  return Number.isFinite(id) && id > 0 ? id : null
-}
-
-async function markDepositPending(tx: DebtTransaction) {
-  const depositId = extractDepositIdFromRemark(tx.remark)
-  if (!depositId) return
-  const record = await getDeposit(depositId)
-  if (!record || record.status === 'PENDING_DEDUCTION') return
-  await updateDeposit(record.id, { ...record, status: 'PENDING_DEDUCTION' })
-}
 async function onSaveTx(data: CreateDebtTxDto, options: { closeAfterSave: boolean } = { closeAfterSave: true }) {
   try {
     const targetLedgerId = txModalLedger.value?.id ?? data.ledgerId
@@ -361,13 +274,6 @@ async function onSaveTx(data: CreateDebtTxDto, options: { closeAfterSave: boolea
       await createDebtTransaction(payload)
       showToast({ severity: 'success', summary: data.type === 'DEBT' ? '已记欠款' : '已记收款', life: 2000 })
     }
-    if (payload.type === 'PAYMENT' && payload.depositOrderNo) {
-      try {
-        await markDepositDeducted(payload.depositOrderNo)
-      } catch (error) {
-        showToast({ severity: 'warn', summary: '定金状态更新失败', detail: errMsg(error), life: 3500 })
-      }
-    }
     if (options.closeAfterSave) txModalVisible.value = false
     await load()
     const refreshed = ledgers.value.find(l => l.id === targetLedgerId)
@@ -393,6 +299,10 @@ async function onDeleteTx(tx: DebtTransaction) {
     showToast({ severity: 'warn', summary: '已归档账本不可删除流水', life: 2000 })
     return
   }
+  if (tx.sourceType === 'ACCOUNT_ENTRY') {
+    showToast({ severity: 'info', summary: '请在资金流水中删除这笔收款', life: 2600 })
+    return
+  }
   const ledgerId = inlineLedger.value.id
   confirm.require({
     message: '确认删除这条流水记录？删除后将重新计算账本余额。',
@@ -404,13 +314,6 @@ async function onDeleteTx(tx: DebtTransaction) {
     accept: async () => {
       try {
         await deleteDebtTransaction(ledgerId, tx.id)
-        if (tx.type === 'PAYMENT' && tx.depositOrderNo) {
-          try {
-            await markDepositPending(tx)
-          } catch (error) {
-            showToast({ severity: 'warn', summary: '定金状态恢复失败', detail: errMsg(error), life: 3500 })
-          }
-        }
         showToast({ severity: 'success', summary: '流水已删除', life: 2000 })
         await load()
         if (inlineLedger.value) {
@@ -467,44 +370,6 @@ function txAmountClass(tx: DebtTransaction) {
   if (tx.type === 'PAYMENT' || tx.amount < 0) return 'num-clear'
   return 'num-debt'
 }
-function formatPrintGeneratedAt() {
-  return new Date().toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-const printGeneratedAt = ref(formatPrintGeneratedAt())
-const printMode = ref<'ledger' | 'summary'>('ledger')
-async function exportCurrentLedgerPdf() {
-  if (!inlineLedger.value) {
-    showToast({ severity: 'warn', summary: '请先选择账本', life: 2000 })
-    return
-  }
-  const previousTitle = document.title
-  printMode.value = 'ledger'
-  document.title = `账本对账单-${inlineLedger.value.customer}-${inlineLedger.value.address}`
-  await nextTick()
-  window.print()
-  setTimeout(() => { document.title = previousTitle }, 600)
-}
-async function exportDebtSummaryPdf() {
-  if (debtSummaryRows.value.length === 0) {
-    showToast({ severity: 'warn', summary: '暂无欠款地址可导出', life: 2000 })
-    return
-  }
-  const previousTitle = document.title
-  printMode.value = 'summary'
-  document.title = `全部地址欠款汇总对账单-${new Date().toISOString().slice(0, 10)}`
-  await nextTick()
-  window.print()
-  setTimeout(() => {
-    document.title = previousTitle
-    printMode.value = 'ledger'
-  }, 600)
-}
 async function copyLedgerText(value: string | undefined, label: string) {
   const text = (value || '').trim()
   if (!text) {
@@ -512,23 +377,20 @@ async function copyLedgerText(value: string | undefined, label: string) {
     return
   }
   try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-    } else {
-      const el = document.createElement('textarea')
-      el.value = text
-      el.setAttribute('readonly', '')
-      el.style.position = 'fixed'
-      el.style.opacity = '0'
-      document.body.appendChild(el)
-      el.select()
-      document.execCommand('copy')
-      document.body.removeChild(el)
-    }
+    await copyTextToClipboard(text)
     showToast({ severity: 'success', summary: `已复制${label}`, detail: text, life: 1600 })
   } catch (error) {
     showToast({ severity: 'error', summary: '复制失败', detail: errMsg(error), life: 2500 })
   }
+}
+function usesCustomerContact(ledger: Ledger) {
+  return !ledger.recipient?.trim() && !ledger.recipientPhone?.trim()
+}
+function leftCardContactName(ledger: Ledger) {
+  return usesCustomerContact(ledger) ? ledger.customer : (ledger.recipient || '')
+}
+function leftCardContactPhone(ledger: Ledger) {
+  return usesCustomerContact(ledger) ? ledger.phone : (ledger.recipientPhone || '')
 }
 
 watch(() => route.query.focus, async (v) => {
@@ -604,7 +466,7 @@ onMounted(load)
       <div class="ledger-page-actions">
         <Button icon="ti ti-dots-vertical" size="small" severity="secondary" outlined @click="toggleMoreMenu" aria-haspopup="true" aria-controls="more_actions_menu" v-tooltip.top="'更多操作'" />
         <Button icon="ti ti-bolt" label="零售客户快速建档" size="small" severity="secondary" outlined class="quick-ledger-btn" @click="openQuickLedger" />
-        <Button icon="ti ti-plus" label="新建账本" size="small" @click="newLedgerVisible = true" />
+        <Button icon="ti ti-plus" label="已有客户建档" size="small" @click="newLedgerVisible = true" />
       </div>
     </section>
   </div>
@@ -643,6 +505,12 @@ onMounted(load)
                       <i :class="typeIcon(l.type)"></i>
                       <span>{{ l.customer }}</span>
                       <span class="ledger-type-pill" :class="`type-${l.type.toLowerCase()}`">{{ typeLabel(l.type) }}</span>
+                      <span v-if="l.customerStatus === 'INACTIVE'" class="ledger-customer-pill inactive">
+                        <i class="ti ti-user-off"></i>不活跃客户
+                      </span>
+                      <span class="ledger-status-pill" :class="l.status === 'ACTIVE' ? 'active' : 'muted'">
+                        <span></span>{{ statusLabel(l.status) }}
+                      </span>
                     </div>
                   </div>
                   <div class="ledger-card-amount">
@@ -653,22 +521,24 @@ onMounted(load)
                   </div>
                 </div>
 
-                <div class="ledger-card-middle">
-                  <button v-if="l.recipient" type="button" class="ledger-meta-chip" title="复制联系人" aria-label="复制联系人"
-                          @click.stop="copyLedgerText(l.recipient || l.customer, '联系人')">
-                    <i class="ti ti-user"></i>{{ l.recipient }}<i class="ti ti-copy ledger-copy-icon"></i>
-                  </button>
-                  <button v-if="l.recipientPhone || l.phone" type="button" class="ledger-meta-chip" title="复制联系电话" aria-label="复制联系电话"
-                          @click.stop="copyLedgerText(l.recipientPhone || l.phone, '联系电话')">
-                    <i class="ti ti-phone"></i>{{ l.recipientPhone || l.phone }}<i class="ti ti-copy ledger-copy-icon"></i>
-                  </button>
-                  <span v-if="l.customerStatus === 'INACTIVE'" class="ledger-customer-pill inactive">
-                    <i class="ti ti-user-off"></i>不活跃客户
+                <div class="ledger-card-contact" :class="{ inherited: usesCustomerContact(l) }">
+                  <span class="ledger-contact-source" :title="usesCustomerContact(l) ? '该地址未单独设置联系人，当前显示所属客户信息' : '该地址已单独设置联系人'">
+                    <i :class="usesCustomerContact(l) ? 'ti ti-users' : 'ti ti-map-pin'"></i>
+                    {{ usesCustomerContact(l) ? '客户联系人 · 沿用' : '地址联系人' }}
                   </span>
-                  <span class="ledger-status-pill" :class="l.status === 'ACTIVE' ? 'active' : 'muted'">
-                    <span></span>{{ statusLabel(l.status) }}
-                  </span>
+                  <div class="ledger-contact-values">
+                    <button v-if="leftCardContactName(l)" type="button" class="ledger-meta-chip" title="复制联系人" aria-label="复制联系人"
+                            @click.stop="copyLedgerText(leftCardContactName(l), '联系人')">
+                      <i class="ti ti-user"></i>{{ leftCardContactName(l) }}<i class="ti ti-copy ledger-copy-icon"></i>
+                    </button>
+                    <button v-if="leftCardContactPhone(l)" type="button" class="ledger-meta-chip" title="复制联系电话" aria-label="复制联系电话"
+                            @click.stop="copyLedgerText(leftCardContactPhone(l), '联系电话')">
+                      <i class="ti ti-phone"></i>{{ leftCardContactPhone(l) }}<i class="ti ti-copy ledger-copy-icon"></i>
+                    </button>
+                    <span v-if="!leftCardContactPhone(l)" class="ledger-contact-empty">未填写电话</span>
+                  </div>
                 </div>
+
               </div>
             </div>
           </article>
@@ -679,71 +549,103 @@ onMounted(load)
     <!-- Right inline pane -->
     <aside class="inline-pane">
       <template v-if="inlineLedger">
-      <div class="ip-detail-header">
-        <div class="ledger-type-logo detail-logo" :class="`type-${inlineLedger.type.toLowerCase()}`">
-          <i :class="typeIcon(inlineLedger.type)"></i>
-        </div>
-        <div class="ip-detail-identity">
-          <div class="ip-addr">{{ inlineLedger.address }}</div>
-          <div class="ip-cust-line">
-            <span class="ip-cust"><i :class="typeIcon(inlineLedger.type)"></i>{{ inlineLedger.customer }}</span>
-            <span v-if="inlineLedger.remark" class="ip-remark">{{ inlineLedger.remark }}</span>
-          </div>
-          <div class="ip-detail-tags">
-            <span class="ip-status-tag" :class="inlineLedger.status === 'ACTIVE' ? 'active' : 'archived'">
-              <i :class="inlineLedger.status === 'ACTIVE' ? 'ti ti-rosette-discount-check' : 'ti ti-archive'"></i>
-              {{ statusLabel(inlineLedger.status) }}
-            </span>
-            <button type="button" class="ip-contact-tag" aria-label="复制联系人" @click="copyLedgerText(inlineLedger.recipient || inlineLedger.customer, '联系人')">
-              <i class="ti ti-user"></i>{{ inlineLedger.recipient || inlineLedger.customer }}
-            </button>
-            <button type="button" class="ip-contact-tag" aria-label="复制联系电话" :class="{ muted: !inlineLedger.recipientPhone && !inlineLedger.phone }"
-                    @click="copyLedgerText(inlineLedger.recipientPhone || inlineLedger.phone, '联系电话')">
-              <i class="ti ti-phone"></i>{{ inlineLedger.recipientPhone || inlineLedger.phone || '—' }}
-            </button>
-          </div>
-        </div>
-        <div class="ip-detail-actions">
-          <Button icon="ti ti-file-type-pdf" label="打印对账单" severity="info" outlined class="pdf-export-btn" @click="exportCurrentLedgerPdf" />
-        </div>
-      </div>
+      <div class="inline-pane-container">
+        <section class="ip-overview">
+          <div class="profile-summary-card">
+          <div class="profile-identity-card">
+            <div class="profile-identity-head">
+              <div class="ledger-type-logo profile-logo" :class="`type-${inlineLedger.type.toLowerCase()}`">
+                <i :class="typeIcon(inlineLedger.type)"></i>
+              </div>
+              <div class="profile-info-wrap">
+                <h2 class="profile-addr" :title="inlineLedger.address">{{ inlineLedger.address }}</h2>
+                <button type="button" class="profile-cust" aria-label="复制客户姓名" @click="copyLedgerText(inlineLedger.customer, '客户姓名')">
+                  <i :class="typeIcon(inlineLedger.type)"></i>
+                  <span>{{ inlineLedger.customer }}</span>
+                  <i class="ti ti-copy profile-cust-copy"></i>
+                </button>
+              </div>
+              <span class="profile-status-pill" :class="inlineLedger.status === 'ACTIVE' ? 'active' : 'archived'">
+                <i :class="inlineLedger.status === 'ACTIVE' ? 'ti ti-circle-check-filled' : 'ti ti-archive'"></i>
+                {{ statusLabel(inlineLedger.status) }}
+              </span>
+            </div>
 
-      <div class="ip-summary-row">
-        <div class="ip-balance-card" :class="{ debt: inlineLedger.total > 0, credit: inlineLedger.total < 0, clear: inlineLedger.total === 0 }">
-          <span class="ip-total-label">{{ inlineLedger.total < 0 ? '客户结余 (Customer Credit)' : (inlineLedger.total === 0 ? '账本已结清 (Settled)' : '当前欠款 (Current Debt)') }}</span>
-          <div class="ip-total-value num"
-               :class="{ 'num-debt': inlineLedger.total > 0, 'num-credit': inlineLedger.total < 0, 'num-clear': inlineLedger.total === 0 }">
-            ¥{{ Math.abs(inlineLedger.total).toLocaleString() }}
+            <div class="profile-info-list">
+              <button type="button" class="profile-info-row" aria-label="复制联系电话" :class="{ muted: !inlineLedger.phone }"
+                      @click="copyLedgerText(inlineLedger.phone, '联系电话')">
+                <span class="info-label"><i class="ti ti-phone"></i>联系电话</span>
+                <span class="info-value">{{ inlineLedger.phone || '暂无电话' }}</span>
+                <i v-if="inlineLedger.phone" class="ti ti-copy copy-icon"></i>
+              </button>
+              <div class="profile-info-row" :class="{ muted: !inlineLedger.remark }">
+                <span class="info-label"><i class="ti ti-notes"></i>账本备注</span>
+                <span class="info-value">{{ inlineLedger.remark || '暂无备注' }}</span>
+              </div>
+            </div>
           </div>
-          <p>最近流水：{{ inlineLedger.lastTx || '暂无流水' }} · 共 {{ inlineTx.length }} 条记录</p>
-          <div class="ip-balance-stats">
-            <span>累计欠款 <strong class="num-debt">¥{{ inlineAccDebt.toLocaleString() }}</strong></span>
-            <span>累计收款 <strong class="num-clear">¥{{ inlineAccPaid.toLocaleString() }}</strong></span>
+
+          <div class="profile-balance-card" :class="{ debt: inlineLedger.total > 0, credit: inlineLedger.total < 0, clear: inlineLedger.total === 0 }">
+            <div class="balance-heading">
+              <span class="balance-label">{{ inlineLedger.total < 0 ? '客户结余' : (inlineLedger.total === 0 ? '账本已结清' : '当前欠款') }}</span>
+              <span class="balance-records"><i class="ti ti-history"></i>{{ inlineTx.length }} 条流水</span>
+            </div>
+            <div class="balance-value num" :class="{ 'num-debt': inlineLedger.total > 0, 'num-credit': inlineLedger.total < 0, 'num-clear': inlineLedger.total === 0 }">
+              ¥{{ Math.abs(inlineLedger.total).toLocaleString() }}
+            </div>
+            <div class="balance-last-tx">最近流水 {{ inlineLedger.lastTx || '暂无记录' }}</div>
+
+            <div class="balance-stats-list">
+              <div class="balance-stat-item">
+                <span class="label"><i class="ti ti-trending-up"></i>累计欠款</span>
+                <span class="value num-debt">¥{{ inlineAccDebt.toLocaleString() }}</span>
+              </div>
+              <div class="balance-stat-item">
+                <span class="label"><i class="ti ti-trending-down"></i>累计收款</span>
+                <span class="value num-clear">¥{{ inlineAccPaid.toLocaleString() }}</span>
+              </div>
+            </div>
           </div>
-        </div>
-        <div class="ip-actions">
-          <Button v-if="inlineLedger.status === 'ACTIVE'" icon="ti ti-plus" label="记欠款" @click="openTxForm('DEBT')" />
-          <Button v-if="inlineLedger.status === 'ACTIVE'" icon="ti ti-cash" label="记收款" @click="openTxForm('PAYMENT')" />
-          <span v-if="inlineLedger.status === 'ACTIVE'" class="archive-action-wrap"
-                v-tooltip.left="isSettledAmount(inlineLedger.total) ? '归档账本' : '账本余额归零后才可归档'">
-            <Button icon="ti ti-archive" label="归档账本" severity="secondary" outlined
-                    :disabled="!isSettledAmount(inlineLedger.total)"
-                    @click="onArchiveLedger" />
-          </span>
-          <span v-if="inlineLedger.status === 'ARCHIVED'" class="ip-archived-note">
-            <i class="ti ti-archive"></i>已归档
-          </span>
-        </div>
-      </div>
+          </div>
+
+          <div class="profile-action-card">
+            <div class="profile-action-heading">
+              <span>快捷记账</span>
+              <small>{{ inlineLedger.status === 'ACTIVE' ? '记录本次往来' : '账本已归档' }}</small>
+            </div>
+            <div class="profile-actions">
+              <Button v-if="inlineLedger.status === 'ACTIVE'" icon="ti ti-plus" label="记欠款" class="btn-debt" @click="openTxForm('DEBT')" />
+              <Button v-if="inlineLedger.status === 'ACTIVE'" icon="ti ti-cash" label="记收款" class="btn-paid" @click="openTxForm('PAYMENT')" />
+              <span v-if="inlineLedger.status === 'ACTIVE'" class="archive-action-wrap"
+                    v-tooltip.top="isSettledAmount(inlineLedger.total) ? '归档账本' : '账本余额归零后才可归档'">
+                <Button icon="ti ti-archive" label="归档账本" severity="secondary" outlined class="btn-archive"
+                        :disabled="!isSettledAmount(inlineLedger.total)"
+                        @click="onArchiveLedger" />
+              </span>
+              <span v-if="inlineLedger.status === 'ARCHIVED'" class="profile-archived-note">
+                <i class="ti ti-archive"></i>已归档
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right Sub-column: Ledger Transaction History -->
+        <div class="ip-main-ledger">
+          <div class="ledger-header">
+            <div class="header-title-wrap">
+              <div>
+                <h3>账目流水</h3>
+                <p>按时间查看该地址的欠款与收款记录</p>
+              </div>
+              <span class="record-count">{{ inlineTx.length }} 条记录</span>
+            </div>
+            <div class="header-actions">
+              <Button icon="ti ti-file-type-pdf" label="打印对账单" severity="secondary" outlined class="pdf-export-btn" @click="exportCurrentLedgerPdf(showToast)" />
+            </div>
+          </div>
 
       <div class="ip-body">
-        <div class="ip-timeline-header">
-          <div>
-            <h3>账目流水</h3>
-            <p>Transaction History</p>
-          </div>
-          <span>{{ inlineTx.length }} 条记录</span>
-        </div>
+
         <div class="ip-timeline">
           <template v-for="g in inlineGroupedTx" :key="g.month">
             <div class="ip-month">{{ g.month }}</div>
@@ -758,6 +660,7 @@ onMounted(load)
                   <div class="tx-line">
                     <span class="tx-meta">{{ tx.type === 'DEBT' ? (tx.orderNo || '欠款记录') : (tx.method || '收款记录') }}</span>
                     <span class="tx-type">{{ tx.type === 'DEBT' ? '欠款' : '收款' }}</span>
+                    <span v-if="tx.sourceType === 'ACCOUNT_ENTRY'" class="tx-sync-source">资金流水同步</span>
                   </div>
                   <div class="tx-sub">
                     <span v-if="tx.remark" class="tx-remark">{{ tx.remark }}</span>
@@ -768,7 +671,7 @@ onMounted(load)
                   <span class="tx-amount num" :class="txAmountClass(tx)">{{ txAmountText(tx) }}</span>
                   <span class="tx-balance">{{ tx.balance < 0 ? '结余 ¥' + Math.abs(tx.balance).toLocaleString() : '余额 ¥' + tx.balance.toLocaleString() }}</span>
                 </div>
-                <div v-if="inlineLedger.status === 'ACTIVE'" class="tx-actions">
+                <div v-if="inlineLedger.status === 'ACTIVE' && tx.sourceType !== 'ACCOUNT_ENTRY'" class="tx-actions">
                   <button type="button" class="tx-action" title="编辑" aria-label="编辑流水" @click="openEditTx(tx)"><i class="ti ti-pencil"></i></button>
                   <button type="button" class="tx-action danger" title="删除" aria-label="删除流水" @click="onDeleteTx(tx)"><i class="ti ti-trash"></i></button>
                 </div>
@@ -779,6 +682,8 @@ onMounted(load)
             <span></span>账本创建于 {{ inlineLedger.createdAt }}
           </div>
           <div v-else class="pv-empty">暂无流水</div>
+        </div>
+      </div>
         </div>
       </div>
       </template>
@@ -813,14 +718,14 @@ onMounted(load)
                    :editing-tx="editingTx" :reset-key="txModalResetKey"
                    :payment-prefill="paymentPrefill"
                    @save="onSaveTx" @close="closeTxModal"
-                   @open-deposit-picker="openDepositPicker" />
+                   @open-deposit-picker="handleOpenDepositPicker" />
   <LedgerDepositPickerDialog
     :visible="depositPickerVisible"
     v-model:search="depositSearch"
     v-model:selected="selectedDeposit"
     :loading="depositPickerLoading"
     :rows="matchedDepositRows"
-    @close="depositPickerVisible = false"
+    @close="closeDepositPicker"
     @apply="applyDeposit"
   />
   <Menu id="more_actions_menu" ref="moreActionMenu" :model="moreActionItems" popup />
@@ -833,8 +738,25 @@ onMounted(load)
    Font: PingFangSC-Medium (常规) / PingFangSC-Semibold (粗体/金额)
    ═══════════════════════════════════════════════════════════════ */
 
-/* Toolbar / filter — match SupplierView, GoodsView, CustomerView */
-.pv-toolbar    { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #f1f5f9; border-bottom: 1px solid #e2e8f0; flex-shrink: 0; }
+/* Workspace container */
+.ledger-workspace {
+  --ledger-primary: var(--pm-color-primary);
+  --ledger-debt: #e11d48;
+  --ledger-credit: var(--pm-color-primary);
+  --ledger-success: #047857;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  overflow: hidden;
+  background: #fff;
+  color: #1e293b;
+  font-family: var(--font-sans);
+}
+
+/* Toolbar / filter */
 .ledger-toolbar-row { display: flex; align-items: stretch; gap: 16px; padding: 0; flex-shrink: 0; }
 .ledger-filter-card,
 .ledger-actions-card {
@@ -847,12 +769,6 @@ onMounted(load)
 .ledger-actions-card { flex-shrink: 0; }
 .ledger-page-actions { display: flex; align-items: center; gap: 8px; }
 .ledger-page-actions :deep(.p-button) { height: 34px; padding: 0 14px; border-radius: 12px; font-family: var(--font-sans); font-size: 12px; font-weight: 700; letter-spacing: .05em; }
-.pv-filter     { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; height: auto; padding: 0; border: 0; background: transparent; overflow: visible; flex-shrink: 0; }
-.pv-label      { font-size: 12px; color: #64748b; font-family: var(--font-sans); }
-.pv-spacer     { flex: 1; }
-.pv-count      { margin-left: auto; color: #64748b; font-family: var(--font-sans); font-size: 12px; font-weight: 600; white-space: nowrap; letter-spacing: .05em; }
-.pv-muted      { color: #cbd5e1; }
-
 .ledger-page-actions :deep(.quick-ledger-btn.p-button) {
   background: #fff7ed;
   border-color: #fed7aa;
@@ -865,14 +781,15 @@ onMounted(load)
   border-color: #fdba74;
   color: #7c2d12;
 }
-.ledger-page-actions :deep(.quick-ledger-btn.p-button .p-button-icon) {
-  font-size: 14px;
-}
+.ledger-page-actions :deep(.quick-ledger-btn.p-button .p-button-icon) { font-size: 14px; }
 
-.pv-empty      { padding: 40px; text-align: center; color: #94a3b8; font-family: var(--font-sans); font-size: 13px;
-                 display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.pv-empty i    { font-size: 32px; color: #cbd5e1; }
-.pv-empty p    { margin: 0; }
+.pv-filter { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; height: auto; padding: 0; border: 0; background: transparent; overflow: visible; flex-shrink: 0; flex-wrap: wrap; }
+.pv-count { margin-left: auto; color: #64748b; font-family: var(--font-sans); font-size: 12px; font-weight: 600; white-space: nowrap; letter-spacing: .05em; }
+.pv-muted { color: #cbd5e1; }
+
+.pv-empty { padding: 40px; text-align: center; color: #94a3b8; font-family: var(--font-sans); font-size: 13px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pv-empty i { font-size: 32px; color: #cbd5e1; }
+.pv-empty p { margin: 0; }
 
 .ledger-body   { flex: 1; min-height: 0; display: flex; overflow: hidden; }
 .ledger-list   { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 8px 10px 10px; background: #fff; overflow: hidden; }
@@ -1051,6 +968,7 @@ onMounted(load)
                    font-family: var(--font-sans); font-size: 10px; font-weight: 700; white-space: nowrap; }
 .tx-debt .tx-type { color: #e11d48; background: #fef2f2; border: 1px solid #fecdd3; }
 .tx-paid .tx-type { color: #047857; background: #ecfdf5; border: 1px solid #d1fae5; }
+.tx-sync-source { padding: 2px 6px; border: 1px solid #bfdbfe; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 10px; font-weight: 750; white-space: nowrap; }
 .tx-meta         { font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 14px; font-weight: 700; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tx-sub          { min-width: 0; display: flex; }
 .tx-remark       { font-family: var(--font-sans); font-size: 12px; color: #64748b; min-width: 0;
@@ -1085,9 +1003,9 @@ onMounted(load)
    Nordic Crisp – Workspace overrides
    ═══════════════════════════════════════════════════════════════ */
 .ledger-workspace {
-  --ledger-primary: #2563eb;
+  --ledger-primary: var(--pm-color-primary);
   --ledger-debt: #e11d48;
-  --ledger-credit: #2563eb;
+  --ledger-credit: var(--pm-color-primary);
   --ledger-success: #047857;
   flex: 1;
   min-height: 0;
@@ -1308,6 +1226,66 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: #2563eb; opacity: 1; }
 .ledger-workspace .ledger-status-pill.active { border: 1px solid #fde68a; background: #fffbeb; color: #b45309; }
 .ledger-workspace .ledger-status-pill.muted { border: 1px solid #e2e8f0; background: #f1f5f9; color: #64748b; }
 
+.ledger-workspace .ledger-card { padding: 11px 15px; }
+.ledger-workspace .ledger-card-top { position: relative; padding-right: 132px; }
+.ledger-workspace .ledger-card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #14243b;
+  font-size: 15px;
+  line-height: 1.42;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.ledger-workspace .ledger-card-customer { margin-top: 6px; color: #8390a2; font-size: 11px; font-weight: 600; flex-wrap: wrap; }
+.ledger-workspace .ledger-card-customer i { font-size: 12px; }
+.ledger-workspace .ledger-card-customer .ledger-status-pill { flex: 0 0 auto; margin-left: 2px; padding: 2px 6px; font-size: 9.5px; }
+.ledger-workspace .ledger-card-customer .ledger-customer-pill { flex: 0 0 auto; padding: 2px 6px; font-size: 9.5px; }
+.ledger-workspace .ledger-card-amount { position: absolute; right: 0; bottom: 1px; width: 120px; min-width: 120px; margin-left: 0; align-items: flex-end; justify-content: flex-end; }
+.ledger-workspace .ledger-card-amount-value { color: #172033; font-size: 19px; font-weight: 800; letter-spacing: -.02em; }
+.ledger-workspace .ledger-card-contact {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid #edf1f6;
+}
+.ledger-workspace .ledger-contact-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: #eaf2ff;
+  color: #315f9b;
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.ledger-workspace .ledger-contact-source i { font-size: 11px; }
+.ledger-workspace .ledger-card-contact.inherited .ledger-contact-source { background: #f1effb; color: #67558e; }
+.ledger-workspace .ledger-contact-values { min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; overflow: hidden; }
+.ledger-workspace .ledger-card-contact .ledger-meta-chip {
+  min-width: 0;
+  min-height: 20px;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #596a80;
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ledger-workspace .ledger-card-contact .ledger-meta-chip:hover { border-color: transparent; background: transparent; color: #245ba4; }
+.ledger-workspace .ledger-card-contact .ledger-meta-chip i { flex: 0 0 auto; font-size: 12px; }
+.ledger-workspace .ledger-contact-empty { color: #a4afbd; font-size: 11px; white-space: nowrap; }
+
 /* Right pane — glass card detail panel */
 .ledger-workspace .inline-pane {
   width: auto;
@@ -1318,173 +1296,361 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: #2563eb; opacity: 1; }
   background: rgba(255,255,255,.7);
   backdrop-filter: blur(8px);
   box-shadow: 0 1px 3px rgba(15, 23, 42, .04);
-}
-.ip-detail-header {
   display: flex;
-  align-items: flex-start;
-  gap: 18px;
-  padding: 24px;
-  border-bottom: 1px solid #e2e8f0;
-  background: rgba(255,255,255,.4);
+  flex-direction: column;
 }
-.ip-detail-identity { flex: 1; min-width: 0; padding-top: 2px; }
-.ledger-type-logo.detail-logo {
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, .08);
-}
-.ledger-type-logo.detail-logo i { font-size: 32px; }
-.ledger-workspace .ip-addr {
-  font-family: 'PingFangSC-Semibold', var(--font-sans);
-  font-size: 22px;
-  line-height: 1.25;
-  font-weight: 700;
-  color: #1e293b;
-}
-.ledger-workspace .ip-cust-line { margin-top: 8px; }
-.ledger-workspace .ip-cust { font-family: var(--font-sans); font-size: 14px; font-weight: 600; }
-.ip-remark {
-  min-width: 0;
-  color: #94a3b8;
-  font-family: var(--font-sans);
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ip-detail-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.ip-status-tag,
-.ip-contact-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 26px;
-  padding: 3px 12px;
-  border: 1px solid #e2e8f0;
-  border-radius: 999px;
-  background: rgba(255,255,255,.6);
-  color: #64748b;
-  font-family: var(--font-sans);
-  font-size: 11px;
-  font-weight: 600;
-  transition: all .15s ease;
-}
-.ip-status-tag.active { border-color: var(--ledger-primary); background: var(--ledger-primary); color: #fff; box-shadow: 0 1px 4px rgba(37,99,235,.2); }
-.ip-status-tag.archived { background: #e2e8f0; color: #64748b; }
-.ip-contact-tag { cursor: pointer; }
-.ip-contact-tag:hover { border-color: #2563eb; background: #fff; color: #2563eb; }
-.ip-contact-tag.muted { color: #cbd5e1; }
-.ip-detail-actions {
+
+/* Inline Pane Layout: Two Columns */
+.inline-pane-container {
   display: flex;
-  align-items: flex-start;
-  justify-content: flex-end;
-  flex-shrink: 0;
-}
-.ip-detail-actions :deep(.p-button) {
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 12px;
-  font-family: var(--font-sans);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-/* Balance & Actions row */
-.ip-summary-row {
-  display: flex;
+  height: 100%;
   align-items: stretch;
-  gap: 16px;
-  padding: 16px 24px;
-  border-bottom: 1px solid #e2e8f0;
-  background: rgba(255,255,255,.2);
+  overflow: hidden;
+  flex: 1;
 }
-.ip-balance-card {
+
+.ip-sidebar-profile {
+  width: 240px;
+  flex-shrink: 0;
+  border-right: 1px solid #e2e8f0;
+  background: rgba(248, 250, 252, 0.45);
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+}
+
+.ip-main-ledger {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  padding: 16px;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  background: #f8fafc;
+  overflow: hidden;
+  background: #fff;
 }
-.ip-balance-card.debt { border-color: rgba(225,29,72,.2); background: rgba(254,205,211,.15); }
-.ip-balance-card.credit { border-color: rgba(37,99,235,.15); background: rgba(219,234,254,.2); }
-.ip-balance-card.clear { border-color: rgba(4,120,87,.15); background: rgba(209,250,229,.2); }
-.ip-balance-card .ip-total-label {
+
+/* Sidebar Profile Styles */
+.profile-avatar-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ledger-type-logo.profile-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+.ledger-type-logo.profile-logo i {
+  font-size: 24px;
+}
+
+.profile-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+.profile-status-pill.active {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+.profile-status-pill.archived {
+  background: #f1f5f9;
   color: #64748b;
+  border: 1px solid #e2e8f0;
+}
+
+.profile-info-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.profile-addr {
+  font-family: 'PingFangSC-Semibold', var(--font-sans);
+  font-size: 15px;
+  line-height: 1.35;
+  font-weight: 700;
+  color: #1e293b;
+  margin: 0;
+  word-break: break-all;
+}
+
+.profile-cust {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: #64748b;
+  font-weight: 600;
+}
+.profile-cust i {
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+.profile-contacts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.profile-contact-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
   font-family: var(--font-sans);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: .05em;
-  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
 }
-.ip-balance-card.debt .ip-total-label { color: var(--ledger-debt); }
-.ip-balance-card.credit .ip-total-label { color: var(--ledger-primary); }
-.ip-balance-card.clear .ip-total-label { color: var(--ledger-success); }
-.ip-balance-card .ip-total-value { margin-top: 4px; font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 32px; line-height: 1; font-weight: 700; }
-.ip-balance-card p { margin: 8px 0 0; color: #64748b; font-family: var(--font-sans); font-size: 11px; font-weight: 500; }
-.ip-balance-stats { display: flex; flex-wrap: wrap; gap: 5px 18px; margin-top: 8px; color: #64748b; font-family: var(--font-sans); font-size: 11px; font-weight: 500; }
-.ip-balance-stats span { display: inline-flex; align-items: center; gap: 5px; }
-.ip-balance-stats strong { font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 12px; font-weight: 700; }
-/* Action buttons vertical stack */
-.ledger-workspace .ip-actions {
+.profile-contact-chip:hover {
+  border-color: #2563eb;
+  color: #2563eb;
+}
+.profile-contact-chip i {
+  font-size: 12px;
+  color: #94a3b8;
+}
+.profile-contact-chip .text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.profile-contact-chip .copy-icon {
+  opacity: 0;
+  font-size: 10px;
+  transition: opacity 0.15s ease;
+}
+.profile-contact-chip:hover .copy-icon {
+  opacity: 0.6;
+}
+.profile-contact-chip.muted {
+  cursor: default;
+  color: #cbd5e1;
+  background: #fafafa;
+}
+.profile-contact-chip.muted:hover {
+  border-color: #e2e8f0;
+  color: #cbd5e1;
+}
+
+/* Balance Card */
+.profile-balance-card {
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.profile-balance-card.debt {
+  border-color: rgba(225, 29, 72, 0.12);
+  background: rgba(254, 205, 211, 0.1);
+}
+.profile-balance-card.credit {
+  border-color: rgba(37, 99, 235, 0.12);
+  background: rgba(219, 234, 254, 0.15);
+}
+.profile-balance-card.clear {
+  border-color: rgba(4, 120, 87, 0.12);
+  background: rgba(209, 250, 229, 0.12);
+}
+
+.profile-balance-card .balance-label {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  color: #64748b;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.profile-balance-card.debt .balance-label { color: var(--ledger-debt); }
+.profile-balance-card.credit .balance-label { color: var(--ledger-primary); }
+.profile-balance-card.clear .balance-label { color: var(--ledger-success); }
+
+.profile-balance-card .balance-value {
+  margin-top: 4px;
+  font-family: 'PingFangSC-Semibold', var(--font-sans);
+  font-size: 22px;
+  line-height: 1.1;
+  font-weight: 700;
+}
+
+.balance-stats-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: 160px;
-  flex-shrink: 0;
-  justify-content: center;
+  gap: 4px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(226, 232, 240, 0.8);
 }
-.ledger-workspace .ip-actions :deep(.p-button) {
-  width: 100%;
-  justify-content: center;
-  border-radius: 12px;
-  font-family: var(--font-sans);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: .05em;
+.balance-stat-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
 }
-.archive-action-wrap { display: block; min-height: 0; }
-.archive-action-wrap :deep(.p-button) { width: 100%; }
-.archive-action-wrap :deep(.p-button:not(:disabled)) {
-  border-color: #e2e8f0;
-  background: rgba(255,255,255,.6);
+.balance-stat-item .label {
   color: #64748b;
 }
-.archive-action-wrap :deep(.p-button:not(:disabled):hover) {
-  border-color: #cbd5e1;
-  background: #fff;
+.balance-stat-item .value {
+  font-family: 'PingFangSC-Semibold', var(--font-sans);
+  font-weight: 700;
+}
+
+/* Profile Remark */
+.profile-remark-card {
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+.profile-remark-card .label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.profile-remark-card .content {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: #475569;
+  line-height: 1.4;
+  word-break: break-all;
+}
+
+/* Sidebar Actions */
+.profile-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 12px;
+}
+.profile-actions :deep(.p-button) {
+  width: 100%;
+  height: 32px;
+  justify-content: center;
+  border-radius: 8px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+}
+.profile-actions :deep(.p-button.btn-debt) {
+  border-color: #e11d48 !important;
+  background: #e11d48 !important;
+  color: #fff !important;
+  box-shadow: 0 2px 5px rgba(225, 29, 72, 0.22) !important;
+}
+.profile-actions :deep(.p-button.btn-debt:hover) {
+  border-color: #be123c !important;
+  background: #be123c !important;
+  color: #fff !important;
+}
+.profile-actions :deep(.p-button.btn-paid) {
+  border-color: #16a34a !important;
+  background: #16a34a !important;
+  color: #fff !important;
+  box-shadow: 0 2px 5px rgba(22, 163, 74, 0.22) !important;
+}
+.profile-actions :deep(.p-button.btn-paid:hover) {
+  border-color: #15803d !important;
+  background: #15803d !important;
+  color: #fff !important;
+}
+.profile-actions :deep(.p-button.btn-archive:not(:disabled)) {
+  border-color: #d97706 !important;
+  background: #d97706 !important;
+  color: #fff !important;
+  box-shadow: 0 2px 5px rgba(217, 119, 6, 0.2) !important;
+}
+.profile-actions :deep(.p-button.btn-archive:not(:disabled):hover) {
+  border-color: #b45309 !important;
+  background: #b45309 !important;
+}
+
+.profile-archived-note {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  color: #94a3b8;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  background: #f8fafc;
+}
+
+/* Main Ledger Styles */
+.ledger-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom: 1px solid #e2e8f0;
+}
+.ledger-header .header-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ledger-header h3 {
+  margin: 0;
+  font-family: 'PingFangSC-Semibold', var(--font-sans);
   color: #1e293b;
+  font-size: 15px;
+  font-weight: 700;
 }
-.ledger-workspace .ip-actions :deep(.p-button:first-child) {
-  border-color: var(--ledger-debt);
-  background: var(--ledger-debt);
-  color: #fff;
-  box-shadow: 0 1px 4px rgba(225,29,72,.2);
+.ledger-header .record-count {
+  font-family: var(--font-sans);
+  color: var(--ledger-primary);
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(37,99,235,.05);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(37,99,235,.1);
 }
-.ledger-workspace .ip-actions :deep(.p-button:first-child:hover) {
-  opacity: .9;
-}
-.ledger-workspace .ip-actions :deep(.p-button:nth-child(2)) {
-  border-color: var(--ledger-success);
-  background: var(--ledger-success);
-  color: #fff;
-  box-shadow: 0 1px 4px rgba(4,120,87,.2);
-}
-.ledger-workspace .ip-actions :deep(.p-button:nth-child(2):hover) {
-  opacity: .9;
+.ledger-header .pdf-export-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
 }
 /* Transaction timeline */
-.ledger-workspace .ip-body { padding: 0 24px 24px; background: rgba(255,255,255,.2); }
+.ledger-workspace .ip-body { min-height: 0; padding: 0 20px 16px; background: rgba(255,255,255,.2); }
 .ip-timeline-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 0 14px;
+  padding: 12px 0 10px;
 }
 .ip-timeline-header h3 { margin: 0; font-family: 'PingFangSC-Semibold', var(--font-sans); color: #1e293b; font-size: 16px; font-weight: 700; }
 .ip-timeline-header p { margin: 2px 0 0; font-family: var(--font-sans); color: #94a3b8; font-size: 10px; letter-spacing: .05em; text-transform: uppercase; }
@@ -1609,6 +1775,345 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: #2563eb; opacity: 1; }
 .ledger-workspace .num-credit { color: var(--ledger-credit); }
 .ledger-workspace .num-clear { color: var(--ledger-success); }
 
+/* Right detail panel — compact overview with a full-width ledger */
+.ledger-workspace .inline-pane {
+  background: #f8fafc;
+  border-color: #dfe5ee;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .06);
+  backdrop-filter: none;
+}
+.inline-pane-container {
+  min-height: 0;
+  flex-direction: column;
+  background: #f8fafc;
+}
+.ip-overview {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 164px;
+  gap: 12px;
+  flex: 0 0 auto;
+  padding: 8px 16px;
+  border-bottom: 1px solid #e2e8f0;
+  background: linear-gradient(180deg, #fff 0%, #f8fafc 100%);
+}
+.profile-summary-card,
+.profile-action-card {
+  min-width: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+}
+.profile-summary-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(220px, .8fr);
+  overflow: hidden;
+}
+.profile-summary-card .profile-identity-card {
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+}
+.ledger-workspace .profile-summary-card .profile-balance-card {
+  min-width: 0;
+  border-width: 0 0 0 1px;
+  border-style: solid;
+  border-radius: 0;
+  box-shadow: none;
+}
+.profile-identity-card { padding: 8px 14px; }
+.profile-identity-head {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+}
+.ledger-type-logo.profile-logo {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  box-shadow: none;
+}
+.ledger-type-logo.profile-logo i { font-size: 21px; }
+.profile-info-wrap { min-width: 0; gap: 1px; }
+.profile-eyebrow {
+  color: #94a3b8;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .12em;
+}
+.profile-addr {
+  overflow: hidden;
+  margin: 1px 0 0;
+  color: #172033;
+  font-size: 16px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile-cust {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #64748b;
+  font: 600 11.5px var(--font-sans);
+  cursor: pointer;
+}
+.profile-cust i { font-size: 12px; }
+.profile-cust span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-cust-copy { flex: 0 0 auto; opacity: 0; transition: opacity .15s ease; }
+.profile-cust:hover { color: var(--ledger-primary); }
+.profile-cust:hover .profile-cust-copy { opacity: .65; }
+.profile-info-list {
+  display: grid;
+  gap: 3px;
+  margin-top: 34px;
+}
+.profile-info-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #475569;
+  font: 500 11.5px var(--font-sans);
+  text-align: left;
+}
+button.profile-info-row {
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, color .15s ease;
+}
+button.profile-info-row:hover {
+  background: transparent;
+  color: var(--ledger-primary);
+}
+.profile-info-row .info-label {
+  display: inline-flex;
+  flex: 0 0 72px;
+  align-items: center;
+  gap: 5px;
+  color: #7c8aa0;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.profile-info-row .info-label i { font-size: 12px; color: #94a3b8; }
+.profile-info-row .info-value {
+  flex: 1 1 0;
+  min-width: 0;
+  color: #475569;
+  font-size: 11.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.profile-info-row .copy-icon { font-size: 10px; opacity: 0; transition: opacity .15s ease; }
+.profile-info-row:hover .copy-icon { opacity: .65; }
+.profile-info-row.muted .info-value { color: #a8b3c2; }
+.profile-status-pill {
+  gap: 4px;
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 4px 7px;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.profile-status-pill i { font-size: 10px; }
+.profile-contacts {
+  flex-direction: row;
+  gap: 7px;
+  margin-top: 11px;
+}
+.profile-contact-chip {
+  min-width: 0;
+  height: 29px;
+  padding: 0 9px;
+  border-color: #e5eaf1;
+  border-radius: 7px;
+  background: #f8fafc;
+  font-size: 10.5px;
+}
+.profile-contact-chip:hover {
+  border-color: #b9c9e4;
+  background: #f3f7fd;
+  color: var(--ledger-primary);
+}
+.profile-contact-chip { flex: 0 1 210px; }
+.profile-contact-chip .copy-icon { margin-left: auto; }
+.profile-remark-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 9px;
+  padding: 8px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: #f8fafc;
+}
+.profile-remark-card .label { flex: 0 0 auto; padding-top: 1px; font-size: 11px; }
+.profile-remark-card .content {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.ledger-workspace .profile-balance-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 9px 14px;
+}
+.ledger-workspace .profile-balance-card.debt {
+  border-color: #f7d4dc;
+  background: linear-gradient(145deg, #fff 28%, #fff5f7 100%);
+}
+.ledger-workspace .profile-balance-card.credit {
+  border-color: #d8e5f7;
+  background: linear-gradient(145deg, #fff 28%, #f3f7fd 100%);
+}
+.ledger-workspace .profile-balance-card.clear {
+  border-color: #cfe9de;
+  background: linear-gradient(145deg, #fff 28%, #f1faf6 100%);
+}
+.balance-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.balance-records {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #94a3b8;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.balance-records i { font-size: 11px; }
+.profile-balance-card .balance-value { margin-top: 5px; font-size: 27px; letter-spacing: -.025em; }
+.balance-last-tx { margin-top: 4px; color: #94a3b8; font-size: 11px; }
+.balance-stats-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 4px;
+  padding-top: 4px;
+}
+.balance-stat-item {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.balance-stat-item .label { display: inline-flex; align-items: center; gap: 3px; color: #94a3b8; font-size: 11px; }
+.balance-stat-item .label i { font-size: 10px; }
+.balance-stat-item .value { max-width: 100%; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.profile-action-card {
+  display: flex;
+  flex-direction: column;
+  padding: 9px 12px;
+}
+.profile-action-heading { display: flex; flex-direction: column; gap: 2px; }
+.profile-action-heading span { color: #334155; font-size: 11px; font-weight: 750; }
+.profile-action-heading small { color: #94a3b8; font-size: 11px; }
+.profile-actions {
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 9px;
+}
+.profile-actions :deep(.p-button) { height: 30px; border-radius: 7px; font-size: 10.5px; }
+.profile-actions :deep(.p-button-icon) { font-size: 12px; }
+.profile-archived-note { height: 30px; border-radius: 7px; font-size: 10.5px; }
+.ip-main-ledger {
+  min-height: 0;
+  background: #fff;
+}
+.ledger-header {
+  flex: 0 0 auto;
+  min-height: 54px;
+  padding: 10px 18px;
+  background: #fff;
+}
+.ledger-header .header-title-wrap { gap: 10px; }
+.ledger-header .header-title-wrap > div { min-width: 0; }
+.ledger-header h3 { color: #172033; font-size: 14px; }
+.ledger-header p { margin: 2px 0 0; color: #94a3b8; font-size: 11px; }
+.ledger-header .record-count { padding: 2px 7px; font-size: 11px; }
+.ledger-header .pdf-export-btn { height: 29px; }
+.ledger-workspace .ip-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 16px 16px;
+  background: #fbfcfe;
+}
+.ledger-workspace .ip-timeline { padding: 0 2px 8px; }
+.ledger-workspace .ip-timeline::before { left: 65px; top: 38px; bottom: 16px; width: 1px; background: #e1e7ef; }
+.ledger-workspace .ip-month {
+  padding: 12px 0 7px 88px;
+  color: #7c8aa0;
+  font-size: 10.5px;
+  letter-spacing: .06em;
+}
+.ledger-workspace .ip-tx { min-height: 62px; padding-top: 0; }
+.ledger-workspace .tx-time { width: 72px; padding-top: 15px; }
+.ledger-workspace .tx-dot { width: 10px; height: 10px; border-width: 2px; }
+.ledger-workspace .tx-content {
+  min-height: 62px;
+  align-items: center;
+  margin: 0 0 0 2px;
+  padding: 11px 70px 11px 9px;
+  border: 0;
+  border-bottom: 1px solid #e8edf3;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transition: background .16s ease, border-color .16s ease;
+}
+.ledger-workspace .ip-tx:hover .tx-content {
+  margin-left: 2px;
+  padding-left: 9px;
+  border-color: #d9e2ed;
+  border-radius: 0;
+  background: linear-gradient(90deg, rgba(240, 245, 251, .8) 0%, rgba(248, 250, 252, .35) 72%, transparent 100%);
+  box-shadow: none;
+  transform: none;
+}
+.ledger-workspace .tx-meta { font-size: 12.5px; }
+.ledger-workspace .tx-remark { font-size: 10.5px; }
+.ledger-workspace .tx-money { width: 110px; }
+.ledger-workspace .tx-amount { font-size: 14px; }
+.ledger-workspace .tx-actions { right: 5px; width: 58px; }
+.ledger-workspace .tx-action { width: 27px; height: 27px; border-color: transparent; border-radius: 6px; background: transparent; box-shadow: none; }
+.ledger-workspace .tx-action:hover { transform: none; border-color: transparent; box-shadow: none; }
+.ledger-workspace .tx-action i { font-size: 13px; }
+.ip-timeline-end { padding-top: 7px; }
+
+@media (max-width: 1420px) {
+  .ip-overview { grid-template-columns: minmax(260px, 1.2fr) minmax(210px, .8fr); }
+  .profile-summary-card { grid-column: 1 / -1; }
+  .profile-action-card { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 14px; padding: 9px 12px; }
+  .profile-action-heading { min-width: 110px; }
+  .profile-actions { flex: 1; flex-direction: row; margin-top: 0; padding-top: 0; }
+  .profile-actions :deep(.p-button),
+  .profile-actions .archive-action-wrap { flex: 1; }
+  .profile-actions .archive-action-wrap :deep(.p-button) { width: 100%; }
+}
+
 @media (max-width: 1180px) {
   .ledger-workspace { overflow-y: auto; }
 .ledger-workspace .pv-filter { flex-wrap: wrap; }
@@ -1620,6 +2125,7 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: #2563eb; opacity: 1; }
   .ledger-workspace .ledger-list { width: 100%; min-height: 420px; }
   .ledger-workspace .inline-pane { min-height: 620px; }
   .ledger-card-top { gap: 12px; }
+  .ledger-workspace .ledger-card-top { padding-right: 108px; }
   .ledger-card-title-line { flex-wrap: wrap; row-gap: 3px; }
   .ledger-card-title { flex-basis: 100%; }
   .ledger-workspace .ledger-card-amount { width: 98px; min-width: 98px; justify-content: flex-end; text-align: right; }
@@ -1627,17 +2133,17 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: #2563eb; opacity: 1; }
 }
 
 @media (max-width: 820px) {
-.ledger-toolbar-row { flex-direction: column; }
+  .ledger-toolbar-row { flex-direction: column; }
   .ledger-actions-card { width: 100%; }
   .ledger-page-actions { width: 100%; flex-wrap: wrap; justify-content: flex-end; }
-  .ip-detail-header,
-  .ip-summary-row { flex-direction: column; }
-  .ip-detail-actions { align-self: flex-end; }
-  .ledger-workspace .ip-info-top,
-  .ledger-workspace .ip-info-bottom { flex-direction: column; align-items: stretch; }
-  .ledger-workspace .ip-total,
-  .ledger-workspace .ip-actions { width: 100%; flex-direction: row; }
+  .inline-pane-container { flex-direction: column; overflow-y: auto; }
+  .ip-overview { grid-template-columns: minmax(0, 1fr); }
+  .profile-summary-card { grid-column: 1; grid-template-columns: minmax(0, 1fr); }
+  .ledger-workspace .profile-summary-card .profile-balance-card { border-width: 1px 0 0; }
+  .profile-action-card { grid-column: 1; flex-direction: column; align-items: stretch; }
+  .profile-action-heading { min-width: 0; }
+  .profile-actions { flex-direction: column; }
+  .ip-main-ledger { overflow: visible; }
 }
 
 </style>
-

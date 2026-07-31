@@ -1,0 +1,158 @@
+import { computed, nextTick, ref } from 'vue'
+import { useConfirm } from 'primevue/useconfirm'
+import type { ToastMessageOptions } from 'primevue/toast'
+import { updatePurchaseRecord } from '../../services/purchaseService'
+import type { PurchaseRecord } from '../../types'
+
+type PurchasePaymentOptions = {
+  reloadRecords: () => Promise<void>
+  formatDate: (date: Date) => string
+  showToast: (message: ToastMessageOptions) => void
+}
+
+export function usePurchasePayment({ reloadRecords, formatDate, showToast }: PurchasePaymentOptions) {
+  const confirm = useConfirm()
+  const paymentTarget = ref<PurchaseRecord | null>(null)
+  const paymentAmount = ref<number | null>(null)
+  const paymentDefaultAmount = ref(0)
+  const paymentMethod = ref<string | null>(null)
+  const paymentMethods = ref<string[]>([])
+  const paymentErr = ref('')
+  const paymentSaving = ref(false)
+
+  const isReturnPayment = computed(() => paymentDefaultAmount.value < 0)
+  const paymentDefaultAbs = computed(() => Math.abs(paymentDefaultAmount.value))
+  const paymentExceeds = computed(() => {
+    const value = paymentAmount.value
+    if (value == null || !Number.isFinite(value)) return false
+    return Math.abs(value) - paymentDefaultAbs.value > 0.005
+  })
+  const paymentOverage = computed(() => paymentExceeds.value && paymentAmount.value != null
+    ? Math.abs(paymentAmount.value) - paymentDefaultAbs.value
+    : 0)
+
+  async function cyclePayStatus(record: PurchaseRecord) {
+    if (record.payStatus === 1) {
+      confirm.require({
+        message: `确认将「${record.code} ${record.spec}」的付款状态撤销为未付款？`,
+        header: '撤销付款确认',
+        icon: 'pi pi-exclamation-triangle',
+        rejectLabel: '取消',
+        acceptLabel: '确认撤销',
+        acceptClass: 'p-button-danger',
+        accept: async () => {
+          await updatePurchaseRecord(record.id, { payStatus: 0, payAmount: null, payDate: null, payMethod: null })
+          await reloadRecords()
+          showToast({ severity: 'info', summary: '已撤销付款', detail: record.code, life: 2000 })
+        },
+      })
+      return
+    }
+    paymentTarget.value = record
+    paymentDefaultAmount.value = Number(record.subtotal.toFixed(2))
+    paymentAmount.value = paymentDefaultAmount.value
+    paymentMethod.value = null
+    paymentErr.value = ''
+  }
+
+  function closePaymentDialog() {
+    if (paymentSaving.value) return
+    paymentTarget.value = null
+    paymentAmount.value = null
+    paymentDefaultAmount.value = 0
+    paymentMethod.value = null
+    paymentErr.value = ''
+  }
+
+  function formatCurrency(value: number) {
+    return value.toLocaleString('zh-CN', { style: 'currency', currency: 'CNY' })
+  }
+
+  function fillDefaultPaymentAmount() {
+    paymentAmount.value = paymentDefaultAmount.value
+    if (paymentErr.value) paymentErr.value = ''
+  }
+
+  function selectPaymentMethod(method: string) {
+    paymentMethod.value = method
+    paymentErr.value = ''
+  }
+
+  function onPaymentMethodKeydown(event: KeyboardEvent, method: string) {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
+    if (!paymentMethods.value.length) return
+    event.preventDefault()
+    const currentIndex = paymentMethods.value.indexOf(method)
+    const lastIndex = paymentMethods.value.length - 1
+    let nextIndex = currentIndex >= 0 ? currentIndex : 0
+    if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = lastIndex
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = nextIndex <= 0 ? lastIndex : nextIndex - 1
+    else nextIndex = nextIndex >= lastIndex ? 0 : nextIndex + 1
+    selectPaymentMethod(paymentMethods.value[nextIndex])
+    nextTick(() => document.querySelectorAll<HTMLButtonElement>('.payment-method-tag')[nextIndex]?.focus())
+  }
+
+  async function confirmPayment() {
+    if (!paymentTarget.value || paymentSaving.value) return
+    const value = paymentAmount.value
+    if (value == null || !Number.isFinite(value)) {
+      paymentErr.value = '请输入有效的付款金额'
+      return
+    }
+    if (isReturnPayment.value && value > 0) {
+      paymentErr.value = '退货记录的付款金额应为 0 或负数（退款）'
+      return
+    }
+    if (!isReturnPayment.value && value < 0) {
+      paymentErr.value = '请输入 0 或正数的付款金额'
+      return
+    }
+    if (!paymentMethod.value) {
+      paymentErr.value = '请选择付款方式'
+      return
+    }
+    if (paymentExceeds.value) {
+      const overage = paymentOverage.value
+      const verb = isReturnPayment.value ? '应退' : '应付'
+      confirm.require({
+        message: `输入金额 ${formatCurrency(value)} 高于${verb}金额 ${formatCurrency(paymentDefaultAmount.value)}，多出 ${formatCurrency(overage)}，确认按此金额${isReturnPayment.value ? '退款' : '付款'}？`,
+        header: `${isReturnPayment.value ? '退款' : '付款'}金额超出确认`,
+        icon: 'pi pi-exclamation-triangle',
+        rejectLabel: '再核对',
+        acceptLabel: isReturnPayment.value ? '确认退款' : '确认付款',
+        acceptClass: 'p-button-warning',
+        accept: () => { void doConfirmPayment() },
+      })
+      return
+    }
+    await doConfirmPayment()
+  }
+
+  async function doConfirmPayment() {
+    if (!paymentTarget.value || paymentSaving.value || paymentAmount.value == null || !paymentMethod.value) return
+    paymentSaving.value = true
+    paymentErr.value = ''
+    try {
+      await updatePurchaseRecord(paymentTarget.value.id, {
+        payStatus: 1,
+        payAmount: paymentAmount.value,
+        payDate: formatDate(new Date()),
+        payMethod: paymentMethod.value,
+      })
+      paymentSaving.value = false
+      closePaymentDialog()
+      await reloadRecords()
+      showToast({ severity: 'success', summary: '已设为已付款', life: 2000 })
+    } catch (error: any) {
+      paymentSaving.value = false
+      paymentErr.value = error?.message || '保存失败，请重试'
+    }
+  }
+
+  return {
+    paymentTarget, paymentAmount, paymentDefaultAmount, paymentMethod, paymentMethods, paymentErr, paymentSaving,
+    isReturnPayment, paymentExceeds, paymentOverage,
+    cyclePayStatus, closePaymentDialog, fillDefaultPaymentAmount, selectPaymentMethod, onPaymentMethodKeydown, confirmPayment,
+  }
+}

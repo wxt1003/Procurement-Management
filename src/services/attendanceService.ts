@@ -1,5 +1,12 @@
 import { apiDelete, apiGet, apiPost, apiPut } from './api'
-import type { AttendanceEmployee, AttendanceEmployeeDraft, AttendanceRecord, AttendanceRecordDraft } from '../types'
+import type {
+  AttendanceEmployee,
+  AttendanceEmployeeDraft,
+  AttendanceRecord,
+  AttendanceRecordDraft,
+  AttendanceSalaryConfig,
+  AttendanceSalaryConfigDraft,
+} from '../types'
 
 export async function getAttendanceEmployees(): Promise<AttendanceEmployee[]> {
   return apiGet<AttendanceEmployee[]>('/api/attendance/employees')
@@ -24,4 +31,23 @@ export async function getAttendanceRecords(month: string): Promise<AttendanceRec
 
 export async function saveAttendanceRecord(data: AttendanceRecordDraft): Promise<AttendanceRecord> {
   return apiPut<AttendanceRecord>('/api/attendance/records', data)
+}
+
+export async function getAttendanceSalaryAccessStatus(): Promise<{ passwordSet: boolean }> {
+  return apiGet<{ passwordSet: boolean }>('/api/attendance/salary/status')
+}
+
+export async function setAttendanceSalaryPassword(password: string): Promise<void> {
+  return apiPost<void>('/api/attendance/salary/password', { password })
+}
+
+export async function accessAttendanceSalaryConfigs(month: string, password: string): Promise<AttendanceSalaryConfig[]> {
+  return apiPost<AttendanceSalaryConfig[]>('/api/attendance/salary/access', { month, password })
+}
+
+export async function saveAttendanceSalaryConfig(
+  data: AttendanceSalaryConfigDraft,
+  password: string,
+): Promise<AttendanceSalaryConfig> {
+  return apiPut<AttendanceSalaryConfig>('/api/attendance/salary', { ...data, password })
 }

@@ -1,10 +1,12 @@
 {
   "name": "procurement-management",
   "private": true,
-  "version": "0.2.15",
+  "version": "0.3.70",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "test": "node scripts/run-account-consistency-tests.mjs",
+    "audit:account-consistency": "node scripts/audit-account-consistency.mjs",
     "build": "vue-tsc && vite build && electron-builder",
     "postinstall": "electron-builder install-app-deps",
     "preview": "vite preview"

@@ -30,6 +30,7 @@ const form = reactive<CreateSupplierDto>({
   type: '生产厂家',
   address: '',
   phone: '',
+  brands: [],
   remark: '',
 })
 
@@ -38,6 +39,11 @@ const localTypes = ref<string[]>([])
 const addingType = ref(false)
 const newType = ref('')
 const typeErr = ref('')
+const addingBrand = ref(false)
+const newBrand = ref('')
+const editingBrandIndex = ref<number | null>(null)
+const editingBrandName = ref('')
+const brandErr = ref('')
 
 function normalizeType(type: string) {
   return LEGACY_TYPE_LABEL[type] ?? type
@@ -56,18 +62,25 @@ watch(() => props.visible, (v) => {
     form.type    = normalizeType(props.editing.type)
     form.address = props.editing.address
     form.phone   = props.editing.phone
+    form.brands  = [...(props.editing.brands || [])]
     form.remark  = props.editing.remark
   } else {
     form.name    = ''
     form.type    = localTypes.value[0] ?? ''
     form.address = ''
     form.phone   = ''
+    form.brands  = []
     form.remark  = ''
   }
   nameErr.value = false
   typeErr.value = ''
   addingType.value = false
   newType.value = ''
+  addingBrand.value = false
+  newBrand.value = ''
+  editingBrandIndex.value = null
+  editingBrandName.value = ''
+  brandErr.value = ''
 })
 
 watch(() => props.supplierTypes, syncTypes, { deep: true, immediate: true })
@@ -75,7 +88,39 @@ watch(() => props.supplierTypes, syncTypes, { deep: true, immediate: true })
 function doSave() {
   if (!form.name.trim()) { nameErr.value = true; return }
   if (!form.type.trim()) { typeErr.value = '请选择或新增类型'; return }
-  emit('save', { ...form, name: form.name.trim() })
+  emit('save', { ...form, name: form.name.trim(), brands: [...form.brands] })
+}
+
+function confirmAddBrand() {
+  const clean = newBrand.value.trim()
+  if (!clean) { brandErr.value = '品牌名称不能为空'; return }
+  if (form.brands.some(brand => brand.toLowerCase() === clean.toLowerCase())) { brandErr.value = '该品牌已存在'; return }
+  form.brands.push(clean)
+  newBrand.value = ''
+  addingBrand.value = false
+  brandErr.value = ''
+}
+
+function beginEditBrand(index: number) {
+  editingBrandIndex.value = index
+  editingBrandName.value = form.brands[index]
+  brandErr.value = ''
+}
+
+function confirmEditBrand(index: number) {
+  const clean = editingBrandName.value.trim()
+  if (!clean) { brandErr.value = '品牌名称不能为空'; return }
+  if (form.brands.some((brand, brandIndex) => brandIndex !== index && brand.toLowerCase() === clean.toLowerCase())) { brandErr.value = '该品牌已存在'; return }
+  form.brands[index] = clean
+  editingBrandIndex.value = null
+  editingBrandName.value = ''
+  brandErr.value = ''
+}
+
+function removeBrand(index: number) {
+  form.brands.splice(index, 1)
+  if (editingBrandIndex.value === index) editingBrandIndex.value = null
+  brandErr.value = ''
 }
 
 function selectType(type: string) {
@@ -125,7 +170,7 @@ function onUpdateVisible(v: boolean) {
     :visible="visible"
     @update:visible="onUpdateVisible"
     modal
-    :style="{ width: '540px' }"
+    :style="{ width: '600px' }"
     :draggable="false"
     :dismissable-mask="true"
     :pt="{
@@ -176,6 +221,37 @@ function onUpdateVisible(v: boolean) {
           <label class="sf-label">备注</label>
           <InputText class="sf-full" v-model="form.remark" placeholder="备注信息" />
         </div>
+      </section>
+
+      <section class="entity-section">
+        <header class="entity-section-hd">
+          <span class="entity-section-title">品牌管理</span>
+          <span class="entity-section-aside">{{ form.brands.length }} 个品牌</span>
+        </header>
+        <div v-if="form.brands.length" class="brand-list">
+          <div v-for="(brand,index) in form.brands" :key="index" class="brand-item">
+            <template v-if="editingBrandIndex === index">
+              <InputText v-model="editingBrandName" size="small" class="brand-edit-input" autofocus @keyup.enter="confirmEditBrand(index)" @keyup.esc="editingBrandIndex = null" />
+              <Button icon="ti ti-check" text rounded size="small" aria-label="保存品牌名称" @click="confirmEditBrand(index)" />
+              <Button icon="ti ti-x" text rounded size="small" severity="secondary" aria-label="取消编辑" @click="editingBrandIndex = null" />
+            </template>
+            <template v-else>
+              <span><i class="ti ti-tag"></i>{{ brand }}</span>
+              <div class="brand-actions">
+                <Button icon="ti ti-pencil" text rounded size="small" aria-label="编辑品牌" @click="beginEditBrand(index)" />
+                <Button icon="ti ti-trash" text rounded size="small" severity="danger" aria-label="删除品牌" @click="removeBrand(index)" />
+              </div>
+            </template>
+          </div>
+        </div>
+        <p v-else class="brand-empty">暂未维护品牌，可在此添加该供应商合作或代理的品牌。</p>
+        <div v-if="addingBrand" class="brand-add-row">
+          <InputText v-model="newBrand" placeholder="输入品牌名称" size="small" class="brand-add-input" autofocus @keyup.enter="confirmAddBrand" />
+          <Button label="添加" size="small" @click="confirmAddBrand" />
+          <Button icon="ti ti-x" text rounded size="small" severity="secondary" @click="addingBrand = false; newBrand = ''; brandErr = ''" />
+        </div>
+        <Button v-else label="新增品牌" icon="ti ti-plus" size="small" outlined class="brand-add-button" @click="addingBrand = true" />
+        <small v-if="brandErr" class="sf-err-msg">{{ brandErr }}</small>
       </section>
 
       <section class="entity-section">
@@ -293,5 +369,16 @@ function onUpdateVisible(v: boolean) {
 .type-remove i { font-size: 12px; }
 .type-add-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .type-add-input { flex: 1; min-width: 0; }
+.brand-list { display: flex; flex-direction: column; gap: 6px; }
+.brand-item { min-height: 34px; display: flex; align-items: center; gap: 6px; padding: 3px 5px 3px 10px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }
+.brand-item > span { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; overflow: hidden; color: #334155; font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.brand-item > span i { color: #5f7fae; font-size: 13px; }
+.brand-actions { display: flex; align-items: center; margin-left: auto; opacity: .7; }
+.brand-item:hover .brand-actions { opacity: 1; }
+.brand-actions :deep(.p-button),.brand-item > :deep(.p-button) { width: 27px; height: 27px; }
+.brand-edit-input,.brand-add-input { flex: 1; min-width: 0; }
+.brand-add-row { display: flex; align-items: center; gap: 6px; }
+.brand-add-button { align-self: flex-start; height: 30px; font-size: 11px; }
+.brand-empty { margin: 0; color: #94a3b8; font-size: 11px; line-height: 1.5; }
 .entity-footer { display: flex; justify-content: flex-end; gap: 8px; width: 100%; }
 </style>

@@ -15,6 +15,7 @@ import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { useCrudModal } from '../composables/useCrudModal'
 import { usePagedList } from '../composables/usePagedList'
+import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { downloadExcel as downloadExcelFile, readDelimitedRows } from '../utils/excel'
 import { formatMoney } from '../utils/money'
 import type { Goods, Supplier, GoodsFilters, GoodsStats, CreateGoodsDto } from '../types'
@@ -98,8 +99,8 @@ const actionItems = computed(() => [
   },
 ])
 
-async function load() {
-  await reloadGoods()
+async function load(silent = false) {
+  await reloadGoods({ silent })
 }
 
 async function refreshStats() {
@@ -165,9 +166,9 @@ function rowClass(item: Goods) {
 function downloadExcel(rows: Goods[]) {
   downloadExcelFile({
     filename: `goods-${new Date().toISOString().slice(0, 10)}.xls`,
-    headers: ['编号', '规格', '规格单位', '单位', '供应商', '单价', '备注'],
+    headers: ['编号', '品牌', '规格', '规格单位', '单位', '供应商', '单价', '备注'],
     rows,
-    mapRow: row => [row.code, row.spec, row.specUnit, row.unit, row.supplierName, Number(row.price).toFixed(2), row.remark],
+    mapRow: row => [row.code, row.brand, row.spec, row.specUnit, row.unit, row.supplierName, Number(row.price).toFixed(2), row.remark],
   })
 }
 
@@ -229,6 +230,7 @@ async function importFile() {
         const matched = suppliers.value.find(supplier => supplier.name === supplierName)
         const dto: CreateGoodsDto = {
           code,
+          brand: header.findIndex(h => /品牌|brand/i.test(h)) >= 0 ? (cols[header.findIndex(h => /品牌|brand/i.test(h))] || '') : '',
           spec: colMap.spec >= 0 ? (cols[colMap.spec] || '') : '',
           specUnit: colMap.specUnit >= 0 ? (cols[colMap.specUnit] || '') : '',
           unit: colMap.unit >= 0 ? (cols[colMap.unit] || '个') : '个',
@@ -265,6 +267,10 @@ onMounted(async () => {
     loadSpecs(),
     refreshStats(),
   ])
+})
+
+useDataSyncRefresh(['goods', 'suppliers'], async () => {
+  await Promise.all([load(true), loadSuppliers(), loadUnits(), loadSpecs(), refreshStats()])
 })
 </script>
 
@@ -362,6 +368,9 @@ onMounted(async () => {
           <Column field="unit" header="单位" style="width:100px">
             <template #body="{ data }"><span class="unit-pill">{{ data.unit || '未配置' }}</span></template>
           </Column>
+          <Column field="brand" header="品牌" style="min-width:150px">
+            <template #body="{ data }"><span :class="{ muted: !data.brand }">{{ data.brand || '未填写品牌' }}</span></template>
+          </Column>
           <Column field="supplierName" header="供应商" style="min-width:210px">
             <template #body="{ data }">
               <div class="supplier-cell" :class="{ muted: !data.supplierName }">
@@ -435,21 +444,22 @@ onMounted(async () => {
   justify-content: space-between;
   gap: 8px;
   padding: 12px 15px;
+  border: 1px solid var(--pm-color-border);
   border-radius: 11px;
-  background: linear-gradient(135deg, #00236f 0%, #1e3a8a 100%);
-  color: #fff;
-  box-shadow: 0 8px 20px rgba(0, 35, 111, .2);
+  background: var(--pm-color-surface);
+  color: var(--pm-color-body);
+  box-shadow: var(--pm-shadow-sm);
 }
-.quick-card::after { content: ''; position: absolute; width: 150px; height: 150px; right: -60px; top: -70px; border-radius: 50%; background: rgba(255,255,255,.07); }
+.quick-card::after { content: ''; position: absolute; width: 150px; height: 150px; right: -60px; top: -70px; border-radius: 50%; background: var(--pm-color-primary-soft); opacity: .72; }
 .quick-card > * { position: relative; z-index: 1; }
-.quick-kicker { color: rgba(255,255,255,.62); font-size: 9px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.quick-kicker { color: var(--pm-color-primary); font-size: 9px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 .quick-card h2 { margin: 1px 0 0; font-size: 15px; font-weight: 750; }
-.quick-card p { margin: 3px 0 0; color: rgba(255,255,255,.7); font-size: 11px; line-height: 1.35; }
+.quick-card p { margin: 3px 0 0; color: var(--pm-color-muted); font-size: 11px; line-height: 1.35; }
 .quick-actions { display: flex; flex-direction: column; gap: 6px; }
 .quick-actions > div { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .quick-actions :deep(.p-button) { min-height: 29px; justify-content: center; padding: 0 9px; border-radius: 7px; font-size: 12px; font-weight: 700; }
-.quick-actions :deep(.quick-primary.p-button) { border-color: #fff; background: #fff; color: var(--pm-color-primary); }
-.quick-actions :deep(.p-button.p-button-secondary) { border-color: rgba(255,255,255,.24); background: rgba(255,255,255,.08); color: #fff; }
+.quick-actions :deep(.quick-primary.p-button) { border-color: var(--pm-color-primary); background: var(--pm-color-primary); color: #fff; }
+.quick-actions :deep(.p-button.p-button-secondary) { border-color: var(--pm-color-border-strong); background: #fff; color: var(--pm-color-body); }
 
 .goods-filter-card {
   display: flex;

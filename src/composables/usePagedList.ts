@@ -20,14 +20,18 @@ export function usePagedList<T, F extends object>(options: UsePagedListOptions<T
   const page = ref(1)
   const pageSize = ref(options.defaultPageSize ?? 50)
   const loading = ref(false)
+  const refreshing = ref(false)
+  const loaded = ref(false)
   const filters = ref(options.defaultFilters()) as Ref<F>
 
   const resultFrom = computed(() => total.value === 0 ? 0 : (page.value - 1) * pageSize.value + 1)
   const resultTo = computed(() => Math.min(page.value * pageSize.value, total.value))
   const hasFilters = computed(() => Object.values(filters.value as Record<string, unknown>).some(hasMeaningfulFilterValue))
 
-  async function reload() {
-    loading.value = true
+  async function reload(reloadOptions: { silent?: boolean } | Event = {}) {
+    const silent = !(reloadOptions instanceof Event) && reloadOptions.silent === true && loaded.value
+    if (silent) refreshing.value = true
+    else loading.value = true
     try {
       const result = await options.load({ ...filters.value, page: page.value, pageSize: pageSize.value })
       rows.value = result.rows
@@ -37,6 +41,8 @@ export function usePagedList<T, F extends object>(options: UsePagedListOptions<T
       return result
     } finally {
       loading.value = false
+      refreshing.value = false
+      loaded.value = true
     }
   }
 
@@ -68,6 +74,8 @@ export function usePagedList<T, F extends object>(options: UsePagedListOptions<T
     page,
     pageSize,
     loading,
+    refreshing,
+    loaded,
     filters,
     resultFrom,
     resultTo,
