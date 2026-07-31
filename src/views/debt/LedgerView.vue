@@ -24,6 +24,7 @@ import { errMsg } from '../../utils/errors'
 import { moneyToCents, sumMoney } from '../../utils/money'
 import { copyTextToClipboard } from '../../utils/clipboard'
 import { useLedgerFilters, TYPE_OPTIONS, SORT_OPTIONS } from '../../composables/useLedgerFilters'
+import { useLedgerPrint } from '../../composables/useLedgerPrint'
 import type { Ledger, LedgerStatus, DebtTransaction, DebtTxType, CreateLedgerDto, CreateDebtTxDto, CustomerType, DepositRecord } from '../../types'
 
 const route   = useRoute()
@@ -37,6 +38,15 @@ const confirm = useConfirm()
 const ledgers = ref<Ledger[]>([])
 const loading = ref(false)
 const { filters, hideSettledActiveLedgers, sortMode, filtered } = useLedgerFilters(ledgers)
+const {
+  printGeneratedAt,
+  printMode,
+  debtSummaryRows,
+  debtSummaryTotal,
+  debtSummaryTxCount,
+  exportCurrentLedgerPdf,
+  exportDebtSummaryPdf,
+} = useLedgerPrint(ledgers, computed(() => inlineLedger.value))
 
 async function load() {
   loading.value = true
@@ -73,14 +83,6 @@ const debtLedgerCount = computed(() => ledgers.value.filter(l => moneyToCents(l.
 const activeLedgerCount = computed(() => ledgers.value.filter(l => l.status === 'ACTIVE').length)
 const creditLedgerCount = computed(() => ledgers.value.filter(l => moneyToCents(l.total) < 0).length)
 const totalTxCount = computed(() => ledgers.value.reduce((s, l) => s + l.txCount, 0))
-const debtSummaryRows = computed(() => {
-  return ledgers.value
-    .filter(l => l.status === 'ACTIVE' && moneyToCents(l.total) > 0)
-    .slice()
-    .sort((a, b) => moneyToCents(b.total) - moneyToCents(a.total) || a.address.localeCompare(b.address))
-})
-const debtSummaryTotal = computed(() => sumMoney(debtSummaryRows.value.map(l => l.total)))
-const debtSummaryTxCount = computed(() => debtSummaryRows.value.reduce((s, l) => s + l.txCount, 0))
 function isSettledAmount(v: number) {
   return moneyToCents(v) === 0
 }
@@ -106,7 +108,7 @@ const moreActionItems = computed(() => [
     label: '打印所有欠款',
     icon: 'ti ti-file-type-pdf',
     command: () => {
-      exportDebtSummaryPdf()
+      exportDebtSummaryPdf(showToast)
     }
   }
 ])
@@ -396,44 +398,6 @@ function txAmountClass(tx: DebtTransaction) {
   if (tx.type === 'PAYMENT' || tx.amount < 0) return 'num-clear'
   return 'num-debt'
 }
-function formatPrintGeneratedAt() {
-  return new Date().toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-const printGeneratedAt = ref(formatPrintGeneratedAt())
-const printMode = ref<'ledger' | 'summary'>('ledger')
-async function exportCurrentLedgerPdf() {
-  if (!inlineLedger.value) {
-    showToast({ severity: 'warn', summary: '请先选择账本', life: 2000 })
-    return
-  }
-  const previousTitle = document.title
-  printMode.value = 'ledger'
-  document.title = `账本对账单-${inlineLedger.value.customer}-${inlineLedger.value.address}`
-  await nextTick()
-  window.print()
-  setTimeout(() => { document.title = previousTitle }, 600)
-}
-async function exportDebtSummaryPdf() {
-  if (debtSummaryRows.value.length === 0) {
-    showToast({ severity: 'warn', summary: '暂无欠款地址可导出', life: 2000 })
-    return
-  }
-  const previousTitle = document.title
-  printMode.value = 'summary'
-  document.title = `全部地址欠款汇总对账单-${new Date().toISOString().slice(0, 10)}`
-  await nextTick()
-  window.print()
-  setTimeout(() => {
-    document.title = previousTitle
-    printMode.value = 'ledger'
-  }, 600)
-}
 async function copyLedgerText(value: string | undefined, label: string) {
   const text = (value || '').trim()
   if (!text) {
@@ -704,7 +668,7 @@ onMounted(load)
               <span class="record-count">{{ inlineTx.length }} 条记录</span>
             </div>
             <div class="header-actions">
-              <Button icon="ti ti-file-type-pdf" label="打印对账单" severity="secondary" outlined class="pdf-export-btn" @click="exportCurrentLedgerPdf" />
+              <Button icon="ti ti-file-type-pdf" label="打印对账单" severity="secondary" outlined class="pdf-export-btn" @click="exportCurrentLedgerPdf(showToast)" />
             </div>
           </div>
 
