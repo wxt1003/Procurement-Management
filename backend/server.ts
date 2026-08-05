@@ -57,6 +57,7 @@ import {
   getAccountEntriesByDate,
   getAccountEntriesSnapshot,
   getAccountEntrySummary,
+  getAccountPaymentReminders,
   getLinkedDebtOrderRefs,
   getLatestDataChangeSequence,
   getApiObservabilitySummary,
@@ -462,6 +463,11 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
 
   if (req.method === 'GET' && pathname === '/api/account-entries/linked-debt-orders') {
     sendJson(res, 200, { ok: true, data: getLinkedDebtOrderRefs(context.db) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/debt/payment-reminders') {
+    sendJson(res, 200, { ok: true, data: getAccountPaymentReminders(context.db) })
     return
   }
 

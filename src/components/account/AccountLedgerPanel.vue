@@ -8,7 +8,6 @@ import Select from 'primevue/select'
 import PaymentMethodPill from './PaymentMethodPill.vue'
 import AccountSubnav from './AccountSubnav.vue'
 import { entryTypeIcon, entryTypePillStyle, paymentMethodIcon, paymentMethodPillStyle } from '../../domain/accountPresentation'
-import { moneyToCents } from '../../utils/money'
 import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
 import type { TableRow } from '../../composables/useAccountWorkspace'
 
@@ -20,7 +19,6 @@ const {
   debtOrderDialogVisible,
   depositDialogVisible,
   destructiveEditSyncKey,
-  salesSettlementVisible,
   initialBalanceLocked,
   loading,
   saving,
@@ -41,12 +39,6 @@ const {
   displayedMethodBalances,
   visibleDebtEntrySubjectParts,
   depositSubjectParts,
-  salesSettlementBalance,
-  isSettlementEntryType,
-  hasSalesSettlement,
-  salesSettlementBadgeText,
-  salesSettlementTitle,
-  openSalesSettlement,
   saleOrderPrefix,
   isBillEntryType,
   billPrefixForRow,
@@ -111,7 +103,7 @@ const {
               show-icon
               icon-display="input"
               class="grid-date-picker"
-              :disabled="depositDialogVisible || debtOrderDialogVisible || salesSettlementVisible || !!destructiveEditSyncKey"
+              :disabled="depositDialogVisible || debtOrderDialogVisible || !!destructiveEditSyncKey"
             />
           </div>
           <Select
@@ -389,7 +381,10 @@ const {
               <i class="ti ti-coins"></i>
               <span v-if="!data.subject">{{ depositSummary(data) }}</span>
               <span v-else class="subject-chip-wrap">
-                <em v-for="part in depositSubjectParts(data.subject)" :key="part">{{ part }}</em>
+                <template v-for="(part, index) in depositSubjectParts(data.subject)" :key="part">
+                  <em>{{ part }}</em>
+                  <em v-if="index === 0">定金金额：￥{{ formatMoney(Number(data.amount || 0)) }}</em>
+                </template>
               </span>
             </button>
             <InputText
@@ -431,7 +426,10 @@ const {
               <template v-else-if="data.entryType === '定金'">
                 <i class="ti ti-coins"></i>
                 <span class="subject-chip-wrap">
-                  <em v-for="part in depositSubjectParts(data.subject)" :key="part">{{ part }}</em>
+                  <template v-for="(part, index) in depositSubjectParts(data.subject)" :key="part">
+                    <em>{{ part }}</em>
+                    <em v-if="index === 0">定金金额：￥{{ formatMoney(Number(data.amount || 0)) }}</em>
+                  </template>
                 </span>
               </template>
               <span v-else>{{ data.subject }}</span>
@@ -476,7 +474,7 @@ const {
             </button>
           </template>
         </Column>
-        <Column header="实收金额" style="width:190px">
+        <Column header="金额" style="width:190px">
           <template #body="{ data }">
             <div v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data)" class="amount-cell-shell">
               <InputNumber
@@ -508,21 +506,6 @@ const {
                 @dblclick="data.entryType === '定金' ? openDepositDialog(data) : beginEntryCellEdit(data, 'amount', $event)"
               >
                 {{ formatLedgerAmount(data.amount) }}
-              </button>
-              <button
-                v-if="isSettlementEntryType(data.entryType) && Number(data.amount || 0) >= 0"
-                type="button"
-                class="sales-settlement-chip"
-                :class="{
-                  'sales-settlement-chip--configured': hasSalesSettlement(data),
-                  'sales-settlement-chip--outstanding': moneyToCents(salesSettlementBalance(data)) > 0,
-                }"
-                :title="salesSettlementTitle(data)"
-                @click.stop="openSalesSettlement($event, data)"
-                @dblclick.stop
-              >
-                <i class="ti ti-coins"></i>
-                <span>{{ hasSalesSettlement(data) ? salesSettlementBadgeText(data) : '结算' }}</span>
               </button>
             </div>
           </template>

@@ -8,6 +8,7 @@ const tempRoot = path.resolve('.tmp')
 await mkdir(tempRoot, { recursive: true })
 const buildDir = await mkdtemp(path.join(tempRoot, 'procurement-account-tests-'))
 const tests = [
+  'backend/account-payment-reminder.test.ts',
   'backend/account-consistency.test.ts',
   'backend/account-consistency-audit.test.ts',
   'backend/account-api.test.ts',

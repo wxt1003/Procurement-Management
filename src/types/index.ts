@@ -100,6 +100,21 @@ export interface LinkedDebtOrderRef {
   entryId: number
 }
 
+export interface AccountPaymentReminder {
+  action: 'CREATE_PAYMENT' | 'DELETE_PAYMENT'
+  accountEntryId?: number
+  transactionId?: number
+  syncKey: string
+  date: string
+  ledgerId: number
+  ledgerAddress: string
+  customer: string
+  amount: number
+  paymentMethod: string
+  remark: string
+  ledgerStatus: LedgerStatus
+}
+
 export type DepositStatus = 'PENDING_DEDUCTION' | 'DEDUCTED' | 'REFUNDED'
 
 export interface DepositRecord {

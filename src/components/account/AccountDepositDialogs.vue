@@ -43,9 +43,6 @@ const {
       </template>
 
       <div class="deposit-editor">
-        <p class="deposit-dialog-sub">
-          记录客户定金信息，后续可在欠款流水的收款弹窗中选择并抵扣。
-        </p>
         <section class="deposit-editor-section deposit-editor-section--primary">
           <div class="deposit-editor-section-head">
             <i class="ti ti-receipt"></i>
@@ -58,7 +55,7 @@ const {
             </label>
             <label class="deposit-field">
               <span>订单号</span>
-              <InputText v-model="depositForm.orderNo" placeholder="输入订单号" />
+              <InputText v-model="depositForm.orderNo" required placeholder="输入订单号" />
             </label>
             <label class="deposit-field deposit-field--amount">
               <span>定金金额</span>
@@ -69,6 +66,9 @@ const {
                 :use-grouping="true"
                 :min-fraction-digits="2"
                 :max-fraction-digits="2"
+                :min="0.01"
+                :allow-empty="false"
+                required
                 placeholder="请输入定金金额"
               />
             </label>
@@ -131,7 +131,7 @@ const {
             </label>
             <label class="deposit-field deposit-field--wide">
               <span>地址</span>
-              <InputText v-model="depositForm.address" placeholder="输入地址" />
+              <InputText v-model="depositForm.address" required placeholder="输入地址" />
             </label>
             <label class="deposit-field deposit-field--wide">
               <span>备注</span>

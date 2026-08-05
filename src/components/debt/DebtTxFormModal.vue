@@ -19,7 +19,10 @@ interface PaymentPrefill {
   key: number
   amount: number
   method: string
+  date?: string
   depositOrderNo?: string
+  depositId?: number
+  expectedDepositVersion?: number
   remark: string
 }
 
@@ -46,16 +49,20 @@ interface FormState {
   amount: number | null
   method: string
   depositOrderNo: string
+  depositId: number | null
+  expectedDepositVersion: number | null
   date: Date
   remark: string
 }
 
 const form = reactive<FormState>({
   debtType: 'order', orderSeq: '', orderDate: new Date(), expenseCategory: '运费',
-  amount: null, method: '微信', depositOrderNo: '', date: new Date(), remark: '',
+  amount: null, method: '微信', depositOrderNo: '', depositId: null, expectedDepositVersion: null,
+  date: new Date(), remark: '',
 })
 // Internal tab state - initialized from prop, but user can switch freely
 const currentMode = ref<DebtTxType>(props.mode)
+const isReminderEdit = computed(() => props.editingTx?.sourceType === 'ACCOUNT_PAYMENT_REMINDER')
 const amountInput = ref<any>(null)
 const orderSeqInput = ref<any>(null)
 const remarkInput = ref<any>(null)
@@ -118,6 +125,8 @@ function resetForm(resetMode = false) {
     form.amount = props.editingTx.amount
     form.method = props.editingTx.method || paymentMethods.value[0] || ''
     form.depositOrderNo = props.editingTx.depositOrderNo || ''
+    form.depositId = props.editingTx.depositId ?? null
+    form.expectedDepositVersion = props.editingTx.expectedDepositVersion ?? null
     form.date = new Date(`${props.editingTx.date}T00:00:00`)
     form.remark = props.editingTx.remark || ''
   } else {
@@ -129,6 +138,8 @@ function resetForm(resetMode = false) {
     form.amount = null
     form.method = paymentMethods.value[0] || ''
     form.depositOrderNo = ''
+    form.depositId = null
+    form.expectedDepositVersion = null
     form.date = new Date()
     form.remark = ''
   }
@@ -224,13 +235,17 @@ watch(() => props.paymentPrefill?.key, () => {
   currentMode.value = 'PAYMENT'
   form.amount = Number(prefill.amount || 0)
   form.method = prefill.method || form.method
+  if (prefill.date) form.date = new Date(`${prefill.date}T00:00:00`)
   form.depositOrderNo = prefill.depositOrderNo || ''
+  form.depositId = prefill.depositId ?? null
+  form.expectedDepositVersion = prefill.expectedDepositVersion ?? null
   form.remark = prefill.remark
   focusAmount(true)
 })
 
 // Switching tabs resets the volatile fields but keeps date/remark/amount for convenience
 function switchMode(m: DebtTxType) {
+  if (isReminderEdit.value && m !== 'PAYMENT') return
   if (currentMode.value === m) return
   currentMode.value = m
 }
@@ -335,6 +350,8 @@ function doSave(closeAfterSave: boolean) {
   } else {
     base.method = form.method
     if (form.depositOrderNo) base.depositOrderNo = form.depositOrderNo
+    if (form.depositId != null) base.depositId = form.depositId
+    if (form.expectedDepositVersion != null) base.expectedDepositVersion = form.expectedDepositVersion
   }
   emit('save', base, { closeAfterSave })
 }
@@ -366,6 +383,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                 :aria-selected="currentMode === 'DEBT'"
                 :tabindex="currentMode === 'DEBT' ? 0 : -1"
                 :class="{ active: currentMode === 'DEBT', 'tab-debt': currentMode === 'DEBT' }"
+                :disabled="isReminderEdit"
                 @keydown="onModeTabKeydown"
                 @click="switchMode('DEBT')">
           <i class="ti ti-arrow-down-right"></i>
@@ -414,6 +432,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
             <div class="amount-action-row">
               <InputNumber ref="amountInput" v-model="form.amount" :min="currentMode === 'PAYMENT' ? 0 : undefined" :max-fraction-digits="2" placeholder="0.00"
                            mode="currency" currency="CNY" locale="zh-CN" :show-buttons="false" class="full"
+                           :disabled="isReminderEdit"
                            :class="currentMode === 'DEBT' ? 'amt-debt' : 'amt-paid'"
                            :pt="{ pcInputText: { root: { autofocus: true } } }"
                            @keydown.enter.prevent="focusNextTxInput('amount')" />

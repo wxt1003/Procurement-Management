@@ -9,6 +9,7 @@ import {
   deleteDebtTransaction,
   deleteDepositRecord,
   getAccountEntriesSnapshot,
+  getAccountPaymentReminders,
   getAccountMoneyMigrationReport,
   getDatabaseGeneration,
   getDepositRecord,
@@ -184,19 +185,14 @@ try {
     amount: 100,
     remark: '',
   }
-  saveDay(settlementDate, [settlementEntry], 0, 'claim-settlement-deposit')
-  assert.equal(getDepositRecord(db, settlementDeposit.id).status, 'DEDUCTED')
-
   expectBusinessError(
-    () => saveDay('2026-07-22', [{ ...settlementEntry, date: '2026-07-22', syncKey: 'settlement-2' }], 0, 'duplicate-settlement-claim'),
-    409,
-    'DEPOSIT_ALREADY_USED',
+    () => saveDay(settlementDate, [settlementEntry], 0, 'claim-settlement-deposit'),
+    422,
+    'VALIDATION_ERROR',
   )
+  assert.equal(getDepositRecord(db, settlementDeposit.id).status, 'PENDING_DEDUCTION')
   assert.equal(getAccountEntriesSnapshot(db, '2026-07-22').rows.length, 0)
   assert.equal(getAccountEntriesSnapshot(db, '2026-07-22').revision, 0)
-
-  saveDay(settlementDate, [], 1, 'release-settlement-deposit')
-  assert.equal(getDepositRecord(db, settlementDeposit.id).status, 'PENDING_DEDUCTION')
 
   db.prepare(`
     INSERT INTO debt_customers(type, name, phone, remark, status, created_at)
@@ -220,32 +216,26 @@ try {
     remark: '',
   }
   saveDay(accountDebtDate, [accountDebtEntry], 0, 'create-account-debt-payment')
-  const createdAccountDebtTx = db.prepare(`
-    SELECT id, amount_cents, deleted_at
-    FROM debt_transactions
-    WHERE source_type = 'ACCOUNT_ENTRY' AND source_key = ?
-  `).get(accountDebtEntry.syncKey) as { id: number, amount_cents: number, deleted_at: string }
-  assert.equal(createdAccountDebtTx.amount_cents, 2555)
-  assert.equal(createdAccountDebtTx.deleted_at, '')
+  assert.equal((db.prepare('SELECT COUNT(*) AS count FROM debt_transactions').get() as { count: number }).count, 0)
+  assert.equal(getAccountPaymentReminders(db).length, 1)
 
   saveDay(accountDebtDate, [{ ...accountDebtEntry, amount: 30 }], 1, 'update-account-debt-payment')
-  const updatedAccountDebtTx = db.prepare(`
-    SELECT id, amount_cents, deleted_at
-    FROM debt_transactions
-    WHERE source_type = 'ACCOUNT_ENTRY' AND source_key = ?
-  `).get(accountDebtEntry.syncKey) as { id: number, amount_cents: number, deleted_at: string }
-  assert.equal(updatedAccountDebtTx.id, createdAccountDebtTx.id)
-  assert.equal(updatedAccountDebtTx.amount_cents, 3000)
-  assert.equal(updatedAccountDebtTx.deleted_at, '')
+  assert.equal(getAccountPaymentReminders(db)[0].amount, 30)
+  const reminderPayment = createDebtTransaction(db, {
+    ledgerId,
+    type: 'PAYMENT',
+    amount: 30,
+    date: accountDebtDate,
+    method: '现金',
+    sourceType: 'ACCOUNT_PAYMENT_REMINDER',
+    sourceKey: accountDebtEntry.syncKey,
+  })
+  assert.equal(getAccountPaymentReminders(db).length, 0)
+  deleteDebtTransaction(db, ledgerId, reminderPayment.id)
+  assert.equal(getAccountPaymentReminders(db).length, 1)
 
   saveDay(accountDebtDate, [], 2, 'delete-account-debt-payment')
-  const deletedAccountDebtTx = db.prepare(`
-    SELECT id, deleted_at
-    FROM debt_transactions
-    WHERE source_type = 'ACCOUNT_ENTRY' AND source_key = ?
-  `).get(accountDebtEntry.syncKey) as { id: number, deleted_at: string }
-  assert.equal(deletedAccountDebtTx.id, createdAccountDebtTx.id)
-  assert.notEqual(deletedAccountDebtTx.deleted_at, '')
+  assert.equal(getAccountPaymentReminders(db).length, 0)
   assert.equal(getAccountEntriesSnapshot(db, accountDebtDate).revision, 3)
 
   const rollbackDate = '2026-07-28'
@@ -288,7 +278,7 @@ try {
   `).get() as { count: number }).count, 0)
   assert.equal((db.prepare(`
     SELECT COUNT(*) AS count FROM debt_transactions
-    WHERE source_type = 'ACCOUNT_ENTRY' AND source_key = 'rollback-account-debt-payment'
+    WHERE source_key = 'rollback-account-debt-payment'
   `).get() as { count: number }).count, 0)
   assert.equal((db.prepare(`
     SELECT COUNT(*) AS count FROM command_receipts WHERE command_id = 'rollback-after-reconcile'
@@ -332,8 +322,8 @@ try {
   assert.equal(getDepositRecord(db, debtDeposit.id).status, 'DEDUCTED')
   expectBusinessError(
     () => saveDay('2026-07-22', [{ ...settlementEntry, date: '2026-07-22', syncKey: 'cross-module-claim', settlementDepositId: debtDeposit.id, depositDeduction: 40 }], 0, 'cross-module-claim'),
-    409,
-    'DEPOSIT_ALREADY_USED',
+    422,
+    'VALIDATION_ERROR',
   )
   deleteDebtTransaction(db, ledgerId, debtPayment.id)
   assert.equal(getDepositRecord(db, debtDeposit.id).status, 'PENDING_DEDUCTION')

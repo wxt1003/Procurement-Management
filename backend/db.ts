@@ -27,6 +27,7 @@ import {
   type DepositStatus,
   type GoodsFilters,
   type GoodsInput,
+  type AccountPaymentReminder,
   type LinkedDebtOrderRef,
   type LinkedDepositInput,
   type LogFilters,
@@ -59,6 +60,7 @@ export type {
   DepositStatus,
   GoodsFilters,
   GoodsInput,
+  AccountPaymentReminder,
   LinkedDebtOrderRef,
   LinkedDepositInput,
   LogFilters,
@@ -79,6 +81,9 @@ export type {
 } from './models'
 
 export type AppDatabase = Database.Database
+
+const ACCOUNT_ENTRY_DEBT_SOURCE = 'ACCOUNT_ENTRY'
+const ACCOUNT_PAYMENT_REMINDER_SOURCE = 'ACCOUNT_PAYMENT_REMINDER'
 
 const DEFAULT_QUOTE_COMPANY_INFO = {
   name: '1+1 瓷砖仓库集合店',
@@ -203,6 +208,7 @@ function runApiMigrations(
   backfillDebtTransactionDepositIds(db)
   assertDebtDepositUniqueness(db)
   migrateAccountMoneyToCents(db, dbPath, existingSchemaVersion, migrationBackupPath)
+  migrateAccountPaymentSeparation(db, existingSchemaVersion)
 
   db.exec(CREATE_API_INDEXES_SQL)
 
@@ -1026,13 +1032,26 @@ function backfillDebtTransactionDepositIds(db: AppDatabase) {
   const update = db.prepare(`
     UPDATE debt_transactions
     SET deposit_id = ?
-    WHERE id = ? AND EXISTS (SELECT 1 FROM deposit_records WHERE id = ?)
+    WHERE id = ?
+      AND EXISTS (SELECT 1 FROM deposit_records WHERE id = ?)
+      AND NOT EXISTS (
+        SELECT 1
+        FROM debt_transactions existing
+        WHERE existing.deposit_id = ?
+          AND existing.id <> ?
+          AND COALESCE(existing.deleted_at, '') = ''
+      )
   `)
-  for (const row of rows) {
-    const match = String(row.remark ?? '').match(/^定金ID\s*[:：]\s*(\d+)/m)
-    const depositId = Number(match?.[1] ?? 0)
-    if (Number.isSafeInteger(depositId) && depositId > 0) update.run(depositId, row.id, depositId)
-  }
+  const backfill = db.transaction(() => {
+    for (const row of rows) {
+      const match = String(row.remark ?? '').match(/^定金ID\s*[:：]\s*(\d+)/m)
+      const depositId = Number(match?.[1] ?? 0)
+      if (Number.isSafeInteger(depositId) && depositId > 0) {
+        update.run(depositId, row.id, depositId, depositId, row.id)
+      }
+    }
+  })
+  backfill()
 }
 
 function assertDebtDepositUniqueness(db: AppDatabase) {
@@ -2121,6 +2140,119 @@ export function getLinkedDebtOrderRefs(db: AppDatabase): LinkedDebtOrderRef[] {
   return refs
 }
 
+function migrateAccountPaymentSeparation(db: AppDatabase, existingSchemaVersion: number) {
+  if (existingSchemaVersion >= 20260805 || !tableExists(db, 'account_entries')) return
+
+  // This migration only changes the schema version. Historical account-entry
+  // reconciliation is intentionally left byte-for-byte intact: it may have
+  // already deducted deposits, recorded write-offs, or soft-deleted derived
+  // ledger payments. Replaying or "unwinding" that history would change the
+  // user's previous financial state. New account entries are decoupled by the
+  // current write paths, while legacy ACCOUNT_ENTRY rows remain read-only
+  // compatibility data.
+}
+
+export function getAccountPaymentReminders(db: AppDatabase): AccountPaymentReminder[] {
+  const missingPaymentRows = db.prepare(`
+    SELECT
+      a.id AS account_entry_id,
+      a.sync_key,
+      a.date,
+      a.debt_ledger_id AS ledger_id,
+      a.amount_cents,
+      a.payment_method,
+      a.remark,
+      l.address AS ledger_address,
+      l.status AS ledger_status,
+      c.name AS customer
+    FROM account_entries a
+    JOIN debt_ledgers l ON l.id = a.debt_ledger_id
+    JOIN debt_customers c ON c.id = l.customer_id
+    WHERE a.entry_type = '欠款入账'
+      AND a.amount_cents > 0
+      AND a.debt_ledger_id IS NOT NULL
+      AND TRIM(COALESCE(a.sync_key, '')) <> ''
+      AND NOT EXISTS (
+        SELECT 1
+        FROM debt_transactions t
+        WHERE (
+            (t.source_type = ? AND t.source_key = a.sync_key)
+            OR (
+              t.source_type = ?
+              AND (t.source_key = a.sync_key OR t.source_key LIKE a.sync_key || ':%')
+            )
+          )
+          AND COALESCE(t.deleted_at, '') = ''
+      )
+    ORDER BY a.date ASC, a.id ASC
+  `).all(ACCOUNT_PAYMENT_REMINDER_SOURCE, ACCOUNT_ENTRY_DEBT_SOURCE) as Record<string, unknown>[]
+
+  const orphanedPaymentRows = db.prepare(`
+    SELECT
+      t.id AS transaction_id,
+      t.source_key AS sync_key,
+      t.date,
+      t.ledger_id,
+      t.amount_cents,
+      t.method AS payment_method,
+      t.remark,
+      l.address AS ledger_address,
+      l.status AS ledger_status,
+      c.name AS customer
+    FROM debt_transactions t
+    JOIN debt_ledgers l ON l.id = t.ledger_id
+    JOIN debt_customers c ON c.id = l.customer_id
+    WHERE t.source_type = ?
+      AND t.type = 'PAYMENT'
+      AND COALESCE(t.deleted_at, '') = ''
+      AND TRIM(COALESCE(t.source_key, '')) <> ''
+      AND NOT EXISTS (
+        SELECT 1
+        FROM account_entries a
+        WHERE a.sync_key = t.source_key
+          AND a.entry_type = '欠款入账'
+          AND a.amount_cents > 0
+          AND a.debt_ledger_id = t.ledger_id
+          AND a.amount_cents = t.amount_cents
+      )
+    ORDER BY t.date ASC, t.id ASC
+  `).all(ACCOUNT_PAYMENT_REMINDER_SOURCE) as Record<string, unknown>[]
+
+  const missingPayments: AccountPaymentReminder[] = missingPaymentRows.map(row => ({
+    action: 'CREATE_PAYMENT',
+    accountEntryId: Number(row.account_entry_id ?? 0),
+    syncKey: String(row.sync_key ?? ''),
+    date: String(row.date ?? ''),
+    ledgerId: Number(row.ledger_id ?? 0),
+    ledgerAddress: String(row.ledger_address ?? ''),
+    customer: String(row.customer ?? ''),
+    amount: centsToMoney(Number(row.amount_cents ?? 0)),
+    paymentMethod: String(row.payment_method ?? ''),
+    remark: String(row.remark ?? ''),
+    ledgerStatus: String(row.ledger_status ?? 'ACTIVE') === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
+  }))
+
+  const orphanedPayments: AccountPaymentReminder[] = orphanedPaymentRows.map(row => ({
+    action: 'DELETE_PAYMENT',
+    transactionId: Number(row.transaction_id ?? 0),
+    syncKey: String(row.sync_key ?? ''),
+    date: String(row.date ?? ''),
+    ledgerId: Number(row.ledger_id ?? 0),
+    ledgerAddress: String(row.ledger_address ?? ''),
+    customer: String(row.customer ?? ''),
+    amount: centsToMoney(Number(row.amount_cents ?? 0)),
+    paymentMethod: String(row.payment_method ?? ''),
+    remark: String(row.remark ?? ''),
+    ledgerStatus: String(row.ledger_status ?? 'ACTIVE') === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
+  }))
+
+  return [...orphanedPayments, ...missingPayments].sort((left, right) =>
+    left.date.localeCompare(right.date)
+      || left.ledgerAddress.localeCompare(right.ledgerAddress, 'zh-CN')
+      || left.action.localeCompare(right.action),
+  )
+}
+
 function extractLinkedDebtOrderNos(value: string) {
   const matches = value.match(/\b(?:XSCKD|XSTHD|CKD|THD)-\d{8}-\d+\b/g)
   return matches ? Array.from(new Set(matches)) : []
@@ -2180,7 +2312,7 @@ export function saveAccountEntriesForDate(
 
     reconcileLinkedDeposits(db, cleanDate, previousRows, normalized)
     reconcileSettlementDeposits(db, cleanDate, previousRows, normalized)
-    reconcileAccountDebtPayments(db, cleanDate, normalized)
+    // 欠款入账只用于生成地址账本待办，不再自动写入 debt_transactions。
     testHooks?.afterReconcile?.()
 
     const now = nowLocal()
@@ -2267,7 +2399,7 @@ export function patchAccountEntry(
 
     reconcileLinkedDeposits(db, cleanDate, previousRows, normalized)
     reconcileSettlementDeposits(db, cleanDate, previousRows, normalized)
-    reconcileAccountDebtPayments(db, cleanDate, normalized)
+    // 欠款入账只用于生成地址账本待办，不再自动写入 debt_transactions。
     testHooks?.afterReconcile?.()
     const now = nowLocal()
     applyAccountDayRows(db, cleanDate, previousRows, normalized, now)
@@ -2333,7 +2465,7 @@ export function deleteAccountEntry(
 
     reconcileLinkedDeposits(db, cleanDate, previousRows, normalized)
     reconcileSettlementDeposits(db, cleanDate, previousRows, normalized)
-    reconcileAccountDebtPayments(db, cleanDate, normalized)
+    // 欠款入账只用于生成地址账本待办，不再自动写入 debt_transactions。
     testHooks?.afterReconcile?.()
     applyAccountDayRows(db, cleanDate, previousRows, normalized, nowLocal())
     incrementAccountDayRevision(db, cleanDate)
@@ -2564,10 +2696,11 @@ function applyAccountDayRows(
       continue
     }
     if (accountEntryRowMatches(previous, row)) continue
+    const settlement = preservedLegacySettlement(previous, row)
     update.run(
       row.direction, row.entryType, row.subject, row.paymentMethod, row.depositId, row.debtLedgerId,
-      row.orderAmountCents || null, row.settlementDepositId, row.depositDeductionCents,
-      row.writeOffAmountCents, row.amountCents, row.remark, row.sortOrder, now, row.syncKey, date,
+      settlement.orderAmountCents || null, settlement.settlementDepositId, settlement.depositDeductionCents,
+      settlement.writeOffAmountCents, row.amountCents, row.remark, row.sortOrder, now, row.syncKey, date,
     )
   }
 
@@ -2578,6 +2711,7 @@ function applyAccountDayRows(
 }
 
 function accountEntryRowMatches(previous: Record<string, unknown>, row: NormalizedAccountEntry) {
+  const settlement = preservedLegacySettlement(previous, row)
   const nullableInteger = (value: unknown) => value == null ? null : Number(value)
   return String(previous.direction ?? '') === row.direction
     && String(previous.entry_type ?? '') === row.entryType
@@ -2585,10 +2719,10 @@ function accountEntryRowMatches(previous: Record<string, unknown>, row: Normaliz
     && String(previous.payment_method ?? '') === row.paymentMethod
     && nullableInteger(previous.deposit_id) === row.depositId
     && nullableInteger(previous.debt_ledger_id) === row.debtLedgerId
-    && nullableInteger(previous.order_amount_cents) === (row.orderAmountCents || null)
-    && nullableInteger(previous.settlement_deposit_id) === row.settlementDepositId
-    && Number(previous.deposit_deduction_cents ?? 0) === row.depositDeductionCents
-    && Number(previous.write_off_amount_cents ?? 0) === row.writeOffAmountCents
+    && nullableInteger(previous.order_amount_cents) === (settlement.orderAmountCents || null)
+    && nullableInteger(previous.settlement_deposit_id) === settlement.settlementDepositId
+    && Number(previous.deposit_deduction_cents ?? 0) === settlement.depositDeductionCents
+    && Number(previous.write_off_amount_cents ?? 0) === settlement.writeOffAmountCents
     && Number(previous.amount_cents ?? 0) === row.amountCents
     && String(previous.remark ?? '') === row.remark
     && Number(previous.sort_order ?? 0) === row.sortOrder
@@ -2740,6 +2874,23 @@ function reconcileSettlementDeposits(
   previousRows: Array<Record<string, unknown>>,
   rows: NormalizedAccountEntry[],
 ) {
+  // Settlement fields are historical, read-only compatibility data. New
+  // account rows cannot contain them, and saving/deleting another row must not
+  // release or re-claim a deposit that an older reconciliation already used.
+  void db
+  void date
+  void previousRows
+  void rows
+}
+
+// Kept for historical migrations/tests only. Production account-entry saves
+// intentionally use the no-op compatibility wrapper above.
+export function legacyReconcileSettlementDeposits(
+  db: AppDatabase,
+  date: string,
+  previousRows: Array<Record<string, unknown>>,
+  rows: NormalizedAccountEntry[],
+) {
   const previousByKey = new Map(previousRows.map(row => [String(row.sync_key ?? ''), Number(row.settlement_deposit_id ?? 0) || null]))
   const desiredByDeposit = new Map<number, string>()
   const now = nowLocal()
@@ -2824,9 +2975,9 @@ function buildDepositEntrySubject(orderNo: string, address: string) {
   return [`订单号：${orderNo}`, address ? `地址：${address}` : ''].filter(Boolean).join('，')
 }
 
-const ACCOUNT_ENTRY_DEBT_SOURCE = 'ACCOUNT_ENTRY'
-
-function reconcileAccountDebtPayments(
+// Legacy compatibility helper. Kept for historical migrations/tests; production
+// account-entry save paths intentionally no longer call it.
+export function reconcileAccountDebtPayments(
   db: AppDatabase,
   date: string,
   rows: ReturnType<typeof normalizeAccountEntryInput>[],
@@ -3370,7 +3521,42 @@ export function createDebtTransaction(db: AppDatabase, data: DebtTransactionInpu
     if (!ledger) throw new Error('账本不存在')
     if (ledger.status === 'ARCHIVED') throw new Error('已归档账本不可记账')
     if (clean.type === 'DEBT') assertUniqueDebtOrderNo(db, clean.orderNo)
+    const reminderSource = clean.sourceType === ACCOUNT_PAYMENT_REMINDER_SOURCE
+      ? assertAccountPaymentReminderSource(db, clean)
+      : null
     claimDepositForDebtTransaction(db, clean)
+    const existingReminder = reminderSource
+      ? db.prepare(`
+          SELECT *
+          FROM debt_transactions
+          WHERE source_type = ? AND source_key = ?
+          LIMIT 1
+        `).get(ACCOUNT_PAYMENT_REMINDER_SOURCE, clean.sourceKey) as Record<string, unknown> | undefined
+      : undefined
+    if (existingReminder && String(existingReminder.deleted_at ?? '') === '') {
+      throw createConflictError('该资金流水的收款待办已被处理', 'ACCOUNT_PAYMENT_REMINDER_ALREADY_HANDLED')
+    }
+    if (existingReminder) {
+      db.prepare(`
+        UPDATE debt_transactions
+        SET ledger_id = ?, type = 'PAYMENT', amount_cents = ?, date = ?, order_no = NULL,
+            method = ?, deposit_order_no = ?, deposit_id = ?, remark = ?, deleted_at = ''
+        WHERE id = ?
+      `).run(
+        clean.ledgerId,
+        clean.amountCents,
+        clean.date,
+        clean.method,
+        clean.depositOrderNo,
+        clean.depositId,
+        clean.remark,
+        Number(existingReminder.id),
+      )
+      recomputeDebtLedger(db, Number(existingReminder.ledger_id))
+      if (Number(existingReminder.ledger_id) !== clean.ledgerId) recomputeDebtLedger(db, clean.ledgerId)
+      writeLog(db, `恢复欠款付款待办：ID ${Number(existingReminder.id)}`, 'other')
+      return rowToDebtTx(getDebtTransactionRow(db, Number(existingReminder.id)))
+    }
     const result = db.prepare(`
       INSERT INTO debt_transactions
         (ledger_id, type, amount_cents, date, order_no, method, deposit_order_no, deposit_id, remark, balance_cents, created_at)
@@ -3387,6 +3573,13 @@ export function createDebtTransaction(db: AppDatabase, data: DebtTransactionInpu
       clean.remark,
       nowLocal(),
     )
+    if (clean.sourceType) {
+      db.prepare(`
+        UPDATE debt_transactions
+        SET source_type = ?, source_key = ?
+        WHERE id = ?
+      `).run(clean.sourceType, clean.sourceKey, Number(result.lastInsertRowid))
+    }
     recomputeDebtLedger(db, clean.ledgerId)
     writeLog(db, `新增欠款流水：账本 ID ${clean.ledgerId}`, 'other')
     const row = getDebtTransactionRow(db, Number(result.lastInsertRowid))
@@ -3403,11 +3596,21 @@ export function updateDebtTransaction(db: AppDatabase, txId: number | string, da
     if (String(before.source_type ?? '') === ACCOUNT_ENTRY_DEBT_SOURCE) {
       throw new Error('该收款由资金流水自动同步，请在资金流水中修改')
     }
-    const clean = normalizeDebtTransactionInput(input)
+    const clean = normalizeDebtTransactionInput({
+      ...input,
+      sourceType: input.sourceType ?? before.source_type,
+      sourceKey: input.sourceKey ?? before.source_key,
+    })
     const ledger = db.prepare('SELECT id, status FROM debt_ledgers WHERE id = ?').get(clean.ledgerId) as { status: string } | undefined
     if (!ledger) throw new Error('账本不存在')
     if (ledger.status === 'ARCHIVED') throw new Error('已归档账本不可编辑')
     if (clean.type === 'DEBT') assertUniqueDebtOrderNo(db, clean.orderNo, id)
+    if (String(before.source_type ?? '') !== ACCOUNT_PAYMENT_REMINDER_SOURCE && clean.sourceType) {
+      throw createValidationError('普通账本流水不能伪造资金流水待办来源')
+    }
+    if (String(before.source_type ?? '') === ACCOUNT_PAYMENT_REMINDER_SOURCE) {
+      assertAccountPaymentReminderSource(db, clean, id)
+    }
     const previousDepositId = readPositiveInteger(before.deposit_id) ?? null
     if (previousDepositId !== clean.depositId) {
       if (previousDepositId) releaseDepositFromDebtTransaction(db, previousDepositId)
@@ -4477,6 +4680,14 @@ function normalizeDebtTransactionInput(data: DebtTransactionInput) {
   const expectedDepositVersion = depositId
     ? requirePositiveVersion(data.expectedDepositVersion, '定金版本')
     : null
+  const sourceType = readNullableString(data.sourceType)
+  const sourceKey = readNullableString(data.sourceKey)
+  if ((sourceType == null) !== (sourceKey == null)) {
+    throw createValidationError('账本流水来源信息必须完整')
+  }
+  if (sourceType && sourceType !== ACCOUNT_PAYMENT_REMINDER_SOURCE) {
+    throw createValidationError('账本流水来源类型无效')
+  }
   return {
     ledgerId,
     type,
@@ -4488,8 +4699,79 @@ function normalizeDebtTransactionInput(data: DebtTransactionInput) {
     depositOrderNo: type === 'PAYMENT' ? readNullableString(data.depositOrderNo) : null,
     depositId,
     expectedDepositVersion,
+    sourceType,
+    sourceKey,
     remark: String(data.remark ?? '').trim(),
   }
+}
+
+function preservedLegacySettlement(previous: Record<string, unknown>, row: NormalizedAccountEntry) {
+  const hasHistoricalSettlement = previous.order_amount_cents != null
+    || previous.settlement_deposit_id != null
+    || Number(previous.deposit_deduction_cents ?? 0) !== 0
+    || Number(previous.write_off_amount_cents ?? 0) !== 0
+  const rowHasSettlement = row.orderAmountCents > 0
+    || row.settlementDepositId != null
+    || row.depositDeductionCents !== 0
+    || row.writeOffAmountCents !== 0
+  if (!hasHistoricalSettlement || rowHasSettlement) {
+    return {
+      orderAmountCents: row.orderAmountCents,
+      settlementDepositId: row.settlementDepositId,
+      depositDeductionCents: row.depositDeductionCents,
+      writeOffAmountCents: row.writeOffAmountCents,
+    }
+  }
+  return {
+    orderAmountCents: Number(previous.order_amount_cents ?? 0),
+    settlementDepositId: Number(previous.settlement_deposit_id ?? 0) || null,
+    depositDeductionCents: Number(previous.deposit_deduction_cents ?? 0),
+    writeOffAmountCents: Number(previous.write_off_amount_cents ?? 0),
+  }
+}
+
+function assertAccountPaymentReminderSource(
+  db: AppDatabase,
+  transaction: ReturnType<typeof normalizeDebtTransactionInput>,
+  excludeTxId?: number,
+) {
+  if (transaction.sourceType !== ACCOUNT_PAYMENT_REMINDER_SOURCE || !transaction.sourceKey) {
+    throw createValidationError('付款待办来源信息无效')
+  }
+  if (transaction.type !== 'PAYMENT') {
+    throw createValidationError('付款待办只能补录收款')
+  }
+  const accountEntry = db.prepare(`
+    SELECT entry_type, debt_ledger_id, amount_cents
+    FROM account_entries
+    WHERE sync_key = ?
+    LIMIT 1
+  `).get(transaction.sourceKey) as { entry_type?: string, debt_ledger_id?: number, amount_cents?: number } | undefined
+  if (!accountEntry || String(accountEntry.entry_type ?? '') !== '欠款入账') {
+    throw createValidationError('对应的资金流水不存在或已不是欠款入账')
+  }
+  if (Number(accountEntry.debt_ledger_id ?? 0) !== transaction.ledgerId) {
+    throw createValidationError('付款待办对应的欠款地址已发生变化，请刷新后重试')
+  }
+  if (Number(accountEntry.amount_cents ?? 0) !== transaction.amountCents) {
+    throw createValidationError('付款金额必须与资金流水金额一致')
+  }
+  const params: unknown[] = [ACCOUNT_PAYMENT_REMINDER_SOURCE, transaction.sourceKey]
+  let sql = `
+    SELECT id
+    FROM debt_transactions
+    WHERE source_type = ? AND source_key = ?
+      AND COALESCE(deleted_at, '') = ''
+  `
+  if (excludeTxId) {
+    sql += ' AND id <> ?'
+    params.push(excludeTxId)
+  }
+  const existing = db.prepare(sql).get(...params) as { id?: number } | undefined
+  if (existing) {
+    throw createConflictError('该资金流水的收款待办已被处理', 'ACCOUNT_PAYMENT_REMINDER_ALREADY_HANDLED')
+  }
+  return accountEntry
 }
 
 function normalizeDepositRecordInput(data: DepositRecordInput) {
@@ -4633,20 +4915,16 @@ function normalizeAccountEntryInput(data: AccountEntryInput, date: string) {
   const depositDeductionCents = moneyToCents(data.depositDeduction)
   const writeOffAmountCents = moneyToCents(data.writeOffAmount)
   const entryType = normalizeAccountEntryType(data.entryType)
-  const supportsSettlement = entryType === '销售单' || entryType === '欠款入账'
   if (depositDeductionCents < 0 || writeOffAmountCents < 0) {
     throw createValidationError('抵扣和抹零金额不能为负数')
   }
-  if (!supportsSettlement && (
-    data.orderAmount != null
-    || data.settlementDepositId != null
+  if (
+    orderAmountCents > 0
+    || settlementDepositId > 0
     || depositDeductionCents !== 0
     || writeOffAmountCents !== 0
-  )) {
-    throw createValidationError('非销售单或欠款入账不能携带结算字段')
-  }
-  if (supportsSettlement && (settlementDepositId > 0) !== (depositDeductionCents > 0)) {
-    throw createValidationError('定金抵扣 ID 与抵扣金额必须同时填写')
+  ) {
+    throw createValidationError('资金流水已不支持结算，请在地址账本中操作付款和定金抵扣')
   }
   if (entryType !== '定金' && Number.isFinite(depositId) && depositId > 0) {
     throw createValidationError('非定金流水不能携带来源定金 ID')
@@ -4669,13 +4947,13 @@ function normalizeAccountEntryInput(data: AccountEntryInput, date: string) {
     paymentMethod: String(data.paymentMethod ?? '').trim(),
     depositId: entryType === '定金' && Number.isFinite(depositId) && depositId > 0 ? depositId : null,
     debtLedgerId: entryType === '欠款入账' && Number.isFinite(debtLedgerId) && debtLedgerId > 0 ? debtLedgerId : null,
-    orderAmount: supportsSettlement && orderAmountCents > 0 ? centsToMoney(orderAmountCents) : null,
-    orderAmountCents: supportsSettlement && orderAmountCents > 0 ? orderAmountCents : 0,
-    settlementDepositId: supportsSettlement && Number.isFinite(settlementDepositId) && settlementDepositId > 0 ? settlementDepositId : null,
-    depositDeduction: supportsSettlement && depositDeductionCents > 0 ? centsToMoney(depositDeductionCents) : 0,
-    depositDeductionCents: supportsSettlement && depositDeductionCents > 0 ? depositDeductionCents : 0,
-    writeOffAmount: supportsSettlement && writeOffAmountCents > 0 ? centsToMoney(writeOffAmountCents) : 0,
-    writeOffAmountCents: supportsSettlement && writeOffAmountCents > 0 ? writeOffAmountCents : 0,
+    orderAmount: null,
+    orderAmountCents: 0,
+    settlementDepositId: null,
+    depositDeduction: 0,
+    depositDeductionCents: 0,
+    writeOffAmount: 0,
+    writeOffAmountCents: 0,
     amount: cleanAmount,
     amountCents,
     remark: String(data.remark ?? '').trim(),

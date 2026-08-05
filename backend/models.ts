@@ -141,6 +141,21 @@ export interface LinkedDebtOrderRef {
   entryId: number
 }
 
+export interface AccountPaymentReminder {
+  action: 'CREATE_PAYMENT' | 'DELETE_PAYMENT'
+  accountEntryId?: number
+  transactionId?: number
+  syncKey: string
+  date: string
+  ledgerId: number
+  ledgerAddress: string
+  customer: string
+  amount: number
+  paymentMethod: string
+  remark: string
+  ledgerStatus: 'ACTIVE' | 'ARCHIVED'
+}
+
 export interface DepositRecordInput {
   date?: unknown
   orderNo?: unknown
@@ -248,5 +263,7 @@ export interface DebtTransactionInput {
   depositOrderNo?: unknown
   depositId?: unknown
   expectedDepositVersion?: unknown
+  sourceType?: unknown
+  sourceKey?: unknown
   remark?: unknown
 }

@@ -27,6 +27,10 @@ const {
   formatNumber,
   formatMoney,
 } = useAccountWorkspace()
+
+function handleDepositSearchChange() {
+  void loadDeposits()
+}
 </script>
 
 <template>
@@ -42,12 +46,8 @@ const {
           <SearchBox
             v-model="depositSearch"
             placeholder="搜索订单号 / 地址 / 联系人 / 电话"
-            @search="loadDeposits"
+            @update:model-value="handleDepositSearchChange"
           />
-          <button type="button" class="group-toggle-btn" @click="loadDeposits">
-            <i :class="depositLoading ? 'ti ti-loader-2 spin' : 'ti ti-refresh'"></i>
-            <span>查询</span>
-          </button>
           <div class="deposit-status-filter" aria-label="定金状态过滤">
             <button
               v-for="option in DEPOSIT_STATUS_FILTER_OPTIONS"

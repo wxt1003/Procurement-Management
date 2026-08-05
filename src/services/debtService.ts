@@ -1,7 +1,7 @@
 import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import type {
   Customer, Ledger, DebtTransaction,
-  CreateCustomerDto, CreateLedgerDto, CreateDebtTxDto, DebtSalesOrder,
+  CreateCustomerDto, CreateLedgerDto, CreateDebtTxDto, DebtSalesOrder, AccountPaymentReminder,
 } from '../types'
 
 export async function getCustomers(options: { includeInactive?: boolean } = {}): Promise<Customer[]> {
@@ -22,6 +22,10 @@ export async function getLedgersByCustomer(customerId: number): Promise<Ledger[]
 export async function getLedgerTransactions(ledgerId: number): Promise<DebtTransaction[]> {
   try { return await apiGet<DebtTransaction[]>(`/api/debt/ledgers/${ledgerId}/transactions`) }
   catch (e) { console.error('[debt:getLedgerTransactions] failed:', e); return [] }
+}
+
+export async function getAccountPaymentReminders(): Promise<AccountPaymentReminder[]> {
+  return apiGet<AccountPaymentReminder[]>('/api/debt/payment-reminders')
 }
 
 export async function createCustomer(dto: CreateCustomerDto): Promise<Customer> {
@@ -88,4 +92,3 @@ export function customerInitial(name: string, type?: 'COMPANY' | 'INDIVIDUAL' | 
 
   return type === 'INDIVIDUAL' ? raw.charAt(0) : raw.slice(0, 2)
 }
-

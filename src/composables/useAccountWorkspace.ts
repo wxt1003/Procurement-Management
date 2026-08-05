@@ -199,14 +199,14 @@ const recoveryDraftReasonText = computed(() => {
 })
 const visibleBalanceMethods = ref<string[]>([])
 const incompleteStatusText = computed(() =>
-  incompleteRowCount.value > 0 ? ` · 待补充 ${formatNumber(incompleteRowCount.value)} 条` : '',
+  incompleteRowCount.value > 0 ? ` · 待补充的记录 ${formatNumber(incompleteRowCount.value)} 条` : '',
 )
 const saveStatusText = computed(() => {
   if (loading.value) return '加载中...'
   if (saving.value) return `自动保存中...${incompleteStatusText.value}`
   if (hasSaveConflict.value) return `保存冲突，已保留本地修改${incompleteStatusText.value}`
   if (saveError.value) return `自动保存失败，已保留未保存修改${incompleteStatusText.value}`
-  if (hasPendingChanges.value) return `有未保存修改${incompleteStatusText.value}`
+  if (hasPendingChanges.value) return `正在编辑...${incompleteStatusText.value}`
   if (lastSavedAt.value) {
     const hh = String(lastSavedAt.value.getHours()).padStart(2, '0')
     const mm = String(lastSavedAt.value.getMinutes()).padStart(2, '0')
@@ -723,7 +723,7 @@ function clearLinkedOrderRemark(remark: string) {
 }
 
 function buildDebtEntrySubject(ledger: Ledger) {
-  return `${ledger.address} · ${formatSignedMoney(ledger.total)}`
+  return `${ledger.address} · ${formatSignedMoney(ledger.total)} · ${ledger.txCount} 条流水`
 }
 
 function applyDebtOrderSelection() {
@@ -732,8 +732,6 @@ function applyDebtOrderSelection() {
   const ledger = selectedDebtLedger.value
   row.subject = ledger ? buildDebtEntrySubject(ledger) : ''
   row.debtLedgerId = ledger?.id ?? null
-  const ledgerTotal = Number(ledger?.total || 0)
-  row.orderAmount = ledgerTotal > 0 ? ledgerTotal : null
   row.remark = clearLinkedOrderRemark(row.remark)
   debtOrderDialogVisible.value = false
   scheduleAutoSave()
@@ -851,12 +849,20 @@ async function openDepositDialog(row: EntryRow) {
 async function saveDepositDialog() {
   const row = depositTargetRow.value
   const form = depositForm.value
-  if (!form.orderNo.trim()) {
+  const orderNo = String(form.orderNo ?? '').trim()
+  const depositAmount = Number(form.depositAmount)
+  const address = String(form.address ?? '').trim()
+  const contactPhone = String(form.contactPhone ?? '').trim()
+  if (!orderNo) {
     toast.add({ severity: 'warn', summary: '订单号不能为空', life: 2200 })
     return
   }
-  if (Number(form.depositAmount || 0) <= 0) {
+  if (!Number.isFinite(depositAmount) || depositAmount <= 0) {
     toast.add({ severity: 'warn', summary: '定金金额必须大于 0', life: 2200 })
+    return
+  }
+  if (!address) {
+    toast.add({ severity: 'warn', summary: '地址不能为空', life: 2400 })
     return
   }
   if (!form.paymentMethod.trim()) {
@@ -871,8 +877,10 @@ async function saveDepositDialog() {
   try {
     const draft = {
       ...form,
-      orderNo: form.orderNo.trim(),
-      depositAmount: Number(form.depositAmount || 0),
+      orderNo,
+      depositAmount,
+      address,
+      contactPhone,
       expectedVersion: depositEditingVersion.value ?? undefined,
       statusChangeReason: form.statusChangeReason?.trim() || undefined,
     }
@@ -1282,7 +1290,6 @@ function handleDebtOrderDialogHide() {
 }
 
 function normalizeRow(row: EntryRow, date: string): AccountEntryDraft {
-  const supportsSettlement = isSettlementEntryType(row.entryType)
   return {
     id: typeof row.id === 'number' ? row.id : undefined,
     syncKey: row.syncKey,
@@ -1295,10 +1302,10 @@ function normalizeRow(row: EntryRow, date: string): AccountEntryDraft {
     paymentMethod: row.paymentMethod,
     depositId: row.entryType === '定金' ? rowDepositId(row) : null,
     debtLedgerId: row.entryType === '欠款入账' ? Number(row.debtLedgerId || 0) || null : null,
-    orderAmount: supportsSettlement ? Number(row.orderAmount || 0) || null : null,
-    settlementDepositId: supportsSettlement ? Number(row.settlementDepositId || 0) || null : null,
-    depositDeduction: supportsSettlement ? salesSettlementDeduction(row) : 0,
-    writeOffAmount: supportsSettlement ? salesSettlementWriteOff(row) : 0,
+    orderAmount: null,
+    settlementDepositId: null,
+    depositDeduction: 0,
+    writeOffAmount: 0,
     amount: Number(row.amount || 0),
     remark: row.remark,
     linkedDeposit: row.linkedDeposit ? cloneValue(row.linkedDeposit) : undefined,

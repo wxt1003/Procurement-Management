@@ -77,61 +77,27 @@ async function main() {
     assert.equal(conflictSnapshot.body.data?.revision, 1)
     assert.equal(conflictSnapshot.body.data?.rows?.length, 1)
 
-    const createdDeposit = await requestJson(`${server.baseUrl}/api/deposits`, {
-      method: 'POST',
-      headers: headersFor('m3-client-a'),
-      body: JSON.stringify({
-        date: '2026-08-02',
-        orderNo: 'M3-CONCURRENT-DEPOSIT',
-        depositAmount: 50,
-        paymentMethod: '微信',
-        status: 'PENDING_DEDUCTION',
-      }),
-    })
-    assert.equal(createdDeposit.status, 200)
-    const depositId = Number(createdDeposit.body.data?.id)
-    assert.ok(depositId > 0)
-
-    const settlementCommand = (date: string, syncKey: string, commandId: string) => ({
-      date,
+    const rejectedSettlement = await saveDay('m3-client-a', {
+      date: '2026-08-03',
       entries: [{
-        syncKey,
-        date,
+        syncKey: 'settlement-client-a',
+        date: '2026-08-03',
         direction: 'INCOME',
         entryType: '销售单',
-        subject: `XSCKD-${date.replace(/-/g, '')}-001`,
+        subject: 'XSCKD-20260803-001',
         paymentMethod: '微信',
         orderAmount: 100,
-        settlementDepositId: depositId,
+        settlementDepositId: 1,
         depositDeduction: 50,
-        writeOffAmount: 0,
         amount: 50,
         remark: '',
       }],
       expectedDayRevision: 0,
       expectedDatabaseGeneration: generation,
-      commandId,
+      commandId: 'settlement-client-a',
     })
-    const settlementDates = ['2026-08-03', '2026-08-04']
-    const competingDepositResults = await Promise.all([
-      saveDay('m3-client-a', settlementCommand(settlementDates[0], 'settlement-client-a', 'claim-deposit-client-a')),
-      saveDay('m3-client-b', settlementCommand(settlementDates[1], 'settlement-client-b', 'claim-deposit-client-b')),
-    ])
-    assert.deepEqual(competingDepositResults.map(result => result.status).sort(), [200, 409])
-    assert.equal(competingDepositResults.find(result => result.status === 409)?.body.error?.code, 'DEPOSIT_ALREADY_USED')
-
-    const depositAfterClaim = await requestJson(`${server.baseUrl}/api/deposits/${depositId}`, {
-      headers: headersFor('m3-observer'),
-    })
-    assert.equal(depositAfterClaim.body.data?.status, 'DEDUCTED')
-    const settlementSnapshots = await Promise.all(settlementDates.map(date => requestJson(
-      `${server!.baseUrl}/api/account-entries?date=${date}&snapshot=1`,
-      { headers: headersFor('m3-observer') },
-    )))
-    assert.equal(settlementSnapshots.reduce(
-      (sum, result) => sum + Number(result.body.data?.rows?.length ?? 0),
-      0,
-    ), 1)
+    assert.equal(rejectedSettlement.status, 422)
+    assert.equal(rejectedSettlement.body.error?.code, 'VALIDATION_ERROR')
 
     await server.close()
     server = null
@@ -147,15 +113,13 @@ async function main() {
       const commandEvents = persisted.prepare(`
         SELECT command_id, outcome, error_code
         FROM api_request_events
-        WHERE command_id IN (
-          'concurrent-day-client-a', 'concurrent-day-client-b',
-          'claim-deposit-client-a', 'claim-deposit-client-b'
-        )
+        WHERE command_id IN ('concurrent-day-client-a', 'concurrent-day-client-b', 'settlement-client-a')
       `).all() as Array<{ command_id: string, outcome: string, error_code: string }>
-      assert.equal(commandEvents.filter(row => row.outcome === 'SUCCESS').length, 2)
-      assert.equal(commandEvents.filter(row => row.outcome === 'CONFLICT').length, 2)
+      assert.equal(commandEvents.filter(row => row.outcome === 'SUCCESS').length, 1)
+      assert.equal(commandEvents.filter(row => row.outcome === 'CONFLICT').length, 1)
+      assert.equal(commandEvents.filter(row => row.outcome === 'VALIDATION_ERROR').length, 1)
       assert.ok(commandEvents.some(row => row.error_code === 'EDIT_CONFLICT'))
-      assert.ok(commandEvents.some(row => row.error_code === 'DEPOSIT_ALREADY_USED'))
+      assert.ok(commandEvents.some(row => row.error_code === 'VALIDATION_ERROR'))
     } finally {
       persisted.close()
     }

@@ -3514,6 +3514,7 @@
   flex: 1 1 auto;
 }
 
+/* Legacy settlement UI retained for compatibility; AccountWorkspace no longer mounts it. */
 .sales-settlement-chip {
   height: 24px;
   max-width: 82px;

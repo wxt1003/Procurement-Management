@@ -301,11 +301,10 @@ async function main() {
         SELECT COUNT(*) AS count FROM command_receipts WHERE command_id = 'm4-row-rollback'
       `).get() as { count: number }).count, 0)
       const debtSource = persisted.prepare(`
-        SELECT amount_cents, deleted_at FROM debt_transactions
-        WHERE source_type = 'ACCOUNT_ENTRY' AND source_key = 'row-debt-payment'
-      `).get() as { amount_cents: number, deleted_at: string }
-      assert.equal(debtSource.amount_cents, 3500)
-      assert.notEqual(debtSource.deleted_at, '')
+        SELECT COUNT(*) AS count FROM debt_transactions
+        WHERE source_key = 'row-debt-payment'
+      `).get() as { count: number }
+      assert.equal(debtSource.count, 0)
       const receiptTypes = persisted.prepare(`
         SELECT DISTINCT command_type FROM command_receipts
         WHERE command_type IN ('PATCH_ACCOUNT_ENTRY', 'DELETE_ACCOUNT_ENTRY', 'REORDER_ACCOUNT_ENTRIES')

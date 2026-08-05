@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20260725
+export const CURRENT_SCHEMA_VERSION = 20260805
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 

@@ -72,6 +72,7 @@ function moneyText(value: number) {
   transition: box-shadow .2s ease, transform .2s ease;
   color: #64748b;
   font-family: var(--font-sans);
+  text-align: left;
 }
 .kpi-item:hover { transform: translateY(-1px); box-shadow: 0 8px 18px rgba(15, 23, 42, .08); }
 .kpi-item i { align-self: flex-end; margin-top: -28px; color: #cbd5e1; font-size: 24px; opacity: .6; }
