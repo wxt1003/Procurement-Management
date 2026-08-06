@@ -15,6 +15,7 @@ import {
   getDepositRecord,
   openAppDatabase,
   saveAccountEntriesForDate,
+  updateDebtTransaction,
   updateDepositRecord,
   type AppDatabase,
 } from './db'
@@ -321,12 +322,46 @@ try {
   assert.equal(debtPayment.depositId, debtDeposit.id)
   assert.equal(getDepositRecord(db, debtDeposit.id).status, 'DEDUCTED')
   expectBusinessError(
+    () => updateDebtTransaction(db!, debtPayment.id, {
+      ledgerId,
+      type: 'PAYMENT',
+      amount: 40,
+      date: '2026-07-22',
+      method: '微信',
+      depositOrderNo: debtDeposit.orderNo,
+      depositId: debtDeposit.id,
+      expectedDepositVersion: getDepositRecord(db!, debtDeposit.id).version,
+    }),
+    422,
+    'VALIDATION_ERROR',
+  )
+  expectBusinessError(
     () => saveDay('2026-07-22', [{ ...settlementEntry, date: '2026-07-22', syncKey: 'cross-module-claim', settlementDepositId: debtDeposit.id, depositDeduction: 40 }], 0, 'cross-module-claim'),
     422,
     'VALIDATION_ERROR',
   )
-  deleteDebtTransaction(db, ledgerId, debtPayment.id)
+  const replacementDeposit = createDepositRecord(db, {
+    date: '2026-07-22',
+    orderNo: 'DEBT-DEPOSIT-002',
+    depositAmount: 50,
+    paymentMethod: '现金',
+    status: 'PENDING_DEDUCTION',
+  })
+  const replacedPayment = updateDebtTransaction(db, debtPayment.id, {
+    ledgerId,
+    type: 'PAYMENT',
+    amount: 50,
+    date: '2026-07-22',
+    method: '现金',
+    depositOrderNo: replacementDeposit.orderNo,
+    depositId: replacementDeposit.id,
+    expectedDepositVersion: replacementDeposit.version,
+  })
+  assert.equal(replacedPayment.depositId, replacementDeposit.id)
   assert.equal(getDepositRecord(db, debtDeposit.id).status, 'PENDING_DEDUCTION')
+  assert.equal(getDepositRecord(db, replacementDeposit.id).status, 'DEDUCTED')
+  deleteDebtTransaction(db, ledgerId, debtPayment.id)
+  assert.equal(getDepositRecord(db, replacementDeposit.id).status, 'PENDING_DEDUCTION')
 
   const moveDate = '2026-07-23'
   const moveResult = saveDay(moveDate, [linkedDepositEntry(moveDate, 'move-source')], 0, 'create-movable-source')

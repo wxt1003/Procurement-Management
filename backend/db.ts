@@ -3612,6 +3612,15 @@ export function updateDebtTransaction(db: AppDatabase, txId: number | string, da
       assertAccountPaymentReminderSource(db, clean, id)
     }
     const previousDepositId = readPositiveInteger(before.deposit_id) ?? null
+    if (previousDepositId && !clean.depositId) {
+      throw createValidationError('定金抵扣流水只能更换定金，不能取消定金抵扣')
+    }
+    if (previousDepositId === clean.depositId && previousDepositId) {
+      const previousMethod = before.method == null ? null : String(before.method)
+      if (Number(before.amount_cents) !== clean.amountCents || previousMethod !== clean.method) {
+        throw createValidationError('定金抵扣流水的支付方式和金额不可修改')
+      }
+    }
     if (previousDepositId !== clean.depositId) {
       if (previousDepositId) releaseDepositFromDebtTransaction(db, previousDepositId)
       claimDepositForDebtTransaction(db, clean)

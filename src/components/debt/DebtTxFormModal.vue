@@ -63,6 +63,11 @@ const form = reactive<FormState>({
 // Internal tab state - initialized from prop, but user can switch freely
 const currentMode = ref<DebtTxType>(props.mode)
 const isReminderEdit = computed(() => props.editingTx?.sourceType === 'ACCOUNT_PAYMENT_REMINDER')
+const isDepositDeduction = computed(() => Boolean(
+  props.editingTx
+  && props.editingTx.type === 'PAYMENT'
+  && (props.editingTx.depositId || props.editingTx.depositOrderNo),
+))
 const amountInput = ref<any>(null)
 const orderSeqInput = ref<any>(null)
 const remarkInput = ref<any>(null)
@@ -265,6 +270,7 @@ function selectExpenseCategory(category: string) {
 }
 
 function selectPaymentMethod(method: string) {
+  if (isDepositDeduction.value) return
   form.method = method
 }
 
@@ -432,15 +438,15 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
             <div class="amount-action-row">
               <InputNumber ref="amountInput" v-model="form.amount" :min="currentMode === 'PAYMENT' ? 0 : undefined" :max-fraction-digits="2" placeholder="0.00"
                            mode="currency" currency="CNY" locale="zh-CN" :show-buttons="false" class="full"
-                           :disabled="isReminderEdit"
+                           :disabled="isReminderEdit || isDepositDeduction"
                            :class="currentMode === 'DEBT' ? 'amt-debt' : 'amt-paid'"
                            :pt="{ pcInputText: { root: { autofocus: true } } }"
                            @keydown.enter.prevent="focusNextTxInput('amount')" />
               <Button
-                v-if="currentMode === 'PAYMENT' && !editingTx"
+                v-if="currentMode === 'PAYMENT' && (!editingTx || isDepositDeduction)"
                 type="button"
                 icon="ti ti-coins"
-                label="定金"
+                :label="isDepositDeduction ? '更换定金' : '定金'"
                 severity="secondary"
                 outlined
                 class="deposit-pick-btn"
@@ -513,6 +519,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                     role="radio"
                     :aria-checked="form.method === m"
                     :tabindex="form.method === m ? 0 : -1"
+                    :disabled="isDepositDeduction"
                     @keydown="onOptionRadioKeydown($event, paymentMethods, m, selectPaymentMethod, '.payment-method-card')"
                     @click="selectPaymentMethod(m)">{{ m }}</button>
             <span v-if="!paymentMethods.length" class="method-empty">未配置付款方式，请前往系统设置添加</span>
@@ -1120,6 +1127,11 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .method-card:hover {
   border-color: #94a3b8;
   background: #f8fafc;
+}
+
+.method-card:disabled {
+  cursor: not-allowed;
+  opacity: .72;
 }
 
 .method-card.active {
