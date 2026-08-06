@@ -963,6 +963,13 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   font-weight: 800;
 }
 
+:deep(.amt-paid .p-inputnumber-input:disabled) {
+  background: #fff !important;
+  color: #047857 !important;
+  opacity: 1;
+  -webkit-text-fill-color: #047857;
+}
+
 .order-builder {
   display: flex;
   flex-direction: column;
