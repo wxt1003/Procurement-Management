@@ -9,7 +9,6 @@ import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import Textarea from 'primevue/textarea'
 import DatePicker from 'primevue/datepicker'
-import SelectButton from 'primevue/selectbutton'
 import Button from 'primevue/button'
 import { avatarColor, customerInitial } from '../../services/debtService'
 import { getPaymentMethods } from '../../services/settingsService'
@@ -78,10 +77,7 @@ const paymentMethods = ref<string[]>([])
 const expenseCategories = ref(['运费', '搬运费', '加工费', '其他杂费'])
 const addingExpenseCategory = ref(false)
 const newExpenseCategory = ref('')
-const DEBT_TYPE_OPTIONS = [
-  { label: '销售单', value: 'order' as const },
-  { label: '费用',   value: 'expense' as const },
-]
+// Debt type is toggled via the side-button on the amount input
 
 const orderPrefix = computed(() => (Number(form.amount) || 0) < 0 ? 'XSTHD' : 'XSCKD')
 const orderSeqRaw = computed(() => form.orderSeq.trim())
@@ -303,25 +299,7 @@ const previewBalance = computed(() => {
   return currentMode.value === 'DEBT' ? editingBase + amt : editingBase - amt
 })
 
-const previewNetDelta = computed(() => {
-  if (!props.ledger) return 0
-  return previewBalance.value - props.ledger.total
-})
 
-const previewNetDeltaText = computed(() => {
-  const delta = previewNetDelta.value
-  if (delta === 0) return '¥0'
-  const sign = delta < 0 ? '-' : '+'
-  return `${sign}¥${Math.abs(delta).toLocaleString()}`
-})
-
-const previewNetDeltaClass = computed(() => {
-  if (previewNetDelta.value > 0) return 'delta-debt'
-  if (previewNetDelta.value < 0) return 'delta-paid'
-  return 'delta-neutral'
-})
-
-const previewDeltaText = previewNetDeltaText
 
 const canSave = computed(() => {
   if (!props.ledger) return false
@@ -368,1063 +346,1026 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 <template>
   <Dialog :visible="visible" @update:visible="onUpdateVisible" modal
           :style="{ width: '570px', maxWidth: 'calc(100vw - 32px)' }" :draggable="false" :dismissable-mask="true"
-          class="tx-dialog" :pt="{ header: { class: 'tx-dlg-header' }, content: { class: 'tx-dlg-content' }, footer: { class: 'tx-dlg-footer' } }">
+          class="tx-dialog"
+          :pt="{
+            header: { class: 'dtx-hd' },
+            content: { class: 'dtx-ct' },
+            footer: { class: 'dtx-ft' },
+          }">
+
+    <!-- ── Header ── -->
     <template #header>
-      <div class="tx-header">
-        <div class="tx-header-icon" :class="currentMode === 'DEBT' ? 'icon-debt' : 'icon-paid'">
-          <i :class="currentMode === 'DEBT' ? 'ti ti-receipt' : 'ti ti-cash'"></i>
-        </div>
-        <div class="tx-header-text">
-          <div class="tx-header-title">流水管理</div>
-          <div class="tx-header-sub">
+      <div class="dtx-header">
+        <div class="dtx-header-text">
+          <h2 class="dtx-title">流水管理</h2>
+          <p class="dtx-subtitle">
             {{ editingTx ? '编辑当前流水记录' : (currentMode === 'DEBT' ? '为该账本登记一笔欠款' : '为该账本登记一笔收款') }}
-          </div>
+          </p>
         </div>
       </div>
     </template>
 
-    <div class="tx-panel">
-      <div class="tx-tabs" role="tablist" aria-label="流水类型">
-        <button type="button" class="tx-tab" data-mode="DEBT" role="tab"
-                :aria-selected="currentMode === 'DEBT'"
-                :tabindex="currentMode === 'DEBT' ? 0 : -1"
-                :class="{ active: currentMode === 'DEBT', 'tab-debt': currentMode === 'DEBT' }"
-                :disabled="isReminderEdit"
-                @keydown="onModeTabKeydown"
-                @click="switchMode('DEBT')">
-          <i class="ti ti-arrow-down-right"></i>
-          <span>记欠款</span>
-        </button>
-        <button type="button" class="tx-tab" data-mode="PAYMENT" role="tab"
-                :aria-selected="currentMode === 'PAYMENT'"
-                :tabindex="currentMode === 'PAYMENT' ? 0 : -1"
-                :class="{ active: currentMode === 'PAYMENT', 'tab-paid': currentMode === 'PAYMENT' }"
-                @keydown="onModeTabKeydown"
-                @click="switchMode('PAYMENT')">
-          <i class="ti ti-arrow-up-left"></i>
-          <span>记收款</span>
-        </button>
-        <div class="tx-tab-indicator" :class="currentMode === 'DEBT' ? 'pos-left' : 'pos-right'"></div>
-      </div>
-
-      <div v-if="ledger" class="ctx">
-        <div class="ctx-avatar" :style="{ background: avatarColor(ledger.customerId) }">{{ customerInitial(ledger.customer, ledger.type) }}</div>
-        <div class="ctx-meta">
-          <div class="ctx-addr">{{ ledger.address }}</div>
-          <div class="ctx-cust">{{ ledger.customer }}</div>
+    <!-- ── Context Info Bar ── -->
+    <div v-if="ledger" class="dtx-ctx">
+      <div class="dtx-ctx-grid">
+        <div class="dtx-ctx-left">
+          <div class="dtx-ctx-avatar" :style="{ background: avatarColor(ledger.customerId) }">
+            {{ customerInitial(ledger.customer, ledger.type) }}
+          </div>
+          <div class="dtx-ctx-meta">
+            <span class="dtx-ctx-cap">客户</span>
+            <span class="dtx-ctx-name">{{ ledger.customer }}</span>
+          </div>
         </div>
-        <div class="ctx-total">
-          <div class="ctx-total-label">{{ ledger.total < 0 ? '客户结余' : '当前待收' }}</div>
-          <div class="ctx-total-value" :class="ledger.total < 0 ? 'num-credit' : (ledger.total === 0 ? 'num-clear' : '')">
+        <div class="dtx-ctx-right">
+          <span class="dtx-ctx-cap">{{ ledger.total < 0 ? '客户结余' : '当前待收' }}</span>
+          <span class="dtx-ctx-debt" :class="ledger.total < 0 ? 'clr-credit' : (ledger.total === 0 ? 'clr-clear' : '')">
             ¥{{ Math.abs(ledger.total).toLocaleString() }}
+          </span>
+          <!-- Live calculation preview -->
+          <div v-if="(form.amount ?? 0)" class="dtx-calc">
+            <div class="dtx-calc-row">
+              <span class="dtx-calc-sign" :class="currentMode === 'DEBT' ? 'sign-debt' : 'sign-paid'">
+                {{ currentMode === 'DEBT' ? '+' : '−' }}
+              </span>
+              <span>¥{{ Math.abs(Number(form.amount) || 0).toLocaleString() }}</span>
+            </div>
+            <div class="dtx-calc-result">
+              <span class="dtx-calc-lbl">变动后:</span>
+              <span class="dtx-calc-val" :class="previewBalance > 0 ? '' : (previewBalance < 0 ? 'clr-credit' : 'clr-clear')">
+                {{ previewBalance < 0 ? '-' : '' }}¥{{ Math.abs(previewBalance).toLocaleString() }}
+              </span>
+            </div>
           </div>
         </div>
       </div>
-
-      <div class="tx-form">
-        <div v-if="currentMode === 'DEBT'" class="field">
-          <label class="lbl">单据类型</label>
-          <SelectButton v-model="form.debtType" :options="DEBT_TYPE_OPTIONS" option-label="label" option-value="value"
-                        size="small" :allow-empty="false" />
-        </div>
-
-        <div class="form-row first-row">
-          <div class="field">
-            <label class="lbl">记账日期 <span class="req">*</span></label>
-            <DatePicker v-model="form.date" date-format="yy-mm-dd" class="tx-date-picker" show-icon />
-          </div>
-          <div class="field">
-            <label class="lbl">{{ currentMode === 'DEBT' ? '单据金额' : '收款金额' }} <span class="req">*</span></label>
-            <div class="amount-action-row">
-              <InputNumber ref="amountInput" v-model="form.amount" :min="currentMode === 'PAYMENT' ? 0 : undefined" :max-fraction-digits="2" placeholder="0.00"
-                           mode="currency" currency="CNY" locale="zh-CN" :show-buttons="false" class="full"
-                           :disabled="isReminderEdit || isDepositDeduction"
-                           :class="currentMode === 'DEBT' ? 'amt-debt' : 'amt-paid'"
-                           :pt="{ pcInputText: { root: { autofocus: true } } }"
-                           @keydown.enter.prevent="focusNextTxInput('amount')" />
-              <Button
-                v-if="currentMode === 'PAYMENT' && (!editingTx || isDepositDeduction)"
-                type="button"
-                icon="ti ti-coins"
-                :label="isDepositDeduction ? '更换定金' : '定金'"
-                severity="secondary"
-                outlined
-                class="deposit-pick-btn"
-                @click="emit('openDepositPicker')"
-              />
-            </div>
-          </div>
-        </div>
-
-        <div v-if="currentMode === 'DEBT' && form.debtType === 'order'" class="field">
-          <label class="lbl">销售单号<span class="req">*</span></label>
-          <div class="order-builder">
-            <div class="order-number-row">
-              <span class="order-prefix" :class="orderPrefix === 'XSTHD' ? 'return' : 'out'">{{ orderPrefix }}</span>
-              <DatePicker v-model="form.orderDate" date-format="yy-mm-dd" class="order-date-picker" show-icon />
-              <span class="order-seq-wrap" :class="{ 'is-locked': orderDateLocked }">
-                <InputText ref="orderSeqInput" v-model="form.orderSeq" placeholder="单号(自动补全)" class="order-seq" :class="{ 'p-invalid': orderSeqInvalid }"
-                           @keydown.enter.prevent="focusNextTxInput('orderSeq')" />
-                <button
-                  type="button"
-                  class="order-date-lock-btn"
-                  :class="{ 'is-locked': orderDateLocked }"
-                  :aria-pressed="orderDateLocked"
-                  :aria-label="orderDateLocked ? '取消锁定销售单日期' : '锁定销售单日期'"
-                  @click="toggleOrderDateLock"
-                >
-                  <i :class="orderDateLocked ? 'ti ti-lock' : 'ti ti-lock-open'"></i>
-                </button>
-              </span>
-            </div>
-            <div class="order-preview">完整单号预览：{{ generatedOrderNo }}</div>
-            <small v-if="orderSeqInvalid" class="order-error">
-              <i class="ti ti-alert-triangle"></i>销售单号数字最多 4 位
-            </small>
-          </div>
-        </div>
-
-        <div v-if="currentMode === 'DEBT' && form.debtType === 'expense'" class="field">
-          <label class="lbl">费用类目 <span class="req">*</span></label>
-          <div class="expense-tags method-grid" role="radiogroup" aria-label="费用类目">
-            <button v-for="c in expenseCategories" :key="c" type="button"
-                    :class="['expense-tag', 'method-card', { active: form.expenseCategory === c }]"
-                    role="radio"
-                    :aria-checked="form.expenseCategory === c"
-                    :tabindex="form.expenseCategory === c ? 0 : -1"
-                    @keydown="onOptionRadioKeydown($event, expenseCategories, c, selectExpenseCategory, '.expense-tag.method-card')"
-                    @click="selectExpenseCategory(c)">
-              <span>{{ c }}</span>
-              <i class="ti ti-x expense-tag-remove" role="button" tabindex="-1" :aria-label="`删除类目 ${c}`" @click.stop="removeExpenseCategory(c)"></i>
-            </button>
-            <span v-if="addingExpenseCategory" class="expense-add-inline">
-              <InputText v-model="newExpenseCategory" placeholder="新类目" size="small"
-                         @keydown.enter.prevent="saveExpenseCategory"
-                         @keydown.esc.prevent="addingExpenseCategory = false" />
-              <button type="button" class="expense-mini-btn" @click="saveExpenseCategory">
-                <i class="ti ti-check"></i>
-              </button>
-            </span>
-            <button v-else type="button" class="expense-add-btn method-card" @click="startAddExpenseCategory">
-              <i class="ti ti-plus"></i>新增
-            </button>
-          </div>
-        </div>
-
-        <div v-if="currentMode === 'PAYMENT'" class="field">
-          <label class="lbl">收款方式 <span class="req">*</span></label>
-          <div class="method-grid" role="radiogroup" aria-label="收款方式">
-            <button v-for="m in paymentMethods" :key="m" type="button"
-                    :class="['method-card', 'payment-method-card', { active: form.method === m }]"
-                    role="radio"
-                    :aria-checked="form.method === m"
-                    :tabindex="form.method === m ? 0 : -1"
-                    :disabled="isDepositDeduction"
-                    @keydown="onOptionRadioKeydown($event, paymentMethods, m, selectPaymentMethod, '.payment-method-card')"
-                    @click="selectPaymentMethod(m)">{{ m }}</button>
-            <span v-if="!paymentMethods.length" class="method-empty">未配置付款方式，请前往系统设置添加</span>
-          </div>
-        </div>
-
-        <div class="field">
-          <label class="lbl">备注 <span class="lbl-hint">(选填)</span></label>
-          <Textarea ref="remarkInput" v-model="form.remark" placeholder="经手人 / 货品概要..." rows="2" auto-resize class="full"
-                    @keydown.enter.prevent="focusNextTxInput('remark')" />
-        </div>
-
-        <div v-if="ledger" class="preview" :class="currentMode === 'DEBT' ? 'pv-debt' : 'pv-paid'">
-          <div class="preview-flow">
-            <div class="preview-step">
-              <div class="preview-step-label">当前</div>
-              <div class="preview-step-value" :class="ledger.total < 0 ? 'num-credit' : ''">
-                {{ ledger.total < 0 ? '结余 ¥' + Math.abs(ledger.total).toLocaleString() : '¥' + ledger.total.toLocaleString() }}
-              </div>
-            </div>
-            <div class="preview-delta-wrap">
-              <span class="preview-delta" :class="previewNetDeltaClass">
-                {{ previewDeltaText }}
-              </span>
-              <i class="ti ti-arrow-right preview-arrow"></i>
-            </div>
-            <div class="preview-step align-right">
-              <div class="preview-step-label">变动后</div>
-              <div class="preview-step-value"
-                   :class="previewBalance > 0 ? 'num-debt' : (previewBalance < 0 ? 'num-credit' : 'num-clear')">
-                {{ previewBalance < 0 ? '结余 ¥' + Math.abs(previewBalance).toLocaleString() : '¥' + previewBalance.toLocaleString() }}
-              </div>
-            </div>
-          </div>
-          <div v-if="!(form.amount ?? 0)" class="preview-tip tip-muted">
-            <i class="ti ti-info-circle"></i>输入金额后将自动计算变动后的账本余额
-          </div>
-          <div v-else-if="currentMode === 'PAYMENT' && previewBalance === 0" class="preview-tip tip-clear">
-            <i class="ti ti-circle-check"></i>此次收款将清零账本
-          </div>
-          <div v-else-if="currentMode === 'PAYMENT' && previewBalance < 0" class="preview-tip tip-credit">
-            <i class="ti ti-info-circle"></i>本次收款超出待收，将形成 ¥{{ Math.abs(previewBalance).toLocaleString() }} 客户结余，可抵扣后续欠款
-          </div>
-          <div v-else class="preview-tip tip-muted">
-            <i class="ti ti-calculator"></i>保存后账本余额将按上方金额更新
-          </div>
+      <div class="dtx-ctx-addr">
+        <i class="ti ti-map-pin"></i>
+        <div>
+          <span class="dtx-ctx-cap">地址</span>
+          <span class="dtx-ctx-addr-val">{{ ledger.address }}</span>
         </div>
       </div>
     </div>
 
+    <!-- ── Form Body ── -->
+    <div class="dtx-body">
+
+      <!-- Segmented Tab Control -->
+      <div class="dtx-seg-wrap">
+        <div class="dtx-seg" role="tablist" aria-label="流水类型">
+          <button type="button" class="tx-tab dtx-seg-btn" data-mode="DEBT" role="tab"
+                  :aria-selected="currentMode === 'DEBT'"
+                  :tabindex="currentMode === 'DEBT' ? 0 : -1"
+                  :class="{ active: currentMode === 'DEBT' }"
+                  :disabled="isReminderEdit"
+                  @keydown="onModeTabKeydown"
+                  @click="switchMode('DEBT')">
+            记欠款
+          </button>
+          <button type="button" class="tx-tab dtx-seg-btn" data-mode="PAYMENT" role="tab"
+                  :aria-selected="currentMode === 'PAYMENT'"
+                  :tabindex="currentMode === 'PAYMENT' ? 0 : -1"
+                  :class="{ active: currentMode === 'PAYMENT' }"
+                  @keydown="onModeTabKeydown"
+                  @click="switchMode('PAYMENT')">
+            记收款
+          </button>
+        </div>
+      </div>
+
+      <!-- Amount Input (Big) -->
+      <div class="dtx-field">
+        <label class="dtx-lbl">金额</label>
+        <div class="dtx-amount-wrap">
+          <span class="dtx-amount-yen">¥</span>
+          <InputNumber ref="amountInput" v-model="form.amount"
+                       :min="currentMode === 'PAYMENT' ? 0 : undefined" :max-fraction-digits="2"
+                       placeholder="输入金额" mode="decimal" :use-grouping="false"
+                       :show-buttons="false" class="dtx-amount-num"
+                       :disabled="isReminderEdit || isDepositDeduction"
+                       :pt="{ pcInputText: { root: { autofocus: true } } }"
+                       @keydown.enter.prevent="focusNextTxInput('amount')" />
+          <button v-if="currentMode === 'DEBT'" type="button" class="dtx-type-toggle"
+                  @click="form.debtType = form.debtType === 'order' ? 'expense' : 'order'">
+            <i class="ti ti-switch-horizontal"></i>
+            <span>{{ form.debtType === 'order' ? '费用' : '单据号' }}</span>
+          </button>
+          <Button v-if="currentMode === 'PAYMENT' && (!editingTx || isDepositDeduction)"
+                  type="button" icon="ti ti-coins"
+                  :label="isDepositDeduction ? '更换定金' : '定金'"
+                  severity="secondary" outlined class="dtx-deposit-btn"
+                  @click="emit('openDepositPicker')" />
+        </div>
+      </div>
+
+      <!-- Record Date (always shown) -->
+      <div class="dtx-field">
+        <label class="dtx-lbl">记账日期 <span class="dtx-req">*</span></label>
+        <DatePicker v-model="form.date" date-format="yy-mm-dd" class="dtx-date-full" show-icon />
+      </div>
+
+      <!-- Order Builder (DEBT + order) -->
+      <div v-if="currentMode === 'DEBT' && form.debtType === 'order'" class="dtx-field">
+        <label class="dtx-lbl">销售单号 <span class="dtx-req">*</span></label>
+        <div class="dtx-order-builder">
+          <div class="dtx-order-row">
+            <span class="dtx-order-prefix" :class="orderPrefix === 'XSTHD' ? 'pfx-return' : 'pfx-out'">{{ orderPrefix }}</span>
+            <DatePicker v-model="form.orderDate" date-format="yy-mm-dd" class="dtx-order-date" show-icon />
+            <span class="dtx-order-seq-wrap" :class="{ locked: orderDateLocked }">
+              <InputText ref="orderSeqInput" v-model="form.orderSeq" placeholder="单号(自动补全)"
+                         class="dtx-order-seq" :class="{ 'p-invalid': orderSeqInvalid }"
+                         @keydown.enter.prevent="focusNextTxInput('orderSeq')" />
+              <button type="button" class="dtx-lock-btn" :class="{ locked: orderDateLocked }"
+                      :aria-pressed="orderDateLocked"
+                      :aria-label="orderDateLocked ? '取消锁定销售单日期' : '锁定销售单日期'"
+                      @click="toggleOrderDateLock">
+                <i :class="orderDateLocked ? 'ti ti-lock' : 'ti ti-lock-open'"></i>
+              </button>
+            </span>
+          </div>
+          <div class="dtx-order-preview">完整单号预览：{{ generatedOrderNo }}</div>
+          <small v-if="orderSeqInvalid" class="dtx-order-error">
+            <i class="ti ti-alert-triangle"></i>销售单号数字最多 4 位
+          </small>
+        </div>
+      </div>
+
+      <!-- Expense Categories (DEBT + expense) -->
+      <div v-if="currentMode === 'DEBT' && form.debtType === 'expense'" class="dtx-field">
+        <label class="dtx-lbl">费用类目 <span class="dtx-req">*</span></label>
+        <div class="dtx-pill-grid" role="radiogroup" aria-label="费用类目">
+          <button v-for="c in expenseCategories" :key="c" type="button"
+                  :class="['dtx-pill', 'expense-pill', { active: form.expenseCategory === c }]"
+                  role="radio" :aria-checked="form.expenseCategory === c"
+                  :tabindex="form.expenseCategory === c ? 0 : -1"
+                  @keydown="onOptionRadioKeydown($event, expenseCategories, c, selectExpenseCategory, '.expense-pill')"
+                  @click="selectExpenseCategory(c)">
+            <span>{{ c }}</span>
+            <i class="ti ti-x dtx-pill-remove" role="button" tabindex="-1"
+               :aria-label="`删除类目 ${c}`" @click.stop="removeExpenseCategory(c)"></i>
+          </button>
+          <span v-if="addingExpenseCategory" class="dtx-add-inline">
+            <InputText v-model="newExpenseCategory" placeholder="新类目" size="small"
+                       @keydown.enter.prevent="saveExpenseCategory"
+                       @keydown.esc.prevent="addingExpenseCategory = false" />
+            <button type="button" class="dtx-add-confirm" @click="saveExpenseCategory">
+              <i class="ti ti-check"></i>
+            </button>
+          </span>
+          <button v-else type="button" class="dtx-pill dtx-pill-add" @click="startAddExpenseCategory">
+            <i class="ti ti-plus"></i>新增
+          </button>
+        </div>
+      </div>
+
+      <!-- Payment Methods (PAYMENT) -->
+      <div v-if="currentMode === 'PAYMENT'" class="dtx-field">
+        <label class="dtx-lbl">收款方式 <span class="dtx-req">*</span></label>
+        <div class="dtx-pill-grid" role="radiogroup" aria-label="收款方式">
+          <button v-for="m in paymentMethods" :key="m" type="button"
+                  :class="['dtx-pill', 'payment-pill', { active: form.method === m }]"
+                  role="radio" :aria-checked="form.method === m"
+                  :tabindex="form.method === m ? 0 : -1"
+                  :disabled="isDepositDeduction"
+                  @keydown="onOptionRadioKeydown($event, paymentMethods, m, selectPaymentMethod, '.payment-pill')"
+                  @click="selectPaymentMethod(m)">{{ m }}</button>
+          <span v-if="!paymentMethods.length" class="dtx-pill-empty">未配置付款方式，请前往系统设置添加</span>
+        </div>
+      </div>
+
+      <!-- Remarks -->
+      <div class="dtx-field">
+        <label class="dtx-lbl">备注 <span class="dtx-lbl-hint">(选填)</span></label>
+        <Textarea ref="remarkInput" v-model="form.remark" placeholder="经手人 / 货品概要..." rows="2"
+                  auto-resize class="dtx-full"
+                  @keydown.enter.prevent="focusNextTxInput('remark')" />
+      </div>
+
+      <!-- Preview Tip -->
+      <div class="dtx-tip">
+        <template v-if="!(form.amount ?? 0)">
+          <i class="ti ti-info-circle"></i><span>输入金额后将自动计算变动后的账本余额</span>
+        </template>
+        <template v-else-if="currentMode === 'PAYMENT' && previewBalance === 0">
+          <i class="ti ti-circle-check tip-success"></i><span class="tip-success">此次收款将清零账本</span>
+        </template>
+        <template v-else-if="currentMode === 'PAYMENT' && previewBalance < 0">
+          <i class="ti ti-info-circle tip-info"></i><span class="tip-info">本次收款超出待收，将形成 ¥{{ Math.abs(previewBalance).toLocaleString() }} 客户结余，可抵扣后续欠款</span>
+        </template>
+        <template v-else>
+          <i class="ti ti-calculator"></i><span>保存后账本余额将按上方金额更新</span>
+        </template>
+      </div>
+    </div>
+
+    <!-- ── Footer ── -->
     <template #footer>
-      <Button label="取消" severity="secondary" outlined class="tx-cancel-btn" @click="emit('close')" />
-      <Button v-if="!editingTx" label="保存并继续"
-              icon="ti ti-copy-plus" :disabled="!canSave"
-              severity="secondary" outlined class="save-continue-btn" @click="doSave(false)" />
-      <Button :label="editingTx ? '保存修改' : '保存并关闭'"
-              icon="ti ti-device-floppy" :disabled="!canSave"
-              :severity="currentMode === 'DEBT' ? 'danger' : 'success'" @click="doSave(true)" />
+      <button type="button" class="dtx-btn-cancel" @click="emit('close')">取消</button>
+      <div class="dtx-ft-actions">
+        <Button v-if="!editingTx" label="保存并继续" icon="ti ti-copy-plus"
+                :disabled="!canSave" severity="secondary" outlined
+                class="dtx-btn-continue" @click="doSave(false)" />
+        <button type="button" class="dtx-btn-save" :disabled="!canSave" @click="doSave(true)">
+          <i class="ti ti-device-floppy"></i>
+          {{ editingTx ? '保存修改' : '保存并关闭' }}
+        </button>
+      </div>
     </template>
   </Dialog>
 </template>
+
 <style scoped>
+/* ═══════════════════════════════════════════════
+   Dialog Container Overrides (portal-rendered)
+   ═══════════════════════════════════════════════ */
 :deep(.tx-dialog) {
-  border-radius: 11px;
+  border-radius: 16px !important;
   overflow: hidden;
-  box-shadow: 0 14px 35px rgba(15, 23, 42, .25);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, .25);
+  border: 1px solid #E0E0E0;
 }
 
-:deep(.tx-dlg-header) {
-  padding: 0 !important;
-  border-bottom: 0;
-}
-
-:deep(.tx-dlg-content) {
-  padding: 0 23px 0 !important;
-  overflow: visible;
-}
-
-:deep(.tx-dlg-footer) {
-  display: flex;
-  justify-content: flex-end;
-  gap: 9px;
-  padding: 15px 23px 23px !important;
-  border-top: 1px solid #e5eaf1;
-  background: #fbfcfe;
-}
-
-:deep(.tx-dlg-footer .p-button) {
-  min-width: 102px;
-  height: 39px;
-  border-radius: 6px;
-  font-weight: 700;
-}
-
-:deep(.tx-dlg-footer .tx-cancel-btn.p-button:not(:disabled)) {
-  border-color: #94a3b8 !important;
-  background: #f1f5f9 !important;
-  color: #334155 !important;
-}
-
-:deep(.tx-dlg-footer .tx-cancel-btn.p-button:not(:disabled):hover) {
-  border-color: #64748b !important;
-  background: #e2e8f0 !important;
-  color: #0f172a !important;
-}
-
-:deep(.tx-dlg-footer .save-continue-btn.p-button:not(:disabled)) {
-  border-color: #2563eb !important;
-  background: #fff !important;
-  color: #2563eb !important;
-  box-shadow: none;
-}
-
-:deep(.tx-dlg-footer .save-continue-btn.p-button:not(:disabled):hover) {
-  border-color: #1d4ed8 !important;
-  background: #eff6ff !important;
-  color: #1d4ed8 !important;
-}
-
-:deep(.tx-dlg-footer .save-continue-btn.p-button:disabled) {
-  border-color: #e2e8f0 !important;
-  background: #f8fafc !important;
-  color: #94a3b8 !important;
-  box-shadow: none;
-  opacity: 1;
-}
-
-.tx-header {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  padding: 23px 23px 18px;
-}
-
-.tx-header-icon {
-  width: 39px;
-  height: 39px;
-  border-radius: 9px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  font-size: 19px;
-  flex-shrink: 0;
-  transition: all .25s ease;
-}
-
-.tx-header-icon.icon-debt {
-  background: linear-gradient(135deg, #ef2333 0%, #ff6b76 100%);
-  box-shadow: 0 6px 14px rgba(239, 35, 51, .28);
-}
-
-.tx-header-icon.icon-paid {
-  background: linear-gradient(135deg, #059669 0%, #34d399 100%);
-  box-shadow: 0 6px 14px rgba(5, 150, 105, .25);
-}
-
-.tx-header-title {
-  font-size: 19px;
-  line-height: 1.1;
-  font-weight: 800;
-  color: #111827;
-}
-
-.tx-header-sub {
-  margin-top: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #8a95a6;
-}
-
-.tx-panel {
-  border: 1px solid #dbe1ea;
-  border-radius: 7px;
-  overflow: hidden;
+:deep(.dtx-hd) {
+  padding: 28px 28px 16px !important;
+  border-bottom: none !important;
   background: #fff;
 }
 
-.tx-tabs {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  background: #f8fafc;
-  border-bottom: 1px solid #dbe1ea;
+/* Close button: prevent border-flicker on hover */
+:deep(.dtx-hd .p-dialog-header-actions .p-button) {
+  border: 0 !important;
+  border-radius: 50% !important;
+  box-shadow: none !important;
+  outline: none !important;
+  width: 36px;
+  height: 36px;
+  color: #737687;
+  transition: background .15s, color .15s;
+}
+:deep(.dtx-hd .p-dialog-header-actions .p-button:hover) {
+  background: #ecedfa !important;
+  color: #191b24 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+:deep(.dtx-hd .p-dialog-header-actions .p-button:focus) {
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
-.tx-tab {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  height: 42px;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 800;
-  color: #64748b;
-  transition: color .2s ease;
+:deep(.dtx-ct) {
+  padding: 0 !important;
+  overflow: visible;
 }
 
-.tx-tab i {
-  font-size: 14px;
-}
-
-.tx-tab:hover {
-  color: #334155;
-}
-
-.tx-tab.active.tab-debt {
-  color: #dc2626;
-}
-
-.tx-tab.active.tab-paid {
-  color: #047857;
-}
-
-.tx-tab-indicator {
-  position: absolute;
-  bottom: 0;
-  width: 50%;
-  height: 2px;
-  transition: transform .25s ease, background .25s ease;
-}
-
-.tx-tab-indicator.pos-left {
-  transform: translateX(0);
-  background: #ef2333;
-}
-
-.tx-tab-indicator.pos-right {
-  transform: translateX(100%);
-  background: #047857;
-}
-
-.ctx {
+:deep(.dtx-ft) {
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-height: 62px;
-  margin: 12px 12px 0;
-  padding: 11px 12px;
-  background: linear-gradient(135deg, #fbfcfe 0%, #f7f9fc 100%);
-  border: 1px solid #dbe1ea;
-  border-radius: 7px;
-  box-shadow: 0 6px 14px rgba(15, 23, 42, .04);
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 28px 28px !important;
+  border-top: 1px solid #E0E0E0;
+  background: #fff;
 }
 
-.ctx-avatar {
-  width: 39px;
-  height: 39px;
-  border-radius: 8px;
+/* ═══════════════════════════════════════════════
+   Header
+   ═══════════════════════════════════════════════ */
+.dtx-header {
+  width: 100%;
+}
+
+.dtx-title {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  color: #191b24;
+  margin: 0;
+}
+
+.dtx-subtitle {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 18px;
+  color: #585f66;
+}
+
+/* ═══════════════════════════════════════════════
+   Context Info Bar
+   ═══════════════════════════════════════════════ */
+.dtx-ctx {
+  background: #f2f3ff;
+  padding: 16px 28px;
+  border-top: 1px solid #E0E0E0;
+  border-bottom: 1px solid #E0E0E0;
+}
+
+.dtx-ctx-grid {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.dtx-ctx-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.dtx-ctx-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
   color: #fff;
-  font-weight: 800;
+  font-weight: 700;
   font-size: 15px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 5px 11px rgba(15, 23, 42, .12);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, .12);
 }
 
-.ctx-meta {
-  flex: 1;
+.dtx-ctx-meta {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 
-.ctx-addr {
+.dtx-ctx-cap {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: #737687;
+}
+
+.dtx-ctx-name {
   font-size: 16px;
-  line-height: 1.2;
-  font-weight: 800;
-  color: #172033;
+  font-weight: 600;
+  color: #191b24;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.ctx-cust {
-  margin-top: 6px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #788394;
-}
-
-.ctx-total {
-  text-align: right;
+.dtx-ctx-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   flex-shrink: 0;
 }
 
-.ctx-total-label {
-  font-size: 11px;
-  font-weight: 800;
-  color: #7c8798;
-}
-
-.ctx-total-value {
-  margin-top: 6px;
-  font-size: 20px;
-  line-height: 1;
-  font-weight: 900;
-  color: #b91c1c;
+.dtx-ctx-debt {
+  font-size: 18px;
+  font-weight: 700;
+  color: #9e3100;
   font-variant-numeric: tabular-nums;
 }
 
-.tx-form {
+/* Live calculation preview */
+.dtx-calc {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 14px 12px 15px;
+  align-items: flex-end;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(195, 198, 216, .4);
+  animation: dtx-fade-in .2s ease;
 }
 
-.form-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 18px;
-  align-items: start;
+@keyframes dtx-fade-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
-.field {
+.dtx-calc-row {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: #424656;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  gap: 2px;
 }
 
-.lbl {
+.dtx-calc-sign {
   font-size: 12px;
-  line-height: 1.15;
-  font-weight: 800;
-  color: #475569;
+  font-weight: 700;
+}
+.dtx-calc-sign.sign-debt { color: #9e3100; }
+.dtx-calc-sign.sign-paid { color: #198038; }
+
+.dtx-calc-result {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
-.lbl-hint {
-  color: #9aa5b5;
+.dtx-calc-lbl {
+  font-size: 11px;
+  color: #737687;
+  font-weight: 400;
+}
+
+.dtx-calc-val {
+  color: #004ccd;
   font-weight: 700;
 }
 
-.req {
-  color: #ef2333;
-  margin-left: 4px;
-}
-
-.full,
-.tx-date-picker {
-  width: 100%;
-}
-
-.amount-action-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: stretch;
-}
-
-.deposit-pick-btn {
-  height: 36px;
-  flex-shrink: 0;
-}
-
-:deep(.p-inputtext),
-:deep(.p-inputnumber),
-:deep(.p-inputnumber-input),
-:deep(.p-datepicker),
-:deep(textarea.p-inputtextarea) {
-  width: 100%;
-}
-
-:deep(.p-inputtext),
-:deep(.p-inputnumber-input),
-:deep(textarea.p-inputtextarea) {
-  border-color: #cfd6e1;
-  border-radius: 5px;
-  color: #334155;
+/* Context address row */
+.dtx-ctx-addr {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(195, 198, 216, .3);
   font-size: 13px;
-  font-weight: 500;
-  box-shadow: none;
+  color: #585f66;
 }
+.dtx-ctx-addr i { font-size: 16px; color: #737687; flex-shrink: 0; margin-top: 1px; }
+.dtx-ctx-addr > div { display: flex; flex-direction: column; gap: 1px; }
+.dtx-ctx-addr-val { font-size: 13px; color: #424656; }
+
+/* ═══════════════════════════════════════════════
+   Form Body
+   ═══════════════════════════════════════════════ */
+.dtx-body {
+  padding: 24px 28px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* ── Segmented Tab Control ── */
+.dtx-seg-wrap {
+  background: #ecedfa;
+  padding: 4px;
+  border-radius: 12px;
+}
+
+.dtx-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  position: relative;
+}
+
+.dtx-seg-btn {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 10px 0;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: #585f66;
+  cursor: pointer;
+  transition: all .2s ease;
+}
+
+.dtx-seg-btn:hover:not(.active):not(:disabled) {
+  background: rgba(255, 255, 255, .5);
+  color: #424656;
+}
+
+.dtx-seg-btn.active {
+  background: #fff;
+  color: #191b24;
+  border-color: #c3c6d8;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
+}
+
+.dtx-seg-btn:disabled {
+  cursor: not-allowed;
+  opacity: .5;
+}
+
+/* ── Amount Input ── */
+.dtx-amount-wrap {
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  border: 2px solid #c3c6d8;
+  border-radius: 12px;
+  background: #fff;
+  transition: border-color .2s, box-shadow .2s;
+}
+
+.dtx-amount-wrap:focus-within {
+  border-color: #004ccd;
+  box-shadow: 0 0 0 4px rgba(0, 76, 205, .1);
+}
+
+.dtx-amount-yen {
+  display: flex;
+  align-items: center;
+  padding-left: 16px;
+  font-size: 28px;
+  font-weight: 700;
+  color: #c3c6d8;
+  pointer-events: none;
+  user-select: none;
+}
+
+:deep(.dtx-amount-num) {
+  flex: 1;
+  min-width: 0;
+}
+
+:deep(.dtx-amount-num .p-inputtext) {
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  font-size: 28px;
+  font-weight: 600;
+  color: #191b24;
+  padding: 12px 8px;
+  height: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+:deep(.dtx-amount-num .p-inputtext::placeholder) {
+  color: #c3c6d8;
+}
+
+:deep(.dtx-amount-num .p-inputtext:disabled) {
+  opacity: 1;
+  -webkit-text-fill-color: #191b24;
+}
+
+.dtx-type-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px;
+  background: #ecedfa;
+  border: none;
+  border-left: 1px solid #c3c6d8;
+  color: #004ccd;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .15s;
+}
+.dtx-type-toggle:hover { background: #dbe1ff; }
+.dtx-type-toggle i { font-size: 18px; }
+
+.dtx-deposit-btn {
+  border-left: 1px solid #c3c6d8 !important;
+  border-radius: 0 !important;
+  border-top: 0 !important;
+  border-bottom: 0 !important;
+  border-right: 0 !important;
+  height: auto !important;
+  white-space: nowrap;
+}
+
+/* ── Fields ── */
+.dtx-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dtx-lbl {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: #585f66;
+}
+
+.dtx-req { color: #DA1E28; margin-left: 2px; }
+
+.dtx-lbl-hint {
+  color: #737687;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.dtx-full { width: 100%; }
+
+/* PrimeVue input overrides */
+:deep(.dtx-date-full) { width: 100%; }
+:deep(.dtx-date-full .p-inputtext) { width: 100%; }
 
 :deep(.p-inputtext),
 :deep(.p-inputnumber-input) {
-  height: 36px;
-  padding: 0 11px;
+  border-color: #c3c6d8;
+  border-radius: 8px;
+  color: #191b24;
+  font-size: 14px;
+  font-weight: 500;
+  height: 40px;
+  padding: 0 12px;
+  transition: border-color .15s, box-shadow .15s;
+}
+
+:deep(.p-inputtext:enabled:focus),
+:deep(.p-inputnumber-input:enabled:focus) {
+  border-color: #004ccd;
+  box-shadow: 0 0 0 3px rgba(0, 76, 205, .1);
+}
+
+:deep(textarea.p-inputtextarea) {
+  border-color: #c3c6d8;
+  border-radius: 8px;
+  color: #191b24;
+  font-size: 14px;
+  font-weight: 400;
+  padding: 10px 12px;
+  min-height: 60px;
+  resize: vertical;
+  transition: border-color .15s, box-shadow .15s;
+}
+
+:deep(textarea.p-inputtextarea:enabled:focus) {
+  border-color: #004ccd;
+  box-shadow: 0 0 0 3px rgba(0, 76, 205, .1);
 }
 
 :deep(.p-datepicker-dropdown) {
   width: 36px;
-  border-color: #cfd6e1;
-  color: #475569;
+  border-color: #c3c6d8;
+  color: #585f66;
 }
 
-:deep(textarea.p-inputtextarea) {
-  min-height: 56px;
-  padding: 11px;
-  resize: vertical;
-}
-
-:deep(.p-inputtext:enabled:focus),
-:deep(.p-inputnumber-input:enabled:focus),
-:deep(textarea.p-inputtextarea:enabled:focus) {
-  border-color: #94a3b8;
-  box-shadow: 0 0 0 3px rgba(148, 163, 184, .16);
-}
-
-:deep(.p-selectbutton) {
-  width: 100%;
-}
-
-:deep(.p-selectbutton .p-togglebutton) {
-  flex: 1;
-  height: 30px;
-  border-color: #cfd6e1;
-  color: #475569;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-:deep(.p-selectbutton .p-togglebutton:first-child) {
-  border-radius: 7px 0 0 7px;
-}
-
-:deep(.p-selectbutton .p-togglebutton:last-child) {
-  border-radius: 0 7px 7px 0;
-}
-
-:deep(.p-selectbutton .p-togglebutton.p-togglebutton-checked) {
-  background: #fff1f2;
-  border-color: #cfd6e1;
-  color: #dc2626;
-}
-
-:deep(.amt-debt input) {
-  color: #b91c1c;
-  font-weight: 800;
-}
-
-:deep(.amt-paid input) {
-  color: #047857;
-  font-weight: 800;
-}
-
-:deep(.amt-paid .p-inputnumber-input:disabled) {
-  background: #fff !important;
-  color: #047857 !important;
-  opacity: 1;
-  -webkit-text-fill-color: #047857;
-}
-
-.order-builder {
+/* ── Order Builder ── */
+.dtx-order-builder {
   display: flex;
   flex-direction: column;
-  border: 1px solid #cfd6e1;
-  border-radius: 5px;
+  border: 1px solid #c3c6d8;
+  border-radius: 12px;
   overflow: hidden;
   background: #fff;
 }
 
-.order-number-row {
+.dtx-order-row {
   display: grid;
   grid-template-columns: 63px 165px minmax(0, 1fr);
   align-items: stretch;
   min-width: 0;
-  height: 39px;
+  height: 42px;
   background: #fff;
 }
 
-.order-prefix {
+.dtx-order-prefix {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: #fff;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 900;
-  letter-spacing: .2px;
+  letter-spacing: .3px;
 }
+.dtx-order-prefix.pfx-out { background: #004ccd; }
+.dtx-order-prefix.pfx-return { background: #d97706; }
 
-.order-prefix.out {
-  background: #ef2333;
-}
+.dtx-order-date { width: 165px; min-width: 0; }
 
-.order-prefix.return {
-  background: #d97706;
-}
-
-.order-date-picker {
-  width: 165px;
-  min-width: 0;
-}
-
-.order-date-picker :deep(.p-inputtext),
-.order-date-picker :deep(.p-datepicker-dropdown),
-.order-seq-wrap,
-.order-seq {
-  height: 39px;
+.dtx-order-date :deep(.p-inputtext),
+.dtx-order-date :deep(.p-datepicker-dropdown),
+.dtx-order-seq-wrap,
+.dtx-order-seq {
+  height: 42px !important;
   border-top: 0 !important;
   border-bottom: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
 }
 
-.order-date-picker :deep(.p-inputtext) {
+.dtx-order-date :deep(.p-inputtext) {
   border-left: 0 !important;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-.order-date-picker :deep(.p-datepicker-dropdown) {
-  border-right: 1px solid #cfd6e1 !important;
+.dtx-order-date :deep(.p-datepicker-dropdown) {
+  border-right: 1px solid #c3c6d8 !important;
 }
 
-.order-seq {
+.dtx-order-seq-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px;
+  min-width: 0;
+  background: #fff;
+}
+.dtx-order-seq-wrap.locked { background: #fffbeb; }
+.dtx-order-seq-wrap.locked .dtx-order-seq { background: #fffbeb; }
+
+.dtx-order-seq {
   min-width: 0;
   border: 0 !important;
   padding-left: 12px !important;
   padding-right: 8px !important;
-  font-weight: 700;
+  font-weight: 600 !important;
 }
+.dtx-order-seq.p-invalid { background: #fef2f2 !important; }
 
-.order-seq.p-invalid {
-  background: #fef2f2;
-}
-
-.order-seq-wrap {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 39px;
-  min-width: 0;
-  background: #fff;
-}
-
-.order-seq-wrap.is-locked {
-  background: #fffbeb;
-}
-
-.order-seq-wrap.is-locked .order-seq {
-  background: #fffbeb;
-}
-
-.order-date-lock-btn {
+.dtx-lock-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 39px;
-  height: 39px;
+  width: 42px;
+  height: 42px;
   border: 0;
-  border-left: 1px solid #cfd6e1;
+  border-left: 1px solid #c3c6d8;
   background: #f8fafc;
-  color: #64748b;
+  color: #737687;
   cursor: pointer;
-  font-size: 15px;
-  transition: background-color .12s, color .12s;
+  font-size: 16px;
+  transition: background .12s, color .12s;
 }
+.dtx-lock-btn:hover { background: #ecedfa; color: #424656; }
+.dtx-lock-btn.locked { background: #f59e0b; color: #fff; }
+.dtx-lock-btn.locked:hover { background: #d97706; }
 
-.order-date-lock-btn:hover {
-  background: #eef2f7;
-  color: #334155;
-}
-
-.order-date-lock-btn.is-locked {
-  background: #f59e0b;
-  color: #fff;
-}
-
-.order-date-lock-btn.is-locked:hover {
-  background: #d97706;
-  color: #fff;
-}
-
-.order-preview {
-  min-height: 30px;
-  padding: 8px 11px;
-  border-top: 1px solid #e5eaf1;
-  background: #fbfcfe;
-  color: #64748b;
+.dtx-order-preview {
+  min-height: 32px;
+  padding: 8px 12px;
+  border-top: 1px solid #E0E0E0;
+  background: #fafbff;
+  color: #737687;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-.order-error {
+.dtx-order-error {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 0 11px 8px;
-  color: #dc2626;
-  font-size: 10px;
+  gap: 4px;
+  padding: 0 4px;
+  color: #DA1E28;
+  font-size: 11px;
   font-weight: 700;
 }
 
-.method-grid {
+/* ── Pill Grid (expense categories / payment methods) ── */
+.dtx-pill-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
 }
 
-.method-card {
-  min-height: 33px;
-  padding: 8px 9px;
-  border: 1.5px solid #d7dee8;
-  background: #fff;
-  border-radius: 6px;
-  color: #475569;
+.dtx-pill {
+  min-height: 36px;
+  padding: 8px 6px;
+  border: 1px solid #c3c6d8;
+  background: #fafbff;
+  border-radius: 12px;
+  color: #424656;
   cursor: pointer;
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 800;
-  transition: all .15s;
-}
-
-.method-card:hover {
-  border-color: #94a3b8;
-  background: #f8fafc;
-}
-
-.method-card:disabled {
-  cursor: not-allowed;
-  opacity: .72;
-}
-
-.method-card.active {
-  border-color: #10b981;
-  background: #ecfdf5;
-  color: #065f46;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, .1);
-}
-
-.expense-tags.method-grid {
-  display: grid;
-  flex-wrap: initial;
-  align-items: stretch;
-}
-
-.expense-tag.method-card {
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  position: relative;
+  transition: all .15s;
 }
 
-.expense-tag-remove {
-  width: 14px;
-  height: 14px;
+.dtx-pill:hover:not(.active):not(:disabled) {
+  border-color: #004ccd;
+  background: rgba(0, 76, 205, .06);
+  color: #004ccd;
+}
+
+.dtx-pill:active { transform: scale(.95); }
+
+.dtx-pill.active {
+  border-color: #004ccd;
+  background: #004ccd;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(0, 76, 205, .2);
+}
+
+.dtx-pill:disabled {
+  cursor: not-allowed;
+  opacity: .6;
+}
+
+.dtx-pill-remove {
+  position: absolute;
+  right: 6px;
+  width: 16px;
+  height: 16px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #94a3b8;
+  color: #737687;
   font-size: 10px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity .12s, background-color .12s, color .12s;
+  transition: opacity .12s, background .12s, color .12s;
 }
-
-.expense-tag.method-card:hover .expense-tag-remove,
-.expense-tag.method-card:focus-within .expense-tag-remove {
+.dtx-pill:hover .dtx-pill-remove,
+.dtx-pill:focus-within .dtx-pill-remove {
   opacity: 1;
   pointer-events: auto;
 }
+.dtx-pill.active .dtx-pill-remove { color: rgba(255, 255, 255, .7); }
+.dtx-pill-remove:hover { background: rgba(218, 30, 40, .12); color: #DA1E28; }
+.dtx-pill.active .dtx-pill-remove:hover { background: rgba(255, 255, 255, .2); color: #fff; }
 
-.expense-tag-remove:hover {
-  background: rgba(220, 38, 38, .1);
-  color: #dc2626;
-}
-
-.expense-add-btn.method-card {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
+.dtx-pill-add {
   border-style: dashed;
+  color: #004ccd;
+  border-color: #004ccd;
+  background: transparent;
+  gap: 4px;
 }
+.dtx-pill-add:hover { background: rgba(0, 76, 205, .06); }
 
-.expense-add-inline {
+.dtx-add-inline {
   display: flex;
   grid-column: span 2;
   gap: 6px;
 }
+.dtx-add-inline :deep(.p-inputtext) { flex: 1; }
 
-.expense-mini-btn {
-  width: 36px;
-  height: 36px;
-  border: 1px solid #a7f3d0;
-  border-radius: 6px;
-  background: #ecfdf5;
-  color: #047857;
+.dtx-add-confirm {
+  width: 40px;
+  height: 40px;
+  border: 1px solid #004ccd;
+  border-radius: 8px;
+  background: #004ccd;
+  color: #fff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  flex-shrink: 0;
+  transition: background .12s;
+}
+.dtx-add-confirm:hover { background: #003da9; }
+
+.dtx-pill-empty {
+  grid-column: 1 / -1;
+  color: #737687;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 8px 0;
 }
 
-.preview {
-  padding: 14px 17px;
-  border: 1px solid #dbe1ea;
-  border-radius: 6px;
-  background: #fbfcfe;
-}
-
-.preview.pv-debt,
-.preview.pv-paid {
-  border-color: #dbe1ea;
-  background: #fbfcfe;
-}
-
-.preview-flow {
-  display: grid;
-  grid-template-columns: 1fr 1.4fr 1fr;
-  align-items: center;
-  gap: 12px;
-}
-
-.preview-step {
-  min-width: 0;
-  padding: 0 2px;
-}
-
-.preview-step + .preview-step {
-  border-left: 1px solid #dbe1ea;
-}
-
-.preview-step.align-right {
-  text-align: right;
-  border-left: 1px solid #dbe1ea;
-  padding-left: 17px;
-}
-
-.preview-step-label {
-  font-size: 11px;
-  font-weight: 800;
-  color: #7c8798;
-}
-
-.preview-step-value {
-  margin-top: 8px;
-  color: #334155;
-  font-size: 17px;
-  line-height: 1;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.preview-delta-wrap {
-  min-height: 41px;
+/* ── Preview Tip ── */
+.dtx-tip {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
-  border-left: 1px solid #dbe1ea;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #fafbff;
+  border: 1px solid #E0E0E0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #737687;
+}
+.dtx-tip i { font-size: 16px; }
+.tip-success { color: #198038 !important; }
+.tip-info { color: #004ccd !important; }
+
+/* ═══════════════════════════════════════════════
+   Color Utilities
+   ═══════════════════════════════════════════════ */
+.clr-credit { color: #004ccd !important; }
+.clr-clear  { color: #198038 !important; }
+.delta-debt { color: #DA1E28; }
+.delta-paid { color: #198038; }
+.delta-neutral { color: #737687; }
+
+/* ═══════════════════════════════════════════════
+   Footer
+   ═══════════════════════════════════════════════ */
+.dtx-btn-cancel {
+  background: transparent;
+  border: none;
+  color: #585f66;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 10px 20px;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background .12s, color .12s;
+}
+.dtx-btn-cancel:hover { background: #f2f3ff; color: #191b24; }
+
+.dtx-ft-actions {
+  display: flex;
+  gap: 10px;
 }
 
-.preview-delta {
-  min-width: 47px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: #fff;
-  border: 1px solid;
-  font-size: 11px;
-  line-height: 1.25;
-  text-align: center;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+:deep(.dtx-btn-continue.p-button) {
+  border-color: #004ccd !important;
+  background: #fff !important;
+  color: #004ccd !important;
+  font-weight: 700;
+  height: 40px;
+  border-radius: 8px;
+  padding: 0 20px;
+}
+:deep(.dtx-btn-continue.p-button:hover) {
+  background: #f2f3ff !important;
+}
+:deep(.dtx-btn-continue.p-button:disabled) {
+  border-color: #c3c6d8 !important;
+  color: #c3c6d8 !important;
+  background: #fafbff !important;
+  opacity: 1;
 }
 
-.preview-delta.delta-debt {
-  color: #dc2626;
-  border-color: #fecaca;
-  background: #fff7f7;
-}
-
-.preview-delta.delta-paid {
-  color: #047857;
-  border-color: #a7f3d0;
-  background: #f0fdf4;
-}
-
-.preview-delta.delta-neutral {
-  color: #64748b;
-  border-color: #cbd5e1;
-  background: #f8fafc;
-}
-
-.preview-arrow {
-  color: #a8b3c3;
-  font-size: 17px;
-  line-height: 1;
-}
-
-.preview-tip {
-  margin-top: 12px;
+.dtx-btn-save {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #64748b;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.preview-tip i {
+  height: 40px;
+  padding: 0 24px;
+  background: #004ccd;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-family: inherit;
   font-size: 14px;
-}
-
-.preview-tip.tip-clear {
-  color: #047857;
-}
-
-.preview-tip.tip-credit {
-  color: #2563eb;
-}
-
-.preview-tip.tip-muted {
-  color: #64748b;
-}
-
-.num-debt {
-  color: #b91c1c !important;
-}
-
-.num-clear,
-.num-credit {
-  color: #16875a !important;
-}
-
-.method-empty {
-  grid-column: 1 / -1;
-  color: #94a3b8;
-  font-size: 11px;
   font-weight: 700;
-  padding: 6px 0;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 76, 205, .2);
+  transition: background .15s, transform .1s, box-shadow .15s;
 }
+.dtx-btn-save:hover:not(:disabled) {
+  background: #003da9;
+  transform: scale(1.02);
+}
+.dtx-btn-save:active:not(:disabled) { transform: scale(.97); }
+.dtx-btn-save:disabled {
+  background: #c3c6d8;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.dtx-btn-save i { font-size: 16px; }
 
+/* ═══════════════════════════════════════════════
+   Responsive
+   ═══════════════════════════════════════════════ */
 @media (max-width: 680px) {
-  :deep(.tx-dlg-content) {
-    padding: 0 18px !important;
-  }
+  :deep(.dtx-ct) { padding: 0 !important; }
+  :deep(.dtx-hd) { padding: 22px 20px 14px !important; }
+  :deep(.dtx-ft) { padding: 14px 20px 22px !important; flex-wrap: wrap; }
 
-  :deep(.tx-dlg-footer) {
-    padding: 16px 18px 22px !important;
-    flex-wrap: wrap;
-  }
+  .dtx-ctx { padding: 14px 20px; }
+  .dtx-body { padding: 20px; }
 
-  :deep(.tx-dlg-footer .p-button) {
-    flex: 1 1 100%;
-  }
+  .dtx-ctx-grid { flex-direction: column; gap: 12px; }
+  .dtx-ctx-right { align-items: flex-start; }
 
-  .tx-header {
-    padding: 22px 18px 18px;
-  }
+  .dtx-amount-yen { font-size: 22px; }
+  :deep(.dtx-amount-num .p-inputtext) { font-size: 22px; }
 
-  .tx-header-title {
-    font-size: 22px;
-  }
-
-  .tx-panel {
-    border-radius: 8px;
-  }
-
-  .ctx {
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-
-  .ctx-total {
-    width: 100%;
-    text-align: left;
-  }
-
-  .form-row,
-  .method-grid,
-  .order-number-row,
-  .preview-flow {
+  .dtx-order-row {
     grid-template-columns: 1fr;
-  }
-
-  .order-number-row {
     height: auto;
   }
-
-  .order-prefix,
-  .order-date-picker,
-  .order-date-picker :deep(.p-inputtext),
-  .order-date-picker :deep(.p-datepicker-dropdown),
-  .order-seq {
-    width: 100%;
-    height: 48px;
+  .dtx-order-prefix,
+  .dtx-order-date,
+  .dtx-order-date :deep(.p-inputtext),
+  .dtx-order-date :deep(.p-datepicker-dropdown),
+  .dtx-order-seq-wrap,
+  .dtx-order-seq {
+    width: 100% !important;
+    height: 48px !important;
   }
-
-  .order-date-picker :deep(.p-inputtext),
-  .order-date-picker :deep(.p-datepicker-dropdown),
-  .order-seq {
+  .dtx-order-date :deep(.p-inputtext),
+  .dtx-order-date :deep(.p-datepicker-dropdown),
+  .dtx-order-seq-wrap {
     border: 0 !important;
-    border-top: 1px solid #e5eaf1 !important;
+    border-top: 1px solid #E0E0E0 !important;
   }
 
-  .preview-delta-wrap,
-  .preview-step.align-right {
-    border-left: 0;
-    padding-left: 0;
-    text-align: left;
+  .dtx-pill-grid {
+    grid-template-columns: repeat(3, 1fr);
   }
+
+  .dtx-ft-actions { flex-wrap: wrap; flex: 1; }
+  :deep(.dtx-btn-continue.p-button),
+  .dtx-btn-save { flex: 1; justify-content: center; }
 }
 </style>
