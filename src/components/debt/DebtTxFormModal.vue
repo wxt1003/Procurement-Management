@@ -10,7 +10,6 @@ import InputNumber from 'primevue/inputnumber'
 import Textarea from 'primevue/textarea'
 import DatePicker from 'primevue/datepicker'
 import Button from 'primevue/button'
-import { avatarColor, customerInitial } from '../../services/debtService'
 import { getPaymentMethods } from '../../services/settingsService'
 import type { Ledger, DebtTransaction, DebtTxType, CreateDebtTxDto } from '../../types'
 
@@ -169,6 +168,16 @@ function saveExpenseCategory() {
   addingExpenseCategory.value = false
 }
 
+function onAmountInput(event: any) {
+  const val = event?.value ?? event?.target?.value
+  if (val === undefined || val === null || val === '') {
+    form.amount = null
+  } else {
+    const num = Number(val)
+    form.amount = isNaN(num) ? null : num
+  }
+}
+
 function focusInput(inputRef: any) {
   const target = inputRef?.value
   const input = target?.$el?.querySelector?.('input, textarea')
@@ -299,6 +308,39 @@ const previewBalance = computed(() => {
   return currentMode.value === 'DEBT' ? editingBase + amt : editingBase - amt
 })
 
+const previewDelta = computed(() => {
+  const amt = Number(form.amount) || 0
+  return currentMode.value === 'DEBT' ? amt : -amt
+})
+
+const currentTabKey = computed(() => {
+  if (currentMode.value === 'PAYMENT') return 'payment'
+  return form.debtType === 'expense' ? 'expense' : 'order'
+})
+
+const formattedDateLabel = computed(() => {
+  if (!form.date) return '选择日期'
+  const today = new Date()
+  const d = form.date
+  const isToday = d.getFullYear() === today.getFullYear() &&
+                  d.getMonth() === today.getMonth() &&
+                  d.getDate() === today.getDate()
+
+  const yesterday = new Date(today)
+  yesterday.setDate(today.getDate() - 1)
+  const isYesterday = d.getFullYear() === yesterday.getFullYear() &&
+                      d.getMonth() === yesterday.getMonth() &&
+                      d.getDate() === yesterday.getDate()
+
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  const dateStr = `${m}-${day}`
+
+  if (isToday) return `${dateStr} (今天)`
+  if (isYesterday) return `${dateStr} (昨天)`
+  return dateStr
+})
+
 
 
 const canSave = computed(() => {
@@ -367,26 +409,39 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
     <!-- ── Context Info Bar ── -->
     <div v-if="ledger" class="dtx-ctx">
-      <div class="dtx-ctx-grid">
-        <div class="dtx-ctx-left">
-          <div class="dtx-ctx-avatar" :style="{ background: avatarColor(ledger.customerId) }">
-            {{ customerInitial(ledger.customer, ledger.type) }}
-          </div>
-          <div class="dtx-ctx-meta">
-            <span class="dtx-ctx-cap">客户</span>
-            <span class="dtx-ctx-name">{{ ledger.customer }}</span>
-          </div>
+      <!-- Top Row: Customer Name (Left) & Current Debt (Right) -->
+      <div class="dtx-ctx-top">
+        <div class="dtx-ctx-left-top">
+          <span class="dtx-ctx-cap">客户</span>
+          <span class="dtx-ctx-name">{{ ledger.customer }}</span>
         </div>
-        <div class="dtx-ctx-right">
+        <div class="dtx-ctx-right-top">
           <span class="dtx-ctx-cap">{{ ledger.total < 0 ? '客户结余' : '当前待收' }}</span>
           <span class="dtx-ctx-debt" :class="ledger.total < 0 ? 'clr-credit' : (ledger.total === 0 ? 'clr-clear' : '')">
             ¥{{ Math.abs(ledger.total).toLocaleString() }}
           </span>
+        </div>
+      </div>
+
+      <!-- Shared Horizontal Divider Line (100% aligned) -->
+      <div class="dtx-ctx-divider"></div>
+
+      <!-- Bottom Row: Address (Left) & Live calculation preview (Right) -->
+      <div class="dtx-ctx-bottom">
+        <div class="dtx-ctx-left-bottom">
+          <i class="ti ti-map-pin"></i>
+          <div class="dtx-ctx-addr-body">
+            <span class="dtx-ctx-cap">送货地址</span>
+            <span class="dtx-ctx-addr-val">{{ ledger.address }}</span>
+          </div>
+        </div>
+
+        <div class="dtx-ctx-right-bottom">
           <!-- Live calculation preview -->
           <div v-if="(form.amount ?? 0)" class="dtx-calc">
             <div class="dtx-calc-row">
-              <span class="dtx-calc-sign" :class="currentMode === 'DEBT' ? 'sign-debt' : 'sign-paid'">
-                {{ currentMode === 'DEBT' ? '+' : '−' }}
+              <span class="dtx-calc-sign" :class="previewDelta >= 0 ? 'sign-debt' : 'sign-paid'">
+                {{ previewDelta >= 0 ? '+' : '−' }}
               </span>
               <span>¥{{ Math.abs(Number(form.amount) || 0).toLocaleString() }}</span>
             </div>
@@ -399,13 +454,6 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
           </div>
         </div>
       </div>
-      <div class="dtx-ctx-addr">
-        <i class="ti ti-map-pin"></i>
-        <div>
-          <span class="dtx-ctx-cap">地址</span>
-          <span class="dtx-ctx-addr-val">{{ ledger.address }}</span>
-        </div>
-      </div>
     </div>
 
     <!-- ── Form Body ── -->
@@ -414,29 +462,41 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
       <!-- Segmented Tab Control -->
       <div class="dtx-seg-wrap">
         <div class="dtx-seg" role="tablist" aria-label="流水类型">
-          <button type="button" class="tx-tab dtx-seg-btn" data-mode="DEBT" role="tab"
+          <button type="button" class="tx-tab dtx-seg-btn tab-debt" data-mode="DEBT" role="tab"
                   :aria-selected="currentMode === 'DEBT'"
                   :tabindex="currentMode === 'DEBT' ? 0 : -1"
                   :class="{ active: currentMode === 'DEBT' }"
                   :disabled="isReminderEdit"
                   @keydown="onModeTabKeydown"
                   @click="switchMode('DEBT')">
-            记欠款
+            <i class="ti ti-receipt-2 dtx-tab-icon"></i>
+            <span>记欠款</span>
           </button>
-          <button type="button" class="tx-tab dtx-seg-btn" data-mode="PAYMENT" role="tab"
+          <button type="button" class="tx-tab dtx-seg-btn tab-payment" data-mode="PAYMENT" role="tab"
                   :aria-selected="currentMode === 'PAYMENT'"
                   :tabindex="currentMode === 'PAYMENT' ? 0 : -1"
                   :class="{ active: currentMode === 'PAYMENT' }"
                   @keydown="onModeTabKeydown"
                   @click="switchMode('PAYMENT')">
-            记收款
+            <i class="ti ti-cash dtx-tab-icon"></i>
+            <span>记收款</span>
           </button>
         </div>
       </div>
 
       <!-- Amount Input (Big) -->
       <div class="dtx-field">
-        <label class="dtx-lbl">金额</label>
+        <div class="dtx-lbl-row">
+          <label class="dtx-lbl">金额</label>
+          <div v-if="currentMode === 'PAYMENT' && (form.amount ?? 0) > 0 && previewBalance <= 0" class="dtx-amount-hint">
+            <template v-if="previewBalance === 0">
+              <i class="ti ti-circle-check tip-success"></i><span class="tip-success">此次收款将清零账本</span>
+            </template>
+            <template v-else-if="previewBalance < 0">
+              <i class="ti ti-info-circle tip-info"></i><span class="tip-info">超出待收，将形成 ¥{{ Math.abs(previewBalance).toLocaleString() }} 客户结余</span>
+            </template>
+          </div>
+        </div>
         <div class="dtx-amount-wrap">
           <span class="dtx-amount-yen">¥</span>
           <InputNumber ref="amountInput" v-model="form.amount"
@@ -444,6 +504,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                        placeholder="输入金额" mode="decimal" :use-grouping="false"
                        :show-buttons="false" class="dtx-amount-num"
                        :disabled="isReminderEdit || isDepositDeduction"
+                       :update-on-input="true"
+                       @input="onAmountInput"
                        :pt="{ pcInputText: { root: { autofocus: true } } }"
                        @keydown.enter.prevent="focusNextTxInput('amount')" />
           <button v-if="currentMode === 'DEBT'" type="button" class="dtx-type-toggle"
@@ -451,118 +513,109 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
             <i class="ti ti-switch-horizontal"></i>
             <span>{{ form.debtType === 'order' ? '费用' : '单据号' }}</span>
           </button>
-          <Button v-if="currentMode === 'PAYMENT' && (!editingTx || isDepositDeduction)"
-                  type="button" icon="ti ti-coins"
-                  :label="isDepositDeduction ? '更换定金' : '定金'"
-                  severity="secondary" outlined class="dtx-deposit-btn"
-                  @click="emit('openDepositPicker')" />
+          <button v-if="currentMode === 'PAYMENT' && (!editingTx || isDepositDeduction)"
+                  type="button" class="dtx-deposit-btn"
+                  @click="emit('openDepositPicker')">
+            <i class="ti ti-coins"></i>
+            <span>{{ isDepositDeduction ? '更换定金' : '定金' }}</span>
+          </button>
         </div>
       </div>
 
-      <!-- Record Date (always shown) -->
-      <div class="dtx-field">
-        <label class="dtx-lbl">记账日期 <span class="dtx-req">*</span></label>
-        <DatePicker v-model="form.date" date-format="yy-mm-dd" class="dtx-date-full" show-icon />
-      </div>
-
-      <!-- Order Builder (DEBT + order) -->
-      <div v-if="currentMode === 'DEBT' && form.debtType === 'order'" class="dtx-field">
-        <label class="dtx-lbl">销售单号 <span class="dtx-req">*</span></label>
-        <div class="dtx-order-builder">
-          <div class="dtx-order-row">
-            <span class="dtx-order-prefix" :class="orderPrefix === 'XSTHD' ? 'pfx-return' : 'pfx-out'">{{ orderPrefix }}</span>
-            <DatePicker v-model="form.orderDate" date-format="yy-mm-dd" class="dtx-order-date" show-icon />
-            <span class="dtx-order-seq-wrap" :class="{ locked: orderDateLocked }">
-              <InputText ref="orderSeqInput" v-model="form.orderSeq" placeholder="单号(自动补全)"
-                         class="dtx-order-seq" :class="{ 'p-invalid': orderSeqInvalid }"
-                         @keydown.enter.prevent="focusNextTxInput('orderSeq')" />
-              <button type="button" class="dtx-lock-btn" :class="{ locked: orderDateLocked }"
-                      :aria-pressed="orderDateLocked"
-                      :aria-label="orderDateLocked ? '取消锁定销售单日期' : '锁定销售单日期'"
-                      @click="toggleOrderDateLock">
-                <i :class="orderDateLocked ? 'ti ti-lock' : 'ti ti-lock-open'"></i>
-              </button>
-            </span>
+      <!-- Fixed-height 3-Panel Tab Container (Hidden Tab Headers) -->
+      <div class="dtx-tab-container">
+        <Transition name="dtx-tab-fade" mode="out-in">
+          <!-- Panel 1: Order Builder (销售单号) -->
+          <div v-if="currentTabKey === 'order'" key="tab-order" class="dtx-tab-panel">
+            <label class="dtx-lbl">销售单号 <span class="dtx-req">*</span></label>
+            <div class="dtx-order-builder">
+              <div class="dtx-order-row">
+                <span class="dtx-order-prefix" :class="orderPrefix === 'XSTHD' ? 'pfx-return' : 'pfx-out'">{{ orderPrefix }}</span>
+                <DatePicker v-model="form.orderDate" date-format="yy-mm-dd" class="dtx-order-date" show-icon />
+                <span class="dtx-order-seq-wrap" :class="{ locked: orderDateLocked }">
+                  <InputText ref="orderSeqInput" v-model="form.orderSeq" placeholder="单号(自动补全)"
+                             class="dtx-order-seq" :class="{ 'p-invalid': orderSeqInvalid }"
+                             @keydown.enter.prevent="focusNextTxInput('orderSeq')" />
+                  <button type="button" class="dtx-lock-btn" :class="{ locked: orderDateLocked }"
+                          :aria-pressed="orderDateLocked"
+                          :aria-label="orderDateLocked ? '取消锁定销售单日期' : '锁定销售单日期'"
+                          @click="toggleOrderDateLock">
+                    <i :class="orderDateLocked ? 'ti ti-lock' : 'ti ti-lock-open'"></i>
+                  </button>
+                </span>
+              </div>
+              <div class="dtx-order-preview">完整单号预览：{{ generatedOrderNo }}</div>
+              <small v-if="orderSeqInvalid" class="dtx-order-error">
+                <i class="ti ti-alert-triangle"></i>销售单号数字最多 4 位
+              </small>
+            </div>
           </div>
-          <div class="dtx-order-preview">完整单号预览：{{ generatedOrderNo }}</div>
-          <small v-if="orderSeqInvalid" class="dtx-order-error">
-            <i class="ti ti-alert-triangle"></i>销售单号数字最多 4 位
-          </small>
-        </div>
-      </div>
 
-      <!-- Expense Categories (DEBT + expense) -->
-      <div v-if="currentMode === 'DEBT' && form.debtType === 'expense'" class="dtx-field">
-        <label class="dtx-lbl">费用类目 <span class="dtx-req">*</span></label>
-        <div class="dtx-pill-grid" role="radiogroup" aria-label="费用类目">
-          <button v-for="c in expenseCategories" :key="c" type="button"
-                  :class="['dtx-pill', 'expense-pill', { active: form.expenseCategory === c }]"
-                  role="radio" :aria-checked="form.expenseCategory === c"
-                  :tabindex="form.expenseCategory === c ? 0 : -1"
-                  @keydown="onOptionRadioKeydown($event, expenseCategories, c, selectExpenseCategory, '.expense-pill')"
-                  @click="selectExpenseCategory(c)">
-            <span>{{ c }}</span>
-            <i class="ti ti-x dtx-pill-remove" role="button" tabindex="-1"
-               :aria-label="`删除类目 ${c}`" @click.stop="removeExpenseCategory(c)"></i>
-          </button>
-          <span v-if="addingExpenseCategory" class="dtx-add-inline">
-            <InputText v-model="newExpenseCategory" placeholder="新类目" size="small"
-                       @keydown.enter.prevent="saveExpenseCategory"
-                       @keydown.esc.prevent="addingExpenseCategory = false" />
-            <button type="button" class="dtx-add-confirm" @click="saveExpenseCategory">
-              <i class="ti ti-check"></i>
-            </button>
-          </span>
-          <button v-else type="button" class="dtx-pill dtx-pill-add" @click="startAddExpenseCategory">
-            <i class="ti ti-plus"></i>新增
-          </button>
-        </div>
-      </div>
+          <!-- Panel 2: Expense Categories (费用类目) -->
+          <div v-else-if="currentTabKey === 'expense'" key="tab-expense" class="dtx-tab-panel">
+            <label class="dtx-lbl">费用类目 <span class="dtx-req">*</span></label>
+            <div class="dtx-pill-grid" role="radiogroup" aria-label="费用类目">
+              <button v-for="c in expenseCategories" :key="c" type="button"
+                      :class="['dtx-pill', 'expense-pill', { active: form.expenseCategory === c }]"
+                      role="radio" :aria-checked="form.expenseCategory === c"
+                      :tabindex="form.expenseCategory === c ? 0 : -1"
+                      @keydown="onOptionRadioKeydown($event, expenseCategories, c, selectExpenseCategory, '.expense-pill')"
+                      @click="selectExpenseCategory(c)">
+                <span>{{ c }}</span>
+                <i class="ti ti-x dtx-pill-remove" role="button" tabindex="-1"
+                   :aria-label="`删除类目 ${c}`" @click.stop="removeExpenseCategory(c)"></i>
+              </button>
+              <span v-if="addingExpenseCategory" class="dtx-add-inline">
+                <InputText v-model="newExpenseCategory" placeholder="新类目" size="small"
+                           @keydown.enter.prevent="saveExpenseCategory"
+                           @keydown.esc.prevent="addingExpenseCategory = false" />
+                <button type="button" class="dtx-add-confirm" @click="saveExpenseCategory">
+                  <i class="ti ti-check"></i>
+                </button>
+              </span>
+              <button v-else type="button" class="dtx-pill dtx-pill-add" @click="startAddExpenseCategory">
+                <i class="ti ti-plus"></i>新增
+              </button>
+            </div>
+          </div>
 
-      <!-- Payment Methods (PAYMENT) -->
-      <div v-if="currentMode === 'PAYMENT'" class="dtx-field">
-        <label class="dtx-lbl">收款方式 <span class="dtx-req">*</span></label>
-        <div class="dtx-pill-grid" role="radiogroup" aria-label="收款方式">
-          <button v-for="m in paymentMethods" :key="m" type="button"
-                  :class="['dtx-pill', 'payment-pill', { active: form.method === m }]"
-                  role="radio" :aria-checked="form.method === m"
-                  :tabindex="form.method === m ? 0 : -1"
-                  :disabled="isDepositDeduction"
-                  @keydown="onOptionRadioKeydown($event, paymentMethods, m, selectPaymentMethod, '.payment-pill')"
-                  @click="selectPaymentMethod(m)">{{ m }}</button>
-          <span v-if="!paymentMethods.length" class="dtx-pill-empty">未配置付款方式，请前往系统设置添加</span>
-        </div>
+          <!-- Panel 3: Payment Methods (收款方式) -->
+          <div v-else-if="currentTabKey === 'payment'" key="tab-payment" class="dtx-tab-panel">
+            <label class="dtx-lbl">收款方式（可以在系统设置中管理）<span class="dtx-req">*</span></label>
+            <div class="dtx-pill-grid" role="radiogroup" aria-label="收款方式">
+              <button v-for="m in paymentMethods" :key="m" type="button"
+                      :class="['dtx-pill', 'payment-pill', { active: form.method === m }]"
+                      role="radio" :aria-checked="form.method === m"
+                      :tabindex="form.method === m ? 0 : -1"
+                      :disabled="isDepositDeduction"
+                      @keydown="onOptionRadioKeydown($event, paymentMethods, m, selectPaymentMethod, '.payment-pill')"
+                      @click="selectPaymentMethod(m)">{{ m }}</button>
+              <span v-if="!paymentMethods.length" class="dtx-pill-empty">未配置付款方式，请前往系统设置添加</span>
+            </div>
+          </div>
+        </Transition>
       </div>
 
       <!-- Remarks -->
       <div class="dtx-field">
         <label class="dtx-lbl">备注 <span class="dtx-lbl-hint">(选填)</span></label>
-        <Textarea ref="remarkInput" v-model="form.remark" placeholder="经手人 / 货品概要..." rows="2"
+        <Textarea ref="remarkInput" v-model="form.remark" placeholder="经手人 / 货品概要..." rows="3"
                   auto-resize class="dtx-full"
                   @keydown.enter.prevent="focusNextTxInput('remark')" />
-      </div>
-
-      <!-- Preview Tip -->
-      <div class="dtx-tip">
-        <template v-if="!(form.amount ?? 0)">
-          <i class="ti ti-info-circle"></i><span>输入金额后将自动计算变动后的账本余额</span>
-        </template>
-        <template v-else-if="currentMode === 'PAYMENT' && previewBalance === 0">
-          <i class="ti ti-circle-check tip-success"></i><span class="tip-success">此次收款将清零账本</span>
-        </template>
-        <template v-else-if="currentMode === 'PAYMENT' && previewBalance < 0">
-          <i class="ti ti-info-circle tip-info"></i><span class="tip-info">本次收款超出待收，将形成 ¥{{ Math.abs(previewBalance).toLocaleString() }} 客户结余，可抵扣后续欠款</span>
-        </template>
-        <template v-else>
-          <i class="ti ti-calculator"></i><span>保存后账本余额将按上方金额更新</span>
-        </template>
       </div>
     </div>
 
     <!-- ── Footer ── -->
     <template #footer>
-      <button type="button" class="dtx-btn-cancel" @click="emit('close')">取消</button>
+      <div class="dtx-ft-left">
+        <div class="dtx-ft-date" title="点击修改记账日期">
+          <i class="ti ti-calendar"></i>
+          <span class="dtx-ft-date-val">{{ formattedDateLabel }}</span>
+          <DatePicker v-model="form.date" date-format="yy-mm-dd" class="dtx-ft-datepicker" />
+        </div>
+      </div>
       <div class="dtx-ft-actions">
+        <button type="button" class="dtx-btn-cancel" @click="emit('close')">取消</button>
         <Button v-if="!editingTx" label="保存并继续" icon="ti ti-copy-plus"
                 :disabled="!canSave" severity="secondary" outlined
                 class="dtx-btn-continue" @click="doSave(false)" />
@@ -579,21 +632,21 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 /* ═══════════════════════════════════════════════
    Dialog Container Overrides (portal-rendered)
    ═══════════════════════════════════════════════ */
-:deep(.tx-dialog) {
+:global(.tx-dialog) {
   border-radius: 16px !important;
   overflow: hidden;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, .25);
   border: 1px solid #E0E0E0;
 }
 
-:deep(.dtx-hd) {
+:global(.dtx-hd) {
   padding: 28px 28px 16px !important;
   border-bottom: none !important;
   background: #fff;
 }
 
 /* Close button: prevent border-flicker on hover */
-:deep(.dtx-hd .p-dialog-header-actions .p-button) {
+:global(.dtx-hd .p-dialog-header-actions .p-button) {
   border: 0 !important;
   border-radius: 50% !important;
   box-shadow: none !important;
@@ -603,23 +656,23 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   color: #737687;
   transition: background .15s, color .15s;
 }
-:deep(.dtx-hd .p-dialog-header-actions .p-button:hover) {
+:global(.dtx-hd .p-dialog-header-actions .p-button:hover) {
   background: #ecedfa !important;
   color: #191b24 !important;
   border: 0 !important;
   box-shadow: none !important;
 }
-:deep(.dtx-hd .p-dialog-header-actions .p-button:focus) {
+:global(.dtx-hd .p-dialog-header-actions .p-button:focus) {
   border: 0 !important;
   box-shadow: none !important;
 }
 
-:deep(.dtx-ct) {
+:global(.dtx-ct) {
   padding: 0 !important;
   overflow: visible;
 }
 
-:deep(.dtx-ft) {
+:global(.dtx-ft) {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -662,38 +715,27 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border-bottom: 1px solid #E0E0E0;
 }
 
-.dtx-ctx-grid {
+.dtx-ctx-top {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: 16px;
 }
 
-.dtx-ctx-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.dtx-ctx-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  color: #fff;
-  font-weight: 700;
-  font-size: 15px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  box-shadow: 0 4px 10px rgba(15, 23, 42, .12);
-}
-
-.dtx-ctx-meta {
+.dtx-ctx-left-top {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
+  flex: 1;
+}
+
+.dtx-ctx-right-top {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
 }
 
 .dtx-ctx-cap {
@@ -702,29 +744,60 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   letter-spacing: .05em;
   text-transform: uppercase;
   color: #737687;
+  line-height: 1.2;
 }
 
 .dtx-ctx-name {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   color: #191b24;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.3;
 }
 
-.dtx-ctx-right {
+.dtx-ctx-debt {
+  font-size: 20px;
+  font-weight: 700;
+  color: #9e3100;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+/* Shared horizontal divider line (100% physically aligned) */
+.dtx-ctx-divider {
+  height: 1px;
+  background: rgba(195, 198, 216, .35);
+  margin: 10px 0;
+}
+
+.dtx-ctx-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  min-height: 40px;
+}
+
+.dtx-ctx-left-bottom {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  color: #585f66;
+  flex: 1;
+  min-width: 0;
+}
+.dtx-ctx-left-bottom i { font-size: 17px; color: #737687; flex-shrink: 0; margin-top: 2px; }
+.dtx-ctx-addr-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dtx-ctx-addr-val { font-size: 14px; font-weight: 500; color: #191b24; line-height: 1.3; }
+
+.dtx-ctx-right-bottom {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   flex-shrink: 0;
-}
-
-.dtx-ctx-debt {
-  font-size: 18px;
-  font-weight: 700;
-  color: #9e3100;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Live calculation preview */
@@ -732,19 +805,16 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  margin-top: 4px;
-  padding-top: 4px;
-  border-top: 1px solid rgba(195, 198, 216, .4);
-  animation: dtx-fade-in .2s ease;
+  animation: dtx-fade-in .15s ease;
 }
 
 @keyframes dtx-fade-in {
-  from { opacity: 0; transform: translateY(-4px); }
+  from { opacity: 0; transform: translateY(-3px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 
 .dtx-calc-row {
-  font-size: 13px;
+  font-size: 12.5px;
   font-variant-numeric: tabular-nums;
   color: #424656;
   display: flex;
@@ -753,7 +823,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-calc-sign {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
 }
 .dtx-calc-sign.sign-debt { color: #9e3100; }
@@ -780,21 +850,6 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   font-weight: 700;
 }
 
-/* Context address row */
-.dtx-ctx-addr {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(195, 198, 216, .3);
-  font-size: 13px;
-  color: #585f66;
-}
-.dtx-ctx-addr i { font-size: 16px; color: #737687; flex-shrink: 0; margin-top: 1px; }
-.dtx-ctx-addr > div { display: flex; flex-direction: column; gap: 1px; }
-.dtx-ctx-addr-val { font-size: 13px; color: #424656; }
-
 /* ═══════════════════════════════════════════════
    Form Body
    ═══════════════════════════════════════════════ */
@@ -803,6 +858,40 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-height: 410px;
+}
+
+.dtx-tab-container {
+  height: 114px;
+  position: relative;
+  overflow: hidden;
+}
+
+.dtx-tab-panel {
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.dtx-tab-fade-enter-active {
+  transition: opacity .25s cubic-bezier(0.16, 1, 0.3, 1), transform .25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dtx-tab-fade-leave-active {
+  transition: opacity .18s cubic-bezier(0.7, 0, 0.84, 0), transform .18s cubic-bezier(0.7, 0, 0.84, 0);
+}
+
+.dtx-tab-fade-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.dtx-tab-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
 }
 
 /* ── Segmented Tab Control ── */
@@ -831,24 +920,55 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   font-weight: 700;
   color: #585f66;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   transition: all .2s ease;
 }
 
-.dtx-seg-btn:hover:not(.active):not(:disabled) {
-  background: rgba(255, 255, 255, .5);
-  color: #424656;
-}
-
-.dtx-seg-btn.active {
-  background: #fff;
-  color: #191b24;
-  border-color: #c3c6d8;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
+.dtx-tab-icon {
+  font-size: 17px;
+  transition: transform .2s ease;
 }
 
 .dtx-seg-btn:disabled {
   cursor: not-allowed;
   opacity: .5;
+}
+
+/* ── 记欠款 (DEBT - Crimson Red Theme) ── */
+.dtx-seg-btn[data-mode="DEBT"]:hover:not(.active):not(:disabled) {
+  background: rgba(217, 45, 32, 0.08);
+  color: #d92d20;
+}
+
+.dtx-seg-btn[data-mode="DEBT"].active {
+  background: #fff;
+  color: #d92d20;
+  border-color: rgba(217, 45, 32, 0.35);
+  box-shadow: 0 2px 8px rgba(217, 45, 32, 0.15);
+}
+.dtx-seg-btn[data-mode="DEBT"].active .dtx-tab-icon {
+  color: #d92d20;
+  transform: scale(1.08);
+}
+
+/* ── 记收款 (PAYMENT - Emerald Green Theme) ── */
+.dtx-seg-btn[data-mode="PAYMENT"]:hover:not(.active):not(:disabled) {
+  background: rgba(14, 131, 69, 0.08);
+  color: #0e8345;
+}
+
+.dtx-seg-btn[data-mode="PAYMENT"].active {
+  background: #fff;
+  color: #0e8345;
+  border-color: rgba(14, 131, 69, 0.35);
+  box-shadow: 0 2px 8px rgba(14, 131, 69, 0.15);
+}
+.dtx-seg-btn[data-mode="PAYMENT"].active .dtx-tab-icon {
+  color: #0e8345;
+  transform: scale(1.08);
 }
 
 /* ── Amount Input ── */
@@ -907,8 +1027,11 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-type-toggle {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 0 16px;
+  width: 104px;
+  flex-shrink: 0;
+  padding: 0 12px;
   background: #ecedfa;
   border: none;
   border-left: 1px solid #c3c6d8;
@@ -924,20 +1047,39 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-type-toggle i { font-size: 18px; }
 
 .dtx-deposit-btn {
-  border-left: 1px solid #c3c6d8 !important;
-  border-radius: 0 !important;
-  border-top: 0 !important;
-  border-bottom: 0 !important;
-  border-right: 0 !important;
-  height: auto !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 104px;
+  flex-shrink: 0;
+  padding: 0 12px;
+  background: #e6f4ea;
+  border: none;
+  border-left: 1px solid #c3c6d8;
+  color: #0e8345;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
   white-space: nowrap;
+  transition: background .15s;
 }
+.dtx-deposit-btn:hover { background: #ccecd7; }
+.dtx-deposit-btn i { font-size: 18px; }
 
 /* ── Fields ── */
 .dtx-field {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.dtx-lbl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 16px;
 }
 
 .dtx-lbl {
@@ -947,6 +1089,20 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   letter-spacing: .05em;
   text-transform: uppercase;
   color: #585f66;
+}
+
+.dtx-amount-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  animation: dtx-fade-in .15s ease;
+}
+
+.dtx-amount-hint i {
+  font-size: 14px;
 }
 
 .dtx-req { color: #DA1E28; margin-left: 2px; }
@@ -989,7 +1145,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   font-size: 14px;
   font-weight: 400;
   padding: 10px 12px;
-  min-height: 60px;
+  min-height: 84px;
   resize: vertical;
   transition: border-color .15s, box-shadow .15s;
 }
@@ -1122,6 +1278,23 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
+  max-height: 80px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.dtx-pill-grid::-webkit-scrollbar {
+  width: 4px;
+}
+.dtx-pill-grid::-webkit-scrollbar-track {
+  background: transparent;
+}
+.dtx-pill-grid::-webkit-scrollbar-thumb {
+  background: #c3c6d8;
+  border-radius: 999px;
+}
+.dtx-pill-grid::-webkit-scrollbar-thumb:hover {
+  background: #737687;
 }
 
 .dtx-pill {
@@ -1199,13 +1372,20 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-add-inline {
   display: flex;
   grid-column: span 2;
+  align-items: center;
   gap: 6px;
 }
-.dtx-add-inline :deep(.p-inputtext) { flex: 1; }
+.dtx-add-inline :deep(.p-inputtext) {
+  flex: 1;
+  height: 36px !important;
+  padding: 4px 10px !important;
+  font-size: 13px !important;
+  border-radius: 8px !important;
+}
 
 .dtx-add-confirm {
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   border: 1px solid #004ccd;
   border-radius: 8px;
   background: #004ccd;
@@ -1270,6 +1450,66 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 .dtx-btn-cancel:hover { background: #f2f3ff; color: #191b24; }
 
+.dtx-ft-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dtx-ft-date {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  margin-left: -8px;
+  border-radius: 6px;
+  background: transparent;
+  border: none;
+  color: #737687;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all .15s ease;
+  user-select: none;
+}
+
+.dtx-ft-date:hover {
+  background: #f1f3f9;
+  color: #191b24;
+  border-color: #e0e2ec;
+}
+
+.dtx-ft-date i {
+  font-size: 15px;
+  color: #94a3b8;
+  transition: color .15s ease;
+}
+
+.dtx-ft-date:hover i {
+  color: #004ccd;
+}
+
+.dtx-ft-date-val {
+  font-variant-numeric: tabular-nums;
+}
+
+:deep(.dtx-ft-datepicker) {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+:deep(.dtx-ft-datepicker .p-inputtext) {
+  width: 100% !important;
+  height: 100% !important;
+  cursor: pointer !important;
+}
+
 .dtx-ft-actions {
   display: flex;
   gap: 10px;
@@ -1327,9 +1567,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
    Responsive
    ═══════════════════════════════════════════════ */
 @media (max-width: 680px) {
-  :deep(.dtx-ct) { padding: 0 !important; }
-  :deep(.dtx-hd) { padding: 22px 20px 14px !important; }
-  :deep(.dtx-ft) { padding: 14px 20px 22px !important; flex-wrap: wrap; }
+  :global(.dtx-ct) { padding: 0 !important; }
+  :global(.dtx-hd) { padding: 22px 20px 14px !important; }
+  :global(.dtx-ft) { padding: 14px 20px 22px !important; flex-wrap: wrap; }
 
   .dtx-ctx { padding: 14px 20px; }
   .dtx-body { padding: 20px; }

@@ -692,7 +692,7 @@ onMounted(load)
               <small>{{ inlineLedger.status === 'ACTIVE' ? '记录本次往来' : '账本已归档' }}</small>
             </div>
             <div class="profile-actions">
-              <Button v-if="inlineLedger.status === 'ACTIVE'" icon="ti ti-plus" label="记欠款" class="btn-debt" @click="openTxForm('DEBT')" />
+              <Button v-if="inlineLedger.status === 'ACTIVE'" icon="ti ti-receipt-2" label="记欠款" class="btn-debt" @click="openTxForm('DEBT')" />
               <Button v-if="inlineLedger.status === 'ACTIVE'" icon="ti ti-cash" label="记收款" class="btn-paid" @click="openTxForm('PAYMENT')" />
               <span v-if="inlineLedger.status === 'ACTIVE'" class="archive-action-wrap"
                     v-tooltip.top="isSettledAmount(inlineLedger.total) ? '归档账本' : '账本余额归零后才可归档'">
@@ -1655,25 +1655,25 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: #2563eb; opacity: 1; }
   font-weight: 600;
 }
 .profile-actions :deep(.p-button.btn-debt) {
-  border-color: #e11d48 !important;
-  background: #e11d48 !important;
+  border-color: #d92d20 !important;
+  background: #d92d20 !important;
   color: #fff !important;
-  box-shadow: 0 2px 5px rgba(225, 29, 72, 0.22) !important;
+  box-shadow: 0 2px 6px rgba(217, 45, 32, 0.22) !important;
 }
 .profile-actions :deep(.p-button.btn-debt:hover) {
-  border-color: #be123c !important;
-  background: #be123c !important;
+  border-color: #b42318 !important;
+  background: #b42318 !important;
   color: #fff !important;
 }
 .profile-actions :deep(.p-button.btn-paid) {
-  border-color: #16a34a !important;
-  background: #16a34a !important;
+  border-color: #0e8345 !important;
+  background: #0e8345 !important;
   color: #fff !important;
-  box-shadow: 0 2px 5px rgba(22, 163, 74, 0.22) !important;
+  box-shadow: 0 2px 6px rgba(14, 131, 69, 0.22) !important;
 }
 .profile-actions :deep(.p-button.btn-paid:hover) {
-  border-color: #15803d !important;
-  background: #15803d !important;
+  border-color: #097036 !important;
+  background: #097036 !important;
   color: #fff !important;
 }
 .profile-actions :deep(.p-button.btn-archive:not(:disabled)) {

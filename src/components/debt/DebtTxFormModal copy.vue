@@ -563,9 +563,6 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
           <div v-else-if="currentMode === 'PAYMENT' && previewBalance < 0" class="preview-tip tip-credit">
             <i class="ti ti-info-circle"></i>本次收款超出待收，将形成 ¥{{ Math.abs(previewBalance).toLocaleString() }} 客户结余，可抵扣后续欠款
           </div>
-          <div v-else class="preview-tip tip-muted">
-            <i class="ti ti-calculator"></i>保存后账本余额将按上方金额更新
-          </div>
         </div>
       </div>
     </div>
