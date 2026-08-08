@@ -1,22 +1,47 @@
 <script setup lang="ts">
+import { onBeforeUnmount } from 'vue'
 import InputText from 'primevue/inputtext'
 
 const model = defineModel<string | undefined>()
-const emit = defineEmits<{ search: [] }>()
+const emit = defineEmits<{ search: [value?: string] }>()
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   placeholder?: string
   icon?: string
+  debounce?: number
 }>(), {
   placeholder: '搜索...',
   icon: 'ti ti-search',
+  debounce: 300,
+})
+
+let timer: ReturnType<typeof setTimeout> | null = null
+
+function handleInput() {
+  if (props.debounce > 0) {
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => {
+      emit('search', model.value)
+    }, props.debounce)
+  } else {
+    emit('search', model.value)
+  }
+}
+
+function handleEnter() {
+  if (timer) clearTimeout(timer)
+  emit('search', model.value)
+}
+
+onBeforeUnmount(() => {
+  if (timer) clearTimeout(timer)
 })
 </script>
 
 <template>
   <span class="pm-search-box">
     <i :class="icon"></i>
-    <InputText v-model="model" :placeholder="placeholder" @keyup.enter="emit('search')" />
+    <InputText v-model="model" :placeholder="placeholder" @input="handleInput" @keyup.enter="handleEnter" />
   </span>
 </template>
 

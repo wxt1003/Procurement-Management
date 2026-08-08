@@ -46,7 +46,6 @@ const {
   resultTo: showingTo,
   reload: load,
   applyFilters,
-  resetFilters,
   onPageChange,
   onPageSizeChange,
 } = usePagedList<LogEntry, LogViewFilters>({
@@ -329,12 +328,10 @@ onMounted(load)
         </div>
 
         <div class="filter-group search-group">
-          <SearchBox v-model="filters.search" placeholder="搜索日志内容" @search="applyFilters" />
+          <SearchBox v-model="filters.search" placeholder="搜索日志内容" :debounce="300" @search="applyFilters" />
         </div>
 
         <div class="filter-actions">
-          <Button icon="ti ti-filter" label="应用筛选" size="small" @click="applyFilters" />
-          <Button icon="ti ti-refresh" label="重置" size="small" severity="secondary" outlined @click="resetFilters" />
           <Button icon="ti ti-trash" label="清空日志" size="small" severity="danger" outlined @click="clearAll" />
         </div>
       </section>

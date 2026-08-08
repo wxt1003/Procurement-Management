@@ -52,7 +52,6 @@ const {
   hasFilters,
   reload: reloadGoods,
   applyFilters,
-  resetFilters,
   onPageChange,
   onPageSizeChange,
 } = usePagedList<Goods, GoodsFilters>({
@@ -303,7 +302,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
     </section>
 
     <section class="goods-filter-card">
-      
       <div class="filter-fields">
         <Select v-model="filters.supplierId" :options="supplierOptions" option-label="label" option-value="value"
                 :filter="suppliers.length > 8" placeholder="全部供应商" filter-placeholder="搜索供应商"
@@ -311,11 +309,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
         <Select v-model="filters.spec" :options="specOptions" option-label="label" option-value="value"
                 :filter="specOptions.length > 8" placeholder="全部规格" filter-placeholder="搜索规格"
                 class="spec-filter" @change="applyFilters" />
-        <SearchBox v-model="filters.code" placeholder="按商品编号搜索" icon="ti ti-barcode" @search="applyFilters" />
-      </div>
-      <div class="filter-actions">
-        <Button icon="ti ti-refresh" label="重置" severity="secondary" outlined :disabled="!hasFilters" @click="resetFilters" />
-        <Button icon="ti ti-search" label="应用筛选" @click="applyFilters" />
+        <SearchBox v-model="filters.code" placeholder="按商品编号搜索" icon="ti ti-barcode" :debounce="300" @search="applyFilters" />
       </div>
     </section>
 
@@ -479,8 +473,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 .supplier-filter { width: 210px; flex-shrink: 0; }
 .spec-filter { width: 190px; flex-shrink: 0; }
 .goods-filter-card :deep(.p-select) { height: 34px; border-color: var(--pm-color-border); border-radius: var(--pm-radius-md); font-size: 11px; }
-.filter-actions { display: flex; align-items: center; gap: 7px; }
-.filter-actions :deep(.p-button) { height: 34px; padding: 0 12px; border-radius: 7px; font-size: 11px; font-weight: 700; }
 
 .goods-table-card {
   flex: 1;
@@ -541,7 +533,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   .goods-workspace { overflow-y: auto; }
   .overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .goods-filter-card, .filter-fields { flex-wrap: wrap; }
-  .filter-actions { margin-left: auto; }
   .goods-table-card { min-height: 520px; }
 }
 @media (max-width: 700px) {
@@ -552,6 +543,5 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   .goods-filter-card { margin: 0; }
   .filter-fields { width: 100%; }
   .supplier-filter, .spec-filter, .pm-search-box { width: 100%; max-width: none; flex-basis: 100%; }
-  .filter-actions { width: 100%; justify-content: flex-end; }
 }
 </style>

@@ -272,12 +272,34 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 :global(.lf-dialog) { overflow: hidden; border: 1px solid #dce4ef; border-radius: 16px; box-shadow: 0 24px 64px rgba(15, 23, 42, .22); }
 :global(.lf-dlg-header) { padding: 0 !important; border-bottom: 1px solid #e7edf5; background: #fff; }
 :global(.lf-dlg-header .p-dialog-header-actions) { position: absolute; right: 14px; top: 14px; }
-:global(.lf-dlg-header .p-dialog-header-actions .p-button) { width: 32px; height: 32px; border-radius: 8px; color: #94a3b8; transition: all .16s ease; }
-:global(.lf-dlg-header .p-dialog-header-actions .p-button:hover) { background: #f1f5f9; color: #475569; }
+:global(.lf-dialog .p-dialog-header-actions .p-button),
+:global(.lf-dialog .p-dialog-close-button),
+:global(.lf-dialog .p-dialog-header-icon) {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  border: 0 !important;
+  border-style: none !important;
+  outline: none !important;
+  background: transparent !important;
+  color: #94a3b8 !important;
+  box-shadow: none !important;
+  transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+
+:global(.lf-dialog .p-dialog-header-actions .p-button:hover),
+:global(.lf-dialog .p-dialog-close-button:hover),
+:global(.lf-dialog .p-dialog-header-icon:hover) {
+  border: 0 !important;
+  border-style: none !important;
+  outline: none !important;
+  background: #f1f5f9 !important;
+  color: #475569 !important;
+  box-shadow: none !important;
+}
+
 :global(.lf-dlg-content) { padding: 14px 18px !important; background: #f7f9fc; }
 :global(.lf-dlg-footer) { padding: 11px 18px !important; border-top: 1px solid #e7edf5; background: #fff; }
-:global(.lf-dialog .p-dialog-close-button) { width: 32px; height: 32px; border: 0; background: transparent; color: #64748b; box-shadow: none; }
-:global(.lf-dialog .p-dialog-close-button:hover) { background: #f1f5f9; color: #334155; }
 .lf-header { display: flex; align-items: center; gap: 12px; width: 100%; padding: 15px 20px 13px; }
 .lf-header-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: 0 0 40px; border: 1px solid #bfdbfe; border-radius: 12px; background: linear-gradient(145deg, #f5f9ff, #dbeafe); color: #2563eb; font-size: 20px; box-shadow: inset 0 1px 0 #fff; }
 .lf-header-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
