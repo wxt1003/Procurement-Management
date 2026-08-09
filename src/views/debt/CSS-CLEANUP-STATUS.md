@@ -1,150 +1,62 @@
-# CSS 清理状态更新
+# LedgerView CSS 清理状态
 
-## 📊 分析结果
+## 当前状态
 
-### 死代码检测
-运行自动化分析发现：
-- **总 CSS 类**: 173 个
-- **检测到未使用**: 66 个类
-- **文件大小**: 1,287 行 CSS (行 863-2149)
+第一、二阶段清理已完成：已删除可证明未使用的 scoped CSS，并收敛同一媒体上下文、同一选择器中必然被后续规则覆盖的声明。动态类、子组件深层规则和响应式覆盖保持不变。
 
-### 主要死代码块（repair.txt 确认）
-```css
-/* 旧版详情面板 - 已废弃 */
-.ip-header, .ip-header i, .ip-title (910-912行)
-.ip-info*, .ip-total*, .ip-stats*, .ip-stat-* (914-943行)
-.ip-contact-strip, .ip-contact-item (932-937行)
-.ip-info-bottom (938行)
-.ip-actions, .ip-archived-note (944-948行)
+## 第一阶段成果
 
-/* 旧版联系人标签 - 已废弃 */
-.contact-tag, .contact-person, .contact-phone (847-890行)
-.contact-tag.pv-muted (881-890行)
+- CSS 区块行数：1,428 → 1,160（减少 268 行，含 `<style>` 标签）
+- `LedgerView.vue` 总行数：2,246 → 1,978
+- scoped CSS 源码大小：54,013 → 43,823 bytes
+- CSS 唯一类名：177 → 135
+- Git 变更：删除 268 行，无新增业务样式
 
-/* 旧版组件 - 已废弃 */
-.ip-sidebar-profile (如存在)
-.profile-contact-chip (如存在)
-.profile-remark-card (如存在)
-.ip-timeline-header (如存在)
-.cust-avatar, .cust-avatar.small, .cust-avatar.lg (992-995行)
-.ledger-action-bar (如存在)
-```
+已清理的主要旧样式：
 
-### 重复选择器（70个，跨3层）
-示例：
-- `.ledger-workspace .ip-body` (行 1764, 2174)
-- `.ledger-workspace .ip-tx` (行 1797, 2189)
-- `.tx-content` (行 1830, 2192)
-- `.profile-balance-card` (行 1575, 2095)
-- `.ledger-page-actions :deep(.p-button)` (行 883, 1147)
+- 旧版联系人：`.contact-tag`、`.contact-person`、`.contact-phone`
+- 旧版详情头部和信息区：`.ip-header`、`.ip-info*`、`.ip-total*`、`.ip-stats*`
+- 旧版侧栏资料：`.ip-sidebar-profile`、`.profile-contact-chip`、`.profile-remark-card`
+- 旧版流水标题：`.ip-timeline-header`
+- 其他已废弃结构：`.cust-avatar`、`.ledger-action-bar`、`.ledger-card-middle`、`.ledger-card-title-line`、`.ledger-inline-contact`、`.ledger-card-meta`
 
-## ⚠️ 手动清理风险评估
+## 第二阶段成果
 
-### 高风险因素
-1. **3 层 CSS 架构**：原始块 → WORKSPACE OVERRIDES → COMPACT OVERVIEW
-2. **1287 行代码**：手动删除易遗漏或误删
-3. **动态类名**：模板中有 `:class` 动态绑定，静态分析可能漏报
-4. **伪类/嵌套选择器**：如 `.ledger-workspace .ip-tx:hover .tx-content`
-5. **媒体查询覆盖**：响应式样式中的选择器重复
+- CSS 区块行数：1,160 → 1,065（继续减少 95 行）
+- `LedgerView.vue` 总行数：1,978 → 1,883
+- scoped CSS 源码大小：43,823 → 40,789 bytes
+- 同一上下文的重复选择器组：52 → 38
+- 被后续同选择器覆盖的同名属性：已清零
+- 合并工作区根规则和页面操作按钮规则
+- 保留仍承担不同属性、状态或响应式职责的重复选择器，避免改变跨选择器层叠顺序
 
-### 误删示例
-```
-检测报告显示 .num 未使用 ❌
-实际：<span :class="txAmountClass(tx)"> 动态返回 'num-debt' ✅
-```
+生产构建前后均包含 295 个 LedgerView scoped 选择器上下文；将编译产生的 scope id 归一化后，最终属性映射 SHA-256 完全一致。这说明本阶段没有改变各选择器最终生效的属性和值。
 
-## 💡 推荐方案
+## 保留的静态扫描例外
 
-### Option A: 使用 PurgeCSS（推荐）
-```bash
-npm install -D @fullhuman/postcss-purgecss
-```
+当前扫描剩余 7 个未直接出现在模板中的类名，均为有效规则：
 
-配置 `postcss.config.js`:
-```javascript
-module.exports = {
-  plugins: [
-    require('@fullhuman/postcss-purgecss')({
-      content: ['./src/**/*.vue'],
-      safelist: [
-        /^num-/, /^tx-/, /^ledger-/, /^profile-/, 
-        /^ip-/, /^balance-/, /deep/
-      ]
-    })
-  ]
-}
-```
+- `.kpi-item`、`.kpi-lbl`、`.kpi-sub`、`.kpi-val`：通过 `:deep()` 作用于子组件生成的 DOM
+- `.type-company`、`.type-individual`、`.type-retail`：由模板中的动态 `type-*` 类生成
 
-**优点**：
-- 自动检测
-- 保留动态类
-- 可配置白名单
-- 构建时自动执行
+不得将这些规则作为死代码删除。
 
-### Option B: 手动提取 + 工具验证
-1. 提取 CSS 到 `src/styles/ledger-view.css`
-2. 使用在线工具验证：https://purifycss.online/
-3. 手动删除明确的死代码块
-4. 视觉回归测试
+## 验证结果
 
-### Option C: 渐进式清理（最保守）
-1. 先删除 repair.txt 中**100%确定**的死代码（~100行）
-2. 提交测试，确保 UI 无变化
-3. 逐步清理重复选择器
-4. 每次清理后测试
+- `git diff --check`：通过
+- `vue-tsc --noEmit`：通过
+- `vite build`（renderer、Electron main、preload）：通过
+- `npm test`：通过
+- 浏览器视觉回归：当前环境无可用浏览器实例，待人工验收
 
-## 🎯 当前决策
+建议人工检查：欠款、结余、结清、归档、空流水状态，以及 1420px、1180px、820px 响应式断点。
 
-**决定：暂缓 CSS 清理，优先合并已完成的重构**
+## 后续工作
 
-### 理由
-1. ✅ **P1 任务已完成**：Script 减少 33%，逻辑清晰分离
-2. ✅ **构建测试通过**：TypeScript + Vite + Electron 全通过
-3. ⚠️ **CSS 风险过高**：1287 行手动操作容易引入视觉回归
-4. 📊 **收益递减**：CSS 优化不影响功能和可维护性
-5. ⏰ **时间优先级**：先合并核心重构成果
+在权限控制和进销存界面稳定后、发布候选版之前：
 
-### CSS 清理建议时机
-- 当团队有时间做完整的视觉回归测试
-- 引入 PurgeCSS 到构建流程时
-- 需要显著减小包体积时
-- 有专门的前端优化冲刺时
+1. 建立截图基线。
+2. 人工验证欠款、结余、结清、归档、空流水状态及三个响应式断点。
+3. 只有在视觉基线支持下，才继续移动剩余规则并物理合并三层结构。
 
-## 📝 遗留工作
-
-### 立即可做（低风险）
-- ✅ 合并当前分支到 main
-- ✅ 部署并进行手动 UI 测试
-- ✅ 为 composables 添加单元测试
-
-### 未来可做（中风险）
-- ⏸️ 使用 PurgeCSS 自动化 CSS 清理
-- ⏸️ 提取 CSS 到独立文件
-- ⏸️ 建立视觉回归测试（Percy/BackstopJS）
-
-### 可选（低优先级）
-- ❓ P2: 提取 LedgerListCard 组件
-- ❓ P2: 提取 LedgerDetailPane 组件
-
-## 📈 当前成果总结
-
-### 已完成
-- ✅ Script 重构：532 → 358 行 (-33%)
-- ✅ 3 个 composables 提取
-- ✅ 1 个工具函数提取
-- ✅ 构建测试全通过
-- ✅ 类型安全保持
-- ✅ 零功能回归
-
-### 遗留
-- ⏸️ CSS 清理（~285 行死代码 + 70 个重复选择器）
-- ⏸️ Template 组件化（可选）
-
-### 投入产出比
-- ✅ **已完成工作**：高价值，低风险，显著提升可维护性
-- ⏸️ **CSS 清理**：中等价值，高风险，需要专业工具
-- ❓ **组件提取**：低价值（无复用场景），中等风险
-
----
-
-**结论**：当前重构已达到预期目标，CSS 清理应使用工具化方案，不适合手动操作。
+不建议把 PurgeCSS 接入生产构建自动删除样式；当前动态类和子组件深层选择器更适合使用保守静态审计与视觉回归。
