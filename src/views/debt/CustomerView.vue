@@ -538,7 +538,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   display: flex;
   align-items: stretch;
   gap: 12px;
-  padding: 0 32px;
+  padding: 0 22px;
   flex-shrink: 0;
 }
 .filter-card,

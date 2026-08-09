@@ -46,7 +46,8 @@ function handleDepositSearchChange() {
           <SearchBox
             v-model="depositSearch"
             placeholder="搜索订单号 / 地址 / 联系人 / 电话"
-            @update:model-value="handleDepositSearchChange"
+            :debounce="300"
+            @search="handleDepositSearchChange"
           />
           <div class="deposit-status-filter" aria-label="定金状态过滤">
             <button

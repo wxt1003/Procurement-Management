@@ -88,7 +88,7 @@ function amountText(value: unknown) {
         >
           <div class="deposit-picker-order">
             <span class="deposit-order-no">{{ row.orderNo || '无订单号' }}</span>
-            <span class="deposit-tag">定金</span>
+            <span class="deposit-tag">订单号</span>
           </div>
 
           <div class="deposit-picker-main">
@@ -324,8 +324,8 @@ function amountText(value: unknown) {
 .deposit-picker-row {
   width: 100%;
   display: grid;
-  grid-template-columns: 160px minmax(0, 1.4fr) 120px 130px;
-  gap: 14px;
+  grid-template-columns: 135px minmax(0, 1fr) 105px 120px;
+  gap: 12px;
   align-items: center;
   padding: 14px 16px;
   border: 1.5px solid #e0e2ec;

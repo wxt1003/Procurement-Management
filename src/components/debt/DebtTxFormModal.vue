@@ -599,7 +599,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
       <!-- Remarks -->
       <div class="dtx-field">
         <label class="dtx-lbl">备注 <span class="dtx-lbl-hint">(选填)</span></label>
-        <Textarea ref="remarkInput" v-model="form.remark" placeholder="经手人 / 货品概要..." rows="3"
+        <Textarea ref="remarkInput" v-model="form.remark" placeholder="经手人 / 货品概要..." rows="4"
                   auto-resize class="dtx-full"
                   @keydown.enter.prevent="focusNextTxInput('remark')" />
       </div>
@@ -640,7 +640,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 :global(.dtx-hd) {
-  padding: 28px 28px 16px !important;
+  padding: 20px 28px 12px !important;
   border-bottom: none !important;
   background: #fff;
 }
@@ -677,7 +677,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 28px 28px !important;
+  padding: 14px 28px 20px !important;
   border-top: 1px solid #E0E0E0;
   background: #fff;
 }
@@ -690,8 +690,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-title {
-  font-size: 24px;
-  line-height: 32px;
+  font-size: 20px;
+  line-height: 28px;
   font-weight: 600;
   letter-spacing: -.01em;
   color: #191b24;
@@ -699,9 +699,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-subtitle {
-  margin-top: 4px;
-  font-size: 13px;
-  line-height: 18px;
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 16px;
   color: #585f66;
 }
 
@@ -710,7 +710,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
    ═══════════════════════════════════════════════ */
 .dtx-ctx {
   background: #f2f3ff;
-  padding: 16px 28px;
+  padding: 12px 28px;
   border-top: 1px solid #E0E0E0;
   border-bottom: 1px solid #E0E0E0;
 }
@@ -769,7 +769,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-ctx-divider {
   height: 1px;
   background: rgba(195, 198, 216, .35);
-  margin: 10px 0;
+  margin: 8px 0;
 }
 
 .dtx-ctx-bottom {
@@ -854,15 +854,15 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
    Form Body
    ═══════════════════════════════════════════════ */
 .dtx-body {
-  padding: 24px 28px 20px;
+  padding: 16px 28px 14px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  min-height: 410px;
+  gap: 14px;
+  min-height: 360px;
 }
 
 .dtx-tab-container {
-  height: 114px;
+  height: 106px;
   position: relative;
   overflow: hidden;
 }
@@ -914,7 +914,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   background: transparent;
   border: 1px solid transparent;
   border-radius: 8px;
-  padding: 10px 0;
+  padding: 8px 0;
   font-family: inherit;
   font-size: 14px;
   font-weight: 700;
@@ -1010,7 +1010,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   font-size: 28px;
   font-weight: 600;
   color: #191b24;
-  padding: 12px 8px;
+  padding: 10px 8px;
   height: auto;
   font-variant-numeric: tabular-nums;
 }
@@ -1145,7 +1145,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   font-size: 14px;
   font-weight: 400;
   padding: 10px 12px;
-  min-height: 84px;
+  min-height: 120px;
   resize: vertical;
   transition: border-color .15s, box-shadow .15s;
 }
@@ -1454,6 +1454,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-shrink: 0;
+  margin-right: auto;
 }
 
 .dtx-ft-date {
@@ -1604,6 +1606,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
     grid-template-columns: repeat(3, 1fr);
   }
 
+  .dtx-ft-left { width: 100%; }
   .dtx-ft-actions { flex-wrap: wrap; flex: 1; }
   :deep(.dtx-btn-continue.p-button),
   .dtx-btn-save { flex: 1; justify-content: center; }

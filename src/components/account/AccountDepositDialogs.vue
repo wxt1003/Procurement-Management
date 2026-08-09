@@ -65,7 +65,7 @@ const {
 
         <div class="field-grid-3">
           <div class="field">
-            <label class="lbl"><span>单据日期</span><em>必填</em></label>
+            <label class="lbl"><span>单据日期 <span class="req">*</span></span></label>
             <div class="ad-input-wrap">
               <i class="ti ti-calendar"></i>
               <InputText v-model="depositForm.date" placeholder="YYYY-MM-DD" class="ad-input" />
@@ -73,7 +73,7 @@ const {
           </div>
 
           <div class="field">
-            <label class="lbl"><span>订单编号</span><em>必填</em></label>
+            <label class="lbl"><span>订单编号 <span class="req">*</span></span></label>
             <div class="ad-input-wrap">
               <i class="ti ti-file-text"></i>
               <InputText v-model="depositForm.orderNo" required placeholder="输入订单号" class="ad-input" />
@@ -81,7 +81,7 @@ const {
           </div>
 
           <div class="field">
-            <label class="lbl"><span>定金金额</span><em>必填</em></label>
+            <label class="lbl"><span>定金金额 <span class="req">*</span></span></label>
             <div class="ad-input-wrap">
               <i class="ti ti-currency-yen"></i>
               <InputNumber
@@ -103,7 +103,7 @@ const {
 
         <div class="field-grid">
           <div class="field">
-            <label class="lbl"><span>付款方式</span><em>必填</em></label>
+            <label class="lbl"><span>付款方式 <span class="req">*</span></span></label>
             <div class="ad-input-wrap">
               <i class="ti ti-wallet"></i>
               <Select
@@ -126,7 +126,7 @@ const {
           </div>
 
           <div class="field">
-            <label class="lbl"><span>核销状态</span><em>必填</em></label>
+            <label class="lbl"><span>核销状态 <span class="req">*</span></span></label>
             <div class="ad-input-wrap">
               <i class="ti ti-badge"></i>
               <Select
@@ -150,7 +150,7 @@ const {
         </div>
 
         <div v-if="normalizeDepositStatus(depositForm.status) !== 'PENDING_DEDUCTION'" class="field">
-          <label class="lbl"><span>状态变更原因</span><em>必填</em></label>
+          <label class="lbl"><span>状态变更原因 <span class="req">*</span></span></label>
           <div class="ad-input-wrap">
             <i class="ti ti-info-circle"></i>
             <InputText v-model="depositForm.statusChangeReason" placeholder="请填写手工设置状态的原因说明" class="ad-input" />
@@ -184,7 +184,7 @@ const {
         </div>
 
         <div class="field">
-          <label class="lbl"><span>送货/项目地址</span><em>必填</em></label>
+          <label class="lbl"><span>送货/项目地址 <span class="req">*</span></span></label>
           <div class="ad-input-wrap">
             <i class="ti ti-map-pin"></i>
             <InputText v-model="depositForm.address" required placeholder="请输入项目名称或送货详细地址" class="ad-input" />
@@ -261,7 +261,7 @@ const {
       </div>
 
       <div class="field">
-        <label class="lbl"><span>变更原因</span><em>必填</em></label>
+        <label class="lbl"><span>变更原因 <span class="req">*</span></span></label>
         <div class="ad-input-wrap">
           <i class="ti ti-notes"></i>
           <InputText
@@ -354,9 +354,8 @@ const {
 
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .lbl { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #445268; font-size: 12px; font-weight: 700; }
-.lbl em, .lbl small { padding: 2px 6px; border-radius: 999px; font-size: 9px; font-style: normal; font-weight: 700; line-height: 1.25; }
-.lbl em { background: #eef4ff; color: #2563eb; }
-.lbl small { background: #f3f5f8; color: #9aa6b7; }
+.lbl .req { color: #dc2626; font-size: 13px; font-weight: 700; margin-left: 2px; }
+.lbl small { padding: 2px 6px; border-radius: 999px; font-size: 9px; font-style: normal; font-weight: 700; line-height: 1.25; background: #f3f5f8; color: #9aa6b7; }
 
 .ad-input-wrap { display: flex; align-items: center; min-width: 0; min-height: 40px; overflow: hidden; border: 1px solid #d8e1ec; border-radius: 9px; background: #f9fbfd; transition: border-color .16s ease, background-color .16s ease, box-shadow .16s ease; }
 .ad-input-wrap:hover { border-color: #b9c7d9; background: #fff; }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref, watch, onBeforeUnmount } from 'vue'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import DatePicker from 'primevue/datepicker'
@@ -82,6 +83,34 @@ const {
   backupAndReloadAccount,
   retryAccountSave,
 } = useAccountWorkspace()
+
+// ── 300ms Debounce for Ledger Subject Search ──────────────────────────────
+const localSubjectSearch = ref(subjectSearch.value)
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+
+watch(subjectSearch, (newVal) => {
+  if (newVal !== localSubjectSearch.value) {
+    localSubjectSearch.value = newVal
+  }
+})
+
+function handleSearchInput(e: Event) {
+  const val = (e.target as HTMLInputElement).value
+  localSubjectSearch.value = val
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    subjectSearch.value = val
+  }, 300)
+}
+
+function handleSearchEnter() {
+  if (searchTimer) clearTimeout(searchTimer)
+  subjectSearch.value = localSubjectSearch.value
+}
+
+onBeforeUnmount(() => {
+  if (searchTimer) clearTimeout(searchTimer)
+})
 </script>
 
 <template>
@@ -116,9 +145,11 @@ const {
           <div class="subject-search-wrap">
             <i class="ti ti-search subject-search-icon"></i>
             <InputText
-              v-model="subjectSearch"
+              :model-value="localSubjectSearch"
               placeholder="搜索科目、金额、备注"
               class="subject-search-input"
+              @input="handleSearchInput"
+              @keydown.enter="handleSearchEnter"
             />
           </div>
           <div class="save-status-chip" :class="{ 'save-status-chip--error': saveError, 'save-status-chip--saving': saving && !saveError, 'save-status-chip--pending': hasPendingChanges && !saving && !saveError }">

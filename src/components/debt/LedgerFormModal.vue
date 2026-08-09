@@ -169,7 +169,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
           <span class="locked-tag">已锁定</span>
         </div>
         <template v-else>
-          <label class="lbl" for="ledger-customer"><span>客户名称</span><em>必填</em></label>
+          <label class="lbl" for="ledger-customer"><span>客户名称 <span class="req">*</span></span></label>
           <div class="lf-autocomplete-wrap">
             <i class="ti ti-user-search"></i>
             <AutoComplete
@@ -214,7 +214,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
           <span class="lf-section-aside">用于识别账本和后续送货联系</span>
         </header>
         <div class="field">
-          <label class="lbl" for="ledger-address"><span>项目 / 送货地址</span><em>必填</em></label>
+          <label class="lbl" for="ledger-address"><span>项目 / 送货地址 <span class="req">*</span></span></label>
           <div class="lf-input-wrap" :class="{ invalid: addressDup }">
             <i class="ti ti-map-pin"></i>
             <InputText id="ledger-address" ref="addressInput" v-model="form.address" placeholder="请输入项目名称或详细送货地址"
@@ -314,9 +314,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .lbl { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #445268; font-size: 12px; font-weight: 700; }
-.lbl em,.lbl small { padding: 2px 6px; border-radius: 999px; font-size: 9px; font-style: normal; font-weight: 700; line-height: 1.25; }
-.lbl em { background: #eef4ff; color: #2563eb; }
-.lbl small { background: #f3f5f8; color: #9aa6b7; }
+.lbl .req { color: #dc2626; font-size: 13px; font-weight: 700; margin-left: 2px; }
+.lbl small { padding: 2px 6px; border-radius: 999px; font-size: 9px; font-style: normal; font-weight: 700; line-height: 1.25; background: #f3f5f8; color: #9aa6b7; }
 .warn { display: inline-flex; align-items: center; gap: 5px; margin-top: 1px; color: #b45309; font-size: 11px; }
 .lf-input-wrap,.lf-autocomplete-wrap { display: flex; align-items: center; min-width: 0; min-height: 42px; overflow: hidden; border: 1px solid #d8e1ec; border-radius: 9px; background: #f9fbfd; transition: border-color .16s ease, background-color .16s ease, box-shadow .16s ease; }
 .lf-input-wrap:hover,.lf-autocomplete-wrap:hover { border-color: #b9c7d9; background: #fff; }

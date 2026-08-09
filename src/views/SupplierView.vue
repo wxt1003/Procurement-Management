@@ -341,7 +341,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   background: var(--pm-color-page);
   color: var(--pm-color-body);
 }
-.supplier-toolbar-row { display: flex; align-items: stretch; gap: 12px; padding: 0 10px; flex-shrink: 0; }
+.supplier-toolbar-row { display: flex; align-items: stretch; gap: 12px; padding: 0; flex-shrink: 0; }
 .page-actions { display: flex; align-items: center; gap: 7px; }
 .page-actions :deep(.p-button) { height: 34px; padding: 0 12px; border-radius: 7px; font-size: 11px; font-weight: 700; }
 

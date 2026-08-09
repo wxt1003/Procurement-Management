@@ -38,7 +38,7 @@ const phoneDupMessage = computed(() => {
   const names = phoneDupCustomers.value.map(customer => customer.name).join('、')
   return `联系电话已关联客户「${names}」，请直接在该客户名下新建送货信息。`
 })
-const canSave = computed(() => !!form.name.trim() && !!form.address.trim() && !phoneDupCustomers.value.length)
+const canSave = computed(() => !!form.name.trim() && !!form.phone.trim() && !!form.address.trim() && !phoneDupCustomers.value.length)
 const previewName = computed(() => form.name.trim() || '零售客户')
 const previewPhone = computed(() => form.phone.trim() || '未填写电话')
 
@@ -121,14 +121,14 @@ function submit() {
 
       <div class="field-row">
         <div class="field">
-          <label class="lbl" for="quick-ledger-name"><span>客户姓名</span><em>必填</em></label>
+          <label class="lbl" for="quick-ledger-name"><span>客户姓名 <span class="req">*</span></span></label>
           <div class="ql-input-wrap">
             <i class="ti ti-user"></i>
             <InputText id="quick-ledger-name" ref="quickNameInput" v-model="form.name" placeholder="例如：张先生" class="ql-input" autofocus @keydown.enter.prevent="focusNext('name')" />
           </div>
         </div>
         <div class="field">
-          <label class="lbl" for="quick-ledger-phone"><span>联系电话</span><small>选填</small></label>
+          <label class="lbl" for="quick-ledger-phone"><span>联系电话 <span class="req">*</span></span></label>
           <div class="ql-input-wrap" :class="{ 'is-invalid': phoneDupCustomers.length }">
             <i class="ti ti-phone"></i>
             <InputText id="quick-ledger-phone" ref="quickPhoneInput" v-model="form.phone" placeholder="请输入联系电话" class="ql-input" @keydown.enter.prevent="focusNext('phone')" />
@@ -137,7 +137,7 @@ function submit() {
       </div>
       <small v-if="phoneDupCustomers.length" class="ql-phone-warn" :title="phoneDupMessage"><i class="ti ti-alert-triangle"></i><span>{{ phoneDupMessage }}</span></small>
       <div class="field">
-        <label class="lbl" for="quick-ledger-address"><span>项目 / 送货地址</span><em>必填</em></label>
+        <label class="lbl" for="quick-ledger-address"><span>项目 / 送货地址 <span class="req">*</span></span></label>
         <div class="ql-input-wrap">
           <i class="ti ti-map-pin"></i>
           <InputText id="quick-ledger-address" ref="quickAddressInput" v-model="form.address" placeholder="请输入项目名称或详细送货地址" class="ql-input" @keydown.enter.prevent="focusNext('address')" />
@@ -206,9 +206,8 @@ function submit() {
 .field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .lbl { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #445268; font-size: 12px; font-weight: 700; }
-.lbl em,.lbl small { padding: 2px 6px; border-radius: 999px; font-size: 9px; font-style: normal; font-weight: 700; line-height: 1.25; }
-.lbl em { background: #eef4ff; color: #2563eb; }
-.lbl small { background: #f3f5f8; color: #9aa6b7; }
+.lbl .req { color: #dc2626; font-size: 13px; font-weight: 700; margin-left: 2px; }
+.lbl small { padding: 2px 6px; border-radius: 999px; font-size: 9px; font-style: normal; font-weight: 700; line-height: 1.25; background: #f3f5f8; color: #9aa6b7; }
 .ql-input-wrap { display: flex; align-items: center; min-width: 0; min-height: 42px; overflow: hidden; border: 1px solid #d8e1ec; border-radius: 9px; background: #f9fbfd; transition: border-color .16s ease, background-color .16s ease, box-shadow .16s ease; }
 .ql-input-wrap:hover { border-color: #b9c7d9; background: #fff; }
 .ql-input-wrap:focus-within { border-color: #6f9bdc; background: #fff; box-shadow: 0 0 0 3px rgba(37, 99, 235, .1); }

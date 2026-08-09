@@ -459,7 +459,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 0 10px;
   padding: 10px 12px;
   border: 1px solid var(--pm-color-border);
   border-radius: 10px;

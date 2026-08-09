@@ -93,6 +93,7 @@ const phoneDupMessage = computed(() => {
 
 const canSave = computed(() => {
   if (!form.name.trim()) return false
+  if (!form.phone.trim()) return false
   if (phoneDupCustomers.value.length) return false
   if (form.withLedger && !form.address.trim()) return false
   return true
@@ -185,7 +186,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
       <!-- Type selector -->
       <div class="cf-field">
-        <label class="cf-lbl"><span>客户类型</span><em>必填</em></label>
+        <label class="cf-lbl"><span>客户类型 <span class="req">*</span></span></label>
         <div class="type-grid">
           <button type="button" :class="['type-card', { active: form.type === 'COMPANY' }]" @click="selectType('COMPANY')">
             <div class="type-icon company"><i class="ti ti-building"></i></div>
@@ -217,7 +218,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
       <!-- Name + Phone -->
       <div class="cf-field-row">
         <div class="cf-field cf-flex-2">
-          <label class="cf-lbl" for="cf-name"><span>客户名称</span><em>必填</em></label>
+          <label class="cf-lbl" for="cf-name"><span>客户名称 <span class="req">*</span></span></label>
           <div class="cf-input-wrap">
             <i class="ti ti-id-badge-2"></i>
             <InputText id="cf-name" ref="nameInput" v-model="form.name"
@@ -227,7 +228,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
           </div>
         </div>
         <div class="cf-field cf-flex-1">
-          <label class="cf-lbl" for="cf-phone"><span>联系电话</span><small>选填</small></label>
+          <label class="cf-lbl" for="cf-phone"><span>联系电话 <span class="req">*</span></span></label>
           <div class="cf-input-wrap" :class="{ 'is-invalid': phoneDupCustomers.length }">
             <i class="ti ti-phone"></i>
             <InputText id="cf-phone" ref="phoneInput" v-model="form.phone" placeholder="请输入联系电话" class="cf-input"
@@ -239,7 +240,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
       <!-- Remark -->
       <div class="cf-field">
-        <label class="cf-lbl" for="cf-remark"><span>备注</span><small>选填</small></label>
+        <label class="cf-lbl" for="cf-remark"><span>备注</span></label>
         <div class="cf-input-wrap cf-textarea-wrap">
           <i class="ti ti-note"></i>
           <Textarea id="cf-remark" ref="remarkInput" v-model="form.remark" placeholder="经办人 / 联系地址 / 其他说明…"
@@ -265,7 +266,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
           <transition name="ledger-expand">
             <div v-if="form.withLedger" class="ledger-fields">
               <div class="cf-field">
-                <label class="cf-lbl" for="cf-address"><span>项目 / 送货地址</span><em>必填</em></label>
+                <label class="cf-lbl" for="cf-address"><span>项目 / 送货地址 <span class="req">*</span></span></label>
                 <div class="cf-input-wrap">
                   <i class="ti ti-map-pin"></i>
                   <InputText id="cf-address" ref="addressInput" v-model="form.address" placeholder="例如：航天城二期商业街商铺装修" class="cf-input"
@@ -274,7 +275,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
               </div>
               <div class="cf-field-row">
                 <div class="cf-field">
-                  <label class="cf-lbl" for="cf-recipient"><span>收货人</span><small>选填</small></label>
+                  <label class="cf-lbl" for="cf-recipient"><span>收货人</span></label>
                   <div class="cf-input-wrap">
                     <i class="ti ti-user-circle"></i>
                     <InputText id="cf-recipient" ref="recipientInput" v-model="form.recipient" placeholder="例如：陈经理" class="cf-input"
@@ -282,7 +283,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                   </div>
                 </div>
                 <div class="cf-field">
-                  <label class="cf-lbl" for="cf-recipient-phone"><span>收货电话</span><small>选填</small></label>
+                  <label class="cf-lbl" for="cf-recipient-phone"><span>收货电话</span></label>
                   <div class="cf-input-wrap">
                     <i class="ti ti-phone"></i>
                     <InputText id="cf-recipient-phone" ref="recipientPhoneInput" v-model="form.recipientPhone" placeholder="13800138000" class="cf-input"
@@ -300,7 +301,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
       <div class="cf-footer">
         <div class="cf-footer-tip">
           <i class="ti ti-info-circle"></i>
-          <span>带 <em>必填</em> 标记的为必填项</span>
+          <span>带 <em class="req-tip">*</em> 标记的为必填项</span>
         </div>
         <div class="cf-footer-actions">
           <Button label="取消" severity="secondary" text @click="emit('close')" />
@@ -358,9 +359,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 /* ── Labels (matches QuickLedgerDialog) ──────────────────────────────── */
 .cf-lbl { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #445268; font-size: 12px; font-weight: 700; }
-.cf-lbl em, .cf-lbl small { padding: 2px 6px; border-radius: 999px; font-size: 9px; font-style: normal; font-weight: 700; line-height: 1.25; }
-.cf-lbl em { background: #eef4ff; color: #2563eb; }
-.cf-lbl small { background: #f3f5f8; color: #9aa6b7; }
+.cf-lbl .req { color: #dc2626; font-size: 13px; font-weight: 700; margin-left: 2px; }
 
 /* ── Input wraps (matches QuickLedgerDialog) ─────────────────────────── */
 .cf-input-wrap {
@@ -499,7 +498,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .cf-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
 .cf-footer-tip { display: inline-flex; align-items: center; gap: 6px; color: #8491a4; font-size: 11px; }
 .cf-footer-tip i { color: #94a3b8; font-size: 14px; }
-.cf-footer-tip em { display: inline-block; padding: 1px 5px; border-radius: 999px; background: #eef4ff; color: #2563eb; font-size: 9px; font-style: normal; font-weight: 700; }
+.cf-footer-tip .req-tip { color: #dc2626; font-size: 14px; font-weight: 700; font-style: normal; margin: 0 2px; }
 .cf-footer-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .cf-footer-actions :deep(.p-button) { min-width: 78px; height: 36px; border-radius: 8px; font-size: 12px; font-weight: 700; }
 .cf-footer-actions :deep(.p-button:last-child) { min-width: 132px; }
