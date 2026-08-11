@@ -147,7 +147,7 @@ async function apiRequest<T>(
   const payload = await response.json().catch(() => null) as ApiResponse<T> | null
   if (!response.ok || !payload?.ok) {
     const error = getApiError(payload)
-    if (response.status === 401) {
+    if (response.status === 401 && path !== '/api/auth/login') {
       clearAuthSession()
       if (typeof window !== 'undefined' && !window.location.hash.includes('/login') && !window.location.hash.includes('/setup')) {
         window.dispatchEvent(new CustomEvent('auth:unauthorized'))

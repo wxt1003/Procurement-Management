@@ -1,8 +1,10 @@
 <template>
   <div class="lock-screen-backdrop">
+    <canvas ref="canvasEl" class="particles-canvas"></canvas>
     <div class="lock-screen-grid"></div>
     <div class="glow-sphere sphere-1"></div>
     <div class="glow-sphere sphere-2"></div>
+    <div class="glow-sphere sphere-3"></div>
 
     <div class="lock-card">
       <div class="lock-badge">
@@ -58,7 +60,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { getAuthUser } from '../../services/authSession'
 import { login, logout } from '../../services/authService'
@@ -73,6 +75,75 @@ const user = computed(() => getAuthUser())
 const password = ref('')
 const loading = ref(false)
 const errorMessage = ref('')
+
+const canvasEl = ref<HTMLCanvasElement | null>(null)
+let rafId = 0
+let cleanupResize: (() => void) | null = null
+
+function initParticles() {
+  const canvas = canvasEl.value
+  if (!canvas) return
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+
+  function resize() {
+    canvas!.width = window.innerWidth
+    canvas!.height = window.innerHeight
+  }
+  resize()
+  window.addEventListener('resize', resize)
+  cleanupResize = () => window.removeEventListener('resize', resize)
+
+  interface Dot { x: number; y: number; vx: number; vy: number; r: number; a: number }
+
+  const dots: Dot[] = Array.from({ length: 70 }, () => ({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    vx: (Math.random() - 0.5) * 0.5,
+    vy: (Math.random() - 0.5) * 0.5,
+    r: Math.random() * 1.5 + 0.5,
+    a: Math.random() * 0.4 + 0.15,
+  }))
+
+  const MAX = 140
+
+  function frame() {
+    ctx!.clearRect(0, 0, canvas!.width, canvas!.height)
+    for (const d of dots) {
+      d.x += d.vx
+      d.y += d.vy
+      if (d.x < 0 || d.x > canvas!.width) d.vx *= -1
+      if (d.y < 0 || d.y > canvas!.height) d.vy *= -1
+      ctx!.beginPath()
+      ctx!.arc(d.x, d.y, d.r, 0, Math.PI * 2)
+      ctx!.fillStyle = `rgba(148,163,240,${d.a})`
+      ctx!.fill()
+    }
+    for (let i = 0; i < dots.length; i++) {
+      for (let j = i + 1; j < dots.length; j++) {
+        const dx = dots[i].x - dots[j].x
+        const dy = dots[i].y - dots[j].y
+        const dist = Math.sqrt(dx * dx + dy * dy)
+        if (dist < MAX) {
+          ctx!.beginPath()
+          ctx!.moveTo(dots[i].x, dots[i].y)
+          ctx!.lineTo(dots[j].x, dots[j].y)
+          ctx!.strokeStyle = `rgba(99,130,241,${(1 - dist / MAX) * 0.2})`
+          ctx!.lineWidth = 0.8
+          ctx!.stroke()
+        }
+      }
+    }
+    rafId = requestAnimationFrame(frame)
+  }
+  frame()
+}
+
+onMounted(initParticles)
+onUnmounted(() => {
+  cancelAnimationFrame(rafId)
+  cleanupResize?.()
+})
 
 async function handleUnlock() {
   if (!password.value) {
@@ -133,13 +204,21 @@ async function handleLogout() {
   font-family: 'PingFangSC-Medium', var(--font-sans), sans-serif;
 }
 
+.particles-canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
 .lock-screen-grid {
   position: absolute;
   inset: 0;
   background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
   background-size: 32px 32px;
-  opacity: 0.3;
+  opacity: 0.2;
   pointer-events: none;
+  z-index: 0;
 }
 
 .glow-sphere {
@@ -147,22 +226,34 @@ async function handleLogout() {
   border-radius: 50%;
   filter: blur(100px);
   pointer-events: none;
+  z-index: 0;
 }
 
 .sphere-1 {
-  width: 400px;
-  height: 400px;
-  top: -100px;
-  left: -100px;
-  background: rgba(37, 99, 235, 0.25);
+  width: 500px;
+  height: 500px;
+  top: -140px;
+  left: -140px;
+  background: rgba(37, 99, 235, 0.3);
+  animation: sphereDrift1 14s ease-in-out infinite alternate;
 }
 
 .sphere-2 {
-  width: 450px;
-  height: 450px;
-  bottom: -120px;
-  right: -120px;
-  background: rgba(99, 102, 241, 0.2);
+  width: 550px;
+  height: 550px;
+  bottom: -160px;
+  right: -160px;
+  background: rgba(99, 102, 241, 0.25);
+  animation: sphereDrift2 18s ease-in-out infinite alternate;
+}
+
+.sphere-3 {
+  width: 350px;
+  height: 350px;
+  top: 40%;
+  left: 55%;
+  background: rgba(139, 92, 246, 0.18);
+  animation: sphereDrift3 22s ease-in-out infinite alternate;
 }
 
 .lock-card {
@@ -355,5 +446,23 @@ async function handleLogout() {
 
 @keyframes spin {
   to { transform: rotate(360deg); }
+}
+
+@keyframes sphereDrift1 {
+  0%   { transform: translate(0, 0) scale(1); }
+  50%  { transform: translate(60px, 40px) scale(1.12); }
+  100% { transform: translate(20px, 80px) scale(0.95); }
+}
+
+@keyframes sphereDrift2 {
+  0%   { transform: translate(0, 0) scale(1); }
+  50%  { transform: translate(-50px, -30px) scale(1.08); }
+  100% { transform: translate(-80px, 20px) scale(1.15); }
+}
+
+@keyframes sphereDrift3 {
+  0%   { transform: translate(0, 0) scale(1); }
+  40%  { transform: translate(-40px, 30px) scale(1.2); }
+  100% { transform: translate(30px, -50px) scale(0.9); }
 }
 </style>

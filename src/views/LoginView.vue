@@ -114,6 +114,13 @@
             </div>
           </div>
 
+          <div class="remember-row">
+            <label class="remember-label">
+              <input type="checkbox" v-model="rememberMe" class="remember-checkbox" />
+              <span>记住我</span>
+            </label>
+          </div>
+
           <div v-if="errorMessage" class="error-banner">
             <i class="ti ti-alert-triangle error-icon"></i>
             <span>{{ errorMessage }}</span>
@@ -135,9 +142,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { login } from '../services/authService'
+
+const REMEMBER_KEY = 'pm_remembered_username'
 
 const router = useRouter()
 const route = useRoute()
@@ -152,6 +161,15 @@ const focusedField = ref('')
 const showPassword = ref(false)
 const loading = ref(false)
 const errorMessage = ref('')
+const rememberMe = ref(false)
+
+onMounted(() => {
+  const saved = localStorage.getItem(REMEMBER_KEY)
+  if (saved) {
+    form.username = saved
+    rememberMe.value = true
+  }
+})
 
 async function handleLogin() {
   if (!form.username.trim()) {
@@ -171,6 +189,11 @@ async function handleLogin() {
       username: form.username.trim(),
       password: form.password,
     })
+    if (rememberMe.value) {
+      localStorage.setItem(REMEMBER_KEY, form.username.trim())
+    } else {
+      localStorage.removeItem(REMEMBER_KEY)
+    }
     const redirectPath = (route.query.redirect as string) || '/purchase'
     router.push(redirectPath)
   } catch (err: any) {
@@ -509,6 +532,30 @@ async function handleLogin() {
 
 .password-toggle:hover {
   color: #475569;
+}
+
+.remember-row {
+  display: flex;
+  align-items: center;
+  margin-top: -6px;
+}
+
+.remember-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13.5px;
+  color: #475569;
+  user-select: none;
+}
+
+.remember-checkbox {
+  width: 15px;
+  height: 15px;
+  accent-color: #2563eb;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
 .error-banner {

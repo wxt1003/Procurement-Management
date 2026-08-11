@@ -679,6 +679,7 @@ onMounted(() => {
   border: none;
   background: transparent;
   border-bottom: 2px solid transparent;
+  font-family: var(--font-sans);
   font-size: 13.5px;
   font-weight: 600;
   color: #64748b;
@@ -1014,6 +1015,7 @@ onMounted(() => {
 .remote-panel {
   display: flex;
   flex-direction: column;
+  flex: 1;
   gap: 10px;
 }
 .remote-status {
