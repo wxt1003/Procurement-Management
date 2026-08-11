@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { API_CLIENT_ID, getApiBaseUrl } from './api'
+import { getAuthToken } from './authSession'
 
 export type DataSyncTopic =
   | 'all'
@@ -44,9 +45,15 @@ const DATABASE_GENERATION_KEY = 'procurement:database-generation'
 
 export function startDataSync() {
   if (eventSource || typeof EventSource === 'undefined') return
+  const token = getAuthToken()
+  if (!token) {
+    dataSyncState.started = false
+    dataSyncState.connected = false
+    return
+  }
   dataSyncState.started = true
   const lastSequence = readStoredSequence()
-  const url = `${getApiBaseUrl()}/api/events?clientId=${encodeURIComponent(API_CLIENT_ID)}&lastSequence=${lastSequence}`
+  const url = `${getApiBaseUrl()}/api/events?clientId=${encodeURIComponent(API_CLIENT_ID)}&lastSequence=${lastSequence}&token=${encodeURIComponent(token)}`
   const source = new EventSource(url)
   eventSource = source
 
@@ -60,10 +67,10 @@ export function startDataSync() {
       dataSyncState.revision = serverRevision
       localStorage.setItem(DATA_SYNC_SEQUENCE_KEY, String(serverRevision))
       notifyListeners({
-      revision: serverRevision,
-      topics: ['all'],
-      databaseGeneration: dataSyncState.databaseGeneration,
-      changedAt: new Date().toISOString(),
+        revision: serverRevision,
+        topics: ['all'],
+        databaseGeneration: dataSyncState.databaseGeneration,
+        changedAt: new Date().toISOString(),
       })
     } else {
       dataSyncState.revision = readStoredSequence()
@@ -107,6 +114,11 @@ export function stopDataSync() {
   eventSource = null
   dataSyncState.connected = false
   dataSyncState.started = false
+}
+
+export function restartDataSync() {
+  stopDataSync()
+  startDataSync()
 }
 
 function notifyListeners(payload: DataChangeEvent) {

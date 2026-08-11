@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20260805
+export const CURRENT_SCHEMA_VERSION = 20260811
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -107,7 +107,59 @@ export interface ColumnMigration {
   definition: string
 }
 
-export const CREATE_API_TABLES_SQL = `    CREATE TABLE IF NOT EXISTS payment_methods (
+export const CREATE_ORGANIZATIONS_TABLE_SQL = `
+    CREATE TABLE IF NOT EXISTS organizations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      code TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(name),
+      CHECK (TRIM(name) <> ''), CHECK (is_active IN (0, 1))
+    );
+`
+
+export const CREATE_USERS_TABLE_SQL = `
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+      display_name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      organization_id INTEGER NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      is_system_admin INTEGER NOT NULL DEFAULT 0,
+      last_login_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (organization_id) REFERENCES organizations(id),
+      CHECK (TRIM(username) <> ''), CHECK (TRIM(display_name) <> ''),
+      CHECK (is_active IN (0, 1)), CHECK (is_system_admin IN (0, 1))
+    );
+`
+
+export const CREATE_USER_SESSIONS_TABLE_SQL = `
+    CREATE TABLE IF NOT EXISTS user_sessions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      last_seen_at TEXT NOT NULL,
+      revoked_at TEXT NOT NULL DEFAULT '',
+      user_agent TEXT NOT NULL DEFAULT '',
+      client_address TEXT NOT NULL DEFAULT '',
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+`
+
+export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
+
+    ${CREATE_USERS_TABLE_SQL}
+
+    ${CREATE_USER_SESSIONS_TABLE_SQL}
+
+    CREATE TABLE IF NOT EXISTS payment_methods (
       name TEXT PRIMARY KEY
     );
 
@@ -171,10 +223,11 @@ export const CREATE_API_TABLES_SQL = `    CREATE TABLE IF NOT EXISTS payment_met
     );
 
     CREATE TABLE IF NOT EXISTS operation_logs (
-      id       INTEGER PRIMARY KEY AUTOINCREMENT,
-      datetime TEXT    NOT NULL,
-      content  TEXT    NOT NULL,
-      category TEXT    NOT NULL DEFAULT 'other'
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      datetime      TEXT    NOT NULL,
+      content       TEXT    NOT NULL,
+      category      TEXT    NOT NULL DEFAULT 'other',
+      operator_name TEXT    NOT NULL DEFAULT ''
     );
 
     CREATE TABLE IF NOT EXISTS supplier_types (
@@ -353,6 +406,7 @@ export const CREATE_API_TABLES_SQL = `    CREATE TABLE IF NOT EXISTS payment_met
 
 export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'operation_logs', column: 'category', definition: "TEXT NOT NULL DEFAULT 'other'" },
+  { table: 'operation_logs', column: 'operator_name', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'purchase_records', column: 'pay_method', definition: 'TEXT DEFAULT NULL' },
   { table: 'purchase_records', column: 'address', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'purchase_records', column: 'remark', definition: "TEXT NOT NULL DEFAULT ''" },
@@ -447,5 +501,11 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     DROP INDEX IF EXISTS idx_quotes_customer_id;
     CREATE INDEX IF NOT EXISTS idx_quotes_customer_name ON quotes(customer_name);
     CREATE INDEX IF NOT EXISTS idx_quote_items_quote_sort ON quote_items(quote_id, sort_order, id);
+    CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
+    CREATE INDEX IF NOT EXISTS idx_users_active ON users(is_active);
+    CREATE INDEX IF NOT EXISTS idx_users_organization ON users(organization_id);
+    CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_user_sessions_expiry ON user_sessions(expires_at);
+    CREATE INDEX IF NOT EXISTS idx_user_sessions_revoked ON user_sessions(revoked_at);
   
 `

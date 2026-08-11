@@ -2,6 +2,9 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { getApiHealthStatus, type ApiHealthStatus } from '../../services/api'
+import { getAuthUser, isSystemAdmin as checkIsAdmin } from '../../services/authSession'
+import { logout } from '../../services/authService'
+import LockScreenOverlay from './LockScreenOverlay.vue'
 
 interface NavLeaf {
   path: string
@@ -26,28 +29,45 @@ const lastApiCheckAt = ref<Date | null>(null)
 let apiHealthTimer: number | null = null
 const appVersion = __APP_VERSION__
 
-const navEntries: NavEntry[] = [
-  { kind: 'leaf', item: { path: '/purchase', label: '进货记录', icon: 'ti-clipboard-list' } },
-  { kind: 'leaf', item: { path: '/account', label: '流水&定金', icon: 'ti-table' } },
-  { kind: 'leaf', item: { path: '/todo', label: 'To-Do List', icon: 'ti-list-check' } },
-  { kind: 'leaf', item: { path: '/quote', label: '报价管理', icon: 'ti-file-invoice' } },
-  { kind: 'group', group: {
-      label: '欠款管理', icon: 'ti-receipt',
-      children: [
-        { path: '/debt/ledger',   label: '地址账本', icon: 'ti-book' },
-        { path: '/debt/customer', label: '客户档案', icon: 'ti-users' },
-      ],
-  }},
-  { kind: 'group', group: {
-      label: '数据管理', icon: 'ti-database',
-      children: [
-        { path: '/supplier', label: '供货商管理', icon: 'ti-building-store' },
-        { path: '/goods',    label: '商品管理',   icon: 'ti-box' },
-        { path: '/attendance', label: '考勤管理', icon: 'ti-calendar-check' },
-      ],
-  }},
-  { kind: 'leaf', item: { path: '/log', label: '操作日志', icon: 'ti-file-description' } },
-]
+const currentUser = computed(() => getAuthUser())
+const isAdmin = computed(() => checkIsAdmin())
+
+const showUserMenu = ref(false)
+const isLocked = ref(false)
+
+const navEntries = computed<NavEntry[]>(() => {
+  const entries: NavEntry[] = [
+    { kind: 'leaf', item: { path: '/purchase', label: '进货记录', icon: 'ti-clipboard-list' } },
+    { kind: 'leaf', item: { path: '/account', label: '流水&定金', icon: 'ti-table' } },
+    { kind: 'leaf', item: { path: '/todo', label: 'To-Do List', icon: 'ti-list-check' } },
+    { kind: 'leaf', item: { path: '/quote', label: '报价管理', icon: 'ti-file-invoice' } },
+    { kind: 'group', group: {
+        label: '欠款管理', icon: 'ti-receipt',
+        children: [
+          { path: '/debt/ledger',   label: '地址账本', icon: 'ti-book' },
+          { path: '/debt/customer', label: '客户档案', icon: 'ti-users' },
+        ],
+    }},
+    { kind: 'group', group: {
+        label: '数据管理', icon: 'ti-database',
+        children: [
+          { path: '/supplier', label: '供货商管理', icon: 'ti-building-store' },
+          { path: '/goods',    label: '商品管理',   icon: 'ti-box' },
+          { path: '/attendance', label: '考勤管理', icon: 'ti-calendar-check' },
+        ],
+    }},
+    { kind: 'leaf', item: { path: '/log', label: '操作日志', icon: 'ti-file-description' } },
+  ]
+
+  if (isAdmin.value) {
+    entries.push({
+      kind: 'leaf',
+      item: { path: '/users', label: '用户管理', icon: 'ti-user-cog' },
+    })
+  }
+
+  return entries
+})
 
 // Track open state per group label, default open if active route is inside it
 const openGroups = ref<Record<string, boolean>>({})
@@ -100,9 +120,29 @@ async function refreshApiHealth() {
   }
 }
 
+function handleLockScreen() {
+  showUserMenu.value = false
+  isLocked.value = true
+}
+
+async function handleLogout() {
+  showUserMenu.value = false
+  try {
+    await logout()
+  } catch (err) {
+    console.error('退出登录异常:', err)
+  } finally {
+    router.push('/login')
+  }
+}
+
+function closeUserMenu() {
+  showUserMenu.value = false
+}
+
 // Auto-open the active group on route change
 watch(() => route.path, () => {
-  for (const e of navEntries) {
+  for (const e of navEntries.value) {
     if (e.kind === 'group' && isGroupActive(e.group)) {
       openGroups.value[e.group.label] = true
     }
@@ -112,6 +152,7 @@ watch(() => route.path, () => {
 onMounted(() => {
   refreshApiHealth()
   apiHealthTimer = window.setInterval(refreshApiHealth, 10_000)
+  window.addEventListener('click', closeUserMenu)
 })
 
 onBeforeUnmount(() => {
@@ -119,6 +160,7 @@ onBeforeUnmount(() => {
     window.clearInterval(apiHealthTimer)
     apiHealthTimer = null
   }
+  window.removeEventListener('click', closeUserMenu)
 })
 </script>
 
@@ -190,6 +232,43 @@ onBeforeUnmount(() => {
 
     <!-- Bottom -->
     <div class="sidebar-bottom">
+      <!-- User Profile Card -->
+      <div v-if="currentUser" class="user-card" @click.stop>
+        <div class="user-avatar">
+          <i class="ti ti-user"></i>
+        </div>
+        <div class="user-details">
+          <div class="user-name">
+            <span class="name-text" :title="currentUser.displayName">{{ currentUser.displayName }}</span>
+            <span v-if="currentUser.isSystemAdmin" class="admin-badge">管理员</span>
+          </div>
+          <div class="user-org" :title="currentUser.organizationName || '默认组织'">
+            <i class="ti ti-building-store"></i>
+            <span>{{ currentUser.organizationName || '默认组织' }}</span>
+          </div>
+        </div>
+        <button class="user-menu-btn" title="更多操作" @click.stop="showUserMenu = !showUserMenu">
+          <i class="ti ti-dots-vertical"></i>
+        </button>
+
+        <!-- Popover Sub-menu -->
+        <transition name="popover-fade">
+          <div v-if="showUserMenu" class="user-menu-popover">
+            <button class="popover-item" @click="handleLockScreen">
+              <i class="ti ti-lock"></i>
+              <span>锁定屏幕</span>
+            </button>
+
+            <div class="popover-divider"></div>
+
+            <button class="popover-item text-red" @click="handleLogout">
+              <i class="ti ti-logout"></i>
+              <span>退出登录</span>
+            </button>
+          </div>
+        </transition>
+      </div>
+
       <div class="sidebar-status" :class="`is-${systemStatus.tone}`" role="status" aria-live="polite">
         <div class="sidebar-status-main">
           <span class="sidebar-status-dot"></span>
@@ -208,6 +287,9 @@ onBeforeUnmount(() => {
         <span class="nav-label">系统设置</span>
       </div>
     </div>
+
+    <!-- Lock Screen Overlay -->
+    <LockScreenOverlay v-if="isLocked" @unlock="isLocked = false" />
   </div>
 </template>
 
@@ -569,7 +651,176 @@ onBeforeUnmount(() => {
   z-index: 2;
 }
 
-/* ── Slide transition ─────────────────────────────────────── */
+/* ── User Card ────────────────────────────────────────────── */
+.user-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.user-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #eff6ff;
+  color: #2563eb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.user-details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.user-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0f172a;
+  min-width: 0;
+}
+
+.name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-badge {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background-color: #dbeafe;
+  color: #1e40af;
+  flex-shrink: 0;
+}
+
+.user-org {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10.5px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-org i {
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.user-org span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-menu-btn {
+  background: transparent;
+  border: none;
+  color: #64748b;
+  font-size: 16px;
+  padding: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.user-menu-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+/* ── Popover Sub-menu ────────────────────────────────────────── */
+.user-menu-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: 140px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.15), 0 8px 10px -6px rgba(15, 23, 42, 0.05);
+  padding: 5px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.popover-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: #334155;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.popover-item i {
+  font-size: 15px;
+}
+
+.popover-item:hover {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.popover-item.text-red {
+  color: #dc2626;
+}
+
+.popover-item.text-red:hover {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.popover-divider {
+  height: 1px;
+  background-color: #f1f5f9;
+  margin: 3px 0;
+}
+
+.popover-fade-enter-active,
+.popover-fade-leave-active {
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.popover-fade-enter-from,
+.popover-fade-leave-to {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
 /* ── Bottom section ───────────────────────────────────────── */
 .sidebar-bottom {
   padding: 12px 14px 18px;
@@ -580,7 +831,7 @@ onBeforeUnmount(() => {
 }
 
 .sidebar-status {
-  padding: 12px;
+  padding: 10px 12px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.82);
   border: 1px solid rgba(148, 163, 184, 0.15);

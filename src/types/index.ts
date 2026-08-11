@@ -222,6 +222,7 @@ export interface LogEntry {
   datetime: string
   content: string
   category: LogCategory
+  operatorName?: string
 }
 
 export type LogCategory = 'supplier' | 'goods' | 'purchase' | 'system' | 'other'

@@ -1,0 +1,79 @@
+import { apiGet, apiPost, apiPut } from './api'
+import { setAuthSession, setAuthUser, clearAuthSession } from './authSession'
+import { restartDataSync, stopDataSync } from './dataSync'
+import type {
+  AuthSetupInput,
+  LoginInput,
+  PasswordChangeInput,
+  CreateUserInput,
+  UpdateUserInput,
+  User,
+} from '../../backend/models'
+
+export interface AuthStatusResult {
+  setupRequired: boolean
+}
+
+export interface AuthResponseData {
+  user: User
+  token: string
+  expiresAt: string
+}
+
+export async function getAuthStatus(): Promise<AuthStatusResult> {
+  return apiGet<AuthStatusResult>('/api/auth/status')
+}
+
+export async function setupInitialAdmin(input: AuthSetupInput): Promise<AuthResponseData> {
+  const result = await apiPost<AuthResponseData>('/api/auth/setup', input)
+  setAuthSession(result.token, result.user)
+  restartDataSync()
+  return result
+}
+
+export async function login(input: LoginInput): Promise<AuthResponseData> {
+  const result = await apiPost<AuthResponseData>('/api/auth/login', input)
+  setAuthSession(result.token, result.user)
+  restartDataSync()
+  return result
+}
+
+export async function getCurrentUser(): Promise<User> {
+  const user = await apiGet<User>('/api/auth/me')
+  setAuthUser(user)
+  return user
+}
+
+export async function logout(): Promise<void> {
+  try {
+    await apiPost<{ success: boolean }>('/api/auth/logout')
+  } finally {
+    clearAuthSession()
+    stopDataSync()
+  }
+}
+
+export async function changeMyPassword(input: PasswordChangeInput): Promise<void> {
+  await apiPut<{ success: boolean }>('/api/auth/password', input)
+}
+
+// User Management (Admin Only)
+export async function getUsers(): Promise<User[]> {
+  return apiGet<User[]>('/api/users')
+}
+
+export async function createUser(input: CreateUserInput): Promise<User> {
+  return apiPost<User>('/api/users', input)
+}
+
+export async function updateUser(id: number, input: UpdateUserInput): Promise<User> {
+  return apiPut<User>(`/api/users/${id}`, input)
+}
+
+export async function setUserStatus(id: number, isActive: boolean): Promise<User> {
+  return apiPut<User>(`/api/users/${id}/status`, { isActive })
+}
+
+export async function resetUserPassword(id: number, newPassword: string): Promise<void> {
+  await apiPost<{ success: boolean }>(`/api/users/${id}/password`, { newPassword })
+}

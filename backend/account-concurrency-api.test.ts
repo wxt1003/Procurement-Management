@@ -22,6 +22,12 @@ async function main() {
   let server: ApiServerHandle | null = null
   try {
     server = await startApiServer({ dbPath, host: '127.0.0.1', port: 0 })
+    const setupRes = await requestJson(`${server.baseUrl}/api/auth/setup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', displayName: 'Admin', password: 'AdminPassword123' }),
+    })
+    const authToken = String(setupRes.body.data?.token ?? '')
     const health = await requestJson(`${server.baseUrl}/api/health`)
     const generation = String(health.body.data?.databaseGeneration ?? '')
     assert.equal(health.status, 200)
@@ -29,6 +35,7 @@ async function main() {
 
     const headersFor = (clientId: string) => ({
       'Content-Type': 'application/json',
+      Authorization: `Bearer ${authToken}`,
       'X-Client-Id': clientId,
       'X-Client-Version': packageJson.version,
       'X-Database-Generation': generation,

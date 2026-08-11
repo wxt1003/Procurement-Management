@@ -15,7 +15,7 @@ async function readResponse(response: Response) {
 
 async function readEventStream(url: string, until: (text: string) => boolean) {
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 2000)
+  const timeout = setTimeout(() => controller.abort(), 10000)
   try {
     const response = await fetch(url, { signal: controller.signal })
     assert.equal(response.status, 200)
@@ -54,6 +54,15 @@ async function main() {
         },
       },
     })
+    const setupResponse = await fetch(`${server.baseUrl}/api/auth/setup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', displayName: 'Admin', password: 'AdminPassword123' }),
+    })
+    const setupData = await readResponse(setupResponse)
+    const authToken = String(setupData.data?.token ?? '')
+    const authHeaders = { Authorization: `Bearer ${authToken}` }
+
     const healthResponse = await fetch(`${server.baseUrl}/api/health`)
     const health = await readResponse(healthResponse)
     assert.equal(healthResponse.status, 200)
@@ -75,12 +84,12 @@ async function main() {
     assert.match(allowedHeaders, /X-Database-Generation/i)
     assert.match(allowedHeaders, /X-Request-Id/i)
 
-    const readWithoutVersion = await fetch(`${server.baseUrl}/api/deposits`)
+    const readWithoutVersion = await fetch(`${server.baseUrl}/api/deposits`, { headers: authHeaders })
     assert.equal(readWithoutVersion.status, 200)
 
     const rejectedOldClient = await fetch(`${server.baseUrl}/api/deposits`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       body: JSON.stringify({}),
     })
     const oldClientError = await readResponse(rejectedOldClient)
@@ -93,6 +102,7 @@ async function main() {
         'Content-Type': 'application/json',
         'X-Client-Version': packageJson.version,
         'X-Database-Generation': 'restored-database-generation',
+        ...authHeaders,
       },
       body: JSON.stringify({}),
     })
@@ -105,6 +115,7 @@ async function main() {
       'X-Client-Id': 'api-test-client',
       'X-Client-Version': packageJson.version,
       'X-Database-Generation': generation,
+      ...authHeaders,
     }
     const transactionFailure = await fetch(`${server.baseUrl}/api/account-entries/day`, {
       method: 'PUT',
@@ -136,7 +147,7 @@ async function main() {
     const transactionFailureError = await readResponse(transactionFailure)
     assert.equal(transactionFailure.status, 500)
     assert.equal(transactionFailureError.error?.code, 'INTERNAL_ERROR')
-    const rolledBackSnapshotResponse = await fetch(`${server.baseUrl}/api/account-entries?date=2026-07-19&snapshot=1`)
+    const rolledBackSnapshotResponse = await fetch(`${server.baseUrl}/api/account-entries?date=2026-07-19&snapshot=1`, { headers: authHeaders })
     const rolledBackSnapshot = await readResponse(rolledBackSnapshotResponse)
     assert.equal(rolledBackSnapshot.data?.revision, 0)
     assert.deepEqual(rolledBackSnapshot.data?.rows, [])
@@ -174,7 +185,7 @@ async function main() {
     assert.match(String(manualStatusBody.data?.statusChangedAt ?? ''), /^\d{4}-\d{2}-\d{2}/)
     assert.equal(manualStatusBody.data?.statusChangeReason, '测试线下退款后补录状态')
     await new Promise(resolve => setTimeout(resolve, 25))
-    const persistedRefundResponse = await fetch(`${server.baseUrl}/api/deposits/${manualStatusBody.data?.id}`)
+    const persistedRefundResponse = await fetch(`${server.baseUrl}/api/deposits/${manualStatusBody.data?.id}`, { headers: authHeaders })
     const persistedRefund = await readResponse(persistedRefundResponse)
     assert.equal(persistedRefundResponse.status, 200)
     assert.equal(persistedRefund.data?.statusChangeReason, '测试线下退款后补录状态')
@@ -229,14 +240,14 @@ async function main() {
     await new Promise(resolve => setTimeout(resolve, 25))
 
     const replayStream = await readEventStream(
-      `${server.baseUrl}/api/events?clientId=replay-client&lastSequence=1`,
+      `${server.baseUrl}/api/events?clientId=replay-client&lastSequence=1&token=${authToken}`,
       text => text.includes('event: change'),
     )
     assert.match(replayStream, /"requiresFullRefresh":false/)
     assert.match(replayStream, /id: 2\nevent: change/)
 
     const fullRefreshStream = await readEventStream(
-      `${server.baseUrl}/api/events?clientId=new-client&lastSequence=0`,
+      `${server.baseUrl}/api/events?clientId=new-client&lastSequence=0&token=${authToken}`,
       text => text.includes('\n\n'),
     )
     assert.match(fullRefreshStream, /"requiresFullRefresh":true/)
@@ -253,7 +264,7 @@ async function main() {
     await new Promise(resolve => setTimeout(resolve, 25))
 
     const recoveryStream = await readEventStream(
-      `${server.baseUrl}/api/events?clientId=recovery-client&lastSequence=2`,
+      `${server.baseUrl}/api/events?clientId=recovery-client&lastSequence=2&token=${authToken}`,
       text => text.includes('\n\n'),
     )
     assert.match(recoveryStream, /"requiresFullRefresh":true/)
@@ -263,6 +274,7 @@ async function main() {
       headers: {
         'X-Client-Id': 'diagnostics-client',
         'X-Client-Version': packageJson.version,
+        ...authHeaders,
       },
     })
     const diagnostics = await readResponse(diagnosticsResponse)

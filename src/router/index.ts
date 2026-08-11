@@ -1,4 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { getAuthStatus } from '../services/authService'
+import { isAuthenticated, isSystemAdmin } from '../services/authSession'
+
 import SupplierView from '../views/SupplierView.vue'
 import GoodsView from '../views/GoodsView.vue'
 import PurchaseView from '../views/PurchaseView.vue'
@@ -13,9 +16,27 @@ import DebtLedgerView from '../views/debt/LedgerView.vue'
 import DebtCustomerView from '../views/debt/CustomerView.vue'
 import DebtCustomerLedgersView from '../views/debt/CustomerLedgersView.vue'
 
+const LoginView = () => import('../views/LoginView.vue')
+const SetupView = () => import('../views/SetupView.vue')
+const UserManagementView = () => import('../views/UserManagementView.vue')
+
 const routes = [
   { path: '/', redirect: '/purchase' },
-  
+  {
+    path: '/login',
+    component: LoginView,
+    meta: { title: '用户登录', navKey: 'login', public: true },
+  },
+  {
+    path: '/setup',
+    component: SetupView,
+    meta: { title: '系统初始化', navKey: 'setup', public: true },
+  },
+  {
+    path: '/users',
+    component: UserManagementView,
+    meta: { title: '用户管理', navKey: 'users', adminOnly: true },
+  },
   {
     path: '/purchase',
     component: PurchaseView,
@@ -88,7 +109,62 @@ const routes = [
   },
 ]
 
-export default createRouter({
+const router = createRouter({
   history: createWebHashHistory(),
   routes,
 })
+
+let checkedSetupStatus = false
+let isSetupRequired = false
+
+router.beforeEach(async (to, _from, next) => {
+  try {
+    if (!checkedSetupStatus) {
+      const status = await getAuthStatus()
+      isSetupRequired = Boolean(status?.setupRequired)
+      checkedSetupStatus = true
+    }
+  } catch (err) {
+    console.error('获取系统初始化状态失败:', err)
+  }
+
+  if (isSetupRequired) {
+    if (to.path !== '/setup') {
+      return next({ path: '/setup' })
+    }
+    return next()
+  }
+
+  if (to.path === '/setup') {
+    return next({ path: isAuthenticated() ? '/purchase' : '/login' })
+  }
+
+  const authed = isAuthenticated()
+
+  if (!authed && !to.meta.public) {
+    return next({ path: '/login', query: { redirect: to.fullPath } })
+  }
+
+  if (authed && to.path === '/login') {
+    return next({ path: '/purchase' })
+  }
+
+  if (to.meta.adminOnly && !isSystemAdmin()) {
+    return next({ path: '/purchase' })
+  }
+
+  next()
+})
+
+import { stopDataSync } from '../services/dataSync'
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('auth:unauthorized', () => {
+    stopDataSync()
+    if (router.currentRoute.value.path !== '/login' && router.currentRoute.value.path !== '/setup') {
+      router.push({ path: '/login' })
+    }
+  })
+}
+
+export default router

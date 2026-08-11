@@ -1,4 +1,5 @@
 import packageJson from '../../package.json'
+import { getAuthToken, clearAuthSession } from './authSession'
 
 type ApiSuccess<T> = {
   ok: true
@@ -103,10 +104,14 @@ async function apiRequest<T>(
 ): Promise<T> {
   const method = options.method ?? 'GET'
   const requestId = createRequestId()
+  const token = getAuthToken()
   const headers: Record<string, string> = {
     'X-Client-Id': API_CLIENT_ID,
     'X-Client-Version': packageJson.version,
     'X-Request-Id': requestId,
+  }
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`
   }
   let response: Response
   try {
@@ -142,6 +147,12 @@ async function apiRequest<T>(
   const payload = await response.json().catch(() => null) as ApiResponse<T> | null
   if (!response.ok || !payload?.ok) {
     const error = getApiError(payload)
+    if (response.status === 401) {
+      clearAuthSession()
+      if (typeof window !== 'undefined' && !window.location.hash.includes('/login') && !window.location.hash.includes('/setup')) {
+        window.dispatchEvent(new CustomEvent('auth:unauthorized'))
+      }
+    }
     if (error.code === 'DATABASE_GENERATION_CHANGED' || error.code === 'DATABASE_GENERATION_REQUIRED') {
       const generation = String((error.details as { currentGeneration?: unknown } | undefined)?.currentGeneration ?? '').trim()
       if (generation) window.localStorage.setItem(DATABASE_GENERATION_KEY, generation)

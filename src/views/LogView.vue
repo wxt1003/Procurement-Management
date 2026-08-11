@@ -163,12 +163,13 @@ function relative(dt: string) {
 
 const auditRows = computed(() => logs.value.map(log => {
   const action = detectAction(log.content, log.category)
+  const actor = log.operatorName || (log.category === 'system' ? '系统' : '本机用户')
   return {
     ...log,
     action,
     module: catMeta(log.category),
     actionInfo: actionMeta(action),
-    actor: log.category === 'system' ? '系统' : '本机用户',
+    actor,
     role: log.category === 'system' ? '系统任务' : '业务操作',
     client: '本地客户端',
     clientDetail: 'Electron / SQLite API',

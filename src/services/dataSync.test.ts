@@ -40,6 +40,7 @@ class FakeEventSource {
 
 async function main() {
   const storage = new MemoryStorage()
+  storage.setItem('procurement:auth-token', 'test-auth-token')
   Object.assign(globalThis, {
     localStorage: storage,
     window: { location: { search: '' }, localStorage: storage },

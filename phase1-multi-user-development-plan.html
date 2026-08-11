@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第一阶段：多用户基础功能开发方案</title>
+<style>
+:root{color-scheme:light;--ink:#1e293b;--muted:#64748b;--line:#dbe3ee;--blue:#2563eb;--blue-soft:#eff6ff;--green:#047857;--amber:#b45309;--red:#b91c1c;--code:#f8fafc}
+*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:var(--ink);font:15px/1.7 "Microsoft YaHei","Noto Sans CJK SC",Arial,sans-serif}main{max-width:1160px;margin:0 auto;padding:42px 34px 72px;background:#fff;min-height:100vh}h1{margin:0 0 8px;color:#0f172a;font-size:32px;line-height:1.25}h2{margin:42px 0 14px;padding-bottom:8px;border-bottom:2px solid var(--blue);font-size:23px}h3{margin:26px 0 8px;font-size:18px;color:#243b5a}h4{margin:18px 0 6px;font-size:16px}p{margin:8px 0}li{margin:4px 0}.subtitle{color:var(--muted);margin:0 0 24px}.notice{padding:14px 18px;margin:18px 0;border-left:4px solid var(--blue);background:var(--blue-soft)}.warn{border-left-color:#d97706;background:#fff7ed}.success{border-left-color:var(--green);background:#ecfdf5}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px}.card{border:1px solid var(--line);border-radius:9px;padding:15px 17px;background:#fff}.card strong{display:block;margin-bottom:5px;color:#1e3a8a}code{padding:2px 5px;border-radius:4px;background:#eef2f7;color:#334155;font-family:Consolas,monospace;font-size:.92em}pre{overflow:auto;padding:14px 16px;border:1px solid var(--line);border-radius:7px;background:var(--code);font:13px/1.6 Consolas,"Microsoft YaHei",monospace}table{width:100%;border-collapse:collapse;margin:12px 0 18px}th,td{padding:9px 11px;border:1px solid var(--line);text-align:left;vertical-align:top}th{background:#f8fafc;color:#334155}.tag{display:inline-block;padding:2px 8px;border-radius:999px;background:#e0ecff;color:#1d4ed8;font-size:12px;margin-right:4px}.small{color:var(--muted);font-size:13px}.checklist{list-style:none;padding-left:0}.checklist li::before{content:'□';display:inline-block;width:24px;color:var(--blue);font-size:18px;vertical-align:-1px}@media(max-width:700px){main{padding:25px 17px}h1{font-size:26px}table{display:block;overflow:auto;white-space:normal}}
+</style>
+</head>
+<body><main>
+<header><h1>第一阶段：多用户基础功能开发方案</h1><p class="subtitle">Procurement Management · 面向具体代码执行模型的实施规格说明 · 版本：2026-08-11</p></header>
+<div class="notice warn"><strong>工作区注意：</strong>当前分支已有未提交变更：<code>src/views/debt/CSS-CLEANUP-STATUS.md</code>、<code>src/views/debt/plan.txt</code> 被删除，以及一个未跟踪文档文件。实施模型不得执行 <code>git reset</code>、<code>git clean</code>，不得恢复、删除或覆盖这些无关变更，也不得自动提交。</div>
+<h2>一、当前项目基线</h2>
+<div class="grid"><div class="card"><strong>前端</strong>Vue 3 + TypeScript + Vue Router + PrimeVue</div><div class="card"><strong>桌面容器</strong>Electron</div><div class="card"><strong>后端</strong>Node.js 原生 <code>http</code> 服务</div><div class="card"><strong>数据库</strong>SQLite + <code>better-sqlite3</code></div><div class="card"><strong>API 入口</strong><code>backend/server.ts</code></div><div class="card"><strong>迁移入口</strong><code>backend/schema.ts</code>、<code>backend/db.ts</code></div><div class="card"><strong>前端 API</strong><code>src/services/api.ts</code></div><div class="card"><strong>路由与布局</strong><code>src/router/index.ts</code>、<code>src/components/layout/AppSidebar.vue</code></div></div>
+<p>当前没有登录、用户、会话、认证实现；所有业务 API 目前均为匿名访问。现有数据库迁移通过 <code>openAppDatabase()</code> 统一执行，新增功能必须接入该机制，不得另起一套初始化流程。</p>
+<h2>二、第一阶段目标与边界</h2>
+<h3>目标</h3><ol><li>用户表、组织/门店表、会话表及数据库迁移。</li><li>首次启动初始化管理员。</li><li>用户名密码登录、退出登录、当前用户信息。</li><li>修改自己的密码。</li><li>管理员创建用户、修改用户、重置密码、启用/禁用用户。</li><li>所有现有业务 API 登录后才能访问。</li><li>登录页、初始化页、用户管理页。</li><li>侧边栏显示当前用户、组织和退出按钮。</li></ol>
+<h3>明确不做</h3><p><span class="tag">范围控制</span>第一阶段不实现角色表、权限表、菜单/按钮/字段/数据权限、多租户隔离、多仓库隔离、OAuth、短信/微信登录、邮箱找回密码、MFA、审批流、用户物理删除和审计报表。</p>
+<div class="notice success"><strong>第一阶段访问规则：</strong>未登录用户只能访问健康检查和认证初始化/登录接口；已登录普通用户可以使用现有业务功能；系统管理员额外可以管理用户。先建立可靠的身份基础，下一阶段再扩展“用户 → 角色 → 权限”。</div>
+<h2>三、认证方案</h2>
+<h3>3.1 Bearer Token</h3><p>使用请求头 <code>Authorization: Bearer &lt;session-token&gt;</code>，不使用 Cookie。原因是当前项目同时支持 Electron 本地 API 和远程 API，现有 CORS 为通配配置；Cookie 会额外引入 credentials、SameSite、来源白名单和 CSRF 处理。</p>
+<h3>3.2 Token 规则</h3><ul><li>使用 <code>crypto.randomBytes(32)</code> 生成随机 Token。</li><li>数据库只保存 Token 的 SHA-256 哈希，原始 Token 只在登录/初始化响应中返回。</li><li>Token 默认有效期 7 天；退出时将 session 撤销。</li><li>禁用用户或重置密码时撤销该用户的全部 session。</li><li>不得在日志、URL、异常详情中输出原始 Token。</li></ul>
+<h3>3.3 密码规则</h3><ul><li>使用 Node 内置 <code>crypto.scrypt</code> 或 <code>scryptSync</code>，不得明文保存密码，也不得用简单 SHA-256 保存密码。</li><li>推荐格式：<code>scrypt$N=16384,r=8,p=1$&lt;salt-base64&gt;$&lt;hash-base64&gt;</code>。</li><li>密码至少 8 位且不能全是空格；创建用户、初始化、修改/重置密码统一校验。</li><li>登录失败返回统一的“用户名或密码错误”，不暴露用户是否存在。</li><li>增加服务端内存级限流：同一客户端 1 分钟最多失败 5 次；重启后清空即可。</li></ul>
+<h2>四、数据库设计</h2>
+<h3>4.1 organizations 组织表</h3><p>用于预留组织/门店关系。第一阶段只保存用户所属组织，不给现有业务表增加 <code>organization_id</code>，也不做数据隔离。</p>
+<pre>CREATE TABLE IF NOT EXISTS organizations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  code TEXT NOT NULL DEFAULT '',
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(name),
+  CHECK (TRIM(name) &lt;&gt; ''), CHECK (is_active IN (0, 1))
+);</pre>
+<p>迁移时创建一条“默认组织”。</p>
+<h3>4.2 users 用户表</h3>
+<pre>CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+  display_name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  organization_id INTEGER NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  is_system_admin INTEGER NOT NULL DEFAULT 0,
+  last_login_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (organization_id) REFERENCES organizations(id),
+  CHECK (TRIM(username) &lt;&gt; ''), CHECK (TRIM(display_name) &lt;&gt; ''),
+  CHECK (is_active IN (0, 1)), CHECK (is_system_admin IN (0, 1))
+);</pre>
+<ul><li>用户名不区分大小写且不能重复。</li><li>用户只允许软禁用，不做物理删除。</li><li>首个用户必须是系统管理员。</li><li>至少保留一个启用的系统管理员。</li><li>管理员不能禁用自己，也不能禁用最后一个启用的系统管理员。</li></ul>
+<h3>4.3 user_sessions 会话表</h3>
+<pre>CREATE TABLE IF NOT EXISTS user_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  revoked_at TEXT NOT NULL DEFAULT '',
+  user_agent TEXT NOT NULL DEFAULT '',
+  client_address TEXT NOT NULL DEFAULT '',
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);</pre>
+<pre>CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
+CREATE INDEX IF NOT EXISTS idx_users_active ON users(is_active);
+CREATE INDEX IF NOT EXISTS idx_users_organization ON users(organization_id);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_expiry ON user_sessions(expires_at);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_revoked ON user_sessions(revoked_at);</pre>
+<h3>4.4 迁移要求</h3><ul><li>修改 <code>backend/schema.ts</code> 的 <code>CURRENT_SCHEMA_VERSION</code>，使用当前项目版本规则。</li><li>遵循现有迁移备份机制：旧数据库自动备份、创建新表、保留旧数据。</li><li>迁移失败必须关闭数据库并抛出错误。</li><li>不要绕过 <code>openAppDatabase()</code>。</li></ul>
+<h2>五、后端 API 契约</h2>
+<table><thead><tr><th>接口</th><th>认证</th><th>用途</th></tr></thead><tbody>
+<tr><td><code>GET /api/auth/status</code></td><td>公开</td><td>返回 <code>{setupRequired:boolean}</code>，不泄露用户信息。</td></tr>
+<tr><td><code>POST /api/auth/setup</code></td><td>仅无用户时公开</td><td>事务创建默认组织和首个管理员，并创建 session。</td></tr>
+<tr><td><code>POST /api/auth/login</code></td><td>公开</td><td>验证用户名密码并返回用户、Token、过期时间。</td></tr>
+<tr><td><code>GET /api/auth/me</code></td><td>登录用户</td><td>返回当前用户安全字段。</td></tr>
+<tr><td><code>POST /api/auth/logout</code></td><td>登录用户</td><td>撤销当前 session，保持幂等。</td></tr>
+<tr><td><code>PUT /api/auth/password</code></td><td>登录用户</td><td>验证旧密码后修改密码，撤销其他 session。</td></tr>
+<tr><td><code>GET /api/users</code></td><td>系统管理员</td><td>查询用户列表。</td></tr>
+<tr><td><code>POST /api/users</code></td><td>系统管理员</td><td>创建用户。</td></tr>
+<tr><td><code>PUT /api/users/:id</code></td><td>系统管理员</td><td>修改显示名、组织、管理员标记；第一阶段不改用户名。</td></tr>
+<tr><td><code>PUT /api/users/:id/status</code></td><td>系统管理员</td><td>启用/禁用；禁用时撤销全部 session。</td></tr>
+<tr><td><code>POST /api/users/:id/password</code></td><td>系统管理员</td><td>重置密码并撤销全部 session。</td></tr>
+</tbody></table>
+<p>登录和初始化响应统一包含：</p><pre>{
+  "user": {"id":1,"username":"admin","displayName":"系统管理员","organizationId":1,"organizationName":"默认组织","isActive":true,"isSystemAdmin":true},
+  "token":"opaque-token",
+  "expiresAt":"2026-08-18T00:00:00.000Z"
+}</pre>
+<h2>六、认证中间件设计</h2>
+<p>建议新增 <code>backend/auth.ts</code>，存放密码哈希、密码验证、Token 生成/哈希、Bearer 解析、认证错误和密码规则校验。修改 <code>backend/server.ts</code>、<code>backend/http.ts</code>、<code>backend/models.ts</code>、<code>backend/db.ts</code>。</p>
+<h3>请求处理顺序</h3><ol><li>设置 CORS，并在 <code>Access-Control-Allow-Headers</code> 增加 <code>Authorization</code>。</li><li>处理 OPTIONS。</li><li>解析 URL。</li><li>处理公开接口：<code>/api/health</code>、<code>/api/auth/status</code>、<code>/api/auth/setup</code>、<code>/api/auth/login</code>。</li><li>解析 Authorization Bearer Token。</li><li>查询并验证 session：未撤销、未过期、Token hash 匹配。</li><li>验证用户存在且启用，将当前用户挂到请求上下文。</li><li>继续处理其他业务路由。</li></ol>
+<p>所有现有业务接口必须认证，包括 <code>/api/purchases</code>、<code>/api/goods</code>、<code>/api/suppliers</code>、<code>/api/account-entries</code>、<code>/api/deposits</code>、<code>/api/debt/*</code>、<code>/api/quotes</code>、<code>/api/todos</code>、<code>/api/attendance</code>、<code>/api/logs</code>、<code>/api/settings/*</code>。<code>/api/health</code>保持公开，供 Electron 启动检查。</p>
+<table><thead><tr><th>HTTP</th><th>错误码</th><th>场景</th></tr></thead><tbody><tr><td>401</td><td><code>AUTH_REQUIRED</code></td><td>缺少认证头</td></tr><tr><td>401</td><td><code>INVALID_SESSION</code></td><td>Token 无效、过期或撤销</td></tr><tr><td>403</td><td><code>ACCOUNT_DISABLED</code></td><td>用户已禁用</td></tr><tr><td>403</td><td><code>FORBIDDEN</code></td><td>普通用户访问管理员接口</td></tr><tr><td>409</td><td><code>SETUP_NOT_ALLOWED</code></td><td>已有用户时重复初始化</td></tr><tr><td>422</td><td><code>VALIDATION_ERROR</code></td><td>请求数据不合法</td></tr></tbody></table>
+<h2>七、前端设计</h2>
+<h3>7.1 认证状态与服务</h3><p>新增 <code>src/services/authSession.ts</code>（只管理 Token/当前用户本地状态）和 <code>src/services/authService.ts</code>（封装认证及用户 API）。建议 localStorage key 为 <code>procurement:auth-token</code>、<code>procurement:auth-user</code>。不引入 Pinia，不保存密码。</p>
+<p>修改 <code>src/services/api.ts</code>：自动附加 <code>Authorization: Bearer &lt;token&gt;</code>；API 返回 401 时清除登录状态、通知路由跳转登录页并继续抛出 <code>ApiError</code>，注意避免循环依赖。</p>
+<h3>7.2 路由</h3><p>新增 <code>/login</code>、<code>/setup</code>、<code>/users</code>。路由守卫执行：查询 auth/status；需要初始化时除 /setup 外全部转 /setup；未登录时除 /login 外全部转 /login；有 Token 时调用 /me；Token 无效则清除并转 /login；/users 仅系统管理员可进入。刷新时避免先渲染业务页面再跳转造成明显闪烁。</p>
+<h3>7.3 页面</h3><div class="grid"><div class="card"><strong>src/views/LoginView.vue</strong>用户名、密码、登录按钮、加载状态、错误提示、服务不可用提示；登录成功回到目标路由，默认 /purchase。</div><div class="card"><strong>src/views/SetupView.vue</strong>管理员用户名、显示名称、密码确认、组织名称、初始化按钮；完成后自动进入系统。</div><div class="card"><strong>src/views/UserManagementView.vue</strong>用户列表、新建/编辑、重置密码、启用/禁用确认；展示组织、状态、管理员标记、最后登录时间。</div></div>
+<h3>7.4 布局与设置</h3><p>修改 <code>src/components/layout/AppSidebar.vue</code>，显示当前用户名称、用户名、组织和退出按钮；系统管理员才显示“用户管理”。修改 <code>src/views/SettingsView.vue</code> 增加“修改我的密码”，用户管理保持为独立页面。</p>
+<h2>八、文件级任务拆分</h2>
+<table><thead><tr><th>任务</th><th>文件</th><th>交付内容</th><th>依赖</th></tr></thead><tbody>
+<tr><td>A：数据库与纯认证</td><td><code>backend/schema.ts</code><br><code>backend/db.ts</code><br><code>backend/models.ts</code><br><code>backend/auth.ts</code></td><td>表、迁移、默认组织、密码、用户 CRUD、session CRUD、初始化管理员、单测。</td><td>无</td></tr>
+<tr><td>B：后端 API</td><td><code>backend/server.ts</code><br><code>backend/http.ts</code><br><code>backend/auth-api.test.ts</code></td><td>公开认证接口、Bearer 中间件、管理员校验、保护现有 API、CORS、限流、错误码。</td><td>A</td></tr>
+<tr><td>C：前端认证集成</td><td><code>src/services/api.ts</code><br><code>src/router/index.ts</code><br>新增 auth 服务</td><td>Token 状态、自动加头、401 处理、路由守卫、初始化状态。</td><td>B 契约确定后可与 B 并行</td></tr>
+<tr><td>D：登录/初始化</td><td>新增 <code>LoginView.vue</code><br>新增 <code>SetupView.vue</code></td><td>表单、校验、加载、错误、成功跳转。</td><td>C</td></tr>
+<tr><td>E：用户管理</td><td>新增 <code>UserManagementView.vue</code><br><code>AppSidebar.vue</code><br><code>App.vue</code></td><td>当前用户、退出、用户 CRUD、状态操作、管理员菜单。</td><td>B、C</td></tr>
+<tr><td>F：兼容与验收</td><td>既有 backend 测试</td><td>测试客户端先 setup/login，再给后续请求附 Token；运行完整检查。</td><td>A、B、C</td></tr>
+</tbody></table>
+<p class="small">并行边界：A 完成后 B；B 的 API 契约确定后 C 与 D 可部分并行。不要让多个模型同时修改 <code>src/router/index.ts</code>、<code>src/services/api.ts</code>、<code>backend/server.ts</code>、<code>backend/db.ts</code>。</p>
+<h2>九、测试要求</h2>
+<h3>9.1 后端单元测试</h3><ul class="checklist"><li>正确密码可以验证，错误密码不能验证。</li><li>每次哈希生成的 salt 不同；篡改 hash 字符串后验证失败。</li><li>用户名大小写不重复。</li><li>初始化只能成功一次，并创建默认组织和管理员。</li><li>过期 Token、撤销 Token、禁用用户后的 Token 均无效。</li><li>不能禁用自己，不能禁用最后一个系统管理员。</li><li>重置密码会撤销旧 session。</li></ul>
+<h3>9.2 API 集成测试</h3><ul class="checklist"><li><code>GET /api/health</code>、<code>GET /api/auth/status</code> 不登录也能访问。</li><li><code>POST /api/auth/setup</code> 首次成功，第二次返回 409。</li><li>正确登录成功，错误密码返回 401。</li><li><code>GET /api/auth/me</code> 未登录返回 401，登录后返回当前用户。</li><li>现有业务 API 未登录返回 401，登录后正常访问。</li><li>禁用用户后原 Token 返回 403。</li><li>普通用户访问 <code>/api/users</code> 返回 403，管理员访问成功。</li><li>退出后原 Token 失效。</li></ul>
+<h3>9.3 前端与手工验收</h3><p>至少执行：</p><pre>npx vue-tsc --noEmit
+npm test
+npm run build</pre>
+<p>如果 <code>npm test</code> 当前只运行既有账户一致性测试，必须让认证测试实际接入测试命令，不能只编写而不执行。</p><ul class="checklist"><li>新数据库启动后显示初始化页。</li><li>初始化成功后进入采购页，Electron 重启后仍保持登录。</li><li>退出登录后进入登录页。</li><li>新建普通用户并登录，普通用户不能访问用户管理。</li><li>管理员禁用普通用户后，其下一次请求立即失败；重新启用后可登录。</li><li>两个客户端可以同时使用不同账号。</li><li>远程 API 模式也能完成登录。</li></ul>
+<h2>十、推荐执行顺序</h2><pre>任务 A：数据库和认证基础
+        ↓
+任务 B：后端 API 和中间件
+        ↓
+任务 C：前端 API 状态与路由守卫
+        ↓
+任务 D：登录/初始化页面
+        ↓
+任务 E：用户管理页面
+        ↓
+任务 F：测试修复和完整验证</pre>
+<p>任务 C 和 D 在后端 API 契约确定后可以部分并行，但多个模型不得同时修改同一个文件，尤其是 <code>src/router/index.ts</code>、<code>src/services/api.ts</code>、<code>backend/server.ts</code>、<code>backend/db.ts</code>。</p>
+<h2>十一、可直接交给执行模型的提示词</h2>
+<div class="notice"><p>请在当前 Procurement Management 项目中实现“第一阶段多用户基础功能”。</p><h3>项目技术栈</h3><ul><li>Vue 3 + TypeScript + Vue Router + PrimeVue</li><li>Electron</li><li>Node 原生 http 服务</li><li>better-sqlite3</li><li>后端 API：<code>backend/server.ts</code></li><li>数据库迁移：<code>backend/schema.ts</code>、<code>backend/db.ts</code></li><li>前端 API：<code>src/services/api.ts</code></li></ul><h3>功能范围</h3><ol><li>organizations、users、user_sessions 表及迁移。</li><li>首次初始化管理员。</li><li>用户名密码登录、退出登录、当前用户信息、修改自己的密码。</li><li>管理员创建、修改、重置密码、启用/禁用用户。</li><li>所有现有业务 API 登录后访问。</li><li>前端登录页、初始化页、用户管理页。</li><li>侧边栏显示当前用户和退出按钮。</li></ol><h3>硬性技术约束</h3><ul><li>使用 <code>Authorization: Bearer &lt;token&gt;</code>，不使用 Cookie。</li><li>Token 用 <code>crypto.randomBytes(32)</code> 生成，数据库只保存 SHA-256 hash。</li><li>session 默认 7 天有效；退出、禁用用户、重置密码时撤销相应 session。</li><li>使用 <code>crypto.scrypt</code>，不新增密码依赖，不保存明文密码。</li><li>health、auth/status、auth/setup、auth/login 公开，其他业务 API 必须认证。</li><li>第一阶段不做通用 RBAC、角色权限、数据隔离、MFA 或其他未要求功能。</li></ul><h3>实现要求</h3><ul><li>遵循现有 <code>CURRENT_SCHEMA_VERSION</code> 和 <code>openAppDatabase()</code> 迁移机制，保留旧数据。</li><li>初始化使用事务；第一个用户是系统管理员。</li><li>不能禁用自己，不能禁用最后一个启用的系统管理员。</li><li>新增 <code>backend/auth.ts</code>、<code>src/services/authSession.ts</code>、<code>src/services/authService.ts</code>；不引入 Pinia。</li><li><code>api.ts</code> 自动加 Authorization，401 时清除登录信息并跳转登录页。</li><li>新增 /login、/setup、/users 路由和对应页面。</li><li>只有后端校验的管理员才可访问用户管理。</li></ul><h3>测试与工作区安全</h3><ul><li>新增密码、用户、session 单元测试和 auth API 集成测试。</li><li>更新既有 API 测试客户端，使其先 setup/login，再给后续请求带 Token。</li><li>执行 <code>npx vue-tsc --noEmit</code>、<code>npm test</code>、<code>npm run build</code>。</li><li>测试失败时查明根因并修复，不要跳过测试。</li><li>当前分支有既有未提交删除和未跟踪文档；不要 reset、clean、恢复或删除无关变更，不要自动提交。</li><li>修改文件前先阅读现有实现，不要重写无关页面。</li></ul><h3>执行流程</h3><ol><li>检查当前文件和测试结构。</li><li>实现数据库和纯认证模块。</li><li>实现 API 中间件和接口。</li><li>实现前端认证状态、路由和页面。</li><li>更新测试并运行完整验证。</li><li>最终报告修改文件、API、测试结果和未实现边界。</li></ol></div>
+<h2>十二、完成标准</h2><ul class="checklist"><li>新数据库可以完成首次管理员初始化。</li><li>旧数据库迁移不丢失原有业务数据。</li><li>未登录不能读取或修改业务数据。</li><li>普通用户不能调用用户管理 API。</li><li>禁用、退出、过期、重置密码后的 session 均按规则失效。</li><li>登录、初始化、用户管理页面可正常使用。</li><li>TypeScript 检查、测试和构建均通过；若无法执行，必须明确说明原因和替代验证。</li></ul>
+<footer class="small" style="margin-top:42px;padding-top:14px;border-top:1px solid var(--line)">文档文件：phase1-multi-user-development-plan.html · 仅描述第一阶段身份认证和多用户基础，不包含第二阶段 RBAC 权限实现。</footer>
+</main></body></html>

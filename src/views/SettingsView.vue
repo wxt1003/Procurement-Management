@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import InputText from 'primevue/inputtext'
 import Button from 'primevue/button'
@@ -15,10 +15,54 @@ import {
   composeApiBaseUrl, splitApiBaseUrl, testConnection,
   DEFAULT_API_PORT,
 } from '../services/remoteConfigService'
+import { changeMyPassword } from '../services/authService'
 import type { ConnectionTestResult, RemoteConfigState } from '../services/remoteConfigService'
 import { errMsg } from '../utils/errors'
 
 const toast = useToast()
+
+const activeTab = ref<'general' | 'fields' | 'database'>('general')
+
+const pwdForm = reactive({
+  oldPassword: '',
+  newPassword: '',
+  confirmPassword: '',
+})
+const pwdBusy = ref(false)
+const pwdErr = ref('')
+
+async function doChangeMyPassword() {
+  if (!pwdForm.oldPassword) {
+    pwdErr.value = '请输入原密码'
+    return
+  }
+  if (!pwdForm.newPassword || pwdForm.newPassword.length < 8) {
+    pwdErr.value = '新密码长度至少为 8 位'
+    return
+  }
+  if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+    pwdErr.value = '两次输入的新密码不一致'
+    return
+  }
+
+  pwdBusy.value = true
+  pwdErr.value = ''
+
+  try {
+    await changeMyPassword({
+      oldPassword: pwdForm.oldPassword,
+      newPassword: pwdForm.newPassword,
+    })
+    pwdForm.oldPassword = ''
+    pwdForm.newPassword = ''
+    pwdForm.confirmPassword = ''
+    toast.add({ severity: 'success', summary: '修改成功', detail: '已成功修改当前登录密码', life: 3000 })
+  } catch (err: any) {
+    pwdErr.value = err?.message || '修改密码失败'
+  } finally {
+    pwdBusy.value = false
+  }
+}
 
 // ─── Payment Methods ───────────────────────────────────────────────────────
 const paymentMethods = ref<string[]>([])
@@ -268,14 +312,182 @@ onMounted(() => {
 
 <template>
   <div class="settings-page">
-    <header class="settings-header">
-      <i class="ti ti-settings"></i>
-      <h1 class="settings-title">系统设置</h1>
-    </header>
+    <!-- Tabs Header -->
+    <div class="settings-tabs-bar">
+      <button
+        type="button"
+        class="tab-btn"
+        :class="{ active: activeTab === 'general' }"
+        @click="activeTab = 'general'"
+      >
+        <i class="ti ti-adjustments-horizontal"></i>
+        <span>系统配置</span>
+      </button>
 
-    <div class="settings-content">
-      <!-- Payment Methods Section -->
+      <button
+        type="button"
+        class="tab-btn"
+        :class="{ active: activeTab === 'fields' }"
+        @click="activeTab = 'fields'"
+      >
+        <i class="ti ti-list-details"></i>
+        <span>系统字段管理</span>
+      </button>
+
+      <button
+        type="button"
+        class="tab-btn"
+        :class="{ active: activeTab === 'database' }"
+        @click="activeTab = 'database'"
+      >
+        <i class="ti ti-database"></i>
+        <span>数据库管理</span>
+      </button>
+    </div>
+
+    <!-- Tab 1: 系统设置 -->
+    <div v-if="activeTab === 'general'" class="settings-content">
+      <!-- 远程连接 Section -->
       <section class="settings-section">
+        <div class="section-header">
+          <div class="section-icon remote-icon"><i class="ti ti-network"></i></div>
+          <div class="section-info">
+            <h2 class="section-title">远程连接</h2>
+            <p class="section-desc">开启后本机不再启动数据服务，直接连接局域网内的服务端；修改后需重启软件生效</p>
+          </div>
+        </div>
+
+        <div v-if="!remoteSupported" class="remote-unsupported">
+          <i class="ti ti-info-circle"></i>
+          <span>当前运行环境不支持修改远程连接配置（仅桌面客户端可用）。</span>
+        </div>
+
+        <div v-else class="remote-panel">
+          <div class="remote-status">
+            <div class="remote-status-row">
+              <span class="remote-status-label">当前运行模式</span>
+              <span class="remote-status-value">{{ activeModeText }}</span>
+            </div>
+            <div class="remote-status-hint">{{ remoteSourceText }}</div>
+          </div>
+
+          <div v-if="remoteEnabled" class="remote-form">
+            <div class="field remote-field-host">
+              <label class="field-label">服务器 IP</label>
+              <InputText
+                v-model="remoteHost"
+                placeholder="例如 192.168.31.117"
+                size="small"
+                class="full"
+                @keyup.enter="doTestConnection"
+              />
+            </div>
+            <div class="field remote-field-port">
+              <label class="field-label">端口</label>
+              <InputText
+                v-model="remotePort"
+                :placeholder="String(DEFAULT_API_PORT)"
+                size="small"
+                class="full"
+                @keyup.enter="doTestConnection"
+              />
+            </div>
+          </div>
+
+          <div v-if="remoteEnabled && targetApiBaseUrl" class="remote-preview">
+            将连接：<code>{{ targetApiBaseUrl }}</code>
+          </div>
+
+          <div
+            v-if="remoteTest"
+            class="remote-test-result"
+            :class="remoteTest.ok && remoteTest.versionMatches ? 'is-ok' : remoteTest.ok ? 'is-warn' : 'is-error'"
+          >
+            <i
+              :class="remoteTest.ok && remoteTest.versionMatches
+                ? 'ti ti-circle-check'
+                : remoteTest.ok ? 'ti ti-alert-triangle' : 'ti ti-circle-x'"
+            ></i>
+            <span>{{ remoteTest.message }}</span>
+          </div>
+
+          <small v-if="remoteErr" class="form-err">{{ remoteErr }}</small>
+
+          <div v-if="remoteRestartRequired" class="remote-restart-banner">
+            <i class="ti ti-refresh-alert"></i>
+            <span>配置已保存但尚未生效，重启软件后开始使用新的连接方式。</span>
+            <Button label="立即重启" icon="ti ti-refresh" size="small" @click="doRestartApp" />
+          </div>
+
+          <!-- Bottom Footer Bar (Switch on Left, Buttons on Right) -->
+          <div class="remote-bottom-bar">
+            <div class="remote-toggle-row">
+              <ToggleSwitch v-model="remoteEnabled" input-id="remote-enabled" />
+              <label for="remote-enabled" class="remote-toggle-label">
+                <span>连接远程服务端</span>
+                <small>关闭则使用本机数据库</small>
+              </label>
+            </div>
+
+            <div class="remote-actions">
+              <Button
+                label="测试连接"
+                icon="ti ti-plug-connected"
+                severity="secondary"
+                outlined
+                size="small"
+                :loading="remoteTesting"
+                :disabled="remoteTesting || !remoteEnabled"
+                @click="doTestConnection"
+              />
+              <Button
+                label="保存配置"
+                icon="ti ti-device-floppy"
+                size="small"
+                :loading="remoteSaving"
+                :disabled="remoteSaving || !remoteDirty"
+                @click="doSaveRemoteConfig"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 修改我的密码 Section -->
+      <section class="settings-section">
+        <div class="section-header">
+          <div class="section-icon"><i class="ti ti-lock"></i></div>
+          <div class="section-info">
+            <h2 class="section-title">修改我的密码</h2>
+            <p class="section-desc">修改当前登录账号密码</p>
+          </div>
+        </div>
+
+        <form @submit.prevent="doChangeMyPassword" class="settings-body">
+          <div class="field">
+            <label class="field-label">原密码</label>
+            <InputText v-model="pwdForm.oldPassword" type="password" size="small" class="full" required />
+          </div>
+          <div class="field">
+            <label class="field-label">新密码 (至少 8 位)</label>
+            <InputText v-model="pwdForm.newPassword" type="password" size="small" class="full" required />
+          </div>
+          <div class="field">
+            <label class="field-label">确认新密码</label>
+            <InputText v-model="pwdForm.confirmPassword" type="password" size="small" class="full" required />
+          </div>
+          <small v-if="pwdErr" class="form-err">{{ pwdErr }}</small>
+          <div class="pwd-actions">
+            <Button type="submit" label="修改密码" icon="ti ti-check" size="small" :loading="pwdBusy" />
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <!-- Tab 2: 系统字段管理 -->
+    <div v-else-if="activeTab === 'fields'" class="settings-content">
+      <!-- 付款方式管理 Section -->
+      <section class="settings-section narrow-card">
         <div class="section-header">
           <div class="section-icon"><i class="ti ti-credit-card"></i></div>
           <div class="section-info">
@@ -328,7 +540,11 @@ onMounted(() => {
           <small v-if="methodErr" class="method-err">{{ methodErr }}</small>
         </div>
       </section>
+    </div>
 
+    <!-- Tab 3: 数据库管理 -->
+    <div v-else-if="activeTab === 'database'" class="settings-content">
+      <!-- 数据库备份 Section -->
       <section class="settings-section">
         <div class="section-header">
           <div class="section-icon backup-icon"><i class="ti ti-database-export"></i></div>
@@ -353,104 +569,7 @@ onMounted(() => {
         </div>
       </section>
 
-      <section class="settings-section">
-        <div class="section-header">
-          <div class="section-icon remote-icon"><i class="ti ti-network"></i></div>
-          <div class="section-info">
-            <h2 class="section-title">远程连接</h2>
-            <p class="section-desc">开启后本机不再启动数据服务，直接连接局域网内的服务端；修改后需重启软件生效</p>
-          </div>
-        </div>
-
-        <div v-if="!remoteSupported" class="remote-unsupported">
-          <i class="ti ti-info-circle"></i>
-          <span>当前运行环境不支持修改远程连接配置（仅桌面客户端可用）。</span>
-        </div>
-
-        <div v-else class="remote-panel">
-          <div class="remote-status">
-            <div class="remote-status-row">
-              <span class="remote-status-label">当前运行模式</span>
-              <span class="remote-status-value">{{ activeModeText }}</span>
-            </div>
-            <div class="remote-status-hint">{{ remoteSourceText }}</div>
-          </div>
-
-          <div class="remote-toggle-row">
-            <ToggleSwitch v-model="remoteEnabled" input-id="remote-enabled" />
-            <label for="remote-enabled" class="remote-toggle-label">
-              连接远程服务端
-              <small>关闭则使用本机数据库</small>
-            </label>
-          </div>
-
-          <div v-if="remoteEnabled" class="remote-form">
-            <div class="field remote-field-host">
-              <label class="field-label">服务器 IP</label>
-              <InputText
-                v-model="remoteHost"
-                placeholder="例如 192.168.31.117"
-                class="full"
-                @keyup.enter="doTestConnection"
-              />
-            </div>
-            <div class="field remote-field-port">
-              <label class="field-label">端口</label>
-              <InputText
-                v-model="remotePort"
-                :placeholder="String(DEFAULT_API_PORT)"
-                class="full"
-                @keyup.enter="doTestConnection"
-              />
-            </div>
-          </div>
-
-          <div v-if="remoteEnabled && targetApiBaseUrl" class="remote-preview">
-            将连接：<code>{{ targetApiBaseUrl }}</code>
-          </div>
-
-          <div
-            v-if="remoteTest"
-            class="remote-test-result"
-            :class="remoteTest.ok && remoteTest.versionMatches ? 'is-ok' : remoteTest.ok ? 'is-warn' : 'is-error'"
-          >
-            <i
-              :class="remoteTest.ok && remoteTest.versionMatches
-                ? 'ti ti-circle-check'
-                : remoteTest.ok ? 'ti ti-alert-triangle' : 'ti ti-circle-x'"
-            ></i>
-            <span>{{ remoteTest.message }}</span>
-          </div>
-
-          <small v-if="remoteErr" class="form-err">{{ remoteErr }}</small>
-
-          <div v-if="remoteRestartRequired" class="remote-restart-banner">
-            <i class="ti ti-refresh-alert"></i>
-            <span>配置已保存但尚未生效，重启软件后开始使用新的连接方式。</span>
-            <Button label="立即重启" icon="ti ti-refresh" size="small" @click="doRestartApp" />
-          </div>
-
-          <div class="remote-actions">
-            <Button
-              label="测试连接"
-              icon="ti ti-plug-connected"
-              severity="secondary"
-              outlined
-              :loading="remoteTesting"
-              :disabled="remoteTesting || !remoteEnabled"
-              @click="doTestConnection"
-            />
-            <Button
-              label="保存配置"
-              icon="ti ti-device-floppy"
-              :loading="remoteSaving"
-              :disabled="remoteSaving || !remoteDirty"
-              @click="doSaveRemoteConfig"
-            />
-          </div>
-        </div>
-      </section>
-
+      <!-- 数据库维护 Section -->
       <section class="settings-section danger-section">
         <div class="section-header">
           <div class="section-icon danger-icon"><i class="ti ti-database-x"></i></div>
@@ -539,63 +658,115 @@ onMounted(() => {
   overflow-y: auto;
 }
 
-.settings-header {
+
+
+/* Tabs Bar */
+.settings-tabs-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 20px 24px 16px;
-  background: #fff;
+  gap: 6px;
+  padding: 0 24px;
+  background: #ffffff;
   border-bottom: 1px solid #e5e9ef;
   flex-shrink: 0;
 }
-.settings-header i {
-  font-size: 20px;
-  color: #3b5998;
+
+.tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 18px;
+  border: none;
+  background: transparent;
+  border-bottom: 2px solid transparent;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #64748b;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  margin-bottom: -1px;
 }
-.settings-title {
-  font-size: 18px;
-  font-weight: 700;
-  color: #1a2745;
-  margin: 0;
+
+.tab-btn i {
+  font-size: 16px;
+  color: #94a3b8;
+  transition: color 0.18s ease;
+}
+
+.tab-btn:hover {
+  color: #0f172a;
+}
+
+.tab-btn:hover i {
+  color: #475569;
+}
+
+.tab-btn.active {
+  color: #2563eb;
+  border-bottom-color: #2563eb;
+}
+
+.tab-btn.active i {
+  color: #2563eb;
 }
 
 .settings-content {
   padding: 24px;
-  max-width: 680px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  max-width: 1200px;
+  width: 100%;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
+  gap: 20px;
+  align-items: stretch;
 }
 
 /* Section */
 .settings-section {
   background: #fff;
   border: 1px solid #e5e9ef;
-  border-radius: 10px;
-  padding: 20px 24px;
+  border-radius: 12px;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.settings-section:hover {
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+  border-color: #cbd5e1;
+}
+
+.settings-section.narrow-card {
+  max-width: 580px;
 }
 
 .danger-section {
   border-color: #fecaca;
 }
 
+.danger-section:hover {
+  border-color: #fca5a5;
+}
+
 .section-header {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-bottom: 18px;
-  padding-bottom: 14px;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
   border-bottom: 1px solid #f0f2f5;
 }
 .section-icon {
-  width: 40px; height: 40px;
+  width: 34px; height: 34px;
   background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-  border-radius: 10px;
+  border-radius: 8px;
   display: flex; align-items: center; justify-content: center;
   flex-shrink: 0;
 }
 .section-icon i {
-  font-size: 20px;
+  font-size: 17px;
   color: #3b82f6;
 }
 .danger-icon {
@@ -766,10 +937,25 @@ onMounted(() => {
   color: #64748b;
   line-height: 1.6;
 }
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 10px;
+  margin-top: 2px;
+}
+.field-row {
+  display: flex;
+  gap: 12px;
+}
+.field-row .field {
+  flex: 1;
+  min-width: 0;
+}
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 .field-label {
   font-size: 12px;
@@ -782,6 +968,14 @@ onMounted(() => {
 .form-err {
   color: #dc2626;
   font-size: 12px;
+}
+.pwd-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
 }
 .rebuild-warning {
   display: flex;
@@ -820,10 +1014,10 @@ onMounted(() => {
 .remote-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 .remote-status {
-  padding: 12px 14px;
+  padding: 8px 12px;
   border: 1px solid #bfdbfe;
   border-radius: 8px;
   background: #f0f7ff;
@@ -942,9 +1136,21 @@ onMounted(() => {
 .remote-restart-banner span {
   flex: 1;
 }
+.remote-bottom-bar {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
 .remote-actions {
   display: flex;
-  gap: 10px;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 .restart-target {
   display: flex;

@@ -9,8 +9,9 @@ import ConfirmDialog from 'primevue/confirmdialog'
 import { dataSyncState } from './services/dataSync'
 
 const route = useRoute()
-const showDebtTopNav = computed(() => ['debt-ledger', 'debt-customer', 'settings'].includes(route.meta.navKey as string))
-const showProcurementTopNav = computed(() => ['purchase', 'account', 'todo', 'supplier', 'goods', 'quote'].includes(route.meta.navKey as string))
+const isAuthView = computed(() => Boolean(route.meta?.public || route.path === '/login' || route.path === '/setup'))
+const showDebtTopNav = computed(() => !isAuthView.value && ['debt-ledger', 'debt-customer', 'settings'].includes(route.meta.navKey as string))
+const showProcurementTopNav = computed(() => !isAuthView.value && ['purchase', 'account', 'todo', 'supplier', 'goods', 'quote'].includes(route.meta.navKey as string))
 const cachedViews = [
   'PurchaseView',
   'AccountView',
@@ -29,18 +30,25 @@ function toastIconClass(severity?: string) {
 </script>
 
 <template>
-  <div class="shell">
-    <AppSidebar />
-    <div class="main">
-      <DebtTopNav v-if="showDebtTopNav" />
-      <ProcurementTopNav v-else-if="showProcurementTopNav" />
-      <router-view v-slot="{ Component }">
-        <KeepAlive :include="cachedViews">
-          <component :is="Component" />
-        </KeepAlive>
-      </router-view>
+  <template v-if="isAuthView">
+    <router-view />
+  </template>
+
+  <template v-else>
+    <div class="shell">
+      <AppSidebar />
+      <div class="main">
+        <DebtTopNav v-if="showDebtTopNav" />
+        <ProcurementTopNav v-else-if="showProcurementTopNav" />
+        <router-view v-slot="{ Component }">
+          <KeepAlive :include="cachedViews">
+            <component :is="Component" />
+          </KeepAlive>
+        </router-view>
+      </div>
     </div>
-  </div>
+  </template>
+
   <Toast position="top-center">
     <template #container="{ message, closeCallback }">
       <div
@@ -63,13 +71,14 @@ function toastIconClass(severity?: string) {
     </template>
   </Toast>
   <ConfirmDialog />
-  <div v-if="dataSyncState.refreshingCount > 0" class="data-sync-status">
+  <div v-if="!isAuthView && dataSyncState.refreshingCount > 0" class="data-sync-status">
     <i class="ti ti-refresh"></i>正在同步最新数据
   </div>
-  <div v-else-if="dataSyncState.started && !dataSyncState.connected" class="data-sync-status data-sync-status--offline">
+  <div v-else-if="!isAuthView && dataSyncState.started && !dataSyncState.connected" class="data-sync-status data-sync-status--offline">
     <i class="ti ti-cloud-off"></i>正在重新连接服务器
   </div>
 </template>
+
 <style scoped>
 .data-sync-status {
   position: fixed;
@@ -118,7 +127,6 @@ function toastIconClass(severity?: string) {
   margin-top: 2px;
   color: var(--toast-accent);
   font-size: 18px;
-  flex-shrink: 0;
 }
 
 .app-toast-text {
@@ -127,56 +135,40 @@ function toastIconClass(severity?: string) {
 }
 
 .app-toast-summary {
-  color: #0f172a;
   font-size: 13px;
-  font-weight: 800;
-  line-height: 1.35;
+  font-weight: 700;
+  color: #0f172a;
 }
 
 .app-toast-detail {
   margin-top: 3px;
-  color: #64748b;
   font-size: 12px;
-  line-height: 1.4;
-  word-break: break-word;
+  color: #475569;
+  line-height: 1.45;
 }
 
 .app-toast-close {
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  border: 0;
-  border-radius: 6px;
+  padding: 4px;
+  border: none;
   background: transparent;
   color: #94a3b8;
   cursor: pointer;
+  border-radius: 4px;
+  transition: color 0.15s ease;
 }
 
 .app-toast-close:hover {
-  background: #f1f5f9;
   color: #334155;
 }
 
-.app-toast-close i {
-  font-size: 12px;
-}
-
 .app-toast-progress {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
   height: 3px;
   background: var(--toast-accent);
-  transform-origin: left center;
-  animation: app-toast-countdown var(--toast-life) linear forwards;
+  animation: toast-progress var(--toast-life) linear forwards;
 }
 
-@keyframes app-toast-countdown {
-  from { transform: scaleX(1); }
-  to { transform: scaleX(0); }
+@keyframes toast-progress {
+  from { width: 100%; }
+  to { width: 0%; }
 }
 </style>

@@ -103,9 +103,35 @@ import {
   updateQuoteStatus,
   deleteQuote,
   debtOrderNoExists,
+  countUsers,
+  createUser,
+  createUserSession,
+  findValidSessionByTokenHash,
+  getUserByUsername,
+  getUsers,
+  revokeSession,
+  setUserPassword,
+  setUserStatus,
+  setupInitialAdmin,
+  touchUserSession,
+  updateUser,
+  updateUserLastLogin,
   type ApiRequestOutcome,
   type AppDatabase,
 } from './db'
+import {
+  checkLoginRateLimit,
+  extractBearerToken,
+  generateToken,
+  hashPassword,
+  hashToken,
+  recordFailedLoginAttempt,
+  resetFailedLoginAttempt,
+  validatePassword,
+  verifyPassword,
+} from './auth'
+import type { User } from './models'
+import { requestContextStore } from './requestContext'
 import { readJsonBody, readOptionalNumber, readRouteId, sendJson, setCorsHeaders } from './http'
 import {
   readDepositFilters,
@@ -251,6 +277,36 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   }
 }
 
+function getClientAddress(req: IncomingMessage): string {
+  const forwarded = req.headers['x-forwarded-for']
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim()
+  }
+  return req.socket?.remoteAddress || '127.0.0.1'
+}
+
+function requireAuth(req: IncomingMessage): User {
+  const user = (req as any).currentUser as User | undefined
+  if (!user) {
+    const err = new Error('需要身份认证')
+    ;(err as any).statusCode = 401
+    ;(err as any).code = 'AUTH_REQUIRED'
+    throw err
+  }
+  return user
+}
+
+function requireAdmin(req: IncomingMessage): User {
+  const user = requireAuth(req)
+  if (!user.isSystemAdmin) {
+    const err = new Error('无权限执行此操作')
+    ;(err as any).statusCode = 403
+    ;(err as any).code = 'FORBIDDEN'
+    throw err
+  }
+  return user
+}
+
 async function routeRequest(context: ApiContext, req: IncomingMessage, res: ServerResponse) {
   setCorsHeaders(res)
   trackClient(context, req)
@@ -265,6 +321,233 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
 
   if (req.method === 'GET' && pathname === '/api/health') {
     sendJson(res, 200, { ok: true, data: getHealthStatus(context, req) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/auth/status') {
+    sendJson(res, 200, { ok: true, data: { setupRequired: countUsers(context.db) === 0 } })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/auth/setup') {
+    if (countUsers(context.db) > 0) {
+      sendJson(res, 409, { ok: false, error: { code: 'SETUP_NOT_ALLOWED', message: '系统已有用户，不能进行重复初始化' } })
+      return
+    }
+    const body = await readJsonBody(req)
+    const passwordValidation = validatePassword(body?.password)
+    if (!passwordValidation.valid) {
+      sendJson(res, 422, { ok: false, error: { code: 'VALIDATION_ERROR', message: passwordValidation.message } })
+      return
+    }
+    const pwdHash = hashPassword(String(body.password))
+    const admin = setupInitialAdmin(context.db, body, pwdHash)
+    const token = generateToken()
+    const tokenHash = hashToken(token)
+    const expiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString()
+    const clientAddr = getClientAddress(req)
+    const userAgent = String(req.headers['user-agent'] ?? '')
+    createUserSession(context.db, admin.id, tokenHash, expiresAt, userAgent, clientAddr)
+
+    sendJson(res, 200, {
+      ok: true,
+      data: {
+        user: admin,
+        token,
+        expiresAt,
+      },
+    })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/auth/login') {
+    const clientAddr = getClientAddress(req)
+    const rateLimit = checkLoginRateLimit(clientAddr)
+    if (!rateLimit.allowed) {
+      sendJson(res, 429, {
+        ok: false,
+        error: {
+          code: 'TOO_MANY_REQUESTS',
+          message: `尝试失败次数过多，请 ${rateLimit.remainingSeconds} 秒后再试`,
+        },
+      })
+      return
+    }
+
+    const body = await readJsonBody(req)
+    const username = String(body?.username ?? '').trim()
+    const password = String(body?.password ?? '')
+
+    const userWithHash = getUserByUsername(context.db, username)
+    if (!userWithHash || !verifyPassword(password, userWithHash.passwordHash)) {
+      recordFailedLoginAttempt(clientAddr)
+      sendJson(res, 401, {
+        ok: false,
+        error: { code: 'INVALID_CREDENTIALS', message: '用户名或密码错误' },
+      })
+      return
+    }
+
+    if (!userWithHash.isActive) {
+      sendJson(res, 403, {
+        ok: false,
+        error: { code: 'ACCOUNT_DISABLED', message: '账号已被禁用' },
+      })
+      return
+    }
+
+    resetFailedLoginAttempt(clientAddr)
+    updateUserLastLogin(context.db, userWithHash.id)
+
+    const token = generateToken()
+    const tokenHash = hashToken(token)
+    const expiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString()
+    const userAgent = String(req.headers['user-agent'] ?? '')
+    createUserSession(context.db, userWithHash.id, tokenHash, expiresAt, userAgent, clientAddr)
+
+    const { passwordHash: _, ...safeUser } = userWithHash
+    sendJson(res, 200, {
+      ok: true,
+      data: {
+        user: safeUser,
+        token,
+        expiresAt,
+      },
+    })
+    return
+  }
+
+  // --- Auth Middleware for Protected Routes ---
+  const token = extractBearerToken(req, url)
+  if (!token) {
+    sendJson(res, 401, {
+      ok: false,
+      error: { code: 'AUTH_REQUIRED', message: '需要身份认证' },
+    })
+    return
+  }
+
+  const tokenHash = hashToken(token)
+  const validSession = findValidSessionByTokenHash(context.db, tokenHash)
+  if (!validSession) {
+    sendJson(res, 401, {
+      ok: false,
+      error: { code: 'INVALID_SESSION', message: '会话无效或已过期' },
+    })
+    return
+  }
+
+  touchUserSession(context.db, validSession.id)
+  ;(req as any).currentUser = validSession.user
+  ;(req as any).currentTokenHash = tokenHash
+
+  return requestContextStore.run({ currentUser: validSession.user }, () =>
+    routeProtectedRequest(context, req, res, url, pathname),
+  )
+}
+
+async function routeProtectedRequest(
+  context: ApiContext,
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  pathname: string,
+) {
+  // --- Protected Auth & User Routes ---
+  if (req.method === 'GET' && pathname === '/api/auth/me') {
+    sendJson(res, 200, { ok: true, data: (req as any).currentUser })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/auth/logout') {
+    const curTokenHash = (req as any).currentTokenHash
+    if (curTokenHash) revokeSession(context.db, curTokenHash)
+    sendJson(res, 200, { ok: true, data: { success: true } })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname === '/api/auth/password') {
+    const currentUser = (req as any).currentUser as User
+    const body = await readJsonBody(req)
+    const oldPassword = String(body?.oldPassword ?? '')
+    const newPassword = String(body?.newPassword ?? '')
+
+    const passwordValidation = validatePassword(newPassword)
+    if (!passwordValidation.valid) {
+      sendJson(res, 422, { ok: false, error: { code: 'VALIDATION_ERROR', message: passwordValidation.message } })
+      return
+    }
+
+    const userWithHash = getUserByUsername(context.db, currentUser.username)
+    if (!userWithHash || !verifyPassword(oldPassword, userWithHash.passwordHash)) {
+      sendJson(res, 401, { ok: false, error: { code: 'INVALID_CREDENTIALS', message: '原密码错误' } })
+      return
+    }
+
+    const newHash = hashPassword(newPassword)
+    setUserPassword(context.db, currentUser.id, newHash)
+    sendJson(res, 200, { ok: true, data: { success: true } })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/users') {
+    requireAdmin(req)
+    sendJson(res, 200, { ok: true, data: getUsers(context.db) })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/users') {
+    requireAdmin(req)
+    const body = await readJsonBody(req)
+    const passwordValidation = validatePassword(body?.password)
+    if (!passwordValidation.valid) {
+      sendJson(res, 422, { ok: false, error: { code: 'VALIDATION_ERROR', message: passwordValidation.message } })
+      return
+    }
+    const pwdHash = hashPassword(String(body.password))
+    const newUser = createUser(context.db, body, pwdHash)
+    sendJson(res, 200, { ok: true, data: newUser })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname.startsWith('/api/users/') && pathname.endsWith('/status')) {
+    const admin = requireAdmin(req)
+    const idStr = pathname.slice('/api/users/'.length, -'/status'.length)
+    const targetId = Number(idStr)
+    if (!Number.isInteger(targetId) || targetId <= 0) throw new Error('无效的用户 ID')
+
+    const body = await readJsonBody(req)
+    const isActive = Boolean(body?.isActive)
+    const updatedUser = setUserStatus(context.db, targetId, isActive, admin.id)
+    sendJson(res, 200, { ok: true, data: updatedUser })
+    return
+  }
+
+  if (req.method === 'POST' && pathname.startsWith('/api/users/') && pathname.endsWith('/password')) {
+    requireAdmin(req)
+    const idStr = pathname.slice('/api/users/'.length, -'/password'.length)
+    const targetId = Number(idStr)
+    if (!Number.isInteger(targetId) || targetId <= 0) throw new Error('无效的用户 ID')
+
+    const body = await readJsonBody(req)
+    const newPassword = String(body?.newPassword ?? '')
+    const passwordValidation = validatePassword(newPassword)
+    if (!passwordValidation.valid) {
+      sendJson(res, 422, { ok: false, error: { code: 'VALIDATION_ERROR', message: passwordValidation.message } })
+      return
+    }
+    const pwdHash = hashPassword(newPassword)
+    setUserPassword(context.db, targetId, pwdHash)
+    sendJson(res, 200, { ok: true, data: { success: true } })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname.startsWith('/api/users/')) {
+    requireAdmin(req)
+    const targetId = readRouteId(pathname, '/api/users/')
+    const body = await readJsonBody(req)
+    const updatedUser = updateUser(context.db, targetId, body)
+    sendJson(res, 200, { ok: true, data: updatedUser })
     return
   }
 
@@ -1197,6 +1480,7 @@ function getMutationTopics(req: IncomingMessage) {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return []
   if ((req as MutationRequest).mutationMetadata?.suppressChangeEvent) return []
   const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname)
+  if (pathname.startsWith('/api/auth') || pathname.startsWith('/api/users')) return []
   const topics = new Set<string>(['logs'])
 
   if (pathname.startsWith('/api/purchases')) topics.add('purchases')

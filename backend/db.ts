@@ -12,6 +12,7 @@ import {
   CURRENT_SCHEMA_VERSION,
   DEFAULT_PAYMENT_METHODS,
 } from './schema'
+import { requestContextStore } from './requestContext'
 import { centsToMoney as centsToMoneyValue, moneyToCents as parseMoneyToCents } from '../src/utils/money'
 import {
   type AccountEntryInput,
@@ -44,6 +45,12 @@ import {
   type TodoReorderInput,
   type TodoStatus,
   type TodoTaskInput,
+  AuthSetupInput,
+  CreateUserInput,
+  UpdateUserInput,
+  User,
+  Organization,
+  UserSession,
 } from './models'
 
 export type {
@@ -78,6 +85,15 @@ export type {
   TodoReorderInput,
   TodoStatus,
   TodoTaskInput,
+  AuthSetupInput,
+  LoginInput,
+  PasswordChangeInput,
+  CreateUserInput,
+  UpdateUserInput,
+  ResetPasswordInput,
+  User,
+  Organization,
+  UserSession,
 } from './models'
 
 export type AppDatabase = Database.Database
@@ -1985,13 +2001,36 @@ function roundMoney(value: number) {
   return Math.round((Number(value) || 0) * 100) / 100
 }
 
+function resolveOperatorName(category: string, explicitOperator?: string): string {
+  try {
+    const clean = typeof explicitOperator === 'string' ? explicitOperator.trim() : ''
+    if (clean) return clean
+
+    const store = requestContextStore.getStore()
+    if (store?.currentUser) {
+      return store.currentUser.displayName || store.currentUser.username
+    }
+  } catch {
+    // Fallback if AsyncLocalStorage is unavailable
+  }
+  return category === 'system' ? '系统' : '系统任务'
+}
+
 export function getLogs(db: AppDatabase, filters: LogFilters = {}) {
   const pageSize = filters.pageSize ?? 50
   const page = filters.page ?? 1
   const offset = (page - 1) * pageSize
   const limit = pageSize
 
-  let sql = 'SELECT id, datetime, content, category FROM operation_logs WHERE 1=1'
+  // Check if operator_name column exists (added by COLUMN_MIGRATIONS at startup)
+  let hasOperatorCol = false
+  try {
+    const cols = db.prepare("PRAGMA table_info(operation_logs)").all() as { name: string }[]
+    hasOperatorCol = cols.some(c => c.name === 'operator_name')
+  } catch { /* ignore */ }
+
+  const operatorExpr = hasOperatorCol ? 'operator_name as operatorName' : "'' as operatorName"
+  let sql = `SELECT id, datetime, content, category, ${operatorExpr} FROM operation_logs WHERE 1=1`
   let countSql = 'SELECT COUNT(*) AS total FROM operation_logs WHERE 1=1'
   const params: unknown[] = []
 
@@ -2003,7 +2042,7 @@ export function getLogs(db: AppDatabase, filters: LogFilters = {}) {
   if (filters.dateTo) {
     sql += ' AND datetime <= ?'
     countSql += ' AND datetime <= ?'
-    params.push(`${filters.dateTo} 23:59:59`)
+    params.push(`${filters.dateTo}T23:59:59`)
   }
   if (filters.category) {
     sql += ' AND category = ?'
@@ -2025,7 +2064,8 @@ export function getLogs(db: AppDatabase, filters: LogFilters = {}) {
 
   const total = (db.prepare(countSql).get(...params) as { total: number }).total
   const rows = db.prepare(`${sql} ORDER BY datetime DESC, id DESC LIMIT ? OFFSET ?`)
-    .all(...params, limit, offset) as Array<{ id: number; datetime: string; content: string; category: string }>
+    .all(...params, limit, offset) as Array<{ id: number; datetime: string; content: string; category: string; operatorName: string }>
+
   return { rows, total, page, pageSize }
 }
 
@@ -2057,14 +2097,22 @@ function appendLogActionFilter(
   target.addClause(` AND (${actionPatterns.map(() => 'content LIKE ?').join(' OR ')})`, actionPatterns)
 }
 
-export function addLog(db: AppDatabase, content: unknown, category: unknown = 'other') {
+export function addLog(db: AppDatabase, content: unknown, category: unknown = 'other', operatorName?: string) {
   const cleanContent = String(content ?? '').trim()
   const cleanCategory = String(category ?? 'other').trim() || 'other'
   if (!cleanContent) throw new Error('日志内容不能为空')
   const datetime = nowLocal()
-  const result = db.prepare('INSERT INTO operation_logs (datetime, content, category) VALUES (?, ?, ?)')
-    .run(datetime, cleanContent, cleanCategory)
-  return { id: result.lastInsertRowid, datetime, content: cleanContent, category: cleanCategory }
+  const resolvedOperator = resolveOperatorName(cleanCategory, operatorName)
+
+  let result: { lastInsertRowid: number | bigint }
+  try {
+    result = db.prepare('INSERT INTO operation_logs (datetime, content, category, operator_name) VALUES (?, ?, ?, ?)')
+      .run(datetime, cleanContent, cleanCategory, resolvedOperator)
+  } catch {
+    result = db.prepare('INSERT INTO operation_logs (datetime, content, category) VALUES (?, ?, ?)')
+      .run(datetime, cleanContent, cleanCategory)
+  }
+  return { id: Number(result.lastInsertRowid), datetime, content: cleanContent, category: cleanCategory, operatorName: resolvedOperator }
 }
 
 export function clearLogs(db: AppDatabase) {
@@ -5173,9 +5221,21 @@ function verifyPassword(password: string, stored: string) {
   return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(candidate, 'hex'))
 }
 
-function writeLog(db: AppDatabase, content: string, category = 'other') {
-  db.prepare('INSERT INTO operation_logs (datetime, content, category) VALUES (?, ?, ?)')
-    .run(new Date().toISOString(), content, category)
+function writeLog(db: AppDatabase, content: string, category = 'other', operatorName?: string) {
+  // Entire body is wrapped in try/catch so logging failures NEVER
+  // propagate up and roll back a parent business transaction.
+  try {
+    const resolvedOperator = resolveOperatorName(category, operatorName)
+    try {
+      db.prepare('INSERT INTO operation_logs (datetime, content, category, operator_name) VALUES (?, ?, ?, ?)')
+        .run(nowLocal(), content, category, resolvedOperator)
+    } catch {
+      db.prepare('INSERT INTO operation_logs (datetime, content, category) VALUES (?, ?, ?)')
+        .run(nowLocal(), content, category)
+    }
+  } catch {
+    // Silently swallow — never let log writing crash business operations
+  }
 }
 
 function nowLocal() {
@@ -5196,3 +5256,349 @@ function escapeHtml(input: string) {
     }
   })
 }
+
+export function ensureDefaultOrganization(db: AppDatabase, customName?: string): Organization {
+  const name = (typeof customName === 'string' && customName.trim()) ? customName.trim() : '默认组织'
+  const now = nowLocal()
+  let row = db.prepare('SELECT id, name, code, is_active as isActive, created_at as createdAt, updated_at as updatedAt FROM organizations WHERE name = ?').get(name) as any
+  if (row) {
+    return {
+      id: row.id,
+      name: row.name,
+      code: row.code,
+      isActive: Boolean(row.isActive),
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }
+  }
+  const result = db.prepare(`
+    INSERT INTO organizations (name, code, is_active, created_at, updated_at)
+    VALUES (?, 'DEFAULT', 1, ?, ?)
+  `).run(name, now, now)
+
+  return {
+    id: Number(result.lastInsertRowid),
+    name,
+    code: 'DEFAULT',
+    isActive: true,
+    createdAt: now,
+    updatedAt: now,
+  }
+}
+
+export function getOrganizations(db: AppDatabase): Organization[] {
+  const rows = db.prepare('SELECT id, name, code, is_active as isActive, created_at as createdAt, updated_at as updatedAt FROM organizations ORDER BY id ASC').all() as any[]
+  return rows.map(r => ({
+    id: r.id,
+    name: r.name,
+    code: r.code,
+    isActive: Boolean(r.isActive),
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  }))
+}
+
+export function countUsers(db: AppDatabase): number {
+  const row = db.prepare('SELECT COUNT(*) as count FROM users').get() as { count: number }
+  return row?.count ?? 0
+}
+
+function mapUserRow(row: any): User {
+  return {
+    id: row.id,
+    username: row.username,
+    displayName: row.displayName,
+    organizationId: row.organizationId,
+    organizationName: row.organizationName || '默认组织',
+    isActive: Boolean(row.isActive),
+    isSystemAdmin: Boolean(row.isSystemAdmin),
+    lastLoginAt: row.lastLoginAt || null,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+export function getUsers(db: AppDatabase): User[] {
+  const rows = db.prepare(`
+    SELECT u.id, u.username, u.display_name as displayName, u.organization_id as organizationId,
+           o.name as organizationName, u.is_active as isActive, u.is_system_admin as isSystemAdmin,
+           u.last_login_at as lastLoginAt, u.created_at as createdAt, u.updated_at as updatedAt
+    FROM users u
+    LEFT JOIN organizations o ON u.organization_id = o.id
+    ORDER BY u.id ASC
+  `).all()
+  return rows.map(mapUserRow)
+}
+
+export function getUserById(db: AppDatabase, id: number): User | null {
+  const row = db.prepare(`
+    SELECT u.id, u.username, u.display_name as displayName, u.organization_id as organizationId,
+           o.name as organizationName, u.is_active as isActive, u.is_system_admin as isSystemAdmin,
+           u.last_login_at as lastLoginAt, u.created_at as createdAt, u.updated_at as updatedAt
+    FROM users u
+    LEFT JOIN organizations o ON u.organization_id = o.id
+    WHERE u.id = ?
+  `).get(id)
+  return row ? mapUserRow(row) : null
+}
+
+export function getUserByUsername(db: AppDatabase, username: string): (User & { passwordHash: string }) | null {
+  const row = db.prepare(`
+    SELECT u.id, u.username, u.display_name as displayName, u.password_hash as passwordHash,
+           u.organization_id as organizationId, o.name as organizationName, u.is_active as isActive,
+           u.is_system_admin as isSystemAdmin, u.last_login_at as lastLoginAt, u.created_at as createdAt,
+           u.updated_at as updatedAt
+    FROM users u
+    LEFT JOIN organizations o ON u.organization_id = o.id
+    WHERE LOWER(u.username) = LOWER(?)
+  `).get(username) as any
+  if (!row) return null
+  return {
+    ...mapUserRow(row),
+    passwordHash: row.passwordHash,
+  }
+}
+
+export function setupInitialAdmin(
+  db: AppDatabase,
+  input: AuthSetupInput,
+  passwordHash: string,
+): User {
+  const totalUsers = countUsers(db)
+  if (totalUsers > 0) {
+    const err = new Error('系统已有用户，不能进行重复初始化')
+    ;(err as any).statusCode = 409
+    ;(err as any).errorCode = 'SETUP_NOT_ALLOWED'
+    throw err
+  }
+
+  const username = typeof input.username === 'string' ? input.username.trim() : ''
+  const displayName = typeof input.displayName === 'string' ? input.displayName.trim() : ''
+  const orgName = typeof input.organizationName === 'string' ? input.organizationName.trim() : ''
+
+  if (!username) throw new Error('用户名不能为空')
+  if (!displayName) throw new Error('显示名称不能为空')
+
+  const now = nowLocal()
+
+  return db.transaction(() => {
+    const org = ensureDefaultOrganization(db, orgName)
+    const result = db.prepare(`
+      INSERT INTO users (
+        username, display_name, password_hash, organization_id, is_active, is_system_admin, last_login_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, 1, 1, ?, ?, ?)
+    `).run(username, displayName, passwordHash, org.id, now, now, now)
+
+    const userId = Number(result.lastInsertRowid)
+    writeLog(db, `初始化系统管理员用户: ${username} (${displayName})`, 'auth')
+    return getUserById(db, userId)!
+  })()
+}
+
+export function createUser(
+  db: AppDatabase,
+  input: CreateUserInput,
+  passwordHash: string,
+): User {
+  const username = typeof input.username === 'string' ? input.username.trim() : ''
+  const displayName = typeof input.displayName === 'string' ? input.displayName.trim() : ''
+  const orgIdInput = Number(input.organizationId)
+  const isSystemAdmin = input.isSystemAdmin === true || input.isSystemAdmin === 1 ? 1 : 0
+
+  if (!username) throw new Error('用户名不能为空')
+  if (!displayName) throw new Error('显示名称不能为空')
+
+  const existing = getUserByUsername(db, username)
+  if (existing) {
+    const err = new Error('用户名已存在')
+    ;(err as any).statusCode = 422
+    ;(err as any).errorCode = 'VALIDATION_ERROR'
+    throw err
+  }
+
+  const org = orgIdInput > 0 ? { id: orgIdInput } : ensureDefaultOrganization(db)
+  const now = nowLocal()
+
+  const result = db.prepare(`
+    INSERT INTO users (
+      username, display_name, password_hash, organization_id, is_active, is_system_admin, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, 1, ?, ?, ?)
+  `).run(username, displayName, passwordHash, org.id, isSystemAdmin, now, now)
+
+  const userId = Number(result.lastInsertRowid)
+  writeLog(db, `创建新用户: ${username} (${displayName})`, 'auth')
+  return getUserById(db, userId)!
+}
+
+export function updateUser(
+  db: AppDatabase,
+  id: number,
+  input: UpdateUserInput,
+): User {
+  const user = getUserById(db, id)
+  if (!user) throw new Error(`用户 ID ${id} 不存在`)
+
+  const displayName = typeof input.displayName === 'string' && input.displayName.trim() ? input.displayName.trim() : user.displayName
+  const orgId = Number(input.organizationId) > 0 ? Number(input.organizationId) : user.organizationId
+  const isSystemAdmin = typeof input.isSystemAdmin === 'boolean' ? (input.isSystemAdmin ? 1 : 0) : (user.isSystemAdmin ? 1 : 0)
+
+  if (user.isSystemAdmin && isSystemAdmin === 0) {
+    const adminCount = db.prepare('SELECT COUNT(*) as count FROM users WHERE is_system_admin = 1 AND is_active = 1 AND id <> ?').get(id) as { count: number }
+    if (adminCount.count < 1) {
+      throw new Error('无法取消管理员权限，至少需保留一个启用的系统管理员')
+    }
+  }
+
+  const now = nowLocal()
+  db.prepare(`
+    UPDATE users
+    SET display_name = ?, organization_id = ?, is_system_admin = ?, updated_at = ?
+    WHERE id = ?
+  `).run(displayName, orgId, isSystemAdmin, now, id)
+
+  writeLog(db, `更新用户信息: ID ${id} (${displayName})`, 'auth')
+  return getUserById(db, id)!
+}
+
+export function setUserStatus(
+  db: AppDatabase,
+  targetUserId: number,
+  isActive: boolean,
+  operatorUserId: number,
+): User {
+  const targetUser = getUserById(db, targetUserId)
+  if (!targetUser) throw new Error(`用户 ID ${targetUserId} 不存在`)
+
+  if (!isActive) {
+    if (targetUserId === operatorUserId) {
+      throw new Error('不能禁用自己')
+    }
+    if (targetUser.isSystemAdmin) {
+      const activeAdminCount = db.prepare('SELECT COUNT(*) as count FROM users WHERE is_system_admin = 1 AND is_active = 1 AND id <> ?').get(targetUserId) as { count: number }
+      if (activeAdminCount.count < 1) {
+        throw new Error('不能禁用最后一个启用的系统管理员')
+      }
+    }
+  }
+
+  const now = nowLocal()
+  const activeValue = isActive ? 1 : 0
+  db.prepare(`
+    UPDATE users SET is_active = ?, updated_at = ? WHERE id = ?
+  `).run(activeValue, now, targetUserId)
+
+  if (!isActive) {
+    revokeAllUserSessions(db, targetUserId)
+  }
+
+  writeLog(db, `${isActive ? '启用' : '禁用'}用户: ${targetUser.username} (ID ${targetUserId})`, 'auth')
+  return getUserById(db, targetUserId)!
+}
+
+export function setUserPassword(
+  db: AppDatabase,
+  userId: number,
+  passwordHash: string,
+): void {
+  const user = getUserById(db, userId)
+  if (!user) throw new Error(`用户 ID ${userId} 不存在`)
+
+  const now = nowLocal()
+  db.prepare(`
+    UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?
+  `).run(passwordHash, now, userId)
+
+  revokeAllUserSessions(db, userId)
+  writeLog(db, `重置/修改用户密码: ${user.username} (ID ${userId})`, 'auth')
+}
+
+export function updateUserLastLogin(db: AppDatabase, userId: number): void {
+  const now = nowLocal()
+  db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(now, userId)
+}
+
+export function createUserSession(
+  db: AppDatabase,
+  userId: number,
+  tokenHash: string,
+  expiresAt: string,
+  userAgent = '',
+  clientAddress = '',
+): UserSession {
+  const now = nowLocal()
+  const result = db.prepare(`
+    INSERT INTO user_sessions (
+      user_id, token_hash, expires_at, created_at, last_seen_at, revoked_at, user_agent, client_address
+    ) VALUES (?, ?, ?, ?, ?, '', ?, ?)
+  `).run(userId, tokenHash, expiresAt, now, now, userAgent, clientAddress)
+
+  return {
+    id: Number(result.lastInsertRowid),
+    userId,
+    tokenHash,
+    expiresAt,
+    createdAt: now,
+    lastSeenAt: now,
+    revokedAt: '',
+    userAgent,
+    clientAddress,
+  }
+}
+
+export function findValidSessionByTokenHash(
+  db: AppDatabase,
+  tokenHash: string,
+): (UserSession & { user: User }) | null {
+  const nowIso = new Date().toISOString()
+  const row = db.prepare(`
+    SELECT s.id as sessionId, s.user_id as userId, s.token_hash as tokenHash, s.expires_at as expiresAt,
+           s.created_at as sessionCreatedAt, s.last_seen_at as lastSeenAt, s.revoked_at as revokedAt,
+           s.user_agent as userAgent, s.client_address as clientAddress,
+           u.id as id, u.username as username, u.display_name as displayName, u.organization_id as organizationId,
+           o.name as organizationName, u.is_active as isActive, u.is_system_admin as isSystemAdmin,
+           u.last_login_at as lastLoginAt, u.created_at as createdAt, u.updated_at as updatedAt
+    FROM user_sessions s
+    JOIN users u ON s.user_id = u.id
+    LEFT JOIN organizations o ON u.organization_id = o.id
+    WHERE s.token_hash = ? AND s.revoked_at = '' AND s.expires_at > ? AND u.is_active = 1
+  `).get(tokenHash, nowIso) as any
+
+  if (!row) return null
+
+  const session: UserSession = {
+    id: row.sessionId,
+    userId: row.userId,
+    tokenHash: row.tokenHash,
+    expiresAt: row.expiresAt,
+    createdAt: row.sessionCreatedAt,
+    lastSeenAt: row.lastSeenAt,
+    revokedAt: row.revokedAt,
+    userAgent: row.userAgent,
+    clientAddress: row.clientAddress,
+  }
+
+  const user = mapUserRow(row)
+
+  return { ...session, user }
+}
+
+export function touchUserSession(db: AppDatabase, sessionId: number): void {
+  const now = nowLocal()
+  db.prepare('UPDATE user_sessions SET last_seen_at = ? WHERE id = ?').run(now, sessionId)
+}
+
+export function revokeSession(db: AppDatabase, tokenHash: string): void {
+  const now = nowLocal()
+  db.prepare("UPDATE user_sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at = ''").run(now, tokenHash)
+}
+
+export function revokeAllUserSessions(db: AppDatabase, userId: number): void {
+  const now = nowLocal()
+  db.prepare("UPDATE user_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at = ''").run(now, userId)
+}
+
+export function revokeOtherUserSessions(db: AppDatabase, userId: number, currentTokenHash: string): void {
+  const now = nowLocal()
+  db.prepare("UPDATE user_sessions SET revoked_at = ? WHERE user_id = ? AND token_hash <> ? AND revoked_at = ''").run(now, userId, currentTokenHash)
+}
+

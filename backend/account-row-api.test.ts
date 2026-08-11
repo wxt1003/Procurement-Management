@@ -32,11 +32,18 @@ async function main() {
         },
       },
     })
+    const setupRes = await requestJson(`${server.baseUrl}/api/auth/setup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', displayName: 'Admin', password: 'AdminPassword123' }),
+    })
+    const authToken = String(setupRes.body.data?.token ?? '')
     const health = await requestJson(`${server.baseUrl}/api/health`)
     const generation = String(health.body.data?.databaseGeneration ?? '')
     assert.ok(generation.length >= 8)
     const headersFor = (clientId: string) => ({
       'Content-Type': 'application/json',
+      Authorization: `Bearer ${authToken}`,
       'X-Client-Id': clientId,
       'X-Client-Version': packageJson.version,
       'X-Database-Generation': generation,

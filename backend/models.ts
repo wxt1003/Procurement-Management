@@ -267,3 +267,73 @@ export interface DebtTransactionInput {
   sourceKey?: unknown
   remark?: unknown
 }
+
+export interface Organization {
+  id: number
+  name: string
+  code: string
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface User {
+  id: number
+  username: string
+  displayName: string
+  organizationId: number
+  organizationName?: string
+  isActive: boolean
+  isSystemAdmin: boolean
+  lastLoginAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface UserSession {
+  id: number
+  userId: number
+  tokenHash: string
+  expiresAt: string
+  createdAt: string
+  lastSeenAt: string
+  revokedAt: string
+  userAgent: string
+  clientAddress: string
+}
+
+export interface AuthSetupInput {
+  username?: unknown
+  displayName?: unknown
+  password?: unknown
+  organizationName?: unknown
+}
+
+export interface LoginInput {
+  username?: unknown
+  password?: unknown
+}
+
+export interface PasswordChangeInput {
+  oldPassword?: unknown
+  newPassword?: unknown
+}
+
+export interface CreateUserInput {
+  username?: unknown
+  displayName?: unknown
+  password?: unknown
+  organizationId?: unknown
+  isSystemAdmin?: unknown
+}
+
+export interface UpdateUserInput {
+  displayName?: unknown
+  organizationId?: unknown
+  isSystemAdmin?: unknown
+}
+
+export interface ResetPasswordInput {
+  newPassword?: unknown
+}
+
