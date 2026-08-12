@@ -31,6 +31,9 @@ Menu.setApplicationMenu(null)
 
 function createWindow() {
   win = new BrowserWindow({
+    width: 1920,
+    height: 1080,
+    show: false,
     title: 'AIO DataCenter',
     icon: app.isPackaged
       ? path.join(process.resourcesPath, 'icon.ico')
@@ -41,6 +44,9 @@ function createWindow() {
       nodeIntegration: false,
     },
   })
+
+  win.maximize()
+  win.show()
 
   if (VITE_DEV_SERVER_URL) {
     const devUrl = remoteApiBaseUrl

@@ -28,3 +28,11 @@ body {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+

@@ -585,6 +585,7 @@ async function handleLogin() {
   color: #ffffff;
   border: none;
   border-radius: 10px;
+  font-family: 'PingFangSC-Semibold', var(--font-sans), sans-serif;
   font-size: 16px;
   font-weight: 700;
   cursor: pointer;
