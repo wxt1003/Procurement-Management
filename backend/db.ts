@@ -2438,9 +2438,15 @@ export function patchAccountEntry(
       ? Number(existing.sort_order ?? 0)
       : previousRows.reduce((max, row) => Math.max(max, Number(row.sort_order ?? -1)), -1) + 1
     if (submitted.sortOrder === undefined) submitted.sortOrder = fallbackSortOrder
-    const desiredEntries = previousRows
+    const desiredEntries: ReturnType<typeof rowToAccountEntry>[] = previousRows
       .filter(row => String(row.sync_key ?? '') !== cleanSyncKey)
-      .map(rowToAccountEntry)
+      .map(row => ({
+        ...rowToAccountEntry(row),
+        orderAmount: null,
+        settlementDepositId: null,
+        depositDeduction: 0,
+        writeOffAmount: 0,
+      }))
     desiredEntries.push(submitted as unknown as ReturnType<typeof rowToAccountEntry>)
     desiredEntries.sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0))
     const normalized = normalizeAccountEntriesForDate(cleanDate, desiredEntries)
@@ -2506,9 +2512,15 @@ export function deleteAccountEntry(
     const cleanDate = String(existing.date ?? '')
     const previousRows = db.prepare('SELECT * FROM account_entries WHERE date = ? ORDER BY sort_order, id')
       .all(cleanDate) as Array<Record<string, unknown>>
-    const desiredEntries = previousRows
+    const desiredEntries: ReturnType<typeof rowToAccountEntry>[] = previousRows
       .filter(row => String(row.sync_key ?? '') !== cleanSyncKey)
-      .map(rowToAccountEntry)
+      .map(row => ({
+        ...rowToAccountEntry(row),
+        orderAmount: null,
+        settlementDepositId: null,
+        depositDeduction: 0,
+        writeOffAmount: 0,
+      }))
     const normalized = normalizeAccountEntriesForDate(cleanDate, desiredEntries)
 
     reconcileLinkedDeposits(db, cleanDate, previousRows, normalized)
@@ -5298,6 +5310,39 @@ export function getOrganizations(db: AppDatabase): Organization[] {
   }))
 }
 
+export function createOrganization(db: AppDatabase, input: { name?: unknown; code?: unknown }): Organization {
+  const name = typeof input.name === 'string' ? input.name.trim() : ''
+  const code = typeof input.code === 'string' ? input.code.trim() : ''
+  if (!name) throw new Error('组织名称不能为空')
+
+  const existing = db.prepare('SELECT id, name, code, is_active as isActive, created_at as createdAt, updated_at as updatedAt FROM organizations WHERE LOWER(name) = LOWER(?)').get(name) as any
+  if (existing) {
+    return {
+      id: existing.id,
+      name: existing.name,
+      code: existing.code,
+      isActive: Boolean(existing.isActive),
+      createdAt: existing.createdAt,
+      updatedAt: existing.updatedAt,
+    }
+  }
+
+  const now = nowLocal()
+  const result = db.prepare(`
+    INSERT INTO organizations (name, code, is_active, created_at, updated_at)
+    VALUES (?, ?, 1, ?, ?)
+  `).run(name, code || 'ORG', now, now)
+
+  return {
+    id: Number(result.lastInsertRowid),
+    name,
+    code: code || 'ORG',
+    isActive: true,
+    createdAt: now,
+    updatedAt: now,
+  }
+}
+
 export function countUsers(db: AppDatabase): number {
   const row = db.prepare('SELECT COUNT(*) as count FROM users').get() as { count: number }
   return row?.count ?? 0
@@ -5308,6 +5353,7 @@ function mapUserRow(row: any): User {
     id: row.id,
     username: row.username,
     displayName: row.displayName,
+    avatar: row.avatar || '',
     organizationId: row.organizationId,
     organizationName: row.organizationName || '默认组织',
     isActive: Boolean(row.isActive),
@@ -5320,7 +5366,7 @@ function mapUserRow(row: any): User {
 
 export function getUsers(db: AppDatabase): User[] {
   const rows = db.prepare(`
-    SELECT u.id, u.username, u.display_name as displayName, u.organization_id as organizationId,
+    SELECT u.id, u.username, u.display_name as displayName, u.avatar as avatar, u.organization_id as organizationId,
            o.name as organizationName, u.is_active as isActive, u.is_system_admin as isSystemAdmin,
            u.last_login_at as lastLoginAt, u.created_at as createdAt, u.updated_at as updatedAt
     FROM users u
@@ -5332,7 +5378,7 @@ export function getUsers(db: AppDatabase): User[] {
 
 export function getUserById(db: AppDatabase, id: number): User | null {
   const row = db.prepare(`
-    SELECT u.id, u.username, u.display_name as displayName, u.organization_id as organizationId,
+    SELECT u.id, u.username, u.display_name as displayName, u.avatar as avatar, u.organization_id as organizationId,
            o.name as organizationName, u.is_active as isActive, u.is_system_admin as isSystemAdmin,
            u.last_login_at as lastLoginAt, u.created_at as createdAt, u.updated_at as updatedAt
     FROM users u
@@ -5344,7 +5390,7 @@ export function getUserById(db: AppDatabase, id: number): User | null {
 
 export function getUserByUsername(db: AppDatabase, username: string): (User & { passwordHash: string }) | null {
   const row = db.prepare(`
-    SELECT u.id, u.username, u.display_name as displayName, u.password_hash as passwordHash,
+    SELECT u.id, u.username, u.display_name as displayName, u.avatar as avatar, u.password_hash as passwordHash,
            u.organization_id as organizationId, o.name as organizationName, u.is_active as isActive,
            u.is_system_admin as isSystemAdmin, u.last_login_at as lastLoginAt, u.created_at as createdAt,
            u.updated_at as updatedAt
@@ -5402,6 +5448,7 @@ export function createUser(
 ): User {
   const username = typeof input.username === 'string' ? input.username.trim() : ''
   const displayName = typeof input.displayName === 'string' ? input.displayName.trim() : ''
+  const avatar = typeof input.avatar === 'string' ? input.avatar : ''
   const orgIdInput = Number(input.organizationId)
   const isSystemAdmin = input.isSystemAdmin === true || input.isSystemAdmin === 1 ? 1 : 0
 
@@ -5421,9 +5468,9 @@ export function createUser(
 
   const result = db.prepare(`
     INSERT INTO users (
-      username, display_name, password_hash, organization_id, is_active, is_system_admin, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, 1, ?, ?, ?)
-  `).run(username, displayName, passwordHash, org.id, isSystemAdmin, now, now)
+      username, display_name, avatar, password_hash, organization_id, is_active, is_system_admin, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)
+  `).run(username, displayName, avatar, passwordHash, org.id, isSystemAdmin, now, now)
 
   const userId = Number(result.lastInsertRowid)
   writeLog(db, `创建新用户: ${username} (${displayName})`, 'auth')
@@ -5439,6 +5486,7 @@ export function updateUser(
   if (!user) throw new Error(`用户 ID ${id} 不存在`)
 
   const displayName = typeof input.displayName === 'string' && input.displayName.trim() ? input.displayName.trim() : user.displayName
+  const avatar = typeof input.avatar === 'string' ? input.avatar : user.avatar || ''
   const orgId = Number(input.organizationId) > 0 ? Number(input.organizationId) : user.organizationId
   const isSystemAdmin = typeof input.isSystemAdmin === 'boolean' ? (input.isSystemAdmin ? 1 : 0) : (user.isSystemAdmin ? 1 : 0)
 
@@ -5452,9 +5500,9 @@ export function updateUser(
   const now = nowLocal()
   db.prepare(`
     UPDATE users
-    SET display_name = ?, organization_id = ?, is_system_admin = ?, updated_at = ?
+    SET display_name = ?, avatar = ?, organization_id = ?, is_system_admin = ?, updated_at = ?
     WHERE id = ?
-  `).run(displayName, orgId, isSystemAdmin, now, id)
+  `).run(displayName, avatar, orgId, isSystemAdmin, now, id)
 
   writeLog(db, `更新用户信息: ID ${id} (${displayName})`, 'auth')
   return getUserById(db, id)!
@@ -5554,7 +5602,7 @@ export function findValidSessionByTokenHash(
     SELECT s.id as sessionId, s.user_id as userId, s.token_hash as tokenHash, s.expires_at as expiresAt,
            s.created_at as sessionCreatedAt, s.last_seen_at as lastSeenAt, s.revoked_at as revokedAt,
            s.user_agent as userAgent, s.client_address as clientAddress,
-           u.id as id, u.username as username, u.display_name as displayName, u.organization_id as organizationId,
+           u.id as id, u.username as username, u.display_name as displayName, u.avatar as avatar, u.organization_id as organizationId,
            o.name as organizationName, u.is_active as isActive, u.is_system_admin as isSystemAdmin,
            u.last_login_at as lastLoginAt, u.created_at as createdAt, u.updated_at as updatedAt
     FROM user_sessions s

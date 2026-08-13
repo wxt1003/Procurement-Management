@@ -414,16 +414,16 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 .item-actions :deep(.p-button){padding:0 10px}
 .item-actions :deep(.p-button:hover){border-color:#cbd7e7;background:#f8fafc;color:#00236f}
 .item-actions .column-picker{top:32px}
-.items-card th:nth-child(1){width:5%}
-.items-card th:nth-child(2){width:14%}
-.items-card th:nth-child(3){width:9%}
+.items-card th:nth-child(1){width:8%;min-width:80px}
+.items-card th:nth-child(2){width:13%}
+.items-card th:nth-child(3){width:8.5%}
 .items-card th:nth-child(4){width:13%}
-.items-card th:nth-child(5){width:10%}
-.items-card th:nth-child(6){width:7%}
-.items-card th:nth-child(7){width:5%}
+.items-card th:nth-child(5){width:9.5%}
+.items-card th:nth-child(6){width:6%}
+.items-card th:nth-child(7){width:6%}
 .items-card th:nth-child(8){width:8%}
-.items-card th:nth-child(9){width:11%}
-.items-card th:nth-child(10){width:13%}
+.items-card th:nth-child(9){width:10.5%}
+.items-card th:nth-child(10){width:12.5%}
 .items-card th:nth-child(11){width:5%}
 .product-empty{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:9px;color:#7b8799;font-size:12px}
 .product-empty :deep(.p-button){height:26px;padding:0 6px;color:#1f4a96;font-size:12px}
@@ -685,8 +685,8 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.row-seq-content { display: inline-flex; align-items: center; gap: 4px; }
-.item-drag-handle { width: 20px; height: 22px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #a8b3c2; cursor: grab; }
+.row-seq-content { display: inline-flex; align-items: center; gap: 6px; padding-right: 6px; }
+.item-drag-handle { width: 20px; height: 22px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #a8b3c2; cursor: grab; flex-shrink: 0; }
 .item-drag-handle:hover { background: #eaf2ff; color: #2563eb; }
 .item-drag-handle:active { cursor: grabbing; }
 .item-row-dragging { opacity: .42; }

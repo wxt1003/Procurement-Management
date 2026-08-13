@@ -109,6 +109,8 @@ import {
   findValidSessionByTokenHash,
   getUserByUsername,
   getUsers,
+  getOrganizations,
+  createOrganization,
   revokeSession,
   setUserPassword,
   setUserStatus,
@@ -487,6 +489,20 @@ async function routeProtectedRequest(
     const newHash = hashPassword(newPassword)
     setUserPassword(context.db, currentUser.id, newHash)
     sendJson(res, 200, { ok: true, data: { success: true } })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/organizations') {
+    requireAuth(req)
+    sendJson(res, 200, { ok: true, data: getOrganizations(context.db) })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/organizations') {
+    requireAdmin(req)
+    const body = await readJsonBody(req)
+    const newOrg = createOrganization(context.db, body)
+    sendJson(res, 200, { ok: true, data: newOrg })
     return
   }
 

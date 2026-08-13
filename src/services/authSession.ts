@@ -5,7 +5,7 @@ const USER_KEY = 'procurement:auth-user'
 
 export function getAuthToken(): string | null {
   try {
-    return localStorage.getItem(TOKEN_KEY)
+    return sessionStorage.getItem(TOKEN_KEY)
   } catch {
     return null
   }
@@ -13,7 +13,7 @@ export function getAuthToken(): string | null {
 
 export function getAuthUser(): User | null {
   try {
-    const raw = localStorage.getItem(USER_KEY)
+    const raw = sessionStorage.getItem(USER_KEY)
     return raw ? (JSON.parse(raw) as User) : null
   } catch {
     return null
@@ -22,8 +22,11 @@ export function getAuthUser(): User | null {
 
 export function setAuthSession(token: string, user: User): void {
   try {
-    localStorage.setItem(TOKEN_KEY, token)
-    localStorage.setItem(USER_KEY, JSON.stringify(user))
+    sessionStorage.setItem(TOKEN_KEY, token)
+    sessionStorage.setItem(USER_KEY, JSON.stringify(user))
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('auth:user-updated', { detail: user }))
+    }
   } catch (err) {
     console.error('保存登录会话失败:', err)
   }
@@ -31,7 +34,10 @@ export function setAuthSession(token: string, user: User): void {
 
 export function setAuthUser(user: User): void {
   try {
-    localStorage.setItem(USER_KEY, JSON.stringify(user))
+    sessionStorage.setItem(USER_KEY, JSON.stringify(user))
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('auth:user-updated', { detail: user }))
+    }
   } catch (err) {
     console.error('更新用户信息失败:', err)
   }
@@ -39,6 +45,8 @@ export function setAuthUser(user: User): void {
 
 export function clearAuthSession(): void {
   try {
+    sessionStorage.removeItem(TOKEN_KEY)
+    sessionStorage.removeItem(USER_KEY)
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
   } catch (err) {

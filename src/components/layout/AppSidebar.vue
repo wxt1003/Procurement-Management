@@ -29,8 +29,12 @@ const lastApiCheckAt = ref<Date | null>(null)
 let apiHealthTimer: number | null = null
 const appVersion = __APP_VERSION__
 
-const currentUser = computed(() => getAuthUser())
+const currentUser = ref(getAuthUser())
 const isAdmin = computed(() => checkIsAdmin())
+
+function handleUserUpdate() {
+  currentUser.value = getAuthUser()
+}
 
 const showUserMenu = ref(false)
 const isLocked = ref(false)
@@ -153,6 +157,7 @@ onMounted(() => {
   refreshApiHealth()
   apiHealthTimer = window.setInterval(refreshApiHealth, 10_000)
   window.addEventListener('click', closeUserMenu)
+  window.addEventListener('auth:user-updated', handleUserUpdate)
 })
 
 onBeforeUnmount(() => {
@@ -161,6 +166,7 @@ onBeforeUnmount(() => {
     apiHealthTimer = null
   }
   window.removeEventListener('click', closeUserMenu)
+  window.removeEventListener('auth:user-updated', handleUserUpdate)
 })
 </script>
 
@@ -233,14 +239,14 @@ onBeforeUnmount(() => {
     <!-- Bottom -->
     <div class="sidebar-bottom">
       <!-- User Profile Card -->
-      <div v-if="currentUser" class="user-card" @click.stop>
+      <div v-if="currentUser" class="user-card" :class="{ 'is-admin-card': currentUser.isSystemAdmin }" @click.stop>
         <div class="user-avatar">
-          <i class="ti ti-user"></i>
+          <img v-if="currentUser?.avatar" :src="currentUser.avatar" class="avatar-img" alt="头像" />
+          <i v-else class="ti ti-user"></i>
         </div>
         <div class="user-details">
           <div class="user-name">
             <span class="name-text" :title="currentUser.displayName">{{ currentUser.displayName }}</span>
-            <span v-if="currentUser.isSystemAdmin" class="admin-badge">管理员</span>
           </div>
           <div class="user-org" :title="currentUser.organizationName || '默认组织'">
             <i class="ti ti-building-store"></i>
@@ -659,22 +665,37 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 8px 10px;
   border-radius: 12px;
-  background: #ffffff;
+  background: #f8fafc;
   border: 1px solid rgba(226, 232, 240, 0.9);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+  box-shadow: none;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.user-card.is-admin-card {
+  background: #eff6ff;
+  border-color: #bfdbfe;
 }
 
 .user-avatar {
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: #eff6ff;
+  background: #ffffff;
   color: #2563eb;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 15px;
   flex-shrink: 0;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
 }
 
 .user-details {
@@ -699,16 +720,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.admin-badge {
-  font-size: 9.5px;
-  font-weight: 600;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background-color: #dbeafe;
-  color: #1e40af;
-  flex-shrink: 0;
 }
 
 .user-org {

@@ -709,10 +709,10 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
    Context Info Bar
    ═══════════════════════════════════════════════ */
 .dtx-ctx {
-  background: #f2f3ff;
+  background: #f8fafc;
   padding: 12px 28px;
-  border-top: 1px solid #E0E0E0;
-  border-bottom: 1px solid #E0E0E0;
+  border-top: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
 }
 
 .dtx-ctx-top {
@@ -743,14 +743,14 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   font-weight: 700;
   letter-spacing: .05em;
   text-transform: uppercase;
-  color: #737687;
+  color: #64748b;
   line-height: 1.2;
 }
 
 .dtx-ctx-name {
   font-size: 18px;
   font-weight: 600;
-  color: #191b24;
+  color: #0f172a;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -760,7 +760,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-ctx-debt {
   font-size: 20px;
   font-weight: 700;
-  color: #9e3100;
+  color: #dc2626;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
@@ -768,36 +768,38 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 /* Shared horizontal divider line (100% physically aligned) */
 .dtx-ctx-divider {
   height: 1px;
-  background: rgba(195, 198, 216, .35);
+  background: #e2e8f0;
   margin: 8px 0;
 }
 
 .dtx-ctx-bottom {
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
+  align-items: center;
   gap: 16px;
-  min-height: 40px;
+  height: 38px;
 }
 
 .dtx-ctx-left-bottom {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #585f66;
+  color: #475569;
   flex: 1;
   min-width: 0;
 }
-.dtx-ctx-left-bottom i { font-size: 17px; color: #737687; flex-shrink: 0; margin-top: 2px; }
-.dtx-ctx-addr-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.dtx-ctx-addr-val { font-size: 14px; font-weight: 500; color: #191b24; line-height: 1.3; }
+.dtx-ctx-left-bottom i { font-size: 17px; color: #64748b; flex-shrink: 0; }
+.dtx-ctx-addr-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.dtx-ctx-addr-val { font-size: 13.5px; font-weight: 500; color: #0f172a; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .dtx-ctx-right-bottom {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  justify-content: center;
   flex-shrink: 0;
+  height: 38px;
 }
 
 /* Live calculation preview */
@@ -816,7 +818,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-calc-row {
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
-  color: #424656;
+  color: #475569;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -826,8 +828,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   font-size: 11px;
   font-weight: 700;
 }
-.dtx-calc-sign.sign-debt { color: #9e3100; }
-.dtx-calc-sign.sign-paid { color: #198038; }
+.dtx-calc-sign.sign-debt { color: #dc2626; }
+.dtx-calc-sign.sign-paid { color: #16a34a; }
 
 .dtx-calc-result {
   display: flex;
@@ -841,12 +843,12 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-calc-lbl {
   font-size: 11px;
-  color: #737687;
+  color: #64748b;
   font-weight: 400;
 }
 
 .dtx-calc-val {
-  color: #004ccd;
+  color: #2563eb;
   font-weight: 700;
 }
 
@@ -896,7 +898,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 /* ── Segmented Tab Control ── */
 .dtx-seg-wrap {
-  background: #ecedfa;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
   padding: 4px;
   border-radius: 12px;
 }
@@ -918,7 +921,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   font-family: inherit;
   font-size: 14px;
   font-weight: 700;
-  color: #585f66;
+  color: #64748b;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -937,37 +940,37 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   opacity: .5;
 }
 
-/* ── 记欠款 (DEBT - Crimson Red Theme) ── */
+/* ── 记欠款 (DEBT - Red Accent Theme) ── */
 .dtx-seg-btn[data-mode="DEBT"]:hover:not(.active):not(:disabled) {
-  background: rgba(217, 45, 32, 0.08);
-  color: #d92d20;
+  background: rgba(220, 38, 38, 0.08);
+  color: #dc2626;
 }
 
 .dtx-seg-btn[data-mode="DEBT"].active {
   background: #fff;
-  color: #d92d20;
-  border-color: rgba(217, 45, 32, 0.35);
-  box-shadow: 0 2px 8px rgba(217, 45, 32, 0.15);
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.35);
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.15);
 }
 .dtx-seg-btn[data-mode="DEBT"].active .dtx-tab-icon {
-  color: #d92d20;
+  color: #dc2626;
   transform: scale(1.08);
 }
 
-/* ── 记收款 (PAYMENT - Emerald Green Theme) ── */
+/* ── 记收款 (PAYMENT - Green Accent Theme) ── */
 .dtx-seg-btn[data-mode="PAYMENT"]:hover:not(.active):not(:disabled) {
-  background: rgba(14, 131, 69, 0.08);
-  color: #0e8345;
+  background: rgba(22, 163, 74, 0.08);
+  color: #16a34a;
 }
 
 .dtx-seg-btn[data-mode="PAYMENT"].active {
   background: #fff;
-  color: #0e8345;
-  border-color: rgba(14, 131, 69, 0.35);
-  box-shadow: 0 2px 8px rgba(14, 131, 69, 0.15);
+  color: #16a34a;
+  border-color: rgba(22, 163, 74, 0.35);
+  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.15);
 }
 .dtx-seg-btn[data-mode="PAYMENT"].active .dtx-tab-icon {
-  color: #0e8345;
+  color: #16a34a;
   transform: scale(1.08);
 }
 
@@ -976,15 +979,15 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   display: flex;
   align-items: stretch;
   overflow: hidden;
-  border: 2px solid #c3c6d8;
+  border: 2px solid #cbd5e1;
   border-radius: 12px;
   background: #fff;
   transition: border-color .2s, box-shadow .2s;
 }
 
 .dtx-amount-wrap:focus-within {
-  border-color: #004ccd;
-  box-shadow: 0 0 0 4px rgba(0, 76, 205, .1);
+  border-color: #2563eb;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, .12);
 }
 
 .dtx-amount-yen {
@@ -993,7 +996,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   padding-left: 16px;
   font-size: 28px;
   font-weight: 700;
-  color: #c3c6d8;
+  color: #94a3b8;
   pointer-events: none;
   user-select: none;
 }
@@ -1009,19 +1012,19 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   background: transparent !important;
   font-size: 28px;
   font-weight: 600;
-  color: #191b24;
+  color: #0f172a;
   padding: 10px 8px;
   height: auto;
   font-variant-numeric: tabular-nums;
 }
 
 :deep(.dtx-amount-num .p-inputtext::placeholder) {
-  color: #c3c6d8;
+  color: #94a3b8;
 }
 
 :deep(.dtx-amount-num .p-inputtext:disabled) {
   opacity: 1;
-  -webkit-text-fill-color: #191b24;
+  -webkit-text-fill-color: #0f172a;
 }
 
 .dtx-type-toggle {
@@ -1032,10 +1035,10 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   width: 104px;
   flex-shrink: 0;
   padding: 0 12px;
-  background: #ecedfa;
+  background: #f1f5f9;
   border: none;
-  border-left: 1px solid #c3c6d8;
-  color: #004ccd;
+  border-left: 1px solid #e2e8f0;
+  color: #2563eb;
   font-family: inherit;
   font-size: 14px;
   font-weight: 700;
@@ -1043,7 +1046,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   white-space: nowrap;
   transition: background .15s;
 }
-.dtx-type-toggle:hover { background: #dbe1ff; }
+.dtx-type-toggle:hover { background: #e2e8f0; }
 .dtx-type-toggle i { font-size: 18px; }
 
 .dtx-deposit-btn {
@@ -1122,53 +1125,59 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 :deep(.p-inputtext),
 :deep(.p-inputnumber-input) {
-  border-color: #c3c6d8;
+  border-color: #cbd5e1;
   border-radius: 8px;
-  color: #191b24;
+  color: #0f172a;
   font-size: 14px;
   font-weight: 500;
   height: 40px;
   padding: 0 12px;
-  transition: border-color .15s, box-shadow .15s;
+  transition: border-color .2s, box-shadow .2s;
 }
 
 :deep(.p-inputtext:enabled:focus),
 :deep(.p-inputnumber-input:enabled:focus) {
-  border-color: #004ccd;
-  box-shadow: 0 0 0 3px rgba(0, 76, 205, .1);
+  border-color: #2563eb;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, .12);
 }
 
 :deep(textarea.p-inputtextarea) {
-  border-color: #c3c6d8;
-  border-radius: 8px;
-  color: #191b24;
+  border: 2px solid #cbd5e1;
+  border-radius: 12px;
+  color: #0f172a;
   font-size: 14px;
   font-weight: 400;
   padding: 10px 12px;
   min-height: 120px;
   resize: vertical;
-  transition: border-color .15s, box-shadow .15s;
+  transition: border-color .2s, box-shadow .2s;
 }
 
 :deep(textarea.p-inputtextarea:enabled:focus) {
-  border-color: #004ccd;
-  box-shadow: 0 0 0 3px rgba(0, 76, 205, .1);
+  border-color: #2563eb;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, .12);
 }
 
 :deep(.p-datepicker-dropdown) {
   width: 36px;
-  border-color: #c3c6d8;
-  color: #585f66;
+  border-color: #cbd5e1;
+  color: #64748b;
 }
 
 /* ── Order Builder ── */
 .dtx-order-builder {
   display: flex;
   flex-direction: column;
-  border: 1px solid #c3c6d8;
+  border: 2px solid #cbd5e1;
   border-radius: 12px;
   overflow: hidden;
   background: #fff;
+  transition: border-color .2s, box-shadow .2s;
+}
+
+.dtx-order-builder:focus-within {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, .12);
 }
 
 .dtx-order-row {

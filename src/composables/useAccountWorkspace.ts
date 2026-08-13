@@ -198,15 +198,13 @@ const recoveryDraftReasonText = computed(() => {
   return reason === 'DATABASE_GENERATION_CHANGED' ? '数据库切换时保留' : '上次未完成的本地修改'
 })
 const visibleBalanceMethods = ref<string[]>([])
-const incompleteStatusText = computed(() =>
-  incompleteRowCount.value > 0 ? ` · 待补充的记录 ${formatNumber(incompleteRowCount.value)} 条` : '',
-)
+const incompleteStatusText = computed(() => '')
 const saveStatusText = computed(() => {
   if (loading.value) return '加载中...'
   if (saving.value) return `自动保存中...${incompleteStatusText.value}`
   if (hasSaveConflict.value) return `保存冲突，已保留本地修改${incompleteStatusText.value}`
   if (saveError.value) return `自动保存失败，已保留未保存修改${incompleteStatusText.value}`
-  if (hasPendingChanges.value) return `正在编辑...${incompleteStatusText.value}`
+  if (hasPendingChanges.value) return `编辑中..完成后将自动保存${incompleteStatusText.value}`
   if (lastSavedAt.value) {
     const hh = String(lastSavedAt.value.getHours()).padStart(2, '0')
     const mm = String(lastSavedAt.value.getMinutes()).padStart(2, '0')
@@ -1144,11 +1142,12 @@ function isBlankRow(row: EntryRow) {
   return !isMeaningfulRow(row)
 }
 
-// 待补充：科目与金额只填了一项（两者都空的整行空白行不算）
+// 待补充：非空白行中，科目或金额为空/0
 function isIncompleteRow(row: EntryRow) {
+  if (isBlankRow(row)) return false
   const hasSubject = row.subject.trim().length > 0
   const hasAmount = Number(row.amount || 0) !== 0
-  return hasSubject !== hasAmount
+  return !hasSubject || !hasAmount
 }
 
 function paymentGroupName(row: EntryRow) {
@@ -1423,10 +1422,10 @@ function mapSavedRows(saved: AccountEntry[]): EntryRow[] {
     paymentMethod: row.paymentMethod,
     depositId: row.depositId ?? extractDepositId(row.remark),
     debtLedgerId: row.debtLedgerId ?? null,
-    orderAmount: row.orderAmount ?? null,
-    settlementDepositId: row.settlementDepositId ?? null,
-    depositDeduction: Number(row.depositDeduction || 0),
-    writeOffAmount: Number(row.writeOffAmount || 0),
+    orderAmount: null,
+    settlementDepositId: null,
+    depositDeduction: 0,
+    writeOffAmount: 0,
     amount: row.amount,
     remark: row.remark,
   }))
@@ -2298,6 +2297,7 @@ watch(accountSubView, (view) => {
     incomeRowCount,
     expenseRowCount,
     incompleteRowCount,
+    isIncompleteRow,
     hasPendingChanges,
     visibleBalanceMethods,
     saveStatusText,

@@ -57,9 +57,6 @@ function amountText(value: unknown) {
           placeholder="搜索销售单号、客户地址、联系人、电话、支付方式..."
           @update:model-value="emit('update:search', String($event ?? ''))"
         />
-        <button v-if="props.search" type="button" class="deposit-search-clear" @click="emit('update:search', '')">
-          <i class="ti ti-x"></i>
-        </button>
       </div>
 
       <!-- Loading State -->
@@ -254,7 +251,7 @@ function amountText(value: unknown) {
   width: 100%;
   height: 42px;
   padding-left: 42px;
-  padding-right: 36px;
+  padding-right: 14px;
   border: 1px solid #c3c6d8;
   border-radius: 10px;
   background: #fff;
@@ -268,23 +265,6 @@ function amountText(value: unknown) {
   border-color: #004ccd;
   box-shadow: 0 0 0 3px rgba(0, 76, 205, .1);
 }
-
-.deposit-search-clear {
-  position: absolute;
-  right: 12px;
-  z-index: 1;
-  background: transparent;
-  border: none;
-  color: #737687;
-  cursor: pointer;
-  padding: 4px;
-  font-size: 14px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.deposit-search-clear:hover { background: #e0e2ec; color: #191b24; }
 
 .pv-empty {
   display: flex;

@@ -8,6 +8,7 @@ import type {
   CreateUserInput,
   UpdateUserInput,
   User,
+  Organization,
 } from '../../backend/models'
 
 export interface AuthStatusResult {
@@ -76,4 +77,12 @@ export async function setUserStatus(id: number, isActive: boolean): Promise<User
 
 export async function resetUserPassword(id: number, newPassword: string): Promise<void> {
   await apiPost<{ success: boolean }>(`/api/users/${id}/password`, { newPassword })
+}
+
+export async function getOrganizations(): Promise<Organization[]> {
+  return apiGet<Organization[]>('/api/organizations')
+}
+
+export async function createOrganization(input: { name: string; code?: string }): Promise<Organization> {
+  return apiPost<Organization>('/api/organizations', input)
 }

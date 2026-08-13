@@ -96,7 +96,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
           </div>
           <div class="entry-field f-qty">
             <label class="entry-label is-req">数量</label>
-            <InputNumber ref="qtyInput" v-model="form.qty" :allow-empty="true" placeholder="0" class="entry-input" @keydown.enter.prevent="focusNextEntryInput('qty')" />
+            <InputNumber ref="qtyInput" v-model="form.qty" :allow-empty="true" :min-fraction-digits="0" :max-fraction-digits="2" placeholder="0" class="entry-input" @keydown.enter.prevent="focusNextEntryInput('qty')" />
           </div>
           <div class="entry-field f-price">
             <label class="entry-label is-req">单价</label>

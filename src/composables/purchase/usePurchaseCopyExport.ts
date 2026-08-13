@@ -1,4 +1,4 @@
-﻿import { ref, type Ref } from 'vue'
+import { ref, type Ref } from 'vue'
 import type { ToastMessageOptions } from 'primevue/toast'
 import type { DataTableRowContextMenuEvent } from 'primevue/datatable'
 import { getPurchaseRecords } from '../../services/purchaseService'
@@ -23,7 +23,7 @@ export function usePurchaseCopyExport({ showToast, buildRecordFilters, total, pa
   const purchaseCopyRows = ref<PurchaseRecord[]>([])
 
   function purchaseQuantityCopyText(row: PurchaseRecord) {
-    const amount = String(Number(row.qty || 0))
+    const amount = formatSignedNumber(row.qty)
     const unit = String(row.unit || '').trim()
     return unit ? `${amount} ${unit}` : amount
   }

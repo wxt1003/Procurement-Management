@@ -149,8 +149,8 @@ const {
 .ip-timeline::before {
   content: '';
   position: absolute;
-  left: 65px;
-  top: 38px;
+  left: 56px;
+  top: 36px;
   bottom: 16px;
   width: 1px;
   background: #e1e7ef;
@@ -158,7 +158,7 @@ const {
 .ip-month {
   position: relative;
   z-index: 1;
-  padding: 12px 0 7px 88px;
+  padding: 12px 0 7px 74px;
   border: 0;
   background: transparent;
   font-family: var(--font-sans);
@@ -174,7 +174,7 @@ const {
   align-items: flex-start;
   gap: 12px;
   min-height: 62px;
-  padding: 0 0 0 14px;
+  padding: 0;
   border-bottom: 0;
   transition: all .2s ease;
 }
@@ -187,8 +187,8 @@ const {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
-  width: 72px;
+  gap: 7.5px;
+  width: 61.5px;
   padding-top: 15px;
   flex-shrink: 0;
   z-index: 0;
@@ -196,7 +196,7 @@ const {
 .tx-date {
   position: static;
   display: block;
-  width: 38px;
+  width: 44px;
   margin-bottom: 0;
   font-family: 'PingFangSC-Semibold', var(--font-sans);
   font-size: 11px;
@@ -226,7 +226,7 @@ const {
   display: flex;
   align-items: center;
   gap: 14px;
-  margin: 0 0 0 2px;
+  margin: 0;
   padding: 11px 70px 11px 9px;
   border: 0;
   border-bottom: 1px solid #e8edf3;
@@ -236,10 +236,10 @@ const {
   transition: background .16s ease, border-color .16s ease;
 }
 .ip-tx:hover .tx-content {
-  margin-left: 2px;
+  margin-left: 0;
   padding-left: 9px;
   border-color: #d9e2ed;
-  border-radius: 0;
+  border-radius: 6px;
   background: linear-gradient(90deg, rgba(240, 245, 251, .8) 0%, rgba(248, 250, 252, .35) 72%, transparent 100%);
   box-shadow: none;
   transform: none;
@@ -311,7 +311,7 @@ const {
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   padding-top: 7px;
   color: #94a3b8;
   font-family: var(--font-sans);
@@ -321,10 +321,10 @@ const {
 .ip-timeline-end span {
   width: 8px;
   height: 8px;
-  margin-left: 60px;
+  margin-left: 52.5px;
   border-radius: 50%;
-  border: 1px solid #e2e8f0;
-  background: transparent;
+  border: 1px solid #cbd5e1;
+  background: #fff;
   flex-shrink: 0;
 }
 

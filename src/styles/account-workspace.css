@@ -822,6 +822,18 @@
   border-left: 0;
 }
 
+.account-table .p-datatable-tbody > tr.row-incomplete > td {
+  background-color: #fffbeb !important;
+}
+
+.account-table .p-datatable-tbody > tr.row-incomplete:hover > td {
+  background-color: #fef3c7 !important;
+}
+
+.account-table .p-datatable-tbody > tr.row-incomplete > td:first-child {
+  border-left: 3px solid #f59e0b !important;
+}
+
 .account-table .p-datatable-tbody > tr.row-empty-flash > td {
   position: relative;
   animation: empty-row-flash 2s ease-in-out;

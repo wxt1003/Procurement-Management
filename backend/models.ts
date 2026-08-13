@@ -281,6 +281,7 @@ export interface User {
   id: number
   username: string
   displayName: string
+  avatar?: string
   organizationId: number
   organizationName?: string
   isActive: boolean
@@ -322,6 +323,7 @@ export interface PasswordChangeInput {
 export interface CreateUserInput {
   username?: unknown
   displayName?: unknown
+  avatar?: unknown
   password?: unknown
   organizationId?: unknown
   isSystemAdmin?: unknown
@@ -329,6 +331,7 @@ export interface CreateUserInput {
 
 export interface UpdateUserInput {
   displayName?: unknown
+  avatar?: unknown
   organizationId?: unknown
   isSystemAdmin?: unknown
 }

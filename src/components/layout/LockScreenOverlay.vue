@@ -1,24 +1,26 @@
 <template>
   <div class="lock-screen-backdrop">
-    <canvas ref="canvasEl" class="particles-canvas"></canvas>
-    <div class="lock-screen-grid"></div>
-    <div class="glow-sphere sphere-1"></div>
-    <div class="glow-sphere sphere-2"></div>
-    <div class="glow-sphere sphere-3"></div>
+    <canvas ref="canvasEl" class="cyber-canvas"></canvas>
+    <div class="cyber-scanlines"></div>
 
     <div class="lock-card">
       <div class="lock-badge">
-        <i class="ti ti-lock"></i>
+        <i class="ti ti-shield-lock"></i>
       </div>
 
       <div class="user-info">
-        <div class="avatar-ring">
+        <div class="avatar-halo-ring">
           <div class="user-avatar">
-            <i class="ti ti-user"></i>
+            <img v-if="user?.avatar" :src="user.avatar" class="lock-avatar-img" alt="头像" />
+            <i v-else class="ti ti-user"></i>
           </div>
         </div>
         <h2 class="display-name">{{ user?.displayName || '系统用户' }}</h2>
-        <p class="user-meta">@{{ user?.username || 'user' }} • {{ user?.organizationName || '默认组织' }}</p>
+        <p class="user-meta">
+          <span class="user-tag">@{{ user?.username || 'user' }}</span>
+          <span class="meta-divider">•</span>
+          <span>{{ user?.organizationName || '默认组织' }}</span>
+        </p>
       </div>
 
       <form @submit.prevent="handleUnlock" class="lock-form">
@@ -44,7 +46,7 @@
 
         <button type="submit" class="unlock-btn" :disabled="loading">
           <span v-if="loading" class="spinner"></span>
-          <span>{{ loading ? '验证中...' : '解 锁 系统' }}</span>
+          <span>{{ loading ? '验证中...' : '解 锁 系 统' }}</span>
           <i v-if="!loading" class="ti ti-arrow-right"></i>
         </button>
       </form>
@@ -80,66 +82,182 @@ const canvasEl = ref<HTMLCanvasElement | null>(null)
 let rafId = 0
 let cleanupResize: (() => void) | null = null
 
-function initParticles() {
+interface QuantumNode {
+  x: number
+  y: number
+  z: number
+  vx: number
+  vy: number
+  radius: number
+  baseAlpha: number
+  pulseSpeed: number
+  pulsePhase: number
+  color: string
+}
+
+function initCyberCanvas() {
   const canvas = canvasEl.value
   if (!canvas) return
   const ctx = canvas.getContext('2d')
   if (!ctx) return
 
-  function resize() {
-    canvas!.width = window.innerWidth
-    canvas!.height = window.innerHeight
+  let width = (canvas.width = window.innerWidth)
+  let height = (canvas.height = window.innerHeight)
+
+  let mouseX = width / 2
+  let mouseY = height / 2
+
+  function onMouseMove(e: MouseEvent) {
+    mouseX = e.clientX
+    mouseY = e.clientY
   }
-  resize()
+
+  function resize() {
+    if (!canvas) return
+    width = canvas.width = window.innerWidth
+    height = canvas.height = window.innerHeight
+  }
+
   window.addEventListener('resize', resize)
-  cleanupResize = () => window.removeEventListener('resize', resize)
+  window.addEventListener('mousemove', onMouseMove)
 
-  interface Dot { x: number; y: number; vx: number; vy: number; r: number; a: number }
+  const palette = [
+    'rgba(59, 130, 246, ',   // Blue
+    'rgba(99, 102, 241, ',   // Indigo
+    'rgba(168, 85, 247, ',   // Purple
+    'rgba(14, 165, 233, ',   // Cyan
+  ]
 
-  const dots: Dot[] = Array.from({ length: 70 }, () => ({
-    x: Math.random() * canvas.width,
-    y: Math.random() * canvas.height,
-    vx: (Math.random() - 0.5) * 0.5,
-    vy: (Math.random() - 0.5) * 0.5,
-    r: Math.random() * 1.5 + 0.5,
-    a: Math.random() * 0.4 + 0.15,
+  const nodeCount = Math.min(90, Math.floor((width * height) / 12000))
+  const nodes: QuantumNode[] = Array.from({ length: nodeCount }, () => ({
+    x: Math.random() * width,
+    y: Math.random() * height,
+    z: Math.random() * 2 + 0.5,
+    vx: (Math.random() - 0.5) * 0.45,
+    vy: (Math.random() - 0.5) * 0.45,
+    radius: Math.random() * 2 + 1,
+    baseAlpha: Math.random() * 0.4 + 0.2,
+    pulseSpeed: Math.random() * 0.03 + 0.015,
+    pulsePhase: Math.random() * Math.PI * 2,
+    color: palette[Math.floor(Math.random() * palette.length)],
   }))
 
-  const MAX = 140
+  let time = 0
 
-  function frame() {
-    ctx!.clearRect(0, 0, canvas!.width, canvas!.height)
-    for (const d of dots) {
-      d.x += d.vx
-      d.y += d.vy
-      if (d.x < 0 || d.x > canvas!.width) d.vx *= -1
-      if (d.y < 0 || d.y > canvas!.height) d.vy *= -1
-      ctx!.beginPath()
-      ctx!.arc(d.x, d.y, d.r, 0, Math.PI * 2)
-      ctx!.fillStyle = `rgba(148,163,240,${d.a})`
-      ctx!.fill()
+  function renderGrid() {
+    ctx!.strokeStyle = 'rgba(59, 130, 246, 0.035)'
+    ctx!.lineWidth = 1
+    const gridSize = 45
+    const offsetY = (time * 12) % gridSize
+
+    ctx!.beginPath()
+    for (let x = 0; x < width; x += gridSize) {
+      ctx!.moveTo(x, 0)
+      ctx!.lineTo(x, height)
     }
-    for (let i = 0; i < dots.length; i++) {
-      for (let j = i + 1; j < dots.length; j++) {
-        const dx = dots[i].x - dots[j].x
-        const dy = dots[i].y - dots[j].y
-        const dist = Math.sqrt(dx * dx + dy * dy)
-        if (dist < MAX) {
+    for (let y = offsetY; y < height; y += gridSize) {
+      ctx!.moveTo(0, y)
+      ctx!.lineTo(width, y)
+    }
+    ctx!.stroke()
+  }
+
+  function renderEnergyWaves() {
+    for (let i = 0; i < 3; i++) {
+      ctx!.beginPath()
+      const waveAlpha = 0.07 - i * 0.02
+      ctx!.strokeStyle = `rgba(59, 130, 246, ${waveAlpha})`
+      ctx!.lineWidth = 1.5
+      for (let x = 0; x < width; x += 12) {
+        const y = height / 2 + Math.sin(x * 0.004 + time * (0.8 + i * 0.3) + i) * (70 + i * 35)
+        if (x === 0) ctx!.moveTo(x, y)
+        else ctx!.lineTo(x, y)
+      }
+      ctx!.stroke()
+    }
+  }
+
+  function renderFrame() {
+    time += 0.015
+    ctx!.clearRect(0, 0, width, height)
+
+    // Deep Cyber Gradient Background
+    const bgGrad = ctx!.createRadialGradient(
+      width / 2, height / 2, 0,
+      width / 2, height / 2, Math.max(width, height) * 0.85
+    )
+    bgGrad.addColorStop(0, '#0a0f1d')
+    bgGrad.addColorStop(0.55, '#060811')
+    bgGrad.addColorStop(1, '#020306')
+    ctx!.fillStyle = bgGrad
+    ctx!.fillRect(0, 0, width, height)
+
+    renderGrid()
+    renderEnergyWaves()
+
+    // Draw Quantum Nodes & Constellation Connections
+    for (let i = 0; i < nodes.length; i++) {
+      const p = nodes[i]
+      p.pulsePhase += p.pulseSpeed
+      const alpha = p.baseAlpha + Math.sin(p.pulsePhase) * 0.22
+
+      // Gentle interactive drift towards cursor distance
+      const dx = mouseX - p.x
+      const dy = mouseY - p.y
+      const dist = Math.sqrt(dx * dx + dy * dy)
+      if (dist < 180 && dist > 0) {
+        const force = (180 - dist) / 180
+        p.x -= (dx / dist) * force * 0.5
+        p.y -= (dy / dist) * force * 0.5
+      }
+
+      p.x += p.vx * p.z
+      p.y += p.vy * p.z
+
+      if (p.x < 0) p.x = width
+      if (p.x > width) p.x = 0
+      if (p.y < 0) p.y = height
+      if (p.y > height) p.y = 0
+
+      // Glowing Node Dot
+      ctx!.beginPath()
+      ctx!.arc(p.x, p.y, p.radius * p.z, 0, Math.PI * 2)
+      ctx!.fillStyle = p.color + Math.max(0.12, alpha) + ')'
+      ctx!.shadowBlur = 10
+      ctx!.shadowColor = p.color + '0.7)'
+      ctx!.fill()
+      ctx!.shadowBlur = 0
+
+      // Inter-particle Connection Web
+      for (let j = i + 1; j < nodes.length; j++) {
+        const p2 = nodes[j]
+        const pdx = p.x - p2.x
+        const pdy = p.y - p2.y
+        const pDist = Math.sqrt(pdx * pdx + pdy * pdy)
+        if (pDist < 125) {
+          const lineAlpha = (1 - pDist / 125) * 0.22
           ctx!.beginPath()
-          ctx!.moveTo(dots[i].x, dots[i].y)
-          ctx!.lineTo(dots[j].x, dots[j].y)
-          ctx!.strokeStyle = `rgba(99,130,241,${(1 - dist / MAX) * 0.2})`
+          ctx!.moveTo(p.x, p.y)
+          ctx!.lineTo(p2.x, p2.y)
+          ctx!.strokeStyle = `rgba(99, 102, 241, ${lineAlpha})`
           ctx!.lineWidth = 0.8
           ctx!.stroke()
         }
       }
     }
-    rafId = requestAnimationFrame(frame)
+
+    rafId = requestAnimationFrame(renderFrame)
   }
-  frame()
+
+  renderFrame()
+
+  cleanupResize = () => {
+    window.removeEventListener('resize', resize)
+    window.removeEventListener('mousemove', onMouseMove)
+  }
 }
 
-onMounted(initParticles)
+onMounted(initCyberCanvas)
 onUnmounted(() => {
   cancelAnimationFrame(rafId)
   cleanupResize?.()
@@ -194,8 +312,7 @@ async function handleLogout() {
   position: fixed;
   inset: 0;
   z-index: 10000;
-  background: rgba(11, 15, 25, 0.92);
-  backdrop-filter: blur(24px);
+  background: #040711;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -204,88 +321,62 @@ async function handleLogout() {
   font-family: 'PingFangSC-Medium', var(--font-sans), sans-serif;
 }
 
-.particles-canvas {
+.cyber-canvas {
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 0;
 }
 
-.lock-screen-grid {
+.cyber-scanlines {
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-  background-size: 32px 32px;
-  opacity: 0.2;
+  background: linear-gradient(
+    rgba(18, 16, 16, 0) 50%,
+    rgba(0, 0, 0, 0.25) 50%
+  );
+  background-size: 100% 4px;
+  opacity: 0.35;
   pointer-events: none;
-  z-index: 0;
+  z-index: 1;
 }
 
-.glow-sphere {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(100px);
-  pointer-events: none;
-  z-index: 0;
-}
-
-.sphere-1 {
-  width: 500px;
-  height: 500px;
-  top: -140px;
-  left: -140px;
-  background: rgba(37, 99, 235, 0.3);
-  animation: sphereDrift1 14s ease-in-out infinite alternate;
-}
-
-.sphere-2 {
-  width: 550px;
-  height: 550px;
-  bottom: -160px;
-  right: -160px;
-  background: rgba(99, 102, 241, 0.25);
-  animation: sphereDrift2 18s ease-in-out infinite alternate;
-}
-
-.sphere-3 {
-  width: 350px;
-  height: 350px;
-  top: 40%;
-  left: 55%;
-  background: rgba(139, 92, 246, 0.18);
-  animation: sphereDrift3 22s ease-in-out infinite alternate;
-}
-
+/* Glassmorphism Cyber Card */
 .lock-card {
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 400px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 20px;
-  padding: 40px 32px 32px;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+  max-width: 410px;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 24px;
+  padding: 44px 34px 34px;
+  box-shadow: 0 30px 60px -12px rgba(0, 0, 0, 0.65),
+              0 0 30px rgba(59, 130, 246, 0.12);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 28px;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Glowing Top Badge */
 .lock-badge {
   position: absolute;
   top: -24px;
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 22px;
-  box-shadow: 0 0 20px rgba(59, 130, 246, 0.5);
-  border: 2px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 0 24px rgba(37, 99, 235, 0.6);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  animation: badgePulse 3s ease-in-out infinite alternate;
 }
 
 .user-info {
@@ -296,30 +387,48 @@ async function handleLogout() {
   gap: 8px;
 }
 
-.avatar-ring {
-  padding: 4px;
+/* Rotating Gradient Halo Ring around Avatar */
+.avatar-halo-ring {
+  position: relative;
+  width: 80px;
+  height: 80px;
   border-radius: 50%;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.05));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  background: linear-gradient(135deg, #3b82f6, #8b5cf6, #06b6d4, #3b82f6);
+  background-size: 300% 300%;
+  animation: haloRotate 6s linear infinite;
+  box-shadow: 0 0 20px rgba(59, 130, 246, 0.35);
   margin-bottom: 4px;
 }
 
 .user-avatar {
-  width: 64px;
-  height: 64px;
+  width: 100%;
+  height: 100%;
   border-radius: 50%;
-  background: #1e293b;
+  background: #0f172a;
   color: #60a5fa;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 32px;
+  font-size: 34px;
+  overflow: hidden;
+}
+
+.lock-avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
 }
 
 .display-name {
   font-family: 'PingFangSC-Semibold', var(--font-sans), sans-serif;
   margin: 0;
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 750;
   color: #ffffff;
   letter-spacing: -0.01em;
 }
@@ -328,6 +437,18 @@ async function handleLogout() {
   margin: 0;
   font-size: 13px;
   color: #94a3b8;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.user-tag {
+  color: #cbd5e1;
+  font-weight: 500;
+}
+
+.meta-divider {
+  color: #475569;
 }
 
 .lock-form {
@@ -349,12 +470,13 @@ async function handleLogout() {
   font-size: 18px;
   color: #64748b;
   pointer-events: none;
+  transition: color 0.2s ease;
 }
 
 .password-input {
   width: 100%;
   padding: 13px 14px 13px 42px;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.05);
   border: 1.5px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
   font-size: 15px;
@@ -366,8 +488,13 @@ async function handleLogout() {
 .password-input:focus {
   outline: none;
   border-color: #3b82f6;
-  background: rgba(255, 255, 255, 0.1);
-  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.2);
+  background: rgba(255, 255, 255, 0.09);
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.25);
+}
+
+.password-input:focus + .input-icon,
+.input-inner:focus-within .input-icon {
+  color: #3b82f6;
 }
 
 .error-banner {
@@ -376,10 +503,11 @@ async function handleLogout() {
   gap: 8px;
   padding: 10px 14px;
   background: rgba(239, 68, 68, 0.15);
-  border: 1px solid rgba(239, 68, 68, 0.3);
+  border: 1px solid rgba(239, 68, 68, 0.35);
   border-radius: 10px;
   color: #fca5a5;
   font-size: 13px;
+  animation: shake 0.3s ease;
 }
 
 .unlock-btn {
@@ -396,13 +524,18 @@ async function handleLogout() {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.4);
+  box-shadow: 0 4px 18px rgba(37, 99, 235, 0.45);
   transition: all 0.2s ease;
 }
 
 .unlock-btn:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 6px 22px rgba(37, 99, 235, 0.5);
+  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+  box-shadow: 0 6px 24px rgba(59, 130, 246, 0.55);
+}
+
+.unlock-btn:active:not(:disabled) {
+  transform: translateY(0);
 }
 
 .unlock-btn:disabled {
@@ -448,21 +581,20 @@ async function handleLogout() {
   to { transform: rotate(360deg); }
 }
 
-@keyframes sphereDrift1 {
-  0%   { transform: translate(0, 0) scale(1); }
-  50%  { transform: translate(60px, 40px) scale(1.12); }
-  100% { transform: translate(20px, 80px) scale(0.95); }
+@keyframes haloRotate {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
 }
 
-@keyframes sphereDrift2 {
-  0%   { transform: translate(0, 0) scale(1); }
-  50%  { transform: translate(-50px, -30px) scale(1.08); }
-  100% { transform: translate(-80px, 20px) scale(1.15); }
+@keyframes badgePulse {
+  0% { box-shadow: 0 0 16px rgba(37, 99, 235, 0.5); }
+  100% { box-shadow: 0 0 28px rgba(99, 102, 241, 0.8); }
 }
 
-@keyframes sphereDrift3 {
-  0%   { transform: translate(0, 0) scale(1); }
-  40%  { transform: translate(-40px, 30px) scale(1.2); }
-  100% { transform: translate(30px, -50px) scale(0.9); }
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-4px); }
+  40%, 80% { transform: translateX(4px); }
 }
 </style>

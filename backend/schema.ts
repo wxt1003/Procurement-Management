@@ -125,6 +125,7 @@ export const CREATE_USERS_TABLE_SQL = `
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       username TEXT NOT NULL COLLATE NOCASE UNIQUE,
       display_name TEXT NOT NULL,
+      avatar TEXT NOT NULL DEFAULT '',
       password_hash TEXT NOT NULL,
       organization_id INTEGER NOT NULL,
       is_active INTEGER NOT NULL DEFAULT 1,
@@ -441,6 +442,7 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'debt_transactions', column: 'source_key', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'goods', column: 'spec_unit', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'goods', column: 'brand', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'users', column: 'avatar', definition: "TEXT NOT NULL DEFAULT ''" },
 ]
 
 export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_datetime ON operation_logs(datetime);

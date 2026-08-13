@@ -60,6 +60,7 @@ const {
   togglePaymentGroup,
   isAddRowEntry,
   isPaymentGroupEntry,
+  isIncompleteRow,
   rowNumber,
   isEntryCellSelected,
   shouldShowEntryCellEditor,
@@ -261,9 +262,10 @@ onBeforeUnmount(() => {
           if (isAddRowEntry(data)) return 'row-add-entry'
           if (isPaymentGroupEntry(data)) return 'row-payment-group'
           return {
-              'row-income': Number(data.amount || 0) > 0,
-              'row-expense': Number(data.amount || 0) < 0,
-              'row-neutral': Number(data.amount || 0) === 0,
+              'row-income': Number(data.amount || 0) > 0 && !isIncompleteRow(data),
+              'row-expense': Number(data.amount || 0) < 0 && !isIncompleteRow(data),
+              'row-neutral': Number(data.amount || 0) === 0 && !isIncompleteRow(data),
+              'row-incomplete': isIncompleteRow(data),
               'row-empty-flash': flashingRowId === data.id,
             }
         }"

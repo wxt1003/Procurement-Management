@@ -8,7 +8,7 @@ import {
   setUserStatus,
   resetUserPassword,
 } from '../services/authService'
-import { getAuthUser } from '../services/authSession'
+import { getAuthUser, setAuthUser } from '../services/authSession'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import UserFormModal from '../components/user/UserFormModal.vue'
@@ -48,22 +48,30 @@ function openEditModal(user: User) {
   showUserModal.value = true
 }
 
-async function saveUser(data: { username: string; displayName: string; password: string; isSystemAdmin: boolean }) {
+async function saveUser(data: { username: string; displayName: string; avatar: string; organizationId: number; password: string; isSystemAdmin: boolean }) {
   try {
+    let savedUser: User
     if (editingUser.value) {
-      await updateUser(editingUser.value.id, {
+      savedUser = await updateUser(editingUser.value.id, {
         displayName: data.displayName,
+        avatar: data.avatar,
+        organizationId: data.organizationId,
         isSystemAdmin: data.isSystemAdmin,
       })
       appToast.success('已更新', data.displayName)
     } else {
-      await createUser({
+      savedUser = await createUser({
         username: data.username,
         displayName: data.displayName,
+        avatar: data.avatar,
+        organizationId: data.organizationId,
         password: data.password,
         isSystemAdmin: data.isSystemAdmin,
       })
       appToast.success('已新建用户', data.displayName)
+    }
+    if (currentUser.value?.id === savedUser.id) {
+      setAuthUser(savedUser)
     }
     showUserModal.value = false
     await fetchUsers()
@@ -145,7 +153,15 @@ onMounted(() => fetchUsers())
         <tbody>
           <tr v-for="user in users" :key="user.id">
             <td>{{ user.id }}</td>
-            <td class="font-semibold">{{ user.username }}</td>
+            <td>
+              <div class="user-name-cell">
+                <div class="table-user-avatar">
+                  <img v-if="user.avatar" :src="user.avatar" class="table-avatar-img" alt="头像" />
+                  <i v-else class="ti ti-user"></i>
+                </div>
+                <span class="font-semibold">{{ user.username }}</span>
+              </div>
+            </td>
             <td>{{ user.displayName }}</td>
             <td>{{ user.organizationName || '默认组织' }}</td>
             <td>
@@ -260,6 +276,33 @@ onMounted(() => fetchUsers())
 }
 
 .font-semibold { font-weight: 600; }
+
+.user-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.table-user-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #eff6ff;
+  color: #2563eb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.table-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
 
 .role-tag {
   display: inline-block;

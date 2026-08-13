@@ -84,8 +84,15 @@ export function formatPurchaseSpec(spec: string, specUnit?: string | null) {
   return cleanSpec.replace(/\\d+(?:\.\\d+)?/g, value => `${value}${cleanUnit}`)
 }
 
-export function formatSignedNumber(value: number, digits = 0) {
+export function formatSignedNumber(value: number, digits?: number) {
   const numberValue = Number(value || 0)
+  if (digits === undefined) {
+    const absVal = Math.abs(numberValue)
+    const formatted = Number.isInteger(absVal)
+      ? absVal.toString()
+      : absVal.toFixed(2).replace(/\.?0+$/, '')
+    return numberValue < 0 ? `(${formatted})` : formatted
+  }
   const formatted = Math.abs(numberValue).toFixed(digits)
   return numberValue < 0 ? `(${formatted})` : formatted
 }
