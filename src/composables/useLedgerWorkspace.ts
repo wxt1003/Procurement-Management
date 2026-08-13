@@ -314,7 +314,7 @@ function createLedgerWorkspaceController() {
       depositOrderNo: row.orderNo,
       depositId: row.id,
       expectedDepositVersion: row.version,
-      remark: `定金ID：${row.id}\n定金抵扣：${row.orderNo}`,
+      remark: `订单号：${row.orderNo || ''}`,
     }
     closeDepositPicker()
   }

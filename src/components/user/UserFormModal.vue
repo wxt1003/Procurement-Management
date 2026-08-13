@@ -11,6 +11,7 @@ import type { User, Organization } from '../../../backend/models'
 const props = defineProps<{
   visible: boolean
   editing: User | null
+  isSoleAdmin?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -19,6 +20,7 @@ const emit = defineEmits<{
 }>()
 
 const isEditing = computed(() => !!props.editing)
+const isSoleAdmin = computed(() => Boolean(props.editing && props.editing.isSystemAdmin && props.isSoleAdmin))
 
 const form = reactive({
   username: '',
@@ -155,7 +157,7 @@ function doSave() {
     avatar: form.avatar,
     organizationId: Number(form.organizationId) || 0,
     password: form.password,
-    isSystemAdmin: form.isSystemAdmin,
+    isSystemAdmin: isSoleAdmin.value ? true : form.isSystemAdmin,
   })
 }
 
@@ -325,11 +327,18 @@ function onUpdateVisible(v: boolean) {
         <header class="entity-section-hd">
           <span class="entity-section-title">权限设置</span>
         </header>
-        <label class="admin-toggle">
-          <Checkbox v-model="form.isSystemAdmin" binary />
+        <label class="admin-toggle" :class="{ disabled: isSoleAdmin }">
+          <Checkbox v-model="form.isSystemAdmin" binary :disabled="isSoleAdmin" />
           <div class="admin-toggle-text">
             <span class="admin-toggle-title">授予系统管理员权限</span>
-            <span class="admin-toggle-sub">管理员可管理用户账号及全部系统设置</span>
+            <span class="admin-toggle-sub">
+              <template v-if="isSoleAdmin">
+                <span class="sole-admin-warning"><i class="ti ti-alert-triangle"></i> 当前为系统唯一管理员，不可取消管理员权限</span>
+              </template>
+              <template v-else>
+                管理员可管理用户账号及全部系统设置
+              </template>
+            </span>
           </div>
         </label>
       </section>
@@ -337,8 +346,8 @@ function onUpdateVisible(v: boolean) {
 
     <template #footer>
       <div class="entity-footer">
-        <Button label="取消" severity="secondary" outlined @click="emit('close')" />
-        <Button label="保存" icon="ti ti-device-floppy" @click="doSave" />
+        <Button label="取消" severity="secondary" outlined size="small" class="sf-foot-btn" @click="emit('close')" />
+        <Button label="保存" icon="ti ti-device-floppy" size="small" class="sf-foot-btn" @click="doSave" />
       </div>
     </template>
   </Dialog>
@@ -371,10 +380,18 @@ function onUpdateVisible(v: boolean) {
 }
 .entity-section-title { font-weight: 600; color: #334155; letter-spacing: .04em; }
 .entity-section-aside { font-size: 12px; color: #64748b; }
-.sf-grid { display: grid; grid-template-columns: 90px 1fr; gap: 12px 10px; align-items: center; }
-.sf-label { font-size: 13px; color: #555; text-align: right; white-space: nowrap; }
+.sf-grid { display: grid; grid-template-columns: 80px 1fr; gap: 10px; align-items: center; }
+.sf-label { font-size: 12.5px; color: #475569; text-align: right; white-space: nowrap; }
 .sf-req { color: #d93025; }
 .sf-full { width: 100%; }
+
+:deep(.p-inputtext) {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+}
+
 .sf-err-msg { display: block; margin-top: 2px; color: #d93025; font-size: 11px; }
 
 /* Organization Selector Styles */
@@ -384,12 +401,12 @@ function onUpdateVisible(v: boolean) {
   gap: 8px;
 }
 .org-select-input {
-  height: 38px;
+  height: 32px;
   padding: 0 10px;
   border-radius: 6px;
   border: 1px solid #cbd5e1;
   background: #ffffff;
-  font-size: 13px;
+  font-size: 12.5px;
   color: #1e293b;
   outline: none;
   transition: border-color 0.15s ease;
@@ -402,13 +419,13 @@ function onUpdateVisible(v: boolean) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 38px;
-  padding: 0 12px;
+  height: 32px;
+  padding: 0 10px;
   border-radius: 6px;
   border: 1px solid #cbd5e1;
   background: #f8fafc;
   color: #2563eb;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -425,8 +442,8 @@ function onUpdateVisible(v: boolean) {
   width: 100%;
 }
 .add-org-submit-btn {
-  height: 38px;
-  padding: 0 12px;
+  height: 32px;
+  padding: 0 10px;
   border-radius: 6px;
   border: none;
   background: #2563eb;
@@ -441,8 +458,8 @@ function onUpdateVisible(v: boolean) {
   cursor: not-allowed;
 }
 .add-org-cancel-btn {
-  height: 38px;
-  padding: 0 10px;
+  height: 32px;
+  padding: 0 8px;
   border-radius: 6px;
   border: 1px solid #cbd5e1;
   background: #ffffff;
@@ -459,8 +476,8 @@ function onUpdateVisible(v: boolean) {
   gap: 16px;
 }
 .avatar-preview-box {
-  width: 64px;
-  height: 64px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   border: 2px solid #e2e8f0;
   overflow: hidden;
@@ -476,7 +493,7 @@ function onUpdateVisible(v: boolean) {
   object-fit: cover;
 }
 .avatar-preview-placeholder {
-  font-size: 28px;
+  font-size: 24px;
   color: #94a3b8;
 }
 .avatar-controls {
@@ -495,7 +512,8 @@ function onUpdateVisible(v: boolean) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 5px 10px;
+  height: 28px;
+  padding: 0 10px;
   border-radius: 6px;
   font-size: 12px;
   font-weight: 500;
@@ -528,8 +546,8 @@ function onUpdateVisible(v: boolean) {
   gap: 8px;
 }
 .preset-avatar-btn {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   border: 2px solid transparent;
   padding: 0;
@@ -552,8 +570,18 @@ function onUpdateVisible(v: boolean) {
 }
 
 .admin-toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.admin-toggle.disabled { cursor: not-allowed; opacity: 0.85; }
 .admin-toggle-text { display: flex; flex-direction: column; gap: 2px; }
-.admin-toggle-title { font-size: 13px; font-weight: 600; color: #334155; }
+.admin-toggle-title { font-size: 12.5px; font-weight: 600; color: #334155; }
 .admin-toggle-sub { font-size: 11px; color: #94a3b8; }
+.sole-admin-warning { color: #d97706; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
 .entity-footer { display: flex; justify-content: flex-end; gap: 8px; width: 100%; }
+
+.sf-foot-btn {
+  height: 32px !important;
+  padding: 0 14px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  border-radius: 6px !important;
+}
 </style>

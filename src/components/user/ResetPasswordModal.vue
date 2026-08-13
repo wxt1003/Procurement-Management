@@ -106,8 +106,8 @@ function onUpdateVisible(v: boolean) {
 
     <template #footer>
       <div class="entity-footer">
-        <Button label="取消" severity="secondary" outlined @click="emit('close')" />
-        <Button label="重置密码" icon="ti ti-key" @click="doSave" />
+        <Button label="取消" severity="secondary" outlined size="small" class="sf-foot-btn" @click="emit('close')" />
+        <Button label="重置密码" icon="ti ti-key" size="small" class="sf-foot-btn" @click="doSave" />
       </div>
     </template>
   </Dialog>
@@ -133,10 +133,26 @@ function onUpdateVisible(v: boolean) {
   border-radius: 8px;
   padding: 12px 14px;
 }
-.sf-grid { display: grid; grid-template-columns: 90px 1fr; gap: 12px 10px; align-items: start; }
-.sf-label { font-size: 13px; color: #555; text-align: right; white-space: nowrap; padding-top: 10px; }
+.sf-grid { display: grid; grid-template-columns: 80px 1fr; gap: 10px; align-items: center; }
+.sf-label { font-size: 12.5px; color: #475569; text-align: right; white-space: nowrap; }
 .sf-req { color: #d93025; }
 .sf-full { width: 100%; }
+
+:deep(.p-inputtext) {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+}
+
 .sf-err-msg { display: block; margin-top: 2px; color: #d93025; font-size: 11px; }
 .entity-footer { display: flex; justify-content: flex-end; gap: 8px; width: 100%; }
+
+.sf-foot-btn {
+  height: 32px !important;
+  padding: 0 14px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  border-radius: 6px !important;
+}
 </style>

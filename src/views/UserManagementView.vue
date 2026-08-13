@@ -24,6 +24,12 @@ const { confirmDanger } = useConfirmDialog()
 const showUserModal = ref(false)
 const editingUser = ref<User | null>(null)
 
+const isSoleAdminUser = computed(() => {
+  if (!editingUser.value || !editingUser.value.isSystemAdmin) return false
+  const adminCount = users.value.filter(u => u.isSystemAdmin).length
+  return adminCount <= 1
+})
+
 const showResetPasswordModal = ref(false)
 const targetUser = ref<User | null>(null)
 
@@ -49,6 +55,10 @@ function openEditModal(user: User) {
 }
 
 async function saveUser(data: { username: string; displayName: string; avatar: string; organizationId: number; password: string; isSystemAdmin: boolean }) {
+  if (editingUser.value && isSoleAdminUser.value && !data.isSystemAdmin) {
+    appToast.warn('无法操作', '当前账号为系统唯一管理员，不可取消管理员权限')
+    return
+  }
   try {
     let savedUser: User
     if (editingUser.value) {
@@ -197,6 +207,7 @@ onMounted(() => fetchUsers())
   <UserFormModal
     :visible="showUserModal"
     :editing="editingUser"
+    :is-sole-admin="isSoleAdminUser"
     @save="saveUser"
     @close="showUserModal = false"
   />

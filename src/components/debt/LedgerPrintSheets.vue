@@ -1,5 +1,6 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import type { DebtTransaction, Ledger, LedgerStatus, CustomerType } from '../../types'
+import { debtTransactionMetaText } from '../../domain/ledgerPresentation'
 
 type PrintMode = 'ledger' | 'summary'
 
@@ -42,7 +43,7 @@ function txTypeLabel(tx: DebtTransaction) {
 }
 
 function txSubject(tx: DebtTransaction) {
-  return tx.type === 'DEBT' ? (tx.orderNo || '欠款记录') : (tx.method || '收款记录')
+  return debtTransactionMetaText(tx)
 }
 </script>
 

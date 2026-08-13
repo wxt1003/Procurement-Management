@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import Button from 'primevue/button'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
-import { debtTransactionAmountText, debtTransactionAmountClass } from '../../domain/ledgerPresentation'
+import { debtTransactionAmountText, debtTransactionAmountClass, debtTransactionMetaText } from '../../domain/ledgerPresentation'
 
 const {
   inlineLedger,
@@ -43,13 +43,13 @@ const {
               <div class="tx-content">
                 <div class="tx-main">
                   <div class="tx-line">
-                    <span class="tx-meta">{{ tx.type === 'DEBT' ? (tx.orderNo || '欠款记录') : (tx.method || '收款记录') }}</span>
+                    <span class="tx-meta">{{ debtTransactionMetaText(tx) }}</span>
                     <span class="tx-type">{{ tx.type === 'DEBT' ? '欠款' : '收款' }}</span>
                     <span v-if="tx.sourceType === 'ACCOUNT_ENTRY'" class="tx-sync-source">资金流水同步</span>
                     <span v-else-if="tx.sourceType === 'ACCOUNT_PAYMENT_REMINDER'" class="tx-sync-source">流水记录同步</span>
                   </div>
                   <div class="tx-sub">
-                    <span v-if="tx.remark" class="tx-remark">{{ tx.remark }}</span>
+                    <span v-if="tx.remark" class="tx-remark" :title="tx.remark">{{ tx.remark }}</span>
                     <span v-else class="tx-remark tx-empty">无备注</span>
                   </div>
                 </div>
@@ -199,8 +199,8 @@ const {
   width: 44px;
   margin-bottom: 0;
   font-family: 'PingFangSC-Semibold', var(--font-sans);
-  font-size: 11px;
-  font-weight: 400;
+  font-size: 11.5px;
+  font-weight: 500;
   color: #64748b;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -255,22 +255,22 @@ const {
   padding: 0 8px;
   border-radius: 999px;
   font-family: var(--font-sans);
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 700;
   white-space: nowrap;
 }
 .tx-debt .tx-type { color: #e11d48; background: #fef2f2; border: 1px solid #fecdd3; }
 .tx-paid .tx-type { color: #047857; background: #ecfdf5; border: 1px solid #d1fae5; }
-.tx-sync-source { padding: 2px 6px; border: 1px solid #bfdbfe; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 10px; font-weight: 750; white-space: nowrap; }
-.tx-meta { font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 12.5px; font-weight: 700; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tx-sync-source { padding: 2px 6px; border: 1px solid #bfdbfe; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 10.5px; font-weight: 750; white-space: nowrap; }
+.tx-meta { font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 13px; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tx-sub { min-width: 0; display: flex; }
-.tx-remark { font-family: var(--font-sans); font-size: 10.5px; color: #64748b; min-width: 0;
+.tx-remark { font-family: var(--font-sans); font-size: 12px; line-height: 1.4; color: #475569; min-width: 0;
              white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tx-empty { color: #cbd5e1; }
+.tx-empty { color: #cbd5e1; font-size: 11.5px; }
 
 .tx-money { width: 110px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
-.tx-amount { font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 14px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tx-balance { font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 10px; color: #94a3b8; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.tx-amount { font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 14.5px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tx-balance { font-family: 'PingFangSC-Semibold', var(--font-sans); font-size: 11px; color: #64748b; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 
 .tx-actions {
   position: absolute;

@@ -46,6 +46,12 @@ export interface ApiHealthStatus {
   isLocalClient?: boolean
   lanClientCount?: number
   lanClients?: string[]
+  onlineUserCount?: number
+  onlineUsers?: Array<{
+    userId: number
+    username: string
+    displayName: string
+  }>
   syncRecoveryRequired?: boolean
   syncRecoveryReason?: string
   syncRecoverySince?: string

@@ -163,6 +163,7 @@ interface ApiContext {
   db: AppDatabase
   dbPath: string
   clients: Map<string, number>
+  onlineUsers: Map<number, { userId: number, username: string, displayName: string, lastSeenAt: number }>
   changeStreams: Map<ServerResponse, string>
   changeRevision: number
   syncRecoveryRequired: boolean
@@ -182,6 +183,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     db,
     dbPath: options.dbPath,
     clients: new Map(),
+    onlineUsers: new Map(),
     changeStreams: new Map(),
     changeRevision: getLatestDataChangeSequence(db),
     syncRecoveryRequired: false,
@@ -322,6 +324,17 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
   const pathname = decodeURIComponent(url.pathname)
 
   if (req.method === 'GET' && pathname === '/api/health') {
+    // Try to authenticate if token is provided (optional for health endpoint)
+    const token = extractBearerToken(req, url)
+    if (token) {
+      const tokenHash = hashToken(token)
+      const validSession = findValidSessionByTokenHash(context.db, tokenHash)
+      if (validSession) {
+        touchUserSession(context.db, validSession.id)
+        ;(req as any).currentUser = validSession.user
+        trackClient(context, req)
+      }
+    }
     sendJson(res, 200, { ok: true, data: getHealthStatus(context, req) })
     return
   }
@@ -442,6 +455,9 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
   touchUserSession(context.db, validSession.id)
   ;(req as any).currentUser = validSession.user
   ;(req as any).currentTokenHash = tokenHash
+
+  // Track authenticated user activity
+  trackClient(context, req)
 
   return requestContextStore.run({ currentUser: validSession.user }, () =>
     routeProtectedRequest(context, req, res, url, pathname),
@@ -1274,6 +1290,18 @@ function trackClient(context: ApiContext, req: IncomingMessage) {
   const address = normalizeClientAddress(req.socket.remoteAddress)
   if (!address) return
   context.clients.set(address, Date.now())
+
+  // Track authenticated user
+  const user = (req as any).currentUser as User | undefined
+  if (user) {
+    context.onlineUsers.set(user.id, {
+      userId: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      lastSeenAt: Date.now(),
+    })
+  }
+
   try {
     recordApiClientObservation(context.db, {
       clientId: String(req.headers['x-client-id'] ?? '').trim(),
@@ -1284,6 +1312,7 @@ function trackClient(context: ApiContext, req: IncomingMessage) {
     console.error('[observability] client observation failed:', error)
   }
   pruneInactiveClients(context)
+  pruneInactiveUsers(context)
 }
 
 interface MutationMetadata {
@@ -1545,8 +1574,10 @@ function getMutationTopics(req: IncomingMessage) {
 
 function getHealthStatus(context: ApiContext, req: IncomingMessage) {
   pruneInactiveClients(context)
+  pruneInactiveUsers(context)
   const clientAddress = normalizeClientAddress(req.socket.remoteAddress)
   const lanClients = Array.from(context.clients.keys()).filter(address => !isLocalAddress(address))
+  const onlineUsers = Array.from(context.onlineUsers.values())
   return {
     status: 'ok',
     version: packageJson.version,
@@ -1555,6 +1586,12 @@ function getHealthStatus(context: ApiContext, req: IncomingMessage) {
     isLocalClient: isLocalAddress(clientAddress),
     lanClientCount: lanClients.length,
     lanClients,
+    onlineUserCount: onlineUsers.length,
+    onlineUsers: onlineUsers.map(u => ({
+      userId: u.userId,
+      username: u.username,
+      displayName: u.displayName,
+    })),
     syncRecoveryRequired: context.syncRecoveryRequired,
     syncRecoveryReason: context.syncRecoveryReason,
     syncRecoverySince: context.syncRecoverySince,
@@ -1565,6 +1602,13 @@ function pruneInactiveClients(context: ApiContext) {
   const cutoff = Date.now() - 30_000
   for (const [address, lastSeen] of context.clients) {
     if (lastSeen < cutoff) context.clients.delete(address)
+  }
+}
+
+function pruneInactiveUsers(context: ApiContext) {
+  const cutoff = Date.now() - 30_000
+  for (const [userId, user] of context.onlineUsers) {
+    if (user.lastSeenAt < cutoff) context.onlineUsers.delete(userId)
   }
 }
 

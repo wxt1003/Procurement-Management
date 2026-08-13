@@ -17,17 +17,26 @@ const collapsed = ref(false)
 
 <template>
   <aside v-if="reminders.length || loading" class="payment-reminder-panel" aria-live="polite">
+    <!-- Panel Header -->
     <button type="button" class="payment-reminder-header" @click="collapsed = !collapsed">
-      <span class="payment-reminder-title">
-        <i class="ti ti-bell-ringing"></i>
-        <span>账本流水待办</span>
-        <strong v-if="reminders.length">{{ reminders.length }}</strong>
-      </span>
-      <i :class="collapsed ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i>
+      <div class="payment-reminder-title-wrap">
+        <i class="ti ti-bell-ringing header-bell-icon"></i>
+        <span class="payment-reminder-title">账本流水待办</span>
+        <span v-if="reminders.length" class="payment-reminder-badge">{{ reminders.length }}</span>
+      </div>
+      <div class="payment-reminder-toggle">
+        <span class="toggle-text">{{ collapsed ? '展开' : '折叠' }}</span>
+        <i :class="collapsed ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i>
+      </div>
     </button>
 
+    <!-- Panel Body -->
     <div v-if="!collapsed" class="payment-reminder-body">
-      <div v-if="loading && !reminders.length" class="payment-reminder-loading">加载提醒中…</div>
+      <div v-if="loading && !reminders.length" class="payment-reminder-loading">
+        <i class="ti ti-loader animate-spin"></i>
+        <span>正在读取待办流水记录…</span>
+      </div>
+
       <article
         v-for="reminder in reminders"
         :key="`${reminder.action}:${reminder.syncKey}`"
@@ -35,31 +44,44 @@ const collapsed = ref(false)
         :class="{ 'payment-reminder-item--delete': reminder.action === 'DELETE_PAYMENT' }"
       >
         <div class="payment-reminder-main">
+          <!-- Top Row: Address -->
           <div class="payment-reminder-address" :title="reminder.ledgerAddress">
             <i class="ti ti-map-pin"></i>
-            <span>{{ reminder.ledgerAddress }}</span>
+            <span class="address-text">{{ reminder.ledgerAddress }}</span>
           </div>
+
+          <!-- Middle Row 1: Meta Tags -->
           <div class="payment-reminder-meta">
-            <span>{{ reminder.date }}</span>
-            <span>{{ reminder.customer }}</span>
-            <span>{{ reminder.paymentMethod || '未填写支付方式' }}</span>
+            <span class="meta-tag"><i class="ti ti-calendar"></i>{{ reminder.date }}</span>
+            <span class="meta-tag"><i class="ti ti-user"></i>{{ reminder.customer }}</span>
+            <span class="meta-tag"><i class="ti ti-wallet"></i>{{ reminder.paymentMethod || '未填写支付方式' }}</span>
           </div>
+
+          <!-- Middle Row 2: Message Box -->
           <div class="payment-reminder-message">
             <i :class="reminder.action === 'DELETE_PAYMENT' ? 'ti ti-alert-triangle' : 'ti ti-info-circle'"></i>
             <span>{{ reminder.action === 'DELETE_PAYMENT' ? '资金流水已删除或变更，请同步删除此收款' : '资金流水已登记，请及时补录账本收款' }}</span>
           </div>
-          <div class="payment-reminder-amount">￥{{ reminder.amount.toLocaleString() }}</div>
+
+          <!-- Bottom Row: Amount & Action Button -->
+          <div class="payment-reminder-footer">
+            <div class="payment-reminder-amount-wrap">
+              <span class="amount-lbl">待办金额</span>
+              <span class="amount-val">￥{{ reminder.amount.toLocaleString() }}</span>
+            </div>
+
+            <Button
+              v-if="reminder.ledgerStatus === 'ACTIVE'"
+              :label="reminder.action === 'DELETE_PAYMENT' ? '去删除流水' : '去记收款'"
+              :icon="reminder.action === 'DELETE_PAYMENT' ? 'ti ti-trash' : 'ti ti-cash'"
+              :severity="reminder.action === 'DELETE_PAYMENT' ? 'danger' : undefined"
+              size="small"
+              class="payment-reminder-action"
+              @click="emit('select', reminder)"
+            />
+            <span v-else class="payment-reminder-disabled">账本已归档</span>
+          </div>
         </div>
-        <Button
-          v-if="reminder.ledgerStatus === 'ACTIVE'"
-          :label="reminder.action === 'DELETE_PAYMENT' ? '去删除流水' : '去记收款'"
-          :icon="reminder.action === 'DELETE_PAYMENT' ? 'ti ti-trash' : 'ti ti-cash'"
-          :severity="reminder.action === 'DELETE_PAYMENT' ? 'danger' : undefined"
-          size="small"
-          class="payment-reminder-action"
-          @click="emit('select', reminder)"
-        />
-        <span v-else class="payment-reminder-disabled">账本已归档</span>
       </article>
     </div>
   </aside>
@@ -71,136 +93,256 @@ const collapsed = ref(false)
   right: 22px;
   bottom: 22px;
   z-index: 15;
-  width: min(390px, calc(100% - 44px));
-  border: 1px solid #f5c58b;
-  border-radius: 14px;
-  background: rgba(255, 251, 235, .98);
-  box-shadow: 0 16px 34px rgba(120, 53, 15, .18);
+  width: min(440px, calc(100% - 44px));
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, .08);
   overflow: hidden;
+  font-family: var(--font-sans);
 }
 
+/* Header */
 .payment-reminder-header {
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 14px;
+  padding: 12px 16px;
   border: 0;
-  background: transparent;
-  color: #92400e;
+  background: #ffffff;
+  color: #0f172a;
   cursor: pointer;
   font: inherit;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.payment-reminder-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.header-bell-icon {
+  font-size: 16px;
+  color: var(--pm-color-primary, #2f68b2);
 }
 
 .payment-reminder-title {
+  font-size: 14px;
+  font-weight: 750;
+  color: #0f172a;
+}
+
+.payment-reminder-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--pm-color-primary, #2f68b2);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-width: 0;
-  font-size: 13px;
-  font-weight: 800;
+  justify-content: center;
 }
 
-.payment-reminder-title strong {
-  min-width: 20px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: #f59e0b;
-  color: #fff;
-  font-size: 11px;
-  text-align: center;
-}
-
-.payment-reminder-body {
-  display: grid;
-  gap: 8px;
-  max-height: 300px;
-  padding: 0 10px 10px;
-  overflow-y: auto;
-}
-
-.payment-reminder-loading,
-.payment-reminder-disabled {
-  padding: 8px 4px;
-  color: #a16207;
+.payment-reminder-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
 }
 
-.payment-reminder-item {
+/* Body */
+.payment-reminder-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 340px;
+  padding: 12px;
+  overflow-y: auto;
+  background: #f8fafc;
+}
+
+.payment-reminder-loading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px;
-  border: 1px solid #fde68a;
+  gap: 8px;
+  padding: 12px 8px;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Item Card */
+.payment-reminder-item {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+  border: 1px solid #e2e8f0;
   border-radius: 10px;
-  background: #fff;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+  transition: all .2s ease;
+}
+.payment-reminder-item:hover {
+  border-color: #93c5fd;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.08);
 }
 
 .payment-reminder-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   min-width: 0;
-  flex: 1;
 }
 
+/* Address Header */
 .payment-reminder-address {
   display: flex;
   align-items: center;
-  gap: 5px;
-  color: #78350f;
-  font-size: 12px;
-  font-weight: 800;
+  gap: 6px;
+  color: #0f172a;
+  font-size: 13.5px;
+  font-weight: 750;
 }
 
-.payment-reminder-address span {
+.payment-reminder-address i {
+  font-size: 15px;
+  color: var(--pm-color-primary, #2f68b2);
+  flex-shrink: 0;
+}
+
+.address-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* Meta Tags */
 .payment-reminder-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px 8px;
-  margin-top: 4px;
-  color: #a16207;
-  font-size: 10px;
+  align-items: center;
+  gap: 6px 10px;
 }
 
+.meta-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.meta-tag i {
+  font-size: 12.5px;
+  color: #64748b;
+}
+
+/* Message Banner */
 .payment-reminder-message {
   display: flex;
   align-items: flex-start;
-  gap: 4px;
-  margin-top: 5px;
-  color: #a16207;
-  font-size: 10px;
-  line-height: 1.4;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  color: #1e40af;
+  font-size: 11.5px;
+  line-height: 1.45;
 }
 
 .payment-reminder-message i {
-  margin-top: 1px;
+  margin-top: 2px;
+  font-size: 13.5px;
+  color: #2563eb;
   flex-shrink: 0;
 }
 
-.payment-reminder-amount {
-  margin-top: 5px;
-  color: #b45309;
-  font-size: 15px;
+/* Footer: Amount & Action */
+.payment-reminder-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.payment-reminder-amount-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.amount-lbl {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.amount-val {
+  font-family: 'PingFangSC-Semibold', var(--font-sans);
+  color: #0f172a;
+  font-size: 16px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 
 .payment-reminder-action {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 7px;
   flex-shrink: 0;
 }
 
-.payment-reminder-item--delete {
-  border-color: #fecaca;
-  background: #fffafa;
+.payment-reminder-disabled {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #94a3b8;
+  padding: 4px 8px;
+  background: #f1f5f9;
+  border-radius: 6px;
 }
 
-.payment-reminder-item--delete .payment-reminder-address,
-.payment-reminder-item--delete .payment-reminder-amount,
+/* Delete Action Card Overrides */
+.payment-reminder-item--delete {
+  border-color: #fecaca;
+  background: #ffffff;
+}
+.payment-reminder-item--delete:hover {
+  border-color: #fca5a5;
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.08);
+}
+.payment-reminder-item--delete .payment-reminder-address {
+  color: #991b1b;
+}
+.payment-reminder-item--delete .payment-reminder-address i {
+  color: #dc2626;
+}
 .payment-reminder-item--delete .payment-reminder-message {
-  color: #b91c1c;
+  background: #fef2f2;
+  border-color: #fee2e2;
+  color: #991b1b;
+}
+.payment-reminder-item--delete .payment-reminder-message i {
+  color: #dc2626;
+}
+.payment-reminder-item--delete .amount-val {
+  color: #dc2626;
 }
 </style>

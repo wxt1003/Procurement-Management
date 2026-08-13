@@ -104,6 +104,19 @@ const lanClientLabel = computed(() => {
   return count > 0 ? `局域网已连接：${count} 台` : '在线客户端：仅本机'
 })
 
+const onlineUsersLabel = computed(() => {
+  if (apiOnline.value !== true || !apiHealth.value) return '在线用户：--'
+  const count = apiHealth.value.onlineUserCount ?? 0
+  return `在线用户：${count} 人`
+})
+
+const onlineUsersTooltip = computed(() => {
+  if (apiOnline.value !== true || !apiHealth.value || !apiHealth.value.onlineUsers?.length) {
+    return ''
+  }
+  return apiHealth.value.onlineUsers.map(u => u.displayName).join('、')
+})
+
 const lastApiCheckLabel = computed(() => {
   if (!lastApiCheckAt.value) return '未检查'
   return lastApiCheckAt.value.toLocaleTimeString('zh-CN', { hour12: false })
@@ -284,6 +297,7 @@ onBeforeUnmount(() => {
         <div class="sidebar-status-meta">
           <span><i class="ti ti-server"></i>{{ systemStatus.detail }}</span>
           <span><i class="ti ti-router"></i>{{ lanClientLabel }}</span>
+          <span :title="onlineUsersTooltip"><i class="ti ti-users"></i>{{ onlineUsersLabel }}</span>
           <span><i class="ti ti-clock"></i>刷新: {{ lastApiCheckLabel }}</span>
         </div>
       </div>
