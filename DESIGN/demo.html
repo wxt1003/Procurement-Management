@@ -1,0 +1,1712 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>进货记录管理台 · 现代主流 ERP 工作台</title>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <!-- Tabler Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.0.0/dist/tabler-icons.min.css">
+  
+  <style>
+    /* ─── 1. Modern Mainstream ERP Design Tokens ─── */
+    :root {
+      --color-primary: #ff4f00;           /* Main CTA Accent (Zapier / Modern Orange) */
+      --color-primary-hover: #e04500;
+      --color-primary-soft: #fff3ec;
+      --color-on-primary: #fffefb;
+      
+      --color-ink: #201515;               /* Deep Coffee Ink Header & Primary Text */
+      --color-ink-soft: #302b27;
+      --color-body: #605d52;              /* Warm Neutral Body Text */
+      --color-body-mid: #939084;
+      --color-mute: #d8d3c5;              /* Hairline Border */
+      --color-border-subtle: #eae5d9;
+      
+      --color-canvas: #f8f6f0;            /* Warm Off-White Canvas */
+      --color-canvas-card: #ffffff;       /* Pure White Elevated Surface */
+      --color-canvas-soft: #f4efe9;       /* Soft Surface Fills */
+
+      /* Semantic Status Colors */
+      --status-success-bg: #eef9f2;
+      --status-success-border: #b8e6cb;
+      --status-success-text: #137333;
+
+      --status-warning-bg: #fef8eb;
+      --status-warning-border: #f9e2af;
+      --status-warning-text: #b06000;
+
+      --status-danger-bg: #fdf1f0;
+      --status-danger-border: #f8c8c5;
+      --status-danger-text: #c5221f;
+
+      --status-info-bg: #eff6fe;
+      --status-info-border: #c3ddfd;
+      --status-info-text: #1a73e8;
+
+      /* Typography */
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'JetBrains Mono', Consolas, monospace;
+
+      /* Radius & Shadows */
+      --radius-sm: 4px;
+      --radius-md: 6px;
+      --radius-card: 8px;
+      --radius-pill: 9999px;
+
+      --shadow-card: 0 1px 3px rgba(32, 21, 21, 0.05), 0 1px 2px rgba(32, 21, 21, 0.02);
+      --shadow-popover: 0 4px 20px rgba(32, 21, 21, 0.12), 0 1px 4px rgba(32, 21, 21, 0.06);
+      --shadow-focus: 0 0 0 2px rgba(255, 79, 0, 0.25);
+    }
+
+    /* ─── 2. Global Resets ─── */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      color: var(--color-ink);
+      background: var(--color-canvas);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      letter-spacing: -0.15px;
+    }
+
+    .tnum {
+      font-feature-settings: 'tnum' 1, 'kern' 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ─── 3. Application Frame Shell ─── */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      background: var(--color-canvas);
+    }
+
+    /* Window Header Bar */
+    .winbar {
+      height: 34px;
+      background: var(--color-canvas-soft);
+      border-bottom: 1px solid var(--color-mute);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .winbar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .winbar-logo {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      font-size: 12.5px;
+      color: var(--color-ink);
+    }
+
+    .winbar-logo-icon {
+      width: 18px;
+      height: 18px;
+      background: var(--color-primary);
+      color: #fff;
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .winbar-status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #137333;
+      display: inline-block;
+      box-shadow: 0 0 0 2px rgba(19, 115, 51, 0.2);
+    }
+
+    .win-btn {
+      width: 26px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border: none;
+      border-radius: var(--radius-sm);
+      color: var(--color-body);
+      cursor: pointer;
+    }
+
+    .win-btn:hover { background: var(--color-mute); color: var(--color-ink); }
+    .win-btn.close:hover { background: #c5221f; color: #fff; }
+
+    /* Body Split */
+    .app-body {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    /* Modern ERP Sidebar */
+    .app-sidebar {
+      width: 190px;
+      background: var(--color-canvas-soft);
+      border-right: 1px solid var(--color-mute);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      padding: 8px 6px;
+      user-select: none;
+    }
+
+    .sidebar-user {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px;
+      border-radius: var(--radius-sm);
+      margin-bottom: 6px;
+      background: var(--color-canvas-card);
+      border: 1px solid var(--color-border-subtle);
+    }
+
+    .user-avatar {
+      width: 22px;
+      height: 22px;
+      border-radius: var(--radius-sm);
+      background: var(--color-ink);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 10px;
+    }
+
+    .user-name { font-size: 11.5px; font-weight: 700; color: var(--color-ink); }
+    .user-role { font-size: 9.5px; color: var(--color-body); }
+
+    .nav-section { margin-bottom: 12px; }
+    .nav-section-title {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--color-body-mid);
+      padding: 3px 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 8px;
+      border-radius: var(--radius-sm);
+      color: var(--color-ink-soft);
+      font-size: 11.5px;
+      font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+      margin-bottom: 2px;
+      position: relative;
+      transition: all 0.12s ease;
+    }
+
+    .nav-item:hover { background: rgba(32, 21, 21, 0.05); color: var(--color-ink); }
+    
+    .nav-item.active {
+      background: var(--color-canvas-card);
+      color: var(--color-ink);
+      font-weight: 700;
+      border: 1px solid var(--color-mute);
+      box-shadow: 0 1px 2px rgba(32, 21, 21, 0.03);
+    }
+
+    .nav-item.active::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 5px;
+      bottom: 5px;
+      width: 3px;
+      background: var(--color-primary);
+      border-radius: 0 2px 2px 0;
+    }
+
+    .nav-item.active i { color: var(--color-primary); }
+
+    .nav-item-badge {
+      margin-left: auto;
+      font-size: 9.5px;
+      font-weight: 700;
+      background: var(--color-primary-soft);
+      color: var(--color-primary);
+      padding: 1px 5px;
+      border-radius: var(--radius-pill);
+    }
+
+    /* ─── 4. Main ERP Workspace ─── */
+    .app-main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      overflow: hidden;
+      background: var(--color-canvas);
+    }
+
+    /* Tab Row */
+    .tabrow {
+      height: 32px;
+      background: var(--color-canvas-soft);
+      border-bottom: 1px solid var(--color-mute);
+      display: flex;
+      align-items: flex-end;
+      padding: 0 10px;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .ec-tab {
+      height: 28px;
+      padding: 0 10px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-bottom: none;
+      border-radius: 4px 4px 0 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--color-body);
+      cursor: pointer;
+      position: relative;
+    }
+
+    .ec-tab.active {
+      background: var(--color-canvas);
+      border-color: var(--color-mute);
+      color: var(--color-ink);
+      font-weight: 700;
+      margin-bottom: -1px;
+      height: 29px;
+      border-bottom: 1px solid var(--color-canvas);
+    }
+
+    .ec-tab.active::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: var(--color-primary);
+    }
+
+    /* ── Content Viewport Area ── */
+    .erp-content-viewport {
+      flex: 1;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* ── 1. Top Hub: Procurement KPIs & Analytics Overview ── */
+    .hub-kpi-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1.4fr;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .kpi-stat-card {
+      background: var(--color-canvas-card);
+      border: 1px solid var(--color-mute);
+      border-radius: var(--radius-card);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: var(--shadow-card);
+    }
+
+    .kpi-stat-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 2px;
+    }
+
+    .kpi-stat-lbl {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--color-body);
+    }
+
+    .kpi-stat-val {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--color-ink);
+      line-height: 1.2;
+    }
+
+    .kpi-stat-val.primary { color: var(--color-primary); }
+    .kpi-stat-val.warn { color: #b06000; }
+    .kpi-stat-val.danger { color: #c5221f; }
+
+    .kpi-stat-sub {
+      font-size: 9.5px;
+      color: var(--color-body-mid);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* Top Supplier mini rank inside 4th card */
+    .top-supplier-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-top: 2px;
+    }
+
+    .supp-bar-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+    }
+
+    .supp-bar-track {
+      flex: 1;
+      height: 4px;
+      background: var(--color-canvas-soft);
+      border-radius: 2px;
+      margin: 0 6px;
+      overflow: hidden;
+    }
+
+    .supp-bar-fill {
+      height: 100%;
+      background: var(--color-primary);
+      border-radius: 2px;
+    }
+
+    /* ── 2. Middle Hub: Left Entry Voucher (70%) + Right Filter Card (30%) ── */
+    .middle-workspace-grid {
+      display: grid;
+      grid-template-columns: 1fr 330px;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* Left: Voucher Entry Card (Structured Clean Grid) */
+    .voucher-entry-card {
+      background: var(--color-canvas-card);
+      border: 1px solid var(--color-mute);
+      border-radius: var(--radius-card);
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .voucher-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 4px;
+      border-bottom: 1px solid var(--color-border-subtle);
+    }
+
+    .voucher-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--color-ink);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-link-mode {
+      color: var(--color-primary);
+      text-decoration: none;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .btn-link-mode:hover { text-decoration: underline; }
+
+    /* Balanced 2-Row Form Grid */
+    .voucher-rows-container {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .voucher-form-row {
+      display: grid;
+      gap: 6px;
+      align-items: end;
+    }
+
+    .voucher-form-row.row-1 {
+      grid-template-columns: 105px 1.4fr 80px 95px 110px;
+    }
+
+    .voucher-form-row.row-2 {
+      grid-template-columns: 1.1fr 1.1fr auto auto;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .form-lbl {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--color-body);
+      white-space: nowrap;
+    }
+
+    .form-lbl.req::after {
+      content: '*';
+      color: var(--color-primary);
+      font-weight: 700;
+    }
+
+    .erp-ctrl {
+      height: 25px;
+      background: #ffffff;
+      border: 1px solid var(--color-mute);
+      border-radius: var(--radius-sm);
+      padding: 0 6px;
+      font-size: 11.5px;
+      font-family: var(--font-sans);
+      color: var(--color-ink);
+      outline: none;
+      width: 100%;
+      transition: all 0.12s ease;
+    }
+
+    .erp-ctrl:focus {
+      border-color: var(--color-primary);
+      box-shadow: var(--shadow-focus);
+    }
+
+    .code-combo-box {
+      display: flex;
+      align-items: stretch;
+      border: 1px solid var(--color-mute);
+      border-radius: var(--radius-sm);
+      background: #fff;
+    }
+
+    .code-combo-box:focus-within {
+      border-color: var(--color-primary);
+      box-shadow: var(--shadow-focus);
+    }
+
+    .code-combo-box input {
+      border: none;
+      height: 23px;
+      padding: 0 6px;
+      font-size: 11.5px;
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--color-ink);
+      outline: none;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .code-combo-btn {
+      border: none;
+      background: var(--color-canvas-soft);
+      border-left: 1px solid var(--color-mute);
+      color: var(--color-ink);
+      padding: 0 6px;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .code-combo-btn:hover { background: var(--color-mute); }
+
+    /* Autofill Hint Strip under entry */
+    .voucher-autofill-strip {
+      background: var(--color-canvas-soft);
+      border: 1px solid var(--color-mute);
+      border-radius: var(--radius-sm);
+      padding: 2px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: var(--color-body);
+    }
+
+    .autofill-left-tags {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .autofill-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      color: var(--color-ink);
+      font-weight: 600;
+    }
+
+    .btn-voucher-save {
+      height: 25px;
+      background: var(--color-primary);
+      border: 1px solid var(--color-primary);
+      border-radius: var(--radius-sm);
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 0 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      box-shadow: 0 1px 2px rgba(255, 79, 0, 0.25);
+    }
+
+    .btn-voucher-save:hover { background: var(--color-primary-hover); }
+
+    .btn-voucher-reset {
+      height: 25px;
+      background: var(--color-canvas);
+      border: 1px solid var(--color-mute);
+      border-radius: var(--radius-sm);
+      color: var(--color-ink);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 0 8px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      white-space: nowrap;
+    }
+
+    .btn-voucher-reset:hover { background: var(--color-canvas-soft); }
+
+    /* Right: Modern ERP Filter Card */
+    .filter-panel-card {
+      background: var(--color-canvas-card);
+      border: 1px solid var(--color-mute);
+      border-radius: var(--radius-card);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .filter-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 4px;
+      border-bottom: 1px solid var(--color-border-subtle);
+    }
+
+    .filter-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--color-ink);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .filter-form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+
+    .filter-span-all {
+      grid-column: span 2;
+    }
+
+    .filter-actions-bar {
+      display: flex;
+      gap: 4px;
+      margin-top: 2px;
+    }
+
+    .btn-query-primary {
+      flex: 1;
+      height: 24px;
+      background: var(--color-ink);
+      border: 1px solid var(--color-ink);
+      border-radius: var(--radius-sm);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .btn-query-primary:hover { background: #000; }
+
+    .btn-query-reset {
+      height: 24px;
+      padding: 0 8px;
+      background: var(--color-canvas);
+      border: 1px solid var(--color-mute);
+      border-radius: var(--radius-sm);
+      color: var(--color-body);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-query-reset:hover { color: var(--color-ink); background: var(--color-canvas-soft); }
+
+    /* ── 3. Bottom Hub: Full-Featured DataGrid (现代高密数据中心) ── */
+    .erp-datagrid-card {
+      flex: 1;
+      background: var(--color-canvas-card);
+      border: 1px solid var(--color-mute);
+      border-radius: var(--radius-card);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+    }
+
+    /* Smart Filter Toolbar */
+    .datagrid-toolbar {
+      height: 34px;
+      padding: 0 8px;
+      border-bottom: 1px solid var(--color-mute);
+      background: var(--color-canvas-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .segmented-tabs {
+      display: inline-flex;
+      background: #ffffff;
+      border: 1px solid var(--color-mute);
+      border-radius: var(--radius-sm);
+      padding: 1px;
+      gap: 1px;
+    }
+
+    .seg-tab-btn {
+      height: 22px;
+      padding: 0 8px;
+      background: transparent;
+      border: none;
+      border-radius: 3px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--color-body);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.12s ease;
+    }
+
+    .seg-tab-btn:hover { color: var(--color-ink); }
+
+    .seg-tab-btn.active {
+      background: var(--color-canvas-soft);
+      color: var(--color-ink);
+      font-weight: 700;
+      box-shadow: 0 1px 2px rgba(32, 21, 21, 0.08);
+    }
+
+    .seg-tab-btn.active .tab-count {
+      background: var(--color-primary);
+      color: #fff;
+    }
+
+    .tab-count {
+      font-size: 9.5px;
+      padding: 0 4px;
+      border-radius: 8px;
+      background: var(--color-canvas-soft);
+      color: var(--color-body);
+      font-weight: 700;
+    }
+
+    .toolbar-actions-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-tool {
+      height: 22px;
+      padding: 0 8px;
+      background: #ffffff;
+      border: 1px solid var(--color-mute);
+      border-radius: var(--radius-sm);
+      color: var(--color-ink);
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .btn-tool:hover { background: var(--color-canvas-soft); }
+
+    /* Grid Table Body */
+    .table-scroll-container {
+      flex: 1;
+      overflow: auto;
+    }
+
+    .erp-grid-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11.5px;
+      table-layout: fixed;
+    }
+
+    .erp-grid-table thead tr {
+      background: var(--color-canvas-soft);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      border-bottom: 1px solid var(--color-mute);
+    }
+
+    .erp-grid-table th {
+      height: 28px;
+      padding: 0 6px;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--color-body);
+      text-align: left;
+      border-right: 1px solid var(--color-border-subtle);
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    .erp-grid-table th:last-child { border-right: none; }
+
+    .erp-grid-table tbody tr {
+      height: 29px;
+      border-bottom: 1px solid var(--color-border-subtle);
+      transition: background 0.08s ease;
+    }
+
+    .erp-grid-table tbody tr:nth-child(even) { background: #faf8f5; }
+    .erp-grid-table tbody tr:hover { background: #f2ede4; }
+    .erp-grid-table tbody tr.is-selected { background: #fff0e6 !important; }
+    .erp-grid-table tbody tr.is-return { background: #fdf1f0; }
+
+    .erp-grid-table td {
+      padding: 0 6px;
+      vertical-align: middle;
+      color: var(--color-ink);
+      border-right: 1px solid var(--color-border-subtle);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .erp-grid-table td:last-child { border-right: none; }
+
+    /* Columns Definition */
+    .col-ck { width: 30px; text-align: center; }
+    .col-no { width: 40px; text-align: center; color: var(--color-body-mid); }
+    .col-date { width: 85px; }
+    .col-supplier { width: 140px; }
+    .col-code { width: 105px; font-family: var(--font-mono); font-weight: 600; }
+    .col-spec { width: 130px; }
+    .col-unit { width: 40px; text-align: center; }
+    .col-qty { width: 65px; text-align: right; }
+    .col-price { width: 75px; text-align: right; }
+    .col-sub { width: 85px; text-align: right; font-weight: 700; }
+    .col-addr { width: 130px; }
+    .col-remark { width: 110px; }
+    .col-stock { width: 75px; text-align: center; }
+    .col-pay { width: 75px; text-align: center; }
+    .col-acts { width: 55px; text-align: center; }
+
+    /* Inline Interactive Status Button (点击原地弹出气泡修改) */
+    .status-badge-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 19px;
+      padding: 0 6px;
+      border-radius: var(--radius-sm);
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.12s ease;
+      border: 1px solid transparent;
+    }
+
+    .status-badge-btn:hover {
+      filter: brightness(0.95);
+      transform: scale(1.03);
+    }
+
+    .status-badge-btn.success { background: var(--status-success-bg); border-color: var(--status-success-border); color: var(--status-success-text); }
+    .status-badge-btn.warning { background: var(--status-warning-bg); border-color: var(--status-warning-border); color: var(--status-warning-text); }
+    .status-badge-btn.danger  { background: var(--status-danger-bg);  border-color: var(--status-danger-border);  color: var(--status-danger-text); }
+
+    /* Bottom Financial Balance Bar */
+    .datagrid-footer {
+      height: 30px;
+      background: var(--color-canvas-soft);
+      border-top: 1px solid var(--color-mute);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      font-size: 11px;
+      color: var(--color-body);
+      flex-shrink: 0;
+    }
+
+    .footer-metrics-strip {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .footer-stat strong {
+      color: var(--color-ink);
+      font-weight: 800;
+    }
+
+    /* Mini Popover for Quick Payment */
+    .popover-menu {
+      position: absolute;
+      background: #ffffff;
+      border: 1px solid var(--color-mute);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-popover);
+      padding: 8px;
+      z-index: 100;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      width: 200px;
+    }
+
+    .popover-menu.open { display: flex; }
+
+    /* Toast */
+    .toast-container {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 1000;
+    }
+
+    .toast {
+      background: var(--color-ink);
+      color: var(--color-on-primary);
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 11.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 4px 14px rgba(32, 21, 21, 0.25);
+      border-left: 3px solid var(--color-primary);
+      animation: slideUp 0.2s ease;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app-shell">
+    
+    <!-- ── 1. Top Window Bar ── -->
+    <header class="winbar">
+      <div class="winbar-left">
+        <div class="winbar-logo">
+          <div class="winbar-logo-icon">Z</div>
+          <span>AIO DataCenter · 采购与进货管理台</span>
+        </div>
+        <span style="font-size:10px; color:var(--color-body-mid); margin-left:4px">v2.8.0-PRO</span>
+        <span class="winbar-status-dot" title="本地 SQLite 数据库在线"></span>
+      </div>
+      <div style="display:flex; align-items:center; gap:2px">
+        <button class="win-btn"><i class="ti ti-minus"></i></button>
+        <button class="win-btn"><i class="ti ti-square"></i></button>
+        <button class="win-btn close"><i class="ti ti-x"></i></button>
+      </div>
+    </header>
+
+    <div class="app-body">
+      
+      <!-- ── 2. ERP Standard Sidebar ── -->
+      <aside class="app-sidebar">
+        <div class="sidebar-user">
+          <div class="user-avatar">管</div>
+          <div>
+            <div class="user-name">系统管理员</div>
+            <div class="user-role">Super Admin</div>
+          </div>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-section-title">核心业务</div>
+          <a class="nav-item active" href="javascript:void(0)">
+            <i class="ti ti-clipboard-list"></i>
+            <span>进货记录</span>
+            <span class="nav-item-badge">14</span>
+          </a>
+          <a class="nav-item" href="ledger-demo.html">
+            <i class="ti ti-book"></i>
+            <span>欠款地址账本</span>
+          </a>
+          <a class="nav-item" href="javascript:void(0)" onclick="showToast('跳转至流水 & 定金')">
+            <i class="ti ti-table"></i>
+            <span>流水 & 定金</span>
+          </a>
+          <a class="nav-item" href="javascript:void(0)">
+            <i class="ti ti-list-check"></i>
+            <span>To-Do 待办</span>
+          </a>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-section-title">基础主数据</div>
+          <a class="nav-item" href="javascript:void(0)">
+            <i class="ti ti-building-store"></i>
+            <span>供货商档案</span>
+          </a>
+          <a class="nav-item" href="javascript:void(0)">
+            <i class="ti ti-box"></i>
+            <span>商品档案</span>
+          </a>
+          <a class="nav-item" href="javascript:void(0)">
+            <i class="ti ti-calendar-check"></i>
+            <span>考勤与工资</span>
+          </a>
+        </div>
+      </aside>
+
+      <!-- ── 3. Main ERP Workspace ── -->
+      <main class="app-main">
+        
+        <!-- Multi-Tab Row -->
+        <nav class="tabrow">
+          <div class="ec-tab active">
+            <i class="ti ti-clipboard-list"></i>
+            <span>进货记录管理台</span>
+          </div>
+          <div class="ec-tab" onclick="window.location.href='ledger-demo.html'">
+            <i class="ti ti-book"></i>
+            <span>欠款地址账本 (多维看板)</span>
+          </div>
+        </nav>
+
+        <div class="erp-content-viewport">
+          
+          <!-- ── Section 1: Business Overview KPIs (4 Smart Cards) ── -->
+          <section class="hub-kpi-grid">
+            
+            <div class="kpi-stat-card">
+              <div class="kpi-stat-top">
+                <span class="kpi-stat-lbl">本月进货总额</span>
+                <i class="ti ti-shopping-cart" style="color:var(--color-primary); font-size:14px"></i>
+              </div>
+              <div class="kpi-stat-val primary tnum">¥268,450.00</div>
+              <div class="kpi-stat-sub">
+                <span style="color:#137333">↑ 8.4%</span> 较上月环比 · 186 笔明细
+              </div>
+            </div>
+
+            <div class="kpi-stat-card" style="cursor:pointer" onclick="filterByTab('unstock')" title="点击筛选待入库">
+              <div class="kpi-stat-top">
+                <span class="kpi-stat-lbl">待入库批次</span>
+                <i class="ti ti-package-off" style="color:#b06000; font-size:14px"></i>
+              </div>
+              <div class="kpi-stat-val warn tnum">14 <span style="font-size:11px; color:var(--color-body)">笔未核收</span></div>
+              <div class="kpi-stat-sub">涉及 4 家供货商货物在途</div>
+            </div>
+
+            <div class="kpi-stat-card" style="cursor:pointer" onclick="filterByTab('unpaid')" title="点击筛选待付款">
+              <div class="kpi-stat-top">
+                <span class="kpi-stat-lbl">应付未付总额</span>
+                <i class="ti ti-cash-off" style="color:#c5221f; font-size:14px"></i>
+              </div>
+              <div class="kpi-stat-val danger tnum">¥42,800.00</div>
+              <div class="kpi-stat-sub">3 家供货商账款待结清</div>
+            </div>
+
+            <!-- Top Supplier Mini Rank Bar -->
+            <div class="kpi-stat-card">
+              <div class="kpi-stat-top">
+                <span class="kpi-stat-lbl">本月应付账款 TOP 3 供货商</span>
+                <span style="font-size:10px; color:var(--color-body)">占比 88%</span>
+              </div>
+              <div class="top-supplier-bars">
+                <div class="supp-bar-item">
+                  <span style="width:75px; overflow:hidden; text-overflow:ellipsis">佛山精工五金</span>
+                  <div class="supp-bar-track"><div class="supp-bar-fill" style="width:65%"></div></div>
+                  <strong class="tnum">¥34.5k</strong>
+                </div>
+                <div class="supp-bar-item">
+                  <span style="width:75px; overflow:hidden; text-overflow:ellipsis">中山华艺灯饰</span>
+                  <div class="supp-bar-track"><div class="supp-bar-fill" style="width:25%"></div></div>
+                  <strong class="tnum">¥13.6k</strong>
+                </div>
+                <div class="supp-bar-item">
+                  <span style="width:75px; overflow:hidden; text-overflow:ellipsis">东莞正茂电子</span>
+                  <div class="supp-bar-track"><div class="supp-bar-fill" style="width:18%"></div></div>
+                  <strong class="tnum">¥9.2k</strong>
+                </div>
+              </div>
+            </div>
+
+          </section>
+
+          <!-- ── Section 2: Middle Hub (Left Entry Voucher 70% + Right Filter Card 30%) ── -->
+          <div class="middle-workspace-grid">
+            
+            <!-- Left: Voucher Entry Card (Balanced 2-Row Layout) -->
+            <section class="voucher-entry-card">
+              
+              <header class="voucher-header">
+                <div class="voucher-title">
+                  <i class="ti ti-receipt" style="color:var(--color-primary)"></i>
+                  <span>单据快捷录入凭证</span>
+                  <span style="font-size:10px; font-weight:normal; color:var(--color-body)">单号: <strong class="tnum">JH-20260814-0028</strong></span>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px">
+                  <span style="font-size:10px; color:var(--color-body-mid)"><kbd style="background:var(--color-canvas-soft); border:1px solid var(--color-mute); padding:0 3px; border-radius:3px">F1</kbd> 保存 · <kbd style="background:var(--color-canvas-soft); border:1px solid var(--color-mute); padding:0 3px; border-radius:3px">F2</kbd> 清空</span>
+                  <a class="btn-link-mode" onclick="showToast('打开 Excel 批量粘贴模式')"><i class="ti ti-table-import"></i>Excel批量模式</a>
+                </div>
+              </header>
+
+              <div class="voucher-rows-container">
+                
+                <!-- Row 1: Core Product & Price Fields -->
+                <div class="voucher-form-row row-1">
+                  <div class="form-group">
+                    <label class="form-lbl">进货日期</label>
+                    <input type="date" class="erp-ctrl tnum" value="2026-08-14" id="vDate">
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-lbl req">商品编号</label>
+                    <div class="code-combo-box">
+                      <input type="text" value="683921-A" id="vCode" placeholder="输入编号 Enter..." oninput="autoMatchGoods()">
+                      <button type="button" class="code-combo-btn" title="快速建档" onclick="showToast('打开快速新建商品档案')"><i class="ti ti-plus"></i></button>
+                    </div>
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-lbl req">数量</label>
+                    <input type="number" class="erp-ctrl tnum" style="text-align:right; font-weight:700" value="120" id="vQty" oninput="calcVoucherSubtotal()">
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-lbl req">进货单价 (¥)</label>
+                    <input type="number" step="0.01" class="erp-ctrl tnum" style="text-align:right" value="45.00" id="vPrice" oninput="calcVoucherSubtotal()">
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-lbl">小计金额</label>
+                    <input type="text" class="erp-ctrl tnum" style="background:var(--color-canvas-soft); font-weight:800; color:var(--color-ink); text-align:right" value="¥5,400.00" id="vSubtotal" readonly>
+                  </div>
+                </div>
+
+                <!-- Row 2: Location, Remark & Action Buttons -->
+                <div class="voucher-form-row row-2">
+                  <div class="form-group">
+                    <label class="form-lbl">收货地址 / 仓位</label>
+                    <input type="text" class="erp-ctrl" value="白云区黄石东路 88 号 2 号仓" id="vAddr" placeholder="输入收货仓位...">
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-lbl">备注信息</label>
+                    <input type="text" class="erp-ctrl" placeholder="添加备注..." id="vRemark" value="急件加发顺丰特快">
+                  </div>
+
+                  <button class="btn-voucher-save" onclick="commitVoucherRecord()">
+                    <i class="ti ti-device-floppy"></i>
+                    <span>保存入账 (F1)</span>
+                  </button>
+
+                  <button class="btn-voucher-reset" onclick="resetVoucherForm()" title="清空重置">
+                    <i class="ti ti-refresh"></i>
+                    <span>重置</span>
+                  </button>
+                </div>
+
+              </div>
+
+              <!-- Smart match info strip -->
+              <div class="voucher-autofill-strip" id="autofillStrip">
+                <div class="autofill-left-tags">
+                  <span class="autofill-tag"><i class="ti ti-building-store" style="color:var(--color-primary)"></i>供货商: <strong>佛山精工五金制造厂 (核心)</strong></span>
+                  <span class="autofill-tag"><i class="ti ti-ruler-measure"></i>规格: 120 × 80 × 25 mm</span>
+                  <span class="autofill-tag"><i class="ti ti-package"></i>单位: 件</span>
+                  <span class="autofill-tag" style="color:#137333"><i class="ti ti-trending-down"></i>历史底价: ¥45.00 (持平)</span>
+                </div>
+                <span style="font-size:10px; color:var(--color-body-mid)">自动绑定应付款</span>
+              </div>
+
+            </section>
+
+            <!-- Right: Modern ERP Filter Card (条件筛选卡片) -->
+            <aside class="filter-panel-card">
+              <header class="filter-header">
+                <div class="filter-title">
+                  <i class="ti ti-filter" style="color:var(--color-primary)"></i>
+                  <span>多维检索与筛选</span>
+                </div>
+                <button class="btn-link-mode" onclick="showToast('导出当前筛选结果为 Excel')">
+                  <i class="ti ti-file-spreadsheet"></i>导出 Excel
+                </button>
+              </header>
+
+              <div class="filter-form-grid">
+                <input type="text" class="erp-ctrl filter-span-all" placeholder="快速搜商品 / 规格 / 供货商..." oninput="filterGrid(this.value)">
+                
+                <select class="erp-ctrl filter-span-all" style="cursor:pointer">
+                  <option value="">全部供货商 (18 家)</option>
+                  <option value="1">佛山精工五金制造厂 (核心)</option>
+                  <option value="2">东莞市正茂电子科技有限公司</option>
+                  <option value="3">中山华艺灯饰配件制造厂</option>
+                </select>
+
+                <input type="date" class="erp-ctrl tnum" value="2026-08-01" title="起始日期">
+                <input type="date" class="erp-ctrl tnum" value="2026-08-14" title="结束日期">
+              </div>
+
+              <div class="filter-actions-bar">
+                <button class="btn-query-primary" onclick="showToast('已按当前条件重新检索记录')">
+                  <i class="ti ti-search"></i>立即筛选
+                </button>
+                <button class="btn-query-reset" onclick="showToast('已重置筛选条件')">重置</button>
+              </div>
+            </aside>
+
+          </div>
+
+          <!-- ── Section 3: High-Density Analytical DataGrid ── -->
+          <section class="erp-datagrid-card">
+            
+            <!-- Toolbar with Segmented Filter Tabs & Action Tools -->
+            <header class="datagrid-toolbar">
+              
+              <div class="segmented-tabs">
+                <button class="seg-tab-btn active" onclick="setTabFilter(this, 'all')">
+                  <span>全部记录</span>
+                  <span class="tab-count">142</span>
+                </button>
+                <button class="seg-tab-btn" onclick="setTabFilter(this, 'unstock')">
+                  <i class="ti ti-package-off" style="color:#b06000"></i>
+                  <span>待入库</span>
+                  <span class="tab-count" style="background:#fef8eb; color:#b06000">14</span>
+                </button>
+                <button class="seg-tab-btn" onclick="setTabFilter(this, 'unpaid')">
+                  <i class="ti ti-cash-off" style="color:#c5221f"></i>
+                  <span>待付款</span>
+                  <span class="tab-count" style="background:#fdf1f0; color:#c5221f">28</span>
+                </button>
+                <button class="seg-tab-btn" onclick="setTabFilter(this, 'return')">
+                  <span>退货/冲抵</span>
+                  <span class="tab-count">3</span>
+                </button>
+                <button class="seg-tab-btn" onclick="setTabFilter(this, 'month')">
+                  <span>本月新增</span>
+                  <span class="tab-count">86</span>
+                </button>
+              </div>
+
+              <div class="toolbar-actions-right">
+                <button class="btn-tool" onclick="batchStockAction()"><i class="ti ti-package"></i>批量入库</button>
+                <button class="btn-tool" onclick="batchPayAction()"><i class="ti ti-cash"></i>合并付款</button>
+                <button class="btn-tool" onclick="showToast('打印采购入库单据')"><i class="ti ti-printer"></i>打印</button>
+              </div>
+
+            </header>
+
+            <!-- Grid Scrollable Table Area -->
+            <div class="table-scroll-container">
+              <table class="erp-grid-table">
+                <thead>
+                  <tr>
+                    <th class="col-ck"><input type="checkbox" onchange="toggleSelectAll(this.checked)"></th>
+                    <th class="col-no">#</th>
+                    <th class="col-date">进货日期</th>
+                    <th class="col-supplier">供货商名称</th>
+                    <th class="col-code">商品编号</th>
+                    <th class="col-spec">规格参数</th>
+                    <th class="col-unit">单位</th>
+                    <th class="col-qty">数量</th>
+                    <th class="col-price">进货单价</th>
+                    <th class="col-sub">小计金额</th>
+                    <th class="col-addr">收货地址 / 仓位</th>
+                    <th class="col-remark">备注</th>
+                    <th class="col-stock">入库状态</th>
+                    <th class="col-pay">付款状态</th>
+                    <th class="col-acts">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="erpGridBody">
+                  
+                  <!-- Row 1 -->
+                  <tr id="grow-1">
+                    <td class="col-ck"><input type="checkbox" class="g-ck" onchange="handleGridCheck()"></td>
+                    <td class="col-no">1</td>
+                    <td class="col-date tnum">2026-08-14</td>
+                    <td class="col-supplier" title="佛山精工五金制造厂">佛山精工五金</td>
+                    <td class="col-code">683921-A</td>
+                    <td class="col-spec">120×80×25mm</td>
+                    <td class="col-unit">件</td>
+                    <td class="col-qty tnum"><strong>120</strong></td>
+                    <td class="col-price tnum">¥45.00</td>
+                    <td class="col-sub tnum">¥5,400.00</td>
+                    <td class="col-addr" title="白云区黄石东路88号2号仓">白云区黄石东路2号仓</td>
+                    <td class="col-remark">急件特快</td>
+                    <td class="col-stock">
+                      <button class="status-badge-btn warning" onclick="toggleStockStatus(this)">未入库</button>
+                    </td>
+                    <td class="col-pay">
+                      <button class="status-badge-btn danger" onclick="openInlinePay('佛山精工五金', 5400, this)">未付款</button>
+                    </td>
+                    <td class="col-acts">
+                      <button class="win-btn" title="删除" onclick="deleteGridRow(1)" style="display:inline-flex"><i class="ti ti-trash" style="font-size:12px; color:var(--color-body)"></i></button>
+                    </td>
+                  </tr>
+
+                  <!-- Row 2 -->
+                  <tr id="grow-2">
+                    <td class="col-ck"><input type="checkbox" class="g-ck" onchange="handleGridCheck()"></td>
+                    <td class="col-no">2</td>
+                    <td class="col-date tnum">2026-08-14</td>
+                    <td class="col-supplier" title="东莞市正茂电子科技有限公司">东莞正茂电子</td>
+                    <td class="col-code">ZM-9042-C</td>
+                    <td class="col-spec">Type-C 45W 氮化镓</td>
+                    <td class="col-unit">套</td>
+                    <td class="col-qty tnum"><strong>500</strong></td>
+                    <td class="col-price tnum">¥18.50</td>
+                    <td class="col-sub tnum">¥9,250.00</td>
+                    <td class="col-addr">宝安西乡物流中心</td>
+                    <td class="col-remark">—</td>
+                    <td class="col-stock">
+                      <button class="status-badge-btn success" onclick="toggleStockStatus(this)">已入库</button>
+                    </td>
+                    <td class="col-pay">
+                      <button class="status-badge-btn success" onclick="showToast('该笔采购款项已结清')">已付款</button>
+                    </td>
+                    <td class="col-acts">
+                      <button class="win-btn" title="删除" onclick="deleteGridRow(2)" style="display:inline-flex"><i class="ti ti-trash" style="font-size:12px; color:var(--color-body)"></i></button>
+                    </td>
+                  </tr>
+
+                  <!-- Row 3 -->
+                  <tr id="grow-3">
+                    <td class="col-ck"><input type="checkbox" class="g-ck" onchange="handleGridCheck()"></td>
+                    <td class="col-no">3</td>
+                    <td class="col-date tnum">2026-08-13</td>
+                    <td class="col-supplier" title="中山华艺灯饰配件制造厂">中山华艺灯饰</td>
+                    <td class="col-code">HY-LED-08</td>
+                    <td class="col-spec">COB 12W 暖光3000K</td>
+                    <td class="col-unit">只</td>
+                    <td class="col-qty tnum"><strong>2,000</strong></td>
+                    <td class="col-price tnum">¥6.80</td>
+                    <td class="col-sub tnum">¥13,600.00</td>
+                    <td class="col-addr">古镇直发工地</td>
+                    <td class="col-remark">防潮袋装</td>
+                    <td class="col-stock">
+                      <button class="status-badge-btn success" onclick="toggleStockStatus(this)">已入库</button>
+                    </td>
+                    <td class="col-pay">
+                      <button class="status-badge-btn danger" onclick="openInlinePay('中山华艺灯饰', 13600, this)">未付款</button>
+                    </td>
+                    <td class="col-acts">
+                      <button class="win-btn" title="删除" onclick="deleteGridRow(3)" style="display:inline-flex"><i class="ti ti-trash" style="font-size:12px; color:var(--color-body)"></i></button>
+                    </td>
+                  </tr>
+
+                  <!-- Row 4 (Return) -->
+                  <tr id="grow-4" class="is-return">
+                    <td class="col-ck"><input type="checkbox" class="g-ck" onchange="handleGridCheck()"></td>
+                    <td class="col-no">4</td>
+                    <td class="col-date tnum">2026-08-12</td>
+                    <td class="col-supplier">佛山精工五金</td>
+                    <td class="col-code">683921-A</td>
+                    <td class="col-spec">120×80×25mm (退)</td>
+                    <td class="col-unit">件</td>
+                    <td class="col-qty tnum" style="color:#c5221f"><strong>-20</strong></td>
+                    <td class="col-price tnum">¥45.00</td>
+                    <td class="col-sub tnum" style="color:#c5221f">-¥900.00</td>
+                    <td class="col-addr">原路退回总厂</td>
+                    <td class="col-remark">表面划伤退货</td>
+                    <td class="col-stock">
+                      <button class="status-badge-btn danger">已退货</button>
+                    </td>
+                    <td class="col-pay">
+                      <button class="status-badge-btn success">已冲账</button>
+                    </td>
+                    <td class="col-acts">
+                      <button class="win-btn" title="删除" onclick="deleteGridRow(4)" style="display:inline-flex"><i class="ti ti-trash" style="font-size:12px; color:var(--color-body)"></i></button>
+                    </td>
+                  </tr>
+
+                  <!-- Row 5 -->
+                  <tr id="grow-5">
+                    <td class="col-ck"><input type="checkbox" class="g-ck" onchange="handleGridCheck()"></td>
+                    <td class="col-no">5</td>
+                    <td class="col-date tnum">2026-08-11</td>
+                    <td class="col-supplier">白云泰达包装</td>
+                    <td class="col-code">TD-BOX-50</td>
+                    <td class="col-spec">五层特硬瓦楞纸箱</td>
+                    <td class="col-unit">个</td>
+                    <td class="col-qty tnum"><strong>800</strong></td>
+                    <td class="col-price tnum">¥3.20</td>
+                    <td class="col-sub tnum">¥2,560.00</td>
+                    <td class="col-addr">白云区黄石东路2号仓</td>
+                    <td class="col-remark">印公司Logo</td>
+                    <td class="col-stock">
+                      <button class="status-badge-btn success" onclick="toggleStockStatus(this)">已入库</button>
+                    </td>
+                    <td class="col-pay">
+                      <button class="status-badge-btn success">已付款</button>
+                    </td>
+                    <td class="col-acts">
+                      <button class="win-btn" title="删除" onclick="deleteGridRow(5)" style="display:inline-flex"><i class="ti ti-trash" style="font-size:12px; color:var(--color-body)"></i></button>
+                    </td>
+                  </tr>
+
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Bottom Accounting Summary Footer -->
+            <footer class="datagrid-footer">
+              <div class="footer-metrics-strip">
+                <span>当前列表: <strong class="tnum" id="totalRows">5</strong> 笔</span>
+                <span class="footer-stat">采购总件数: <strong class="tnum">3,400</strong> 件</span>
+                <span class="footer-stat">进货总金额: <strong class="tnum" style="color:var(--color-ink)">¥29,910.00</strong></span>
+                <span class="footer-stat" style="color:#c5221f">待付未结: <strong class="tnum" style="color:#c5221f">¥19,000.00</strong></span>
+              </div>
+              
+              <div style="display:flex; align-items:center; gap:6px">
+                <span>共 142 条 · 20 条/页</span>
+                <button class="win-btn" style="width:20px; height:20px; border:1px solid var(--color-mute)"><i class="ti ti-chevron-left"></i></button>
+                <strong style="padding:0 4px">1</strong>
+                <button class="win-btn" style="width:20px; height:20px; border:1px solid var(--color-mute)" onclick="showToast('加载第 2 页')"><i class="ti ti-chevron-right"></i></button>
+              </div>
+            </footer>
+
+          </section>
+
+        </div>
+      </main>
+
+    </div>
+  </div>
+
+  <!-- Inline Quick-Pay Popover -->
+  <div class="popover-menu" id="quickPayPopover">
+    <div style="font-size:11px; font-weight:700; color:var(--color-ink); border-bottom:1px solid var(--color-mute); padding-bottom:4px">
+      💳 登记付款 · <span id="popSupplier">供货商</span>
+    </div>
+    <div style="display:flex; justify-content:space-between; font-size:11px">
+      <span>待付金额:</span>
+      <strong style="color:#c5221f" id="popAmount">¥0.00</strong>
+    </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px">
+      <button class="btn-tool" style="justify-content:center" onclick="confirmInlinePay('微信')"><i class="ti ti-brand-wechat"></i>微信</button>
+      <button class="btn-tool" style="justify-content:center" onclick="confirmInlinePay('支付宝')"><i class="ti ti-brand-alipay"></i>支付宝</button>
+      <button class="btn-tool" style="justify-content:center" onclick="confirmInlinePay('银行')"><i class="ti ti-credit-card"></i>银行转账</button>
+      <button class="btn-tool" style="justify-content:center" onclick="confirmInlinePay('现金')"><i class="ti ti-cash"></i>现金</button>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- ── 4. Script Logic ── -->
+  <script>
+    function showToast(msg) {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = 'toast';
+      toast.innerHTML = `<i class="ti ti-info-circle" style="color:var(--color-primary)"></i><span>${msg}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.transition = 'opacity 0.25s, transform 0.25s';
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 250);
+      }, 2200);
+    }
+
+    function calcVoucherSubtotal() {
+      const qty = parseFloat(document.getElementById('vQty').value) || 0;
+      const price = parseFloat(document.getElementById('vPrice').value) || 0;
+      const sub = (qty * price).toFixed(2);
+      document.getElementById('vSubtotal').value = `¥${Number(sub).toLocaleString('zh-CN', { minimumFractionDigits: 2 })}`;
+    }
+
+    function autoMatchGoods() {
+      const code = document.getElementById('vCode').value.trim();
+      const strip = document.getElementById('autofillStrip');
+      if (code.includes('683921')) {
+        strip.innerHTML = `
+          <div class="autofill-left-tags">
+            <span class="autofill-tag"><i class="ti ti-building-store" style="color:var(--color-primary)"></i>供货商: <strong>佛山精工五金制造厂 (核心)</strong></span>
+            <span class="autofill-tag"><i class="ti ti-ruler-measure"></i>规格: 120 × 80 × 25 mm</span>
+            <span class="autofill-tag"><i class="ti ti-package"></i>单位: 件</span>
+            <span class="autofill-tag" style="color:#137333"><i class="ti ti-trending-down"></i>历史底价: ¥45.00 (与上批持平)</span>
+          </div>
+          <span style="font-size:10px; color:var(--color-body-mid)">自动绑定应付款</span>
+        `;
+      } else if (code.includes('ZM')) {
+        strip.innerHTML = `
+          <div class="autofill-left-tags">
+            <span class="autofill-tag"><i class="ti ti-building-store" style="color:var(--color-primary)"></i>供货商: <strong>东莞市正茂电子科技</strong></span>
+            <span class="autofill-tag"><i class="ti ti-ruler-measure"></i>规格: Type-C 45W 氮化镓</span>
+            <span class="autofill-tag"><i class="ti ti-package"></i>单位: 套</span>
+            <span class="autofill-tag" style="color:#137333">历史采购价: ¥18.50</span>
+          </div>
+          <span style="font-size:10px; color:var(--color-body-mid)">自动绑定应付款</span>
+        `;
+      }
+    }
+
+    function commitVoucherRecord() {
+      const code = document.getElementById('vCode').value.trim();
+      const qty = document.getElementById('vQty').value.trim();
+      const price = parseFloat(document.getElementById('vPrice').value) || 0;
+      const addr = document.getElementById('vAddr').value.trim();
+      const remark = document.getElementById('vRemark').value.trim();
+
+      if (!code || !qty) {
+        showToast('请完整输入商品编号与进货数量');
+        return;
+      }
+      const sub = (parseFloat(qty) * price).toFixed(2);
+      const tbody = document.getElementById('erpGridBody');
+      const newId = tbody.querySelectorAll('tr').length + 1;
+
+      const tr = document.createElement('tr');
+      tr.id = `grow-${newId}`;
+      tr.innerHTML = `
+        <td class="col-ck"><input type="checkbox" class="g-ck" onchange="handleGridCheck()"></td>
+        <td class="col-no">${newId}</td>
+        <td class="col-date tnum">2026-08-14</td>
+        <td class="col-supplier">佛山精工五金</td>
+        <td class="col-code">${code}</td>
+        <td class="col-spec">120×80×25mm</td>
+        <td class="col-unit">件</td>
+        <td class="col-qty tnum"><strong>${qty}</strong></td>
+        <td class="col-price tnum">¥${price.toFixed(2)}</td>
+        <td class="col-sub tnum">¥${Number(sub).toLocaleString('zh-CN', { minimumFractionDigits: 2 })}</td>
+        <td class="col-addr">${addr || '默认主仓库'}</td>
+        <td class="col-remark">${remark || '—'}</td>
+        <td class="col-stock"><button class="status-badge-btn warning" onclick="toggleStockStatus(this)">未入库</button></td>
+        <td class="col-pay"><button class="status-badge-btn danger" onclick="openInlinePay('佛山精工五金', ${sub}, this)">未付款</button></td>
+        <td class="col-acts"><button class="win-btn" title="删除" onclick="deleteGridRow(${newId})" style="display:inline-flex"><i class="ti ti-trash" style="font-size:12px; color:var(--color-body)"></i></button></td>
+      `;
+      tbody.prepend(tr);
+      showToast(`进货单「${code}」保存成功！已自动更新应付款并插入表格第一行`);
+      document.getElementById('vCode').value = '';
+      document.getElementById('vCode').focus();
+    }
+
+    function resetVoucherForm() {
+      document.getElementById('vCode').value = '';
+      document.getElementById('vQty').value = '1';
+      document.getElementById('vPrice').value = '0.00';
+      document.getElementById('vRemark').value = '';
+      calcVoucherSubtotal();
+      showToast('录入表单已重置');
+      document.getElementById('vCode').focus();
+    }
+
+    function toggleStockStatus(btn) {
+      if (btn.classList.contains('warning')) {
+        btn.className = 'status-badge-btn success';
+        btn.textContent = '已入库';
+        showToast('已标记该批次入库');
+      } else {
+        btn.className = 'status-badge-btn warning';
+        btn.textContent = '未入库';
+        showToast('已标记该批次为未入库');
+      }
+    }
+
+    let activePayBtn = null;
+    function openInlinePay(supplier, amount, btn) {
+      activePayBtn = btn;
+      const popover = document.getElementById('quickPayPopover');
+      document.getElementById('popSupplier').textContent = supplier;
+      document.getElementById('popAmount').textContent = `¥${Number(amount).toFixed(2)}`;
+
+      const rect = btn.getBoundingClientRect();
+      popover.style.top = `${rect.bottom + window.scrollY + 4}px`;
+      popover.style.left = `${rect.left + window.scrollX - 60}px`;
+      popover.classList.add('open');
+    }
+
+    function confirmInlinePay(method) {
+      document.getElementById('quickPayPopover').classList.remove('open');
+      if (activePayBtn) {
+        activePayBtn.className = 'status-badge-btn success';
+        activePayBtn.textContent = '已付款';
+      }
+      showToast(`已通过【${method}】完成快速记账付款并销账！`);
+    }
+
+    function setTabFilter(btn, tabKey) {
+      document.querySelectorAll('.seg-tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+
+      const rows = document.querySelectorAll('#erpGridBody tr');
+      rows.forEach(tr => {
+        const stockBtn = tr.querySelector('.col-stock .status-badge-btn');
+        const payBtn = tr.querySelector('.col-pay .status-badge-btn');
+        const isReturn = tr.classList.contains('is-return');
+
+        if (tabKey === 'all') tr.style.display = '';
+        else if (tabKey === 'unstock') tr.style.display = stockBtn && stockBtn.textContent.includes('未入库') ? '' : 'none';
+        else if (tabKey === 'unpaid') tr.style.display = payBtn && payBtn.textContent.includes('未付款') ? '' : 'none';
+        else if (tabKey === 'return') tr.style.display = isReturn ? '' : 'none';
+        else if (tabKey === 'month') tr.style.display = '';
+      });
+      showToast(`已切换至「${btn.querySelector('span').textContent}」切片`);
+    }
+
+    function filterByTab(tabKey) {
+      const targetBtn = Array.from(document.querySelectorAll('.seg-tab-btn')).find(b => b.getAttribute('onclick')?.includes(tabKey));
+      if (targetBtn) setTabFilter(targetBtn, tabKey);
+    }
+
+    function filterGrid(kw) {
+      const q = kw.trim().toLowerCase();
+      document.querySelectorAll('#erpGridBody tr').forEach(tr => {
+        tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+      });
+    }
+
+    function handleGridCheck() {
+      const cks = document.querySelectorAll('.g-ck:checked');
+      document.querySelectorAll('#erpGridBody tr').forEach(tr => {
+        const ck = tr.querySelector('.g-ck');
+        if (ck && ck.checked) tr.classList.add('is-selected');
+        else tr.classList.remove('is-selected');
+      });
+    }
+
+    function toggleSelectAll(checked) {
+      document.querySelectorAll('.g-ck').forEach(ck => ck.checked = checked);
+      handleGridCheck();
+    }
+
+    function batchStockAction() {
+      const selected = document.querySelectorAll('.g-ck:checked');
+      if (selected.length === 0) {
+        showToast('请先勾选需要批量入库的单据行');
+        return;
+      }
+      selected.forEach(ck => {
+        const tr = ck.closest('tr');
+        const btn = tr.querySelector('.col-stock .status-badge-btn');
+        if (btn && btn.textContent === '未入库') {
+          btn.className = 'status-badge-btn success';
+          btn.textContent = '已入库';
+        }
+      });
+      showToast(`已成功批量入库 ${selected.length} 笔采购记录！`);
+    }
+
+    function batchPayAction() {
+      const selected = document.querySelectorAll('.g-ck:checked');
+      if (selected.length === 0) {
+        showToast('请先勾选需要合并结算付款的单据');
+        return;
+      }
+      showToast(`已为选中的 ${selected.length} 笔采购单生成合并对公/微信付款凭证！`);
+    }
+
+    function deleteGridRow(id) {
+      if (confirm(`确认删除第 #${id} 号进货记录？`)) {
+        const tr = document.getElementById(`grow-${id}`);
+        if (tr) tr.remove();
+        showToast('已删除进货记录');
+      }
+    }
+
+    window.addEventListener('click', (e) => {
+      if (!e.target.closest('#quickPayPopover') && !e.target.closest('.status-badge-btn')) {
+        document.getElementById('quickPayPopover').classList.remove('open');
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'F1') {
+        e.preventDefault();
+        commitVoucherRecord();
+      } else if (e.key === 'F2') {
+        e.preventDefault();
+        resetVoucherForm();
+      }
+    });
+  </script>
+</body>
+</html>
