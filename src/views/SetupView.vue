@@ -260,7 +260,7 @@ async function handleSetup() {
   height: 380px;
   top: -80px;
   left: -80px;
-  background: rgba(16, 185, 129, 0.25);
+  background: rgba(255, 117, 54, 0.25);
 }
 
 .sphere-2 {
@@ -268,7 +268,7 @@ async function handleSetup() {
   height: 420px;
   bottom: -100px;
   right: -100px;
-  background: rgba(59, 130, 246, 0.2);
+  background: rgba(255, 79, 0, 0.2);
 }
 
 .hero-content {
@@ -292,17 +292,17 @@ async function handleSetup() {
   width: fit-content;
 }
 
-.brand-icon-wrapper {
-  width: 30px;
-  height: 30px;
+.brand-icon {
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #10b981 0%, #047857 100%);
+  background: linear-gradient(135deg, #ff7536 0%, #ff4f00 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   color: #ffffff;
   font-size: 16px;
-  box-shadow: 0 0 12px rgba(16, 185, 129, 0.5);
+  box-shadow: 0 0 12px rgba(255, 79, 0, 0.5);
 }
 
 .brand-name {
@@ -323,7 +323,7 @@ async function handleSetup() {
 }
 
 .gradient-text {
-  background: linear-gradient(135deg, #34d399 0%, #60a5fa 100%);
+  background: linear-gradient(135deg, #ff9057 0%, #ff4f00 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -356,8 +356,8 @@ async function handleSetup() {
   width: 38px;
   height: 38px;
   border-radius: 10px;
-  background: rgba(16, 185, 129, 0.15);
-  color: #34d399;
+  background: rgba(255, 79, 0, 0.15);
+  color: #ff9057;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -473,9 +473,9 @@ async function handleSetup() {
 
 .input-inner input:focus {
   outline: none;
-  border-color: #10b981;
+  border-color: var(--color-primary, #ff4f00);
   background-color: #ffffff;
-  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.12);
+  box-shadow: 0 0 0 4px rgba(255, 79, 0, 0.12);
 }
 
 .error-banner {
@@ -500,7 +500,7 @@ async function handleSetup() {
   width: 100%;
   padding: 13px;
   margin-top: 6px;
-  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  background: linear-gradient(135deg, #ff7536 0%, #ff4f00 100%);
   color: #ffffff;
   border: none;
   border-radius: 9px;

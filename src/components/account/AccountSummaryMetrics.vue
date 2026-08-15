@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { formatMoney } from '../../utils/money'
 
 const props = defineProps<{
@@ -82,10 +82,10 @@ function formatNumber(value: number) {
   column-gap: 8px;
   min-height: 82px;
   padding: 12px 12px 12px 14px;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
+  border: 1px solid var(--color-mute, #d8d3c5);
+  border-radius: var(--radius-lg, 10px);
   background: #fff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  box-shadow: var(--shadow-card, 0 1px 2px rgba(32, 21, 21, .04));
   transition: transform .15s ease, box-shadow .15s ease;
   overflow: hidden;
 }
@@ -94,7 +94,7 @@ function formatNumber(value: number) {
 
 .metric-card:hover {
   transform: translateY(-1px);
-  box-shadow: 0 8px 18px rgba(15, 23, 42, .08);
+  box-shadow: 0 4px 12px rgba(32, 21, 21, .08);
 }
 
 .metric-top {
@@ -108,9 +108,9 @@ function formatNumber(value: number) {
 
 .metric-label-text {
   min-width: 0;
-  color: #64748b;
+  color: var(--color-body, #605d52);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
@@ -124,17 +124,18 @@ function formatNumber(value: number) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  background: #f8fafc;
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-canvas-soft, #f4efe9);
   font-size: 19px;
 }
 
 .metric-card strong {
   grid-area: value;
   min-width: 0;
-  color: #0f172a;
+  color: var(--color-ink, #201515);
   font-size: 20px;
-  font-weight: 900;
+  font-weight: 750;
+  font-family: var(--font-mono);
   line-height: 1.15;
   letter-spacing: 0;
   white-space: nowrap;
@@ -144,17 +145,17 @@ function formatNumber(value: number) {
 }
 
 .metric-income .metric-icon,
-.metric-income strong { color: #047857; }
+.metric-income strong { color: var(--status-success-solid, #16a34a); }
 .metric-expense .metric-icon,
-.metric-expense strong { color: #dc2626; }
+.metric-expense strong { color: var(--status-danger-solid, #dc2626); }
 .metric-balance .metric-icon,
-.metric-balance strong { color: #0369a1; }
-.metric-count .metric-icon { color: #999; }
+.metric-balance strong { color: var(--color-primary, #ff4f00); }
+.metric-count .metric-icon { color: var(--color-body-mid, #939084); }
 
 .metric-desc {
   grid-area: desc;
   margin: 0;
-  color: #94a3b8;
+  color: var(--color-body-mid, #939084);
   font-size: 10.5px;
   font-weight: 500;
   line-height: 1.2;
@@ -168,13 +169,15 @@ function formatNumber(value: number) {
 }
 
 .metric-desc-highlight {
-  font-weight: 800;
-  color: #0f172a;
+  font-weight: 700;
+  color: var(--color-ink, #201515);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
-.metric-desc-highlight--income { color: #047857; }
-.metric-desc-highlight--expense { color: #dc2626; }
-.metric-desc-highlight--balance { color: #0369a1; }
+.metric-desc-highlight--income { color: var(--status-success-solid, #16a34a); }
+.metric-desc-highlight--expense { color: var(--status-danger-solid, #dc2626); }
+.metric-desc-highlight--balance { color: var(--color-primary, #ff4f00); }
 
 @media (max-width: 1200px) {
   .summary-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }

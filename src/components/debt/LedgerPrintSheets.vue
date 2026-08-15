@@ -232,8 +232,7 @@ function txSubject(tx: DebtTransaction) {
   .print-summary-table th:nth-child(4) { width: 22mm; }
   .print-summary-table th:nth-child(5) { width: 28mm; }
   .print-summary-table th:nth-child(6) { width: 24mm; }
-  .print-summary-table th:nth-child(7) { width: 28mm; }
-  .num-col { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .num-col { text-align: right !important; white-space: nowrap; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
   .remark-col { color: #334155; }
   .print-type { display: inline-block; min-width: 11mm; padding: .7mm 1.5mm; border-radius: 999px; font-size: 8pt; font-weight: 800; text-align: center; }
   .print-type.debt { background: #fee2e2; color: #991b1b; }

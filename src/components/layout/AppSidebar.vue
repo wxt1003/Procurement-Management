@@ -362,7 +362,7 @@ onBeforeUnmount(() => {
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+  background: linear-gradient(135deg, #ff7536 0%, #ff4f00 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -371,7 +371,7 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   position: relative;
   box-shadow:
-    0 6px 16px rgba(37, 89, 189, 0.22),
+    0 4px 14px rgba(255, 79, 0, 0.28),
     inset 0 1px rgba(255, 255, 255, 0.3);
   transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
@@ -384,7 +384,7 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: -1px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #60a5fa, #3b82f6);
+  background: linear-gradient(135deg, #ffa071, #ff4f00);
   opacity: 0;
   z-index: -1;
   filter: blur(6px);
@@ -409,7 +409,7 @@ onBeforeUnmount(() => {
 }
 
 .logo-title-accent {
-  color: #2563eb;
+  color: var(--color-primary, #ff4f00);
   margin-left: 1px;
 }
 
@@ -457,9 +457,9 @@ onBeforeUnmount(() => {
 }
 
 .nav-item.active {
-  background: linear-gradient(90deg, rgba(37, 99, 235, 0.07) 0%, rgba(37, 99, 235, 0.01) 100%);
-  border-color: rgba(37, 99, 235, 0.12);
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.03);
+  background: linear-gradient(90deg, rgba(255, 79, 0, 0.08) 0%, rgba(255, 79, 0, 0.01) 100%);
+  border-color: rgba(255, 79, 0, 0.15);
+  box-shadow: 0 2px 8px rgba(255, 79, 0, 0.06);
 }
 
 .nav-item.active::before {
@@ -469,9 +469,9 @@ onBeforeUnmount(() => {
   top: 25%;
   bottom: 25%;
   width: 3.5px;
-  background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
+  background: linear-gradient(180deg, #ff7536 0%, #ff4f00 100%);
   border-radius: 0 4px 4px 0;
-  box-shadow: 0 0 10px rgba(59, 130, 246, 0.5);
+  box-shadow: 0 0 8px rgba(255, 79, 0, 0.5);
 }
 
 .nav-icon {
@@ -501,12 +501,12 @@ onBeforeUnmount(() => {
 }
 
 .nav-item.active .nav-icon {
-  background: rgba(37, 99, 235, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.05);
+  background: rgba(255, 79, 0, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 79, 0, 0.08);
 }
 
 .nav-item.active .nav-icon i {
-  color: #2563eb;
+  color: var(--color-primary, #ff4f00);
 }
 
 .nav-label {
@@ -522,7 +522,7 @@ onBeforeUnmount(() => {
 }
 
 .nav-item.active .nav-label {
-  color: #1e3a8a;
+  color: var(--color-primary, #ff4f00);
   font-weight: 700;
 }
 
@@ -537,16 +537,16 @@ onBeforeUnmount(() => {
 }
 
 .nav-group-head.nav-group-active .nav-label {
-  color: #1e3a8a;
+  color: var(--color-primary, #ff4f00);
   font-weight: 700;
 }
 
 .nav-group-head.nav-group-active .nav-icon {
-  background: rgba(37, 99, 235, 0.05);
+  background: rgba(255, 79, 0, 0.08);
 }
 
 .nav-group-head.nav-group-active .nav-icon i {
-  color: #2563eb;
+  color: var(--color-primary, #ff4f00);
 }
 
 .nav-caret {
@@ -606,7 +606,7 @@ onBeforeUnmount(() => {
   top: 0;
   bottom: 0;
   width: 1px;
-  background: linear-gradient(180deg, rgba(59, 130, 246, 0.2) 0%, rgba(59, 130, 246, 0.03) 100%);
+  background: linear-gradient(180deg, rgba(255, 79, 0, 0.3) 0%, rgba(255, 79, 0, 0.03) 100%);
 }
 
 .nav-child {
@@ -644,17 +644,17 @@ onBeforeUnmount(() => {
 }
 
 .nav-child.active {
-  background: linear-gradient(90deg, rgba(37, 99, 235, 0.05) 0%, rgba(37, 99, 235, 0.01) 100%);
-  border-color: rgba(37, 99, 235, 0.08);
+  background: linear-gradient(90deg, rgba(255, 79, 0, 0.08) 0%, rgba(255, 79, 0, 0.01) 100%);
+  border-color: rgba(255, 79, 0, 0.12);
 }
 
 .nav-child.active .nav-label {
-  color: #2563eb;
+  color: var(--color-primary, #ff4f00);
   font-weight: 700;
 }
 
 .nav-child.active .nav-icon i {
-  color: #2563eb;
+  color: var(--color-primary, #ff4f00);
 }
 
 .nav-child.active::before {
@@ -666,8 +666,8 @@ onBeforeUnmount(() => {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #2563eb;
-  box-shadow: 0 0 6px rgba(37, 99, 235, 0.6);
+  background: var(--color-primary, #ff4f00);
+  box-shadow: 0 0 6px rgba(255, 79, 0, 0.6);
   z-index: 2;
 }
 
@@ -686,8 +686,8 @@ onBeforeUnmount(() => {
 }
 
 .user-card.is-admin-card {
-  background: #eff6ff;
-  border-color: #bfdbfe;
+  background: var(--color-primary-soft, #fff3ec);
+  border-color: rgba(255, 79, 0, 0.2);
 }
 
 .user-avatar {
@@ -695,7 +695,7 @@ onBeforeUnmount(() => {
   height: 30px;
   border-radius: 50%;
   background: #ffffff;
-  color: #2563eb;
+  color: var(--color-primary, #ff4f00);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -886,7 +886,7 @@ onBeforeUnmount(() => {
 
 .sidebar-status-main i {
   font-size: 14px;
-  color: #3b82f6;
+  color: var(--color-primary, #ff4f00);
 }
 
 .sidebar-status.is-error .sidebar-status-main i {

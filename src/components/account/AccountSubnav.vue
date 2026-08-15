@@ -48,8 +48,8 @@ function select(value: AccountSubView) {
   border-bottom: 2px solid transparent;
   border-radius: 0;
   background: transparent;
-  color: #64748b;
-  font-family: 'PingFangSC-Medium', var(--font-sans);
+  color: var(--color-body, #605d52);
+  font-family: inherit;
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
@@ -57,14 +57,14 @@ function select(value: AccountSubView) {
 }
 
 .account-subnav button:hover:not(.active) {
-  background: rgba(255,255,255,.7);
-  color: #334155;
+  background: var(--color-canvas-soft, #f4efe9);
+  color: var(--color-ink, #201515);
 }
 
 .account-subnav button.active {
-  border-color: transparent transparent #004ac6;
-  background: rgba(0, 74, 198, .06);
-  color: #004ac6;
+  border-color: transparent transparent var(--color-primary, #ff4f00);
+  background: var(--color-primary-soft, #fff3ec);
+  color: var(--color-primary, #ff4f00);
   box-shadow: none;
 }
 

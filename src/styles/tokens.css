@@ -1,28 +1,40 @@
+/* Mandatory Modern Warm ERP Design System Base */
+@import '../../DESIGN/variables.css';
+
 :root {
-  --pm-color-primary: #2f68b2;
-  --pm-color-primary-hover: #24579a;
-  --pm-color-primary-active: #1f477d;
-  --pm-color-primary-soft: #eaf1fb;
-  --pm-color-heading: #0f172a;
-  --pm-color-body: #334155;
-  --pm-color-muted: #64748b;
-  --pm-color-subtle: #94a3b8;
-  --pm-color-border: #e2e8f0;
-  --pm-color-border-strong: #cbd5e1;
-  --pm-color-surface: #ffffff;
-  --pm-color-page: #f5f7fb;
-  --pm-color-surface-subtle: #f8fafc;
-  --pm-color-info: #0369a1;
-  --pm-color-warning: #b45309;
-  --pm-color-success: #047857;
-  --pm-color-danger: #dc2626;
-  --pm-radius-sm: 5px;
-  --pm-radius-md: 7px;
-  --pm-radius-lg: 10px;
-  --pm-shadow-sm: 0 1px 3px rgba(15, 23, 42, .06);
-  --pm-shadow-md: 0 7px 16px rgba(15, 23, 42, .08);
-  --pm-shadow-lg: 0 12px 28px rgba(15, 23, 42, .16);
+  /* Backward-compatible mappings from legacy --pm-color-* to Modern Warm ERP variables */
+  --pm-color-primary: var(--color-primary);
+  --pm-color-primary-hover: var(--color-primary-hover);
+  --pm-color-primary-active: var(--color-primary-active);
+  --pm-color-primary-soft: var(--color-primary-soft);
+  
+  --pm-color-heading: var(--color-ink);
+  --pm-color-body: var(--color-body);
+  --pm-color-muted: var(--color-body-mid);
+  --pm-color-subtle: var(--color-ink-faint);
+  
+  --pm-color-border: var(--color-mute);
+  --pm-color-border-strong: var(--color-border-strong);
+  
+  --pm-color-surface: var(--color-canvas-card);
+  --pm-color-page: var(--color-canvas);
+  --pm-color-surface-subtle: var(--color-canvas-soft);
+  
+  --pm-color-info: var(--status-info-solid);
+  --pm-color-warning: var(--status-warning-solid);
+  --pm-color-success: var(--status-success-solid);
+  --pm-color-danger: var(--status-danger-solid);
+  
+  --pm-radius-sm: var(--radius-sm);
+  --pm-radius-md: var(--radius-md);
+  --pm-radius-lg: var(--radius-lg);
+  
+  --pm-shadow-sm: var(--shadow-card);
+  --pm-shadow-md: var(--shadow-card-hover);
+  --pm-shadow-lg: var(--shadow-popover);
+  
   --pm-transition-fast: .15s ease;
   --pm-transition-card: box-shadow .18s ease, transform .18s ease, border-color .16s ease;
-  --pm-font-display: 'PingFangSC-Semibold', var(--font-sans);
+  --pm-font-display: 'PingFangSC-Semibold', 'PingFang SC', var(--font-sans);
 }
+

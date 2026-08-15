@@ -23,53 +23,53 @@ const BASE_PRESETS = {
   nora: Nora,
 } as const
 
-/* [VISUAL ONLY] Enhanced brand palette + component tokens */
+/* [VISUAL ONLY] Modern Warm ERP brand palette + component tokens */
 const SHARED_OVERRIDES = {
   semantic: {
     primary: {
-      50:  '#EEF4FC',
-      100: '#DCE9F8',
-      200: '#BDD5F0',
-      300: '#91B9E2',
-      400: '#5F91C9',
-      500: '#2F68B2',
-      600: '#24579A',
-      700: '#1F477D',
-      800: '#1D3D67',
-      900: '#1B3556',
-      950: '#10223B',
+      50:  '#FFF3EC',
+      100: '#FFE3D2',
+      200: '#FFC4A4',
+      300: '#FFA071',
+      400: '#FF7536',
+      500: '#FF4F00',
+      600: '#E04500',
+      700: '#C73D00',
+      800: '#A43300',
+      900: '#822900',
+      950: '#481400',
     },
     colorScheme: {
       light: {
         surface: {
           0:   '#ffffff',
-          50:  '#F8F9FC',
-          100: '#F1F3F8',
-          200: '#E4E8F0',
-          300: '#CBD5E1',
-          400: '#94A3B8',
-          500: '#64748B',
-          600: '#475569',
-          700: '#334155',
-          800: '#1E293B',
-          900: '#0F172A',
-          950: '#020617',
+          50:  '#F8F6F0',
+          100: '#F4EFE9',
+          200: '#EDE7DF',
+          300: '#D8D3C5',
+          400: '#B8B4A8',
+          500: '#939084',
+          600: '#605D52',
+          700: '#302B27',
+          800: '#261E1E',
+          900: '#201515',
+          950: '#140D0D',
         },
       },
     },
   },
   components: {
     datatable: {
-      headerCellBackground: '#F8F9FC',
-      headerCellBorderColor: '#E4E8F0',
-      rowBorderColor: '#F1F3F8',
-      headerCell: { padding: '6px 8px' },
-      bodyCell:   { padding: '4px 8px' },
+      headerCellBackground: '#F4EFE9',
+      headerCellBorderColor: '#D8D3C5',
+      rowBorderColor: '#EAE5D9',
+      headerCell: { padding: '8px 10px' },
+      bodyCell:   { padding: '6px 10px' },
     },
     button: {
       borderRadius: '6px',
-      paddingY: '4px',
-      paddingX: '10px',
+      paddingY: '5px',
+      paddingX: '12px',
       sm: { fontSize: '0.8rem', paddingX: '0.75rem', paddingY: '0.375rem' },
     },
     inputtext: {
@@ -79,7 +79,7 @@ const SHARED_OVERRIDES = {
     },
     card: {
       borderRadius: '10px',
-      shadow: '0 1px 3px rgba(15,23,42,0.08), 0 1px 2px rgba(15,23,42,0.06)',
+      shadow: '0 1px 3px rgba(32,21,21,0.06), 0 1px 2px rgba(32,21,21,0.04)',
     },
     dialog: {
       borderRadius: '12px',

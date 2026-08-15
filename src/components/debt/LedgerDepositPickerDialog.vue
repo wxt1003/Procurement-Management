@@ -143,16 +143,16 @@ function amountText(value: unknown) {
   max-height: calc(100vh - 32px);
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid #c3c6d8;
-  border-radius: 16px;
+  border: 1px solid var(--color-mute, #d8d3c5);
+  border-radius: var(--radius-lg, 16px);
   background: #fff;
-  box-shadow: 0 20px 60px rgba(25, 27, 36, 0.18);
+  box-shadow: var(--shadow-modal, 0 20px 60px rgba(32, 21, 21, 0.18));
 }
 
 :global(.deposit-picker-dialog .p-dialog-header) {
   flex: 0 0 auto;
   padding: 20px 24px 16px;
-  border-bottom: 1px solid #e0e2ec;
+  border-bottom: 1px solid var(--color-border-subtle, #eae5d9);
   background: #fff;
 }
 
@@ -162,7 +162,7 @@ function amountText(value: unknown) {
   min-height: 0;
   overflow: hidden;
   padding: 20px 24px;
-  background: #f8fafc;
+  background: var(--color-canvas, #f8f6f0);
 }
 
 :global(.deposit-picker-dialog .p-dialog-footer) {
@@ -171,8 +171,8 @@ function amountText(value: unknown) {
   align-items: center;
   justify-content: space-between;
   padding: 16px 24px;
-  border-top: 1px solid #e0e2ec;
-  background: #fff;
+  border-top: 1px solid var(--color-border-subtle, #eae5d9);
+  background: var(--color-canvas-soft, #f4efe9);
 }
 
 .deposit-picker-header {
@@ -187,9 +187,9 @@ function amountText(value: unknown) {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  border-radius: 12px;
-  background: #e6f4ea;
-  color: #0e8345;
+  border-radius: var(--radius-lg, 12px);
+  background: var(--status-success-bg, #f0fdf4);
+  color: var(--status-success-solid, #16a34a);
   font-size: 22px;
 }
 
@@ -200,9 +200,9 @@ function amountText(value: unknown) {
 }
 
 .deposit-picker-title {
-  color: #191b24;
+  color: var(--color-ink, #201515);
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 750;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -210,15 +210,15 @@ function amountText(value: unknown) {
 
 .deposit-picker-count-badge {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 750;
   padding: 2px 8px;
-  border-radius: 999px;
-  background: #e6f4ea;
-  color: #0e8345;
+  border-radius: var(--radius-pill, 9999px);
+  background: var(--status-success-bg, #f0fdf4);
+  color: var(--status-success-solid, #16a34a);
 }
 
 .deposit-picker-sub {
-  color: #737687;
+  color: var(--color-body-mid, #939084);
   font-size: 12.5px;
 }
 
@@ -242,7 +242,7 @@ function amountText(value: unknown) {
   position: absolute;
   left: 14px;
   z-index: 1;
-  color: #737687;
+  color: var(--color-body-mid, #939084);
   font-size: 16px;
   pointer-events: none;
 }
@@ -252,18 +252,18 @@ function amountText(value: unknown) {
   height: 42px;
   padding-left: 42px;
   padding-right: 14px;
-  border: 1px solid #c3c6d8;
-  border-radius: 10px;
+  border: 1px solid var(--color-mute, #d8d3c5);
+  border-radius: var(--radius-md, 10px);
   background: #fff;
-  color: #191b24;
+  color: var(--color-ink, #201515);
   font-size: 14px;
   font-weight: 500;
-  transition: border-color .15s, box-shadow .15s;
+  transition: all .15s;
 }
 
 .deposit-picker-search :deep(.p-inputtext:focus) {
-  border-color: #004ccd;
-  box-shadow: 0 0 0 3px rgba(0, 76, 205, .1);
+  border-color: var(--color-primary, #ff4f00);
+  box-shadow: 0 0 0 3px rgba(255, 79, 0, .12);
 }
 
 .pv-empty {
@@ -275,16 +275,16 @@ function amountText(value: unknown) {
   min-height: 0;
   gap: 8px;
   padding: 40px;
-  border: 1px dashed #c3c6d8;
-  border-radius: 12px;
+  border: 1px dashed var(--color-mute, #d8d3c5);
+  border-radius: var(--radius-lg, 12px);
   background: #fff;
-  color: #737687;
+  color: var(--color-body-mid, #939084);
   font-size: 13.5px;
   text-align: center;
 }
-.pv-empty i { font-size: 36px; color: #94a3b8; }
-.pv-empty p { margin: 0; font-weight: 600; color: #424656; }
-.pv-empty small { color: #737687; }
+.pv-empty i { font-size: 36px; color: var(--color-ink-faint, #b8b4a8); }
+.pv-empty p { margin: 0; font-weight: 700; color: var(--color-ink, #201515); }
+.pv-empty small { color: var(--color-body-mid, #939084); }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
@@ -298,8 +298,8 @@ function amountText(value: unknown) {
   padding-right: 4px;
 }
 .deposit-picker-list::-webkit-scrollbar { width: 5px; }
-.deposit-picker-list::-webkit-scrollbar-thumb { border-radius: 999px; background: #c3c6d8; }
-.deposit-picker-list::-webkit-scrollbar-thumb:hover { background: #737687; }
+.deposit-picker-list::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--color-mute, #d8d3c5); }
+.deposit-picker-list::-webkit-scrollbar-thumb:hover { background: var(--color-body-mid, #939084); }
 
 .deposit-picker-row {
   width: 100%;
@@ -308,8 +308,8 @@ function amountText(value: unknown) {
   gap: 12px;
   align-items: center;
   padding: 14px 16px;
-  border: 1.5px solid #e0e2ec;
-  border-radius: 12px;
+  border: 1.5px solid var(--color-mute, #d8d3c5);
+  border-radius: var(--radius-lg, 12px);
   background: #fff;
   color: inherit;
   font-family: inherit;
@@ -319,15 +319,15 @@ function amountText(value: unknown) {
 }
 
 .deposit-picker-row:hover {
-  border-color: #004ccd;
-  background: #fff;
-  box-shadow: 0 4px 14px rgba(0, 76, 205, 0.08);
+  border-color: var(--color-primary, #ff4f00);
+  background: var(--color-primary-soft, #fff3ec);
+  box-shadow: var(--shadow-card);
 }
 
 .deposit-picker-row.selected {
-  border-color: #0e8345;
-  background: #f0fdf4;
-  box-shadow: 0 4px 14px rgba(14, 131, 69, 0.12);
+  border-color: var(--status-success-solid, #16a34a);
+  background: var(--status-success-bg, #f0fdf4);
+  box-shadow: 0 4px 14px rgba(22, 163, 74, 0.15);
 }
 
 .deposit-picker-order {
@@ -338,12 +338,13 @@ function amountText(value: unknown) {
 }
 
 .deposit-order-no {
-  color: #004ccd;
+  color: var(--color-primary, #ff4f00);
   font-size: 13.5px;
-  font-weight: 700;
+  font-weight: 750;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -352,9 +353,9 @@ function amountText(value: unknown) {
   width: fit-content;
   align-items: center;
   padding: 1px 6px;
-  border-radius: 4px;
-  background: #e6f4ea;
-  color: #0e8345;
+  border-radius: var(--radius-sm, 4px);
+  background: var(--status-success-bg, #f0fdf4);
+  color: var(--status-success-solid, #16a34a);
   font-size: 11px;
   font-weight: 700;
 }
@@ -367,9 +368,9 @@ function amountText(value: unknown) {
 }
 
 .deposit-address {
-  color: #191b24;
+  color: var(--color-ink, #201515);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -379,33 +380,34 @@ function amountText(value: unknown) {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: #585f66;
+  color: var(--color-body, #605d52);
   font-size: 12.5px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.deposit-contact i { font-size: 14px; color: #737687; }
+.deposit-contact i { font-size: 14px; color: var(--color-body-mid, #939084); }
 
 .deposit-picker-meta {
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding-left: 14px;
-  border-left: 1px solid #e0e2ec;
+  border-left: 1px solid var(--color-border-subtle, #eae5d9);
   min-width: 0;
 }
 
 .deposit-method-pill {
-  color: #424656;
+  color: var(--color-body, #605d52);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .deposit-date {
-  color: #737687;
+  color: var(--color-body-mid, #939084);
   font-size: 12px;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -417,41 +419,42 @@ function amountText(value: unknown) {
 }
 
 .deposit-picker-amount {
-  color: #0e8345;
+  color: var(--status-success-solid, #16a34a);
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 750;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
 .deposit-select-indicator {
   font-size: 20px;
-  color: #c3c6d8;
+  color: var(--color-mute, #d8d3c5);
   display: flex;
   align-items: center;
   transition: color .15s ease;
 }
 
 .deposit-picker-row.selected .deposit-select-indicator {
-  color: #0e8345;
+  color: var(--status-success-solid, #16a34a);
 }
 
 .deposit-ft-left {
   font-size: 13px;
-  color: #585f66;
+  color: var(--color-body, #605d52);
 }
 
 .deposit-selected-info {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #0e8345;
-  font-weight: 500;
+  color: var(--status-success-solid, #16a34a);
+  font-weight: 600;
 }
 .deposit-selected-info i { font-size: 16px; }
-.deposit-selected-info strong { color: #191b24; }
+.deposit-selected-info strong { color: var(--color-ink, #201515); }
 
 .deposit-unselected-info {
-  color: #737687;
+  color: var(--color-body-mid, #939084);
 }
 
 .deposit-ft-actions {
@@ -463,16 +466,16 @@ function amountText(value: unknown) {
 .deposit-btn-cancel {
   background: transparent;
   border: none;
-  color: #585f66;
+  color: var(--color-body, #605d52);
   font-family: inherit;
   font-size: 14px;
   font-weight: 700;
   padding: 10px 20px;
   cursor: pointer;
-  border-radius: 8px;
-  transition: background .12s, color .12s;
+  border-radius: var(--radius-md, 8px);
+  transition: all .12s;
 }
-.deposit-btn-cancel:hover { background: #f2f3ff; color: #191b24; }
+.deposit-btn-cancel:hover { background: #fff; color: var(--color-ink, #201515); }
 
 .deposit-btn-apply {
   display: inline-flex;
@@ -480,24 +483,24 @@ function amountText(value: unknown) {
   gap: 6px;
   height: 40px;
   padding: 0 24px;
-  background: #0e8345;
+  background: var(--status-success-solid, #16a34a);
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-md, 8px);
   color: #fff;
   font-family: inherit;
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 2px 6px rgba(14, 131, 69, 0.22);
-  transition: background .15s, opacity .15s;
+  box-shadow: 0 2px 6px rgba(22, 163, 74, 0.22);
+  transition: all .15s;
 }
 
 .deposit-btn-apply:hover:not(:disabled) {
-  background: #097036;
+  background: #15803d;
 }
 
 .deposit-btn-apply:disabled {
-  background: #c3c6d8;
+  background: var(--color-mute, #d8d3c5);
   box-shadow: none;
   cursor: not-allowed;
   opacity: .7;

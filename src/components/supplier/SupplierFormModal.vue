@@ -175,9 +175,9 @@ function onUpdateVisible(v: boolean) {
     :dismissable-mask="true"
     :pt="{
       root: { class: 'entity-dialog' },
-      header: { style: 'padding: 16px 20px; border-bottom: 1px solid #e5e7eb;' },
-      content: { style: 'padding: 0; background: #f8fafc;' },
-      footer: { style: 'padding: 12px 20px; border-top: 1px solid #e5e7eb; background: #fff;' },
+      header: { style: 'padding: 16px 20px; border-bottom: 1px solid var(--color-mute, #d8d3c5); background: var(--color-canvas-soft, #f4efe9);' },
+      content: { style: 'padding: 0; background: var(--color-canvas, #f8f6f0);' },
+      footer: { style: 'padding: 12px 20px; border-top: 1px solid var(--color-mute, #d8d3c5); background: #fff;' },
     }"
   >
     <template #header>
@@ -248,45 +248,57 @@ function onUpdateVisible(v: boolean) {
         <div v-if="addingBrand" class="brand-add-row">
           <InputText v-model="newBrand" placeholder="输入品牌名称" size="small" class="brand-add-input" autofocus @keyup.enter="confirmAddBrand" />
           <Button label="添加" size="small" @click="confirmAddBrand" />
-          <Button icon="ti ti-x" text rounded size="small" severity="secondary" @click="addingBrand = false; newBrand = ''; brandErr = ''" />
+          <Button label="取消" size="small" severity="secondary" @click="addingBrand = false; newBrand = ''" />
         </div>
-        <Button v-else label="新增品牌" icon="ti ti-plus" size="small" outlined class="brand-add-button" @click="addingBrand = true" />
+        <Button v-else label="新增品牌" icon="ti ti-plus" size="small" severity="secondary" class="brand-add-button" @click="addingBrand = true" />
         <small v-if="brandErr" class="sf-err-msg">{{ brandErr }}</small>
       </section>
 
       <section class="entity-section">
         <header class="entity-section-hd">
-          <span class="entity-section-title">供应商类型</span>
-          <span v-if="form.type" class="entity-section-aside entity-section-aside-active">
-            <i class="ti ti-check"></i>已选择 {{ form.type }}
+          <span class="entity-section-title">供应商分类</span>
+          <span class="entity-section-aside" :class="{ 'entity-section-aside-active': Boolean(form.type) }">
+            <i class="ti ti-check" v-if="form.type"></i>
+            {{ form.type ? `已选：${form.type}` : '点击下方标签快速指定' }}
           </span>
         </header>
-        <InputText class="sf-full entity-readonly" v-model="form.type" readonly placeholder="请选择供应商类型" />
-        <div class="type-tags" role="radiogroup" aria-label="供应商类型">
+        <div class="type-tags">
           <button
-            v-for="type in localTypes"
-            :key="type"
+            v-for="t in localTypes"
+            :key="t"
             type="button"
-            role="radio"
-            :aria-checked="form.type === type"
-            :class="['type-tag', { active: form.type === type }]"
-            @click="selectType(type)"
+            class="type-tag"
+            :class="{ active: form.type === t }"
+            @click="selectType(t)"
           >
-            <i class="ti ti-check type-check" aria-hidden="true"></i>
-            <span>{{ type }}</span>
-            <span class="type-remove" title="删除" @click.stop="removeType(type)">
-              <i class="ti ti-x"></i>
-            </span>
+            <i class="ti ti-check type-check"></i>
+            {{ t }}
+            <span
+              class="type-remove"
+              title="删除类型"
+              @click.stop="removeType(t)"
+            ><i class="ti ti-x"></i></span>
           </button>
-          <button v-if="!addingType" type="button" class="type-tag type-add" @click="addingType = true">
-            <i class="ti ti-plus"></i>
-            新增类型
+          <button
+            v-if="!addingType"
+            type="button"
+            class="type-tag type-add"
+            @click="addingType = true"
+          >
+            <i class="ti ti-plus"></i> 新增类型
           </button>
         </div>
         <div v-if="addingType" class="type-add-row">
-          <InputText v-model="newType" placeholder="输入新类型" size="small" class="type-add-input" @keyup.enter="confirmAddType" />
-          <Button label="添加" size="small" @click="confirmAddType" />
-          <Button icon="ti ti-x" text rounded size="small" severity="secondary" @click="addingType = false; newType = ''; typeErr = ''" />
+          <InputText
+            v-model="newType"
+            placeholder="输入新分类名称"
+            size="small"
+            class="type-add-input"
+            autofocus
+            @keyup.enter="confirmAddType"
+          />
+          <Button label="确定" size="small" @click="confirmAddType" />
+          <Button label="取消" size="small" severity="secondary" @click="addingType = false; newType = ''; typeErr = ''" />
         </div>
         <small v-if="typeErr" class="sf-err-msg">{{ typeErr }}</small>
       </section>
@@ -294,8 +306,8 @@ function onUpdateVisible(v: boolean) {
 
     <template #footer>
       <div class="entity-footer">
-        <Button label="取消" severity="secondary" outlined @click="emit('close')" />
-        <Button label="保存供应商" icon="ti ti-device-floppy" @click="doSave" />
+        <Button label="取消" severity="secondary" @click="emit('close')" />
+        <Button :label="editing ? '保存修改' : '确认添加'" @click="doSave" />
       </div>
     </template>
   </Dialog>
@@ -307,18 +319,19 @@ function onUpdateVisible(v: boolean) {
   display: inline-flex; align-items: center; justify-content: center;
   width: 36px; height: 36px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #3b5998 0%, #2b5797 100%);
+  background: linear-gradient(135deg, #ff7536 0%, #ff4f00 100%);
   color: #fff; font-size: 20px;
   flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(255, 79, 0, .25);
 }
 .entity-dialog-hd-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.entity-dialog-hd-title { font-size: 15px; font-weight: 700; color: #0f172a; line-height: 1.2; }
-.entity-dialog-hd-sub { font-size: 12px; color: #6b7280; line-height: 1.2; }
+.entity-dialog-hd-title { font-size: 15px; font-weight: 750; color: var(--color-ink, #201515); line-height: 1.2; }
+.entity-dialog-hd-sub { font-size: 12px; color: var(--color-body-mid, #939084); line-height: 1.2; }
 .entity-body { display: flex; flex-direction: column; padding: 16px 20px; gap: 14px; }
 .entity-section {
   background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
+  border: 1px solid var(--color-mute, #d8d3c5);
+  border-radius: var(--radius-md, 8px);
   padding: 12px 14px;
   display: flex; flex-direction: column; gap: 10px;
 }
@@ -326,11 +339,11 @@ function onUpdateVisible(v: boolean) {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   font-size: 12px;
 }
-.entity-section-title { font-weight: 600; color: #334155; letter-spacing: .04em; }
-.entity-section-aside { font-size: 12px; color: #64748b; }
+.entity-section-title { font-weight: 700; color: var(--color-ink, #201515); letter-spacing: .04em; }
+.entity-section-aside { font-size: 12px; color: var(--color-body-mid, #939084); }
 .entity-section-aside-active {
   display: inline-flex; align-items: center; gap: 4px;
-  color: var(--p-primary-700, #2b5797); font-weight: 600;
+  color: var(--color-primary, #ff4f00); font-weight: 650;
 }
 .entity-section-aside-active i { font-size: 14px; }
 .sf-grid {
@@ -339,46 +352,46 @@ function onUpdateVisible(v: boolean) {
   gap: 12px 10px;
   align-items: start;
 }
-.sf-label  { font-size: 13px; color: #555; text-align: right; white-space: nowrap; padding-top: 10px; }
-.sf-req    { color: #d93025; }
+.sf-label  { font-size: 13px; color: var(--color-body, #605d52); text-align: right; white-space: nowrap; padding-top: 10px; }
+.sf-req    { color: var(--status-danger-solid, #dc2626); }
 .sf-full   { width: 100%; }
-.sf-err-msg{ display: block; margin-top: 2px; color: #d93025; font-size: 11px; }
-.entity-readonly { background: #f8fafc; }
+.sf-err-msg{ display: block; margin-top: 2px; color: var(--status-danger-solid, #dc2626); font-size: 11px; }
+.entity-readonly { background: var(--color-canvas-soft, #f4efe9); }
 .type-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .type-tag  {
   min-height: 30px; padding: 0 6px 0 10px;
-  border: 1px solid #cbd5e1; border-radius: 8px;
-  background: #fff; color: #334155;
+  border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-md, 6px);
+  background: #fff; color: var(--color-body, #605d52);
   font-size: 12px; font-family: inherit; cursor: pointer;
   display: inline-flex; align-items: center; gap: 6px;
   transition: border-color .12s, background-color .12s, color .12s, box-shadow .12s;
 }
-.type-tag:hover { background: #f8fafc; border-color: #94a3b8; }
+.type-tag:hover { background: var(--color-canvas-soft, #f4efe9); border-color: var(--color-primary, #ff4f00); }
 .type-tag.active {
-  background: color-mix(in srgb, var(--p-primary-500, #3b5998) 10%, #fff);
-  border-color: var(--p-primary-500, #3b5998);
-  color: var(--p-primary-700, #2b5797);
-  font-weight: 600;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--p-primary-500, #3b5998) 12%, transparent);
+  background: var(--color-primary-soft, #fff3ec);
+  border-color: var(--color-primary, #ff4f00);
+  color: var(--color-primary, #ff4f00);
+  font-weight: 700;
+  box-shadow: 0 0 0 2px rgba(255, 79, 0, .14);
 }
 .type-check { display: none; font-size: 14px; }
 .type-tag.active .type-check { display: inline-block; }
-.type-add { border-style: dashed; color: #0057c2; }
-.type-remove { width: 16px; height: 16px; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; color: #7a8190; }
-.type-remove:hover { background: #ffdad6; color: #ba1a1a; }
+.type-add { border-style: dashed; color: var(--color-primary, #ff4f00); }
+.type-remove { width: 16px; height: 16px; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; color: var(--color-body-mid, #939084); }
+.type-remove:hover { background: var(--status-danger-bg); color: var(--status-danger-text); }
 .type-remove i { font-size: 12px; }
 .type-add-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .type-add-input { flex: 1; min-width: 0; }
 .brand-list { display: flex; flex-direction: column; gap: 6px; }
-.brand-item { min-height: 34px; display: flex; align-items: center; gap: 6px; padding: 3px 5px 3px 10px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }
-.brand-item > span { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; overflow: hidden; color: #334155; font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.brand-item > span i { color: #5f7fae; font-size: 13px; }
+.brand-item { min-height: 34px; display: flex; align-items: center; gap: 6px; padding: 3px 5px 3px 10px; border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-md, 6px); background: #fff; }
+.brand-item > span { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; overflow: hidden; color: var(--color-ink, #201515); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.brand-item > span i { color: var(--color-primary, #ff4f00); font-size: 13px; }
 .brand-actions { display: flex; align-items: center; margin-left: auto; opacity: .7; }
 .brand-item:hover .brand-actions { opacity: 1; }
 .brand-actions :deep(.p-button),.brand-item > :deep(.p-button) { width: 27px; height: 27px; }
 .brand-edit-input,.brand-add-input { flex: 1; min-width: 0; }
 .brand-add-row { display: flex; align-items: center; gap: 6px; }
 .brand-add-button { align-self: flex-start; height: 30px; font-size: 11px; }
-.brand-empty { margin: 0; color: #94a3b8; font-size: 11px; line-height: 1.5; }
+.brand-empty { margin: 0; color: var(--color-body-mid, #939084); font-size: 11px; line-height: 1.5; }
 .entity-footer { display: flex; justify-content: flex-end; gap: 8px; width: 100%; }
 </style>

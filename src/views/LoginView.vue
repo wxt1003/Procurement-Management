@@ -294,17 +294,17 @@ async function handleLogin() {
   width: fit-content;
 }
 
-.brand-icon-wrapper {
-  width: 30px;
-  height: 30px;
+.brand-icon {
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+  background: linear-gradient(135deg, #ff7536 0%, #ff4f00 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   color: #ffffff;
   font-size: 16px;
-  box-shadow: 0 0 12px rgba(59, 130, 246, 0.5);
+  box-shadow: 0 0 12px rgba(255, 79, 0, 0.5);
 }
 
 .brand-name {
@@ -325,7 +325,7 @@ async function handleLogin() {
 }
 
 .gradient-text {
-  background: linear-gradient(135deg, #60a5fa 0%, #818cf8 100%);
+  background: linear-gradient(135deg, #ff9057 0%, #ff4f00 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -364,8 +364,8 @@ async function handleLogin() {
   width: 38px;
   height: 38px;
   border-radius: 10px;
-  background: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
+  background: rgba(255, 79, 0, 0.15);
+  color: #ff9057;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -439,7 +439,7 @@ async function handleLogin() {
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: #2563eb;
+  background: var(--color-primary, #ff4f00);
   color: #fff;
   align-items: center;
   justify-content: center;
@@ -505,13 +505,13 @@ async function handleLogin() {
 
 .input-inner input:focus {
   outline: none;
-  border-color: #2563eb;
+  border-color: var(--color-primary, #ff4f00);
   background-color: #ffffff;
-  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
+  box-shadow: 0 0 0 4px rgba(255, 79, 0, 0.12);
 }
 
 .input-group.has-focus .input-icon {
-  color: #2563eb;
+  color: var(--color-primary, #ff4f00);
 }
 
 .password-toggle {
@@ -553,7 +553,7 @@ async function handleLogin() {
 .remember-checkbox {
   width: 15px;
   height: 15px;
-  accent-color: #2563eb;
+  accent-color: var(--color-primary, #ff4f00);
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -581,7 +581,7 @@ async function handleLogin() {
   width: 100%;
   padding: 14px;
   margin-top: 4px;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  background: linear-gradient(135deg, #ff7536 0%, #ff4f00 100%);
   color: #ffffff;
   border: none;
   border-radius: 10px;
@@ -593,14 +593,14 @@ async function handleLogin() {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+  box-shadow: 0 4px 14px rgba(255, 79, 0, 0.3);
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .submit-button:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.4);
-  background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+  box-shadow: 0 6px 20px rgba(255, 79, 0, 0.4);
+  background: linear-gradient(135deg, #ff8952 0%, #ff4f00 100%);
 }
 
 .submit-button:active:not(:disabled) {

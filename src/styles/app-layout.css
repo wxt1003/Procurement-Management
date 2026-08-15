@@ -1,10 +1,10 @@
-/* [VISUAL ONLY] Business layout — PrimeVue does not manage these structures */
+/* [VISUAL ONLY] Modern Warm ERP Layout system */
 
 /* ── Sidebar ── */
 .sidebar {
   width: 220px;
-  background: linear-gradient(180deg, #0F172A 0%, #1E293B 100%);
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  background: linear-gradient(180deg, #201515 0%, #2a2220 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -14,8 +14,8 @@
 
 /* ── Navigation active state ── */
 .nav-item.active {
-  background: rgba(79, 99, 210, 0.18);
-  color: #fff;
+  background: rgba(255, 79, 0, 0.16);
+  color: #ffffff;
   font-weight: 600;
 }
 
@@ -27,20 +27,20 @@
   transform: translateY(-50%);
   width: 3px;
   height: 18px;
-  background: #818CF8;
+  background: var(--color-primary, #ff4f00);
   border-radius: 0 3px 3px 0;
 }
 
 .nav-item:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
 }
 
 /* ── Top bar ── */
 .win-bar {
   height: 56px;
-  background: #ffffff;
-  border-bottom: 1px solid #E4E8F0;
+  background: var(--color-canvas-card, #ffffff);
+  border-bottom: 1px solid var(--color-mute, #d8d3c5);
   display: flex;
   align-items: center;
   padding: 0 20px;
@@ -55,5 +55,6 @@
   flex-direction: column;
   overflow: hidden;
   min-width: 0;
-  background: var(--pm-color-page);
+  background: var(--color-canvas, #f8f6f0);
 }
+

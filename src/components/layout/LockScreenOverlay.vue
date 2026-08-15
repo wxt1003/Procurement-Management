@@ -368,13 +368,13 @@ async function handleLogout() {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  background: linear-gradient(135deg, #ff7536 0%, #ff4f00 100%);
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 22px;
-  box-shadow: 0 0 24px rgba(37, 99, 235, 0.6);
+  box-shadow: 0 0 24px rgba(255, 79, 0, 0.6);
   border: 2px solid rgba(255, 255, 255, 0.25);
   animation: badgePulse 3s ease-in-out infinite alternate;
 }
@@ -397,10 +397,10 @@ async function handleLogout() {
   align-items: center;
   justify-content: center;
   padding: 3px;
-  background: linear-gradient(135deg, #3b82f6, #8b5cf6, #06b6d4, #3b82f6);
+  background: linear-gradient(135deg, #ff7536, #f59e0b, #ff4f00, #ff7536);
   background-size: 300% 300%;
   animation: haloRotate 6s linear infinite;
-  box-shadow: 0 0 20px rgba(59, 130, 246, 0.35);
+  box-shadow: 0 0 20px rgba(255, 79, 0, 0.35);
   margin-bottom: 4px;
 }
 
@@ -409,7 +409,7 @@ async function handleLogout() {
   height: 100%;
   border-radius: 50%;
   background: #0f172a;
-  color: #60a5fa;
+  color: #ff9057;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -487,14 +487,14 @@ async function handleLogout() {
 
 .password-input:focus {
   outline: none;
-  border-color: #3b82f6;
+  border-color: #ff4f00;
   background: rgba(255, 255, 255, 0.09);
-  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.25);
+  box-shadow: 0 0 0 4px rgba(255, 79, 0, 0.25);
 }
 
 .password-input:focus + .input-icon,
 .input-inner:focus-within .input-icon {
-  color: #3b82f6;
+  color: #ff4f00;
 }
 
 .error-banner {
@@ -513,7 +513,7 @@ async function handleLogout() {
 .unlock-btn {
   width: 100%;
   padding: 13px;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  background: linear-gradient(135deg, #ff7536 0%, #ff4f00 100%);
   color: #ffffff;
   border: none;
   border-radius: 12px;
@@ -524,14 +524,14 @@ async function handleLogout() {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  box-shadow: 0 4px 18px rgba(37, 99, 235, 0.45);
+  box-shadow: 0 4px 18px rgba(255, 79, 0, 0.45);
   transition: all 0.2s ease;
 }
 
 .unlock-btn:hover:not(:disabled) {
   transform: translateY(-1px);
-  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-  box-shadow: 0 6px 24px rgba(59, 130, 246, 0.55);
+  background: linear-gradient(135deg, #ff8952 0%, #ff4f00 100%);
+  box-shadow: 0 6px 24px rgba(255, 79, 0, 0.55);
 }
 
 .unlock-btn:active:not(:disabled) {

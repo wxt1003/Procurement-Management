@@ -24,7 +24,7 @@ const emit = defineEmits<{ close: [] }>()
 </template>
 
 <style scoped>
-.pm-entity-dialog :deep(.p-dialog-header) { padding: 14px 16px; border-bottom: 1px solid var(--pm-color-border); }
-.pm-entity-dialog :deep(.p-dialog-title) { color: var(--pm-color-heading); font-size: 14px; font-weight: 750; }
-.pm-entity-dialog :deep(.p-dialog-content) { padding: 16px; color: var(--pm-color-body); }
+.pm-entity-dialog :deep(.p-dialog-header) { padding: 14px 18px; border-bottom: 1px solid var(--color-mute, #d8d3c5); background: var(--color-canvas-soft, #f4efe9); }
+.pm-entity-dialog :deep(.p-dialog-title) { color: var(--color-ink, #201515); font-size: 14.5px; font-weight: 700; }
+.pm-entity-dialog :deep(.p-dialog-content) { padding: 18px; color: var(--color-body, #605d52); background: #ffffff; }
 </style>

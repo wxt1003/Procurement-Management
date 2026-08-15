@@ -16,17 +16,23 @@
   font-display: swap;
 }
 
+/* [VISUAL ONLY] Modern Warm ERP Typography system */
+
 :root {
-  --font-sans: 'PingFangSC-Medium', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  --font-sans: 'PingFang SC', 'PingFangSC-Medium', 'PingFangSC-Semibold', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  --font-primary: var(--font-sans);
+  --font-mono: 'JetBrains Mono', Consolas, ui-monospace, Menlo, Monaco, monospace;
 }
 
 body {
   font-family: var(--font-sans);
   font-size: 13px;
-  line-height: 1.6;
+  color: var(--color-ink);
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  font-feature-settings: 'tnum' 1, 'kern' 1;
 }
 
 button,
@@ -35,4 +41,5 @@ select,
 textarea {
   font-family: inherit;
 }
+
 

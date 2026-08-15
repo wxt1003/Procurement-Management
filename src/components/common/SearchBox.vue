@@ -47,6 +47,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .pm-search-box { position: relative; display: inline-flex; align-items: center; flex: 1; max-width: 430px; }
-.pm-search-box i { position: absolute; z-index: 1; left: 10px; color: var(--pm-color-subtle); font-size: 15px; pointer-events: none; }
-.pm-search-box :deep(.p-inputtext) { width: 100%; height: 34px; padding-left: 32px; border-color: var(--pm-color-border); border-radius: var(--pm-radius-md); font-size: 11px; }
+.pm-search-box i { position: absolute; z-index: 1; left: 10px; color: var(--color-body-mid, #939084); font-size: 15px; pointer-events: none; }
+.pm-search-box :deep(.p-inputtext) { width: 100%; height: 34px; padding-left: 32px; border-color: var(--color-mute, #d8d3c5); border-radius: var(--radius-md, 6px); font-size: 11.5px; }
+.pm-search-box :deep(.p-inputtext:focus) { border-color: var(--color-primary, #ff4f00); box-shadow: 0 0 0 2px rgba(255, 79, 0, .15); }
 </style>

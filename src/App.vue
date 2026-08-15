@@ -88,33 +88,34 @@ function toastIconClass(severity?: string) {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 7px 11px;
-  border: 1px solid #dbe5f2;
-  border-radius: 999px;
-  color: #4b6382;
-  background: rgba(255, 255, 255, .94);
-  box-shadow: 0 6px 20px rgba(28, 48, 76, .12);
+  padding: 7px 12px;
+  border: 1px solid var(--color-mute, #d8d3c5);
+  border-radius: var(--radius-pill, 9999px);
+  color: var(--color-body, #605d52);
+  background: rgba(255, 255, 255, .96);
+  box-shadow: var(--shadow-card, 0 1px 3px rgba(32, 21, 21, .06));
   font-size: 11px;
+  font-weight: 500;
   pointer-events: none;
 }
-.data-sync-status i { animation: data-sync-spin .9s linear infinite; }
-.data-sync-status--offline { color: #9a6700; border-color: #f1d99b; background: #fffaf0; }
-.data-sync-status--offline i { animation: none; }
+.data-sync-status i { animation: data-sync-spin .9s linear infinite; color: var(--color-primary, #ff4f00); }
+.data-sync-status--offline { color: var(--status-warning-text, #b06000); border-color: var(--status-warning-border, #f9e2af); background: var(--status-warning-bg, #fef8eb); }
+.data-sync-status--offline i { animation: none; color: var(--status-warning-solid, #d97706); }
 @keyframes data-sync-spin { to { transform: rotate(360deg); } }
 .app-toast {
-  --toast-accent: #2563eb;
+  --toast-accent: var(--color-primary, #ff4f00);
   position: relative;
   width: min(420px, calc(100vw - 32px));
   overflow: hidden;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, .96);
-  box-shadow: 0 12px 28px rgba(15, 23, 42, .16);
+  border: 1px solid var(--color-mute, #d8d3c5);
+  border-radius: var(--radius-lg, 10px);
+  background: rgba(255, 255, 255, .98);
+  box-shadow: var(--shadow-popover, 0 12px 28px rgba(32, 21, 21, .14));
 }
 
-.app-toast-success { --toast-accent: #047857; }
-.app-toast-warn { --toast-accent: #b45309; }
-.app-toast-error { --toast-accent: #dc2626; }
+.app-toast-success { --toast-accent: var(--status-success-solid, #16a34a); }
+.app-toast-warn { --toast-accent: var(--status-warning-solid, #d97706); }
+.app-toast-error { --toast-accent: var(--status-danger-solid, #dc2626); }
 
 .app-toast-content {
   display: flex;
@@ -137,13 +138,13 @@ function toastIconClass(severity?: string) {
 .app-toast-summary {
   font-size: 13px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--color-ink, #201515);
 }
 
 .app-toast-detail {
   margin-top: 3px;
   font-size: 12px;
-  color: #475569;
+  color: var(--color-body, #605d52);
   line-height: 1.45;
 }
 
@@ -151,14 +152,14 @@ function toastIconClass(severity?: string) {
   padding: 4px;
   border: none;
   background: transparent;
-  color: #94a3b8;
+  color: var(--color-body-mid, #939084);
   cursor: pointer;
   border-radius: 4px;
   transition: color 0.15s ease;
 }
 
 .app-toast-close:hover {
-  color: #334155;
+  color: var(--color-ink, #201515);
 }
 
 .app-toast-progress {

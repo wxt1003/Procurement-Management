@@ -42,15 +42,15 @@ const {
 
 <style scoped>
 /* ═══════════════════════════════════════════════════════════════
-   Nordic Crisp Design Language — LedgerWorkspace
+   Modern Warm ERP Theme — LedgerWorkspace
    ═══════════════════════════════════════════════════════════════ */
 
 /* Workspace container */
 .ledger-workspace {
-  --ledger-primary: var(--pm-color-primary);
-  --ledger-debt: #e11d48;
-  --ledger-credit: var(--pm-color-primary);
-  --ledger-success: #047857;
+  --ledger-primary: var(--color-primary, #ff4f00);
+  --ledger-debt: var(--status-danger-solid, #dc2626);
+  --ledger-credit: var(--color-primary, #ff4f00);
+  --ledger-success: var(--status-success-solid, #16a34a);
   flex: 1;
   min-height: 0;
   display: flex;
@@ -59,9 +59,9 @@ const {
   padding: 16px;
   overflow: hidden;
   position: relative;
-  background: #fff;
-  color: #1e293b;
-  font-family: var(--font-sans);
+  background: var(--color-canvas, #f8f6f0);
+  color: var(--color-ink, #201515);
+  font-family: inherit;
 }
 
 .ledger-workspace :deep(.kpi-item) {

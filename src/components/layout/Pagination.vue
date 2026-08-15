@@ -65,12 +65,13 @@ function onSizeChange(e: Event) {
 </template>
 
 <style scoped>
-.pg-bar { display: flex; align-items: center; gap: 3px; padding: 4px 10px; background: #f5f7fa; border-top: 1px solid #d0d8e4; flex-shrink: 0; }
-.pg-info { font-size: 11px; color: #666; margin-right: 6px; white-space: nowrap; }
-.pg-btn { min-width: 26px; height: 24px; padding: 0 5px; border: 1px solid #c0c8d2; border-radius: 2px; background: #fff; font-size: 12px; font-family: inherit; color: #333; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-.pg-btn:hover:not(:disabled) { background: #dce6f5; border-color: #3b5998; color: #3b5998; }
-.pg-btn:disabled { color: #bbb; cursor: default; background: #f5f5f5; }
-.pg-btn.active { background: #3b5998; color: #fff; border-color: #2d4373; font-weight: 600; }
+.pg-bar { display: flex; align-items: center; gap: 4px; padding: 6px 12px; background: var(--color-canvas-soft, #f4efe9); border-top: 1px solid var(--color-mute, #d8d3c5); flex-shrink: 0; }
+.pg-info { font-size: 11.5px; color: var(--color-body-mid, #939084); margin-right: 6px; white-space: nowrap; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.pg-btn { min-width: 26px; height: 26px; padding: 0 6px; border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-md, 6px); background: #fff; font-size: 12px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--color-body, #605d52); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all .14s ease; }
+.pg-btn:hover:not(:disabled) { background: var(--color-primary-soft, #fff3ec); border-color: var(--color-primary, #ff4f00); color: var(--color-primary, #ff4f00); }
+.pg-btn:disabled { color: var(--color-ink-faint, #b8b4a8); cursor: default; background: var(--color-canvas-inset, #ede7df); border-color: var(--color-border-subtle, #eae5d9); }
+.pg-btn.active { background: var(--color-primary, #ff4f00); color: #fff; border-color: var(--color-primary-hover, #e04500); font-weight: 700; }
 .pg-btn.ellipsis { border-color: transparent; background: transparent; cursor: default; }
-.pg-size { height: 24px; margin-left: 8px; border: 1px solid #c0c8d2; border-radius: 2px; font-size: 11px; font-family: inherit; padding: 0 4px; background: #fff; cursor: pointer; }
+.pg-size { height: 26px; margin-left: 8px; border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-md, 6px); font-size: 11.5px; font-family: inherit; padding: 0 6px; background: #fff; color: var(--color-body, #605d52); cursor: pointer; }
+.pg-size:focus { border-color: var(--color-primary, #ff4f00); outline: none; }
 </style>

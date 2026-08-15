@@ -156,7 +156,7 @@ const collapsed = ref(false)
   gap: 4px;
   font-size: 12px;
   font-weight: 600;
-  color: #64748b;
+  color: var(--color-body-mid, #939084);
 }
 
 /* Body */
@@ -167,7 +167,7 @@ const collapsed = ref(false)
   max-height: 340px;
   padding: 12px;
   overflow-y: auto;
-  background: #f8fafc;
+  background: var(--color-canvas-soft, #f4efe9);
 }
 
 .payment-reminder-loading {
@@ -175,7 +175,7 @@ const collapsed = ref(false)
   align-items: center;
   gap: 8px;
   padding: 12px 8px;
-  color: #64748b;
+  color: var(--color-body-mid, #939084);
   font-size: 13px;
   font-weight: 500;
 }
@@ -185,15 +185,15 @@ const collapsed = ref(false)
   display: flex;
   flex-direction: column;
   padding: 12px 14px;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
+  border: 1px solid var(--color-mute, #d8d3c5);
+  border-radius: var(--radius-lg, 10px);
   background: #ffffff;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+  box-shadow: var(--shadow-card);
   transition: all .2s ease;
 }
 .payment-reminder-item:hover {
-  border-color: #93c5fd;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.08);
+  border-color: var(--color-primary, #ff4f00);
+  box-shadow: var(--shadow-card);
 }
 
 .payment-reminder-main {
@@ -208,14 +208,14 @@ const collapsed = ref(false)
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #0f172a;
+  color: var(--color-ink, #201515);
   font-size: 13.5px;
   font-weight: 750;
 }
 
 .payment-reminder-address i {
   font-size: 15px;
-  color: var(--pm-color-primary, #2f68b2);
+  color: var(--color-primary, #ff4f00);
   flex-shrink: 0;
 }
 
@@ -238,15 +238,15 @@ const collapsed = ref(false)
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  border-radius: 6px;
-  background: #f1f5f9;
-  color: #475569;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--color-canvas-soft, #f4efe9);
+  color: var(--color-body, #605d52);
   font-size: 11.5px;
   font-weight: 600;
 }
 .meta-tag i {
   font-size: 12.5px;
-  color: #64748b;
+  color: var(--color-body-mid, #939084);
 }
 
 /* Message Banner */
@@ -255,10 +255,10 @@ const collapsed = ref(false)
   align-items: flex-start;
   gap: 6px;
   padding: 6px 10px;
-  border-radius: 8px;
-  background: #eff6ff;
-  border: 1px solid #dbeafe;
-  color: #1e40af;
+  border-radius: var(--radius-md, 8px);
+  background: var(--status-info-bg, #eff6ff);
+  border: 1px solid var(--status-info-border, #bfdbfe);
+  color: var(--status-info-text, #1e40af);
   font-size: 11.5px;
   line-height: 1.45;
 }
@@ -266,7 +266,7 @@ const collapsed = ref(false)
 .payment-reminder-message i {
   margin-top: 2px;
   font-size: 13.5px;
-  color: #2563eb;
+  color: var(--status-info-solid, #2563eb);
   flex-shrink: 0;
 }
 
@@ -278,7 +278,7 @@ const collapsed = ref(false)
   gap: 12px;
   margin-top: 4px;
   padding-top: 8px;
-  border-top: 1px solid #f1f5f9;
+  border-top: 1px solid var(--color-border-subtle, #eae5d9);
 }
 
 .payment-reminder-amount-wrap {
@@ -289,14 +289,14 @@ const collapsed = ref(false)
 .amount-lbl {
   font-size: 10.5px;
   font-weight: 600;
-  color: #64748b;
+  color: var(--color-body-mid, #939084);
 }
 
 .amount-val {
-  font-family: 'PingFangSC-Semibold', var(--font-sans);
-  color: #0f172a;
+  font-family: var(--font-mono);
+  color: var(--color-ink, #201515);
   font-size: 16px;
-  font-weight: 800;
+  font-weight: 750;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
@@ -306,43 +306,43 @@ const collapsed = ref(false)
   padding: 0 14px;
   font-size: 12px;
   font-weight: 700;
-  border-radius: 7px;
+  border-radius: var(--radius-md, 7px);
   flex-shrink: 0;
 }
 
 .payment-reminder-disabled {
   font-size: 11.5px;
   font-weight: 600;
-  color: #94a3b8;
+  color: var(--color-body-mid, #939084);
   padding: 4px 8px;
-  background: #f1f5f9;
-  border-radius: 6px;
+  background: var(--color-canvas-soft, #f4efe9);
+  border-radius: var(--radius-sm, 6px);
 }
 
 /* Delete Action Card Overrides */
 .payment-reminder-item--delete {
-  border-color: #fecaca;
+  border-color: var(--status-danger-border, #fecaca);
   background: #ffffff;
 }
 .payment-reminder-item--delete:hover {
-  border-color: #fca5a5;
+  border-color: var(--status-danger-solid, #dc2626);
   box-shadow: 0 4px 14px rgba(220, 38, 38, 0.08);
 }
 .payment-reminder-item--delete .payment-reminder-address {
-  color: #991b1b;
+  color: var(--status-danger-solid, #dc2626);
 }
 .payment-reminder-item--delete .payment-reminder-address i {
-  color: #dc2626;
+  color: var(--status-danger-solid, #dc2626);
 }
 .payment-reminder-item--delete .payment-reminder-message {
-  background: #fef2f2;
-  border-color: #fee2e2;
-  color: #991b1b;
+  background: var(--status-danger-bg, #fef2f2);
+  border-color: var(--status-danger-border, #fecaca);
+  color: var(--status-danger-solid, #dc2626);
 }
 .payment-reminder-item--delete .payment-reminder-message i {
-  color: #dc2626;
+  color: var(--status-danger-solid, #dc2626);
 }
 .payment-reminder-item--delete .amount-val {
-  color: #dc2626;
+  color: var(--status-danger-solid, #dc2626);
 }
 </style>
