@@ -45,7 +45,7 @@ function createWindow() {
     },
   })
 
-  win.maximize()
+  win.center()
   win.show()
 
   if (VITE_DEV_SERVER_URL) {

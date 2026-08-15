@@ -1,6 +1,6 @@
 {
   "integration": "speckit",
-  "version": "0.16.3",
+  "version": "0.16.4",
   "installed_at": "2026-08-14T09:31:29.507627+00:00",
   "files": {
     ".specify/scripts/powershell/check-prerequisites.ps1": "8ec49120793a89793b6a4abf182a7f88f06fda53c3eb6eadfa788a0afe4d7bcb",

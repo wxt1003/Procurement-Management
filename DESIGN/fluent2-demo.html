@@ -1,0 +1,1382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Microsoft Fluent 2 ERP DataGrid Demo — AIO DataCenter</title>
+  
+  <!-- Local Webfonts from fonts/ directory -->
+  <!-- Fluent System Icons & Tabler Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.0.0/dist/tabler-icons.min.css">
+
+  <!-- React 18 & Babel Standalone for direct browser rendering -->
+  <script src="https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js" crossorigin></script>
+  <script src="https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.23.9/babel.min.js"></script>
+
+  <style>
+    /* ─── Mandatory Local Webfonts (from root fonts/ directory) ─── */
+    @font-face {
+      font-family: 'PingFang SC';
+      src: url('../fonts/PingFangSC-Regular.woff2') format('woff2');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: 'PingFang SC';
+      src: url('../fonts/PingFangSC-Medium.woff2') format('woff2');
+      font-weight: 500;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: 'PingFang SC';
+      src: url('../fonts/PingFangSC-Semibold.woff2') format('woff2');
+      font-weight: 600 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: 'PingFang SC';
+      src: url('../fonts/PingFangSC-Light.woff2') format('woff2');
+      font-weight: 300;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: 'PingFang SC';
+      src: url('../fonts/PingFangSC-Thin.woff2') format('woff2');
+      font-weight: 100;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: 'PingFang SC';
+      src: url('../fonts/PingFangSC-Ultralight.woff2') format('woff2');
+      font-weight: 200;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    /* Backward compatibility font-family names used in components */
+    @font-face {
+      font-family: 'PingFangSC-Medium';
+      src: url('../fonts/PingFangSC-Medium.woff2') format('woff2');
+      font-weight: normal;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: 'PingFangSC-Semibold';
+      src: url('../fonts/PingFangSC-Semibold.woff2') format('woff2');
+      font-weight: normal;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    /* ─── Microsoft Fluent 2 Design Tokens ─── */
+    :root {
+      /* Fluent 2 Brand Tokens (Warm Orange Theme) */
+      --f2-brand-10: #270e06;
+      --f2-brand-50: #ff4f00; /* Fluent 2 Primary Brand Warm Orange */
+      --f2-brand-60: #e04500;
+      --f2-brand-70: #c73d00;
+      --f2-brand-90: #fff3ec;
+      --f2-brand-100: #ffe8dc;
+
+      /* Neutral Palette */
+      --f2-neutral-bg-1: #ffffff;
+      --f2-neutral-bg-2: #fafafa;
+      --f2-neutral-bg-3: #f0f0f0;
+      --f2-neutral-bg-hover: #f5f5f5;
+      --f2-neutral-bg-pressed: #e0e0e0;
+      --f2-neutral-fg-1: #242424; /* Primary Text */
+      --f2-neutral-fg-2: #616161; /* Secondary Text */
+      --f2-neutral-fg-3: #8a8a8a; /* Disabled / Tertiary */
+      --f2-neutral-stroke-1: #d1d1d1; /* Border */
+      --f2-neutral-stroke-2: #e0e0e0; /* Subdued Divider */
+      --f2-neutral-stroke-focus: #ff4f00;
+
+      /* Status Tokens */
+      --f2-status-success-bg: #e6f4ea;
+      --f2-status-success-fg: #137333;
+      --f2-status-success-border: #ceead6;
+
+      --f2-status-warning-bg: #fef7e0;
+      --f2-status-warning-fg: #b06000;
+      --f2-status-warning-border: #feefc3;
+
+      --f2-status-info-bg: #e8f0fe;
+      --f2-status-info-fg: #1a73e8;
+      --f2-status-info-border: #d2e3fc;
+
+      --f2-status-danger-bg: #fce8e6;
+      --f2-status-danger-fg: #c5221f;
+      --f2-status-danger-border: #fad2cf;
+
+      /* Typography */
+      --f2-font-family-base: 'PingFang SC', 'PingFangSC-Medium', 'PingFangSC-Semibold', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --f2-font-family-mono: 'PingFang SC', 'PingFangSC-Medium', 'PingFangSC-Semibold', monospace;
+
+      /* Radii */
+      --f2-radius-s: 2px;
+      --f2-radius-m: 4px;
+      --f2-radius-l: 8px;
+      --f2-radius-xl: 12px;
+      --f2-radius-full: 9999px;
+
+      /* Elevation / Shadows */
+      --f2-shadow-2: 0 0 2px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.14);
+      --f2-shadow-4: 0 1.6px 3.6px 0 rgba(0,0,0,0.132), 0 0.3px 0.9px 0 rgba(0,0,0,0.108);
+      --f2-shadow-8: 0 3.2px 7.2px 0 rgba(0,0,0,0.132), 0 0.6px 1.8px 0 rgba(0,0,0,0.108);
+      --f2-shadow-16: 0 6.4px 14.4px 0 rgba(0,0,0,0.132), 0 1.2px 3.6px 0 rgba(0,0,0,0.108);
+      --f2-shadow-28: 0 12px 28px 0 rgba(0,0,0,0.22), 0 2px 8px 0 rgba(0,0,0,0.12);
+
+      /* Transitions */
+      --f2-transition-fast: 0.15s cubic-bezier(0.33, 0, 0.67, 1);
+      --f2-transition-normal: 0.25s cubic-bezier(0.33, 1, 0.68, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--f2-font-family-base);
+      background-color: var(--f2-neutral-bg-2);
+      color: var(--f2-neutral-fg-1);
+      font-size: 14px;
+      line-height: 1.42857;
+      -webkit-font-smoothing: antialiased;
+      padding: 24px;
+      min-height: 100vh;
+    }
+
+    /* ─── Fluent 2 Layout Container ─── */
+    .f2-app-container {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Top Bar Header */
+    .f2-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 20px;
+      background: var(--f2-neutral-bg-1);
+      border-radius: var(--f2-radius-l);
+      box-shadow: var(--f2-shadow-2);
+      border: 1px solid var(--f2-neutral-stroke-2);
+    }
+
+    .f2-header-title-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .f2-app-icon {
+      width: 36px;
+      height: 36px;
+      background: linear-gradient(135deg, #ff4f00 0%, #e04500 100%);
+      color: #fff;
+      border-radius: var(--f2-radius-m);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      box-shadow: var(--f2-shadow-2);
+    }
+
+    .f2-header-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--f2-neutral-fg-1);
+      letter-spacing: -0.2px;
+    }
+
+    .f2-header-subtitle {
+      font-size: 12px;
+      color: var(--f2-neutral-fg-2);
+    }
+
+    .f2-spec-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      background-color: var(--f2-brand-90);
+      color: var(--f2-brand-50);
+      border: 1px solid rgba(255, 79, 0, 0.2);
+      border-radius: var(--f2-radius-full);
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background-color var(--f2-transition-fast);
+    }
+    .f2-spec-pill:hover {
+      background-color: var(--f2-brand-100);
+    }
+
+    /* ─── Metric Cards Grid ─── */
+    .f2-metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    @media (max-width: 1024px) {
+      .f2-metrics-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .f2-metric-card {
+      background: var(--f2-neutral-bg-1);
+      border: 1px solid var(--f2-neutral-stroke-2);
+      border-radius: var(--f2-radius-l);
+      padding: 16px;
+      box-shadow: var(--f2-shadow-2);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .f2-metric-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 4px;
+      height: 100%;
+      background-color: var(--f2-brand-50);
+    }
+    .f2-metric-card.success::before { background-color: var(--f2-status-success-fg); }
+    .f2-metric-card.warning::before { background-color: var(--f2-status-warning-fg); }
+    .f2-metric-card.info::before { background-color: var(--f2-status-info-fg); }
+
+    .f2-metric-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--f2-neutral-fg-2);
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .f2-metric-value {
+      font-size: 24px;
+      font-weight: 600;
+      color: var(--f2-neutral-fg-1);
+      font-family: var(--f2-font-family-mono);
+      letter-spacing: -0.5px;
+    }
+
+    .f2-metric-footer {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--f2-neutral-fg-2);
+    }
+
+    .f2-trend-up {
+      color: var(--f2-status-success-fg);
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    /* ─── Main Card & DataGrid ─── */
+    .f2-card {
+      background: var(--f2-neutral-bg-1);
+      border: 1px solid var(--f2-neutral-stroke-2);
+      border-radius: var(--f2-radius-l);
+      box-shadow: var(--f2-shadow-4);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Fluent 2 Toolbar / CommandBar */
+    .f2-toolbar {
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px solid var(--f2-neutral-stroke-2);
+      background-color: var(--f2-neutral-bg-1);
+    }
+
+    .f2-toolbar-left, .f2-toolbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Fluent 2 Buttons */
+    .f2-button {
+      font-family: var(--f2-font-family-base);
+      font-size: 14px;
+      font-weight: 600;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: var(--f2-radius-m);
+      border: 1px solid var(--f2-neutral-stroke-1);
+      background-color: var(--f2-neutral-bg-1);
+      color: var(--f2-neutral-fg-1);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      user-select: none;
+      transition: all var(--f2-transition-fast);
+      outline: none;
+    }
+    .f2-button:hover {
+      background-color: var(--f2-neutral-bg-hover);
+      border-color: #c5c5c5;
+    }
+    .f2-button:active {
+      background-color: var(--f2-neutral-bg-pressed);
+    }
+    .f2-button:focus-visible {
+      border-color: var(--f2-neutral-stroke-focus);
+      box-shadow: 0 0 0 2px var(--f2-brand-90);
+    }
+
+    /* Primary Button */
+    .f2-button.primary {
+      background-color: var(--f2-brand-50);
+      color: #ffffff;
+      border-color: transparent;
+    }
+    .f2-button.primary:hover {
+      background-color: var(--f2-brand-60);
+    }
+    .f2-button.primary:active {
+      background-color: var(--f2-brand-70);
+    }
+
+    /* Subtle/Ghost Button */
+    .f2-button.subtle {
+      border-color: transparent;
+      background-color: transparent;
+    }
+    .f2-button.subtle:hover {
+      background-color: var(--f2-neutral-bg-hover);
+    }
+
+    /* Danger Button */
+    .f2-button.danger {
+      background-color: var(--f2-status-danger-bg);
+      color: var(--f2-status-danger-fg);
+      border-color: var(--f2-status-danger-border);
+    }
+    .f2-button.danger:hover {
+      background-color: #f7d4d0;
+    }
+
+    /* Inputs & Selects */
+    .f2-input-wrapper {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .f2-input-icon {
+      position: absolute;
+      left: 10px;
+      color: var(--f2-neutral-fg-2);
+      font-size: 16px;
+      pointer-events: none;
+    }
+
+    .f2-input {
+      font-family: var(--f2-font-family-base);
+      font-size: 13px;
+      height: 32px;
+      padding: 0 12px 0 32px;
+      border-radius: var(--f2-radius-m);
+      border: 1px solid var(--f2-neutral-stroke-1);
+      background-color: var(--f2-neutral-bg-1);
+      color: var(--f2-neutral-fg-1);
+      outline: none;
+      transition: border-color var(--f2-transition-fast);
+      width: 220px;
+    }
+    .f2-input:focus {
+      border-color: var(--f2-brand-50);
+      box-shadow: 0 0 0 1px var(--f2-brand-50);
+    }
+
+    .f2-select {
+      font-family: var(--f2-font-family-base);
+      font-size: 13px;
+      height: 32px;
+      padding: 0 28px 0 10px;
+      border-radius: var(--f2-radius-m);
+      border: 1px solid var(--f2-neutral-stroke-1);
+      background-color: var(--f2-neutral-bg-1);
+      color: var(--f2-neutral-fg-1);
+      outline: none;
+      cursor: pointer;
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%20616161' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 8px center;
+    }
+    .f2-select:focus {
+      border-color: var(--f2-brand-50);
+    }
+
+    /* Active Filter Indicator Badge */
+    .f2-active-filter-bar {
+      padding: 8px 16px;
+      background-color: var(--f2-brand-100);
+      border-bottom: 1px solid var(--f2-neutral-stroke-2);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--f2-neutral-fg-2);
+    }
+
+    .f2-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      background: var(--f2-neutral-bg-1);
+      border: 1px solid var(--f2-neutral-stroke-1);
+      border-radius: var(--f2-radius-full);
+      font-size: 12px;
+      color: var(--f2-neutral-fg-1);
+    }
+    .f2-chip-remove {
+      cursor: pointer;
+      color: var(--f2-neutral-fg-3);
+    }
+    .f2-chip-remove:hover { color: var(--f2-status-danger-fg); }
+
+    /* ─── Fluent 2 DataGrid Table ─── */
+    .f2-table-wrapper {
+      width: 100%;
+      overflow-x: auto;
+      background-color: var(--f2-neutral-bg-1);
+    }
+
+    .f2-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 13px;
+    }
+
+    .f2-table th {
+      background-color: var(--f2-neutral-bg-2);
+      color: var(--f2-neutral-fg-2);
+      font-weight: 600;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--f2-neutral-stroke-1);
+      user-select: none;
+      white-space: nowrap;
+      position: relative;
+    }
+
+    .f2-table th.sortable {
+      cursor: pointer;
+    }
+    .f2-table th.sortable:hover {
+      background-color: var(--f2-neutral-bg-hover);
+      color: var(--f2-neutral-fg-1);
+    }
+
+    .f2-th-content {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .f2-sort-icon {
+      font-size: 14px;
+      color: var(--f2-neutral-fg-3);
+      transition: color var(--f2-transition-fast);
+    }
+    .f2-table th.active-sort .f2-sort-icon {
+      color: var(--f2-brand-50);
+    }
+
+    .f2-table td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--f2-neutral-stroke-2);
+      color: var(--f2-neutral-fg-1);
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+
+    .f2-table tbody tr {
+      transition: background-color var(--f2-transition-fast);
+    }
+
+    .f2-table tbody tr:hover {
+      background-color: var(--f2-neutral-bg-hover);
+    }
+
+    .f2-table tbody tr.selected-row {
+      background-color: var(--f2-brand-90);
+    }
+
+    /* Checkbox Control */
+    .f2-checkbox {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--f2-brand-50);
+      cursor: pointer;
+      border-radius: var(--f2-radius-s);
+    }
+
+    /* Badges */
+    .f2-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 10px;
+      border-radius: var(--f2-radius-full);
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid transparent;
+    }
+
+    .f2-badge.success {
+      background-color: var(--f2-status-success-bg);
+      color: var(--f2-status-success-fg);
+      border-color: var(--f2-status-success-border);
+    }
+
+    .f2-badge.warning {
+      background-color: var(--f2-status-warning-bg);
+      color: var(--f2-status-warning-fg);
+      border-color: var(--f2-status-warning-border);
+    }
+
+    .f2-badge.info {
+      background-color: var(--f2-status-info-bg);
+      color: var(--f2-status-info-fg);
+      border-color: var(--f2-status-info-border);
+    }
+
+    .f2-badge.danger {
+      background-color: var(--f2-status-danger-bg);
+      color: var(--f2-status-danger-fg);
+      border-color: var(--f2-status-danger-border);
+    }
+
+    .f2-badge-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background-color: currentColor;
+    }
+
+    /* Monospace Code Style */
+    .f2-code {
+      font-family: var(--f2-font-family-mono);
+      font-weight: 600;
+      color: var(--f2-brand-50);
+    }
+
+    /* Amount formatting */
+    .f2-amount {
+      font-family: var(--f2-font-family-mono);
+      font-weight: 600;
+      text-align: right;
+    }
+
+    /* Pagination Bar */
+    .f2-pagination {
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background-color: var(--f2-neutral-bg-1);
+      border-top: 1px solid var(--f2-neutral-stroke-2);
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--f2-neutral-fg-2);
+    }
+
+    .f2-pagination-pages {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .f2-page-btn {
+      min-width: 32px;
+      height: 32px;
+      padding: 0 6px;
+      border-radius: var(--f2-radius-m);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--f2-neutral-fg-1);
+      font-family: var(--f2-font-family-base);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all var(--f2-transition-fast);
+    }
+
+    .f2-page-btn:hover:not(:disabled) {
+      background-color: var(--f2-neutral-bg-hover);
+    }
+
+    .f2-page-btn.active {
+      background-color: var(--f2-brand-50);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .f2-page-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* ─── Slide-over Detail Drawer / Panel ─── */
+    .f2-drawer-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background-color: rgba(0, 0, 0, 0.4);
+      z-index: 1000;
+      display: flex;
+      justify-content: flex-end;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--f2-transition-normal);
+    }
+
+    .f2-drawer-overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .f2-drawer {
+      width: 480px;
+      max-width: 90vw;
+      height: 100%;
+      background: var(--f2-neutral-bg-1);
+      box-shadow: var(--f2-shadow-28);
+      display: flex;
+      flex-direction: column;
+      transform: translateX(100%);
+      transition: transform var(--f2-transition-normal);
+    }
+
+    .f2-drawer-overlay.active .f2-drawer {
+      transform: translateX(0);
+    }
+
+    .f2-drawer-header {
+      padding: 20px;
+      border-bottom: 1px solid var(--f2-neutral-stroke-2);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .f2-drawer-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--f2-neutral-fg-1);
+    }
+
+    .f2-drawer-body {
+      padding: 20px;
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .f2-detail-group {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .f2-detail-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--f2-neutral-fg-2);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .f2-detail-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      padding: 6px 0;
+      border-bottom: 1px dashed var(--f2-neutral-stroke-2);
+    }
+
+    .f2-drawer-footer {
+      padding: 16px 20px;
+      border-top: 1px solid var(--f2-neutral-stroke-2);
+      display: flex;
+      justify-content: flex-end;
+      gap: 12px;
+      background-color: var(--f2-neutral-bg-2);
+    }
+  </style>
+</head>
+<body>
+
+  <div id="root"></div>
+
+  <!-- React Application Component script -->
+  <script type="text/babel">
+    const { useState, useMemo, useEffect } = React;
+
+    // ─── Initial Mock Enterprise Procurement Data ───
+    const INITIAL_DATA = [
+      { id: 'PO-2026-0801', supplier: '华芯半导体科技股份有限公司', category: '核心元器件', qty: 12500, unit: '颗', amount: 387500.00, creator: '张伟 (采购一部)', status: '已完成', date: '2026-08-14 14:30' },
+      { id: 'PO-2026-0802', supplier: '立讯高精电子（深圳）有限公司', category: '核心元器件', qty: 5000, unit: '组', amount: 156000.00, creator: '李娜 (采购二部)', status: '审批中', date: '2026-08-14 11:15' },
+      { id: 'PO-2026-0803', supplier: '创思远达供应链管理有限公司', category: '生产原材料', qty: 2400, unit: 'kg', amount: 89200.00, creator: '王强 (物料部)', status: '审批中', date: '2026-08-13 16:45' },
+      { id: 'PO-2026-0804', supplier: '戴尔（中国）有限公司', category: 'IT 硬件', qty: 45, unit: '台', amount: 315000.00, creator: '陈明 (IT 运维部)', status: '已完成', date: '2026-08-13 10:20' },
+      { id: 'PO-2026-0805', supplier: '深圳市顺丰供应链有限公司', category: '包装辅料', qty: 50000, unit: '件', amount: 42000.00, creator: '赵敏 (仓储部)', status: '待调拨', date: '2026-08-12 09:10' },
+      { id: 'PO-2026-0806', supplier: '上海震旦办公设备股份公司', category: '办公设备', qty: 12, unit: '台', amount: 68400.00, creator: '周杰 (行政部)', status: '已完成', date: '2026-08-11 15:30' },
+      { id: 'PO-2026-0807', supplier: '紫光展锐（上海）科技有限公司', category: '核心元器件', qty: 8000, unit: '片', amount: 420000.00, creator: '张伟 (采购一部)', status: '已驳回', date: '2026-08-11 11:00' },
+      { id: 'PO-2026-0808', supplier: '苏州精工精密机械有限公司', category: '生产原材料', qty: 120, unit: '套', amount: 198000.00, creator: '王强 (物料部)', status: '已完成', date: '2026-08-10 14:15' },
+      { id: 'PO-2026-0809', supplier: '联想（北京）有限公司', category: 'IT 硬件', qty: 30, unit: '台', amount: 210000.00, creator: '陈明 (IT 运维部)', status: '审批中', date: '2026-08-09 17:00' },
+      { id: 'PO-2026-0810', supplier: '广东东远散热技术有限公司', category: '核心元器件', qty: 15000, unit: '个', amount: 75000.00, creator: '李娜 (采购二部)', status: '已完成', date: '2026-08-08 13:40' },
+      { id: 'PO-2026-0811', supplier: '厦门建发纸业有限公司', category: '包装辅料', qty: 80000, unit: '箱', amount: 96000.00, creator: '赵敏 (仓储部)', status: '待调拨', date: '2026-08-07 10:50' },
+      { id: 'PO-2026-0812', supplier: '公牛集团股份有限公司', category: '办公设备', qty: 300, unit: '套', amount: 28500.00, creator: '周杰 (行政部)', status: '已完成', date: '2026-08-06 09:30' },
+    ];
+
+    function Fluent2DataGridApp() {
+      // ─── States ───
+      const [data, setData] = useState(INITIAL_DATA);
+      const [selectedRowIds, setSelectedRowIds] = useState(new Set());
+      const [searchQuery, setSearchQuery] = useState('');
+      const [categoryFilter, setCategoryFilter] = useState('ALL');
+      const [statusFilter, setStatusFilter] = useState('ALL');
+      
+      // Sorting State
+      const [sortField, setSortField] = useState('date');
+      const [sortDirection, setSortDirection] = useState('desc'); // 'asc' | 'desc'
+
+      // Pagination State
+      const [currentPage, setCurrentPage] = useState(1);
+      const [pageSize, setPageSize] = useState(10);
+
+      // Drawer Detail State
+      const [activeDetailRow, setActiveDetailRow] = useState(null);
+
+      // ─── Filter & Sort Logic ───
+      const filteredData = useMemo(() => {
+        return data.filter(item => {
+          // Search query filter
+          const matchesSearch = 
+            item.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            item.supplier.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            item.creator.toLowerCase().includes(searchQuery.toLowerCase());
+
+          // Category filter
+          const matchesCategory = categoryFilter === 'ALL' || item.category === categoryFilter;
+
+          // Status filter
+          const matchesStatus = statusFilter === 'ALL' || item.status === statusFilter;
+
+          return matchesSearch && matchesCategory && matchesStatus;
+        });
+      }, [data, searchQuery, categoryFilter, statusFilter]);
+
+      const sortedData = useMemo(() => {
+        return [...filteredData].sort((a, b) => {
+          let aVal = a[sortField];
+          let bVal = b[sortField];
+
+          if (typeof aVal === 'string') {
+            const comparison = aVal.localeCompare(bVal, 'zh-CN');
+            return sortDirection === 'asc' ? comparison : -comparison;
+          }
+          return sortDirection === 'asc' ? aVal - bVal : bVal - aVal;
+        });
+      }, [filteredData, sortField, sortDirection]);
+
+      // Pagination Slice
+      const totalPages = Math.ceil(sortedData.length / pageSize) || 1;
+      const paginatedData = useMemo(() => {
+        const start = (currentPage - 1) * pageSize;
+        return sortedData.slice(start, start + pageSize);
+      }, [sortedData, currentPage, pageSize]);
+
+      // Reset page when filter changes
+      useEffect(() => {
+        setCurrentPage(1);
+      }, [searchQuery, categoryFilter, statusFilter, pageSize]);
+
+      // ─── Selection Handlers ───
+      const handleSelectAll = (e) => {
+        if (e.target.checked) {
+          const currentIds = paginatedData.map(item => item.id);
+          setSelectedRowIds(new Set([...selectedRowIds, ...currentIds]));
+        } else {
+          const currentIds = new Set(paginatedData.map(item => item.id));
+          const newSelected = new Set([...selectedRowIds].filter(id => !currentIds.has(id)));
+          setSelectedRowIds(newSelected);
+        }
+      };
+
+      const handleSelectRow = (id) => {
+        const newSelected = new Set(selectedRowIds);
+        if (newSelected.has(id)) {
+          newSelected.delete(id);
+        } else {
+          newSelected.add(id);
+        }
+        setSelectedRowIds(newSelected);
+      };
+
+      // ─── Sort Handler ───
+      const handleSort = (field) => {
+        if (sortField === field) {
+          setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+        } else {
+          setSortField(field);
+          setSortDirection('asc');
+        }
+      };
+
+      // ─── Metrics Calculations ───
+      const metrics = useMemo(() => {
+        const totalAmount = data.reduce((sum, item) => sum + item.amount, 0);
+        const pendingCount = data.filter(item => item.status === '审批中').length;
+        const completedCount = data.filter(item => item.status === '已完成').length;
+        const totalCount = data.length;
+        return {
+          totalAmount: totalAmount.toLocaleString('zh-CN', { minimumFractionDigits: 2 }),
+          pendingCount,
+          completionRate: ((completedCount / totalCount) * 100).toFixed(1) + '%',
+          supplierCount: new Set(data.map(d => d.supplier)).size
+        };
+      }, [data]);
+
+      // Helper for Badge Styles
+      const getStatusBadge = (status) => {
+        switch (status) {
+          case '已完成':
+            return <span className="f2-badge success"><span className="f2-badge-dot"></span>已完成</span>;
+          case '审批中':
+            return <span className="f2-badge warning"><span className="f2-badge-dot"></span>审批中</span>;
+          case '待调拨':
+            return <span className="f2-badge info"><span className="f2-badge-dot"></span>待调拨</span>;
+          case '已驳回':
+            return <span className="f2-badge danger"><span className="f2-badge-dot"></span>已驳回</span>;
+          default:
+            return <span className="f2-badge">{status}</span>;
+        }
+      };
+
+      const isAllCurrentSelected = paginatedData.length > 0 && paginatedData.every(item => selectedRowIds.has(item.id));
+
+      return (
+        <div className="f2-app-container">
+          
+          {/* Header */}
+          <header className="f2-header">
+            <div className="f2-header-title-group">
+              <div className="f2-app-icon">
+                <i className="ti ti-table-alias"></i>
+              </div>
+              <div>
+                <h1 className="f2-header-title">企业级采购管理台账 (Procurement DataGrid)</h1>
+                <p className="f2-header-subtitle">Microsoft Dynamics 365 / Enterprise ERP Fluent 2 视觉规范示范应用</p>
+              </div>
+            </div>
+            <a 
+              href="https://fluent2.microsoft.design" 
+              target="_blank" 
+              rel="noreferrer"
+              className="f2-spec-pill"
+            >
+              <i className="ti ti-external-link"></i> Fluent 2 官方设计规范
+            </a>
+          </header>
+
+          {/* Metric KPI Cards */}
+          <div className="f2-metrics-grid">
+            <div className="f2-metric-card">
+              <div className="f2-metric-header">
+                <span>采购总金额</span>
+                <i className="ti ti-currency-renminbi"></i>
+              </div>
+              <div className="f2-metric-value">¥{metrics.totalAmount}</div>
+              <div className="f2-metric-footer">
+                <span className="f2-trend-up"><i className="ti ti-arrow-up-right"></i> +12.4%</span>
+                <span>较上月环比增长</span>
+              </div>
+            </div>
+
+            <div className="f2-metric-card warning">
+              <div className="f2-metric-header">
+                <span>待审批单据</span>
+                <i className="ti ti-clock"></i>
+              </div>
+              <div className="f2-metric-value">{metrics.pendingCount} <span style={{fontSize: '14px', fontWeight: 400}}>单</span></div>
+              <div className="f2-metric-footer">
+                <span>需要负责人及时审核</span>
+              </div>
+            </div>
+
+            <div className="f2-metric-card success">
+              <div className="f2-metric-header">
+                <span>采购履约率</span>
+                <i className="ti ti-circle-check"></i>
+              </div>
+              <div className="f2-metric-value">{metrics.completionRate}</div>
+              <div className="f2-metric-footer">
+                <span className="f2-trend-up"><i className="ti ti-arrow-up-right"></i> +2.1%</span>
+                <span>达到 SLA 标准</span>
+              </div>
+            </div>
+
+            <div className="f2-metric-card info">
+              <div className="f2-metric-header">
+                <span>合作供应商</span>
+                <i className="ti ti-building-factory-2"></i>
+              </div>
+              <div className="f2-metric-value">{metrics.supplierCount} <span style={{fontSize: '14px', fontWeight: 400}}>家</span></div>
+              <div className="f2-metric-footer">
+                <span>合格供应商名录在册</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Main Table Card */}
+          <div className="f2-card">
+            
+            {/* Toolbar / CommandBar */}
+            <div className="f2-toolbar">
+              <div className="f2-toolbar-left">
+                <button className="f2-button primary" onClick={() => alert('触发新建采购单弹窗')}>
+                  <i className="ti ti-plus"></i> 新建采购单
+                </button>
+                <button className="f2-button" onClick={() => alert('导出 Excel 成功')}>
+                  <i className="ti ti-download"></i> 导出 Excel
+                </button>
+                {selectedRowIds.size > 0 && (
+                  <button className="f2-button danger" onClick={() => {
+                    if (confirm(`确定要批量删除选中的 ${selectedRowIds.size} 项记录吗？`)) {
+                      setData(data.filter(item => !selectedRowIds.has(item.id)));
+                      setSelectedRowIds(new Set());
+                    }
+                  }}>
+                    <i className="ti ti-trash"></i> 批量删除 ({selectedRowIds.size})
+                  </button>
+                )}
+              </div>
+
+              <div className="f2-toolbar-right">
+                {/* Search Input */}
+                <div className="f2-input-wrapper">
+                  <i className="ti ti-search f2-input-icon"></i>
+                  <input 
+                    type="text"
+                    className="f2-input"
+                    placeholder="搜索单号 / 供应商 / 申请人..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                </div>
+
+                {/* Category Filter Dropdown */}
+                <select 
+                  className="f2-select"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                >
+                  <option value="ALL">全部物料分类</option>
+                  <option value="核心元器件">核心元器件</option>
+                  <option value="生产原材料">生产原材料</option>
+                  <option value="IT 硬件">IT 硬件</option>
+                  <option value="办公设备">办公设备</option>
+                  <option value="包装辅料">包装辅料</option>
+                </select>
+
+                {/* Status Filter Dropdown */}
+                <select 
+                  className="f2-select"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                >
+                  <option value="ALL">全部审批状态</option>
+                  <option value="审批中">审批中</option>
+                  <option value="已完成">已完成</option>
+                  <option value="待调拨">待调拨</option>
+                  <option value="已驳回">已驳回</option>
+                </select>
+
+                <button 
+                  className="f2-button subtle" 
+                  title="刷新数据"
+                  onClick={() => setData([...INITIAL_DATA])}
+                >
+                  <i className="ti ti-refresh"></i>
+                </button>
+              </div>
+            </div>
+
+            {/* Active Filters Bar */}
+            {(categoryFilter !== 'ALL' || statusFilter !== 'ALL' || searchQuery) && (
+              <div className="f2-active-filter-bar">
+                <span>检索条件：</span>
+                {searchQuery && (
+                  <span className="f2-chip">
+                    关键词: "{searchQuery}"
+                    <i className="ti ti-x f2-chip-remove" onClick={() => setSearchQuery('')}></i>
+                  </span>
+                )}
+                {categoryFilter !== 'ALL' && (
+                  <span className="f2-chip">
+                    分类: {categoryFilter}
+                    <i className="ti ti-x f2-chip-remove" onClick={() => setCategoryFilter('ALL')}></i>
+                  </span>
+                )}
+                {statusFilter !== 'ALL' && (
+                  <span className="f2-chip">
+                    状态: {statusFilter}
+                    <i className="ti ti-x f2-chip-remove" onClick={() => setStatusFilter('ALL')}></i>
+                  </span>
+                )}
+                <button 
+                  className="f2-button subtle" 
+                  style={{height: '24px', padding: '0 6px', fontSize: '12px'}}
+                  onClick={() => {
+                    setSearchQuery('');
+                    setCategoryFilter('ALL');
+                    setStatusFilter('ALL');
+                  }}
+                >
+                  清除重置
+                </button>
+              </div>
+            )}
+
+            {/* DataGrid Table */}
+            <div className="f2-table-wrapper">
+              <table className="f2-table">
+                <thead>
+                  <tr>
+                    <th style={{width: '40px', textAlign: 'center'}}>
+                      <input 
+                        type="checkbox" 
+                        className="f2-checkbox"
+                        checked={isAllCurrentSelected}
+                        onChange={handleSelectAll}
+                      />
+                    </th>
+                    <th 
+                      className={`sortable ${sortField === 'id' ? 'active-sort' : ''}`}
+                      onClick={() => handleSort('id')}
+                    >
+                      <div className="f2-th-content">
+                        单据编号
+                        <i className={`ti ${sortField === 'id' ? (sortDirection === 'asc' ? 'ti-arrow-up' : 'ti-arrow-down') : 'ti-arrows-sort'} f2-sort-icon`}></i>
+                      </div>
+                    </th>
+                    <th 
+                      className={`sortable ${sortField === 'supplier' ? 'active-sort' : ''}`}
+                      onClick={() => handleSort('supplier')}
+                    >
+                      <div className="f2-th-content">
+                        供应商名称
+                        <i className={`ti ${sortField === 'supplier' ? (sortDirection === 'asc' ? 'ti-arrow-up' : 'ti-arrow-down') : 'ti-arrows-sort'} f2-sort-icon`}></i>
+                      </div>
+                    </th>
+                    <th>物料分类</th>
+                    <th 
+                      className={`sortable ${sortField === 'qty' ? 'active-sort' : ''}`}
+                      onClick={() => handleSort('qty')}
+                      style={{textAlign: 'right'}}
+                    >
+                      <div className="f2-th-content" style={{justifyContent: 'flex-end'}}>
+                        采购数量
+                        <i className={`ti ${sortField === 'qty' ? (sortDirection === 'asc' ? 'ti-arrow-up' : 'ti-arrow-down') : 'ti-arrows-sort'} f2-sort-icon`}></i>
+                      </div>
+                    </th>
+                    <th 
+                      className={`sortable ${sortField === 'amount' ? 'active-sort' : ''}`}
+                      onClick={() => handleSort('amount')}
+                      style={{textAlign: 'right'}}
+                    >
+                      <div className="f2-th-content" style={{justifyContent: 'flex-end'}}>
+                        采购总金额
+                        <i className={`ti ${sortField === 'amount' ? (sortDirection === 'asc' ? 'ti-arrow-up' : 'ti-arrow-down') : 'ti-arrows-sort'} f2-sort-icon`}></i>
+                      </div>
+                    </th>
+                    <th>经办人</th>
+                    <th 
+                      className={`sortable ${sortField === 'status' ? 'active-sort' : ''}`}
+                      onClick={() => handleSort('status')}
+                    >
+                      <div className="f2-th-content">
+                        审批状态
+                        <i className={`ti ${sortField === 'status' ? (sortDirection === 'asc' ? 'ti-arrow-up' : 'ti-arrow-down') : 'ti-arrows-sort'} f2-sort-icon`}></i>
+                      </div>
+                    </th>
+                    <th 
+                      className={`sortable ${sortField === 'date' ? 'active-sort' : ''}`}
+                      onClick={() => handleSort('date')}
+                    >
+                      <div className="f2-th-content">
+                        创建时间
+                        <i className={`ti ${sortField === 'date' ? (sortDirection === 'asc' ? 'ti-arrow-up' : 'ti-arrow-down') : 'ti-arrows-sort'} f2-sort-icon`}></i>
+                      </div>
+                    </th>
+                    <th style={{textAlign: 'center'}}>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginatedData.length > 0 ? (
+                    paginatedData.map(row => {
+                      const isSelected = selectedRowIds.has(row.id);
+                      return (
+                        <tr key={row.id} className={isSelected ? 'selected-row' : ''}>
+                          <td style={{textAlign: 'center'}}>
+                            <input 
+                              type="checkbox" 
+                              className="f2-checkbox"
+                              checked={isSelected}
+                              onChange={() => handleSelectRow(row.id)}
+                            />
+                          </td>
+                          <td>
+                            <span 
+                              className="f2-code" 
+                              style={{cursor: 'pointer'}} 
+                              onClick={() => setActiveDetailRow(row)}
+                            >
+                              {row.id}
+                            </span>
+                          </td>
+                          <td style={{fontWeight: 500}}>{row.supplier}</td>
+                          <td>
+                            <span className="f2-chip" style={{fontSize: '11px'}}>{row.category}</span>
+                          </td>
+                          <td style={{textAlign: 'right', fontFamily: 'var(--f2-font-family-mono)'}}>
+                            {row.qty.toLocaleString()} {row.unit}
+                          </td>
+                          <td className="f2-amount">
+                            ¥{row.amount.toLocaleString('zh-CN', {minimumFractionDigits: 2})}
+                          </td>
+                          <td style={{color: 'var(--f2-neutral-fg-2)'}}>{row.creator}</td>
+                          <td>{getStatusBadge(row.status)}</td>
+                          <td style={{color: 'var(--f2-neutral-fg-2)', fontSize: '12px'}}>{row.date}</td>
+                          <td style={{textAlign: 'center'}}>
+                            <button 
+                              className="f2-button subtle" 
+                              style={{height: '28px', padding: '0 8px', fontSize: '12px'}}
+                              onClick={() => setActiveDetailRow(row)}
+                            >
+                              查看详情
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  ) : (
+                    <tr>
+                      <td colSpan="10" style={{textAlign: 'center', padding: '40px 0', color: 'var(--f2-neutral-fg-3)'}}>
+                        <i className="ti ti-folder-off" style={{fontSize: '32px', marginBottom: '8px', display: 'block'}}></i>
+                        未找到匹配的采购单据记录
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination Footer */}
+            <div className="f2-pagination">
+              <div>
+                共找到 <strong style={{color: 'var(--f2-neutral-fg-1)'}}>{sortedData.length}</strong> 条记录
+                {selectedRowIds.size > 0 && `（已选中 ${selectedRowIds.size} 项）`}
+              </div>
+
+              <div style={{display: 'flex', alignItems: 'center', gap: '16px'}}>
+                <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
+                  <span>每页显示：</span>
+                  <select 
+                    className="f2-select" 
+                    style={{height: '28px', padding: '0 24px 0 8px'}}
+                    value={pageSize}
+                    onChange={(e) => setPageSize(Number(e.target.value))}
+                  >
+                    <option value={10}>10 条</option>
+                    <option value={20}>20 条</option>
+                    <option value={50}>50 条</option>
+                  </select>
+                </div>
+
+                <div className="f2-pagination-pages">
+                  <button 
+                    className="f2-page-btn"
+                    disabled={currentPage === 1}
+                    onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                  >
+                    <i className="ti ti-chevron-left"></i>
+                  </button>
+                  
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
+                    <button 
+                      key={page}
+                      className={`f2-page-btn ${currentPage === page ? 'active' : ''}`}
+                      onClick={() => setCurrentPage(page)}
+                    >
+                      {page}
+                    </button>
+                  ))}
+
+                  <button 
+                    className="f2-page-btn"
+                    disabled={currentPage === totalPages}
+                    onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+                  >
+                    <i className="ti ti-chevron-right"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+          {/* Slide-over Detail Drawer */}
+          <div className={`f2-drawer-overlay ${activeDetailRow ? 'active' : ''}`} onClick={() => setActiveDetailRow(null)}>
+            <div className="f2-drawer" onClick={(e) => e.stopPropagation()}>
+              <div className="f2-drawer-header">
+                <div>
+                  <div style={{fontSize: '12px', color: 'var(--f2-neutral-fg-2)'}}>采购单明细面板</div>
+                  <div className="f2-drawer-title">{activeDetailRow?.id}</div>
+                </div>
+                <button className="f2-button subtle" onClick={() => setActiveDetailRow(null)}>
+                  <i className="ti ti-x" style={{fontSize: '18px'}}></i>
+                </button>
+              </div>
+
+              {activeDetailRow && (
+                <div className="f2-drawer-body">
+                  <div className="f2-detail-group">
+                    <div className="f2-detail-label">基础属性信息</div>
+                    <div className="f2-detail-row">
+                      <span style={{color: 'var(--f2-neutral-fg-2)'}}>供应商全称</span>
+                      <span style={{fontWeight: 600}}>{activeDetailRow.supplier}</span>
+                    </div>
+                    <div className="f2-detail-row">
+                      <span style={{color: 'var(--f2-neutral-fg-2)'}}>物料所属分类</span>
+                      <span>{activeDetailRow.category}</span>
+                    </div>
+                    <div className="f2-detail-row">
+                      <span style={{color: 'var(--f2-neutral-fg-2)'}}>当前单据状态</span>
+                      <span>{getStatusBadge(activeDetailRow.status)}</span>
+                    </div>
+                    <div className="f2-detail-row">
+                      <span style={{color: 'var(--f2-neutral-fg-2)'}}>经办负责人</span>
+                      <span>{activeDetailRow.creator}</span>
+                    </div>
+                    <div className="f2-detail-row">
+                      <span style={{color: 'var(--f2-neutral-fg-2)'}}>创建录入时间</span>
+                      <span>{activeDetailRow.date}</span>
+                    </div>
+                  </div>
+
+                  <div className="f2-detail-group">
+                    <div className="f2-detail-label">采购金额结算明细</div>
+                    <div className="f2-detail-row">
+                      <span style={{color: 'var(--f2-neutral-fg-2)'}}>订购数量</span>
+                      <span className="f2-code">{activeDetailRow.qty.toLocaleString()} {activeDetailRow.unit}</span>
+                    </div>
+                    <div className="f2-detail-row">
+                      <span style={{color: 'var(--f2-neutral-fg-2)'}}>估算单价</span>
+                      <span>¥{(activeDetailRow.amount / activeDetailRow.qty).toFixed(2)} / {activeDetailRow.unit}</span>
+                    </div>
+                    <div className="f2-detail-row" style={{borderBottom: 'none'}}>
+                      <span style={{color: 'var(--f2-neutral-fg-2)', fontWeight: 600}}>总计支付金额</span>
+                      <span className="f2-amount" style={{fontSize: '18px', color: 'var(--f2-brand-50)'}}>
+                        ¥{activeDetailRow.amount.toLocaleString('zh-CN', {minimumFractionDigits: 2})}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="f2-detail-group">
+                    <div className="f2-detail-label">Fluent 2 审批工作流流转记录</div>
+                    <div style={{padding: '12px', background: 'var(--f2-neutral-bg-2)', borderRadius: 'var(--f2-radius-m)', fontSize: '12px', display: 'flex', flexDirection: 'column', gap: '8px'}}>
+                      <div style={{display: 'flex', justifyContent: 'space-between', color: 'var(--f2-neutral-fg-2)'}}>
+                        <span>1. 单据提交审核</span>
+                        <span>{activeDetailRow.date}</span>
+                      </div>
+                      <div style={{display: 'flex', justifyContent: 'space-between', color: 'var(--f2-neutral-fg-2)'}}>
+                        <span>2. 部门经理批复</span>
+                        <span>系统自动校验通过</span>
+                      </div>
+                      <div style={{display: 'flex', justifyContent: 'space-between', color: 'var(--f2-neutral-fg-2)'}}>
+                        <span>3. 财务出纳归档</span>
+                        <span>{activeDetailRow.status === '已完成' ? '已支付归档' : '处理中...'}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="f2-drawer-footer">
+                <button className="f2-button" onClick={() => setActiveDetailRow(null)}>关闭</button>
+                <button className="f2-button primary" onClick={() => {
+                  alert(`单据 ${activeDetailRow?.id} 已审批成功！`);
+                  setActiveDetailRow(null);
+                }}>
+                  <i className="ti ti-check"></i> 批准通过
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      );
+    }
+
+    // Render App
+    const rootElement = document.getElementById('root');
+    const root = ReactDOM.createRoot(rootElement);
+    root.render(<Fluent2DataGridApp />);
+  </script>
+
+</body>
+</html>
