@@ -1,70 +1,177 @@
-/* Supabaze-Inspired design tokens */
+/* ─── 0. Mandatory Local Webfonts (from root fonts/ directory) ─── */
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('../fonts/PingFangSC-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('../fonts/PingFangSC-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('../fonts/PingFangSC-Semibold.woff2') format('woff2');
+  font-weight: 600 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('../fonts/PingFangSC-Light.woff2') format('woff2');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('../fonts/PingFangSC-Thin.woff2') format('woff2');
+  font-weight: 100;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('../fonts/PingFangSC-Ultralight.woff2') format('woff2');
+  font-weight: 200;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Backward compatibility font-family names used in components */
+@font-face {
+  font-family: 'PingFangSC-Medium';
+  src: url('../fonts/PingFangSC-Medium.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'PingFangSC-Semibold';
+  src: url('../fonts/PingFangSC-Semibold.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ─── Modern Warm ERP Design System Variables (from demo.html) ─── */
 :root {
-  --color-primary: #3ecf8e;
-  --color-primary-deep: #24b47e;
-  --color-primary-soft: #4ade80;
-  --color-ink: #171717;
-  --color-ink-secondary: #212121;
-  --color-ink-mute: #707070;
-  --color-ink-mute-2: #9a9a9a;
-  --color-ink-faint: #b2b2b2;
-  --color-on-primary: #171717;
+  /* ── 1. Color Palette: Primary Action Accent ── */
+  --color-primary: #ff4f00;           /* Main CTA Accent (Zapier / Modern Orange) */
+  --color-primary-hover: #e04500;
+  --color-primary-active: #c73d00;
+  --color-primary-soft: #fff3ec;
+  --color-primary-subtle: #ffe8dc;
+  --color-on-primary: #ffffff;
+  
+  /* ── 2. Color Palette: Neutrals & Inks ── */
+  --color-ink: #201515;               /* Deep Coffee Ink Header & Heavy Numbers */
+  --color-ink-soft: #302b27;          /* Secondary Ink */
+  --color-body: #605d52;              /* Warm Neutral Body Text */
+  --color-body-mid: #939084;          /* Secondary Captions & Details */
+  --color-ink-faint: #b8b4a8;         /* Placeholders & Disabled */
   --color-on-dark: #ffffff;
-  --color-canvas: #ffffff;
-  --color-canvas-soft: #fafafa;
-  --color-canvas-night: #1c1c1c;
-  --color-canvas-night-soft: #202020;
-  --color-hairline: #dfdfdf;
-  --color-hairline-strong: #c7c7c7;
-  --color-hairline-cool: #ededed;
-  --color-hairline-cool-2: #efefef;
-  --color-hairline-cool-3: #d4d4d4;
-  --color-accent-purple: #6b01c2;
-  --color-accent-violet: #644fc1;
-  --color-accent-purple-soft: #eddbf9;
-  --color-accent-yellow: #ffdb13;
-  --color-accent-tomato: #ff2201;
-  --color-accent-pink: #c7007e;
-  --color-accent-indigo: #054cff;
-  --color-accent-crimson: #e2005a;
-  --font-primary: Circular, 'Helvetica Neue', Helvetica, Arial, sans-serif;
-  --font-family-2: ui-monospace, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
-  --text-display-xxl: 64px;
-  --leading-display-xxl: 1.1;
-  --tracking-display-xxl: -1.92px;
-  --text-display-xl: 48px;
-  --leading-display-xl: 1.1;
-  --tracking-display-xl: -1.44px;
-  --text-display-lg: 36px;
-  --leading-display-lg: 1.15;
-  --tracking-display-lg: -0.72px;
-  --text-display-md: 28px;
-  --leading-display-md: 1.2;
-  --tracking-display-md: -0.42px;
-  --text-heading-lg: 22px;
-  --leading-heading-lg: 1.2;
-  --tracking-heading-lg: 0;
-  --text-heading-md: 18px;
-  --leading-heading-md: 1.4;
-  --tracking-heading-md: 0;
-  --text-body-lg: 18px;
-  --leading-body-lg: 1.55;
-  --tracking-body-lg: 0;
-  --text-body-md: 16px;
+
+  /* ── 3. Color Palette: Surfaces & Canvas ── */
+  --color-canvas: #f8f6f0;            /* Warm Off-White Canvas */
+  --color-canvas-card: #ffffff;       /* Pure White Elevated Surface */
+  --color-canvas-soft: #f4efe9;       /* Soft Surface Fills & Headers */
+  --color-canvas-inset: #ede7df;      /* Inset Input Backgrounds */
+  --color-canvas-night: #201515;
+  --color-canvas-night-soft: #2a2220;
+
+  /* ── 4. Color Palette: Hairlines & Borders ── */
+  --color-mute: #d8d3c5;              /* Hairline Border */
+  --color-border-subtle: #eae5d9;     /* Subtle Dividers & Row Borders */
+  --color-border-strong: #c4bea0;     /* Strong Focus / Active Borders */
+  --color-hairline: #d8d3c5;
+  --color-hairline-cool: #eae5d9;
+  --color-hairline-strong: #c4bea0;
+
+  /* ── 5. Color Palette: Semantic Statuses ── */
+  /* Success: 已入库 / 已付款 / 正常 */
+  --status-success-bg: #eef9f2;
+  --status-success-border: #b8e6cb;
+  --status-success-text: #137333;
+  --status-success-solid: #16a34a;
+
+  /* Warning: 未入库 / 待核对 / 部分入库 */
+  --status-warning-bg: #fef8eb;
+  --status-warning-border: #f9e2af;
+  --status-warning-text: #b06000;
+  --status-warning-solid: #d97706;
+
+  /* Danger: 未付款 / 欠款 / 超额 / 退货 */
+  --status-danger-bg: #fdf1f0;
+  --status-danger-border: #f8c8c5;
+  --status-danger-text: #c5221f;
+  --status-danger-solid: #dc2626;
+
+  /* Info: 提示 / 链接 / 选中 */
+  --status-info-bg: #eff6fe;
+  --status-info-border: #c3ddfd;
+  --status-info-text: #1a73e8;
+  --status-info-solid: #2563eb;
+
+  /* ── 6. Typography Families (Root Fonts Mandate) ── */
+  --font-sans: 'PingFang SC', 'PingFangSC-Medium', 'PingFangSC-Semibold', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  --font-primary: var(--font-sans);
+  --pm-font-display: 'PingFangSC-Semibold', 'PingFang SC', var(--font-sans);
+  --font-mono: 'JetBrains Mono', Consolas, ui-monospace, Menlo, Monaco, monospace;
+  --font-family-2: 'JetBrains Mono', Consolas, ui-monospace, Menlo, Monaco, monospace;
+
+  /* ── 7. Typography Scale & Metrics ── */
+  --text-display-lg: 26px;
+  --leading-display-lg: 1.2;
+  --tracking-display-lg: -0.025em;
+
+  --text-heading-lg: 20px;
+  --leading-heading-lg: 1.25;
+  --tracking-heading-lg: -0.02em;
+
+  --text-heading-md: 16px;
+  --leading-heading-md: 1.35;
+  --tracking-heading-md: -0.015em;
+
+  --text-heading-sm: 14px;
+  --leading-heading-sm: 1.4;
+  --tracking-heading-sm: -0.01em;
+
+  --text-body-lg: 14px;
+  --leading-body-lg: 1.5;
+  --tracking-body-lg: -0.01em;
+
+  --text-body-md: 13px;
   --leading-body-md: 1.5;
-  --tracking-body-md: 0;
-  --text-button-md: 14px;
-  --leading-button-md: 1;
-  --tracking-button-md: 0;
-  --text-caption: 13px;
-  --leading-caption: 1.45;
+  --tracking-body-md: -0.01em;
+
+  --text-body-sm: 12px;
+  --leading-body-sm: 1.45;
+  --tracking-body-sm: -0.005em;
+
+  --text-caption: 11px;
+  --leading-caption: 1.4;
   --tracking-caption: 0;
-  --text-micro: 12px;
-  --leading-micro: 1.45;
-  --tracking-micro: 0;
-  --text-code: 14px;
+
+  --text-micro: 10px;
+  --leading-micro: 1.35;
+  --tracking-micro: 0.02em;
+
+  --text-code: 12.5px;
   --leading-code: 1.5;
   --tracking-code: 0;
+
+  /* ── 8. Spacing Scale ── */
   --spacing-xxs: 2px;
   --spacing-xs: 4px;
   --spacing-sm: 8px;
@@ -72,11 +179,96 @@
   --spacing-lg: 16px;
   --spacing-xl: 24px;
   --spacing-xxl: 32px;
-  --spacing-huge: 64px;
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  --spacing-huge: 48px;
+
+  /* ── 9. Border Radius ── */
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-pill: 9999px;
   --radius-full: 9999px;
+
+  /* ── 10. Shadows ── */
+  --shadow-sm: 0 1px 2px rgba(32, 21, 21, 0.04);
+  --shadow-card: 0 1px 3px rgba(32, 21, 21, 0.05), 0 1px 2px rgba(32, 21, 21, 0.02);
+  --shadow-popover: 0 4px 20px rgba(32, 21, 21, 0.12), 0 1px 4px rgba(32, 21, 21, 0.06);
+  --shadow-focus: 0 0 0 2px rgba(255, 79, 0, 0.22);
+
+  /* ── 11. Animation & Transition Tokens (ANIMATIONS.md) ── */
+  --duration-instant: 100ms;
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-moderate: 300ms;
+  --duration-slow: 400ms;
+  --duration-slower: 500ms;
+
+  --ease-linear: linear;
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-sharp: cubic-bezier(0.4, 0, 0.6, 1);
+  --ease-smooth: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-bounce: cubic-bezier(0.68, -0.55, 0.265, 1.55);
+  --ease-elastic: cubic-bezier(0.68, -0.6, 0.32, 1.6);
+
+  --transition-colors: color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+  --transition-opacity: opacity var(--duration-base) var(--ease-in-out);
+  --transition-transform: transform var(--duration-base) var(--ease-out);
+  --transition-shadow: box-shadow var(--duration-base) var(--ease-out);
+  --transition-all: all var(--duration-base) var(--ease-in-out);
+
+  /* ── 12. Responsive Breakpoints (RESPONSIVE.md) ── */
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1536px;
+}
+
+/* ── 13. Global Utility Classes for Direct Project Use ── */
+.tnum {
+  font-feature-settings: 'tnum' 1, 'kern' 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.text-ink { color: var(--color-ink); }
+.text-body { color: var(--color-body); }
+.text-mute { color: var(--color-body-mid); }
+.text-primary { color: var(--color-primary); }
+.text-danger { color: var(--status-danger-text); }
+.text-success { color: var(--status-success-text); }
+.text-warning { color: var(--status-warning-text); }
+
+.bg-canvas { background-color: var(--color-canvas); }
+.bg-card { background-color: var(--color-canvas-card); }
+.bg-soft { background-color: var(--color-canvas-soft); }
+
+.border-mute { border-color: var(--color-mute); }
+.border-subtle { border-color: var(--color-border-subtle); }
+
+.shadow-card { box-shadow: var(--shadow-card); }
+.shadow-popover { box-shadow: var(--shadow-popover); }
+
+/* Common kbd formatting */
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--color-ink-soft);
+  background: var(--color-canvas-soft);
+  border: 1px solid var(--color-mute);
+  border-radius: var(--radius-xs);
+  box-shadow: 0 1px 0 rgba(32, 21, 21, 0.06);
 }

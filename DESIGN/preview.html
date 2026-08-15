@@ -1,747 +1,971 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Supabase — Design System</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap" rel="stylesheet">
-<style>
-*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Modern Warm ERP — Design System Styleguide & Component Showcase</title>
+  <!-- Google Fonts: JetBrains Mono for Numbers & Monospace -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Tabler Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.0.0/dist/tabler-icons.min.css">
+  
+  <style>
+    /* ─── 0. Mandatory Local Webfonts (from root fonts/ directory) ─── */
+    @font-face {
+      font-family: 'PingFang SC';
+      src: url('../fonts/PingFangSC-Regular.woff2') format('woff2');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
 
-:root{
-  --obsidian:#1C1C1C;
-  --deep-charcoal:#111111;
-  --slate:#1E1E1E;
-  --carbon:#282828;
-  --iron:#313131;
-  --smoke:#4A4A4A;
-  --fog:#8A8A8A;
-  --cloud:#B0B0B0;
-  --bright-white:#F7F7F7;
-  --pure-white:#FFFFFF;
-  --supabase-green:#3ECF8E;
-  --green-light:#59D9A3;
-  --green-muted:#2A9D6E;
-  --green-glow:rgba(62,207,142,.15);
-  --blue-accent:#6B9BF7;
-  --amber-accent:#F5A623;
-  --red-accent:#EF4444;
+    @font-face {
+      font-family: 'PingFang SC';
+      src: url('../fonts/PingFangSC-Medium.woff2') format('woff2');
+      font-weight: 500;
+      font-style: normal;
+      font-display: swap;
+    }
 
-  --r-sm:4px;--r-default:6px;--r-md:8px;--r-lg:12px;--r-xl:16px;--r-pill:9999px;
-}
+    @font-face {
+      font-family: 'PingFang SC';
+      src: url('../fonts/PingFangSC-Semibold.woff2') format('woff2');
+      font-weight: 600 700;
+      font-style: normal;
+      font-display: swap;
+    }
 
-::selection{background:rgba(62,207,142,.25);color:var(--bright-white)}
-html{scroll-behavior:smooth}
+    @font-face {
+      font-family: 'PingFang SC';
+      src: url('../fonts/PingFangSC-Light.woff2') format('woff2');
+      font-weight: 300;
+      font-style: normal;
+      font-display: swap;
+    }
 
-body{
-  font-family:'Inter',system-ui,-apple-system,sans-serif;
-  background:var(--obsidian);color:var(--bright-white);
-  font-size:14px;line-height:1.7;
-  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
-}
+    @font-face {
+      font-family: 'PingFangSC-Medium';
+      src: url('../fonts/PingFangSC-Medium.woff2') format('woff2');
+      font-weight: normal;
+      font-style: normal;
+      font-display: swap;
+    }
 
-.page{max-width:960px;margin:0 auto;padding:0 32px 120px}
+    @font-face {
+      font-family: 'PingFangSC-Semibold';
+      src: url('../fonts/PingFangSC-Semibold.woff2') format('woff2');
+      font-weight: normal;
+      font-style: normal;
+      font-display: swap;
+    }
 
-/* ── NAV ── */
-.nav{
-  display:flex;justify-content:space-between;align-items:center;
-  height:56px;padding:0 16px;position:sticky;top:0;z-index:100;
-  background:rgba(28,28,28,.92);backdrop-filter:blur(12px);
-  -webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--carbon);
-  margin:0 -32px;
-}
-.nav-left{display:flex;align-items:center;gap:12px}
-.nav-wordmark{
-  display:flex;align-items:center;gap:8px;
-  font-size:16px;font-weight:600;color:var(--bright-white);text-decoration:none;
-}
-.nav-wordmark svg{width:20px;height:20px}
-.nav-tag{
-  font-size:11px;font-weight:500;color:var(--supabase-green);
-  background:rgba(62,207,142,.08);padding:3px 10px;border-radius:var(--r-pill);
-  border:1px solid rgba(62,207,142,.15);letter-spacing:.02px;
-}
-.nav-right{display:flex;align-items:center;gap:4px}
-.nav-link{
-  font-size:13px;font-weight:500;color:var(--fog);text-decoration:none;
-  padding:6px 12px;border-radius:var(--r-default);transition:all .15s;
-}
-.nav-link:hover{color:var(--bright-white);background:var(--iron)}
-.nav-link--active{color:var(--bright-white)}
-.nav-url{font-size:12px;font-weight:500;color:var(--fog);text-decoration:none;padding:4px 8px;border-radius:var(--r-default);transition:all .15s}
-.nav-url:hover{color:var(--bright-white);background:var(--iron)}
+    /* ─── 1. Design System Tokens ─── */
+    :root {
+      --color-primary: #ff4f00;
+      --color-primary-hover: #e04500;
+      --color-primary-active: #c73d00;
+      --color-primary-soft: #fff3ec;
+      --color-primary-subtle: #ffe8dc;
+      --color-on-primary: #ffffff;
 
-/* ── SECTIONS ── */
-.section{
-  padding:64px 0 0;
-  border-top:1px solid var(--carbon);
-  margin-top:56px;
-}
-.section:first-of-type{border-top:none;margin-top:40px}
-.section-header{margin-bottom:32px}
-.section-label{
-  font-size:11px;font-weight:600;letter-spacing:.06px;
-  text-transform:uppercase;color:var(--supabase-green);margin-bottom:8px;
-}
-.section-title{
-  font-size:28px;font-weight:600;letter-spacing:-.02px;line-height:1.2;
-  color:var(--bright-white);
-}
-.section-desc{
-  font-size:14px;line-height:1.7;color:var(--fog);
-  margin-top:10px;max-width:560px;
-}
+      --color-ink: #201515;
+      --color-ink-soft: #302b27;
+      --color-body: #605d52;
+      --color-body-mid: #939084;
+      --color-ink-faint: #b8b4a8;
+      --color-on-dark: #ffffff;
 
-/* ── HERO ── */
-.hero{
-  padding:64px 0 40px;
-  border-bottom:1px solid var(--carbon);
-  margin:0 -32px;padding-left:32px;padding-right:32px;
-  position:relative;overflow:hidden;
-}
-.hero::before{
-  content:'';position:absolute;
-  width:500px;height:500px;
-  background:radial-gradient(circle,rgba(62,207,142,.06),transparent 70%);
-  border-radius:50%;filter:blur(100px);
-  right:-120px;top:-160px;pointer-events:none;
-}
-.hero-label{
-  font-size:11px;font-weight:600;letter-spacing:.08px;
-  text-transform:uppercase;color:var(--supabase-green);margin-bottom:16px;
-}
-.hero-title{
-  font-size:clamp(32px,5vw,48px);font-weight:700;line-height:1.05;
-  letter-spacing:-.04em;color:var(--bright-white);
-}
-.hero-title em{
-  font-style:normal;color:var(--supabase-green);
-}
-.hero-subtitle{
-  font-size:15px;line-height:1.6;color:var(--fog);
-  margin-top:16px;max-width:480px;
-}
-.hero-tags{display:flex;gap:8px;margin-top:24px;flex-wrap:wrap}
-.hero-tag{
-  font-size:11px;font-weight:500;color:var(--fog);
-  background:var(--iron);padding:4px 10px;border-radius:var(--r-pill);
-  border:1px solid var(--carbon);
-}
-.hero-actions{display:flex;gap:12px;margin-top:24px}
+      --color-canvas: #f8f6f0;
+      --color-canvas-card: #ffffff;
+      --color-canvas-soft: #f4efe9;
+      --color-canvas-inset: #ede7df;
+      --color-canvas-night: #201515;
+      --color-canvas-night-soft: #2a2220;
 
-/* ── BUTTONS ── */
-.btn{
-  display:inline-flex;align-items:center;gap:6px;
-  font-family:inherit;font-size:13px;font-weight:600;line-height:1;
-  padding:8px 16px;border-radius:var(--r-default);
-  cursor:pointer;text-decoration:none;white-space:nowrap;
-  transition:all .15s;
-}
-.btn:active{transform:scale(.97)}
-.btn-primary{background:var(--supabase-green);color:var(--deep-charcoal);border:1px solid transparent}
-.btn-primary:hover{background:var(--green-light)}
-.btn-secondary{background:transparent;color:var(--bright-white);border:1px solid var(--carbon)}
-.btn-secondary:hover{border-color:var(--fog);background:var(--iron)}
-.btn-danger{background:var(--red-accent);color:var(--pure-white);border:1px solid transparent}
-.btn-danger:hover{opacity:.9}
+      --color-mute: #d8d3c5;
+      --color-border-subtle: #eae5d9;
+      --color-border-strong: #c4bea0;
+      --color-hairline: #d8d3c5;
+      --color-hairline-cool: #eae5d9;
+      --color-hairline-strong: #c4bea0;
 
-/* ── COLOR TOKENS ── */
-.color-grid{
-  display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;
-}
-.color-token{
-  background:var(--slate);border:1px solid var(--carbon);
-  border-radius:var(--r-md);overflow:hidden;transition:border-color .15s;
-}
-.color-token:hover{border-color:var(--smoke)}
-.color-swatch{width:100%;height:64px}
-.color-info{padding:12px 14px}
-.color-name{font-size:13px;font-weight:600;color:var(--bright-white)}
-.color-hex{
-  font-size:12px;font-weight:400;color:var(--fog);margin-top:2px;
-  font-variant-numeric:tabular-nums;font-family:'Inter Mono',ui-monospace,monospace;
-}
-.color-role{font-size:11px;color:var(--smoke);margin-top:4px;line-height:1.4}
+      --status-success-bg: #eef9f2;
+      --status-success-border: #b8e6cb;
+      --status-success-text: #137333;
+      --status-success-solid: #16a34a;
 
-/* ── TYPE SCALE ── */
-.type-table{
-  display:flex;flex-direction:column;border:1px solid var(--carbon);
-  border-radius:var(--r-md);overflow:hidden;
-}
-.type-row{
-  display:grid;grid-template-columns:100px 1fr 200px;align-items:baseline;
-  padding:14px 20px;border-bottom:1px solid var(--carbon);
-}
-.type-row:last-child{border-bottom:none}
-.type-row:hover{background:rgba(255,255,255,.015)}
-.type-meta{
-  font-size:10px;font-weight:600;color:var(--supabase-green);
-  letter-spacing:.06px;text-transform:uppercase;
-}
-.type-sample{color:var(--bright-white);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.type-specs{
-  font-size:11px;color:var(--fog);text-align:right;
-  font-variant-numeric:tabular-nums;font-family:'Inter Mono',ui-monospace,monospace;
-}
+      --status-warning-bg: #fef8eb;
+      --status-warning-border: #f9e2af;
+      --status-warning-text: #b06000;
+      --status-warning-solid: #d97706;
 
-/* ── SPACING ── */
-.spacing-bars{display:flex;align-items:flex-end;gap:16px;height:100px}
-.spacing-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px}
-.spacing-bar{
-  width:100%;border-radius:var(--r-sm);
-  background:var(--supabase-green);opacity:.2;transition:opacity .2s;
-}
-.spacing-col:hover .spacing-bar{opacity:.5}
-.spacing-val{font-size:11px;font-weight:600;color:var(--bright-white)}
-.spacing-name{font-size:10px;font-weight:400;color:var(--fog)}
+      --status-danger-bg: #fdf1f0;
+      --status-danger-border: #f8c8c5;
+      --status-danger-text: #c5221f;
+      --status-danger-solid: #dc2626;
 
-/* ── SHAPES ── */
-.shapes-row{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-end}
-.shape-item{display:flex;flex-direction:column;align-items:center;gap:6px}
-.shape-box{
-  width:64px;height:64px;background:var(--slate);
-  border:1.5px solid var(--carbon);transition:all .2s;
-}
-.shape-box:hover{border-color:var(--supabase-green);transform:scale(1.06)}
-.shape-label{font-size:11px;font-weight:500;color:var(--fog)}
-.shape-value{
-  font-size:10px;font-weight:400;color:var(--smoke);
-  font-variant-numeric:tabular-nums;font-family:'Inter Mono',ui-monospace,monospace;
-}
+      --status-info-bg: #eff6fe;
+      --status-info-border: #c3ddfd;
+      --status-info-text: #1a73e8;
+      --status-info-solid: #2563eb;
 
-/* ── SURFACES ── */
-.surface-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
-.surface-item{
-  border-radius:var(--r-md);padding:24px 16px;
-  text-align:center;border:1px solid var(--carbon);
-  display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:4px;min-height:100px;transition:transform .2s;
-}
-.surface-item:hover{transform:scale(1.02)}
-.surface-name{font-size:14px;font-weight:600;color:var(--bright-white)}
-.surface-val{
-  font-size:11px;font-weight:400;color:var(--fog);
-  font-variant-numeric:tabular-nums;font-family:'Inter Mono',ui-monospace,monospace;
-}
+      --font-sans: 'PingFang SC', 'PingFangSC-Medium', 'PingFangSC-Semibold', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+      --font-primary: var(--font-sans);
+      --pm-font-display: 'PingFangSC-Semibold', 'PingFang SC', var(--font-sans);
+      --font-mono: 'JetBrains Mono', Consolas, ui-monospace, Menlo, monospace;
 
-/* ── COMPONENTS ── */
-.component-card{
-  background:var(--slate);border:1px solid var(--carbon);
-  border-radius:var(--r-md);padding:28px;margin-bottom:16px;
-  transition:border-color .15s;
-}
-.component-card:hover{border-color:var(--smoke)}
-.component-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px}
-.component-name{font-size:15px;font-weight:600;color:var(--bright-white)}
-.component-role{font-size:12px;color:var(--fog);margin-top:3px}
-.component-class{
-  font-size:11px;font-weight:500;color:var(--supabase-green);
-  background:rgba(62,207,142,.08);padding:3px 10px;border-radius:var(--r-pill);
-  border:1px solid rgba(62,207,142,.12);
-  font-family:'Inter Mono',ui-monospace,monospace;
-}
-.component-preview{
-  display:flex;gap:12px;align-items:center;flex-wrap:wrap;
-  padding:20px;background:var(--obsidian);border-radius:var(--r-default);
-  border:1px solid var(--carbon);
-}
-.component-desc{
-  font-size:12px;color:var(--smoke);line-height:1.5;
-  margin-top:10px;max-width:480px;
-}
+      --radius-xs: 3px;
+      --radius-sm: 4px;
+      --radius-md: 6px;
+      --radius-lg: 8px;
+      --radius-xl: 12px;
+      --radius-pill: 9999px;
 
-/* ── DO/DON'T ── */
-.guide-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.guide-card{
-  border-radius:var(--r-md);padding:24px;
-  border:1px solid var(--carbon);
-}
-.guide-card--do{background:rgba(62,207,142,.03);border-color:rgba(62,207,142,.12)}
-.guide-card--dont{background:rgba(239,68,68,.03);border-color:rgba(239,68,68,.1)}
-.guide-label{font-size:11px;font-weight:600;letter-spacing:.06px;text-transform:uppercase;margin-bottom:14px}
-.guide-card--do .guide-label{color:var(--supabase-green)}
-.guide-card--dont .guide-label{color:var(--red-accent)}
-.guide-list{
-  list-style:none;display:flex;flex-direction:column;gap:8px;
-}
-.guide-list li{
-  font-size:13px;line-height:1.5;padding-left:18px;position:relative;
-  color:var(--cloud);
-}
-.guide-card--do .guide-list li::before{
-  content:'\2713';position:absolute;left:0;color:var(--supabase-green);font-weight:700;font-size:12px;
-}
-.guide-card--dont .guide-list li::before{
-  content:'\2717';position:absolute;left:0;color:var(--red-accent);font-weight:700;font-size:12px;
-}
+      --shadow-sm: 0 1px 2px rgba(32, 21, 21, 0.04);
+      --shadow-card: 0 1px 3px rgba(32, 21, 21, 0.05), 0 1px 2px rgba(32, 21, 21, 0.02);
+      --shadow-popover: 0 4px 20px rgba(32, 21, 21, 0.12), 0 1px 4px rgba(32, 21, 21, 0.06);
+      --shadow-focus: 0 0 0 2px rgba(255, 79, 0, 0.22);
+    }
 
-/* ── FOOTER ── */
-.footer{
-  margin-top:80px;padding:24px 0;
-  border-top:1px solid var(--carbon);
-  display:flex;justify-content:space-between;align-items:center;
-}
-.footer-left{font-size:13px;font-weight:500;color:var(--smoke)}
-.footer-right{display:flex;gap:16px}
-.footer-link{
-  font-size:12px;font-weight:500;color:var(--fog);text-decoration:none;
-  transition:color .15s;
-}
-.footer-link:hover{color:var(--supabase-green)}
+    /* ─── 2. Base Styles ─── */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
 
-/* ── RESPONSIVE ── */
-@media(max-width:768px){
-  .page{padding:0 20px 80px}
-  .hero{margin:0 -20px;padding-left:20px;padding-right:20px;padding-top:48px}
-  .nav{margin:0 -20px}
-  .section-title{font-size:22px}
-  .type-row{grid-template-columns:70px 1fr;gap:8px}
-  .type-specs{display:none}
-  .guide-grid{grid-template-columns:1fr}
-  .color-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
-  .hero-title{font-size:32px}
-}
+    body {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--color-ink);
+      background: var(--color-canvas);
+      -webkit-font-smoothing: antialiased;
+      letter-spacing: -0.01em;
+      padding-bottom: 80px;
+    }
 
-/* ── ENTRANCE ANIMATION ── */
-.section,.hero{opacity:0;transform:translateY(16px);transition:opacity .5s cubic-bezier(.22,1,.36,1),transform .5s cubic-bezier(.22,1,.36,1)}
-.section.visible,.hero.visible{opacity:1;transform:translateY(0)}
-</style>
+    .tnum {
+      font-feature-settings: 'tnum' 1, 'kern' 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+    }
+
+    /* ─── 3. Layout Shell ─── */
+    .header-bar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: var(--color-canvas-card);
+      border-bottom: 1px solid var(--color-mute);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .header-inner {
+      max-width: 1100px;
+      margin: 0 auto;
+      height: 52px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15px;
+      font-weight: 700;
+      font-family: 'PingFangSC-Semibold', var(--font-sans);
+      color: var(--color-ink);
+    }
+
+    .brand-logo {
+      width: 26px;
+      height: 26px;
+      border-radius: var(--radius-sm);
+      background: var(--color-primary);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .header-links {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .header-link {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--color-body);
+      text-decoration: none;
+      padding: 4px 8px;
+      border-radius: var(--radius-sm);
+      transition: all 0.12s ease;
+    }
+
+    .header-link:hover {
+      color: var(--color-ink);
+      background: var(--color-canvas-soft);
+    }
+
+    .header-link.is-active {
+      color: var(--color-primary);
+      background: var(--color-primary-soft);
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 32px 24px;
+    }
+
+    .section {
+      margin-bottom: 48px;
+    }
+
+    .section-title {
+      font-size: 18px;
+      font-weight: 750;
+      font-family: 'PingFangSC-Semibold', var(--font-sans);
+      color: var(--color-ink);
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-desc {
+      font-size: 13px;
+      color: var(--color-body);
+      margin-bottom: 20px;
+    }
+
+    /* ─── 4. Component Showcase Cards ─── */
+    .card {
+      background: var(--color-canvas-card);
+      border: 1px solid var(--color-border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: var(--shadow-card);
+      margin-bottom: 20px;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      font-family: 'PingFangSC-Semibold', var(--font-sans);
+      color: var(--color-ink);
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--color-border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .card-tag {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      font-weight: 500;
+      color: var(--color-body-mid);
+    }
+
+    /* ─── 5. Color Swatches Grid ─── */
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 12px;
+    }
+
+    .swatch-card {
+      border: 1px solid var(--color-border-subtle);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: var(--color-canvas-card);
+    }
+
+    .swatch-color {
+      height: 48px;
+      width: 100%;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+    }
+
+    .swatch-info {
+      padding: 8px 10px;
+    }
+
+    .swatch-name {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--color-ink);
+    }
+
+    .swatch-var {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--color-body-mid);
+    }
+
+    .swatch-hex {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--color-body);
+      margin-top: 2px;
+    }
+
+    /* ─── 6. Typography Scale Showcase ─── */
+    .type-scale-row {
+      display: grid;
+      grid-template-columns: 160px 1fr 140px;
+      align-items: baseline;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--color-border-subtle);
+      gap: 16px;
+    }
+
+    .type-scale-row:last-child {
+      border-bottom: none;
+    }
+
+    .type-role {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--color-primary);
+    }
+
+    .type-sample {
+      color: var(--color-ink);
+    }
+
+    .type-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--color-body-mid);
+      text-align: right;
+    }
+
+    /* ─── 7. Buttons & Form Controls ─── */
+    .ui-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: var(--radius-md);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.14s ease;
+      white-space: nowrap;
+      text-decoration: none;
+      outline: none;
+    }
+
+    .btn-primary {
+      background: var(--color-primary);
+      border: 1px solid var(--color-primary-hover);
+      color: var(--color-on-primary);
+    }
+
+    .btn-primary:hover {
+      background: var(--color-primary-hover);
+      border-color: #c73d00;
+    }
+
+    .btn-secondary {
+      background: var(--color-canvas-card);
+      border: 1px solid var(--color-mute);
+      color: var(--color-ink);
+    }
+
+    .btn-secondary:hover {
+      background: var(--color-canvas-soft);
+      border-color: var(--color-border-strong);
+    }
+
+    .btn-danger {
+      background: var(--status-danger-bg);
+      border: 1px solid var(--status-danger-border);
+      color: var(--status-danger-text);
+    }
+
+    .btn-danger:hover {
+      background: #fce8e6;
+    }
+
+    .btn-sm {
+      height: 28px;
+      padding: 0 10px;
+      font-size: 11.5px;
+    }
+
+    .base-input {
+      height: 34px;
+      padding: 0 10px;
+      background: var(--color-canvas-card);
+      border: 1px solid var(--color-mute);
+      border-radius: var(--radius-md);
+      color: var(--color-ink);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      outline: none;
+      transition: all 0.14s ease;
+    }
+
+    .base-input:focus {
+      border-color: var(--color-primary);
+      box-shadow: var(--shadow-focus);
+    }
+
+    /* ─── 8. Status Pills ─── */
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 24px;
+      padding: 0 10px;
+      border-radius: var(--radius-pill);
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .status-pill-success {
+      background: var(--status-success-bg);
+      border: 1px solid var(--status-success-border);
+      color: var(--status-success-text);
+    }
+
+    .status-pill-warning {
+      background: var(--status-warning-bg);
+      border: 1px solid var(--status-warning-border);
+      color: var(--status-warning-text);
+    }
+
+    .status-pill-danger {
+      background: var(--status-danger-bg);
+      border: 1px solid var(--status-danger-border);
+      color: var(--status-danger-text);
+    }
+
+    .status-pill-info {
+      background: var(--status-info-bg);
+      border: 1px solid var(--status-info-border);
+      color: var(--status-info-text);
+    }
+
+    /* ─── 9. Table Showcase ─── */
+    .preview-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 12.5px;
+      border: 1px solid var(--color-border-subtle);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    .preview-table th {
+      height: 38px;
+      padding: 0 12px;
+      background: var(--color-canvas-soft);
+      border-bottom: 1px solid var(--color-mute);
+      color: var(--color-body);
+      font-size: 11.5px;
+      font-weight: 700;
+      text-align: left;
+    }
+
+    .preview-table td {
+      padding: 8px 12px;
+      background: var(--color-canvas-card);
+      border-bottom: 1px solid var(--color-border-subtle);
+    }
+
+    .preview-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .preview-table tr:hover td {
+      background: #fbf9f5;
+    }
+  </style>
 </head>
 <body>
 
-<div class="page">
+  <!-- Top Header Navigation -->
+  <header class="header-bar">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-logo">P</div>
+        <span>Modern Warm ERP 设计系统规范</span>
+      </div>
 
-  <!-- NAV -->
-  <nav class="nav">
-    <div class="nav-left">
-      <a href="#" class="nav-wordmark">
-        <svg viewBox="0 0 109 113" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M63.7076 110.284C60.8481 113.885 55.0502 111.912 54.9813 107.314L53.9738 40.0627L99.1935 40.0627C107.384 40.0627 111.952 49.5228 106.859 55.9374L63.7076 110.284Z" fill="url(#paint0_linear)"/>
-          <path d="M63.7076 110.284C60.8481 113.885 55.0502 111.912 54.9813 107.314L53.9738 40.0627L99.1935 40.0627C107.384 40.0627 111.952 49.5228 106.859 55.9374L63.7076 110.284Z" fill="url(#paint1_linear)" fill-opacity="0.2"/>
-          <path d="M45.317 2.07103C48.1765 -1.53037 53.9745 0.442937 54.0434 5.041L54.4849 72.2922H9.83113C1.64038 72.2922 -2.92775 62.8321 2.1655 56.4175L45.317 2.07103Z" fill="#3ECF8E"/>
-          <defs>
-            <linearGradient id="paint0_linear" x1="53.9738" y1="54.974" x2="94.1635" y2="71.8295" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#249361"/>
-              <stop offset="1" stop-color="#3ECF8E"/>
-            </linearGradient>
-            <linearGradient id="paint1_linear" x1="36.1558" y1="30.578" x2="54.4844" y2="106.483" gradientUnits="userSpaceOnUse">
-              <stop/>
-              <stop offset="1" stop-opacity="0"/>
-            </linearGradient>
-          </defs>
-        </svg>
-        Supabase
-      </a>
-      <span class="nav-tag">Design System</span>
-      <a href="https://supabase.com" class="nav-url" target="_blank">supabase.com</a>
+      <div class="header-links">
+        <a href="purchase-demo.html" class="header-link is-active"><i class="ti ti-shopping-cart"></i> 进货工作台 Demo</a>
+        <a href="ledger-demo.html" class="header-link"><i class="ti ti-notebook"></i> 欠款账本 Demo</a>
+        <a href="demo.html" class="header-link"><i class="ti ti-layout-dashboard"></i> 主看板 Demo</a>
+      </div>
     </div>
-    <div class="nav-right">
-      <a href="#colors" class="nav-link nav-link--active">Colors</a>
-      <a href="#typography" class="nav-link">Type</a>
-      <a href="#spacing" class="nav-link">Spacing</a>
-      <a href="#components" class="nav-link">Components</a>
-    </div>
-  </nav>
+  </header>
 
-  <!-- HERO -->
-  <div class="hero">
-    <div class="hero-label">Design System</div>
-    <h1 class="hero-title">Build in a weekend,<br><em>scale to millions.</em></h1>
-    <p class="hero-subtitle">A clean, developer-first dark interface where every element earns its place. Neutral charcoal canvas with a single green accent that signals action.</p>
-    <div class="hero-tags">
-      <span class="hero-tag">17 color tokens</span>
-      <span class="hero-tag">13 type steps</span>
-      <span class="hero-tag">4px grid</span>
-      <span class="hero-tag">4 surface levels</span>
-    </div>
-    <div class="hero-actions">
-      <a href="DESIGN.md" class="btn btn-primary" download>Download Spec</a>
-      <a href="theme.css" class="btn btn-secondary" download>theme.css</a>
-      <a href="tokens.json" class="btn btn-secondary" download>tokens.json</a>
-      <a href="variables.css" class="btn btn-secondary" download>variables.css</a>
-    </div>
-  </div>
+  <main class="container">
+    
+    <!-- Section 1: Overview & Philosophy -->
+    <section class="section">
+      <h1 class="section-title"><i class="ti ti-sparkles" style="color: var(--color-primary);"></i> 设计原则与视觉基因</h1>
+      <p class="section-desc">基于 Zapier / Notion 现代温润高生产力设计语言，结合进销存与财务管理特性构建的全局规范体系。</p>
 
-  <!-- COLORS -->
-  <section class="section" id="colors">
-    <div class="section-header">
-      <div class="section-label">Foundation</div>
-      <h2 class="section-title">Color Tokens</h2>
-      <p class="section-desc">A restrained neutral palette with a single, unmistakable green accent. 17 tokens across surfaces, text, interaction, and semantic states.</p>
-    </div>
-    <div class="color-grid">
-      <div class="color-token">
-        <div class="color-swatch" style="background:#1C1C1C"></div>
-        <div class="color-info"><div class="color-name">Obsidian</div><div class="color-hex">#1C1C1C</div><div class="color-role">Primary page background</div></div>
-      </div>
-      <div class="color-token">
-        <div class="color-swatch" style="background:#111111"></div>
-        <div class="color-info"><div class="color-name">Deep Charcoal</div><div class="color-hex">#111111</div><div class="color-role">Sidebars, code blocks</div></div>
-      </div>
-      <div class="color-token">
-        <div class="color-swatch" style="background:#1E1E1E"></div>
-        <div class="color-info"><div class="color-name">Slate</div><div class="color-hex">#1E1E1E</div><div class="color-role">Cards, panels</div></div>
-      </div>
-      <div class="color-token">
-        <div class="color-swatch" style="background:#282828"></div>
-        <div class="color-info"><div class="color-name">Carbon</div><div class="color-hex">#282828</div><div class="color-role">Borders, dividers</div></div>
-      </div>
-      <div class="color-token">
-        <div class="color-swatch" style="background:#313131"></div>
-        <div class="color-info"><div class="color-name">Iron</div><div class="color-hex">#313131</div><div class="color-role">Inputs, hover surfaces</div></div>
-      </div>
-      <div class="color-token">
-        <div class="color-swatch" style="background:#4A4A4A"></div>
-        <div class="color-info"><div class="color-name">Smoke</div><div class="color-hex">#4A4A4A</div><div class="color-role">Disabled text, placeholders</div></div>
-      </div>
-      <div class="color-token">
-        <div class="color-swatch" style="background:#8A8A8A"></div>
-        <div class="color-info"><div class="color-name">Fog</div><div class="color-hex">#8A8A8A</div><div class="color-role">Secondary text, labels</div></div>
-      </div>
-      <div class="color-token">
-        <div class="color-swatch" style="background:#B0B0B0"></div>
-        <div class="color-info"><div class="color-name">Cloud</div><div class="color-hex">#B0B0B0</div><div class="color-role">Subheadings, nav</div></div>
-      </div>
-      <div class="color-token">
-        <div class="color-swatch" style="background:#F7F7F7"></div>
-        <div class="color-info"><div class="color-name">Bright White</div><div class="color-hex">#F7F7F7</div><div class="color-role">Primary text, headings</div></div>
-      </div>
-      <div class="color-token">
-        <div class="color-swatch" style="background:#FFFFFF"></div>
-        <div class="color-info"><div class="color-name">Pure White</div><div class="color-hex">#FFFFFF</div><div class="color-role">Button text on accent</div></div>
-      </div>
-      <div class="color-token">
-        <div class="color-swatch" style="background:#3ECF8E"></div>
-        <div class="color-info"><div class="color-name">Supabase Green</div><div class="color-hex">#3ECF8E</div><div class="color-role">Primary accent, CTAs</div></div>
-      </div>
-      <div class="color-token">
-        <div class="color-swatch" style="background:#59D9A3"></div>
-        <div class="color-info"><div class="color-name">Green Light</div><div class="color-hex">#59D9A3</div><div class="color-role">Hover state</div></div>
-      </div>
-      <div class="color-token">
-        <div class="color-swatch" style="background:#2A9D6E"></div>
-        <div class="color-info"><div class="color-name">Green Muted</div><div class="color-hex">#2A9D6E</div><div class="color-role">Pressed state</div></div>
-      </div>
-      <div class="color-token">
-        <div class="color-swatch" style="background:#6B9BF7"></div>
-        <div class="color-info"><div class="color-name">Blue Accent</div><div class="color-hex">#6B9BF7</div><div class="color-role">Info, secondary links</div></div>
-      </div>
-      <div class="color-token">
-        <div class="color-swatch" style="background:#F5A623"></div>
-        <div class="color-info"><div class="color-name">Amber Accent</div><div class="color-hex">#F5A623</div><div class="color-role">Warnings, caution</div></div>
-      </div>
-      <div class="color-token">
-        <div class="color-swatch" style="background:#EF4444"></div>
-        <div class="color-info"><div class="color-name">Red Accent</div><div class="color-hex">#EF4444</div><div class="color-role">Errors, destructive</div></div>
-      </div>
-    </div>
-  </section>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
+        <div class="card" style="margin-bottom: 0;">
+          <div style="font-size: 14px; font-weight: 700; color: var(--color-primary); margin-bottom: 6px;">
+            <i class="ti ti-flame"></i> 1. 操作色与业务状态严格隔离
+          </div>
+          <p style="font-size: 12px; color: var(--color-body);">
+            主操作、聚焦光标与提交一律采用<strong>活力暖橙（#ff4f00）</strong>；已入库/已付款使用<strong>森林绿（#137333）</strong>，报警欠款使用<strong>深红（#c5221f）</strong>，状态界限分明，杜绝混淆。
+          </p>
+        </div>
 
-  <!-- TYPOGRAPHY -->
-  <section class="section" id="typography">
-    <div class="section-header">
-      <div class="section-label">Typography</div>
-      <h2 class="section-title">Type Scale</h2>
-      <p class="section-desc">Inter as universal typeface. Clean geometry, extensive weight range, and precise sizing for developer-focused interfaces.</p>
-    </div>
-    <div class="type-table">
-      <div class="type-row">
-        <span class="type-meta">Display-lg</span>
-        <span class="type-sample" style="font-size:28px;font-weight:700;line-height:1.05;letter-spacing:-.04em">Scale to millions</span>
-        <span class="type-specs">40px / 1.0 / -0.04em</span>
-      </div>
-      <div class="type-row">
-        <span class="type-meta">Display</span>
-        <span class="type-sample" style="font-size:24px;font-weight:700;line-height:1.2;letter-spacing:-.02em">Build in a weekend</span>
-        <span class="type-specs">32px / 1.2 / -0.02em</span>
-      </div>
-      <div class="type-row">
-        <span class="type-meta">Heading-lg</span>
-        <span class="type-sample" style="font-size:20px;font-weight:600;line-height:1.2;letter-spacing:-.02px">Database</span>
-        <span class="type-specs">28px / 1.2 / -0.02px</span>
-      </div>
-      <div class="type-row">
-        <span class="type-meta">Heading</span>
-        <span class="type-sample" style="font-size:18px;font-weight:600;line-height:1.3;letter-spacing:-.02px">Authentication</span>
-        <span class="type-specs">24px / 1.3 / -0.02px</span>
-      </div>
-      <div class="type-row">
-        <span class="type-meta">Heading-sm</span>
-        <span class="type-sample" style="font-size:16px;font-weight:600;line-height:1.4;letter-spacing:-.01px">Storage buckets</span>
-        <span class="type-specs">20px / 1.4 / -0.01px</span>
-      </div>
-      <div class="type-row">
-        <span class="type-meta">Body</span>
-        <span class="type-sample" style="font-size:14px;font-weight:400;line-height:1.7">Default body text for readable content and UI labels</span>
-        <span class="type-specs">14px / 1.7 / 0</span>
-      </div>
-      <div class="type-row">
-        <span class="type-meta">Body-sm</span>
-        <span class="type-sample" style="font-size:13px;font-weight:400;line-height:1.6;letter-spacing:.01px">Dense data, table cells, comparison rows</span>
-        <span class="type-specs">13px / 1.6 / 0.01px</span>
-      </div>
-      <div class="type-row">
-        <span class="type-meta">Caption</span>
-        <span class="type-sample" style="font-size:12px;font-weight:400;line-height:1.6;letter-spacing:.025px">Meta info &middot; Footer &middot; Labels</span>
-        <span class="type-specs">12px / 1.6 / 0.025px</span>
-      </div>
-    </div>
+        <div class="card" style="margin-bottom: 0;">
+          <div style="font-size: 14px; font-weight: 700; color: var(--color-ink); margin-bottom: 6px;">
+            <i class="ti ti-typography"></i> 2. 强制使用根目录 fonts 本地字体
+          </div>
+          <p style="font-size: 12px; color: var(--color-body);">
+            系统一律通过本地 <code>@font-face</code> 加载根目录 <code>fonts/</code> 下的 <strong>PingFang SC</strong> 系列字体（Regular/Medium/Semibold），杜绝外部网络依赖与字体抖动。
+          </p>
+        </div>
 
-    <h3 style="font-size:14px;font-weight:600;color:var(--bright-white);margin:32px 0 16px">Fonts</h3>
-    <div style="display:flex;flex-direction:column;border:1px solid var(--carbon);border-radius:var(--r-md);overflow:hidden">
-      <div style="padding:16px 20px;border-bottom:1px solid var(--carbon);display:flex;align-items:baseline;gap:16px">
-        <span style="font-size:10px;font-weight:600;color:var(--supabase-green);letter-spacing:.06px;text-transform:uppercase;flex:0 0 60px">Primary</span>
-        <span style="font-size:16px;font-weight:600;color:var(--bright-white)">Inter</span>
-        <span style="font-size:11px;color:var(--fog)">400–700 &middot; 12–40px &middot; Universal</span>
-      </div>
-      <div style="padding:16px 20px;display:flex;align-items:baseline;gap:16px">
-        <span style="font-size:10px;font-weight:600;color:var(--supabase-green);letter-spacing:.06px;text-transform:uppercase;flex:0 0 60px">Mono</span>
-        <span style="font-size:16px;font-weight:500;color:var(--bright-white)">Inter Mono</span>
-        <span style="font-size:11px;color:var(--fog)">400–500 &middot; 12–14px &middot; Code only</span>
-      </div>
-    </div>
-  </section>
-
-  <!-- SPACING & SHAPES -->
-  <section class="section" id="spacing">
-    <div class="section-header">
-      <div class="section-label">Layout</div>
-      <h2 class="section-title">Spacing & Shapes</h2>
-      <p class="section-desc">Base unit 4px. Compact density for developer tools — dense but not cramped. 12-step spacing scale, 6 border radius values.</p>
-    </div>
-
-    <h3 style="font-size:14px;font-weight:600;color:var(--bright-white);margin-bottom:16px">Spacing Scale (4px base)</h3>
-    <div class="spacing-bars">
-      <div class="spacing-col"><div class="spacing-bar" style="height:6px"></div><span class="spacing-val">1</span><span class="spacing-name">4px</span></div>
-      <div class="spacing-col"><div class="spacing-bar" style="height:12px"></div><span class="spacing-val">2</span><span class="spacing-name">8px</span></div>
-      <div class="spacing-col"><div class="spacing-bar" style="height:18px"></div><span class="spacing-val">3</span><span class="spacing-name">12px</span></div>
-      <div class="spacing-col"><div class="spacing-bar" style="height:24px"></div><span class="spacing-val">4</span><span class="spacing-name">16px</span></div>
-      <div class="spacing-col"><div class="spacing-bar" style="height:32px"></div><span class="spacing-val">6</span><span class="spacing-name">24px</span></div>
-      <div class="spacing-col"><div class="spacing-bar" style="height:44px"></div><span class="spacing-val">8</span><span class="spacing-name">32px</span></div>
-      <div class="spacing-col"><div class="spacing-bar" style="height:60px"></div><span class="spacing-val">12</span><span class="spacing-name">48px</span></div>
-      <div class="spacing-col"><div class="spacing-bar" style="height:80px"></div><span class="spacing-val">16</span><span class="spacing-name">64px</span></div>
-    </div>
-
-    <h3 style="font-size:14px;font-weight:600;color:var(--bright-white);margin:32px 0 16px">Border Radius</h3>
-    <div class="shapes-row">
-      <div class="shape-item">
-        <div class="shape-box" style="border-radius:4px"></div>
-        <span class="shape-label">sm</span>
-        <span class="shape-value">4px</span>
-      </div>
-      <div class="shape-item">
-        <div class="shape-box" style="border-radius:6px"></div>
-        <span class="shape-label">default</span>
-        <span class="shape-value">6px</span>
-      </div>
-      <div class="shape-item">
-        <div class="shape-box" style="border-radius:8px"></div>
-        <span class="shape-label">md</span>
-        <span class="shape-value">8px</span>
-      </div>
-      <div class="shape-item">
-        <div class="shape-box" style="border-radius:12px"></div>
-        <span class="shape-label">lg</span>
-        <span class="shape-value">12px</span>
-      </div>
-      <div class="shape-item">
-        <div class="shape-box" style="border-radius:16px"></div>
-        <span class="shape-label">xl</span>
-        <span class="shape-value">16px</span>
-      </div>
-      <div class="shape-item">
-        <div class="shape-box" style="border-radius:9999px"></div>
-        <span class="shape-label">pill</span>
-        <span class="shape-value">9999px</span>
-      </div>
-    </div>
-  </section>
-
-  <!-- SURFACES -->
-  <section class="section" id="depth">
-    <div class="section-header">
-      <div class="section-label">Elevation</div>
-      <h2 class="section-title">Surfaces</h2>
-      <p class="section-desc">Surface color contrast communicates hierarchy — no drop shadows. Four distinct levels from page background to interactive inputs.</p>
-    </div>
-    <div class="surface-grid">
-      <div class="surface-item" style="background:#1C1C1C">
-        <span class="surface-name">Obsidian</span>
-        <span class="surface-val">#1C1C1C &middot; Level 0</span>
-      </div>
-      <div class="surface-item" style="background:#1E1E1E">
-        <span class="surface-name">Slate</span>
-        <span class="surface-val">#1E1E1E &middot; Level 1</span>
-      </div>
-      <div class="surface-item" style="background:#111111">
-        <span class="surface-name">Deep Charcoal</span>
-        <span class="surface-val">#111111 &middot; Level 2</span>
-      </div>
-      <div class="surface-item" style="background:#313131">
-        <span class="surface-name">Iron</span>
-        <span class="surface-val">#313131 &middot; Level 3</span>
-      </div>
-    </div>
-  </section>
-
-  <!-- COMPONENTS -->
-  <section class="section" id="components">
-    <div class="section-header">
-      <div class="section-label">Components</div>
-      <h2 class="section-title">Button Variants</h2>
-      <p class="section-desc">Green for primary actions, ghost for secondary, red for destructive. Clean, consistent, and immediately legible.</p>
-    </div>
-
-    <div class="component-card">
-      <div class="component-header">
-        <div><div class="component-name">Primary Green Button</div><div class="component-role">Main call to action — form submission, primary interaction</div></div>
-        <span class="component-class">.btn-primary</span>
-      </div>
-      <div class="component-preview">
-        <button class="btn btn-primary">Create project</button>
-        <button class="btn btn-primary" style="background:var(--green-light)">Hover state</button>
-      </div>
-      <div class="component-desc">Supabase Green (#3ECF8E) background, Deep Charcoal text, 6px radius. Use for the single most important action.</div>
-    </div>
-
-    <div class="component-card">
-      <div class="component-header">
-        <div><div class="component-name">Secondary Ghost Button</div><div class="component-role">Secondary actions, cancel, dismiss</div></div>
-        <span class="component-class">.btn-secondary</span>
-      </div>
-      <div class="component-preview">
-        <button class="btn btn-secondary">Cancel</button>
-        <button class="btn btn-secondary" style="border-color:var(--fog);background:var(--iron)">Hover state</button>
-      </div>
-      <div class="component-desc">Bright White text, Carbon border, 6px radius. For less prominent actions that still need visual presence.</div>
-    </div>
-
-    <div class="component-card">
-      <div class="component-header">
-        <div><div class="component-name">Danger Button</div><div class="component-role">Destructive actions, delete, remove</div></div>
-        <span class="component-class">.btn-danger</span>
-      </div>
-      <div class="component-preview">
-        <button class="btn btn-danger">Delete table</button>
-        <button class="btn btn-danger" style="opacity:.9">Hover state</button>
-      </div>
-      <div class="component-desc">Red Accent (#EF4444) background, Pure White text. Used sparingly for irreversible operations.</div>
-    </div>
-
-    <div class="component-card">
-      <div class="component-header">
-        <div><div class="component-name">Input Field</div><div class="component-role">Text input, search, form fields</div></div>
-        <span class="component-class">input</span>
-      </div>
-      <div class="component-preview">
-        <div style="display:flex;flex-direction:column;gap:12px;flex:1;max-width:320px">
-          <input type="text" placeholder="project-name" style="background:var(--iron);border:1px solid var(--carbon);border-radius:6px;padding:10px 12px;color:var(--bright-white);font-size:14px;font-family:inherit;outline:none">
-          <input type="text" value="Focused state" style="background:var(--iron);border:1px solid var(--supabase-green);border-radius:6px;padding:10px 12px;color:var(--bright-white);font-size:14px;font-family:inherit;outline:none;box-shadow:0 0 0 2px rgba(62,207,142,.15)">
+        <div class="card" style="margin-bottom: 0;">
+          <div style="font-size: 14px; font-weight: 700; color: var(--color-ink-soft); margin-bottom: 6px;">
+            <i class="ti ti-coffee"></i> 3. 暖米白护眼低反光底色
+          </div>
+          <p style="font-size: 12px; color: var(--color-body);">
+            以<strong>暖米白（#f8f6f0）</strong>为画板底色，搭配<strong>咖啡黑（#201515）</strong>与纯白卡片，大幅减轻连续数小时查账与录单的用眼干涩疲劳。
+          </p>
         </div>
       </div>
-      <div class="component-desc">Iron background, Carbon border, 6px radius. Focus uses Supabase Green border with green-glow ring.</div>
-    </div>
+    </section>
 
-    <div class="component-card">
-      <div class="component-header">
-        <div><div class="component-name">Badge / Tag</div><div class="component-role">Status indicators, labels, categories</div></div>
-        <span class="component-class">.badge</span>
-      </div>
-      <div class="component-preview">
-        <span style="background:var(--iron);color:var(--fog);font-size:12px;padding:4px 10px;border-radius:9999px;font-weight:500">Active</span>
-        <span style="background:rgba(62,207,142,.1);color:var(--supabase-green);font-size:12px;padding:4px 10px;border-radius:9999px;font-weight:500;border:1px solid rgba(62,207,142,.2)">Healthy</span>
-        <span style="background:rgba(239,68,68,.1);color:var(--red-accent);font-size:12px;padding:4px 10px;border-radius:9999px;font-weight:500;border:1px solid rgba(239,68,68,.15)">Error</span>
-        <span style="background:rgba(245,166,35,.1);color:var(--amber-accent);font-size:12px;padding:4px 10px;border-radius:9999px;font-weight:500;border:1px solid rgba(245,166,35,.15)">Warning</span>
-      </div>
-      <div class="component-desc">Pill shape, 12px font. Semantic variants use tinted backgrounds with matching text and border.</div>
-    </div>
+    <!-- Section 2: Color Palette -->
+    <section class="section">
+      <h2 class="section-title"><i class="ti ti-palette"></i> 色彩令牌系统 (Color Tokens)</h2>
+      <p class="section-desc">开发中解决页面配色问题的核心变量表，定义在 <code>DESIGN/variables.css</code> 中。</p>
 
-    <div class="component-card">
-      <div class="component-header">
-        <div><div class="component-name">Sidebar Nav Item</div><div class="component-role">Navigation links in sidebar</div></div>
-        <span class="component-class">.nav-item</span>
-      </div>
-      <div class="component-preview" style="flex-direction:column;align-items:stretch;max-width:220px;gap:2px;padding:8px;background:var(--deep-charcoal)">
-        <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:6px;color:var(--bright-white);font-size:14px;font-weight:400;background:var(--green-glow);border-left:3px solid var(--supabase-green)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-          Table Editor
+      <div class="card">
+        <div class="card-title">
+          <span>主交互与品牌色 (Primary Action)</span>
+          <span class="card-tag">CTA & Focus Accent</span>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:6px;color:var(--fog);font-size:14px;font-weight:400">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-          Database
+        <div class="swatch-grid">
+          <div class="swatch-card">
+            <div class="swatch-color" style="background: #ff4f00;"></div>
+            <div class="swatch-info">
+              <div class="swatch-name">Primary</div>
+              <div class="swatch-var">--color-primary</div>
+              <div class="swatch-hex">#ff4f00</div>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-color" style="background: #e04500;"></div>
+            <div class="swatch-info">
+              <div class="swatch-name">Primary Hover</div>
+              <div class="swatch-var">--color-primary-hover</div>
+              <div class="swatch-hex">#e04500</div>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-color" style="background: #c73d00;"></div>
+            <div class="swatch-info">
+              <div class="swatch-name">Primary Active</div>
+              <div class="swatch-var">--color-primary-active</div>
+              <div class="swatch-hex">#c73d00</div>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-color" style="background: #fff3ec;"></div>
+            <div class="swatch-info">
+              <div class="swatch-name">Primary Soft</div>
+              <div class="swatch-var">--color-primary-soft</div>
+              <div class="swatch-hex">#fff3ec</div>
+            </div>
+          </div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:6px;color:var(--fog);font-size:14px;font-weight:400">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          Settings
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>文字、底色与发丝线 (Neutrals, Canvas & Borders)</span>
+          <span class="card-tag">Structure & Typography</span>
+        </div>
+        <div class="swatch-grid">
+          <div class="swatch-card">
+            <div class="swatch-color" style="background: #201515;"></div>
+            <div class="swatch-info">
+              <div class="swatch-name">Deep Ink</div>
+              <div class="swatch-var">--color-ink</div>
+              <div class="swatch-hex">#201515</div>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-color" style="background: #605d52;"></div>
+            <div class="swatch-info">
+              <div class="swatch-name">Body Text</div>
+              <div class="swatch-var">--color-body</div>
+              <div class="swatch-hex">#605d52</div>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-color" style="background: #f8f6f0;"></div>
+            <div class="swatch-info">
+              <div class="swatch-name">Canvas</div>
+              <div class="swatch-var">--color-canvas</div>
+              <div class="swatch-hex">#f8f6f0</div>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-color" style="background: #ffffff;"></div>
+            <div class="swatch-info">
+              <div class="swatch-name">Card Surface</div>
+              <div class="swatch-var">--color-canvas-card</div>
+              <div class="swatch-hex">#ffffff</div>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-color" style="background: #d8d3c5;"></div>
+            <div class="swatch-info">
+              <div class="swatch-name">Hairline Border</div>
+              <div class="swatch-var">--color-mute</div>
+              <div class="swatch-hex">#d8d3c5</div>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-color" style="background: #eae5d9;"></div>
+            <div class="swatch-info">
+              <div class="swatch-name">Subtle Divider</div>
+              <div class="swatch-var">--color-border-subtle</div>
+              <div class="swatch-hex">#eae5d9</div>
+            </div>
+          </div>
         </div>
       </div>
-      <div class="component-desc">Bright White text, 8px/12px padding, 6px radius. Active state: green-glow background, 3px green left border.</div>
-    </div>
-  </section>
 
-  <!-- DO'S & DON'TS -->
-  <section class="section" id="guidelines">
-    <div class="section-header">
-      <div class="section-label">Guidelines</div>
-      <h2 class="section-title">Do's & Don'ts</h2>
-    </div>
-    <div class="guide-grid">
-      <div class="guide-card guide-card--do">
-        <div class="guide-label">Do — Embrace</div>
-        <ul class="guide-list">
-          <li>Obsidian (#1C1C1C) as primary background</li>
-          <li>Supabase Green (#3ECF8E) for CTAs and success only</li>
-          <li>Bright White (#F7F7F7) for all primary text</li>
-          <li>6px radius for buttons/inputs, 8px for cards</li>
-          <li>Compact spacing with 4px grid</li>
-          <li>Surface color contrast for hierarchy</li>
-          <li>Inter Mono only for code content</li>
-        </ul>
+      <div class="card">
+        <div class="card-title">
+          <span>业务语义状态色 (Semantic Statuses)</span>
+          <span class="card-tag">Independent From Primary Accent</span>
+        </div>
+        <div class="swatch-grid">
+          <div class="swatch-card">
+            <div class="swatch-color" style="background: #137333;"></div>
+            <div class="swatch-info">
+              <div class="swatch-name">Success (已入库/已付)</div>
+              <div class="swatch-var">--status-success-text</div>
+              <div class="swatch-hex">#137333</div>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-color" style="background: #b06000;"></div>
+            <div class="swatch-info">
+              <div class="swatch-name">Warning (未入库/待核)</div>
+              <div class="swatch-var">--status-warning-text</div>
+              <div class="swatch-hex">#b06000</div>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-color" style="background: #c5221f;"></div>
+            <div class="swatch-info">
+              <div class="swatch-name">Danger (未付款/退货)</div>
+              <div class="swatch-var">--status-danger-text</div>
+              <div class="swatch-hex">#c5221f</div>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-color" style="background: #1a73e8;"></div>
+            <div class="swatch-info">
+              <div class="swatch-name">Info (链接/提示)</div>
+              <div class="swatch-var">--status-info-text</div>
+              <div class="swatch-hex">#1a73e8</div>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="guide-card guide-card--dont">
-        <div class="guide-label">Don't — Avoid</div>
-        <ul class="guide-list">
-          <li>Green for large background areas</li>
-          <li>Bright saturated colors outside the palette</li>
-          <li>Hard sharp corners on interactive elements</li>
-          <li>Drop shadows for elevation</li>
-          <li>Mono fonts for non-code content</li>
-          <li>Overly generous spacing in dev tools</li>
-          <li>Mixing font families — Inter is universal</li>
-        </ul>
+    </section>
+
+    <!-- Section 3: Typography Scale -->
+    <section class="section">
+      <h2 class="section-title"><i class="ti ti-typography"></i> 字体排印与本地 PingFang SC 字阶系统</h2>
+      <p class="section-desc">必须使用根目录 <code>fonts/</code> 文件夹下的本地字体文件，字阶与字重完整定义如下：</p>
+
+      <div class="card">
+        <div class="type-scale-row">
+          <div class="type-role">display-lg</div>
+          <div class="type-sample" style="font-size: 26px; line-height: 1.2; letter-spacing: -0.025em; font-weight: 800; font-family: 'PingFangSC-Semibold', var(--font-sans);">
+            ¥186,450.00
+          </div>
+          <div class="type-meta">26px / 1.2 / -0.025em</div>
+        </div>
+
+        <div class="type-scale-row">
+          <div class="type-role">heading-lg</div>
+          <div class="type-sample" style="font-size: 20px; line-height: 1.25; letter-spacing: -0.02em; font-weight: 700; font-family: 'PingFangSC-Semibold', var(--font-sans);">
+            采购进货工作台与财务看板
+          </div>
+          <div class="type-meta">20px / 1.25 / -0.02em</div>
+        </div>
+
+        <div class="type-scale-row">
+          <div class="type-role">heading-md</div>
+          <div class="type-sample" style="font-size: 16px; line-height: 1.35; letter-spacing: -0.015em; font-weight: 700; font-family: 'PingFangSC-Semibold', var(--font-sans);">
+            登记付款与实付金额确认
+          </div>
+          <div class="type-meta">16px / 1.35 / -0.015em</div>
+        </div>
+
+        <div class="type-scale-row">
+          <div class="type-role">heading-sm</div>
+          <div class="type-sample" style="font-size: 14px; line-height: 1.4; letter-spacing: -0.01em; font-weight: 600; font-family: 'PingFangSC-Semibold', var(--font-sans);">
+            新增进货记录 / 筛选与查询
+          </div>
+          <div class="type-meta">14px / 1.4 / -0.01em</div>
+        </div>
+
+        <div class="type-scale-row">
+          <div class="type-role">body-md (基准)</div>
+          <div class="type-sample" style="font-size: 13px; line-height: 1.5; letter-spacing: -0.01em; font-weight: 400; font-family: 'PingFang SC', var(--font-sans);">
+            恒力精密五金制造厂 · M8×45不锈钢沉头螺栓 · 批次合格
+          </div>
+          <div class="type-meta">13px / 1.5 / -0.01em</div>
+        </div>
+
+        <div class="type-scale-row">
+          <div class="type-role">body-sm</div>
+          <div class="type-sample" style="font-size: 12px; line-height: 1.45; letter-spacing: -0.005em; font-weight: 500; font-family: 'PingFangSC-Medium', var(--font-sans); color: var(--color-body);">
+            单号编码：PJ-2026-081 · 单价：¥12.50
+          </div>
+          <div class="type-meta">12px / 1.45 / -0.005em</div>
+        </div>
+
+        <div class="type-scale-row">
+          <div class="type-role">caption</div>
+          <div class="type-sample" style="font-size: 11px; line-height: 1.4; letter-spacing: 0; font-weight: 600; color: var(--color-body-mid);">
+            进货时间 · 规格 · 供货商类别标签
+          </div>
+          <div class="type-meta">11px / 1.4 / 0</div>
+        </div>
+
+        <div class="type-scale-row">
+          <div class="type-role">code (Mono)</div>
+          <div class="type-sample mono" style="font-size: 12.5px; line-height: 1.5; letter-spacing: 0; font-weight: 700;">
+            PJ-2026-081 · Ф25×2000冷拔圆钢304 · ¥78,390.00
+          </div>
+          <div class="type-meta">12.5px Mono / 1.5</div>
+        </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- FOOTER -->
-  <footer class="footer">
-    <div class="footer-left">Supabase Design System</div>
-    <div class="footer-right">
-      <a href="#colors" class="footer-link">Colors</a>
-      <a href="#typography" class="footer-link">Typography</a>
-      <a href="#spacing" class="footer-link">Spacing</a>
-      <a href="#components" class="footer-link">Components</a>
-      <a href="DESIGN.md" class="footer-link" download>Download Spec</a>
-    </div>
-  </footer>
+    <!-- Section 4: Component Showcase -->
+    <section class="section">
+      <h2 class="section-title"><i class="ti ti-components"></i> 高频 UI 控件与组件展示</h2>
+      <p class="section-desc">按钮、表单输入、单号识别条、状态胶囊与数据表格的真实交互效果。</p>
 
-</div>
+      <!-- Buttons -->
+      <div class="card">
+        <div class="card-title">
+          <span>按钮与快捷键样式 (Buttons & Shortcuts)</span>
+          <span class="card-tag">Actions</span>
+        </div>
+        <div class="ui-group">
+          <button class="btn btn-primary">
+            <i class="ti ti-device-floppy"></i>
+            <span>保存记录</span>
+            <kbd style="color: #fff; border-color: rgba(255,255,255,0.4); background: rgba(0,0,0,0.15);">F1</kbd>
+          </button>
 
-<script>
-  const els = document.querySelectorAll('.section, .hero');
-  const obs = new IntersectionObserver(entries => {
-    entries.forEach((entry, i) => {
-      if (entry.isIntersecting) {
-        entry.target.style.transitionDelay = `${i * 50}ms`;
-        entry.target.classList.add('visible');
-        obs.unobserve(entry.target);
-      }
-    });
-  }, { threshold: 0.06, rootMargin: '0px 0px -20px 0px' });
-  els.forEach(el => obs.observe(el));
-</script>
+          <button class="btn btn-secondary">
+            <i class="ti ti-refresh"></i>
+            <span>重置表单</span>
+            <kbd>F2</kbd>
+          </button>
 
+          <button class="btn btn-secondary btn-sm">
+            <i class="ti ti-file-spreadsheet"></i>
+            <span>导出已选(5)</span>
+          </button>
+
+          <button class="btn btn-danger btn-sm">
+            <i class="ti ti-trash"></i>
+            <span>删除记录</span>
+          </button>
+
+          <span style="font-size: 12px; color: var(--color-body-mid); display: inline-flex; align-items: center; gap: 4px;">
+            按键标记样例：<kbd>Enter</kbd> <kbd>Tab</kbd> <kbd>Esc</kbd>
+          </span>
+        </div>
+      </div>
+
+      <!-- Form Inputs & Composite Controls -->
+      <div class="card">
+        <div class="card-title">
+          <span>表单与复合搜索输入 (Inputs & Composite Wrappers)</span>
+          <span class="card-tag">Forms</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; align-items: center;">
+          <div>
+            <label style="font-size: 11px; font-weight: 600; color: var(--color-body); display: block; margin-bottom: 3px;">标准输入框</label>
+            <input type="text" class="base-input" placeholder="输入编号或规格…" style="width: 100%;">
+          </div>
+
+          <div>
+            <label style="font-size: 11px; font-weight: 600; color: var(--color-body); display: block; margin-bottom: 3px;">单号查询复合框</label>
+            <div style="display: flex; height: 34px; border: 1px solid var(--color-mute); border-radius: var(--radius-md); background: #fff; overflow: hidden;">
+              <input type="text" value="PJ-2026-081" class="mono" style="flex: 1; border: none; outline: none; padding: 0 8px; font-weight: 600; font-size: 12.5px;">
+              <button class="btn btn-secondary" style="height: 34px; border: none; border-left: 1px solid var(--color-border-subtle); border-radius: 0; padding: 0 8px; font-size: 11.5px;">
+                <i class="ti ti-bolt"></i> 查询
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label style="font-size: 11px; font-weight: 600; color: var(--color-body); display: block; margin-bottom: 3px;">下拉选择框</label>
+            <select class="base-input" style="width: 100%;">
+              <option>恒力精密五金制造厂 [厂家]</option>
+              <option>铭顺光电科技股份 [一期]</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Autofill Strip Demo -->
+        <div style="margin-top: 14px;">
+          <div style="display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--color-primary-soft); border: 1px solid #ffd4bf; border-radius: var(--radius-md); font-size: 11.5px;">
+            <span style="font-weight: 700; color: var(--color-primary); display: inline-flex; align-items: center; gap: 4px;">
+              <i class="ti ti-sparkles"></i> 识别信息
+            </span>
+            <span style="background: var(--color-ink); color: #fff; padding: 2px 8px; border-radius: var(--radius-pill); font-weight: 600;">
+              <i class="ti ti-building-store"></i> 恒力精密五金制造厂
+            </span>
+            <span style="background: #fff; border: 1px solid var(--color-border-subtle); padding: 2px 8px; border-radius: var(--radius-pill); font-weight: 600;">
+              <i class="ti ti-ruler-measure"></i> M8×45不锈钢沉头螺栓
+            </span>
+            <span style="background: var(--color-canvas-soft); padding: 2px 8px; border-radius: var(--radius-pill); font-weight: 600; color: var(--color-body);">
+              <i class="ti ti-package"></i> 件
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Status Pills Matrix -->
+      <div class="card">
+        <div class="card-title">
+          <span>状态胶囊与卡片 (Status Badges)</span>
+          <span class="card-tag">Pills</span>
+        </div>
+        <div class="ui-group">
+          <span class="status-pill status-pill-success">已入库</span>
+          <span class="status-pill status-pill-warning">未入库</span>
+          <span class="status-pill status-pill-info">部分入库</span>
+          <span class="status-pill status-pill-danger">未付款</span>
+          
+          <div style="display: inline-flex; flex-direction: column; align-items: center; padding: 2px 10px; background: var(--status-success-bg); border: 1px solid var(--status-success-border); border-radius: var(--radius-sm); color: var(--status-success-text);">
+            <span class="mono" style="font-size: 11.5px; font-weight: 700;">¥6,250.00</span>
+            <span style="font-size: 9.5px; opacity: 0.85;">银行转账 · 2026-08-15</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Table Showcase -->
+      <div class="card" style="padding: 0; overflow: hidden;">
+        <table class="preview-table">
+          <thead>
+            <tr>
+              <th>进货日期</th>
+              <th>供货商</th>
+              <th>商品编号</th>
+              <th>规格型号</th>
+              <th>数量</th>
+              <th>单价</th>
+              <th>小计金额</th>
+              <th>入库状态</th>
+              <th>付款状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="tnum">2026-08-15</td>
+              <td><strong>恒力精密五金制造厂</strong></td>
+              <td class="mono" style="font-weight: 700;">PJ-2026-081</td>
+              <td>M8×45不锈钢沉头螺栓</td>
+              <td class="tnum mono" style="font-weight: 700;">500 件</td>
+              <td class="tnum mono">¥12.50</td>
+              <td class="tnum mono" style="font-weight: 800; color: var(--color-ink);">¥6,250.00</td>
+              <td><span class="status-pill status-pill-success">已入库</span></td>
+              <td><span class="status-pill status-pill-danger">未付款</span></td>
+            </tr>
+            <tr style="background: var(--color-primary-soft);">
+              <td class="tnum">2026-08-15</td>
+              <td><strong>铭顺光电科技股份</strong></td>
+              <td class="mono" style="font-weight: 700;">PJ-2026-082</td>
+              <td>SMD-0805高亮LED灯珠</td>
+              <td class="tnum mono" style="font-weight: 700;">100 盘</td>
+              <td class="tnum mono">¥68.00</td>
+              <td class="tnum mono" style="font-weight: 800; color: var(--color-ink);">¥6,800.00</td>
+              <td><span class="status-pill status-pill-success">已入库</span></td>
+              <td><span class="status-pill status-pill-success">已付款</span></td>
+            </tr>
+            <tr style="border-left: 3px solid var(--status-danger-solid);">
+              <td class="tnum">2026-08-14</td>
+              <td><strong>恒力精密五金制造厂</strong></td>
+              <td class="mono" style="font-weight: 700;">PJ-2026-081</td>
+              <td>M8×45不锈钢螺栓 (退货)</td>
+              <td class="tnum mono" style="font-weight: 700; color: var(--status-danger-text);">-50 件</td>
+              <td class="tnum mono">¥12.50</td>
+              <td class="tnum mono" style="font-weight: 800; color: var(--status-danger-text);">-¥625.00</td>
+              <td><span class="status-pill status-pill-success">已入库</span></td>
+              <td><span class="status-pill status-pill-success">已退款</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Live Demos Links Footer -->
+    <section class="section" style="margin-bottom: 0;">
+      <div style="background: var(--color-canvas-soft); border: 1px solid var(--color-mute); border-radius: var(--radius-lg); padding: 20px; text-align: center;">
+        <h3 style="font-size: 15px; font-weight: 750; font-family: 'PingFangSC-Semibold', var(--font-sans); margin-bottom: 8px;">🚀 体验全功能可交互 Demo 页面</h3>
+        <p style="font-size: 12.5px; color: var(--color-body); margin-bottom: 14px;">已全部升级为现代暖色 ERP 视觉体系与本地 PingFang SC 字体，支持 F1/F2 快捷键、智能识别与弹窗交互。</p>
+        <div style="display: flex; justify-content: center; gap: 12px; flex-wrap: wrap;">
+          <a href="purchase-demo.html" class="btn btn-primary"><i class="ti ti-shopping-cart"></i> 进货工作台 (purchase-demo.html)</a>
+          <a href="ledger-demo.html" class="btn btn-secondary"><i class="ti ti-notebook"></i> 欠款账本看板 (ledger-demo.html)</a>
+          <a href="demo.html" class="btn btn-secondary"><i class="ti ti-layout-dashboard"></i> 主看板 Demo (demo.html)</a>
+        </div>
+      </div>
+    </section>
+
+  </main>
 </body>
 </html>

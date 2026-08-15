@@ -1,0 +1,281 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - banner [ref=e3]:
+      - generic [ref=e4]:
+        - generic [ref=e5]: Z
+        - generic [ref=e6]: AIO DataCenter
+        - generic [ref=e7]:
+          - generic [ref=e8]: 财务协同
+          - strong [ref=e11]: 应收账款账本
+      - generic [ref=e12]:
+        - generic [ref=e13]: 已同步 · 2024-06-28 16:42
+        - button "全局搜索" [ref=e16] [cursor=pointer]
+        - button "通知" [ref=e19] [cursor=pointer]
+        - generic "陈思远" [ref=e22]: 陈
+    - generic [ref=e23]:
+      - complementary [ref=e24]:
+        - generic [ref=e25]:
+          - generic [ref=e26]: 财
+          - generic [ref=e27]:
+            - generic [ref=e28]: 财务运营组
+            - generic [ref=e29]: 华东区域 · 只读协作
+        - navigation "主导航" [ref=e32]:
+          - generic [ref=e33]:
+            - generic [ref=e34]: 工作台
+            - button "经营总览" [ref=e35] [cursor=pointer]
+            - button "待办事项 8" [ref=e39] [cursor=pointer]:
+              - generic [ref=e42]: 待办事项
+              - generic [ref=e43]: "8"
+          - generic [ref=e44]:
+            - generic [ref=e45]: 业务管理
+            - button "采购管理" [ref=e46] [cursor=pointer]
+            - button "付款申请" [ref=e52] [cursor=pointer]
+            - button "应收账款账本 12" [ref=e56] [cursor=pointer]:
+              - generic [ref=e59]: 应收账款账本
+              - generic [ref=e60]: "12"
+            - button "客户档案" [ref=e61] [cursor=pointer]
+          - generic [ref=e65]:
+            - generic [ref=e66]: 分析与设置
+            - button "经营分析" [ref=e67] [cursor=pointer]
+            - button "系统设置" [ref=e71] [cursor=pointer]
+        - generic [ref=e75]:
+          - generic [ref=e76]: 数据服务正常
+          - generic [ref=e80]: 工作区：华东供应链 · v2.4
+      - main [ref=e81]:
+        - generic [ref=e83]:
+          - generic [ref=e84]:
+            - generic [ref=e85]: 财务协同
+            - generic [ref=e88]: 应收账款账本
+          - generic [ref=e89]:
+            - generic [ref=e90]:
+              - heading "应收账款账本" [level=1] [ref=e91]
+              - paragraph [ref=e92]: 集中查看客户往来、账龄和催收进度
+            - generic [ref=e93]:
+              - button "导出对账单" [ref=e94] [cursor=pointer]
+              - button "登记回款" [ref=e97] [cursor=pointer]
+          - generic [ref=e100]:
+            - generic [ref=e103]:
+              - strong [ref=e104]: 本周催收提醒：
+              - text: 有 3 笔账款将在 7 天内到期，建议优先联系华东精密制造。
+            - button "关闭提醒" [ref=e105] [cursor=pointer]
+          - region "关键指标" [ref=e108]:
+            - article [ref=e109]:
+              - generic [ref=e110]: 应收余额
+              - generic [ref=e115]: ¥128,460.00
+              - generic [ref=e116]:
+                - generic [ref=e117]: ↓ 8.4%
+                - generic [ref=e118]: 较上月减少
+            - article [ref=e119]:
+              - generic [ref=e120]: 逾期金额
+              - generic [ref=e125]: ¥46,280.00
+              - generic [ref=e126]:
+                - generic [ref=e127]: ↑ 12.6%
+                - generic [ref=e128]: 较上月增加
+            - article [ref=e129]:
+              - generic [ref=e130]: 本月已回款
+              - generic [ref=e135]: ¥82,180.00
+              - generic [ref=e136]:
+                - generic [ref=e137]: ↑ 18.2%
+                - generic [ref=e138]: 完成本月目标 74%
+            - article [ref=e139]:
+              - generic [ref=e140]: 活跃客户
+              - generic [ref=e145]: "24"
+              - generic [ref=e146]: 12 个存在未结余额
+          - generic [ref=e148]:
+            - generic [ref=e149]:
+              - generic [ref=e150]:
+                - generic [ref=e151]:
+                  - heading "回款趋势" [level=2] [ref=e152]
+                  - text: 近 6 个月
+                - generic [ref=e153]:
+                  - generic [ref=e154]: 已回款
+                  - generic [ref=e156]: 新增应收
+              - generic "近六个月回款趋势柱状图" [ref=e159]:
+                - generic [ref=e160]: 1月
+                - generic [ref=e165]: 2月
+                - generic [ref=e170]: 3月
+                - generic [ref=e175]: 4月
+                - generic [ref=e180]: 5月
+                - generic [ref=e185]: 6月
+            - generic [ref=e190]:
+              - generic [ref=e192]:
+                - heading "催收优先级" [level=2] [ref=e193]
+                - text: 按未结金额排序
+              - generic [ref=e196]:
+                - generic [ref=e197]:
+                  - generic [ref=e198]: 华东精密制造
+                  - generic [ref=e199]: ¥34,500
+                - generic [ref=e200]:
+                  - generic [ref=e201]: 苏州新材料
+                  - generic [ref=e202]: ¥18,200
+                - generic [ref=e203]:
+                  - generic [ref=e204]: 宁波恒信贸易
+                  - generic [ref=e205]: ¥12,760
+                - generic [ref=e206]:
+                  - generic [ref=e207]: 上海锋行工业
+                  - generic [ref=e208]: ¥8,420
+          - generic [ref=e209]:
+            - tablist "账本视图" [ref=e211]:
+              - tab "账本概览" [ref=e212] [cursor=pointer]
+              - tab "账龄分析" [ref=e215] [cursor=pointer]
+              - tab "催收看板" [ref=e218] [cursor=pointer]
+            - generic [ref=e221]:
+              - searchbox "搜索客户或账本编号" [ref=e225]
+              - button "筛选 1" [ref=e226] [cursor=pointer]:
+                - text: 筛选
+                - generic [ref=e229]: "1"
+              - button "刷新数据" [ref=e230] [cursor=pointer]
+          - generic [ref=e234]:
+            - complementary [ref=e235]:
+              - generic [ref=e236]:
+                - generic [ref=e237]:
+                  - heading "客户账本" [level=2] [ref=e238]
+                  - text: 按未结金额排序
+                - generic [ref=e239]: "5"
+              - generic [ref=e240]:
+                - button "华精 华东精密制造 ¥34,500.00 AR-2024-0018 重大欠款" [ref=e241] [cursor=pointer]:
+                  - generic [ref=e242]:
+                    - generic [ref=e243]:
+                      - generic [ref=e244]: 华精
+                      - text: 华东精密制造
+                    - generic [ref=e245]: ¥34,500.00
+                  - generic [ref=e246]:
+                    - generic [ref=e247]: AR-2024-0018
+                    - generic [ref=e248]: 重大欠款
+                - button "苏材 苏州新材料 ¥18,200.00 AR-2024-0021 逾期欠款" [ref=e249] [cursor=pointer]:
+                  - generic [ref=e250]:
+                    - generic [ref=e251]:
+                      - generic [ref=e252]: 苏材
+                      - text: 苏州新材料
+                    - generic [ref=e253]: ¥18,200.00
+                  - generic [ref=e254]:
+                    - generic [ref=e255]: AR-2024-0021
+                    - generic [ref=e256]: 逾期欠款
+                - button "宁恒 宁波恒信贸易 ¥12,760.00 AR-2024-0027 正常欠款" [ref=e257] [cursor=pointer]:
+                  - generic [ref=e258]:
+                    - generic [ref=e259]:
+                      - generic [ref=e260]: 宁恒
+                      - text: 宁波恒信贸易
+                    - generic [ref=e261]: ¥12,760.00
+                  - generic [ref=e262]:
+                    - generic [ref=e263]: AR-2024-0027
+                    - generic [ref=e264]: 正常欠款
+                - button "锋行 上海锋行工业 ¥8,420.00 AR-2024-0032 约定回款" [ref=e265] [cursor=pointer]:
+                  - generic [ref=e266]:
+                    - generic [ref=e267]:
+                      - generic [ref=e268]: 锋行
+                      - text: 上海锋行工业
+                    - generic [ref=e269]: ¥8,420.00
+                  - generic [ref=e270]:
+                    - generic [ref=e271]: AR-2024-0032
+                    - generic [ref=e272]: 约定回款
+                - button "嘉达 嘉兴诚达五金 ¥5,680.00 AR-2024-0038 部分回款" [ref=e273] [cursor=pointer]:
+                  - generic [ref=e274]:
+                    - generic [ref=e275]:
+                      - generic [ref=e276]: 嘉达
+                      - text: 嘉兴诚达五金
+                    - generic [ref=e277]: ¥5,680.00
+                  - generic [ref=e278]:
+                    - generic [ref=e279]: AR-2024-0038
+                    - generic [ref=e280]: 部分回款
+            - generic [ref=e281]:
+              - generic [ref=e282]:
+                - generic [ref=e283]:
+                  - generic [ref=e284]:
+                    - heading "华东精密制造" [level=2] [ref=e285]
+                    - generic [ref=e286]: AR-2024-0018
+                  - generic [ref=e287]:
+                    - generic [ref=e288]: 王海宁 · 138****2288
+                    - generic [ref=e292]: 账期 30 天
+                - generic [ref=e296]:
+                  - generic [ref=e297]: 逾期 14 天
+                  - button "更多操作" [ref=e298] [cursor=pointer]
+              - generic [ref=e301]:
+                - generic [ref=e302]:
+                  - text: 往来明细 ·
+                  - strong [ref=e303]: "6"
+                  - text: 笔记录
+                - generic [ref=e304]:
+                  - text: 未结余额
+                  - strong [ref=e305]: ¥34,500.00
+              - table [ref=e307]:
+                - rowgroup [ref=e308]:
+                  - row [ref=e309]:
+                    - columnheader [ref=e310]:
+                      - checkbox "选择全部记录" [ref=e311] [cursor=pointer]
+                    - columnheader "发生日期" [ref=e312]
+                    - columnheader "业务单号" [ref=e313]
+                    - columnheader "摘要" [ref=e314]
+                    - columnheader "应收金额" [ref=e315]
+                    - columnheader "已回款" [ref=e316]
+                    - columnheader "状态" [ref=e317]
+                    - columnheader "负责人" [ref=e318]
+                - rowgroup [ref=e319]:
+                  - row [ref=e320]:
+                    - cell [ref=e321]:
+                      - checkbox "选择 SO-240614-018" [ref=e322] [cursor=pointer]
+                    - cell "2024-06-14" [ref=e323]
+                    - cell "SO-240614-018" [ref=e324]
+                    - cell "销售出库 · 铜合金精密件" [ref=e325]
+                    - cell "¥22,000.00" [ref=e326]
+                    - cell "-" [ref=e327]
+                    - cell "逾期未收" [ref=e328]
+                    - cell "陈思远" [ref=e330]
+                  - row [ref=e331]:
+                    - cell [ref=e332]:
+                      - checkbox "选择 SO-240602-011" [ref=e333] [cursor=pointer]
+                    - cell "2024-06-02" [ref=e334]
+                    - cell "SO-240602-011" [ref=e335]
+                    - cell "销售出库 · CNC 刀具套装" [ref=e336]
+                    - cell "¥12,500.00" [ref=e337]
+                    - cell "-" [ref=e338]
+                    - cell "逾期未收" [ref=e339]
+                    - cell "陈思远" [ref=e341]
+                  - row [ref=e342]:
+                    - cell [ref=e343]:
+                      - checkbox "选择 RC-240518-007" [ref=e344] [cursor=pointer]
+                    - cell "2024-05-18" [ref=e345]
+                    - cell "RC-240518-007" [ref=e346]
+                    - cell "银行回款 · 5月批次" [ref=e347]
+                    - cell "-" [ref=e348]
+                    - cell "¥12,500.00" [ref=e349]
+                    - cell "已回款" [ref=e350]
+                    - cell "陈思远" [ref=e352]
+                  - row [ref=e353]:
+                    - cell [ref=e354]:
+                      - checkbox "选择 SO-240506-004" [ref=e355] [cursor=pointer]
+                    - cell "2024-05-06" [ref=e356]
+                    - cell "SO-240506-004" [ref=e357]
+                    - cell "销售出库 · 铝制连接件" [ref=e358]
+                    - cell "¥21,300.00" [ref=e359]
+                    - cell "-" [ref=e360]
+                    - cell "待回款" [ref=e361]
+                    - cell "陈思远" [ref=e363]
+                  - row [ref=e364]:
+                    - cell [ref=e365]:
+                      - checkbox "选择 RC-240422-003" [ref=e366] [cursor=pointer]
+                    - cell "2024-04-22" [ref=e367]
+                    - cell "RC-240422-003" [ref=e368]
+                    - cell "银行回款 · 首批货款" [ref=e369]
+                    - cell "-" [ref=e370]
+                    - cell "¥8,800.00" [ref=e371]
+                    - cell "已回款" [ref=e372]
+                    - cell "陈思远" [ref=e374]
+                  - row [ref=e375]:
+                    - cell [ref=e376]:
+                      - checkbox "选择 SO-240412-009" [ref=e377] [cursor=pointer]
+                    - cell "2024-04-12" [ref=e378]
+                    - cell "SO-240412-009" [ref=e379]
+                    - cell "销售出库 · 机加工件" [ref=e380]
+                    - cell "-" [ref=e381]
+                    - cell "¥0.00" [ref=e382]
+                    - cell "已回款" [ref=e383]
+                    - cell "陈思远" [ref=e385]
+                - rowgroup [ref=e386]:
+                  - row [ref=e387]:
+                    - cell [ref=e388]
+                    - cell "合计" [ref=e389]
+                    - cell "¥55,800.00" [ref=e390]
+                    - cell "¥21,300.00" [ref=e391]
+                    - cell [ref=e392]
+  - generic: 操作已完成
