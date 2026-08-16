@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { depositStatusChangedDate, depositStatusIcon, depositStatusTooltip } from './accountPresentation'
+import { depositStatusChangedDate, depositStatusIcon, depositStatusPillStyle, depositStatusTooltip, displayBillSubject } from './accountPresentation'
 
 assert.equal(depositStatusChangedDate({
   status: 'PENDING_DEDUCTION',
@@ -40,4 +40,29 @@ assert.equal(depositStatusTooltip({
   statusChangeReason: '',
 }), '已退款｜退款原因：未记录')
 
-console.log('定金状态变更日期展示规则测试通过')
+assert.equal(displayBillSubject('XSCKD-20260816-0001'), '20260816-0001')
+assert.equal(displayBillSubject('XSTHD-20260816-0002'), '20260816-0002')
+assert.equal(displayBillSubject('CKD-20260816-0003'), '20260816-0003')
+assert.equal(displayBillSubject('THD-20260816-0004'), '20260816-0004')
+assert.equal(displayBillSubject('20260816-0005'), '20260816-0005')
+assert.equal(displayBillSubject({ subject: 'XSCKD-20260816-0006' }), '20260816-0006')
+assert.equal(displayBillSubject({ subject: 'XSTHD-20260816-0007' }), '20260816-0007')
+assert.equal(displayBillSubject(''), '')
+assert.equal(displayBillSubject(undefined), '')
+assert.equal(displayBillSubject(null), '')
+
+const pendingStyle = depositStatusPillStyle('PENDING_DEDUCTION')
+assert.equal(pendingStyle['--method-pill-bg'], '#FFF7ED')
+assert.equal(pendingStyle['--method-pill-text'], '#C2410C')
+
+const deductedStyle = depositStatusPillStyle('DEDUCTED')
+assert.equal(deductedStyle['--method-pill-bg'], '#F0FDF4')
+assert.equal(deductedStyle['--method-pill-text'], '#15803D')
+
+const refundedStyle = depositStatusPillStyle('REFUNDED')
+assert.equal(refundedStyle['--method-pill-bg'], '#F3F4F6')
+assert.equal(refundedStyle['--method-pill-text'], '#4B5563')
+
+console.log('定金状态变更日期展示规则与单据科目展示规则及状态胶囊色彩测试通过')
+
+

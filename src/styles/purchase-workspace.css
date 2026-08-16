@@ -1583,7 +1583,7 @@ input.entry-input,
   flex-shrink: 0;
 }
 .fb-rank-row:first-child .fb-rank-badge {
-  background: var(--primary-bg, #171717);
+  background: var(--primary-bg, #0F172A);
   color: var(--primary-fg, #FFFFFF);
 }
 .fb-rank-name {

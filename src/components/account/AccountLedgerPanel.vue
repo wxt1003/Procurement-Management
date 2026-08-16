@@ -44,6 +44,7 @@ const {
   isBillEntryType,
   billPrefixForRow,
   billSuffixForRow,
+  displayBillSubject,
   updateBillSubject,
   commitBillSubject,
   updateEntryPaymentMethod,
@@ -444,7 +445,7 @@ onBeforeUnmount(() => {
                 >
                   {{ saleOrderPrefix(data) }}
                 </span>
-                <span>{{ data.subject }}</span>
+                <span>{{ displayBillSubject(data) }}</span>
               </span>
               <template v-else-if="data.entryType === '欠款入账'">
                 <i class="ti ti-link"></i>

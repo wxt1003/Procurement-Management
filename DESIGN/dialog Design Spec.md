@@ -529,13 +529,13 @@ Font Weight:
 
 ## Primary Button
 
-Frappe Books 类型产品建议避免使用过强品牌色。
+Frappe Books 类型产品建议避免使用高饱和度色彩作为主按键，推荐采用沉稳、低干扰的深海极夜蓝：
 
 推荐：
 
 ```text
 Background:
-#171717
+#0F172A (Slate 900)
 
 Color:
 #FFFFFF
@@ -545,14 +545,14 @@ Hover：
 
 ```text
 Background:
-#262626
+#020617 (Slate 950)
 ```
 
 Active：
 
 ```text
 Background:
-#0A0A0A
+#000000
 ```
 
 Disabled：

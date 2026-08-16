@@ -8,6 +8,14 @@ export const REMOTE_CONFIG_CHANNELS = {
   relaunch: 'remote-config:relaunch',
 } as const
 
+export const WINDOW_CONTROL_CHANNELS = {
+  minimize: 'window-control:minimize',
+  toggleMaximize: 'window-control:toggle-maximize',
+  close: 'window-control:close',
+  isMaximized: 'window-control:is-maximized',
+  onMaximizeChange: 'window-control:maximize-change',
+} as const
+
 export const LOCAL_API_BASE_URL = 'http://127.0.0.1:31230'
 export const DEFAULT_API_PORT = 31230
 
@@ -35,6 +43,11 @@ export interface DesktopBridge {
   getRemoteConfig(): Promise<RemoteConfigState>
   saveRemoteConfig(apiBaseUrl: string): Promise<RemoteConfigState>
   relaunch(): Promise<void>
+  minimizeWindow?(): Promise<void>
+  toggleMaximizeWindow?(): Promise<boolean>
+  closeWindow?(): Promise<void>
+  isWindowMaximized?(): Promise<boolean>
+  onWindowMaximizeChange?(callback: (isMaximized: boolean) => void): () => void
 }
 
 /**

@@ -217,8 +217,8 @@
 }
 
 .account-state-notice-action--primary {
-  border-color: #171717;
-  background: #171717;
+  border-color: #0F172A;
+  background: #0F172A;
   color: #fff;
 }
 
@@ -432,8 +432,8 @@
 }
 
 .action-btn--primary {
-  background: #171717;
-  border-color: #171717;
+  background: #0F172A;
+  border-color: #0F172A;
   color: #FFFFFF;
   box-shadow: none;
 }
@@ -441,8 +441,8 @@
 .action-btn--primary i { color: rgba(255, 255, 255, .9); }
 
 .action-btn--primary:hover:not(:disabled) {
-  background: #333333;
-  border-color: #333333;
+  background: #020617;
+  border-color: #020617;
   color: #FFFFFF;
   box-shadow: none;
 }
@@ -666,15 +666,15 @@
 
 .deposit-add-btn,
 .deposit-add-btn:hover:not(:disabled) {
-  border-color: #171717;
-  background: #171717;
+  border-color: #0F172A;
+  background: #0F172A;
   color: #FFFFFF;
   box-shadow: none;
 }
 
 .deposit-add-btn:hover:not(:disabled) {
-  background: #333333;
-  border-color: #333333;
+  background: #020617;
+  border-color: #020617;
 }
 
 .deposit-add-btn i,
@@ -1326,6 +1326,11 @@
   color: var(--status-danger-text, #dc2626);
 }
 
+.ledger-cell-subject-line .bill-kind-pill {
+  margin-left: 0;
+}
+
+
 .bill-subject-prefix {
   height: 100%;
   display: inline-flex;
@@ -1390,9 +1395,9 @@
 .debt-link-control:focus,
 .deposit-link-control:hover,
 .deposit-link-control:focus {
-  border-color: var(--color-primary, #ff4f00);
+  border-color: #6B7280;
   outline: 0;
-  box-shadow: 0 0 0 2px rgba(255, 79, 0, .12);
+  box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.15);
   background: #fff;
 }
 
@@ -1644,12 +1649,16 @@
   font-size: 15px;
 }
 
+.deposit-status-compact--pending_deduction {
+  color: #EA580C;
+}
+
 .deposit-status-compact--deducted {
-  color: var(--status-success-solid, #16a34a);
+  color: #16A34A;
 }
 
 .deposit-status-compact--refunded {
-  color: var(--status-info-solid, #2563eb);
+  color: #6B7280;
 }
 
 .deposit-table .deposit-status-select.p-disabled {
@@ -1667,9 +1676,9 @@
 .deposit-table .deposit-status-select:hover,
 .deposit-table .deposit-status-select.p-focus,
 .deposit-table .deposit-status-select.p-overlay-open {
-  border-color: var(--color-primary, #ff4f00);
+  border-color: #6B7280;
   background: #fff;
-  box-shadow: 0 0 0 2px rgba(255, 79, 0, .12);
+  box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.15);
 }
 
 .deposit-status-select .p-select-label {

@@ -53,9 +53,12 @@
   --text-muted: var(--gray-600);
   --text-faint: var(--gray-500);
 
-  --primary-bg: var(--gray-900);
+  --primary-bg: #0F172A;
   --primary-fg: #FFFFFF;
-  --primary-hover: #000000;
+  --primary-hover: #020617;
+  --primary-active: #000000;
+  --primary-subtle: #F1F5F9;
+  --primary-border: #1E293B;
 
   /* Standard Dimensions (§8, §23, §25) */
   --control-height: 32px;
@@ -76,7 +79,7 @@
   --shadow-default: 0 2px 4px rgba(0,0,0,0.05);
   --shadow-md: 0 0 2px rgba(0,0,0,0.10), 0 2px 4px rgba(0,0,0,0.08);
   --shadow-lg: 0 0 2px rgba(0,0,0,0.10), 0 12px 28px rgba(0,0,0,0.12);
-  --shadow-focus: 0 0 0 2px rgba(82, 82, 82, 0.2);
+  --shadow-focus: 0 0 0 2px rgba(15, 23, 42, 0.18);
 
   /* Fonts (§3.1, §25) */
   --font-base: 'PingFang SC', 'PingFangSC-Medium', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -90,7 +93,7 @@
   /* Backward Compatibility Mappings for legacy variables */
   --color-primary: var(--primary-bg);
   --color-primary-hover: var(--primary-hover);
-  --color-primary-active: var(--gray-800);
+  --color-primary-active: #020617;
   --color-primary-soft: var(--surface-active);
   --color-ink: var(--text);
   --color-ink-soft: var(--text);

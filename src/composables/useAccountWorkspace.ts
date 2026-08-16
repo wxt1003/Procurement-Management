@@ -7,6 +7,7 @@ import { getPaymentInitialBalanceStatus, getPaymentMethods, setPaymentInitialBal
 import {
   deleteAccountEntry as deleteAccountEntryCommand,
   getAccountEntries,
+  getAccountEntrySummary,
   getPaymentBalancesBeforeDate,
   reorderAccountEntries as reorderAccountEntriesCommand,
   saveAccountEntry,
@@ -26,8 +27,8 @@ import type { AccountRecoveryDraft } from '../utils/accountRecoveryDraft'
 import { centsToMoney, moneyToCents, sumMoney } from '../utils/money'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import type { DataChangeEvent } from '../services/dataSync'
-import { ACCOUNT_ENTRY_TYPE_OPTIONS, depositStatusLabel, normalizeDepositStatus } from '../domain/accountPresentation'
-import type { AccountDirection, AccountEntry, AccountEntryDraft, AccountEntryType, DepositRecord, DepositRecordDraft, DepositStatus, Ledger, LinkedDepositDraft } from '../types'
+import { ACCOUNT_ENTRY_TYPE_OPTIONS, depositStatusLabel, displayBillSubject, normalizeDepositStatus } from '../domain/accountPresentation'
+import type { AccountDirection, AccountEntry, AccountEntryDraft, AccountEntrySummary, AccountEntryType, DepositRecord, DepositRecordDraft, DepositStatus, Ledger, LinkedDepositDraft } from '../types'
 
 export type EntryRow = AccountEntryDraft & { id: number | string }
 export type AddRowEntry = EntryRow & { isAddRowEntry: true }
@@ -174,6 +175,15 @@ const expenseTotal = computed(() =>
   -sumMoney(rows.value.filter(row => moneyToCents(row.amount) < 0).map(row => row.amount)),
 )
 const balance = computed(() => sumMoney([incomeTotal.value, -expenseTotal.value]))
+const prevDaySummary = ref<AccountEntrySummary>({
+  income: 0,
+  expense: 0,
+  balance: 0,
+  count: 0,
+})
+const prevIncomeTotal = computed(() => prevDaySummary.value.income)
+const prevExpenseTotal = computed(() => prevDaySummary.value.expense)
+const prevBalance = computed(() => prevDaySummary.value.balance)
 const validRows = computed(() => rows.value.filter(isMeaningfulRow))
 const incomeRowCount = computed(() => validRows.value.filter(r => Number(r.amount || 0) > 0).length)
 const expenseRowCount = computed(() => validRows.value.filter(r => Number(r.amount || 0) < 0).length)
@@ -1059,6 +1069,10 @@ async function confirmDepositStatusChange() {
 
 function handleDepositStatusReasonHide() {
   if (depositStatusReasonSaving.value) return
+  const target = depositStatusChangeTarget.value
+  if (target?.record) {
+    target.record.status = normalizeDepositStatus(target.record.status)
+  }
   depositStatusChangeTarget.value = null
   depositStatusReason.value = ''
 }
@@ -1797,6 +1811,17 @@ function handleEntryRowReorder(event: { value?: TableRow[] }) {
   scheduleAutoSave()
 }
 
+function getPreviousDayIso(dateIso: string): string {
+  const parts = dateIso.split('-').map(Number)
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return ''
+  const dt = new Date(parts[0], parts[1] - 1, parts[2])
+  dt.setDate(dt.getDate() - 1)
+  const py = dt.getFullYear()
+  const pm = String(dt.getMonth() + 1).padStart(2, '0')
+  const pd = String(dt.getDate()).padStart(2, '0')
+  return `${py}-${pm}-${pd}`
+}
+
 function ensureBlankRow() {
   if (rows.value.length === 0 || validRows.value.length === rows.value.length) rows.value.push(newRow())
 }
@@ -1810,9 +1835,15 @@ async function loadDay(silent = false) {
   const showLoading = !silent || rows.value.length === 0
   if (showLoading) loading.value = true
   try {
-    const [result, balances] = await Promise.all([getAccountEntries(date), getPaymentBalancesBeforeDate(date)])
+    const prevDate = getPreviousDayIso(date)
+    const [result, balances, prevSummary] = await Promise.all([
+      getAccountEntries(date),
+      getPaymentBalancesBeforeDate(date),
+      prevDate ? getAccountEntrySummary(prevDate) : Promise.resolve({ income: 0, expense: 0, balance: 0, count: 0 }),
+    ])
     if (!dayLoadGuard.isCurrent(requestId) || dateToIso(selectedDate.value) !== date) return
     inheritedBalances.value = balances
+    prevDaySummary.value = prevSummary
     if (accountDatabaseGeneration.value && accountDatabaseGeneration.value !== result.databaseGeneration) {
       retryLineRequests.clear()
     }
@@ -2296,6 +2327,9 @@ watch(accountSubView, (view) => {
     incomeTotal,
     expenseTotal,
     balance,
+    prevIncomeTotal,
+    prevExpenseTotal,
+    prevBalance,
     validRows,
     incomeRowCount,
     expenseRowCount,
@@ -2336,6 +2370,7 @@ watch(accountSubView, (view) => {
     isBillEntryType,
     billPrefixForRow,
     billSuffixForRow,
+    displayBillSubject,
     updateBillSubject,
     commitBillSubject,
     updateEntryPaymentMethod,

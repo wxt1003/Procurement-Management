@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { dataSyncState } from '../../services/dataSync'
 import ThemeSwitcher from './ThemeSwitcher.vue'
@@ -9,6 +9,44 @@ const emit = defineEmits<{
 }>()
 
 const route = useRoute()
+const isMaximized = ref(false)
+let unsubscribeMaximize: (() => void) | undefined
+
+onMounted(async () => {
+  if (window.desktop?.isWindowMaximized) {
+    try {
+      isMaximized.value = await window.desktop.isWindowMaximized()
+    } catch {
+      // In non-electron environments
+    }
+  }
+  if (window.desktop?.onWindowMaximizeChange) {
+    unsubscribeMaximize = window.desktop.onWindowMaximizeChange((maximized: boolean) => {
+      isMaximized.value = maximized
+    })
+  }
+})
+
+onUnmounted(() => {
+  if (unsubscribeMaximize) {
+    unsubscribeMaximize()
+  }
+})
+
+function handleMinimize() {
+  window.desktop?.minimizeWindow?.()
+}
+
+async function handleToggleMaximize() {
+  if (window.desktop?.toggleMaximizeWindow) {
+    const res = await window.desktop.toggleMaximizeWindow()
+    isMaximized.value = res
+  }
+}
+
+function handleClose() {
+  window.desktop?.closeWindow?.()
+}
 
 const ROUTE_META_MAP: Record<string, { category: string; module: string; icon: string }> = {
   '/purchase': { category: '采购中心', module: '进货管理', icon: 'ti-clipboard-list' },
@@ -93,7 +131,7 @@ const currentDateDisplay = computed(() => {
       </button>
     </div>
 
-    <!-- Right: Workspace Utilities & Status -->
+    <!-- Right: Workspace Utilities, Status & Window Controls -->
     <div class="topbar-right">
       <!-- Date Display Pill -->
       <div class="topbar-date-pill" :title="`系统时间: ${currentDateDisplay}`">
@@ -133,6 +171,34 @@ const currentDateDisplay = computed(() => {
 
       <!-- Theme Switcher -->
       <ThemeSwitcher />
+
+      <!-- Custom Window Controls (Minimize / Maximize / Close) -->
+      <div class="topbar-window-controls" aria-label="窗口控制">
+        <button
+          type="button"
+          class="win-btn win-btn--min"
+          title="最小化"
+          @click="handleMinimize"
+        >
+          <i class="ti ti-minus"></i>
+        </button>
+        <button
+          type="button"
+          class="win-btn win-btn--max"
+          :title="isMaximized ? '还原' : '最大化'"
+          @click="handleToggleMaximize"
+        >
+          <i :class="isMaximized ? 'ti ti-copy' : 'ti ti-square'"></i>
+        </button>
+        <button
+          type="button"
+          class="win-btn win-btn--close"
+          title="关闭"
+          @click="handleClose"
+        >
+          <i class="ti ti-x"></i>
+        </button>
+      </div>
     </div>
   </header>
 </template>
@@ -145,7 +211,7 @@ const currentDateDisplay = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 18px;
+  padding: 0 0 0 18px;
   position: sticky;
   top: 0;
   z-index: 40;
@@ -291,6 +357,7 @@ const currentDateDisplay = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+  height: 100%;
   flex-shrink: 0;
 }
 
@@ -359,6 +426,50 @@ const currentDateDisplay = computed(() => {
   width: 1px;
   height: 16px;
   background: #D1D5DB;
+}
+
+/* ── Window Control Buttons ── */
+.topbar-window-controls {
+  display: inline-flex;
+  align-items: stretch;
+  height: 46px;
+  margin-left: 6px;
+  -webkit-app-region: no-drag;
+}
+
+.win-btn {
+  width: 46px;
+  height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: #4B5563;
+  font-size: 13px;
+  cursor: pointer;
+  outline: none;
+  transition: background 0.12s ease, color 0.12s ease;
+  user-select: none;
+}
+
+.win-btn:hover {
+  background: #E5E7EB;
+  color: #111827;
+}
+
+.win-btn:active {
+  background: #D1D5DB;
+}
+
+.win-btn--close:hover {
+  background: #E81123 !important;
+  color: #FFFFFF !important;
+}
+
+.win-btn--close:active {
+  background: #C4101F !important;
+  color: #FFFFFF !important;
 }
 
 @keyframes spin {

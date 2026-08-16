@@ -11,6 +11,9 @@ const {
   incomeTotal,
   expenseTotal,
   balance,
+  prevIncomeTotal,
+  prevExpenseTotal,
+  prevBalance,
   incomeRowCount,
   expenseRowCount,
   validRows,
@@ -28,8 +31,12 @@ const {
         :balance="balance"
         :income-count="incomeRowCount"
         :expense-count="expenseRowCount"
+        :prev-income-total="prevIncomeTotal"
+        :prev-expense-total="prevExpenseTotal"
+        :prev-balance="prevBalance"
         :valid-count="validRows.length"
         :incomplete-count="incompleteRowCount"
+        :rows="validRows"
       />
 
     </section>

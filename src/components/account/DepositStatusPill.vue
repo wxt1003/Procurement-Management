@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed } from 'vue'
 import { depositStatusIcon, depositStatusLabel, depositStatusPillStyle } from '../../domain/accountPresentation'
 
@@ -17,7 +17,7 @@ const style = computed(() => depositStatusPillStyle(props.status))
 
 <template>
   <span
-    class="payment-method-pill deposit-status-pill deposit-status-text"
+    class="payment-method-pill deposit-status-pill"
     :class="{ 'payment-method-pill-option': props.option }"
     :style="style"
   >

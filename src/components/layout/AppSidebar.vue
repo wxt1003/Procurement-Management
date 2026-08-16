@@ -532,7 +532,7 @@ onBeforeUnmount(() => {
   top: 5px;
   bottom: 5px;
   width: 3px;
-  background-color: #171717;
+  background-color: #0F172A;
   border-radius: 0 3px 3px 0;
 }
 

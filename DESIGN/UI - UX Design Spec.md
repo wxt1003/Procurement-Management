@@ -143,14 +143,20 @@ Frappe Books 的典型正文基准并不是常见 Web 产品的 16px，而是：
 
 项目有独立的 `colors.json` 色板，并直接注入 Tailwind。
 
-## Neutral
+## Primary & Neutral
 
-核心黑色：
+### 系统主色（Primary Token）
+系统主色采用**深海极夜蓝（Midnight Slate）**，以替代生硬易疲劳的纯炭黑：
 
-`#1E293B`
+- Primary `#0F172A` (Slate 900 — 主操作按钮、导航指示条、选中国际态、关键高亮徽章)
+- Primary Hover `#020617` (Slate 950 — 悬浮深态)
+- Primary Subtle / Soft `#F1F5F9` (Slate 100 — 柔和浅衬底)
+- Primary Border `#1E293B` (Slate 800 — 主色边框)
 
-Gray scale：
+### 核心中性色（Neutral）
+核心暗色文本与层级：
 
+- Text Heading: `#0F172A` / `#1E293B`
 - Gray 25 `#FBFBFB`
 - Gray 50 `#F8F8F8`
 - Gray 100 `#F3F3F3`

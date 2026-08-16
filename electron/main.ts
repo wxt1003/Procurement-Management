@@ -6,6 +6,7 @@ import { startApiServer, type ApiServerHandle } from '../backend/server'
 import {
   LOCAL_API_BASE_URL,
   REMOTE_CONFIG_CHANNELS,
+  WINDOW_CONTROL_CHANNELS,
   normalizeApiBaseUrl,
   type RemoteConfigSource,
   type RemoteConfigState,
@@ -35,12 +36,7 @@ function createWindow() {
     height: 1080,
     show: false,
     title: 'AIO DataCenter',
-    titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: '#F4F5F7',
-      symbolColor: '#171717',
-      height: 46,
-    },
+    frame: false,
     icon: app.isPackaged
       ? path.join(process.resourcesPath, 'icon.ico')
       : path.join(process.env.APP_ROOT, 'build', 'icon.ico'),
@@ -49,6 +45,13 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
     },
+  })
+
+  win.on('maximize', () => {
+    win?.webContents.send(WINDOW_CONTROL_CHANNELS.onMaximizeChange, true)
+  })
+  win.on('unmaximize', () => {
+    win?.webContents.send(WINDOW_CONTROL_CHANNELS.onMaximizeChange, false)
   })
 
   win.center()
@@ -202,6 +205,31 @@ function registerRemoteConfigIpc() {
   })
 }
 
+function registerWindowControlIpc() {
+  ipcMain.handle(WINDOW_CONTROL_CHANNELS.minimize, () => {
+    win?.minimize()
+  })
+
+  ipcMain.handle(WINDOW_CONTROL_CHANNELS.toggleMaximize, () => {
+    if (!win) return false
+    if (win.isMaximized()) {
+      win.unmaximize()
+      return false
+    } else {
+      win.maximize()
+      return true
+    }
+  })
+
+  ipcMain.handle(WINDOW_CONTROL_CHANNELS.close, () => {
+    win?.close()
+  })
+
+  ipcMain.handle(WINDOW_CONTROL_CHANNELS.isMaximized, () => {
+    return win?.isMaximized() ?? false
+  })
+}
+
 async function reuseRunningLocalApi(): Promise<boolean> {
   const apiBaseUrl = LOCAL_API_BASE_URL
   try {
@@ -314,6 +342,7 @@ function migrateDbLocation(targetPath: string) {
 app.whenReady().then(async () => {
   try {
     registerRemoteConfigIpc()
+    registerWindowControlIpc()
 
     const stored = readStoredConfig()
     if (stored.apiBaseUrl) {

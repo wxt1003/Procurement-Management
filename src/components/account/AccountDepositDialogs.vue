@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import Button from 'primevue/button'
+import { computed } from 'vue'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import Select from 'primevue/select'
 import Dialog from 'primevue/dialog'
+import DatePicker from 'primevue/datepicker'
 import PaymentMethodPill from './PaymentMethodPill.vue'
 import DepositStatusPill from './DepositStatusPill.vue'
 import { DEPOSIT_STATUS_OPTIONS, normalizeDepositStatus } from '../../domain/accountPresentation'
@@ -25,65 +26,80 @@ const {
   handleDepositStatusReasonHide,
   handleDepositDialogHide,
 } = useAccountWorkspace()
+
+const depositDateModel = computed<Date | null>({
+  get() {
+    const raw: unknown = depositForm.value.date
+    if (!raw) return null
+    if (raw instanceof Date) return raw
+    const parts = String(raw).split('-')
+    if (parts.length === 3) {
+      const y = Number(parts[0])
+      const m = Number(parts[1]) - 1
+      const d = Number(parts[2])
+      if (!Number.isNaN(y) && !Number.isNaN(m) && !Number.isNaN(d)) {
+        return new Date(y, m, d)
+      }
+    }
+    const parsed = new Date(String(raw))
+    return Number.isNaN(parsed.getTime()) ? null : parsed
+  },
+  set(val: Date | string | null) {
+    if (!val) {
+      depositForm.value.date = ''
+      return
+    }
+    if (typeof val === 'string') {
+      depositForm.value.date = val
+      return
+    }
+    const y = val.getFullYear()
+    const m = String(val.getMonth() + 1).padStart(2, '0')
+    const d = String(val.getDate()).padStart(2, '0')
+    depositForm.value.date = `${y}-${m}-${d}`
+  },
+})
 </script>
 
 <template>
-  <!-- 主定金编辑/新增弹窗 -->
+  <!-- 主定金编辑/新增弹窗 (Frappe Books 风格 Form Dialog) -->
   <Dialog
     v-model:visible="depositDialogVisible"
     modal
-    class="ad-dialog"
-    :style="{ width: '640px', maxWidth: 'calc(100vw - 32px)' }"
+    class="f-dialog f-dialog--deposit"
+    :style="{ width: '520px', maxWidth: 'calc(100vw - 32px)' }"
     :draggable="false"
     :dismissable-mask="true"
     :pt="{
-      header: { class: 'ad-dlg-header' },
-      content: { class: 'ad-dlg-content' },
-      footer: { class: 'ad-dlg-footer' },
+      header: { class: 'f-dialog-header' },
+      content: { class: 'f-dialog-content' },
+      footer: { class: 'f-dialog-footer' },
     }"
     @hide="handleDepositDialogHide"
   >
     <template #header>
-      <div class="ad-header">
-        <span class="ad-header-icon">
-          <i class="ti ti-receipt"></i>
-        </span>
-        <div class="ad-header-text">
-          <span class="ad-header-title">{{ depositDialogTitle }}</span>
-          <span class="ad-header-sub">记录与更新客户定金抵扣资料，支持同步联动财务账本</span>
-        </div>
+      <div class="f-dialog-header-inner">
+        <h2 class="f-dialog-title">{{ depositDialogTitle }}</h2>
       </div>
     </template>
 
-    <div class="ad-body">
-      <!-- 收款与订单信息 -->
-      <section class="ad-section">
-        <header class="ad-section-hd">
-          <span class="ad-section-title"><i class="ti ti-receipt"></i>收款与订单信息</span>
-          <span class="ad-section-aside">单据日期、订单编号、定金金额与结算状态</span>
+    <div class="f-form">
+      <!-- 卡片 1: 订单与结算信息 -->
+      <section class="f-card">
+        <header class="f-card-header">
+          <i class="ti ti-receipt"></i>
+          <span>订单与结算信息</span>
         </header>
 
-        <div class="field-grid-3">
-          <div class="field">
-            <label class="lbl"><span>单据日期 <span class="req">*</span></span></label>
-            <div class="ad-input-wrap">
-              <i class="ti ti-calendar"></i>
-              <InputText v-model="depositForm.date" placeholder="YYYY-MM-DD" class="ad-input" />
+        <div class="f-card-body">
+          <!-- Row 1: OrderNo & Amount -->
+          <div class="f-row f-row--2">
+            <div class="f-field">
+              <label class="f-label">订单编号 <span class="req">*</span></label>
+              <InputText v-model="depositForm.orderNo" placeholder="输入订单号" class="f-input" />
             </div>
-          </div>
-
-          <div class="field">
-            <label class="lbl"><span>订单编号 <span class="req">*</span></span></label>
-            <div class="ad-input-wrap">
-              <i class="ti ti-file-text"></i>
-              <InputText v-model="depositForm.orderNo" required placeholder="输入订单号" class="ad-input" />
-            </div>
-          </div>
-
-          <div class="field">
-            <label class="lbl"><span>定金金额 <span class="req">*</span></span></label>
-            <div class="ad-input-wrap">
-              <i class="ti ti-currency-yen"></i>
+            <div class="f-field">
+              <label class="f-label">定金金额 <span class="req">*</span></label>
               <InputNumber
                 v-model="depositForm.depositAmount"
                 mode="decimal"
@@ -93,42 +109,35 @@ const {
                 :max-fraction-digits="2"
                 :min="0.01"
                 :allow-empty="true"
-                required
-                placeholder="请输入定金金额"
-                class="ad-input-number"
+                placeholder="0.00"
+                class="f-input-number"
               />
             </div>
           </div>
-        </div>
 
-        <div class="field-grid">
-          <div class="field">
-            <label class="lbl"><span>付款方式 <span class="req">*</span></span></label>
-            <div class="ad-input-wrap">
-              <i class="ti ti-wallet"></i>
+          <!-- Row 2: Payment & Status -->
+          <div class="f-row f-row--2">
+            <div class="f-field">
+              <label class="f-label">付款方式 <span class="req">*</span></label>
               <Select
                 v-model="depositForm.paymentMethod"
                 :options="paymentOptions"
                 option-label="label"
                 option-value="value"
-                placeholder="选择支付方式"
-                class="ad-select"
+                placeholder="选择方式"
+                class="f-select"
               >
                 <template #value="{ value, placeholder }">
                   <PaymentMethodPill v-if="value" :method="value" />
-                  <span v-else class="payment-placeholder">{{ placeholder }}</span>
+                  <span v-else class="f-placeholder">{{ placeholder }}</span>
                 </template>
                 <template #option="{ option }">
                   <PaymentMethodPill :method="option.value" :label="option.label" option />
                 </template>
               </Select>
             </div>
-          </div>
-
-          <div class="field">
-            <label class="lbl"><span>核销状态 <span class="req">*</span></span></label>
-            <div class="ad-input-wrap">
-              <i class="ti ti-badge"></i>
+            <div class="f-field">
+              <label class="f-label">核销状态 <span class="req">*</span></label>
               <Select
                 v-model="depositForm.status"
                 :options="DEPOSIT_STATUS_OPTIONS"
@@ -136,7 +145,7 @@ const {
                 option-value="value"
                 placeholder="选择状态"
                 :disabled="Boolean(depositTargetRow)"
-                class="ad-select"
+                class="f-select"
               >
                 <template #value="{ value }">
                   <DepositStatusPill :status="value" />
@@ -147,181 +156,188 @@ const {
               </Select>
             </div>
           </div>
-        </div>
 
-        <div v-if="normalizeDepositStatus(depositForm.status) !== 'PENDING_DEDUCTION'" class="field">
-          <label class="lbl"><span>状态变更原因 <span class="req">*</span></span></label>
-          <div class="ad-input-wrap">
-            <i class="ti ti-info-circle"></i>
-            <InputText v-model="depositForm.statusChangeReason" placeholder="请填写手工设置状态的原因说明" class="ad-input" />
+          <!-- Status Reason (if changed) -->
+          <div v-if="normalizeDepositStatus(depositForm.status) !== 'PENDING_DEDUCTION'" class="f-field">
+            <label class="f-label">状态变更原因 <span class="req">*</span></label>
+            <InputText v-model="depositForm.statusChangeReason" placeholder="填写变更说明" class="f-input" />
           </div>
         </div>
       </section>
 
-      <!-- 客户与送货信息 -->
-      <section class="ad-section">
-        <header class="ad-section-hd">
-          <span class="ad-section-title"><i class="ti ti-user"></i>客户与联系信息</span>
-          <span class="ad-section-aside">包含客户联系人、电话及送货详细地址</span>
+      <!-- 卡片 2: 客户与送货信息 -->
+      <section class="f-card">
+        <header class="f-card-header">
+          <i class="ti ti-user"></i>
+          <span>客户与送货信息</span>
         </header>
 
-        <div class="field-grid">
-          <div class="field">
-            <label class="lbl"><span>联系人</span><small>选填</small></label>
-            <div class="ad-input-wrap">
-              <i class="ti ti-user"></i>
-              <InputText v-model="depositForm.contact" placeholder="联系人姓名" class="ad-input" />
+        <div class="f-card-body">
+          <!-- Row 1: Contact & Phone -->
+          <div class="f-row f-row--2">
+            <div class="f-field">
+              <label class="f-label">联系人 <span class="opt">选填</span></label>
+              <InputText v-model="depositForm.contact" placeholder="联系人姓名" class="f-input" />
+            </div>
+            <div class="f-field">
+              <label class="f-label">联系电话 <span class="opt">选填</span></label>
+              <InputText v-model="depositForm.contactPhone" placeholder="手机号或固话" class="f-input" />
             </div>
           </div>
 
-          <div class="field">
-            <label class="lbl"><span>联系电话</span><small>选填</small></label>
-            <div class="ad-input-wrap">
-              <i class="ti ti-phone"></i>
-              <InputText v-model="depositForm.contactPhone" placeholder="手机号或固话" class="ad-input" />
-            </div>
+          <!-- Row 2: Address (Full width) -->
+          <div class="f-field">
+            <label class="f-label">送货 / 项目地址 <span class="req">*</span></label>
+            <InputText v-model="depositForm.address" placeholder="请输入项目名称或送货详细地址" class="f-input" />
           </div>
-        </div>
 
-        <div class="field">
-          <label class="lbl"><span>送货/项目地址 <span class="req">*</span></span></label>
-          <div class="ad-input-wrap">
-            <i class="ti ti-map-pin"></i>
-            <InputText v-model="depositForm.address" required placeholder="请输入项目名称或送货详细地址" class="ad-input" />
-          </div>
-        </div>
-
-        <div class="field">
-          <label class="lbl"><span>备注说明</span><small>选填</small></label>
-          <div class="ad-input-wrap">
-            <i class="ti ti-note"></i>
-            <InputText v-model="depositForm.remark" placeholder="填写定金相关的补充条款或备注" class="ad-input" />
+          <!-- Row 3: Remark (Full width) -->
+          <div class="f-field">
+            <label class="f-label">备注说明 <span class="opt">选填</span></label>
+            <InputText v-model="depositForm.remark" placeholder="填写定金相关的补充条款或备注" class="f-input" />
           </div>
         </div>
       </section>
     </div>
 
     <template #footer>
-      <div class="ad-footer">
-        <div class="ad-tip">
-          <i class="ti ti-info-circle"></i>
-          <span>保存后将同步更新定金管理列表及相关统计数据</span>
+      <div class="f-dialog-footer-layout">
+        <!-- Datepicker seamlessly integrated on the left -->
+        <div class="f-footer-date-wrap" title="点击选择或修改单据日期">
+          <i class="ti ti-calendar f-footer-date-icon"></i>
+          <DatePicker
+            v-model="depositDateModel"
+            date-format="yy-mm-dd"
+            placeholder="YYYY-MM-DD"
+            class="f-footer-datepicker"
+            :disabled="Boolean(depositTargetRow)"
+          />
         </div>
-        <div class="ad-footer-actions">
-          <Button label="取消" severity="secondary" outlined @click="depositDialogVisible = false" />
-          <Button label="保存定金" icon="ti ti-device-floppy" :loading="depositSaving" @click="saveDepositDialog" />
+
+        <div class="f-dialog-actions">
+          <button
+            type="button"
+            class="f-btn f-btn--secondary"
+            @click="depositDialogVisible = false"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            class="f-btn f-btn--primary"
+            :disabled="depositSaving"
+            @click="saveDepositDialog"
+          >
+            <i v-if="depositSaving" class="ti ti-loader-2 f-spinner"></i>
+            <span>{{ depositSaving ? '保存中...' : '保存定金' }}</span>
+          </button>
         </div>
       </div>
     </template>
   </Dialog>
 
-  <!-- 定金状态变更原因弹窗 -->
+  <!-- 定金状态变更原因弹窗 (Frappe Books 风格 400px Confirm Dialog) -->
   <Dialog
     v-model:visible="depositStatusReasonVisible"
     modal
-    class="ad-dialog"
-    :style="{ width: '500px', maxWidth: 'calc(100vw - 32px)' }"
+    class="f-dialog f-dialog--reason"
+    :style="{ width: '400px', maxWidth: 'calc(100vw - 32px)' }"
     :draggable="false"
     :closable="!depositStatusReasonSaving"
     :close-on-escape="!depositStatusReasonSaving"
     :pt="{
-      header: { class: 'ad-dlg-header' },
-      content: { class: 'ad-dlg-content' },
-      footer: { class: 'ad-dlg-footer' },
+      header: { class: 'f-dialog-header' },
+      content: { class: 'f-dialog-content' },
+      footer: { class: 'f-dialog-footer' },
     }"
     @hide="handleDepositStatusReasonHide"
   >
     <template #header>
-      <div class="ad-header">
-        <span class="ad-header-icon warn-icon">
-          <i class="ti ti-alert-triangle"></i>
-        </span>
-        <div class="ad-header-text">
-          <span class="ad-header-title">填写状态变更原因</span>
-          <span class="ad-header-sub">修改定金状态需要记录审计原因，此操作将写入日志</span>
-        </div>
+      <div class="f-dialog-header-inner">
+        <h2 class="f-dialog-title">填写状态变更原因</h2>
       </div>
     </template>
 
-    <div class="ad-body">
-      <div class="ad-target-card">
-        <div class="ad-target-row">
-          <span class="ad-target-lbl">订单号：</span>
-          <strong class="ad-target-order">{{ depositStatusChangeTarget?.record.orderNo || '-' }}</strong>
+    <div class="f-form">
+      <div class="f-reason-target">
+        <div class="f-reason-row">
+          <span class="f-reason-lbl">订单号</span>
+          <strong class="f-reason-val">{{ depositStatusChangeTarget?.record.orderNo || '-' }}</strong>
         </div>
-        <div class="ad-target-flow">
+        <div class="f-reason-flow">
           <DepositStatusPill :status="depositStatusChangeTarget?.record.status" />
-          <i class="ti ti-arrow-right"></i>
+          <i class="ti ti-arrow-right f-reason-arrow"></i>
           <DepositStatusPill :status="depositStatusChangeTarget?.status" />
-        </div>
-        <div class="ad-target-desc">
-          <i class="ti ti-info-circle"></i>
-          <span>变更原因将与客户端、时间和修改前后状态一起写入系统审计记录。</span>
         </div>
       </div>
 
-      <div class="field">
-        <label class="lbl"><span>变更原因 <span class="req">*</span></span></label>
-        <div class="ad-input-wrap">
-          <i class="ti ti-notes"></i>
-          <InputText
-            v-model="depositStatusReason"
-            autofocus
-            placeholder="例如：线下已完成抵扣，补录状态"
-            class="ad-input"
-            @keydown.enter.prevent="confirmDepositStatusChange"
-          />
-        </div>
+      <div class="f-field">
+        <label class="f-label">变更原因 <span class="req">*</span></label>
+        <InputText
+          v-model="depositStatusReason"
+          autofocus
+          placeholder="例如：线下已完成抵扣，补录状态"
+          class="f-input"
+          @keydown.enter.prevent="confirmDepositStatusChange"
+        />
       </div>
     </div>
 
     <template #footer>
-      <div class="ad-footer">
-        <div class="ad-tip">
-          <i class="ti ti-shield-check"></i>
-          <span>状态变更录入后将不可撤销</span>
-        </div>
-        <div class="ad-footer-actions">
-          <Button
-            label="取消"
-            severity="secondary"
-            outlined
-            :disabled="depositStatusReasonSaving"
-            @click="depositStatusReasonVisible = false"
-          />
-          <Button
-            label="确认变更"
-            icon="ti ti-check"
-            :loading="depositStatusReasonSaving"
-            :disabled="!depositStatusReason.trim()"
-            @click="confirmDepositStatusChange"
-          />
-        </div>
+      <div class="f-dialog-actions">
+        <button
+          type="button"
+          class="f-btn f-btn--secondary"
+          :disabled="depositStatusReasonSaving"
+          @click="depositStatusReasonVisible = false"
+        >
+          取消
+        </button>
+        <button
+          type="button"
+          class="f-btn f-btn--primary"
+          :disabled="depositStatusReasonSaving || !depositStatusReason.trim()"
+          @click="confirmDepositStatusChange"
+        >
+          <i v-if="depositStatusReasonSaving" class="ti ti-loader-2 f-spinner"></i>
+          <span>{{ depositStatusReasonSaving ? '提交中...' : '确认变更' }}</span>
+        </button>
       </div>
     </template>
   </Dialog>
 </template>
 
 <style scoped>
-:global(.ad-dialog) {
+/* ── Frappe Books Dialog Base & PrimeVue Overrides ── */
+:global(.f-dialog) {
   overflow: hidden;
   border: 1px solid #E5E7EB !important;
-  border-radius: 6px !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.12) !important;
-}
-:global(.ad-dlg-header) {
-  padding: 0 !important;
-  border-bottom: 1px solid #E5E7EB !important;
+  border-radius: 8px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14) !important;
   background: #FFFFFF !important;
 }
-:global(.ad-dlg-header .p-dialog-header-actions) {
+
+:global(.p-dialog-mask) {
+  background-color: rgba(17, 24, 39, 0.28) !important;
+  backdrop-filter: blur(1px);
+}
+
+:global(.f-dialog-header) {
+  padding: 16px 20px 14px !important;
+  border-bottom: 1px solid #E5E7EB !important;
+  background: #FFFFFF !important;
+  position: relative;
+}
+
+:global(.f-dialog-header .p-dialog-header-actions) {
   position: absolute;
-  right: 14px;
+  right: 16px;
   top: 14px;
 }
-:global(.ad-dialog .p-dialog-header-actions .p-button),
-:global(.ad-dialog .p-dialog-close-button),
-:global(.ad-dialog .p-dialog-header-icon) {
+
+:global(.f-dialog .p-dialog-header-actions .p-button),
+:global(.f-dialog .p-dialog-close-button),
+:global(.f-dialog .p-dialog-header-icon) {
   width: 28px !important;
   height: 28px !important;
   min-width: 28px !important;
@@ -334,336 +350,413 @@ const {
   transition: all 0.12s ease !important;
 }
 
-:global(.ad-dialog .p-dialog-header-actions .p-button:hover),
-:global(.ad-dialog .p-dialog-close-button:hover),
-:global(.ad-dialog .p-dialog-header-icon:hover) {
+:global(.f-dialog .p-dialog-header-actions .p-button:hover),
+:global(.f-dialog .p-dialog-close-button:hover),
+:global(.f-dialog .p-dialog-header-icon:hover) {
   background: #F3F4F6 !important;
   color: #111827 !important;
-  border-color: #E5E7EB !important;
   border-radius: 6px !important;
 }
 
-:global(.ad-dlg-content) {
+:global(.f-dialog-content) {
   padding: 16px 20px !important;
   background: #FFFFFF !important;
+  overflow-y: auto;
 }
-:global(.ad-dlg-footer) {
-  padding: 12px 20px 16px !important;
+
+:global(.f-dialog-footer) {
+  padding: 12px 20px 14px !important;
   border-top: 1px solid #E5E7EB !important;
   background: #FFFFFF !important;
 }
 
-.ad-header {
+/* ── Header Typography ── */
+.f-dialog-header-inner {
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 16px 20px 14px;
-}
-.ad-header-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
-  border: 1px solid #E5E7EB;
-  border-radius: 6px;
-  background: #F9FAFB;
-  color: #111827;
-  font-size: 18px;
-}
-.ad-header-icon.warn-icon {
-  border-color: #FED7AA;
-  background: #FFF7ED;
-  color: #C2410C;
-}
-.ad-header-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   min-width: 0;
 }
-.ad-header-title {
+
+.f-dialog-title {
+  margin: 0;
   color: #111827;
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.25;
-}
-.ad-header-sub {
-  color: #6B7280;
-  font-size: 11px;
-  line-height: 1.35;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
 }
 
-.ad-body {
+/* ── Form Layout & Cards ── */
+.f-form {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-.ad-section {
+
+.f-card {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 12px 14px;
   border: 1px solid #E5E7EB;
   border-radius: 6px;
-  background: #FAFAFA;
+  background: #FFFFFF;
 }
-.ad-section-hd {
+
+.f-card-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 2px;
-}
-.ad-section-title {
-  display: inline-flex;
   align-items: center;
   gap: 6px;
   color: #111827;
   font-size: 12px;
-  font-weight: 700;
-}
-.ad-section-title i {
-  color: #4B5563;
-  font-size: 14px;
-}
-.ad-section-aside {
-  color: #6B7280;
-  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
 }
 
-.field-grid {
+.f-card-header i {
+  color: #6B7280;
+  font-size: 14px;
+}
+
+.f-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.f-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.f-row--2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
-.field-grid-3 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
 
-.field {
+.f-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
 }
-.lbl {
+
+.f-label {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 4px;
   color: #374151;
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 16px;
 }
-.lbl .req {
+
+.f-label .req {
   color: #DC2626;
   font-size: 12px;
-  font-weight: 700;
-  margin-left: 2px;
-}
-.lbl small {
-  padding: 1px 5px;
-  border-radius: 3px;
-  font-size: 9.5px;
-  font-style: normal;
   font-weight: 600;
-  background: #E5E7EB;
-  color: #4B5563;
 }
 
-.ad-input-wrap {
-  display: flex;
-  align-items: center;
-  min-width: 0;
+.f-label .opt {
+  color: #9CA3AF;
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+/* ── Input Controls ── */
+:deep(.f-input) {
+  width: 100%;
   height: 32px;
-  overflow: hidden;
-  border: 1px solid #E5E7EB;
-  border-radius: 6px;
-  background: #FFFFFF;
-  transition: all .12s ease;
-}
-.ad-input-wrap:hover {
-  border-color: #9CA3AF;
-}
-.ad-input-wrap:focus-within {
-  border-color: #171717;
-  box-shadow: 0 0 0 2px rgba(23, 23, 23, 0.08);
-}
-.ad-input-wrap > i {
-  width: 30px;
-  flex: 0 0 30px;
-  color: #9CA3AF;
-  text-align: center;
-  font-size: 14px;
-  transition: color .12s ease;
-}
-.ad-input-wrap:focus-within > i {
+  padding: 0 9px;
+  border: 1px solid #D1D5DB !important;
+  border-radius: 5px !important;
+  background: #FFFFFF !important;
   color: #111827;
+  font-size: 12.5px;
+  box-shadow: none !important;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
-:deep(.ad-input) {
-  box-sizing: border-box;
-  flex: 1 1 auto;
-  width: 100%;
-  min-width: 0;
-  border: 0 !important;
-  border-radius: 0;
-  outline: 0;
-  background: transparent !important;
-  color: #111827;
-  font-size: 12px;
-  box-shadow: none !important;
-}
-:deep(input.ad-input) {
-  height: 30px;
-  padding: 0 10px 0 0;
-}
-:deep(.ad-input::placeholder) {
-  color: #9CA3AF;
+:deep(.f-input:hover) {
+  border-color: #9CA3AF !important;
 }
 
-:deep(.ad-select.p-select) {
-  display: flex;
-  flex: 1 1 auto;
-  width: 100%;
-  min-width: 0;
-  border: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
+:deep(.f-input:focus) {
+  border-color: #6B7280 !important;
+  box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.15) !important;
+  outline: none;
 }
-:deep(.ad-select .p-select-label) {
-  height: 30px;
-  padding: 0 8px 0 0;
+
+:deep(.f-input::placeholder) {
+  color: #9CA3AF;
+  font-size: 12.5px;
+}
+
+/* ── Select Component ── */
+:deep(.f-select.p-select) {
+  width: 100%;
+  height: 32px;
+  border: 1px solid #D1D5DB !important;
+  border-radius: 5px !important;
+  background: #FFFFFF !important;
+  box-shadow: none !important;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+:deep(.f-select.p-select:hover) {
+  border-color: #9CA3AF !important;
+}
+
+:deep(.f-select.p-select:focus-within),
+:deep(.f-select.p-select.p-focus) {
+  border-color: #6B7280 !important;
+  box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.15) !important;
+  outline: none;
+}
+
+:deep(.f-select .p-select-label) {
+  height: 100%;
+  padding: 0 0 0 9px;
   display: flex;
   align-items: center;
   color: #111827;
-  font-size: 12px;
+  font-size: 12.5px;
 }
-:deep(.ad-select .p-select-dropdown) {
-  width: 28px;
-  height: 30px;
-  border: 0;
-  background: transparent;
+
+:deep(.f-select .p-select-dropdown) {
+  width: 26px;
   color: #6B7280;
 }
-.payment-placeholder {
+
+.f-placeholder {
   color: #9CA3AF;
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
-:deep(.ad-input-number.p-inputnumber) {
-  display: flex;
-  flex: 1 1 auto;
+/* ── InputNumber Component ── */
+:deep(.f-input-number.p-inputnumber) {
   width: 100%;
-  min-width: 0;
+  height: 32px;
 }
-:deep(.ad-input-number .p-inputnumber-input) {
+
+:deep(.f-input-number .p-inputnumber-input) {
   width: 100%;
-  min-width: 0;
-  height: 30px;
-  padding: 0 10px 0 0;
-  border: 0 !important;
-  background: transparent !important;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid #D1D5DB !important;
+  border-radius: 5px !important;
+  background: #FFFFFF !important;
   color: #111827;
-  font-weight: 750;
   font-size: 12.5px;
   font-family: var(--font-mono, monospace);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   box-shadow: none !important;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
-.ad-target-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid #FED7AA;
-  border-radius: 6px;
-  background: #FFFBEB;
-}
-.ad-target-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: #374151;
-  font-size: 12px;
-}
-.ad-target-lbl {
-  color: #6B7280;
-}
-.ad-target-order {
-  color: #111827;
-  font-family: var(--font-mono, monospace);
-  font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.ad-target-flow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.ad-target-flow i {
-  color: #D97706;
-  font-size: 13px;
-}
-.ad-target-desc {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  color: #92400E;
-  font-size: 11px;
-  line-height: 1.4;
-}
-.ad-target-desc i {
-  font-size: 13px;
-  flex-shrink: 0;
-  margin-top: 1px;
+:deep(.f-input-number .p-inputnumber-input:hover) {
+  border-color: #9CA3AF !important;
 }
 
-.ad-footer {
+:deep(.f-input-number .p-inputnumber-input:focus) {
+  border-color: #6B7280 !important;
+  box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.15) !important;
+  outline: none;
+}
+
+:deep(.f-input-number .p-inputnumber-input::placeholder) {
+  color: #9CA3AF;
+  font-size: 12.5px;
+}
+
+/* ── Footer Actions & DatePicker ── */
+.f-dialog-footer-layout {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   width: 100%;
 }
-.ad-tip {
+
+.f-footer-date-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  color: #6B7280;
-  font-size: 11px;
-}
-.ad-tip i {
-  color: #9CA3AF;
-  font-size: 13px;
-}
-.ad-footer-actions {
-  display: flex;
-  gap: 8px;
-  flex-shrink: 0;
-}
-.ad-footer-actions :deep(.p-button) {
-  min-width: 76px;
-  height: 32px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
+  gap: 5px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  transition: all 0.12s ease;
+  cursor: pointer;
 }
 
-@media (max-width: 680px) {
-  :global(.ad-dialog) { width: calc(100vw - 24px) !important; }
-  :global(.ad-dlg-content) { padding: 14px !important; }
-  .field-grid-3, .field-grid { grid-template-columns: 1fr; }
-  .ad-section-hd { align-items: flex-start; flex-direction: column; gap: 3px; }
-  .ad-footer { align-items: flex-end; flex-direction: column; }
-  .ad-tip { align-self: flex-start; }
+.f-footer-date-wrap:hover {
+  background: #F3F4F6;
+  border-color: #E5E7EB;
+}
+
+.f-footer-date-wrap:focus-within {
+  background: #FFFFFF;
+  border-color: #6B7280;
+  box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.15);
+}
+
+.f-footer-date-icon {
+  color: #6B7280;
+  font-size: 14px;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+:deep(.f-footer-datepicker.p-datepicker) {
+  width: 90px;
+  height: 26px;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  display: inline-flex;
+}
+
+:deep(.f-footer-datepicker .p-inputtext) {
+  width: 90px !important;
+  height: 26px !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  color: #374151 !important;
+  font-size: 12.5px !important;
+  font-family: var(--font-mono, monospace) !important;
+  font-variant-numeric: tabular-nums !important;
+  cursor: pointer !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+:deep(.f-footer-datepicker .p-inputtext:focus) {
+  color: #111827 !important;
+}
+
+:deep(.f-footer-datepicker .p-inputtext::placeholder) {
+  color: #9CA3AF !important;
+  font-size: 12px !important;
+}
+
+.f-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.f-btn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  outline: none;
+  transition: all 0.12s ease;
+  user-select: none;
+  font-family: inherit;
+}
+
+.f-btn--secondary {
+  border: 1px solid transparent;
+  background: #F3F4F6;
+  color: #374151;
+}
+
+.f-btn--secondary:hover:not(:disabled) {
+  background: #E5E7EB;
+  color: #111827;
+}
+
+.f-btn--primary {
+  border: 1px solid #0F172A;
+  background: #0F172A;
+  color: #FFFFFF;
+}
+
+.f-btn--primary:hover:not(:disabled) {
+  background: #020617;
+  border-color: #020617;
+}
+
+.f-btn--primary:active:not(:disabled) {
+  background: #000000;
+  border-color: #000000;
+}
+
+.f-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.f-spinner {
+  font-size: 14px;
+  animation: f-spin 0.8s linear infinite;
+}
+
+@keyframes f-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* ── Reason Target Card ── */
+.f-reason-target {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #E5E7EB;
+  border-radius: 6px;
+  background: #F9FAFB;
+}
+
+.f-reason-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.f-reason-lbl {
+  color: #6B7280;
+}
+
+.f-reason-val {
+  color: #111827;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.f-reason-flow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.f-reason-arrow {
+  color: #9CA3AF;
+  font-size: 12px;
+}
+
+@media (max-width: 520px) {
+  .f-row--2 {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

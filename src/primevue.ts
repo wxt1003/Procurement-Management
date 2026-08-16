@@ -27,14 +27,14 @@ const BASE_PRESETS = {
 const SHARED_OVERRIDES = {
   semantic: {
     primary: {
-      50:  '#F8F8F8',
-      100: '#F3F3F3',
-      200: '#EDEDED',
-      300: '#E2E2E2',
-      400: '#C7C7C7',
-      500: '#171717', // Neutral Black Primary
-      600: '#000000',
-      700: '#000000',
+      50:  '#F8FAFC',
+      100: '#F1F5F9',
+      200: '#E2E8F0',
+      300: '#CBD5E1',
+      400: '#94A3B8',
+      500: '#0F172A', // Midnight Slate Primary
+      600: '#020617',
+      700: '#020617',
       800: '#000000',
       900: '#000000',
       950: '#000000',

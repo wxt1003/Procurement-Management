@@ -116,9 +116,9 @@ export function depositStatusIcon(status: unknown) {
 
 export function depositStatusPillStyle(status: unknown) {
   const palette: Record<DepositStatus, { bg: string, border: string, text: string, icon: string }> = {
-    PENDING_DEDUCTION: { bg: '#fff7ed', border: '#fed7aa', text: '#9a3412', icon: '#c2410c' },
-    DEDUCTED: { bg: '#ecfdf5', border: '#a7f3d0', text: '#065f46', icon: '#059669' },
-    REFUNDED: { bg: '#eff6ff', border: '#bfdbfe', text: '#075985', icon: '#0369a1' },
+    PENDING_DEDUCTION: { bg: '#FFF7ED', border: '#FED7AA', text: '#C2410C', icon: '#EA580C' },
+    DEDUCTED: { bg: '#F0FDF4', border: '#DCFCE7', text: '#15803D', icon: '#16A34A' },
+    REFUNDED: { bg: '#F3F4F6', border: '#E5E7EB', text: '#4B5563', icon: '#6B7280' },
   }
   const color = palette[normalizeDepositStatus(status)]
   return {
@@ -128,3 +128,11 @@ export function depositStatusPillStyle(status: unknown) {
     '--method-pill-icon': color.icon,
   }
 }
+
+export function displayBillSubject(subjectOrRow?: string | { subject?: string } | null) {
+  if (!subjectOrRow) return ''
+  const raw = typeof subjectOrRow === 'string' ? subjectOrRow : (subjectOrRow.subject || '')
+  const clean = raw.replace(/[\r\n]+/g, ' ').trim().slice(0, 100)
+  return clean.replace(/^(?:XSCKD|XSTHD|CKD|THD)-?/i, '')
+}
+

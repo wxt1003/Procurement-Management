@@ -6,7 +6,7 @@ import SearchBox from '../common/SearchBox.vue'
 import PaymentMethodPill from './PaymentMethodPill.vue'
 import DepositStatusPill from './DepositStatusPill.vue'
 import AccountSubnav from './AccountSubnav.vue'
-import { DEPOSIT_STATUS_FILTER_OPTIONS, DEPOSIT_STATUS_OPTIONS, depositStatusChangedDate, depositStatusIcon, depositStatusTooltip, normalizeDepositStatus } from '../../domain/accountPresentation'
+import { DEPOSIT_STATUS_FILTER_OPTIONS, DEPOSIT_STATUS_OPTIONS, depositStatusTooltip, normalizeDepositStatus } from '../../domain/accountPresentation'
 import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
 
 const {
@@ -116,6 +116,7 @@ function handleDepositSearchChange() {
               v-tooltip.top="depositStatusTooltip(data)"
             >
               <Select
+                :key="`${data.id}_${data.status}_${data.version}`"
                 :model-value="normalizeDepositStatus(data.status)"
                 :options="DEPOSIT_STATUS_OPTIONS"
                 option-label="label"
@@ -125,15 +126,7 @@ function handleDepositSearchChange() {
                 @update:model-value="updateDepositStatus(data, $event)"
               >
                 <template #value="{ value }">
-                  <DepositStatusPill v-if="normalizeDepositStatus(value) === 'PENDING_DEDUCTION'" :status="value" />
-                  <span
-                    v-else
-                    class="deposit-status-compact"
-                    :class="`deposit-status-compact--${normalizeDepositStatus(value).toLowerCase()}`"
-                  >
-                    <i :class="depositStatusIcon(value)"></i>
-                    <span>{{ depositStatusChangedDate(data) }}</span>
-                  </span>
+                  <DepositStatusPill :status="value" />
                 </template>
                 <template #option="{ option }">
                   <DepositStatusPill :status="option.value" :label="option.label" option />
