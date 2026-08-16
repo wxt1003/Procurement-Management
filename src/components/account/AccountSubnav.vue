@@ -15,12 +15,22 @@ function select(value: AccountSubView) {
 </script>
 
 <template>
-  <div class="account-subnav" aria-label="账户子页面">
-    <button type="button" :class="{ active: props.modelValue === 'entries' }" @click="select('entries')">
+  <div class="account-subnav-group" aria-label="账户子模块切换">
+    <button
+      type="button"
+      class="subnav-btn"
+      :class="{ active: props.modelValue === 'entries' }"
+      @click="select('entries')"
+    >
       <i class="ti ti-table-options"></i>
-      <span>流水明细</span>
+      <span>流水记录明细</span>
     </button>
-    <button type="button" :class="{ active: props.modelValue === 'deposits' }" @click="select('deposits')">
+    <button
+      type="button"
+      class="subnav-btn"
+      :class="{ active: props.modelValue === 'deposits' }"
+      @click="select('deposits')"
+    >
       <i class="ti ti-coins"></i>
       <span>定金管理</span>
     </button>
@@ -28,53 +38,47 @@ function select(value: AccountSubView) {
 </template>
 
 <style scoped>
-.account-subnav {
+.account-subnav-group {
   display: inline-flex;
   align-items: center;
-  gap: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+  background-color: #F3F4F6;
+  padding: 3px;
+  border-radius: 6px;
+  border: 1px solid #E5E7EB;
+  gap: 2px;
 }
 
-.account-subnav button {
-  height: 56px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 24px;
-  border: 1px solid transparent;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+.subnav-btn {
+  height: 26px;
+  padding: 0 12px;
+  border: none;
   background: transparent;
-  color: var(--color-body, #605d52);
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 700;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #6B7280;
   cursor: pointer;
-  transition: all .12s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 120ms ease;
+  user-select: none;
+  font-family: inherit;
 }
 
-.account-subnav button:hover:not(.active) {
-  background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-ink, #201515);
+.subnav-btn:hover {
+  color: #111827;
+  background-color: rgba(0, 0, 0, 0.04);
 }
 
-.account-subnav button.active {
-  border-color: transparent transparent var(--color-primary, #ff4f00);
-  background: var(--color-primary-soft, #fff3ec);
-  color: var(--color-primary, #ff4f00);
-  box-shadow: none;
+.subnav-btn.active {
+  background-color: #FFFFFF;
+  color: #111827;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
-.account-subnav i {
-  font-size: 20px;
-}
-
-@media (max-width: 980px) {
-  .account-subnav button {
-    padding: 0 14px;
-  }
+.subnav-btn i {
+  font-size: 14px;
 }
 </style>

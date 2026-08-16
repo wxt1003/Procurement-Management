@@ -1,64 +1,203 @@
-/* [VISUAL ONLY] Modern Warm ERP Precise Patches */
+/* ─── Frappe Books Productivity UI Overrides & Utilities (§5, §8, §14, §20) ─── */
 
-/* ── DataTable header: warm soft background + hairline border ── */
+/* ── DataTable Header: Frappe Books gray subtle + hairline border ── */
 .p-datatable .p-datatable-thead > tr > th {
   font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  color: var(--color-body-mid, #939084);
-  background: var(--color-canvas-soft, #f4efe9);
-  border-bottom: 1px solid var(--color-mute, #d8d3c5);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-faint, #999999);
+  background: var(--surface-subtle, #FBFBFB);
+  border-bottom: 1px solid var(--border, #EDEDED);
+  padding: 8px 12px;
+  white-space: nowrap;
 }
 
-/* ── DataTable body: warm text & tabular numbers ── */
+/* ── DataTable Body: Clean text & tabular numbers ── */
 .p-datatable .p-datatable-tbody > tr > td {
-  font-size: 12.5px;
-  color: var(--color-body, #605d52);
-  border-bottom: 1px solid var(--color-border-subtle, #eae5d9);
+  font-size: 13px;
+  color: var(--text, #282828);
+  border-bottom: 1px solid var(--border, #EDEDED);
+  padding: 8px 12px;
+  vertical-align: middle;
+  white-space: nowrap;
 }
 
-/* ── Row hover transition: warm soft tint ── */
+/* ── Row Hover Transition ── */
 .p-datatable .p-datatable-tbody > tr {
-  transition: background-color 0.15s ease;
+  transition: background-color var(--transition-fast, 100ms ease);
 }
 .p-datatable .p-datatable-tbody > tr:hover > td {
-  background: #faf7f2 !important;
+  background: var(--surface-hover, #F3F3F3) !important;
 }
 
-/* ── Action column: fade-in on hover ── */
+.p-datatable .p-datatable-tbody > tr.p-highlight > td {
+  background: var(--surface-active, #EDEDED) !important;
+}
+
+/* ── Action Column Hover Reveal ── */
 .p-datatable .p-datatable-tbody > tr .mini-acts {
-  opacity: 0;
-  transition: opacity 0.15s ease;
+  opacity: 0.2;
+  transition: opacity var(--transition-fast, 100ms ease);
 }
 .p-datatable .p-datatable-tbody > tr:hover .mini-acts {
   opacity: 1;
 }
 
-/* ── Button micro-interaction ── */
+/* ── PrimeVue Button Styling (§8) ── */
 .p-button {
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  transition: all 0.15s ease;
+  height: var(--control-height, 32px);
+  padding: 0 12px;
+  border-radius: var(--radius-md, 6px);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--transition-fast, 100ms ease), border-color var(--transition-fast, 100ms ease);
 }
 
-/* ── KPI / Dashboard stat cards: left color accent ── */
+.p-button.p-button-sm {
+  height: var(--control-height-sm, 28px);
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+/* Primary Button (Black / Dark Neutral in light, Light in dark) */
+.p-button:not(.p-button-secondary):not(.p-button-success):not(.p-button-warn):not(.p-button-danger):not(.p-button-help):not(.p-button-contrast):not(.p-button-outlined):not(.p-button-text):not(.p-button-link) {
+  border-color: var(--primary-bg, #171717);
+  background: var(--primary-bg, #171717);
+  color: var(--primary-fg, #FFFFFF);
+  box-shadow: var(--shadow-sm);
+}
+
+.p-button:not(.p-button-secondary):not(.p-button-success):not(.p-button-warn):not(.p-button-danger):not(.p-button-help):not(.p-button-contrast):not(.p-button-outlined):not(.p-button-text):not(.p-button-link):hover:not(:disabled) {
+  border-color: var(--primary-hover, #000000);
+  background: var(--primary-hover, #000000);
+}
+
+/* Secondary Outlined Button */
+.p-button.p-button-secondary.p-button-outlined,
+.p-button.p-button-outlined:not(.p-button-success):not(.p-button-warn):not(.p-button-danger) {
+  border-color: var(--border-strong, #E2E2E2);
+  background: var(--surface, #FFFFFF);
+  color: var(--text, #282828);
+}
+
+.p-button.p-button-secondary.p-button-outlined:hover:not(:disabled),
+.p-button.p-button-outlined:not(.p-button-success):not(.p-button-warn):not(.p-button-danger):hover:not(:disabled) {
+  border-color: var(--border-focus, #525252);
+  background: var(--surface-hover, #F3F3F3);
+  color: var(--text, #282828);
+}
+
+/* Text / Ghost Button */
+.p-button.p-button-text:not(.p-button-success):not(.p-button-warn):not(.p-button-danger) {
+  background: transparent;
+  color: var(--text-muted, #7C7C7C);
+}
+
+.p-button.p-button-text:not(.p-button-success):not(.p-button-warn):not(.p-button-danger):hover:not(:disabled) {
+  background: var(--surface-hover, #F3F3F3);
+  color: var(--text, #282828);
+}
+
+/* ── Form Inputs (§8) ── */
+.p-inputtext {
+  height: var(--control-height, 32px);
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--text, #282828);
+  background: var(--surface, #FFFFFF);
+  border: 1px solid var(--border-strong, #E2E2E2);
+  border-radius: var(--radius-md, 6px);
+}
+
+.p-inputtext:focus {
+  border-color: var(--border-focus, #525252);
+  box-shadow: var(--shadow-focus);
+}
+
+.p-select {
+  height: var(--control-height, 32px);
+  font-size: 12px;
+  border: 1px solid var(--border-strong, #E2E2E2);
+  border-radius: var(--radius-md, 6px);
+  background: var(--surface, #FFFFFF);
+}
+
+.p-select:focus,
+.p-select:focus-within {
+  border-color: var(--border-focus, #525252);
+  box-shadow: var(--shadow-focus);
+}
+
+/* ── KPI & Summary Metric Cards (§17) ── */
 .kpi-card {
   position: relative;
-  border-left: 3px solid transparent;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  background: var(--surface, #FFFFFF);
+  border: 1px solid var(--border, #EDEDED);
+  border-radius: var(--radius-lg, 8px);
+  box-shadow: var(--shadow-sm);
+  padding: 12px 14px;
 }
-.kpi-card.c-blue  { border-left-color: var(--status-info-solid, #2563eb); }
-.kpi-card.c-amber { border-left-color: var(--status-warning-solid, #d97706); }
-.kpi-card.c-red   { border-left-color: var(--status-danger-solid, #dc2626); }
-.kpi-card.c-green { border-left-color: var(--status-success-solid, #16a34a); }
 
-/* ── Scrollbar refinement: warm muted ── */
+.kpi-card.c-blue  { border-left: 3px solid var(--blue-500, #33A1FF); }
+.kpi-card.c-amber { border-left: 3px solid var(--orange-500, #E86C13); }
+.kpi-card.c-red   { border-left: 3px solid var(--red-500, #E03636); }
+.kpi-card.c-green { border-left: 3px solid var(--green-500, #59BA8B); }
+
+/* ── Status Pills & Badges (§5) ── */
+.fb-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full, 9999px);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.fb-status-pill .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.fb-status-pill.draft   { background: var(--gray-100); color: var(--gray-700); }
+.fb-status-pill.draft .dot { background: var(--gray-500); }
+
+.fb-status-pill.info,
+.fb-status-pill.submitted { background: var(--blue-50); color: var(--blue-600); }
+.fb-status-pill.info .dot,
+.fb-status-pill.submitted .dot { background: var(--blue-500); }
+
+.fb-status-pill.warning,
+.fb-status-pill.pending   { background: var(--orange-50); color: var(--orange-600); }
+.fb-status-pill.warning .dot,
+.fb-status-pill.pending .dot { background: var(--orange-500); }
+
+.fb-status-pill.success,
+.fb-status-pill.completed,
+.fb-status-pill.paid      { background: var(--green-50); color: var(--green-600); }
+.fb-status-pill.success .dot,
+.fb-status-pill.completed .dot,
+.fb-status-pill.paid .dot { background: var(--green-500); }
+
+.fb-status-pill.danger,
+.fb-status-pill.rejected,
+.fb-status-pill.overdue   { background: var(--red-50); color: var(--red-600); }
+.fb-status-pill.danger .dot,
+.fb-status-pill.rejected .dot,
+.fb-status-pill.overdue .dot { background: var(--red-500); }
+
+/* ── Scrollbars (§25) ── */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--color-mute, #d8d3c5); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: var(--color-body-mid, #939084); }
+::-webkit-scrollbar-thumb { background: var(--border-strong, #E2E2E2); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-faint, #999999); }
 
-/* ── Unified workspace canvas ── */
+/* ── Unified Workspace Canvas ── */
 :is(
   .account-page,
   .attendance-page,
@@ -74,78 +213,32 @@
   .customer-workspace,
   .ledger-workspace
 ) {
-  background: var(--color-canvas, #f8f6f0) !important;
+  background: var(--bg-app, #F8F8F8) !important;
 }
 
 .customer-workspace,
 .customer-ledgers-workspace {
-  --primary: var(--color-primary, #ff4f00) !important;
+  --primary: var(--primary-bg) !important;
 }
 
 .ledger-workspace {
-  --ledger-primary: var(--color-primary, #ff4f00) !important;
-  --ledger-credit: var(--color-primary, #ff4f00) !important;
+  --ledger-primary: var(--primary-bg) !important;
+  --ledger-credit: var(--primary-bg) !important;
 }
 
-/* ── Unified functional buttons ── */
-.p-button {
-  border-radius: var(--radius-md, 6px);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.p-button:not(.p-button-secondary):not(.p-button-success):not(.p-button-warn):not(.p-button-danger):not(.p-button-help):not(.p-button-contrast):not(.p-button-outlined):not(.p-button-text):not(.p-button-link) {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
-  color: #fff;
-  box-shadow: 0 1px 3px rgba(255, 79, 0, .2);
-}
-
-.p-button:not(.p-button-secondary):not(.p-button-success):not(.p-button-warn):not(.p-button-danger):not(.p-button-help):not(.p-button-contrast):not(.p-button-outlined):not(.p-button-text):not(.p-button-link):hover:not(:disabled) {
-  border-color: var(--color-primary-hover);
-  background: var(--color-primary-hover);
-  box-shadow: 0 3px 8px rgba(224, 69, 0, .28);
-}
-
-.p-button.p-button-outlined:not(.p-button-secondary):not(.p-button-success):not(.p-button-warn):not(.p-button-danger) {
-  border-color: var(--color-primary);
-  background: #fff;
-  color: var(--color-primary);
-}
-
-.p-button.p-button-outlined:not(.p-button-secondary):not(.p-button-success):not(.p-button-warn):not(.p-button-danger):hover:not(:disabled),
-.p-button.p-button-text:not(.p-button-secondary):not(.p-button-success):not(.p-button-warn):not(.p-button-danger):hover:not(:disabled) {
-  background: var(--color-primary-soft);
-  color: var(--color-primary-hover);
-}
-
-.p-button.p-button-secondary.p-button-outlined {
-  border-color: var(--color-mute, #d8d3c5);
-  background: #fff;
-  color: var(--color-body, #605d52);
-}
-
-.p-button.p-button-secondary.p-button-outlined:hover:not(:disabled) {
-  border-color: var(--color-border-strong, #c4bea0);
-  background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-ink, #201515);
-}
-
-/* Native primary actions used by dense data-entry screens */
+/* Native primary actions */
 .entry-commit-btn,
 .action-btn--primary,
 .deposit-add-btn {
-  border-color: var(--color-primary) !important;
-  background: var(--color-primary) !important;
-  color: #fff !important;
-  box-shadow: 0 1px 3px rgba(255, 79, 0, .2) !important;
+  border-color: var(--primary-bg) !important;
+  background: var(--primary-bg) !important;
+  color: var(--primary-fg) !important;
+  box-shadow: var(--shadow-sm) !important;
 }
 
 .entry-commit-btn:hover:not(:disabled),
 .action-btn--primary:hover:not(:disabled),
 .deposit-add-btn:hover:not(:disabled) {
-  border-color: var(--color-primary-hover) !important;
-  background: var(--color-primary-hover) !important;
-  box-shadow: 0 3px 8px rgba(224, 69, 0, .28) !important;
+  border-color: var(--primary-hover) !important;
+  background: var(--primary-hover) !important;
 }
-

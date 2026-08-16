@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { formatMoney } from '../../utils/money'
 
 const props = defineProps<{
@@ -14,176 +15,202 @@ const props = defineProps<{
 function formatNumber(value: number) {
   return Number(value || 0).toLocaleString('zh-CN')
 }
+
+const balanceDisplay = computed(() => {
+  const val = Number(props.balance || 0)
+  if (val < 0) {
+    return `(¥ ${formatMoney(Math.abs(val))})`
+  }
+  return `¥ ${formatMoney(val)}`
+})
 </script>
 
 <template>
-  <div class="summary-metrics">
-    <article class="metric-card metric-income">
-      <div class="metric-top">
-        <div class="metric-label-text">
-          <span>今日收入 (Today Income)</span>
-        </div>
-        <i class="ti ti-trending-up metric-icon"></i>
+  <div class="fb-account-kpi-row">
+    <!-- Card 1: Income -->
+    <article class="fb-account-kpi-card">
+      <div class="kpi-head">
+        <span class="kpi-label">今日总收入</span>
+        <span class="kpi-icon-wrap tone-success">
+          <i class="ti ti-arrow-up-right"></i>
+        </span>
       </div>
-      <strong class="metric-value">￥ {{ formatMoney(props.incomeTotal) }}</strong>
-      <p class="metric-desc"><span class="metric-desc-highlight metric-desc-highlight--income">+{{ props.incomeCount }}笔</span> 收入记录</p>
+      <div class="kpi-val-row">
+        <strong class="kpi-value text-success">¥ {{ formatMoney(props.incomeTotal) }}</strong>
+      </div>
+      <div class="kpi-footer">
+        <span>已记录 <strong class="kpi-highlight">{{ props.incomeCount }}</strong> 笔收入</span>
+      </div>
     </article>
-    <article class="metric-card metric-expense">
-      <div class="metric-top">
-        <div class="metric-label-text">
-          <span>今日支出 (Today Expense)</span>
-        </div>
-        <i class="ti ti-trending-down metric-icon"></i>
+
+    <!-- Card 2: Expense -->
+    <article class="fb-account-kpi-card">
+      <div class="kpi-head">
+        <span class="kpi-label">今日总支出</span>
+        <span class="kpi-icon-wrap tone-danger">
+          <i class="ti ti-arrow-down-right"></i>
+        </span>
       </div>
-      <strong class="metric-value">￥ {{ formatMoney(props.expenseTotal) }}</strong>
-      <p class="metric-desc"><span class="metric-desc-highlight metric-desc-highlight--expense">{{ props.expenseCount }}笔</span> 支出记录</p>
+      <div class="kpi-val-row">
+        <strong class="kpi-value text-danger">¥ {{ formatMoney(props.expenseTotal) }}</strong>
+      </div>
+      <div class="kpi-footer">
+        <span>已记录 <strong class="kpi-highlight">{{ props.expenseCount }}</strong> 笔支出</span>
+      </div>
     </article>
-    <article class="metric-card metric-balance">
-      <div class="metric-top">
-        <div class="metric-label-text">
-          <span>今日结余 (Balance)</span>
-        </div>
-        <i class="ti ti-scale metric-icon"></i>
+
+    <!-- Card 3: Balance -->
+    <article class="fb-account-kpi-card">
+      <div class="kpi-head">
+        <span class="kpi-label">当日净结余</span>
+        <span class="kpi-icon-wrap tone-neutral">
+          <i class="ti ti-scale"></i>
+        </span>
       </div>
-      <strong class="metric-value" :class="props.balance >= 0 ? 'income' : 'expense'">￥ {{ formatMoney(props.balance) }}</strong>
-      <p class="metric-desc"><span class="metric-desc-highlight metric-desc-highlight--balance">Stable</span> performance</p>
+      <div class="kpi-val-row">
+        <strong
+          class="kpi-value"
+          :class="props.balance >= 0 ? 'text-primary' : 'text-danger'"
+        >
+          {{ balanceDisplay }}
+        </strong>
+      </div>
+      <div class="kpi-footer">
+        <span v-if="props.balance > 0">今日结余正常</span>
+        <span v-else-if="props.balance < 0" class="text-danger">注意：今日支出大于收入</span>
+        <span v-else>今日收支平衡</span>
+      </div>
     </article>
-    <article class="metric-card metric-count">
-      <div class="metric-top">
-        <div class="metric-label-text">
-          <span>流水条数 (Transactions)</span>
-        </div>
-        <i class="ti ti-list-check metric-icon"></i>
+
+    <!-- Card 4: Total Transactions -->
+    <article class="fb-account-kpi-card">
+      <div class="kpi-head">
+        <span class="kpi-label">流水总笔数</span>
+        <span class="kpi-icon-wrap tone-neutral">
+          <i class="ti ti-list-check"></i>
+        </span>
       </div>
-      <strong class="metric-value">{{ formatNumber(props.validCount) }}</strong>
-      <p class="metric-desc"><span class="metric-desc-highlight">{{ props.incompleteCount }}</span> 待补充</p>
+      <div class="kpi-val-row">
+        <strong class="kpi-value text-primary">{{ formatNumber(props.validCount) }}</strong>
+      </div>
+      <div class="kpi-footer">
+        <span v-if="props.incompleteCount > 0" class="text-warning">
+          待补充 <strong class="kpi-highlight">{{ props.incompleteCount }}</strong> 笔
+        </span>
+        <span v-else>所有流水已完整录入</span>
+      </div>
     </article>
   </div>
 </template>
 
 <style scoped>
-.summary-metrics {
+.fb-account-kpi-row {
   width: 100%;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
 }
 
-.metric-card {
-  position: relative;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas:
-    "icon label"
-    "icon value"
-    "icon desc";
-  align-items: center;
-  column-gap: 8px;
-  min-height: 82px;
-  padding: 12px 12px 12px 14px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 10px);
-  background: #fff;
-  box-shadow: var(--shadow-card, 0 1px 2px rgba(32, 21, 21, .04));
-  transition: transform .15s ease, box-shadow .15s ease;
-  overflow: hidden;
-}
-
-.metric-card::before { content: none; }
-
-.metric-card:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(32, 21, 21, .08);
-}
-
-.metric-top {
-  grid-area: label;
-  min-width: 0;
+.fb-account-kpi-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 6px;
+  padding: 12px 14px;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: space-between;
   gap: 6px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  min-height: 94px;
+  transition: transform 120ms ease, box-shadow 120ms ease;
 }
 
-.metric-label-text {
-  min-width: 0;
-  color: var(--color-body, #605d52);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.2;
+.fb-account-kpi-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.kpi-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.kpi-label {
+  font-size: 11.5px;
+  color: #6B7280;
+  font-weight: 500;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.metric-icon {
-  grid-area: icon;
-  width: 34px;
-  height: 34px;
+.kpi-icon-wrap {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-md, 8px);
-  background: var(--color-canvas-soft, #f4efe9);
-  font-size: 19px;
+  font-size: 14px;
+}
+.kpi-icon-wrap.tone-success {
+  background: #ECFDF5;
+  color: #059669;
+}
+.kpi-icon-wrap.tone-danger {
+  background: #FEF2F2;
+  color: #DC2626;
+}
+.kpi-icon-wrap.tone-neutral {
+  background: #F3F4F6;
+  color: #4B5563;
 }
 
-.metric-card strong {
-  grid-area: value;
-  min-width: 0;
-  color: var(--color-ink, #201515);
+.kpi-val-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.kpi-value {
+  font-family: var(--font-mono, monospace);
   font-size: 20px;
   font-weight: 750;
-  font-family: var(--font-mono);
   line-height: 1.15;
-  letter-spacing: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
-}
-
-.metric-income .metric-icon,
-.metric-income strong { color: var(--status-success-solid, #16a34a); }
-.metric-expense .metric-icon,
-.metric-expense strong { color: var(--status-danger-solid, #dc2626); }
-.metric-balance .metric-icon,
-.metric-balance strong { color: var(--color-primary, #ff4f00); }
-.metric-count .metric-icon { color: var(--color-body-mid, #939084); }
-
-.metric-desc {
-  grid-area: desc;
-  margin: 0;
-  color: var(--color-body-mid, #939084);
-  font-size: 10.5px;
-  font-weight: 500;
-  line-height: 1.2;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.metric-desc-highlight {
-  font-weight: 700;
-  color: var(--color-ink, #201515);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
+.text-success { color: #059669; }
+.text-danger { color: #DC2626; }
+.text-primary { color: #111827; }
+.text-warning { color: #D97706; }
+
+.kpi-footer {
+  font-size: 11px;
+  color: #9CA3AF;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.metric-desc-highlight--income { color: var(--status-success-solid, #16a34a); }
-.metric-desc-highlight--expense { color: var(--status-danger-solid, #dc2626); }
-.metric-desc-highlight--balance { color: var(--color-primary, #ff4f00); }
-
-@media (max-width: 1200px) {
-  .summary-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kpi-highlight {
+  font-weight: 600;
+  color: #374151;
+  font-family: var(--font-mono, monospace);
 }
 
-@media (max-width: 640px) {
-  .metric-card { min-height: 74px; padding: 10px; }
+@media (max-width: 1024px) {
+  .fb-account-kpi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .fb-account-kpi-row {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

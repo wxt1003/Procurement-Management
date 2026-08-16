@@ -5,8 +5,6 @@ import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import AutoComplete from 'primevue/autocomplete'
 import Select from 'primevue/select'
-import Tag from 'primevue/tag'
-import Button from 'primevue/button'
 import { addGoodsUnit, deleteGoodsUnit, addGoodsSpec, deleteGoodsSpec } from '../../services/goodsService'
 import { errMsg } from '../../utils/errors'
 import type { Goods, Supplier } from '../../types'
@@ -307,49 +305,40 @@ function onUpdateVisible(v: boolean) {
     :visible="visible"
     @update:visible="onUpdateVisible"
     modal
-    :style="{ width: '580px' }"
+    :style="{ width: '580px', maxWidth: 'calc(100vw - 32px)' }"
     :draggable="false"
     :dismissable-mask="true"
-    :pt="{
-      root: { class: 'entity-dialog' },
-      header: { style: 'padding: 16px 20px; border-bottom: 1px solid #e5e7eb;' },
-      content: { style: 'padding: 0; background: #f8fafc;' },
-      footer: { style: 'padding: 12px 20px; border-top: 1px solid #e5e7eb; background: #fff;' },
-    }"
+    class="fb-goods-form-dialog"
   >
     <template #header>
-      <div class="entity-dialog-hd">
-        <span class="entity-dialog-hd-icon">
-          <i class="ti ti-package"></i>
-        </span>
-        <div class="entity-dialog-hd-text">
-          <span class="entity-dialog-hd-title">{{ editing ? '编辑商品' : '添加商品' }}</span>
-          <span class="entity-dialog-hd-sub">维护商品编号、规格、单位和默认供应商价格</span>
-        </div>
+      <div class="fb-dialog-header-text">
+        <div class="fb-dialog-title">{{ editing ? '编辑商品档案' : '添加商品档案' }}</div>
+        <div class="fb-dialog-desc">维护物料编号、规格、单位及默认供应商参考价</div>
       </div>
     </template>
 
-    <div class="entity-body">
+    <div class="fb-dialog-body">
+      <!-- Section 1: Basic Info -->
       <section class="entity-section">
         <header class="entity-section-hd">
-          <span class="entity-section-title">商品信息</span>
+          <span class="entity-section-title">基础物料信息</span>
           <span class="entity-section-aside"><span class="sf-req">*</span> 为必填项</span>
         </header>
         <div class="sf-grid">
           <label class="sf-label">编号 <span class="sf-req">*</span></label>
           <div>
             <InputText
-              class="sf-full"
+              class="sf-full fb-input"
               :class="{ 'p-invalid': codeErr }"
               v-model="form.code"
-              placeholder="请输入商品编号"
+              placeholder="请输入商品编号 (如 801)"
               @input="codeErr = false"
               autofocus
             />
             <small v-if="codeErr" class="sf-err-msg">编号不能为空</small>
           </div>
 
-          <label class="sf-label">规格<span class="sf-req">*</span></label>
+          <label class="sf-label">规格 <span class="sf-req">*</span></label>
           <div>
             <div class="spec-unit-row">
               <AutoComplete
@@ -381,13 +370,15 @@ function onUpdateVisible(v: boolean) {
                 <template #empty>
                   <div class="spec-empty">
                     <span>未找到匹配的规格</span>
-                    <Button
+                    <button
                       v-if="form.spec.trim()"
-                      :label="`新增 “${form.spec.trim()}”`"
-                      icon="ti ti-plus"
-                      size="small"
+                      type="button"
+                      class="fb-btn sm"
                       @click="addSpecFromInput"
-                    />
+                    >
+                      <i class="ti ti-plus"></i>
+                      <span>新增 “{{ form.spec.trim() }}”</span>
+                    </button>
                   </div>
                 </template>
               </AutoComplete>
@@ -407,21 +398,21 @@ function onUpdateVisible(v: boolean) {
           </div>
 
           <label class="sf-label">备注</label>
-          <InputText class="sf-full" v-model="form.remark" placeholder="备注信息" />
+          <InputText class="sf-full fb-input" v-model="form.remark" placeholder="如花型特点、釉面工艺等" />
         </div>
       </section>
 
+      <!-- Section 2: Commerce Info -->
       <section class="entity-section">
         <header class="entity-section-hd">
-          <span class="entity-section-title">单位与价格</span>
-          <span v-if="form.unit" class="entity-section-aside entity-section-aside-active">
-            <i class="ti ti-check"></i>已选择 {{ form.unit }}
+          <span class="entity-section-title">单位与商务信息</span>
+          <span v-if="form.unit" class="entity-section-aside" style="color: #111827">
+            <i class="ti ti-check"></i> 已选单位 {{ form.unit }}
           </span>
         </header>
         <div class="sf-grid">
-          <label class="sf-label">单位<span class="sf-req">*</span></label>
+          <label class="sf-label">单位 <span class="sf-req">*</span></label>
           <div>
-            <InputText class="sf-full entity-readonly" v-model="form.unit" readonly placeholder="请选择商品单位" />
             <div class="unit-tags" role="radiogroup" aria-label="商品单位">
               <button
                 v-for="unit in localUnits"
@@ -440,18 +431,18 @@ function onUpdateVisible(v: boolean) {
               </button>
               <button v-if="!addingUnit" type="button" class="unit-tag unit-add" @click="addingUnit = true">
                 <i class="ti ti-plus"></i>
-                新增单位
+                <span>新增单位</span>
               </button>
             </div>
             <div v-if="addingUnit" class="unit-add-row">
-              <InputText v-model="newUnit" placeholder="输入新单位" size="small" class="unit-add-input" @keyup.enter="confirmAddUnit" />
-              <Button label="添加" size="small" @click="confirmAddUnit" />
-              <Button icon="ti ti-x" text rounded size="small" severity="secondary" @click="addingUnit = false; newUnit = ''; unitErr = ''" />
+              <input v-model="newUnit" placeholder="输入新单位" class="fb-input unit-add-input" @keyup.enter="confirmAddUnit" />
+              <button type="button" class="fb-btn sm primary" @click="confirmAddUnit">添加</button>
+              <button type="button" class="fb-btn sm" @click="addingUnit = false; newUnit = ''; unitErr = ''">取消</button>
             </div>
             <small v-if="unitErr" class="sf-err-msg">{{ unitErr }}</small>
           </div>
 
-          <label class="sf-label">供应商<span class="sf-req">*</span></label>
+          <label class="sf-label">供货商 <span class="sf-req">*</span></label>
           <div>
             <AutoComplete
               v-model="selectedSupplier"
@@ -471,12 +462,12 @@ function onUpdateVisible(v: boolean) {
                 <div class="supplier-option">
                   <div class="supplier-option-main">
                     <span class="supplier-option-name">{{ option.name }}</span>
-                    <Tag
+                    <span
                       v-if="option.type"
-                      :value="supplierTypeLabel(option.type)"
-                      severity="secondary"
                       class="supplier-option-tag"
-                    />
+                    >
+                      {{ supplierTypeLabel(option.type) }}
+                    </span>
                   </div>
                   <div v-if="option.address || option.phone" class="supplier-option-meta">
                     <span v-if="option.address"><i class="ti ti-map-pin"></i>{{ option.address }}</span>
@@ -487,12 +478,12 @@ function onUpdateVisible(v: boolean) {
               <template #empty>
                 <div class="supplier-empty">
                   <i class="ti ti-search-off"></i>
-                  <span>未找到匹配的供应商</span>
+                  <span>未找到匹配的供货商</span>
                   <small>请先到「供货商管理」添加</small>
                 </div>
               </template>
             </AutoComplete>
-            <small v-if="supplierErr" class="sf-err-msg">请选择供应商</small>
+            <small v-if="supplierErr" class="sf-err-msg">请选择供货商</small>
           </div>
 
           <label class="sf-label">品牌</label>
@@ -509,11 +500,11 @@ function onUpdateVisible(v: boolean) {
               v-if="form.supplierId && supplierBrandOptions.length === 0"
               class="brand-empty-hint"
             >
-              该供应商尚未维护品牌，请先到「供应商管理」添加
+              该供货商尚未维护品牌，可在「供货商管理」中维护
             </small>
           </div>
 
-          <label class="sf-label">单价<span class="sf-req">*</span></label>
+          <label class="sf-label">参考单价 <span class="sf-req">*</span></label>
           <div>
             <InputNumber
               class="sf-full"
@@ -531,93 +522,262 @@ function onUpdateVisible(v: boolean) {
     </div>
 
     <template #footer>
-      <div class="entity-footer">
-        <Button label="取消" severity="secondary" outlined @click="emit('close')" />
-        <Button label="保存商品" icon="ti ti-device-floppy" @click="doSave" />
+      <div class="fb-dialog-actions">
+        <button
+          type="button"
+          class="fb-btn"
+          @click="emit('close')"
+        >
+          取消
+        </button>
+        <button
+          type="button"
+          class="fb-btn primary"
+          @click="doSave"
+        >
+          <i class="ti ti-device-floppy"></i>
+          <span>保存商品档案</span>
+        </button>
       </div>
     </template>
   </Dialog>
 </template>
 
 <style scoped>
-.entity-dialog-hd { display: flex; align-items: center; gap: 12px; }
-.entity-dialog-hd-icon {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 36px; height: 36px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #3b5998 0%, #2b5797 100%);
-  color: #fff; font-size: 20px;
-  flex-shrink: 0;
+.fb-dialog-header-text {
+  display: flex;
+  flex-direction: column;
 }
-.entity-dialog-hd-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.entity-dialog-hd-title { font-size: 15px; font-weight: 750; color: var(--color-ink, #201515); line-height: 1.2; }
-.entity-dialog-hd-sub { font-size: 12px; color: var(--color-body-mid, #939084); line-height: 1.2; }
-.entity-body { display: flex; flex-direction: column; padding: 16px 20px; gap: 14px; }
+
+.fb-dialog-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: #111827;
+}
+
+.fb-dialog-desc {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  color: #6B7280;
+  margin-top: 4px;
+}
+
+.fb-dialog-body {
+  padding-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .entity-section {
-  background: #fff;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 8px);
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 6px;
   padding: 12px 14px;
-  display: flex; flex-direction: column; gap: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
+
 .entity-section-hd {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 12px;
 }
-.entity-section-title { font-weight: 700; color: var(--color-ink, #201515); letter-spacing: .04em; }
-.entity-section-aside { font-size: 12px; color: var(--color-body-mid, #939084); }
-.entity-section-aside-active {
-  display: inline-flex; align-items: center; gap: 4px;
-  color: var(--color-primary, #ff4f00); font-weight: 650;
+
+.entity-section-title {
+  font-weight: 600;
+  color: #111827;
 }
-.entity-section-aside-active i { font-size: 14px; }
-.sf-grid    { display: grid; grid-template-columns: 80px 1fr; gap: 12px 10px; align-items: start; }
-.sf-label   { font-size: 13px; color: var(--color-body, #605d52); text-align: right; white-space: nowrap; padding-top: 10px; }
-.sf-req     { color: var(--status-danger-solid, #dc2626); }
-.sf-full    { width: 100%; }
-.sf-err-msg { display: block; margin-top: 2px; color: var(--status-danger-solid, #dc2626); font-size: 11px; }
-.brand-empty-hint { display: block; margin-top: 4px; color: var(--color-body-mid, #939084); font-size: 11px; }
-.entity-readonly { background: var(--color-canvas-soft, #f4efe9); }
-.unit-tags  { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.unit-tag   {
-  min-height: 30px; padding: 0 6px 0 10px;
-  border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-md, 6px);
-  background: #fff; color: var(--color-body, #605d52);
-  font-size: 12px; font-family: inherit; cursor: pointer;
-  display: inline-flex; align-items: center; gap: 6px;
-  transition: border-color .12s, background-color .12s, color .12s, box-shadow .12s;
+
+.entity-section-aside {
+  font-size: 12px;
+  color: #6B7280;
 }
-.unit-tag:hover  { background: var(--color-canvas-soft, #f4efe9); border-color: var(--color-primary, #ff4f00); }
+
+.sf-grid {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 10px 12px;
+  align-items: start;
+}
+
+.sf-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #374151;
+  text-align: right;
+  white-space: nowrap;
+  padding-top: 6px;
+}
+
+.sf-req {
+  color: #DC2626;
+  font-weight: 600;
+}
+
+.sf-full {
+  width: 100%;
+}
+
+.sf-err-msg {
+  display: block;
+  margin-top: 3px;
+  color: #DC2626;
+  font-size: 11px;
+}
+
+.brand-empty-hint {
+  display: block;
+  margin-top: 4px;
+  color: #6B7280;
+  font-size: 11px;
+}
+
+.unit-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.unit-tag {
+  height: 30px;
+  padding: 0 6px 0 10px;
+  border: 1px solid #D1D5DB;
+  border-radius: 6px;
+  background: #FFFFFF;
+  color: #374151;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 100ms ease;
+}
+
+.unit-tag:hover {
+  background: #F3F4F6;
+  border-color: #9CA3AF;
+}
+
 .unit-tag.active {
-  background: var(--color-primary-soft, #fff3ec);
-  border-color: var(--color-primary, #ff4f00);
-  color: var(--color-primary, #ff4f00);
-  font-weight: 700;
-  box-shadow: 0 0 0 2px rgba(255, 79, 0, .14);
+  background: #171717;
+  border-color: #171717;
+  color: #FFFFFF;
+  font-weight: 600;
 }
-.unit-check { display: none; font-size: 14px; }
-.unit-tag.active .unit-check { display: inline-block; }
-.unit-add        { border-style: dashed; color: var(--color-primary, #ff4f00); }
-.unit-remove     { width: 16px; height: 16px; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; color: var(--color-body-mid, #939084); }
-.unit-remove:hover { background: var(--status-danger-bg); color: var(--status-danger-text); }
-.unit-remove i   { font-size: 12px; }
-.unit-add-row    { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
-.unit-add-input  { flex: 1; min-width: 0; }
+
+.unit-check {
+  display: none;
+  font-size: 12px;
+}
+.unit-tag.active .unit-check {
+  display: inline-block;
+}
+
+.unit-add {
+  border-style: dashed;
+  color: #6B7280;
+}
+.unit-add:hover {
+  color: #111827;
+  border-color: #111827;
+}
+
+.unit-remove {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #6B7280;
+}
+.unit-tag.active .unit-remove {
+  color: #FFFFFF;
+}
+.unit-remove:hover {
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.unit-add-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.unit-add-input {
+  height: 30px;
+  font-size: 12px;
+  flex: 1;
+  min-width: 0;
+}
 
 /* ── Supplier autocomplete option ─────────────────────────── */
-.supplier-option       { display: flex; flex-direction: column; gap: 3px; padding: 2px 0; min-width: 0; }
-.supplier-option-main  { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.supplier-option-name  { font-size: 13px; font-weight: 600; color: var(--color-ink, #201515); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:deep(.supplier-option-tag) { font-size: 10px; padding: 1px 6px; }
-.supplier-option-meta  { display: flex; gap: 12px; font-size: 11px; color: var(--color-body-mid, #939084); }
-.supplier-option-meta span { display: inline-flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.supplier-option-meta i { font-size: 12px; opacity: .7; }
-.supplier-empty        { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px; color: var(--color-body-mid, #939084); }
-.supplier-empty i      { font-size: 24px; color: var(--color-mute, #d8d3c5); }
-.supplier-empty span   { font-size: 12px; }
-.supplier-empty small  { font-size: 11px; color: var(--color-ink-faint, #b8b4a8); }
+.supplier-option {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 2px 0;
+  min-width: 0;
+}
 
-/* AutoComplete inner input width forwarding */
+.supplier-option-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.supplier-option-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #111827;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.supplier-option-tag {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #F3F4F6;
+  color: #374151;
+  border: 1px solid #E5E7EB;
+}
+
+.supplier-option-meta {
+  display: flex;
+  gap: 12px;
+  font-size: 11px;
+  color: #6B7280;
+}
+.supplier-option-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.supplier-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 20px;
+  color: #6B7280;
+}
+.supplier-empty i { font-size: 24px; color: #D1D5DB; }
+.supplier-empty span { font-size: 12px; }
+.supplier-empty small { font-size: 11px; color: #9CA3AF; }
+
 :deep(.sf-full.p-autocomplete) { width: 100%; display: flex; }
 :deep(.sf-full.p-autocomplete input) { width: 100%; }
 
@@ -631,64 +791,80 @@ function onUpdateVisible(v: boolean) {
   flex: 1;
   min-width: 0;
 }
+
 .spec-unit-segment {
   display: inline-flex;
   flex-shrink: 0;
-  padding: 3px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 6px);
-  background: #fff;
+  padding: 2px;
+  border: 1px solid #D1D5DB;
+  border-radius: 6px;
+  background: #F9FAFB;
 }
+
 .spec-unit-segment button {
-  min-width: 42px;
-  height: 28px;
-  padding: 0 10px;
+  min-width: 36px;
+  height: 26px;
+  padding: 0 8px;
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--color-body-mid, #939084);
+  color: #6B7280;
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 650;
+  font-size: 11.5px;
+  font-weight: 600;
   cursor: pointer;
-}
-.spec-unit-segment button:hover {
-  background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-ink, #201515);
-}
-.spec-unit-segment button.active {
-  background: var(--color-primary, #ff4f00);
-  color: #fff;
+  transition: all 100ms ease;
 }
 
-/* ── Spec autocomplete option ─────────────────────────────── */
-.spec-option {
-  display: flex; align-items: center; gap: 8px;
-  width: 100%; min-width: 0;
+.spec-unit-segment button:hover {
+  color: #111827;
 }
-.spec-option-icon { font-size: 14px; color: var(--color-primary, #ff4f00); flex-shrink: 0; }
+
+.spec-unit-segment button.active {
+  background: #171717;
+  color: #FFFFFF;
+}
+
+.spec-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.spec-option-icon { font-size: 13px; color: #6B7280; flex-shrink: 0; }
 .spec-option-name {
   flex: 1; min-width: 0;
-  font-size: 13px; color: var(--color-ink, #201515);
+  font-size: 13px; color: #111827;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .spec-option-remove {
-  width: 22px; height: 22px;
-  border: none; border-radius: 4px;
-  background: transparent; color: var(--color-body-mid, #939084);
+  width: 20px; height: 20px;
+  border: none; border-radius: 3px;
+  background: transparent; color: #6B7280;
   display: flex; align-items: center; justify-content: center;
   cursor: pointer; opacity: 0;
-  transition: all .12s;
+  transition: all 100ms ease;
   flex-shrink: 0;
 }
 .spec-option:hover .spec-option-remove { opacity: 1; }
-.spec-option-remove:hover { background: var(--status-danger-bg); color: var(--status-danger-text); }
-.spec-option-remove i { font-size: 12px; }
+.spec-option-remove:hover { background: #FEF2F2; color: #DC2626; }
 
 .spec-empty {
-  display: flex; flex-direction: column; align-items: center; gap: 8px;
-  padding: 16px 12px; color: var(--color-body-mid, #939084);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px;
+  color: #6B7280;
 }
 .spec-empty span { font-size: 12px; }
-.entity-footer { display: flex; justify-content: flex-end; gap: 8px; width: 100%; }
+
+.fb-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
 </style>

@@ -8,7 +8,7 @@ import InputNumber from 'primevue/inputnumber'
 import Select from 'primevue/select'
 import PaymentMethodPill from './PaymentMethodPill.vue'
 import AccountSubnav from './AccountSubnav.vue'
-import { entryTypeIcon, entryTypePillStyle, paymentMethodIcon, paymentMethodPillStyle } from '../../domain/accountPresentation'
+import { entryTypeIcon, paymentMethodIcon, paymentMethodPillStyle } from '../../domain/accountPresentation'
 import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
 import type { TableRow } from '../../composables/useAccountWorkspace'
 
@@ -279,7 +279,7 @@ onBeforeUnmount(() => {
           </div>
         </template>
 
-        <Column v-if="groupMode === 'none'" row-reorder style="width:28px" body-style="text-align:center; padding-left:8px; padding-right:4px" />
+        <Column v-if="groupMode === 'none'" row-reorder style="width:22px" body-style="text-align:center; padding:0 2px;" />
         <Column header="ID" style="width:68px">
           <template #body="{ data }">
             <div v-if="isPaymentGroupEntry(data)" class="payment-group-strip">
@@ -311,7 +311,7 @@ onBeforeUnmount(() => {
             </template>
           </template>
         </Column>
-        <Column style="width:200px">
+        <Column style="width:160px">
           <template #header>
             <span>类型</span>
           </template>
@@ -322,7 +322,7 @@ onBeforeUnmount(() => {
               :options="entryTypeOptions"
               option-label="label"
               option-value="value"
-              class="cell-control payment-control entry-type-control"
+              class="cell-control entry-type-control"
               placeholder="选择类型"
               @focus="markEntryCellEditing(data, 'entryType')"
               @update:model-value="handleEntryTypeChange(data, $event); finishEntryCellEdit(data, 'entryType')"
@@ -330,35 +330,31 @@ onBeforeUnmount(() => {
               @keydown.enter="handleEntryTypeEnter"
             >
               <template #value="{ value, placeholder }">
-                <span v-if="value" class="entry-type-value-wrap">
-                  <span class="payment-method-pill entry-type-pill" :style="entryTypePillStyle(value)">
-                    <i :class="entryTypeIcon(value)"></i>
-                    <span>{{ value }}</span>
-                  </span>
+                <span v-if="value" class="entry-type-text-wrap">
+                  <i :class="entryTypeIcon(value)" class="entry-type-icon"></i>
+                  <span class="entry-type-label">{{ value }}</span>
                   <i v-if="expenseFlowIcon(data)" class="expense-flow-icon" :class="[expenseFlowIcon(data), expenseFlowClass(data)]"></i>
                 </span>
                 <span v-else class="payment-placeholder">{{ placeholder }}</span>
               </template>
               <template #option="{ option }">
-                <span class="payment-method-pill payment-method-pill-option entry-type-pill" :style="entryTypePillStyle(option.value)">
-                  <i :class="entryTypeIcon(option.value)"></i>
-                  <span>{{ option.label }}</span>
+                <span class="entry-type-text-wrap entry-type-option-wrap">
+                  <i :class="entryTypeIcon(option.value)" class="entry-type-icon"></i>
+                  <span class="entry-type-label">{{ option.label }}</span>
                 </span>
               </template>
             </Select>
             <button
               v-else-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data)"
               type="button"
-              class="ledger-cell-view"
+              class="ledger-cell-view ledger-cell-view--type"
               :class="{ 'ledger-cell-view--selected': isEntryCellSelected(data, 'entryType') }"
               @click="selectEntryCell(data, 'entryType')"
               @dblclick="beginEntryCellEdit(data, 'entryType', $event)"
             >
-              <span class="entry-type-value-wrap">
-                <span class="payment-method-pill entry-type-pill" :style="entryTypePillStyle(data.entryType)">
-                  <i :class="entryTypeIcon(data.entryType)"></i>
-                  <span>{{ data.entryType }}</span>
-                </span>
+              <span class="entry-type-text-wrap">
+                <i :class="entryTypeIcon(data.entryType)" class="entry-type-icon"></i>
+                <span class="entry-type-label">{{ data.entryType }}</span>
                 <i v-if="expenseFlowIcon(data)" class="expense-flow-icon" :class="[expenseFlowIcon(data), expenseFlowClass(data)]"></i>
               </span>
             </button>
@@ -507,7 +503,10 @@ onBeforeUnmount(() => {
             </button>
           </template>
         </Column>
-        <Column header="金额" style="width:190px">
+        <Column style="width:180px">
+          <template #header>
+            <span class="col-header-right">金额</span>
+          </template>
           <template #body="{ data }">
             <div v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data)" class="amount-cell-shell">
               <InputNumber

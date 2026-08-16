@@ -120,8 +120,10 @@ export function usePurchaseList({ formatDate, showToast, loadSuppliers: fetchSup
   async function loadSuppliers() {
     try {
       suppliers.value = await fetchSuppliers()
+      supplierSuggestions.value = suppliers.value
     } catch {
       suppliers.value = []
+      supplierSuggestions.value = []
     }
   }
 

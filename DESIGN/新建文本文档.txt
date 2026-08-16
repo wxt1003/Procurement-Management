@@ -3,3 +3,9 @@ debt-ledger-demo.html可以保留的交互
 1.精简了筛选器：三个tab页（账本概念/账龄分析/催收看板）实现了账本分类；搜索框；其他个性化过滤选项保持隐藏。
 2.kpi统计（应收余额、本月欠款、本月回款、活跃客户）
 3.侧边导航栏更简洁高效
+
+
+保留 Electron + Vite + Vue + PrimeVue，建立一套自己的 ERP Design System。
+
+底层视觉规则参考 Fluent 2 / Espresso，ERP页面结构和交互大量参考 ERPNext/Frappe Desk。
+60% ERPNext/Frappe 交互思想 + 30% Fluent 2 视觉规范 + 10% 自己的产品特征。

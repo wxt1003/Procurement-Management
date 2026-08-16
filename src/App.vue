@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import AppSidebar from './components/layout/AppSidebar.vue'
-import DebtTopNav from './components/layout/DebtTopNav.vue'
-import ProcurementTopNav from './components/layout/ProcurementTopNav.vue'
+import AppTopBar from './components/layout/AppTopBar.vue'
 import Toast from 'primevue/toast'
 import ConfirmDialog from 'primevue/confirmdialog'
-import { dataSyncState } from './services/dataSync'
+import { FbCommandPalette } from './components/frappe'
 
+const isPaletteOpen = ref(false)
 const route = useRoute()
 const isAuthView = computed(() => Boolean(route.meta?.public || route.path === '/login' || route.path === '/setup'))
-const showDebtTopNav = computed(() => !isAuthView.value && ['debt-ledger', 'debt-customer', 'settings'].includes(route.meta.navKey as string))
-const showProcurementTopNav = computed(() => !isAuthView.value && ['purchase', 'account', 'todo', 'supplier', 'goods', 'quote'].includes(route.meta.navKey as string))
+
 const cachedViews = [
   'PurchaseView',
   'AccountView',
@@ -27,6 +26,21 @@ function toastIconClass(severity?: string) {
   if (severity === 'error') return 'pi pi-times-circle'
   return 'pi pi-info-circle'
 }
+
+function handleGlobalKeydown(e: KeyboardEvent) {
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+    e.preventDefault()
+    isPaletteOpen.value = !isPaletteOpen.value
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleGlobalKeydown)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleGlobalKeydown)
+})
 </script>
 
 <template>
@@ -38,138 +52,144 @@ function toastIconClass(severity?: string) {
     <div class="shell">
       <AppSidebar />
       <div class="main">
-        <DebtTopNav v-if="showDebtTopNav" />
-        <ProcurementTopNav v-else-if="showProcurementTopNav" />
-        <router-view v-slot="{ Component }">
-          <KeepAlive :include="cachedViews">
-            <component :is="Component" />
-          </KeepAlive>
-        </router-view>
+        <AppTopBar @open-palette="isPaletteOpen = true" />
+        <div class="main-viewport">
+          <router-view v-slot="{ Component }">
+            <KeepAlive :include="cachedViews">
+              <component :is="Component" />
+            </KeepAlive>
+          </router-view>
+        </div>
       </div>
     </div>
   </template>
 
-  <Toast position="top-center">
+  <Toast position="bottom-right">
     <template #container="{ message, closeCallback }">
       <div
-        class="app-toast"
-        :class="`app-toast-${message.severity || 'info'}`"
-        :style="{ '--toast-life': `${message.life || 3000}ms` }"
+        class="fb-toast"
+        :class="`fb-toast-${message.severity || 'info'}`"
       >
-        <div class="app-toast-content">
-          <i class="app-toast-icon" :class="toastIconClass(message.severity)"></i>
-          <div class="app-toast-text">
-            <div class="app-toast-summary">{{ message.summary }}</div>
-            <div v-if="message.detail" class="app-toast-detail">{{ message.detail }}</div>
-          </div>
-          <button v-if="message.closable !== false" type="button" class="app-toast-close" aria-label="关闭提示" @click="closeCallback">
-            <i class="pi pi-times"></i>
-          </button>
+        <i class="fb-toast-icon" :class="toastIconClass(message.severity)"></i>
+        <div class="fb-toast-text">
+          <span class="fb-toast-summary">{{ message.summary }}</span>
+          <span v-if="message.detail" class="fb-toast-detail">· {{ message.detail }}</span>
         </div>
-        <div class="app-toast-progress"></div>
+        <button v-if="message.closable !== false" type="button" class="fb-toast-close" aria-label="关闭提示" @click="closeCallback">
+          <i class="ti ti-x"></i>
+        </button>
       </div>
     </template>
   </Toast>
   <ConfirmDialog />
-  <div v-if="!isAuthView && dataSyncState.refreshingCount > 0" class="data-sync-status">
-    <i class="ti ti-refresh"></i>正在同步最新数据
-  </div>
-  <div v-else-if="!isAuthView && dataSyncState.started && !dataSyncState.connected" class="data-sync-status data-sync-status--offline">
-    <i class="ti ti-cloud-off"></i>正在重新连接服务器
-  </div>
+  <FbCommandPalette v-model:visible="isPaletteOpen" />
 </template>
 
 <style scoped>
-.data-sync-status {
-  position: fixed;
-  z-index: 1200;
-  right: 18px;
-  bottom: 18px;
-  display: flex;
+/* ─── PrimeVue Toast Wrapper Global Resets ─── */
+:global(.p-toast.p-toast-bottom-right) {
+  width: auto !important;
+  max-width: 440px !important;
+  right: 20px !important;
+  bottom: 20px !important;
+  z-index: 1200 !important;
+}
+
+:global(.p-toast-message) {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 0 8px 0 !important;
+  border-radius: 0 !important;
+}
+
+:global(.p-toast-message-content) {
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* ─── Compact Frappe Books Toast (Single Clean Layer) ─── */
+.fb-toast {
+  display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 12px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-pill, 9999px);
-  color: var(--color-body, #605d52);
-  background: rgba(255, 255, 255, .96);
-  box-shadow: var(--shadow-card, 0 1px 3px rgba(32, 21, 21, .06));
-  font-size: 11px;
-  font-weight: 500;
-  pointer-events: none;
-}
-.data-sync-status i { animation: data-sync-spin .9s linear infinite; color: var(--color-primary, #ff4f00); }
-.data-sync-status--offline { color: var(--status-warning-text, #b06000); border-color: var(--status-warning-border, #f9e2af); background: var(--status-warning-bg, #fef8eb); }
-.data-sync-status--offline i { animation: none; color: var(--status-warning-solid, #d97706); }
-@keyframes data-sync-spin { to { transform: rotate(360deg); } }
-.app-toast {
-  --toast-accent: var(--color-primary, #ff4f00);
-  position: relative;
-  width: min(420px, calc(100vw - 32px));
-  overflow: hidden;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 10px);
-  background: rgba(255, 255, 255, .98);
-  box-shadow: var(--shadow-popover, 0 12px 28px rgba(32, 21, 21, .14));
+  gap: 8px;
+  padding: 8px 14px;
+  background: #171717;
+  color: #FFFFFF;
+  border-radius: 6px;
+  font-size: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  min-width: 200px;
+  max-width: 420px;
+  animation: fbToastFadeIn 150ms ease;
+  user-select: none;
 }
 
-.app-toast-success { --toast-accent: var(--status-success-solid, #16a34a); }
-.app-toast-warn { --toast-accent: var(--status-warning-solid, #d97706); }
-.app-toast-error { --toast-accent: var(--status-danger-solid, #dc2626); }
+.fb-toast-success .fb-toast-icon { color: #59BA8B; }
+.fb-toast-warn { background: #2A1D15; color: #FFF6EE; border: 1px solid #CC5A09; }
+.fb-toast-warn .fb-toast-icon { color: #E86C13; }
+.fb-toast-error { background: #2D1717; color: #FFF1F1; border: 1px solid #E03636; }
+.fb-toast-error .fb-toast-icon { color: #E03636; }
+.fb-toast-info .fb-toast-icon { color: #33A1FF; }
 
-.app-toast-content {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px 13px;
+.fb-toast-icon {
+  font-size: 15px;
+  flex-shrink: 0;
 }
 
-.app-toast-icon {
-  margin-top: 2px;
-  color: var(--toast-accent);
-  font-size: 18px;
-}
-
-.app-toast-text {
+.fb-toast-text {
   flex: 1;
   min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  overflow: hidden;
 }
 
-.app-toast-summary {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--color-ink, #201515);
-}
-
-.app-toast-detail {
-  margin-top: 3px;
+.fb-toast-summary {
+  font-weight: 600;
   font-size: 12px;
-  color: var(--color-body, #605d52);
-  line-height: 1.45;
+  white-space: nowrap;
 }
 
-.app-toast-close {
-  padding: 4px;
-  border: none;
+.fb-toast-detail {
+  font-size: 11.5px;
+  color: #BDBDBD;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fb-toast-close {
+  padding: 2px;
+  border: 0;
   background: transparent;
-  color: var(--color-body-mid, #939084);
+  color: #999999;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 4px;
-  transition: color 0.15s ease;
+  transition: color 100ms ease;
+  margin-left: 4px;
 }
 
-.app-toast-close:hover {
-  color: var(--color-ink, #201515);
+.fb-toast-close:hover {
+  color: #FFFFFF;
 }
 
-.app-toast-progress {
-  height: 3px;
-  background: var(--toast-accent);
-  animation: toast-progress var(--toast-life) linear forwards;
-}
-
-@keyframes toast-progress {
-  from { width: 100%; }
-  to { width: 0%; }
+@keyframes fbToastFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 </style>

@@ -1,0 +1,291 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
+
+const props = withDefaults(defineProps<{
+  visible: boolean
+}>(), {
+  visible: false,
+})
+
+const emit = defineEmits<{
+  (e: 'update:visible', value: boolean): void
+  (e: 'select', item: CommandItem): void
+}>()
+
+const router = useRouter()
+const searchInput = ref<HTMLInputElement | null>(null)
+const query = ref('')
+const selectedIndex = ref(0)
+
+export interface CommandItem {
+  id: string
+  title: string
+  category: 'Navigation' | 'Action' | 'Theme'
+  icon: string
+  iconColor?: string
+  badge?: string
+  path?: string
+  action?: () => void
+}
+
+const DEFAULT_COMMANDS: CommandItem[] = [
+  { id: 'nav-purchase', title: '跳转至：进货采购记录', category: 'Navigation', icon: 'ti ti-clipboard-list', badge: 'Nav', path: '/purchase' },
+  { id: 'nav-account', title: '跳转至：流水与定金对账', category: 'Navigation', icon: 'ti ti-table', badge: 'Nav', path: '/account' },
+  { id: 'nav-todo', title: '跳转至：待办事项 (To-Do)', category: 'Navigation', icon: 'ti ti-list-check', badge: 'Nav', path: '/todo' },
+  { id: 'nav-quote', title: '跳转至：报价管理系统', category: 'Navigation', icon: 'ti ti-file-invoice', badge: 'Nav', path: '/quote' },
+  { id: 'nav-debt', title: '跳转至：往来欠款账本', category: 'Navigation', icon: 'ti ti-book', badge: 'Nav', path: '/debt/ledger' },
+  { id: 'nav-customer', title: '跳转至：客户档案管理', category: 'Navigation', icon: 'ti ti-users', badge: 'Nav', path: '/debt/customer' },
+  { id: 'nav-supplier', title: '跳转至：供货商管理', category: 'Navigation', icon: 'ti ti-building-store', badge: 'Nav', path: '/supplier' },
+  { id: 'nav-goods', title: '跳转至：商品与物料管理', category: 'Navigation', icon: 'ti ti-box', badge: 'Nav', path: '/goods' },
+  { 
+    id: 'theme-toggle', 
+    title: '切换深色 / 浅色界面外观', 
+    category: 'Theme', 
+    icon: 'ti ti-sun-moon', 
+    badge: 'Theme',
+    action: () => {
+      document.documentElement.classList.toggle('dark')
+      const isDark = document.documentElement.classList.contains('dark')
+      localStorage.setItem('fb_theme', isDark ? 'dark' : 'light')
+    }
+  },
+]
+
+const filteredCommands = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return DEFAULT_COMMANDS
+  return DEFAULT_COMMANDS.filter(cmd => 
+    cmd.title.toLowerCase().includes(q) || 
+    cmd.category.toLowerCase().includes(q)
+  )
+})
+
+function close() {
+  emit('update:visible', false)
+  query.value = ''
+  selectedIndex.value = 0
+}
+
+function handleSelect(item: CommandItem) {
+  if (item.action) {
+    item.action()
+  } else if (item.path) {
+    router.push(item.path)
+  }
+  emit('select', item)
+  close()
+}
+
+function handleKeydown(e: KeyboardEvent) {
+  if (!props.visible) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault()
+      emit('update:visible', true)
+      nextTick(() => searchInput.value?.focus())
+    }
+    return
+  }
+
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    close()
+  } else if (e.key === 'ArrowDown') {
+    e.preventDefault()
+    selectedIndex.value = (selectedIndex.value + 1) % Math.max(1, filteredCommands.value.length)
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault()
+    selectedIndex.value = (selectedIndex.value - 1 + filteredCommands.value.length) % Math.max(1, filteredCommands.value.length)
+  } else if (e.key === 'Enter') {
+    e.preventDefault()
+    if (filteredCommands.value[selectedIndex.value]) {
+      handleSelect(filteredCommands.value[selectedIndex.value])
+    }
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleKeydown)
+})
+</script>
+
+<template>
+  <Teleport to="body">
+    <div 
+      v-if="visible" 
+      class="fb-palette-overlay"
+      @click="close"
+    >
+      <div 
+        class="fb-palette-modal"
+        @click.stop
+      >
+        <div class="fb-palette-input-box">
+          <i class="ti ti-search fb-palette-search-icon"></i>
+          <input 
+            ref="searchInput"
+            v-model="query"
+            type="text"
+            class="fb-palette-input"
+            placeholder="输入功能、单号或页面进行快速跳转 (Ctrl+K)..."
+            @input="selectedIndex = 0"
+          />
+          <span class="fb-kbd">Esc 退出</span>
+        </div>
+
+        <div class="fb-palette-list">
+          <div 
+            v-for="(item, idx) in filteredCommands"
+            :key="item.id"
+            class="fb-palette-item"
+            :class="{ 'is-selected': idx === selectedIndex }"
+            @click="handleSelect(item)"
+            @mouseenter="selectedIndex = idx"
+          >
+            <div class="fb-palette-item-left">
+              <i :class="item.icon" :style="{ color: item.iconColor }"></i>
+              <span>{{ item.title }}</span>
+            </div>
+            <span v-if="item.badge" class="fb-palette-badge">{{ item.badge }}</span>
+          </div>
+
+          <div v-if="filteredCommands.length === 0" class="fb-palette-empty">
+            没有找到匹配的指令或页面
+          </div>
+        </div>
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+.fb-palette-overlay {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.45);
+  z-index: 2000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 14vh;
+  animation: fbBackdropIn 100ms ease;
+}
+
+@keyframes fbBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.fb-palette-modal {
+  width: 560px;
+  max-width: 92vw;
+  background-color: var(--surface, #FFFFFF);
+  border: 1px solid var(--border-strong, #E2E2E2);
+  border-radius: var(--radius-lg, 8px);
+  box-shadow: var(--shadow-lg, 0 12px 28px rgba(0, 0, 0, 0.15));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: fbModalIn 120ms ease;
+}
+
+@keyframes fbModalIn {
+  from { opacity: 0; transform: translateY(-12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.fb-palette-input-box {
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border, #EDEDED);
+  gap: 10px;
+  background-color: var(--surface, #FFFFFF);
+}
+
+.fb-palette-search-icon {
+  font-size: 18px;
+  color: var(--text-faint, #999999);
+}
+
+.fb-palette-input {
+  flex: 1;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 13px;
+  color: var(--text, #282828);
+}
+
+.fb-palette-input::placeholder {
+  color: var(--text-faint, #999999);
+}
+
+.fb-kbd {
+  font-size: 10px;
+  font-family: var(--font-base);
+  background-color: var(--surface-subtle, #FBFBFB);
+  border: 1px solid var(--border-strong, #E2E2E2);
+  border-radius: var(--radius-sm, 4px);
+  padding: 2px 6px;
+  color: var(--text-faint, #999999);
+  line-height: 14px;
+}
+
+.fb-palette-list {
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fb-palette-item {
+  padding: 8px 12px;
+  border-radius: var(--radius-md, 6px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text, #282828);
+  transition: background-color var(--transition-fast, 100ms ease);
+}
+
+.fb-palette-item.is-selected {
+  background-color: var(--surface-hover, #F3F3F3);
+}
+
+.fb-palette-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fb-palette-item-left i {
+  font-size: 16px;
+  color: var(--text-muted, #7C7C7C);
+}
+
+.fb-palette-badge {
+  font-size: 10px;
+  font-family: var(--font-base);
+  padding: 1px 6px;
+  border-radius: var(--radius-sm, 4px);
+  background-color: var(--surface-subtle, #FBFBFB);
+  border: 1px solid var(--border, #EDEDED);
+  color: var(--text-faint, #999999);
+}
+
+.fb-palette-empty {
+  padding: 24px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-faint, #999999);
+}
+</style>

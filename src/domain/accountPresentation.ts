@@ -1,4 +1,4 @@
-﻿import type { AccountEntryType, DepositStatus } from '../types'
+import type { AccountEntryType, DepositStatus } from '../types'
 
 import type { DepositRecord } from '../types'
 
@@ -25,18 +25,18 @@ export function paymentMethodIcon(method: string) {
 
 export function paymentMethodPillStyle(method: string) {
   const namedColors = [
-    { pattern: /微信|wechat/i, color: { bg: '#effaf5', border: '#bbf7d0', text: '#008f3a', icon: '#00a63e' } },
-    { pattern: /现金|cash/i, color: { bg: '#fff7ed', border: '#fed7aa', text: '#9a3412', icon: '#c2410c' } },
-    { pattern: /支付宝|alipay/i, color: { bg: '#eef6ff', border: '#bfdbfe', text: '#0068d9', icon: '#1677ff' } },
-    { pattern: /银行|银行卡|bank/i, color: { bg: '#f7f3ff', border: '#ddd6fe', text: '#5b21b6', icon: '#7c3aed' } },
+    { pattern: /微信|wechat/i, color: { bg: '#F0FDF4', border: '#DCFCE7', text: '#15803D', icon: '#16A34A' } },
+    { pattern: /现金|cash/i, color: { bg: '#FFFBEB', border: '#FEF3C7', text: '#B45309', icon: '#D97706' } },
+    { pattern: /支付宝|alipay/i, color: { bg: '#EFF6FF', border: '#DBEAFE', text: '#1D4ED8', icon: '#2563EB' } },
+    { pattern: /银行|银行卡|公账|bank/i, color: { bg: '#F5F3FF', border: '#EDE9FE', text: '#6D28D9', icon: '#7C3AED' } },
   ]
   const palette = [
-    { bg: '#eef6ff', border: '#bfdbfe', text: '#075985', icon: '#0369a1' },
-    { bg: '#effaf5', border: '#bbf7d0', text: '#166534', icon: '#047857' },
-    { bg: '#fff7ed', border: '#fed7aa', text: '#9a3412', icon: '#c2410c' },
-    { bg: '#f7f3ff', border: '#ddd6fe', text: '#5b21b6', icon: '#7c3aed' },
-    { bg: '#fdf2f8', border: '#fbcfe8', text: '#9d174d', icon: '#db2777' },
-    { bg: '#f0fdfa', border: '#99f6e4', text: '#115e59', icon: '#0f766e' },
+    { bg: '#F0F9FF', border: '#E0F2FE', text: '#0369A1', icon: '#0284C7' },
+    { bg: '#F0FDF4', border: '#DCFCE7', text: '#15803D', icon: '#16A34A' },
+    { bg: '#FFFBEB', border: '#FEF3C7', text: '#B45309', icon: '#D97706' },
+    { bg: '#F5F3FF', border: '#EDE9FE', text: '#6D28D9', icon: '#7C3AED' },
+    { bg: '#FDF2F8', border: '#FCE7F3', text: '#BE185D', icon: '#DB2777' },
+    { bg: '#F0FDFA', border: '#CCFBF1', text: '#0F766E', icon: '#0D9488' },
   ]
   const namedColor = namedColors.find(item => item.pattern.test(method))?.color
   const hash = Array.from(method).reduce((sum, char) => ((sum << 5) - sum + char.charCodeAt(0)) >>> 0, 0)

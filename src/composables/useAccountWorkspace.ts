@@ -1734,6 +1734,9 @@ function isEntryCellEditing(row: EntryRow, field: EntryCellField) {
 }
 
 function shouldShowEntryCellEditor(row: EntryRow, field: EntryCellField) {
+  if (field === 'remark') {
+    return isEntryCellEditing(row, field)
+  }
   return isEntryCellEditing(row, field) || !hasEntryCellData(row, field)
 }
 
@@ -2062,7 +2065,7 @@ function focusInputInRow(row: HTMLTableRowElement | null, field: 'type' | 'subje
     subject: '.subject-control input, input.subject-control, button.subject-control',
     payment: '.payment-control, .payment-control .p-select-label',
     amount: '.amount-control input',
-    remark: '.remark-control input, input.remark-control',
+    remark: '.remark-control input, input.remark-control, .ledger-cell-view--remark',
   }
   const target = row?.querySelector(selectorMap[field]) as HTMLElement | null
   target?.focus({ preventScroll: true })

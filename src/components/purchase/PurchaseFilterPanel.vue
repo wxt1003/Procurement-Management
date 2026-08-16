@@ -1,27 +1,21 @@
 <script setup lang="ts">
-import AutoComplete from 'primevue/autocomplete'
-import Button from 'primevue/button'
-import DatePicker from 'primevue/datepicker'
-import InputText from 'primevue/inputtext'
-import Select from 'primevue/select'
-import Tag from 'primevue/tag'
-import {
-  PURCHASE_PAY_OPTIONS,
-  PURCHASE_QTY_OPTIONS,
-  PURCHASE_STOCK_OPTIONS,
-  supplierTypeLabel,
-  type PurchaseFilterState,
-} from '../../domain/purchasePresentation'
+import { computed, ref } from 'vue'
+import FbSearchSelect from '../frappe/FbSearchSelect.vue'
+import { supplierTypeLabel, type PurchaseFilterState } from '../../domain/purchasePresentation'
 import type { Supplier } from '../../types'
 
-defineProps<{
+const props = withDefaults(defineProps<{
   filters: PurchaseFilterState
   selectedSupplier: Supplier | null
-  supplierSuggestions: Supplier[]
+  supplierSuggestions?: Supplier[]
+  suppliers?: Supplier[]
   selectedCount: number
   exporting: boolean
   total: number
-}>()
+}>(), {
+  supplierSuggestions: () => [],
+  suppliers: () => [],
+})
 
 const emit = defineEmits<{
   'update:selectedSupplier': [value: Supplier | null]
@@ -33,73 +27,229 @@ const emit = defineEmits<{
   export: []
 }>()
 
-function updateSelectedSupplier(value: unknown) {
-  emit('update:selectedSupplier', value as Supplier | null)
+const datePreset = ref<'ALL' | 'today' | '7d' | 'month' | '30d' | 'custom'>('ALL')
+
+const effectiveSuppliers = computed(() => {
+  if (props.suppliers && props.suppliers.length > 0) return props.suppliers
+  return props.supplierSuggestions || []
+})
+
+const supplierOptions = computed(() => {
+  return [
+    { label: '全部供货商 (不限)', value: null, subtext: '' },
+    ...effectiveSuppliers.value.map(sup => ({
+      label: sup.name,
+      value: sup.id,
+      subtext: sup.type ? supplierTypeLabel(sup.type) : (sup.phone || ''),
+    })),
+  ]
+})
+
+// Formatter for date input (YYYY-MM-DD)
+const startDateString = computed({
+  get() {
+    if (!props.filters.dateFrom) return ''
+    const d = props.filters.dateFrom instanceof Date ? props.filters.dateFrom : new Date(props.filters.dateFrom)
+    if (isNaN(d.getTime())) return ''
+    const y = d.getFullYear()
+    const m = String(d.getMonth() + 1).padStart(2, '0')
+    const day = String(d.getDate()).padStart(2, '0')
+    return `${y}-${m}-${day}`
+  },
+  set(val: string) {
+    if (!val) {
+      props.filters.dateFrom = null
+    } else {
+      const [y, m, d] = val.split('-').map(Number)
+      props.filters.dateFrom = new Date(y, m - 1, d)
+    }
+    datePreset.value = 'custom'
+    emit('apply')
+  },
+})
+
+const endDateString = computed({
+  get() {
+    if (!props.filters.dateTo) return ''
+    const d = props.filters.dateTo instanceof Date ? props.filters.dateTo : new Date(props.filters.dateTo)
+    if (isNaN(d.getTime())) return ''
+    const y = d.getFullYear()
+    const m = String(d.getMonth() + 1).padStart(2, '0')
+    const day = String(d.getDate()).padStart(2, '0')
+    return `${y}-${m}-${day}`
+  },
+  set(val: string) {
+    if (!val) {
+      props.filters.dateTo = null
+    } else {
+      const [y, m, d] = val.split('-').map(Number)
+      props.filters.dateTo = new Date(y, m - 1, d)
+    }
+    datePreset.value = 'custom'
+    emit('apply')
+  },
+})
+
+function handleDatePreset(preset: 'ALL' | 'today' | '7d' | 'month' | '30d') {
+  datePreset.value = preset
+  const now = new Date()
+
+  if (preset === 'today') {
+    props.filters.dateFrom = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    props.filters.dateTo = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  } else if (preset === '7d') {
+    props.filters.dateFrom = new Date(now.getTime() - 6 * 86400000)
+    props.filters.dateTo = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  } else if (preset === 'month') {
+    props.filters.dateFrom = new Date(now.getFullYear(), now.getMonth(), 1)
+    props.filters.dateTo = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  } else if (preset === '30d') {
+    props.filters.dateFrom = new Date(now.getTime() - 29 * 86400000)
+    props.filters.dateTo = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  } else if (preset === 'ALL') {
+    props.filters.dateFrom = null
+    props.filters.dateTo = null
+  }
+  emit('apply')
+}
+
+function onSupplierSelect(val: any) {
+  if (val == null || val === '' || val === 'ALL') {
+    props.filters.supplierId = null
+    emit('clearSupplier')
+  } else {
+    const supId = Number(val)
+    props.filters.supplierId = isNaN(supId) ? null : supId
+    const found = effectiveSuppliers.value.find(s => s.id === supId)
+    if (found) {
+      emit('selectSupplier', { value: found })
+    } else {
+      emit('apply')
+    }
+  }
+}
+
+function handleResetAll() {
+  datePreset.value = 'ALL'
+  emit('reset')
 }
 </script>
 
 <template>
-  <aside class="filter-panel">
-    <header class="filter-panel-hd">
-      <div class="panel-title-wrap">
-        <i class="ti ti-filter"></i>
-        <span>筛选与查询</span>
+  <div class="fb-filter-panel">
+    <div class="fb-filter-row">
+      <!-- 发生时间 -->
+      <div class="fb-filter-item">
+        <input
+          v-model="startDateString"
+          type="date"
+          class="fb-input"
+          style="width: 130px"
+        />
+        <span style="color: var(--text-faint, #999999)">至</span>
+        <input
+          v-model="endDateString"
+          type="date"
+          class="fb-input"
+          style="width: 130px"
+        />
       </div>
-      <Button
-        :icon="exporting ? 'pi pi-spinner pi-spin' : 'ti ti-file-spreadsheet'"
-        :label="selectedCount ? `导出已选(${selectedCount})` : '导出'"
-        size="small"
-        severity="secondary"
-        outlined
-        :disabled="exporting || total === 0"
-        @click="emit('export')"
-      />
-    </header>
-    <div class="filter-grid">
-      <InputText v-model="filters.search" class="filter-input filter-span" placeholder="编号 / 规格 / 供货商…" @keyup.enter="emit('apply')" />
-      <AutoComplete
-        :model-value="selectedSupplier"
-        :suggestions="supplierSuggestions"
-        option-label="name"
-        placeholder="全部供货商"
-        force-selection
-        dropdown
-        empty-search-message="未找到匹配的供货商"
-        class="pv-supplier-filter filter-span"
-        :input-style="{ width: '100%' }"
-        @update:model-value="updateSelectedSupplier"
-        @complete="emit('searchSupplier', $event)"
-        @item-select="emit('selectSupplier', $event)"
-        @clear="emit('clearSupplier')"
-      >
-        <template #option="{ option }">
-          <div class="supplier-option">
-            <div class="supplier-option-main">
-              <span class="supplier-option-name">{{ option.name }}</span>
-              <Tag v-if="option.type" :value="supplierTypeLabel(option.type)" severity="secondary" class="supplier-option-tag" />
-            </div>
-            <div v-if="option.address || option.phone" class="supplier-option-meta">
-              <span v-if="option.address"><i class="ti ti-map-pin"></i>{{ option.address }}</span>
-              <span v-if="option.phone"><i class="ti ti-phone"></i>{{ option.phone }}</span>
-            </div>
-          </div>
-        </template>
-      </AutoComplete>
-      <div class="filter-field">
-        <label class="entry-label">起始日期</label>
-        <DatePicker v-model="filters.dateFrom" date-format="yy-mm-dd" show-icon icon-display="input" class="filter-input" placeholder="起" @date-select="emit('apply')" @clear="emit('apply')" />
+
+      <!-- 快捷时间预设分段微标签 -->
+      <div class="fb-segment-group" style="height: 28px">
+        <button
+          type="button"
+          class="fb-segment-btn"
+          :class="{ active: datePreset === 'ALL' }"
+          @click="handleDatePreset('ALL')"
+        >
+          全部
+        </button>
+        <button
+          type="button"
+          class="fb-segment-btn"
+          :class="{ active: datePreset === 'today' }"
+          @click="handleDatePreset('today')"
+        >
+          今日
+        </button>
+        <button
+          type="button"
+          class="fb-segment-btn"
+          :class="{ active: datePreset === '7d' }"
+          @click="handleDatePreset('7d')"
+        >
+          近7天
+        </button>
+        <button
+          type="button"
+          class="fb-segment-btn"
+          :class="{ active: datePreset === 'month' }"
+          @click="handleDatePreset('month')"
+        >
+          本月
+        </button>
+        <button
+          type="button"
+          class="fb-segment-btn"
+          :class="{ active: datePreset === '30d' }"
+          @click="handleDatePreset('30d')"
+        >
+          近30天
+        </button>
       </div>
-      <div class="filter-field">
-        <label class="entry-label">结束日期</label>
-        <DatePicker v-model="filters.dateTo" date-format="yy-mm-dd" show-icon icon-display="input" class="filter-input" placeholder="止" @date-select="emit('apply')" @clear="emit('apply')" />
+
+      <div class="fb-toolbar-divider"></div>
+
+      <!-- 供货商筛选 (可搜可填下拉框) -->
+      <div class="fb-filter-item" style="min-width: 200px">
+        <div style="flex: 1; min-width: 180px">
+          <FbSearchSelect
+            :model-value="filters.supplierId"
+            :options="supplierOptions"
+            placeholder="全部供货商 (不限)"
+            search-placeholder="输入名称快速过滤供货商..."
+            :clearable="true"
+            :allow-custom="false"
+            @update:model-value="onSupplierSelect"
+          />
+        </div>
       </div>
-      <Select v-model="filters.stockStatus" :options="PURCHASE_STOCK_OPTIONS" option-label="label" option-value="value" placeholder="全部入库状态" show-clear class="filter-input" @change="emit('apply')" />
-      <Select v-model="filters.payStatus" :options="PURCHASE_PAY_OPTIONS" option-label="label" option-value="value" placeholder="全部付款状态" show-clear class="filter-input" @change="emit('apply')" />
-      <Select v-model="filters.qtyDirection" :options="PURCHASE_QTY_OPTIONS" option-label="label" option-value="value" placeholder="进货 or 退货" show-clear class="filter-input filter-span" @change="emit('apply')" />
-      <div class="filter-actions filter-span">
-        <Button icon="ti ti-search" label="立即查询" @click="emit('apply')" />
-        <Button icon="ti ti-refresh" label="重置筛选" severity="secondary" outlined @click="emit('reset')" />
+
+      <!-- 综合关键字搜索 -->
+      <div class="fb-filter-item" style="flex: 1; min-width: 240px; max-width: 380px">
+        <input
+          v-model="filters.search"
+          type="text"
+          class="fb-input"
+          style="width: 100%"
+          placeholder="搜索编号 / 规格 / 仓位 / 备注..."
+          @keydown.enter.prevent="emit('apply')"
+        />
+      </div>
+
+      <!-- 过滤操作与导出 -->
+      <div class="fb-filter-actions">
+        <button
+          type="button"
+          class="fb-btn sm"
+          title="重置所有筛选条件"
+          @click="handleResetAll"
+        >
+          <i class="ti ti-filter-off"></i> 清除筛选
+        </button>
+        <button
+          type="button"
+          class="fb-btn sm"
+          :disabled="exporting || total === 0"
+          @click="emit('export')"
+        >
+          <i :class="exporting ? 'ti ti-loader' : 'ti ti-file-spreadsheet'"></i>
+          <span>{{ selectedCount ? `导出已选(${selectedCount})` : '导出 Excel' }}</span>
+        </button>
       </div>
     </div>
-  </aside>
+  </div>
 </template>
+
+

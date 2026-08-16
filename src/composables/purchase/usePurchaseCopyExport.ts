@@ -1,6 +1,5 @@
 import { ref, type Ref } from 'vue'
 import type { ToastMessageOptions } from 'primevue/toast'
-import type { DataTableRowContextMenuEvent } from 'primevue/datatable'
 import { getPurchaseRecords } from '../../services/purchaseService'
 import { downloadExcel as downloadExcelFile } from '../../utils/excel'
 import { copyTextToClipboard } from '../../utils/clipboard'
@@ -242,7 +241,10 @@ export function usePurchaseCopyExport({ showToast, buildRecordFilters, total, pa
     }
   }
 
-  function openPurchaseCopyDialog() {
+  function openPurchaseCopyDialog(targetRow?: PurchaseRecord) {
+    if (targetRow && !selected.value.some(r => r.id === targetRow.id)) {
+      selected.value = [targetRow]
+    }
     if (selected.value.length === 0) {
       showToast({ severity: 'warn', summary: '请先选择进货记录', life: 1800 })
       return
@@ -251,11 +253,10 @@ export function usePurchaseCopyExport({ showToast, buildRecordFilters, total, pa
     purchaseCopyDialogVisible.value = true
   }
 
-  function onPurchaseRowContextMenu(event: DataTableRowContextMenuEvent) {
-    event.originalEvent.preventDefault()
-    openPurchaseCopyDialog()
+  function onPurchaseRowContextMenu(row: PurchaseRecord, event?: MouseEvent) {
+    event?.preventDefault()
+    openPurchaseCopyDialog(row)
   }
-
 
   return {
     exporting,

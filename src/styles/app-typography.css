@@ -1,8 +1,57 @@
-/* [VISUAL ONLY] Typography system */
+/* ─── Typography & Local PingFang SC Font Declarations (§3.1, §25) ─── */
 
 @font-face {
+  font-family: 'PingFang SC';
+  src: url('/fonts/PingFangSC-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('/fonts/PingFangSC-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('/fonts/PingFangSC-Semibold.woff2') format('woff2');
+  font-weight: 600 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('/fonts/PingFangSC-Light.woff2') format('woff2');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('/fonts/PingFangSC-Ultralight.woff2') format('woff2');
+  font-weight: 200;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('/fonts/PingFangSC-Thin.woff2') format('woff2');
+  font-weight: 100;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Backward compatibility font-face aliases */
+@font-face {
   font-family: 'PingFangSC-Medium';
-  src: url('../../fonts/PingFangSC-Medium.woff2') format('woff2');
+  src: url('/fonts/PingFangSC-Medium.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -10,27 +59,28 @@
 
 @font-face {
   font-family: 'PingFangSC-Semibold';
-  src: url('../../fonts/PingFangSC-Semibold.woff2') format('woff2');
-  font-weight: 600;
+  src: url('/fonts/PingFangSC-Semibold.woff2') format('woff2');
+  font-weight: 600 700;
   font-style: normal;
   font-display: swap;
 }
 
-/* [VISUAL ONLY] Modern Warm ERP Typography system */
-
+/* ─── Global Typography Reset ─── */
 :root {
-  --font-sans: 'PingFang SC', 'PingFangSC-Medium', 'PingFangSC-Semibold', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
-  --font-primary: var(--font-sans);
-  --font-mono: 'JetBrains Mono', Consolas, ui-monospace, Menlo, Monaco, monospace;
+  --font-base: 'PingFang SC', 'PingFangSC-Medium', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: var(--font-base);
+  --font-primary: var(--font-base);
+  --font-mono: 'JetBrains Mono', 'PingFang SC', Consolas, ui-monospace, Menlo, Monaco, monospace;
 }
 
-body {
-  font-family: var(--font-sans);
+html, body {
+  font-family: var(--font-base);
   font-size: 13px;
-  color: var(--color-ink);
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  line-height: 1.45;
+  color: var(--text);
+  background-color: var(--bg-app);
+  -webkit-font-smoothing: subpixel-antialiased;
+  -moz-osx-font-smoothing: auto;
   text-rendering: optimizeLegibility;
   font-feature-settings: 'tnum' 1, 'kern' 1;
 }
@@ -40,6 +90,33 @@ input,
 select,
 textarea {
   font-family: inherit;
+  font-size: inherit;
+  color: inherit;
 }
 
+/* ─── Numeric & Monospace Formatting Classes (§14.2) ─── */
+.tnum {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1, 'kern' 1;
+}
 
+.fb-num-cell {
+  text-align: right !important;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+.fb-code-link {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.fb-code-link:hover {
+  text-decoration: underline;
+}

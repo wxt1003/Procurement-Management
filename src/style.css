@@ -2,31 +2,25 @@
 html, body {
   height: 100%;
   font-family: var(--font-sans, 'PingFang SC', 'PingFangSC-Medium', -apple-system, BlinkMacSystemFont, sans-serif);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--color-ink, #201515);
   background: var(--color-canvas, #f8f6f0);
   overflow: hidden;
-  /* Force grayscale antialiasing — fixes blurry CJK on dark/translucent
-     backgrounds in Electron */
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: subpixel-antialiased;
+  -moz-osx-font-smoothing: auto;
   text-rendering: optimizeLegibility;
   font-feature-settings: 'tnum' 1, 'kern' 1;
 }
 #app { height: 100vh; overflow: hidden; }
 
 /* ── LAYOUT ── */
-.shell { display: flex; height: 100vh; overflow: hidden; background: var(--color-canvas, #f8f6f0); }
-.sidebar { width: 220px; background: linear-gradient(180deg, #201515 0%, #2a2220 100%); border-right: 1px solid rgba(255,255,255,.08); display: flex; flex-direction: column; flex-shrink: 0; overflow: hidden; padding: 0; }
-.main    { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; background: var(--color-canvas, #f8f6f0); }
+.shell { display: flex; height: 100vh; overflow: hidden; background: #F4F5F7; }
+.main  { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; background: #F4F5F7; }
+.main-viewport { flex: 1; overflow-y: auto; display: flex; flex-direction: column; min-width: 0; background: #F4F5F7; }
 
-/* ── WIN BAR ── */
-.win-bar { height: 56px; background: var(--color-canvas-card, #ffffff); border-bottom: 1px solid var(--color-mute, #d8d3c5); display: flex; align-items: center; padding: 0 16px; gap: 8px; flex-shrink: 0; }
-.win-bar .win-icon { width: 30px; height: 30px; border: none; border-radius: 8px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--color-body, #605d52); font-size: 14px; }
-.win-bar .win-icon:hover { background: var(--color-canvas-soft, #f4efe9); color: var(--color-primary, #ff4f00); }
-.win-bar .win-title { font-size: 16px; font-weight: 700; flex: 1; color: var(--color-ink, #201515); }
-.win-bar .win-option { height: 30px; padding: 0 12px; border: 1px solid var(--color-mute, #d8d3c5); border-radius: 6px; background: #fff; font-size: 12px; cursor: pointer; display: flex; align-items: center; color: var(--color-body, #605d52); }
-.win-bar .win-option:hover { background: var(--color-canvas-soft, #f4efe9); color: var(--color-primary, #ff4f00); }
+
+
+
 
 /* ── TAB ROW ── */
 .tab-row { height: 38px; background: var(--color-canvas-card, #ffffff); border-bottom: 1px solid var(--color-mute, #d8d3c5); display: flex; align-items: center; padding: 0 16px; gap: 8px; flex-shrink: 0; }
@@ -317,7 +311,145 @@ html, body {
 .p-toast,
 .p-dialog,
 .p-confirmdialog {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: subpixel-antialiased;
+  -moz-osx-font-smoothing: auto;
 }
+
+/* ── Frappe Books Standard Dialog Container & Close Button ── */
+.p-dialog-mask {
+  background-color: rgba(17, 24, 39, 0.28) !important;
+  backdrop-filter: blur(1px) !important;
+}
+
+.p-dialog {
+  background: #FFFFFF !important;
+  border: 1px solid #E5E7EB !important;
+  border-radius: 8px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14) !important;
+  overflow: hidden;
+}
+
+.p-dialog .p-dialog-header {
+  padding: 20px 20px 12px !important;
+  background: #FFFFFF !important;
+  border-bottom: none !important;
+}
+
+.p-dialog .p-dialog-content {
+  padding: 8px 20px 20px !important;
+  background: #FFFFFF !important;
+}
+
+.p-dialog .p-dialog-footer {
+  padding: 12px 20px 20px !important;
+  background: #FFFFFF !important;
+  border-top: 1px solid #E5E7EB !important;
+}
+
+/* Close button strictly uses rounded square (border-radius: 6px), never circular (50%) */
+.p-dialog .p-dialog-header-actions .p-dialog-header-icon,
+.p-dialog .p-dialog-header-actions .p-button,
+.p-dialog .p-dialog-close-button,
+.p-dialog .p-dialog-header-icon,
+.p-dialog-header-icon,
+.p-dialog-close-button {
+  width: 28px !important;
+  height: 28px !important;
+  border: none !important;
+  border-radius: 6px !important; /* 方形带圆角 6px，严禁圆形 */
+  background: transparent !important;
+  color: #6B7280 !important;
+  box-shadow: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: all 120ms ease !important;
+}
+
+.p-dialog .p-dialog-header-actions .p-dialog-header-icon:hover,
+.p-dialog .p-dialog-header-actions .p-button:hover,
+.p-dialog .p-dialog-close-button:hover,
+.p-dialog .p-dialog-header-icon:hover,
+.p-dialog-header-icon:hover,
+.p-dialog-close-button:hover {
+  background: #F3F4F6 !important;
+  color: #111827 !important;
+  border-radius: 6px !important; /* 确保 hover 态也保持 6px 方形微圆角，绝不出现圆形 */
+}
+
+.p-dialog-close-icon,
+.p-dialog .p-dialog-header-icon .p-icon {
+  font-size: 16px !important;
+  width: 16px !important;
+  height: 16px !important;
+}
+
+/* ── Tooltip Typography & Multi-line Support ── */
+.p-tooltip .p-tooltip-text {
+  font-size: 11.5px !important;
+  line-height: 1.55 !important;
+  white-space: pre-line !important;
+  padding: 6px 10px !important;
+  background: #1F2937 !important;
+  color: #F9FAFB !important;
+  border-radius: 6px !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
+  font-family: var(--font-sans, inherit) !important;
+  letter-spacing: 0.01em !important;
+}
+
+/* ── PrimeVue Select & Dropdown Overlay (Clean Desktop Surface) ── */
+.p-select-overlay,
+.p-popover,
+.p-autocomplete-overlay,
+.p-datepicker-panel {
+  background: #FFFFFF !important;
+  color: #111827 !important;
+  border: 1px solid #E5E7EB !important;
+  border-radius: 6px !important;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1), 0 2px 6px rgba(0, 0, 0, 0.04) !important;
+  overflow: hidden !important;
+}
+
+.p-select-list-container {
+  background: #FFFFFF !important;
+}
+
+.p-select-list {
+  background: #FFFFFF !important;
+  padding: 4px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+}
+
+.p-select-option {
+  background: transparent !important;
+  color: #111827 !important;
+  border-radius: 4px !important;
+  padding: 6px 10px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  cursor: pointer !important;
+  transition: background-color 100ms ease, color 100ms ease !important;
+}
+
+.p-select-option:not(.p-select-option-selected):not(.p-disabled):hover,
+.p-select-option:not(.p-select-option-selected):not(.p-disabled).p-focus {
+  background: #F3F4F6 !important;
+  color: #111827 !important;
+}
+
+.p-select-option.p-select-option-selected {
+  background: #F3F4F6 !important;
+  color: #111827 !important;
+  font-weight: 600 !important;
+}
+
+.p-select-option.p-select-option-selected:hover {
+  background: #E5E7EB !important;
+  color: #111827 !important;
+}
+
+
 

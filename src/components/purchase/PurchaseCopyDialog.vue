@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import type { PurchaseRecord } from '../../types'
 
@@ -21,36 +20,44 @@ const emit = defineEmits<{
   <Dialog
     :visible="visible"
     modal
-    header="复制进货记录"
     :draggable="false"
-    :style="{ width: '820px', maxWidth: 'calc(100vw - 32px)' }"
-    class="purchase-copy-dialog"
+    :style="{ width: '720px', maxWidth: 'calc(100vw - 32px)' }"
+    class="fb-copy-dialog"
     @update:visible="emit('update:visible', $event)"
   >
-    <div class="purchase-copy-body">
-      <div class="purchase-copy-summary">
-        <span>已选 {{ rows.length }} 条记录</span>
+    <template #header>
+      <div class="fb-dialog-header-text">
+        <div class="fb-dialog-title">复制进货记录</div>
+        <div class="fb-dialog-desc">已选择 {{ rows.length }} 条记录，可直接复制为纯文本表格或生成图片</div>
       </div>
-      <div class="purchase-copy-table-wrap">
-        <table class="purchase-copy-table">
+    </template>
+
+    <div class="fb-dialog-body">
+      <div class="fb-copy-table-wrap">
+        <table class="fb-table">
           <thead>
             <tr>
-              <th>供货商</th>
-              <th>编号</th>
-              <th>规格</th>
-              <th>数量</th>
-              <th>单位</th>
-              <th>单价</th>
+              <th style="width: 22%">供货商</th>
+              <th style="width: 18%">编号</th>
+              <th style="width: 24%">规格</th>
+              <th style="width: 12%; text-align: right">数量</th>
+              <th style="width: 10%; text-align: center">单位</th>
+              <th style="width: 14%; text-align: right">单价</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in rows" :key="row.id">
-              <td :title="row.supplierName || ''">{{ row.supplierName || '-' }}</td>
-              <td>{{ row.code }}</td>
-              <td>{{ formatSpec(row) }}</td>
-              <td>{{ formatQuantity(row.qty) }}</td>
-              <td>{{ row.unit }}</td>
-              <td>{{ Number(row.price || 0).toFixed(2) }}</td>
+            <tr v-for="row in rows" :key="row.id" :class="{ 'is-return-row': row.qty < 0 }">
+              <td :title="row.supplierName || ''" style="font-weight: 500">{{ row.supplierName || '—' }}</td>
+              <td class="tnum" style="font-weight: 600">{{ row.code }}</td>
+              <td :title="formatSpec(row)" style="color: var(--text-muted, #525252)">{{ formatSpec(row) }}</td>
+              <td
+                class="num-cell"
+                :style="{ fontWeight: 600, color: row.qty < 0 ? 'var(--red-600, #C72525)' : 'var(--text, #171717)' }"
+              >
+                {{ formatQuantity(row.qty) }}
+              </td>
+              <td style="text-align: center; color: var(--text-muted, #525252)">{{ row.unit }}</td>
+              <td class="num-cell">¥{{ Number(row.price || 0).toFixed(2) }}</td>
             </tr>
           </tbody>
         </table>
@@ -58,10 +65,74 @@ const emit = defineEmits<{
     </div>
 
     <template #footer>
-      <div class="purchase-copy-actions">
-        <Button label="复制为文本" icon="ti ti-copy" severity="secondary" outlined @click="emit('copyText')" />
-        <Button label="复制为图片" icon="ti ti-photo" @click="emit('copyImage')" />
+      <div class="fb-dialog-actions">
+        <button
+          type="button"
+          class="fb-btn"
+          @click="emit('update:visible', false)"
+        >
+          取消
+        </button>
+        <button
+          type="button"
+          class="fb-btn"
+          title="快捷键 F3"
+          @click="emit('copyText')"
+        >
+          <i class="ti ti-file-text"></i>
+          <span>复制为文本 (F3)</span>
+        </button>
+        <button
+          type="button"
+          class="fb-btn primary"
+          @click="emit('copyImage')"
+        >
+          <i class="ti ti-photo"></i>
+          <span>复制为图片</span>
+        </button>
       </div>
     </template>
   </Dialog>
 </template>
+
+<style scoped>
+.fb-dialog-header-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.fb-dialog-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: #111827;
+}
+
+.fb-dialog-desc {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  color: #6B7280;
+  margin-top: 4px;
+}
+
+.fb-dialog-body {
+  padding-top: 4px;
+}
+
+.fb-copy-table-wrap {
+  border: 1px solid #E5E7EB;
+  border-radius: 6px;
+  max-height: 380px;
+  overflow-y: auto;
+  background: #FFFFFF;
+}
+
+.fb-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+</style>

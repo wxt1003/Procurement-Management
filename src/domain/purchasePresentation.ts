@@ -89,12 +89,24 @@ export function formatSignedNumber(value: number, digits?: number) {
   if (digits === undefined) {
     const absVal = Math.abs(numberValue)
     const formatted = Number.isInteger(absVal)
-      ? absVal.toString()
+      ? absVal.toLocaleString('zh-CN')
       : absVal.toFixed(2).replace(/\.?0+$/, '')
     return numberValue < 0 ? `(${formatted})` : formatted
   }
-  const formatted = Math.abs(numberValue).toFixed(digits)
+  const formatted = Math.abs(numberValue).toLocaleString('zh-CN', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })
   return numberValue < 0 ? `(${formatted})` : formatted
+}
+
+export function formatSignedCurrency(value: number) {
+  const numberValue = Number(value || 0)
+  const formatted = Math.abs(numberValue).toLocaleString('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+  return numberValue < 0 ? `(¥${formatted})` : `¥${formatted}`
 }
 
 export function isPurchaseRecordEditable(record: PurchaseRecord) {

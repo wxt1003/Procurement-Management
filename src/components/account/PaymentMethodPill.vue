@@ -19,7 +19,7 @@ const style = computed(() => paymentMethodPillStyle(label.value))
 
 <template>
   <span
-    class="payment-method-pill payment-method-text"
+    class="payment-method-pill"
     :class="{ 'payment-method-pill-option': props.option }"
     :style="style"
   >

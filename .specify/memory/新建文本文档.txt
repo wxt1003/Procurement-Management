@@ -1,0 +1,14 @@
+Step 1: 底层基建（Tokens + Variables + PrimeVue Preset）
+            建立 src/styles/tokens.css 与 src/styles/variables.css，
+            并彻底改造 src/primevue.ts。
+            ↓
+    Step 2: 公共交互容器组件化
+            将 Demo 中的「侧滑抽屉 (Drawer)」、「状态胶囊 (StatusPill)」、
+            「命令面板 (CommandPalette Ctrl+K)」封装为通用 Vue 组件。
+            ↓
+    Step 3: 核心业务视图重构
+            • 采购管理工作台 (Purchase Workspace & Orders)
+            • 往来债务与应收台账 (Debt / Account Receivable)
+            • 供应商与物料档案 (Vendors & Items)
+            ↓
+    Step 4: 全站深浅色与键盘流回归测试

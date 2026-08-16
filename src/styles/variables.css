@@ -1,0 +1,160 @@
+/* ─── Frappe Books Productivity Theme Variables (§4, §5, §21, §25) ─── */
+:root {
+  /* Neutral Color Palette */
+  --gray-25: #FBFBFB;
+  --gray-50: #F8F8F8;
+  --gray-100: #F3F3F3;
+  --gray-200: #EDEDED;
+  --gray-300: #E2E2E2;
+  --gray-400: #C7C7C7;
+  --gray-500: #999999;
+  --gray-600: #7C7C7C;
+  --gray-700: #525252;
+  --gray-800: #383838;
+  --gray-850: #282828;
+  --gray-875: #212121;
+  --gray-890: #1C1C1C;
+  --gray-900: #171717;
+  --ink: #1E293B;
+
+  /* Semantic Status Palette */
+  --blue-50: #EEF7FF;
+  --blue-500: #33A1FF;
+  --blue-600: #1E8AE6;
+
+  --green-50: #EEF9F3;
+  --green-500: #59BA8B;
+  --green-600: #429E71;
+
+  --red-50: #FFF1F1;
+  --red-500: #E03636;
+  --red-600: #C72525;
+
+  --orange-50: #FFF6EE;
+  --orange-500: #E86C13;
+  --orange-600: #CC5A09;
+
+  --yellow-50: #FFF9E8;
+  --yellow-500: #EDBA13;
+  --yellow-600: #D4A30B;
+
+  /* Light Theme Surface Mappings */
+  --bg-app: var(--gray-50);
+  --surface: #FFFFFF;
+  --surface-subtle: var(--gray-25);
+  --surface-hover: var(--gray-100);
+  --surface-active: var(--gray-200);
+  
+  --border: var(--gray-200);
+  --border-strong: var(--gray-300);
+  --border-focus: var(--gray-700);
+
+  --text: var(--gray-850);
+  --text-muted: var(--gray-600);
+  --text-faint: var(--gray-500);
+
+  --primary-bg: var(--gray-900);
+  --primary-fg: #FFFFFF;
+  --primary-hover: #000000;
+
+  /* Standard Dimensions (§8, §23, §25) */
+  --control-height: 32px;
+  --control-height-sm: 28px;
+  --control-height-lg: 36px;
+  --nav-height: 40px;
+
+  /* Border Radii (§6) */
+  --radius-sm: 4px;
+  --radius-default: 5px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-full: 9999px;
+
+  /* Elevations & Shadows (§7) */
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.04);
+  --shadow-default: 0 2px 4px rgba(0,0,0,0.05);
+  --shadow-md: 0 0 2px rgba(0,0,0,0.10), 0 2px 4px rgba(0,0,0,0.08);
+  --shadow-lg: 0 0 2px rgba(0,0,0,0.10), 0 12px 28px rgba(0,0,0,0.12);
+  --shadow-focus: 0 0 0 2px rgba(82, 82, 82, 0.2);
+
+  /* Fonts (§3.1, §25) */
+  --font-base: 'PingFang SC', 'PingFangSC-Medium', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: var(--font-base);
+  --font-mono: 'JetBrains Mono', 'PingFang SC', Consolas, monospace;
+
+  /* Motion (§22) */
+  --transition-fast: 100ms ease;
+  --transition-normal: 150ms ease;
+
+  /* Backward Compatibility Mappings for legacy variables */
+  --color-primary: var(--primary-bg);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-active: var(--gray-800);
+  --color-primary-soft: var(--surface-active);
+  --color-ink: var(--text);
+  --color-ink-soft: var(--text);
+  --color-body: var(--text-muted);
+  --color-body-mid: var(--text-faint);
+  --color-ink-faint: var(--gray-400);
+  --color-canvas: var(--bg-app);
+  --color-canvas-card: var(--surface);
+  --color-canvas-soft: var(--surface-subtle);
+  --color-canvas-inset: var(--surface-hover);
+  --color-mute: var(--border);
+  --color-border-subtle: var(--border);
+  --color-border-strong: var(--border-strong);
+
+  --status-success-bg: var(--green-50);
+  --status-success-border: rgba(89, 186, 139, 0.25);
+  --status-success-text: var(--green-600);
+  --status-success-solid: var(--green-500);
+
+  --status-warning-bg: var(--orange-50);
+  --status-warning-border: rgba(232, 108, 19, 0.25);
+  --status-warning-text: var(--orange-600);
+  --status-warning-solid: var(--orange-500);
+
+  --status-danger-bg: var(--red-50);
+  --status-danger-border: rgba(224, 54, 54, 0.25);
+  --status-danger-text: var(--red-600);
+  --status-danger-solid: var(--red-500);
+
+  --status-info-bg: var(--blue-50);
+  --status-info-border: rgba(51, 161, 255, 0.25);
+  --status-info-text: var(--blue-600);
+  --status-info-solid: var(--blue-500);
+}
+
+/* Dark Mode Theme Tokens (§21) */
+.dark, [data-theme="dark"] {
+  --bg-app: var(--gray-900);
+  --surface: var(--gray-890);
+  --surface-subtle: var(--gray-875);
+  --surface-hover: var(--gray-850);
+  --surface-active: var(--gray-800);
+  
+  --border: var(--gray-850);
+  --border-strong: var(--gray-800);
+  --border-focus: var(--gray-400);
+
+  --text: #F3F3F3;
+  --text-muted: #BDBDBD;
+  --text-faint: #8E8E8E;
+
+  --primary-bg: #EDEDED;
+  --primary-fg: #171717;
+  --primary-hover: #FFFFFF;
+
+  --blue-50: #152636;
+  --green-50: #152A21;
+  --red-50: #311919;
+  --orange-50: #322216;
+  --yellow-50: #302916;
+
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
+  --shadow-default: 0 2px 4px rgba(0,0,0,0.4);
+  --shadow-md: 0 4px 12px rgba(0,0,0,0.5);
+  --shadow-lg: 0 12px 28px rgba(0,0,0,0.7);
+  --shadow-focus: 0 0 0 2px rgba(237, 237, 237, 0.25);
+}

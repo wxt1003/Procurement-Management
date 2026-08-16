@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
 import Dialog from 'primevue/dialog'
-import Button from 'primevue/button'
-import Select from 'primevue/select'
 import type { Goods } from '../../types'
 
 const props = defineProps<{
@@ -98,236 +96,305 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
     :visible="visible"
     @update:visible="onUpdateVisible"
     modal
-    header="发现相同编号商品"
-    :style="{ width: '560px' }"
+    :style="{ width: '540px', maxWidth: 'calc(100vw - 32px)' }"
     :draggable="false"
     :dismissable-mask="true"
+    class="fb-picker-dialog"
   >
-    <p class="picker-sub">
-      编号 <strong>{{ code }}</strong> 对应 <strong>{{ goods.length }}</strong> 条记录，请用下方筛选缩小范围后选择：
-    </p>
-
-    <!-- Secondary filters -->
-    <div class="picker-filters">
-      <div class="picker-filter">
-        <label>供货商</label>
-        <Select
-          v-model="supplierFilter"
-          :options="supplierOptions"
-          option-label="label"
-          option-value="value"
-          placeholder="全部供货商"
-          :filter="supplierOptions.length > 8"
-          filter-placeholder="搜索…"
-          size="small"
-          class="picker-select"
-        />
-      </div>
-      <div class="picker-filter">
-        <label>规格</label>
-        <Select
-          v-model="specFilter"
-          :options="specOptions"
-          option-label="label"
-          option-value="value"
-          placeholder="全部规格"
-          :filter="specOptions.length > 8"
-          filter-placeholder="搜索…"
-          size="small"
-          class="picker-select"
-        />
-      </div>
-      <button
-        v-if="hasFilters"
-        type="button"
-        class="picker-clear"
-        v-tooltip.top="'清除筛选'"
-        @click="clearFilters"
-      >
-        <i class="ti ti-x"></i>
-      </button>
-    </div>
-
-    <!-- Result count -->
-    <div class="picker-count">
-      <span>匹配 <strong>{{ filteredGoods.length }}</strong> / {{ goods.length }} 条</span>
-    </div>
-
-    <!-- Result list -->
-    <ul v-if="filteredGoods.length > 0" class="picker-list">
-      <li
-        v-for="(item, i) in filteredGoods"
-        :key="item.id"
-        class="picker-opt"
-        :class="{ sel: selectedIndex === i }"
-        @click="pick(i)"
-        @dblclick="confirmSelection"
-      >
-        <i class="ti ti-package picker-icon"></i>
-        <div class="picker-text">
-          <div class="picker-title">{{ item.code }} · {{ item.spec }}</div>
-          <div class="picker-sub-text">
-            {{ item.supplierName || '— 无供应商 —' }} · ¥{{ item.price }} / {{ item.unit }}
-          </div>
+    <template #header>
+      <div class="fb-dialog-header-text">
+        <div class="fb-dialog-title">选择匹配商品</div>
+        <div class="fb-dialog-desc">
+          编号 <strong style="color: #111827; font-family: var(--font-mono)">{{ code }}</strong> 对应 {{ goods.length }} 条档案，请选择具体规格与供货商
         </div>
-        <i v-if="selectedIndex === i" class="ti ti-check picker-check"></i>
-      </li>
-    </ul>
-    <div v-else class="picker-empty">
-      <i class="ti ti-mood-empty"></i>
-      <span>当前筛选条件下没有匹配的商品</span>
+      </div>
+    </template>
+
+    <div class="fb-dialog-body">
+      <!-- Secondary filters -->
+      <div class="picker-filter-bar">
+        <div class="picker-filter-item">
+          <label class="picker-filter-label">供货商</label>
+          <select
+            v-model="supplierFilter"
+            class="fb-input"
+            style="height: 32px; font-size: 12px"
+          >
+            <option
+              v-for="opt in supplierOptions"
+              :key="String(opt.value)"
+              :value="opt.value"
+            >
+              {{ opt.label }}
+            </option>
+          </select>
+        </div>
+
+        <div class="picker-filter-item">
+          <label class="picker-filter-label">规格</label>
+          <select
+            v-model="specFilter"
+            class="fb-input"
+            style="height: 32px; font-size: 12px"
+          >
+            <option
+              v-for="opt in specOptions"
+              :key="String(opt.value)"
+              :value="opt.value"
+            >
+              {{ opt.label }}
+            </option>
+          </select>
+        </div>
+
+        <button
+          v-if="hasFilters"
+          type="button"
+          class="fb-btn sm"
+          title="清除筛选"
+          @click="clearFilters"
+        >
+          <i class="ti ti-filter-off"></i>
+        </button>
+      </div>
+
+      <!-- Result count status -->
+      <div class="picker-status-line">
+        <span>匹配到 <strong class="tnum">{{ filteredGoods.length }}</strong> / {{ goods.length }} 条记录</span>
+      </div>
+
+      <!-- Result list -->
+      <ul v-if="filteredGoods.length > 0" class="picker-list">
+        <li
+          v-for="(item, i) in filteredGoods"
+          :key="item.id"
+          class="picker-opt"
+          :class="{ sel: selectedIndex === i }"
+          @click="pick(i)"
+          @dblclick="confirmSelection"
+        >
+          <div class="picker-opt-badge">
+            <i class="ti ti-package"></i>
+          </div>
+          <div class="picker-opt-main">
+            <div class="picker-opt-title">
+              <span class="tnum" style="font-weight: 600; color: #111827">{{ item.code }}</span>
+              <span style="color: #D1D5DB">·</span>
+              <span style="font-weight: 500">{{ item.spec }}</span>
+            </div>
+            <div class="picker-opt-meta">
+              <span><i class="ti ti-building-store"></i> {{ item.supplierName || '未指定供货商' }}</span>
+              <span style="margin-left: auto; font-family: var(--font-mono); font-weight: 600; color: #111827">
+                ¥{{ Number(item.price || 0).toFixed(2) }} / {{ item.unit }}
+              </span>
+            </div>
+          </div>
+          <div class="picker-opt-check" :class="{ 'is-selected': selectedIndex === i }">
+            <i class="ti ti-check"></i>
+          </div>
+        </li>
+      </ul>
+      <div v-else class="picker-empty">
+        <i class="ti ti-search-off"></i>
+        <span>当前筛选条件下没有匹配的商品</span>
+      </div>
     </div>
 
     <template #footer>
-      <Button label="取消" severity="secondary" outlined @click="emit('close')" />
-      <Button
-        label="确认选择"
-        icon="ti ti-check"
-        :disabled="selectedIndex < 0"
-        @click="confirmSelection"
-      />
+      <div class="fb-dialog-actions">
+        <button
+          type="button"
+          class="fb-btn"
+          @click="emit('close')"
+        >
+          取消
+        </button>
+        <button
+          type="button"
+          class="fb-btn primary"
+          :disabled="selectedIndex < 0"
+          @click="confirmSelection"
+        >
+          <i class="ti ti-check"></i>
+          <span>确认选择</span>
+        </button>
+      </div>
     </template>
   </Dialog>
 </template>
 
 <style scoped>
-.picker-sub {
-  font-size: 12px;
-  color: var(--color-body-mid, #939084);
-  margin-bottom: 12px;
+.fb-dialog-header-text {
+  display: flex;
+  flex-direction: column;
 }
-.picker-sub strong {
-  color: var(--color-ink, #201515);
+
+.fb-dialog-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: #111827;
 }
-.picker-filters {
+
+.fb-dialog-desc {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  color: #6B7280;
+  margin-top: 4px;
+}
+
+.fb-dialog-body {
+  padding-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.picker-filter-bar {
   display: flex;
   gap: 10px;
   align-items: flex-end;
-  padding: 10px 12px;
-  margin-bottom: 8px;
-  background: var(--color-canvas-soft, #f4efe9);
-  border: 1px dashed var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 6px);
+  padding: 8px 12px;
+  background: #F9FAFB;
+  border: 1px solid #E5E7EB;
+  border-radius: 6px;
 }
-.picker-filter {
+
+.picker-filter-item {
   flex: 1;
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
 }
-.picker-filter label {
-  font-size: 11px;
-  color: var(--color-body, #605d52);
-  font-weight: 600;
+
+.picker-filter-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #374151;
 }
-.picker-select {
-  width: 100%;
+
+.picker-status-line {
+  font-size: 12px;
+  color: #6B7280;
 }
-:deep(.picker-select) {
-  width: 100%;
+.picker-status-line strong {
+  color: #111827;
 }
-.picker-clear {
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 6px);
-  background: #fff;
-  color: var(--color-body, #605d52);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  flex-shrink: 0;
-  transition: all .15s;
-}
-.picker-clear:hover {
-  background: var(--status-danger-bg, #fef2f2);
-  border-color: var(--status-danger-border, #fca5a5);
-  color: var(--status-danger-solid, #dc2626);
-}
-.picker-count {
-  font-size: 11px;
-  color: var(--color-body-mid, #939084);
-  margin-bottom: 8px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.picker-count strong {
-  color: var(--color-primary, #ff4f00);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
+
 .picker-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 320px;
+  max-height: 300px;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
+
 .picker-opt {
   display: flex;
-  gap: 10px;
   align-items: center;
+  gap: 10px;
   padding: 8px 12px;
-  border: 1px solid var(--color-border-subtle, #eae5d9);
-  border-radius: var(--radius-md, 6px);
+  border: 1px solid #E5E7EB;
+  border-radius: 6px;
+  background: #FFFFFF;
   cursor: pointer;
-  margin-bottom: 6px;
-  transition: background .12s, border-color .12s;
+  transition: all 120ms ease;
+  user-select: none;
 }
+
 .picker-opt:hover {
-  background: var(--color-canvas-soft, #f4efe9);
-  border-color: var(--color-mute, #d8d3c5);
+  border-color: #9CA3AF;
+  background: #F9FAFB;
 }
+
 .picker-opt.sel {
-  background: var(--color-primary-soft, #fff3ec);
-  border-color: var(--color-primary, #ff4f00);
+  border-color: #171717;
+  background: #F3F4F6;
 }
-.picker-opt.sel .picker-icon {
-  color: var(--color-primary, #ff4f00);
-}
-.picker-icon {
-  font-size: 20px;
-  color: var(--color-ink-faint, #b8b4a8);
+
+.picker-opt-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  background: #F3F4F6;
+  color: #6B7280;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
   flex-shrink: 0;
 }
-.picker-text {
+
+.picker-opt.sel .picker-opt-badge {
+  background: #171717;
+  color: #FFFFFF;
+}
+
+.picker-opt-main {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
-.picker-title {
+
+.picker-opt-title {
   font-size: 13px;
-  font-weight: 700;
-  color: var(--color-ink, #201515);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #111827;
 }
-.picker-sub-text {
-  font-size: 11px;
-  color: var(--color-body-mid, #939084);
-  margin-top: 2px;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
+
+.picker-opt-meta {
+  font-size: 12px;
+  color: #6B7280;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
-.picker-check {
-  font-size: 16px;
-  color: var(--color-primary, #ff4f00);
+
+.picker-opt-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid #D1D5DB;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: transparent;
   flex-shrink: 0;
 }
+
+.picker-opt-check.is-selected {
+  background: #171717;
+  border-color: #171717;
+  color: #FFFFFF;
+}
+
 .picker-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 30px 12px;
-  color: var(--color-body-mid, #939084);
+  padding: 30px;
+  color: #9CA3AF;
 }
-.picker-empty i {
-  font-size: 28px;
-  color: var(--color-ink-faint, #b8b4a8);
-}
-.picker-empty span {
-  font-size: 12px;
+.picker-empty i { font-size: 26px; }
+.picker-empty span { font-size: 12px; }
+
+.fb-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
 }
 </style>

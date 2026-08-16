@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { onMounted, onBeforeUnmount, onActivated, onDeactivated, nextTick } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import type { ToastMessageOptions } from 'primevue/toast'
@@ -92,6 +92,7 @@ const {
   resetForm,
   openEdit,
   loadGoodsMeta,
+  loadAddressSuggestions,
   onQuickAddSave,
 } = usePurchaseEntry({ loadRecords, showToast })
 
@@ -104,6 +105,7 @@ const {
   formatPurchaseCopySpec,
   copySelectedPurchaseRows,
   copyPurchaseRowsAsImage,
+  openPurchaseCopyDialog,
   onPurchaseRowContextMenu,
   purchaseQuantityCopyText,
   purchaseNoteCopyText,
@@ -148,10 +150,11 @@ const { removeRecord, cycleStockStatus } = usePurchaseRecordActions({
 })
 
 async function onPurchaseShortcut(e: KeyboardEvent) {
-  // Don't fire while any modal is open (payment / picker / quick-add)
+  // Don't fire while any modal is open (payment / picker / quick-add / copy)
   if (paymentTarget.value || pickerVisible.value || quickAddVisible.value || purchaseCopyDialogVisible.value) return
   if (e.key !== 'F1' && e.key !== 'F2') return
   e.preventDefault()
+  e.stopPropagation()
   // Force the focused input to commit its pending value to v-model.
   // PrimeVue's InputNumber only updates v-model on input/blur, so pressing F1
   // while still inside the field would otherwise save stale data.
@@ -172,20 +175,22 @@ let purchaseShortcutActive = false
 
 function enablePurchaseShortcut() {
   if (purchaseShortcutActive) return
-  window.addEventListener('keydown', onPurchaseShortcut)
+  window.addEventListener('keydown', onPurchaseShortcut, true)
   purchaseShortcutActive = true
 }
 
 function disablePurchaseShortcut() {
   if (!purchaseShortcutActive) return
-  window.removeEventListener('keydown', onPurchaseShortcut)
+  window.removeEventListener('keydown', onPurchaseShortcut, true)
   purchaseShortcutActive = false
 }
 
 onMounted(() => {
+  enablePurchaseShortcut()
   loadRecords()
   loadSuppliers()
   loadGoodsMeta()
+  loadAddressSuggestions()
   loadPaymentMethodOptions()
   focusCodeInput()
 })
@@ -196,7 +201,7 @@ onActivated(() => {
 })
 
 useDataSyncRefresh(['purchases', 'goods', 'suppliers', 'settings'], async () => {
-  await Promise.all([loadRecords(true), loadSuppliers(), loadGoodsMeta(), loadPaymentMethodOptions()])
+  await Promise.all([loadRecords(true), loadSuppliers(), loadGoodsMeta(), loadAddressSuggestions(), loadPaymentMethodOptions()])
 })
 
 onDeactivated(disablePurchaseShortcut)
@@ -205,46 +210,45 @@ onBeforeUnmount(disablePurchaseShortcut)
 
 <template>
   <div class="purchase-page">
-    <PurchaseSummaryMetrics :stats="stats" />
+    <PurchaseSummaryMetrics :stats="stats" :records="records" />
 
-    <div class="purchase-content-grid">
-      <PurchaseEntryPanel
-        ref="entryPanel"
-        :form="form"
-        :editing-record="editingRecord"
-        :code-error="codeErr"
-        :supplier-error="supplierErr"
-        :spec-error="specErr"
-        :unit-error="unitErr"
-        :price-error="priceErr"
-        :has-autofill="hasAutofill"
-        :goods-lookup-miss="goodsLookupMiss"
-        :address-suggestions="addressSuggestions"
-        :subtotal="subtotal"
-        :format-spec="formatSpecDisplay"
-        @code-enter="onCodeEnter"
-        @lookup-code="onCodeInput"
-        @quick-add-goods="openQuickAddGoods"
-        @search-addresses="searchAddresses"
-        @save="doSave"
-        @reset="resetForm"
-      />
+    <PurchaseEntryPanel
+      ref="entryPanel"
+      :form="form"
+      :editing-record="editingRecord"
+      :code-error="codeErr"
+      :supplier-error="supplierErr"
+      :spec-error="specErr"
+      :unit-error="unitErr"
+      :price-error="priceErr"
+      :has-autofill="hasAutofill"
+      :goods-lookup-miss="goodsLookupMiss"
+      :address-suggestions="addressSuggestions"
+      :subtotal="subtotal"
+      :format-spec="formatSpecDisplay"
+      @code-enter="onCodeEnter"
+      @lookup-code="onCodeInput"
+      @quick-add-goods="openQuickAddGoods"
+      @search-addresses="searchAddresses"
+      @save="doSave"
+      @reset="resetForm"
+    />
 
-      <PurchaseFilterPanel
-        v-model:selected-supplier="selectedSupplier"
-        :filters="filters"
-        :supplier-suggestions="supplierSuggestions"
-        :selected-count="selected.length"
-        :exporting="exporting"
-        :total="total"
-        @search-supplier="searchSupplierFilter"
-        @select-supplier="onFilterSupplierSelect"
-        @clear-supplier="onFilterSupplierClear"
-        @apply="applyFilters"
-        @reset="resetFilters"
-        @export="exportExcel"
-      />
-    </div>
+    <PurchaseFilterPanel
+      v-model:selected-supplier="selectedSupplier"
+      :filters="filters"
+      :suppliers="suppliers"
+      :supplier-suggestions="supplierSuggestions"
+      :selected-count="selected.length"
+      :exporting="exporting"
+      :total="total"
+      @search-supplier="searchSupplierFilter"
+      @select-supplier="onFilterSupplierSelect"
+      @clear-supplier="onFilterSupplierClear"
+      @apply="applyFilters"
+      @reset="resetFilters"
+      @export="exportExcel"
+    />
 
     <PurchaseRecordsTable
       v-model:selected="selected"
@@ -256,6 +260,7 @@ onBeforeUnmount(disablePurchaseShortcut)
       :total-pages="totalPages"
       :total-qty="totalQty"
       :total-sub="totalSub"
+      :filters="filters"
       :format-spec-display="formatSpecDisplay"
       :format-signed-number="formatSignedNumber"
       :purchase-quantity-copy-text="purchaseQuantityCopyText"
@@ -268,8 +273,12 @@ onBeforeUnmount(disablePurchaseShortcut)
       @remove="removeRecord"
       @page="onPageChange"
       @page-size="onPageSizeChange"
+      @filter-stock="val => { filters.stockStatus = val; applyFilters(); }"
+      @filter-pay="val => { filters.payStatus = val; applyFilters(); }"
+      @filter-qty-direction="val => { filters.qtyDirection = val; applyFilters(); }"
+      @copy-selected="() => openPurchaseCopyDialog()"
+      @refresh="loadRecords(true)"
     />
-
   </div>
 
   <PurchaseCopyDialog

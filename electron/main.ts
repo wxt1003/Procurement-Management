@@ -35,6 +35,12 @@ function createWindow() {
     height: 1080,
     show: false,
     title: 'AIO DataCenter',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: {
+      color: '#F4F5F7',
+      symbolColor: '#171717',
+      height: 46,
+    },
     icon: app.isPackaged
       ? path.join(process.resourcesPath, 'icon.ico')
       : path.join(process.env.APP_ROOT, 'build', 'icon.ico'),
