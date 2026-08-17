@@ -969,7 +969,7 @@ function newDepositRecord() {
   depositEditingId.value = null
   depositEditingVersion.value = null
   depositForm.value = {
-    date: activeDate.value,
+    date: dateToIso(new Date()),
     orderNo: '',
     depositAmount: null,
     paymentMethod: paymentMethods.value[0] || '',

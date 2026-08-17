@@ -653,7 +653,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   outline: none !important;
   width: 36px;
   height: 36px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   transition: all .15s;
 }
 :global(.dtx-hd .p-dialog-header-actions .p-button:hover) {
@@ -700,9 +700,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-subtitle {
   margin-top: 2px;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 16px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
 }
 
 /* ═══════════════════════════════════════════════
@@ -739,11 +739,11 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-ctx-cap {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: .05em;
   text-transform: uppercase;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   line-height: 1.2;
 }
 
@@ -759,7 +759,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-ctx-debt {
   font-size: 20px;
-  font-weight: 750;
+  font-weight: 600;
   color: var(--status-danger-solid, #dc2626);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -786,13 +786,13 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   flex: 1;
   min-width: 0;
 }
-.dtx-ctx-left-bottom i { font-size: 17px; color: var(--color-body-mid, #939084); flex-shrink: 0; }
+.dtx-ctx-left-bottom i { font-size: 17px; color: var(--color-body-mid, #525252); flex-shrink: 0; }
 .dtx-ctx-addr-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.dtx-ctx-addr-val { font-size: 13.5px; font-weight: 600; color: var(--color-ink, #201515); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dtx-ctx-addr-val { font-size: 14px; font-weight: 600; color: var(--color-ink, #201515); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .dtx-ctx-right-bottom {
   display: flex;
@@ -817,17 +817,17 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-calc-row {
-  font-size: 12.5px;
+  font-size: 13px;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   display: flex;
   align-items: center;
   gap: 2px;
 }
 
 .dtx-calc-sign {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 .dtx-calc-sign.sign-debt { color: var(--status-danger-solid, #dc2626); }
@@ -845,14 +845,14 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-calc-lbl {
-  font-size: 11px;
-  color: var(--color-body-mid, #939084);
-  font-weight: 500;
+  font-size: 12px;
+  color: var(--color-body-mid, #525252);
+  font-weight: 400;
 }
 
 .dtx-calc-val {
   color: var(--color-primary, #ff4f00);
-  font-weight: 750;
+  font-weight: 600;
 }
 
 /* ═══════════════════════════════════════════════
@@ -924,7 +924,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   font-family: inherit;
   font-size: 14px;
   font-weight: 700;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -999,7 +999,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   padding-left: 16px;
   font-size: 28px;
   font-weight: 700;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   pointer-events: none;
   user-select: none;
 }
@@ -1014,7 +1014,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   box-shadow: none !important;
   background: transparent !important;
   font-size: 28px;
-  font-weight: 750;
+  font-weight: 600;
   font-family: var(--font-mono);
   color: var(--color-ink, #201515);
   padding: 10px 8px;
@@ -1023,7 +1023,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 :deep(.dtx-amount-num .p-inputtext::placeholder) {
-  color: var(--color-ink-faint, #b8b4a8);
+  color: var(--color-ink-faint, #64748B);
 }
 
 :deep(.dtx-amount-num .p-inputtext:disabled) {
@@ -1090,12 +1090,12 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-lbl {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
   font-weight: 700;
   letter-spacing: .05em;
   text-transform: uppercase;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
 }
 
 .dtx-amount-hint {
@@ -1115,7 +1115,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-req { color: var(--status-danger-solid, #dc2626); margin-left: 2px; }
 
 .dtx-lbl-hint {
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-weight: 400;
   text-transform: none;
   letter-spacing: 0;
@@ -1133,7 +1133,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border-radius: var(--radius-md, 8px);
   color: var(--color-ink, #201515);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 400;
   height: 40px;
   padding: 0 12px;
   transition: border-color .2s, box-shadow .2s;
@@ -1165,7 +1165,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 :deep(.p-datepicker-dropdown) {
   width: 36px;
   border-color: var(--color-mute, #d8d3c5);
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
 }
 
 /* ── Order Builder ── */
@@ -1258,7 +1258,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border: 0;
   border-left: 1px solid var(--color-border-subtle, #eae5d9);
   background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   cursor: pointer;
   font-size: 16px;
   transition: all .12s;
@@ -1272,7 +1272,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   padding: 8px 12px;
   border-top: 1px solid var(--color-border-subtle, #eae5d9);
   background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 12px;
   font-weight: 600;
   font-family: var(--font-mono);
@@ -1285,7 +1285,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   gap: 4px;
   padding: 0 4px;
   color: var(--status-danger-solid, #dc2626);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -1310,7 +1310,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border-radius: 999px;
 }
 .dtx-pill-grid::-webkit-scrollbar-thumb:hover {
-  background: var(--color-body-mid, #939084);
+  background: var(--color-body-mid, #525252);
 }
 
 .dtx-pill {
@@ -1319,7 +1319,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border: 1px solid var(--color-mute, #d8d3c5);
   background: #fff;
   border-radius: var(--radius-lg, 12px);
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   cursor: pointer;
   font-family: inherit;
   font-size: 13px;
@@ -1361,8 +1361,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-body-mid, #939084);
-  font-size: 10px;
+  color: var(--color-body-mid, #525252);
+  font-size: 12px;
   opacity: 0;
   pointer-events: none;
   transition: all .12s;
@@ -1417,7 +1417,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-pill-empty {
   grid-column: 1 / -1;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 12px;
   font-weight: 600;
   padding: 8px 0;
@@ -1434,7 +1434,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border: 1px solid var(--color-border-subtle, #eae5d9);
   font-size: 13px;
   font-weight: 600;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
 }
 .dtx-tip i { font-size: 16px; }
 .tip-success { color: var(--status-success-solid, #16a34a) !important; }
@@ -1447,7 +1447,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .clr-clear  { color: var(--status-success-solid, #16a34a) !important; }
 .delta-debt { color: var(--status-danger-solid, #dc2626); }
 .delta-paid { color: var(--status-success-solid, #16a34a); }
-.delta-neutral { color: var(--color-body-mid, #939084); }
+.delta-neutral { color: var(--color-body-mid, #525252); }
 
 /* ═══════════════════════════════════════════════
    Footer
@@ -1455,7 +1455,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-btn-cancel {
   background: transparent;
   border: none;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   font-family: inherit;
   font-size: 14px;
   font-weight: 700;
@@ -1484,10 +1484,10 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border-radius: var(--radius-sm, 6px);
   background: transparent;
   border: none;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 400;
   cursor: pointer;
   transition: all .15s ease;
   user-select: none;
@@ -1501,7 +1501,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-ft-date i {
   font-size: 15px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   transition: color .15s ease;
 }
 
@@ -1548,7 +1548,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 :deep(.dtx-btn-continue.p-button:disabled) {
   border-color: var(--color-mute, #d8d3c5) !important;
-  color: var(--color-ink-faint, #b8b4a8) !important;
+  color: var(--color-ink-faint, #64748B) !important;
   background: var(--color-canvas-soft, #f4efe9) !important;
   opacity: 1;
 }

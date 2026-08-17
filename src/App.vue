@@ -157,7 +157,7 @@ onBeforeUnmount(() => {
 }
 
 .fb-toast-detail {
-  font-size: 11.5px;
+  font-size: 12px;
   color: #BDBDBD;
   white-space: nowrap;
   overflow: hidden;

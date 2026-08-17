@@ -175,17 +175,19 @@ Background:
 rgba(17, 24, 39, 0.28)
 ```
 
-可选：
-
-```text
-backdrop-filter: blur(1px)
-```
-
-不建议使用强模糊。
-
 目的只是：
 
 **降低背景权重，而不是制造玻璃拟态效果。**
+
+## 严禁 backdrop-filter
+
+**遮罩上禁止使用 `backdrop-filter`，包括 `blur(1px)` 这种极弱值。**
+
+Dialog 是 Overlay 的**子元素**（见 §2 的 5 层结构，PrimeVue 中即 `.p-dialog` 嵌在 `.p-dialog-mask` 内）。`backdrop-filter` 会把遮罩提升为合成层，子树里的文字随之从次像素抗锯齿退化为灰度抗锯齿 —— **一条规则让全项目所有弹窗的文字集体发虚**。
+
+同理禁止在遮罩或 Dialog 上使用 `filter`、`transform`、`will-change`。
+
+纯 `rgba()` 半透明背景不提升合成层，已经足够降低背景权重。详见 UI/UX 设计规范 §3.4。
 
 ---
 
@@ -346,7 +348,7 @@ Label → Input:
 
 ```text
 Font Size: 12px
-Font Weight: 500
+Font Weight: 600
 Line Height: 18px
 Color: #374151
 ```
@@ -522,7 +524,7 @@ Font Size:
 13px
 
 Font Weight:
-500
+600
 ```
 
 ---
@@ -1314,6 +1316,31 @@ Dialog 内优先出现：
 20
 24
 ```
+
+---
+
+# 32.5 Typography Token
+
+弹窗不定义独立字体栈，直接使用全局变量（定义在 `src/styles/app-typography.css`）：
+
+```text
+font-family:  var(--font-sans)    /* 'MiSans', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif */
+数值字段:      var(--font-mono)    /* 'JetBrains Mono', 'MiSans', Consolas, ui-monospace, monospace */
+```
+
+金额、单价、数量、单号等数值字段需同时开启 `font-variant-numeric: tabular-nums`。
+
+## 字重仅 3 档
+
+弹窗内只使用以下字重。**严禁 500 / 550 / 650 / 750 / 850 等中间值** —— 项目只自带 400 / 600 / 700 / 800-900 四个真实字面，CSS 字重向上取整到最近可用字面，写 `500` 实际渲染成 `600`，代码里的数字与实际渲染脱节。
+
+| font-weight | 用途 |
+|---:|---|
+| 400 | Description、Input 内容、Textarea、正文 |
+| 600 | Title、表单 Label、Button 文字 |
+| 700 | 极少数需要更强层级的场景（一般弹窗不需要） |
+
+完整字体规范见 UI/UX 设计规范 §3.1 – §3.4。
 
 ---
 

@@ -133,6 +133,6 @@ export function displayBillSubject(subjectOrRow?: string | { subject?: string } 
   if (!subjectOrRow) return ''
   const raw = typeof subjectOrRow === 'string' ? subjectOrRow : (subjectOrRow.subject || '')
   const clean = raw.replace(/[\r\n]+/g, ' ').trim().slice(0, 100)
-  return clean.replace(/^(?:XSCKD|XSTHD|CKD|THD)-?/i, '')
+  return clean
 }
 

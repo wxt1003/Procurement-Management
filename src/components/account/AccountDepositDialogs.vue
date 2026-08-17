@@ -317,9 +317,10 @@ const depositDateModel = computed<Date | null>({
   background: #FFFFFF !important;
 }
 
+/* No backdrop-filter: the dialog is a child of the mask, so a compositing
+   layer here degrades dialog text antialiasing. */
 :global(.p-dialog-mask) {
   background-color: rgba(17, 24, 39, 0.28) !important;
-  backdrop-filter: blur(1px);
 }
 
 :global(.f-dialog-header) {
@@ -448,8 +449,8 @@ const depositDateModel = computed<Date | null>({
   align-items: center;
   gap: 4px;
   color: #374151;
-  font-size: 11.5px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 400;
   line-height: 16px;
 }
 
@@ -461,7 +462,7 @@ const depositDateModel = computed<Date | null>({
 
 .f-label .opt {
   color: #9CA3AF;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 400;
 }
 
@@ -474,7 +475,7 @@ const depositDateModel = computed<Date | null>({
   border-radius: 5px !important;
   background: #FFFFFF !important;
   color: #111827;
-  font-size: 12.5px;
+  font-size: 13px;
   box-shadow: none !important;
   transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
@@ -491,7 +492,7 @@ const depositDateModel = computed<Date | null>({
 
 :deep(.f-input::placeholder) {
   color: #9CA3AF;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 /* ── Select Component ── */
@@ -522,7 +523,7 @@ const depositDateModel = computed<Date | null>({
   display: flex;
   align-items: center;
   color: #111827;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 :deep(.f-select .p-select-dropdown) {
@@ -532,7 +533,7 @@ const depositDateModel = computed<Date | null>({
 
 .f-placeholder {
   color: #9CA3AF;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 /* ── InputNumber Component ── */
@@ -549,7 +550,7 @@ const depositDateModel = computed<Date | null>({
   border-radius: 5px !important;
   background: #FFFFFF !important;
   color: #111827;
-  font-size: 12.5px;
+  font-size: 13px;
   font-family: var(--font-mono, monospace);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -569,7 +570,7 @@ const depositDateModel = computed<Date | null>({
 
 :deep(.f-input-number .p-inputnumber-input::placeholder) {
   color: #9CA3AF;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 /* ── Footer Actions & DatePicker ── */
@@ -628,7 +629,7 @@ const depositDateModel = computed<Date | null>({
   border: none !important;
   background: transparent !important;
   color: #374151 !important;
-  font-size: 12.5px !important;
+  font-size: 13px !important;
   font-family: var(--font-mono, monospace) !important;
   font-variant-numeric: tabular-nums !important;
   cursor: pointer !important;
@@ -657,7 +658,7 @@ const depositDateModel = computed<Date | null>({
   padding: 0 14px;
   border-radius: 6px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1;
   display: inline-flex;
   align-items: center;

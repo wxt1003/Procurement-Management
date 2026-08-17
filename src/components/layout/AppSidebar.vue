@@ -424,8 +424,8 @@ onBeforeUnmount(() => {
 }
 
 .fb-brand-title {
-  font-size: 13.5px;
-  font-weight: 750;
+  font-size: 14px;
+  font-weight: 600;
   color: #111827;
   letter-spacing: -0.2px;
   white-space: nowrap;
@@ -446,9 +446,9 @@ onBeforeUnmount(() => {
 }
 
 .fb-brand-sub {
-  font-size: 11px;
+  font-size: 12px;
   color: #6B7280;
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -479,7 +479,7 @@ onBeforeUnmount(() => {
 }
 
 .fb-section-header {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   color: #9CA3AF;
   letter-spacing: 0.05em;
@@ -505,8 +505,8 @@ onBeforeUnmount(() => {
   gap: 8px;
   color: #4B5563;
   cursor: pointer;
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 400;
   font-family: inherit;
   transition: all 100ms ease;
   width: 100%;
@@ -573,7 +573,7 @@ onBeforeUnmount(() => {
 }
 
 .fb-group-caret {
-  font-size: 11px;
+  font-size: 12px;
   color: #9CA3AF;
   margin-left: auto;
   transition: transform 150ms ease;
@@ -676,7 +676,7 @@ onBeforeUnmount(() => {
 }
 
 .fb-user-role {
-  font-size: 10px;
+  font-size: 12px;
   color: #6B7280;
   white-space: nowrap;
   overflow: hidden;
@@ -757,7 +757,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 5px;
   padding: 2px 4px;
-  font-size: 10.5px;
+  font-size: 12px;
   color: #6B7280;
 }
 
@@ -772,7 +772,7 @@ onBeforeUnmount(() => {
 .status-dot.is-error { background: #EF4444; }
 
 .status-text {
-  font-weight: 500;
+  font-weight: 400;
 }
 .status-detail {
   color: #9CA3AF;

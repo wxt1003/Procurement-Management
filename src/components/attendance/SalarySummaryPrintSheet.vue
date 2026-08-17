@@ -158,7 +158,7 @@ function adjustmentText(value: number) {
   padding: 28px 30px 22px;
   color: #1f2937;
   background: #fff;
-  font-family: 'AttendancePingFang', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  font-family: var(--font-sans);
   print-color-adjust: exact;
   -webkit-print-color-adjust: exact;
 }
@@ -166,7 +166,7 @@ function adjustmentText(value: number) {
 .salary-summary-print--preview { display: block; min-height: 620px; box-shadow: 0 18px 45px rgba(15, 23, 42, .16); }
 .report-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 28px; padding-bottom: 17px; border-bottom: 2px solid #1e3a6d; }
 .report-kicker { color: #64748b; font-size: 8px; font-weight: 800; letter-spacing: .16em; }
-.report-header h1 { margin: 5px 0 4px; color: #172554; font-size: 24px; font-weight: 850; letter-spacing: .04em; }
+.report-header h1 { margin: 5px 0 4px; color: #172554; font-size: 24px; font-weight: 700; letter-spacing: .04em; }
 .report-header p { margin: 0; color: #64748b; font-size: 10px; }
 .report-confidential { display: grid; grid-template-columns: auto auto; align-items: center; gap: 2px 6px; padding: 9px 11px; border: 1px solid #fecaca; border-radius: 7px; background: #fff7f7; color: #b91c1c; }
 .report-confidential i { grid-row: 1 / 3; font-size: 19px; }
@@ -175,20 +175,20 @@ function adjustmentText(value: number) {
 .report-overview { display: grid; grid-template-columns: .8fr 1.15fr 1.35fr 1.2fr; gap: 9px; margin: 14px 0; }
 .report-overview article { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid #dbe4f0; border-radius: 6px; background: #f8fafc; }
 .report-overview span { color: #64748b; font-size: 8px; font-weight: 700; }
-.report-overview strong { color: #1e293b; font-size: 13px; font-weight: 850; font-variant-numeric: tabular-nums; }
+.report-overview strong { color: #1e293b; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .report-overview small { color: #94a3b8; font-size: 7px; }
 .report-overview .overview-adjustment { border-color: #fde68a; background: #fffbeb; }
 .report-overview .overview-adjustment strong { color: #a16207; font-size: 11px; }
 .report-overview .overview-payable { border-color: #bfdbfe; background: #eff6ff; }
 .report-overview .overview-payable strong { color: #1d4ed8; }
 .salary-report-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8px; }
-.salary-report-table th { padding: 7px 4px; border: 1px solid #244675; background: #254b7d; color: #fff; font-size: 7.5px; font-weight: 750; text-align: center; white-space: nowrap; }
+.salary-report-table th { padding: 7px 4px; border: 1px solid #244675; background: #254b7d; color: #fff; font-size: 7.5px; font-weight: 600; text-align: center; white-space: nowrap; }
 .salary-report-table td { overflow: hidden; padding: 7px 4px; border: 1px solid #dbe3ec; color: #475569; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 .salary-report-table tbody tr:nth-child(even) td { background: #f8fafc; }
 .salary-report-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
 .salary-report-table thead { display: table-header-group; }
 .salary-report-table tfoot { display: table-footer-group; }
-.salary-report-table tfoot td { padding: 8px 4px; background: #eef3f8; color: #1e3a5f; font-weight: 850; }
+.salary-report-table tfoot td { padding: 8px 4px; background: #eef3f8; color: #1e3a5f; font-weight: 700; }
 .salary-report-table .col-index { width: 34px; }
 .salary-report-table .col-name { width: 72px; }
 .salary-report-table .col-payable { width: 88px; }

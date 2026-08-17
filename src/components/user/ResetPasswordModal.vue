@@ -134,7 +134,7 @@ function onUpdateVisible(v: boolean) {
   padding: 12px 14px;
 }
 .sf-grid { display: grid; grid-template-columns: 80px 1fr; gap: 10px; align-items: center; }
-.sf-label { font-size: 12.5px; color: #475569; text-align: right; white-space: nowrap; }
+.sf-label { font-size: 13px; color: #475569; text-align: right; white-space: nowrap; }
 .sf-req { color: #d93025; }
 .sf-full { width: 100%; }
 
@@ -142,10 +142,10 @@ function onUpdateVisible(v: boolean) {
   height: 32px;
   padding: 0 10px;
   border-radius: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
-.sf-err-msg { display: block; margin-top: 2px; color: #d93025; font-size: 11px; }
+.sf-err-msg { display: block; margin-top: 2px; color: #d93025; font-size: 12px; }
 .entity-footer { display: flex; justify-content: flex-end; gap: 8px; width: 100%; }
 
 .sf-foot-btn {

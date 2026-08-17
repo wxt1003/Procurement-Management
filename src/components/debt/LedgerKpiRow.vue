@@ -69,17 +69,17 @@ function moneyText(value: number) {
   background: #fff;
   box-shadow: var(--shadow-card);
   transition: all .2s ease;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   font-family: inherit;
   text-align: left;
 }
 .kpi-item:hover { transform: translateY(-1px); box-shadow: var(--shadow-modal, 0 8px 18px rgba(32, 21, 21, .08)); }
-.kpi-item i { align-self: flex-end; margin-top: -28px; color: var(--color-ink-faint, #b8b4a8); font-size: 24px; opacity: .6; }
+.kpi-item i { align-self: flex-end; margin-top: -28px; color: var(--color-ink-faint, #64748B); font-size: 24px; opacity: .6; }
 .kpi-lbl {
   min-width: 0;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-family: inherit;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: .05em;
   text-transform: uppercase;
@@ -93,16 +93,16 @@ function moneyText(value: number) {
   font-family: var(--font-mono);
   font-size: 28px;
   line-height: 1.15;
-  font-weight: 750;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .kpi-sub {
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

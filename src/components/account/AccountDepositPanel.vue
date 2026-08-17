@@ -89,27 +89,33 @@ function handleDepositSearchChange() {
           </div>
         </template>
 
-        <Column header="日期" style="width:140px">
+        <Column header="日期" style="width:120px">
           <template #body="{ data }">
             <span class="deposit-date">{{ data.date }}</span>
           </template>
         </Column>
         <Column header="订单号" style="min-width:130px">
           <template #body="{ data }">
-            <strong class="deposit-order-no">{{ data.orderNo }}</strong>
+            <span class="deposit-order-no">{{ data.orderNo }}</span>
           </template>
         </Column>
-        <Column header="支付方式" style="width:130px">
+        <Column header="支付方式" style="width:120px">
           <template #body="{ data }">
             <PaymentMethodPill :method="data.paymentMethod" />
           </template>
         </Column>
-        <Column header="定金" style="width:140px">
+        <Column style="width:130px" body-style="text-align:right">
+          <template #header>
+            <span class="col-header-right">定金金额</span>
+          </template>
           <template #body="{ data }">
-            <strong class="deposit-amount">￥{{ formatMoney(data.depositAmount) }}</strong>
+            <span class="deposit-amount">￥{{ formatMoney(data.depositAmount) }}</span>
           </template>
         </Column>
-        <Column header="状态" style="width:150px">
+        <Column style="width:130px" body-style="text-align:center">
+          <template #header>
+            <span class="col-header-center">状态</span>
+          </template>
           <template #body="{ data }">
             <div
               class="deposit-status-cell"
@@ -135,46 +141,53 @@ function handleDepositSearchChange() {
             </div>
           </template>
         </Column>
-        <Column header="联系人" style="width:130px">
+        <Column header="联系人" style="width:120px">
           <template #body="{ data }">
-            <span class="deposit-text-cell">{{ data.contact || '未填写' }}</span>
+            <span class="deposit-text-cell">{{ data.contact || '—' }}</span>
           </template>
         </Column>
-        <Column header="电话" style="width:150px">
+        <Column header="电话" style="width:130px">
           <template #body="{ data }">
-            <span class="deposit-phone">{{ data.contactPhone || '未填写' }}</span>
+            <span class="deposit-phone">{{ data.contactPhone || '—' }}</span>
           </template>
         </Column>
-        <Column header="地址" style="min-width:220px">
+        <Column header="地址" style="min-width:200px">
           <template #body="{ data }">
-            <span class="deposit-text-cell">{{ data.address || '未填写' }}</span>
+            <span class="deposit-text-cell">{{ data.address || '—' }}</span>
           </template>
         </Column>
-        <Column header="备注" style="min-width:180px">
+        <Column header="备注" style="min-width:160px">
           <template #body="{ data }">
-            <span class="deposit-remark">{{ data.remark || '' }}</span>
+            <span class="deposit-remark">{{ data.remark || '—' }}</span>
           </template>
         </Column>
-        <Column header="操作" style="width:130px" body-style="text-align:center">
+        <Column style="width:90px" body-style="text-align:center">
+          <template #header>
+            <span class="col-header-center">操作</span>
+          </template>
           <template #body="{ data }">
-            <button
-              type="button"
-              class="deposit-row-action"
-              aria-label="编辑定金"
-              :disabled="!canEditDepositRecord(data)"
-              @click="editDepositRecord(data)"
-            >
-              <i class="ti ti-pencil"></i>
-            </button>
-            <button
-              type="button"
-              class="delete-row-btn ledger-delete-row-btn deposit-row-delete"
-              aria-label="删除定金"
-              :disabled="!canEditDepositRecord(data)"
-              @click="removeDepositRecord(data)"
-            >
-              <i class="ti ti-trash"></i>
-            </button>
+            <div style="display:flex; gap:4px; justify-content:center; align-items:center;">
+              <button
+                type="button"
+                class="deposit-row-action"
+                aria-label="编辑定金"
+                :disabled="!canEditDepositRecord(data)"
+                title="编辑定金"
+                @click="editDepositRecord(data)"
+              >
+                <i class="ti ti-pencil"></i>
+              </button>
+              <button
+                type="button"
+                class="delete-row-btn ledger-delete-row-btn deposit-row-delete"
+                aria-label="删除定金"
+                :disabled="!canEditDepositRecord(data)"
+                title="删除定金"
+                @click="removeDepositRecord(data)"
+              >
+                <i class="ti ti-trash"></i>
+              </button>
+            </div>
           </template>
         </Column>
       </DataTable>

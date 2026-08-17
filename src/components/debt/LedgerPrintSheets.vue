@@ -195,7 +195,7 @@ function txSubject(tx: DebtTransaction) {
     width: 100%;
     color: #111827;
     background: #fff;
-    font-family: var(--font-sans), 'Microsoft YaHei', Arial, sans-serif;
+    font-family: var(--font-sans);
   }
 
   .print-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18mm; padding-bottom: 8mm; border-bottom: 2px solid #111827; }

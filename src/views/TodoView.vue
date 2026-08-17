@@ -468,8 +468,8 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--color-body-mid, #939084);
-  font-size: 11px;
+  color: var(--color-body-mid, #525252);
+  font-size: 12px;
   font-weight: 700;
 }
 .page-eyebrow i {
@@ -481,14 +481,14 @@ onMounted(() => {
   margin-top: 2px;
   color: var(--color-ink, #201515);
   font-size: 20px;
-  font-weight: 750;
+  font-weight: 600;
   letter-spacing: 0;
 }
 .todo-title-block p {
   margin: 3px 0 0;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
 }
 .todo-workspace-header :deep(.p-button) {
   height: 34px;
@@ -532,9 +532,9 @@ onMounted(() => {
 }
 .summary-item span {
   display: block;
-  color: var(--color-body-mid, #939084);
-  font-size: 10px;
-  font-weight: 650;
+  color: var(--color-body-mid, #525252);
+  font-size: 12px;
+  font-weight: 600;
   line-height: 1.1;
 }
 .summary-item strong {
@@ -580,7 +580,7 @@ onMounted(() => {
 }
 .todo-toolbar :deep(.p-inputtext),
 .todo-toolbar :deep(.p-select-label) {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 .filter-select,
@@ -607,14 +607,14 @@ onMounted(() => {
   margin: 0;
   color: var(--color-ink, #201515);
   font-size: 14px;
-  font-weight: 750;
+  font-weight: 600;
 }
 .board-heading p,
 .board-heading > span {
   margin: 3px 0 0;
-  color: var(--color-body-mid, #939084);
-  font-size: 11px;
-  font-weight: 500;
+  color: var(--color-body-mid, #525252);
+  font-size: 12px;
+  font-weight: 400;
 }
 .board-heading > span {
   display: inline-flex;
@@ -659,7 +659,7 @@ onMounted(() => {
   gap: 7px;
   color: var(--color-ink, #201515);
   font-size: 12px;
-  font-weight: 750;
+  font-weight: 600;
 }
 .column-header i {
   display: inline-flex;
@@ -669,7 +669,7 @@ onMounted(() => {
   height: 24px;
   border-radius: 6px;
   background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   font-size: 14px;
 }
 .column-header b {
@@ -681,11 +681,11 @@ onMounted(() => {
   color: var(--color-ink, #201515);
   line-height: 18px;
   text-align: center;
-  font-size: 10px;
+  font-size: 12px;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
-.is-todo .column-header i { background: var(--color-canvas-soft, #f4efe9); color: var(--color-body, #605d52); }
+.is-todo .column-header i { background: var(--color-canvas-soft, #f4efe9); color: var(--color-body, #383838); }
 .is-progress .column-header i { background: var(--color-primary-soft, #fff3ec); color: var(--color-primary, #ff4f00); }
 .is-done .column-header i { background: var(--status-success-bg); color: var(--status-success-solid); }
 .is-progress .column-header b { background: var(--color-primary-soft, #fff3ec); color: var(--color-primary, #ff4f00); }
@@ -697,7 +697,7 @@ onMounted(() => {
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   cursor: pointer;
   transition: all .15s ease;
 }
@@ -731,7 +731,7 @@ onMounted(() => {
   border: 2px solid var(--color-canvas, #f8f6f0);
 }
 .task-list::-webkit-scrollbar-thumb:hover {
-  background: var(--color-body-mid, #939084);
+  background: var(--color-body-mid, #525252);
 }
 .task-card {
   position: relative;
@@ -781,7 +781,7 @@ onMounted(() => {
   height: 20px;
   padding: 0 7px;
   border-radius: var(--radius-pill, 9999px);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   border: 1px solid transparent;
 }
@@ -808,15 +808,15 @@ onMounted(() => {
   font-weight: 700;
 }
 .task-card.done h3 {
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   text-decoration: line-through;
 }
 .task-card p {
   display: -webkit-box;
   margin: 6px 0 0;
   overflow: hidden;
-  color: var(--color-body, #605d52);
-  font-size: 11px;
+  color: var(--color-body, #383838);
+  font-size: 12px;
   line-height: 1.4;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -827,8 +827,8 @@ onMounted(() => {
   justify-content: space-between;
   gap: 10px;
   margin-top: 10px;
-  color: var(--color-body-mid, #939084);
-  font-size: 10px;
+  color: var(--color-body-mid, #525252);
+  font-size: 12px;
 }
 .task-meta span {
   display: inline-flex;
@@ -849,10 +849,10 @@ onMounted(() => {
   border: 1px dashed var(--color-mute, #d8d3c5);
   border-radius: 6px;
   background: rgba(255,255,255,.72);
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   cursor: pointer;
-  font-size: 11px;
-  font-weight: 650;
+  font-size: 12px;
+  font-weight: 600;
   transition: all .15s ease;
 }
 .empty-column:hover {
@@ -917,11 +917,11 @@ onMounted(() => {
   margin: 0;
   color: var(--color-ink, #201515);
   font-size: 18px;
-  font-weight: 750;
+  font-weight: 600;
 }
 .todo-dialog-header p {
   margin: 4px 0 0;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 12px;
   font-weight: 600;
 }
@@ -945,7 +945,7 @@ onMounted(() => {
   background: #fff;
 }
 .task-field > span {
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   font-size: 12px;
   font-weight: 700;
 }
@@ -984,7 +984,7 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 12px;
   font-weight: 600;
 }
@@ -1000,10 +1000,10 @@ onMounted(() => {
 :deep(.todo-dialog-footer .task-cancel-btn:not(:disabled)) {
   border-color: var(--color-mute, #d8d3c5);
   background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
 }
 :deep(.todo-dialog-footer .task-cancel-btn:not(:disabled):hover) {
-  border-color: var(--color-body-mid, #939084);
+  border-color: var(--color-body-mid, #525252);
   background: #eae5d9;
   color: var(--color-ink, #201515);
 }

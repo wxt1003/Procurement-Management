@@ -239,13 +239,13 @@ onMounted(() => fetchUsers())
 .title-group h2 {
   margin: 0 0 4px;
   font-size: 20px;
-  font-weight: 750;
+  font-weight: 600;
   color: var(--color-ink, #201515);
 }
 
 .subtitle {
   font-size: 12px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
 }
 
 .content-card {
@@ -259,7 +259,7 @@ onMounted(() => fetchUsers())
 .loading-state, .empty-state {
   padding: 40px;
   text-align: center;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 13px;
 }
 
@@ -277,8 +277,8 @@ onMounted(() => fetchUsers())
 
 .user-table th {
   background-color: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body-mid, #939084);
-  font-weight: 650;
+  color: var(--color-body-mid, #525252);
+  font-weight: 600;
   font-size: 12px;
   border-bottom: 1px solid var(--color-mute, #d8d3c5);
 }
@@ -320,9 +320,9 @@ onMounted(() => fetchUsers())
   display: inline-block;
   padding: 2px 8px;
   border-radius: var(--radius-pill, 9999px);
-  font-size: 11px;
+  font-size: 12px;
   background-color: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-weight: 600;
 }
 
@@ -335,14 +335,14 @@ onMounted(() => fetchUsers())
   display: inline-block;
   padding: 2px 8px;
   border-radius: var(--radius-pill, 9999px);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
 .status-tag.active { background-color: var(--status-success-bg); color: var(--status-success-text); }
 .status-tag.disabled { background-color: var(--status-danger-bg); color: var(--status-danger-text); }
 
-.time-col { color: var(--color-body-mid, #939084); font-size: 12px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.time-col { color: var(--color-body-mid, #525252); font-size: 12px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
 .actions-col { text-align: right; white-space: nowrap; }
 

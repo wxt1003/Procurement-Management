@@ -41,8 +41,8 @@ const displayLabel = computed(() => {
   gap: 5px;
   padding: 2px 8px;
   border-radius: var(--radius-full, 9999px);
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 400;
   line-height: 16px;
   white-space: nowrap;
   user-select: none;

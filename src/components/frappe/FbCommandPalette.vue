@@ -226,7 +226,7 @@ onBeforeUnmount(() => {
 }
 
 .fb-kbd {
-  font-size: 10px;
+  font-size: 12px;
   font-family: var(--font-base);
   background-color: var(--surface-subtle, #FBFBFB);
   border: 1px solid var(--border-strong, #E2E2E2);
@@ -273,7 +273,7 @@ onBeforeUnmount(() => {
 }
 
 .fb-palette-badge {
-  font-size: 10px;
+  font-size: 12px;
   font-family: var(--font-base);
   padding: 1px 6px;
   border-radius: var(--radius-sm, 4px);

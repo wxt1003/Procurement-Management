@@ -248,7 +248,7 @@ const currentDateDisplay = computed(() => {
   align-items: center;
   gap: 4px;
   color: #6B7280;
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
 }
 .domain-icon {
@@ -257,7 +257,7 @@ const currentDateDisplay = computed(() => {
 }
 
 .breadcrumb-arrow {
-  font-size: 11px;
+  font-size: 12px;
   color: #CBD5E1;
   flex-shrink: 0;
 }
@@ -267,7 +267,7 @@ const currentDateDisplay = computed(() => {
   align-items: center;
   gap: 4px;
   color: #4B5563;
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
 }
 .module-icon {
@@ -330,7 +330,7 @@ const currentDateDisplay = computed(() => {
 
 .search-text {
   flex: 1;
-  font-size: 11.5px;
+  font-size: 12px;
   color: #9CA3AF;
   text-align: left;
   white-space: nowrap;
@@ -343,7 +343,7 @@ const currentDateDisplay = computed(() => {
 
 .fb-kbd {
   font-family: var(--font-mono, monospace);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   padding: 1px 5px;
   background: #F3F4F6;
@@ -370,8 +370,8 @@ const currentDateDisplay = computed(() => {
   background: #FFFFFF;
   border: 1px solid #E5E7EB;
   color: #4B5563;
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 400;
   white-space: nowrap;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
@@ -386,8 +386,8 @@ const currentDateDisplay = computed(() => {
   gap: 5px;
   padding: 3px 8px;
   border-radius: 4px;
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 400;
   white-space: nowrap;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }

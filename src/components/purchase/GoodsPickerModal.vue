@@ -180,7 +180,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
             <div class="picker-opt-title">
               <span class="tnum" style="font-weight: 600; color: #111827">{{ item.code }}</span>
               <span style="color: #D1D5DB">·</span>
-              <span style="font-weight: 500">{{ item.spec }}</span>
+              <span style="font-weight: 400">{{ item.spec }}</span>
             </div>
             <div class="picker-opt-meta">
               <span><i class="ti ti-building-store"></i> {{ item.supplierName || '未指定供货商' }}</span>
@@ -271,7 +271,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
 
 .picker-filter-label {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   color: #374151;
 }
 

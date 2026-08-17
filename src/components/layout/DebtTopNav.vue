@@ -51,7 +51,7 @@ const links = [
   border-bottom: 1px solid var(--color-mute, #d8d3c5);
   background: rgba(255, 255, 255, .98);
   flex-shrink: 0;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
 }
 .debt-nav-brand { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
 .debt-brand-icon { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--color-primary, #ff4f00); color: #fff; box-shadow: 0 2px 8px rgba(255, 79, 0, .25); }
@@ -71,9 +71,9 @@ const links = [
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   transition: color .16s ease, background .16s ease;
@@ -84,7 +84,7 @@ const links = [
 .debt-nav-links button.active::after { background: var(--color-primary, #ff4f00); }
 .debt-nav-links i { font-size: 15px; }
 .debt-nav-actions { margin-left: auto; display: flex; align-items: center; gap: 5px; }
-.nav-icon-btn { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--color-body-mid, #939084); font-family: inherit; font-size: 16px; cursor: pointer; transition: all .15s ease; }
+.nav-icon-btn { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--color-body-mid, #525252); font-family: inherit; font-size: 16px; cursor: pointer; transition: all .15s ease; }
 .nav-icon-btn:hover { color: var(--color-primary, #ff4f00); background: var(--color-primary-soft, #fff3ec); }
 .nav-divider { width: 1px; height: 24px; margin: 0 4px; background: var(--color-mute, #d8d3c5); }
 

@@ -224,7 +224,7 @@ async function handleLogin() {
   width: 100vw;
   height: 100vh;
   background-color: #0b0f19;
-  font-family: 'PingFangSC-Medium', var(--font-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   overflow: hidden;
 }
 
@@ -308,14 +308,14 @@ async function handleLogin() {
 }
 
 .brand-name {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   color: #e2e8f0;
   letter-spacing: 0.03em;
 }
 
 .hero-title {
-  font-family: 'PingFangSC-Semibold', var(--font-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-size: 42px;
   font-weight: 800;
   line-height: 1.25;
@@ -375,7 +375,7 @@ async function handleLogin() {
 
 .feature-info h4 {
   margin: 0 0 4px;
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 700;
   color: #f1f5f9;
 }
@@ -391,9 +391,9 @@ async function handleLogin() {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: #64748b;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .hero-footer .dot {
@@ -420,7 +420,7 @@ async function handleLogin() {
 }
 
 .form-header h2 {
-  font-family: 'PingFangSC-Semibold', var(--font-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   margin: 0 0 8px;
   font-size: 28px;
   font-weight: 800;
@@ -466,8 +466,8 @@ async function handleLogin() {
 }
 
 .input-group label {
-  font-size: 13.5px;
-  font-weight: 650;
+  font-size: 14px;
+  font-weight: 600;
   color: #334155;
 }
 
@@ -545,7 +545,7 @@ async function handleLogin() {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  font-size: 13.5px;
+  font-size: 14px;
   color: #475569;
   user-select: none;
 }
@@ -567,7 +567,7 @@ async function handleLogin() {
   border: 1px solid #fecaca;
   border-radius: 10px;
   color: #991b1b;
-  font-size: 13.5px;
+  font-size: 14px;
   animation: shake 0.3s ease-in-out;
 }
 
@@ -585,7 +585,7 @@ async function handleLogin() {
   color: #ffffff;
   border: none;
   border-radius: 10px;
-  font-family: 'PingFangSC-Semibold', var(--font-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-size: 16px;
   font-weight: 700;
   cursor: pointer;
@@ -637,7 +637,7 @@ async function handleLogin() {
 
 .form-footer p {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: #94a3b8;
   line-height: 1.5;
 }

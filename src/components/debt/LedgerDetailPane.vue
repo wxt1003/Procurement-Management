@@ -51,12 +51,12 @@ const { inlineLedger } = useLedgerWorkspace()
   align-items: center;
   justify-content: center;
   gap: 12px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-family: inherit;
   font-size: 14px;
   background: transparent;
 }
-.inline-placeholder i { font-size: 40px; color: var(--color-ink-faint, #b8b4a8); }
+.inline-placeholder i { font-size: 40px; color: var(--color-ink-faint, #64748B); }
 
 @media (max-width: 1180px) {
   .inline-pane { min-height: 620px; }

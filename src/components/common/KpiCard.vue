@@ -27,7 +27,7 @@ const props = withDefaults(defineProps<{
 
 <style scoped>
 .pm-kpi-card {
-  --kpi-accent: var(--color-body-mid, #939084);
+  --kpi-accent: var(--color-body-mid, #525252);
   min-width: 0;
   min-height: 112px;
   display: grid;
@@ -44,15 +44,15 @@ const props = withDefaults(defineProps<{
 }
 .pm-kpi-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-card-hover, 0 4px 12px rgba(32, 21, 21, .08)); }
 .pm-kpi-label { display: contents; }
-.pm-kpi-label span { grid-area: label; min-width: 0; color: var(--color-body-mid, #939084); font-size: 11px; font-weight: 700; letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pm-kpi-label small { margin-left: 5px; color: var(--color-ink-faint, #b8b4a8); font-size: 10.5px; font-weight: 500; }
+.pm-kpi-label span { grid-area: label; min-width: 0; color: var(--color-body-mid, #525252); font-size: 12px; font-weight: 700; letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pm-kpi-label small { margin-left: 5px; color: var(--color-ink-faint, #64748B); font-size: 12px; font-weight: 400; }
 .pm-kpi-label i { grid-area: icon; align-self: start; color: var(--kpi-accent); font-size: 24px; opacity: .65; }
 .pm-kpi-card strong { grid-area: value; min-width: 0; overflow: hidden; color: var(--kpi-accent); font-family: var(--font-mono); font-size: 20px; font-weight: 800; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pm-kpi-card p { grid-area: sub; margin: 0; overflow: hidden; color: var(--color-body-mid, #939084); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.pm-kpi-card p { grid-area: sub; margin: 0; overflow: hidden; color: var(--color-body-mid, #525252); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .tone-primary { --kpi-accent: var(--color-primary, #ff4f00); }
 .tone-info { --kpi-accent: var(--status-info-solid, #2563eb); }
 .tone-warning { --kpi-accent: var(--status-warning-solid, #d97706); }
 .tone-success { --kpi-accent: var(--status-success-solid, #16a34a); }
 .tone-danger { --kpi-accent: var(--status-danger-solid, #dc2626); }
-.tone-neutral { --kpi-accent: var(--color-body-mid, #939084); }
+.tone-neutral { --kpi-accent: var(--color-body-mid, #525252); }
 </style>

@@ -318,7 +318,7 @@ async function handleLogout() {
   justify-content: center;
   padding: 24px;
   overflow: hidden;
-  font-family: 'PingFangSC-Medium', var(--font-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
 }
 
 .cyber-canvas {
@@ -425,10 +425,10 @@ async function handleLogout() {
 }
 
 .display-name {
-  font-family: 'PingFangSC-Semibold', var(--font-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   margin: 0;
   font-size: 22px;
-  font-weight: 750;
+  font-weight: 600;
   color: #ffffff;
   letter-spacing: -0.01em;
 }
@@ -444,7 +444,7 @@ async function handleLogout() {
 
 .user-tag {
   color: #cbd5e1;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .meta-divider {
@@ -563,7 +563,7 @@ async function handleLogout() {
   border: none;
   color: #94a3b8;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
   cursor: pointer;
   display: flex;
   align-items: center;

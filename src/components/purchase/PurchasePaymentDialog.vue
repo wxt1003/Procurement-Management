@@ -306,7 +306,7 @@ function getMethodIcon(methodName: string) {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: #6B7280;
   min-width: 0;
   flex: 1;
@@ -355,7 +355,7 @@ function getMethodIcon(methodName: string) {
 }
 
 .amount-card-title {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: #111827;
 }
@@ -372,7 +372,7 @@ function getMethodIcon(methodName: string) {
 }
 
 .amount-due-val {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: #111827;
 }
@@ -381,8 +381,8 @@ function getMethodIcon(methodName: string) {
   border: 1px solid #D1D5DB;
   background: #F9FAFB;
   color: #374151;
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 400;
   padding: 1px 6px;
   border-radius: 4px;
   cursor: pointer;
@@ -450,7 +450,7 @@ function getMethodIcon(methodName: string) {
 .amount-card-hint {
   display: flex;
   align-items: center;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .amount-tip-text {
@@ -465,7 +465,7 @@ function getMethodIcon(methodName: string) {
   align-items: center;
   gap: 4px;
   color: #15803D;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .amount-warning-text {
@@ -473,7 +473,7 @@ function getMethodIcon(methodName: string) {
   align-items: center;
   gap: 4px;
   color: #B45309;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 /* ── 3. Payment Method Section ── */
@@ -487,7 +487,7 @@ function getMethodIcon(methodName: string) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .payment-method-title {
@@ -496,7 +496,7 @@ function getMethodIcon(methodName: string) {
 }
 
 .payment-method-chosen {
-  font-size: 11.5px;
+  font-size: 12px;
   color: #6B7280;
 }
 .payment-method-chosen strong {
@@ -521,7 +521,7 @@ function getMethodIcon(methodName: string) {
   gap: 6px;
   cursor: pointer;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   color: #374151;
   transition: all 120ms ease;
   user-select: none;

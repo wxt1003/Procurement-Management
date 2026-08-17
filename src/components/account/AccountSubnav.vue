@@ -55,7 +55,7 @@ function select(value: AccountSubView) {
   background: transparent;
   border-radius: 4px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   color: #6B7280;
   cursor: pointer;
   display: inline-flex;

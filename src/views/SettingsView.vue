@@ -679,9 +679,9 @@ onMounted(() => {
   background: transparent;
   border-bottom: 2px solid transparent;
   font-family: var(--font-sans);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   cursor: pointer;
   transition: all 0.18s ease;
   margin-bottom: -1px;
@@ -689,7 +689,7 @@ onMounted(() => {
 
 .tab-btn i {
   font-size: 16px;
-  color: var(--color-ink-faint, #b8b4a8);
+  color: var(--color-ink-faint, #64748B);
   transition: color 0.18s ease;
 }
 
@@ -698,7 +698,7 @@ onMounted(() => {
 }
 
 .tab-btn:hover i {
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
 }
 
 .tab-btn.active {
@@ -792,13 +792,13 @@ onMounted(() => {
 }
 .section-title {
   font-size: 15px;
-  font-weight: 750;
+  font-weight: 600;
   color: var(--color-ink, #201515);
   margin: 0;
 }
 .section-desc {
   font-size: 12px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   margin: 0;
 }
 
@@ -844,7 +844,7 @@ onMounted(() => {
   border: none;
   border-radius: var(--radius-sm, 4px);
   background: transparent;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -884,7 +884,7 @@ onMounted(() => {
   width: 100%;
   margin-top: 4px;
   color: var(--status-danger-solid, #dc2626);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .danger-panel {
@@ -942,7 +942,7 @@ onMounted(() => {
 .dialog-desc {
   margin: 0;
   font-size: 13px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   line-height: 1.6;
 }
 .settings-body {
@@ -968,7 +968,7 @@ onMounted(() => {
 .field-label {
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
 }
 .full {
   width: 100%;
@@ -1016,7 +1016,7 @@ onMounted(() => {
   border: 1px solid var(--color-mute, #d8d3c5);
   border-radius: var(--radius-md, 8px);
   background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 13px;
 }
 .remote-panel {
@@ -1039,7 +1039,7 @@ onMounted(() => {
 .remote-status-label {
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   flex-shrink: 0;
 }
 .remote-status-value {
@@ -1052,7 +1052,7 @@ onMounted(() => {
 .remote-status-hint {
   margin-top: 6px;
   font-size: 12px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   word-break: break-all;
 }
 .remote-toggle-row {
@@ -1072,7 +1072,7 @@ onMounted(() => {
 .remote-toggle-label small {
   font-weight: 400;
   font-size: 12px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
 }
 .remote-form {
   display: flex;
@@ -1089,7 +1089,7 @@ onMounted(() => {
 }
 .remote-preview {
   font-size: 12px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
 }
 .remote-preview code {
   padding: 2px 6px;
@@ -1175,7 +1175,7 @@ onMounted(() => {
 .restart-target-label {
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   flex-shrink: 0;
 }
 .restart-target code {

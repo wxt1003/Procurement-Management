@@ -102,11 +102,11 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   margin: 0;
   color: var(--color-ink, #201515);
   font-size: 21px;
-  font-weight: 750;
+  font-weight: 600;
 }
 .page-heading p {
   margin: 6px 0 0;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 12px;
 }
 .page-actions {
@@ -135,7 +135,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   z-index: 1;
   top: 9px;
   left: 10px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
 }
 .search-wrap :deep(.p-inputtext) {
   width: 100%;
@@ -151,14 +151,14 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 }
 .filter-select :deep(.p-select-label),
 .filter-select :deep(.p-select-dropdown) {
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
 }
 .toolbar-spacer {
   flex: 1;
 }
 .toolbar-note {
-  color: var(--color-body-mid, #939084);
-  font-size: 11px;
+  color: var(--color-body-mid, #525252);
+  font-size: 12px;
 }
 .list-card {
   flex: 1;
@@ -180,15 +180,15 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   padding: 12px 16px;
   border-bottom: 1px solid var(--color-mute, #d8d3c5);
   background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body-mid, #939084);
-  font-size: 11px;
+  color: var(--color-body-mid, #525252);
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: .06em;
 }
 .quote-table :deep(.p-datatable-tbody > tr > td) {
   padding: 13px 16px;
   border-bottom: 1px solid var(--color-border-subtle, #eae5d9);
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   font-size: 13px;
 }
 .quote-no {
@@ -205,8 +205,8 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 .subtext {
   display: block;
   margin-top: 2px;
-  color: var(--color-body-mid, #939084);
-  font-size: 11.5px;
+  color: var(--color-body-mid, #525252);
+  font-size: 12px;
 }
 .money {
   display: block;
@@ -221,7 +221,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   gap: 5px;
   padding: 3px 8px;
   border-radius: var(--radius-pill, 9999px);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   border: 1px solid transparent;
 }
@@ -233,7 +233,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   content: '';
 }
 .status-pill.draft {
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   background: var(--color-canvas-soft, #f4efe9);
   border-color: var(--color-mute, #d8d3c5);
 }
@@ -276,7 +276,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   border-radius: var(--radius-md, 6px);
   background: var(--color-primary-soft, #fff3ec);
   color: var(--color-primary, #ff4f00);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 .actions .action-edit :deep(.p-button-label) {
@@ -297,7 +297,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-md, 6px);
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
 }
 .actions .action-preview:hover {
   background: var(--color-primary-soft, #fff3ec);
@@ -320,7 +320,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 }
 .status-select :deep(.p-select-dropdown) {
   width: 28px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
 }
 .status-select :deep(.p-select-option) {
   padding: 5px 7px;
@@ -336,9 +336,11 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   cursor: pointer;
   transition: all .16s ease;
 }
+/* No filter/transform: both promote the trigger to a compositing layer and
+   blur the pill text on hover. Border tint gives the same affordance. */
 .status-trigger:hover {
-  filter: brightness(.96);
-  transform: translateY(-1px);
+  border-color: var(--color-mute, #d8d3c5);
+  background: var(--color-canvas-soft, #f4efe9);
 }
 .status-trigger:focus-visible {
   outline: 2px solid var(--color-primary, #ff4f00);
@@ -355,12 +357,12 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   align-items: center;
   justify-content: center;
   gap: 8px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 12px;
 }
 .empty-state i {
   font-size: 34px;
-  color: var(--color-ink-faint, #b8b4a8);
+  color: var(--color-ink-faint, #64748B);
 }
 .empty-state strong {
   color: var(--color-ink, #201515);
@@ -368,7 +370,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 }
 .company-settings-tip {
   margin: 0 0 16px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -381,7 +383,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   display: flex;
   flex-direction: column;
   gap: 6px;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   font-size: 12px;
   font-weight: 600;
 }
@@ -401,7 +403,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 :global(.company-info-dialog .p-dialog-title) {
   color: var(--color-ink, #201515);
   font-size: 16px;
-  font-weight: 750;
+  font-weight: 600;
 }
 :global(.company-info-dialog .p-dialog-content) {
   padding: 18px 20px 20px;

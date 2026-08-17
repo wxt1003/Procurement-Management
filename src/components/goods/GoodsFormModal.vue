@@ -608,7 +608,7 @@ function onUpdateVisible(v: boolean) {
 
 .sf-label {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   color: #374151;
   text-align: right;
   white-space: nowrap;
@@ -628,14 +628,14 @@ function onUpdateVisible(v: boolean) {
   display: block;
   margin-top: 3px;
   color: #DC2626;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .brand-empty-hint {
   display: block;
   margin-top: 4px;
   color: #6B7280;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .unit-tags {
@@ -746,7 +746,7 @@ function onUpdateVisible(v: boolean) {
 }
 
 .supplier-option-tag {
-  font-size: 10.5px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 3px;
   background: #F3F4F6;
@@ -757,7 +757,7 @@ function onUpdateVisible(v: boolean) {
 .supplier-option-meta {
   display: flex;
   gap: 12px;
-  font-size: 11px;
+  font-size: 12px;
   color: #6B7280;
 }
 .supplier-option-meta span {
@@ -776,7 +776,7 @@ function onUpdateVisible(v: boolean) {
 }
 .supplier-empty i { font-size: 24px; color: #D1D5DB; }
 .supplier-empty span { font-size: 12px; }
-.supplier-empty small { font-size: 11px; color: #9CA3AF; }
+.supplier-empty small { font-size: 12px; color: #9CA3AF; }
 
 :deep(.sf-full.p-autocomplete) { width: 100%; display: flex; }
 :deep(.sf-full.p-autocomplete input) { width: 100%; }
@@ -810,7 +810,7 @@ function onUpdateVisible(v: boolean) {
   background: transparent;
   color: #6B7280;
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: all 100ms ease;

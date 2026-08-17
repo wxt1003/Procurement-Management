@@ -76,47 +76,111 @@ Customize Form 也是类似模式：必须先在 Settings 开启功能，之后�
 
 # 3. Typography
 
-## 3.1 字体体系与中英文分流规范
+## 3.1 字体体系（Windows/Electron 最佳实践）
 
-由于 `Inter` 等西文字体对中文汉字缺少原生字形支持，系统采用**分流字体栈策略**：
+系统采用 **自带 MiSans 网页字体 + JetBrains Mono 拉丁子集**，不再依赖 Windows 系统字体分流。
 
-1. **中文正文与标题**：
-   - **强制采用项目 `fonts/` 目录下的内置字体（苹方 PingFang SC 系列 WOFF2）**，保证全平台、跨设备（Windows/Mac/Linux 客户端）渲染的一致性与高清晰度。
-   - 核心字重映射：
-     - 常规正文 (400)：`../fonts/PingFangSC-Regular.woff2`
-     - 中粗/标签 (500)：`../fonts/PingFangSC-Medium.woff2`
-     - 粗体/小标题 (600/700)：`../fonts/PingFangSC-Semibold.woff2`
-     - 辅助轻量字阶 (300/200/100)：`PingFangSC-Light.woff2` / `PingFangSC-Ultralight.woff2` / `PingFangSC-Thin.woff2`
-2. **西文字符与 UI 标识**：
-   - 优先使用 `Inter` 渲染英文与基础标点符号。
-3. **数字与财务金额（遵循现有强制规范）**：
-   - 所有表格金额、单价、库存数量、单号等数值，继续严格采用**等宽数字体系**（`'JetBrains Mono', 'PingFang SC', monospace`，并开启 `font-variant-numeric: tabular-nums`），确保纵向小数点与千分位上下绝对对齐。
+### 为什么放弃 `Segoe UI` + `Microsoft YaHei` 组合
+
+旧方案 `'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei'` 有一个无法用 CSS 绕过的缺陷：**Segoe UI 不含中文字形，而微软雅黑只有 Regular (400) / Bold (700) 两档可用**（另有 Light 300，无 Medium、无 Semibold）。项目中 `font-weight: 600` 是使用最多的字重，结果是：
+
+- 拉丁字符落在 Segoe UI Semibold (600) —— 正确
+- 中文字符找不到 600，被上取整到微软雅黑 Bold (700) —— **比同行拉丁明显更粗**
+
+同一行文字里中英文粗细不一致，这是「粗细对比太明显」的根因。中间字重（500 / 550 / 650）无论怎么写都会命中同样的上取整逻辑，在这套字体栈下无解。
+
+### 现行方案
+
+1. **中西文统一使用 `MiSans`**（项目自带 woff2，4 个字重）。单一字族同时覆盖拉丁与中文，从根本上消除中英文分流导致的粗细断层。
+2. **数字与财务金额**：`JetBrains Mono` 拉丁子集打头、回退 `MiSans`，并开启 `font-variant-numeric: tabular-nums`，确保纵向小数点与千分位绝对对齐。
+3. **渲染准则（严禁玄学 CSS）**：
+   - 严禁 `-webkit-font-smoothing`、`-webkit-text-stroke`、`text-rendering: optimizeLegibility`。
+   - **严禁在文本容器及其祖先上使用 `backdrop-filter` / `filter` / `transform`** —— 详见 §3.4，这是发虚的第二个独立原因。
+   - 依靠字体栈、字号（14px）、文本颜色与行高保证清晰度。
+
+### 字体资产
+
+存放于 `src/assets/fonts/`，共约 7.1MB：
+
+| 文件 | 用途 | 体积 |
+|---|---|---:|
+| `MiSans-Regular.woff2` | 正文 400 | ~1.8MB |
+| `MiSans-Semibold.woff2` | 强调 600 | ~1.8MB |
+| `MiSans-Bold.woff2` | 标题 700 | ~1.8MB |
+| `MiSans-Heavy.woff2` | 800 / 900 | ~1.8MB |
+| `JetBrainsMono-{400,600,700}.woff2` | 数字等宽 | 各 ~21KB |
+
+三条硬性约束：
+
+1. **必须放在 `src/assets/fonts/`，`@font-face` 用相对路径**（`url('../assets/fonts/MiSans-Regular.woff2')`）。项目用 `vite-plugin-electron`，构建产物是相对 base；放在 `public/` 用根绝对路径（`/fonts/...`）在打包后的 `file://` 下会 404。
+2. **每个字重必须是单文件，严禁 `unicode-range` 分片**。打印组件（如 `QuotePrintSheet.vue`）在打印前是 `display: none`，分片方案下字形不会被触发加载，会截到未加载字体的快照。
+3. **MiSans 每个字重覆盖 14,368 字形**，CJK 统一汉字覆盖率 58%（远高于 GB2312 的 6,763 字），含 鑫 / 瑧 等生僻姓名字，供应商与客户名称不会出现豆腐块。
+
+### `@font-face` 声明与非标准 usWeightClass
+
+**MiSans 字体文件内部的 `OS/2.usWeightClass` 是非标准值**（Regular 标记为 330）。`@font-face` 的 `font-weight` 描述符会覆盖文件内部值，因此必须显式声明 —— 不要"修正"成文件里的数字：
+
+```css
+@font-face {
+  font-family: 'MiSans';
+  src: url('../assets/fonts/MiSans-Regular.woff2') format('woff2');
+  font-weight: 400;          /* 文件内部标记 330，此处覆盖为 400 */
+  font-style: normal;
+  font-display: swap;
+}
+/* Semibold → 600、Bold → 700 同理 */
+@font-face {
+  font-family: 'MiSans';
+  src: url('../assets/fonts/MiSans-Heavy.woff2') format('woff2');
+  font-weight: 800 900;      /* 范围描述符，一个文件覆盖两档 */
+  font-style: normal;
+  font-display: swap;
+}
+```
+
+实测笔画宽度（一，归一化到 1000upm），可见换字体后正文粗细不变、而 600 档回到了合理位置：
+
+| 字面 | MiSans | 微软雅黑对照 |
+|---|---:|---|
+| Regular (400) | 87 | 86 —— 几乎一致 |
+| Semibold (600) | 127 | **无此档，旧方案被顶到 145** |
+| Bold (700) | 150 | 145 |
+| Heavy (800/900) | 164 | 无 |
 
 ### 推荐全局字体栈定义
 
+单一来源在 `src/styles/app-typography.css`，`variables.css` 不得重复定义：
+
 ```css
 /* 通用文本字体栈 */
---font-base: 'Inter', 'PingFang SC', 'PingFangSC-Medium', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+--font-base: 'MiSans', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+--font-sans: var(--font-base);
+--font-primary: var(--font-base);
 
 /* 财务数字与编码等宽字体栈 */
---font-mono: 'JetBrains Mono', 'PingFang SC', 'PingFangSC-Medium', monospace;
+--font-mono: 'JetBrains Mono', 'MiSans', Consolas, ui-monospace, Menlo, Monaco, monospace;
 ```
+
+注意通用字族（`sans-serif` / `monospace`）**必须放在最后**。它永远匹配成功，写在它后面的任何字族都是不可达的死代码。
 
 ---
 
 ## 3.2 字号体系
 
-当前源码定义：
+| Token | Size | 用途 |
+|---|---:|---|
+| xs | 11px | 极少数特殊角标 / 打印小字 |
+| sm | 12px | 辅助信息、快捷键提示、状态徽章、时间戳 |
+| base | 14px | **全局正文基准、表格单元格内容、表单输入框、按钮** |
+| md | 15px | 中等强调、小卡片数值 |
+| lg | 16px | 模块标题、二级表头、弹窗标题 |
+| xl | 18px | 页面级标题、KPI 核心数值 |
+| 2xl | 24px | 大卡片主统计数据 |
 
-| Token | Size |
-|---|---:|
-| xs | 11px |
-| sm | 12px |
-| base | 13px |
-| lg | 14px |
-| xl | 18px |
-| 2xl | 20px |
-| 3xl | 24px |
+### 使用建议
+
+- **正文与表格基准字号为 14px**。在桌面应用中保证长时间阅读不疲劳、不发虚。
+- **极少数辅助信息使用 12px**。严禁在主界面中堆砌 10px / 11px 的微型文字。
 | 4xl | 28px |
 
 
@@ -136,6 +200,74 @@ Frappe Books 的典型正文基准并不是常见 Web 产品的 16px，而是：
 - 页面标题：18–24px
 
 这也是它看起来比较“桌面生产力工具”的重要原因。
+
+---
+
+## 3.3 字重阶梯（仅 4 档，严禁中间值）
+
+项目只提供 4 个真实字面。**任何未列出的字重都是非法的**：
+
+| font-weight | 字面 | 用途 |
+|---:|---|---|
+| 400 | MiSans Regular | 正文、表格单元格、表单输入框、描述文字 |
+| 600 | MiSans Semibold | 表头、表单 Label、按钮、模块标题、弹窗标题 |
+| 700 | MiSans Bold | 页面标题、KPI 核心数值、合计行 |
+| 800 / 900 | MiSans Heavy | 极少数最高强调 |
+
+**严禁使用 500 / 550 / 650 / 750 / 850。** CSS 字重匹配是向上取整到最近的可用字面，写 `500` 实际渲染成 600、写 `850` 渲染成 900 —— 既拿不到想要的效果，又让代码里的数字与实际渲染脱节，无法推理。这不是"伪粗体毛边"的问题（现代 Chromium 不做合成加粗），而是**写了一个值、得到另一个值**的问题。
+
+历史遗留的 500 / 550 / 750 / 850 已在改造中统一并入上表，新代码不得引入。
+
+### Canvas 导出的额外约束
+
+Canvas 2D 的 `context.font` **完全绕过 CSS**，字重字号只能写字面量。两条规则：
+
+1. Canvas 里用到的每一个字重，**必须同时被至少一条实际生效的 CSS 规则请求**。否则该字面永远不会被下载，`await document.fonts.ready` 也保证不了它已就绪 —— 该 API 只等待"已被请求"的字体。
+2. 因此 Canvas 中同样禁止 `500`，写 `400`。
+
+### 导出文件的例外
+
+导出为 `.xls` / `.html` 的 Blob 下载内容（如考勤记录导出），**必须使用系统字体栈，不得写 MiSans**。这类文件在 Excel 或其他机器上打开，项目自带的 `@font-face` 无法送达。此处正确写法是把通用字族放在最后：
+
+```
+font-family: 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', Tahoma, Geneva, Verdana, sans-serif;
+```
+
+---
+
+## 3.4 合成层与文字抗锯齿（发虚的第二个原因）
+
+字体栈只解决了粗细问题。**发虚是独立的第二个原因，来自合成层提升。**
+
+Chromium 在 Windows 上默认对文字使用次像素抗锯齿（ClearType 风格，利用 RGB 三个子像素提升水平分辨率）。一旦元素被提升为合成层，该层需要独立的透明通道合成，次像素抗锯齿失效、退化为灰度抗锯齿 —— 视觉表现就是**边缘发灰、笔画发虚**。
+
+会触发合成层提升的属性：
+
+- `backdrop-filter`（**危害最大**）
+- `filter`
+- `transform`
+- `will-change`
+- `opacity` 动画
+
+### 铁律
+
+**严禁在文本容器及其任意祖先元素上使用以上属性。**
+
+祖先这一条最容易踩。典型案例：给 `.p-dialog-mask` 加 `backdrop-filter: blur(1px)`，而 `.p-dialog` 是它的**子元素** —— 一条规则让全项目所有弹窗的文字集体发虚。
+
+### 替代方案
+
+需要"变暗/变亮"的悬停反馈时，用 **内阴影** 代替 `filter: brightness()`。内阴影绘制在背景之上、文字之下，不提升合成层：
+
+```css
+/* 错误：提升合成层，按钮文字发虚 */
+.btn:hover { filter: brightness(0.96); }
+
+/* 正确：视觉等效，不影响文字渲染 */
+.btn:hover { box-shadow: inset 0 0 0 999px rgba(0, 0, 0, .04); }
+```
+
+需要位移反馈时，用 `margin` / `top` 或直接改边框与背景色代替 `transform: translateY()`。深色背景上 `brightness()` 效果本就微弱，改成白色内阴影反而更明显。
 
 ---
 
@@ -564,11 +696,11 @@ Form 字段可以被组织为：
 Table 是进销存系统承载数据密度的核心组件。
 
 ## 14.1 基础表格视觉
-- Label / 表头使用小号 Gray text (`11px`, `text-transform: uppercase`, `letter-spacing: 0.3px`)。
+- Label / 表头使用加深中性色 (`13px`, `font-weight: 600`, `letter-spacing: 0.02em`)。
 - 外层 Border: `1px solid var(--border)`。
 - Radius: `md ≈ 6px`。
-- Header 使用下 Border，背景 `var(--surface-subtle)`。
-- 行高保持紧凑紧致（行内高度约 `36–40px`，单元格 padding `8–10px 12px`）。
+- Header 使用下 Border，背景 `var(--surface-subtle)`，高度 `40~44px`。
+- **行高与单元格尺寸**：表格数据行高统一提升至 **`42–46px`**（单元格 padding `10px 14px`），表格正文字号 **`14px`**（`font-weight: 400`），保证文字清晰易读、呼吸感好，严禁靠缩小字号来增加信息密度。
 
 ---
 
@@ -577,7 +709,7 @@ Table 是进销存系统承载数据密度的核心组件。
 
 1. **强制右对齐**：所有金额、单价、数量、小计必须右对齐；文本、单号、状态左对齐；复选框、操作列居中。
 2. **强制等宽数字 (Tabular Numbers)**：
-   - 必须设置 `font-variant-numeric: tabular-nums` 或采用等宽字体栈（`JetBrains Mono` / `PingFang SC`），保证纵向小数点与千分位严格上下对齐，禁止数字左右抖动。
+   - 必须设置 `font-variant-numeric: tabular-nums` 并采用等宽字体栈 `var(--font-mono)`（`JetBrains Mono` / `MiSans`），保证纵向小数点与千分位严格上下对齐，禁止数字左右抖动。
 3. **精度规范 (Precision Spec)**：
    - **金额 / 小计**：保留 2 位小数 + 千分位逗号（如 `¥128,450.00`）。
    - **单价**：常规保留 2 位，精细加工/原材料允许 3~4 位（如 `¥3.1415`）。
@@ -934,13 +1066,17 @@ Progressive disclosure
 
 ### Typography
 
-`font-family-base: 'Inter', 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`  
-`font-family-mono: 'JetBrains Mono', 'PingFang SC', monospace`（启用 `tabular-nums`）
+`font-family-base: 'MiSans', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif`  
+`font-family-mono: 'JetBrains Mono', 'MiSans', Consolas, ui-monospace, Menlo, Monaco, monospace`（启用 `tabular-nums`）
+
+字重仅 4 档：`400` / `600` / `700` / `800-900`（详见 §3.3，严禁 500 等中间值）
 
 `text-11`  
 `text-12`  
 `text-13`  
 `text-14`  
+`text-15`  
+`text-16`  
 `text-18`  
 `text-20`  
 `text-24`  
@@ -960,21 +1096,18 @@ Gray 25 → Gray 900
 
 ### Semantic
 
-`success = green`
-
-`warning = orange / yellow`
-
-`danger = red`
-
-`info / saved = blue`
-
+`success = green`  
+`warning = orange / yellow`  
+`danger = red`  
+`info / saved = blue`  
 `neutral = gray`
 
 ### Control
 
-`control-height = 32px`
-
-`navigation-height = 40px`
+`control-height = 32px`  
+`control-height-sm = 28px`  
+`navigation-height = 40px`  
+`table-row-height = 44px`
 
 这些值基本都可以直接追溯到当前代码实现。
 
@@ -984,18 +1117,18 @@ Gray 25 → Gray 900
 
 如果不想复刻所有细节，只保留 Frappe Books 的设计味道与进销存统一标准，遵守下面十二条基本就够了：
 
-1. **中文采用 `fonts/` 本地苹方字体 + 西文 Inter + 紧凑字号**：正文基准 13px，辅助 11-12px，标题 18-20px。
-2. **中性色占 UI 的绝大部分**：通过 Gray 25 到 Gray 900 建立细腻表面层级。
+1. **文字采用 Segoe UI + 微软雅黑 UI + 14px 正文基准**：正文与表格统一 14px，极少数辅助信息 12px，标题 16-18px。
+2. **中性色占 UI 的绝大部分且足够深**：通过 Gray 25 到 Gray 900 建立细腻表面层级，避免浅灰发虚。
 3. **颜色主要用于状态**：禁止把彩色当背景装饰，状态颜色严格对应业务语义。
 4. **统一 32px 控件高度**：所有 Button、InputText、Select 高度严格控制在 32px。
 5. **圆角控制在约 4–8px**：控件 5-6px，弹窗与抽屉 8px，克制不浮夸。
 6. **Sidebar 使用 40px 左右导航行**：左侧 4px 条作为 Active 指示器。
 7. **复杂功能遵循 Progressive Disclosure**：默认只展示 80% 高频信息。
-8. **表格只展示 5~8 个高频字段**：详细信息进入 Drawer（查全貌）或 Edit Row（改行项）。
+8. **表格只展示 5~8 个高频字段，行高 42~46px**：详细信息进入 Drawer（查全貌）或 Edit Row（改行项）。
 9. **数值排版三原则**：金额/数量**强制右对齐 + 等宽数字字体 + 规范小数精度**。
 10. **容器形态分级明确**：查单据全貌/多Tab用 **Drawer 抽屉**，专项动作/录入用 **Modal 弹窗**。
 11. **More Menu 承担低频 contextual actions**：如复制单据、删除、打印等。
-12. **桌面工具效率优先**：支持 Ctrl+K 全局搜索与键盘开单流，绝不让动画阻塞录入。
+12. **桌面工具效率优先，拒绝玄学 CSS**：严禁 font-smoothing / text-stroke 污染渲染，严禁在文本容器及祖先上使用 `backdrop-filter` / `filter` / `transform`（提升合成层会让次像素抗锯齿退化为灰度，文字发虚），依靠标准字体、字号和行高保证清晰度。字重仅 400 / 600 / 700 / 800-900 四档。
 
 ---
 

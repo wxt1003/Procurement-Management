@@ -214,7 +214,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
           </button>
         </div>
 
-        <span style="color: var(--text-faint, #999999); font-size: 11px">共 {{ total }} 笔</span>
+        <span style="color: var(--text-faint, #999999); font-size: 12px">共 {{ total }} 笔</span>
         <span v-if="selected.length > 0" class="fb-chip" style="color: var(--blue-600, #1E8AE6)">
           已选 {{ selected.length }} 项
         </span>
@@ -246,7 +246,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
       <table class="fb-table">
         <thead>
           <tr>
-            <th style="width: 36px; text-align: center">
+            <th style="width: 40px; text-align: center">
               <input
                 type="checkbox"
                 :checked="isAllSelected"
@@ -254,29 +254,36 @@ function getPaymentTooltip(r: PurchaseRecord): string {
               />
             </th>
             <th style="width: 110px">进货日期</th>
-            <th style="width: 160px">商品编号</th>
-            <th>供货商名称</th>
-            <th>规格型号</th>
-            <th style="width: 50px">单位</th>
-            <th style="text-align: right">进货数量</th>
-            <th style="text-align: right">进货单价</th>
-            <th style="text-align: right">小计金额</th>
-            <th style="text-align: center; width: 90px">入库状态</th>
-            <th style="text-align: center; width: 100px">付款状态</th>
-            <th>收货仓位</th>
-            <th>备注说明</th>
+            <th style="width: 150px">商品编号</th>
+            <th style="min-width: 140px">供货商名称</th>
+            <th style="min-width: 120px">规格型号</th>
+            <th style="width: 54px; text-align: center">单位</th>
+            <th style="width: 100px; text-align: right">进货数量</th>
+            <th style="width: 100px; text-align: right">进货单价</th>
+            <th style="width: 120px; text-align: right">小计金额</th>
+            <th style="width: 95px; text-align: center">入库状态</th>
+            <th style="width: 100px; text-align: center">付款状态</th>
+            <th style="min-width: 100px">收货仓位</th>
+            <th style="min-width: 120px">备注说明</th>
             <th style="width: 80px; text-align: center">操作</th>
           </tr>
         </thead>
         <tbody>
           <tr v-if="loading && records.length === 0">
-            <td colspan="14" style="text-align: center; padding: 30px; color: var(--text-faint, #999999)">
-              正在加载记录...
+            <td colspan="14" style="text-align: center; padding: 48px; color: var(--text-muted, #9CA3AF)">
+              <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+                <i class="ti ti-loader animate-spin" style="font-size: 24px; color: var(--primary-bg, #111827)"></i>
+                <span>正在加载记录...</span>
+              </div>
             </td>
           </tr>
           <tr v-else-if="records.length === 0">
-            <td colspan="14" style="text-align: center; padding: 30px; color: var(--text-faint, #999999)">
-              暂无匹配进货明细记录
+            <td colspan="14" style="text-align: center; padding: 48px; color: var(--text-muted, #9CA3AF)">
+              <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+                <i class="ti ti-inbox" style="font-size: 28px; opacity: 0.5"></i>
+                <span style="font-size: 14px; color: #6B7280">暂无匹配进货明细记录</span>
+                <span style="font-size: 12px; color: #9CA3AF">尝试切换筛选条件或录入新进货单</span>
+              </div>
             </td>
           </tr>
           <tr
@@ -295,16 +302,16 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             </td>
 
             <!-- Date -->
-            <td class="tnum">{{ r.date }}</td>
+            <td class="tnum" style="color: #4B5563">{{ r.date }}</td>
 
-            <!-- Code -->
+            <!-- Code (Primary Key Column) -->
             <td>
               <div class="copyable-cell">
-                <div style="display: flex; align-items: center; gap: 4px; min-width: 0">
-                  <strong class="tnum" style="color: var(--text, #171717)">{{ r.code }}</strong>
+                <div style="display: flex; align-items: center; gap: 6px; min-width: 0">
+                  <strong class="tnum" style="font-weight: 400; color: #111827">{{ r.code }}</strong>
                   <span
                     v-if="r.qty < 0"
-                    style="font-size: 9.5px; color: var(--red-600, #C72525); background: var(--red-50, #FFF1F1); border: 1px solid rgba(224,54,54,0.3); border-radius: 3px; padding: 0 3px; font-weight: 600"
+                    style="font-size: 11px; color: #B91C1C; background: #FEF2F2; border: 1px solid rgba(239,68,68,0.25); border-radius: 3px; padding: 0 4px; font-weight: 400"
                   >
                     退货
                   </span>
@@ -331,7 +338,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                   >
                     {{ supplierTypeLabel(r.supplierType) }}
                   </span>
-                  <span class="supplier-name">{{ r.supplierName }}</span>
+                  <span class="supplier-name" style="color: #111827">{{ r.supplierName }}</span>
                 </span>
                 <button
                   type="button"
@@ -347,7 +354,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             <!-- Spec -->
             <td>
               <div class="copyable-cell">
-                <span class="goods-spec" style="color: var(--text-muted, #7C7C7C)">
+                <span class="goods-spec" style="color: #6B7280">
                   {{ formatSpecDisplay(r.spec, r.specUnit) || '—' }}
                 </span>
                 <button
@@ -363,14 +370,14 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             </td>
 
             <!-- Unit -->
-            <td>{{ r.unit }}</td>
+            <td style="text-align: center; color: #6B7280">{{ r.unit || '—' }}</td>
 
             <!-- Qty -->
             <td
               class="num-cell"
-              :style="{ fontWeight: 600, color: r.qty < 0 ? 'var(--red-600, #C72525)' : 'var(--text, #171717)' }"
+              :style="{ fontWeight: 500, color: r.qty < 0 ? '#B91C1C' : '#111827' }"
             >
-              <div class="copyable-cell" style="justify-content: flex-end">
+              <div class="copyable-cell" style="justify-content: flex-end; width: 100%">
                 <span>{{ formatSignedNumber(r.qty) }}</span>
                 <button
                   type="button"
@@ -384,8 +391,8 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             </td>
 
             <!-- Price -->
-            <td class="num-cell">
-              <div class="copyable-cell" style="justify-content: flex-end">
+            <td class="num-cell" style="color: #374151">
+              <div class="copyable-cell" style="justify-content: flex-end; width: 100%">
                 <span>¥{{ Number(r.price).toFixed(2) }}</span>
                 <button
                   type="button"
@@ -401,9 +408,9 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             <!-- Subtotal -->
             <td
               class="num-cell"
-              :style="{ fontWeight: 700, color: r.qty < 0 ? 'var(--red-600, #C72525)' : 'var(--text, #171717)' }"
+              :style="{ fontWeight: 600, color: r.qty < 0 ? '#B91C1C' : '#111827' }"
             >
-              <div class="copyable-cell" style="justify-content: flex-end">
+              <div class="copyable-cell" style="justify-content: flex-end; width: 100%">
                 <span>{{ formatSignedCurrency(r.subtotal) }}</span>
                 <button
                   type="button"
@@ -416,7 +423,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
               </div>
             </td>
 
-            <!-- Stock Status (Clickable Pill) -->
+            <!-- Stock Status (Soft Badge) -->
             <td style="text-align: center">
               <span
                 class="fb-status-pill"
@@ -429,7 +436,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
               </span>
             </td>
 
-            <!-- Payment Status (Clickable Pill with Payment Details Tooltip) -->
+            <!-- Payment Status (Soft Badge) -->
             <td style="text-align: center">
               <span
                 class="fb-status-pill"
@@ -443,18 +450,18 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             </td>
 
             <!-- Address -->
-            <td style="color: var(--text-muted, #7C7C7C); max-width: 140px; overflow: hidden; text-overflow: ellipsis">
+            <td style="color: #6B7280; max-width: 140px; overflow: hidden; text-overflow: ellipsis" :title="r.address || ''">
               {{ r.address || '—' }}
             </td>
 
             <!-- Remark -->
-            <td style="color: var(--text-faint, #999999); max-width: 140px; overflow: hidden; text-overflow: ellipsis">
+            <td style="color: #9CA3AF; max-width: 140px; overflow: hidden; text-overflow: ellipsis" :title="r.remark || ''">
               {{ r.remark || '—' }}
             </td>
 
             <!-- Actions -->
             <td style="text-align: center">
-              <div style="display: flex; gap: 4px; justify-content: center">
+              <div style="display: flex; gap: 4px; justify-content: center; align-items: center">
                 <button
                   v-if="isRecordEditable(r)"
                   type="button"
@@ -470,15 +477,15 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                   class="fb-btn sm"
                   disabled
                   :title="`${recordLockReason(r)}状态下不可直接编辑`"
-                  style="opacity: 0.4; cursor: not-allowed"
+                  style="opacity: 0.35; cursor: not-allowed"
                 >
                   <i class="ti ti-lock"></i>
                 </button>
                 <button
                   type="button"
                   class="fb-btn sm"
-                  title="删除"
-                  style="color: var(--red-600, #C72525)"
+                  title="删除记录"
+                  style="color: #B91C1C"
                   @click.stop="emit('remove', r)"
                 >
                   <i class="ti ti-trash"></i>
@@ -492,10 +499,10 @@ function getPaymentTooltip(r: PurchaseRecord): string {
         <tfoot>
           <tr>
             <td></td>
-            <td colspan="5" style="text-align: left">本页记录合计汇总（共 {{ totalPages }} 页）</td>
-            <td class="num-cell">{{ formatSignedNumber(totalQty) }}</td>
+            <td colspan="5" style="text-align: left; color: #374151">本页记录合计汇总（共 {{ totalPages }} 页）</td>
+            <td class="num-cell" style="color: #111827">{{ formatSignedNumber(totalQty) }}</td>
             <td></td>
-            <td class="num-cell" style="color: var(--primary-bg, #171717)">
+            <td class="num-cell" style="color: #111827">
               {{ formatSignedCurrency(totalSub) }}
             </td>
             <td colspan="5"></td>

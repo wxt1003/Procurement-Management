@@ -68,7 +68,7 @@ function pick(name: PresetName) {
 
 .theme-list { display: flex; flex-direction: column; gap: 2px; min-width: 200px; }
 .theme-list-title {
-  font-size: 11px; color: #888; font-weight: 600;
+  font-size: 12px; color: #888; font-weight: 600;
   padding: 2px 8px 8px; text-transform: uppercase; letter-spacing: .06em;
 }
 .theme-item {
@@ -92,7 +92,7 @@ function pick(name: PresetName) {
 
 .theme-item-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .theme-item-name { font-size: 13px; font-weight: 600; color: #1a2745; }
-.theme-item-hint { font-size: 11px; color: #888; }
+.theme-item-hint { font-size: 12px; color: #888; }
 
 .theme-item-check { font-size: 14px; color: #2b5797; flex-shrink: 0; }
 </style>

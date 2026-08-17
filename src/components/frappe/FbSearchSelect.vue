@@ -280,7 +280,7 @@ onBeforeUnmount(() => {
 
 .fb-search-select-value {
   color: var(--text, #171717);
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -304,7 +304,7 @@ onBeforeUnmount(() => {
   border: 0;
   background: transparent;
   padding: 2px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-faint, #999999);
   cursor: pointer;
   display: flex;
@@ -415,7 +415,7 @@ onBeforeUnmount(() => {
 }
 
 .fb-search-select-opt-sub {
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--text-faint, #999999);
 }
 
@@ -428,7 +428,7 @@ onBeforeUnmount(() => {
   padding: 14px 10px;
   text-align: center;
   color: var(--text-faint, #999999);
-  font-size: 11.5px;
+  font-size: 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -436,7 +436,7 @@ onBeforeUnmount(() => {
 }
 
 .fb-search-select-custom-hint {
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--text-muted, #7C7C7C);
 }
 

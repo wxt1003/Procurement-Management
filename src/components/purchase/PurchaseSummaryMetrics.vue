@@ -100,7 +100,7 @@ const unpaidPercent = computed(() => {
         <div class="fb-kpi-progress-bar" :style="{ width: `${Math.max(15, unpaidPercent)}%`, backgroundColor: 'var(--red-500, #E03636)' }"></div>
       </div>
       <div class="fb-kpi-footer">
-        <span style="color: var(--red-600, #C72525); font-weight: 500">共 {{ stats?.unpaidSupplierCount ?? 0 }} 家供货商待结清</span>
+        <span style="color: var(--red-600, #C72525); font-weight: 400">共 {{ stats?.unpaidSupplierCount ?? 0 }} 家供货商待结清</span>
         <span style="color: var(--text-faint, #999999)">需对公结清</span>
       </div>
     </div>
@@ -121,7 +121,7 @@ const unpaidPercent = computed(() => {
         <div class="fb-kpi-progress-bar" style="width: 24%; background-color: var(--orange-500, #E86C13)"></div>
       </div>
       <div class="fb-kpi-footer">
-        <span style="color: var(--orange-600, #CC5A09); font-weight: 500">退货累计 {{ unrefundedStats.count }} 笔</span>
+        <span style="color: var(--orange-600, #CC5A09); font-weight: 400">退货累计 {{ unrefundedStats.count }} 笔</span>
         <span style="color: var(--text-faint, #999999)">跟进催退</span>
       </div>
     </div>

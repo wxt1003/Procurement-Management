@@ -150,7 +150,7 @@ onBeforeUnmount(() => {
 }
 
 .fb-drawer-subtitle {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-faint, #999999);
 }
 

@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Frappe Books 风格数据表 Demo</title>
+<style>
+  :root{
+    --bg:#f7f8fa;
+    --surface:#fff;
+    --header-bg:#f9fafb;
+    --hover:#f8fafc;
+    --selected:#eff6ff;
+    --text-primary:#111827;
+    --text:#374151;
+    --text-secondary:#6b7280;
+    --text-muted:#9ca3af;
+    --border:#e5e7eb;
+    --border-light:#eceff1;
+    --primary:#2563eb;
+    --success:#15803d;
+    --success-bg:#f0fdf4;
+    --warning:#a16207;
+    --warning-bg:#fefce8;
+    --danger:#b91c1c;
+    --danger-bg:#fef2f2;
+    --neutral-bg:#f3f4f6;
+    --row-h:40px;
+    --head-h:36px;
+    --cell-x:12px;
+  }
+
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
+      "PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  }
+
+  button,input,select{font:inherit}
+  button{cursor:pointer}
+
+  .page{
+    max-width:1280px;
+    margin:0 auto;
+    padding:32px 28px 48px;
+  }
+
+  .page-head{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:24px;
+    margin-bottom:20px;
+  }
+
+  h1{
+    margin:0;
+    color:var(--text-primary);
+    font-size:22px;
+    line-height:30px;
+    font-weight:650;
+    letter-spacing:-.01em;
+  }
+
+  .subtitle{
+    margin-top:5px;
+    color:var(--text-secondary);
+    font-size:13px;
+  }
+
+  .btn{
+    height:32px;
+    padding:0 10px;
+    border:1px solid var(--border);
+    border-radius:6px;
+    background:#fff;
+    color:var(--text);
+    font-size:13px;
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+    transition:background .1s ease,border-color .1s ease,color .1s ease;
+  }
+  .btn:hover{background:#f9fafb;border-color:#d1d5db}
+  .btn-primary{
+    background:var(--text-primary);
+    color:#fff;
+    border-color:var(--text-primary);
+  }
+  .btn-primary:hover{background:#1f2937}
+  .btn-danger{color:var(--danger)}
+  .btn-ghost{border-color:transparent;background:transparent}
+  .btn-ghost:hover{background:#f3f4f6}
+
+  .toolbar{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    margin-bottom:12px;
+    min-height:36px;
+  }
+  .toolbar-left,.toolbar-right{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    flex-wrap:wrap;
+  }
+
+  .search{
+    position:relative;
+    width:260px;
+  }
+  .search input{
+    width:100%;
+    height:34px;
+    border:1px solid #d1d5db;
+    border-radius:6px;
+    outline:none;
+    padding:0 10px 0 32px;
+    color:var(--text-primary);
+    background:#fff;
+    font-size:13px;
+  }
+  .search input:focus{
+    border-color:#9ca3af;
+    box-shadow:0 0 0 3px rgba(17,24,39,.05);
+  }
+  .search svg{
+    position:absolute;
+    left:10px;
+    top:9px;
+    width:16px;height:16px;
+    stroke:var(--text-muted);
+  }
+
+  select{
+    height:34px;
+    border:1px solid #d1d5db;
+    border-radius:6px;
+    background:#fff;
+    color:var(--text);
+    padding:0 28px 0 9px;
+    font-size:13px;
+    outline:none;
+  }
+
+  .count{
+    color:var(--text-secondary);
+    font-size:12px;
+  }
+
+  .bulk{
+    display:none;
+    align-items:center;
+    gap:8px;
+    margin-bottom:12px;
+    padding:7px 9px;
+    border:1px solid #bfdbfe;
+    background:#eff6ff;
+    border-radius:7px;
+    font-size:13px;
+  }
+  .bulk.show{display:flex}
+  .bulk strong{color:#1d4ed8;font-weight:600}
+
+  .table-shell{
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:8px;
+    overflow:hidden;
+  }
+
+  .table-wrap{overflow:auto;max-height:560px}
+
+  table{
+    width:100%;
+    min-width:900px;
+    border-collapse:separate;
+    border-spacing:0;
+    table-layout:fixed;
+  }
+
+  thead th{
+    position:sticky;
+    top:0;
+    z-index:3;
+    height:var(--head-h);
+    padding:0 var(--cell-x);
+    background:var(--header-bg);
+    color:var(--text-secondary);
+    border-bottom:1px solid var(--border);
+    text-align:left;
+    font-size:12px;
+    line-height:16px;
+    font-weight:500;
+    white-space:nowrap;
+  }
+
+  tbody td{
+    height:var(--row-h);
+    padding:0 var(--cell-x);
+    border-bottom:1px solid var(--border-light);
+    color:var(--text);
+    font-size:13px;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    background:#fff;
+    transition:background .1s ease;
+  }
+
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover td{background:var(--hover)}
+  tbody tr.selected td{background:var(--selected)}
+
+  th.check,td.check{width:42px;padding-left:12px;padding-right:8px}
+  th.invoice{width:142px}
+  th.customer{width:210px}
+  th.date{width:130px}
+  th.status{width:110px}
+  th.amount{width:145px;text-align:right}
+  th.owner{width:150px}
+  th.actions,td.actions{width:52px;text-align:center}
+
+  td.amount{
+    text-align:right;
+    color:var(--text-primary);
+    font-weight:500;
+    font-variant-numeric:tabular-nums;
+  }
+
+  .invoice-link{
+    color:var(--text-primary);
+    font-weight:550;
+    text-decoration:none;
+  }
+  .invoice-link:hover{color:var(--primary)}
+
+  .secondary{color:var(--text-secondary)}
+
+  .badge{
+    display:inline-flex;
+    align-items:center;
+    height:20px;
+    padding:0 6px;
+    border-radius:4px;
+    font-size:11px;
+    font-weight:500;
+    line-height:20px;
+  }
+  .paid{color:var(--success);background:var(--success-bg)}
+  .draft{color:#6b7280;background:var(--neutral-bg)}
+  .pending{color:var(--warning);background:var(--warning-bg)}
+  .overdue{color:var(--danger);background:var(--danger-bg)}
+  .cancelled{color:#6b7280;background:var(--neutral-bg)}
+
+  .row-menu{
+    opacity:0;
+    width:30px;height:30px;
+    border:0;
+    border-radius:6px;
+    background:transparent;
+    color:var(--text-secondary);
+    font-size:18px;
+    line-height:1;
+  }
+  tr:hover .row-menu,
+  .row-menu:focus{opacity:1}
+  .row-menu:hover{background:#eef0f3}
+
+  .sort{
+    display:inline-flex;
+    align-items:center;
+    gap:5px;
+    border:0;
+    background:transparent;
+    padding:0;
+    color:inherit;
+    font:inherit;
+    cursor:pointer;
+  }
+  .sort-indicator{font-size:10px;color:var(--text-muted)}
+  .sort.active{color:var(--text-primary)}
+
+  input[type="checkbox"]{
+    width:16px;height:16px;
+    margin:0;
+    accent-color:#111827;
+    vertical-align:middle;
+  }
+
+  .footer{
+    height:44px;
+    padding:0 12px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    border-top:1px solid var(--border);
+    background:#fff;
+    color:var(--text-secondary);
+    font-size:12px;
+  }
+
+  .pager{
+    display:flex;
+    align-items:center;
+    gap:3px;
+  }
+  .page-btn{
+    min-width:28px;height:28px;
+    border:0;border-radius:5px;
+    background:transparent;
+    color:var(--text-secondary);
+    font-size:12px;
+  }
+  .page-btn:hover{background:#f3f4f6;color:var(--text-primary)}
+  .page-btn.active{background:#f3f4f6;color:var(--text-primary);font-weight:600}
+  .page-btn:disabled{opacity:.35;cursor:not-allowed}
+
+  .empty{
+    display:none;
+    padding:64px 24px;
+    text-align:center;
+    color:var(--text-secondary);
+  }
+  .empty.show{display:block}
+  .empty strong{
+    display:block;
+    color:var(--text-primary);
+    margin-bottom:5px;
+    font-size:14px;
+  }
+
+  .density-label{
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+    color:var(--text-secondary);
+    font-size:12px;
+  }
+
+  body.compact{
+    --row-h:32px;
+    --head-h:32px;
+    --cell-x:8px;
+  }
+
+  .menu-pop{
+    position:fixed;
+    z-index:20;
+    width:140px;
+    padding:5px;
+    border:1px solid var(--border);
+    border-radius:7px;
+    background:#fff;
+    box-shadow:0 8px 24px rgba(17,24,39,.10);
+    display:none;
+  }
+  .menu-pop.show{display:block}
+  .menu-pop button{
+    width:100%;
+    height:30px;
+    padding:0 8px;
+    border:0;
+    background:transparent;
+    border-radius:5px;
+    text-align:left;
+    color:var(--text);
+    font-size:12px;
+  }
+  .menu-pop button:hover{background:#f3f4f6}
+  .menu-pop .danger{color:var(--danger)}
+  .menu-pop hr{border:0;border-top:1px solid var(--border-light);margin:4px 0}
+
+  @media(max-width:800px){
+    .page{padding:20px 14px}
+    .page-head{align-items:center}
+    .toolbar{align-items:flex-start;flex-direction:column}
+    .toolbar-right{width:100%;justify-content:space-between}
+    .search{width:100%}
+  }
+</style>
+</head>
+<body>
+  <main class="page">
+    <div class="page-head">
+      <div>
+        <h1>销售发票</h1>
+        <div class="subtitle">管理销售发票、付款状态与客户应收。</div>
+      </div>
+      <button class="btn btn-primary">＋ 新建发票</button>
+    </div>
+
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <label class="search">
+          <svg fill="none" viewBox="0 0 24 24" stroke-width="1.8">
+            <circle cx="11" cy="11" r="6.5"></circle>
+            <path d="M16 16l4 4"></path>
+          </svg>
+          <input id="searchInput" placeholder="搜索发票或客户…" />
+        </label>
+
+        <select id="statusFilter" aria-label="状态筛选">
+          <option value="all">全部状态</option>
+          <option value="Paid">已付款</option>
+          <option value="Draft">草稿</option>
+          <option value="Pending">待处理</option>
+          <option value="Overdue">逾期</option>
+          <option value="Cancelled">已取消</option>
+        </select>
+
+        <span class="count" id="countText"></span>
+      </div>
+
+      <div class="toolbar-right">
+        <label class="density-label">
+          <input id="compactToggle" type="checkbox" />
+          紧凑模式
+        </label>
+        <button class="btn">列设置</button>
+      </div>
+    </div>
+
+    <div id="bulkBar" class="bulk">
+      <strong id="selectedText">已选择 0 项</strong>
+      <button class="btn btn-ghost">导出</button>
+      <button class="btn btn-ghost">标记为已付款</button>
+      <button class="btn btn-ghost btn-danger" id="clearSelection">取消选择</button>
+    </div>
+
+    <section class="table-shell">
+      <div class="table-wrap">
+        <table aria-label="销售发票数据表">
+          <thead>
+            <tr>
+              <th class="check"><input id="selectAll" type="checkbox" aria-label="全选当前页"></th>
+              <th class="invoice"><button class="sort" data-sort="invoice">单据编号 <span class="sort-indicator">↕</span></button></th>
+              <th class="customer"><button class="sort" data-sort="customer">客户 <span class="sort-indicator">↕</span></button></th>
+              <th class="date"><button class="sort" data-sort="date">记账日期 <span class="sort-indicator">↕</span></button></th>
+              <th class="status">状态</th>
+              <th class="owner">负责人</th>
+              <th class="amount"><button class="sort" data-sort="amount">金额（CNY） <span class="sort-indicator">↕</span></button></th>
+              <th class="actions"></th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+        <div id="emptyState" class="empty">
+          <strong>没有找到匹配结果</strong>
+          尝试修改搜索内容或清除状态筛选。
+        </div>
+      </div>
+
+      <div class="footer">
+        <div id="rangeText">1–8 of 8</div>
+        <div class="pager">
+          <button class="page-btn" id="prevPage">‹</button>
+          <span id="pageButtons"></span>
+          <button class="page-btn" id="nextPage">›</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="menuPop" class="menu-pop">
+    <button>编辑</button>
+    <button>复制</button>
+    <hr>
+    <button>打印</button>
+    <button>导出</button>
+    <hr>
+    <button class="danger">取消发票</button>
+  </div>
+
+<script>
+const rows = [
+  {id:1, invoice:"INV-2026-0261", customer:"深圳远航贸易有限公司", date:"2026-08-17", status:"Paid", owner:"王敏", amount:12480.00},
+  {id:2, invoice:"INV-2026-0260", customer:"Nova Trading", date:"2026-08-16", status:"Draft", owner:"陈宇", amount:8260.00},
+  {id:3, invoice:"INV-2026-0259", customer:"Northwind Co.", date:"2026-08-15", status:"Overdue", owner:"刘晨", amount:6820.00},
+  {id:4, invoice:"INV-2026-0258", customer:"Acme Manufacturing", date:"2026-08-14", status:"Paid", owner:"王敏", amount:35840.50},
+  {id:5, invoice:"INV-2026-0257", customer:"上海格致科技有限公司", date:"2026-08-13", status:"Pending", owner:"张雪", amount:18890.00},
+  {id:6, invoice:"INV-2026-0256", customer:"Blue Harbor Ltd.", date:"2026-08-11", status:"Paid", owner:"陈宇", amount:9260.00},
+  {id:7, invoice:"INV-2026-0255", customer:"杭州新链供应链有限公司", date:"2026-08-09", status:"Cancelled", owner:"刘晨", amount:4280.00},
+  {id:8, invoice:"INV-2026-0254", customer:"Pine Labs", date:"2026-08-08", status:"Paid", owner:"张雪", amount:28600.00},
+  {id:9, invoice:"INV-2026-0253", customer:"苏州星瀚设备有限公司", date:"2026-08-07", status:"Draft", owner:"王敏", amount:15620.00},
+  {id:10, invoice:"INV-2026-0252", customer:"Vector Labs", date:"2026-08-05", status:"Overdue", owner:"陈宇", amount:22140.00},
+  {id:11, invoice:"INV-2026-0251", customer:"广州海岳商贸有限公司", date:"2026-08-03", status:"Paid", owner:"张雪", amount:47680.00},
+  {id:12, invoice:"INV-2026-0250", customer:"Atlas Services", date:"2026-08-01", status:"Pending", owner:"刘晨", amount:7340.00}
+];
+
+const statusMap = {
+  Paid:["已付款","paid"],
+  Draft:["草稿","draft"],
+  Pending:["待处理","pending"],
+  Overdue:["逾期","overdue"],
+  Cancelled:["已取消","cancelled"]
+};
+
+let state = {
+  query:"",
+  status:"all",
+  sortKey:"date",
+  sortDir:"desc",
+  page:1,
+  pageSize:6,
+  selected:new Set()
+};
+
+const body = document.getElementById("tableBody");
+const searchInput = document.getElementById("searchInput");
+const statusFilter = document.getElementById("statusFilter");
+const selectAll = document.getElementById("selectAll");
+const countText = document.getElementById("countText");
+const rangeText = document.getElementById("rangeText");
+const emptyState = document.getElementById("emptyState");
+const bulkBar = document.getElementById("bulkBar");
+const selectedText = document.getElementById("selectedText");
+const pageButtons = document.getElementById("pageButtons");
+const menuPop = document.getElementById("menuPop");
+
+function filtered(){
+  const q = state.query.trim().toLowerCase();
+  let data = rows.filter(r => {
+    const matchesQ = !q || r.invoice.toLowerCase().includes(q) || r.customer.toLowerCase().includes(q);
+    const matchesStatus = state.status === "all" || r.status === state.status;
+    return matchesQ && matchesStatus;
+  });
+
+  data.sort((a,b)=>{
+    let av=a[state.sortKey], bv=b[state.sortKey];
+    if(typeof av==="string"){ av=av.toLowerCase(); bv=bv.toLowerCase(); }
+    if(av < bv) return state.sortDir==="asc" ? -1 : 1;
+    if(av > bv) return state.sortDir==="asc" ? 1 : -1;
+    return 0;
+  });
+  return data;
+}
+
+function currentPageData(data){
+  const start=(state.page-1)*state.pageSize;
+  return data.slice(start,start+state.pageSize);
+}
+
+function money(v){
+  return new Intl.NumberFormat("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2}).format(v);
+}
+
+function render(){
+  const data = filtered();
+  const totalPages = Math.max(1, Math.ceil(data.length/state.pageSize));
+  if(state.page>totalPages) state.page=totalPages;
+  const pageData=currentPageData(data);
+
+  body.innerHTML = pageData.map(r=>{
+    const [label,cls]=statusMap[r.status];
+    const checked=state.selected.has(r.id);
+    return `
+      <tr class="${checked?"selected":""}" data-id="${r.id}">
+        <td class="check"><input class="row-check" type="checkbox" data-id="${r.id}" ${checked?"checked":""} aria-label="选择 ${r.invoice}"></td>
+        <td title="${r.invoice}"><a href="#" class="invoice-link">${r.invoice}</a></td>
+        <td title="${r.customer}">${r.customer}</td>
+        <td class="secondary">${r.date}</td>
+        <td><span class="badge ${cls}">${label}</span></td>
+        <td>${r.owner}</td>
+        <td class="amount">${money(r.amount)}</td>
+        <td class="actions"><button class="row-menu" data-menu="${r.id}" aria-label="更多操作">•••</button></td>
+      </tr>`;
+  }).join("");
+
+  emptyState.classList.toggle("show", data.length===0);
+  const table = document.querySelector("table");
+  table.style.display = data.length===0 ? "none" : "table";
+
+  const start = data.length ? (state.page-1)*state.pageSize+1 : 0;
+  const end = Math.min(state.page*state.pageSize,data.length);
+  rangeText.textContent = `${start}–${end} / ${data.length}`;
+  countText.textContent = `共 ${data.length} 条`;
+
+  const pageIds = pageData.map(r=>r.id);
+  const selectedOnPage = pageIds.filter(id=>state.selected.has(id)).length;
+  selectAll.checked = pageIds.length>0 && selectedOnPage===pageIds.length;
+  selectAll.indeterminate = selectedOnPage>0 && selectedOnPage<pageIds.length;
+
+  selectedText.textContent=`已选择 ${state.selected.size} 项`;
+  bulkBar.classList.toggle("show", state.selected.size>0);
+
+  pageButtons.innerHTML="";
+  for(let p=1;p<=totalPages;p++){
+    const b=document.createElement("button");
+    b.className="page-btn"+(p===state.page?" active":"");
+    b.textContent=p;
+    b.onclick=()=>{state.page=p;render()};
+    pageButtons.appendChild(b);
+  }
+  document.getElementById("prevPage").disabled=state.page===1;
+  document.getElementById("nextPage").disabled=state.page===totalPages;
+
+  document.querySelectorAll(".row-check").forEach(cb=>{
+    cb.addEventListener("change",e=>{
+      const id=Number(e.target.dataset.id);
+      if(e.target.checked) state.selected.add(id); else state.selected.delete(id);
+      render();
+    });
+  });
+
+  document.querySelectorAll(".row-menu").forEach(btn=>{
+    btn.addEventListener("click",e=>{
+      const rect=e.currentTarget.getBoundingClientRect();
+      menuPop.style.left=Math.min(window.innerWidth-150,rect.right-140)+"px";
+      menuPop.style.top=(rect.bottom+4)+"px";
+      menuPop.classList.add("show");
+      e.stopPropagation();
+    });
+  });
+
+  document.querySelectorAll(".sort").forEach(btn=>{
+    const key=btn.dataset.sort;
+    btn.classList.toggle("active",key===state.sortKey);
+    btn.querySelector(".sort-indicator").textContent =
+      key===state.sortKey ? (state.sortDir==="asc"?"↑":"↓") : "↕";
+  });
+}
+
+searchInput.addEventListener("input",e=>{
+  state.query=e.target.value;
+  state.page=1;
+  render();
+});
+
+statusFilter.addEventListener("change",e=>{
+  state.status=e.target.value;
+  state.page=1;
+  render();
+});
+
+selectAll.addEventListener("change",e=>{
+  const pageData=currentPageData(filtered());
+  pageData.forEach(r=> e.target.checked ? state.selected.add(r.id) : state.selected.delete(r.id));
+  render();
+});
+
+document.getElementById("clearSelection").addEventListener("click",()=>{
+  state.selected.clear();
+  render();
+});
+
+document.getElementById("compactToggle").addEventListener("change",e=>{
+  document.body.classList.toggle("compact",e.target.checked);
+});
+
+document.querySelectorAll(".sort").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+    const key=btn.dataset.sort;
+    if(state.sortKey===key){
+      state.sortDir=state.sortDir==="asc"?"desc":"asc";
+    }else{
+      state.sortKey=key;
+      state.sortDir="asc";
+    }
+    render();
+  });
+});
+
+document.getElementById("prevPage").addEventListener("click",()=>{
+  if(state.page>1){state.page--;render();}
+});
+document.getElementById("nextPage").addEventListener("click",()=>{
+  const totalPages=Math.max(1,Math.ceil(filtered().length/state.pageSize));
+  if(state.page<totalPages){state.page++;render();}
+});
+
+document.addEventListener("click",()=>menuPop.classList.remove("show"));
+menuPop.addEventListener("click",e=>e.stopPropagation());
+
+render();
+</script>
+</body>
+</html>

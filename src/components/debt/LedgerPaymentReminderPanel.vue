@@ -132,7 +132,7 @@ const collapsed = ref(false)
 
 .payment-reminder-title {
   font-size: 14px;
-  font-weight: 750;
+  font-weight: 600;
   color: #0f172a;
 }
 
@@ -143,7 +143,7 @@ const collapsed = ref(false)
   border-radius: 999px;
   background: var(--pm-color-primary, #2f68b2);
   color: #fff;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -156,7 +156,7 @@ const collapsed = ref(false)
   gap: 4px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
 }
 
 /* Body */
@@ -175,9 +175,9 @@ const collapsed = ref(false)
   align-items: center;
   gap: 8px;
   padding: 12px 8px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 /* Item Card */
@@ -209,8 +209,8 @@ const collapsed = ref(false)
   align-items: center;
   gap: 6px;
   color: var(--color-ink, #201515);
-  font-size: 13.5px;
-  font-weight: 750;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .payment-reminder-address i {
@@ -240,13 +240,13 @@ const collapsed = ref(false)
   padding: 2px 8px;
   border-radius: var(--radius-sm, 6px);
   background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body, #605d52);
-  font-size: 11.5px;
+  color: var(--color-body, #383838);
+  font-size: 12px;
   font-weight: 600;
 }
 .meta-tag i {
-  font-size: 12.5px;
-  color: var(--color-body-mid, #939084);
+  font-size: 13px;
+  color: var(--color-body-mid, #525252);
 }
 
 /* Message Banner */
@@ -259,13 +259,13 @@ const collapsed = ref(false)
   background: var(--status-info-bg, #eff6ff);
   border: 1px solid var(--status-info-border, #bfdbfe);
   color: var(--status-info-text, #1e40af);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.45;
 }
 
 .payment-reminder-message i {
   margin-top: 2px;
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--status-info-solid, #2563eb);
   flex-shrink: 0;
 }
@@ -287,16 +287,16 @@ const collapsed = ref(false)
 }
 
 .amount-lbl {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
 }
 
 .amount-val {
   font-family: var(--font-mono);
   color: var(--color-ink, #201515);
   font-size: 16px;
-  font-weight: 750;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
@@ -311,9 +311,9 @@ const collapsed = ref(false)
 }
 
 .payment-reminder-disabled {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   padding: 4px 8px;
   background: var(--color-canvas-soft, #f4efe9);
   border-radius: var(--radius-sm, 6px);

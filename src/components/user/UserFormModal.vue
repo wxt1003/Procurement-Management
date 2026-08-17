@@ -381,7 +381,7 @@ function onUpdateVisible(v: boolean) {
 .entity-section-title { font-weight: 600; color: #334155; letter-spacing: .04em; }
 .entity-section-aside { font-size: 12px; color: #64748b; }
 .sf-grid { display: grid; grid-template-columns: 80px 1fr; gap: 10px; align-items: center; }
-.sf-label { font-size: 12.5px; color: #475569; text-align: right; white-space: nowrap; }
+.sf-label { font-size: 13px; color: #475569; text-align: right; white-space: nowrap; }
 .sf-req { color: #d93025; }
 .sf-full { width: 100%; }
 
@@ -389,10 +389,10 @@ function onUpdateVisible(v: boolean) {
   height: 32px;
   padding: 0 10px;
   border-radius: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
-.sf-err-msg { display: block; margin-top: 2px; color: #d93025; font-size: 11px; }
+.sf-err-msg { display: block; margin-top: 2px; color: #d93025; font-size: 12px; }
 
 /* Organization Selector Styles */
 .org-select-row {
@@ -406,7 +406,7 @@ function onUpdateVisible(v: boolean) {
   border-radius: 6px;
   border: 1px solid #cbd5e1;
   background: #ffffff;
-  font-size: 12.5px;
+  font-size: 13px;
   color: #1e293b;
   outline: none;
   transition: border-color 0.15s ease;
@@ -426,7 +426,7 @@ function onUpdateVisible(v: boolean) {
   background: #f8fafc;
   color: #2563eb;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   cursor: pointer;
   white-space: nowrap;
   transition: all 0.15s ease;
@@ -449,7 +449,7 @@ function onUpdateVisible(v: boolean) {
   background: #2563eb;
   color: #ffffff;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -516,7 +516,7 @@ function onUpdateVisible(v: boolean) {
   padding: 0 10px;
   border-radius: 6px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   cursor: pointer;
   border: 1px solid #cbd5e1;
   background: #ffffff;
@@ -536,7 +536,7 @@ function onUpdateVisible(v: boolean) {
   border-color: #f87171;
 }
 .avatar-presets-label {
-  font-size: 11px;
+  font-size: 12px;
   color: #64748b;
   margin-top: 2px;
 }
@@ -572,8 +572,8 @@ function onUpdateVisible(v: boolean) {
 .admin-toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .admin-toggle.disabled { cursor: not-allowed; opacity: 0.85; }
 .admin-toggle-text { display: flex; flex-direction: column; gap: 2px; }
-.admin-toggle-title { font-size: 12.5px; font-weight: 600; color: #334155; }
-.admin-toggle-sub { font-size: 11px; color: #94a3b8; }
+.admin-toggle-title { font-size: 13px; font-weight: 600; color: #334155; }
+.admin-toggle-sub { font-size: 12px; color: #94a3b8; }
 .sole-admin-warning { color: #d97706; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
 .entity-footer { display: flex; justify-content: flex-end; gap: 8px; width: 100%; }
 

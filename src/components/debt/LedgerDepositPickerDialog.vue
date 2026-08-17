@@ -202,15 +202,15 @@ function amountText(value: unknown) {
 .deposit-picker-title {
   color: var(--color-ink, #201515);
   font-size: 17px;
-  font-weight: 750;
+  font-weight: 600;
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
 .deposit-picker-count-badge {
-  font-size: 11px;
-  font-weight: 750;
+  font-size: 12px;
+  font-weight: 600;
   padding: 2px 8px;
   border-radius: var(--radius-pill, 9999px);
   background: var(--status-success-bg, #f0fdf4);
@@ -218,8 +218,8 @@ function amountText(value: unknown) {
 }
 
 .deposit-picker-sub {
-  color: var(--color-body-mid, #939084);
-  font-size: 12.5px;
+  color: var(--color-body-mid, #525252);
+  font-size: 13px;
 }
 
 .deposit-picker-body {
@@ -242,7 +242,7 @@ function amountText(value: unknown) {
   position: absolute;
   left: 14px;
   z-index: 1;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 16px;
   pointer-events: none;
 }
@@ -257,7 +257,7 @@ function amountText(value: unknown) {
   background: #fff;
   color: var(--color-ink, #201515);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 400;
   transition: all .15s;
 }
 
@@ -278,13 +278,13 @@ function amountText(value: unknown) {
   border: 1px dashed var(--color-mute, #d8d3c5);
   border-radius: var(--radius-lg, 12px);
   background: #fff;
-  color: var(--color-body-mid, #939084);
-  font-size: 13.5px;
+  color: var(--color-body-mid, #525252);
+  font-size: 14px;
   text-align: center;
 }
-.pv-empty i { font-size: 36px; color: var(--color-ink-faint, #b8b4a8); }
+.pv-empty i { font-size: 36px; color: var(--color-ink-faint, #64748B); }
 .pv-empty p { margin: 0; font-weight: 700; color: var(--color-ink, #201515); }
-.pv-empty small { color: var(--color-body-mid, #939084); }
+.pv-empty small { color: var(--color-body-mid, #525252); }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
@@ -299,7 +299,7 @@ function amountText(value: unknown) {
 }
 .deposit-picker-list::-webkit-scrollbar { width: 5px; }
 .deposit-picker-list::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--color-mute, #d8d3c5); }
-.deposit-picker-list::-webkit-scrollbar-thumb:hover { background: var(--color-body-mid, #939084); }
+.deposit-picker-list::-webkit-scrollbar-thumb:hover { background: var(--color-body-mid, #525252); }
 
 .deposit-picker-row {
   width: 100%;
@@ -339,8 +339,8 @@ function amountText(value: unknown) {
 
 .deposit-order-no {
   color: var(--color-primary, #ff4f00);
-  font-size: 13.5px;
-  font-weight: 750;
+  font-size: 14px;
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -356,7 +356,7 @@ function amountText(value: unknown) {
   border-radius: var(--radius-sm, 4px);
   background: var(--status-success-bg, #f0fdf4);
   color: var(--status-success-solid, #16a34a);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -380,14 +380,14 @@ function amountText(value: unknown) {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--color-body, #605d52);
-  font-size: 12.5px;
+  color: var(--color-body, #383838);
+  font-size: 13px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.deposit-contact i { font-size: 14px; color: var(--color-body-mid, #939084); }
+.deposit-contact i { font-size: 14px; color: var(--color-body-mid, #525252); }
 
 .deposit-picker-meta {
   display: flex;
@@ -399,13 +399,13 @@ function amountText(value: unknown) {
 }
 
 .deposit-method-pill {
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   font-size: 12px;
   font-weight: 700;
 }
 
 .deposit-date {
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 12px;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -421,7 +421,7 @@ function amountText(value: unknown) {
 .deposit-picker-amount {
   color: var(--status-success-solid, #16a34a);
   font-size: 17px;
-  font-weight: 750;
+  font-weight: 600;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
@@ -440,7 +440,7 @@ function amountText(value: unknown) {
 
 .deposit-ft-left {
   font-size: 13px;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
 }
 
 .deposit-selected-info {
@@ -454,7 +454,7 @@ function amountText(value: unknown) {
 .deposit-selected-info strong { color: var(--color-ink, #201515); }
 
 .deposit-unselected-info {
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
 }
 
 .deposit-ft-actions {
@@ -466,7 +466,7 @@ function amountText(value: unknown) {
 .deposit-btn-cancel {
   background: transparent;
   border: none;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   font-family: inherit;
   font-size: 14px;
   font-weight: 700;

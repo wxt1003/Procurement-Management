@@ -107,15 +107,15 @@ const {
   margin: 0;
   font-family: inherit;
   font-size: 14px;
-  font-weight: 750;
+  font-weight: 600;
   color: var(--color-ink, #201515);
 }
-.ledger-header p { margin: 2px 0 0; color: var(--color-body-mid, #939084); font-size: 11px; }
+.ledger-header p { margin: 2px 0 0; color: var(--color-body-mid, #525252); font-size: 12px; }
 .ledger-header .record-count {
   padding: 2px 7px;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--color-primary, #ff4f00);
   font-weight: 700;
   background: var(--color-primary-soft, #fff3ec);
@@ -127,7 +127,7 @@ const {
   padding: 0 10px;
   border-radius: var(--radius-md, 8px);
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -163,9 +163,9 @@ const {
   border: 0;
   background: transparent;
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   letter-spacing: .06em;
 }
 .ip-tx {
@@ -200,9 +200,9 @@ const {
   width: 44px;
   margin-bottom: 0;
   font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--color-body-mid, #939084);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-body-mid, #525252);
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
@@ -213,7 +213,7 @@ const {
   border-radius: 999px;
   border: 2px solid #fff;
   box-shadow: 0 0 0 2px var(--color-mute, #d8d3c5);
-  background: var(--color-body-mid, #939084);
+  background: var(--color-body-mid, #525252);
   flex-shrink: 0;
 }
 .ip-tx.tx-debt .tx-dot { background: var(--status-danger-solid, #dc2626); box-shadow: 0 0 0 2px var(--status-danger-solid, #dc2626); }
@@ -256,22 +256,22 @@ const {
   padding: 0 8px;
   border-radius: var(--radius-pill, 9999px);
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
 }
 .tx-debt .tx-type { color: var(--status-danger-solid, #dc2626); background: var(--status-danger-bg, #fef2f2); border: 1px solid var(--status-danger-border, #fecaca); }
 .tx-paid .tx-type { color: var(--status-success-solid, #16a34a); background: var(--status-success-bg, #f0fdf4); border: 1px solid var(--status-success-border, #bbf7d0); }
-.tx-sync-source { padding: 2px 6px; border: 1px solid var(--status-info-border, #bfdbfe); border-radius: var(--radius-pill, 9999px); background: var(--status-info-bg, #eff6ff); color: var(--status-info-text, #1e40af); font-size: 10.5px; font-weight: 750; white-space: nowrap; }
-.tx-meta { font-family: inherit; font-size: 13px; font-weight: 750; color: var(--color-ink, #201515); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tx-sync-source { padding: 2px 6px; border: 1px solid var(--status-info-border, #bfdbfe); border-radius: var(--radius-pill, 9999px); background: var(--status-info-bg, #eff6ff); color: var(--status-info-text, #1e40af); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.tx-meta { font-family: inherit; font-size: 13px; font-weight: 600; color: var(--color-ink, #201515); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tx-sub { min-width: 0; display: flex; }
-.tx-remark { font-family: inherit; font-size: 12px; line-height: 1.4; color: var(--color-body, #605d52); min-width: 0;
+.tx-remark { font-family: inherit; font-size: 12px; line-height: 1.4; color: var(--color-body, #383838); min-width: 0;
              white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tx-empty { color: var(--color-ink-faint, #b8b4a8); font-size: 11.5px; }
+.tx-empty { color: var(--color-ink-faint, #64748B); font-size: 12px; }
 
 .tx-money { width: 110px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
-.tx-amount { font-family: var(--font-mono); font-size: 14.5px; line-height: 1.2; font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tx-balance { font-family: var(--font-mono); font-size: 11px; color: var(--color-body-mid, #939084); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.tx-amount { font-family: var(--font-mono); font-size: 15px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tx-balance { font-family: var(--font-mono); font-size: 12px; color: var(--color-body-mid, #525252); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 
 .tx-actions {
   position: absolute;
@@ -314,9 +314,9 @@ const {
   align-items: center;
   gap: 14px;
   padding-top: 7px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-style: italic;
 }
 .ip-timeline-end span {
@@ -330,7 +330,7 @@ const {
 }
 
 /* Number utilities */
-.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 750; }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; }
 .num-debt { color: var(--status-danger-solid, #dc2626); }
 .num-clear { color: var(--status-success-solid, #16a34a); }
 

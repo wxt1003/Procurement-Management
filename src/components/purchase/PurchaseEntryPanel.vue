@@ -227,7 +227,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
       <!-- Footer Row: Recognition Chips + Buttons -->
       <div class="fb-entry-footer-row">
         <div class="fb-autofill-bar" style="border: 0; padding: 0; background: transparent; flex: 1">
-          <span style="font-size: 11px; color: var(--text-faint, #999999); display: flex; align-items: center; gap: 4px">
+          <span style="font-size: 12px; color: var(--text-faint, #999999); display: flex; align-items: center; gap: 4px">
             <i class="ti ti-sparkles" style="color: var(--blue-600, #1E8AE6)"></i> 物料识别：
           </span>
           <template v-if="hasAutofill && form.supplierName">
@@ -242,12 +242,12 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
             </span>
           </template>
           <template v-else-if="goodsLookupMiss">
-            <span style="color: var(--orange-600, #CC5A09); font-size: 11px; font-weight: 500">
+            <span style="color: var(--orange-600, #CC5A09); font-size: 12px; font-weight: 400">
               <i class="ti ti-alert-circle"></i> 未匹配到商品编号「{{ form.code.trim() }}」，可点击“新增”录入
             </span>
           </template>
           <template v-else>
-            <span style="color: var(--text-faint, #999999); font-size: 11px">
+            <span style="color: var(--text-faint, #999999); font-size: 12px">
               输入商品编号回车后自动带出档案与参考单价
             </span>
           </template>

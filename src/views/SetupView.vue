@@ -222,7 +222,7 @@ async function handleSetup() {
   width: 100vw;
   height: 100vh;
   background-color: #0b0f19;
-  font-family: 'PingFangSC-Medium', var(--font-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   overflow: hidden;
 }
 
@@ -306,14 +306,14 @@ async function handleSetup() {
 }
 
 .brand-name {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   color: #e2e8f0;
   letter-spacing: 0.03em;
 }
 
 .hero-title {
-  font-family: 'PingFangSC-Semibold', var(--font-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-size: 38px;
   font-weight: 800;
   line-height: 1.25;
@@ -367,7 +367,7 @@ async function handleSetup() {
 
 .feature-info h4 {
   margin: 0 0 4px;
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 700;
   color: #f1f5f9;
 }
@@ -383,9 +383,9 @@ async function handleSetup() {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: #64748b;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .hero-footer .dot {
@@ -413,7 +413,7 @@ async function handleSetup() {
 }
 
 .form-header h2 {
-  font-family: 'PingFangSC-Semibold', var(--font-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   margin: 0 0 6px;
   font-size: 26px;
   font-weight: 800;
@@ -423,7 +423,7 @@ async function handleSetup() {
 
 .form-subtitle {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   color: #64748b;
 }
 
@@ -441,7 +441,7 @@ async function handleSetup() {
 
 .input-group label {
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 600;
   color: #334155;
 }
 
@@ -464,7 +464,7 @@ async function handleSetup() {
   padding: 11px 14px 11px 40px;
   border: 1.5px solid #e2e8f0;
   border-radius: 9px;
-  font-size: 14.5px;
+  font-size: 15px;
   color: #0f172a;
   background-color: #f8fafc;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);

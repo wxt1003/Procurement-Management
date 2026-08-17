@@ -2,23 +2,23 @@
 
 /* ── DataTable Header: Frappe Books gray subtle + hairline border ── */
 .p-datatable .p-datatable-thead > tr > th {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--text-faint, #999999);
+  letter-spacing: 0.02em;
+  color: var(--text-muted, #525252);
   background: var(--surface-subtle, #FBFBFB);
   border-bottom: 1px solid var(--border, #EDEDED);
-  padding: 8px 12px;
+  padding: 10px 12px;
   white-space: nowrap;
 }
 
 /* ── DataTable Body: Clean text & tabular numbers ── */
 .p-datatable .p-datatable-tbody > tr > td {
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 400;
   color: var(--text, #282828);
   border-bottom: 1px solid var(--border, #EDEDED);
-  padding: 8px 12px;
+  padding: 11px 12px;
   vertical-align: middle;
   white-space: nowrap;
 }
@@ -49,8 +49,8 @@
   height: var(--control-height, 32px);
   padding: 0 12px;
   border-radius: var(--radius-md, 6px);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 400;
   white-space: nowrap;
   transition: background-color var(--transition-fast, 100ms ease), border-color var(--transition-fast, 100ms ease);
 }
@@ -58,7 +58,7 @@
 .p-button.p-button-sm {
   height: var(--control-height-sm, 28px);
   padding: 0 8px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* Primary Button (Black / Dark Neutral in light, Light in dark) */
@@ -92,7 +92,7 @@
 /* Text / Ghost Button */
 .p-button.p-button-text:not(.p-button-success):not(.p-button-warn):not(.p-button-danger) {
   background: transparent;
-  color: var(--text-muted, #7C7C7C);
+  color: var(--text-muted, #525252);
 }
 
 .p-button.p-button-text:not(.p-button-success):not(.p-button-warn):not(.p-button-danger):hover:not(:disabled) {
@@ -104,7 +104,7 @@
 .p-inputtext {
   height: var(--control-height, 32px);
   padding: 0 10px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text, #282828);
   background: var(--surface, #FFFFFF);
   border: 1px solid var(--border-strong, #E2E2E2);
@@ -118,7 +118,7 @@
 
 .p-select {
   height: var(--control-height, 32px);
-  font-size: 12px;
+  font-size: 14px;
   border: 1px solid var(--border-strong, #E2E2E2);
   border-radius: var(--radius-md, 6px);
   background: var(--surface, #FFFFFF);
@@ -152,9 +152,9 @@
   gap: 5px;
   padding: 2px 8px;
   border-radius: var(--radius-full, 9999px);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 16px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
   white-space: nowrap;
 }
 

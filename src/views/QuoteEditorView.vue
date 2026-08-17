@@ -423,11 +423,11 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   margin: 0;
   color: var(--color-ink, #201515);
   font-size: 22px;
-  font-weight: 750;
+  font-weight: 600;
 }
 .editor-header p {
   margin: 3px 0 0;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 12px;
 }
 .title-line {
@@ -439,8 +439,8 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   padding: 3px 7px;
   border-radius: var(--radius-sm, 4px);
   background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body, #605d52);
-  font-size: 11px;
+  color: var(--color-body, #383838);
+  font-size: 12px;
   font-weight: 700;
 }
 .status-chip.sent {
@@ -487,7 +487,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   margin: 0 0 14px;
   color: var(--color-ink, #201515);
   font-size: 14px;
-  font-weight: 750;
+  font-weight: 600;
 }
 .form-card h2 i,
 .items-card h2 i {
@@ -498,7 +498,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   border-radius: 50%;
   color: var(--color-primary, #ff4f00);
   background: var(--color-primary-soft, #fff3ec);
-  font-size: 11px;
+  font-size: 12px;
   font-style: normal;
 }
 .form-grid {
@@ -517,9 +517,9 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   display: flex;
   flex-direction: column;
   gap: 6px;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 600;
   min-width: 0;
 }
 .form-grid label > span,
@@ -564,18 +564,18 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 .header-tip {
   font-size: 12px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   display: flex;
   align-items: center;
   gap: 4px;
   background: var(--color-canvas-soft, #f4efe9);
   padding: 3px 8px;
   border-radius: 4px;
-  font-weight: 500;
+  font-weight: 400;
 }
 .header-tip i {
   font-size: 13px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
 }
 .item-actions {
   display: flex;
@@ -593,7 +593,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   border: 1px solid var(--color-mute, #d8d3c5);
   border-radius: 6px;
   background: #fff;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   font-size: 12px;
 }
 .item-actions summary {
@@ -633,7 +633,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   align-items: center;
   gap: 5px;
   font-size: 12px;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
 }
 .items-card .items-table {
   width: 100%;
@@ -644,9 +644,9 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   padding: 10px 8px;
   border-top: 1px solid var(--color-mute, #d8d3c5);
   border-bottom: 1px solid var(--color-mute, #d8d3c5);
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   background: var(--color-canvas-soft, #f4efe9);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.02em;
 }
@@ -704,7 +704,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 .readonly-cell {
   background-color: transparent;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 12px;
 }
 .cell-text {
@@ -713,24 +713,24 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
 }
 .cell-text.has-val {
   color: var(--color-ink, #201515);
-  font-weight: 500;
+  font-weight: 400;
 }
 .unit-badge {
   display: inline-block;
   padding: 2px 8px;
   border-radius: 4px;
   background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body, #605d52);
-  font-size: 11px;
+  color: var(--color-body, #383838);
+  font-size: 12px;
   font-weight: 600;
 }
 .unit-badge.empty {
   background: transparent;
-  color: var(--color-ink-faint, #b8b4a8);
+  color: var(--color-ink-faint, #64748B);
   font-weight: normal;
 }
 .numeric-cell :deep(.p-inputnumber-input) {
@@ -741,14 +741,14 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 .amount,
 .amount-cell {
   color: var(--color-ink, #201515);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 700;
   white-space: nowrap;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 .row-seq {
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 12px;
   font-weight: 600;
   font-family: var(--font-mono);
@@ -760,7 +760,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   width: 20px; height: 22px;
   display: inline-flex; align-items: center; justify-content: center;
   padding: 0; border: 0; border-radius: 4px;
-  background: transparent; color: var(--color-body-mid, #939084);
+  background: transparent; color: var(--color-body-mid, #525252);
   cursor: grab; flex-shrink: 0;
 }
 .item-drag-handle:hover {
@@ -830,14 +830,14 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   justify-content: space-between;
   margin-bottom: 8px;
 }
-.fee-card header h2 { margin: 0; color: var(--color-ink, #201515); font-size: 13px; font-weight: 750; }
+.fee-card header h2 { margin: 0; color: var(--color-ink, #201515); font-size: 13px; font-weight: 600; }
 .fee-card header :deep(.p-button) {
   height: 28px;
   padding: 0 6px;
   color: var(--color-primary, #ff4f00);
   font-size: 12px;
 }
-.fee-empty { margin: 12px 0 4px; color: var(--color-body-mid, #939084); font-size: 12px; }
+.fee-empty { margin: 12px 0 4px; color: var(--color-body-mid, #525252); font-size: 12px; }
 .fee-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 120px 48px;
@@ -869,7 +869,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 .summary-header h2 {
   color: var(--color-ink, #201515);
   font-size: 13px;
-  font-weight: 750;
+  font-weight: 600;
 }
 .summary-card > .summary-content,
 .summary-card > div {
@@ -884,7 +884,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   justify-content: space-between;
   min-height: 28px;
   padding: 4px 0;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 12px;
 }
 .summary-content b { color: var(--color-ink, #201515); }
@@ -894,7 +894,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   padding-top: 10px;
   border-top: 1px dashed var(--color-mute, #d8d3c5);
   color: var(--color-primary, #ff4f00);
-  font-weight: 750;
+  font-weight: 600;
 }
 .summary-content strong {
   display: block;
@@ -917,7 +917,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   display: flex;
   justify-content: space-between;
   margin-bottom: 10px;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   font-size: 12px;
   font-weight: 700;
 }
@@ -955,7 +955,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 :global(.pdf-preview-dialog .p-dialog-title) {
   color: var(--color-ink, #201515);
   font-size: 17px;
-  font-weight: 750;
+  font-weight: 600;
 }
 :global(.pdf-preview-dialog .p-dialog-content) {
   flex: 1;

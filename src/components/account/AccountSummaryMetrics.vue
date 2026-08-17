@@ -297,9 +297,9 @@ const typeRanking = computed(() => {
 }
 
 .kpi-label {
-  font-size: 11.5px;
+  font-size: 12px;
   color: #6B7280;
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
 }
 
@@ -335,7 +335,7 @@ const typeRanking = computed(() => {
 .kpi-value {
   font-family: var(--font-mono, monospace);
   font-size: 18px;
-  font-weight: 750;
+  font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
@@ -353,7 +353,7 @@ const typeRanking = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   padding: 1px 5px;
   border-radius: 4px;
@@ -396,7 +396,7 @@ const typeRanking = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10.5px;
+  font-size: 12px;
   color: #9CA3AF;
   white-space: nowrap;
   overflow: hidden;
@@ -407,7 +407,7 @@ const typeRanking = computed(() => {
 .kpi-prev-text {
   color: #6B7280;
   font-family: var(--font-mono, monospace);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .kpi-highlight {
@@ -434,7 +434,7 @@ const typeRanking = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10.5px;
+  font-size: 12px;
   gap: 6px;
 }
 
@@ -460,7 +460,7 @@ const typeRanking = computed(() => {
 
 .fb-rank-name {
   color: #111827;
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -471,7 +471,7 @@ const typeRanking = computed(() => {
 }
 
 .fb-rank-type-icon {
-  font-size: 11px;
+  font-size: 12px;
   color: #6B7280;
   flex-shrink: 0;
 }
@@ -484,7 +484,7 @@ const typeRanking = computed(() => {
 .fb-rank-val {
   font-weight: 600;
   color: #111827;
-  font-size: 10.5px;
+  font-size: 12px;
   font-family: var(--font-mono, monospace);
   font-variant-numeric: tabular-nums;
 }
@@ -510,7 +510,7 @@ const typeRanking = computed(() => {
   justify-content: center;
   gap: 4px;
   color: #9CA3AF;
-  font-size: 11px;
+  font-size: 12px;
   padding: 10px 0;
 }
 

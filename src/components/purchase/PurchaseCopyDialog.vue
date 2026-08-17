@@ -47,7 +47,7 @@ const emit = defineEmits<{
           </thead>
           <tbody>
             <tr v-for="row in rows" :key="row.id" :class="{ 'is-return-row': row.qty < 0 }">
-              <td :title="row.supplierName || ''" style="font-weight: 500">{{ row.supplierName || '—' }}</td>
+              <td :title="row.supplierName || ''" style="font-weight: 400">{{ row.supplierName || '—' }}</td>
               <td class="tnum" style="font-weight: 600">{{ row.code }}</td>
               <td :title="formatSpec(row)" style="color: var(--text-muted, #525252)">{{ formatSpec(row) }}</td>
               <td

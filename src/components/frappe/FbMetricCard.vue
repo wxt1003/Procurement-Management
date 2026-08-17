@@ -62,7 +62,7 @@ defineProps<{
 
 .fb-metric-title {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--text-muted, #7C7C7C);
 }
 
@@ -97,7 +97,7 @@ defineProps<{
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-faint, #999999);
   margin-top: 2px;
 }

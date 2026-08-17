@@ -50,8 +50,8 @@
   --border-focus: var(--gray-700);
 
   --text: var(--gray-850);
-  --text-muted: var(--gray-600);
-  --text-faint: var(--gray-500);
+  --text-muted: var(--gray-700);
+  --text-faint: var(--gray-600);
 
   --primary-bg: #0F172A;
   --primary-fg: #FFFFFF;
@@ -81,10 +81,8 @@
   --shadow-lg: 0 0 2px rgba(0,0,0,0.10), 0 12px 28px rgba(0,0,0,0.12);
   --shadow-focus: 0 0 0 2px rgba(15, 23, 42, 0.18);
 
-  /* Fonts (§3.1, §25) */
-  --font-base: 'PingFang SC', 'PingFangSC-Medium', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: var(--font-base);
-  --font-mono: 'JetBrains Mono', 'PingFang SC', Consolas, monospace;
+  /* Fonts (§3.1, §25): --font-base/--font-sans/--font-mono are defined
+     in app-typography.css (single source of truth) — not duplicated here. */
 
   /* Motion (§22) */
   --transition-fast: 100ms ease;
@@ -99,7 +97,7 @@
   --color-ink-soft: var(--text);
   --color-body: var(--text-muted);
   --color-body-mid: var(--text-faint);
-  --color-ink-faint: var(--gray-400);
+  --color-ink-faint: var(--gray-600);
   --color-canvas: var(--bg-app);
   --color-canvas-card: var(--surface);
   --color-canvas-soft: var(--surface-subtle);

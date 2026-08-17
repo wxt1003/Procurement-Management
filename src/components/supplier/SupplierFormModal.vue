@@ -325,8 +325,8 @@ function onUpdateVisible(v: boolean) {
   box-shadow: 0 3px 10px rgba(255, 79, 0, .25);
 }
 .entity-dialog-hd-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.entity-dialog-hd-title { font-size: 15px; font-weight: 750; color: var(--color-ink, #201515); line-height: 1.2; }
-.entity-dialog-hd-sub { font-size: 12px; color: var(--color-body-mid, #939084); line-height: 1.2; }
+.entity-dialog-hd-title { font-size: 15px; font-weight: 600; color: var(--color-ink, #201515); line-height: 1.2; }
+.entity-dialog-hd-sub { font-size: 12px; color: var(--color-body-mid, #525252); line-height: 1.2; }
 .entity-body { display: flex; flex-direction: column; padding: 16px 20px; gap: 14px; }
 .entity-section {
   background: #fff;
@@ -340,10 +340,10 @@ function onUpdateVisible(v: boolean) {
   font-size: 12px;
 }
 .entity-section-title { font-weight: 700; color: var(--color-ink, #201515); letter-spacing: .04em; }
-.entity-section-aside { font-size: 12px; color: var(--color-body-mid, #939084); }
+.entity-section-aside { font-size: 12px; color: var(--color-body-mid, #525252); }
 .entity-section-aside-active {
   display: inline-flex; align-items: center; gap: 4px;
-  color: var(--color-primary, #ff4f00); font-weight: 650;
+  color: var(--color-primary, #ff4f00); font-weight: 600;
 }
 .entity-section-aside-active i { font-size: 14px; }
 .sf-grid {
@@ -352,16 +352,16 @@ function onUpdateVisible(v: boolean) {
   gap: 12px 10px;
   align-items: start;
 }
-.sf-label  { font-size: 13px; color: var(--color-body, #605d52); text-align: right; white-space: nowrap; padding-top: 10px; }
+.sf-label  { font-size: 13px; color: var(--color-body, #383838); text-align: right; white-space: nowrap; padding-top: 10px; }
 .sf-req    { color: var(--status-danger-solid, #dc2626); }
 .sf-full   { width: 100%; }
-.sf-err-msg{ display: block; margin-top: 2px; color: var(--status-danger-solid, #dc2626); font-size: 11px; }
+.sf-err-msg{ display: block; margin-top: 2px; color: var(--status-danger-solid, #dc2626); font-size: 12px; }
 .entity-readonly { background: var(--color-canvas-soft, #f4efe9); }
 .type-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .type-tag  {
   min-height: 30px; padding: 0 6px 0 10px;
   border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-md, 6px);
-  background: #fff; color: var(--color-body, #605d52);
+  background: #fff; color: var(--color-body, #383838);
   font-size: 12px; font-family: inherit; cursor: pointer;
   display: inline-flex; align-items: center; gap: 6px;
   transition: border-color .12s, background-color .12s, color .12s, box-shadow .12s;
@@ -377,7 +377,7 @@ function onUpdateVisible(v: boolean) {
 .type-check { display: none; font-size: 14px; }
 .type-tag.active .type-check { display: inline-block; }
 .type-add { border-style: dashed; color: var(--color-primary, #ff4f00); }
-.type-remove { width: 16px; height: 16px; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; color: var(--color-body-mid, #939084); }
+.type-remove { width: 16px; height: 16px; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; color: var(--color-body-mid, #525252); }
 .type-remove:hover { background: var(--status-danger-bg); color: var(--status-danger-text); }
 .type-remove i { font-size: 12px; }
 .type-add-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
@@ -391,7 +391,7 @@ function onUpdateVisible(v: boolean) {
 .brand-actions :deep(.p-button),.brand-item > :deep(.p-button) { width: 27px; height: 27px; }
 .brand-edit-input,.brand-add-input { flex: 1; min-width: 0; }
 .brand-add-row { display: flex; align-items: center; gap: 6px; }
-.brand-add-button { align-self: flex-start; height: 30px; font-size: 11px; }
-.brand-empty { margin: 0; color: var(--color-body-mid, #939084); font-size: 11px; line-height: 1.5; }
+.brand-add-button { align-self: flex-start; height: 30px; font-size: 12px; }
+.brand-empty { margin: 0; color: var(--color-body-mid, #525252); font-size: 12px; line-height: 1.5; }
 .entity-footer { display: flex; justify-content: flex-end; gap: 8px; width: 100%; }
 </style>

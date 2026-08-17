@@ -170,7 +170,7 @@ const {
   margin: 1px 0 0;
   font-family: inherit;
   font-size: 16px;
-  font-weight: 750;
+  font-weight: 600;
   line-height: 1.3;
   color: var(--color-ink, #201515);
   word-break: break-all;
@@ -187,11 +187,11 @@ const {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font: 600 11.5px inherit;
   cursor: pointer;
 }
-.profile-cust i { font-size: 12px; color: var(--color-body-mid, #939084); }
+.profile-cust i { font-size: 12px; color: var(--color-body-mid, #525252); }
 .profile-cust span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-cust-copy { flex: 0 0 auto; opacity: 0; transition: opacity .15s ease; }
 .profile-cust:hover { color: var(--color-primary, #ff4f00); }
@@ -205,14 +205,14 @@ const {
   margin-top: 2px;
   padding: 4px 7px;
   border-radius: var(--radius-pill, 9999px);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
 }
-.profile-status-pill i { font-size: 10px; }
+.profile-status-pill i { font-size: 12px; }
 .profile-status-pill.active { background: var(--status-success-bg, #f0fdf4); color: var(--status-success-solid, #16a34a); border: 1px solid var(--status-success-border, #bbf7d0); }
-.profile-status-pill.archived { background: var(--color-canvas-soft, #f4efe9); color: var(--color-body-mid, #939084); border: 1px solid var(--color-border-subtle, #eae5d9); }
+.profile-status-pill.archived { background: var(--color-canvas-soft, #f4efe9); color: var(--color-body-mid, #525252); border: 1px solid var(--color-border-subtle, #eae5d9); }
 
 .profile-info-list {
   display: grid;
@@ -229,7 +229,7 @@ const {
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--color-body, #605d52);
+  color: var(--color-body, #383838);
   font: 500 11.5px inherit;
   text-align: left;
 }
@@ -243,23 +243,23 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
   flex: 0 0 72px;
   align-items: center;
   gap: 5px;
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
 }
-.profile-info-row .info-label i { font-size: 12px; color: var(--color-ink-faint, #b8b4a8); }
+.profile-info-row .info-label i { font-size: 12px; color: var(--color-ink-faint, #64748B); }
 .profile-info-row .info-value {
   flex: 1 1 0;
   min-width: 0;
-  color: var(--color-body, #605d52);
-  font-size: 11.5px;
+  color: var(--color-body, #383838);
+  font-size: 12px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.profile-info-row .copy-icon { font-size: 10px; opacity: 0; transition: opacity .15s ease; }
+.profile-info-row .copy-icon { font-size: 12px; opacity: 0; transition: opacity .15s ease; }
 .profile-info-row:hover .copy-icon { opacity: .65; }
-.profile-info-row.muted .info-value { color: var(--color-ink-faint, #b8b4a8); }
+.profile-info-row.muted .info-value { color: var(--color-ink-faint, #64748B); }
 
 /* Balance Card */
 .profile-balance-card {
@@ -286,8 +286,8 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
 }
 .profile-balance-card .balance-label {
   font-family: inherit;
-  font-size: 10px;
-  color: var(--color-body-mid, #939084);
+  font-size: 12px;
+  color: var(--color-body-mid, #525252);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.02em;
@@ -300,7 +300,7 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
   font-family: var(--font-mono);
   font-size: 27px;
   line-height: 1.1;
-  font-weight: 750;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -.025em;
 }
@@ -310,12 +310,12 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--color-body-mid, #939084);
-  font-size: 11px;
+  color: var(--color-body-mid, #525252);
+  font-size: 12px;
   white-space: nowrap;
 }
-.balance-records i { font-size: 11px; }
-.balance-last-tx { margin-top: 4px; color: var(--color-body-mid, #939084); font-size: 11px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.balance-records i { font-size: 12px; }
+.balance-last-tx { margin-top: 4px; color: var(--color-body-mid, #525252); font-size: 12px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .balance-stats-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -330,11 +330,11 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
   flex-direction: column;
   align-items: flex-start;
   gap: 3px;
-  font-size: 11px;
+  font-size: 12px;
 }
-.balance-stat-item .label { display: inline-flex; align-items: center; gap: 3px; color: var(--color-body-mid, #939084); font-size: 11px; }
-.balance-stat-item .label i { font-size: 10px; }
-.balance-stat-item .value { max-width: 100%; overflow: hidden; font-family: var(--font-mono); font-size: 12px; font-weight: 750; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.balance-stat-item .label { display: inline-flex; align-items: center; gap: 3px; color: var(--color-body-mid, #525252); font-size: 12px; }
+.balance-stat-item .label i { font-size: 12px; }
+.balance-stat-item .value { max-width: 100%; overflow: hidden; font-family: var(--font-mono); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Action card */
 .profile-action-card {
@@ -343,8 +343,8 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
   padding: 9px 12px;
 }
 .profile-action-heading { display: flex; flex-direction: column; gap: 2px; }
-.profile-action-heading span { color: var(--color-ink, #201515); font-size: 11px; font-weight: 750; }
-.profile-action-heading small { color: var(--color-body-mid, #939084); font-size: 11px; }
+.profile-action-heading span { color: var(--color-ink, #201515); font-size: 12px; font-weight: 600; }
+.profile-action-heading small { color: var(--color-body-mid, #525252); font-size: 12px; }
 .profile-actions {
   display: flex;
   flex-direction: column;
@@ -358,7 +358,7 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
   justify-content: center;
   border-radius: var(--radius-md, 7px);
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
 }
 .profile-actions :deep(.p-button-icon) { font-size: 12px; }
@@ -402,15 +402,15 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
   height: 30px;
   border: 1px solid var(--color-mute, #d8d3c5);
   border-radius: var(--radius-md, 7px);
-  color: var(--color-body-mid, #939084);
+  color: var(--color-body-mid, #525252);
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   background: var(--color-canvas-soft, #f4efe9);
 }
 
 /* Number utilities */
-.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 750; }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; }
 .num-debt { color: var(--status-danger-solid, #dc2626); }
 .num-clear { color: var(--status-success-solid, #16a34a); }
 .num-credit { color: var(--color-primary, #ff4f00); }
