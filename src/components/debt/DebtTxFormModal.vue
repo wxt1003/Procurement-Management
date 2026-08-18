@@ -690,19 +690,19 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-title {
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 700;
-  letter-spacing: -.01em;
-  color: var(--color-ink, #201515);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--text-primary, #272835);
   margin: 0;
 }
 
 .dtx-subtitle {
   margin-top: 2px;
-  font-size: 13px;
-  line-height: 16px;
-  color: var(--color-body-mid, #525252);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-secondary, #525866);
 }
 
 /* ═══════════════════════════════════════════════
@@ -739,29 +739,29 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-ctx-cap {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: .05em;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
   text-transform: uppercase;
-  color: var(--color-body-mid, #525252);
+  color: var(--text-secondary, #525866);
   line-height: 1.2;
 }
 
 .dtx-ctx-name {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--color-ink, #201515);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary, #272835);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.3;
+  line-height: 24px;
 }
 
 .dtx-ctx-debt {
   font-size: 20px;
   font-weight: 600;
   color: var(--status-danger-solid, #dc2626);
-  font-family: var(--font-mono);
+  font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
@@ -786,13 +786,13 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: var(--color-body, #383838);
+  color: var(--text-primary, #272835);
   flex: 1;
   min-width: 0;
 }
-.dtx-ctx-left-bottom i { font-size: 17px; color: var(--color-body-mid, #525252); flex-shrink: 0; }
+.dtx-ctx-left-bottom i { font-size: 17px; color: var(--text-secondary, #525866); flex-shrink: 0; }
 .dtx-ctx-addr-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.dtx-ctx-addr-val { font-size: 14px; font-weight: 600; color: var(--color-ink, #201515); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dtx-ctx-addr-val { font-size: 13px; font-weight: 600; color: var(--text-primary, #272835); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .dtx-ctx-right-bottom {
   display: flex;
@@ -818,9 +818,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-calc-row {
   font-size: 13px;
-  font-family: var(--font-mono);
+  font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
-  color: var(--color-body, #383838);
+  color: var(--text-primary, #272835);
   display: flex;
   align-items: center;
   gap: 2px;
@@ -828,7 +828,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-calc-sign {
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .dtx-calc-sign.sign-debt { color: var(--status-danger-solid, #dc2626); }
 .dtx-calc-sign.sign-paid { color: var(--status-success-solid, #16a34a); }
@@ -839,14 +839,14 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   gap: 4px;
   margin-top: 2px;
   font-size: 13px;
-  font-weight: 700;
-  font-family: var(--font-mono);
+  font-weight: 600;
+  font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
 }
 
 .dtx-calc-lbl {
   font-size: 12px;
-  color: var(--color-body-mid, #525252);
+  color: var(--text-secondary, #525866);
   font-weight: 400;
 }
 
@@ -922,9 +922,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border-radius: var(--radius-md, 8px);
   padding: 8px 0;
   font-family: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--color-body-mid, #525252);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary, #525866);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -950,30 +950,32 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-seg-btn[data-mode="DEBT"].active {
-  background: #fff;
-  color: var(--status-danger-solid, #dc2626);
-  border-color: var(--status-danger-border, #fecaca);
-  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.15);
+  background: var(--status-danger-solid, #dc2626);
+  color: #fff;
+  border-color: var(--status-danger-solid, #dc2626);
+  box-shadow: 0 2px 8px rgba(220, 38, 38, .28);
+  font-weight: 600;
 }
 .dtx-seg-btn[data-mode="DEBT"].active .dtx-tab-icon {
-  color: var(--status-danger-solid, #dc2626);
+  color: #fff;
   transform: scale(1.08);
 }
 
-/* ── 记收款 (PAYMENT - Green Accent Theme) ── */
-.dtx-seg-btn[data-mode="PAYMENT"]:hover:not(.active):not(:disabled) {
+/* ── 记收款 (PAID - Green Accent Theme) ── */
+.dtx-seg-btn[data-mode="PAID"]:hover:not(.active):not(:disabled) {
   background: var(--status-success-bg, #f0fdf4);
   color: var(--status-success-solid, #16a34a);
 }
 
-.dtx-seg-btn[data-mode="PAYMENT"].active {
-  background: #fff;
-  color: var(--status-success-solid, #16a34a);
-  border-color: var(--status-success-border, #bbf7d0);
-  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.15);
+.dtx-seg-btn[data-mode="PAID"].active {
+  background: var(--status-success-solid, #16a34a);
+  color: #fff;
+  border-color: var(--status-success-solid, #16a34a);
+  box-shadow: 0 2px 8px rgba(22, 163, 74, .28);
+  font-weight: 600;
 }
-.dtx-seg-btn[data-mode="PAYMENT"].active .dtx-tab-icon {
-  color: var(--status-success-solid, #16a34a);
+.dtx-seg-btn[data-mode="PAID"].active .dtx-tab-icon {
+  color: #fff;
   transform: scale(1.08);
 }
 
@@ -997,9 +999,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   display: flex;
   align-items: center;
   padding-left: 16px;
-  font-size: 28px;
-  font-weight: 700;
-  color: var(--color-body-mid, #525252);
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--text-secondary, #525866);
   pointer-events: none;
   user-select: none;
 }
@@ -1013,10 +1015,10 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border: none !important;
   box-shadow: none !important;
   background: transparent !important;
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 600;
-  font-family: var(--font-mono);
-  color: var(--color-ink, #201515);
+  font-family: var(--font-number);
+  color: var(--text-primary, #272835);
   padding: 10px 8px;
   height: auto;
   font-variant-numeric: tabular-nums;
@@ -1028,7 +1030,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 :deep(.dtx-amount-num .p-inputtext:disabled) {
   opacity: 1;
-  -webkit-text-fill-color: var(--color-ink, #201515);
+  -webkit-text-fill-color: var(--text-primary, #272835);
 }
 
 .dtx-type-toggle {
@@ -1044,8 +1046,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border-left: 1px solid var(--color-mute, #d8d3c5);
   color: var(--color-primary, #ff4f00);
   font-family: inherit;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
   transition: background .15s;
@@ -1066,8 +1068,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border-left: 1px solid var(--status-success-border, #bbf7d0);
   color: var(--status-success-solid, #16a34a);
   font-family: inherit;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
   transition: background .15s;
@@ -1091,11 +1093,11 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-lbl {
   font-size: 12px;
-  line-height: 16px;
-  font-weight: 700;
-  letter-spacing: .05em;
+  line-height: 18px;
+  font-weight: 500;
+  letter-spacing: 0;
   text-transform: uppercase;
-  color: var(--color-body, #383838);
+  color: var(--text-secondary, #525866);
 }
 
 .dtx-amount-hint {
@@ -1199,8 +1201,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   justify-content: center;
   color: #fff;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: .3px;
+  font-weight: 600;
+  font-family: var(--font-number);
+  letter-spacing: 0;
 }
 .dtx-order-prefix.pfx-out { background: var(--color-primary, #ff4f00); }
 .dtx-order-prefix.pfx-return { background: var(--status-warning-solid, #d97706); }
@@ -1286,7 +1289,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   padding: 0 4px;
   color: var(--status-danger-solid, #dc2626);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 /* ── Pill Grid (expense categories / payment methods) ── */
@@ -1323,7 +1326,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   cursor: pointer;
   font-family: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   text-align: center;
   display: inline-flex;
   align-items: center;
@@ -1345,6 +1348,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   background: var(--color-primary, #ff4f00);
   color: #fff;
   box-shadow: 0 2px 6px rgba(255, 79, 0, .2);
+  font-weight: 600;
 }
 
 .dtx-pill:disabled {
@@ -1417,9 +1421,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-pill-empty {
   grid-column: 1 / -1;
-  color: var(--color-body-mid, #525252);
+  color: var(--text-secondary, #525866);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   padding: 8px 0;
 }
 
@@ -1433,8 +1437,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   background: var(--color-canvas-soft, #f4efe9);
   border: 1px solid var(--color-border-subtle, #eae5d9);
   font-size: 13px;
-  font-weight: 600;
-  color: var(--color-body, #383838);
+  font-weight: 500;
+  color: var(--text-primary, #272835);
 }
 .dtx-tip i { font-size: 16px; }
 .tip-success { color: var(--status-success-solid, #16a34a) !important; }
@@ -1455,10 +1459,10 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-btn-cancel {
   background: transparent;
   border: none;
-  color: var(--color-body, #383838);
+  color: var(--text-primary, #272835);
   font-family: inherit;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 500;
   padding: 10px 20px;
   cursor: pointer;
   border-radius: var(--radius-md, 8px);
@@ -1484,7 +1488,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border-radius: var(--radius-sm, 6px);
   background: transparent;
   border: none;
-  color: var(--color-body-mid, #525252);
+  color: var(--text-secondary, #525866);
   font-family: inherit;
   font-size: 13px;
   font-weight: 400;
@@ -1495,13 +1499,13 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-ft-date:hover {
   background: var(--color-canvas-card, #fff);
-  color: var(--color-ink, #201515);
+  color: var(--text-primary, #272835);
   border-color: var(--color-mute, #d8d3c5);
 }
 
 .dtx-ft-date i {
   font-size: 15px;
-  color: var(--color-body-mid, #525252);
+  color: var(--text-secondary, #525866);
   transition: color .15s ease;
 }
 
@@ -1510,7 +1514,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-ft-date-val {
-  font-family: var(--font-mono);
+  font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1538,7 +1542,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border-color: var(--color-primary, #ff4f00) !important;
   background: #fff !important;
   color: var(--color-primary, #ff4f00) !important;
-  font-weight: 700;
+  font-weight: 500;
+  font-size: 13px;
   height: 40px;
   border-radius: var(--radius-md, 8px);
   padding: 0 20px;
@@ -1548,7 +1553,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 :deep(.dtx-btn-continue.p-button:disabled) {
   border-color: var(--color-mute, #d8d3c5) !important;
-  color: var(--color-ink-faint, #64748B) !important;
+  color: var(--text-disabled, #AEB2BA) !important;
   background: var(--color-canvas-soft, #f4efe9) !important;
   opacity: 1;
 }
@@ -1564,8 +1569,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border: none;
   border-radius: var(--radius-md, 8px);
   font-family: inherit;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
   box-shadow: 0 4px 14px rgba(255, 79, 0, .2);
   transition: all .15s;

@@ -1,0 +1,2726 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>采购进货工作台 · 演示 (苹方 PingFang SC + JetBrains Mono)</title>
+  
+  <!-- Webfonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Tabler Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.0.0/dist/tabler-icons.min.css">
+
+  <!-- React 18 & Babel Standalone -->
+  <script src="https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js" crossorigin></script>
+  <script src="https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.23.9/babel.min.js"></script>
+
+  <style>
+    /* ─── Local JetBrains Mono Font Declarations ─── */
+    @font-face {
+      font-family: 'JetBrains Mono';
+      src: url('../src/assets/fonts/JetBrainsMono-400.woff2') format('woff2');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'JetBrains Mono';
+      src: url('../src/assets/fonts/JetBrainsMono-600.woff2') format('woff2');
+      font-weight: 500 600;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'JetBrains Mono';
+      src: url('../src/assets/fonts/JetBrainsMono-700.woff2') format('woff2');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    /* ─── Local PingFang SC Font Declarations (src/assets/fonts) ─── */
+    @font-face {
+      font-family: 'PingFang SC';
+      src: url('../src/assets/fonts/PingFangSC-Light.woff2') format('woff2');
+      font-weight: 300;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'PingFang SC';
+      src: url('../src/assets/fonts/PingFangSC-Regular.woff2') format('woff2');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'PingFang SC';
+      src: url('../src/assets/fonts/PingFangSC-Medium.woff2') format('woff2');
+      font-weight: 500;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'PingFang SC';
+      src: url('../src/assets/fonts/PingFangSC-Semibold.woff2') format('woff2');
+      font-weight: 600 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    /* ─── Frappe Books Design Tokens (§4, §5, §8, §21, §25) ─── */
+    :root {
+      --gray-25: #FBFBFB;
+      --gray-50: #F8F8F8;
+      --gray-100: #F3F3F3;
+      --gray-200: #EDEDED;
+      --gray-300: #E2E2E2;
+      --gray-400: #C7C7C7;
+      --gray-500: #999999;
+      --gray-600: #7C7C7C;
+      --gray-700: #525252;
+      --gray-800: #383838;
+      --gray-850: #282828;
+      --gray-875: #212121;
+      --gray-890: #1C1C1C;
+      --gray-900: #171717;
+
+      --blue-50: #EEF7FF;
+      --blue-500: #33A1FF;
+      --blue-600: #1E8AE6;
+
+      --green-50: #EEF9F3;
+      --green-500: #59BA8B;
+      --green-600: #429E71;
+
+      --red-50: #FFF1F1;
+      --red-500: #E03636;
+      --red-600: #C72525;
+
+      --orange-50: #FFF6EE;
+      --orange-500: #E86C13;
+      --orange-600: #CC5A09;
+
+      --bg-app: var(--gray-50);
+      --surface: #FFFFFF;
+      --surface-subtle: var(--gray-25);
+      --surface-hover: var(--gray-100);
+      --surface-active: var(--gray-200);
+      
+      --border: var(--gray-200);
+      --border-strong: var(--gray-300);
+      --border-focus: var(--gray-700);
+
+      --text-primary: #1F2329;
+      --text-secondary: #4E5969;
+      --text-tertiary: #86909C;
+
+      --text: var(--text-primary);
+      --text-muted: var(--text-secondary);
+      --text-faint: var(--text-tertiary);
+
+      --primary-bg: var(--gray-900);
+      --primary-fg: #FFFFFF;
+      --primary-hover: #000000;
+
+      --control-height: 32px;
+      --control-height-sm: 28px;
+      --radius-sm: 4px;
+      --radius-md: 6px;
+      --radius-lg: 8px;
+      --radius-full: 9999px;
+
+      --shadow-sm: 0 1px 2px rgba(0,0,0,0.04);
+      --shadow-default: 0 2px 4px rgba(0,0,0,0.05);
+      --shadow-lg: 0 12px 28px rgba(0,0,0,0.12);
+
+      --font-base: 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', 'PingFang SC', monospace;
+
+      --transition-fast: 100ms ease;
+    }
+
+    .dark {
+      --bg-app: var(--gray-900);
+      --surface: var(--gray-890);
+      --surface-subtle: var(--gray-875);
+      --surface-hover: var(--gray-850);
+      --surface-active: var(--gray-800);
+      --border: var(--gray-850);
+      --border-strong: var(--gray-800);
+      --border-focus: var(--gray-400);
+
+      --text: #F3F3F3;
+      --text-muted: #BDBDBD;
+      --text-faint: #8E8E8E;
+
+      --primary-bg: #EDEDED;
+      --primary-fg: #171717;
+      --primary-hover: #FFFFFF;
+
+      --blue-50: #152636;
+      --green-50: #152A21;
+      --red-50: #311919;
+      --orange-50: #322216;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body, #root { height: 100%; }
+    body {
+      font-family: var(--font-base);
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--text);
+      background-color: var(--bg-app);
+      font-synthesis: none;
+      -webkit-font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    button, input, select { font: inherit; color: inherit; }
+
+    .fb-app {
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    /* ─── Sidebar ─── */
+    .fb-sidebar {
+      background-color: var(--surface-subtle);
+      border-right: 1px solid var(--border);
+      padding: 14px 10px;
+      display: flex;
+      flex-direction: column;
+      user-select: none;
+    }
+
+    .fb-brand {
+      height: 40px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 8px;
+      margin-bottom: 12px;
+    }
+
+    .fb-brand-icon {
+      width: 26px;
+      height: 26px;
+      background-color: var(--primary-bg);
+      color: var(--primary-fg);
+      border-radius: var(--radius-md);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    .fb-brand-title {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: -0.2px;
+    }
+
+    .fb-nav-group {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-faint);
+      padding: 8px 8px 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .fb-nav-item {
+      position: relative;
+      height: 36px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: var(--radius-md);
+      background: transparent;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 500;
+      transition: background-color var(--transition-fast), color var(--transition-fast);
+      margin-bottom: 2px;
+      width: 100%;
+    }
+
+    .fb-nav-item:hover { background-color: var(--surface-hover); color: var(--text); }
+    .fb-nav-item.active {
+      background-color: var(--surface-active);
+      color: var(--text);
+      font-weight: 600;
+    }
+    .fb-nav-item.active::before {
+      content: '';
+      position: absolute;
+      left: -10px;
+      top: 6px;
+      bottom: 6px;
+      width: 3px;
+      background-color: var(--gray-800);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    }
+    .dark .fb-nav-item.active::before { background-color: var(--gray-300); }
+
+    .fb-nav-badge {
+      margin-left: auto;
+      padding: 1px 6px;
+      border-radius: var(--radius-full);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 10px;
+      font-family: var(--font-mono);
+    }
+
+    /* ─── Main Shell ─── */
+    .fb-main {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--bg-app);
+      overflow-y: auto;
+    }
+
+    .fb-topbar {
+      height: 48px;
+      background-color: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .fb-breadcrumbs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-faint);
+    }
+    .fb-breadcrumbs .current { color: var(--text); font-weight: 600; }
+
+    /* ─── Layout Workspace ─── */
+    .fb-content {
+      padding: 16px 20px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-width: 1540px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    /* ─── KPI Metrics Row (§17) ─── */
+    .fb-kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .fb-kpi-card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: var(--shadow-sm);
+      height: 128px;
+      min-height: 128px;
+      box-sizing: border-box;
+    }
+
+    .fb-kpi-card.is-chart {
+      padding: 10px 14px;
+      height: 128px;
+      min-height: 128px;
+      box-sizing: border-box;
+    }
+
+    .fb-kpi-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .fb-kpi-val-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .fb-kpi-value {
+      font-size: 20px;
+      font-weight: 600;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      letter-spacing: -0.2px;
+    }
+
+    .fb-kpi-trend {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: var(--radius-sm);
+      line-height: 14px;
+    }
+    .fb-kpi-trend.up {
+      background-color: var(--green-50);
+      color: var(--green-600);
+    }
+    .fb-kpi-trend.danger {
+      background-color: var(--red-50);
+      color: var(--red-600);
+    }
+    .fb-kpi-trend.warning {
+      background-color: var(--orange-50);
+      color: var(--orange-600);
+    }
+
+    .fb-kpi-progress {
+      height: 3px;
+      background-color: var(--surface-hover);
+      border-radius: 2px;
+      overflow: hidden;
+      width: 100%;
+    }
+    .fb-kpi-progress-bar {
+      height: 100%;
+      border-radius: 2px;
+      transition: width 300ms ease;
+    }
+
+    .fb-kpi-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: var(--text-faint);
+    }
+
+    /* Mini Supplier Ranking Chart inside KPI Card */
+    .fb-supplier-chart {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      flex: 1;
+      gap: 4px;
+      margin-top: 4px;
+    }
+    .fb-rank-row {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .fb-rank-info {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      gap: 6px;
+    }
+    .fb-rank-badge {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--surface-hover);
+      color: var(--text-muted);
+      font-size: 9px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .fb-rank-row:first-child .fb-rank-badge {
+      background: var(--primary-bg);
+      color: var(--primary-fg);
+    }
+    .fb-rank-name {
+      color: var(--text);
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 1;
+    }
+    .fb-rank-val {
+      font-weight: 600;
+      color: var(--text);
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+    .fb-rank-track {
+      height: 3px;
+      background-color: var(--surface-hover);
+      border-radius: 2px;
+      overflow: hidden;
+      width: 100%;
+    }
+    .fb-rank-bar {
+      height: 100%;
+      background-color: var(--gray-700);
+      border-radius: 2px;
+      transition: width 300ms ease;
+    }
+    .dark .fb-rank-bar {
+      background-color: var(--gray-300);
+    }
+    .fb-rank-row:first-child .fb-rank-bar {
+      background-color: var(--blue-500);
+    }
+
+    /* ─── Pinned Fast Entry Panel (常驻高频录入区) ─── */
+    .fb-entry-panel {
+      position: relative;
+      z-index: 50;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .fb-panel-hd {
+      padding: 8px 14px;
+      background-color: var(--surface-subtle);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top-left-radius: var(--radius-lg);
+      border-top-right-radius: var(--radius-lg);
+    }
+
+    .fb-panel-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .fb-panel-shortcuts {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--text-faint);
+    }
+
+    .fb-kbd {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 1px 5px;
+      font-size: 10px;
+      color: var(--text);
+    }
+
+    .fb-entry-body {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .fb-entry-grid {
+      display: grid;
+      grid-template-columns: 125px minmax(260px, 1.4fr) 95px 95px 105px minmax(180px, 1.3fr) minmax(140px, 1.1fr);
+      gap: 8px;
+      align-items: end;
+    }
+
+    .fb-entry-footer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .fb-form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .fb-form-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .fb-form-label.required::after {
+      content: ' *';
+      color: var(--red-500);
+    }
+
+    .fb-input {
+      height: var(--control-height);
+      padding: 0 8px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      background-color: var(--surface);
+      color: var(--text);
+      font-size: 12px;
+      outline: none;
+      width: 100%;
+      transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+    .fb-input:focus {
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 1px var(--border-focus);
+    }
+
+    .fb-code-input-box {
+      display: flex;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      background-color: var(--surface);
+      overflow: hidden;
+    }
+
+    .fb-code-input-box input {
+      border: 0;
+      outline: 0;
+      padding: 0 8px;
+      height: calc(var(--control-height) - 2px);
+      flex: 1;
+      font-size: 12px;
+      color: var(--text);
+      min-width: 0;
+    }
+
+    .fb-code-btn {
+      border: 0;
+      background: var(--surface-subtle);
+      border-left: 1px solid var(--border);
+      padding: 0 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      transition: background var(--transition-fast);
+      white-space: nowrap;
+    }
+    .fb-code-btn:hover { background: var(--surface-hover); color: var(--text); }
+    .fb-code-btn.add-btn {
+      color: var(--blue-600);
+      font-weight: 500;
+    }
+    .fb-code-btn.add-btn:hover {
+      background: var(--blue-50);
+      color: var(--blue-600);
+    }
+
+    /* ─── Searchable Combobox Dropdown ─── */
+    .fb-combobox-wrap {
+      position: relative;
+      width: 100%;
+    }
+
+    .fb-combobox-trigger {
+      display: flex;
+      align-items: center;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      background-color: var(--surface);
+      height: var(--control-height);
+      padding: 0 6px 0 8px;
+      transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+    .fb-combobox-trigger:focus-within {
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 1px var(--border-focus);
+    }
+
+    .fb-combobox-input {
+      border: 0;
+      outline: 0;
+      background: transparent;
+      font-size: 12px;
+      color: var(--text);
+      flex: 1;
+      min-width: 0;
+    }
+
+    .fb-combobox-arrow {
+      font-size: 12px;
+      color: var(--text-faint);
+      cursor: pointer;
+      padding: 2px;
+      display: flex;
+      align-items: center;
+      transition: transform var(--transition-fast);
+    }
+
+    .fb-combobox-dropdown {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      right: 0;
+      min-width: 200px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-lg);
+      z-index: 220;
+      max-height: 180px;
+      overflow-y: auto;
+      padding: 4px;
+    }
+
+    .fb-combobox-item {
+      padding: 6px 8px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      cursor: pointer;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: background-color var(--transition-fast);
+    }
+
+    .fb-combobox-item:hover {
+      background-color: var(--surface-hover);
+    }
+
+    .fb-combobox-item.active {
+      background-color: var(--surface-active);
+      font-weight: 600;
+    }
+
+    /* ─── Material Recognition Bar (§18) ─── */
+    .fb-recognition-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+
+    .fb-recognition-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .fb-recognition-tag i {
+      color: #2563EB;
+      font-size: 15px;
+    }
+
+    .fb-recognition-chips {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .fb-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: var(--radius-md);
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      transition: all 120ms ease;
+      white-space: nowrap;
+    }
+
+    .fb-chip .chip-label {
+      font-size: 12px;
+      font-weight: 400;
+      opacity: 0.75;
+    }
+
+    .fb-chip strong {
+      font-weight: 600;
+    }
+
+    .fb-chip.supplier {
+      background-color: #EFF6FF;
+      border: 1px solid #BFDBFE;
+      color: #1E40AF;
+    }
+    .fb-chip.supplier i {
+      color: #2563EB;
+      font-size: 14px;
+    }
+
+    .fb-chip.spec {
+      background-color: #F0FDF4;
+      border: 1px solid #BBF7D0;
+      color: #166534;
+    }
+    .fb-chip.spec i {
+      color: #16A34A;
+      font-size: 14px;
+    }
+    .fb-chip.spec strong {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .fb-chip.unit {
+      background-color: #FAF5FF;
+      border: 1px solid #E9D5FF;
+      color: #6B21A8;
+    }
+    .fb-chip.unit i {
+      color: #9333EA;
+      font-size: 14px;
+    }
+
+    .fb-recognition-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      font-weight: 500;
+      color: #059669;
+      background-color: #ECFDF5;
+      border: 1px solid #A7F3D0;
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+
+    .fb-recognition-miss {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #92400E;
+      background-color: #FFFBEB;
+      border: 1px solid #FDE68A;
+      padding: 3px 10px;
+      border-radius: var(--radius-md);
+    }
+
+    .fb-recognition-idle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Subtotal Banner */
+    .fb-subtotal-val {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      text-align: right;
+      height: var(--control-height);
+      line-height: var(--control-height);
+      padding: 0 8px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+
+    /* ─── Comprehensive Multi-Filter Panel (多维过滤面板) ─── */
+    .fb-filter-panel {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .fb-filter-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .fb-filter-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .fb-filter-label {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      font-weight: 500;
+    }
+
+    .fb-filter-actions {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ─── Standard Buttons (§8) ─── */
+    .fb-btn {
+      height: var(--control-height);
+      padding: 0 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      background-color: var(--surface);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      user-select: none;
+      transition: background-color var(--transition-fast), border-color var(--transition-fast);
+    }
+
+    .fb-btn:hover { background-color: var(--surface-hover); }
+    .fb-btn.primary {
+      background-color: var(--primary-bg);
+      border-color: var(--primary-bg);
+      color: var(--primary-fg);
+      font-weight: 600;
+    }
+    .fb-btn.primary:hover { filter: brightness(1.1); }
+    .fb-btn.sm { height: var(--control-height-sm); padding: 0 8px; font-size: 11px; }
+
+    /* ─── Segmented Filter Buttons (块状分段快捷筛选) ─── */
+    .fb-segment-group {
+      display: inline-flex;
+      align-items: center;
+      background-color: var(--surface-hover, #F3F3F3);
+      padding: 2px;
+      border-radius: var(--radius-md, 6px);
+      border: 1px solid var(--border, #EDEDED);
+      gap: 2px;
+      height: 28px;
+      box-sizing: border-box;
+      vertical-align: middle;
+    }
+
+    .fb-segment-btn {
+      height: 22px;
+      padding: 0 8px;
+      border: 0;
+      background: transparent;
+      border-radius: var(--radius-sm, 4px);
+      font-size: 11px;
+      line-height: 22px;
+      font-weight: 500;
+      color: var(--text-muted, #7C7C7C);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: all var(--transition-fast, 100ms ease);
+      user-select: none;
+      vertical-align: middle;
+      box-sizing: border-box;
+      margin: 0;
+    }
+
+    .fb-segment-btn span {
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .fb-segment-btn:hover {
+      color: var(--text, #282828);
+      background-color: rgba(0, 0, 0, 0.04);
+    }
+
+    .fb-segment-btn.active {
+      background-color: var(--surface, #FFFFFF);
+      color: var(--text, #282828);
+      font-weight: 600;
+      box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.04));
+    }
+
+    .fb-segment-btn.active.tone-warning {
+      color: var(--orange-600, #CC5A09);
+    }
+
+    .fb-segment-btn.active.tone-danger {
+      color: var(--red-600, #C72525);
+    }
+
+    .fb-segment-btn.active.tone-success {
+      color: var(--green-600, #429E71);
+    }
+
+    .fb-segment-badge {
+      font-size: 9.5px;
+      font-family: var(--font-mono);
+      padding: 0 4px;
+      border-radius: var(--radius-full, 9999px);
+      background: var(--surface-subtle, #FBFBFB);
+      border: 1px solid var(--border, #EDEDED);
+      color: var(--text-faint, #999999);
+      line-height: 14px;
+      height: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .fb-segment-btn.active .fb-segment-badge {
+      background: var(--primary-bg, #171717);
+      color: var(--primary-fg, #FFFFFF);
+      border-color: var(--primary-bg, #171717);
+    }
+
+    .fb-toolbar-divider {
+      width: 1px;
+      height: 16px;
+      background-color: var(--border-strong, #E2E2E2);
+      margin: 0 4px;
+      align-self: center;
+    }
+
+    /* ─── DataGrid Table (§14) ─── */
+    .fb-grid-container {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 320px;
+    }
+
+    .fb-grid-toolbar {
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      background-color: var(--surface-subtle);
+      gap: 12px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    .fb-table-wrap {
+      overflow-x: auto;
+      overflow-y: auto;
+      flex: 1;
+      min-height: 220px;
+      background-color: var(--surface);
+      position: relative;
+    }
+
+    .fb-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      line-height: 1.5;
+      text-align: left;
+    }
+
+    .fb-table th {
+      background-color: var(--surface-subtle);
+      color: var(--text-muted);
+      font-weight: 500;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .fb-table td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+      vertical-align: middle;
+      white-space: nowrap;
+      font-size: 14px;
+    }
+
+    .fb-table tbody tr:hover { background-color: var(--surface-hover); }
+    .fb-table tbody tr.selected { background-color: var(--surface-active); }
+
+    .fb-table-summary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+    .fb-table-summary .summary-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .fb-table-summary .summary-divider {
+      color: var(--border-strong);
+    }
+    .fb-table-summary .summary-val {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pg-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 14px;
+      background: var(--surface-subtle);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+      min-height: 38px;
+      box-sizing: border-box;
+    }
+    .pg-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pg-right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: auto;
+    }
+    .pg-info {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-right: 6px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .pg-btn {
+      min-width: 26px;
+      height: 26px;
+      padding: 0 6px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      font-size: 12px;
+      font-family: var(--font-mono);
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pg-btn.active {
+      background: var(--primary-bg);
+      color: #fff;
+      font-weight: 600;
+    }
+    .pg-size {
+      height: 26px;
+      margin-left: 8px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      font-size: 12px;
+      font-family: var(--font-mono);
+      padding: 0 6px;
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    .tnum {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .num-cell {
+      text-align: right;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
+    /* Status Pills & Badges (Standardized via status-colors.css) */
+    .fb-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 1px 8px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      user-select: none;
+      border: 1px solid transparent;
+      transition: all 100ms ease;
+    }
+    .fb-status-pill:hover { box-shadow: inset 0 0 0 999px rgba(0, 0, 0, 0.04); }
+    .fb-status-pill .dot { width: 5px; height: 5px; border-radius: 50%; background-color: currentColor; }
+
+    .fb-status-pill.complete,
+    .fb-status-pill.success {
+      background-color: var(--status-complete-bg, #dcfce7);
+      color: var(--status-complete-text, #15803d);
+      border-color: var(--status-complete-border, #bbf7d0);
+    }
+
+    .fb-status-pill.processing,
+    .fb-status-pill.info {
+      background-color: var(--status-processing-bg, #dbeafe);
+      color: var(--status-processing-text, #2563eb);
+      border-color: var(--status-processing-border, #bfdbfe);
+    }
+
+    .fb-status-pill.attention,
+    .fb-status-pill.warning {
+      background-color: var(--status-attention-bg, #fef3c7);
+      color: var(--status-attention-text, #b45309);
+      border-color: var(--status-attention-border, #fde68a);
+    }
+
+    .fb-status-pill.pending {
+      background-color: var(--status-pending-bg, #f3f4f6);
+      color: var(--status-pending-text, #6b7280);
+      border-color: var(--status-pending-border, #e5e7eb);
+    }
+
+    .fb-status-pill.danger {
+      background-color: var(--status-danger-bg, #fee2e2);
+      color: var(--status-danger-text, #b91c1c);
+      border-color: var(--status-danger-border, #fecaca);
+    }
+
+    /* Segment Tones */
+    .fb-segment-btn.active.tone-complete,
+    .fb-segment-btn.active.tone-success { color: var(--status-complete-text, #15803d); }
+    .fb-segment-btn.active.tone-attention,
+    .fb-segment-btn.active.tone-warning { color: var(--status-attention-text, #b45309); }
+    .fb-segment-btn.active.tone-processing,
+    .fb-segment-btn.active.tone-info { color: var(--status-processing-text, #2563eb); }
+    .fb-segment-btn.active.tone-pending { color: var(--status-pending-text, #6b7280); }
+    .fb-segment-btn.active.tone-danger { color: var(--status-danger-text, #b91c1c); }
+
+    /* Modal Dialog */
+    .fb-modal-overlay {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(0, 0, 0, 0.4);
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .fb-modal {
+      width: 480px;
+      max-width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .fb-modal-hd {
+      padding: 12px 16px;
+      background: var(--surface-subtle);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .fb-modal-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .fb-modal-ft {
+      padding: 10px 16px;
+      background: var(--surface-subtle);
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    /* Toast */
+    .fb-toast-box {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 300;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .fb-toast {
+      background: var(--primary-bg);
+      color: var(--primary-fg);
+      padding: 7px 14px;
+      border-radius: var(--radius-md);
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: var(--shadow-default);
+    }
+  </style>
+</head>
+<body>
+
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useMemo, useEffect, useRef } = React;
+
+    // ─── Initial Purchase Records Data ───
+    const INITIAL_RECORDS = [
+      { id: 1, date: '2024-06-28', code: 'SP-10082', supplier: '华东铜业精密制造厂', spec: 'Φ12mm × 300mm', unit: '根', qty: 1500, price: 42.50, inStock: true, payStatus: 'paid', address: '1号总库 A区-08', remark: '质检合格已入库' },
+      { id: 2, date: '2024-06-28', code: 'SP-10085', supplier: '苏州新材料工业集团', spec: '500ml 工业快干', unit: '瓶', qty: 300, price: 68.00, inStock: false, payStatus: 'pending', address: '危险品专用库-02', remark: '急单加急发货中' },
+      { id: 3, date: '2024-06-27', code: 'SP-10076', supplier: '宁波恒信五金贸易公司', spec: 'M8 × 25mm 304不锈钢', unit: '盒', qty: 200, price: 35.00, inStock: true, payStatus: 'partial', address: '2号五金库 B-12', remark: '首批定金已付' },
+      { id: 4, date: '2024-06-26', code: 'SP-10061', supplier: '上海锋行工业自动化系统', spec: '高精度驱动器 220V', unit: '台', qty: 15, price: 1850.00, inStock: true, payStatus: 'paid', address: '电气设备分库', remark: '常规备件采购' },
+      { id: 5, date: '2024-06-25', code: 'SP-10052', supplier: '华东铜业精密制造厂', spec: 'Φ16mm 六角黄铜棒', unit: '公斤', qty: 850, price: 56.20, inStock: false, payStatus: 'pending', address: '1号总库 A区-03', remark: '待供应商发货' },
+      { id: 6, date: '2024-06-24', code: 'SP-10048', supplier: '嘉兴诚达五金制品厂', spec: '镀锌弹簧垫圈 M10', unit: '包', qty: 500, price: 12.80, inStock: true, payStatus: 'paid', address: '2号五金库 C-04', remark: '随货带质保书' },
+      { id: 7, date: '2024-06-23', code: 'SP-10082', supplier: '华东铜业精密制造厂', spec: 'Φ12mm × 300mm', unit: '根', qty: -50, price: 42.50, inStock: true, payStatus: 'paid', address: '1号总库 A区-08', remark: '表面氧化瑕疵批次退货' },
+      { id: 8, date: '2024-06-22', code: 'SP-10076', supplier: '宁波恒信五金贸易公司', spec: 'M8 × 25mm 304不锈钢', unit: '盒', qty: -20, price: 35.00, inStock: true, payStatus: 'pending', address: '2号五金库 B-12', remark: '规格不符退回供货商' },
+    ];
+
+    const GOODS_CATALOG = {
+      'SP-10082': { supplier: '华东铜业精密制造厂', spec: 'Φ12mm × 300mm', unit: '根', defaultPrice: 42.50 },
+      'SP-10085': { supplier: '苏州新材料工业集团', spec: '500ml 工业快干', unit: '瓶', defaultPrice: 68.00 },
+      'SP-10076': { supplier: '宁波恒信五金贸易公司', spec: 'M8 × 25mm 304不锈钢', unit: '盒', defaultPrice: 35.00 },
+      'SP-10061': { supplier: '上海锋行工业自动化系统', spec: '高精度驱动器 220V', unit: '台', defaultPrice: 1850.00 },
+      'SP-10052': { supplier: '华东铜业精密制造厂', spec: 'Φ16mm 六角黄铜棒', unit: '公斤', defaultPrice: 56.20 },
+      'SP-10048': { supplier: '嘉兴诚达五金制品厂', spec: '镀锌弹簧垫圈 M10', unit: '包', defaultPrice: 12.80 },
+    };
+
+    function App() {
+      const [isDark, setIsDark] = useState(() => localStorage.getItem('fb_theme') === 'dark');
+      useEffect(() => {
+        if (isDark) {
+          document.documentElement.classList.add('dark');
+          localStorage.setItem('fb_theme', 'dark');
+        } else {
+          document.documentElement.classList.remove('dark');
+          localStorage.setItem('fb_theme', 'light');
+        }
+      }, [isDark]);
+
+      const [records, setRecords] = useState(INITIAL_RECORDS);
+      const [selectedIds, setSelectedIds] = useState(new Set());
+
+      // ─── Fast Entry Form State ───
+      const [entryForm, setEntryForm] = useState({
+        date: new Date().toISOString().split('T')[0],
+        code: '',
+        supplier: '',
+        spec: '',
+        unit: '',
+        qty: '',
+        price: '',
+        address: '',
+        remark: '',
+      });
+
+      const [editingId, setEditingId] = useState(null);
+      const [toasts, setToasts] = useState([]);
+      const [paymentModalData, setPaymentModalData] = useState(null); // For Payment Dialog
+      const [goodsPickerOpen, setGoodsPickerOpen] = useState(false); // For Goods Picker Dialog
+      const [goodsFormOpen, setGoodsFormOpen] = useState(false); // For Goods Form Modal
+      const [addressDropdownOpen, setAddressDropdownOpen] = useState(false);
+      const [addressList] = useState([
+        '1号总库 A区-08',
+        '2号五金库 B-12',
+        '危险品专用库-02',
+        '电气设备分库',
+        '3号钢材库 C-01',
+        '成品暂存区 D-05',
+        '华东保税中转仓'
+      ]);
+      const [newGoodsForm, setNewGoodsForm] = useState({
+        code: '',
+        supplier: '',
+        spec: '',
+        unit: '件',
+        price: ''
+      });
+
+      // ─── Filter States (含时间范围、进货/退货分段) ───
+      const [filterType, setFilterType] = useState('ALL'); // 'ALL' | 'purchase' | 'return'
+      const [startDate, setStartDate] = useState('');
+      const [endDate, setEndDate] = useState('');
+      const [datePreset, setDatePreset] = useState('ALL');
+      const [filterSupplier, setFilterSupplier] = useState('ALL');
+      const [filterInStock, setFilterInStock] = useState('ALL');
+      const [filterPayStatus, setFilterPayStatus] = useState('ALL');
+      const [filterKeyword, setFilterKeyword] = useState('');
+
+      const handleDatePreset = (preset) => {
+        setDatePreset(preset);
+        const now = new Date();
+        const formatIso = (d) => {
+          const y = d.getFullYear();
+          const m = String(d.getMonth() + 1).padStart(2, '0');
+          const day = String(d.getDate()).padStart(2, '0');
+          return `${y}-${m}-${day}`;
+        };
+
+        if (preset === 'today') {
+          const t = formatIso(now);
+          setStartDate(t);
+          setEndDate(t);
+        } else if (preset === '7d') {
+          const past = new Date(now.getTime() - 6 * 86400000);
+          setStartDate(formatIso(past));
+          setEndDate(formatIso(now));
+        } else if (preset === 'month') {
+          const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+          setStartDate(formatIso(firstDay));
+          setEndDate(formatIso(now));
+        } else if (preset === '30d') {
+          const past = new Date(now.getTime() - 29 * 86400000);
+          setStartDate(formatIso(past));
+          setEndDate(formatIso(now));
+        } else if (preset === 'ALL') {
+          setStartDate('');
+          setEndDate('');
+        }
+        showToast(`已按快捷预设筛选日期：${preset}`);
+      };
+
+      const codeInputRef = useRef(null);
+      const qtyInputRef = useRef(null);
+      const priceInputRef = useRef(null);
+
+      const showToast = (message, icon = 'ti-check') => {
+        const id = Date.now();
+        setToasts(prev => [...prev, { id, message, icon }]);
+        setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 2400);
+      };
+
+      // ─── Auto-lookup Code ───
+      const handleCodeChange = (val) => {
+        const trimmed = val.trim().toUpperCase();
+        setEntryForm(prev => {
+          const match = GOODS_CATALOG[trimmed];
+          if (match) {
+            return {
+              ...prev,
+              code: trimmed,
+              supplier: match.supplier,
+              spec: match.spec,
+              unit: match.unit,
+              price: prev.price || match.defaultPrice,
+            };
+          }
+          return { ...prev, code: val };
+        });
+      };
+
+      // Subtotal calculation
+      const currentSubtotal = useMemo(() => {
+        const q = parseFloat(entryForm.qty);
+        const p = parseFloat(entryForm.price);
+        if (!isNaN(q) && !isNaN(p)) return (q * p).toFixed(2);
+        return '0.00';
+      }, [entryForm.qty, entryForm.price]);
+
+      // ─── Save / Commit Entry (F1) ───
+      const handleSave = () => {
+        if (!entryForm.code) {
+          showToast('请输入商品编号', 'ti-alert-circle');
+          codeInputRef.current?.focus();
+          return;
+        }
+        if (!entryForm.qty || parseFloat(entryForm.qty) === 0 || isNaN(parseFloat(entryForm.qty))) {
+          showToast('请输入有效的进货数量', 'ti-alert-circle');
+          qtyInputRef.current?.focus();
+          return;
+        }
+        if (!entryForm.price || parseFloat(entryForm.price) <= 0 || isNaN(parseFloat(entryForm.price))) {
+          showToast('请输入进货单价', 'ti-alert-circle');
+          priceInputRef.current?.focus();
+          return;
+        }
+
+        if (editingId) {
+          // Update existing
+          setRecords(prev => prev.map(r => r.id === editingId ? {
+            ...r,
+            ...entryForm,
+            qty: parseFloat(entryForm.qty),
+            price: parseFloat(entryForm.price),
+          } : r));
+          showToast(`已更新进货记录 #${editingId}`, 'ti-check');
+          setEditingId(null);
+        } else {
+          // Create new record
+          const newRec = {
+            id: Date.now(),
+            date: entryForm.date,
+            code: entryForm.code,
+            supplier: entryForm.supplier || '待确定供应商',
+            spec: entryForm.spec || '标准规格',
+            unit: entryForm.unit || '件',
+            qty: parseFloat(entryForm.qty),
+            price: parseFloat(entryForm.price),
+            inStock: true,
+            payStatus: 'pending',
+            address: entryForm.address || '1号总库',
+            remark: entryForm.remark || (parseFloat(entryForm.qty) < 0 ? '退货' : '快速录入'),
+          };
+          setRecords(prev => [newRec, ...prev]);
+          showToast(`成功录入商品 ${entryForm.code} 记录`, 'ti-circle-check');
+        }
+
+        // Reset form for next fast input
+        setEntryForm(prev => ({
+          date: prev.date,
+          code: '',
+          supplier: '',
+          spec: '',
+          unit: '',
+          qty: '',
+          price: '',
+          address: prev.address,
+          remark: '',
+        }));
+        codeInputRef.current?.focus();
+      };
+
+      const handleReset = () => {
+        setEntryForm({
+          date: new Date().toISOString().split('T')[0],
+          code: '',
+          supplier: '',
+          spec: '',
+          unit: '',
+          qty: '',
+          price: '',
+          address: '',
+          remark: '',
+        });
+        setEditingId(null);
+        showToast('已清空录入表单 (F2)');
+        codeInputRef.current?.focus();
+      };
+
+      // ─── Keyboard Shortcuts (F1 / F2 / Esc) ───
+      useEffect(() => {
+        const handleKeyDown = (e) => {
+          if (paymentModalData) return;
+          if (e.key === 'F1') {
+            e.preventDefault();
+            handleSave();
+          } else if (e.key === 'F2') {
+            e.preventDefault();
+            handleReset();
+          }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+      }, [entryForm, editingId, paymentModalData]);
+
+      // ─── Filtered Data (含时间范围、进货/退货、入库状态、付款状态与关键字) ───
+      const filteredRecords = useMemo(() => {
+        return records.filter(r => {
+          const matchDate = (!startDate || r.date >= startDate) && (!endDate || r.date <= endDate);
+          const matchType = filterType === 'ALL' || (filterType === 'purchase' ? r.qty > 0 : r.qty < 0);
+          const matchSup = filterSupplier === 'ALL' || r.supplier === filterSupplier;
+          const matchStock = filterInStock === 'ALL' || (filterInStock === 'in' ? r.inStock : !r.inStock);
+          const matchPay = filterPayStatus === 'ALL' || r.payStatus === filterPayStatus;
+          const matchKey = !filterKeyword || `${r.code} ${r.supplier} ${r.spec} ${r.remark} ${r.address}`.toLowerCase().includes(filterKeyword.toLowerCase());
+          return matchDate && matchType && matchSup && matchStock && matchPay && matchKey;
+        });
+      }, [records, startDate, endDate, filterType, filterSupplier, filterInStock, filterPayStatus, filterKeyword]);
+
+      // ─── KPI Calculations (本月进货、未付款、未退款、供货商排行) ───
+      const metrics = useMemo(() => {
+        const thisMonthRecords = records.filter(r => r.date.startsWith('2024-06') || r.date.startsWith(new Date().toISOString().slice(0, 7)));
+        
+        // 本月进货金额 (qty > 0)
+        const monthPurchases = thisMonthRecords.filter(r => r.qty > 0);
+        const monthPurchaseAmount = monthPurchases.reduce((s, r) => s + r.qty * r.price, 0);
+        const monthPurchaseCount = monthPurchases.length;
+        const monthPurchaseQty = monthPurchases.reduce((s, r) => s + r.qty, 0);
+
+        // 未付款金额 (qty > 0 && payStatus != 'paid')
+        const unpaidPurchases = records.filter(r => r.qty > 0 && r.payStatus !== 'paid');
+        const unpaidAmount = unpaidPurchases.reduce((s, r) => s + r.qty * r.price, 0);
+        const unpaidCount = unpaidPurchases.length;
+
+        // 未退款金额 (qty < 0 && payStatus != 'paid')
+        const unrefundedReturns = records.filter(r => r.qty < 0 && r.payStatus !== 'paid');
+        const unrefundedAmount = unrefundedReturns.reduce((s, r) => s + Math.abs(r.qty * r.price), 0);
+        const unrefundedCount = unrefundedReturns.length;
+
+        return {
+          monthPurchaseAmount: monthPurchaseAmount.toLocaleString('zh-CN', { minimumFractionDigits: 2 }),
+          monthPurchaseCount,
+          monthPurchaseQty,
+          unpaidAmount: unpaidAmount.toLocaleString('zh-CN', { minimumFractionDigits: 2 }),
+          unpaidCount,
+          unrefundedAmount: unrefundedAmount.toLocaleString('zh-CN', { minimumFractionDigits: 2 }),
+          unrefundedCount,
+        };
+      }, [records]);
+
+      // ─── 本月供货商供货金额排行 Top 3 ───
+      const supplierRanking = useMemo(() => {
+        const thisMonthPurchases = records.filter(r => (r.date.startsWith('2024-06') || r.date.startsWith(new Date().toISOString().slice(0, 7))) && r.qty > 0);
+        const map = {};
+        thisMonthPurchases.forEach(r => {
+          map[r.supplier] = (map[r.supplier] || 0) + (r.qty * r.price);
+        });
+        const list = Object.entries(map).map(([supplier, amount]) => ({ supplier, amount }));
+        list.sort((a, b) => b.amount - a.amount);
+        const maxAmount = list[0]?.amount || 1;
+        return list.slice(0, 3).map(item => ({
+          ...item,
+          percent: Math.round((item.amount / maxAmount) * 100)
+        }));
+      }, [records]);
+
+      const suppliersList = useMemo(() => {
+        return Array.from(new Set(records.map(r => r.supplier)));
+      }, [records]);
+
+      // ─── Table Actions ───
+      const toggleStock = (id) => {
+        setRecords(prev => prev.map(r => r.id === id ? { ...r, inStock: !r.inStock } : r));
+        showToast('已更新入库状态');
+      };
+
+      const cyclePay = (rec) => {
+        setPaymentModalData(rec);
+      };
+
+      const handleEditRow = (rec) => {
+        setEditingId(rec.id);
+        setEntryForm({
+          date: rec.date,
+          code: rec.code,
+          supplier: rec.supplier,
+          spec: rec.spec,
+          unit: rec.unit,
+          qty: rec.qty.toString(),
+          price: rec.price.toString(),
+          address: rec.address,
+          remark: rec.remark,
+        });
+        showToast(`已载入记录 #${rec.id} 进行修改`);
+        codeInputRef.current?.focus();
+      };
+
+      const handleDeleteRow = (id) => {
+        setRecords(prev => prev.filter(r => r.id !== id));
+        showToast('已删除进货记录');
+      };
+
+      return (
+        <div className="fb-app">
+          
+          {/* ─── Sidebar ─── */}
+          <aside className="fb-sidebar">
+            <div className="fb-brand">
+              <div className="fb-brand-icon">进</div>
+              <span className="fb-brand-title">进销存协同系统</span>
+            </div>
+
+            <div className="fb-nav-group">业务管理</div>
+            <button className="fb-nav-item active">
+              <i className="ti ti-clipboard-list"></i>
+              <span>进货记录工作台</span>
+              <span className="fb-nav-badge">{records.length}</span>
+            </button>
+            <button className="fb-nav-item" onClick={() => showToast('跳转流水账本')}>
+              <i className="ti ti-table"></i>
+              <span>流水与定金对账</span>
+            </button>
+            <button className="fb-nav-item" onClick={() => showToast('跳转报价管理')}>
+              <i className="ti ti-file-invoice"></i>
+              <span>报价管理系统</span>
+            </button>
+
+            <div className="fb-nav-group">往来与档案</div>
+            <button className="fb-nav-item" onClick={() => showToast('跳转往来账本')}>
+              <i className="ti ti-book"></i>
+              <span>往来欠款账本</span>
+            </button>
+            <button className="fb-nav-item" onClick={() => showToast('跳转供应商')}>
+              <i className="ti ti-building-store"></i>
+              <span>供货商档案</span>
+            </button>
+            <button className="fb-nav-item" onClick={() => showToast('跳转物料管理')}>
+              <i className="ti ti-box"></i>
+              <span>商品与物料管理</span>
+            </button>
+
+            <div style={{marginTop: 'auto', paddingTop: '10px', borderTop: '1px solid var(--border)'}}>
+              <button className="fb-nav-item" onClick={() => setIsDark(!isDark)}>
+                <i className={`ti ${isDark ? 'ti-sun' : 'ti-moon'}`}></i>
+                <span>{isDark ? '浅色模式' : '深色模式'}</span>
+              </button>
+            </div>
+          </aside>
+
+          {/* ─── Main Content Area ─── */}
+          <main className="fb-main">
+            
+                        {/* Topbar Header */}
+            <header className="fb-topbar">
+              <div className="fb-breadcrumbs">
+                <span>业务管理</span>
+                <span>/</span>
+                <span className="current">进货记录工作台</span>
+              </div>
+
+              <div style={{display:'inline-flex',alignItems:'center',gap:'8px',padding:'4px 12px',borderRadius:'8px',background:'var(--surface-subtle)',fontSize:'12px',color:'var(--text)',border:'1px solid var(--border)',boxShadow:'0 1px 2px rgba(0,0,0,0.03)'}}>
+                <span>🔤 <strong>标准规范定案版：</strong>中文 <strong>苹方 (PingFang SC 14px)</strong> ｜ 数字 <strong>JetBrains Mono</strong></span>
+                <span style={{color:'var(--border-strong)'}}>|</span>
+                <a href="purchase-workspace-demo-msyahei.html" style={{color:'var(--blue-600)',textDecoration:'none',fontWeight:600}}>
+                  ➡️ 微软雅黑演示 (14px)
+                </a>
+                <span style={{color:'var(--border-strong)'}}>|</span>
+                <a href="purchase-workspace-demo-misans.html" style={{color:'var(--blue-600)',textDecoration:'none',fontWeight:600}}>
+                  ➡️ MiSans演示
+                </a>
+              </div>
+
+              <div style={{display: 'flex', gap: '8px', alignItems: 'center'}}>
+                <button className="fb-btn sm" onClick={() => showToast('已导出 Excel 表格', 'ti-file-spreadsheet')}>
+                  <i className="ti ti-download"></i> 导出 Excel
+                </button>
+                <button className="fb-btn sm primary" onClick={handleSave}>
+                  <i className="ti ti-device-floppy"></i> 保存 (F1)
+                </button>
+              </div>
+            </header>
+
+            <div className="fb-content">
+              
+              {/* ─── KPI Metrics Row (§17) ─── */}
+              <div className="fb-kpi-row">
+                
+                {/* 1. 本月进货金额 */}
+                <div className="fb-kpi-card">
+                  <div className="fb-kpi-head">
+                    <span>本月进货金额</span>
+                    <i className="ti ti-calendar-stats" style={{color: 'var(--blue-600)'}}></i>
+                  </div>
+                  <div className="fb-kpi-val-row">
+                    <div className="fb-kpi-value">¥{metrics.monthPurchaseAmount}</div>
+                    <span className="fb-kpi-trend up"><i className="ti ti-trending-up"></i> +8.2%</span>
+                  </div>
+                  <div className="fb-kpi-progress">
+                    <div className="fb-kpi-progress-bar" style={{width: '68%', background: 'var(--blue-500)'}}></div>
+                  </div>
+                  <div className="fb-kpi-footer">
+                    <span>本月进货 {metrics.monthPurchaseCount} 笔</span>
+                    <span>共 {metrics.monthPurchaseQty.toLocaleString()} 件</span>
+                  </div>
+                </div>
+
+                {/* 2. 未付款金额 */}
+                <div className="fb-kpi-card">
+                  <div className="fb-kpi-head">
+                    <span>未付款金额 (待付)</span>
+                    <i className="ti ti-clock-dollar" style={{color: 'var(--red-600)'}}></i>
+                  </div>
+                  <div className="fb-kpi-val-row">
+                    <div className="fb-kpi-value" style={{color: 'var(--red-600)'}}>¥{metrics.unpaidAmount}</div>
+                    <span className="fb-kpi-trend danger">占比 74.9%</span>
+                  </div>
+                  <div className="fb-kpi-progress">
+                    <div className="fb-kpi-progress-bar" style={{width: '75%', background: 'var(--red-500)'}}></div>
+                  </div>
+                  <div className="fb-kpi-footer">
+                    <span style={{color: 'var(--red-600)', fontWeight: 500}}>共 {metrics.unpaidCount} 笔待结清进货单</span>
+                    <span style={{color: 'var(--text-faint)'}}>需对公结清</span>
+                  </div>
+                </div>
+
+                {/* 3. 未退款金额 */}
+                <div className="fb-kpi-card">
+                  <div className="fb-kpi-head">
+                    <span>未退款金额 (待退)</span>
+                    <i className="ti ti-receipt-refund" style={{color: 'var(--orange-600)'}}></i>
+                  </div>
+                  <div className="fb-kpi-val-row">
+                    <div className="fb-kpi-value" style={{color: 'var(--orange-600)'}}>¥{metrics.unrefundedAmount}</div>
+                    <span className="fb-kpi-trend warning">待回款 1 笔</span>
+                  </div>
+                  <div className="fb-kpi-progress">
+                    <div className="fb-kpi-progress-bar" style={{width: '24%', background: 'var(--orange-500)'}}></div>
+                  </div>
+                  <div className="fb-kpi-footer">
+                    <span style={{color: 'var(--orange-600)', fontWeight: 500}}>退货累计 {metrics.unrefundedCount} 笔</span>
+                    <span style={{color: 'var(--text-faint)'}}>跟进催退</span>
+                  </div>
+                </div>
+
+                {/* 4. 本月供货商供货金额排行 (图表卡片) */}
+                <div className="fb-kpi-card is-chart">
+                  <div className="fb-kpi-head">
+                    <span>本月供货商金额排行</span>
+                    <i className="ti ti-chart-bar" style={{color: 'var(--blue-600)'}}></i>
+                  </div>
+                  
+                  <div className="fb-supplier-chart">
+                    {supplierRanking.map((sup, idx) => (
+                      <div key={sup.supplier} className="fb-rank-row">
+                        <div className="fb-rank-info">
+                          <span className="fb-rank-badge">{idx + 1}</span>
+                          <span className="fb-rank-name" title={sup.supplier}>{sup.supplier}</span>
+                          <span className="fb-rank-val tnum">¥{sup.amount.toLocaleString('zh-CN', {minimumFractionDigits: 0})}</span>
+                        </div>
+                        <div className="fb-rank-track">
+                          <div className="fb-rank-bar" style={{width: `${sup.percent}%`}}></div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+              </div>
+
+              {/* ─── 1. Pinned Fast Entry Panel (常驻高频极速录入区) ─── */}
+              <div className="fb-entry-panel">
+                <div className="fb-panel-hd">
+                  <div className="fb-panel-title">
+                    <i className="ti ti-plus" style={{color: 'var(--primary-bg)'}}></i>
+                    <span>{editingId ? `正在编辑记录 #${editingId}` : '新增进货记录 (高频录入)'}</span>
+                  </div>
+                  <div className="fb-panel-shortcuts">
+                    <span><span className="fb-kbd">F1</span> 保存提交</span>
+                    <span><span className="fb-kbd">F2</span> 清空重置</span>
+                    <span><span className="fb-kbd">Enter</span> 字段流转</span>
+                  </div>
+                </div>
+
+                <div className="fb-entry-body">
+                  <div className="fb-entry-grid">
+                    <div className="fb-form-field">
+                      <label className="fb-form-label">进货时间</label>
+                      <input 
+                        type="date" 
+                        className="fb-input"
+                        value={entryForm.date}
+                        onChange={(e) => setEntryForm({...entryForm, date: e.target.value})}
+                      />
+                    </div>
+
+                    <div className="fb-form-field">
+                      <label className="fb-form-label required">商品编号 (回车识别)</label>
+                      <div className="fb-code-input-box">
+                        <input 
+                          ref={codeInputRef}
+                          type="text"
+                          placeholder="输入编号 回车识别..."
+                          value={entryForm.code}
+                          onChange={(e) => handleCodeChange(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              qtyInputRef.current?.focus();
+                            }
+                          }}
+                        />
+                        <button 
+                          type="button" 
+                          className="fb-code-btn" 
+                          title="查找已有商品档案"
+                          onClick={() => setGoodsPickerOpen(true)}
+                        >
+                          <i className="ti ti-search"></i>
+                          <span>查找</span>
+                        </button>
+                        <button 
+                          type="button" 
+                          className="fb-code-btn add-btn" 
+                          title="快速新增商品档案"
+                          onClick={() => {
+                            setNewGoodsForm({
+                              code: entryForm.code.trim().toUpperCase() || '',
+                              supplier: '',
+                              spec: '',
+                              unit: '件',
+                              price: ''
+                            });
+                            setGoodsFormOpen(true);
+                          }}
+                        >
+                          <i className="ti ti-plus"></i>
+                          <span>新增</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="fb-form-field">
+                      <label className="fb-form-label required">数量 (负数退货)</label>
+                      <input 
+                        ref={qtyInputRef}
+                        type="number"
+                        step="1"
+                        className="fb-input tnum"
+                        placeholder="0"
+                        value={entryForm.qty}
+                        onChange={(e) => setEntryForm({...entryForm, qty: e.target.value})}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            priceInputRef.current?.focus();
+                          }
+                        }}
+                      />
+                    </div>
+
+                    <div className="fb-form-field">
+                      <label className="fb-form-label required">单价 (¥)</label>
+                      <input 
+                        ref={priceInputRef}
+                        type="number"
+                        step="0.01"
+                        className="fb-input tnum"
+                        placeholder="0.00"
+                        value={entryForm.price}
+                        onChange={(e) => setEntryForm({...entryForm, price: e.target.value})}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSave();
+                          }
+                        }}
+                      />
+                    </div>
+
+                    <div className="fb-form-field">
+                      <label className="fb-form-label">小计金额</label>
+                      <div className="fb-subtotal-val" style={{color: parseFloat(entryForm.qty) < 0 ? 'var(--red-600)' : 'var(--text)'}}>
+                        {parseFloat(entryForm.qty) < 0 ? `-¥${Math.abs(parseFloat(currentSubtotal)).toFixed(2)}` : `¥${currentSubtotal}`}
+                      </div>
+                    </div>
+
+                    <div className="fb-form-field">
+                      <label className="fb-form-label">收货仓位 / 地址 (可搜可填)</label>
+                      <div className="fb-combobox-wrap">
+                        <div className="fb-combobox-trigger">
+                          <input 
+                            type="text"
+                            className="fb-combobox-input"
+                            placeholder="选择或输入仓位地址..."
+                            value={entryForm.address}
+                            onChange={(e) => {
+                              setEntryForm({...entryForm, address: e.target.value});
+                              setAddressDropdownOpen(true);
+                            }}
+                            onFocus={() => setAddressDropdownOpen(true)}
+                          />
+                          <div 
+                            className="fb-combobox-arrow"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setAddressDropdownOpen(!addressDropdownOpen);
+                            }}
+                          >
+                            <i className="ti ti-chevron-down" style={{transform: addressDropdownOpen ? 'rotate(180deg)' : 'none', transition: 'transform 100ms ease'}}></i>
+                          </div>
+                        </div>
+
+                        {addressDropdownOpen && (
+                          <div className="fb-combobox-dropdown" onMouseDown={(e) => e.preventDefault()}>
+                            <div style={{padding:'4px 8px', fontSize:'10.5px', color:'var(--text-faint)', borderBottom:'1px solid var(--border)'}}>
+                              常用仓位与收货地址 ({addressList.length})
+                            </div>
+                            {addressList
+                              .filter(addr => !entryForm.address || addr.toLowerCase().includes(entryForm.address.toLowerCase()))
+                              .map(addr => (
+                                <div 
+                                  key={addr}
+                                  className={`fb-combobox-item ${entryForm.address === addr ? 'active' : ''}`}
+                                  onClick={() => {
+                                    setEntryForm({...entryForm, address: addr});
+                                    setAddressDropdownOpen(false);
+                                    showToast(`已选择收货仓位：${addr}`);
+                                  }}
+                                >
+                                  <span>{addr}</span>
+                                  {entryForm.address === addr && <i className="ti ti-check" style={{color:'var(--primary-bg)'}}></i>}
+                                </div>
+                              ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="fb-form-field">
+                      <label className="fb-form-label">备注说明</label>
+                      <input 
+                        type="text"
+                        className="fb-input"
+                        placeholder="质检、批次或退货原因"
+                        value={entryForm.remark}
+                        onChange={(e) => setEntryForm({...entryForm, remark: e.target.value})}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSave();
+                          }
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* ─── 第二排：左侧物料识别 Chips，右侧录入与清空操作按钮 ─── */}
+                  <div className="fb-entry-footer-row">
+                    <div className="fb-recognition-bar">
+                      <div className="fb-recognition-tag">
+                        <i className="ti ti-sparkles"></i>
+                        <span>物料识别</span>
+                      </div>
+
+                      {entryForm.supplier ? (
+                        <div className="fb-recognition-chips">
+                          <span className="fb-chip supplier" title="识别供货商">
+                            <i className="ti ti-building-store"></i>
+                            <span className="chip-label">供货商:</span>
+                            <strong>{entryForm.supplier}</strong>
+                          </span>
+                          <span className="fb-chip spec" title="识别规格型号">
+                            <i className="ti ti-ruler-measure"></i>
+                            <span className="chip-label">规格:</span>
+                            <strong>{entryForm.spec}</strong>
+                          </span>
+                          <span className="fb-chip unit" title="识别单位">
+                            <i className="ti ti-package"></i>
+                            <span className="chip-label">单位:</span>
+                            <strong>{entryForm.unit}</strong>
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="fb-recognition-idle">
+                          <i className="ti ti-info-circle"></i>
+                          <span>输入商品编号（如 SP-10082）回车后自动带出供货商档案与参考单价</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="fb-entry-actions">
+                      <button className="fb-btn" onClick={handleReset} title="清空录入表单 (快捷键 F2)">
+                        <i className="ti ti-refresh"></i> 清空 (F2)
+                      </button>
+                      <button className="fb-btn primary" onClick={handleSave} title="保存提交 (快捷键 F1)">
+                        <i className="ti ti-device-floppy"></i> {editingId ? '更新进货记录 (F1)' : '保存进货记录 (F1)'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* ─── 2. Clean Multi-Filter Panel (时间范围、供货商与关键字搜索) ─── */}
+              <div className="fb-filter-panel">
+                <div className="fb-filter-row">
+                  {/* 时间范围筛选 */}
+                  <div className="fb-filter-item">
+                    <span className="fb-filter-label"><i className="ti ti-calendar"></i> 发生时间:</span>
+                    <input 
+                      type="date"
+                      className="fb-input"
+                      style={{width: '130px'}}
+                      value={startDate}
+                      onChange={(e) => { setStartDate(e.target.value); setDatePreset('custom'); }}
+                    />
+                    <span style={{color: 'var(--text-faint)'}}>至</span>
+                    <input 
+                      type="date"
+                      className="fb-input"
+                      style={{width: '130px'}}
+                      value={endDate}
+                      onChange={(e) => { setEndDate(e.target.value); setDatePreset('custom'); }}
+                    />
+                  </div>
+
+                  {/* 快捷时间预设分段微标签 */}
+                  <div className="fb-segment-group" style={{height: '28px'}}>
+                    <button 
+                      type="button" 
+                      className={`fb-segment-btn ${datePreset === 'ALL' ? 'active' : ''}`}
+                      onClick={() => handleDatePreset('ALL')}
+                    >全部</button>
+                    <button 
+                      type="button" 
+                      className={`fb-segment-btn ${datePreset === 'today' ? 'active' : ''}`}
+                      onClick={() => handleDatePreset('today')}
+                    >今日</button>
+                    <button 
+                      type="button" 
+                      className={`fb-segment-btn ${datePreset === '7d' ? 'active' : ''}`}
+                      onClick={() => handleDatePreset('7d')}
+                    >近7天</button>
+                    <button 
+                      type="button" 
+                      className={`fb-segment-btn ${datePreset === 'month' ? 'active' : ''}`}
+                      onClick={() => handleDatePreset('month')}
+                    >本月</button>
+                    <button 
+                      type="button" 
+                      className={`fb-segment-btn ${datePreset === '30d' ? 'active' : ''}`}
+                      onClick={() => handleDatePreset('30d')}
+                    >近30天</button>
+                  </div>
+
+                  <div className="fb-toolbar-divider"></div>
+
+                  {/* 供货商筛选 */}
+                  <div className="fb-filter-item">
+                    <span className="fb-filter-label"><i className="ti ti-building-store"></i> 供货商:</span>
+                    <select 
+                      className="fb-input" 
+                      style={{width: '160px'}}
+                      value={filterSupplier}
+                      onChange={(e) => setFilterSupplier(e.target.value)}
+                    >
+                      <option value="ALL">全部供货商 (不限)</option>
+                      {suppliersList.map(s => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                  </div>
+
+                  {/* 综合关键字搜索 */}
+                  <div className="fb-filter-item">
+                    <span className="fb-filter-label"><i className="ti ti-search"></i> 综合搜索:</span>
+                    <input 
+                      type="text" 
+                      className="fb-input"
+                      style={{width: '180px'}}
+                      placeholder="商品编号 / 规格 / 仓位 / 备注..."
+                      value={filterKeyword}
+                      onChange={(e) => setFilterKeyword(e.target.value)}
+                    />
+                  </div>
+
+                  {/* 过滤重置与操作 */}
+                  <div className="fb-filter-actions">
+                    <button 
+                      className="fb-btn sm" 
+                      onClick={() => {
+                        setFilterType('ALL');
+                        setStartDate('');
+                        setEndDate('');
+                        setDatePreset('ALL');
+                        setFilterSupplier('ALL');
+                        setFilterInStock('ALL');
+                        setFilterPayStatus('ALL');
+                        setFilterKeyword('');
+                        showToast('已重置所有筛选条件');
+                      }}
+                    >
+                      <i className="ti ti-filter-off"></i> 清除筛选
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* ─── 3. High-Density Records DataGrid Table (数据表格 + 快捷状态分段块) ─── */}
+              <div className="fb-grid-container">
+                <div className="fb-grid-toolbar">
+                  <div style={{display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap'}}>
+                    <strong style={{fontSize: '13px'}}>进货明细记录</strong>
+
+                    {/* ① 入库状态分段快选块 */}
+                    <div className="fb-segment-group" title="快速筛选入库状态">
+                      <button 
+                        type="button"
+                        className={`fb-segment-btn ${filterInStock === 'ALL' ? 'active' : ''}`}
+                        onClick={() => setFilterInStock('ALL')}
+                      >
+                        <span>全部入库</span>
+                        <span className="fb-segment-badge">{records.length}</span>
+                      </button>
+                      <button 
+                        type="button"
+                        className={`fb-segment-btn ${filterInStock === 'in' ? 'active tone-complete' : ''}`}
+                        onClick={() => setFilterInStock('in')}
+                      >
+                        <span style={{width:'5px', height:'5px', borderRadius:'50%', background:'var(--status-complete-text, #15803D)'}}></span>
+                        <span>已入库</span>
+                        <span className="fb-segment-badge">{records.filter(r => r.inStock).length}</span>
+                      </button>
+                      <button 
+                        type="button"
+                        className={`fb-segment-btn ${filterInStock === 'out' ? 'active tone-pending' : ''}`}
+                        onClick={() => setFilterInStock('out')}
+                      >
+                        <span style={{width:'5px', height:'5px', borderRadius:'50%', background:'var(--status-pending-text, #6B7280)'}}></span>
+                        <span>未入库</span>
+                        <span className="fb-segment-badge">{records.filter(r => !r.inStock).length}</span>
+                      </button>
+                    </div>
+
+                    <div className="fb-toolbar-divider"></div>
+
+                    {/* ② 付款状态分段快选块 */}
+                    <div className="fb-segment-group" title="快速筛选付款状态">
+                      <button 
+                        type="button"
+                        className={`fb-segment-btn ${filterPayStatus === 'ALL' ? 'active' : ''}`}
+                        onClick={() => setFilterPayStatus('ALL')}
+                      >
+                        <span>全部付款</span>
+                        <span className="fb-segment-badge">{records.length}</span>
+                      </button>
+                      <button 
+                        type="button"
+                        className={`fb-segment-btn ${filterPayStatus === 'paid' ? 'active tone-complete' : ''}`}
+                        onClick={() => setFilterPayStatus('paid')}
+                      >
+                        <span style={{width:'5px', height:'5px', borderRadius:'50%', background:'var(--status-complete-text, #15803D)'}}></span>
+                        <span>已付款</span>
+                        <span className="fb-segment-badge">{records.filter(r => r.payStatus === 'paid').length}</span>
+                      </button>
+                      <button 
+                        type="button"
+                        className={`fb-segment-btn ${filterPayStatus === 'pending' ? 'active tone-attention' : ''}`}
+                        onClick={() => setFilterPayStatus('pending')}
+                      >
+                        <span style={{width:'5px', height:'5px', borderRadius:'50%', background:'var(--status-attention-text, #B45309)'}}></span>
+                        <span>待付款</span>
+                        <span className="fb-segment-badge">{records.filter(r => r.payStatus === 'pending').length}</span>
+                      </button>
+                      <button 
+                        type="button"
+                        className={`fb-segment-btn ${filterPayStatus === 'partial' ? 'active tone-processing' : ''}`}
+                        onClick={() => setFilterPayStatus('partial')}
+                      >
+                        <span style={{width:'5px', height:'5px', borderRadius:'50%', background:'var(--status-processing-text, #2563EB)'}}></span>
+                        <span>部分付款</span>
+                        <span className="fb-segment-badge">{records.filter(r => r.payStatus === 'partial').length}</span>
+                      </button>
+                    </div>
+
+                    <div className="fb-toolbar-divider"></div>
+
+                    {/* ③ 业务类型分段快选块 (全部 / 进货 >0 / 退货 <0) */}
+                    <div className="fb-segment-group" title="快速筛选进货/退货业务类型">
+                      <button 
+                        type="button"
+                        className={`fb-segment-btn ${filterType === 'ALL' ? 'active' : ''}`}
+                        onClick={() => setFilterType('ALL')}
+                      >
+                        <span>全部类型</span>
+                        <span className="fb-segment-badge">{records.length}</span>
+                      </button>
+                      <button 
+                        type="button"
+                        className={`fb-segment-btn ${filterType === 'purchase' ? 'active tone-success' : ''}`}
+                        onClick={() => setFilterType('purchase')}
+                      >
+                        <span style={{width:'5px', height:'5px', borderRadius:'50%', background:'var(--green-500)'}}></span>
+                        <span>进货 (>0)</span>
+                        <span className="fb-segment-badge">{records.filter(r => r.qty > 0).length}</span>
+                      </button>
+                      <button 
+                        type="button"
+                        className={`fb-segment-btn ${filterType === 'return' ? 'active tone-danger' : ''}`}
+                        onClick={() => setFilterType('return')}
+                      >
+                        <span style={{width:'5px', height:'5px', borderRadius:'50%', background:'var(--red-500)'}}></span>
+                        <span>退货 (&lt;0)</span>
+                        <span className="fb-segment-badge">{records.filter(r => r.qty < 0).length}</span>
+                      </button>
+                    </div>
+
+                    <span style={{color: 'var(--text-faint)', fontSize: '11px'}}>匹配 {filteredRecords.length} 笔</span>
+                    {selectedIds.size > 0 && (
+                      <span className="fb-chip" style={{color: 'var(--blue-600)'}}>已选 {selectedIds.size} 项</span>
+                    )}
+                  </div>
+
+                  <div style={{display: 'flex', gap: '6px', alignItems: 'center'}}>
+                    {selectedIds.size > 0 && (
+                      <button className="fb-btn sm" onClick={() => showToast(`已复制 ${selectedIds.size} 条记录文本 (F3)`)}>
+                        <i className="ti ti-copy"></i> 复制已选
+                      </button>
+                    )}
+                    <button className="fb-btn sm" onClick={() => showToast('数据已刷新')}>
+                      <i className="ti ti-refresh"></i> 刷新
+                    </button>
+                  </div>
+                </div>
+
+                <div className="fb-table-wrap">
+                  <table className="fb-table">
+                    <thead>
+                      <tr>
+                        <th style={{width: '32px', textAlign: 'center'}}>
+                          <input 
+                            type="checkbox"
+                            checked={selectedIds.size === filteredRecords.length && filteredRecords.length > 0}
+                            onChange={(e) => {
+                              if (e.target.checked) setSelectedIds(new Set(filteredRecords.map(r => r.id)));
+                              else setSelectedIds(new Set());
+                            }}
+                          />
+                        </th>
+                        <th>发生日期</th>
+                        <th>商品编号</th>
+                        <th>供货商名称</th>
+                        <th>规格型号</th>
+                        <th style={{width: '50px'}}>单位</th>
+                        <th style={{textAlign: 'right'}}>进货数量</th>
+                        <th style={{textAlign: 'right'}}>进货单价</th>
+                        <th style={{textAlign: 'right'}}>小计金额</th>
+                        <th style={{textAlign: 'center'}}>入库状态</th>
+                        <th style={{textAlign: 'center'}}>付款状态</th>
+                        <th>收货仓位</th>
+                        <th>备注说明</th>
+                        <th style={{width: '90px', textAlign: 'center'}}>操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredRecords.map(r => {
+                        const isSelected = selectedIds.has(r.id);
+                        const isReturn = r.qty < 0;
+                        const subtotal = (r.qty * r.price).toFixed(2);
+                        return (
+                          <tr key={r.id} className={`${isSelected ? 'selected' : ''} ${isReturn ? 'is-return-row' : ''}`}>
+                            <td style={{textAlign: 'center'}}>
+                              <input 
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => {
+                                  const next = new Set(selectedIds);
+                                  if (next.has(r.id)) next.delete(r.id);
+                                  else next.add(r.id);
+                                  setSelectedIds(next);
+                                }}
+                              />
+                            </td>
+                            <td className="tnum">{r.date}</td>
+                            <td>
+                              <div style={{display: 'flex', alignItems: 'center', gap: '4px'}}>
+                                <strong className="tnum" style={{color: 'var(--text)'}}>{r.code}</strong>
+                                {isReturn && (
+                                  <span style={{fontSize: '10px', color: 'var(--red-600)', background: 'var(--red-50)', border: '1px solid rgba(224,54,54,0.3)', borderRadius: '3px', padding: '0 4px', fontWeight: 500}}>退货</span>
+                                )}
+                              </div>
+                            </td>
+                            <td style={{fontWeight: 400}}>{r.supplier}</td>
+                            <td style={{color: 'var(--text-muted)'}}>{r.spec}</td>
+                            <td>{r.unit}</td>
+                            <td className="num-cell" style={{fontWeight: 500, color: isReturn ? 'var(--red-600)' : 'var(--text)'}}>
+                              {r.qty > 0 ? `+${r.qty.toLocaleString()}` : r.qty.toLocaleString()}
+                            </td>
+                            <td className="num-cell">¥{r.price.toFixed(2)}</td>
+                            <td className="num-cell" style={{fontWeight: 600, color: isReturn ? 'var(--red-600)' : 'var(--text)'}}>
+                              {isReturn ? `-¥${Math.abs(Number(subtotal)).toLocaleString('zh-CN', {minimumFractionDigits: 2})}` : `¥${Number(subtotal).toLocaleString('zh-CN', {minimumFractionDigits: 2})}`}
+                            </td>
+                            
+                            {/* 一键切换入库状态 */}
+                            <td style={{textAlign: 'center'}}>
+                              <span 
+                                className={`fb-status-pill ${r.inStock ? 'complete' : 'pending'}`}
+                                onClick={() => toggleStock(r.id)}
+                                title="点击直接切换入库状态"
+                              >
+                                <span className="dot"></span>
+                                {r.inStock ? '已入库' : '未入库'}
+                              </span>
+                            </td>
+
+                            {/* 付款状态与快速登记 (1=已付款 complete, 0=待付款 attention) */}
+                            <td style={{textAlign: 'center'}}>
+                              <span 
+                                className={`fb-status-pill ${r.payStatus === 'paid' ? 'complete' : (r.payStatus === 'partial' ? 'processing' : 'attention')}`}
+                                onClick={() => cyclePay(r)}
+                                title="点击弹出登记付款"
+                              >
+                                <span className="dot"></span>
+                                {r.payStatus === 'paid' ? '已付款' : (r.payStatus === 'partial' ? '部分付款' : '待付款')}
+                              </span>
+                            </td>
+
+                            <td style={{color: 'var(--text-muted)'}}>{r.address}</td>
+                            <td style={{color: 'var(--text-faint)', maxWidth: '140px', overflow: 'hidden', textOverflow: 'ellipsis'}}>{r.remark}</td>
+                            
+                            {/* 行内动作 */}
+                            <td style={{textAlign: 'center'}}>
+                              <div style={{display: 'flex', gap: '4px', justifyContent: 'center'}}>
+                                <button className="fb-btn sm" onClick={() => handleEditRow(r)} title="载入到上方编辑">
+                                  <i className="ti ti-pencil"></i>
+                                </button>
+                                <button className="fb-btn sm" onClick={() => handleDeleteRow(r.id)} title="删除" style={{color: 'var(--red-600)'}}>
+                                  <i className="ti ti-trash"></i>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* ─── Unified Bottom Bar: Summary on Left + Pagination on Right ─── */}
+                <div className="pg-bar">
+                  <div className="pg-left">
+                    <div className="fb-table-summary">
+                      <span className="summary-title"><i className="ti ti-calculator"></i> 本页合计</span>
+                      <span className="summary-divider">/</span>
+                      <span>进货数量 <strong className="summary-val">{filteredRecords.reduce((s, r) => s + r.qty, 0).toLocaleString()}</strong></span>
+                      <span className="summary-divider">·</span>
+                      <span>小计金额 <strong className="summary-val" style={{color: 'var(--text)'}}>¥{filteredRecords.reduce((s, r) => s + r.qty * r.price, 0).toLocaleString('zh-CN', {minimumFractionDigits: 2})}</strong></span>
+                    </div>
+                  </div>
+                  <div className="pg-right">
+                    <span className="pg-info">共 {filteredRecords.length} 条，第 1 / 1 页</span>
+                    <button type="button" className="pg-btn" disabled><i className="ti ti-chevron-left"></i></button>
+                    <button type="button" className="pg-btn active">1</button>
+                    <button type="button" className="pg-btn" disabled><i className="ti ti-chevron-right"></i></button>
+                    <select className="pg-size" defaultValue={25}>
+                      <option value={25}>25 条/页</option>
+                      <option value={50}>50 条/页</option>
+                      <option value={100}>100 条/页</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </main>
+
+          {/* ─── 4. Quick Payment Modal Dialog (付款登记弹窗) ─── */}
+          {paymentModalData && (
+            <div className="fb-modal-overlay" onClick={() => setPaymentModalData(null)}>
+              <div className="fb-modal" onClick={(e) => e.stopPropagation()}>
+                <div className="fb-modal-hd">
+                  <span>登记进货付款 (Record Payment)</span>
+                  <button className="fb-btn sm" style={{border: 0}} onClick={() => setPaymentModalData(null)}>
+                    <i className="ti ti-x"></i>
+                  </button>
+                </div>
+
+                <div className="fb-modal-body">
+                  <div style={{padding: '10px', background: 'var(--surface-subtle)', borderRadius: 'var(--radius-md)', fontSize: '12px'}}>
+                    <div>采购物料：<strong>{paymentModalData.code} · {paymentModalData.supplier}</strong></div>
+                    <div>应付总额：<strong className="tnum">¥{(paymentModalData.qty * paymentModalData.price).toFixed(2)}</strong></div>
+                  </div>
+
+                  <div className="fb-form-field">
+                    <label className="fb-form-label required">本次付款金额 (¥)</label>
+                    <input 
+                      type="number"
+                      step="0.01"
+                      className="fb-input tnum"
+                      defaultValue={(paymentModalData.qty * paymentModalData.price).toFixed(2)}
+                      id="modalPaymentAmount"
+                    />
+                  </div>
+
+                  <div className="fb-form-field">
+                    <label className="fb-form-label required">结算方式</label>
+                    <select className="fb-input">
+                      <option>银行对公电汇</option>
+                      <option>现金支付</option>
+                      <option>承兑汇票</option>
+                      <option>微信/支付宝企业付</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="fb-modal-ft">
+                  <button className="fb-btn" onClick={() => setPaymentModalData(null)}>取消</button>
+                  <button 
+                    className="fb-btn primary"
+                    onClick={() => {
+                      const amount = document.getElementById('modalPaymentAmount').value;
+                      setRecords(prev => prev.map(r => r.id === paymentModalData.id ? { ...r, payStatus: 'paid' } : r));
+                      showToast(`已成功登记付款 ¥${amount}`, 'ti-check');
+                      setPaymentModalData(null);
+                    }}
+                  >
+                    <i className="ti ti-check"></i> 确认结清
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ─── 5. Goods Picker Modal (商品选择弹窗) ─── */}
+          {goodsPickerOpen && (
+            <div className="fb-modal-overlay" onClick={() => setGoodsPickerOpen(false)}>
+              <div className="fb-modal" style={{width: '560px'}} onClick={(e) => e.stopPropagation()}>
+                <div className="fb-modal-hd">
+                  <div style={{display:'flex', alignItems:'center', gap:'6px'}}>
+                    <i className="ti ti-search" style={{color:'var(--blue-600)'}}></i>
+                    <span>选择已有商品档案</span>
+                  </div>
+                  <button className="fb-btn sm" style={{border: 0}} onClick={() => setGoodsPickerOpen(false)}>
+                    <i className="ti ti-x"></i>
+                  </button>
+                </div>
+
+                <div className="fb-modal-body" style={{padding: '12px'}}>
+                  <div className="fb-table-wrap" style={{maxHeight: '260px'}}>
+                    <table className="fb-table">
+                      <thead>
+                        <tr>
+                          <th>商品编号</th>
+                          <th>供货商</th>
+                          <th>规格型号</th>
+                          <th>单位</th>
+                          <th style={{textAlign: 'right'}}>参考单价</th>
+                          <th style={{textAlign: 'center'}}>操作</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(GOODS_CATALOG).map(([code, g]) => (
+                          <tr key={code}>
+                            <td><strong className="tnum">{code}</strong></td>
+                            <td>{g.supplier}</td>
+                            <td>{g.spec}</td>
+                            <td>{g.unit}</td>
+                            <td className="num-cell">¥{g.defaultPrice.toFixed(2)}</td>
+                            <td style={{textAlign: 'center'}}>
+                              <button 
+                                className="fb-btn sm primary"
+                                onClick={() => {
+                                  setEntryForm(prev => ({
+                                    ...prev,
+                                    code,
+                                    supplier: g.supplier,
+                                    spec: g.spec,
+                                    unit: g.unit,
+                                    price: prev.price || g.defaultPrice,
+                                  }));
+                                  setGoodsPickerOpen(false);
+                                  showToast(`已选择商品档案：${code}`);
+                                  qtyInputRef.current?.focus();
+                                }}
+                              >
+                                选择
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="fb-modal-ft">
+                  <button className="fb-btn" onClick={() => setGoodsPickerOpen(false)}>关闭</button>
+                  <button 
+                    className="fb-btn primary"
+                    onClick={() => {
+                      setGoodsPickerOpen(false);
+                      setGoodsFormOpen(true);
+                    }}
+                  >
+                    <i className="ti ti-plus"></i> 新建未收录商品
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ─── 6. Quick Goods Form Modal (快速新增商品档案) ─── */}
+          {goodsFormOpen && (
+            <div className="fb-modal-overlay" onClick={() => setGoodsFormOpen(false)}>
+              <div className="fb-modal" style={{width: '480px'}} onClick={(e) => e.stopPropagation()}>
+                <div className="fb-modal-hd">
+                  <div style={{display:'flex', alignItems:'center', gap:'6px'}}>
+                    <i className="ti ti-box" style={{color:'var(--blue-600)'}}></i>
+                    <span>快速新增商品档案</span>
+                  </div>
+                  <button className="fb-btn sm" style={{border: 0}} onClick={() => setGoodsFormOpen(false)}>
+                    <i className="ti ti-x"></i>
+                  </button>
+                </div>
+
+                <div className="fb-modal-body">
+                  <div className="fb-form-field">
+                    <label className="fb-form-label required">商品编号</label>
+                    <input 
+                      type="text"
+                      className="fb-input tnum"
+                      placeholder="如: SP-10099"
+                      value={newGoodsForm.code}
+                      onChange={(e) => setNewGoodsForm({...newGoodsForm, code: e.target.value.toUpperCase()})}
+                    />
+                  </div>
+
+                  <div className="fb-form-field">
+                    <label className="fb-form-label required">供货商名称</label>
+                    <input 
+                      type="text"
+                      className="fb-input"
+                      placeholder="例如: 华东铜业精密制造厂"
+                      value={newGoodsForm.supplier}
+                      onChange={(e) => setNewGoodsForm({...newGoodsForm, supplier: e.target.value})}
+                    />
+                  </div>
+
+                  <div style={{display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '8px'}}>
+                    <div className="fb-form-field">
+                      <label className="fb-form-label required">规格型号</label>
+                      <input 
+                        type="text"
+                        className="fb-input"
+                        placeholder="例如: Φ20mm × 500mm"
+                        value={newGoodsForm.spec}
+                        onChange={(e) => setNewGoodsForm({...newGoodsForm, spec: e.target.value})}
+                      />
+                    </div>
+
+                    <div className="fb-form-field">
+                      <label className="fb-form-label required">计量单位</label>
+                      <select 
+                        className="fb-input"
+                        value={newGoodsForm.unit}
+                        onChange={(e) => setNewGoodsForm({...newGoodsForm, unit: e.target.value})}
+                      >
+                        <option value="件">件</option>
+                        <option value="根">根</option>
+                        <option value="台">台</option>
+                        <option value="公斤">公斤</option>
+                        <option value="盒">盒</option>
+                        <option value="瓶">瓶</option>
+                        <option value="包">包</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="fb-form-field">
+                    <label className="fb-form-label">参考默认单价 (¥)</label>
+                    <input 
+                      type="number"
+                      step="0.01"
+                      className="fb-input tnum"
+                      placeholder="0.00"
+                      value={newGoodsForm.price}
+                      onChange={(e) => setNewGoodsForm({...newGoodsForm, price: e.target.value})}
+                    />
+                  </div>
+                </div>
+
+                <div className="fb-modal-ft">
+                  <button className="fb-btn" onClick={() => setGoodsFormOpen(false)}>取消</button>
+                  <button 
+                    className="fb-btn primary"
+                    onClick={() => {
+                      if (!newGoodsForm.code || !newGoodsForm.supplier || !newGoodsForm.spec) {
+                        showToast('请填写完整商品编号、供货商与规格型号', 'ti-alert-circle');
+                        return;
+                      }
+                      GOODS_CATALOG[newGoodsForm.code] = {
+                        supplier: newGoodsForm.supplier,
+                        spec: newGoodsForm.spec,
+                        unit: newGoodsForm.unit,
+                        defaultPrice: parseFloat(newGoodsForm.price) || 0,
+                      };
+                      setEntryForm(prev => ({
+                        ...prev,
+                        code: newGoodsForm.code,
+                        supplier: newGoodsForm.supplier,
+                        spec: newGoodsForm.spec,
+                        unit: newGoodsForm.unit,
+                        price: prev.price || newGoodsForm.price,
+                      }));
+                      setGoodsFormOpen(false);
+                      showToast(`已成功创建商品档案「${newGoodsForm.code}」并自动填入表单！`, 'ti-circle-check');
+                      qtyInputRef.current?.focus();
+                    }}
+                  >
+                    <i className="ti ti-check"></i> 保存并填入
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Toast Container */}
+          <div className="fb-toast-box">
+            {toasts.map(t => (
+              <div key={t.id} className="fb-toast">
+                <i className={`ti ${t.icon}`}></i>
+                <span>{t.message}</span>
+              </div>
+            ))}
+          </div>
+
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+
+</body>
+</html>

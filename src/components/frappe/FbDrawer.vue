@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch, onMounted, onBeforeUnmount } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 const props = withDefaults(defineProps<{
   visible: boolean
@@ -19,22 +19,53 @@ const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
+const drawerElement = ref<HTMLElement | null>(null)
+let previouslyFocusedElement: HTMLElement | null = null
+
 function close() {
   emit('update:visible', false)
   emit('close')
 }
 
 function handleKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && props.visible) {
+  if (!props.visible) return
+
+  if (e.key === 'Escape') {
     close()
+    return
+  }
+
+  if (e.key !== 'Tab') return
+  const focusable = drawerElement.value?.querySelectorAll<HTMLElement>(
+    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+  )
+  if (!focusable?.length) {
+    e.preventDefault()
+    drawerElement.value?.focus()
+    return
+  }
+
+  const first = focusable[0]
+  const last = focusable[focusable.length - 1]
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault()
+    last.focus()
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault()
+    first.focus()
   }
 }
 
-watch(() => props.visible, (val) => {
+watch(() => props.visible, async (val) => {
   if (val) {
+    previouslyFocusedElement = document.activeElement instanceof HTMLElement ? document.activeElement : null
     document.body.style.overflow = 'hidden'
+    await nextTick()
+    drawerElement.value?.focus()
   } else {
     document.body.style.overflow = ''
+    previouslyFocusedElement?.focus()
+    previouslyFocusedElement = null
   }
 })
 
@@ -50,14 +81,20 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <div 
+    <div
       class="fb-drawer-overlay" 
       :class="{ 'is-active': visible }"
+      :aria-hidden="!visible"
       @click="close"
     >
-      <div 
+      <div
+        ref="drawerElement"
         class="fb-drawer" 
         :style="{ width, maxWidth: '92vw' }"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="title || '侧边抽屉'"
+        tabindex="-1"
         @click.stop
       >
         <!-- Header -->

@@ -1324,23 +1324,24 @@ Dialog 内优先出现：
 弹窗不定义独立字体栈，直接使用全局变量（定义在 `src/styles/app-typography.css`）：
 
 ```text
-font-family:  var(--font-sans)    /* 'MiSans', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif */
-数值字段:      var(--font-mono)    /* 'JetBrains Mono', 'MiSans', Consolas, ui-monospace, monospace */
+font-family:  var(--font-sans)    /* 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif */
+数值字段:      var(--font-mono)    /* 'JetBrains Mono', 'PingFang SC', monospace */
 ```
 
 金额、单价、数量、单号等数值字段需同时开启 `font-variant-numeric: tabular-nums`。
 
-## 字重仅 3 档
+## 弹窗核心字重
 
-弹窗内只使用以下字重。**严禁 500 / 550 / 650 / 750 / 850 等中间值** —— 项目只自带 400 / 600 / 700 / 800-900 四个真实字面，CSS 字重向上取整到最近可用字面，写 `500` 实际渲染成 `600`，代码里的数字与实际渲染脱节。
+弹窗内严格遵循项目全局字重体系（400 / 500 / 600）：
 
 | font-weight | 用途 |
 |---:|---|
-| 400 | Description、Input 内容、Textarea、正文 |
-| 600 | Title、表单 Label、Button 文字 |
-| 700 | 极少数需要更强层级的场景（一般弹窗不需要） |
+| 400 | Description、Input 内容、Textarea、正文描述 |
+| 500 | 表单 Label、次级操作按钮、选择器标签 |
+| 600 | Dialog Title、Primary 主要确认按钮 |
+| 700 | 极少使用（一般弹窗不需要 700，严禁 800/900） |
 
-完整字体规范见 UI/UX 设计规范 §3.1 – §3.4。
+完整字体规范见 UI/UX 设计规范 §3.1 – §3.4 与 字体设计规范 V1.0。
 
 ---
 

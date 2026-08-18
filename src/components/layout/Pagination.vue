@@ -42,36 +42,136 @@ function onSizeChange(e: Event) {
 
 <template>
   <div class="pg-bar">
-    <span class="pg-info">共 {{ total }} 条，第 {{ page }} / {{ totalPages }} 页</span>
-    <button class="pg-btn" :disabled="page <= 1" @click="emit('change', page - 1)">
-      <i class="ti ti-chevron-left"></i>
-    </button>
-    <button
-      v-for="p in pages" :key="String(p)"
-      class="pg-btn" :class="{ active: p === page, ellipsis: p === '...' }"
-      :disabled="p === '...'"
-      @click="go(p)"
-    >{{ p }}</button>
-    <button class="pg-btn" :disabled="page >= totalPages" @click="emit('change', page + 1)">
-      <i class="ti ti-chevron-right"></i>
-    </button>
-    <select class="pg-size" :value="pageSize" @change="onSizeChange">
-      <option :value="25">25 条/页</option>
-      <option :value="50">50 条/页</option>
-      <option :value="100">100 条/页</option>
-      <option :value="200">200 条/页</option>
-    </select>
+    <div v-if="$slots.default || $slots.left || $slots.summary" class="pg-left">
+      <slot name="left">
+        <slot name="summary">
+          <slot></slot>
+        </slot>
+      </slot>
+    </div>
+    <div class="pg-right">
+      <span class="pg-info">共 {{ total }} 条，第 {{ page }} / {{ totalPages }} 页</span>
+      <button type="button" class="pg-btn" :disabled="page <= 1" title="上一页" @click="emit('change', page - 1)">
+        <i class="ti ti-chevron-left"></i>
+      </button>
+      <button
+        v-for="p in pages" :key="String(p)"
+        type="button"
+        class="pg-btn" :class="{ active: p === page, ellipsis: p === '...' }"
+        :disabled="p === '...'"
+        @click="go(p)"
+      >{{ p }}</button>
+      <button type="button" class="pg-btn" :disabled="page >= totalPages" title="下一页" @click="emit('change', page + 1)">
+        <i class="ti ti-chevron-right"></i>
+      </button>
+      <select class="pg-size" :value="pageSize" @change="onSizeChange">
+        <option :value="25">25 条/页</option>
+        <option :value="50">50 条/页</option>
+        <option :value="100">100 条/页</option>
+        <option :value="200">200 条/页</option>
+      </select>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.pg-bar { display: flex; align-items: center; gap: 4px; padding: 6px 12px; background: var(--color-canvas-soft, #f4efe9); border-top: 1px solid var(--color-mute, #d8d3c5); flex-shrink: 0; }
-.pg-info { font-size: 12px; color: var(--color-body-mid, #525252); margin-right: 6px; white-space: nowrap; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.pg-btn { min-width: 26px; height: 26px; padding: 0 6px; border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-md, 6px); background: #fff; font-size: 12px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--color-body, #383838); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all .14s ease; }
-.pg-btn:hover:not(:disabled) { background: var(--color-primary-soft, #fff3ec); border-color: var(--color-primary, #ff4f00); color: var(--color-primary, #ff4f00); }
-.pg-btn:disabled { color: var(--color-ink-faint, #64748B); cursor: default; background: var(--color-canvas-inset, #ede7df); border-color: var(--color-border-subtle, #eae5d9); }
-.pg-btn.active { background: var(--color-primary, #ff4f00); color: #fff; border-color: var(--color-primary-hover, #e04500); font-weight: 700; }
-.pg-btn.ellipsis { border-color: transparent; background: transparent; cursor: default; }
-.pg-size { height: 26px; margin-left: 8px; border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-md, 6px); font-size: 12px; font-family: inherit; padding: 0 6px; background: #fff; color: var(--color-body, #383838); cursor: pointer; }
-.pg-size:focus { border-color: var(--color-primary, #ff4f00); outline: none; }
+.pg-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--color-canvas-soft, #F8FAFC);
+  border-top: 1px solid var(--border, #E5E7EB);
+  flex-shrink: 0;
+  min-height: 38px;
+  box-sizing: border-box;
+}
+
+.pg-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary, #525866);
+  flex-wrap: wrap;
+}
+
+.pg-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.pg-info {
+  font-size: 12px;
+  color: var(--text-secondary, #6B7280);
+  margin-right: 6px;
+  white-space: nowrap;
+  font-family: var(--font-number);
+  font-variant-numeric: tabular-nums;
+}
+
+.pg-btn {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--border, #D1D5DB);
+  border-radius: var(--radius-md, 6px);
+  background: #FFFFFF;
+  font-size: 12px;
+  font-family: var(--font-number);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, #272835);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all .14s ease;
+}
+
+.pg-btn:hover:not(:disabled) {
+  background: var(--surface-hover, #F3F4F6);
+  border-color: var(--border-strong, #9CA3AF);
+  color: var(--text-primary, #111827);
+}
+
+.pg-btn:disabled {
+  color: var(--text-disabled, #D1D5DB);
+  cursor: default;
+  background: var(--surface-subtle, #F9FAFB);
+  border-color: var(--border, #E5E7EB);
+}
+
+.pg-btn.active {
+  background: var(--primary-bg, #111827);
+  color: #FFFFFF;
+  border-color: var(--primary-bg, #111827);
+  font-weight: 600;
+}
+
+.pg-btn.ellipsis {
+  border-color: transparent;
+  background: transparent;
+  cursor: default;
+}
+
+.pg-size {
+  height: 26px;
+  margin-left: 8px;
+  border: 1px solid var(--border, #D1D5DB);
+  border-radius: var(--radius-md, 6px);
+  font-size: 12px;
+  font-family: var(--font-number);
+  padding: 0 6px;
+  background: #FFFFFF;
+  color: var(--text-primary, #272835);
+  cursor: pointer;
+}
+
+.pg-size:focus {
+  border-color: var(--primary-bg, #111827);
+  outline: none;
+}
 </style>

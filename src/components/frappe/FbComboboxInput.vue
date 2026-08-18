@@ -4,10 +4,14 @@ import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 const props = withDefaults(defineProps<{
   modelValue: string | null | undefined
   options: string[]
+  id?: string
+  ariaLabel?: string
   placeholder?: string
   disabled?: boolean
 }>(), {
   modelValue: '',
+  id: undefined,
+  ariaLabel: undefined,
   placeholder: '输入或下拉选择...',
   disabled: false,
 })
@@ -145,10 +149,12 @@ onBeforeUnmount(() => {
     <div class="fb-combobox-input-inner">
       <input
         ref="inputRef"
+        :id="id"
         :value="modelValue"
         type="text"
         class="fb-input fb-combobox-input"
         :placeholder="placeholder"
+        :aria-label="ariaLabel || placeholder"
         :disabled="disabled"
         @input="onInput"
         @focus="onFocus"

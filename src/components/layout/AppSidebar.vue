@@ -479,10 +479,11 @@ onBeforeUnmount(() => {
 }
 
 .fb-section-header {
-  font-size: 12px;
-  font-weight: 700;
-  color: #9CA3AF;
-  letter-spacing: 0.05em;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  color: #868C98;
+  letter-spacing: 0;
   text-transform: uppercase;
   padding: 6px 8px 3px;
 }
@@ -503,9 +504,10 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #4B5563;
+  color: #525866;
   cursor: pointer;
   font-size: 13px;
+  line-height: 20px;
   font-weight: 400;
   font-family: inherit;
   transition: all 100ms ease;

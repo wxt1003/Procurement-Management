@@ -264,19 +264,21 @@ const typeRanking = computed(() => {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
+  align-items: stretch;
 }
 
 .fb-account-kpi-card {
   background-color: #FFFFFF;
   border: 1px solid #E5E7EB;
   border-radius: 6px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 5px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  min-height: 106px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  height: 128px;
+  min-height: 128px;
+  box-sizing: border-box;
   transition: transform 120ms ease, box-shadow 120ms ease;
 }
 
@@ -286,8 +288,10 @@ const typeRanking = computed(() => {
 }
 
 .fb-account-kpi-card.is-chart {
-  justify-content: flex-start;
-  gap: 6px;
+  padding: 10px 14px;
+  height: 128px;
+  min-height: 128px;
+  box-sizing: border-box;
 }
 
 .kpi-head {
@@ -334,10 +338,10 @@ const typeRanking = computed(() => {
 
 .kpi-value {
   font-family: var(--font-mono, monospace);
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  line-height: 1.2;
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
@@ -420,8 +424,10 @@ const typeRanking = computed(() => {
 .fb-type-chart {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  margin-top: 1px;
+  justify-content: space-between;
+  flex: 1;
+  gap: 4px;
+  margin-top: 4px;
 }
 
 .fb-rank-row {
@@ -445,12 +451,12 @@ const typeRanking = computed(() => {
   background: #F3F4F6;
   color: #6B7280;
   font-size: 8.5px;
-  font-weight: 700;
+  font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-number);
 }
 
 .fb-rank-row:first-child .fb-rank-badge {

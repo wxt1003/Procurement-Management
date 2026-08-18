@@ -78,74 +78,89 @@ Customize Form 也是类似模式：必须先在 Settings 开启功能，之后�
 
 ## 3.1 字体体系（Windows/Electron 最佳实践）
 
-系统采用 **自带 MiSans 网页字体 + JetBrains Mono 拉丁子集**，不再依赖 Windows 系统字体分流。
+系统采用 **自带苹方（PingFang SC）网页字体 + JetBrains Mono 西文/等宽数字子集**，不再依赖 Windows 系统字体分流。
 
-### 为什么放弃 `Segoe UI` + `Microsoft YaHei` 组合
+### 为什么选择 `PingFang SC` + `JetBrains Mono` 组合
 
-旧方案 `'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei'` 有一个无法用 CSS 绕过的缺陷：**Segoe UI 不含中文字形，而微软雅黑只有 Regular (400) / Bold (700) 两档可用**（另有 Light 300，无 Medium、无 Semibold）。项目中 `font-weight: 600` 是使用最多的字重，结果是：
-
-- 拉丁字符落在 Segoe UI Semibold (600) —— 正确
-- 中文字符找不到 600，被上取整到微软雅黑 Bold (700) —— **比同行拉丁明显更粗**
-
-同一行文字里中英文粗细不一致，这是「粗细对比太明显」的根因。中间字重（500 / 550 / 650）无论怎么写都会命中同样的上取整逻辑，在这套字体栈下无解。
-
-### 现行方案
-
-1. **中西文统一使用 `MiSans`**（项目自带 woff2，4 个字重）。单一字族同时覆盖拉丁与中文，从根本上消除中英文分流导致的粗细断层。
-2. **数字与财务金额**：`JetBrains Mono` 拉丁子集打头、回退 `MiSans`，并开启 `font-variant-numeric: tabular-nums`，确保纵向小数点与千分位绝对对齐。
-3. **渲染准则（严禁玄学 CSS）**：
-   - 严禁 `-webkit-font-smoothing`、`-webkit-text-stroke`、`text-rendering: optimizeLegibility`。
-   - **严禁在文本容器及其祖先上使用 `backdrop-filter` / `filter` / `transform`** —— 详见 §3.4，这是发虚的第二个独立原因。
-   - 依靠字体栈、字号（14px）、文本颜色与行高保证清晰度。
+1. **解决粗细断层与伪粗体**：系统自带完整的原生四字重（Light 300 / Regular 400 / Medium 500 / Semibold 600/700）。表头（500）、Label（500）、正文（400）与强调（600）均有独立的真实字形文件，从根本上杜绝了 Windows 下因缺少中间字重导致的浏览器伪粗体（描边发脏、笔画粘连）问题。
+2. **黄金字面率与呼吸感**：苹方拥有 86%～88% 的黄金字面率与适度收敛的中宫，汉字重心挺拔，在 12px～14px 密集业务表格排版中比传统微软雅黑更具通透呼吸感。
+3. **数字与财务金额严格等宽**：`JetBrains Mono` 打头并回退 `PingFang SC`，配合 `font-variant-numeric: tabular-nums`，确保纵向小数点与千分位绝对对齐。
+4. **渲染准则**：
+   - 配合 `font-synthesis: none;`、`text-rendering: optimizeLegibility;` 与 `-webkit-font-smoothing: antialiased;`。
+   - **严禁在文本容器及其祖先上使用 `backdrop-filter` / `filter` / `transform`** —— 详见 §3.4，保护次像素清晰度。
 
 ### 字体资产
 
-存放于 `src/assets/fonts/`，共约 7.1MB：
+存放于 `src/assets/fonts/`：
 
 | 文件 | 用途 | 体积 |
 |---|---|---:|
-| `MiSans-Regular.woff2` | 正文 400 | ~1.8MB |
-| `MiSans-Semibold.woff2` | 强调 600 | ~1.8MB |
-| `MiSans-Bold.woff2` | 标题 700 | ~1.8MB |
-| `MiSans-Heavy.woff2` | 800 / 900 | ~1.8MB |
-| `JetBrainsMono-{400,600,700}.woff2` | 数字等宽 | 各 ~21KB |
+| `PingFangSC-Light.woff2` | 极弱化 300 | ~1.6MB |
+| `PingFangSC-Regular.woff2` | 正文 400 | ~1.7MB |
+| `PingFangSC-Medium.woff2` | 表头/Label/按钮 500 | ~1.7MB |
+| `PingFangSC-Semibold.woff2` | 标题/强调 600/700 | ~1.7MB |
+| `JetBrainsMono-{400,600,700}.woff2` | 数字与代码等宽 | 各 ~21KB |
 
-三条硬性约束：
+硬性约束：
+1. **必须放在 `src/assets/fonts/`，`@font-face` 用相对路径**（`url('../assets/fonts/PingFangSC-Regular.woff2')`）。
+2. **每个字重必须是单文件，严禁 `unicode-range` 分片**，确保打印快照和离线离线渲染 100% 完整。
 
-1. **必须放在 `src/assets/fonts/`，`@font-face` 用相对路径**（`url('../assets/fonts/MiSans-Regular.woff2')`）。项目用 `vite-plugin-electron`，构建产物是相对 base；放在 `public/` 用根绝对路径（`/fonts/...`）在打包后的 `file://` 下会 404。
-2. **每个字重必须是单文件，严禁 `unicode-range` 分片**。打印组件（如 `QuotePrintSheet.vue`）在打印前是 `display: none`，分片方案下字形不会被触发加载，会截到未加载字体的快照。
-3. **MiSans 每个字重覆盖 14,368 字形**，CJK 统一汉字覆盖率 58%（远高于 GB2312 的 6,763 字），含 鑫 / 瑧 等生僻姓名字，供应商与客户名称不会出现豆腐块。
-
-### `@font-face` 声明与非标准 usWeightClass
-
-**MiSans 字体文件内部的 `OS/2.usWeightClass` 是非标准值**（Regular 标记为 330）。`@font-face` 的 `font-weight` 描述符会覆盖文件内部值，因此必须显式声明 —— 不要"修正"成文件里的数字：
+### `@font-face` 声明
 
 ```css
+/* ─── JetBrains Mono ─── */
 @font-face {
-  font-family: 'MiSans';
-  src: url('../assets/fonts/MiSans-Regular.woff2') format('woff2');
-  font-weight: 400;          /* 文件内部标记 330，此处覆盖为 400 */
+  font-family: 'JetBrains Mono';
+  src: url('../assets/fonts/JetBrainsMono-400.woff2') format('woff2');
+  font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
-/* Semibold → 600、Bold → 700 同理 */
 @font-face {
-  font-family: 'MiSans';
-  src: url('../assets/fonts/MiSans-Heavy.woff2') format('woff2');
-  font-weight: 800 900;      /* 范围描述符，一个文件覆盖两档 */
+  font-family: 'JetBrains Mono';
+  src: url('../assets/fonts/JetBrainsMono-600.woff2') format('woff2');
+  font-weight: 500 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../assets/fonts/JetBrainsMono-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ─── PingFang SC ─── */
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('../assets/fonts/PingFangSC-Light.woff2') format('woff2');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('../assets/fonts/PingFangSC-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('../assets/fonts/PingFangSC-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('../assets/fonts/PingFangSC-Semibold.woff2') format('woff2');
+  font-weight: 600 700;
   font-style: normal;
   font-display: swap;
 }
 ```
-
-实测笔画宽度（一，归一化到 1000upm），可见换字体后正文粗细不变、而 600 档回到了合理位置：
-
-| 字面 | MiSans | 微软雅黑对照 |
-|---|---:|---|
-| Regular (400) | 87 | 86 —— 几乎一致 |
-| Semibold (600) | 127 | **无此档，旧方案被顶到 145** |
-| Bold (700) | 150 | 145 |
-| Heavy (800/900) | 164 | 无 |
 
 ### 推荐全局字体栈定义
 
@@ -153,15 +168,15 @@ Customize Form 也是类似模式：必须先在 Settings 开启功能，之后�
 
 ```css
 /* 通用文本字体栈 */
---font-base: 'MiSans', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
---font-sans: var(--font-base);
---font-primary: var(--font-base);
+--font-ui: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+--font-base: var(--font-ui);
+--font-sans: var(--font-ui);
+--font-primary: var(--font-ui);
 
 /* 财务数字与编码等宽字体栈 */
---font-mono: 'JetBrains Mono', 'MiSans', Consolas, ui-monospace, Menlo, Monaco, monospace;
+--font-mono: "JetBrains Mono", "PingFang SC", Consolas, ui-monospace, monospace;
+--font-number: "JetBrains Mono", "PingFang SC", monospace;
 ```
-
-注意通用字族（`sans-serif` / `monospace`）**必须放在最后**。它永远匹配成功，写在它后面的任何字族都是不可达的死代码。
 
 ---
 
@@ -169,67 +184,33 @@ Customize Form 也是类似模式：必须先在 Settings 开启功能，之后�
 
 | Token | Size | 用途 |
 |---|---:|---|
-| xs | 11px | 极少数特殊角标 / 打印小字 |
-| sm | 12px | 辅助信息、快捷键提示、状态徽章、时间戳 |
-| base | 14px | **全局正文基准、表格单元格内容、表单输入框、按钮** |
-| md | 15px | 中等强调、小卡片数值 |
-| lg | 16px | 模块标题、二级表头、弹窗标题 |
-| xl | 18px | 页面级标题、KPI 核心数值 |
-| 2xl | 24px | 大卡片主统计数据 |
-
-### 使用建议
-
-- **正文与表格基准字号为 14px**。在桌面应用中保证长时间阅读不疲劳、不发虚。
-- **极少数辅助信息使用 12px**。严禁在主界面中堆砌 10px / 11px 的微型文字。
-| 4xl | 28px |
-
-
-
-### 使用建议
-
-Frappe Books 的典型正文基准并不是常见 Web 产品的 16px，而是：
-
-**13px 左右。**
-
-可以参考：
-
-- 辅助文字：11–12px
-- 控件 / 表格 / 正文：12–13px
-- 导航：13–14px
-- 小标题：14–18px
-- 页面标题：18–24px
-
-这也是它看起来比较“桌面生产力工具”的重要原因。
+| xs | 11px | 状态徽章 Badge、极少数特殊角标 / 辅助说明 |
+| sm | 12px | 表头 th、Breadcrumb、Form Label、快捷键提示、时间戳 |
+| base | 13px | **全局通用正文基准、表单输入框、菜单** |
+| md | 14px | **进货明细核心大表格正文、模块标题、重要操作按钮** |
+| lg | 16px | 页面标题、一级模态弹窗标题 |
+| xl | 18px / 20px | KPI 次级数据、金额突出 |
+| 2xl | 22px / 24px | 大卡片主统计数据 |
 
 ---
 
-## 3.3 字重阶梯（仅 4 档，严禁中间值）
+## 3.3 字重阶梯（标准 4 档：300 / 400 / 500 / 600）
 
-项目只提供 4 个真实字面。**任何未列出的字重都是非法的**：
+项目提供完备的真实字面阶梯，严禁滥用 700+ 与 800/900：
 
 | font-weight | 字面 | 用途 |
 |---:|---|---|
-| 400 | MiSans Regular | 正文、表格单元格、表单输入框、描述文字 |
-| 600 | MiSans Semibold | 表头、表单 Label、按钮、模块标题、弹窗标题 |
-| 700 | MiSans Bold | 页面标题、KPI 核心数值、合计行 |
-| 800 / 900 | MiSans Heavy | 极少数最高强调 |
-
-**严禁使用 500 / 550 / 650 / 750 / 850。** CSS 字重匹配是向上取整到最近的可用字面，写 `500` 实际渲染成 600、写 `850` 渲染成 900 —— 既拿不到想要的效果，又让代码里的数字与实际渲染脱节，无法推理。这不是"伪粗体毛边"的问题（现代 Chromium 不做合成加粗），而是**写了一个值、得到另一个值**的问题。
-
-历史遗留的 500 / 550 / 750 / 850 已在改造中统一并入上表，新代码不得引入。
-
-### Canvas 导出的额外约束
-
-Canvas 2D 的 `context.font` **完全绕过 CSS**，字重字号只能写字面量。两条规则：
-
-1. Canvas 里用到的每一个字重，**必须同时被至少一条实际生效的 CSS 规则请求**。否则该字面永远不会被下载，`await document.fonts.ready` 也保证不了它已就绪 —— 该 API 只等待"已被请求"的字体。
-2. 因此 Canvas 中同样禁止 `500`，写 `400`。
+| 300 | PingFang SC Light | 极少数特殊大字号弱化展示 |
+| 400 | PingFang SC Regular / JetBrains Mono 400 | 正文、普通表格单元格、表单输入框、描述文字 |
+| 500 | PingFang SC Medium | 表头 th、表单 Label、按钮、标签、次级强调（原生支持 500） |
+| 600 | PingFang SC Semibold / JetBrains Mono 600 | 模块标题、供应商名称、关键数据、弹窗标题、KPI 数值 |
+| 700 | PingFang SC Semibold / JetBrains Mono 700 | 极少数特殊 KPI 强调，杜绝大面积使用 |
 
 ### 导出文件的例外
 
-导出为 `.xls` / `.html` 的 Blob 下载内容（如考勤记录导出），**必须使用系统字体栈，不得写 MiSans**。这类文件在 Excel 或其他机器上打开，项目自带的 `@font-face` 无法送达。此处正确写法是把通用字族放在最后：
+导出为 `.xls` / `.html` 的 Blob 下载内容（如考勤记录导出），**必须使用系统字体栈，不得写本地 PingFang SC**：
 
-```
+```css
 font-family: 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', Tahoma, Geneva, Verdana, sans-serif;
 ```
 
@@ -343,31 +324,28 @@ Chromium 在 Windows 上默认对文字使用次像素抗锯齿（ClearType 风�
 
 ---
 
-# 5. Status Color
+# 5. Status & Category Color Specification (业务状态与分类配色规范)
 
-Frappe Books 对业务状态进行了比较明确的颜色语义映射：
+进销存与工作台对业务状态进行了科学明确的语义映射（实现于 `src/styles/status-colors.css`）：
 
-| 状态 | 色彩 |
-|---|---|
-| Draft | Gray |
-| Saved | Blue |
-| Submitted | Blue |
-| Paid | Green |
-| Active | Green |
-| Outstanding | Orange |
-| Not Saved | Orange |
-| Not Submitted | Orange |
-| Unpaid | Red |
-| Cancelled | Red |
-| Expired | Red |
-| Partly Paid | Yellow |
-| Return | Gray |
+### 5.1 状态色 (Status Colors)
+语义统一为 **待处理 (Pending) → 处理中 (Processing) → 需关注 (Attention) → 已完成 (Complete)**。  
+红色 (`--status-danger`) 单独留给真正需要报警/异常场景（如退货、逾期、库存缺货），**不再用于“未付款”这类常规经营状态**（改用暖琥珀色 `--status-attention`，降低非必要视觉焦虑）。
 
-而且 `Unpaid` / `Partly Paid` 等状态可以直接把金额显示在状态文字中，而不是只显示一个抽象状态。
+| 语义状态 | CSS 变量 | 颜色值 (Text / Bg / Border) | 进货/财务业务映射 |
+|---|---|---|---|
+| **待处理 (Pending)** | `--status-pending-*` | `#6B7280` / `#F3F4F6` / `#E5E7EB` | 未入库、草稿待交、待认领 |
+| **处理中 (Processing)** | `--status-processing-*` | `#2563EB` / `#DBEAFE` / `#BFDBFE` | 已打单、部分付款、部分入库、流转中 |
+| **需关注 (Attention)** | `--status-attention-*` | `#B45309` / `#FEF3C7` / `#FDE68A` | 待付款、待对账、需跟进收款 |
+| **已完成 (Complete)** | `--status-complete-*` | `#15803D` / `#DCFCE7` / `#BBF7D0` | 已入库、已付款、结清、已审核 |
+| **异常/报警 (Danger)** | `--status-danger-*` | `#B91C1C` / `#FEE2E2` / `#FECACA` | 退货单、逾期欠款、库存异常、撤销 |
 
-因此推荐：
+### 5.2 分类标签色 (Category Tag Colors)
+与业务状态色系严格解耦，避免“类型”和“状态”两种含义互相干扰：
+- **同城/自营/主品类 (`--tag-local-*`)**：`#2563EB` / `#DBEAFE` / `#BFDBFE`
+- **外地/跨区/辅品类 (`--tag-regional-*`)**：`#7C3AED` / `#EDE9FE` / `#DDD6FE`
 
-**状态颜色永远有语义，不把颜色仅作为 decoration 使用。**
+**核心原则：状态颜色永远有严谨业务语义，不把颜色仅作为装饰使用。**
 
 ---
 
@@ -709,7 +687,7 @@ Table 是进销存系统承载数据密度的核心组件。
 
 1. **强制右对齐**：所有金额、单价、数量、小计必须右对齐；文本、单号、状态左对齐；复选框、操作列居中。
 2. **强制等宽数字 (Tabular Numbers)**：
-   - 必须设置 `font-variant-numeric: tabular-nums` 并采用等宽字体栈 `var(--font-mono)`（`JetBrains Mono` / `MiSans`），保证纵向小数点与千分位严格上下对齐，禁止数字左右抖动。
+   - 必须设置 `font-variant-numeric: tabular-nums` 并采用等宽字体栈 `var(--font-mono)`（`JetBrains Mono` / `PingFang SC`），保证纵向小数点与千分位严格上下对齐，禁止数字左右抖动。
 3. **精度规范 (Precision Spec)**：
    - **金额 / 小计**：保留 2 位小数 + 千分位逗号（如 `¥128,450.00`）。
    - **单价**：常规保留 2 位，精细加工/原材料允许 3~4 位（如 `¥3.1415`）。
@@ -791,32 +769,89 @@ Make Payment 之后打开 Quick Edit，并自动填写 outstanding amount。
 
 ---
 
-# 17. Dashboard Interaction
+# 17. Dashboard & KPI Metrics Card Specification (KPI 汇总指标卡片规范)
 
-Dashboard 主要承担：
+Dashboard 与各模块顶部的 KPI 汇总指标卡片（Metrics Row）承担 **Overview 宏观总览** 的关键职责。为彻底消除各模块因历史迭代造成的“卡片高度忽高忽低、字号不一、圆角边框风格割裂”问题，全系统统一执行以下标准规范。
 
-**Overview，而不是操作中心。**
+---
 
-包含：
+## 17.1 KPI 卡片标准尺寸与网格规范
 
-- Cash Flow
-- Profit & Loss
-- Pending Payments
-- Expenses
+| 属性 | 规范值 | 说明 |
+| :--- | :--- | :--- |
+| **卡片高度 (Height)** | **`128px` (固定高度)** | 严格锁定 `height: 128px; min-height: 128px; box-sizing: border-box;`，杜绝因数据筛选导致卡片高度跳动 |
+| **网格布局 (Grid)** | `display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-items: stretch;` | 采购/财务等主要工作台为 4 列网格；宽屏客户账本等特殊页面支持 5 列（`repeat(5, 1fr)`） |
+| **内边距 (Padding)** | **`12px 14px`**（标准数值卡） / **`10px 14px`**（排行图表卡） | 保证 Header、主数值、微型进度条与 Footer 垂直方向具备均匀呼吸感 |
+| **卡片圆角 (Radius)** | **`6px` (`var(--radius-md)`)** | 统一使用 6px 圆角，保持紧凑精致风格 |
+| **边框与阴影 (Border & Shadow)** | `border: 1px solid var(--border, #EDEDED);` / `box-shadow: 0 1px 2px rgba(0,0,0,0.04);` | 统一浅灰边框；hover 时统一应用微动效 `transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.06);` |
 
+---
 
+## 17.2 KPI 卡片内部层级与字体阶梯规范
 
-每个区域使用 Period Selector，例如：
+标准数值型 KPI 卡片由上至下严格分为 **4 个垂直层级（`justify-content: space-between`）**：
 
-- This Year
-- This Quarter
-- This Month
+```
+┌────────────────────────────────────────────────────────┐
+│  卡片标题 (Label 12px 400/500)            右侧语义图标  │  ← Header (16px)
+│                                                        │
+│  ¥ 63,750.00 (主数值 20px 600)      [+8.2% 趋势 12px]   │  ← Value Row (28px)
+│                                                        │
+│  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░░░ (进度条 3px)               │  ← Progress Track (3px)
+│                                                        │
+│  本月进货 12 笔 (12px 400)          共 150 条记录 (12px) │  ← Footer (16px)
+└────────────────────────────────────────────────────────┘
+```
 
-部分图表通过 Hover Tooltip 显示具体金额或 invoice 数量。
+| 内部模块 | 字体与字重 | 颜色规范 | 排版与行为规则 |
+| :--- | :--- | :--- | :--- |
+| **1. 卡片标题 (Header Label)** | `12px` / PingFang SC 400 或 500 | `var(--text-muted, #7C7C7C)` 或 `#6B7280` | 顶端左侧对齐；右侧配 14~16px 语义图标或图标胶囊 |
+| **2. 主指标数值 (Value)** | **`20px`** / **JetBrains Mono 600** | 核心数据 `#171717`；收入/成功绿 `#059669`；支出/待付红 `#C72525`；待退款橙 `#CC5A09` | 强制开启 `font-variant-numeric: tabular-nums;`，支持单行溢出省略 |
+| **3. 趋势/占比微标签 (Trend Badge)** | `11px ~ 12px` / 600 | 胶囊底色与文字同色系柔和背景（涨绿 `#EEF9F3`/`#15803D`；降红 `#FEF2F2`/`#DC2626`） | 垂直对齐于主数值基线右侧 |
+| **4. 微型进度条 (Progress Track)** | 高度 **`3px`**（圆角 2px） | 底轨 `var(--surface-hover, #F3F3F3)`，进度色随业务语义（蓝/绿/红/橙） | 宽度按百分比动态过渡（`transition: width 300ms ease;`） |
+| **5. 底部次级信息 (Footer)** | `12px`（最窄可 11px） / PingFang SC 400 | `var(--text-faint, #999999)` 或 `#6B7280` | 两端分散对齐（`justify-content: space-between`），高亮笔数使用 600 字重 |
 
-因此 Dashboard 推荐原则：
+---
 
-**默认显示趋势和摘要，详细数值通过 hover / drill-down 获得。**
+## 17.3 第 4 张卡片：微型排行图表卡 (Mini Ranking Chart Spec)
+
+在采购与财务工作台，第 4 张卡片通常作为“本月/当日排行图表（如供货商金额排行、收支类别排行）”。
+
+### 强制排版与防跳动铁律：
+1. **高度完全锁定**：与前 3 张数值卡完全一致保持 **`128px` 固定高度**；
+2. **固定 3 槽位（Fixed 3 Slots）**：
+   - 无论后台筛选出 0 条、1 条、2 条还是多条记录，**DOM 必须恒定渲染 3 个排行槽位**（序号 `1`、`2`、`3`）；
+   - 当真实数据不足 3 条时，未填满的槽位以 `—` 占位填充，进度轨宽度为 0%，文字半透明弱化显示；
+   - **绝对禁止因条目减少而减少 DOM 节点**，从根本上杜绝卡片高度收缩与抖动；
+3. **纵向均匀分布**：容器配置 `flex: 1; display: flex; flex-direction: column; justify-content: space-between;`，确保 3 条排行与条形进度轨均匀撑满 128px 卡片空间，第 3 条绝不超出卡片底部边框。
+
+---
+
+## 17.4 极速单行录入区与物料自动识别反馈规范 (Quick Entry Grid & Material Recognition Spec)
+
+采购工作台顶部的快速录入面板（Purchase Entry Panel）是高频作业核心，严格遵循「单行紧凑网格 + 强反馈物料识别」原则：
+
+### 1. 输入网格分配原则（统一网格，杜绝随意比例）
+采用 `grid-template-columns: 125px minmax(260px, 1.4fr) 95px 95px 105px minmax(180px, 1.3fr) minmax(140px, 1.1fr); gap: 8px;`：
+- **等宽窄列 (Fixed Compact Columns)**：
+  - `进货时间`：`125px`（紧凑日期选择器）；
+  - `进货数量`：`95px`（等宽窄列数字输入）；
+  - `进货单价`：`95px`（等宽窄列数字输入）；
+  - `小计金额`：`105px`（只读展示，带括号区分负数退货）；
+- **核心操作列（充裕空间）**：
+  - `商品编号`：`minmax(260px, 1.4fr)`（保障编码输入框及 placeholder `"输入编号 回车识别..."` 完整显示，集成行内「查找/新增」图标按钮）；
+- **弹性自适应拉宽列 (Fluid Wide Columns)**：
+  - `收货地址`：`minmax(180px, 1.3fr)`（宽幅 Combobox 自动填充与建议下拉）；
+  - `备注说明`：`minmax(140px, 1.1fr)`（宽幅文本输入）。
+
+### 2. 物料识别强反馈体系（高辨识度，消除误输入焦虑）
+录入区底部的「物料识别」栏是用户确认系统是否正确读取档案的核心依据，必须提供**高辨识度与强正向确认感**：
+- **字号与排版**：统一提升至 `13px` / 500~600 字重，内边距 `3px 10px`，圆角 `6px`；
+- **分色语义强调 Chips**：
+  - 🏢 **供货商 (Supplier Chip)**：浅天蓝背景 `#EFF6FF` / 边框 `#BFDBFE` / 深蓝文字 `#1E40AF` / 图标 `#2563EB`；
+  - 📏 **规格型号 (Spec Chip)**：浅翠绿背景 `#F0FDF4` / 边框 `#BBF7D0` / 深绿文字 `#166534` / JetBrains Mono 等宽字体；
+  - 📦 **计量单位 (Unit Chip)**：浅紫罗兰背景 `#FAF5FF` / 边框 `#E9D5FF` / 深紫文字 `#6B21A8`；
+- **未匹配警示态 (Lookup Miss)**：浅黄底 `#FFFBEB` / 边框 `#FDE68A` / 警告橙字 `#92400E`，引导点击「新增」建档。
 
 ---
 
@@ -1066,10 +1101,10 @@ Progressive disclosure
 
 ### Typography
 
-`font-family-base: 'MiSans', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif`  
-`font-family-mono: 'JetBrains Mono', 'MiSans', Consolas, ui-monospace, Menlo, Monaco, monospace`（启用 `tabular-nums`）
+`font-family-base: 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif`  
+`font-family-mono: 'JetBrains Mono', 'PingFang SC', monospace`（启用 `tabular-nums`）
 
-字重仅 4 档：`400` / `600` / `700` / `800-900`（详见 §3.3，严禁 500 等中间值）
+字重核心 4 档：`300` / `400` / `500` / `600`（详见 §3.3）
 
 `text-11`  
 `text-12`  
@@ -1117,7 +1152,7 @@ Gray 25 → Gray 900
 
 如果不想复刻所有细节，只保留 Frappe Books 的设计味道与进销存统一标准，遵守下面十二条基本就够了：
 
-1. **文字采用 Segoe UI + 微软雅黑 UI + 14px 正文基准**：正文与表格统一 14px，极少数辅助信息 12px，标题 16-18px。
+1. **文字采用 PingFang SC (中文) + JetBrains Mono (西文/数字) 方案**：默认基准正文 13px，核心业务大表 14px，辅助信息 11-12px，标题 16-18px。
 2. **中性色占 UI 的绝大部分且足够深**：通过 Gray 25 到 Gray 900 建立细腻表面层级，避免浅灰发虚。
 3. **颜色主要用于状态**：禁止把彩色当背景装饰，状态颜色严格对应业务语义。
 4. **统一 32px 控件高度**：所有 Button、InputText、Select 高度严格控制在 32px。
@@ -1128,7 +1163,7 @@ Gray 25 → Gray 900
 9. **数值排版三原则**：金额/数量**强制右对齐 + 等宽数字字体 + 规范小数精度**。
 10. **容器形态分级明确**：查单据全貌/多Tab用 **Drawer 抽屉**，专项动作/录入用 **Modal 弹窗**。
 11. **More Menu 承担低频 contextual actions**：如复制单据、删除、打印等。
-12. **桌面工具效率优先，拒绝玄学 CSS**：严禁 font-smoothing / text-stroke 污染渲染，严禁在文本容器及祖先上使用 `backdrop-filter` / `filter` / `transform`（提升合成层会让次像素抗锯齿退化为灰度，文字发虚），依靠标准字体、字号和行高保证清晰度。字重仅 400 / 600 / 700 / 800-900 四档。
+12. **桌面工具效率优先，拒绝玄学 CSS**：严禁在文本容器及祖先上使用 `backdrop-filter` / `filter` / `transform`（提升合成层会让次像素抗锯齿退化为灰度，文字发虚），依靠标准字体、字号和行高保证清晰度。字重严格限制在 300 / 400 / 500 / 600 四档（严禁 800/900，杜绝滥用 700）。
 
 ---
 

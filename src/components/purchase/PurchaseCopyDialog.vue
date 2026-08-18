@@ -52,7 +52,7 @@ const emit = defineEmits<{
               <td :title="formatSpec(row)" style="color: var(--text-muted, #525252)">{{ formatSpec(row) }}</td>
               <td
                 class="num-cell"
-                :style="{ fontWeight: 600, color: row.qty < 0 ? 'var(--red-600, #C72525)' : 'var(--text, #171717)' }"
+                :style="{ fontWeight: 600, color: row.qty < 0 ? 'var(--status-danger-text, #B91C1C)' : 'var(--text, #171717)' }"
               >
                 {{ formatQuantity(row.qty) }}
               </td>

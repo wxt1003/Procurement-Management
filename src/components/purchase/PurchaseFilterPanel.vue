@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, onBeforeUnmount } from 'vue'
 import FbSearchSelect from '../frappe/FbSearchSelect.vue'
 import { supplierTypeLabel, type PurchaseFilterState } from '../../domain/purchasePresentation'
 import type { Supplier } from '../../types'
@@ -26,6 +26,24 @@ const emit = defineEmits<{
   reset: []
   export: []
 }>()
+
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+
+function onSearchInput() {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    emit('apply')
+  }, 300)
+}
+
+function onSearchEnter() {
+  if (searchTimer) clearTimeout(searchTimer)
+  emit('apply')
+}
+
+onBeforeUnmount(() => {
+  if (searchTimer) clearTimeout(searchTimer)
+})
 
 const datePreset = ref<'ALL' | 'today' | '7d' | 'month' | '30d' | 'custom'>('ALL')
 
@@ -130,6 +148,7 @@ function onSupplierSelect(val: any) {
 }
 
 function handleResetAll() {
+  if (searchTimer) clearTimeout(searchTimer)
   datePreset.value = 'ALL'
   emit('reset')
 }
@@ -140,17 +159,22 @@ function handleResetAll() {
     <div class="fb-filter-row">
       <!-- 发生时间 -->
       <div class="fb-filter-item">
+        <span class="fb-filter-label">发生时间</span>
         <input
           v-model="startDateString"
+          id="purchase-filter-date-from"
           type="date"
           class="fb-input"
+          aria-label="开始日期"
           style="width: 130px"
         />
-        <span style="color: var(--text-faint, #999999)">至</span>
+        <span aria-hidden="true" style="color: var(--text-faint, #999999)">至</span>
         <input
           v-model="endDateString"
+          id="purchase-filter-date-to"
           type="date"
           class="fb-input"
+          aria-label="结束日期"
           style="width: 130px"
         />
       </div>
@@ -205,10 +229,12 @@ function handleResetAll() {
       <div class="fb-filter-item" style="min-width: 200px">
         <div style="flex: 1; min-width: 180px">
           <FbSearchSelect
+            id="purchase-filter-supplier"
             :model-value="filters.supplierId"
             :options="supplierOptions"
             placeholder="全部供货商 (不限)"
             search-placeholder="输入名称快速过滤供货商..."
+            aria-label="供货商筛选"
             :clearable="true"
             :allow-custom="false"
             @update:model-value="onSupplierSelect"
@@ -220,11 +246,14 @@ function handleResetAll() {
       <div class="fb-filter-item" style="flex: 1; min-width: 240px; max-width: 380px">
         <input
           v-model="filters.search"
+          id="purchase-filter-search"
           type="text"
           class="fb-input"
+          aria-label="搜索进货记录"
           style="width: 100%"
           placeholder="搜索编号 / 规格 / 仓位 / 备注..."
-          @keydown.enter.prevent="emit('apply')"
+          @input="onSearchInput"
+          @keydown.enter.prevent="onSearchEnter"
         />
       </div>
 

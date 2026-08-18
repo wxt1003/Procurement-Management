@@ -6,6 +6,8 @@ export type SearchSelectOption = string | { label: string; value: any; subtext?:
 const props = withDefaults(defineProps<{
   modelValue: string | number | null | undefined
   options: SearchSelectOption[]
+  id?: string
+  ariaLabel?: string
   placeholder?: string
   disabled?: boolean
   allowCustom?: boolean
@@ -13,6 +15,8 @@ const props = withDefaults(defineProps<{
   clearable?: boolean
 }>(), {
   modelValue: '',
+  id: undefined,
+  ariaLabel: undefined,
   placeholder: '请选择或搜索...',
   disabled: false,
   allowCustom: true,
@@ -167,7 +171,17 @@ onBeforeUnmount(() => {
     @keydown="handleKeydown"
   >
     <!-- Trigger Display Box -->
-    <div class="fb-search-select-trigger" @click="toggleDropdown">
+    <div
+      :id="id"
+      class="fb-search-select-trigger"
+      role="combobox"
+      :aria-label="ariaLabel || placeholder"
+      :aria-expanded="isOpen"
+      :aria-disabled="disabled"
+      aria-haspopup="listbox"
+      :tabindex="disabled ? -1 : 0"
+      @click="toggleDropdown"
+    >
       <span v-if="displayLabel" class="fb-search-select-value">{{ displayLabel }}</span>
       <span v-else class="fb-search-select-placeholder">{{ placeholder }}</span>
 
@@ -177,6 +191,7 @@ onBeforeUnmount(() => {
           type="button"
           class="fb-search-select-clear"
           title="清空"
+          aria-label="清空供货商筛选"
           @click="clearValue"
         >
           <i class="ti ti-x"></i>
@@ -196,12 +211,14 @@ onBeforeUnmount(() => {
           type="text"
           class="fb-search-select-filter-input"
           :placeholder="searchPlaceholder"
+          :aria-label="searchPlaceholder"
           @input="allowCustom && handleCustomInput(searchQuery)"
         />
         <button
           v-if="searchQuery"
           type="button"
           class="fb-search-select-clear-query"
+          aria-label="清除搜索关键字"
           @click="searchQuery = ''"
         >
           <i class="ti ti-x"></i>
@@ -214,6 +231,8 @@ onBeforeUnmount(() => {
           v-for="(opt, idx) in filteredOptions"
           :key="String(opt.value)"
           class="fb-search-select-option"
+          role="option"
+          :aria-selected="opt.value === modelValue"
           :class="{
             'is-selected': opt.value === modelValue,
             'is-highlighted': idx === highlightedIndex,

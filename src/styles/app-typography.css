@@ -1,38 +1,4 @@
-/* ─── Typography & Microsoft YaHei Font Setup (§3.1, §25) ─── */
-
-/* ─── Local Webfonts: MiSans & JetBrains Mono ───
-   MiSans's OS/2.usWeightClass values are non-standard (e.g. Regular is
-   labeled 330 in the font file). The font-weight descriptors below
-   override that and are the correct mapping — do not "fix" them to
-   match the file's internal usWeightClass. */
-@font-face {
-  font-family: 'MiSans';
-  src: url('../assets/fonts/MiSans-Regular.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'MiSans';
-  src: url('../assets/fonts/MiSans-Semibold.woff2') format('woff2');
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'MiSans';
-  src: url('../assets/fonts/MiSans-Bold.woff2') format('woff2');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'MiSans';
-  src: url('../assets/fonts/MiSans-Heavy.woff2') format('woff2');
-  font-weight: 800 900;
-  font-style: normal;
-  font-display: swap;
-}
+/* ─── Local JetBrains Mono Font Declarations ─── */
 @font-face {
   font-family: 'JetBrains Mono';
   src: url('../assets/fonts/JetBrainsMono-400.woff2') format('woff2');
@@ -43,7 +9,7 @@
 @font-face {
   font-family: 'JetBrains Mono';
   src: url('../assets/fonts/JetBrainsMono-600.woff2') format('woff2');
-  font-weight: 600;
+  font-weight: 500 600;
   font-style: normal;
   font-display: swap;
 }
@@ -55,23 +21,101 @@
   font-display: swap;
 }
 
-/* ─── Global Typography Reset ─── */
-:root {
-  --font-base: 'MiSans', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
-  --font-sans: var(--font-base);
-  --font-primary: var(--font-base);
-  --font-mono: 'JetBrains Mono', 'MiSans', Consolas, ui-monospace, Menlo, Monaco, monospace;
+/* ─── Local PingFang SC Font Declarations ─── */
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('../assets/fonts/PingFangSC-Light.woff2') format('woff2');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('../assets/fonts/PingFangSC-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('../assets/fonts/PingFangSC-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'PingFang SC';
+  src: url('../assets/fonts/PingFangSC-Semibold.woff2') format('woff2');
+  font-weight: 600 700;
+  font-style: normal;
+  font-display: swap;
 }
 
-html, body {
-  font-family: var(--font-base);
-  font-size: 14px;
-  line-height: 1.45;
-  color: var(--text);
+/* ─── 1. Font Family & Design Tokens (§1, §2, §3, §5, §33, §36) ─── */
+:root {
+  /* Font Family (§1.1, §33) */
+  --font-ui:
+    "PingFang SC",
+    "Microsoft YaHei UI",
+    "Microsoft YaHei",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+
+  --font-number:
+    "JetBrains Mono",
+    "PingFang SC",
+    monospace;
+
+  --font-base: var(--font-ui);
+  --font-sans: var(--font-ui);
+  --font-primary: var(--font-ui);
+  --font-mono: "JetBrains Mono", "PingFang SC", Consolas, ui-monospace, monospace;
+
+  /* Font Size Tokens (§3, §33) */
+  --font-size-xs: 11px;
+  --font-size-sm: 12px;
+  --font-size-base: 13px;
+  --font-size-md: 14px;
+  --font-size-lg: 16px;
+  --font-size-xl: 18px;
+  --font-size-2xl: 20px;
+  --font-size-3xl: 28px;
+
+  /* Font Weight Tokens (§2, §33) */
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* Line Height Tokens (§5, §33) */
+  --line-height-xs: 16px;
+  --line-height-sm: 18px;
+  --line-height-base: 20px;
+  --line-height-md: 22px;
+  --line-height-lg: 24px;
+  --line-height-xl: 26px;
+  --line-height-2xl: 28px;
+}
+
+/* ─── 2. Global Typography Reset (§4, §31, §32) ─── */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: var(--font-size-base, 13px);
+  line-height: var(--line-height-base, 20px);
+  font-weight: var(--font-weight-regular, 400);
+  color: var(--text-primary, #272835);
   background-color: var(--bg-app);
-  /* No text-rendering: optimizeLegibility — Chromium maps it to
-     kerning/ligatures only (no CJK gain) and it can disturb hinting. */
-  font-feature-settings: 'tnum' 1, 'kern' 1;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  letter-spacing: 0;
 }
 
 button,
@@ -83,27 +127,211 @@ textarea {
   color: inherit;
 }
 
-/* ─── Numeric & Monospace Formatting Classes (§14.2) ─── */
-.tnum {
-  font-family: var(--font-mono);
+/* Placeholder (§17): 13px 400 #9AA0AC */
+input::placeholder,
+textarea::placeholder,
+.p-inputtext::placeholder {
+  font-size: 13px;
+  font-weight: 400;
+  color: #9AA0AC;
+}
+
+/* ─── 3. Typography Utility Classes (§34) ─── */
+.text-xs { font-size: var(--font-size-xs, 11px); line-height: var(--line-height-xs, 16px); }
+.text-sm { font-size: var(--font-size-sm, 12px); line-height: var(--line-height-sm, 18px); }
+.text-base { font-size: var(--font-size-base, 13px); line-height: var(--line-height-base, 20px); }
+.text-md { font-size: var(--font-size-md, 14px); line-height: var(--line-height-md, 22px); }
+.text-lg { font-size: var(--font-size-lg, 16px); line-height: var(--line-height-lg, 24px); }
+.text-xl { font-size: var(--font-size-xl, 18px); line-height: var(--line-height-xl, 26px); }
+.text-2xl { font-size: var(--font-size-2xl, 20px); line-height: var(--line-height-2xl, 28px); }
+
+.font-regular { font-weight: 400; }
+.font-medium { font-weight: 500; }
+.font-semibold { font-weight: 600; }
+.font-bold { font-weight: 700; }
+
+/* ─── 4. Component Typography Specifications (§7 - §26, §35) ─── */
+
+/* Page Title (§7) */
+.page-title {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-primary, #272835);
+}
+
+/* Module / Section Title (§8) */
+.section-title {
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--text-primary, #272835);
+}
+
+/* KPI Cards (§9) */
+.kpi-label {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-secondary, #525866);
+}
+
+.kpi-value {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
-  font-feature-settings: 'tnum' 1, 'kern' 1;
+  letter-spacing: -0.01em;
+}
+
+/* Table Elements (§10, §11, §12, §13, §14, §15, §16, §28, §29, §30) */
+.table-header {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-secondary, #525866);
+}
+
+.table-cell {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--text-primary, #272835);
+}
+
+.table-primary {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--text-primary, #272835);
+}
+
+.table-date {
+  font-family: var(--font-number);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary, #525866);
+}
+
+.product-code {
+  font-family: var(--font-number);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, #272835);
+}
+
+.amount {
+  font-family: var(--font-number);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  text-align: right;
+}
+
+.quantity {
+  font-family: var(--font-number);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Form Label (§18) */
+.form-label {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-secondary, #525866);
+}
+
+/* Button (§19) */
+.button {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+/* Badge / Tag (§20) */
+.badge {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  height: 20px;
+  padding: 0 6px;
+}
+
+/* Left Sidebar (§21, §22) */
+.sidebar-item {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+}
+
+.sidebar-item.active {
+  font-weight: 600;
+}
+
+.sidebar-group-title {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--text-tertiary, #868C98);
+}
+
+/* Breadcrumb (§23) */
+.breadcrumb {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--text-secondary, #525866);
+}
+
+/* Tab (§24) */
+.tab {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+/* Helper Text (§25) */
+.helper-text {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--text-tertiary, #868C98);
+}
+
+/* Numeric & Monospace Formatting Classes (§14, §15, §16, §28, §29) */
+.numeric,
+.tnum {
+  font-family: var(--font-number);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
 
 .fb-num-cell {
   text-align: right !important;
-  font-family: var(--font-mono);
+  font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
-  font-feature-settings: 'tnum' 1;
+  letter-spacing: -0.01em;
 }
 
 .fb-code-link {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
+  font-family: var(--font-number);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary, #272835);
   cursor: pointer;
   text-decoration: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .fb-code-link:hover {

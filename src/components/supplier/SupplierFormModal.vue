@@ -339,8 +339,8 @@ function onUpdateVisible(v: boolean) {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   font-size: 12px;
 }
-.entity-section-title { font-weight: 700; color: var(--color-ink, #201515); letter-spacing: .04em; }
-.entity-section-aside { font-size: 12px; color: var(--color-body-mid, #525252); }
+.entity-section-title { font-size: 13px; font-weight: 600; color: var(--text-primary, #272835); letter-spacing: 0; }
+.entity-section-aside { font-size: 12px; color: var(--text-secondary, #525866); }
 .entity-section-aside-active {
   display: inline-flex; align-items: center; gap: 4px;
   color: var(--color-primary, #ff4f00); font-weight: 600;
@@ -352,7 +352,7 @@ function onUpdateVisible(v: boolean) {
   gap: 12px 10px;
   align-items: start;
 }
-.sf-label  { font-size: 13px; color: var(--color-body, #383838); text-align: right; white-space: nowrap; padding-top: 10px; }
+.sf-label  { font-size: 12px; font-weight: 500; color: var(--text-secondary, #525866); text-align: right; white-space: nowrap; padding-top: 10px; }
 .sf-req    { color: var(--status-danger-solid, #dc2626); }
 .sf-full   { width: 100%; }
 .sf-err-msg{ display: block; margin-top: 2px; color: var(--status-danger-solid, #dc2626); font-size: 12px; }
@@ -361,7 +361,7 @@ function onUpdateVisible(v: boolean) {
 .type-tag  {
   min-height: 30px; padding: 0 6px 0 10px;
   border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-md, 6px);
-  background: #fff; color: var(--color-body, #383838);
+  background: #fff; color: var(--text-primary, #272835);
   font-size: 12px; font-family: inherit; cursor: pointer;
   display: inline-flex; align-items: center; gap: 6px;
   transition: border-color .12s, background-color .12s, color .12s, box-shadow .12s;
@@ -371,7 +371,7 @@ function onUpdateVisible(v: boolean) {
   background: var(--color-primary-soft, #fff3ec);
   border-color: var(--color-primary, #ff4f00);
   color: var(--color-primary, #ff4f00);
-  font-weight: 700;
+  font-weight: 600;
   box-shadow: 0 0 0 2px rgba(255, 79, 0, .14);
 }
 .type-check { display: none; font-size: 14px; }

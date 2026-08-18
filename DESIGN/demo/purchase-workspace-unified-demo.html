@@ -1,0 +1,1566 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>进货记录工作台 · 统一设计系统 Demo</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="../../node_modules/primeicons/primeicons.css" />
+  <style>
+    @font-face {
+      font-family: "JetBrains Mono";
+      src: url("../../src/assets/fonts/JetBrainsMono-400.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "JetBrains Mono";
+      src: url("../../src/assets/fonts/JetBrainsMono-600.woff2") format("woff2");
+      font-weight: 600;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --primary: #0F172A;
+      --primary-hover: #020617;
+      --app-bg: #F8FAFC;
+      --surface: #FFFFFF;
+      --surface-subtle: #F9FAFB;
+      --surface-hover: #F8FAFC;
+      --surface-selected: #EFF6FF;
+      --border: #E5E7EB;
+      --border-light: #ECEFF1;
+      --text-strong: #0F172A;
+      --text-primary: #111827;
+      --text-default: #374151;
+      --text-secondary: #6B7280;
+      --text-muted: #9CA3AF;
+      --text-disabled: #C9CDD4;
+      --complete-text: #15803D;
+      --complete-bg: #DCFCE7;
+      --complete-border: #BBF7D0;
+      --processing-text: #2563EB;
+      --processing-bg: #DBEAFE;
+      --processing-border: #BFDBFE;
+      --attention-text: #B45309;
+      --attention-bg: #FEF3C7;
+      --attention-border: #FDE68A;
+      --pending-text: #6B7280;
+      --pending-bg: #F3F4F6;
+      --pending-border: #E5E7EB;
+      --danger-text: #B91C1C;
+      --danger-bg: #FEE2E2;
+      --danger-border: #FECACA;
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 20px;
+      --space-6: 24px;
+      --radius-control: 6px;
+      --radius-dialog: 8px;
+      --shadow-sm: 0 2px 4px rgba(15, 23, 42, 0.05);
+      --shadow-dialog: 0 12px 32px rgba(15, 23, 42, 0.14);
+      /* Font comparison variant: Microsoft YaHei first for all UI text. */
+      --font-ui: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif;
+      --font-number: "JetBrains Mono", "Microsoft YaHei UI", "Microsoft YaHei", Consolas, monospace;
+    }
+
+    body.dark {
+      --app-bg: #171717;
+      --surface: #1C1C1C;
+      --surface-subtle: #212121;
+      --surface-hover: #282828;
+      --surface-selected: #172A41;
+      --border: #383838;
+      --border-light: #343434;
+      --text-strong: #F3F3F3;
+      --text-primary: #F3F3F3;
+      --text-default: #D7D7D7;
+      --text-secondary: #BDBDBD;
+      --text-muted: #8E8E8E;
+      --text-disabled: #525252;
+      --complete-bg: #152A21;
+      --complete-border: #285F45;
+      --processing-bg: #152636;
+      --processing-border: #285074;
+      --attention-bg: #322A16;
+      --attention-border: #6B531D;
+      --pending-bg: #282828;
+      --pending-border: #383838;
+      --danger-bg: #311919;
+      --danger-border: #6D2F2F;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      background: var(--app-bg);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 20px;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, select { font: inherit; color: inherit; }
+    button { border: 0; }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 1px;
+    }
+    .tnum, .money, .numeric {
+      font-family: var(--font-number);
+      font-variant-numeric: tabular-nums;
+    }
+    .icon { font-size: 15px; line-height: 1; }
+
+    .app-shell {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 208px minmax(0, 1fr);
+    }
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      padding: 14px 10px;
+      background: var(--surface-subtle);
+      border-right: 1px solid var(--border);
+      user-select: none;
+    }
+    .brand {
+      height: 40px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 0 9px;
+      margin-bottom: 18px;
+      color: var(--text-strong);
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      border-radius: 6px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 14px;
+    }
+    .nav-group { margin-bottom: 16px; }
+    .nav-caption {
+      padding: 0 10px 6px;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 500;
+    }
+    .nav-item {
+      width: 100%;
+      min-height: 40px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 0 10px;
+      border-radius: var(--radius-control);
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      text-align: left;
+    }
+    .nav-item:hover { background: var(--surface-hover); color: var(--text-primary); }
+    .nav-item.active {
+      position: relative;
+      background: var(--surface-hover);
+      color: var(--text-strong);
+      font-weight: 500;
+    }
+    .nav-item.active::before {
+      content: "";
+      position: absolute;
+      left: -10px;
+      top: 8px;
+      bottom: 8px;
+      width: 4px;
+      border-radius: 0 2px 2px 0;
+      background: var(--primary);
+    }
+    .nav-item .nav-end { margin-left: auto; color: var(--text-muted); font-size: 11px; }
+    .sidebar-footer { margin-top: auto; display: grid; gap: 6px; }
+    .sidebar-footnote {
+      padding: 10px;
+      color: var(--text-muted);
+      font-size: 11px;
+      line-height: 16px;
+    }
+
+    .main-area { min-width: 0; display: flex; flex-direction: column; }
+    .topbar {
+      height: 56px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 0 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .breadcrumbs {
+      min-width: 200px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+    .breadcrumbs strong { color: var(--text-primary); font-weight: 500; }
+    .global-search {
+      height: 34px;
+      flex: 1;
+      max-width: 480px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      background: var(--surface-subtle);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .global-search:hover { border-color: var(--text-muted); background: var(--surface); }
+    .global-search kbd, .kbd {
+      display: inline-flex;
+      min-width: 23px;
+      height: 18px;
+      align-items: center;
+      justify-content: center;
+      padding: 0 5px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--surface);
+      color: var(--text-secondary);
+      font-size: 10px;
+      line-height: 16px;
+    }
+    .global-search kbd { margin-left: auto; }
+    .topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+    .icon-btn, .close-btn {
+      width: 32px;
+      height: 32px;
+      display: inline-grid;
+      place-items: center;
+      border-radius: var(--radius-control);
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .icon-btn:hover, .close-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+
+    .content {
+      width: 100%;
+      max-width: 1680px;
+      margin: 0 auto;
+      padding: 22px 24px 28px;
+    }
+    .page-heading {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 4px;
+      color: var(--text-secondary);
+      font-size: 12px;
+    }
+    .eyebrow .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--complete-text);
+    }
+    h1 { margin: 0; color: var(--text-strong); font-size: 20px; line-height: 28px; font-weight: 600; }
+    .page-subtitle { margin: 2px 0 0; color: var(--text-secondary); font-size: 13px; }
+    .heading-actions { display: flex; align-items: center; gap: 8px; }
+
+    .btn {
+      min-height: 32px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 0 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      background: var(--surface);
+      color: var(--text-default);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 100ms ease, border-color 100ms ease, box-shadow 100ms ease;
+    }
+    .btn:hover { background: var(--surface-hover); border-color: var(--text-muted); }
+    .btn.primary {
+      border-color: var(--primary);
+      background: var(--primary);
+      color: #fff;
+      font-weight: 600;
+    }
+    .btn.primary:hover { background: var(--primary-hover); box-shadow: inset 0 0 0 999px rgba(255,255,255,.08); }
+    .btn.ghost { border-color: transparent; background: transparent; color: var(--text-secondary); }
+    .btn.ghost:hover { background: var(--surface-hover); border-color: transparent; }
+    .btn.danger { border-color: var(--danger-border); color: var(--danger-text); background: var(--surface); }
+    .btn.danger:hover { background: var(--danger-bg); }
+    .btn.sm { min-height: 28px; padding: 0 9px; font-size: 12px; }
+    .btn:disabled { opacity: .5; cursor: not-allowed; pointer-events: none; }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .metric-card {
+      height: 128px;
+      min-height: 128px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      background: var(--surface);
+      box-shadow: var(--shadow-sm);
+    }
+    .metric-head, .metric-foot, .metric-value-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .metric-label { color: var(--text-secondary); font-size: 12px; font-weight: 500; }
+    .metric-head .icon { color: var(--processing-text); }
+    .metric-card.attention .metric-head .icon, .metric-card.attention .metric-value { color: var(--attention-text); }
+    .metric-card.danger .metric-head .icon, .metric-card.danger .metric-value { color: var(--danger-text); }
+    .metric-value { overflow: hidden; color: var(--text-strong); font-family: var(--font-number); font-size: 20px; font-weight: 600; line-height: 28px; text-overflow: ellipsis; white-space: nowrap; }
+    .trend {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      min-height: 20px;
+      padding: 0 6px;
+      border-radius: 4px;
+      background: var(--complete-bg);
+      color: var(--complete-text);
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .trend.warn { background: var(--attention-bg); color: var(--attention-text); }
+    .trend.danger { background: var(--danger-bg); color: var(--danger-text); }
+    .progress-track { height: 3px; overflow: hidden; border-radius: 2px; background: var(--surface-hover); }
+    .progress-track span { display: block; height: 100%; border-radius: 2px; background: var(--processing-text); }
+    .metric-card.attention .progress-track span { background: var(--attention-text); }
+    .metric-card.danger .progress-track span { background: var(--danger-text); }
+    .metric-foot { color: var(--text-muted); font-size: 11px; }
+    .metric-foot strong { color: var(--text-default); font-family: var(--font-number); font-weight: 600; }
+
+    .surface-section, .table-shell {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-dialog);
+      background: var(--surface);
+    }
+    .surface-section { margin-bottom: 14px; overflow: hidden; }
+    .section-head {
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-subtle);
+    }
+    .section-title { display: flex; align-items: center; gap: 8px; color: var(--text-strong); font-size: 14px; font-weight: 600; }
+    .section-title .icon { color: var(--primary); }
+    .section-hints { display: flex; align-items: center; gap: 14px; color: var(--text-muted); font-size: 11px; }
+    .section-hints span { display: inline-flex; align-items: center; gap: 5px; }
+    .entry-body { padding: 14px 16px 16px; }
+    .entry-grid {
+      display: grid;
+      grid-template-columns: 125px minmax(260px, 1.4fr) 95px 95px 105px minmax(180px, 1.3fr) minmax(140px, 1.1fr);
+      gap: 8px;
+      align-items: end;
+    }
+    .field { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+    .field label { color: var(--text-secondary); font-size: 12px; font-weight: 500; white-space: nowrap; }
+    .field label.required::after { content: " *"; color: var(--danger-text); }
+    .control {
+      width: 100%;
+      height: 32px;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      background: var(--surface);
+      font-size: 13px;
+    }
+    .control:hover { border-color: var(--text-muted); }
+    .control:focus { border-color: var(--text-secondary); box-shadow: 0 0 0 2px rgba(107,114,128,.15); outline: none; }
+    .control.number { font-family: var(--font-number); text-align: right; font-variant-numeric: tabular-nums; }
+    .code-wrap { height: 32px; display: flex; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); }
+    .code-wrap:focus-within { border-color: var(--text-secondary); box-shadow: 0 0 0 2px rgba(107,114,128,.15); }
+    .code-wrap input { min-width: 0; flex: 1; height: 30px; padding: 0 10px; border: 0; outline: 0; background: transparent; font-family: var(--font-number); }
+    .code-action { display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border-left: 1px solid var(--border-light); background: transparent; color: var(--text-secondary); cursor: pointer; font-size: 12px; }
+    .code-action:hover { background: var(--surface-hover); color: var(--text-primary); }
+    .code-action.add { color: var(--complete-text); }
+    .subtotal {
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      background: var(--surface-subtle);
+      color: var(--text-strong);
+      font-family: var(--font-number);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .subtotal.return { color: var(--danger-text); }
+    .recognition-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+    .recognition-content { min-width: 0; flex: 1; display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+    .recognition-lead { display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary); font-size: 12px; font-weight: 500; }
+    .chip {
+      min-width: 0;
+      max-width: 300px;
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      overflow: hidden;
+      padding: 0 9px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface-subtle);
+      color: var(--text-default);
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .chip strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
+    .chip.supplier { border-color: #BFDBFE; background: #EFF6FF; color: #1E40AF; }
+    .chip.spec { border-color: #BBF7D0; background: #F0FDF4; color: #166534; font-family: var(--font-number); }
+    .chip.unit { border-color: #E9D5FF; background: #FAF5FF; color: #6B21A8; }
+    body.dark .chip.supplier { background: #172A41; border-color: #285074; color: #A9D3FF; }
+    body.dark .chip.spec { background: #152A21; border-color: #285F45; color: #9EE0BB; }
+    body.dark .chip.unit { background: #2C1C3A; border-color: #62417C; color: #DAB6F4; }
+    .recognition-miss {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 26px;
+      padding: 2px 10px;
+      border: 1px solid var(--attention-border);
+      border-radius: var(--radius-control);
+      background: var(--attention-bg);
+      color: var(--attention-text);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .recognition-idle { color: var(--text-muted); font-size: 12px; }
+    .entry-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+    .table-shell { overflow: hidden; }
+    .table-toolbar {
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .toolbar-left, .toolbar-right { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .table-title { color: var(--text-strong); font-size: 13px; font-weight: 600; }
+    .segmented {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      min-height: 28px;
+      padding: 2px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      background: var(--surface-hover);
+    }
+    .segment {
+      height: 22px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0 8px;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .segment:hover { background: rgba(15,23,42,.05); color: var(--text-primary); }
+    .segment.active { background: var(--surface); color: var(--text-strong); font-weight: 600; box-shadow: 0 1px 2px rgba(15,23,42,.05); }
+    .segment.active.tone-complete { color: var(--complete-text); }
+    .segment.active.tone-attention { color: var(--attention-text); }
+    .segment.active.tone-danger { color: var(--danger-text); }
+    .segment.active.tone-processing { color: var(--processing-text); }
+    .count {
+      min-width: 16px;
+      height: 15px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 4px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      color: var(--text-muted);
+      font-family: var(--font-number);
+      font-size: 9px;
+      line-height: 14px;
+    }
+    .segment.active .count { border-color: var(--primary); background: var(--primary); color: #fff; }
+    .toolbar-divider { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+    .filter-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border-light);
+      background: var(--surface-subtle);
+    }
+    .filter-row .control { width: auto; min-width: 128px; height: 30px; font-size: 12px; }
+    .filter-row .search-control { width: min(340px, 100%); min-width: 220px; }
+    .filter-label { color: var(--text-secondary); font-size: 12px; }
+    .table-wrap { overflow: auto; max-height: 470px; background: var(--surface); }
+    table { width: 100%; min-width: 1260px; border-collapse: collapse; table-layout: fixed; }
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      height: 36px;
+      padding: 0 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      text-align: left;
+      white-space: nowrap;
+    }
+    td {
+      height: 40px;
+      padding: 0 10px;
+      border-bottom: 1px solid var(--border-light);
+      background: var(--surface);
+      color: var(--text-default);
+      font-size: 13px;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    tbody tr:hover td { background: var(--surface-hover); }
+    tbody tr.selected td { background: var(--surface-selected); }
+    .check-cell { width: 42px; text-align: center; }
+    .date-cell { width: 108px; }
+    .code-cell { width: 138px; }
+    .supplier-cell { width: 190px; }
+    .spec-cell { width: 170px; }
+    .unit-cell { width: 54px; text-align: center; }
+    .qty-cell, .price-cell, .subtotal-cell { width: 108px; text-align: right; font-family: var(--font-number); font-variant-numeric: tabular-nums; }
+    .subtotal-cell { width: 126px; font-weight: 600; }
+    .stock-cell, .pay-cell { width: 98px; text-align: center; }
+    .address-cell { width: 145px; }
+    .remark-cell { width: 165px; }
+    .action-cell { width: 82px; text-align: center; }
+    .ellipsis { display: block; overflow: hidden; text-overflow: ellipsis; }
+    .primary-text { color: var(--text-strong); font-weight: 500; }
+    .secondary-text { color: var(--text-secondary); }
+    .danger-text { color: var(--danger-text); }
+    .status {
+      height: 20px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0 6px;
+      border: 1px solid;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+    .status.complete { border-color: var(--complete-border); background: var(--complete-bg); color: var(--complete-text); }
+    .status.processing { border-color: var(--processing-border); background: var(--processing-bg); color: var(--processing-text); }
+    .status.attention { border-color: var(--attention-border); background: var(--attention-bg); color: var(--attention-text); }
+    .status.pending { border-color: var(--pending-border); background: var(--pending-bg); color: var(--pending-text); }
+    .status.danger { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger-text); }
+    .row-actions { display: inline-flex; align-items: center; gap: 3px; opacity: 0; transition: opacity 100ms ease; }
+    tr:hover .row-actions, tr.selected .row-actions { opacity: 1; }
+    .row-action {
+      width: 28px;
+      height: 28px;
+      display: inline-grid;
+      place-items: center;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .row-action:hover { border-color: var(--border); background: var(--surface); color: var(--text-primary); }
+    .row-action.danger:hover { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger-text); }
+    .table-empty { padding: 44px 16px; text-align: center; }
+    .table-empty .empty-icon { color: var(--text-muted); font-size: 24px; }
+    .table-empty strong { display: block; margin-top: 8px; color: var(--text-default); font-size: 14px; }
+    .table-empty span { display: block; margin-top: 3px; color: var(--text-muted); font-size: 12px; }
+    .table-footer {
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 7px 12px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      font-size: 12px;
+    }
+    .summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .summary strong { color: var(--text-primary); font-family: var(--font-number); font-weight: 600; }
+    .pagination { display: flex; align-items: center; gap: 4px; }
+    .page-btn {
+      width: 28px;
+      height: 28px;
+      display: inline-grid;
+      place-items: center;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .page-btn:hover { border-color: var(--border); background: var(--surface-hover); }
+    .page-btn.active { border-color: var(--primary); background: var(--primary); color: #fff; }
+    .page-size { height: 28px; padding: 0 5px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); font-size: 12px; }
+
+    .toast-stack {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 1400;
+      display: grid;
+      gap: 8px;
+      width: min(340px, calc(100vw - 40px));
+      pointer-events: none;
+    }
+    .toast {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 11px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      background: var(--surface);
+      box-shadow: var(--shadow-dialog);
+      color: var(--text-default);
+      font-size: 13px;
+      pointer-events: auto;
+      animation: toast-in 140ms ease-out;
+    }
+    .toast.success .icon { color: var(--complete-text); }
+    .toast.warning .icon { color: var(--attention-text); }
+    .toast.error .icon { color: var(--danger-text); }
+    @keyframes toast-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1200;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      background: rgba(17,24,39,.28);
+    }
+    .overlay[hidden] { display: none; }
+    .dialog {
+      width: 480px;
+      max-width: calc(100vw - 32px);
+      max-height: calc(100vh - 32px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-dialog);
+      background: var(--surface);
+      box-shadow: var(--shadow-dialog);
+      animation: dialog-in 140ms ease-out;
+    }
+    .dialog.large { width: 640px; }
+    .dialog.small { width: 400px; }
+    @keyframes dialog-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    .dialog-head {
+      min-height: 68px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 18px 20px 10px;
+      border-bottom: 1px solid var(--border-light);
+      background: var(--surface);
+    }
+    .dialog-title { color: var(--text-strong); font-size: 16px; font-weight: 600; line-height: 24px; }
+    .dialog-desc { margin-top: 3px; color: var(--text-secondary); font-size: 13px; line-height: 20px; }
+    .dialog-body { min-height: 0; overflow: auto; padding: 12px 20px 20px; }
+    .dialog-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 12px 20px 20px;
+      border-top: 1px solid var(--border-light);
+      background: var(--surface);
+    }
+    .receipt {
+      display: grid;
+      gap: 10px;
+      padding: 11px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      background: var(--surface-subtle);
+    }
+    .receipt-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .receipt-code { color: var(--text-strong); font-family: var(--font-number); font-weight: 600; }
+    .receipt-spec { overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+    .receipt-meta { display: flex; align-items: center; gap: 12px; color: var(--text-secondary); font-size: 12px; }
+    .amount-box { margin-top: 14px; }
+    .amount-label { display: flex; justify-content: space-between; gap: 10px; color: var(--text-secondary); font-size: 12px; font-weight: 500; }
+    .amount-label strong { color: var(--text-primary); font-family: var(--font-number); font-weight: 600; }
+    .amount-input { position: relative; margin-top: 6px; }
+    .amount-input span { position: absolute; left: 11px; top: 6px; color: var(--text-secondary); font-family: var(--font-number); font-size: 15px; }
+    .amount-input input { height: 42px; width: 100%; padding-left: 28px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); font-family: var(--font-number); font-size: 18px; font-weight: 600; }
+    .method-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
+    .method {
+      min-height: 58px;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 7px;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      background: var(--surface);
+      color: var(--text-default);
+      cursor: pointer;
+      text-align: left;
+    }
+    .method:hover { background: var(--surface-hover); }
+    .method.selected { border-color: var(--primary); background: var(--surface-hover); color: var(--text-strong); }
+    .method small { display: block; color: var(--text-muted); font-size: 11px; }
+    .picker-filters { display: flex; gap: 8px; margin-bottom: 12px; }
+    .picker-filters .control { flex: 1; }
+    .picker-list { display: grid; gap: 6px; }
+    .picker-item {
+      display: grid;
+      grid-template-columns: 30px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 9px;
+      min-height: 54px;
+      padding: 7px 9px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      background: var(--surface);
+      cursor: pointer;
+    }
+    .picker-item:hover, .picker-item.selected { background: var(--surface-hover); border-color: var(--primary); }
+    .picker-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; background: var(--processing-bg); color: var(--processing-text); }
+    .picker-main { min-width: 0; }
+    .picker-title { display: flex; gap: 6px; overflow: hidden; color: var(--text-primary); text-overflow: ellipsis; white-space: nowrap; }
+    .picker-meta { display: flex; gap: 12px; margin-top: 2px; color: var(--text-secondary); font-size: 11px; }
+    .quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
+    .quick-grid .wide { grid-column: 1 / -1; }
+
+    .palette {
+      width: 560px;
+      max-width: calc(100vw - 32px);
+      max-height: min(600px, calc(100vh - 48px));
+    }
+    .palette-search { height: 42px; width: 100%; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); outline: none; font-size: 14px; }
+    .palette-list { display: grid; gap: 4px; margin-top: 10px; }
+    .palette-item { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 9px; min-height: 44px; padding: 0 9px; border-radius: var(--radius-control); background: transparent; cursor: pointer; text-align: left; }
+    .palette-item:hover { background: var(--surface-hover); }
+    .palette-item strong { color: var(--text-primary); font-size: 13px; font-weight: 500; }
+    .palette-item small { color: var(--text-muted); font-size: 11px; }
+    .palette-badge { color: var(--text-muted); font-size: 11px; }
+
+    @media (max-width: 1240px) {
+      .app-shell { grid-template-columns: 64px minmax(0, 1fr); }
+      .sidebar { padding-inline: 8px; }
+      .brand { justify-content: center; padding: 0; }
+      .brand-label, .nav-caption, .nav-item span:not(.nav-end), .sidebar-footnote { display: none; }
+      .nav-item { justify-content: center; padding: 0; }
+      .nav-item.active::before { left: -8px; }
+      .nav-item .nav-end { display: none; }
+      .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 820px) {
+      .topbar { padding-inline: 16px; }
+      .breadcrumbs { min-width: 0; }
+      .global-search { max-width: none; }
+      .content { padding: 16px; }
+      .page-heading { align-items: flex-start; flex-direction: column; }
+      .heading-actions { width: 100%; }
+      .entry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .entry-grid .field.code-field, .entry-grid .field.address-field, .entry-grid .field.remark-field, .entry-grid .field.subtotal-field { grid-column: span 2; }
+      .recognition-row { align-items: flex-start; flex-direction: column; }
+      .entry-actions { width: 100%; justify-content: flex-end; }
+      .filter-row .search-control { min-width: 180px; }
+    }
+    @media (max-width: 560px) {
+      .app-shell { display: block; }
+      .sidebar { display: none; }
+      .topbar { height: 52px; }
+      .breadcrumbs { display: none; }
+      .content { padding: 14px 12px 24px; }
+      .metrics-grid { grid-template-columns: 1fr; }
+      .metric-card { height: 116px; min-height: 116px; }
+      .section-head { align-items: flex-start; flex-direction: column; }
+      .section-hints { width: 100%; justify-content: space-between; }
+      .entry-body { padding: 12px; }
+      .entry-grid { grid-template-columns: 1fr; }
+      .entry-grid .field.code-field, .entry-grid .field.address-field, .entry-grid .field.remark-field, .entry-grid .field.subtotal-field { grid-column: auto; }
+      .filter-row { align-items: stretch; flex-direction: column; }
+      .filter-row .control, .filter-row .search-control { width: 100%; min-width: 0; }
+      .table-toolbar { align-items: flex-start; flex-direction: column; }
+      .toolbar-right { width: 100%; justify-content: flex-end; }
+      .method-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="主导航">
+      <div class="brand"><span class="brand-mark"><i class="pi pi-box"></i></span><span class="brand-label">采购工作台</span></div>
+      <div class="nav-group">
+        <div class="nav-caption">工作台</div>
+        <button class="nav-item active" type="button"><i class="pi pi-chart-bar"></i><span>进货记录</span></button>
+        <button class="nav-item" type="button"><i class="pi pi-file"></i><span>采购订单</span></button>
+        <button class="nav-item" type="button"><i class="pi pi-send"></i><span>付款流水</span></button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-caption">基础档案</div>
+        <button class="nav-item" type="button"><i class="pi pi-building"></i><span>供货商档案</span></button>
+        <button class="nav-item" type="button"><i class="pi pi-box"></i><span>商品档案</span></button>
+        <button class="nav-item" type="button"><i class="pi pi-map-marker"></i><span>仓位与地址</span></button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-caption">分析</div>
+        <button class="nav-item" type="button"><i class="pi pi-chart-line"></i><span>库存报表</span></button>
+        <button class="nav-item" type="button"><i class="pi pi-book"></i><span>操作日志</span></button>
+      </div>
+      <div class="sidebar-footer">
+        <button class="nav-item" type="button" data-action="theme"><i class="pi pi-moon"></i><span>切换主题</span></button>
+        <div class="sidebar-footnote">统一设计系统 Demo<br />V1.0 · 桌面工作流</div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div class="breadcrumbs"><span>采购中心</span><i class="pi pi-angle-right"></i><strong>进货记录</strong></div>
+        <button class="global-search" type="button" data-action="command" aria-label="打开全局搜索">
+          <i class="pi pi-search"></i><span>搜索单据编号、物料或供货商…</span><kbd>Ctrl K</kbd>
+        </button>
+        <div class="topbar-actions">
+          <button class="icon-btn" type="button" data-action="refresh" title="刷新数据" aria-label="刷新数据"><i class="pi pi-refresh"></i></button>
+          <button class="icon-btn" type="button" data-action="theme" title="切换主题" aria-label="切换主题"><i class="pi pi-moon"></i></button>
+          <button class="icon-btn" type="button" data-action="help" title="查看帮助" aria-label="查看帮助"><i class="pi pi-question-circle"></i></button>
+        </div>
+      </header>
+
+      <div class="content">
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow"><span class="dot"></span><span>采购中心 / 高频录入</span></div>
+            <h1>进货记录</h1>
+            <p class="page-subtitle">登记进货、追踪入库与付款状态，保持每一笔采购记录可核对。</p>
+          </div>
+          <div class="heading-actions">
+            <button class="btn" type="button" data-action="command"><i class="pi pi-search"></i>快速搜索</button>
+            <button class="btn primary" type="button" data-action="focus-entry"><i class="pi pi-plus"></i>新增进货</button>
+          </div>
+        </div>
+
+        <section class="metrics-grid" id="metrics"></section>
+
+        <section class="surface-section" id="entry-section">
+          <div class="section-head">
+            <div class="section-title"><i class="pi pi-plus icon"></i><span id="entry-title">新增进货记录</span></div>
+            <div class="section-hints">
+              <span><kbd class="kbd">F1</kbd>保存提交</span>
+              <span><kbd class="kbd">F2</kbd>清空重置</span>
+              <span><kbd class="kbd">Enter</kbd>字段流转</span>
+            </div>
+          </div>
+          <div class="entry-body">
+            <div class="entry-grid">
+              <div class="field">
+                <label for="entry-date">进货时间</label>
+                <input class="control" id="entry-date" data-field="date" type="date" />
+              </div>
+              <div class="field code-field">
+                <label class="required" for="entry-code">商品编号（回车识别）</label>
+                <div class="code-wrap">
+                  <input id="entry-code" data-field="code" type="text" placeholder="输入编号，回车识别…" autocomplete="off" />
+                  <button class="code-action" type="button" data-action="lookup" title="查找已有商品档案"><i class="pi pi-search"></i><span>查找</span></button>
+                  <button class="code-action add" type="button" data-action="quick-add" title="快速新增商品档案"><i class="pi pi-plus"></i><span>新增</span></button>
+                </div>
+              </div>
+              <div class="field">
+                <label class="required" for="entry-qty">数量（负数退货）</label>
+                <input class="control number" id="entry-qty" data-field="qty" type="number" step="1" />
+              </div>
+              <div class="field">
+                <label class="required" for="entry-price">单价（¥）</label>
+                <input class="control number" id="entry-price" data-field="price" type="number" step="0.01" />
+              </div>
+              <div class="field subtotal-field">
+                <label>小计金额</label>
+                <div class="subtotal" id="entry-subtotal">¥0.00</div>
+              </div>
+              <div class="field address-field">
+                <label for="entry-address">收货地址</label>
+                <input class="control" id="entry-address" data-field="address" list="address-options" placeholder="输入或下拉选择地址…" />
+                <datalist id="address-options"><option value="1号原料库 A-03"></option><option value="2号五金库 B-12"></option><option value="成品仓 C-06"></option></datalist>
+              </div>
+              <div class="field remark-field">
+                <label for="entry-remark">备注说明</label>
+                <input class="control" id="entry-remark" data-field="remark" type="text" placeholder="加急、特殊要求等…" />
+              </div>
+            </div>
+            <div class="recognition-row">
+              <div class="recognition-content" id="recognition"></div>
+              <div class="entry-actions">
+                <button class="btn" type="button" data-action="reset"><i class="pi pi-refresh"></i>清空（F2）</button>
+                <button class="btn primary" type="button" data-action="save"><i class="pi pi-save"></i><span id="save-label">保存进货记录（F1）</span></button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="table-shell">
+          <div class="table-toolbar">
+            <div class="toolbar-left">
+              <span class="table-title">进货明细记录</span>
+              <div class="segmented" id="stock-segments"></div>
+              <div class="toolbar-divider"></div>
+              <div class="segmented" id="pay-segments"></div>
+              <div class="toolbar-divider"></div>
+              <div class="segmented" id="qty-segments"></div>
+              <span id="record-count" class="secondary-text"></span>
+            </div>
+            <div class="toolbar-right">
+              <button class="btn sm" type="button" data-action="copy-selected" disabled id="copy-selected"><i class="pi pi-copy"></i>复制已选</button>
+              <button class="btn sm" type="button" data-action="refresh"><i class="pi pi-refresh"></i>刷新</button>
+            </div>
+          </div>
+          <div class="filter-row">
+            <span class="filter-label">发生时间</span>
+            <input class="control" id="filter-from" type="date" />
+            <span class="filter-label">至</span>
+            <input class="control" id="filter-to" type="date" />
+            <div class="segmented" id="date-segments"></div>
+            <select class="control" id="filter-supplier" aria-label="供货商筛选"></select>
+            <input class="control search-control" id="filter-search" type="search" placeholder="搜索编号 / 规格 / 仓位 / 备注…" />
+            <button class="btn sm" type="button" data-action="clear-filters"><i class="pi pi-filter-slash"></i>清除筛选</button>
+          </div>
+          <div class="table-wrap">
+            <table aria-label="进货明细记录">
+              <thead>
+                <tr>
+                  <th class="check-cell"><input type="checkbox" id="select-all" aria-label="全选当前页" /></th>
+                  <th class="date-cell">进货日期</th>
+                  <th class="code-cell">商品编号</th>
+                  <th class="supplier-cell">供货商名称</th>
+                  <th class="spec-cell">规格型号</th>
+                  <th class="unit-cell">单位</th>
+                  <th class="qty-cell">进货数量</th>
+                  <th class="price-cell">进货单价</th>
+                  <th class="subtotal-cell">小计金额</th>
+                  <th class="stock-cell">入库状态</th>
+                  <th class="pay-cell">付款状态</th>
+                  <th class="address-cell">收货仓位</th>
+                  <th class="remark-cell">备注说明</th>
+                  <th class="action-cell">操作</th>
+                </tr>
+              </thead>
+              <tbody id="table-body"></tbody>
+            </table>
+          </div>
+          <div class="table-footer">
+            <div class="summary" id="summary"></div>
+            <div class="pagination" id="pagination"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <div class="overlay" id="dialog-overlay" hidden>
+    <section class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"></section>
+  </div>
+
+  <script>
+    (function () {
+      var state = {
+        theme: "light",
+        editingId: null,
+        page: 1,
+        pageSize: 6,
+        datePreset: "ALL",
+        supplier: "ALL",
+        search: "",
+        dateFrom: "",
+        dateTo: "",
+        stock: "ALL",
+        pay: "ALL",
+        qty: "ALL",
+        selected: new Set(),
+        form: {
+          date: "2026-08-18",
+          code: "MAT-10024",
+          qty: 24,
+          price: 128.5,
+          address: "1号原料库 A-03",
+          remark: "常规补库",
+          supplier: "华东精密工业",
+          spec: "304不锈钢法兰 DN50",
+          unit: "件",
+          matched: true,
+          miss: false
+        },
+        payment: { rowId: null, amount: 0, method: "银行转账" },
+        pickerCode: ""
+      };
+
+      var rows = [
+        { id: 1024, date: "2026-08-18", code: "MAT-10024", supplier: "华东精密工业", kind: "自营", spec: "304不锈钢法兰 DN50", unit: "件", qty: 24, price: 128.50, stock: "complete", pay: "complete", address: "1号原料库 A-03", remark: "常规补库" },
+        { id: 1023, date: "2026-08-18", code: "ELE-20418", supplier: "苏州电气供应链", kind: "同城", spec: "YJV 4×16 铜芯电缆", unit: "米", qty: 180, price: 42.80, stock: "processing", pay: "attention", address: "电缆仓 D-08", remark: "项目 A-17" },
+        { id: 1022, date: "2026-08-17", code: "PKG-08201", supplier: "宁波恒信五金贸易", kind: "跨区", spec: "M8 × 25mm 304 不锈钢", unit: "盒", qty: -20, price: 35.00, stock: "pending", pay: "attention", address: "2号五金库 B-12", remark: "规格不符退回" },
+        { id: 1021, date: "2026-08-17", code: "RAW-33007", supplier: "安徽新材实业", kind: "跨区", spec: "环氧树脂 E-44", unit: "桶", qty: 16, price: 860.00, stock: "complete", pay: "attention", address: "危化品库 H-02", remark: "批次 26A08" },
+        { id: 1020, date: "2026-08-16", code: "TOOL-77012", supplier: "华南工量具", kind: "外地", spec: "硬质合金铣刀 φ12", unit: "支", qty: 32, price: 76.50, stock: "complete", pay: "complete", address: "工具库 T-04", remark: "刀具寿命验证" },
+        { id: 1019, date: "2026-08-15", code: "MAT-10024", supplier: "华东精密工业", kind: "自营", spec: "304不锈钢法兰 DN50", unit: "件", qty: 48, price: 126.00, stock: "processing", pay: "attention", address: "1号原料库 A-03", remark: "价格复核中" },
+        { id: 1018, date: "2026-08-14", code: "PKG-09110", supplier: "青岛包装材料", kind: "同城", spec: "加厚周转箱 600×400", unit: "个", qty: 60, price: 58.00, stock: "complete", pay: "complete", address: "包材库 P-11", remark: "" },
+        { id: 1017, date: "2026-08-13", code: "ELE-20418", supplier: "苏州电气供应链", kind: "同城", spec: "YJV 4×16 铜芯电缆", unit: "米", qty: 90, price: 43.20, stock: "pending", pay: "attention", address: "电缆仓 D-08", remark: "待质检" },
+        { id: 1016, date: "2026-08-12", code: "CHEM-51280", supplier: "安徽新材实业", kind: "跨区", spec: "工业酒精 95%", unit: "桶", qty: 12, price: 298.00, stock: "complete", pay: "complete", address: "危化品库 H-01", remark: "" },
+        { id: 1015, date: "2026-08-11", code: "MAT-30019", supplier: "上海瑞森机电", kind: "同城", spec: "轴承 6205-2RS", unit: "套", qty: 36, price: 22.50, stock: "complete", pay: "attention", address: "备件库 S-02", remark: "月度备件" }
+      ];
+
+      var goods = [
+        { code: "MAT-10024", supplier: "华东精密工业", spec: "304不锈钢法兰 DN50", unit: "件", price: 128.50 },
+        { code: "MAT-10024", supplier: "上海瑞森机电", spec: "304不锈钢法兰 DN50", unit: "件", price: 131.00 },
+        { code: "ELE-20418", supplier: "苏州电气供应链", spec: "YJV 4×16 铜芯电缆", unit: "米", price: 42.80 }
+      ];
+
+      var statusLabels = {
+        stock: { complete: "已入库", processing: "已打单", pending: "未入库" },
+        pay: { complete: "已付款", attention: "待付款" }
+      };
+
+      function money(value) {
+        var n = Number(value || 0);
+        var abs = Math.abs(n).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return n < 0 ? "(¥" + abs + ")" : "¥" + abs;
+      }
+      function qty(value) {
+        var n = Number(value || 0);
+        var abs = Math.abs(n).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+        return n < 0 ? "(" + abs + ")" : abs;
+      }
+      function subtotal(row) { return Number(row.qty || 0) * Number(row.price || 0); }
+      function esc(value) {
+        return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch];
+        });
+      }
+      function toast(message, tone, icon) {
+        var node = document.createElement("div");
+        node.className = "toast " + (tone || "success");
+        node.innerHTML = '<i class="pi ' + (icon || "pi-check-circle") + ' icon"></i><span>' + esc(message) + "</span>";
+        document.getElementById("toast-stack").appendChild(node);
+        setTimeout(function () { node.remove(); }, 2800);
+      }
+      function setTheme() {
+        document.body.classList.toggle("dark", state.theme === "dark");
+        var icon = state.theme === "dark" ? "pi-sun" : "pi-moon";
+        document.querySelectorAll('[data-action="theme"] .pi').forEach(function (el) { el.className = "pi " + icon; });
+      }
+      function resetForm() {
+        state.editingId = null;
+        state.form = {
+          date: "2026-08-18", code: "", qty: 1, price: 0,
+          address: "", remark: "", supplier: "", spec: "", unit: "",
+          matched: false, miss: false
+        };
+        renderForm();
+        focusCode();
+        toast("已清空录入表单", "success", "pi-refresh");
+      }
+      function focusCode() {
+        var input = document.getElementById("entry-code");
+        if (input) { input.focus(); input.select(); }
+      }
+      function recognizeCode() {
+        var code = String(state.form.code || "").trim().toUpperCase();
+        state.form.code = code;
+        var matches = goods.filter(function (item) { return item.code === code; });
+        if (matches.length === 1) {
+          var item = matches[0];
+          state.form.supplier = item.supplier;
+          state.form.spec = item.spec;
+          state.form.unit = item.unit;
+          state.form.price = item.price;
+          state.form.matched = true;
+          state.form.miss = false;
+          renderForm();
+          toast("已识别商品档案并带出参考单价", "success", "pi-sparkles");
+        } else if (matches.length > 1) {
+          state.pickerCode = code;
+          openPicker();
+        } else {
+          state.form.supplier = "";
+          state.form.spec = "";
+          state.form.unit = "";
+          state.form.matched = false;
+          state.form.miss = code.length > 0;
+          renderForm();
+          if (state.form.miss) toast("未找到匹配档案，可点击新增建档", "warning", "pi-exclamation-triangle");
+        }
+      }
+      function filteredRows() {
+        return rows.filter(function (row) {
+          if (state.supplier !== "ALL" && row.supplier !== state.supplier) return false;
+          if (state.stock !== "ALL" && row.stock !== state.stock) return false;
+          if (state.pay !== "ALL" && row.pay !== state.pay) return false;
+          if (state.qty === "in" && row.qty < 0) return false;
+          if (state.qty === "out" && row.qty >= 0) return false;
+          if (state.dateFrom && row.date < state.dateFrom) return false;
+          if (state.dateTo && row.date > state.dateTo) return false;
+          var q = state.search.trim().toLowerCase();
+          if (q && [row.code, row.supplier, row.spec, row.address, row.remark].join(" ").toLowerCase().indexOf(q) < 0) return false;
+          return true;
+        });
+      }
+      function counts(list, key, value) {
+        return list.filter(function (row) { return row[key] === value; }).length;
+      }
+      function renderMetrics() {
+        var list = filteredRows();
+        var incoming = list.filter(function (row) { return row.qty > 0; });
+        var monthlyAmount = incoming.reduce(function (sum, row) { return sum + subtotal(row); }, 0);
+        var unpaid = list.filter(function (row) { return row.pay === "attention"; }).reduce(function (sum, row) { return sum + Math.abs(subtotal(row)); }, 0);
+        var returns = list.filter(function (row) { return row.qty < 0; }).reduce(function (sum, row) { return sum + Math.abs(subtotal(row)); }, 0);
+        var supplierMap = {};
+        incoming.forEach(function (row) { supplierMap[row.supplier] = (supplierMap[row.supplier] || 0) + subtotal(row); });
+        var ranking = Object.keys(supplierMap).map(function (name) { return { name: name, value: supplierMap[name] }; }).sort(function (a, b) { return b.value - a.value; }).slice(0, 3);
+        var maxRank = ranking.length ? ranking[0].value : 1;
+        while (ranking.length < 3) ranking.push({ name: "—", value: null });
+        document.getElementById("metrics").innerHTML =
+          '<article class="metric-card">' +
+            '<div class="metric-head"><span class="metric-label">本月进货金额</span><i class="pi pi-calendar icon"></i></div>' +
+            '<div class="metric-value-row"><strong class="metric-value">' + money(monthlyAmount) + '</strong><span class="trend"><i class="pi pi-arrow-up-right"></i>8.2%</span></div>' +
+            '<div class="progress-track"><span style="width:68%"></span></div>' +
+            '<div class="metric-foot"><span>本月进货 <strong>' + incoming.length + '</strong> 笔</span><span>共 <strong>' + list.length + '</strong> 条</span></div>' +
+          '</article>' +
+          '<article class="metric-card attention">' +
+            '<div class="metric-head"><span class="metric-label">未付款金额</span><i class="pi pi-clock icon"></i></div>' +
+            '<div class="metric-value-row"><strong class="metric-value">' + money(unpaid) + '</strong><span class="trend warn">待结清</span></div>' +
+            '<div class="progress-track"><span style="width:' + Math.min(100, Math.round(unpaid / Math.max(monthlyAmount, 1) * 100)) + '%"></span></div>' +
+            '<div class="metric-foot"><span>待付款 <strong>' + counts(list, "pay", "attention") + '</strong> 笔</span><span>需要跟进</span></div>' +
+          '</article>' +
+          '<article class="metric-card danger">' +
+            '<div class="metric-head"><span class="metric-label">待退款金额</span><i class="pi pi-replay icon"></i></div>' +
+            '<div class="metric-value-row"><strong class="metric-value">' + money(returns) + '</strong><span class="trend danger">退货</span></div>' +
+            '<div class="progress-track"><span style="width:' + (returns ? 32 : 0) + '%"></span></div>' +
+            '<div class="metric-foot"><span>退货 <strong>' + list.filter(function (row) { return row.qty < 0; }).length + '</strong> 笔</span><span>核对退款</span></div>' +
+          '</article>' +
+          '<article class="metric-card">' +
+            '<div class="metric-head"><span class="metric-label">供货商金额排行</span><i class="pi pi-chart-bar icon"></i></div>' +
+            '<div class="metric-value-row"><strong class="metric-value" style="font-size:16px">' + esc(ranking[0].name) + '</strong><span class="trend">' + (ranking[0].value == null ? "暂无" : "TOP 1") + '</span></div>' +
+            '<div class="progress-track"><span style="width:' + (ranking[0].value == null ? 0 : 100) + '%"></span></div>' +
+            '<div class="metric-foot"><span>1 <strong>' + esc(ranking[0].name) + '</strong></span><span>2 ' + esc(ranking[1].name) + ' · 3 ' + esc(ranking[2].name) + '</span></div>' +
+          '</article>';
+      }
+      function renderForm() {
+        var f = state.form;
+        document.getElementById("entry-title").textContent = state.editingId ? "正在编辑记录 #" + state.editingId : "新增进货记录";
+        document.getElementById("entry-date").value = f.date || "";
+        document.getElementById("entry-code").value = f.code || "";
+        document.getElementById("entry-qty").value = f.qty == null ? "" : f.qty;
+        document.getElementById("entry-price").value = f.price == null ? "" : f.price;
+        document.getElementById("entry-address").value = f.address || "";
+        document.getElementById("entry-remark").value = f.remark || "";
+        var sub = Number(f.qty || 0) * Number(f.price || 0);
+        var subtotalEl = document.getElementById("entry-subtotal");
+        subtotalEl.textContent = money(sub);
+        subtotalEl.classList.toggle("return", sub < 0);
+        document.getElementById("save-label").textContent = state.editingId ? "更新进货记录（F1）" : "保存进货记录（F1）";
+        var recognition = document.getElementById("recognition");
+        var content = '<span class="recognition-lead"><i class="pi pi-sparkles"></i>匹配信息</span>';
+        if (f.matched && f.supplier) {
+          content += '<span class="chip supplier"><i class="pi pi-building"></i><span>供货商:</span><strong>' + esc(f.supplier) + '</strong></span>';
+          content += '<span class="chip spec"><i class="pi pi-sliders-h"></i><span>规格:</span><strong>' + esc(f.spec) + '</strong></span>';
+          content += '<span class="chip unit"><i class="pi pi-box"></i><span>单位:</span><strong>' + esc(f.unit) + '</strong></span>';
+        } else if (f.miss) {
+          content += '<span class="recognition-miss"><i class="pi pi-exclamation-triangle"></i>未匹配到商品编号「<strong class="tnum">' + esc(f.code) + '</strong>」，可点击“新增”建档</span>';
+        } else {
+          content += '<span class="recognition-idle">输入商品编号后回车，系统将即时核验商品档案并带出供货商与参考单价</span>';
+        }
+        recognition.innerHTML = content;
+      }
+      function segment(label, value, active, tone, count) {
+        return '<button class="segment ' + (active ? "active " : "") + (tone || "") + '" type="button" data-segment="' + value + '">' + (tone ? '<span style="width:5px;height:5px;border-radius:50%;background:currentColor"></span>' : '') + '<span>' + label + '</span>' + (count == null ? "" : '<span class="count">' + count + '</span>') + '</button>';
+      }
+      function renderSegments() {
+        var list = filteredRows();
+        var all = rows;
+        document.getElementById("stock-segments").innerHTML =
+          segment("全部", "ALL", state.stock === "ALL", "", list.length) +
+          segment("已入库", "complete", state.stock === "complete", "tone-complete", counts(all, "stock", "complete")) +
+          segment("未入库", "pending", state.stock === "pending", "tone-pending", counts(all, "stock", "pending")) +
+          segment("已打单", "processing", state.stock === "processing", "tone-processing", counts(all, "stock", "processing"));
+        document.getElementById("pay-segments").innerHTML =
+          segment("全部", "ALL", state.pay === "ALL", "", list.length) +
+          segment("已付款", "complete", state.pay === "complete", "tone-complete", counts(all, "pay", "complete")) +
+          segment("待付款", "attention", state.pay === "attention", "tone-attention", counts(all, "pay", "attention"));
+        document.getElementById("qty-segments").innerHTML =
+          segment("全部", "ALL", state.qty === "ALL", "", list.length) +
+          segment("进货", "in", state.qty === "in", "tone-complete", all.filter(function (row) { return row.qty > 0; }).length) +
+          segment("退货", "out", state.qty === "out", "tone-danger", all.filter(function (row) { return row.qty < 0; }).length);
+        document.getElementById("date-segments").innerHTML =
+          segment("全部", "ALL", state.datePreset === "ALL") +
+          segment("今日", "today", state.datePreset === "today") +
+          segment("近7天", "7d", state.datePreset === "7d") +
+          segment("本月", "month", state.datePreset === "month") +
+          segment("近30天", "30d", state.datePreset === "30d");
+        document.getElementById("record-count").textContent = "共 " + list.length + " 笔";
+      }
+      function renderFilters() {
+        var suppliers = Array.from(new Set(rows.map(function (row) { return row.supplier; }))).sort();
+        var select = document.getElementById("filter-supplier");
+        select.innerHTML = '<option value="ALL">全部供货商（不限）</option>' + suppliers.map(function (name) { return '<option value="' + esc(name) + '">' + esc(name) + '</option>'; }).join("");
+        select.value = state.supplier;
+        document.getElementById("filter-search").value = state.search;
+        document.getElementById("filter-from").value = state.dateFrom;
+        document.getElementById("filter-to").value = state.dateTo;
+      }
+      function renderTable() {
+        var list = filteredRows();
+        var pages = Math.max(1, Math.ceil(list.length / state.pageSize));
+        if (state.page > pages) state.page = pages;
+        var start = (state.page - 1) * state.pageSize;
+        var pageRows = list.slice(start, start + state.pageSize);
+        var body = document.getElementById("table-body");
+        if (!pageRows.length) {
+          body.innerHTML = '<tr><td colspan="14"><div class="table-empty"><i class="pi pi-inbox empty-icon"></i><strong>暂无匹配进货明细记录</strong><span>尝试切换筛选条件或录入新进货单</span></div></td></tr>';
+        } else {
+          body.innerHTML = pageRows.map(function (row) {
+            var selected = state.selected.has(row.id);
+            var stockTone = row.stock;
+            var payTone = row.pay;
+            return '<tr class="' + (selected ? "selected" : "") + '">' +
+              '<td class="check-cell"><input type="checkbox" data-row-check="' + row.id + '" ' + (selected ? "checked" : "") + ' aria-label="选择记录 ' + row.id + '" /></td>' +
+              '<td class="date-cell tnum secondary-text">' + row.date + '</td>' +
+              '<td class="code-cell"><span class="primary-text tnum">' + esc(row.code) + '</span>' + (row.qty < 0 ? ' <span class="status danger" style="height:18px;padding:0 5px">退货</span>' : "") + '</td>' +
+              '<td class="supplier-cell"><span class="ellipsis primary-text" title="' + esc(row.supplier) + '">' + esc(row.supplier) + '</span></td>' +
+              '<td class="spec-cell"><span class="ellipsis secondary-text" title="' + esc(row.spec) + '">' + esc(row.spec) + '</span></td>' +
+              '<td class="unit-cell secondary-text">' + esc(row.unit) + '</td>' +
+              '<td class="qty-cell ' + (row.qty < 0 ? "danger-text" : "") + '">' + qty(row.qty) + '</td>' +
+              '<td class="price-cell">' + money(row.price) + '</td>' +
+              '<td class="subtotal-cell ' + (row.qty < 0 ? "danger-text" : "") + '">' + money(subtotal(row)) + '</td>' +
+              '<td class="stock-cell"><button class="status ' + stockTone + '" type="button" data-action="cycle-stock" data-id="' + row.id + '" title="点击流转入库状态">' + statusLabels.stock[row.stock] + '</button></td>' +
+              '<td class="pay-cell"><button class="status ' + payTone + '" type="button" data-action="payment" data-id="' + row.id + '" title="' + (row.pay === "complete" ? "点击查看付款" : "点击登记付款") + '">' + statusLabels.pay[row.pay] + '</button></td>' +
+              '<td class="address-cell"><span class="ellipsis secondary-text" title="' + esc(row.address) + '">' + esc(row.address || "—") + '</span></td>' +
+              '<td class="remark-cell"><span class="ellipsis secondary-text" title="' + esc(row.remark) + '">' + esc(row.remark || "—") + '</span></td>' +
+              '<td class="action-cell"><span class="row-actions">' +
+                '<button class="row-action" type="button" data-action="edit" data-id="' + row.id + '" title="载入编辑"><i class="pi pi-pencil"></i></button>' +
+                '<button class="row-action danger" type="button" data-action="delete" data-id="' + row.id + '" title="删除记录"><i class="pi pi-trash"></i></button>' +
+              '</span></td>' +
+            '</tr>';
+          }).join("");
+        }
+        var totalQty = pageRows.reduce(function (sum, row) { return sum + row.qty; }, 0);
+        var totalSub = pageRows.reduce(function (sum, row) { return sum + subtotal(row); }, 0);
+        document.getElementById("summary").innerHTML = '<span><strong>本页合计</strong></span><span>/</span><span>进货数量 <strong>' + qty(totalQty) + '</strong></span><span>·</span><span>小计金额 <strong>' + money(totalSub) + '</strong></span>';
+        var pagination = '<select class="page-size" id="page-size" aria-label="每页条数"><option value="6">6 / 页</option><option value="10">10 / 页</option></select>';
+        pagination += '<button class="page-btn" type="button" data-page="' + Math.max(1, state.page - 1) + '" title="上一页"><i class="pi pi-angle-left"></i></button>';
+        for (var i = 1; i <= pages; i++) pagination += '<button class="page-btn ' + (i === state.page ? "active" : "") + '" type="button" data-page="' + i + '">' + i + '</button>';
+        pagination += '<button class="page-btn" type="button" data-page="' + Math.min(pages, state.page + 1) + '" title="下一页"><i class="pi pi-angle-right"></i></button>';
+        document.getElementById("pagination").innerHTML = pagination;
+        document.getElementById("copy-selected").disabled = state.selected.size === 0;
+        document.getElementById("select-all").checked = pageRows.length > 0 && pageRows.every(function (row) { return state.selected.has(row.id); });
+      }
+      function renderAll() {
+        renderMetrics();
+        renderForm();
+        renderSegments();
+        renderFilters();
+        renderTable();
+        setTheme();
+      }
+      function saveForm() {
+        var f = state.form;
+        if (!f.code || !f.supplier || !f.spec || !Number(f.qty) || !Number(f.price)) {
+          toast("请填写商品编号、数量、单价，并先完成商品识别", "warning", "pi-exclamation-triangle");
+          return;
+        }
+        var record = {
+          id: state.editingId || Math.max.apply(null, rows.map(function (row) { return row.id; })) + 1,
+          date: f.date || "2026-08-18",
+          code: f.code,
+          supplier: f.supplier,
+          kind: "自营",
+          spec: f.spec,
+          unit: f.unit || "件",
+          qty: Number(f.qty),
+          price: Number(f.price),
+          stock: "pending",
+          pay: "attention",
+          address: f.address,
+          remark: f.remark
+        };
+        if (state.editingId) {
+          var index = rows.findIndex(function (row) { return row.id === state.editingId; });
+          if (index >= 0) rows[index] = record;
+          toast("已更新进货记录 #" + record.id, "success", "pi-check");
+        } else {
+          rows.unshift(record);
+          toast("已保存进货记录 #" + record.id, "success", "pi-check");
+        }
+        resetForm();
+        renderAll();
+      }
+      function editRow(id) {
+        var row = rows.find(function (item) { return item.id === id; });
+        if (!row) return;
+        state.editingId = row.id;
+        state.form = { date: row.date, code: row.code, qty: row.qty, price: row.price, address: row.address, remark: row.remark, supplier: row.supplier, spec: row.spec, unit: row.unit, matched: true, miss: false };
+        renderForm();
+        document.getElementById("entry-section").scrollIntoView({ behavior: "smooth", block: "start" });
+        focusCode();
+      }
+      function removeRow(id) {
+        var row = rows.find(function (item) { return item.id === id; });
+        if (!row) return;
+        openConfirm("删除进货记录？", "删除后该记录无法恢复。不可逆财务凭证应使用作废或冲销流程。", function () {
+          rows = rows.filter(function (item) { return item.id !== id; });
+          state.selected.delete(id);
+          toast("已删除进货记录", "success", "pi-trash");
+          closeDialog();
+          renderAll();
+        });
+      }
+      function cycleStock(id) {
+        var row = rows.find(function (item) { return item.id === id; });
+        if (!row) return;
+        row.stock = row.stock === "pending" ? "processing" : row.stock === "processing" ? "complete" : "pending";
+        toast("入库状态已更新为" + statusLabels.stock[row.stock], "success", "pi-sync");
+        renderAll();
+      }
+      function openPayment(id) {
+        var row = rows.find(function (item) { return item.id === id; });
+        if (!row) return;
+        state.payment = { rowId: id, amount: Math.abs(subtotal(row)), method: "银行转账" };
+        var title = row.qty < 0 ? "登记退款" : "登记付款";
+        var desc = row.qty < 0 ? "确认实退金额并选择退款账户" : "确认实付金额并选择结算出账账户";
+        document.getElementById("dialog-overlay").hidden = false;
+        document.getElementById("dialog").innerHTML =
+          '<div class="dialog-head"><div><div class="dialog-title" id="dialog-title">' + title + '</div><div class="dialog-desc">' + desc + '</div></div><button class="close-btn" type="button" data-action="close-dialog" aria-label="关闭"><i class="pi pi-times"></i></button></div>' +
+          '<div class="dialog-body"><div class="receipt"><div class="receipt-row"><strong class="receipt-code">' + esc(row.code) + '</strong><span class="receipt-spec">' + esc(row.spec) + '</span></div><div class="receipt-row"><span class="receipt-meta"><span><i class="pi pi-building"></i> ' + esc(row.supplier) + '</span><span><i class="pi pi-calendar"></i> ' + row.date + '</span></span><strong class="tnum">' + qty(row.qty) + " " + esc(row.unit) + '</strong></div></div>' +
+          '<div class="amount-box"><div class="amount-label"><span>' + (row.qty < 0 ? "本次实退金额" : "本次实付金额") + '</span><strong>应付 ' + money(Math.abs(subtotal(row))) + '</strong></div><div class="amount-input"><span>¥</span><input id="payment-amount" type="number" step="0.01" value="' + Math.abs(subtotal(row)).toFixed(2) + '" /></div></div>' +
+          '<div class="method-grid" role="radiogroup" aria-label="付款方式">' +
+            ["银行转账", "现金", "微信"].map(function (method) { return '<button class="method ' + (state.payment.method === method ? "selected" : "") + '" type="button" data-method="' + method + '"><i class="pi ' + (method === "银行转账" ? "pi-building" : method === "现金" ? "pi-money-bill" : "pi-comment") + '"></i><span>' + method + '<small>' + (method === "银行转账" ? "对公结算账户" : "快捷方式") + '</small></span>' + (state.payment.method === method ? '<i class="pi pi-check"></i>' : "") + '</button>'; }).join("") +
+          '</div></div><div class="dialog-foot"><button class="btn" type="button" data-action="close-dialog">取消</button><button class="btn primary" type="button" data-action="save-payment"><i class="pi pi-save"></i>' + (row.qty < 0 ? "保存退款" : "保存付款") + '</button></div>';
+      }
+      function openPicker() {
+        var code = state.pickerCode || state.form.code;
+        var matches = goods.filter(function (item) { return item.code === code; });
+        document.getElementById("dialog-overlay").hidden = false;
+        document.getElementById("dialog").innerHTML =
+          '<div class="dialog large"><div class="dialog-head"><div><div class="dialog-title" id="dialog-title">选择匹配商品</div><div class="dialog-desc">编号 <strong class="tnum">' + esc(code) + '</strong> 对应 ' + matches.length + ' 条档案，请选择规格与供货商。</div></div><button class="close-btn" type="button" data-action="close-dialog" aria-label="关闭"><i class="pi pi-times"></i></button></div>' +
+          '<div class="dialog-body"><div class="picker-filters"><select class="control"><option>全部供货商</option></select><select class="control"><option>全部规格</option></select></div><div class="picker-list">' + (matches.length ? matches.map(function (item, index) { return '<button class="picker-item" type="button" data-action="picker-select" data-index="' + index + '"><span class="picker-icon"><i class="pi pi-box"></i></span><span class="picker-main"><span class="picker-title"><strong class="tnum">' + esc(item.code) + '</strong><span>·</span><span>' + esc(item.spec) + '</span></span><span class="picker-meta"><span><i class="pi pi-building"></i> ' + esc(item.supplier) + '</span><span class="tnum">' + money(item.price) + " / " + esc(item.unit) + '</span></span></span><i class="pi pi-angle-right"></i></button>'; }).join("") : '<div class="table-empty"><i class="pi pi-search empty-icon"></i><strong>当前没有匹配档案</strong><span>可以关闭后点击“新增”创建商品档案。</span></div>') + '</div></div>' +
+          '<div class="dialog-foot"><button class="btn" type="button" data-action="close-dialog">取消</button><button class="btn primary" type="button" data-action="quick-add"><i class="pi pi-plus"></i>新增商品档案</button></div></div>';
+        state.pickerMatches = matches;
+      }
+      function openQuickAdd() {
+        document.getElementById("dialog-overlay").hidden = false;
+        document.getElementById("dialog").innerHTML =
+          '<div class="dialog"><div class="dialog-head"><div><div class="dialog-title" id="dialog-title">新增商品档案</div><div class="dialog-desc">建立档案后即可在进货录入中自动识别。</div></div><button class="close-btn" type="button" data-action="close-dialog" aria-label="关闭"><i class="pi pi-times"></i></button></div>' +
+          '<div class="dialog-body"><div class="quick-grid"><div class="field"><label class="required">商品编号</label><input class="control tnum" id="quick-code" value="' + esc(state.form.code || "") + '" /></div><div class="field"><label class="required">供货商</label><input class="control" id="quick-supplier" value="' + esc(state.form.supplier || "") + '" /></div><div class="field wide"><label class="required">规格型号</label><input class="control" id="quick-spec" value="' + esc(state.form.spec || "") + '" /></div><div class="field"><label>计量单位</label><input class="control" id="quick-unit" value="' + esc(state.form.unit || "件") + '" /></div><div class="field"><label>参考单价</label><input class="control number" id="quick-price" type="number" step="0.01" value="' + Number(state.form.price || 0).toFixed(2) + '" /></div></div></div>' +
+          '<div class="dialog-foot"><button class="btn" type="button" data-action="close-dialog">取消</button><button class="btn primary" type="button" data-action="quick-save"><i class="pi pi-check"></i>保存档案</button></div></div>';
+      }
+      function openConfirm(title, desc, callback) {
+        document.getElementById("dialog-overlay").hidden = false;
+        document.getElementById("dialog").innerHTML =
+          '<div class="dialog small"><div class="dialog-head"><div><div class="dialog-title" id="dialog-title">' + title + '</div><div class="dialog-desc">' + desc + '</div></div><button class="close-btn" type="button" data-action="close-dialog" aria-label="关闭"><i class="pi pi-times"></i></button></div><div class="dialog-foot"><button class="btn" type="button" data-action="close-dialog">取消</button><button class="btn danger" type="button" id="confirm-action"><i class="pi pi-trash"></i>删除</button></div></div>';
+        document.getElementById("confirm-action").onclick = callback;
+      }
+      function closeDialog() {
+        document.getElementById("dialog-overlay").hidden = true;
+        document.getElementById("dialog").innerHTML = "";
+      }
+      function openCommand() {
+        document.getElementById("dialog-overlay").hidden = false;
+        document.getElementById("dialog").innerHTML =
+          '<div class="dialog palette"><div class="dialog-head"><div><div class="dialog-title" id="dialog-title">快速搜索</div><div class="dialog-desc">输入页面、动作或单据编号，使用键盘快速跳转。</div></div><button class="close-btn" type="button" data-action="close-dialog" aria-label="关闭"><i class="pi pi-times"></i></button></div><div class="dialog-body"><input class="palette-search" id="palette-search" placeholder="搜索进货记录、供货商或操作…" autofocus /><div class="palette-list" id="palette-list"></div></div></div>';
+        renderPalette("");
+        setTimeout(function () { var input = document.getElementById("palette-search"); if (input) input.focus(); }, 0);
+      }
+      function renderPalette(query) {
+        var commands = [
+          { icon: "pi-plus", label: "新增进货记录", meta: "创建 / Purchase", action: "focus-entry" },
+          { icon: "pi-building", label: "供货商档案", meta: "导航 / Master data", action: "help" },
+          { icon: "pi-file", label: "采购订单", meta: "导航 / Purchase", action: "help" },
+          { icon: "pi-refresh", label: "刷新当前记录", meta: "操作 / Data", action: "refresh" }
+        ];
+        var q = String(query || "").toLowerCase();
+        if (q) commands = commands.filter(function (item) { return (item.label + item.meta).toLowerCase().indexOf(q) >= 0; });
+        document.getElementById("palette-list").innerHTML = commands.map(function (item) { return '<button class="palette-item" type="button" data-action="palette-go" data-command="' + item.action + '"><span class="picker-icon"><i class="pi ' + item.icon + '"></i></span><span><strong>' + item.label + '</strong><small>' + item.meta + '</small></span><span class="palette-badge">Enter</span></button>'; }).join("") || '<div class="table-empty"><strong>没有匹配结果</strong><span>尝试输入“新增”或“刷新”。</span></div>';
+      }
+      function handleAction(action, target) {
+        var id = Number(target.getAttribute("data-id"));
+        if (action === "theme") { state.theme = state.theme === "dark" ? "light" : "dark"; setTheme(); }
+        else if (action === "command") openCommand();
+        else if (action === "focus-entry") { closeDialog(); document.getElementById("entry-section").scrollIntoView({ behavior: "smooth", block: "start" }); focusCode(); }
+        else if (action === "lookup") { state.pickerCode = state.form.code; openPicker(); }
+        else if (action === "quick-add") openQuickAdd();
+        else if (action === "save") saveForm();
+        else if (action === "reset") resetForm();
+        else if (action === "refresh") { toast("已刷新最新进货记录", "success", "pi-refresh"); renderAll(); }
+        else if (action === "clear-filters") { state.datePreset = "ALL"; state.supplier = "ALL"; state.search = ""; state.dateFrom = ""; state.dateTo = ""; state.stock = "ALL"; state.pay = "ALL"; state.qty = "ALL"; state.page = 1; renderAll(); toast("已清除全部筛选条件", "success", "pi-filter-slash"); }
+        else if (action === "copy-selected") { toast("已复制 " + state.selected.size + " 条记录", "success", "pi-copy"); }
+        else if (action === "edit") editRow(id);
+        else if (action === "delete") removeRow(id);
+        else if (action === "cycle-stock") cycleStock(id);
+        else if (action === "payment") openPayment(id);
+        else if (action === "close-dialog") closeDialog();
+        else if (action === "save-payment") {
+          var row = rows.find(function (item) { return item.id === state.payment.rowId; });
+          if (row) { row.pay = "complete"; toast("已登记付款并更新状态", "success", "pi-check"); }
+          closeDialog(); renderAll();
+        }
+        else if (action === "picker-select") {
+          var item = state.pickerMatches[Number(target.getAttribute("data-index"))];
+          if (item) { state.form.code = item.code; state.form.supplier = item.supplier; state.form.spec = item.spec; state.form.unit = item.unit; state.form.price = item.price; state.form.matched = true; state.form.miss = false; closeDialog(); renderForm(); toast("已选择商品档案", "success", "pi-check"); }
+        }
+        else if (action === "quick-save") {
+          var newGood = { code: document.getElementById("quick-code").value.trim().toUpperCase(), supplier: document.getElementById("quick-supplier").value.trim(), spec: document.getElementById("quick-spec").value.trim(), unit: document.getElementById("quick-unit").value.trim() || "件", price: Number(document.getElementById("quick-price").value || 0) };
+          if (!newGood.code || !newGood.supplier || !newGood.spec) { toast("请填写商品编号、供货商和规格型号", "warning", "pi-exclamation-triangle"); return; }
+          goods.push(newGood); state.form.code = newGood.code; state.form.supplier = newGood.supplier; state.form.spec = newGood.spec; state.form.unit = newGood.unit; state.form.price = newGood.price; state.form.matched = true; state.form.miss = false; closeDialog(); renderForm(); toast("商品档案已保存并自动带入", "success", "pi-check");
+        }
+        else if (action === "palette-go") {
+          var command = target.getAttribute("data-command");
+          closeDialog();
+          if (command === "focus-entry") { document.getElementById("entry-section").scrollIntoView({ behavior: "smooth", block: "start" }); focusCode(); }
+          if (command === "refresh") { toast("已刷新当前数据", "success", "pi-refresh"); renderAll(); }
+        }
+        else if (action === "help") toast("这是统一设计系统 Demo，按钮和状态均可交互", "success", "pi-info-circle");
+      }
+
+      document.addEventListener("click", function (event) {
+        var target = event.target.closest("[data-action]");
+        if (target) handleAction(target.getAttribute("data-action"), target);
+        var nav = event.target.closest(".nav-item");
+        if (nav && !nav.hasAttribute("data-action")) {
+          document.querySelectorAll(".nav-item").forEach(function (item) { item.classList.remove("active"); });
+          nav.classList.add("active");
+          toast("已切换到" + nav.textContent.trim(), "success", "pi-arrow-right");
+        }
+        var segmentEl = event.target.closest("[data-segment]");
+        if (segmentEl) {
+          var parent = segmentEl.parentElement;
+          var value = segmentEl.getAttribute("data-segment");
+          if (parent.id === "stock-segments") state.stock = value;
+          else if (parent.id === "pay-segments") state.pay = value;
+          else if (parent.id === "qty-segments") state.qty = value;
+          else if (parent.id === "date-segments") {
+            state.datePreset = value;
+            var now = new Date("2026-08-18T12:00:00");
+            if (value === "ALL") { state.dateFrom = ""; state.dateTo = ""; }
+            if (value === "today") { state.dateFrom = "2026-08-18"; state.dateTo = "2026-08-18"; }
+            if (value === "7d") { state.dateFrom = "2026-08-12"; state.dateTo = "2026-08-18"; }
+            if (value === "month") { state.dateFrom = "2026-08-01"; state.dateTo = "2026-08-18"; }
+            if (value === "30d") { state.dateFrom = "2026-07-20"; state.dateTo = "2026-08-18"; }
+          }
+          state.page = 1; renderAll();
+        }
+        var method = event.target.closest("[data-method]");
+        if (method) {
+          state.payment.method = method.getAttribute("data-method");
+          openPayment(state.payment.rowId);
+        }
+        var page = event.target.closest("[data-page]");
+        if (page) { state.page = Number(page.getAttribute("data-page")); renderTable(); }
+      });
+      document.addEventListener("input", function (event) {
+        var target = event.target;
+        if (target.matches("[data-field]")) {
+          var field = target.getAttribute("data-field");
+          state.form[field] = target.type === "number" ? Number(target.value) : target.value;
+          if (field === "qty" || field === "price") {
+            var sub = Number(state.form.qty || 0) * Number(state.form.price || 0);
+            document.getElementById("entry-subtotal").textContent = money(sub);
+            document.getElementById("entry-subtotal").classList.toggle("return", sub < 0);
+          }
+        }
+        if (target.id === "filter-search") { state.search = target.value; state.page = 1; renderAll(); }
+        if (target.id === "palette-search") renderPalette(target.value);
+      });
+      document.addEventListener("change", function (event) {
+        var target = event.target;
+        if (target.id === "filter-supplier") { state.supplier = target.value; state.page = 1; renderAll(); }
+        if (target.id === "filter-from") { state.dateFrom = target.value; state.datePreset = "custom"; state.page = 1; renderAll(); }
+        if (target.id === "filter-to") { state.dateTo = target.value; state.datePreset = "custom"; state.page = 1; renderAll(); }
+        if (target.id === "page-size") { state.pageSize = Number(target.value); state.page = 1; renderTable(); }
+        if (target.id === "select-all") {
+          var pageRows = filteredRows().slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
+          if (target.checked) pageRows.forEach(function (row) { state.selected.add(row.id); });
+          else pageRows.forEach(function (row) { state.selected.delete(row.id); });
+          renderTable();
+        }
+        if (target.matches("[data-row-check]")) {
+          var id = Number(target.getAttribute("data-row-check"));
+          if (target.checked) state.selected.add(id); else state.selected.delete(id);
+          renderTable();
+        }
+      });
+      document.addEventListener("keydown", function (event) {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); openCommand(); }
+        if (event.key === "F1") { event.preventDefault(); saveForm(); }
+        if (event.key === "F2") { event.preventDefault(); resetForm(); }
+        if (event.key === "Escape" && !document.getElementById("dialog-overlay").hidden) closeDialog();
+        if (event.key === "Enter" && event.target.id === "entry-code") { event.preventDefault(); recognizeCode(); }
+      });
+      document.getElementById("dialog-overlay").addEventListener("click", function (event) {
+        if (event.target.id === "dialog-overlay") closeDialog();
+      });
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

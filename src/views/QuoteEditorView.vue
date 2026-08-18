@@ -436,12 +436,12 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   gap: 8px;
 }
 .status-chip {
-  padding: 3px 7px;
+  padding: 2px 7px;
   border-radius: var(--radius-sm, 4px);
   background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body, #383838);
-  font-size: 12px;
-  font-weight: 700;
+  color: var(--text-primary, #272835);
+  font-size: 11px;
+  font-weight: 500;
 }
 .status-chip.sent {
   background: var(--status-info-bg);
@@ -644,11 +644,11 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   padding: 10px 8px;
   border-top: 1px solid var(--color-mute, #d8d3c5);
   border-bottom: 1px solid var(--color-mute, #d8d3c5);
-  color: var(--color-body-mid, #525252);
+  color: var(--text-secondary, #525866);
   background: var(--color-canvas-soft, #f4efe9);
   font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 .items-card .items-table td {
   padding: 4px 6px;
@@ -688,7 +688,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 .items-card .items-table :deep(.p-inputnumber-input) {
   width: 100%;
   height: 30px;
-  font-size: 12px;
+  font-size: 13px;
   padding: 5px 8px;
   border: 1px solid transparent;
   background-color: transparent;
@@ -704,8 +704,8 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 .readonly-cell {
   background-color: transparent;
-  color: var(--color-body-mid, #525252);
-  font-size: 12px;
+  color: var(--text-secondary, #525866);
+  font-size: 13px;
 }
 .cell-text {
   display: block;
@@ -713,10 +713,10 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--color-body-mid, #525252);
+  color: var(--text-secondary, #525866);
 }
 .cell-text.has-val {
-  color: var(--color-ink, #201515);
+  color: var(--text-primary, #272835);
   font-weight: 400;
 }
 .unit-badge {
@@ -724,34 +724,34 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   padding: 2px 8px;
   border-radius: 4px;
   background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body, #383838);
-  font-size: 12px;
-  font-weight: 600;
+  color: var(--text-secondary, #525866);
+  font-size: 11px;
+  font-weight: 500;
 }
 .unit-badge.empty {
   background: transparent;
-  color: var(--color-ink-faint, #64748B);
+  color: var(--text-disabled, #AEB2BA);
   font-weight: normal;
 }
 .numeric-cell :deep(.p-inputnumber-input) {
   text-align: right;
-  font-family: var(--font-mono);
+  font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
 }
 .amount,
 .amount-cell {
-  color: var(--color-ink, #201515);
-  font-size: 14px;
-  font-weight: 700;
+  color: var(--text-primary, #272835);
+  font-size: 13px;
+  font-weight: 600;
   white-space: nowrap;
-  font-family: var(--font-mono);
+  font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
 }
 .row-seq {
-  color: var(--color-body-mid, #525252);
+  color: var(--text-secondary, #525866);
   font-size: 12px;
-  font-weight: 600;
-  font-family: var(--font-mono);
+  font-weight: 500;
+  font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -917,9 +917,9 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   display: flex;
   justify-content: space-between;
   margin-bottom: 10px;
-  color: var(--color-body, #383838);
+  color: var(--text-primary, #272835);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .form-card :deep(.p-textarea) {
   border: 1px solid var(--color-mute, #d8d3c5);

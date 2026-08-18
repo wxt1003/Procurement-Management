@@ -241,13 +241,14 @@ const currentDateDisplay = computed(() => {
   align-items: center;
   gap: 6px;
   font-size: 12px;
+  line-height: 18px;
 }
 
 .topbar-domain {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #6B7280;
+  color: var(--text-secondary, #525866);
   font-weight: 400;
   white-space: nowrap;
 }
@@ -266,7 +267,7 @@ const currentDateDisplay = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #4B5563;
+  color: var(--text-secondary, #525866);
   font-weight: 400;
   white-space: nowrap;
 }
@@ -276,8 +277,10 @@ const currentDateDisplay = computed(() => {
 }
 
 .topbar-current {
-  color: #111827;
+  color: var(--text-primary, #272835);
   font-weight: 600;
+  font-size: 12px;
+  line-height: 18px;
   white-space: nowrap;
   padding: 2px 8px;
   background: #FFFFFF;

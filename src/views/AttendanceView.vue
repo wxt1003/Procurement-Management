@@ -458,22 +458,22 @@ async function exportSalarySummaryImage() {
     context.fillStyle = '#ffffff'
     context.fillRect(0, 0, logicalWidth, logicalHeight)
     context.textBaseline = 'middle'
-    context.font = "800 12px 'MiSans', 'Microsoft YaHei', sans-serif"
+    context.font = "600 12px 'PingFang SC', 'Microsoft YaHei', sans-serif"
     context.fillStyle = '#64748b'
     context.fillText('MONTHLY PAYROLL SUMMARY', padding, padding + 5)
     const [year, monthNumber] = month.value.split('-')
-    context.font = "700 30px 'MiSans', 'Microsoft YaHei', sans-serif"
+    context.font = "600 24px 'PingFang SC', 'Microsoft YaHei', sans-serif"
     context.fillStyle = '#172554'
     context.fillText(`${year}年${Number(monthNumber)}月员工工资汇总`, padding, padding + 42)
-    context.font = "400 13px 'MiSans', 'Microsoft YaHei', sans-serif"
+    context.font = "400 13px 'PingFang SC', 'Microsoft YaHei', sans-serif"
     context.fillStyle = '#64748b'
     context.fillText('依据本月考勤及工资配置计算 · 半天按 0.5 个休息日统计', padding, padding + 77)
     drawRoundedRect(context, logicalWidth - padding - 168, padding, 168, 70, 9, '#fff7f7', '#fecaca')
     context.textAlign = 'center'
-    context.font = "800 15px 'MiSans', 'Microsoft YaHei', sans-serif"
+    context.font = "600 14px 'PingFang SC', 'Microsoft YaHei', sans-serif"
     context.fillStyle = '#b91c1c'
     context.fillText('内部工资资料', logicalWidth - padding - 84, padding + 25)
-    context.font = "400 11px 'MiSans', 'Microsoft YaHei', sans-serif"
+    context.font = "400 11px 'PingFang SC', 'Microsoft YaHei', sans-serif"
     context.fillStyle = '#ef4444'
     context.fillText('请妥善保管', logicalWidth - padding - 84, padding + 49)
     context.textAlign = 'left'
@@ -496,13 +496,13 @@ async function exportSalarySummaryImage() {
     overviewItems.forEach((item, index) => {
       const x = padding + index * (overviewWidth + overviewGap)
       drawRoundedRect(context, x, overviewY, overviewWidth, 82, 8, item.fill, item.stroke)
-      context.font = "700 12px 'MiSans', 'Microsoft YaHei', sans-serif"
+      context.font = "500 12px 'PingFang SC', 'Microsoft YaHei', sans-serif"
       context.fillStyle = '#64748b'
       context.fillText(item.label, x + 14, overviewY + 19)
-      context.font = "700 18px 'MiSans', 'Microsoft YaHei', sans-serif"
+      context.font = "600 18px 'JetBrains Mono', 'PingFang SC', sans-serif"
       context.fillStyle = item.color
       context.fillText(fitCanvasText(context, item.value, overviewWidth - 28), x + 14, overviewY + 45)
-      context.font = "400 10px 'MiSans', 'Microsoft YaHei', sans-serif"
+      context.font = "400 10px 'PingFang SC', 'Microsoft YaHei', sans-serif"
       context.fillStyle = '#94a3b8'
       context.fillText(item.note, x + 14, overviewY + 67)
     })
@@ -524,7 +524,7 @@ async function exportSalarySummaryImage() {
       context.strokeStyle = '#46678f'
       context.strokeRect(x, tableY, widths[index], tableHeadHeight)
       context.textAlign = 'center'
-      context.font = "600 12px 'MiSans', 'Microsoft YaHei', sans-serif"
+      context.font = "500 12px 'PingFang SC', 'Microsoft YaHei', sans-serif"
       context.fillStyle = '#ffffff'
       context.fillText(column.label, x + widths[index] / 2, tableY + tableHeadHeight / 2)
       x += widths[index]
@@ -546,7 +546,7 @@ async function exportSalarySummaryImage() {
         context.strokeStyle = '#dbe3ec'
         context.strokeRect(x, y, widths[columnIndex], rowHeight)
         context.textAlign = columnIndex === 1 ? 'left' : 'center'
-        context.font = `${columnIndex === 1 || columnIndex === values.length - 1 ? '800' : '400'} 12px 'MiSans', 'Microsoft YaHei', sans-serif`
+        context.font = `${columnIndex === 1 || columnIndex === values.length - 1 ? '600' : '400'} 12px 'PingFang SC', 'Microsoft YaHei', sans-serif`
         context.fillStyle = columnIndex === values.length - 1
           ? '#1d4ed8'
           : columnIndex === values.length - 2
@@ -567,7 +567,7 @@ async function exportSalarySummaryImage() {
       context.strokeStyle = '#cbd5e1'
       context.strokeRect(x, totalY, widths[columnIndex], rowHeight)
       context.textAlign = 'center'
-      context.font = "700 12px 'MiSans', 'Microsoft YaHei', sans-serif"
+      context.font = "600 12px 'PingFang SC', 'Microsoft YaHei', sans-serif"
       context.fillStyle = columnIndex === totalValues.length - 1 ? '#1d4ed8' : '#1e3a5f'
       context.fillText(fitCanvasText(context, value, widths[columnIndex] - 16), x + widths[columnIndex] / 2, totalY + rowHeight / 2)
       x += widths[columnIndex]
@@ -575,13 +575,13 @@ async function exportSalarySummaryImage() {
 
     const footerY = totalY + rowHeight + 34
     context.textAlign = 'left'
-    context.font = "400 11px 'MiSans', 'Microsoft YaHei', sans-serif"
+    context.font = "400 11px 'PingFang SC', 'Microsoft YaHei', sans-serif"
     context.fillStyle = '#94a3b8'
     context.fillText(`生成时间：${salaryExportGeneratedAt.value}`, padding, footerY)
     context.textAlign = 'center'
     context.fillText('计算公式：月工资 + 日工资 ×（应休天数 - 实际休息天数）', logicalWidth / 2, footerY)
     context.textAlign = 'right'
-    context.font = "600 11px 'MiSans', 'Microsoft YaHei', sans-serif"
+    context.font = "600 11px 'PingFang SC', 'Microsoft YaHei', sans-serif"
     context.fillStyle = '#b91c1c'
     context.fillText('内部资料 · 请勿外传', logicalWidth - padding, footerY)
 
@@ -1241,8 +1241,9 @@ thead th {
   z-index: 3;
   height: 38px;
   background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body, #383838);
-  font-weight: 700;
+  color: var(--text-secondary, #525866);
+  font-size: 12px;
+  font-weight: 500;
 }
 .employee-col {
   position: sticky;
@@ -1339,9 +1340,9 @@ thead .employee-col {
   width: 42px;
   min-width: 42px;
   background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body, #383838);
-  font-weight: 700;
-  font-family: var(--font-mono);
+  color: var(--text-primary, #272835);
+  font-weight: 600;
+  font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
 }
 .action-col {
@@ -1375,8 +1376,9 @@ thead .employee-col {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 700;
-  color: var(--color-ink, #201515);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary, #272835);
 }
 .employee-form {
   display: grid;
@@ -1476,8 +1478,8 @@ thead .employee-col {
   box-shadow: var(--shadow-card);
 }
 .salary-lock-icon i { font-size: 22px; }
-.salary-locked-panel strong { color: var(--color-ink, #201515); font-size: 14px; font-weight: 700; }
-.salary-locked-panel p { margin: 5px 0 0; color: var(--color-body-mid, #525252); font-size: 13px; line-height: 1.6; }
+.salary-locked-panel strong { color: var(--text-primary, #272835); font-size: 14px; font-weight: 600; }
+.salary-locked-panel p { margin: 5px 0 0; color: var(--text-secondary, #525866); font-size: 13px; line-height: 1.6; }
 .salary-formula-note {
   display: flex;
   align-items: center;
@@ -1509,18 +1511,18 @@ thead .employee-col {
   border-radius: 9px;
   background: var(--color-canvas-soft, #f4efe9);
 }
-.salary-overview span { color: var(--color-body-mid, #525252); font-size: 12px; }
+.salary-overview span { color: var(--text-secondary, #525866); font-size: 12px; }
 .salary-overview strong {
   overflow: hidden;
-  color: var(--color-ink, #201515);
-  font-size: 17px;
-  font-weight: 700;
+  color: var(--text-primary, #272835);
+  font-size: 18px;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-mono);
+  font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
 }
-.salary-overview strong small { color: var(--color-body-mid, #525252); font-size: 12px; font-weight: 400; }
+.salary-overview strong small { color: var(--text-secondary, #525866); font-size: 12px; font-weight: 400; }
 .salary-overview .salary-overview-payable { border-color: var(--status-info-border); background: var(--status-info-bg); }
 .salary-overview .salary-overview-payable strong { color: var(--status-info-text); }
 .salary-overview .salary-overview-supplement { border-color: var(--status-success-border); background: var(--status-success-bg); }
@@ -1559,21 +1561,21 @@ thead .employee-col {
   border-radius: 9px;
   background: var(--color-primary-soft, #fff3ec);
   color: var(--color-primary, #ff4f00);
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
 }
 .salary-card-header > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.salary-card-header > div strong { color: var(--color-ink, #201515); font-size: 14px; font-weight: 700; }
-.salary-card-header > div small { color: var(--color-body-mid, #525252); font-size: 12px; }
+.salary-card-header > div strong { color: var(--text-primary, #272835); font-size: 14px; font-weight: 600; }
+.salary-card-header > div small { color: var(--text-secondary, #525866); font-size: 12px; }
 .salary-balance-pill {
   margin-left: auto;
-  padding: 4px 8px;
+  padding: 3px 8px;
   border: 1px solid var(--color-mute, #d8d3c5);
   border-radius: 999px;
   background: #fff;
-  color: var(--color-body, #383838);
-  font-size: 12px;
-  font-weight: 600;
+  color: var(--text-primary, #272835);
+  font-size: 11px;
+  font-weight: 500;
   white-space: nowrap;
 }
 .salary-balance-pill.supplement { border-color: var(--status-success-border); background: var(--status-success-bg); color: var(--status-success-text); }
@@ -1585,7 +1587,7 @@ thead .employee-col {
   padding: 13px 14px 12px;
 }
 .salary-input-grid label { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.salary-input-grid label > span { color: var(--color-body, #383838); font-size: 12px; font-weight: 600; }
+.salary-input-grid label > span { color: var(--text-secondary, #525866); font-size: 12px; font-weight: 500; }
 .salary-input-grid :deep(.p-inputnumber),
 .salary-input-grid :deep(.p-inputnumber-input) { width: 100%; }
 .salary-input-grid :deep(.p-inputnumber-input) {
@@ -1593,7 +1595,7 @@ thead .employee-col {
   border: 1px solid var(--color-mute, #d8d3c5);
   border-radius: 7px;
   font-size: 13px;
-  font-family: var(--font-mono);
+  font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
 }
 .salary-calculation-grid {
@@ -1613,8 +1615,8 @@ thead .employee-col {
   border-right: 1px solid var(--color-border-subtle, #eae5d9);
 }
 .salary-calculation-grid > div:last-child { border-right: 0; }
-.salary-calculation-grid span { color: var(--color-body-mid, #525252); font-size: 12px; }
-.salary-calculation-grid strong { color: var(--color-ink, #201515); font-size: 13px; font-weight: 700; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.salary-calculation-grid span { color: var(--text-secondary, #525866); font-size: 12px; }
+.salary-calculation-grid strong { color: var(--text-primary, #272835); font-size: 13px; font-weight: 600; font-family: var(--font-number); font-variant-numeric: tabular-nums; }
 .salary-calculation-grid small { overflow: hidden; color: var(--color-body-mid, #525252); font-size: 9.5px; text-overflow: ellipsis; white-space: nowrap; }
 .salary-calculation-grid .is-supplement strong { color: var(--status-success-text); }
 .salary-calculation-grid .is-deduction strong { color: var(--status-danger-text); }

@@ -283,8 +283,8 @@ function amountText(value: unknown) {
   text-align: center;
 }
 .pv-empty i { font-size: 36px; color: var(--color-ink-faint, #64748B); }
-.pv-empty p { margin: 0; font-weight: 700; color: var(--color-ink, #201515); }
-.pv-empty small { color: var(--color-body-mid, #525252); }
+.pv-empty p { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-primary, #272835); }
+.pv-empty small { color: var(--text-secondary, #525866); font-size: 12px; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
@@ -356,8 +356,8 @@ function amountText(value: unknown) {
   border-radius: var(--radius-sm, 4px);
   background: var(--status-success-bg, #f0fdf4);
   color: var(--status-success-solid, #16a34a);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .deposit-picker-main {
@@ -368,9 +368,9 @@ function amountText(value: unknown) {
 }
 
 .deposit-address {
-  color: var(--color-ink, #201515);
-  font-size: 14px;
-  font-weight: 700;
+  color: var(--text-primary, #272835);
+  font-size: 13px;
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -380,14 +380,14 @@ function amountText(value: unknown) {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--color-body, #383838);
-  font-size: 13px;
+  color: var(--text-secondary, #525866);
+  font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.deposit-contact i { font-size: 14px; color: var(--color-body-mid, #525252); }
+.deposit-contact i { font-size: 14px; color: var(--text-secondary, #525866); }
 
 .deposit-picker-meta {
   display: flex;
@@ -399,15 +399,15 @@ function amountText(value: unknown) {
 }
 
 .deposit-method-pill {
-  color: var(--color-body, #383838);
+  color: var(--text-secondary, #525866);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .deposit-date {
-  color: var(--color-body-mid, #525252);
+  color: var(--text-secondary, #525866);
   font-size: 12px;
-  font-family: var(--font-mono);
+  font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
 }
 
@@ -420,9 +420,9 @@ function amountText(value: unknown) {
 
 .deposit-picker-amount {
   color: var(--status-success-solid, #16a34a);
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
-  font-family: var(--font-mono);
+  font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
 }
 
@@ -440,7 +440,7 @@ function amountText(value: unknown) {
 
 .deposit-ft-left {
   font-size: 13px;
-  color: var(--color-body, #383838);
+  color: var(--text-primary, #272835);
 }
 
 .deposit-selected-info {
@@ -451,10 +451,10 @@ function amountText(value: unknown) {
   font-weight: 600;
 }
 .deposit-selected-info i { font-size: 16px; }
-.deposit-selected-info strong { color: var(--color-ink, #201515); }
+.deposit-selected-info strong { color: var(--text-primary, #272835); }
 
 .deposit-unselected-info {
-  color: var(--color-body-mid, #525252);
+  color: var(--text-secondary, #525866);
 }
 
 .deposit-ft-actions {
@@ -466,30 +466,30 @@ function amountText(value: unknown) {
 .deposit-btn-cancel {
   background: transparent;
   border: none;
-  color: var(--color-body, #383838);
+  color: var(--text-primary, #272835);
   font-family: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  padding: 10px 20px;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 8px 16px;
   cursor: pointer;
   border-radius: var(--radius-md, 8px);
   transition: all .12s;
 }
-.deposit-btn-cancel:hover { background: #fff; color: var(--color-ink, #201515); }
+.deposit-btn-cancel:hover { background: #fff; color: var(--text-primary, #272835); }
 
 .deposit-btn-apply {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 40px;
-  padding: 0 24px;
+  height: 36px;
+  padding: 0 20px;
   background: var(--status-success-solid, #16a34a);
   border: none;
   border-radius: var(--radius-md, 8px);
   color: #fff;
   font-family: inherit;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
   box-shadow: 0 2px 6px rgba(22, 163, 74, 0.22);
   transition: all .15s;

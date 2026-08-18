@@ -88,10 +88,10 @@ const {
 </template>
 
 <style scoped>
-.pv-empty { padding: 40px; text-align: center; color: var(--color-body-mid, #525252); font-family: inherit; font-size: 13px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.pv-empty i { font-size: 32px; color: var(--color-ink-faint, #64748B); }
-.pv-empty p { margin: 0; font-weight: 700; color: var(--color-ink, #201515); }
-.pv-muted { color: var(--color-ink-faint, #64748B); }
+.pv-empty { padding: 40px; text-align: center; color: var(--text-secondary, #525866); font-family: inherit; font-size: 13px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pv-empty i { font-size: 32px; color: var(--text-tertiary, #868C98); }
+.pv-empty p { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-primary, #272835); }
+.pv-muted { color: var(--text-tertiary, #868C98); }
 
 .ledger-list {
   width: 45%;
@@ -198,8 +198,8 @@ const {
   padding: 2px 8px;
   border-radius: var(--radius-sm, 4px);
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 500;
 }
 .ledger-type-pill.type-company { color: var(--status-info-text, #1e40af); background: var(--status-info-bg, #eff6ff); }
 .ledger-type-pill.type-individual { color: var(--status-success-solid, #16a34a); background: var(--status-success-bg, #f0fdf4); }
@@ -216,14 +216,14 @@ const {
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--color-body, #383838);
+  color: var(--text-secondary, #525866);
   font-family: inherit;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ledger-meta-chip i { flex: 0 0 auto; font-size: 12px; color: var(--color-body-mid, #525252); }
+.ledger-meta-chip i { flex: 0 0 auto; font-size: 12px; color: var(--text-tertiary, #868C98); }
 button.ledger-meta-chip { cursor: pointer; transition: all .15s ease; }
 button.ledger-meta-chip:hover { border-color: transparent; background: transparent; color: var(--color-primary, #ff4f00); }
 button.ledger-meta-chip .ledger-copy-icon { margin-left: 2px; font-size: 12px; opacity: .55; }
@@ -237,8 +237,8 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--color-primary, #f
   padding: 3px 10px;
   border-radius: var(--radius-pill, 9999px);
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 500;
   white-space: nowrap;
 }
 .ledger-status-pill span { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
@@ -246,7 +246,7 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--color-primary, #f
 .ledger-status-pill.muted { background: var(--color-canvas-soft, #f4efe9); color: var(--color-body-mid, #525252); border: 1px solid var(--color-border-subtle, #eae5d9); }
 
 .ledger-customer-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--radius-pill, 9999px);
-                        font-size: 12px; font-weight: 600; white-space: nowrap; }
+                        font-size: 11px; font-weight: 500; white-space: nowrap; }
 .ledger-customer-pill.inactive { background: var(--status-danger-bg, #fef2f2); color: var(--status-danger-solid, #dc2626); }
 .ledger-customer-pill i { font-size: 12px; }
 

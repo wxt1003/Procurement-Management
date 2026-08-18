@@ -468,9 +468,9 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--color-body-mid, #525252);
-  font-size: 12px;
-  font-weight: 700;
+  color: var(--text-tertiary, #868C98);
+  font-size: 11px;
+  font-weight: 500;
 }
 .page-eyebrow i {
   color: var(--color-primary, #ff4f00);
@@ -479,14 +479,14 @@ onMounted(() => {
 .todo-title-block h1 {
   margin: 0;
   margin-top: 2px;
-  color: var(--color-ink, #201515);
-  font-size: 20px;
+  color: var(--text-primary, #272835);
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: 0;
 }
 .todo-title-block p {
   margin: 3px 0 0;
-  color: var(--color-body-mid, #525252);
+  color: var(--text-secondary, #525866);
   font-size: 12px;
   font-weight: 400;
 }
@@ -495,8 +495,8 @@ onMounted(() => {
   border-color: var(--color-primary, #ff4f00);
   background: var(--color-primary, #ff4f00);
   box-shadow: none;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 500;
 }
 .todo-summary {
   display: flex;
@@ -781,8 +781,8 @@ onMounted(() => {
   height: 20px;
   padding: 0 7px;
   border-radius: var(--radius-pill, 9999px);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 500;
   border: 1px solid transparent;
 }
 .priority-high {
@@ -802,20 +802,20 @@ onMounted(() => {
 }
 .task-card h3 {
   margin: 0;
-  color: var(--color-ink, #201515);
+  color: var(--text-primary, #272835);
   font-size: 13px;
   line-height: 1.35;
-  font-weight: 700;
+  font-weight: 600;
 }
 .task-card.done h3 {
-  color: var(--color-body-mid, #525252);
+  color: var(--text-secondary, #525866);
   text-decoration: line-through;
 }
 .task-card p {
   display: -webkit-box;
   margin: 6px 0 0;
   overflow: hidden;
-  color: var(--color-body, #383838);
+  color: var(--text-secondary, #525866);
   font-size: 12px;
   line-height: 1.4;
   -webkit-box-orient: vertical;
@@ -827,7 +827,7 @@ onMounted(() => {
   justify-content: space-between;
   gap: 10px;
   margin-top: 10px;
-  color: var(--color-body-mid, #525252);
+  color: var(--text-secondary, #525866);
   font-size: 12px;
 }
 .task-meta span {
@@ -842,7 +842,7 @@ onMounted(() => {
 }
 .task-meta .danger {
   color: var(--status-danger-solid, #dc2626);
-  font-weight: 700;
+  font-weight: 600;
 }
 .empty-column {
   min-height: 64px;
@@ -945,13 +945,14 @@ onMounted(() => {
   background: #fff;
 }
 .task-field > span {
-  color: var(--color-body, #383838);
+  color: var(--text-secondary, #525866);
   font-size: 12px;
-  font-weight: 700;
+  line-height: 18px;
+  font-weight: 500;
 }
 .task-field > span b {
   color: var(--status-danger-solid, #dc2626);
-  font-weight: 900;
+  font-weight: 500;
 }
 .task-field :deep(.p-inputtext),
 .task-field :deep(.p-select),
@@ -960,8 +961,9 @@ onMounted(() => {
 }
 .task-field-title :deep(.p-inputtext) {
   height: 38px;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
 }
 .form-grid {
   display: grid;
@@ -995,7 +997,8 @@ onMounted(() => {
   min-width: 98px;
   height: 38px;
   border-radius: 7px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 500;
 }
 :deep(.todo-dialog-footer .task-cancel-btn:not(:disabled)) {
   border-color: var(--color-mute, #d8d3c5);

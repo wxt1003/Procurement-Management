@@ -638,9 +638,9 @@ onMounted(load)
   padding: 11px 12px;
   background: var(--color-canvas-soft, #f4efe9);
   border-bottom: 1px solid var(--color-mute, #d8d3c5);
-  color: var(--color-body-mid, #525252);
+  color: var(--text-secondary, #525866);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .audit-table td {
@@ -717,14 +717,15 @@ onMounted(load)
   background: var(--color-primary, #ff4f00);
   color: #fff;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .user-cell strong {
   display: block;
-  color: var(--color-ink, #201515);
-  font-family: var(--font-sans);
+  color: var(--text-primary, #272835);
+  font-family: var(--font-ui);
   font-size: 13px;
+  font-weight: 600;
 }
 
 .module-pill,
@@ -733,11 +734,11 @@ onMounted(load)
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-height: 24px;
+  min-height: 22px;
   padding: 0 8px;
   border-radius: var(--radius-sm, 4px);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 500;
   white-space: nowrap;
   border: 1px solid transparent;
 }
@@ -777,20 +778,20 @@ onMounted(load)
 .module-pill.tone-gray,
 .action-pill.tone-gray {
   background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body, #383838);
+  color: var(--text-secondary, #525866);
   border-color: var(--color-mute, #d8d3c5);
 }
 
 .detail-cell {
   min-width: 330px;
   max-width: 560px;
-  color: var(--color-body, #383838);
+  color: var(--text-primary, #272835);
   line-height: 1.5;
 }
 
 .detail-cell :deep(strong) {
   color: var(--color-primary, #ff4f00);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .result-ok {
@@ -798,8 +799,8 @@ onMounted(load)
   align-items: center;
   gap: 4px;
   color: var(--status-success-solid, #16a34a);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .empty-state {

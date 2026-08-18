@@ -219,7 +219,7 @@ function txSubject(tx: DebtTransaction) {
   .summary-cell.paid strong { color: #047857; }
   .print-ledger-table { width: 100%; margin-top: 7mm; border-collapse: collapse; table-layout: fixed; font-size: 9.5pt; }
   .print-ledger-table th, .print-ledger-table td { padding: 2.4mm 2.5mm; border: 1px solid #cbd5e1; vertical-align: top; word-break: break-word; }
-  .print-ledger-table th { background: #e2e8f0; color: #111827; font-size: 8.5pt; font-weight: 800; text-align: left; }
+  .print-ledger-table th { background: #e2e8f0; color: #111827; font-size: 8.5pt; font-weight: 600; text-align: left; }
   .print-ledger-table thead { display: table-header-group; }
   .print-ledger-table tr { break-inside: avoid; page-break-inside: avoid; }
   .print-ledger-table th:nth-child(1) { width: 22mm; }
@@ -232,9 +232,9 @@ function txSubject(tx: DebtTransaction) {
   .print-summary-table th:nth-child(4) { width: 22mm; }
   .print-summary-table th:nth-child(5) { width: 28mm; }
   .print-summary-table th:nth-child(6) { width: 24mm; }
-  .num-col { text-align: right !important; white-space: nowrap; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .num-col { text-align: right !important; white-space: nowrap; font-family: var(--font-number); font-variant-numeric: tabular-nums; }
   .remark-col { color: #334155; }
-  .print-type { display: inline-block; min-width: 11mm; padding: .7mm 1.5mm; border-radius: 999px; font-size: 8pt; font-weight: 800; text-align: center; }
+  .print-type { display: inline-block; min-width: 11mm; padding: .7mm 1.5mm; border-radius: 999px; font-size: 8pt; font-weight: 600; text-align: center; }
   .print-type.debt { background: #fee2e2; color: #991b1b; }
   .print-type.paid { background: #dcfce7; color: #166534; }
   .print-empty-row { padding: 12mm !important; color: #64748b; text-align: center; }

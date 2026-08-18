@@ -357,8 +357,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .cf-flex-2 { flex: 2; }
 
 /* ── Labels (matches QuickLedgerDialog) ──────────────────────────────── */
-.cf-lbl { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--color-body, #383838); font-size: 12px; font-weight: 700; }
-.cf-lbl .req { color: var(--status-danger-solid, #dc2626); font-size: 13px; font-weight: 700; margin-left: 2px; }
+.cf-lbl { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-secondary, #525866); font-size: 12px; line-height: 18px; font-weight: 500; }
+.cf-lbl .req { color: var(--status-danger-solid, #dc2626); font-size: 12px; font-weight: 500; margin-left: 2px; }
 
 /* ── Input wraps (matches QuickLedgerDialog) ─────────────────────────── */
 .cf-input-wrap {
@@ -376,9 +376,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .cf-input-wrap > i { width: 38px; flex: 0 0 38px; color: var(--color-body-mid, #525252); text-align: center; font-size: 15px; transition: color .16s ease; }
 .cf-input-wrap:focus-within > i { color: var(--color-primary, #ff4f00); }
 
-:deep(.cf-input) { box-sizing: border-box; flex: 1 1 auto; width: 100%; min-width: 0; border: 0 !important; border-radius: 0; outline: 0; background: transparent !important; color: var(--color-ink, #201515); font-size: 13px; box-shadow: none !important; }
+:deep(.cf-input) { box-sizing: border-box; flex: 1 1 auto; width: 100%; min-width: 0; border: 0 !important; border-radius: 0; outline: 0; background: transparent !important; color: var(--text-primary, #272835); font-size: 13px; box-shadow: none !important; }
 :deep(input.cf-input) { height: 40px; padding: 0 12px 0 0; }
-:deep(.cf-input::placeholder) { color: var(--color-ink-faint, #64748B); }
+:deep(.cf-input::placeholder) { color: #9AA0AC; font-size: 13px; font-weight: 400; }
 
 .cf-phone-warn { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: -10px; color: var(--status-danger-solid, #dc2626); font-size: 12px; white-space: nowrap; }
 .cf-phone-warn i { flex-shrink: 0; }
@@ -408,18 +408,18 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .cf-preview-avatar.type-individual { border-color: var(--status-success-border, #bbf7d0); background: var(--status-success-bg, #f0fdf4); color: var(--status-success-solid, #16a34a); }
 .cf-preview-avatar.type-retail { border-color: var(--status-warning-border, #f9e2af); background: var(--status-warning-bg, #fef8eb); color: var(--status-warning-text, #b06000); }
 .cf-preview-meta { flex: 1; min-width: 0; }
-.cf-preview-name { overflow: hidden; color: var(--color-ink, #201515); font-family: inherit; font-size: 15px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.cf-preview-name.placeholder { color: var(--color-ink-faint, #64748B); font-weight: 600; }
+.cf-preview-name { overflow: hidden; color: var(--text-primary, #272835); font-family: inherit; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.cf-preview-name.placeholder { color: var(--text-tertiary, #868C98); font-weight: 500; }
 .cf-preview-sub { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; }
-.cf-preview-phone { display: inline-flex; align-items: center; gap: 4px; color: var(--color-body-mid, #525252); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.cf-preview-phone.muted { color: var(--color-ink-faint, #64748B); }
+.cf-preview-phone { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary, #525866); font-family: var(--font-number); font-variant-numeric: tabular-nums; }
+.cf-preview-phone.muted { color: var(--text-tertiary, #868C98); }
 .cf-preview-phone i { font-size: 12px; }
-.cf-preview-result { display: flex; align-items: center; gap: 7px; flex-shrink: 0; padding-left: 13px; border-left: 1px solid var(--color-border-subtle, #eae5d9); color: var(--color-body, #383838); font-size: 12px; font-weight: 600; }
+.cf-preview-result { display: flex; align-items: center; gap: 7px; flex-shrink: 0; padding-left: 13px; border-left: 1px solid var(--color-border-subtle, #eae5d9); color: var(--text-primary, #272835); font-size: 12px; font-weight: 500; }
 .cf-preview-result span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .cf-preview-result span i { color: var(--color-primary, #ff4f00); font-size: 13px; }
-.cf-result-plus { color: var(--color-ink-faint, #64748B); font-size: 12px; }
+.cf-result-plus { color: var(--text-tertiary, #868C98); font-size: 12px; }
 
-.cf-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: var(--radius-pill, 9999px); font-weight: 700; }
+.cf-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: var(--radius-pill, 9999px); font-size: 11px; font-weight: 500; }
 .cf-chip i { font-size: 12px; }
 .chip-company { background: var(--status-info-bg, #eff6ff); color: var(--status-info-text, #1e40af); }
 .chip-individual { background: var(--status-success-bg, #f0fdf4); color: var(--status-success-solid, #16a34a); }
@@ -497,9 +497,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .cf-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
 .cf-footer-tip { display: inline-flex; align-items: center; gap: 6px; color: var(--color-body-mid, #525252); font-size: 12px; }
 .cf-footer-tip i { color: var(--color-ink-faint, #64748B); font-size: 14px; }
-.cf-footer-tip .req-tip { color: var(--status-danger-solid, #dc2626); font-size: 14px; font-weight: 700; font-style: normal; margin: 0 2px; }
+.cf-footer-tip .req-tip { color: var(--status-danger-solid, #dc2626); font-size: 13px; font-weight: 500; font-style: normal; margin: 0 2px; }
 .cf-footer-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-.cf-footer-actions :deep(.p-button) { min-width: 78px; height: 36px; border-radius: var(--radius-md, 8px); font-size: 12px; font-weight: 700; }
+.cf-footer-actions :deep(.p-button) { min-width: 78px; height: 36px; border-radius: var(--radius-md, 8px); font-size: 13px; font-weight: 500; }
 .cf-footer-actions :deep(.p-button:last-child) { min-width: 132px; }
 
 /* ── Responsive ──────────────────────────────────────────────────────── */

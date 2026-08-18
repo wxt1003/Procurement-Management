@@ -180,49 +180,49 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   padding: 12px 16px;
   border-bottom: 1px solid var(--color-mute, #d8d3c5);
   background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body-mid, #525252);
+  color: var(--text-secondary, #525866);
   font-size: 12px;
-  font-weight: 700;
-  letter-spacing: .06em;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 .quote-table :deep(.p-datatable-tbody > tr > td) {
   padding: 13px 16px;
   border-bottom: 1px solid var(--color-border-subtle, #eae5d9);
-  color: var(--color-body, #383838);
+  color: var(--text-primary, #272835);
   font-size: 13px;
 }
 .quote-no {
-  color: var(--color-ink, #201515);
-  font-family: var(--font-mono);
-  font-weight: 700;
+  color: var(--text-primary, #272835);
+  font-family: var(--font-number);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .customer-name {
   display: block;
-  color: var(--color-ink, #201515);
+  color: var(--text-primary, #272835);
   font-weight: 600;
 }
 .subtext {
   display: block;
   margin-top: 2px;
-  color: var(--color-body-mid, #525252);
+  color: var(--text-secondary, #525866);
   font-size: 12px;
 }
 .money {
   display: block;
-  color: var(--color-ink, #201515);
-  font-family: var(--font-mono);
-  font-weight: 700;
+  color: var(--text-primary, #272835);
+  font-family: var(--font-number);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .status-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px;
+  padding: 2px 8px;
   border-radius: var(--radius-pill, 9999px);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 500;
   border: 1px solid transparent;
 }
 .status-pill::before {
@@ -233,14 +233,12 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   content: '';
 }
 .status-pill.draft {
-  color: var(--color-body, #383838);
-  background: var(--color-canvas-soft, #f4efe9);
-  border-color: var(--color-mute, #d8d3c5);
+  background: var(--color-canvas-inset, #ede7df);
+  color: var(--color-body-mid, #525252);
 }
 .status-pill.sent {
-  color: var(--status-info-text);
-  background: var(--status-info-bg);
-  border-color: var(--status-info-border);
+  background: var(--color-primary-soft, #fff3ec);
+  color: var(--color-primary, #ff4f00);
 }
 .status-pill.confirmed {
   color: var(--status-success-text);
@@ -248,9 +246,8 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   border-color: var(--status-success-border);
 }
 .status-pill.expired {
-  color: var(--status-warning-text);
-  background: var(--status-warning-bg);
-  border-color: var(--status-warning-border);
+  background: var(--color-canvas-inset, #ede7df);
+  color: var(--color-ink-faint, #64748B);
 }
 .status-pill.void {
   color: var(--status-danger-text);
@@ -277,7 +274,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   background: var(--color-primary-soft, #fff3ec);
   color: var(--color-primary, #ff4f00);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
 }
 .actions .action-edit :deep(.p-button-label) {
   white-space: nowrap;

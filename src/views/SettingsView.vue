@@ -704,7 +704,7 @@ onMounted(() => {
 .tab-btn.active {
   color: var(--color-primary, #ff4f00);
   border-bottom-color: var(--color-primary, #ff4f00);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .tab-btn.active i {
@@ -902,7 +902,7 @@ onMounted(() => {
 }
 .danger-title {
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--status-danger-text, #991b1b);
 }
 .danger-text {
@@ -925,7 +925,7 @@ onMounted(() => {
 }
 .backup-title {
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--status-success-text, #166534);
 }
 .backup-text {

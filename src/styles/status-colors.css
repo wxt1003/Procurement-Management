@@ -1,0 +1,91 @@
+/* ============================================================
+   状态与分类配色变量
+   来源：进货记录页面视觉优化设计
+   ============================================================ */
+
+:root {
+  /* 状态色：语义统一为 待处理 → 处理中 → 需关注 → 已完成
+     红色单独留给 --status-danger，只用于真正需要报警的场景
+     （逾期、库存异常等），不再用于"未付款"这类常规经营状态 */
+  --status-pending-text: #6b7280;
+  --status-pending-bg: #f3f4f6;
+  --status-pending-border: #e5e7eb;
+
+  --status-processing-text: #2563eb;
+  --status-processing-bg: #dbeafe;
+  --status-processing-border: #bfdbfe;
+
+  --status-attention-text: #b45309;
+  --status-attention-bg: #fef3c7;
+  --status-attention-border: #fde68a;
+
+  --status-complete-text: #15803d;
+  --status-complete-bg: #dcfce7;
+  --status-complete-border: #bbf7d0;
+
+  --status-danger-text: #b91c1c;
+  --status-danger-bg: #fee2e2;
+  --status-danger-border: #fecaca;
+
+  /* 分类标签色：与上面的状态色系分开，避免"类型"和"状态"两种含义互相干扰 */
+  --tag-local-text: #2563eb;
+  --tag-local-bg: #dbeafe;
+  --tag-local-border: #bfdbfe;
+
+  --tag-regional-text: #7c3aed;
+  --tag-regional-bg: #ede9fe;
+  --tag-regional-border: #ddd6fe;
+}
+
+/* ============================================================
+   状态胶囊与徽标样式 Class (支持普通标签与圆点徽标)
+   ============================================================ */
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  cursor: pointer;
+  user-select: none;
+  transition: all 100ms ease;
+}
+
+.status-badge:hover {
+  box-shadow: inset 0 0 0 999px rgba(0, 0, 0, 0.04);
+}
+
+.status-badge .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background-color: currentColor;
+}
+
+.status-badge--pending    { color: var(--status-pending-text);    background: var(--status-pending-bg);    border-color: var(--status-pending-border); }
+.status-badge--processing { color: var(--status-processing-text); background: var(--status-processing-bg); border-color: var(--status-processing-border); }
+.status-badge--attention  { color: var(--status-attention-text);  background: var(--status-attention-bg);  border-color: var(--status-attention-border); }
+.status-badge--complete   { color: var(--status-complete-text);   background: var(--status-complete-bg);   border-color: var(--status-complete-border); }
+.status-badge--danger     { color: var(--status-danger-text);     background: var(--status-danger-bg);     border-color: var(--status-danger-border); }
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.tag-chip--local    { color: var(--tag-local-text);    background: var(--tag-local-bg);    border-color: var(--tag-local-border); }
+.tag-chip--regional { color: var(--tag-regional-text); background: var(--tag-regional-bg); border-color: var(--tag-regional-border); }

@@ -1,0 +1,38 @@
+ 审查结论：PurchaseWorkspace.vue 当前整体可用，但与《统一后的设计规范》相比，有以下问题需要调整。
+
+  高优先级
+
+  1. KPI 存在硬编码和虚假兜底数据
+     src/components/purchase/PurchaseSummaryMetrics.vue:56、src/components/purchase/PurchaseSummaryMetrics.vue:90 等位置
+     存在固定的 700、1、趋势值和进度比例。应改为真实统计数据，无数据时显示 0 或 —。
+
+  2. 主表字段过多
+     src/components/purchase/PurchaseRecordsTable.vue:247 起展示约 14 列，超出主列表建议的 5～8 个高频字段。收货仓位、备
+     注、详细规格等应移入详情 Drawer 或编辑行，并提供列设置。
+
+  3. 状态操作和复选框缺少无障碍语义
+     src/components/purchase/PurchaseRecordsTable.vue:427 使用可点击 span，应改为语义化 button。表头、行复选框也需要补充
+     aria-label、aria-sort 和键盘操作支持。
+
+  4. 刷新状态反馈不完整
+     src/components/purchase/PurchaseRecordsTable.vue:273 仅在无数据时显示 Loading。有旧数据刷新时，应保留旧数据，并在
+     Toolbar 显示轻量刷新状态。
+
+  中优先级
+
+  - 表格当前使用 14px 字号、42px 行高，更接近明细子表；主列表建议调整为 13px、约 40px 行高。
+  - 筛选区和表格分别使用卡片容器，src/components/purchase/PurchaseFilterPanel.vue:158 应与 Toolbar、表头、表体合并为一个
+    连续工作区。
+
+  - 行内始终显示编辑和删除按钮，不符合 Hover + More Menu 规范。建议保留一个主要操作，其余放入更多菜单，删除置于菜单末尾
+    并使用危险色。
+
+  - KPI 仍使用 #429E71、#C72525、#CC5A09、#33A1FF 等旧颜色，应统一替换为设计 Token，如 #15803D、#B91C1C、#B45309。
+
+  低优先级
+
+  - src/components/purchase/PurchaseEntryPanel.vue:123 以及筛选控件缺少稳定的 for/id 关联和错误提示关联。
+  - .fb-input:focus 的焦点环较弱，建议统一为 2px 可见的 :focus-visible 样式。
+
+  目前已符合的部分包括 KPI 固定高度、排行榜槽位、快速录入布局、金额右对齐、状态 Soft Badge、Sticky Header，以及 Dialog
+  不使用 backdrop-filter。

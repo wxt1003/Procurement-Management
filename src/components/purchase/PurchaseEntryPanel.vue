@@ -120,9 +120,10 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
       <div class="fb-entry-grid">
         <!-- 1. 进货时间 -->
         <div class="fb-form-field">
-          <label class="fb-form-label">进货时间</label>
+          <label class="fb-form-label" for="purchase-entry-date">进货时间</label>
           <input
             v-model="dateString"
+            id="purchase-entry-date"
             type="date"
             class="fb-input"
           />
@@ -130,13 +131,15 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
 
         <!-- 2. 商品编号 (回车识别) -->
         <div class="fb-form-field">
-          <label class="fb-form-label required">商品编号 (回车识别)</label>
+          <label class="fb-form-label required" for="purchase-entry-code">商品编号 (回车识别)</label>
           <div class="fb-code-input-box" :class="{ 'is-invalid': codeError }">
             <input
               ref="codeInputRef"
+              id="purchase-entry-code"
               v-model="form.code"
               type="text"
               class="tnum"
+              :aria-invalid="codeError"
               placeholder="输入编号 回车识别..."
               @keydown.enter.prevent="emit('codeEnter')"
             />
@@ -144,6 +147,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
               type="button"
               class="fb-code-btn"
               title="查找已有商品档案"
+              aria-label="查找已有商品档案"
               @click="emit('lookupCode')"
             >
               <i class="ti ti-search"></i>
@@ -153,6 +157,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
               type="button"
               class="fb-code-btn add-btn"
               title="快速新增商品档案"
+              aria-label="快速新增商品档案"
               @click="emit('quickAddGoods')"
             >
               <i class="ti ti-plus"></i>
@@ -163,9 +168,10 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
 
         <!-- 3. 数量 (负数退货) -->
         <div class="fb-form-field">
-          <label class="fb-form-label required">数量 (负数退货)</label>
+          <label class="fb-form-label required" for="purchase-entry-qty">数量 (负数退货)</label>
           <input
             ref="qtyInputRef"
+            id="purchase-entry-qty"
             v-model.number="form.qty"
             type="number"
             step="1"
@@ -177,32 +183,36 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
 
         <!-- 4. 单价 (¥) -->
         <div class="fb-form-field">
-          <label class="fb-form-label required">单价 (¥)</label>
+          <label class="fb-form-label required" for="purchase-entry-price">单价 (¥)</label>
           <input
             ref="priceInputRef"
+            id="purchase-entry-price"
             v-model.number="form.price"
             type="number"
             step="0.01"
             class="fb-input tnum"
             placeholder="0.00"
             :class="{ 'is-invalid': priceError }"
+            :aria-invalid="priceError"
             @keydown.enter.prevent="focusNextEntryInput('price')"
           />
         </div>
 
         <!-- 5. 小计金额 -->
         <div class="fb-form-field">
-          <label class="fb-form-label">小计金额</label>
-          <div class="fb-subtotal-val" :style="{ color: isReturn ? 'var(--red-600, #C72525)' : 'var(--text, #171717)' }">
+          <span class="fb-form-label">小计金额</span>
+          <div class="fb-subtotal-val" :style="{ color: isReturn ? 'var(--status-danger-text, #B91C1C)' : 'var(--text, #171717)' }">
             {{ displaySubtotal }}
           </div>
         </div>
 
         <!-- 6. 收货仓位 / 地址 (可直接输入，也可下拉选择历史地址) -->
         <div class="fb-form-field">
-          <label class="fb-form-label">收货地址</label>
+          <label class="fb-form-label" for="purchase-entry-address">收货地址</label>
           <FbComboboxInput
             ref="addressInputRef"
+            id="purchase-entry-address"
+            aria-label="收货地址"
             v-model="form.address"
             :options="addressSuggestions"
             placeholder="输入或下拉选择地址..."
@@ -212,9 +222,10 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
 
         <!-- 7. 备注说明 -->
         <div class="fb-form-field">
-          <label class="fb-form-label">备注说明</label>
+          <label class="fb-form-label" for="purchase-entry-remark">备注说明</label>
           <input
             ref="remarkInputRef"
+            id="purchase-entry-remark"
             v-model="form.remark"
             type="text"
             class="fb-input"
@@ -224,36 +235,55 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
         </div>
       </div>
 
-      <!-- Footer Row: Recognition Chips + Buttons -->
+      <!-- Footer Row: Recognition Chips + Action Buttons -->
       <div class="fb-entry-footer-row">
-        <div class="fb-autofill-bar" style="border: 0; padding: 0; background: transparent; flex: 1">
-          <span style="font-size: 12px; color: var(--text-faint, #999999); display: flex; align-items: center; gap: 4px">
-            <i class="ti ti-sparkles" style="color: var(--blue-600, #1E8AE6)"></i> 物料识别：
-          </span>
+        <!-- Material Recognition Feedback Bar -->
+        <div class="fb-recognition-bar">
+          <div class="fb-recognition-tag">
+            <i class="ti ti-sparkles"></i>
+            <span>匹配信息</span>
+          </div>
+
+          <!-- Matched State -->
           <template v-if="hasAutofill && form.supplierName">
-            <span class="fb-chip" :class="{ 'is-invalid': supplierError }">
-              <i class="ti ti-building-store"></i>{{ form.supplierName }}
-            </span>
-            <span v-if="form.spec" class="fb-chip" :class="{ 'is-invalid': specError }">
-              <i class="ti ti-ruler-measure"></i>{{ formatSpec(form.spec, form.specUnit) }}
-            </span>
-            <span v-if="form.unit" class="fb-chip" :class="{ 'is-invalid': unitError }">
-              <i class="ti ti-package"></i>{{ form.unit }}
-            </span>
+            <div class="fb-recognition-chips">
+              <span class="fb-chip supplier" :class="{ 'is-invalid': supplierError }" title="识别供货商">
+                <i class="ti ti-building-store"></i>
+                <span class="chip-label">供货商:</span>
+                <strong>{{ form.supplierName }}</strong>
+              </span>
+              <span v-if="form.spec" class="fb-chip spec" :class="{ 'is-invalid': specError }" title="识别规格型号">
+                <i class="ti ti-ruler-measure"></i>
+                <span class="chip-label">规格:</span>
+                <strong>{{ formatSpec(form.spec, form.specUnit) }}</strong>
+              </span>
+              <span v-if="form.unit" class="fb-chip unit" :class="{ 'is-invalid': unitError }" title="识别单位">
+                <i class="ti ti-package"></i>
+                <span class="chip-label">单位:</span>
+                <strong>{{ form.unit }}</strong>
+              </span>
+            </div>
           </template>
+
+          <!-- Miss State -->
           <template v-else-if="goodsLookupMiss">
-            <span style="color: var(--orange-600, #CC5A09); font-size: 12px; font-weight: 400">
-              <i class="ti ti-alert-circle"></i> 未匹配到商品编号「{{ form.code.trim() }}」，可点击“新增”录入
-            </span>
+            <div class="fb-recognition-miss">
+              <i class="ti ti-alert-triangle"></i>
+              <span>未匹配到商品编号「<strong class="tnum">{{ form.code.trim() }}</strong>」，可点击“新增”录入档案</span>
+            </div>
           </template>
+
+          <!-- Idle State -->
           <template v-else>
-            <span style="color: var(--text-faint, #999999); font-size: 12px">
-              输入商品编号回车后自动带出档案与参考单价
-            </span>
+            <div class="fb-recognition-idle">
+              <i class="ti ti-info-circle"></i>
+              <span>输入商品编号后回车（Enter），系统将即时核验商品档案并自动带出供货商与参考单价</span>
+            </div>
           </template>
         </div>
 
-        <div style="display: flex; gap: 8px; align-items: center; margin-left: auto">
+        <!-- Action Buttons -->
+        <div class="fb-entry-actions">
           <button
             type="button"
             class="fb-btn"

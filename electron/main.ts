@@ -32,8 +32,6 @@ Menu.setApplicationMenu(null)
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1920,
-    height: 1080,
     show: false,
     title: 'AIO DataCenter',
     frame: false,
@@ -54,7 +52,7 @@ function createWindow() {
     win?.webContents.send(WINDOW_CONTROL_CHANNELS.onMaximizeChange, false)
   })
 
-  win.center()
+  win.maximize()
   win.show()
 
   if (VITE_DEV_SERVER_URL) {

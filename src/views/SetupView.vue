@@ -313,9 +313,9 @@ async function handleSetup() {
 }
 
 .hero-title {
-  font-family: var(--font-sans), sans-serif;
+  font-family: var(--font-ui), sans-serif;
   font-size: 38px;
-  font-weight: 800;
+  font-weight: 600;
   line-height: 1.25;
   color: #ffffff;
   letter-spacing: -0.02em;
@@ -367,8 +367,8 @@ async function handleSetup() {
 
 .feature-info h4 {
   margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   color: #f1f5f9;
 }
 
@@ -394,7 +394,7 @@ async function handleSetup() {
 
 /* ── Right Form Panel ───────────────────────────────────────── */
 .form-panel {
-  width: 540px;
+  width: 520px;
   background: #ffffff;
   display: flex;
   align-items: center;
@@ -413,18 +413,18 @@ async function handleSetup() {
 }
 
 .form-header h2 {
-  font-family: var(--font-sans), sans-serif;
+  font-family: var(--font-ui), sans-serif;
   margin: 0 0 6px;
-  font-size: 26px;
-  font-weight: 800;
-  color: #0f172a;
-  letter-spacing: -0.02em;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text-primary, #272835);
+  letter-spacing: -0.01em;
 }
 
 .form-subtitle {
   margin: 0;
-  font-size: 14px;
-  color: #64748b;
+  font-size: 13px;
+  color: var(--text-secondary, #525866);
 }
 
 .setup-form {
@@ -505,7 +505,7 @@ async function handleSetup() {
   border: none;
   border-radius: 9px;
   font-size: 15.5px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   display: flex;
   align-items: center;

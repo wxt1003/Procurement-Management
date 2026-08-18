@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import Pagination from '../layout/Pagination.vue'
+import FbDrawer from '../frappe/FbDrawer.vue'
 import {
   PURCHASE_STOCK_LABELS as SL,
   isPurchaseRecordEditable as isRecordEditable,
@@ -29,6 +30,26 @@ const props = defineProps<{
   purchaseNoteCopyText: (row: PurchaseRecord) => string
   copyPurchaseCell: (value: unknown, label: string) => void | Promise<void>
 }>()
+
+const detailRecord = ref<PurchaseRecord | null>(null)
+const showColumnSettings = ref(false)
+const openActionMenuId = ref<number | null>(null)
+
+type OptionalColumn = 'spec' | 'unit' | 'price' | 'address' | 'remark'
+const optionalColumns = reactive<Record<OptionalColumn, boolean>>({
+  spec: false,
+  unit: false,
+  price: false,
+  address: false,
+  remark: false,
+})
+const optionalColumnLabels: Record<OptionalColumn, string> = {
+  spec: '规格型号',
+  unit: '单位',
+  price: '进货单价',
+  address: '地址',
+  remark: '备注说明',
+}
 
 const emit = defineEmits<{
   'update:selected': [value: PurchaseRecord[]]
@@ -72,6 +93,41 @@ function isRowSelected(row: PurchaseRecord) {
   return props.selected.some(r => r.id === row.id)
 }
 
+function openDetails(row: PurchaseRecord) {
+  showColumnSettings.value = false
+  openActionMenuId.value = null
+  detailRecord.value = row
+}
+
+function closeDetails() {
+  detailRecord.value = null
+}
+
+const tableColumnCount = computed(() => 9 + Object.values(optionalColumns).filter(Boolean).length)
+
+function toggleActionMenu(row: PurchaseRecord) {
+  showColumnSettings.value = false
+  openActionMenuId.value = openActionMenuId.value === row.id ? null : row.id
+}
+
+function editRow(row: PurchaseRecord) {
+  openActionMenuId.value = null
+  emit('edit', row)
+}
+
+function removeRow(row: PurchaseRecord) {
+  openActionMenuId.value = null
+  emit('remove', row)
+}
+
+function handleDocumentClick() {
+  showColumnSettings.value = false
+  openActionMenuId.value = null
+}
+
+onMounted(() => document.addEventListener('click', handleDocumentClick))
+onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick))
+
 const inStockCount = computed(() => props.records.filter(r => r.stockStatus === 1).length)
 const unstockedCount = computed(() => props.records.filter(r => r.stockStatus === 0).length)
 const invoicedCount = computed(() => props.records.filter(r => r.stockStatus === 2).length)
@@ -98,8 +154,8 @@ function getPaymentTooltip(r: PurchaseRecord): string {
   <div class="fb-grid-container">
     <!-- Toolbar with Quick Segment Filters -->
     <div class="fb-grid-toolbar">
-      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
-        <strong style="font-size: 13px">进货明细记录</strong>
+      <div class="fb-grid-toolbar-left">
+        <strong class="fb-grid-title">进货明细记录</strong>
 
         <!-- ① 入库状态分段快选块 -->
         <div class="fb-segment-group" title="快速筛选入库状态">
@@ -115,30 +171,30 @@ function getPaymentTooltip(r: PurchaseRecord): string {
           <button
             type="button"
             class="fb-segment-btn"
-            :class="{ active: filters?.stockStatus === 1, 'tone-success': filters?.stockStatus === 1 }"
+            :class="{ active: filters?.stockStatus === 1, 'tone-complete': filters?.stockStatus === 1 }"
             @click="emit('filterStock', 1)"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--green-500, #59BA8B)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--status-complete-text, #15803D)"></span>
             <span>已入库</span>
             <span class="fb-segment-badge">{{ inStockCount }}</span>
           </button>
           <button
             type="button"
             class="fb-segment-btn"
-            :class="{ active: filters?.stockStatus === 0, 'tone-warning': filters?.stockStatus === 0 }"
+            :class="{ active: filters?.stockStatus === 0, 'tone-pending': filters?.stockStatus === 0 }"
             @click="emit('filterStock', 0)"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--orange-500, #E86C13)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--status-pending-text, #6B7280)"></span>
             <span>未入库</span>
             <span class="fb-segment-badge">{{ unstockedCount }}</span>
           </button>
           <button
             type="button"
             class="fb-segment-btn"
-            :class="{ active: filters?.stockStatus === 2 }"
+            :class="{ active: filters?.stockStatus === 2, 'tone-processing': filters?.stockStatus === 2 }"
             @click="emit('filterStock', 2)"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--blue-500, #33A1FF)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--status-processing-text, #2563EB)"></span>
             <span>已打单</span>
             <span class="fb-segment-badge">{{ invoicedCount }}</span>
           </button>
@@ -160,20 +216,20 @@ function getPaymentTooltip(r: PurchaseRecord): string {
           <button
             type="button"
             class="fb-segment-btn"
-            :class="{ active: filters?.payStatus === 1, 'tone-success': filters?.payStatus === 1 }"
+            :class="{ active: filters?.payStatus === 1, 'tone-complete': filters?.payStatus === 1 }"
             @click="emit('filterPay', 1)"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--green-500, #59BA8B)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--status-complete-text, #15803D)"></span>
             <span>已付款</span>
             <span class="fb-segment-badge">{{ paidCount }}</span>
           </button>
           <button
             type="button"
             class="fb-segment-btn"
-            :class="{ active: filters?.payStatus === 0, 'tone-danger': filters?.payStatus === 0 }"
+            :class="{ active: filters?.payStatus === 0, 'tone-attention': filters?.payStatus === 0 }"
             @click="emit('filterPay', 0)"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--red-500, #E03636)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--status-attention-text, #B45309)"></span>
             <span>待付款</span>
             <span class="fb-segment-badge">{{ unpaidCount }}</span>
           </button>
@@ -195,10 +251,10 @@ function getPaymentTooltip(r: PurchaseRecord): string {
           <button
             type="button"
             class="fb-segment-btn"
-            :class="{ active: filters?.qtyDirection === 'in', 'tone-success': filters?.qtyDirection === 'in' }"
+            :class="{ active: filters?.qtyDirection === 'in', 'tone-complete': filters?.qtyDirection === 'in' }"
             @click="emit('filterQtyDirection', 'in')"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--green-500, #59BA8B)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--status-complete-text, #15803D)"></span>
             <span>进货</span>
             <span class="fb-segment-badge">{{ purchaseCount }}</span>
           </button>
@@ -208,7 +264,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             :class="{ active: filters?.qtyDirection === 'out', 'tone-danger': filters?.qtyDirection === 'out' }"
             @click="emit('filterQtyDirection', 'out')"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--red-500, #E03636)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--status-danger-text, #B91C1C)"></span>
             <span>退货</span>
             <span class="fb-segment-badge">{{ returnCount }}</span>
           </button>
@@ -221,6 +277,31 @@ function getPaymentTooltip(r: PurchaseRecord): string {
       </div>
 
       <div style="display: flex; gap: 6px; align-items: center">
+        <span v-if="loading && records.length > 0" class="fb-table-refreshing" role="status" aria-live="polite">
+          <i class="ti ti-loader animate-spin" aria-hidden="true"></i>
+          正在刷新
+        </span>
+        <div class="purchase-column-settings" @click.stop>
+          <button
+            type="button"
+            class="fb-btn sm"
+            title="设置列表字段"
+            aria-haspopup="menu"
+            :aria-expanded="showColumnSettings"
+            aria-label="设置列表字段"
+            @click="showColumnSettings = !showColumnSettings; openActionMenuId = null"
+          >
+            <i class="ti ti-columns-3" aria-hidden="true"></i>
+            字段
+          </button>
+          <div v-if="showColumnSettings" class="purchase-column-menu" role="menu" aria-label="列表字段设置">
+            <span class="purchase-column-menu-title">显示字段</span>
+            <label v-for="column in (['spec', 'unit', 'price', 'address', 'remark'] as OptionalColumn[])" :key="column" class="purchase-column-option">
+              <input v-model="optionalColumns[column]" type="checkbox" />
+              <span>{{ optionalColumnLabels[column] }}</span>
+            </label>
+          </div>
+        </div>
         <button
           v-if="selected.length > 0"
           type="button"
@@ -243,43 +324,44 @@ function getPaymentTooltip(r: PurchaseRecord): string {
 
     <!-- Table Container -->
     <div class="fb-table-wrap">
-      <table class="fb-table">
+      <table class="fb-table" aria-label="进货明细记录">
         <thead>
           <tr>
-            <th style="width: 40px; text-align: center">
+            <th scope="col" aria-sort="none" style="width: 40px; text-align: center">
               <input
                 type="checkbox"
                 :checked="isAllSelected"
+                aria-label="选择本页全部进货记录"
                 @change="toggleSelectAll"
               />
             </th>
-            <th style="width: 110px">进货日期</th>
-            <th style="width: 150px">商品编号</th>
-            <th style="min-width: 140px">供货商名称</th>
-            <th style="min-width: 120px">规格型号</th>
-            <th style="width: 54px; text-align: center">单位</th>
-            <th style="width: 100px; text-align: right">进货数量</th>
-            <th style="width: 100px; text-align: right">进货单价</th>
-            <th style="width: 120px; text-align: right">小计金额</th>
-            <th style="width: 95px; text-align: center">入库状态</th>
-            <th style="width: 100px; text-align: center">付款状态</th>
-            <th style="min-width: 100px">收货仓位</th>
-            <th style="min-width: 120px">备注说明</th>
-            <th style="width: 80px; text-align: center">操作</th>
+            <th scope="col" aria-sort="none" style="width: 110px">进货日期</th>
+            <th scope="col" aria-sort="none" style="width: 150px">商品编号</th>
+            <th scope="col" aria-sort="none" style="min-width: 160px">供货商名称</th>
+            <th v-if="optionalColumns.spec" scope="col" aria-sort="none" style="min-width: 140px">规格型号</th>
+            <th v-if="optionalColumns.unit" scope="col" aria-sort="none" style="width: 54px; text-align: center">单位</th>
+            <th scope="col" aria-sort="none" style="width: 108px; text-align: right">进货数量</th>
+            <th v-if="optionalColumns.price" scope="col" aria-sort="none" style="width: 100px; text-align: right">进货单价</th>
+            <th scope="col" aria-sort="none" style="width: 128px; text-align: right">小计金额</th>
+            <th scope="col" aria-sort="none" style="width: 96px; text-align: center">入库状态</th>
+            <th scope="col" aria-sort="none" style="width: 100px; text-align: center">付款状态</th>
+            <th v-if="optionalColumns.address" scope="col" aria-sort="none" style="min-width: 120px">地址</th>
+            <th v-if="optionalColumns.remark" scope="col" aria-sort="none" style="min-width: 140px">备注说明</th>
+            <th scope="col" aria-sort="none" style="width: 112px; text-align: center">操作</th>
           </tr>
         </thead>
         <tbody>
           <tr v-if="loading && records.length === 0">
-            <td colspan="14" style="text-align: center; padding: 48px; color: var(--text-muted, #9CA3AF)">
-              <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+            <td :colspan="tableColumnCount" style="text-align: center; padding: 48px 16px; color: var(--text-muted, #9CA3AF)">
+              <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px">
                 <i class="ti ti-loader animate-spin" style="font-size: 24px; color: var(--primary-bg, #111827)"></i>
                 <span>正在加载记录...</span>
               </div>
             </td>
           </tr>
           <tr v-else-if="records.length === 0">
-            <td colspan="14" style="text-align: center; padding: 48px; color: var(--text-muted, #9CA3AF)">
-              <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+            <td :colspan="tableColumnCount" style="text-align: center; padding: 48px 16px; color: var(--text-muted, #9CA3AF)">
+              <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px">
                 <i class="ti ti-inbox" style="font-size: 28px; opacity: 0.5"></i>
                 <span style="font-size: 14px; color: #6B7280">暂无匹配进货明细记录</span>
                 <span style="font-size: 12px; color: #9CA3AF">尝试切换筛选条件或录入新进货单</span>
@@ -297,6 +379,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
               <input
                 type="checkbox"
                 :checked="isRowSelected(r)"
+                :aria-label="`选择 ${r.code} 的进货记录`"
                 @change="toggleRowSelect(r)"
               />
             </td>
@@ -308,7 +391,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             <td>
               <div class="copyable-cell">
                 <div style="display: flex; align-items: center; gap: 6px; min-width: 0">
-                  <strong class="tnum" style="font-weight: 400; color: #111827">{{ r.code }}</strong>
+                  <strong class="tnum" style="font-weight: 600; color: #111827">{{ r.code }}</strong>
                   <span
                     v-if="r.qty < 0"
                     style="font-size: 11px; color: #B91C1C; background: #FEF2F2; border: 1px solid rgba(239,68,68,0.25); border-radius: 3px; padding: 0 4px; font-weight: 400"
@@ -320,6 +403,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                   type="button"
                   class="cell-copy-btn"
                   title="复制编号"
+                  :aria-label="`复制商品编号 ${r.code}`"
                   @click.stop="copyPurchaseCell(r.code, '商品编号')"
                 >
                   <i class="ti ti-copy"></i>
@@ -344,6 +428,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                   type="button"
                   class="cell-copy-btn"
                   title="复制供货商"
+                  :aria-label="`复制供货商 ${r.supplierName}`"
                   @click.stop="copyPurchaseCell(r.supplierName, '供货商')"
                 >
                   <i class="ti ti-copy"></i>
@@ -351,26 +436,23 @@ function getPaymentTooltip(r: PurchaseRecord): string {
               </div>
             </td>
 
-            <!-- Spec -->
-            <td>
+            <!-- Optional detail fields -->
+            <td v-if="optionalColumns.spec">
               <div class="copyable-cell">
-                <span class="goods-spec" style="color: #6B7280">
-                  {{ formatSpecDisplay(r.spec, r.specUnit) || '—' }}
-                </span>
+                <span class="goods-spec" style="color: #6B7280">{{ formatSpecDisplay(r.spec, r.specUnit) || '—' }}</span>
                 <button
                   v-if="r.spec"
                   type="button"
                   class="cell-copy-btn"
                   title="复制规格"
+                  :aria-label="`复制 ${r.code} 的规格`"
                   @click.stop="copyPurchaseCell(formatSpecDisplay(r.spec, r.specUnit), '规格')"
                 >
                   <i class="ti ti-copy"></i>
                 </button>
               </div>
             </td>
-
-            <!-- Unit -->
-            <td style="text-align: center; color: #6B7280">{{ r.unit || '—' }}</td>
+            <td v-if="optionalColumns.unit" style="text-align: center; color: #6B7280">{{ r.unit || '—' }}</td>
 
             <!-- Qty -->
             <td
@@ -383,6 +465,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                   type="button"
                   class="cell-copy-btn"
                   title="复制数量"
+                  :aria-label="`复制 ${r.code} 的进货数量`"
                   @click.stop="copyPurchaseCell(r.qty, '进货数量')"
                 >
                   <i class="ti ti-copy"></i>
@@ -390,14 +473,14 @@ function getPaymentTooltip(r: PurchaseRecord): string {
               </div>
             </td>
 
-            <!-- Price -->
-            <td class="num-cell" style="color: #374151">
+            <td v-if="optionalColumns.price" class="num-cell" style="color: #374151">
               <div class="copyable-cell" style="justify-content: flex-end; width: 100%">
                 <span>¥{{ Number(r.price).toFixed(2) }}</span>
                 <button
                   type="button"
                   class="cell-copy-btn"
                   title="复制单价"
+                  :aria-label="`复制 ${r.code} 的进货单价`"
                   @click.stop="copyPurchaseCell(r.price, '进货单价')"
                 >
                   <i class="ti ti-copy"></i>
@@ -416,6 +499,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                   type="button"
                   class="cell-copy-btn"
                   title="复制小计"
+                  :aria-label="`复制 ${r.code} 的小计金额`"
                   @click.stop="copyPurchaseCell(r.subtotal, '小计金额')"
                 >
                   <i class="ti ti-copy"></i>
@@ -425,100 +509,169 @@ function getPaymentTooltip(r: PurchaseRecord): string {
 
             <!-- Stock Status (Soft Badge) -->
             <td style="text-align: center">
-              <span
-                class="fb-status-pill"
-                :class="r.stockStatus === 1 ? 'success' : (r.stockStatus === 2 ? 'info' : 'warning')"
+              <button
+                type="button"
+                class="fb-status-pill status-action"
+                :class="r.stockStatus === 1 ? 'complete' : (r.stockStatus === 2 ? 'processing' : 'pending')"
                 title="点击直接流转入库状态"
+                :aria-label="`${r.code} 当前${SL[r.stockStatus]}，点击切换入库状态`"
                 @click="emit('cycleStock', r)"
               >
                 <span class="dot"></span>
                 {{ SL[r.stockStatus] }}
-              </span>
+              </button>
             </td>
 
-            <!-- Payment Status (Soft Badge) -->
+            <!-- Payment Status (Soft Badge: 1=已付款 complete, 0=待付款 attention) -->
             <td style="text-align: center">
-              <span
-                class="fb-status-pill"
-                :class="r.payStatus === 1 ? 'success' : 'danger'"
+              <button
+                type="button"
+                class="fb-status-pill status-action"
+                :class="r.payStatus === 1 ? 'complete' : 'attention'"
                 v-tooltip.top="getPaymentTooltip(r)"
+                :aria-label="`${r.code} 当前${r.payStatus === 1 ? '已付款' : '待付款'}，点击${r.payStatus === 1 ? '撤销付款' : '登记付款'}`"
                 @click="emit('cyclePay', r)"
               >
                 <span class="dot"></span>
-                {{ r.payStatus === 1 ? '已付款' : '未付款' }}
-              </span>
+                {{ r.payStatus === 1 ? '已付款' : '待付款' }}
+              </button>
             </td>
 
-            <!-- Address -->
-            <td style="color: #6B7280; max-width: 140px; overflow: hidden; text-overflow: ellipsis" :title="r.address || ''">
+            <td v-if="optionalColumns.address" style="color: #6B7280; max-width: 140px; overflow: hidden; text-overflow: ellipsis" :title="r.address || ''">
               {{ r.address || '—' }}
             </td>
-
-            <!-- Remark -->
-            <td style="color: #9CA3AF; max-width: 140px; overflow: hidden; text-overflow: ellipsis" :title="r.remark || ''">
+            <td v-if="optionalColumns.remark" style="color: #9CA3AF; max-width: 140px; overflow: hidden; text-overflow: ellipsis" :title="r.remark || ''">
               {{ r.remark || '—' }}
             </td>
 
             <!-- Actions -->
             <td style="text-align: center">
-              <div style="display: flex; gap: 4px; justify-content: center; align-items: center">
+              <div class="purchase-action-wrap">
                 <button
-                  v-if="isRecordEditable(r)"
                   type="button"
                   class="fb-btn sm"
-                  title="载入上方进行编辑"
-                  @click.stop="emit('edit', r)"
+                  title="查看详情"
+                  :aria-label="`查看 ${r.code} 的进货详情`"
+                  @click.stop="openDetails(r)"
                 >
-                  <i class="ti ti-pencil"></i>
-                </button>
-                <button
-                  v-else
-                  type="button"
-                  class="fb-btn sm"
-                  disabled
-                  :title="`${recordLockReason(r)}状态下不可直接编辑`"
-                  style="opacity: 0.35; cursor: not-allowed"
-                >
-                  <i class="ti ti-lock"></i>
+                  <i class="ti ti-eye"></i>
                 </button>
                 <button
                   type="button"
                   class="fb-btn sm"
-                  title="删除记录"
-                  style="color: #B91C1C"
-                  @click.stop="emit('remove', r)"
+                  title="更多操作"
+                  aria-haspopup="menu"
+                  :aria-expanded="openActionMenuId === r.id"
+                  :aria-label="`打开 ${r.code} 的更多操作`"
+                  @click.stop="toggleActionMenu(r)"
                 >
-                  <i class="ti ti-trash"></i>
+                  <i class="ti ti-dots"></i>
                 </button>
+                <div v-if="openActionMenuId === r.id" class="purchase-action-menu" role="menu" :aria-label="`${r.code} 的操作`" @click.stop>
+                  <button
+                    v-if="isRecordEditable(r)"
+                    type="button"
+                    role="menuitem"
+                    @click="editRow(r)"
+                  >
+                    <i class="ti ti-pencil" aria-hidden="true"></i>
+                    编辑
+                  </button>
+                  <button
+                    v-else
+                    type="button"
+                    role="menuitem"
+                    disabled
+                    :title="`${recordLockReason(r)}状态下不可直接编辑`"
+                  >
+                    <i class="ti ti-lock" aria-hidden="true"></i>
+                    {{ recordLockReason(r) }}不可编辑
+                  </button>
+                  <button type="button" role="menuitem" class="danger" @click="removeRow(r)">
+                    <i class="ti ti-trash" aria-hidden="true"></i>
+                    删除
+                  </button>
+                </div>
               </div>
             </td>
           </tr>
         </tbody>
 
-        <!-- Footer Summary Row -->
-        <tfoot>
-          <tr>
-            <td></td>
-            <td colspan="5" style="text-align: left; color: #374151">本页记录合计汇总（共 {{ totalPages }} 页）</td>
-            <td class="num-cell" style="color: #111827">{{ formatSignedNumber(totalQty) }}</td>
-            <td></td>
-            <td class="num-cell" style="color: #111827">
-              {{ formatSignedCurrency(totalSub) }}
-            </td>
-            <td colspan="5"></td>
-          </tr>
-        </tfoot>
       </table>
     </div>
 
-    <!-- Pagination -->
+    <FbDrawer
+      :visible="detailRecord !== null"
+      :title="detailRecord ? '进货记录详情' : ''"
+      :subtitle="detailRecord?.code || ''"
+      width="560px"
+      @update:visible="value => { if (!value) closeDetails() }"
+    >
+      <template v-if="detailRecord">
+        <section class="purchase-detail-section" aria-labelledby="purchase-detail-basic">
+          <h4 id="purchase-detail-basic">基本信息</h4>
+          <dl class="purchase-detail-grid">
+            <div><dt>进货日期</dt><dd class="tnum">{{ detailRecord.date || '—' }}</dd></div>
+            <div><dt>商品编号</dt><dd class="tnum">{{ detailRecord.code || '—' }}</dd></div>
+            <div><dt>供货商</dt><dd>{{ detailRecord.supplierName || '—' }}</dd></div>
+            <div><dt>规格型号</dt><dd>{{ formatSpecDisplay(detailRecord.spec, detailRecord.specUnit) || '—' }}</dd></div>
+            <div><dt>单位</dt><dd>{{ detailRecord.unit || '—' }}</dd></div>
+            <div><dt>地址</dt><dd>{{ detailRecord.address || '—' }}</dd></div>
+          </dl>
+        </section>
+
+        <section class="purchase-detail-section" aria-labelledby="purchase-detail-amount">
+          <h4 id="purchase-detail-amount">金额与状态</h4>
+          <dl class="purchase-detail-grid">
+            <div><dt>进货数量</dt><dd class="tnum">{{ formatSignedNumber(detailRecord.qty) }}</dd></div>
+            <div><dt>进货单价</dt><dd class="tnum">¥{{ Number(detailRecord.price).toFixed(2) }}</dd></div>
+            <div><dt>小计金额</dt><dd class="tnum purchase-detail-amount">{{ formatSignedCurrency(detailRecord.subtotal) }}</dd></div>
+            <div><dt>入库状态</dt><dd>{{ SL[detailRecord.stockStatus] }}</dd></div>
+            <div><dt>付款状态</dt><dd>{{ detailRecord.payStatus === 1 ? '已付款' : '待付款' }}</dd></div>
+            <div><dt>付款金额</dt><dd class="tnum">{{ detailRecord.payAmount == null ? '—' : formatSignedCurrency(detailRecord.payAmount) }}</dd></div>
+            <div><dt>付款方式</dt><dd>{{ detailRecord.payMethod || '—' }}</dd></div>
+            <div><dt>付款日期</dt><dd class="tnum">{{ detailRecord.payDate || '—' }}</dd></div>
+          </dl>
+        </section>
+
+        <section class="purchase-detail-section" aria-labelledby="purchase-detail-note">
+          <h4 id="purchase-detail-note">备注说明</h4>
+          <p class="purchase-detail-note">{{ detailRecord.remark || '—' }}</p>
+        </section>
+      </template>
+
+      <template #footer>
+        <button type="button" class="fb-btn" @click="closeDetails">关闭</button>
+        <button
+          v-if="detailRecord && isRecordEditable(detailRecord)"
+          type="button"
+          class="fb-btn primary"
+          @click="emit('edit', detailRecord); closeDetails()"
+        >
+          <i class="ti ti-pencil" aria-hidden="true"></i>
+          编辑记录
+        </button>
+      </template>
+    </FbDrawer>
+
+    <!-- Unified Bottom Bar: Summary on Left + Pagination on Right -->
     <Pagination
       :total="total"
       :page="page"
       :page-size="pageSize"
       @change="emit('page', $event)"
       @update:page-size="emit('pageSize', $event)"
-    />
+    >
+      <template #left>
+        <div class="fb-table-summary">
+          <span class="summary-title"><i class="ti ti-calculator"></i> 本页合计</span>
+          <span class="summary-divider">/</span>
+          <span>进货数量 <strong class="summary-val">{{ formatSignedNumber(totalQty) }}</strong></span>
+          <span class="summary-divider">·</span>
+          <span>小计金额 <strong class="summary-val" style="color: var(--text-primary, #111827)">{{ formatSignedCurrency(totalSub) }}</strong></span>
+        </div>
+      </template>
+    </Pagination>
   </div>
 </template>
 

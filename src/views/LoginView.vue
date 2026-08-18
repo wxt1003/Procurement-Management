@@ -315,9 +315,9 @@ async function handleLogin() {
 }
 
 .hero-title {
-  font-family: var(--font-sans), sans-serif;
-  font-size: 42px;
-  font-weight: 800;
+  font-family: var(--font-ui), sans-serif;
+  font-size: 38px;
+  font-weight: 600;
   line-height: 1.25;
   color: #ffffff;
   letter-spacing: -0.02em;
@@ -331,10 +331,11 @@ async function handleLogin() {
 }
 
 .hero-description {
-  font-size: 16px;
+  font-size: 15.5px;
   line-height: 1.6;
-  color: #94a3b8;
+  color: #cbd5e1;
   margin: 0;
+  max-width: 440px;
 }
 
 .feature-grid {
@@ -375,8 +376,8 @@ async function handleLogin() {
 
 .feature-info h4 {
   margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   color: #f1f5f9;
 }
 
@@ -420,18 +421,18 @@ async function handleLogin() {
 }
 
 .form-header h2 {
-  font-family: var(--font-sans), sans-serif;
+  font-family: var(--font-ui), sans-serif;
   margin: 0 0 8px;
-  font-size: 28px;
-  font-weight: 800;
-  color: #0f172a;
-  letter-spacing: -0.02em;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text-primary, #272835);
+  letter-spacing: -0.01em;
 }
 
 .form-subtitle {
   margin: 0;
-  font-size: 14px;
-  color: #64748b;
+  font-size: 13px;
+  color: var(--text-secondary, #525866);
 }
 
 .mobile-logo {
@@ -587,7 +588,7 @@ async function handleLogin() {
   border-radius: 10px;
   font-family: var(--font-sans), sans-serif;
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   display: flex;
   align-items: center;

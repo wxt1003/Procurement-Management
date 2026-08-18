@@ -99,7 +99,7 @@ const collapsed = ref(false)
   background: #ffffff;
   box-shadow: 0 4px 16px rgba(15, 23, 42, .08);
   overflow: hidden;
-  font-family: var(--font-sans);
+  font-family: var(--font-ui);
 }
 
 /* Header */
@@ -112,7 +112,7 @@ const collapsed = ref(false)
   padding: 12px 16px;
   border: 0;
   background: #ffffff;
-  color: #0f172a;
+  color: var(--text-primary, #272835);
   cursor: pointer;
   font: inherit;
   border-bottom: 1px solid #e2e8f0;
@@ -133,7 +133,7 @@ const collapsed = ref(false)
 .payment-reminder-title {
   font-size: 14px;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--text-primary, #272835);
 }
 
 .payment-reminder-badge {
@@ -143,8 +143,8 @@ const collapsed = ref(false)
   border-radius: 999px;
   background: var(--pm-color-primary, #2f68b2);
   color: #fff;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -155,8 +155,8 @@ const collapsed = ref(false)
   align-items: center;
   gap: 4px;
   font-size: 12px;
-  font-weight: 600;
-  color: var(--color-body-mid, #525252);
+  font-weight: 500;
+  color: var(--text-secondary, #525866);
 }
 
 /* Body */
@@ -304,16 +304,16 @@ const collapsed = ref(false)
 .payment-reminder-action {
   height: 32px;
   padding: 0 14px;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 12.5px;
+  font-weight: 500;
   border-radius: var(--radius-md, 7px);
   flex-shrink: 0;
 }
 
 .payment-reminder-disabled {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-body-mid, #525252);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary, #525866);
   padding: 4px 8px;
   background: var(--color-canvas-soft, #f4efe9);
   border-radius: var(--radius-sm, 6px);

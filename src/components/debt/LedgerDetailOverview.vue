@@ -203,10 +203,10 @@ const {
   gap: 4px;
   align-self: flex-start;
   margin-top: 2px;
-  padding: 4px 7px;
+  padding: 3px 6px;
   border-radius: var(--radius-pill, 9999px);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 500;
   line-height: 1;
   white-space: nowrap;
 }
@@ -229,8 +229,8 @@ const {
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--color-body, #383838);
-  font: 500 11.5px inherit;
+  color: var(--text-primary, #272835);
+  font: 500 12px inherit;
   text-align: left;
 }
 button.profile-info-row {
@@ -243,23 +243,23 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
   flex: 0 0 72px;
   align-items: center;
   gap: 5px;
-  color: var(--color-body-mid, #525252);
+  color: var(--text-secondary, #525866);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
   white-space: nowrap;
 }
-.profile-info-row .info-label i { font-size: 12px; color: var(--color-ink-faint, #64748B); }
+.profile-info-row .info-label i { font-size: 12px; color: var(--text-tertiary, #868C98); }
 .profile-info-row .info-value {
   flex: 1 1 0;
   min-width: 0;
-  color: var(--color-body, #383838);
-  font-size: 12px;
+  color: var(--text-primary, #272835);
+  font-size: 13px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
 .profile-info-row .copy-icon { font-size: 12px; opacity: 0; transition: opacity .15s ease; }
 .profile-info-row:hover .copy-icon { opacity: .65; }
-.profile-info-row.muted .info-value { color: var(--color-ink-faint, #64748B); }
+.profile-info-row.muted .info-value { color: var(--text-tertiary, #868C98); }
 
 /* Balance Card */
 .profile-balance-card {
@@ -287,22 +287,31 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
 .profile-balance-card .balance-label {
   font-family: inherit;
   font-size: 12px;
-  color: var(--color-body-mid, #525252);
-  font-weight: 700;
+  color: var(--text-secondary, #525866);
+  font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.02em;
 }
 .profile-balance-card.debt .balance-label { color: var(--status-danger-solid, #dc2626); }
 .profile-balance-card.credit .balance-label { color: var(--color-primary, #ff4f00); }
 .profile-balance-card.clear .balance-label { color: var(--status-success-solid, #16a34a); }
-.profile-balance-card .balance-value {
-  margin-top: 5px;
-  font-family: var(--font-mono);
-  font-size: 27px;
-  line-height: 1.1;
+
+.profile-balance-card .balance-amount {
+  margin: 4px 0 2px;
+  color: var(--text-primary, #272835);
+  font-family: var(--font-number);
+  font-size: 20px;
   font-weight: 600;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -.025em;
+}
+.profile-balance-card.debt .balance-amount { color: var(--status-danger-solid, #dc2626); }
+.profile-balance-card.credit .balance-amount { color: var(--color-primary, #ff4f00); }
+.profile-balance-card.clear .balance-amount { color: var(--status-success-solid, #16a34a); }
+
+.profile-balance-card .balance-sub {
+  color: var(--text-secondary, #525866);
+  font-size: 11px;
 }
 
 .balance-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -315,7 +324,7 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
   white-space: nowrap;
 }
 .balance-records i { font-size: 12px; }
-.balance-last-tx { margin-top: 4px; color: var(--color-body-mid, #525252); font-size: 12px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.balance-last-tx { margin-top: 4px; color: var(--text-secondary, #525866); font-size: 12px; font-family: var(--font-number); font-variant-numeric: tabular-nums; }
 .balance-stats-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -332,9 +341,9 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
   gap: 3px;
   font-size: 12px;
 }
-.balance-stat-item .label { display: inline-flex; align-items: center; gap: 3px; color: var(--color-body-mid, #525252); font-size: 12px; }
+.balance-stat-item .label { display: inline-flex; align-items: center; gap: 3px; color: var(--text-secondary, #525866); font-size: 12px; }
 .balance-stat-item .label i { font-size: 12px; }
-.balance-stat-item .value { max-width: 100%; overflow: hidden; font-family: var(--font-mono); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.balance-stat-item .value { max-width: 100%; overflow: hidden; font-family: var(--font-number); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Action card */
 .profile-action-card {
@@ -343,8 +352,8 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
   padding: 9px 12px;
 }
 .profile-action-heading { display: flex; flex-direction: column; gap: 2px; }
-.profile-action-heading span { color: var(--color-ink, #201515); font-size: 12px; font-weight: 600; }
-.profile-action-heading small { color: var(--color-body-mid, #525252); font-size: 12px; }
+.profile-action-heading span { color: var(--text-primary, #272835); font-size: 12px; font-weight: 600; }
+.profile-action-heading small { color: var(--text-secondary, #525866); font-size: 12px; }
 .profile-actions {
   display: flex;
   flex-direction: column;
@@ -358,8 +367,8 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
   justify-content: center;
   border-radius: var(--radius-md, 7px);
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 12.5px;
+  font-weight: 500;
 }
 .profile-actions :deep(.p-button-icon) { font-size: 12px; }
 .profile-actions :deep(.p-button.btn-debt) {

@@ -513,7 +513,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 
 .customer-page-actions { display: flex; align-items: center; gap: 8px; }
-.customer-page-actions :deep(.p-button) { height: 34px; min-height: 34px; padding: 0 12px; border-radius: var(--radius-md, 7px); box-shadow: none; font-size: 12px; font-weight: 700; }
+.customer-page-actions :deep(.p-button) { height: 34px; min-height: 34px; padding: 0 12px; border-radius: var(--radius-md, 7px); box-shadow: none; font-size: 13px; font-weight: 500; }
 .customer-page-actions :deep(.p-button .p-button-icon) { font-size: 13px; }
 .customer-page-actions :deep(.add-customer-btn.p-button) {
   border-color: var(--primary);
@@ -637,14 +637,14 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .customer-name-line { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .customer-name { overflow: hidden; color: var(--heading); font-family: inherit; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .customer-detail { min-width: 0; min-height: 18px; display: flex; align-items: center; gap: 6px; overflow: hidden; color: var(--secondary); font-size: 12px; font-weight: 400; line-height: 1.3; white-space: nowrap; }
-.type-pill { flex: 0 0 auto; padding: 2px 7px; border: 0; border-radius: var(--radius-sm, 5px); font-size: 9.5px; font-weight: 600; line-height: 1.35; }
+.type-pill { flex: 0 0 auto; padding: 2px 7px; border: 0; border-radius: var(--radius-sm, 5px); font-size: 11px; font-weight: 500; line-height: 1.35; }
 .type-pill.type-company { color: var(--status-info-text, #1e40af); background: var(--status-info-bg, #eff6ff); }
 .type-pill.type-individual { color: var(--status-success-solid, #16a34a); background: var(--status-success-bg, #f0fdf4); }
 .type-pill.type-retail { color: var(--status-warning-text, #b06000); background: var(--status-warning-bg, #fef8eb); }
-.customer-status { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; color: var(--success); font-size: 12px; font-weight: 700; }
+.customer-status { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; color: var(--success); font-size: 11px; font-weight: 500; }
 .customer-status i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .customer-status.inactive { color: var(--color-ink-faint, #64748B); }
-.customer-phone { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 12px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.customer-phone { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 12px; font-family: var(--font-number); font-variant-numeric: tabular-nums; }
 .customer-phone > i { color: var(--secondary); font-size: 12px; }
 .copy-phone-btn { width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 0; border: 0; border-radius: var(--radius-sm, 5px); background: transparent; color: var(--secondary); cursor: pointer; }
 .copy-phone-btn:hover { background: var(--color-primary-soft, #fff3ec); color: var(--primary); }
@@ -653,23 +653,23 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .customer-remark { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; color: var(--secondary); font-size: 12px; font-style: normal; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .customer-remark i { width: 3px; height: 3px; flex: 0 0 auto; border-radius: 50%; background: var(--color-mute, #d8d3c5); }
 .relationship-cell { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
-.ledger-count { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: transparent; color: var(--body); font-family: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.ledger-count { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: transparent; color: var(--body); font-family: inherit; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .ledger-count i { color: var(--secondary); font-size: 14px; }
-.ledger-count strong { color: var(--heading); font-size: 12px; font-weight: 600; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.ledger-count strong { color: var(--heading); font-size: 12px; font-weight: 600; font-family: var(--font-number); font-variant-numeric: tabular-nums; }
 .ledger-count:hover,
 .ledger-count:hover strong,
 .ledger-count:hover i { color: var(--primary); }
-.relationship-date { display: inline-flex; align-items: center; gap: 4px; overflow: hidden; max-width: 100%; color: var(--secondary); font-size: 12px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.relationship-date { display: inline-flex; align-items: center; gap: 4px; overflow: hidden; max-width: 100%; color: var(--secondary); font-size: 12px; font-family: var(--font-number); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .relationship-date i { flex: 0 0 auto; font-size: 12px; }
 .relationship-date.debt { color: var(--status-danger-solid, #dc2626); }
 .balance-cell { min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; text-align: right; }
-.balance-label { color: var(--secondary); font-size: 12px; font-weight: 600; }
-.amount { color: var(--secondary); font-family: var(--font-mono); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; }
+.balance-label { color: var(--secondary); font-size: 11px; font-weight: 500; }
+.amount { color: var(--secondary); font-family: var(--font-number); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; }
 .amount.debt { color: var(--debt); }
 .amount.credit { color: var(--credit); }
 .amount.zero { color: var(--secondary); }
 .row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
-.ledger-open-link { display: inline-flex; align-items: center; gap: 3px; height: 28px; padding: 0 7px; border: 0; border-radius: var(--radius-sm, 6px); background: transparent; color: var(--secondary); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.ledger-open-link { display: inline-flex; align-items: center; gap: 3px; height: 28px; padding: 0 7px; border: 0; border-radius: var(--radius-sm, 6px); background: transparent; color: var(--secondary); font-family: inherit; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .ledger-open-link i { font-size: 12px; transition: transform .15s ease; }
 .ledger-open-link:hover { background: var(--color-primary-soft, #fff3ec); color: var(--primary); }
 .ledger-open-link:hover i { transform: translateX(2px); }

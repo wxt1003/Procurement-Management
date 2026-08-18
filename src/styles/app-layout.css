@@ -21,22 +21,23 @@
   align-items: center;
   gap: 10px;
   padding: 0 12px;
-  color: var(--text-muted, #7C7C7C);
+  color: var(--text-secondary, #525866);
   border-radius: var(--radius-md, 6px);
   cursor: pointer;
   font-size: 13px;
+  line-height: 20px;
   font-weight: 400;
   transition: background-color var(--transition-fast, 100ms ease), color var(--transition-fast, 100ms ease);
 }
 
 .nav-item:hover {
   background-color: var(--surface-hover, #F3F3F3);
-  color: var(--text, #282828);
+  color: var(--text-primary, #272835);
 }
 
 .nav-item.active {
   background-color: var(--surface-active, #EDEDED);
-  color: var(--text, #282828);
+  color: var(--text-primary, #272835);
   font-weight: 600;
 }
 

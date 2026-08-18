@@ -364,8 +364,8 @@ function onUpdateVisible(v: boolean) {
   flex-shrink: 0;
 }
 .entity-dialog-hd-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.entity-dialog-hd-title { font-size: 15px; font-weight: 700; color: #0f172a; line-height: 1.2; }
-.entity-dialog-hd-sub { font-size: 12px; color: #6b7280; line-height: 1.2; }
+.entity-dialog-hd-title { font-size: 16px; font-weight: 600; color: var(--text-primary, #272835); line-height: 24px; }
+.entity-dialog-hd-sub { font-size: 12px; color: var(--text-secondary, #525866); line-height: 18px; }
 .entity-body { display: flex; flex-direction: column; padding: 16px 20px; gap: 14px; }
 .entity-section {
   background: #fff;

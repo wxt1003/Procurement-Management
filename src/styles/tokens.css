@@ -8,10 +8,10 @@
   --pm-color-primary-active: var(--gray-800);
   --pm-color-primary-soft: var(--surface-active);
   
-  --pm-color-heading: var(--text);
-  --pm-color-body: var(--text-muted);
-  --pm-color-muted: var(--text-faint);
-  --pm-color-subtle: var(--gray-400);
+  --pm-color-heading: var(--text-primary);
+  --pm-color-body: var(--text-primary);
+  --pm-color-muted: var(--text-secondary);
+  --pm-color-subtle: var(--text-tertiary);
   
   --pm-color-border: var(--border);
   --pm-color-border-strong: var(--border-strong);
@@ -35,5 +35,5 @@
   
   --pm-transition-fast: var(--transition-fast);
   --pm-transition-card: box-shadow 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
-  --pm-font-display: var(--font-base);
+  --pm-font-display: var(--font-ui);
 }
