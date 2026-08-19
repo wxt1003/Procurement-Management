@@ -168,7 +168,7 @@ function handleResetAll() {
           aria-label="开始日期"
           style="width: 130px"
         />
-        <span aria-hidden="true" style="color: var(--text-faint, #999999)">至</span>
+        <span aria-hidden="true" style="color: var(--fui-text-3, #616161)">至</span>
         <input
           v-model="endDateString"
           id="purchase-filter-date-to"
@@ -180,7 +180,7 @@ function handleResetAll() {
       </div>
 
       <!-- 快捷时间预设分段微标签 -->
-      <div class="fb-segment-group" style="height: 28px">
+      <div class="fb-segment-group">
         <button
           type="button"
           class="fb-segment-btn"
@@ -261,7 +261,7 @@ function handleResetAll() {
       <div class="fb-filter-actions">
         <button
           type="button"
-          class="fb-btn sm"
+          class="fb-btn"
           title="重置所有筛选条件"
           @click="handleResetAll"
         >
@@ -269,7 +269,7 @@ function handleResetAll() {
         </button>
         <button
           type="button"
-          class="fb-btn sm"
+          class="fb-btn"
           :disabled="exporting || total === 0"
           @click="emit('export')"
         >
@@ -280,5 +280,3 @@ function handleResetAll() {
     </div>
   </div>
 </template>
-
-

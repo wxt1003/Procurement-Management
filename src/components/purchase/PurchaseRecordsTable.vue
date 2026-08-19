@@ -174,7 +174,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             :class="{ active: filters?.stockStatus === 1, 'tone-complete': filters?.stockStatus === 1 }"
             @click="emit('filterStock', 1)"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--status-complete-text, #15803D)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
             <span>已入库</span>
             <span class="fb-segment-badge">{{ inStockCount }}</span>
           </button>
@@ -184,7 +184,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             :class="{ active: filters?.stockStatus === 0, 'tone-pending': filters?.stockStatus === 0 }"
             @click="emit('filterStock', 0)"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--status-pending-text, #6B7280)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-text-3, #616161)"></span>
             <span>未入库</span>
             <span class="fb-segment-badge">{{ unstockedCount }}</span>
           </button>
@@ -194,7 +194,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             :class="{ active: filters?.stockStatus === 2, 'tone-processing': filters?.stockStatus === 2 }"
             @click="emit('filterStock', 2)"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--status-processing-text, #2563EB)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-brand, #0F6CBD)"></span>
             <span>已打单</span>
             <span class="fb-segment-badge">{{ invoicedCount }}</span>
           </button>
@@ -219,7 +219,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             :class="{ active: filters?.payStatus === 1, 'tone-complete': filters?.payStatus === 1 }"
             @click="emit('filterPay', 1)"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--status-complete-text, #15803D)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
             <span>已付款</span>
             <span class="fb-segment-badge">{{ paidCount }}</span>
           </button>
@@ -229,7 +229,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             :class="{ active: filters?.payStatus === 0, 'tone-attention': filters?.payStatus === 0 }"
             @click="emit('filterPay', 0)"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--status-attention-text, #B45309)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-warning-fg, #835B00)"></span>
             <span>待付款</span>
             <span class="fb-segment-badge">{{ unpaidCount }}</span>
           </button>
@@ -254,7 +254,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             :class="{ active: filters?.qtyDirection === 'in', 'tone-complete': filters?.qtyDirection === 'in' }"
             @click="emit('filterQtyDirection', 'in')"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--status-complete-text, #15803D)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
             <span>进货</span>
             <span class="fb-segment-badge">{{ purchaseCount }}</span>
           </button>
@@ -264,19 +264,19 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             :class="{ active: filters?.qtyDirection === 'out', 'tone-danger': filters?.qtyDirection === 'out' }"
             @click="emit('filterQtyDirection', 'out')"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--status-danger-text, #B91C1C)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-danger-fg, #BC1010)"></span>
             <span>退货</span>
             <span class="fb-segment-badge">{{ returnCount }}</span>
           </button>
         </div>
 
-        <span style="color: var(--text-faint, #999999); font-size: 12px">共 {{ total }} 笔</span>
-        <span v-if="selected.length > 0" class="fb-chip" style="color: var(--blue-600, #1E8AE6)">
+        <span style="color: var(--fui-text-3, #616161); font-size: 12px">共 {{ total }} 笔</span>
+        <span v-if="selected.length > 0" class="fb-chip" style="color: var(--fui-brand, #0F6CBD)">
           已选 {{ selected.length }} 项
         </span>
       </div>
 
-      <div style="display: flex; gap: 6px; align-items: center">
+      <div class="fb-grid-toolbar-right">
         <span v-if="loading && records.length > 0" class="fb-table-refreshing" role="status" aria-live="polite">
           <i class="ti ti-loader animate-spin" aria-hidden="true"></i>
           正在刷新
@@ -422,7 +422,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                   >
                     {{ supplierTypeLabel(r.supplierType) }}
                   </span>
-                  <span class="supplier-name" style="color: #111827">{{ r.supplierName }}</span>
+                  <span class="supplier-name" style="color: var(--fui-text-1, #242424)">{{ r.supplierName }}</span>
                 </span>
                 <button
                   type="button"

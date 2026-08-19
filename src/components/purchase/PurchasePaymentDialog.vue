@@ -224,29 +224,29 @@ function getMethodIcon(methodName: string) {
   font-size: 16px;
   font-weight: 600;
   line-height: 24px;
-  color: #111827;
+  color: var(--fui-text-1, #242424);
 }
 
 .fb-dialog-desc {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 400;
-  line-height: 20px;
-  color: #6B7280;
-  margin-top: 4px;
+  line-height: 18px;
+  color: var(--fui-text-3, #616161);
+  margin-top: 2px;
 }
 
 .fb-dialog-body {
   padding-top: 4px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 /* ── 1. Receipt Item Card ── */
 .receipt-card {
-  background: #F9FAFB;
-  border: 1px solid #E5E7EB;
-  border-radius: 6px;
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 4px);
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
@@ -271,18 +271,18 @@ function getMethodIcon(methodName: string) {
 .receipt-code {
   font-size: 12px;
   font-weight: 600;
-  color: #111827;
+  color: var(--fui-text-1, #242424);
   padding: 1px 6px;
-  background: #FFFFFF;
-  border: 1px solid #D1D5DB;
-  border-radius: 4px;
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  border-radius: var(--fui-radius-sm, 2px);
   flex-shrink: 0;
 }
 
 .receipt-spec {
   font-size: 13px;
   font-weight: 600;
-  color: #111827;
+  color: var(--fui-text-1, #242424);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -291,15 +291,15 @@ function getMethodIcon(methodName: string) {
 .receipt-qty {
   font-size: 13px;
   font-weight: 600;
-  color: #111827;
+  color: var(--fui-text-1, #242424);
 }
 .receipt-qty.is-return {
-  color: #DC2626;
+  color: var(--fui-status-danger-fg, #BC1010);
 }
 
 .receipt-card-divider {
   height: 1px;
-  background: #E5E7EB;
+  background: var(--fui-stroke-subtle, #F0F0F0);
 }
 
 .receipt-meta {
@@ -307,7 +307,7 @@ function getMethodIcon(methodName: string) {
   align-items: center;
   gap: 10px;
   font-size: 12px;
-  color: #6B7280;
+  color: var(--fui-text-3, #616161);
   min-width: 0;
   flex: 1;
 }
@@ -330,17 +330,17 @@ function getMethodIcon(methodName: string) {
 
 .receipt-calc {
   font-size: 12px;
-  color: #6B7280;
-  font-family: var(--font-mono);
+  color: var(--fui-text-3, #616161);
+  font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
 /* ── 2. Amount Section ── */
 .amount-card {
-  background: #FFFFFF;
-  border: 1px solid #E5E7EB;
-  border-radius: 6px;
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 4px);
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
@@ -355,9 +355,9 @@ function getMethodIcon(methodName: string) {
 }
 
 .amount-card-title {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: #111827;
+  color: var(--fui-text-1, #242424);
 }
 
 .amount-due-box {
@@ -368,30 +368,30 @@ function getMethodIcon(methodName: string) {
 
 .amount-due-label {
   font-size: 12px;
-  color: #6B7280;
+  color: var(--fui-text-3, #616161);
 }
 
 .amount-due-val {
   font-size: 13px;
   font-weight: 600;
-  color: #111827;
+  color: var(--fui-text-1, #242424);
 }
 
 .amount-full-btn {
-  border: 1px solid #D1D5DB;
-  background: #F9FAFB;
-  color: #374151;
-  font-size: 12px;
-  font-weight: 400;
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  color: var(--fui-text-2, #424242);
+  font-size: 11.5px;
+  font-weight: 500;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--fui-radius-sm, 2px);
   cursor: pointer;
   transition: all 100ms ease;
 }
 .amount-full-btn:hover:not(:disabled) {
-  background: #F3F4F6;
-  border-color: #9CA3AF;
-  color: #111827;
+  background: var(--fui-neutral-hover);
+  border-color: var(--fui-text-3, #616161);
+  color: var(--fui-text-1, #242424);
 }
 .amount-full-btn:disabled {
   opacity: 0.4;
@@ -402,17 +402,16 @@ function getMethodIcon(methodName: string) {
   position: relative;
   display: flex;
   align-items: stretch;
-  height: 44px;
-  background: #F9FAFB;
-  border: 1px solid #D1D5DB;
-  border-radius: 6px;
-  transition: all 120ms ease;
+  height: 40px;
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  border-radius: var(--fui-radius-md, 4px);
+  transition: all 100ms ease;
 }
 
 .amount-input-wrap:focus-within {
-  border-color: #6B7280;
-  background: #FFFFFF;
-  box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.15);
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  box-shadow: none !important;
 }
 
 .amount-prefix {
@@ -420,29 +419,28 @@ function getMethodIcon(methodName: string) {
   align-items: center;
   justify-content: center;
   width: 36px;
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 600;
-  color: #6B7280;
-  border-right: 1px solid #E5E7EB;
+  color: var(--fui-text-3, #616161);
+  border-right: 1px solid var(--fui-stroke-subtle, #F0F0F0);
   user-select: none;
 }
 
-:deep(.amount-input-control.p-inputnumber) {
-  flex: 1;
-  min-width: 0;
-}
-
-:deep(.amount-input-control.p-inputnumber input) {
+:deep(.amount-input-control.p-inputnumber),
+:deep(.amount-input-control.p-inputnumber input),
+:deep(.amount-input-control.p-inputnumber input:focus),
+:deep(.amount-input-control.p-inputnumber input:focus-visible) {
   width: 100%;
-  height: 42px;
+  height: 38px;
   padding: 0 12px;
   border: none !important;
+  outline: none !important;
   background: transparent !important;
   box-shadow: none !important;
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 600;
-  color: #111827;
-  font-family: var(--font-mono);
+  color: var(--fui-text-1, #242424);
+  font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -457,23 +455,23 @@ function getMethodIcon(methodName: string) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #6B7280;
+  color: var(--fui-text-3, #616161);
 }
 
 .amount-return-text {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #15803D;
-  font-weight: 400;
+  color: var(--fui-status-success-fg, #0E700E);
+  font-weight: 500;
 }
 
 .amount-warning-text {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #B45309;
-  font-weight: 400;
+  color: var(--fui-status-warning-fg, #835B00);
+  font-weight: 500;
 }
 
 /* ── 3. Payment Method Section ── */
@@ -487,20 +485,20 @@ function getMethodIcon(methodName: string) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .payment-method-title {
   font-weight: 600;
-  color: #111827;
+  color: var(--fui-text-1, #242424);
 }
 
 .payment-method-chosen {
   font-size: 12px;
-  color: #6B7280;
+  color: var(--fui-text-3, #616161);
 }
 .payment-method-chosen strong {
-  color: #111827;
+  color: var(--fui-brand, #0F6CBD);
 }
 
 .payment-method-grid {
@@ -512,43 +510,43 @@ function getMethodIcon(methodName: string) {
 .method-grid-card {
   height: 36px;
   padding: 0 8px;
-  background: #FFFFFF;
-  border: 1px solid #D1D5DB;
-  border-radius: 6px;
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  border-radius: var(--fui-radius-md, 4px);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   cursor: pointer;
   font-size: 12px;
-  font-weight: 400;
-  color: #374151;
-  transition: all 120ms ease;
+  font-weight: 500;
+  color: var(--fui-text-2, #424242);
+  transition: all 100ms ease;
   user-select: none;
   position: relative;
 }
 
 .method-grid-card:hover {
-  background: #F9FAFB;
-  border-color: #9CA3AF;
-  color: #111827;
+  background: var(--fui-neutral-hover);
+  border-color: var(--fui-text-3, #616161);
+  color: var(--fui-text-1, #242424);
 }
 
 .method-grid-card.is-selected {
-  background: #F3F4F6;
-  border-color: #111827;
-  color: #111827;
+  background: var(--fui-brand-subtle, #EBF3FC);
+  border-color: var(--fui-brand, #0F6CBD);
+  color: var(--fui-brand, #0F6CBD);
   font-weight: 600;
-  box-shadow: 0 0 0 1px #111827;
+  box-shadow: none;
 }
 
 .method-icon {
   font-size: 14px;
-  color: #6B7280;
+  color: var(--fui-text-3, #616161);
   flex-shrink: 0;
 }
 .method-grid-card.is-selected .method-icon {
-  color: #111827;
+  color: var(--fui-brand, #0F6CBD);
 }
 
 .method-name {
@@ -559,19 +557,19 @@ function getMethodIcon(methodName: string) {
 
 .method-check-icon {
   font-size: 12px;
-  color: #111827;
+  color: var(--fui-brand, #0F6CBD);
   margin-left: auto;
   flex-shrink: 0;
 }
 
 .payment-method-empty {
   font-size: 12px;
-  color: #9CA3AF;
+  color: var(--fui-text-3, #616161);
   text-align: center;
   padding: 12px;
-  background: #F9FAFB;
-  border: 1px dashed #E5E7EB;
-  border-radius: 6px;
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+  border: 1px dashed var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 4px);
 }
 
 .payment-error {
@@ -579,10 +577,10 @@ function getMethodIcon(methodName: string) {
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
-  background: #FEF2F2;
-  border: 1px solid #DC2626;
-  border-radius: 6px;
-  color: #DC2626;
+  background: var(--fui-status-danger-bg, #FDF3F4);
+  border: 1px solid var(--fui-status-danger-stroke, #F8B6BC);
+  border-radius: var(--fui-radius-md, 4px);
+  color: var(--fui-status-danger-fg, #BC1010);
   font-size: 12px;
 }
 
@@ -594,4 +592,3 @@ function getMethodIcon(methodName: string) {
   width: 100%;
 }
 </style>
-

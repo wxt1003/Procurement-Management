@@ -47,7 +47,7 @@
   
   --border: var(--gray-200);
   --border-strong: var(--gray-300);
-  --border-focus: var(--gray-700);
+  --border-focus: var(--primary-bg, #0F6CBD);
 
   /* Typography Color Hierarchy (§36) */
   --text-primary: #272835;
@@ -59,12 +59,13 @@
   --text-muted: var(--text-secondary);
   --text-faint: var(--text-tertiary);
 
-  --primary-bg: #0F172A;
+  --primary-bg: #0F6CBD;
   --primary-fg: #FFFFFF;
-  --primary-hover: #020617;
-  --primary-active: #000000;
-  --primary-subtle: #F1F5F9;
-  --primary-border: #1E293B;
+  --primary-hover: #115EA3;
+  --primary-active: #0C3B5E;
+  --primary-subtle: #EBF3FC;
+  --primary-border: #B4D6FA;
+  --focus-ring: var(--primary-bg);
 
   /* Standard Dimensions (§8, §23, §25) */
   --control-height: 32px;
@@ -85,7 +86,7 @@
   --shadow-default: 0 2px 4px rgba(0,0,0,0.05);
   --shadow-md: 0 0 2px rgba(0,0,0,0.10), 0 2px 4px rgba(0,0,0,0.08);
   --shadow-lg: 0 0 2px rgba(0,0,0,0.10), 0 12px 28px rgba(0,0,0,0.12);
-  --shadow-focus: 0 0 0 2px rgba(15, 23, 42, 0.18);
+  --shadow-focus: none;
 
   /* Fonts (§3.1, §25): --font-base/--font-sans/--font-mono are defined
      in app-typography.css (single source of truth) — not duplicated here. */

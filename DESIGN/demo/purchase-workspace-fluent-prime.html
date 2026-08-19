@@ -1,0 +1,1952 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-style="fluent">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>风格真机对比 · Microsoft Fluent 2 原生桌面 vs PrimeVue Aura Web SaaS</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="../../node_modules/primeicons/primeicons.css" />
+  <style>
+    /* ==========================================================================
+       STYLE PRESET 1: MICROSOFT FLUENT 2 (OFFICE 365 & WINDOWS 11 NATIVE)
+       ========================================================================== */
+    [data-style="fluent"] {
+      --font-family-base: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "Microsoft YaHei UI", sans-serif;
+      --font-family-numeric: "Segoe UI Variable Static Text", "JetBrains Mono", Consolas, monospace;
+
+      /* Fluent 2 Brand (Microsoft Blue #0F6CBD) */
+      --primary: #0F6CBD;
+      --primary-hover: #115EA3;
+      --primary-active: #0C3B5E;
+      --primary-subtle: #EBF3FC;
+      --primary-subtle-hover: #CFE4FA;
+      --primary-border: #B4D6FA;
+
+      /* Copilot AI Aurora Gradient */
+      --copilot-gradient: linear-gradient(135deg, #744DA9 0%, #0F6CBD 50%, #2886DE 100%);
+      --copilot-glow: 0 0 12px rgba(116, 77, 169, 0.25);
+
+      /* Mica / Acrylic Backgrounds */
+      --bg-app: #F5F5F5;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #FAFAFA;
+      --bg-elevated: #FFFFFF;
+      --bg-hover: rgba(0, 0, 0, 0.04);
+      --bg-selected: #EBF3FC;
+
+      /* Text */
+      --text-main: #242424;
+      --text-secondary: #616161;
+      --text-muted: #8A8A8A;
+
+      /* Strokes & 1px Crisp Borders */
+      --stroke-1: #D1D1D1;
+      --stroke-2: #E0E0E0;
+      --stroke-subtle: #F0F0F0;
+      --focus-ring: 2px solid #0F6CBD;
+      --focus-shadow: none;
+
+      /* Radius: Fluent 2 uses crisp 4px / 8px / 9999px */
+      --radius-sm: 2px;
+      --radius-md: 4px;
+      --radius-lg: 8px;
+      --radius-pill: 9999px;
+
+      /* Elevation: Crisp, small depth */
+      --shadow-sm: 0 0 2px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.14);
+      --shadow-md: 0 0 2px rgba(0,0,0,0.12), 0 4px 8px rgba(0,0,0,0.14);
+      --shadow-dialog: 0 0 8px rgba(0,0,0,0.12), 0 16px 32px rgba(0,0,0,0.16);
+
+      /* Status */
+      --status-success-bg: #DFF6DD;
+      --status-success-fg: #0E700E;
+      --status-warning-bg: #FFF4CE;
+      --status-warning-fg: #835B00;
+      --status-danger-bg: #FDF3F4;
+      --status-danger-fg: #BC1010;
+      --status-info-bg: #EFF6FC;
+      --status-info-fg: #0F6CBD;
+
+      --banner-bg: #0F6CBD;
+      --banner-fg: #FFFFFF;
+    }
+
+    [data-style="fluent"][data-theme="dark"] {
+      --bg-app: #141414;
+      --bg-surface: #242424;
+      --bg-subtle: #1F1F1F;
+      --bg-elevated: #2E2E2E;
+      --bg-hover: rgba(255, 255, 255, 0.06);
+      --bg-selected: #0E2942;
+      --text-main: #FFFFFF;
+      --text-secondary: #ADADAD;
+      --text-muted: #757575;
+      --stroke-1: #525252;
+      --stroke-2: #3D3D3D;
+      --stroke-subtle: #292929;
+      --primary: #115EA3;
+      --primary-border: #1E4976;
+      --status-success-bg: #0B2912;
+      --status-success-fg: #54B054;
+      --status-warning-bg: #2B2004;
+      --status-warning-fg: #FCE183;
+      --status-danger-bg: #381316;
+      --status-danger-fg: #F8727E;
+    }
+
+    /* ==========================================================================
+       STYLE PRESET 2: PRIMEVUE AURA (MODERN WEB SAAS / TAILWIND EMERALD)
+       ========================================================================== */
+    [data-style="primevue"] {
+      --font-family-base: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-family-numeric: var(--font-family-base);
+
+      /* PrimeVue Aura Default Theme (Emerald #10B981) */
+      --primary: #10B981;
+      --primary-hover: #059669;
+      --primary-active: #047857;
+      --primary-subtle: #ECFDF5;
+      --primary-subtle-hover: #D1FAE5;
+      --primary-border: #A7F3D0;
+
+      --copilot-gradient: linear-gradient(135deg, #10B981 0%, #3B82F6 100%);
+      --copilot-glow: 0 4px 14px rgba(16, 185, 129, 0.3);
+
+      /* Web SaaS Flat Canvas */
+      --bg-app: #F8FAFC;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #F1F5F9;
+      --bg-elevated: #FFFFFF;
+      --bg-hover: #F1F5F9;
+      --bg-selected: #ECFDF5;
+
+      /* Text */
+      --text-main: #0F172A;
+      --text-secondary: #64748B;
+      --text-muted: #94A3B8;
+
+      /* Borders & Soft Glowing Focus */
+      --stroke-1: #CBD5E1;
+      --stroke-2: #E2E8F0;
+      --stroke-subtle: #F1F5F9;
+      --focus-ring: 1px solid #10B981;
+      --focus-shadow: 0 0 0 4px rgba(16, 185, 129, 0.15);
+
+      /* Radius: Web SaaS uses softer, larger rounded corners (6px - 10px) */
+      --radius-sm: 4px;
+      --radius-md: 6px;
+      --radius-lg: 10px;
+      --radius-pill: 9999px;
+
+      /* Web Dropshadow */
+      --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
+      --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+      --shadow-dialog: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+
+      /* PrimeVue Status Colors */
+      --status-success-bg: #DCFCE7;
+      --status-success-fg: #15803D;
+      --status-warning-bg: #FEF3C7;
+      --status-warning-fg: #B45309;
+      --status-danger-bg: #FEE2E2;
+      --status-danger-fg: #B91C1C;
+      --status-info-bg: #E0F2FE;
+      --status-info-fg: #0369A1;
+
+      --banner-bg: #10B981;
+      --banner-fg: #FFFFFF;
+    }
+
+    [data-style="primevue"][data-theme="dark"] {
+      --bg-app: #0F172A;
+      --bg-surface: #1E293B;
+      --bg-subtle: #334155;
+      --bg-elevated: #1E293B;
+      --bg-hover: #334155;
+      --bg-selected: #064E3B;
+      --text-main: #F8FAFC;
+      --text-secondary: #94A3B8;
+      --text-muted: #64748B;
+      --stroke-1: #475569;
+      --stroke-2: #334155;
+      --stroke-subtle: #1E293B;
+      --primary: #10B981;
+      --status-success-bg: #064E3B;
+      --status-success-fg: #4ADE80;
+      --status-warning-bg: #78350F;
+      --status-warning-fg: #FCD34D;
+      --status-danger-bg: #7F1D1D;
+      --status-danger-fg: #FCA5A5;
+    }
+
+    /* ==========================================================================
+       GLOBAL BASE RESETS
+       ========================================================================== */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      font-family: var(--font-family-base);
+      font-size: 14px;
+      line-height: 20px;
+      transition: background-color 150ms ease, color 150ms ease;
+    }
+
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { border: none; background: none; cursor: pointer; }
+
+    :focus-visible {
+      outline: var(--focus-ring);
+      box-shadow: var(--focus-shadow);
+      outline-offset: 1px;
+    }
+
+    .tnum, .numeric, .money {
+      font-family: var(--font-family-numeric);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ── Live Style Switcher Ribbon (Top Banner) ── */
+    .style-banner {
+      background: var(--banner-bg);
+      color: var(--banner-fg);
+      padding: 8px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      font-size: 13px;
+      box-shadow: var(--shadow-sm);
+      z-index: 100;
+    }
+
+    .style-banner-badge {
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.2);
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+
+    .style-segmented-pill {
+      display: inline-flex;
+      background: rgba(0, 0, 0, 0.2);
+      padding: 3px;
+      border-radius: var(--radius-pill);
+      gap: 3px;
+    }
+
+    .style-segmented-pill button {
+      padding: 4px 14px;
+      border-radius: var(--radius-pill);
+      color: rgba(255, 255, 255, 0.85);
+      font-weight: 600;
+      font-size: 12px;
+      transition: all 150ms ease;
+    }
+
+    .style-segmented-pill button.active {
+      background: #FFFFFF;
+      color: #0F172A;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+    }
+
+    /* ── App Shell Layout ── */
+    .app-shell {
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      min-height: calc(100vh - 42px);
+    }
+
+    /* ── Sidebar Nav ── */
+    .app-nav {
+      background-color: var(--bg-subtle);
+      border-right: 1px solid var(--stroke-2);
+      padding: 16px 8px;
+      display: flex;
+      flex-direction: column;
+      user-select: none;
+    }
+
+    .nav-brand {
+      height: 40px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 8px;
+      margin-bottom: 16px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .nav-brand-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-md);
+      background: var(--copilot-gradient);
+      color: #FFFFFF;
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .nav-group-title {
+      padding: 8px 8px 4px;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-secondary);
+    }
+
+    .nav-item {
+      position: relative;
+      width: 100%;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 10px;
+      border-radius: var(--radius-md);
+      color: var(--text-secondary);
+      font-size: 13px;
+      transition: all 100ms ease;
+    }
+
+    .nav-item:hover {
+      background-color: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .nav-item.active {
+      background-color: var(--bg-selected);
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    /* Fluent 2 Left Active Pill vs PrimeVue standard */
+    [data-style="fluent"] .nav-item.active::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 8px;
+      bottom: 8px;
+      width: 3px;
+      border-radius: var(--radius-pill);
+      background-color: var(--primary);
+    }
+
+    .nav-footer {
+      margin-top: auto;
+      border-top: 1px solid var(--stroke-subtle);
+      padding-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    /* ── Header ── */
+    .app-header {
+      height: 52px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 0 24px;
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--stroke-2);
+      z-index: 10;
+    }
+
+    .header-breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .header-breadcrumb strong { color: var(--text-main); font-weight: 600; }
+
+    .header-search {
+      flex: 1;
+      max-width: 420px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px;
+      border: 1px solid var(--stroke-1);
+      border-radius: var(--radius-md);
+      background-color: var(--bg-surface);
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    .header-search:focus-within {
+      border-color: var(--primary);
+      box-shadow: var(--focus-shadow);
+    }
+
+    .header-search input {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-size: 13px;
+    }
+
+    .kbd-badge {
+      padding: 2px 6px;
+      border: 1px solid var(--stroke-2);
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-subtle);
+      font-size: 10px;
+      font-family: var(--font-family-numeric);
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .header-actions {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ── Buttons ── */
+    .btn {
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 0 12px;
+      border: 1px solid var(--stroke-1);
+      border-radius: var(--radius-md);
+      background-color: var(--bg-surface);
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      transition: all 100ms ease;
+    }
+
+    .btn:hover { background-color: var(--bg-hover); }
+
+    .btn.primary {
+      border-color: var(--primary);
+      background-color: var(--primary);
+      color: #FFFFFF;
+    }
+    .btn.primary:hover {
+      background-color: var(--primary-hover);
+      border-color: var(--primary-hover);
+    }
+
+    .btn.subtle {
+      border-color: transparent;
+      background-color: transparent;
+      color: var(--text-secondary);
+    }
+    .btn.subtle:hover {
+      background-color: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .btn.icon-only { width: 32px; padding: 0; }
+    .btn.sm { height: 26px; padding: 0 8px; font-size: 11px; }
+
+    /* ── Badges ── */
+    .badge {
+      height: 22px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0 8px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-pill);
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .badge .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background-color: currentColor;
+    }
+
+    .badge.success { background: var(--status-success-bg); color: var(--status-success-fg); }
+    .badge.warning { background: var(--status-warning-bg); color: var(--status-warning-fg); }
+    .badge.danger { background: var(--status-danger-bg); color: var(--status-danger-fg); }
+    .badge.info { background: var(--status-info-bg); color: var(--status-info-fg); }
+
+    .badge.clickable { cursor: pointer; }
+    .badge.clickable:hover { box-shadow: inset 0 0 0 999px rgba(0,0,0,0.05); }
+
+    /* ── Content Layout ── */
+    .main-content {
+      max-width: 1680px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 20px 24px;
+    }
+
+    .page-title-bar {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--primary);
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    h1.page-title {
+      margin: 0;
+      font-size: 22px;
+      line-height: 28px;
+      font-weight: 600;
+    }
+
+    /* ── KPI Grid ── */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--stroke-2);
+      border-radius: var(--radius-lg);
+      padding: 14px 16px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 120px;
+      transition: all 100ms ease;
+    }
+
+    .card:hover {
+      box-shadow: var(--shadow-md);
+      border-color: var(--stroke-1);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .card-val-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 4px 0;
+    }
+
+    .card-val {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.5px;
+    }
+
+    .progress-bar {
+      height: 4px;
+      border-radius: var(--radius-pill);
+      background-color: var(--stroke-subtle);
+      overflow: hidden;
+      margin-bottom: 4px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: var(--radius-pill);
+      background-color: var(--primary);
+    }
+
+    .card.warning .progress-fill { background-color: var(--status-warning-fg); }
+    .card.danger .progress-fill { background-color: var(--status-danger-fg); }
+
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    /* ── Fast Entry Form Panel ── */
+    .surface-panel {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--stroke-2);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 16px;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      background-color: var(--bg-subtle);
+      border-bottom: 1px solid var(--stroke-2);
+    }
+
+    .panel-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .panel-body { padding: 16px; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 130px minmax(260px, 1.4fr) 100px 105px 115px minmax(180px, 1.3fr) minmax(140px, 1.1fr);
+      gap: 10px;
+      align-items: end;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .field-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .field-label.required::after {
+      content: " *";
+      color: var(--status-danger-fg);
+    }
+
+    .form-control {
+      height: 32px;
+      width: 100%;
+      padding: 0 10px;
+      border: 1px solid var(--stroke-1);
+      border-radius: var(--radius-md);
+      background-color: var(--bg-surface);
+      font-size: 13px;
+      outline: none;
+      transition: all 100ms ease;
+    }
+
+    .form-control:focus {
+      border-color: var(--primary);
+      box-shadow: var(--focus-shadow);
+    }
+
+    .form-control.numeric { text-align: right; }
+
+    .input-group {
+      height: 32px;
+      display: flex;
+      align-items: stretch;
+      border: 1px solid var(--stroke-1);
+      border-radius: var(--radius-md);
+      background-color: var(--bg-surface);
+      overflow: hidden;
+    }
+
+    .input-group:focus-within {
+      border-color: var(--primary);
+      box-shadow: var(--focus-shadow);
+    }
+
+    .input-group input {
+      flex: 1;
+      height: 100%;
+      padding: 0 10px;
+      border: none;
+      outline: none;
+      background: transparent;
+      min-width: 0;
+    }
+
+    .input-group-addon {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0 10px;
+      border-left: 1px solid var(--stroke-subtle);
+      background-color: var(--bg-subtle);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    .input-group-addon:hover {
+      background-color: var(--bg-hover);
+      color: var(--primary);
+    }
+
+    .subtotal-box {
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 0 10px;
+      border: 1px solid var(--stroke-2);
+      border-radius: var(--radius-md);
+      background-color: var(--bg-subtle);
+      font-weight: 600;
+    }
+
+    .subtotal-box.negative { color: var(--status-danger-fg); }
+
+    /* Copilot AI Recognition Strip */
+    .ai-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--stroke-subtle);
+    }
+
+    .ai-chips {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .ai-chip {
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0 8px;
+      border-radius: var(--radius-pill);
+      background-color: var(--primary-subtle);
+      border: 1px solid var(--primary-border);
+      color: var(--primary);
+    }
+
+    .ai-chip strong { color: var(--text-main); font-weight: 600; }
+
+    /* ── DataTable ── */
+    .datatable-shell {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--stroke-2);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .datatable-toolbar {
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--stroke-2);
+      gap: 12px;
+    }
+
+    .segmented-tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border: 1px solid var(--stroke-2);
+      border-radius: var(--radius-md);
+      background-color: var(--bg-subtle);
+    }
+
+    .seg-tab {
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0 8px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-weight: 500;
+      transition: all 100ms ease;
+    }
+
+    .seg-tab:hover { color: var(--text-main); }
+    .seg-tab.active {
+      background-color: var(--bg-surface);
+      color: var(--text-main);
+      font-weight: 600;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .tab-badge {
+      height: 16px;
+      min-width: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 4px;
+      border-radius: var(--radius-pill);
+      background-color: var(--stroke-subtle);
+      color: var(--text-secondary);
+      font-family: var(--font-family-numeric);
+      font-size: 10px;
+    }
+
+    .seg-tab.active .tab-badge {
+      background-color: var(--primary);
+      color: #FFFFFF;
+    }
+
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px;
+      background-color: var(--bg-subtle);
+      border-bottom: 1px solid var(--stroke-subtle);
+      flex-wrap: wrap;
+    }
+
+    .table-container {
+      overflow-x: auto;
+      max-height: 480px;
+    }
+
+    table.prime-table {
+      width: 100%;
+      min-width: 1280px;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    table.prime-table th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      height: 38px;
+      padding: 0 10px;
+      background-color: var(--bg-subtle);
+      border-bottom: 1px solid var(--stroke-1);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      text-align: left;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    table.prime-table th.sortable { cursor: pointer; }
+    table.prime-table th.sortable:hover { color: var(--primary); }
+
+    table.prime-table td {
+      height: 40px;
+      padding: 0 10px;
+      border-bottom: 1px solid var(--stroke-subtle);
+      background-color: var(--bg-surface);
+      color: var(--text-main);
+      font-size: 13px;
+      vertical-align: middle;
+      white-space: nowrap;
+      transition: background-color 100ms ease;
+    }
+
+    table.prime-table tbody tr:hover td { background-color: var(--bg-hover); }
+    table.prime-table tbody tr.selected td { background-color: var(--bg-selected); }
+
+    /* Columns */
+    .c-check { width: 44px; text-align: center; }
+    .c-date { width: 110px; }
+    .c-code { width: 140px; }
+    .c-supplier { width: 190px; }
+    .c-spec { width: 170px; }
+    .c-unit { width: 60px; text-align: center; }
+    .c-qty, .c-price, .c-subtotal { width: 110px; text-align: right; }
+    .c-subtotal { width: 125px; font-weight: 600; }
+    .c-stock, .c-pay { width: 100px; text-align: center; }
+    .c-address { width: 150px; }
+    .c-remark { width: 160px; }
+    .c-actions { width: 80px; text-align: center; }
+
+    .ellipsis {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: block;
+    }
+
+    .row-actions-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      opacity: 0;
+      transition: opacity 100ms ease;
+    }
+
+    tr:hover .row-actions-group, tr.selected .row-actions-group { opacity: 1; }
+
+    .datatable-footer {
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      border-top: 1px solid var(--stroke-2);
+      background-color: var(--bg-surface);
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    /* ── Overlays & Modals ── */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1200;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background-color: rgba(0, 0, 0, 0.4);
+      backdrop-filter: blur(16px);
+    }
+    .overlay[hidden] { display: none; }
+
+    .dialog {
+      width: 480px;
+      max-width: calc(100vw - 32px);
+      background-color: var(--bg-surface);
+      border: 1px solid var(--stroke-1);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-dialog);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .dialog.large { width: 620px; }
+
+    .dialog-header {
+      padding: 16px 20px 12px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .dialog-title { font-size: 16px; font-weight: 600; }
+    .dialog-desc { margin-top: 2px; font-size: 12px; color: var(--text-secondary); }
+    .dialog-body { padding: 12px 20px 20px; overflow-y: auto; }
+    .dialog-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 12px 20px 16px;
+      border-top: 1px solid var(--stroke-subtle);
+    }
+
+    /* Toast */
+    .toast-host {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      z-index: 1500;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+      width: min(380px, calc(100vw - 48px));
+    }
+
+    .toast-item {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--stroke-1);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-md);
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      pointer-events: auto;
+    }
+  </style>
+</head>
+<body>
+  <!-- Top Style Comparison Banner -->
+  <div class="style-banner">
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <span class="style-banner-badge">真机对比模式</span>
+      <span id="current-style-desc">当前风格：<strong>Microsoft Fluent 2 (Office 365 桌面原生)</strong></span>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <span style="font-size: 12px; opacity: 0.9;">点击一键切换风格系统：</span>
+      <div class="style-segmented-pill">
+        <button class="active" type="button" data-switch-style="fluent"><i class="pi pi-microsoft"></i> Fluent 2 (微软标准)</button>
+        <button type="button" data-switch-style="primevue"><i class="pi pi-prime"></i> PrimeVue Aura (现代SaaS)</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Side Nav -->
+    <aside class="app-nav" aria-label="主导航">
+      <div class="nav-brand">
+        <span class="nav-brand-icon"><i class="pi pi-sparkles"></i></span>
+        <span>供应链与进货</span>
+      </div>
+
+      <div class="nav-group-title">工作台</div>
+      <button class="nav-item active" type="button"><i class="pi pi-shopping-cart"></i><span>进货记录</span></button>
+      <button class="nav-item" type="button"><i class="pi pi-file-o"></i><span>采购订单</span></button>
+      <button class="nav-item" type="button"><i class="pi pi-credit-card"></i><span>付款流水</span></button>
+
+      <div class="nav-group-title" style="margin-top: 14px;">基础档案</div>
+      <button class="nav-item" type="button"><i class="pi pi-building"></i><span>供货商名录</span></button>
+      <button class="nav-item" type="button"><i class="pi pi-box"></i><span>物料与商品</span></button>
+      <button class="nav-item" type="button"><i class="pi pi-map-marker"></i><span>库区仓位</span></button>
+
+      <div class="nav-footer">
+        <button class="nav-item" type="button" data-action="toggle-theme">
+          <i class="pi pi-moon" id="theme-nav-icon"></i><span>切换深色模式</span>
+        </button>
+        <div style="font-size: 11px; color: var(--text-secondary); padding: 4px 8px;" id="style-footnote">
+          Fluent 2: 1px 细线聚焦 · Mica材质
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main style="display: flex; flex-direction: column; min-width: 0;">
+      <!-- Header -->
+      <header class="app-header">
+        <div class="header-breadcrumb">
+          <span>采购中心</span>
+          <i class="pi pi-angle-right"></i>
+          <strong>进货快速录入与核对</strong>
+        </div>
+
+        <div class="header-search" data-action="open-palette">
+          <i class="pi pi-search"></i>
+          <input type="text" placeholder="搜索单据编号、供货商、物料…" readonly />
+          <span class="kbd-badge">Ctrl K</span>
+        </div>
+
+        <div class="header-actions">
+          <button class="btn subtle icon-only" type="button" data-action="refresh" title="刷新数据"><i class="pi pi-refresh"></i></button>
+          <button class="btn subtle icon-only" type="button" data-action="toggle-theme" title="切换深色/浅色"><i class="pi pi-moon" id="theme-header-icon"></i></button>
+          <button class="btn subtle icon-only" type="button" data-action="help" title="查看帮助"><i class="pi pi-question-circle"></i></button>
+        </div>
+      </header>
+
+      <!-- Main Container -->
+      <div class="main-content">
+        <div class="page-title-bar">
+          <div>
+            <div class="eyebrow"><i class="pi pi-sparkles"></i> <span id="eyebrow-text">Microsoft Fluent 2 原生设计系统</span></div>
+            <h1 class="page-title">进货明细工作台</h1>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button class="btn" type="button" data-action="open-palette"><i class="pi pi-search"></i>命令菜单</button>
+            <button class="btn primary" type="button" data-action="focus-form"><i class="pi pi-plus"></i>新增进货单</button>
+          </div>
+        </div>
+
+        <!-- 4 KPI Overview Cards -->
+        <section class="metrics-grid" id="metrics-view"></section>
+
+        <!-- Fast Entry Form -->
+        <section class="surface-panel" id="entry-panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <i class="pi pi-plus-circle" style="color: var(--primary)"></i>
+              <span id="form-title">新增进货明细</span>
+            </div>
+            <div style="display: flex; gap: 12px; font-size: 12px; color: var(--text-secondary);">
+              <span><kbd class="kbd-badge">F1</kbd> 保存单据</span>
+              <span><kbd class="kbd-badge">F2</kbd> 清空重置</span>
+              <span><kbd class="kbd-badge">Enter</kbd> 自动流转/识别</span>
+            </div>
+          </div>
+
+          <div class="panel-body">
+            <div class="form-grid">
+              <div class="field">
+                <label class="field-label" for="in-date">进货日期</label>
+                <input class="form-control" id="in-date" data-field="date" type="date" />
+              </div>
+
+              <div class="field">
+                <label class="field-label required" for="in-code">商品编号（回车识别）</label>
+                <div class="input-group">
+                  <input id="in-code" data-field="code" type="text" placeholder="输入编号如 MAT-10024…" autocomplete="off" />
+                  <button class="input-group-addon" type="button" data-action="lookup"><i class="pi pi-search"></i>查找</button>
+                  <button class="input-group-addon" type="button" data-action="quick-add" style="color: var(--primary)"><i class="pi pi-plus"></i>建档</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label class="field-label required" for="in-qty">数量（负数退货）</label>
+                <input class="form-control numeric" id="in-qty" data-field="qty" type="number" step="1" />
+              </div>
+
+              <div class="field">
+                <label class="field-label required" for="in-price">单价（¥）</label>
+                <input class="form-control numeric" id="in-price" data-field="price" type="number" step="0.01" />
+              </div>
+
+              <div class="field">
+                <label class="field-label">小计金额</label>
+                <div class="subtotal-box numeric" id="in-subtotal">¥0.00</div>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="in-address">收货库区仓位</label>
+                <input class="form-control" id="in-address" data-field="address" list="address-presets" placeholder="选择或输入仓位…" />
+                <datalist id="address-presets">
+                  <option value="1号原料库 A-03"></option>
+                  <option value="2号五金库 B-12"></option>
+                  <option value="成品仓 C-06"></option>
+                </datalist>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="in-remark">备注说明</label>
+                <input class="form-control" id="in-remark" data-field="remark" type="text" placeholder="加急、批次要求…" />
+              </div>
+            </div>
+
+            <!-- Recognition Strip -->
+            <div class="ai-strip">
+              <div class="ai-chips" id="recognition-view"></div>
+              <div style="display: flex; gap: 8px;">
+                <button class="btn subtle" type="button" data-action="reset-form"><i class="pi pi-refresh"></i>清空 (F2)</button>
+                <button class="btn primary" type="button" data-action="save-form"><i class="pi pi-save"></i><span id="btn-save-text">保存单据 (F1)</span></button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- DataTable Section -->
+        <section class="datatable-shell">
+          <div class="datatable-toolbar">
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <strong style="font-size: 14px;">进货明细记录</strong>
+              <div class="segmented-tabs" id="tab-stock"></div>
+              <div style="width: 1px; height: 18px; background-color: var(--stroke-2);"></div>
+              <div class="segmented-tabs" id="tab-pay"></div>
+              <div style="width: 1px; height: 18px; background-color: var(--stroke-2);"></div>
+              <div class="segmented-tabs" id="tab-qty"></div>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <button class="btn sm" type="button" data-action="copy-selected" id="btn-copy-selected" disabled><i class="pi pi-copy"></i>复制已选</button>
+              <button class="btn sm" type="button" data-action="refresh"><i class="pi pi-refresh"></i>刷新</button>
+            </div>
+          </div>
+
+          <!-- Secondary Filters Strip -->
+          <div class="filter-bar">
+            <span style="font-size: 12px; color: var(--text-secondary);">发生日期:</span>
+            <input class="form-control" style="width: 130px; height: 28px; font-size: 12px;" id="flt-date-from" type="date" />
+            <span style="font-size: 12px; color: var(--text-secondary);">至</span>
+            <input class="form-control" style="width: 130px; height: 28px; font-size: 12px;" id="flt-date-to" type="date" />
+
+            <div class="segmented-tabs" id="tab-date-presets"></div>
+
+            <select class="form-control" style="width: 180px; height: 28px; font-size: 12px;" id="flt-supplier"></select>
+
+            <div class="input-group" style="height: 28px; width: 280px;">
+              <input type="search" id="flt-keyword" placeholder="搜索编号 / 供货商 / 规格 / 仓位…" />
+              <span class="input-group-addon" style="border:none; background:transparent;"><i class="pi pi-search"></i></span>
+            </div>
+
+            <button class="btn sm subtle" type="button" data-action="clear-filters"><i class="pi pi-filter-slash"></i>重置</button>
+          </div>
+
+          <!-- Table -->
+          <div class="table-container">
+            <table class="prime-table" aria-label="进货数据表">
+              <thead>
+                <tr>
+                  <th class="c-check"><input type="checkbox" id="chk-all" aria-label="全选" /></th>
+                  <th class="c-date sortable" data-sort="date">进货日期 <i class="pi pi-sort-alt" style="font-size: 10px;"></i></th>
+                  <th class="c-code sortable" data-sort="code">商品编号 <i class="pi pi-sort-alt" style="font-size: 10px;"></i></th>
+                  <th class="c-supplier sortable" data-sort="supplier">供货商名称 <i class="pi pi-sort-alt" style="font-size: 10px;"></i></th>
+                  <th class="c-spec">规格型号</th>
+                  <th class="c-unit">单位</th>
+                  <th class="c-qty numeric sortable" data-sort="qty">数量 <i class="pi pi-sort-alt" style="font-size: 10px;"></i></th>
+                  <th class="c-price numeric sortable" data-sort="price">单价 <i class="pi pi-sort-alt" style="font-size: 10px;"></i></th>
+                  <th class="c-subtotal numeric sortable" data-sort="subtotal">小计金额 <i class="pi pi-sort-alt" style="font-size: 10px;"></i></th>
+                  <th class="c-stock">入库状态</th>
+                  <th class="c-pay">付款状态</th>
+                  <th class="c-address">收货仓位</th>
+                  <th class="c-remark">备注</th>
+                  <th class="c-actions">操作</th>
+                </tr>
+              </thead>
+              <tbody id="table-body"></tbody>
+            </table>
+          </div>
+
+          <!-- Footer & Pagination -->
+          <div class="datatable-footer">
+            <div id="footer-summary"></div>
+            <div id="footer-pagination" style="display: flex; align-items: center; gap: 4px;"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Toast Notification Host -->
+  <div class="toast-host" id="toast-host" aria-live="polite"></div>
+
+  <!-- Modal Overlays -->
+  <div class="overlay" id="dialog-overlay" hidden>
+    <div class="dialog" id="dialog-container" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <!-- Reactive JS Engine -->
+  <script>
+    (function () {
+      var state = {
+        style: "fluent",
+        theme: "light",
+        editingId: null,
+        page: 1,
+        pageSize: 6,
+        sortField: "date",
+        sortOrder: "desc",
+        datePreset: "ALL",
+        supplier: "ALL",
+        search: "",
+        dateFrom: "",
+        dateTo: "",
+        stock: "ALL",
+        pay: "ALL",
+        qty: "ALL",
+        selected: new Set(),
+        form: {
+          date: "2026-08-18",
+          code: "MAT-10024",
+          qty: 24,
+          price: 128.50,
+          address: "1号原料库 A-03",
+          remark: "常规补库",
+          supplier: "华东精密工业",
+          spec: "304不锈钢法兰 DN50",
+          unit: "件",
+          matched: true,
+          miss: false
+        },
+        payment: { rowId: null, amount: 0, method: "银行转账" }
+      };
+
+      var rows = [
+        { id: 1024, date: "2026-08-18", code: "MAT-10024", supplier: "华东精密工业", kind: "自营", spec: "304不锈钢法兰 DN50", unit: "件", qty: 24, price: 128.50, stock: "complete", pay: "complete", address: "1号原料库 A-03", remark: "常规补库" },
+        { id: 1023, date: "2026-08-18", code: "ELE-20418", supplier: "苏州电气供应链", kind: "同城", spec: "YJV 4×16 铜芯电缆", unit: "米", qty: 180, price: 42.80, stock: "processing", pay: "attention", address: "电缆仓 D-08", remark: "项目 A-17" },
+        { id: 1022, date: "2026-08-17", code: "PKG-08201", supplier: "宁波恒信五金贸易", kind: "跨区", spec: "M8 × 25mm 304 不锈钢", unit: "盒", qty: -20, price: 35.00, stock: "pending", pay: "attention", address: "2号五金库 B-12", remark: "规格不符退回" },
+        { id: 1021, date: "2026-08-17", code: "RAW-33007", supplier: "安徽新材实业", kind: "跨区", spec: "环氧树脂 E-44", unit: "桶", qty: 16, price: 860.00, stock: "complete", pay: "attention", address: "危化品库 H-02", remark: "批次 26A08" },
+        { id: 1020, date: "2026-08-16", code: "TOOL-77012", supplier: "华南工量具", kind: "外地", spec: "硬质合金铣刀 φ12", unit: "支", qty: 32, price: 76.50, stock: "complete", pay: "complete", address: "工具库 T-04", remark: "刀具寿命验证" },
+        { id: 1019, date: "2026-08-15", code: "MAT-10024", supplier: "华东精密工业", kind: "自营", spec: "304不锈钢法兰 DN50", unit: "件", qty: 48, price: 126.00, stock: "processing", pay: "attention", address: "1号原料库 A-03", remark: "价格复核中" },
+        { id: 1018, date: "2026-08-14", code: "PKG-09110", supplier: "青岛包装材料", kind: "同城", spec: "加厚周转箱 600×400", unit: "个", qty: 60, price: 58.00, stock: "complete", pay: "complete", address: "包材库 P-11", remark: "" },
+        { id: 1017, date: "2026-08-13", code: "ELE-20418", supplier: "苏州电气供应链", kind: "同城", spec: "YJV 4×16 铜芯电缆", unit: "米", qty: 90, price: 43.20, stock: "pending", pay: "attention", address: "电缆仓 D-08", remark: "待质检" },
+        { id: 1016, date: "2026-08-12", code: "CHEM-51280", supplier: "安徽新材实业", kind: "跨区", spec: "工业酒精 95%", unit: "桶", qty: 12, price: 298.00, stock: "complete", pay: "complete", address: "危化品库 H-01", remark: "" },
+        { id: 1015, date: "2026-08-11", code: "MAT-30019", supplier: "上海瑞森机电", kind: "同城", spec: "轴承 6205-2RS", unit: "套", qty: 36, price: 22.50, stock: "complete", pay: "attention", address: "备件库 S-02", remark: "月度备件" }
+      ];
+
+      var goods = [
+        { code: "MAT-10024", supplier: "华东精密工业", spec: "304不锈钢法兰 DN50", unit: "件", price: 128.50 },
+        { code: "MAT-10024", supplier: "上海瑞森机电", spec: "304不锈钢法兰 DN50", unit: "件", price: 131.00 },
+        { code: "ELE-20418", supplier: "苏州电气供应链", spec: "YJV 4×16 铜芯电缆", unit: "米", price: 42.80 },
+        { code: "RAW-33007", supplier: "安徽新材实业", spec: "环氧树脂 E-44", unit: "桶", price: 860.00 }
+      ];
+
+      var statusLabels = {
+        stock: { complete: "已入库", processing: "已打单", pending: "未入库" },
+        pay: { complete: "已结清", attention: "待付款" }
+      };
+
+      function formatMoney(val) {
+        var n = Number(val || 0);
+        var abs = Math.abs(n).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return n < 0 ? "-¥" + abs : "¥" + abs;
+      }
+      function formatQty(val) {
+        var n = Number(val || 0);
+        var abs = Math.abs(n).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+        return n < 0 ? "-" + abs : String(abs);
+      }
+      function subtotal(r) { return Number(r.qty || 0) * Number(r.price || 0); }
+      function escapeHtml(val) {
+        return String(val == null ? "" : val).replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
+        });
+      }
+
+      function toast(msg, tone, icon) {
+        var host = document.getElementById("toast-host");
+        var node = document.createElement("div");
+        node.className = "toast-item";
+        var iconColor = tone === "danger" ? "var(--status-danger-fg)" : tone === "warning" ? "var(--status-warning-fg)" : "var(--primary)";
+        node.innerHTML = '<i class="pi ' + (icon || "pi-check-circle") + '" style="color:' + iconColor + '; font-size:16px;"></i><span>' + escapeHtml(msg) + '</span>';
+        host.appendChild(node);
+        setTimeout(function () {
+          node.style.opacity = "0";
+          node.style.transform = "translateY(8px)";
+          node.style.transition = "all 150ms ease";
+          setTimeout(function () { node.remove(); }, 150);
+        }, 2600);
+      }
+
+      function switchStyle(targetStyle) {
+        state.style = targetStyle;
+        document.documentElement.setAttribute("data-style", targetStyle);
+
+        document.querySelectorAll("[data-switch-style]").forEach(function (btn) {
+          btn.classList.toggle("active", btn.getAttribute("data-switch-style") === targetStyle);
+        });
+
+        if (targetStyle === "fluent") {
+          document.getElementById("current-style-desc").innerHTML = "当前风格：<strong>Microsoft Fluent 2 (Office 365 桌面原生)</strong>";
+          document.getElementById("eyebrow-text").textContent = "Microsoft Fluent 2 原生设计系统";
+          document.getElementById("style-footnote").textContent = "Fluent 2: 1px 细线聚焦 · Mica材质";
+          toast("已切换至【Microsoft Fluent 2】微软官方规范风格", "info", "pi-microsoft");
+        } else {
+          document.getElementById("current-style-desc").innerHTML = "当前风格：<strong>PrimeVue Aura (现代 Web SaaS 翡翠绿)</strong>";
+          document.getElementById("eyebrow-text").textContent = "PrimeVue Aura 现代 Web SaaS 风格";
+          document.getElementById("style-footnote").textContent = "Aura: 翡翠绿主题 · 4px 柔和光晕";
+          toast("已切换至【PrimeVue Aura】现代 Web 风格", "info", "pi-prime");
+        }
+      }
+
+      function applyTheme() {
+        document.documentElement.setAttribute("data-theme", state.theme);
+        var isDark = state.theme === "dark";
+        var icon = isDark ? "pi pi-sun" : "pi pi-moon";
+        document.getElementById("theme-nav-icon").className = icon;
+        document.getElementById("theme-header-icon").className = icon;
+      }
+
+      function focusForm() {
+        var input = document.getElementById("in-code");
+        if (input) { input.focus(); input.select(); }
+      }
+
+      function recognizeCode() {
+        var code = String(state.form.code || "").trim().toUpperCase();
+        state.form.code = code;
+        var matches = goods.filter(function (item) { return item.code === code; });
+        if (matches.length === 1) {
+          var item = matches[0];
+          state.form.supplier = item.supplier;
+          state.form.spec = item.spec;
+          state.form.unit = item.unit;
+          state.form.price = item.price;
+          state.form.matched = true;
+          state.form.miss = false;
+          renderForm();
+          toast("已识别商品档案并带出规格与参考价", "success", "pi-sparkles");
+        } else if (matches.length > 1) {
+          openPicker(code);
+        } else {
+          state.form.supplier = "";
+          state.form.spec = "";
+          state.form.unit = "";
+          state.form.matched = false;
+          state.form.miss = code.length > 0;
+          renderForm();
+          if (state.form.miss) toast("未匹配到档案，可点击建档", "warning", "pi-exclamation-triangle");
+        }
+      }
+
+      function getFilteredRows() {
+        var list = rows.filter(function (row) {
+          if (state.supplier !== "ALL" && row.supplier !== state.supplier) return false;
+          if (state.stock !== "ALL" && row.stock !== state.stock) return false;
+          if (state.pay !== "ALL" && row.pay !== state.pay) return false;
+          if (state.qty === "in" && row.qty < 0) return false;
+          if (state.qty === "out" && row.qty >= 0) return false;
+          if (state.dateFrom && row.date < state.dateFrom) return false;
+          if (state.dateTo && row.date > state.dateTo) return false;
+          var q = state.search.trim().toLowerCase();
+          if (q && [row.code, row.supplier, row.spec, row.address, row.remark].join(" ").toLowerCase().indexOf(q) < 0) return false;
+          return true;
+        });
+
+        list.sort(function (a, b) {
+          var vA = a[state.sortField];
+          var vB = b[state.sortField];
+          if (state.sortField === "subtotal") { vA = subtotal(a); vB = subtotal(b); }
+          if (vA < vB) return state.sortOrder === "asc" ? -1 : 1;
+          if (vA > vB) return state.sortOrder === "asc" ? 1 : -1;
+          return 0;
+        });
+
+        return list;
+      }
+
+      function renderMetrics() {
+        var list = getFilteredRows();
+        var incoming = list.filter(function (r) { return r.qty > 0; });
+        var totalAmount = incoming.reduce(function (s, r) { return s + subtotal(r); }, 0);
+        var unpaidAmount = list.filter(function (r) { return r.pay === "attention"; }).reduce(function (s, r) { return s + Math.abs(subtotal(r)); }, 0);
+        var returnAmount = list.filter(function (r) { return r.qty < 0; }).reduce(function (s, r) { return s + Math.abs(subtotal(r)); }, 0);
+
+        document.getElementById("metrics-view").innerHTML =
+          '<div class="card">' +
+            '<div class="card-header"><span>本月进货总额</span><i class="pi pi-chart-bar" style="color: var(--primary)"></i></div>' +
+            '<div class="card-val-row"><span class="card-val numeric">' + formatMoney(totalAmount) + '</span><span class="badge success">+8.2%</span></div>' +
+            '<div class="progress-bar"><div class="progress-fill" style="width: 70%"></div></div>' +
+            '<div class="card-footer"><span>进货单数: <strong>' + incoming.length + '</strong> 笔</span><span>共 <strong>' + list.length + '</strong> 条</span></div>' +
+          '</div>' +
+
+          '<div class="card warning">' +
+            '<div class="card-header"><span>应付待结款项</span><i class="pi pi-clock" style="color: var(--status-warning-fg)"></i></div>' +
+            '<div class="card-val-row"><span class="card-val numeric" style="color: var(--status-warning-fg)">' + formatMoney(unpaidAmount) + '</span><span class="badge warning">待结清</span></div>' +
+            '<div class="progress-bar"><div class="progress-fill" style="width:' + Math.min(100, Math.round(unpaidAmount / Math.max(totalAmount, 1) * 100)) + '%"></div></div>' +
+            '<div class="card-footer"><span>待结算: <strong>' + list.filter(function (r) { return r.pay === "attention"; }).length + '</strong> 笔</span><span>账期跟进</span></div>' +
+          '</div>' +
+
+          '<div class="card danger">' +
+            '<div class="card-header"><span>退货冲销金额</span><i class="pi pi-replay" style="color: var(--status-danger-fg)"></i></div>' +
+            '<div class="card-val-row"><span class="card-val numeric" style="color: var(--status-danger-fg)">' + formatMoney(returnAmount) + '</span><span class="badge danger">退货单</span></div>' +
+            '<div class="progress-bar"><div class="progress-fill" style="width:' + (returnAmount ? 35 : 0) + '%"></div></div>' +
+            '<div class="card-footer"><span>退货记录: <strong>' + list.filter(function (r) { return r.qty < 0; }).length + '</strong> 笔</span><span>核对抵扣</span></div>' +
+          '</div>' +
+
+          '<div class="card">' +
+            '<div class="card-header"><span>重点供货商</span><i class="pi pi-building" style="color: var(--primary)"></i></div>' +
+            '<div class="card-val-row"><span class="card-val" style="font-size: 16px;">华东精密工业</span><span class="badge info">TOP 1</span></div>' +
+            '<div class="progress-bar"><div class="progress-fill" style="width: 100%"></div></div>' +
+            '<div class="card-footer"><span>交易额占比最高</span><span>持续合作</span></div>' +
+          '</div>';
+      }
+
+      function renderForm() {
+        var f = state.form;
+        document.getElementById("form-title").textContent = state.editingId ? "正在编辑单据 #" + state.editingId : "新增进货明细";
+        document.getElementById("in-date").value = f.date || "";
+        document.getElementById("in-code").value = f.code || "";
+        document.getElementById("in-qty").value = f.qty == null ? "" : f.qty;
+        document.getElementById("in-price").value = f.price == null ? "" : f.price;
+        document.getElementById("in-address").value = f.address || "";
+        document.getElementById("in-remark").value = f.remark || "";
+
+        var sub = Number(f.qty || 0) * Number(f.price || 0);
+        var subEl = document.getElementById("in-subtotal");
+        subEl.textContent = formatMoney(sub);
+        subEl.classList.toggle("negative", sub < 0);
+
+        document.getElementById("btn-save-text").textContent = state.editingId ? "更新进货 (F1)" : "保存单据 (F1)";
+
+        var chipView = document.getElementById("recognition-view");
+        var html = '<span style="color: var(--primary); font-weight:600;"><i class="pi pi-sparkles"></i> Copilot 档案核验:</span>';
+        if (f.matched && f.supplier) {
+          html += '<span class="ai-chip"><i class="pi pi-building"></i>供货商: <strong>' + escapeHtml(f.supplier) + '</strong></span>';
+          html += '<span class="ai-chip"><i class="pi pi-sliders-h"></i>规格: <strong>' + escapeHtml(f.spec) + '</strong></span>';
+          html += '<span class="ai-chip"><i class="pi pi-box"></i>单位: <strong>' + escapeHtml(f.unit) + '</strong></span>';
+        } else if (f.miss) {
+          html += '<span class="ai-chip" style="background:var(--status-warning-bg); color:var(--status-warning-fg);"><i class="pi pi-exclamation-triangle"></i>编号「' + escapeHtml(f.code) + '」未匹配，点击建档保存</span>';
+        } else {
+          html += '<span style="color: var(--text-secondary);">输入商品编号按回车，自动匹配供货商与价格</span>';
+        }
+        chipView.innerHTML = html;
+      }
+
+      function renderTabs() {
+        var list = getFilteredRows();
+        var all = rows;
+
+        function tab(lbl, v, active, cnt) {
+          return '<button class="seg-tab ' + (active ? "active" : "") + '" type="button" data-val="' + v + '">' +
+            '<span>' + lbl + '</span>' + (cnt != null ? '<span class="tab-badge">' + cnt + '</span>' : '') +
+          '</button>';
+        }
+
+        document.getElementById("tab-stock").innerHTML =
+          tab("全部", "ALL", state.stock === "ALL", list.length) +
+          tab("已入库", "complete", state.stock === "complete", all.filter(function (r) { return r.stock === "complete"; }).length) +
+          tab("未入库", "pending", state.stock === "pending", all.filter(function (r) { return r.stock === "pending"; }).length) +
+          tab("已打单", "processing", state.stock === "processing", all.filter(function (r) { return r.stock === "processing"; }).length);
+
+        document.getElementById("tab-pay").innerHTML =
+          tab("全部", "ALL", state.pay === "ALL", list.length) +
+          tab("已结清", "complete", state.pay === "complete", all.filter(function (r) { return r.pay === "complete"; }).length) +
+          tab("待付款", "attention", state.pay === "attention", all.filter(function (r) { return r.pay === "attention"; }).length);
+
+        document.getElementById("tab-qty").innerHTML =
+          tab("全部", "ALL", state.qty === "ALL", list.length) +
+          tab("进货", "in", state.qty === "in", all.filter(function (r) { return r.qty > 0; }).length) +
+          tab("退货", "out", state.qty === "out", all.filter(function (r) { return r.qty < 0; }).length);
+
+        document.getElementById("tab-date-presets").innerHTML =
+          tab("全部", "ALL", state.datePreset === "ALL") +
+          tab("今日", "today", state.datePreset === "today") +
+          tab("近7天", "7d", state.datePreset === "7d") +
+          tab("本月", "month", state.datePreset === "month");
+      }
+
+      function renderFilters() {
+        var suppliers = Array.from(new Set(rows.map(function (r) { return r.supplier; }))).sort();
+        var sel = document.getElementById("flt-supplier");
+        sel.innerHTML = '<option value="ALL">全部供货商 (不限)</option>' + suppliers.map(function (s) { return '<option value="' + escapeHtml(s) + '">' + escapeHtml(s) + '</option>'; }).join("");
+        sel.value = state.supplier;
+
+        document.getElementById("flt-date-from").value = state.dateFrom;
+        document.getElementById("flt-date-to").value = state.dateTo;
+        document.getElementById("flt-keyword").value = state.search;
+      }
+
+      function renderTable() {
+        var list = getFilteredRows();
+        var totalPages = Math.max(1, Math.ceil(list.length / state.pageSize));
+        if (state.page > totalPages) state.page = totalPages;
+
+        var start = (state.page - 1) * state.pageSize;
+        var pagedRows = list.slice(start, start + state.pageSize);
+        var tbody = document.getElementById("table-body");
+
+        if (!pagedRows.length) {
+          tbody.innerHTML = '<tr><td colspan="14" style="text-align:center; padding:40px; color:var(--text-secondary);"><i class="pi pi-inbox" style="font-size:24px; display:block; margin-bottom:8px;"></i>暂无匹配的进货记录</td></tr>';
+        } else {
+          tbody.innerHTML = pagedRows.map(function (r) {
+            var isSel = state.selected.has(r.id);
+            var stockBadge = r.stock === "complete" ? "success" : r.stock === "processing" ? "info" : "neutral";
+            var payBadge = r.pay === "complete" ? "success" : "warning";
+
+            return '<tr class="' + (isSel ? "selected" : "") + '">' +
+              '<td class="c-check"><input type="checkbox" data-row-id="' + r.id + '" ' + (isSel ? "checked" : "") + ' aria-label="行 ' + r.id + '" /></td>' +
+              '<td class="c-date tnum" style="color: var(--text-secondary);">' + r.date + '</td>' +
+              '<td class="c-code"><strong class="tnum">' + escapeHtml(r.code) + '</strong>' + (r.qty < 0 ? ' <span class="badge danger" style="height:16px; padding:0 4px; font-size:10px;">退</span>' : '') + '</td>' +
+              '<td class="c-supplier"><span class="ellipsis" title="' + escapeHtml(r.supplier) + '">' + escapeHtml(r.supplier) + '</span></td>' +
+              '<td class="c-spec"><span class="ellipsis" style="color:var(--text-secondary)" title="' + escapeHtml(r.spec) + '">' + escapeHtml(r.spec) + '</span></td>' +
+              '<td class="c-unit" style="color:var(--text-secondary)">' + escapeHtml(r.unit) + '</td>' +
+              '<td class="c-qty numeric ' + (r.qty < 0 ? "negative" : "") + '" style="' + (r.qty < 0 ? "color: var(--status-danger-fg);" : "") + '">' + formatQty(r.qty) + '</td>' +
+              '<td class="c-price numeric">' + formatMoney(r.price) + '</td>' +
+              '<td class="c-subtotal numeric ' + (r.qty < 0 ? "negative" : "") + '" style="' + (r.qty < 0 ? "color: var(--status-danger-fg);" : "") + '">' + formatMoney(subtotal(r)) + '</td>' +
+              '<td class="c-stock"><button class="badge clickable ' + stockBadge + '" type="button" data-action="toggle-stock" data-id="' + r.id + '"><span class="dot"></span>' + statusLabels.stock[r.stock] + '</button></td>' +
+              '<td class="c-pay"><button class="badge clickable ' + payBadge + '" type="button" data-action="open-pay" data-id="' + r.id + '"><span class="dot"></span>' + statusLabels.pay[r.pay] + '</button></td>' +
+              '<td class="c-address"><span class="ellipsis" style="color:var(--text-secondary)">' + escapeHtml(r.address || "—") + '</span></td>' +
+              '<td class="c-remark"><span class="ellipsis" style="color:var(--text-secondary)">' + escapeHtml(r.remark || "—") + '</span></td>' +
+              '<td class="c-actions">' +
+                '<div class="row-actions-group">' +
+                  '<button class="btn subtle icon-only sm" type="button" data-action="edit-row" data-id="' + r.id + '" title="编辑"><i class="pi pi-pencil"></i></button>' +
+                  '<button class="btn subtle icon-only sm" style="color:var(--status-danger-fg)" type="button" data-action="del-row" data-id="' + r.id + '" title="删除"><i class="pi pi-trash"></i></button>' +
+                '</div>' +
+              '</td>' +
+            '</tr>';
+          }).join("");
+        }
+
+        var totalQty = pagedRows.reduce(function (s, r) { return s + r.qty; }, 0);
+        var totalSub = pagedRows.reduce(function (s, r) { return s + subtotal(r); }, 0);
+
+        document.getElementById("footer-summary").innerHTML =
+          '<span>本页小计: <strong>' + pagedRows.length + '</strong> 笔 · 数量: <strong>' + formatQty(totalQty) + '</strong> · 金额: <strong>' + formatMoney(totalSub) + '</strong></span>';
+
+        var pag = '<select class="form-control" style="width:auto; height:26px; font-size:11px; padding:0 4px;" id="sel-pagesize">' +
+          '<option value="6" ' + (state.pageSize === 6 ? "selected" : "") + '>6 条/页</option>' +
+          '<option value="10" ' + (state.pageSize === 10 ? "selected" : "") + '>10 条/页</option>' +
+        '</select>';
+
+        pag += '<button class="btn sm subtle icon-only" type="button" data-page="' + Math.max(1, state.page - 1) + '"><i class="pi pi-chevron-left"></i></button>';
+        for (var i = 1; i <= totalPages; i++) {
+          pag += '<button class="btn sm ' + (i === state.page ? "primary" : "subtle") + '" style="min-width:26px;" type="button" data-page="' + i + '">' + i + '</button>';
+        }
+        pag += '<button class="btn sm subtle icon-only" type="button" data-page="' + Math.min(totalPages, state.page + 1) + '"><i class="pi pi-chevron-right"></i></button>';
+        document.getElementById("footer-pagination").innerHTML = pag;
+
+        document.getElementById("chk-all").checked = pagedRows.length > 0 && pagedRows.every(function (r) { return state.selected.has(r.id); });
+        document.getElementById("btn-copy-selected").disabled = state.selected.size === 0;
+      }
+
+      function renderAll() {
+        applyTheme();
+        renderMetrics();
+        renderForm();
+        renderTabs();
+        renderFilters();
+        renderTable();
+      }
+
+      function saveForm() {
+        var f = state.form;
+        if (!f.code || !f.supplier || !f.spec || !Number(f.qty) || !Number(f.price)) {
+          toast("请填写商品编号、数量、单价并完成档案匹配", "warning", "pi-exclamation-triangle");
+          return;
+        }
+
+        var record = {
+          id: state.editingId || Math.max.apply(null, rows.map(function (r) { return r.id; })) + 1,
+          date: f.date || "2026-08-18",
+          code: f.code,
+          supplier: f.supplier,
+          kind: "自营",
+          spec: f.spec,
+          unit: f.unit || "件",
+          qty: Number(f.qty),
+          price: Number(f.price),
+          stock: "pending",
+          pay: "attention",
+          address: f.address,
+          remark: f.remark
+        };
+
+        if (state.editingId) {
+          var idx = rows.findIndex(function (r) { return r.id === state.editingId; });
+          if (idx >= 0) rows[idx] = record;
+          toast("已更新单据 #" + record.id, "success", "pi-check");
+        } else {
+          rows.unshift(record);
+          toast("已保存进货记录 #" + record.id, "success", "pi-check");
+        }
+
+        state.editingId = null;
+        state.form = { date: "2026-08-18", code: "", qty: 1, price: 0, address: "", remark: "", supplier: "", spec: "", unit: "", matched: false, miss: false };
+        renderAll();
+        focusForm();
+      }
+
+      function openPayment(id) {
+        var r = rows.find(function (item) { return item.id === id; });
+        if (!r) return;
+        state.payment = { rowId: id, amount: Math.abs(subtotal(r)), method: "银行转账" };
+        var isRet = r.qty < 0;
+
+        document.getElementById("dialog-overlay").hidden = false;
+        document.getElementById("dialog-container").className = "dialog";
+        document.getElementById("dialog-container").innerHTML =
+          '<div class="dialog-header">' +
+            '<div><div class="dialog-title">' + (isRet ? "登记退款结算" : "登记付款结算") + '</div><div class="dialog-desc">选择出账结算账户并确认记账</div></div>' +
+            '<button class="btn subtle icon-only" type="button" data-action="close-dialog"><i class="pi pi-times"></i></button>' +
+          '</div>' +
+          '<div class="dialog-body">' +
+            '<div style="background:var(--bg-subtle); padding:12px; border-radius:var(--radius-md); border:1px solid var(--stroke-2);">' +
+              '<div style="display:flex; justify-content:space-between;"><strong>' + escapeHtml(r.code) + '</strong><span>' + escapeHtml(r.spec) + '</span></div>' +
+              '<div style="display:flex; justify-content:space-between; color:var(--text-secondary); font-size:12px; margin-top:4px;">' +
+                '<span>供货商: ' + escapeHtml(r.supplier) + '</span>' +
+                '<span class="tnum">' + formatQty(r.qty) + ' ' + escapeHtml(r.unit) + ' × ' + formatMoney(r.price) + '</span>' +
+              '</div>' +
+            '</div>' +
+            '<div style="margin-top:14px;">' +
+              '<label class="field-label">' + (isRet ? "实退款金额" : "本次实付金额") + '</label>' +
+              '<input class="form-control numeric" id="pay-amt" type="number" step="0.01" value="' + Math.abs(subtotal(r)).toFixed(2) + '" style="height:38px; font-size:16px; font-weight:600; margin-top:4px;" />' +
+            '</div>' +
+            '<div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:14px;">' +
+              ["银行转账", "现金结算", "微信企业支付"].map(function (m) {
+                return '<button class="btn" style="' + (state.payment.method === m ? 'border-color:var(--primary); background:var(--primary-subtle); color:var(--primary);' : '') + '" type="button" data-method="' + m + '">' +
+                  '<i class="pi ' + (m === "银行转账" ? "pi-building" : m === "现金结算" ? "pi-money-bill" : "pi-comments") + '"></i>' +
+                  '<span>' + m + '</span>' +
+                '</button>';
+              }).join("") +
+            '</div>' +
+          '</div>' +
+          '<div class="dialog-footer">' +
+            '<button class="btn" type="button" data-action="close-dialog">取消</button>' +
+            '<button class="btn primary" type="button" data-action="confirm-pay"><i class="pi pi-check"></i>确认过账</button>' +
+          '</div>';
+      }
+
+      function openPicker(code) {
+        var matches = goods.filter(function (item) { return item.code === code; });
+        document.getElementById("dialog-overlay").hidden = false;
+        document.getElementById("dialog-container").className = "dialog large";
+        document.getElementById("dialog-container").innerHTML =
+          '<div class="dialog-header">' +
+            '<div><div class="dialog-title">选择匹配物料档案</div><div class="dialog-desc">编号 <strong class="tnum">' + escapeHtml(code) + '</strong> 匹配到 ' + matches.length + ' 条档案</div></div>' +
+            '<button class="btn subtle icon-only" type="button" data-action="close-dialog"><i class="pi pi-times"></i></button>' +
+          '</div>' +
+          '<div class="dialog-body" style="display:flex; flex-direction:column; gap:8px;">' +
+            matches.map(function (item, idx) {
+              return '<button class="card" style="min-height:auto; cursor:pointer; text-align:left;" type="button" data-action="sel-picker" data-idx="' + idx + '">' +
+                '<div style="display:flex; justify-content:space-between; align-items:center;"><strong>' + escapeHtml(item.spec) + '</strong><span class="badge info">' + formatMoney(item.price) + ' / ' + escapeHtml(item.unit) + '</span></div>' +
+                '<div style="font-size:12px; color:var(--text-secondary); margin-top:4px;"><i class="pi pi-building"></i> ' + escapeHtml(item.supplier) + '</div>' +
+              '</button>';
+            }).join("") +
+          '</div>' +
+          '<div class="dialog-footer">' +
+            '<button class="btn" type="button" data-action="close-dialog">取消</button>' +
+            '<button class="btn primary" type="button" data-action="quick-add"><i class="pi pi-plus"></i>新建其他档案</button>' +
+          '</div>';
+        state.pickerMatches = matches;
+      }
+
+      function openQuickAdd() {
+        document.getElementById("dialog-overlay").hidden = false;
+        document.getElementById("dialog-container").className = "dialog";
+        document.getElementById("dialog-container").innerHTML =
+          '<div class="dialog-header">' +
+            '<div><div class="dialog-title">快速建立物料档案</div><div class="dialog-desc">保存后下次输入编号将自动匹配</div></div>' +
+            '<button class="btn subtle icon-only" type="button" data-action="close-dialog"><i class="pi pi-times"></i></button>' +
+          '</div>' +
+          '<div class="dialog-body" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">' +
+            '<div class="field"><label class="field-label required">商品编号</label><input class="form-control tnum" id="qa-code" value="' + escapeHtml(state.form.code || "") + '" /></div>' +
+            '<div class="field"><label class="field-label required">供货商</label><input class="form-control" id="qa-supplier" value="' + escapeHtml(state.form.supplier || "") + '" /></div>' +
+            '<div class="field" style="grid-column: 1 / -1;"><label class="field-label required">规格型号</label><input class="form-control" id="qa-spec" value="' + escapeHtml(state.form.spec || "") + '" /></div>' +
+            '<div class="field"><label class="field-label">单位</label><input class="form-control" id="qa-unit" value="' + escapeHtml(state.form.unit || "件") + '" /></div>' +
+            '<div class="field"><label class="field-label">参考单价</label><input class="form-control numeric" id="qa-price" type="number" step="0.01" value="' + Number(state.form.price || 0).toFixed(2) + '" /></div>' +
+          '</div>' +
+          '<div class="dialog-footer">' +
+            '<button class="btn" type="button" data-action="close-dialog">取消</button>' +
+            '<button class="btn primary" type="button" data-action="save-qa"><i class="pi pi-check"></i>保存并选用</button>' +
+          '</div>';
+      }
+
+      function openPalette() {
+        document.getElementById("dialog-overlay").hidden = false;
+        document.getElementById("dialog-container").className = "dialog";
+        document.getElementById("dialog-container").innerHTML =
+          '<div class="dialog-header">' +
+            '<div><div class="dialog-title">命令与极速跳转 (Ctrl+K)</div><div class="dialog-desc">输入关键字快速执行操作</div></div>' +
+            '<button class="btn subtle icon-only" type="button" data-action="close-dialog"><i class="pi pi-times"></i></button>' +
+          '</div>' +
+          '<div class="dialog-body">' +
+            '<div class="input-group" style="height:38px; width:100%;">' +
+              '<input type="text" id="pal-input" placeholder="输入 新增、刷新、供货商…" autofocus />' +
+              '<span class="input-group-addon" style="border:none; background:transparent;"><i class="pi pi-search"></i></span>' +
+            '</div>' +
+            '<div id="pal-list" style="display:flex; flex-direction:column; gap:4px; margin-top:12px;"></div>' +
+          '</div>';
+        renderPal("");
+        setTimeout(function () {
+          var input = document.getElementById("pal-input");
+          if (input) input.focus();
+        }, 50);
+      }
+
+      function renderPal(q) {
+        var items = [
+          { icon: "pi-plus", t: "新增进货记录", m: "录入表单", act: "focus-form" },
+          { icon: "pi-refresh", t: "刷新数据", m: "重载数据", act: "refresh" },
+          { icon: "pi-moon", t: "切换浅色 / 深色模式", m: "外观", act: "toggle-theme" },
+          { icon: "pi-building", t: "供货商名录", m: "主数据", act: "help" },
+          { icon: "pi-box", t: "商品档案库", m: "主数据", act: "help" }
+        ];
+        var query = String(q || "").trim().toLowerCase();
+        if (query) items = items.filter(function (i) { return (i.t + i.m).toLowerCase().indexOf(query) >= 0; });
+        var container = document.getElementById("pal-list");
+        if (!container) return;
+        container.innerHTML = items.map(function (i) {
+          return '<button class="nav-item" style="height:40px;" type="button" data-action="run-cmd" data-cmd="' + i.act + '">' +
+            '<i class="pi ' + i.icon + '" style="color:var(--primary)"></i>' +
+            '<span><strong>' + i.t + '</strong> <small style="color:var(--text-secondary)">(' + i.m + ')</small></span>' +
+            '<span style="margin-left:auto;"><kbd class="kbd-badge">Enter</kbd></span>' +
+          '</button>';
+        }).join("") || '<div style="text-align:center; padding:20px; color:var(--text-secondary);">无匹配结果</div>';
+      }
+
+      function closeDialog() {
+        document.getElementById("dialog-overlay").hidden = true;
+        document.getElementById("dialog-container").innerHTML = "";
+      }
+
+      // Events
+      document.addEventListener("click", function (e) {
+        var switchEl = e.target.closest("[data-switch-style]");
+        if (switchEl) {
+          switchStyle(switchEl.getAttribute("data-switch-style"));
+          return;
+        }
+
+        var actEl = e.target.closest("[data-action]");
+        if (actEl) {
+          var action = actEl.getAttribute("data-action");
+          var id = Number(actEl.getAttribute("data-id"));
+          if (action === "toggle-theme") { state.theme = state.theme === "dark" ? "light" : "dark"; renderAll(); }
+          else if (action === "open-palette") openPalette();
+          else if (action === "focus-form") { closeDialog(); document.getElementById("entry-panel").scrollIntoView({ behavior: "smooth" }); focusForm(); }
+          else if (action === "lookup") { openPicker(state.form.code); }
+          else if (action === "quick-add") openQuickAdd();
+          else if (action === "save-form") saveForm();
+          else if (action === "reset-form") {
+            state.editingId = null;
+            state.form = { date: "2026-08-18", code: "", qty: 1, price: 0, address: "", remark: "", supplier: "", spec: "", unit: "", matched: false, miss: false };
+            renderForm(); focusForm(); toast("已清空表单", "info", "pi-refresh");
+          }
+          else if (action === "refresh") { toast("数据已刷新", "info", "pi-refresh"); renderAll(); }
+          else if (action === "clear-filters") {
+            state.datePreset = "ALL"; state.supplier = "ALL"; state.search = ""; state.dateFrom = ""; state.dateTo = ""; state.stock = "ALL"; state.pay = "ALL"; state.qty = "ALL"; state.page = 1;
+            renderAll(); toast("已重置全部筛选", "info", "pi-filter-slash");
+          }
+          else if (action === "copy-selected") toast("已复制 " + state.selected.size + " 条单据", "success", "pi-copy");
+          else if (action === "edit-row") {
+            var row = rows.find(function (item) { return item.id === id; });
+            if (row) {
+              state.editingId = row.id;
+              state.form = { date: row.date, code: row.code, qty: row.qty, price: row.price, address: row.address, remark: row.remark, supplier: row.supplier, spec: row.spec, unit: row.unit, matched: true, miss: false };
+              renderForm(); document.getElementById("entry-panel").scrollIntoView({ behavior: "smooth" }); focusForm();
+            }
+          }
+          else if (action === "del-row") {
+            rows = rows.filter(function (item) { return item.id !== id; });
+            state.selected.delete(id); toast("单据已删除", "success", "pi-trash"); renderAll();
+          }
+          else if (action === "toggle-stock") {
+            var r = rows.find(function (item) { return item.id === id; });
+            if (r) { r.stock = r.stock === "pending" ? "processing" : r.stock === "processing" ? "complete" : "pending"; renderAll(); toast("入库状态已变更", "info", "pi-sync"); }
+          }
+          else if (action === "open-pay") openPayment(id);
+          else if (action === "close-dialog") closeDialog();
+          else if (action === "confirm-pay") {
+            var r = rows.find(function (item) { return item.id === state.payment.rowId; });
+            if (r) { r.pay = "complete"; toast("结算过账已完成", "success", "pi-check"); }
+            closeDialog(); renderAll();
+          }
+          else if (action === "sel-picker") {
+            var it = state.pickerMatches[Number(actEl.getAttribute("data-idx"))];
+            if (it) {
+              state.form.code = it.code; state.form.supplier = it.supplier; state.form.spec = it.spec; state.form.unit = it.unit; state.form.price = it.price; state.form.matched = true; state.form.miss = false;
+              closeDialog(); renderForm(); toast("已选用档案", "success", "pi-check");
+            }
+          }
+          else if (action === "save-qa") {
+            var qa = {
+              code: document.getElementById("qa-code").value.trim().toUpperCase(),
+              supplier: document.getElementById("qa-supplier").value.trim(),
+              spec: document.getElementById("qa-spec").value.trim(),
+              unit: document.getElementById("qa-unit").value.trim() || "件",
+              price: Number(document.getElementById("qa-price").value || 0)
+            };
+            if (!qa.code || !qa.supplier || !qa.spec) { toast("请填写完整档案信息", "warning", "pi-exclamation-triangle"); return; }
+            goods.push(qa);
+            state.form.code = qa.code; state.form.supplier = qa.supplier; state.form.spec = qa.spec; state.form.unit = qa.unit; state.form.price = qa.price; state.form.matched = true; state.form.miss = false;
+            closeDialog(); renderForm(); toast("物料档案已保存并选用", "success", "pi-check");
+          }
+          else if (action === "run-cmd") {
+            var cmd = actEl.getAttribute("data-cmd");
+            closeDialog();
+            if (cmd === "focus-form") { document.getElementById("entry-panel").scrollIntoView({ behavior: "smooth" }); focusForm(); }
+            if (cmd === "refresh") { toast("数据已刷新", "info", "pi-refresh"); renderAll(); }
+            if (cmd === "toggle-theme") { state.theme = state.theme === "dark" ? "light" : "dark"; renderAll(); }
+            if (cmd === "help") toast("设计系统对比 Demo", "info", "pi-info-circle");
+          }
+          else if (action === "help") toast("设计系统对比 Demo", "info", "pi-info-circle");
+        }
+
+        var tabEl = e.target.closest(".seg-tab");
+        if (tabEl) {
+          var val = tabEl.getAttribute("data-val");
+          var pId = tabEl.parentElement.id;
+          if (pId === "tab-stock") state.stock = val;
+          else if (pId === "tab-pay") state.pay = val;
+          else if (pId === "tab-qty") state.qty = val;
+          else if (pId === "tab-date-presets") {
+            state.datePreset = val;
+            if (val === "ALL") { state.dateFrom = ""; state.dateTo = ""; }
+            if (val === "today") { state.dateFrom = "2026-08-18"; state.dateTo = "2026-08-18"; }
+            if (val === "7d") { state.dateFrom = "2026-08-12"; state.dateTo = "2026-08-18"; }
+            if (val === "month") { state.dateFrom = "2026-08-01"; state.dateTo = "2026-08-18"; }
+          }
+          state.page = 1; renderAll();
+        }
+
+        var sortEl = e.target.closest("th.sortable");
+        if (sortEl) {
+          var fld = sortEl.getAttribute("data-sort");
+          if (state.sortField === fld) state.sortOrder = state.sortOrder === "asc" ? "desc" : "asc";
+          else { state.sortField = fld; state.sortOrder = "desc"; }
+          renderTable();
+        }
+
+        var methodEl = e.target.closest("[data-method]");
+        if (methodEl) {
+          state.payment.method = methodEl.getAttribute("data-method");
+          openPayment(state.payment.rowId);
+        }
+
+        var pagEl = e.target.closest("[data-page]");
+        if (pagEl) {
+          state.page = Number(pagEl.getAttribute("data-page"));
+          renderTable();
+        }
+      });
+
+      document.addEventListener("input", function (e) {
+        var t = e.target;
+        if (t.matches("[data-field]")) {
+          var f = t.getAttribute("data-field");
+          state.form[f] = t.type === "number" ? Number(t.value) : t.value;
+          if (f === "qty" || f === "price") {
+            var sub = Number(state.form.qty || 0) * Number(state.form.price || 0);
+            var subEl = document.getElementById("in-subtotal");
+            subEl.textContent = formatMoney(sub);
+            subEl.classList.toggle("negative", sub < 0);
+          }
+        }
+        if (t.id === "flt-keyword") { state.search = t.value; state.page = 1; renderAll(); }
+        if (t.id === "pal-input") renderPal(t.value);
+      });
+
+      document.addEventListener("change", function (e) {
+        var t = e.target;
+        if (t.id === "flt-supplier") { state.supplier = t.value; state.page = 1; renderAll(); }
+        if (t.id === "flt-date-from") { state.dateFrom = t.value; state.datePreset = "custom"; state.page = 1; renderAll(); }
+        if (t.id === "flt-date-to") { state.dateTo = t.value; state.datePreset = "custom"; state.page = 1; renderAll(); }
+        if (t.id === "sel-pagesize") { state.pageSize = Number(t.value); state.page = 1; renderTable(); }
+        if (t.id === "chk-all") {
+          var paged = getFilteredRows().slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
+          if (t.checked) paged.forEach(function (r) { state.selected.add(r.id); });
+          else paged.forEach(function (r) { state.selected.delete(r.id); });
+          renderTable();
+        }
+        if (t.matches("[data-row-id]")) {
+          var id = Number(t.getAttribute("data-row-id"));
+          if (t.checked) state.selected.add(id); else state.selected.delete(id);
+          renderTable();
+        }
+      });
+
+      document.addEventListener("keydown", function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); }
+        if (e.key === "F1") { e.preventDefault(); saveForm(); }
+        if (e.key === "F2") {
+          e.preventDefault();
+          state.editingId = null;
+          state.form = { date: "2026-08-18", code: "", qty: 1, price: 0, address: "", remark: "", supplier: "", spec: "", unit: "", matched: false, miss: false };
+          renderForm(); focusForm(); toast("已重置表单", "info", "pi-refresh");
+        }
+        if (e.key === "Escape" && !document.getElementById("dialog-overlay").hidden) closeDialog();
+        if (e.key === "Enter" && e.target.id === "in-code") { e.preventDefault(); recognizeCode(); }
+      });
+
+      document.getElementById("dialog-overlay").addEventListener("click", function (e) {
+        if (e.target.id === "dialog-overlay") closeDialog();
+      });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

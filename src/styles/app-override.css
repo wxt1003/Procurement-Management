@@ -119,8 +119,9 @@
 }
 
 .p-inputtext:focus {
-  border-color: var(--border-focus, #525252);
-  box-shadow: var(--shadow-focus);
+  border-color: var(--primary-bg, #0F6CBD);
+  box-shadow: none;
+  outline: none;
 }
 
 .p-select {
@@ -129,14 +130,15 @@
   line-height: 20px;
   font-weight: 400;
   border: 1px solid var(--border-strong, #E2E2E2);
-  border-radius: var(--radius-md, 6px);
+  border-radius: var(--radius-md, 4px);
   background: var(--surface, #FFFFFF);
 }
 
 .p-select:focus,
 .p-select:focus-within {
-  border-color: var(--border-focus, #525252);
-  box-shadow: var(--shadow-focus);
+  border-color: var(--primary-bg, #0F6CBD);
+  box-shadow: none;
+  outline: none;
 }
 
 /* ── KPI & Summary Metric Cards (§9) ── */

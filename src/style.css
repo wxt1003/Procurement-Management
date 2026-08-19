@@ -305,7 +305,7 @@ html, body {
 /* No backdrop-filter: .p-dialog is a child of the mask, so blurring here
    forces every dialog's text into grayscale antialiasing. */
 .p-dialog-mask {
-  background-color: rgba(17, 24, 39, 0.28) !important;
+  background-color: rgba(0, 0, 0, 0.16) !important;
 }
 
 .p-dialog {
@@ -385,24 +385,26 @@ html, body {
   letter-spacing: 0 !important;
 }
 
-/* ── PrimeVue Select & Dropdown Overlay (Clean Desktop Surface) ── */
+/* ── PrimeVue Select & AutoComplete Dropdown Overlay (Fluent 2 Surface) ── */
 .p-select-overlay,
 .p-popover,
 .p-autocomplete-overlay,
 .p-datepicker-panel {
   background: #FFFFFF !important;
-  color: #111827 !important;
-  border: 1px solid #E5E7EB !important;
-  border-radius: 6px !important;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1), 0 2px 6px rgba(0, 0, 0, 0.04) !important;
+  color: #242424 !important;
+  border: 1px solid #E0E0E0 !important;
+  border-radius: 4px !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12) !important;
   overflow: hidden !important;
 }
 
-.p-select-list-container {
+.p-select-list-container,
+.p-autocomplete-list-container {
   background: #FFFFFF !important;
 }
 
-.p-select-list {
+.p-select-list,
+.p-autocomplete-list {
   background: #FFFFFF !important;
   padding: 4px !important;
   display: flex !important;
@@ -410,33 +412,44 @@ html, body {
   gap: 2px !important;
 }
 
-.p-select-option {
+.p-select-option,
+.p-autocomplete-option {
   background: transparent !important;
-  color: #111827 !important;
-  border-radius: 4px !important;
+  color: #242424 !important;
+  border-radius: 2px !important;
   padding: 6px 10px !important;
-  font-size: 13px !important;
+  font-size: 12.5px !important;
   line-height: 20px !important;
   font-weight: 400 !important;
   cursor: pointer !important;
-  transition: background-color 100ms ease, color 100ms ease !important;
+  transition: background-color 80ms ease, color 80ms ease !important;
 }
 
 .p-select-option:not(.p-select-option-selected):not(.p-disabled):hover,
-.p-select-option:not(.p-select-option-selected):not(.p-disabled).p-focus {
-  background: #F3F4F6 !important;
-  color: #111827 !important;
+.p-select-option:not(.p-select-option-selected):not(.p-disabled).p-focus,
+.p-select-option:not(.p-select-option-selected):not(.p-disabled)[data-p-focused="true"],
+.p-autocomplete-option:not(.p-autocomplete-option-selected):not(.p-disabled):hover,
+.p-autocomplete-option:not(.p-autocomplete-option-selected):not(.p-disabled).p-focus,
+.p-autocomplete-option:not(.p-autocomplete-option-selected):not(.p-disabled)[data-p-focused="true"] {
+  background: #F5F5F5 !important;
+  color: #242424 !important;
 }
 
-.p-select-option.p-select-option-selected {
-  background: #F3F4F6 !important;
-  color: #111827 !important;
+.p-select-option.p-select-option-selected,
+.p-select-option[data-p-selected="true"],
+.p-autocomplete-option.p-autocomplete-option-selected,
+.p-autocomplete-option[data-p-selected="true"] {
+  background: #EBF3FC !important;
+  color: #0F6CBD !important;
   font-weight: 600 !important;
 }
 
-.p-select-option.p-select-option-selected:hover {
-  background: #E5E7EB !important;
-  color: #111827 !important;
+.p-select-option.p-select-option-selected:hover,
+.p-select-option.p-select-option-selected.p-focus,
+.p-autocomplete-option.p-autocomplete-option-selected:hover,
+.p-autocomplete-option.p-autocomplete-option-selected.p-focus {
+  background: #CFE4FA !important;
+  color: #0F6CBD !important;
 }
 
 

@@ -104,7 +104,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
     <!-- Header -->
     <div class="fb-panel-hd">
       <div class="fb-panel-title">
-        <i class="ti ti-plus" style="color: var(--primary-bg, #171717)"></i>
+        <i class="ti ti-plus" style="color: var(--fui-brand, #0F6CBD)"></i>
         <span>{{ editingRecord ? `正在编辑记录 #${editingRecord.id}` : '新增进货记录' }}</span>
       </div>
       <div class="fb-panel-shortcuts">
@@ -201,7 +201,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
         <!-- 5. 小计金额 -->
         <div class="fb-form-field">
           <span class="fb-form-label">小计金额</span>
-          <div class="fb-subtotal-val" :style="{ color: isReturn ? 'var(--status-danger-text, #B91C1C)' : 'var(--text, #171717)' }">
+          <div class="fb-subtotal-val" :style="{ color: isReturn ? 'var(--fui-status-danger-fg, #BC1010)' : 'var(--fui-text-1, #242424)' }">
             {{ displaySubtotal }}
           </div>
         </div>
@@ -305,4 +305,3 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
     </div>
   </section>
 </template>
-

@@ -254,7 +254,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border-strong, #E2E2E2);
   border-radius: var(--radius-md, 6px);
   box-shadow: var(--shadow-lg, 0 12px 28px rgba(0, 0, 0, 0.12));
-  z-index: 250;
+  z-index: 1000;
   max-height: 220px;
   overflow-y: auto;
   padding: 4px;

@@ -105,7 +105,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
       <div class="fb-dialog-header-text">
         <div class="fb-dialog-title">选择匹配商品</div>
         <div class="fb-dialog-desc">
-          编号 <strong style="color: #111827; font-family: var(--font-mono)">{{ code }}</strong> 对应 {{ goods.length }} 条档案，请选择具体规格与供货商
+          编号 <strong style="color: var(--fui-text-1, #242424); font-family: var(--fui-font-number)">{{ code }}</strong> 对应 {{ goods.length }} 条档案，请选择具体规格与供货商
         </div>
       </div>
     </template>
@@ -178,13 +178,13 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
           </div>
           <div class="picker-opt-main">
             <div class="picker-opt-title">
-              <span class="tnum" style="font-weight: 600; color: #111827">{{ item.code }}</span>
-              <span style="color: #D1D5DB">·</span>
-              <span style="font-weight: 400">{{ item.spec }}</span>
+              <span class="tnum" style="font-weight: 600; color: var(--fui-text-1, #242424)">{{ item.code }}</span>
+              <span style="color: var(--fui-stroke-1, #D1D1D1)">·</span>
+              <span style="font-weight: 500">{{ item.spec }}</span>
             </div>
             <div class="picker-opt-meta">
               <span><i class="ti ti-building-store"></i> {{ item.supplierName || '未指定供货商' }}</span>
-              <span style="margin-left: auto; font-family: var(--font-mono); font-weight: 600; color: #111827">
+              <span style="margin-left: auto; font-family: var(--fui-font-number); font-weight: 600; color: var(--fui-text-1, #242424)">
                 ¥{{ Number(item.price || 0).toFixed(2) }} / {{ item.unit }}
               </span>
             </div>
@@ -233,15 +233,15 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
   font-size: 16px;
   font-weight: 600;
   line-height: 24px;
-  color: #111827;
+  color: var(--fui-text-1, #242424);
 }
 
 .fb-dialog-desc {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 400;
-  line-height: 20px;
-  color: #6B7280;
-  margin-top: 4px;
+  line-height: 18px;
+  color: var(--fui-text-3, #616161);
+  margin-top: 2px;
 }
 
 .fb-dialog-body {
@@ -256,9 +256,9 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
   gap: 10px;
   align-items: flex-end;
   padding: 8px 12px;
-  background: #F9FAFB;
-  border: 1px solid #E5E7EB;
-  border-radius: 6px;
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 4px);
 }
 
 .picker-filter-item {
@@ -271,16 +271,16 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
 
 .picker-filter-label {
   font-size: 12px;
-  font-weight: 400;
-  color: #374151;
+  font-weight: 500;
+  color: var(--fui-text-2, #424242);
 }
 
 .picker-status-line {
   font-size: 12px;
-  color: #6B7280;
+  color: var(--fui-text-3, #616161);
 }
 .picker-status-line strong {
-  color: #111827;
+  color: var(--fui-text-1, #242424);
 }
 
 .picker-list {
@@ -299,30 +299,30 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
-  border: 1px solid #E5E7EB;
-  border-radius: 6px;
-  background: #FFFFFF;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
   cursor: pointer;
-  transition: all 120ms ease;
+  transition: all 100ms ease;
   user-select: none;
 }
 
 .picker-opt:hover {
-  border-color: #9CA3AF;
-  background: #F9FAFB;
+  border-color: var(--fui-stroke-1, #D1D1D1);
+  background: var(--fui-neutral-hover);
 }
 
 .picker-opt.sel {
-  border-color: #171717;
-  background: #F3F4F6;
+  border-color: var(--fui-brand, #0F6CBD);
+  background: var(--fui-brand-subtle, #EBF3FC);
 }
 
 .picker-opt-badge {
   width: 28px;
   height: 28px;
-  border-radius: 4px;
-  background: #F3F4F6;
-  color: #6B7280;
+  border-radius: var(--fui-radius-sm, 2px);
+  background: var(--fui-neutral-bg-4, #F0F0F0);
+  color: var(--fui-text-3, #616161);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -331,7 +331,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
 }
 
 .picker-opt.sel .picker-opt-badge {
-  background: #171717;
+  background: var(--fui-brand, #0F6CBD);
   color: #FFFFFF;
 }
 
@@ -348,12 +348,12 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #111827;
+  color: var(--fui-text-1, #242424);
 }
 
 .picker-opt-meta {
   font-size: 12px;
-  color: #6B7280;
+  color: var(--fui-text-3, #616161);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -363,7 +363,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  border: 1px solid #D1D5DB;
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -373,8 +373,8 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
 }
 
 .picker-opt-check.is-selected {
-  background: #171717;
-  border-color: #171717;
+  background: var(--fui-brand, #0F6CBD);
+  border-color: var(--fui-brand, #0F6CBD);
   color: #FFFFFF;
 }
 
@@ -385,7 +385,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
   justify-content: center;
   gap: 6px;
   padding: 30px;
-  color: #9CA3AF;
+  color: var(--fui-text-3, #616161);
 }
 .picker-empty i { font-size: 26px; }
 .picker-empty span { font-size: 12px; }

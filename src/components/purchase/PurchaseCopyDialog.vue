@@ -47,16 +47,16 @@ const emit = defineEmits<{
           </thead>
           <tbody>
             <tr v-for="row in rows" :key="row.id" :class="{ 'is-return-row': row.qty < 0 }">
-              <td :title="row.supplierName || ''" style="font-weight: 400">{{ row.supplierName || '—' }}</td>
+              <td :title="row.supplierName || ''" style="font-weight: 500">{{ row.supplierName || '—' }}</td>
               <td class="tnum" style="font-weight: 600">{{ row.code }}</td>
-              <td :title="formatSpec(row)" style="color: var(--text-muted, #525252)">{{ formatSpec(row) }}</td>
+              <td :title="formatSpec(row)" style="color: var(--fui-text-3, #616161)">{{ formatSpec(row) }}</td>
               <td
                 class="num-cell"
-                :style="{ fontWeight: 600, color: row.qty < 0 ? 'var(--status-danger-text, #B91C1C)' : 'var(--text, #171717)' }"
+                :style="{ fontWeight: 600, color: row.qty < 0 ? 'var(--fui-status-danger-fg, #BC1010)' : 'var(--fui-text-1, #242424)' }"
               >
                 {{ formatQuantity(row.qty) }}
               </td>
-              <td style="text-align: center; color: var(--text-muted, #525252)">{{ row.unit }}</td>
+              <td style="text-align: center; color: var(--fui-text-3, #616161)">{{ row.unit }}</td>
               <td class="num-cell">¥{{ Number(row.price || 0).toFixed(2) }}</td>
             </tr>
           </tbody>
@@ -105,15 +105,15 @@ const emit = defineEmits<{
   font-size: 16px;
   font-weight: 600;
   line-height: 24px;
-  color: #111827;
+  color: var(--fui-text-1, #242424);
 }
 
 .fb-dialog-desc {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 400;
-  line-height: 20px;
-  color: #6B7280;
-  margin-top: 4px;
+  line-height: 18px;
+  color: var(--fui-text-3, #616161);
+  margin-top: 2px;
 }
 
 .fb-dialog-body {
@@ -121,11 +121,11 @@ const emit = defineEmits<{
 }
 
 .fb-copy-table-wrap {
-  border: 1px solid #E5E7EB;
-  border-radius: 6px;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 4px);
   max-height: 380px;
   overflow-y: auto;
-  background: #FFFFFF;
+  background: var(--fui-neutral-bg-1, #FFFFFF);
 }
 
 .fb-dialog-actions {
