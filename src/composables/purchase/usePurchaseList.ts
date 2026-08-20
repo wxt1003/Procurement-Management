@@ -62,9 +62,10 @@ export function usePurchaseList({ formatDate, showToast, loadSuppliers: fetchSup
     const showLoading = !silent || !recordsLoaded.value
     if (showLoading) loading.value = true
     try {
+      const filterPayload = buildRecordFilters()
       const [result, nextStats] = await Promise.all([
-        getPurchaseRecords(buildRecordFilters()),
-        getDashboardStats(),
+        getPurchaseRecords(filterPayload),
+        getDashboardStats(filterPayload),
       ])
       records.value = result.rows
       total.value = result.total

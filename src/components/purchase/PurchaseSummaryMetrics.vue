@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { DashboardStats, PurchaseRecord } from '../../types'
+import type { PurchaseFilterState } from '../../domain/purchasePresentation'
 
 const props = defineProps<{
   stats: DashboardStats | null
   records?: PurchaseRecord[]
+  filters?: PurchaseFilterState
 }>()
 
 const formatCurrency = (val: number | undefined | null) => {
@@ -19,19 +21,42 @@ interface RankItem {
   isEmpty?: boolean
 }
 
-// 供货商金额排行 Top 3 (始终保持 3 个稳定槽位，杜绝高度忽高忽低)
+const isDateFiltered = computed(() => Boolean(props.filters?.dateFrom || props.filters?.dateTo))
+
+const periodTitle = computed(() => {
+  if (!isDateFiltered.value) return '本月进货金额'
+  if (props.filters?.dateFrom && props.filters?.dateTo) {
+    const fromStr = props.filters.dateFrom instanceof Date ? props.filters.dateFrom.toISOString().slice(0, 10) : String(props.filters.dateFrom)
+    const toStr = props.filters.dateTo instanceof Date ? props.filters.dateTo.toISOString().slice(0, 10) : String(props.filters.dateTo)
+    if (fromStr === toStr) return '今日进货金额'
+  }
+  return '所选区间进货'
+})
+
+const periodFooter = computed(() => {
+  if (!isDateFiltered.value) return `本月进货 ${props.stats?.monthlyRecords ?? 0} 笔`
+  return `区间进货 ${props.stats?.monthlyRecords ?? 0} 笔`
+})
+
+// 供货商金额排行 Top 3 (取自后端全量筛选聚合结果，保持 3 个稳定槽位)
 const supplierRanking = computed<RankItem[]>(() => {
-  const purchases = (props.records || []).filter(r => r.qty > 0)
-  const map: Record<string, number> = {}
-  purchases.forEach(r => {
-    const name = r.supplierName || '未知供货商'
-    map[name] = (map[name] || 0) + (r.subtotal || r.qty * r.price)
-  })
+  const backendList = props.stats?.topSuppliers
+  let list: { supplier: string; amount: number }[] = []
+  if (backendList && backendList.length > 0) {
+    list = backendList
+  } else if (!props.stats) {
+    // 降级保护
+    const purchases = (props.records || []).filter(r => r.qty > 0)
+    const map: Record<string, number> = {}
+    purchases.forEach(r => {
+      const name = r.supplierName || '未知供货商'
+      map[name] = (map[name] || 0) + (r.subtotal || r.qty * r.price)
+    })
+    list = Object.entries(map).map(([supplier, amount]) => ({ supplier, amount }))
+    list.sort((a, b) => b.amount - a.amount)
+  }
 
-  const list = Object.entries(map).map(([supplier, amount]) => ({ supplier, amount }))
-  list.sort((a, b) => b.amount - a.amount)
   const maxAmount = list[0]?.amount ?? 0
-
   const top3: RankItem[] = list.slice(0, 3).map(item => ({
     supplier: item.supplier,
     amount: item.amount,
@@ -52,15 +77,14 @@ const supplierRanking = computed<RankItem[]>(() => {
   return top3
 })
 
-// 计算退货待退款金额与笔数
+// 计算退货待退款金额与笔数（统计所有分页数据）
 const unrefundedStats = computed(() => {
-  const returns = (props.records || []).filter(r => r.qty < 0)
-  const pending = returns.filter(r => r.payStatus === 0)
-  const amount = pending.reduce((sum, r) => sum + Math.abs(r.subtotal || r.qty * r.price), 0)
-  const totalAmount = returns.reduce((sum, r) => sum + Math.abs(r.subtotal || r.qty * r.price), 0)
+  const amount = props.stats?.unrefundedAmount ?? 0
+  const count = props.stats?.unrefundedCount ?? 0
+  const totalAmount = props.stats?.totalReturnAmount ?? 0
   return {
     amount,
-    count: pending.length,
+    count,
     percent: totalAmount > 0 ? Math.round((amount / totalAmount) * 100) : 0,
   }
 })
@@ -82,10 +106,10 @@ const monthlyRecordShare = computed(() => {
 
 <template>
   <div class="fb-kpi-row">
-    <!-- Card 1: 本月进货金额 -->
+    <!-- Card 1: 进货金额 -->
     <div class="fb-kpi-card">
       <div class="fb-kpi-head">
-        <span>本月进货金额</span>
+        <span>{{ periodTitle }}</span>
         <i class="ti ti-calendar-stats" style="color: var(--fui-brand, #0F6CBD)"></i>
       </div>
       <div class="fb-kpi-val-row">
@@ -96,7 +120,7 @@ const monthlyRecordShare = computed(() => {
         <div class="fb-kpi-progress-bar" :style="{ width: `${monthlyRecordShare}%`, backgroundColor: 'var(--fui-brand, #0F6CBD)' }"></div>
       </div>
       <div class="fb-kpi-footer">
-        <span style="color: var(--fui-brand, #0F6CBD); font-weight: 600">本月进货 {{ stats?.monthlyRecords ?? 0 }} 笔</span>
+        <span style="color: var(--fui-brand, #0F6CBD); font-weight: 600">{{ periodFooter }}</span>
         <span>共 {{ stats?.totalRecords ?? 0 }} 条记录</span>
       </div>
     </div>
@@ -122,31 +146,31 @@ const monthlyRecordShare = computed(() => {
       </div>
     </div>
 
-    <!-- Card 3: 当前结果退货待追回 (待退) -->
+    <!-- Card 3: 退货待退款金额 (全部分页) -->
     <div class="fb-kpi-card">
       <div class="fb-kpi-head">
-        <span>当前结果退货待追回</span>
+        <span>{{ isDateFiltered ? '所选区间待退款' : '退货待退款金额' }}</span>
         <i class="ti ti-receipt-refund" style="color: var(--fui-status-danger-fg, #BC1010)"></i>
       </div>
       <div class="fb-kpi-val-row">
         <div class="fb-kpi-value" style="color: var(--fui-status-danger-fg, #BC1010)">
           ¥{{ formatCurrency(unrefundedStats.amount) }}
         </div>
-        <span class="fb-kpi-trend danger">待回款 {{ unrefundedStats.count }} 笔</span>
+        <span class="fb-kpi-trend danger">待退款 {{ unrefundedStats.count }} 笔</span>
       </div>
       <div class="fb-kpi-progress">
         <div class="fb-kpi-progress-bar" :style="{ width: `${unrefundedStats.percent}%`, backgroundColor: 'var(--fui-status-danger-fg, #BC1010)' }"></div>
       </div>
       <div class="fb-kpi-footer">
-        <span style="color: var(--fui-status-danger-fg, #BC1010); font-weight: 600">待追回 {{ unrefundedStats.count }} 笔</span>
-        <span style="color: var(--fui-text-3, #616161)">当前结果集</span>
+        <span style="color: var(--fui-status-danger-fg, #BC1010); font-weight: 600">待退款 {{ unrefundedStats.count }} 笔</span>
+        <span style="color: var(--fui-text-3, #616161)">{{ isDateFiltered ? '当前区间统计' : '全部记录统计' }}</span>
       </div>
     </div>
 
-    <!-- Card 4: 本月供货商金额排行 (Mini Chart) -->
+    <!-- Card 4: 供货商金额排行 (Mini Chart) -->
     <div class="fb-kpi-card is-chart">
       <div class="fb-kpi-head">
-        <span>供货商金额排行</span>
+        <span>{{ isDateFiltered ? '区间供货商排行' : '供货商金额排行' }}</span>
         <i class="ti ti-chart-bar" style="color: var(--fui-brand, #0F6CBD)"></i>
       </div>
       

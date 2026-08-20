@@ -62,7 +62,7 @@ function moneyText(value: number) {
 .kpi-row {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -73,21 +73,21 @@ function moneyText(value: number) {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  height: 128px;
-  min-height: 128px;
+  height: 124px;
+  min-height: 124px;
   box-sizing: border-box;
   padding: 12px 14px;
-  border: 1px solid var(--border, #E5E7EB);
-  border-radius: 6px;
-  background: #FFFFFF;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  transition: transform 120ms ease, box-shadow 120ms ease;
-  color: var(--text-primary, #111827);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: var(--fui-shadow-card);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+  color: var(--fui-text-1, #242424);
   text-align: left;
 }
 .kpi-item:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  border-color: var(--fui-stroke-1, #D1D1D1);
+  box-shadow: var(--fui-shadow-flyout);
 }
 .kpi-head {
   display: flex;
@@ -96,7 +96,7 @@ function moneyText(value: number) {
 }
 .kpi-lbl {
   min-width: 0;
-  color: var(--text-secondary, #6B7280);
+  color: var(--fui-text-3, #616161);
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
@@ -105,13 +105,13 @@ function moneyText(value: number) {
   text-overflow: ellipsis;
 }
 .kpi-head i {
-  color: var(--text-muted, #9CA3AF);
+  color: var(--fui-text-3, #616161);
   font-size: 16px;
 }
 .kpi-val {
   min-width: 0;
-  color: var(--text-primary, #111827);
-  font-family: var(--font-mono, monospace);
+  color: var(--fui-text-1, #242424);
+  font-family: var(--fui-font-number, monospace);
   font-size: 20px;
   line-height: 24px;
   font-weight: 600;
@@ -121,19 +121,19 @@ function moneyText(value: number) {
   text-overflow: ellipsis;
 }
 .kpi-sub {
-  color: var(--text-tertiary, #9CA3AF);
+  color: var(--fui-text-3, #616161);
   font-size: 12px;
   line-height: 16px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.kpi-item.c-danger .kpi-head i { color: #DC2626; }
-.kpi-item.c-danger .kpi-val { color: #DC2626; }
-.kpi-item.c-warn .kpi-head i { color: #D97706; }
-.kpi-item.c-warn .kpi-val { color: #D97706; }
-.kpi-item.c-primary .kpi-head i { color: #2563EB; }
-.kpi-item.c-primary .kpi-val { color: #2563EB; }
+.kpi-item.c-danger .kpi-head i,
+.kpi-item.c-danger .kpi-val { color: var(--fui-danger-fg, #BC1010); }
+.kpi-item.c-warn .kpi-head i,
+.kpi-item.c-warn .kpi-val { color: var(--fui-warning-fg, #835B00); }
+.kpi-item.c-primary .kpi-head i,
+.kpi-item.c-primary .kpi-val { color: var(--fui-brand, #0F6CBD); }
 
 @media (max-width: 1180px) {
   .kpi-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }

@@ -83,7 +83,7 @@ const {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #fff;
+  background: var(--fui-neutral-bg-1, #FFFFFF);
 }
 
 /* Ledger Header */
@@ -94,8 +94,8 @@ const {
   justify-content: space-between;
   align-items: center;
   padding: 10px 18px;
-  border-bottom: 1px solid #e2e8f0;
-  background: #fff;
+  border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
 }
 .ledger-header .header-title-wrap {
   display: flex;
@@ -116,19 +116,30 @@ const {
   font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
   font-size: 11px;
-  color: var(--color-primary, #ff4f00);
+  color: var(--fui-brand, #0F6CBD);
   font-weight: 500;
-  background: var(--color-primary-soft, #fff3ec);
-  border-radius: var(--radius-pill, 9999px);
-  border: 1px solid rgba(255, 79, 0, .15);
+  background: var(--fui-brand-subtle, #EBF3FC);
+  border-radius: var(--fui-radius-full, 9999px);
+  border: 1px solid var(--fui-brand-border, #B4D6FA);
 }
 .ledger-header .pdf-export-btn {
   height: 29px;
   padding: 0 10px;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--fui-radius-md, 4px);
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 500;
+}
+.ledger-header :deep(.pdf-export-btn.p-button) {
+  border-color: var(--fui-stroke-1, #D1D1D1);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  color: var(--fui-text-2, #424242);
+  box-shadow: none;
+}
+.ledger-header :deep(.pdf-export-btn.p-button:hover) {
+  border-color: var(--fui-text-3, #616161);
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, .04));
+  color: var(--fui-text-1, #242424);
 }
 
 /* Transaction body */
@@ -137,7 +148,7 @@ const {
   min-height: 0;
   overflow-y: auto;
   padding: 0 16px 16px;
-  background: var(--color-canvas, #f8f6f0);
+  background: var(--fui-neutral-bg-2, #FAFAFA);
 }
 .ip-body::-webkit-scrollbar { width: 4px; }
 .ip-body::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--color-mute, #d8d3c5); }
@@ -211,7 +222,7 @@ const {
   width: 10px;
   height: 10px;
   border-radius: 999px;
-  border: 2px solid #fff;
+  border: 2px solid var(--fui-neutral-bg-1, #FFFFFF);
   box-shadow: 0 0 0 2px var(--color-mute, #d8d3c5);
   background: var(--color-body-mid, #525252);
   flex-shrink: 0;
@@ -240,15 +251,15 @@ const {
   margin-left: 0;
   padding-left: 9px;
   border-color: var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--fui-radius-md, 4px);
   padding: 8px 12px;
   border: 1px solid var(--color-border-subtle, #eae5d9);
-  border-radius: var(--radius-lg, 10px);
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(32, 21, 21, .04);
+  border-radius: var(--fui-radius-lg, 8px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: var(--fui-shadow-card);
   transition: all .15s ease;
 }
-.ip-tx:hover { border-color: var(--color-primary, #ff4f00); box-shadow: 0 4px 12px rgba(255, 79, 0, .08); }
+.ip-tx:hover { border-color: var(--fui-stroke-1, #D1D1D1); box-shadow: none; }
 
 .tx-side {
   width: 62px;
@@ -307,9 +318,9 @@ const {
   width: 27px;
   height: 27px;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--fui-radius-md, 4px);
   background: transparent;
-  color: var(--color-primary, #ff4f00);
+  color: var(--fui-brand, #0F6CBD);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -317,7 +328,7 @@ const {
   box-shadow: none;
   transition: all .2s ease;
 }
-.tx-action:hover { background: var(--color-primary-soft, #fff3ec); transform: none; border-color: transparent; box-shadow: none; }
+.tx-action:hover { background: var(--fui-brand-subtle, #EBF3FC); transform: none; border-color: var(--fui-brand-border, #B4D6FA); box-shadow: none; }
 .tx-action.danger:hover { background: var(--status-danger-bg, #fef2f2); color: var(--status-danger-solid, #dc2626); border-color: transparent; }
 .tx-action i { font-size: 13px; }
 
@@ -339,7 +350,7 @@ const {
   margin-left: 52.5px;
   border-radius: 50%;
   border: 1px solid var(--color-mute, #d8d3c5);
-  background: #fff;
+  background: var(--fui-neutral-bg-1, #FFFFFF);
   flex-shrink: 0;
 }
 

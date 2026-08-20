@@ -33,17 +33,25 @@ export function usePurchasePayment({ reloadRecords, formatDate, showToast }: Pur
 
   async function cyclePayStatus(record: PurchaseRecord) {
     if (record.payStatus === 1) {
+      const isReturn = record.qty < 0
       confirm.require({
-        message: `确认将「${record.code} ${record.spec}」的付款状态撤销为未付款？`,
-        header: '撤销付款确认',
+        message: isReturn
+          ? `确认将「${record.code} ${record.spec}」的退款状态撤销为待退款？`
+          : `确认将「${record.code} ${record.spec}」的付款状态撤销为未付款？`,
+        header: isReturn ? '撤销退款确认' : '撤销付款确认',
         icon: 'pi pi-exclamation-triangle',
         rejectLabel: '取消',
-        acceptLabel: '确认撤销',
+        acceptLabel: isReturn ? '确认撤销退款' : '确认撤销',
         acceptClass: 'p-button-danger',
         accept: async () => {
           await updatePurchaseRecord(record.id, { payStatus: 0, payAmount: null, payDate: null, payMethod: null })
           await reloadRecords()
-          showToast({ severity: 'info', summary: '已撤销付款', detail: record.code, life: 2000 })
+          showToast({
+            severity: 'info',
+            summary: isReturn ? '已撤销退款' : '已撤销付款',
+            detail: record.code,
+            life: 2000,
+          })
         },
       })
       return
@@ -97,11 +105,11 @@ export function usePurchasePayment({ reloadRecords, formatDate, showToast }: Pur
     if (!paymentTarget.value || paymentSaving.value) return
     const value = paymentAmount.value
     if (value == null || !Number.isFinite(value)) {
-      paymentErr.value = '请输入有效的付款金额'
+      paymentErr.value = isReturnPayment.value ? '请输入有效的退款金额' : '请输入有效的付款金额'
       return
     }
     if (isReturnPayment.value && value > 0) {
-      paymentErr.value = '退货记录的付款金额应为 0 或负数（退款）'
+      paymentErr.value = '退货记录的退款金额应为 0 或负数（退款）'
       return
     }
     if (!isReturnPayment.value && value < 0) {
@@ -109,7 +117,7 @@ export function usePurchasePayment({ reloadRecords, formatDate, showToast }: Pur
       return
     }
     if (!paymentMethod.value) {
-      paymentErr.value = '请选择付款方式'
+      paymentErr.value = isReturnPayment.value ? '请选择退款接收账户' : '请选择付款方式'
       return
     }
     if (paymentExceeds.value) {
@@ -143,7 +151,11 @@ export function usePurchasePayment({ reloadRecords, formatDate, showToast }: Pur
       paymentSaving.value = false
       closePaymentDialog()
       await reloadRecords()
-      showToast({ severity: 'success', summary: '已设为已付款', life: 2000 })
+      showToast({
+        severity: 'success',
+        summary: isReturnPayment.value ? '已设为已退款' : '已设为已付款',
+        life: 2000,
+      })
     } catch (error: any) {
       paymentSaving.value = false
       paymentErr.value = error?.message || '保存失败，请重试'

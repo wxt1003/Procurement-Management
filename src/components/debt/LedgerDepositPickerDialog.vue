@@ -263,7 +263,7 @@ function amountText(value: unknown) {
 
 .deposit-picker-search :deep(.p-inputtext:focus) {
   border-color: var(--color-primary, #ff4f00);
-  box-shadow: 0 0 0 3px rgba(255, 79, 0, .12);
+  box-shadow: 0 0 0 3px var(--color-primary-glow, rgba(255, 79, 0, .12));
 }
 
 .pv-empty {

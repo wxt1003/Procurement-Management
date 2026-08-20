@@ -104,18 +104,18 @@ const {
   grid-template-columns: minmax(0, 1fr) 164px;
   gap: 12px;
   flex: 0 0 auto;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--color-border-subtle, #eae5d9);
-  background: var(--color-canvas, #f8f6f0);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0);
+  background: var(--fui-neutral-bg-2, #FAFAFA);
 }
 
 .profile-summary-card,
 .profile-action-card {
   min-width: 0;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 12px);
-  background: #fff;
-  box-shadow: var(--shadow-card);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: var(--fui-shadow-card);
 }
 .profile-summary-card {
   display: grid;
@@ -126,7 +126,7 @@ const {
   min-width: 0;
   border: 0;
   border-radius: 0;
-  background: #fff;
+  background: var(--fui-neutral-bg-1, #FFFFFF);
   box-shadow: none;
 }
 .profile-summary-card .profile-balance-card {
@@ -194,7 +194,7 @@ const {
 .profile-cust i { font-size: 12px; color: var(--color-body-mid, #525252); }
 .profile-cust span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-cust-copy { flex: 0 0 auto; opacity: 0; transition: opacity .15s ease; }
-.profile-cust:hover { color: var(--color-primary, #ff4f00); }
+.profile-cust:hover { color: var(--fui-brand, #0F6CBD); }
 .profile-cust:hover .profile-cust-copy { opacity: .65; }
 
 .profile-status-pill {
@@ -237,7 +237,7 @@ button.profile-info-row {
   cursor: pointer;
   transition: all .15s ease;
 }
-button.profile-info-row:hover { background: transparent; color: var(--color-primary, #ff4f00); }
+button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 0, .04)); color: var(--fui-brand, #0F6CBD); }
 .profile-info-row .info-label {
   display: inline-flex;
   flex: 0 0 72px;
@@ -267,22 +267,22 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
   flex-direction: column;
   justify-content: center;
   padding: 9px 14px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 12px);
-  background: #fff;
-  box-shadow: var(--shadow-card);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: var(--fui-shadow-card);
 }
 .profile-balance-card.debt {
   border-color: var(--status-danger-border, #fecaca);
-  background: linear-gradient(145deg, #fff 28%, var(--status-danger-bg, #fef2f2) 100%);
+  background: linear-gradient(145deg, var(--fui-neutral-bg-1, #FFFFFF) 28%, var(--fui-danger-bg, #FDF3F4) 100%);
 }
 .profile-balance-card.credit {
-  border-color: var(--color-mute, #d8d3c5);
-  background: linear-gradient(145deg, #fff 28%, var(--color-primary-soft, #fff3ec) 100%);
+  border-color: var(--fui-brand-border, #B4D6FA);
+  background: linear-gradient(145deg, var(--fui-neutral-bg-1, #FFFFFF) 28%, var(--fui-brand-subtle, #EBF3FC) 100%);
 }
 .profile-balance-card.clear {
   border-color: var(--status-success-border, #bbf7d0);
-  background: linear-gradient(145deg, #fff 28%, var(--status-success-bg, #f0fdf4) 100%);
+  background: linear-gradient(145deg, var(--fui-neutral-bg-1, #FFFFFF) 28%, var(--fui-success-bg, #DFF6DD) 100%);
 }
 .profile-balance-card .balance-label {
   font-family: inherit;
@@ -293,10 +293,10 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
   letter-spacing: 0.02em;
 }
 .profile-balance-card.debt .balance-label { color: var(--status-danger-solid, #dc2626); }
-.profile-balance-card.credit .balance-label { color: var(--color-primary, #ff4f00); }
+.profile-balance-card.credit .balance-label { color: var(--fui-brand, #0F6CBD); }
 .profile-balance-card.clear .balance-label { color: var(--status-success-solid, #16a34a); }
 
-.profile-balance-card .balance-amount {
+.profile-balance-card .balance-value {
   margin: 4px 0 2px;
   color: var(--text-primary, #272835);
   font-family: var(--font-number);
@@ -305,9 +305,9 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
-.profile-balance-card.debt .balance-amount { color: var(--status-danger-solid, #dc2626); }
-.profile-balance-card.credit .balance-amount { color: var(--color-primary, #ff4f00); }
-.profile-balance-card.clear .balance-amount { color: var(--status-success-solid, #16a34a); }
+.profile-balance-card.debt .balance-value { color: var(--status-danger-solid, #dc2626); }
+.profile-balance-card.credit .balance-value { color: var(--fui-brand, #0F6CBD); }
+.profile-balance-card.clear .balance-value { color: var(--status-success-solid, #16a34a); }
 
 .profile-balance-card .balance-sub {
   color: var(--text-secondary, #525866);
@@ -365,7 +365,7 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
   width: 100%;
   height: 30px;
   justify-content: center;
-  border-radius: var(--radius-md, 7px);
+  border-radius: var(--fui-radius-md, 4px);
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 500;
@@ -375,33 +375,33 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
   border-color: var(--status-danger-solid, #dc2626) !important;
   background: var(--status-danger-solid, #dc2626) !important;
   color: #fff !important;
-  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.22) !important;
+  box-shadow: none !important;
 }
 .profile-actions :deep(.p-button.btn-debt:hover) {
-  border-color: #b91c1c !important;
-  background: #b91c1c !important;
+  border-color: #A20D1A !important;
+  background: #A20D1A !important;
   color: #fff !important;
 }
 .profile-actions :deep(.p-button.btn-paid) {
   border-color: var(--status-success-solid, #16a34a) !important;
   background: var(--status-success-solid, #16a34a) !important;
   color: #fff !important;
-  box-shadow: 0 2px 6px rgba(22, 163, 74, 0.22) !important;
+  box-shadow: none !important;
 }
 .profile-actions :deep(.p-button.btn-paid:hover) {
-  border-color: #15803d !important;
-  background: #15803d !important;
+  border-color: #0B5A0B !important;
+  background: #0B5A0B !important;
   color: #fff !important;
 }
 .profile-actions :deep(.p-button.btn-archive:not(:disabled)) {
-  border-color: var(--status-warning-solid, #d97706) !important;
-  background: var(--status-warning-solid, #d97706) !important;
-  color: #fff !important;
-  box-shadow: 0 2px 5px rgba(217, 119, 6, 0.2) !important;
+  border-color: var(--fui-stroke-1, #D1D1D1) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  color: var(--fui-text-2, #424242) !important;
+  box-shadow: none !important;
 }
 .profile-actions :deep(.p-button.btn-archive:not(:disabled):hover) {
-  border-color: var(--status-warning-text, #b06000) !important;
-  background: var(--status-warning-text, #b06000) !important;
+  border-color: var(--fui-text-3, #616161) !important;
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, .04)) !important;
 }
 .profile-archived-note {
   display: inline-flex;
@@ -422,7 +422,7 @@ button.profile-info-row:hover { background: transparent; color: var(--color-prim
 .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; }
 .num-debt { color: var(--status-danger-solid, #dc2626); }
 .num-clear { color: var(--status-success-solid, #16a34a); }
-.num-credit { color: var(--color-primary, #ff4f00); }
+.num-credit { color: var(--fui-brand, #0F6CBD); }
 
 @media (max-width: 1420px) {
   .ip-overview { grid-template-columns: minmax(260px, 1.2fr) minmax(210px, .8fr); }

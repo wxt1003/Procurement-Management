@@ -348,15 +348,21 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
         await updatePurchaseRecord(editingRecord.value.id, payload)
         showToast({ severity: 'success', summary: '已更新进货记录', detail: form.code, life: 2000 })
       } else {
+        const isReturn = (payload.qty ?? 0) < 0
         await createPurchaseRecord({
           ...payload,
-          stockStatus: 0,
+          stockStatus: isReturn ? 1 : 0,
           payStatus: 0,
           payAmount: null,
           payDate: null,
           payMethod: null,
         })
-        showToast({ severity: 'success', summary: '已新增进货记录', detail: form.code, life: 2000 })
+        showToast({
+          severity: 'success',
+          summary: isReturn ? '已新增退货记录' : '已新增进货记录',
+          detail: form.code,
+          life: 2000,
+        })
       }
       resetForm()
       await loadRecords()

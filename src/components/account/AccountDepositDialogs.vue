@@ -308,32 +308,30 @@ const depositDateModel = computed<Date | null>({
 </template>
 
 <style scoped>
-/* ── Frappe Books Dialog Base & PrimeVue Overrides ── */
+/* ── Fluent 2 Dialog Base & PrimeVue Overrides ── */
 :global(.f-dialog) {
   overflow: hidden;
-  border: 1px solid #E5E7EB !important;
-  border-radius: 8px !important;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14) !important;
-  background: #FFFFFF !important;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  border-radius: var(--fui-radius-lg, 8px) !important;
+  box-shadow: var(--fui-shadow-dialog) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
 }
 
-/* No backdrop-filter: the dialog is a child of the mask, so a compositing
-   layer here degrades dialog text antialiasing. */
 :global(.p-dialog-mask) {
-  background-color: rgba(17, 24, 39, 0.28) !important;
+  background-color: rgba(0, 0, 0, 0.32) !important;
 }
 
 :global(.f-dialog-header) {
-  padding: 16px 20px 14px !important;
-  border-bottom: 1px solid #E5E7EB !important;
-  background: #FFFFFF !important;
+  padding: 14px 20px 12px !important;
+  border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
   position: relative;
 }
 
 :global(.f-dialog-header .p-dialog-header-actions) {
   position: absolute;
   right: 16px;
-  top: 14px;
+  top: 12px;
 }
 
 :global(.f-dialog .p-dialog-header-actions .p-button),
@@ -343,10 +341,10 @@ const depositDateModel = computed<Date | null>({
   height: 28px !important;
   min-width: 28px !important;
   border: 1px solid transparent !important;
-  border-radius: 6px !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
   outline: none !important;
   background: transparent !important;
-  color: #6B7280 !important;
+  color: var(--fui-text-3, #616161) !important;
   box-shadow: none !important;
   transition: all 0.12s ease !important;
 }
@@ -354,21 +352,20 @@ const depositDateModel = computed<Date | null>({
 :global(.f-dialog .p-dialog-header-actions .p-button:hover),
 :global(.f-dialog .p-dialog-close-button:hover),
 :global(.f-dialog .p-dialog-header-icon:hover) {
-  background: #F3F4F6 !important;
-  color: #111827 !important;
-  border-radius: 6px !important;
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04)) !important;
+  color: var(--fui-text-1, #242424) !important;
 }
 
 :global(.f-dialog-content) {
   padding: 16px 20px !important;
-  background: #FFFFFF !important;
+  background: var(--fui-neutral-bg-3, #F5F5F5) !important;
   overflow-y: auto;
 }
 
 :global(.f-dialog-footer) {
-  padding: 12px 20px 14px !important;
-  border-top: 1px solid #E5E7EB !important;
-  background: #FFFFFF !important;
+  padding: 12px 20px !important;
+  border-top: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
 }
 
 /* ── Header Typography ── */
@@ -380,10 +377,10 @@ const depositDateModel = computed<Date | null>({
 
 .f-dialog-title {
   margin: 0;
-  color: #111827;
-  font-size: 16px;
+  color: var(--fui-text-1, #242424);
+  font-size: 15px;
   font-weight: 600;
-  line-height: 24px;
+  line-height: 22px;
 }
 
 /* ── Form Layout & Cards ── */
@@ -398,23 +395,24 @@ const depositDateModel = computed<Date | null>({
   flex-direction: column;
   gap: 10px;
   padding: 12px 14px;
-  border: 1px solid #E5E7EB;
-  border-radius: 6px;
-  background: #FFFFFF;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: var(--fui-shadow-card);
 }
 
 .f-card-header {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #111827;
+  color: var(--fui-text-1, #242424);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.25;
 }
 
 .f-card-header i {
-  color: #6B7280;
+  color: var(--fui-brand, #0F6CBD);
   font-size: 14px;
 }
 
@@ -448,20 +446,20 @@ const depositDateModel = computed<Date | null>({
   display: flex;
   align-items: center;
   gap: 4px;
-  color: #374151;
+  color: var(--fui-text-2, #424242);
   font-size: 12px;
-  font-weight: 400;
+  font-weight: 600;
   line-height: 16px;
 }
 
 .f-label .req {
-  color: #DC2626;
+  color: var(--fui-status-danger-fg, #BC1010);
   font-size: 12px;
   font-weight: 600;
 }
 
 .f-label .opt {
-  color: #9CA3AF;
+  color: var(--fui-text-3, #616161);
   font-size: 12px;
   font-weight: 400;
 }
@@ -471,50 +469,52 @@ const depositDateModel = computed<Date | null>({
   width: 100%;
   height: 32px;
   padding: 0 9px;
-  border: 1px solid #D1D5DB !important;
-  border-radius: 5px !important;
-  background: #FFFFFF !important;
-  color: #111827;
-  font-size: 13px;
+  border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  color: var(--fui-text-1, #242424) !important;
+  font-size: 13px !important;
   box-shadow: none !important;
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  outline: none !important;
+  transition: border-color 0.12s ease;
 }
 
 :deep(.f-input:hover) {
-  border-color: #9CA3AF !important;
+  border-color: var(--fui-text-3, #616161) !important;
 }
 
 :deep(.f-input:focus) {
-  border-color: #6B7280 !important;
-  box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.15) !important;
-  outline: none;
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 :deep(.f-input::placeholder) {
-  color: #9CA3AF;
-  font-size: 13px;
+  color: var(--fui-text-3, #616161) !important;
+  font-size: 13px !important;
 }
 
 /* ── Select Component ── */
 :deep(.f-select.p-select) {
   width: 100%;
   height: 32px;
-  border: 1px solid #D1D5DB !important;
-  border-radius: 5px !important;
-  background: #FFFFFF !important;
+  border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
   box-shadow: none !important;
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  outline: none !important;
+  transition: border-color 0.12s ease;
 }
 
 :deep(.f-select.p-select:hover) {
-  border-color: #9CA3AF !important;
+  border-color: var(--fui-text-3, #616161) !important;
 }
 
 :deep(.f-select.p-select:focus-within),
 :deep(.f-select.p-select.p-focus) {
-  border-color: #6B7280 !important;
-  box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.15) !important;
-  outline: none;
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 :deep(.f-select .p-select-label) {
@@ -522,17 +522,17 @@ const depositDateModel = computed<Date | null>({
   padding: 0 0 0 9px;
   display: flex;
   align-items: center;
-  color: #111827;
+  color: var(--fui-text-1, #242424);
   font-size: 13px;
 }
 
 :deep(.f-select .p-select-dropdown) {
   width: 26px;
-  color: #6B7280;
+  color: var(--fui-text-3, #616161);
 }
 
 .f-placeholder {
-  color: #9CA3AF;
+  color: var(--fui-text-3, #616161);
   font-size: 13px;
 }
 
@@ -546,31 +546,32 @@ const depositDateModel = computed<Date | null>({
   width: 100%;
   height: 32px;
   padding: 0 9px;
-  border: 1px solid #D1D5DB !important;
-  border-radius: 5px !important;
-  background: #FFFFFF !important;
-  color: #111827;
-  font-size: 13px;
-  font-family: var(--font-mono, monospace);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  color: var(--fui-text-1, #242424) !important;
+  font-size: 13px !important;
+  font-family: var(--fui-font-number) !important;
+  font-weight: 600 !important;
+  font-variant-numeric: tabular-nums !important;
   box-shadow: none !important;
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  outline: none !important;
+  transition: border-color 0.12s ease;
 }
 
 :deep(.f-input-number .p-inputnumber-input:hover) {
-  border-color: #9CA3AF !important;
+  border-color: var(--fui-text-3, #616161) !important;
 }
 
 :deep(.f-input-number .p-inputnumber-input:focus) {
-  border-color: #6B7280 !important;
-  box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.15) !important;
-  outline: none;
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 :deep(.f-input-number .p-inputnumber-input::placeholder) {
-  color: #9CA3AF;
-  font-size: 13px;
+  color: var(--fui-text-3, #616161) !important;
+  font-size: 13px !important;
 }
 
 /* ── Footer Actions & DatePicker ── */
@@ -587,27 +588,27 @@ const depositDateModel = computed<Date | null>({
   align-items: center;
   gap: 5px;
   height: 30px;
-  padding: 0 6px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  background: transparent;
+  padding: 0 8px;
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
   transition: all 0.12s ease;
   cursor: pointer;
 }
 
 .f-footer-date-wrap:hover {
-  background: #F3F4F6;
-  border-color: #E5E7EB;
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
+  border-color: var(--fui-text-3, #616161);
 }
 
 .f-footer-date-wrap:focus-within {
-  background: #FFFFFF;
-  border-color: #6B7280;
-  box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.15);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  border-color: var(--fui-brand, #0F6CBD);
+  box-shadow: none;
 }
 
 .f-footer-date-icon {
-  color: #6B7280;
+  color: var(--fui-text-3, #616161);
   font-size: 14px;
   flex-shrink: 0;
   pointer-events: none;
@@ -628,9 +629,10 @@ const depositDateModel = computed<Date | null>({
   padding: 0 !important;
   border: none !important;
   background: transparent !important;
-  color: #374151 !important;
-  font-size: 13px !important;
-  font-family: var(--font-mono, monospace) !important;
+  color: var(--fui-text-1, #242424) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  font-family: var(--fui-font-number) !important;
   font-variant-numeric: tabular-nums !important;
   cursor: pointer !important;
   box-shadow: none !important;
@@ -638,11 +640,11 @@ const depositDateModel = computed<Date | null>({
 }
 
 :deep(.f-footer-datepicker .p-inputtext:focus) {
-  color: #111827 !important;
+  color: var(--fui-brand, #0F6CBD) !important;
 }
 
 :deep(.f-footer-datepicker .p-inputtext::placeholder) {
-  color: #9CA3AF !important;
+  color: var(--fui-text-3, #616161) !important;
   font-size: 12px !important;
 }
 
@@ -656,9 +658,9 @@ const depositDateModel = computed<Date | null>({
 .f-btn {
   height: 32px;
   padding: 0 14px;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 400;
+  border-radius: var(--fui-radius-md, 4px);
+  font-size: 12px;
+  font-weight: 600;
   line-height: 1;
   display: inline-flex;
   align-items: center;
@@ -672,30 +674,30 @@ const depositDateModel = computed<Date | null>({
 }
 
 .f-btn--secondary {
-  border: 1px solid transparent;
-  background: #F3F4F6;
-  color: #374151;
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  color: var(--fui-text-1, #242424);
 }
 
 .f-btn--secondary:hover:not(:disabled) {
-  background: #E5E7EB;
-  color: #111827;
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
+  border-color: var(--fui-text-3, #616161);
 }
 
 .f-btn--primary {
-  border: 1px solid #0F172A;
-  background: #0F172A;
+  border: 1px solid var(--fui-brand, #0F6CBD);
+  background: var(--fui-brand, #0F6CBD);
   color: #FFFFFF;
 }
 
 .f-btn--primary:hover:not(:disabled) {
-  background: #020617;
-  border-color: #020617;
+  background: var(--fui-brand-hover, #115EA3);
+  border-color: var(--fui-brand-hover, #115EA3);
 }
 
 .f-btn--primary:active:not(:disabled) {
-  background: #000000;
-  border-color: #000000;
+  background: var(--fui-brand-pressed, #0C3B5E);
+  border-color: var(--fui-brand-pressed, #0C3B5E);
 }
 
 .f-btn:disabled {
@@ -720,9 +722,10 @@ const depositDateModel = computed<Date | null>({
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  border: 1px solid #E5E7EB;
-  border-radius: 6px;
-  background: #F9FAFB;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: var(--fui-shadow-card);
 }
 
 .f-reason-row {
@@ -733,12 +736,13 @@ const depositDateModel = computed<Date | null>({
 }
 
 .f-reason-lbl {
-  color: #6B7280;
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
 }
 
 .f-reason-val {
-  color: #111827;
-  font-family: var(--font-mono, monospace);
+  color: var(--fui-text-1, #242424);
+  font-family: var(--fui-font-number);
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -751,7 +755,7 @@ const depositDateModel = computed<Date | null>({
 }
 
 .f-reason-arrow {
-  color: #9CA3AF;
+  color: var(--fui-text-3, #616161);
   font-size: 12px;
 }
 

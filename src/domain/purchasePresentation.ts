@@ -109,13 +109,36 @@ export function formatSignedCurrency(value: number) {
   return numberValue < 0 ? `(¥${formatted})` : `¥${formatted}`
 }
 
+export function formatPurchaseStockStatus(status: StockStatus, qty = 0): string {
+  if (qty < 0) {
+    return status === 1 ? '已入库' : '已退单'
+  }
+  return PURCHASE_STOCK_LABELS[status] ?? '未入库'
+}
+
+export function formatPurchasePayStatus(status: 0 | 1, qty = 0): string {
+  if (qty < 0) {
+    return status === 1 ? '已退款' : '待退款'
+  }
+  return status === 1 ? '已付款' : '未付款'
+}
+
 export function isPurchaseRecordEditable(record: PurchaseRecord) {
+  if (record.qty < 0) {
+    // 退货记录初始默认状态为已入库(1)且待退款(0)
+    return record.stockStatus === 1 && record.payStatus === 0
+  }
   return record.stockStatus === 0 && record.payStatus === 0
 }
 
 export function purchaseRecordLockReason(record: PurchaseRecord) {
   const parts: string[] = []
-  if (record.stockStatus !== 0) parts.push(PURCHASE_STOCK_LABELS[record.stockStatus] ?? '已入库')
-  if (record.payStatus === 1) parts.push('已付款')
+  if (record.qty < 0) {
+    if (record.stockStatus !== 1) parts.push(record.stockStatus === 2 ? '已退单' : '已入库')
+    if (record.payStatus === 1) parts.push('已退款')
+  } else {
+    if (record.stockStatus !== 0) parts.push(PURCHASE_STOCK_LABELS[record.stockStatus] ?? '已入库')
+    if (record.payStatus === 1) parts.push('已付款')
+  }
   return parts.join('、')
 }

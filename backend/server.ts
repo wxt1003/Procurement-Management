@@ -759,7 +759,7 @@ async function routeProtectedRequest(
   }
 
   if (req.method === 'GET' && pathname === '/api/purchases/dashboard-stats') {
-    sendJson(res, 200, { ok: true, data: getDashboardStats(context.db) })
+    sendJson(res, 200, { ok: true, data: getDashboardStats(context.db, readPurchaseFilters(url)) })
     return
   }
 

@@ -4,7 +4,11 @@ import { getPurchaseRecords } from '../../services/purchaseService'
 import { downloadExcel as downloadExcelFile } from '../../utils/excel'
 import { copyTextToClipboard } from '../../utils/clipboard'
 import { errMsg } from '../../utils/errors'
-import { PURCHASE_STOCK_LABELS as SL, formatSignedNumber } from '../../domain/purchasePresentation'
+import {
+  formatSignedNumber,
+  formatPurchaseStockStatus,
+  formatPurchasePayStatus,
+} from '../../domain/purchasePresentation'
 import type { PurchaseFilters, PurchaseRecord } from '../../types'
 
 type Options = {
@@ -60,8 +64,8 @@ export function usePurchaseCopyExport({ showToast, buildRecordFilters, total, pa
         row.supplierName,
         row.price,
         row.subtotal.toFixed(2),
-        SL[row.stockStatus] ?? '',
-        row.payStatus === 1 ? '已付款' : '未付款',
+        formatPurchaseStockStatus(row.stockStatus, row.qty),
+        formatPurchasePayStatus(row.payStatus, row.qty),
         row.payAmount != null ? row.payAmount.toFixed(2) : '',
         row.payDate ?? '',
         row.address,
@@ -70,6 +74,7 @@ export function usePurchaseCopyExport({ showToast, buildRecordFilters, total, pa
       cellClass: (_cell, index) => [6, 7, 10].includes(index) ? 'num' : 'text',
     })
   }
+
   async function exportExcel() {
     if (exporting.value) return
     exporting.value = true

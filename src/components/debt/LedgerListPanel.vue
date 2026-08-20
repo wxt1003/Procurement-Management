@@ -94,52 +94,52 @@ const {
 .pv-muted { color: var(--text-tertiary, #868C98); }
 
 .ledger-list {
-  width: 45%;
+  width: 42%;
   min-width: 0;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   padding: 0;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 12px);
-  background: var(--color-canvas, #f8f6f0);
-  box-shadow: var(--shadow-card);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: var(--fui-shadow-card);
   overflow: hidden;
 }
-.ledger-card-scroll { flex: 1; min-height: 0; overflow: auto; padding: 6px; }
+.ledger-card-scroll { flex: 1; min-height: 0; overflow: auto; padding: 8px; }
 .ledger-card-scroll::-webkit-scrollbar { width: 4px; }
 .ledger-card-scroll::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--color-mute, #d8d3c5); }
-.ledger-card-list { display: flex; flex-direction: column; gap: 6px; }
+.ledger-card-list { display: flex; flex-direction: column; gap: 8px; }
 
 /* Address cards */
 .ledger-card {
   position: relative;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-left-width: 4px;
-  border-radius: var(--radius-lg, 12px);
-  background: #fff;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-left-width: 3px;
+  border-radius: var(--fui-radius-lg, 8px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
   padding: 11px 15px;
   cursor: pointer;
   box-shadow: none;
-  transition: all .2s ease;
+  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
 }
 .ledger-card::before { display: none; }
-.ledger-card.has-debt { border-color: var(--color-mute, #d8d3c5); border-left-color: var(--status-danger-solid, #dc2626); }
-.ledger-card.has-credit { border-color: var(--color-mute, #d8d3c5); border-left-color: var(--color-primary, #ff4f00); }
-.ledger-card.has-neutral { border-color: var(--color-mute, #d8d3c5); border-left-color: var(--color-mute, #d8d3c5); }
+.ledger-card.has-debt { border-color: var(--fui-stroke-2, #E0E0E0); border-left-color: var(--fui-danger-fg, #BC1010); }
+.ledger-card.has-credit { border-color: var(--fui-stroke-2, #E0E0E0); border-left-color: var(--fui-brand, #0F6CBD); }
+.ledger-card.has-neutral { border-color: var(--fui-stroke-2, #E0E0E0); border-left-color: var(--fui-stroke-1, #D1D1D1); }
 .ledger-card:hover {
-  border-top-color: var(--color-primary, #ff4f00);
-  border-right-color: var(--color-primary, #ff4f00);
-  border-bottom-color: var(--color-primary, #ff4f00);
-  background: var(--color-primary-soft, #fff3ec);
-  box-shadow: var(--shadow-card);
+  border-top-color: var(--fui-brand, #0F6CBD);
+  border-right-color: var(--fui-brand, #0F6CBD);
+  border-bottom-color: var(--fui-brand, #0F6CBD);
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, .04));
+  box-shadow: var(--fui-shadow-card);
 }
 .ledger-card.selected {
-  border-top-color: var(--color-primary, #ff4f00);
-  border-right-color: var(--color-primary, #ff4f00);
-  border-bottom-color: var(--color-primary, #ff4f00);
-  background: var(--color-primary-soft, #fff3ec);
-  box-shadow: 0 0 0 2px rgba(255, 79, 0, .14), var(--shadow-card);
+  border-top-color: var(--fui-brand, #0F6CBD);
+  border-right-color: var(--fui-brand, #0F6CBD);
+  border-bottom-color: var(--fui-brand, #0F6CBD);
+  background: var(--fui-brand-subtle, #EBF3FC);
+  box-shadow: inset 0 0 0 1px var(--fui-brand, #0F6CBD), var(--fui-shadow-card);
 }
 .ledger-card.archived { opacity: .55; filter: grayscale(.15); }
 
@@ -154,7 +154,7 @@ const {
   font-size: 15px;
   line-height: 1.42;
   font-weight: 600;
-  color: var(--color-ink, #201515);
+  color: var(--fui-text-1, #242424);
   white-space: normal;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -168,17 +168,17 @@ const {
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3, #616161);
   flex-wrap: wrap;
 }
-.ledger-card-customer i { flex-shrink: 0; font-size: 12px; color: var(--color-body-mid, #525252); }
+.ledger-card-customer i { flex-shrink: 0; font-size: 12px; color: var(--fui-text-3, #616161); }
 .ledger-card-customer span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ledger-card-customer .ledger-type-pill { margin-left: 3px; }
 .ledger-card-customer .ledger-status-pill { flex: 0 0 auto; margin-left: 2px; padding: 2px 6px; font-size: 9.5px; }
 .ledger-card-customer .ledger-customer-pill { flex: 0 0 auto; padding: 2px 6px; font-size: 9.5px; }
 
 .ledger-card-amount { position: absolute; right: 0; bottom: 1px; width: 120px; min-width: 120px; margin-left: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 2px; flex-shrink: 0; text-align: right; }
-.ledger-card-amount-value { width: 100%; font-family: var(--font-mono); font-size: 19px; line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--color-ink, #201515); letter-spacing: -.02em; text-align: right; }
+.ledger-card-amount-value { width: 100%; font-family: var(--fui-font-number, var(--font-mono)); font-size: 19px; line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fui-text-1, #242424); letter-spacing: -.02em; text-align: right; }
 
 .ledger-type-logo {
   display: flex;
@@ -225,9 +225,9 @@ const {
 }
 .ledger-meta-chip i { flex: 0 0 auto; font-size: 12px; color: var(--text-tertiary, #868C98); }
 button.ledger-meta-chip { cursor: pointer; transition: all .15s ease; }
-button.ledger-meta-chip:hover { border-color: transparent; background: transparent; color: var(--color-primary, #ff4f00); }
+button.ledger-meta-chip:hover { border-color: transparent; background: transparent; color: var(--fui-brand, #0F6CBD); }
 button.ledger-meta-chip .ledger-copy-icon { margin-left: 2px; font-size: 12px; opacity: .55; }
-button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--color-primary, #ff4f00); opacity: 1; }
+button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--fui-brand, #0F6CBD); opacity: 1; }
 
 .ledger-status-pill {
   display: inline-flex;
@@ -266,8 +266,8 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--color-primary, #f
   gap: 4px;
   padding: 3px 7px;
   border-radius: var(--radius-sm, 5px);
-  background: var(--color-primary-soft, #fff3ec);
-  color: var(--color-primary, #ff4f00);
+  background: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand, #0F6CBD);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -280,7 +280,7 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--color-primary, #f
 /* Number utilities (scoped) */
 .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; }
 .num-debt { color: var(--status-danger-solid, #dc2626); }
-.num-credit { color: var(--color-primary, #ff4f00); }
+.num-credit { color: var(--fui-brand, #0F6CBD); }
 
 @media (max-width: 1180px) {
   .ledger-list { width: 100%; min-height: 420px; }

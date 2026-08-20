@@ -18,10 +18,11 @@ const {
 </script>
 
 <template>
-<Dialog
+    <Dialog
       v-model:visible="balanceDisplayDialogVisible"
       header="余额栏显示设置"
       modal
+      class="account-balance-dialog"
       :draggable="false"
       :style="{ width: '460px' }"
     >
@@ -48,6 +49,7 @@ const {
       v-model:visible="balanceDialogVisible"
       header="支付方式初始金额"
       modal
+      class="account-balance-dialog"
       :draggable="false"
       :style="{ width: '520px' }"
     >

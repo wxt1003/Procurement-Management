@@ -371,7 +371,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   transition: all .16s ease;
 }
 .cf-input-wrap:hover { border-color: var(--color-body-mid, #525252); background: #fff; }
-.cf-input-wrap:focus-within { border-color: var(--color-primary, #ff4f00); background: #fff; box-shadow: 0 0 0 3px rgba(255, 79, 0, .14); }
+.cf-input-wrap:focus-within { border-color: var(--color-primary, #ff4f00); background: #fff; box-shadow: 0 0 0 3px var(--color-primary-glow, rgba(255, 79, 0, .14)); }
 .cf-input-wrap.is-invalid { border-color: var(--status-danger-solid, #dc2626); }
 .cf-input-wrap > i { width: 38px; flex: 0 0 38px; color: var(--color-body-mid, #525252); text-align: center; font-size: 15px; transition: color .16s ease; }
 .cf-input-wrap:focus-within > i { color: var(--color-primary, #ff4f00); }
@@ -436,7 +436,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   transition: all .18s ease;
 }
 .type-card:hover { border-color: var(--color-primary, #ff4f00); background: var(--color-primary-soft, #fff3ec); }
-.type-card.active { border-color: var(--color-primary, #ff4f00); background: var(--color-primary-soft, #fff3ec); box-shadow: 0 0 0 3px rgba(255, 79, 0, .12); }
+.type-card.active { border-color: var(--color-primary, #ff4f00); background: var(--color-primary-soft, #fff3ec); box-shadow: 0 0 0 3px var(--color-primary-glow, rgba(255, 79, 0, .12)); }
 .type-icon {
   width: 34px; height: 34px; border-radius: var(--radius-md, 8px);
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
@@ -464,7 +464,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   display: flex; align-items: center; gap: 12px; padding: 11px 12px;
   width: 100%; background: transparent; border: none; cursor: pointer; text-align: left;
 }
-.ledger-toggle:hover { background: rgba(255, 79, 0, .04); }
+.ledger-toggle:hover { background: var(--color-primary-glow, rgba(255, 79, 0, .04)); }
 .ledger-toggle-icon {
   width: 34px; height: 34px; border-radius: var(--radius-md, 9px);
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;

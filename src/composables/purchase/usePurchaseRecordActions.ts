@@ -39,7 +39,13 @@ export function usePurchaseRecordActions({ selected, editingRecord, resetForm, l
   }
 
   async function cycleStockStatus(record: PurchaseRecord) {
-    const next = ((record.stockStatus + 1) % 3) as StockStatus
+    let next: StockStatus
+    if (record.qty < 0) {
+      // 退货记录入库状态在「已入库」(1) 与「已退单」(2) 两个状态之间切换
+      next = record.stockStatus === 1 ? 2 : 1
+    } else {
+      next = ((record.stockStatus + 1) % 3) as StockStatus
+    }
     await updatePurchaseRecord(record.id, { stockStatus: next })
     await loadRecords()
   }

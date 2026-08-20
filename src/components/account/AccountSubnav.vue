@@ -41,10 +41,10 @@ function select(value: AccountSubView) {
 .account-subnav-group {
   display: inline-flex;
   align-items: center;
-  background-color: #F3F4F6;
-  padding: 3px;
-  border-radius: 6px;
-  border: 1px solid #E5E7EB;
+  background-color: var(--fui-neutral-bg-4, #F0F0F0);
+  padding: 2px;
+  border-radius: var(--fui-radius-md, 4px);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
   gap: 2px;
 }
 
@@ -53,10 +53,10 @@ function select(value: AccountSubView) {
   padding: 0 12px;
   border: none;
   background: transparent;
-  border-radius: 4px;
+  border-radius: var(--fui-radius-md, 4px);
   font-size: 12px;
-  font-weight: 400;
-  color: #6B7280;
+  font-weight: 500;
+  color: var(--fui-text-3, #616161);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -67,15 +67,20 @@ function select(value: AccountSubView) {
 }
 
 .subnav-btn:hover {
-  color: #111827;
-  background-color: rgba(0, 0, 0, 0.04);
+  color: var(--fui-text-1, #242424);
+  background-color: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
 }
 
 .subnav-btn.active {
-  background-color: #FFFFFF;
-  color: #111827;
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+  color: var(--fui-brand-foreground, #0F6CBD);
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
+}
+
+.subnav-btn:focus-visible {
+  outline: 2px solid var(--fui-brand, #0F6CBD);
+  outline-offset: 1px;
 }
 
 .subnav-btn i {

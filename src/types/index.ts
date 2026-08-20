@@ -236,6 +236,11 @@ export interface DashboardStats {
   unpaidSupplierCount: number
   totalRecords: number
   monthlyRecords: number
+  unrefundedAmount?: number
+  unrefundedCount?: number
+  totalReturnAmount?: number
+  totalReturnCount?: number
+  topSuppliers?: { supplier: string; amount: number }[]
 }
 
 export type CreateSupplierDto = Omit<Supplier, 'id'>

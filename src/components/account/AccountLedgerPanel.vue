@@ -69,6 +69,7 @@ const {
   markEntryCellEditing,
   beginEntryCellEdit,
   finishEntryCellEdit,
+  handleRemarkCellClick,
   handleSubjectCellDblClick,
   handleEntryRowReorder,
   addRow,
@@ -361,7 +362,7 @@ onBeforeUnmount(() => {
             </button>
           </template>
         </Column>
-        <Column header="科目" style="min-width:240px">
+        <Column header="科目" style="min-width:216px">
           <template #body="{ data }">
             <div
               v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && isBillEntryType(data.entryType) && shouldShowEntryCellEditor(data, 'subject')"
@@ -466,7 +467,7 @@ onBeforeUnmount(() => {
             </button>
           </template>
         </Column>
-        <Column style="width:180px">
+        <Column style="width:162px">
           <template #header>
             <span>支付方式</span>
           </template>
@@ -504,7 +505,7 @@ onBeforeUnmount(() => {
             </button>
           </template>
         </Column>
-        <Column style="width:180px">
+        <Column style="width:162px">
           <template #header>
             <span class="col-header-right">金额</span>
           </template>
@@ -543,7 +544,7 @@ onBeforeUnmount(() => {
             </div>
           </template>
         </Column>
-        <Column header="备注" style="min-width:200px">
+        <Column header="备注" style="min-width:260px">
           <template #body="{ data }">
             <InputText
               v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && shouldShowEntryCellEditor(data, 'remark')"
@@ -560,7 +561,7 @@ onBeforeUnmount(() => {
               class="ledger-cell-view ledger-cell-view--remark"
               :class="{ 'ledger-cell-view--selected': isEntryCellSelected(data, 'remark') }"
               :title="data.remark"
-              @click="selectEntryCell(data, 'remark')"
+              @click="handleRemarkCellClick(data, $event)"
               @dblclick="beginEntryCellEdit(data, 'remark', $event)"
             >
               {{ data.remark }}

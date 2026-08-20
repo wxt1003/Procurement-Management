@@ -236,6 +236,7 @@ function syncBoardState() {
   boardState.IN_PROGRESS = filteredTasks.value.filter(task => task.status === 'IN_PROGRESS').sort(sortTask)
   boardState.DONE = filteredTasks.value.filter(task => task.status === 'DONE').sort(sortTask)
 }
+
 function dueLabel(task: TodoTask) {
   if (!task.dueDate) return '未设置'
   if (task.status !== 'DONE' && task.dueDate < todayIso()) return `${task.dueDate} 已逾期`
@@ -302,7 +303,7 @@ onMounted(() => {
         </div>
       </section>
 
-      <Button icon="ti ti-plus" label="新增任务" @click="openCreate()" />
+      <Button icon="ti ti-plus" label="新增任务" class="todo-create-btn" @click="openCreate()" />
     </header>
 
     <section class="todo-toolbar" aria-label="任务筛选">
@@ -334,7 +335,7 @@ onMounted(() => {
               <span>{{ column.title }}</span>
               <b>{{ boardState[column.status].length }}</b>
             </div>
-            <button type="button" class="column-add" @click="openCreate(column.status)">
+            <button type="button" class="column-add" title="添加任务" @click="openCreate(column.status)">
               <i class="ti ti-plus"></i>
             </button>
           </header>
@@ -354,7 +355,7 @@ onMounted(() => {
                   <span class="priority-pill" :class="priorityClass(task.priority)">
                     {{ priorityLabel(task.priority) }}
                   </span>
-                  <button type="button" class="icon-btn" @click="openEdit(task)">
+                  <button type="button" class="icon-btn" title="编辑任务" @click="openEdit(task)">
                     <i class="ti ti-edit"></i>
                   </button>
                 </div>
@@ -377,14 +378,25 @@ onMounted(() => {
       </section>
     </section>
 
-    <Dialog v-model:visible="dialogVisible" modal :draggable="false" :closable="false" :style="{ width: '560px', maxWidth: 'calc(100vw - 32px)' }"
-            class="todo-task-dialog" :pt="{ header: { class: 'todo-dialog-header-wrap' }, content: { class: 'todo-dialog-content' }, footer: { class: 'todo-dialog-footer' } }">
+    <Dialog
+      v-model:visible="dialogVisible"
+      modal
+      :draggable="false"
+      :closable="false"
+      :style="{ width: '540px', maxWidth: 'calc(100vw - 32px)' }"
+      class="todo-task-dialog"
+      :pt="{
+        header: { class: 'todo-dialog-header-wrap' },
+        content: { class: 'todo-dialog-content' },
+        footer: { class: 'todo-dialog-footer' }
+      }"
+    >
       <template #header>
         <div class="todo-dialog-header">
           <div class="todo-dialog-icon" :class="editingTask ? 'edit' : 'create'">
             <i :class="editingTask ? 'ti ti-edit' : 'ti ti-plus'"></i>
           </div>
-          <div>
+          <div class="todo-dialog-title-group">
             <h2>{{ editingTask ? '编辑任务' : '新增任务' }}</h2>
             <p>{{ editingTask ? '调整任务内容、状态和截止日期' : '创建一条新的工作待办并安排跟进状态' }}</p>
           </div>
@@ -392,45 +404,46 @@ onMounted(() => {
       </template>
 
       <div class="task-form">
-        <label class="task-field task-field-title">
-          <span>标题 <b>*</b></span>
-          <InputText v-model="form.title" autofocus class="full" @keyup.enter="saveTask" />
-        </label>
-        <label class="task-field">
-          <span>描述</span>
-          <Textarea v-model="form.description" rows="3" auto-resize class="full" />
-        </label>
-        <div class="form-grid">
-          <label class="task-field">
-            <span>状态</span>
-            <Select v-model="form.status" :options="statusOptions" option-label="label" option-value="value" class="full" />
-          </label>
-          <label class="task-field">
-            <span>优先级</span>
-            <Select v-model="form.priority" :options="priorityOptions.slice(1)" option-label="label" option-value="value" class="full" />
-          </label>
+        <div class="form-item">
+          <label class="form-label" for="task-title">标题 <b class="req">*</b></label>
+          <InputText id="task-title" v-model="form.title" autofocus placeholder="输入任务标题" class="full" @keyup.enter="saveTask" />
+        </div>
+        <div class="form-item">
+          <label class="form-label" for="task-desc">描述</label>
+          <Textarea id="task-desc" v-model="form.description" rows="3" auto-resize placeholder="补充任务详情或跟进说明（可选）" class="full" />
         </div>
         <div class="form-grid">
-          <label class="task-field">
-            <span>负责人</span>
-            <Select v-model="form.assignee" :options="employeeOptions" option-label="label" option-value="value" class="full" placeholder="请选择" show-clear />
-          </label>
-          <label class="task-field">
-            <span>截止日期</span>
+          <div class="form-item">
+            <label class="form-label">状态</label>
+            <Select v-model="form.status" :options="statusOptions" option-label="label" option-value="value" class="full" />
+          </div>
+          <div class="form-item">
+            <label class="form-label">优先级</label>
+            <Select v-model="form.priority" :options="priorityOptions.slice(1)" option-label="label" option-value="value" class="full" />
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-item">
+            <label class="form-label">负责人</label>
+            <Select v-model="form.assignee" :options="employeeOptions" option-label="label" option-value="value" class="full" placeholder="请选择负责人" show-clear />
+          </div>
+          <div class="form-item">
+            <label class="form-label">截止日期</label>
             <DatePicker
               :model-value="isoToDate(form.dueDate)"
               date-format="yy-mm-dd"
               show-icon
+              placeholder="选择截止日期"
               class="full"
               @update:model-value="form.dueDate = dateToIso($event as Date | null) || null"
             />
-          </label>
+          </div>
         </div>
       </div>
       <template #footer>
         <div class="todo-dialog-footer-inner">
-          <Button v-if="editingTask" label="删除" icon="ti ti-trash" severity="danger" outlined class="task-delete-btn" @click="removeTask(editingTask); dialogVisible = false" />
-          <span v-else class="task-footer-hint"><i class="ti ti-info-circle"></i>保存后会显示在对应状态列</span>
+          <Button v-if="editingTask" label="删除任务" icon="ti ti-trash" severity="danger" outlined class="task-delete-btn" @click="removeTask(editingTask); dialogVisible = false" />
+          <span v-else class="task-footer-hint"><i class="ti ti-info-circle"></i>保存后将同步至看板</span>
           <div class="task-footer-actions">
             <Button label="取消" severity="secondary" outlined class="task-cancel-btn" @click="dialogVisible = false" />
             <Button label="保存任务" icon="ti ti-device-floppy" :loading="saving" class="task-save-btn" @click="saveTask" />
@@ -445,267 +458,416 @@ onMounted(() => {
 .todo-page {
   height: 100%;
   overflow: auto;
-  padding: 18px 20px 24px;
-  background: var(--color-canvas, #f8f6f0);
-  color: var(--color-ink, #201515);
+  padding: 16px 20px 24px;
+  background: var(--fui-neutral-bg-3, #F5F5F5);
+  color: var(--fui-text-1, #242424);
+  font-family: var(--fui-font-base);
+  box-sizing: border-box;
 }
+
+/* ── Workspace Header ── */
 .todo-workspace-header {
   display: grid;
   grid-template-columns: minmax(230px, 1fr) auto auto;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
   margin-bottom: 12px;
-  padding: 14px 16px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 10px);
-  background: #fff;
-  box-shadow: var(--shadow-card, 0 1px 3px rgba(32, 21, 21, .06));
+  padding: 12px 16px;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: var(--fui-shadow-card);
 }
+
 .todo-title-block {
   min-width: 0;
 }
+
 .page-eyebrow {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--text-tertiary, #868C98);
+  color: var(--fui-text-3, #616161);
   font-size: 11px;
   font-weight: 500;
 }
+
 .page-eyebrow i {
-  color: var(--color-primary, #ff4f00);
+  color: var(--fui-brand, #0F6CBD);
   font-size: 14px;
 }
+
 .todo-title-block h1 {
-  margin: 0;
-  margin-top: 2px;
-  color: var(--text-primary, #272835);
+  margin: 2px 0 0;
+  color: var(--fui-text-1, #242424);
   font-size: 16px;
   font-weight: 600;
   letter-spacing: 0;
 }
+
 .todo-title-block p {
-  margin: 3px 0 0;
-  color: var(--text-secondary, #525866);
+  margin: 2px 0 0;
+  color: var(--fui-text-3, #616161);
   font-size: 12px;
   font-weight: 400;
 }
-.todo-workspace-header :deep(.p-button) {
-  height: 34px;
-  border-color: var(--color-primary, #ff4f00);
-  background: var(--color-primary, #ff4f00);
-  box-shadow: none;
-  font-size: 13px;
-  font-weight: 500;
+
+:deep(.todo-create-btn.p-button) {
+  height: 32px;
+  padding: 0 14px;
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  background: var(--fui-brand, #0F6CBD) !important;
+  color: #FFFFFF !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  box-shadow: none !important;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 6px;
+  transition: background-color 120ms ease, border-color 120ms ease;
 }
+
+:deep(.todo-create-btn.p-button:hover) {
+  border-color: var(--fui-brand-hover, #115EA3) !important;
+  background: var(--fui-brand-hover, #115EA3) !important;
+}
+
+/* ── KPI Summary Cards ── */
 .todo-summary {
   display: flex;
   align-items: center;
   gap: 0;
   margin: 0;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 6px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
   overflow: hidden;
+  box-shadow: var(--fui-shadow-card);
 }
+
 .summary-item {
   display: flex;
   align-items: center;
-  gap: 7px;
-  min-width: 98px;
-  padding: 7px 10px;
-  border-right: 1px solid var(--color-mute, #d8d3c5);
-  background: #fff;
+  gap: 8px;
+  min-width: 96px;
+  padding: 6px 12px;
+  border-right: 1px solid var(--fui-stroke-2, #E0E0E0);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
 }
+
 .summary-item:last-child {
   border-right: 0;
 }
+
 .summary-item > i {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  background: var(--color-primary-soft, #fff3ec);
-  color: var(--color-primary, #ff4f00);
+  width: 26px;
+  height: 26px;
+  border-radius: var(--fui-radius-md, 4px);
   font-size: 14px;
 }
+
+.summary-active > i {
+  background: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand, #0F6CBD);
+}
+
+.summary-overdue > i {
+  background: var(--fui-status-danger-bg, #FDF3F4);
+  color: var(--fui-status-danger-fg, #BC1010);
+}
+
+.summary-done > i {
+  background: var(--fui-status-success-bg, #DFF6DD);
+  color: var(--fui-status-success-fg, #0E700E);
+}
+
 .summary-item span {
   display: block;
-  color: var(--color-body-mid, #525252);
-  font-size: 12px;
+  color: var(--fui-text-3, #616161);
+  font-size: 11px;
   font-weight: 600;
   line-height: 1.1;
 }
+
 .summary-item strong {
   display: block;
   margin-top: 2px;
-  color: var(--color-ink, #201515);
-  font-family: var(--font-mono);
-  font-size: 18px;
+  color: var(--fui-text-1, #242424);
+  font-family: var(--fui-font-number);
+  font-size: 16px;
+  font-weight: 600;
   line-height: 1;
+  letter-spacing: -0.3px;
   font-variant-numeric: tabular-nums;
 }
-.summary-overdue > i { background: var(--status-warning-bg); color: var(--status-warning-solid); }
-.summary-overdue strong { color: var(--status-warning-solid); }
-.summary-done > i { background: var(--status-success-bg); color: var(--status-success-solid); }
-.summary-done strong { color: var(--status-success-solid); }
+
+.summary-overdue strong {
+  color: var(--fui-status-danger-fg, #BC1010);
+}
+
+.summary-done strong {
+  color: var(--fui-status-success-fg, #0E700E);
+}
+
+/* ── Toolbar & Filter Controls ── */
 .todo-toolbar {
   display: grid;
   grid-template-columns: minmax(240px, 1fr) auto;
   align-items: center;
   gap: 12px;
   margin-bottom: 12px;
-  padding: 9px 10px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 8px);
-  background: #fff;
-  box-shadow: var(--shadow-card, 0 1px 3px rgba(32, 21, 21, .06));
+  padding: 8px 12px;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 6px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: var(--fui-shadow-card);
 }
+
 .toolbar-search :deep(.pm-search-box) {
   display: flex;
   width: 100%;
   max-width: none;
 }
+
 .toolbar-filters {
-  display: grid;
-  grid-template-columns: repeat(4, 138px);
+  display: flex;
+  align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
-.todo-toolbar :deep(.p-inputtext),
-.todo-toolbar :deep(.p-select),
-.todo-toolbar :deep(.p-datepicker) {
-  height: 32px;
-  border-color: var(--color-mute, #d8d3c5);
-}
-.todo-toolbar :deep(.p-inputtext),
-.todo-toolbar :deep(.p-select-label) {
-  font-size: 12px;
-  font-weight: 600;
-}
+
 .filter-select,
 .date-filter {
-  width: 100%;
+  width: 136px;
 }
+
+:deep(.filter-select.p-select),
+:deep(.date-filter.p-datepicker) {
+  height: 32px !important;
+  border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  box-shadow: none !important;
+  outline: none !important;
+  box-sizing: border-box !important;
+  transition: border-color 120ms ease;
+}
+
+:deep(.date-filter.p-datepicker) {
+  display: inline-flex !important;
+  align-items: center !important;
+  overflow: hidden !important;
+}
+
+:deep(.date-filter.p-datepicker .p-inputtext) {
+  height: 100% !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--fui-text-1, #242424) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  padding: 0 8px !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+:deep(.date-filter .p-datepicker-dropdown) {
+  border: none !important;
+  background: transparent !important;
+  color: var(--fui-text-3, #616161) !important;
+}
+
+:deep(.filter-select.p-select:hover),
+:deep(.date-filter.p-datepicker:hover) {
+  border-color: var(--fui-text-3, #616161) !important;
+}
+
+:deep(.filter-select.p-select.p-focus),
+:deep(.filter-select.p-select:focus-within),
+:deep(.date-filter.p-datepicker:focus-within) {
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+:deep(.filter-select .p-select-label) {
+  padding: 0 8px !important;
+  display: flex;
+  align-items: center;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--fui-text-1, #242424) !important;
+}
+
+:deep(.filter-select .p-select-dropdown) {
+  color: var(--fui-text-3, #616161) !important;
+}
+
+/* ── Board Container ── */
 .todo-board-shell {
   min-width: 0;
-  padding: 12px;
+  padding: 14px 16px;
   overflow-x: auto;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 10px);
-  background: #fff;
-  box-shadow: var(--shadow-card, 0 1px 3px rgba(32, 21, 21, .06));
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: var(--fui-shadow-card);
 }
+
 .board-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 2px 11px;
+  padding: 0 2px 12px;
+  border-bottom: 1px solid var(--fui-stroke-subtle, #F0F0F0);
+  margin-bottom: 12px;
 }
+
 .board-heading h2 {
   margin: 0;
-  color: var(--color-ink, #201515);
+  color: var(--fui-text-1, #242424);
   font-size: 14px;
   font-weight: 600;
 }
-.board-heading p,
-.board-heading > span {
-  margin: 3px 0 0;
-  color: var(--color-body-mid, #525252);
+
+.board-heading p {
+  margin: 2px 0 0;
+  color: var(--fui-text-3, #616161);
   font-size: 12px;
   font-weight: 400;
 }
+
 .board-heading > span {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  flex: none;
-  margin: 0;
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+  font-weight: 500;
 }
-.board-heading > span i { color: var(--color-primary, #ff4f00); font-size: 13px; }
+
+.board-heading > span i {
+  color: var(--fui-brand, #0F6CBD);
+  font-size: 13px;
+}
+
 .todo-board {
   display: grid;
   grid-template-columns: repeat(3, minmax(270px, 1fr));
-  gap: 12px;
-  min-width: 834px;
+  gap: 14px;
+  min-width: 840px;
   align-items: stretch;
 }
+
 .todo-board.is-loading {
   opacity: .65;
   pointer-events: none;
 }
+
+/* ── Column ── */
 .todo-column {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 8px);
-  background: var(--color-canvas-soft, #f4efe9);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
+  background: var(--fui-neutral-bg-2, #FAFAFA);
 }
+
 .column-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 9px 10px;
-  border-bottom: 1px solid var(--color-mute, #d8d3c5);
-  background: #fff;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
 }
+
 .column-header > div {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  color: var(--color-ink, #201515);
-  font-size: 12px;
+  gap: 8px;
+  color: var(--fui-text-1, #242424);
+  font-size: 13px;
   font-weight: 600;
 }
+
 .column-header i {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body, #383838);
-  font-size: 14px;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--fui-radius-md, 4px);
+  font-size: 13px;
 }
+
+.is-todo .column-header i {
+  background: var(--fui-neutral-bg-4, #F0F0F0);
+  color: var(--fui-text-2, #424242);
+}
+
+.is-progress .column-header i {
+  background: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand, #0F6CBD);
+}
+
+.is-done .column-header i {
+  background: var(--fui-status-success-bg, #DFF6DD);
+  color: var(--fui-status-success-fg, #0E700E);
+}
+
 .column-header b {
-  min-width: 18px;
+  min-width: 20px;
   height: 18px;
-  padding: 0 5px;
-  border-radius: var(--radius-pill, 9999px);
-  background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-ink, #201515);
+  padding: 0 6px;
+  border-radius: var(--fui-radius-full, 9999px);
+  background: var(--fui-neutral-bg-4, #F0F0F0);
+  color: var(--fui-text-2, #424242);
   line-height: 18px;
   text-align: center;
-  font-size: 12px;
-  font-family: var(--font-mono);
+  font-size: 11px;
+  font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
 }
-.is-todo .column-header i { background: var(--color-canvas-soft, #f4efe9); color: var(--color-body, #383838); }
-.is-progress .column-header i { background: var(--color-primary-soft, #fff3ec); color: var(--color-primary, #ff4f00); }
-.is-done .column-header i { background: var(--status-success-bg); color: var(--status-success-solid); }
-.is-progress .column-header b { background: var(--color-primary-soft, #fff3ec); color: var(--color-primary, #ff4f00); }
-.is-done .column-header b { background: var(--status-success-bg); color: var(--status-success-solid); }
+
+.is-progress .column-header b {
+  background: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand, #0F6CBD);
+}
+
+.is-done .column-header b {
+  background: var(--fui-status-success-bg, #DFF6DD);
+  color: var(--fui-status-success-fg, #0E700E);
+}
+
 .column-add,
 .icon-btn {
   width: 26px;
   height: 26px;
-  border: 0;
-  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-md, 4px);
   background: transparent;
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3, #616161);
   cursor: pointer;
-  transition: all .15s ease;
+  transition: all 120ms ease;
 }
+
 .column-add:hover,
 .icon-btn:hover {
-  background: var(--color-primary-soft, #fff3ec);
-  color: var(--color-primary, #ff4f00);
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
+  color: var(--fui-text-1, #242424);
+  border-color: var(--fui-stroke-2, #E0E0E0);
 }
+
 .task-list {
   flex: 1;
   display: flex;
@@ -716,120 +878,149 @@ onMounted(() => {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 10px;
-  background: var(--color-canvas, #f8f6f0);
+  background: var(--fui-neutral-bg-2, #FAFAFA);
 }
+
 .task-list::-webkit-scrollbar {
-  width: 7px;
+  width: 6px;
 }
+
 .task-list::-webkit-scrollbar-track {
   background: transparent;
-  border-radius: 999px;
 }
+
 .task-list::-webkit-scrollbar-thumb {
-  background: var(--color-mute, #d8d3c5);
+  background: var(--fui-stroke-1, #D1D1D1);
   border-radius: 999px;
-  border: 2px solid var(--color-canvas, #f8f6f0);
 }
+
 .task-list::-webkit-scrollbar-thumb:hover {
-  background: var(--color-body-mid, #525252);
+  background: var(--fui-text-3, #616161);
 }
+
+/* ── Task Card ── */
 .task-card {
   position: relative;
-  padding: 11px 11px 11px 14px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 6px);
-  background: #fff;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 6px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: var(--fui-shadow-card);
   cursor: grab;
-  transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+  transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
 }
+
 .task-card::before {
   content: '';
   position: absolute;
   left: 0;
-  top: 10px;
-  bottom: 10px;
+  top: 8px;
+  bottom: 8px;
   width: 3px;
-  border-radius: 0 4px 4px 0;
-  background: var(--color-mute, #d8d3c5);
+  border-radius: 0 2px 2px 0;
+  background: var(--fui-stroke-1, #D1D1D1);
 }
-.task-card.priority-high::before { background: var(--status-danger-solid, #dc2626); }
-.task-card.priority-medium::before { background: var(--color-primary, #ff4f00); }
-.task-card.priority-low::before { background: var(--status-success-solid, #16a34a); }
+
+.task-card.priority-high::before {
+  background: var(--fui-status-danger-fg, #BC1010);
+}
+
+.task-card.priority-medium::before {
+  background: var(--fui-status-warning-fg, #835B00);
+}
+
+.task-card.priority-low::before {
+  background: var(--fui-status-success-fg, #0E700E);
+}
+
 .task-card:hover {
   transform: translateY(-1px);
-  border-color: var(--color-primary, #ff4f00);
-  box-shadow: var(--shadow-card, 0 1px 3px rgba(32, 21, 21, .06));
+  border-color: var(--fui-stroke-1, #D1D1D1);
+  box-shadow: var(--fui-shadow-flyout);
 }
+
 .task-card.done {
-  background: var(--color-canvas-soft, #f4efe9);
-  opacity: .82;
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+  opacity: .85;
 }
+
 .task-card.overdue {
-  border-color: var(--status-danger-border);
-  background: var(--status-danger-bg);
+  border-color: var(--fui-status-danger-stroke, #F8B6BC);
+  background: var(--fui-status-danger-bg, #FDF3F4);
 }
+
 .task-card-top {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 6px;
 }
+
 .priority-pill {
   display: inline-flex;
   align-items: center;
   height: 20px;
-  padding: 0 7px;
-  border-radius: var(--radius-pill, 9999px);
+  padding: 0 6px;
+  border-radius: var(--fui-radius-full, 9999px);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   border: 1px solid transparent;
+  line-height: 18px;
 }
+
 .priority-high {
-  background: var(--status-danger-bg);
-  color: var(--status-danger-text);
-  border-color: var(--status-danger-border);
+  background: var(--fui-status-danger-bg, #FDF3F4);
+  color: var(--fui-status-danger-fg, #BC1010);
+  border-color: var(--fui-status-danger-stroke, #F8B6BC);
 }
+
 .priority-medium {
-  background: var(--color-primary-soft, #fff3ec);
-  color: var(--color-primary, #ff4f00);
-  border-color: var(--color-primary-soft);
+  background: var(--fui-status-warning-bg, #FFF4CE);
+  color: var(--fui-status-warning-fg, #835B00);
+  border-color: var(--fui-status-warning-stroke, #FFE17B);
 }
+
 .priority-low {
-  background: var(--status-success-bg);
-  color: var(--status-success-text);
-  border-color: var(--status-success-border);
+  background: var(--fui-status-success-bg, #DFF6DD);
+  color: var(--fui-status-success-fg, #0E700E);
+  border-color: var(--fui-status-success-stroke, #B1E5AF);
 }
+
 .task-card h3 {
   margin: 0;
-  color: var(--text-primary, #272835);
+  color: var(--fui-text-1, #242424);
   font-size: 13px;
-  line-height: 1.35;
+  line-height: 1.4;
   font-weight: 600;
 }
+
 .task-card.done h3 {
-  color: var(--text-secondary, #525866);
+  color: var(--fui-text-3, #616161);
   text-decoration: line-through;
 }
+
 .task-card p {
   display: -webkit-box;
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   overflow: hidden;
-  color: var(--text-secondary, #525866);
+  color: var(--fui-text-2, #424242);
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.45;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+
 .task-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-top: 10px;
-  color: var(--text-secondary, #525866);
-  font-size: 12px;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--fui-text-3, #616161);
+  font-size: 11px;
 }
+
 .task-meta span {
   display: inline-flex;
   align-items: center;
@@ -840,192 +1031,324 @@ onMounted(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
 .task-meta .danger {
-  color: var(--status-danger-solid, #dc2626);
+  color: var(--fui-status-danger-fg, #BC1010);
   font-weight: 600;
 }
+
 .empty-column {
-  min-height: 64px;
-  border: 1px dashed var(--color-mute, #d8d3c5);
-  border-radius: 6px;
-  background: rgba(255,255,255,.72);
-  color: var(--color-body-mid, #525252);
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  transition: all .15s ease;
-}
-.empty-column:hover {
-  border-color: var(--color-primary, #ff4f00);
-  background: var(--color-primary-soft, #fff3ec);
-  color: var(--color-primary, #ff4f00);
-}
-.task-ghost {
-  opacity: .45;
-}
-.task-drag {
-  cursor: grabbing;
-}
-:deep(.todo-task-dialog) {
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: 0 22px 55px rgba(32, 21, 21, .22);
-}
-:deep(.todo-dialog-header-wrap) {
-  padding: 0 !important;
-  border-bottom: 0;
-  background: transparent;
-}
-:deep(.todo-dialog-content) {
-  padding: 18px 22px 4px !important;
-  background: var(--color-canvas, #f8f6f0);
-}
-:deep(.todo-dialog-footer) {
-  padding: 14px 22px 20px !important;
-  border-top: 0;
-  background: var(--color-canvas, #f8f6f0);
-}
-.todo-dialog-header {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  width: 100%;
-  padding: 20px 22px 18px;
-  background: var(--color-canvas-soft, #f4efe9);
-  border-bottom: 1px solid var(--color-mute, #d8d3c5);
-}
-.todo-dialog-icon {
-  width: 42px;
-  height: 42px;
+  min-height: 60px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
-  color: #fff;
-  box-shadow: 0 10px 20px rgba(255, 79, 0, .18);
-}
-.todo-dialog-icon.create {
-  background: linear-gradient(135deg, #ff7536, #ff4f00);
-}
-.todo-dialog-icon.edit {
-  background: linear-gradient(135deg, #ff8952, #ff4f00);
-}
-.todo-dialog-icon i {
-  font-size: 20px;
-}
-.todo-dialog-header h2 {
-  margin: 0;
-  color: var(--color-ink, #201515);
-  font-size: 18px;
-  font-weight: 600;
-}
-.todo-dialog-header p {
-  margin: 4px 0 0;
-  color: var(--color-body-mid, #525252);
+  gap: 6px;
+  border: 1px dashed var(--fui-stroke-1, #D1D1D1);
+  border-radius: var(--fui-radius-md, 6px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  color: var(--fui-text-3, #616161);
+  cursor: pointer;
   font-size: 12px;
   font-weight: 600;
+  transition: all 120ms ease;
 }
-.task-form {
+
+.empty-column:hover {
+  border-color: var(--fui-brand, #0F6CBD);
+  background: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand, #0F6CBD);
+}
+
+.task-ghost {
+  opacity: .45;
+}
+
+.task-drag {
+  cursor: grabbing;
+}
+
+/* ── Fluent 2 Task Dialog (Global Overrides for Teleported Dialog) ── */
+:global(.todo-task-dialog.p-dialog) {
+  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  border-radius: var(--fui-radius-lg, 8px) !important;
+  overflow: hidden !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  box-shadow: var(--fui-shadow-dialog) !important;
+  font-family: var(--fui-font-base) !important;
+}
+
+:global(.todo-task-dialog .p-dialog-header),
+:global(.todo-dialog-header-wrap) {
+  padding: 0 !important;
+  border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+}
+
+:global(.todo-task-dialog .p-dialog-content),
+:global(.todo-dialog-content) {
+  padding: 16px 20px !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+}
+
+:global(.todo-task-dialog .p-dialog-footer),
+:global(.todo-dialog-footer) {
+  padding: 12px 20px !important;
+  border-top: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
+}
+
+:global(.todo-dialog-header) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 20px;
+}
+
+:global(.todo-dialog-icon) {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  background: var(--fui-brand-subtle, #EBF3FC) !important;
+  color: var(--fui-brand, #0F6CBD) !important;
+  font-size: 18px;
+}
+
+:global(.todo-dialog-title-group h2) {
+  margin: 0;
+  color: var(--fui-text-1, #242424);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+:global(.todo-dialog-title-group p) {
+  margin: 2px 0 0;
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+:global(.todo-task-dialog .task-form) {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
-.task-field {
+
+:global(.todo-task-dialog .form-item) {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 11px 12px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 8px);
-  background: #fff;
-  box-shadow: 0 1px 0 rgba(32, 21, 21, .03);
 }
-.task-field-title {
-  border-color: var(--color-primary, #ff4f00);
-  background: #fff;
-}
-.task-field > span {
-  color: var(--text-secondary, #525866);
+
+:global(.todo-task-dialog .form-label) {
   font-size: 12px;
-  line-height: 18px;
-  font-weight: 500;
+  font-weight: 600;
+  color: var(--fui-text-2, #424242);
 }
-.task-field > span b {
-  color: var(--status-danger-solid, #dc2626);
-  font-weight: 500;
+
+:global(.todo-task-dialog .form-label .req) {
+  color: var(--fui-status-danger-fg, #BC1010);
 }
-.task-field :deep(.p-inputtext),
-.task-field :deep(.p-select),
-.task-field :deep(.p-datepicker) {
-  width: 100%;
-}
-.task-field-title :deep(.p-inputtext) {
-  height: 38px;
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: 500;
-}
-.form-grid {
+
+:global(.todo-task-dialog .form-grid) {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
-.todo-dialog-footer-inner {
+
+/* ── Fluent 2 Form Controls within Dialog: Standard Inputs ── */
+:global(.todo-task-dialog .task-form > .form-item > .p-inputtext),
+:global(.todo-task-dialog .p-select),
+:global(.todo-task-dialog .p-textarea),
+:global(.todo-task-dialog .p-datepicker) {
+  border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  color: var(--fui-text-1, #242424) !important;
+  font-size: 13px !important;
+  box-shadow: none !important;
+  outline: none !important;
+  box-sizing: border-box !important;
+  transition: border-color 120ms ease;
+}
+
+:global(.todo-task-dialog .task-form > .form-item > .p-inputtext),
+:global(.todo-task-dialog .p-select),
+:global(.todo-task-dialog .p-datepicker) {
+  height: 32px !important;
+}
+
+:global(.todo-task-dialog .p-textarea) {
+  padding: 8px 10px !important;
+  line-height: 1.45 !important;
+}
+
+:global(.todo-task-dialog .p-select .p-select-label) {
+  height: 100% !important;
+  padding: 0 8px !important;
+  display: flex;
+  align-items: center;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: var(--fui-text-1, #242424) !important;
+}
+
+:global(.todo-task-dialog .p-select .p-select-dropdown) {
+  color: var(--fui-text-3, #616161) !important;
+}
+
+/* ── DatePicker in Dialog (Composed with inner input & dropdown button) ── */
+:global(.todo-task-dialog .p-datepicker) {
+  display: flex !important;
+  align-items: center !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+}
+
+:global(.todo-task-dialog .p-datepicker .p-inputtext) {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding: 0 8px !important;
+  font-size: 13px !important;
+  color: var(--fui-text-1, #242424) !important;
+  box-shadow: none !important;
+  outline: none !important;
+  box-sizing: border-box !important;
+}
+
+:global(.todo-task-dialog .p-datepicker .p-datepicker-dropdown) {
+  width: 32px !important;
+  height: 100% !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--fui-text-3, #616161) !important;
+  border-radius: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+/* Hover States */
+:global(.todo-task-dialog .task-form > .form-item > .p-inputtext:hover),
+:global(.todo-task-dialog .p-select:hover),
+:global(.todo-task-dialog .p-datepicker:hover),
+:global(.todo-task-dialog .p-textarea:hover) {
+  border-color: var(--fui-text-3, #616161) !important;
+}
+
+/* Focus States (Crisp 1px Fluent 2 Brand Border) */
+:global(.todo-task-dialog .task-form > .form-item > .p-inputtext:focus),
+:global(.todo-task-dialog .p-select.p-focus),
+:global(.todo-task-dialog .p-select:focus-within),
+:global(.todo-task-dialog .p-datepicker:focus-within),
+:global(.todo-task-dialog .p-textarea:focus) {
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+/* Footer Actions */
+:global(.todo-dialog-footer-inner) {
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
-.task-footer-actions {
+
+:global(.task-footer-actions) {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.task-footer-hint {
+
+:global(.task-footer-hint) {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  color: var(--color-body-mid, #525252);
+  gap: 5px;
+  color: var(--fui-text-3, #616161);
   font-size: 12px;
-  font-weight: 600;
-}
-.task-footer-hint i {
-  color: var(--color-primary, #ff4f00);
-}
-:deep(.todo-dialog-footer .p-button) {
-  min-width: 98px;
-  height: 38px;
-  border-radius: 7px;
-  font-size: 13px;
   font-weight: 500;
 }
-:deep(.todo-dialog-footer .task-cancel-btn:not(:disabled)) {
-  border-color: var(--color-mute, #d8d3c5);
-  background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body, #383838);
+
+:global(.task-footer-hint i) {
+  color: var(--fui-brand, #0F6CBD);
 }
-:deep(.todo-dialog-footer .task-cancel-btn:not(:disabled):hover) {
-  border-color: var(--color-body-mid, #525252);
-  background: #eae5d9;
-  color: var(--color-ink, #201515);
+
+:global(.todo-task-dialog .task-delete-btn.p-button) {
+  height: 32px !important;
+  border: 1px solid var(--fui-status-danger-fg, #BC1010) !important;
+  color: var(--fui-status-danger-fg, #BC1010) !important;
+  background: transparent !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  padding: 0 12px !important;
+  box-shadow: none !important;
 }
-:deep(.todo-dialog-footer .task-save-btn:not(:disabled)) {
-  border-color: var(--color-primary, #ff4f00);
-  background: var(--color-primary, #ff4f00);
-  color: #fff;
-  box-shadow: 0 4px 14px rgba(255, 79, 0, .25);
+
+:global(.todo-task-dialog .task-delete-btn.p-button:hover) {
+  background: var(--fui-status-danger-bg, #FDF3F4) !important;
 }
-:deep(.todo-dialog-footer .task-save-btn:not(:disabled):hover) {
-  border-color: var(--color-primary-hover, #e04500);
-  background: var(--color-primary-hover, #e04500);
+
+:global(.todo-task-dialog .task-cancel-btn.p-button) {
+  height: 32px !important;
+  border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  color: var(--fui-text-1, #242424) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  padding: 0 14px !important;
+  box-shadow: none !important;
 }
-:deep(.todo-dialog-footer .task-delete-btn:not(:disabled)) {
-  background: #fff;
+
+:global(.todo-task-dialog .task-cancel-btn.p-button:hover) {
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04)) !important;
+  border-color: var(--fui-text-3, #616161) !important;
 }
-.full {
+
+:global(.todo-task-dialog .task-save-btn.p-button) {
+  height: 32px !important;
+  border: 1px solid var(--fui-brand, #0F6CBD) !important;
+  background: var(--fui-brand, #0F6CBD) !important;
+  color: #FFFFFF !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  padding: 0 16px !important;
+  box-shadow: none !important;
+}
+
+:global(.todo-task-dialog .task-save-btn.p-button:hover) {
+  border-color: var(--fui-brand-hover, #115EA3) !important;
+  background: var(--fui-brand-hover, #115EA3) !important;
+}
+
+:global(.full) {
   width: 100%;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .todo-page *,
+  :global(.todo-task-dialog *) {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+
 @media (max-width: 1180px) {
   .todo-workspace-header {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1044,6 +1367,7 @@ onMounted(() => {
     grid-template-columns: repeat(2, 138px);
   }
 }
+
 @media (max-width: 760px) {
   .todo-page {
     padding: 14px 12px 18px;
@@ -1051,12 +1375,12 @@ onMounted(() => {
   .todo-workspace-header {
     grid-template-columns: 1fr;
     gap: 12px;
-    padding: 13px;
+    padding: 12px;
   }
   .todo-summary {
     grid-column: auto;
   }
-  .todo-workspace-header :deep(.p-button) {
+  :deep(.todo-create-btn.p-button) {
     justify-self: start;
   }
   .todo-toolbar {
@@ -1064,12 +1388,17 @@ onMounted(() => {
     gap: 9px;
   }
   .toolbar-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .filter-select,
+  .date-filter {
+    flex: 1 1 calc(50% - 4px);
   }
   .board-heading > span {
     display: none;
   }
 }
+
 @media (max-width: 640px) {
   .todo-board {
     grid-template-columns: 1fr;
@@ -1079,17 +1408,17 @@ onMounted(() => {
     min-height: 320px;
     max-height: none;
   }
-  .form-grid {
+  :global(.todo-task-dialog .form-grid) {
     grid-template-columns: 1fr;
   }
-  .todo-dialog-footer-inner {
+  :global(.todo-dialog-footer-inner) {
     align-items: flex-start;
     flex-direction: column;
   }
-  .task-footer-actions {
+  :global(.task-footer-actions) {
     width: 100%;
   }
-  .task-footer-actions :deep(.p-button) {
+  :global(.task-footer-actions .p-button) {
     flex: 1;
   }
 }

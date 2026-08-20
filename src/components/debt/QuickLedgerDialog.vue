@@ -210,7 +210,7 @@ function submit() {
 .lbl small { padding: 2px 6px; border-radius: var(--radius-pill, 9999px); font-size: 11px; font-style: normal; font-weight: 500; line-height: 1.25; background: var(--color-canvas-soft, #f4efe9); color: var(--text-secondary, #525866); }
 .ql-input-wrap { display: flex; align-items: center; min-width: 0; min-height: 42px; overflow: hidden; border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-md, 9px); background: #fff; transition: all .16s ease; }
 .ql-input-wrap:hover { border-color: var(--color-body-mid, #525252); background: #fff; }
-.ql-input-wrap:focus-within { border-color: var(--color-primary, #ff4f00); background: #fff; box-shadow: 0 0 0 3px rgba(255, 79, 0, .14); }
+.ql-input-wrap:focus-within { border-color: var(--color-primary, #ff4f00); background: #fff; box-shadow: 0 0 0 3px var(--color-primary-glow, rgba(255, 79, 0, .14)); }
 .ql-input-wrap.is-invalid { border-color: var(--status-danger-solid, #dc2626); }
 .ql-input-wrap>i { width: 38px; flex: 0 0 38px; color: var(--color-body-mid, #525252); text-align: center; font-size: 15px; transition: color .16s ease; }
 .ql-input-wrap:focus-within>i { color: var(--color-primary, #ff4f00); }

@@ -22,9 +22,8 @@ const {
 </script>
 
 <template>
-  <div class="account-page">
-    <section class="summary-bar">
-      <!-- Metric Cards -->
+  <main class="account-page" aria-label="账户管理工作台">
+    <section class="summary-bar" aria-label="今日账户概览">
       <AccountSummaryMetrics
         :income-total="incomeTotal"
         :expense-total="expenseTotal"
@@ -38,7 +37,6 @@ const {
         :incomplete-count="incompleteRowCount"
         :rows="validRows"
       />
-
     </section>
 
     <AccountLedgerPanel />
@@ -51,7 +49,7 @@ const {
 
     <AccountBalanceDialogs />
 
-  </div>
+  </main>
 </template>
 
 <style src="../styles/account-workspace.css"></style>

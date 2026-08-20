@@ -58,14 +58,14 @@ onBeforeUnmount(() => {
   position: absolute;
   z-index: 1;
   left: 10px;
-  color: #9CA3AF;
+  color: var(--fui-text-3, #9CA3AF);
   font-size: 14px;
   pointer-events: none;
   transition: color 0.12s ease;
 }
 
 .pm-search-box:focus-within i {
-  color: #4B5563;
+  color: var(--fui-text-2, #4B5563);
 }
 
 .pm-search-box :deep(.p-inputtext) {
@@ -73,27 +73,28 @@ onBeforeUnmount(() => {
   height: 32px;
   padding-left: 32px;
   padding-right: 10px;
-  border: 1px solid #D1D5DB !important;
-  border-radius: 6px !important;
-  background: #FFFFFF !important;
-  color: #111827;
+  border: 1px solid var(--fui-stroke-1, #D1D5DB) !important;
+  border-radius: var(--fui-radius-md, 6px) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  color: var(--fui-text-1, #111827);
   font-size: 12px;
+  font-weight: 600;
   box-shadow: none !important;
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  transition: border-color 0.12s ease;
 }
 
 .pm-search-box :deep(.p-inputtext:hover) {
-  border-color: #9CA3AF !important;
+  border-color: var(--fui-text-3, #9CA3AF) !important;
 }
 
 .pm-search-box :deep(.p-inputtext:focus) {
-  border-color: #6B7280 !important;
-  box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.15) !important;
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  box-shadow: none !important;
   outline: none !important;
 }
 
 .pm-search-box :deep(.p-inputtext::placeholder) {
-  color: #9CA3AF;
+  color: var(--fui-text-3, #9CA3AF);
   font-size: 12px;
 }
 </style>

@@ -87,9 +87,9 @@ const balanceTrend = computed(() => {
 const balanceDisplay = computed(() => {
   const val = Number(props.balance ?? 0)
   if (val < 0) {
-    return `(¥ ${formatMoney(Math.abs(val))})`
+    return `(¥${formatMoney(Math.abs(val))})`
   }
-  return `¥ ${formatMoney(val)}`
+  return `¥${formatMoney(val)}`
 })
 
 const balanceProgress = computed(() => {
@@ -102,11 +102,11 @@ const balanceProgress = computed(() => {
 
 // ── Card 4: 当日不同类型产生的金额合计排行 ──
 const TYPE_COLORS: Record<string, string> = {
-  '销售单': '#10B981',
-  '定金': '#F59E0B',
-  '费用': '#EF4444',
-  '欠款入账': '#3B82F6',
-  '其他': '#8B5CF6',
+  '销售单': '#107C10',
+  '定金': '#C19C00',
+  '费用': '#C50F1F',
+  '欠款入账': '#0F6CBD',
+  '其他': '#8764B8',
 }
 
 const typeRanking = computed(() => {
@@ -129,7 +129,7 @@ const typeRanking = computed(() => {
     ...item,
     percent: Math.max(15, Math.round((item.amount / maxAmount) * 100)),
     icon: entryTypeIcon(item.type),
-    color: TYPE_COLORS[item.type] || '#6B7280',
+    color: TYPE_COLORS[item.type] || '#616161',
   }))
 })
 </script>
@@ -145,7 +145,7 @@ const typeRanking = computed(() => {
         </span>
       </div>
       <div class="kpi-val-row">
-        <strong class="kpi-value text-success">¥ {{ formatMoney(props.incomeTotal) }}</strong>
+        <strong class="kpi-value text-success">¥{{ formatMoney(props.incomeTotal) }}</strong>
         <span class="fb-kpi-trend" :class="incomeTrend.type">
           <i v-if="incomeTrend.icon" :class="incomeTrend.icon"></i>
           {{ incomeTrend.text }}
@@ -154,7 +154,7 @@ const typeRanking = computed(() => {
       <div class="fb-kpi-progress">
         <div
           class="fb-kpi-progress-bar"
-          :style="{ width: `${incomeProgress}%`, backgroundColor: 'var(--green-500, #10B981)' }"
+          :style="{ width: `${incomeProgress}%`, backgroundColor: 'var(--fui-status-success-fg, #0E700E)' }"
         ></div>
       </div>
       <div class="kpi-footer">
@@ -172,7 +172,7 @@ const typeRanking = computed(() => {
         </span>
       </div>
       <div class="kpi-val-row">
-        <strong class="kpi-value text-danger">¥ {{ formatMoney(props.expenseTotal) }}</strong>
+        <strong class="kpi-value text-danger">¥{{ formatMoney(props.expenseTotal) }}</strong>
         <span class="fb-kpi-trend" :class="expenseTrend.type">
           <i v-if="expenseTrend.icon" :class="expenseTrend.icon"></i>
           {{ expenseTrend.text }}
@@ -181,7 +181,7 @@ const typeRanking = computed(() => {
       <div class="fb-kpi-progress">
         <div
           class="fb-kpi-progress-bar"
-          :style="{ width: `${expenseProgress}%`, backgroundColor: 'var(--red-500, #EF4444)' }"
+          :style="{ width: `${expenseProgress}%`, backgroundColor: 'var(--fui-status-danger-fg, #BC1010)' }"
         ></div>
       </div>
       <div class="kpi-footer">
@@ -213,7 +213,7 @@ const typeRanking = computed(() => {
       <div class="fb-kpi-progress">
         <div
           class="fb-kpi-progress-bar"
-          :style="{ width: `${balanceProgress}%`, backgroundColor: props.balance >= 0 ? '#10B981' : '#EF4444' }"
+          :style="{ width: `${balanceProgress}%`, backgroundColor: props.balance >= 0 ? 'var(--fui-brand, #0F6CBD)' : 'var(--fui-status-danger-fg, #BC1010)' }"
         ></div>
       </div>
       <div class="kpi-footer">
@@ -263,34 +263,34 @@ const typeRanking = computed(() => {
   width: 100%;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
   align-items: stretch;
 }
 
 .fb-account-kpi-card {
-  background-color: #FFFFFF;
-  border: 1px solid #E5E7EB;
-  border-radius: 6px;
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  height: 128px;
-  min-height: 128px;
+  box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
+  height: 124px;
+  min-height: 124px;
   box-sizing: border-box;
-  transition: transform 120ms ease, box-shadow 120ms ease;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
 .fb-account-kpi-card:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  border-color: var(--fui-stroke-1, #D1D1D1);
+  box-shadow: var(--fui-shadow-flyout, 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14));
 }
 
 .fb-account-kpi-card.is-chart {
   padding: 10px 14px;
-  height: 128px;
-  min-height: 128px;
+  height: 124px;
+  min-height: 124px;
   box-sizing: border-box;
 }
 
@@ -302,56 +302,57 @@ const typeRanking = computed(() => {
 
 .kpi-label {
   font-size: 12px;
-  color: #6B7280;
-  font-weight: 400;
+  color: var(--fui-text-3, #616161);
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .kpi-icon-wrap {
   width: 22px;
   height: 22px;
-  border-radius: 4px;
+  border-radius: var(--fui-radius-md, 4px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 13px;
 }
 .kpi-icon-wrap.tone-success {
-  background: #ECFDF5;
-  color: #059669;
+  background: var(--fui-status-success-bg, #DFF6DD);
+  color: var(--fui-status-success-fg, #0E700E);
 }
 .kpi-icon-wrap.tone-danger {
-  background: #FEF2F2;
-  color: #DC2626;
+  background: var(--fui-status-danger-bg, #FDF3F4);
+  color: var(--fui-status-danger-fg, #BC1010);
 }
 .kpi-icon-wrap.tone-neutral {
-  background: #F3F4F6;
-  color: #4B5563;
+  background: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand-foreground, #0F6CBD);
 }
 
 .kpi-val-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
+  margin: 2px 0;
 }
 
 .kpi-value {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--fui-font-number);
   font-size: 20px;
   font-weight: 600;
   line-height: 1.2;
-  letter-spacing: 0;
+  letter-spacing: -0.3px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.text-success { color: #059669; }
-.text-danger { color: #DC2626; }
-.text-primary { color: #111827; }
-.text-warning { color: #D97706; }
+.text-success { color: var(--fui-status-success-fg, #0E700E); }
+.text-danger { color: var(--fui-status-danger-fg, #BC1010); }
+.text-primary { color: var(--fui-text-1, #242424); }
+.text-warning { color: var(--fui-status-warning-fg, #835B00); }
 
 .fb-kpi-trend {
   display: inline-flex;
@@ -360,31 +361,32 @@ const typeRanking = computed(() => {
   font-size: 12px;
   font-weight: 600;
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--fui-radius-full, 9999px);
   line-height: 14px;
   white-space: nowrap;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--fui-font-number);
+  letter-spacing: -0.3px;
 }
 .fb-kpi-trend.up {
-  background-color: #EEF9F3;
-  color: #15803D;
+  background-color: var(--fui-status-success-bg, #DFF6DD);
+  color: var(--fui-status-success-fg, #0E700E);
 }
 .fb-kpi-trend.down {
-  background-color: #FFF6EE;
-  color: #B45309;
+  background-color: var(--fui-status-warning-bg, #FFF4CE);
+  color: var(--fui-status-warning-fg, #835B00);
 }
 .fb-kpi-trend.danger {
-  background-color: #FEF2F2;
-  color: #DC2626;
+  background-color: var(--fui-status-danger-bg, #FDF3F4);
+  color: var(--fui-status-danger-fg, #BC1010);
 }
 .fb-kpi-trend.neutral {
-  background-color: #F3F4F6;
-  color: #6B7280;
+  background-color: var(--fui-neutral-bg-4, #F0F0F0);
+  color: var(--fui-text-3, #616161);
 }
 
 .fb-kpi-progress {
   height: 3px;
-  background-color: #F3F4F6;
+  background-color: var(--fui-neutral-bg-5, #EBEBEB);
   border-radius: 2px;
   overflow: hidden;
   width: 100%;
@@ -401,7 +403,7 @@ const typeRanking = computed(() => {
   align-items: center;
   justify-content: space-between;
   font-size: 12px;
-  color: #9CA3AF;
+  color: var(--fui-text-3, #616161);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -409,15 +411,17 @@ const typeRanking = computed(() => {
 }
 
 .kpi-prev-text {
-  color: #6B7280;
-  font-family: var(--font-mono, monospace);
+  color: var(--fui-text-3, #616161);
+  font-family: var(--fui-font-number);
   font-size: 12px;
+  letter-spacing: -0.2px;
 }
 
 .kpi-highlight {
   font-weight: 600;
-  color: #374151;
-  font-family: var(--font-mono, monospace);
+  color: var(--fui-text-2, #424242);
+  font-family: var(--fui-font-number);
+  letter-spacing: -0.2px;
 }
 
 /* ── Mini Type Ranking Chart in Card 4 ── */
@@ -448,8 +452,8 @@ const typeRanking = computed(() => {
   width: 13px;
   height: 13px;
   border-radius: 50%;
-  background: #F3F4F6;
-  color: #6B7280;
+  background: var(--fui-neutral-bg-4, #F0F0F0);
+  color: var(--fui-text-3, #616161);
   font-size: 8.5px;
   font-weight: 600;
   display: flex;
@@ -460,12 +464,12 @@ const typeRanking = computed(() => {
 }
 
 .fb-rank-row:first-child .fb-rank-badge {
-  background: #0F172A;
+  background: var(--fui-brand, #0F6CBD);
   color: #FFFFFF;
 }
 
 .fb-rank-name {
-  color: #111827;
+  color: var(--fui-text-1, #242424);
   font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
@@ -478,26 +482,27 @@ const typeRanking = computed(() => {
 
 .fb-rank-type-icon {
   font-size: 12px;
-  color: #6B7280;
+  color: var(--fui-text-3, #616161);
   flex-shrink: 0;
 }
 
 .fb-rank-count {
-  color: #9CA3AF;
+  color: var(--fui-text-3, #616161);
   font-size: 9.5px;
 }
 
 .fb-rank-val {
   font-weight: 600;
-  color: #111827;
+  color: var(--fui-text-1, #242424);
   font-size: 12px;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.2px;
 }
 
 .fb-rank-track {
   height: 3px;
-  background-color: #F3F4F6;
+  background-color: var(--fui-neutral-bg-5, #EBEBEB);
   border-radius: 2px;
   overflow: hidden;
   width: 100%;
@@ -515,14 +520,14 @@ const typeRanking = computed(() => {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  color: #9CA3AF;
+  color: var(--fui-text-3, #616161);
   font-size: 12px;
   padding: 10px 0;
 }
 
 .fb-rank-empty i {
   font-size: 18px;
-  color: #D1D5DB;
+  color: var(--fui-stroke-1, #D1D1D1);
 }
 
 @media (max-width: 1024px) {

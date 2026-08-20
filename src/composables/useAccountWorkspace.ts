@@ -1787,6 +1787,14 @@ function openSelectInRow(row: HTMLTableRowElement | null, field: 'entryType' | '
   control?.click()
 }
 
+function handleRemarkCellClick(row: EntryRow, event: MouseEvent) {
+  if (!hasEntryCellData(row, 'remark')) {
+    beginEntryCellEdit(row, 'remark', event)
+  } else {
+    selectEntryCell(row, 'remark')
+  }
+}
+
 function handleSubjectCellDblClick(row: EntryRow, event: MouseEvent) {
   if (row.entryType === '欠款入账') {
     selectEntryCell(row, 'subject')
@@ -2415,6 +2423,7 @@ watch(accountSubView, (view) => {
     markEntryCellEditing,
     beginEntryCellEdit,
     finishEntryCellEdit,
+    handleRemarkCellClick,
     handleSubjectCellDblClick,
     handleEntryRowReorder,
     addRow,

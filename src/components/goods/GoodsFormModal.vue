@@ -406,7 +406,7 @@ function onUpdateVisible(v: boolean) {
       <section class="entity-section">
         <header class="entity-section-hd">
           <span class="entity-section-title">单位与商务信息</span>
-          <span v-if="form.unit" class="entity-section-aside" style="color: #111827">
+          <span v-if="form.unit" class="entity-section-aside" style="color: var(--fui-text-1, #242424)">
             <i class="ti ti-check"></i> 已选单位 {{ form.unit }}
           </span>
         </header>

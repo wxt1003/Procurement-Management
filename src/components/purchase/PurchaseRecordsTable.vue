@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Pagination from '../layout/Pagination.vue'
 import FbDrawer from '../frappe/FbDrawer.vue'
 import {
-  PURCHASE_STOCK_LABELS as SL,
+  formatPurchaseStockStatus,
+  formatPurchasePayStatus,
   isPurchaseRecordEditable as isRecordEditable,
   purchaseRecordLockReason as recordLockReason,
   supplierTypeLabel,
@@ -36,13 +37,47 @@ const showColumnSettings = ref(false)
 const openActionMenuId = ref<number | null>(null)
 
 type OptionalColumn = 'spec' | 'unit' | 'price' | 'address' | 'remark'
-const optionalColumns = reactive<Record<OptionalColumn, boolean>>({
-  spec: false,
-  unit: false,
-  price: false,
-  address: false,
-  remark: false,
-})
+const OPTIONAL_COLUMNS_STORAGE_KEY = 'purchase.optionalColumns'
+
+function loadSavedOptionalColumns(): Record<OptionalColumn, boolean> {
+  const defaults: Record<OptionalColumn, boolean> = {
+    spec: false,
+    unit: false,
+    price: false,
+    address: false,
+    remark: false,
+  }
+  try {
+    const raw = typeof window !== 'undefined' ? window.localStorage?.getItem(OPTIONAL_COLUMNS_STORAGE_KEY) : null
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object') {
+        return {
+          spec: Boolean(parsed.spec),
+          unit: Boolean(parsed.unit),
+          price: Boolean(parsed.price),
+          address: Boolean(parsed.address),
+          remark: Boolean(parsed.remark),
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return defaults
+}
+
+const optionalColumns = reactive<Record<OptionalColumn, boolean>>(loadSavedOptionalColumns())
+
+watch(optionalColumns, (val) => {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage?.setItem(OPTIONAL_COLUMNS_STORAGE_KEY, JSON.stringify(val))
+    }
+  } catch {
+    // ignore
+  }
+}, { deep: true })
 const optionalColumnLabels: Record<OptionalColumn, string> = {
   spec: '规格型号',
   unit: '单位',
@@ -138,15 +173,24 @@ const unpaidCount = computed(() => props.records.filter(r => r.payStatus === 0).
 const purchaseCount = computed(() => props.records.filter(r => r.qty > 0).length)
 const returnCount = computed(() => props.records.filter(r => r.qty < 0).length)
 
+function getStockLabel(r: PurchaseRecord) {
+  return formatPurchaseStockStatus(r.stockStatus, r.qty)
+}
+
+function getPayLabel(r: PurchaseRecord) {
+  return formatPurchasePayStatus(r.payStatus, r.qty)
+}
+
 function getPaymentTooltip(r: PurchaseRecord): string {
+  const isReturn = r.qty < 0
   if (r.payStatus !== 1) {
-    return '待付款 (点击登记付款)'
+    return isReturn ? '待退款 (点击登记退款)' : '待付款 (点击登记付款)'
   }
-  const method = r.payMethod ? `付款方式: ${r.payMethod}` : '付款方式: 未记录'
+  const method = r.payMethod ? `${isReturn ? '退款' : '付款'}方式: ${r.payMethod}` : `${isReturn ? '退款' : '付款'}方式: 未记录`
   const amountVal = r.payAmount != null ? r.payAmount : r.subtotal
-  const amount = `付款金额: ¥${Number(amountVal).toFixed(2)}`
-  const time = `付款时间: ${r.payDate || r.date || '未记录'}`
-  return `${method}\n${amount}\n${time}\n(点击可撤销付款)`
+  const amount = `${isReturn ? '退款' : '付款'}金额: ¥${Number(amountVal).toFixed(2)}`
+  const time = `${isReturn ? '退款' : '付款'}时间: ${r.payDate || r.date || '未记录'}`
+  return `${method}\n${amount}\n${time}\n(点击可撤销${isReturn ? '退款' : '付款'})`
 }
 </script>
 
@@ -157,87 +201,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
       <div class="fb-grid-toolbar-left">
         <strong class="fb-grid-title">进货明细记录</strong>
 
-        <!-- ① 入库状态分段快选块 -->
-        <div class="fb-segment-group" title="快速筛选入库状态">
-          <button
-            type="button"
-            class="fb-segment-btn"
-            :class="{ active: filters?.stockStatus == null }"
-            @click="emit('filterStock', null)"
-          >
-            <span>全部</span>
-            <span class="fb-segment-badge">{{ records.length }}</span>
-          </button>
-          <button
-            type="button"
-            class="fb-segment-btn"
-            :class="{ active: filters?.stockStatus === 1, 'tone-complete': filters?.stockStatus === 1 }"
-            @click="emit('filterStock', 1)"
-          >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
-            <span>已入库</span>
-            <span class="fb-segment-badge">{{ inStockCount }}</span>
-          </button>
-          <button
-            type="button"
-            class="fb-segment-btn"
-            :class="{ active: filters?.stockStatus === 0, 'tone-pending': filters?.stockStatus === 0 }"
-            @click="emit('filterStock', 0)"
-          >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-text-3, #616161)"></span>
-            <span>未入库</span>
-            <span class="fb-segment-badge">{{ unstockedCount }}</span>
-          </button>
-          <button
-            type="button"
-            class="fb-segment-btn"
-            :class="{ active: filters?.stockStatus === 2, 'tone-processing': filters?.stockStatus === 2 }"
-            @click="emit('filterStock', 2)"
-          >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-brand, #0F6CBD)"></span>
-            <span>已打单</span>
-            <span class="fb-segment-badge">{{ invoicedCount }}</span>
-          </button>
-        </div>
-
-        <div class="fb-toolbar-divider"></div>
-
-        <!-- ② 付款状态分段快选块 -->
-        <div class="fb-segment-group" title="快速筛选付款状态">
-          <button
-            type="button"
-            class="fb-segment-btn"
-            :class="{ active: filters?.payStatus == null }"
-            @click="emit('filterPay', null)"
-          >
-            <span>全部</span>
-            <span class="fb-segment-badge">{{ records.length }}</span>
-          </button>
-          <button
-            type="button"
-            class="fb-segment-btn"
-            :class="{ active: filters?.payStatus === 1, 'tone-complete': filters?.payStatus === 1 }"
-            @click="emit('filterPay', 1)"
-          >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
-            <span>已付款</span>
-            <span class="fb-segment-badge">{{ paidCount }}</span>
-          </button>
-          <button
-            type="button"
-            class="fb-segment-btn"
-            :class="{ active: filters?.payStatus === 0, 'tone-attention': filters?.payStatus === 0 }"
-            @click="emit('filterPay', 0)"
-          >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-warning-fg, #835B00)"></span>
-            <span>待付款</span>
-            <span class="fb-segment-badge">{{ unpaidCount }}</span>
-          </button>
-        </div>
-
-        <div class="fb-toolbar-divider"></div>
-
-        <!-- ③ 业务类型分段快选块 -->
+        <!-- ① 业务类型分段快选块 (移至第一位) -->
         <div class="fb-segment-group" title="快速筛选进货/退货类型">
           <button
             type="button"
@@ -268,6 +232,132 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             <span>退货</span>
             <span class="fb-segment-badge">{{ returnCount }}</span>
           </button>
+        </div>
+
+        <div class="fb-toolbar-divider"></div>
+
+        <!-- ② 入库状态分段快选块 -->
+        <div class="fb-segment-group" title="快速筛选入库状态">
+          <button
+            type="button"
+            class="fb-segment-btn"
+            :class="{ active: filters?.stockStatus == null }"
+            @click="emit('filterStock', null)"
+          >
+            <span>全部</span>
+            <span class="fb-segment-badge">{{ records.length }}</span>
+          </button>
+          <button
+            type="button"
+            class="fb-segment-btn"
+            :class="{ active: filters?.stockStatus === 1, 'tone-complete': filters?.stockStatus === 1 }"
+            @click="emit('filterStock', 1)"
+          >
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
+            <span>已入库</span>
+            <span class="fb-segment-badge">{{ inStockCount }}</span>
+          </button>
+
+          <!-- 退货状态下仅展示：已入库、已退单 -->
+          <template v-if="filters?.qtyDirection === 'out'">
+            <button
+              type="button"
+              class="fb-segment-btn"
+              :class="{ active: filters?.stockStatus === 2, 'tone-processing': filters?.stockStatus === 2 }"
+              @click="emit('filterStock', 2)"
+            >
+              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-brand, #0F6CBD)"></span>
+              <span>已退单</span>
+              <span class="fb-segment-badge">{{ invoicedCount }}</span>
+            </button>
+          </template>
+
+          <!-- 进货或全部状态下展示：未入库、已打单 -->
+          <template v-else>
+            <button
+              type="button"
+              class="fb-segment-btn"
+              :class="{ active: filters?.stockStatus === 0, 'tone-pending': filters?.stockStatus === 0 }"
+              @click="emit('filterStock', 0)"
+            >
+              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-text-3, #616161)"></span>
+              <span>未入库</span>
+              <span class="fb-segment-badge">{{ unstockedCount }}</span>
+            </button>
+            <button
+              type="button"
+              class="fb-segment-btn"
+              :class="{ active: filters?.stockStatus === 2, 'tone-processing': filters?.stockStatus === 2 }"
+              @click="emit('filterStock', 2)"
+            >
+              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-brand, #0F6CBD)"></span>
+              <span>已打单</span>
+              <span class="fb-segment-badge">{{ invoicedCount }}</span>
+            </button>
+          </template>
+        </div>
+
+        <div class="fb-toolbar-divider"></div>
+
+        <!-- ③ 付款/退款状态分段快选块 -->
+        <div class="fb-segment-group" :title="filters?.qtyDirection === 'out' ? '快速筛选退款状态' : '快速筛选付款状态'">
+          <button
+            type="button"
+            class="fb-segment-btn"
+            :class="{ active: filters?.payStatus == null }"
+            @click="emit('filterPay', null)"
+          >
+            <span>全部</span>
+            <span class="fb-segment-badge">{{ records.length }}</span>
+          </button>
+
+          <!-- 退货状态下展示：待退款、已退款 -->
+          <template v-if="filters?.qtyDirection === 'out'">
+            <button
+              type="button"
+              class="fb-segment-btn"
+              :class="{ active: filters?.payStatus === 0, 'tone-attention': filters?.payStatus === 0 }"
+              @click="emit('filterPay', 0)"
+            >
+              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-warning-fg, #835B00)"></span>
+              <span>待退款</span>
+              <span class="fb-segment-badge">{{ unpaidCount }}</span>
+            </button>
+            <button
+              type="button"
+              class="fb-segment-btn"
+              :class="{ active: filters?.payStatus === 1, 'tone-complete': filters?.payStatus === 1 }"
+              @click="emit('filterPay', 1)"
+            >
+              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
+              <span>已退款</span>
+              <span class="fb-segment-badge">{{ paidCount }}</span>
+            </button>
+          </template>
+
+          <!-- 进货或全部状态下展示：已付款、待付款 -->
+          <template v-else>
+            <button
+              type="button"
+              class="fb-segment-btn"
+              :class="{ active: filters?.payStatus === 1, 'tone-complete': filters?.payStatus === 1 }"
+              @click="emit('filterPay', 1)"
+            >
+              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
+              <span>已付款</span>
+              <span class="fb-segment-badge">{{ paidCount }}</span>
+            </button>
+            <button
+              type="button"
+              class="fb-segment-btn"
+              :class="{ active: filters?.payStatus === 0, 'tone-attention': filters?.payStatus === 0 }"
+              @click="emit('filterPay', 0)"
+            >
+              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-warning-fg, #835B00)"></span>
+              <span>待付款</span>
+              <span class="fb-segment-badge">{{ unpaidCount }}</span>
+            </button>
+          </template>
         </div>
 
         <span style="color: var(--fui-text-3, #616161); font-size: 12px">共 {{ total }} 笔</span>
@@ -392,12 +482,6 @@ function getPaymentTooltip(r: PurchaseRecord): string {
               <div class="copyable-cell">
                 <div style="display: flex; align-items: center; gap: 6px; min-width: 0">
                   <strong class="tnum" style="font-weight: 600; color: #111827">{{ r.code }}</strong>
-                  <span
-                    v-if="r.qty < 0"
-                    style="font-size: 11px; color: #B91C1C; background: #FEF2F2; border: 1px solid rgba(239,68,68,0.25); border-radius: 3px; padding: 0 4px; font-weight: 400"
-                  >
-                    退货
-                  </span>
                 </div>
                 <button
                   type="button"
@@ -512,28 +596,28 @@ function getPaymentTooltip(r: PurchaseRecord): string {
               <button
                 type="button"
                 class="fb-status-pill status-action"
-                :class="r.stockStatus === 1 ? 'complete' : (r.stockStatus === 2 ? 'processing' : 'pending')"
+                :class="r.qty < 0 ? (r.stockStatus === 1 ? 'complete' : 'processing') : (r.stockStatus === 1 ? 'complete' : (r.stockStatus === 2 ? 'processing' : 'pending'))"
                 title="点击直接流转入库状态"
-                :aria-label="`${r.code} 当前${SL[r.stockStatus]}，点击切换入库状态`"
+                :aria-label="`${r.code} 当前${getStockLabel(r)}，点击切换入库状态`"
                 @click="emit('cycleStock', r)"
               >
                 <span class="dot"></span>
-                {{ SL[r.stockStatus] }}
+                {{ getStockLabel(r) }}
               </button>
             </td>
 
-            <!-- Payment Status (Soft Badge: 1=已付款 complete, 0=待付款 attention) -->
+            <!-- Payment Status (Soft Badge: 1=已付款/已退款 complete, 0=待付款/待退款 attention) -->
             <td style="text-align: center">
               <button
                 type="button"
                 class="fb-status-pill status-action"
                 :class="r.payStatus === 1 ? 'complete' : 'attention'"
                 v-tooltip.top="getPaymentTooltip(r)"
-                :aria-label="`${r.code} 当前${r.payStatus === 1 ? '已付款' : '待付款'}，点击${r.payStatus === 1 ? '撤销付款' : '登记付款'}`"
+                :aria-label="`${r.code} 当前${getPayLabel(r)}，点击${r.payStatus === 1 ? (r.qty < 0 ? '撤销退款' : '撤销付款') : (r.qty < 0 ? '登记退款' : '登记付款')}`"
                 @click="emit('cyclePay', r)"
               >
                 <span class="dot"></span>
-                {{ r.payStatus === 1 ? '已付款' : '待付款' }}
+                {{ getPayLabel(r) }}
               </button>
             </td>
 
@@ -626,11 +710,11 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             <div><dt>进货数量</dt><dd class="tnum">{{ formatSignedNumber(detailRecord.qty) }}</dd></div>
             <div><dt>进货单价</dt><dd class="tnum">¥{{ Number(detailRecord.price).toFixed(2) }}</dd></div>
             <div><dt>小计金额</dt><dd class="tnum purchase-detail-amount">{{ formatSignedCurrency(detailRecord.subtotal) }}</dd></div>
-            <div><dt>入库状态</dt><dd>{{ SL[detailRecord.stockStatus] }}</dd></div>
-            <div><dt>付款状态</dt><dd>{{ detailRecord.payStatus === 1 ? '已付款' : '待付款' }}</dd></div>
-            <div><dt>付款金额</dt><dd class="tnum">{{ detailRecord.payAmount == null ? '—' : formatSignedCurrency(detailRecord.payAmount) }}</dd></div>
-            <div><dt>付款方式</dt><dd>{{ detailRecord.payMethod || '—' }}</dd></div>
-            <div><dt>付款日期</dt><dd class="tnum">{{ detailRecord.payDate || '—' }}</dd></div>
+            <div><dt>入库状态</dt><dd>{{ getStockLabel(detailRecord) }}</dd></div>
+            <div><dt>{{ detailRecord.qty < 0 ? '退款状态' : '付款状态' }}</dt><dd>{{ getPayLabel(detailRecord) }}</dd></div>
+            <div><dt>{{ detailRecord.qty < 0 ? '退款金额' : '付款金额' }}</dt><dd class="tnum">{{ detailRecord.payAmount == null ? '—' : formatSignedCurrency(detailRecord.payAmount) }}</dd></div>
+            <div><dt>{{ detailRecord.qty < 0 ? '退款方式' : '付款方式' }}</dt><dd>{{ detailRecord.payMethod || '—' }}</dd></div>
+            <div><dt>{{ detailRecord.qty < 0 ? '退款日期' : '付款日期' }}</dt><dd class="tnum">{{ detailRecord.payDate || '—' }}</dd></div>
           </dl>
         </section>
 

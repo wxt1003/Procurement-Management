@@ -210,7 +210,7 @@ onBeforeUnmount(disablePurchaseShortcut)
 
 <template>
   <div class="purchase-page">
-    <PurchaseSummaryMetrics :stats="stats" :records="records" />
+    <PurchaseSummaryMetrics :stats="stats" :records="records" :filters="filters" />
 
     <PurchaseEntryPanel
       ref="entryPanel"

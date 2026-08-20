@@ -94,10 +94,10 @@ const collapsed = ref(false)
   bottom: 22px;
   z-index: 15;
   width: min(440px, calc(100% - 44px));
-  border: 1px solid #cbd5e1;
-  border-radius: 12px;
-  background: #ffffff;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, .08);
+  border: 1px solid var(--color-border-subtle, #E0E0E0);
+  border-radius: var(--radius-lg, 8px);
+  background: #FFFFFF;
+  box-shadow: var(--shadow-modal);
   overflow: hidden;
   font-family: var(--font-ui);
 }
@@ -111,11 +111,11 @@ const collapsed = ref(false)
   gap: 12px;
   padding: 12px 16px;
   border: 0;
-  background: #ffffff;
+  background: #FFFFFF;
   color: var(--text-primary, #272835);
   cursor: pointer;
   font: inherit;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--color-border-subtle, #E0E0E0);
 }
 
 .payment-reminder-title-wrap {
@@ -127,7 +127,7 @@ const collapsed = ref(false)
 
 .header-bell-icon {
   font-size: 16px;
-  color: var(--pm-color-primary, #2f68b2);
+  color: var(--color-primary, #0F6CBD);
 }
 
 .payment-reminder-title {
@@ -141,7 +141,7 @@ const collapsed = ref(false)
   height: 20px;
   padding: 0 7px;
   border-radius: 999px;
-  background: var(--pm-color-primary, #2f68b2);
+  background: var(--color-primary, #0F6CBD);
   color: #fff;
   font-size: 11px;
   font-weight: 500;
@@ -186,13 +186,13 @@ const collapsed = ref(false)
   flex-direction: column;
   padding: 12px 14px;
   border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 10px);
+  border-radius: var(--radius-lg, 8px);
   background: #ffffff;
   box-shadow: var(--shadow-card);
   transition: all .2s ease;
 }
 .payment-reminder-item:hover {
-  border-color: var(--color-primary, #ff4f00);
+  border-color: var(--color-primary, #0F6CBD);
   box-shadow: var(--shadow-card);
 }
 
@@ -215,7 +215,7 @@ const collapsed = ref(false)
 
 .payment-reminder-address i {
   font-size: 15px;
-  color: var(--color-primary, #ff4f00);
+  color: var(--color-primary, #0F6CBD);
   flex-shrink: 0;
 }
 
@@ -255,7 +255,7 @@ const collapsed = ref(false)
   align-items: flex-start;
   gap: 6px;
   padding: 6px 10px;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md, 4px);
   background: var(--status-info-bg, #eff6ff);
   border: 1px solid var(--status-info-border, #bfdbfe);
   color: var(--status-info-text, #1e40af);
@@ -306,7 +306,7 @@ const collapsed = ref(false)
   padding: 0 14px;
   font-size: 12.5px;
   font-weight: 500;
-  border-radius: var(--radius-md, 7px);
+  border-radius: var(--radius-md, 4px);
   flex-shrink: 0;
 }
 

@@ -6,8 +6,8 @@ export async function getPurchaseRecords(filters?: PurchaseFilters): Promise<Pag
   catch { return { rows: [], total: 0, page: 1, pageSize: 50 } }
 }
 
-export async function getDashboardStats(): Promise<DashboardStats | null> {
-  try { return await apiGet<DashboardStats>('/api/purchases/dashboard-stats') }
+export async function getDashboardStats(filters?: PurchaseFilters): Promise<DashboardStats | null> {
+  try { return await apiGet<DashboardStats>(`/api/purchases/dashboard-stats${toQueryString(filters)}`) }
   catch { return null }
 }
 

@@ -3291,20 +3291,68 @@ export function getPurchaseAddresses(db: AppDatabase, query?: unknown) {
   `).all() as { address: string }[]).map(row => row.address)
 }
 
-export function getDashboardStats(db: AppDatabase) {
+export function getDashboardStats(db: AppDatabase, filters: PurchaseFilters = {}) {
   const now = new Date()
   const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
-  const row = db.prepare(`
+
+  let where = ' WHERE 1=1'
+  const params: unknown[] = []
+  const supplierId = readPositiveNumber(filters.supplierId)
+  const stockStatus = readOptionalStatus(filters.stockStatus)
+  const payStatus = readOptionalStatus(filters.payStatus)
+
+  if (filters.dateFrom) {
+    where += ' AND pr.date >= ?'
+    params.push(filters.dateFrom)
+  }
+  if (filters.dateTo) {
+    where += ' AND pr.date <= ?'
+    params.push(filters.dateTo)
+  }
+  if (supplierId) {
+    where += ' AND pr.supplier_id = ?'
+    params.push(supplierId)
+  }
+  if (stockStatus !== undefined) {
+    where += ' AND pr.stock_status = ?'
+    params.push(stockStatus)
+  }
+  if (payStatus !== undefined) {
+    where += ' AND pr.pay_status = ?'
+    params.push(payStatus)
+  }
+  if (filters.qtyDirection === 'in') {
+    where += ' AND pr.qty > 0'
+  }
+  if (filters.qtyDirection === 'out') {
+    where += ' AND pr.qty < 0'
+  }
+  if (filters.search) {
+    where += ' AND (pr.code LIKE ? OR pr.spec LIKE ? OR pr.supplier_name LIKE ? OR pr.address LIKE ? OR pr.remark LIKE ?)'
+    params.push(...Array(5).fill(`%${filters.search}%`))
+  }
+
+  const hasDateFilter = Boolean(filters.dateFrom || filters.dateTo)
+
+  const statsSql = `
     SELECT
-      COALESCE(SUM(CASE WHEN date >= ? THEN subtotal ELSE 0 END), 0) AS monthlyAmount,
-      SUM(CASE WHEN stock_status = 0 THEN 1 ELSE 0 END) AS unstockedCount,
-      SUM(CASE WHEN stock_status = 1 THEN 1 ELSE 0 END) AS uninvoicedCount,
-      COALESCE(SUM(CASE WHEN pay_status = 0 THEN subtotal ELSE 0 END), 0) AS unpaidAmount,
-      COUNT(DISTINCT CASE WHEN pay_status = 0 THEN supplier_id END) AS unpaidSupplierCount,
+      COALESCE(SUM(CASE WHEN ${hasDateFilter ? '1=1' : 'pr.date >= ?'} AND pr.qty > 0 THEN pr.subtotal ELSE 0 END), 0) AS monthlyAmount,
+      SUM(CASE WHEN pr.stock_status = 0 THEN 1 ELSE 0 END) AS unstockedCount,
+      SUM(CASE WHEN pr.stock_status = 1 THEN 1 ELSE 0 END) AS uninvoicedCount,
+      COALESCE(SUM(CASE WHEN pr.pay_status = 0 AND pr.qty > 0 THEN pr.subtotal ELSE 0 END), 0) AS unpaidAmount,
+      COUNT(DISTINCT CASE WHEN pr.pay_status = 0 AND pr.qty > 0 THEN pr.supplier_id END) AS unpaidSupplierCount,
       COUNT(*) AS totalRecords,
-      SUM(CASE WHEN date >= ? THEN 1 ELSE 0 END) AS monthlyRecords
-    FROM purchase_records
-  `).get(monthStart, monthStart) as {
+      SUM(CASE WHEN ${hasDateFilter ? '1=1' : 'pr.date >= ?'} AND pr.qty > 0 THEN 1 ELSE 0 END) AS monthlyRecords,
+      COALESCE(SUM(CASE WHEN pr.qty < 0 AND pr.pay_status = 0 THEN ABS(pr.subtotal) ELSE 0 END), 0) AS unrefundedAmount,
+      COALESCE(SUM(CASE WHEN pr.qty < 0 AND pr.pay_status = 0 THEN 1 ELSE 0 END), 0) AS unrefundedCount,
+      COALESCE(SUM(CASE WHEN pr.qty < 0 THEN ABS(pr.subtotal) ELSE 0 END), 0) AS totalReturnAmount,
+      COALESCE(SUM(CASE WHEN pr.qty < 0 THEN 1 ELSE 0 END), 0) AS totalReturnCount
+    FROM purchase_records pr
+    ${where}
+  `
+
+  const statsParams = hasDateFilter ? params : [monthStart, monthStart, ...params]
+  const row = db.prepare(statsSql).get(...statsParams) as {
     monthlyAmount: number | null
     unstockedCount: number | null
     uninvoicedCount: number | null
@@ -3312,7 +3360,26 @@ export function getDashboardStats(db: AppDatabase) {
     unpaidSupplierCount: number | null
     totalRecords: number | null
     monthlyRecords: number | null
+    unrefundedAmount: number | null
+    unrefundedCount: number | null
+    totalReturnAmount: number | null
+    totalReturnCount: number | null
   }
+
+  // Top 3 suppliers in this filtered period
+  const topSuppliersSql = `
+    SELECT COALESCE(s.name, pr.supplier_name) AS supplier, COALESCE(SUM(pr.subtotal), 0) AS amount
+    FROM purchase_records pr
+    LEFT JOIN suppliers s ON pr.supplier_id = s.id
+    ${where} ${where.includes('pr.qty') ? '' : 'AND pr.qty > 0'}
+    GROUP BY COALESCE(s.name, pr.supplier_name)
+    HAVING amount > 0
+    ORDER BY amount DESC
+    LIMIT 3
+  `
+  const topSuppliers = (db.prepare(topSuppliersSql).all(...params) as { supplier: string; amount: number }[])
+    .filter(item => item.supplier && item.amount > 0)
+
   return {
     monthlyAmount: row.monthlyAmount ?? 0,
     unstockedCount: row.unstockedCount ?? 0,
@@ -3321,6 +3388,11 @@ export function getDashboardStats(db: AppDatabase) {
     unpaidSupplierCount: row.unpaidSupplierCount ?? 0,
     totalRecords: row.totalRecords ?? 0,
     monthlyRecords: row.monthlyRecords ?? 0,
+    unrefundedAmount: row.unrefundedAmount ?? 0,
+    unrefundedCount: row.unrefundedCount ?? 0,
+    totalReturnAmount: row.totalReturnAmount ?? 0,
+    totalReturnCount: row.totalReturnCount ?? 0,
+    topSuppliers,
   }
 }
 

@@ -319,7 +319,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .warn { display: inline-flex; align-items: center; gap: 5px; margin-top: 1px; color: var(--status-warning-text, #b06000); font-size: 12px; }
 .lf-input-wrap,.lf-autocomplete-wrap { display: flex; align-items: center; min-width: 0; min-height: 42px; overflow: hidden; border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-md, 9px); background: #fff; transition: all .16s ease; }
 .lf-input-wrap:hover,.lf-autocomplete-wrap:hover { border-color: var(--color-body-mid, #525252); background: #fff; }
-.lf-input-wrap:focus-within,.lf-autocomplete-wrap:focus-within { border-color: var(--color-primary, #ff4f00); background: #fff; box-shadow: 0 0 0 3px rgba(255, 79, 0, .14); }
+.lf-input-wrap:focus-within,.lf-autocomplete-wrap:focus-within { border-color: var(--color-primary, #ff4f00); background: #fff; box-shadow: 0 0 0 3px var(--color-primary-glow, rgba(255, 79, 0, .14)); }
 .lf-input-wrap.invalid { border-color: var(--status-warning-solid, #f59e0b); background: var(--status-warning-bg, #fef8eb); box-shadow: 0 0 0 3px rgba(245, 158, 11, .12); }
 .lf-input-wrap>i,.lf-autocomplete-wrap>i { width: 38px; flex: 0 0 38px; color: var(--color-body-mid, #525252); text-align: center; font-size: 15px; transition: color .16s ease; }
 .lf-input-wrap:focus-within>i,.lf-autocomplete-wrap:focus-within>i { color: var(--color-primary, #ff4f00); }

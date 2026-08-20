@@ -992,7 +992,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-amount-wrap:focus-within {
   border-color: var(--color-primary, #ff4f00);
-  box-shadow: 0 0 0 4px rgba(255, 79, 0, .14);
+  box-shadow: 0 0 0 4px var(--color-primary-glow, rgba(255, 79, 0, .14));
 }
 
 .dtx-amount-yen {
@@ -1144,7 +1144,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 :deep(.p-inputtext:enabled:focus),
 :deep(.p-inputnumber-input:enabled:focus) {
   border-color: var(--color-primary, #ff4f00);
-  box-shadow: 0 0 0 4px rgba(255, 79, 0, .14);
+  box-shadow: 0 0 0 4px var(--color-primary-glow, rgba(255, 79, 0, .14));
 }
 
 :deep(textarea.p-inputtextarea) {
@@ -1161,7 +1161,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 :deep(textarea.p-inputtextarea:enabled:focus) {
   border-color: var(--color-primary, #ff4f00);
-  box-shadow: 0 0 0 4px rgba(255, 79, 0, .14);
+  box-shadow: 0 0 0 4px var(--color-primary-glow, rgba(255, 79, 0, .14));
 }
 
 :deep(.p-datepicker-dropdown) {
@@ -1183,7 +1183,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-order-builder:focus-within {
   border-color: var(--color-primary, #ff4f00);
-  box-shadow: 0 0 0 4px rgba(255, 79, 0, .14);
+  box-shadow: 0 0 0 4px var(--color-primary-glow, rgba(255, 79, 0, .14));
 }
 
 .dtx-order-row {
@@ -1347,7 +1347,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border-color: var(--color-primary, #ff4f00);
   background: var(--color-primary, #ff4f00);
   color: #fff;
-  box-shadow: 0 2px 6px rgba(255, 79, 0, .2);
+  box-shadow: 0 2px 6px var(--color-primary-shadow, rgba(255, 79, 0, .2));
   font-weight: 600;
 }
 
@@ -1572,7 +1572,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(255, 79, 0, .2);
+  box-shadow: 0 4px 14px var(--color-primary-shadow, rgba(255, 79, 0, .2));
   transition: all .15s;
 }
 .dtx-btn-save:hover:not(:disabled) {

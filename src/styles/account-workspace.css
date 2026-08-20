@@ -1,3 +1,94 @@
+/* ===========================================================================
+   MICROSOFT FLUENT 2 — ACCOUNT WORKSPACE TOKENS
+   Keep this palette in lockstep with purchase-workspace.css.
+   ========================================================================== */
+:root {
+  --fui-brand: #0F6CBD;
+  --fui-brand-hover: #115EA3;
+  --fui-brand-pressed: #0C3B5E;
+  --fui-brand-subtle: #EBF3FC;
+  --fui-brand-subtle-hover: #CFE4FA;
+  --fui-brand-border: #B4D6FA;
+  --fui-brand-foreground: #0F6CBD;
+  --fui-neutral-bg-1: #FFFFFF;
+  --fui-neutral-bg-2: #FAFAFA;
+  --fui-neutral-bg-3: #F5F5F5;
+  --fui-neutral-bg-4: #F0F0F0;
+  --fui-neutral-bg-5: #EBEBEB;
+  --fui-neutral-hover: rgba(0, 0, 0, 0.04);
+  --fui-neutral-pressed: rgba(0, 0, 0, 0.07);
+  --fui-neutral-selected: #EBF3FC;
+  --fui-text-1: #242424;
+  --fui-text-2: #424242;
+  --fui-text-3: #616161;
+  --fui-text-disabled: #A6A6A6;
+  --fui-stroke-1: #D1D1D1;
+  --fui-stroke-2: #E0E0E0;
+  --fui-stroke-subtle: #F0F0F0;
+  --fui-status-success-bg: #DFF6DD;
+  --fui-status-success-fg: #0E700E;
+  --fui-status-success-stroke: #B1E5AF;
+  --fui-status-warning-bg: #FFF4CE;
+  --fui-status-warning-fg: #835B00;
+  --fui-status-warning-stroke: #FFE17B;
+  --fui-status-danger-bg: #FDF3F4;
+  --fui-status-danger-fg: #BC1010;
+  --fui-status-danger-stroke: #F8B6BC;
+  --fui-status-info-bg: #EFF6FC;
+  --fui-status-info-fg: #0F6CBD;
+  --fui-status-info-stroke: #B8D9F8;
+  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .14);
+  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, .12), 0 4px 8px rgba(0, 0, 0, .14);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, .12), 0 16px 32px rgba(0, 0, 0, .16);
+  --fui-radius-sm: 2px;
+  --fui-radius-md: 4px;
+  --fui-radius-lg: 8px;
+  --fui-radius-full: 9999px;
+  --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  --fui-font-number: "JetBrains Mono", var(--font-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif), monospace;
+}
+
+.dark,
+[data-theme="dark"] {
+  --fui-brand: #115EA3;
+  --fui-brand-hover: #0F6CBD;
+  --fui-brand-pressed: #0C3B5E;
+  --fui-brand-subtle: #0E2942;
+  --fui-brand-subtle-hover: #12385C;
+  --fui-brand-border: #1E4976;
+  --fui-brand-foreground: #479EF5;
+  --fui-neutral-bg-1: #242424;
+  --fui-neutral-bg-2: #1F1F1F;
+  --fui-neutral-bg-3: #141414;
+  --fui-neutral-bg-4: #0C0C0C;
+  --fui-neutral-bg-5: #2E2E2E;
+  --fui-neutral-hover: rgba(255, 255, 255, .06);
+  --fui-neutral-pressed: rgba(255, 255, 255, .09);
+  --fui-neutral-selected: #0E2942;
+  --fui-text-1: #FFFFFF;
+  --fui-text-2: #D6D6D6;
+  --fui-text-3: #ADADAD;
+  --fui-text-disabled: #5C5C5C;
+  --fui-stroke-1: #525252;
+  --fui-stroke-2: #3D3D3D;
+  --fui-stroke-subtle: #292929;
+  --fui-status-success-bg: #0B2912;
+  --fui-status-success-fg: #54B054;
+  --fui-status-success-stroke: #1B5E28;
+  --fui-status-warning-bg: #2B2004;
+  --fui-status-warning-fg: #FCE183;
+  --fui-status-warning-stroke: #6B531D;
+  --fui-status-danger-bg: #381316;
+  --fui-status-danger-fg: #F8727E;
+  --fui-status-danger-stroke: #782229;
+  --fui-status-info-bg: #0A243D;
+  --fui-status-info-fg: #6EB3F7;
+  --fui-status-info-stroke: #164877;
+  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, .28), 0 1px 2px rgba(0, 0, 0, .32);
+  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, .28), 0 4px 8px rgba(0, 0, 0, .32);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, .28), 0 16px 32px rgba(0, 0, 0, .36);
+}
+
 /* ═══════════════════════════════════════════════════
    PAGE LAYOUT
 ═══════════════════════════════════════════════════ */
@@ -6,11 +97,20 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  background: #F4F5F7;
-  color: #111827;
+  gap: 16px;
+  padding: 16px 20px;
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-base);
   overflow-y: auto;
+  -webkit-font-smoothing: antialiased;
+}
+
+.account-page input,
+.account-page select,
+.account-page button,
+.account-page textarea {
+  font-family: inherit;
 }
 
 /* ═══════════════════════════════════════════════════
@@ -641,9 +741,15 @@
   border: 1px solid #E5E7EB;
   border-radius: 6px;
   font-size: 12px;
+  font-weight: 600;
   background: #FFFFFF;
   color: #111827;
   transition: all .12s ease;
+}
+
+.subject-search-wrap .subject-search-input::placeholder {
+  color: var(--fui-text-3, #9CA3AF);
+  font-weight: 400;
 }
 
 .subject-search-wrap .subject-search-input:hover {
@@ -651,8 +757,8 @@
 }
 
 .subject-search-wrap .subject-search-input:focus {
-  border-color: #171717;
-  box-shadow: 0 0 0 2px rgba(23, 23, 23, 0.08);
+  border-color: var(--fui-brand, #171717);
+  box-shadow: none;
   outline: none;
 }
 
@@ -785,16 +891,21 @@
 .col-header-center { display: block; text-align: center; width: 100%; }
 .col-header-right { display: block; text-align: right; width: 100%; }
 
+.account-table .p-datatable-tbody > tr {
+  height: 40px;
+}
+
 .account-table .p-datatable-tbody > tr > td {
-  height: 42px;
-  padding: 6px 12px;
+  height: 40px;
+  padding: 5px 12px;
   border-color: #ECEFF1;
   border-right: 0;
   vertical-align: middle;
   background: #FFFFFF;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
   color: #374151;
+  box-sizing: border-box;
   transition: background .10s ease;
 }
 
@@ -1053,22 +1164,29 @@
 .ledger-cell-view {
   width: 100%;
   min-width: 0;
-  min-height: 28px;
-  display: inline-flex;
-  align-items: center;
+  height: 28px !important;
+  min-height: 28px !important;
+  max-height: 28px !important;
+  display: flex !important;
+  align-items: center !important;
   justify-content: flex-start;
   gap: 6px;
-  padding: 2px 6px;
+  padding: 0 6px !important;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--fui-radius-md, 4px);
   background: transparent;
   color: #111827;
   font: inherit;
-  font-size: 13px;
-  line-height: 1.25;
+  font-size: 13px !important;
+  line-height: 26px !important;
   text-align: left;
   cursor: default;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-sizing: border-box !important;
+  vertical-align: middle !important;
+  margin: 0 !important;
   transition: all .12s ease;
 }
 
@@ -1085,7 +1203,7 @@
 .ledger-cell-view:focus-visible {
   outline: 0;
   border-color: #171717;
-  box-shadow: 0 0 0 2px rgba(23, 23, 23, 0.08);
+  box-shadow: none;
 }
 
 .ledger-cell-view > span:not(.subject-chip-wrap),
@@ -1099,6 +1217,8 @@
 
 .ledger-cell-view--subject {
   min-height: 28px;
+  font-weight: 600;
+  color: var(--fui-text-1, #111827);
 }
 
 .ledger-cell-view--debt,
@@ -1139,32 +1259,36 @@
 .ledger-cell-view--debt .subject-chip-wrap em {
   flex: 0 0 auto;
   max-width: none;
-  border: 1px solid #BFDBFE;
+  border: 1px solid #93C5FD;
   border-radius: 4px;
   padding: 1px 6px;
   background: #EFF6FF;
-  color: #1D4ED8;
+  color: #1E40AF;
   font-size: 12px;
   font-style: normal;
+  font-weight: 600;
 }
 
 .ledger-cell-view--deposit .subject-chip-wrap em {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
-  border: 1px solid #FDE68A;
+  border: 1px solid #FCD34D;
   border-radius: 4px;
   padding: 1px 6px;
   background: #FEFCE8;
-  color: #854D0E;
+  color: #78350F;
   font-size: 12px;
   font-style: normal;
+  font-weight: 600;
 }
 
 .ledger-cell-subject-line {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  font-weight: 600;
+  color: var(--fui-text-1, #111827);
 }
 
 .ledger-cell-view--amount {
@@ -1188,10 +1312,19 @@
 
 .amount-control input,
 .amount-control .p-inputnumber-input {
-  text-align: right !important;
-  font-family: var(--font-mono, monospace);
+  width: 100%;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600 !important;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  padding-right: 6px;
+  box-sizing: border-box;
+  transition: background .1s ease, border-color .1s ease;
 }
 
 .ledger-cell-view--amount.amount-positive {
@@ -1204,6 +1337,9 @@
 
 .ledger-cell-view--remark {
   color: #6B7280;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .deposit-table .p-datatable-thead > tr > th:not(:has(.col-header-right)):not(:has(.col-header-center)),
@@ -1258,14 +1394,22 @@
 .cell-control.p-inputtext,
 .cell-control.p-select,
 .cell-control .p-inputtext,
-.cell-control .p-select {
-  height: 28px;
+.cell-control .p-select,
+.cell-control.remark-control,
+.cell-control.subject-control {
+  height: 28px !important;
+  padding: 0 8px !important;
+  line-height: 26px !important;
   border: 1px solid #E5E7EB;
-  border-radius: 4px;
+  border-radius: var(--fui-radius-md, 4px);
   background: #FFFFFF;
   box-shadow: none;
-  font-size: 13px;
+  font-size: 13px !important;
   color: #111827;
+  display: block !important;
+  vertical-align: middle !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
 }
 
 .cell-control.p-inputtext:focus,
@@ -1275,8 +1419,15 @@
   border-color: #171717;
   outline: 0;
   outline-offset: 0;
-  box-shadow: 0 0 0 2px rgba(23, 23, 23, 0.08);
+  box-shadow: none;
   background: #FFFFFF;
+}
+
+.cell-control.subject-control,
+.cell-control.subject-control .p-inputtext,
+.cell-control.subject-control.p-inputtext {
+  font-weight: 600;
+  color: var(--fui-text-1, #111827);
 }
 
 .amount-control { width: 100%; }
@@ -1295,7 +1446,7 @@
 
 .bill-subject-control:focus-within {
   border-color: #171717;
-  box-shadow: 0 0 0 2px rgba(23, 23, 23, 0.08);
+  box-shadow: none;
   background: #FFFFFF;
 }
 
@@ -1336,9 +1487,9 @@
   display: inline-flex;
   align-items: center;
   padding: 0 0 0 8px;
-  color: var(--text-secondary, #525866);
+  color: var(--fui-text-1, var(--text-primary, #111827));
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1358,9 +1509,9 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  color: var(--text-primary, #272835);
+  color: var(--fui-text-1, var(--text-primary, #111827));
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
 }
@@ -1374,21 +1525,23 @@
 .debt-link-control,
 .deposit-link-control {
   width: 100%;
-  height: 30px;
+  height: 28px;
+  min-height: 28px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 1px solid transparent;
   border-radius: var(--radius-md, 6px);
   background: transparent;
-  color: var(--text-primary, #272835);
+  color: var(--fui-text-1, var(--text-primary, #111827));
   font-family: inherit;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   text-align: left;
   cursor: pointer;
   overflow: hidden;
+  box-sizing: border-box;
 }
 
 .debt-link-control:hover,
@@ -1397,7 +1550,7 @@
 .deposit-link-control:focus {
   border-color: #6B7280;
   outline: 0;
-  box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.15);
+  box-shadow: none;
   background: #fff;
 }
 
@@ -1445,10 +1598,10 @@
   border: 1px solid var(--color-mute, #d8d3c5);
   border-radius: var(--radius-sm, 4px);
   background: #fff;
-  color: var(--text-primary, #272835);
+  color: var(--fui-text-1, var(--text-primary, #111827));
   font-size: 12.5px;
   font-style: normal;
-  font-weight: 500;
+  font-weight: 600;
   font-family: var(--font-number);
   line-height: 1;
   overflow: hidden;
@@ -1458,9 +1611,10 @@
 
 .deposit-link-control .subject-chip-wrap em {
   max-width: 100%;
-  border-color: var(--status-warning-border, #fde68a);
+  border-color: #fcd34d;
   background: var(--status-warning-bg, #fefce8);
-  color: #854d0e;
+  color: #78350f;
+  font-weight: 600;
 }
 
 .deposit-link-control .subject-chip-wrap {
@@ -1476,9 +1630,10 @@
 .debt-link-control .subject-chip-wrap em {
   flex: 0 0 auto;
   max-width: none;
-  border-color: #bfdbfe;
+  border-color: #93c5fd;
   background: #eff6ff;
-  color: #075985;
+  color: #1e40af;
+  font-weight: 600;
 }
 
 .amount-control .p-inputnumber-input {
@@ -1499,7 +1654,7 @@
 .amount-control .p-inputnumber-input:focus {
   border-color: rgba(37, 99, 235, .5);
   outline: 0;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, .12);
+  box-shadow: none;
   background: #fff;
 }
 
@@ -1558,25 +1713,31 @@
   font-size: 13px;
 }
 
+.ledger-cell-view--type {
+  font-weight: 600;
+  color: var(--fui-text-1, #111827);
+}
+
 .entry-type-text-wrap {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  color: #111827;
+  color: var(--fui-text-1, #111827);
   font-size: 13px;
-  font-weight: 400;
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .entry-type-icon {
   font-size: 14px;
-  color: #6B7280;
+  color: var(--fui-text-2, #4B5563);
   flex-shrink: 0;
 }
 
 .entry-type-label {
-  color: #111827;
+  color: var(--fui-text-1, #111827);
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -1588,6 +1749,8 @@
   display: flex;
   align-items: center;
   padding: 0 8px;
+  font-weight: 600;
+  color: var(--fui-text-1, #111827);
 }
 
 .expense-flow-icon {
@@ -1667,18 +1830,28 @@
   opacity: 1;
 }
 
-.deposit-table .deposit-status-select {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
+.deposit-table .deposit-status-select,
+.deposit-table .deposit-status-select.p-select {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
-.deposit-table .deposit-status-select:hover,
+.deposit-table .deposit-status-select:hover:not(.p-disabled),
+.deposit-table .deposit-status-select.p-select:hover:not(.p-disabled) {
+  border-color: var(--fui-stroke-1, #D1D1D1) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  box-shadow: none !important;
+}
+
+.deposit-table .deposit-status-select:focus,
+.deposit-table .deposit-status-select:focus-within,
 .deposit-table .deposit-status-select.p-focus,
 .deposit-table .deposit-status-select.p-overlay-open {
-  border-color: #6B7280;
-  background: #fff;
-  box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.15);
+  border-color: var(--fui-brand) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 .deposit-status-select .p-select-label {
@@ -3820,4 +3993,724 @@
   border-color: var(--status-success-border, #bbf7d0);
   background: var(--status-success-bg, #f0fdf4);
   color: var(--status-success-solid, #16a34a);
+}
+
+/* ===========================================================================
+   FLUENT 2 COMPONENT OVERRIDES
+   The account workspace predates the shared Fluent tokens. These rules are
+   intentionally last so every ledger, deposit and overlay surface resolves to
+   one coherent Fluent 2 visual language without changing business behaviour.
+   ========================================================================== */
+.account-page,
+.f-dialog,
+.debt-order-dialog,
+.account-balance-dialog {
+  --color-primary: var(--fui-brand);
+  --color-primary-soft: var(--fui-brand-subtle);
+  --color-canvas: var(--fui-neutral-bg-3);
+  --color-canvas-soft: var(--fui-neutral-bg-2);
+  --color-ink: var(--fui-text-1);
+  --color-ink-faint: var(--fui-text-3);
+  --color-body: var(--fui-text-2);
+  --color-body-mid: var(--fui-text-3);
+  --color-mute: var(--fui-stroke-1);
+  --color-border-subtle: var(--fui-stroke-2);
+  --text-primary: var(--fui-text-1);
+  --text-secondary: var(--fui-text-2);
+  --text-tertiary: var(--fui-text-3);
+  --status-info-bg: var(--fui-status-info-bg);
+  --status-info-text: var(--fui-status-info-fg);
+  --status-info-border: var(--fui-status-info-stroke);
+  --status-success-bg: var(--fui-status-success-bg);
+  --status-success-text: var(--fui-status-success-fg);
+  --status-success-solid: var(--fui-status-success-fg);
+  --status-success-border: var(--fui-status-success-stroke);
+  --status-warning-bg: var(--fui-status-warning-bg);
+  --status-warning-text: var(--fui-status-warning-fg);
+  --status-warning-border: var(--fui-status-warning-stroke);
+  --status-danger-bg: var(--fui-status-danger-bg);
+  --status-danger-text: var(--fui-status-danger-fg);
+  --status-danger-solid: var(--fui-status-danger-fg);
+  --status-danger-border: var(--fui-status-danger-stroke);
+  --radius-sm: var(--fui-radius-md);
+  --radius-md: var(--fui-radius-lg);
+  --radius-lg: var(--fui-radius-lg);
+  --radius-pill: var(--fui-radius-full);
+  --shadow-card: var(--fui-shadow-card);
+  --shadow-modal: var(--fui-shadow-dialog);
+  --font-number: var(--fui-font-number);
+  --font-mono: var(--fui-font-number);
+}
+
+.summary-bar {
+  gap: 12px;
+}
+
+.table-card {
+  border-color: var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-card);
+}
+
+.table-toolbar {
+  min-height: 44px;
+  padding: 7px 14px;
+  border-color: var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+}
+
+.ledger-actionbar,
+.deposit-actionbar {
+  padding: 8px 14px;
+  border-color: var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-1);
+}
+
+.ledger-actionbar-left,
+.ledger-actionbar-right {
+  gap: 8px;
+}
+
+.grid-date-picker .p-inputtext,
+.group-mode-select.p-select,
+.group-mode-select,
+.subject-search-wrap .subject-search-input,
+.deposit-actionbar .p-inputtext,
+.account-page .p-select:not(.deposit-status-select),
+.account-page .p-inputtext,
+.account-page .p-inputnumber-input {
+  border-color: var(--fui-stroke-1) !important;
+  border-radius: var(--fui-radius-md) !important;
+  background: var(--fui-neutral-bg-1) !important;
+  color: var(--fui-text-1) !important;
+  box-shadow: none !important;
+}
+
+.grid-date-picker .p-inputtext:hover,
+.group-mode-select.p-select:hover,
+.subject-search-wrap .subject-search-input:hover,
+.deposit-actionbar .p-inputtext:hover,
+.account-page .p-select:not(.deposit-status-select):hover,
+.account-page .p-inputtext:hover,
+.account-page .p-inputnumber-input:hover {
+  border-color: var(--fui-text-3) !important;
+}
+
+.grid-date-picker .p-inputtext:focus,
+.group-mode-select.p-select:focus,
+.group-mode-select.p-select:focus-within,
+.group-mode-select.p-select.p-focus,
+.subject-search-wrap .subject-search-input:focus,
+.deposit-actionbar .p-inputtext:focus,
+.account-page .p-select:not(.deposit-status-select):focus,
+.account-page .p-select:not(.deposit-status-select):focus-within,
+.account-page .p-select:not(.deposit-status-select).p-focus,
+.account-page .p-inputtext:focus,
+.account-page .p-inputnumber-input:focus {
+  border-color: var(--fui-brand) !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.date-picker-icon,
+.subject-search-wrap .subject-search-input,
+.deposit-actionbar .p-inputtext {
+  font-weight: 600 !important;
+}
+
+.subject-search-wrap .subject-search-input::placeholder,
+.deposit-actionbar .p-inputtext::placeholder {
+  font-weight: 400 !important;
+}
+
+.subject-search-wrap .subject-search-icon,
+.group-mode-select .p-select-dropdown {
+  color: var(--fui-text-3) !important;
+}
+
+.action-btn,
+.group-toggle-btn,
+.balance-action-toggle,
+.balance-strip-config,
+.balance-empty-hint,
+.deposit-row-action,
+.delete-row-btn {
+  border-color: var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
+  box-shadow: none;
+}
+
+.action-btn:hover:not(:disabled),
+.group-toggle-btn:hover,
+.balance-action-toggle:hover,
+.balance-strip-config:hover,
+.balance-empty-hint:hover,
+.deposit-row-action:hover:not(:disabled) {
+  border-color: var(--fui-text-3);
+  background: var(--fui-neutral-hover);
+  color: var(--fui-text-1);
+}
+
+.action-btn:active:not(:disabled),
+.group-toggle-btn:active,
+.balance-action-toggle:active,
+.balance-strip-config:active {
+  background: var(--fui-neutral-pressed);
+}
+
+.action-btn--primary,
+.deposit-add-btn,
+.deposit-add-btn:hover:not(:disabled) {
+  border-color: var(--fui-brand);
+  background: var(--fui-brand);
+  color: #FFFFFF;
+}
+
+.action-btn--primary:hover:not(:disabled),
+.deposit-add-btn:hover:not(:disabled) {
+  border-color: var(--fui-brand-hover);
+  background: var(--fui-brand-hover);
+}
+
+.action-btn--primary:active:not(:disabled),
+.deposit-add-btn:active:not(:disabled) {
+  border-color: var(--fui-brand-pressed);
+  background: var(--fui-brand-pressed);
+}
+
+.account-page button:focus-visible,
+.account-page [role="button"]:focus-visible {
+  outline: 2px solid var(--fui-brand);
+  outline-offset: 2px;
+}
+
+.save-status-chip {
+  border-color: var(--fui-status-success-stroke);
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-status-success-bg);
+  color: var(--fui-status-success-fg);
+}
+
+.save-status-chip i { color: var(--fui-status-success-fg); }
+.save-status-chip--pending { border-color: var(--fui-status-warning-stroke); background: var(--fui-status-warning-bg); color: var(--fui-status-warning-fg); }
+.save-status-chip--pending i { color: var(--fui-status-warning-fg); }
+.save-status-chip--saving { border-color: var(--fui-status-info-stroke); background: var(--fui-status-info-bg); color: var(--fui-status-info-fg); }
+.save-status-chip--saving i { color: var(--fui-status-info-fg); }
+.save-status-chip--error { border-color: var(--fui-status-danger-stroke); background: var(--fui-status-danger-bg); color: var(--fui-status-danger-fg); }
+.save-status-chip--error i { color: var(--fui-status-danger-fg); }
+
+.balance-pill {
+  border-radius: var(--fui-radius-full);
+  box-shadow: none;
+}
+
+.balance-pill:hover {
+  box-shadow: var(--fui-shadow-card);
+}
+
+.deposit-toolbar-total {
+  border-color: var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-2);
+}
+
+.deposit-status-filter {
+  border-color: var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-4);
+}
+
+.deposit-status-filter button {
+  border-radius: var(--fui-radius-sm);
+  color: var(--fui-text-3);
+  font-weight: 500;
+}
+
+.deposit-status-filter button:hover {
+  background: var(--fui-neutral-hover);
+  color: var(--fui-text-1);
+}
+
+.deposit-status-filter button.active {
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-brand-foreground);
+  box-shadow: var(--fui-shadow-card);
+}
+
+.account-table,
+.account-table .p-datatable-table-container {
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+}
+
+.account-table .p-datatable-thead > tr > th {
+  height: 36px;
+  border-color: var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-2);
+  font-weight: 600;
+}
+
+.account-table .p-datatable-tbody > tr > td {
+  border-color: var(--fui-stroke-subtle);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
+}
+
+.account-table .p-datatable-tbody > tr:hover > td,
+.account-table .p-datatable-tbody > tr:nth-child(even):hover > td {
+  background: var(--fui-neutral-hover) !important;
+}
+
+.account-table .p-datatable-tbody > tr:nth-child(even) > td {
+  background: var(--fui-neutral-bg-1);
+}
+
+.account-table .p-datatable-tbody > tr.row-incomplete > td {
+  background: var(--fui-status-warning-bg) !important;
+}
+
+.account-table .p-datatable-tbody > tr.row-incomplete > td:first-child {
+  border-left-color: var(--fui-status-warning-fg) !important;
+}
+
+.account-table .p-datatable-tbody > tr.p-datatable-dragpoint-top > td,
+.account-table .p-datatable-tbody > tr.p-datatable-dragpoint-bottom > td {
+  box-shadow: inset 0 2px 0 var(--fui-brand);
+}
+
+.payment-group-strip {
+  border-radius: var(--fui-radius-md) 0 0 var(--fui-radius-md);
+  background: var(--fui-brand);
+}
+
+.ledger-cell-view {
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-text-2);
+}
+
+.ledger-cell-view--subject,
+.ledger-cell-view--type {
+  color: var(--fui-text-1);
+  font-weight: 600;
+}
+
+.ledger-cell-view:hover {
+  background: var(--fui-neutral-hover);
+}
+
+.ledger-cell-view--selected {
+  border-color: var(--fui-brand) !important;
+  background: var(--fui-brand-subtle) !important;
+  box-shadow: none !important;
+}
+
+.ledger-cell-view:focus-visible {
+  outline: 0 !important;
+  border-color: var(--fui-brand) !important;
+  box-shadow: none !important;
+}
+
+.account-table .cell-control.p-inputtext:focus,
+.account-table .cell-control .p-inputtext:focus,
+.account-table .cell-control.p-select:focus,
+.account-table .cell-control.p-select:focus-within,
+.account-table .cell-control.p-select.p-focus,
+.account-table .bill-subject-control:focus-within,
+.account-table .debt-link-control:focus,
+.account-table .deposit-link-control:focus,
+.account-table .amount-control .p-inputnumber-input:focus {
+  border-color: var(--fui-brand) !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.add-row-btn,
+.row-add-entry button {
+  color: var(--fui-brand-foreground);
+}
+
+.account-table .p-paginator {
+  border-color: var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-2);
+}
+
+.account-table .p-paginator .p-paginator-page.p-paginator-page-selected,
+.account-table .p-paginator .p-paginator-page.p-highlight {
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand-foreground);
+}
+
+.empty-state {
+  color: var(--fui-text-3);
+}
+
+.empty-state-icon {
+  color: var(--fui-stroke-1);
+}
+
+/* Fluent overlays live outside .account-page, so they receive explicit skinning. */
+.f-dialog.p-dialog,
+.debt-order-dialog.p-dialog,
+.account-balance-dialog.p-dialog {
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  box-shadow: var(--fui-shadow-dialog);
+  overflow: hidden;
+}
+
+.f-dialog .p-dialog-header,
+.debt-order-dialog .p-dialog-header,
+.account-balance-dialog .p-dialog-header {
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+}
+
+.f-dialog .p-dialog-content,
+.debt-order-dialog .p-dialog-content,
+.account-balance-dialog .p-dialog-content {
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-2);
+}
+
+.f-dialog .p-dialog-footer,
+.debt-order-dialog .p-dialog-footer,
+.account-balance-dialog .p-dialog-footer {
+  border-top: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-1);
+}
+
+.f-dialog .f-card,
+.debt-order-selected-pane,
+.debt-order-source-pane,
+.account-balance-dialog .balance-display-option {
+  border-color: var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-card);
+}
+
+.f-dialog .f-card-header,
+.debt-order-pane-header,
+.debt-order-source-head {
+  border-color: var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-1);
+}
+
+.f-dialog .f-card-header i,
+.debt-order-source-head > i,
+.debt-order-panel-toggle i {
+  color: var(--fui-brand);
+}
+
+.f-dialog .p-inputtext,
+.f-dialog .p-inputnumber-input,
+.f-dialog .p-select,
+.debt-order-dialog .p-inputtext,
+.debt-order-dialog .p-inputnumber-input,
+.debt-order-dialog .p-select,
+.account-balance-dialog .p-inputtext,
+.account-balance-dialog .p-inputnumber-input {
+  border-color: var(--fui-stroke-1) !important;
+  border-radius: var(--fui-radius-md) !important;
+  background: var(--fui-neutral-bg-1) !important;
+  color: var(--fui-text-1) !important;
+  box-shadow: none !important;
+}
+
+.f-dialog .p-inputtext:focus,
+.f-dialog .p-inputnumber-input:focus,
+.f-dialog .p-select:focus,
+.f-dialog .p-select:focus-within,
+.f-dialog .p-select.p-focus,
+.debt-order-dialog .p-inputtext:focus,
+.debt-order-dialog .p-inputnumber-input:focus,
+.debt-order-dialog .p-select:focus,
+.debt-order-dialog .p-select:focus-within,
+.debt-order-dialog .p-select.p-focus,
+.account-balance-dialog .p-inputtext:focus,
+.account-balance-dialog .p-inputnumber-input:focus {
+  border-color: var(--fui-brand) !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.f-btn--primary,
+.debt-order-dialog .p-button:not(.p-button-secondary):not(.p-button-outlined),
+.account-balance-dialog .p-button:not(.p-button-secondary):not(.p-button-outlined) {
+  border-color: var(--fui-brand) !important;
+  background: var(--fui-brand) !important;
+  color: #FFFFFF !important;
+}
+
+.f-btn--primary:hover,
+.debt-order-dialog .p-button:not(.p-button-secondary):not(.p-button-outlined):hover,
+.account-balance-dialog .p-button:not(.p-button-secondary):not(.p-button-outlined):hover {
+  border-color: var(--fui-brand-hover) !important;
+  background: var(--fui-brand-hover) !important;
+}
+
+.f-btn--secondary,
+.account-balance-dialog .p-button.p-button-secondary,
+.account-balance-dialog .p-button.p-button-outlined {
+  border-color: var(--fui-stroke-1) !important;
+  background: var(--fui-neutral-bg-1) !important;
+  color: var(--fui-text-1) !important;
+}
+
+.debt-order-option:hover,
+.debt-order-panel-toggle:hover {
+  border-color: var(--fui-brand);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand-foreground);
+}
+
+.balance-display-option.active {
+  border-color: var(--fui-brand);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand-foreground);
+}
+
+.balance-display-option.active > i:first-child,
+.balance-display-option.active > i:last-child {
+  color: var(--fui-brand-foreground);
+}
+
+.balance-editor-tip {
+  border-color: var(--fui-status-warning-stroke);
+  background: var(--fui-status-warning-bg);
+  color: var(--fui-status-warning-fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-page *,
+  .f-dialog *,
+  .debt-order-dialog *,
+  .account-balance-dialog * {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+.account-table .cell-control.p-inputtext,
+.account-table .cell-control .p-inputtext,
+.account-table .remark-control,
+.account-table .bill-number-input {
+  height: 28px !important;
+  padding: 0 8px !important;
+  line-height: 26px !important;
+  font-size: 13px !important;
+  box-sizing: border-box !important;
+  display: block !important;
+  vertical-align: middle !important;
+  margin: 0 !important;
+}
+
+
+/* ── Fluent 2 State Notices / MessageBars ── */
+.account-state-notice {
+  border-radius: var(--fui-radius-md) !important;
+  border-color: var(--fui-status-danger-stroke) !important;
+  background: var(--fui-status-danger-bg) !important;
+  color: var(--fui-status-danger-fg) !important;
+}
+
+.account-state-notice > i {
+  color: var(--fui-status-danger-fg) !important;
+}
+
+.account-state-notice strong {
+  color: var(--fui-status-danger-fg) !important;
+  font-weight: 600 !important;
+}
+
+.account-state-notice span {
+  color: var(--fui-text-2) !important;
+}
+
+.account-state-notice--conflict {
+  border-color: var(--fui-status-warning-stroke) !important;
+  background: var(--fui-status-warning-bg) !important;
+  color: var(--fui-status-warning-fg) !important;
+}
+
+.account-state-notice--conflict > i,
+.account-state-notice--conflict strong {
+  color: var(--fui-status-warning-fg) !important;
+}
+
+.account-state-notice--recovery {
+  border-color: var(--fui-status-info-stroke) !important;
+  background: var(--fui-status-info-bg) !important;
+  color: var(--fui-status-info-fg) !important;
+}
+
+.account-state-notice--recovery > i,
+.account-state-notice--recovery strong {
+  color: var(--fui-status-info-fg) !important;
+}
+
+.account-state-notice-action {
+  border: 1px solid var(--fui-stroke-1) !important;
+  border-radius: var(--fui-radius-md) !important;
+  background: var(--fui-neutral-bg-1) !important;
+  color: var(--fui-text-1) !important;
+  font-weight: 600 !important;
+  transition: all 120ms ease !important;
+}
+
+.account-state-notice-action:hover {
+  background: var(--fui-neutral-hover) !important;
+  border-color: var(--fui-text-3) !important;
+  color: var(--fui-text-1) !important;
+}
+
+.account-state-notice-action--primary {
+  border-color: var(--fui-brand) !important;
+  background: var(--fui-brand) !important;
+  color: #FFFFFF !important;
+}
+
+.account-state-notice-action--primary:hover {
+  border-color: var(--fui-brand-hover) !important;
+  background: var(--fui-brand-hover) !important;
+}
+
+/* ── Fluent 2 Deposit Table Cell Typography & Actions ── */
+.deposit-row-action {
+  border-color: var(--fui-stroke-1) !important;
+  border-radius: var(--fui-radius-md) !important;
+  background: var(--fui-neutral-bg-1) !important;
+  color: var(--fui-text-2) !important;
+  transition: all 120ms ease !important;
+}
+
+.deposit-row-action:hover:not(:disabled) {
+  background: var(--fui-neutral-hover) !important;
+  border-color: var(--fui-text-3) !important;
+  color: var(--fui-text-1) !important;
+}
+
+.deposit-row-delete {
+  border-color: transparent !important;
+  border-radius: var(--fui-radius-md) !important;
+  background: transparent !important;
+  color: var(--fui-status-danger-fg) !important;
+  transition: all 120ms ease !important;
+}
+
+.deposit-row-delete:hover:not(:disabled) {
+  background: var(--fui-status-danger-bg) !important;
+  border-color: var(--fui-status-danger-stroke) !important;
+  color: var(--fui-status-danger-fg) !important;
+}
+
+.deposit-date,
+.deposit-order-no,
+.deposit-text-cell,
+.deposit-phone,
+.deposit-amount {
+  font-family: var(--fui-font-number) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+.deposit-date {
+  color: var(--fui-text-3) !important;
+}
+
+.deposit-order-no {
+  color: var(--fui-text-1) !important;
+}
+
+.deposit-text-cell,
+.deposit-phone {
+  color: var(--fui-text-2) !important;
+}
+
+.deposit-remark {
+  color: var(--fui-text-3) !important;
+}
+
+.deposit-amount {
+  color: var(--fui-text-1) !important;
+  font-weight: 600 !important;
+}
+
+/* ── Fluent 2 Debt Order Picker List & Option Enhancements ── */
+.debt-order-selected-item {
+  border: 1px solid var(--fui-stroke-2) !important;
+  border-radius: var(--fui-radius-md) !important;
+  background: var(--fui-neutral-bg-1) !important;
+}
+
+.debt-order-option {
+  border: 1px solid var(--fui-stroke-2) !important;
+  border-radius: var(--fui-radius-md) !important;
+  background: var(--fui-neutral-bg-1) !important;
+  transition: all 120ms ease !important;
+}
+
+.debt-order-option:hover {
+  border-color: var(--fui-stroke-1) !important;
+  background: var(--fui-neutral-hover) !important;
+}
+
+.debt-order-option.selected {
+  border-color: var(--fui-brand) !important;
+  background: var(--fui-brand-subtle) !important;
+}
+
+.debt-order-check {
+  border: 1px solid var(--fui-stroke-1) !important;
+  border-radius: var(--fui-radius-md) !important;
+  background: var(--fui-neutral-bg-1) !important;
+  color: var(--fui-text-3) !important;
+}
+
+.debt-order-option.selected .debt-order-check {
+  border-color: var(--fui-brand) !important;
+  background: var(--fui-brand) !important;
+  color: #FFFFFF !important;
+}
+
+.debt-order-amount,
+.debt-order-total-amount {
+  font-family: var(--fui-font-number) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+.debt-order-clear {
+  border: 1px solid var(--fui-stroke-1) !important;
+  border-radius: var(--fui-radius-md) !important;
+  background: var(--fui-neutral-bg-1) !important;
+  color: var(--fui-text-2) !important;
+  transition: all 120ms ease !important;
+}
+
+.debt-order-clear:hover {
+  background: var(--fui-neutral-hover) !important;
+  border-color: var(--fui-text-3) !important;
+  color: var(--fui-text-1) !important;
+}
+
+.debt-order-remove {
+  border-radius: var(--fui-radius-md) !important;
+  color: var(--fui-text-3) !important;
+}
+
+.debt-order-remove:hover {
+  background: var(--fui-status-danger-bg) !important;
+  color: var(--fui-status-danger-fg) !important;
 }
