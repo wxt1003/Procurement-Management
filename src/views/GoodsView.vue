@@ -455,7 +455,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   --fui-radius-lg: 8px;
   --fui-radius-full: 9999px;
   --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
-  --fui-font-number: "JetBrains Mono", var(--font-ui, "Microsoft YaHei UI", sans-serif), monospace;
+  --fui-font-number: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
   --color-primary: var(--fui-brand);
   --color-primary-hover: var(--fui-brand-hover);
   --color-primary-soft: var(--fui-brand-subtle);

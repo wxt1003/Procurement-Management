@@ -877,7 +877,7 @@ async function saveDepositDialog() {
     toast.add({ severity: 'warn', summary: '付款方式不能为空', life: 2200 })
     return
   }
-  if (normalizeDepositStatus(form.status) !== 'PENDING_DEDUCTION' && !form.statusChangeReason?.trim()) {
+  if (!row && normalizeDepositStatus(form.status) !== 'PENDING_DEDUCTION' && !form.statusChangeReason?.trim()) {
     toast.add({ severity: 'warn', summary: '请填写状态变更原因', life: 2400 })
     return
   }

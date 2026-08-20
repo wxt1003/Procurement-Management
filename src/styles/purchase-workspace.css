@@ -65,7 +65,7 @@
 
   /* ── Font Stacks ── */
   --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
-  --fui-font-number: "JetBrains Mono", var(--font-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif), monospace;
+  --fui-font-number: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
 }
 
 /* ── Dark Mode Token Mappings ── */

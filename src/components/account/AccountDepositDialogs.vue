@@ -157,8 +157,8 @@ const depositDateModel = computed<Date | null>({
             </div>
           </div>
 
-          <!-- Status Reason (if changed) -->
-          <div v-if="normalizeDepositStatus(depositForm.status) !== 'PENDING_DEDUCTION'" class="f-field">
+          <!-- Status Reason (only when changing status via 定金管理) -->
+          <div v-if="!depositTargetRow && normalizeDepositStatus(depositForm.status) !== 'PENDING_DEDUCTION'" class="f-field">
             <label class="f-label">状态变更原因 <span class="req">*</span></label>
             <InputText v-model="depositForm.statusChangeReason" placeholder="填写变更说明" class="f-input" />
           </div>
@@ -473,7 +473,8 @@ const depositDateModel = computed<Date | null>({
   border-radius: var(--fui-radius-md, 4px) !important;
   background: var(--fui-neutral-bg-1, #FFFFFF) !important;
   color: var(--fui-text-1, #242424) !important;
-  font-size: 13px !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
   box-shadow: none !important;
   outline: none !important;
   transition: border-color 0.12s ease;
@@ -491,7 +492,8 @@ const depositDateModel = computed<Date | null>({
 
 :deep(.f-input::placeholder) {
   color: var(--fui-text-3, #616161) !important;
-  font-size: 13px !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
 }
 
 /* ── Select Component ── */
@@ -523,7 +525,8 @@ const depositDateModel = computed<Date | null>({
   display: flex;
   align-items: center;
   color: var(--fui-text-1, #242424);
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 400;
 }
 
 :deep(.f-select .p-select-dropdown) {
@@ -533,7 +536,8 @@ const depositDateModel = computed<Date | null>({
 
 .f-placeholder {
   color: var(--fui-text-3, #616161);
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 400;
 }
 
 /* ── InputNumber Component ── */
@@ -550,7 +554,7 @@ const depositDateModel = computed<Date | null>({
   border-radius: var(--fui-radius-md, 4px) !important;
   background: var(--fui-neutral-bg-1, #FFFFFF) !important;
   color: var(--fui-text-1, #242424) !important;
-  font-size: 13px !important;
+  font-size: 14px !important;
   font-family: var(--fui-font-number) !important;
   font-weight: 600 !important;
   font-variant-numeric: tabular-nums !important;
@@ -571,7 +575,8 @@ const depositDateModel = computed<Date | null>({
 
 :deep(.f-input-number .p-inputnumber-input::placeholder) {
   color: var(--fui-text-3, #616161) !important;
-  font-size: 13px !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
 }
 
 /* ── Footer Actions & DatePicker ── */

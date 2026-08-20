@@ -1,26 +1,3 @@
-/* ─── Local JetBrains Mono Font Declarations ─── */
-@font-face {
-  font-family: 'JetBrains Mono';
-  src: url('../assets/fonts/JetBrainsMono-400.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'JetBrains Mono';
-  src: url('../assets/fonts/JetBrainsMono-600.woff2') format('woff2');
-  font-weight: 500 600;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'JetBrains Mono';
-  src: url('../assets/fonts/JetBrainsMono-700.woff2') format('woff2');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
 /* ─── Local PingFang SC Font Declarations ─── */
 @font-face {
   font-family: 'PingFang SC';
@@ -65,14 +42,15 @@
     sans-serif;
 
   --font-number:
-    "JetBrains Mono",
     "PingFang SC",
-    monospace;
+    "Microsoft YaHei UI",
+    "Microsoft YaHei",
+    sans-serif;
 
   --font-base: var(--font-ui);
   --font-sans: var(--font-ui);
   --font-primary: var(--font-ui);
-  --font-mono: "JetBrains Mono", "PingFang SC", Consolas, ui-monospace, monospace;
+  --font-mono: var(--font-ui);
 
   /* Font Size Tokens (§3, §33) */
   --font-size-xs: 11px;
