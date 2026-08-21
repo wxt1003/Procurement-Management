@@ -62,10 +62,28 @@ const SUPPLIER_TYPE_COLORS = [
   { background: '#ffedd5', color: '#c2410c' },
 ]
 
+// Supplier type CSS class mapping (colors defined in purchase-workspace.css)
+const SUPPLIER_TYPE_CLASSES = [
+  'supplier-type-0', 'supplier-type-1', 'supplier-type-2',
+  'supplier-type-3', 'supplier-type-4', 'supplier-type-5',
+  'supplier-type-6', 'supplier-type-7', 'supplier-type-8',
+  'supplier-type-9',
+]
+
 export function supplierTypeLabel(type?: string | null) {
   return SUPPLIER_TYPE_LABELS[type ?? ''] ?? type ?? ''
 }
 
+export function supplierTypeClass(type?: string | null) {
+  const normalized = supplierTypeLabel(type).trim()
+  if (!normalized) return 'supplier-type-default'
+
+  let hash = 0
+  for (const char of normalized) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return SUPPLIER_TYPE_CLASSES[hash % SUPPLIER_TYPE_CLASSES.length]
+}
+
+/** @deprecated Use supplierTypeClass() instead for dark mode support */
 export function supplierTypeStyle(type?: string | null) {
   const normalized = supplierTypeLabel(type).trim()
   if (!normalized) return { background: '#e2e8f0', color: '#64748b' }

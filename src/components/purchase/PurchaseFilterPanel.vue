@@ -168,7 +168,7 @@ function handleResetAll() {
           aria-label="开始日期"
           style="width: 130px"
         />
-        <span aria-hidden="true" style="color: var(--fui-text-3, #616161)">至</span>
+        <span aria-hidden="true" style="color: var(--fui-text-3)">至</span>
         <input
           v-model="endDateString"
           id="purchase-filter-date-to"
@@ -180,9 +180,11 @@ function handleResetAll() {
       </div>
 
       <!-- 快捷时间预设分段微标签 -->
-      <div class="fb-segment-group">
+      <div class="fb-segment-group" role="radiogroup" aria-label="快捷时间筛选">
         <button
           type="button"
+          role="radio"
+          :aria-checked="datePreset === 'ALL'"
           class="fb-segment-btn"
           :class="{ active: datePreset === 'ALL' }"
           @click="handleDatePreset('ALL')"
@@ -191,6 +193,8 @@ function handleResetAll() {
         </button>
         <button
           type="button"
+          role="radio"
+          :aria-checked="datePreset === 'today'"
           class="fb-segment-btn"
           :class="{ active: datePreset === 'today' }"
           @click="handleDatePreset('today')"
@@ -199,6 +203,8 @@ function handleResetAll() {
         </button>
         <button
           type="button"
+          role="radio"
+          :aria-checked="datePreset === '7d'"
           class="fb-segment-btn"
           :class="{ active: datePreset === '7d' }"
           @click="handleDatePreset('7d')"
@@ -207,6 +213,8 @@ function handleResetAll() {
         </button>
         <button
           type="button"
+          role="radio"
+          :aria-checked="datePreset === 'month'"
           class="fb-segment-btn"
           :class="{ active: datePreset === 'month' }"
           @click="handleDatePreset('month')"
@@ -215,6 +223,8 @@ function handleResetAll() {
         </button>
         <button
           type="button"
+          role="radio"
+          :aria-checked="datePreset === '30d'"
           class="fb-segment-btn"
           :class="{ active: datePreset === '30d' }"
           @click="handleDatePreset('30d')"
@@ -271,9 +281,10 @@ function handleResetAll() {
           type="button"
           class="fb-btn"
           :disabled="exporting || total === 0"
+          :aria-busy="exporting"
           @click="emit('export')"
         >
-          <i :class="exporting ? 'ti ti-loader' : 'ti ti-file-spreadsheet'"></i>
+          <i :class="exporting ? 'ti ti-loader animate-spin' : 'ti ti-file-spreadsheet'"></i>
           <span>{{ selectedCount ? `导出已选(${selectedCount})` : '导出 Excel' }}</span>
         </button>
       </div>

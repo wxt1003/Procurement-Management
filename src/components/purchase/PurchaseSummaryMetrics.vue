@@ -105,22 +105,30 @@ const monthlyRecordShare = computed(() => {
 </script>
 
 <template>
-  <div class="fb-kpi-row">
+  <div class="fb-kpi-row" role="region" aria-label="进货统计指标">
     <!-- Card 1: 进货金额 -->
     <div class="fb-kpi-card">
       <div class="fb-kpi-head">
         <span>{{ periodTitle }}</span>
-        <i class="ti ti-calendar-stats" style="color: var(--fui-brand, #0F6CBD)"></i>
+        <i class="ti ti-calendar-stats" style="color: var(--fui-brand)"></i>
       </div>
       <div class="fb-kpi-val-row">
         <div class="fb-kpi-value">¥{{ formatCurrency(stats?.monthlyAmount) }}</div>
         <span class="fb-kpi-trend info">{{ stats?.totalRecords ? `占全部 ${monthlyRecordShare}%` : '—' }}</span>
       </div>
       <div class="fb-kpi-progress">
-        <div class="fb-kpi-progress-bar" :style="{ width: `${monthlyRecordShare}%`, backgroundColor: 'var(--fui-brand, #0F6CBD)' }"></div>
+        <div
+          class="fb-kpi-progress-bar"
+          role="progressbar"
+          :aria-valuenow="monthlyRecordShare"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          :aria-label="`${periodTitle}占比`"
+          :style="{ width: `${monthlyRecordShare}%`, backgroundColor: 'var(--fui-brand)' }"
+        ></div>
       </div>
       <div class="fb-kpi-footer">
-        <span style="color: var(--fui-brand, #0F6CBD); font-weight: 600">{{ periodFooter }}</span>
+        <span style="color: var(--fui-brand); font-weight: 600">{{ periodFooter }}</span>
         <span>共 {{ stats?.totalRecords ?? 0 }} 条记录</span>
       </div>
     </div>
@@ -129,20 +137,28 @@ const monthlyRecordShare = computed(() => {
     <div class="fb-kpi-card">
       <div class="fb-kpi-head">
         <span>未付款金额 (待付)</span>
-        <i class="ti ti-clock-dollar" style="color: var(--fui-status-warning-fg, #835B00)"></i>
+        <i class="ti ti-clock-dollar" style="color: var(--fui-status-warning-fg)"></i>
       </div>
       <div class="fb-kpi-val-row">
-        <div class="fb-kpi-value" style="color: var(--fui-status-warning-fg, #835B00)">
+        <div class="fb-kpi-value" style="color: var(--fui-status-warning-fg)">
           ¥{{ formatCurrency(stats?.unpaidAmount) }}
         </div>
         <span class="fb-kpi-trend warning">占比 {{ unpaidPercent }}%</span>
       </div>
       <div class="fb-kpi-progress">
-        <div class="fb-kpi-progress-bar" :style="{ width: `${Math.max(15, unpaidPercent)}%`, backgroundColor: 'var(--fui-status-warning-fg, #835B00)' }"></div>
+        <div
+          class="fb-kpi-progress-bar"
+          role="progressbar"
+          :aria-valuenow="unpaidPercent"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-label="未付款比例"
+          :style="{ width: `${Math.max(15, unpaidPercent)}%`, backgroundColor: 'var(--fui-status-warning-fg)' }"
+        ></div>
       </div>
       <div class="fb-kpi-footer">
-        <span style="color: var(--fui-status-warning-fg, #835B00); font-weight: 600">共 {{ stats?.unpaidSupplierCount ?? 0 }} 家供货商待结清</span>
-        <span style="color: var(--fui-text-3, #616161)">对公结款</span>
+        <span style="color: var(--fui-status-warning-fg); font-weight: 600">共 {{ stats?.unpaidSupplierCount ?? 0 }} 家供货商待结清</span>
+        <span style="color: var(--fui-text-3)">对公结款</span>
       </div>
     </div>
 
@@ -150,20 +166,28 @@ const monthlyRecordShare = computed(() => {
     <div class="fb-kpi-card">
       <div class="fb-kpi-head">
         <span>{{ isDateFiltered ? '所选区间待退款' : '退货待退款金额' }}</span>
-        <i class="ti ti-receipt-refund" style="color: var(--fui-status-danger-fg, #BC1010)"></i>
+        <i class="ti ti-receipt-refund" style="color: var(--fui-status-danger-fg)"></i>
       </div>
       <div class="fb-kpi-val-row">
-        <div class="fb-kpi-value" style="color: var(--fui-status-danger-fg, #BC1010)">
+        <div class="fb-kpi-value" style="color: var(--fui-status-danger-fg)">
           ¥{{ formatCurrency(unrefundedStats.amount) }}
         </div>
         <span class="fb-kpi-trend danger">待退款 {{ unrefundedStats.count }} 笔</span>
       </div>
       <div class="fb-kpi-progress">
-        <div class="fb-kpi-progress-bar" :style="{ width: `${unrefundedStats.percent}%`, backgroundColor: 'var(--fui-status-danger-fg, #BC1010)' }"></div>
+        <div
+          class="fb-kpi-progress-bar"
+          role="progressbar"
+          :aria-valuenow="unrefundedStats.percent"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-label="退货待退款比例"
+          :style="{ width: `${unrefundedStats.percent}%`, backgroundColor: 'var(--fui-status-danger-fg)' }"
+        ></div>
       </div>
       <div class="fb-kpi-footer">
-        <span style="color: var(--fui-status-danger-fg, #BC1010); font-weight: 600">待退款 {{ unrefundedStats.count }} 笔</span>
-        <span style="color: var(--fui-text-3, #616161)">{{ isDateFiltered ? '当前区间统计' : '全部记录统计' }}</span>
+        <span style="color: var(--fui-status-danger-fg); font-weight: 600">待退款 {{ unrefundedStats.count }} 笔</span>
+        <span style="color: var(--fui-text-3)">{{ isDateFiltered ? '当前区间统计' : '全部记录统计' }}</span>
       </div>
     </div>
 
@@ -171,15 +195,15 @@ const monthlyRecordShare = computed(() => {
     <div class="fb-kpi-card is-chart">
       <div class="fb-kpi-head">
         <span>{{ isDateFiltered ? '区间供货商排行' : '供货商金额排行' }}</span>
-        <i class="ti ti-chart-bar" style="color: var(--fui-brand, #0F6CBD)"></i>
+        <i class="ti ti-chart-bar" style="color: var(--fui-brand)"></i>
       </div>
       
       <div class="fb-supplier-chart">
         <div v-for="(sup, idx) in supplierRanking" :key="idx" class="fb-rank-row">
           <div class="fb-rank-info">
             <span class="fb-rank-badge" :style="sup.isEmpty ? { opacity: 0.35 } : {}">{{ idx + 1 }}</span>
-            <span class="fb-rank-name" :style="sup.isEmpty ? { color: 'var(--fui-text-3, #616161)' } : {}" :title="sup.supplier">{{ sup.supplier }}</span>
-            <span class="fb-rank-val tnum" :style="sup.isEmpty ? { color: 'var(--fui-text-3, #616161)' } : {}">
+            <span class="fb-rank-name" :style="sup.isEmpty ? { color: 'var(--fui-text-3)' } : {}" :title="sup.supplier">{{ sup.supplier }}</span>
+            <span class="fb-rank-val tnum" :style="sup.isEmpty ? { color: 'var(--fui-text-3)' } : {}">
               {{ sup.amount != null ? `¥${Number(sup.amount).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}` : '—' }}
             </span>
           </div>

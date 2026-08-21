@@ -209,7 +209,7 @@ onBeforeUnmount(disablePurchaseShortcut)
 </script>
 
 <template>
-  <div class="purchase-page">
+  <div class="purchase-page" role="main" aria-label="进货管理工作台">
     <PurchaseSummaryMetrics :stats="stats" :records="records" :filters="filters" />
 
     <PurchaseEntryPanel

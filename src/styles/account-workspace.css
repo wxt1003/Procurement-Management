@@ -10,6 +10,7 @@
   --fui-brand-subtle-hover: #CFE4FA;
   --fui-brand-border: #B4D6FA;
   --fui-brand-foreground: #0F6CBD;
+  --fui-on-brand: #FFFFFF;
   --fui-neutral-bg-1: #FFFFFF;
   --fui-neutral-bg-2: #FAFAFA;
   --fui-neutral-bg-3: #F5F5F5;
@@ -25,6 +26,9 @@
   --fui-stroke-1: #D1D1D1;
   --fui-stroke-2: #E0E0E0;
   --fui-stroke-subtle: #F0F0F0;
+  --fui-stroke-focus-1: #000000;
+  --fui-stroke-focus-2: #FFFFFF;
+  --fui-dialog-overlay: rgba(0, 0, 0, 0.32);
   --fui-status-success-bg: #DFF6DD;
   --fui-status-success-fg: #0E700E;
   --fui-status-success-stroke: #B1E5AF;
@@ -43,6 +47,8 @@
   --fui-radius-sm: 2px;
   --fui-radius-md: 4px;
   --fui-radius-lg: 8px;
+  --fui-radius-xl: 12px;
+  --fui-radius-none: 0px;
   --fui-radius-full: 9999px;
   --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
   --fui-font-number: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
@@ -57,6 +63,7 @@
   --fui-brand-subtle-hover: #12385C;
   --fui-brand-border: #1E4976;
   --fui-brand-foreground: #479EF5;
+  --fui-on-brand: #FFFFFF;
   --fui-neutral-bg-1: #242424;
   --fui-neutral-bg-2: #1F1F1F;
   --fui-neutral-bg-3: #141414;
@@ -72,6 +79,9 @@
   --fui-stroke-1: #525252;
   --fui-stroke-2: #3D3D3D;
   --fui-stroke-subtle: #292929;
+  --fui-stroke-focus-1: #FFFFFF;
+  --fui-stroke-focus-2: #000000;
+  --fui-dialog-overlay: rgba(0, 0, 0, 0.54);
   --fui-status-success-bg: #0B2912;
   --fui-status-success-fg: #54B054;
   --fui-status-success-stroke: #1B5E28;

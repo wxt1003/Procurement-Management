@@ -16,46 +16,195 @@ const props = withDefaults(defineProps<{
 
 <template>
   <article class="pm-kpi-card" :class="`tone-${props.tone}`">
-    <div class="pm-kpi-label">
-      <span>{{ props.title }}<small v-if="props.subtitle">{{ props.subtitle }}</small></span>
-      <i v-if="props.icon" :class="props.icon"></i>
+    <div class="pm-kpi-header">
+      <div class="pm-kpi-titles">
+        <span class="pm-kpi-title">{{ props.title }}</span>
+        <small v-if="props.subtitle" class="pm-kpi-subtitle">{{ props.subtitle }}</small>
+      </div>
+      <div v-if="props.icon" class="pm-kpi-icon-wrap" :class="`icon-tone-${props.tone}`">
+        <i :class="props.icon"></i>
+      </div>
     </div>
-    <strong>{{ props.value }}</strong>
-    <p v-if="props.description">{{ props.description }}</p>
+    <div class="pm-kpi-body">
+      <strong class="pm-kpi-value" :class="`val-tone-${props.tone}`">{{ props.value }}</strong>
+      <p v-if="props.description" class="pm-kpi-desc">{{ props.description }}</p>
+    </div>
   </article>
 </template>
 
 <style scoped>
 .pm-kpi-card {
-  --kpi-accent: var(--color-body-mid, #525252);
+  --kpi-brand: var(--fui-brand, #0F6CBD);
+  --kpi-brand-subtle: var(--fui-brand-subtle, #EBF3FC);
+  --kpi-brand-border: var(--fui-brand-border, #B4D6FA);
+
+  --kpi-success-fg: var(--fui-status-success-fg, #0E700E);
+  --kpi-success-bg: var(--fui-status-success-bg, #DFF6DD);
+  --kpi-success-stroke: var(--fui-status-success-stroke, #A8E5A4);
+
+  --kpi-warning-fg: var(--fui-status-warning-fg, #8A6600);
+  --kpi-warning-bg: var(--fui-status-warning-bg, #FFF4CE);
+  --kpi-warning-stroke: var(--fui-status-warning-stroke, #FCE183);
+
+  --kpi-danger-fg: var(--fui-status-danger-fg, #C42B1C);
+  --kpi-danger-bg: var(--fui-status-danger-bg, #FDF3F4);
+  --kpi-danger-stroke: var(--fui-status-danger-stroke, #F1B2B8);
+
+  --kpi-info-fg: var(--fui-status-info-fg, #0F6CBD);
+  --kpi-info-bg: var(--fui-status-info-bg, #EBF3FC);
+  --kpi-info-stroke: var(--fui-status-info-stroke, #B4D6FA);
+
   min-width: 0;
-  height: 128px;
-  min-height: 128px;
   box-sizing: border-box;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "label icon" "value icon" "sub icon";
-  align-content: space-between;
-  gap: 2px 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--border, #E5E7EB);
-  border-left: 4px solid var(--kpi-accent);
-  border-radius: 6px;
-  background: var(--color-canvas-card, #ffffff);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  transition: transform .18s ease, box-shadow .18s ease, border-color .16s ease;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 16px;
+  min-height: 104px;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+  font-family: var(--fui-font-base, "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif);
 }
-.pm-kpi-card:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06); }
-.pm-kpi-label { display: contents; }
-.pm-kpi-label span { grid-area: label; min-width: 0; color: var(--text-secondary, #525866); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pm-kpi-label small { margin-left: 5px; color: var(--text-tertiary, #868C98); font-size: 12px; font-weight: 400; }
-.pm-kpi-label i { grid-area: icon; align-self: start; color: var(--kpi-accent); font-size: 20px; opacity: .75; }
-.pm-kpi-card strong { grid-area: value; min-width: 0; overflow: hidden; color: var(--kpi-accent); font-family: var(--font-mono, monospace); font-size: 20px; font-weight: 600; line-height: 24px; letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pm-kpi-card p { grid-area: sub; margin: 0; overflow: hidden; color: var(--text-secondary, #525866); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
-.tone-primary { --kpi-accent: var(--color-primary, #ff4f00); }
-.tone-info { --kpi-accent: var(--status-info-solid, #2563eb); }
-.tone-warning { --kpi-accent: var(--status-warning-solid, #d97706); }
-.tone-success { --kpi-accent: var(--status-success-solid, #16a34a); }
-.tone-danger { --kpi-accent: var(--status-danger-solid, #dc2626); }
-.tone-neutral { --kpi-accent: var(--color-body-mid, #525252); }
+
+.pm-kpi-card:hover {
+  border-color: var(--fui-stroke-1, #D1D1D1);
+  box-shadow: var(--fui-shadow-flyout, 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14));
+}
+
+.pm-kpi-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pm-kpi-titles {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.pm-kpi-title {
+  color: var(--fui-text-2, #424242);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pm-kpi-subtitle {
+  color: var(--fui-text-3, #616161);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pm-kpi-icon-wrap {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: var(--fui-radius-md, 4px);
+  border: 1px solid transparent;
+  font-size: 16px;
+}
+
+.icon-tone-primary {
+  background: var(--kpi-brand-subtle);
+  color: var(--kpi-brand);
+  border-color: var(--kpi-brand-border);
+}
+
+.icon-tone-info {
+  background: var(--kpi-info-bg);
+  color: var(--kpi-info-fg);
+  border-color: var(--kpi-info-stroke);
+}
+
+.icon-tone-warning {
+  background: var(--kpi-warning-bg);
+  color: var(--kpi-warning-fg);
+  border-color: var(--kpi-warning-stroke);
+}
+
+.icon-tone-success {
+  background: var(--kpi-success-bg);
+  color: var(--kpi-success-fg);
+  border-color: var(--kpi-success-stroke);
+}
+
+.icon-tone-danger {
+  background: var(--kpi-danger-bg);
+  color: var(--kpi-danger-fg);
+  border-color: var(--kpi-danger-stroke);
+}
+
+.icon-tone-neutral {
+  background: var(--fui-neutral-bg-4, #F0F0F0);
+  color: var(--fui-text-2, #424242);
+  border-color: var(--fui-stroke-2, #E0E0E0);
+}
+
+.pm-kpi-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.pm-kpi-value {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fui-text-1, #242424);
+  font-family: var(--fui-font-number, "Segoe UI Variable Display", -apple-system, "SF Pro Text", tabular-nums, sans-serif);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pm-kpi-value.val-tone-danger {
+  color: var(--kpi-danger-fg);
+}
+
+.pm-kpi-value.val-tone-warning {
+  color: var(--kpi-warning-fg);
+}
+
+.pm-kpi-value.val-tone-success {
+  color: var(--kpi-success-fg);
+}
+
+.pm-kpi-value.val-tone-primary {
+  color: var(--kpi-brand);
+}
+
+.pm-kpi-value.val-tone-info {
+  color: var(--kpi-info-fg);
+}
+
+.pm-kpi-desc {
+  margin: 0;
+  overflow: hidden;
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 </style>

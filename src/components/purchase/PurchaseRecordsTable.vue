@@ -8,7 +8,7 @@ import {
   isPurchaseRecordEditable as isRecordEditable,
   purchaseRecordLockReason as recordLockReason,
   supplierTypeLabel,
-  supplierTypeStyle,
+  supplierTypeClass,
   formatSignedCurrency,
   type PurchaseFilterState,
 } from '../../domain/purchasePresentation'
@@ -413,7 +413,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
     </div>
 
     <!-- Table Container -->
-    <div class="fb-table-wrap">
+    <div class="fb-table-wrap" tabindex="0" role="region" aria-label="进货明细记录表格">
       <table class="fb-table" aria-label="进货明细记录">
         <thead>
           <tr>
@@ -442,19 +442,19 @@ function getPaymentTooltip(r: PurchaseRecord): string {
         </thead>
         <tbody>
           <tr v-if="loading && records.length === 0">
-            <td :colspan="tableColumnCount" style="text-align: center; padding: 48px 16px; color: var(--text-muted, #9CA3AF)">
+            <td :colspan="tableColumnCount" style="text-align: center; padding: 48px 16px; color: var(--fui-text-disabled)">
               <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px">
-                <i class="ti ti-loader animate-spin" style="font-size: 24px; color: var(--primary-bg, #111827)"></i>
+                <i class="ti ti-loader animate-spin" style="font-size: 24px; color: var(--fui-brand)"></i>
                 <span>正在加载记录...</span>
               </div>
             </td>
           </tr>
           <tr v-else-if="records.length === 0">
-            <td :colspan="tableColumnCount" style="text-align: center; padding: 48px 16px; color: var(--text-muted, #9CA3AF)">
+            <td :colspan="tableColumnCount" style="text-align: center; padding: 48px 16px; color: var(--fui-text-disabled)">
               <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px">
                 <i class="ti ti-inbox" style="font-size: 28px; opacity: 0.5"></i>
-                <span style="font-size: 14px; color: #6B7280">暂无匹配进货明细记录</span>
-                <span style="font-size: 12px; color: #9CA3AF">尝试切换筛选条件或录入新进货单</span>
+                <span style="font-size: 14px; color: var(--fui-text-3)">暂无匹配进货明细记录</span>
+                <span style="font-size: 12px; color: var(--fui-text-disabled)">尝试切换筛选条件或录入新进货单</span>
               </div>
             </td>
           </tr>
@@ -475,13 +475,13 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             </td>
 
             <!-- Date -->
-            <td class="tnum" style="color: #4B5563">{{ r.date }}</td>
+            <td class="tnum" style="color: var(--fui-text-3)">{{ r.date }}</td>
 
             <!-- Code (Primary Key Column) -->
             <td>
               <div class="copyable-cell">
                 <div style="display: flex; align-items: center; gap: 6px; min-width: 0">
-                  <strong class="tnum" style="font-weight: 600; color: #111827">{{ r.code }}</strong>
+                  <strong class="tnum" style="font-weight: 600; color: var(--fui-text-1)">{{ r.code }}</strong>
                 </div>
                 <button
                   type="button"
@@ -502,11 +502,11 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                   <span
                     v-if="r.supplierType"
                     class="supplier-kind"
-                    :style="supplierTypeStyle(r.supplierType)"
+                    :class="supplierTypeClass(r.supplierType)"
                   >
                     {{ supplierTypeLabel(r.supplierType) }}
                   </span>
-                  <span class="supplier-name" style="color: var(--fui-text-1, #242424)">{{ r.supplierName }}</span>
+                  <span class="supplier-name" style="color: var(--fui-text-1)">{{ r.supplierName }}</span>
                 </span>
                 <button
                   type="button"
@@ -523,7 +523,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             <!-- Optional detail fields -->
             <td v-if="optionalColumns.spec">
               <div class="copyable-cell">
-                <span class="goods-spec" style="color: #6B7280">{{ formatSpecDisplay(r.spec, r.specUnit) || '—' }}</span>
+                <span class="goods-spec" style="color: var(--fui-text-3)">{{ formatSpecDisplay(r.spec, r.specUnit) || '—' }}</span>
                 <button
                   v-if="r.spec"
                   type="button"
@@ -536,12 +536,12 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                 </button>
               </div>
             </td>
-            <td v-if="optionalColumns.unit" style="text-align: center; color: #6B7280">{{ r.unit || '—' }}</td>
+            <td v-if="optionalColumns.unit" style="text-align: center; color: var(--fui-text-3)">{{ r.unit || '—' }}</td>
 
             <!-- Qty -->
             <td
               class="num-cell"
-              :style="{ fontWeight: 500, color: r.qty < 0 ? '#B91C1C' : '#111827' }"
+              :style="{ fontWeight: 500, color: r.qty < 0 ? 'var(--fui-status-danger-fg)' : 'var(--fui-text-1)' }"
             >
               <div class="copyable-cell" style="justify-content: flex-end; width: 100%">
                 <span>{{ formatSignedNumber(r.qty) }}</span>
@@ -557,7 +557,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
               </div>
             </td>
 
-            <td v-if="optionalColumns.price" class="num-cell" style="color: #374151">
+            <td v-if="optionalColumns.price" class="num-cell" style="color: var(--fui-text-2)">
               <div class="copyable-cell" style="justify-content: flex-end; width: 100%">
                 <span>¥{{ Number(r.price).toFixed(2) }}</span>
                 <button
@@ -575,7 +575,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             <!-- Subtotal -->
             <td
               class="num-cell"
-              :style="{ fontWeight: 600, color: r.qty < 0 ? '#B91C1C' : '#111827' }"
+              :style="{ fontWeight: 600, color: r.qty < 0 ? 'var(--fui-status-danger-fg)' : 'var(--fui-text-1)' }"
             >
               <div class="copyable-cell" style="justify-content: flex-end; width: 100%">
                 <span>{{ formatSignedCurrency(r.subtotal) }}</span>
@@ -621,10 +621,10 @@ function getPaymentTooltip(r: PurchaseRecord): string {
               </button>
             </td>
 
-            <td v-if="optionalColumns.address" style="color: #6B7280; max-width: 140px; overflow: hidden; text-overflow: ellipsis" :title="r.address || ''">
+            <td v-if="optionalColumns.address" style="color: var(--fui-text-3); max-width: 140px; overflow: hidden; text-overflow: ellipsis" :title="r.address || ''">
               {{ r.address || '—' }}
             </td>
-            <td v-if="optionalColumns.remark" style="color: #9CA3AF; max-width: 140px; overflow: hidden; text-overflow: ellipsis" :title="r.remark || ''">
+            <td v-if="optionalColumns.remark" style="color: var(--fui-text-disabled); max-width: 140px; overflow: hidden; text-overflow: ellipsis" :title="r.remark || ''">
               {{ r.remark || '—' }}
             </td>
 
@@ -752,7 +752,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
           <span class="summary-divider">/</span>
           <span>进货数量 <strong class="summary-val">{{ formatSignedNumber(totalQty) }}</strong></span>
           <span class="summary-divider">·</span>
-          <span>小计金额 <strong class="summary-val" style="color: var(--text-primary, #111827)">{{ formatSignedCurrency(totalSub) }}</strong></span>
+          <span>小计金额 <strong class="summary-val" style="color: var(--fui-text-1)">{{ formatSignedCurrency(totalSub) }}</strong></span>
         </div>
       </template>
     </Pagination>

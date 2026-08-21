@@ -246,7 +246,7 @@ function getTodayString() {
       </section>
 
       <!-- 错误提示 -->
-      <div v-if="props.error" class="fui-error-banner">
+      <div v-if="props.error" class="fui-error-banner" role="alert" aria-live="assertive">
         <i class="ti ti-alert-circle"></i>
         <span>{{ props.error }}</span>
       </div>
@@ -286,28 +286,28 @@ function getTodayString() {
 <style scoped>
 /* ── Fluent 2 Dialog 根容器 ── */
 .fui-payment-dialog :deep(.p-dialog) {
-  border-radius: 8px;
-  background: var(--surface, #FFFFFF);
-  box-shadow: 0 16px 36px -4px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.06);
-  border: 1px solid var(--border-strong, #E0E0E0);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-dialog);
+  border: 1px solid var(--fui-stroke-1);
   overflow: hidden;
 }
 
 .fui-payment-dialog :deep(.p-dialog-header) {
   padding: 14px 18px 12px 18px;
-  background: var(--surface-subtle, #FAFAFA);
-  border-bottom: 1px solid var(--border, #EDEDED);
+  background: var(--fui-neutral-bg-2);
+  border-bottom: 1px solid var(--fui-stroke-2);
 }
 
 .fui-payment-dialog :deep(.p-dialog-content) {
   padding: 14px 18px;
-  background: var(--surface, #FFFFFF);
+  background: var(--fui-neutral-bg-1);
 }
 
 .fui-payment-dialog :deep(.p-dialog-footer) {
   padding: 10px 18px;
-  background: var(--surface-subtle, #FAFAFA);
-  border-top: 1px solid var(--border, #EDEDED);
+  background: var(--fui-neutral-bg-2);
+  border-top: 1px solid var(--fui-stroke-2);
 }
 
 /* ── 1. Header ── */
@@ -320,9 +320,9 @@ function getTodayString() {
 .fui-header-icon {
   width: 36px;
   height: 36px;
-  border-radius: 6px;
-  background: #EBF3FC;
-  color: #0F6CBD;
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -330,8 +330,8 @@ function getTodayString() {
   flex-shrink: 0;
 }
 .fui-header-icon.is-return {
-  background: #FDF3F4;
-  color: #C42B1C;
+  background: var(--fui-status-danger-bg);
+  color: var(--fui-status-danger-fg);
 }
 
 .fui-header-text {
@@ -349,13 +349,13 @@ function getTodayString() {
 .fui-title {
   font-size: 15px;
   font-weight: 600;
-  color: var(--text-primary, #242424);
+  color: var(--fui-text-1);
   line-height: 20px;
 }
 
 .fui-desc {
   font-size: 12px;
-  color: var(--text-secondary, #616161);
+  color: var(--fui-text-3);
   margin: 0;
   line-height: 16px;
 }
@@ -369,9 +369,9 @@ function getTodayString() {
 
 /* ── 基础卡片容器 ── */
 .fui-card {
-  background: var(--surface-subtle, #FAFAFA);
-  border: 1px solid var(--border, #E0E0E0);
-  border-radius: 6px;
+  background: var(--fui-neutral-bg-2);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
@@ -379,14 +379,14 @@ function getTodayString() {
 }
 
 .fui-req {
-  color: #C42B1C;
+  color: var(--fui-status-danger-fg);
   margin-left: 2px;
 }
 
 /* ── 2. 单据摘要卡片 ── */
 .fui-receipt-card {
-  background: #F8F9FA;
-  border-color: #E5E7EB;
+  background: var(--fui-neutral-bg-2);
+  border-color: var(--fui-stroke-2);
 }
 
 .fui-receipt-top {
@@ -406,20 +406,20 @@ function getTodayString() {
 
 .fui-receipt-icon {
   font-size: 15px;
-  color: #0F6CBD;
+  color: var(--fui-brand);
   flex-shrink: 0;
 }
 
 .code-label {
   font-size: 11.5px;
-  color: var(--text-secondary, #616161);
+  color: var(--fui-text-3);
   font-weight: 500;
 }
 
 .code-val {
   font-size: 13.5px;
   font-weight: 700;
-  color: var(--text-primary, #242424);
+  color: var(--fui-text-1);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -428,16 +428,16 @@ function getTodayString() {
 .fui-receipt-qty {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--text-primary, #242424);
+  color: var(--fui-text-1);
   flex-shrink: 0;
 }
 .fui-receipt-qty.is-return {
-  color: #C42B1C;
+  color: var(--fui-status-danger-fg);
 }
 
 .fui-receipt-divider {
   height: 1px;
-  background: #EAEAEA;
+  background: var(--fui-stroke-subtle);
 }
 
 .fui-receipt-bottom {
@@ -445,7 +445,7 @@ function getTodayString() {
   align-items: center;
   justify-content: space-between;
   font-size: 11.5px;
-  color: var(--text-secondary, #616161);
+  color: var(--fui-text-3);
 }
 
 .fui-receipt-meta {
@@ -467,30 +467,30 @@ function getTodayString() {
 
 .brand-item {
   font-weight: 600;
-  color: var(--text-primary, #242424);
+  color: var(--fui-text-1);
 }
 
 .spec-item {
-  color: var(--text-secondary, #424242);
-  background: #EDEDED;
+  color: var(--fui-text-2);
+  background: var(--fui-neutral-bg-4);
   padding: 0 5px;
-  border-radius: 3px;
+  border-radius: var(--fui-radius-sm);
 }
 
 .date-item {
-  color: var(--text-tertiary, #707070);
+  color: var(--fui-text-3);
 }
 
 .fui-receipt-calc {
   font-weight: 600;
-  color: var(--text-primary, #242424);
+  color: var(--fui-text-1);
   flex-shrink: 0;
 }
 
 /* ── 3. 实付金额录入 ── */
 .fui-amount-card {
-  background: #FFFFFF;
-  border-color: #D1D1D1;
+  background: var(--fui-neutral-bg-1);
+  border-color: var(--fui-stroke-1);
 }
 
 .fui-amount-hd {
@@ -503,7 +503,7 @@ function getTodayString() {
 .fui-amount-title {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-primary, #242424);
+  color: var(--fui-text-1);
 }
 
 .fui-amount-actions {
@@ -519,16 +519,16 @@ function getTodayString() {
   gap: 4px;
   margin-right: 2px;
 }
-.due-label { color: var(--text-tertiary, #707070); }
-.due-val { color: var(--text-primary, #242424); font-weight: 600; }
+.due-label { color: var(--fui-text-3); }
+.due-val { color: var(--fui-text-1); font-weight: 600; }
 
 .fui-pill-btn {
-  background: #F3F3F3;
-  border: 1px solid #D1D1D1;
-  border-radius: 4px;
+  background: var(--fui-neutral-bg-3);
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
   font-size: 11px;
   font-weight: 500;
-  color: var(--text-primary, #424242);
+  color: var(--fui-text-2);
   padding: 2px 7px;
   cursor: pointer;
   display: inline-flex;
@@ -537,24 +537,24 @@ function getTodayString() {
   transition: all 100ms ease;
 }
 .fui-pill-btn:hover {
-  background: #E5E5E5;
-  color: #1A1A1A;
+  background: var(--fui-neutral-bg-5);
+  color: var(--fui-text-1);
 }
 .fui-pill-btn.primary {
-  background: #EBF3FC;
-  border-color: #B4D6FA;
-  color: #0F6CBD;
+  background: var(--fui-brand-subtle);
+  border-color: var(--fui-brand-border);
+  color: var(--fui-brand);
 }
 .fui-pill-btn.primary:hover {
-  background: #D8EAFC;
+  background: var(--fui-brand-subtle-hover);
 }
 .fui-pill-btn.warning {
-  background: #FFF6EE;
-  border-color: #F8D3B3;
-  color: #BC4B09;
+  background: var(--fui-status-warning-bg);
+  border-color: var(--fui-status-warning-stroke);
+  color: var(--fui-status-warning-fg);
 }
 .fui-pill-btn.warning:hover {
-  background: #FFE8D6;
+  filter: brightness(0.96);
 }
 
 /* ── Hero Amount Input ── */
@@ -562,30 +562,30 @@ function getTodayString() {
   display: flex;
   align-items: center;
   height: 42px;
-  background: #FFFFFF;
-  border: 1px solid #D1D1D1;
-  border-radius: 5px;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
   padding: 0 10px;
   transition: all 120ms ease;
 }
 
 .fui-amount-input-box:focus-within {
-  border-color: #0F6CBD;
-  box-shadow: 0 0 0 1px #0F6CBD;
+  border-color: var(--fui-brand);
+  box-shadow: 0 0 0 1px var(--fui-brand);
 }
 .fui-amount-input-box.is-over:focus-within {
-  border-color: #BC4B09;
-  box-shadow: 0 0 0 1px #BC4B09;
+  border-color: var(--fui-status-warning-fg);
+  box-shadow: 0 0 0 1px var(--fui-status-warning-fg);
 }
 .fui-amount-input-box.is-return:focus-within {
-  border-color: #C42B1C;
-  box-shadow: 0 0 0 1px #C42B1C;
+  border-color: var(--fui-status-danger-fg);
+  box-shadow: 0 0 0 1px var(--fui-status-danger-fg);
 }
 
 .fui-currency-prefix {
   font-size: 18px;
   font-weight: 600;
-  color: var(--text-tertiary, #707070);
+  color: var(--fui-text-3);
   margin-right: 6px;
   user-select: none;
 }
@@ -599,7 +599,7 @@ function getTodayString() {
   background: transparent !important;
   font-size: 20px;
   font-weight: 700;
-  color: var(--text-primary, #242424);
+  color: var(--fui-text-1);
   font-family: inherit;
   padding: 0;
   text-align: left;
@@ -610,14 +610,14 @@ function getTodayString() {
   display: flex;
   align-items: center;
 }
-.hint-tip { color: var(--text-secondary, #616161); display: inline-flex; align-items: center; gap: 4px; }
-.hint-warn { color: #BC4B09; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; }
-.hint-return { color: #0E700E; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; }
+.hint-tip { color: var(--fui-text-3); display: inline-flex; align-items: center; gap: 4px; }
+.hint-warn { color: var(--fui-status-warning-fg); font-weight: 500; display: inline-flex; align-items: center; gap: 4px; }
+.hint-return { color: var(--fui-status-success-fg); font-weight: 500; display: inline-flex; align-items: center; gap: 4px; }
 
 /* ── 4. 付款方式网格 ── */
 .fui-methods-card {
-  background: #FFFFFF;
-  border-color: #D1D1D1;
+  background: var(--fui-neutral-bg-1);
+  border-color: var(--fui-stroke-1);
 }
 
 .fui-methods-hd {
@@ -629,15 +629,15 @@ function getTodayString() {
 
 .fui-methods-title {
   font-weight: 600;
-  color: var(--text-primary, #242424);
+  color: var(--fui-text-1);
 }
 
 .fui-methods-selected {
   font-size: 11.5px;
-  color: var(--text-secondary, #616161);
+  color: var(--fui-text-3);
 }
 .fui-methods-selected strong {
-  color: #0F6CBD;
+  color: var(--fui-brand);
 }
 
 .fui-methods-grid {
@@ -649,9 +649,9 @@ function getTodayString() {
 .fui-method-item {
   height: 34px;
   padding: 0 8px;
-  background: #FAFAFA;
-  border: 1px solid #E0E0E0;
-  border-radius: 4px;
+  background: var(--fui-neutral-bg-2);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -659,32 +659,32 @@ function getTodayString() {
   cursor: pointer;
   font-size: 12px;
   font-weight: 500;
-  color: var(--text-primary, #424242);
+  color: var(--fui-text-2);
   transition: all 100ms ease;
   user-select: none;
   position: relative;
 }
 
 .fui-method-item:hover {
-  background: #F0F0F0;
-  border-color: #C7C7C7;
-  color: #1A1A1A;
+  background: var(--fui-neutral-bg-4);
+  border-color: var(--fui-stroke-1);
+  color: var(--fui-text-1);
 }
 
 .fui-method-item.is-selected {
-  background: #EBF3FC;
-  border-color: #0F6CBD;
-  color: #0F6CBD;
+  background: var(--fui-brand-subtle);
+  border-color: var(--fui-brand);
+  color: var(--fui-brand);
   font-weight: 600;
 }
 
 .fui-method-icon {
   font-size: 14px;
-  color: var(--text-secondary, #616161);
+  color: var(--fui-text-3);
   flex-shrink: 0;
 }
 .fui-method-item.is-selected .fui-method-icon {
-  color: #0F6CBD;
+  color: var(--fui-brand);
 }
 
 .fui-method-name {
@@ -695,19 +695,19 @@ function getTodayString() {
 
 .fui-check-icon {
   font-size: 11px;
-  color: #0F6CBD;
+  color: var(--fui-brand);
   margin-left: auto;
   flex-shrink: 0;
 }
 
 .fui-methods-empty {
   font-size: 11.5px;
-  color: var(--text-secondary, #616161);
+  color: var(--fui-text-3);
   text-align: center;
   padding: 10px;
-  background: #F9F9F9;
-  border: 1px dashed #E0E0E0;
-  border-radius: 4px;
+  background: var(--fui-neutral-bg-2);
+  border: 1px dashed var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -719,10 +719,10 @@ function getTodayString() {
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  background: #FDF3F4;
-  border: 1px solid #F8B6BC;
-  border-radius: 4px;
-  color: #C42B1C;
+  background: var(--fui-status-danger-bg);
+  border: 1px solid var(--fui-status-danger-stroke);
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-status-danger-fg);
   font-size: 11.5px;
 }
 
@@ -736,17 +736,17 @@ function getTodayString() {
 
 .fui-footer-date {
   font-size: 12px;
-  color: var(--text-secondary, #616161);
+  color: var(--fui-text-3);
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
 .fui-footer-date i {
-  color: #0F6CBD;
+  color: var(--fui-brand);
   font-size: 14px;
 }
 .fui-footer-date strong {
-  color: var(--text-primary, #242424);
+  color: var(--fui-text-1);
   font-family: inherit;
 }
 
@@ -759,27 +759,27 @@ function getTodayString() {
 .fui-btn-secondary {
   height: 30px;
   padding: 0 14px;
-  border-radius: 4px;
-  border: 1px solid #D1D1D1;
-  background: #FFFFFF;
-  color: var(--text-primary, #242424);
+  border-radius: var(--fui-radius-md);
+  border: 1px solid var(--fui-stroke-1);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   transition: all 100ms ease;
 }
 .fui-btn-secondary:hover {
-  background: #F5F5F5;
-  border-color: #B0B0B0;
+  background: var(--fui-neutral-bg-3);
+  border-color: var(--fui-stroke-1);
 }
 
 .fui-btn-primary {
   height: 30px;
   padding: 0 16px;
-  border-radius: 4px;
+  border-radius: var(--fui-radius-md);
   border: none;
-  background: #0F6CBD;
-  color: #FFFFFF;
+  background: var(--fui-brand);
+  color: var(--fui-on-brand, #FFFFFF);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -789,7 +789,7 @@ function getTodayString() {
   transition: background 100ms ease;
 }
 .fui-btn-primary:hover:not(:disabled) {
-  background: #115EA3;
+  background: var(--fui-brand-hover);
 }
 .fui-btn-primary:disabled {
   opacity: 0.5;

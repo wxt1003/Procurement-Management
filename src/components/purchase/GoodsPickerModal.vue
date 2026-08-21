@@ -105,7 +105,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
       <div class="fb-dialog-header-text">
         <div class="fb-dialog-title">选择匹配商品</div>
         <div class="fb-dialog-desc">
-          编号 <strong style="color: var(--fui-text-1, #242424); font-family: var(--fui-font-number)">{{ code }}</strong> 对应 {{ goods.length }} 条档案，请选择具体规格与供货商
+          编号 <strong style="color: var(--fui-text-1); font-family: var(--fui-font-number)">{{ code }}</strong> 对应 {{ goods.length }} 条档案，请选择具体规格与供货商
         </div>
       </div>
     </template>
@@ -114,8 +114,9 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
       <!-- Secondary filters -->
       <div class="picker-filter-bar">
         <div class="picker-filter-item">
-          <label class="picker-filter-label">供货商</label>
+          <label class="picker-filter-label" for="goods-picker-supplier-filter">供货商</label>
           <select
+            id="goods-picker-supplier-filter"
             v-model="supplierFilter"
             class="fb-input"
             style="height: 32px; font-size: 12px"
@@ -131,8 +132,9 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
         </div>
 
         <div class="picker-filter-item">
-          <label class="picker-filter-label">规格</label>
+          <label class="picker-filter-label" for="goods-picker-spec-filter">规格</label>
           <select
+            id="goods-picker-spec-filter"
             v-model="specFilter"
             class="fb-input"
             style="height: 32px; font-size: 12px"
@@ -152,6 +154,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
           type="button"
           class="fb-btn sm"
           title="清除筛选"
+          aria-label="清除所有筛选"
           @click="clearFilters"
         >
           <i class="ti ti-filter-off"></i>
@@ -159,32 +162,42 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
       </div>
 
       <!-- Result count status -->
-      <div class="picker-status-line">
+      <div class="picker-status-line" role="status" aria-live="polite">
         <span>匹配到 <strong class="tnum">{{ filteredGoods.length }}</strong> / {{ goods.length }} 条记录</span>
       </div>
 
       <!-- Result list -->
-      <ul v-if="filteredGoods.length > 0" class="picker-list">
+      <ul
+        v-if="filteredGoods.length > 0"
+        class="picker-list"
+        role="listbox"
+        aria-label="匹配商品列表"
+      >
         <li
           v-for="(item, i) in filteredGoods"
           :key="item.id"
+          role="option"
+          :aria-selected="selectedIndex === i"
+          tabindex="0"
           class="picker-opt"
           :class="{ sel: selectedIndex === i }"
           @click="pick(i)"
           @dblclick="confirmSelection"
+          @keydown.enter.prevent="pick(i); confirmSelection()"
+          @keydown.space.prevent="pick(i)"
         >
           <div class="picker-opt-badge">
             <i class="ti ti-package"></i>
           </div>
           <div class="picker-opt-main">
             <div class="picker-opt-title">
-              <span class="tnum" style="font-weight: 600; color: var(--fui-text-1, #242424)">{{ item.code }}</span>
-              <span style="color: var(--fui-stroke-1, #D1D1D1)">·</span>
+              <span class="tnum" style="font-weight: 600; color: var(--fui-text-1)">{{ item.code }}</span>
+              <span style="color: var(--fui-stroke-1)">·</span>
               <span style="font-weight: 500">{{ item.spec }}</span>
             </div>
             <div class="picker-opt-meta">
               <span><i class="ti ti-building-store"></i> {{ item.supplierName || '未指定供货商' }}</span>
-              <span style="margin-left: auto; font-family: var(--fui-font-number); font-weight: 600; color: var(--fui-text-1, #242424)">
+              <span style="margin-left: auto; font-family: var(--fui-font-number); font-weight: 600; color: var(--fui-text-1)">
                 ¥{{ Number(item.price || 0).toFixed(2) }} / {{ item.unit }}
               </span>
             </div>
@@ -233,14 +246,14 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
   font-size: 16px;
   font-weight: 600;
   line-height: 24px;
-  color: var(--fui-text-1, #242424);
+  color: var(--fui-text-1);
 }
 
 .fb-dialog-desc {
   font-size: 12.5px;
   font-weight: 400;
   line-height: 18px;
-  color: var(--fui-text-3, #616161);
+  color: var(--fui-text-3);
   margin-top: 2px;
 }
 
@@ -256,9 +269,9 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
   gap: 10px;
   align-items: flex-end;
   padding: 8px 12px;
-  background: var(--fui-neutral-bg-2, #FAFAFA);
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-neutral-bg-2);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
 }
 
 .picker-filter-item {
@@ -272,15 +285,15 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
 .picker-filter-label {
   font-size: 12px;
   font-weight: 500;
-  color: var(--fui-text-2, #424242);
+  color: var(--fui-text-2);
 }
 
 .picker-status-line {
   font-size: 12px;
-  color: var(--fui-text-3, #616161);
+  color: var(--fui-text-3);
 }
 .picker-status-line strong {
-  color: var(--fui-text-1, #242424);
+  color: var(--fui-text-1);
 }
 
 .picker-list {
@@ -299,30 +312,35 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-neutral-bg-1, #FFFFFF);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
   cursor: pointer;
   transition: all 100ms ease;
   user-select: none;
 }
 
 .picker-opt:hover {
-  border-color: var(--fui-stroke-1, #D1D1D1);
+  border-color: var(--fui-stroke-1);
   background: var(--fui-neutral-hover);
 }
 
+.picker-opt:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1, #000000);
+  outline-offset: 1px;
+}
+
 .picker-opt.sel {
-  border-color: var(--fui-brand, #0F6CBD);
-  background: var(--fui-brand-subtle, #EBF3FC);
+  border-color: var(--fui-brand);
+  background: var(--fui-brand-subtle);
 }
 
 .picker-opt-badge {
   width: 28px;
   height: 28px;
-  border-radius: var(--fui-radius-sm, 2px);
-  background: var(--fui-neutral-bg-4, #F0F0F0);
-  color: var(--fui-text-3, #616161);
+  border-radius: var(--fui-radius-sm);
+  background: var(--fui-neutral-bg-4);
+  color: var(--fui-text-3);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -331,8 +349,8 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
 }
 
 .picker-opt.sel .picker-opt-badge {
-  background: var(--fui-brand, #0F6CBD);
-  color: #FFFFFF;
+  background: var(--fui-brand);
+  color: var(--fui-on-brand, #FFFFFF);
 }
 
 .picker-opt-main {
@@ -348,12 +366,12 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--fui-text-1, #242424);
+  color: var(--fui-text-1);
 }
 
 .picker-opt-meta {
   font-size: 12px;
-  color: var(--fui-text-3, #616161);
+  color: var(--fui-text-3);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -363,7 +381,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  border: 1px solid var(--fui-stroke-1);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -373,9 +391,9 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
 }
 
 .picker-opt-check.is-selected {
-  background: var(--fui-brand, #0F6CBD);
-  border-color: var(--fui-brand, #0F6CBD);
-  color: #FFFFFF;
+  background: var(--fui-brand);
+  border-color: var(--fui-brand);
+  color: var(--fui-on-brand, #FFFFFF);
 }
 
 .picker-empty {
@@ -385,7 +403,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
   justify-content: center;
   gap: 6px;
   padding: 30px;
-  color: var(--fui-text-3, #616161);
+  color: var(--fui-text-3);
 }
 .picker-empty i { font-size: 26px; }
 .picker-empty span { font-size: 12px; }

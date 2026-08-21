@@ -58,10 +58,21 @@
   --fui-shadow-dialog: 0 0 8px rgba(0,0,0,0.12), 0 16px 32px rgba(0,0,0,0.16);
 
   /* ── Fluent 2 Radii Ramp ── */
+  --fui-radius-none: 0;
   --fui-radius-sm: 2px;
   --fui-radius-md: 4px;
   --fui-radius-lg: 8px;
+  --fui-radius-xl: 12px;
   --fui-radius-full: 9999px;
+
+  /* ── Fluent 2 Focus Stroke ── */
+  --fui-stroke-focus-1: #000000;
+  --fui-stroke-focus-2: #FFFFFF;
+
+  /* ── Fluent 2 Semantic Aliases ── */
+  --fui-on-brand: #FFFFFF;
+  --fui-return-row-bg: rgba(253, 231, 233, 0.4);
+  --fui-dialog-overlay: rgba(0, 0, 0, 0.16);
 
   /* ── Font Stacks ── */
   --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
@@ -115,6 +126,12 @@
   --fui-shadow-card: 0 0 2px rgba(0,0,0,0.28), 0 1px 2px rgba(0,0,0,0.32);
   --fui-shadow-flyout: 0 0 2px rgba(0,0,0,0.28), 0 4px 8px rgba(0,0,0,0.32);
   --fui-shadow-dialog: 0 0 8px rgba(0,0,0,0.28), 0 16px 32px rgba(0,0,0,0.36);
+
+  --fui-stroke-focus-1: #FFFFFF;
+  --fui-stroke-focus-2: #000000;
+  --fui-on-brand: #FFFFFF;
+  --fui-return-row-bg: rgba(56, 19, 22, 0.5);
+  --fui-dialog-overlay: rgba(0, 0, 0, 0.48);
 }
 
 /* ==========================================================================
@@ -313,7 +330,7 @@
 
 .fb-rank-row:first-child .fb-rank-badge {
   background: var(--fui-brand);
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
 }
 
 .fb-rank-name {
@@ -728,7 +745,7 @@ input[type="date"].fb-input {
 .fb-btn.primary {
   background-color: var(--fui-brand);
   border-color: var(--fui-brand);
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
   font-weight: 600;
 }
 
@@ -888,7 +905,7 @@ input[type="date"].fb-input {
 
 .fb-segment-btn.active .fb-segment-badge {
   background: var(--fui-brand);
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
 }
 
 .fb-toolbar-divider {
@@ -1003,7 +1020,7 @@ input[type="date"].fb-input {
 }
 
 .fb-table tbody tr.is-return-row {
-  background-color: rgba(253, 231, 233, 0.4);
+  background-color: var(--fui-return-row-bg);
 }
 
 /* ─── Supplier Cell & Type Tag Capsule ─── */
@@ -1027,7 +1044,7 @@ input[type="date"].fb-input {
   line-height: 1;
   white-space: nowrap;
   flex-shrink: 0;
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  border: 1px solid var(--fui-stroke-2);
   box-sizing: border-box;
 }
 
@@ -1101,7 +1118,7 @@ input[type="date"].fb-input {
 }
 
 .fb-status-pill:hover {
-  box-shadow: inset 0 0 0 999px rgba(0, 0, 0, 0.04);
+  box-shadow: inset 0 0 0 999px var(--fui-neutral-hover);
 }
 
 /* ─── Copyable Cell (Hidden until cell hover) ─── */
@@ -1225,7 +1242,7 @@ input[type="date"].fb-input {
 }
 
 .p-dialog-mask {
-  background-color: rgba(0, 0, 0, 0.16) !important;
+  background-color: var(--fui-dialog-overlay) !important;
   backdrop-filter: none !important;
   transition: background-color 120ms ease;
 }
@@ -1357,4 +1374,70 @@ input[type="date"].fb-input {
   border-color: var(--fui-status-danger-fg) !important;
   box-shadow: none !important;
   outline: none !important;
+}
+
+/* ==========================================================================
+   9. FOCUS-VISIBLE RING (FLUENT 2 ACCESSIBLE FOCUS)
+   ========================================================================== */
+.fb-btn:focus-visible,
+.fb-segment-btn:focus-visible,
+.fb-status-pill:focus-visible,
+.fb-code-btn:focus-visible,
+.cell-copy-btn:focus-visible,
+.purchase-action-menu button:focus-visible,
+.purchase-column-option:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 3px var(--fui-stroke-focus-2) !important;
+}
+
+/* ==========================================================================
+   10. SUPPLIER TYPE COLOR CLASSES (DARK-MODE SAFE)
+   ========================================================================== */
+.supplier-type-default { background: var(--fui-neutral-bg-4); color: var(--fui-text-3); }
+.supplier-type-0 { background: var(--fui-status-info-bg); color: var(--fui-status-info-fg); }
+.supplier-type-1 { background: var(--fui-status-warning-bg); color: var(--fui-status-warning-fg); }
+.supplier-type-2 { background: var(--fui-status-success-bg); color: var(--fui-status-success-fg); }
+.supplier-type-3 { background: var(--fui-status-danger-bg); color: var(--fui-status-danger-fg); }
+.supplier-type-4 { background: var(--fui-brand-subtle); color: var(--fui-brand-foreground); }
+.supplier-type-5 { background: var(--fui-status-success-bg); color: var(--fui-status-success-fg); }
+.supplier-type-6 { background: var(--fui-status-danger-bg); color: var(--fui-status-danger-fg); }
+.supplier-type-7 { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.supplier-type-8 { background: var(--fui-status-success-bg); color: var(--fui-status-success-fg); }
+.supplier-type-9 { background: var(--fui-status-warning-bg); color: var(--fui-status-warning-fg); }
+
+/* ==========================================================================
+   11. RESPONSIVE BREAKPOINTS
+   ========================================================================== */
+@media (max-width: 1280px) {
+  .fb-kpi-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .fb-entry-grid {
+    grid-template-columns: 125px 1fr 95px 95px 105px 1fr;
+  }
+}
+
+@media (max-width: 1024px) {
+  .fb-kpi-row {
+    grid-template-columns: 1fr;
+  }
+  .fb-entry-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .fb-filter-row {
+    flex-wrap: wrap;
+  }
+}
+
+/* ==========================================================================
+   12. REDUCED MOTION
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .purchase-page *,
+  .purchase-page *::before,
+  .purchase-page *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

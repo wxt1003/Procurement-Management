@@ -56,175 +56,681 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 </script>
 
 <template>
-  <div class="quote-workspace">
-    <header class="page-heading"><div><h1>客户报价</h1><p>集中管理对客户发出的报价单，确认后可生成标准 A4 PDF。</p></div><div class="page-actions"><Button label="公司信息" icon="ti ti-settings" severity="secondary" outlined @click="openCompanyInfoDialog" /><Button label="新建报价单" icon="ti ti-plus" @click="router.push('/quote/new')" /></div></header>
-    <section class="toolbar-card"><div class="search-wrap"><i class="ti ti-search"></i><InputText v-model="search" placeholder="搜索单号、地址、客户或电话…" /></div><Select v-model="status" :options="statusOptions" placeholder="全部状态" option-label="label" option-value="value" class="filter-select" overlay-class="quote-filter-overlay" @change="applyFilters" /><Select v-model="period" :options="periodOptions" option-label="label" option-value="value" class="filter-select" overlay-class="quote-filter-overlay" @change="applyFilters" /><span class="toolbar-spacer"></span><span class="toolbar-note">报价明细和客户信息会按保存时快照保留</span></section>
-    <section class="list-card"><DataTable :value="rows" :loading="loading" data-key="id" scrollable scroll-height="flex" :row-hover="true" class="quote-table"><template #empty><div class="empty-state"><i class="ti ti-file-invoice"></i><strong>{{ search || status ? '没有匹配的报价单' : '暂无报价单' }}</strong><span>{{ search || status ? '请调整筛选条件后再试' : '新建第一张报价单，开始向客户报价。' }}</span><Button v-if="!search && !status" size="small" label="新建报价单" icon="ti ti-plus" @click="router.push('/quote/new')" /></div></template><template #loading><div class="empty-state">正在加载报价单…</div></template>
-      <Column header="报价单编号" style="width:18%;min-width:180px"><template #body="{data}"><div class="quote-no">{{ data.quoteNo }}</div><span class="subtext">创建于 {{ data.createdAt || data.quoteDate }}</span></template></Column>
-      <Column header="报价对象" style="width:19%;min-width:210px"><template #body="{data}"><strong class="customer-name">{{ data.address || '未填写地址' }}</strong><span class="subtext">{{ data.customerName || '未填写客户' }} · {{ data.contactPhone || '未填写电话' }}</span></template></Column>
-      <Column header="报价金额" style="width:16%;min-width:170px"><template #body="{data}"><strong class="money">{{ money(data.totalAmount) }}</strong><span class="subtext">{{ data.itemCount || 0 }} 项商品<template v-if="data.freightAmount || data.otherAmount"> · 含附加费</template></span></template></Column>
-      <Column field="validUntil" header="有效期至" style="width:12%;min-width:125px" />
-      <Column header="状态" style="width:13%;min-width:132px"><template #body="{data}"><button v-if="statusEditingId !== data.id" type="button" class="status-trigger" :disabled="updatingStatusId === data.id" @click="statusEditingId = data.id"><span class="status-pill" :class="statusTone(data.status)">{{ statusLabel(data.status) }}</span></button><Select v-else :model-value="data.status" :options="quoteStatusOptions" option-label="label" option-value="value" class="status-select" :disabled="updatingStatusId === data.id" @hide="statusEditingId = null" @update:model-value="(next: QuoteStatus) => changeStatus(data,next)"><template #value="{ value }"><span v-if="value" class="status-pill" :class="statusTone(value)">{{ statusLabel(value) }}</span></template><template #option="{ option }"><span class="status-pill" :class="statusTone(option.value)">{{ option.label }}</span></template></Select></template></Column>
-      <Column header="制单信息" style="width:13%;min-width:130px"><template #body="{data}"><span>{{ data.preparedBy || '—' }}</span><span class="subtext">{{ data.updatedAt || data.quoteDate }}</span></template></Column>
-      <Column header="操作" style="width:178px;min-width:178px"><template #body="{data}"><div class="actions"><Button text size="small" :label="data.status === 'VOID' ? '查看' : '编辑'" :icon="data.status === 'VOID' ? 'ti ti-eye' : 'ti ti-pencil'" class="action-edit" @click="router.push('/quote/'+data.id+'/edit')" /><Button text rounded size="small" icon="ti ti-printer" aria-label="预览并打印报价单" title="预览并打印" class="action-icon action-preview" @click="print(data)" /><Button v-if="data.status !== 'VOID'" text rounded size="small" icon="ti ti-dots" aria-label="更多操作" title="更多操作" class="action-icon action-more" @click="openActionMenu($event,data)" /></div></template></Column>
-    </DataTable><Pagination :total="total" :page="page" :page-size="pageSize" @change="(next:number) => { page = next; load() }" @update:page-size="onPageSizeChange" /></section>
-  </div>
+  <main class="quote-workspace" role="main" aria-label="客户报价管理工作台">
+    <header class="page-heading">
+      <div>
+        <h1>客户报价</h1>
+        <p>集中管理对客户发出的报价单，确认后可生成标准 A4 PDF。</p>
+      </div>
+      <div class="page-actions">
+        <Button
+          label="公司信息"
+          icon="ti ti-settings"
+          severity="secondary"
+          class="fui-btn-secondary"
+          @click="openCompanyInfoDialog"
+        />
+        <Button
+          label="新建报价单"
+          icon="ti ti-plus"
+          class="fui-btn-primary"
+          @click="router.push('/quote/new')"
+        />
+      </div>
+    </header>
+
+    <section class="toolbar-card" role="search" aria-label="报价单筛选工具栏">
+      <div class="search-wrap">
+        <i class="ti ti-search search-icon"></i>
+        <InputText
+          id="quote-search-input"
+          v-model="search"
+          placeholder="搜索单号、地址、客户或电话…"
+          aria-label="搜索单号、地址、客户或电话"
+          class="fui-search-input"
+        />
+      </div>
+      <Select
+        inputId="quote-status-filter"
+        v-model="status"
+        :options="statusOptions"
+        placeholder="全部状态"
+        option-label="label"
+        option-value="value"
+        class="filter-select"
+        overlay-class="quote-filter-overlay"
+        aria-label="按状态筛选"
+        @change="applyFilters"
+      />
+      <Select
+        inputId="quote-period-filter"
+        v-model="period"
+        :options="periodOptions"
+        option-label="label"
+        option-value="value"
+        class="filter-select"
+        overlay-class="quote-filter-overlay"
+        aria-label="按时间筛选"
+        @change="applyFilters"
+      />
+      <span class="toolbar-spacer"></span>
+      <span class="toolbar-note">报价明细和客户信息会按保存时快照保留</span>
+    </section>
+
+    <section class="list-card" role="region" aria-label="报价单数据列表">
+      <DataTable
+        :value="rows"
+        :loading="loading"
+        data-key="id"
+        scrollable
+        scroll-height="flex"
+        :row-hover="true"
+        class="quote-table"
+      >
+        <template #empty>
+          <div class="empty-state">
+            <i class="ti ti-file-invoice"></i>
+            <strong>{{ search || status ? '没有匹配的报价单' : '暂无报价单' }}</strong>
+            <span>{{ search || status ? '请调整筛选条件后再试' : '新建第一张报价单，开始向客户报价。' }}</span>
+            <Button
+              v-if="!search && !status"
+              size="small"
+              label="新建报价单"
+              icon="ti ti-plus"
+              class="fui-btn-primary empty-btn"
+              @click="router.push('/quote/new')"
+            />
+          </div>
+        </template>
+        <template #loading>
+          <div class="empty-state">
+            <i class="ti ti-loader-2 empty-spinner"></i>
+            <span>正在加载报价单…</span>
+          </div>
+        </template>
+
+        <Column header="报价单编号" style="width:18%;min-width:180px">
+          <template #body="{ data }">
+            <div class="quote-no">{{ data.quoteNo }}</div>
+            <span class="subtext">创建于 {{ data.createdAt || data.quoteDate }}</span>
+          </template>
+        </Column>
+
+        <Column header="报价对象" style="width:19%;min-width:210px">
+          <template #body="{ data }">
+            <strong class="customer-name">{{ data.address || '未填写地址' }}</strong>
+            <span class="subtext">{{ data.customerName || '未填写客户' }} · {{ data.contactPhone || '未填写电话' }}</span>
+          </template>
+        </Column>
+
+        <Column header="报价金额" style="width:16%;min-width:170px">
+          <template #body="{ data }">
+            <strong class="money">{{ money(data.totalAmount) }}</strong>
+            <span class="subtext">{{ data.itemCount || 0 }} 项商品<template v-if="data.freightAmount || data.otherAmount"> · 含附加费</template></span>
+          </template>
+        </Column>
+
+        <Column field="validUntil" header="有效期至" style="width:12%;min-width:125px" />
+
+        <Column header="状态" style="width:13%;min-width:132px">
+          <template #body="{ data }">
+            <button
+              v-if="statusEditingId !== data.id"
+              type="button"
+              class="status-trigger"
+              :disabled="updatingStatusId === data.id"
+              :aria-label="'修改报价单 ' + data.quoteNo + ' 的状态'"
+              @click="statusEditingId = data.id"
+            >
+              <span class="status-pill" :class="statusTone(data.status)">{{ statusLabel(data.status) }}</span>
+            </button>
+            <Select
+              v-else
+              :model-value="data.status"
+              :options="quoteStatusOptions"
+              option-label="label"
+              option-value="value"
+              class="status-select"
+              :disabled="updatingStatusId === data.id"
+              @hide="statusEditingId = null"
+              @update:model-value="(next: QuoteStatus) => changeStatus(data, next)"
+            >
+              <template #value="{ value }">
+                <span v-if="value" class="status-pill" :class="statusTone(value)">{{ statusLabel(value) }}</span>
+              </template>
+              <template #option="{ option }">
+                <span class="status-pill" :class="statusTone(option.value)">{{ option.label }}</span>
+              </template>
+            </Select>
+          </template>
+        </Column>
+
+        <Column header="制单信息" style="width:13%;min-width:130px">
+          <template #body="{ data }">
+            <span>{{ data.preparedBy || '—' }}</span>
+            <span class="subtext">{{ data.updatedAt || data.quoteDate }}</span>
+          </template>
+        </Column>
+
+        <Column header="操作" style="width:178px;min-width:178px">
+          <template #body="{ data }">
+            <div class="actions">
+              <Button
+                text
+                size="small"
+                :label="data.status === 'VOID' ? '查看' : '编辑'"
+                :icon="data.status === 'VOID' ? 'ti ti-eye' : 'ti ti-pencil'"
+                class="action-edit"
+                @click="router.push('/quote/' + data.id + '/edit')"
+              />
+              <Button
+                text
+                rounded
+                size="small"
+                icon="ti ti-printer"
+                aria-label="预览并打印报价单"
+                title="预览并打印"
+                class="action-icon action-preview"
+                @click="print(data)"
+              />
+              <Button
+                v-if="data.status !== 'VOID'"
+                text
+                rounded
+                size="small"
+                icon="ti ti-dots"
+                aria-label="更多操作"
+                title="更多操作"
+                class="action-icon action-more"
+                @click="openActionMenu($event, data)"
+              />
+            </div>
+          </template>
+        </Column>
+      </DataTable>
+      <Pagination
+        :total="total"
+        :page="page"
+        :page-size="pageSize"
+        @change="(next: number) => { page = next; load() }"
+        @update:page-size="onPageSizeChange"
+      />
+    </section>
+  </main>
+
   <Menu ref="actionMenu" :model="moreActionItems" popup />
-  <Dialog v-model:visible="companyInfoDialogVisible" modal header="公司信息设置" :draggable="false" style="width:min(600px,calc(100vw - 32px))" class="company-info-dialog">
+
+  <Dialog
+    v-model:visible="companyInfoDialogVisible"
+    modal
+    header="公司信息设置"
+    :draggable="false"
+    style="width: min(540px, calc(100vw - 32px))"
+    class="company-info-dialog f-dialog"
+  >
     <p class="company-settings-tip">以下信息将显示在报价单预览和生成的 PDF 文件中。</p>
-    <div class="company-settings-fields"><label>公司名称<InputText v-model="companyInfoDraft.name" /></label><label>服务信息 / 电话<InputText v-model="companyInfoDraft.contact" /></label><label>公司地址<InputText v-model="companyInfoDraft.address" /></label><label>PDF 底部联系信息<InputText v-model="companyInfoDraft.footerContact" /></label></div>
-    <template #footer><Button label="取消" severity="secondary" text :disabled="savingCompanyInfo" @click="companyInfoDialogVisible = false" /><Button label="保存设置" icon="ti ti-device-floppy" :loading="savingCompanyInfo" @click="saveCompanyInfo" /></template>
+    <div class="company-settings-fields">
+      <div class="f-field">
+        <label for="company-info-name">公司名称</label>
+        <InputText id="company-info-name" v-model="companyInfoDraft.name" placeholder="请输入公司全称" class="f-input" />
+      </div>
+      <div class="f-field">
+        <label for="company-info-contact">服务信息 / 电话</label>
+        <InputText id="company-info-contact" v-model="companyInfoDraft.contact" placeholder="例如：联系电话/售后热线" class="f-input" />
+      </div>
+      <div class="f-field f-field--full">
+        <label for="company-info-address">公司地址</label>
+        <InputText id="company-info-address" v-model="companyInfoDraft.address" placeholder="请输入公司详细经营地址" class="f-input" />
+      </div>
+      <div class="f-field f-field--full">
+        <label for="company-info-footer">PDF 底部联系信息</label>
+        <InputText id="company-info-footer" v-model="companyInfoDraft.footerContact" placeholder="例如：开户行 / 账号 / 电子邮箱等" class="f-input" />
+      </div>
+    </div>
+    <template #footer>
+      <div class="f-dialog-actions">
+        <Button
+          label="取消"
+          severity="secondary"
+          text
+          :disabled="savingCompanyInfo"
+          class="fui-dialog-btn-secondary"
+          @click="companyInfoDialogVisible = false"
+        />
+        <Button
+          label="保存设置"
+          icon="ti ti-device-floppy"
+          :loading="savingCompanyInfo"
+          class="fui-dialog-btn-primary"
+          @click="saveCompanyInfo"
+        />
+      </div>
+    </template>
   </Dialog>
+
   <QuotePrintSheet v-if="printQuote" :quote="printQuote" :company-info="companyInfo" />
 </template>
 
 <style scoped>
+/* ═══════════════════════════════════════════════════
+   FLUENT 2 DESIGN SYSTEM TOKENS (LIGHT & DARK)
+═══════════════════════════════════════════════════ */
+:root {
+  /* Brand Ramp */
+  --fui-brand: #0F6CBD;
+  --fui-brand-hover: #115EA3;
+  --fui-brand-pressed: #0C3B5E;
+  --fui-brand-subtle: #EBF3FC;
+  --fui-brand-subtle-hover: #CFE4FA;
+  --fui-brand-border: #B4D6FA;
+  --fui-brand-foreground: #0F6CBD;
+  --fui-on-brand: #FFFFFF;
+
+  /* Neutral Backgrounds */
+  --fui-neutral-bg-1: #FFFFFF;
+  --fui-neutral-bg-2: #FAFAFA;
+  --fui-neutral-bg-3: #F5F5F5;
+  --fui-neutral-bg-4: #F0F0F0;
+  --fui-neutral-bg-5: #EBEBEB;
+  --fui-neutral-hover: rgba(0, 0, 0, 0.04);
+  --fui-neutral-pressed: rgba(0, 0, 0, 0.07);
+  --fui-neutral-selected: #EBF3FC;
+
+  /* Text & Foreground */
+  --fui-text-1: #242424;
+  --fui-text-2: #424242;
+  --fui-text-3: #616161;
+  --fui-text-disabled: #A6A6A6;
+
+  /* Strokes & Borders */
+  --fui-stroke-1: #D1D1D1;
+  --fui-stroke-2: #E0E0E0;
+  --fui-stroke-subtle: #F0F0F0;
+  --fui-stroke-focus-1: #000000;
+  --fui-stroke-focus-2: #FFFFFF;
+  --fui-dialog-overlay: rgba(0, 0, 0, 0.32);
+
+  /* Status Colors */
+  --fui-status-success-bg: #DFF6DD;
+  --fui-status-success-fg: #0E700E;
+  --fui-status-success-stroke: #B1E5AF;
+
+  --fui-status-warning-bg: #FFF4CE;
+  --fui-status-warning-fg: #835B00;
+  --fui-status-warning-stroke: #FFE17B;
+
+  --fui-status-danger-bg: #FDF3F4;
+  --fui-status-danger-fg: #BC1010;
+  --fui-status-danger-stroke: #F8B6BC;
+
+  --fui-status-info-bg: #EFF6FC;
+  --fui-status-info-fg: #0F6CBD;
+  --fui-status-info-stroke: #B8D9F8;
+
+  /* Radii */
+  --fui-radius-none: 0px;
+  --fui-radius-sm: 2px;
+  --fui-radius-md: 4px;
+  --fui-radius-lg: 8px;
+  --fui-radius-xl: 12px;
+  --fui-radius-full: 9999px;
+
+  /* Elevation */
+  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14);
+  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.12), 0 16px 32px rgba(0, 0, 0, 0.16);
+
+  /* Fonts */
+  --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  --fui-font-number: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
+}
+
+.dark,
+[data-theme="dark"] {
+  --fui-brand: #115EA3;
+  --fui-brand-hover: #0F6CBD;
+  --fui-brand-pressed: #0C3B5E;
+  --fui-brand-subtle: #0E2942;
+  --fui-brand-subtle-hover: #12385C;
+  --fui-brand-border: #1E4976;
+  --fui-brand-foreground: #479EF5;
+  --fui-on-brand: #FFFFFF;
+
+  --fui-neutral-bg-1: #242424;
+  --fui-neutral-bg-2: #1F1F1F;
+  --fui-neutral-bg-3: #141414;
+  --fui-neutral-bg-4: #0C0C0C;
+  --fui-neutral-bg-5: #2E2E2E;
+  --fui-neutral-hover: rgba(255, 255, 255, 0.06);
+  --fui-neutral-pressed: rgba(255, 255, 255, 0.09);
+  --fui-neutral-selected: #0E2942;
+
+  --fui-text-1: #FFFFFF;
+  --fui-text-2: #D6D6D6;
+  --fui-text-3: #ADADAD;
+  --fui-text-disabled: #5C5C5C;
+
+  --fui-stroke-1: #525252;
+  --fui-stroke-2: #3D3D3D;
+  --fui-stroke-subtle: #292929;
+  --fui-stroke-focus-1: #FFFFFF;
+  --fui-stroke-focus-2: #000000;
+  --fui-dialog-overlay: rgba(0, 0, 0, 0.54);
+
+  --fui-status-success-bg: #0B2912;
+  --fui-status-success-fg: #54B054;
+  --fui-status-success-stroke: #1B5E28;
+
+  --fui-status-warning-bg: #2B2004;
+  --fui-status-warning-fg: #FCE183;
+  --fui-status-warning-stroke: #6B531D;
+
+  --fui-status-danger-bg: #381316;
+  --fui-status-danger-fg: #F8727E;
+  --fui-status-danger-stroke: #782229;
+
+  --fui-status-info-bg: #0A243D;
+  --fui-status-info-fg: #6EB3F7;
+  --fui-status-info-stroke: #164877;
+
+  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.32);
+  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, 0.28), 0 4px 8px rgba(0, 0, 0, 0.32);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.28), 0 16px 32px rgba(0, 0, 0, 0.36);
+}
+
+/* ═══════════════════════════════════════════════════
+   WORKSPACE LAYOUT & HEADING
+═══════════════════════════════════════════════════ */
 .quote-workspace {
   height: 100%;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 22px 28px 24px;
-  background: var(--color-canvas, #f8f6f0);
-  font-family: var(--font-sans);
+  padding: 16px 24px 20px;
+  background: var(--fui-neutral-bg-3);
+  font-family: var(--fui-font-base);
+  color: var(--fui-text-1);
 }
+
 .quote-workspace :deep(.p-component) {
-  font-family: var(--font-sans);
+  font-family: var(--fui-font-base);
 }
+
 .page-heading {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 18px;
-  order: 0;
+  margin-bottom: 12px;
+  gap: 16px;
 }
+
 .page-heading h1 {
   margin: 0;
-  color: var(--color-ink, #201515);
-  font-size: 21px;
+  color: var(--fui-text-1);
+  font-size: 20px;
   font-weight: 600;
+  line-height: 26px;
 }
+
 .page-heading p {
-  margin: 6px 0 0;
-  color: var(--color-body-mid, #525252);
+  margin: 2px 0 0;
+  color: var(--fui-text-3);
   font-size: 12px;
+  line-height: 16px;
 }
+
 .page-actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
+
+/* ── Primary & Secondary Buttons ── */
+:deep(.fui-btn-primary.p-button) {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-brand) !important;
+  border: 1px solid var(--fui-brand) !important;
+  color: var(--fui-on-brand) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: none !important;
+  transition: all 0.12s ease;
+}
+
+:deep(.fui-btn-primary.p-button:hover:not(:disabled)) {
+  background: var(--fui-brand-hover) !important;
+  border-color: var(--fui-brand-hover) !important;
+}
+
+:deep(.fui-btn-primary.p-button:active:not(:disabled)) {
+  background: var(--fui-brand-pressed) !important;
+  border-color: var(--fui-brand-pressed) !important;
+}
+
+:deep(.fui-btn-secondary.p-button) {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1) !important;
+  border: 1px solid var(--fui-stroke-1) !important;
+  color: var(--fui-text-1) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: none !important;
+  transition: all 0.12s ease;
+}
+
+:deep(.fui-btn-secondary.p-button:hover:not(:disabled)) {
+  background: var(--fui-neutral-hover) !important;
+  border-color: var(--fui-text-3) !important;
+}
+
+/* ═══════════════════════════════════════════════════
+   TOOLBAR FILTER CARD
+═══════════════════════════════════════════════════ */
 .toolbar-card {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px;
-  margin-bottom: 14px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 10px);
-  background: #fff;
-  box-shadow: var(--shadow-card, 0 1px 3px rgba(32, 21, 21, .06));
-  order: 1;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-card);
 }
+
 .search-wrap {
   position: relative;
-  width: 290px;
+  width: 300px;
 }
-.search-wrap i {
+
+.search-wrap .search-icon {
   position: absolute;
   z-index: 1;
-  top: 9px;
+  top: 50%;
+  transform: translateY(-50%);
   left: 10px;
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
+  font-size: 14px;
+  pointer-events: none;
 }
-.search-wrap :deep(.p-inputtext) {
+
+:deep(.fui-search-input.p-inputtext) {
   width: 100%;
-  padding-left: 30px;
-  border-color: var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 6px);
+  height: 32px;
+  padding: 0 10px 0 32px;
+  border: 1px solid var(--fui-stroke-1) !important;
+  border-radius: var(--fui-radius-md) !important;
+  background: var(--fui-neutral-bg-1) !important;
+  color: var(--fui-text-1) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  transition: border-color 0.12s ease;
 }
+
+:deep(.fui-search-input.p-inputtext:hover) {
+  border-color: var(--fui-text-3) !important;
+}
+
+:deep(.fui-search-input.p-inputtext:focus) {
+  border-color: var(--fui-brand) !important;
+}
+
+:deep(.fui-search-input.p-inputtext::placeholder) {
+  color: var(--fui-text-3) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+}
+
 .filter-select {
-  width: 140px;
-  flex: 0 0 140px;
-  border-color: var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 6px);
+  width: 130px;
+  height: 32px;
+  border: 1px solid var(--fui-stroke-1) !important;
+  border-radius: var(--fui-radius-md) !important;
+  background: var(--fui-neutral-bg-1) !important;
+  box-shadow: none !important;
+  outline: none !important;
+  transition: border-color 0.12s ease;
 }
-.filter-select :deep(.p-select-label),
+
+.filter-select:hover {
+  border-color: var(--fui-text-3) !important;
+}
+
+.filter-select:focus-within,
+.filter-select.p-focus {
+  border-color: var(--fui-brand) !important;
+}
+
+.filter-select :deep(.p-select-label) {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 0 0 9px;
+  color: var(--fui-text-1) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+}
+
 .filter-select :deep(.p-select-dropdown) {
-  color: var(--color-body, #383838);
+  width: 26px;
+  color: var(--fui-text-3) !important;
 }
+
 .toolbar-spacer {
   flex: 1;
 }
+
 .toolbar-note {
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
   font-size: 12px;
+  line-height: 16px;
 }
+
+/* ═══════════════════════════════════════════════════
+   DATATABLE CARD & STYLES
+═══════════════════════════════════════════════════ */
 .list-card {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 10px);
-  background: #fff;
-  box-shadow: var(--shadow-card, 0 1px 3px rgba(32, 21, 21, .06));
-  order: 2;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-card);
 }
+
 .quote-table {
   flex: 1;
   min-height: 0;
 }
+
 .quote-table :deep(.p-datatable-thead > tr > th) {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--color-mute, #d8d3c5);
-  background: var(--color-canvas-soft, #f4efe9);
-  color: var(--text-secondary, #525866);
-  font-size: 12px;
-  font-weight: 500;
+  padding: 8px 14px !important;
+  height: 32px !important;
+  border-bottom: 1px solid var(--fui-stroke-2) !important;
+  background: var(--fui-neutral-bg-4) !important;
+  color: var(--fui-text-2) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 16px !important;
   letter-spacing: 0;
 }
+
 .quote-table :deep(.p-datatable-tbody > tr > td) {
-  padding: 13px 16px;
-  border-bottom: 1px solid var(--color-border-subtle, #eae5d9);
-  color: var(--text-primary, #272835);
-  font-size: 13px;
+  padding: 8px 14px !important;
+  height: 38px !important;
+  border-bottom: 1px solid var(--fui-stroke-subtle) !important;
+  color: var(--fui-text-1) !important;
+  font-size: 13px !important;
+  background: var(--fui-neutral-bg-1) !important;
+  transition: background-color 0.1s ease;
 }
+
+.quote-table :deep(.p-datatable-tbody > tr:hover > td) {
+  background: var(--fui-neutral-hover) !important;
+}
+
 .quote-no {
-  color: var(--text-primary, #272835);
-  font-family: var(--font-number);
+  color: var(--fui-brand-foreground);
+  font-family: var(--fui-font-number);
   font-weight: 600;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+
 .customer-name {
   display: block;
-  color: var(--text-primary, #272835);
+  color: var(--fui-text-1);
   font-weight: 600;
+  font-size: 13px;
 }
+
 .subtext {
   display: block;
   margin-top: 2px;
-  color: var(--text-secondary, #525866);
+  color: var(--fui-text-3);
   font-size: 12px;
+  line-height: 14px;
 }
+
 .money {
   display: block;
-  color: var(--text-primary, #272835);
-  font-family: var(--font-number);
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-number);
   font-weight: 600;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+
+/* ── Status Pills (Fluent 2 Semantic) ── */
 .status-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill, 9999px);
+  padding: 0 8px;
+  height: 22px;
+  border-radius: var(--fui-radius-full);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
+  line-height: 1;
   border: 1px solid transparent;
+  user-select: none;
 }
+
 .status-pill::before {
   width: 5px;
   height: 5px;
@@ -232,28 +738,86 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   background: currentColor;
   content: '';
 }
+
 .status-pill.draft {
-  background: var(--color-canvas-inset, #ede7df);
-  color: var(--color-body-mid, #525252);
+  background: var(--fui-neutral-bg-5);
+  color: var(--fui-text-2);
+  border-color: var(--fui-stroke-2);
 }
+
 .status-pill.sent {
-  background: var(--color-primary-soft, #fff3ec);
-  color: var(--color-primary, #ff4f00);
+  background: var(--fui-status-info-bg);
+  color: var(--fui-status-info-fg);
+  border-color: var(--fui-status-info-stroke);
 }
+
 .status-pill.confirmed {
-  color: var(--status-success-text);
-  background: var(--status-success-bg);
-  border-color: var(--status-success-border);
+  background: var(--fui-status-success-bg);
+  color: var(--fui-status-success-fg);
+  border-color: var(--fui-status-success-stroke);
 }
+
 .status-pill.expired {
-  background: var(--color-canvas-inset, #ede7df);
-  color: var(--color-ink-faint, #64748B);
+  background: var(--fui-neutral-bg-5);
+  color: var(--fui-text-disabled);
+  border-color: var(--fui-stroke-2);
 }
+
 .status-pill.void {
-  color: var(--status-danger-text);
-  background: var(--status-danger-bg);
-  border-color: var(--status-danger-border);
+  background: var(--fui-status-danger-bg);
+  color: var(--fui-status-danger-fg);
+  border-color: var(--fui-status-danger-stroke);
 }
+
+.status-trigger {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 2px;
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-full);
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+  transition: all 0.12s ease;
+}
+
+.status-trigger:hover {
+  border-color: var(--fui-stroke-1);
+  background: var(--fui-neutral-hover);
+}
+
+.status-trigger:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1, #000000);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 3px var(--fui-stroke-focus-2, #FFFFFF) !important;
+}
+
+.status-trigger:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.status-select {
+  width: 116px;
+  height: 28px;
+  border-radius: var(--fui-radius-md) !important;
+  border: 1px solid var(--fui-stroke-1) !important;
+  background: var(--fui-neutral-bg-1) !important;
+}
+
+.status-select :deep(.p-select-label) {
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+}
+
+.status-select :deep(.p-select-dropdown) {
+  width: 24px;
+  color: var(--fui-text-3);
+}
+
+/* ── Actions Column ── */
 .actions {
   display: flex;
   justify-content: flex-start;
@@ -261,162 +825,238 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   gap: 4px;
   white-space: nowrap;
 }
-.actions :deep(.p-button) {
-  transition: all .16s ease;
-}
-.actions .action-edit {
+
+:deep(.actions .action-edit.p-button) {
   flex: 0 0 auto;
-  min-width: 58px;
-  height: 30px;
-  padding: 0 9px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md, 6px);
-  background: var(--color-primary-soft, #fff3ec);
-  color: var(--color-primary, #ff4f00);
-  font-size: 12px;
-  font-weight: 500;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--fui-brand-border) !important;
+  border-radius: var(--fui-radius-md) !important;
+  background: var(--fui-brand-subtle) !important;
+  color: var(--fui-brand-foreground) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+  transition: all 0.12s ease;
 }
-.actions .action-edit :deep(.p-button-label) {
-  white-space: nowrap;
+
+:deep(.actions .action-edit.p-button:hover) {
+  background: var(--fui-brand-subtle-hover) !important;
+  border-color: var(--fui-brand) !important;
 }
-.actions .action-edit :deep(.p-button-icon) {
-  font-size: 13px;
-}
-.actions .action-edit:hover {
-  background: #ffe3d3;
-  color: var(--color-primary-hover, #e04500);
-  transform: translateY(-1px);
-}
-.actions .action-icon {
-  flex: 0 0 30px;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md, 6px);
-  color: var(--color-body-mid, #525252);
-}
-.actions .action-preview:hover {
-  background: var(--color-primary-soft, #fff3ec);
-  color: var(--color-primary, #ff4f00);
-}
-.actions .action-more:hover {
-  background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-ink, #201515);
-}
-.actions .action-icon :deep(.p-button-icon) {
-  font-size: 15px;
-}
-.status-select {
-  width: 116px;
-}
-.status-select :deep(.p-select-label) {
-  display: flex;
-  align-items: center;
-  padding: 3px 6px;
-}
-.status-select :deep(.p-select-dropdown) {
+
+:deep(.actions .action-icon.p-button) {
+  flex: 0 0 28px;
   width: 28px;
-  color: var(--color-body-mid, #525252);
-}
-.status-select :deep(.p-select-option) {
-  padding: 5px 7px;
-}
-.status-trigger {
-  display: inline-flex;
-  align-items: center;
-  height: 29px;
+  height: 28px;
   padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-pill, 9999px);
-  background: transparent;
-  cursor: pointer;
-  transition: all .16s ease;
+  border: 1px solid transparent !important;
+  border-radius: var(--fui-radius-md) !important;
+  background: transparent !important;
+  color: var(--fui-text-3) !important;
+  box-shadow: none !important;
+  transition: all 0.12s ease;
 }
-/* No filter/transform: both promote the trigger to a compositing layer and
-   blur the pill text on hover. Border tint gives the same affordance. */
-.status-trigger:hover {
-  border-color: var(--color-mute, #d8d3c5);
-  background: var(--color-canvas-soft, #f4efe9);
+
+:deep(.actions .action-icon.p-button:hover) {
+  background: var(--fui-neutral-hover) !important;
+  color: var(--fui-text-1) !important;
 }
-.status-trigger:focus-visible {
-  outline: 2px solid var(--color-primary, #ff4f00);
+
+:deep(.actions .p-button:focus-visible) {
+  outline: 2px solid var(--fui-stroke-focus-1, #000000);
   outline-offset: 1px;
+  box-shadow: 0 0 0 3px var(--fui-stroke-focus-2, #FFFFFF) !important;
 }
-.status-trigger:disabled {
-  cursor: wait;
-  opacity: .55;
-}
+
+/* ── Empty & Loading States ── */
 .empty-state {
-  min-height: 310px;
+  min-height: 280px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
   font-size: 12px;
 }
+
 .empty-state i {
-  font-size: 34px;
-  color: var(--color-ink-faint, #64748B);
+  font-size: 36px;
+  color: var(--fui-text-disabled);
 }
+
 .empty-state strong {
-  color: var(--color-ink, #201515);
+  color: var(--fui-text-1);
   font-size: 14px;
+  font-weight: 600;
 }
+
+.empty-btn {
+  margin-top: 4px;
+}
+
+.empty-spinner {
+  font-size: 24px;
+  color: var(--fui-brand);
+  animation: f-spin 0.8s linear infinite;
+}
+
+@keyframes f-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* ═══════════════════════════════════════════════════
+   COMPANY SETTINGS DIALOG
+═══════════════════════════════════════════════════ */
+:global(.company-info-dialog.p-dialog) {
+  overflow: hidden;
+  border: 1px solid var(--fui-stroke-2) !important;
+  border-radius: var(--fui-radius-lg) !important;
+  box-shadow: var(--fui-shadow-dialog) !important;
+  background: var(--fui-neutral-bg-1) !important;
+}
+
+:global(.company-info-dialog .p-dialog-header) {
+  padding: 14px 20px 12px !important;
+  border-bottom: 1px solid var(--fui-stroke-2) !important;
+  background: var(--fui-neutral-bg-1) !important;
+}
+
+:global(.company-info-dialog .p-dialog-title) {
+  color: var(--fui-text-1) !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  line-height: 22px !important;
+}
+
+:global(.company-info-dialog .p-dialog-content) {
+  padding: 16px 20px 18px !important;
+  background: var(--fui-neutral-bg-1) !important;
+}
+
+:global(.company-info-dialog .p-dialog-footer) {
+  padding: 12px 20px !important;
+  background: var(--fui-neutral-bg-1) !important;
+  border-top: 1px solid var(--fui-stroke-2) !important;
+}
+
 .company-settings-tip {
-  margin: 0 0 16px;
-  color: var(--color-body-mid, #525252);
+  margin: 0 0 14px;
+  color: var(--fui-text-3);
   font-size: 12px;
   line-height: 1.6;
 }
+
 .company-settings-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 14px 12px;
+  gap: 12px;
 }
-.company-settings-fields label {
+
+.f-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  color: var(--color-body, #383838);
-  font-size: 12px;
-  font-weight: 600;
+  gap: 4px;
 }
-.company-settings-fields label:nth-child(3),
-.company-settings-fields label:nth-child(4) {
+
+.f-field--full {
   grid-column: 1 / -1;
 }
-.company-settings-fields :deep(.p-inputtext) {
-  width: 100%;
-  height: 36px;
-}
-:global(.company-info-dialog .p-dialog-header) {
-  padding: 18px 20px 14px;
-  background: var(--color-canvas-soft, #f4efe9);
-  border-bottom: 1px solid var(--color-mute, #d8d3c5);
-}
-:global(.company-info-dialog .p-dialog-title) {
-  color: var(--color-ink, #201515);
-  font-size: 16px;
+
+.f-field label {
+  color: var(--fui-text-2);
+  font-size: 12px;
   font-weight: 600;
+  line-height: 16px;
 }
-:global(.company-info-dialog .p-dialog-content) {
-  padding: 18px 20px 20px;
-  background: var(--color-canvas, #f8f6f0);
+
+:deep(.f-input.p-inputtext) {
+  width: 100%;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--fui-stroke-1) !important;
+  border-radius: var(--fui-radius-md) !important;
+  background: var(--fui-neutral-bg-1) !important;
+  color: var(--fui-text-1) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  transition: border-color 0.12s ease;
 }
-:global(.company-info-dialog .p-dialog-footer) {
+
+:deep(.f-input.p-inputtext:hover) {
+  border-color: var(--fui-text-3) !important;
+}
+
+:deep(.f-input.p-inputtext:focus) {
+  border-color: var(--fui-brand) !important;
+}
+
+:deep(.f-input.p-inputtext::placeholder) {
+  color: var(--fui-text-3) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+}
+
+.f-dialog-actions {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   gap: 8px;
-  padding: 12px 20px;
-  background: #fff;
-  border-top: 1px solid var(--color-mute, #d8d3c5);
+  width: 100%;
 }
+
+:deep(.fui-dialog-btn-primary.p-button) {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-brand) !important;
+  border: 1px solid var(--fui-brand) !important;
+  color: var(--fui-on-brand) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+:deep(.fui-dialog-btn-primary.p-button:hover:not(:disabled)) {
+  background: var(--fui-brand-hover) !important;
+}
+
+:deep(.fui-dialog-btn-secondary.p-button) {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1) !important;
+  border: 1px solid var(--fui-stroke-1) !important;
+  color: var(--fui-text-1) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+:deep(.fui-dialog-btn-secondary.p-button:hover:not(:disabled)) {
+  background: var(--fui-neutral-hover) !important;
+}
+
+/* ═══════════════════════════════════════════════════
+   RESPONSIVE & ACCESSIBILITY
+═══════════════════════════════════════════════════ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 @media (max-width: 900px) {
   .quote-workspace {
-    padding: 14px;
+    padding: 12px;
   }
   .toolbar-card {
     flex-wrap: wrap;
@@ -428,16 +1068,17 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
     width: 100%;
   }
   .page-heading {
-    gap: 12px;
+    flex-direction: column;
+    gap: 8px;
   }
   .page-actions {
-    flex-wrap: wrap;
-    justify-content: flex-end;
+    width: 100%;
+    justify-content: flex-start;
   }
   .company-settings-fields {
     grid-template-columns: 1fr;
   }
-  .company-settings-fields label {
+  .company-settings-fields .f-field--full {
     grid-column: 1 !important;
   }
 }

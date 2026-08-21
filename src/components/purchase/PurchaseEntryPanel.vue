@@ -100,11 +100,11 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
 </script>
 
 <template>
-  <section class="fb-entry-panel">
+  <section class="fb-entry-panel" role="region" aria-label="进货快速录入面板">
     <!-- Header -->
     <div class="fb-panel-hd">
       <div class="fb-panel-title">
-        <i class="ti ti-plus" style="color: var(--fui-brand, #0F6CBD)"></i>
+        <i class="ti ti-plus" style="color: var(--fui-brand)"></i>
         <span>{{ editingRecord ? `正在编辑记录 #${editingRecord.id}` : '新增进货记录' }}</span>
       </div>
       <div class="fb-panel-shortcuts">
@@ -201,7 +201,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
         <!-- 5. 小计金额 -->
         <div class="fb-form-field">
           <span class="fb-form-label">小计金额</span>
-          <div class="fb-subtotal-val" :style="{ color: isReturn ? 'var(--fui-status-danger-fg, #BC1010)' : 'var(--fui-text-1, #242424)' }">
+          <div class="fb-subtotal-val" :style="{ color: isReturn ? 'var(--fui-status-danger-fg)' : 'var(--fui-text-1)' }">
             {{ displaySubtotal }}
           </div>
         </div>
@@ -238,7 +238,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
       <!-- Footer Row: Recognition Chips + Action Buttons -->
       <div class="fb-entry-footer-row">
         <!-- Material Recognition Feedback Bar -->
-        <div class="fb-recognition-bar">
+        <div class="fb-recognition-bar" role="status" aria-live="polite">
           <div class="fb-recognition-tag">
             <i class="ti ti-sparkles"></i>
             <span>匹配信息</span>
