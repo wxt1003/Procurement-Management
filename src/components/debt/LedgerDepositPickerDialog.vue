@@ -21,6 +21,16 @@ const emit = defineEmits<{
 function amountText(value: unknown) {
   return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 }
+
+function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault()
+    emit('update:selected', row)
+    if (e.key === 'Enter') {
+      emit('apply', row)
+    }
+  }
+}
 </script>
 
 <template>
@@ -29,14 +39,19 @@ function amountText(value: unknown) {
     @update:visible="v => { if (!v) emit('close') }"
     modal
     class="deposit-picker-dialog"
-    :style="{ width: '780px', maxWidth: 'calc(100vw - 32px)', height: 'min(640px, calc(100vh - 32px))' }"
+    :style="{ width: '760px', maxWidth: 'calc(100vw - 32px)', height: 'min(620px, calc(100vh - 32px))' }"
     :draggable="false"
     :dismissable-mask="true"
+    :pt="{
+      header: { class: 'dp-hd' },
+      content: { class: 'dp-ct' },
+      footer: { class: 'dp-ft' },
+    }"
   >
     <template #header>
       <div class="deposit-picker-header">
         <div class="deposit-picker-icon">
-          <i class="ti ti-coins"></i>
+          <i class="ti ti-coins" aria-hidden="true"></i>
         </div>
         <div class="deposit-picker-title-group">
           <div class="deposit-picker-title">
@@ -51,37 +66,41 @@ function amountText(value: unknown) {
     <div class="deposit-picker-body">
       <!-- Search Toolbar -->
       <div class="deposit-picker-search">
-        <i class="ti ti-search"></i>
+        <i class="ti ti-search" aria-hidden="true"></i>
         <InputText
           :model-value="props.search"
           placeholder="搜索销售单号、客户地址、联系人、电话、支付方式..."
+          class="deposit-search-input"
           @update:model-value="emit('update:search', String($event ?? ''))"
         />
       </div>
 
       <!-- Loading State -->
       <div v-if="props.loading" class="pv-empty">
-        <i class="ti ti-loader-2 spin"></i>
+        <i class="ti ti-loader-2 spin" aria-hidden="true"></i>
         <p>正在查询待抵扣定金...</p>
       </div>
 
       <!-- Empty State -->
       <div v-else-if="props.rows.length === 0" class="pv-empty">
-        <i class="ti ti-coins-off"></i>
+        <i class="ti ti-coins-off" aria-hidden="true"></i>
         <p>{{ props.search.trim() ? '未找到匹配的待抵扣定金记录' : '暂无待抵扣定金' }}</p>
         <small v-if="props.search.trim()">请尝试更换搜索关键字</small>
       </div>
 
       <!-- Record List -->
-      <div v-else class="deposit-picker-list">
-        <button
+      <div v-else class="deposit-picker-list" role="listbox" aria-label="待抵扣定金列表">
+        <article
           v-for="row in props.rows"
           :key="row.id"
-          type="button"
+          role="option"
+          tabindex="0"
+          :aria-selected="props.selected?.id === row.id"
           class="deposit-picker-row"
           :class="{ selected: props.selected?.id === row.id }"
           @click="emit('update:selected', row)"
           @dblclick="emit('apply', row)"
+          @keydown="onRowKeydown($event, row)"
         >
           <div class="deposit-picker-order">
             <span class="deposit-order-no">{{ row.orderNo || '无订单号' }}</span>
@@ -91,7 +110,7 @@ function amountText(value: unknown) {
           <div class="deposit-picker-main">
             <div class="deposit-address">{{ row.address || '未填写地址' }}</div>
             <div class="deposit-contact">
-              <i class="ti ti-user"></i>
+              <i class="ti ti-user" aria-hidden="true"></i>
               <span>{{ row.contact || '未知联系人' }}</span>
               <span v-if="row.contactPhone" class="deposit-phone">· {{ row.contactPhone }}</span>
             </div>
@@ -104,18 +123,18 @@ function amountText(value: unknown) {
 
           <div class="deposit-picker-right">
             <div class="deposit-picker-amount">¥{{ amountText(row.depositAmount) }}</div>
-            <div class="deposit-select-indicator">
+            <div class="deposit-select-indicator" aria-hidden="true">
               <i :class="props.selected?.id === row.id ? 'ti ti-circle-check-filled' : 'ti ti-circle'"></i>
             </div>
           </div>
-        </button>
+        </article>
       </div>
     </div>
 
     <template #footer>
       <div class="deposit-ft-left">
         <span v-if="props.selected" class="deposit-selected-info">
-          <i class="ti ti-check-circle"></i>
+          <i class="ti ti-check-circle" aria-hidden="true"></i>
           已选单号: <strong>{{ props.selected.orderNo || '定金记录' }}</strong> (¥{{ amountText(props.selected.depositAmount) }})
         </span>
         <span v-else class="deposit-unselected-info">请从列表选择要抵扣的定金</span>
@@ -129,7 +148,7 @@ function amountText(value: unknown) {
           :disabled="!props.selected"
           @click="emit('apply')"
         >
-          <i class="ti ti-check"></i>
+          <i class="ti ti-check" aria-hidden="true"></i>
           <span>填入收款</span>
         </button>
       </div>
@@ -138,59 +157,84 @@ function amountText(value: unknown) {
 </template>
 
 <style scoped>
+/* ═══════════════════════════════════════════════════
+   FLUENT 2 DEPOSIT PICKER DIALOG SPECIFICATION STYLES
+═══════════════════════════════════════════════════ */
+
 :global(.deposit-picker-dialog.p-dialog) {
   display: flex;
-  max-height: calc(100vh - 32px);
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 16px);
-  background: #fff;
-  box-shadow: var(--shadow-modal, 0 20px 60px rgba(32, 21, 21, 0.18));
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px) !important;
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: var(--fui-shadow-dialog, 0 0 8px rgba(0, 0, 0, 0.12), 0 16px 32px rgba(0, 0, 0, 0.16));
+  font-family: var(--fui-font-base, "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif);
 }
 
-:global(.deposit-picker-dialog .p-dialog-header) {
+:global(.deposit-picker-dialog .p-dialog-header),
+:global(.dp-hd) {
   flex: 0 0 auto;
-  padding: 20px 24px 16px;
-  border-bottom: 1px solid var(--color-border-subtle, #eae5d9);
-  background: #fff;
+  padding: 16px 24px 14px !important;
+  border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  background-color: var(--fui-neutral-bg-1, #FFFFFF) !important;
 }
 
-:global(.deposit-picker-dialog .p-dialog-content) {
+:global(.deposit-picker-dialog .p-dialog-header-actions .p-button) {
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  background: transparent !important;
+  color: var(--fui-text-3, #616161) !important;
+  box-shadow: none !important;
+  outline: none !important;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+:global(.deposit-picker-dialog .p-dialog-header-actions .p-button:hover) {
+  background-color: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04)) !important;
+  color: var(--fui-text-1, #242424) !important;
+}
+
+:global(.deposit-picker-dialog .p-dialog-content),
+:global(.dp-ct) {
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
-  padding: 20px 24px;
-  background: var(--color-canvas, #f8f6f0);
+  padding: 16px 24px !important;
+  background-color: var(--fui-neutral-bg-2, #FAFAFA) !important;
 }
 
-:global(.deposit-picker-dialog .p-dialog-footer) {
+:global(.deposit-picker-dialog .p-dialog-footer),
+:global(.dp-ft) {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 24px;
-  border-top: 1px solid var(--color-border-subtle, #eae5d9);
-  background: var(--color-canvas-soft, #f4efe9);
+  padding: 12px 24px !important;
+  border-top: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  background-color: var(--fui-neutral-bg-1, #FFFFFF) !important;
 }
 
+/* ── Header ── */
 .deposit-picker-header {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 
 .deposit-picker-icon {
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  border-radius: var(--radius-lg, 12px);
-  background: var(--status-success-bg, #f0fdf4);
-  color: var(--status-success-solid, #16a34a);
-  font-size: 22px;
+  border-radius: var(--fui-radius-md, 4px);
+  background-color: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand, #0F6CBD);
+  font-size: 18px;
 }
 
 .deposit-picker-title-group {
@@ -200,72 +244,87 @@ function amountText(value: unknown) {
 }
 
 .deposit-picker-title {
-  color: var(--color-ink, #201515);
-  font-size: 17px;
+  color: var(--fui-text-1, #242424);
+  font-size: 16px;
   font-weight: 600;
+  line-height: 22px;
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
 .deposit-picker-count-badge {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   padding: 2px 8px;
-  border-radius: var(--radius-pill, 9999px);
-  background: var(--status-success-bg, #f0fdf4);
-  color: var(--status-success-solid, #16a34a);
+  border-radius: var(--fui-radius-full, 9999px);
+  background-color: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand, #0F6CBD);
+  border: 1px solid var(--fui-brand-border, #B4D6FA);
+  line-height: 1;
 }
 
 .deposit-picker-sub {
-  color: var(--color-body-mid, #525252);
-  font-size: 13px;
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+  line-height: 16px;
 }
 
+/* ── Body ── */
 .deposit-picker-body {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   min-height: 0;
   width: 100%;
 }
 
+/* ── Search Toolbar ── */
 .deposit-picker-search {
   position: relative;
   display: flex;
   align-items: center;
   flex: 0 0 auto;
+  width: 100%;
 }
 
 .deposit-picker-search i {
   position: absolute;
-  left: 14px;
+  left: 12px;
   z-index: 1;
-  color: var(--color-body-mid, #525252);
-  font-size: 16px;
+  color: var(--fui-text-3, #616161);
+  font-size: 14px;
   pointer-events: none;
 }
 
-.deposit-picker-search :deep(.p-inputtext) {
+.deposit-search-input {
   width: 100%;
-  height: 42px;
-  padding-left: 42px;
-  padding-right: 14px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 10px);
-  background: #fff;
-  color: var(--color-ink, #201515);
-  font-size: 14px;
-  font-weight: 400;
-  transition: all .15s;
+  height: 34px !important;
+  padding-left: 34px !important;
+  padding-right: 12px !important;
+  border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  background-color: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  color: var(--fui-text-1, #242424) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  box-shadow: none !important;
+  transition: border-color 0.12s ease;
 }
 
-.deposit-picker-search :deep(.p-inputtext:focus) {
-  border-color: var(--color-primary, #ff4f00);
-  box-shadow: 0 0 0 3px var(--color-primary-glow, rgba(255, 79, 0, .12));
+.deposit-search-input:hover {
+  border-color: var(--fui-text-3, #616161) !important;
 }
 
+.deposit-search-input:focus,
+.deposit-search-input:focus-visible {
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  box-shadow: 0 0 0 1px var(--fui-brand, #0F6CBD) !important;
+  outline: none !important;
+}
+
+/* ── Empty & Loading States ── */
 .pv-empty {
   display: flex;
   flex: 1 1 auto;
@@ -275,77 +334,117 @@ function amountText(value: unknown) {
   min-height: 0;
   gap: 8px;
   padding: 40px;
-  border: 1px dashed var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 12px);
-  background: #fff;
-  color: var(--color-body-mid, #525252);
-  font-size: 14px;
+  border: 1px dashed var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+  color: var(--fui-text-3, #616161);
+  font-size: 13px;
   text-align: center;
 }
-.pv-empty i { font-size: 36px; color: var(--color-ink-faint, #64748B); }
-.pv-empty p { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-primary, #272835); }
-.pv-empty small { color: var(--text-secondary, #525866); font-size: 12px; }
-.spin { animation: spin 1s linear infinite; }
-@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
+.pv-empty i {
+  font-size: 32px;
+  color: var(--fui-text-3, #616161);
+}
+
+.pv-empty p {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fui-text-1, #242424);
+}
+
+.pv-empty small {
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* ── Record List & Cards ── */
 .deposit-picker-list {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-height: 0;
   overflow-y: auto;
   padding-right: 4px;
 }
-.deposit-picker-list::-webkit-scrollbar { width: 5px; }
-.deposit-picker-list::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--color-mute, #d8d3c5); }
-.deposit-picker-list::-webkit-scrollbar-thumb:hover { background: var(--color-body-mid, #525252); }
+
+.deposit-picker-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.deposit-picker-list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background-color: var(--fui-stroke-1, #D1D1D1);
+}
 
 .deposit-picker-row {
   width: 100%;
+  box-sizing: border-box;
   display: grid;
-  grid-template-columns: 135px minmax(0, 1fr) 105px 120px;
+  grid-template-columns: 140px minmax(0, 1fr) 110px 130px;
   gap: 12px;
   align-items: center;
-  padding: 14px 16px;
-  border: 1.5px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 12px);
-  background: #fff;
+  padding: 10px 14px;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
   color: inherit;
   font-family: inherit;
   text-align: left;
   cursor: pointer;
-  transition: all .15s ease;
+  box-shadow: none;
+  transition: background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
 .deposit-picker-row:hover {
-  border-color: var(--color-primary, #ff4f00);
-  background: var(--color-primary-soft, #fff3ec);
-  box-shadow: var(--shadow-card);
+  border-color: var(--fui-stroke-1, #D1D1D1);
+  background-color: var(--fui-neutral-hover, rgba(0, 0, 0, 0.035));
+  box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
 }
 
 .deposit-picker-row.selected {
-  border-color: var(--status-success-solid, #16a34a);
-  background: var(--status-success-bg, #f0fdf4);
-  box-shadow: 0 4px 14px rgba(22, 163, 74, 0.15);
+  border-color: var(--fui-brand, #0F6CBD);
+  background-color: var(--fui-brand-subtle, #EBF3FC);
+  box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
+}
+
+.deposit-picker-row:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1, #000000) !important;
+  outline-offset: 1px !important;
 }
 
 .deposit-picker-order {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
 }
 
 .deposit-order-no {
-  color: var(--color-primary, #ff4f00);
-  font-size: 14px;
+  color: var(--fui-text-1, #242424);
+  font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: var(--font-mono);
+  font-family: var(--fui-font-number, "Segoe UI", sans-serif);
   font-variant-numeric: tabular-nums;
+  transition: color 0.12s ease;
+}
+
+.deposit-picker-row.selected .deposit-order-no {
+  color: var(--fui-brand, #0F6CBD);
 }
 
 .deposit-tag {
@@ -353,157 +452,202 @@ function amountText(value: unknown) {
   width: fit-content;
   align-items: center;
   padding: 1px 6px;
-  border-radius: var(--radius-sm, 4px);
-  background: var(--status-success-bg, #f0fdf4);
-  color: var(--status-success-solid, #16a34a);
-  font-size: 11px;
-  font-weight: 500;
+  border-radius: var(--fui-radius-sm, 2px);
+  background-color: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand, #0F6CBD);
+  border: 1px solid var(--fui-brand-border, #B4D6FA);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.deposit-picker-row.selected .deposit-tag {
+  background-color: var(--fui-brand, #0F6CBD);
+  color: #FFFFFF;
+  border-color: var(--fui-brand, #0F6CBD);
 }
 
 .deposit-picker-main {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
 .deposit-address {
-  color: var(--text-primary, #272835);
+  color: var(--fui-text-1, #242424);
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.3;
 }
 
 .deposit-contact {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--text-secondary, #525866);
+  color: var(--fui-text-3, #616161);
   font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.deposit-contact i { font-size: 14px; color: var(--text-secondary, #525866); }
+.deposit-contact i {
+  font-size: 13px;
+  color: var(--fui-text-3, #616161);
+}
 
 .deposit-picker-meta {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding-left: 14px;
-  border-left: 1px solid var(--color-border-subtle, #eae5d9);
+  gap: 3px;
+  padding-left: 12px;
+  border-left: 1px solid var(--fui-stroke-2, #E0E0E0);
   min-width: 0;
 }
 
 .deposit-method-pill {
-  color: var(--text-secondary, #525866);
+  color: var(--fui-text-2, #424242);
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .deposit-date {
-  color: var(--text-secondary, #525866);
-  font-size: 12px;
-  font-family: var(--font-number);
+  color: var(--fui-text-3, #616161);
+  font-size: 11.5px;
+  font-family: var(--fui-font-number, "Segoe UI", sans-serif);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .deposit-picker-right {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
+  gap: 10px;
 }
 
 .deposit-picker-amount {
-  color: var(--status-success-solid, #16a34a);
+  color: var(--fui-text-1, #242424);
   font-size: 15px;
   font-weight: 600;
-  font-family: var(--font-number);
+  font-family: var(--fui-font-number, "Segoe UI", sans-serif);
   font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.deposit-picker-row.selected .deposit-picker-amount {
+  color: var(--fui-brand, #0F6CBD);
 }
 
 .deposit-select-indicator {
-  font-size: 20px;
-  color: var(--color-mute, #d8d3c5);
+  font-size: 18px;
+  color: var(--fui-stroke-1, #D1D1D1);
   display: flex;
   align-items: center;
-  transition: color .15s ease;
+  transition: color 0.12s ease;
 }
 
 .deposit-picker-row.selected .deposit-select-indicator {
-  color: var(--status-success-solid, #16a34a);
+  color: var(--fui-brand, #0F6CBD);
 }
 
+/* ── Footer ── */
 .deposit-ft-left {
-  font-size: 13px;
-  color: var(--text-primary, #272835);
+  font-size: 12.5px;
+  color: var(--fui-text-2, #424242);
 }
 
 .deposit-selected-info {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--status-success-solid, #16a34a);
-  font-weight: 600;
+  color: var(--fui-brand, #0F6CBD);
+  font-weight: 500;
 }
-.deposit-selected-info i { font-size: 16px; }
-.deposit-selected-info strong { color: var(--text-primary, #272835); }
+
+.deposit-selected-info i {
+  font-size: 15px;
+}
+
+.deposit-selected-info strong {
+  color: var(--fui-text-1, #242424);
+  font-family: var(--fui-font-number, "Segoe UI", sans-serif);
+}
 
 .deposit-unselected-info {
-  color: var(--text-secondary, #525866);
+  color: var(--fui-text-3, #616161);
 }
 
 .deposit-ft-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .deposit-btn-cancel {
-  background: transparent;
-  border: none;
-  color: var(--text-primary, #272835);
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  color: var(--fui-text-1, #242424);
   font-family: inherit;
   font-size: 13px;
-  font-weight: 500;
-  padding: 8px 16px;
+  font-weight: 600;
+  height: 32px;
+  padding: 0 16px;
   cursor: pointer;
-  border-radius: var(--radius-md, 8px);
-  transition: all .12s;
+  border-radius: var(--fui-radius-md, 4px);
+  transition: background-color 0.12s ease, border-color 0.12s ease;
 }
-.deposit-btn-cancel:hover { background: #fff; color: var(--text-primary, #272835); }
+
+.deposit-btn-cancel:hover {
+  background-color: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
+  border-color: var(--fui-text-3, #616161);
+}
 
 .deposit-btn-apply {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 36px;
-  padding: 0 20px;
-  background: var(--status-success-solid, #16a34a);
-  border: none;
-  border-radius: var(--radius-md, 8px);
-  color: #fff;
+  height: 32px;
+  padding: 0 18px;
+  background-color: var(--fui-brand, #0F6CBD);
+  border: 1px solid var(--fui-brand, #0F6CBD);
+  border-radius: var(--fui-radius-md, 4px);
+  color: #FFFFFF;
   font-family: inherit;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 2px 6px rgba(22, 163, 74, 0.22);
-  transition: all .15s;
+  box-shadow: none;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
 .deposit-btn-apply:hover:not(:disabled) {
-  background: #15803d;
+  background-color: var(--fui-brand-hover, #115EA3);
+  border-color: var(--fui-brand-hover, #115EA3);
+}
+
+.deposit-btn-apply:active:not(:disabled) {
+  background-color: var(--fui-brand-pressed, #0C3B5E);
+  border-color: var(--fui-brand-pressed, #0C3B5E);
 }
 
 .deposit-btn-apply:disabled {
-  background: var(--color-mute, #d8d3c5);
-  box-shadow: none;
+  background-color: var(--fui-stroke-2, #E0E0E0);
+  border-color: var(--fui-stroke-2, #E0E0E0);
+  color: var(--fui-text-disabled, #A6A6A6);
   cursor: not-allowed;
-  opacity: .7;
+}
+
+.deposit-btn-apply i {
+  font-size: 14px;
 }
 
 @media (max-width: 680px) {
@@ -511,6 +655,16 @@ function amountText(value: unknown) {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px 12px;
   }
-  .deposit-picker-meta { display: none; }
+  .deposit-picker-meta {
+    display: none;
+  }
+  :global(.deposit-picker-dialog .p-dialog-footer) {
+    flex-direction: column;
+    gap: 10px;
+    align-items: stretch;
+  }
+  .deposit-ft-actions {
+    justify-content: flex-end;
+  }
 }
 </style>

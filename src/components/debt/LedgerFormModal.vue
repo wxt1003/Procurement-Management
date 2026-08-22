@@ -15,7 +15,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  save:  [data: CreateLedgerDto & { remark?: string }]
+  save: [data: CreateLedgerDto & { remark?: string }]
   close: []
 }>()
 
@@ -27,12 +27,19 @@ interface FormState {
   remark: string
 }
 
-const form = reactive<FormState>({ customerId: null, address: '', recipient: '', recipientPhone: '', remark: '' })
+const form = reactive<FormState>({
+  customerId: null,
+  address: '',
+  recipient: '',
+  recipientPhone: '',
+  remark: '',
+})
+
 const allCustomers = ref<Customer[]>([])
 const existingPairs = ref<{ cid: number; addr: string }[]>([])
 
 // AutoComplete bindings
-const selectedCustomer  = ref<Customer | null>(null)
+const selectedCustomer = ref<Customer | null>(null)
 const customerSuggestions = ref<Customer[]>([])
 const isEditing = computed(() => !!props.editingLedger)
 const customerInput = ref<any>(null)
@@ -65,8 +72,11 @@ function focusNextInput(current: 'customer' | 'address' | 'recipient' | 'recipie
 
 watch(() => props.visible, async (v) => {
   if (!v) return
-  form.customerId = null; form.address = ''; form.remark = ''
-  form.recipient = ''; form.recipientPhone = ''
+  form.customerId = null
+  form.address = ''
+  form.remark = ''
+  form.recipient = ''
+  form.recipientPhone = ''
   selectedCustomer.value = null
   const [list, ledgerList] = await Promise.all([getCustomers(), getLedgers()])
   allCustomers.value = list
@@ -90,14 +100,23 @@ watch(() => props.visible, async (v) => {
 
 function searchCustomers(event: { query: string }) {
   const q = event.query.trim().toLowerCase()
-  if (!q) { customerSuggestions.value = allCustomers.value.slice(0, 50); return }
+  if (!q) {
+    customerSuggestions.value = allCustomers.value.slice(0, 50)
+    return
+  }
   customerSuggestions.value = allCustomers.value.filter(c =>
-    c.name.toLowerCase().includes(q) || (c.phone || '').includes(q)
+    c.name.toLowerCase().includes(q) || (c.phone || '').includes(q),
   ).slice(0, 50)
 }
 
-function onCustomerSelect(e: { value: Customer }) { form.customerId = e.value.id }
-function onCustomerClear() { form.customerId = null; selectedCustomer.value = null }
+function onCustomerSelect(e: { value: Customer }) {
+  form.customerId = e.value.id
+}
+
+function onCustomerClear() {
+  form.customerId = null
+  selectedCustomer.value = null
+}
 
 const isLocked = computed(() => !!props.lockedCustomer)
 
@@ -121,147 +140,230 @@ function doSave() {
   })
 }
 
-function onUpdateVisible(v: boolean) { if (!v) emit('close') }
+function onUpdateVisible(v: boolean) {
+  if (!v) emit('close')
+}
 </script>
 
 <template>
   <Dialog
     :visible="visible"
-    @update:visible="onUpdateVisible"
     modal
-    class="lf-dialog"
-    :style="{ width: '600px' }"
+    class="fui-ledger-dialog"
+    :style="{ width: '580px', maxWidth: 'calc(100vw - 32px)' }"
     :draggable="false"
     :dismissable-mask="true"
     :pt="{
-      header: { class: 'lf-dlg-header' },
-      content: { class: 'lf-dlg-content' },
-      footer: { class: 'lf-dlg-footer' },
+      header: { class: 'fui-dlg-header' },
+      content: { class: 'fui-dlg-content' },
+      footer: { class: 'fui-dlg-footer' },
     }"
+    @update:visible="onUpdateVisible"
   >
+    <!-- ── 1. Header (Fluent 2 对话框标题栏) ── -->
     <template #header>
-      <div class="lf-header">
-        <span class="lf-header-icon">
-          <i class="ti ti-map-pin-plus"></i>
-        </span>
-        <div class="lf-header-text">
-          <span class="lf-header-title">{{ isEditing ? '修改送货地址' : '新建地址账本' }}</span>
-          <span class="lf-header-sub">{{ isEditing ? '更新该账本的送货地址、收货人与联系电话' : '为客户建立一个送货地址，用于后续记录欠款与收款' }}</span>
+      <div class="fui-dialog-header">
+        <div class="fui-header-icon" :class="{ 'is-edit': isEditing }">
+          <i :class="isEditing ? 'ti ti-map-pin-cog' : 'ti ti-map-pin-plus'" aria-hidden="true"></i>
+        </div>
+        <div class="fui-header-text">
+          <div class="fui-header-title-row">
+            <span class="fui-title">{{ isEditing ? '修改送货地址' : '新建地址账本' }}</span>
+          </div>
+          <p class="fui-desc">
+            {{ isEditing ? '更新该账本的送货地址、收货人与联系电话' : '为客户建立一个送货地址，用于后续记录欠款与收款' }}
+          </p>
         </div>
       </div>
     </template>
 
-    <div class="lf-body">
-      <section class="lf-section">
-        <header class="lf-section-hd">
-          <span class="lf-section-title"><i class="ti ti-user-search"></i>归属客户</span>
-          <span class="lf-section-aside">选择需要建立地址账本的客户</span>
+    <!-- ── 2. Form Body (Fluent 2 表单区域) ── -->
+    <div class="fui-dialog-form">
+      <!-- Section 1: 归属客户 -->
+      <section class="fui-form-card" aria-label="归属客户">
+        <header class="fui-card-hd">
+          <span class="fui-card-title"><i class="ti ti-user-search" aria-hidden="true"></i>归属客户</span>
+          <span class="fui-card-aside">选择需要建立送货账本的客户</span>
         </header>
-        <div v-if="isLocked && lockedCustomer" class="locked-cust">
-          <div class="cust-avatar" :style="{ background: avatarColor(lockedCustomer.id) }">{{ customerInitial(lockedCustomer.name, lockedCustomer.type) }}</div>
-          <div class="locked-meta">
-            <div class="locked-name">{{ lockedCustomer.name }}</div>
-            <div class="locked-sub">
-              {{ lockedCustomer.type === 'COMPANY' ? '公司' : lockedCustomer.type === 'RETAIL' ? '零售' : '个人' }}
-              <span v-if="lockedCustomer.phone"> · {{ lockedCustomer.phone }}</span>
+
+        <div v-if="isLocked && lockedCustomer" class="fui-locked-cust">
+          <div class="fui-cust-avatar" :style="{ background: avatarColor(lockedCustomer.id) }">
+            {{ customerInitial(lockedCustomer.name, lockedCustomer.type) }}
+          </div>
+          <div class="fui-locked-meta">
+            <div class="fui-locked-name">{{ lockedCustomer.name }}</div>
+            <div class="fui-locked-sub">
+              {{ lockedCustomer.type === 'COMPANY' ? '公司客户' : lockedCustomer.type === 'RETAIL' ? '零售客户' : '个人客户' }}
+              <span v-if="lockedCustomer.phone" class="tnum"> · {{ lockedCustomer.phone }}</span>
             </div>
           </div>
-          <span class="locked-tag">已锁定</span>
+          <span class="fui-status-pill fui-status-pill--neutral">已锁定</span>
         </div>
+
         <template v-else>
-          <label class="lbl" for="ledger-customer"><span>客户名称 <span class="req">*</span></span></label>
-          <div class="lf-autocomplete-wrap">
-            <i class="ti ti-user-search"></i>
-            <AutoComplete
-              input-id="ledger-customer"
-              ref="customerInput"
-              v-model="selectedCustomer"
-              :suggestions="customerSuggestions"
-              option-label="name"
-              placeholder="搜索客户名称或电话"
-              class="lf-customer-input"
-              dropdown
-              @complete="searchCustomers"
-              @item-select="onCustomerSelect"
-              @clear="onCustomerClear"
-              @keydown.enter.prevent="focusNextInput('customer')">
-              <template #option="{ option }">
-                <div class="cust-opt">
-                  <div class="cust-avatar small" :style="{ background: avatarColor(option.id) }">{{ customerInitial(option.name, option.type) }}</div>
-                  <div class="cust-opt-meta">
-                    <div class="cust-opt-name">{{ option.name }}</div>
-                    <div class="cust-opt-sub">
-                      {{ option.type === 'COMPANY' ? '公司' : option.type === 'RETAIL' ? '零售' : '个人' }}
-                      <span v-if="option.phone"> · {{ option.phone }}</span>
+          <div class="fui-form-field">
+            <label class="fui-form-label" for="ledger-customer">
+              <span>客户名称 <span class="req">*</span></span>
+            </label>
+            <div class="fui-input-box">
+              <i class="ti ti-user-search fui-input-icon" aria-hidden="true"></i>
+              <AutoComplete
+                input-id="ledger-customer"
+                ref="customerInput"
+                v-model="selectedCustomer"
+                :suggestions="customerSuggestions"
+                option-label="name"
+                placeholder="搜索客户名称或手机号"
+                class="fui-customer-autocomplete"
+                dropdown
+                @complete="searchCustomers"
+                @item-select="onCustomerSelect"
+                @clear="onCustomerClear"
+                @keydown.enter.prevent="focusNextInput('customer')"
+              >
+                <template #option="{ option }">
+                  <div class="fui-cust-opt">
+                    <div class="fui-cust-avatar small" :style="{ background: avatarColor(option.id) }">
+                      {{ customerInitial(option.name, option.type) }}
                     </div>
+                    <div class="fui-cust-opt-meta">
+                      <div class="fui-cust-opt-name">{{ option.name }}</div>
+                      <div class="fui-cust-opt-sub">
+                        {{ option.type === 'COMPANY' ? '公司' : option.type === 'RETAIL' ? '零售' : '个人' }}
+                        <span v-if="option.phone" class="tnum"> · {{ option.phone }}</span>
+                      </div>
+                    </div>
+                    <span class="fui-cust-opt-count tnum">{{ option.activeLedgers }} 本</span>
                   </div>
-                  <span class="cust-opt-count">{{ option.activeLedgers }} 账本</span>
-                </div>
-              </template>
-            </AutoComplete>
+                </template>
+              </AutoComplete>
+            </div>
           </div>
-          <div v-if="selectedCustomer" class="selected-customer">
-            <div class="cust-avatar" :style="{ background: avatarColor(selectedCustomer.id) }">{{ customerInitial(selectedCustomer.name, selectedCustomer.type) }}</div>
-            <div><strong>{{ selectedCustomer.name }}</strong><span>{{ selectedCustomer.type === 'COMPANY' ? '公司客户' : selectedCustomer.type === 'RETAIL' ? '零售客户' : '个人客户' }}<template v-if="selectedCustomer.phone"> · {{ selectedCustomer.phone }}</template></span></div>
-            <i class="ti ti-circle-check"></i>
+
+          <div v-if="selectedCustomer" class="fui-selected-cust">
+            <div class="fui-cust-avatar" :style="{ background: avatarColor(selectedCustomer.id) }">
+              {{ customerInitial(selectedCustomer.name, selectedCustomer.type) }}
+            </div>
+            <div class="fui-selected-cust-info">
+              <strong>{{ selectedCustomer.name }}</strong>
+              <span>
+                {{ selectedCustomer.type === 'COMPANY' ? '公司客户' : selectedCustomer.type === 'RETAIL' ? '零售客户' : '个人客户' }}
+                <template v-if="selectedCustomer.phone"> · {{ selectedCustomer.phone }}</template>
+              </span>
+            </div>
+            <i class="ti ti-circle-check-filled fui-check-icon" aria-hidden="true"></i>
           </div>
         </template>
       </section>
 
-      <section class="lf-section">
-        <header class="lf-section-hd">
-          <span class="lf-section-title"><i class="ti ti-map-pin"></i>地址与联系信息</span>
-          <span class="lf-section-aside">用于识别账本和后续送货联系</span>
+      <!-- Section 2: 地址与联系信息 -->
+      <section class="fui-form-card" aria-label="地址与联系信息">
+        <header class="fui-card-hd">
+          <span class="fui-card-title"><i class="ti ti-map-pin" aria-hidden="true"></i>地址与联系信息</span>
+          <span class="fui-card-aside">用于账本识别与送货交接</span>
         </header>
-        <div class="field">
-          <label class="lbl" for="ledger-address"><span>项目 / 送货地址 <span class="req">*</span></span></label>
-          <div class="lf-input-wrap" :class="{ invalid: addressDup }">
-            <i class="ti ti-map-pin"></i>
-            <InputText id="ledger-address" ref="addressInput" v-model="form.address" placeholder="请输入项目名称或详细送货地址"
-                       class="lf-input" @keydown.enter.prevent="focusNextInput('address')" />
+
+        <div class="fui-form-field">
+          <label class="fui-form-label" for="ledger-address">
+            <span>项目 / 送货地址 <span class="req">*</span></span>
+          </label>
+          <div class="fui-input-box" :class="{ 'is-invalid': addressDup }">
+            <i class="ti ti-map-pin fui-input-icon" aria-hidden="true"></i>
+            <InputText
+              id="ledger-address"
+              ref="addressInput"
+              v-model="form.address"
+              placeholder="例如：天河区天河路 123 号工程项目部"
+              class="fui-inner-input"
+              @keydown.enter.prevent="focusNextInput('address')"
+            />
           </div>
-          <small v-if="addressDup" class="warn"><i class="ti ti-alert-triangle"></i>该客户已存在相同地址的账本</small>
+          <small v-if="addressDup" class="fui-warn-text">
+            <i class="ti ti-alert-triangle" aria-hidden="true"></i>该客户已存在相同地址的账本
+          </small>
         </div>
 
-        <div class="field-row">
-          <div class="field">
-            <label class="lbl" for="ledger-recipient"><span>收货人</span><small>选填</small></label>
-            <div class="lf-input-wrap">
-              <i class="ti ti-user"></i>
-              <InputText id="ledger-recipient" ref="recipientInput" v-model="form.recipient" placeholder="例如：陈经理" class="lf-input"
-                         @keydown.enter.prevent="focusNextInput('recipient')" />
+        <div class="fui-form-row">
+          <div class="fui-form-field">
+            <label class="fui-form-label" for="ledger-recipient">
+              <span>收货人</span>
+              <small class="fui-optional-tag">选填</small>
+            </label>
+            <div class="fui-input-box">
+              <i class="ti ti-user fui-input-icon" aria-hidden="true"></i>
+              <InputText
+                id="ledger-recipient"
+                ref="recipientInput"
+                v-model="form.recipient"
+                placeholder="例如：陈经理"
+                class="fui-inner-input"
+                @keydown.enter.prevent="focusNextInput('recipient')"
+              />
             </div>
           </div>
-          <div class="field">
-            <label class="lbl" for="ledger-recipient-phone"><span>联系电话</span><small>选填</small></label>
-            <div class="lf-input-wrap">
-              <i class="ti ti-phone"></i>
-              <InputText id="ledger-recipient-phone" ref="recipientPhoneInput" v-model="form.recipientPhone" placeholder="请输入联系电话" class="lf-input"
-                         @keydown.enter.prevent="focusNextInput('recipientPhone')" />
+
+          <div class="fui-form-field">
+            <label class="fui-form-label" for="ledger-recipient-phone">
+              <span>联系电话</span>
+              <small class="fui-optional-tag">选填</small>
+            </label>
+            <div class="fui-input-box">
+              <i class="ti ti-phone fui-input-icon" aria-hidden="true"></i>
+              <InputText
+                id="ledger-recipient-phone"
+                ref="recipientPhoneInput"
+                v-model="form.recipientPhone"
+                placeholder="例如：13800138000"
+                class="fui-inner-input tnum"
+                @keydown.enter.prevent="focusNextInput('recipientPhone')"
+              />
             </div>
           </div>
         </div>
 
-        <div class="field">
-          <label class="lbl" for="ledger-remark"><span>账本备注</span><small>选填</small></label>
-          <div class="lf-input-wrap lf-textarea-wrap">
-            <i class="ti ti-note"></i>
-            <Textarea id="ledger-remark" ref="remarkInput" v-model="form.remark" placeholder="例如：账期、送货时间或其他项目说明" rows="2" auto-resize class="lf-input lf-textarea"
-                      @keydown.enter.prevent="focusNextInput('remark')" />
+        <div class="fui-form-field">
+          <label class="fui-form-label" for="ledger-remark">
+            <span>账本备注</span>
+            <small class="fui-optional-tag">选填</small>
+          </label>
+          <div class="fui-input-box fui-textarea-box">
+            <i class="ti ti-notes fui-input-icon" aria-hidden="true"></i>
+            <Textarea
+              id="ledger-remark"
+              ref="remarkInput"
+              v-model="form.remark"
+              placeholder="例如：账期约定、送货时间要求或其他补充说明"
+              rows="2"
+              auto-resize
+              class="fui-inner-input fui-inner-textarea"
+              @keydown.enter.prevent="focusNextInput('remark')"
+            />
           </div>
         </div>
       </section>
     </div>
 
+    <!-- ── 3. Footer (Fluent 2 底部操作栏) ── -->
     <template #footer>
-      <div class="lf-footer">
-        <div class="lf-tip">
-          <i class="ti ti-info-circle"></i>
-          <span>{{ isEditing ? '仅修改地址资料，不影响账目流水和余额' : '创建后期初余额为 ¥0，可在账本详情中补录历史欠款' }}</span>
+      <div class="fui-dialog-footer">
+        <div class="fui-footer-tip">
+          <i class="ti ti-info-circle" aria-hidden="true"></i>
+          <span>{{ isEditing ? '仅修改地址资料，不影响账目流水和余额' : '创建后初始余额为 ¥0，可直接录入欠款或收款' }}</span>
         </div>
-        <div class="lf-footer-actions">
-          <Button label="取消" severity="secondary" outlined @click="emit('close')" />
-          <Button :label="isEditing ? '保存修改' : '创建账本'" icon="ti ti-device-floppy" :disabled="!canSave" @click="doSave" />
+        <div class="fui-footer-actions">
+          <Button
+            label="取消"
+            severity="secondary"
+            class="fui-btn-secondary"
+            @click="emit('close')"
+          />
+          <Button
+            :label="isEditing ? '保存修改' : '创建账本'"
+            icon="ti ti-device-floppy"
+            :disabled="!canSave"
+            class="fui-btn-primary"
+            @click="doSave"
+          />
         </div>
       </div>
     </template>
@@ -269,101 +371,607 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 </template>
 
 <style scoped>
-:global(.lf-dialog) { overflow: hidden; border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-lg, 16px); box-shadow: var(--shadow-modal, 0 24px 64px rgba(32, 21, 21, .22)); }
-:global(.lf-dlg-header) { padding: 0 !important; border-bottom: 1px solid var(--color-border-subtle, #eae5d9); background: #fff; }
-:global(.lf-dlg-header .p-dialog-header-actions) { position: absolute; right: 14px; top: 14px; }
-:global(.lf-dialog .p-dialog-header-actions .p-button),
-:global(.lf-dialog .p-dialog-close-button),
-:global(.lf-dialog .p-dialog-header-icon) {
-  width: 32px !important;
-  height: 32px !important;
-  min-width: 32px !important;
+/* ═══════════════════════════════════════════════════
+   FLUENT 2 LEDGER DIALOG SPECIFICATION STYLES
+═══════════════════════════════════════════════════ */
+
+:global(.fui-ledger-dialog) {
+  overflow: hidden;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
+  box-shadow: var(--fui-shadow-dialog, 0 0 8px rgba(0, 0, 0, 0.12), 0 16px 32px rgba(0, 0, 0, 0.16));
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+  font-family: var(--fui-font-base, "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif);
+}
+
+:global(.fui-dlg-header) {
+  padding: 0 !important;
+  border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0);
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+}
+
+:global(.fui-dlg-header .p-dialog-header-actions) {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+}
+
+:global(.fui-dlg-header .p-dialog-header-actions .p-button) {
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-md, 4px);
+  background: transparent;
+  color: var(--fui-text-3, #616161);
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+:global(.fui-dlg-header .p-dialog-header-actions .p-button:hover) {
+  background-color: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
+  color: var(--fui-text-1, #242424);
+}
+
+:global(.fui-dlg-content) {
+  padding: 16px 20px !important;
+  background-color: var(--fui-neutral-bg-3, #F5F5F5);
+  overflow-y: auto;
+}
+
+:global(.fui-dlg-footer) {
+  padding: 12px 20px !important;
+  border-top: 1px solid var(--fui-stroke-2, #E0E0E0);
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+}
+
+/* ── Header ── */
+.fui-dialog-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 16px 20px 14px;
+}
+
+.fui-header-icon {
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid var(--fui-brand-border, #B4D6FA);
+  border-radius: var(--fui-radius-md, 4px);
+  background-color: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand-foreground, #0F6CBD);
+  font-size: 19px;
+}
+
+.fui-header-icon.is-edit {
+  border-color: var(--fui-status-info-stroke, #B8D9F8);
+  background-color: var(--fui-status-info-bg, #EFF6FC);
+  color: var(--fui-status-info-fg, #0F6CBD);
+}
+
+.fui-header-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fui-title {
+  color: var(--fui-text-1, #242424);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+
+.fui-desc {
+  margin: 0;
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* ── Form Body Layout ── */
+.fui-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fui-form-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
+}
+
+.fui-card-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 2px;
+}
+
+.fui-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fui-text-1, #242424);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fui-card-title i {
+  color: var(--fui-brand-foreground, #0F6CBD);
+  font-size: 15px;
+}
+
+.fui-card-aside {
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+}
+
+.fui-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fui-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.fui-form-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--fui-text-2, #424242);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.fui-form-label .req {
+  color: var(--fui-status-danger-fg, #BC1010);
+  font-size: 12px;
+  font-weight: 600;
+  margin-left: 2px;
+}
+
+.fui-optional-tag {
+  color: var(--fui-text-3, #616161);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+/* ── Input Box & Controls ── */
+.fui-input-box {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 34px;
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  border-radius: var(--fui-radius-md, 4px);
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+  transition: border-color 0.12s ease;
+  overflow: hidden;
+}
+
+.fui-input-box:hover {
+  border-color: var(--fui-text-3, #616161);
+}
+
+.fui-input-box:focus-within {
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.fui-input-box.is-invalid {
+  border-color: var(--fui-status-danger-fg, #BC1010) !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.fui-input-icon {
+  width: 32px;
+  flex: 0 0 32px;
+  color: var(--fui-text-3, #616161);
+  text-align: center;
+  font-size: 15px;
+  transition: color 0.12s ease;
+}
+
+.fui-input-box:focus-within .fui-input-icon {
+  color: var(--fui-brand, #0F6CBD);
+}
+
+:deep(.fui-inner-input),
+:deep(.fui-inner-input:focus),
+:deep(.fui-inner-input:focus-visible) {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
   border: 0 !important;
-  border-style: none !important;
+  border-radius: 0 !important;
   outline: none !important;
   background: transparent !important;
-  color: var(--color-body-mid, #525252) !important;
+  color: var(--fui-text-1, #242424) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
   box-shadow: none !important;
-  transition: all 0.15s ease !important;
+  padding: 0 10px 0 0 !important;
 }
 
-:global(.lf-dialog .p-dialog-header-actions .p-button:hover),
-:global(.lf-dialog .p-dialog-close-button:hover),
-:global(.lf-dialog .p-dialog-header-icon:hover) {
+:deep(.fui-inner-input::placeholder),
+:deep(.fui-customer-autocomplete .p-autocomplete-input::placeholder),
+:deep(.fui-customer-autocomplete input::placeholder),
+:deep(textarea.fui-inner-textarea::placeholder) {
+  color: #707070 !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  opacity: 1 !important;
+}
+
+.fui-textarea-box {
+  align-items: flex-start;
+  min-height: 68px;
+  height: auto;
+}
+
+.fui-textarea-box .fui-input-icon {
+  padding-top: 8px;
+}
+
+:deep(textarea.fui-inner-textarea),
+:deep(textarea.fui-inner-textarea:focus),
+:deep(textarea.fui-inner-textarea:focus-visible) {
+  min-height: 52px;
+  padding: 8px 10px 8px 0 !important;
+  line-height: 1.5;
+  resize: none;
   border: 0 !important;
-  border-style: none !important;
   outline: none !important;
-  background: var(--color-canvas-soft, #f4efe9) !important;
-  color: var(--color-ink, #201515) !important;
   box-shadow: none !important;
+  color: var(--fui-text-1, #242424) !important;
 }
 
-:global(.lf-dlg-content) { padding: 14px 18px !important; background: var(--color-canvas, #f8f6f0); }
-:global(.lf-dlg-footer) { padding: 11px 18px !important; border-top: 1px solid var(--color-border-subtle, #eae5d9); background: var(--color-canvas-soft, #f4efe9); }
-.lf-header { display: flex; align-items: center; gap: 12px; width: 100%; padding: 15px 20px 13px; }
-.lf-header-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: 0 0 40px; border: 1px solid var(--color-primary-soft, #fff3ec); border-radius: var(--radius-lg, 12px); background: var(--color-primary-soft, #fff3ec); color: var(--color-primary, #ff4f00); font-size: 20px; }
-.lf-header-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.lf-header-title { color: var(--color-ink, #201515); font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1.25; }
-.lf-header-sub { color: var(--color-body-mid, #525252); font-size: 12px; line-height: 1.35; }
-.lf-body { display: flex; flex-direction: column; gap: 12px; }
-.lf-section { display: flex; flex-direction: column; gap: 10px; padding: 13px 14px; border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-lg, 12px); background: #fff; box-shadow: var(--shadow-card); }
-.lf-section-hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 2px; }
-.lf-section-title { display: inline-flex; align-items: center; gap: 6px; color: var(--text-primary, #272835); font-size: 13px; font-weight: 600; }
-.lf-section-title i { color: var(--color-primary, #ff4f00); font-size: 15px; }
-.lf-section-aside { color: var(--text-secondary, #525866); font-size: 12px; }
-.field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
-.field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.lbl { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-secondary, #525866); font-size: 12px; line-height: 18px; font-weight: 500; }
-.lbl .req { color: var(--status-danger-solid, #dc2626); font-size: 12px; font-weight: 500; margin-left: 2px; }
-.lbl small { padding: 2px 6px; border-radius: var(--radius-pill, 9999px); font-size: 11px; font-style: normal; font-weight: 500; line-height: 1.25; background: var(--color-canvas-soft, #f4efe9); color: var(--text-secondary, #525866); }
-.warn { display: inline-flex; align-items: center; gap: 5px; margin-top: 1px; color: var(--status-warning-text, #b06000); font-size: 12px; }
-.lf-input-wrap,.lf-autocomplete-wrap { display: flex; align-items: center; min-width: 0; min-height: 42px; overflow: hidden; border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-md, 9px); background: #fff; transition: all .16s ease; }
-.lf-input-wrap:hover,.lf-autocomplete-wrap:hover { border-color: var(--color-body-mid, #525252); background: #fff; }
-.lf-input-wrap:focus-within,.lf-autocomplete-wrap:focus-within { border-color: var(--color-primary, #ff4f00); background: #fff; box-shadow: 0 0 0 3px var(--color-primary-glow, rgba(255, 79, 0, .14)); }
-.lf-input-wrap.invalid { border-color: var(--status-warning-solid, #f59e0b); background: var(--status-warning-bg, #fef8eb); box-shadow: 0 0 0 3px rgba(245, 158, 11, .12); }
-.lf-input-wrap>i,.lf-autocomplete-wrap>i { width: 38px; flex: 0 0 38px; color: var(--color-body-mid, #525252); text-align: center; font-size: 15px; transition: color .16s ease; }
-.lf-input-wrap:focus-within>i,.lf-autocomplete-wrap:focus-within>i { color: var(--color-primary, #ff4f00); }
-:deep(.lf-input) { box-sizing: border-box; flex: 1 1 auto; width: 100%; min-width: 0; border: 0 !important; border-radius: 0; outline: 0; background: transparent !important; color: var(--text-primary, #272835); font-size: 13px; box-shadow: none !important; }
-:deep(input.lf-input) { height: 40px; padding: 0 12px 0 0; }
-:deep(.lf-input::placeholder) { color: #9AA0AC; font-size: 13px; font-weight: 400; }
-.lf-textarea-wrap { align-items: flex-start; min-height: 72px; }
-.lf-textarea-wrap>i { padding-top: 13px; }
-:deep(textarea.lf-textarea) { min-height: 70px; padding: 11px 12px 11px 0; line-height: 1.55; resize: none; }
-:deep(.lf-customer-input.p-autocomplete) { display: flex; flex: 1 1 auto; width: 100%; min-width: 0; }
-:deep(.lf-customer-input .p-autocomplete-input) { width: 100%; min-width: 0; height: 40px; padding: 0 10px 0 0; border: 0 !important; background: transparent !important; color: var(--text-primary, #272835); font-size: 13px; box-shadow: none !important; }
-:deep(.lf-customer-input .p-autocomplete-input::placeholder) { color: #9AA0AC; font-size: 13px; font-weight: 400; }
-:deep(.lf-customer-input .p-autocomplete-dropdown) { width: 40px; height: 40px; border: 0; border-left: 1px solid var(--color-border-subtle, #eae5d9); border-radius: 0; background: transparent; color: var(--color-body-mid, #525252); box-shadow: none; }
-.locked-cust { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 9px 11px; border: 1px solid var(--color-border-subtle, #eae5d9); border-radius: var(--radius-md, 9px); background: var(--color-canvas-soft, #f4efe9); }
-.locked-meta { flex: 1; min-width: 0; }
-.locked-name { color: var(--text-primary, #272835); font-size: 13px; font-weight: 600; }
-.locked-sub { margin-top: 3px; color: var(--text-secondary, #525866); font-size: 12px; }
-.locked-tag { padding: 3px 7px; border: 1px solid var(--color-border-subtle, #eae5d9); border-radius: var(--radius-pill, 9999px); background: #fff; color: var(--text-secondary, #525866); font-size: 11px; font-weight: 500; }
-.selected-customer { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid var(--status-success-border, #bbf7d0); border-radius: var(--radius-md, 9px); background: var(--status-success-bg, #f0fdf4); }
-.selected-customer>div:nth-child(2) { display: flex; flex: 1; min-width: 0; flex-direction: column; }
-.selected-customer strong { overflow: hidden; color: var(--text-primary, #272835); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.selected-customer span { margin-top: 2px; color: var(--text-secondary, #525866); font-size: 12px; }
-.selected-customer>i { color: var(--status-success-solid, #16a34a); font-size: 17px; }
-.cust-avatar { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: var(--radius-md, 8px); color: #fff; font-size: 12px; font-weight: 600; }
-.cust-avatar.small { width: 26px; height: 26px; border-radius: var(--radius-sm, 7px); font-size: 12px; }
-.cust-opt { display: flex; align-items: center; gap: 9px; width: 100%; }
-.cust-opt-meta { flex: 1; min-width: 0; }
-.cust-opt-name { color: var(--text-primary, #272835); font-size: 13px; font-weight: 600; }
-.cust-opt-sub { margin-top: 2px; color: var(--text-secondary, #525866); font-size: 12px; }
-.cust-opt-count { color: var(--text-secondary, #525866); font-size: 12px; font-family: var(--font-number); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.lf-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
-.lf-tip { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary, #525866); font-size: 12px; }
-.lf-tip i { color: var(--text-tertiary, #868C98); font-size: 14px; }
-.lf-footer-actions { display: flex; gap: 8px; flex-shrink: 0; }
-.lf-footer-actions :deep(.p-button) { min-width: 78px; height: 36px; border-radius: var(--radius-md, 8px); font-size: 13px; font-weight: 500; }
-.lf-footer-actions :deep(.p-button:last-child) { min-width: 112px; }
+.fui-warn-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--fui-status-warning-fg, #835B00);
+  font-size: 12px;
+}
 
+/* ── AutoComplete & Customer Chips ── */
+:deep(.fui-customer-autocomplete.p-autocomplete),
+:deep(.fui-customer-autocomplete) {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+:deep(.fui-customer-autocomplete.p-focus),
+:deep(.fui-customer-autocomplete:focus),
+:deep(.fui-customer-autocomplete:focus-within),
+:deep(.fui-customer-autocomplete:has(:focus)) {
+  border: 0 !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+:deep(.fui-customer-autocomplete .p-autocomplete-input),
+:deep(.fui-customer-autocomplete input) {
+  box-sizing: border-box !important;
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 32px !important;
+  padding: 0 10px 0 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--fui-text-1, #242424) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+:deep(.fui-customer-autocomplete .p-autocomplete-input:focus),
+:deep(.fui-customer-autocomplete .p-autocomplete-input:focus-visible),
+:deep(.fui-customer-autocomplete input:focus),
+:deep(.fui-customer-autocomplete input:focus-visible) {
+  border: 0 !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+:deep(.fui-customer-autocomplete .p-autocomplete-dropdown),
+:deep(.fui-customer-autocomplete button) {
+  width: 32px !important;
+  height: 32px !important;
+  border: 0 !important;
+  border-left: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--fui-text-3, #616161) !important;
+  box-shadow: none !important;
+  outline: none !important;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+:deep(.fui-customer-autocomplete .p-autocomplete-dropdown:hover),
+:deep(.fui-customer-autocomplete button:hover) {
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04)) !important;
+  color: var(--fui-text-1, #242424) !important;
+}
+
+:deep(.fui-customer-autocomplete .p-autocomplete-dropdown:focus),
+:deep(.fui-customer-autocomplete .p-autocomplete-dropdown:focus-visible),
+:deep(.fui-customer-autocomplete button:focus),
+:deep(.fui-customer-autocomplete button:focus-visible) {
+  border: 0 !important;
+  border-left: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.fui-locked-cust {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--fui-stroke-subtle, #F0F0F0);
+  border-radius: var(--fui-radius-md, 4px);
+  background-color: var(--fui-neutral-bg-2, #FAFAFA);
+}
+
+.fui-locked-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.fui-locked-name {
+  color: var(--fui-text-1, #242424);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fui-locked-sub {
+  margin-top: 2px;
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+}
+
+.fui-selected-cust {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--fui-status-success-stroke, #B1E5AF);
+  border-radius: var(--fui-radius-md, 4px);
+  background-color: var(--fui-status-success-bg, #DFF6DD);
+}
+
+.fui-selected-cust-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.fui-selected-cust-info strong {
+  overflow: hidden;
+  color: var(--fui-text-1, #242424);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fui-selected-cust-info span {
+  margin-top: 2px;
+  color: var(--fui-status-success-fg, #0E700E);
+  font-size: 12px;
+}
+
+.fui-check-icon {
+  color: var(--fui-status-success-fg, #0E700E);
+  font-size: 17px;
+}
+
+.fui-cust-avatar {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: var(--fui-radius-md, 4px);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fui-cust-avatar.small {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+
+.fui-cust-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.fui-cust-opt-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.fui-cust-opt-name {
+  color: var(--fui-text-1, #242424);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fui-cust-opt-sub {
+  margin-top: 1px;
+  color: var(--fui-text-3, #616161);
+  font-size: 11px;
+}
+
+.fui-cust-opt-count {
+  color: var(--fui-text-3, #616161);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* ── Status Pills ── */
+.fui-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--fui-radius-full, 9999px);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.fui-status-pill--neutral {
+  background-color: var(--fui-neutral-bg-4, #F0F0F0);
+  color: var(--fui-text-3, #616161);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+}
+
+/* ── Footer ── */
+.fui-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.fui-footer-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+}
+
+.fui-footer-tip i {
+  font-size: 14px;
+}
+
+.fui-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ── Buttons (Fluent 2) ── */
+:deep(.fui-btn-primary.p-button) {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-brand, #0F6CBD) !important;
+  border: 1px solid var(--fui-brand, #0F6CBD) !important;
+  color: var(--fui-on-brand, #FFFFFF) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: none !important;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+:deep(.fui-btn-primary.p-button:hover:not(:disabled)) {
+  background: var(--fui-brand-hover, #115EA3) !important;
+  border-color: var(--fui-brand-hover, #115EA3) !important;
+}
+
+:deep(.fui-btn-primary.p-button:active:not(:disabled)) {
+  background: var(--fui-brand-pressed, #0C3B5E) !important;
+  border-color: var(--fui-brand-pressed, #0C3B5E) !important;
+}
+
+:deep(.fui-btn-secondary.p-button) {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
+  color: var(--fui-text-1, #242424) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: none !important;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+:deep(.fui-btn-secondary.p-button:hover:not(:disabled)) {
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04)) !important;
+  border-color: var(--fui-text-3, #616161) !important;
+}
+
+:deep(.p-button:focus-visible) {
+  outline: 2px solid var(--fui-stroke-focus-1, #000000) !important;
+  outline-offset: 1px !important;
+  box-shadow: 0 0 0 3px var(--fui-stroke-focus-2, #FFFFFF) !important;
+}
+
+.tnum {
+  font-family: var(--fui-font-number, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Responsive & Reduced Motion ── */
 @media (max-width: 680px) {
-  :global(.lf-dialog) { width: calc(100vw - 24px) !important; }
-  :global(.lf-dlg-content) { padding: 14px !important; }
-  .lf-header { padding-right: 16px; padding-left: 16px; }
-  .field-row { grid-template-columns: 1fr; }
-  .lf-section-hd { align-items: flex-start; flex-direction: column; gap: 3px; }
-  .lf-footer { align-items: flex-end; flex-direction: column; }
-  .lf-tip { align-self: flex-start; }
+  :global(.fui-ledger-dialog) { width: calc(100vw - 20px) !important; }
+  :global(.fui-dlg-content) { padding: 14px !important; }
+  .fui-dialog-header { padding: 14px 16px 12px; }
+  .fui-form-row { grid-template-columns: 1fr; }
+  .fui-card-hd { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .fui-dialog-footer { flex-direction: column; align-items: flex-end; gap: 8px; }
+  .fui-footer-tip { align-self: flex-start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :deep(.p-button) {
+    transition-duration: 0.01ms !important;
+  }
 }
 </style>

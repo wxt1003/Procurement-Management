@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Pagination from '../layout/Pagination.vue'
-import FbDrawer from '../frappe/FbDrawer.vue'
+import PurchaseDetailDrawer from './PurchaseDetailDrawer.vue'
 import {
   formatPurchaseStockStatus,
   formatPurchasePayStatus,
@@ -684,59 +684,20 @@ function getPaymentTooltip(r: PurchaseRecord): string {
       </table>
     </div>
 
-    <FbDrawer
+    <!-- Fluent 2 Purchase Record Detail Drawer -->
+    <PurchaseDetailDrawer
       :visible="detailRecord !== null"
-      :title="detailRecord ? '进货记录详情' : ''"
-      :subtitle="detailRecord?.code || ''"
-      width="560px"
+      :record="detailRecord"
+      :format-spec-display="formatSpecDisplay"
+      :format-signed-number="formatSignedNumber"
+      :copy-purchase-cell="copyPurchaseCell"
       @update:visible="value => { if (!value) closeDetails() }"
-    >
-      <template v-if="detailRecord">
-        <section class="purchase-detail-section" aria-labelledby="purchase-detail-basic">
-          <h4 id="purchase-detail-basic">基本信息</h4>
-          <dl class="purchase-detail-grid">
-            <div><dt>进货日期</dt><dd class="tnum">{{ detailRecord.date || '—' }}</dd></div>
-            <div><dt>商品编号</dt><dd class="tnum">{{ detailRecord.code || '—' }}</dd></div>
-            <div><dt>供货商</dt><dd>{{ detailRecord.supplierName || '—' }}</dd></div>
-            <div><dt>规格型号</dt><dd>{{ formatSpecDisplay(detailRecord.spec, detailRecord.specUnit) || '—' }}</dd></div>
-            <div><dt>单位</dt><dd>{{ detailRecord.unit || '—' }}</dd></div>
-            <div><dt>地址</dt><dd>{{ detailRecord.address || '—' }}</dd></div>
-          </dl>
-        </section>
-
-        <section class="purchase-detail-section" aria-labelledby="purchase-detail-amount">
-          <h4 id="purchase-detail-amount">金额与状态</h4>
-          <dl class="purchase-detail-grid">
-            <div><dt>进货数量</dt><dd class="tnum">{{ formatSignedNumber(detailRecord.qty) }}</dd></div>
-            <div><dt>进货单价</dt><dd class="tnum">¥{{ Number(detailRecord.price).toFixed(2) }}</dd></div>
-            <div><dt>小计金额</dt><dd class="tnum purchase-detail-amount">{{ formatSignedCurrency(detailRecord.subtotal) }}</dd></div>
-            <div><dt>入库状态</dt><dd>{{ getStockLabel(detailRecord) }}</dd></div>
-            <div><dt>{{ detailRecord.qty < 0 ? '退款状态' : '付款状态' }}</dt><dd>{{ getPayLabel(detailRecord) }}</dd></div>
-            <div><dt>{{ detailRecord.qty < 0 ? '退款金额' : '付款金额' }}</dt><dd class="tnum">{{ detailRecord.payAmount == null ? '—' : formatSignedCurrency(detailRecord.payAmount) }}</dd></div>
-            <div><dt>{{ detailRecord.qty < 0 ? '退款方式' : '付款方式' }}</dt><dd>{{ detailRecord.payMethod || '—' }}</dd></div>
-            <div><dt>{{ detailRecord.qty < 0 ? '退款日期' : '付款日期' }}</dt><dd class="tnum">{{ detailRecord.payDate || '—' }}</dd></div>
-          </dl>
-        </section>
-
-        <section class="purchase-detail-section" aria-labelledby="purchase-detail-note">
-          <h4 id="purchase-detail-note">备注说明</h4>
-          <p class="purchase-detail-note">{{ detailRecord.remark || '—' }}</p>
-        </section>
-      </template>
-
-      <template #footer>
-        <button type="button" class="fb-btn" @click="closeDetails">关闭</button>
-        <button
-          v-if="detailRecord && isRecordEditable(detailRecord)"
-          type="button"
-          class="fb-btn primary"
-          @click="emit('edit', detailRecord); closeDetails()"
-        >
-          <i class="ti ti-pencil" aria-hidden="true"></i>
-          编辑记录
-        </button>
-      </template>
-    </FbDrawer>
+      @close="closeDetails"
+      @edit="r => { emit('edit', r); closeDetails() }"
+      @cycle-pay="r => { emit('cyclePay', r) }"
+      @cycle-stock="r => { emit('cycleStock', r) }"
+      @remove="r => { emit('remove', r); closeDetails() }"
+    />
 
     <!-- Unified Bottom Bar: Summary on Left + Pagination on Right -->
     <Pagination

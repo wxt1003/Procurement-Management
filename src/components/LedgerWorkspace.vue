@@ -57,14 +57,11 @@ const {
   --fui-neutral-bg-3: #F5F5F5;
   --fui-neutral-bg-4: #F0F0F0;
   --fui-neutral-bg-5: #EBEBEB;
-  --fui-neutral-hover: rgba(0, 0, 0, .04);
-  --fui-neutral-pressed: rgba(0, 0, 0, .07);
-  --fui-text-1: #242424;
-  --fui-text-2: #424242;
-  --fui-text-3: #616161;
   --fui-stroke-1: #D1D1D1;
   --fui-stroke-2: #E0E0E0;
   --fui-stroke-subtle: #F0F0F0;
+  --fui-stroke-focus-1: #000000;
+  --fui-stroke-focus-2: #FFFFFF;
   --fui-success-bg: #DFF6DD;
   --fui-success-fg: #0E700E;
   --fui-success-stroke: #B1E5AF;
@@ -190,12 +187,39 @@ const {
   --fui-info-bg: #0A243D;
   --fui-info-fg: #6EB3F7;
   --fui-info-stroke: #164877;
+  --fui-stroke-focus-1: #FFFFFF;
+  --fui-stroke-focus-2: #000000;
 }
 
+/* Clean focus styles for interactive elements */
+.ledger-workspace :deep(button:focus),
 .ledger-workspace :deep(button:focus-visible),
-.ledger-workspace :deep([role="button"]:focus-visible) {
-  outline: 2px solid var(--fui-brand);
-  outline-offset: 2px;
+.ledger-workspace :deep([role="button"]:focus),
+.ledger-workspace :deep([role="button"]:focus-visible),
+.ledger-workspace :deep(.p-button:focus),
+.ledger-workspace :deep(.p-button:focus-visible),
+.ledger-workspace :deep(.p-select:focus),
+.ledger-workspace :deep(.p-select:focus-visible) {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Card keyboard navigation focus */
+.ledger-workspace :deep(.ledger-card:focus-visible) {
+  outline: 2px solid var(--fui-stroke-focus-1, #000000) !important;
+  outline-offset: 2px !important;
+}
+
+/* Form text inputs & search boxes: 1px Fluent 2 Brand Blue border, zero extra box-shadow */
+.ledger-workspace :deep(input:focus),
+.ledger-workspace :deep(input:focus-visible),
+.ledger-workspace :deep(textarea:focus),
+.ledger-workspace :deep(textarea:focus-visible),
+.ledger-workspace :deep(.p-inputtext:focus),
+.ledger-workspace :deep(.p-inputtext:focus-visible) {
+  outline: none !important;
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  box-shadow: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

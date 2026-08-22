@@ -14,77 +14,82 @@ const {
 </script>
 
 <template>
-    <div class="ledger-list">
-      <div class="ledger-card-scroll">
-        <div v-if="loading" class="pv-empty">加载账本中…</div>
-        <div v-else-if="filtered.length === 0" class="pv-empty">
-          <i class="ti ti-book-off"></i>
-          <p>暂无账本</p>
+  <div class="ledger-list">
+    <div class="ledger-card-scroll">
+      <div v-if="loading" class="pv-empty">加载账本中…</div>
+      <div v-else-if="filtered.length === 0" class="pv-empty">
+        <i class="ti ti-book-off"></i>
+        <p>暂无账本</p>
         <Button icon="ti ti-plus" label="新建账本" size="small" @click="newLedgerVisible = true" />
-        </div>
-        <div v-else class="ledger-card-list">
-          <article
-            v-for="l in filtered"
-            :key="l.id"
-            class="ledger-card"
-            :class="{
-              selected: inlineLedger?.id === l.id,
-              archived: l.status === 'ARCHIVED',
-              'has-debt': l.total > 0,
-              'has-credit': l.total < 0,
-              'has-neutral': l.status === 'ARCHIVED' || l.total === 0,
-            }"
-            @click="openInline(l)"
-          >
-            <div class="ledger-card-inner">
-              <div class="ledger-card-main">
-                <div class="ledger-card-top">
-                  <div class="ledger-card-title-wrap">
-                    <div class="ledger-card-title">{{ l.address }}</div>
-                    <div class="ledger-card-customer">
-                      <i :class="customerTypeIcon(l.type)"></i>
-                      <span>{{ l.customer }}</span>
-                      <span class="ledger-type-pill" :class="`type-${l.type.toLowerCase()}`">{{ customerTypeLabel(l.type) }}</span>
-                      <span v-if="l.customerStatus === 'INACTIVE'" class="ledger-customer-pill inactive">
-                        <i class="ti ti-user-off"></i>不活跃客户
-                      </span>
-                      <span class="ledger-status-pill" :class="l.status === 'ACTIVE' ? 'active' : 'muted'">
-                        <span></span>{{ ledgerStatusLabel(l.status) }}
-                      </span>
-                    </div>
-                  </div>
-                  <div class="ledger-card-amount">
-                    <div class="ledger-card-amount-value num"
-                         :class="{ 'num-debt': l.total > 0, 'num-credit': l.total < 0, 'pv-muted': l.total === 0 }">
-                      {{ l.total < 0 ? `¥(${Math.abs(l.total).toLocaleString()})` : `¥${l.total.toLocaleString()}` }}
-                    </div>
+      </div>
+      <div v-else class="ledger-card-list">
+        <article
+          v-for="l in filtered"
+          :key="l.id"
+          tabindex="0"
+          role="button"
+          :aria-selected="inlineLedger?.id === l.id"
+          class="ledger-card"
+          :class="{
+            selected: inlineLedger?.id === l.id,
+            archived: l.status === 'ARCHIVED',
+            'has-debt': l.total > 0,
+            'has-credit': l.total < 0,
+            'has-neutral': l.status === 'ARCHIVED' || l.total === 0,
+          }"
+          @click="openInline(l)"
+          @keydown.enter.prevent="openInline(l)"
+          @keydown.space.prevent="openInline(l)"
+        >
+          <div class="ledger-card-inner">
+            <div class="ledger-card-main">
+              <div class="ledger-card-top">
+                <div class="ledger-card-title-wrap">
+                  <div class="ledger-card-title">{{ l.address }}</div>
+                  <div class="ledger-card-customer">
+                    <i :class="customerTypeIcon(l.type)"></i>
+                    <span>{{ l.customer }}</span>
+                    <span class="ledger-type-pill" :class="`type-${l.type.toLowerCase()}`">{{ customerTypeLabel(l.type) }}</span>
+                    <span v-if="l.customerStatus === 'INACTIVE'" class="ledger-customer-pill inactive">
+                      <i class="ti ti-user-off"></i>不活跃客户
+                    </span>
+                    <span class="ledger-status-pill" :class="l.status === 'ACTIVE' ? 'active' : 'muted'">
+                      <span></span>{{ ledgerStatusLabel(l.status) }}
+                    </span>
                   </div>
                 </div>
-
-                <div class="ledger-card-contact" :class="{ inherited: usesCustomerContact(l) }">
-                  <span class="ledger-contact-source" :title="usesCustomerContact(l) ? '该地址未单独设置联系人，当前显示所属客户信息' : '该地址已单独设置联系人'">
-                    <i :class="usesCustomerContact(l) ? 'ti ti-users' : 'ti ti-map-pin'"></i>
-                    {{ usesCustomerContact(l) ? '客户联系人 · 沿用' : '地址联系人' }}
-                  </span>
-                  <div class="ledger-contact-values">
-                    <button v-if="ledgerContactName(l)" type="button" class="ledger-meta-chip" title="复制联系人" aria-label="复制联系人"
-                            @click.stop="copyLedgerText(ledgerContactName(l), '联系人')">
-                      <i class="ti ti-user"></i>{{ ledgerContactName(l) }}<i class="ti ti-copy ledger-copy-icon"></i>
-                    </button>
-                    <button v-if="ledgerContactPhone(l)" type="button" class="ledger-meta-chip" title="复制联系电话" aria-label="复制联系电话"
-                            @click.stop="copyLedgerText(ledgerContactPhone(l), '联系电话')">
-                      <i class="ti ti-phone"></i>{{ ledgerContactPhone(l) }}<i class="ti ti-copy ledger-copy-icon"></i>
-                    </button>
-                    <span v-if="!ledgerContactPhone(l)" class="ledger-contact-empty">未填写电话</span>
+                <div class="ledger-card-amount">
+                  <div class="ledger-card-amount-value num"
+                       :class="{ 'num-debt': l.total > 0, 'num-credit': l.total < 0, 'pv-muted': l.total === 0 }">
+                    {{ l.total < 0 ? `¥(${Math.abs(l.total).toLocaleString()})` : `¥${l.total.toLocaleString()}` }}
                   </div>
                 </div>
-
               </div>
+
+              <div class="ledger-card-contact" :class="{ inherited: usesCustomerContact(l) }">
+                <span class="ledger-contact-source" :title="usesCustomerContact(l) ? '该地址未单独设置联系人，当前显示所属客户信息' : '该地址已单独设置联系人'">
+                  <i :class="usesCustomerContact(l) ? 'ti ti-users' : 'ti ti-map-pin'"></i>
+                  {{ usesCustomerContact(l) ? '客户联系人 · 沿用' : '地址联系人' }}
+                </span>
+                <div class="ledger-contact-values">
+                  <button v-if="ledgerContactName(l)" type="button" class="ledger-meta-chip" title="复制联系人" aria-label="复制联系人"
+                          @click.stop="copyLedgerText(ledgerContactName(l), '联系人')">
+                    <i class="ti ti-user"></i>{{ ledgerContactName(l) }}<i class="ti ti-copy ledger-copy-icon"></i>
+                  </button>
+                  <button v-if="ledgerContactPhone(l)" type="button" class="ledger-meta-chip" title="复制联系电话" aria-label="复制联系电话"
+                          @click.stop="copyLedgerText(ledgerContactPhone(l), '联系电话')">
+                    <i class="ti ti-phone"></i>{{ ledgerContactPhone(l) }}<i class="ti ti-copy ledger-copy-icon"></i>
+                  </button>
+                  <span v-if="!ledgerContactPhone(l)" class="ledger-contact-empty">未填写电话</span>
+                </div>
+              </div>
+
             </div>
-          </article>
-        </div>
+          </div>
+        </article>
       </div>
     </div>
+  </div>
 </template>
 
 <style scoped>
@@ -108,38 +113,53 @@ const {
 }
 .ledger-card-scroll { flex: 1; min-height: 0; overflow: auto; padding: 8px; }
 .ledger-card-scroll::-webkit-scrollbar { width: 4px; }
-.ledger-card-scroll::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--color-mute, #d8d3c5); }
+.ledger-card-scroll::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--fui-stroke-1, #D1D1D1); }
 .ledger-card-list { display: flex; flex-direction: column; gap: 8px; }
 
 /* Address cards */
 .ledger-card {
   position: relative;
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-left-width: 3px;
   border-radius: var(--fui-radius-lg, 8px);
   background: var(--fui-neutral-bg-1, #FFFFFF);
-  padding: 11px 15px;
+  padding: 11px 15px 11px 16px;
   cursor: pointer;
   box-shadow: none;
+  overflow: hidden;
   transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
 }
-.ledger-card::before { display: none; }
-.ledger-card.has-debt { border-color: var(--fui-stroke-2, #E0E0E0); border-left-color: var(--fui-danger-fg, #BC1010); }
-.ledger-card.has-credit { border-color: var(--fui-stroke-2, #E0E0E0); border-left-color: var(--fui-brand, #0F6CBD); }
-.ledger-card.has-neutral { border-color: var(--fui-stroke-2, #E0E0E0); border-left-color: var(--fui-stroke-1, #D1D1D1); }
+
+/* Left semantic status strip — Covers full left edge up to rounded corners */
+.ledger-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-top-left-radius: inherit;
+  border-bottom-left-radius: inherit;
+  background: var(--fui-stroke-1, #D1D1D1);
+  transition: background-color 120ms ease;
+  z-index: 1;
+}
+.ledger-card.has-debt::before { background: var(--fui-danger-fg, #BC1010); }
+.ledger-card.has-credit::before { background: var(--fui-brand, #0F6CBD); }
+.ledger-card.has-neutral::before { background: var(--fui-stroke-1, #D1D1D1); }
+
 .ledger-card:hover {
-  border-top-color: var(--fui-brand, #0F6CBD);
-  border-right-color: var(--fui-brand, #0F6CBD);
-  border-bottom-color: var(--fui-brand, #0F6CBD);
+  border-color: var(--fui-stroke-1, #D1D1D1);
   background: var(--fui-neutral-hover, rgba(0, 0, 0, .04));
   box-shadow: var(--fui-shadow-card);
 }
 .ledger-card.selected {
-  border-top-color: var(--fui-brand, #0F6CBD);
-  border-right-color: var(--fui-brand, #0F6CBD);
-  border-bottom-color: var(--fui-brand, #0F6CBD);
+  border-color: var(--fui-brand, #0F6CBD);
   background: var(--fui-brand-subtle, #EBF3FC);
-  box-shadow: inset 0 0 0 1px var(--fui-brand, #0F6CBD), var(--fui-shadow-card);
+  box-shadow: var(--fui-shadow-card);
+}
+.ledger-card:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1, #000000) !important;
+  outline-offset: 2px !important;
 }
 .ledger-card.archived { opacity: .55; filter: grayscale(.15); }
 

@@ -43,7 +43,7 @@ const TYPE_OPTIONS = [
   { label: '零售',     value: 'RETAIL' as const },
 ]
 const BALANCE_OPTIONS = [
-  { label: '全部余额', value: '' as const },
+  { label: '全部客户', value: '' as const },
   { label: '有欠款', value: 'debt' as const },
   { label: '已结清', value: 'settled' as const },
   { label: '有结余', value: 'credit' as const },
@@ -239,7 +239,12 @@ function rowClass(data: Customer) {
 }
 
 function fmtAmount(v: number) {
-  return v < 0 ? `(¥${Math.abs(v).toLocaleString()})` : `¥${v.toLocaleString()}`
+  const num = Number(v || 0)
+  const formatted = Math.abs(num).toLocaleString('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+  return num < 0 ? `(¥${formatted})` : `¥${formatted}`
 }
 
 function typeLabel(t: CustomerType) {
@@ -302,18 +307,49 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 <template>
   <div class="customer-workspace" role="main" aria-label="客户与往来欠款管理">
-
+    <!-- ── 1. KPI Metrics Section ── -->
     <section class="kpi-grid" role="region" aria-label="客户与欠款数据概览">
-      <KpiCard title="欠款总额" subtitle="(Total Debt)" :value="fmtAmount(totalDebt)" description="当前客户待收总额" icon="ti ti-cash" tone="danger" />
-      <KpiCard title="欠款客户" subtitle="(Debtor Count)" :value="debtCustomerCount" description="当前存在欠款的客户" icon="ti ti-alert-triangle" tone="warning" />
-      <KpiCard title="客户总数" subtitle="(Total Customers)" :value="customers.length" description="当前已载入客户数量" icon="ti ti-users" tone="info" />
-      <KpiCard title="活跃账本" subtitle="(Active Ledgers)" :value="activeLedgerCount" description="正在使用的账本" icon="ti ti-book-2" tone="primary" />
+      <KpiCard
+        title="欠款总额"
+        subtitle="(Total Debt)"
+        :value="fmtAmount(totalDebt)"
+        description="当前客户待收总额"
+        icon="ti ti-cash"
+        tone="danger"
+      />
+      <KpiCard
+        title="欠款客户"
+        subtitle="(Debtor Count)"
+        :value="debtCustomerCount"
+        description="当前存在欠款的客户"
+        icon="ti ti-alert-triangle"
+        tone="warning"
+      />
+      <KpiCard
+        title="客户总数"
+        subtitle="(Total Customers)"
+        :value="customers.length"
+        description="当前已载入客户数量"
+        icon="ti ti-users"
+        tone="info"
+      />
+      <KpiCard
+        title="活跃账本"
+        subtitle="(Active Ledgers)"
+        :value="activeLedgerCount"
+        description="正在使用的账本"
+        icon="ti ti-book-2"
+        tone="primary"
+      />
     </section>
 
+    <!-- ── 2. Toolbar & Filter Row ── -->
     <div class="customer-toolbar-row">
       <section class="filter-card" role="search" aria-label="客户筛选与排序">
         <div class="filter-bar">
           <SearchBox v-model="filters.search" placeholder="按客户名称或电话搜索..." />
+
+          <!-- 客户类型 Segment -->
           <div class="filter-group">
             <div class="type-segment" role="group" aria-label="客户类型">
               <button
@@ -322,9 +358,13 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                 type="button"
                 :class="{ active: filters.type === option.value }"
                 @click="filters.type = option.value"
-              >{{ option.label }}</button>
+              >
+                {{ option.label }}
+              </button>
             </div>
           </div>
+
+          <!-- 余额状态 Segment -->
           <div class="filter-group">
             <div class="type-segment" role="group" aria-label="余额状态">
               <button
@@ -333,10 +373,14 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                 type="button"
                 :class="{ active: filters.balance === option.value }"
                 @click="filters.balance = option.value"
-              >{{ option.label }}</button>
+              >
+                {{ option.label }}
+              </button>
             </div>
           </div>
-          <label class="sort-control">
+
+          <!-- 排序选择 -->
+          <div class="sort-control">
             <Select
               v-model="filters.sort"
               :options="SORT_OPTIONS"
@@ -346,24 +390,51 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
               class="customer-sort"
               aria-label="客户排序"
             />
-          </label>
+          </div>
+
+          <!-- 显示不活跃客户开关 -->
           <label class="inactive-switch">
             <ToggleSwitch v-model="showInactive" @change="onInactiveScopeChange" />
             <span>显示不活跃客户</span>
           </label>
-          <span class="result-count">显示 {{ pagedCustomers.length }} / {{ filtered.length }} 位客户</span>
+
+          <span class="result-count tnum">显示 {{ pagedCustomers.length }} / {{ filtered.length }} 位客户</span>
         </div>
       </section>
 
+      <!-- 操作按钮栏 -->
       <section class="customer-actions-card" role="toolbar" aria-label="客户快捷操作">
         <div class="customer-page-actions">
-          <Button icon="ti ti-plus" label="添加客户" size="small" class="add-customer-btn fui-btn-primary" @click="openAdd" />
-          <Button icon="ti ti-file-import" label="导入" size="small" severity="secondary" outlined disabled class="fui-btn-secondary" />
-          <Button icon="ti ti-file-export" label="导出" size="small" severity="secondary" outlined disabled class="fui-btn-secondary" />
+          <Button
+            icon="ti ti-plus"
+            label="添加客户"
+            size="small"
+            class="add-customer-btn fui-btn-primary"
+            @click="openAdd"
+          />
+          <Button
+            icon="ti ti-file-import"
+            label="导入"
+            size="small"
+            severity="secondary"
+            outlined
+            disabled
+            class="fui-btn-secondary"
+          />
+          <Button
+            icon="ti ti-file-export"
+            label="导出"
+            size="small"
+            severity="secondary"
+            outlined
+            disabled
+            class="fui-btn-secondary"
+          />
         </div>
       </section>
     </div>
 
+    <!-- ── 3. Table / Directory List Area ── -->
     <div class="table-area" role="region" aria-label="客户列表">
       <div class="table-card">
         <div class="directory-head" aria-hidden="true">
@@ -375,14 +446,21 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
         <div v-if="loading" class="empty-state directory-state">
           <i class="ti ti-loader-2 loading-icon"></i>
-          <strong>正在加载客户</strong>
+          <strong>正在加载客户数据</strong>
         </div>
 
         <div v-else-if="pagedCustomers.length === 0" class="empty-state directory-state">
           <i class="ti ti-users-group"></i>
           <strong>暂无匹配客户</strong>
           <span>{{ customers.length ? '尝试调整搜索或筛选条件。' : '添加客户后，可在这里管理客户账本。' }}</span>
-          <Button v-if="customers.length === 0" icon="ti ti-plus" label="添加客户" size="small" class="fui-btn-primary" @click="openAdd" />
+          <Button
+            v-if="customers.length === 0"
+            icon="ti ti-plus"
+            label="添加客户"
+            size="small"
+            class="fui-btn-primary"
+            @click="openAdd"
+          />
         </div>
 
         <div v-else class="customer-directory-scroll" role="list">
@@ -393,10 +471,11 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
             :class="rowClass(data)"
             role="listitem"
             tabindex="0"
-            :aria-label="`查看${data.name}的客户账本`"
+            :aria-label="`查看 ${data.name} 的客户账本`"
             @click="openCustomerLedgers(data)"
             @keydown.enter.prevent="openCustomerLedgers(data)"
           >
+            <!-- 客户主体档案 -->
             <div class="customer-cell">
               <div class="customer-type-icon" :class="`type-${data.type.toLowerCase()}`">
                 <i :class="typeIcon(data.type)"></i>
@@ -404,21 +483,23 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
               <div class="customer-meta">
                 <div class="customer-name-line">
                   <span class="customer-name">{{ data.name }}</span>
-                  <span class="type-pill" :class="`type-${data.type.toLowerCase()}`">{{ typeLabel(data.type) }}</span>
+                  <span class="type-pill" :class="`type-${data.type.toLowerCase()}`">
+                    {{ typeLabel(data.type) }}
+                  </span>
                   <span class="customer-status" :class="{ inactive: data.status === 'INACTIVE' }">
                     <i></i>{{ data.status === 'INACTIVE' ? '不活跃' : '活跃' }}
                   </span>
                 </div>
                 <div class="customer-detail">
-                  <span class="customer-phone" :class="{ muted: !data.phone }">
+                  <span class="customer-phone tnum" :class="{ muted: !data.phone }">
                     <i class="ti ti-phone"></i>{{ data.phone || '未填写电话' }}
                   </span>
                   <button
                     v-if="data.phone"
                     type="button"
                     class="copy-phone-btn"
-                    :title="`复制${data.name}的电话`"
-                    :aria-label="`复制${data.name}的电话`"
+                    :title="`复制 ${data.name} 的电话`"
+                    :aria-label="`复制 ${data.name} 的电话`"
                     @click="copyPhone($event, data)"
                   >
                     <i class="ti ti-copy"></i>
@@ -428,31 +509,46 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
               </div>
             </div>
 
+            <!-- 往来账本概况 -->
             <div class="relationship-cell">
-              <button type="button" class="ledger-count" @click.stop="openCustomerLedgers(data)">
+              <button
+                type="button"
+                class="ledger-count"
+                :title="`查看 ${data.name} 的全部账本`"
+                @click.stop="openCustomerLedgers(data)"
+              >
                 <i class="ti ti-book-2"></i>
-                <strong>{{ data.activeLedgers }}</strong> 个账本
+                <strong class="tnum">{{ data.activeLedgers }}</strong> 个账本
               </button>
-              <span class="relationship-date" :class="{ debt: balanceKind(data.totalDebt) === 'debt' }">
-                <i :class="balanceKind(data.totalDebt) === 'debt' ? 'ti ti-calendar-dollar' : 'ti ti-calendar' "></i>
+              <span class="relationship-date tnum" :class="{ debt: balanceKind(data.totalDebt) === 'debt' }">
+                <i :class="balanceKind(data.totalDebt) === 'debt' ? 'ti ti-calendar-dollar' : 'ti ti-calendar'"></i>
                 {{ relationshipDate(data) }}
               </span>
             </div>
 
+            <!-- 往来余额 -->
             <div class="balance-cell">
               <span class="balance-label">{{ balanceLabel(data.totalDebt) }}</span>
               <span
-                class="amount"
+                class="amount tnum"
                 :class="{
                   debt: balanceKind(data.totalDebt) === 'debt',
                   credit: balanceKind(data.totalDebt) === 'credit',
                   zero: balanceKind(data.totalDebt) === 'settled',
                 }"
-              >{{ fmtAmount(data.totalDebt) }}</span>
+              >
+                {{ fmtAmount(data.totalDebt) }}
+              </span>
             </div>
 
+            <!-- 操作按钮 -->
             <div class="row-actions">
-              <button type="button" class="ledger-open-link" @click.stop="openCustomerLedgers(data)">
+              <button
+                type="button"
+                class="ledger-open-link"
+                title="查看该客户的账本"
+                @click.stop="openCustomerLedgers(data)"
+              >
                 查看账本<i class="ti ti-chevron-right"></i>
               </button>
               <Button
@@ -494,158 +590,166 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 <style scoped>
 /* ═══════════════════════════════════════════════════
-   FLUENT 2 DESIGN TOKENS (LIGHT THEME)
+   FLUENT 2 DESIGN TOKENS & SYSTEM SPECIFICATION
+   Workspace: Customer Directory & Debt Management
 ═══════════════════════════════════════════════════ */
-.customer-workspace {
-  --fui-font-base: "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-  --fui-font-number: "Segoe UI Variable Display", -apple-system, "SF Pro Text", tabular-nums, sans-serif;
 
+.customer-workspace {
+  /* Brand Ramp */
   --fui-brand: #0F6CBD;
   --fui-brand-hover: #115EA3;
   --fui-brand-pressed: #0C3B5E;
   --fui-brand-subtle: #EBF3FC;
-  --fui-brand-subtle-hover: #E1EFFC;
+  --fui-brand-subtle-hover: #CFE4FA;
   --fui-brand-border: #B4D6FA;
   --fui-brand-foreground: #0F6CBD;
   --fui-on-brand: #FFFFFF;
 
+  /* Neutral Backgrounds */
   --fui-neutral-bg-1: #FFFFFF;
   --fui-neutral-bg-2: #FAFAFA;
   --fui-neutral-bg-3: #F5F5F5;
   --fui-neutral-bg-4: #F0F0F0;
   --fui-neutral-bg-5: #EBEBEB;
-  --fui-neutral-hover: #F0F0F0;
-  --fui-neutral-pressed: #EBEBEB;
+  --fui-neutral-hover: rgba(0, 0, 0, 0.04);
+  --fui-neutral-pressed: rgba(0, 0, 0, 0.07);
   --fui-neutral-selected: #EBF3FC;
 
+  /* Text & Foreground */
   --fui-text-1: #242424;
   --fui-text-2: #424242;
   --fui-text-3: #616161;
-  --fui-text-4: #707070;
-  --fui-text-disabled: #A19F9D;
+  --fui-text-disabled: #A6A6A6;
 
+  /* Strokes & Borders */
   --fui-stroke-1: #D1D1D1;
   --fui-stroke-2: #E0E0E0;
-  --fui-stroke-subtle: #EDEBE9;
+  --fui-stroke-subtle: #F0F0F0;
   --fui-stroke-focus-1: #000000;
   --fui-stroke-focus-2: #FFFFFF;
 
+  /* Status Colors */
+  --fui-status-success-bg: #DFF6DD;
+  --fui-status-success-fg: #0E700E;
+  --fui-status-success-stroke: #B1E5AF;
+
+  --fui-status-warning-bg: #FFF4CE;
+  --fui-status-warning-fg: #835B00;
+  --fui-status-warning-stroke: #FFE17B;
+
+  --fui-status-danger-bg: #FDF3F4;
+  --fui-status-danger-fg: #BC1010;
+  --fui-status-danger-stroke: #F8B6BC;
+
+  --fui-status-info-bg: #EFF6FC;
+  --fui-status-info-fg: #0F6CBD;
+  --fui-status-info-stroke: #B8D9F8;
+
+  /* Elevation */
+  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14);
+  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.12), 0 16px 32px rgba(0, 0, 0, 0.16);
+
+  /* Corner Radii */
+  --fui-radius-none: 0px;
   --fui-radius-sm: 2px;
   --fui-radius-md: 4px;
   --fui-radius-lg: 8px;
   --fui-radius-xl: 12px;
   --fui-radius-full: 9999px;
 
-  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14);
-  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14);
-  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.12), 0 16px 32px rgba(0, 0, 0, 0.14);
-
-  --fui-status-success-bg: #DFF6DD;
-  --fui-status-success-fg: #0E700E;
-  --fui-status-success-stroke: #A8E5A4;
-
-  --fui-status-warning-bg: #FFF4CE;
-  --fui-status-warning-fg: #8A6600;
-  --fui-status-warning-stroke: #FCE183;
-
-  --fui-status-danger-bg: #FDF3F4;
-  --fui-status-danger-fg: #C42B1C;
-  --fui-status-danger-stroke: #F1B2B8;
-
-  --fui-status-info-bg: #EBF3FC;
-  --fui-status-info-fg: #0F6CBD;
-  --fui-status-info-stroke: #B4D6FA;
+  /* Fonts */
+  --fui-font-base: var(--font-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif);
+  --fui-font-number: var(--font-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
 
   height: 100%;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--fui-neutral-bg-3);
+  background-color: var(--fui-neutral-bg-3);
   font-family: var(--fui-font-base);
   color: var(--fui-text-1);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Dark Theme Overrides ── */
+:global(.dark) .customer-workspace,
+:global([data-theme="dark"]) .customer-workspace {
+  --fui-brand: #115EA3;
+  --fui-brand-hover: #0F6CBD;
+  --fui-brand-pressed: #0C3B5E;
+  --fui-brand-subtle: #0E2942;
+  --fui-brand-subtle-hover: #12385C;
+  --fui-brand-border: #1E4976;
+  --fui-brand-foreground: #479EF5;
+  --fui-on-brand: #FFFFFF;
+
+  --fui-neutral-bg-1: #242424;
+  --fui-neutral-bg-2: #1F1F1F;
+  --fui-neutral-bg-3: #141414;
+  --fui-neutral-bg-4: #0C0C0C;
+  --fui-neutral-bg-5: #2E2E2E;
+  --fui-neutral-hover: rgba(255, 255, 255, 0.06);
+  --fui-neutral-pressed: rgba(255, 255, 255, 0.09);
+  --fui-neutral-selected: #0E2942;
+
+  --fui-text-1: #FFFFFF;
+  --fui-text-2: #D6D6D6;
+  --fui-text-3: #ADADAD;
+  --fui-text-disabled: #5C5C5C;
+
+  --fui-stroke-1: #525252;
+  --fui-stroke-2: #3D3D3D;
+  --fui-stroke-subtle: #292929;
+  --fui-stroke-focus-1: #FFFFFF;
+  --fui-stroke-focus-2: #000000;
+
+  --fui-status-success-bg: #0B2912;
+  --fui-status-success-fg: #54B054;
+  --fui-status-success-stroke: #1B5E28;
+
+  --fui-status-warning-bg: #2B2004;
+  --fui-status-warning-fg: #FCE183;
+  --fui-status-warning-stroke: #6B531D;
+
+  --fui-status-danger-bg: #381316;
+  --fui-status-danger-fg: #F8727E;
+  --fui-status-danger-stroke: #782229;
+
+  --fui-status-info-bg: #0A243D;
+  --fui-status-info-fg: #6EB3F7;
+  --fui-status-info-stroke: #164877;
+
+  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.32);
+  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, 0.28), 0 4px 8px rgba(0, 0, 0, 0.32);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.28), 0 16px 32px rgba(0, 0, 0, 0.36);
+}
+
+.tnum {
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ═══════════════════════════════════════════════════
-   FLUENT 2 DARK THEME OVERRIDES
-═══════════════════════════════════════════════════ */
-@media (prefers-color-scheme: dark) {
-  .customer-workspace {
-    --fui-brand: #2886DE;
-    --fui-brand-hover: #479EF5;
-    --fui-brand-pressed: #115EA3;
-    --fui-brand-subtle: #0B243B;
-    --fui-brand-subtle-hover: #12385B;
-    --fui-brand-border: #164877;
-    --fui-brand-foreground: #6EB3F7;
-    --fui-on-brand: #FFFFFF;
-
-    --fui-neutral-bg-1: #292929;
-    --fui-neutral-bg-2: #242424;
-    --fui-neutral-bg-3: #1F1F1F;
-    --fui-neutral-bg-4: #141414;
-    --fui-neutral-bg-5: #0A0A0A;
-    --fui-neutral-hover: #333333;
-    --fui-neutral-pressed: #3D3D3D;
-    --fui-neutral-selected: #0B243B;
-
-    --fui-text-1: #FFFFFF;
-    --fui-text-2: #D6D6D6;
-    --fui-text-3: #ADADAD;
-    --fui-text-4: #8A8886;
-    --fui-text-disabled: #5C5A58;
-
-    --fui-stroke-1: #383838;
-    --fui-stroke-2: #303030;
-    --fui-stroke-subtle: #242424;
-    --fui-stroke-focus-1: #FFFFFF;
-    --fui-stroke-focus-2: #000000;
-
-    --fui-status-success-bg: #0B2912;
-    --fui-status-success-fg: #54B054;
-    --fui-status-success-stroke: #1B5E28;
-
-    --fui-status-warning-bg: #2B2004;
-    --fui-status-warning-fg: #FCE183;
-    --fui-status-warning-stroke: #6B531D;
-
-    --fui-status-danger-bg: #381316;
-    --fui-status-danger-fg: #F8727E;
-    --fui-status-danger-stroke: #782229;
-
-    --fui-status-info-bg: #0A243D;
-    --fui-status-info-fg: #6EB3F7;
-    --fui-status-info-stroke: #164877;
-
-    --fui-shadow-card: 0 0 2px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.32);
-    --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, 0.28), 0 4px 8px rgba(0, 0, 0, 0.32);
-    --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.28), 0 16px 32px rgba(0, 0, 0, 0.36);
-  }
-}
-
-.customer-workspace :deep(.p-component) {
-  font-family: var(--fui-font-base);
-}
-
-/* ═══════════════════════════════════════════════════
-   KPI GRID
+   1. KPI GRID
 ═══════════════════════════════════════════════════ */
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
-  padding: 16px 24px 0;
+  padding: 16px 20px 0;
   flex-shrink: 0;
 }
 
 /* ═══════════════════════════════════════════════════
-   TOOLBAR & FILTER ROW
+   2. TOOLBAR & FILTER ROW
 ═══════════════════════════════════════════════════ */
 .customer-toolbar-row {
   display: flex;
   align-items: stretch;
   gap: 12px;
-  padding: 12px 24px;
+  padding: 12px 20px;
   flex-shrink: 0;
 }
 
@@ -657,7 +761,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   padding: 8px 12px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
+  background-color: var(--fui-neutral-bg-1);
   box-shadow: var(--fui-shadow-card);
 }
 
@@ -687,7 +791,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   position: relative;
   display: inline-flex;
   align-items: center;
-  max-width: 320px;
+  max-width: 300px;
   flex: 1;
 }
 
@@ -721,7 +825,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .filter-bar :deep(.pm-search-box .p-inputtext:focus) {
   border-color: var(--fui-brand) !important;
-  box-shadow: none !important;
   outline: none !important;
 }
 
@@ -746,7 +849,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   padding: 2px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-4);
+  background-color: var(--fui-neutral-bg-4);
   gap: 2px;
 }
 
@@ -763,23 +866,23 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.12s ease;
+  transition: background-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
   user-select: none;
 }
 
 .type-segment button:hover {
   color: var(--fui-text-1);
-  background: rgba(255, 255, 255, 0.4);
+  background-color: var(--fui-neutral-hover);
 }
 
 .type-segment button.active {
-  background: var(--fui-neutral-bg-1);
+  background-color: var(--fui-neutral-bg-1);
   color: var(--fui-brand);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
 .type-segment button:focus-visible {
-  outline: 2px solid var(--fui-stroke-focus-1, #000000);
+  outline: 2px solid var(--fui-stroke-focus-1);
   outline-offset: 1px;
 }
 
@@ -803,7 +906,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .customer-sort.p-focus {
   border-color: var(--fui-brand) !important;
   outline: none !important;
-  box-shadow: none !important;
 }
 
 .customer-sort :deep(.p-select-label) {
@@ -888,7 +990,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   align-items: center;
   gap: 6px;
   box-shadow: none !important;
-  transition: all 0.12s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
 :deep(.fui-btn-primary.p-button:hover:not(:disabled)) {
@@ -914,7 +1016,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   align-items: center;
   gap: 6px;
   box-shadow: none !important;
-  transition: all 0.12s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
 :deep(.fui-btn-secondary.p-button:hover:not(:disabled)) {
@@ -923,9 +1025,9 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 
 :deep(.p-button:focus-visible) {
-  outline: 2px solid var(--fui-stroke-focus-1, #000000) !important;
+  outline: 2px solid var(--fui-stroke-focus-1) !important;
   outline-offset: 1px !important;
-  box-shadow: 0 0 0 3px var(--fui-stroke-focus-2, #FFFFFF) !important;
+  box-shadow: 0 0 0 3px var(--fui-stroke-focus-2) !important;
 }
 
 :deep(.p-button.p-disabled) {
@@ -933,15 +1035,15 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 
 /* ═══════════════════════════════════════════════════
-   TABLE AREA & DIRECTORY LIST
+   3. TABLE AREA & DIRECTORY LIST
 ═══════════════════════════════════════════════════ */
 .table-area {
   flex: 1;
   min-height: 0;
   display: flex;
-  padding: 0 24px 20px;
+  padding: 0 20px 16px;
   overflow: hidden;
-  background: var(--fui-neutral-bg-3);
+  background-color: var(--fui-neutral-bg-3);
 }
 
 .table-card {
@@ -953,7 +1055,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   overflow: hidden;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
+  background-color: var(--fui-neutral-bg-1);
   box-shadow: var(--fui-shadow-card);
 }
 
@@ -969,11 +1071,10 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   flex: 0 0 auto;
   padding: 8px 20px;
   border-bottom: 1px solid var(--fui-stroke-2);
-  background: var(--fui-neutral-bg-4);
+  background-color: var(--fui-neutral-bg-4);
   color: var(--fui-text-2);
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0;
 }
 
 .directory-head .align-right {
@@ -983,15 +1084,15 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .customer-directory-scroll {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow-y: auto;
 }
 
 .customer-row {
   position: relative;
-  min-height: 64px;
+  min-height: 62px;
   padding: 10px 20px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
-  background: var(--fui-neutral-bg-1);
+  background-color: var(--fui-neutral-bg-1);
   cursor: pointer;
   outline: none;
   transition: background-color 0.12s ease;
@@ -1002,23 +1103,24 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 
 .customer-row:hover {
-  background: var(--fui-neutral-hover);
+  background-color: var(--fui-neutral-hover);
 }
 
 .customer-row:focus-visible {
   z-index: 1;
-  outline: 2px solid var(--fui-stroke-focus-1, #000000);
+  outline: 2px solid var(--fui-stroke-focus-1);
   outline-offset: -2px;
+  box-shadow: 0 0 0 2px var(--fui-stroke-focus-2);
 }
 
 .customer-row.row-inactive {
-  background: var(--fui-neutral-bg-2);
+  background-color: var(--fui-neutral-bg-2);
   opacity: 0.68;
 }
 
 .customer-row.row-inactive:hover {
-  background: var(--fui-neutral-hover);
-  opacity: 0.85;
+  background-color: var(--fui-neutral-hover);
+  opacity: 0.88;
 }
 
 /* ── Customer Identity Cell ── */
@@ -1046,19 +1148,19 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .customer-type-icon.type-company {
   color: var(--fui-status-info-fg);
-  background: var(--fui-status-info-bg);
+  background-color: var(--fui-status-info-bg);
   border-color: var(--fui-status-info-stroke);
 }
 
 .customer-type-icon.type-individual {
   color: var(--fui-status-success-fg);
-  background: var(--fui-status-success-bg);
+  background-color: var(--fui-status-success-bg);
   border-color: var(--fui-status-success-stroke);
 }
 
 .customer-type-icon.type-retail {
   color: var(--fui-status-warning-fg);
-  background: var(--fui-status-warning-bg);
+  background-color: var(--fui-status-warning-bg);
   border-color: var(--fui-status-warning-stroke);
 }
 
@@ -1091,25 +1193,25 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   padding: 1px 7px;
   border-radius: var(--fui-radius-full);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.35;
 }
 
 .type-pill.type-company {
   color: var(--fui-status-info-fg);
-  background: var(--fui-status-info-bg);
+  background-color: var(--fui-status-info-bg);
   border: 1px solid var(--fui-status-info-stroke);
 }
 
 .type-pill.type-individual {
   color: var(--fui-status-success-fg);
-  background: var(--fui-status-success-bg);
+  background-color: var(--fui-status-success-bg);
   border: 1px solid var(--fui-status-success-stroke);
 }
 
 .type-pill.type-retail {
   color: var(--fui-status-warning-fg);
-  background: var(--fui-status-warning-bg);
+  background-color: var(--fui-status-warning-bg);
   border: 1px solid var(--fui-status-warning-stroke);
 }
 
@@ -1154,8 +1256,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   gap: 4px;
   flex-shrink: 0;
   font-size: 12px;
-  font-family: var(--fui-font-number);
-  font-variant-numeric: tabular-nums;
+  color: var(--fui-text-2);
 }
 
 .customer-phone > i {
@@ -1176,11 +1277,11 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   background: transparent;
   color: var(--fui-text-3);
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .copy-phone-btn:hover {
-  background: var(--fui-brand-subtle);
+  background-color: var(--fui-brand-subtle);
   color: var(--fui-brand);
 }
 
@@ -1190,7 +1291,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .customer-detail .muted {
   color: var(--fui-text-disabled);
-  font-weight: 400;
 }
 
 .customer-remark {
@@ -1201,7 +1301,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   overflow: hidden;
   color: var(--fui-text-3);
   font-size: 12px;
-  font-style: normal;
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1249,8 +1348,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   color: var(--fui-text-1);
   font-size: 12px;
   font-weight: 600;
-  font-family: var(--fui-font-number);
-  font-variant-numeric: tabular-nums;
 }
 
 .ledger-count:hover,
@@ -1267,8 +1364,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   max-width: 100%;
   color: var(--fui-text-3);
   font-size: 12px;
-  font-family: var(--fui-font-number);
-  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1301,10 +1396,8 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .amount {
   color: var(--fui-text-2);
-  font-family: var(--fui-font-number);
   font-size: 15px;
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -1344,7 +1437,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.12s ease;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .ledger-open-link i {
@@ -1353,7 +1446,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 
 .ledger-open-link:hover {
-  background: var(--fui-brand-subtle);
+  background-color: var(--fui-brand-subtle);
   color: var(--fui-brand);
 }
 
@@ -1371,7 +1464,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 :deep(.row-menu-btn.p-button:hover) {
   color: var(--fui-brand) !important;
-  background: var(--fui-brand-subtle) !important;
+  background-color: var(--fui-brand-subtle) !important;
 }
 
 :deep(.row-menu-btn.p-button .p-button-icon) {
@@ -1423,7 +1516,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .customer-pagination :deep(.pg-bar) {
   justify-content: flex-end;
   padding: 6px 16px;
-  background: var(--fui-neutral-bg-1);
+  background-color: var(--fui-neutral-bg-1);
   border-top: 1px solid var(--fui-stroke-2);
 }
 
@@ -1440,7 +1533,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 /* ── Action Menu Popup ── */
 :deep(.customer-action-menu) {
   min-width: 140px;
-  background: var(--fui-neutral-bg-1) !important;
+  background-color: var(--fui-neutral-bg-1) !important;
   border: 1px solid var(--fui-stroke-2) !important;
   border-radius: var(--fui-radius-lg) !important;
   box-shadow: var(--fui-shadow-flyout) !important;
@@ -1450,11 +1543,11 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 :deep(.customer-action-menu .p-menu-item-content) {
   border-radius: var(--fui-radius-md);
   color: var(--fui-text-1);
-  transition: all 0.1s ease;
+  transition: background-color 0.1s ease;
 }
 
 :deep(.customer-action-menu .p-menu-item-content:hover) {
-  background: var(--fui-neutral-hover);
+  background-color: var(--fui-neutral-hover);
 }
 
 :deep(.customer-action-menu .p-menu-item-link) {
@@ -1475,8 +1568,18 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 
 /* ═══════════════════════════════════════════════════
-   RESPONSIVE BREAKPOINTS
+   4. REDUCED MOTION & RESPONSIVE BREAKPOINTS
 ═══════════════════════════════════════════════════ */
+@media (prefers-reduced-motion: reduce) {
+  .customer-row,
+  .type-segment button,
+  .ledger-open-link,
+  .copy-phone-btn,
+  :deep(.p-button) {
+    transition-duration: 0.01ms !important;
+  }
+}
+
 @media (max-width: 1900px) {
   .filter-bar { flex-wrap: wrap; }
   .result-count { margin-left: 0; }
@@ -1504,7 +1607,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 
 @media (max-width: 760px) {
-  .kpi-grid { gap: 8px; padding: 10px; }
+  .kpi-grid { gap: 8px; padding: 10px 10px 0; }
   .customer-toolbar-row { flex-direction: column; padding: 0 10px; }
   .customer-page-actions { width: 100%; flex-wrap: wrap; justify-content: flex-end; }
   .customer-actions-card { width: 100%; }
@@ -1514,7 +1617,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   .customer-sort { flex: 1; min-width: 170px; }
   .filter-bar :deep(.pm-search-box) { max-width: none; flex-basis: 100%; }
   .result-count { margin-left: 0; align-self: center; }
-  .table-area { padding: 10px; }
+  .table-area { padding: 0 10px 10px; }
   .customer-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
   .relationship-cell { padding-left: 0; }
   .relationship-date { display: none; }

@@ -9,6 +9,7 @@ import { createLedger, getCustomers, getLedgersByCustomer, updateLedger } from '
 import LedgerFormModal from '../../components/debt/LedgerFormModal.vue'
 import SearchBox from '../../components/common/SearchBox.vue'
 import { errMsg } from '../../utils/errors'
+import { copyTextToClipboard } from '../../utils/clipboard'
 import type { CreateLedgerDto, Customer, CustomerType, Ledger, LedgerStatus } from '../../types'
 
 const router = useRouter()
@@ -28,9 +29,11 @@ const filtered = computed(() => {
   return ledgers.value.filter((ledger) => {
     if (statusFilter.value && ledger.status !== statusFilter.value) return false
     if (!query) return true
-    return ledger.address.toLowerCase().includes(query)
+    return (
+      ledger.address.toLowerCase().includes(query)
       || (ledger.recipient || '').toLowerCase().includes(query)
       || (ledger.recipientPhone || '').includes(query)
+    )
   })
 })
 
@@ -41,19 +44,23 @@ const lastActivity = computed(() => {
   const dates = ledgers.value.map(ledger => ledger.lastTx).filter(Boolean).sort()
   return dates.length ? dates[dates.length - 1] : '暂无记录'
 })
+
 const statusTabs = computed<Array<{ label: string; value: LedgerStatus | ''; count: number }>>(() => [
   { label: '全部', value: '', count: ledgers.value.length },
   { label: '记账中', value: 'ACTIVE', count: activeCount.value },
   { label: '已归档', value: 'ARCHIVED', count: archivedCount.value },
 ])
+
 const balanceTone = computed(() => {
   if (!customer.value || customer.value.totalDebt === 0) return 'clear'
   return customer.value.totalDebt > 0 ? 'debt' : 'credit'
 })
+
 const balanceLabel = computed(() => {
   if (!customer.value || customer.value.totalDebt === 0) return '账款已结清'
   return customer.value.totalDebt > 0 ? '当前待收款' : '客户可用结余'
 })
+
 const balanceDescription = computed(() => {
   if (!customer.value || customer.value.totalDebt === 0) return '当前没有未结清账款'
   return customer.value.totalDebt > 0 ? '该客户尚未结清的账款总额' : '可用于抵扣后续账款'
@@ -95,7 +102,7 @@ async function copyText(event: MouseEvent, value?: string | null) {
   const text = String(value ?? '').trim()
   if (!text) return
   try {
-    await navigator.clipboard.writeText(text)
+    await copyTextToClipboard(text)
     toast.add({ severity: 'success', summary: '已复制电话', detail: text, life: 1600 })
   } catch (error) {
     toast.add({ severity: 'error', summary: '复制失败', detail: errMsg(error), life: 2400 })
@@ -150,7 +157,12 @@ function statusLabel(status: LedgerStatus) {
 }
 
 function fmtAmount(value: number) {
-  return value < 0 ? `(¥${Math.abs(value).toLocaleString()})` : `¥${value.toLocaleString()}`
+  const num = Number(value || 0)
+  const formatted = Math.abs(num).toLocaleString('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+  return num < 0 ? `(¥${formatted})` : `¥${formatted}`
 }
 
 function amountHint(value: number) {
@@ -176,43 +188,56 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="customer-ledgers-page">
+  <div class="customer-ledgers-page" role="main" aria-label="客户账本详情工作台">
+    <!-- ── 1. Page Header (Fluent 2 Command Top Bar) ── -->
     <header class="page-bar">
       <div class="page-heading">
-        <button type="button" class="back-button" aria-label="返回客户档案" @click="back">
-          <i class="ti ti-arrow-left"></i>
+        <button
+          type="button"
+          class="back-button"
+          aria-label="返回客户档案"
+          title="返回客户档案列表"
+          @click="back"
+        >
+          <i class="ti ti-arrow-left" aria-hidden="true"></i>
         </button>
         <div class="heading-copy">
-          <div class="breadcrumb" aria-label="当前位置">
+          <nav class="breadcrumb" aria-label="当前位置">
             <button type="button" @click="back">客户档案</button>
-            <i class="ti ti-chevron-right"></i>
+            <i class="ti ti-chevron-right" aria-hidden="true"></i>
             <span>{{ customer?.name || '客户账本' }}</span>
-          </div>
-          <h1>客户账本</h1>
+          </nav>
+          <h1>客户账本管理</h1>
         </div>
       </div>
-      <Button
-        icon="ti ti-plus"
-        label="新建账本"
-        class="primary-action"
-        :disabled="!customer"
-        @click="openAdd"
-      />
+
+      <div class="page-actions">
+        <Button
+          icon="ti ti-plus"
+          label="新建账本"
+          class="fui-btn-primary"
+          :disabled="!customer"
+          @click="openAdd"
+        />
+      </div>
     </header>
 
+    <!-- ── 2. Main Content ── -->
     <main v-if="customer" class="page-content">
+      <!-- 客户概览卡片 (Surface Overview Card) -->
       <section class="customer-overview" aria-label="客户概览">
         <div class="overview-main">
+          <!-- 客户身份主体 -->
           <div class="customer-identity">
             <div class="customer-avatar" :class="`type-${customer.type.toLowerCase()}`">
-              <i :class="typeIcon(customer.type)"></i>
+              <i :class="typeIcon(customer.type)" aria-hidden="true"></i>
             </div>
 
             <div class="identity-content">
               <div class="identity-eyebrow">CUSTOMER PROFILE</div>
               <div class="identity-title">
                 <h2>{{ customer.name }}</h2>
-                <span class="customer-type" :class="`type-${customer.type.toLowerCase()}`">
+                <span class="type-pill" :class="`type-${customer.type.toLowerCase()}`">
                   {{ typeLabel() }}
                 </span>
                 <span class="customer-status" :class="{ inactive: customer.status === 'INACTIVE' }">
@@ -224,86 +249,94 @@ onMounted(load)
                 <button
                   v-if="customer.phone"
                   type="button"
-                  class="detail-item detail-button"
+                  class="detail-item detail-button tnum"
                   title="点击复制电话"
                   @click="copyText($event, customer.phone)"
                 >
-                  <i class="ti ti-phone"></i>
+                  <i class="ti ti-phone" aria-hidden="true"></i>
                   <span>{{ customer.phone }}</span>
-                  <i class="ti ti-copy copy-icon"></i>
+                  <i class="ti ti-copy copy-icon" aria-hidden="true"></i>
                 </button>
                 <span v-else class="detail-item muted">
-                  <i class="ti ti-phone-off"></i>未填写电话
+                  <i class="ti ti-phone-off" aria-hidden="true"></i>未填写电话
                 </span>
-                <span class="detail-item">
-                  <i class="ti ti-calendar-event"></i>建档于 {{ customer.createdAt }}
+
+                <span class="detail-item tnum">
+                  <i class="ti ti-calendar-event" aria-hidden="true"></i>建档于 {{ customer.createdAt }}
                 </span>
+
                 <span v-if="customer.remark" class="detail-item customer-remark" :title="customer.remark">
-                  <i class="ti ti-note"></i>{{ customer.remark }}
+                  <i class="ti ti-notes" aria-hidden="true"></i>{{ customer.remark }}
                 </span>
               </div>
             </div>
           </div>
 
+          <!-- 余额汇总看板 -->
           <aside class="balance-summary" :class="balanceTone">
             <div class="balance-heading">
               <span>{{ balanceLabel }}</span>
-              <i :class="balanceTone === 'clear' ? 'ti ti-circle-check' : 'ti ti-wallet'"></i>
+              <i :class="balanceTone === 'clear' ? 'ti ti-circle-check' : 'ti ti-wallet'" aria-hidden="true"></i>
             </div>
-            <strong>{{ fmtAmount(customer.totalDebt) }}</strong>
+            <strong class="tnum">{{ fmtAmount(customer.totalDebt) }}</strong>
             <p>{{ balanceDescription }}</p>
           </aside>
         </div>
 
-        <div class="metric-grid">
+        <!-- 4 栏 KPI 指标行 -->
+        <div class="metric-grid" role="region" aria-label="账本数据指标">
           <article class="metric-item">
-            <span class="metric-icon primary"><i class="ti ti-books"></i></span>
-            <div>
-              <span>全部账本</span>
-              <strong>{{ ledgers.length }}</strong>
-              <small>个送货地址</small>
+            <span class="metric-icon primary"><i class="ti ti-books" aria-hidden="true"></i></span>
+            <div class="metric-text-wrap">
+              <span class="metric-label">全部账本</span>
+              <strong class="metric-val tnum">{{ ledgers.length }}</strong>
+              <small class="metric-sub">个送货地址</small>
             </div>
           </article>
+
           <article class="metric-item">
-            <span class="metric-icon success"><i class="ti ti-book-2"></i></span>
-            <div>
-              <span>记账中</span>
-              <strong>{{ activeCount }}</strong>
-              <small>{{ archivedCount }} 个已归档</small>
+            <span class="metric-icon success"><i class="ti ti-book-2" aria-hidden="true"></i></span>
+            <div class="metric-text-wrap">
+              <span class="metric-label">记账中</span>
+              <strong class="metric-val tnum">{{ activeCount }}</strong>
+              <small class="metric-sub">{{ archivedCount }} 个已归档</small>
             </div>
           </article>
+
           <article class="metric-item">
-            <span class="metric-icon info"><i class="ti ti-arrows-exchange"></i></span>
-            <div>
-              <span>累计流水</span>
-              <strong>{{ totalTx }}</strong>
-              <small>笔账目记录</small>
+            <span class="metric-icon info"><i class="ti ti-arrows-exchange" aria-hidden="true"></i></span>
+            <div class="metric-text-wrap">
+              <span class="metric-label">累计流水</span>
+              <strong class="metric-val tnum">{{ totalTx }}</strong>
+              <small class="metric-sub">笔账目记录</small>
             </div>
           </article>
+
           <article class="metric-item">
-            <span class="metric-icon warning"><i class="ti ti-clock"></i></span>
-            <div>
-              <span>最近活动</span>
-              <strong class="metric-date">{{ lastActivity }}</strong>
-              <small>最后更新日期</small>
+            <span class="metric-icon warning"><i class="ti ti-clock" aria-hidden="true"></i></span>
+            <div class="metric-text-wrap">
+              <span class="metric-label">最近活动</span>
+              <strong class="metric-val metric-date tnum">{{ lastActivity }}</strong>
+              <small class="metric-sub">最后更新日期</small>
             </div>
           </article>
         </div>
       </section>
 
+      <!-- 账本列表面板 (DataGrid Panel) -->
       <section class="ledger-panel" aria-label="账本列表">
         <div class="panel-toolbar">
           <div class="panel-title">
-            <div>
+            <div class="panel-title-text">
               <h2>送货地址账本</h2>
-              <p>一个送货地址对应一本独立账本，双击表格行查看流水</p>
+              <p>一个送货地址对应一本独立账本，双击表格行直接进入流水详情</p>
             </div>
-            <span>{{ filtered.length }} 本</span>
           </div>
 
           <div class="panel-tools">
-            <SearchBox v-model="search" placeholder="搜索地址、收货人或电话" />
-            <div class="status-segment" aria-label="按账本状态筛选">
+            <SearchBox v-model="search" placeholder="搜索地址、收货人或电话..." />
+
+            <div class="status-segment" role="group" aria-label="按账本状态筛选">
               <button
                 v-for="tab in statusTabs"
                 :key="tab.value || 'all'"
@@ -312,7 +345,8 @@ onMounted(load)
                 :aria-pressed="statusFilter === tab.value"
                 @click="statusFilter = tab.value"
               >
-                {{ tab.label }}<span>{{ tab.count }}</span>
+                <span>{{ tab.label }}</span>
+                <span class="segment-badge tnum">{{ tab.count }}</span>
               </button>
             </div>
           </div>
@@ -332,76 +366,95 @@ onMounted(load)
           >
             <template #empty>
               <div class="empty-state">
-                <span class="empty-icon"><i :class="search || statusFilter ? 'ti ti-filter-off' : 'ti ti-book-off'"></i></span>
-                <strong>{{ search || statusFilter ? '没有符合条件的账本' : '还没有创建账本' }}</strong>
+                <span class="empty-icon">
+                  <i :class="search || statusFilter ? 'ti ti-filter-off' : 'ti ti-book-off'" aria-hidden="true"></i>
+                </span>
+                <strong>{{ search || statusFilter ? '没有符合条件的账本' : '还没有创建送货账本' }}</strong>
                 <p>{{ search || statusFilter ? '换个关键词或清除筛选后再试' : '创建第一本账本，开始记录该地址的往来款项' }}</p>
                 <Button
                   v-if="search || statusFilter"
                   icon="ti ti-refresh"
                   label="清除筛选"
                   severity="secondary"
-                  outlined
-                  size="small"
+                  class="fui-btn-secondary"
                   @click="clearFilters"
                 />
-                <Button v-else icon="ti ti-plus" label="创建首个账本" size="small" @click="openAdd" />
-              </div>
-            </template>
-            <template #loading>
-              <div class="empty-state compact">
-                <i class="ti ti-loader-2 spin"></i>
-                <strong>正在加载账本...</strong>
+                <Button
+                  v-else
+                  icon="ti ti-plus"
+                  label="创建首个账本"
+                  class="fui-btn-primary"
+                  @click="openAdd"
+                />
               </div>
             </template>
 
+            <template #loading>
+              <div class="empty-state compact">
+                <i class="ti ti-loader-2 spin" aria-hidden="true"></i>
+                <strong>正在加载账本数据...</strong>
+              </div>
+            </template>
+
+            <!-- 送货地址 / 联系人 -->
             <Column field="address" header="送货地址 / 联系人" style="width: 38%; min-width: 340px">
               <template #body="{ data }">
                 <div class="address-cell">
-                  <span class="address-pin"><i class="ti ti-map-pin"></i></span>
+                  <span class="address-pin"><i class="ti ti-map-pin" aria-hidden="true"></i></span>
                   <div class="address-content">
                     <strong :title="data.address">{{ data.address }}</strong>
                     <div class="address-meta">
-                      <span><i class="ti ti-user"></i>{{ data.recipient || customer?.name }}</span>
+                      <span><i class="ti ti-user" aria-hidden="true"></i>{{ data.recipient || customer?.name }}</span>
                       <button
                         v-if="data.recipientPhone || customer?.phone"
                         type="button"
+                        class="address-phone-btn tnum"
                         title="点击复制电话"
                         @click="copyText($event, data.recipientPhone || customer?.phone)"
                       >
-                        <i class="ti ti-phone"></i>{{ data.recipientPhone || customer?.phone }}
-                        <i class="ti ti-copy copy-icon"></i>
+                        <i class="ti ti-phone" aria-hidden="true"></i>
+                        <span>{{ data.recipientPhone || customer?.phone }}</span>
+                        <i class="ti ti-copy copy-icon" aria-hidden="true"></i>
                       </button>
-                      <span v-else class="muted"><i class="ti ti-phone-off"></i>暂无电话</span>
+                      <span v-else class="muted"><i class="ti ti-phone-off" aria-hidden="true"></i>暂无电话</span>
                     </div>
                   </div>
                 </div>
               </template>
             </Column>
 
+            <!-- 状态 -->
             <Column field="status" header="状态" style="width: 11%; min-width: 105px">
               <template #body="{ data }">
-                <span class="ledger-status" :class="{ archived: data.status === 'ARCHIVED' }">
+                <span
+                  class="fui-status-pill"
+                  :class="data.status === 'ACTIVE' ? 'fui-status-pill--success' : 'fui-status-pill--neutral'"
+                >
                   <i></i>{{ statusLabel(data.status) }}
                 </span>
               </template>
             </Column>
 
+            <!-- 流水记录 -->
             <Column field="txCount" header="流水记录" style="width: 11%; min-width: 105px">
               <template #body="{ data }">
                 <div class="transaction-cell">
-                  <strong>{{ data.txCount }}</strong><span>笔</span>
+                  <strong class="tnum">{{ data.txCount }}</strong><span>笔</span>
                 </div>
               </template>
             </Column>
 
+            <!-- 最近活动 -->
             <Column field="lastTx" header="最近活动" style="width: 14%; min-width: 130px">
               <template #body="{ data }">
-                <div class="activity-cell">
-                  <i class="ti ti-clock"></i>{{ data.lastTx || '暂无记录' }}
+                <div class="activity-cell tnum">
+                  <i class="ti ti-clock" aria-hidden="true"></i>
+                  <span>{{ data.lastTx || '暂无记录' }}</span>
                 </div>
               </template>
             </Column>
 
+            <!-- 当前余额 -->
             <Column
               field="total"
               header="当前余额"
@@ -410,13 +463,17 @@ onMounted(load)
               body-class="amount-column"
             >
               <template #body="{ data }">
-                <div class="amount-cell" :class="{ debt: data.total > 0, credit: data.total < 0, zero: data.total === 0 }">
-                  <strong>{{ fmtAmount(data.total) }}</strong>
+                <div
+                  class="amount-cell"
+                  :class="{ debt: data.total > 0, credit: data.total < 0, zero: data.total === 0 }"
+                >
+                  <strong class="tnum">{{ fmtAmount(data.total) }}</strong>
                   <small>{{ amountHint(data.total) }}</small>
                 </div>
               </template>
             </Column>
 
+            <!-- 操作 -->
             <Column
               header="操作"
               header-style="width: 10%; min-width: 96px; text-align: right"
@@ -429,8 +486,9 @@ onMounted(load)
                     severity="secondary"
                     text
                     rounded
+                    class="row-action-btn"
                     aria-label="修改送货地址"
-                    v-tooltip.top="'修改送货地址'"
+                    title="修改送货地址"
                     @click.stop="openEditLedger(data)"
                   />
                   <Button
@@ -438,8 +496,9 @@ onMounted(load)
                     severity="secondary"
                     text
                     rounded
+                    class="row-action-btn"
                     aria-label="查看账本流水"
-                    v-tooltip.top="'查看账本流水'"
+                    title="查看账本流水"
                     @click.stop="openLedger(data)"
                   />
                 </div>
@@ -450,11 +509,20 @@ onMounted(load)
       </section>
     </main>
 
+    <!-- 异常状态（未找到客户） -->
     <div v-else class="route-state">
-      <span class="route-state-icon"><i :class="loading ? 'ti ti-loader-2 spin' : 'ti ti-user-off'"></i></span>
+      <span class="route-state-icon">
+        <i :class="loading ? 'ti ti-loader-2 spin' : 'ti ti-user-off'" aria-hidden="true"></i>
+      </span>
       <strong>{{ loading ? '正在加载客户资料...' : '未找到该客户' }}</strong>
       <p v-if="!loading">客户可能已被删除，或链接地址不正确。</p>
-      <Button v-if="!loading" icon="ti ti-arrow-left" label="返回客户档案" severity="secondary" outlined @click="back" />
+      <Button
+        v-if="!loading"
+        icon="ti ti-arrow-left"
+        label="返回客户档案"
+        class="fui-btn-secondary"
+        @click="back"
+      />
     </div>
   </div>
 
@@ -468,331 +536,1159 @@ onMounted(load)
 </template>
 
 <style scoped>
+/* ═══════════════════════════════════════════════════
+   FLUENT 2 DESIGN TOKENS & SYSTEM SPECIFICATION
+   Workspace: Customer Ledgers Management
+═══════════════════════════════════════════════════ */
+
 .customer-ledgers-page {
-  --ledger-primary: var(--color-primary, #ff4f00);
-  --ledger-primary-soft: var(--color-primary-soft, #fff3ec);
-  --ledger-debt: var(--status-danger-solid, #dc2626);
-  --ledger-debt-soft: var(--status-danger-bg, #fef2f2);
-  --ledger-credit: var(--color-primary, #ff4f00);
-  --ledger-credit-soft: var(--color-primary-soft, #fff3ec);
-  --ledger-success: var(--status-success-solid, #16a34a);
-  --ledger-heading: var(--color-ink, #201515);
-  --ledger-body: var(--color-body, #383838);
-  --ledger-muted: var(--color-body-mid, #525252);
-  --ledger-subtle: var(--color-ink-faint, #64748B);
-  --ledger-border: var(--color-mute, #d8d3c5);
+  /* Brand Ramp */
+  --fui-brand: #0F6CBD;
+  --fui-brand-hover: #115EA3;
+  --fui-brand-pressed: #0C3B5E;
+  --fui-brand-subtle: #EBF3FC;
+  --fui-brand-subtle-hover: #CFE4FA;
+  --fui-brand-border: #B4D6FA;
+  --fui-brand-foreground: #0F6CBD;
+  --fui-on-brand: #FFFFFF;
+
+  /* Neutral Backgrounds */
+  --fui-neutral-bg-1: #FFFFFF;
+  --fui-neutral-bg-2: #FAFAFA;
+  --fui-neutral-bg-3: #F5F5F5;
+  --fui-neutral-bg-4: #F0F0F0;
+  --fui-neutral-bg-5: #EBEBEB;
+  --fui-neutral-hover: rgba(0, 0, 0, 0.04);
+  --fui-neutral-pressed: rgba(0, 0, 0, 0.07);
+  --fui-neutral-selected: #EBF3FC;
+
+  /* Text & Foreground */
+  --fui-text-1: #242424;
+  --fui-text-2: #424242;
+  --fui-text-3: #616161;
+  --fui-text-disabled: #A6A6A6;
+
+  /* Strokes & Borders */
+  --fui-stroke-1: #D1D1D1;
+  --fui-stroke-2: #E0E0E0;
+  --fui-stroke-subtle: #F0F0F0;
+  --fui-stroke-focus-1: #000000;
+  --fui-stroke-focus-2: #FFFFFF;
+
+  /* Status Colors */
+  --fui-status-success-bg: #DFF6DD;
+  --fui-status-success-fg: #0E700E;
+  --fui-status-success-stroke: #B1E5AF;
+
+  --fui-status-warning-bg: #FFF4CE;
+  --fui-status-warning-fg: #835B00;
+  --fui-status-warning-stroke: #FFE17B;
+
+  --fui-status-danger-bg: #FDF3F4;
+  --fui-status-danger-fg: #BC1010;
+  --fui-status-danger-stroke: #F8B6BC;
+
+  --fui-status-info-bg: #EFF6FC;
+  --fui-status-info-fg: #0F6CBD;
+  --fui-status-info-stroke: #B8D9F8;
+
+  /* Elevation */
+  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14);
+  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.12), 0 16px 32px rgba(0, 0, 0, 0.16);
+
+  /* Corner Radii */
+  --fui-radius-none: 0px;
+  --fui-radius-sm: 2px;
+  --fui-radius-md: 4px;
+  --fui-radius-lg: 8px;
+  --fui-radius-xl: 12px;
+  --fui-radius-full: 9999px;
+
+  /* Fonts */
+  --fui-font-base: var(--font-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif);
+  --fui-font-number: var(--font-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
+
   height: 100%;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--color-canvas, #f8f6f0);
-  color: var(--ledger-body);
+  background-color: var(--fui-neutral-bg-3);
+  font-family: var(--fui-font-base);
+  color: var(--fui-text-1);
+  -webkit-font-smoothing: antialiased;
 }
 
+/* ── Dark Theme Overrides ── */
+:global(.dark) .customer-ledgers-page,
+:global([data-theme="dark"]) .customer-ledgers-page {
+  --fui-brand: #115EA3;
+  --fui-brand-hover: #0F6CBD;
+  --fui-brand-pressed: #0C3B5E;
+  --fui-brand-subtle: #0E2942;
+  --fui-brand-subtle-hover: #12385C;
+  --fui-brand-border: #1E4976;
+  --fui-brand-foreground: #479EF5;
+  --fui-on-brand: #FFFFFF;
+
+  --fui-neutral-bg-1: #242424;
+  --fui-neutral-bg-2: #1F1F1F;
+  --fui-neutral-bg-3: #141414;
+  --fui-neutral-bg-4: #0C0C0C;
+  --fui-neutral-bg-5: #2E2E2E;
+  --fui-neutral-hover: rgba(255, 255, 255, 0.06);
+  --fui-neutral-pressed: rgba(255, 255, 255, 0.09);
+  --fui-neutral-selected: #0E2942;
+
+  --fui-text-1: #FFFFFF;
+  --fui-text-2: #D6D6D6;
+  --fui-text-3: #ADADAD;
+  --fui-text-disabled: #5C5C5C;
+
+  --fui-stroke-1: #525252;
+  --fui-stroke-2: #3D3D3D;
+  --fui-stroke-subtle: #292929;
+  --fui-stroke-focus-1: #FFFFFF;
+  --fui-stroke-focus-2: #000000;
+
+  --fui-status-success-bg: #0B2912;
+  --fui-status-success-fg: #54B054;
+  --fui-status-success-stroke: #1B5E28;
+
+  --fui-status-warning-bg: #2B2004;
+  --fui-status-warning-fg: #FCE183;
+  --fui-status-warning-stroke: #6B531D;
+
+  --fui-status-danger-bg: #381316;
+  --fui-status-danger-fg: #F8727E;
+  --fui-status-danger-stroke: #782229;
+
+  --fui-status-info-bg: #0A243D;
+  --fui-status-info-fg: #6EB3F7;
+  --fui-status-info-stroke: #164877;
+
+  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.32);
+  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, 0.28), 0 4px 8px rgba(0, 0, 0, 0.32);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.28), 0 16px 32px rgba(0, 0, 0, 0.36);
+}
+
+.tnum {
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ═══════════════════════════════════════════════════
+   1. PAGE COMMAND TOP BAR
+═══════════════════════════════════════════════════ */
 .page-bar {
-  min-height: 58px;
+  min-height: 54px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  padding: 8px 22px;
-  border-bottom: 1px solid var(--color-border-subtle, #eae5d9);
-  background: #fff;
+  gap: 16px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  background-color: var(--fui-neutral-bg-1);
   flex: 0 0 auto;
 }
-.page-heading { min-width: 0; display: flex; align-items: center; gap: 11px; }
+
+.page-heading {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .back-button {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
   padding: 0;
-  border: 1px solid var(--ledger-border);
-  border-radius: var(--radius-md, 9px);
-  background: #fff;
-  color: var(--ledger-muted);
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
   cursor: pointer;
-  transition: all .15s ease;
-}
-.back-button:hover { border-color: var(--ledger-primary); background: var(--ledger-primary-soft); color: var(--ledger-primary); transform: translateX(-1px); }
-.back-button i { font-size: 17px; }
-.heading-copy { min-width: 0; }
-.breadcrumb { display: flex; align-items: center; gap: 5px; color: var(--ledger-subtle); font-size: 12px; line-height: 1.25; }
-.breadcrumb button { padding: 0; border: 0; background: transparent; color: var(--ledger-muted); font: inherit; cursor: pointer; }
-.breadcrumb button:hover { color: var(--ledger-primary); }
-.breadcrumb i { font-size: 9px; }
-.breadcrumb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.heading-copy h1 { margin: 2px 0 0; color: var(--ledger-heading); font: 700 17px/1.25 inherit; }
-.page-bar :deep(.primary-action.p-button) {
-  height: 34px;
-  flex: 0 0 auto;
-  padding: 0 14px;
-  border-color: var(--ledger-primary);
-  border-radius: var(--radius-md, 8px);
-  background: var(--ledger-primary);
-  font-size: 13px;
-  font-weight: 500;
-  box-shadow: 0 4px 10px rgba(255, 79, 0, .2);
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
+.back-button:hover {
+  border-color: var(--fui-text-3);
+  background-color: var(--fui-neutral-hover);
+  color: var(--fui-text-1);
+}
+
+.back-button i {
+  font-size: 16px;
+}
+
+.heading-copy {
+  min-width: 0;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--fui-text-3);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.breadcrumb button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fui-text-2);
+  font: inherit;
+  cursor: pointer;
+  transition: color 0.12s ease;
+}
+
+.breadcrumb button:hover {
+  color: var(--fui-brand-foreground);
+}
+
+.breadcrumb i {
+  font-size: 9px;
+  color: var(--fui-stroke-1);
+}
+
+.breadcrumb span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--fui-text-1);
+}
+
+.heading-copy h1 {
+  margin: 1px 0 0;
+  color: var(--fui-text-1);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.2px;
+}
+
+/* ═══════════════════════════════════════════════════
+   2. MAIN CONTENT & OVERVIEW CARD
+═══════════════════════════════════════════════════ */
 .page-content {
   min-height: 0;
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: 12px;
-  padding: 14px 20px 18px;
+  padding: 14px 20px 16px;
   overflow: hidden;
 }
 
 .customer-overview {
-  position: relative;
   flex: 0 0 auto;
   overflow: hidden;
-  border: 1px solid var(--ledger-border);
-  border-radius: var(--radius-lg, 14px);
-  background: #fff;
-  box-shadow: var(--shadow-card);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background-color: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-card);
 }
-.customer-overview::before {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  inset: 0 0 auto;
-  height: 3px;
-  background: linear-gradient(90deg, var(--ledger-primary) 0%, #ff8533 46%, transparent 82%);
-}
+
 .overview-main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) 280px;
   align-items: stretch;
-  min-height: 104px;
+  min-height: 96px;
 }
-.customer-identity { min-width: 0; display: flex; align-items: center; gap: 15px; padding: 17px 20px 14px; }
+
+.customer-identity {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+}
+
 .customer-avatar {
-  width: 52px;
-  height: 52px;
+  width: 46px;
+  height: 46px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
   border: 1px solid;
-  border-radius: var(--radius-lg, 14px);
+  border-radius: var(--fui-radius-md);
 }
-.customer-avatar i { font-size: 25px; }
-.customer-avatar.type-company { border-color: var(--status-info-border, #bfdbfe); background: var(--status-info-bg, #eff6ff); color: var(--status-info-solid, #2563eb); }
-.customer-avatar.type-individual { border-color: var(--status-success-border, #bbf7d0); background: var(--status-success-bg, #f0fdf4); color: var(--ledger-success); }
-.customer-avatar.type-retail { border-color: var(--status-warning-border, #f9e2af); background: var(--status-warning-bg, #fef8eb); color: var(--status-warning-text, #b06000); }
-.identity-content { min-width: 0; flex: 1; }
-.identity-eyebrow { color: var(--text-tertiary, #868C98); font-size: 11px; font-weight: 500; letter-spacing: 0; }
-.identity-title { min-width: 0; display: flex; align-items: center; gap: 8px; margin-top: 3px; }
+
+.customer-avatar i {
+  font-size: 22px;
+}
+
+.customer-avatar.type-company {
+  border-color: var(--fui-status-info-stroke);
+  background-color: var(--fui-status-info-bg);
+  color: var(--fui-status-info-fg);
+}
+
+.customer-avatar.type-individual {
+  border-color: var(--fui-status-success-stroke);
+  background-color: var(--fui-status-success-bg);
+  color: var(--fui-status-success-fg);
+}
+
+.customer-avatar.type-retail {
+  border-color: var(--fui-status-warning-stroke);
+  background-color: var(--fui-status-warning-bg);
+  color: var(--fui-status-warning-fg);
+}
+
+.identity-content {
+  min-width: 0;
+  flex: 1;
+}
+
+.identity-eyebrow {
+  color: var(--fui-text-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.identity-title {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
 .identity-title h2 {
   min-width: 0;
   overflow: hidden;
   margin: 0;
-  color: var(--text-primary, #272835);
+  color: var(--fui-text-1);
   font-size: 16px;
-  line-height: 24px;
+  line-height: 22px;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.customer-type { flex: 0 0 auto; padding: 3px 8px; border: 1px solid transparent; border-radius: var(--radius-sm, 5px); font-size: 11px; font-weight: 500; line-height: 1; }
-.customer-type.type-company { border-color: var(--status-info-border, #bfdbfe); background: var(--status-info-bg, #eff6ff); color: var(--status-info-text, #1e40af); }
-.customer-type.type-individual { border-color: var(--status-success-border, #bbf7d0); background: var(--status-success-bg, #f0fdf4); color: var(--ledger-success); }
-.customer-type.type-retail { border-color: var(--status-warning-border, #f9e2af); background: var(--status-warning-bg, #fef8eb); color: var(--status-warning-text, #b06000); }
-.customer-status { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; color: var(--ledger-success); font-size: 11px; font-weight: 500; }
-.customer-status i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px rgba(22, 163, 74, .12); }
-.customer-status.inactive { color: var(--ledger-subtle); }
-.customer-status.inactive i { box-shadow: 0 0 0 3px rgba(184, 180, 168, .18); }
-.customer-details { min-width: 0; display: flex; align-items: center; gap: 14px; margin-top: 9px; color: var(--ledger-muted); }
+
+.type-pill {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: var(--fui-radius-full);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.type-pill.type-company {
+  color: var(--fui-status-info-fg);
+  background-color: var(--fui-status-info-bg);
+  border: 1px solid var(--fui-status-info-stroke);
+}
+
+.type-pill.type-individual {
+  color: var(--fui-status-success-fg);
+  background-color: var(--fui-status-success-bg);
+  border: 1px solid var(--fui-status-success-stroke);
+}
+
+.type-pill.type-retail {
+  color: var(--fui-status-warning-fg);
+  background-color: var(--fui-status-warning-bg);
+  border: 1px solid var(--fui-status-warning-stroke);
+}
+
+.customer-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  color: var(--fui-status-success-fg);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.customer-status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.customer-status.inactive {
+  color: var(--fui-text-disabled);
+}
+
+.customer-details {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  color: var(--fui-text-2);
+}
+
 .detail-item {
   min-width: 0;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  color: var(--ledger-muted);
-  font-size: 13px;
-  line-height: 1.4;
+  gap: 4px;
+  color: var(--fui-text-2);
+  font-size: 12px;
+  line-height: 1.35;
   white-space: nowrap;
 }
-.detail-item > i:first-child { color: var(--ledger-subtle); font-size: 14px; }
-.detail-item.muted { color: var(--ledger-subtle); }
-.detail-button { padding: 0; border: 0; background: transparent; font-family: inherit; cursor: pointer; }
-.detail-button:hover { color: var(--ledger-primary); }
-.copy-icon { color: var(--ledger-subtle); font-size: 12px !important; opacity: 0; transition: opacity .15s ease; }
-.detail-button:hover .copy-icon, .address-meta button:hover .copy-icon { opacity: 1; }
-.customer-remark { max-width: min(340px, 35vw); overflow: hidden; text-overflow: ellipsis; }
 
+.detail-item > i:first-child {
+  color: var(--fui-text-3);
+  font-size: 13px;
+}
+
+.detail-item.muted {
+  color: var(--fui-text-disabled);
+}
+
+.detail-button {
+  padding: 1px 4px;
+  border: 0;
+  border-radius: var(--fui-radius-sm);
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.detail-button:hover {
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand-foreground);
+}
+
+.copy-icon {
+  color: var(--fui-text-3);
+  font-size: 12px !important;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.detail-button:hover .copy-icon,
+.address-phone-btn:hover .copy-icon {
+  opacity: 1;
+}
+
+.customer-remark {
+  max-width: min(320px, 35vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Balance Summary Box ── */
 .balance-summary {
   display: flex;
   flex-direction: column;
   justify-content: center;
   min-width: 0;
-  margin: 13px 14px 13px 0;
-  padding: 12px 16px;
-  border: 1px solid;
-  border-radius: var(--radius-lg, 11px);
+  margin: 10px 12px 10px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background-color: var(--fui-neutral-bg-2);
 }
-.balance-summary.debt { border-color: var(--status-danger-border, #fecaca); background: linear-gradient(135deg, #fff 0%, var(--status-danger-bg, #fef2f2) 100%); color: var(--ledger-debt); }
-.balance-summary.credit { border-color: var(--color-mute, #d8d3c5); background: linear-gradient(135deg, #fff 0%, var(--color-primary-soft, #fff3ec) 100%); color: var(--ledger-credit); }
-.balance-summary.clear { border-color: var(--status-success-border, #bbf7d0); background: linear-gradient(135deg, #fff 0%, var(--status-success-bg, #f0fdf4) 100%); color: var(--ledger-success); }
-.balance-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--ledger-muted); font-size: 12px; font-weight: 500; }
-.balance-heading i { color: currentColor; font-size: 16px; }
-.balance-summary > strong { margin-top: 4px; color: currentColor; font: 600 20px/1.2 var(--font-number); font-variant-numeric: tabular-nums; letter-spacing: 0; }
-.balance-summary p { margin: 4px 0 0; color: var(--ledger-subtle); font-size: 12px; }
 
-.metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--color-border-subtle, #eae5d9); background: var(--color-canvas-soft, #f4efe9); }
-.metric-item { min-width: 0; display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-right: 1px solid var(--color-border-subtle, #eae5d9); }
-.metric-item:last-child { border-right: 0; }
-.metric-icon { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; border-radius: var(--radius-md, 9px); }
-.metric-icon i { font-size: 16px; }
-.metric-icon.primary { background: var(--ledger-primary-soft); color: var(--ledger-primary); }
-.metric-icon.success { background: var(--status-success-bg, #f0fdf4); color: var(--ledger-success); }
-.metric-icon.info { background: var(--color-primary-soft, #fff3ec); color: var(--ledger-primary); }
-.metric-icon.warning { background: var(--status-warning-bg, #fef8eb); color: var(--status-warning-text, #b06000); }
-.metric-item > div { min-width: 0; display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 7px; }
-.metric-item span:not(.metric-icon) { grid-column: 1 / -1; color: var(--ledger-muted); font-size: 12px; font-weight: 500; }
-.metric-item strong { overflow: hidden; color: var(--ledger-heading); font: 600 18px/1.25 var(--font-number); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-.metric-item strong.metric-date { font-size: 15px; }
-.metric-item small { overflow: hidden; color: var(--ledger-subtle); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.balance-summary.debt {
+  border-color: var(--fui-status-danger-stroke);
+  background-color: var(--fui-status-danger-bg);
+  color: var(--fui-status-danger-fg);
+}
 
+.balance-summary.credit {
+  border-color: var(--fui-brand-border);
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand-foreground);
+}
+
+.balance-summary.clear {
+  border-color: var(--fui-status-success-stroke);
+  background-color: var(--fui-status-success-bg);
+  color: var(--fui-status-success-fg);
+}
+
+.balance-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--fui-text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.balance-summary.debt .balance-heading,
+.balance-summary.credit .balance-heading,
+.balance-summary.clear .balance-heading {
+  color: currentColor;
+}
+
+.balance-heading i {
+  color: currentColor;
+  font-size: 15px;
+}
+
+.balance-summary > strong {
+  margin-top: 3px;
+  color: currentColor;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.balance-summary p {
+  margin: 3px 0 0;
+  color: var(--fui-text-3);
+  font-size: 11px;
+}
+
+/* ── KPI Metric Grid ── */
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--fui-stroke-subtle);
+  background-color: var(--fui-neutral-bg-2);
+}
+
+.metric-item {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-right: 1px solid var(--fui-stroke-subtle);
+}
+
+.metric-item:last-child {
+  border-right: 0;
+}
+
+.metric-icon {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border-radius: var(--fui-radius-md);
+}
+
+.metric-icon i {
+  font-size: 16px;
+}
+
+.metric-icon.primary {
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand-foreground);
+}
+
+.metric-icon.success {
+  background-color: var(--fui-status-success-bg);
+  color: var(--fui-status-success-fg);
+}
+
+.metric-icon.info {
+  background-color: var(--fui-status-info-bg);
+  color: var(--fui-status-info-fg);
+}
+
+.metric-icon.warning {
+  background-color: var(--fui-status-warning-bg);
+  color: var(--fui-status-warning-fg);
+}
+
+.metric-text-wrap {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.metric-label {
+  color: var(--fui-text-3);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.metric-val {
+  overflow: hidden;
+  color: var(--fui-text-1);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metric-val.metric-date {
+  font-size: 13px;
+}
+
+.metric-sub {
+  overflow: hidden;
+  color: var(--fui-text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ═══════════════════════════════════════════════════
+   3. LEDGER PANEL & DATA TABLE
+═══════════════════════════════════════════════════ */
 .ledger-panel {
   min-height: 0;
   display: flex;
   flex: 1;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--ledger-border);
-  border-radius: var(--radius-lg, 14px);
-  background: #fff;
-  box-shadow: var(--shadow-card);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background-color: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-card);
 }
+
 .panel-toolbar {
-  min-height: 65px;
+  min-height: 56px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  padding: 10px 14px 10px 18px;
+  gap: 16px;
+  padding: 8px 16px;
   flex: 0 0 auto;
 }
-.panel-title { min-width: 230px; display: flex; align-items: center; gap: 9px; }
-.panel-title > div { min-width: 0; }
-.panel-title h2 { margin: 0; color: var(--ledger-heading); font: 600 14px/1.35 inherit; }
-.panel-title p { margin: 2px 0 0; color: var(--ledger-subtle); font-size: 12px; white-space: nowrap; }
-.panel-title > span { flex: 0 0 auto; padding: 2px 8px; border: 1px solid var(--color-border-subtle, #eae5d9); border-radius: var(--radius-pill, 9999px); background: var(--ledger-primary-soft); color: var(--ledger-primary); font-size: 11px; font-weight: 500; }
-.panel-tools { min-width: 0; display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 10px; }
-.panel-tools :deep(.pm-search-box) { max-width: 320px; flex: 1 1 230px; }
-.panel-tools :deep(.pm-search-box .p-inputtext) { height: 34px; background: #fff; font-size: 12px; }
-.status-segment { display: inline-flex; gap: 2px; flex: 0 0 auto; padding: 3px; border: 1px solid var(--ledger-border); border-radius: var(--radius-md, 9px); background: var(--color-canvas-soft, #f4efe9); }
+
+.panel-title {
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.panel-title-text h2 {
+  margin: 0;
+  color: var(--fui-text-1);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.panel-title-text p {
+  margin: 1px 0 0;
+  color: var(--fui-text-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.panel-tools {
+  min-width: 0;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.panel-tools :deep(.pm-search-box) {
+  max-width: 300px;
+  flex: 1 1 200px;
+}
+
+.panel-tools :deep(.pm-search-box .p-inputtext) {
+  height: 32px;
+  background-color: var(--fui-neutral-bg-1) !important;
+  font-size: 13px;
+}
+
+/* ── Status Segment Filter ── */
+.status-segment {
+  display: inline-flex;
+  gap: 2px;
+  flex: 0 0 auto;
+  padding: 2px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-4);
+}
+
 .status-segment button {
   height: 26px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   padding: 0 9px;
   border: 0;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--fui-radius-sm);
   background: transparent;
-  color: var(--ledger-muted);
-  font: 650 11.5px/1 inherit;
-  cursor: pointer;
-  transition: all .15s ease;
-}
-.status-segment button span { min-width: 18px; padding: 2px 5px; border-radius: var(--radius-pill, 9999px); background: #fff; color: var(--ledger-muted); font-size: 9.5px; }
-.status-segment button:hover { color: var(--ledger-heading); }
-.status-segment button.active { background: var(--ledger-primary); color: #fff; box-shadow: 0 1px 4px rgba(255, 79, 0, .2); }
-.status-segment button.active span { background: rgba(255, 255, 255, .25); color: #fff; }
-
-.table-shell { min-height: 0; display: flex; flex: 1; overflow: hidden; border-top: 1px solid var(--color-border-subtle, #eae5d9); }
-.ledger-table { min-height: 0; flex: 1; }
-.ledger-table :deep(.p-datatable-table-container) { border-radius: 0 0 14px 14px; }
-.ledger-table :deep(table) { table-layout: fixed; }
-.ledger-table :deep(.p-datatable-thead > tr > th) {
-  height: 42px;
-  padding: 8px 15px;
-  border-width: 0 0 1px;
-  border-color: var(--color-border-subtle, #eae5d9);
-  background: var(--color-canvas-soft, #f4efe9);
-  color: var(--ledger-muted);
+  color: var(--fui-text-2);
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: .04em;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+  user-select: none;
 }
-.ledger-table :deep(.p-datatable-tbody > tr) { cursor: pointer; transition: background-color .15s ease, box-shadow .15s ease; }
-.ledger-table :deep(.p-datatable-tbody > tr > td) { height: 64px; padding: 9px 15px; border-width: 0 0 1px; border-color: var(--color-border-subtle, #eae5d9); color: var(--ledger-body); font-size: 13px; }
-.ledger-table :deep(.p-datatable-tbody > tr:hover > td) { background: #faf7f2; }
-.ledger-table :deep(.p-datatable-tbody > tr.row-has-debt > td:first-child) { box-shadow: inset 3px 0 0 var(--ledger-debt); }
-.ledger-table :deep(.p-datatable-tbody > tr.row-has-credit > td:first-child) { box-shadow: inset 3px 0 0 var(--ledger-credit); }
-.ledger-table :deep(.p-datatable-tbody > tr.row-neutral > td:first-child) { box-shadow: inset 3px 0 0 var(--color-mute, #d8d3c5); }
-.ledger-table :deep(.p-datatable-tbody > tr.row-archived > td) { background: var(--color-canvas-soft, #f4efe9); }
+
+.status-segment button .segment-badge {
+  min-width: 16px;
+  padding: 1px 4px;
+  border-radius: var(--fui-radius-full);
+  background-color: var(--fui-neutral-bg-1);
+  color: var(--fui-text-3);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.status-segment button:hover {
+  color: var(--fui-text-1);
+  background-color: var(--fui-neutral-hover);
+}
+
+.status-segment button.active {
+  background-color: var(--fui-neutral-bg-1);
+  color: var(--fui-brand);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.status-segment button.active .segment-badge {
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+}
+
+.status-segment button:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: 1px;
+}
+
+/* ── Table Shell ── */
+.table-shell {
+  min-height: 0;
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  border-top: 1px solid var(--fui-stroke-2);
+}
+
+.ledger-table {
+  min-height: 0;
+  flex: 1;
+}
+
+.ledger-table :deep(table) {
+  table-layout: fixed;
+}
+
+.ledger-table :deep(.p-datatable-thead > tr > th) {
+  height: 34px;
+  padding: 6px 14px;
+  border-width: 0 0 1px;
+  border-color: var(--fui-stroke-2);
+  background-color: var(--fui-neutral-bg-4);
+  color: var(--fui-text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ledger-table :deep(.p-datatable-tbody > tr) {
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.ledger-table :deep(.p-datatable-tbody > tr > td) {
+  height: 58px;
+  padding: 8px 14px;
+  border-width: 0 0 1px;
+  border-color: var(--fui-stroke-subtle);
+  color: var(--fui-text-1);
+  font-size: 13px;
+}
+
+.ledger-table :deep(.p-datatable-tbody > tr:hover > td) {
+  background-color: var(--fui-neutral-hover);
+}
+
+.ledger-table :deep(.p-datatable-tbody > tr.row-has-debt > td:first-child) {
+  box-shadow: inset 3px 0 0 var(--fui-status-danger-fg);
+}
+
+.ledger-table :deep(.p-datatable-tbody > tr.row-has-credit > td:first-child) {
+  box-shadow: inset 3px 0 0 var(--fui-brand);
+}
+
+.ledger-table :deep(.p-datatable-tbody > tr.row-archived > td) {
+  background-color: var(--fui-neutral-bg-2);
+}
+
 .ledger-table :deep(.p-datatable-tbody > tr.row-archived .address-cell),
 .ledger-table :deep(.p-datatable-tbody > tr.row-archived .transaction-cell),
-.ledger-table :deep(.p-datatable-tbody > tr.row-archived .activity-cell) { opacity: .62; }
+.ledger-table :deep(.p-datatable-tbody > tr.row-archived .activity-cell) {
+  opacity: 0.65;
+}
+
 .ledger-table :deep(.amount-column),
-.ledger-table :deep(.amount-column .p-datatable-column-header-content) { justify-content: flex-end; text-align: right; }
+.ledger-table :deep(.amount-column .p-datatable-column-header-content) {
+  justify-content: flex-end;
+  text-align: right;
+}
 
-.address-cell { min-width: 0; display: flex; align-items: center; gap: 11px; }
-.address-pin { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-md, 9px); background: var(--color-canvas-soft, #f4efe9); color: var(--ledger-primary); }
-.address-pin i { font-size: 15px; }
-.address-content { min-width: 0; flex: 1; }
-.address-content > strong { display: block; overflow: hidden; color: var(--ledger-heading); font: 650 13.5px/1.4 inherit; text-overflow: ellipsis; white-space: nowrap; }
-.address-meta { min-width: 0; display: flex; align-items: center; gap: 14px; margin-top: 5px; overflow: hidden; }
+/* ── Table Cells ── */
+.address-cell {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.address-pin {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border: 1px solid var(--fui-brand-border);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand-foreground);
+}
+
+.address-pin i {
+  font-size: 15px;
+}
+
+.address-content {
+  min-width: 0;
+  flex: 1;
+}
+
+.address-content > strong {
+  display: block;
+  overflow: hidden;
+  color: var(--fui-text-1);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.address-meta {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+  overflow: hidden;
+}
+
 .address-meta > span,
-.address-meta > button { min-width: 0; display: inline-flex; align-items: center; gap: 5px; overflow: hidden; padding: 0; border: 0; background: transparent; color: var(--ledger-muted); font: 500 12px/1.35 inherit; text-overflow: ellipsis; white-space: nowrap; }
-.address-meta > button { cursor: pointer; }
-.address-meta > button:hover { color: var(--ledger-primary); }
-.address-meta > span i, .address-meta > button i:first-child { color: var(--ledger-subtle); font-size: 13px; }
-.address-meta .muted { color: var(--ledger-subtle); }
-.ledger-status { width: fit-content; display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: var(--radius-pill, 9999px); background: var(--status-success-bg, #f0fdf4); color: var(--ledger-success); font-size: 12px; font-weight: 600; white-space: nowrap; }
-.ledger-status i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-.ledger-status.archived { background: var(--color-canvas-soft, #f4efe9); color: var(--ledger-subtle); }
-.transaction-cell { display: flex; align-items: baseline; gap: 3px; color: var(--ledger-subtle); }
-.transaction-cell strong { color: var(--ledger-body); font: 600 14px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
-.transaction-cell span { font-size: 12px; }
-.activity-cell { display: flex; align-items: center; gap: 5px; color: var(--ledger-muted); font-size: 12px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.activity-cell i { color: var(--ledger-subtle); font-size: 13px; }
-.amount-cell { display: inline-flex; flex-direction: column; align-items: flex-end; color: var(--ledger-body); white-space: nowrap; }
-.amount-cell strong { font: 750 14.5px/1.2 var(--font-mono); font-variant-numeric: tabular-nums; }
-.amount-cell small { margin-top: 2px; color: var(--ledger-subtle); font-size: 12px; font-weight: 600; }
-.amount-cell.debt { color: var(--ledger-debt); }
-.amount-cell.credit { color: var(--ledger-credit); }
-.amount-cell.zero { color: var(--ledger-muted); }
-.row-actions { display: flex; justify-content: flex-end; gap: 1px; opacity: .35; transition: opacity .15s ease; }
-.ledger-table :deep(.p-datatable-tbody > tr:hover .row-actions) { opacity: 1; }
-.row-actions :deep(.p-button) { width: 28px; height: 28px; color: var(--ledger-muted); }
-.row-actions :deep(.p-button:hover) { background: var(--ledger-primary-soft); color: var(--ledger-primary); }
+.address-phone-btn {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fui-text-2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-.empty-state { min-height: 215px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; color: var(--ledger-subtle); text-align: center; }
-.empty-state.compact { min-height: 150px; }
-.empty-icon { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 2px; border-radius: var(--radius-lg, 13px); background: var(--color-canvas-soft, #f4efe9); color: var(--ledger-subtle); }
-.empty-icon i { font-size: 21px; }
-.empty-state > strong { color: var(--ledger-body); font-size: 13px; }
-.empty-state > p { margin: 0 0 3px; font-size: 12px; }
-.empty-state > .spin { font-size: 22px; }
-.empty-state :deep(.p-button) { height: 30px; font-size: 12px; }
+.address-phone-btn {
+  cursor: pointer;
+  transition: color 0.12s ease;
+}
 
-.route-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--ledger-subtle); text-align: center; }
-.route-state-icon { width: 52px; height: 52px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 3px; border: 1px solid var(--ledger-border); border-radius: var(--radius-lg, 15px); background: #fff; box-shadow: var(--shadow-card); }
-.route-state-icon i { font-size: 23px; }
-.route-state strong { color: var(--ledger-body); font-size: 13px; }
-.route-state p { margin: 0 0 5px; font-size: 12px; }
-.route-state :deep(.p-button) { height: 32px; font-size: 12px; }
-.spin { animation: spin .85s linear infinite; }
+.address-phone-btn:hover {
+  color: var(--fui-brand-foreground);
+}
 
-@keyframes spin { to { transform: rotate(360deg); } }
+.address-meta > span i,
+.address-phone-btn i:first-child {
+  color: var(--fui-text-3);
+  font-size: 12px;
+}
 
+.address-meta .muted {
+  color: var(--fui-text-disabled);
+}
+
+/* ── Status Pills ── */
+.fui-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-full);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.fui-status-pill i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.fui-status-pill--success {
+  background-color: var(--fui-status-success-bg);
+  color: var(--fui-status-success-fg);
+  border: 1px solid var(--fui-status-success-stroke);
+}
+
+.fui-status-pill--neutral {
+  background-color: var(--fui-neutral-bg-4);
+  color: var(--fui-text-3);
+  border: 1px solid var(--fui-stroke-2);
+}
+
+.transaction-cell {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  color: var(--fui-text-3);
+}
+
+.transaction-cell strong {
+  color: var(--fui-text-1);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.transaction-cell span {
+  font-size: 12px;
+}
+
+.activity-cell {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--fui-text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.activity-cell i {
+  color: var(--fui-text-3);
+  font-size: 13px;
+}
+
+.amount-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  white-space: nowrap;
+}
+
+.amount-cell strong {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.amount-cell small {
+  margin-top: 2px;
+  color: var(--fui-text-3);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.amount-cell.debt {
+  color: var(--fui-status-danger-fg);
+}
+
+.amount-cell.credit {
+  color: var(--fui-brand);
+}
+
+.amount-cell.zero {
+  color: var(--fui-text-3);
+}
+
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+:deep(.row-action-btn.p-button) {
+  width: 28px !important;
+  height: 28px !important;
+  color: var(--fui-text-3) !important;
+  border-radius: var(--fui-radius-md) !important;
+}
+
+:deep(.row-action-btn.p-button:hover) {
+  color: var(--fui-brand) !important;
+  background-color: var(--fui-brand-subtle) !important;
+}
+
+/* ── Buttons (Fluent 2) ── */
+:deep(.fui-btn-primary.p-button) {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-brand) !important;
+  border: 1px solid var(--fui-brand) !important;
+  color: var(--fui-on-brand) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: none !important;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+:deep(.fui-btn-primary.p-button:hover:not(:disabled)) {
+  background: var(--fui-brand-hover) !important;
+  border-color: var(--fui-brand-hover) !important;
+}
+
+:deep(.fui-btn-secondary.p-button) {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1) !important;
+  border: 1px solid var(--fui-stroke-1) !important;
+  color: var(--fui-text-1) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: none !important;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+:deep(.fui-btn-secondary.p-button:hover:not(:disabled)) {
+  background: var(--fui-neutral-hover) !important;
+  border-color: var(--fui-text-3) !important;
+}
+
+:deep(.p-button:focus-visible) {
+  outline: 2px solid var(--fui-stroke-focus-1) !important;
+  outline-offset: 1px !important;
+  box-shadow: 0 0 0 3px var(--fui-stroke-focus-2) !important;
+}
+
+/* ── Empty & Route States ── */
+.empty-state {
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--fui-text-3);
+  text-align: center;
+}
+
+.empty-state.compact {
+  min-height: 140px;
+}
+
+.empty-icon {
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-4);
+  color: var(--fui-text-3);
+}
+
+.empty-icon i {
+  font-size: 20px;
+}
+
+.empty-state > strong {
+  color: var(--fui-text-1);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.empty-state > p {
+  margin: 0 0 4px;
+  font-size: 12px;
+}
+
+.route-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--fui-text-3);
+  text-align: center;
+}
+
+.route-state-icon {
+  width: 48px;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background-color: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-card);
+}
+
+.route-state-icon i {
+  font-size: 22px;
+}
+
+.route-state strong {
+  color: var(--fui-text-1);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.route-state p {
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+
+.spin {
+  animation: spin 0.85s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ═══════════════════════════════════════════════════
+   4. RESPONSIVE BREAKPOINTS & REDUCED MOTION
+═══════════════════════════════════════════════════ */
 @media (max-width: 1120px) {
   .page-content { overflow-y: auto; }
-  .overview-main { grid-template-columns: minmax(0, 1fr) 265px; }
+  .overview-main { grid-template-columns: minmax(0, 1fr) 260px; }
   .customer-details { flex-wrap: wrap; row-gap: 6px; }
   .customer-remark { max-width: 46vw; }
-  .ledger-panel { min-height: 430px; flex: 0 0 auto; }
-  .panel-toolbar { align-items: flex-start; flex-direction: column; gap: 9px; }
+  .ledger-panel { min-height: 420px; flex: 0 0 auto; }
+  .panel-toolbar { align-items: flex-start; flex-direction: column; gap: 8px; }
   .panel-tools { width: 100%; justify-content: space-between; }
   .panel-tools :deep(.pm-search-box) { max-width: none; }
 }
@@ -801,27 +1697,36 @@ onMounted(load)
   .page-bar { padding-inline: 12px; }
   .page-content { padding: 10px 12px 14px; }
   .overview-main { grid-template-columns: minmax(0, 1fr); }
-  .balance-summary { margin: 0 14px 13px; }
+  .balance-summary { margin: 0 12px 12px; }
   .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metric-item:nth-child(2) { border-right: 0; }
-  .metric-item:nth-child(-n + 2) { border-bottom: 1px solid var(--ledger-border); }
+  .metric-item:nth-child(-n + 2) { border-bottom: 1px solid var(--fui-stroke-subtle); }
   .panel-tools { align-items: stretch; flex-direction: column; }
   .status-segment { width: fit-content; }
   .customer-remark { max-width: 70vw; }
 }
 
 @media (max-width: 560px) {
-  .page-bar :deep(.primary-action.p-button .p-button-label) { display: none; }
-  .page-bar :deep(.primary-action.p-button) { width: 34px; padding: 0; }
-  .customer-identity { align-items: flex-start; padding-inline: 14px; }
+  .customer-identity { align-items: flex-start; padding-inline: 12px; }
   .identity-title { flex-wrap: wrap; }
   .identity-title h2 { flex-basis: 100%; }
   .customer-details { align-items: flex-start; flex-direction: column; }
   .customer-remark { max-width: 100%; }
   .metric-grid { grid-template-columns: minmax(0, 1fr); }
-  .metric-item { border-right: 0; border-bottom: 1px solid var(--ledger-border); }
+  .metric-item { border-right: 0; border-bottom: 1px solid var(--fui-stroke-subtle); }
   .metric-item:last-child { border-bottom: 0; }
-  .panel-title p { white-space: normal; }
+  .panel-title-text p { white-space: normal; }
   .status-segment { max-width: 100%; overflow-x: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .back-button,
+  .status-segment button,
+  .address-phone-btn,
+  .spin,
+  :deep(.p-button) {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
 </style>
