@@ -8,9 +8,13 @@ import { provideLedgerWorkspace } from '../composables/useLedgerWorkspace'
 
 const {
   totalReceivable,
+  monthDebt,
+  monthDebtCount,
+  monthPayment,
+  monthPaymentCount,
+  topCustomers,
   debtLedgerCount,
   activeLedgerCount,
-  totalTxCount,
   creditLedgerCount,
 } = provideLedgerWorkspace()
 </script>
@@ -20,9 +24,13 @@ const {
     <section aria-label="台账概览">
       <LedgerKpiRow
         :total-receivable="totalReceivable"
+        :month-debt="monthDebt"
+        :month-debt-count="monthDebtCount"
+        :month-payment="monthPayment"
+        :month-payment-count="monthPaymentCount"
+        :top-customers="topCustomers"
         :debt-ledger-count="debtLedgerCount"
         :active-ledger-count="activeLedgerCount"
-        :total-tx-count="totalTxCount"
         :credit-ledger-count="creditLedgerCount"
       />
     </section>
@@ -240,6 +248,56 @@ const {
 </style>
 
 <style>
+/* ═══════════════════════════════════════════════════════════════
+   Dialog & Mask Transitions — Fluent 2 smooth animations
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Dialog mask fade transition */
+:deep(.p-dialog-mask) {
+  transition: background-color 150ms cubic-bezier(0.33, 0, 0.67, 1);
+  will-change: background-color;
+}
+
+:deep(.p-dialog-mask.p-dialog-mask-leave-active) {
+  transition: background-color 100ms cubic-bezier(0.33, 0, 0.67, 1);
+}
+
+/* Dialog enter/leave transition */
+:deep(.p-dialog) {
+  transition: transform 150ms cubic-bezier(0.33, 0, 0.67, 1),
+              opacity 150ms cubic-bezier(0.33, 0, 0.67, 1);
+  will-change: transform, opacity;
+}
+
+:deep(.p-dialog-mask-enter-from .p-dialog) {
+  transform: scale(0.95);
+  opacity: 0;
+}
+
+:deep(.p-dialog-mask-enter-active .p-dialog) {
+  transition: transform 150ms cubic-bezier(0, 0, 0, 1),
+              opacity 150ms cubic-bezier(0, 0, 0, 1);
+}
+
+:deep(.p-dialog-mask-leave-active .p-dialog) {
+  transform: scale(0.98);
+  opacity: 0;
+  transition: transform 100ms cubic-bezier(0.33, 0, 0.67, 1),
+              opacity 100ms cubic-bezier(0.33, 0, 0.67, 1);
+}
+
+/* Reduce motion support */
+@media (prefers-reduced-motion: reduce) {
+  :deep(.p-dialog-mask),
+  :deep(.p-dialog) {
+    transition-duration: 1ms !important;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   Teleported ledger surfaces
+   ═══════════════════════════════════════════════════════════════ */
+
 /* Teleported ledger surfaces do not inherit from .ledger-workspace. */
 .lf-dialog,
 .ql-dialog,

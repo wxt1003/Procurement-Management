@@ -100,6 +100,25 @@ export interface LinkedDebtOrderRef {
   entryId: number
 }
 
+export interface DebtCustomerRank {
+  customerId: number
+  customer: string
+  phone?: string
+  ledgerCount: number
+  debtAmount: number
+  percent: number
+  isEmpty?: boolean
+}
+
+export interface DebtDashboardStats {
+  totalReceivable: number
+  monthDebt: number
+  monthDebtCount: number
+  monthPayment: number
+  monthPaymentCount: number
+  topCustomers: DebtCustomerRank[]
+}
+
 export interface AccountPaymentReminder {
   action: 'CREATE_PAYMENT' | 'DELETE_PAYMENT'
   accountEntryId?: number

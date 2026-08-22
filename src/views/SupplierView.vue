@@ -8,14 +8,13 @@ import SupplierFormModal from '../components/supplier/SupplierFormModal.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import KpiCard from '../components/common/KpiCard.vue'
 import SearchBox from '../components/common/SearchBox.vue'
-import StatusPill from '../components/common/StatusPill.vue'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { useCrudModal } from '../composables/useCrudModal'
 import { usePagedList } from '../composables/usePagedList'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { downloadExcel as downloadExcelFile, readDelimitedRows } from '../utils/excel'
-import { supplierTypeClass, supplierTypeLabel, SUPPLIER_LABEL_TO_TYPE } from '../domain/labels'
+import { supplierTypeLabel, SUPPLIER_LABEL_TO_TYPE } from '../domain/labels'
 import type { Supplier, SupplierFilters, CreateSupplierDto } from '../types'
 
 const allSuppliers = ref<Supplier[]>([])
@@ -46,7 +45,6 @@ const {
   hasFilters,
   reload: reloadSuppliers,
   applyFilters,
-  resetFilters,
   onPageChange,
   onPageSizeChange,
 } = usePagedList<Supplier, SupplierFilters>({
@@ -64,20 +62,171 @@ const manufacturerCount = computed(() => allSuppliers.value.filter(s => ['manufa
 const agentCount = computed(() => allSuppliers.value.filter(s => ['agent', '代理商'].includes(s.type)).length)
 const completeProfileCount = computed(() => allSuppliers.value.filter(s => s.phone.trim() && s.address.trim()).length)
 
+function isSelected(supplier: Supplier) {
+  return selected.value.some(s => s.id === supplier.id)
+}
+
+function toggleSelect(supplier: Supplier) {
+  const index = selected.value.findIndex(s => s.id === supplier.id)
+  if (index >= 0) {
+    selected.value.splice(index, 1)
+  } else {
+    selected.value.push(supplier)
+  }
+}
+
+const isAllSelected = computed(() => {
+  if (!suppliers.value.length) return false
+  return suppliers.value.every(s => selected.value.some(sel => sel.id === s.id))
+})
+
+function toggleSelectAll() {
+  if (isAllSelected.value) {
+    const pageIds = new Set(suppliers.value.map(s => s.id))
+    selected.value = selected.value.filter(s => !pageIds.has(s.id))
+  } else {
+    const currentSelectedIds = new Set(selected.value.map(s => s.id))
+    for (const s of suppliers.value) {
+      if (!currentSelectedIds.has(s.id)) {
+        selected.value.push(s)
+      }
+    }
+  }
+}
+
+function clearSelection() {
+  selected.value = []
+}
+
+export interface SupplierTypeTheme {
+  accentColor: string
+  pillBg: string
+  pillColor: string
+  pillBorder: string
+  darkAccentColor: string
+  darkPillBg: string
+  darkPillColor: string
+  darkPillBorder: string
+}
+
+const PRESET_THEMES: Record<string, SupplierTypeTheme> = {
+  manufacturer: {
+    accentColor: '#0F6CBD',
+    pillBg: '#EBF3FC',
+    pillColor: '#0F6CBD',
+    pillBorder: '#B4D6FA',
+    darkAccentColor: '#2886DE',
+    darkPillBg: '#162B44',
+    darkPillColor: '#70B8FF',
+    darkPillBorder: '#20456E',
+  },
+  agent: {
+    accentColor: '#D97706',
+    pillBg: '#FFF4CE',
+    pillColor: '#8A6600',
+    pillBorder: '#FCE183',
+    darkAccentColor: '#F59E0B',
+    darkPillBg: '#3D2E0A',
+    darkPillColor: '#FCD34D',
+    darkPillBorder: '#784E07',
+  },
+  distributor: {
+    accentColor: '#107C41',
+    pillBg: '#DFF6DD',
+    pillColor: '#0E700E',
+    pillBorder: '#A8E5A4',
+    darkAccentColor: '#22C55E',
+    darkPillBg: '#12331D',
+    darkPillColor: '#86EFAC',
+    darkPillBorder: '#1B542F',
+  },
+}
+
+const CUSTOM_PALETTES: SupplierTypeTheme[] = [
+  // 0: Violet / Purple (紫罗兰)
+  {
+    accentColor: '#744DA9',
+    pillBg: '#F3EDF9',
+    pillColor: '#5C2E91',
+    pillBorder: '#D6C5EC',
+    darkAccentColor: '#A855F7',
+    darkPillBg: '#2C1844',
+    darkPillColor: '#D8B4FE',
+    darkPillBorder: '#582B8A',
+  },
+  // 1: Teal / Cyan (青蓝)
+  {
+    accentColor: '#038387',
+    pillBg: '#E0F4F5',
+    pillColor: '#005B5E',
+    pillBorder: '#9DE0E2',
+    darkAccentColor: '#14B8A6',
+    darkPillBg: '#0B2F31',
+    darkPillColor: '#5EEAD4',
+    darkPillBorder: '#0E5B5E',
+  },
+  // 2: Magenta / Rose (品红/玫红)
+  {
+    accentColor: '#C239B3',
+    pillBg: '#FDF0FA',
+    pillColor: '#881798',
+    pillBorder: '#F6B8EB',
+    darkAccentColor: '#EC4899',
+    darkPillBg: '#38142A',
+    darkPillColor: '#F472B6',
+    darkPillBorder: '#6E1F52',
+  },
+  // 3: Cobalt / Indigo (靛蓝)
+  {
+    accentColor: '#4F6BED',
+    pillBg: '#EFF2FD',
+    pillColor: '#2B44B8',
+    pillBorder: '#BDCBFA',
+    darkAccentColor: '#6366F1',
+    darkPillBg: '#191D45',
+    darkPillColor: '#A5B4FC',
+    darkPillBorder: '#3730A3',
+  },
+  // 4: Coral / Terracotta (珊瑚橙红)
+  {
+    accentColor: '#D83B01',
+    pillBg: '#FDF2EC',
+    pillColor: '#A82A00',
+    pillBorder: '#F5C2A5',
+    darkAccentColor: '#FB923C',
+    darkPillBg: '#3A190C',
+    darkPillColor: '#FDBA74',
+    darkPillBorder: '#7C2D12',
+  },
+  // 5: Emerald / Forest (墨绿/松绿)
+  {
+    accentColor: '#008272',
+    pillBg: '#E6F5F3',
+    pillColor: '#005A4E',
+    pillBorder: '#9FE0D8',
+    darkAccentColor: '#2DD4BF',
+    darkPillBg: '#0D332D',
+    darkPillColor: '#99F6E4',
+    darkPillBorder: '#134E48',
+  },
+]
+
+function getSupplierTheme(type: string): SupplierTypeTheme {
+  const norm = (type || '').trim().toLowerCase()
+  if (['生产厂家', 'manufacturer'].includes(norm)) return PRESET_THEMES.manufacturer
+  if (['代理商', 'agent'].includes(norm)) return PRESET_THEMES.agent
+  if (['经销商', 'distributor'].includes(norm)) return PRESET_THEMES.distributor
+  if (!norm) return PRESET_THEMES.manufacturer
+
+  let hash = 0
+  for (let i = 0; i < norm.length; i++) {
+    hash = (hash * 31 + norm.charCodeAt(i)) >>> 0
+  }
+  return CUSTOM_PALETTES[hash % CUSTOM_PALETTES.length]
+}
+
 function typeLabel(type: string) {
   return supplierTypeLabel(type)
-}
-
-function typeClass(type: string) {
-  return supplierTypeClass(type)
-}
-
-function typeTone(type: string) {
-  const className = typeClass(type)
-  if (className === 'manufacturer') return 'info'
-  if (className === 'agent') return 'warning'
-  if (className === 'distributor') return 'success'
-  return 'neutral'
 }
 
 async function load(silent = false) {
@@ -227,98 +376,268 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 </script>
 
 <template>
-  <div class="supplier-workspace">
-
-    <section class="supplier-kpi-grid">
-      <KpiCard title="供应商总数" subtitle="(Total Suppliers)" :value="allSuppliers.length.toLocaleString()" description="当前供应商档案总量" icon="ti ti-users-group" tone="primary" />
-      <KpiCard title="生产厂家" subtitle="(Manufacturers)" :value="manufacturerCount" description="直接生产供货渠道" icon="ti ti-building-factory-2" tone="info" />
-      <KpiCard title="代理商" subtitle="(Agents)" :value="agentCount" description="代理与渠道合作方" icon="ti ti-user-star" tone="warning" />
-      <KpiCard title="资料完整" subtitle="(Complete Profiles)" :value="completeProfileCount" description="已填写电话与地址" icon="ti ti-circle-check" tone="success" />
+  <div class="fui-supplier-workspace">
+    <!-- ── 1. Top KPI Summary Cards ── -->
+    <section class="fui-supplier-kpi-grid" aria-label="供应商指标概览">
+      <KpiCard
+        title="供应商总数"
+        subtitle="(Total Suppliers)"
+        :value="allSuppliers.length.toLocaleString()"
+        description="当前供应商档案总量"
+        icon="ti ti-users-group"
+        tone="primary"
+      />
+      <KpiCard
+        title="生产厂家"
+        subtitle="(Manufacturers)"
+        :value="manufacturerCount"
+        description="直接生产供货渠道"
+        icon="ti ti-building-factory-2"
+        tone="info"
+      />
+      <KpiCard
+        title="代理商"
+        subtitle="(Agents)"
+        :value="agentCount"
+        description="代理与渠道合作方"
+        icon="ti ti-user-star"
+        tone="warning"
+      />
+      <KpiCard
+        title="资料完整"
+        subtitle="(Complete Profiles)"
+        :value="completeProfileCount"
+        description="已填写电话与地址"
+        icon="ti ti-circle-check"
+        tone="success"
+      />
     </section>
 
-    <div class="supplier-toolbar-row">
-      <section class="supplier-filter-card">
-        <SearchBox v-model="filters.name" placeholder="按供应商名称或品牌搜索..." @search="applyFilters" />
-        <Select v-model="filters.type" :options="typeOptions" option-label="label" option-value="value"
-                placeholder="全部类型" class="type-filter" @change="applyFilters" />
-        <div class="filter-actions">
-          <Button icon="ti ti-refresh" label="重置筛选" severity="secondary" text :disabled="!hasFilters" @click="resetFilters" />
-          <Button icon="ti ti-search" label="应用筛选" @click="applyFilters" />
-        </div>
+    <!-- ── 2. Unified Toolbar & Actions ── -->
+    <div class="fui-toolbar-row">
+      <section class="fui-filter-card" aria-label="搜索与筛选">
+        <Select
+          v-model="filters.type"
+          :options="typeOptions"
+          option-label="label"
+          option-value="value"
+          placeholder="全部类型"
+          class="fui-type-select"
+          @change="applyFilters"
+        />
+        <SearchBox
+          v-model="filters.name"
+          placeholder="按供应商名称或品牌搜索..."
+          :debounce="300"
+          @search="applyFilters"
+        />
       </section>
 
-      <section class="page-actions-card">
-        <div class="page-actions">
-          <Button icon="ti ti-plus" label="新增供应商" @click="openAdd" />
-          <Button :icon="importing ? 'pi pi-spinner pi-spin' : 'ti ti-file-import'" label="导入 CSV"
-                  severity="secondary" outlined :disabled="importing" @click="importFile" />
-          <Button :icon="exporting ? 'pi pi-spinner pi-spin' : 'ti ti-file-export'"
-                  :label="selected.length ? `导出已选 (${selected.length})` : '导出 Excel'"
-                  severity="secondary" outlined :disabled="exporting || total === 0" @click="exportExcel" />
+      <section class="fui-action-card" aria-label="操作指令栏">
+        <div class="fui-page-actions">
+          <Button
+            icon="ti ti-plus"
+            label="新增供应商"
+            size="small"
+            class="fui-btn-primary"
+            @click="openAdd"
+          />
+          <Button
+            :icon="importing ? 'pi pi-spinner pi-spin' : 'ti ti-file-import'"
+            label="导入 CSV"
+            size="small"
+            severity="secondary"
+            outlined
+            :disabled="importing"
+            @click="importFile"
+          />
+          <Button
+            :icon="exporting ? 'pi pi-spinner pi-spin' : 'ti ti-file-export'"
+            :label="selected.length ? `导出已选 (${selected.length})` : '导出 Excel'"
+            size="small"
+            severity="secondary"
+            outlined
+            :disabled="exporting || total === 0"
+            @click="exportExcel"
+          />
         </div>
       </section>
     </div>
 
-    <section class="supplier-list-card">
-      <header class="supplier-list-header">
-        <div>
-          <h2>供应商档案</h2>
-          <p>双击卡片可快速编辑供应商信息</p>
+    <!-- ── 3. Main Supplier Card Grid ── -->
+    <section class="fui-supplier-list-card" aria-label="供应商档案列表">
+      <header class="fui-supplier-list-header">
+        <div class="fui-header-left">
+          <h2 class="fui-header-title">供应商档案</h2>
+          <p class="fui-header-subtitle">双击卡片可快速编辑信息 · 勾选卡片支持批量导出</p>
         </div>
-        <span>显示 {{ resultFrom }} - {{ resultTo }} / {{ total }} 家</span>
+
+        <div class="fui-header-right">
+          <!-- Select all on current page button -->
+          <Button
+            :icon="isAllSelected ? 'ti ti-checkbox' : 'ti ti-square'"
+            :label="isAllSelected ? '取消本页全选' : '全选本页'"
+            severity="secondary"
+            text
+            size="small"
+            class="fui-btn-select-all"
+            @click="toggleSelectAll"
+          />
+
+          <!-- Selection info badge -->
+          <div v-if="selected.length > 0" class="fui-selection-badge">
+            <span class="fui-selection-count">已选 {{ selected.length }} 家</span>
+            <button type="button" class="fui-selection-clear-btn" @click="clearSelection">清空</button>
+          </div>
+
+          <span class="fui-count-display">
+            显示 <strong>{{ resultFrom }} - {{ resultTo }}</strong> / {{ total }} 家
+          </span>
+        </div>
       </header>
 
-      <div class="supplier-card-scroll">
-        <div v-if="loading" class="supplier-empty">正在加载供应商...</div>
-        <div v-else-if="suppliers.length === 0" class="supplier-empty">
-          <i class="ti ti-building-store-off"></i>
-          <strong>暂无匹配供应商</strong>
-          <span>{{ hasFilters ? '请调整筛选条件后重试' : '新增供应商后可在这里统一管理' }}</span>
-          <Button v-if="!hasFilters" icon="ti ti-plus" label="新增供应商" size="small" @click="openAdd" />
+      <div class="fui-card-scroll">
+        <div v-if="loading" class="fui-empty-state">
+          <i class="pi pi-spinner pi-spin"></i>
+          <span>正在加载供应商数据...</span>
         </div>
-        <div v-else class="supplier-card-grid">
+
+        <div v-else-if="suppliers.length === 0" class="fui-empty-state">
+          <i class="ti ti-building-store-off"></i>
+          <strong>暂无匹配的供应商</strong>
+          <span>{{ hasFilters ? '请调整筛选条件或重置后重试' : '新增供应商后可在这里集中统一管理' }}</span>
+          <Button
+            v-if="!hasFilters"
+            icon="ti ti-plus"
+            label="新增首个供应商"
+            size="small"
+            class="fui-btn-primary mt-2"
+            @click="openAdd"
+          />
+        </div>
+
+        <div v-else class="fui-supplier-card-grid">
           <article
             v-for="supplier in suppliers"
             :key="supplier.id"
-            class="supplier-card"
-            :class="`type-${typeClass(supplier.type)}`"
+            class="fui-supplier-card"
+            :class="{ 'is-selected': isSelected(supplier) }"
+            :style="{
+              '--supplier-accent-color': getSupplierTheme(supplier.type).accentColor,
+              '--supplier-dark-accent-color': getSupplierTheme(supplier.type).darkAccentColor,
+            }"
+            tabindex="0"
+            role="button"
+            :aria-label="`供应商 ${supplier.name}`"
             @dblclick="openEdit(supplier)"
           >
-            <div class="supplier-accent"></div>
-            <div class="supplier-card-top">
-              <div class="supplier-title">
-                <div>
-                  <h3>{{ supplier.name }}</h3>
-                  <span class="supplier-id">#SUP-{{ String(supplier.id).padStart(4, '0') }}</span>
+            <!-- Left Accent Status Stripe -->
+            <div class="fui-card-accent"></div>
+
+            <!-- Card Header Row -->
+            <div class="fui-card-top">
+              <div class="fui-card-title-wrap">
+                <div class="fui-card-title-row">
+                  <h3 class="fui-card-name" :title="supplier.name">{{ supplier.name }}</h3>
                 </div>
-                <StatusPill :label="typeLabel(supplier.type)" :tone="typeTone(supplier.type)" />
+                <div class="fui-card-meta-row">
+                  <span class="fui-supplier-id">#SUP-{{ String(supplier.id).padStart(4, '0') }}</span>
+                  <span
+                    class="fui-type-pill"
+                    :style="{
+                      '--pill-bg': getSupplierTheme(supplier.type).pillBg,
+                      '--pill-color': getSupplierTheme(supplier.type).pillColor,
+                      '--pill-border': getSupplierTheme(supplier.type).pillBorder,
+                      '--dark-pill-bg': getSupplierTheme(supplier.type).darkPillBg,
+                      '--dark-pill-color': getSupplierTheme(supplier.type).darkPillColor,
+                      '--dark-pill-border': getSupplierTheme(supplier.type).darkPillBorder,
+                    }"
+                  >
+                    {{ typeLabel(supplier.type) || '未分类' }}
+                  </span>
+                </div>
               </div>
-              <div class="supplier-actions">
-                <Checkbox v-model="selected" :input-id="`supplier-${supplier.id}`" :value="supplier" />
-                <Button icon="ti ti-pencil" severity="secondary" text rounded v-tooltip.top="'编辑'" @click="openEdit(supplier)" />
-                <Button icon="ti ti-trash" severity="danger" text rounded v-tooltip.top="'删除'" @click="remove(supplier)" />
+
+              <!-- Floating Action Bar -->
+              <div class="fui-card-actions" :class="{ 'has-selection': isSelected(supplier) }">
+                <Checkbox
+                  :model-value="isSelected(supplier)"
+                  :binary="true"
+                  :input-id="`supplier-${supplier.id}`"
+                  @click.stop="toggleSelect(supplier)"
+                />
+                <Button
+                  icon="ti ti-pencil"
+                  severity="secondary"
+                  text
+                  rounded
+                  size="small"
+                  v-tooltip.top="'编辑档案'"
+                  @click.stop="openEdit(supplier)"
+                />
+                <Button
+                  icon="ti ti-trash"
+                  severity="danger"
+                  text
+                  rounded
+                  size="small"
+                  v-tooltip.top="'删除档案'"
+                  @click.stop="remove(supplier)"
+                />
               </div>
             </div>
 
-            <div class="supplier-details">
-              <span :class="{ muted: !supplier.phone }"><i class="ti ti-phone"></i>{{ supplier.phone || '未填写电话' }}</span>
-              <span :class="{ muted: !supplier.address }"><i class="ti ti-map-pin"></i>{{ supplier.address || '未填写地址' }}</span>
-              <span class="supplier-brand-summary" :class="{ muted: !supplier.brands.length }" :title="supplier.brands.join('、')"><i class="ti ti-tags"></i>{{ supplier.brands.length ? supplier.brands.join('、') : '未维护品牌' }}</span>
-              <span class="supplier-remark" :class="{ muted: !supplier.remark }"><i class="ti ti-info-circle"></i>{{ supplier.remark || '暂无备注' }}</span>
+            <!-- Card Details Grid -->
+            <div class="fui-card-details">
+              <span :class="{ 'is-muted': !supplier.phone }" :title="supplier.phone">
+                <i class="ti ti-phone"></i>
+                <span class="fui-detail-text">{{ supplier.phone || '未填写电话' }}</span>
+              </span>
+              <span :class="{ 'is-muted': !supplier.address }" :title="supplier.address">
+                <i class="ti ti-map-pin"></i>
+                <span class="fui-detail-text">{{ supplier.address || '未填写地址' }}</span>
+              </span>
+              <span
+                class="fui-brand-summary"
+                :class="{ 'is-muted': !supplier.brands.length }"
+                :title="supplier.brands.join('、')"
+              >
+                <i class="ti ti-tags"></i>
+                <span class="fui-detail-text">{{ supplier.brands.length ? supplier.brands.join('、') : '未维护品牌' }}</span>
+              </span>
+              <span
+                class="fui-remark-summary"
+                :class="{ 'is-muted': !supplier.remark }"
+                :title="supplier.remark"
+              >
+                <i class="ti ti-info-circle"></i>
+                <span class="fui-detail-text">{{ supplier.remark || '暂无备注' }}</span>
+              </span>
             </div>
-            <div class="supplier-goods-count">
-              <strong>{{ supplier.goodsCount || 0 }}</strong>
-              <span>个商品</span>
+
+            <!-- Goods Count Badge -->
+            <div class="fui-card-goods-count" title="关联商品数量">
+              <strong class="fui-goods-val">{{ supplier.goodsCount || 0 }}</strong>
+              <span class="fui-goods-lbl">个商品</span>
             </div>
           </article>
         </div>
       </div>
 
-      <Pagination :total="total" :page="page" :pageSize="pageSize"
-                  @change="onPageChange" @update:pageSize="onPageSizeChange" />
+      <!-- Pagination Footer -->
+      <footer class="fui-pagination-wrap">
+        <Pagination
+          :total="total"
+          :page="page"
+          :page-size="pageSize"
+          @change="onPageChange"
+          @update:page-size="onPageSizeChange"
+        />
+      </footer>
     </section>
   </div>
 
+  <!-- ── 4. Form Modal ── -->
   <SupplierFormModal
     :visible="modalVisible"
     :editing="editingSupplier"
@@ -330,83 +649,598 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 </template>
 
 <style scoped>
-.supplier-workspace {
+/* ═══════════════════════════════════════════════════════════════
+   Microsoft Fluent 2 — Supplier Workspace View
+   ═══════════════════════════════════════════════════════════════ */
+
+.fui-supplier-workspace {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   padding: 16px;
   overflow: hidden;
-  background: var(--color-canvas, #f8f6f0);
-  color: var(--color-body, #383838);
+  background-color: var(--fui-neutral-bg-3, #F5F5F5);
+  color: var(--fui-text-1, #242424);
+  font-family: var(--fui-font-base, "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif);
 }
-.supplier-toolbar-row { display: flex; align-items: stretch; gap: 12px; padding: 0; flex-shrink: 0; }
-.page-actions { display: flex; align-items: center; gap: 7px; }
-.page-actions :deep(.p-button) { height: 34px; padding: 0 12px; border-radius: var(--radius-md, 6px); font-size: 13px; font-weight: 500; }
 
-.supplier-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; flex-shrink: 0; }
-.supplier-filter-card, .page-actions-card { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-lg, 10px); background: #fff; box-shadow: var(--shadow-card, 0 1px 3px rgba(32, 21, 21, .06)); }
-.supplier-filter-card { flex: 1; min-width: 0; }
-.page-actions-card { flex-shrink: 0; }
-.type-filter { width: 180px; }
-.supplier-filter-card :deep(.p-select) { height: 34px; border-color: var(--color-mute, #d8d3c5); border-radius: var(--radius-md, 6px); font-size: 13px; }
-.filter-actions { margin-left: auto; display: flex; align-items: center; gap: 7px; }
-.filter-actions :deep(.p-button) { height: 34px; padding: 0 11px; font-size: 13px; font-weight: 500; }
-.filter-actions :deep(.p-button.p-button-secondary:not(:disabled)) { border: 1px solid var(--color-mute, #d8d3c5); background: var(--color-canvas-soft, #f4efe9); color: var(--color-body, #383838); }
-.filter-actions :deep(.p-button.p-button-secondary:not(:disabled):hover) { border-color: var(--color-primary, #ff4f00); background: var(--color-primary-soft, #fff3ec); color: var(--color-primary, #ff4f00); }
-.filter-actions :deep(.p-button:disabled) { opacity: .38; color: var(--color-ink-faint, #64748B); border-color: transparent; background: transparent; cursor: not-allowed; }
+/* ── 1. KPI Grid ── */
+.fui-supplier-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  flex-shrink: 0;
+}
 
-.supplier-list-card { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-lg, 10px); background: #fff; box-shadow: var(--shadow-card, 0 1px 3px rgba(32, 21, 21, .06)); }
-.supplier-list-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; border-bottom: 1px solid var(--color-mute, #d8d3c5); flex-shrink: 0; }
-.supplier-list-header h2 { margin: 0; color: var(--color-ink, #201515); font-size: 14px; font-weight: 600; }
-.supplier-list-header p { margin: 2px 0 0; color: var(--color-body-mid, #525252); font-size: 12px; }
-.supplier-list-header > span { color: var(--color-body-mid, #525252); font-size: 12px; font-weight: 600; }
-.supplier-card-scroll { flex: 1; min-height: 0; padding: 14px; overflow: auto; }
-.supplier-card-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.supplier-card { position: relative; min-width: 0; padding: 14px 88px 12px 16px; overflow: hidden; border: 1px solid var(--color-mute, #d8d3c5); border-radius: var(--radius-lg, 10px); background: #fff; transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease; }
-.supplier-card:hover { transform: translateY(-1px); border-color: var(--color-primary, #ff4f00); box-shadow: var(--shadow-card-hover, 0 4px 12px rgba(32, 21, 21, .08)); }
-.supplier-accent { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--color-mute, #d8d3c5); }
-.supplier-card.type-manufacturer .supplier-accent { background: var(--status-info-solid, #2563eb); }
-.supplier-card.type-agent .supplier-accent { background: var(--status-warning-solid, #d97706); }
-.supplier-card.type-distributor .supplier-accent { background: var(--status-success-solid, #16a34a); }
-.supplier-card-top { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
-.supplier-title { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
-.supplier-title > div { flex: 1; min-width: 0; }
-.supplier-title h3 { margin: 0; overflow: hidden; color: var(--text-primary, #272835); font-family: var(--font-ui); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.supplier-id { display: block; margin-top: 3px; color: var(--text-tertiary, #868C98); font-size: 12px; font-family: var(--font-number); font-variant-numeric: tabular-nums; }
-.supplier-actions { position: absolute; right: 7px; top: 7px; display: flex; align-items: center; gap: 1px; opacity: 0; pointer-events: none; transform: translateX(10px); transition: opacity .18s ease, transform .2s ease; }
-.supplier-card:hover .supplier-actions { opacity: 1; pointer-events: auto; transform: translateX(0); }
-.supplier-actions :deep(.p-checkbox) { margin: 0 4px 0 2px; flex-shrink: 0; }
-.supplier-actions :deep(.p-button) { width: 28px; height: 28px; }
-.supplier-details { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 10px; margin: 11px 0 0; }
-.supplier-details span { min-width: 0; display: flex; align-items: center; gap: 5px; overflow: hidden; color: var(--text-secondary, #525866); font-family: var(--font-ui); font-size: 12px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
-.supplier-details i { flex-shrink: 0; color: var(--text-secondary, #525866); font-size: 13px; }
-.supplier-details span:first-child { grid-column: 1 / -1; }
-.supplier-details .supplier-brand-summary { grid-column: 1 / -1; }
-.supplier-details .muted { color: var(--text-tertiary, #868C98); font-weight: 400; }
-.supplier-goods-count { position: absolute; right: 13px; bottom: 12px; width: 58px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; padding-left: 9px; border-left: 1px solid var(--color-mute, #d8d3c5); }
-.supplier-goods-count strong { color: var(--color-primary, #ff4f00); font-family: var(--font-number); font-size: 20px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
-.supplier-goods-count span { color: var(--text-secondary, #525866); font-size: 12px; font-weight: 500; white-space: nowrap; }
-.supplier-empty { min-height: 230px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; color: var(--text-secondary, #525866); font-size: 12px; }
-.supplier-empty > i { color: var(--color-ink-faint, #64748B); font-size: 34px; }
-.supplier-empty strong { color: var(--color-ink, #201515); font-size: 12px; }
-.supplier-list-card :deep(.pg-bar) { justify-content: flex-end; min-height: 38px; padding: 6px 12px; border-top-color: var(--color-mute, #d8d3c5); background: var(--color-canvas-soft, #f4efe9); }
+/* ── 2. Toolbar & Filter Row ── */
+.fui-toolbar-row {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  padding: 0;
+  flex-shrink: 0;
+}
 
+.fui-filter-card,
+.fui-action-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
+}
+
+.fui-filter-card {
+  flex: 1;
+  min-width: 0;
+}
+
+.fui-action-card {
+  flex-shrink: 0;
+}
+
+:deep(.fui-type-select.p-select) {
+  width: 140px;
+  height: 32px;
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: none !important;
+  outline: none !important;
+  transition: border-color 0.12s ease;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+:deep(.fui-type-select.p-select:hover) {
+  border-color: var(--fui-text-3, #616161);
+}
+
+:deep(.fui-type-select.p-select:focus),
+:deep(.fui-type-select.p-select.p-focus),
+:deep(.fui-type-select.p-select:focus-within) {
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+:deep(.fui-type-select .p-select-label) {
+  display: flex;
+  align-items: center;
+  padding: 0 6px 0 10px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fui-text-1, #242424);
+  line-height: 30px;
+}
+
+:deep(.fui-type-select .p-select-label.p-placeholder) {
+  color: var(--fui-text-3, #616161);
+  font-weight: 400;
+}
+
+:deep(.fui-type-select .p-select-dropdown) {
+  width: 26px;
+  color: var(--fui-text-3, #616161);
+}
+
+.fui-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fui-btn-primary {
+  background-color: var(--fui-brand, #0F6CBD) !important;
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  color: #FFFFFF !important;
+}
+
+.fui-btn-primary:hover {
+  background-color: var(--fui-brand-hover, #115EA3) !important;
+  border-color: var(--fui-brand-hover, #115EA3) !important;
+}
+
+/* ── 3. List Card Container ── */
+.fui-supplier-list-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
+}
+
+.fui-supplier-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0);
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+  flex-shrink: 0;
+}
+
+.fui-header-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fui-header-title {
+  margin: 0;
+  color: var(--fui-text-1, #242424);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.fui-header-subtitle {
+  margin: 0;
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.fui-header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fui-btn-select-all {
+  font-size: 12px;
+  color: var(--fui-text-2, #424242);
+}
+
+.fui-selection-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--fui-radius-full, 9999px);
+  background-color: var(--fui-brand-subtle, #EBF3FC);
+  border: 1px solid var(--fui-brand-border, #B4D6FA);
+  font-size: 12px;
+}
+
+.fui-selection-count {
+  color: var(--fui-brand, #0F6CBD);
+  font-weight: 600;
+}
+
+.fui-selection-clear-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--fui-text-3, #616161);
+  font-size: 11px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.fui-selection-clear-btn:hover {
+  color: var(--fui-status-danger-fg, #BC1010);
+}
+
+.fui-count-display {
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+  font-family: var(--fui-font-number, "Segoe UI", sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+
+.fui-count-display strong {
+  color: var(--fui-text-1, #242424);
+  font-weight: 600;
+}
+
+/* ── 4. Card Scroll & Grid ── */
+.fui-card-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  overflow-y: auto;
+}
+
+.fui-supplier-card-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* ── 5. Individual Supplier Card ── */
+.fui-supplier-card {
+  position: relative;
+  min-width: 0;
+  padding: 14px 76px 12px 16px;
+  overflow: hidden;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-lg, 8px);
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+  box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease, transform 0.12s ease;
+}
+
+.fui-supplier-card:hover {
+  border-color: var(--supplier-accent-color, var(--fui-brand, #0F6CBD));
+  box-shadow: var(--fui-shadow-flyout, 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14));
+  transform: translateY(-1px);
+}
+
+.fui-supplier-card:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1, #000000);
+  outline-offset: 1px;
+}
+
+/* Card Selection State */
+.fui-supplier-card.is-selected {
+  border-color: var(--fui-brand, #0F6CBD);
+  background-color: var(--fui-brand-subtle, #EBF3FC);
+  box-shadow: 0 0 0 1px var(--fui-brand, #0F6CBD), var(--fui-shadow-card);
+}
+
+/* Left Accent Stripe */
+.fui-card-accent {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background-color: var(--supplier-accent-color, #0F6CBD);
+  transition: background-color 0.12s ease;
+}
+
+/* Card Top */
+.fui-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fui-card-title-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fui-card-title-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.fui-card-name {
+  margin: 0;
+  color: var(--fui-text-1, #242424);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fui-card-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fui-supplier-id {
+  font-family: var(--fui-font-number, "Segoe UI", sans-serif);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fui-text-3, #616161);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2px;
+}
+
+.fui-type-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: var(--fui-radius-full, 9999px);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  background-color: var(--pill-bg, #EBF3FC);
+  color: var(--pill-color, #0F6CBD);
+  border: 1px solid var(--pill-border, #B4D6FA);
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+/* Floating Action Bar on Card */
+.fui-card-actions {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border-radius: var(--fui-radius-md, 4px);
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(4px);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-2px);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+  z-index: 2;
+}
+
+.fui-supplier-card:hover .fui-card-actions,
+.fui-card-actions.has-selection {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.fui-card-actions :deep(.p-checkbox) {
+  margin: 0 3px;
+}
+
+.fui-card-actions :deep(.p-button) {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+}
+
+/* Card Details */
+.fui-card-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px 10px;
+  margin-top: 10px;
+}
+
+.fui-card-details span {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  color: var(--fui-text-2, #424242);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fui-card-details i {
+  flex-shrink: 0;
+  color: var(--fui-text-3, #616161);
+  font-size: 13px;
+}
+
+.fui-detail-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fui-card-details .fui-brand-summary,
+.fui-card-details .fui-remark-summary {
+  grid-column: 1 / -1;
+}
+
+.fui-card-details .is-muted {
+  color: var(--fui-text-3, #8D8D8D);
+}
+
+/* Goods Count Pill */
+.fui-card-goods-count {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  width: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  padding-left: 8px;
+  border-left: 1px solid var(--fui-stroke-2, #E0E0E0);
+}
+
+.fui-goods-val {
+  font-family: var(--fui-font-number, "Segoe UI", sans-serif);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--fui-brand, #0F6CBD);
+  font-variant-numeric: tabular-nums;
+}
+
+.fui-goods-lbl {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fui-text-3, #616161);
+  white-space: nowrap;
+}
+
+/* ── 6. Empty State ── */
+.fui-empty-state {
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--fui-text-3, #616161);
+  font-size: 13px;
+}
+
+.fui-empty-state > i {
+  font-size: 38px;
+  color: var(--fui-text-3, #8D8D8D);
+}
+
+.fui-empty-state strong {
+  color: var(--fui-text-1, #242424);
+  font-size: 14px;
+}
+
+/* ── 7. Pagination Wrap ── */
+.fui-pagination-wrap {
+  border-top: 1px solid var(--fui-stroke-2, #E0E0E0);
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+  padding: 6px 12px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ── 8. Dark Theme Adaptations ── */
+:global(.dark) .fui-supplier-workspace,
+:global([data-theme="dark"]) .fui-supplier-workspace {
+  background-color: #141414;
+  color: #E0E0E0;
+}
+
+:global(.dark) .fui-filter-card,
+:global([data-theme="dark"]) .fui-filter-card,
+:global(.dark) .fui-action-card,
+:global([data-theme="dark"]) .fui-action-card,
+:global(.dark) .fui-supplier-list-card,
+:global([data-theme="dark"]) .fui-supplier-list-card,
+:global(.dark) .fui-supplier-list-header,
+:global([data-theme="dark"]) .fui-supplier-list-header,
+:global(.dark) .fui-pagination-wrap,
+:global([data-theme="dark"]) .fui-pagination-wrap {
+  background-color: #1F1F1F;
+  border-color: #383838;
+}
+
+:global(.dark) .fui-supplier-card,
+:global([data-theme="dark"]) .fui-supplier-card {
+  background-color: #242424;
+  border-color: #383838;
+}
+
+:global(.dark) .fui-supplier-card:hover,
+:global([data-theme="dark"]) .fui-supplier-card:hover {
+  border-color: #525252;
+}
+
+:global(.dark) .fui-supplier-card.is-selected,
+:global([data-theme="dark"]) .fui-supplier-card.is-selected {
+  background-color: #162B44;
+  border-color: #2886DE;
+}
+
+:global(.dark) .fui-card-accent,
+:global([data-theme="dark"]) .fui-card-accent {
+  background-color: var(--supplier-dark-accent-color, #2886DE);
+}
+
+:global(.dark) .fui-type-pill,
+:global([data-theme="dark"]) .fui-type-pill {
+  background-color: var(--dark-pill-bg, #162B44);
+  color: var(--dark-pill-color, #70B8FF);
+  border-color: var(--dark-pill-border, #20456E);
+}
+
+:global(.dark) :deep(.fui-type-select.p-select),
+:global([data-theme="dark"]) :deep(.fui-type-select.p-select) {
+  background-color: #242424;
+  border-color: #383838;
+}
+
+:global(.dark) :deep(.fui-type-select .p-select-label),
+:global([data-theme="dark"]) :deep(.fui-type-select .p-select-label) {
+  color: #E0E0E0;
+}
+
+:global(.dark) .fui-card-actions,
+:global([data-theme="dark"]) .fui-card-actions {
+  background-color: rgba(36, 36, 36, 0.95);
+  border-color: #484848;
+}
+
+:global(.dark) .fui-card-goods-count,
+:global([data-theme="dark"]) .fui-card-goods-count {
+  border-left-color: #383838;
+}
+
+/* ── 9. Responsive Breakpoints ── */
 @media (max-width: 1450px) {
-  .supplier-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fui-supplier-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
+
 @media (max-width: 1050px) {
-  .supplier-workspace { overflow-y: auto; }
-  .supplier-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .supplier-list-card { min-height: 520px; }
+  .fui-supplier-workspace {
+    overflow-y: auto;
+  }
+  .fui-supplier-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fui-supplier-list-card {
+    min-height: 520px;
+  }
 }
+
 @media (max-width: 760px) {
-  .supplier-workspace { padding: 10px; }
-  .supplier-toolbar-row { flex-direction: column; }
-  .page-actions, .supplier-filter-card, .page-actions-card { width: 100%; flex-wrap: wrap; }
-  .pm-search-box, .type-filter { width: 100%; max-width: none; flex-basis: 100%; }
-  .filter-actions { width: 100%; justify-content: flex-end; }
-  .supplier-card-grid, .supplier-kpi-grid { grid-template-columns: 1fr; }
+  .fui-supplier-workspace {
+    padding: 10px;
+  }
+  .fui-toolbar-row {
+    flex-direction: column;
+  }
+  .fui-filter-card,
+  .fui-action-card,
+  .fui-page-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  :deep(.fui-type-select.p-select) {
+    width: 100%;
+    flex-basis: 100%;
+  }
+  .fui-supplier-card-grid,
+  .fui-supplier-kpi-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
+

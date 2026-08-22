@@ -316,6 +316,21 @@ html, body {
   overflow: hidden;
 }
 
+/* ── Vue Transition lifecycle classes for PrimeVue Dialog ── */
+.p-dialog-enter-active,
+.p-dialog-leave-active {
+  animation: none !important; /* 彻底屏蔽 PrimeVue 内置的 300ms 关键帧动画 */
+  transition: transform 60ms cubic-bezier(0, 0, 0.2, 1), opacity 60ms linear !important;
+  will-change: transform, opacity;
+  transform: translateZ(0);
+}
+
+.p-dialog-enter-from,
+.p-dialog-leave-to {
+  opacity: 0 !important;
+  transform: scale(0.98) !important;
+}
+
 .p-dialog .p-dialog-header {
   padding: 20px 20px 12px !important;
   background: #FFFFFF !important;

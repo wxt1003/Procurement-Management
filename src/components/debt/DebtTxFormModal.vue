@@ -544,7 +544,10 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                   </button>
                 </span>
               </div>
-              <div class="dtx-order-preview">完整单号预览：{{ generatedOrderNo }}</div>
+              <div class="dtx-order-preview">
+                <span class="dtx-order-preview-lbl">完整单号预览：</span>
+                <span class="dtx-order-preview-val">{{ generatedOrderNo }}</span>
+              </div>
               <small v-if="orderSeqInvalid" class="dtx-order-error">
                 <i class="ti ti-alert-triangle"></i>销售单号数字最多 4 位
               </small>
@@ -1342,14 +1345,28 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-order-preview {
   min-height: 28px;
-  padding: 5px 12px;
+  padding: 6px 12px;
   background-color: var(--fui-neutral-bg-2, #FAFAFA);
   border-top: 1px solid var(--fui-stroke-2, #E0E0E0);
-  color: var(--fui-text-3, #616161);
-  font-size: 12px;
   line-height: 1.4;
   font-family: var(--fui-font-number, "Segoe UI", sans-serif);
   font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dtx-order-preview-lbl {
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.dtx-order-preview-val {
+  color: var(--fui-text-1, #242424);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
 }
 
 .dtx-order-error {

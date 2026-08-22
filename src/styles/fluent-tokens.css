@@ -1,0 +1,163 @@
+/* ─── Microsoft Fluent 2 Design Tokens & Input Specifications ─── */
+
+:root {
+  /* Fluent 2 Brand Communication Palette */
+  --fui-colorBrandBackground: #0F6CBD;
+  --fui-colorBrandBackgroundHover: #115EA3;
+  --fui-colorBrandBackgroundPressed: #0C3B5E;
+  --fui-colorBrandBackgroundSelected: #0F6CBD;
+  --fui-colorBrandBackground2: #EBF3FC;
+  --fui-colorBrandBackground2Hover: #CFE4FA;
+  --fui-colorBrandBackground2Pressed: #B4D6FA;
+  
+  --fui-colorBrandForeground1: #0F6CBD;
+  --fui-colorBrandForeground2: #115EA3;
+  --fui-colorBrandForegroundInverted: #FFFFFF;
+  --fui-colorBrandStroke1: #0F6CBD;
+  --fui-colorBrandStroke2: #B4D6FA;
+  --fui-colorCompoundBrandStroke: #0F6CBD;
+  --fui-colorCompoundBrandStrokeHover: #115EA3;
+  --fui-colorCompoundBrandStrokePressed: #0C3B5E;
+
+  /* Fluent 2 Neutral Background Tokens */
+  --fui-colorNeutralBackground1: #FFFFFF;
+  --fui-colorNeutralBackground1Hover: #F5F5F5;
+  --fui-colorNeutralBackground1Pressed: #EBEBEB;
+  --fui-colorNeutralBackground1Selected: #EBEBEB;
+  --fui-colorNeutralBackground2: #FAFAFA;
+  --fui-colorNeutralBackground2Hover: #F0F0F0;
+  --fui-colorNeutralBackground3: #F5F5F5;
+  --fui-colorNeutralBackground4: #F0F0F0;
+  --fui-colorNeutralBackground5: #EBEBEB;
+  --fui-colorNeutralBackgroundDisabled: #F0F0F0;
+
+  /* Fluent 2 Neutral Foreground / Text Tokens */
+  --fui-colorNeutralForeground1: #242424;
+  --fui-colorNeutralForeground1Hover: #242424;
+  --fui-colorNeutralForeground1Pressed: #242424;
+  --fui-colorNeutralForeground2: #424242;
+  --fui-colorNeutralForeground2Hover: #242424;
+  --fui-colorNeutralForeground3: #616161;
+  --fui-colorNeutralForeground3Hover: #424242;
+  --fui-colorNeutralForeground4: #707070;
+  --fui-colorNeutralForegroundDisabled: #BDBDBD;
+  --fui-colorNeutralForegroundInverted: #FFFFFF;
+
+  /* Fluent 2 Neutral Stroke / Border Tokens */
+  --fui-colorNeutralStroke1: #D1D1D1;
+  --fui-colorNeutralStroke1Hover: #999999;
+  --fui-colorNeutralStroke1Pressed: #707070;
+  --fui-colorNeutralStroke1Selected: #616161;
+  --fui-colorNeutralStroke2: #E0E0E0;
+  --fui-colorNeutralStroke3: #F0F0F0;
+  --fui-colorNeutralStrokeSubtle: #F0F0F0;
+  --fui-colorNeutralStrokeAccessible: #616161; /* Accessible contrast stroke */
+  --fui-colorNeutralStrokeDisabled: #E0E0E0;
+
+  /* Fluent 2 Status / Palette Tokens */
+  --fui-colorPaletteRedForeground1: #C50F1F;
+  --fui-colorPaletteRedForeground2: #990000;
+  --fui-colorPaletteRedBackground1: #FDF3F4;
+  --fui-colorPaletteRedBackground2: #F8B6BC;
+  --fui-colorPaletteRedBorderActive: #C50F1F;
+
+  --fui-colorPaletteGreenForeground1: #107C10;
+  --fui-colorPaletteGreenBackground1: #DFF6DD;
+  --fui-colorPaletteGreenBorderActive: #107C10;
+
+  --fui-colorPaletteDarkOrangeForeground1: #BC4B09;
+  --fui-colorPaletteDarkOrangeBackground1: #FFF4CE;
+
+  /* Fluent 2 Corner Radii */
+  --fui-borderRadiusNone: 0;
+  --fui-borderRadiusSmall: 2px;
+  --fui-borderRadiusMedium: 4px;
+  --fui-borderRadiusLarge: 8px;
+  --fui-borderRadiusXLarge: 12px;
+  --fui-borderRadiusCircular: 9999px;
+
+  /* Fluent 2 Font & Size Tokens */
+  --fui-fontSizeBase100: 10px;
+  --fui-fontSizeBase200: 12px;
+  --fui-fontSizeBase300: 13px;
+  --fui-fontSizeBase400: 14px;
+  --fui-fontSizeBase500: 16px;
+  --fui-fontSizeBase600: 20px;
+
+  --fui-lineHeightBase100: 14px;
+  --fui-lineHeightBase200: 16px;
+  --fui-lineHeightBase300: 20px;
+  --fui-lineHeightBase400: 22px;
+  --fui-lineHeightBase500: 24px;
+  --fui-lineHeightBase600: 28px;
+
+  --fui-fontWeightRegular: 400;
+  --fui-fontWeightMedium: 500;
+  --fui-fontWeightSemibold: 600;
+  --fui-fontWeightBold: 700;
+
+  /* Fluent 2 Input Dimension Tokens */
+  --fui-inputHeightSmall: 24px;
+  --fui-inputHeightMedium: 32px;
+  --fui-inputHeightLarge: 40px;
+
+  --fui-inputPaddingXSmall: 6px;
+  --fui-inputPaddingXMedium: 8px;
+  --fui-inputPaddingXLarge: 10px;
+
+  /* Fluent 2 Shadows & Elevations */
+  --fui-shadow2: 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14);
+  --fui-shadow4: 0 0 2px rgba(0, 0, 0, 0.12), 0 2px 4px rgba(0, 0, 0, 0.14);
+  --fui-shadow8: 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14);
+  --fui-shadow16: 0 0 2px rgba(0, 0, 0, 0.12), 0 8px 16px rgba(0, 0, 0, 0.14);
+  --fui-shadow28: 0 0 8px rgba(0, 0, 0, 0.12), 0 14px 28px rgba(0, 0, 0, 0.16);
+
+  /* Fluent 2 Transitions */
+  --fui-curveAccelerateMid: cubic-bezier(0.33, 0, 0, 1);
+  --fui-durationUltraFast: 50ms;
+  --fui-durationFaster: 100ms;
+  --fui-durationFast: 150ms;
+  --fui-durationNormal: 200ms;
+}
+
+/* Dark Mode Tokens */
+.dark, [data-theme="dark"] {
+  --fui-colorBrandBackground: #115EA3;
+  --fui-colorBrandBackgroundHover: #0F6CBD;
+  --fui-colorBrandBackgroundPressed: #2886DE;
+  --fui-colorBrandBackground2: #0C3B5E;
+  
+  --fui-colorBrandForeground1: #479EF5;
+  --fui-colorBrandForeground2: #B4D6FA;
+  --fui-colorCompoundBrandStroke: #479EF5;
+
+  --fui-colorNeutralBackground1: #1F1F1F;
+  --fui-colorNeutralBackground1Hover: #292929;
+  --fui-colorNeutralBackground1Pressed: #141414;
+  --fui-colorNeutralBackground2: #141414;
+  --fui-colorNeutralBackground3: #242424;
+  --fui-colorNeutralBackground4: #292929;
+  --fui-colorNeutralBackgroundDisabled: #141414;
+
+  --fui-colorNeutralForeground1: #FFFFFF;
+  --fui-colorNeutralForeground2: #D6D6D6;
+  --fui-colorNeutralForeground3: #ADADAD;
+  --fui-colorNeutralForeground4: #8A8A8A;
+  --fui-colorNeutralForegroundDisabled: #5C5C5C;
+
+  --fui-colorNeutralStroke1: #525252;
+  --fui-colorNeutralStroke1Hover: #707070;
+  --fui-colorNeutralStroke1Pressed: #8A8A8A;
+  --fui-colorNeutralStroke2: #383838;
+  --fui-colorNeutralStrokeAccessible: #ADADAD;
+  --fui-colorNeutralStrokeDisabled: #383838;
+
+  --fui-colorPaletteRedForeground1: #F87A84;
+  --fui-colorPaletteRedBackground1: #311919;
+  --fui-colorPaletteRedBorderActive: #F87A84;
+
+  --fui-shadow2: 0 0 2px rgba(0, 0, 0, 0.24), 0 1px 2px rgba(0, 0, 0, 0.28);
+  --fui-shadow4: 0 0 2px rgba(0, 0, 0, 0.24), 0 2px 4px rgba(0, 0, 0, 0.28);
+  --fui-shadow8: 0 0 2px rgba(0, 0, 0, 0.24), 0 4px 8px rgba(0, 0, 0, 0.28);
+  --fui-shadow16: 0 0 2px rgba(0, 0, 0, 0.24), 0 8px 16px rgba(0, 0, 0, 0.28);
+}

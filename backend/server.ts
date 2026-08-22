@@ -47,6 +47,7 @@ import {
   getDataChangeEventsAfter,
   getDashboardStats,
   getDebtCustomers,
+  getDebtDashboardStats,
   getDebtLedgerTransactions,
   getDebtLedgers,
   getDebtLedgersByCustomer,
@@ -1059,6 +1060,11 @@ async function routeProtectedRequest(
     const id = readRouteId(pathname, '/api/debt/customers/')
     const body = await readJsonBody(req)
     sendJson(res, 200, { ok: true, data: updateDebtCustomer(context.db, id, body) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/debt/stats') {
+    sendJson(res, 200, { ok: true, data: getDebtDashboardStats(context.db, url.searchParams.get('month') || undefined) })
     return
   }
 

@@ -2,7 +2,24 @@ import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import type {
   Customer, Ledger, DebtTransaction,
   CreateCustomerDto, CreateLedgerDto, CreateDebtTxDto, DebtSalesOrder, AccountPaymentReminder,
+  DebtDashboardStats,
 } from '../types'
+
+export async function getDebtStats(month?: string): Promise<DebtDashboardStats> {
+  try {
+    return await apiGet<DebtDashboardStats>(`/api/debt/stats${toQueryString({ month })}`)
+  } catch (e) {
+    console.error('[debt:getDebtStats] failed:', e)
+    return {
+      totalReceivable: 0,
+      monthDebt: 0,
+      monthDebtCount: 0,
+      monthPayment: 0,
+      monthPaymentCount: 0,
+      topCustomers: [],
+    }
+  }
+}
 
 export async function getCustomers(options: { includeInactive?: boolean } = {}): Promise<Customer[]> {
   try { return await apiGet<Customer[]>(`/api/debt/customers${toQueryString(options)}`) }

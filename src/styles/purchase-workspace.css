@@ -1244,7 +1244,6 @@ input[type="date"].fb-input {
 .p-dialog-mask {
   background-color: var(--fui-dialog-overlay) !important;
   backdrop-filter: none !important;
-  transition: background-color 120ms ease;
 }
 
 .p-dialog {

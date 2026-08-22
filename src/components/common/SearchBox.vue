@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import InputText from 'primevue/inputtext'
 
 const model = defineModel<string | undefined>()
@@ -15,6 +15,7 @@ const props = withDefaults(defineProps<{
   debounce: 300,
 })
 
+const inputRef = ref<{ $el: HTMLInputElement } | HTMLInputElement | null>(null)
 let timer: ReturnType<typeof setTimeout> | null = null
 
 function handleInput() {
@@ -33,15 +34,39 @@ function handleEnter() {
   emit('search', model.value)
 }
 
+function handleClear() {
+  if (timer) clearTimeout(timer)
+  model.value = ''
+  emit('search', '')
+  const el = (inputRef.value as any)?.$el ?? inputRef.value
+  el?.focus?.()
+}
+
 onBeforeUnmount(() => {
   if (timer) clearTimeout(timer)
 })
 </script>
 
 <template>
-  <span class="pm-search-box">
-    <i :class="icon"></i>
-    <InputText v-model="model" :placeholder="placeholder" @input="handleInput" @keyup.enter="handleEnter" />
+  <span class="pm-search-box" :class="{ 'has-value': Boolean(model) }">
+    <i :class="[icon, 'pm-search-icon']"></i>
+    <InputText
+      ref="inputRef"
+      v-model="model"
+      :placeholder="placeholder"
+      @input="handleInput"
+      @keyup.enter="handleEnter"
+    />
+    <button
+      v-if="Boolean(model)"
+      type="button"
+      class="pm-search-clear"
+      aria-label="清空搜索内容"
+      title="清空"
+      @click.stop="handleClear"
+    >
+      <i class="ti ti-x"></i>
+    </button>
   </span>
 </template>
 
@@ -54,7 +79,7 @@ onBeforeUnmount(() => {
   max-width: 430px;
 }
 
-.pm-search-box i {
+.pm-search-icon {
   position: absolute;
   z-index: 1;
   left: 10px;
@@ -64,7 +89,7 @@ onBeforeUnmount(() => {
   transition: color 0.12s ease;
 }
 
-.pm-search-box:focus-within i {
+.pm-search-box:focus-within .pm-search-icon {
   color: var(--fui-brand, #0F6CBD);
 }
 
@@ -72,7 +97,7 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 32px;
   padding-left: 32px;
-  padding-right: 10px;
+  padding-right: 12px;
   border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
   border-radius: var(--fui-radius-md, 4px) !important;
   background: var(--fui-neutral-bg-1, #FFFFFF) !important;
@@ -82,6 +107,10 @@ onBeforeUnmount(() => {
   box-shadow: none !important;
   outline: none !important;
   transition: border-color 0.12s ease;
+}
+
+.pm-search-box.has-value :deep(.p-inputtext) {
+  padding-right: 28px;
 }
 
 .pm-search-box :deep(.p-inputtext:hover) {
@@ -99,5 +128,54 @@ onBeforeUnmount(() => {
   color: var(--fui-text-3, #616161) !important;
   font-size: 13px !important;
   font-weight: 400 !important;
+}
+
+/* Fluent 2 Clear/Dismiss Button */
+.pm-search-clear {
+  position: absolute;
+  right: 5px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--fui-radius-full, 9999px);
+  background: transparent;
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.pm-search-clear:hover {
+  background-color: var(--fui-neutral-bg-4, #F0F0F0);
+  color: var(--fui-text-1, #242424);
+}
+
+.pm-search-clear:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1, #000000);
+}
+
+/* Dark Theme */
+:global(.dark) .pm-search-box :deep(.p-inputtext),
+:global([data-theme="dark"]) .pm-search-box :deep(.p-inputtext) {
+  background: #242424 !important;
+  border-color: #383838 !important;
+  color: #E0E0E0 !important;
+}
+
+:global(.dark) .pm-search-clear,
+:global([data-theme="dark"]) .pm-search-clear {
+  color: #8D8D8D;
+}
+
+:global(.dark) .pm-search-clear:hover,
+:global([data-theme="dark"]) .pm-search-clear:hover {
+  background-color: #383838;
+  color: #FFFFFF;
 }
 </style>

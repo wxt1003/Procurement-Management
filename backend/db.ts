@@ -3577,6 +3577,116 @@ export function getDebtSalesOrders(db: AppDatabase, query: unknown = '') {
   }))
 }
 
+export interface DebtCustomerRank {
+  customerId: number
+  customer: string
+  phone?: string
+  ledgerCount: number
+  debtAmount: number
+  percent: number
+  isEmpty?: boolean
+}
+
+export interface DebtDashboardStats {
+  totalReceivable: number
+  monthDebt: number
+  monthDebtCount: number
+  monthPayment: number
+  monthPaymentCount: number
+  topCustomers: DebtCustomerRank[]
+}
+
+export function getDebtDashboardStats(db: AppDatabase, month?: string): DebtDashboardStats {
+  const currentMonth = (month && month.trim()) ? month.trim().slice(0, 7) : nowLocal().slice(0, 7)
+  const monthLike = `${currentMonth}%`
+
+  const txRow = db.prepare(`
+    SELECT
+      COALESCE(SUM(CASE WHEN type = 'DEBT' THEN amount_cents ELSE 0 END), 0) AS month_debt_cents,
+      COUNT(CASE WHEN type = 'DEBT' THEN 1 END) AS month_debt_count,
+      COALESCE(SUM(CASE WHEN type = 'PAYMENT' THEN amount_cents ELSE 0 END), 0) AS month_payment_cents,
+      COUNT(CASE WHEN type = 'PAYMENT' THEN 1 END) AS month_payment_count
+    FROM debt_transactions
+    WHERE (substr(date, 1, 7) = ? OR date LIKE ?) AND COALESCE(deleted_at, '') = ''
+  `).get(currentMonth, monthLike) as {
+    month_debt_cents: number
+    month_debt_count: number
+    month_payment_cents: number
+    month_payment_count: number
+  } | undefined
+
+  const ledgerRows = db.prepare(`
+    SELECT
+      customer_id,
+      customer,
+      phone,
+      total_cents,
+      status
+    FROM (${DEBT_LEDGER_TOTALS_SQL})
+    WHERE UPPER(COALESCE(status, 'ACTIVE')) <> 'ARCHIVED'
+  `).all() as {
+    customer_id: number
+    customer: string
+    phone: string
+    total_cents: number
+    status: string
+  }[]
+
+  let totalDebtCents = 0
+  const customerMap = new Map<number, { customerId: number; customer: string; phone?: string; debtCents: number; ledgerCount: number }>()
+
+  for (const row of ledgerRows) {
+    const cents = Number(row.total_cents || 0)
+    if (cents > 0) {
+      totalDebtCents += cents
+      const cid = Number(row.customer_id)
+      const existing = customerMap.get(cid) || {
+        customerId: cid,
+        customer: String(row.customer || '未知客户'),
+        phone: row.phone ? String(row.phone) : undefined,
+        debtCents: 0,
+        ledgerCount: 0,
+      }
+      existing.debtCents += cents
+      existing.ledgerCount += 1
+      customerMap.set(cid, existing)
+    }
+  }
+
+  const sortedCustomers = Array.from(customerMap.values()).sort((a, b) => b.debtCents - a.debtCents)
+  const maxCustomerDebt = sortedCustomers[0]?.debtCents || 0
+
+  const topCustomers: DebtCustomerRank[] = sortedCustomers.slice(0, 3).map(c => ({
+    customerId: c.customerId,
+    customer: c.customer,
+    phone: c.phone,
+    ledgerCount: c.ledgerCount,
+    debtAmount: centsToMoney(c.debtCents),
+    percent: maxCustomerDebt > 0 ? Math.max(12, Math.round((c.debtCents / maxCustomerDebt) * 100)) : 0,
+    isEmpty: false,
+  }))
+
+  while (topCustomers.length < 3) {
+    topCustomers.push({
+      customerId: 0,
+      customer: topCustomers.length === 0 ? '暂无欠款客户' : '—',
+      ledgerCount: 0,
+      debtAmount: 0,
+      percent: 0,
+      isEmpty: true,
+    })
+  }
+
+  return {
+    totalReceivable: centsToMoney(totalDebtCents),
+    monthDebt: centsToMoney(txRow?.month_debt_cents ?? 0),
+    monthDebtCount: txRow?.month_debt_count ?? 0,
+    monthPayment: centsToMoney(txRow?.month_payment_cents ?? 0),
+    monthPaymentCount: txRow?.month_payment_count ?? 0,
+    topCustomers,
+  }
+}
+
 export function debtOrderNoExists(db: AppDatabase, orderNo: unknown, excludeTxId?: number | string) {
   const value = String(orderNo ?? '').trim()
   if (!isSalesOrderNo(value)) return false

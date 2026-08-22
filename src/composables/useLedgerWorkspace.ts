@@ -6,7 +6,7 @@ import type { ToastMessageOptions } from 'primevue/toast'
 import { useConfirm } from 'primevue/useconfirm'
 import {
   getLedgers, getLedgerTransactions, createCustomer, createLedger, createDebtTransaction, updateDebtTransaction,
-  deleteDebtTransaction, archiveLedger, debtOrderNoExists, getAccountPaymentReminders,
+  deleteDebtTransaction, archiveLedger, debtOrderNoExists, getAccountPaymentReminders, getDebtStats,
 } from '../services/debtService'
 import { getDeposits } from '../services/depositService'
 import type { QuickLedgerDraft } from '../components/debt/QuickLedgerDialog.vue'
@@ -16,7 +16,7 @@ import { copyTextToClipboard } from '../utils/clipboard'
 import { useLedgerFilters } from './useLedgerFilters'
 import { useLedgerPrint } from './useLedgerPrint'
 import { useLedgerDepositPicker } from './useLedgerDepositPicker'
-import type { Ledger, DebtTransaction, DebtTxType, CreateLedgerDto, CreateDebtTxDto, DepositRecord, AccountPaymentReminder } from '../types'
+import type { Ledger, DebtTransaction, DebtTxType, CreateLedgerDto, CreateDebtTxDto, DepositRecord, AccountPaymentReminder, DebtDashboardStats, DebtCustomerRank } from '../types'
 import { useDataSyncRefresh } from './useDataSyncRefresh'
 
 interface MonthGroup { month: string; items: DebtTransaction[] }
@@ -50,6 +50,8 @@ function createLedgerWorkspaceController() {
     exportDebtSummaryPdf,
   } = useLedgerPrint(ledgers, computed(() => inlineLedger.value))
 
+  const debtStats = ref<DebtDashboardStats | null>(null)
+
   async function loadPaymentReminders() {
     remindersLoading.value = true
     try {
@@ -62,13 +64,21 @@ function createLedgerWorkspaceController() {
     }
   }
 
+  async function loadDebtStats() {
+    try {
+      debtStats.value = await getDebtStats()
+    } catch {
+      // fallback to computed stats
+    }
+  }
+
   async function load() {
     const isInitial = ledgers.value.length === 0
     if (isInitial) {
       loading.value = true
     }
     try {
-      const [loadedLedgers] = await Promise.all([getLedgers(), loadPaymentReminders()])
+      const [loadedLedgers] = await Promise.all([getLedgers(), loadPaymentReminders(), loadDebtStats()])
       ledgers.value = loadedLedgers
 
       if (inlineLedger.value) {
@@ -100,11 +110,63 @@ function createLedgerWorkspaceController() {
 
   const inlineAccDebt = computed(() => sumMoney(inlineTx.value.filter(t => t.type === 'DEBT').map(t => t.amount)))
   const inlineAccPaid = computed(() => sumMoney(inlineTx.value.filter(t => t.type === 'PAYMENT').map(t => t.amount)))
-  const totalReceivable = computed(() => sumMoney(ledgers.value.map(l => l.total)))
+  const totalReceivable = computed(() => sumMoney(ledgers.value.filter(l => l.status === 'ACTIVE' && l.total > 0).map(l => l.total)))
   const debtLedgerCount = computed(() => ledgers.value.filter(l => moneyToCents(l.total) > 0 && l.status === 'ACTIVE').length)
   const activeLedgerCount = computed(() => ledgers.value.filter(l => l.status === 'ACTIVE').length)
   const creditLedgerCount = computed(() => ledgers.value.filter(l => moneyToCents(l.total) < 0).length)
   const totalTxCount = computed(() => ledgers.value.reduce((s, l) => s + l.txCount, 0))
+
+  const monthDebt = computed(() => debtStats.value?.monthDebt ?? 0)
+  const monthDebtCount = computed(() => debtStats.value?.monthDebtCount ?? 0)
+  const monthPayment = computed(() => debtStats.value?.monthPayment ?? 0)
+  const monthPaymentCount = computed(() => debtStats.value?.monthPaymentCount ?? 0)
+
+  // 欠款客户排行 Top 3 (后端聚合与本地响应式兜底)
+  const topCustomers = computed<DebtCustomerRank[]>(() => {
+    const backendItems = (debtStats.value?.topCustomers || []).filter(c => !c.isEmpty && c.debtAmount > 0)
+    if (backendItems.length > 0) {
+      return debtStats.value!.topCustomers
+    }
+    const customerMap = new Map<number, { customerId: number; customer: string; phone?: string; debt: number; count: number }>()
+    for (const l of ledgers.value) {
+      const status = String(l.status || '').toUpperCase()
+      const total = Number(l.total || 0)
+      if (status !== 'ARCHIVED' && total > 0) {
+        const item = customerMap.get(l.customerId) || {
+          customerId: l.customerId,
+          customer: l.customer || '未知客户',
+          phone: l.phone,
+          debt: 0,
+          count: 0,
+        }
+        item.debt = sumMoney([item.debt, total])
+        item.count += 1
+        customerMap.set(l.customerId, item)
+      }
+    }
+    const sorted = Array.from(customerMap.values()).sort((a, b) => b.debt - a.debt)
+    const maxDebt = sorted[0]?.debt || 0
+    const list: DebtCustomerRank[] = sorted.slice(0, 3).map(c => ({
+      customerId: c.customerId,
+      customer: c.customer,
+      phone: c.phone,
+      ledgerCount: c.count,
+      debtAmount: c.debt,
+      percent: maxDebt > 0 ? Math.max(12, Math.round((c.debt / maxDebt) * 100)) : 0,
+      isEmpty: false,
+    }))
+    while (list.length < 3) {
+      list.push({
+        customerId: 0,
+        customer: list.length === 0 ? '暂无欠款客户' : '—',
+        ledgerCount: 0,
+        debtAmount: 0,
+        percent: 0,
+        isEmpty: true,
+      })
+    }
+    return list
+  })
   function isSettledAmount(v: number) {
     return moneyToCents(v) === 0
   }
@@ -214,10 +276,13 @@ function createLedgerWorkspaceController() {
 
   function closeTxModal() {
     txModalVisible.value = false
-    editingTx.value = null
-    txModalLedger.value = null
-    paymentPrefill.value = null
-    activePaymentReminder.value = null
+    // 延迟清理状态，避免阻塞关闭动画
+    setTimeout(() => {
+      editingTx.value = null
+      txModalLedger.value = null
+      paymentPrefill.value = null
+      activePaymentReminder.value = null
+    }, 150)
   }
 
   function openTxForm(mode: DebtTxType) {
@@ -488,6 +553,11 @@ function createLedgerWorkspaceController() {
     inlineAccDebt,
     inlineAccPaid,
     totalReceivable,
+    monthDebt,
+    monthDebtCount,
+    monthPayment,
+    monthPaymentCount,
+    topCustomers,
     debtLedgerCount,
     activeLedgerCount,
     creditLedgerCount,
