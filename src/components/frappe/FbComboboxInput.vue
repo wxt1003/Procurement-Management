@@ -168,7 +168,7 @@ onBeforeUnmount(() => {
         title="下拉选择历史地址"
         @click.stop="toggleDropdown"
       >
-        <i class="ti ti-chevron-down" :class="{ 'is-reversed': isOpen }"></i>
+        <FluentIcon name="chevron-down" :size="12" :class="{ 'is-reversed': isOpen }" />
       </button>
     </div>
 
@@ -186,9 +186,9 @@ onBeforeUnmount(() => {
           @mousedown.prevent="selectOption(opt)"
           @mouseenter="highlightedIndex = idx"
         >
-          <i class="ti ti-map-pin fb-combobox-opt-icon"></i>
+          <FluentIcon name="location" :size="12" class="fb-combobox-opt-icon" />
           <span class="fb-combobox-opt-label">{{ opt }}</span>
-          <i v-if="opt === modelValue" class="ti ti-check fb-combobox-check"></i>
+          <FluentIcon v-if="opt === modelValue" name="checkmark" :size="12" class="fb-combobox-check" />
         </div>
       </div>
     </div>

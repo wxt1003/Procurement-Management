@@ -6,8 +6,8 @@ defineProps<{ title: string }>()
 
 <template>
   <div class="win-bar">
-    <div class="win-icon"><i class="ti ti-star"></i></div>
-    <div class="win-icon"><i class="ti ti-help"></i></div>
+    <div class="win-icon"><FluentIcon name="star" :size="16" /></div>
+    <div class="win-icon"><FluentIcon name="help" :size="16" /></div>
     <div class="win-title">{{ title }}</div>
     <ThemeSwitcher />
   </div>

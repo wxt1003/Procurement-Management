@@ -66,7 +66,7 @@ const {
   --fui-neutral-bg-4: #F0F0F0;
   --fui-neutral-bg-5: #EBEBEB;
   --fui-stroke-1: #D1D1D1;
-  --fui-stroke-2: #E0E0E0;
+  --fui-stroke-2: #E5E5E5;
   --fui-stroke-subtle: #F0F0F0;
   --fui-stroke-focus-1: #000000;
   --fui-stroke-focus-2: #FFFFFF;
@@ -82,8 +82,10 @@ const {
   --fui-info-bg: #EFF6FC;
   --fui-info-fg: #0F6CBD;
   --fui-info-stroke: #B8D9F8;
-  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .14);
-  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, .12), 0 4px 8px rgba(0, 0, 0, .14);
+  /* Feather-light clean elevation */
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04);
   --fui-radius-sm: 2px;
   --fui-radius-md: 4px;
   --fui-radius-lg: 8px;
@@ -336,8 +338,8 @@ const {
   --radius-md: 4px;
   --radius-lg: 8px;
   --radius-pill: 9999px;
-  --shadow-card: 0 0 2px rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .14);
-  --shadow-modal: 0 0 8px rgba(0, 0, 0, .12), 0 16px 32px rgba(0, 0, 0, .16);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --shadow-modal: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08);
   --font-number: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
   --font-mono: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
   --color-primary-glow: rgba(15, 108, 189, .14);
@@ -349,10 +351,10 @@ const {
 .cf-dialog.p-dialog,
 .tx-dialog.p-dialog,
 .deposit-picker-dialog.p-dialog {
-  border-color: #E0E0E0 !important;
+  border-color: #E5E5E5 !important;
   border-radius: 8px !important;
   background: #FFFFFF;
-  box-shadow: 0 0 8px rgba(0, 0, 0, .12), 0 16px 32px rgba(0, 0, 0, .16) !important;
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08) !important;
 }
 
 .lf-input-wrap:focus-within,
@@ -403,7 +405,7 @@ const {
   --color-body: #D6D6D6;
   --color-body-mid: #ADADAD;
   --color-mute: #525252;
-  --color-border-subtle: #3D3D3D;
+  --color-border-subtle: #383838;
   --text-primary: #FFFFFF;
   --text-secondary: #D6D6D6;
   --text-tertiary: #ADADAD;

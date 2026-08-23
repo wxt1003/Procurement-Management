@@ -49,19 +49,19 @@ function handleClose() {
 }
 
 const ROUTE_META_MAP: Record<string, { category: string; module: string; icon: string }> = {
-  '/purchase': { category: '采购中心', module: '进货管理', icon: 'ti-clipboard-list' },
-  '/account': { category: '资金中心', module: '每日流水', icon: 'ti-table' },
-  '/todo': { category: '协同办公', module: '待办事项', icon: 'ti-list-check' },
-  '/quote': { category: '销售中心', module: '客户报价', icon: 'ti-file-invoice' },
-  '/quote/new': { category: '销售中心', module: '新建报价单', icon: 'ti-plus' },
-  '/debt/ledger': { category: '往来财务', module: '地址账本', icon: 'ti-book-2' },
-  '/debt/customer': { category: '往来财务', module: '客户档案', icon: 'ti-users' },
-  '/supplier': { category: '基础档案', module: '供货商档案', icon: 'ti-building-store' },
-  '/goods': { category: '基础档案', module: '商品资料库', icon: 'ti-box' },
-  '/attendance': { category: '人事协同', module: '考勤打卡', icon: 'ti-calendar-check' },
-  '/users': { category: '系统安全', module: '操作员管理', icon: 'ti-user-cog' },
-  '/log': { category: '系统监控', module: '审计日志', icon: 'ti-file-description' },
-  '/settings': { category: '系统配置', module: '参数设置', icon: 'ti-settings' },
+  '/purchase': { category: '采购中心', module: '进货管理', icon: 'receipt' },
+  '/account': { category: '资金中心', module: '每日流水', icon: 'table' },
+  '/todo': { category: '协同办公', module: '待办事项', icon: 'checklist' },
+  '/quote': { category: '销售中心', module: '客户报价', icon: 'pdf' },
+  '/quote/new': { category: '销售中心', module: '新建报价单', icon: 'add' },
+  '/debt/ledger': { category: '往来财务', module: '地址账本', icon: 'book' },
+  '/debt/customer': { category: '往来财务', module: '客户档案', icon: 'people' },
+  '/supplier': { category: '基础档案', module: '供货商档案', icon: 'building-store' },
+  '/goods': { category: '基础档案', module: '商品资料库', icon: 'package' },
+  '/attendance': { category: '人事协同', module: '考勤打卡', icon: 'calendar-check' },
+  '/users': { category: '系统安全', module: '操作员管理', icon: 'person-settings' },
+  '/log': { category: '系统监控', module: '审计日志', icon: 'document-text' },
+  '/settings': { category: '系统配置', module: '参数设置', icon: 'settings' },
 }
 
 const currentCategory = computed(() => {
@@ -104,15 +104,15 @@ const currentDateDisplay = computed(() => {
     <div class="topbar-left">
       <div class="topbar-breadcrumbs">
         <div class="topbar-domain">
-          <i class="ti ti-building-warehouse domain-icon"></i>
+          <FluentIcon name="building" :size="14" class="domain-icon" />
           <span>{{ currentCategory }}</span>
         </div>
-        <i class="ti ti-chevron-right breadcrumb-arrow"></i>
+        <FluentIcon name="chevron-right" :size="12" class="breadcrumb-arrow" />
         <div class="topbar-module">
-          <i :class="['ti', currentIcon, 'module-icon']"></i>
+          <FluentIcon :name="currentIcon" :size="14" class="module-icon" />
           <span>{{ currentModule }}</span>
         </div>
-        <i class="ti ti-chevron-right breadcrumb-arrow"></i>
+        <FluentIcon name="chevron-right" :size="12" class="breadcrumb-arrow" />
         <span class="topbar-current">{{ currentPageTitle }}</span>
       </div>
     </div>
@@ -125,7 +125,7 @@ const currentDateDisplay = computed(() => {
         title="按 Ctrl+K 唤起全系统快搜"
         @click="emit('openPalette')"
       >
-        <i class="ti ti-search search-icon"></i>
+        <FluentIcon name="search" :size="14" class="search-icon" />
         <span class="search-text">搜索单据编号、物料、供货商或按快捷键...</span>
         <kbd class="fb-kbd">Ctrl K</kbd>
       </button>
@@ -135,7 +135,7 @@ const currentDateDisplay = computed(() => {
     <div class="topbar-right">
       <!-- Date Display Pill -->
       <div class="topbar-date-pill" :title="`系统时间: ${currentDateDisplay}`">
-        <i class="ti ti-calendar-event"></i>
+        <FluentIcon name="calendar" :size="14" />
         <span>{{ currentDateDisplay }}</span>
       </div>
 
@@ -147,7 +147,7 @@ const currentDateDisplay = computed(() => {
         class="topbar-sync-pill is-syncing"
         title="正在与主服务同步最新数据"
       >
-        <i class="ti ti-loader-2 spin-icon"></i>
+        <FluentIcon name="sync" :size="14" class="spin-icon" />
         <span>数据同步中</span>
       </div>
       <div
@@ -155,7 +155,7 @@ const currentDateDisplay = computed(() => {
         class="topbar-sync-pill is-offline"
         title="网络断开，正在自动重连..."
       >
-        <i class="ti ti-cloud-off"></i>
+        <FluentIcon name="warning" :size="14" />
         <span>离线重连中</span>
       </div>
       <div
@@ -180,7 +180,7 @@ const currentDateDisplay = computed(() => {
           title="最小化"
           @click="handleMinimize"
         >
-          <i class="ti ti-minus"></i>
+          <FluentIcon name="subtract" :size="12" />
         </button>
         <button
           type="button"
@@ -188,7 +188,7 @@ const currentDateDisplay = computed(() => {
           :title="isMaximized ? '还原' : '最大化'"
           @click="handleToggleMaximize"
         >
-          <i :class="isMaximized ? 'ti ti-copy' : 'ti ti-square'"></i>
+          <FluentIcon :name="isMaximized ? 'square-multiple' : 'square'" :size="12" />
         </button>
         <button
           type="button"
@@ -196,7 +196,7 @@ const currentDateDisplay = computed(() => {
           title="关闭"
           @click="handleClose"
         >
-          <i class="ti ti-x"></i>
+          <FluentIcon name="dismiss" :size="12" />
         </button>
       </div>
     </div>

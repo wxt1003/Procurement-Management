@@ -368,7 +368,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
 
       <div class="fb-grid-toolbar-right">
         <span v-if="loading && records.length > 0" class="fb-table-refreshing" role="status" aria-live="polite">
-          <i class="ti ti-loader animate-spin" aria-hidden="true"></i>
+          <FluentIcon name="sync" :size="14" class="spin" aria-hidden="true" />
           正在刷新
         </span>
         <div class="purchase-column-settings" @click.stop>
@@ -381,7 +381,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             aria-label="设置列表字段"
             @click="showColumnSettings = !showColumnSettings; openActionMenuId = null"
           >
-            <i class="ti ti-columns-3" aria-hidden="true"></i>
+            <FluentIcon name="layout-grid" :size="14" aria-hidden="true" />
             字段
           </button>
           <div v-if="showColumnSettings" class="purchase-column-menu" role="menu" aria-label="列表字段设置">
@@ -399,7 +399,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
           title="复制已选记录 (F3)"
           @click="emit('copySelected')"
         >
-          <i class="ti ti-copy"></i> 复制已选
+          <FluentIcon name="copy" :size="14" /> 复制已选
         </button>
         <button
           type="button"
@@ -407,7 +407,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
           title="刷新最新数据"
           @click="emit('refresh')"
         >
-          <i class="ti ti-refresh"></i> 刷新
+          <FluentIcon name="refresh" :size="14" /> 刷新
         </button>
       </div>
     </div>
@@ -444,7 +444,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
           <tr v-if="loading && records.length === 0">
             <td :colspan="tableColumnCount" style="text-align: center; padding: 48px 16px; color: var(--fui-text-disabled)">
               <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px">
-                <i class="ti ti-loader animate-spin" style="font-size: 24px; color: var(--fui-brand)"></i>
+                <FluentIcon name="sync" :size="24" class="spin" style="color: var(--fui-brand)" />
                 <span>正在加载记录...</span>
               </div>
             </td>
@@ -452,7 +452,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
           <tr v-else-if="records.length === 0">
             <td :colspan="tableColumnCount" style="text-align: center; padding: 48px 16px; color: var(--fui-text-disabled)">
               <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px">
-                <i class="ti ti-inbox" style="font-size: 28px; opacity: 0.5"></i>
+                <FluentIcon name="box" :size="28" style="opacity: 0.5" />
                 <span style="font-size: 14px; color: var(--fui-text-3)">暂无匹配进货明细记录</span>
                 <span style="font-size: 12px; color: var(--fui-text-disabled)">尝试切换筛选条件或录入新进货单</span>
               </div>
@@ -490,7 +490,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                   :aria-label="`复制商品编号 ${r.code}`"
                   @click.stop="copyPurchaseCell(r.code, '商品编号')"
                 >
-                  <i class="ti ti-copy"></i>
+                  <FluentIcon name="copy" :size="12" />
                 </button>
               </div>
             </td>
@@ -515,7 +515,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                   :aria-label="`复制供货商 ${r.supplierName}`"
                   @click.stop="copyPurchaseCell(r.supplierName, '供货商')"
                 >
-                  <i class="ti ti-copy"></i>
+                  <FluentIcon name="copy" :size="12" />
                 </button>
               </div>
             </td>
@@ -532,7 +532,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                   :aria-label="`复制 ${r.code} 的规格`"
                   @click.stop="copyPurchaseCell(formatSpecDisplay(r.spec, r.specUnit), '规格')"
                 >
-                  <i class="ti ti-copy"></i>
+                  <FluentIcon name="copy" :size="12" />
                 </button>
               </div>
             </td>
@@ -552,7 +552,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                   :aria-label="`复制 ${r.code} 的进货数量`"
                   @click.stop="copyPurchaseCell(r.qty, '进货数量')"
                 >
-                  <i class="ti ti-copy"></i>
+                  <FluentIcon name="copy" :size="12" />
                 </button>
               </div>
             </td>
@@ -567,7 +567,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                   :aria-label="`复制 ${r.code} 的进货单价`"
                   @click.stop="copyPurchaseCell(r.price, '进货单价')"
                 >
-                  <i class="ti ti-copy"></i>
+                  <FluentIcon name="copy" :size="12" />
                 </button>
               </div>
             </td>
@@ -586,7 +586,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                   :aria-label="`复制 ${r.code} 的小计金额`"
                   @click.stop="copyPurchaseCell(r.subtotal, '小计金额')"
                 >
-                  <i class="ti ti-copy"></i>
+                  <FluentIcon name="copy" :size="12" />
                 </button>
               </div>
             </td>
@@ -598,34 +598,54 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                 class="fb-status-pill status-action"
                 :class="r.qty < 0 ? (r.stockStatus === 1 ? 'complete' : 'processing') : (r.stockStatus === 1 ? 'complete' : (r.stockStatus === 2 ? 'processing' : 'pending'))"
                 title="点击直接流转入库状态"
-                :aria-label="`${r.code} 当前${getStockLabel(r)}，点击切换入库状态`"
-                @click="emit('cycleStock', r)"
+                @click.stop="emit('cycleStock', r)"
               >
-                <span class="dot"></span>
-                {{ getStockLabel(r) }}
+                <span>{{ getStockLabel(r) }}</span>
               </button>
             </td>
 
-            <!-- Payment Status (Soft Badge: 1=已付款/已退款 complete, 0=待付款/待退款 attention) -->
+            <!-- Payment Status (Soft Badge) -->
             <td style="text-align: center">
               <button
                 type="button"
                 class="fb-status-pill status-action"
-                :class="r.payStatus === 1 ? 'complete' : 'attention'"
-                v-tooltip.top="getPaymentTooltip(r)"
-                :aria-label="`${r.code} 当前${getPayLabel(r)}，点击${r.payStatus === 1 ? (r.qty < 0 ? '撤销退款' : '撤销付款') : (r.qty < 0 ? '登记退款' : '登记付款')}`"
-                @click="emit('cyclePay', r)"
+                :class="r.payStatus === 1 ? 'complete' : 'pending'"
+                :title="getPaymentTooltip(r)"
+                @click.stop="emit('cyclePay', r)"
               >
-                <span class="dot"></span>
-                {{ getPayLabel(r) }}
+                <span>{{ getPayLabel(r) }}</span>
               </button>
             </td>
 
             <td v-if="optionalColumns.address" style="color: var(--fui-text-3); max-width: 140px; overflow: hidden; text-overflow: ellipsis" :title="r.address || ''">
-              {{ r.address || '—' }}
+              <div class="copyable-cell">
+                <span>{{ r.address || '—' }}</span>
+                <button
+                  v-if="r.address"
+                  type="button"
+                  class="cell-copy-btn"
+                  title="复制地址"
+                  :aria-label="`复制 ${r.code} 的存放地址`"
+                  @click.stop="copyPurchaseCell(r.address, '存放地址')"
+                >
+                  <FluentIcon name="copy" :size="12" />
+                </button>
+              </div>
             </td>
             <td v-if="optionalColumns.remark" style="color: var(--fui-text-disabled); max-width: 140px; overflow: hidden; text-overflow: ellipsis" :title="r.remark || ''">
-              {{ r.remark || '—' }}
+              <div class="copyable-cell">
+                <span class="remark-text">{{ r.remark || '—' }}</span>
+                <button
+                  v-if="r.remark"
+                  type="button"
+                  class="cell-copy-btn"
+                  title="复制备注"
+                  :aria-label="`复制 ${r.code} 的备注信息`"
+                  @click.stop="copyPurchaseCell(r.remark, '备注信息')"
+                >
+                  <FluentIcon name="copy" :size="12" />
+                </button>
+              </div>
             </td>
 
             <!-- Actions -->
@@ -638,7 +658,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                   :aria-label="`查看 ${r.code} 的进货详情`"
                   @click.stop="openDetails(r)"
                 >
-                  <i class="ti ti-eye"></i>
+                  <FluentIcon name="eye" :size="14" />
                 </button>
                 <button
                   type="button"
@@ -649,7 +669,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                   :aria-label="`打开 ${r.code} 的更多操作`"
                   @click.stop="toggleActionMenu(r)"
                 >
-                  <i class="ti ti-dots"></i>
+                  <FluentIcon name="more-horizontal" :size="14" />
                 </button>
                 <div v-if="openActionMenuId === r.id" class="purchase-action-menu" role="menu" :aria-label="`${r.code} 的操作`" @click.stop>
                   <button
@@ -658,7 +678,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                     role="menuitem"
                     @click="editRow(r)"
                   >
-                    <i class="ti ti-pencil" aria-hidden="true"></i>
+                    <FluentIcon name="edit" :size="14" aria-hidden="true" />
                     编辑
                   </button>
                   <button
@@ -668,11 +688,11 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                     disabled
                     :title="`${recordLockReason(r)}状态下不可直接编辑`"
                   >
-                    <i class="ti ti-lock" aria-hidden="true"></i>
+                    <FluentIcon name="lock" :size="14" aria-hidden="true" />
                     {{ recordLockReason(r) }}不可编辑
                   </button>
                   <button type="button" role="menuitem" class="danger" @click="removeRow(r)">
-                    <i class="ti ti-trash" aria-hidden="true"></i>
+                    <FluentIcon name="delete" :size="14" aria-hidden="true" />
                     删除
                   </button>
                 </div>
@@ -709,7 +729,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
     >
       <template #left>
         <div class="fb-table-summary">
-          <span class="summary-title"><i class="ti ti-calculator"></i> 本页合计</span>
+          <span class="summary-title"><FluentIcon name="calculator" :size="14" /> 本页合计</span>
           <span class="summary-divider">/</span>
           <span>进货数量 <strong class="summary-val">{{ formatSignedNumber(totalQty) }}</strong></span>
           <span class="summary-divider">·</span>

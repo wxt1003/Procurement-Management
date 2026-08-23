@@ -52,7 +52,7 @@ function onSizeChange(e: Event) {
     <div class="pg-right">
       <span class="pg-info">共 {{ total }} 条，第 {{ page }} / {{ totalPages }} 页</span>
       <button type="button" class="pg-btn" :disabled="page <= 1" title="上一页" @click="emit('change', page - 1)">
-        <i class="ti ti-chevron-left"></i>
+        <FluentIcon name="chevron-left" :size="12" />
       </button>
       <button
         v-for="p in pages" :key="String(p)"
@@ -62,7 +62,7 @@ function onSizeChange(e: Event) {
         @click="go(p)"
       >{{ p }}</button>
       <button type="button" class="pg-btn" :disabled="page >= totalPages" title="下一页" @click="emit('change', page + 1)">
-        <i class="ti ti-chevron-right"></i>
+        <FluentIcon name="chevron-right" :size="12" />
       </button>
       <select class="pg-size" :value="pageSize" @change="onSizeChange">
         <option :value="25">25 条/页</option>

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
-import { RouterLink } from 'vue-router'
 import Button from 'primevue/button'
 import DatePicker from 'primevue/datepicker'
 import Select from 'primevue/select'
@@ -64,15 +63,6 @@ const {
   },
 })
 
-const topNavItems = [
-  { label: '进货记录', to: '/purchase', icon: 'ti ti-clipboard-list' },
-  { label: '地址账本', to: '/debt/ledger', icon: 'ti ti-address-book' },
-  { label: '客户档案', to: '/debt/customer', icon: 'ti ti-users' },
-  { label: '供货商管理', to: '/supplier', icon: 'ti ti-truck-delivery' },
-  { label: '商品管理', to: '/goods', icon: 'ti ti-package' },
-  { label: '系统设置', to: '/settings', icon: 'ti ti-settings' },
-]
-
 const CATEGORY_OPTIONS: { label: string; value: '' | LogCategory }[] = [
   { label: '全部模块', value: '' },
   { label: '进货记录', value: 'purchase' },
@@ -101,12 +91,12 @@ const CAT_META: Record<LogCategory, CatMeta> = {
 }
 
 const ACTION_META: Record<ActionType, ActionMeta> = {
-  create: { label: '新增', tone: 'green', icon: 'ti ti-circle-plus' },
-  update: { label: '修改', tone: 'blue', icon: 'ti ti-edit' },
-  delete: { label: '删除', tone: 'red', icon: 'ti ti-trash' },
-  archive: { label: '归档', tone: 'amber', icon: 'ti ti-archive' },
-  system: { label: '系统', tone: 'gray', icon: 'ti ti-settings' },
-  other: { label: '操作', tone: 'gray', icon: 'ti ti-dots' },
+  create: { label: '新增', tone: 'green', icon: 'add' },
+  update: { label: '修改', tone: 'blue', icon: 'edit' },
+  delete: { label: '删除', tone: 'red', icon: 'delete' },
+  archive: { label: '归档', tone: 'amber', icon: 'archive' },
+  system: { label: '系统', tone: 'gray', icon: 'settings' },
+  other: { label: '操作', tone: 'gray', icon: 'more-horizontal' },
 }
 
 function catMeta(cat: string): CatMeta {
@@ -132,6 +122,7 @@ function detectAction(content: string, category: LogCategory): ActionType {
 function actionMeta(type: ActionType) {
   return ACTION_META[type]
 }
+
 function parseDateTime(dt: string) {
   const parsed = new Date(dt.replace(' ', 'T'))
   return Number.isNaN(parsed.getTime()) ? null : parsed
@@ -186,10 +177,10 @@ const stats = computed(() => {
   const systemAlerts = auditRows.value.filter(row => row.action === 'delete' || row.category === 'system').length
   const actors = new Set(auditRows.value.map(row => row.actor))
   return [
-    { label: '本月日志', value: monthly || total.value, icon: 'ti ti-chart-bar', kpiTone: 'info' as const, note: '当前共 ' + total.value + ' 条' },
-    { label: '安全关注', value: systemAlerts, icon: 'ti ti-shield-exclamation', kpiTone: 'danger' as const, note: '系统与高风险操作' },
-    { label: '删除类操作', value: deletions, icon: 'ti ti-trash-x', kpiTone: 'warning' as const, note: '需要重点复核' },
-    { label: '活跃用户', value: actors.size || 1, icon: 'ti ti-users', kpiTone: 'success' as const, note: '基于当前日志' },
+    { label: '本月日志', value: monthly || total.value, icon: 'grid', kpiTone: 'info' as const, note: '当前共 ' + total.value + ' 条' },
+    { label: '安全关注', value: systemAlerts, icon: 'shield', kpiTone: 'danger' as const, note: '系统与高风险操作' },
+    { label: '删除类操作', value: deletions, icon: 'delete', kpiTone: 'warning' as const, note: '需要重点复核' },
+    { label: '活跃用户', value: actors.size || 1, icon: 'people', kpiTone: 'success' as const, note: '基于当前日志' },
   ]
 })
 
@@ -213,12 +204,12 @@ function exportCsv() {
     .join('\r\n')
   const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `operation-logs-${new Date().toISOString().slice(0, 10)}.csv`
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `operation-logs-${new Date().toISOString().slice(0, 10)}.csv`
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
   URL.revokeObjectURL(url)
   appToast.success('导出成功', String(visibleRows.value.length) + ' 条', 2000)
 }
@@ -241,650 +232,817 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="log-page">
-    <header class="log-topbar">
-      <div class="brand">
-        <span class="brand-mark"><i class="ti ti-history"></i></span>
-        <div>
-          <h1>操作日志</h1>
-          <p>系统操作审计与业务变更追踪</p>
-        </div>
+  <main class="fui-log-workspace" aria-label="操作日志工作台">
+    <!-- ── 1. Page Header & Actions ── -->
+    <header class="fui-log-header">
+      <div class="fui-header-info">
+        <h1 class="fui-header-title">操作日志</h1>
+        <p class="fui-header-subtitle">系统操作审计与业务变更追踪</p>
       </div>
 
-      <nav class="top-nav" aria-label="日志页顶部导航">
-        <RouterLink v-for="item in topNavItems" :key="item.to" :to="item.to" class="top-nav-item">
-          <i :class="item.icon"></i>
-          <span>{{ item.label }}</span>
-        </RouterLink>
-      </nav>
-
-      <div class="top-actions">
-        <Button icon="ti ti-refresh" text rounded :disabled="loading" @click="load" />
-        <Button icon="ti ti-file-export" text rounded @click="exportCsv" />
+      <div class="fui-header-actions">
+        <Button
+          severity="secondary"
+          outlined
+          class="fui-btn-secondary"
+          :disabled="loading"
+          @click="load"
+        >
+          <FluentIcon :name="loading ? 'sync' : 'arrow-clockwise'" :size="14" :class="{ spin: loading }" />
+          <span>刷新</span>
+        </Button>
+        <Button
+          severity="secondary"
+          outlined
+          class="fui-btn-secondary"
+          @click="exportCsv"
+        >
+          <FluentIcon name="arrow-upload" :size="14" />
+          <span>导出 CSV</span>
+        </Button>
       </div>
     </header>
 
-    <main class="log-workspace">
-      <section class="kpi-grid">
-        <KpiCard
-          v-for="item in stats"
-          :key="item.label"
-          :title="item.label"
-          :value="item.value"
-          :description="item.note"
-          :icon="item.icon"
-          :tone="item.kpiTone"
-        />
-      </section>
+    <!-- ── 2. 4-Column KPI Overview Grid ── -->
+    <section class="fui-kpi-grid" aria-label="日志指标概览">
+      <KpiCard
+        v-for="item in stats"
+        :key="item.label"
+        :title="item.label"
+        :value="item.value"
+        :description="item.note"
+        :icon="item.icon"
+        :tone="item.kpiTone"
+      />
+    </section>
 
-      <section class="filter-card">
-        <div class="filter-group date-group">
-          <div class="date-row">
-            <DatePicker
-              v-model="filters.dateFrom"
-              date-format="yy-mm-dd"
-              placeholder="开始日期"
-              show-icon
-              icon-display="input"
-              size="small"
-              @date-select="applyFilters"
-              @clear="applyFilters"
-            />
-            <span>至</span>
-            <DatePicker
-              v-model="filters.dateTo"
-              date-format="yy-mm-dd"
-              placeholder="结束日期"
-              show-icon
-              icon-display="input"
-              size="small"
-              @date-select="applyFilters"
-              @clear="applyFilters"
-            />
-          </div>
+    <!-- ── 3. Filter & Action Toolbar ── -->
+    <section class="fui-filter-card" aria-label="日志筛选与管理">
+      <div class="filter-controls">
+        <div class="filter-item date-range-box">
+          <DatePicker
+            v-model="filters.dateFrom"
+            date-format="yy-mm-dd"
+            placeholder="开始日期"
+            show-icon
+            icon-display="input"
+            size="small"
+            class="fui-datepicker"
+            @date-select="applyFilters"
+            @clear="applyFilters"
+          />
+          <span class="range-separator">至</span>
+          <DatePicker
+            v-model="filters.dateTo"
+            date-format="yy-mm-dd"
+            placeholder="结束日期"
+            show-icon
+            icon-display="input"
+            size="small"
+            class="fui-datepicker"
+            @date-select="applyFilters"
+            @clear="applyFilters"
+          />
         </div>
 
-        <div class="filter-group">
+        <div class="filter-item module-select-item">
           <Select
             v-model="filters.category"
             :options="CATEGORY_OPTIONS"
             option-label="label"
             option-value="value"
-			placeholder="全部模块"
+            placeholder="全部模块"
             size="small"
+            class="fui-select"
             @change="applyFilters"
           />
         </div>
 
-        <div class="filter-group">
+        <div class="filter-item action-select-item">
           <Select
             v-model="filters.action"
             :options="ACTION_OPTIONS"
             option-label="label"
             option-value="value"
-			placeholder="全部操作"
+            placeholder="全部操作"
             size="small"
+            class="fui-select"
             @change="applyFilters"
           />
         </div>
 
-        <div class="filter-group search-group">
-          <SearchBox v-model="filters.search" placeholder="搜索日志内容" :debounce="300" @search="applyFilters" />
-        </div>
-
-        <div class="filter-actions">
-          <Button icon="ti ti-trash" label="清空日志" size="small" severity="danger" outlined @click="clearAll" />
-        </div>
-      </section>
-
-      <section class="audit-card">
-        <div class="table-wrap">
-          <table class="audit-table">
-            <thead>
-              <tr>
-                <th>时间</th>
-                <th>用户</th>
-                <th class="center">模块</th>
-                <th class="center">操作</th>
-                <th>详情</th>
-                <th>客户端</th>
-                <th class="center">结果</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-if="loading">
-                <td colspan="7">
-                  <div class="empty-state">日志加载中...</div>
-                </td>
-              </tr>
-              <tr v-else-if="visibleRows.length === 0">
-                <td colspan="7">
-                  <div class="empty-state">
-                    <i class="ti ti-history-off"></i>
-                    <strong>没有找到日志</strong>
-                    <span>调整日期、模块或关键词后再试。</span>
-                  </div>
-                </td>
-              </tr>
-              <tr
-                v-for="row in visibleRows"
-                v-else
-                :key="row.id"
-                class="audit-row"
-                :class="`accent-${row.actionInfo.tone}`"
-              >
-                <td class="time-cell">
-                  <span>{{ formatTime(row.datetime) }}</span>
-                  <small>{{ relative(row.datetime) }}</small>
-                </td>
-                <td>
-                  <div class="user-cell">
-                    <span class="avatar">{{ row.actor.slice(0, 1) }}</span>
-                    <div>
-                      <strong>{{ row.actor }}</strong>
-                      <small>{{ row.role }}</small>
-                    </div>
-                  </div>
-                </td>
-                <td class="center">
-                  <span class="module-pill" :class="`tone-${row.module.tone}`">{{ row.module.label }}</span>
-                </td>
-                <td class="center">
-                  <span class="action-pill" :class="`tone-${row.actionInfo.tone}`">
-                    <i :class="row.actionInfo.icon"></i>
-                    {{ row.actionInfo.label }}
-                  </span>
-                </td>
-                <td class="detail-cell">
-                  <span v-html="row.content"></span>
-                </td>
-                <td class="client-cell">
-                  <span>{{ row.client }}</span>
-                  <small>{{ row.clientDetail }}</small>
-                </td>
-                <td class="center">
-                  <span class="result-ok">
-                    <i class="ti ti-circle-check-filled"></i>
-                    {{ row.result }}
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="audit-footer">
-          <span>显示 <strong>{{ showingFrom }} - {{ showingTo }}</strong>，共 <strong>{{ total }}</strong> 条日志</span>
-          <Pagination
-            :total="total"
-            :page="page"
-            :page-size="pageSize"
-            @change="onPageChange"
-            @update:page-size="onPageSizeChange"
+        <div class="filter-item search-item">
+          <SearchBox
+            v-model="filters.search"
+            placeholder="搜索日志详情（支持操作人、内容关键词）"
+            :debounce="300"
+            @search="applyFilters"
           />
         </div>
-      </section>
-    </main>
-  </div>
+      </div>
+
+      <div class="filter-actions">
+        <Button
+          size="small"
+          severity="danger"
+          outlined
+          class="fui-btn-danger-outline"
+          @click="clearAll"
+        >
+          <FluentIcon name="delete" :size="14" />
+          <span>清空日志</span>
+        </Button>
+      </div>
+    </section>
+
+    <!-- ── 4. Main Audit DataGrid Table ── -->
+    <section class="fui-audit-card" aria-label="操作日志表格">
+      <div class="fui-table-wrap">
+        <table class="fui-audit-table">
+          <thead>
+            <tr>
+              <th class="col-time">时间</th>
+              <th class="col-user">操作人</th>
+              <th class="col-module center">业务模块</th>
+              <th class="col-action center">操作类型</th>
+              <th class="col-detail">详情记录</th>
+              <th class="col-client">客户端</th>
+              <th class="col-result center">结果</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="loading">
+              <td colspan="7">
+                <div class="fui-table-empty">
+                  <FluentIcon name="sync" :size="28" class="spin" />
+                  <span>日志加载中...</span>
+                </div>
+              </td>
+            </tr>
+            <tr v-else-if="visibleRows.length === 0">
+              <td colspan="7">
+                <div class="fui-table-empty">
+                  <FluentIcon name="history" :size="34" />
+                  <strong>暂无相关日志记录</strong>
+                  <span>您可以调整日期区间、模块筛选或关键词后重新查询</span>
+                </div>
+              </td>
+            </tr>
+            <tr
+              v-for="row in visibleRows"
+              v-else
+              :key="row.id"
+              class="fui-audit-row"
+              :class="`accent-${row.actionInfo.tone}`"
+            >
+              <td class="col-time time-cell">
+                <span class="tnum">{{ formatTime(row.datetime) }}</span>
+                <small>{{ relative(row.datetime) }}</small>
+              </td>
+              <td class="col-user">
+                <div class="user-cell">
+                  <span class="user-avatar">{{ row.actor.slice(0, 1) }}</span>
+                  <div class="user-meta">
+                    <strong>{{ row.actor }}</strong>
+                    <small>{{ row.role }}</small>
+                  </div>
+                </div>
+              </td>
+              <td class="col-module center">
+                <span class="module-tag" :class="`tone-${row.module.tone}`">
+                  {{ row.module.label }}
+                </span>
+              </td>
+              <td class="col-action center">
+                <span class="action-tag" :class="`tone-${row.actionInfo.tone}`">
+                  <FluentIcon :name="row.actionInfo.icon" :size="12" />
+                  <span>{{ row.actionInfo.label }}</span>
+                </span>
+              </td>
+              <td class="col-detail detail-cell">
+                <span class="detail-html" v-html="row.content"></span>
+              </td>
+              <td class="col-client client-cell">
+                <span>{{ row.client }}</span>
+                <small>{{ row.clientDetail }}</small>
+              </td>
+              <td class="col-result center">
+                <span class="result-badge">
+                  <FluentIcon name="checkmark-circle" :size="14" filled />
+                  <span>{{ row.result }}</span>
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Table Footer / Pagination -->
+      <footer class="fui-audit-footer">
+        <span class="fui-footer-count">
+          显示 <strong>{{ showingFrom }} - {{ showingTo }}</strong>，共 <strong class="tnum">{{ total }}</strong> 条日志
+        </span>
+        <Pagination
+          :total="total"
+          :page="page"
+          :page-size="pageSize"
+          @change="onPageChange"
+          @update:page-size="onPageSizeChange"
+        />
+      </footer>
+    </section>
+  </main>
 </template>
 
 <style scoped>
-.log-page {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--color-canvas, #f8f6f0);
-}
+/* ═══════════════════════════════════════════════════════════════
+   Microsoft Fluent 2 Design System — Log Management Workspace
+   ═══════════════════════════════════════════════════════════════ */
 
-.log-topbar {
-  height: 58px;
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 0 18px;
-  background: rgba(255, 255, 255, .98);
-  border-bottom: 1px solid var(--color-mute, #d8d3c5);
-  flex-shrink: 0;
-}
+.fui-log-workspace {
+  --fui-brand: #0F6CBD;
+  --fui-brand-hover: #115EA3;
+  --fui-brand-pressed: #0C3B5E;
+  --fui-brand-subtle: #EBF3FC;
+  --fui-brand-border: #B4D6FA;
 
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 220px;
-}
+  --fui-neutral-bg-1: #FFFFFF;
+  --fui-neutral-bg-2: #FAFAFA;
+  --fui-neutral-bg-3: #F5F5F5;
+  --fui-neutral-bg-4: #F0F0F0;
+  --fui-neutral-bg-5: #EBEBEB;
+  --fui-neutral-hover: rgba(0, 0, 0, .035);
+  --fui-neutral-pressed: rgba(0, 0, 0, .06);
 
-.brand-mark {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--color-primary, #ff4f00);
-  color: #fff;
-  font-size: 18px;
-  box-shadow: 0 2px 8px rgba(255, 79, 0, .25);
-}
+  --fui-text-1: #242424;
+  --fui-text-2: #424242;
+  --fui-text-3: #616161;
+  --fui-text-disabled: #A6A6A6;
 
-.brand h1 {
-  margin: 0;
-  font-size: 18px;
-  line-height: 22px;
-  font-weight: 600;
-  color: var(--color-ink, #201515);
-}
+  --fui-stroke-1: #D1D1D1;
+  --fui-stroke-2: #E5E5E5;
+  --fui-stroke-subtle: #F0F0F0;
 
-.brand p {
-  margin: 1px 0 0;
-  font-size: 12px;
-  color: var(--color-body-mid, #525252);
-}
+  --fui-success-bg: #DFF6DD;
+  --fui-success-fg: #0E700E;
+  --fui-success-stroke: #B1E5AF;
 
-.top-nav {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  overflow-x: auto;
-}
+  --fui-warning-bg: #FFF4CE;
+  --fui-warning-fg: #835B00;
+  --fui-warning-stroke: #FFE17B;
 
-.top-nav-item {
-  height: 34px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  border-radius: var(--radius-md, 6px);
-  color: var(--color-body, #383838);
-  text-decoration: none;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  transition: all .15s ease;
-}
+  --fui-danger-bg: #FDF3F4;
+  --fui-danger-fg: #BC1010;
+  --fui-danger-stroke: #F8B6BC;
 
-.top-nav-item:hover,
-.top-nav-item.router-link-active {
-  background: var(--color-primary-soft, #fff3ec);
-  color: var(--color-primary, #ff4f00);
-}
+  --fui-info-bg: #EFF6FC;
+  --fui-info-fg: #0F6CBD;
+  --fui-info-stroke: #B8D9F8;
 
-.top-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
+  /* Clean feather-light elevation */
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04);
 
-.log-workspace {
+  --fui-radius-sm: 2px;
+  --fui-radius-md: 4px;
+  --fui-radius-lg: 8px;
+  --fui-radius-circular: 9999px;
+
+  --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  --fui-font-number: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
+
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 16px;
-  overflow: auto;
+  padding: 16px 20px 28px;
+  overflow-y: auto;
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-2);
+  font-family: var(--fui-font-base);
+  -webkit-font-smoothing: antialiased;
 }
 
-.kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+:global(.dark) .fui-log-workspace,
+:global([data-theme="dark"]) .fui-log-workspace {
+  --fui-brand: #479EF5;
+  --fui-brand-hover: #62ABF5;
+  --fui-brand-pressed: #2886DE;
+  --fui-brand-subtle: #0E2942;
+  --fui-brand-border: #1E4976;
+
+  --fui-neutral-bg-1: #242424;
+  --fui-neutral-bg-2: #1F1F1F;
+  --fui-neutral-bg-3: #141414;
+  --fui-neutral-bg-4: #0C0C0C;
+  --fui-neutral-bg-5: #2E2E2E;
+  --fui-neutral-hover: rgba(255, 255, 255, .05);
+  --fui-neutral-pressed: rgba(255, 255, 255, .08);
+
+  --fui-text-1: #FFFFFF;
+  --fui-text-2: #D6D6D6;
+  --fui-text-3: #ADADAD;
+  --fui-text-disabled: #5C5C5C;
+
+  --fui-stroke-1: #525252;
+  --fui-stroke-2: #383838;
+  --fui-stroke-subtle: #292929;
+
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.36), 0 0 1px rgba(0, 0, 0, 0.24);
+
+  --fui-success-bg: #0B2912;
+  --fui-success-fg: #54B054;
+  --fui-success-stroke: #1B5E28;
+
+  --fui-warning-bg: #2B2004;
+  --fui-warning-fg: #FCE183;
+  --fui-warning-stroke: #6B531D;
+
+  --fui-danger-bg: #381316;
+  --fui-danger-fg: #F8727E;
+  --fui-danger-stroke: #782229;
+
+  --fui-info-bg: #0A243D;
+  --fui-info-fg: #6EB3F7;
+  --fui-info-stroke: #164877;
 }
 
-.filter-card {
+/* ── 1. Page Header ── */
+.fui-log-header {
   display: flex;
   align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 14px;
-  background: #ffffff;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 10px);
-  box-shadow: var(--shadow-card, 0 1px 3px rgba(32, 21, 21, .06));
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
 }
 
-.filter-group {
+.fui-header-info {
   display: flex;
   flex-direction: column;
-  min-width: 138px;
+  gap: 2px;
 }
 
-.date-group {
-  min-width: 318px;
+.fui-header-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--fui-text-1);
 }
 
-.date-row {
+.fui-header-subtitle {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fui-text-3);
+}
+
+.fui-header-actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.date-row span {
-  color: var(--color-body-mid, #525252);
-  font-size: 12px;
+.fui-btn-secondary {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--fui-radius-md);
+  border-color: var(--fui-stroke-1) !important;
+  background: var(--fui-neutral-bg-1) !important;
+  color: var(--fui-text-1) !important;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: none !important;
 }
 
-.search-group {
-  flex: 1;
-  min-width: 220px;
+.fui-btn-secondary:hover {
+  border-color: var(--fui-text-3) !important;
+  background: var(--fui-neutral-hover) !important;
 }
 
-.filter-card :deep(.p-select),
-.filter-card :deep(.p-datepicker),
-.filter-card :deep(.p-inputtext),
-.filter-card :deep(.p-datepicker-input) {
-  height: 32px;
-  border-color: var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 6px);
+/* ── 2. KPI Overview Grid ── */
+.fui-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
 }
 
-.filter-card :deep(.p-select-label),
-.filter-card :deep(.p-inputtext),
-.filter-card :deep(.p-datepicker-input) {
+/* ── 3. Filter Toolbar Card ── */
+.fui-filter-card {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  box-shadow: var(--fui-shadow-card);
+}
+
+.filter-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.filter-item {
+  display: inline-flex;
+  align-items: center;
+}
+
+.date-range-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.range-separator {
+  color: var(--fui-text-3);
+  font-size: 12px;
+  font-weight: 500;
+  user-select: none;
+}
+
+.fui-datepicker {
+  width: 125px;
+  flex-shrink: 0;
+}
+
+.fui-filter-card :deep(.p-datepicker) {
+  width: 125px;
+}
+
+.fui-filter-card :deep(.p-datepicker-input) {
+  width: 125px !important;
+  height: 32px;
+  border-color: var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  font-family: var(--fui-font-number);
   font-size: 12px;
 }
 
-.filter-card :deep(.p-select-label) {
-  padding-top: 0;
-  padding-bottom: 0;
+.module-select-item {
+  width: 156px;
+  flex-shrink: 0;
 }
 
-.filter-card :deep(.p-datepicker-input) {
+.action-select-item {
+  width: 148px;
+  flex-shrink: 0;
+}
+
+.fui-select {
   width: 100%;
+}
+
+.fui-filter-card :deep(.p-select) {
+  width: 100%;
+  height: 32px;
+  border-color: var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font-size: 12px;
+  box-shadow: none;
+}
+
+.fui-filter-card :deep(.p-select:hover),
+.fui-filter-card :deep(.p-datepicker-input:hover) {
+  border-color: var(--fui-text-3);
+}
+
+.fui-filter-card :deep(.p-select.p-focus),
+.fui-filter-card :deep(.p-datepicker-input:focus) {
+  border-color: var(--fui-brand);
+  box-shadow: 0 0 0 1px var(--fui-brand);
+}
+
+.search-item {
+  flex: 1;
+  min-width: 240px;
+}
+
+.fui-filter-card :deep(.pm-search-box) {
+  width: 100%;
+}
+
+.fui-filter-card :deep(.pm-search-box .p-inputtext) {
+  width: 100%;
+  height: 32px;
+  border-color: var(--fui-stroke-1) !important;
+  border-radius: var(--fui-radius-md) !important;
+  background: var(--fui-neutral-bg-1) !important;
+  color: var(--fui-text-1);
+  font-size: 12px;
+}
+
+.fui-filter-card :deep(.pm-search-box .p-inputtext:hover) {
+  border-color: var(--fui-text-3) !important;
+}
+
+.fui-filter-card :deep(.pm-search-box .p-inputtext:focus) {
+  border-color: var(--fui-brand) !important;
+  box-shadow: 0 0 0 1px var(--fui-brand) !important;
 }
 
 .filter-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
   margin-left: auto;
 }
 
-.audit-card {
+.fui-btn-danger-outline {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--fui-radius-md);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ── 4. Audit DataGrid Table Card ── */
+.fui-audit-card {
   flex: 1;
-  min-height: 420px;
+  min-height: 400px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #ffffff;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 10px);
-  box-shadow: var(--shadow-card, 0 1px 3px rgba(32, 21, 21, .06));
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  box-shadow: var(--fui-shadow-card);
 }
 
-.table-wrap {
+.fui-table-wrap {
   flex: 1;
   min-height: 0;
   overflow: auto;
 }
 
-.audit-table {
+.fui-audit-table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  min-width: 980px;
+  min-width: 960px;
+  font-size: 13px;
 }
 
-.audit-table th {
+.fui-audit-table th {
   position: sticky;
   top: 0;
   z-index: 2;
-  padding: 11px 12px;
-  background: var(--color-canvas-soft, #f4efe9);
-  border-bottom: 1px solid var(--color-mute, #d8d3c5);
-  color: var(--text-secondary, #525866);
+  height: 38px;
+  padding: 0 12px;
+  background: var(--fui-neutral-bg-2);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-2);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
-.audit-table td {
-  padding: 11px 12px;
-  border-bottom: 1px solid var(--color-border-subtle, #eae5d9);
+.fui-audit-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
   vertical-align: middle;
-  font-size: 13px;
-  color: var(--color-body, #383838);
+  color: var(--fui-text-2);
 }
 
-.audit-row {
-  border-left: 4px solid transparent;
+.fui-audit-row {
+  border-left: 3px solid transparent;
+  transition: background-color 0.12s ease;
 }
 
-.audit-row:hover {
-  background: #faf7f2;
+.fui-audit-row:hover {
+  background: var(--fui-neutral-hover);
 }
 
-.accent-green {
-  border-left-color: var(--status-success-solid, #16a34a);
-}
-
-.accent-blue {
-  border-left-color: var(--status-info-solid, #2563eb);
-}
-
-.accent-red {
-  border-left-color: var(--status-danger-solid, #dc2626);
-}
-
-.accent-amber {
-  border-left-color: var(--status-warning-solid, #d97706);
-}
-
-.accent-gray {
-  border-left-color: var(--color-mute, #d8d3c5);
-}
+.accent-green { border-left-color: var(--fui-success-fg); }
+.accent-blue { border-left-color: var(--fui-brand); }
+.accent-red { border-left-color: var(--fui-danger-fg); }
+.accent-amber { border-left-color: var(--fui-warning-fg); }
+.accent-gray { border-left-color: var(--fui-stroke-1); }
 
 .center {
   text-align: center;
 }
 
-.time-cell span,
-.client-cell span {
+.col-time { width: 140px; }
+.col-user { width: 150px; }
+.col-module { width: 110px; }
+.col-action { width: 100px; }
+.col-detail { min-width: 320px; }
+.col-client { width: 140px; }
+.col-result { width: 90px; }
+
+.time-cell span {
   display: block;
-  color: var(--color-ink, #201515);
-  font-family: var(--font-mono);
+  color: var(--fui-text-1);
   font-size: 12px;
-  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-family: var(--fui-font-number);
 }
 
 .time-cell small,
 .client-cell small,
-.user-cell small {
+.user-meta small {
   display: block;
-  margin-top: 3px;
-  color: var(--color-body-mid, #525252);
-  font-size: 12px;
+  margin-top: 2px;
+  color: var(--fui-text-3);
+  font-size: 11px;
 }
 
 .user-cell {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
 }
 
-.avatar {
-  width: 28px;
-  height: 28px;
+.user-avatar {
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-primary, #ff4f00);
-  color: #fff;
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.user-meta strong {
+  display: block;
+  color: var(--fui-text-1);
   font-size: 12px;
   font-weight: 600;
 }
 
-.user-cell strong {
-  display: block;
-  color: var(--text-primary, #272835);
-  font-family: var(--font-ui);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.module-pill,
-.action-pill {
+.module-tag,
+.action-tag {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-height: 22px;
+  height: 22px;
   padding: 0 8px;
-  border-radius: var(--radius-sm, 4px);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
+  border-radius: var(--fui-radius-circular);
   border: 1px solid transparent;
+  line-height: 1;
 }
 
-.module-pill {
-  border-radius: var(--radius-pill, 9999px);
+.module-tag.tone-blue,
+.action-tag.tone-blue {
+  background: var(--fui-info-bg);
+  color: var(--fui-info-fg);
+  border-color: var(--fui-info-stroke);
 }
 
-.module-pill.tone-blue,
-.action-pill.tone-blue {
-  background: var(--status-info-bg);
-  color: var(--status-info-text);
-  border-color: var(--status-info-border);
+.module-tag.tone-green,
+.action-tag.tone-green {
+  background: var(--fui-success-bg);
+  color: var(--fui-success-fg);
+  border-color: var(--fui-success-stroke);
 }
 
-.module-pill.tone-green,
-.action-pill.tone-green {
-  background: var(--status-success-bg);
-  color: var(--status-success-text);
-  border-color: var(--status-success-border);
+.module-tag.tone-amber,
+.action-tag.tone-amber {
+  background: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+  border-color: var(--fui-warning-stroke);
 }
 
-.module-pill.tone-amber,
-.action-pill.tone-amber {
-  background: var(--status-warning-bg);
-  color: var(--status-warning-text);
-  border-color: var(--status-warning-border);
+.module-tag.tone-red,
+.action-tag.tone-red {
+  background: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+  border-color: var(--fui-danger-stroke);
 }
 
-.module-pill.tone-red,
-.action-pill.tone-red {
-  background: var(--status-danger-bg);
-  color: var(--status-danger-text);
-  border-color: var(--status-danger-border);
-}
-
-.module-pill.tone-gray,
-.action-pill.tone-gray {
-  background: var(--color-canvas-soft, #f4efe9);
-  color: var(--text-secondary, #525866);
-  border-color: var(--color-mute, #d8d3c5);
+.module-tag.tone-gray,
+.action-tag.tone-gray {
+  background: var(--fui-neutral-bg-4);
+  color: var(--fui-text-3);
+  border-color: var(--fui-stroke-1);
 }
 
 .detail-cell {
-  min-width: 330px;
-  max-width: 560px;
-  color: var(--text-primary, #272835);
+  color: var(--fui-text-1);
   line-height: 1.5;
 }
 
-.detail-cell :deep(strong) {
-  color: var(--color-primary, #ff4f00);
+.detail-html :deep(strong) {
+  color: var(--fui-brand);
   font-weight: 600;
 }
 
-.result-ok {
+.client-cell span {
+  display: block;
+  color: var(--fui-text-1);
+  font-size: 12px;
+}
+
+.result-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--status-success-solid, #16a34a);
-  font-size: 11px;
-  font-weight: 500;
+  color: var(--fui-success-fg);
+  font-size: 12px;
+  font-weight: 600;
 }
 
-.empty-state {
-  min-height: 210px;
+.fui-table-empty {
+  min-height: 220px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
   text-align: center;
+  padding: 24px;
 }
 
-.empty-state i {
-  font-size: 34px;
-  color: var(--color-ink-faint, #64748B);
+.fui-table-empty strong {
+  color: var(--fui-text-1);
+  font-size: 14px;
 }
 
-.empty-state strong {
-  color: var(--color-ink, #201515);
-  font-size: 15px;
-}
-
-.audit-footer {
+.fui-audit-footer {
+  height: 42px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 12px;
-  background: var(--color-canvas-soft, #f4efe9);
-  border-top: 1px solid var(--color-mute, #d8d3c5);
-  color: var(--color-body-mid, #525252);
+  padding: 0 14px;
+  background: var(--fui-neutral-bg-2);
+  border-top: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-3);
   font-size: 12px;
   flex-shrink: 0;
 }
 
-.audit-footer strong {
-  color: var(--color-ink, #201515);
+.fui-footer-count strong {
+  color: var(--fui-text-1);
 }
 
-.audit-footer :deep(.pg-bar) {
+.fui-audit-footer :deep(.pg-bar) {
   border-top: 0;
   background: transparent;
   padding-right: 0;
 }
 
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Responsive ── */
 @media (max-width: 1200px) {
-  .kpi-grid {
+  .fui-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .log-topbar {
-    height: auto;
-    align-items: flex-start;
-    flex-wrap: wrap;
-    padding: 10px 14px;
-  }
-
-  .brand {
-    min-width: 100%;
   }
 }
 
 @media (max-width: 760px) {
-  .kpi-grid {
+  .fui-log-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .fui-header-actions {
+    flex-wrap: wrap;
+  }
+  .fui-kpi-grid {
     grid-template-columns: 1fr;
   }
-
-  .date-group,
-  .search-group,
-  .filter-group {
+  .date-range-box,
+  .search-item,
+  .module-select-item,
+  .action-select-item {
     min-width: 100%;
   }
-
-  .date-row {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
   .filter-actions,
-  .audit-footer {
+  .fui-audit-footer {
     width: 100%;
-    align-items: stretch;
     flex-direction: column;
+    align-items: stretch;
+    height: auto;
+    padding: 10px 14px;
   }
 }
 </style>

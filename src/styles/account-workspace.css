@@ -41,9 +41,11 @@
   --fui-status-info-bg: #EFF6FC;
   --fui-status-info-fg: #0F6CBD;
   --fui-status-info-stroke: #B8D9F8;
-  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .14);
-  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, .12), 0 4px 8px rgba(0, 0, 0, .14);
-  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, .12), 0 16px 32px rgba(0, 0, 0, .16);
+  /* Clean feather-light elevation (参照 LogView.vue) */
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08);
   --fui-radius-sm: 2px;
   --fui-radius-md: 4px;
   --fui-radius-lg: 8px;
@@ -94,8 +96,9 @@
   --fui-status-info-bg: #0A243D;
   --fui-status-info-fg: #6EB3F7;
   --fui-status-info-stroke: #164877;
-  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, .28), 0 1px 2px rgba(0, 0, 0, .32);
-  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, .28), 0 4px 8px rgba(0, 0, 0, .32);
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, .28), 0 0 1px rgba(0, 0, 0, .24);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, .28), 0 0 1px rgba(0, 0, 0, .24);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, .36), 0 0 1px rgba(0, 0, 0, .24);
   --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, .28), 0 16px 32px rgba(0, 0, 0, .36);
 }
 
@@ -731,6 +734,8 @@
 
 .subject-search-wrap {
   position: relative;
+  display: inline-flex;
+  align-items: center;
   flex-shrink: 0;
 }
 
@@ -748,13 +753,38 @@
   height: 32px;
   width: 260px;
   padding-left: 30px;
+  padding-right: 28px;
   border: 1px solid #E5E7EB;
   border-radius: 6px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   background: #FFFFFF;
   color: #111827;
   transition: all .12s ease;
+}
+
+.subject-search-wrap .subject-search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--fui-text-3, #707070);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.subject-search-wrap .subject-search-clear:hover {
+  background: var(--fui-neutral-bg-5, #E1DFDD);
+  color: var(--fui-text-1, #242424);
 }
 
 .subject-search-wrap .subject-search-input::placeholder {
@@ -1402,9 +1432,7 @@
 }
 
 .cell-control.p-inputtext,
-.cell-control.p-select,
 .cell-control .p-inputtext,
-.cell-control .p-select,
 .cell-control.remark-control,
 .cell-control.subject-control {
   height: 28px !important;
@@ -1417,6 +1445,23 @@
   font-size: 13px !important;
   color: #111827;
   display: block !important;
+  vertical-align: middle !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+}
+
+.cell-control.p-select,
+.cell-control .p-select {
+  height: 28px !important;
+  padding: 0 !important;
+  border: 1px solid #E5E7EB;
+  border-radius: var(--fui-radius-md, 4px);
+  background: #FFFFFF;
+  box-shadow: none;
+  font-size: 13px !important;
+  color: #111827;
+  display: inline-flex !important;
+  align-items: center !important;
   vertical-align: middle !important;
   box-sizing: border-box !important;
   margin: 0 !important;
@@ -1770,20 +1815,22 @@
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  font-size: 12px;
-  color: var(--color-body-mid, #525252);
-  background: var(--color-canvas-soft, #f4efe9);
+  font-size: 10px;
+  color: var(--fui-text-3, #616161);
+  background: var(--fui-neutral-bg-4, #f0f0f0);
   flex: 0 0 17px;
+  margin-left: 2px;
+  line-height: 1;
 }
 
 .expense-flow-icon--income {
-  color: var(--status-success-solid, #16a34a);
-  background: var(--status-success-bg, #f0fdf4);
+  color: var(--fui-status-success-fg, #0e700e);
+  background: var(--fui-status-success-bg, #dff6dd);
 }
 
 .expense-flow-icon--expense {
-  color: var(--status-danger-solid, #dc2626);
-  background: var(--status-danger-bg, #fef2f2);
+  color: var(--fui-status-danger-fg, #bc1010);
+  background: var(--fui-status-danger-bg, #fdf3f4);
 }
 
 .payment-method-pill span {
@@ -2429,24 +2476,55 @@
 }
 
 .debt-order-search {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 0 2px;
+  flex: 1;
+  min-width: 0;
 }
 
-.debt-order-search > i {
+.debt-order-search .debt-order-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
   color: var(--color-body-mid, #525252);
-  font-size: 15px;
+  font-size: 14px;
+  pointer-events: none;
 }
 
 .debt-order-search .p-inputtext {
   width: 100%;
   height: 34px;
+  padding-left: 30px;
+  padding-right: 28px;
   border-color: var(--color-mute, #d8d3c5);
   background: #fff;
   font-size: 13px;
+}
+
+.debt-order-search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--fui-text-3, #707070);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.debt-order-search-clear:hover {
+  background: var(--fui-neutral-bg-5, #E1DFDD);
+  color: var(--fui-text-1, #242424);
 }
 
 .debt-order-selected-list,

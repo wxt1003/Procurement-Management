@@ -128,81 +128,118 @@ onMounted(() => fetchUsers())
 </script>
 
 <template>
-  <div class="user-management-view">
-    <div class="header-bar">
-      <div class="title-group">
-        <h2>用户管理</h2>
-        <span class="subtitle">创建、编辑、重置密码及启用/禁用系统用户账号</span>
+  <main class="fui-user-workspace" aria-label="用户管理工作台">
+    <!-- ── 1. Page Header ── -->
+    <header class="fui-user-header">
+      <div class="fui-header-info">
+        <h1 class="fui-header-title">用户管理</h1>
+        <p class="fui-header-subtitle">创建、编辑、重置密码及启用/禁用系统用户账号</p>
       </div>
-      <Button icon="ti ti-plus" label="新建用户" @click="openCreateModal" />
-    </div>
 
-    <div class="content-card">
-      <div v-if="loading" class="loading-state">
-        <span class="spinner"></span>
+      <div class="fui-header-actions">
+        <Button class="fui-btn-primary" @click="openCreateModal">
+          <FluentIcon name="add" :size="14" />
+          <span>新建用户</span>
+        </Button>
+      </div>
+    </header>
+
+    <!-- ── 2. Content Card & Data Table ── -->
+    <section class="fui-content-card" aria-label="用户列表">
+      <div v-if="loading" class="fui-table-state">
+        <FluentIcon name="sync" :size="24" class="spin" />
         <span>加载用户列表中...</span>
       </div>
 
-      <div v-else-if="users.length === 0" class="empty-state">
-        <span>暂无用户数据</span>
+      <div v-else-if="users.length === 0" class="fui-table-state empty">
+        <FluentIcon name="person" :size="32" />
+        <strong>暂无用户数据</strong>
+        <small>点击上方“新建用户”添加第一位账号</small>
       </div>
 
-      <table v-else class="user-table">
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>用户名</th>
-            <th>显示名称</th>
-            <th>所属组织</th>
-            <th>身份角色</th>
-            <th>账号状态</th>
-            <th>最后登录时间</th>
-            <th class="actions-col">操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="user in users" :key="user.id">
-            <td>{{ user.id }}</td>
-            <td>
-              <div class="user-name-cell">
-                <div class="table-user-avatar">
-                  <img v-if="user.avatar" :src="user.avatar" class="table-avatar-img" alt="头像" />
-                  <i v-else class="ti ti-user"></i>
+      <div v-else class="fui-table-wrap">
+        <table class="fui-user-table">
+          <thead>
+            <tr>
+              <th class="col-id">ID</th>
+              <th class="col-username">用户名</th>
+              <th class="col-displayname">显示名称</th>
+              <th class="col-org">所属组织</th>
+              <th class="col-role center">身份角色</th>
+              <th class="col-status center">账号状态</th>
+              <th class="col-time">最后登录时间</th>
+              <th class="col-actions right">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="user in users" :key="user.id" class="fui-user-row">
+              <td class="col-id tnum">{{ user.id }}</td>
+              <td class="col-username">
+                <div class="user-name-cell">
+                  <div class="user-avatar">
+                    <img v-if="user.avatar" :src="user.avatar" class="avatar-img" alt="头像" />
+                    <FluentIcon v-else name="person" :size="15" />
+                  </div>
+                  <span class="user-username-text">{{ user.username }}</span>
                 </div>
-                <span class="font-semibold">{{ user.username }}</span>
-              </div>
-            </td>
-            <td>{{ user.displayName }}</td>
-            <td>{{ user.organizationName || '默认组织' }}</td>
-            <td>
-              <span class="role-tag" :class="{ admin: user.isSystemAdmin }">
-                {{ user.isSystemAdmin ? '系统管理员' : '普通用户' }}
-              </span>
-            </td>
-            <td>
-              <span class="status-tag" :class="{ active: user.isActive, disabled: !user.isActive }">
-                {{ user.isActive ? '已启用' : '已禁用' }}
-              </span>
-            </td>
-            <td class="time-col">{{ user.lastLoginAt || '从未登录' }}</td>
-            <td class="actions-col">
-              <Button text size="small" icon="ti ti-edit" label="编辑"
-                class="action-btn-blue" @click="openEditModal(user)" />
-              <Button text size="small" icon="ti ti-key" label="重置密码"
-                class="action-btn-amber" @click="openResetPasswordModal(user)" />
-              <Button text size="small"
-                :icon="user.isActive ? 'ti ti-user-x' : 'ti ti-user-check'"
-                :label="user.isActive ? '禁用' : '启用'"
-                :class="user.isActive ? 'action-btn-red' : 'action-btn-green'"
-                :disabled="currentUser?.id === user.id"
-                @click="toggleUserStatus(user)"
-              />
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
+              </td>
+              <td class="col-displayname font-medium">{{ user.displayName }}</td>
+              <td class="col-org">{{ user.organizationName || '默认组织' }}</td>
+              <td class="col-role center">
+                <span class="role-pill" :class="{ admin: user.isSystemAdmin }">
+                  <FluentIcon v-if="user.isSystemAdmin" name="shield" :size="12" />
+                  <span>{{ user.isSystemAdmin ? '系统管理员' : '普通用户' }}</span>
+                </span>
+              </td>
+              <td class="col-status center">
+                <span class="status-pill" :class="{ active: user.isActive, disabled: !user.isActive }">
+                  <span class="status-dot"></span>
+                  <span>{{ user.isActive ? '已启用' : '已禁用' }}</span>
+                </span>
+              </td>
+              <td class="col-time time-text tnum">{{ user.lastLoginAt || '从未登录' }}</td>
+              <td class="col-actions right">
+                <div class="fui-row-actions">
+                  <Button
+                    text
+                    size="small"
+                    class="fui-action-btn edit"
+                    title="编辑用户"
+                    @click="openEditModal(user)"
+                  >
+                    <FluentIcon name="edit" :size="13" />
+                    <span>编辑</span>
+                  </Button>
+                  <Button
+                    text
+                    size="small"
+                    class="fui-action-btn reset"
+                    title="重置密码"
+                    @click="openResetPasswordModal(user)"
+                  >
+                    <FluentIcon name="key" :size="13" />
+                    <span>重置密码</span>
+                  </Button>
+                  <Button
+                    text
+                    size="small"
+                    class="fui-action-btn toggle"
+                    :class="user.isActive ? 'disable' : 'enable'"
+                    :disabled="currentUser?.id === user.id"
+                    :title="user.isActive ? '禁用账号' : '启用账号'"
+                    @click="toggleUserStatus(user)"
+                  >
+                    <FluentIcon :name="user.isActive ? 'person-delete' : 'person-available'" :size="13" />
+                    <span>{{ user.isActive ? '禁用' : '启用' }}</span>
+                  </Button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
 
   <UserFormModal
     :visible="showUserModal"
@@ -221,158 +258,429 @@ onMounted(() => fetchUsers())
 </template>
 
 <style scoped>
-.user-management-view {
-  padding: 24px;
+/* ═══════════════════════════════════════════════════════════════
+   Microsoft Fluent 2 Design System — Clean Lightweight Workspace
+   ═══════════════════════════════════════════════════════════════ */
+
+.fui-user-workspace {
+  --fui-brand: #0F6CBD;
+  --fui-brand-hover: #115EA3;
+  --fui-brand-pressed: #0C3B5E;
+  --fui-brand-subtle: #EBF3FC;
+  --fui-brand-border: #B4D6FA;
+
+  --fui-neutral-bg-1: #FFFFFF;
+  --fui-neutral-bg-2: #FAFAFA;
+  --fui-neutral-bg-3: #F5F5F5;
+  --fui-neutral-bg-4: #F0F0F0;
+  --fui-neutral-bg-5: #EBEBEB;
+  --fui-neutral-hover: rgba(0, 0, 0, .035);
+  --fui-neutral-pressed: rgba(0, 0, 0, .06);
+
+  --fui-text-1: #242424;
+  --fui-text-2: #424242;
+  --fui-text-3: #616161;
+  --fui-text-disabled: #A6A6A6;
+
+  --fui-stroke-1: #D1D1D1;
+  --fui-stroke-2: #E5E5E5;
+  --fui-stroke-subtle: #F0F0F0;
+
+  --fui-success-bg: #DFF6DD;
+  --fui-success-fg: #0E700E;
+  --fui-success-stroke: #B1E5AF;
+
+  --fui-warning-bg: #FFF4CE;
+  --fui-warning-fg: #835B00;
+  --fui-warning-stroke: #FFE17B;
+
+  --fui-danger-bg: #FDF3F4;
+  --fui-danger-fg: #BC1010;
+  --fui-danger-stroke: #F8B6BC;
+
+  --fui-info-bg: #EFF6FC;
+  --fui-info-fg: #0F6CBD;
+  --fui-info-stroke: #B8D9F8;
+
+  /* Clean feather-light elevation */
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+
+  --fui-radius-sm: 4px;
+  --fui-radius-md: 6px;
+  --fui-radius-lg: 8px;
+  --fui-radius-circular: 9999px;
+
+  --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  --fui-font-number: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
+
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  background: var(--color-canvas, #f8f6f0);
-  min-height: 100%;
+  gap: 16px;
+  padding: 20px 24px 32px;
+  overflow-y: auto;
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-2);
+  font-family: var(--fui-font-base);
+  -webkit-font-smoothing: antialiased;
 }
 
-.header-bar {
+:global(.dark) .fui-user-workspace,
+:global([data-theme="dark"]) .fui-user-workspace {
+  --fui-brand: #479EF5;
+  --fui-brand-hover: #62ABF5;
+  --fui-brand-pressed: #2886DE;
+  --fui-brand-subtle: #0E2942;
+  --fui-brand-border: #1E4976;
+
+  --fui-neutral-bg-1: #242424;
+  --fui-neutral-bg-2: #1F1F1F;
+  --fui-neutral-bg-3: #141414;
+  --fui-neutral-bg-4: #0C0C0C;
+  --fui-neutral-bg-5: #2E2E2E;
+  --fui-neutral-hover: rgba(255, 255, 255, .05);
+  --fui-neutral-pressed: rgba(255, 255, 255, .08);
+
+  --fui-text-1: #FFFFFF;
+  --fui-text-2: #D6D6D6;
+  --fui-text-3: #ADADAD;
+  --fui-text-disabled: #5C5C5C;
+
+  --fui-stroke-1: #525252;
+  --fui-stroke-2: #383838;
+  --fui-stroke-subtle: #292929;
+
+  --fui-success-bg: #0B2912;
+  --fui-success-fg: #54B054;
+  --fui-success-stroke: #1B5E28;
+
+  --fui-warning-bg: #2B2004;
+  --fui-warning-fg: #FCE183;
+  --fui-warning-stroke: #6B531D;
+
+  --fui-danger-bg: #381316;
+  --fui-danger-fg: #F8727E;
+  --fui-danger-stroke: #782229;
+
+  --fui-info-bg: #0A243D;
+  --fui-info-fg: #6EB3F7;
+  --fui-info-stroke: #164877;
+}
+
+/* ── 1. Page Header ── */
+.fui-user-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
 }
 
-.title-group h2 {
-  margin: 0 0 4px;
-  font-size: 20px;
+.fui-header-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fui-header-title {
+  margin: 0;
+  font-size: 18px;
   font-weight: 600;
-  color: var(--color-ink, #201515);
+  color: var(--fui-text-1);
+  line-height: 1.3;
 }
 
-.subtitle {
+.fui-header-subtitle {
+  margin: 0;
   font-size: 12px;
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
 }
 
-.content-card {
-  background: #fff;
-  border-radius: var(--radius-lg, 10px);
-  border: 1px solid var(--color-mute, #d8d3c5);
-  box-shadow: var(--shadow-card, 0 1px 3px rgba(32, 21, 21, .06));
-  overflow: hidden;
-}
-
-.loading-state, .empty-state {
-  padding: 40px;
-  text-align: center;
-  color: var(--color-body-mid, #525252);
-  font-size: 13px;
-}
-
-.user-table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-  font-size: 13px;
-}
-
-.user-table th, .user-table td {
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--color-border-subtle, #eae5d9);
-}
-
-.user-table th {
-  background-color: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body-mid, #525252);
-  font-weight: 600;
-  font-size: 12px;
-  border-bottom: 1px solid var(--color-mute, #d8d3c5);
-}
-
-.user-table tbody tr:last-child td {
-  border-bottom: none;
-}
-
-.font-semibold { font-weight: 600; color: var(--color-ink, #201515); }
-
-.user-name-cell {
+.fui-header-actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.table-user-avatar {
+.fui-btn-primary {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--fui-radius-sm);
+  background: var(--fui-brand) !important;
+  border: 1px solid var(--fui-brand) !important;
+  color: #ffffff !important;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: none !important;
+  transition: all 0.12s ease;
+}
+
+.fui-btn-primary:hover {
+  background: var(--fui-brand-hover) !important;
+  border-color: var(--fui-brand-hover) !important;
+}
+
+.fui-btn-primary:active {
+  background: var(--fui-brand-pressed) !important;
+  border-color: var(--fui-brand-pressed) !important;
+}
+
+/* ── 2. Content Card ── */
+.fui-content-card {
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  box-shadow: var(--fui-shadow-subtle);
+  overflow: hidden;
+}
+
+.fui-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.fui-table-state {
+  padding: 48px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--fui-text-3);
+  font-size: 13px;
+  text-align: center;
+}
+
+.fui-table-state.empty strong {
+  color: var(--fui-text-1);
+  font-size: 14px;
+  margin-top: 4px;
+}
+
+.fui-table-state.empty small {
+  color: var(--fui-text-3);
+  font-size: 12px;
+}
+
+/* ── 3. Data Table ── */
+.fui-user-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+  min-width: 860px;
+}
+
+.fui-user-table th {
+  height: 38px;
+  padding: 0 14px;
+  background-color: var(--fui-neutral-bg-2);
+  color: var(--fui-text-2);
+  font-weight: 600;
+  font-size: 12px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  white-space: nowrap;
+}
+
+.fui-user-table td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  color: var(--fui-text-2);
+  vertical-align: middle;
+}
+
+.fui-user-row {
+  transition: background-color 0.12s ease;
+}
+
+.fui-user-row:hover {
+  background-color: var(--fui-neutral-hover);
+}
+
+.fui-user-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.col-id { width: 50px; }
+.col-username { width: 170px; }
+.col-displayname { width: 130px; }
+.col-org { width: 130px; }
+.col-role { width: 120px; }
+.col-status { width: 100px; }
+.col-time { width: 160px; }
+.col-actions { width: 220px; }
+
+.center { text-align: center; }
+.right { text-align: right; }
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--fui-font-number);
+}
+
+.font-medium {
+  font-weight: 500;
+  color: var(--fui-text-1);
+}
+
+/* User avatar & cell */
+.user-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.user-avatar {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: var(--color-primary-soft, #fff3ec);
-  color: var(--color-primary, #ff4f00);
-  display: flex;
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: 12px;
   flex-shrink: 0;
   overflow: hidden;
 }
 
-.table-avatar-img {
+.avatar-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   border-radius: 50%;
 }
 
-.role-tag {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill, 9999px);
-  font-size: 12px;
-  background-color: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body-mid, #525252);
+.user-username-text {
   font-weight: 600;
+  color: var(--fui-text-1);
 }
 
-.role-tag.admin {
-  background-color: var(--color-primary-soft, #fff3ec);
-  color: var(--color-primary, #ff4f00);
-}
-
-.status-tag {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill, 9999px);
-  font-size: 12px;
+/* Role pill */
+.role-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-circular);
+  font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
+  background-color: var(--fui-neutral-bg-4);
+  color: var(--fui-text-3);
+  border: 1px solid var(--fui-stroke-2);
 }
 
-.status-tag.active { background-color: var(--status-success-bg); color: var(--status-success-text); }
-.status-tag.disabled { background-color: var(--status-danger-bg); color: var(--status-danger-text); }
+.role-pill.admin {
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  border-color: var(--fui-brand-border);
+}
 
-.time-col { color: var(--color-body-mid, #525252); font-size: 12px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+/* Status pill */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-circular);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
 
-.actions-col { text-align: right; white-space: nowrap; }
-
-/* Colour tinting for PrimeVue text buttons */
-.action-btn-blue :deep(.p-button-label) { color: var(--status-info-solid, #2563eb); }
-.action-btn-blue :deep(.p-button-icon)  { color: var(--status-info-solid, #2563eb); }
-.action-btn-blue:hover { background: var(--status-info-bg) !important; }
-
-.action-btn-amber :deep(.p-button-label) { color: var(--status-warning-solid, #d97706); }
-.action-btn-amber :deep(.p-button-icon)  { color: var(--status-warning-solid, #d97706); }
-.action-btn-amber:hover { background: var(--status-warning-bg) !important; }
-
-.action-btn-red :deep(.p-button-label) { color: var(--status-danger-solid, #dc2626); }
-.action-btn-red :deep(.p-button-icon)  { color: var(--status-danger-solid, #dc2626); }
-.action-btn-red:hover { background: var(--status-danger-bg) !important; }
-
-.action-btn-green :deep(.p-button-label) { color: var(--status-success-solid, #16a34a); }
-.action-btn-green :deep(.p-button-icon)  { color: var(--status-success-solid, #16a34a); }
-.action-btn-green:hover { background: var(--status-success-bg) !important; }
-
-.spinner {
-  display: inline-block;
-  width: 16px; height: 16px;
-  border: 2px solid rgba(0,0,0,.15);
-  border-top-color: var(--color-primary, #ff4f00);
+.status-dot {
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  animation: spin .8s linear infinite;
-  vertical-align: middle;
-  margin-right: 6px;
+  display: inline-block;
+  flex-shrink: 0;
 }
 
-@keyframes spin { to { transform: rotate(360deg); } }
+.status-pill.active {
+  background-color: var(--fui-success-bg);
+  color: var(--fui-success-fg);
+  border-color: var(--fui-success-stroke);
+}
+.status-pill.active .status-dot {
+  background-color: var(--fui-success-fg);
+}
+
+.status-pill.disabled {
+  background-color: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+  border-color: var(--fui-danger-stroke);
+}
+.status-pill.disabled .status-dot {
+  background-color: var(--fui-danger-fg);
+}
+
+.time-text {
+  color: var(--fui-text-3);
+  font-size: 12px;
+}
+
+/* Actions */
+.fui-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.fui-action-btn {
+  height: 26px !important;
+  padding: 0 7px !important;
+  border-radius: var(--fui-radius-sm) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  color: var(--fui-text-2) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transition: all 0.1s ease !important;
+}
+
+.fui-action-btn:hover {
+  background: var(--fui-neutral-hover) !important;
+  color: var(--fui-text-1) !important;
+}
+
+.fui-action-btn.edit:hover {
+  background: var(--fui-info-bg) !important;
+  color: var(--fui-brand) !important;
+}
+
+.fui-action-btn.reset:hover {
+  background: var(--fui-warning-bg) !important;
+  color: var(--fui-warning-fg) !important;
+}
+
+.fui-action-btn.toggle.disable:hover {
+  background: var(--fui-danger-bg) !important;
+  color: var(--fui-danger-fg) !important;
+}
+
+.fui-action-btn.toggle.enable:hover {
+  background: var(--fui-success-bg) !important;
+  color: var(--fui-success-fg) !important;
+}
+
+.fui-action-btn:disabled {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
+  background: transparent !important;
+  color: var(--fui-text-disabled) !important;
+}
 </style>

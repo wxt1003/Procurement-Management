@@ -31,7 +31,7 @@ function pick(name: PresetName) {
 
 <template>
   <button class="theme-trigger" @click="toggle" v-tooltip.bottom="'切换主题'">
-    <i class="ti ti-palette"></i>
+    <FluentIcon name="palette" :size="16" />
   </button>
 
   <Popover ref="popover" class="theme-popover">
@@ -44,12 +44,14 @@ function pick(name: PresetName) {
         :class="{ active: currentPreset === p.name }"
         @click="pick(p.name)"
       >
-        <i :class="['ti', p.icon, 'theme-item-icon']"></i>
+        <span class="theme-item-icon">
+          <FluentIcon :name="p.icon" :filled="currentPreset === p.name" :size="18" />
+        </span>
         <div class="theme-item-text">
           <span class="theme-item-name">{{ p.label }}</span>
           <span class="theme-item-hint">{{ p.hint }}</span>
         </div>
-        <i v-if="currentPreset === p.name" class="ti ti-check theme-item-check"></i>
+        <FluentIcon v-if="currentPreset === p.name" name="check" :size="14" class="theme-item-check" />
       </button>
     </div>
   </Popover>

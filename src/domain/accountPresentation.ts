@@ -16,11 +16,11 @@ export const DEPOSIT_STATUS_FILTER_OPTIONS: { label: string, value: DepositStatu
 ]
 
 export function paymentMethodIcon(method: string) {
-  if (/微信|wechat/i.test(method)) return 'ti ti-brand-wechat'
-  if (/支付宝|alipay/i.test(method)) return 'ti ti-scan'
-  if (/现金|cash/i.test(method)) return 'ti ti-cash'
-  if (/银行|银行卡|bank/i.test(method)) return 'ti ti-credit-card'
-  return 'ti ti-wallet'
+  if (/微信|wechat/i.test(method)) return 'chat'
+  if (/支付宝|alipay/i.test(method)) return 'scan'
+  if (/现金|cash/i.test(method)) return 'cash'
+  if (/银行|银行卡|bank/i.test(method)) return 'credit-card'
+  return 'wallet'
 }
 
 export function paymentMethodPillStyle(method: string) {
@@ -50,11 +50,11 @@ export function paymentMethodPillStyle(method: string) {
 }
 
 export function entryTypeIcon(type: AccountEntryType | string) {
-  if (type === '费用') return 'ti ti-receipt-2'
-  if (type === '销售单') return 'ti ti-truck-delivery'
-  if (type === '定金') return 'ti ti-coins'
-  if (type === '欠款入账') return 'ti ti-cash-banknote'
-  return 'ti ti-dots'
+  if (type === '费用') return 'receipt'
+  if (type === '销售单') return 'vehicle-truck'
+  if (type === '定金') return 'coins'
+  if (type === '欠款入账') return 'book-coins'
+  return 'more-horizontal'
 }
 
 export function entryTypePillStyle(type: AccountEntryType | string) {
@@ -109,9 +109,9 @@ export function depositStatusTooltip(
 
 export function depositStatusIcon(status: unknown) {
   const clean = normalizeDepositStatus(status)
-  if (clean === 'DEDUCTED') return 'ti ti-circle-check'
-  if (clean === 'REFUNDED') return 'ti ti-arrow-back-up'
-  return 'ti ti-clock'
+  if (clean === 'DEDUCTED') return 'checkmark-circle'
+  if (clean === 'REFUNDED') return 'arrow-undo'
+  return 'clock'
 }
 
 export function depositStatusPillStyle(status: unknown) {

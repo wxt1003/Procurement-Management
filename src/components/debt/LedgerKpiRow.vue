@@ -83,7 +83,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
       <div class="kpi-head">
         <span class="kpi-label">待收总欠款</span>
         <span class="kpi-icon-wrap tone-danger">
-          <i class="ti ti-wallet"></i>
+          <FluentIcon name="wallet" :size="16" />
         </span>
       </div>
       <div class="kpi-val-row">
@@ -110,7 +110,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
       <div class="kpi-head">
         <span class="kpi-label">本月新增欠款</span>
         <span class="kpi-icon-wrap tone-danger">
-          <i class="ti ti-trending-up"></i>
+          <FluentIcon name="trending-up" :size="16" />
         </span>
       </div>
       <div class="kpi-val-row">
@@ -136,7 +136,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
       <div class="kpi-head">
         <span class="kpi-label">本月已收货款</span>
         <span class="kpi-icon-wrap tone-success">
-          <i class="ti ti-cash"></i>
+          <FluentIcon name="cash" :size="16" />
         </span>
       </div>
       <div class="kpi-val-row">
@@ -162,7 +162,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
       <div class="kpi-head">
         <span class="kpi-label">欠款客户排行 Top 3</span>
         <span class="kpi-icon-wrap tone-neutral">
-          <i class="ti ti-chart-bar"></i>
+          <FluentIcon name="chart" :size="16" />
         </span>
       </div>
 

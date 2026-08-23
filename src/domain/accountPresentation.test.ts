@@ -1,5 +1,22 @@
 import assert from 'node:assert/strict'
-import { depositStatusChangedDate, depositStatusIcon, depositStatusPillStyle, depositStatusTooltip, displayBillSubject } from './accountPresentation'
+import { depositStatusChangedDate, depositStatusIcon, depositStatusPillStyle, depositStatusTooltip, displayBillSubject, entryTypeIcon, paymentMethodIcon } from './accountPresentation'
+
+assert.equal(paymentMethodIcon('微信'), 'chat')
+assert.equal(paymentMethodIcon('微信支付'), 'chat')
+assert.equal(paymentMethodIcon('支付宝'), 'scan')
+assert.equal(paymentMethodIcon('支付宝转账'), 'scan')
+assert.equal(paymentMethodIcon('现金'), 'cash')
+assert.equal(paymentMethodIcon('银行卡'), 'credit-card')
+assert.equal(paymentMethodIcon('其他方式'), 'wallet')
+
+assert.equal(entryTypeIcon('费用'), 'receipt')
+assert.equal(entryTypeIcon('销售单'), 'vehicle-truck')
+assert.equal(entryTypeIcon('定金'), 'coins')
+assert.equal(entryTypeIcon('欠款入账'), 'book-coins')
+assert.equal(entryTypeIcon('其他'), 'more-horizontal')
+assert.notEqual(entryTypeIcon('定金'), entryTypeIcon('欠款入账'))
+assert.notEqual(entryTypeIcon('定金'), entryTypeIcon('费用'))
+assert.notEqual(entryTypeIcon('销售单'), entryTypeIcon('费用'))
 
 assert.equal(depositStatusChangedDate({
   status: 'PENDING_DEDUCTION',
@@ -23,8 +40,8 @@ assert.equal(depositStatusChangedDate({
   updatedAt: '',
 }), '')
 
-assert.equal(depositStatusIcon('DEDUCTED'), 'ti ti-circle-check')
-assert.equal(depositStatusIcon('REFUNDED'), 'ti ti-arrow-back-up')
+assert.equal(depositStatusIcon('DEDUCTED'), 'checkmark-circle')
+assert.equal(depositStatusIcon('REFUNDED'), 'arrow-undo')
 assert.notEqual(depositStatusIcon('DEDUCTED'), depositStatusIcon('REFUNDED'))
 
 assert.equal(depositStatusTooltip({

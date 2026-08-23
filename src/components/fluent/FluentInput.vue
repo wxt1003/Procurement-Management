@@ -190,7 +190,7 @@ defineExpose({
       title="清除内容"
       @click.stop="onClear"
     >
-      <i class="ti ti-x"></i>
+      <FluentIcon name="dismiss" :size="12" />
     </button>
 
     <!-- Suffix / After Slot -->

@@ -16,84 +16,93 @@ const {
 </script>
 
 <template>
-        <section class="ip-overview">
-          <div class="profile-summary-card">
-          <div class="profile-identity-card">
-            <div class="profile-identity-head">
-              <div class="ledger-type-logo profile-logo" :class="`type-${inlineLedger!.type.toLowerCase()}`">
-                <i :class="customerTypeIcon(inlineLedger!.type)"></i>
-              </div>
-              <div class="profile-info-wrap">
-                <h2 class="profile-addr" :title="inlineLedger!.address">{{ inlineLedger!.address }}</h2>
-                <button type="button" class="profile-cust" aria-label="复制客户姓名" @click="copyLedgerText(inlineLedger!.customer, '客户姓名')">
-                  <i :class="customerTypeIcon(inlineLedger!.type)"></i>
-                  <span>{{ inlineLedger!.customer }}</span>
-                  <i class="ti ti-copy profile-cust-copy"></i>
-                </button>
-              </div>
-              <span class="profile-status-pill" :class="inlineLedger!.status === 'ACTIVE' ? 'active' : 'archived'">
-                <i :class="inlineLedger!.status === 'ACTIVE' ? 'ti ti-circle-check-filled' : 'ti ti-archive'"></i>
-                {{ ledgerStatusLabel(inlineLedger!.status) }}
-              </span>
-            </div>
-
-            <div class="profile-info-list">
-              <button type="button" class="profile-info-row" aria-label="复制联系电话" :class="{ muted: !inlineLedger!.phone }"
-                      @click="copyLedgerText(inlineLedger!.phone, '联系电话')">
-                <span class="info-label"><i class="ti ti-phone"></i>联系电话</span>
-                <span class="info-value">{{ inlineLedger!.phone || '暂无电话' }}</span>
-                <i v-if="inlineLedger!.phone" class="ti ti-copy copy-icon"></i>
-              </button>
-              <div class="profile-info-row" :class="{ muted: !inlineLedger!.remark }">
-                <span class="info-label"><i class="ti ti-notes"></i>账本备注</span>
-                <span class="info-value">{{ inlineLedger!.remark || '暂无备注' }}</span>
-              </div>
-            </div>
+  <section class="ip-overview">
+    <div class="profile-summary-card">
+      <div class="profile-identity-card">
+        <div class="profile-identity-head">
+          <div class="ledger-type-logo profile-logo" :class="`type-${inlineLedger!.type.toLowerCase()}`">
+            <FluentIcon :name="customerTypeIcon(inlineLedger!.type)" :size="16" />
           </div>
-
-          <div class="profile-balance-card" :class="{ debt: inlineLedger!.total > 0, credit: inlineLedger!.total < 0, clear: inlineLedger!.total === 0 }">
-            <div class="balance-heading">
-              <span class="balance-label">{{ inlineLedger!.total < 0 ? '客户结余' : (inlineLedger!.total === 0 ? '账本已结清' : '当前欠款') }}</span>
-              <span class="balance-records"><i class="ti ti-history"></i>{{ inlineTx.length }} 条流水</span>
-            </div>
-            <div class="balance-value num" :class="{ 'num-debt': inlineLedger!.total > 0, 'num-credit': inlineLedger!.total < 0, 'num-clear': inlineLedger!.total === 0 }">
-              ¥{{ Math.abs(inlineLedger!.total).toLocaleString() }}
-            </div>
-            <div class="balance-last-tx">最近流水 {{ inlineLedger!.lastTx || '暂无记录' }}</div>
-
-            <div class="balance-stats-list">
-              <div class="balance-stat-item">
-                <span class="label"><i class="ti ti-trending-up"></i>累计欠款</span>
-                <span class="value num-debt">¥{{ inlineAccDebt.toLocaleString() }}</span>
-              </div>
-              <div class="balance-stat-item">
-                <span class="label"><i class="ti ti-trending-down"></i>累计收款</span>
-                <span class="value num-clear">¥{{ inlineAccPaid.toLocaleString() }}</span>
-              </div>
-            </div>
+          <div class="profile-info-wrap">
+            <h2 class="profile-addr" :title="inlineLedger!.address">{{ inlineLedger!.address }}</h2>
+            <button type="button" class="profile-cust" aria-label="复制客户姓名" @click="copyLedgerText(inlineLedger!.customer, '客户姓名')">
+              <FluentIcon :name="customerTypeIcon(inlineLedger!.type)" :size="12" />
+              <span>{{ inlineLedger!.customer }}</span>
+              <FluentIcon name="copy" :size="10" class="profile-cust-copy" />
+            </button>
           </div>
-          </div>
+          <span class="profile-status-pill" :class="inlineLedger!.status === 'ACTIVE' ? 'active' : 'archived'">
+            <FluentIcon :name="inlineLedger!.status === 'ACTIVE' ? 'checkmark-circle' : 'archive'" :filled="inlineLedger!.status === 'ACTIVE'" :size="12" />
+            {{ ledgerStatusLabel(inlineLedger!.status) }}
+          </span>
+        </div>
 
-          <div class="profile-action-card">
-            <div class="profile-action-heading">
-              <span>快捷记账</span>
-              <small>{{ inlineLedger!.status === 'ACTIVE' ? '记录本次往来' : '账本已归档' }}</small>
-            </div>
-            <div class="profile-actions">
-              <Button v-if="inlineLedger!.status === 'ACTIVE'" icon="ti ti-receipt-2" label="记欠款" class="btn-debt" @click="openTxForm('DEBT')" />
-              <Button v-if="inlineLedger!.status === 'ACTIVE'" icon="ti ti-cash" label="记收款" class="btn-paid" @click="openTxForm('PAYMENT')" />
-              <span v-if="inlineLedger!.status === 'ACTIVE'" class="archive-action-wrap"
-                    v-tooltip.top="isSettledAmount(inlineLedger!.total) ? '归档账本' : '账本余额归零后才可归档'">
-                <Button icon="ti ti-archive" label="归档账本" severity="secondary" outlined class="btn-archive"
-                        :disabled="!isSettledAmount(inlineLedger!.total)"
-                        @click="onArchiveLedger" />
-              </span>
-              <span v-if="inlineLedger!.status === 'ARCHIVED'" class="profile-archived-note">
-                <i class="ti ti-archive"></i>已归档
-              </span>
-            </div>
+        <div class="profile-info-list">
+          <button type="button" class="profile-info-row" aria-label="复制联系电话" :class="{ muted: !inlineLedger!.phone }"
+                  @click="copyLedgerText(inlineLedger!.phone, '联系电话')">
+            <span class="info-label"><FluentIcon name="phone" :size="12" />联系电话</span>
+            <span class="info-value">{{ inlineLedger!.phone || '暂无电话' }}</span>
+            <FluentIcon v-if="inlineLedger!.phone" name="copy" :size="10" class="copy-icon" />
+          </button>
+          <div class="profile-info-row" :class="{ muted: !inlineLedger!.remark }">
+            <span class="info-label"><FluentIcon name="note" :size="12" />账本备注</span>
+            <span class="info-value">{{ inlineLedger!.remark || '暂无备注' }}</span>
           </div>
-        </section>
+        </div>
+      </div>
+
+      <div class="profile-balance-card" :class="{ debt: inlineLedger!.total > 0, credit: inlineLedger!.total < 0, clear: inlineLedger!.total === 0 }">
+        <div class="balance-heading">
+          <span class="balance-label">{{ inlineLedger!.total < 0 ? '客户结余' : (inlineLedger!.total === 0 ? '账本已结清' : '当前欠款') }}</span>
+          <span class="balance-records"><FluentIcon name="history" :size="12" />{{ inlineTx.length }} 条流水</span>
+        </div>
+        <div class="balance-value num" :class="{ 'num-debt': inlineLedger!.total > 0, 'num-credit': inlineLedger!.total < 0, 'num-clear': inlineLedger!.total === 0 }">
+          ¥{{ Math.abs(inlineLedger!.total).toLocaleString() }}
+        </div>
+        <div class="balance-last-tx">最近流水 {{ inlineLedger!.lastTx || '暂无记录' }}</div>
+
+        <div class="balance-stats-list">
+          <div class="balance-stat-item">
+            <span class="label"><FluentIcon name="trending-up" :size="12" />累计欠款</span>
+            <span class="value num-debt">¥{{ inlineAccDebt.toLocaleString() }}</span>
+          </div>
+          <div class="balance-stat-item">
+            <span class="label"><FluentIcon name="trending-down" :size="12" />累计收款</span>
+            <span class="value num-clear">¥{{ inlineAccPaid.toLocaleString() }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="profile-action-card">
+      <div class="profile-action-heading">
+        <span>快捷记账</span>
+        <small>{{ inlineLedger!.status === 'ACTIVE' ? '记录本次往来' : '账本已归档' }}</small>
+      </div>
+      <div class="profile-actions">
+        <Button v-if="inlineLedger!.status === 'ACTIVE'" label="记欠款" class="btn-debt" @click="openTxForm('DEBT')">
+          <FluentIcon name="receipt" :size="14" />
+          <span>记欠款</span>
+        </Button>
+        <Button v-if="inlineLedger!.status === 'ACTIVE'" label="记收款" class="btn-paid" @click="openTxForm('PAYMENT')">
+          <FluentIcon name="cash" :size="14" />
+          <span>记收款</span>
+        </Button>
+        <span v-if="inlineLedger!.status === 'ACTIVE'" class="archive-action-wrap"
+              v-tooltip.top="isSettledAmount(inlineLedger!.total) ? '归档账本' : '账本余额归零后才可归档'">
+          <Button label="归档账本" severity="secondary" outlined class="btn-archive"
+                  :disabled="!isSettledAmount(inlineLedger!.total)"
+                  @click="onArchiveLedger">
+            <FluentIcon name="archive" :size="14" />
+            <span>归档账本</span>
+          </Button>
+        </span>
+        <span v-if="inlineLedger!.status === 'ARCHIVED'" class="profile-archived-note">
+          <FluentIcon name="archive" :size="12" />已归档
+        </span>
+      </div>
+    </div>
+  </section>
 </template>
 
 <style scoped>
@@ -117,11 +126,13 @@ const {
   background: var(--fui-neutral-bg-1, #FFFFFF);
   box-shadow: var(--fui-shadow-card);
 }
+
 .profile-summary-card {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(220px, .8fr);
   overflow: hidden;
 }
+
 .profile-summary-card .profile-identity-card {
   min-width: 0;
   border: 0;

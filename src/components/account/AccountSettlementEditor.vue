@@ -44,7 +44,7 @@ const {
     >
       <div v-if="salesSettlementTargetRow" class="sales-settlement-editor">
         <div class="sales-settlement-head">
-          <span class="sales-settlement-icon"><i class="ti ti-calculator"></i></span>
+          <span class="sales-settlement-icon"><FluentIcon name="calculator" :size="16" /></span>
           <div>
             <strong>{{ salesSettlementEditorTitle }}</strong>
             <small>{{ salesSettlementTargetRow.subject || (salesSettlementTargetRow.entryType === '欠款入账' ? '当前欠款记录' : '当前销售单') }}</small>
@@ -56,7 +56,7 @@ const {
             title="关闭"
             @click="salesSettlementPopover?.hide()"
           >
-            <i class="ti ti-x"></i>
+            <FluentIcon name="dismiss" :size="12" />
           </button>
         </div>
 
@@ -105,13 +105,13 @@ const {
             <strong>￥{{ formatMoney(salesSettlementActualAmount) }}</strong>
             <small>计入当天流水</small>
           </div>
-          <i class="ti ti-plus"></i>
+          <FluentIcon name="add" :size="12" />
           <div>
             <span>定金抵扣</span>
             <strong>￥{{ formatMoney(salesSettlementDepositAmount) }}</strong>
             <small>不重复计入流水</small>
           </div>
-          <i class="ti ti-equal"></i>
+          <span class="sales-summary-op">=</span>
           <div :class="{ invalid: moneyToCents(salesSettlementOutstanding) < 0, outstanding: moneyToCents(salesSettlementOutstanding) > 0 }">
             <span>{{ moneyToCents(salesSettlementOutstanding) < 0 ? '超出金额' : '本单未收' }}</span>
             <div class="sales-settlement-outstanding-line">
@@ -134,7 +134,7 @@ const {
         </div>
 
         <p class="sales-settlement-tip">
-          <i class="ti ti-info-circle"></i>
+          <FluentIcon name="info" :size="14" />
           金额单元格始终表示当天实际收款，定金抵扣和抹零金额都不会重复计入资金流水。
         </p>
 
@@ -149,7 +149,10 @@ const {
           />
           <span></span>
           <Button label="取消" severity="secondary" outlined @click="salesSettlementPopover?.hide()" />
-          <Button label="保存结算" icon="ti ti-check" :loading="salesSettlementSaving" @click="saveSalesSettlement" />
+          <Button label="保存结算" :loading="salesSettlementSaving" @click="saveSalesSettlement">
+            <FluentIcon name="check" :size="14" />
+            <span>保存结算</span>
+          </Button>
         </div>
       </div>
     </Popover>

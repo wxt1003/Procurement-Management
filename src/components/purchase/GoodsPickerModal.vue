@@ -157,7 +157,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
           aria-label="清除所有筛选"
           @click="clearFilters"
         >
-          <i class="ti ti-filter-off"></i>
+          <FluentIcon name="filter-off" :size="14" />
         </button>
       </div>
 
@@ -187,7 +187,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
           @keydown.space.prevent="pick(i)"
         >
           <div class="picker-opt-badge">
-            <i class="ti ti-package"></i>
+            <FluentIcon name="box" :size="16" />
           </div>
           <div class="picker-opt-main">
             <div class="picker-opt-title">
@@ -196,19 +196,19 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
               <span style="font-weight: 500">{{ item.spec }}</span>
             </div>
             <div class="picker-opt-meta">
-              <span><i class="ti ti-building-store"></i> {{ item.supplierName || '未指定供货商' }}</span>
+              <span><FluentIcon name="building-store" :size="12" /> {{ item.supplierName || '未指定供货商' }}</span>
               <span style="margin-left: auto; font-family: var(--fui-font-number); font-weight: 600; color: var(--fui-text-1)">
                 ¥{{ Number(item.price || 0).toFixed(2) }} / {{ item.unit }}
               </span>
             </div>
           </div>
           <div class="picker-opt-check" :class="{ 'is-selected': selectedIndex === i }">
-            <i class="ti ti-check"></i>
+            <FluentIcon name="check" :size="14" />
           </div>
         </li>
       </ul>
       <div v-else class="picker-empty">
-        <i class="ti ti-search-off"></i>
+        <FluentIcon name="search-off" :size="24" />
         <span>当前筛选条件下没有匹配的商品</span>
       </div>
     </div>
@@ -228,7 +228,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
           :disabled="selectedIndex < 0"
           @click="confirmSelection"
         >
-          <i class="ti ti-check"></i>
+          <FluentIcon name="check" :size="14" />
           <span>确认选择</span>
         </button>
       </div>

@@ -60,7 +60,7 @@ function onUpdateVisible(v: boolean) {
     <template #header>
       <div class="entity-dialog-hd">
         <span class="entity-dialog-hd-icon">
-          <i class="ti ti-key"></i>
+          <FluentIcon name="key" :size="20" />
         </span>
         <div class="entity-dialog-hd-text">
           <span class="entity-dialog-hd-title">重置用户密码</span>
@@ -107,7 +107,10 @@ function onUpdateVisible(v: boolean) {
     <template #footer>
       <div class="entity-footer">
         <Button label="取消" severity="secondary" outlined size="small" class="sf-foot-btn" @click="emit('close')" />
-        <Button label="重置密码" icon="ti ti-key" size="small" class="sf-foot-btn" @click="doSave" />
+        <Button size="small" class="sf-foot-btn" @click="doSave">
+          <FluentIcon name="key" :size="14" />
+          <span>重置密码</span>
+        </Button>
       </div>
     </template>
   </Dialog>

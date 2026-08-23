@@ -52,10 +52,11 @@
   --fui-status-info-fg: #0F6CBD;
   --fui-status-info-stroke: #B8D9F8;
 
-  /* ── Fluent 2 Elevation & Shadows ── */
-  --fui-shadow-card: 0 0 2px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.14);
-  --fui-shadow-flyout: 0 0 2px rgba(0,0,0,0.12), 0 4px 8px rgba(0,0,0,0.14);
-  --fui-shadow-dialog: 0 0 8px rgba(0,0,0,0.12), 0 16px 32px rgba(0,0,0,0.16);
+  /* ── Fluent 2 Elevation & Shadows (参照 LogView.vue) ── */
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08);
 
   /* ── Fluent 2 Radii Ramp ── */
   --fui-radius-none: 0;
@@ -123,9 +124,10 @@
   --fui-status-info-fg: #6EB3F7;
   --fui-status-info-stroke: #164877;
 
-  --fui-shadow-card: 0 0 2px rgba(0,0,0,0.28), 0 1px 2px rgba(0,0,0,0.32);
-  --fui-shadow-flyout: 0 0 2px rgba(0,0,0,0.28), 0 4px 8px rgba(0,0,0,0.32);
-  --fui-shadow-dialog: 0 0 8px rgba(0,0,0,0.28), 0 16px 32px rgba(0,0,0,0.36);
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.36), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.28), 0 16px 32px rgba(0, 0, 0, 0.36);
 
   --fui-stroke-focus-1: #FFFFFF;
   --fui-stroke-focus-2: #000000;

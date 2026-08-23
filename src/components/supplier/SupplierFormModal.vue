@@ -178,7 +178,7 @@ function onUpdateVisible(v: boolean) {
     <template #header>
       <div class="fui-dialog-header">
         <div class="fui-dialog-icon">
-          <i class="ti ti-building-store"></i>
+          <FluentIcon name="building-store" :size="20" />
         </div>
         <div class="fui-dialog-title-group">
           <h3 class="fui-dialog-title">{{ editing ? '编辑供应商' : '添加供应商' }}</h3>
@@ -243,17 +243,25 @@ function onUpdateVisible(v: boolean) {
                 @keyup.enter="confirmEditBrand(index)"
                 @keyup.esc="editingBrandIndex = null"
               />
-              <Button icon="ti ti-check" text rounded size="small" aria-label="保存" @click="confirmEditBrand(index)" />
-              <Button icon="ti ti-x" text rounded size="small" severity="secondary" aria-label="取消" @click="editingBrandIndex = null" />
+              <Button text rounded size="small" aria-label="保存" @click="confirmEditBrand(index)">
+                <FluentIcon name="checkmark" :size="14" />
+              </Button>
+              <Button text rounded size="small" severity="secondary" aria-label="取消" @click="editingBrandIndex = null">
+                <FluentIcon name="dismiss" :size="14" />
+              </Button>
             </template>
             <template v-else>
               <span class="fui-brand-label">
-                <i class="ti ti-tag"></i>
+                <FluentIcon name="tag" :size="14" />
                 <span>{{ brand }}</span>
               </span>
               <div class="fui-brand-actions">
-                <Button icon="ti ti-pencil" text rounded size="small" aria-label="编辑" @click="beginEditBrand(index)" />
-                <Button icon="ti ti-trash" text rounded size="small" severity="danger" aria-label="删除" @click="removeBrand(index)" />
+                <Button text rounded size="small" aria-label="编辑" @click="beginEditBrand(index)">
+                  <FluentIcon name="edit" :size="14" />
+                </Button>
+                <Button text rounded size="small" severity="danger" aria-label="删除" @click="removeBrand(index)">
+                  <FluentIcon name="delete" :size="14" />
+                </Button>
               </div>
             </template>
           </div>
@@ -274,13 +282,14 @@ function onUpdateVisible(v: boolean) {
         </div>
         <Button
           v-else
-          label="新增品牌"
-          icon="ti ti-plus"
           size="small"
           severity="secondary"
           class="fui-brand-add-btn"
           @click="addingBrand = true"
-        />
+        >
+          <FluentIcon name="add" :size="14" />
+          <span>新增品牌</span>
+        </Button>
         <small v-if="brandErr" class="fui-err-text">{{ brandErr }}</small>
       </section>
 
@@ -289,7 +298,7 @@ function onUpdateVisible(v: boolean) {
         <header class="fui-section-header">
           <span class="fui-section-title">供应商分类</span>
           <span class="fui-section-hint" :class="{ 'is-selected-hint': Boolean(form.type) }">
-            <i class="ti ti-check" v-if="form.type"></i>
+            <FluentIcon name="checkmark" :size="12" v-if="form.type" />
             {{ form.type ? `已选：${form.type}` : '点击下方标签快速指定' }}
           </span>
         </header>
@@ -303,13 +312,13 @@ function onUpdateVisible(v: boolean) {
             :class="{ active: form.type === t }"
             @click="selectType(t)"
           >
-            <i class="ti ti-check fui-type-check"></i>
+            <FluentIcon name="checkmark" :size="12" class="fui-type-check" />
             <span>{{ t }}</span>
             <span
               class="fui-type-remove"
               title="删除此类型"
               @click.stop="removeType(t)"
-            ><i class="ti ti-x"></i></span>
+            ><FluentIcon name="dismiss" :size="10" /></span>
           </button>
 
           <button
@@ -318,7 +327,7 @@ function onUpdateVisible(v: boolean) {
             class="fui-type-tag fui-type-add"
             @click="addingType = true"
           >
-            <i class="ti ti-plus"></i>
+            <FluentIcon name="add" :size="12" />
             <span>新增分类</span>
           </button>
         </div>

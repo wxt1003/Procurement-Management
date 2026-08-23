@@ -6,17 +6,17 @@ const route = useRoute()
 const router = useRouter()
 
 const links = [
-  { path: '/purchase', label: '进货记录', icon: 'ti ti-clipboard-list', navKey: 'purchase' },
-  { path: '/debt/ledger', label: '地址账本', icon: 'ti ti-book-2', navKey: 'debt-ledger' },
-  { path: '/debt/customer', label: '客户档案', icon: 'ti ti-users', navKey: 'debt-customer' },
-  { path: '/settings', label: '系统设置', icon: 'ti ti-settings', navKey: 'settings' },
+  { path: '/purchase', label: '进货记录', icon: 'receipt', navKey: 'purchase' },
+  { path: '/debt/ledger', label: '地址账本', icon: 'book', navKey: 'debt-ledger' },
+  { path: '/debt/customer', label: '客户档案', icon: 'people', navKey: 'debt-customer' },
+  { path: '/settings', label: '系统设置', icon: 'settings', navKey: 'settings' },
 ]
 </script>
 
 <template>
   <header class="debt-top-nav">
     <div class="debt-nav-brand">
-      <span class="debt-brand-icon"><i class="ti ti-building-bank"></i></span>
+      <span class="debt-brand-icon"><FluentIcon name="money" :size="16" /></span>
       <strong>往来账务</strong>
     </div>
 
@@ -28,13 +28,13 @@ const links = [
         :class="{ active: route.meta.navKey === link.navKey }"
         @click="router.push(link.path)"
       >
-        <i :class="link.icon"></i>
+        <FluentIcon :name="link.icon" :filled="route.meta.navKey === link.navKey" :size="16" />
         {{ link.label }}
       </button>
     </nav>
 
     <div class="debt-nav-actions">
-      <button type="button" class="nav-icon-btn" v-tooltip.bottom="'帮助'"><i class="ti ti-help"></i></button>
+      <button type="button" class="nav-icon-btn" v-tooltip.bottom="'帮助'"><FluentIcon name="help" :size="16" /></button>
       <span class="nav-divider"></span>
       <ThemeSwitcher />
     </div>

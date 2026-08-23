@@ -23,7 +23,7 @@ const style = computed(() => paymentMethodPillStyle(label.value))
     :class="{ 'payment-method-pill-option': props.option }"
     :style="style"
   >
-    <i :class="icon"></i>
+    <FluentIcon :name="icon" :size="12" />
     <span>{{ label }}</span>
   </span>
 </template>

@@ -121,9 +121,9 @@ const typeChipClass = computed(() => {
 })
 
 const typeChipIcon = computed(() => {
-  if (form.type === 'COMPANY') return 'ti ti-building'
-  if (form.type === 'RETAIL') return 'ti ti-shopping-bag'
-  return 'ti ti-user'
+  if (form.type === 'COMPANY') return 'building'
+  if (form.type === 'RETAIL') return 'bag'
+  return 'person'
 })
 
 const typeChipLabel = computed(() => {
@@ -176,7 +176,7 @@ function onUpdateVisible(v: boolean) {
     <template #header>
       <div class="fui-dialog-header">
         <div class="fui-header-icon" :class="{ 'is-edit': isEditing }">
-          <i :class="isEditing ? 'ti ti-user-edit' : 'ti ti-user-plus'" aria-hidden="true"></i>
+          <FluentIcon :name="isEditing ? 'user-edit' : 'user-plus'" :size="18" aria-hidden="true" />
         </div>
         <div class="fui-header-text">
           <div class="fui-header-title-row">
@@ -194,7 +194,7 @@ function onUpdateVisible(v: boolean) {
       <!-- Live Preview Card (实时档案卡片) -->
       <div class="fui-preview-card" aria-label="档案预览">
         <div class="fui-preview-avatar" :class="typeLogoClass">
-          <i :class="typeChipIcon" aria-hidden="true"></i>
+          <FluentIcon :name="typeChipIcon" :size="20" aria-hidden="true" />
         </div>
         <div class="fui-preview-meta">
           <div class="fui-preview-name" :class="{ placeholder: !form.name.trim() }">
@@ -202,19 +202,19 @@ function onUpdateVisible(v: boolean) {
           </div>
           <div class="fui-preview-sub">
             <span class="fui-status-pill" :class="typeChipClass">
-              <i :class="typeChipIcon" aria-hidden="true"></i>
+              <FluentIcon :name="typeChipIcon" :size="12" aria-hidden="true" />
               {{ typeChipLabel }}
             </span>
             <span class="fui-preview-phone tnum" :class="{ muted: !form.phone.trim() }">
-              <i class="ti ti-phone" aria-hidden="true"></i>
+              <FluentIcon name="phone" :size="12" aria-hidden="true" />
               {{ previewPhone }}
             </span>
           </div>
         </div>
         <div v-if="!isEditing && form.withLedger" class="fui-preview-result">
-          <span><i class="ti ti-user-check" aria-hidden="true"></i>客户档案</span>
-          <i class="ti ti-plus fui-result-plus" aria-hidden="true"></i>
-          <span><i class="ti ti-book-2" aria-hidden="true"></i>送货账本</span>
+          <span><FluentIcon name="user-check" :size="12" aria-hidden="true" />客户档案</span>
+          <FluentIcon name="add" :size="10" class="fui-result-plus" aria-hidden="true" />
+          <span><FluentIcon name="book-2" :size="12" aria-hidden="true" />送货账本</span>
         </div>
       </div>
 
@@ -232,12 +232,12 @@ function onUpdateVisible(v: boolean) {
             :class="{ active: form.type === 'COMPANY' }"
             @click="selectType('COMPANY')"
           >
-            <div class="fui-type-icon company"><i class="ti ti-building" aria-hidden="true"></i></div>
+            <div class="fui-type-icon company"><FluentIcon name="building" :size="18" aria-hidden="true" /></div>
             <div class="fui-type-meta">
               <div class="fui-type-title">公司</div>
               <div class="fui-type-sub">长期合作的装饰/工程公司</div>
             </div>
-            <i v-if="form.type === 'COMPANY'" class="ti ti-circle-check-filled fui-type-check" aria-hidden="true"></i>
+            <FluentIcon v-if="form.type === 'COMPANY'" name="checkmark-circle" :filled="true" :size="14" class="fui-type-check" aria-hidden="true" />
           </button>
 
           <button
@@ -248,12 +248,12 @@ function onUpdateVisible(v: boolean) {
             :class="{ active: form.type === 'INDIVIDUAL' }"
             @click="selectType('INDIVIDUAL')"
           >
-            <div class="fui-type-icon individual"><i class="ti ti-user" aria-hidden="true"></i></div>
+            <div class="fui-type-icon individual"><FluentIcon name="person" :size="18" aria-hidden="true" /></div>
             <div class="fui-type-meta">
               <div class="fui-type-title">个人</div>
               <div class="fui-type-sub">工长、项目经理、散户</div>
             </div>
-            <i v-if="form.type === 'INDIVIDUAL'" class="ti ti-circle-check-filled fui-type-check" aria-hidden="true"></i>
+            <FluentIcon v-if="form.type === 'INDIVIDUAL'" name="checkmark-circle" :filled="true" :size="14" class="fui-type-check" aria-hidden="true" />
           </button>
 
           <button
@@ -264,12 +264,12 @@ function onUpdateVisible(v: boolean) {
             :class="{ active: form.type === 'RETAIL' }"
             @click="selectType('RETAIL')"
           >
-            <div class="fui-type-icon retail"><i class="ti ti-shopping-bag" aria-hidden="true"></i></div>
+            <div class="fui-type-icon retail"><FluentIcon name="bag" :size="18" aria-hidden="true" /></div>
             <div class="fui-type-meta">
               <div class="fui-type-title">零售</div>
               <div class="fui-type-sub">一次性客户、现结短账期</div>
             </div>
-            <i v-if="form.type === 'RETAIL'" class="ti ti-circle-check-filled fui-type-check" aria-hidden="true"></i>
+            <FluentIcon v-if="form.type === 'RETAIL'" name="checkmark-circle" :filled="true" :size="14" class="fui-type-check" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -281,7 +281,7 @@ function onUpdateVisible(v: boolean) {
             <span>客户名称 <span class="req">*</span></span>
           </label>
           <div class="fui-input-box">
-            <i class="ti ti-id-badge-2 fui-input-icon" aria-hidden="true"></i>
+            <FluentIcon name="person" :size="14" class="fui-input-icon" aria-hidden="true" />
             <InputText
               id="cf-name"
               ref="nameInput"
@@ -299,7 +299,7 @@ function onUpdateVisible(v: boolean) {
             <span>联系电话 <span class="req">*</span></span>
           </label>
           <div class="fui-input-box" :class="{ 'is-invalid': phoneDupCustomers.length }">
-            <i class="ti ti-phone fui-input-icon" aria-hidden="true"></i>
+            <FluentIcon name="phone" :size="14" class="fui-input-icon" aria-hidden="true" />
             <InputText
               id="cf-phone"
               ref="phoneInput"
@@ -314,7 +314,7 @@ function onUpdateVisible(v: boolean) {
 
       <!-- 重复电话警告提示 -->
       <div v-if="phoneDupCustomers.length" class="fui-phone-warn-banner" :title="phoneDupMessage">
-        <i class="ti ti-alert-triangle" aria-hidden="true"></i>
+        <FluentIcon name="warning" :size="14" aria-hidden="true" />
         <span>{{ phoneDupMessage }}</span>
       </div>
 
@@ -324,7 +324,7 @@ function onUpdateVisible(v: boolean) {
           <span>备注说明</span>
         </label>
         <div class="fui-input-box fui-textarea-box">
-          <i class="ti ti-notes fui-input-icon" aria-hidden="true"></i>
+          <FluentIcon name="note" :size="14" class="fui-input-icon" aria-hidden="true" />
           <Textarea
             id="cf-remark"
             ref="remarkInput"
@@ -352,7 +352,7 @@ function onUpdateVisible(v: boolean) {
             @click="form.withLedger = !form.withLedger"
           >
             <div class="fui-ledger-toggle-icon">
-              <i class="ti ti-map-pin-plus" aria-hidden="true"></i>
+              <FluentIcon name="location" :size="18" aria-hidden="true" />
             </div>
             <div class="fui-ledger-toggle-meta">
               <div class="fui-ledger-title">同时创建首个送货账本</div>
@@ -370,7 +370,7 @@ function onUpdateVisible(v: boolean) {
                   <span>项目 / 送货地址 <span class="req">*</span></span>
                 </label>
                 <div class="fui-input-box">
-                  <i class="ti ti-map-pin fui-input-icon" aria-hidden="true"></i>
+                  <FluentIcon name="location" :size="14" class="fui-input-icon" aria-hidden="true" />
                   <InputText
                     id="cf-address"
                     ref="addressInput"
@@ -388,7 +388,7 @@ function onUpdateVisible(v: boolean) {
                     <span>收货人</span>
                   </label>
                   <div class="fui-input-box">
-                    <i class="ti ti-user-circle fui-input-icon" aria-hidden="true"></i>
+                    <FluentIcon name="person-circle" :size="14" class="fui-input-icon" aria-hidden="true" />
                     <InputText
                       id="cf-recipient"
                       ref="recipientInput"
@@ -405,7 +405,7 @@ function onUpdateVisible(v: boolean) {
                     <span>收货电话</span>
                   </label>
                   <div class="fui-input-box">
-                    <i class="ti ti-phone fui-input-icon" aria-hidden="true"></i>
+                    <FluentIcon name="phone" :size="14" class="fui-input-icon" aria-hidden="true" />
                     <InputText
                       id="cf-recipient-phone"
                       ref="recipientPhoneInput"
@@ -427,7 +427,7 @@ function onUpdateVisible(v: boolean) {
     <template #footer>
       <div class="fui-dialog-footer">
         <div class="fui-footer-tip">
-          <i class="ti ti-info-circle" aria-hidden="true"></i>
+          <FluentIcon name="info" :size="14" aria-hidden="true" />
           <span>带 <em class="req-star">*</em> 标记的为必填项</span>
         </div>
         <div class="fui-footer-actions">
@@ -439,11 +439,13 @@ function onUpdateVisible(v: boolean) {
           />
           <Button
             :label="isEditing ? '保存修改' : (form.withLedger ? '保存并建账本' : '保存客户')"
-            icon="ti ti-device-floppy"
             :disabled="!canSave"
             class="fui-btn-primary"
             @click="doSave"
-          />
+          >
+            <FluentIcon name="save" :size="14" />
+            <span>{{ isEditing ? '保存修改' : (form.withLedger ? '保存并建账本' : '保存客户') }}</span>
+          </Button>
         </div>
       </div>
     </template>

@@ -4,7 +4,6 @@ import { useToast } from 'primevue/usetoast'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
-import InputNumber from 'primevue/inputnumber'
 import SalarySummaryPrintSheet from '../components/attendance/SalarySummaryPrintSheet.vue'
 import {
   accessAttendanceSalaryConfigs,
@@ -349,7 +348,7 @@ function roundMoney(value: number) {
 }
 
 function formatMoney(value: number) {
-  return value.toLocaleString('zh-CN', { style: 'currency', currency: 'CNY' })
+  return `¥${Number(value || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 function formatRestDays(value: number) {
@@ -778,149 +777,262 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="attendance-page">
-    <header class="attendance-header">
-      <div>
-        <h1>考勤管理</h1>
-        <p>按月维护员工每日考勤，点击日期方块切换全勤、半天、休息</p>
+  <main class="fui-attendance-workspace" aria-label="员工考勤管理工作台">
+    <!-- ── 1. Page Header & Toolbar ── -->
+    <header class="fui-attendance-header">
+      <div class="fui-header-info">
+        <h1 class="fui-header-title">考勤管理</h1>
+        <p class="fui-header-subtitle">按月维护员工每日考勤，点击日期方块快速切换全勤、半天、休息</p>
       </div>
-      <div class="header-actions">
-        <input v-model="month" type="month" class="month-input" @change="handleMonthChange" />
-        <Button icon="ti ti-download" label="导出" severity="secondary" outlined @click="exportExcel" />
-        <Button icon="ti ti-user-plus" label="新增员工" @click="openCreateEmployee" />
+
+      <div class="fui-header-actions">
+        <div class="fui-month-picker-wrap">
+          <FluentIcon name="calendar" :size="14" class="fui-month-icon" />
+          <input
+            v-model="month"
+            type="month"
+            class="fui-month-input"
+            aria-label="选择考勤月份"
+            @change="handleMonthChange"
+          />
+        </div>
+        <Button
+          severity="secondary"
+          outlined
+          class="fui-btn-secondary"
+          @click="exportExcel"
+        >
+          <FluentIcon name="arrow-download" :size="14" />
+          <span>导出考勤</span>
+        </Button>
+        <Button
+          class="fui-btn-primary"
+          @click="openCreateEmployee"
+        >
+          <FluentIcon name="person-add" :size="14" />
+          <span>新增员工</span>
+        </Button>
       </div>
     </header>
 
-    <section class="attendance-legend">
-      <span v-for="meta in statusMeta" :key="meta.label" :class="['legend-pill', meta.className]">{{ meta.label }}</span>
-      <span class="legend-count">{{ employees.length }} 名员工 · {{ days.length }} 天</span>
+    <!-- ── 2. Attendance Status Legend ── -->
+    <section class="fui-attendance-legend" aria-label="考勤状态图例">
+      <div class="legend-items">
+        <span class="legend-pill full">
+          <span class="legend-dot"></span>
+          <span class="legend-text">全勤</span>
+        </span>
+        <span class="legend-pill half">
+          <span class="legend-dot"></span>
+          <span class="legend-text">半天</span>
+        </span>
+        <span class="legend-pill rest">
+          <span class="legend-dot"></span>
+          <span class="legend-text">休息</span>
+        </span>
+        <span class="legend-pill payday">
+          <span class="legend-dot"></span>
+          <span class="legend-text">发薪日</span>
+        </span>
+      </div>
+      <div class="legend-stats">
+        <span class="legend-count tnum">{{ employees.length }} 名员工 · {{ days.length }} 天</span>
+      </div>
     </section>
 
-    <section class="attendance-sheet" :class="{ loading }">
-      <table>
-        <thead>
-          <tr>
-            <th class="employee-col">姓名</th>
-            <th v-for="day in days" :key="day.date" class="day-head" :class="{ weekend: day.weekend, payday: day.day === 15 }">
-              <span>{{ day.day }}</span>
-            </th>
-            <th class="sum-col">全</th>
-            <th class="sum-col">半</th>
-            <th class="sum-col">休</th>
-            <th class="action-col"></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-if="employees.length === 0">
-            <td class="empty-cell" :colspan="days.length + 5">暂无员工，先新增员工后开始登记考勤</td>
-          </tr>
-          <tr v-for="employee in employees" :key="employee.id">
-            <th class="employee-col">
-              <button type="button" class="employee-name" @click="openEditEmployee(employee)">
-                <strong>{{ employee.name }}</strong>
-              </button>
-            </th>
-            <td v-for="day in days" :key="`${employee.id}-${day.date}`" class="day-cell" :class="{ weekend: day.weekend, payday: day.day === 15 }">
-              <button
-                type="button"
-                class="status-cell"
-                :class="[isFutureDate(day.date) ? 'future' : statusMeta[getCellStatus(employee.id, day.date)].className, { saving: savingCell === recordKey(employee.id, day.date) }]"
-                :title="isFutureDate(day.date) ? `${employee.name} ${day.date} 未到日期` : `${employee.name} ${day.date} ${statusMeta[getCellStatus(employee.id, day.date)].label}`"
-                :aria-label="isFutureDate(day.date) ? `${employee.name} ${day.date} 未到日期` : `${employee.name} ${day.date} ${statusMeta[getCellStatus(employee.id, day.date)].label}`"
-                :disabled="isFutureDate(day.date)"
-                @click="toggleCell(employee, day.date)"
-              ></button>
-            </td>
-            <td class="sum-col">{{ summary[employee.id]?.full ?? 0 }}</td>
-            <td class="sum-col">{{ summary[employee.id]?.half ?? 0 }}</td>
-            <td class="sum-col">{{ summary[employee.id]?.rest ?? 0 }}</td>
-            <td class="action-col">
-              <button type="button" class="row-action" title="编辑" @click="openEditEmployee(employee)"><i class="ti ti-edit"></i></button>
-              <button type="button" class="row-action danger" title="删除" @click="removeEmployee(employee)"><i class="ti ti-trash"></i></button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <!-- ── 3. Main Attendance Sheet Grid ── -->
+    <section class="fui-attendance-sheet-card" :class="{ loading }" aria-label="员工考勤表">
+      <div class="fui-sheet-scroll-wrap">
+        <table class="fui-attendance-table">
+          <thead>
+            <tr>
+              <th class="employee-col">姓名</th>
+              <th
+                v-for="day in days"
+                :key="day.date"
+                class="day-head"
+                :class="{ weekend: day.weekend, payday: day.day === 15 }"
+              >
+                <span class="day-num tnum">{{ day.day }}</span>
+              </th>
+              <th class="sum-col">全勤</th>
+              <th class="sum-col">半天</th>
+              <th class="sum-col">休息</th>
+              <th class="action-col">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="employees.length === 0">
+              <td class="empty-cell" :colspan="days.length + 5">
+                <div class="empty-wrap">
+                  <FluentIcon name="person-add" :size="28" />
+                  <span>暂无员工，请先点击右上角“新增员工”开始登记考勤</span>
+                </div>
+              </td>
+            </tr>
+            <tr v-for="employee in employees" :key="employee.id">
+              <th class="employee-col">
+                <button
+                  type="button"
+                  class="employee-name-btn"
+                  title="点击编辑员工"
+                  @click="openEditEmployee(employee)"
+                >
+                  <span class="employee-avatar">{{ employee.name.slice(0, 1) }}</span>
+                  <strong class="employee-name">{{ employee.name }}</strong>
+                </button>
+              </th>
+              <td
+                v-for="day in days"
+                :key="`${employee.id}-${day.date}`"
+                class="day-cell"
+                :class="{ weekend: day.weekend, payday: day.day === 15 }"
+              >
+                <button
+                  type="button"
+                  class="status-cell"
+                  :class="[
+                    isFutureDate(day.date) ? 'future' : statusMeta[getCellStatus(employee.id, day.date)].className,
+                    { saving: savingCell === recordKey(employee.id, day.date) }
+                  ]"
+                  :title="isFutureDate(day.date) ? `${employee.name} ${day.date} 未到日期` : `${employee.name} ${day.date} ${statusMeta[getCellStatus(employee.id, day.date)].label}`"
+                  :aria-label="isFutureDate(day.date) ? `${employee.name} ${day.date} 未到日期` : `${employee.name} ${day.date} ${statusMeta[getCellStatus(employee.id, day.date)].label}`"
+                  :disabled="isFutureDate(day.date)"
+                  @click="toggleCell(employee, day.date)"
+                >
+                  <FluentIcon
+                    v-if="!isFutureDate(day.date) && getCellStatus(employee.id, day.date) === 'FULL'"
+                    name="checkmark"
+                    :size="10"
+                    class="status-icon"
+                  />
+                  <span v-else-if="!isFutureDate(day.date) && getCellStatus(employee.id, day.date) === 'HALF'" class="status-half-symbol">½</span>
+                </button>
+              </td>
+              <td class="sum-col tnum sum-full">{{ summary[employee.id]?.full ?? 0 }}</td>
+              <td class="sum-col tnum sum-half">{{ summary[employee.id]?.half ?? 0 }}</td>
+              <td class="sum-col tnum sum-rest">{{ summary[employee.id]?.rest ?? 0 }}</td>
+              <td class="action-col">
+                <div class="row-actions">
+                  <button
+                    type="button"
+                    class="row-action-btn"
+                    title="编辑员工"
+                    @click="openEditEmployee(employee)"
+                  >
+                    <FluentIcon name="edit" :size="13" />
+                  </button>
+                  <button
+                    type="button"
+                    class="row-action-btn danger"
+                    title="删除员工"
+                    @click="removeEmployee(employee)"
+                  >
+                    <FluentIcon name="delete" :size="13" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
-    <section class="salary-calculator">
-      <header class="salary-section-header">
-        <div class="salary-section-title">
-          <span class="salary-section-icon"><i class="ti ti-cash-banknote"></i></span>
+    <!-- ── 4. Salary Calculation Section ── -->
+    <section class="fui-salary-section" aria-label="工资计算">
+      <header class="fui-salary-header">
+        <div class="salary-title-wrap">
+          <span class="salary-header-icon">
+            <FluentIcon name="money" :size="18" />
+          </span>
           <div>
-            <h2>工资计算</h2>
-            <p>{{ month }} · 根据本月考勤中的休息与半天记录实时计算</p>
+            <h2 class="salary-title">工资计算</h2>
+            <p class="salary-subtitle">{{ month }} · 根据本月考勤中的休息与半天记录实时计算</p>
           </div>
         </div>
         <div v-if="salaryUnlocked" class="salary-header-actions">
           <Button
-            label="工资条汇总"
-            icon="ti ti-file-export"
             size="small"
+            class="fui-btn-primary"
             @click="openSalarySummaryExport"
-          />
+          >
+            <FluentIcon name="arrow-upload" :size="14" />
+            <span>工资条汇总</span>
+          </Button>
           <Button
-            label="锁定工资"
-            icon="ti ti-lock"
             severity="secondary"
             outlined
             size="small"
+            class="fui-btn-secondary"
             @click="lockSalaryAccess"
-          />
+          >
+            <FluentIcon name="lock" :size="14" />
+            <span>锁定工资</span>
+          </Button>
         </div>
       </header>
 
+      <!-- Locked State Card -->
       <div v-if="!salaryUnlocked" class="salary-locked-panel">
-        <span class="salary-lock-icon"><i class="ti ti-lock"></i></span>
-        <div>
-          <strong>工资数据已设置访问保护</strong>
-          <p>{{ salaryPasswordSet ? '输入工资访问密码后，才能查看和修改员工工资。' : '首次使用请设置工资访问密码，密码设置后才能进入。' }}</p>
+        <span class="salary-lock-icon">
+          <FluentIcon name="lock" :size="24" />
+        </span>
+        <div class="salary-locked-text">
+          <strong>工资数据已启用访问保护</strong>
+          <p>{{ salaryPasswordSet ? '输入工资访问密码后，才能查看和修改员工工资数据。' : '首次使用请设置工资访问密码，密码设置后方可进入。' }}</p>
         </div>
         <Button
-          :label="salaryStatusLoading || loading ? '正在检查…' : salaryPasswordSet ? '输入密码查看' : '设置访问密码'"
-          :icon="salaryPasswordSet ? 'ti ti-key' : 'ti ti-lock-plus'"
+          class="fui-btn-primary salary-unlock-btn"
           :loading="salaryStatusLoading || loading"
           :disabled="salaryStatusLoading || loading"
           @click="openSalaryAccessDialog"
-        />
+        >
+          <FluentIcon
+            :name="salaryStatusLoading || loading ? 'sync' : salaryPasswordSet ? 'key' : 'lock'"
+            :size="14"
+            :class="{ spin: salaryStatusLoading || loading }"
+          />
+          <span>{{ salaryStatusLoading || loading ? '正在检查…' : salaryPasswordSet ? '输入密码解锁' : '设置访问密码' }}</span>
+        </Button>
       </div>
 
+      <!-- Unlocked State Grid -->
       <template v-else>
-        <div class="salary-formula-note">
-          <i class="ti ti-calculator"></i>
-          <span>本月应发工资 = 月到手工资 + 四舍五入（月工资 ÷ 30）×（应休天数 − 实际休息天数）</span>
-          <small>半天按 0.5 个休息日计算</small>
+        <div class="salary-formula-banner">
+          <FluentIcon name="calculator" :size="15" />
+          <span class="formula-text">本月应发工资 = 月到手工资 + 四舍五入（月工资 ÷ 30）×（应休天数 − 实际休息天数）</span>
+          <small class="formula-tip">半天按 0.5 个休息日统计</small>
         </div>
 
-        <div class="salary-overview">
-          <article>
-            <span>已配置员工</span>
-            <strong>{{ salaryTotals.configured }}<small> / {{ employees.length }} 人</small></strong>
+        <div class="salary-kpi-grid">
+          <article class="salary-kpi-card">
+            <span class="kpi-label">已配置员工</span>
+            <strong class="kpi-value tnum">{{ salaryTotals.configured }}<small> / {{ employees.length }} 人</small></strong>
           </article>
-          <article class="salary-overview-payable">
-            <span>预计应发合计</span>
-            <strong>{{ formatMoney(salaryTotals.payable) }}</strong>
+          <article class="salary-kpi-card tone-payable">
+            <span class="kpi-label">预计应发合计</span>
+            <strong class="kpi-value tnum">{{ formatMoney(salaryTotals.payable) }}</strong>
           </article>
-          <article class="salary-overview-supplement">
-            <span>休息余额补发</span>
-            <strong>+{{ formatMoney(salaryTotals.supplement) }}</strong>
+          <article class="salary-kpi-card tone-supplement">
+            <span class="kpi-label">休息余额补发</span>
+            <strong class="kpi-value tnum">+{{ formatMoney(salaryTotals.supplement) }}</strong>
           </article>
-          <article class="salary-overview-deduction">
-            <span>超休扣除</span>
-            <strong>-{{ formatMoney(salaryTotals.deduction) }}</strong>
+          <article class="salary-kpi-card tone-deduction">
+            <span class="kpi-label">超休扣除</span>
+            <strong class="kpi-value tnum">-{{ formatMoney(salaryTotals.deduction) }}</strong>
           </article>
         </div>
 
         <div v-if="employees.length === 0" class="salary-empty">
-          <i class="ti ti-users-minus"></i>
+          <FluentIcon name="users-group" :size="32" />
           <span>暂无员工，请先在上方新增员工</span>
         </div>
 
-        <div v-else class="salary-card-grid">
+        <div v-else class="salary-cards-grid">
           <article v-for="row in salaryRows" :key="row.employee.id" class="salary-card">
             <header class="salary-card-header">
               <span class="salary-avatar">{{ row.employee.name.slice(0, 1) }}</span>
-              <div>
+              <div class="salary-card-id">
                 <strong>{{ row.employee.name }}</strong>
                 <small>{{ row.employee.employeeNo || `${month} 工资` }}</small>
               </div>
@@ -929,95 +1041,132 @@ onMounted(() => {
                 :class="{ supplement: row.restDayBalance > 0, deduction: row.restDayBalance < 0 }"
               >
                 {{ row.restDayBalance > 0
-                  ? `剩余 ${formatRestDays(row.restDayBalance)} 天`
+                  ? `补休 ${formatRestDays(row.restDayBalance)} 天`
                   : row.restDayBalance < 0
-                    ? `多休 ${formatRestDays(Math.abs(row.restDayBalance))} 天`
-                    : '休息刚好' }}
+                    ? `超休 ${formatRestDays(Math.abs(row.restDayBalance))} 天`
+                    : '休假正常' }}
               </span>
             </header>
 
-            <div class="salary-input-grid">
-              <label>
-                <span>月到手工资</span>
-                <InputNumber
-                  v-model="row.draft.monthlySalary"
-                  mode="currency"
-                  currency="CNY"
-                  locale="zh-CN"
-                  :min="0"
-                  :min-fraction-digits="2"
-                  :max-fraction-digits="2"
-                  placeholder="请输入月工资"
-                />
-              </label>
-              <label>
-                <span>每月应休天数</span>
-                <InputNumber
-                  v-model="row.draft.entitledRestDays"
-                  :min="0"
-                  :max="31"
-                  :step="0.5"
-                  :min-fraction-digits="0"
-                  :max-fraction-digits="1"
-                  suffix=" 天"
-                  placeholder="请输入应休天数"
-                />
-              </label>
-            </div>
+            <div class="salary-card-body">
+              <div class="salary-inputs-row">
+                <div class="salary-field">
+                  <label :for="`salary-base-${row.employee.id}`">月到手工资</label>
+                  <div class="salary-input-wrap">
+                    <span class="input-prefix">¥</span>
+                    <input
+                      :id="`salary-base-${row.employee.id}`"
+                      v-model.number="salaryDrafts[row.employee.id].monthlySalary"
+                      type="number"
+                      min="0"
+                      step="100"
+                      placeholder="0.00"
+                      class="salary-num-input tnum"
+                      @blur="salaryDrafts[row.employee.id].monthlySalary = Math.max(0, Number(salaryDrafts[row.employee.id].monthlySalary || 0))"
+                    />
+                  </div>
+                </div>
 
-            <div class="salary-calculation-grid">
-              <div>
-                <span>实际休息</span>
-                <strong>{{ formatRestDays(row.actualRestDays) }} 天</strong>
-                <small>休息 {{ summary[row.employee.id]?.rest ?? 0 }} 天 · 半天 {{ summary[row.employee.id]?.half ?? 0 }} 次</small>
+                <div class="salary-field">
+                  <label :for="`salary-rest-${row.employee.id}`">应休天数</label>
+                  <div class="salary-input-wrap">
+                    <input
+                      :id="`salary-rest-${row.employee.id}`"
+                      v-model.number="salaryDrafts[row.employee.id].entitledRestDays"
+                      type="number"
+                      min="0"
+                      max="31"
+                      step="0.5"
+                      placeholder="0"
+                      class="salary-num-input tnum"
+                      @blur="salaryDrafts[row.employee.id].entitledRestDays = Math.max(0, Number(salaryDrafts[row.employee.id].entitledRestDays || 0))"
+                    />
+                    <span class="input-suffix">天</span>
+                  </div>
+                </div>
               </div>
-              <div>
-                <span>四舍五入日工资</span>
-                <strong>{{ formatMoney(row.dailySalary) }}</strong>
-                <small>{{ formatMoney(row.monthlySalary) }} ÷ 30</small>
-              </div>
-              <div :class="row.adjustment >= 0 ? 'is-supplement' : 'is-deduction'">
-                <span>{{ row.adjustment >= 0 ? '补发金额' : '扣除金额' }}</span>
-                <strong>{{ row.adjustment >= 0 ? '+' : '-' }}{{ formatMoney(Math.abs(row.adjustment)) }}</strong>
-                <small>日工资 × {{ formatRestDays(Math.abs(row.restDayBalance)) }} 天</small>
+
+              <div class="salary-details-grid">
+                <div class="detail-item">
+                  <span class="detail-label">实休天数</span>
+                  <strong class="detail-val tnum">{{ formatRestDays(row.actualRestDays) }} 天</strong>
+                  <small class="detail-tip">考勤统计</small>
+                </div>
+
+                <div class="detail-item">
+                  <span class="detail-label">日工资折算</span>
+                  <strong class="detail-val tnum">¥{{ formatRestDays(row.dailySalary) }}</strong>
+                  <small class="detail-tip">月工资 ÷ 30</small>
+                </div>
+
+                <div
+                  class="detail-item"
+                  :class="{ 'is-supplement': row.adjustment > 0, 'is-deduction': row.adjustment < 0 }"
+                >
+                  <span class="detail-label">{{ row.adjustment >= 0 ? '补发金额' : '扣除金额' }}</span>
+                  <strong class="detail-val tnum">{{ row.adjustment >= 0 ? '+' : '-' }}¥{{ formatRestDays(Math.abs(row.adjustment)) }}</strong>
+                  <small class="detail-tip">{{ formatRestDays(Math.abs(row.restDayBalance)) }} 天差额</small>
+                </div>
               </div>
             </div>
 
             <footer class="salary-card-footer">
-              <div>
-                <span>本月应发工资</span>
-                <strong>{{ formatMoney(row.payableSalary) }}</strong>
+              <div class="payable-block">
+                <span class="payable-label">本月应发工资</span>
+                <strong class="payable-val tnum">{{ formatMoney(row.payableSalary) }}</strong>
               </div>
               <Button
-                label="保存配置"
-                icon="ti ti-device-floppy"
                 size="small"
+                class="fui-btn-save-salary"
                 :loading="salarySavingEmployeeId === row.employee.id"
                 :disabled="salarySavingEmployeeId !== null && salarySavingEmployeeId !== row.employee.id"
                 @click="saveEmployeeSalary(row.employee)"
-              />
+              >
+                <FluentIcon
+                  :name="salarySavingEmployeeId === row.employee.id ? 'sync' : 'save'"
+                  :size="13"
+                  :class="{ spin: salarySavingEmployeeId === row.employee.id }"
+                />
+                <span>保存</span>
+              </Button>
             </footer>
           </article>
         </div>
       </template>
     </section>
 
-    <Dialog v-model:visible="employeeDialogVisible" modal :draggable="false" :style="{ width: '420px', maxWidth: 'calc(100vw - 28px)' }">
+    <!-- ── 5. Modals & Teleported Dialogs ── -->
+    <Dialog
+      v-model:visible="employeeDialogVisible"
+      modal
+      :draggable="false"
+      :style="{ width: '400px', maxWidth: 'calc(100vw - 28px)' }"
+      class="fui-attendance-dialog"
+    >
       <template #header>
-        <div class="employee-dialog-title">
-          <i :class="editingEmployee ? 'ti ti-edit' : 'ti ti-user-plus'"></i>
+        <div class="fui-dialog-title-row">
+          <FluentIcon :name="editingEmployee ? 'edit' : 'person-add'" :size="16" class="fui-dialog-icon" />
           <span>{{ editingEmployee ? '编辑员工' : '新增员工' }}</span>
         </div>
       </template>
-      <div class="employee-form">
-        <label>
-          <span>姓名 <b>*</b></span>
-          <InputText v-model="employeeForm.name" autofocus placeholder="员工姓名" @keyup.enter="saveEmployee" />
+      <div class="fui-dialog-form">
+        <label class="fui-form-label">
+          <span>员工姓名 <b class="req">*</b></span>
+          <InputText
+            v-model="employeeForm.name"
+            autofocus
+            placeholder="请输入员工姓名"
+            class="fui-input-full"
+            @keyup.enter="saveEmployee"
+          />
         </label>
       </div>
       <template #footer>
-        <Button label="取消" severity="secondary" text @click="employeeDialogVisible = false" />
-        <Button label="保存" icon="ti ti-device-floppy" @click="saveEmployee" />
+        <Button label="取消" severity="secondary" text class="fui-btn-text" @click="employeeDialogVisible = false" />
+        <Button class="fui-btn-primary" @click="saveEmployee">
+          <FluentIcon name="save" :size="14" />
+          <span>保存</span>
+        </Button>
       </template>
     </Dialog>
 
@@ -1027,52 +1176,59 @@ onMounted(() => {
       :draggable="false"
       :dismissable-mask="!salaryAccessBusy"
       :closable="!salaryAccessBusy"
-      :style="{ width: '430px', maxWidth: 'calc(100vw - 28px)' }"
-      class="salary-access-dialog"
+      :style="{ width: '420px', maxWidth: 'calc(100vw - 28px)' }"
+      class="fui-attendance-dialog salary-access-dialog"
     >
       <template #header>
-        <div class="employee-dialog-title salary-dialog-title">
-          <i :class="salaryPasswordSet ? 'ti ti-key' : 'ti ti-lock-plus'"></i>
+        <div class="fui-dialog-title-row">
+          <FluentIcon :name="salaryPasswordSet ? 'key' : 'lock'" :size="16" class="fui-dialog-icon" />
           <span>{{ salaryPasswordSet ? '访问工资计算' : '设置工资访问密码' }}</span>
         </div>
       </template>
-      <div class="salary-password-form">
-        <p>
+      <div class="fui-dialog-form salary-password-form">
+        <p class="salary-access-desc">
           {{ salaryPasswordSet
-            ? '工资属于敏感数据，请输入访问密码。关闭页面或点击“锁定工资”后需要重新输入。'
-            : '首次使用需要设置独立的工资访问密码，密码至少 6 位。' }}
+            ? '工资属于敏感隐私数据，请输入访问密码。关闭页面或点击“锁定工资”后需重新输入。'
+            : '首次使用需要设置独立的工资访问密码，密码长度至少 6 位。' }}
         </p>
-        <label>
-          <span>{{ salaryPasswordSet ? '访问密码' : '新密码' }}</span>
+        <label class="fui-form-label">
+          <span>{{ salaryPasswordSet ? '访问密码' : '设置新密码' }} <b class="req">*</b></span>
           <InputText
             v-model="salaryPasswordInput"
             type="password"
             autofocus
             autocomplete="off"
-            placeholder="请输入密码"
+            placeholder="请输入密码（至少 6 位）"
+            class="fui-input-full"
             @keyup.enter="submitSalaryAccess"
           />
         </label>
-        <label v-if="!salaryPasswordSet">
-          <span>确认密码</span>
+        <label v-if="!salaryPasswordSet" class="fui-form-label">
+          <span>确认新密码 <b class="req">*</b></span>
           <InputText
             v-model="salaryPasswordConfirm"
             type="password"
             autocomplete="off"
-            placeholder="请再次输入密码"
+            placeholder="请再次输入新密码"
+            class="fui-input-full"
             @keyup.enter="submitSalaryAccess"
           />
         </label>
-        <small v-if="salaryAccessError" class="salary-access-error"><i class="ti ti-alert-circle"></i>{{ salaryAccessError }}</small>
+        <div v-if="salaryAccessError" class="salary-access-error">
+          <FluentIcon name="warning" :size="13" />
+          <span>{{ salaryAccessError }}</span>
+        </div>
       </div>
       <template #footer>
-        <Button label="取消" severity="secondary" text :disabled="salaryAccessBusy" @click="salaryAccessDialogVisible = false" />
+        <Button label="取消" severity="secondary" text class="fui-btn-text" :disabled="salaryAccessBusy" @click="salaryAccessDialogVisible = false" />
         <Button
-          :label="salaryPasswordSet ? '解锁查看' : '设置并进入'"
-          :icon="salaryPasswordSet ? 'ti ti-lock-open' : 'ti ti-check'"
+          class="fui-btn-primary"
           :loading="salaryAccessBusy"
           @click="submitSalaryAccess"
-        />
+        >
+          <FluentIcon :name="salaryAccessBusy ? 'sync' : salaryPasswordSet ? 'lock-open' : 'checkmark'" :size="14" :class="{ spin: salaryAccessBusy }" />
+          <span>{{ salaryPasswordSet ? '解锁查看' : '设置并进入' }}</span>
+        </Button>
       </template>
     </Dialog>
 
@@ -1080,19 +1236,19 @@ onMounted(() => {
       v-model:visible="salaryExportDialogVisible"
       modal
       :draggable="false"
-      :style="{ width: '94vw', maxWidth: '1440px' }"
-      class="salary-export-dialog"
+      :style="{ width: '94vw', maxWidth: '1400px' }"
+      class="fui-attendance-dialog salary-export-dialog"
     >
       <template #header>
-        <div class="employee-dialog-title salary-export-dialog-title">
-          <i class="ti ti-report-money"></i>
+        <div class="salary-export-header-wrap">
+          <FluentIcon name="money" :size="18" class="fui-dialog-icon" />
           <div>
-            <span>工资条汇总预览</span>
-            <small>{{ month }} · {{ salaryExportRows.length }} 名员工 · 当前页面计算结果</small>
+            <div class="export-header-title">工资条汇总预览</div>
+            <small class="export-header-sub">{{ month }} · {{ salaryExportRows.length }} 名员工 · 依据当前计算结果生成</small>
           </div>
         </div>
       </template>
-      <div class="salary-export-preview-stage">
+      <div class="salary-export-stage">
         <SalarySummaryPrintSheet
           :month="month"
           :rows="salaryExportRows"
@@ -1102,17 +1258,25 @@ onMounted(() => {
         />
       </div>
       <template #footer>
-        <span class="salary-export-security-note"><i class="ti ti-lock"></i>工资属于敏感数据，请妥善保存导出文件</span>
-        <Button label="关闭" severity="secondary" outlined @click="salaryExportDialogVisible = false" />
+        <span class="salary-export-security-note">
+          <FluentIcon name="lock" :size="12" />
+          <span>工资属于内部资料，请妥善保管导出文件</span>
+        </span>
+        <Button label="关闭" severity="secondary" outlined class="fui-btn-secondary" @click="salaryExportDialogVisible = false" />
         <Button
-          label="导出图片"
-          icon="ti ti-photo-down"
           severity="secondary"
           outlined
+          class="fui-btn-secondary"
           :loading="salaryExportingImage"
           @click="exportSalarySummaryImage"
-        />
-        <Button label="生成 PDF" icon="ti ti-file-type-pdf" @click="printSalarySummaryPdf" />
+        >
+          <FluentIcon :name="salaryExportingImage ? 'sync' : 'image'" :size="14" :class="{ spin: salaryExportingImage }" />
+          <span>导出图片</span>
+        </Button>
+        <Button class="fui-btn-primary" @click="printSalarySummaryPdf">
+          <FluentIcon name="pdf" :size="14" />
+          <span>生成 PDF / 打印</span>
+        </Button>
       </template>
     </Dialog>
 
@@ -1125,569 +1289,1331 @@ onMounted(() => {
       print-target
     />
 
-    <Dialog v-model:visible="exportDialogVisible" modal :draggable="false" :style="{ width: '380px', maxWidth: 'calc(100vw - 28px)' }">
+    <Dialog
+      v-model:visible="exportDialogVisible"
+      modal
+      :draggable="false"
+      :style="{ width: '400px', maxWidth: 'calc(100vw - 28px)' }"
+      class="fui-attendance-dialog"
+    >
       <template #header>
-        <div class="employee-dialog-title">
-          <i class="ti ti-download"></i>
-          <span>选择导出格式</span>
+        <div class="fui-dialog-title-row">
+          <FluentIcon name="arrow-download" :size="16" class="fui-dialog-icon" />
+          <span>选择考勤导出格式</span>
         </div>
       </template>
-      <div style="padding: 4px 0 10px; line-height: 1.6; color: #475569; font-size: 13px;">
-        请选择需要导出的文件格式：
-        <ul style="margin: 8px 0 0; padding-left: 18px; color: #64748b; font-size: 12px; display: grid; gap: 4px;">
-          <li><b>Excel 格式 (.xls)</b>：带考勤配色样式。部分 Excel 软件打开时会有兼容性安全提示，选择“是”即可正常查看。</li>
-          <li><b>网页格式 (.html)</b>：带考勤配色样式。可直接使用浏览器双击打开、打印，没有任何安全提示。</li>
-        </ul>
+      <div class="export-dialog-content">
+        <p class="export-guide-p">请选择您需要导出的文件格式：</p>
+        <div class="export-format-list">
+          <div class="format-card" @click="doExport('xls')">
+            <FluentIcon name="document-table" :size="20" class="format-icon" />
+            <div>
+              <strong>Excel 工作表 (.xls)</strong>
+              <small>内嵌考勤色彩与汇总，支持 Excel / WPS 打开</small>
+            </div>
+          </div>
+          <div class="format-card" @click="doExport('html')">
+            <FluentIcon name="code" :size="20" class="format-icon" />
+            <div>
+              <strong>独立网页格式 (.html)</strong>
+              <small>双击即开，无兼容性警告，支持一键浏览器打印</small>
+            </div>
+          </div>
+        </div>
       </div>
       <template #footer>
-        <Button label="导出为 Excel" icon="ti ti-file-spreadsheet" @click="doExport('xls')" />
-        <Button label="导出为网页" icon="ti ti-brand-html5" severity="secondary" outlined @click="doExport('html')" />
+        <Button label="取消" severity="secondary" text class="fui-btn-text" @click="exportDialogVisible = false" />
       </template>
     </Dialog>
-  </div>
+  </main>
 </template>
 
 <style scoped>
-.attendance-page {
-  height: 100%;
-  overflow: auto;
-  padding: 20px 22px 28px;
-  background: var(--color-canvas, #f8f6f0);
-  color: var(--color-ink, #201515);
-  font-family: var(--font-sans);
+/* ═══════════════════════════════════════════════════════════════
+   Microsoft Fluent 2 Design System — Attendance Workspace
+   ═══════════════════════════════════════════════════════════════ */
+
+.fui-attendance-workspace {
+  --fui-brand: #0F6CBD;
+  --fui-brand-hover: #115EA3;
+  --fui-brand-pressed: #0C3B5E;
+  --fui-brand-subtle: #EBF3FC;
+  --fui-brand-border: #B4D6FA;
+
+  --fui-neutral-bg-1: #FFFFFF;
+  --fui-neutral-bg-2: #FAFAFA;
+  --fui-neutral-bg-3: #F5F5F5;
+  --fui-neutral-bg-4: #F0F0F0;
+  --fui-neutral-bg-5: #EBEBEB;
+  --fui-neutral-hover: rgba(0, 0, 0, .035);
+  --fui-neutral-pressed: rgba(0, 0, 0, .06);
+
+  --fui-text-1: #242424;
+  --fui-text-2: #424242;
+  --fui-text-3: #616161;
+  --fui-text-disabled: #A6A6A6;
+
+  --fui-stroke-1: #D1D1D1;
+  --fui-stroke-2: #E5E5E5;
+  --fui-stroke-subtle: #F0F0F0;
+
+  --fui-success-bg: #DFF6DD;
+  --fui-success-fg: #0E700E;
+  --fui-success-stroke: #B1E5AF;
+
+  --fui-warning-bg: #FFF4CE;
+  --fui-warning-fg: #835B00;
+  --fui-warning-stroke: #FFE17B;
+
+  --fui-danger-bg: #FDF3F4;
+  --fui-danger-fg: #BC1010;
+  --fui-danger-stroke: #F8B6BC;
+
+  --fui-info-bg: #EFF6FC;
+  --fui-info-fg: #0F6CBD;
+  --fui-info-stroke: #B8D9F8;
+
+  /* Clean feather-light elevation */
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04);
+
+  --fui-radius-sm: 2px;
+  --fui-radius-md: 4px;
+  --fui-radius-lg: 8px;
+  --fui-radius-circular: 9999px;
+
+  --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  --fui-font-number: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
+
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px 28px;
+  overflow-y: auto;
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-2);
+  font-family: var(--fui-font-base);
+  -webkit-font-smoothing: antialiased;
 }
-.attendance-header {
+
+:global(.dark) .fui-attendance-workspace,
+:global([data-theme="dark"]) .fui-attendance-workspace {
+  --fui-brand: #479EF5;
+  --fui-brand-hover: #62ABF5;
+  --fui-brand-pressed: #2886DE;
+  --fui-brand-subtle: #0E2942;
+  --fui-brand-border: #1E4976;
+
+  --fui-neutral-bg-1: #242424;
+  --fui-neutral-bg-2: #1F1F1F;
+  --fui-neutral-bg-3: #141414;
+  --fui-neutral-bg-4: #0C0C0C;
+  --fui-neutral-bg-5: #2E2E2E;
+  --fui-neutral-hover: rgba(255, 255, 255, .05);
+  --fui-neutral-pressed: rgba(255, 255, 255, .08);
+
+  --fui-text-1: #FFFFFF;
+  --fui-text-2: #D6D6D6;
+  --fui-text-3: #ADADAD;
+  --fui-text-disabled: #5C5C5C;
+
+  --fui-stroke-1: #525252;
+  --fui-stroke-2: #383838;
+  --fui-stroke-subtle: #292929;
+
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.36), 0 0 1px rgba(0, 0, 0, 0.24);
+
+  --fui-success-bg: #0B2912;
+  --fui-success-fg: #54B054;
+  --fui-success-stroke: #1B5E28;
+
+  --fui-warning-bg: #2B2004;
+  --fui-warning-fg: #FCE183;
+  --fui-warning-stroke: #6B531D;
+
+  --fui-danger-bg: #381316;
+  --fui-danger-fg: #F8727E;
+  --fui-danger-stroke: #782229;
+
+  --fui-info-bg: #0A243D;
+  --fui-info-fg: #6EB3F7;
+  --fui-info-stroke: #164877;
+}
+
+/* ── 1. Page Header & Actions ── */
+.fui-attendance-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 12px;
+  flex-shrink: 0;
 }
-.attendance-header h1 {
+
+.fui-header-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fui-header-title {
   margin: 0;
-  font-size: 21px;
+  font-size: 18px;
   font-weight: 600;
-  color: var(--color-ink, #201515);
+  color: var(--fui-text-1);
 }
-.attendance-header p {
-  margin: 6px 0 0;
-  color: var(--color-body-mid, #525252);
-  font-size: 13px;
+
+.fui-header-subtitle {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fui-text-3);
 }
-.header-actions {
+
+.fui-header-actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.month-input {
-  height: 36px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 6px);
-  padding: 0 10px;
-  color: var(--color-ink, #201515);
-  background: #fff;
-  font-weight: 600;
-  font-family: inherit;
-}
-.attendance-legend {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.legend-pill {
+
+.fui-month-picker-wrap {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  height: 26px;
+}
+
+.fui-month-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--fui-text-3);
+  pointer-events: none;
+}
+
+.fui-month-input {
+  height: 34px;
+  padding: 0 10px 0 30px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-base);
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+  transition: border-color 0.12s ease;
+}
+
+.fui-month-input:hover {
+  border-color: var(--fui-text-3);
+}
+
+.fui-month-input:focus {
+  border-color: var(--fui-brand);
+  box-shadow: 0 0 0 1px var(--fui-brand);
+}
+
+.fui-btn-primary {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--fui-radius-md);
+  border-color: var(--fui-brand) !important;
+  background: var(--fui-brand) !important;
+  color: #FFFFFF !important;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: none !important;
+}
+
+.fui-btn-primary:hover {
+  border-color: var(--fui-brand-hover) !important;
+  background: var(--fui-brand-hover) !important;
+}
+
+.fui-btn-secondary {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--fui-radius-md);
+  border-color: var(--fui-stroke-1) !important;
+  background: var(--fui-neutral-bg-1) !important;
+  color: var(--fui-text-1) !important;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: none !important;
+}
+
+.fui-btn-secondary:hover {
+  border-color: var(--fui-text-3) !important;
+  background: var(--fui-neutral-hover) !important;
+}
+
+/* ── 2. Legend ── */
+.fui-attendance-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  padding: 8px 14px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-card);
+  overflow-x: auto;
+}
+
+.legend-items {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.legend-pill {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 24px;
   padding: 0 10px;
-  border-radius: var(--radius-sm, 4px);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-circular);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
   font-size: 12px;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-sizing: border-box;
 }
-.legend-count {
+
+.legend-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.legend-text {
+  display: inline-block;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.legend-pill.full {
+  width: auto;
+  border-color: var(--fui-success-stroke);
+  background: var(--fui-success-bg);
+  color: var(--fui-success-fg);
+}
+.legend-pill.full .legend-dot {
+  background: var(--fui-success-fg);
+}
+
+.legend-pill.half {
+  border-color: var(--fui-warning-stroke);
+  background: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+}
+.legend-pill.half .legend-dot {
+  background: var(--fui-warning-fg);
+}
+
+.legend-pill.rest {
+  border-color: var(--fui-stroke-1);
+  background: var(--fui-neutral-bg-4);
+  color: var(--fui-text-3);
+}
+.legend-pill.rest .legend-dot {
+  background: var(--fui-text-3);
+}
+
+.legend-pill.payday {
+  border-color: var(--fui-brand-border);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+}
+.legend-pill.payday .legend-dot {
+  background: var(--fui-brand);
+}
+
+.legend-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
   margin-left: auto;
-  color: var(--color-body-mid, #525252);
+}
+
+.legend-count {
+  color: var(--fui-text-3);
+  font-family: var(--fui-font-number);
   font-size: 12px;
-  font-weight: 600;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  white-space: nowrap;
 }
-.attendance-sheet {
-  overflow: auto;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 10px);
-  background: #fff;
-  box-shadow: var(--shadow-card, 0 1px 3px rgba(32, 21, 21, .06));
+
+/* ── 3. Attendance Sheet Table ── */
+.fui-attendance-sheet-card {
+  overflow: hidden;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-card);
 }
-.attendance-sheet.loading {
-  opacity: .65;
+
+.fui-attendance-sheet-card.loading {
+  opacity: 0.65;
 }
-table {
+
+.fui-sheet-scroll-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.fui-attendance-table {
   width: max-content;
   min-width: 100%;
   border-collapse: separate;
   border-spacing: 0;
   font-size: 13px;
+  table-layout: fixed;
 }
-th,
-td {
-  border-right: 1px solid var(--color-border-subtle, #eae5d9);
-  border-bottom: 1px solid var(--color-border-subtle, #eae5d9);
+
+.fui-attendance-table th,
+.fui-attendance-table td {
+  border-right: 1px solid var(--fui-stroke-subtle);
+  border-bottom: 1px solid var(--fui-stroke-subtle);
   text-align: center;
+  vertical-align: middle;
+  padding: 0;
+  box-sizing: border-box;
 }
-thead th {
+
+.fui-attendance-table thead th {
   position: sticky;
   top: 0;
   z-index: 3;
   height: 38px;
-  background: var(--color-canvas-soft, #f4efe9);
-  color: var(--text-secondary, #525866);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-2);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
 }
+
 .employee-col {
   position: sticky;
   left: 0;
   z-index: 4;
-  width: 132px;
-  min-width: 132px;
-  background: #fff;
-  text-align: left;
+  width: 140px;
+  min-width: 140px;
+  max-width: 140px;
+  background: var(--fui-neutral-bg-1);
+  text-align: left !important;
+  box-shadow: 2px 0 4px rgba(0, 0, 0, 0.04);
 }
+
 thead .employee-col {
   z-index: 5;
-  background: var(--color-canvas-soft, #f4efe9);
-  padding-left: 14px;
+  background: var(--fui-neutral-bg-2);
+  padding-left: 12px !important;
 }
-.employee-name {
+
+.employee-name-btn {
   width: 100%;
-  min-height: 42px;
+  height: 42px;
   display: flex;
   align-items: center;
+  gap: 8px;
   border: 0;
-  padding: 7px 12px;
+  padding: 0 10px;
   background: transparent;
   text-align: left;
   cursor: pointer;
   font-family: inherit;
+  transition: background-color 0.12s ease;
+  box-sizing: border-box;
 }
-.employee-name strong {
-  color: var(--color-ink, #201515);
-  font-size: 13px;
+
+.employee-name-btn:hover {
+  background: var(--fui-neutral-hover);
+}
+
+.employee-avatar {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-size: 11px;
   font-weight: 600;
 }
-.day-head {
-  width: 34px;
-  min-width: 34px;
+
+.employee-name {
+  overflow: hidden;
+  color: var(--fui-text-1);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.day-head span {
+
+.day-head {
+  width: 32px;
+  min-width: 32px;
+  max-width: 32px;
+  height: 38px;
+  padding: 0 !important;
+}
+
+.day-num {
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-sm, 4px);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--fui-radius-sm);
+  font-size: 11px;
+  font-weight: 600;
+  margin: 0 auto;
 }
-.weekend {
-  background: var(--color-canvas-soft, #f4efe9);
+
+.day-head.weekend {
+  background: var(--fui-neutral-bg-3);
 }
+
+.day-head.payday .day-num {
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-weight: 700;
+}
+
 .day-cell {
-  width: 34px;
-  min-width: 34px;
-  height: 42px;
+  width: 32px;
+  min-width: 32px;
+  max-width: 32px;
+  height: 40px;
+  padding: 0 !important;
+  text-align: center;
+  vertical-align: middle;
 }
+
+.day-cell.weekend {
+  background: var(--fui-neutral-bg-2);
+}
+
 .day-cell.payday {
-  background: var(--color-primary-soft, #fff3ec);
+  background: rgba(15, 108, 189, 0.04);
 }
+
 .status-cell {
-  width: 25px;
-  height: 25px;
-  display: inline-block;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--fui-radius-md);
   padding: 0;
   cursor: pointer;
-  font-size: 0;
-  color: transparent;
-  transition: all .12s ease;
+  line-height: 1;
+  vertical-align: middle;
+  box-sizing: border-box;
+  transition: all 0.12s ease;
 }
+
+.status-cell:hover:not(:disabled) {
+  transform: scale(1.08);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
 .status-cell.saving {
-  outline: 2px solid var(--color-primary, #ff4f00);
+  outline: 2px solid var(--fui-brand);
 }
+
 .status-cell.future {
-  background: #ffffff;
-  border-color: var(--color-border-subtle, #eae5d9);
+  background: var(--fui-neutral-bg-2);
+  border-color: var(--fui-stroke-subtle);
   cursor: default;
 }
-.full {
-  background: var(--status-success-bg, #f0fdf4);
-  border-color: var(--status-success-border, #bbf7d0);
-  color: var(--status-success-text, #14532d);
+
+.status-cell.full {
+  background: var(--fui-success-bg);
+  border-color: var(--fui-success-stroke);
+  color: var(--fui-success-fg);
 }
-.half {
-  background: var(--status-warning-bg, #fef8eb);
-  border-color: var(--status-warning-border, #f9e2af);
-  color: var(--status-warning-text, #b06000);
+
+.status-cell.half {
+  background: var(--fui-warning-bg);
+  border-color: var(--fui-warning-stroke);
+  color: var(--fui-warning-fg);
 }
-.rest {
-  background: var(--color-canvas-soft, #f4efe9);
-  border-color: var(--color-mute, #d8d3c5);
-  color: var(--color-body-mid, #525252);
+
+.status-cell.rest {
+  background: var(--fui-neutral-bg-4);
+  border-color: var(--fui-stroke-1);
+  color: var(--fui-text-3);
 }
+
+.status-icon {
+  stroke-width: 2.5;
+}
+
+.status-half-symbol {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-block;
+}
+
 .sum-col {
-  width: 42px;
-  min-width: 42px;
-  background: var(--color-canvas-soft, #f4efe9);
-  color: var(--text-primary, #272835);
+  width: 44px;
+  min-width: 44px;
+  max-width: 44px;
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-2);
+  font-size: 12px;
   font-weight: 600;
-  font-family: var(--font-number);
-  font-variant-numeric: tabular-nums;
 }
+
+.sum-full { color: var(--fui-success-fg); }
+.sum-half { color: var(--fui-warning-fg); }
+.sum-rest { color: var(--fui-text-3); }
+
 .action-col {
-  width: 74px;
-  min-width: 74px;
-  background: #fff;
+  width: 72px;
+  min-width: 72px;
+  max-width: 72px;
+  background: var(--fui-neutral-bg-1);
 }
-.row-action {
-  width: 26px;
-  height: 26px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-sm, 4px);
-  margin: 0 2px;
-  background: #fff;
-  color: var(--color-body, #383838);
-  cursor: pointer;
-}
-.row-action.danger {
-  color: var(--status-danger-solid, #dc2626);
-}
-.row-action:hover {
-  border-color: var(--color-primary, #ff4f00);
-  color: var(--color-primary, #ff4f00);
-}
-.empty-cell {
-  height: 120px;
-  color: var(--color-body-mid, #525252);
-  font-weight: 400;
-}
-.employee-dialog-title {
+
+.row-actions {
   display: flex;
   align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.row-action-btn {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-sm);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.row-action-btn:hover {
+  border-color: var(--fui-brand);
+  color: var(--fui-brand);
+  background: var(--fui-brand-subtle);
+}
+
+.row-action-btn.danger:hover {
+  border-color: var(--fui-danger-fg);
+  color: var(--fui-danger-fg);
+  background: var(--fui-danger-bg);
+}
+
+.empty-cell {
+  height: 140px;
+  padding: 20px;
+}
+
+.empty-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-primary, #272835);
-}
-.employee-form {
-  display: grid;
-  gap: 14px;
-  padding-top: 4px;
-}
-.employee-form label {
-  display: grid;
-  gap: 6px;
-  color: var(--color-body, #383838);
+  color: var(--fui-text-3);
   font-size: 13px;
-  font-weight: 600;
 }
-.employee-form b {
-  color: var(--status-danger-solid, #dc2626);
+
+/* ── 4. Salary Calculator Section ── */
+.fui-salary-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-card);
 }
-.employee-form :deep(.p-inputtext) {
-  width: 100%;
-  font-family: inherit;
-}
-.salary-calculator {
-  margin-top: 18px;
-  padding: 18px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 10px);
-  background: #fff;
-  box-shadow: var(--shadow-card, 0 1px 3px rgba(32, 21, 21, .06));
-}
-.salary-section-header {
+
+.fui-salary-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 16px;
 }
-.salary-section-title {
-  min-width: 0;
+
+.salary-title-wrap {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
-.salary-section-icon {
-  width: 42px;
-  height: 42px;
+
+.salary-header-icon {
+  width: 36px;
+  height: 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 auto;
-  border-radius: var(--radius-md, 8px);
-  background: var(--color-primary-soft, #fff3ec);
-  color: var(--color-primary, #ff4f00);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
 }
-.salary-section-icon i { font-size: 21px; }
-.salary-section-title h2 {
+
+.salary-title {
   margin: 0;
-  color: var(--color-ink, #201515);
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 600;
+  color: var(--fui-text-1);
 }
-.salary-section-title p {
-  margin: 4px 0 0;
-  color: var(--color-body-mid, #525252);
-  font-size: 13px;
+
+.salary-subtitle {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--fui-text-3);
 }
-.salary-header-actions { display: flex; align-items: center; gap: 8px; }
-.salary-export-dialog-title { align-items: center; }
-.salary-export-dialog-title > div { display: flex; flex-direction: column; gap: 2px; }
-.salary-export-dialog-title small { color: var(--color-body-mid, #525252); font-size: 12px; font-weight: 400; }
-.salary-export-preview-stage { min-height: 100%; padding: 8px 0 28px; }
-.salary-export-security-note { display: inline-flex; align-items: center; gap: 5px; margin-right: auto; color: var(--status-warning-text, #b06000); font-size: 12px; font-weight: 600; }
-.salary-export-security-note i { font-size: 13px; }
-:global(.salary-export-dialog.p-dialog) { height: 92vh; }
-:global(.salary-export-dialog .p-dialog-header) { flex: 0 0 auto; padding: 15px 20px; border-bottom: 1px solid var(--color-mute, #d8d3c5); background: var(--color-canvas-soft, #f4efe9); }
-:global(.salary-export-dialog .p-dialog-content) { flex: 1; padding: 18px 24px; background: var(--color-canvas, #f8f6f0); }
-:global(.salary-export-dialog .p-dialog-footer) { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--color-mute, #d8d3c5); background: #fff; }
+
+.salary-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Salary Locked Card */
 .salary-locked-panel {
-  min-height: 132px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
-  padding: 22px 24px;
-  border: 1px dashed var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 10px);
-  background: var(--color-canvas-soft, #f4efe9);
+  padding: 20px;
+  border: 1px dashed var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2);
 }
+
 .salary-lock-icon {
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: 12px;
-  background: #fff;
-  color: var(--color-body, #383838);
-  box-shadow: var(--shadow-card);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-2);
+  box-shadow: var(--fui-shadow-card);
 }
-.salary-lock-icon i { font-size: 22px; }
-.salary-locked-panel strong { color: var(--text-primary, #272835); font-size: 14px; font-weight: 600; }
-.salary-locked-panel p { margin: 5px 0 0; color: var(--text-secondary, #525866); font-size: 13px; line-height: 1.6; }
-.salary-formula-note {
+
+.salary-locked-text strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.salary-locked-text p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--fui-text-3);
+  line-height: 1.5;
+}
+
+/* Salary Unlocked Content */
+.salary-formula-banner {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--status-info-border);
-  border-radius: 8px;
-  background: var(--status-info-bg);
-  color: var(--status-info-text);
-  font-size: 13px;
+  padding: 8px 12px;
+  border: 1px solid var(--fui-info-stroke);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-info-bg);
+  color: var(--fui-info-fg);
+  font-size: 12px;
 }
-.salary-formula-note i { font-size: 16px; }
-.salary-formula-note span { min-width: 0; font-weight: 600; }
-.salary-formula-note small { margin-left: auto; color: var(--color-body-mid, #525252); white-space: nowrap; }
-.salary-overview {
+
+.formula-text {
+  font-weight: 600;
+}
+
+.formula-tip {
+  margin-left: auto;
+  color: var(--fui-text-3);
+  font-size: 11px;
+}
+
+.salary-kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
-  margin-bottom: 14px;
 }
-.salary-overview article {
-  min-width: 0;
+
+.salary-kpi-card {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 12px 14px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: 9px;
-  background: var(--color-canvas-soft, #f4efe9);
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2);
 }
-.salary-overview span { color: var(--text-secondary, #525866); font-size: 12px; }
-.salary-overview strong {
-  overflow: hidden;
-  color: var(--text-primary, #272835);
-  font-size: 18px;
+
+.kpi-label {
+  font-size: 11px;
+  color: var(--fui-text-3);
+}
+
+.kpi-value {
+  font-size: 16px;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-number);
-  font-variant-numeric: tabular-nums;
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-number);
 }
-.salary-overview strong small { color: var(--text-secondary, #525866); font-size: 12px; font-weight: 400; }
-.salary-overview .salary-overview-payable { border-color: var(--status-info-border); background: var(--status-info-bg); }
-.salary-overview .salary-overview-payable strong { color: var(--status-info-text); }
-.salary-overview .salary-overview-supplement { border-color: var(--status-success-border); background: var(--status-success-bg); }
-.salary-overview .salary-overview-supplement strong { color: var(--status-success-text); }
-.salary-overview .salary-overview-deduction { border-color: var(--status-danger-border); background: var(--status-danger-bg); }
-.salary-overview .salary-overview-deduction strong { color: var(--status-danger-text); }
-.salary-card-grid {
+
+.kpi-value small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--fui-text-3);
+}
+
+.salary-kpi-card.tone-payable {
+  border-color: var(--fui-info-stroke);
+  background: var(--fui-info-bg);
+}
+.salary-kpi-card.tone-payable .kpi-value { color: var(--fui-info-fg); }
+
+.salary-kpi-card.tone-supplement {
+  border-color: var(--fui-success-stroke);
+  background: var(--fui-success-bg);
+}
+.salary-kpi-card.tone-supplement .kpi-value { color: var(--fui-success-fg); }
+
+.salary-kpi-card.tone-deduction {
+  border-color: var(--fui-danger-stroke);
+  background: var(--fui-danger-bg);
+}
+.salary-kpi-card.tone-deduction .kpi-value { color: var(--fui-danger-fg); }
+
+.salary-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(410px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
   gap: 12px;
 }
+
 .salary-card {
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: 10px;
-  background: #fff;
-  transition: border-color .15s ease, box-shadow .15s ease;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-card);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
-.salary-card:hover { border-color: var(--color-primary, #ff4f00); box-shadow: 0 10px 24px rgba(255, 79, 0, .07); }
+
+.salary-card:hover {
+  border-color: var(--fui-brand-border);
+  box-shadow: var(--fui-shadow-flyout);
+}
+
 .salary-card-header {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 13px 14px;
-  border-bottom: 1px solid var(--color-border-subtle, #eae5d9);
-  background: var(--color-canvas-soft, #f4efe9);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
 }
+
 .salary-avatar {
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 auto;
-  border-radius: 9px;
-  background: var(--color-primary-soft, #fff3ec);
-  color: var(--color-primary, #ff4f00);
-  font-size: 13px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-size: 12px;
   font-weight: 600;
 }
-.salary-card-header > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.salary-card-header > div strong { color: var(--text-primary, #272835); font-size: 14px; font-weight: 600; }
-.salary-card-header > div small { color: var(--text-secondary, #525866); font-size: 12px; }
-.salary-balance-pill {
-  margin-left: auto;
-  padding: 3px 8px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: 999px;
-  background: #fff;
-  color: var(--text-primary, #272835);
-  font-size: 11px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.salary-balance-pill.supplement { border-color: var(--status-success-border); background: var(--status-success-bg); color: var(--status-success-text); }
-.salary-balance-pill.deduction { border-color: var(--status-danger-border); background: var(--status-danger-bg); color: var(--status-danger-text); }
-.salary-input-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr);
-  gap: 10px;
-  padding: 13px 14px 12px;
-}
-.salary-input-grid label { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.salary-input-grid label > span { color: var(--text-secondary, #525866); font-size: 12px; font-weight: 500; }
-.salary-input-grid :deep(.p-inputnumber),
-.salary-input-grid :deep(.p-inputnumber-input) { width: 100%; }
-.salary-input-grid :deep(.p-inputnumber-input) {
-  height: 36px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: 7px;
-  font-size: 13px;
-  font-family: var(--font-number);
-  font-variant-numeric: tabular-nums;
-}
-.salary-calculation-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0 14px 12px;
-  border: 1px solid var(--color-border-subtle, #eae5d9);
-  border-radius: 8px;
-  background: var(--color-canvas-soft, #f4efe9);
-}
-.salary-calculation-grid > div {
-  min-width: 0;
+
+.salary-card-id {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 10px;
-  border-right: 1px solid var(--color-border-subtle, #eae5d9);
+  gap: 1px;
 }
-.salary-calculation-grid > div:last-child { border-right: 0; }
-.salary-calculation-grid span { color: var(--text-secondary, #525866); font-size: 12px; }
-.salary-calculation-grid strong { color: var(--text-primary, #272835); font-size: 13px; font-weight: 600; font-family: var(--font-number); font-variant-numeric: tabular-nums; }
-.salary-calculation-grid small { overflow: hidden; color: var(--color-body-mid, #525252); font-size: 9.5px; text-overflow: ellipsis; white-space: nowrap; }
-.salary-calculation-grid .is-supplement strong { color: var(--status-success-text); }
-.salary-calculation-grid .is-deduction strong { color: var(--status-danger-text); }
+
+.salary-card-id strong {
+  font-size: 13px;
+  color: var(--fui-text-1);
+}
+
+.salary-card-id small {
+  font-size: 11px;
+  color: var(--fui-text-3);
+}
+
+.salary-balance-pill {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 10px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-circular);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.salary-balance-pill.supplement {
+  border-color: var(--fui-success-stroke);
+  background: var(--fui-success-bg);
+  color: var(--fui-success-fg);
+}
+
+.salary-balance-pill.deduction {
+  border-color: var(--fui-danger-stroke);
+  background: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+}
+
+.salary-card-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.salary-inputs-row {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 10px;
+}
+
+.salary-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.salary-field label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fui-text-3);
+}
+
+.salary-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-prefix {
+  position: absolute;
+  left: 8px;
+  color: var(--fui-text-3);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.input-suffix {
+  position: absolute;
+  right: 8px;
+  color: var(--fui-text-3);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.salary-num-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-number);
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+  transition: border-color 0.12s ease;
+}
+
+.salary-inputs-row .salary-field:first-child .salary-num-input {
+  padding-left: 20px;
+}
+
+.salary-inputs-row .salary-field:last-child .salary-num-input {
+  padding-right: 24px;
+}
+
+.salary-num-input:hover {
+  border-color: var(--fui-text-3);
+}
+
+.salary-num-input:focus {
+  border-color: var(--fui-brand);
+  box-shadow: 0 0 0 1px var(--fui-brand);
+}
+
+.salary-details-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--fui-stroke-subtle);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2);
+}
+
+.detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.detail-label {
+  font-size: 10px;
+  color: var(--fui-text-3);
+}
+
+.detail-val {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-number);
+}
+
+.detail-tip {
+  font-size: 9.5px;
+  color: var(--fui-text-disabled);
+}
+
+.detail-item.is-supplement .detail-val { color: var(--fui-success-fg); }
+.detail-item.is-deduction .detail-val { color: var(--fui-danger-fg); }
+
 .salary-card-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 14px;
-  border-top: 1px solid var(--color-border-subtle, #eae5d9);
-  background: #fff;
+  padding: 10px 12px;
+  border-top: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
 }
-.salary-card-footer > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.salary-card-footer span { color: var(--color-body-mid, #525252); font-size: 12px; }
-.salary-card-footer strong { color: var(--color-primary, #ff4f00); font-size: 19px; font-weight: 600; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.salary-empty {
-  min-height: 120px;
+
+.payable-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.payable-label {
+  font-size: 10px;
+  color: var(--fui-text-3);
+}
+
+.payable-val {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--fui-brand);
+  font-family: var(--fui-font-number);
+}
+
+.fui-btn-save-salary {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--fui-radius-md);
+  font-size: 12px;
+  font-weight: 600;
+  border-color: var(--fui-brand) !important;
+  background: var(--fui-brand) !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+.fui-btn-save-salary:hover {
+  border-color: var(--fui-brand-hover) !important;
+  background: var(--fui-brand-hover) !important;
+}
+
+/* ── 5. Common Dialog Styles ── */
+.fui-dialog-title-row {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 8px;
-  border: 1px dashed var(--color-mute, #d8d3c5);
-  border-radius: 9px;
-  color: var(--color-body-mid, #525252);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.fui-dialog-icon {
+  color: var(--fui-brand);
+}
+
+.fui-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.fui-form-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.fui-form-label .req {
+  color: var(--fui-danger-fg);
+}
+
+.fui-input-full {
+  width: 100%;
+  height: 34px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
   font-size: 13px;
 }
-.salary-empty i { font-size: 20px; }
-.salary-dialog-title i { color: var(--color-primary, #ff4f00); }
-.salary-password-form { display: flex; flex-direction: column; gap: 13px; padding-top: 2px; }
-.salary-password-form p { margin: 0; color: var(--color-body-mid, #525252); font-size: 13px; line-height: 1.65; }
-.salary-password-form label { display: flex; flex-direction: column; gap: 6px; }
-.salary-password-form label > span { color: var(--color-body, #383838); font-size: 12px; font-weight: 600; }
-.salary-password-form :deep(.p-inputtext) { width: 100%; height: 38px; border-radius: 8px; border-color: var(--color-mute, #d8d3c5); }
-.salary-access-error { display: flex; align-items: center; gap: 5px; color: var(--status-danger-solid, #dc2626); font-size: 12px; }
-:global(.salary-access-dialog .p-dialog-close-button) {
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: 8px;
-  background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body, #383838);
-  box-shadow: none;
+
+.salary-password-form .salary-access-desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fui-text-3);
+  line-height: 1.5;
 }
-:global(.salary-access-dialog .p-dialog-close-button:hover) { border-color: var(--color-primary, #ff4f00); background: var(--color-primary-soft, #fff3ec); color: var(--color-primary, #ff4f00); }
-@media (max-width: 760px) {
-  .attendance-header {
-    align-items: stretch;
+
+.salary-access-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fui-danger-fg);
+  font-size: 12px;
+}
+
+.salary-export-header-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.export-header-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.export-header-sub {
+  font-size: 11px;
+  color: var(--fui-text-3);
+}
+
+.salary-export-stage {
+  min-height: 100%;
+  padding: 8px 0 20px;
+}
+
+.salary-export-security-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+  color: var(--fui-warning-fg);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.export-dialog-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 0 10px;
+}
+
+.export-guide-p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--fui-text-2);
+}
+
+.export-format-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.format-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.format-card:hover {
+  border-color: var(--fui-brand);
+  background: var(--fui-brand-subtle);
+}
+
+.format-icon {
+  color: var(--fui-brand);
+  flex-shrink: 0;
+}
+
+.format-card strong {
+  display: block;
+  font-size: 13px;
+  color: var(--fui-text-1);
+}
+
+.format-card small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--fui-text-3);
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Responsive ── */
+@media (max-width: 820px) {
+  .fui-attendance-header {
     flex-direction: column;
+    align-items: stretch;
   }
-  .header-actions {
+  .fui-header-actions {
     flex-wrap: wrap;
   }
-  .employee-col {
-    width: 112px;
-    min-width: 112px;
+  .salary-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .salary-calculator { padding: 14px; }
-  .salary-section-header { align-items: flex-start; }
-  .salary-header-actions { width: 100%; flex-wrap: wrap; }
-  .salary-header-actions :deep(.p-button) { flex: 1; }
-  .salary-export-security-note { width: 100%; margin: 0 0 4px; }
-  :global(.salary-export-dialog .p-dialog-footer) { flex-wrap: wrap; }
-  .salary-locked-panel { grid-template-columns: auto minmax(0, 1fr); padding: 18px; }
-  .salary-locked-panel :deep(.p-button) { grid-column: 1 / -1; width: 100%; }
-  .salary-formula-note { align-items: flex-start; flex-wrap: wrap; }
-  .salary-formula-note small { width: 100%; margin-left: 24px; }
-  .salary-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .salary-card-grid { grid-template-columns: minmax(0, 1fr); }
-  .salary-input-grid { grid-template-columns: 1fr; }
-  .salary-calculation-grid { grid-template-columns: 1fr; }
-  .salary-calculation-grid > div { border-right: 0; border-bottom: 1px solid var(--color-border-subtle, #eae5d9); }
-  .salary-calculation-grid > div:last-child { border-bottom: 0; }
+  .salary-cards-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
+
+<style>
+/* Global Dialog token injection for Teleported modals */
+.fui-attendance-dialog {
+  --fui-brand: #0F6CBD;
+  --fui-brand-hover: #115EA3;
+  --fui-brand-pressed: #0C3B5E;
+  --fui-brand-subtle: #EBF3FC;
+  --fui-brand-border: #B4D6FA;
+  --fui-neutral-bg-1: #FFFFFF;
+  --fui-neutral-bg-2: #FAFAFA;
+  --fui-neutral-bg-3: #F5F5F5;
+  --fui-neutral-hover: rgba(0, 0, 0, .04);
+  --fui-text-1: #242424;
+  --fui-text-2: #424242;
+  --fui-text-3: #616161;
+  --fui-text-disabled: #A6A6A6;
+  --fui-stroke-1: #D1D1D1;
+  --fui-stroke-2: #E0E0E0;
+  --fui-danger-fg: #BC1010;
+  --fui-radius-sm: 2px;
+  --fui-radius-md: 4px;
+  --fui-radius-lg: 8px;
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, .12), 0 16px 32px rgba(0, 0, 0, .16);
+  --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif);
+}
+
+.fui-attendance-dialog.p-dialog {
+  overflow: hidden;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-dialog);
+}
+
+.fui-attendance-dialog .p-dialog-header {
+  padding: 14px 18px 10px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-1);
+}
+
+.fui-attendance-dialog .p-dialog-content {
+  padding: 16px 18px;
+  background: var(--fui-neutral-bg-1);
+}
+
+.fui-attendance-dialog .p-dialog-footer {
+  padding: 10px 18px 14px;
+  border-top: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-1);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.salary-export-dialog.p-dialog {
+  height: 92vh;
+}
+
+.salary-export-dialog .p-dialog-content {
+  background: var(--fui-neutral-bg-3);
+  overflow-y: auto;
+}
+
+.dark .fui-attendance-dialog,
+[data-theme="dark"] .fui-attendance-dialog {
+  --fui-brand: #479EF5;
+  --fui-brand-hover: #62ABF5;
+  --fui-brand-subtle: #0E2942;
+  --fui-brand-border: #1E4976;
+  --fui-neutral-bg-1: #242424;
+  --fui-neutral-bg-2: #1F1F1F;
+  --fui-neutral-bg-3: #141414;
+  --fui-neutral-hover: rgba(255, 255, 255, .06);
+  --fui-text-1: #FFFFFF;
+  --fui-text-2: #D6D6D6;
+  --fui-text-3: #ADADAD;
+  --fui-text-disabled: #5C5C5C;
+  --fui-stroke-1: #525252;
+  --fui-stroke-2: #3D3D3D;
+  --fui-danger-fg: #F8727E;
 }
 </style>

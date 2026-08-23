@@ -8,8 +8,10 @@ import './styles/app-override.css'
 import App from './App.vue'
 import router from './router'
 import { installPrimeVue } from './primevue'
+import FluentIcon from './components/common/FluentIcon.vue'
 
 const app = createApp(App)
+app.component('FluentIcon', FluentIcon)
 app.use(router)
 installPrimeVue(app)
 app.mount('#app')

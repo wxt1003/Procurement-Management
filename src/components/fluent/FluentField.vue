@@ -54,18 +54,24 @@ const stateClass = computed(() => {
       class="fui-field__validation"
       role="alert"
     >
-      <i
+      <FluentIcon
         v-if="validationState === 'error' || (!validationState && validationMessage)"
-        class="ti ti-alert-circle fui-field__validation-icon"
-      ></i>
-      <i
+        name="dismiss-circle"
+        :size="14"
+        class="fui-field__validation-icon"
+      />
+      <FluentIcon
         v-else-if="validationState === 'warning'"
-        class="ti ti-alert-triangle fui-field__validation-icon"
-      ></i>
-      <i
+        name="warning"
+        :size="14"
+        class="fui-field__validation-icon"
+      />
+      <FluentIcon
         v-else-if="validationState === 'success'"
-        class="ti ti-check fui-field__validation-icon"
-      ></i>
+        name="checkmark-circle"
+        :size="14"
+        class="fui-field__validation-icon"
+      />
       <span class="fui-field__validation-text">
         <slot name="validation">{{ validationMessage }}</slot>
       </span>

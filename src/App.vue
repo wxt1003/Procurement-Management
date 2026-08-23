@@ -20,11 +20,11 @@ const cachedViews = [
   'CustomerView',
 ]
 
-function toastIconClass(severity?: string) {
-  if (severity === 'success') return 'pi pi-check-circle'
-  if (severity === 'warn') return 'pi pi-exclamation-triangle'
-  if (severity === 'error') return 'pi pi-times-circle'
-  return 'pi pi-info-circle'
+function toastIconName(severity?: string) {
+  if (severity === 'success') return 'checkmark-circle'
+  if (severity === 'warn') return 'warning'
+  if (severity === 'error') return 'dismiss-circle'
+  return 'info'
 }
 
 function handleGlobalKeydown(e: KeyboardEvent) {
@@ -64,19 +64,19 @@ onBeforeUnmount(() => {
     </div>
   </template>
 
-  <Toast position="bottom-right">
+  <Toast position="bottom-right" :auto-z-index="true" :base-z-index="10000">
     <template #container="{ message, closeCallback }">
       <div
         class="fb-toast"
         :class="`fb-toast-${message.severity || 'info'}`"
       >
-        <i class="fb-toast-icon" :class="toastIconClass(message.severity)"></i>
+        <FluentIcon class="fb-toast-icon" :name="toastIconName(message.severity)" :size="16" />
         <div class="fb-toast-text">
           <span class="fb-toast-summary">{{ message.summary }}</span>
           <span v-if="message.detail" class="fb-toast-detail">· {{ message.detail }}</span>
         </div>
         <button v-if="message.closable !== false" type="button" class="fb-toast-close" aria-label="关闭提示" @click="closeCallback">
-          <i class="ti ti-x"></i>
+          <FluentIcon name="dismiss" :size="14" />
         </button>
       </div>
     </template>

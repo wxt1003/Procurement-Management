@@ -1171,8 +1171,8 @@ function paymentGroupName(row: EntryRow) {
 function expenseFlowIcon(row: EntryRow) {
   if (row.entryType !== '费用') return ''
   const amount = Number(row.amount || 0)
-  if (amount > 0) return 'ti ti-arrow-up-right'
-  if (amount < 0) return 'ti ti-arrow-down-right'
+  if (amount > 0) return 'arrow-up-right'
+  if (amount < 0) return 'arrow-down-right'
   return ''
 }
 

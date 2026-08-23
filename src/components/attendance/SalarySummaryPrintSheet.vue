@@ -65,7 +65,7 @@ function adjustmentText(value: number) {
         <p>依据本月考勤及工资配置计算 · 半天按 0.5 个休息日统计</p>
       </div>
       <div class="report-confidential">
-        <i class="ti ti-lock"></i>
+        <FluentIcon name="lock" :size="16" />
         <strong>内部工资资料</strong>
         <span>请妥善保管</span>
       </div>

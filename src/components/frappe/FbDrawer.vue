@@ -113,7 +113,7 @@ onBeforeUnmount(() => {
             aria-label="关闭抽屉"
             @click="close"
           >
-            <i class="ti ti-x"></i>
+            <FluentIcon name="dismiss" :size="14" />
           </button>
         </div>
 

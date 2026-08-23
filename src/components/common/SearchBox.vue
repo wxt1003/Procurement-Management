@@ -11,7 +11,7 @@ const props = withDefaults(defineProps<{
   debounce?: number
 }>(), {
   placeholder: '搜索...',
-  icon: 'ti ti-search',
+  icon: 'search',
   debounce: 300,
 })
 
@@ -49,7 +49,7 @@ onBeforeUnmount(() => {
 
 <template>
   <span class="pm-search-box" :class="{ 'has-value': Boolean(model) }">
-    <i :class="[icon, 'pm-search-icon']"></i>
+    <FluentIcon :name="icon" :size="16" class="pm-search-icon" />
     <InputText
       ref="inputRef"
       v-model="model"
@@ -65,7 +65,7 @@ onBeforeUnmount(() => {
       title="清空"
       @click.stop="handleClear"
     >
-      <i class="ti ti-x"></i>
+      <FluentIcon name="dismiss" :size="12" />
     </button>
   </span>
 </template>
@@ -146,9 +146,19 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--fui-text-3, #616161);
   font-size: 12px;
+  line-height: 1;
   cursor: pointer;
   outline: none;
   transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.pm-search-clear i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1;
+  pointer-events: none;
 }
 
 .pm-search-clear:hover {

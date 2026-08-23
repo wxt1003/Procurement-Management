@@ -1,6 +1,9 @@
 import { defineConfig } from 'vite'
 import electron from 'vite-plugin-electron/simple'
 import vue from '@vitejs/plugin-vue'
+import Icons from 'unplugin-icons/vite'
+import Components from 'unplugin-vue-components/vite'
+import IconsResolver from 'unplugin-icons/resolver'
 import packageJson from './package.json'
 
 export default defineConfig({
@@ -9,6 +12,19 @@ export default defineConfig({
   },
   plugins: [
     vue(),
+    Components({
+      resolvers: [
+        IconsResolver({
+          prefix: 'i',
+          enabledCollections: ['fluent'],
+        }),
+      ],
+      dts: 'src/components.d.ts',
+    }),
+    Icons({
+      compiler: 'vue3',
+      autoInstall: false,
+    }),
     electron({
       main: {
         entry: 'electron/main.ts',

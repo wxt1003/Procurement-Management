@@ -178,9 +178,9 @@ function typeLabel() {
 }
 
 function typeIcon(type: CustomerType) {
-  if (type === 'COMPANY') return 'ti ti-building-community'
-  if (type === 'RETAIL') return 'ti ti-shopping-cart'
-  return 'ti ti-user'
+  if (type === 'COMPANY') return 'building'
+  if (type === 'RETAIL') return 'cart'
+  return 'person'
 }
 
 watch(customerId, load)
@@ -199,12 +199,12 @@ onMounted(load)
           title="返回客户档案列表"
           @click="back"
         >
-          <i class="ti ti-arrow-left" aria-hidden="true"></i>
+          <FluentIcon name="chevron-left" :size="16" aria-hidden="true" />
         </button>
         <div class="heading-copy">
           <nav class="breadcrumb" aria-label="当前位置">
             <button type="button" @click="back">客户档案</button>
-            <i class="ti ti-chevron-right" aria-hidden="true"></i>
+            <FluentIcon name="chevron-right" :size="12" aria-hidden="true" />
             <span>{{ customer?.name || '客户账本' }}</span>
           </nav>
           <h1>客户账本管理</h1>
@@ -213,12 +213,13 @@ onMounted(load)
 
       <div class="page-actions">
         <Button
-          icon="ti ti-plus"
-          label="新建账本"
           class="fui-btn-primary"
           :disabled="!customer"
           @click="openAdd"
-        />
+        >
+          <FluentIcon name="add" :size="14" />
+          <span>新建账本</span>
+        </Button>
       </div>
     </header>
 
@@ -230,7 +231,7 @@ onMounted(load)
           <!-- 客户身份主体 -->
           <div class="customer-identity">
             <div class="customer-avatar" :class="`type-${customer.type.toLowerCase()}`">
-              <i :class="typeIcon(customer.type)" aria-hidden="true"></i>
+              <FluentIcon :name="typeIcon(customer.type)" :size="22" aria-hidden="true" />
             </div>
 
             <div class="identity-content">
@@ -253,20 +254,20 @@ onMounted(load)
                   title="点击复制电话"
                   @click="copyText($event, customer.phone)"
                 >
-                  <i class="ti ti-phone" aria-hidden="true"></i>
+                  <FluentIcon name="phone" :size="14" aria-hidden="true" />
                   <span>{{ customer.phone }}</span>
-                  <i class="ti ti-copy copy-icon" aria-hidden="true"></i>
+                  <FluentIcon name="copy" :size="12" class="copy-icon" aria-hidden="true" />
                 </button>
                 <span v-else class="detail-item muted">
-                  <i class="ti ti-phone-off" aria-hidden="true"></i>未填写电话
+                  <FluentIcon name="phone" :size="14" aria-hidden="true" />未填写电话
                 </span>
 
                 <span class="detail-item tnum">
-                  <i class="ti ti-calendar-event" aria-hidden="true"></i>建档于 {{ customer.createdAt }}
+                  <FluentIcon name="calendar" :size="14" aria-hidden="true" />建档于 {{ customer.createdAt }}
                 </span>
 
                 <span v-if="customer.remark" class="detail-item customer-remark" :title="customer.remark">
-                  <i class="ti ti-notes" aria-hidden="true"></i>{{ customer.remark }}
+                  <FluentIcon name="note" :size="14" aria-hidden="true" />{{ customer.remark }}
                 </span>
               </div>
             </div>
@@ -276,7 +277,7 @@ onMounted(load)
           <aside class="balance-summary" :class="balanceTone">
             <div class="balance-heading">
               <span>{{ balanceLabel }}</span>
-              <i :class="balanceTone === 'clear' ? 'ti ti-circle-check' : 'ti ti-wallet'" aria-hidden="true"></i>
+              <FluentIcon :name="balanceTone === 'clear' ? 'circle-check' : 'wallet'" :size="16" aria-hidden="true" />
             </div>
             <strong class="tnum">{{ fmtAmount(customer.totalDebt) }}</strong>
             <p>{{ balanceDescription }}</p>
@@ -286,7 +287,7 @@ onMounted(load)
         <!-- 4 栏 KPI 指标行 -->
         <div class="metric-grid" role="region" aria-label="账本数据指标">
           <article class="metric-item">
-            <span class="metric-icon primary"><i class="ti ti-books" aria-hidden="true"></i></span>
+            <span class="metric-icon primary"><FluentIcon name="book" :size="18" aria-hidden="true" /></span>
             <div class="metric-text-wrap">
               <span class="metric-label">全部账本</span>
               <strong class="metric-val tnum">{{ ledgers.length }}</strong>
@@ -295,7 +296,7 @@ onMounted(load)
           </article>
 
           <article class="metric-item">
-            <span class="metric-icon success"><i class="ti ti-book-2" aria-hidden="true"></i></span>
+            <span class="metric-icon success"><FluentIcon name="book-2" :size="18" aria-hidden="true" /></span>
             <div class="metric-text-wrap">
               <span class="metric-label">记账中</span>
               <strong class="metric-val tnum">{{ activeCount }}</strong>
@@ -304,7 +305,7 @@ onMounted(load)
           </article>
 
           <article class="metric-item">
-            <span class="metric-icon info"><i class="ti ti-arrows-exchange" aria-hidden="true"></i></span>
+            <span class="metric-icon info"><FluentIcon name="sync" :size="18" aria-hidden="true" /></span>
             <div class="metric-text-wrap">
               <span class="metric-label">累计流水</span>
               <strong class="metric-val tnum">{{ totalTx }}</strong>
@@ -313,7 +314,7 @@ onMounted(load)
           </article>
 
           <article class="metric-item">
-            <span class="metric-icon warning"><i class="ti ti-clock" aria-hidden="true"></i></span>
+            <span class="metric-icon warning"><FluentIcon name="clock" :size="18" aria-hidden="true" /></span>
             <div class="metric-text-wrap">
               <span class="metric-label">最近活动</span>
               <strong class="metric-val metric-date tnum">{{ lastActivity }}</strong>
@@ -367,31 +368,35 @@ onMounted(load)
             <template #empty>
               <div class="empty-state">
                 <span class="empty-icon">
-                  <i :class="search || statusFilter ? 'ti ti-filter-off' : 'ti ti-book-off'" aria-hidden="true"></i>
+                  <FluentIcon :name="search || statusFilter ? 'filter-off' : 'book'" :size="36" aria-hidden="true" />
                 </span>
                 <strong>{{ search || statusFilter ? '没有符合条件的账本' : '还没有创建送货账本' }}</strong>
                 <p>{{ search || statusFilter ? '换个关键词或清除筛选后再试' : '创建第一本账本，开始记录该地址的往来款项' }}</p>
                 <Button
                   v-if="search || statusFilter"
-                  icon="ti ti-refresh"
                   label="清除筛选"
                   severity="secondary"
                   class="fui-btn-secondary"
                   @click="clearFilters"
-                />
+                >
+                  <FluentIcon name="refresh" :size="14" />
+                  <span>清除筛选</span>
+                </Button>
                 <Button
                   v-else
-                  icon="ti ti-plus"
                   label="创建首个账本"
                   class="fui-btn-primary"
                   @click="openAdd"
-                />
+                >
+                  <FluentIcon name="add" :size="14" />
+                  <span>创建首个账本</span>
+                </Button>
               </div>
             </template>
 
             <template #loading>
               <div class="empty-state compact">
-                <i class="ti ti-loader-2 spin" aria-hidden="true"></i>
+                <FluentIcon name="sync" :size="24" class="spin" aria-hidden="true" />
                 <strong>正在加载账本数据...</strong>
               </div>
             </template>
@@ -400,11 +405,11 @@ onMounted(load)
             <Column field="address" header="送货地址 / 联系人" style="width: 38%; min-width: 340px">
               <template #body="{ data }">
                 <div class="address-cell">
-                  <span class="address-pin"><i class="ti ti-map-pin" aria-hidden="true"></i></span>
+                  <span class="address-pin"><FluentIcon name="location" :size="14" aria-hidden="true" /></span>
                   <div class="address-content">
                     <strong :title="data.address">{{ data.address }}</strong>
                     <div class="address-meta">
-                      <span><i class="ti ti-user" aria-hidden="true"></i>{{ data.recipient || customer?.name }}</span>
+                      <span><FluentIcon name="person" :size="12" aria-hidden="true" />{{ data.recipient || customer?.name }}</span>
                       <button
                         v-if="data.recipientPhone || customer?.phone"
                         type="button"
@@ -412,11 +417,11 @@ onMounted(load)
                         title="点击复制电话"
                         @click="copyText($event, data.recipientPhone || customer?.phone)"
                       >
-                        <i class="ti ti-phone" aria-hidden="true"></i>
+                        <FluentIcon name="phone" :size="12" aria-hidden="true" />
                         <span>{{ data.recipientPhone || customer?.phone }}</span>
-                        <i class="ti ti-copy copy-icon" aria-hidden="true"></i>
+                        <FluentIcon name="copy" :size="12" class="copy-icon" aria-hidden="true" />
                       </button>
-                      <span v-else class="muted"><i class="ti ti-phone-off" aria-hidden="true"></i>暂无电话</span>
+                      <span v-else class="muted"><FluentIcon name="phone" :size="12" aria-hidden="true" />暂无电话</span>
                     </div>
                   </div>
                 </div>
@@ -448,7 +453,7 @@ onMounted(load)
             <Column field="lastTx" header="最近活动" style="width: 14%; min-width: 130px">
               <template #body="{ data }">
                 <div class="activity-cell tnum">
-                  <i class="ti ti-clock" aria-hidden="true"></i>
+                  <FluentIcon name="clock" :size="12" aria-hidden="true" />
                   <span>{{ data.lastTx || '暂无记录' }}</span>
                 </div>
               </template>
@@ -482,7 +487,6 @@ onMounted(load)
               <template #body="{ data }">
                 <div class="row-actions">
                   <Button
-                    icon="ti ti-pencil"
                     severity="secondary"
                     text
                     rounded
@@ -490,9 +494,10 @@ onMounted(load)
                     aria-label="修改送货地址"
                     title="修改送货地址"
                     @click.stop="openEditLedger(data)"
-                  />
+                  >
+                    <FluentIcon name="edit" :size="14" />
+                  </Button>
                   <Button
-                    icon="ti ti-arrow-right"
                     severity="secondary"
                     text
                     rounded
@@ -500,7 +505,9 @@ onMounted(load)
                     aria-label="查看账本流水"
                     title="查看账本流水"
                     @click.stop="openLedger(data)"
-                  />
+                  >
+                    <FluentIcon name="chevron-right" :size="14" />
+                  </Button>
                 </div>
               </template>
             </Column>
@@ -512,17 +519,19 @@ onMounted(load)
     <!-- 异常状态（未找到客户） -->
     <div v-else class="route-state">
       <span class="route-state-icon">
-        <i :class="loading ? 'ti ti-loader-2 spin' : 'ti ti-user-off'" aria-hidden="true"></i>
+        <FluentIcon :name="loading ? 'sync' : 'person'" :size="32" :class="{ spin: loading }" aria-hidden="true" />
       </span>
       <strong>{{ loading ? '正在加载客户资料...' : '未找到该客户' }}</strong>
       <p v-if="!loading">客户可能已被删除，或链接地址不正确。</p>
       <Button
         v-if="!loading"
-        icon="ti ti-arrow-left"
         label="返回客户档案"
         class="fui-btn-secondary"
         @click="back"
-      />
+      >
+        <FluentIcon name="chevron-left" :size="14" />
+        <span>返回客户档案</span>
+      </Button>
     </div>
   </div>
 
@@ -558,8 +567,8 @@ onMounted(load)
   --fui-neutral-bg-3: #F5F5F5;
   --fui-neutral-bg-4: #F0F0F0;
   --fui-neutral-bg-5: #EBEBEB;
-  --fui-neutral-hover: rgba(0, 0, 0, 0.04);
-  --fui-neutral-pressed: rgba(0, 0, 0, 0.07);
+  --fui-neutral-hover: rgba(0, 0, 0, 0.035);
+  --fui-neutral-pressed: rgba(0, 0, 0, 0.06);
   --fui-neutral-selected: #EBF3FC;
 
   /* Text & Foreground */
@@ -570,7 +579,7 @@ onMounted(load)
 
   /* Strokes & Borders */
   --fui-stroke-1: #D1D1D1;
-  --fui-stroke-2: #E0E0E0;
+  --fui-stroke-2: #E5E5E5;
   --fui-stroke-subtle: #F0F0F0;
   --fui-stroke-focus-1: #000000;
   --fui-stroke-focus-2: #FFFFFF;
@@ -592,10 +601,11 @@ onMounted(load)
   --fui-status-info-fg: #0F6CBD;
   --fui-status-info-stroke: #B8D9F8;
 
-  /* Elevation */
-  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14);
-  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14);
-  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.12), 0 16px 32px rgba(0, 0, 0, 0.16);
+  /* Feather-light clean elevation */
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08);
 
   /* Corner Radii */
   --fui-radius-none: 0px;
@@ -637,8 +647,8 @@ onMounted(load)
   --fui-neutral-bg-3: #141414;
   --fui-neutral-bg-4: #0C0C0C;
   --fui-neutral-bg-5: #2E2E2E;
-  --fui-neutral-hover: rgba(255, 255, 255, 0.06);
-  --fui-neutral-pressed: rgba(255, 255, 255, 0.09);
+  --fui-neutral-hover: rgba(255, 255, 255, 0.05);
+  --fui-neutral-pressed: rgba(255, 255, 255, 0.08);
   --fui-neutral-selected: #0E2942;
 
   --fui-text-1: #FFFFFF;
@@ -647,7 +657,7 @@ onMounted(load)
   --fui-text-disabled: #5C5C5C;
 
   --fui-stroke-1: #525252;
-  --fui-stroke-2: #3D3D3D;
+  --fui-stroke-2: #383838;
   --fui-stroke-subtle: #292929;
   --fui-stroke-focus-1: #FFFFFF;
   --fui-stroke-focus-2: #000000;
@@ -668,8 +678,9 @@ onMounted(load)
   --fui-status-info-fg: #6EB3F7;
   --fui-status-info-stroke: #164877;
 
-  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.32);
-  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, 0.28), 0 4px 8px rgba(0, 0, 0, 0.32);
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.36), 0 0 1px rgba(0, 0, 0, 0.24);
   --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.28), 0 16px 32px rgba(0, 0, 0, 0.36);
 }
 
@@ -1257,7 +1268,7 @@ onMounted(load)
 .status-segment button.active {
   background-color: var(--fui-neutral-bg-1);
   color: var(--fui-brand);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
 }
 
 .status-segment button.active .segment-badge {

@@ -18,9 +18,12 @@ const {
     <div class="ledger-card-scroll">
       <div v-if="loading" class="pv-empty">加载账本中…</div>
       <div v-else-if="filtered.length === 0" class="pv-empty">
-        <i class="ti ti-book-off"></i>
+        <FluentIcon name="book" :size="32" />
         <p>暂无账本</p>
-        <Button icon="ti ti-plus" label="新建账本" size="small" @click="newLedgerVisible = true" />
+        <Button size="small" @click="newLedgerVisible = true">
+          <FluentIcon name="add" :size="14" />
+          <span>新建账本</span>
+        </Button>
       </div>
       <div v-else class="ledger-card-list">
         <article
@@ -47,11 +50,11 @@ const {
                 <div class="ledger-card-title-wrap">
                   <div class="ledger-card-title">{{ l.address }}</div>
                   <div class="ledger-card-customer">
-                    <i :class="customerTypeIcon(l.type)"></i>
+                    <FluentIcon :name="customerTypeIcon(l.type)" :size="14" />
                     <span>{{ l.customer }}</span>
                     <span class="ledger-type-pill" :class="`type-${l.type.toLowerCase()}`">{{ customerTypeLabel(l.type) }}</span>
                     <span v-if="l.customerStatus === 'INACTIVE'" class="ledger-customer-pill inactive">
-                      <i class="ti ti-user-off"></i>不活跃客户
+                      <FluentIcon name="person" :size="12" />不活跃客户
                     </span>
                     <span class="ledger-status-pill" :class="l.status === 'ACTIVE' ? 'active' : 'muted'">
                       <span></span>{{ ledgerStatusLabel(l.status) }}
@@ -68,17 +71,17 @@ const {
 
               <div class="ledger-card-contact" :class="{ inherited: usesCustomerContact(l) }">
                 <span class="ledger-contact-source" :title="usesCustomerContact(l) ? '该地址未单独设置联系人，当前显示所属客户信息' : '该地址已单独设置联系人'">
-                  <i :class="usesCustomerContact(l) ? 'ti ti-users' : 'ti ti-map-pin'"></i>
+                  <FluentIcon :name="usesCustomerContact(l) ? 'people' : 'location'" :size="12" />
                   {{ usesCustomerContact(l) ? '客户联系人 · 沿用' : '地址联系人' }}
                 </span>
                 <div class="ledger-contact-values">
                   <button v-if="ledgerContactName(l)" type="button" class="ledger-meta-chip" title="复制联系人" aria-label="复制联系人"
                           @click.stop="copyLedgerText(ledgerContactName(l), '联系人')">
-                    <i class="ti ti-user"></i>{{ ledgerContactName(l) }}<i class="ti ti-copy ledger-copy-icon"></i>
+                    <FluentIcon name="person" :size="12" />{{ ledgerContactName(l) }}<FluentIcon name="copy" :size="10" class="ledger-copy-icon" />
                   </button>
                   <button v-if="ledgerContactPhone(l)" type="button" class="ledger-meta-chip" title="复制联系电话" aria-label="复制联系电话"
                           @click.stop="copyLedgerText(ledgerContactPhone(l), '联系电话')">
-                    <i class="ti ti-phone"></i>{{ ledgerContactPhone(l) }}<i class="ti ti-copy ledger-copy-icon"></i>
+                    <FluentIcon name="phone" :size="12" />{{ ledgerContactPhone(l) }}<FluentIcon name="copy" :size="10" class="ledger-copy-icon" />
                   </button>
                   <span v-if="!ledgerContactPhone(l)" class="ledger-contact-empty">未填写电话</span>
                 </div>

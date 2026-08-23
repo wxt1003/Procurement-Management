@@ -6,20 +6,20 @@ const route = useRoute()
 const router = useRouter()
 
 const links = [
-  { path: '/purchase', label: '进货记录', icon: 'ti ti-clipboard-list', navKey: 'purchase' },
-  { path: '/account', label: '每日流水', icon: 'ti ti-table', navKey: 'account' },
-  { path: '/todo', label: '待办事项', icon: 'ti ti-list-check', navKey: 'todo' },
-  { path: '/supplier', label: '供货商管理', icon: 'ti ti-building-store', navKey: 'supplier' },
-  { path: '/goods', label: '商品管理', icon: 'ti ti-box', navKey: 'goods' },
-  { path: '/quote', label: '客户报价', icon: 'ti ti-file-invoice', navKey: 'quote' },
-  { path: '/settings', label: '系统设置', icon: 'ti ti-settings', navKey: 'settings' },
+  { path: '/purchase', label: '进货记录', icon: 'receipt', navKey: 'purchase' },
+  { path: '/account', label: '每日流水', icon: 'wallet', navKey: 'account' },
+  { path: '/todo', label: '待办事项', icon: 'checklist', navKey: 'todo' },
+  { path: '/supplier', label: '供货商管理', icon: 'building-store', navKey: 'supplier' },
+  { path: '/goods', label: '商品管理', icon: 'package', navKey: 'goods' },
+  { path: '/quote', label: '客户报价', icon: 'pdf', navKey: 'quote' },
+  { path: '/settings', label: '系统设置', icon: 'settings', navKey: 'settings' },
 ]
 </script>
 
 <template>
   <header class="procurement-top-nav">
     <div class="procurement-nav-brand">
-      <span class="procurement-brand-icon"><i class="ti ti-package-import"></i></span>
+      <span class="procurement-brand-icon"><FluentIcon name="box" :size="16" /></span>
       <strong>采购管理</strong>
     </div>
 
@@ -31,13 +31,13 @@ const links = [
         :class="{ active: route.meta.navKey === link.navKey }"
         @click="router.push(link.path)"
       >
-        <i :class="link.icon"></i>
+        <FluentIcon :name="link.icon" :filled="route.meta.navKey === link.navKey" :size="16" />
         {{ link.label }}
       </button>
     </nav>
 
     <div class="procurement-nav-actions">
-      <button type="button" class="nav-icon-btn" v-tooltip.bottom="'帮助'"><i class="ti ti-help"></i></button>
+      <button type="button" class="nav-icon-btn" v-tooltip.bottom="'帮助'"><FluentIcon name="help" :size="16" /></button>
       <span class="nav-divider"></span>
       <ThemeSwitcher />
     </div>

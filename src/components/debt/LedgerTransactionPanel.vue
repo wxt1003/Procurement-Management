@@ -26,13 +26,15 @@ const {
       </div>
       <div class="header-actions">
         <Button
-          icon="ti ti-file-type-pdf"
           label="打印对账单"
           severity="secondary"
           outlined
           class="pdf-export-btn"
           @click="exportCurrentLedgerStatement()"
-        />
+        >
+          <FluentIcon name="document-pdf" :size="14" />
+          <span>打印对账单</span>
+        </Button>
       </div>
     </div>
 
@@ -70,10 +72,10 @@ const {
                 </div>
                 <div v-if="inlineLedger!.status === 'ACTIVE' && tx.sourceType !== 'ACCOUNT_ENTRY'" class="tx-actions">
                   <button type="button" class="tx-action" title="编辑" aria-label="编辑流水" @click="openEditTx(tx)">
-                    <i class="ti ti-pencil" aria-hidden="true"></i>
+                    <FluentIcon name="edit" :size="14" aria-hidden="true" />
                   </button>
                   <button type="button" class="tx-action danger" title="删除" aria-label="删除流水" @click="onDeleteTx(tx)">
-                    <i class="ti ti-trash" aria-hidden="true"></i>
+                    <FluentIcon name="delete" :size="14" aria-hidden="true" />
                   </button>
                 </div>
               </div>

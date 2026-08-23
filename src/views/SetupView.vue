@@ -9,7 +9,7 @@
       <div class="hero-content">
         <div class="brand-badge">
           <div class="brand-icon-wrapper">
-            <i class="ti ti-settings brand-icon"></i>
+            <FluentIcon name="settings" :size="20" class="brand-icon" />
           </div>
           <span class="brand-name">AIO Initialization Wizard</span>
         </div>
@@ -26,14 +26,14 @@
 
         <div class="feature-grid">
           <div class="feature-card">
-            <div class="feature-icon"><i class="ti ti-building"></i></div>
+            <div class="feature-icon"><FluentIcon name="building" :size="20" /></div>
             <div class="feature-info">
               <h4>组织与账套隔离</h4>
               <p>建立专属组织节点，为后续多门店或部门扩展奠定架构基础</p>
             </div>
           </div>
           <div class="feature-card">
-            <div class="feature-icon"><i class="ti ti-user-shield"></i></div>
+            <div class="feature-icon"><FluentIcon name="shield-person" :size="20" /></div>
             <div class="feature-info">
               <h4>最高管理员掌控</h4>
               <p>管理员拥有用户创建、重置密码及全量模块的管理控制能力</p>
@@ -61,7 +61,7 @@
           <div class="input-group">
             <label for="organizationName">组织 / 门店名称</label>
             <div class="input-inner">
-              <i class="ti ti-building-store input-icon"></i>
+              <FluentIcon name="building-store" :size="16" class="input-icon" />
               <input
                 id="organizationName"
                 v-model="form.organizationName"
@@ -76,7 +76,7 @@
           <div class="input-group">
             <label for="username">管理员登录名</label>
             <div class="input-inner">
-              <i class="ti ti-user input-icon"></i>
+              <FluentIcon name="person" :size="16" class="input-icon" />
               <input
                 id="username"
                 v-model="form.username"
@@ -91,7 +91,7 @@
           <div class="input-group">
             <label for="displayName">显示姓名</label>
             <div class="input-inner">
-              <i class="ti ti-id input-icon"></i>
+              <FluentIcon name="person-tag" :size="16" class="input-icon" />
               <input
                 id="displayName"
                 v-model="form.displayName"
@@ -106,7 +106,7 @@
           <div class="input-group">
             <label for="password">初始密码 (至少 8 位)</label>
             <div class="input-inner">
-              <i class="ti ti-lock input-icon"></i>
+              <FluentIcon name="lock" :size="16" class="input-icon" />
               <input
                 id="password"
                 v-model="form.password"
@@ -121,7 +121,7 @@
           <div class="input-group">
             <label for="confirmPassword">确认初始密码</label>
             <div class="input-inner">
-              <i class="ti ti-lock-check input-icon"></i>
+              <FluentIcon name="lock" :size="16" class="input-icon" />
               <input
                 id="confirmPassword"
                 v-model="form.confirmPassword"
@@ -134,14 +134,14 @@
           </div>
 
           <div v-if="errorMessage" class="error-banner">
-            <i class="ti ti-alert-triangle error-icon"></i>
+            <FluentIcon name="warning" :size="16" class="error-icon" />
             <span>{{ errorMessage }}</span>
           </div>
 
           <button type="submit" class="submit-button" :disabled="loading">
             <span v-if="loading" class="spinner"></span>
             <span>{{ loading ? '正在初始化...' : '完成初始化并进入系统' }}</span>
-            <i v-if="!loading" class="ti ti-arrow-right button-arrow"></i>
+            <FluentIcon v-if="!loading" name="arrow-right" :size="16" class="button-arrow" />
           </button>
         </form>
       </div>

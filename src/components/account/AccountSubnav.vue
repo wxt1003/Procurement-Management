@@ -22,7 +22,7 @@ function select(value: AccountSubView) {
       :class="{ active: props.modelValue === 'entries' }"
       @click="select('entries')"
     >
-      <i class="ti ti-table-options"></i>
+      <FluentIcon name="document-table" :size="14" />
       <span>流水记录明细</span>
     </button>
     <button
@@ -31,7 +31,7 @@ function select(value: AccountSubView) {
       :class="{ active: props.modelValue === 'deposits' }"
       @click="select('deposits')"
     >
-      <i class="ti ti-coins"></i>
+      <FluentIcon name="money" :size="14" />
       <span>定金管理</span>
     </button>
   </div>
@@ -75,7 +75,7 @@ function select(value: AccountSubView) {
   background-color: var(--fui-neutral-bg-1, #FFFFFF);
   color: var(--fui-brand-foreground, #0F6CBD);
   font-weight: 600;
-  box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
+  box-shadow: var(--fui-shadow-card, 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04));
 }
 
 .subnav-btn:focus-visible {

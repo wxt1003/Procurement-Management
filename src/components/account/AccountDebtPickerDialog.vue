@@ -51,7 +51,7 @@ const {
               class="debt-order-panel-toggle debt-order-panel-toggle--clear"
               @click="debtLedgerSelectedId = null"
             >
-              <i class="ti ti-trash"></i>
+              <FluentIcon name="delete" :size="12" />
               清空
             </button>
           </header>
@@ -69,12 +69,12 @@ const {
                 {{ formatSignedMoney(selectedDebtLedger.total) }}
               </strong>
               <button type="button" class="debt-order-remove" :aria-label="`移除 ${selectedDebtLedger.address}`" @click="debtLedgerSelectedId = null">
-                <i class="ti ti-x"></i>
+                <FluentIcon name="dismiss" :size="12" />
               </button>
             </article>
 
             <div v-if="!debtOrderLoading && !selectedDebtLedger" class="debt-order-empty debt-order-empty--selected">
-              <i class="ti ti-list-check"></i>
+              <FluentIcon name="checkmark-circle" :size="24" />
               <span>尚未选择欠款地址</span>
             </div>
           </div>
@@ -86,13 +86,23 @@ const {
               <span>欠款地址列表</span>
               <strong>仅显示有欠款的地址，有结余的账本请在欠款管理里操作</strong>
             </div>
-            <i class="ti ti-file-invoice"></i>
+            <FluentIcon name="receipt" :size="16" />
           </header>
 
           <div class="debt-order-filters">
-            <span class="debt-order-search">
-              <i class="ti ti-search"></i>
+            <span class="debt-order-search" :class="{ 'has-value': Boolean(debtOrderSearch) }">
+              <FluentIcon name="search" :size="14" class="debt-order-search-icon" />
               <InputText v-model="debtOrderSearch" placeholder="搜索客户 / 地址 / 电话 / 备注" />
+              <button
+                v-if="Boolean(debtOrderSearch)"
+                type="button"
+                class="debt-order-search-clear"
+                aria-label="清空搜索内容"
+                title="清空"
+                @click.stop="debtOrderSearch = ''"
+              >
+                <FluentIcon name="dismiss" :size="12" />
+              </button>
             </span>
             <button
               type="button"
@@ -100,7 +110,7 @@ const {
               v-tooltip.top="'重新加载欠款地址'"
               @click="loadDebtLedgers(true)"
             >
-              <i :class="debtOrderLoading ? 'ti ti-loader-2 spin' : 'ti ti-refresh'"></i>
+              <FluentIcon :name="debtOrderLoading ? 'sync' : 'refresh'" :size="14" :class="{ spin: debtOrderLoading }" />
             </button>
           </div>
 
@@ -118,7 +128,7 @@ const {
               @click="selectDebtLedger(ledger)"
             >
               <span class="debt-order-check">
-                <i :class="debtLedgerSelectedId === ledger.id ? 'ti ti-check' : 'ti ti-plus'"></i>
+                <FluentIcon :name="debtLedgerSelectedId === ledger.id ? 'check' : 'add'" :size="12" />
               </span>
               <span class="debt-order-main">
                 <strong>{{ ledger.address }}</strong>
@@ -138,11 +148,11 @@ const {
             </button>
 
             <div v-if="!debtOrderLoading && !filteredDebtLedgers.length" class="debt-order-empty">
-              <i class="ti ti-file-search"></i>
+              <FluentIcon name="filter-off" :size="24" />
               <span>没有找到有欠款或结余的地址</span>
             </div>
             <div v-if="debtOrderLoading" class="debt-order-empty">
-              <i class="ti ti-loader-2 spin"></i>
+              <FluentIcon name="sync" :size="24" class="spin" />
               <span>正在加载欠款地址</span>
             </div>
           </div>
@@ -151,7 +161,10 @@ const {
 
       <template #footer>
         <Button label="取消" severity="secondary" outlined @click="debtOrderDialogVisible = false" />
-        <Button label="确认选择" icon="ti ti-check" :disabled="!debtOrderTargetRow || !selectedDebtLedger" @click="applyDebtOrderSelection" />
+        <Button label="确认选择" :disabled="!debtOrderTargetRow || !selectedDebtLedger" @click="applyDebtOrderSelection">
+          <FluentIcon name="check" :size="14" />
+          <span>确认选择</span>
+        </Button>
       </template>
     </Dialog>
 </template>

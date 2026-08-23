@@ -51,7 +51,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
     <template #header>
       <div class="deposit-picker-header">
         <div class="deposit-picker-icon">
-          <i class="ti ti-coins" aria-hidden="true"></i>
+          <FluentIcon name="money" :size="18" aria-hidden="true" />
         </div>
         <div class="deposit-picker-title-group">
           <div class="deposit-picker-title">
@@ -65,25 +65,35 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 
     <div class="deposit-picker-body">
       <!-- Search Toolbar -->
-      <div class="deposit-picker-search">
-        <i class="ti ti-search" aria-hidden="true"></i>
+      <div class="deposit-picker-search" :class="{ 'has-value': Boolean(props.search) }">
+        <FluentIcon name="search" :size="14" class="deposit-picker-search-icon" aria-hidden="true" />
         <InputText
           :model-value="props.search"
           placeholder="搜索销售单号、客户地址、联系人、电话、支付方式..."
           class="deposit-search-input"
           @update:model-value="emit('update:search', String($event ?? ''))"
         />
+        <button
+          v-if="Boolean(props.search)"
+          type="button"
+          class="deposit-search-clear"
+          title="清空搜索"
+          aria-label="清空搜索"
+          @click="emit('update:search', '')"
+        >
+          <FluentIcon name="dismiss" :size="12" />
+        </button>
       </div>
 
       <!-- Loading State -->
       <div v-if="props.loading" class="pv-empty">
-        <i class="ti ti-loader-2 spin" aria-hidden="true"></i>
+        <FluentIcon name="sync" :size="24" class="spin" aria-hidden="true" />
         <p>正在查询待抵扣定金...</p>
       </div>
 
       <!-- Empty State -->
       <div v-else-if="props.rows.length === 0" class="pv-empty">
-        <i class="ti ti-coins-off" aria-hidden="true"></i>
+        <FluentIcon name="money" :size="32" aria-hidden="true" />
         <p>{{ props.search.trim() ? '未找到匹配的待抵扣定金记录' : '暂无待抵扣定金' }}</p>
         <small v-if="props.search.trim()">请尝试更换搜索关键字</small>
       </div>
@@ -110,7 +120,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
           <div class="deposit-picker-main">
             <div class="deposit-address">{{ row.address || '未填写地址' }}</div>
             <div class="deposit-contact">
-              <i class="ti ti-user" aria-hidden="true"></i>
+              <FluentIcon name="person" :size="12" aria-hidden="true" />
               <span>{{ row.contact || '未知联系人' }}</span>
               <span v-if="row.contactPhone" class="deposit-phone">· {{ row.contactPhone }}</span>
             </div>
@@ -124,7 +134,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
           <div class="deposit-picker-right">
             <div class="deposit-picker-amount">¥{{ amountText(row.depositAmount) }}</div>
             <div class="deposit-select-indicator" aria-hidden="true">
-              <i :class="props.selected?.id === row.id ? 'ti ti-circle-check-filled' : 'ti ti-circle'"></i>
+              <FluentIcon :name="props.selected?.id === row.id ? 'checkmark-circle' : 'circle'" :filled="props.selected?.id === row.id" :size="16" />
             </div>
           </div>
         </article>
@@ -134,7 +144,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
     <template #footer>
       <div class="deposit-ft-left">
         <span v-if="props.selected" class="deposit-selected-info">
-          <i class="ti ti-check-circle" aria-hidden="true"></i>
+          <FluentIcon name="checkmark-circle" :filled="true" :size="14" aria-hidden="true" />
           已选单号: <strong>{{ props.selected.orderNo || '定金记录' }}</strong> (¥{{ amountText(props.selected.depositAmount) }})
         </span>
         <span v-else class="deposit-unselected-info">请从列表选择要抵扣的定金</span>
@@ -148,7 +158,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
           :disabled="!props.selected"
           @click="emit('apply')"
         >
-          <i class="ti ti-check" aria-hidden="true"></i>
+          <FluentIcon name="check" :size="14" aria-hidden="true" />
           <span>填入收款</span>
         </button>
       </div>
@@ -289,9 +299,12 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   width: 100%;
 }
 
+.deposit-picker-search .deposit-picker-search-icon,
 .deposit-picker-search i {
   position: absolute;
   left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
   z-index: 1;
   color: var(--fui-text-3, #616161);
   font-size: 14px;
@@ -302,7 +315,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   width: 100%;
   height: 34px !important;
   padding-left: 34px !important;
-  padding-right: 12px !important;
+  padding-right: 30px !important;
   border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
   border-radius: var(--fui-radius-md, 4px) !important;
   background-color: var(--fui-neutral-bg-1, #FFFFFF) !important;
@@ -311,6 +324,30 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   font-weight: 400 !important;
   box-shadow: none !important;
   transition: border-color 0.12s ease;
+}
+
+.deposit-search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fui-radius-circular, 9999px);
+  background: transparent;
+  color: var(--fui-text-3, #707070);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.deposit-search-clear:hover {
+  background: var(--fui-neutral-bg-5, #E1DFDD);
+  color: var(--fui-text-1, #242424);
 }
 
 .deposit-search-input:hover {

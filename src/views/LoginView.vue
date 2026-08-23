@@ -9,7 +9,7 @@
       <div class="hero-content">
         <div class="brand-badge">
           <div class="brand-icon-wrapper">
-            <i class="ti ti-package brand-icon"></i>
+            <FluentIcon name="package" :size="20" class="brand-icon" />
           </div>
           <span class="brand-name">AIO Procurement & Finance</span>
         </div>
@@ -26,21 +26,21 @@
 
         <div class="feature-grid">
           <div class="feature-card">
-            <div class="feature-icon"><i class="ti ti-shield-lock"></i></div>
+            <div class="feature-icon"><FluentIcon name="shield-lock" :size="20" /></div>
             <div class="feature-info">
               <h4>原生安全认证</h4>
               <p>采用符合工业标准的密码加盐 Hash 与 Token 机制</p>
             </div>
           </div>
           <div class="feature-card">
-            <div class="feature-icon"><i class="ti ti-rotate-2"></i></div>
+            <div class="feature-icon"><FluentIcon name="arrow-clockwise" :size="20" /></div>
             <div class="feature-info">
               <h4>双轨秒级同步</h4>
               <p>局域网内多客户端数据实时变动通知与自动续传</p>
             </div>
           </div>
           <div class="feature-card">
-            <div class="feature-icon"><i class="ti ti-chart-dots"></i></div>
+            <div class="feature-icon"><FluentIcon name="data-trending" :size="20" /></div>
             <div class="feature-info">
               <h4>财务流水一致性</h4>
               <p>资金流水与欠款账本解耦，严格审计防挂账丢失</p>
@@ -61,7 +61,7 @@
       <div class="form-wrapper">
         <div class="form-header">
           <div class="mobile-logo">
-            <i class="ti ti-package"></i>
+            <FluentIcon name="package" :size="28" />
           </div>
           <h2>欢迎回来</h2>
           <p class="form-subtitle">请输入您的账号与密码以登录系统</p>
@@ -71,7 +71,7 @@
           <div class="input-group" :class="{ 'has-focus': focusedField === 'username' }">
             <label for="username">用户名</label>
             <div class="input-inner">
-              <i class="ti ti-user input-icon"></i>
+              <FluentIcon name="person" :size="16" class="input-icon" />
               <input
                 id="username"
                 v-model="form.username"
@@ -91,7 +91,7 @@
               <label for="password">密码</label>
             </div>
             <div class="input-inner">
-              <i class="ti ti-lock input-icon"></i>
+              <FluentIcon name="lock" :size="16" class="input-icon" />
               <input
                 id="password"
                 v-model="form.password"
@@ -109,7 +109,7 @@
                 tabindex="-1"
                 @click="showPassword = !showPassword"
               >
-                <i :class="showPassword ? 'ti ti-eye-off' : 'ti ti-eye'"></i>
+                <FluentIcon :name="showPassword ? 'eye-off' : 'eye'" :size="16" />
               </button>
             </div>
           </div>
@@ -122,14 +122,14 @@
           </div>
 
           <div v-if="errorMessage" class="error-banner">
-            <i class="ti ti-alert-triangle error-icon"></i>
+            <FluentIcon name="warning" :size="16" class="error-icon" />
             <span>{{ errorMessage }}</span>
           </div>
 
           <button type="submit" class="submit-button" :disabled="loading">
             <span v-if="loading" class="spinner"></span>
             <span>{{ loading ? '登录中...' : '立 即 登 录' }}</span>
-            <i v-if="!loading" class="ti ti-arrow-right button-arrow"></i>
+            <FluentIcon v-if="!loading" name="arrow-right" :size="16" class="button-arrow" />
           </button>
         </form>
 

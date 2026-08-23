@@ -104,7 +104,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
     <!-- Header -->
     <div class="fb-panel-hd">
       <div class="fb-panel-title">
-        <i class="ti ti-plus" style="color: var(--fui-brand)"></i>
+        <FluentIcon name="add" :size="16" style="color: var(--fui-brand)" />
         <span>{{ editingRecord ? `正在编辑记录 #${editingRecord.id}` : '新增进货记录' }}</span>
       </div>
       <div class="fb-panel-shortcuts">
@@ -150,7 +150,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
               aria-label="查找已有商品档案"
               @click="emit('lookupCode')"
             >
-              <i class="ti ti-search"></i>
+              <FluentIcon name="search" :size="14" />
               <span>查找</span>
             </button>
             <button
@@ -160,7 +160,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
               aria-label="快速新增商品档案"
               @click="emit('quickAddGoods')"
             >
-              <i class="ti ti-plus"></i>
+              <FluentIcon name="add" :size="14" />
               <span>新增</span>
             </button>
           </div>
@@ -240,7 +240,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
         <!-- Material Recognition Feedback Bar -->
         <div class="fb-recognition-bar" role="status" aria-live="polite">
           <div class="fb-recognition-tag">
-            <i class="ti ti-sparkles"></i>
+            <FluentIcon name="sparkles" :size="14" />
             <span>匹配信息</span>
           </div>
 
@@ -248,17 +248,17 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
           <template v-if="hasAutofill && form.supplierName">
             <div class="fb-recognition-chips">
               <span class="fb-chip supplier" :class="{ 'is-invalid': supplierError }" title="识别供货商">
-                <i class="ti ti-building-store"></i>
+                <FluentIcon name="building-store" :size="14" />
                 <span class="chip-label">供货商:</span>
                 <strong>{{ form.supplierName }}</strong>
               </span>
               <span v-if="form.spec" class="fb-chip spec" :class="{ 'is-invalid': specError }" title="识别规格型号">
-                <i class="ti ti-ruler-measure"></i>
+                <FluentIcon name="ruler" :size="14" />
                 <span class="chip-label">规格:</span>
                 <strong>{{ formatSpec(form.spec, form.specUnit) }}</strong>
               </span>
               <span v-if="form.unit" class="fb-chip unit" :class="{ 'is-invalid': unitError }" title="识别单位">
-                <i class="ti ti-package"></i>
+                <FluentIcon name="box" :size="14" />
                 <span class="chip-label">单位:</span>
                 <strong>{{ form.unit }}</strong>
               </span>
@@ -268,7 +268,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
           <!-- Miss State -->
           <template v-else-if="goodsLookupMiss">
             <div class="fb-recognition-miss">
-              <i class="ti ti-alert-triangle"></i>
+              <FluentIcon name="warning" :size="14" />
               <span>未匹配到商品编号「<strong class="tnum">{{ form.code.trim() }}</strong>」，可点击“新增”录入档案</span>
             </div>
           </template>
@@ -276,7 +276,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
           <!-- Idle State -->
           <template v-else>
             <div class="fb-recognition-idle">
-              <i class="ti ti-info-circle"></i>
+              <FluentIcon name="info" :size="14" />
               <span>输入商品编号后回车（Enter），系统将即时核验商品档案并自动带出供货商与参考单价</span>
             </div>
           </template>
@@ -290,7 +290,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
             title="清空录入表单 (快捷键 F2)"
             @click="emit('reset')"
           >
-            <i class="ti ti-refresh"></i> 清空 (F2)
+            <FluentIcon name="refresh" :size="14" /> 清空 (F2)
           </button>
           <button
             type="button"
@@ -298,7 +298,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
             :title="editingRecord ? '更新记录 (快捷键 F1)' : '保存提交 (快捷键 F1)'"
             @click="emit('save')"
           >
-            <i class="ti ti-device-floppy"></i> {{ editingRecord ? '更新进货记录 (F1)' : '保存进货记录 (F1)' }}
+            <FluentIcon name="save" :size="14" /> {{ editingRecord ? '更新进货记录 (F1)' : '保存进货记录 (F1)' }}
           </button>
         </div>
       </div>

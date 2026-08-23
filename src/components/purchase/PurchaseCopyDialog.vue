@@ -79,7 +79,7 @@ const emit = defineEmits<{
           title="快捷键 F3"
           @click="emit('copyText')"
         >
-          <i class="ti ti-file-text"></i>
+          <FluentIcon name="file-text" :size="14" />
           <span>复制为文本 (F3)</span>
         </button>
         <button
@@ -87,7 +87,7 @@ const emit = defineEmits<{
           class="fb-btn primary"
           @click="emit('copyImage')"
         >
-          <i class="ti ti-photo"></i>
+          <FluentIcon name="image" :size="14" />
           <span>复制为图片</span>
         </button>
       </div>

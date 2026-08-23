@@ -184,7 +184,7 @@ function onUpdateVisible(v: boolean) {
     <template #header>
       <div class="entity-dialog-hd">
         <span class="entity-dialog-hd-icon">
-          <i :class="isEditing ? 'ti ti-user-edit' : 'ti ti-user-plus'"></i>
+          <FluentIcon :name="isEditing ? 'edit' : 'person-add'" :size="20" />
         </span>
         <div class="entity-dialog-hd-text">
           <span class="entity-dialog-hd-title">{{ isEditing ? '编辑用户' : '新建用户' }}</span>
@@ -235,7 +235,7 @@ function onUpdateVisible(v: boolean) {
                 </option>
               </select>
               <button type="button" class="add-org-btn" title="新增组织" @click="showAddOrgInput = true">
-                <i class="ti ti-plus"></i> 新增
+                <FluentIcon name="add" :size="12" /> 新增
               </button>
             </template>
             <template v-else>
@@ -291,17 +291,17 @@ function onUpdateVisible(v: boolean) {
           <div class="avatar-preview-box">
             <img v-if="form.avatar" :src="form.avatar" class="avatar-preview-img" alt="头像预览" />
             <div v-else class="avatar-preview-placeholder">
-              <i class="ti ti-user"></i>
+              <FluentIcon name="person" :size="28" />
             </div>
           </div>
 
           <div class="avatar-controls">
             <div class="avatar-btn-row">
               <button type="button" class="avatar-action-btn avatar-upload-btn" @click="triggerFileInput">
-                <i class="ti ti-upload"></i> 上传头像
+                <FluentIcon name="arrow-upload" :size="14" /> 上传头像
               </button>
               <button v-if="form.avatar" type="button" class="avatar-action-btn avatar-clear-btn" @click="form.avatar = ''">
-                <i class="ti ti-trash"></i> 移除
+                <FluentIcon name="delete" :size="14" /> 移除
               </button>
               <input ref="fileInputRef" type="file" accept="image/*" style="display:none" @change="handleFileUpload" />
             </div>
@@ -333,7 +333,7 @@ function onUpdateVisible(v: boolean) {
             <span class="admin-toggle-title">授予系统管理员权限</span>
             <span class="admin-toggle-sub">
               <template v-if="isSoleAdmin">
-                <span class="sole-admin-warning"><i class="ti ti-alert-triangle"></i> 当前为系统唯一管理员，不可取消管理员权限</span>
+                <span class="sole-admin-warning"><FluentIcon name="warning" :size="14" /> 当前为系统唯一管理员，不可取消管理员权限</span>
               </template>
               <template v-else>
                 管理员可管理用户账号及全部系统设置
@@ -347,7 +347,10 @@ function onUpdateVisible(v: boolean) {
     <template #footer>
       <div class="entity-footer">
         <Button label="取消" severity="secondary" outlined size="small" class="sf-foot-btn" @click="emit('close')" />
-        <Button label="保存" icon="ti ti-device-floppy" size="small" class="sf-foot-btn" @click="doSave" />
+        <Button size="small" class="sf-foot-btn" @click="doSave">
+          <FluentIcon name="save" :size="14" />
+          <span>保存</span>
+        </Button>
       </div>
     </template>
   </Dialog>

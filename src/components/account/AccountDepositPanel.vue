@@ -61,7 +61,7 @@ function handleDepositSearchChange() {
             </button>
           </div>
           <button type="button" class="action-btn action-btn--primary deposit-add-btn" @click="newDepositRecord">
-            <i class="ti ti-plus"></i>
+            <FluentIcon name="add" :size="14" />
             <span>新增定金</span>
           </button>
           <span class="deposit-toolbar-total">共 {{ formatNumber(activeDeposits.length) }} 单（待抵扣） · 合计：￥{{ formatMoney(depositTotal) }}</span>
@@ -83,7 +83,7 @@ function handleDepositSearchChange() {
       >
         <template #empty>
           <div class="empty-state">
-            <i class="ti ti-coins empty-state-icon"></i>
+            <FluentIcon name="money" :size="32" class="empty-state-icon" />
             <p>暂无定金记录</p>
             <span>点击右上角「新增定金」开始记录</span>
           </div>
@@ -175,7 +175,7 @@ function handleDepositSearchChange() {
                 title="编辑定金"
                 @click="editDepositRecord(data)"
               >
-                <i class="ti ti-pencil"></i>
+                <FluentIcon name="edit" :size="14" />
               </button>
               <button
                 type="button"
@@ -185,7 +185,7 @@ function handleDepositSearchChange() {
                 title="删除定金"
                 @click="removeDepositRecord(data)"
               >
-                <i class="ti ti-trash"></i>
+                <FluentIcon name="delete" :size="14" />
               </button>
             </div>
           </template>

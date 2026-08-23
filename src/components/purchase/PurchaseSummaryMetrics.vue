@@ -110,7 +110,7 @@ const monthlyRecordShare = computed(() => {
     <div class="fb-kpi-card">
       <div class="fb-kpi-head">
         <span>{{ periodTitle }}</span>
-        <i class="ti ti-calendar-stats" style="color: var(--fui-brand)"></i>
+        <FluentIcon name="calendar" :size="16" style="color: var(--fui-brand)" />
       </div>
       <div class="fb-kpi-val-row">
         <div class="fb-kpi-value">¥{{ formatCurrency(stats?.monthlyAmount) }}</div>
@@ -137,7 +137,7 @@ const monthlyRecordShare = computed(() => {
     <div class="fb-kpi-card">
       <div class="fb-kpi-head">
         <span>未付款金额 (待付)</span>
-        <i class="ti ti-clock-dollar" style="color: var(--fui-status-warning-fg)"></i>
+        <FluentIcon name="clock" :size="16" style="color: var(--fui-status-warning-fg)" />
       </div>
       <div class="fb-kpi-val-row">
         <div class="fb-kpi-value" style="color: var(--fui-status-warning-fg)">
@@ -166,7 +166,7 @@ const monthlyRecordShare = computed(() => {
     <div class="fb-kpi-card">
       <div class="fb-kpi-head">
         <span>{{ isDateFiltered ? '所选区间待退款' : '退货待退款金额' }}</span>
-        <i class="ti ti-receipt-refund" style="color: var(--fui-status-danger-fg)"></i>
+        <FluentIcon name="arrow-undo" :size="16" style="color: var(--fui-status-danger-fg)" />
       </div>
       <div class="fb-kpi-val-row">
         <div class="fb-kpi-value" style="color: var(--fui-status-danger-fg)">
@@ -195,7 +195,7 @@ const monthlyRecordShare = computed(() => {
     <div class="fb-kpi-card is-chart">
       <div class="fb-kpi-head">
         <span>{{ isDateFiltered ? '区间供货商排行' : '供货商金额排行' }}</span>
-        <i class="ti ti-chart-bar" style="color: var(--fui-brand)"></i>
+        <FluentIcon name="chart" :size="16" style="color: var(--fui-brand)" />
       </div>
       
       <div class="fb-supplier-chart">

@@ -22,7 +22,7 @@ const props = withDefaults(defineProps<{
         <small v-if="props.subtitle" class="pm-kpi-subtitle">{{ props.subtitle }}</small>
       </div>
       <div v-if="props.icon" class="pm-kpi-icon-wrap" :class="`icon-tone-${props.tone}`">
-        <i :class="props.icon"></i>
+        <FluentIcon :name="props.icon" :size="16" />
       </div>
     </div>
     <div class="pm-kpi-body">
@@ -61,17 +61,17 @@ const props = withDefaults(defineProps<{
   justify-content: space-between;
   padding: 12px 16px;
   min-height: 104px;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border: 1px solid var(--fui-stroke-2, #E5E5E5);
   border-radius: var(--fui-radius-lg, 8px);
   background: var(--fui-neutral-bg-1, #FFFFFF);
-  box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
+  box-shadow: var(--fui-shadow-card, 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04));
   transition: box-shadow 0.15s ease, border-color 0.15s ease;
   font-family: var(--fui-font-base, "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif);
 }
 
 .pm-kpi-card:hover {
   border-color: var(--fui-stroke-1, #D1D1D1);
-  box-shadow: var(--fui-shadow-flyout, 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14));
+  box-shadow: var(--fui-shadow-flyout, 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04));
 }
 
 .pm-kpi-header {

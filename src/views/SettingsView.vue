@@ -320,7 +320,7 @@ onMounted(() => {
         :class="{ active: activeTab === 'general' }"
         @click="activeTab = 'general'"
       >
-        <i class="ti ti-adjustments-horizontal"></i>
+        <FluentIcon name="settings" :size="16" />
         <span>系统配置</span>
       </button>
 
@@ -330,7 +330,7 @@ onMounted(() => {
         :class="{ active: activeTab === 'fields' }"
         @click="activeTab = 'fields'"
       >
-        <i class="ti ti-list-details"></i>
+        <FluentIcon name="checklist" :size="16" />
         <span>系统字段管理</span>
       </button>
 
@@ -340,7 +340,7 @@ onMounted(() => {
         :class="{ active: activeTab === 'database' }"
         @click="activeTab = 'database'"
       >
-        <i class="ti ti-database"></i>
+        <FluentIcon name="database" :size="16" />
         <span>数据库管理</span>
       </button>
     </div>
@@ -350,7 +350,7 @@ onMounted(() => {
       <!-- 远程连接 Section -->
       <section class="settings-section">
         <div class="section-header">
-          <div class="section-icon remote-icon"><i class="ti ti-network"></i></div>
+          <div class="section-icon remote-icon"><FluentIcon name="desktop" :size="20" /></div>
           <div class="section-info">
             <h2 class="section-title">远程连接</h2>
             <p class="section-desc">开启后本机不再启动数据服务，直接连接局域网内的服务端；修改后需重启软件生效</p>
@@ -358,7 +358,7 @@ onMounted(() => {
         </div>
 
         <div v-if="!remoteSupported" class="remote-unsupported">
-          <i class="ti ti-info-circle"></i>
+          <FluentIcon name="info" :size="16" />
           <span>当前运行环境不支持修改远程连接配置（仅桌面客户端可用）。</span>
         </div>
 
@@ -403,20 +403,24 @@ onMounted(() => {
             class="remote-test-result"
             :class="remoteTest.ok && remoteTest.versionMatches ? 'is-ok' : remoteTest.ok ? 'is-warn' : 'is-error'"
           >
-            <i
-              :class="remoteTest.ok && remoteTest.versionMatches
-                ? 'ti ti-circle-check'
-                : remoteTest.ok ? 'ti ti-alert-triangle' : 'ti ti-circle-x'"
-            ></i>
+            <FluentIcon
+              :name="remoteTest.ok && remoteTest.versionMatches
+                ? 'checkmark-circle'
+                : remoteTest.ok ? 'warning' : 'dismiss-circle'"
+              :size="16"
+            />
             <span>{{ remoteTest.message }}</span>
           </div>
 
           <small v-if="remoteErr" class="form-err">{{ remoteErr }}</small>
 
           <div v-if="remoteRestartRequired" class="remote-restart-banner">
-            <i class="ti ti-refresh-alert"></i>
+            <FluentIcon name="warning" :size="16" />
             <span>配置已保存但尚未生效，重启软件后开始使用新的连接方式。</span>
-            <Button label="立即重启" icon="ti ti-refresh" size="small" @click="doRestartApp" />
+            <Button size="small" @click="doRestartApp">
+              <FluentIcon name="arrow-clockwise" :size="14" />
+              <span>立即重启</span>
+            </Button>
           </div>
 
           <!-- Bottom Footer Bar (Switch on Left, Buttons on Right) -->
@@ -431,23 +435,25 @@ onMounted(() => {
 
             <div class="remote-actions">
               <Button
-                label="测试连接"
-                icon="ti ti-plug-connected"
                 severity="secondary"
                 outlined
                 size="small"
                 :loading="remoteTesting"
                 :disabled="remoteTesting || !remoteEnabled"
                 @click="doTestConnection"
-              />
+              >
+                <FluentIcon :name="remoteTesting ? 'sync' : 'flash'" :size="14" :class="{ spin: remoteTesting }" />
+                <span>测试连接</span>
+              </Button>
               <Button
-                label="保存配置"
-                icon="ti ti-device-floppy"
                 size="small"
                 :loading="remoteSaving"
                 :disabled="remoteSaving || !remoteDirty"
                 @click="doSaveRemoteConfig"
-              />
+              >
+                <FluentIcon :name="remoteSaving ? 'sync' : 'save'" :size="14" :class="{ spin: remoteSaving }" />
+                <span>保存配置</span>
+              </Button>
             </div>
           </div>
         </div>
@@ -456,7 +462,7 @@ onMounted(() => {
       <!-- 修改我的密码 Section -->
       <section class="settings-section">
         <div class="section-header">
-          <div class="section-icon"><i class="ti ti-lock"></i></div>
+          <div class="section-icon"><FluentIcon name="lock" :size="20" /></div>
           <div class="section-info">
             <h2 class="section-title">修改我的密码</h2>
             <p class="section-desc">修改当前登录账号密码</p>
@@ -478,7 +484,10 @@ onMounted(() => {
           </div>
           <small v-if="pwdErr" class="form-err">{{ pwdErr }}</small>
           <div class="pwd-actions">
-            <Button type="submit" label="修改密码" icon="ti ti-check" size="small" :loading="pwdBusy" />
+            <Button type="submit" size="small" :loading="pwdBusy">
+              <FluentIcon :name="pwdBusy ? 'sync' : 'checkmark'" :size="14" :class="{ spin: pwdBusy }" />
+              <span>修改密码</span>
+            </Button>
           </div>
         </form>
       </section>
@@ -489,7 +498,7 @@ onMounted(() => {
       <!-- 付款方式管理 Section -->
       <section class="settings-section narrow-card">
         <div class="section-header">
-          <div class="section-icon"><i class="ti ti-credit-card"></i></div>
+          <div class="section-icon"><FluentIcon name="payment" :size="20" /></div>
           <div class="section-info">
             <h2 class="section-title">付款方式管理</h2>
             <p class="section-desc">管理进货记录中可选的付款方式</p>
@@ -502,7 +511,7 @@ onMounted(() => {
             :key="method"
             class="method-item"
           >
-            <i class="ti ti-wallet method-icon"></i>
+            <FluentIcon name="wallet" :size="14" class="method-icon" />
             <span class="method-name">{{ method }}</span>
             <button
               type="button"
@@ -510,13 +519,13 @@ onMounted(() => {
               title="删除"
               @click="doDeleteMethod(method)"
             >
-              <i class="ti ti-x"></i>
+              <FluentIcon name="dismiss" :size="12" />
             </button>
           </div>
 
           <!-- Add new -->
           <div v-if="!adding" class="method-item method-add" @click="adding = true">
-            <i class="ti ti-plus method-icon"></i>
+            <FluentIcon name="add" :size="14" class="method-icon" />
             <span class="method-name">添加付款方式</span>
           </div>
           <div v-else class="method-add-row">
@@ -531,11 +540,12 @@ onMounted(() => {
             />
             <Button label="添加" size="small" @click="doAddMethod" />
             <Button
-              icon="ti ti-x"
               text rounded size="small"
               severity="secondary"
               @click="adding = false; newMethod = ''; methodErr = ''"
-            />
+            >
+              <FluentIcon name="dismiss" :size="14" />
+            </Button>
           </div>
           <small v-if="methodErr" class="method-err">{{ methodErr }}</small>
         </div>
@@ -547,7 +557,7 @@ onMounted(() => {
       <!-- 数据库备份 Section -->
       <section class="settings-section">
         <div class="section-header">
-          <div class="section-icon backup-icon"><i class="ti ti-database-export"></i></div>
+          <div class="section-icon backup-icon"><FluentIcon name="database" :size="20" /></div>
           <div class="section-info">
             <h2 class="section-title">数据库备份</h2>
             <p class="section-desc">可手动备份；关闭软件时也会自动备份一次</p>
@@ -560,19 +570,20 @@ onMounted(() => {
             <div class="backup-text">{{ formatBackupPath(lastBackupPath) }}</div>
           </div>
           <Button
-            icon="ti ti-device-floppy"
-            label="立即备份"
             :loading="backupBusy"
             :disabled="backupBusy"
             @click="doBackupDatabase"
-          />
+          >
+            <FluentIcon :name="backupBusy ? 'sync' : 'save'" :size="14" :class="{ spin: backupBusy }" />
+            <span>立即备份</span>
+          </Button>
         </div>
       </section>
 
       <!-- 数据库维护 Section -->
       <section class="settings-section danger-section">
         <div class="section-header">
-          <div class="section-icon danger-icon"><i class="ti ti-database-x"></i></div>
+          <div class="section-icon danger-icon"><FluentIcon name="database" :size="20" /></div>
           <div class="section-info">
             <h2 class="section-title">数据库维护</h2>
             <p class="section-desc">重建数据库会清空供应商、商品、进货记录、客户账本与操作日志，并恢复默认基础项</p>
@@ -586,7 +597,10 @@ onMounted(() => {
               {{ rebuildPasswordSet ? '执行前必须输入重建密码。' : '首次使用前需要先设置重建密码。' }}
             </div>
           </div>
-          <Button icon="ti ti-database-x" label="重建数据库" severity="danger" outlined @click="openRebuildFlow" />
+          <Button severity="danger" outlined @click="openRebuildFlow">
+            <FluentIcon name="delete" :size="14" />
+            <span>重建数据库</span>
+          </Button>
         </div>
       </section>
     </div>
@@ -607,7 +621,10 @@ onMounted(() => {
       </div>
       <template #footer>
         <Button label="取消" severity="secondary" text @click="setupPasswordVisible = false" />
-        <Button label="设置密码" icon="ti ti-lock" @click="doSetupPassword" />
+        <Button @click="doSetupPassword">
+          <FluentIcon name="lock" :size="14" />
+          <span>设置密码</span>
+        </Button>
       </template>
     </Dialog>
 
@@ -615,7 +632,7 @@ onMounted(() => {
             header="确认重建数据库" :style="{ width: '460px' }">
       <div class="password-form">
         <div class="rebuild-warning">
-          <i class="ti ti-alert-triangle"></i>
+          <FluentIcon name="warning" :size="16" />
           <span>此操作会清空全部业务数据，且不能撤销。请输入密码确认重建。</span>
         </div>
         <div class="field">
@@ -626,7 +643,10 @@ onMounted(() => {
       </div>
       <template #footer>
         <Button label="取消" severity="secondary" text :disabled="rebuildBusy" @click="rebuildVisible = false" />
-        <Button label="确认重建" icon="ti ti-database-x" severity="danger" :loading="rebuildBusy" @click="doRebuildDatabase" />
+        <Button severity="danger" :loading="rebuildBusy" @click="doRebuildDatabase">
+          <FluentIcon :name="rebuildBusy ? 'sync' : 'delete'" :size="14" :class="{ spin: rebuildBusy }" />
+          <span>确认重建</span>
+        </Button>
       </template>
     </Dialog>
 
@@ -643,7 +663,10 @@ onMounted(() => {
       </div>
       <template #footer>
         <Button label="稍后重启" severity="secondary" text @click="restartVisible = false" />
-        <Button label="立即重启" icon="ti ti-refresh" @click="doRestartApp" />
+        <Button @click="doRestartApp">
+          <FluentIcon name="arrow-clockwise" :size="14" />
+          <span>立即重启</span>
+        </Button>
       </template>
     </Dialog>
   </div>

@@ -197,7 +197,7 @@ function createLedgerWorkspaceController() {
   const moreActionItems = computed(() => [
     {
       label: '打印所有欠款',
-      icon: 'ti ti-file-type-pdf',
+      icon: 'pdf',
       command: () => {
         exportAllDebtSummary()
       }

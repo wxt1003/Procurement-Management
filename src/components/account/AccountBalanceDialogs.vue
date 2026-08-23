@@ -35,9 +35,9 @@ const {
           :class="{ active: visibleBalanceMethods.includes(method) }"
           @click="toggleVisibleBalanceMethod(method)"
         >
-          <i :class="paymentMethodIcon(method)"></i>
+          <FluentIcon :name="paymentMethodIcon(method)" :size="14" />
           <span>{{ method }}</span>
-          <i class="ti ti-check"></i>
+          <FluentIcon name="check" :size="14" />
         </button>
       </div>
       <template #footer>
@@ -69,7 +69,10 @@ const {
       </div>
       <template #footer>
         <Button label="取消" severity="secondary" outlined @click="balanceDialogVisible = false" />
-        <Button label="保存" icon="ti ti-device-floppy" :loading="balanceSaving" @click="saveInitialBalances" />
+        <Button :loading="balanceSaving" @click="saveInitialBalances">
+          <FluentIcon name="save" :size="14" />
+          <span>保存</span>
+        </Button>
       </template>
     </Dialog>
 </template>

@@ -164,7 +164,7 @@ function onUpdateVisible(v: boolean) {
     <template #header>
       <div class="fui-dialog-header">
         <div class="fui-header-icon" :class="{ 'is-edit': isEditing }">
-          <i :class="isEditing ? 'ti ti-map-pin-cog' : 'ti ti-map-pin-plus'" aria-hidden="true"></i>
+          <FluentIcon :name="isEditing ? 'edit' : 'add'" :size="18" aria-hidden="true" />
         </div>
         <div class="fui-header-text">
           <div class="fui-header-title-row">
@@ -182,7 +182,7 @@ function onUpdateVisible(v: boolean) {
       <!-- Section 1: 归属客户 -->
       <section class="fui-form-card" aria-label="归属客户">
         <header class="fui-card-hd">
-          <span class="fui-card-title"><i class="ti ti-user-search" aria-hidden="true"></i>归属客户</span>
+          <span class="fui-card-title"><FluentIcon name="search" :size="14" aria-hidden="true" />归属客户</span>
           <span class="fui-card-aside">选择需要建立送货账本的客户</span>
         </header>
 
@@ -206,7 +206,7 @@ function onUpdateVisible(v: boolean) {
               <span>客户名称 <span class="req">*</span></span>
             </label>
             <div class="fui-input-box">
-              <i class="ti ti-user-search fui-input-icon" aria-hidden="true"></i>
+              <FluentIcon name="search" :size="14" class="fui-input-icon" aria-hidden="true" />
               <AutoComplete
                 input-id="ledger-customer"
                 ref="customerInput"
@@ -251,7 +251,7 @@ function onUpdateVisible(v: boolean) {
                 <template v-if="selectedCustomer.phone"> · {{ selectedCustomer.phone }}</template>
               </span>
             </div>
-            <i class="ti ti-circle-check-filled fui-check-icon" aria-hidden="true"></i>
+            <FluentIcon name="checkmark-circle" :filled="true" :size="14" class="fui-check-icon" aria-hidden="true" />
           </div>
         </template>
       </section>
@@ -259,7 +259,7 @@ function onUpdateVisible(v: boolean) {
       <!-- Section 2: 地址与联系信息 -->
       <section class="fui-form-card" aria-label="地址与联系信息">
         <header class="fui-card-hd">
-          <span class="fui-card-title"><i class="ti ti-map-pin" aria-hidden="true"></i>地址与联系信息</span>
+          <span class="fui-card-title"><FluentIcon name="location" :size="14" aria-hidden="true" />地址与联系信息</span>
           <span class="fui-card-aside">用于账本识别与送货交接</span>
         </header>
 
@@ -268,7 +268,7 @@ function onUpdateVisible(v: boolean) {
             <span>项目 / 送货地址 <span class="req">*</span></span>
           </label>
           <div class="fui-input-box" :class="{ 'is-invalid': addressDup }">
-            <i class="ti ti-map-pin fui-input-icon" aria-hidden="true"></i>
+            <FluentIcon name="location" :size="14" class="fui-input-icon" aria-hidden="true" />
             <InputText
               id="ledger-address"
               ref="addressInput"
@@ -279,7 +279,7 @@ function onUpdateVisible(v: boolean) {
             />
           </div>
           <small v-if="addressDup" class="fui-warn-text">
-            <i class="ti ti-alert-triangle" aria-hidden="true"></i>该客户已存在相同地址的账本
+            <FluentIcon name="warning" :size="12" aria-hidden="true" />该客户已存在相同地址的账本
           </small>
         </div>
 
@@ -290,7 +290,7 @@ function onUpdateVisible(v: boolean) {
               <small class="fui-optional-tag">选填</small>
             </label>
             <div class="fui-input-box">
-              <i class="ti ti-user fui-input-icon" aria-hidden="true"></i>
+              <FluentIcon name="person" :size="14" class="fui-input-icon" aria-hidden="true" />
               <InputText
                 id="ledger-recipient"
                 ref="recipientInput"
@@ -308,7 +308,7 @@ function onUpdateVisible(v: boolean) {
               <small class="fui-optional-tag">选填</small>
             </label>
             <div class="fui-input-box">
-              <i class="ti ti-phone fui-input-icon" aria-hidden="true"></i>
+              <FluentIcon name="phone" :size="14" class="fui-input-icon" aria-hidden="true" />
               <InputText
                 id="ledger-recipient-phone"
                 ref="recipientPhoneInput"
@@ -327,7 +327,7 @@ function onUpdateVisible(v: boolean) {
             <small class="fui-optional-tag">选填</small>
           </label>
           <div class="fui-input-box fui-textarea-box">
-            <i class="ti ti-notes fui-input-icon" aria-hidden="true"></i>
+            <FluentIcon name="note" :size="14" class="fui-input-icon" aria-hidden="true" />
             <Textarea
               id="ledger-remark"
               ref="remarkInput"
@@ -347,7 +347,7 @@ function onUpdateVisible(v: boolean) {
     <template #footer>
       <div class="fui-dialog-footer">
         <div class="fui-footer-tip">
-          <i class="ti ti-info-circle" aria-hidden="true"></i>
+          <FluentIcon name="info" :size="14" aria-hidden="true" />
           <span>{{ isEditing ? '仅修改地址资料，不影响账目流水和余额' : '创建后初始余额为 ¥0，可直接录入欠款或收款' }}</span>
         </div>
         <div class="fui-footer-actions">
@@ -359,11 +359,13 @@ function onUpdateVisible(v: boolean) {
           />
           <Button
             :label="isEditing ? '保存修改' : '创建账本'"
-            icon="ti ti-device-floppy"
             :disabled="!canSave"
             class="fui-btn-primary"
             @click="doSave"
-          />
+          >
+            <FluentIcon name="save" :size="14" />
+            <span>{{ isEditing ? '保存修改' : '创建账本' }}</span>
+          </Button>
         </div>
       </div>
     </template>

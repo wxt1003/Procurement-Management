@@ -183,14 +183,14 @@ function confirmSetCustomerInactive(c: Customer) {
 const customerActionItems = computed(() => [
   {
     label: '编辑',
-    icon: 'ti ti-pencil',
+    icon: 'edit',
     command: () => {
       if (actionCustomer.value) openEdit(actionCustomer.value)
     },
   },
   {
     label: '查看账本',
-    icon: 'ti ti-book-2',
+    icon: 'book',
     command: () => {
       if (actionCustomer.value) openCustomerLedgers(actionCustomer.value)
     },
@@ -200,7 +200,7 @@ const customerActionItems = computed(() => [
   },
   {
     label: actionCustomer.value?.status === 'INACTIVE' ? '恢复活跃客户' : '设为不活跃客户',
-    icon: actionCustomer.value?.status === 'INACTIVE' ? 'ti ti-user-check' : 'ti ti-user-off',
+    icon: actionCustomer.value?.status === 'INACTIVE' ? 'person-available' : 'person-delete',
     command: () => {
       if (!actionCustomer.value) return
       if (actionCustomer.value.status === 'INACTIVE') {
@@ -253,9 +253,9 @@ function typeLabel(t: CustomerType) {
   return '个人客户'
 }
 function typeIcon(t: CustomerType) {
-  if (t === 'COMPANY') return 'ti ti-building-community'
-  if (t === 'RETAIL') return 'ti ti-shopping-cart'
-  return 'ti ti-user'
+  if (t === 'COMPANY') return 'building-community'
+  if (t === 'RETAIL') return 'shopping-cart'
+  return 'person'
 }
 
 function balanceKind(value: number): Exclude<BalanceFilter, ''> {
@@ -314,7 +314,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
         subtitle="(Total Debt)"
         :value="fmtAmount(totalDebt)"
         description="当前客户待收总额"
-        icon="ti ti-cash"
+        icon="cash"
         tone="danger"
       />
       <KpiCard
@@ -322,7 +322,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
         subtitle="(Debtor Count)"
         :value="debtCustomerCount"
         description="当前存在欠款的客户"
-        icon="ti ti-alert-triangle"
+        icon="warning"
         tone="warning"
       />
       <KpiCard
@@ -330,7 +330,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
         subtitle="(Total Customers)"
         :value="customers.length"
         description="当前已载入客户数量"
-        icon="ti ti-users"
+        icon="people"
         tone="info"
       />
       <KpiCard
@@ -338,7 +338,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
         subtitle="(Active Ledgers)"
         :value="activeLedgerCount"
         description="正在使用的账本"
-        icon="ti ti-book-2"
+        icon="book-2"
         tone="primary"
       />
     </section>
@@ -406,30 +406,33 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
       <section class="customer-actions-card" role="toolbar" aria-label="客户快捷操作">
         <div class="customer-page-actions">
           <Button
-            icon="ti ti-plus"
-            label="添加客户"
             size="small"
             class="add-customer-btn fui-btn-primary"
             @click="openAdd"
-          />
+          >
+            <FluentIcon name="add" :size="14" />
+            <span>添加客户</span>
+          </Button>
           <Button
-            icon="ti ti-file-import"
-            label="导入"
             size="small"
             severity="secondary"
             outlined
             disabled
             class="fui-btn-secondary"
-          />
+          >
+            <FluentIcon name="arrow-download" :size="14" />
+            <span>导入</span>
+          </Button>
           <Button
-            icon="ti ti-file-export"
-            label="导出"
             size="small"
             severity="secondary"
             outlined
             disabled
             class="fui-btn-secondary"
-          />
+          >
+            <FluentIcon name="arrow-upload" :size="14" />
+            <span>导出</span>
+          </Button>
         </div>
       </section>
     </div>
@@ -445,22 +448,23 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
         </div>
 
         <div v-if="loading" class="empty-state directory-state">
-          <i class="ti ti-loader-2 loading-icon"></i>
+          <FluentIcon name="sync" :size="24" class="loading-icon spin" />
           <strong>正在加载客户数据</strong>
         </div>
 
         <div v-else-if="pagedCustomers.length === 0" class="empty-state directory-state">
-          <i class="ti ti-users-group"></i>
+          <FluentIcon name="users-group" :size="32" />
           <strong>暂无匹配客户</strong>
           <span>{{ customers.length ? '尝试调整搜索或筛选条件。' : '添加客户后，可在这里管理客户账本。' }}</span>
           <Button
             v-if="customers.length === 0"
-            icon="ti ti-plus"
-            label="添加客户"
             size="small"
             class="fui-btn-primary"
             @click="openAdd"
-          />
+          >
+            <FluentIcon name="add" :size="14" />
+            <span>添加客户</span>
+          </Button>
         </div>
 
         <div v-else class="customer-directory-scroll" role="list">
@@ -478,7 +482,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
             <!-- 客户主体档案 -->
             <div class="customer-cell">
               <div class="customer-type-icon" :class="`type-${data.type.toLowerCase()}`">
-                <i :class="typeIcon(data.type)"></i>
+                <FluentIcon :name="typeIcon(data.type)" :size="16" />
               </div>
               <div class="customer-meta">
                 <div class="customer-name-line">
@@ -492,7 +496,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                 </div>
                 <div class="customer-detail">
                   <span class="customer-phone tnum" :class="{ muted: !data.phone }">
-                    <i class="ti ti-phone"></i>{{ data.phone || '未填写电话' }}
+                    <FluentIcon name="phone" :size="12" />{{ data.phone || '未填写电话' }}
                   </span>
                   <button
                     v-if="data.phone"
@@ -502,7 +506,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                     :aria-label="`复制 ${data.name} 的电话`"
                     @click="copyPhone($event, data)"
                   >
-                    <i class="ti ti-copy"></i>
+                    <FluentIcon name="copy" :size="12" />
                   </button>
                   <span v-if="data.remark" class="customer-remark"><i></i>{{ data.remark }}</span>
                 </div>
@@ -517,11 +521,11 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                 :title="`查看 ${data.name} 的全部账本`"
                 @click.stop="openCustomerLedgers(data)"
               >
-                <i class="ti ti-book-2"></i>
+                <FluentIcon name="book-2" :size="14" />
                 <strong class="tnum">{{ data.activeLedgers }}</strong> 个账本
               </button>
               <span class="relationship-date tnum" :class="{ debt: balanceKind(data.totalDebt) === 'debt' }">
-                <i :class="balanceKind(data.totalDebt) === 'debt' ? 'ti ti-calendar-dollar' : 'ti ti-calendar'"></i>
+                <FluentIcon :name="balanceKind(data.totalDebt) === 'debt' ? 'calendar-dollar' : 'calendar'" :size="12" />
                 {{ relationshipDate(data) }}
               </span>
             </div>
@@ -549,10 +553,9 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                 title="查看该客户的账本"
                 @click.stop="openCustomerLedgers(data)"
               >
-                查看账本<i class="ti ti-chevron-right"></i>
+                查看账本<FluentIcon name="chevron-right" :size="12" />
               </button>
               <Button
-                icon="ti ti-dots-vertical"
                 severity="secondary"
                 text
                 rounded
@@ -560,7 +563,9 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                 aria-label="更多操作"
                 title="更多操作"
                 @click.stop="openActionMenu($event, data)"
-              />
+              >
+                <FluentIcon name="more-vertical" :size="14" />
+              </Button>
             </div>
           </article>
         </div>
@@ -578,7 +583,14 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
     </div>
   </div>
 
-  <Menu ref="actionMenu" :model="customerActionItems" popup class="customer-action-menu" />
+  <Menu ref="actionMenu" :model="customerActionItems" popup class="customer-action-menu">
+    <template #item="{ item, props }">
+      <a v-bind="props.action" class="p-menu-item-link">
+        <FluentIcon v-if="item.icon" :name="item.icon" :size="14" class="p-menu-item-icon" />
+        <span class="p-menu-item-label">{{ item.label }}</span>
+      </a>
+    </template>
+  </Menu>
 
   <CustomerFormModal
     :visible="modalVisible"
@@ -611,8 +623,8 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   --fui-neutral-bg-3: #F5F5F5;
   --fui-neutral-bg-4: #F0F0F0;
   --fui-neutral-bg-5: #EBEBEB;
-  --fui-neutral-hover: rgba(0, 0, 0, 0.04);
-  --fui-neutral-pressed: rgba(0, 0, 0, 0.07);
+  --fui-neutral-hover: rgba(0, 0, 0, 0.035);
+  --fui-neutral-pressed: rgba(0, 0, 0, 0.06);
   --fui-neutral-selected: #EBF3FC;
 
   /* Text & Foreground */
@@ -623,7 +635,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
   /* Strokes & Borders */
   --fui-stroke-1: #D1D1D1;
-  --fui-stroke-2: #E0E0E0;
+  --fui-stroke-2: #E5E5E5;
   --fui-stroke-subtle: #F0F0F0;
   --fui-stroke-focus-1: #000000;
   --fui-stroke-focus-2: #FFFFFF;
@@ -645,10 +657,11 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   --fui-status-info-fg: #0F6CBD;
   --fui-status-info-stroke: #B8D9F8;
 
-  /* Elevation */
-  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14);
-  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14);
-  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.12), 0 16px 32px rgba(0, 0, 0, 0.16);
+  /* Feather-light clean elevation */
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08);
 
   /* Corner Radii */
   --fui-radius-none: 0px;
@@ -690,8 +703,8 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   --fui-neutral-bg-3: #141414;
   --fui-neutral-bg-4: #0C0C0C;
   --fui-neutral-bg-5: #2E2E2E;
-  --fui-neutral-hover: rgba(255, 255, 255, 0.06);
-  --fui-neutral-pressed: rgba(255, 255, 255, 0.09);
+  --fui-neutral-hover: rgba(255, 255, 255, 0.05);
+  --fui-neutral-pressed: rgba(255, 255, 255, 0.08);
   --fui-neutral-selected: #0E2942;
 
   --fui-text-1: #FFFFFF;
@@ -700,7 +713,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   --fui-text-disabled: #5C5C5C;
 
   --fui-stroke-1: #525252;
-  --fui-stroke-2: #3D3D3D;
+  --fui-stroke-2: #383838;
   --fui-stroke-subtle: #292929;
   --fui-stroke-focus-1: #FFFFFF;
   --fui-stroke-focus-2: #000000;
@@ -721,8 +734,9 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   --fui-status-info-fg: #6EB3F7;
   --fui-status-info-stroke: #164877;
 
-  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.32);
-  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, 0.28), 0 4px 8px rgba(0, 0, 0, 0.32);
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.36), 0 0 1px rgba(0, 0, 0, 0.24);
   --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.28), 0 16px 32px rgba(0, 0, 0, 0.36);
 }
 
@@ -788,50 +802,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 /* SearchBox styling integration */
 .filter-bar :deep(.pm-search-box) {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
   max-width: 300px;
-  flex: 1;
-}
-
-.filter-bar :deep(.pm-search-box i) {
-  position: absolute;
-  z-index: 1;
-  left: 10px;
-  color: var(--fui-text-3);
-  font-size: 14px;
-  pointer-events: none;
-}
-
-.filter-bar :deep(.pm-search-box .p-inputtext) {
-  width: 100%;
-  height: 32px;
-  padding: 0 10px 0 32px;
-  border: 1px solid var(--fui-stroke-1) !important;
-  border-radius: var(--fui-radius-md) !important;
-  background: var(--fui-neutral-bg-1) !important;
-  color: var(--fui-text-1) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-  box-shadow: none !important;
-  outline: none !important;
-  transition: border-color 0.12s ease;
-}
-
-.filter-bar :deep(.pm-search-box .p-inputtext:hover) {
-  border-color: var(--fui-text-3) !important;
-}
-
-.filter-bar :deep(.pm-search-box .p-inputtext:focus) {
-  border-color: var(--fui-brand) !important;
-  outline: none !important;
-}
-
-.filter-bar :deep(.pm-search-box .p-inputtext::placeholder) {
-  color: var(--fui-text-3) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
 }
 
 .filter-group,
@@ -878,7 +849,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .type-segment button.active {
   background-color: var(--fui-neutral-bg-1);
   color: var(--fui-brand);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
 }
 
 .type-segment button:focus-visible {

@@ -5,14 +5,14 @@
 
     <div class="lock-card">
       <div class="lock-badge">
-        <i class="ti ti-shield-lock"></i>
+        <FluentIcon name="lock" :size="22" :filled="true" />
       </div>
 
       <div class="user-info">
         <div class="avatar-halo-ring">
           <div class="user-avatar">
             <img v-if="user?.avatar" :src="user.avatar" class="lock-avatar-img" alt="头像" />
-            <i v-else class="ti ti-user"></i>
+            <FluentIcon v-else name="person" :size="32" />
           </div>
         </div>
         <h2 class="display-name">{{ user?.displayName || '系统用户' }}</h2>
@@ -26,7 +26,7 @@
       <form @submit.prevent="handleUnlock" class="lock-form">
         <div class="input-group">
           <div class="input-inner">
-            <i class="ti ti-key input-icon"></i>
+            <FluentIcon name="key" :size="18" class="input-icon" />
             <input
               v-model="password"
               type="password"
@@ -40,20 +40,20 @@
         </div>
 
         <div v-if="errorMessage" class="error-banner">
-          <i class="ti ti-alert-triangle"></i>
+          <FluentIcon name="warning" :size="16" />
           <span>{{ errorMessage }}</span>
         </div>
 
         <button type="submit" class="unlock-btn" :disabled="loading">
           <span v-if="loading" class="spinner"></span>
           <span>{{ loading ? '验证中...' : '解 锁 系 统' }}</span>
-          <i v-if="!loading" class="ti ti-arrow-right"></i>
+          <FluentIcon v-if="!loading" name="chevron-right" :size="16" />
         </button>
       </form>
 
       <div class="lock-footer">
         <button class="switch-account-btn" @click="handleLogout">
-          <i class="ti ti-logout"></i>
+          <FluentIcon name="logout" :size="14" />
           <span>切换账号 / 退出登录</span>
         </button>
       </div>

@@ -429,7 +429,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
       <!-- Bottom Row: Address (Left) & Live calculation preview (Right) -->
       <div class="dtx-ctx-bottom">
         <div class="dtx-ctx-left-bottom">
-          <i class="ti ti-map-pin"></i>
+          <FluentIcon name="location" :size="14" />
           <div class="dtx-ctx-addr-body">
             <span class="dtx-ctx-cap">送货地址</span>
             <span class="dtx-ctx-addr-val">{{ ledger.address }}</span>
@@ -469,7 +469,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                   :disabled="isReminderEdit"
                   @keydown="onModeTabKeydown"
                   @click="switchMode('DEBT')">
-            <i class="ti ti-receipt-2 dtx-tab-icon"></i>
+            <FluentIcon name="receipt" :size="16" class="dtx-tab-icon" />
             <span>记欠款</span>
           </button>
           <button type="button" class="tx-tab dtx-seg-btn tab-payment" data-mode="PAYMENT" role="tab"
@@ -478,7 +478,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                   :class="{ active: currentMode === 'PAYMENT' }"
                   @keydown="onModeTabKeydown"
                   @click="switchMode('PAYMENT')">
-            <i class="ti ti-cash dtx-tab-icon"></i>
+            <FluentIcon name="cash" :size="16" class="dtx-tab-icon" />
             <span>记收款</span>
           </button>
         </div>
@@ -490,10 +490,10 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
           <label class="dtx-lbl">金额</label>
           <div v-if="currentMode === 'PAYMENT' && (form.amount ?? 0) > 0 && previewBalance <= 0" class="dtx-amount-hint">
             <template v-if="previewBalance === 0">
-              <i class="ti ti-circle-check tip-success"></i><span class="tip-success">此次收款将清零账本</span>
+              <FluentIcon name="checkmark-circle" :filled="true" :size="14" class="tip-success" /><span class="tip-success">此次收款将清零账本</span>
             </template>
             <template v-else-if="previewBalance < 0">
-              <i class="ti ti-info-circle tip-info"></i><span class="tip-info">超出待收，将形成 ¥{{ Math.abs(previewBalance).toLocaleString() }} 客户结余</span>
+              <FluentIcon name="info" :size="14" class="tip-info" /><span class="tip-info">超出待收，将形成 ¥{{ Math.abs(previewBalance).toLocaleString() }} 客户结余</span>
             </template>
           </div>
         </div>
@@ -510,13 +510,13 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                        @keydown.enter.prevent="focusNextTxInput('amount')" />
           <button v-if="currentMode === 'DEBT'" type="button" class="dtx-type-toggle"
                   @click="form.debtType = form.debtType === 'order' ? 'expense' : 'order'">
-            <i class="ti ti-switch-horizontal"></i>
+            <FluentIcon name="sync" :size="12" />
             <span>{{ form.debtType === 'order' ? '费用' : '单据号' }}</span>
           </button>
           <button v-if="currentMode === 'PAYMENT' && (!editingTx || isDepositDeduction)"
                   type="button" class="dtx-deposit-btn"
                   @click="emit('openDepositPicker')">
-            <i class="ti ti-coins"></i>
+            <FluentIcon name="money" :size="12" />
             <span>{{ isDepositDeduction ? '更换定金' : '定金' }}</span>
           </button>
         </div>
@@ -540,7 +540,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                           :aria-pressed="orderDateLocked"
                           :aria-label="orderDateLocked ? '取消锁定销售单日期' : '锁定销售单日期'"
                           @click="toggleOrderDateLock">
-                    <i :class="orderDateLocked ? 'ti ti-lock' : 'ti ti-lock-open'"></i>
+                    <FluentIcon :name="orderDateLocked ? 'lock' : 'lock-open'" :size="12" />
                   </button>
                 </span>
               </div>
@@ -549,7 +549,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                 <span class="dtx-order-preview-val">{{ generatedOrderNo }}</span>
               </div>
               <small v-if="orderSeqInvalid" class="dtx-order-error">
-                <i class="ti ti-alert-triangle"></i>销售单号数字最多 4 位
+                <FluentIcon name="warning" :size="12" />销售单号数字最多 4 位
               </small>
             </div>
           </div>
@@ -565,19 +565,19 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                       @keydown="onOptionRadioKeydown($event, expenseCategories, c, selectExpenseCategory, '.expense-pill')"
                       @click="selectExpenseCategory(c)">
                 <span>{{ c }}</span>
-                <i class="ti ti-x dtx-pill-remove" role="button" tabindex="-1"
-                   :aria-label="`删除类目 ${c}`" @click.stop="removeExpenseCategory(c)"></i>
+                <FluentIcon name="dismiss" :size="10" class="dtx-pill-remove" role="button" tabindex="-1"
+                   :aria-label="`删除类目 ${c}`" @click.stop="removeExpenseCategory(c)" />
               </button>
               <span v-if="addingExpenseCategory" class="dtx-add-inline">
                 <InputText v-model="newExpenseCategory" placeholder="新类目" size="small"
                            @keydown.enter.prevent="saveExpenseCategory"
                            @keydown.esc.prevent="addingExpenseCategory = false" />
                 <button type="button" class="dtx-add-confirm" @click="saveExpenseCategory">
-                  <i class="ti ti-check"></i>
+                  <FluentIcon name="check" :size="12" />
                 </button>
               </span>
               <button v-else type="button" class="dtx-pill dtx-pill-add" @click="startAddExpenseCategory">
-                <i class="ti ti-plus"></i>新增
+                <FluentIcon name="add" :size="12" />新增
               </button>
             </div>
           </div>
@@ -612,18 +612,21 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
     <template #footer>
       <div class="dtx-ft-left">
         <div class="dtx-ft-date" title="点击修改记账日期">
-          <i class="ti ti-calendar"></i>
+          <FluentIcon name="calendar" :size="14" />
           <span class="dtx-ft-date-val">{{ formattedDateLabel }}</span>
           <DatePicker v-model="form.date" date-format="yy-mm-dd" class="dtx-ft-datepicker" />
         </div>
       </div>
       <div class="dtx-ft-actions">
         <button type="button" class="dtx-btn-cancel" @click="emit('close')">取消</button>
-        <Button v-if="!editingTx" label="保存并继续" icon="ti ti-copy-plus"
+        <Button v-if="!editingTx" label="保存并继续"
                 :disabled="!canSave" severity="secondary" outlined
-                class="dtx-btn-continue" @click="doSave(false)" />
+                class="dtx-btn-continue" @click="doSave(false)">
+          <FluentIcon name="copy" :size="14" />
+          <span>保存并继续</span>
+        </Button>
         <button type="button" class="dtx-btn-save" :disabled="!canSave" @click="doSave(true)">
-          <i class="ti ti-device-floppy"></i>
+          <FluentIcon name="save" :size="14" />
           {{ editingTx ? '保存修改' : '保存并关闭' }}
         </button>
       </div>

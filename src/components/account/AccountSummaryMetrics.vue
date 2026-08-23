@@ -37,11 +37,11 @@ const incomeTrend = computed(() => {
   const diff = cur - prev
   if (prev > 0) {
     const rate = Math.round((diff / prev) * 1000) / 10
-    if (rate > 0) return { type: 'up', icon: 'ti ti-trending-up', text: `+${rate}%` }
-    if (rate < 0) return { type: 'down', icon: 'ti ti-trending-down', text: `${rate}%` }
+    if (rate > 0) return { type: 'up', icon: 'trending-up', text: `+${rate}%` }
+    if (rate < 0) return { type: 'down', icon: 'trending-down', text: `${rate}%` }
     return { type: 'neutral', icon: '', text: '持平' }
   }
-  if (cur > 0) return { type: 'up', icon: 'ti ti-trending-up', text: '+100%' }
+  if (cur > 0) return { type: 'up', icon: 'trending-up', text: '+100%' }
   return { type: 'neutral', icon: '', text: '持平' }
 })
 
@@ -59,11 +59,11 @@ const expenseTrend = computed(() => {
   const diff = cur - prev
   if (prev > 0) {
     const rate = Math.round((diff / prev) * 1000) / 10
-    if (rate > 0) return { type: 'danger', icon: 'ti ti-trending-up', text: `+${rate}%` }
-    if (rate < 0) return { type: 'up', icon: 'ti ti-trending-down', text: `${rate}%` }
+    if (rate > 0) return { type: 'danger', icon: 'trending-up', text: `+${rate}%` }
+    if (rate < 0) return { type: 'up', icon: 'trending-down', text: `${rate}%` }
     return { type: 'neutral', icon: '', text: '持平' }
   }
-  if (cur > 0) return { type: 'danger', icon: 'ti ti-trending-up', text: '+100%' }
+  if (cur > 0) return { type: 'danger', icon: 'trending-up', text: '+100%' }
   return { type: 'neutral', icon: '', text: '持平' }
 })
 
@@ -79,8 +79,8 @@ const balanceDiff = computed(() => (props.balance ?? 0) - (props.prevBalance ?? 
 
 const balanceTrend = computed(() => {
   const diff = balanceDiff.value
-  if (diff > 0) return { type: 'up', icon: 'ti ti-trending-up', text: `+¥${formatMoney(diff)}` }
-  if (diff < 0) return { type: 'danger', icon: 'ti ti-trending-down', text: `-¥${formatMoney(Math.abs(diff))}` }
+  if (diff > 0) return { type: 'up', icon: 'trending-up', text: `+¥${formatMoney(diff)}` }
+  if (diff < 0) return { type: 'danger', icon: 'trending-down', text: `-¥${formatMoney(Math.abs(diff))}` }
   return { type: 'neutral', icon: '', text: '持平' }
 })
 
@@ -141,13 +141,13 @@ const typeRanking = computed(() => {
       <div class="kpi-head">
         <span class="kpi-label">今日总收入</span>
         <span class="kpi-icon-wrap tone-success">
-          <i class="ti ti-arrow-up-right"></i>
+          <FluentIcon name="arrow-up-right" :size="14" />
         </span>
       </div>
       <div class="kpi-val-row">
         <strong class="kpi-value text-success">¥{{ formatMoney(props.incomeTotal) }}</strong>
         <span class="fb-kpi-trend" :class="incomeTrend.type">
-          <i v-if="incomeTrend.icon" :class="incomeTrend.icon"></i>
+          <FluentIcon v-if="incomeTrend.icon" :name="incomeTrend.icon" :size="12" />
           {{ incomeTrend.text }}
         </span>
       </div>
@@ -168,13 +168,13 @@ const typeRanking = computed(() => {
       <div class="kpi-head">
         <span class="kpi-label">今日总支出</span>
         <span class="kpi-icon-wrap tone-danger">
-          <i class="ti ti-arrow-down-right"></i>
+          <FluentIcon name="arrow-down-right" :size="14" />
         </span>
       </div>
       <div class="kpi-val-row">
         <strong class="kpi-value text-danger">¥{{ formatMoney(props.expenseTotal) }}</strong>
         <span class="fb-kpi-trend" :class="expenseTrend.type">
-          <i v-if="expenseTrend.icon" :class="expenseTrend.icon"></i>
+          <FluentIcon v-if="expenseTrend.icon" :name="expenseTrend.icon" :size="12" />
           {{ expenseTrend.text }}
         </span>
       </div>
@@ -195,7 +195,7 @@ const typeRanking = computed(() => {
       <div class="kpi-head">
         <span class="kpi-label">当日净结余</span>
         <span class="kpi-icon-wrap tone-neutral">
-          <i class="ti ti-scale"></i>
+          <FluentIcon name="scale" :size="14" />
         </span>
       </div>
       <div class="kpi-val-row">
@@ -206,7 +206,7 @@ const typeRanking = computed(() => {
           {{ balanceDisplay }}
         </strong>
         <span class="fb-kpi-trend" :class="balanceTrend.type">
-          <i v-if="balanceTrend.icon" :class="balanceTrend.icon"></i>
+          <FluentIcon v-if="balanceTrend.icon" :name="balanceTrend.icon" :size="12" />
           {{ balanceTrend.text }}
         </span>
       </div>
@@ -229,7 +229,7 @@ const typeRanking = computed(() => {
       <div class="kpi-head">
         <span class="kpi-label">当日类型金额排行</span>
         <span class="kpi-icon-wrap tone-neutral">
-          <i class="ti ti-chart-bar"></i>
+          <FluentIcon name="chart-bar" :size="14" />
         </span>
       </div>
 
@@ -238,7 +238,7 @@ const typeRanking = computed(() => {
           <div class="fb-rank-info">
             <span class="fb-rank-badge">{{ idx + 1 }}</span>
             <span class="fb-rank-name" :title="item.type">
-              <i :class="item.icon" class="fb-rank-type-icon"></i>
+              <FluentIcon :name="item.icon" :size="12" class="fb-rank-type-icon" />
               <span>{{ item.type }}</span>
               <small class="fb-rank-count">({{ item.count }}笔)</small>
             </span>
@@ -251,7 +251,7 @@ const typeRanking = computed(() => {
       </div>
 
       <div v-else class="fb-rank-empty">
-        <i class="ti ti-chart-pie"></i>
+        <FluentIcon name="chart-pie" :size="16" />
         <span>当日暂无分类流水</span>
       </div>
     </article>
@@ -275,7 +275,7 @@ const typeRanking = computed(() => {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
+  box-shadow: var(--fui-shadow-card, 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04));
   height: 124px;
   min-height: 124px;
   box-sizing: border-box;
@@ -284,7 +284,7 @@ const typeRanking = computed(() => {
 
 .fb-account-kpi-card:hover {
   border-color: var(--fui-stroke-1, #D1D1D1);
-  box-shadow: var(--fui-shadow-flyout, 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14));
+  box-shadow: var(--fui-shadow-flyout, 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04));
 }
 
 .fb-account-kpi-card.is-chart {

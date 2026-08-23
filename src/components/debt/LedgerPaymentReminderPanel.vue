@@ -146,7 +146,7 @@ onBeforeUnmount(() => {
         @click="handleExpand"
       >
         <div class="fui-capsule-icon-wrap">
-          <i :class="deleteCount > 0 ? 'ti ti-alert-triangle' : 'ti ti-bell-ringing'"></i>
+          <FluentIcon :name="deleteCount > 0 ? 'warning' : 'alert'" :size="16" />
           <span class="fui-capsule-dot"></span>
         </div>
         <div class="fui-capsule-text">
@@ -154,7 +154,7 @@ onBeforeUnmount(() => {
           <span class="fui-capsule-badge">{{ reminders.length }}</span>
           <span v-if="totalAmount > 0" class="fui-capsule-sum">¥{{ formatMoney(totalAmount) }}</span>
         </div>
-        <i class="ti ti-chevron-up fui-capsule-arrow" aria-hidden="true"></i>
+        <FluentIcon name="chevron-up" :size="12" class="fui-capsule-arrow" aria-hidden="true" />
       </button>
 
       <!-- ── 2. Expanded Mode: Fluent 2 Flyout Card (展开面板态) ── -->
@@ -169,7 +169,7 @@ onBeforeUnmount(() => {
         <header class="fui-reminder-header">
           <div class="fui-header-left">
             <div class="fui-header-badge-icon" :class="{ 'is-danger': deleteCount > 0 }">
-              <i :class="deleteCount > 0 ? 'ti ti-alert-triangle' : 'ti ti-bell-ringing'"></i>
+              <FluentIcon :name="deleteCount > 0 ? 'warning' : 'alert'" :size="16" />
             </div>
             <div class="fui-header-info">
               <div class="fui-header-title-row">
@@ -198,7 +198,7 @@ onBeforeUnmount(() => {
               aria-label="收起为悬浮胶囊"
               @click="handleCollapse"
             >
-              <i class="ti ti-chevron-down"></i>
+              <FluentIcon name="chevron-down" :size="14" />
             </button>
           </div>
         </header>
@@ -207,13 +207,13 @@ onBeforeUnmount(() => {
         <div class="fui-reminder-body">
           <!-- Loading State -->
           <div v-if="loading && !reminders.length" class="fui-reminder-loading">
-            <i class="ti ti-loader-2 fui-spin"></i>
+            <FluentIcon name="sync" :size="20" class="spin" />
             <span>正在读取待办流水记录…</span>
           </div>
 
           <!-- Empty State -->
           <div v-else-if="!reminders.length" class="fui-reminder-empty">
-            <i class="ti ti-circle-check"></i>
+            <FluentIcon name="checkmark-circle" :filled="true" :size="24" />
             <span>暂无待处理流水待办</span>
           </div>
 
@@ -230,12 +230,12 @@ onBeforeUnmount(() => {
                 class="fui-status-tag"
                 :class="reminder.action === 'DELETE_PAYMENT' ? 'fui-status-tag--danger' : 'fui-status-tag--brand'"
               >
-                <i :class="reminder.action === 'DELETE_PAYMENT' ? 'ti ti-trash' : 'ti ti-file-plus'"></i>
+                <FluentIcon :name="reminder.action === 'DELETE_PAYMENT' ? 'delete' : 'add'" :size="12" />
                 {{ reminder.action === 'DELETE_PAYMENT' ? '待删除流水' : '待补录收款' }}
               </span>
 
               <div class="fui-card-address" :title="reminder.ledgerAddress">
-                <i class="ti ti-map-pin"></i>
+                <FluentIcon name="location" :size="12" />
                 <span class="fui-address-text">{{ reminder.ledgerAddress }}</span>
               </div>
             </div>
@@ -243,15 +243,15 @@ onBeforeUnmount(() => {
             <!-- Card Meta Pills (Customer, Date, Payment Method) -->
             <div class="fui-card-meta">
               <span class="fui-meta-pill">
-                <i class="ti ti-user"></i>
+                <FluentIcon name="person" :size="12" />
                 <span>{{ reminder.customer }}</span>
               </span>
               <span class="fui-meta-pill">
-                <i class="ti ti-calendar"></i>
+                <FluentIcon name="calendar" :size="12" />
                 <span>{{ reminder.date }}</span>
               </span>
               <span v-if="reminder.paymentMethod" class="fui-meta-pill">
-                <i class="ti ti-wallet"></i>
+                <FluentIcon name="wallet" :size="12" />
                 <span>{{ reminder.paymentMethod }}</span>
               </span>
             </div>
@@ -261,7 +261,7 @@ onBeforeUnmount(() => {
               class="fui-card-callout"
               :class="reminder.action === 'DELETE_PAYMENT' ? 'fui-callout--danger' : 'fui-callout--info'"
             >
-              <i :class="reminder.action === 'DELETE_PAYMENT' ? 'ti ti-alert-triangle' : 'ti ti-info-circle'"></i>
+              <FluentIcon :name="reminder.action === 'DELETE_PAYMENT' ? 'warning' : 'info'" :size="14" />
               <span>{{ reminder.action === 'DELETE_PAYMENT' ? '对应资金流水已被删除，请同步删除此收款' : '资金流水已记录收款，请及时补录至账本' }}</span>
             </div>
 
@@ -277,12 +277,13 @@ onBeforeUnmount(() => {
               <div class="fui-card-btn-wrap">
                 <Button
                   v-if="reminder.ledgerStatus === 'ACTIVE'"
-                  :label="reminder.action === 'DELETE_PAYMENT' ? '去删除流水' : '去记收款'"
-                  :icon="reminder.action === 'DELETE_PAYMENT' ? 'ti ti-trash' : 'ti ti-device-floppy'"
                   :class="reminder.action === 'DELETE_PAYMENT' ? 'fui-btn-action-danger' : 'fui-btn-action-primary'"
                   size="small"
                   @click="emit('select', reminder)"
-                />
+                >
+                  <FluentIcon :name="reminder.action === 'DELETE_PAYMENT' ? 'delete' : 'save'" :size="14" />
+                  <span>{{ reminder.action === 'DELETE_PAYMENT' ? '去删除流水' : '去记收款' }}</span>
+                </Button>
                 <span v-else class="fui-archived-tag">账本已归档</span>
               </div>
             </footer>

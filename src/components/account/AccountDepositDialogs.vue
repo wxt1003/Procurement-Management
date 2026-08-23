@@ -87,7 +87,7 @@ const depositDateModel = computed<Date | null>({
       <!-- 卡片 1: 订单与结算信息 -->
       <section class="f-card" role="group" aria-label="订单与结算信息">
         <header class="f-card-header">
-          <i class="ti ti-receipt"></i>
+          <FluentIcon name="receipt" :size="14" />
           <span>订单与结算信息</span>
         </header>
 
@@ -138,45 +138,42 @@ const depositDateModel = computed<Date | null>({
               >
                 <template #value="{ value, placeholder }">
                   <PaymentMethodPill v-if="value" :method="value" />
-                  <span v-else class="f-placeholder">{{ placeholder }}</span>
+                  <span v-else class="p-placeholder">{{ placeholder }}</span>
                 </template>
                 <template #option="{ option }">
-                  <PaymentMethodPill :method="option.value" :label="option.label" option />
+                  <PaymentMethodPill :method="option.value" option />
                 </template>
               </Select>
             </div>
             <div class="f-field">
-              <label class="f-label" for="deposit-status">核销状态 <span class="req">*</span></label>
+              <label class="f-label" for="deposit-status">定金状态</label>
               <Select
                 inputId="deposit-status"
                 v-model="depositForm.status"
                 :options="DEPOSIT_STATUS_OPTIONS"
                 option-label="label"
                 option-value="value"
-                placeholder="选择状态"
-                :disabled="Boolean(depositTargetRow)"
                 class="f-select"
+                :disabled="Boolean(depositTargetRow)"
               >
                 <template #value="{ value }">
                   <DepositStatusPill :status="value" />
                 </template>
                 <template #option="{ option }">
-                  <DepositStatusPill :status="option.value" :label="option.label" option />
+                  <DepositStatusPill :status="option.value" option />
                 </template>
               </Select>
             </div>
           </div>
 
-          <!-- Status Reason (only when changing status via 定金管理) -->
-          <div v-if="!depositTargetRow && normalizeDepositStatus(depositForm.status) !== 'PENDING_DEDUCTION'" class="f-field">
-            <label class="f-label" for="deposit-status-reason">状态变更原因 <span class="req">*</span></label>
-            <InputText
-              id="deposit-status-reason"
-              v-model="depositForm.statusChangeReason"
-              placeholder="填写变更说明"
-              class="f-input"
-              @keyup.enter="saveDepositDialog"
-            />
+          <!-- Row 3: Linked Sales Settlement Row -->
+          <div v-if="depositTargetRow?.settlementRow" class="f-linked-row">
+            <span class="f-linked-label">关联合计流水</span>
+            <div class="f-linked-value">
+              <strong>{{ depositTargetRow.settlementRow.subject || '销售单' }}</strong>
+              <span>￥{{ formatMoney(depositTargetRow.settlementRow.orderAmount) }}</span>
+              <small>当天实收 ￥{{ formatMoney(depositTargetRow.settlementRow.amount) }}</small>
+            </div>
           </div>
         </div>
       </section>
@@ -184,7 +181,7 @@ const depositDateModel = computed<Date | null>({
       <!-- 卡片 2: 客户与送货信息 -->
       <section class="f-card" role="group" aria-label="客户与送货信息">
         <header class="f-card-header">
-          <i class="ti ti-user"></i>
+          <FluentIcon name="person" :size="14" />
           <span>客户与送货信息</span>
         </header>
 
@@ -244,7 +241,7 @@ const depositDateModel = computed<Date | null>({
       <div class="f-dialog-footer-layout">
         <!-- Datepicker seamlessly integrated on the left -->
         <div class="f-footer-date-wrap" title="点击选择或修改单据日期" aria-label="单据日期">
-          <i class="ti ti-calendar f-footer-date-icon"></i>
+          <FluentIcon name="calendar" :size="14" class="f-footer-date-icon" />
           <DatePicker
             inputId="deposit-doc-date"
             v-model="depositDateModel"
@@ -269,7 +266,7 @@ const depositDateModel = computed<Date | null>({
             :disabled="depositSaving"
             @click="saveDepositDialog"
           >
-            <i v-if="depositSaving" class="ti ti-loader-2 f-spinner"></i>
+            <FluentIcon v-if="depositSaving" name="sync" :size="14" class="spin" />
             <span>{{ depositSaving ? '保存中...' : '保存定金' }}</span>
           </button>
         </div>
@@ -307,7 +304,7 @@ const depositDateModel = computed<Date | null>({
         </div>
         <div class="f-reason-flow">
           <DepositStatusPill :status="depositStatusChangeTarget?.record.status" />
-          <i class="ti ti-arrow-right f-reason-arrow"></i>
+          <FluentIcon name="arrow-right" :size="14" class="f-reason-arrow" />
           <DepositStatusPill :status="depositStatusChangeTarget?.status" />
         </div>
       </div>
@@ -341,7 +338,7 @@ const depositDateModel = computed<Date | null>({
           :disabled="depositStatusReasonSaving || !depositStatusReason.trim()"
           @click="confirmDepositStatusChange"
         >
-          <i v-if="depositStatusReasonSaving" class="ti ti-loader-2 f-spinner"></i>
+          <FluentIcon v-if="depositStatusReasonSaving" name="sync" :size="14" class="spin" />
           <span>{{ depositStatusReasonSaving ? '提交中...' : '确认变更' }}</span>
         </button>
       </div>

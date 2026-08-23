@@ -3,6 +3,7 @@ import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Menu from 'primevue/menu'
+import ToggleSwitch from 'primevue/toggleswitch'
 import { ref } from 'vue'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
 import { TYPE_OPTIONS, SORT_OPTIONS } from '../../composables/useLedgerFilters'
@@ -33,24 +34,23 @@ function openQuickLedger() {
       <div class="pv-filter">
         <!-- 左侧：搜索框与结清筛选复选框 -->
         <div class="pv-filter-left">
-          <span class="ledger-search-wrap">
-            <i class="ti ti-search" aria-hidden="true"></i>
+          <span class="ledger-search-wrap" :class="{ 'has-value': Boolean(filters.search) }">
+            <FluentIcon name="search" :size="14" class="ledger-search-icon" aria-hidden="true" />
             <InputText v-model="filters.search" placeholder="搜索地址、客户或电话..." class="ledger-search" />
             <button
               v-if="filters.search"
               type="button"
               class="ledger-search-reset"
-              title="重置搜索"
-              aria-label="重置搜索"
+              title="清空搜索"
+              aria-label="清空搜索"
               @click="filters.search = ''"
-            >重置</button>
+            >
+              <FluentIcon name="dismiss" :size="12" />
+            </button>
           </span>
 
           <label class="ledger-zero-toggle" :class="{ 'is-checked': hideSettledActiveLedgers }">
-            <input v-model="hideSettledActiveLedgers" type="checkbox" class="fui-sr-only" />
-            <span class="fui-check-box" aria-hidden="true">
-              <i v-if="hideSettledActiveLedgers" class="ti ti-check"></i>
-            </span>
+            <ToggleSwitch v-model="hideSettledActiveLedgers" aria-label="隐藏已结清未归档" />
             <span class="fui-check-label">隐藏已结清未归档</span>
           </label>
         </div>
@@ -90,13 +90,28 @@ function openQuickLedger() {
 
     <section class="ledger-actions-card">
       <div class="ledger-page-actions">
-        <Button icon="ti ti-dots-vertical" size="small" severity="secondary" outlined @click="toggleMoreMenu" aria-haspopup="true" aria-controls="more_actions_menu" v-tooltip.top="'更多操作'" />
-        <Button icon="ti ti-bolt" label="零售客户快速建档" size="small" severity="secondary" outlined class="quick-ledger-btn" @click="openQuickLedger" />
-        <Button icon="ti ti-plus" label="已有客户建档" size="small" @click="newLedgerVisible = true" />
+        <Button size="small" severity="secondary" outlined @click="toggleMoreMenu" aria-haspopup="true" aria-controls="more_actions_menu" v-tooltip.top="'更多操作'">
+          <FluentIcon name="more-vertical" :size="14" />
+        </Button>
+        <Button size="small" severity="secondary" outlined class="quick-ledger-btn" @click="openQuickLedger">
+          <FluentIcon name="flash" :size="14" />
+          <span>零售客户快速建档</span>
+        </Button>
+        <Button size="small" @click="newLedgerVisible = true">
+          <FluentIcon name="add" :size="14" />
+          <span>已有客户建档</span>
+        </Button>
       </div>
     </section>
   </div>
-  <Menu id="more_actions_menu" ref="moreActionMenu" :model="moreActionItems" popup />
+  <Menu id="more_actions_menu" ref="moreActionMenu" :model="moreActionItems" popup>
+    <template #item="{ item, props }">
+      <a v-bind="props.action" class="p-menu-item-link">
+        <FluentIcon v-if="item.icon" :name="item.icon" :size="14" class="p-menu-item-icon" />
+        <span class="p-menu-item-label">{{ item.label }}</span>
+      </a>
+    </template>
+  </Menu>
 </template>
 
 <style scoped>
@@ -222,6 +237,7 @@ function openQuickLedger() {
 }
 
 /* Fluent 2 Checkbox Toggle */
+/* Fluent 2 ToggleSwitch */
 .ledger-zero-toggle {
   display: inline-flex;
   align-items: center;
@@ -252,49 +268,28 @@ function openQuickLedger() {
   border-color: var(--fui-brand-border, #B4D6FA);
   background: var(--fui-brand-subtle, #EBF3FC);
   color: var(--fui-brand, #0F6CBD);
-  font-weight: 500;
 }
 
-.fui-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border-width: 0;
+.ledger-zero-toggle :deep(.p-toggleswitch) {
+  width: 34px;
+  height: 18px;
 }
 
-.fui-check-box {
-  width: 15px;
-  height: 15px;
-  flex: 0 0 15px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.ledger-zero-toggle :deep(.p-toggleswitch-slider) {
+  background: var(--fui-neutral-bg-5, #EBEBEB);
   border: 1px solid var(--fui-stroke-1, #D1D1D1);
-  border-radius: var(--fui-radius-sm, 2px);
-  background: var(--fui-neutral-bg-1, #FFFFFF);
-  transition: all 0.12s ease;
 }
 
-.ledger-zero-toggle:hover .fui-check-box {
-  border-color: var(--fui-text-3, #616161);
+.ledger-zero-toggle :deep(.p-toggleswitch-slider::before) {
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  background: #FFFFFF;
 }
 
-.ledger-zero-toggle.is-checked .fui-check-box {
-  border-color: var(--fui-brand, #0F6CBD);
-  background: var(--fui-brand, #0F6CBD);
-  color: #FFFFFF;
-}
-
-.fui-check-box i {
-  font-size: 11px;
-  font-weight: 700;
-  color: #FFFFFF;
-  line-height: 1;
+.ledger-zero-toggle :deep(.p-toggleswitch-checked .p-toggleswitch-slider) {
+  background: var(--fui-brand, #0F6CBD) !important;
+  border-color: var(--fui-brand, #0F6CBD) !important;
 }
 
 .fui-check-label {
@@ -364,15 +359,36 @@ function openQuickLedger() {
   font-weight: 400;
   color: var(--fui-text-1, #242424);
 }
-.ledger-search-wrap { position: relative; display: inline-flex; align-items: center; flex: 1; max-width: 420px; min-width: 160px; }
-.ledger-search-wrap > i { position: absolute; left: 10px; z-index: 1; color: var(--fui-text-3, #616161); font-size: 16px; pointer-events: none; transition: color 0.12s ease; }
-.ledger-search-wrap:focus-within > i { color: var(--fui-brand, #0F6CBD); }
+.ledger-search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 1;
+  max-width: 420px;
+  min-width: 160px;
+}
+
+.ledger-search-wrap .ledger-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+  color: var(--fui-text-3, #616161);
+  font-size: 14px;
+  pointer-events: none;
+  transition: color 0.12s ease;
+}
+
+.ledger-search-wrap:focus-within .ledger-search-icon {
+  color: var(--fui-brand, #0F6CBD);
+}
 
 :deep(.ledger-search) {
   width: 100%;
   height: 34px;
-  padding-left: 34px;
-  padding-right: 58px;
+  padding-left: 32px;
+  padding-right: 30px;
   border: 1px solid var(--fui-stroke-1, #D1D1D1);
   border-radius: var(--fui-radius-md, 4px);
   font-family: inherit;
@@ -393,19 +409,25 @@ function openQuickLedger() {
 .ledger-search-reset {
   position: absolute;
   right: 6px;
-  height: 24px;
-  padding: 0 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
   border: 0;
-  border-radius: var(--fui-radius-sm, 2px);
-  background: var(--fui-neutral-bg-4, #F0F0F0);
-  color: var(--fui-text-3, #616161);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  border-radius: var(--fui-radius-circular, 9999px);
+  background: transparent;
+  color: var(--fui-text-3, #707070);
   cursor: pointer;
-  transition: all .15s ease;
+  transition: all .12s ease;
 }
-.ledger-search-reset:hover { background: var(--fui-neutral-pressed, rgba(0, 0, 0, .07)); color: var(--fui-text-1, #242424); }
+.ledger-search-reset:hover {
+  background: var(--fui-neutral-bg-5, #E1DFDD);
+  color: var(--fui-text-1, #242424);
+}
 
 @media (max-width: 1280px) {
   .pv-filter { flex-wrap: wrap; }

@@ -5,9 +5,9 @@ export function ledgerStatusLabel(s: LedgerStatus): string {
 }
 
 export function customerTypeIcon(t: CustomerType): string {
-  if (t === 'COMPANY') return 'ti ti-building-community'
-  if (t === 'RETAIL') return 'ti ti-shopping-cart'
-  return 'ti ti-user'
+  if (t === 'COMPANY') return 'building'
+  if (t === 'RETAIL') return 'cart'
+  return 'person'
 }
 
 export function customerTypeLabel(t: CustomerType): string {

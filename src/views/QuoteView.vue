@@ -50,7 +50,7 @@ async function loadCompanyInfo() { companyInfo.value = await getQuoteCompanyInfo
 function openCompanyInfoDialog() { companyInfoDraft.value = { ...companyInfo.value }; companyInfoDialogVisible.value = true }
 async function saveCompanyInfo() { savingCompanyInfo.value = true; try { companyInfo.value = await setQuoteCompanyInfo(companyInfoDraft.value); companyInfoDialogVisible.value = false; toast.add({severity:'success',summary:'公司信息已保存',life:1800}) } catch (error) { toast.add({severity:'error',summary:'保存失败',detail:error instanceof Error ? error.message : String(error),life:3000}) } finally { savingCompanyInfo.value = false } }
 function openActionMenu(event: Event, quote: Quote) { actionQuote.value = quote; actionMenu.value?.toggle(event) }
-const moreActionItems = [{ label:'删除报价单', icon:'ti ti-trash', command: () => { if (actionQuote.value) confirmRemove(actionQuote.value) } }]
+const moreActionItems = [{ label:'删除报价单', icon:'delete', command: () => { if (actionQuote.value) confirmRemove(actionQuote.value) } }]
 onMounted(() => { void Promise.all([load(), loadCompanyInfo()]) })
 useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), loadCompanyInfo()]) })
 </script>
@@ -64,24 +64,26 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
       </div>
       <div class="page-actions">
         <Button
-          label="公司信息"
-          icon="ti ti-settings"
           severity="secondary"
           class="fui-btn-secondary"
           @click="openCompanyInfoDialog"
-        />
+        >
+          <FluentIcon name="settings" :size="14" />
+          <span>公司信息</span>
+        </Button>
         <Button
-          label="新建报价单"
-          icon="ti ti-plus"
           class="fui-btn-primary"
           @click="router.push('/quote/new')"
-        />
+        >
+          <FluentIcon name="add" :size="14" />
+          <span>新建报价单</span>
+        </Button>
       </div>
     </header>
 
     <section class="toolbar-card" role="search" aria-label="报价单筛选工具栏">
       <div class="search-wrap">
-        <i class="ti ti-search search-icon"></i>
+        <FluentIcon name="search" :size="14" class="search-icon" />
         <InputText
           id="quote-search-input"
           v-model="search"
@@ -129,22 +131,23 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
       >
         <template #empty>
           <div class="empty-state">
-            <i class="ti ti-file-invoice"></i>
+            <FluentIcon name="receipt" :size="32" />
             <strong>{{ search || status ? '没有匹配的报价单' : '暂无报价单' }}</strong>
             <span>{{ search || status ? '请调整筛选条件后再试' : '新建第一张报价单，开始向客户报价。' }}</span>
             <Button
               v-if="!search && !status"
               size="small"
-              label="新建报价单"
-              icon="ti ti-plus"
               class="fui-btn-primary empty-btn"
               @click="router.push('/quote/new')"
-            />
+            >
+              <FluentIcon name="add" :size="14" />
+              <span>新建报价单</span>
+            </Button>
           </div>
         </template>
         <template #loading>
           <div class="empty-state">
-            <i class="ti ti-loader-2 empty-spinner"></i>
+            <FluentIcon name="sync" :size="24" class="empty-spinner spin" />
             <span>正在加载报价单…</span>
           </div>
         </template>
@@ -218,32 +221,35 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
               <Button
                 text
                 size="small"
-                :label="data.status === 'VOID' ? '查看' : '编辑'"
-                :icon="data.status === 'VOID' ? 'ti ti-eye' : 'ti ti-pencil'"
                 class="action-edit"
                 @click="router.push('/quote/' + data.id + '/edit')"
-              />
+              >
+                <FluentIcon :name="data.status === 'VOID' ? 'eye' : 'edit'" :size="14" />
+                <span>{{ data.status === 'VOID' ? '查看' : '编辑' }}</span>
+              </Button>
               <Button
                 text
                 rounded
                 size="small"
-                icon="ti ti-printer"
                 aria-label="预览并打印报价单"
                 title="预览并打印"
                 class="action-icon action-preview"
                 @click="print(data)"
-              />
+              >
+                <FluentIcon name="print" :size="14" />
+              </Button>
               <Button
                 v-if="data.status !== 'VOID'"
                 text
                 rounded
                 size="small"
-                icon="ti ti-dots"
                 aria-label="更多操作"
                 title="更多操作"
                 class="action-icon action-more"
                 @click="openActionMenu($event, data)"
-              />
+              >
+                <FluentIcon name="more-horizontal" :size="14" />
+              </Button>
             </div>
           </template>
         </Column>
@@ -258,7 +264,14 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
     </section>
   </main>
 
-  <Menu ref="actionMenu" :model="moreActionItems" popup />
+  <Menu ref="actionMenu" :model="moreActionItems" popup>
+    <template #item="{ item, props }">
+      <a v-bind="props.action" class="p-menu-item-link">
+        <FluentIcon v-if="item.icon" :name="item.icon" :size="14" class="p-menu-item-icon" />
+        <span class="p-menu-item-label">{{ item.label }}</span>
+      </a>
+    </template>
+  </Menu>
 
   <Dialog
     v-model:visible="companyInfoDialogVisible"
@@ -298,12 +311,13 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
           @click="companyInfoDialogVisible = false"
         />
         <Button
-          label="保存设置"
-          icon="ti ti-device-floppy"
           :loading="savingCompanyInfo"
           class="fui-dialog-btn-primary"
           @click="saveCompanyInfo"
-        />
+        >
+          <FluentIcon :name="savingCompanyInfo ? 'sync' : 'save'" :size="14" :class="{ spin: savingCompanyInfo }" />
+          <span>保存设置</span>
+        </Button>
       </div>
     </template>
   </Dialog>
@@ -315,8 +329,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 /* ═══════════════════════════════════════════════════
    FLUENT 2 DESIGN SYSTEM TOKENS (LIGHT & DARK)
 ═══════════════════════════════════════════════════ */
-:root {
-  /* Brand Ramp */
+.quote-workspace {
   --fui-brand: #0F6CBD;
   --fui-brand-hover: #115EA3;
   --fui-brand-pressed: #0C3B5E;
@@ -326,31 +339,27 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   --fui-brand-foreground: #0F6CBD;
   --fui-on-brand: #FFFFFF;
 
-  /* Neutral Backgrounds */
   --fui-neutral-bg-1: #FFFFFF;
   --fui-neutral-bg-2: #FAFAFA;
   --fui-neutral-bg-3: #F5F5F5;
   --fui-neutral-bg-4: #F0F0F0;
   --fui-neutral-bg-5: #EBEBEB;
-  --fui-neutral-hover: rgba(0, 0, 0, 0.04);
-  --fui-neutral-pressed: rgba(0, 0, 0, 0.07);
+  --fui-neutral-hover: rgba(0, 0, 0, 0.035);
+  --fui-neutral-pressed: rgba(0, 0, 0, 0.06);
   --fui-neutral-selected: #EBF3FC;
 
-  /* Text & Foreground */
   --fui-text-1: #242424;
   --fui-text-2: #424242;
   --fui-text-3: #616161;
   --fui-text-disabled: #A6A6A6;
 
-  /* Strokes & Borders */
   --fui-stroke-1: #D1D1D1;
-  --fui-stroke-2: #E0E0E0;
+  --fui-stroke-2: #E5E5E5;
   --fui-stroke-subtle: #F0F0F0;
   --fui-stroke-focus-1: #000000;
   --fui-stroke-focus-2: #FFFFFF;
   --fui-dialog-overlay: rgba(0, 0, 0, 0.32);
 
-  /* Status Colors */
   --fui-status-success-bg: #DFF6DD;
   --fui-status-success-fg: #0E700E;
   --fui-status-success-stroke: #B1E5AF;
@@ -375,21 +384,32 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   --fui-radius-xl: 12px;
   --fui-radius-full: 9999px;
 
-  /* Elevation */
-  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14);
-  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14);
-  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.12), 0 16px 32px rgba(0, 0, 0, 0.16);
+  /* Clean feather-light elevation (参照 LogView.vue) */
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08);
 
   /* Fonts */
   --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
   --fui-font-number: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
+
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 24px 20px;
+  background: var(--fui-neutral-bg-3);
+  font-family: var(--fui-font-base);
+  color: var(--fui-text-1);
+  -webkit-font-smoothing: antialiased;
 }
 
-.dark,
-[data-theme="dark"] {
-  --fui-brand: #115EA3;
-  --fui-brand-hover: #0F6CBD;
-  --fui-brand-pressed: #0C3B5E;
+:global(.dark) .quote-workspace,
+:global([data-theme="dark"]) .quote-workspace {
+  --fui-brand: #479EF5;
+  --fui-brand-hover: #62ABF5;
+  --fui-brand-pressed: #2886DE;
   --fui-brand-subtle: #0E2942;
   --fui-brand-subtle-hover: #12385C;
   --fui-brand-border: #1E4976;
@@ -401,8 +421,8 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   --fui-neutral-bg-3: #141414;
   --fui-neutral-bg-4: #0C0C0C;
   --fui-neutral-bg-5: #2E2E2E;
-  --fui-neutral-hover: rgba(255, 255, 255, 0.06);
-  --fui-neutral-pressed: rgba(255, 255, 255, 0.09);
+  --fui-neutral-hover: rgba(255, 255, 255, 0.05);
+  --fui-neutral-pressed: rgba(255, 255, 255, 0.08);
   --fui-neutral-selected: #0E2942;
 
   --fui-text-1: #FFFFFF;
@@ -411,7 +431,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   --fui-text-disabled: #5C5C5C;
 
   --fui-stroke-1: #525252;
-  --fui-stroke-2: #3D3D3D;
+  --fui-stroke-2: #383838;
   --fui-stroke-subtle: #292929;
   --fui-stroke-focus-1: #FFFFFF;
   --fui-stroke-focus-2: #000000;
@@ -433,23 +453,10 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   --fui-status-info-fg: #6EB3F7;
   --fui-status-info-stroke: #164877;
 
-  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.32);
-  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, 0.28), 0 4px 8px rgba(0, 0, 0, 0.32);
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.36), 0 0 1px rgba(0, 0, 0, 0.24);
   --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.28), 0 16px 32px rgba(0, 0, 0, 0.36);
-}
-
-/* ═══════════════════════════════════════════════════
-   WORKSPACE LAYOUT & HEADING
-═══════════════════════════════════════════════════ */
-.quote-workspace {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 16px 24px 20px;
-  background: var(--fui-neutral-bg-3);
-  font-family: var(--fui-font-base);
-  color: var(--fui-text-1);
 }
 
 .quote-workspace :deep(.p-component) {
@@ -912,10 +919,16 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 ═══════════════════════════════════════════════════ */
 :global(.company-info-dialog.p-dialog) {
   overflow: hidden;
-  border: 1px solid var(--fui-stroke-2) !important;
+  border: 1px solid #E5E5E5 !important;
   border-radius: var(--fui-radius-lg) !important;
-  box-shadow: var(--fui-shadow-dialog) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06), 0 0 2px rgba(0, 0, 0, 0.04) !important;
   background: var(--fui-neutral-bg-1) !important;
+}
+
+:global(.dark .company-info-dialog.p-dialog),
+:global([data-theme="dark"] .company-info-dialog.p-dialog) {
+  border-color: #383838 !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28), 0 0 2px rgba(0, 0, 0, 0.24) !important;
 }
 
 :global(.company-info-dialog .p-dialog-header) {

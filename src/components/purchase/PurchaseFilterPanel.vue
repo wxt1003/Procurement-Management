@@ -275,7 +275,7 @@ function handleResetAll() {
           title="重置所有筛选条件"
           @click="handleResetAll"
         >
-          <i class="ti ti-filter-off"></i> 清除筛选
+          <FluentIcon name="filter-off" :size="14" /> 清除筛选
         </button>
         <button
           type="button"
@@ -284,7 +284,7 @@ function handleResetAll() {
           :aria-busy="exporting"
           @click="emit('export')"
         >
-          <i :class="exporting ? 'ti ti-loader animate-spin' : 'ti ti-file-spreadsheet'"></i>
+          <FluentIcon :name="exporting ? 'sync' : 'document-table'" :size="14" :class="{ spin: exporting }" />
           <span>{{ selectedCount ? `导出已选(${selectedCount})` : '导出 Excel' }}</span>
         </button>
       </div>

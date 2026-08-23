@@ -54,7 +54,14 @@ const form = reactive({ status: 'DRAFT' as QuoteStatus, customerName: '', contac
 const subtotal = computed(() => form.items.reduce((sum, item) => sum + (Number(item.qty) || 0) * (Number(item.unitPrice) || 0), 0))
 const totalAmount = computed(() => subtotal.value + form.feeItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0))
 const autoSaveLabel = computed(() => ({ idle:'自动保存已开启', pending:'等待自动保存', waiting:'待补全必填项', saving:'正在自动保存…', saved:lastSavedAt.value ? `已自动保存 ${lastSavedAt.value}` : '已自动保存', error:'自动保存失败' }[autoSaveState.value]))
-const autoSaveIcon = computed(() => ({ idle:'ti ti-cloud-check', pending:'ti ti-clock', waiting:'ti ti-alert-circle', saving:'ti ti-loader-2', saved:'ti ti-cloud-check', error:'ti ti-cloud-off' }[autoSaveState.value]))
+const autoSaveIcon = computed(() => ({
+  idle: 'cloud-arrow-up',
+  pending: 'clock',
+  waiting: 'warning',
+  saving: 'sync',
+  saved: 'checkmark-circle',
+  error: 'warning',
+}[autoSaveState.value]))
 const previewQuote = computed<Quote>(() => ({ id: quoteId.value || 0, quoteNo: quoteNo.value || '报价单编号', status: form.status, customerName: form.customerName || '未填写客户', contact: form.contact, contactPhone: form.contactPhone, address: form.address, customerRemark: form.customerRemark, quoteDate: form.quoteDate, validUntil: form.validUntil, preparedBy: form.preparedBy, remark: form.remark, freightDesc: form.feeItems[0]?.description || '', freightAmount: Number(form.feeItems[0]?.amount) || 0, otherDesc: form.feeItems[1]?.description || '', otherAmount: Number(form.feeItems[1]?.amount) || 0, feeItems: form.feeItems.map(item => ({ description: item.description, amount: Number(item.amount) || 0 })), itemSubtotal: subtotal.value, totalAmount: totalAmount.value, pdfColumns: form.pdfColumns, createdAt: '', updatedAt: '', items: form.items.filter(item => item.product).map((item, index) => ({ goodsId: item.product!.id, area: item.area, brand: item.product!.brand, model: item.product!.code, specification: item.product!.spec, specUnit: item.product!.specUnit, unit: item.product!.unit, qty: Number(item.qty) || 0, unitPrice: Number(item.unitPrice) || 0, remark: item.remark, amount: (Number(item.qty) || 0) * (Number(item.unitPrice) || 0), sortOrder: index })) }))
 function money(value: number) { return '¥' + Number(value || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
 function rowNo(index: number) { return '#' + String(index + 1).padStart(3, '0') }
@@ -239,7 +246,6 @@ async function save(openPdfPreview = false) { if (autoSaveTimer) { clearTimeout(
 async function runAutoSave() { autoSaveTimer = null; if (!canSave() || hasEmptyFee()) { autoSaveState.value = 'waiting'; return } const snapshot = draftSnapshot(); if (snapshot === lastSavedSnapshot) { autoSaveState.value = 'saved'; return } if (saving.value) { scheduleAutoSave(700); return } autoSaveState.value = 'saving'; await persistQuote() }
 function scheduleAutoSave(delay = 1200) { if (!autoSaveReady.value) return; if (autoSaveTimer) clearTimeout(autoSaveTimer); autoSaveState.value = 'pending'; autoSaveTimer = setTimeout(runAutoSave, delay) }
 function togglePdfDocumentTitle() { pdfDocumentTitle.value = pdfDocumentTitle.value === '报价单' ? '出货单' : '报价单' }
-async function generatePdf() { await nextTick(); const oldTitle = document.title; document.title = pdfDocumentTitle.value + '-' + quoteNo.value; window.print(); setTimeout(() => { document.title = oldTitle }, 600) }
 async function load() { loading.value = true; autoSaveReady.value = false; try { [allGoods.value, employees.value, suppliers.value, goodsUnits.value, goodsSpecs.value] = await Promise.all([getGoods(), getAttendanceEmployees(), getSuppliers(), getGoodsUnits(), getGoodsSpecs()]); const id = Number(route.params.id); if (!Number.isFinite(id) || id <= 0) { quoteNo.value = await getNextQuoteNo(); addItem() } else { const quote = await getQuote(id); quoteId.value = quote.id; quoteNo.value = quote.quoteNo; quoteUpdatedAt.value = quote.updatedAt; Object.assign(form, { status: quote.status, customerName: quote.customerName, contact: quote.contact, contactPhone: quote.contactPhone, address: quote.address, customerRemark: quote.customerRemark, quoteDate: quote.quoteDate, validUntil: quote.validUntil, preparedBy: quote.preparedBy, remark: quote.remark, feeItems: quote.feeItems.map(item => ({ description: item.description, amount: item.amount })), pdfColumns: quote.pdfColumns, items: (quote.items || []).map(item => ({ area: item.area, product: allGoods.value.find(goods => goods.id === item.goodsId) || { id:item.goodsId, code:item.model, brand:item.brand, spec:item.specification, specUnit:item.specUnit, unit:item.unit, supplierId:0, supplierName:'', price:item.unitPrice, remark:'' }, qty:item.qty, unitPrice:item.unitPrice, remark:item.remark || '', searchQuery:item.model })) }) } await nextTick(); lastSavedSnapshot = quoteId.value ? draftSnapshot() : ''; autoSaveState.value = quoteId.value ? 'saved' : 'idle'; autoSaveReady.value = true } finally { loading.value = false } }
 watch(form, () => scheduleAutoSave(), { deep:true })
 onMounted(() => { load(); getQuoteCompanyInfo().then(info => { companyInfo.value = info }) })
@@ -253,11 +259,12 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
         <Button
           text
           rounded
-          icon="ti ti-arrow-left"
           aria-label="返回报价列表"
           class="fui-back-btn"
           @click="router.push('/quote')"
-        />
+        >
+          <FluentIcon name="chevron-left" :size="16" />
+        </Button>
         <div>
           <div class="title-line">
             <h1>{{ quoteId ? '编辑报价单' : '新建报价单' }}</h1>
@@ -267,7 +274,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
           </div>
         </div>
         <div class="auto-save-status" :class="autoSaveState" role="status" aria-live="polite">
-          <i :class="autoSaveIcon"></i>
+          <FluentIcon :name="autoSaveIcon" :size="14" :class="{ spin: autoSaveState === 'saving' }" />
           <span>{{ autoSaveLabel }}</span>
         </div>
         <div class="header-actions">
@@ -280,12 +287,13 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
             @click="save()"
           />
           <Button
-            label="预览 / 生成 PDF"
-            icon="ti ti-file-type-pdf"
             :loading="saving"
             class="fui-btn-primary"
             @click="save(true)"
-          />
+          >
+            <FluentIcon name="pdf" :size="14" />
+            <span>预览 / 生成 PDF</span>
+          </Button>
         </div>
       </header>
 
@@ -297,10 +305,11 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
             text
             rounded
             size="small"
-            :icon="collapsedCards.info ? 'ti ti-chevron-down' : 'ti ti-chevron-up'"
             :aria-label="collapsedCards.info ? '展开报价单信息' : '收起报价单信息'"
             @click.stop="toggleCard('info')"
-          />
+          >
+            <FluentIcon :name="collapsedCards.info ? 'chevron-down' : 'chevron-up'" :size="14" />
+          </Button>
         </header>
         <div v-show="!collapsedCards.info" class="form-grid quote-info-grid">
           <div class="f-field">
@@ -339,10 +348,11 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
             text
             rounded
             size="small"
-            :icon="collapsedCards.customer ? 'ti ti-chevron-down' : 'ti ti-chevron-up'"
             :aria-label="collapsedCards.customer ? '展开报价对象' : '收起报价对象'"
             @click.stop="toggleCard('customer')"
-          />
+          >
+            <FluentIcon :name="collapsedCards.customer ? 'chevron-down' : 'chevron-up'" :size="14" />
+          </Button>
         </header>
         <div v-show="!collapsedCards.customer" class="form-grid quote-customer-grid">
           <div class="f-field">
@@ -372,15 +382,16 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
           </div>
           <div class="item-actions" @click.stop>
             <Button
-              label="新增商品"
-              icon="ti ti-plus"
               severity="secondary"
               outlined
               class="fui-btn-secondary"
               @click="openStandaloneGoodsAdd"
-            />
+            >
+              <FluentIcon name="add" :size="14" />
+              <span>新增商品</span>
+            </Button>
             <details>
-              <summary><i class="ti ti-columns-3"></i> PDF字段配置</summary>
+              <summary><FluentIcon name="grid" :size="14" /> PDF字段配置</summary>
               <div class="column-picker">
                 <label v-for="column in pdfColumns" :key="column.key">
                   <Checkbox v-model="form.pdfColumns" :input-id="'col-' + column.key" :value="column.key" />
@@ -392,10 +403,11 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
               text
               rounded
               size="small"
-              :icon="collapsedCards.items ? 'ti ti-chevron-down' : 'ti ti-chevron-up'"
               :aria-label="collapsedCards.items ? '展开报价明细' : '收起报价明细'"
               @click.stop="toggleCard('items')"
-            />
+            >
+              <FluentIcon :name="collapsedCards.items ? 'chevron-down' : 'chevron-up'" :size="14" />
+            </Button>
           </div>
         </header>
         <table v-show="!collapsedCards.items" class="items-table" @keydown.enter="handleDetailEnter">
@@ -439,7 +451,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
                     @dragstart="onItemDragStart($event, index)"
                     @dragend="onItemDragEnd"
                   >
-                    <i class="ti ti-grip-vertical"></i>
+                    <FluentIcon name="more-vertical" :size="14" />
                   </button>
                 </div>
               </td>
@@ -583,16 +595,17 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
                   class="delete-btn quote-item-delete-btn"
                   text
                   severity="danger"
-                  icon="ti ti-trash"
                   aria-label="删除明细"
                   @click="removeItem(index)"
-                />
+                >
+                  <FluentIcon name="delete" :size="14" />
+                </Button>
               </td>
             </tr>
           </tbody>
         </table>
         <button v-show="!collapsedCards.items" class="add-line" type="button" @click="addItem">
-          <i class="ti ti-plus"></i> 继续添加报价明细...
+          <FluentIcon name="add" :size="14" /> 继续添加报价明细...
         </button>
       </section>
 
@@ -604,10 +617,11 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
             text
             rounded
             size="small"
-            :icon="collapsedCards.remark ? 'ti ti-chevron-down' : 'ti ti-chevron-up'"
             :aria-label="collapsedCards.remark ? '展开批注' : '收起批注'"
             @click.stop="toggleCard('remark')"
-          />
+          >
+            <FluentIcon :name="collapsedCards.remark ? 'chevron-down' : 'chevron-up'" :size="14" />
+          </Button>
         </header>
         <div v-show="!collapsedCards.remark" class="f-field">
           <Textarea
@@ -630,11 +644,12 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
             <Button
               text
               size="small"
-              label="添加费用"
-              icon="ti ti-plus"
               class="fui-btn-text"
               @click="addFee"
-            />
+            >
+              <FluentIcon name="add" :size="14" />
+              <span>添加费用</span>
+            </Button>
           </header>
           <p v-if="!form.feeItems.length" class="fee-empty">暂无附加费用，可按需添加。</p>
           <div v-for="(fee, index) in form.feeItems" :key="index" class="fee-row">
@@ -657,11 +672,12 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
               class="fee-delete-btn"
               text
               severity="danger"
-              icon="ti ti-trash"
               aria-label="删除费用"
               title="删除费用"
               @click="removeFee(index)"
-            />
+            >
+              <FluentIcon name="delete" :size="14" />
+            </Button>
           </div>
         </div>
 
@@ -723,7 +739,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
     <template #header>
       <div class="model-match-dialog-header">
         <span class="model-match-header-icon">
-          <i :class="modelMatchCandidates.length ? 'ti ti-list-search' : 'ti ti-search-off'"></i>
+          <FluentIcon :name="modelMatchCandidates.length ? 'search' : 'warning'" :size="18" />
         </span>
         <div>
           <strong>{{ modelMatchCandidates.length ? '选择匹配型号' : '未找到匹配型号' }}</strong>
@@ -734,7 +750,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
     </template>
     <div v-if="modelMatchCandidates.length" class="model-match-content">
       <div class="model-match-query-bar">
-        <span><i class="ti ti-search"></i>搜索型号</span>
+        <span><FluentIcon name="search" :size="12" />搜索型号</span>
         <strong>{{ modelMatchQuery }}</strong>
         <em>{{ modelMatchCandidates.length }} 个候选</em>
       </div>
@@ -746,31 +762,31 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
           :aria-label="`选择型号 ${product.code}`"
           @click="chooseModelMatch(product)"
         >
-          <span class="model-match-product-icon"><i class="ti ti-package"></i></span>
+          <span class="model-match-product-icon"><FluentIcon name="package" :size="14" /></span>
           <span class="model-match-main">
             <span class="model-match-title-row">
               <strong class="model-match-code">{{ product.code }}</strong>
               <em v-if="product.brand">{{ product.brand }}</em>
             </span>
             <span class="model-match-meta">
-              <span><i class="ti ti-ruler-2"></i>{{ product.spec || '未设置规格' }}<template v-if="product.specUnit"> {{ product.specUnit }}</template></span>
-              <span><i class="ti ti-box"></i>{{ product.unit || '未设置单位' }}</span>
-              <span><i class="ti ti-building-store"></i>{{ product.supplierName || '未关联供货商' }}</span>
+              <span><FluentIcon name="ruler-measure" :size="12" />{{ product.spec || '未设置规格' }}<template v-if="product.specUnit"> {{ product.specUnit }}</template></span>
+              <span><FluentIcon name="package" :size="12" />{{ product.unit || '未设置单位' }}</span>
+              <span><FluentIcon name="building-store" :size="12" />{{ product.supplierName || '未关联供货商' }}</span>
             </span>
           </span>
-          <span class="model-match-select">选择<i class="ti ti-arrow-right"></i></span>
+          <span class="model-match-select">选择<FluentIcon name="chevron-right" :size="12" /></span>
         </button>
       </div>
     </div>
     <div v-else class="model-match-empty">
-      <span class="model-match-empty-icon"><i class="ti ti-package-off"></i></span>
+      <span class="model-match-empty-icon"><FluentIcon name="box-dismiss" :size="32" /></span>
       <span class="model-match-empty-query">{{ modelMatchQuery }}</span>
       <strong>这个型号还没有商品档案</strong>
       <p>可以直接创建新商品。新增完成后会自动带入当前报价明细，单价仍由你手动填写。</p>
     </div>
     <template #footer>
       <div class="model-match-footer">
-        <small v-if="modelMatchCandidates.length"><i class="ti ti-pointer"></i>点击候选项即可带入，不会自动填充价格</small>
+        <small v-if="modelMatchCandidates.length">点击候选项即可带入，不会自动填充价格</small>
         <span v-else></span>
         <Button
           label="取消"
@@ -781,11 +797,12 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
         />
         <Button
           v-if="!modelMatchCandidates.length"
-          label="新增商品"
-          icon="ti ti-plus"
           class="fui-btn-primary"
           @click="createGoodsFromModelMatch"
-        />
+        >
+          <FluentIcon name="add" :size="14" />
+          <span>新增商品</span>
+        </Button>
       </div>
     </template>
   </Dialog>
@@ -820,19 +837,21 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
           @click="pdfPreviewVisible = false"
         />
         <Button
-          :label="pdfDocumentTitle === '报价单' ? '转换为出货单' : '切换为报价单'"
-          icon="ti ti-repeat"
           severity="secondary"
           outlined
           class="fui-btn-secondary"
           @click="togglePdfDocumentTitle"
-        />
+        >
+          <FluentIcon name="arrow-swap" :size="14" />
+          <span>{{ pdfDocumentTitle === '报价单' ? '转换为出货单' : '切换为报价单' }}</span>
+        </Button>
         <Button
-          :label="'生成' + pdfDocumentTitle + ' PDF'"
-          icon="ti ti-file-type-pdf"
           class="fui-btn-primary"
           @click="generatePdf"
-        />
+        >
+          <FluentIcon name="pdf" :size="14" />
+          <span>{{ '生成' + pdfDocumentTitle + ' PDF' }}</span>
+        </Button>
       </div>
     </template>
   </Dialog>

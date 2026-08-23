@@ -60,9 +60,9 @@ const form = reactive<TodoTaskDraft>({
 })
 
 const columns: TodoColumn[] = [
-  { status: 'TODO', title: '待处理', icon: 'ti ti-circle', tone: 'todo' },
-  { status: 'IN_PROGRESS', title: '进行中', icon: 'ti ti-progress', tone: 'progress' },
-  { status: 'DONE', title: '已完成', icon: 'ti ti-circle-check', tone: 'done' },
+  { status: 'TODO', title: '待处理', icon: 'clock', tone: 'todo' },
+  { status: 'IN_PROGRESS', title: '进行中', icon: 'arrow-clockwise', tone: 'progress' },
+  { status: 'DONE', title: '已完成', icon: 'checkmark-circle', tone: 'done' },
 ]
 
 const priorityOptions = [
@@ -274,28 +274,28 @@ onMounted(() => {
   <div class="todo-page" role="main" aria-label="待办事项看板">
     <header class="todo-workspace-header">
       <div class="todo-title-block">
-        <span class="page-eyebrow"><i class="ti ti-layout-kanban"></i> 工作安排</span>
+        <span class="page-eyebrow"><FluentIcon name="checklist" :size="14" /> 工作安排</span>
         <h1>待办事项</h1>
         <p>管理日常工作任务、跟进状态和截止时间</p>
       </div>
 
       <section class="todo-summary" aria-label="任务概览">
         <div class="summary-item summary-active">
-          <i class="ti ti-list-check"></i>
+          <FluentIcon name="checklist" :size="18" />
           <div>
             <span>待跟进</span>
             <strong>{{ activeCount }}</strong>
           </div>
         </div>
         <div class="summary-item summary-overdue">
-          <i class="ti ti-alert-triangle"></i>
+          <FluentIcon name="warning" :size="18" />
           <div>
             <span>已逾期</span>
             <strong>{{ overdueCount }}</strong>
           </div>
         </div>
         <div class="summary-item summary-done">
-          <i class="ti ti-circle-check"></i>
+          <FluentIcon name="checkmark-circle" :size="18" />
           <div>
             <span>已完成</span>
             <strong>{{ doneCount }}</strong>
@@ -303,7 +303,10 @@ onMounted(() => {
         </div>
       </section>
 
-      <Button icon="ti ti-plus" label="新增任务" class="todo-create-btn" @click="openCreate()" />
+      <Button class="todo-create-btn" @click="openCreate()">
+        <FluentIcon name="add" :size="14" />
+        <span>新增任务</span>
+      </Button>
     </header>
 
     <section class="todo-toolbar" aria-label="任务筛选">
@@ -324,7 +327,7 @@ onMounted(() => {
           <h2>任务看板</h2>
           <p>按状态安排工作，直接拖拽任务即可更新进度</p>
         </div>
-        <span><i class="ti ti-arrows-move"></i> 支持跨列拖拽</span>
+        <span><FluentIcon name="arrow-swap" :size="14" /> 支持跨列拖拽</span>
       </div>
 
       <section class="todo-board" :class="{ 'is-loading': loading }">
@@ -337,7 +340,7 @@ onMounted(() => {
         >
           <header class="column-header" :id="`col-head-${column.status}`">
             <div>
-              <i :class="column.icon"></i>
+              <FluentIcon :name="column.icon" :size="16" />
               <span>{{ column.title }}</span>
               <b>{{ boardState[column.status].length }}</b>
             </div>
@@ -348,7 +351,7 @@ onMounted(() => {
               :aria-label="`在「${column.title}」添加任务`"
               @click="openCreate(column.status)"
             >
-              <i class="ti ti-plus"></i>
+              <FluentIcon name="add" :size="14" />
             </button>
           </header>
 
@@ -381,14 +384,14 @@ onMounted(() => {
                     :aria-label="`编辑任务 ${task.title}`"
                     @click="openEdit(task)"
                   >
-                    <i class="ti ti-edit"></i>
+                    <FluentIcon name="edit" :size="14" />
                   </button>
                 </div>
                 <h3>{{ task.title }}</h3>
                 <p v-if="task.description">{{ task.description }}</p>
                 <div class="task-meta">
-                  <span :class="{ danger: isOverdue(task) }"><i class="ti ti-calendar"></i>{{ dueLabel(task) }}</span>
-                  <span><i class="ti ti-user"></i>{{ task.assignee || '未分配' }}</span>
+                  <span :class="{ danger: isOverdue(task) }"><FluentIcon name="calendar" :size="12" />{{ dueLabel(task) }}</span>
+                  <span><FluentIcon name="person" :size="12" />{{ task.assignee || '未分配' }}</span>
                 </div>
               </div>
             </template>
@@ -400,7 +403,7 @@ onMounted(() => {
                 :aria-label="`在「${column.title}」添加任务`"
                 @click="openCreate(column.status)"
               >
-                <i class="ti ti-plus"></i>
+                <FluentIcon name="add" :size="14" />
                 添加任务
               </button>
             </template>
@@ -425,7 +428,7 @@ onMounted(() => {
       <template #header>
         <div class="todo-dialog-header">
           <div class="todo-dialog-icon" :class="editingTask ? 'edit' : 'create'">
-            <i :class="editingTask ? 'ti ti-edit' : 'ti ti-plus'"></i>
+            <FluentIcon :name="editingTask ? 'edit' : 'add'" :size="18" />
           </div>
           <div class="todo-dialog-title-group">
             <h2>{{ editingTask ? '编辑任务' : '新增任务' }}</h2>
@@ -474,11 +477,23 @@ onMounted(() => {
       </div>
       <template #footer>
         <div class="todo-dialog-footer-inner">
-          <Button v-if="editingTask" label="删除任务" icon="ti ti-trash" severity="danger" outlined class="task-delete-btn" @click="removeTask(editingTask); dialogVisible = false" />
-          <span v-else class="task-footer-hint"><i class="ti ti-info-circle"></i>保存后将同步至看板</span>
+          <Button
+            v-if="editingTask"
+            severity="danger"
+            outlined
+            class="task-delete-btn"
+            @click="removeTask(editingTask); dialogVisible = false"
+          >
+            <FluentIcon name="delete" :size="14" />
+            <span>删除任务</span>
+          </Button>
+          <span v-else class="task-footer-hint"><FluentIcon name="info" :size="14" />保存后将同步至看板</span>
           <div class="task-footer-actions">
             <Button label="取消" severity="secondary" outlined class="task-cancel-btn" @click="dialogVisible = false" />
-            <Button label="保存任务" icon="ti ti-device-floppy" :loading="saving" class="task-save-btn" @click="saveTask" />
+            <Button :loading="saving" class="task-save-btn" @click="saveTask">
+              <FluentIcon :name="saving ? 'sync' : 'save'" :size="14" :class="{ spin: saving }" />
+              <span>保存任务</span>
+            </Button>
           </div>
         </div>
       </template>
@@ -491,7 +506,7 @@ onMounted(() => {
    MICROSOFT FLUENT 2 DESIGN SYSTEM TOKENS
    Workspace: Todo Board (待办看板)
    ========================================================================== */
-:root {
+.todo-page {
   /* ── Fluent 2 Brand Tokens ── */
   --fui-brand: #0F6CBD;
   --fui-brand-hover: #115EA3;
@@ -508,8 +523,8 @@ onMounted(() => {
   --fui-neutral-bg-3: #F5F5F5;
   --fui-neutral-bg-4: #F0F0F0;
   --fui-neutral-bg-5: #EBEBEB;
-  --fui-neutral-hover: rgba(0, 0, 0, 0.04);
-  --fui-neutral-pressed: rgba(0, 0, 0, 0.07);
+  --fui-neutral-hover: rgba(0, 0, 0, 0.035);
+  --fui-neutral-pressed: rgba(0, 0, 0, 0.06);
   --fui-neutral-selected: #EBF3FC;
 
   /* ── Fluent 2 Neutral Text ── */
@@ -520,7 +535,7 @@ onMounted(() => {
 
   /* ── Fluent 2 Neutral Strokes ── */
   --fui-stroke-1: #D1D1D1;
-  --fui-stroke-2: #E0E0E0;
+  --fui-stroke-2: #E5E5E5;
   --fui-stroke-subtle: #F0F0F0;
   --fui-stroke-focus-1: #000000;
   --fui-stroke-focus-2: #FFFFFF;
@@ -542,10 +557,11 @@ onMounted(() => {
   --fui-status-info-fg: #0F6CBD;
   --fui-status-info-stroke: #B8D9F8;
 
-  /* ── Fluent 2 Elevation & Shadows ── */
-  --fui-shadow-card: 0 0 2px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.14);
-  --fui-shadow-flyout: 0 0 2px rgba(0,0,0,0.12), 0 4px 8px rgba(0,0,0,0.14);
-  --fui-shadow-dialog: 0 0 8px rgba(0,0,0,0.12), 0 16px 32px rgba(0,0,0,0.16);
+  /* ── Fluent 2 Elevation & Shadows (参照 LogView.vue) ── */
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08);
 
   /* ── Fluent 2 Radii Ramp ── */
   --fui-radius-none: 0;
@@ -558,12 +574,22 @@ onMounted(() => {
   /* ── Font Stacks ── */
   --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
   --fui-font-number: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
+
+  height: 100%;
+  overflow: auto;
+  padding: 16px 20px 24px;
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-base);
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
 }
 
-:global(.dark), :global([data-theme="dark"]) {
-  --fui-brand: #115EA3;
-  --fui-brand-hover: #0F6CBD;
-  --fui-brand-pressed: #0C3B5E;
+:global(.dark) .todo-page,
+:global([data-theme="dark"]) .todo-page {
+  --fui-brand: #479EF5;
+  --fui-brand-hover: #62ABF5;
+  --fui-brand-pressed: #2886DE;
   --fui-brand-subtle: #0E2942;
   --fui-brand-subtle-hover: #12385C;
   --fui-brand-border: #1E4976;
@@ -575,8 +601,8 @@ onMounted(() => {
   --fui-neutral-bg-3: #141414;
   --fui-neutral-bg-4: #0C0C0C;
   --fui-neutral-bg-5: #2E2E2E;
-  --fui-neutral-hover: rgba(255, 255, 255, 0.06);
-  --fui-neutral-pressed: rgba(255, 255, 255, 0.09);
+  --fui-neutral-hover: rgba(255, 255, 255, 0.05);
+  --fui-neutral-pressed: rgba(255, 255, 255, 0.08);
   --fui-neutral-selected: #0E2942;
 
   --fui-text-1: #FFFFFF;
@@ -585,7 +611,7 @@ onMounted(() => {
   --fui-text-disabled: #5C5C5C;
 
   --fui-stroke-1: #525252;
-  --fui-stroke-2: #3D3D3D;
+  --fui-stroke-2: #383838;
   --fui-stroke-subtle: #292929;
   --fui-stroke-focus-1: #FFFFFF;
   --fui-stroke-focus-2: #000000;
@@ -606,19 +632,10 @@ onMounted(() => {
   --fui-status-info-fg: #6EB3F7;
   --fui-status-info-stroke: #164877;
 
-  --fui-shadow-card: 0 0 2px rgba(0,0,0,0.28), 0 1px 2px rgba(0,0,0,0.32);
-  --fui-shadow-flyout: 0 0 2px rgba(0,0,0,0.28), 0 4px 8px rgba(0,0,0,0.32);
-  --fui-shadow-dialog: 0 0 8px rgba(0,0,0,0.28), 0 16px 32px rgba(0,0,0,0.36);
-}
-
-.todo-page {
-  height: 100%;
-  overflow: auto;
-  padding: 16px 20px 24px;
-  background: var(--fui-neutral-bg-3);
-  color: var(--fui-text-1);
-  font-family: var(--fui-font-base);
-  box-sizing: border-box;
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.36), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.28), 0 16px 32px rgba(0, 0, 0, 0.36);
 }
 
 /* ── Workspace Header ── */
@@ -1506,7 +1523,7 @@ onMounted(() => {
   background: var(--fui-brand-hover) !important;
 }
 
-:global(.full) {
+:global(.todo-task-dialog .full) {
   width: 100%;
 }
 

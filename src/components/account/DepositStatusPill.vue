@@ -21,7 +21,7 @@ const style = computed(() => depositStatusPillStyle(props.status))
     :class="{ 'payment-method-pill-option': props.option }"
     :style="style"
   >
-    <i :class="icon"></i>
+    <FluentIcon :name="icon" :size="12" />
     <span>{{ text }}</span>
   </span>
 </template>

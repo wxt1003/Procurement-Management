@@ -51,13 +51,11 @@ const lockReason = computed(() => {
 
 function getPayMethodIcon(methodName?: string | null) {
   const name = String(methodName ?? '').toLowerCase()
-  if (name.includes('微信')) return 'ti ti-brand-wechat'
-  if (name.includes('支付宝')) return 'ti ti-brand-alipay'
-  if (name.includes('现金') || name.includes('备用金')) return 'ti ti-cash'
-  if (name.includes('银行') || name.includes('转账') || name.includes('对公') || name.includes('公户')) return 'ti ti-building-bank'
-  if (name.includes('挂账') || name.includes('赊账') || name.includes('未付')) return 'ti ti-receipt-tax'
-  if (name.includes('卡') || name.includes('刷卡')) return 'ti ti-credit-card'
-  return 'ti ti-wallet'
+  if (name.includes('现金') || name.includes('备用金')) return 'cash'
+  if (name.includes('银行') || name.includes('转账') || name.includes('对公') || name.includes('公户')) return 'building'
+  if (name.includes('挂账') || name.includes('赊账') || name.includes('未付')) return 'receipt'
+  if (name.includes('卡') || name.includes('刷卡')) return 'credit-card'
+  return 'payment'
 }
 
 function close() {
@@ -182,7 +180,7 @@ onBeforeUnmount(() => {
         <header class="fui-drawer-header">
           <div class="fui-drawer-header-left">
             <div class="fui-header-badge-icon" :class="{ 'is-return': isReturn }">
-              <i :class="isReturn ? 'ti ti-receipt-refund' : 'ti ti-package'" aria-hidden="true"></i>
+              <FluentIcon :name="isReturn ? 'arrow-undo' : 'box'" :size="20" aria-hidden="true" />
             </div>
             <div class="fui-drawer-header-title-block">
               <div class="fui-drawer-header-title-row">
@@ -191,12 +189,12 @@ onBeforeUnmount(() => {
               </div>
               <div v-if="record" class="fui-drawer-meta-row">
                 <span class="fui-meta-item">
-                  <i class="ti ti-calendar" aria-hidden="true"></i>
+                  <FluentIcon name="calendar" :size="14" aria-hidden="true" />
                   {{ record.date || '未记录日期' }}
                 </span>
                 <span class="fui-meta-divider">/</span>
                 <span class="fui-meta-item tnum">
-                  <i class="ti ti-barcode" aria-hidden="true"></i>
+                  <FluentIcon name="barcode" :size="14" aria-hidden="true" />
                   {{ record.code }}
                 </span>
               </div>
@@ -211,7 +209,7 @@ onBeforeUnmount(() => {
               aria-label="关闭详情抽屉"
               @click="close"
             >
-              <i class="ti ti-x" aria-hidden="true"></i>
+              <FluentIcon name="dismiss" :size="16" aria-hidden="true" />
             </button>
           </div>
         </header>
@@ -227,7 +225,7 @@ onBeforeUnmount(() => {
                 class="fui-status-pill"
                 :class="isReturn ? 'fui-status-pill--danger' : 'fui-status-pill--brand'"
               >
-                <i :class="isReturn ? 'ti ti-arrow-back-up' : 'ti ti-arrow-down-left'" aria-hidden="true"></i>
+                <FluentIcon :name="isReturn ? 'arrow-undo' : 'chevron-down'" :size="14" aria-hidden="true" />
                 {{ isReturn ? '退货出库单' : '进货入库单' }}
               </span>
 
@@ -240,14 +238,11 @@ onBeforeUnmount(() => {
                   'fui-status-pill--info': record.stockStatus === 2,
                 }"
               >
-                <i
-                  :class="{
-                    'ti ti-circle-check': record.stockStatus === 1,
-                    'ti ti-clock-hour-4': record.stockStatus === 0,
-                    'ti ti-file-invoice': record.stockStatus === 2,
-                  }"
+                <FluentIcon
+                  :name="record.stockStatus === 1 ? 'circle-check' : (record.stockStatus === 0 ? 'clock' : 'document-text')"
+                  :size="14"
                   aria-hidden="true"
-                ></i>
+                />
                 {{ formatPurchaseStockStatus(record.stockStatus, record.qty) }}
               </span>
 
@@ -259,10 +254,11 @@ onBeforeUnmount(() => {
                   'fui-status-pill--warning': record.payStatus === 0,
                 }"
               >
-                <i
-                  :class="record.payStatus === 1 ? 'ti ti-credit-card-check' : 'ti ti-wallet'"
+                <FluentIcon
+                  :name="record.payStatus === 1 ? 'credit-card-check' : 'wallet'"
+                  :size="14"
                   aria-hidden="true"
-                ></i>
+                />
                 {{ formatPurchasePayStatus(record.payStatus, record.qty) }}
               </span>
             </div>
@@ -307,7 +303,7 @@ onBeforeUnmount(() => {
           <section class="fui-card" aria-labelledby="fui-card-goods-title">
             <div class="fui-card-header">
               <div class="fui-card-title-group">
-                <i class="ti ti-box fui-card-icon" aria-hidden="true"></i>
+                <FluentIcon name="box" :size="16" class="fui-card-icon" aria-hidden="true" />
                 <h4 id="fui-card-goods-title" class="fui-card-title">商品与规格属性</h4>
               </div>
               <button
@@ -317,7 +313,7 @@ onBeforeUnmount(() => {
                 title="复制商品编号"
                 @click="copyCode"
               >
-                <i :class="copiedCodeToast ? 'ti ti-check' : 'ti ti-copy'" aria-hidden="true"></i>
+                <FluentIcon :name="copiedCodeToast ? 'check' : 'copy'" :size="14" aria-hidden="true" />
                 {{ copiedCodeToast ? '已复制编号' : '复制编号' }}
               </button>
             </div>
@@ -355,7 +351,7 @@ onBeforeUnmount(() => {
               <div class="fui-field-item fui-field-item--full">
                 <span class="fui-field-label">送货 / 仓储地址</span>
                 <span class="fui-field-value fui-address-text">
-                  <i class="ti ti-map-pin fui-inline-icon" aria-hidden="true"></i>
+                  <FluentIcon name="location" :size="14" class="fui-inline-icon" aria-hidden="true" />
                   {{ record.address || '— (未记录地址)' }}
                 </span>
               </div>
@@ -366,7 +362,7 @@ onBeforeUnmount(() => {
           <section class="fui-card" aria-labelledby="fui-card-pay-title">
             <div class="fui-card-header">
               <div class="fui-card-title-group">
-                <i class="ti ti-credit-card fui-card-icon" aria-hidden="true"></i>
+                <FluentIcon name="credit-card" :size="16" class="fui-card-icon" aria-hidden="true" />
                 <h4 id="fui-card-pay-title" class="fui-card-title">资金结算与收付款记录</h4>
               </div>
               <button
@@ -375,7 +371,7 @@ onBeforeUnmount(() => {
                 title="切换或登记付款"
                 @click="emit('cyclePay', record)"
               >
-                <i class="ti ti-exchange" aria-hidden="true"></i>
+                <FluentIcon name="sync" :size="14" aria-hidden="true" />
                 {{ record.payStatus === 1 ? '变更结算' : '立即登记结算' }}
               </button>
             </div>
@@ -402,7 +398,7 @@ onBeforeUnmount(() => {
               <div class="fui-field-item">
                 <span class="fui-field-label">{{ isReturn ? '退款方式' : '结算方式' }}</span>
                 <span class="fui-field-value fui-method-badge">
-                  <i :class="getPayMethodIcon(record.payMethod)" aria-hidden="true"></i>
+                  <FluentIcon :name="getPayMethodIcon(record.payMethod)" :size="14" aria-hidden="true" />
                   {{ record.payMethod || '—' }}
                 </span>
               </div>
@@ -415,7 +411,7 @@ onBeforeUnmount(() => {
 
             <!-- 未付款快捷引导栏 -->
             <div v-if="record.payStatus === 0" class="fui-callout fui-callout--warning">
-              <i class="ti ti-alert-circle fui-callout-icon" aria-hidden="true"></i>
+              <FluentIcon name="warning" :size="16" class="fui-callout-icon" aria-hidden="true" />
               <div class="fui-callout-content">
                 <span class="fui-callout-text">该单据当前为待结算状态，可点击右上角按钮直接进行出入账登记。</span>
               </div>
@@ -426,7 +422,7 @@ onBeforeUnmount(() => {
           <section class="fui-card" aria-labelledby="fui-card-remark-title">
             <div class="fui-card-header">
               <div class="fui-card-title-group">
-                <i class="ti ti-notes fui-card-icon" aria-hidden="true"></i>
+                <FluentIcon name="note" :size="16" class="fui-card-icon" aria-hidden="true" />
                 <h4 id="fui-card-remark-title" class="fui-card-title">单据备注说明</h4>
               </div>
             </div>
@@ -440,7 +436,7 @@ onBeforeUnmount(() => {
           <section class="fui-card fui-card--subtle" aria-labelledby="fui-card-system-title">
             <div class="fui-card-header">
               <div class="fui-card-title-group">
-                <i class="ti ti-info-circle fui-card-icon" aria-hidden="true"></i>
+                <FluentIcon name="info" :size="16" class="fui-card-icon" aria-hidden="true" />
                 <h4 id="fui-card-system-title" class="fui-card-title">系统状态与锁定信息</h4>
               </div>
             </div>
@@ -451,7 +447,7 @@ onBeforeUnmount(() => {
                   class="fui-sys-val"
                   :class="isEditable ? 'fui-sys-val--green' : 'fui-sys-val--muted'"
                 >
-                  <i :class="isEditable ? 'ti ti-edit' : 'ti ti-lock'" aria-hidden="true"></i>
+                  <FluentIcon :name="isEditable ? 'edit' : 'lock'" :size="14" aria-hidden="true" />
                   {{ isEditable ? '支持直接编辑' : `单据已锁定 (${lockReason})` }}
                 </span>
               </div>
@@ -462,7 +458,7 @@ onBeforeUnmount(() => {
                   class="fui-btn-link fui-btn-link--secondary"
                   @click="emit('cycleStock', record)"
                 >
-                  <i class="ti ti-arrows-shuffle" aria-hidden="true"></i>
+                  <FluentIcon name="sync" :size="14" aria-hidden="true" />
                   切换入库状态 ({{ formatPurchaseStockStatus(record.stockStatus, record.qty) }})
                 </button>
               </div>
@@ -479,7 +475,7 @@ onBeforeUnmount(() => {
               :class="{ 'is-active': copiedAllToast }"
               @click="copyAllDetails"
             >
-              <i :class="copiedAllToast ? 'ti ti-check' : 'ti ti-copy'" aria-hidden="true"></i>
+              <FluentIcon :name="copiedAllToast ? 'check' : 'copy'" :size="14" aria-hidden="true" />
               {{ copiedAllToast ? '已复制明细' : '复制单据明细' }}
             </button>
           </div>
@@ -499,7 +495,7 @@ onBeforeUnmount(() => {
               class="fui-btn fui-btn-primary"
               @click="emit('edit', record); close()"
             >
-              <i class="ti ti-pencil" aria-hidden="true"></i>
+              <FluentIcon name="edit" :size="14" aria-hidden="true" />
               编辑记录
             </button>
             <button
@@ -509,7 +505,7 @@ onBeforeUnmount(() => {
               disabled
               :title="`单据处于${lockReason}状态，不可直接编辑`"
             >
-              <i class="ti ti-lock" aria-hidden="true"></i>
+              <FluentIcon name="lock" :size="14" aria-hidden="true" />
               已锁定不可编辑
             </button>
           </div>

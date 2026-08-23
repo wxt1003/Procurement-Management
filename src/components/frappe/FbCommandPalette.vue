@@ -30,19 +30,19 @@ export interface CommandItem {
 }
 
 const DEFAULT_COMMANDS: CommandItem[] = [
-  { id: 'nav-purchase', title: '跳转至：进货采购记录', category: 'Navigation', icon: 'ti ti-clipboard-list', badge: 'Nav', path: '/purchase' },
-  { id: 'nav-account', title: '跳转至：流水与定金对账', category: 'Navigation', icon: 'ti ti-table', badge: 'Nav', path: '/account' },
-  { id: 'nav-todo', title: '跳转至：待办事项 (To-Do)', category: 'Navigation', icon: 'ti ti-list-check', badge: 'Nav', path: '/todo' },
-  { id: 'nav-quote', title: '跳转至：报价管理系统', category: 'Navigation', icon: 'ti ti-file-invoice', badge: 'Nav', path: '/quote' },
-  { id: 'nav-debt', title: '跳转至：往来欠款账本', category: 'Navigation', icon: 'ti ti-book', badge: 'Nav', path: '/debt/ledger' },
-  { id: 'nav-customer', title: '跳转至：客户档案管理', category: 'Navigation', icon: 'ti ti-users', badge: 'Nav', path: '/debt/customer' },
-  { id: 'nav-supplier', title: '跳转至：供货商管理', category: 'Navigation', icon: 'ti ti-building-store', badge: 'Nav', path: '/supplier' },
-  { id: 'nav-goods', title: '跳转至：商品与物料管理', category: 'Navigation', icon: 'ti ti-box', badge: 'Nav', path: '/goods' },
+  { id: 'nav-purchase', title: '跳转至：进货采购记录', category: 'Navigation', icon: 'receipt', badge: 'Nav', path: '/purchase' },
+  { id: 'nav-account', title: '跳转至：流水与定金对账', category: 'Navigation', icon: 'wallet', badge: 'Nav', path: '/account' },
+  { id: 'nav-todo', title: '跳转至：待办事项 (To-Do)', category: 'Navigation', icon: 'checklist', badge: 'Nav', path: '/todo' },
+  { id: 'nav-quote', title: '跳转至：报价管理系统', category: 'Navigation', icon: 'pdf', badge: 'Nav', path: '/quote' },
+  { id: 'nav-debt', title: '跳转至：往来欠款账本', category: 'Navigation', icon: 'book', badge: 'Nav', path: '/debt/ledger' },
+  { id: 'nav-customer', title: '跳转至：客户档案管理', category: 'Navigation', icon: 'people', badge: 'Nav', path: '/debt/customer' },
+  { id: 'nav-supplier', title: '跳转至：供货商管理', category: 'Navigation', icon: 'building-store', badge: 'Nav', path: '/supplier' },
+  { id: 'nav-goods', title: '跳转至：商品与物料管理', category: 'Navigation', icon: 'package', badge: 'Nav', path: '/goods' },
   { 
     id: 'theme-toggle', 
     title: '切换深色 / 浅色界面外观', 
     category: 'Theme', 
-    icon: 'ti ti-sun-moon', 
+    icon: 'dark-theme', 
     badge: 'Theme',
     action: () => {
       document.documentElement.classList.toggle('dark')
@@ -125,7 +125,7 @@ onBeforeUnmount(() => {
         @click.stop
       >
         <div class="fb-palette-input-box">
-          <i class="ti ti-search fb-palette-search-icon"></i>
+          <FluentIcon name="search" :size="16" class="fb-palette-search-icon" />
           <input 
             ref="searchInput"
             v-model="query"
@@ -147,7 +147,7 @@ onBeforeUnmount(() => {
             @mouseenter="selectedIndex = idx"
           >
             <div class="fb-palette-item-left">
-              <i :class="item.icon" :style="{ color: item.iconColor }"></i>
+              <FluentIcon :name="item.icon" :size="16" :style="{ color: item.iconColor }" />
               <span>{{ item.title }}</span>
             </div>
             <span v-if="item.badge" class="fb-palette-badge">{{ item.badge }}</span>

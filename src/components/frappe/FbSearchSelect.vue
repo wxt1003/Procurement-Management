@@ -194,9 +194,9 @@ onBeforeUnmount(() => {
           aria-label="清空供货商筛选"
           @click="clearValue"
         >
-          <i class="ti ti-x"></i>
+          <FluentIcon name="dismiss" :size="12" />
         </button>
-        <i class="ti ti-chevron-down fb-search-select-arrow" :class="{ 'is-reversed': isOpen }"></i>
+        <FluentIcon name="chevron-down" :size="12" class="fb-search-select-arrow" :class="{ 'is-reversed': isOpen }" />
       </div>
     </div>
 
@@ -204,7 +204,7 @@ onBeforeUnmount(() => {
     <div v-if="isOpen" class="fb-search-select-dropdown">
       <!-- Search Input Header -->
       <div class="fb-search-select-filter-wrap">
-        <i class="ti ti-search fb-search-select-filter-icon"></i>
+        <FluentIcon name="search" :size="12" class="fb-search-select-filter-icon" />
         <input
           ref="searchInputRef"
           v-model="searchQuery"
@@ -221,7 +221,7 @@ onBeforeUnmount(() => {
           aria-label="清除搜索关键字"
           @click="searchQuery = ''"
         >
-          <i class="ti ti-x"></i>
+          <FluentIcon name="dismiss" :size="12" />
         </button>
       </div>
 
@@ -242,7 +242,7 @@ onBeforeUnmount(() => {
         >
           <span class="fb-search-select-opt-label">{{ opt.label }}</span>
           <span v-if="opt.subtext" class="fb-search-select-opt-sub">{{ opt.subtext }}</span>
-          <i v-if="opt.value === modelValue" class="ti ti-check fb-search-select-check"></i>
+          <FluentIcon v-if="opt.value === modelValue" name="checkmark" :size="12" class="fb-search-select-check" />
         </div>
 
         <div v-if="filteredOptions.length === 0" class="fb-search-select-empty">
@@ -251,7 +251,7 @@ onBeforeUnmount(() => {
             <strong class="fb-search-select-custom-val">{{ searchQuery.trim() }}</strong>
           </template>
           <template v-else>
-            <i class="ti ti-file-search"></i>
+            <FluentIcon name="search" :size="16" />
             <span>未找到匹配的选项</span>
           </template>
         </div>

@@ -51,10 +51,10 @@ const sections = computed<NavSection[]>(() => {
     {
       sectionTitle: '核心业务',
       items: [
-        { kind: 'leaf', item: { path: '/purchase', label: '进货记录', icon: 'ti-clipboard-list' } },
-        { kind: 'leaf', item: { path: '/account', label: '每日流水', icon: 'ti-table' } },
-        { kind: 'leaf', item: { path: '/todo', label: '待办事项', icon: 'ti-list-check' } },
-        { kind: 'leaf', item: { path: '/quote', label: '客户报价', icon: 'ti-file-invoice' } },
+        { kind: 'leaf', item: { path: '/purchase', label: '进货记录', icon: 'receipt' } },
+        { kind: 'leaf', item: { path: '/account', label: '每日流水', icon: 'table' } },
+        { kind: 'leaf', item: { path: '/todo', label: '待办事项', icon: 'checklist' } },
+        { kind: 'leaf', item: { path: '/quote', label: '客户报价', icon: 'pdf' } },
       ],
     },
     {
@@ -64,10 +64,10 @@ const sections = computed<NavSection[]>(() => {
           kind: 'group',
           group: {
             label: '欠款管理',
-            icon: 'ti-book-2',
+            icon: 'book',
             children: [
-              { path: '/debt/ledger', label: '地址账本', icon: 'ti-book' },
-              { path: '/debt/customer', label: '客户档案', icon: 'ti-users' },
+              { path: '/debt/ledger', label: '地址账本', icon: 'book' },
+              { path: '/debt/customer', label: '客户档案', icon: 'people' },
             ],
           },
         },
@@ -80,11 +80,11 @@ const sections = computed<NavSection[]>(() => {
           kind: 'group',
           group: {
             label: '主数据管理',
-            icon: 'ti-database',
+            icon: 'database',
             children: [
-              { path: '/supplier', label: '供货商档案', icon: 'ti-building-store' },
-              { path: '/goods', label: '商品资料库', icon: 'ti-box' },
-              { path: '/attendance', label: '考勤管理', icon: 'ti-calendar-check' },
+              { path: '/supplier', label: '供货商档案', icon: 'building-store' },
+              { path: '/goods', label: '商品资料库', icon: 'package' },
+              { path: '/attendance', label: '考勤管理', icon: 'calendar-check' },
             ],
           },
         },
@@ -93,7 +93,7 @@ const sections = computed<NavSection[]>(() => {
     {
       sectionTitle: '系统监控',
       items: [
-        { kind: 'leaf', item: { path: '/log', label: '操作日志', icon: 'ti-file-description' } },
+        { kind: 'leaf', item: { path: '/log', label: '操作日志', icon: 'document-text' } },
       ],
     },
   ]
@@ -103,7 +103,7 @@ const sections = computed<NavSection[]>(() => {
     if (sysSection) {
       sysSection.items.push({
         kind: 'leaf',
-        item: { path: '/users', label: '用户权限管理', icon: 'ti-user-cog' },
+        item: { path: '/users', label: '用户权限管理', icon: 'person-settings' },
       })
     }
   }
@@ -214,7 +214,7 @@ onBeforeUnmount(() => {
     <!-- Seamless Integrated Brand Header (No divider line, unified with menu) -->
     <div class="fb-sidebar-brand" @click="router.push('/purchase')">
       <div class="fb-brand-badge">
-        <i class="ti ti-layers-intersect"></i>
+        <FluentIcon name="layers-intersect" :size="18" :filled="true" />
       </div>
       <div class="fb-brand-info">
         <div class="fb-brand-title-row">
@@ -243,7 +243,7 @@ onBeforeUnmount(() => {
               @click="router.push(entry.item.path)"
             >
               <span class="fb-icon-box">
-                <i :class="['ti', entry.item.icon]"></i>
+                <FluentIcon :name="entry.item.icon" :filled="matches(entry.item.path)" :size="18" />
               </span>
               <span class="fb-nav-label">{{ entry.item.label }}</span>
             </button>
@@ -260,13 +260,15 @@ onBeforeUnmount(() => {
                 @click="toggleGroup(entry.group.label)"
               >
                 <span class="fb-icon-box">
-                  <i :class="['ti', entry.group.icon]"></i>
+                  <FluentIcon :name="entry.group.icon" :filled="isGroupActive(entry.group)" :size="18" />
                 </span>
                 <span class="fb-nav-label">{{ entry.group.label }}</span>
-                <i
-                  class="ti ti-chevron-down fb-group-caret"
+                <FluentIcon
+                  name="chevron-down"
+                  :size="14"
+                  class="fb-group-caret"
                   :class="{ 'is-open': isOpen(entry.group) }"
-                ></i>
+                />
               </button>
 
               <div
@@ -283,7 +285,7 @@ onBeforeUnmount(() => {
                     @click="router.push(child.path)"
                   >
                     <span class="fb-icon-box sm">
-                      <i :class="['ti', child.icon]"></i>
+                      <FluentIcon :name="child.icon" :filled="matches(child.path)" :size="16" />
                     </span>
                     <span class="fb-nav-label">{{ child.label }}</span>
                   </button>
@@ -305,7 +307,7 @@ onBeforeUnmount(() => {
         @click="router.push('/settings')"
       >
         <span class="fb-icon-box">
-          <i class="ti ti-settings"></i>
+          <FluentIcon name="settings" :filled="route.path === '/settings'" :size="18" />
         </span>
         <span class="fb-nav-label">系统全局设置</span>
       </button>
@@ -316,7 +318,7 @@ onBeforeUnmount(() => {
       <div v-if="currentUser" class="fb-user-card" @click.stop>
         <div class="fb-user-avatar">
           <img v-if="currentUser?.avatar" :src="currentUser.avatar" class="avatar-img" alt="头像" />
-          <i v-else class="ti ti-user"></i>
+          <FluentIcon v-else name="person" :size="16" />
         </div>
 
         <div class="fb-user-info">
@@ -332,19 +334,19 @@ onBeforeUnmount(() => {
           title="账户设置与操作"
           @click.stop="showUserMenu = !showUserMenu"
         >
-          <i class="ti ti-dots-vertical"></i>
+          <FluentIcon name="more-vertical" :size="16" />
         </button>
 
         <!-- User Popover -->
         <transition name="fb-fade">
           <div v-if="showUserMenu" class="fb-user-popover">
             <button type="button" class="fb-popover-item" @click="handleLockScreen">
-              <i class="ti ti-lock"></i>
+              <FluentIcon name="lock" :size="16" />
               <span>锁定屏幕</span>
             </button>
             <div class="fb-popover-divider"></div>
             <button type="button" class="fb-popover-item is-danger" @click="handleLogout">
-              <i class="ti ti-logout"></i>
+              <FluentIcon name="logout" :size="16" />
               <span>退出登录</span>
             </button>
           </div>

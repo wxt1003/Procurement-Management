@@ -94,7 +94,7 @@ function submit() {
     <template #header>
       <div class="fui-dialog-header">
         <div class="fui-header-icon">
-          <i class="ti ti-bolt" aria-hidden="true"></i>
+          <FluentIcon name="flash" :size="18" aria-hidden="true" />
         </div>
         <div class="fui-header-text">
           <div class="fui-header-title-row">
@@ -110,7 +110,7 @@ function submit() {
       <!-- 档案实时预览卡 -->
       <div class="fui-preview-card" aria-label="档案预览">
         <div class="fui-preview-avatar type-retail">
-          <i class="ti ti-shopping-bag" aria-hidden="true"></i>
+          <FluentIcon name="bag" :size="20" aria-hidden="true" />
         </div>
         <div class="fui-preview-meta">
           <div class="fui-preview-name" :class="{ placeholder: !form.name.trim() }">
@@ -118,19 +118,19 @@ function submit() {
           </div>
           <div class="fui-preview-sub">
             <span class="fui-status-pill fui-pill--warning">
-              <i class="ti ti-shopping-bag" aria-hidden="true"></i>
+              <FluentIcon name="bag" :size="12" aria-hidden="true" />
               零售客户
             </span>
             <span class="fui-preview-phone tnum" :class="{ muted: !form.phone.trim() }">
-              <i class="ti ti-phone" aria-hidden="true"></i>
+              <FluentIcon name="phone" :size="12" aria-hidden="true" />
               {{ previewPhone }}
             </span>
           </div>
         </div>
         <div class="fui-preview-result">
-          <span><i class="ti ti-user-check" aria-hidden="true"></i>客户档案</span>
-          <i class="ti ti-plus fui-result-plus" aria-hidden="true"></i>
-          <span><i class="ti ti-book-2" aria-hidden="true"></i>送货账本</span>
+          <span><FluentIcon name="user-check" :size="12" aria-hidden="true" />客户档案</span>
+          <FluentIcon name="add" :size="10" class="fui-result-plus" aria-hidden="true" />
+          <span><FluentIcon name="book-2" :size="12" aria-hidden="true" />送货账本</span>
         </div>
       </div>
 
@@ -141,7 +141,7 @@ function submit() {
             <span>客户姓名 <span class="req">*</span></span>
           </label>
           <div class="fui-input-box">
-            <i class="ti ti-user fui-input-icon" aria-hidden="true"></i>
+            <FluentIcon name="person" :size="14" class="fui-input-icon" aria-hidden="true" />
             <InputText
               id="quick-ledger-name"
               ref="quickNameInput"
@@ -159,7 +159,7 @@ function submit() {
             <span>联系电话 <span class="req">*</span></span>
           </label>
           <div class="fui-input-box" :class="{ 'is-invalid': phoneDupCustomers.length }">
-            <i class="ti ti-phone fui-input-icon" aria-hidden="true"></i>
+            <FluentIcon name="phone" :size="14" class="fui-input-icon" aria-hidden="true" />
             <InputText
               id="quick-ledger-phone"
               ref="quickPhoneInput"
@@ -174,7 +174,7 @@ function submit() {
 
       <!-- 电话重复警告 -->
       <div v-if="phoneDupCustomers.length" class="fui-phone-warn-banner" :title="phoneDupMessage">
-        <i class="ti ti-alert-triangle" aria-hidden="true"></i>
+        <FluentIcon name="warning" :size="14" aria-hidden="true" />
         <span>{{ phoneDupMessage }}</span>
       </div>
 
@@ -184,7 +184,7 @@ function submit() {
           <span>项目 / 送货地址 <span class="req">*</span></span>
         </label>
         <div class="fui-input-box">
-          <i class="ti ti-map-pin fui-input-icon" aria-hidden="true"></i>
+          <FluentIcon name="location" :size="14" class="fui-input-icon" aria-hidden="true" />
           <InputText
             id="quick-ledger-address"
             ref="quickAddressInput"
@@ -203,7 +203,7 @@ function submit() {
           <small class="fui-optional-tag">选填</small>
         </label>
         <div class="fui-input-box fui-textarea-box">
-          <i class="ti ti-notes fui-input-icon" aria-hidden="true"></i>
+          <FluentIcon name="note" :size="14" class="fui-input-icon" aria-hidden="true" />
           <Textarea
             id="quick-ledger-remark"
             ref="quickRemarkInput"
@@ -222,7 +222,7 @@ function submit() {
     <template #footer>
       <div class="fui-dialog-footer">
         <div class="fui-footer-tip">
-          <i class="ti ti-info-circle" aria-hidden="true"></i>
+          <FluentIcon name="info" :size="14" aria-hidden="true" />
           <span>创建完成后将自动定位至该账本流水</span>
         </div>
         <div class="fui-footer-actions">
@@ -234,11 +234,13 @@ function submit() {
           />
           <Button
             label="创建零售账本"
-            icon="ti ti-device-floppy"
             :disabled="!canSave"
             class="fui-btn-primary"
             @click="submit"
-          />
+          >
+            <FluentIcon name="save" :size="14" />
+            <span>创建零售账本</span>
+          </Button>
         </div>
       </div>
     </template>

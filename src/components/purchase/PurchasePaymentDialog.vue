@@ -37,13 +37,11 @@ function formatCurrency(value: number) {
 
 function getMethodIcon(methodName: string) {
   const name = methodName.toLowerCase()
-  if (name.includes('微信')) return 'ti-brand-wechat'
-  if (name.includes('支付宝')) return 'ti-brand-alipay'
-  if (name.includes('现金') || name.includes('备用金')) return 'ti-cash'
-  if (name.includes('银行') || name.includes('转账') || name.includes('对公') || name.includes('公户')) return 'ti-building-bank'
-  if (name.includes('挂账') || name.includes('赊账') || name.includes('未付')) return 'ti-receipt-tax'
-  if (name.includes('卡') || name.includes('刷卡')) return 'ti-credit-card'
-  return 'ti-wallet'
+  if (name.includes('现金') || name.includes('备用金')) return 'cash'
+  if (name.includes('银行') || name.includes('转账') || name.includes('对公') || name.includes('公户')) return 'building'
+  if (name.includes('挂账') || name.includes('赊账') || name.includes('未付')) return 'receipt'
+  if (name.includes('卡') || name.includes('刷卡')) return 'credit-card'
+  return 'payment'
 }
 
 // 智能抹零金额推算（舍去角分，若整百数抹去个位数）
@@ -87,7 +85,7 @@ function getTodayString() {
     <template #header>
       <div class="fui-dialog-header">
         <div class="fui-header-icon" :class="{ 'is-return': props.isReturn }">
-          <i class="ti" :class="props.isReturn ? 'ti-receipt-refund' : 'ti-credit-card'"></i>
+          <FluentIcon :name="props.isReturn ? 'arrow-undo' : 'credit-card'" :size="18" />
         </div>
         <div class="fui-header-text">
           <div class="fui-title-row">
@@ -105,7 +103,7 @@ function getTodayString() {
       <section class="fui-card fui-receipt-card">
         <div class="fui-receipt-top">
           <div class="fui-receipt-code-box" :title="props.target.code">
-            <i class="ti ti-barcode fui-receipt-icon"></i>
+            <FluentIcon name="barcode" :size="14" class="fui-receipt-icon" />
             <span class="code-label">型号:</span>
             <span class="code-val tnum">{{ props.target.code }}</span>
           </div>
@@ -119,15 +117,15 @@ function getTodayString() {
         <div class="fui-receipt-bottom">
           <div class="fui-receipt-meta">
             <span class="meta-item brand-item" :title="props.target.supplierName || '未指定供货商/品牌'">
-              <i class="ti ti-building-store"></i>
+              <FluentIcon name="building-store" :size="12" />
               <span>{{ props.target.supplierName || '通用' }}</span>
             </span>
             <span v-if="props.target.spec" class="meta-item spec-item" :title="props.target.spec">
-              <i class="ti ti-layers-subtract"></i>
+              <FluentIcon name="ruler" :size="12" />
               <span>{{ props.target.spec }}</span>
             </span>
             <span class="meta-item date-item">
-              <i class="ti ti-calendar"></i>
+              <FluentIcon name="calendar" :size="12" />
               <span class="tnum">{{ props.target.date }}</span>
             </span>
           </div>
@@ -165,7 +163,7 @@ function getTodayString() {
               title="快速抹零到整数"
               @click="applyRoundOff"
             >
-              <i class="ti ti-cut"></i>
+              <FluentIcon name="subtract" :size="11" />
               <span>抹零 ¥{{ roundedAmount }}</span>
             </button>
           </div>
@@ -194,15 +192,15 @@ function getTodayString() {
         <!-- 提示信息 -->
         <div class="fui-amount-hint">
           <span v-if="props.exceeds" class="hint-warn">
-            <i class="ti ti-alert-triangle"></i>
+            <FluentIcon name="warning" :size="13" />
             高于{{ props.isReturn ? '应退' : '应付' }} {{ formatCurrency(props.overage) }}
           </span>
           <span v-else-if="props.isReturn" class="hint-return">
-            <i class="ti ti-info-circle"></i>
+            <FluentIcon name="info" :size="13" />
             退货请输入 0 或负数 (如 -100) 表示实际退款
           </span>
           <span v-else class="hint-tip">
-            <i class="ti ti-keyboard"></i>
+            <FluentIcon name="keyboard" :size="13" />
             输入金额后可按 <kbd class="fui-kbd">Enter</kbd> 快速保存
           </span>
         </div>
@@ -233,21 +231,21 @@ function getTodayString() {
             @click="emit('selectMethod', item)"
             @keydown="emit('methodKeydown', $event, item)"
           >
-            <i class="ti fui-method-icon" :class="getMethodIcon(item)"></i>
+            <FluentIcon :name="getMethodIcon(item)" :size="14" class="fui-method-icon" />
             <span class="fui-method-name">{{ item }}</span>
-            <i v-if="props.method === item" class="ti ti-check fui-check-icon"></i>
+            <FluentIcon v-if="props.method === item" name="check" :size="12" class="fui-check-icon" />
           </button>
         </div>
 
         <div v-if="!props.methods.length" class="fui-methods-empty">
-          <i class="ti ti-alert-circle"></i>
+          <FluentIcon name="warning" :size="14" />
           <span>系统未配置付款方式，请前往「系统设置」添加</span>
         </div>
       </section>
 
       <!-- 错误提示 -->
       <div v-if="props.error" class="fui-error-banner" role="alert" aria-live="assertive">
-        <i class="ti ti-alert-circle"></i>
+        <FluentIcon name="warning" :size="14" />
         <span>{{ props.error }}</span>
       </div>
     </div>
@@ -256,7 +254,7 @@ function getTodayString() {
     <template #footer>
       <div class="fui-dialog-footer">
         <div class="fui-footer-date">
-          <i class="ti ti-calendar-time"></i>
+          <FluentIcon name="calendar" :size="14" />
           <span>付款日期： <strong>{{ getTodayString() }}</strong></span>
         </div>
         <div class="fui-footer-actions">
@@ -274,7 +272,7 @@ function getTodayString() {
             :disabled="props.saving || props.amount == null || !props.method"
             @click="emit('confirm')"
           >
-            <i class="ti" :class="props.saving ? 'ti-loader fui-spin' : 'ti-circle-check'"></i>
+            <FluentIcon :name="props.saving ? 'sync' : 'checkmark-circle'" :size="14" :class="{ 'fui-spin': props.saving }" />
             <span>{{ props.saving ? '保存中…' : (props.isReturn ? '确认退款' : '确认付款') }}</span>
           </button>
         </div>

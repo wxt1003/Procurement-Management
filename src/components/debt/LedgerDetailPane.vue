@@ -16,7 +16,7 @@ const { inlineLedger } = useLedgerWorkspace()
     </template>
 
     <div v-else class="inline-placeholder">
-      <i class="ti ti-book-2"></i>
+      <FluentIcon name="book-2" :size="36" />
       <span>选择左侧账本查看流水</span>
     </div>
   </aside>
@@ -34,13 +34,6 @@ const { inlineLedger } = useLedgerWorkspace()
   overflow: hidden;
   background: var(--fui-neutral-bg-1, #FFFFFF);
   box-shadow: var(--fui-shadow-card);
-}
-.inline-pane-container {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  align-items: stretch;
   overflow: hidden;
   background: var(--fui-neutral-bg-1, #FFFFFF);
 }

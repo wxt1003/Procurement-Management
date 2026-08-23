@@ -355,7 +355,7 @@ function onUpdateVisible(v: boolean) {
               >
                 <template #option="{ option }">
                   <div class="spec-option">
-                    <i class="ti ti-tag spec-option-icon"></i>
+                    <FluentIcon name="tag" :size="12" class="spec-option-icon" />
                     <span class="spec-option-name">{{ option }}</span>
                     <button
                       type="button"
@@ -363,7 +363,7 @@ function onUpdateVisible(v: boolean) {
                       title="删除此规格"
                       @click.stop="removeSpec(option)"
                     >
-                      <i class="ti ti-x"></i>
+                      <FluentIcon name="dismiss" :size="12" />
                     </button>
                   </div>
                 </template>
@@ -376,7 +376,7 @@ function onUpdateVisible(v: boolean) {
                       class="fb-btn sm"
                       @click="addSpecFromInput"
                     >
-                      <i class="ti ti-plus"></i>
+                      <FluentIcon name="add" :size="12" />
                       <span>新增 “{{ form.spec.trim() }}”</span>
                     </button>
                   </div>
@@ -407,7 +407,7 @@ function onUpdateVisible(v: boolean) {
         <header class="entity-section-hd">
           <span class="entity-section-title">单位与商务信息</span>
           <span v-if="form.unit" class="entity-section-aside" style="color: var(--fui-text-1, #242424)">
-            <i class="ti ti-check"></i> 已选单位 {{ form.unit }}
+            <FluentIcon name="checkmark" :size="14" /> 已选单位 {{ form.unit }}
           </span>
         </header>
         <div class="sf-grid">
@@ -423,14 +423,14 @@ function onUpdateVisible(v: boolean) {
                 :class="['unit-tag', { active: form.unit === unit }]"
                 @click="selectUnit(unit)"
               >
-                <i class="ti ti-check unit-check" aria-hidden="true"></i>
+                <FluentIcon name="checkmark" :size="12" class="unit-check" />
                 <span>{{ unit }}</span>
                 <span class="unit-remove" title="删除" @click.stop="removeUnit(unit)">
-                  <i class="ti ti-x"></i>
+                  <FluentIcon name="dismiss" :size="10" />
                 </span>
               </button>
               <button v-if="!addingUnit" type="button" class="unit-tag unit-add" @click="addingUnit = true">
-                <i class="ti ti-plus"></i>
+                <FluentIcon name="add" :size="12" />
                 <span>新增单位</span>
               </button>
             </div>
@@ -470,14 +470,14 @@ function onUpdateVisible(v: boolean) {
                     </span>
                   </div>
                   <div v-if="option.address || option.phone" class="supplier-option-meta">
-                    <span v-if="option.address"><i class="ti ti-map-pin"></i>{{ option.address }}</span>
-                    <span v-if="option.phone"><i class="ti ti-phone"></i>{{ option.phone }}</span>
+                    <span v-if="option.address"><FluentIcon name="location" :size="12" />{{ option.address }}</span>
+                    <span v-if="option.phone"><FluentIcon name="call" :size="12" />{{ option.phone }}</span>
                   </div>
                 </div>
               </template>
               <template #empty>
                 <div class="supplier-empty">
-                  <i class="ti ti-search-off"></i>
+                  <FluentIcon name="search" :size="20" />
                   <span>未找到匹配的供货商</span>
                   <small>请先到「供货商管理」添加</small>
                 </div>
@@ -535,7 +535,7 @@ function onUpdateVisible(v: boolean) {
           class="fb-btn primary"
           @click="doSave"
         >
-          <i class="ti ti-device-floppy"></i>
+          <FluentIcon name="save" :size="14" />
           <span>保存商品档案</span>
         </button>
       </div>

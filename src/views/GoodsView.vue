@@ -74,14 +74,14 @@ const specOptions = computed(() => [
 const actionItems = computed(() => [
   {
     label: '编辑商品',
-    icon: 'ti ti-pencil',
+    icon: 'edit',
     command: () => {
       if (actionGoods.value) openEdit(actionGoods.value)
     },
   },
   {
     label: '导出该商品',
-    icon: 'ti ti-file-export',
+    icon: 'arrow-upload',
     command: () => {
       if (!actionGoods.value) return
       downloadExcel([actionGoods.value])
@@ -91,12 +91,23 @@ const actionItems = computed(() => [
   { separator: true },
   {
     label: '删除商品',
-    icon: 'ti ti-trash',
+    icon: 'delete',
     command: () => {
       if (actionGoods.value) remove(actionGoods.value)
     },
   },
 ])
+
+function clearSelection() {
+  selected.value = []
+}
+
+function resetFilters() {
+  filters.value.supplierId = ''
+  filters.value.spec = ''
+  filters.value.code = ''
+  applyFilters()
+}
 
 async function load(silent = false) {
   await reloadGoods({ silent })
@@ -274,55 +285,145 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 </script>
 
 <template>
-  <main class="goods-workspace" aria-label="商品档案管理工作台">
-    <section class="goods-overview" aria-label="商品档案概览与快捷操作">
-      <div class="overview-grid">
-        <KpiCard title="商品总数" subtitle="(Total Goods)" :value="goodsStats.totalGoods.toLocaleString()" description="当前商品档案总量" icon="ti ti-package" tone="primary" />
-        <KpiCard title="目录总价值" subtitle="(Catalog Value)" :value="catalogValueText" description="按商品当前单价汇总" icon="ti ti-currency-yen" tone="success" />
-        <KpiCard title="关联供应商" subtitle="(Suppliers)" :value="goodsStats.linkedSupplierCount" description="已有商品关联的供应商" icon="ti ti-building-store" tone="info" />
-        <KpiCard title="规格与单位" subtitle="(Attributes)" :value="configuredAttributeCount" :description="`${goodsSpecs.length} 个规格，${goodsUnits.length} 个单位`" icon="ti ti-ruler-measure" tone="warning" />
-      </div>
+  <main class="fui-goods-workspace" aria-label="商品档案管理工作台">
+    <!-- ── 1. Top KPI Summary Grid ── -->
+    <section class="fui-goods-kpi-grid" aria-label="商品指标概览">
+      <KpiCard
+        title="商品总数"
+        subtitle="(Total Goods)"
+        :value="goodsStats.totalGoods.toLocaleString()"
+        description="当前商品档案总量"
+        icon="package"
+        tone="primary"
+      />
+      <KpiCard
+        title="目录总价值"
+        subtitle="(Catalog Value)"
+        :value="catalogValueText"
+        description="按商品当前单价汇总"
+        icon="currency-yen"
+        tone="success"
+      />
+      <KpiCard
+        title="关联供应商"
+        subtitle="(Suppliers)"
+        :value="goodsStats.linkedSupplierCount"
+        description="已有商品关联的供应商"
+        icon="building-store"
+        tone="info"
+      />
+      <KpiCard
+        title="规格与单位"
+        subtitle="(Attributes)"
+        :value="configuredAttributeCount"
+        :description="`${goodsSpecs.length} 个规格 · ${goodsUnits.length} 个单位`"
+        icon="ruler-measure"
+        tone="warning"
+      />
+    </section>
 
-      <aside class="quick-card">
-        <div>
-          <h2>商品档案管理</h2>
-          <p>新增商品档案，或批量导入与导出当前商品数据。</p>
+    <!-- ── 2. Unified Toolbar & Actions ── -->
+    <div class="fui-toolbar-row">
+      <section class="fui-filter-card" aria-label="商品筛选">
+        <Select
+          v-model="filters.supplierId"
+          :options="supplierOptions"
+          option-label="label"
+          option-value="value"
+          :filter="suppliers.length > 8"
+          placeholder="全部供应商"
+          filter-placeholder="搜索供应商"
+          class="fui-supplier-select"
+          @change="applyFilters"
+        />
+        <Select
+          v-model="filters.spec"
+          :options="specOptions"
+          option-label="label"
+          option-value="value"
+          :filter="specOptions.length > 8"
+          placeholder="全部规格"
+          filter-placeholder="搜索规格"
+          class="fui-spec-select"
+          @change="applyFilters"
+        />
+        <SearchBox
+          v-model="filters.code"
+          placeholder="按商品编号搜索..."
+          icon="barcode"
+          :debounce="300"
+          @search="applyFilters"
+        />
+        <Button
+          v-if="hasFilters"
+          size="small"
+          severity="secondary"
+          text
+          class="fui-filter-reset-btn"
+          title="重置所有筛选"
+          @click="resetFilters"
+        >
+          <FluentIcon name="dismiss" :size="12" />
+          <span>重置筛选</span>
+        </Button>
+      </section>
+
+      <section class="fui-action-card" aria-label="操作指令栏">
+        <div class="fui-page-actions">
+          <Button
+            size="small"
+            class="fui-btn-primary"
+            @click="openAdd"
+          >
+            <FluentIcon name="add" :size="14" />
+            <span>新增商品</span>
+          </Button>
+          <Button
+            size="small"
+            severity="secondary"
+            outlined
+            :disabled="importing"
+            @click="importFile"
+          >
+            <FluentIcon :name="importing ? 'sync' : 'arrow-download'" :size="14" :class="{ spin: importing }" />
+            <span>导入 CSV</span>
+          </Button>
+          <Button
+            size="small"
+            severity="secondary"
+            outlined
+            :disabled="exporting || total === 0"
+            @click="exportExcel"
+          >
+            <FluentIcon :name="exporting ? 'sync' : 'arrow-upload'" :size="14" :class="{ spin: exporting }" />
+            <span>{{ selected.length ? `导出已选 (${selected.length})` : '导出 Excel' }}</span>
+          </Button>
         </div>
-        <div class="quick-actions">
-          <Button icon="ti ti-package-import" label="添加新商品" class="quick-primary" @click="openAdd" />
-          <div>
-            <Button :icon="importing ? 'pi pi-spinner pi-spin' : 'ti ti-file-import'" label="导入 CSV"
-                    severity="secondary" outlined :disabled="importing" @click="importFile" />
-            <Button :icon="exporting ? 'pi pi-spinner pi-spin' : 'ti ti-file-export'"
-                    :label="selected.length ? `导出已选 (${selected.length})` : '导出 Excel'"
-                    severity="secondary" outlined :disabled="exporting || total === 0" @click="exportExcel" />
+      </section>
+    </div>
+
+    <!-- ── 3. Main Goods DataTable Card ── -->
+    <section class="fui-goods-table-card" aria-label="商品档案列表">
+      <header class="fui-table-header">
+        <div class="fui-header-left">
+          <h2 class="fui-header-title">商品档案</h2>
+          <p class="fui-header-subtitle">双击商品行可快速编辑 · 支持多选批量导出</p>
+        </div>
+
+        <div class="fui-header-right">
+          <!-- Selection info badge -->
+          <div v-if="selected.length > 0" class="fui-selection-badge">
+            <span class="fui-selection-count">已选 {{ selected.length }} 件商品</span>
+            <button type="button" class="fui-selection-clear-btn" @click="clearSelection">清空</button>
           </div>
-        </div>
-      </aside>
-    </section>
 
-    <section class="goods-filter-card" aria-label="商品筛选">
-      <div class="filter-fields">
-        <Select v-model="filters.supplierId" :options="supplierOptions" option-label="label" option-value="value"
-                :filter="suppliers.length > 8" placeholder="全部供应商" filter-placeholder="搜索供应商"
-                class="supplier-filter" @change="applyFilters" />
-        <Select v-model="filters.spec" :options="specOptions" option-label="label" option-value="value"
-                :filter="specOptions.length > 8" placeholder="全部规格" filter-placeholder="搜索规格"
-                class="spec-filter" @change="applyFilters" />
-        <SearchBox v-model="filters.code" placeholder="按商品编号搜索" icon="ti ti-barcode" :debounce="300" @search="applyFilters" />
-      </div>
-    </section>
-
-    <section class="goods-table-card" aria-label="商品档案列表">
-      <header class="table-card-header">
-        <div>
-          <h3>商品档案</h3>
-          <p>双击商品行可快速编辑商品信息</p>
+          <span class="fui-count-display">
+            显示 <strong>{{ resultFrom }} - {{ resultTo }}</strong> / {{ total }} 件
+          </span>
         </div>
-        <span>显示 {{ resultFrom }} - {{ resultTo }} / {{ total }} 条</span>
       </header>
 
-      <div class="goods-table-wrap">
+      <div class="fui-table-wrap">
         <DataTable
           v-model:selection="selected"
           :value="goods"
@@ -332,43 +433,57 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
           scroll-height="flex"
           :row-hover="true"
           :row-class="rowClass"
-          class="goods-table"
+          class="fui-goods-table"
           @row-dblclick="onRowDoubleClick"
         >
           <template #empty>
-            <div class="goods-empty">
-              <i class="ti ti-package-off"></i>
+            <div class="fui-empty-state">
+              <FluentIcon name="box-dismiss" :size="36" />
               <strong>暂无匹配商品</strong>
               <span>{{ hasFilters ? '请调整筛选条件后重试' : '添加商品后可在这里统一管理' }}</span>
-              <Button v-if="!hasFilters" icon="ti ti-plus" label="添加商品" size="small" @click="openAdd" />
+              <Button v-if="!hasFilters" size="small" class="fui-btn-primary mt-2" @click="openAdd">
+                <FluentIcon name="add" :size="14" />
+                <span>新增首个商品</span>
+              </Button>
             </div>
           </template>
-          <template #loading><div class="goods-empty">正在加载商品...</div></template>
+          <template #loading>
+            <div class="fui-empty-state">
+              <FluentIcon name="sync" :size="24" class="spin" />
+              <span>正在加载商品数据...</span>
+            </div>
+          </template>
 
-          <Column selection-mode="multiple" header-style="width:42px" body-style="width:42px" />
+          <Column selection-mode="multiple" header-style="width:42px;text-align:center" body-style="width:42px;text-align:center" />
           <Column field="code" header="商品编号 / 规格" style="min-width:270px">
             <template #body="{ data }">
               <div class="goods-identity">
-                <span class="goods-icon"><i class="ti ti-package"></i></span>
-                <div>
-                  <strong>{{ data.code }}</strong>
-                  <span :class="{ muted: !data.spec }">
+                <span class="goods-icon">
+                  <FluentIcon name="package" :size="15" />
+                </span>
+                <div class="goods-identity-text">
+                  <strong class="goods-code">{{ data.code }}</strong>
+                  <span class="goods-spec" :class="{ 'fui-muted': !data.spec }">
                     {{ data.spec || '未填写规格' }}<template v-if="data.specUnit"> / {{ data.specUnit }}</template>
                   </span>
                 </div>
               </div>
             </template>
           </Column>
-          <Column field="unit" header="单位" style="width:100px">
-            <template #body="{ data }"><span class="unit-pill">{{ data.unit || '未配置' }}</span></template>
+          <Column field="unit" header="单位" style="width:100px;text-align:center" header-style="text-align:center">
+            <template #body="{ data }">
+              <span class="fui-unit-pill">{{ data.unit || '未配置' }}</span>
+            </template>
           </Column>
-          <Column field="brand" header="品牌" style="min-width:150px">
-            <template #body="{ data }"><span :class="{ muted: !data.brand }">{{ data.brand || '未填写品牌' }}</span></template>
+          <Column field="brand" header="品牌" style="min-width:140px">
+            <template #body="{ data }">
+              <span class="goods-brand" :class="{ 'fui-muted': !data.brand }">{{ data.brand || '未填写品牌' }}</span>
+            </template>
           </Column>
           <Column field="supplierName" header="供应商" style="min-width:210px">
             <template #body="{ data }">
-              <div class="supplier-cell" :class="{ muted: !data.supplierName }">
-                <i class="ti ti-building-store"></i>
+              <div class="supplier-cell" :class="{ 'fui-muted': !data.supplierName }">
+                <FluentIcon name="building-store" :size="14" />
                 <span>{{ data.supplierName || '未关联供应商' }}</span>
               </div>
             </template>
@@ -376,31 +491,51 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
           <Column field="price" header="商品单价" style="width:160px" header-class="price-column" body-class="price-column">
             <template #body="{ data }">
               <div class="price-cell">
-                <strong>¥{{ Number(data.price).toFixed(2) }}</strong>
-                <span>/ {{ data.unit || '单位' }}</span>
+                <strong class="price-val tnum">¥{{ Number(data.price).toFixed(2) }}</strong>
+                <span class="price-unit">/ {{ data.unit || '单位' }}</span>
               </div>
             </template>
           </Column>
-          <Column field="remark" header="备注" style="min-width:220px">
+          <Column field="remark" header="备注" style="min-width:200px">
             <template #body="{ data }">
-              <span class="remark-cell" :class="{ muted: !data.remark }" :title="data.remark">{{ data.remark || '暂无备注' }}</span>
+              <span class="remark-cell" :class="{ 'fui-muted': !data.remark }" :title="data.remark">{{ data.remark || '暂无备注' }}</span>
             </template>
           </Column>
-          <Column header="操作" header-style="width:76px;text-align:center" body-style="width:76px;text-align:center">
+          <Column header="操作" header-style="width:72px;text-align:center" body-style="width:72px;text-align:center">
             <template #body="{ data }">
-              <Button icon="ti ti-dots-vertical" severity="secondary" text rounded class="row-menu-btn"
-                      v-tooltip.top="'操作'" @click.stop="openActionMenu($event, data)" />
+              <Button
+                severity="secondary"
+                text
+                rounded
+                class="row-menu-btn"
+                v-tooltip.top="'操作'"
+                @click.stop="openActionMenu($event, data)"
+              >
+                <FluentIcon name="more-vertical" :size="14" />
+              </Button>
             </template>
           </Column>
         </DataTable>
       </div>
 
-      <Pagination :total="total" :page="page" :pageSize="pageSize"
-                  @change="onPageChange" @update:pageSize="onPageSizeChange" />
+      <Pagination
+        :total="total"
+        :page="page"
+        :pageSize="pageSize"
+        @change="onPageChange"
+        @update:pageSize="onPageSizeChange"
+      />
     </section>
   </main>
 
-  <Menu ref="actionMenu" :model="actionItems" popup class="goods-action-menu" />
+  <Menu ref="actionMenu" :model="actionItems" popup class="goods-action-menu">
+    <template #item="{ item, props }">
+      <a v-bind="props.action" class="p-menu-item-link">
+        <FluentIcon v-if="item.icon" :name="item.icon" :size="14" class="p-menu-item-icon" />
+        <span class="p-menu-item-label">{{ item.label }}</span>
+      </a>
+    </template>
+  </Menu>
 
   <GoodsFormModal
     :visible="modalVisible"
@@ -416,90 +551,68 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 </template>
 
 <style scoped>
-.goods-workspace {
+/* ═══════════════════════════════════════════════════════════════
+   Microsoft Fluent 2 Design System — Goods Workspace
+   ═══════════════════════════════════════════════════════════════ */
+
+.fui-goods-workspace {
   --fui-brand: #0F6CBD;
   --fui-brand-hover: #115EA3;
   --fui-brand-pressed: #0C3B5E;
   --fui-brand-subtle: #EBF3FC;
   --fui-brand-border: #B4D6FA;
+
   --fui-neutral-bg-1: #FFFFFF;
   --fui-neutral-bg-2: #FAFAFA;
   --fui-neutral-bg-3: #F5F5F5;
   --fui-neutral-bg-4: #F0F0F0;
   --fui-neutral-bg-5: #EBEBEB;
-  --fui-neutral-hover: rgba(0, 0, 0, .04);
-  --fui-neutral-pressed: rgba(0, 0, 0, .07);
+  --fui-neutral-hover: rgba(0, 0, 0, .035);
+  --fui-neutral-pressed: rgba(0, 0, 0, .06);
+
   --fui-text-1: #242424;
   --fui-text-2: #424242;
   --fui-text-3: #616161;
   --fui-text-disabled: #A6A6A6;
+
   --fui-stroke-1: #D1D1D1;
-  --fui-stroke-2: #E0E0E0;
+  --fui-stroke-2: #E5E5E5;
   --fui-stroke-subtle: #F0F0F0;
+
   --fui-success-bg: #DFF6DD;
   --fui-success-fg: #0E700E;
   --fui-success-stroke: #B1E5AF;
+
   --fui-warning-bg: #FFF4CE;
   --fui-warning-fg: #835B00;
   --fui-warning-stroke: #FFE17B;
+
   --fui-danger-bg: #FDF3F4;
   --fui-danger-fg: #BC1010;
   --fui-danger-stroke: #F8B6BC;
+
   --fui-info-bg: #EFF6FC;
   --fui-info-fg: #0F6CBD;
   --fui-info-stroke: #B8D9F8;
-  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .14);
-  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, .12), 0 4px 8px rgba(0, 0, 0, .14);
+
+  /* Clean feather-light elevation */
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04);
+
   --fui-radius-sm: 2px;
   --fui-radius-md: 4px;
   --fui-radius-lg: 8px;
-  --fui-radius-full: 9999px;
+  --fui-radius-circular: 9999px;
+
   --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
   --fui-font-number: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
-  --color-primary: var(--fui-brand);
-  --color-primary-hover: var(--fui-brand-hover);
-  --color-primary-soft: var(--fui-brand-subtle);
-  --color-canvas: var(--fui-neutral-bg-3);
-  --color-canvas-soft: var(--fui-neutral-bg-2);
-  --color-canvas-card: var(--fui-neutral-bg-1);
-  --color-ink: var(--fui-text-1);
-  --color-ink-faint: var(--fui-text-3);
-  --color-body: var(--fui-text-2);
-  --color-body-mid: var(--fui-text-3);
-  --color-mute: var(--fui-stroke-1);
-  --color-border-subtle: var(--fui-stroke-2);
-  --text-primary: var(--fui-text-1);
-  --text-secondary: var(--fui-text-2);
-  --text-tertiary: var(--fui-text-3);
-  --text-disabled: var(--fui-text-disabled);
-  --border: var(--fui-stroke-2);
-  --border-strong: var(--fui-stroke-1);
-  --surface-hover: var(--fui-neutral-hover);
-  --surface-subtle: var(--fui-neutral-bg-2);
-  --primary-bg: var(--fui-brand);
-  --status-success-solid: var(--fui-success-fg);
-  --status-success-bg: var(--fui-success-bg);
-  --status-success-border: var(--fui-success-stroke);
-  --status-warning-solid: var(--fui-warning-fg);
-  --status-warning-bg: var(--fui-warning-bg);
-  --status-warning-border: var(--fui-warning-stroke);
-  --status-danger-solid: var(--fui-danger-fg);
-  --status-danger-bg: var(--fui-danger-bg);
-  --status-danger-border: var(--fui-danger-stroke);
-  --status-info-solid: var(--fui-info-fg);
-  --status-info-bg: var(--fui-info-bg);
-  --status-info-border: var(--fui-info-stroke);
-  --radius-sm: var(--fui-radius-sm);
-  --radius-md: var(--fui-radius-md);
-  --radius-lg: var(--fui-radius-lg);
-  --shadow-card: var(--fui-shadow-card);
-  --font-number: var(--fui-font-number);
-  --font-mono: var(--fui-font-number);
+
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   padding: 16px 20px;
   overflow: hidden;
   background: var(--fui-neutral-bg-3);
@@ -508,113 +621,227 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   -webkit-font-smoothing: antialiased;
 }
 
-:global(.dark) .goods-workspace,
-:global([data-theme="dark"]) .goods-workspace {
-  --fui-brand: #115EA3;
-  --fui-brand-hover: #0F6CBD;
-  --fui-brand-pressed: #0C3B5E;
+:global(.dark) .fui-goods-workspace,
+:global([data-theme="dark"]) .fui-goods-workspace {
+  --fui-brand: #479EF5;
+  --fui-brand-hover: #62ABF5;
+  --fui-brand-pressed: #2886DE;
   --fui-brand-subtle: #0E2942;
   --fui-brand-border: #1E4976;
+
   --fui-neutral-bg-1: #242424;
   --fui-neutral-bg-2: #1F1F1F;
   --fui-neutral-bg-3: #141414;
   --fui-neutral-bg-4: #0C0C0C;
   --fui-neutral-bg-5: #2E2E2E;
-  --fui-neutral-hover: rgba(255, 255, 255, .06);
-  --fui-neutral-pressed: rgba(255, 255, 255, .09);
+  --fui-neutral-hover: rgba(255, 255, 255, .05);
+  --fui-neutral-pressed: rgba(255, 255, 255, .08);
+
   --fui-text-1: #FFFFFF;
   --fui-text-2: #D6D6D6;
   --fui-text-3: #ADADAD;
   --fui-text-disabled: #5C5C5C;
+
   --fui-stroke-1: #525252;
-  --fui-stroke-2: #3D3D3D;
+  --fui-stroke-2: #383838;
   --fui-stroke-subtle: #292929;
+
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.36), 0 0 1px rgba(0, 0, 0, 0.24);
+
   --fui-success-bg: #0B2912;
   --fui-success-fg: #54B054;
   --fui-success-stroke: #1B5E28;
+
   --fui-warning-bg: #2B2004;
   --fui-warning-fg: #FCE183;
   --fui-warning-stroke: #6B531D;
+
   --fui-danger-bg: #381316;
   --fui-danger-fg: #F8727E;
   --fui-danger-stroke: #782229;
+
   --fui-info-bg: #0A243D;
   --fui-info-fg: #6EB3F7;
   --fui-info-stroke: #164877;
 }
 
-.goods-overview { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, .8fr); gap: 12px; flex-shrink: 0; }
-.overview-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.overview-grid :deep(.pm-kpi-card) {
-  height: 124px;
-  min-height: 124px;
+/* ── 1. Top KPI Summary Grid ── */
+.fui-goods-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.fui-goods-kpi-grid :deep(.pm-kpi-card) {
+  height: 110px;
+  min-height: 110px;
   border: 1px solid var(--fui-stroke-2);
-  border-left-width: 1px;
   border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-1);
   box-shadow: var(--fui-shadow-card);
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
-.overview-grid :deep(.pm-kpi-card:hover) {
+
+.fui-goods-kpi-grid :deep(.pm-kpi-card:hover) {
   transform: none;
   border-color: var(--fui-stroke-1);
   box-shadow: var(--fui-shadow-flyout);
 }
-.overview-grid :deep(.pm-kpi-card.tone-primary) { --kpi-accent: var(--fui-brand); }
-.overview-grid :deep(.pm-kpi-card.tone-info) { --kpi-accent: var(--fui-info-fg); }
-.overview-grid :deep(.pm-kpi-card.tone-success) { --kpi-accent: var(--fui-success-fg); }
-.overview-grid :deep(.pm-kpi-card.tone-warning) { --kpi-accent: var(--fui-warning-fg); }
-.quick-card {
-  position: relative;
-  overflow: hidden;
+
+.fui-goods-kpi-grid :deep(.pm-kpi-card.tone-primary) { --kpi-accent: var(--fui-brand); }
+.fui-goods-kpi-grid :deep(.pm-kpi-card.tone-info) { --kpi-accent: var(--fui-info-fg); }
+.fui-goods-kpi-grid :deep(.pm-kpi-card.tone-success) { --kpi-accent: var(--fui-success-fg); }
+.fui-goods-kpi-grid :deep(.pm-kpi-card.tone-warning) { --kpi-accent: var(--fui-warning-fg); }
+
+/* ── 2. Toolbar & Actions ── */
+.fui-toolbar-row {
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 15px;
+  align-items: stretch;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.fui-filter-card {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-2);
   box-shadow: var(--fui-shadow-card);
 }
-.quick-card::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--fui-brand); }
-.quick-card > * { position: relative; z-index: 1; }
-.quick-kicker { color: var(--fui-brand); font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: uppercase; }
-.quick-card h2 { margin: 1px 0 0; font-size: 15px; font-weight: 600; color: var(--fui-text-1); }
-.quick-card p { margin: 3px 0 0; color: var(--fui-text-3); font-size: 12px; line-height: 1.35; }
-.quick-actions { display: flex; flex-direction: column; gap: 6px; }
-.quick-actions > div { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.quick-actions :deep(.p-button) { min-height: 32px; justify-content: center; padding: 0 10px; border-radius: var(--fui-radius-md); font-size: 12px; font-weight: 600; box-shadow: none; }
-.quick-actions :deep(.quick-primary.p-button) { border-color: var(--fui-brand); background: var(--fui-brand); color: #fff; }
-.quick-actions :deep(.quick-primary.p-button:hover) { border-color: var(--fui-brand-hover); background: var(--fui-brand-hover); }
-.quick-actions :deep(.p-button.p-button-secondary) { border-color: var(--fui-stroke-1); background: var(--fui-neutral-bg-1); color: var(--fui-text-2); }
-.quick-actions :deep(.p-button.p-button-secondary:hover) { border-color: var(--fui-text-3); background: var(--fui-neutral-hover); color: var(--fui-text-1); }
 
-.goods-filter-card {
+.fui-supplier-select {
+  width: 200px;
+  flex-shrink: 0;
+}
+
+.fui-spec-select {
+  width: 170px;
+  flex-shrink: 0;
+}
+
+.fui-filter-card :deep(.p-select) {
+  height: 34px;
+  border-color: var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font-size: 13px;
+  box-shadow: none;
+}
+
+.fui-filter-card :deep(.p-select:hover) {
+  border-color: var(--fui-text-3);
+}
+
+.fui-filter-card :deep(.p-select.p-focus) {
+  border-color: var(--fui-brand);
+  box-shadow: 0 0 0 1px var(--fui-brand);
+}
+
+.fui-filter-card :deep(.pm-search-box) {
+  flex: 1;
+  min-width: 180px;
+  max-width: 320px;
+}
+
+.fui-filter-card :deep(.pm-search-box .p-inputtext) {
+  height: 34px;
+  border-color: var(--fui-stroke-1) !important;
+  border-radius: var(--fui-radius-md) !important;
+  background: var(--fui-neutral-bg-1) !important;
+  color: var(--fui-text-1);
+  font-size: 13px;
+}
+
+.fui-filter-card :deep(.pm-search-box .p-inputtext:hover) {
+  border-color: var(--fui-text-3) !important;
+}
+
+.fui-filter-card :deep(.pm-search-box .p-inputtext:focus) {
+  border-color: var(--fui-brand) !important;
+  box-shadow: 0 0 0 1px var(--fui-brand) !important;
+}
+
+.fui-filter-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-text-3);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.fui-filter-reset-btn:hover {
+  background: var(--fui-neutral-hover);
+  color: var(--fui-text-1);
+}
+
+.fui-action-card {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
+  padding: 8px 12px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-1);
   box-shadow: var(--fui-shadow-card);
   flex-shrink: 0;
 }
-.filter-title { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; color: var(--text-secondary, #525866); font-size: 12px; font-weight: 500; white-space: nowrap; }
-.filter-title i { color: var(--fui-brand); font-size: 15px; }
-.filter-fields { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
-.supplier-filter { width: 210px; flex-shrink: 0; }
-.spec-filter { width: 190px; flex-shrink: 0; }
-.goods-filter-card :deep(.p-select) { height: 32px; border-color: var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-size: 12px; box-shadow: none; }
-.goods-filter-card :deep(.p-select:hover) { border-color: var(--fui-text-3); }
-.goods-filter-card :deep(.p-select.p-focus) { border-color: var(--fui-brand); box-shadow: 0 0 0 1px var(--fui-brand); }
-.goods-filter-card :deep(.pm-search-box .p-inputtext) { height: 32px; border-color: var(--fui-stroke-1) !important; border-radius: var(--fui-radius-md) !important; background: var(--fui-neutral-bg-1) !important; color: var(--fui-text-1); }
-.goods-filter-card :deep(.pm-search-box .p-inputtext:hover) { border-color: var(--fui-text-3) !important; }
-.goods-filter-card :deep(.pm-search-box .p-inputtext:focus) { border-color: var(--fui-brand) !important; box-shadow: 0 0 0 1px var(--fui-brand) !important; }
 
-.goods-table-card {
+.fui-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fui-page-actions :deep(.p-button) {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--fui-radius-md);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: none;
+}
+
+.fui-page-actions :deep(.fui-btn-primary.p-button) {
+  border-color: var(--fui-brand);
+  background: var(--fui-brand);
+  color: #FFFFFF;
+}
+
+.fui-page-actions :deep(.fui-btn-primary.p-button:hover) {
+  border-color: var(--fui-brand-hover);
+  background: var(--fui-brand-hover);
+}
+
+.fui-page-actions :deep(.p-button.p-button-secondary) {
+  border-color: var(--fui-stroke-1);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+}
+
+.fui-page-actions :deep(.p-button.p-button-secondary:hover) {
+  border-color: var(--fui-text-3);
+  background: var(--fui-neutral-hover);
+  color: var(--fui-text-1);
+}
+
+/* ── 3. Main Goods Table Card ── */
+.fui-goods-table-card {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -625,70 +852,372 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   background: var(--fui-neutral-bg-1);
   box-shadow: var(--fui-shadow-card);
 }
-.table-card-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); }
-.table-card-header h3 { margin: 0; color: var(--fui-text-1); font-size: 14px; font-weight: 600; }
-.table-card-header p { margin: 2px 0 0; color: var(--fui-text-3); font-size: 12px; }
-.table-card-header > span { color: var(--fui-text-3); font-family: var(--fui-font-number); font-size: 12px; font-weight: 500; white-space: nowrap; }
-.goods-table-wrap { flex: 1; min-height: 0; display: flex; overflow: hidden; }
-.goods-table { flex: 1; min-height: 0; }
-.goods-table :deep(.p-datatable-table-container) { border-radius: 0; }
-.goods-table :deep(.p-datatable-thead > tr > th) { height: 36px; padding: 0 14px; border-width: 0 0 1px; border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-2); color: var(--fui-text-2); font-size: 12px; font-weight: 600; letter-spacing: 0; }
-.goods-table :deep(.p-datatable-tbody > tr) { cursor: pointer; transition: background-color .15s ease; }
-.goods-table :deep(.p-datatable-tbody > tr > td) { padding: 8px 14px; border-width: 0 0 1px; border-color: var(--fui-stroke-subtle); background: var(--fui-neutral-bg-1); color: var(--fui-text-2); font-size: 13px; }
-.goods-table :deep(.p-datatable-tbody > tr:hover > td) { background: var(--fui-neutral-hover); }
-.goods-table :deep(.p-datatable-tbody > tr.p-datatable-row-selected > td) { background: var(--fui-brand-subtle); color: var(--fui-text-1); }
-.goods-table :deep(.p-datatable-tbody > tr > td:first-child) { box-shadow: inset 3px 0 0 var(--fui-stroke-1); }
-.goods-table :deep(.p-datatable-tbody > tr.row-missing-supplier > td:first-child) { box-shadow: inset 3px 0 0 var(--fui-warning-fg); }
-.goods-table :deep(.p-datatable-tbody > tr.row-missing-price > td:first-child) { box-shadow: inset 3px 0 0 var(--fui-danger-fg); }
-.goods-table :deep(.price-column), .goods-table :deep(.price-column .p-datatable-column-header-content) { justify-content: flex-end; text-align: right; }
 
-.goods-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.goods-icon { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border: 1px solid var(--fui-brand-border); border-radius: var(--fui-radius-md); background: var(--fui-brand-subtle); color: var(--fui-brand); }
-.goods-icon i { font-size: 17px; }
-.goods-identity > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.goods-identity strong { overflow: hidden; color: var(--text-primary, #272835); font-family: var(--font-ui); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.goods-identity span:not(.goods-icon) { overflow: hidden; color: var(--text-secondary, #525866); font-family: var(--font-number); font-size: 12px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
-.muted { color: var(--text-tertiary, #868C98) !important; }
-.unit-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; padding: 2px 7px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-4); color: var(--fui-text-2); font-size: 11px; font-weight: 500; }
-.supplier-cell { min-width: 0; display: flex; align-items: center; gap: 6px; color: var(--text-primary, #272835); font-size: 13px; font-weight: 400; }
-.supplier-cell i { flex-shrink: 0; color: var(--text-secondary, #525866); font-size: 15px; }
-.supplier-cell span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.price-cell { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-.price-cell strong { color: var(--fui-text-1); font-family: var(--fui-font-number); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.price-cell span { color: var(--text-secondary, #525866); font-size: 12px; }
-.remark-cell { display: block; max-width: 100%; overflow: hidden; color: var(--text-secondary, #525866); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.row-menu-btn { width: 29px; height: 29px; }
-.goods-empty { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; color: var(--text-secondary, #525866); font-size: 12px; }
-.goods-empty > i { color: var(--color-ink-faint, #64748B); font-size: 32px; }
-.goods-empty strong { color: var(--fui-text-1); font-size: 12px; }
-.goods-table-card :deep(.pg-bar) { justify-content: flex-end; min-height: 38px; padding: 6px 12px; border-top-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-2); }
-:deep(.pg-btn.active) { border-color: var(--fui-brand); background: var(--fui-brand); color: #FFFFFF; }
-:deep(.pg-size:focus) { border-color: var(--fui-brand); box-shadow: 0 0 0 1px var(--fui-brand); }
-:deep(.goods-action-menu) { min-width: 145px; }
+.fui-table-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+}
+
+.fui-header-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fui-header-title {
+  margin: 0;
+  color: var(--fui-text-1);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.fui-header-subtitle {
+  margin: 0;
+  color: var(--fui-text-3);
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.fui-header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fui-selection-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-brand-border);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fui-selection-clear-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--fui-brand);
+  font-size: 11px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.fui-selection-clear-btn:hover {
+  opacity: 0.8;
+}
+
+.fui-count-display {
+  color: var(--fui-text-3);
+  font-family: var(--fui-font-number);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.fui-count-display strong {
+  color: var(--fui-text-1);
+}
+
+.fui-table-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.fui-goods-table {
+  flex: 1;
+  min-height: 0;
+}
+
+.fui-goods-table :deep(.p-datatable-table-container) {
+  border-radius: 0;
+}
+
+.fui-goods-table :deep(.p-datatable-thead > tr > th) {
+  height: 38px;
+  padding: 0 14px;
+  border-width: 0 0 1px;
+  border-color: var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-2);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.fui-goods-table :deep(.p-datatable-tbody > tr) {
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.fui-goods-table :deep(.p-datatable-tbody > tr > td) {
+  padding: 8px 14px;
+  border-width: 0 0 1px;
+  border-color: var(--fui-stroke-subtle);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
+  font-size: 13px;
+}
+
+.fui-goods-table :deep(.p-datatable-tbody > tr:hover > td) {
+  background: var(--fui-neutral-hover);
+}
+
+.fui-goods-table :deep(.p-datatable-tbody > tr.p-datatable-row-selected > td) {
+  background: var(--fui-brand-subtle);
+  color: var(--fui-text-1);
+}
+
+.fui-goods-table :deep(.p-datatable-tbody > tr > td:first-child) {
+  box-shadow: inset 3px 0 0 transparent;
+}
+
+.fui-goods-table :deep(.p-datatable-tbody > tr.row-missing-supplier > td:first-child) {
+  box-shadow: inset 3px 0 0 var(--fui-warning-fg);
+}
+
+.fui-goods-table :deep(.p-datatable-tbody > tr.row-missing-price > td:first-child) {
+  box-shadow: inset 3px 0 0 var(--fui-danger-fg);
+}
+
+.fui-goods-table :deep(.price-column),
+.fui-goods-table :deep(.price-column .p-datatable-column-header-content) {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+/* ── Identity & Cell Elements ── */
+.goods-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.goods-icon {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid var(--fui-brand-border);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+}
+
+.goods-identity-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.goods-code {
+  overflow: hidden;
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-base);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goods-spec {
+  overflow: hidden;
+  color: var(--fui-text-2);
+  font-family: var(--fui-font-number);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fui-unit-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  padding: 2px 8px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-4);
+  color: var(--fui-text-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.goods-brand {
+  color: var(--fui-text-1);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.supplier-cell {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fui-text-1);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.supplier-cell .fluent-icon,
+.supplier-cell i {
+  flex-shrink: 0;
+  color: var(--fui-text-3);
+  font-size: 14px;
+}
+
+.supplier-cell span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.price-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+.price-val {
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-number);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.price-unit {
+  color: var(--fui-text-3);
+  font-size: 11px;
+}
+
+.remark-cell {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--fui-text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-menu-btn {
+  width: 30px;
+  height: 30px;
+  color: var(--fui-text-3);
+}
+
+.row-menu-btn:hover {
+  background: var(--fui-neutral-hover);
+  color: var(--fui-text-1);
+}
+
+.fui-muted {
+  color: var(--fui-text-disabled) !important;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.fui-empty-state {
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--fui-text-3);
+  font-size: 13px;
+}
+
+.fui-empty-state .fluent-icon {
+  color: var(--fui-text-disabled);
+}
+
+.fui-empty-state strong {
+  color: var(--fui-text-1);
+  font-size: 14px;
+}
+
+.goods-action-menu {
+  min-width: 145px;
+}
 
 .goods-workspace :deep(button:focus-visible),
-.goods-workspace :deep([role="button"]:focus-visible) { outline: 2px solid var(--fui-brand); outline-offset: 2px; }
+.goods-workspace :deep([role="button"]:focus-visible) {
+  outline: 2px solid var(--fui-brand);
+  outline-offset: 2px;
+}
 
+/* ── Responsive rules ── */
 @media (max-width: 1280px) {
-  .goods-overview { grid-template-columns: 1fr; }
-  .overview-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .quick-card { flex-direction: row; align-items: center; }
-  .quick-actions { min-width: 360px; }
+  .fui-goods-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .fui-toolbar-row {
+    flex-wrap: wrap;
+  }
+  .fui-filter-card {
+    width: 100%;
+  }
+  .fui-action-card {
+    width: 100%;
+    justify-content: flex-end;
+  }
 }
+
 @media (max-width: 980px) {
-  .goods-workspace { overflow-y: auto; }
-  .overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .goods-filter-card, .filter-fields { flex-wrap: wrap; }
-  .goods-table-card { min-height: 520px; }
+  .fui-goods-workspace {
+    overflow-y: auto;
+  }
+  .fui-goods-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fui-filter-card {
+    flex-wrap: wrap;
+  }
+  .fui-goods-table-card {
+    min-height: 520px;
+  }
 }
+
 @media (max-width: 700px) {
-  .goods-workspace { padding: 10px; }
-  .overview-grid { grid-template-columns: 1fr; }
-  .quick-card { align-items: stretch; flex-direction: column; }
-  .quick-actions { min-width: 0; }
-  .goods-filter-card { margin: 0; }
-  .filter-fields { width: 100%; }
-  .supplier-filter, .spec-filter, .pm-search-box { width: 100%; max-width: none; flex-basis: 100%; }
+  .fui-goods-workspace {
+    padding: 10px;
+  }
+  .fui-goods-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+  .fui-page-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .fui-supplier-select,
+  .fui-spec-select,
+  .fui-filter-card :deep(.pm-search-box) {
+    width: 100%;
+    max-width: none;
+  }
 }
 </style>
 
@@ -818,7 +1347,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .goods-workspace *,
+  .fui-goods-workspace *,
   .fb-goods-form-dialog *,
   .goods-action-menu * {
     animation-duration: .01ms !important;
