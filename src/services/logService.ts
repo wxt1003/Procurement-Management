@@ -10,7 +10,7 @@ export async function addLog(content: string, category: LogCategory = 'other'): 
   return apiPost<LogEntry>('/api/logs', { content, category })
 }
 
-export async function clearLogs(): Promise<{ cleared: number }> {
-  return apiDelete<{ cleared: number }>('/api/logs')
+export async function clearLogs(password: string): Promise<{ cleared: number }> {
+  return apiDelete<{ cleared: number }>('/api/logs', { password })
 }
 

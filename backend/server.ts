@@ -89,6 +89,7 @@ import {
   setDatabaseRebuildPassword,
   setPaymentInitialBalances,
   setAttendanceSalaryPassword,
+  changeAttendanceSalaryPassword,
   setQuoteCompanyInfo,
   setDebtCustomerActive,
   updateDebtCustomer,
@@ -106,12 +107,14 @@ import {
   debtOrderNoExists,
   countUsers,
   createUser,
+  createOrganization,
+  updateOrganization,
+  deleteOrganization,
   createUserSession,
   findValidSessionByTokenHash,
   getUserByUsername,
   getUsers,
   getOrganizations,
-  createOrganization,
   revokeSession,
   setUserPassword,
   setUserStatus,
@@ -523,6 +526,21 @@ async function routeProtectedRequest(
     return
   }
 
+  if (req.method === 'PUT' && pathname.startsWith('/api/organizations/')) {
+    requireAdmin(req)
+    const id = readRouteId(pathname, '/api/organizations/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: updateOrganization(context.db, id, body) })
+    return
+  }
+
+  if (req.method === 'DELETE' && pathname.startsWith('/api/organizations/')) {
+    requireAdmin(req)
+    const id = readRouteId(pathname, '/api/organizations/')
+    sendJson(res, 200, { ok: true, data: deleteOrganization(context.db, id) })
+    return
+  }
+
   if (req.method === 'GET' && pathname === '/api/users') {
     requireAdmin(req)
     sendJson(res, 200, { ok: true, data: getUsers(context.db) })
@@ -639,7 +657,8 @@ async function routeProtectedRequest(
   }
 
   if (req.method === 'DELETE' && pathname === '/api/logs') {
-    sendJson(res, 200, { ok: true, data: clearLogs(context.db) })
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: clearLogs(context.db, body?.password) })
     return
   }
 
@@ -697,6 +716,13 @@ async function routeProtectedRequest(
   if (req.method === 'POST' && pathname === '/api/attendance/salary/password') {
     const body = await readJsonBody(req)
     setAttendanceSalaryPassword(context.db, body?.password)
+    sendJson(res, 200, { ok: true, data: null })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname === '/api/attendance/salary/password') {
+    const body = await readJsonBody(req)
+    changeAttendanceSalaryPassword(context.db, body?.oldPassword, body?.newPassword)
     sendJson(res, 200, { ok: true, data: null })
     return
   }

@@ -3,9 +3,10 @@ import { reactive, watch, ref, computed } from 'vue'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Password from 'primevue/password'
+import Select from 'primevue/select'
 import Checkbox from 'primevue/checkbox'
-import Button from 'primevue/button'
-import { getOrganizations, createOrganization } from '../../services/authService'
+import OrganizationModal from './OrganizationModal.vue'
+import { getOrganizations } from '../../services/authService'
 import type { User, Organization } from '../../../backend/models'
 
 const props = defineProps<{
@@ -38,9 +39,7 @@ const fileInputRef = ref<HTMLInputElement | null>(null)
 
 const organizations = ref<Organization[]>([])
 const loadingOrgs = ref(false)
-const showAddOrgInput = ref(false)
-const newOrgName = ref('')
-const addingOrg = ref(false)
+const showOrgModal = ref(false)
 
 const PRESET_AVATARS = [
   { name: '蓝色商务', svg: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" rx="50" fill="%232563eb"/><circle cx="50" cy="38" r="18" fill="%23ffffff"/><path d="M22 82c0-15.5 12.5-28 28-28s28 12.5 28 28" fill="%23ffffff"/></svg>' },
@@ -62,27 +61,17 @@ async function fetchOrganizations() {
   }
 }
 
-async function handleAddOrganization() {
-  const name = newOrgName.value.trim()
-  if (!name) return
-  addingOrg.value = true
-  try {
-    const created = await createOrganization({ name })
-    await fetchOrganizations()
-    form.organizationId = created.id
-    newOrgName.value = ''
-    showAddOrgInput.value = false
-  } catch (err) {
-    console.error('新建组织失败', err)
-  } finally {
-    addingOrg.value = false
+function onOrganizationsUpdated(newOrgs: Organization[], newlyCreatedId?: number) {
+  organizations.value = newOrgs
+  if (newlyCreatedId) {
+    form.organizationId = newlyCreatedId
+  } else if (!newOrgs.some(o => o.id === form.organizationId)) {
+    form.organizationId = newOrgs[0]?.id ?? 0
   }
 }
 
 watch(() => props.visible, async (v) => {
   if (!v) return
-  showAddOrgInput.value = false
-  newOrgName.value = ''
   await fetchOrganizations()
   if (props.editing) {
     form.username = props.editing.username
@@ -167,424 +156,675 @@ function onUpdateVisible(v: boolean) {
 </script>
 
 <template>
+  <!-- ── Fluent 2 User Form Modal (480px Standard Cardless Flat Layout) ── -->
   <Dialog
     :visible="visible"
-    @update:visible="onUpdateVisible"
     modal
-    :style="{ width: '520px' }"
+    class="fui-user-dialog"
+    :style="{ width: '480px', maxWidth: 'calc(100vw - 32px)' }"
     :draggable="false"
     :dismissable-mask="true"
-    :pt="{
-      root: { class: 'entity-dialog' },
-      header: { style: 'padding: 16px 20px; border-bottom: 1px solid #e5e7eb;' },
-      content: { style: 'padding: 0; background: #f8fafc;' },
-      footer: { style: 'padding: 12px 20px; border-top: 1px solid #e5e7eb; background: #fff;' },
-    }"
+    @update:visible="onUpdateVisible"
   >
+    <!-- ── Header ── -->
     <template #header>
-      <div class="entity-dialog-hd">
-        <span class="entity-dialog-hd-icon">
-          <FluentIcon :name="isEditing ? 'edit' : 'person-add'" :size="20" />
-        </span>
-        <div class="entity-dialog-hd-text">
-          <span class="entity-dialog-hd-title">{{ isEditing ? '编辑用户' : '新建用户' }}</span>
-          <span class="entity-dialog-hd-sub">维护登录账号、头像、所属组织与管理员权限</span>
+      <div class="f-header">
+        <div class="f-header-badge" :class="{ 'is-edit': isEditing }">
+          <FluentIcon :name="isEditing ? 'edit' : 'person-add'" :size="18" />
+        </div>
+        <div class="f-header-text">
+          <div class="f-title">{{ isEditing ? '编辑用户' : '新建用户' }}</div>
+          <p class="f-desc">维护登录账号、头像、所属组织与管理员权限</p>
         </div>
       </div>
     </template>
 
-    <div class="entity-body">
-      <section class="entity-section">
-        <header class="entity-section-hd">
-          <span class="entity-section-title">账号信息</span>
-          <span class="entity-section-aside"><span class="sf-req">*</span> 为必填项</span>
-        </header>
-        <div class="sf-grid">
-          <label class="sf-label">用户名 <span class="sf-req">*</span></label>
-          <div>
+    <!-- ── Body ── -->
+    <div class="f-body">
+      <!-- 贯穿分割线 1: 标题与账号信息之间 -->
+      <div class="f-divider" role="separator"></div>
+
+      <!-- ── Section 1: 账号与组织信息 ── -->
+      <div class="f-section">
+        <!-- 用户名 & 显示名称 (双列严格 1fr 1fr 栅格) -->
+        <div class="f-row-2col">
+          <div class="f-field">
+            <label class="f-label" for="uf-username">
+              <span>用户名 <span class="f-req">*</span></span>
+            </label>
             <InputText
-              class="sf-full"
-              :class="{ 'p-invalid': usernameErr }"
+              id="uf-username"
               v-model="form.username"
-              placeholder="请输入登录用户名"
+              class="f-input"
+              :class="{ 'is-invalid': usernameErr }"
               :disabled="isEditing"
-              @input="usernameErr = false"
               autofocus
+              @input="usernameErr = false"
             />
-            <small v-if="usernameErr" class="sf-err-msg">用户名不能为空</small>
+            <small v-if="usernameErr" class="f-err-text">用户名不能为空</small>
           </div>
 
-          <label class="sf-label">显示名称 <span class="sf-req">*</span></label>
-          <div>
+          <div class="f-field">
+            <label class="f-label" for="uf-display-name">
+              <span>显示名称 <span class="f-req">*</span></span>
+            </label>
             <InputText
-              class="sf-full"
-              :class="{ 'p-invalid': displayNameErr }"
+              id="uf-display-name"
               v-model="form.displayName"
-              placeholder="例如：张三"
+              class="f-input"
+              :class="{ 'is-invalid': displayNameErr }"
               @input="displayNameErr = false"
             />
-            <small v-if="displayNameErr" class="sf-err-msg">显示名称不能为空</small>
+            <small v-if="displayNameErr" class="f-err-text">显示名称不能为空</small>
+          </div>
+        </div>
+
+        <!-- 所属组织 -->
+        <div class="f-field">
+          <div class="f-field-header">
+            <label class="f-label" for="uf-org">
+              <span>所属组织 <span class="f-req">*</span></span>
+            </label>
+            <button
+              type="button"
+              class="f-action-link"
+              @click="showOrgModal = true"
+            >
+              <FluentIcon name="add" :size="12" />
+              <span>管理组织</span>
+            </button>
           </div>
 
-          <label class="sf-label">所属组织 <span class="sf-req">*</span></label>
-          <div class="org-select-row">
-            <template v-if="!showAddOrgInput">
-              <select v-model="form.organizationId" class="sf-full org-select-input">
-                <option v-for="org in organizations" :key="org.id" :value="org.id">
-                  {{ org.name }}
-                </option>
-              </select>
-              <button type="button" class="add-org-btn" title="新增组织" @click="showAddOrgInput = true">
-                <FluentIcon name="add" :size="12" /> 新增
-              </button>
-            </template>
-            <template v-else>
-              <div class="add-org-inline">
-                <InputText
-                  v-model="newOrgName"
-                  placeholder="输入新组织名称"
-                  class="sf-full"
-                  @keyup.enter="handleAddOrganization"
-                  autofocus
-                />
-                <button
-                  type="button"
-                  class="add-org-submit-btn"
-                  :disabled="!newOrgName.trim() || addingOrg"
-                  @click="handleAddOrganization"
-                >
-                  确定
+          <!-- 组织下拉选择器 -->
+          <Select
+            id="uf-org"
+            v-model="form.organizationId"
+            :options="organizations"
+            option-label="name"
+            option-value="id"
+            class="f-select"
+          />
+        </div>
+
+        <!-- 初始密码 (仅新增模式) -->
+        <div v-if="!isEditing" class="f-field">
+          <label class="f-label" for="uf-password">
+            <span>初始密码 <span class="f-req">*</span></span>
+          </label>
+          <Password
+            id="uf-password"
+            v-model="form.password"
+            class="f-password"
+            input-class="f-input"
+            :class="{ 'is-invalid': !!passwordErr }"
+            :feedback="false"
+            toggle-mask
+            @input="passwordErr = ''"
+          />
+          <small v-if="passwordErr" class="f-err-text">{{ passwordErr }}</small>
+        </div>
+      </div>
+
+      <!-- 贯穿分割线 2: 账号信息与头像之间 -->
+      <div class="f-divider" role="separator"></div>
+
+      <!-- ── Section 2: 用户头像 ── -->
+      <div class="f-section">
+        <div class="f-field">
+          <label class="f-label">用户头像</label>
+          <div class="f-avatar-wrap">
+            <div class="f-avatar-preview">
+              <img v-if="form.avatar" :src="form.avatar" class="f-avatar-img" alt="头像预览" />
+              <FluentIcon v-else name="person" :size="24" class="f-avatar-empty-icon" />
+            </div>
+
+            <div class="f-avatar-actions-area">
+              <div class="f-avatar-btn-row">
+                <button type="button" class="f-avatar-btn" @click="triggerFileInput">
+                  <FluentIcon name="arrow-upload" :size="13" />
+                  <span>上传图片</span>
                 </button>
-                <button type="button" class="add-org-cancel-btn" @click="showAddOrgInput = false">
-                  取消
+                <button v-if="form.avatar" type="button" class="f-avatar-btn remove" @click="form.avatar = ''">
+                  <FluentIcon name="dismiss" :size="13" />
+                  <span>移除</span>
                 </button>
+                <input ref="fileInputRef" type="file" accept="image/*" style="display:none" @change="handleFileUpload" />
               </div>
-            </template>
-          </div>
 
-          <template v-if="!isEditing">
-            <label class="sf-label">初始密码 <span class="sf-req">*</span></label>
-            <div>
-              <Password
-                class="sf-full"
-                input-class="sf-full"
-                :class="{ 'p-invalid': !!passwordErr }"
-                v-model="form.password"
-                placeholder="至少 8 位密码"
-                :feedback="false"
-                toggle-mask
-                @input="passwordErr = ''"
-              />
-              <small v-if="passwordErr" class="sf-err-msg">{{ passwordErr }}</small>
-            </div>
-          </template>
-        </div>
-      </section>
-
-      <!-- Avatar Management Section -->
-      <section class="entity-section">
-        <header class="entity-section-hd">
-          <span class="entity-section-title">用户头像</span>
-          <span class="entity-section-aside">设置本地图片或预设风格</span>
-        </header>
-        <div class="avatar-manager-wrap">
-          <div class="avatar-preview-box">
-            <img v-if="form.avatar" :src="form.avatar" class="avatar-preview-img" alt="头像预览" />
-            <div v-else class="avatar-preview-placeholder">
-              <FluentIcon name="person" :size="28" />
-            </div>
-          </div>
-
-          <div class="avatar-controls">
-            <div class="avatar-btn-row">
-              <button type="button" class="avatar-action-btn avatar-upload-btn" @click="triggerFileInput">
-                <FluentIcon name="arrow-upload" :size="14" /> 上传头像
-              </button>
-              <button v-if="form.avatar" type="button" class="avatar-action-btn avatar-clear-btn" @click="form.avatar = ''">
-                <FluentIcon name="delete" :size="14" /> 移除
-              </button>
-              <input ref="fileInputRef" type="file" accept="image/*" style="display:none" @change="handleFileUpload" />
-            </div>
-            <div class="avatar-presets-label">选择预设头像风格：</div>
-            <div class="avatar-presets-grid">
-              <button
-                v-for="(preset, pIdx) in PRESET_AVATARS"
-                :key="pIdx"
-                type="button"
-                class="preset-avatar-btn"
-                :class="{ active: form.avatar === preset.svg }"
-                :title="preset.name"
-                @click="form.avatar = preset.svg"
-              >
-                <img :src="preset.svg" :alt="preset.name" />
-              </button>
+              <!-- 预设头像色彩 -->
+              <div class="f-presets-row">
+                <span class="f-presets-label">预设风格：</span>
+                <div class="f-presets-grid">
+                  <button
+                    v-for="(preset, pIdx) in PRESET_AVATARS"
+                    :key="pIdx"
+                    type="button"
+                    class="f-preset-btn"
+                    :class="{ active: form.avatar === preset.svg }"
+                    :title="preset.name"
+                    @click="form.avatar = preset.svg"
+                  >
+                    <img :src="preset.svg" :alt="preset.name" />
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
-      </section>
+      </div>
 
-      <section class="entity-section">
-        <header class="entity-section-hd">
-          <span class="entity-section-title">权限设置</span>
-        </header>
-        <label class="admin-toggle" :class="{ disabled: isSoleAdmin }">
+      <!-- 贯穿分割线 3: 头像与权限设置之间 -->
+      <div class="f-divider" role="separator"></div>
+
+      <!-- ── Section 3: 权限设置 ── -->
+      <div class="f-section">
+        <label class="f-admin-toggle" :class="{ disabled: isSoleAdmin }">
           <Checkbox v-model="form.isSystemAdmin" binary :disabled="isSoleAdmin" />
-          <div class="admin-toggle-text">
-            <span class="admin-toggle-title">授予系统管理员权限</span>
-            <span class="admin-toggle-sub">
+          <div class="f-admin-meta">
+            <span class="f-admin-title">授予系统管理员权限</span>
+            <span class="f-admin-desc">
               <template v-if="isSoleAdmin">
-                <span class="sole-admin-warning"><FluentIcon name="warning" :size="14" /> 当前为系统唯一管理员，不可取消管理员权限</span>
+                <span class="f-sole-admin-warn"><FluentIcon name="warning" :size="13" />当前为系统唯一管理员，不可取消管理员权限</span>
               </template>
               <template v-else>
-                管理员可管理用户账号及全部系统设置
+                管理员可管理所有用户账号、角色权限及全部系统核心设置
               </template>
             </span>
           </div>
         </label>
-      </section>
+      </div>
     </div>
 
+    <!-- ── Footer ── -->
     <template #footer>
-      <div class="entity-footer">
-        <Button label="取消" severity="secondary" outlined size="small" class="sf-foot-btn" @click="emit('close')" />
-        <Button size="small" class="sf-foot-btn" @click="doSave">
-          <FluentIcon name="save" :size="14" />
-          <span>保存</span>
-        </Button>
+      <div class="f-footer-layout">
+        <div class="f-footer-hint">
+        </div>
+
+        <div class="f-footer-actions">
+          <button
+            type="button"
+            class="f-btn f-btn-sec"
+            @click="emit('close')"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            class="f-btn f-btn-pri"
+            @click="doSave"
+          >
+            <FluentIcon name="checkmark-circle" :size="14" />
+            <span>保存</span>
+          </button>
+        </div>
       </div>
     </template>
   </Dialog>
+
+  <!-- ── 独立组织管理弹窗 ── -->
+  <OrganizationModal
+    :visible="showOrgModal"
+    @close="showOrgModal = false"
+    @updated="onOrganizationsUpdated"
+  />
 </template>
 
 <style scoped>
-.entity-dialog-hd { display: flex; align-items: center; gap: 12px; }
-.entity-dialog-hd-icon {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 36px; height: 36px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #3b5998 0%, #2b5797 100%);
-  color: #fff; font-size: 20px;
-  flex-shrink: 0;
-}
-.entity-dialog-hd-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.entity-dialog-hd-title { font-size: 16px; font-weight: 600; color: var(--text-primary, #272835); line-height: 24px; }
-.entity-dialog-hd-sub { font-size: 12px; color: var(--text-secondary, #525866); line-height: 18px; }
-.entity-body { display: flex; flex-direction: column; padding: 16px 20px; gap: 14px; }
-.entity-section {
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 12px 14px;
-  display: flex; flex-direction: column; gap: 10px;
-}
-.entity-section-hd {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  font-size: 12px;
-}
-.entity-section-title { font-weight: 600; color: #334155; letter-spacing: .04em; }
-.entity-section-aside { font-size: 12px; color: #64748b; }
-.sf-grid { display: grid; grid-template-columns: 80px 1fr; gap: 10px; align-items: center; }
-.sf-label { font-size: 13px; color: #475569; text-align: right; white-space: nowrap; }
-.sf-req { color: #d93025; }
-.sf-full { width: 100%; }
+/* ═══════════════════════════════════════════════════════════════════════════
+   Fluent 2 — User Form Modal (Cardless Flat + Edge-to-Edge Dividers)
+   ═══════════════════════════════════════════════════════════════════════════ */
 
-:deep(.p-inputtext) {
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 6px;
-  font-size: 13px;
+/* ── Dialog Shell Overrides ── */
+:deep(.p-dialog.fui-user-dialog),
+:global(.fui-user-dialog.p-dialog) {
+  border-radius: var(--fui-radius-lg, 8px) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  box-shadow: var(--fui-shadow-dialog, 0 8px 32px rgba(0, 0, 0, 0.16)) !important;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  overflow: hidden !important;
 }
 
-.sf-err-msg { display: block; margin-top: 2px; color: #d93025; font-size: 12px; }
+:deep(.fui-user-dialog .p-dialog-header),
+:global(.fui-user-dialog .p-dialog-header) {
+  padding: 14px 20px 12px 20px !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border-bottom: none !important;
+}
 
-/* Organization Selector Styles */
-.org-select-row {
+:deep(.fui-user-dialog .p-dialog-content),
+:global(.fui-user-dialog .p-dialog-content) {
+  padding: 0 20px 14px 20px !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  overflow-x: hidden !important;
+}
+
+:deep(.fui-user-dialog .p-dialog-footer),
+:global(.fui-user-dialog .p-dialog-footer) {
+  padding: 12px 20px !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border-top: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+}
+
+/* ── 1. Header ── */
+.f-header {
   display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.org-select-input {
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 6px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  font-size: 13px;
-  color: #1e293b;
-  outline: none;
-  transition: border-color 0.15s ease;
-}
-.org-select-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
-}
-.add-org-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 6px;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
-  color: #2563eb;
-  font-size: 12px;
-  font-weight: 400;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.15s ease;
-}
-.add-org-btn:hover {
-  background: #eff6ff;
-  border-color: #93c5fd;
-}
-.add-org-inline {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 12px;
   width: 100%;
 }
-.add-org-submit-btn {
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 6px;
-  border: none;
-  background: #2563eb;
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 400;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.add-org-submit-btn:disabled {
-  background: #94a3b8;
-  cursor: not-allowed;
-}
-.add-org-cancel-btn {
-  height: 32px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #64748b;
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
 
-/* Avatar Manager Styles */
-.avatar-manager-wrap {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-.avatar-preview-box {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  border: 2px solid #e2e8f0;
-  overflow: hidden;
-  background: #f1f5f9;
+.f-header-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand, #0F6CBD);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
-.avatar-preview-img {
+.f-header-badge.is-edit {
+  background: #F0F4F8;
+  color: #2B579A;
+}
+
+.f-header-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.f-title {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--fui-text-1, #242424);
+  line-height: 22px;
+}
+
+.f-desc {
+  font-size: 12px;
+  color: var(--fui-text-3, #616161);
+  margin: 2px 0 0;
+  line-height: 17px;
+}
+
+/* ── 2. Body & Sections ── */
+.f-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+}
+
+/* ── 贯穿分割线 (Edge-to-Edge) ── */
+.f-divider {
+  height: 1px;
+  background-color: var(--fui-stroke-2, #E0E0E0);
+  margin: 2px -20px;
+  width: calc(100% + 40px);
+  border: none;
+  flex-shrink: 0;
+}
+
+.f-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.f-row-2col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.f-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.f-field-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.f-action-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  color: var(--fui-brand, #0F6CBD);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 0;
+  transition: opacity 80ms ease;
+}
+.f-action-link:hover {
+  opacity: 0.8;
+  text-decoration: underline;
+}
+
+.f-label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--fui-text-2, #424242);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.f-req {
+  color: var(--fui-status-danger-fg, #BC1010);
+  font-weight: 700;
+  margin-left: 1px;
+}
+
+/* ── 3. Filled Subtle Input Controls & Select ── */
+:deep(.fui-user-dialog .f-input.p-inputtext),
+:global(.fui-user-dialog .f-input.p-inputtext) {
+  height: 32px !important;
+  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  color: var(--fui-text-1, #242424) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  padding: 0 10px !important;
+  transition: all 80ms ease !important;
+  box-shadow: none !important;
+  outline: none !important;
+  width: 100% !important;
+}
+
+:deep(.fui-user-dialog .f-input.p-inputtext.is-invalid),
+:global(.fui-user-dialog .f-input.p-inputtext.is-invalid) {
+  border-color: var(--fui-status-danger-fg, #BC1010) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+}
+
+:deep(.fui-user-dialog .f-select.p-select),
+:global(.fui-user-dialog .f-select.p-select) {
+  height: 32px !important;
+  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  transition: all 80ms ease !important;
+  box-shadow: none !important;
+  outline: none !important;
+  width: 100% !important;
+}
+
+:deep(.fui-user-dialog .f-select .p-select-label),
+:global(.fui-user-dialog .f-select .p-select-label) {
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: var(--fui-text-1, #242424) !important;
+  padding: 0 10px !important;
+  line-height: 30px !important;
+}
+
+:deep(.fui-user-dialog .f-password.p-password),
+:global(.fui-user-dialog .f-password.p-password) {
+  width: 100% !important;
+  display: block !important;
+}
+
+/* Hover States */
+:deep(.fui-user-dialog .f-input.p-inputtext:hover),
+:deep(.fui-user-dialog .f-select.p-select:hover),
+:global(.fui-user-dialog .f-input.p-inputtext:hover),
+:global(.fui-user-dialog .f-select.p-select:hover) {
+  background: var(--fui-neutral-bg-3, #F5F5F5) !important;
+  border-color: var(--fui-stroke-1, #D1D1D1) !important;
+}
+
+/* Focus States */
+:deep(.fui-user-dialog .f-input.p-inputtext:focus),
+:deep(.fui-user-dialog .f-select.p-select:focus-within),
+:global(.fui-user-dialog .f-input.p-inputtext:focus),
+:global(.fui-user-dialog .f-select.p-select:focus-within) {
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.f-err-text {
+  display: block;
+  color: var(--fui-status-danger-fg, #BC1010);
+  font-size: 11.5px;
+}
+
+/* ── 4. Avatar Section ── */
+.f-avatar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+}
+
+.f-avatar-preview {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 1.5px solid var(--fui-stroke-1, #D1D1D1);
+  overflow: hidden;
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.f-avatar-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.avatar-preview-placeholder {
-  font-size: 24px;
-  color: #94a3b8;
+
+.f-avatar-empty-icon {
+  color: var(--fui-text-3, #616161);
 }
-.avatar-controls {
+
+.f-avatar-actions-area {
   display: flex;
   flex-direction: column;
   gap: 6px;
   flex: 1;
   min-width: 0;
 }
-.avatar-btn-row {
+
+.f-avatar-btn-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
-.avatar-action-btn {
+
+.f-avatar-btn {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-sm, 3px);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  color: var(--fui-text-1, #242424);
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 400;
-  cursor: pointer;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #334155;
-  transition: all 0.15s ease;
+  transition: all 80ms ease;
 }
-.avatar-action-btn:hover {
-  background: #f8fafc;
-  border-color: #94a3b8;
+.f-avatar-btn:hover {
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
+  border-color: var(--fui-text-3, #616161);
 }
-.avatar-clear-btn {
-  color: #dc2626;
-  border-color: #fca5a5;
+.f-avatar-btn.remove {
+  color: var(--fui-status-danger-fg, #BC1010);
+  border-color: #FECACA;
 }
-.avatar-clear-btn:hover {
-  background: #fef2f2;
-  border-color: #f87171;
+.f-avatar-btn.remove:hover {
+  background: #FEF2F2;
+  border-color: var(--fui-status-danger-fg, #BC1010);
 }
-.avatar-presets-label {
-  font-size: 12px;
-  color: #64748b;
-  margin-top: 2px;
-}
-.avatar-presets-grid {
+
+.f-presets-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
-.preset-avatar-btn {
-  width: 26px;
-  height: 26px;
+
+.f-presets-label {
+  font-size: 11.5px;
+  color: var(--fui-text-3, #616161);
+}
+
+.f-presets-grid {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.f-preset-btn {
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   border: 2px solid transparent;
   padding: 0;
   background: none;
   cursor: pointer;
-  transition: transform 0.15s ease, border-color 0.15s ease;
+  transition: transform 80ms ease, border-color 80ms ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-.preset-avatar-btn img {
+.f-preset-btn img {
   width: 100%;
   height: 100%;
   border-radius: 50%;
   display: block;
 }
-.preset-avatar-btn:hover {
-  transform: scale(1.1);
+.f-preset-btn:hover {
+  transform: scale(1.15);
 }
-.preset-avatar-btn.active {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+.f-preset-btn.active {
+  border-color: var(--fui-brand, #0F6CBD);
+  box-shadow: 0 0 0 2px var(--fui-brand-subtle, #EBF3FC);
 }
 
-.admin-toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
-.admin-toggle.disabled { cursor: not-allowed; opacity: 0.85; }
-.admin-toggle-text { display: flex; flex-direction: column; gap: 2px; }
-.admin-toggle-title { font-size: 13px; font-weight: 600; color: #334155; }
-.admin-toggle-sub { font-size: 12px; color: #94a3b8; }
-.sole-admin-warning { color: #d97706; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
-.entity-footer { display: flex; justify-content: flex-end; gap: 8px; width: 100%; }
+/* ── 5. Admin Permissions Toggle ── */
+.f-admin-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  padding: 6px 0;
+}
+.f-admin-toggle.disabled {
+  cursor: not-allowed;
+  opacity: 0.8;
+}
 
-.sf-foot-btn {
-  height: 32px !important;
-  padding: 0 14px !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  border-radius: 6px !important;
+.f-admin-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.f-admin-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fui-text-1, #242424);
+}
+
+.f-admin-desc {
+  font-size: 11.5px;
+  color: var(--fui-text-3, #616161);
+}
+
+.f-sole-admin-warn {
+  color: #D97706;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ── 6. Footer 布局 ── */
+.f-footer-layout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.f-footer-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.f-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── 7. Buttons ── */
+.f-btn {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: var(--fui-radius-md, 4px);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 80ms ease;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.f-btn-sec {
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  color: var(--fui-text-2, #424242);
+}
+.f-btn-sec:hover:not(:disabled) {
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
+  border-color: var(--fui-text-3, #616161);
+}
+
+.f-btn-pri {
+  border: 1px solid transparent;
+  background: var(--fui-brand, #0F6CBD);
+  color: var(--fui-on-brand, #FFFFFF);
+}
+.f-btn-pri:hover:not(:disabled) {
+  background: var(--fui-brand-hover, #115EA3);
+}
+
+.f-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 </style>

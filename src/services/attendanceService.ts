@@ -41,6 +41,10 @@ export async function setAttendanceSalaryPassword(password: string): Promise<voi
   return apiPost<void>('/api/attendance/salary/password', { password })
 }
 
+export async function changeAttendanceSalaryPassword(oldPassword: string, newPassword: string): Promise<void> {
+  return apiPut<void>('/api/attendance/salary/password', { oldPassword, newPassword })
+}
+
 export async function accessAttendanceSalaryConfigs(month: string, password: string): Promise<AttendanceSalaryConfig[]> {
   return apiPost<AttendanceSalaryConfig[]>('/api/attendance/salary/access', { month, password })
 }

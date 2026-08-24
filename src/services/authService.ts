@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut } from './api'
+import { apiDelete, apiGet, apiPost, apiPut } from './api'
 import { setAuthSession, setAuthUser, clearAuthSession } from './authSession'
 import { restartDataSync, stopDataSync } from './dataSync'
 import type {
@@ -85,4 +85,12 @@ export async function getOrganizations(): Promise<Organization[]> {
 
 export async function createOrganization(input: { name: string; code?: string }): Promise<Organization> {
   return apiPost<Organization>('/api/organizations', input)
+}
+
+export async function updateOrganization(id: number, input: { name: string; code?: string }): Promise<Organization> {
+  return apiPut<Organization>(`/api/organizations/${id}`, input)
+}
+
+export async function deleteOrganization(id: number): Promise<{ success: boolean }> {
+  return apiDelete<{ success: boolean }>(`/api/organizations/${id}`)
 }

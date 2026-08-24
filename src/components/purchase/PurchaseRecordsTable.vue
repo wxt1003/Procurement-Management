@@ -280,7 +280,8 @@ function getPaymentTooltip(r: PurchaseRecord): string {
               :class="{ active: filters?.stockStatus === 0, 'tone-pending': filters?.stockStatus === 0 }"
               @click="emit('filterStock', 0)"
             >
-              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-text-3, #616161)"></span>
+              <span class="stock-dot stock-dot--amber"></span>
+              <span class="stock-dot stock-dot--green"></span>
               <span>未入库</span>
               <span class="fb-segment-badge">{{ unstockedCount }}</span>
             </button>
@@ -596,10 +597,18 @@ function getPaymentTooltip(r: PurchaseRecord): string {
               <button
                 type="button"
                 class="fb-status-pill status-action"
-                :class="r.qty < 0 ? (r.stockStatus === 1 ? 'complete' : 'processing') : (r.stockStatus === 1 ? 'complete' : (r.stockStatus === 2 ? 'processing' : 'pending'))"
+                :class="[
+                  r.qty < 0
+                    ? (r.stockStatus === 1 ? 'complete' : 'processing')
+                    : (r.stockStatus === 1 ? 'complete' : (r.stockStatus === 2 ? 'processing' : 'pending dual-dot'))
+                ]"
                 title="点击直接流转入库状态"
                 @click.stop="emit('cycleStock', r)"
               >
+                <template v-if="r.qty >= 0 && r.stockStatus === 0">
+                  <span class="stock-dot stock-dot--amber"></span>
+                  <span class="stock-dot stock-dot--green"></span>
+                </template>
                 <span>{{ getStockLabel(r) }}</span>
               </button>
             </td>

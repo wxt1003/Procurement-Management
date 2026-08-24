@@ -3,7 +3,7 @@ import { reactive, watch, computed, ref, nextTick } from 'vue'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
-import Button from 'primevue/button'
+import ToggleSwitch from 'primevue/toggleswitch'
 import { getCustomers } from '../../services/debtService'
 import type { Customer, CreateCustomerDto, CustomerType } from '../../types'
 
@@ -68,7 +68,7 @@ function focusNextInput(current: 'name' | 'phone' | 'remark' | 'address' | 'reci
   else if (current === 'remark' && form.withLedger) focusInput(addressInput)
   else if (current === 'address') focusInput(recipientInput)
   else if (current === 'recipient') focusInput(recipientPhoneInput)
-  else focusInput(nameInput)
+  else if ((current === 'remark' || current === 'recipientPhone') && canSave.value) doSave()
 }
 
 watch(() => props.visible, async (v) => {
@@ -100,7 +100,7 @@ const phoneDupCustomers = computed(() => {
 
 const phoneDupMessage = computed(() => {
   const names = phoneDupCustomers.value.map(customer => customer.name).join('、')
-  return `联系电话已关联客户「${names}」，请直接在该客户名下新建送货信息。`
+  return `电话已关联现有客户「${names}」，请直接在其名下新建送货账本`
 })
 
 const canSave = computed(() => {
@@ -110,29 +110,6 @@ const canSave = computed(() => {
   if (form.withLedger && !form.address.trim()) return false
   return true
 })
-
-const previewName = computed(() => form.name.trim() || '新客户')
-const previewPhone = computed(() => form.phone.trim() || '未填写电话')
-
-const typeChipClass = computed(() => {
-  if (form.type === 'COMPANY') return 'fui-pill--info'
-  if (form.type === 'RETAIL') return 'fui-pill--warning'
-  return 'fui-pill--success'
-})
-
-const typeChipIcon = computed(() => {
-  if (form.type === 'COMPANY') return 'building'
-  if (form.type === 'RETAIL') return 'bag'
-  return 'person'
-})
-
-const typeChipLabel = computed(() => {
-  if (form.type === 'COMPANY') return '公司客户'
-  if (form.type === 'RETAIL') return '零售客户'
-  return '个人客户'
-})
-
-const typeLogoClass = computed(() => `type-${form.type.toLowerCase()}`)
 
 function selectType(t: CustomerType) {
   form.type = t
@@ -158,294 +135,228 @@ function onUpdateVisible(v: boolean) {
 </script>
 
 <template>
+  <!-- ── Fluent 2 Customer Modal (480px Standard Cardless Flat Layout) ── -->
   <Dialog
     :visible="visible"
     modal
-    :style="{ width: '580px', maxWidth: 'calc(100vw - 32px)' }"
+    class="fui-customer-dialog"
+    :style="{ width: '480px', maxWidth: 'calc(100vw - 32px)' }"
     :draggable="false"
     :dismissable-mask="true"
-    class="fui-customer-dialog"
-    :pt="{
-      header: { class: 'fui-dlg-header' },
-      content: { class: 'fui-dlg-content' },
-      footer: { class: 'fui-dlg-footer' },
-    }"
     @update:visible="onUpdateVisible"
   >
-    <!-- ── 1. Header (Fluent 2 对话框标题栏) ── -->
+    <!-- ── Header ── -->
     <template #header>
-      <div class="fui-dialog-header">
-        <div class="fui-header-icon" :class="{ 'is-edit': isEditing }">
-          <FluentIcon :name="isEditing ? 'user-edit' : 'user-plus'" :size="18" aria-hidden="true" />
+      <div class="f-header">
+        <div class="f-header-badge" :class="{ 'is-edit': isEditing }">
+          <FluentIcon :name="isEditing ? 'edit' : 'person-add'" :size="18" />
         </div>
-        <div class="fui-header-text">
-          <div class="fui-header-title-row">
-            <span class="fui-title">{{ isEditing ? '修改客户信息' : '添加客户' }}</span>
-          </div>
-          <p class="fui-desc">
-            {{ isEditing ? '更新客户类型、名称、电话与备注' : '建立客户档案，可同步创建首个送货账本' }}
+        <div class="f-header-text">
+          <div class="f-title">{{ isEditing ? '修改客户信息' : '添加客户' }}</div>
+          <p class="f-desc">
+            {{ isEditing ? '更新客户类型、名称、电话与备注说明' : '建立客户档案，可同步创建首个送货账本' }}
           </p>
         </div>
       </div>
     </template>
 
-    <!-- ── 2. Form Body (Fluent 2 表单区域) ── -->
-    <div class="fui-dialog-form">
-      <!-- Live Preview Card (实时档案卡片) -->
-      <div class="fui-preview-card" aria-label="档案预览">
-        <div class="fui-preview-avatar" :class="typeLogoClass">
-          <FluentIcon :name="typeChipIcon" :size="20" aria-hidden="true" />
-        </div>
-        <div class="fui-preview-meta">
-          <div class="fui-preview-name" :class="{ placeholder: !form.name.trim() }">
-            {{ previewName }}
+    <!-- ── Body ── -->
+    <div class="f-body">
+      <!-- 贯穿分割线 1: 标题与客户类型之间 -->
+      <div class="f-divider" role="separator"></div>
+
+      <!-- ── Section 1: 客户类型选择器 (Segmented Group) ── -->
+      <div class="f-section">
+        <div class="f-field">
+          <label class="f-label">客户类型 <span class="f-req">*</span></label>
+          <div class="f-type-segment" role="radiogroup" aria-label="选择客户类型">
+            <button
+              type="button"
+              role="radio"
+              :aria-checked="form.type === 'COMPANY'"
+              class="f-type-btn"
+              :class="{ active: form.type === 'COMPANY' }"
+              @click="selectType('COMPANY')"
+            >
+              <FluentIcon name="building" :size="14" />
+              <span>公司客户</span>
+            </button>
+
+            <button
+              type="button"
+              role="radio"
+              :aria-checked="form.type === 'INDIVIDUAL'"
+              class="f-type-btn"
+              :class="{ active: form.type === 'INDIVIDUAL' }"
+              @click="selectType('INDIVIDUAL')"
+            >
+              <FluentIcon name="person" :size="14" />
+              <span>个人客户</span>
+            </button>
+
+            <button
+              type="button"
+              role="radio"
+              :aria-checked="form.type === 'RETAIL'"
+              class="f-type-btn"
+              :class="{ active: form.type === 'RETAIL' }"
+              @click="selectType('RETAIL')"
+            >
+              <FluentIcon name="bag" :size="14" />
+              <span>零售客户</span>
+            </button>
           </div>
-          <div class="fui-preview-sub">
-            <span class="fui-status-pill" :class="typeChipClass">
-              <FluentIcon :name="typeChipIcon" :size="12" aria-hidden="true" />
-              {{ typeChipLabel }}
-            </span>
-            <span class="fui-preview-phone tnum" :class="{ muted: !form.phone.trim() }">
-              <FluentIcon name="phone" :size="12" aria-hidden="true" />
-              {{ previewPhone }}
-            </span>
-          </div>
-        </div>
-        <div v-if="!isEditing && form.withLedger" class="fui-preview-result">
-          <span><FluentIcon name="user-check" :size="12" aria-hidden="true" />客户档案</span>
-          <FluentIcon name="add" :size="10" class="fui-result-plus" aria-hidden="true" />
-          <span><FluentIcon name="book-2" :size="12" aria-hidden="true" />送货账本</span>
         </div>
       </div>
 
-      <!-- 客户类型选择卡片组 -->
-      <div class="fui-form-field">
-        <label class="fui-form-label">
-          <span>客户类型 <span class="req">*</span></span>
-        </label>
-        <div class="fui-type-grid" role="radiogroup" aria-label="选择客户类型">
-          <button
-            type="button"
-            role="radio"
-            :aria-checked="form.type === 'COMPANY'"
-            class="fui-type-card"
-            :class="{ active: form.type === 'COMPANY' }"
-            @click="selectType('COMPANY')"
-          >
-            <div class="fui-type-icon company"><FluentIcon name="building" :size="18" aria-hidden="true" /></div>
-            <div class="fui-type-meta">
-              <div class="fui-type-title">公司</div>
-              <div class="fui-type-sub">长期合作的装饰/工程公司</div>
-            </div>
-            <FluentIcon v-if="form.type === 'COMPANY'" name="checkmark-circle" :filled="true" :size="14" class="fui-type-check" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            role="radio"
-            :aria-checked="form.type === 'INDIVIDUAL'"
-            class="fui-type-card"
-            :class="{ active: form.type === 'INDIVIDUAL' }"
-            @click="selectType('INDIVIDUAL')"
-          >
-            <div class="fui-type-icon individual"><FluentIcon name="person" :size="18" aria-hidden="true" /></div>
-            <div class="fui-type-meta">
-              <div class="fui-type-title">个人</div>
-              <div class="fui-type-sub">工长、项目经理、散户</div>
-            </div>
-            <FluentIcon v-if="form.type === 'INDIVIDUAL'" name="checkmark-circle" :filled="true" :size="14" class="fui-type-check" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            role="radio"
-            :aria-checked="form.type === 'RETAIL'"
-            class="fui-type-card"
-            :class="{ active: form.type === 'RETAIL' }"
-            @click="selectType('RETAIL')"
-          >
-            <div class="fui-type-icon retail"><FluentIcon name="bag" :size="18" aria-hidden="true" /></div>
-            <div class="fui-type-meta">
-              <div class="fui-type-title">零售</div>
-              <div class="fui-type-sub">一次性客户、现结短账期</div>
-            </div>
-            <FluentIcon v-if="form.type === 'RETAIL'" name="checkmark-circle" :filled="true" :size="14" class="fui-type-check" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      <!-- 客户名称与联系电话 -->
-      <div class="fui-form-row">
-        <div class="fui-form-field fui-flex-2">
-          <label class="fui-form-label" for="cf-name">
-            <span>客户名称 <span class="req">*</span></span>
-          </label>
-          <div class="fui-input-box">
-            <FluentIcon name="person" :size="14" class="fui-input-icon" aria-hidden="true" />
+      <!-- ── Section 2: 客户姓名与电话 (双列严格 1fr 1fr 栅格) ── -->
+      <div class="f-section">
+        <div class="f-row-2col">
+          <!-- 客户名称 -->
+          <div class="f-field">
+            <label class="f-label" for="cf-name">
+              <span>客户名称 <span class="f-req">*</span></span>
+            </label>
             <InputText
               id="cf-name"
               ref="nameInput"
               v-model="form.name"
               :placeholder="form.type === 'COMPANY' ? '例如：建材装饰公司A' : '例如：张老板'"
-              class="fui-inner-input"
+              class="f-input"
               autofocus
               @keydown.enter.prevent="focusNextInput('name')"
             />
           </div>
-        </div>
 
-        <div class="fui-form-field fui-flex-1">
-          <label class="fui-form-label" for="cf-phone">
-            <span>联系电话 <span class="req">*</span></span>
-          </label>
-          <div class="fui-input-box" :class="{ 'is-invalid': phoneDupCustomers.length }">
-            <FluentIcon name="phone" :size="14" class="fui-input-icon" aria-hidden="true" />
+          <!-- 联系电话 -->
+          <div class="f-field">
+            <label class="f-label" for="cf-phone">
+              <span>联系电话 <span class="f-req">*</span></span>
+            </label>
             <InputText
               id="cf-phone"
               ref="phoneInput"
               v-model="form.phone"
               placeholder="请输入联系电话"
-              class="fui-inner-input tnum"
+              class="f-input tnum"
+              :class="{ 'is-invalid': phoneDupCustomers.length > 0 }"
               @keydown.enter.prevent="focusNextInput('phone')"
             />
           </div>
         </div>
-      </div>
 
-      <!-- 重复电话警告提示 -->
-      <div v-if="phoneDupCustomers.length" class="fui-phone-warn-banner" :title="phoneDupMessage">
-        <FluentIcon name="warning" :size="14" aria-hidden="true" />
-        <span>{{ phoneDupMessage }}</span>
-      </div>
+        <!-- 电话重复提示 (固定高度容器，防高度抖动) -->
+        <div class="f-warn-banner-container" :class="{ 'is-visible': phoneDupCustomers.length > 0 }">
+          <div v-if="phoneDupCustomers.length > 0" class="f-warn-banner">
+            <FluentIcon name="warning" :size="13" class="f-warn-icon" />
+            <span class="f-warn-text">{{ phoneDupMessage }}</span>
+          </div>
+        </div>
 
-      <!-- 备注信息 -->
-      <div class="fui-form-field">
-        <label class="fui-form-label" for="cf-remark">
-          <span>备注说明</span>
-        </label>
-        <div class="fui-input-box fui-textarea-box">
-          <FluentIcon name="note" :size="14" class="fui-input-icon" aria-hidden="true" />
+        <!-- 备注说明 -->
+        <div class="f-field">
+          <label class="f-label" for="cf-remark">备注说明</label>
           <Textarea
             id="cf-remark"
             ref="remarkInput"
             v-model="form.remark"
-            placeholder="经办人 / 常驻联系地址 / 特别结算说明…"
+            placeholder="经办人 / 常驻联系地址 / 特别结算说明（选填）"
             rows="2"
             auto-resize
-            class="fui-inner-input fui-inner-textarea"
+            class="f-textarea"
             @keydown.enter.prevent="focusNextInput('remark')"
           />
         </div>
       </div>
 
-      <!-- 附加选项：同时创建首个送货账本 (仅在新增模式下显示) -->
+      <!-- ── Section 3: 附加选项 - 同时创建首个送货账本 (仅在新增模式下显示) ── -->
       <template v-if="!isEditing">
-        <div class="fui-form-divider">
-          <span class="fui-divider-text">附加选项</span>
-        </div>
+        <!-- 贯穿分割线 2 -->
+        <div class="f-divider" role="separator"></div>
 
-        <div class="fui-ledger-accordion" :class="{ 'is-active': form.withLedger }">
-          <button
-            type="button"
-            class="fui-ledger-toggle-btn"
-            :aria-expanded="form.withLedger"
-            @click="form.withLedger = !form.withLedger"
-          >
-            <div class="fui-ledger-toggle-icon">
-              <FluentIcon name="location" :size="18" aria-hidden="true" />
+        <div class="f-section">
+          <div class="f-toggle-row" @click="form.withLedger = !form.withLedger">
+            <div class="f-toggle-meta">
+              <span class="f-toggle-title">
+                <FluentIcon name="location" :size="14" />
+                <span>同时创建首个送货账本</span>
+              </span>
+              <span class="f-toggle-desc">建立客户档案的同时，为其新建首个项目送货地址</span>
             </div>
-            <div class="fui-ledger-toggle-meta">
-              <div class="fui-ledger-title">同时创建首个送货账本</div>
-              <div class="fui-ledger-sub">勾选后立即为该客户建立一个项目送货地址账本</div>
-            </div>
-            <div class="fui-switch-pill" :class="{ on: form.withLedger }">
-              <span class="fui-switch-dot"></span>
-            </div>
-          </button>
+            <ToggleSwitch :model-value="form.withLedger" @click.stop="form.withLedger = !form.withLedger" />
+          </div>
 
-          <transition name="fui-collapse">
-            <div v-if="form.withLedger" class="fui-ledger-subform">
-              <div class="fui-form-field">
-                <label class="fui-form-label" for="cf-address">
-                  <span>项目 / 送货地址 <span class="req">*</span></span>
-                </label>
-                <div class="fui-input-box">
-                  <FluentIcon name="location" :size="14" class="fui-input-icon" aria-hidden="true" />
-                  <InputText
-                    id="cf-address"
-                    ref="addressInput"
-                    v-model="form.address"
-                    placeholder="例如：航天城二期商业街商铺装修"
-                    class="fui-inner-input"
-                    @keydown.enter.prevent="focusNextInput('address')"
-                  />
-                </div>
+          <!-- 账本表单字段 -->
+          <div v-if="form.withLedger" class="f-ledger-fields">
+            <div class="f-field">
+              <label class="f-label" for="cf-address">
+                <span>项目 / 送货地址 <span class="f-req">*</span></span>
+              </label>
+              <InputText
+                id="cf-address"
+                ref="addressInput"
+                v-model="form.address"
+                placeholder="例如：航天城二期商业街商铺装修"
+                class="f-input"
+                @keydown.enter.prevent="focusNextInput('address')"
+              />
+            </div>
+
+            <div class="f-row-2col">
+              <div class="f-field">
+                <label class="f-label" for="cf-recipient">收货人</label>
+                <InputText
+                  id="cf-recipient"
+                  ref="recipientInput"
+                  v-model="form.recipient"
+                  placeholder="例如：陈经理"
+                  class="f-input"
+                  @keydown.enter.prevent="focusNextInput('recipient')"
+                />
               </div>
 
-              <div class="fui-form-row">
-                <div class="fui-form-field">
-                  <label class="fui-form-label" for="cf-recipient">
-                    <span>收货人</span>
-                  </label>
-                  <div class="fui-input-box">
-                    <FluentIcon name="person-circle" :size="14" class="fui-input-icon" aria-hidden="true" />
-                    <InputText
-                      id="cf-recipient"
-                      ref="recipientInput"
-                      v-model="form.recipient"
-                      placeholder="例如：陈经理"
-                      class="fui-inner-input"
-                      @keydown.enter.prevent="focusNextInput('recipient')"
-                    />
-                  </div>
-                </div>
-
-                <div class="fui-form-field">
-                  <label class="fui-form-label" for="cf-recipient-phone">
-                    <span>收货电话</span>
-                  </label>
-                  <div class="fui-input-box">
-                    <FluentIcon name="phone" :size="14" class="fui-input-icon" aria-hidden="true" />
-                    <InputText
-                      id="cf-recipient-phone"
-                      ref="recipientPhoneInput"
-                      v-model="form.recipientPhone"
-                      placeholder="13800138000"
-                      class="fui-inner-input tnum"
-                      @keydown.enter.prevent="focusNextInput('recipientPhone')"
-                    />
-                  </div>
-                </div>
+              <div class="f-field">
+                <label class="f-label" for="cf-recipient-phone">收货电话</label>
+                <InputText
+                  id="cf-recipient-phone"
+                  ref="recipientPhoneInput"
+                  v-model="form.recipientPhone"
+                  placeholder="例如：13800138000"
+                  class="f-input tnum"
+                  @keydown.enter.prevent="focusNextInput('recipientPhone')"
+                />
               </div>
             </div>
-          </transition>
+          </div>
         </div>
       </template>
     </div>
 
-    <!-- ── 3. Footer (Fluent 2 底部操作栏) ── -->
+    <!-- ── Footer ── -->
     <template #footer>
-      <div class="fui-dialog-footer">
-        <div class="fui-footer-tip">
-          <FluentIcon name="info" :size="14" aria-hidden="true" />
-          <span>带 <em class="req-star">*</em> 标记的为必填项</span>
+      <div class="f-footer-layout">
+        <div class="f-footer-hint">
+          <FluentIcon name="info" :size="13" />
+          <span>带 <span class="f-req">*</span> 为必填项</span>
         </div>
-        <div class="fui-footer-actions">
-          <Button
-            label="取消"
-            severity="secondary"
-            class="fui-btn-secondary"
+
+        <div class="f-footer-actions">
+          <button
+            type="button"
+            class="f-btn f-btn-sec"
             @click="emit('close')"
-          />
-          <Button
-            :label="isEditing ? '保存修改' : (form.withLedger ? '保存并建账本' : '保存客户')"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            class="f-btn f-btn-pri"
             :disabled="!canSave"
-            class="fui-btn-primary"
             @click="doSave"
           >
-            <FluentIcon name="save" :size="14" />
+            <FluentIcon name="checkmark-circle" :size="14" />
             <span>{{ isEditing ? '保存修改' : (form.withLedger ? '保存并建账本' : '保存客户') }}</span>
-          </Button>
+          </button>
         </div>
       </div>
     </template>
@@ -453,760 +364,393 @@ function onUpdateVisible(v: boolean) {
 </template>
 
 <style scoped>
-/* ═══════════════════════════════════════════════════
-   FLUENT 2 DIALOG SPECIFICATION STYLES
-═══════════════════════════════════════════════════ */
+/* ═══════════════════════════════════════════════════════════════════════════
+   Fluent 2 — Customer Form Modal (Cardless Flat + Edge-to-Edge Dividers)
+   ═══════════════════════════════════════════════════════════════════════════ */
 
-:global(.fui-customer-dialog) {
-  overflow: hidden;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-lg, 8px);
-  box-shadow: var(--fui-shadow-dialog, 0 0 8px rgba(0, 0, 0, 0.12), 0 16px 32px rgba(0, 0, 0, 0.16));
-  background-color: var(--fui-neutral-bg-1, #FFFFFF);
-  font-family: var(--fui-font-base, "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif);
+/* ── Dialog Shell Overrides ── */
+:deep(.p-dialog.fui-customer-dialog),
+:global(.fui-customer-dialog.p-dialog) {
+  border-radius: var(--fui-radius-lg, 8px) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  box-shadow: var(--fui-shadow-dialog, 0 8px 32px rgba(0, 0, 0, 0.16)) !important;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  overflow: hidden !important;
 }
 
-:global(.fui-dlg-header) {
-  padding: 0 !important;
-  border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0);
-  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+:deep(.fui-customer-dialog .p-dialog-header),
+:global(.fui-customer-dialog .p-dialog-header) {
+  padding: 14px 20px 12px 20px !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border-bottom: none !important;
 }
 
-:global(.fui-dlg-header .p-dialog-header-actions) {
-  position: absolute;
-  right: 14px;
-  top: 14px;
+:deep(.fui-customer-dialog .p-dialog-content),
+:global(.fui-customer-dialog .p-dialog-content) {
+  padding: 0 20px 14px 20px !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  overflow-x: hidden !important;
 }
 
-:global(.fui-dlg-header .p-dialog-header-actions .p-button) {
-  width: 32px;
-  height: 32px;
-  border: 1px solid transparent;
-  border-radius: var(--fui-radius-md, 4px);
-  background: transparent;
-  color: var(--fui-text-3, #616161);
-  transition: background-color 0.12s ease, color 0.12s ease;
-}
-
-:global(.fui-dlg-header .p-dialog-header-actions .p-button:hover) {
-  background-color: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
-  color: var(--fui-text-1, #242424);
-}
-
-:global(.fui-dlg-content) {
-  padding: 18px 22px !important;
-  background-color: var(--fui-neutral-bg-1, #FFFFFF);
-  overflow-y: auto;
-}
-
-:global(.fui-dlg-footer) {
+:deep(.fui-customer-dialog .p-dialog-footer),
+:global(.fui-customer-dialog .p-dialog-footer) {
   padding: 12px 20px !important;
-  border-top: 1px solid var(--fui-stroke-2, #E0E0E0);
-  background-color: var(--fui-neutral-bg-2, #FAFAFA);
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border-top: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
 }
 
-/* ── Header ── */
-.fui-dialog-header {
+/* ── 1. Header ── */
+.f-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   width: 100%;
-  padding: 16px 20px 14px;
 }
 
-.fui-header-icon {
-  width: 38px;
-  height: 38px;
+.f-header-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand, #0F6CBD);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  border: 1px solid var(--fui-brand-border, #B4D6FA);
-  border-radius: var(--fui-radius-md, 4px);
-  background-color: var(--fui-brand-subtle, #EBF3FC);
-  color: var(--fui-brand-foreground, #0F6CBD);
-  font-size: 19px;
+}
+.f-header-badge.is-edit {
+  background: #F0F4F8;
+  color: #2B579A;
 }
 
-.fui-header-icon.is-edit {
-  border-color: var(--fui-status-warning-stroke, #FFE17B);
-  background-color: var(--fui-status-warning-bg, #FFF4CE);
-  color: var(--fui-status-warning-fg, #835B00);
-}
-
-.fui-header-text {
+.f-header-text {
+  flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 
-.fui-title {
+.f-title {
+  font-size: 15px;
+  font-weight: 650;
   color: var(--fui-text-1, #242424);
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.2px;
+  line-height: 22px;
 }
 
-.fui-desc {
-  margin: 0;
-  color: var(--fui-text-3, #616161);
+.f-desc {
   font-size: 12px;
-  line-height: 1.4;
+  color: var(--fui-text-3, #616161);
+  margin: 2px 0 0;
+  line-height: 17px;
 }
 
-/* ── Form Body Layout ── */
-.fui-dialog-form {
+/* ── 2. Body & Sections ── */
+.f-body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+  padding: 0;
 }
 
-.fui-form-field {
+/* ── 贯穿分割线 (Edge-to-Edge) ── */
+.f-divider {
+  height: 1px;
+  background-color: var(--fui-stroke-2, #E0E0E0);
+  margin: 2px -20px;
+  width: calc(100% + 40px);
+  border: none;
+  flex-shrink: 0;
+}
+
+.f-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.f-row-2col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.f-field {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
 }
 
-.fui-form-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.fui-flex-1 { flex: 1; }
-.fui-flex-2 { flex: 2; }
-
-/* ── Labels ── */
-.fui-form-label {
+.f-label {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 3px;
   color: var(--fui-text-2, #424242);
   font-size: 12px;
   font-weight: 600;
   line-height: 16px;
 }
 
-.fui-form-label .req {
+.f-req {
   color: var(--fui-status-danger-fg, #BC1010);
-  font-size: 12px;
-  font-weight: 600;
-  margin-left: 2px;
+  font-weight: 700;
+  margin-left: 1px;
 }
 
-/* ── Input Box & Wrappers ── */
-.fui-input-box {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  height: 34px;
-  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+/* ── 3. Customer Type Segmented Group ── */
+.f-type-segment {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
   border-radius: var(--fui-radius-md, 4px);
-  background-color: var(--fui-neutral-bg-1, #FFFFFF);
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
-  overflow: hidden;
+  padding: 3px;
 }
 
-.fui-input-box:hover {
-  border-color: var(--fui-text-3, #616161);
+.f-type-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  border-radius: var(--fui-radius-sm, 3px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fui-text-2, #424242);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 80ms ease;
+  user-select: none;
 }
 
-.fui-input-box:focus-within {
-  border-color: var(--fui-brand, #0F6CBD);
-  outline: none;
+.f-type-btn:hover:not(.active) {
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
+  color: var(--fui-text-1, #242424);
 }
 
-.fui-input-box.is-invalid {
-  border-color: var(--fui-status-danger-fg, #BC1010) !important;
-}
-
-.fui-input-icon {
-  width: 32px;
-  flex: 0 0 32px;
-  color: var(--fui-text-3, #616161);
-  text-align: center;
-  font-size: 15px;
-  transition: color 0.12s ease;
-}
-
-.fui-input-box:focus-within .fui-input-icon {
+.f-type-btn.active {
+  background: var(--fui-neutral-bg-1, #FFFFFF);
   color: var(--fui-brand, #0F6CBD);
+  font-weight: 600;
+  border-color: var(--fui-stroke-2, #E0E0E0);
+  box-shadow: var(--fui-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.06));
 }
 
-:deep(.fui-inner-input) {
-  box-sizing: border-box;
-  flex: 1 1 auto;
-  width: 100%;
-  min-width: 0;
-  height: 100%;
-  border: 0 !important;
-  border-radius: 0 !important;
-  outline: 0 !important;
-  background: transparent !important;
+/* ── 4. Filled Subtle Input Controls ── */
+:deep(.fui-customer-dialog .f-input.p-inputtext),
+:global(.fui-customer-dialog .f-input.p-inputtext) {
+  height: 32px !important;
+  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
   color: var(--fui-text-1, #242424) !important;
   font-size: 13px !important;
-  font-weight: 400 !important;
+  font-weight: 500 !important;
+  padding: 0 10px !important;
+  transition: all 80ms ease !important;
   box-shadow: none !important;
-  padding: 0 10px 0 0 !important;
+  outline: none !important;
+  width: 100% !important;
 }
 
-:deep(.fui-inner-input::placeholder) {
-  color: var(--fui-text-3, #616161) !important;
+:deep(.fui-customer-dialog .f-input.p-inputtext.is-invalid),
+:global(.fui-customer-dialog .f-input.p-inputtext.is-invalid) {
+  border-color: var(--fui-status-danger-fg, #BC1010) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+}
+
+:deep(.fui-customer-dialog .f-textarea.p-textarea),
+:global(.fui-customer-dialog .f-textarea.p-textarea) {
+  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  color: var(--fui-text-1, #242424) !important;
   font-size: 13px !important;
-  font-weight: 400 !important;
+  font-weight: 500 !important;
+  padding: 8px 10px !important;
+  transition: all 80ms ease !important;
+  box-shadow: none !important;
+  outline: none !important;
+  width: 100% !important;
+  line-height: 1.45 !important;
 }
 
-.fui-textarea-box {
-  align-items: flex-start;
-  min-height: 68px;
-  height: auto;
+/* Hover States */
+:deep(.fui-customer-dialog .f-input.p-inputtext:hover),
+:deep(.fui-customer-dialog .f-textarea.p-textarea:hover),
+:global(.fui-customer-dialog .f-input.p-inputtext:hover),
+:global(.fui-customer-dialog .f-textarea.p-textarea:hover) {
+  background: var(--fui-neutral-bg-3, #F5F5F5) !important;
+  border-color: var(--fui-stroke-1, #D1D1D1) !important;
 }
 
-.fui-textarea-box .fui-input-icon {
-  padding-top: 8px;
+/* Focus States */
+:deep(.fui-customer-dialog .f-input.p-inputtext:focus),
+:deep(.fui-customer-dialog .f-textarea.p-textarea:focus),
+:global(.fui-customer-dialog .f-input.p-inputtext:focus),
+:global(.fui-customer-dialog .f-textarea.p-textarea:focus) {
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  outline: none !important;
+  box-shadow: none !important;
 }
 
-:deep(textarea.fui-inner-textarea) {
-  min-height: 52px;
-  padding: 8px 10px 8px 0 !important;
-  line-height: 1.5;
-  resize: none;
+/* ── 5. Anti-Layout-Shift Warning Container ── */
+.f-warn-banner-container {
+  min-height: 0;
+  transition: all 120ms ease;
+}
+.f-warn-banner-container.is-visible {
+  margin-top: 2px;
 }
 
-.fui-phone-warn-banner {
+.f-warn-banner {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border: 1px solid var(--fui-status-danger-stroke, #F8B6BC);
+  border: 1px solid #FECACA;
   border-radius: var(--fui-radius-md, 4px);
-  background-color: var(--fui-status-danger-bg, #FDF3F4);
+  background: #FEF2F2;
   color: var(--fui-status-danger-fg, #BC1010);
   font-size: 12px;
-  line-height: 1.4;
-  margin-top: -4px;
+  line-height: 16px;
 }
 
-.fui-phone-warn-banner i {
-  font-size: 14px;
+.f-warn-icon {
   flex-shrink: 0;
+  color: var(--fui-status-danger-fg, #BC1010);
 }
 
-/* ── Live Preview Card ── */
-.fui-preview-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 64px;
-  padding: 10px 14px;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-lg, 8px);
-  background-color: var(--fui-neutral-bg-2, #FAFAFA);
-  box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
-}
-
-.fui-preview-avatar {
-  width: 38px;
-  height: 38px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  border: 1px solid;
-  border-radius: var(--fui-radius-md, 4px);
-}
-
-.fui-preview-avatar i {
-  font-size: 18px;
-}
-
-.fui-preview-avatar.type-company {
-  border-color: var(--fui-status-info-stroke, #B8D9F8);
-  background-color: var(--fui-status-info-bg, #EFF6FC);
-  color: var(--fui-status-info-fg, #0F6CBD);
-}
-
-.fui-preview-avatar.type-individual {
-  border-color: var(--fui-status-success-stroke, #B1E5AF);
-  background-color: var(--fui-status-success-bg, #DFF6DD);
-  color: var(--fui-status-success-fg, #0E700E);
-}
-
-.fui-preview-avatar.type-retail {
-  border-color: var(--fui-status-warning-stroke, #FFE17B);
-  background-color: var(--fui-status-warning-bg, #FFF4CE);
-  color: var(--fui-status-warning-fg, #835B00);
-}
-
-.fui-preview-meta {
+.f-warn-text {
   flex: 1;
   min-width: 0;
 }
 
-.fui-preview-name {
-  overflow: hidden;
-  color: var(--fui-text-1, #242424);
-  font-size: 14px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fui-preview-name.placeholder {
-  color: var(--fui-text-3, #616161);
-  font-weight: 500;
-}
-
-.fui-preview-sub {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-  font-size: 12px;
-}
-
-.fui-preview-phone {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--fui-text-2, #424242);
-}
-
-.fui-preview-phone.muted {
-  color: var(--fui-text-disabled, #A6A6A6);
-}
-
-.fui-preview-phone i {
-  font-size: 12px;
-}
-
-.fui-preview-result {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-  padding-left: 12px;
-  border-left: 1px solid var(--fui-stroke-2, #E0E0E0);
-  color: var(--fui-text-1, #242424);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.fui-preview-result span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-}
-
-.fui-preview-result span i {
-  color: var(--fui-brand, #0F6CBD);
-  font-size: 13px;
-}
-
-.fui-result-plus {
-  color: var(--fui-text-3, #616161);
-  font-size: 12px;
-}
-
-/* ── Status Pills ── */
-.fui-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: var(--fui-radius-full, 9999px);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-}
-
-.fui-pill--info {
-  background-color: var(--fui-status-info-bg, #EFF6FC);
-  color: var(--fui-status-info-fg, #0F6CBD);
-  border: 1px solid var(--fui-status-info-stroke, #B8D9F8);
-}
-
-.fui-pill--success {
-  background-color: var(--fui-status-success-bg, #DFF6DD);
-  color: var(--fui-status-success-fg, #0E700E);
-  border: 1px solid var(--fui-status-success-stroke, #B1E5AF);
-}
-
-.fui-pill--warning {
-  background-color: var(--fui-status-warning-bg, #FFF4CE);
-  color: var(--fui-status-warning-fg, #835B00);
-  border: 1px solid var(--fui-status-warning-stroke, #FFE17B);
-}
-
-/* ── Type Selector Cards ── */
-.fui-type-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.fui-type-card {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--fui-stroke-1, #D1D1D1);
-  background-color: var(--fui-neutral-bg-1, #FFFFFF);
-  border-radius: var(--fui-radius-md, 4px);
-  cursor: pointer;
-  text-align: left;
-  transition: border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
-  user-select: none;
-}
-
-.fui-type-card:hover {
-  border-color: var(--fui-text-3, #616161);
-  background-color: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
-}
-
-.fui-type-card.active {
-  border-color: var(--fui-brand, #0F6CBD);
-  background-color: var(--fui-brand-subtle, #EBF3FC);
-  box-shadow: 0 0 0 1px var(--fui-brand, #0F6CBD);
-}
-
-.fui-type-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--fui-radius-sm, 2px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  background-color: var(--fui-neutral-bg-4, #F0F0F0);
-  color: var(--fui-text-2, #424242);
-  transition: all 0.12s ease;
-}
-
-.fui-type-icon i {
-  font-size: 16px;
-}
-
-.fui-type-card.active .fui-type-icon.company {
-  background-color: var(--fui-status-info-bg, #EFF6FC);
-  color: var(--fui-status-info-fg, #0F6CBD);
-}
-
-.fui-type-card.active .fui-type-icon.individual {
-  background-color: var(--fui-status-success-bg, #DFF6DD);
-  color: var(--fui-status-success-fg, #0E700E);
-}
-
-.fui-type-card.active .fui-type-icon.retail {
-  background-color: var(--fui-status-warning-bg, #FFF4CE);
-  color: var(--fui-status-warning-fg, #835B00);
-}
-
-.fui-type-meta {
-  flex: 1;
-  min-width: 0;
-}
-
-.fui-type-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--fui-text-1, #242424);
-}
-
-.fui-type-sub {
-  font-size: 11px;
-  color: var(--fui-text-3, #616161);
-  margin-top: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.fui-type-check {
-  color: var(--fui-brand, #0F6CBD);
-  font-size: 17px;
-  flex-shrink: 0;
-}
-
-/* ── Section Divider ── */
-.fui-form-divider {
-  position: relative;
-  text-align: center;
-  margin: 4px 0;
-}
-
-.fui-form-divider::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  height: 1px;
-  background-color: var(--fui-stroke-2, #E0E0E0);
-}
-
-.fui-divider-text {
-  position: relative;
-  padding: 2px 10px;
-  background-color: var(--fui-neutral-bg-1, #FFFFFF);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--fui-text-3, #616161);
-}
-
-/* ── Ledger Accordion Panel ── */
-.fui-ledger-accordion {
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-lg, 8px);
-  background-color: var(--fui-neutral-bg-1, #FFFFFF);
-  overflow: hidden;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
-}
-
-.fui-ledger-accordion.is-active {
-  border-color: var(--fui-brand-border, #B4D6FA);
-  background-color: var(--fui-brand-subtle, #EBF3FC);
-}
-
-.fui-ledger-toggle-btn {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  width: 100%;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  text-align: left;
-  transition: background-color 0.12s ease;
-}
-
-.fui-ledger-toggle-btn:hover {
-  background-color: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
-}
-
-.fui-ledger-toggle-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--fui-radius-md, 4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  background-color: var(--fui-neutral-bg-4, #F0F0F0);
-  color: var(--fui-text-2, #424242);
-  transition: all 0.12s ease;
-}
-
-.fui-ledger-accordion.is-active .fui-ledger-toggle-icon {
-  background-color: var(--fui-brand-subtle, #EBF3FC);
-  color: var(--fui-brand-foreground, #0F6CBD);
-}
-
-.fui-ledger-toggle-icon i {
-  font-size: 16px;
-}
-
-.fui-ledger-toggle-meta {
-  flex: 1;
-  min-width: 0;
-}
-
-.fui-ledger-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--fui-text-1, #242424);
-}
-
-.fui-ledger-sub {
-  font-size: 11px;
-  color: var(--fui-text-3, #616161);
-  margin-top: 2px;
-}
-
-/* Toggle Switch Pill */
-.fui-switch-pill {
-  width: 36px;
-  height: 20px;
-  border-radius: var(--fui-radius-full, 9999px);
-  background-color: var(--fui-neutral-bg-5, #EBEBEB);
-  border: 1px solid var(--fui-stroke-1, #D1D1D1);
-  position: relative;
-  flex-shrink: 0;
-  transition: background-color 0.18s ease, border-color 0.18s ease;
-}
-
-.fui-switch-pill.on {
-  background-color: var(--fui-brand, #0F6CBD);
-  border-color: var(--fui-brand, #0F6CBD);
-}
-
-.fui-switch-dot {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background-color: #FFFFFF;
-  transition: transform 0.18s ease;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-}
-
-.fui-switch-pill.on .fui-switch-dot {
-  transform: translateX(16px);
-}
-
-.fui-ledger-subform {
-  padding: 14px 16px;
-  border-top: 1px solid var(--fui-stroke-2, #E0E0E0);
-  background-color: var(--fui-neutral-bg-1, #FFFFFF);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-/* Expand animation */
-.fui-collapse-enter-active,
-.fui-collapse-leave-active {
-  transition: all 0.2s cubic-bezier(0.33, 1, 0.68, 1);
-  overflow: hidden;
-}
-
-.fui-collapse-enter-from,
-.fui-collapse-leave-to {
-  max-height: 0;
-  opacity: 0;
-}
-
-.fui-collapse-enter-to,
-.fui-collapse-leave-from {
-  max-height: 260px;
-  opacity: 1;
-}
-
-/* ── Footer ── */
-.fui-dialog-footer {
+/* ── 6. Toggle Row & Ledger Fields ── */
+.f-toggle-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 8px 12px;
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 4px);
+  cursor: pointer;
+  user-select: none;
+  transition: all 80ms ease;
+}
+
+.f-toggle-row:hover {
+  background: var(--fui-neutral-bg-3, #F5F5F5);
+  border-color: var(--fui-stroke-1, #D1D1D1);
+}
+
+.f-toggle-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.f-toggle-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--fui-text-1, #242424);
+}
+
+.f-toggle-desc {
+  font-size: 11.5px;
+  color: var(--fui-text-3, #616161);
+}
+
+.f-ledger-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 4px);
+  margin-top: 2px;
+  animation: fadeIn 0.15s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ── 7. Footer 布局 ── */
+.f-footer-layout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   width: 100%;
 }
 
-.fui-footer-tip {
+.f-footer-hint {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   color: var(--fui-text-3, #616161);
   font-size: 12px;
+  font-weight: 500;
 }
 
-.fui-footer-tip i {
-  font-size: 14px;
-}
-
-.fui-footer-tip .req-star {
-  color: var(--fui-status-danger-fg, #BC1010);
-  font-size: 13px;
-  font-weight: 600;
-  font-style: normal;
-}
-
-.fui-footer-actions {
+.f-footer-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-shrink: 0;
 }
 
-/* ── Buttons (Fluent 2) ── */
-:deep(.fui-btn-primary.p-button) {
+/* ── 8. Buttons ── */
+.f-btn {
   height: 32px;
   padding: 0 16px;
   border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-brand, #0F6CBD) !important;
-  border: 1px solid var(--fui-brand, #0F6CBD) !important;
-  color: var(--fui-on-brand, #FFFFFF) !important;
-  font-size: 13px !important;
-  font-weight: 600 !important;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  box-shadow: none !important;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  transition: all 80ms ease;
+  user-select: none;
+  box-sizing: border-box;
 }
 
-:deep(.fui-btn-primary.p-button:hover:not(:disabled)) {
-  background: var(--fui-brand-hover, #115EA3) !important;
-  border-color: var(--fui-brand-hover, #115EA3) !important;
+.f-btn-sec {
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  color: var(--fui-text-2, #424242);
+}
+.f-btn-sec:hover:not(:disabled) {
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
+  border-color: var(--fui-text-3, #616161);
 }
 
-:deep(.fui-btn-primary.p-button:active:not(:disabled)) {
-  background: var(--fui-brand-pressed, #0C3B5E) !important;
-  border-color: var(--fui-brand-pressed, #0C3B5E) !important;
+.f-btn-pri {
+  border: 1px solid transparent;
+  background: var(--fui-brand, #0F6CBD);
+  color: var(--fui-on-brand, #FFFFFF);
+}
+.f-btn-pri:hover:not(:disabled) {
+  background: var(--fui-brand-hover, #115EA3);
 }
 
-:deep(.fui-btn-secondary.p-button) {
-  height: 32px;
-  padding: 0 14px;
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
-  color: var(--fui-text-1, #242424) !important;
-  font-size: 13px !important;
-  font-weight: 600 !important;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  box-shadow: none !important;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
-}
-
-:deep(.fui-btn-secondary.p-button:hover:not(:disabled)) {
-  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04)) !important;
-  border-color: var(--fui-text-3, #616161) !important;
-}
-
-:deep(.p-button:focus-visible),
-.fui-type-card:focus-visible,
-.fui-ledger-toggle-btn:focus-visible {
-  outline: 2px solid var(--fui-stroke-focus-1, #000000) !important;
-  outline-offset: 1px !important;
-  box-shadow: 0 0 0 3px var(--fui-stroke-focus-2, #FFFFFF) !important;
+.f-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .tnum {
-  font-family: var(--fui-font-number, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif);
   font-variant-numeric: tabular-nums;
-}
-
-/* ── Responsive & Reduced Motion ── */
-@media (max-width: 640px) {
-  :global(.fui-customer-dialog) { width: calc(100vw - 20px) !important; }
-  :global(.fui-dlg-content) { padding: 14px 16px !important; }
-  .fui-dialog-header { padding: 14px 16px 12px; }
-  .fui-form-row { grid-template-columns: 1fr; }
-  .fui-type-grid { grid-template-columns: 1fr; }
-  .fui-preview-result { display: none; }
-  .fui-dialog-footer { flex-direction: column; align-items: flex-end; gap: 8px; }
-  .fui-footer-tip { align-self: flex-start; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fui-type-card,
-  .fui-ledger-accordion,
-  .fui-switch-pill,
-  .fui-switch-dot,
-  .fui-collapse-enter-active,
-  .fui-collapse-leave-active,
-  :deep(.p-button) {
-    transition-duration: 0.01ms !important;
-  }
 }
 </style>

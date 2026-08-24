@@ -14,7 +14,7 @@ const props = withDefaults(defineProps<{
 
 const label = computed(() => props.label || props.method || props.placeholder)
 const icon = computed(() => paymentMethodIcon(props.method || ''))
-const style = computed(() => paymentMethodPillStyle(label.value))
+const style = computed(() => paymentMethodPillStyle(props.method || label.value || ''))
 </script>
 
 <template>
@@ -23,7 +23,16 @@ const style = computed(() => paymentMethodPillStyle(label.value))
     :class="{ 'payment-method-pill-option': props.option }"
     :style="style"
   >
-    <FluentIcon :name="icon" :size="12" />
+    <FluentIcon :name="icon" :size="12" class="payment-method-icon" style="color: var(--method-pill-icon) !important;" />
     <span>{{ label }}</span>
   </span>
 </template>
+
+<style scoped>
+.payment-method-icon,
+:deep(.fui-icon),
+:deep(svg) {
+  color: var(--method-pill-icon) !important;
+  fill: currentColor !important;
+}
+</style>

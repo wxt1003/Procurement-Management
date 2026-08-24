@@ -2,7 +2,6 @@
 import { reactive, watch, ref } from 'vue'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
-import Button from 'primevue/button'
 import { addSupplierType, deleteSupplierType } from '../../services/supplierService'
 import { errMsg } from '../../utils/errors'
 import type { Supplier, CreateSupplierDto } from '../../types'
@@ -66,7 +65,7 @@ watch(() => props.visible, (v) => {
     form.remark  = props.editing.remark
   } else {
     form.name    = ''
-    form.type    = localTypes.value[0] ?? ''
+    form.type    = localTypes.value[0] ?? '生产厂家'
     form.address = ''
     form.phone   = ''
     form.brands  = []
@@ -87,7 +86,7 @@ watch(() => props.supplierTypes, syncTypes, { deep: true, immediate: true })
 
 function doSave() {
   if (!form.name.trim()) { nameErr.value = true; return }
-  if (!form.type.trim()) { typeErr.value = '请选择或新增类型'; return }
+  if (!form.type.trim()) { typeErr.value = '请选择或新增分类'; return }
   emit('save', { ...form, name: form.name.trim(), brands: [...form.brands] })
 }
 
@@ -166,485 +165,508 @@ function onUpdateVisible(v: boolean) {
 </script>
 
 <template>
+  <!-- ── Fluent 2 Supplier Form Modal (480px Standard Cardless Flat Layout) ── -->
   <Dialog
     :visible="visible"
-    @update:visible="onUpdateVisible"
     modal
-    :style="{ width: '580px' }"
+    class="fui-supplier-dialog"
+    :style="{ width: '480px', maxWidth: 'calc(100vw - 32px)' }"
     :draggable="false"
     :dismissable-mask="true"
-    class="fui-supplier-dialog"
+    @update:visible="onUpdateVisible"
   >
+    <!-- ── Header ── -->
     <template #header>
-      <div class="fui-dialog-header">
-        <div class="fui-dialog-icon">
-          <FluentIcon name="building-store" :size="20" />
+      <div class="f-header">
+        <div class="f-header-badge" :class="{ 'is-edit': editing }">
+          <FluentIcon :name="editing ? 'edit' : 'building-store'" :size="18" />
         </div>
-        <div class="fui-dialog-title-group">
-          <h3 class="fui-dialog-title">{{ editing ? '编辑供应商' : '添加供应商' }}</h3>
-          <p class="fui-dialog-subtitle">维护供应商基础信息、合作品牌与分类标签</p>
+        <div class="f-header-text">
+          <div class="f-title">{{ editing ? '编辑供应商' : '添加供应商' }}</div>
+          <p class="f-desc">维护供应商基础信息、经营品牌与分类标签</p>
         </div>
       </div>
     </template>
 
-    <div class="fui-dialog-body">
+    <!-- ── Body ── -->
+    <div class="f-body">
+      <!-- 贯穿分割线 1: 标题与基础信息之间 -->
+      <div class="f-divider" role="separator"></div>
+
       <!-- ── Section 1: 基础信息 ── -->
-      <section class="fui-form-section">
-        <header class="fui-section-header">
-          <span class="fui-section-title">基础信息</span>
-          <span class="fui-section-hint"><span class="fui-req">*</span> 为必填项</span>
-        </header>
-        <div class="fui-form-grid">
-          <label class="fui-form-label">供应商名称 <span class="fui-req">*</span></label>
-          <div class="fui-form-control">
+      <div class="f-section">
+        <!-- 供应商名称 & 联系电话 (双列严格 1fr 1fr 栅格) -->
+        <div class="f-row-2col">
+          <div class="f-field">
+            <label class="f-label" for="sf-name">
+              <span>供应商名称 <span class="f-req">*</span></span>
+            </label>
             <InputText
-              class="fui-input-full"
-              :class="{ 'p-invalid': nameErr }"
+              id="sf-name"
               v-model="form.name"
-              placeholder="请输入供应商全称或常用名称"
-              @input="nameErr = false"
+              class="f-input"
+              :class="{ 'is-invalid': nameErr }"
               autofocus
+              @input="nameErr = false"
             />
-            <small v-if="nameErr" class="fui-err-text">名称不能为空</small>
+            <small v-if="nameErr" class="f-err-text">供应商名称不能为空</small>
           </div>
 
-          <label class="fui-form-label">地址</label>
-          <div class="fui-form-control">
-            <InputText class="fui-input-full" v-model="form.address" placeholder="详细经营或发货地址" />
-          </div>
-
-          <label class="fui-form-label">电话</label>
-          <div class="fui-form-control">
-            <InputText class="fui-input-full" v-model="form.phone" placeholder="联系电话 / 手机号" />
-          </div>
-
-          <label class="fui-form-label">备注</label>
-          <div class="fui-form-control">
-            <InputText class="fui-input-full" v-model="form.remark" placeholder="备注信息（可选）" />
+          <div class="f-field">
+            <label class="f-label" for="sf-phone">联系电话</label>
+            <InputText
+              id="sf-phone"
+              v-model="form.phone"
+              class="f-input tnum"
+            />
           </div>
         </div>
-      </section>
 
-      <!-- ── Section 2: 品牌管理 ── -->
-      <section class="fui-form-section">
-        <header class="fui-section-header">
-          <span class="fui-section-title">品牌管理</span>
-          <span class="fui-section-hint">{{ form.brands.length }} 个品牌</span>
-        </header>
+        <!-- 发货/经营地址 -->
+        <div class="f-field">
+          <label class="f-label" for="sf-address">发货 / 经营地址</label>
+          <InputText
+            id="sf-address"
+            v-model="form.address"
+            class="f-input"
+          />
+        </div>
 
-        <div v-if="form.brands.length" class="fui-brand-list">
-          <div v-for="(brand, index) in form.brands" :key="index" class="fui-brand-item">
-            <template v-if="editingBrandIndex === index">
-              <InputText
-                v-model="editingBrandName"
-                size="small"
-                class="fui-brand-edit-input"
-                autofocus
-                @keyup.enter="confirmEditBrand(index)"
-                @keyup.esc="editingBrandIndex = null"
-              />
-              <Button text rounded size="small" aria-label="保存" @click="confirmEditBrand(index)">
-                <FluentIcon name="checkmark" :size="14" />
-              </Button>
-              <Button text rounded size="small" severity="secondary" aria-label="取消" @click="editingBrandIndex = null">
-                <FluentIcon name="dismiss" :size="14" />
-              </Button>
-            </template>
-            <template v-else>
-              <span class="fui-brand-label">
-                <FluentIcon name="tag" :size="14" />
-                <span>{{ brand }}</span>
+        <!-- 备注说明 -->
+        <div class="f-field">
+          <label class="f-label" for="sf-remark">备注说明</label>
+          <InputText
+            id="sf-remark"
+            v-model="form.remark"
+            class="f-input"
+          />
+        </div>
+      </div>
+
+      <!-- 贯穿分割线 2: 基础信息与经营品牌之间 -->
+      <div class="f-divider" role="separator"></div>
+
+      <!-- ── Section 2: 经营 / 代理品牌 ── -->
+      <div class="f-section">
+        <div class="f-field">
+          <div class="f-field-header">
+            <div class="f-label-with-count">
+              <label class="f-label">经营 / 代理品牌</label>
+              <span class="f-count-badge tnum">{{ form.brands.length }} 个</span>
+            </div>
+            <button
+              v-if="!addingBrand"
+              type="button"
+              class="f-action-link"
+              @click="addingBrand = true"
+            >
+              <FluentIcon name="add" :size="12" />
+              <span>添加品牌</span>
+            </button>
+          </div>
+
+          <!-- 新增品牌输入条 -->
+          <div v-if="addingBrand" class="f-inline-input-bar">
+            <InputText
+              v-model="newBrand"
+              placeholder="品牌名称"
+              class="f-input f-input-inline"
+              autofocus
+              @keyup.enter="confirmAddBrand"
+              @keyup.esc="addingBrand = false; newBrand = ''"
+            />
+            <button type="button" class="f-btn-mini f-btn-pri" @click="confirmAddBrand">添加</button>
+            <button type="button" class="f-btn-mini f-btn-sec" @click="addingBrand = false; newBrand = ''; brandErr = ''">取消</button>
+          </div>
+          <small v-if="brandErr" class="f-err-text">{{ brandErr }}</small>
+
+          <!-- 品牌胶囊流 -->
+          <div v-if="form.brands.length" class="f-brand-chips">
+            <div
+              v-for="(brand, index) in form.brands"
+              :key="index"
+              class="f-brand-chip"
+            >
+              <template v-if="editingBrandIndex === index">
+                <InputText
+                  v-model="editingBrandName"
+                  class="f-input-chip-edit"
+                  autofocus
+                  @keyup.enter="confirmEditBrand(index)"
+                  @keyup.esc="editingBrandIndex = null"
+                />
+                <button type="button" class="f-chip-btn check" title="保存" @click="confirmEditBrand(index)">
+                  <FluentIcon name="checkmark" :size="12" />
+                </button>
+                <button type="button" class="f-chip-btn cancel" title="取消" @click="editingBrandIndex = null">
+                  <FluentIcon name="dismiss" :size="12" />
+                </button>
+              </template>
+              <template v-else>
+                <FluentIcon name="tag" :size="12" class="f-brand-icon" />
+                <span class="f-brand-name">{{ brand }}</span>
+                <button type="button" class="f-chip-btn" title="编辑" @click="beginEditBrand(index)">
+                  <FluentIcon name="edit" :size="11" />
+                </button>
+                <button type="button" class="f-chip-btn remove" title="删除" @click="removeBrand(index)">
+                  <FluentIcon name="dismiss" :size="11" />
+                </button>
+              </template>
+            </div>
+          </div>
+          <p v-else-if="!addingBrand" class="f-empty-hint">暂未添加经营品牌（选填）</p>
+        </div>
+      </div>
+
+      <!-- 贯穿分割线 3: 经营品牌与分类之间 -->
+      <div class="f-divider" role="separator"></div>
+
+      <!-- ── Section 3: 供应商分类 (移至底部) ── -->
+      <div class="f-section">
+        <div class="f-field">
+          <div class="f-field-header">
+            <label class="f-label">供应商分类 <span class="f-req">*</span></label>
+            <button
+              v-if="!addingType"
+              type="button"
+              class="f-action-link"
+              @click="addingType = true"
+            >
+              <FluentIcon name="add" :size="12" />
+              <span>新增分类</span>
+            </button>
+          </div>
+
+          <!-- 新增分类输入条 -->
+          <div v-if="addingType" class="f-inline-input-bar">
+            <InputText
+              v-model="newType"
+              placeholder="分类名称"
+              class="f-input f-input-inline"
+              autofocus
+              @keyup.enter="confirmAddType"
+              @keyup.esc="addingType = false; newType = ''; typeErr = ''"
+            />
+            <button type="button" class="f-btn-mini f-btn-pri" @click="confirmAddType">确定</button>
+            <button type="button" class="f-btn-mini f-btn-sec" @click="addingType = false; newType = ''; typeErr = ''">取消</button>
+          </div>
+          <small v-if="typeErr" class="f-err-text">{{ typeErr }}</small>
+
+          <!-- 分类胶囊药丸流 -->
+          <div class="f-type-pills">
+            <button
+              v-for="t in localTypes"
+              :key="t"
+              type="button"
+              class="f-type-pill"
+              :class="{ active: form.type === t }"
+              @click="selectType(t)"
+            >
+              <FluentIcon v-if="form.type === t" name="checkmark" :size="12" class="f-type-check" />
+              <span>{{ t }}</span>
+              <span
+                class="f-type-remove"
+                title="删除此分类"
+                @click.stop="removeType(t)"
+              >
+                <FluentIcon name="dismiss" :size="10" />
               </span>
-              <div class="fui-brand-actions">
-                <Button text rounded size="small" aria-label="编辑" @click="beginEditBrand(index)">
-                  <FluentIcon name="edit" :size="14" />
-                </Button>
-                <Button text rounded size="small" severity="danger" aria-label="删除" @click="removeBrand(index)">
-                  <FluentIcon name="delete" :size="14" />
-                </Button>
-              </div>
-            </template>
+            </button>
           </div>
         </div>
-        <p v-else class="fui-empty-hint">暂未维护品牌，可在此添加该供应商经营、代理的品牌。</p>
-
-        <div v-if="addingBrand" class="fui-brand-add-row">
-          <InputText
-            v-model="newBrand"
-            placeholder="输入品牌名称"
-            size="small"
-            class="fui-brand-add-input"
-            autofocus
-            @keyup.enter="confirmAddBrand"
-          />
-          <Button label="添加" size="small" class="fui-btn-primary" @click="confirmAddBrand" />
-          <Button label="取消" size="small" severity="secondary" text @click="addingBrand = false; newBrand = ''" />
-        </div>
-        <Button
-          v-else
-          size="small"
-          severity="secondary"
-          class="fui-brand-add-btn"
-          @click="addingBrand = true"
-        >
-          <FluentIcon name="add" :size="14" />
-          <span>新增品牌</span>
-        </Button>
-        <small v-if="brandErr" class="fui-err-text">{{ brandErr }}</small>
-      </section>
-
-      <!-- ── Section 3: 供应商分类 ── -->
-      <section class="fui-form-section">
-        <header class="fui-section-header">
-          <span class="fui-section-title">供应商分类</span>
-          <span class="fui-section-hint" :class="{ 'is-selected-hint': Boolean(form.type) }">
-            <FluentIcon name="checkmark" :size="12" v-if="form.type" />
-            {{ form.type ? `已选：${form.type}` : '点击下方标签快速指定' }}
-          </span>
-        </header>
-
-        <div class="fui-type-tags">
-          <button
-            v-for="t in localTypes"
-            :key="t"
-            type="button"
-            class="fui-type-tag"
-            :class="{ active: form.type === t }"
-            @click="selectType(t)"
-          >
-            <FluentIcon name="checkmark" :size="12" class="fui-type-check" />
-            <span>{{ t }}</span>
-            <span
-              class="fui-type-remove"
-              title="删除此类型"
-              @click.stop="removeType(t)"
-            ><FluentIcon name="dismiss" :size="10" /></span>
-          </button>
-
-          <button
-            v-if="!addingType"
-            type="button"
-            class="fui-type-tag fui-type-add"
-            @click="addingType = true"
-          >
-            <FluentIcon name="add" :size="12" />
-            <span>新增分类</span>
-          </button>
-        </div>
-
-        <div v-if="addingType" class="fui-type-add-row">
-          <InputText
-            v-model="newType"
-            placeholder="输入新分类名称"
-            size="small"
-            class="fui-type-add-input"
-            autofocus
-            @keyup.enter="confirmAddType"
-          />
-          <Button label="确定" size="small" class="fui-btn-primary" @click="confirmAddType" />
-          <Button label="取消" size="small" severity="secondary" text @click="addingType = false; newType = ''; typeErr = ''" />
-        </div>
-        <small v-if="typeErr" class="fui-err-text">{{ typeErr }}</small>
-      </section>
+      </div>
     </div>
 
+    <!-- ── Footer ── -->
     <template #footer>
-      <div class="fui-dialog-footer">
-        <Button label="取消" severity="secondary" text size="small" @click="emit('close')" />
-        <Button :label="editing ? '保存修改' : '确认添加'" size="small" class="fui-btn-primary" @click="doSave" />
+      <div class="f-footer-layout">
+        <div class="f-footer-hint">
+          <FluentIcon name="info" :size="13" />
+          <span>带 <span class="f-req">*</span> 为必填项</span>
+        </div>
+
+        <div class="f-footer-actions">
+          <button
+            type="button"
+            class="f-btn f-btn-sec"
+            @click="emit('close')"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            class="f-btn f-btn-pri"
+            @click="doSave"
+          >
+            <FluentIcon name="checkmark-circle" :size="14" />
+            <span>{{ editing ? '保存修改' : '确认添加' }}</span>
+          </button>
+        </div>
       </div>
     </template>
   </Dialog>
 </template>
 
 <style scoped>
-/* ═══════════════════════════════════════════════════════════════
-   Microsoft Fluent 2 — Supplier Form Dialog
-   ═══════════════════════════════════════════════════════════════ */
+/* ═══════════════════════════════════════════════════════════════════════════
+   Fluent 2 — Supplier Form Modal (Cardless Flat + Edge-to-Edge Dividers)
+   ═══════════════════════════════════════════════════════════════════════════ */
 
-.fui-dialog-header {
+/* ── Dialog Shell Overrides ── */
+:deep(.p-dialog.fui-supplier-dialog),
+:global(.fui-supplier-dialog.p-dialog) {
+  border-radius: var(--fui-radius-lg, 8px) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  box-shadow: var(--fui-shadow-dialog, 0 8px 32px rgba(0, 0, 0, 0.16)) !important;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  overflow: hidden !important;
+}
+
+:deep(.fui-supplier-dialog .p-dialog-header),
+:global(.fui-supplier-dialog .p-dialog-header) {
+  padding: 14px 20px 12px 20px !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border-bottom: none !important;
+}
+
+:deep(.fui-supplier-dialog .p-dialog-content),
+:global(.fui-supplier-dialog .p-dialog-content) {
+  padding: 0 20px 14px 20px !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  overflow-x: hidden !important;
+}
+
+:deep(.fui-supplier-dialog .p-dialog-footer),
+:global(.fui-supplier-dialog .p-dialog-footer) {
+  padding: 12px 20px !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border-top: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+}
+
+/* ── 1. Header ── */
+.f-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+}
+
+.f-header-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand, #0F6CBD);
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.f-header-badge.is-edit {
+  background: #F0F4F8;
+  color: #2B579A;
+}
+
+.f-header-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.f-title {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--fui-text-1, #242424);
+  line-height: 22px;
+}
+
+.f-desc {
+  font-size: 12px;
+  color: var(--fui-text-3, #616161);
+  margin: 2px 0 0;
+  line-height: 17px;
+}
+
+/* ── 2. Body & Sections ── */
+.f-body {
+  display: flex;
+  flex-direction: column;
   gap: 12px;
   padding: 0;
 }
 
-.fui-dialog-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--fui-radius-lg, 8px);
-  background-color: var(--fui-brand-subtle, #EBF3FC);
-  color: var(--fui-brand, #0F6CBD);
-  font-size: 18px;
+/* ── 贯穿分割线 (Edge-to-Edge) ── */
+.f-divider {
+  height: 1px;
+  background-color: var(--fui-stroke-2, #E0E0E0);
+  margin: 2px -20px;
+  width: calc(100% + 40px);
+  border: none;
   flex-shrink: 0;
 }
 
-.fui-dialog-title-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.fui-dialog-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--fui-text-1, #242424);
-  line-height: 20px;
-}
-
-.fui-dialog-subtitle {
-  margin: 0;
-  font-size: 12px;
-  color: var(--fui-text-3, #616161);
-  line-height: 16px;
-}
-
-.fui-dialog-body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px 0 8px;
-}
-
-/* ── Form Section Card ── */
-.fui-form-section {
-  background-color: var(--fui-neutral-bg-1, #FFFFFF);
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-lg, 8px);
-  padding: 12px 14px;
+.f-section {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.fui-section-header {
+.f-row-2col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.f-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.f-field-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-.fui-section-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--fui-text-1, #242424);
-}
-
-.fui-section-hint {
-  font-size: 12px;
-  color: var(--fui-text-3, #616161);
-}
-
-.fui-section-hint.is-selected-hint {
-  color: var(--fui-brand, #0F6CBD);
-  font-weight: 600;
-}
-
-/* ── Form Grid ── */
-.fui-form-grid {
-  display: grid;
-  grid-template-columns: 84px 1fr;
-  gap: 10px 12px;
-  align-items: center;
-}
-
-.fui-form-label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--fui-text-2, #424242);
-  text-align: right;
-  white-space: nowrap;
-}
-
-.fui-req {
-  color: var(--fui-status-danger-fg, #BC1010);
-}
-
-.fui-form-control {
-  display: flex;
-  flex-direction: column;
-}
-
-.fui-input-full {
-  width: 100%;
-}
-
-/* ── PrimeVue InputText Overrides ── */
-:deep(.p-inputtext) {
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  background-color: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  color: var(--fui-text-1, #1F1F1F) !important;
-  font-family: var(--fui-font-base, "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif) !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  line-height: 30px;
-  box-shadow: none !important;
-  outline: none !important;
-  transition: border-color 0.12s ease !important;
-}
-
-:deep(.p-inputtext:hover) {
-  border-color: var(--fui-text-3, #616161) !important;
-}
-
-:deep(.p-inputtext:focus),
-:deep(.p-inputtext:focus-visible) {
-  border-color: var(--fui-brand, #0F6CBD) !important;
-  box-shadow: none !important;
-  outline: none !important;
-}
-
-:deep(.p-inputtext::placeholder) {
-  color: var(--fui-text-3, #757575) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-}
-
-:deep(.p-invalid.p-inputtext) {
-  border-color: var(--fui-status-danger-fg, #BC1010) !important;
-}
-
-.fui-err-text {
-  display: block;
-  margin-top: 3px;
-  color: var(--fui-status-danger-fg, #BC1010);
-  font-size: 11px;
-}
-
-/* ── Brand Management ── */
-.fui-brand-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.fui-brand-item {
-  min-height: 32px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 6px 3px 10px;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-md, 4px);
-  background-color: var(--fui-neutral-bg-2, #FAFAFA);
-}
-
-.fui-brand-label {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow: hidden;
-  color: var(--fui-text-1, #242424);
-  font-size: 12px;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fui-brand-label i {
-  color: var(--fui-brand, #0F6CBD);
-  font-size: 13px;
-}
-
-.fui-brand-actions {
-  display: flex;
-  align-items: center;
-  margin-left: auto;
-}
-
-.fui-brand-actions :deep(.p-button) {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-}
-
-.fui-brand-edit-input,
-.fui-brand-add-input {
-  flex: 1;
-  min-width: 0;
-}
-
-.fui-brand-add-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.fui-brand-add-btn {
-  align-self: flex-start;
-  height: 28px;
-  font-size: 12px;
-}
-
-.fui-empty-hint {
-  margin: 0;
-  color: var(--fui-text-3, #616161);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-/* ── Category / Type Tags ── */
-.fui-type-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.fui-type-tag {
-  min-height: 28px;
-  padding: 0 6px 0 10px;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-full, 9999px);
-  background-color: var(--fui-neutral-bg-1, #FFFFFF);
-  color: var(--fui-text-1, #242424);
-  font-size: 12px;
-  font-family: inherit;
-  cursor: pointer;
+.f-label-with-count {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
 }
 
-.fui-type-tag:hover {
-  background-color: var(--fui-neutral-bg-4, #F0F0F0);
-  border-color: var(--fui-brand, #0F6CBD);
+.f-count-badge {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  background: var(--fui-neutral-bg-4, #F0F0F0);
+  color: var(--fui-text-3, #616161);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
 }
 
-.fui-type-tag.active {
-  background-color: var(--fui-brand-subtle, #EBF3FC);
+.f-action-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  color: var(--fui-brand, #0F6CBD);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 0;
+  transition: opacity 80ms ease;
+}
+.f-action-link:hover {
+  opacity: 0.8;
+  text-decoration: underline;
+}
+
+.f-label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--fui-text-2, #424242);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.f-req {
+  color: var(--fui-status-danger-fg, #BC1010);
+  font-weight: 700;
+  margin-left: 1px;
+}
+
+/* ── 3. Filled Subtle Input Controls ── */
+:deep(.fui-supplier-dialog .f-input.p-inputtext),
+:global(.fui-supplier-dialog .f-input.p-inputtext) {
+  height: 32px !important;
+  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  color: var(--fui-text-1, #242424) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  padding: 0 10px !important;
+  transition: all 80ms ease !important;
+  box-shadow: none !important;
+  outline: none !important;
+  width: 100% !important;
+}
+
+:deep(.fui-supplier-dialog .f-input.p-inputtext.is-invalid),
+:global(.fui-supplier-dialog .f-input.p-inputtext.is-invalid) {
+  border-color: var(--fui-status-danger-fg, #BC1010) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+}
+
+/* Hover States */
+:deep(.fui-supplier-dialog .f-input.p-inputtext:hover),
+:global(.fui-supplier-dialog .f-input.p-inputtext:hover) {
+  background: var(--fui-neutral-bg-3, #F5F5F5) !important;
+  border-color: var(--fui-stroke-1, #D1D1D1) !important;
+}
+
+/* Focus States */
+:deep(.fui-supplier-dialog .f-input.p-inputtext:focus),
+:global(.fui-supplier-dialog .f-input.p-inputtext:focus) {
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.f-err-text {
+  display: block;
+  color: var(--fui-status-danger-fg, #BC1010);
+  font-size: 11.5px;
+}
+
+/* ── 4. Supplier Type Pills ── */
+.f-type-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.f-type-pill {
+  min-height: 28px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-full, 9999px);
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+  color: var(--fui-text-1, #242424);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 80ms ease;
+  user-select: none;
+}
+
+.f-type-pill:hover {
+  background: var(--fui-neutral-bg-3, #F5F5F5);
+  border-color: var(--fui-stroke-1, #D1D1D1);
+}
+
+.f-type-pill.active {
+  background: var(--fui-brand-subtle, #EBF3FC);
   border-color: var(--fui-brand, #0F6CBD);
   color: var(--fui-brand, #0F6CBD);
   font-weight: 600;
-  box-shadow: 0 0 0 1px var(--fui-brand, #0F6CBD);
 }
 
-.fui-type-check {
-  display: none;
-  font-size: 13px;
-}
-
-.fui-type-tag.active .fui-type-check {
-  display: inline-block;
-}
-
-.fui-type-add {
-  border-style: dashed;
+.f-type-check {
   color: var(--fui-brand, #0F6CBD);
 }
 
-.fui-type-remove {
+.f-type-remove {
   width: 14px;
   height: 14px;
   border-radius: 50%;
@@ -652,97 +674,193 @@ function onUpdateVisible(v: boolean) {
   align-items: center;
   justify-content: center;
   color: var(--fui-text-3, #616161);
-  font-size: 11px;
+  font-size: 10px;
+  margin-left: 2px;
 }
 
-.fui-type-remove:hover {
+.f-type-remove:hover {
   background-color: var(--fui-status-danger-bg, #FDF3F4);
   color: var(--fui-status-danger-fg, #BC1010);
 }
 
-.fui-type-add-row {
+/* ── 5. Inline Input Bar (Adding Type / Brand) ── */
+.f-inline-input-bar {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 6px;
+  animation: fadeIn 0.12s ease;
 }
 
-.fui-type-add-input {
+.f-input-inline {
   flex: 1;
   min-width: 0;
+  height: 30px !important;
 }
 
-.fui-btn-primary {
-  background-color: var(--fui-brand, #0F6CBD) !important;
-  border-color: var(--fui-brand, #0F6CBD) !important;
-  color: #FFFFFF !important;
+.f-btn-mini {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--fui-radius-md, 4px);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  transition: all 80ms ease;
+  flex-shrink: 0;
 }
 
-.fui-btn-primary:hover {
-  background-color: var(--fui-brand-hover, #115EA3) !important;
-  border-color: var(--fui-brand-hover, #115EA3) !important;
-}
-
-.fui-dialog-footer {
+/* ── 6. Brands Chips ── */
+.f-brand-chips {
   display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.f-brand-chip {
+  min-height: 28px;
+  padding: 0 6px 0 8px;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+  color: var(--fui-text-1, #242424);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 80ms ease;
+}
+
+.f-brand-icon {
+  color: var(--fui-brand, #0F6CBD);
+}
+
+.f-brand-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.f-chip-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--fui-text-3, #616161);
+  cursor: pointer;
+  padding: 0;
+  transition: all 80ms ease;
+}
+
+.f-chip-btn:hover {
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
+  color: var(--fui-text-1, #242424);
+}
+
+.f-chip-btn.remove:hover {
+  background-color: var(--fui-status-danger-bg, #FDF3F4);
+  color: var(--fui-status-danger-fg, #BC1010);
+}
+
+.f-chip-btn.check {
+  color: var(--fui-status-success-fg, #0E700E);
+}
+
+.f-input-chip-edit {
+  height: 22px !important;
+  padding: 0 6px !important;
+  font-size: 12px !important;
+  width: 90px !important;
+  border: 1px solid var(--fui-brand, #0F6CBD) !important;
+  border-radius: 2px !important;
+  background: #FFFFFF !important;
+}
+
+.f-empty-hint {
+  margin: 0;
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+}
+
+/* ── 7. Footer 布局 ── */
+.f-footer-layout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   width: 100%;
 }
 
-/* ── Dark Theme Adaptations ── */
-:global(.dark) .fui-form-section,
-:global([data-theme="dark"]) .fui-form-section {
-  background-color: #242424;
-  border-color: #383838;
+.f-footer-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+  font-weight: 500;
 }
 
-:global(.dark) .fui-brand-item,
-:global([data-theme="dark"]) .fui-brand-item {
-  background-color: #1F1F1F;
-  border-color: #383838;
+.f-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-:global(.dark) .fui-type-tag,
-:global([data-theme="dark"]) .fui-type-tag {
-  background-color: #242424;
-  border-color: #383838;
-  color: #E0E0E0;
+/* ── 8. Buttons ── */
+.f-btn {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: var(--fui-radius-md, 4px);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 80ms ease;
+  user-select: none;
+  box-sizing: border-box;
 }
 
-:global(.dark) .fui-type-tag.active,
-:global([data-theme="dark"]) .fui-type-tag.active {
-  background-color: #162B44;
-  border-color: #2886DE;
-  color: #70B8FF;
+.f-btn-sec {
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  color: var(--fui-text-2, #424242);
+}
+.f-btn-sec:hover:not(:disabled) {
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
+  border-color: var(--fui-text-3, #616161);
 }
 
-:global(.dark) .fui-dialog-icon,
-:global([data-theme="dark"]) .fui-dialog-icon {
-  background-color: #162B44;
-  color: #70B8FF;
+.f-btn-pri {
+  border: 1px solid transparent;
+  background: var(--fui-brand, #0F6CBD);
+  color: var(--fui-on-brand, #FFFFFF);
+}
+.f-btn-pri:hover:not(:disabled) {
+  background: var(--fui-brand-hover, #115EA3);
 }
 
-:global(.dark) .fui-supplier-dialog :deep(.p-inputtext),
-:global([data-theme="dark"]) .fui-supplier-dialog :deep(.p-inputtext) {
-  background-color: #242424 !important;
-  border-color: #383838 !important;
-  color: #FFFFFF !important;
+.f-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
-:global(.dark) .fui-supplier-dialog :deep(.p-inputtext:hover),
-:global([data-theme="dark"]) .fui-supplier-dialog :deep(.p-inputtext:hover) {
-  border-color: #525252 !important;
+.tnum {
+  font-variant-numeric: tabular-nums;
 }
 
-:global(.dark) .fui-supplier-dialog :deep(.p-inputtext:focus),
-:global([data-theme="dark"]) .fui-supplier-dialog :deep(.p-inputtext:focus) {
-  border-color: #2886DE !important;
-}
-
-:global(.dark) .fui-supplier-dialog :deep(.p-inputtext::placeholder),
-:global([data-theme="dark"]) .fui-supplier-dialog :deep(.p-inputtext::placeholder) {
-  color: #8D8D8D !important;
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 </style>
-

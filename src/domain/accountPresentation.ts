@@ -25,27 +25,20 @@ export function paymentMethodIcon(method: string) {
 
 export function paymentMethodPillStyle(method: string) {
   const namedColors = [
-    { pattern: /微信|wechat/i, color: { bg: '#F0FDF4', border: '#DCFCE7', text: '#15803D', icon: '#16A34A' } },
-    { pattern: /现金|cash/i, color: { bg: '#FFFBEB', border: '#FEF3C7', text: '#B45309', icon: '#D97706' } },
-    { pattern: /支付宝|alipay/i, color: { bg: '#EFF6FF', border: '#DBEAFE', text: '#1D4ED8', icon: '#2563EB' } },
-    { pattern: /银行|银行卡|公账|bank/i, color: { bg: '#F5F3FF', border: '#EDE9FE', text: '#6D28D9', icon: '#7C3AED' } },
+    { pattern: /微信|wechat/i, icon: '#107C10' }, // Microsoft Fluent Forest Green
+    { pattern: /支付宝|alipay/i, icon: '#0F6CBD' }, // Microsoft Fluent Brand Blue
+    { pattern: /现金|cash/i, icon: '#8F6200' }, // Fluent Dark Amber / Gold
+    { pattern: /银行|银行卡|公账|bank/i, icon: '#5C2D91' }, // Fluent Corporate Purple
   ]
-  const palette = [
-    { bg: '#F0F9FF', border: '#E0F2FE', text: '#0369A1', icon: '#0284C7' },
-    { bg: '#F0FDF4', border: '#DCFCE7', text: '#15803D', icon: '#16A34A' },
-    { bg: '#FFFBEB', border: '#FEF3C7', text: '#B45309', icon: '#D97706' },
-    { bg: '#F5F3FF', border: '#EDE9FE', text: '#6D28D9', icon: '#7C3AED' },
-    { bg: '#FDF2F8', border: '#FCE7F3', text: '#BE185D', icon: '#DB2777' },
-    { bg: '#F0FDFA', border: '#CCFBF1', text: '#0F766E', icon: '#0D9488' },
-  ]
-  const namedColor = namedColors.find(item => item.pattern.test(method))?.color
+  const palette = ['#0F6CBD', '#107C10', '#8F6200', '#5C2D91', '#0078D4', '#008272']
+  const matched = namedColors.find(item => item.pattern.test(method))
   const hash = Array.from(method).reduce((sum, char) => ((sum << 5) - sum + char.charCodeAt(0)) >>> 0, 0)
-  const color = namedColor ?? palette[hash % palette.length]
+  const iconColor = matched?.icon ?? palette[hash % palette.length]
   return {
-    '--method-pill-bg': color.bg,
-    '--method-pill-border': color.border,
-    '--method-pill-text': color.text,
-    '--method-pill-icon': color.icon,
+    '--method-pill-bg': 'var(--fui-neutral-bg-2, #FAFAFA)',
+    '--method-pill-border': 'var(--fui-stroke-2, #E0E0E0)',
+    '--method-pill-text': 'var(--fui-text-1, #242424)',
+    '--method-pill-icon': iconColor,
   }
 }
 

@@ -74,23 +74,21 @@ function getTodayString() {
   <Dialog
     :visible="!!props.target"
     modal
-    :style="{ width: '460px', maxWidth: 'calc(100vw - 32px)' }"
+    :style="{ width: '440px', maxWidth: 'calc(100vw - 32px)' }"
     :draggable="false"
     :dismissable-mask="!props.saving"
     :closable="!props.saving"
     class="fui-payment-dialog"
     @update:visible="(visible: boolean) => { if (!visible) emit('close') }"
   >
-    <!-- ── 1. Header (Fluent 2 对话框标题栏) ── -->
+    <!-- ── 1. Header ── -->
     <template #header>
       <div class="fui-dialog-header">
-        <div class="fui-header-icon" :class="{ 'is-return': props.isReturn }">
+        <div class="fui-header-badge" :class="{ 'is-return': props.isReturn }">
           <FluentIcon :name="props.isReturn ? 'arrow-undo' : 'credit-card'" :size="18" />
         </div>
         <div class="fui-header-text">
-          <div class="fui-title-row">
-            <span class="fui-title">{{ props.isReturn ? '登记退款' : '登记付款' }}</span>
-          </div>
+          <div class="fui-title">{{ props.isReturn ? '登记退款' : '登记付款' }}</div>
           <p class="fui-desc">
             {{ props.isReturn ? '确认实际退款金额并选择退款接收账户' : '核对实付金额并选择结算出账账户' }}
           </p>
@@ -99,8 +97,11 @@ function getTodayString() {
     </template>
 
     <div v-if="props.target" class="fui-dialog-body">
-      <!-- ── 2. 单据摘要卡片 (Receipt Card) ── -->
-      <section class="fui-card fui-receipt-card">
+      <!-- 贯穿分割线 1: 标题与单据摘要之间 -->
+      <div class="fui-divider" role="separator"></div>
+
+      <!-- ── 2. 单据摘要 (Receipt Summary) ── -->
+      <div class="fui-section fui-receipt-section">
         <div class="fui-receipt-top">
           <div class="fui-receipt-code-box" :title="props.target.code">
             <FluentIcon name="barcode" :size="14" class="fui-receipt-icon" />
@@ -112,8 +113,6 @@ function getTodayString() {
           </span>
         </div>
 
-        <div class="fui-receipt-divider"></div>
-
         <div class="fui-receipt-bottom">
           <div class="fui-receipt-meta">
             <span class="meta-item brand-item" :title="props.target.supplierName || '未指定供货商/品牌'">
@@ -124,19 +123,18 @@ function getTodayString() {
               <FluentIcon name="ruler" :size="12" />
               <span>{{ props.target.spec }}</span>
             </span>
-            <span class="meta-item date-item">
-              <FluentIcon name="calendar" :size="12" />
-              <span class="tnum">{{ props.target.date }}</span>
-            </span>
           </div>
           <div class="fui-receipt-calc">
-            <span>单价: ¥{{ Number(props.target.price || 0).toFixed(2) }}</span>
+            <span class="calc-price tnum">¥{{ Number(props.target.price || 0).toFixed(2) }}</span>
           </div>
         </div>
-      </section>
+      </div>
+
+      <!-- 贯穿分割线 2: 单据摘要与金额之间 -->
+      <div class="fui-divider" role="separator"></div>
 
       <!-- ── 3. 实付金额录入与快捷抹零 (Amount Section) ── -->
-      <section class="fui-card fui-amount-card">
+      <div class="fui-section fui-amount-section">
         <div class="fui-amount-hd">
           <label class="fui-amount-title">
             {{ props.isReturn ? '本次实退金额' : '本次实付金额' }}
@@ -189,7 +187,7 @@ function getTodayString() {
           />
         </div>
 
-        <!-- 提示信息 -->
+        <!-- 提示信息 (固定高度，防止切换状态时拉伸弹窗) -->
         <div class="fui-amount-hint">
           <span v-if="props.exceeds" class="hint-warn">
             <FluentIcon name="warning" :size="13" />
@@ -197,17 +195,20 @@ function getTodayString() {
           </span>
           <span v-else-if="props.isReturn" class="hint-return">
             <FluentIcon name="info" :size="13" />
-            退货请输入 0 或负数 (如 -100) 表示实际退款
+            退货请输入 0 或负数表示实际退款
           </span>
           <span v-else class="hint-tip">
             <FluentIcon name="keyboard" :size="13" />
             输入金额后可按 <kbd class="fui-kbd">Enter</kbd> 快速保存
           </span>
         </div>
-      </section>
+      </div>
+
+      <!-- 贯穿分割线 3: 金额与付款方式之间 -->
+      <div class="fui-divider" role="separator"></div>
 
       <!-- ── 4. 结算账户 / 付款方式 (Payment Methods) ── -->
-      <section class="fui-card fui-methods-card">
+      <div class="fui-section fui-methods-section">
         <div class="fui-methods-hd">
           <span class="fui-methods-title">
             结算出账账户
@@ -241,7 +242,7 @@ function getTodayString() {
           <FluentIcon name="warning" :size="14" />
           <span>系统未配置付款方式，请前往「系统设置」添加</span>
         </div>
-      </section>
+      </div>
 
       <!-- 错误提示 -->
       <div v-if="props.error" class="fui-error-banner" role="alert" aria-live="assertive">
@@ -254,8 +255,8 @@ function getTodayString() {
     <template #footer>
       <div class="fui-dialog-footer">
         <div class="fui-footer-date">
-          <FluentIcon name="calendar" :size="14" />
-          <span>付款日期： <strong>{{ getTodayString() }}</strong></span>
+          <FluentIcon name="calendar" :size="13" />
+          <span class="tnum">{{ getTodayString() }}</span>
         </div>
         <div class="fui-footer-actions">
           <button
@@ -282,109 +283,105 @@ function getTodayString() {
 </template>
 
 <style scoped>
-/* ── Fluent 2 Dialog 根容器 ── */
-.fui-payment-dialog :deep(.p-dialog) {
-  border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-dialog);
-  border: 1px solid var(--fui-stroke-1);
-  overflow: hidden;
-}
+/* ═══════════════════════════════════════════════════════════════════════════
+   Fluent 2 — Payment Dialog (Divider + Filled Subtle Input Style)
+   ═══════════════════════════════════════════════════════════════════════════ */
 
+/* ── Dialog Shell Overrides ── */
 .fui-payment-dialog :deep(.p-dialog-header) {
-  padding: 14px 18px 12px 18px;
-  background: var(--fui-neutral-bg-2);
-  border-bottom: 1px solid var(--fui-stroke-2);
+  padding: 14px 20px 12px 20px !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border-bottom: none !important;
 }
 
 .fui-payment-dialog :deep(.p-dialog-content) {
-  padding: 14px 18px;
-  background: var(--fui-neutral-bg-1);
+  padding: 0 20px 14px 20px !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  overflow-x: hidden !important;
 }
 
 .fui-payment-dialog :deep(.p-dialog-footer) {
-  padding: 10px 18px;
-  background: var(--fui-neutral-bg-2);
-  border-top: 1px solid var(--fui-stroke-2);
+  padding: 12px 20px !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border-top: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
 }
 
 /* ── 1. Header ── */
 .fui-dialog-header {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: flex-start;
+  gap: 12px;
 }
 
-.fui-header-icon {
+.fui-header-badge {
   width: 36px;
   height: 36px;
-  border-radius: var(--fui-radius-lg);
-  background: var(--fui-brand-subtle);
-  color: var(--fui-brand);
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand, #0F6CBD);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
   flex-shrink: 0;
 }
-.fui-header-icon.is-return {
-  background: var(--fui-status-danger-bg);
-  color: var(--fui-status-danger-fg);
+.fui-header-badge.is-return {
+  background: var(--fui-status-danger-bg, #FDF3F3);
+  color: var(--fui-status-danger-fg, #BC1010);
 }
 
 .fui-header-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.fui-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  flex: 1;
+  min-width: 0;
 }
 
 .fui-title {
   font-size: 15px;
-  font-weight: 600;
-  color: var(--fui-text-1);
-  line-height: 20px;
+  font-weight: 650;
+  color: var(--fui-text-1, #242424);
+  line-height: 22px;
 }
 
 .fui-desc {
   font-size: 12px;
-  color: var(--fui-text-3);
-  margin: 0;
-  line-height: 16px;
+  color: var(--fui-text-3, #616161);
+  margin: 2px 0 0;
+  line-height: 17px;
 }
 
 /* ── 弹窗主体布局 ── */
 .fui-dialog-body {
   display: flex;
   flex-direction: column;
+  gap: 12px;
+  padding: 0;
+}
+
+/* ── 贯穿分割线 (Edge-to-Edge) ── */
+.fui-divider {
+  height: 1px;
+  background-color: var(--fui-stroke-2, #E0E0E0);
+  margin: 2px -20px;
+  width: calc(100% + 40px);
+  border: none;
+  flex-shrink: 0;
+}
+
+/* ── 结构分区 ── */
+.fui-section {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
 }
 
-/* ── 基础卡片容器 ── */
-.fui-card {
-  background: var(--fui-neutral-bg-2);
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .fui-req {
-  color: var(--fui-status-danger-fg);
+  color: var(--fui-status-danger-fg, #BC1010);
+  font-weight: 700;
   margin-left: 2px;
 }
 
-/* ── 2. 单据摘要卡片 ── */
-.fui-receipt-card {
-  background: var(--fui-neutral-bg-2);
-  border-color: var(--fui-stroke-2);
+/* ── 2. 单据摘要区域 ── */
+.fui-receipt-section {
+  gap: 6px;
 }
 
 .fui-receipt-top {
@@ -403,47 +400,41 @@ function getTodayString() {
 }
 
 .fui-receipt-icon {
-  font-size: 15px;
-  color: var(--fui-brand);
+  color: var(--fui-brand, #0F6CBD);
   flex-shrink: 0;
 }
 
 .code-label {
-  font-size: 11.5px;
-  color: var(--fui-text-3);
+  font-size: 12px;
+  color: var(--fui-text-3, #616161);
   font-weight: 500;
 }
 
 .code-val {
   font-size: 13.5px;
   font-weight: 700;
-  color: var(--fui-text-1);
+  color: var(--fui-text-1, #242424);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .fui-receipt-qty {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--fui-text-1);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--fui-text-1, #242424);
   flex-shrink: 0;
 }
 .fui-receipt-qty.is-return {
-  color: var(--fui-status-danger-fg);
-}
-
-.fui-receipt-divider {
-  height: 1px;
-  background: var(--fui-stroke-subtle);
+  color: var(--fui-status-danger-fg, #BC1010);
 }
 
 .fui-receipt-bottom {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11.5px;
-  color: var(--fui-text-3);
+  font-size: 12px;
+  color: var(--fui-text-3, #616161);
 }
 
 .fui-receipt-meta {
@@ -464,34 +455,28 @@ function getTodayString() {
 }
 
 .brand-item {
-  font-weight: 600;
-  color: var(--fui-text-1);
+  font-weight: 500;
+  color: var(--fui-text-2, #424242);
 }
 
 .spec-item {
-  color: var(--fui-text-2);
-  background: var(--fui-neutral-bg-4);
-  padding: 0 5px;
-  border-radius: var(--fui-radius-sm);
-}
-
-.date-item {
-  color: var(--fui-text-3);
+  color: var(--fui-text-3, #616161);
 }
 
 .fui-receipt-calc {
-  font-weight: 600;
-  color: var(--fui-text-1);
   flex-shrink: 0;
 }
 
-/* ── 3. 实付金额录入 ── */
-.fui-amount-card {
-  background: var(--fui-neutral-bg-1);
-  border-color: var(--fui-stroke-1);
+.calc-price {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--fui-text-1, #242424);
 }
 
+/* ── 3. 实付金额录入 ── */
 .fui-amount-hd {
+  height: 26px;
+  min-height: 26px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -501,89 +486,105 @@ function getTodayString() {
 .fui-amount-title {
   font-size: 12px;
   font-weight: 600;
-  color: var(--fui-text-1);
+  color: var(--fui-text-2, #424242);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .fui-amount-actions {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .due-display {
   font-size: 11.5px;
+  height: 22px;
+  line-height: 22px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   margin-right: 2px;
+  white-space: nowrap;
 }
-.due-label { color: var(--fui-text-3); }
-.due-val { color: var(--fui-text-1); font-weight: 600; }
+.due-label { color: var(--fui-text-3, #616161); }
+.due-val { color: var(--fui-text-1, #242424); font-weight: 650; }
 
 .fui-pill-btn {
-  background: var(--fui-neutral-bg-3);
-  border: 1px solid var(--fui-stroke-1);
-  border-radius: var(--fui-radius-md);
+  height: 22px;
+  line-height: 20px;
+  box-sizing: border-box;
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 4px);
   font-size: 11px;
   font-weight: 500;
-  color: var(--fui-text-2);
-  padding: 2px 7px;
+  color: var(--fui-text-2, #424242);
+  padding: 0 7px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  transition: all 100ms ease;
+  white-space: nowrap;
+  transition: all 80ms ease;
 }
 .fui-pill-btn:hover {
-  background: var(--fui-neutral-bg-5);
-  color: var(--fui-text-1);
+  background: var(--fui-neutral-bg-3, #F5F5F5);
+  border-color: var(--fui-stroke-1, #D1D1D1);
+  color: var(--fui-text-1, #242424);
 }
 .fui-pill-btn.primary {
-  background: var(--fui-brand-subtle);
-  border-color: var(--fui-brand-border);
-  color: var(--fui-brand);
+  background: var(--fui-brand-subtle, #EBF3FC);
+  border-color: var(--fui-brand, #0F6CBD);
+  color: var(--fui-brand, #0F6CBD);
+  font-weight: 600;
 }
 .fui-pill-btn.primary:hover {
-  background: var(--fui-brand-subtle-hover);
+  background: #DEECF9;
 }
 .fui-pill-btn.warning {
-  background: var(--fui-status-warning-bg);
-  border-color: var(--fui-status-warning-stroke);
-  color: var(--fui-status-warning-fg);
+  background: var(--fui-status-warning-bg, #FFF6EE);
+  border-color: #F8C39B;
+  color: var(--fui-status-warning-fg, #835B00);
 }
 .fui-pill-btn.warning:hover {
   filter: brightness(0.96);
 }
 
-/* ── Hero Amount Input ── */
+/* ── Hero Amount Input (Filled Subtle Style) ── */
 .fui-amount-input-box {
   display: flex;
   align-items: center;
   height: 42px;
-  background: var(--fui-neutral-bg-1);
-  border: 1px solid var(--fui-stroke-1);
-  border-radius: var(--fui-radius-md);
-  padding: 0 10px;
-  transition: all 120ms ease;
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 4px);
+  padding: 0 12px;
+  transition: all 80ms ease;
+}
+
+.fui-amount-input-box:hover {
+  background: var(--fui-neutral-bg-3, #F5F5F5);
+  border-color: var(--fui-stroke-1, #D1D1D1);
 }
 
 .fui-amount-input-box:focus-within {
-  border-color: var(--fui-brand);
-  box-shadow: 0 0 0 1px var(--fui-brand);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  border-color: var(--fui-brand, #0F6CBD);
+  box-shadow: none;
 }
 .fui-amount-input-box.is-over:focus-within {
-  border-color: var(--fui-status-warning-fg);
-  box-shadow: 0 0 0 1px var(--fui-status-warning-fg);
+  border-color: var(--fui-status-warning-fg, #835B00);
 }
 .fui-amount-input-box.is-return:focus-within {
-  border-color: var(--fui-status-danger-fg);
-  box-shadow: 0 0 0 1px var(--fui-status-danger-fg);
+  border-color: var(--fui-status-danger-fg, #BC1010);
 }
 
 .fui-currency-prefix {
   font-size: 18px;
   font-weight: 600;
-  color: var(--fui-text-3);
+  color: var(--fui-text-3, #616161);
   margin-right: 6px;
   user-select: none;
 }
@@ -595,29 +596,50 @@ function getTodayString() {
   outline: none !important;
   box-shadow: none !important;
   background: transparent !important;
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
-  color: var(--fui-text-1);
+  color: var(--fui-text-1, #242424);
   font-family: inherit;
   padding: 0;
   text-align: left;
 }
 
+/* 固定提示行高度，避免高出应付金额提示出现时弹窗高度拉伸抖动 */
 .fui-amount-hint {
-  font-size: 11.5px;
+  height: 18px;
+  min-height: 18px;
+  line-height: 18px;
   display: flex;
   align-items: center;
+  font-size: 11.5px;
+  overflow: hidden;
 }
-.hint-tip { color: var(--fui-text-3); display: inline-flex; align-items: center; gap: 4px; }
-.hint-warn { color: var(--fui-status-warning-fg); font-weight: 500; display: inline-flex; align-items: center; gap: 4px; }
-.hint-return { color: var(--fui-status-success-fg); font-weight: 500; display: inline-flex; align-items: center; gap: 4px; }
+.hint-tip,
+.hint-warn,
+.hint-return {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.hint-tip { color: var(--fui-text-3, #616161); }
+.hint-warn { color: var(--fui-status-warning-fg, #835B00); font-weight: 550; }
+.hint-return { color: var(--fui-status-success-fg, #0E700E); font-weight: 550; }
+
+.fui-kbd {
+  display: inline-block;
+  padding: 0 4px;
+  font-size: 10px;
+  font-family: inherit;
+  line-height: 14px;
+  color: var(--fui-text-2, #424242);
+  background: var(--fui-neutral-bg-4, #F0F0F0);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: 2px;
+}
 
 /* ── 4. 付款方式网格 ── */
-.fui-methods-card {
-  background: var(--fui-neutral-bg-1);
-  border-color: var(--fui-stroke-1);
-}
-
 .fui-methods-hd {
   display: flex;
   align-items: center;
@@ -627,15 +649,16 @@ function getTodayString() {
 
 .fui-methods-title {
   font-weight: 600;
-  color: var(--fui-text-1);
+  color: var(--fui-text-2, #424242);
 }
 
 .fui-methods-selected {
   font-size: 11.5px;
-  color: var(--fui-text-3);
+  color: var(--fui-text-3, #616161);
 }
 .fui-methods-selected strong {
-  color: var(--fui-brand);
+  color: var(--fui-brand, #0F6CBD);
+  font-weight: 600;
 }
 
 .fui-methods-grid {
@@ -645,11 +668,11 @@ function getTodayString() {
 }
 
 .fui-method-item {
-  height: 34px;
+  height: 32px;
   padding: 0 8px;
-  background: var(--fui-neutral-bg-2);
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -657,32 +680,32 @@ function getTodayString() {
   cursor: pointer;
   font-size: 12px;
   font-weight: 500;
-  color: var(--fui-text-2);
-  transition: all 100ms ease;
+  color: var(--fui-text-2, #424242);
+  transition: all 80ms ease;
   user-select: none;
   position: relative;
 }
 
 .fui-method-item:hover {
-  background: var(--fui-neutral-bg-4);
-  border-color: var(--fui-stroke-1);
-  color: var(--fui-text-1);
+  background: var(--fui-neutral-bg-3, #F5F5F5);
+  border-color: var(--fui-stroke-1, #D1D1D1);
+  color: var(--fui-text-1, #242424);
 }
 
 .fui-method-item.is-selected {
-  background: var(--fui-brand-subtle);
-  border-color: var(--fui-brand);
-  color: var(--fui-brand);
+  background: var(--fui-brand-subtle, #EBF3FC);
+  border-color: var(--fui-brand, #0F6CBD);
+  color: var(--fui-brand, #0F6CBD);
   font-weight: 600;
 }
 
 .fui-method-icon {
   font-size: 14px;
-  color: var(--fui-text-3);
+  color: var(--fui-text-3, #616161);
   flex-shrink: 0;
 }
 .fui-method-item.is-selected .fui-method-icon {
-  color: var(--fui-brand);
+  color: var(--fui-brand, #0F6CBD);
 }
 
 .fui-method-name {
@@ -693,19 +716,19 @@ function getTodayString() {
 
 .fui-check-icon {
   font-size: 11px;
-  color: var(--fui-brand);
+  color: var(--fui-brand, #0F6CBD);
   margin-left: auto;
   flex-shrink: 0;
 }
 
 .fui-methods-empty {
   font-size: 11.5px;
-  color: var(--fui-text-3);
+  color: var(--fui-text-3, #616161);
   text-align: center;
   padding: 10px;
-  background: var(--fui-neutral-bg-2);
-  border: 1px dashed var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+  border: 1px dashed var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -717,14 +740,14 @@ function getTodayString() {
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  background: var(--fui-status-danger-bg);
-  border: 1px solid var(--fui-status-danger-stroke);
-  border-radius: var(--fui-radius-md);
-  color: var(--fui-status-danger-fg);
+  background: var(--fui-status-danger-bg, #FDF3F3);
+  border: 1px solid var(--fui-status-danger-stroke, #F1BBBB);
+  border-radius: var(--fui-radius-md, 4px);
+  color: var(--fui-status-danger-fg, #BC1010);
   font-size: 11.5px;
 }
 
-/* ── 5. 底部操作栏 (左侧记录日期，右侧操作按钮) ── */
+/* ── 5. 底部操作栏 ── */
 .fui-dialog-footer {
   display: flex;
   align-items: center;
@@ -734,60 +757,58 @@ function getTodayString() {
 
 .fui-footer-date {
   font-size: 12px;
-  color: var(--fui-text-3);
+  color: var(--fui-text-3, #616161);
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 .fui-footer-date i {
-  color: var(--fui-brand);
-  font-size: 14px;
-}
-.fui-footer-date strong {
-  color: var(--fui-text-1);
-  font-family: inherit;
+  color: var(--fui-text-3, #616161);
+  font-size: 13px;
 }
 
 .fui-footer-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .fui-btn-secondary {
-  height: 30px;
-  padding: 0 14px;
-  border-radius: var(--fui-radius-md);
-  border: 1px solid var(--fui-stroke-1);
-  background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-1);
-  font-size: 12px;
-  font-weight: 500;
+  height: 32px;
+  padding: 0 16px;
+  border-radius: var(--fui-radius-md, 4px);
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  color: var(--fui-text-2, #424242);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
-  transition: all 100ms ease;
+  transition: all 80ms ease;
 }
 .fui-btn-secondary:hover {
-  background: var(--fui-neutral-bg-3);
-  border-color: var(--fui-stroke-1);
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
+  border-color: var(--fui-text-3, #616161);
 }
 
 .fui-btn-primary {
-  height: 30px;
+  height: 32px;
   padding: 0 16px;
-  border-radius: var(--fui-radius-md);
-  border: none;
-  background: var(--fui-brand);
+  border-radius: var(--fui-radius-md, 4px);
+  border: 1px solid transparent;
+  background: var(--fui-brand, #0F6CBD);
   color: var(--fui-on-brand, #FFFFFF);
-  font-size: 12px;
+  font: inherit;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  transition: background 100ms ease;
+  gap: 6px;
+  transition: background 80ms ease;
 }
 .fui-btn-primary:hover:not(:disabled) {
-  background: var(--fui-brand-hover);
+  background: var(--fui-brand-hover, #115EA3);
 }
 .fui-btn-primary:disabled {
   opacity: 0.5;

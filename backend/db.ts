@@ -1205,9 +1205,7 @@ function migrateDebtFromPurchaseRecords(db: AppDatabase) {
 
 export function getPaymentMethods(db: AppDatabase) {
   const rows = db.prepare('SELECT name FROM payment_methods ORDER BY rowid').all() as { name: string }[]
-  const names = rows.map(row => row.name).filter(Boolean)
-  const defaults = new Set<string>(DEFAULT_PAYMENT_METHODS)
-  return [...DEFAULT_PAYMENT_METHODS, ...names.filter(name => !defaults.has(name))]
+  return rows.map(row => row.name).filter(Boolean)
 }
 
 export function getPaymentInitialBalances(db: AppDatabase) {
@@ -2115,7 +2113,8 @@ export function addLog(db: AppDatabase, content: unknown, category: unknown = 'o
   return { id: Number(result.lastInsertRowid), datetime, content: cleanContent, category: cleanCategory, operatorName: resolvedOperator }
 }
 
-export function clearLogs(db: AppDatabase) {
+export function clearLogs(db: AppDatabase, password?: unknown) {
+  requireAttendanceSalaryPassword(db, password)
   const countRow = db.prepare('SELECT COUNT(*) AS v FROM operation_logs').get() as { v: number }
   const count = countRow.v
   const tx = db.transaction(() => {
@@ -4208,10 +4207,21 @@ export function getAttendanceSalaryAccessStatus(db: AppDatabase) {
 
 export function setAttendanceSalaryPassword(db: AppDatabase, password: unknown) {
   const clean = String(password ?? '')
-  if (getSetting(db, ATTENDANCE_SALARY_PASSWORD_SETTING)) throw new Error('工资访问密码已设置')
+  if (getSetting(db, ATTENDANCE_SALARY_PASSWORD_SETTING)) throw new Error('管理访问密码已设置')
   if (clean.length < 6) throw new Error('密码至少需要 6 位')
   setSetting(db, ATTENDANCE_SALARY_PASSWORD_SETTING, hashPassword(clean))
-  writeLog(db, '首次设置工资计算访问密码', 'system')
+  writeLog(db, '首次设置清空日志与工资管理密码', 'system')
+}
+
+export function changeAttendanceSalaryPassword(db: AppDatabase, oldPassword: unknown, newPassword: unknown) {
+  const isSet = !!getSetting(db, ATTENDANCE_SALARY_PASSWORD_SETTING)
+  if (isSet) {
+    requireAttendanceSalaryPassword(db, oldPassword)
+  }
+  const cleanNew = String(newPassword ?? '')
+  if (cleanNew.length < 6) throw new Error('新密码至少需要 6 位')
+  setSetting(db, ATTENDANCE_SALARY_PASSWORD_SETTING, hashPassword(cleanNew))
+  writeLog(db, isSet ? '修改清空日志与工资管理密码' : '首次设置清空日志与工资管理密码', 'system')
 }
 
 export function getAttendanceSalaryConfigs(db: AppDatabase, month: unknown, password: unknown) {
@@ -4334,7 +4344,7 @@ export function rebuildDatabase(db: AppDatabase, password: unknown) {
         );
     `)
     rotateDatabaseGeneration(db)
-    seedDefaultLookupData(db)
+    seedDefaultLookupData(db, true)
     writeLog(db, '数据库已重建', 'system')
   })
   rebuildTx(password)
@@ -4364,10 +4374,15 @@ export async function backupDatabase(db: AppDatabase, dbPath: string, mode: 'man
   }
 }
 
-function seedDefaultLookupData(db: AppDatabase) {
-  const insertPayment = db.prepare('INSERT OR IGNORE INTO payment_methods (name) VALUES (?)')
-  for (const method of DEFAULT_PAYMENT_METHODS) insertPayment.run(method)
-
+function seedDefaultLookupData(db: AppDatabase, force = false) {
+  if (force || !getSetting(db, 'payment_methods_seeded')) {
+    const countRow = db.prepare('SELECT COUNT(*) AS count FROM payment_methods').get() as { count: number }
+    if (force || !countRow || countRow.count === 0) {
+      const insertPayment = db.prepare('INSERT OR IGNORE INTO payment_methods (name) VALUES (?)')
+      for (const method of DEFAULT_PAYMENT_METHODS) insertPayment.run(method)
+    }
+    setSetting(db, 'payment_methods_seeded', '1')
+  }
 }
 
 function normalizeSupplierBrands(value: unknown) {
@@ -5523,6 +5538,42 @@ export function createOrganization(db: AppDatabase, input: { name?: unknown; cod
     createdAt: now,
     updatedAt: now,
   }
+}
+
+export function updateOrganization(db: AppDatabase, id: unknown, input: { name?: unknown; code?: unknown }): Organization {
+  const orgId = Number(id)
+  if (!orgId) throw new Error('无效的组织 ID')
+  const name = typeof input.name === 'string' ? input.name.trim() : ''
+  if (!name) throw new Error('组织名称不能为空')
+  const existing = db.prepare('SELECT id FROM organizations WHERE LOWER(name) = LOWER(?) AND id != ?').get(name, orgId)
+  if (existing) throw new Error('已存在同名组织')
+  const now = nowLocal()
+  db.prepare('UPDATE organizations SET name = ?, updated_at = ? WHERE id = ?').run(name, now, orgId)
+  const row = db.prepare('SELECT id, name, code, is_active as isActive, created_at as createdAt, updated_at as updatedAt FROM organizations WHERE id = ?').get(orgId) as any
+  if (!row) throw new Error('组织不存在')
+  return {
+    id: row.id,
+    name: row.name,
+    code: row.code,
+    isActive: Boolean(row.isActive),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+export function deleteOrganization(db: AppDatabase, id: unknown): { success: boolean } {
+  const orgId = Number(id)
+  if (!orgId) throw new Error('无效的组织 ID')
+  const userCountRow = db.prepare('SELECT COUNT(*) as count FROM users WHERE organization_id = ?').get(orgId) as { count: number }
+  if (userCountRow && userCountRow.count > 0) {
+    throw new Error(`该组织下仍有 ${userCountRow.count} 名用户，无法删除`)
+  }
+  const totalOrgs = db.prepare('SELECT COUNT(*) as count FROM organizations').get() as { count: number }
+  if (totalOrgs && totalOrgs.count <= 1) {
+    throw new Error('系统至少需要保留一个组织')
+  }
+  db.prepare('DELETE FROM organizations WHERE id = ?').run(orgId)
+  return { success: true }
 }
 
 export function countUsers(db: AppDatabase): number {

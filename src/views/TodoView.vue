@@ -412,88 +412,164 @@ onMounted(() => {
       </section>
     </section>
 
+    <!-- ── Fluent 2 Task Modal (520px Standard Cardless Flat Layout) ── -->
     <Dialog
       v-model:visible="dialogVisible"
       modal
+      class="fui-task-dialog"
+      :style="{ width: '520px', maxWidth: 'calc(100vw - 32px)' }"
       :draggable="false"
-      :closable="false"
-      :style="{ width: '540px', maxWidth: 'calc(100vw - 32px)' }"
-      class="todo-task-dialog"
-      :pt="{
-        header: { class: 'todo-dialog-header-wrap' },
-        content: { class: 'todo-dialog-content' },
-        footer: { class: 'todo-dialog-footer' }
-      }"
+      :closable="!saving"
+      :close-on-escape="!saving"
     >
+      <!-- ── Header ── -->
       <template #header>
-        <div class="todo-dialog-header">
-          <div class="todo-dialog-icon" :class="editingTask ? 'edit' : 'create'">
+        <div class="f-header">
+          <div class="f-header-badge" :class="{ 'is-edit': Boolean(editingTask) }">
             <FluentIcon :name="editingTask ? 'edit' : 'add'" :size="18" />
           </div>
-          <div class="todo-dialog-title-group">
-            <h2>{{ editingTask ? '编辑任务' : '新增任务' }}</h2>
-            <p>{{ editingTask ? '调整任务内容、状态和截止日期' : '创建一条新的工作待办并安排跟进状态' }}</p>
+          <div class="f-header-text">
+            <div class="f-title">{{ editingTask ? '编辑任务' : '新增任务' }}</div>
+            <p class="f-desc">{{ editingTask ? '调整任务内容、状态和截止日期' : '创建一条新的工作待办并安排跟进状态' }}</p>
           </div>
         </div>
       </template>
 
-      <div class="task-form">
-        <div class="form-item">
-          <label class="form-label" for="task-title">标题 <b class="req">*</b></label>
-          <InputText id="task-title" v-model="form.title" autofocus placeholder="输入任务标题" class="full" @keyup.enter="saveTask" />
-        </div>
-        <div class="form-item">
-          <label class="form-label" for="task-desc">描述</label>
-          <Textarea id="task-desc" v-model="form.description" rows="3" auto-resize placeholder="补充任务详情或跟进说明（可选）" class="full" />
-        </div>
-        <div class="form-grid">
-          <div class="form-item">
-            <label class="form-label" for="task-status">状态</label>
-            <Select inputId="task-status" v-model="form.status" :options="statusOptions" option-label="label" option-value="value" class="full" />
+      <!-- ── Body ── -->
+      <div class="f-body">
+        <!-- 贯穿分割线 1: 标题与任务内容之间 -->
+        <div class="f-divider" role="separator"></div>
+
+        <!-- ── Section 1: 任务核心信息 (标题与描述) ── -->
+        <div class="f-section">
+          <!-- 任务标题 -->
+          <div class="f-field">
+            <label class="f-label" for="task-title">任务标题 <span class="f-req">*</span></label>
+            <InputText
+              id="task-title"
+              v-model="form.title"
+              autofocus
+              class="f-input"
+              @keyup.enter="saveTask"
+            />
           </div>
-          <div class="form-item">
-            <label class="form-label" for="task-priority">优先级</label>
-            <Select inputId="task-priority" v-model="form.priority" :options="priorityOptions.slice(1)" option-label="label" option-value="value" class="full" />
-          </div>
-        </div>
-        <div class="form-grid">
-          <div class="form-item">
-            <label class="form-label" for="task-assignee">负责人</label>
-            <Select inputId="task-assignee" v-model="form.assignee" :options="employeeOptions" option-label="label" option-value="value" class="full" placeholder="请选择负责人" show-clear />
-          </div>
-          <div class="form-item">
-            <label class="form-label" for="task-due-date">截止日期</label>
-            <DatePicker
-              inputId="task-due-date"
-              :model-value="isoToDate(form.dueDate)"
-              date-format="yy-mm-dd"
-              show-icon
-              placeholder="选择截止日期"
-              class="full"
-              @update:model-value="form.dueDate = dateToIso($event as Date | null) || null"
+
+          <!-- 任务描述 -->
+          <div class="f-field">
+            <label class="f-label" for="task-desc">任务详情与说明</label>
+            <Textarea
+              id="task-desc"
+              v-model="form.description"
+              rows="3"
+              auto-resize
+              placeholder="补充任务详情、跟进要点或备忘说明（可选）"
+              class="f-textarea"
             />
           </div>
         </div>
+
+        <!-- 贯穿分割线 2: 任务内容与属性排期之间 -->
+        <div class="f-divider" role="separator"></div>
+
+        <!-- ── Section 2: 状态、优先级与负责人排期 (严格双列栅格) ── -->
+        <div class="f-section">
+          <!-- Row 1: 状态 & 优先级 -->
+          <div class="f-row-2col">
+            <div class="f-field">
+              <label class="f-label" for="task-status">当前状态 <span class="f-req">*</span></label>
+              <Select
+                inputId="task-status"
+                v-model="form.status"
+                :options="statusOptions"
+                option-label="label"
+                option-value="value"
+                class="f-select"
+              />
+            </div>
+
+            <div class="f-field">
+              <label class="f-label" for="task-priority">优先级 <span class="f-req">*</span></label>
+              <Select
+                inputId="task-priority"
+                v-model="form.priority"
+                :options="priorityOptions.slice(1)"
+                option-label="label"
+                option-value="value"
+                class="f-select"
+              />
+            </div>
+          </div>
+
+          <!-- Row 2: 负责人 & 截止日期 -->
+          <div class="f-row-2col">
+            <div class="f-field">
+              <label class="f-label" for="task-assignee">负责人</label>
+              <Select
+                inputId="task-assignee"
+                v-model="form.assignee"
+                :options="employeeOptions"
+                option-label="label"
+                option-value="value"
+                class="f-select"
+                placeholder="未分配"
+                show-clear
+              />
+            </div>
+
+            <div class="f-field">
+              <label class="f-label" for="task-due-date">截止日期</label>
+              <DatePicker
+                inputId="task-due-date"
+                :model-value="isoToDate(form.dueDate)"
+                date-format="yy-mm-dd"
+                show-icon
+                class="f-datepicker"
+                @update:model-value="form.dueDate = dateToIso($event as Date | null) || null"
+              />
+            </div>
+          </div>
+        </div>
       </div>
+
+      <!-- ── Footer ── -->
       <template #footer>
-        <div class="todo-dialog-footer-inner">
-          <Button
-            v-if="editingTask"
-            severity="danger"
-            outlined
-            class="task-delete-btn"
-            @click="removeTask(editingTask); dialogVisible = false"
-          >
-            <FluentIcon name="delete" :size="14" />
-            <span>删除任务</span>
-          </Button>
-          <span v-else class="task-footer-hint"><FluentIcon name="info" :size="14" />保存后将同步至看板</span>
-          <div class="task-footer-actions">
-            <Button label="取消" severity="secondary" outlined class="task-cancel-btn" @click="dialogVisible = false" />
-            <Button :loading="saving" class="task-save-btn" @click="saveTask">
-              <FluentIcon :name="saving ? 'sync' : 'save'" :size="14" :class="{ spin: saving }" />
-              <span>保存任务</span>
-            </Button>
+        <div class="f-footer-layout">
+          <div>
+            <button
+              v-if="editingTask"
+              type="button"
+              class="f-btn f-btn-danger"
+              :disabled="saving"
+              @click="removeTask(editingTask); dialogVisible = false"
+            >
+              <FluentIcon name="delete" :size="13" />
+              <span>删除任务</span>
+            </button>
+            <span v-else class="f-footer-hint">
+              <FluentIcon name="info" :size="13" />
+              <span>保存后将自动同步至看板</span>
+            </span>
+          </div>
+
+          <div class="f-footer-actions">
+            <button
+              type="button"
+              class="f-btn f-btn-sec"
+              :disabled="saving"
+              @click="dialogVisible = false"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              class="f-btn f-btn-pri"
+              :disabled="saving || !form.title.trim()"
+              @click="saveTask"
+            >
+              <FluentIcon v-if="saving" name="sync" :size="14" class="f-spin" />
+              <FluentIcon v-else name="checkmark-circle" :size="14" />
+              <span>{{ saving ? '保存中...' : '保存任务' }}</span>
+            </button>
           </div>
         </div>
       </template>
@@ -1254,277 +1330,340 @@ onMounted(() => {
   box-shadow: 0 0 0 3px var(--fui-stroke-focus-2) !important;
 }
 
-/* ── Fluent 2 Task Dialog (Global Overrides for Teleported Dialog) ── */
-:global(.todo-task-dialog.p-dialog) {
-  border: 1px solid var(--fui-stroke-2) !important;
-  border-radius: var(--fui-radius-lg) !important;
+/* ═══════════════════════════════════════════════════════════════════════════
+   Fluent 2 — Task Dialog (Cardless Flat + Edge-to-Edge Dividers)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Dialog Shell Overrides ── */
+:deep(.p-dialog.fui-task-dialog),
+:global(.fui-task-dialog.p-dialog) {
+  border-radius: var(--fui-radius-lg, 8px) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  box-shadow: var(--fui-shadow-dialog, 0 8px 32px rgba(0, 0, 0, 0.16)) !important;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
   overflow: hidden !important;
-  background: var(--fui-neutral-bg-1) !important;
-  box-shadow: var(--fui-shadow-dialog) !important;
-  font-family: var(--fui-font-base) !important;
 }
 
-:global(.todo-task-dialog .p-dialog-header),
-:global(.todo-dialog-header-wrap) {
-  padding: 0 !important;
-  border-bottom: 1px solid var(--fui-stroke-2) !important;
-  background: var(--fui-neutral-bg-1) !important;
+:deep(.fui-task-dialog .p-dialog-header),
+:global(.fui-task-dialog .p-dialog-header) {
+  padding: 14px 20px 12px 20px !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border-bottom: none !important;
 }
 
-:global(.todo-task-dialog .p-dialog-content),
-:global(.todo-dialog-content) {
-  padding: 16px 20px !important;
-  background: var(--fui-neutral-bg-1) !important;
+:deep(.fui-task-dialog .p-dialog-content),
+:global(.fui-task-dialog .p-dialog-content) {
+  padding: 0 20px 14px 20px !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  overflow-x: hidden !important;
 }
 
-:global(.todo-task-dialog .p-dialog-footer),
-:global(.todo-dialog-footer) {
+:deep(.fui-task-dialog .p-dialog-footer),
+:global(.fui-task-dialog .p-dialog-footer) {
   padding: 12px 20px !important;
-  border-top: 1px solid var(--fui-stroke-2) !important;
-  background: var(--fui-neutral-bg-2) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border-top: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
 }
 
-:global(.todo-dialog-header) {
+/* ── 1. Header ── */
+.f-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   width: 100%;
-  padding: 14px 20px;
 }
 
-:global(.todo-dialog-icon) {
+.f-header-badge {
   width: 36px;
   height: 36px;
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand, #0F6CBD);
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--fui-radius-md) !important;
-  background: var(--fui-brand-subtle) !important;
-  color: var(--fui-brand) !important;
-  font-size: 18px;
+  flex-shrink: 0;
+}
+.f-header-badge.is-edit {
+  background: #F0F4F8;
+  color: #2B579A;
 }
 
-:global(.todo-dialog-title-group h2) {
-  margin: 0;
-  color: var(--fui-text-1);
+.f-header-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.f-title {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 650;
+  color: var(--fui-text-1, #242424);
   line-height: 22px;
 }
 
-:global(.todo-dialog-title-group p) {
+.f-desc {
+  font-size: 12px;
+  color: var(--fui-text-3, #616161);
   margin: 2px 0 0;
-  color: var(--fui-text-3);
-  font-size: 12px;
-  font-weight: 400;
+  line-height: 17px;
 }
 
-:global(.todo-task-dialog .task-form) {
+/* ── 2. Body & Sections ── */
+.f-body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+  padding: 0;
 }
 
-:global(.todo-task-dialog .form-item) {
+/* ── 贯穿分割线 (Edge-to-Edge) ── */
+.f-divider {
+  height: 1px;
+  background-color: var(--fui-stroke-2, #E0E0E0);
+  margin: 2px -20px;
+  width: calc(100% + 40px);
+  border: none;
+  flex-shrink: 0;
+}
+
+.f-section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
 }
 
-:global(.todo-task-dialog .form-label) {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--fui-text-2);
-}
-
-:global(.todo-task-dialog .form-label .req) {
-  color: var(--fui-status-danger-fg);
-}
-
-:global(.todo-task-dialog .form-grid) {
+.f-row-2col {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
+  align-items: start;
 }
 
-/* ── Fluent 2 Form Controls within Dialog: Standard Inputs ── */
-:global(.todo-task-dialog .task-form > .form-item > .p-inputtext),
-:global(.todo-task-dialog .p-select),
-:global(.todo-task-dialog .p-textarea),
-:global(.todo-task-dialog .p-datepicker) {
-  border: 1px solid var(--fui-stroke-1) !important;
-  border-radius: var(--fui-radius-md) !important;
-  background: var(--fui-neutral-bg-1) !important;
-  color: var(--fui-text-1) !important;
+.f-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.f-label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--fui-text-2, #424242);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.f-req {
+  color: var(--fui-status-danger-fg, #BC1010);
+  font-weight: 700;
+  margin-left: 1px;
+}
+
+/* ── 3. Filled Subtle Input Controls ── */
+:deep(.fui-task-dialog .f-input.p-inputtext),
+:global(.fui-task-dialog .f-input.p-inputtext) {
+  height: 32px !important;
+  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  color: var(--fui-text-1, #242424) !important;
   font-size: 13px !important;
+  padding: 0 10px !important;
+  transition: all 80ms ease !important;
   box-shadow: none !important;
   outline: none !important;
-  box-sizing: border-box !important;
-  transition: border-color 120ms ease;
+  width: 100% !important;
 }
 
-:global(.todo-task-dialog .task-form > .form-item > .p-inputtext),
-:global(.todo-task-dialog .p-select),
-:global(.todo-task-dialog .p-datepicker) {
-  height: 32px !important;
-}
-
-:global(.todo-task-dialog .p-textarea) {
+:deep(.fui-task-dialog .f-textarea.p-textarea),
+:global(.fui-task-dialog .f-textarea.p-textarea) {
+  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  color: var(--fui-text-1, #242424) !important;
+  font-size: 13px !important;
   padding: 8px 10px !important;
+  transition: all 80ms ease !important;
+  box-shadow: none !important;
+  outline: none !important;
+  width: 100% !important;
   line-height: 1.45 !important;
 }
 
-:global(.todo-task-dialog .p-select .p-select-label) {
+:deep(.fui-task-dialog .f-select.p-select),
+:global(.fui-task-dialog .f-select.p-select) {
+  height: 32px !important;
+  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  transition: all 80ms ease !important;
+  box-shadow: none !important;
+  outline: none !important;
+  width: 100% !important;
+}
+
+:deep(.fui-task-dialog .f-select .p-select-label),
+:global(.fui-task-dialog .f-select .p-select-label) {
   height: 100% !important;
-  padding: 0 8px !important;
-  display: flex;
-  align-items: center;
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  color: var(--fui-text-1) !important;
-}
-
-:global(.todo-task-dialog .p-select .p-select-dropdown) {
-  color: var(--fui-text-3) !important;
-}
-
-/* ── DatePicker in Dialog (Composed with inner input & dropdown button) ── */
-:global(.todo-task-dialog .p-datepicker) {
+  padding: 0 10px !important;
   display: flex !important;
   align-items: center !important;
-  overflow: hidden !important;
-  padding: 0 !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: var(--fui-text-1, #242424) !important;
 }
 
-:global(.todo-task-dialog .p-datepicker .p-inputtext) {
+:deep(.fui-task-dialog .f-datepicker.p-datepicker),
+:global(.fui-task-dialog .f-datepicker.p-datepicker) {
+  height: 32px !important;
+  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  transition: all 80ms ease !important;
+  box-shadow: none !important;
+  outline: none !important;
+  width: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+:deep(.fui-task-dialog .f-datepicker .p-inputtext),
+:global(.fui-task-dialog .f-datepicker .p-inputtext) {
   flex: 1 1 auto !important;
   min-width: 0 !important;
   height: 100% !important;
   border: none !important;
   border-radius: 0 !important;
   background: transparent !important;
-  padding: 0 8px !important;
+  padding: 0 10px !important;
   font-size: 13px !important;
-  color: var(--fui-text-1) !important;
+  color: var(--fui-text-1, #242424) !important;
   box-shadow: none !important;
   outline: none !important;
-  box-sizing: border-box !important;
 }
 
-:global(.todo-task-dialog .p-datepicker .p-datepicker-dropdown) {
+:deep(.fui-task-dialog .f-datepicker .p-datepicker-dropdown),
+:global(.fui-task-dialog .f-datepicker .p-datepicker-dropdown) {
   width: 32px !important;
   height: 100% !important;
   border: none !important;
   background: transparent !important;
-  color: var(--fui-text-3) !important;
-  border-radius: 0 !important;
+  color: var(--fui-text-3, #616161) !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  padding: 0 !important;
-  box-shadow: none !important;
-  outline: none !important;
 }
 
 /* Hover States */
-:global(.todo-task-dialog .task-form > .form-item > .p-inputtext:hover),
-:global(.todo-task-dialog .p-select:hover),
-:global(.todo-task-dialog .p-datepicker:hover),
-:global(.todo-task-dialog .p-textarea:hover) {
-  border-color: var(--fui-text-3) !important;
+:deep(.fui-task-dialog .f-input.p-inputtext:hover),
+:deep(.fui-task-dialog .f-textarea.p-textarea:hover),
+:deep(.fui-task-dialog .f-select.p-select:hover),
+:deep(.fui-task-dialog .f-datepicker.p-datepicker:hover),
+:global(.fui-task-dialog .f-input.p-inputtext:hover),
+:global(.fui-task-dialog .f-textarea.p-textarea:hover),
+:global(.fui-task-dialog .f-select.p-select:hover),
+:global(.fui-task-dialog .f-datepicker.p-datepicker:hover) {
+  background: var(--fui-neutral-bg-3, #F5F5F5) !important;
+  border-color: var(--fui-stroke-1, #D1D1D1) !important;
 }
 
-/* Focus States (Crisp 1px Fluent 2 Brand Border) */
-:global(.todo-task-dialog .task-form > .form-item > .p-inputtext:focus),
-:global(.todo-task-dialog .p-select.p-focus),
-:global(.todo-task-dialog .p-select:focus-within),
-:global(.todo-task-dialog .p-datepicker:focus-within),
-:global(.todo-task-dialog .p-textarea:focus) {
-  border-color: var(--fui-brand) !important;
-  box-shadow: none !important;
+/* Focus States */
+:deep(.fui-task-dialog .f-input.p-inputtext:focus),
+:deep(.fui-task-dialog .f-textarea.p-textarea:focus),
+:deep(.fui-task-dialog .f-select.p-select.p-focus),
+:deep(.fui-task-dialog .f-select.p-select:focus-within),
+:deep(.fui-task-dialog .f-datepicker:focus-within),
+:global(.fui-task-dialog .f-input.p-inputtext:focus),
+:global(.fui-task-dialog .f-textarea.p-textarea:focus),
+:global(.fui-task-dialog .f-select.p-select.p-focus),
+:global(.fui-task-dialog .f-select.p-select:focus-within),
+:global(.fui-task-dialog .f-datepicker:focus-within) {
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border-color: var(--fui-brand, #0F6CBD) !important;
   outline: none !important;
+  box-shadow: none !important;
 }
 
-/* Footer Actions */
-:global(.todo-dialog-footer-inner) {
-  width: 100%;
+/* ── 4. Footer 布局 ── */
+.f-footer-layout {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  width: 100%;
 }
 
-:global(.task-footer-actions) {
+.f-footer-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.f-footer-actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-:global(.task-footer-hint) {
+/* ── 5. Buttons ── */
+.f-btn {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: var(--fui-radius-md, 4px);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  color: var(--fui-text-3);
-  font-size: 12px;
-  font-weight: 500;
+  gap: 6px;
+  transition: all 80ms ease;
+  user-select: none;
+  box-sizing: border-box;
 }
 
-:global(.task-footer-hint i) {
-  color: var(--fui-brand);
+.f-btn-sec {
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  color: var(--fui-text-2, #424242);
+}
+.f-btn-sec:hover:not(:disabled) {
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
+  border-color: var(--fui-text-3, #616161);
 }
 
-:global(.todo-task-dialog .task-delete-btn.p-button) {
-  height: 32px !important;
-  border: 1px solid var(--fui-status-danger-fg) !important;
-  color: var(--fui-status-danger-fg) !important;
-  background: transparent !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  border-radius: var(--fui-radius-md) !important;
-  padding: 0 12px !important;
-  box-shadow: none !important;
+.f-btn-pri {
+  border: 1px solid transparent;
+  background: var(--fui-brand, #0F6CBD);
+  color: var(--fui-on-brand, #FFFFFF);
+}
+.f-btn-pri:hover:not(:disabled) {
+  background: var(--fui-brand-hover, #115EA3);
 }
 
-:global(.todo-task-dialog .task-delete-btn.p-button:hover) {
-  background: var(--fui-status-danger-bg) !important;
+.f-btn-danger {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fui-status-danger-fg, #BC1010);
+  padding: 0 10px;
+}
+.f-btn-danger:hover:not(:disabled) {
+  background: #FEF2F2;
+  border-color: #FECACA;
 }
 
-:global(.todo-task-dialog .task-cancel-btn.p-button) {
-  height: 32px !important;
-  border: 1px solid var(--fui-stroke-1) !important;
-  background: var(--fui-neutral-bg-1) !important;
-  color: var(--fui-text-1) !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  border-radius: var(--fui-radius-md) !important;
-  padding: 0 14px !important;
-  box-shadow: none !important;
+.f-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
-:global(.todo-task-dialog .task-cancel-btn.p-button:hover) {
-  background: var(--fui-neutral-hover) !important;
-  border-color: var(--fui-text-3) !important;
-}
-
-:global(.todo-task-dialog .task-save-btn.p-button) {
-  height: 32px !important;
-  border: 1px solid var(--fui-brand) !important;
-  background: var(--fui-brand) !important;
-  color: var(--fui-on-brand) !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  border-radius: var(--fui-radius-md) !important;
-  padding: 0 16px !important;
-  box-shadow: none !important;
-}
-
-:global(.todo-task-dialog .task-save-btn.p-button:hover) {
-  border-color: var(--fui-brand-hover) !important;
-  background: var(--fui-brand-hover) !important;
-}
-
-:global(.todo-task-dialog .full) {
-  width: 100%;
+.f-spin {
+  animation: spin 1s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

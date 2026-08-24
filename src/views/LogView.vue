@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import Button from 'primevue/button'
 import DatePicker from 'primevue/datepicker'
 import Select from 'primevue/select'
+import Dialog from 'primevue/dialog'
+import InputText from 'primevue/inputtext'
 import Pagination from '../components/layout/Pagination.vue'
 import KpiCard from '../components/common/KpiCard.vue'
 import SearchBox from '../components/common/SearchBox.vue'
 import { useAppToast } from '../composables/useAppToast'
-import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { usePagedList } from '../composables/usePagedList'
 import { dateToIso } from '../utils/date'
 import { clearLogs, getLogs } from '../services/logService'
+import { getAttendanceSalaryAccessStatus, setAttendanceSalaryPassword } from '../services/attendanceService'
+import { errMsg } from '../utils/errors'
 import type { LogAction, LogCategory, LogEntry, LogFilters } from '../types'
 
 type ActionType = LogAction
@@ -33,7 +36,6 @@ type LogViewFilters = {
 }
 
 const appToast = useAppToast()
-const { confirmDanger } = useConfirmDialog()
 const {
   rows: logs,
   total,
@@ -214,18 +216,61 @@ function exportCsv() {
   appToast.success('导出成功', String(visibleRows.value.length) + ' 条', 2000)
 }
 
-function clearAll() {
-  confirmDanger({
-    message: '确认清空所有操作日志？此操作不可恢复。',
-    header: '清空确认',
-    acceptLabel: '清空',
-    onAccept: async () => {
-      const result = await clearLogs()
-      page.value = 1
-      await load()
-      appToast.info('已清空', String(result.cleared) + ' 条', 2000)
-    },
-  })
+const clearDialogVisible = ref(false)
+const clearPasswordInput = ref('')
+const clearPasswordConfirm = ref('')
+const clearPasswordSet = ref(true)
+const clearError = ref('')
+const clearLoading = ref(false)
+
+async function openClearDialog() {
+  clearLoading.value = false
+  clearError.value = ''
+  clearPasswordInput.value = ''
+  clearPasswordConfirm.value = ''
+  try {
+    const status = await getAttendanceSalaryAccessStatus()
+    clearPasswordSet.value = status.passwordSet
+  } catch {
+    clearPasswordSet.value = true
+  }
+  clearDialogVisible.value = true
+}
+
+async function handleConfirmClear() {
+  const pwd = clearPasswordInput.value.trim()
+  if (!pwd) {
+    clearError.value = '请输入管理密码'
+    return
+  }
+  if (!clearPasswordSet.value) {
+    if (pwd.length < 6) {
+      clearError.value = '密码至少需要 6 位'
+      return
+    }
+    if (pwd !== clearPasswordConfirm.value.trim()) {
+      clearError.value = '两次输入的密码不一致'
+      return
+    }
+  }
+
+  clearLoading.value = true
+  clearError.value = ''
+  try {
+    if (!clearPasswordSet.value) {
+      await setAttendanceSalaryPassword(pwd)
+      clearPasswordSet.value = true
+    }
+    const result = await clearLogs(pwd)
+    clearDialogVisible.value = false
+    page.value = 1
+    await load()
+    appToast.success('已清空', `成功清空 ${result.cleared} 条操作日志`, 2500)
+  } catch (error) {
+    clearError.value = errMsg(error, '清空失败，密码错误')
+  } finally {
+    clearLoading.value = false
+  }
 }
 
 onMounted(load)
@@ -347,7 +392,7 @@ onMounted(load)
           severity="danger"
           outlined
           class="fui-btn-danger-outline"
-          @click="clearAll"
+          @click="openClearDialog"
         >
           <FluentIcon name="delete" :size="14" />
           <span>清空日志</span>
@@ -451,6 +496,105 @@ onMounted(load)
         />
       </footer>
     </section>
+
+    <!-- ── 5. 清空日志安全验证弹窗 (Fluent 2 Dialog Specification) ── -->
+    <Dialog
+      v-model:visible="clearDialogVisible"
+      modal
+      class="fui-log-clear-dialog"
+      :style="{ width: '420px', maxWidth: 'calc(100vw - 32px)' }"
+      :draggable="false"
+      :dismissable-mask="true"
+    >
+      <!-- ── Header ── -->
+      <template #header>
+        <div class="f-header">
+          <div class="f-header-badge is-danger">
+            <FluentIcon name="shield" :size="18" />
+          </div>
+          <div class="f-header-text">
+            <div class="f-title">清空操作日志</div>
+            <p class="f-desc">此操作将清空所有操作日志，请输入管理密码确认</p>
+          </div>
+        </div>
+      </template>
+
+      <!-- ── Body ── -->
+      <div class="f-body">
+        <div class="f-divider" role="separator"></div>
+
+        <div class="f-section">
+          <!-- 危险提示横条 -->
+          <div class="f-warn-banner">
+            <FluentIcon name="warning" :size="14" class="f-warn-icon" />
+            <span class="f-warn-text">清空后所有历史操作记录将被永久删除，不可恢复。</span>
+          </div>
+
+          <!-- 密码输入框 -->
+          <div class="f-field">
+            <label class="f-label" for="log-clear-pwd">
+              <span>{{ clearPasswordSet ? '管理密码' : '设置管理密码' }} <span class="f-req">*</span></span>
+            </label>
+            <InputText
+              id="log-clear-pwd"
+              v-model="clearPasswordInput"
+              type="password"
+              class="f-input"
+              :class="{ 'is-invalid': clearError }"
+              autofocus
+              @input="clearError = ''"
+              @keydown.enter="handleConfirmClear"
+            />
+          </div>
+
+          <!-- 首次设置时的确认密码 -->
+          <div v-if="!clearPasswordSet" class="f-field">
+            <label class="f-label" for="log-clear-pwd-confirm">
+              <span>确认新密码 <span class="f-req">*</span></span>
+            </label>
+            <InputText
+              id="log-clear-pwd-confirm"
+              v-model="clearPasswordConfirm"
+              type="password"
+              class="f-input"
+              @input="clearError = ''"
+              @keydown.enter="handleConfirmClear"
+            />
+          </div>
+
+          <small v-if="clearError" class="f-err-text">{{ clearError }}</small>
+        </div>
+      </div>
+
+      <!-- ── Footer ── -->
+      <template #footer>
+        <div class="f-footer-layout">
+          <div class="f-footer-hint">
+            <FluentIcon name="info" :size="13" />
+            <span>输入安全密码</span>
+          </div>
+
+          <div class="f-footer-actions">
+            <button
+              type="button"
+              class="f-btn f-btn-sec"
+              @click="clearDialogVisible = false"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              class="f-btn f-btn-danger"
+              :disabled="clearLoading || !clearPasswordInput.trim()"
+              @click="handleConfirmClear"
+            >
+              <FluentIcon :name="clearLoading ? 'sync' : 'delete'" :size="14" :class="{ spin: clearLoading }" />
+              <span>{{ clearLoading ? '正在清空…' : '确认清空' }}</span>
+            </button>
+          </div>
+        </div>
+      </template>
+    </Dialog>
   </main>
 </template>
 
@@ -1044,5 +1188,255 @@ onMounted(load)
     height: auto;
     padding: 10px 14px;
   }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Fluent 2 — Clear Logs Dialog (Cardless Flat + Edge-to-Edge Dividers)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:deep(.p-dialog.fui-log-clear-dialog),
+:global(.fui-log-clear-dialog.p-dialog) {
+  border-radius: var(--fui-radius-lg, 8px) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  box-shadow: var(--fui-shadow-dialog, 0 8px 32px rgba(0, 0, 0, 0.16)) !important;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  overflow: hidden !important;
+}
+
+:deep(.fui-log-clear-dialog .p-dialog-header),
+:global(.fui-log-clear-dialog .p-dialog-header) {
+  padding: 14px 20px 12px 20px !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border-bottom: none !important;
+}
+
+:deep(.fui-log-clear-dialog .p-dialog-content),
+:global(.fui-log-clear-dialog .p-dialog-content) {
+  padding: 0 20px 14px 20px !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  overflow-x: hidden !important;
+}
+
+:deep(.fui-log-clear-dialog .p-dialog-footer),
+:global(.fui-log-clear-dialog .p-dialog-footer) {
+  padding: 12px 20px !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border-top: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+}
+
+.f-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+}
+
+.f-header-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand, #0F6CBD);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.f-header-badge.is-danger {
+  background: #FEF2F2;
+  color: var(--fui-status-danger-fg, #BC1010);
+  border: 1px solid #FECACA;
+}
+
+.f-header-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.f-title {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--fui-text-1, #242424);
+  line-height: 22px;
+}
+
+.f-desc {
+  font-size: 12px;
+  color: var(--fui-text-3, #616161);
+  margin: 2px 0 0;
+  line-height: 17px;
+}
+
+.f-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+}
+
+.f-divider {
+  height: 1px;
+  background-color: var(--fui-stroke-2, #E0E0E0);
+  margin: 2px -20px;
+  width: calc(100% + 40px);
+  border: none;
+  flex-shrink: 0;
+}
+
+.f-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.f-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.f-label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--fui-text-2, #424242);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.f-req {
+  color: var(--fui-status-danger-fg, #BC1010);
+  font-weight: 700;
+  margin-left: 1px;
+}
+
+.f-warn-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid #FECACA;
+  border-radius: var(--fui-radius-md, 4px);
+  background: #FEF2F2;
+  color: var(--fui-status-danger-fg, #BC1010);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.f-warn-icon {
+  flex-shrink: 0;
+  color: var(--fui-status-danger-fg, #BC1010);
+}
+
+.f-warn-text {
+  flex: 1;
+  min-width: 0;
+}
+
+:deep(.fui-log-clear-dialog .f-input.p-inputtext),
+:global(.fui-log-clear-dialog .f-input.p-inputtext) {
+  height: 32px !important;
+  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
+  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  color: var(--fui-text-1, #242424) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  padding: 0 10px !important;
+  transition: all 80ms ease !important;
+  box-shadow: none !important;
+  outline: none !important;
+  width: 100% !important;
+}
+
+:deep(.fui-log-clear-dialog .f-input.p-inputtext:hover),
+:global(.fui-log-clear-dialog .f-input.p-inputtext:hover) {
+  background: var(--fui-neutral-bg-3, #F5F5F5) !important;
+  border-color: var(--fui-stroke-1, #D1D1D1) !important;
+}
+
+:deep(.fui-log-clear-dialog .f-input.p-inputtext:focus),
+:global(.fui-log-clear-dialog .f-input.p-inputtext:focus) {
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+:deep(.fui-log-clear-dialog .f-input.p-inputtext.is-invalid),
+:global(.fui-log-clear-dialog .f-input.p-inputtext.is-invalid) {
+  border-color: var(--fui-status-danger-fg, #BC1010) !important;
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+}
+
+.f-err-text {
+  display: block;
+  color: var(--fui-status-danger-fg, #BC1010);
+  font-size: 11.5px;
+}
+
+.f-footer-layout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.f-footer-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.f-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.f-btn {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: var(--fui-radius-md, 4px);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 80ms ease;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.f-btn-sec {
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  color: var(--fui-text-2, #424242);
+}
+.f-btn-sec:hover:not(:disabled) {
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
+  border-color: var(--fui-text-3, #616161);
+}
+
+.f-btn-danger {
+  border: 1px solid transparent;
+  background: var(--fui-status-danger-fg, #BC1010);
+  color: #FFFFFF;
+}
+.f-btn-danger:hover:not(:disabled) {
+  background: #A00C0C;
+}
+
+.f-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 </style>

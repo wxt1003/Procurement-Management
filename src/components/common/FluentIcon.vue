@@ -294,6 +294,10 @@ const ICON_MAP: Record<string, IconPair> = {
   export: { regular: IconArrowExportRegular, filled: IconArrowExportRegular },
   download: { regular: IconArrowDownloadRegular, filled: IconArrowDownloadRegular },
   upload: { regular: IconArrowUploadRegular, filled: IconArrowUploadRegular },
+  'arrow-download': { regular: IconArrowDownloadRegular, filled: IconArrowDownloadRegular },
+  'arrow-upload': { regular: IconArrowUploadRegular, filled: IconArrowUploadRegular },
+  'arrow-export': { regular: IconArrowExportRegular, filled: IconArrowExportRegular },
+  'arrow-import': { regular: IconArrowImportRegular, filled: IconArrowImportFilled },
   'trending-up': { regular: IconArrowTrendingRegular, filled: IconArrowTrendingRegular },
   'trending-down': { regular: IconArrowTrendingDownRegular, filled: IconArrowTrendingDownRegular },
   'arrow-up-right': { regular: IconArrowUpRightRegular, filled: IconArrowUpRightFilled },
@@ -426,9 +430,10 @@ const ICON_MAP: Record<string, IconPair> = {
   'arrow-right': { regular: IconArrowRightRegular, filled: IconArrowRightFilled },
   'person-tag': { regular: IconPersonTagRegular, filled: IconPersonTagFilled },
   id: { regular: IconPersonTagRegular, filled: IconPersonTagFilled },
-  'data-trending': { regular: IconDataTrendingRegular, filled: IconDataTrendingFilled },
   'chart-dots': { regular: IconDataTrendingRegular, filled: IconDataTrendingFilled },
   'shield-lock': { regular: IconShieldLockRegular, filled: IconShieldLockFilled },
+  'add-circle': { regular: IconAddRegular, filled: IconAddFilled },
+  call: { regular: IconPhoneRegular, filled: IconPhoneFilled },
   'rotate-2': { regular: IconArrowClockwiseRegular, filled: IconArrowClockwiseFilled },
 }
 

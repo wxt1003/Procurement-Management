@@ -52,6 +52,7 @@ declare module 'vue' {
     LedgerWorkspace: typeof import('./components/LedgerWorkspace.vue')['default']
     LedgerWorkspaceOverlays: typeof import('./components/debt/LedgerWorkspaceOverlays.vue')['default']
     LockScreenOverlay: typeof import('./components/layout/LockScreenOverlay.vue')['default']
+    OrganizationModal: typeof import('./components/user/OrganizationModal.vue')['default']
     Pagination: typeof import('./components/layout/Pagination.vue')['default']
     PaymentMethodPill: typeof import('./components/account/PaymentMethodPill.vue')['default']
     ProcurementTopNav: typeof import('./components/layout/ProcurementTopNav.vue')['default']

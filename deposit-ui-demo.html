@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>定金管理消除中间空白——3种进阶调整方案演示</title>
+  <style>
+    :root {
+      --bg-app: #f8fafc;
+      --bg-card: #ffffff;
+      --border-subtle: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #94a3b8;
+      --primary: #2563eb;
+      --primary-light: #eff6ff;
+
+      --status-pending-bg: #fff7ed;
+      --status-pending-text: #c2410c;
+      --status-pending-dot: #ea580c;
+      --status-pending-border: #fed7aa;
+
+      --status-deducted-bg: #f0fdf4;
+      --status-deducted-text: #15803d;
+      --status-deducted-dot: #16a34a;
+      --status-deducted-border: #bbf7d0;
+
+      --status-refunded-bg: #f3f4f6;
+      --status-refunded-text: #4b5563;
+      --status-refunded-dot: #9ca3af;
+      --status-refunded-border: #e5e7eb;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+      --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.07);
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      padding: 24px;
+      line-height: 1.5;
+    }
+
+    .container { max-width: 1380px; margin: 0 auto; }
+
+    /* Top banner */
+    .banner {
+      background: #0f172a;
+      color: #fff;
+      padding: 18px 24px;
+      border-radius: var(--radius-lg);
+      margin-bottom: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: var(--shadow-md);
+    }
+    .banner h1 { font-size: 18px; font-weight: 700; }
+    .banner p { font-size: 13px; color: #94a3b8; margin-top: 4px; }
+
+    .tabs {
+      display: inline-flex;
+      background: #1e293b;
+      padding: 4px;
+      border-radius: 8px;
+      gap: 4px;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #94a3b8;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn.active { background: #fff; color: #0f172a; }
+
+    .control-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #fff;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      margin-bottom: 16px;
+    }
+    .search-box {
+      width: 320px;
+      height: 34px;
+      padding: 0 12px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+    }
+
+    /* Badges */
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .status-pill .dot { width: 6px; height: 6px; border-radius: 50%; }
+    .st-pending { background: var(--status-pending-bg); color: var(--status-pending-text); border: 1px solid var(--status-pending-border); }
+    .st-pending .dot { background: var(--status-pending-dot); }
+    .st-deducted { background: var(--status-deducted-bg); color: var(--status-deducted-text); border: 1px solid var(--status-deducted-border); }
+    .st-deducted .dot { background: var(--status-deducted-dot); }
+    .st-refunded { background: var(--status-refunded-bg); color: var(--status-refunded-text); border: 1px solid var(--status-refunded-border); }
+    .st-refunded .dot { background: var(--status-refunded-dot); }
+
+    .method-chip {
+      font-size: 11.5px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      color: var(--text-secondary);
+    }
+    .method-wx { background: #f0fdf4; color: #15803d; border-color: #dcfce7; }
+    .method-ali { background: #eff6ff; color: #1d4ed8; border-color: #dbeafe; }
+    .method-bank { background: #f5f3ff; color: #6d28d9; border-color: #ede9fe; }
+
+    .btn-action {
+      width: 26px; height: 26px;
+      border: 1px solid var(--border-subtle);
+      border-radius: 4px;
+      background: #fff;
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .btn-action:hover { background: #f1f5f9; color: #0f172a; }
+
+    .section-wrap { display: none; }
+    .section-wrap.active { display: block; }
+
+    .tip-box {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      color: #166534;
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      font-size: 13px;
+      margin-bottom: 14px;
+    }
+
+    /* ======================================================== */
+    /* 改进方案 A: 响应式双列网格 (2-Column Grid)                 */
+    /* ======================================================== */
+    .grid-2col {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(560px, 1fr));
+      gap: 12px;
+    }
+
+    .card-2col {
+      background: #fff;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: all 0.15s;
+      box-shadow: var(--shadow-sm);
+    }
+    .card-2col:hover { border-color: #cbd5e1; box-shadow: 0 3px 6px rgba(0,0,0,0.06); }
+    .card-2col.pending { border-left: 4px solid var(--status-pending-dot); }
+    .card-2col.deducted { border-left: 4px solid var(--status-deducted-dot); }
+    .card-2col.refunded { border-left: 4px solid var(--status-refunded-dot); background: #fafafa; }
+
+    .card-2col-row1 {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .card-2col-cust {
+      font-size: 15px;
+      font-weight: 700;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-2col-order {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: #f1f5f9;
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: #475569;
+    }
+    .card-2col-amount {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .card-2col-row2 {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      background: #f8fafc;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid #f1f5f9;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .addr-line { display: flex; align-items: flex-start; gap: 4px; }
+    .remark-line { color: #64748b; font-size: 12px; }
+
+    .card-2col-row3 {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    /* ======================================================== */
+    /* 改进方案 B: 四段式贯穿型结构行 (4-Segment Grid Row)        */
+    /* ======================================================== */
+    .segment-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .segment-card {
+      background: #fff;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px 16px;
+      display: grid;
+      grid-template-columns: 240px 1fr 180px 140px;
+      align-items: center;
+      gap: 16px;
+      transition: all 0.15s;
+    }
+    .segment-card:hover { border-color: #cbd5e1; box-shadow: var(--shadow-sm); }
+    .segment-card.pending { border-left: 4px solid var(--status-pending-dot); }
+    .segment-card.deducted { border-left: 4px solid var(--status-deducted-dot); }
+    .segment-card.refunded { border-left: 4px solid var(--status-refunded-dot); background: #fafafa; }
+
+    /* Segment 1: 主体 */
+    .seg-col1 { display: flex; flex-direction: column; gap: 4px; }
+    .seg-cust-name { font-size: 14.5px; font-weight: 700; color: #0f172a; }
+    .seg-order-sub { font-family: var(--font-mono); font-size: 12px; color: #64748b; display: flex; gap: 6px; align-items: center; }
+
+    /* Segment 2: 中间履约信息（填满中间空白） */
+    .seg-col2 { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .seg-addr-text { font-size: 13px; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .seg-meta-sub { font-size: 12px; color: #64748b; display: flex; gap: 12px; }
+
+    /* Segment 3: 金额与支付 */
+    .seg-col3 { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+    .seg-amount { font-family: var(--font-mono); font-size: 16px; font-weight: 700; color: #0f172a; }
+
+    /* Segment 4: 状态与操作 */
+    .seg-col4 { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+
+    /* ======================================================== */
+    /* 改进方案 C: 主列表 + 右侧分析仪表侧栏 (Master + Sidebar)     */
+    /* ======================================================== */
+    .sidebar-layout {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 16px;
+      align-items: start;
+    }
+    .sidebar-pane {
+      background: #fff;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .sidebar-title { font-size: 14px; font-weight: 700; color: #0f172a; border-bottom: 1px solid #f1f5f9; padding-bottom: 8px; }
+    .side-stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .side-stat-card { background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px; border-radius: 6px; }
+    .side-stat-lbl { font-size: 11.5px; color: #64748b; }
+    .side-stat-val { font-size: 16px; font-weight: 700; font-family: var(--font-mono); color: #0f172a; margin-top: 2px; }
+
+    .side-item-row { display: flex; justify-content: space-between; font-size: 12.5px; padding: 6px 0; border-bottom: 1px dashed #f1f5f9; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="banner">
+    <div>
+      <h1>定金管理中间留白优化方案 (3 种解决思路)</h1>
+      <p>解决大宽屏下一整行左右拉扯导致“中间空白巨大、视觉松散”的问题</p>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="showTab('tabA')">方案 A：自适应双列卡片流 (极紧凑)</button>
+      <button class="tab-btn" onclick="showTab('tabB')">方案 B：四段式贯穿填满行 (单行推荐)</button>
+      <button class="tab-btn" onclick="showTab('tabC')">方案 C：列表 + 右侧统计侧栏</button>
+    </div>
+  </div>
+
+  <div class="control-bar">
+    <input type="text" class="search-box" placeholder="搜索订单号 / 地址 / 联系人 / 电话...">
+    <div style="font-size:13px; color:#475569">
+      共 <strong style="color:#0f172a">6</strong> 单 · 待抵扣合计：<strong style="color:#ea580c; font-family:var(--font-mono)">￥28,000.00</strong>
+    </div>
+  </div>
+
+  <!-- ================================================================= -->
+  <!-- 改进方案 A: 响应式双列网格                                         -->
+  <!-- ================================================================= -->
+  <div id="tabA" class="section-wrap active">
+    <div class="tip-box">
+      <strong>方案 A 特点：</strong>将列表由“单列通栏”改为“响应式自适应双列网格（Grid 2-Col）”。每张卡片宽度固定在 550~650px 的黄金视觉比例，内部信息饱满、层次紧凑，一屏可看信息量翻倍！
+    </div>
+
+    <div class="grid-2col">
+      <!-- Card 1 -->
+      <div class="card-2col pending">
+        <div class="card-2col-row1">
+          <div class="card-2col-cust">
+            <span>👤 张海明</span>
+            <span class="card-2col-order">SO20260824-001</span>
+            <span class="method-chip method-wx">微信</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px">
+            <span class="card-2col-amount">￥5,000.00</span>
+            <span class="status-pill st-pending"><span class="dot"></span>待抵扣</span>
+          </div>
+        </div>
+
+        <div class="card-2col-row2">
+          <div class="addr-line">📍 深圳市南山区高新科技园南区 8 栋 301</div>
+          <div class="remark-line">💬 备注：客户要求月底随大货一并结算抵扣</div>
+        </div>
+
+        <div class="card-2col-row3">
+          <div>📅 2026-08-24 · 📞 138-0013-8000</div>
+          <div style="display:flex; gap:4px">
+            <button class="btn-action" title="编辑">✏️</button>
+            <button class="btn-action" title="删除">🗑️</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 2 -->
+      <div class="card-2col pending">
+        <div class="card-2col-row1">
+          <div class="card-2col-cust">
+            <span>👤 东莞丰盛五金</span>
+            <span class="card-2col-order">SO20260824-002</span>
+            <span class="method-chip method-bank">公账</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px">
+            <span class="card-2col-amount">￥20,000.00</span>
+            <span class="status-pill st-pending"><span class="dot"></span>待抵扣</span>
+          </div>
+        </div>
+
+        <div class="card-2col-row2">
+          <div class="addr-line">📍 东莞市长安镇乌沙工业区兴发路 12 号</div>
+          <div class="remark-line">💬 备注：特规定制模具定金（50%）</div>
+        </div>
+
+        <div class="card-2col-row3">
+          <div>📅 2026-08-24 · 📞 139-2288-9900</div>
+          <div style="display:flex; gap:4px">
+            <button class="btn-action" title="编辑">✏️</button>
+            <button class="btn-action" title="删除">🗑️</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 3 -->
+      <div class="card-2col pending">
+        <div class="card-2col-row1">
+          <div class="card-2col-cust">
+            <span>👤 陈建国</span>
+            <span class="card-2col-order">SO20260823-009</span>
+            <span class="method-chip method-ali">支付宝</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px">
+            <span class="card-2col-amount">￥3,000.00</span>
+            <span class="status-pill st-pending"><span class="dot"></span>待抵扣</span>
+          </div>
+        </div>
+
+        <div class="card-2col-row2">
+          <div class="addr-line">📍 惠州市惠阳区秋长街道白石村</div>
+          <div class="remark-line" style="color:#94a3b8">💬 无备注说明</div>
+        </div>
+
+        <div class="card-2col-row3">
+          <div>📅 2026-08-23 · 📞 135-9000-1122</div>
+          <div style="display:flex; gap:4px">
+            <button class="btn-action" title="编辑">✏️</button>
+            <button class="btn-action" title="删除">🗑️</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 4 -->
+      <div class="card-2col deducted">
+        <div class="card-2col-row1">
+          <div class="card-2col-cust">
+            <span>👤 广发建材 (赵总)</span>
+            <span class="card-2col-order">SO20260821-005</span>
+            <span class="method-chip method-bank">银行卡</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px">
+            <span class="card-2col-amount" style="color:#64748b">￥15,000.00</span>
+            <span class="status-pill st-deducted"><span class="dot"></span>已抵扣</span>
+          </div>
+        </div>
+
+        <div class="card-2col-row2">
+          <div class="addr-line">📍 广州市白云区太和镇永兴工业区</div>
+          <div class="remark-line" style="color:#15803d">🔗 已于 08-22 销售单 XS20260822-03 中全额冲抵</div>
+        </div>
+
+        <div class="card-2col-row3">
+          <div>📅 2026-08-21 · 📞 137-6666-8888</div>
+          <div style="display:flex; gap:4px">
+            <button class="btn-action" title="编辑">✏️</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================= -->
+  <!-- 改进方案 B: 四段式贯穿型结构行                                      -->
+  <!-- ================================================================= -->
+  <div id="tabB" class="section-wrap">
+    <div class="tip-box" style="background:#eff6ff; border-color:#bfdbfe; color:#1e40af">
+      <strong>方案 B 特点（单行优化）：</strong>放弃 `space-between` 两头推挤的方式，改用【四段式 CSS Grid 贯穿结构】。把整行 50% 以上的空间分配给【中间的送货地址与业务备注】，让长文本完整展开，中间再也不会空荡荡！
+    </div>
+
+    <div class="segment-list">
+      <!-- Item 1 -->
+      <div class="segment-card pending">
+        <div class="seg-col1">
+          <div class="seg-cust-name">👤 张海明</div>
+          <div class="seg-order-sub">
+            <span>SO20260824-001</span>
+            <span>·</span>
+            <span>2026-08-24</span>
+          </div>
+        </div>
+
+        <div class="seg-col2">
+          <div class="seg-addr-text">📍 深圳市南山区高新科技园南区 8 栋 301 (138-0013-8000)</div>
+          <div class="seg-meta-sub">
+            <span>💬 备注：客户要求月底随大货一并结算抵扣</span>
+          </div>
+        </div>
+
+        <div class="seg-col3">
+          <span class="seg-amount">￥5,000.00</span>
+          <span class="method-chip method-wx">微信支付</span>
+        </div>
+
+        <div class="seg-col4">
+          <span class="status-pill st-pending"><span class="dot"></span>待抵扣</span>
+          <button class="btn-action" title="编辑">✏️</button>
+          <button class="btn-action" title="删除">🗑️</button>
+        </div>
+      </div>
+
+      <!-- Item 2 -->
+      <div class="segment-card pending">
+        <div class="seg-col1">
+          <div class="seg-cust-name">👤 东莞丰盛五金 (王总)</div>
+          <div class="seg-order-sub">
+            <span>SO20260824-002</span>
+            <span>·</span>
+            <span>2026-08-24</span>
+          </div>
+        </div>
+
+        <div class="seg-col2">
+          <div class="seg-addr-text">📍 东莞市长安镇乌沙工业区兴发路 12 号 (139-2288-9900)</div>
+          <div class="seg-meta-sub">
+            <span>💬 备注：特规定制模具定金（50%首期）</span>
+          </div>
+        </div>
+
+        <div class="seg-col3">
+          <span class="seg-amount">￥20,000.00</span>
+          <span class="method-chip method-bank">公账转账</span>
+        </div>
+
+        <div class="seg-col4">
+          <span class="status-pill st-pending"><span class="dot"></span>待抵扣</span>
+          <button class="btn-action" title="编辑">✏️</button>
+          <button class="btn-action" title="删除">🗑️</button>
+        </div>
+      </div>
+
+      <!-- Item 3 -->
+      <div class="segment-card pending">
+        <div class="seg-col1">
+          <div class="seg-cust-name">👤 陈建国</div>
+          <div class="seg-order-sub">
+            <span>SO20260823-009</span>
+            <span>·</span>
+            <span>2026-08-23</span>
+          </div>
+        </div>
+
+        <div class="seg-col2">
+          <div class="seg-addr-text">📍 惠州市惠阳区秋长街道白石村 (135-9000-1122)</div>
+          <div class="seg-meta-sub">
+            <span style="color:#94a3b8">无特别备注</span>
+          </div>
+        </div>
+
+        <div class="seg-col3">
+          <span class="seg-amount">￥3,000.00</span>
+          <span class="method-chip method-ali">支付宝</span>
+        </div>
+
+        <div class="seg-col4">
+          <span class="status-pill st-pending"><span class="dot"></span>待抵扣</span>
+          <button class="btn-action" title="编辑">✏️</button>
+          <button class="btn-action" title="删除">🗑️</button>
+        </div>
+      </div>
+
+      <!-- Item 4 -->
+      <div class="segment-card deducted">
+        <div class="seg-col1">
+          <div class="seg-cust-name">👤 广发建材 (赵总)</div>
+          <div class="seg-order-sub">
+            <span>SO20260821-005</span>
+            <span>·</span>
+            <span>2026-08-21</span>
+          </div>
+        </div>
+
+        <div class="seg-col2">
+          <div class="seg-addr-text">📍 广州市白云区太和镇永兴工业区 (137-6666-8888)</div>
+          <div class="seg-meta-sub">
+            <span style="color:#15803d">🔗 已冲抵至销售单 XS-20260822-03</span>
+          </div>
+        </div>
+
+        <div class="seg-col3">
+          <span class="seg-amount" style="color:#64748b">￥15,000.00</span>
+          <span class="method-chip method-bank">银行转账</span>
+        </div>
+
+        <div class="seg-col4">
+          <span class="status-pill st-deducted"><span class="dot"></span>已抵扣</span>
+          <button class="btn-action" title="编辑">✏️</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================= -->
+  <!-- 改进方案 C: 主列表 + 右侧分析仪表侧栏                             -->
+  <!-- ================================================================= -->
+  <div id="tabC" class="section-wrap">
+    <div class="tip-box" style="background:#fdf4ff; border-color:#f5d0fe; color:#86198f">
+      <strong>方案 C 特点：</strong>将屏幕划分为【主列表区（70%）】与【业务指标侧栏（30%）】。主列表宽度自然缩至 800px 左右，右侧常驻待抵扣汇总与催办统计，既消除了大横幅留白，又提升了财务管理深度。
+    </div>
+
+    <div class="sidebar-layout">
+      <!-- Left Master List -->
+      <div class="segment-list">
+        <div class="segment-card pending" style="grid-template-columns: 180px 1fr 140px 100px;">
+          <div class="seg-col1">
+            <div class="seg-cust-name">张海明</div>
+            <div class="seg-order-sub">SO20260824-001</div>
+          </div>
+          <div class="seg-col2">
+            <div class="seg-addr-text">📍 深圳市南山区科技园 8 栋</div>
+            <div class="seg-meta-sub">💬 随月底大货结算</div>
+          </div>
+          <div class="seg-col3">
+            <span class="seg-amount">￥5,000.00</span>
+            <span class="method-chip method-wx">微信</span>
+          </div>
+          <div class="seg-col4">
+            <span class="status-pill st-pending"><span class="dot"></span>待抵扣</span>
+          </div>
+        </div>
+
+        <div class="segment-card pending" style="grid-template-columns: 180px 1fr 140px 100px;">
+          <div class="seg-col1">
+            <div class="seg-cust-name">东莞丰盛五金</div>
+            <div class="seg-order-sub">SO20260824-002</div>
+          </div>
+          <div class="seg-col2">
+            <div class="seg-addr-text">📍 东莞市长安镇乌沙工业区</div>
+            <div class="seg-meta-sub">💬 特规模具定金 50%</div>
+          </div>
+          <div class="seg-col3">
+            <span class="seg-amount">￥20,000.00</span>
+            <span class="method-chip method-bank">公账</span>
+          </div>
+          <div class="seg-col4">
+            <span class="status-pill st-pending"><span class="dot"></span>待抵扣</span>
+          </div>
+        </div>
+
+        <div class="segment-card pending" style="grid-template-columns: 180px 1fr 140px 100px;">
+          <div class="seg-col1">
+            <div class="seg-cust-name">陈建国</div>
+            <div class="seg-order-sub">SO20260823-009</div>
+          </div>
+          <div class="seg-col2">
+            <div class="seg-addr-text">📍 惠州市惠阳区秋长街道</div>
+            <div class="seg-meta-sub">无特别备注</div>
+          </div>
+          <div class="seg-col3">
+            <span class="seg-amount">￥3,000.00</span>
+            <span class="method-chip method-ali">支付宝</span>
+          </div>
+          <div class="seg-col4">
+            <span class="status-pill st-pending"><span class="dot"></span>待抵扣</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Sidebar -->
+      <div class="sidebar-pane">
+        <div class="sidebar-title">📊 定金沉淀分析</div>
+        <div class="side-stat-grid">
+          <div class="side-stat-card">
+            <div class="side-stat-lbl">待抵扣定金</div>
+            <div class="side-stat-val" style="color:#ea580c">￥28,000</div>
+          </div>
+          <div class="side-stat-card">
+            <div class="side-stat-lbl">待抵扣单数</div>
+            <div class="side-stat-val">3 单</div>
+          </div>
+          <div class="side-stat-card">
+            <div class="side-stat-lbl">本月已抵扣</div>
+            <div class="side-stat-val" style="color:#16a34a">￥23,000</div>
+          </div>
+          <div class="side-stat-card">
+            <div class="side-stat-lbl">累计退款</div>
+            <div class="side-stat-val" style="color:#64748b">￥2,000</div>
+          </div>
+        </div>
+
+        <div class="sidebar-title" style="margin-top:8px">⚡ 待处理催办提醒</div>
+        <div>
+          <div class="side-item-row">
+            <span>陈建国 (超 3 天未抵扣)</span>
+            <strong style="color:#ea580c">￥3,000</strong>
+          </div>
+          <div class="side-item-row">
+            <span>东莞丰盛五金 (大额备料)</span>
+            <strong style="color:#0f172a">￥20,000</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function showTab(tabId) {
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+    document.querySelectorAll('.section-wrap').forEach(sec => sec.classList.remove('active'));
+    event.currentTarget.classList.add('active');
+    document.getElementById(tabId).classList.add('active');
+  }
+</script>
+</body>
+</html>

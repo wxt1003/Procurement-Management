@@ -15,7 +15,11 @@ import {
   composeApiBaseUrl, splitApiBaseUrl, testConnection,
   DEFAULT_API_PORT,
 } from '../services/remoteConfigService'
-import { changeMyPassword } from '../services/authService'
+import {
+  getAttendanceSalaryAccessStatus,
+  setAttendanceSalaryPassword,
+  changeAttendanceSalaryPassword,
+} from '../services/attendanceService'
 import type { ConnectionTestResult, RemoteConfigState } from '../services/remoteConfigService'
 import { errMsg } from '../utils/errors'
 
@@ -23,44 +27,56 @@ const toast = useToast()
 
 const activeTab = ref<'general' | 'fields' | 'database'>('general')
 
-const pwdForm = reactive({
+const logPwdStatus = ref({ passwordSet: false })
+const logPwdForm = reactive({
   oldPassword: '',
   newPassword: '',
   confirmPassword: '',
 })
-const pwdBusy = ref(false)
-const pwdErr = ref('')
+const logPwdBusy = ref(false)
+const logPwdErr = ref('')
 
-async function doChangeMyPassword() {
-  if (!pwdForm.oldPassword) {
-    pwdErr.value = '请输入原密码'
+async function checkLogPwdStatus() {
+  try {
+    logPwdStatus.value = await getAttendanceSalaryAccessStatus()
+  } catch {
+    logPwdStatus.value = { passwordSet: false }
+  }
+}
+
+async function doChangeLogPassword() {
+  if (logPwdStatus.value.passwordSet && !logPwdForm.oldPassword) {
+    logPwdErr.value = '请输入原密码'
     return
   }
-  if (!pwdForm.newPassword || pwdForm.newPassword.length < 8) {
-    pwdErr.value = '新密码长度至少为 8 位'
+  if (!logPwdForm.newPassword || logPwdForm.newPassword.length < 6) {
+    logPwdErr.value = '新密码长度至少为 6 位'
     return
   }
-  if (pwdForm.newPassword !== pwdForm.confirmPassword) {
-    pwdErr.value = '两次输入的新密码不一致'
+  if (logPwdForm.newPassword !== logPwdForm.confirmPassword) {
+    logPwdErr.value = '两次输入的新密码不一致'
     return
   }
 
-  pwdBusy.value = true
-  pwdErr.value = ''
+  logPwdBusy.value = true
+  logPwdErr.value = ''
 
   try {
-    await changeMyPassword({
-      oldPassword: pwdForm.oldPassword,
-      newPassword: pwdForm.newPassword,
-    })
-    pwdForm.oldPassword = ''
-    pwdForm.newPassword = ''
-    pwdForm.confirmPassword = ''
-    toast.add({ severity: 'success', summary: '修改成功', detail: '已成功修改当前登录密码', life: 3000 })
+    if (logPwdStatus.value.passwordSet) {
+      await changeAttendanceSalaryPassword(logPwdForm.oldPassword, logPwdForm.newPassword)
+      toast.add({ severity: 'success', summary: '修改成功', detail: '已成功修改系统安全码', life: 3000 })
+    } else {
+      await setAttendanceSalaryPassword(logPwdForm.newPassword)
+      toast.add({ severity: 'success', summary: '设置成功', detail: '已成功设置系统安全码', life: 3000 })
+      logPwdStatus.value.passwordSet = true
+    }
+    logPwdForm.oldPassword = ''
+    logPwdForm.newPassword = ''
+    logPwdForm.confirmPassword = ''
   } catch (err: any) {
-    pwdErr.value = err?.message || '修改密码失败'
+    logPwdErr.value = errMsg(err, '操作失败')
   } finally {
-    pwdBusy.value = false
+    logPwdBusy.value = false
   }
 }
 
@@ -307,6 +323,7 @@ onMounted(() => {
   loadPaymentMethods()
   loadRebuildStatus()
   loadRemoteConfig()
+  checkLogPwdStatus()
 })
 </script>
 
@@ -459,34 +476,39 @@ onMounted(() => {
         </div>
       </section>
 
-      <!-- 修改我的密码 Section -->
+      <!-- 修改清空日志密码 Section -->
       <section class="settings-section">
         <div class="section-header">
-          <div class="section-icon"><FluentIcon name="lock" :size="20" /></div>
+          <div class="section-icon"><FluentIcon name="shield" :size="20" /></div>
           <div class="section-info">
-            <h2 class="section-title">修改我的密码</h2>
-            <p class="section-desc">修改当前登录账号密码</p>
+            <h2 class="section-title">系统安全码管理</h2>
+            <p class="section-desc">修改操作日志清空及考勤工资查看验证的管理密码</p>
           </div>
         </div>
 
-        <form @submit.prevent="doChangeMyPassword" class="settings-body">
-          <div class="field">
-            <label class="field-label">原密码</label>
-            <InputText v-model="pwdForm.oldPassword" type="password" size="small" class="full" required />
+        <form @submit.prevent="doChangeLogPassword" class="settings-body">
+          <div v-if="!logPwdStatus.passwordSet" class="password-unset-hint">
+            <FluentIcon name="info" :size="14" />
+            <span>当前系统尚未设置管理密码，可在此直接设置初始密码。</span>
+          </div>
+
+          <div v-if="logPwdStatus.passwordSet" class="field">
+            <label class="field-label">原管理密码 <span class="req">*</span></label>
+            <InputText v-model="logPwdForm.oldPassword" type="password" size="small" class="full" required />
           </div>
           <div class="field">
-            <label class="field-label">新密码 (至少 8 位)</label>
-            <InputText v-model="pwdForm.newPassword" type="password" size="small" class="full" required />
+            <label class="field-label">{{ logPwdStatus.passwordSet ? '新管理密码 (至少 6 位)' : '设置管理密码 (至少 6 位)' }} <span class="req">*</span></label>
+            <InputText v-model="logPwdForm.newPassword" type="password" size="small" class="full" required />
           </div>
           <div class="field">
-            <label class="field-label">确认新密码</label>
-            <InputText v-model="pwdForm.confirmPassword" type="password" size="small" class="full" required />
+            <label class="field-label">确认新密码 <span class="req">*</span></label>
+            <InputText v-model="logPwdForm.confirmPassword" type="password" size="small" class="full" required />
           </div>
-          <small v-if="pwdErr" class="form-err">{{ pwdErr }}</small>
+          <small v-if="logPwdErr" class="form-err">{{ logPwdErr }}</small>
           <div class="pwd-actions">
-            <Button type="submit" size="small" :loading="pwdBusy">
-              <FluentIcon :name="pwdBusy ? 'sync' : 'checkmark'" :size="14" :class="{ spin: pwdBusy }" />
-              <span>修改密码</span>
+            <Button type="submit" size="small" :loading="logPwdBusy">
+              <FluentIcon :name="logPwdBusy ? 'sync' : 'checkmark'" :size="14" :class="{ spin: logPwdBusy }" />
+              <span>{{ logPwdStatus.passwordSet ? '修改密码' : '设置密码' }}</span>
             </Button>
           </div>
         </form>
@@ -999,6 +1021,23 @@ onMounted(() => {
 .form-err {
   color: var(--status-danger-solid, #dc2626);
   font-size: 12px;
+}
+.password-unset-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md, 6px);
+  background: var(--fui-brand-subtle, #EBF3FC);
+  border: 1px solid var(--fui-brand-border, #B4D6FA);
+  color: var(--fui-brand, #0F6CBD);
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: 4px;
+}
+.req {
+  color: var(--status-danger-solid, #dc2626);
+  font-weight: 700;
 }
 .pwd-actions {
   display: flex;
