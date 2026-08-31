@@ -107,8 +107,6 @@ const {
   copyPurchaseRowsAsImage,
   openPurchaseCopyDialog,
   onPurchaseRowContextMenu,
-  purchaseQuantityCopyText,
-  purchaseNoteCopyText,
   copyPurchaseCell,
 } = usePurchaseCopyExport({
   showToast,
@@ -264,8 +262,6 @@ onBeforeUnmount(disablePurchaseShortcut)
         :filters="filters"
         :format-spec-display="formatSpecDisplay"
         :format-signed-number="formatSignedNumber"
-        :purchase-quantity-copy-text="purchaseQuantityCopyText"
-        :purchase-note-copy-text="purchaseNoteCopyText"
         :copy-purchase-cell="copyPurchaseCell"
         @row-contextmenu="onPurchaseRowContextMenu"
         @cycle-stock="cycleStockStatus"

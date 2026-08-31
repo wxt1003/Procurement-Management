@@ -34,8 +34,14 @@ const { inlineLedger } = useLedgerWorkspace()
   overflow: hidden;
   background: var(--fui-neutral-bg-1, #FFFFFF);
   box-shadow: var(--fui-shadow-card);
+}
+.inline-pane-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
   overflow: hidden;
-  background: var(--fui-neutral-bg-1, #FFFFFF);
 }
 .inline-placeholder {
   flex: 1;

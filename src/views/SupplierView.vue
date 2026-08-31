@@ -862,9 +862,9 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 :deep(.fui-type-select.p-select) {
   width: 156px;
   height: 32px;
-  border: 1px solid var(--fui-stroke-1);
-  border-radius: var(--fui-radius-sm);
-  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-1) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  background: var(--fui-neutral-bg-1) !important;
   box-shadow: none !important;
   outline: none !important;
   transition: border-color 0.12s ease;
@@ -874,14 +874,16 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 }
 
 :deep(.fui-type-select.p-select:hover) {
-  border-color: var(--fui-text-3);
+  border-color: var(--fui-text-3) !important;
 }
 
 :deep(.fui-type-select.p-select:focus),
 :deep(.fui-type-select.p-select.p-focus),
+:deep(.fui-type-select.p-select:focus-visible),
 :deep(.fui-type-select.p-select:focus-within) {
   border-color: var(--fui-brand) !important;
-  box-shadow: 0 0 0 1px var(--fui-brand) !important;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 :deep(.fui-type-select .p-select-label) {

@@ -79,7 +79,14 @@ const startDateString = computed({
       props.filters.dateFrom = null
     } else {
       const [y, m, d] = val.split('-').map(Number)
-      props.filters.dateFrom = new Date(y, m - 1, d)
+      const newStartDate = new Date(y, m - 1, d)
+      props.filters.dateFrom = newStartDate
+      if (props.filters.dateTo) {
+        const endDate = props.filters.dateTo instanceof Date ? props.filters.dateTo : new Date(props.filters.dateTo)
+        if (!isNaN(endDate.getTime()) && endDate.getTime() < newStartDate.getTime()) {
+          props.filters.dateTo = new Date(newStartDate.getTime())
+        }
+      }
     }
     datePreset.value = 'custom'
     emit('apply')
@@ -101,7 +108,17 @@ const endDateString = computed({
       props.filters.dateTo = null
     } else {
       const [y, m, d] = val.split('-').map(Number)
-      props.filters.dateTo = new Date(y, m - 1, d)
+      const newEndDate = new Date(y, m - 1, d)
+      if (props.filters.dateFrom) {
+        const startDate = props.filters.dateFrom instanceof Date ? props.filters.dateFrom : new Date(props.filters.dateFrom)
+        if (!isNaN(startDate.getTime()) && newEndDate.getTime() < startDate.getTime()) {
+          props.filters.dateTo = new Date(startDate.getTime())
+        } else {
+          props.filters.dateTo = newEndDate
+        }
+      } else {
+        props.filters.dateTo = newEndDate
+      }
     }
     datePreset.value = 'custom'
     emit('apply')
@@ -166,6 +183,7 @@ function handleResetAll() {
           type="date"
           class="fb-input"
           aria-label="开始日期"
+          :max="endDateString || undefined"
           style="width: 130px"
         />
         <span aria-hidden="true" style="color: var(--fui-text-3)">至</span>
@@ -175,6 +193,7 @@ function handleResetAll() {
           type="date"
           class="fb-input"
           aria-label="结束日期"
+          :min="startDateString || undefined"
           style="width: 130px"
         />
       </div>

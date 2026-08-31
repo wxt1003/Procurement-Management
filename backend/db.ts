@@ -2824,7 +2824,20 @@ function reconcileLinkedDeposits(
         `).get(linkedId) as Record<string, unknown> | undefined
         if (!existing) throw createValidationError(`第 ${index + 1} 行关联定金不存在`, { rowIndex: index })
         if (normalizeDepositStatus(existing.status) !== 'PENDING_DEDUCTION') {
-          throw createValidationError(`第 ${index + 1} 行只有待抵扣定金才能编辑`, { rowIndex: index })
+          // 幂等：如果提交的数据与数据库完全一致则跳过（允许无变更的重复提交）
+          const isNoOp = String(existing.date ?? '') === clean.date
+            && Number(existing.deposit_amount_cents) === clean.depositAmountCents
+            && String(existing.payment_method ?? '') === clean.paymentMethod
+            && String(existing.order_no ?? '') === clean.orderNo
+            && String(existing.address ?? '') === (clean.address ?? '')
+            && String(existing.contact ?? '') === (clean.contact ?? '')
+            && String(existing.contact_phone ?? '') === (clean.contactPhone ?? '')
+          if (!isNoOp) {
+            throw createValidationError(`第 ${index + 1} 行只有待抵扣定金才能编辑`, { rowIndex: index })
+          }
+          // 数据无变更，跳过 UPDATE 直接设置 depositId
+          row.depositId = linkedId
+          continue
         }
         const previousDepositId = Number(previousByKey.get(row.syncKey)?.deposit_id ?? 0)
         if (row.depositId !== linkedId || (previousDepositId > 0 && previousDepositId !== linkedId)) {

@@ -25,19 +25,6 @@ export function usePurchaseCopyExport({ showToast, buildRecordFilters, total, pa
   const purchaseCopyDialogVisible = ref(false)
   const purchaseCopyRows = ref<PurchaseRecord[]>([])
 
-  function purchaseQuantityCopyText(row: PurchaseRecord) {
-    const amount = formatSignedNumber(row.qty)
-    const unit = String(row.unit || '').trim()
-    return unit ? `${amount} ${unit}` : amount
-  }
-
-  function purchaseNoteCopyText(row: PurchaseRecord) {
-    return [row.address, row.remark]
-      .map(value => String(value || '').trim())
-      .filter(Boolean)
-      .join('\n')
-  }
-
   async function copyPurchaseCell(value: unknown, label: string) {
     const text = String(value ?? '').trim()
     if (!text) return
@@ -274,8 +261,6 @@ export function usePurchaseCopyExport({ showToast, buildRecordFilters, total, pa
     copyPurchaseRowsAsImage,
     openPurchaseCopyDialog,
     onPurchaseRowContextMenu,
-    purchaseQuantityCopyText,
-    purchaseNoteCopyText,
     copyPurchaseCell,
   }
 }

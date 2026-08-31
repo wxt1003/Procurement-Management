@@ -734,16 +734,21 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-1);
   font-size: 13px;
-  box-shadow: none;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 .fui-filter-card :deep(.p-select:hover) {
   border-color: var(--fui-text-3);
 }
 
-.fui-filter-card :deep(.p-select.p-focus) {
-  border-color: var(--fui-brand);
-  box-shadow: 0 0 0 1px var(--fui-brand);
+.fui-filter-card :deep(.p-select.p-focus),
+.fui-filter-card :deep(.p-select:focus),
+.fui-filter-card :deep(.p-select:focus-visible),
+.fui-filter-card :deep(.p-select:focus-within) {
+  border-color: var(--fui-brand) !important;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 .fui-filter-card :deep(.pm-search-box) {
@@ -759,15 +764,19 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   background: var(--fui-neutral-bg-1) !important;
   color: var(--fui-text-1);
   font-size: 13px;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 .fui-filter-card :deep(.pm-search-box .p-inputtext:hover) {
   border-color: var(--fui-text-3) !important;
 }
 
-.fui-filter-card :deep(.pm-search-box .p-inputtext:focus) {
+.fui-filter-card :deep(.pm-search-box .p-inputtext:focus),
+.fui-filter-card :deep(.pm-search-box .p-inputtext:focus-visible) {
   border-color: var(--fui-brand) !important;
-  box-shadow: 0 0 0 1px var(--fui-brand) !important;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 .fui-filter-reset-btn {

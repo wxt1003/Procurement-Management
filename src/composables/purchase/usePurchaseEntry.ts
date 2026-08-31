@@ -83,9 +83,16 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
   }
 
   async function onCodeEnter() {
+    const trimmed = form.code.trim()
+    if (trimmed && form.goodsId && trimmed === verifiedCode.value) {
+      entryPanel.value?.focusNextEntryInput('code')
+      return
+    }
     await onCodeInput()
     await nextTick()
-    entryPanel.value?.focusNextEntryInput('code')
+    if (!pickerVisible.value && form.goodsId) {
+      entryPanel.value?.focusNextEntryInput('code')
+    }
   }
 
   // Autofill strip is shown once a goods item has been resolved
@@ -178,6 +185,9 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
   function onPickerSelect(g: Goods) {
     fillGoods(g)
     pickerVisible.value = false
+    setTimeout(() => {
+      entryPanel.value?.focusNextEntryInput('code')
+    }, 50)
   }
 
   // ─── Reset / Save form ─────────────────────────────────────────────────────
@@ -413,6 +423,9 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
       // Auto-fill the purchase form with the newly created goods
       fillGoods(created)
       showToast({ severity: 'success', summary: '商品已创建', detail: `${created.code} ${created.spec}`, life: 2500 })
+      setTimeout(() => {
+        entryPanel.value?.focusNextEntryInput('code')
+      }, 50)
     } catch (error) {
       showToast({ severity: 'error', summary: '创建商品失败', detail: errMsg(error), life: 4000 })
     }

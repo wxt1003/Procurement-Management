@@ -145,17 +145,6 @@ const {
   -webkit-font-smoothing: antialiased;
 }
 
-.ledger-workspace :deep(.kpi-item) {
-  align-items: flex-start;
-  text-align: left;
-}
-.ledger-workspace :deep(.kpi-item .kpi-lbl),
-.ledger-workspace :deep(.kpi-item .kpi-val),
-.ledger-workspace :deep(.kpi-item .kpi-sub) {
-  width: 100%;
-  text-align: left;
-}
-
 /* Split pane — left list + right detail */
 .ledger-body {
   display: flex;
@@ -255,33 +244,33 @@ const {
    ═══════════════════════════════════════════════════════════════ */
 
 /* Dialog mask fade transition */
-:deep(.p-dialog-mask) {
+.p-dialog-mask {
   transition: background-color 150ms cubic-bezier(0.33, 0, 0.67, 1);
   will-change: background-color;
 }
 
-:deep(.p-dialog-mask.p-dialog-mask-leave-active) {
+.p-dialog-mask.p-dialog-mask-leave-active {
   transition: background-color 100ms cubic-bezier(0.33, 0, 0.67, 1);
 }
 
 /* Dialog enter/leave transition */
-:deep(.p-dialog) {
+.p-dialog {
   transition: transform 150ms cubic-bezier(0.33, 0, 0.67, 1),
               opacity 150ms cubic-bezier(0.33, 0, 0.67, 1);
   will-change: transform, opacity;
 }
 
-:deep(.p-dialog-mask-enter-from .p-dialog) {
+.p-dialog-mask-enter-from .p-dialog {
   transform: scale(0.95);
   opacity: 0;
 }
 
-:deep(.p-dialog-mask-enter-active .p-dialog) {
+.p-dialog-mask-enter-active .p-dialog {
   transition: transform 150ms cubic-bezier(0, 0, 0, 1),
               opacity 150ms cubic-bezier(0, 0, 0, 1);
 }
 
-:deep(.p-dialog-mask-leave-active .p-dialog) {
+.p-dialog-mask-leave-active .p-dialog {
   transform: scale(0.98);
   opacity: 0;
   transition: transform 100ms cubic-bezier(0.33, 0, 0.67, 1),
@@ -290,8 +279,8 @@ const {
 
 /* Reduce motion support */
 @media (prefers-reduced-motion: reduce) {
-  :deep(.p-dialog-mask),
-  :deep(.p-dialog) {
+  .p-dialog-mask,
+  .p-dialog {
     transition-duration: 1ms !important;
   }
 }
@@ -303,7 +292,6 @@ const {
 /* Teleported ledger surfaces do not inherit from .ledger-workspace. */
 .lf-dialog,
 .ql-dialog,
-.cf-dialog,
 .tx-dialog,
 .deposit-picker-dialog,
 .payment-reminder-panel {
@@ -348,7 +336,6 @@ const {
 
 .lf-dialog.p-dialog,
 .ql-dialog.p-dialog,
-.cf-dialog.p-dialog,
 .tx-dialog.p-dialog,
 .deposit-picker-dialog.p-dialog {
   border-color: #E5E5E5 !important;
@@ -360,7 +347,6 @@ const {
 .lf-input-wrap:focus-within,
 .lf-autocomplete-wrap:focus-within,
 .ql-input-wrap:focus-within,
-.cf-input-wrap:focus-within,
 .dtx-input-wrap:focus-within {
   border-color: #0F6CBD !important;
   box-shadow: 0 0 0 1px #0F6CBD !important;
@@ -368,7 +354,6 @@ const {
 
 .lf-dialog .p-button:not(.p-button-outlined):not(.p-button-text),
 .ql-dialog .p-button:not(.p-button-outlined):not(.p-button-text),
-.cf-dialog .p-button:not(.p-button-outlined):not(.p-button-text),
 .deposit-picker-dialog .p-button:not(.p-button-outlined):not(.p-button-text) {
   border-color: #0F6CBD;
   background: #0F6CBD;
@@ -377,7 +362,6 @@ const {
 
 .lf-dialog .p-button:not(.p-button-outlined):not(.p-button-text):hover,
 .ql-dialog .p-button:not(.p-button-outlined):not(.p-button-text):hover,
-.cf-dialog .p-button:not(.p-button-outlined):not(.p-button-text):hover,
 .deposit-picker-dialog .p-button:not(.p-button-outlined):not(.p-button-text):hover {
   border-color: #115EA3;
   background: #115EA3;
@@ -385,13 +369,11 @@ const {
 
 .dark .lf-dialog,
 .dark .ql-dialog,
-.dark .cf-dialog,
 .dark .tx-dialog,
 .dark .deposit-picker-dialog,
 .dark .payment-reminder-panel,
 [data-theme="dark"] .lf-dialog,
 [data-theme="dark"] .ql-dialog,
-[data-theme="dark"] .cf-dialog,
 [data-theme="dark"] .tx-dialog,
 [data-theme="dark"] .deposit-picker-dialog,
 [data-theme="dark"] .payment-reminder-panel {

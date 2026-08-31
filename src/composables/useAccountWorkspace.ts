@@ -1356,7 +1356,9 @@ function scheduleAutoSave() {
   if (suppressAutoSave || loading.value) return
   saveError.value = ''
   saveErrorCode.value = ''
+  retryLineRequests.delete(activeDate.value)
   cancelAutoSave()
+  if (!hasPendingChanges.value) return
   autoSaveTimer = setTimeout(() => {
     autoSaveTimer = null
     void flushAutoSave().catch(() => undefined)
@@ -1653,6 +1655,19 @@ async function persistDay(date: string, includeEditingRow = false): Promise<void
       }
       if (shouldRetryLineRequest(error)) retryLineRequests.set(date, request)
       else retryLineRequests.delete(date)
+      // 业务校验失败（如已抵扣定金不能编辑）→ 回退 linkedDeposit 消除永久脏状态
+      if (error instanceof ApiError && error.status === 422 && request.kind === 'patch') {
+        const failedRow = rows.value.find(r => r.syncKey === request.syncKey)
+        if (failedRow?.linkedDeposit) {
+          suppressAutoSave = true
+          failedRow.linkedDeposit = undefined
+          suppressAutoSave = false
+        }
+        // 重新计算快照，若已无其他差异则彻底清除脏状态
+        if (!hasPendingChanges.value) {
+          savedSnapshot.value = currentSnapshot.value
+        }
+      }
       saveError.value = errMsg(error)
       saveErrorCode.value = error instanceof ApiError ? error.code : 'UNKNOWN_ERROR'
       toast.add({ severity: 'error', summary: '自动保存失败', detail: saveError.value, life: 4000 })
@@ -2259,7 +2274,11 @@ onBeforeRouteLeave(async () => {
   try {
     await flushAutoSave(true)
     return true
-  } catch {
+  } catch (error) {
+    // 业务校验错误（4xx）无法通过重试解决，允许离开页面
+    if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+      return true
+    }
     return false
   }
 })

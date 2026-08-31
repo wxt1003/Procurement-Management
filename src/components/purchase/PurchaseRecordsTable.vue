@@ -27,8 +27,6 @@ const props = defineProps<{
   filters?: PurchaseFilterState
   formatSpecDisplay: (spec: string, specUnit?: string | null) => string
   formatSignedNumber: (value: number, digits?: number) => string
-  purchaseQuantityCopyText: (row: PurchaseRecord) => string
-  purchaseNoteCopyText: (row: PurchaseRecord) => string
   copyPurchaseCell: (value: unknown, label: string) => void | Promise<void>
 }>()
 
@@ -215,7 +213,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
           <button
             type="button"
             class="fb-segment-btn"
-            :class="{ active: filters?.qtyDirection === 'in', 'tone-complete': filters?.qtyDirection === 'in' }"
+            :class="{ active: filters?.qtyDirection === 'in' }"
             @click="emit('filterQtyDirection', 'in')"
           >
             <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
@@ -225,7 +223,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
           <button
             type="button"
             class="fb-segment-btn"
-            :class="{ active: filters?.qtyDirection === 'out', 'tone-danger': filters?.qtyDirection === 'out' }"
+            :class="{ active: filters?.qtyDirection === 'out' }"
             @click="emit('filterQtyDirection', 'out')"
           >
             <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-danger-fg, #BC1010)"></span>
@@ -250,7 +248,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
           <button
             type="button"
             class="fb-segment-btn"
-            :class="{ active: filters?.stockStatus === 1, 'tone-complete': filters?.stockStatus === 1 }"
+            :class="{ active: filters?.stockStatus === 1 }"
             @click="emit('filterStock', 1)"
           >
             <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
@@ -263,7 +261,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             <button
               type="button"
               class="fb-segment-btn"
-              :class="{ active: filters?.stockStatus === 2, 'tone-processing': filters?.stockStatus === 2 }"
+              :class="{ active: filters?.stockStatus === 2 }"
               @click="emit('filterStock', 2)"
             >
               <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-brand, #0F6CBD)"></span>
@@ -277,7 +275,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             <button
               type="button"
               class="fb-segment-btn"
-              :class="{ active: filters?.stockStatus === 0, 'tone-pending': filters?.stockStatus === 0 }"
+              :class="{ active: filters?.stockStatus === 0 }"
               @click="emit('filterStock', 0)"
             >
               <span class="stock-dot stock-dot--amber"></span>
@@ -288,7 +286,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             <button
               type="button"
               class="fb-segment-btn"
-              :class="{ active: filters?.stockStatus === 2, 'tone-processing': filters?.stockStatus === 2 }"
+              :class="{ active: filters?.stockStatus === 2 }"
               @click="emit('filterStock', 2)"
             >
               <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-brand, #0F6CBD)"></span>
@@ -317,7 +315,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             <button
               type="button"
               class="fb-segment-btn"
-              :class="{ active: filters?.payStatus === 0, 'tone-attention': filters?.payStatus === 0 }"
+              :class="{ active: filters?.payStatus === 0 }"
               @click="emit('filterPay', 0)"
             >
               <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-warning-fg, #835B00)"></span>
@@ -327,7 +325,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             <button
               type="button"
               class="fb-segment-btn"
-              :class="{ active: filters?.payStatus === 1, 'tone-complete': filters?.payStatus === 1 }"
+              :class="{ active: filters?.payStatus === 1 }"
               @click="emit('filterPay', 1)"
             >
               <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
@@ -341,7 +339,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             <button
               type="button"
               class="fb-segment-btn"
-              :class="{ active: filters?.payStatus === 1, 'tone-complete': filters?.payStatus === 1 }"
+              :class="{ active: filters?.payStatus === 1 }"
               @click="emit('filterPay', 1)"
             >
               <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
@@ -351,7 +349,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             <button
               type="button"
               class="fb-segment-btn"
-              :class="{ active: filters?.payStatus === 0, 'tone-attention': filters?.payStatus === 0 }"
+              :class="{ active: filters?.payStatus === 0 }"
               @click="emit('filterPay', 0)"
             >
               <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-warning-fg, #835B00)"></span>

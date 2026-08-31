@@ -78,6 +78,7 @@ const {
                     <FluentIcon name="delete" :size="14" aria-hidden="true" />
                   </button>
                 </div>
+                <div v-else-if="inlineLedger!.status === 'ACTIVE'" class="tx-actions tx-actions-placeholder" aria-hidden="true"></div>
               </div>
             </div>
           </div>
@@ -191,7 +192,9 @@ const {
 .ip-body {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 0 16px 16px;
   background: var(--fui-neutral-bg-2, #FAFAFA);
 }
@@ -210,6 +213,8 @@ const {
   position: relative;
   padding: 4px 2px 12px;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   box-sizing: border-box;
 }
 
@@ -304,6 +309,7 @@ const {
   align-items: center;
   width: 100%;
   min-width: 0;
+  max-width: 100%;
   box-sizing: border-box;
   min-height: 50px;
   margin: 0;
@@ -324,6 +330,7 @@ const {
 
 .tx-main {
   min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -335,8 +342,9 @@ const {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  max-width: 100%;
   flex-wrap: wrap;
-  row-gap: 3px;
+  row-gap: 4px;
 }
 
 .tx-meta {
@@ -349,6 +357,7 @@ const {
   text-overflow: ellipsis;
   max-width: 100%;
   min-width: 0;
+  flex: 0 1 auto;
 }
 
 .tx-type {
@@ -397,6 +406,7 @@ const {
 
 .tx-sub {
   min-width: 0;
+  max-width: 100%;
   display: flex;
   overflow: hidden;
 }
@@ -407,6 +417,7 @@ const {
   line-height: 1.4;
   color: var(--fui-text-3, #616161);
   min-width: 0;
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -423,6 +434,8 @@ const {
   justify-content: flex-end;
   gap: 8px;
   min-width: 0;
+  flex-shrink: 0;
+  justify-self: end;
 }
 
 .tx-money {
@@ -458,13 +471,21 @@ const {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  width: 54px;
+  min-width: 54px;
   flex-shrink: 0;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.12s ease;
 }
 
-.ip-tx:hover .tx-actions {
+.tx-actions.tx-actions-placeholder {
+  visibility: hidden;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.ip-tx:hover .tx-actions:not(.tx-actions-placeholder) {
   opacity: 1;
   pointer-events: auto;
 }

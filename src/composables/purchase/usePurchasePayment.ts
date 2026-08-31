@@ -98,7 +98,7 @@ export function usePurchasePayment({ reloadRecords, formatDate, showToast }: Pur
     else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = nextIndex <= 0 ? lastIndex : nextIndex - 1
     else nextIndex = nextIndex >= lastIndex ? 0 : nextIndex + 1
     selectPaymentMethod(paymentMethods.value[nextIndex])
-    nextTick(() => document.querySelectorAll<HTMLButtonElement>('.payment-method-tag')[nextIndex]?.focus())
+    nextTick(() => document.querySelectorAll<HTMLButtonElement>('.fui-method-item')[nextIndex]?.focus())
   }
 
   async function confirmPayment() {

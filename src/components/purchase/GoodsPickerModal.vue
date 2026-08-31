@@ -405,7 +405,6 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
   padding: 30px;
   color: var(--fui-text-3);
 }
-.picker-empty i { font-size: 26px; }
 .picker-empty span { font-size: 12px; }
 
 .fb-dialog-actions {

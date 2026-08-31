@@ -114,7 +114,6 @@ function createLedgerWorkspaceController() {
   const debtLedgerCount = computed(() => ledgers.value.filter(l => moneyToCents(l.total) > 0 && l.status === 'ACTIVE').length)
   const activeLedgerCount = computed(() => ledgers.value.filter(l => l.status === 'ACTIVE').length)
   const creditLedgerCount = computed(() => ledgers.value.filter(l => moneyToCents(l.total) < 0).length)
-  const totalTxCount = computed(() => ledgers.value.reduce((s, l) => s + l.txCount, 0))
 
   const monthDebt = computed(() => debtStats.value?.monthDebt ?? 0)
   const monthDebtCount = computed(() => debtStats.value?.monthDebtCount ?? 0)
@@ -561,7 +560,6 @@ function createLedgerWorkspaceController() {
     debtLedgerCount,
     activeLedgerCount,
     creditLedgerCount,
-    totalTxCount,
     isSettledAmount,
     // Grouped transactions
     inlineGroupedTx,

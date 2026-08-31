@@ -405,11 +405,6 @@
   color: var(--fui-text-1);
 }
 
-.fb-panel-title i {
-  color: var(--fui-brand) !important;
-  font-size: 15px;
-}
-
 .fb-panel-shortcuts {
   display: flex;
   align-items: center;
@@ -639,11 +634,6 @@ input[type="date"].fb-input {
   font-weight: 600;
   color: var(--fui-brand);
   white-space: nowrap;
-}
-
-.fb-recognition-tag i {
-  color: var(--fui-brand);
-  font-size: 14px;
 }
 
 .fb-recognition-chips {
@@ -1196,10 +1186,6 @@ input[type="date"].fb-input {
   background: var(--fui-neutral-pressed, rgba(0, 0, 0, 0.07));
 }
 
-.cell-copy-btn i {
-  font-size: 11px;
-}
-
 /* ─── Table Dropdown & Context Menus ─── */
 .purchase-column-settings,
 .purchase-action-wrap {
@@ -1316,64 +1302,6 @@ input[type="date"].fb-input {
 .p-dialog .p-dialog-close-button:hover {
   background: var(--fui-neutral-hover) !important;
   color: var(--fui-text-1) !important;
-}
-
-/* Payment Dialog Components */
-.receipt-card {
-  background-color: var(--fui-neutral-bg-2);
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  padding: 12px 14px;
-}
-
-.amount-card {
-  margin-top: 14px;
-  background-color: var(--fui-neutral-bg-2);
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  padding: 12px 14px;
-}
-
-.amount-input-wrap {
-  display: flex;
-  align-items: center;
-  height: 38px;
-  border: 1px solid var(--fui-stroke-1);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1);
-  padding: 0 10px;
-  font-size: 16px;
-  font-weight: 600;
-  transition: border-color 100ms ease;
-}
-
-.amount-input-wrap:focus-within {
-  border-color: var(--fui-brand) !important;
-  box-shadow: 0 0 0 1px var(--fui-brand) !important;
-}
-
-.payment-method-card {
-  border: 1px solid var(--fui-stroke-1);
-  border-radius: var(--fui-radius-md);
-  background-color: var(--fui-neutral-bg-1);
-  padding: 10px 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-  transition: all 100ms ease;
-}
-
-.payment-method-card:hover {
-  background-color: var(--fui-neutral-hover);
-}
-
-.payment-method-card.is-selected {
-  border-color: var(--fui-brand) !important;
-  background-color: var(--fui-brand-subtle) !important;
-  color: var(--fui-brand) !important;
-  box-shadow: 0 0 0 1px var(--fui-brand) !important;
 }
 
 /* ==========================================================================

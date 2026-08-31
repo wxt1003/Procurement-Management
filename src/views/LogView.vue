@@ -43,10 +43,12 @@ const {
   pageSize,
   loading,
   filters,
+  hasFilters,
   resultFrom: showingFrom,
   resultTo: showingTo,
   reload: load,
   applyFilters,
+  resetFilters,
   onPageChange,
   onPageSizeChange,
 } = usePagedList<LogEntry, LogViewFilters>({
@@ -64,6 +66,24 @@ const {
     return getLogs(clean)
   },
 })
+
+function onDateFromChange() {
+  if (filters.value.dateFrom && filters.value.dateTo) {
+    if (filters.value.dateTo.getTime() < filters.value.dateFrom.getTime()) {
+      filters.value.dateTo = new Date(filters.value.dateFrom.getTime())
+    }
+  }
+  applyFilters()
+}
+
+function onDateToChange() {
+  if (filters.value.dateFrom && filters.value.dateTo) {
+    if (filters.value.dateTo.getTime() < filters.value.dateFrom.getTime()) {
+      filters.value.dateTo = new Date(filters.value.dateFrom.getTime())
+    }
+  }
+  applyFilters()
+}
 
 const CATEGORY_OPTIONS: { label: string; value: '' | LogCategory }[] = [
   { label: '全部模块', value: '' },
@@ -331,10 +351,12 @@ onMounted(load)
             placeholder="开始日期"
             show-icon
             icon-display="input"
+            show-clear
             size="small"
             class="fui-datepicker"
-            @date-select="applyFilters"
-            @clear="applyFilters"
+            :max-date="filters.dateTo || undefined"
+            @date-select="onDateFromChange"
+            @clear="onDateFromChange"
           />
           <span class="range-separator">至</span>
           <DatePicker
@@ -343,10 +365,12 @@ onMounted(load)
             placeholder="结束日期"
             show-icon
             icon-display="input"
+            show-clear
             size="small"
             class="fui-datepicker"
-            @date-select="applyFilters"
-            @clear="applyFilters"
+            :min-date="filters.dateFrom || undefined"
+            @date-select="onDateToChange"
+            @clear="onDateToChange"
           />
         </div>
 
@@ -384,6 +408,19 @@ onMounted(load)
             @search="applyFilters"
           />
         </div>
+
+        <Button
+          v-if="hasFilters"
+          size="small"
+          severity="secondary"
+          text
+          class="fui-filter-reset-btn"
+          title="重置所有筛选"
+          @click="resetFilters"
+        >
+          <FluentIcon name="dismiss" :size="12" />
+          <span>重置筛选</span>
+        </Button>
       </div>
 
       <div class="filter-actions">
@@ -817,21 +854,23 @@ onMounted(load)
 }
 
 .fui-datepicker {
-  width: 125px;
+  width: 145px;
   flex-shrink: 0;
 }
 
 .fui-filter-card :deep(.p-datepicker) {
-  width: 125px;
+  width: 145px;
 }
 
 .fui-filter-card :deep(.p-datepicker-input) {
-  width: 125px !important;
+  width: 145px !important;
   height: 32px;
   border-color: var(--fui-stroke-1);
   border-radius: var(--fui-radius-md);
   font-family: var(--fui-font-number);
   font-size: 12px;
+  padding-left: 8px;
+  padding-right: 28px;
 }
 
 .module-select-item {
@@ -856,7 +895,8 @@ onMounted(load)
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-1);
   font-size: 12px;
-  box-shadow: none;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 .fui-filter-card :deep(.p-select:hover),
@@ -865,9 +905,14 @@ onMounted(load)
 }
 
 .fui-filter-card :deep(.p-select.p-focus),
-.fui-filter-card :deep(.p-datepicker-input:focus) {
-  border-color: var(--fui-brand);
-  box-shadow: 0 0 0 1px var(--fui-brand);
+.fui-filter-card :deep(.p-select:focus),
+.fui-filter-card :deep(.p-select:focus-visible),
+.fui-filter-card :deep(.p-select:focus-within),
+.fui-filter-card :deep(.p-datepicker-input:focus),
+.fui-filter-card :deep(.p-datepicker-input:focus-visible) {
+  border-color: var(--fui-brand) !important;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 .search-item {
@@ -887,15 +932,37 @@ onMounted(load)
   background: var(--fui-neutral-bg-1) !important;
   color: var(--fui-text-1);
   font-size: 12px;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 .fui-filter-card :deep(.pm-search-box .p-inputtext:hover) {
   border-color: var(--fui-text-3) !important;
 }
 
-.fui-filter-card :deep(.pm-search-box .p-inputtext:focus) {
+.fui-filter-card :deep(.pm-search-box .p-inputtext:focus),
+.fui-filter-card :deep(.pm-search-box .p-inputtext:focus-visible) {
   border-color: var(--fui-brand) !important;
-  box-shadow: 0 0 0 1px var(--fui-brand) !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.fui-filter-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-text-3);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.fui-filter-reset-btn:hover {
+  color: var(--fui-brand);
+  background: var(--fui-neutral-hover);
 }
 
 .filter-actions {
