@@ -121,8 +121,14 @@
 
 .account-page input,
 .account-page select,
-.account-page button,
-.account-page textarea {
+.account-page textarea,
+.account-page optgroup,
+.account-page option {
+  font-family: inherit;
+  font-weight: 400;
+}
+
+.account-page button {
   font-family: inherit;
 }
 
@@ -747,7 +753,7 @@
   border-radius: 6px !important;
   background: transparent !important;
   font-size: 12px !important;
-  font-weight: 600 !important;
+  font-weight: 400 !important;
   color: #111827 !important;
 }
 
@@ -1751,6 +1757,7 @@
   align-items: center;
   min-width: 0;
   padding: 3px 28px 3px 6px;
+  font-weight: 400;
 }
 
 .account-table .cell-control.p-select .p-select-dropdown {
@@ -1777,7 +1784,7 @@
   background: var(--method-pill-bg, var(--fui-neutral-bg-2, #FAFAFA));
   color: var(--method-pill-text, var(--fui-text-1, #242424));
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 22px;
   white-space: nowrap;
   box-sizing: border-box;
@@ -1803,7 +1810,7 @@
 }
 
 .ledger-cell-view--type {
-  font-weight: 500;
+  font-weight: 400;
   color: var(--fui-text-1, #111827);
 }
 
@@ -1814,7 +1821,7 @@
   min-width: 0;
   color: var(--fui-text-1, #111827);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
 }
 
@@ -1826,7 +1833,7 @@
 
 .entry-type-label {
   color: var(--fui-text-1, #111827);
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
 }
 
@@ -1838,7 +1845,7 @@
   display: flex;
   align-items: center;
   padding: 0 8px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--fui-text-1, #111827);
 }
 
@@ -2585,6 +2592,7 @@
 
 .p-select-option {
   padding: 6px 8px;
+  font-weight: 400;
 }
 
 .delete-row-btn {
@@ -2777,6 +2785,7 @@
   background: #fff;
   color: var(--color-ink, #201515);
   font-size: 12px;
+  font-weight: 400;
   box-shadow: none;
 }
 
@@ -2793,6 +2802,7 @@
 .deposit-editor .p-select-label {
   display: flex;
   align-items: center;
+  font-weight: 400;
 }
 
 .deposit-editor .p-inputtext:focus,
@@ -4544,11 +4554,12 @@
 .sales-settlement-field .p-inputnumber,
 .sales-settlement-field .p-select { width: 100%; }
 .sales-settlement-field .p-inputnumber-input,
-.sales-settlement-field .p-select { height: 36px; border-color: var(--color-mute, #d8d3c5); border-radius: var(--radius-md, 8px); font-size: 13px; line-height: 20px; }
+.sales-settlement-field .p-select { height: 36px; border-color: var(--color-mute, #d8d3c5); border-radius: var(--radius-md, 8px); font-size: 13px; line-height: 20px; font-weight: 400; }
+.sales-settlement-field .p-select .p-select-label { font-weight: 400; }
 .sales-settlement-field .p-inputnumber-input { width: 100%; font-weight: 600; font-family: var(--font-number); font-variant-numeric: tabular-nums; }
 
 .sales-settlement-deposit-option { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 2px 0; }
-.sales-settlement-deposit-option strong { overflow: hidden; color: var(--text-primary, #272835); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.sales-settlement-deposit-option strong { overflow: hidden; color: var(--text-primary, #272835); font-size: 13px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .sales-settlement-deposit-option > span { color: var(--color-primary, #ff4f00); font-size: 13px; font-weight: 600; font-family: var(--font-number); font-variant-numeric: tabular-nums; }
 .sales-settlement-deposit-option small { grid-column: 1 / -1; overflow: hidden; color: var(--text-secondary, #525866); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -5026,6 +5037,29 @@
   background: var(--fui-neutral-bg-1) !important;
   color: var(--fui-text-1) !important;
   box-shadow: none !important;
+}
+
+.account-page .p-select,
+.account-page .p-select .p-select-label,
+.account-page .p-select-option,
+.p-select-overlay .p-select-option,
+.f-dialog .p-select,
+.f-dialog .p-select .p-select-label,
+.debt-order-dialog .p-select,
+.debt-order-dialog .p-select .p-select-label,
+.sales-settlement-popover .p-select,
+.sales-settlement-popover .p-select .p-select-label {
+  font-family: var(--fui-font-base) !important;
+  font-weight: 400 !important;
+}
+
+.account-page .p-select .p-placeholder,
+.account-page .p-select .p-select-label.p-placeholder,
+.f-dialog .p-select .p-placeholder,
+.debt-order-dialog .p-select .p-placeholder,
+.sales-settlement-popover .p-select .p-placeholder {
+  font-weight: 400 !important;
+  color: var(--fui-text-3, #616161) !important;
 }
 
 .f-dialog .p-inputtext:focus,

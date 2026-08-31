@@ -359,6 +359,16 @@ function openQuickLedger() {
   font-weight: 400;
   color: var(--fui-text-1, #242424);
 }
+:deep(.sort-select .p-select-label.p-placeholder),
+:deep(.sort-select .p-placeholder) {
+  font-weight: 400 !important;
+  color: var(--fui-text-3, #616161) !important;
+}
+:deep(.p-select-option) {
+  font-family: inherit !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+}
 .ledger-search-wrap {
   position: relative;
   display: inline-flex;

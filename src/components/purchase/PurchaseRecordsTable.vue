@@ -197,10 +197,9 @@ function getPaymentTooltip(r: PurchaseRecord): string {
     <!-- Toolbar with Quick Segment Filters -->
     <div class="fb-grid-toolbar">
       <div class="fb-grid-toolbar-left">
-        <strong class="fb-grid-title">进货明细记录</strong>
 
         <!-- ① 业务类型分段快选块 (移至第一位) -->
-        <div class="fb-segment-group" title="快速筛选进货/退货类型">
+        <div class="fb-segment-group fb-segment-group--type" title="快速筛选进货/退货类型">
           <button
             type="button"
             class="fb-segment-btn"
@@ -235,7 +234,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
         <div class="fb-toolbar-divider"></div>
 
         <!-- ② 入库状态分段快选块 -->
-        <div class="fb-segment-group" title="快速筛选入库状态">
+        <div class="fb-segment-group fb-segment-group--stock" title="快速筛选入库状态">
           <button
             type="button"
             class="fb-segment-btn"
@@ -299,7 +298,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
         <div class="fb-toolbar-divider"></div>
 
         <!-- ③ 付款/退款状态分段快选块 -->
-        <div class="fb-segment-group" :title="filters?.qtyDirection === 'out' ? '快速筛选退款状态' : '快速筛选付款状态'">
+        <div class="fb-segment-group fb-segment-group--pay" :title="filters?.qtyDirection === 'out' ? '快速筛选退款状态' : '快速筛选付款状态'">
           <button
             type="button"
             class="fb-segment-btn"

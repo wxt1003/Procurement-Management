@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>进货台账 1920×1080 双行/复合布局方案对比 Demo</title>
+  <style>
+    :root {
+      --fui-brand: #0F6CBD;
+      --fui-brand-hover: #115EA3;
+      --fui-brand-pressed: #0C3B5E;
+      --fui-brand-subtle: #EBF3FC;
+      --fui-brand-border: #B4D6FA;
+      --fui-neutral-bg-1: #FFFFFF;
+      --fui-neutral-bg-2: #FAFAFA;
+      --fui-neutral-bg-3: #F5F5F5;
+      --fui-neutral-bg-4: #F0F0F0;
+      --fui-neutral-bg-5: #EBEBEB;
+      --fui-stroke-1: #D1D1D1;
+      --fui-stroke-2: #E5E5E5;
+      --fui-stroke-subtle: #F0F0F0;
+      --fui-text-1: #242424;
+      --fui-text-2: #424242;
+      --fui-text-3: #616161;
+      --fui-text-disabled: #8A8A8A;
+      --fui-status-success-bg: #DFF6DD;
+      --fui-status-success-fg: #0E700E;
+      --fui-status-success-stroke: #B1E5AF;
+      --fui-status-warning-bg: #FFF4CE;
+      --fui-status-warning-fg: #835B00;
+      --fui-status-warning-stroke: #FFE17B;
+      --fui-status-danger-bg: #FDF3F4;
+      --fui-status-danger-fg: #BC1010;
+      --fui-status-info-bg: #EFF6FC;
+      --fui-status-info-fg: #0F6CBD;
+      --fui-radius-sm: 3px;
+      --fui-radius-md: 4px;
+      --fui-radius-lg: 8px;
+      --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+      --fui-font-base: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--fui-font-base);
+      background: #F3F4F6;
+      color: var(--fui-text-1);
+      padding: 24px;
+      line-height: 1.5;
+      font-size: 13px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Page Header */
+    .demo-header {
+      background: var(--fui-neutral-bg-1);
+      border: 1px solid var(--fui-stroke-2);
+      border-radius: var(--fui-radius-lg);
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      box-shadow: var(--fui-shadow-card);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .demo-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--fui-text-1);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .demo-title-badge {
+      font-size: 11px;
+      background: var(--fui-brand-subtle);
+      color: var(--fui-brand);
+      padding: 2px 8px;
+      border-radius: 9999px;
+      font-weight: 600;
+      border: 1px solid var(--fui-brand-border);
+    }
+
+    .demo-desc {
+      font-size: 12.5px;
+      color: var(--fui-text-3);
+      margin-top: 4px;
+    }
+
+    /* Interactive Controls */
+    .demo-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .view-switcher {
+      display: inline-flex;
+      background: var(--fui-neutral-bg-3);
+      padding: 3px;
+      border-radius: var(--fui-radius-md);
+      border: 1px solid var(--fui-stroke-2);
+    }
+
+    .view-btn {
+      border: none;
+      background: transparent;
+      padding: 6px 14px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--fui-text-2);
+      border-radius: 3px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    .view-btn:hover {
+      color: var(--fui-text-1);
+    }
+
+    .view-btn.active {
+      background: var(--fui-neutral-bg-1);
+      color: var(--fui-brand);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
+    .width-selector {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--fui-text-3);
+    }
+
+    .width-btn {
+      border: 1px solid var(--fui-stroke-2);
+      background: var(--fui-neutral-bg-1);
+      padding: 4px 10px;
+      font-size: 11.5px;
+      border-radius: 3px;
+      cursor: pointer;
+      color: var(--fui-text-2);
+    }
+
+    .width-btn.active {
+      border-color: var(--fui-brand);
+      background: var(--fui-brand-subtle);
+      color: var(--fui-brand);
+      font-weight: 600;
+    }
+
+    /* Workspace Simulation Container */
+    .workspace-wrapper {
+      max-width: 100%;
+      margin: 0 auto;
+      transition: max-width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .table-card {
+      background: var(--fui-neutral-bg-1);
+      border: 1px solid var(--fui-stroke-2);
+      border-radius: var(--fui-radius-lg);
+      box-shadow: var(--fui-shadow-card);
+      overflow: hidden;
+    }
+
+    .card-header-bar {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--fui-stroke-2);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--fui-neutral-bg-2);
+    }
+
+    .card-header-title {
+      font-weight: 600;
+      font-size: 13.5px;
+      color: var(--fui-text-1);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .scheme-badge {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+    .scheme-badge.green { background: #E8F5E9; color: #2E7D32; border: 1px solid #C8E6C9; }
+    .scheme-badge.blue { background: #E3F2FD; color: #1565C0; border: 1px solid #BBDEFB; }
+    .scheme-badge.gray { background: #ECEFF1; color: #455A64; border: 1px solid #CFD8DC; }
+
+    /* Table Styles */
+    .table-scroll {
+      overflow-x: auto;
+      width: 100%;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      text-align: left;
+    }
+
+    th {
+      background: #FAFAFA;
+      color: var(--fui-text-2);
+      font-weight: 600;
+      font-size: 12px;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--fui-stroke-2);
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--fui-stroke-subtle);
+      color: var(--fui-text-1);
+      vertical-align: middle;
+    }
+
+    tr:hover td {
+      background: #F8FAFC;
+    }
+
+    tr.is-return td {
+      background: #FFFBFB;
+    }
+
+    /* Subtext and Multi-attribute styles */
+    .cell-main {
+      font-weight: 600;
+      color: var(--fui-text-1);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .cell-sub {
+      font-size: 11.5px;
+      color: var(--fui-text-3);
+      margin-top: 3px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      line-height: 1.35;
+    }
+
+    .cell-sub.addr {
+      color: #555555;
+    }
+
+    .tag-brand {
+      display: inline-block;
+      font-size: 10.5px;
+      padding: 1px 5px;
+      background: #F0F0F0;
+      color: #555;
+      border-radius: 3px;
+      font-weight: normal;
+    }
+
+    .supplier-kind {
+      font-size: 10.5px;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-weight: 500;
+    }
+    .supplier-kind.mfg { background: #E8F0FE; color: #1967D2; }
+    .supplier-kind.agent { background: #FEF7E0; color: #B06000; }
+    .supplier-kind.dist { background: #E6F4EA; color: #137333; }
+
+    /* Number typography */
+    .tnum {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .num-main {
+      font-weight: 600;
+      font-size: 13.5px;
+      color: var(--fui-text-1);
+    }
+    .num-main.danger { color: var(--fui-status-danger-fg); }
+    .num-sub {
+      font-size: 11.5px;
+      color: var(--fui-text-3);
+      margin-top: 2px;
+    }
+
+    /* Status Pills */
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 9999px;
+      font-size: 11.5px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .status-pill.success {
+      background: var(--fui-status-success-bg);
+      color: var(--fui-status-success-fg);
+      border: 1px solid var(--fui-status-success-stroke);
+    }
+    .status-pill.warning {
+      background: var(--fui-status-warning-bg);
+      color: var(--fui-status-warning-fg);
+      border: 1px solid var(--fui-status-warning-stroke);
+    }
+    .status-pill.info {
+      background: var(--fui-status-info-bg);
+      color: var(--fui-status-info-fg);
+      border: 1px solid #B8D9F8;
+    }
+    .status-pill.danger {
+      background: var(--fui-status-danger-bg);
+      color: var(--fui-status-danger-fg);
+      border: 1px solid #F8B6BC;
+    }
+
+    .dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+    }
+    .dot.green { background: #0E700E; }
+    .dot.amber { background: #835B00; }
+    .dot.red { background: #BC1010; }
+
+    /* Action button */
+    .btn-action {
+      background: transparent;
+      border: 1px solid var(--fui-stroke-2);
+      border-radius: var(--fui-radius-md);
+      padding: 4px 8px;
+      font-size: 12px;
+      cursor: pointer;
+      color: var(--fui-text-2);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.1s;
+    }
+    .btn-action:hover {
+      background: var(--fui-brand-subtle);
+      border-color: var(--fui-brand-border);
+      color: var(--fui-brand);
+    }
+
+    /* Sub-row styles (Scheme 2) */
+    .subrow {
+      background: #FBFBFB !important;
+    }
+    .subrow-content {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      padding: 3px 0 3px 28px;
+      font-size: 12px;
+      color: var(--fui-text-2);
+    }
+    .subrow-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .subrow-label {
+      color: var(--fui-text-3);
+      font-weight: 500;
+    }
+
+    /* Truncated text (Scheme 3) */
+    .truncated-cell {
+      max-width: 130px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--fui-text-3);
+      font-size: 12px;
+    }
+
+    /* Remarks full display */
+    .remark-full {
+      color: #444;
+      font-size: 12.5px;
+      line-height: 1.4;
+      word-break: break-word;
+    }
+
+    /* Comparison Notes Box */
+    .notes-card {
+      margin-top: 20px;
+      background: #FFFFFF;
+      border: 1px solid var(--fui-stroke-2);
+      border-radius: var(--fui-radius-lg);
+      padding: 16px 20px;
+      box-shadow: var(--fui-shadow-card);
+    }
+    .notes-title {
+      font-weight: 600;
+      font-size: 13.5px;
+      color: var(--fui-text-1);
+      margin-bottom: 8px;
+    }
+    .notes-list {
+      padding-left: 20px;
+      color: var(--fui-text-2);
+      font-size: 12.5px;
+      line-height: 1.8;
+    }
+    .notes-list strong {
+      color: var(--fui-brand);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Demo Top Bar -->
+  <header class="demo-header">
+    <div>
+      <div class="demo-title">
+        <span>进货记录表格 · 1920×1080 布局改造对比 Demo</span>
+        <span class="demo-title-badge">UI 原型预览</span>
+      </div>
+      <p class="demo-desc">通过下方切换按钮，直观对比三种不同排版方案在实际 1080p 屏幕下的信息完整度与视觉空间表现。</p>
+    </div>
+
+    <div class="demo-controls">
+      <div class="view-switcher" role="tablist">
+        <button class="view-btn active" onclick="switchView('combined', this)">
+          🌟 方案一：复合单元格 (推荐)
+        </button>
+        <button class="view-btn" onclick="switchView('subrow', this)">
+          📄 方案二：主副双行通栏
+        </button>
+        <button class="view-btn" onclick="switchView('baseline', this)">
+          ⚠️ 方案三：现状 14 列 (对比基准)
+        </button>
+      </div>
+
+      <div class="width-selector">
+        <span>模拟宽度:</span>
+        <button class="width-btn active" onclick="setWidth('100%', this)">1920px (全屏)</button>
+        <button class="width-btn" onclick="setWidth('1600px', this)">1600px (工作台标准区)</button>
+        <button class="width-btn" onclick="setWidth('1366px', this)">1366px (小屏笔记本)</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Workspace Table View Container -->
+  <main class="workspace-wrapper" id="workspaceContainer">
+
+    <!-- ═══ 方案一：复合单元格展示 (推荐) ═══ -->
+    <div id="view-combined" class="table-card">
+      <div class="card-header-bar">
+        <div class="card-header-title">
+          <span>方案一：复合单元格模式（8 核心列 · 极度舒展 · 零水平滚动）</span>
+          <span class="scheme-badge green">强烈推荐</span>
+        </div>
+        <div style="font-size: 12px; color: var(--fui-text-3);">
+          ✨ 商品+规格、供货商+地址、数量+单价复合归拢，为<strong>备注说明</strong>释放出 350px+ 完整展示空间
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 36px; text-align: center"><input type="checkbox" /></th>
+              <th style="width: 96px">进货日期</th>
+              <th style="min-width: 170px">商品与规格</th>
+              <th style="min-width: 220px">供货商与存放地址</th>
+              <th style="width: 110px; text-align: right">数量 / 单价</th>
+              <th style="width: 110px; text-align: right">小计金额</th>
+              <th style="width: 150px; text-align: center">流转状态</th>
+              <th style="min-width: 280px">备注说明</th>
+              <th style="width: 80px; text-align: center">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- Row 1 -->
+            <tr>
+              <td style="text-align: center"><input type="checkbox" /></td>
+              <td class="tnum" style="color: var(--fui-text-3)">2026-08-31</td>
+              <td>
+                <div class="cell-main">
+                  <span>60000001</span>
+                  <span class="tag-brand">日丰 · 盒</span>
+                </div>
+                <div class="cell-sub">
+                  <span>50*80*120mm 加厚三通</span>
+                </div>
+              </td>
+              <td>
+                <div class="cell-main">
+                  <span class="supplier-kind mfg">厂家</span>
+                  <span>佛山某某五金管件制造有限公司</span>
+                </div>
+                <div class="cell-sub addr">
+                  <span>📍 航天城二期商业街A区3号楼精装修现场</span>
+                </div>
+              </td>
+              <td style="text-align: right">
+                <div class="num-main tnum">100 盒</div>
+                <div class="num-sub tnum">@¥28.00</div>
+              </td>
+              <td style="text-align: right">
+                <div class="num-main tnum">¥2,800.00</div>
+              </td>
+              <td style="text-align: center">
+                <div style="display: flex; flex-direction: column; gap: 4px; align-items: center">
+                  <span class="status-pill success"><span class="dot green"></span>已入库</span>
+                  <span class="status-pill success"><span class="dot green"></span>已付款</span>
+                </div>
+              </td>
+              <td>
+                <div class="remark-full">
+                  已由张工现场清点验收入库，发票已随货同行附带；尾款已冲抵此前预付定金，结清无欠款。
+                </div>
+              </td>
+              <td style="text-align: center">
+                <button class="btn-action">更多 ▾</button>
+              </td>
+            </tr>
+
+            <!-- Row 2 -->
+            <tr>
+              <td style="text-align: center"><input type="checkbox" /></td>
+              <td class="tnum" style="color: var(--fui-text-3)">2026-08-30</td>
+              <td>
+                <div class="cell-main">
+                  <span>60000002</span>
+                  <span class="tag-brand">欧普 · 箱</span>
+                </div>
+                <div class="cell-sub">
+                  <span>LED 18W 超薄嵌入式筒灯 4000K 中性光</span>
+                </div>
+              </td>
+              <td>
+                <div class="cell-main">
+                  <span class="supplier-kind agent">代理</span>
+                  <span>广州市越秀区灯饰照明商行</span>
+                </div>
+                <div class="cell-sub addr">
+                  <span>📍 仓库B区北侧第3排货架底层</span>
+                </div>
+              </td>
+              <td style="text-align: right">
+                <div class="num-main tnum">50 箱</div>
+                <div class="num-sub tnum">@¥165.00</div>
+              </td>
+              <td style="text-align: right">
+                <div class="num-main tnum">¥8,250.00</div>
+              </td>
+              <td style="text-align: center">
+                <div style="display: flex; flex-direction: column; gap: 4px; align-items: center">
+                  <span class="status-pill success"><span class="dot green"></span>已入库</span>
+                  <span class="status-pill warning"><span class="dot amber"></span>待付款</span>
+                </div>
+              </td>
+              <td>
+                <div class="remark-full">
+                  商户约定 15 天对账期；待下周二核对送货单后统一走网银转账结算。
+                </div>
+              </td>
+              <td style="text-align: center">
+                <button class="btn-action">更多 ▾</button>
+              </td>
+            </tr>
+
+            <!-- Row 3: Return -->
+            <tr class="is-return">
+              <td style="text-align: center"><input type="checkbox" /></td>
+              <td class="tnum" style="color: var(--fui-text-3)">2026-08-29</td>
+              <td>
+                <div class="cell-main">
+                  <span style="color: var(--fui-status-danger-fg)">60000003 (退货)</span>
+                  <span class="tag-brand">联塑 · 根</span>
+                </div>
+                <div class="cell-sub">
+                  <span>PPR 25*3.5mm 冷热水管 4米/根</span>
+                </div>
+              </td>
+              <td>
+                <div class="cell-main">
+                  <span class="supplier-kind dist">经销</span>
+                  <span>深圳联塑管业配送总站</span>
+                </div>
+                <div class="cell-sub addr">
+                  <span>📍 仓库A区南门退货待返厂暂存区</span>
+                </div>
+              </td>
+              <td style="text-align: right">
+                <div class="num-main tnum danger">-20 根</div>
+                <div class="num-sub tnum">@¥18.50</div>
+              </td>
+              <td style="text-align: right">
+                <div class="num-main tnum danger">-¥370.00</div>
+              </td>
+              <td style="text-align: center">
+                <div style="display: flex; flex-direction: column; gap: 4px; align-items: center">
+                  <span class="status-pill info">已出库</span>
+                  <span class="status-pill danger">待退款</span>
+                </div>
+              </td>
+              <td>
+                <div class="remark-full">
+                  批次表面有压痕破损，供货商已同意按原进价全额退货退款，待下周冲抵货款。
+                </div>
+              </td>
+              <td style="text-align: center">
+                <button class="btn-action">更多 ▾</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ═══ 方案二：主副双行通栏模式 ═══ -->
+    <div id="view-subrow" class="table-card" style="display: none;">
+      <div class="card-header-bar">
+        <div class="card-header-title">
+          <span>方案二：主副双行通栏模式（主行交易数据 + 次行全宽详情）</span>
+          <span class="scheme-badge blue">次选方案</span>
+        </div>
+        <div style="font-size: 12px; color: var(--fui-text-3);">
+          ✨ 行 1 展示标准交易与金额状态；行 2 浅灰通栏展示<strong>地址</strong>与<strong>长备注</strong>，文字 100% 展开无遮挡
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 36px; text-align: center"><input type="checkbox" /></th>
+              <th style="width: 96px">进货日期</th>
+              <th style="width: 130px">商品编号</th>
+              <th style="min-width: 140px">规格型号</th>
+              <th style="min-width: 180px">供货商名称</th>
+              <th style="width: 90px; text-align: right">进货数量</th>
+              <th style="width: 90px; text-align: right">单价</th>
+              <th style="width: 110px; text-align: right">小计金额</th>
+              <th style="width: 90px; text-align: center">入库状态</th>
+              <th style="width: 90px; text-align: center">付款状态</th>
+              <th style="width: 80px; text-align: center">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- Record 1 Main Row -->
+            <tr>
+              <td style="text-align: center"><input type="checkbox" /></td>
+              <td class="tnum" style="color: var(--fui-text-3)">2026-08-31</td>
+              <td><strong>60000001</strong></td>
+              <td style="color: var(--fui-text-2)">50*80*120mm 加厚三通</td>
+              <td>
+                <span class="supplier-kind mfg">厂家</span>
+                <span>佛山某某五金管件制造有限公司</span>
+              </td>
+              <td style="text-align: right" class="tnum">100 盒</td>
+              <td style="text-align: right" class="tnum">¥28.00</td>
+              <td style="text-align: right" class="tnum"><strong>¥2,800.00</strong></td>
+              <td style="text-align: center"><span class="status-pill success"><span class="dot green"></span>已入库</span></td>
+              <td style="text-align: center"><span class="status-pill success"><span class="dot green"></span>已付款</span></td>
+              <td style="text-align: center"><button class="btn-action">更多 ▾</button></td>
+            </tr>
+            <!-- Record 1 Subrow -->
+            <tr class="subrow">
+              <td colspan="11">
+                <div class="subrow-content">
+                  <div class="subrow-item">
+                    <span class="subrow-label">📍 存放地址:</span>
+                    <span>航天城二期商业街A区3号楼精装修现场</span>
+                  </div>
+                  <div class="subrow-item" style="flex: 1">
+                    <span class="subrow-label">📝 备注说明:</span>
+                    <span>已由张工现场清点验收入库，发票已随货同行附带；尾款已冲抵此前预付定金，结清无欠款。</span>
+                  </div>
+                </div>
+              </td>
+            </tr>
+
+            <!-- Record 2 Main Row -->
+            <tr>
+              <td style="text-align: center"><input type="checkbox" /></td>
+              <td class="tnum" style="color: var(--fui-text-3)">2026-08-30</td>
+              <td><strong>60000002</strong></td>
+              <td style="color: var(--fui-text-2)">LED 18W 超薄嵌入式筒灯 4000K</td>
+              <td>
+                <span class="supplier-kind agent">代理</span>
+                <span>广州市越秀区灯饰照明商行</span>
+              </td>
+              <td style="text-align: right" class="tnum">50 箱</td>
+              <td style="text-align: right" class="tnum">¥165.00</td>
+              <td style="text-align: right" class="tnum"><strong>¥8,250.00</strong></td>
+              <td style="text-align: center"><span class="status-pill success"><span class="dot green"></span>已入库</span></td>
+              <td style="text-align: center"><span class="status-pill warning"><span class="dot amber"></span>待付款</span></td>
+              <td style="text-align: center"><button class="btn-action">更多 ▾</button></td>
+            </tr>
+            <!-- Record 2 Subrow -->
+            <tr class="subrow">
+              <td colspan="11">
+                <div class="subrow-content">
+                  <div class="subrow-item">
+                    <span class="subrow-label">📍 存放地址:</span>
+                    <span>仓库B区北侧第3排货架底层</span>
+                  </div>
+                  <div class="subrow-item" style="flex: 1">
+                    <span class="subrow-label">📝 备注说明:</span>
+                    <span>商户约定 15 天对账期；待下周二核对送货单后统一走网银转账结算。</span>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ═══ 方案三：现状 14 列全展开单行模式 ═══ -->
+    <div id="view-baseline" class="table-card" style="display: none;">
+      <div class="card-header-bar">
+        <div class="card-header-title">
+          <span>方案三：现状 14 列全展开模式（字段过多 · 严重拥挤 · 地址备注被截断）</span>
+          <span class="scheme-badge gray">现状基准</span>
+        </div>
+        <div style="font-size: 12px; color: var(--fui-status-danger-fg);">
+          ⚠️ 14 列平铺导致单列宽度严重受限，地址和备注被 140px 强行省略为 ...
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 36px; text-align: center"><input type="checkbox" /></th>
+              <th style="width: 90px">进货日期</th>
+              <th style="width: 100px">商品编号</th>
+              <th style="min-width: 130px">供货商名称</th>
+              <th style="width: 110px">规格型号</th>
+              <th style="width: 45px; text-align: center">单位</th>
+              <th style="width: 80px; text-align: right">进货数量</th>
+              <th style="width: 80px; text-align: right">进货单价</th>
+              <th style="width: 90px; text-align: right">小计金额</th>
+              <th style="width: 80px; text-align: center">入库状态</th>
+              <th style="width: 80px; text-align: center">付款状态</th>
+              <th style="width: 130px">地址 (截断)</th>
+              <th style="width: 130px">备注说明 (截断)</th>
+              <th style="width: 70px; text-align: center">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="text-align: center"><input type="checkbox" /></td>
+              <td class="tnum" style="color: var(--fui-text-3)">2026-08-31</td>
+              <td><strong>60000001</strong></td>
+              <td>佛山某某五金管件...</td>
+              <td>50*80*120mm...</td>
+              <td style="text-align: center">盒</td>
+              <td style="text-align: right" class="tnum">100</td>
+              <td style="text-align: right" class="tnum">¥28.00</td>
+              <td style="text-align: right" class="tnum">¥2,800.00</td>
+              <td style="text-align: center"><span class="status-pill success" style="font-size: 10.5px">已入库</span></td>
+              <td style="text-align: center"><span class="status-pill success" style="font-size: 10.5px">已付款</span></td>
+              <td><div class="truncated-cell" title="航天城二期商业街A区3号楼精装修现场">航天城二期商业街A区...</div></td>
+              <td><div class="truncated-cell" title="已由张工现场清点验收入库，发票已随货同行附带；尾款已冲抵此前预付定金，结清无欠款。">已由张工现场清点验...</div></td>
+              <td style="text-align: center"><button class="btn-action" style="padding: 2px 6px">更多 ▾</button></td>
+            </tr>
+            <tr>
+              <td style="text-align: center"><input type="checkbox" /></td>
+              <td class="tnum" style="color: var(--fui-text-3)">2026-08-30</td>
+              <td><strong>60000002</strong></td>
+              <td>广州市越秀区灯饰...</td>
+              <td>LED 18W 超薄...</td>
+              <td style="text-align: center">箱</td>
+              <td style="text-align: right" class="tnum">50</td>
+              <td style="text-align: right" class="tnum">¥165.00</td>
+              <td style="text-align: right" class="tnum">¥8,250.00</td>
+              <td style="text-align: center"><span class="status-pill success" style="font-size: 10.5px">已入库</span></td>
+              <td style="text-align: center"><span class="status-pill warning" style="font-size: 10.5px">待付款</span></td>
+              <td><div class="truncated-cell" title="仓库B区北侧第3排货架底层">仓库B区北侧第3排...</div></td>
+              <td><div class="truncated-cell" title="商户约定 15 天对账期；待下周二核对送货单后统一走网银转账结算。">商户约定 15 天对账...</div></td>
+              <td style="text-align: center"><button class="btn-action" style="padding: 2px 6px">更多 ▾</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Explanation & Notes -->
+  <section class="notes-card">
+    <div class="notes-title">💡 方案对比与设计思路说明</div>
+    <ul class="notes-list">
+      <li>
+        <strong>🌟 方案一（复合单元格）优势：</strong>将「商品编号+规格」、「供货商+地址」、「数量+单价」在同一列内分主次行展示。列数从 14 列压缩至 8 列，在 1080p 屏幕下无需横向滚动条，<strong>备注栏独享 280~350px 宽裕展示区</strong>，单行高度仅增加约 10px，视觉节奏紧凑高级，是 Microsoft Fluent / SAP / Frappe 现代企业级 ERP 的推荐规范。
+      </li>
+      <li>
+        <strong>📄 方案二（主副双行通栏）优势：</strong>主行保持纯粹的数字与状态对齐，副行以浅灰色通栏展开「存放地址」与「长备注」，适合地址超长、备注篇幅大的重度交接场景。
+      </li>
+      <li>
+        <strong>🎛️ 灵活扩展性：</strong>我们也可以在工作台右上角增加一个「紧凑单行 ↔ 复合双行」的视图切换按钮，满足不同操作员（如财务对账偏好单行，库管收发货偏好双行）的使用习惯。
+      </li>
+    </ul>
+  </section>
+
+  <script>
+    function switchView(viewName, btn) {
+      document.getElementById('view-combined').style.display = viewName === 'combined' ? 'block' : 'none';
+      document.getElementById('view-subrow').style.display = viewName === 'subrow' ? 'block' : 'none';
+      document.getElementById('view-baseline').style.display = viewName === 'baseline' ? 'block' : 'none';
+
+      document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    function setWidth(width, btn) {
+      document.getElementById('workspaceContainer').style.maxWidth = width;
+      document.querySelectorAll('.width-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+  </script>
+</body>
+</html>

@@ -3,9 +3,9 @@ import { computed, reactive, watch, ref } from 'vue'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
-import AutoComplete from 'primevue/autocomplete'
-import Select from 'primevue/select'
-import { addGoodsUnit, deleteGoodsUnit, addGoodsSpec, deleteGoodsSpec } from '../../services/goodsService'
+import FbSearchSelect from '../frappe/FbSearchSelect.vue'
+import FbComboboxInput from '../frappe/FbComboboxInput.vue'
+import { addGoodsUnit, deleteGoodsUnit, addGoodsSpec } from '../../services/goodsService'
 import { errMsg } from '../../utils/errors'
 import type { Goods, Supplier } from '../../types'
 
@@ -69,50 +69,34 @@ const specDimensionUnit = ref<SpecDimensionUnit>('mm')
 const codeErr = ref(false)
 const supplierErr = ref(false)
 const priceErr = ref(false)
+const specErr = ref('')
 
-// ── Supplier autocomplete ────────────────────────────────────────────────
-const selectedSupplier = ref<Supplier | null>(null)
-const supplierSuggestions = ref<Supplier[]>([])
+// ── Supplier options ─────────────────────────────────────────────────────
+const supplierSelectOptions = computed(() => {
+  return props.suppliers.map(s => {
+    const subParts = [supplierTypeLabel(s.type), s.address].filter(Boolean)
+    return {
+      label: s.name,
+      value: s.id,
+      subtext: subParts.join(' · '),
+    }
+  })
+})
 
 const supplierBrandOptions = computed(() => {
   const supplier = props.suppliers.find(item => item.id === form.supplierId)
-    ?? selectedSupplier.value
   return Array.from(new Set(
     (supplier?.brands ?? []).map(brand => brand.trim()).filter(Boolean),
   ))
 })
 
-function searchSuppliers(event: { query: string }) {
-  const q = event.query.trim().toLowerCase()
-  if (!q) {
-    // Empty query → show top 50 to avoid huge list
-    supplierSuggestions.value = props.suppliers.slice(0, 50)
-    return
-  }
-  // Match name / address / phone (multi-field search)
-  supplierSuggestions.value = props.suppliers.filter(s =>
-    s.name.toLowerCase().includes(q) ||
-    (s.address || '').toLowerCase().includes(q) ||
-    (s.phone || '').includes(q)
-  ).slice(0, 50)
-}
-
-function onSupplierSelect(event: { value: Supplier }) {
-  form.supplierId = event.value.id
-  selectedSupplier.value = event.value
-  const brands = Array.from(new Set(
-    (event.value.brands ?? []).map(brand => brand.trim()).filter(Boolean),
-  ))
+function onSupplierChange(val: any) {
+  form.supplierId = val ? Number(val) : null
+  supplierErr.value = false
+  const brands = supplierBrandOptions.value
   if (!brands.includes(form.brand)) {
     form.brand = brands.length === 1 ? brands[0] : ''
   }
-  supplierErr.value = false
-}
-
-function onSupplierClear() {
-  form.supplierId = null
-  form.brand = ''
-  selectedSupplier.value = null
 }
 
 // ── Units ─────────────────────────────────────────────────────────────────
@@ -121,38 +105,8 @@ const addingUnit = ref(false)
 const newUnit = ref('')
 const unitErr = ref('')
 
-// ── Specs (autocomplete dropdown) ─────────────────────────────────────────
+// ── Specs ─────────────────────────────────────────────────────────────────
 const localSpecs = ref<string[]>([])
-const specSuggestions = ref<string[]>([])
-const specErr = ref('')
-
-function searchSpecs(event: { query: string }) {
-  const q = event.query.trim().toLowerCase()
-  if (!q) {
-    specSuggestions.value = [...localSpecs.value]
-    return
-  }
-  specSuggestions.value = localSpecs.value.filter(s => s.toLowerCase().includes(q))
-}
-
-async function addSpecFromInput() {
-  const clean = form.spec.trim()
-  if (!clean) return
-  if (localSpecs.value.includes(clean)) {
-    specErr.value = ''
-    return
-  }
-  try {
-    const saved = await addGoodsSpec(clean)
-    localSpecs.value.push(saved)
-    specSuggestions.value = [...localSpecs.value]
-    form.spec = saved
-    specErr.value = ''
-    emit('specAdded', saved)
-  } catch (error) {
-    specErr.value = errMsg(error, '新增规格失败')
-  }
-}
 
 function syncUnits() {
   const units = new Set(props.goodsUnits.map(unit => unit.trim()).filter(Boolean))
@@ -162,7 +116,6 @@ function syncUnits() {
 }
 
 function syncSpecs() {
-  // No defaults for specs — the list is purely user-defined.
   localSpecs.value = [...props.goodsSpecs.filter(Boolean)]
 }
 
@@ -188,7 +141,6 @@ watch(() => props.visible, (v) => {
     form.supplierId = props.editing.supplierId || null
     form.price      = props.editing.id === 0 && props.editing.price <= 0 ? null : props.editing.price
     form.remark     = props.editing.remark
-    selectedSupplier.value = props.suppliers.find(s => s.id === form.supplierId) ?? null
     const configuredBrands = supplierBrandOptions.value
     if (!configuredBrands.includes(form.brand)) {
       form.brand = configuredBrands.length === 1 ? configuredBrands[0] : ''
@@ -203,7 +155,6 @@ watch(() => props.visible, (v) => {
     form.supplierId = null
     form.price      = null
     form.remark     = ''
-    selectedSupplier.value = null
   }
   codeErr.value = false
   supplierErr.value = false
@@ -217,18 +168,30 @@ watch(() => props.visible, (v) => {
 watch(() => props.goodsUnits, syncUnits, { deep: true, immediate: true })
 watch(() => props.goodsSpecs, syncSpecs, { deep: true, immediate: true })
 
-function doSave() {
+async function doSave() {
   if (!form.code.trim()) { codeErr.value = true; return }
-  if (!form.spec.trim()) { specErr.value = '请选择或新增规格'; return }
+  if (!form.spec.trim()) { specErr.value = '请选择或输入规格'; return }
   if (!form.unit.trim()) { unitErr.value = '请选择或新增单位'; return }
   if (!form.supplierId) { supplierErr.value = true; return }
   if (form.price == null || form.price <= 0) { priceErr.value = true; return }
+
+  const cleanSpec = form.spec.trim()
+  if (cleanSpec && !localSpecs.value.includes(cleanSpec)) {
+    try {
+      const saved = await addGoodsSpec(cleanSpec)
+      localSpecs.value.push(saved)
+      emit('specAdded', saved)
+    } catch {
+      // ignore
+    }
+  }
+
   const supplierId = form.supplierId
   const supplierName = props.suppliers.find(s => s.id === supplierId)?.name ?? ''
   emit('save', {
     code: form.code.trim(),
     brand: form.brand.trim(),
-    spec: form.spec.trim(),
+    spec: cleanSpec,
     specUnit: specDimensionUnit.value,
     unit: form.unit.trim(),
     supplierId,
@@ -273,19 +236,6 @@ async function removeUnit(unit: string) {
     emit('unitAdded', unit)
   } catch (error) {
     unitErr.value = errMsg(error, '删除单位失败')
-  }
-}
-
-// ── Spec handlers ────────────────────────────────────────────────────────
-async function removeSpec(spec: string) {
-  try {
-    await deleteGoodsSpec(spec)
-    localSpecs.value = localSpecs.value.filter(item => item !== spec)
-    specSuggestions.value = specSuggestions.value.filter(item => item !== spec)
-    if (form.spec === spec) form.spec = ''
-    emit('specAdded', spec)
-  } catch (error) {
-    specErr.value = errMsg(error, '删除规格失败')
   }
 }
 
@@ -356,36 +306,13 @@ function onUpdateVisible(v: boolean) {
         <div class="g-row-2col">
           <div class="g-field">
             <label class="g-label">规格 <span class="g-req">*</span></label>
-            <AutoComplete
+            <FbComboboxInput
               v-model="form.spec"
-              :class="['g-input', 'g-spec-ac', { 'p-invalid': !!specErr }]"
-              :suggestions="specSuggestions"
-              dropdown
-              complete-on-focus
-              :input-style="{ width: '100%' }"
-              @complete="searchSpecs"
-              @item-select="specErr = ''"
-              @input="specErr = ''"
-            >
-              <template #option="{ option }">
-                <div class="g-spec-opt">
-                  <FluentIcon name="tag" :size="12" class="g-spec-opt-ico" />
-                  <span class="g-spec-opt-name">{{ option }}</span>
-                  <button type="button" class="g-spec-opt-del" title="删除此规格" @click.stop="removeSpec(option)">
-                    <FluentIcon name="dismiss" :size="11" />
-                  </button>
-                </div>
-              </template>
-              <template #empty>
-                <div class="g-spec-empty">
-                  <span>未找到匹配的规格</span>
-                  <button v-if="form.spec.trim()" type="button" class="g-pill-action" @click="addSpecFromInput">
-                    <FluentIcon name="add" :size="12" />
-                    <span>新增 "{{ form.spec.trim() }}"</span>
-                  </button>
-                </div>
-              </template>
-            </AutoComplete>
+              :options="localSpecs"
+              placeholder="输入或选择规格..."
+              :class="{ 'p-invalid': !!specErr }"
+              @change="specErr = ''"
+            />
             <small v-if="specErr" class="g-err">{{ specErr }}</small>
           </div>
 
@@ -447,46 +374,31 @@ function onUpdateVisible(v: boolean) {
         <div class="g-row-2col">
           <div class="g-field">
             <label class="g-label">供货商 <span class="g-req">*</span></label>
-            <AutoComplete
-              v-model="selectedSupplier"
-              :class="['g-input', { 'p-invalid': supplierErr }]"
-              :suggestions="supplierSuggestions"
-              option-label="name"
-              force-selection
-              dropdown
-              empty-search-message="未找到匹配的供应商"
-              :input-style="{ width: '100%' }"
-              @complete="searchSuppliers"
-              @item-select="onSupplierSelect"
-              @clear="onSupplierClear"
-            >
-              <template #option="{ option }">
-                <div class="g-supplier-opt">
-                  <span class="g-supplier-opt-name">{{ option.name }}</span>
-                  <span v-if="option.type" class="g-supplier-opt-tag">{{ supplierTypeLabel(option.type) }}</span>
-                </div>
-              </template>
-              <template #empty>
-                <div class="g-supplier-empty">
-                  <FluentIcon name="search" :size="18" />
-                  <span>未找到匹配的供货商</span>
-                  <small>请先到「供货商管理」添加</small>
-                </div>
-              </template>
-            </AutoComplete>
+            <FbSearchSelect
+              :model-value="form.supplierId"
+              :options="supplierSelectOptions"
+              placeholder="请选择供货商..."
+              search-placeholder="输入供货商名称/地址过滤..."
+              :allow-custom="false"
+              :clearable="true"
+              :class="{ 'p-invalid': supplierErr }"
+              @update:model-value="onSupplierChange"
+            />
             <small v-if="supplierErr" class="g-err">请选择供货商</small>
           </div>
 
           <div class="g-field">
             <label class="g-label">品牌</label>
-            <Select
+            <FbSearchSelect
               v-model="form.brand"
               :options="supplierBrandOptions"
-              :disabled="!form.supplierId || supplierBrandOptions.length === 0"
-              show-clear
-              class="g-input"
+              placeholder="请选择或输入品牌..."
+              search-placeholder="搜索或输入品牌..."
+              :disabled="!form.supplierId"
+              :allow-custom="true"
+              :clearable="true"
             />
-            <small v-if="form.supplierId && supplierBrandOptions.length === 0" class="g-hint">该供货商未维护品牌</small>
+            <small v-if="form.supplierId && supplierBrandOptions.length === 0" class="g-hint">该供货商未维护品牌，可直接输入</small>
           </div>
         </div>
       </div>
@@ -498,7 +410,7 @@ function onUpdateVisible(v: boolean) {
       <div class="g-section">
         <div class="g-field g-remark-field">
           <label class="g-label">备注说明</label>
-          <InputText v-model="form.remark" class="g-input" />
+          <InputText v-model="form.remark" class="g-input" placeholder="可填写商品特别说明、替代规格等..." />
         </div>
       </div>
     </div>
@@ -821,7 +733,7 @@ function onUpdateVisible(v: boolean) {
 }
 .g-supplier-opt-name {
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--fui-text-1, #242424);
   flex: 1;
   min-width: 0;
@@ -910,10 +822,9 @@ function onUpdateVisible(v: boolean) {
   border-top: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
 }
 
-/* ── InputText / InputNumber / Select (Light Gray Subtle Background) ── */
+/* ── InputText / InputNumber (Light Gray Subtle Background) ── */
 :deep(.p-inputtext),
-:deep(.p-inputnumber-input),
-:deep(.p-select) {
+:deep(.p-inputnumber-input) {
   height: 32px !important;
   border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
   border-radius: var(--fui-radius-md, 4px) !important;
@@ -921,22 +832,19 @@ function onUpdateVisible(v: boolean) {
   color: var(--fui-text-1, #242424) !important;
   font-family: var(--fui-font-base, "PingFang SC", "Microsoft YaHei UI", sans-serif) !important;
   font-size: 13px !important;
-  font-weight: 500 !important;
+  font-weight: 400 !important;
   box-shadow: none !important;
   transition: all 80ms ease !important;
 }
 
 :deep(.p-inputtext:hover),
-:deep(.p-inputnumber-input:hover),
-:deep(.p-select:hover) {
+:deep(.p-inputnumber-input:hover) {
   border-color: var(--fui-stroke-1, #D1D1D1) !important;
   background: var(--fui-neutral-bg-3, #F5F5F5) !important;
 }
 
 :deep(.p-inputtext:focus),
-:deep(.p-inputnumber-input:focus),
-:deep(.p-select:focus),
-:deep(.p-select:focus-within) {
+:deep(.p-inputnumber-input:focus) {
   border-color: var(--fui-brand, #0F6CBD) !important;
   background: var(--fui-neutral-bg-1, #FFFFFF) !important;
   box-shadow: none !important;
@@ -944,70 +852,10 @@ function onUpdateVisible(v: boolean) {
 }
 
 :deep(.p-invalid.p-inputtext),
-:deep(.p-invalid .p-inputnumber-input) {
+:deep(.p-invalid .p-inputnumber-input),
+:deep(.p-invalid.fb-combobox-wrap .p-inputtext),
+:deep(.fb-search-select.p-invalid .fb-search-select-trigger) {
   border-color: var(--fui-status-danger-fg, #BC1010) !important;
-  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
-}
-
-/* ── AutoComplete (Seamless Container with Light Gray Subtle Background) ── */
-:deep(.p-autocomplete) {
-  display: flex !important;
-  align-items: center !important;
-  width: 100% !important;
-  height: 32px !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
-  box-sizing: border-box !important;
-  transition: all 80ms ease !important;
-  overflow: hidden !important;
-}
-:deep(.p-autocomplete:hover) {
-  border-color: var(--fui-stroke-1, #D1D1D1) !important;
-  background: var(--fui-neutral-bg-3, #F5F5F5) !important;
-}
-:deep(.p-autocomplete:focus-within),
-:deep(.p-autocomplete.p-focus) {
-  border-color: var(--fui-brand, #0F6CBD) !important;
   background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  box-shadow: none !important;
-  outline: none !important;
-}
-:deep(.p-invalid.p-autocomplete),
-:deep(.p-invalid .p-autocomplete) {
-  border-color: var(--fui-status-danger-fg, #BC1010) !important;
-  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
-}
-
-:deep(.p-autocomplete .p-autocomplete-input),
-:deep(.p-autocomplete input) {
-  flex: 1 1 auto !important;
-  width: 100% !important; min-width: 0 !important;
-  height: 30px !important;
-  border: none !important; border-radius: 0 !important;
-  background: transparent !important;
-  color: var(--fui-text-1, #242424) !important;
-  font-family: var(--fui-font-base, "PingFang SC", "Microsoft YaHei UI", sans-serif) !important;
-  font-size: 13px !important; font-weight: 500 !important;
-  box-shadow: none !important; outline: none !important;
-  padding: 0 10px !important;
-}
-
-:deep(.p-autocomplete .p-autocomplete-dropdown),
-:deep(.p-autocomplete button) {
-  flex: 0 0 28px !important;
-  width: 28px !important; height: 30px !important;
-  display: inline-flex !important; align-items: center !important; justify-content: center !important;
-  border: none !important; border-radius: 0 !important;
-  background: transparent !important;
-  color: var(--fui-text-3, #616161) !important;
-  box-shadow: none !important; outline: none !important;
-  padding: 0 !important; cursor: pointer !important;
-  transition: background 80ms, color 80ms !important;
-}
-:deep(.p-autocomplete .p-autocomplete-dropdown:hover),
-:deep(.p-autocomplete button:hover) {
-  background: var(--fui-neutral-hover, rgba(0,0,0,.04)) !important;
-  color: var(--fui-text-1, #242424) !important;
 }
 </style>

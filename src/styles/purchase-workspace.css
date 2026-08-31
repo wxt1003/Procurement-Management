@@ -459,17 +459,21 @@
 
 .purchase-page input,
 .purchase-page select,
-.purchase-page button,
 .purchase-page textarea,
 .purchase-page optgroup,
 .purchase-page option {
   font-family: inherit;
-  font-weight: 500;
+  font-weight: 400;
+}
+
+.purchase-page button {
+  font-family: inherit;
+  font-weight: 600;
 }
 
 .fb-input {
   font-family: var(--fui-font-base);
-  font-weight: 500;
+  font-weight: 400;
   height: 32px;
   padding: 0 8px;
   border: 1px solid var(--fui-stroke-1);
@@ -497,7 +501,7 @@
 
 input[type="date"].fb-input {
   font-family: var(--fui-font-base);
-  font-weight: 500;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   height: 32px;
   line-height: 30px;
@@ -824,7 +828,7 @@ input[type="date"].fb-input {
   font-size: 12px;
   color: var(--fui-text-3);
   white-space: nowrap;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .fb-filter-actions {
@@ -863,10 +867,11 @@ input[type="date"].fb-input {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  transition: all 100ms ease;
+  transition: background-color 100ms ease, color 100ms ease, box-shadow 100ms ease;
   user-select: none;
   white-space: nowrap;
   flex-shrink: 0;
+  box-sizing: border-box;
 }
 
 .fb-segment-btn:hover {
@@ -884,7 +889,9 @@ input[type="date"].fb-input {
 .fb-segment-badge {
   font-size: 9.5px;
   font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
   padding: 0 4px;
+  min-width: 18px;
   border-radius: var(--fui-radius-full);
   background: var(--fui-neutral-bg-5);
   color: var(--fui-text-3);
@@ -893,11 +900,30 @@ input[type="date"].fb-input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
+  text-align: center;
+  flex-shrink: 0;
 }
 
 .fb-segment-btn.active .fb-segment-badge {
   background: var(--fui-brand);
   color: var(--fui-on-brand);
+}
+
+/* 业务类型分段快选块：固定 3 个按钮宽度一致，彻底消除切换与数量变动抖动 */
+.fb-segment-group--type .fb-segment-btn {
+  min-width: 58px;
+}
+
+/* 状态分段快选块：锁定固定最小宽度 */
+.fb-segment-group--stock .fb-segment-btn,
+.fb-segment-group--pay .fb-segment-btn {
+  min-width: 68px;
+}
+
+.fb-segment-group--stock .fb-segment-btn:first-child,
+.fb-segment-group--pay .fb-segment-btn:first-child {
+  min-width: 56px;
 }
 
 .fb-toolbar-divider {

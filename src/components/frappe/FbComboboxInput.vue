@@ -35,10 +35,44 @@ const filteredOptions = computed(() => {
   return props.options
 })
 
+const dropdownRef = ref<HTMLDivElement | null>(null)
+const dropdownStyle = ref<Record<string, string>>({})
+
+function updateDropdownPosition() {
+  if (!containerRef.value || !isOpen.value) return
+  const rect = containerRef.value.getBoundingClientRect()
+  const viewportHeight = window.innerHeight
+  const spaceBelow = viewportHeight - rect.bottom
+  const spaceAbove = rect.top
+  const minDropdownHeight = 180
+  const openUpwards = spaceBelow < minDropdownHeight && spaceAbove > spaceBelow
+
+  const top = openUpwards
+    ? Math.max(8, rect.top - Math.min(spaceAbove - 10, 220) - 4)
+    : rect.bottom + 4
+  const maxHeight = openUpwards
+    ? Math.min(spaceAbove - 16, 220)
+    : Math.min(spaceBelow - 16, 220)
+
+  dropdownStyle.value = {
+    position: 'fixed',
+    top: `${Math.round(top)}px`,
+    left: `${Math.round(rect.left)}px`,
+    width: `${Math.round(rect.width)}px`,
+    minWidth: '180px',
+    maxHeight: `${Math.max(140, Math.round(maxHeight))}px`,
+    zIndex: '12000',
+  }
+}
+
 function openDropdown() {
   if (props.disabled || props.options.length === 0) return
   isOpen.value = true
   highlightedIndex.value = -1
+  updateDropdownPosition()
+  nextTick(() => {
+    updateDropdownPosition()
+  })
 }
 
 function closeDropdown() {
@@ -115,9 +149,21 @@ function handleKeydown(e: KeyboardEvent) {
 }
 
 function handleClickOutside(e: MouseEvent) {
-  if (containerRef.value && !containerRef.value.contains(e.target as Node)) {
+  const target = e.target as Node
+  if (
+    containerRef.value && !containerRef.value.contains(target) &&
+    dropdownRef.value && !dropdownRef.value.contains(target)
+  ) {
     closeDropdown()
   }
+}
+
+function handleWindowChange(e: Event) {
+  if (!isOpen.value) return
+  if (dropdownRef.value && e.target && dropdownRef.value.contains(e.target as Node)) {
+    return
+  }
+  updateDropdownPosition()
 }
 
 function focus() {
@@ -132,10 +178,14 @@ defineExpose({ focus, select, inputRef })
 
 onMounted(() => {
   document.addEventListener('click', handleClickOutside)
+  window.addEventListener('resize', handleWindowChange)
+  window.addEventListener('scroll', handleWindowChange, true)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', handleClickOutside)
+  window.removeEventListener('resize', handleWindowChange)
+  window.removeEventListener('scroll', handleWindowChange, true)
 })
 </script>
 
@@ -165,33 +215,40 @@ onBeforeUnmount(() => {
         class="fb-combobox-toggle"
         tabindex="-1"
         :disabled="disabled"
-        title="下拉选择历史地址"
+        title="下拉选择历史选项"
         @click.stop="toggleDropdown"
       >
         <FluentIcon name="chevron-down" :size="12" :class="{ 'is-reversed': isOpen }" />
       </button>
     </div>
 
-    <!-- Dropdown List -->
-    <div v-if="isOpen && filteredOptions.length > 0" class="fb-combobox-dropdown">
-      <div class="fb-combobox-list">
-        <div
-          v-for="(opt, idx) in filteredOptions"
-          :key="opt"
-          class="fb-combobox-option"
-          :class="{
-            'is-selected': opt === modelValue,
-            'is-highlighted': idx === highlightedIndex,
-          }"
-          @mousedown.prevent="selectOption(opt)"
-          @mouseenter="highlightedIndex = idx"
-        >
-          <FluentIcon name="location" :size="12" class="fb-combobox-opt-icon" />
-          <span class="fb-combobox-opt-label">{{ opt }}</span>
-          <FluentIcon v-if="opt === modelValue" name="checkmark" :size="12" class="fb-combobox-check" />
+    <!-- Dropdown List Teleported to body -->
+    <Teleport to="body">
+      <div
+        v-if="isOpen && filteredOptions.length > 0"
+        ref="dropdownRef"
+        class="fb-combobox-dropdown"
+        :style="dropdownStyle"
+      >
+        <div class="fb-combobox-list">
+          <div
+            v-for="(opt, idx) in filteredOptions"
+            :key="opt"
+            class="fb-combobox-option"
+            :class="{
+              'is-selected': opt === modelValue,
+              'is-highlighted': idx === highlightedIndex,
+            }"
+            @mousedown.prevent="selectOption(opt)"
+            @mouseenter="highlightedIndex = idx"
+          >
+            <FluentIcon name="tag" :size="12" class="fb-combobox-opt-icon" />
+            <span class="fb-combobox-opt-label">{{ opt }}</span>
+            <FluentIcon v-if="opt === modelValue" name="checkmark" :size="12" class="fb-combobox-check" />
+          </div>
         </div>
       </div>
-    </div>
+    </Teleport>
   </div>
 </template>
 
@@ -275,6 +332,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
   color: var(--text, #171717);
   font-size: 12px;
+  font-weight: 400;
   transition: background-color var(--transition-fast, 100ms ease);
 }
 

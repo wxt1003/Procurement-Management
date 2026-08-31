@@ -284,8 +284,13 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
 
 .picker-filter-label {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--fui-text-2);
+}
+
+.picker-filter-item select,
+.picker-filter-item option {
+  font-weight: 400;
 }
 
 .picker-status-line {

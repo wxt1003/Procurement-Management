@@ -1277,7 +1277,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 :deep(.dtx-order-date .p-inputtext) {
   font-size: 13px !important;
-  font-weight: 600 !important;
+  font-weight: 400 !important;
   font-family: var(--fui-font-number, "Segoe UI", sans-serif) !important;
   font-variant-numeric: tabular-nums !important;
   color: var(--fui-text-1, #242424) !important;

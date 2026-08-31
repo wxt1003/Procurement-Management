@@ -3,7 +3,7 @@ import { reactive, ref, computed, watch, nextTick } from 'vue'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
-import AutoComplete from 'primevue/autocomplete'
+import FbSearchSelect from '../frappe/FbSearchSelect.vue'
 import { getCustomers, getLedgers, avatarColor, customerInitial } from '../../services/debtService'
 import type { Customer, Ledger, CreateLedgerDto } from '../../types'
 
@@ -37,15 +37,26 @@ const form = reactive<FormState>({
 const allCustomers = ref<Customer[]>([])
 const existingPairs = ref<{ cid: number; addr: string }[]>([])
 
-// AutoComplete bindings
+// Customer bindings
 const selectedCustomer = ref<Customer | null>(null)
-const customerSuggestions = ref<Customer[]>([])
 const isEditing = computed(() => !!props.editingLedger)
 const customerInput = ref<any>(null)
 const addressInput = ref<any>(null)
 const recipientInput = ref<any>(null)
 const recipientPhoneInput = ref<any>(null)
 const remarkInput = ref<any>(null)
+
+const customerOptions = computed(() => {
+  return allCustomers.value.map(c => {
+    const typeLabel = c.type === 'COMPANY' ? '公司' : c.type === 'RETAIL' ? '零售' : '个人'
+    const subParts = [typeLabel, c.phone, c.activeLedgers != null ? `${c.activeLedgers} 本送货账本` : ''].filter(Boolean)
+    return {
+      label: c.name,
+      value: c.id,
+      subtext: subParts.join(' · '),
+    }
+  })
+})
 
 function focusInput(inputRef: any) {
   const target = inputRef?.value
@@ -97,19 +108,13 @@ watch(() => props.visible, async (v) => {
   focusFirstInput()
 })
 
-function searchCustomers(event: { query: string }) {
-  const q = event.query.trim().toLowerCase()
-  if (!q) {
-    customerSuggestions.value = allCustomers.value.slice(0, 50)
-    return
+function onCustomerChange(val: any) {
+  const cid = val ? Number(val) : null
+  form.customerId = cid
+  selectedCustomer.value = allCustomers.value.find(c => c.id === cid) ?? null
+  if (cid) {
+    focusNextInput('customer')
   }
-  customerSuggestions.value = allCustomers.value.filter(c =>
-    c.name.toLowerCase().includes(q) || (c.phone || '').includes(q),
-  ).slice(0, 50)
-}
-
-function onCustomerSelect(e: { value: Customer }) {
-  form.customerId = e.value.id
 }
 
 function onCustomerClear() {
@@ -197,36 +202,17 @@ function onUpdateVisible(v: boolean) {
           <label class="f-label" for="ledger-customer">
             <span>客户名称 <span class="f-req">*</span></span>
           </label>
-          <AutoComplete
-            input-id="ledger-customer"
+          <FbSearchSelect
+            id="ledger-customer"
             ref="customerInput"
-            v-model="selectedCustomer"
-            :suggestions="customerSuggestions"
-            option-label="name"
-            placeholder="搜索客户姓名或手机号"
-            class="f-autocomplete"
-            dropdown
-            @complete="searchCustomers"
-            @item-select="onCustomerSelect"
-            @clear="onCustomerClear"
-            @keydown.enter.prevent="focusNextInput('customer')"
-          >
-            <template #option="{ option }">
-              <div class="f-cust-opt">
-                <div class="f-cust-avatar small" :style="{ background: avatarColor(option.id) }">
-                  {{ customerInitial(option.name, option.type) }}
-                </div>
-                <div class="f-cust-opt-meta">
-                  <span class="f-cust-opt-name">{{ option.name }}</span>
-                  <span class="f-cust-opt-sub">
-                    {{ option.type === 'COMPANY' ? '公司' : option.type === 'RETAIL' ? '零售' : '个人' }}
-                    <template v-if="option.phone"> · {{ option.phone }}</template>
-                  </span>
-                </div>
-                <span class="f-cust-opt-count tnum">{{ option.activeLedgers }} 本</span>
-              </div>
-            </template>
-          </AutoComplete>
+            :model-value="form.customerId"
+            :options="customerOptions"
+            placeholder="搜索或选择客户姓名、手机号..."
+            search-placeholder="输入客户姓名/手机号快速搜索..."
+            :allow-custom="false"
+            :clearable="true"
+            @update:model-value="onCustomerChange"
+          />
 
           <!-- 选中客户信息展示卡片 -->
           <div v-if="selectedCustomer && typeof selectedCustomer === 'object' && selectedCustomer.id" class="f-selected-customer">
@@ -560,13 +546,19 @@ function onUpdateVisible(v: boolean) {
   height: 100% !important;
   padding: 0 10px !important;
   font-size: 13px !important;
-  font-weight: 500 !important;
+  font-weight: 400 !important;
   color: var(--fui-text-1, #242424) !important;
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
   outline: none !important;
   flex: 1 1 auto !important;
+}
+
+:deep(.fui-ledger-dialog .f-autocomplete .p-autocomplete-input::placeholder),
+:global(.fui-ledger-dialog .f-autocomplete .p-autocomplete-input::placeholder) {
+  font-weight: 400 !important;
+  color: var(--fui-text-3, #616161) !important;
 }
 
 :deep(.fui-ledger-dialog .f-autocomplete .p-autocomplete-dropdown),
@@ -771,7 +763,7 @@ function onUpdateVisible(v: boolean) {
 
 .f-cust-opt-name {
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--fui-text-1, #242424);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -790,6 +782,13 @@ function onUpdateVisible(v: boolean) {
   padding: 2px 6px;
   border-radius: 4px;
   flex-shrink: 0;
+}
+
+:deep(.p-autocomplete-option),
+:global(.p-autocomplete-overlay .p-autocomplete-option) {
+  font-family: var(--fui-font-base) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
 }
 
 /* ── 5. Anti-Layout-Shift Warning Container ── */

@@ -869,8 +869,14 @@ onMounted(load)
   border-radius: var(--fui-radius-md);
   font-family: var(--fui-font-number);
   font-size: 12px;
+  font-weight: 400 !important;
   padding-left: 8px;
   padding-right: 28px;
+}
+
+.fui-filter-card :deep(.p-datepicker-input::placeholder) {
+  font-weight: 400 !important;
+  color: var(--fui-text-3) !important;
 }
 
 .module-select-item {
@@ -895,8 +901,31 @@ onMounted(load)
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-1);
   font-size: 12px;
+  font-weight: 400 !important;
   box-shadow: none !important;
   outline: none !important;
+}
+
+.fui-filter-card :deep(.p-select .p-select-label) {
+  display: flex;
+  align-items: center;
+  font-family: inherit;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: var(--fui-text-1) !important;
+}
+
+.fui-filter-card :deep(.p-select .p-select-label.p-placeholder),
+.fui-filter-card :deep(.p-select .p-placeholder) {
+  font-weight: 400 !important;
+  color: var(--fui-text-3) !important;
+}
+
+:deep(.p-select-option),
+:global(.p-select-overlay .p-select-option) {
+  font-family: var(--fui-font-base) !important;
+  font-size: 12.5px !important;
+  font-weight: 400 !important;
 }
 
 .fui-filter-card :deep(.p-select:hover),
@@ -1411,12 +1440,18 @@ onMounted(load)
   border-radius: var(--fui-radius-md, 4px) !important;
   color: var(--fui-text-1, #242424) !important;
   font-size: 13px !important;
-  font-weight: 500 !important;
+  font-weight: 400 !important;
   padding: 0 10px !important;
   transition: all 80ms ease !important;
   box-shadow: none !important;
   outline: none !important;
   width: 100% !important;
+}
+
+:deep(.fui-log-clear-dialog .f-input.p-inputtext::placeholder),
+:global(.fui-log-clear-dialog .f-input.p-inputtext::placeholder) {
+  font-weight: 400 !important;
+  color: var(--fui-text-3, #616161) !important;
 }
 
 :deep(.fui-log-clear-dialog .f-input.p-inputtext:hover),

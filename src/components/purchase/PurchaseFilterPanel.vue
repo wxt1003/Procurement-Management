@@ -176,7 +176,6 @@ function handleResetAll() {
     <div class="fb-filter-row">
       <!-- 发生时间 -->
       <div class="fb-filter-item">
-        <span class="fb-filter-label">发生时间</span>
         <input
           v-model="startDateString"
           id="purchase-filter-date-from"

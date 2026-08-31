@@ -3,8 +3,9 @@ import { computed, onMounted, ref } from 'vue'
 import DataTable, { type DataTableRowClickEvent } from 'primevue/datatable'
 import Column from 'primevue/column'
 import Button from 'primevue/button'
-import Select from 'primevue/select'
 import Menu from 'primevue/menu'
+import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
+import FbComboboxInput from '../components/frappe/FbComboboxInput.vue'
 import { getGoods, getGoodsPaged, getGoodsStats, getGoodsUnits, getGoodsSpecs, createGoods, updateGoods, deleteGoods } from '../services/goodsService'
 import { getSuppliers } from '../services/supplierService'
 import GoodsFormModal from '../components/goods/GoodsFormModal.vue'
@@ -19,6 +20,16 @@ import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { downloadExcel as downloadExcelFile, readDelimitedRows } from '../utils/excel'
 import { formatMoney } from '../utils/money'
 import type { Goods, Supplier, GoodsFilters, GoodsStats, CreateGoodsDto } from '../types'
+
+// Translate legacy English supplier type values to Chinese labels
+const SUPPLIER_TYPE_LABEL: Record<string, string> = {
+  manufacturer: '生产厂家',
+  agent: '代理商',
+  distributor: '经销商',
+}
+function supplierTypeLabel(type: string) {
+  return SUPPLIER_TYPE_LABEL[type] ?? type
+}
 
 const goodsStats = ref<GoodsStats>({ totalGoods: 0, totalCatalogValue: 0, linkedSupplierCount: 0 })
 const suppliers = ref<Supplier[]>([])
@@ -62,14 +73,19 @@ const {
 
 const configuredAttributeCount = computed(() => goodsUnits.value.length + goodsSpecs.value.length)
 const catalogValueText = computed(() => `¥${formatMoney(goodsStats.value.totalCatalogValue)}`)
-const supplierOptions = computed(() => [
-  { label: '全部供应商', value: '' as const },
-  ...suppliers.value.map(supplier => ({ label: supplier.name, value: supplier.id })),
-])
-const specOptions = computed(() => [
-  { label: '全部规格', value: '' },
-  ...Array.from(new Set(goodsSpecs.value.filter(Boolean))).map(spec => ({ label: spec, value: spec })),
-])
+const supplierOptions = computed(() => {
+  return suppliers.value.map(supplier => {
+    const subParts = [supplier.type ? supplierTypeLabel(supplier.type) : '', supplier.address].filter(Boolean)
+    return {
+      label: supplier.name,
+      value: supplier.id,
+      subtext: subParts.join(' · '),
+    }
+  })
+})
+const specOptionsList = computed(() => {
+  return Array.from(new Set(goodsSpecs.value.filter(Boolean)))
+})
 
 const actionItems = computed(() => [
   {
@@ -100,13 +116,6 @@ const actionItems = computed(() => [
 
 function clearSelection() {
   selected.value = []
-}
-
-function resetFilters() {
-  filters.value.supplierId = ''
-  filters.value.spec = ''
-  filters.value.code = ''
-  applyFilters()
 }
 
 async function load(silent = false) {
@@ -325,27 +334,23 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
     <!-- ── 2. Unified Toolbar & Actions ── -->
     <div class="fui-toolbar-row">
       <section class="fui-filter-card" aria-label="商品筛选">
-        <Select
+        <FbSearchSelect
           v-model="filters.supplierId"
           :options="supplierOptions"
-          option-label="label"
-          option-value="value"
-          :filter="suppliers.length > 8"
           placeholder="全部供应商"
-          filter-placeholder="搜索供应商"
+          search-placeholder="搜索供应商名称/地址..."
+          :allow-custom="false"
+          :clearable="true"
           class="fui-supplier-select"
           @change="applyFilters"
         />
-        <Select
+        <FbComboboxInput
           v-model="filters.spec"
-          :options="specOptions"
-          option-label="label"
-          option-value="value"
-          :filter="specOptions.length > 8"
-          placeholder="全部规格"
-          filter-placeholder="搜索规格"
-          class="fui-spec-select"
+          :options="specOptionsList"
+          placeholder="全部规格或输入规格..."
+          class="fui-spec-combobox"
           @change="applyFilters"
+          @enter="applyFilters"
         />
         <SearchBox
           v-model="filters.code"
@@ -354,18 +359,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
           :debounce="300"
           @search="applyFilters"
         />
-        <Button
-          v-if="hasFilters"
-          size="small"
-          severity="secondary"
-          text
-          class="fui-filter-reset-btn"
-          title="重置所有筛选"
-          @click="resetFilters"
-        >
-          <FluentIcon name="dismiss" :size="12" />
-          <span>重置筛选</span>
-        </Button>
       </section>
 
       <section class="fui-action-card" aria-label="操作指令栏">
@@ -718,12 +711,12 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 }
 
 .fui-supplier-select {
-  width: 200px;
+  width: 220px;
   flex-shrink: 0;
 }
 
-.fui-spec-select {
-  width: 170px;
+.fui-spec-combobox {
+  width: 190px;
   flex-shrink: 0;
 }
 
@@ -734,8 +727,38 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-1);
   font-size: 13px;
+  font-weight: 400 !important;
   box-shadow: none !important;
   outline: none !important;
+}
+
+.fui-filter-card :deep(.p-select .p-select-label) {
+  display: flex;
+  align-items: center;
+  font-family: inherit;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  color: var(--fui-text-1) !important;
+}
+
+.fui-filter-card :deep(.p-select .p-select-label.p-placeholder),
+.fui-filter-card :deep(.p-select .p-placeholder) {
+  font-weight: 400 !important;
+  color: var(--fui-text-3) !important;
+}
+
+:deep(.p-select-option),
+:global(.p-select-overlay .p-select-option) {
+  font-family: var(--fui-font-base) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+}
+
+:deep(.p-select-overlay .p-select-filter-input),
+:global(.p-select-overlay .p-select-filter-input) {
+  font-family: var(--fui-font-base) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
 }
 
 .fui-filter-card :deep(.p-select:hover) {
@@ -777,24 +800,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   border-color: var(--fui-brand) !important;
   box-shadow: none !important;
   outline: none !important;
-}
-
-.fui-filter-reset-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: var(--fui-radius-md);
-  color: var(--fui-text-3);
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.fui-filter-reset-btn:hover {
-  background: var(--fui-neutral-hover);
-  color: var(--fui-text-1);
 }
 
 .fui-action-card {
@@ -1222,7 +1227,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
     flex-wrap: wrap;
   }
   .fui-supplier-select,
-  .fui-spec-select,
+  .fui-spec-combobox,
   .fui-filter-card :deep(.pm-search-box) {
     width: 100%;
     max-width: none;

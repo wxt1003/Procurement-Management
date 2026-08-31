@@ -68,6 +68,36 @@ const displayLabel = computed(() => {
   return String(props.modelValue)
 })
 
+const dropdownRef = ref<HTMLDivElement | null>(null)
+const dropdownStyle = ref<Record<string, string>>({})
+
+function updateDropdownPosition() {
+  if (!containerRef.value || !isOpen.value) return
+  const rect = containerRef.value.getBoundingClientRect()
+  const viewportHeight = window.innerHeight
+  const spaceBelow = viewportHeight - rect.bottom
+  const spaceAbove = rect.top
+  const minDropdownHeight = 220
+  const openUpwards = spaceBelow < minDropdownHeight && spaceAbove > spaceBelow
+
+  const top = openUpwards
+    ? Math.max(8, rect.top - Math.min(spaceAbove - 10, 260) - 4)
+    : rect.bottom + 4
+  const maxHeight = openUpwards
+    ? Math.min(spaceAbove - 16, 260)
+    : Math.min(spaceBelow - 16, 260)
+
+  dropdownStyle.value = {
+    position: 'fixed',
+    top: `${Math.round(top)}px`,
+    left: `${Math.round(rect.left)}px`,
+    width: `${Math.round(rect.width)}px`,
+    minWidth: '220px',
+    maxHeight: `${Math.max(160, Math.round(maxHeight))}px`,
+    zIndex: '12000',
+  }
+}
+
 function toggleDropdown() {
   if (props.disabled) return
   if (isOpen.value) {
@@ -81,7 +111,9 @@ function openDropdown() {
   isOpen.value = true
   searchQuery.value = ''
   highlightedIndex.value = 0
+  updateDropdownPosition()
   nextTick(() => {
+    updateDropdownPosition()
     searchInputRef.value?.focus()
   })
 }
@@ -145,9 +177,21 @@ function handleKeydown(e: KeyboardEvent) {
 }
 
 function handleClickOutside(e: MouseEvent) {
-  if (containerRef.value && !containerRef.value.contains(e.target as Node)) {
+  const target = e.target as Node
+  if (
+    containerRef.value && !containerRef.value.contains(target) &&
+    dropdownRef.value && !dropdownRef.value.contains(target)
+  ) {
     closeDropdown()
   }
+}
+
+function handleWindowChange(e: Event) {
+  if (!isOpen.value) return
+  if (dropdownRef.value && e.target && dropdownRef.value.contains(e.target as Node)) {
+    return
+  }
+  updateDropdownPosition()
 }
 
 watch(filteredOptions, () => {
@@ -156,10 +200,14 @@ watch(filteredOptions, () => {
 
 onMounted(() => {
   document.addEventListener('click', handleClickOutside)
+  window.addEventListener('resize', handleWindowChange)
+  window.addEventListener('scroll', handleWindowChange, true)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', handleClickOutside)
+  window.removeEventListener('resize', handleWindowChange)
+  window.removeEventListener('scroll', handleWindowChange, true)
 })
 </script>
 
@@ -200,63 +248,71 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- Dropdown Panel -->
-    <div v-if="isOpen" class="fb-search-select-dropdown">
-      <!-- Search Input Header -->
-      <div class="fb-search-select-filter-wrap">
-        <FluentIcon name="search" :size="12" class="fb-search-select-filter-icon" />
-        <input
-          ref="searchInputRef"
-          v-model="searchQuery"
-          type="text"
-          class="fb-search-select-filter-input"
-          :placeholder="searchPlaceholder"
-          :aria-label="searchPlaceholder"
-          @input="allowCustom && handleCustomInput(searchQuery)"
-        />
-        <button
-          v-if="searchQuery"
-          type="button"
-          class="fb-search-select-clear-query"
-          aria-label="清除搜索关键字"
-          @click="searchQuery = ''"
-        >
-          <FluentIcon name="dismiss" :size="12" />
-        </button>
-      </div>
-
-      <!-- Options List -->
-      <div class="fb-search-select-list">
-        <div
-          v-for="(opt, idx) in filteredOptions"
-          :key="String(opt.value)"
-          class="fb-search-select-option"
-          role="option"
-          :aria-selected="opt.value === modelValue"
-          :class="{
-            'is-selected': opt.value === modelValue,
-            'is-highlighted': idx === highlightedIndex,
-          }"
-          @click="selectOption(opt)"
-          @mouseenter="highlightedIndex = idx"
-        >
-          <span class="fb-search-select-opt-label">{{ opt.label }}</span>
-          <span v-if="opt.subtext" class="fb-search-select-opt-sub">{{ opt.subtext }}</span>
-          <FluentIcon v-if="opt.value === modelValue" name="checkmark" :size="12" class="fb-search-select-check" />
+    <!-- Dropdown Panel Teleported to body -->
+    <Teleport to="body">
+      <div
+        v-if="isOpen"
+        ref="dropdownRef"
+        class="fb-search-select-dropdown"
+        :style="dropdownStyle"
+        @keydown="handleKeydown"
+      >
+        <!-- Search Input Header -->
+        <div class="fb-search-select-filter-wrap">
+          <FluentIcon name="search" :size="12" class="fb-search-select-filter-icon" />
+          <input
+            ref="searchInputRef"
+            v-model="searchQuery"
+            type="text"
+            class="fb-search-select-filter-input"
+            :placeholder="searchPlaceholder"
+            :aria-label="searchPlaceholder"
+            @input="allowCustom && handleCustomInput(searchQuery)"
+          />
+          <button
+            v-if="searchQuery"
+            type="button"
+            class="fb-search-select-clear-query"
+            aria-label="清除搜索关键字"
+            @click="searchQuery = ''"
+          >
+            <FluentIcon name="dismiss" :size="12" />
+          </button>
         </div>
 
-        <div v-if="filteredOptions.length === 0" class="fb-search-select-empty">
-          <template v-if="allowCustom && searchQuery.trim()">
-            <span class="fb-search-select-custom-hint">按 Enter 直接使用当前输入:</span>
-            <strong class="fb-search-select-custom-val">{{ searchQuery.trim() }}</strong>
-          </template>
-          <template v-else>
-            <FluentIcon name="search" :size="16" />
-            <span>未找到匹配的选项</span>
-          </template>
+        <!-- Options List -->
+        <div class="fb-search-select-list">
+          <div
+            v-for="(opt, idx) in filteredOptions"
+            :key="String(opt.value)"
+            class="fb-search-select-option"
+            role="option"
+            :aria-selected="opt.value === modelValue"
+            :class="{
+              'is-selected': opt.value === modelValue,
+              'is-highlighted': idx === highlightedIndex,
+            }"
+            @click="selectOption(opt)"
+            @mouseenter="highlightedIndex = idx"
+          >
+            <span class="fb-search-select-opt-label">{{ opt.label }}</span>
+            <span v-if="opt.subtext" class="fb-search-select-opt-sub">{{ opt.subtext }}</span>
+            <FluentIcon v-if="opt.value === modelValue" name="checkmark" :size="12" class="fb-search-select-check" />
+          </div>
+
+          <div v-if="filteredOptions.length === 0" class="fb-search-select-empty">
+            <template v-if="allowCustom && searchQuery.trim()">
+              <span class="fb-search-select-custom-hint">按 Enter 直接使用当前输入:</span>
+              <strong class="fb-search-select-custom-val">{{ searchQuery.trim() }}</strong>
+            </template>
+            <template v-else>
+              <FluentIcon name="search" :size="16" />
+              <span>未找到匹配的选项</span>
+            </template>
+          </div>
         </div>
       </div>
-    </div>
+    </Teleport>
   </div>
 </template>
 
@@ -302,7 +358,7 @@ onBeforeUnmount(() => {
 
 .fb-search-select-value {
   color: var(--text, #171717);
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -310,6 +366,7 @@ onBeforeUnmount(() => {
 
 .fb-search-select-placeholder {
   color: var(--text-faint, #999999);
+  font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -384,6 +441,7 @@ onBeforeUnmount(() => {
   outline: 0;
   background: transparent;
   font-size: 12px;
+  font-weight: 400;
   color: var(--text, #171717);
   padding: 0;
 }
@@ -411,6 +469,7 @@ onBeforeUnmount(() => {
   padding: 6px 10px;
   cursor: pointer;
   font-size: 12px;
+  font-weight: 400;
   color: var(--text, #171717);
   transition: background-color var(--transition-fast, 80ms ease);
 }

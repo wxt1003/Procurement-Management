@@ -221,7 +221,6 @@ function onUpdateVisible(v: boolean) {
               id="cf-name"
               ref="nameInput"
               v-model="form.name"
-              :placeholder="form.type === 'COMPANY' ? '例如：建材装饰公司A' : '例如：张老板'"
               class="f-input"
               autofocus
               @keydown.enter.prevent="focusNextInput('name')"
@@ -237,7 +236,6 @@ function onUpdateVisible(v: boolean) {
               id="cf-phone"
               ref="phoneInput"
               v-model="form.phone"
-              placeholder="请输入联系电话"
               class="f-input tnum"
               :class="{ 'is-invalid': phoneDupCustomers.length > 0 }"
               @keydown.enter.prevent="focusNextInput('phone')"
@@ -260,7 +258,6 @@ function onUpdateVisible(v: boolean) {
             id="cf-remark"
             ref="remarkInput"
             v-model="form.remark"
-            placeholder="经办人 / 常驻联系地址 / 特别结算说明（选填）"
             rows="2"
             auto-resize
             class="f-textarea"
@@ -296,7 +293,6 @@ function onUpdateVisible(v: boolean) {
                 id="cf-address"
                 ref="addressInput"
                 v-model="form.address"
-                placeholder="例如：航天城二期商业街商铺装修"
                 class="f-input"
                 @keydown.enter.prevent="focusNextInput('address')"
               />
@@ -309,7 +305,6 @@ function onUpdateVisible(v: boolean) {
                   id="cf-recipient"
                   ref="recipientInput"
                   v-model="form.recipient"
-                  placeholder="例如：陈经理"
                   class="f-input"
                   @keydown.enter.prevent="focusNextInput('recipient')"
                 />
@@ -321,7 +316,6 @@ function onUpdateVisible(v: boolean) {
                   id="cf-recipient-phone"
                   ref="recipientPhoneInput"
                   v-model="form.recipientPhone"
-                  placeholder="例如：13800138000"
                   class="f-input tnum"
                   @keydown.enter.prevent="focusNextInput('recipientPhone')"
                 />
@@ -546,12 +540,18 @@ function onUpdateVisible(v: boolean) {
   border-radius: var(--fui-radius-md, 4px) !important;
   color: var(--fui-text-1, #242424) !important;
   font-size: 13px !important;
-  font-weight: 500 !important;
+  font-weight: 400 !important;
   padding: 0 10px !important;
   transition: all 80ms ease !important;
   box-shadow: none !important;
   outline: none !important;
   width: 100% !important;
+}
+
+:deep(.fui-customer-dialog .f-input.p-inputtext::placeholder),
+:global(.fui-customer-dialog .f-input.p-inputtext::placeholder) {
+  font-weight: 400 !important;
+  color: var(--fui-text-3, #616161) !important;
 }
 
 :deep(.fui-customer-dialog .f-input.p-inputtext.is-invalid),
@@ -567,13 +567,19 @@ function onUpdateVisible(v: boolean) {
   border-radius: var(--fui-radius-md, 4px) !important;
   color: var(--fui-text-1, #242424) !important;
   font-size: 13px !important;
-  font-weight: 500 !important;
+  font-weight: 400 !important;
   padding: 8px 10px !important;
   transition: all 80ms ease !important;
   box-shadow: none !important;
   outline: none !important;
   width: 100% !important;
   line-height: 1.45 !important;
+}
+
+:deep(.fui-customer-dialog .f-textarea.p-textarea::placeholder),
+:global(.fui-customer-dialog .f-textarea.p-textarea::placeholder) {
+  font-weight: 400 !important;
+  color: var(--fui-text-3, #616161) !important;
 }
 
 /* Hover States */

@@ -886,7 +886,20 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   padding: 0 8px;
   color: var(--fui-text-1) !important;
   font-size: 13px !important;
-  font-weight: 400;
+  font-weight: 400 !important;
+}
+
+.customer-sort :deep(.p-select-label.p-placeholder),
+.customer-sort :deep(.p-placeholder) {
+  font-weight: 400 !important;
+  color: var(--fui-text-3) !important;
+}
+
+:deep(.p-select-option),
+:global(.p-select-overlay .p-select-option) {
+  font-family: var(--fui-font-base) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
 }
 
 .customer-sort :deep(.p-select-dropdown) {

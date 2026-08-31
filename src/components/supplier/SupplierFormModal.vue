@@ -589,12 +589,18 @@ function onUpdateVisible(v: boolean) {
   border-radius: var(--fui-radius-md, 4px) !important;
   color: var(--fui-text-1, #242424) !important;
   font-size: 13px !important;
-  font-weight: 500 !important;
+  font-weight: 400 !important;
   padding: 0 10px !important;
   transition: all 80ms ease !important;
   box-shadow: none !important;
   outline: none !important;
   width: 100% !important;
+}
+
+:deep(.fui-supplier-dialog .f-input.p-inputtext::placeholder),
+:global(.fui-supplier-dialog .f-input.p-inputtext::placeholder) {
+  font-weight: 400 !important;
+  color: var(--fui-text-3, #616161) !important;
 }
 
 :deep(.fui-supplier-dialog .f-input.p-inputtext.is-invalid),
@@ -641,7 +647,7 @@ function onUpdateVisible(v: boolean) {
   background: var(--fui-neutral-bg-2, #FAFAFA);
   color: var(--fui-text-1, #242424);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -728,7 +734,7 @@ function onUpdateVisible(v: boolean) {
   background: var(--fui-neutral-bg-2, #FAFAFA);
   color: var(--fui-text-1, #242424);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -779,6 +785,7 @@ function onUpdateVisible(v: boolean) {
   height: 22px !important;
   padding: 0 6px !important;
   font-size: 12px !important;
+  font-weight: 400 !important;
   width: 90px !important;
   border: 1px solid var(--fui-brand, #0F6CBD) !important;
   border-radius: 2px !important;

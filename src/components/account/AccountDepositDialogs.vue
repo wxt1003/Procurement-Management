@@ -540,7 +540,7 @@ function applyQuickReason(text: string) {
   border-radius: var(--fui-radius-md, 4px) !important;
   color: var(--fui-text-1, #242424) !important;
   font-size: 13px !important;
-  font-weight: 500 !important;
+  font-weight: 400 !important;
   padding: 0 10px !important;
   transition: all 80ms ease !important;
   box-shadow: none !important;
@@ -583,7 +583,7 @@ function applyQuickReason(text: string) {
   color: var(--fui-text-2, #424242);
   font-family: inherit;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   cursor: pointer;
   transition: all 80ms ease;
   user-select: none;
@@ -663,7 +663,7 @@ function applyQuickReason(text: string) {
   background: transparent !important;
   color: var(--fui-text-1, #242424) !important;
   font-size: 12px !important;
-  font-weight: 500 !important;
+  font-weight: 400 !important;
   box-shadow: none !important;
   cursor: pointer;
 }

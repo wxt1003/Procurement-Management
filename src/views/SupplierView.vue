@@ -892,14 +892,22 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   padding: 0 6px 0 10px;
   font-family: inherit;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400 !important;
   color: var(--fui-text-1);
   line-height: 30px;
 }
 
-:deep(.fui-type-select .p-select-label.p-placeholder) {
-  color: var(--fui-text-3);
-  font-weight: 400;
+:deep(.fui-type-select .p-select-label.p-placeholder),
+:deep(.fui-type-select .p-placeholder) {
+  color: var(--fui-text-3) !important;
+  font-weight: 400 !important;
+}
+
+:deep(.p-select-option),
+:global(.p-select-overlay .p-select-option) {
+  font-family: var(--fui-font-base) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
 }
 
 :deep(.fui-type-select .p-select-dropdown) {

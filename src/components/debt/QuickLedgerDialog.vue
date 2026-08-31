@@ -35,7 +35,7 @@ const phoneDupCustomers = computed(() => {
 })
 const phoneDupMessage = computed(() => {
   const names = phoneDupCustomers.value.map(customer => customer.name).join('、')
-  return `电话已关联现有客户「${names}」，请直接在其名下新建送货账本`
+  return `电话已关联现有客户「${names}」，请使用【已有客户建档】功能！`
 })
 const canSave = computed(() => !!form.name.trim() && !!form.phone.trim() && !!form.address.trim() && !phoneDupCustomers.value.length)
 

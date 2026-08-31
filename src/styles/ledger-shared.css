@@ -12,3 +12,32 @@
 .ledger-workspace .pv-empty i { font-size: 32px; color: var(--color-ink-faint, #64748B); }
 .ledger-workspace .pv-empty p { margin: 0; }
 
+/* ── Fluent 2 Dropdown / Select / AutoComplete Typography ── */
+.ledger-workspace select,
+.ledger-workspace option,
+.ledger-workspace optgroup,
+.ledger-workspace .p-select,
+.ledger-workspace .p-select .p-select-label,
+.p-select-overlay .p-select-option,
+.p-autocomplete-overlay .p-autocomplete-option,
+.lf-dialog .p-select,
+.lf-dialog .p-select .p-select-label,
+.ql-dialog .p-select,
+.ql-dialog .p-select .p-select-label,
+.tx-dialog .p-select,
+.tx-dialog .p-select .p-select-label,
+.fui-ledger-dialog .p-select,
+.fui-ledger-dialog .p-select .p-select-label,
+.fui-customer-dialog .p-select,
+.fui-customer-dialog .p-select .p-select-label {
+  font-family: var(--fui-font-base) !important;
+  font-weight: 400 !important;
+}
+
+.ledger-workspace .p-select .p-placeholder,
+.ledger-workspace .p-select .p-select-label.p-placeholder,
+.p-select-overlay .p-select-label.p-placeholder {
+  font-weight: 400 !important;
+  color: var(--fui-text-3, #616161) !important;
+}
+
