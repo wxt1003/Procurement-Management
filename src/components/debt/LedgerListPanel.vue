@@ -123,6 +123,7 @@ const {
 .ledger-card {
   position: relative;
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-left: 0;
   border-radius: var(--fui-radius-lg, 8px);
   background: var(--fui-neutral-bg-1, #FFFFFF);
   padding: 11px 15px 11px 16px;
@@ -137,8 +138,8 @@ const {
   content: '';
   position: absolute;
   left: 0;
-  top: 0;
-  bottom: 0;
+  top: -1px;
+  bottom: -1px;
   width: 4px;
   border-top-left-radius: inherit;
   border-bottom-left-radius: inherit;
@@ -152,11 +153,13 @@ const {
 
 .ledger-card:hover {
   border-color: var(--fui-stroke-1, #D1D1D1);
+  border-left: 0;
   background: var(--fui-neutral-hover, rgba(0, 0, 0, .04));
   box-shadow: var(--fui-shadow-card);
 }
 .ledger-card.selected {
   border-color: var(--fui-brand, #0F6CBD);
+  border-left: 0;
   background: var(--fui-brand-subtle, #EBF3FC);
   box-shadow: var(--fui-shadow-card);
 }

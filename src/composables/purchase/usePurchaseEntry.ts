@@ -255,6 +255,14 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     form.address = r.address
     form.remark = r.remark
     supplierErr.value = false
+    goodsLookupMiss.value = false
+    if (typeof window !== 'undefined') {
+      const panelEl = document.querySelector('.fb-entry-panel')
+      panelEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    }
+    setTimeout(() => {
+      entryPanel.value?.focusNextEntryInput('code')
+    }, 50)
   }
 
   async function doSave() {

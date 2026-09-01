@@ -1797,7 +1797,7 @@ function finishEntryCellEdit(row: EntryRow, field: EntryCellField) {
 }
 
 function openSelectInRow(row: HTMLTableRowElement | null, field: 'entryType' | 'paymentMethod') {
-  const selector = field === 'entryType' ? '.entry-type-control' : '.payment-control'
+  const selector = field === 'entryType' ? '.entry-type-split-trigger, .entry-type-control' : '.payment-method-dropdown-btn, .payment-control'
   const control = row?.querySelector(selector) as HTMLElement | null
   control?.click()
 }
@@ -2082,7 +2082,7 @@ function handleEntryTypeEnter(event: KeyboardEvent) {
   requestAnimationFrame(() => focusInputInRow(row, 'subject'))
 }
 
-function focusEntryCell(event: KeyboardEvent, next: 'type' | 'payment' | 'amount' | 'remark' | 'next-subject') {
+function focusEntryCell(event: Event | { target: EventTarget | null }, next: 'type' | 'subject' | 'payment' | 'amount' | 'remark' | 'next-subject') {
   const target = event.target as HTMLElement | null
   const currentRow = target?.closest('tr')
   if (!currentRow) return
@@ -2115,9 +2115,9 @@ function findNextEditableRow(currentRow: HTMLTableRowElement) {
 
 function focusInputInRow(row: HTMLTableRowElement | null, field: 'type' | 'subject' | 'payment' | 'amount' | 'remark') {
   const selectorMap = {
-    type: '.entry-type-control, .entry-type-control .p-select-label',
+    type: '.entry-type-split-main, .entry-type-control, .entry-type-control .p-select-label',
     subject: '.subject-control input, input.subject-control, button.subject-control',
-    payment: '.payment-control, .payment-control .p-select-label',
+    payment: '.payment-method-dropdown-btn, .payment-control, .payment-control .p-select-label',
     amount: '.amount-control input',
     remark: '.remark-control input, input.remark-control, .ledger-cell-view--remark',
   }

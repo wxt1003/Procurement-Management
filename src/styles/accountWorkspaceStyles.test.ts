@@ -17,8 +17,8 @@ assert.match(
 )
 assert.match(
   css,
-  /\.add-row-strip\s*\{\s*position:\s*absolute;\s*inset:\s*0;/,
-  '继续添加按钮应只覆盖所在表格行',
+  /\.add-row-strip\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*5px;/,
+  '继续添加按钮应只覆盖所在表格行并保留5px边距',
 )
 assert.match(
   css,

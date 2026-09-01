@@ -45,6 +45,7 @@ const {
   hasFilters,
   reload: reloadSuppliers,
   applyFilters,
+  resetFilters,
   onPageChange,
   onPageSizeChange,
 } = usePagedList<Supplier, SupplierFilters>({
@@ -431,6 +432,18 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
           :debounce="300"
           @search="applyFilters"
         />
+        <Button
+          v-if="hasFilters"
+          size="small"
+          severity="secondary"
+          text
+          class="fui-filter-reset-btn"
+          title="重置所有筛选条件"
+          @click="resetFilters"
+        >
+          <FluentIcon name="dismiss" :size="12" />
+          <span>重置筛选</span>
+        </Button>
       </section>
 
       <section class="fui-action-card" aria-label="操作指令栏">
@@ -511,7 +524,18 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
           <strong>暂无匹配的供应商</strong>
           <span>{{ hasFilters ? '请调整筛选条件或重置后重试' : '新增供应商后可在这里集中统一管理' }}</span>
           <Button
-            v-if="!hasFilters"
+            v-if="hasFilters"
+            size="small"
+            severity="secondary"
+            outlined
+            class="mt-2"
+            @click="resetFilters"
+          >
+            <FluentIcon name="dismiss" :size="14" />
+            <span>重置筛选</span>
+          </Button>
+          <Button
+            v-else
             size="small"
             class="fui-btn-primary mt-2"
             @click="openAdd"
@@ -913,6 +937,28 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 :deep(.fui-type-select .p-select-dropdown) {
   width: 26px;
   color: var(--fui-text-3);
+}
+
+.fui-filter-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-left: auto;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+.fui-filter-reset-btn:hover {
+  color: var(--fui-brand);
+  background: var(--fui-neutral-hover);
 }
 
 /* ── 4. Main List Card Container ── */

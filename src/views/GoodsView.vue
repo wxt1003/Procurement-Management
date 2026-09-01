@@ -63,6 +63,7 @@ const {
   hasFilters,
   reload: reloadGoods,
   applyFilters,
+  resetFilters,
   onPageChange,
   onPageSizeChange,
 } = usePagedList<Goods, GoodsFilters>({
@@ -359,6 +360,18 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
           :debounce="300"
           @search="applyFilters"
         />
+        <Button
+          v-if="hasFilters"
+          size="small"
+          severity="secondary"
+          text
+          class="fui-filter-reset-btn"
+          title="重置所有筛选条件"
+          @click="resetFilters"
+        >
+          <FluentIcon name="dismiss" :size="12" />
+          <span>重置筛选</span>
+        </Button>
       </section>
 
       <section class="fui-action-card" aria-label="操作指令栏">
@@ -433,8 +446,12 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
             <div class="fui-empty-state">
               <FluentIcon name="box-dismiss" :size="36" />
               <strong>暂无匹配商品</strong>
-              <span>{{ hasFilters ? '请调整筛选条件后重试' : '添加商品后可在这里统一管理' }}</span>
-              <Button v-if="!hasFilters" size="small" class="fui-btn-primary mt-2" @click="openAdd">
+              <span>{{ hasFilters ? '请调整筛选条件或重置后重试' : '添加商品后可在这里统一管理' }}</span>
+              <Button v-if="hasFilters" size="small" severity="secondary" outlined class="mt-2" @click="resetFilters">
+                <FluentIcon name="dismiss" :size="14" />
+                <span>重置筛选</span>
+              </Button>
+              <Button v-else size="small" class="fui-btn-primary mt-2" @click="openAdd">
                 <FluentIcon name="add" :size="14" />
                 <span>新增首个商品</span>
               </Button>
@@ -800,6 +817,28 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   border-color: var(--fui-brand) !important;
   box-shadow: none !important;
   outline: none !important;
+}
+
+.fui-filter-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-left: auto;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+.fui-filter-reset-btn:hover {
+  color: var(--fui-brand);
+  background: var(--fui-neutral-hover);
 }
 
 .fui-action-card {

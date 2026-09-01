@@ -100,17 +100,61 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
 </script>
 
 <template>
-  <section class="fb-entry-panel" role="region" aria-label="进货快速录入面板">
+  <section
+    class="fb-entry-panel"
+    :class="{ 'is-editing': !!editingRecord }"
+    role="region"
+    aria-label="进货快速录入面板"
+  >
     <!-- Header -->
     <div class="fb-panel-hd">
       <div class="fb-panel-title">
-        <FluentIcon name="add" :size="16" style="color: var(--fui-brand)" />
-        <span>{{ editingRecord ? `正在编辑记录 #${editingRecord.id}` : '新增进货记录' }}</span>
+        <FluentIcon
+          :name="editingRecord ? 'edit' : 'add'"
+          :size="16"
+          class="fb-panel-icon"
+        />
+        <template v-if="editingRecord">
+          <span class="edit-title-text">正在编辑记录 <strong class="edit-record-id">#{{ editingRecord.id }}</strong></span>
+          <span class="edit-mode-badge">
+            <FluentIcon name="edit" :size="11" /> 编辑模式
+          </span>
+        </template>
+        <span v-else>新增进货记录</span>
       </div>
       <div class="fb-panel-shortcuts">
-        <span><span class="fb-kbd">F1</span> 保存提交</span>
-        <span><span class="fb-kbd">F2</span> 清空重置</span>
+        <button
+          v-if="editingRecord"
+          type="button"
+          class="edit-cancel-hdr-btn"
+          title="退出编辑模式 (快捷键 Esc 或 F2)"
+          @click="emit('reset')"
+        >
+          <FluentIcon name="dismiss" :size="12" /> 取消编辑 (Esc)
+        </button>
+        <span><span class="fb-kbd">F1</span> {{ editingRecord ? '更新保存' : '保存提交' }}</span>
+        <span><span class="fb-kbd">F2</span> {{ editingRecord ? '取消编辑' : '清空重置' }}</span>
         <span><span class="fb-kbd">Enter</span> 字段流转</span>
+      </div>
+    </div>
+
+    <!-- Editing Status Banner -->
+    <div v-if="editingRecord" class="fb-editing-banner" role="status" aria-live="polite">
+      <div class="fb-editing-banner-left">
+        <FluentIcon name="info" :size="14" class="editing-banner-icon" />
+        <span>
+          当前正在修改单号为 <strong class="tnum">#{{ editingRecord.id }}</strong> 的进货记录（原记录：{{ editingRecord.date }} · {{ editingRecord.supplierName || '未知供货商' }} · {{ editingRecord.code }}）
+        </span>
+      </div>
+      <div class="fb-editing-banner-right">
+        <button
+          type="button"
+          class="fb-editing-banner-cancel"
+          title="放弃本次修改并返回新增录入"
+          @click="emit('reset')"
+        >
+          放弃修改 (Esc)
+        </button>
       </div>
     </div>
 
@@ -287,18 +331,22 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
           <button
             type="button"
             class="fb-btn"
-            title="清空录入表单 (快捷键 F2)"
+            :class="{ 'edit-cancel-btn': !!editingRecord }"
+            :title="editingRecord ? '取消编辑并恢复新增 (快捷键 F2 或 Esc)' : '清空录入表单 (快捷键 F2)'"
             @click="emit('reset')"
           >
-            <FluentIcon name="refresh" :size="14" /> 清空 (F2)
+            <FluentIcon :name="editingRecord ? 'dismiss' : 'refresh'" :size="14" />
+            {{ editingRecord ? '取消编辑 (F2)' : '清空 (F2)' }}
           </button>
           <button
             type="button"
             class="fb-btn primary"
-            :title="editingRecord ? '更新记录 (快捷键 F1)' : '保存提交 (快捷键 F1)'"
+            :class="{ 'edit-save-btn': !!editingRecord }"
+            :title="editingRecord ? '更新进货记录 (快捷键 F1)' : '保存进货记录 (快捷键 F1)'"
             @click="emit('save')"
           >
-            <FluentIcon name="save" :size="14" /> {{ editingRecord ? '更新进货记录 (F1)' : '保存进货记录 (F1)' }}
+            <FluentIcon :name="editingRecord ? 'checkmark-circle' : 'save'" :size="14" />
+            {{ editingRecord ? '更新进货记录 (F1)' : '保存进货记录 (F1)' }}
           </button>
         </div>
       </div>

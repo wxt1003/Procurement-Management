@@ -150,6 +150,12 @@ const { removeRecord, cycleStockStatus } = usePurchaseRecordActions({
 async function onPurchaseShortcut(e: KeyboardEvent) {
   // Don't fire while any modal is open (payment / picker / quick-add / copy)
   if (paymentTarget.value || pickerVisible.value || quickAddVisible.value || purchaseCopyDialogVisible.value) return
+  if (e.key === 'Escape' && editingRecord.value) {
+    e.preventDefault()
+    e.stopPropagation()
+    resetForm()
+    return
+  }
   if (e.key !== 'F1' && e.key !== 'F2') return
   e.preventDefault()
   e.stopPropagation()
@@ -292,7 +298,7 @@ onBeforeUnmount(disablePurchaseShortcut)
     :code="form.code"
     :goods="pickerGoods"
     @select="onPickerSelect"
-    @close="pickerVisible = false"
+    @close="() => { pickerVisible = false; focusCodeInput(); }"
   />
 
   <PurchasePaymentDialog
@@ -321,7 +327,7 @@ onBeforeUnmount(disablePurchaseShortcut)
     :goods-units="goodsUnits"
     :goods-specs="goodsSpecs"
     @save="onQuickAddSave"
-    @close="quickAddVisible = false"
+    @close="() => { quickAddVisible = false; focusCodeInput(); }"
     @unit-added="loadGoodsMeta"
     @spec-added="loadGoodsMeta"
   />

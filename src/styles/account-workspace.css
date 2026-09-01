@@ -1398,7 +1398,7 @@
 }
 
 .ledger-cell-view--amount.amount-positive {
-  color: var(--fui-status-success-fg, #0E700E);
+  color: var(--fui-text-1, #242424);
 }
 
 .ledger-cell-view--amount.amount-negative {
@@ -1420,38 +1420,38 @@
 
 .add-row-strip {
   position: absolute;
-  inset: 0;
+  inset: 5px;
   z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border: 0;
-  border-top: 1px dashed #E5E7EB;
-  background: transparent;
-  color: #374151;
+  border: 1px dashed var(--fui-stroke-1, #D1D5DB);
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-surface-1, #FFFFFF);
+  color: var(--fui-text-2, #4B5563);
   font-family: inherit;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
   letter-spacing: 0;
+  box-sizing: border-box;
   transition: all .12s ease;
 }
 
 .add-row-strip:hover {
-  background: #F9FAFB;
-  color: #111827;
+  border-color: var(--fui-brand, #0F6CBD);
+  background: var(--fui-brand-subtle, rgba(15, 108, 189, 0.04));
+  color: var(--fui-brand, #0F6CBD);
 }
 
-.add-row-strip i {
-  font-size: 13px;
-  width: 18px;
-  height: 18px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1.5px solid currentColor;
-  border-radius: 4px;
+.add-row-strip:active {
+  background: rgba(15, 108, 189, 0.08);
+}
+
+.add-row-strip:focus-visible {
+  outline: 2px solid var(--fui-brand, #0F6CBD);
+  outline-offset: 1px;
 }
 
 .cell-control,
@@ -1745,7 +1745,7 @@
 }
 
 .amount-control.amount-positive .p-inputnumber-input {
-  color: var(--fui-status-success-fg, #0E700E) !important;
+  color: var(--fui-text-1, #242424) !important;
 }
 
 .amount-control.amount-negative .p-inputnumber-input {
@@ -1872,6 +1872,112 @@
 .expense-flow-icon--expense {
   color: var(--fui-status-danger-fg, #bc1010);
   background: var(--fui-status-danger-bg, #fdf3f4);
+}
+
+.entry-type-menu.p-menu {
+  min-width: 140px;
+  padding: 4px;
+  border-radius: var(--fui-radius-md, 6px);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  background: var(--fui-surface-1, #FFFFFF);
+  z-index: 1200;
+}
+
+.entry-type-menu .p-menu-item-content {
+  border-radius: var(--fui-radius-sm, 4px);
+  transition: background-color 0.1s ease;
+}
+
+.entry-type-menu .p-menu-item-content:hover {
+  background-color: var(--fui-neutral-hover, rgba(0, 0, 0, 0.05));
+}
+
+.entry-type-menu .entry-type-menu-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  color: var(--fui-text-1, #242424);
+  text-decoration: none;
+  cursor: pointer;
+  width: 100%;
+}
+
+.entry-type-menu .entry-type-menu-icon {
+  flex-shrink: 0;
+  color: var(--fui-text-2, #616161);
+}
+
+.entry-type-menu .entry-type-menu-label {
+  flex: 1;
+}
+
+.entry-type-menu .entry-type-menu-check {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--fui-brand, #0F6CBD);
+}
+
+.entry-type-menu .entry-type-menu-link.is-current {
+  font-weight: 600;
+  color: var(--fui-brand, #0F6CBD);
+}
+
+.entry-type-menu .entry-type-menu-link.is-current .entry-type-menu-icon {
+  color: var(--fui-brand, #0F6CBD);
+}
+
+.payment-method-menu.p-menu {
+  min-width: 140px;
+  padding: 4px;
+  border-radius: var(--fui-radius-md, 6px);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  background: var(--fui-surface-1, #FFFFFF);
+  z-index: 1200;
+}
+
+.payment-method-menu .p-menu-item-content {
+  border-radius: var(--fui-radius-sm, 4px);
+  transition: background-color 0.1s ease;
+}
+
+.payment-method-menu .p-menu-item-content:hover {
+  background-color: var(--fui-neutral-hover, rgba(0, 0, 0, 0.05));
+}
+
+.payment-method-menu .payment-method-menu-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  color: var(--fui-text-1, #242424);
+  text-decoration: none;
+  cursor: pointer;
+  width: 100%;
+}
+
+.payment-method-menu .payment-method-menu-icon {
+  flex-shrink: 0;
+  font-size: 13px;
+}
+
+.payment-method-menu .payment-method-menu-label {
+  flex: 1;
+}
+
+.payment-method-menu .payment-method-menu-check {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--fui-brand, #0F6CBD);
+}
+
+.payment-method-menu .payment-method-menu-link.is-current {
+  font-weight: 600;
+  color: var(--fui-brand, #0F6CBD);
 }
 
 .payment-method-pill span {

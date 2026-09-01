@@ -50,20 +50,12 @@ export function entryTypeIcon(type: AccountEntryType | string) {
   return 'more-horizontal'
 }
 
-export function entryTypePillStyle(type: AccountEntryType | string) {
-  const palette: Record<string, { bg: string, border: string, text: string, icon: string }> = {
-    费用: { bg: '#fff7ed', border: '#fed7aa', text: '#9a3412', icon: '#c2410c' },
-    销售单: { bg: '#ecfdf5', border: '#a7f3d0', text: '#065f46', icon: '#059669' },
-    定金: { bg: '#eef2ff', border: '#c7d2fe', text: '#3730a3', icon: '#4f46e5' },
-    欠款入账: { bg: '#eef6ff', border: '#bfdbfe', text: '#075985', icon: '#0369a1' },
-    其他: { bg: '#f8fafc', border: '#cbd5e1', text: '#475569', icon: '#64748b' },
-  }
-  const color = palette[type] ?? palette.其他
+export function entryTypePillStyle(_type?: AccountEntryType | string) {
   return {
-    '--method-pill-bg': color.bg,
-    '--method-pill-border': color.border,
-    '--method-pill-text': color.text,
-    '--method-pill-icon': color.icon,
+    '--method-pill-bg': 'var(--fui-neutral-bg-2, #FAFAFA)',
+    '--method-pill-border': 'var(--fui-stroke-2, #E0E0E0)',
+    '--method-pill-text': 'var(--fui-text-1, #242424)',
+    '--method-pill-icon': 'var(--fui-text-2, #616161)',
   }
 }
 

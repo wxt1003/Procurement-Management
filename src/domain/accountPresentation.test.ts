@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { depositStatusChangedDate, depositStatusIcon, depositStatusPillStyle, depositStatusTooltip, displayBillSubject, entryTypeIcon, paymentMethodIcon } from './accountPresentation'
+import { depositStatusChangedDate, depositStatusIcon, depositStatusPillStyle, depositStatusTooltip, displayBillSubject, entryTypeIcon, entryTypePillStyle, paymentMethodIcon } from './accountPresentation'
 
 assert.equal(paymentMethodIcon('微信'), 'chat')
 assert.equal(paymentMethodIcon('微信支付'), 'chat')
@@ -79,6 +79,19 @@ assert.equal(deductedStyle['--method-pill-text'], '#15803D')
 const refundedStyle = depositStatusPillStyle('REFUNDED')
 assert.equal(refundedStyle['--method-pill-bg'], '#F3F4F6')
 assert.equal(refundedStyle['--method-pill-text'], '#4B5563')
+
+const feeStyle = entryTypePillStyle('费用')
+const salesStyle = entryTypePillStyle('销售单')
+const depositTypeStyle = entryTypePillStyle('定金')
+const debtTypeStyle = entryTypePillStyle('欠款入账')
+const otherTypeStyle = entryTypePillStyle('其他')
+
+assert.equal(feeStyle['--method-pill-bg'], 'var(--fui-neutral-bg-2, #FAFAFA)')
+assert.equal(feeStyle['--method-pill-text'], 'var(--fui-text-1, #242424)')
+assert.equal(salesStyle['--method-pill-bg'], feeStyle['--method-pill-bg'])
+assert.equal(depositTypeStyle['--method-pill-bg'], feeStyle['--method-pill-bg'])
+assert.equal(debtTypeStyle['--method-pill-bg'], feeStyle['--method-pill-bg'])
+assert.equal(otherTypeStyle['--method-pill-bg'], feeStyle['--method-pill-bg'])
 
 console.log('定金状态变更日期展示规则与单据科目展示规则及状态胶囊色彩测试通过')
 

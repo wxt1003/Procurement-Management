@@ -6,11 +6,12 @@ import DatePicker from 'primevue/datepicker'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import Select from 'primevue/select'
-import PaymentMethodPill from './PaymentMethodPill.vue'
+import PaymentMethodDropdown from './PaymentMethodDropdown.vue'
+import EntryTypeSplitButton from './EntryTypeSplitButton.vue'
 import AccountSubnav from './AccountSubnav.vue'
 import { entryTypeIcon, paymentMethodIcon, paymentMethodPillStyle } from '../../domain/accountPresentation'
 import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
-import type { TableRow } from '../../composables/useAccountWorkspace'
+import type { TableRow, EntryRow } from '../../composables/useAccountWorkspace'
 
 const {
   selectedDate,
@@ -33,7 +34,6 @@ const {
   subjectSearch,
   flashingRowId,
   paymentOptions,
-  entryTypeOptions,
   tableRows,
   hasPendingChanges,
   saveStatusText,
@@ -78,8 +78,6 @@ const {
   amountClass,
   handleAmountFocus,
   focusRowRemark,
-  handlePaymentEnter,
-  handleEntryTypeEnter,
   focusEntryCell,
   discardAccountRecoveryDraft,
   restoreAccountRecoveryDraft,
@@ -115,6 +113,26 @@ function handleSearchClear() {
   if (searchTimer) clearTimeout(searchTimer)
   localSubjectSearch.value = ''
   subjectSearch.value = ''
+}
+
+function handleTypeMainClick(row: EntryRow) {
+  selectEntryCell(row, 'entryType')
+  if (row.entryType === '定金') {
+    void openDepositDialog(row)
+  } else if (row.entryType === '欠款入账') {
+    void openDebtOrderDialog(row)
+  }
+}
+
+function handleTypeMainDblClick(row: EntryRow, event: MouseEvent) {
+  selectEntryCell(row, 'entryType')
+  if (row.entryType === '定金') {
+    void openDepositDialog(row)
+  } else if (row.entryType === '欠款入账') {
+    void openDebtOrderDialog(row)
+  } else {
+    focusEntryCell(event, 'subject')
+  }
 }
 
 onBeforeUnmount(() => {
@@ -334,52 +352,17 @@ onBeforeUnmount(() => {
           <span>类型</span>
         </template>
         <template #body="{ data }">
-          <Select
-            v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && shouldShowEntryCellEditor(data, 'entryType')"
-            :model-value="data.entryType"
-            :options="entryTypeOptions"
-            option-label="label"
-            option-value="value"
-            class="cell-control entry-type-control"
-            placeholder="选择类型"
-            @focus="markEntryCellEditing(data, 'entryType')"
-            @update:model-value="handleEntryTypeChange(data, $event); finishEntryCellEdit(data, 'entryType')"
-            @hide="finishEntryCellEdit(data, 'entryType')"
-            @keydown.enter="handleEntryTypeEnter"
-          >
-            <template #value="{ value, placeholder }">
-              <span v-if="value || data.entryType" class="entry-type-text-wrap">
-                <FluentIcon :name="entryTypeIcon((typeof value === 'object' && value ? (value.value ?? value.label) : value) || data.entryType)" :size="12" class="entry-type-icon" />
-                <span class="entry-type-label">{{ (typeof value === 'object' && value ? (value.value ?? value.label) : value) || data.entryType }}</span>
-                <span v-if="expenseFlowIcon(data)" class="expense-flow-icon" :class="expenseFlowClass(data)">
-                  <FluentIcon :name="expenseFlowIcon(data)" :size="10" />
-                </span>
-              </span>
-              <span v-else class="payment-placeholder">{{ placeholder }}</span>
-            </template>
-            <template #option="{ option }">
-              <span class="entry-type-text-wrap entry-type-option-wrap">
-                <FluentIcon :name="entryTypeIcon(option.value)" :size="12" class="entry-type-icon" />
-                <span class="entry-type-label">{{ option.label }}</span>
-              </span>
-            </template>
-          </Select>
-          <button
-            v-else-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data)"
-            type="button"
-            class="ledger-cell-view ledger-cell-view--type"
-            :class="{ 'ledger-cell-view--selected': isEntryCellSelected(data, 'entryType') }"
-            @click="selectEntryCell(data, 'entryType')"
-            @dblclick="beginEntryCellEdit(data, 'entryType', $event)"
-          >
-            <span class="entry-type-text-wrap">
-              <FluentIcon :name="entryTypeIcon(data.entryType)" :size="12" class="entry-type-icon" />
-              <span class="entry-type-label">{{ data.entryType }}</span>
-              <span v-if="expenseFlowIcon(data)" class="expense-flow-icon" :class="expenseFlowClass(data)">
-                <FluentIcon :name="expenseFlowIcon(data)" :size="10" />
-              </span>
-            </span>
-          </button>
+          <EntryTypeSplitButton
+            v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data)"
+            :type="data.entryType"
+            :flow-icon="expenseFlowIcon(data)"
+            :flow-class="expenseFlowClass(data)"
+            :selected="isEntryCellSelected(data, 'entryType')"
+            @select="selectEntryCell(data, 'entryType')"
+            @click-main="handleTypeMainClick(data)"
+            @dblclick-main="handleTypeMainDblClick(data, $event)"
+            @change="handleEntryTypeChange(data, $event)"
+          />
         </template>
       </Column>
       <Column header="科目" style="min-width:216px">
@@ -492,37 +475,14 @@ onBeforeUnmount(() => {
           <span>支付方式</span>
         </template>
         <template #body="{ data }">
-          <Select
-            v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && shouldShowEntryCellEditor(data, 'paymentMethod')"
-            :model-value="data.paymentMethod"
+          <PaymentMethodDropdown
+            v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data)"
+            :method="data.paymentMethod"
             :options="paymentOptions"
-            option-label="label"
-            option-value="value"
-            class="cell-control payment-control"
-            placeholder="选择方式"
-            @focus="markEntryCellEditing(data, 'paymentMethod')"
-            @update:model-value="updateEntryPaymentMethod(data, $event); finishEntryCellEdit(data, 'paymentMethod')"
-            @hide="finishEntryCellEdit(data, 'paymentMethod')"
-            @keydown.enter="handlePaymentEnter"
-          >
-            <template #value="{ value, placeholder }">
-              <PaymentMethodPill v-if="value || data.paymentMethod" :method="(typeof value === 'object' && value ? (value.value ?? value.label) : value) || data.paymentMethod" />
-              <span v-else class="payment-placeholder">{{ placeholder }}</span>
-            </template>
-            <template #option="{ option }">
-              <PaymentMethodPill :method="option.value" :label="option.label" option />
-            </template>
-          </Select>
-          <button
-            v-else-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data)"
-            type="button"
-            class="ledger-cell-view"
-            :class="{ 'ledger-cell-view--selected': isEntryCellSelected(data, 'paymentMethod') }"
-            @click="selectEntryCell(data, 'paymentMethod')"
-            @dblclick="beginEntryCellEdit(data, 'paymentMethod', $event)"
-          >
-            <PaymentMethodPill :method="data.paymentMethod" />
-          </button>
+            :selected="isEntryCellSelected(data, 'paymentMethod')"
+            @select="selectEntryCell(data, 'paymentMethod')"
+            @change="updateEntryPaymentMethod(data, $event)"
+          />
         </template>
       </Column>
       <Column style="width:162px">
