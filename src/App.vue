@@ -52,7 +52,7 @@ onBeforeUnmount(() => {
     <div class="shell">
       <AppSidebar />
       <div class="main">
-        <AppTopBar @open-palette="isPaletteOpen = true" />
+        <AppTopBar />
         <div class="main-viewport">
           <router-view v-slot="{ Component }">
             <KeepAlive :include="cachedViews">

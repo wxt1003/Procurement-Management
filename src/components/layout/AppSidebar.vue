@@ -1,30 +1,20 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { getApiHealthStatus, type ApiHealthStatus } from '../../services/api'
 import { getAuthUser, isSystemAdmin as checkIsAdmin } from '../../services/authSession'
 import { logout } from '../../services/authService'
 import LockScreenOverlay from './LockScreenOverlay.vue'
 
-interface NavLeaf {
+interface NavItem {
   path: string
   label: string
   icon: string
-  badge?: string
-}
-
-interface NavGroup {
-  label: string
-  icon: string
-  children: NavLeaf[]
 }
 
 interface NavSection {
-  sectionTitle: string
-  items: (
-    | { kind: 'leaf'; item: NavLeaf }
-    | { kind: 'group'; group: NavGroup }
-  )[]
+  title: string
+  items: NavItem[]
 }
 
 const router = useRouter()
@@ -49,61 +39,44 @@ const isLocked = ref(false)
 const sections = computed<NavSection[]>(() => {
   const list: NavSection[] = [
     {
-      sectionTitle: '核心业务',
+      title: '核心业务',
       items: [
-        { kind: 'leaf', item: { path: '/purchase', label: '进货记录', icon: 'receipt' } },
-        { kind: 'leaf', item: { path: '/account', label: '每日流水', icon: 'table' } },
-        { kind: 'leaf', item: { path: '/todo', label: '待办事项', icon: 'checklist' } },
-        { kind: 'leaf', item: { path: '/quote', label: '客户报价', icon: 'pdf' } },
+        { path: '/purchase', label: '进货记录', icon: 'receipt' },
+        { path: '/account', label: '每日流水', icon: 'table' },
+        { path: '/todo', label: '待办事项', icon: 'checklist' },
+        { path: '/quote', label: '客户报价', icon: 'pdf' },
       ],
     },
     {
-      sectionTitle: '财务往来',
+      title: '财务往来',
       items: [
-        {
-          kind: 'group',
-          group: {
-            label: '欠款管理',
-            icon: 'book',
-            children: [
-              { path: '/debt/ledger', label: '地址账本', icon: 'book' },
-              { path: '/debt/customer', label: '客户档案', icon: 'people' },
-            ],
-          },
-        },
+        { path: '/debt/ledger', label: '地址账本', icon: 'book' },
+        { path: '/debt/customer', label: '客户档案', icon: 'people' },
       ],
     },
     {
-      sectionTitle: '基础档案',
+      title: '基础档案',
       items: [
-        {
-          kind: 'group',
-          group: {
-            label: '主数据管理',
-            icon: 'database',
-            children: [
-              { path: '/supplier', label: '供货商档案', icon: 'building-store' },
-              { path: '/goods', label: '商品资料库', icon: 'package' },
-              { path: '/attendance', label: '考勤管理', icon: 'calendar-check' },
-            ],
-          },
-        },
+        { path: '/supplier', label: '供货商档案', icon: 'building-store' },
+        { path: '/goods', label: '商品资料库', icon: 'package' },
+        { path: '/attendance', label: '考勤管理', icon: 'calendar-check' },
       ],
     },
     {
-      sectionTitle: '系统监控',
+      title: '系统监控',
       items: [
-        { kind: 'leaf', item: { path: '/log', label: '操作日志', icon: 'document-text' } },
+        { path: '/log', label: '操作日志', icon: 'document-text' },
       ],
     },
   ]
 
   if (isAdmin.value) {
-    const sysSection = list.find(s => s.sectionTitle === '系统监控')
+    const sysSection = list.find(s => s.title === '系统监控')
     if (sysSection) {
       sysSection.items.push({
-        kind: 'leaf',
-        item: { path: '/users', label: '用户权限管理', icon: 'person-settings' },
+        path: '/users',
+        label: '用户权限管理',
+        icon: 'person-settings',
       })
     }
   }
@@ -111,24 +84,9 @@ const sections = computed<NavSection[]>(() => {
   return list
 })
 
-// Track open state per group label
-const openGroups = ref<Record<string, boolean>>({})
-
 function matches(itemPath: string) {
   return route.path === itemPath || route.path.startsWith(itemPath + '/')
 }
-
-function isGroupActive(g: NavGroup) {
-  return g.children.some(c => matches(c.path))
-}
-
-function toggleGroup(label: string) {
-  openGroups.value[label] = !openGroups.value[label]
-}
-
-const isOpen = computed(() => (g: NavGroup) =>
-  openGroups.value[g.label] ?? isGroupActive(g)
-)
 
 const systemStatus = computed(() => {
   if (apiChecking.value && apiOnline.value == null) {
@@ -181,17 +139,6 @@ function closeUserMenu() {
   showUserMenu.value = false
 }
 
-// Auto-open active group
-watch(() => route.path, () => {
-  for (const s of sections.value) {
-    for (const e of s.items) {
-      if (e.kind === 'group' && isGroupActive(e.group)) {
-        openGroups.value[e.group.label] = true
-      }
-    }
-  }
-}, { immediate: true })
-
 onMounted(() => {
   refreshApiHealth()
   apiHealthTimer = window.setInterval(refreshApiHealth, 15_000)
@@ -210,154 +157,94 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <aside class="fb-sidebar">
-    <!-- Seamless Integrated Brand Header (No divider line, unified with menu) -->
-    <div class="fb-sidebar-brand" @click="router.push('/purchase')">
-      <div class="fb-brand-badge">
-        <FluentIcon name="layers-intersect" :size="18" :filled="true" />
+  <aside class="sidebar">
+    <!-- Brand -->
+    <div class="sidebar-brand" @click="router.push('/purchase')">
+      <div class="brand-logo">
+        <FluentIcon name="layers-intersect" :size="16" :filled="true" />
       </div>
-      <div class="fb-brand-info">
-        <div class="fb-brand-title-row">
-          <span class="fb-brand-title">AIO DataCenter</span>
-          <span class="fb-version-badge">v{{ appVersion }}</span>
-        </div>
-        <span class="fb-brand-sub">全流程数字管理平台</span>
-      </div>
+      <span class="brand-title">AIO DataCenter</span>
     </div>
 
-    <!-- Structured Nav by Sections -->
-    <nav class="fb-sidebar-nav" aria-label="侧边栏主导航">
-      <div v-for="(section, sIdx) in sections" :key="sIdx" class="fb-nav-section">
-        <div class="fb-section-header">
-          <span>{{ section.sectionTitle }}</span>
-        </div>
+    <!-- Navigation by Sections -->
+    <nav class="sidebar-nav" aria-label="侧边栏主导航">
+      <div v-for="section in sections" :key="section.title" class="nav-section">
+        <div class="section-title">{{ section.title }}</div>
 
-        <div class="fb-section-items">
-          <template v-for="(entry, eIdx) in section.items" :key="eIdx">
-            <!-- Single Leaf Item -->
-            <button
-              v-if="entry.kind === 'leaf'"
-              type="button"
-              class="fb-nav-item"
-              :class="{ active: matches(entry.item.path) }"
-              @click="router.push(entry.item.path)"
-            >
-              <span class="fb-icon-box">
-                <FluentIcon :name="entry.item.icon" :filled="matches(entry.item.path)" :size="18" />
-              </span>
-              <span class="fb-nav-label">{{ entry.item.label }}</span>
-            </button>
-
-            <!-- Collapsible Group -->
-            <template v-else>
-              <button
-                type="button"
-                class="fb-nav-item fb-group-head"
-                :class="{
-                  'group-active': isGroupActive(entry.group),
-                  'is-open': isOpen(entry.group),
-                }"
-                @click="toggleGroup(entry.group.label)"
-              >
-                <span class="fb-icon-box">
-                  <FluentIcon :name="entry.group.icon" :filled="isGroupActive(entry.group)" :size="18" />
-                </span>
-                <span class="fb-nav-label">{{ entry.group.label }}</span>
-                <FluentIcon
-                  name="chevron-down"
-                  :size="14"
-                  class="fb-group-caret"
-                  :class="{ 'is-open': isOpen(entry.group) }"
-                />
-              </button>
-
-              <div
-                class="fb-group-children-shell"
-                :class="{ 'is-open': isOpen(entry.group) }"
-              >
-                <div class="fb-group-children">
-                  <button
-                    v-for="child in entry.group.children"
-                    :key="child.path"
-                    type="button"
-                    class="fb-nav-item fb-nav-child"
-                    :class="{ active: matches(child.path) }"
-                    @click="router.push(child.path)"
-                  >
-                    <span class="fb-icon-box sm">
-                      <FluentIcon :name="child.icon" :filled="matches(child.path)" :size="16" />
-                    </span>
-                    <span class="fb-nav-label">{{ child.label }}</span>
-                  </button>
-                </div>
-              </div>
-            </template>
-          </template>
-        </div>
+        <button
+          v-for="item in section.items"
+          :key="item.path"
+          type="button"
+          class="nav-item"
+          :class="{ active: matches(item.path) }"
+          @click="router.push(item.path)"
+        >
+          <FluentIcon
+            :name="item.icon"
+            :filled="matches(item.path)"
+            :size="17"
+            class="nav-icon"
+          />
+          <span class="nav-label">{{ item.label }}</span>
+        </button>
       </div>
     </nav>
 
-    <!-- Bottom Account & Status Card -->
-    <div class="fb-sidebar-footer">
-      <!-- Settings Direct Action -->
+    <!-- Footer -->
+    <div class="sidebar-footer">
+      <!-- Settings -->
       <button
         type="button"
-        class="fb-nav-item fb-settings-btn"
+        class="nav-item"
         :class="{ active: route.path === '/settings' }"
         @click="router.push('/settings')"
       >
-        <span class="fb-icon-box">
-          <FluentIcon name="settings" :filled="route.path === '/settings'" :size="18" />
-        </span>
-        <span class="fb-nav-label">系统全局设置</span>
+        <FluentIcon name="settings" :filled="route.path === '/settings'" :size="17" class="nav-icon" />
+        <span class="nav-label">系统设置</span>
       </button>
 
-      <div class="fb-footer-divider"></div>
-
-      <!-- User Profile Card -->
-      <div v-if="currentUser" class="fb-user-card" @click.stop>
-        <div class="fb-user-avatar">
+      <!-- User Row -->
+      <div v-if="currentUser" class="user-row" @click.stop>
+        <div class="user-avatar">
           <img v-if="currentUser?.avatar" :src="currentUser.avatar" class="avatar-img" alt="头像" />
-          <FluentIcon v-else name="person" :size="16" />
+          <FluentIcon v-else name="person" :size="14" />
         </div>
-
-        <div class="fb-user-info">
-          <span class="fb-user-name" :title="currentUser.displayName">{{ currentUser.displayName }}</span>
-          <span class="fb-user-role">
-            {{ currentUser.isSystemAdmin ? '系统管理员' : '业务操作员' }}
-          </span>
+        <div class="user-info">
+          <span class="user-name" :title="currentUser.displayName">{{ currentUser.displayName }}</span>
+          <span class="user-role">{{ currentUser.isSystemAdmin ? '管理员' : '操作员' }}</span>
         </div>
-
         <button
           type="button"
-          class="fb-user-menu-trigger"
-          title="账户设置与操作"
+          class="user-menu-trigger"
+          title="账户操作"
           @click.stop="showUserMenu = !showUserMenu"
         >
-          <FluentIcon name="more-vertical" :size="16" />
+          <FluentIcon name="more-horizontal" :size="16" />
         </button>
 
         <!-- User Popover -->
-        <transition name="fb-fade">
-          <div v-if="showUserMenu" class="fb-user-popover">
-            <button type="button" class="fb-popover-item" @click="handleLockScreen">
-              <FluentIcon name="lock" :size="16" />
+        <transition name="fade-up">
+          <div v-if="showUserMenu" class="user-popover">
+            <button type="button" class="popover-item" @click="handleLockScreen">
+              <FluentIcon name="lock" :size="15" />
               <span>锁定屏幕</span>
             </button>
-            <div class="fb-popover-divider"></div>
-            <button type="button" class="fb-popover-item is-danger" @click="handleLogout">
-              <FluentIcon name="logout" :size="16" />
+            <div class="popover-sep" />
+            <button type="button" class="popover-item is-danger" @click="handleLogout">
+              <FluentIcon name="logout" :size="15" />
               <span>退出登录</span>
             </button>
           </div>
         </transition>
       </div>
 
-      <!-- System Connectivity Line -->
-      <div class="fb-sidebar-status">
-        <span class="status-dot" :class="`is-${systemStatus.tone}`"></span>
+      <!-- Status -->
+      <div class="status-row">
+        <span class="status-dot" :class="`is-${systemStatus.tone}`" />
         <span class="status-text">{{ systemStatus.text }}</span>
-        <span class="status-detail">· {{ lanClientLabel }}</span>
+        <span class="status-sep">·</span>
+        <span class="status-detail">{{ lanClientLabel }}</span>
+        <span class="status-version">v{{ appVersion }}</span>
       </div>
     </div>
 
@@ -367,12 +254,12 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.fb-sidebar {
-  width: 220px;
-  min-width: 220px;
+.sidebar {
+  width: 208px;
+  min-width: 208px;
   height: 100vh;
-  background-color: #FAFAFA;
-  border-right: 1px solid #E5E7EB;
+  background: #FFFFFF;
+  border-right: 1px solid #ECEEF1;
   display: flex;
   flex-direction: column;
   user-select: none;
@@ -380,279 +267,199 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-/* ── Integrated Seamless Brand Header ── */
-.fb-sidebar-brand {
-  padding: 16px 12px 12px;
+/* ── Brand ── */
+.sidebar-brand {
+  padding: 14px 14px 10px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   cursor: pointer;
-  background: transparent;
-  border-bottom: none;
-  transition: opacity 120ms ease;
-  user-select: none;
+  transition: opacity 140ms ease;
 }
-.fb-sidebar-brand:hover {
-  opacity: 0.88;
+.sidebar-brand:hover {
+  opacity: 0.8;
 }
 
-.fb-brand-badge {
-  width: 36px;
-  height: 36px;
+.brand-logo {
+  width: 30px;
+  height: 30px;
   border-radius: 8px;
-  background: linear-gradient(145deg, #262626 0%, #111111 100%);
+  background: #18181B;
   color: #FFFFFF;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
   flex-shrink: 0;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.15);
 }
 
-.fb-brand-info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-  gap: 2px;
-}
-
-.fb-brand-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-}
-
-.fb-brand-title {
+.brand-title {
   font-size: 14px;
   font-weight: 600;
-  color: #111827;
-  letter-spacing: -0.2px;
+  color: #18181B;
+  letter-spacing: -0.3px;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.2;
-}
-
-.fb-version-badge {
-  font-size: 9.5px;
-  color: #6B7280;
-  background: #E5E7EB;
-  padding: 1px 4px;
-  border-radius: 4px;
-  font-family: var(--font-mono, monospace);
-  font-weight: 600;
-  flex-shrink: 0;
-}
-
-.fb-brand-sub {
-  font-size: 12px;
-  color: #6B7280;
-  font-weight: 400;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.3;
 }
 
 /* ── Nav Area ── */
-.fb-sidebar-nav {
+.sidebar-nav {
   flex: 1;
   overflow-y: auto;
-  padding: 8px 8px 16px;
+  padding: 2px 8px 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
+  scroll-behavior: smooth;
 }
 
-.fb-sidebar-nav::-webkit-scrollbar {
-  width: 4px;
+.sidebar-nav::-webkit-scrollbar {
+  width: 3px;
 }
-.fb-sidebar-nav::-webkit-scrollbar-thumb {
+.sidebar-nav::-webkit-scrollbar-thumb {
   background: #E5E7EB;
-  border-radius: 4px;
+  border-radius: 3px;
 }
 
-.fb-nav-section {
-  display: flex;
-  flex-direction: column;
-}
-
-.fb-section-header {
-  font-size: 11px;
-  line-height: 16px;
-  font-weight: 500;
-  color: #868C98;
-  letter-spacing: 0;
-  text-transform: uppercase;
-  padding: 6px 8px 3px;
-}
-
-.fb-section-items {
+/* ── Nav Section & Title (Font Weight: 500, No Blank Gap) ── */
+.nav-section {
   display: flex;
   flex-direction: column;
   gap: 1px;
+  margin: 0;
+  padding: 0;
+  text-transform: none;
 }
 
-.fb-nav-item {
+.section-title {
+  display: block;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  color: #8E9299;
+  letter-spacing: 0.2px;
+  padding: 6px 10px 2px;
+  user-select: none;
+  margin: 0;
+  border-bottom: none;
+}
+
+/* ── Nav Items (Smooth Transitions) ── */
+.nav-item {
   position: relative;
   height: 34px;
-  padding: 0 8px;
+  padding: 0 10px 0 12px;
   border: none;
   border-radius: 6px;
   background: transparent;
   display: flex;
   align-items: center;
-  gap: 8px;
-  color: #525866;
+  gap: 10px;
+  color: #5F6368;
   cursor: pointer;
   font-size: 13px;
   line-height: 20px;
   font-weight: 400;
   font-family: inherit;
-  transition: all 100ms ease;
+  margin: 0;
+  transition: background-color 200ms cubic-bezier(0.4, 0, 0.2, 1), color 200ms cubic-bezier(0.4, 0, 0.2, 1);
   width: 100%;
   text-align: left;
 }
 
-.fb-nav-item:hover {
-  background-color: #F3F4F6;
+.nav-item:hover {
+  background: #F3F4F6;
   color: #111827;
 }
 
-.fb-nav-item.active {
-  background-color: #EDEDED;
+.nav-item:hover .nav-icon {
   color: #111827;
-  font-weight: 600;
 }
 
-/* Neutral Active Indicator */
-.fb-nav-item.active::before {
+.nav-item.active {
+  background: #EAECEF;
+  color: #111827;
+  font-weight: 550;
+}
+
+.nav-item.active .nav-icon {
+  color: #111827;
+}
+
+/* 黑色语义条 - 平滑伸缩动画 */
+.nav-item::before {
   content: '';
   position: absolute;
   left: 0;
-  top: 5px;
-  bottom: 5px;
+  top: 50%;
+  transform: translateY(-50%) scaleY(0);
+  transform-origin: center;
   width: 3px;
-  background-color: #0F172A;
+  height: 16px;
+  background: #18181B;
   border-radius: 0 3px 3px 0;
+  opacity: 0;
+  transition: transform 220ms cubic-bezier(0.4, 0, 0.2, 1), opacity 220ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.fb-icon-box {
-  width: 22px;
-  height: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 4px;
-  font-size: 14px;
-  color: #6B7280;
+.nav-item.active::before {
+  transform: translateY(-50%) scaleY(1);
+  opacity: 1;
+}
+
+.nav-icon {
+  color: #8B8F96;
   flex-shrink: 0;
-  transition: color 100ms ease;
+  transition: color 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.fb-icon-box.sm {
-  width: 18px;
-  height: 18px;
-  font-size: 12px;
-}
-
-.fb-nav-item:hover .fb-icon-box,
-.fb-nav-item.active .fb-icon-box {
-  color: #111827;
-}
-
-.fb-nav-label {
+.nav-label {
   flex: 1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* ── Groups ── */
-.fb-group-head {
-  user-select: none;
-}
-
-.fb-group-caret {
-  font-size: 12px;
-  color: #9CA3AF;
-  margin-left: auto;
-  transition: transform 150ms ease;
-}
-.fb-group-caret.is-open {
-  transform: rotate(180deg);
-}
-
-.fb-group-children-shell {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 150ms ease;
-}
-.fb-group-children-shell.is-open {
-  grid-template-rows: 1fr;
-}
-
-.fb-group-children {
-  min-height: 0;
-  overflow: hidden;
+/* ── Footer (Divided From Nav Above) ── */
+.sidebar-footer {
+  padding: 6px 8px 8px;
+  border-top: none;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding-left: 10px;
-  margin-left: 11px;
-  border-left: 1px solid #E5E7EB;
-}
-
-.fb-nav-child {
-  height: 30px;
-  font-size: 12px;
-}
-
-/* ── Footer ── */
-.fb-sidebar-footer {
-  padding: 8px;
-  border-top: 1px solid #E5E7EB;
-  background: #FFFFFF;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  gap: 2px;
   position: relative;
 }
 
-.fb-settings-btn {
-  height: 32px;
-}
-
-.fb-footer-divider {
+/* 顶部分割条 - 与上方业务板块分隔 */
+.sidebar-footer::before {
+  content: '';
   height: 1px;
-  background: #E5E7EB;
-  margin: 1px 0;
+  background: #ECEEF1;
+  margin: 0 0 6px;
+  flex-shrink: 0;
 }
 
-.fb-user-card {
+/* ── User Row ── */
+.user-row {
   position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 5px 8px;
   border-radius: 6px;
-  background: #F9FAFB;
-  border: 1px solid #E5E7EB;
+  transition: background 80ms ease;
+}
+.user-row:hover {
+  background: #F5F5F5;
 }
 
-.fb-user-avatar {
-  width: 26px;
-  height: 26px;
+.user-avatar {
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
-  background: #E5E7EB;
-  color: #4B5563;
+  background: #ECEEF1;
+  color: #5F6368;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
   flex-shrink: 0;
   overflow: hidden;
 }
@@ -663,134 +470,148 @@ onBeforeUnmount(() => {
   object-fit: cover;
 }
 
-.fb-user-info {
+.user-info {
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
+  gap: 6px;
 }
 
-.fb-user-name {
+.user-name {
   font-size: 12px;
-  font-weight: 600;
-  color: #111827;
+  font-weight: 500;
+  color: #1A1A1A;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.fb-user-role {
-  font-size: 12px;
-  color: #6B7280;
+.user-role {
+  font-size: 11px;
+  color: #9CA0A7;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex-shrink: 0;
 }
 
-.fb-user-menu-trigger {
+.user-menu-trigger {
   width: 22px;
   height: 22px;
   border: none;
   background: transparent;
-  color: #6B7280;
+  color: #9CA0A7;
   border-radius: 4px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  transition: background 80ms ease, color 80ms ease;
 }
-.fb-user-menu-trigger:hover {
-  background: #E5E7EB;
-  color: #111827;
+.user-menu-trigger:hover {
+  background: #ECEEF1;
+  color: #1A1A1A;
 }
 
 /* ── Popover ── */
-.fb-user-popover {
+.user-popover {
   position: absolute;
   bottom: calc(100% + 6px);
-  right: 8px;
-  width: 140px;
+  right: 4px;
+  width: 136px;
   background: #FFFFFF;
-  border: 1px solid #E5E7EB;
-  border-radius: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  border: 1px solid #ECEEF1;
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.10);
   padding: 4px;
   z-index: 100;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
-.fb-popover-item {
+.popover-item {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   padding: 6px 8px;
   border: none;
   background: transparent;
-  color: #374151;
+  color: #3B3B3B;
   font-size: 12px;
   font-family: inherit;
-  border-radius: 4px;
+  border-radius: 5px;
   cursor: pointer;
   width: 100%;
   text-align: left;
+  transition: background 80ms ease;
 }
-.fb-popover-item:hover {
-  background: #F3F4F6;
-  color: #111827;
+.popover-item:hover {
+  background: #F5F5F5;
 }
-.fb-popover-item.is-danger {
+.popover-item.is-danger {
   color: #DC2626;
 }
-.fb-popover-item.is-danger:hover {
+.popover-item.is-danger:hover {
   background: #FEF2F2;
-  color: #DC2626;
 }
 
-.fb-popover-divider {
+.popover-sep {
   height: 1px;
-  background: #E5E7EB;
+  background: #F1F2F4;
   margin: 2px 0;
 }
 
-/* ── Status dot ── */
-.fb-sidebar-status {
+/* ── Status Row ── */
+.status-row {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 4px;
-  font-size: 12px;
-  color: #6B7280;
+  gap: 4px;
+  padding: 3px 8px;
+  font-size: 11px;
+  color: #9CA0A7;
 }
 
 .status-dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   flex-shrink: 0;
 }
-.status-dot.is-ready { background: #10B981; }
-.status-dot.is-checking { background: #F59E0B; }
-.status-dot.is-error { background: #EF4444; }
+.status-dot.is-ready { background: #34D399; }
+.status-dot.is-checking { background: #FBBF24; }
+.status-dot.is-error { background: #F87171; }
 
 .status-text {
   font-weight: 400;
 }
+
+.status-sep {
+  color: #D1D5DB;
+}
+
 .status-detail {
-  color: #9CA3AF;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
 }
 
-.fb-fade-enter-active,
-.fb-fade-leave-active {
+.status-version {
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+  color: #C4C7CC;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* ── Transitions ── */
+.fade-up-enter-active,
+.fade-up-leave-active {
   transition: opacity 120ms ease, transform 120ms ease;
 }
-.fb-fade-enter-from,
-.fb-fade-leave-to {
+.fade-up-enter-from,
+.fade-up-leave-to {
   opacity: 0;
   transform: translateY(4px);
 }
