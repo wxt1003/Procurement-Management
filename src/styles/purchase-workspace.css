@@ -1328,6 +1328,19 @@ input[type="date"].fb-input {
   align-items: center;
   gap: 4px;
   max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+}
+
+.copyable-cell .cell-truncate-text,
+.copyable-cell .goods-spec,
+.copyable-cell .address-text,
+.copyable-cell .remark-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 0 1 auto;
 }
 
 .cell-copy-btn {
@@ -1349,6 +1362,7 @@ input[type="date"].fb-input {
 }
 
 .copyable-cell:hover .cell-copy-btn,
+.fb-table td:hover .cell-copy-btn,
 .cell-copy-btn:focus-visible {
   opacity: 1;
   visibility: visible;
@@ -1362,6 +1376,184 @@ input[type="date"].fb-input {
 
 .cell-copy-btn:active {
   background: var(--fui-neutral-pressed, rgba(0, 0, 0, 0.07));
+}
+
+.cell-code {
+  max-width: 160px;
+}
+
+.cell-supplier {
+  max-width: 220px;
+}
+
+.cell-spec {
+  max-width: 180px;
+}
+
+.cell-address {
+  color: var(--fui-text-3);
+  max-width: 180px;
+}
+
+.cell-remark {
+  color: var(--fui-text-disabled);
+  max-width: 180px;
+}
+
+/* ─── Fluent 2 Tooltip (Web-Light Specification) ─── */
+.p-tooltip.pv-rich-tooltip {
+  max-width: 320px;
+  z-index: 10000 !important;
+}
+
+.p-tooltip.pv-rich-tooltip .p-tooltip-text {
+  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
+  border-radius: var(--fui-radius-md, 4px) !important;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14) !important;
+  padding: 8px 12px !important;
+  color: var(--fui-text-1, #242424) !important;
+  font-family: var(--font-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif) !important;
+  font-size: 12px !important;
+  line-height: 16px !important;
+  white-space: normal !important;
+  word-break: break-word !important;
+}
+
+.p-tooltip.pv-rich-tooltip.p-tooltip-top .p-tooltip-arrow {
+  border-top-color: var(--fui-stroke-1, #D1D1D1) !important;
+}
+
+.p-tooltip.pv-rich-tooltip.p-tooltip-bottom .p-tooltip-arrow {
+  border-bottom-color: var(--fui-stroke-1, #D1D1D1) !important;
+}
+
+.p-tooltip.pv-rich-tooltip.p-tooltip-left .p-tooltip-arrow {
+  border-left-color: var(--fui-stroke-1, #D1D1D1) !important;
+}
+
+.p-tooltip.pv-rich-tooltip.p-tooltip-right .p-tooltip-arrow {
+  border-right-color: var(--fui-stroke-1, #D1D1D1) !important;
+}
+
+.pv-custom-tooltip-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 160px;
+  max-width: 280px;
+  font-family: var(--font-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif);
+}
+
+.pv-tt-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pv-tt-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fui-text-1, #242424);
+  line-height: 16px;
+}
+
+.pv-tt-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 7px;
+  border-radius: var(--fui-radius-full, 9999px);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  box-sizing: border-box;
+}
+
+.pv-tt-tag.success {
+  background: var(--fui-status-success-bg, #DFF6DD);
+  color: var(--fui-status-success-fg, #0E700E);
+  border: 1px solid var(--fui-status-success-fg, #0E700E);
+}
+
+.pv-tt-tag.warning {
+  background: var(--fui-status-warning-bg, #FFF4CE);
+  color: var(--fui-status-warning-fg, #835B00);
+  border: 1px solid var(--fui-status-warning-fg, #835B00);
+}
+
+.pv-tt-amount {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--fui-status-success-fg, #0E700E);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+}
+
+.pv-tt-amount.muted {
+  color: var(--fui-text-1, #242424);
+}
+
+.pv-tt-divider {
+  height: 1px;
+  background: var(--fui-stroke-2, #E0E0E0);
+  margin: 1px 0;
+}
+
+.pv-tt-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pv-tt-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  line-height: 16px;
+  gap: 12px;
+}
+
+.pv-tt-label {
+  color: var(--fui-text-3, #616161);
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+
+.pv-tt-val {
+  color: var(--fui-text-1, #242424);
+  font-weight: 500;
+  text-align: right;
+  word-break: break-all;
+}
+
+.pv-tt-content {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--fui-text-1, #242424);
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.pv-tt-footer {
+  margin-top: 2px;
+  padding-top: 5px;
+  border-top: 1px solid var(--fui-stroke-subtle, #EDEBE9);
+}
+
+.pv-tt-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--fui-text-3, #616161);
+  line-height: 1.3;
 }
 
 /* ─── Table Dropdown & Context Menus ─── */

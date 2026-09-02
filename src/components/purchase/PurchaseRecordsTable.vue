@@ -179,16 +179,122 @@ function getPayLabel(r: PurchaseRecord) {
   return formatPurchasePayStatus(r.payStatus, r.qty)
 }
 
-function getPaymentTooltip(r: PurchaseRecord): string {
+function escapeHtml(text: unknown): string {
+  if (text == null) return ''
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;')
+}
+
+function getPaymentTooltipConfig(r: PurchaseRecord) {
   const isReturn = r.qty < 0
-  if (r.payStatus !== 1) {
-    return isReturn ? '待退款 (点击登记退款)' : '待付款 (点击登记付款)'
-  }
-  const method = r.payMethod ? `${isReturn ? '退款' : '付款'}方式: ${r.payMethod}` : `${isReturn ? '退款' : '付款'}方式: 未记录`
+  const isPaid = r.payStatus === 1
   const amountVal = r.payAmount != null ? r.payAmount : r.subtotal
-  const amount = `${isReturn ? '退款' : '付款'}金额: ¥${Number(amountVal).toFixed(2)}`
-  const time = `${isReturn ? '退款' : '付款'}时间: ${r.payDate || r.date || '未记录'}`
-  return `${method}\n${amount}\n${time}\n(点击可撤销${isReturn ? '退款' : '付款'})`
+  const formattedAmount = '¥' + Number(amountVal || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+  if (isPaid) {
+    const statusText = isReturn ? '已退款' : '已付款'
+    const methodLabel = isReturn ? '退款方式' : '付款方式'
+    const timeLabel = isReturn ? '退款时间' : '付款时间'
+    const methodVal = escapeHtml(r.payMethod || '未记录')
+    const timeVal = escapeHtml(r.payDate || r.date || '未记录')
+    const actionHint = isReturn ? '点击状态徽标可撤销退款' : '点击状态徽标可撤销付款'
+
+    const html = `
+      <div class="pv-custom-tooltip-card">
+        <div class="pv-tt-header">
+          <span class="pv-tt-tag success">${statusText}</span>
+          <span class="pv-tt-amount">${formattedAmount}</span>
+        </div>
+        <div class="pv-tt-divider"></div>
+        <div class="pv-tt-grid">
+          <div class="pv-tt-item">
+            <span class="pv-tt-label">${methodLabel}</span>
+            <span class="pv-tt-val">${methodVal}</span>
+          </div>
+          <div class="pv-tt-item">
+            <span class="pv-tt-label">${timeLabel}</span>
+            <span class="pv-tt-val tnum">${timeVal}</span>
+          </div>
+        </div>
+        <div class="pv-tt-footer">
+          <span class="pv-tt-hint">${actionHint}</span>
+        </div>
+      </div>
+    `
+    return {
+      value: html,
+      escape: false,
+      class: 'pv-rich-tooltip',
+      showDelay: 120,
+    }
+  } else {
+    const statusText = isReturn ? '待退款' : '待付款'
+    const actionHint = isReturn ? '点击登记退款信息' : '点击登记付款信息'
+
+    const html = `
+      <div class="pv-custom-tooltip-card">
+        <div class="pv-tt-header">
+          <span class="pv-tt-tag warning">${statusText}</span>
+          <span class="pv-tt-amount muted">${formattedAmount}</span>
+        </div>
+        <div class="pv-tt-footer">
+          <span class="pv-tt-hint">${actionHint}</span>
+        </div>
+      </div>
+    `
+    return {
+      value: html,
+      escape: false,
+      class: 'pv-rich-tooltip',
+      showDelay: 120,
+    }
+  }
+}
+
+function getAddressTooltipConfig(r: PurchaseRecord) {
+  if (!r.address) return undefined
+  const html = `
+    <div class="pv-custom-tooltip-card">
+      <div class="pv-tt-header">
+        <span class="pv-tt-title">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" style="display: inline-block; vertical-align: -2px; color: #60a5fa"><path d="M8 1a5 5 0 0 0-5 5c0 3.5 5 9 5 9s5-5.5 5-9a5 5 0 0 0-5-5zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>
+          送货地址
+        </span>
+      </div>
+      <div class="pv-tt-content">${escapeHtml(r.address)}</div>
+    </div>
+  `
+  return {
+    value: html,
+    escape: false,
+    class: 'pv-rich-tooltip',
+    showDelay: 150,
+  }
+}
+
+function getRemarkTooltipConfig(r: PurchaseRecord) {
+  if (!r.remark) return undefined
+  const html = `
+    <div class="pv-custom-tooltip-card">
+      <div class="pv-tt-header">
+        <span class="pv-tt-title">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" style="display: inline-block; vertical-align: -2px; color: #fbbf24"><path d="M2.5 3A1.5 1.5 0 0 0 1 4.5v7A1.5 1.5 0 0 0 2.5 13h2v2.25a.75.75 0 0 0 1.28.53L8.56 13h4.94a1.5 1.5 0 0 0 1.5-1.5v-7A1.5 1.5 0 0 0 13.5 3h-11z"/></svg>
+          备注说明
+        </span>
+      </div>
+      <div class="pv-tt-content">${escapeHtml(r.remark)}</div>
+    </div>
+  `
+  return {
+    value: html,
+    escape: false,
+    class: 'pv-rich-tooltip',
+    showDelay: 150,
+  }
 }
 </script>
 
@@ -425,16 +531,16 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             </th>
             <th scope="col" aria-sort="none" style="width: 110px">进货日期</th>
             <th scope="col" aria-sort="none" style="width: 150px">商品编号</th>
-            <th scope="col" aria-sort="none" style="min-width: 160px">供货商名称</th>
-            <th v-if="optionalColumns.spec" scope="col" aria-sort="none" style="min-width: 140px">规格型号</th>
+            <th scope="col" aria-sort="none" style="min-width: 160px; max-width: 220px">供货商名称</th>
+            <th v-if="optionalColumns.spec" scope="col" aria-sort="none" style="min-width: 140px; max-width: 180px">规格型号</th>
             <th v-if="optionalColumns.unit" scope="col" aria-sort="none" style="width: 54px; text-align: center">单位</th>
             <th scope="col" aria-sort="none" style="width: 108px; text-align: right">进货数量</th>
             <th v-if="optionalColumns.price" scope="col" aria-sort="none" style="width: 100px; text-align: right">进货单价</th>
             <th scope="col" aria-sort="none" style="width: 128px; text-align: right">小计金额</th>
             <th scope="col" aria-sort="none" style="width: 96px; text-align: center">入库状态</th>
             <th scope="col" aria-sort="none" style="width: 100px; text-align: center">付款状态</th>
-            <th v-if="optionalColumns.address" scope="col" aria-sort="none" style="min-width: 120px">地址</th>
-            <th v-if="optionalColumns.remark" scope="col" aria-sort="none" style="min-width: 140px">备注说明</th>
+            <th v-if="optionalColumns.address" scope="col" aria-sort="none" style="min-width: 120px; max-width: 180px">地址</th>
+            <th v-if="optionalColumns.remark" scope="col" aria-sort="none" style="min-width: 140px; max-width: 180px">备注说明</th>
             <th scope="col" aria-sort="none" style="width: 112px; text-align: center">操作</th>
           </tr>
         </thead>
@@ -476,10 +582,10 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             <td class="tnum" style="color: var(--fui-text-3)">{{ r.date }}</td>
 
             <!-- Code (Primary Key Column) -->
-            <td>
+            <td class="cell-code" :title="r.code || ''">
               <div class="copyable-cell">
-                <div style="display: flex; align-items: center; gap: 6px; min-width: 0">
-                  <strong class="tnum" style="font-weight: 600; color: var(--fui-text-1)">{{ r.code }}</strong>
+                <div style="display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; overflow: hidden">
+                  <strong class="cell-truncate-text tnum" style="font-weight: 600; color: var(--fui-text-1)">{{ r.code }}</strong>
                 </div>
                 <button
                   type="button"
@@ -494,7 +600,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             </td>
 
             <!-- Supplier -->
-            <td>
+            <td class="cell-supplier" :title="r.supplierName || ''">
               <div class="copyable-cell">
                 <span class="pv-supplier-cell">
                   <span
@@ -519,7 +625,7 @@ function getPaymentTooltip(r: PurchaseRecord): string {
             </td>
 
             <!-- Optional detail fields -->
-            <td v-if="optionalColumns.spec">
+            <td v-if="optionalColumns.spec" class="cell-spec" :title="formatSpecDisplay(r.spec, r.specUnit) || ''">
               <div class="copyable-cell">
                 <span class="goods-spec" style="color: var(--fui-text-3)">{{ formatSpecDisplay(r.spec, r.specUnit) || '—' }}</span>
                 <button
@@ -616,29 +722,29 @@ function getPaymentTooltip(r: PurchaseRecord): string {
                 type="button"
                 class="fb-status-pill status-action"
                 :class="r.payStatus === 1 ? 'complete' : 'pending'"
-                :title="getPaymentTooltip(r)"
+                v-tooltip.top="getPaymentTooltipConfig(r)"
                 @click.stop="emit('cyclePay', r)"
               >
                 <span>{{ getPayLabel(r) }}</span>
               </button>
             </td>
 
-            <td v-if="optionalColumns.address" style="color: var(--fui-text-3); max-width: 140px; overflow: hidden; text-overflow: ellipsis" :title="r.address || ''">
+            <td v-if="optionalColumns.address" class="cell-address" v-tooltip.top="getAddressTooltipConfig(r)">
               <div class="copyable-cell">
-                <span>{{ r.address || '—' }}</span>
+                <span class="address-text">{{ r.address || '—' }}</span>
                 <button
                   v-if="r.address"
                   type="button"
                   class="cell-copy-btn"
                   title="复制地址"
-                  :aria-label="`复制 ${r.code} 的存放地址`"
-                  @click.stop="copyPurchaseCell(r.address, '存放地址')"
+                  :aria-label="`复制 ${r.code} 的送货地址`"
+                  @click.stop="copyPurchaseCell(r.address, '送货地址')"
                 >
                   <FluentIcon name="copy" :size="12" />
                 </button>
               </div>
             </td>
-            <td v-if="optionalColumns.remark" style="color: var(--fui-text-disabled); max-width: 140px; overflow: hidden; text-overflow: ellipsis" :title="r.remark || ''">
+            <td v-if="optionalColumns.remark" class="cell-remark" v-tooltip.top="getRemarkTooltipConfig(r)">
               <div class="copyable-cell">
                 <span class="remark-text">{{ r.remark || '—' }}</span>
                 <button
