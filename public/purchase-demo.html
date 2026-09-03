@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>进货工作台双行布局与录入交互方案对比 Demo</title>
+  <style>
+    :root {
+      --fui-brand: #0f6cbd;
+      --fui-brand-hover: #115ea3;
+      --fui-brand-bg: #ebf3fc;
+      --fui-brand-border: #c7e0f4;
+      --fui-neutral-bg-1: #ffffff;
+      --fui-neutral-bg-2: #fafafa;
+      --fui-neutral-bg-3: #f5f5f5;
+      --fui-stroke-1: #e0e0e0;
+      --fui-stroke-2: #ebebeb;
+      --fui-text-1: #242424;
+      --fui-text-2: #424242;
+      --fui-text-3: #616161;
+      --fui-text-disabled: #8a8886;
+      --fui-status-success-bg: #dff6dd;
+      --fui-status-success-fg: #107c10;
+      --fui-status-warning-bg: #fff4ce;
+      --fui-status-warning-fg: #835b00;
+      --fui-status-danger-fg: #d13438;
+      --fui-status-danger-bg: #fde7e9;
+      --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-family);
+      background: #f0f2f5;
+      color: var(--fui-text-1);
+      font-size: 13px;
+      line-height: 1.4;
+      padding: 16px;
+      overflow-x: hidden;
+    }
+
+    /* 顶部切换导航 */
+    .demo-header {
+      background: #fff;
+      padding: 12px 20px;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .demo-title {
+      font-size: 16px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .demo-tabs {
+      display: flex;
+      background: var(--fui-neutral-bg-3);
+      padding: 4px;
+      border-radius: 6px;
+      gap: 4px;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      padding: 6px 14px;
+      font-size: 13px;
+      border-radius: 4px;
+      cursor: pointer;
+      color: var(--fui-text-2);
+      font-weight: 500;
+      transition: all 0.2s;
+    }
+    .tab-btn.active {
+      background: #fff;
+      color: var(--fui-brand);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      font-weight: 600;
+    }
+
+    /* 方案说明横幅 */
+    .scheme-desc {
+      background: #e6f4ff;
+      border: 1px solid #91caff;
+      border-radius: 6px;
+      padding: 10px 16px;
+      margin-bottom: 12px;
+      font-size: 12.5px;
+      color: #003a8c;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .scheme-desc code {
+      background: rgba(255,255,255,0.7);
+      padding: 2px 5px;
+      border-radius: 3px;
+      font-family: monospace;
+      color: #0958d9;
+    }
+
+    /* 容器外壳 (模拟窗口高 640px) */
+    .workspace-window {
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+      border: 1px solid var(--fui-stroke-1);
+      height: 640px;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* 1. 极简指标条 (本月进货 / 待付款 / 待退款) */
+    .compact-metrics-bar {
+      height: 38px;
+      padding: 0 16px;
+      background: #fff;
+      border-bottom: 1px solid var(--fui-stroke-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .metrics-group {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 12.5px;
+    }
+    .metric-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--fui-text-3);
+    }
+    .metric-val {
+      font-weight: 600;
+      color: var(--fui-text-1);
+    }
+    .metric-val.warn {
+      color: #b26b00;
+      background: var(--fui-status-warning-bg);
+      padding: 1px 6px;
+      border-radius: 10px;
+    }
+    .metric-val.danger {
+      color: #c42b1c;
+      background: var(--fui-status-danger-bg);
+      padding: 1px 6px;
+      border-radius: 10px;
+    }
+    .metrics-tools {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* 表格工具条 */
+    .table-toolbar {
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--fui-neutral-bg-2);
+      border-bottom: 1px solid var(--fui-stroke-1);
+      flex-shrink: 0;
+    }
+    .filter-pills {
+      display: flex;
+      gap: 6px;
+    }
+    .filter-pill {
+      padding: 3px 10px;
+      font-size: 12px;
+      border-radius: 12px;
+      background: #fff;
+      border: 1px solid var(--fui-stroke-1);
+      cursor: pointer;
+      color: var(--fui-text-2);
+    }
+    .filter-pill.active {
+      background: var(--fui-brand);
+      color: #fff;
+      border-color: var(--fui-brand);
+    }
+
+    /* 表格主体容器 */
+    .table-container {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: auto;
+      position: relative;
+    }
+
+    table.purchase-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+    table.purchase-table thead {
+      position: sticky;
+      top: 0;
+      background: #f7f9fa;
+      z-index: 2;
+      border-bottom: 1px solid var(--fui-stroke-1);
+    }
+    table.purchase-table th {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fui-text-2);
+      padding: 8px 12px;
+      white-space: nowrap;
+    }
+    table.purchase-table td {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--fui-stroke-2);
+      font-size: 12.5px;
+      vertical-align: middle;
+    }
+    table.purchase-table tbody tr:hover {
+      background: #f8fbff;
+    }
+
+    /* 新录入行的高亮闪烁动画 */
+    @keyframes rowFlash {
+      0% { background: #dff6dd; }
+      100% { background: transparent; }
+    }
+    .row-highlight {
+      animation: rowFlash 2s ease-out;
+    }
+
+    /* 双行内容样式 */
+    .cell-double {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .cell-primary {
+      font-weight: 500;
+      color: var(--fui-text-1);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .cell-secondary {
+      font-size: 11.5px;
+      color: var(--fui-text-3);
+      line-height: 1.3;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      word-break: break-all;
+    }
+    .supplier-badge {
+      display: inline-block;
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 3px;
+      background: #eef2f6;
+      color: #486581;
+      font-weight: normal;
+    }
+
+    /* 状态徽标 */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 11.5px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .status-badge.success {
+      background: var(--fui-status-success-bg);
+      color: var(--fui-status-success-fg);
+    }
+    .status-badge.warning {
+      background: var(--fui-status-warning-bg);
+      color: var(--fui-status-warning-fg);
+    }
+
+    /* 操作按钮 */
+    .btn-action {
+      border: none;
+      background: transparent;
+      color: var(--fui-brand);
+      cursor: pointer;
+      font-size: 12px;
+      padding: 3px 6px;
+      border-radius: 4px;
+    }
+    .btn-action:hover {
+      background: var(--fui-brand-bg);
+    }
+
+    /* ================= 方案 A：吸底录入栏 + 动态匹配信息浮条 ================= */
+    .bottom-dock-wrapper {
+      position: relative;
+      flex-shrink: 0;
+      background: #fff;
+      border-top: 1px solid #d9d9d9;
+      box-shadow: 0 -3px 12px rgba(0,0,0,0.06);
+      z-index: 10;
+    }
+
+    /* 吸顶微型反馈浮条 (动态向上滑出) */
+    .match-ribbon {
+      background: #f0f7ff;
+      border-bottom: 1px solid #d0e2ff;
+      padding: 4px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: #0043ce;
+      transition: all 0.2s ease-in-out;
+    }
+    .match-ribbon.miss {
+      background: #fff8e1;
+      border-color: #ffe082;
+      color: #8d6b00;
+    }
+    .match-chips {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .match-chip {
+      background: #fff;
+      padding: 1px 8px;
+      border-radius: 4px;
+      border: 1px solid rgba(0,67,206,0.2);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11.5px;
+    }
+    .match-chip strong {
+      color: #161616;
+      font-weight: 600;
+    }
+    .match-chip.price-chip {
+      background: #ebf3fc;
+      border-color: #b9d7f7;
+    }
+
+    .bottom-dock-bar {
+      padding: 8px 16px 10px;
+    }
+    .dock-title-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 11.5px;
+      color: var(--fui-text-3);
+    }
+    .dock-title-left {
+      font-weight: 600;
+      color: var(--fui-text-1);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dock-kbd {
+      background: #f0f0f0;
+      border: 1px solid #d0d0d0;
+      border-radius: 3px;
+      padding: 1px 4px;
+      font-size: 10px;
+      font-family: monospace;
+      color: #555;
+    }
+
+    .dock-input-row {
+      display: grid;
+      grid-template-columns: 105px 145px 80px 85px 1fr 140px 90px 95px;
+      gap: 8px;
+      align-items: center;
+    }
+    .form-ctrl {
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .form-ctrl input, .form-ctrl select {
+      height: 30px;
+      padding: 4px 8px;
+      font-size: 12px;
+      border: 1px solid var(--fui-stroke-1);
+      border-radius: 4px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .form-ctrl input:focus, .form-ctrl select:focus {
+      border-color: var(--fui-brand);
+      box-shadow: 0 0 0 2px rgba(15,108,189,0.15);
+    }
+    .dock-subtotal {
+      font-weight: 600;
+      font-size: 13.5px;
+      color: var(--fui-brand);
+      text-align: right;
+      line-height: 30px;
+    }
+    .btn-submit {
+      height: 30px;
+      background: var(--fui-brand);
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: background 0.2s;
+    }
+    .btn-submit:hover {
+      background: var(--fui-brand-hover);
+    }
+
+    /* 编号快速体验预设按钮 */
+    .quick-codes {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+    .quick-code-btn {
+      background: #f0f0f0;
+      border: 1px solid #d4d4d4;
+      border-radius: 3px;
+      padding: 1px 6px;
+      font-size: 11px;
+      cursor: pointer;
+      color: #333;
+    }
+    .quick-code-btn:hover {
+      background: #e2e2e2;
+      border-color: #bbb;
+    }
+
+    /* 模拟向上弹出的建议菜单 (Drop-up) */
+    .dropup-menu {
+      position: absolute;
+      bottom: 34px;
+      left: 0;
+      right: 0;
+      background: #fff;
+      border: 1px solid var(--fui-stroke-1);
+      border-radius: 4px;
+      box-shadow: 0 -4px 12px rgba(0,0,0,0.12);
+      z-index: 20;
+      padding: 4px 0;
+      font-size: 12px;
+      display: none;
+    }
+    .dropup-menu.active {
+      display: block;
+    }
+    .dropup-item {
+      padding: 6px 10px;
+      cursor: pointer;
+    }
+    .dropup-item:hover {
+      background: var(--fui-brand-bg);
+      color: var(--fui-brand);
+    }
+
+    /* ================= 方案 B：顶部极简折叠录入条 (Top Compact Bar) ================= */
+    .top-compact-bar {
+      background: #fff;
+      border-bottom: 1px solid var(--fui-stroke-1);
+      padding: 8px 16px;
+      flex-shrink: 0;
+      transition: all 0.25s ease;
+    }
+    .top-compact-bar.collapsed {
+      padding: 4px 16px;
+      background: #fafafa;
+    }
+    .top-dock-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .collapse-toggle-btn {
+      border: none;
+      background: none;
+      color: var(--fui-brand);
+      font-size: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* 成功反馈浮层微动效 */
+    .toast-pill {
+      position: absolute;
+      top: 60px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(36,36,36,0.9);
+      color: #fff;
+      padding: 6px 16px;
+      border-radius: 20px;
+      font-size: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.18);
+      z-index: 100;
+      display: none;
+      pointer-events: none;
+    }
+    .toast-pill.show {
+      display: block;
+      animation: fadeInOut 1.5s ease forwards;
+    }
+    @keyframes fadeInOut {
+      0% { opacity: 0; transform: translate(-50%, -10px); }
+      20% { opacity: 1; transform: translate(-50%, 0); }
+      80% { opacity: 1; transform: translate(-50%, 0); }
+      100% { opacity: 0; transform: translate(-50%, -10px); }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="demo-header">
+    <div class="demo-title">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3zM3 9h18M9 21V9"/></svg>
+      进货工作台双行布局与录入交互方案对比
+    </div>
+    <div class="demo-tabs">
+      <button class="tab-btn active" onclick="switchScheme('A')">方案 A：极简摘要置顶 + 录入区吸底常驻 (已加入匹配浮条)</button>
+      <button class="tab-btn" onclick="switchScheme('B')">方案 B：极简摘要置顶 + 顶部单行折叠录入</button>
+    </div>
+  </div>
+
+  <!-- 方案说明条 -->
+  <div id="desc-a" class="scheme-desc">
+    <div>
+      <strong>方案 A 已增强【匹配信息反馈条】：</strong>
+      在底部录入栏上方增加 <code>24px 动态匹配信息浮条</code>。输入/回车编号时，自动显示识别到的 <code>供货商</code>、<code>规格型号</code>、<code>计量单位</code> 及 <code>参考进价</code>。
+      <br><span style="font-size: 12px; opacity: 0.9">💡 体验测试：在下方点击预设编号 <code>SP-8823</code>（匹配成功）或输入 <code>SP-9999</code>（测试未匹配报警），观察反馈浮条变化。</span>
+    </div>
+    <span style="font-size: 12px; background: #fff; padding: 3px 8px; border-radius: 4px; border: 1px solid #b7eb8f; color: #389e0d">增强版演示</span>
+  </div>
+
+  <div id="desc-b" class="scheme-desc" style="display: none; background: #f6ffed; border-color: #b7eb8f; color: #135200">
+    <div>
+      <strong>方案 B 特点：</strong>
+      极简摘要置顶；录入区仍保留在<code>表格上方</code>，但压缩为<code>单行极简快捷条（支持 Alt+N 一键折叠/展开）</code>。
+      <br><span style="font-size: 12px; opacity: 0.9">💡 体验测试：保持“录入在上方 -> 视线自然向下落入列表”的连贯性，折叠后只占 28px，表格同样获得最大屏宽。</span>
+    </div>
+    <span style="font-size: 12px; background: #fff; padding: 3px 8px; border-radius: 4px; border: 1px solid #91caff; color: #0958d9">推荐对比方案</span>
+  </div>
+
+  <!-- 工作台容器 -->
+  <div class="workspace-window" id="workspace">
+
+    <!-- 成功气泡 -->
+    <div id="toast" class="toast-pill">✔ 新进货记录已插入第 1 行</div>
+
+    <!-- 1. 顶部极简摘要条 (两方案共用) -->
+    <div class="compact-metrics-bar">
+      <div class="metrics-group">
+        <div class="metric-item">
+          <span>本月进货:</span>
+          <span class="metric-val">328 笔 / ¥186,450.00</span>
+        </div>
+        <span style="color: #ddd">|</span>
+        <div class="metric-item">
+          <span>待付款:</span>
+          <span class="metric-val warn">12 笔 (¥18,320.00)</span>
+        </div>
+        <span style="color: #ddd">|</span>
+        <div class="metric-item">
+          <span>待退款:</span>
+          <span class="metric-val danger">2 笔 (¥1,450.00)</span>
+        </div>
+      </div>
+      <div class="metrics-tools">
+        <span style="font-size: 12px; color: var(--fui-text-3)">共 328 条数据</span>
+      </div>
+    </div>
+
+    <!-- 方案 B 的顶部录入栏 (方案 A 中隐藏) -->
+    <div id="top-entry-bar" class="top-compact-bar" style="display: none;">
+      <div class="top-dock-header">
+        <div style="font-weight: 600; font-size: 12px; color: var(--fui-text-1)">
+          快速录入单据
+          <span style="font-weight: normal; color: var(--fui-text-3); margin-left: 8px">按 <span class="dock-kbd">F1</span> 保存提交 · <span class="dock-kbd">Enter</span> 字段流转</span>
+        </div>
+        <button type="button" class="collapse-toggle-btn" onclick="toggleTopCollapse()">
+          <span id="collapse-icon">▲</span> <span id="collapse-text">收起录入栏 (Alt+N)</span>
+        </button>
+      </div>
+      <div id="top-input-grid" class="dock-input-row" style="grid-template-columns: 105px 145px 80px 85px 1fr 140px 90px 95px;">
+        <div class="form-ctrl">
+          <input type="date" value="2026-09-03" id="b-date" />
+        </div>
+        <div class="form-ctrl">
+          <input type="text" placeholder="商品编号 回车" value="SP-2026-009" id="b-code" />
+        </div>
+        <div class="form-ctrl">
+          <input type="number" placeholder="数量" value="50" id="b-qty" oninput="calcSubtotal('b')" />
+        </div>
+        <div class="form-ctrl">
+          <input type="number" placeholder="单价" value="26.50" id="b-price" oninput="calcSubtotal('b')" />
+        </div>
+        <div class="form-ctrl">
+          <input type="text" placeholder="送货地址..." value="上海市浦东新区张江高科一路" id="b-addr" />
+        </div>
+        <div class="form-ctrl">
+          <input type="text" placeholder="备注说明..." value="加急送达" id="b-remark" />
+        </div>
+        <div class="dock-subtotal" id="b-subtotal">¥1,325.00</div>
+        <button type="button" class="btn-submit" onclick="submitEntry('b')">保存 (F1)</button>
+      </div>
+    </div>
+
+    <!-- 表格工具条 (快速筛选) -->
+    <div class="table-toolbar">
+      <div class="filter-pills">
+        <div class="filter-pill active">全部 (328)</div>
+        <div class="filter-pill">进货 (312)</div>
+        <div class="filter-pill">退货 (16)</div>
+        <div class="filter-pill">待付款 (12)</div>
+      </div>
+      <div style="display: flex; gap: 8px">
+        <input type="text" placeholder="搜索单号/编号/供货商..." style="height: 26px; padding: 2px 8px; border: 1px solid var(--fui-stroke-1); border-radius: 4px; font-size: 12px; width: 180px;" />
+      </div>
+    </div>
+
+    <!-- 2. 中间表格 (主副内容双行展示) -->
+    <div class="table-container">
+      <table class="purchase-table">
+        <thead>
+          <tr>
+            <th style="width: 36px; text-align: center"><input type="checkbox" /></th>
+            <th style="width: 95px">日期</th>
+            <th style="width: 190px">商品与规格</th>
+            <th style="min-width: 220px">供货商与送货地址</th>
+            <th style="width: 110px; text-align: right">数量 / 单价</th>
+            <th style="width: 110px; text-align: right">小计金额</th>
+            <th style="width: 120px; text-align: center">流转状态</th>
+            <th style="min-width: 180px">备注说明</th>
+            <th style="width: 70px; text-align: center">操作</th>
+          </tr>
+        </thead>
+        <tbody id="table-body">
+          <!-- 默认第 1 行 -->
+          <tr>
+            <td style="text-align: center"><input type="checkbox" /></td>
+            <td style="color: var(--fui-text-3)">2026-09-03</td>
+            <td>
+              <div class="cell-double">
+                <span class="cell-primary">SP-8823-A01</span>
+                <span class="cell-secondary">不锈钢角码 90度加厚 · 个</span>
+              </div>
+            </td>
+            <td>
+              <div class="cell-double">
+                <span class="cell-primary"><span class="supplier-badge">核心</span> 浙江巨力精密机械有限公司</span>
+                <span class="cell-secondary">📍 浙江省杭州市余杭区仓前街道人工智能小镇5幢B座101仓</span>
+              </div>
+            </td>
+            <td style="text-align: right">
+              <div class="cell-double">
+                <span class="cell-primary" style="justify-content: flex-end">1,200</span>
+                <span class="cell-secondary">单价: ¥4.50</span>
+              </div>
+            </td>
+            <td style="text-align: right; font-weight: 600; color: var(--fui-text-1)">¥5,400.00</td>
+            <td style="text-align: center">
+              <div class="cell-double" style="align-items: center">
+                <span class="status-badge success">● 已入库</span>
+                <span class="status-badge warning" style="margin-top: 2px">待付款</span>
+              </div>
+            </td>
+            <td>
+              <span class="cell-secondary" title="随货附带材质质检报告，包装需防水处理">
+                随货附带材质质检报告，包装需防水处理，下周一前必须入库完毕
+              </span>
+            </td>
+            <td style="text-align: center">
+              <button class="btn-action">编辑</button>
+            </td>
+          </tr>
+
+          <!-- 第 2 行 -->
+          <tr>
+            <td style="text-align: center"><input type="checkbox" /></td>
+            <td style="color: var(--fui-text-3)">2026-09-02</td>
+            <td>
+              <div class="cell-double">
+                <span class="cell-primary">SP-7712-B09</span>
+                <span class="cell-secondary">伺服驱动电机 400W 220V · 台</span>
+              </div>
+            </td>
+            <td>
+              <div class="cell-double">
+                <span class="cell-primary"><span class="supplier-badge">直供</span> 无锡信捷电气股份有限公司</span>
+                <span class="cell-secondary">📍 江苏省无锡市新吴区汉江路科技园C栋收货处</span>
+              </div>
+            </td>
+            <td style="text-align: right">
+              <div class="cell-double">
+                <span class="cell-primary" style="justify-content: flex-end">30</span>
+                <span class="cell-secondary">单价: ¥480.00</span>
+              </div>
+            </td>
+            <td style="text-align: right; font-weight: 600; color: var(--fui-text-1)">¥14,400.00</td>
+            <td style="text-align: center">
+              <div class="cell-double" style="align-items: center">
+                <span class="status-badge success">● 已入库</span>
+                <span class="status-badge success" style="margin-top: 2px">已付款</span>
+              </div>
+            </td>
+            <td>
+              <span class="cell-secondary">无特殊要求，现货直接入库</span>
+            </td>
+            <td style="text-align: center">
+              <button class="btn-action">编辑</button>
+            </td>
+          </tr>
+
+          <!-- 第 3 行 -->
+          <tr>
+            <td style="text-align: center"><input type="checkbox" /></td>
+            <td style="color: var(--fui-text-3)">2026-09-01</td>
+            <td>
+              <div class="cell-double">
+                <span class="cell-primary" style="color: var(--fui-status-danger-fg)">SP-6631-T02 (退货)</span>
+                <span class="cell-secondary">高压橡胶管 10米耐磨抗冻 · 根</span>
+              </div>
+            </td>
+            <td>
+              <div class="cell-double">
+                <span class="cell-primary"><span class="supplier-badge">普通</span> 常州华威管业有限公司</span>
+                <span class="cell-secondary">📍 江苏省常州市武进区高新产业园2号厂区退货组</span>
+              </div>
+            </td>
+            <td style="text-align: right">
+              <div class="cell-double">
+                <span class="cell-primary" style="justify-content: flex-end; color: var(--fui-status-danger-fg)">-15</span>
+                <span class="cell-secondary">单价: ¥38.00</span>
+              </div>
+            </td>
+            <td style="text-align: right; font-weight: 600; color: var(--fui-status-danger-fg)">-¥570.00</td>
+            <td style="text-align: center">
+              <div class="cell-double" style="align-items: center">
+                <span class="status-badge success">已退库</span>
+                <span class="status-badge warning" style="margin-top: 2px">待退款</span>
+              </div>
+            </td>
+            <td>
+              <span class="cell-secondary" style="color: #b26b00">
+                接头口径公差偏大无法装配，协商整批退货处理
+              </span>
+            </td>
+            <td style="text-align: center">
+              <button class="btn-action">编辑</button>
+            </td>
+          </tr>
+
+          <!-- 第 4 行 -->
+          <tr>
+            <td style="text-align: center"><input type="checkbox" /></td>
+            <td style="color: var(--fui-text-3)">2026-08-31</td>
+            <td>
+              <div class="cell-double">
+                <span class="cell-primary">SP-9901-X03</span>
+                <span class="cell-secondary">精密轴承 608ZZ 静音级 · 盒</span>
+              </div>
+            </td>
+            <td>
+              <div class="cell-double">
+                <span class="cell-primary"><span class="supplier-badge">核心</span> 洛阳轴承科技集团</span>
+                <span class="cell-secondary">📍 河南省洛阳市涧西区工业大道88号中心仓</span>
+              </div>
+            </td>
+            <td style="text-align: right">
+              <div class="cell-double">
+                <span class="cell-primary" style="justify-content: flex-end">200</span>
+                <span class="cell-secondary">单价: ¥18.00</span>
+              </div>
+            </td>
+            <td style="text-align: right; font-weight: 600; color: var(--fui-text-1)">¥3,600.00</td>
+            <td style="text-align: center">
+              <div class="cell-double" style="align-items: center">
+                <span class="status-badge success">● 已入库</span>
+                <span class="status-badge success" style="margin-top: 2px">已付款</span>
+              </div>
+            </td>
+            <td>
+              <span class="cell-secondary">加急空运到付</span>
+            </td>
+            <td style="text-align: center">
+              <button class="btn-action">编辑</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 方案 A：吸底录入外壳 (包含微型匹配反馈条 + 录入栏) -->
+    <div id="bottom-dock-wrapper" class="bottom-dock-wrapper">
+      
+      <!-- 动态匹配信息浮条 (24px 高度，匹配到编号后实时呈现) -->
+      <div id="match-ribbon" class="match-ribbon">
+        <div class="match-chips" id="match-chips-container">
+          <span style="font-weight: 600; color: #0f6cbd; display: flex; align-items: center; gap: 4px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+            档案匹配:
+          </span>
+          <span class="match-chip">供货商: <strong id="ribbon-supplier">浙江巨力精密机械</strong></span>
+          <span class="match-chip">规格: <strong id="ribbon-spec">90度加厚角码</strong></span>
+          <span class="match-chip">单位: <strong id="ribbon-unit">个</strong></span>
+          <span class="match-chip price-chip">上次进价: <strong id="ribbon-price">¥4.50</strong></span>
+        </div>
+        <div class="quick-codes">
+          <span style="color: var(--fui-text-3)">快速测试:</span>
+          <button type="button" class="quick-code-btn" onclick="testCode('SP-8823')">SP-8823 (命中)</button>
+          <button type="button" class="quick-code-btn" onclick="testCode('SP-7712')">SP-7712 (命中)</button>
+          <button type="button" class="quick-code-btn" onclick="testCode('SP-9999')">SP-9999 (未命中)</button>
+        </div>
+      </div>
+
+      <!-- 单行录入区 -->
+      <div id="bottom-dock-bar" class="bottom-dock-bar">
+        <div class="dock-title-bar">
+          <div class="dock-title-left">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+            常驻吸底做单
+            <span style="font-weight: normal; font-size: 11px; color: var(--fui-text-3)">（输入编号自动匹配档案 · Enter流转 · F1提交）</span>
+          </div>
+          <div style="font-size: 11px">
+            快捷键: <span class="dock-kbd">F1</span> 提交 | <span class="dock-kbd">F2</span> 清空 | <span class="dock-kbd">Enter</span> 流转
+          </div>
+        </div>
+
+        <div class="dock-input-row">
+          <!-- 进货日期 -->
+          <div class="form-ctrl">
+            <input type="date" value="2026-09-03" id="a-date" />
+          </div>
+          <!-- 编号 -->
+          <div class="form-ctrl">
+            <input
+              type="text"
+              placeholder="商品编号 (回车匹配)"
+              value="SP-8823"
+              id="a-code"
+              oninput="handleCodeInput(this.value)"
+              onkeydown="if(event.key==='Enter'){event.preventDefault(); document.getElementById('a-qty').focus(); document.getElementById('a-qty').select();}"
+            />
+          </div>
+          <!-- 数量 -->
+          <div class="form-ctrl">
+            <input type="number" placeholder="数量" value="100" id="a-qty" oninput="calcSubtotal('a')" onkeydown="if(event.key==='Enter'){event.preventDefault(); document.getElementById('a-price').focus(); document.getElementById('a-price').select();}" />
+          </div>
+          <!-- 单价 -->
+          <div class="form-ctrl">
+            <input type="number" placeholder="单价" value="4.50" id="a-price" oninput="calcSubtotal('a')" onkeydown="if(event.key==='Enter'){event.preventDefault(); document.getElementById('a-addr').focus(); document.getElementById('a-addr').select();}" />
+          </div>
+          <!-- 送货地址 (带向上弹出的建议) -->
+          <div class="form-ctrl">
+            <input type="text" placeholder="送货地址 (聚焦看效果)" value="杭州市余杭区人工智能小镇101仓" id="a-addr" onfocus="showDropup(true)" onblur="showDropup(false)" onkeydown="if(event.key==='Enter'){event.preventDefault(); document.getElementById('a-remark').focus(); document.getElementById('a-remark').select();}" />
+            <div id="dropup-menu" class="dropup-menu">
+              <div class="dropup-item" onmousedown="selectAddr('杭州市余杭区人工智能小镇101仓')">📍 杭州市余杭区人工智能小镇101仓 (默认仓库)</div>
+              <div class="dropup-item" onmousedown="selectAddr('上海市松江区科技路188号2号门')">📍 上海市松江区科技路188号2号门</div>
+            </div>
+          </div>
+          <!-- 备注 -->
+          <div class="form-ctrl">
+            <input type="text" placeholder="备注信息..." value="防潮包装，随货带检验单" id="a-remark" onkeydown="if(event.key==='Enter'){event.preventDefault(); submitEntry('a');}" />
+          </div>
+          <!-- 小计 -->
+          <div class="dock-subtotal" id="a-subtotal">¥450.00</div>
+          <!-- 保存 -->
+          <button type="button" class="btn-submit" onclick="submitEntry('a')">
+            保存 (F1)
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    let currentScheme = 'A';
+    let isTopCollapsed = false;
+
+    // 模拟的商品档案库
+    const GOODS_DB = {
+      'SP-8823': {
+        supplier: '浙江巨力精密机械',
+        spec: '90度加厚角码',
+        unit: '个',
+        price: '4.50',
+        addr: '杭州市余杭区人工智能小镇101仓'
+      },
+      'SP-7712': {
+        supplier: '无锡信捷电气',
+        spec: '伺服驱动电机 400W',
+        unit: '台',
+        price: '480.00',
+        addr: '无锡市新吴区科技园C栋收货处'
+      },
+      'SP-9901': {
+        supplier: '洛阳轴承科技集团',
+        spec: '608ZZ 静音级轴承',
+        unit: '盒',
+        price: '18.00',
+        addr: '洛阳市涧西区中心仓'
+      }
+    };
+
+    function handleCodeInput(code) {
+      code = code.trim().toUpperCase();
+      const ribbon = document.getElementById('match-ribbon');
+      const container = document.getElementById('match-chips-container');
+
+      if (!code) {
+        ribbon.className = 'match-ribbon';
+        container.innerHTML = `<span style="color: var(--fui-text-3);">⌨ 请在编号框输入商品编码以自动匹配档案信息...</span>`;
+        return;
+      }
+
+      if (GOODS_DB[code]) {
+        const item = GOODS_DB[code];
+        ribbon.className = 'match-ribbon';
+        container.innerHTML = `
+          <span style="font-weight: 600; color: #0f6cbd; display: flex; align-items: center; gap: 4px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+            匹配成功:
+          </span>
+          <span class="match-chip">供货商: <strong>${item.supplier}</strong></span>
+          <span class="match-chip">规格: <strong>${item.spec}</strong></span>
+          <span class="match-chip">单位: <strong>${item.unit}</strong></span>
+          <span class="match-chip price-chip">带出进价: <strong>¥${item.price}</strong></span>
+        `;
+        // 自动回填单价和地址
+        document.getElementById('a-price').value = item.price;
+        if (item.addr) document.getElementById('a-addr').value = item.addr;
+        calcSubtotal('a');
+      } else {
+        // 未匹配
+        ribbon.className = 'match-ribbon miss';
+        container.innerHTML = `
+          <span style="font-weight: 600; color: #b26b00; display: flex; align-items: center; gap: 4px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            未命中档案:
+          </span>
+          <span>未找到编码「<strong>${code}</strong>」的商品档案，系统将按临时货品处理，或按 <button type="button" class="quick-code-btn" style="color: #0f6cbd;" onclick="alert('弹出快速新建商品档案窗口')">+快捷新增档案</button></span>
+        `;
+      }
+    }
+
+    function testCode(code) {
+      document.getElementById('a-code').value = code;
+      handleCodeInput(code);
+    }
+
+    function switchScheme(scheme) {
+      currentScheme = scheme;
+      const btnTabs = document.querySelectorAll('.tab-btn');
+      btnTabs.forEach((btn, idx) => {
+        btn.classList.toggle('active', (scheme === 'A' && idx === 0) || (scheme === 'B' && idx === 1));
+      });
+
+      const descA = document.getElementById('desc-a');
+      const descB = document.getElementById('desc-b');
+      const bottomDock = document.getElementById('bottom-dock-wrapper');
+      const topDock = document.getElementById('top-entry-bar');
+
+      if (scheme === 'A') {
+        descA.style.display = 'flex';
+        descB.style.display = 'none';
+        bottomDock.style.display = 'block';
+        topDock.style.display = 'none';
+      } else {
+        descA.style.display = 'none';
+        descB.style.display = 'flex';
+        bottomDock.style.display = 'none';
+        topDock.style.display = 'block';
+      }
+    }
+
+    function toggleTopCollapse() {
+      isTopCollapsed = !isTopCollapsed;
+      const topBar = document.getElementById('top-entry-bar');
+      const grid = document.getElementById('top-input-grid');
+      const icon = document.getElementById('collapse-icon');
+      const text = document.getElementById('collapse-text');
+
+      if (isTopCollapsed) {
+        grid.style.display = 'none';
+        topBar.classList.add('collapsed');
+        icon.innerText = '▼';
+        text.innerText = '展开录入栏 (Alt+N)';
+      } else {
+        grid.style.display = 'grid';
+        topBar.classList.remove('collapsed');
+        icon.innerText = '▲';
+        text.innerText = '收起录入栏 (Alt+N)';
+      }
+    }
+
+    function showDropup(show) {
+      const menu = document.getElementById('dropup-menu');
+      if (show) menu.classList.add('active');
+      else setTimeout(() => menu.classList.remove('active'), 200);
+    }
+
+    function selectAddr(addr) {
+      document.getElementById('a-addr').value = addr;
+    }
+
+    function calcSubtotal(prefix) {
+      const q = parseFloat(document.getElementById(`${prefix}-qty`).value) || 0;
+      const p = parseFloat(document.getElementById(`${prefix}-price`).value) || 0;
+      const total = q * p;
+      document.getElementById(`${prefix}-subtotal`).innerText = '¥' + total.toFixed(2);
+    }
+
+    function submitEntry(prefix) {
+      const date = document.getElementById(`${prefix}-date`).value;
+      const code = document.getElementById(`${prefix}-code`).value || 'SP-TEMP-001';
+      const matched = GOODS_DB[code.trim().toUpperCase()];
+      const supplier = matched ? matched.supplier : '临时供应商';
+      const spec = matched ? matched.spec : '通用规格配件';
+      const unit = matched ? matched.unit : '件';
+      const qty = parseFloat(document.getElementById(`${prefix}-qty`).value) || 1;
+      const price = parseFloat(document.getElementById(`${prefix}-price`).value) || 0;
+      const addr = document.getElementById(`${prefix}-addr`).value || '未填地址';
+      const remark = document.getElementById(`${prefix}-remark`).value || '—';
+      const subtotal = (qty * price).toFixed(2);
+
+      // 插入到表格第一行
+      const tbody = document.getElementById('table-body');
+      const tr = document.createElement('tr');
+      tr.className = 'row-highlight';
+      tr.innerHTML = `
+        <td style="text-align: center"><input type="checkbox" /></td>
+        <td style="color: var(--fui-text-3)">${date}</td>
+        <td>
+          <div class="cell-double">
+            <span class="cell-primary">${code}</span>
+            <span class="cell-secondary">${spec} · ${unit}</span>
+          </div>
+        </td>
+        <td>
+          <div class="cell-double">
+            <span class="cell-primary"><span class="supplier-badge">直供</span> ${supplier}</span>
+            <span class="cell-secondary">📍 ${addr}</span>
+          </div>
+        </td>
+        <td style="text-align: right">
+          <div class="cell-double">
+            <span class="cell-primary" style="justify-content: flex-end">${qty}</span>
+            <span class="cell-secondary">单价: ¥${price.toFixed(2)}</span>
+          </div>
+        </td>
+        <td style="text-align: right; font-weight: 600; color: var(--fui-text-1)">¥${subtotal}</td>
+        <td style="text-align: center">
+          <div class="cell-double" style="align-items: center">
+            <span class="status-badge warning">未入库</span>
+            <span class="status-badge warning" style="margin-top: 2px">待付款</span>
+          </div>
+        </td>
+        <td>
+          <span class="cell-secondary">${remark}</span>
+        </td>
+        <td style="text-align: center">
+          <button class="btn-action">编辑</button>
+        </td>
+      `;
+
+      tbody.insertBefore(tr, tbody.firstChild);
+
+      // 显示微动效提示
+      const toast = document.getElementById('toast');
+      toast.classList.remove('show');
+      void toast.offsetWidth; // trigger reflow
+      toast.classList.add('show');
+
+      // 自动滚动到顶部观察
+      const container = document.querySelector('.table-container');
+      container.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // 监听键盘事件 (F1, Alt+N)
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'F1') {
+        e.preventDefault();
+        submitEntry(currentScheme === 'A' ? 'a' : 'b');
+      }
+      if (e.altKey && (e.key === 'n' || e.key === 'N')) {
+        e.preventDefault();
+        if (currentScheme === 'B') toggleTopCollapse();
+      }
+    });
+
+    // 页面加载默认初始化触发一次匹配状态展示
+    window.addEventListener('DOMContentLoaded', () => {
+      handleCodeInput(document.getElementById('a-code').value);
+    });
+  </script>
+</body>
+</html>

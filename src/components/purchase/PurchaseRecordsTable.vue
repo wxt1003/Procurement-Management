@@ -531,8 +531,8 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
             </th>
             <th scope="col" aria-sort="none" style="width: 110px">进货日期</th>
             <th scope="col" aria-sort="none" style="width: 150px">商品编号</th>
-            <th scope="col" aria-sort="none" style="min-width: 160px; max-width: 220px">供货商名称</th>
-            <th v-if="optionalColumns.spec" scope="col" aria-sort="none" style="min-width: 140px; max-width: 180px">规格型号</th>
+            <th scope="col" aria-sort="none" style="min-width: 160px; max-width: 220px">供货商信息</th>
+            <th v-if="optionalColumns.spec" scope="col" aria-sort="none" style="min-width: 140px; max-width: 180px">规格</th>
             <th v-if="optionalColumns.unit" scope="col" aria-sort="none" style="width: 54px; text-align: center">单位</th>
             <th scope="col" aria-sort="none" style="width: 108px; text-align: right">进货数量</th>
             <th v-if="optionalColumns.price" scope="col" aria-sort="none" style="width: 100px; text-align: right">进货单价</th>

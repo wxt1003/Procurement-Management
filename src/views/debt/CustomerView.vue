@@ -9,7 +9,6 @@ import ToggleSwitch from 'primevue/toggleswitch'
 import Select from 'primevue/select'
 import { getCustomers, createCustomer, updateCustomer, createLedger, setCustomerActive } from '../../services/debtService'
 import CustomerFormModal from '../../components/debt/CustomerFormModal.vue'
-import KpiCard from '../../components/common/KpiCard.vue'
 import SearchBox from '../../components/common/SearchBox.vue'
 import Pagination from '../../components/layout/Pagination.vue'
 import { errMsg } from '../../utils/errors'
@@ -37,16 +36,10 @@ const page = ref(1)
 const pageSize = ref(25)
 
 const TYPE_OPTIONS = [
-  { label: '全部',     value: '' as const },
-  { label: '公司',     value: 'COMPANY' as const },
-  { label: '个人',     value: 'INDIVIDUAL' as const },
-  { label: '零售',     value: 'RETAIL' as const },
-]
-const BALANCE_OPTIONS = [
-  { label: '全部客户', value: '' as const },
-  { label: '有欠款', value: 'debt' as const },
-  { label: '已结清', value: 'settled' as const },
-  { label: '有结余', value: 'credit' as const },
+  { label: '所有客户类型', value: '' as const },
+  { label: '公司客户',     value: 'COMPANY' as const },
+  { label: '个人客户',     value: 'INDIVIDUAL' as const },
+  { label: '零售客户',     value: 'RETAIL' as const },
 ]
 const SORT_OPTIONS = [
   { label: '默认排序', value: '' as const },
@@ -73,6 +66,8 @@ const pagedCustomers = computed(() => {
 
 const totalDebt = computed(() => sumMoney(customers.value.map(c => c.totalDebt)))
 const debtCustomerCount = computed(() => customers.value.filter(c => moneyToCents(c.totalDebt) > 0).length)
+const settledCustomerCount = computed(() => customers.value.filter(c => moneyToCents(c.totalDebt) === 0).length)
+const creditCustomerCount = computed(() => customers.value.filter(c => moneyToCents(c.totalDebt) < 0).length)
 const activeLedgerCount = computed(() => customers.value.reduce((sum, c) => sum + c.activeLedgers, 0))
 
 async function load(silent = false) {
@@ -182,14 +177,14 @@ function confirmSetCustomerInactive(c: Customer) {
 
 const customerActionItems = computed(() => [
   {
-    label: '编辑',
+    label: '编辑资料',
     icon: 'edit',
     command: () => {
       if (actionCustomer.value) openEdit(actionCustomer.value)
     },
   },
   {
-    label: '查看账本',
+    label: '查看账本明细',
     icon: 'book',
     command: () => {
       if (actionCustomer.value) openCustomerLedgers(actionCustomer.value)
@@ -229,15 +224,6 @@ async function copyPhone(event: MouseEvent, customer: Customer) {
   }
 }
 
-function rowClass(data: Customer) {
-  return {
-    'row-has-debt': balanceKind(data.totalDebt) === 'debt',
-    'row-has-credit': balanceKind(data.totalDebt) === 'credit',
-    'row-neutral': balanceKind(data.totalDebt) === 'settled',
-    'row-inactive': data.status === 'INACTIVE',
-  }
-}
-
 function fmtAmount(v: number) {
   const num = Number(v || 0)
   const formatted = Math.abs(num).toLocaleString('zh-CN', {
@@ -248,14 +234,9 @@ function fmtAmount(v: number) {
 }
 
 function typeLabel(t: CustomerType) {
-  if (t === 'COMPANY') return '公司客户'
-  if (t === 'RETAIL') return '零售客户'
-  return '个人客户'
-}
-function typeIcon(t: CustomerType) {
-  if (t === 'COMPANY') return 'building-community'
-  if (t === 'RETAIL') return 'shopping-cart'
-  return 'person'
+  if (t === 'COMPANY') return '公司'
+  if (t === 'RETAIL') return '零售'
+  return '个人'
 }
 
 function balanceKind(value: number): Exclude<BalanceFilter, ''> {
@@ -271,9 +252,13 @@ function balanceLabel(value: number) {
   return '已结清'
 }
 
-function relationshipDate(c: Customer) {
-  if (balanceKind(c.totalDebt) === 'debt' && c.debtSince) return `欠款始于 ${c.debtSince}`
-  return `建档于 ${c.createdAt}`
+function debtDaysCount(c: Customer): number | null {
+  if (balanceKind(c.totalDebt) !== 'debt' || !c.debtSince) return null
+  const debtDate = new Date(`${c.debtSince}T00:00:00`).getTime()
+  if (!Number.isFinite(debtDate)) return null
+  const now = new Date().getTime()
+  const diff = Math.floor((now - debtDate) / (1000 * 60 * 60 * 24))
+  return diff >= 0 ? diff : 0
 }
 
 function debtAgeValue(c: Customer) {
@@ -307,282 +292,321 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 <template>
   <div class="customer-workspace" role="main" aria-label="客户与往来欠款管理">
-    <!-- ── 1. KPI Metrics Section ── -->
-    <section class="kpi-grid" role="region" aria-label="客户与欠款数据概览">
-      <KpiCard
-        title="欠款总额"
-        subtitle="(Total Debt)"
-        :value="fmtAmount(totalDebt)"
-        description="当前客户待收总额"
-        icon="cash"
-        tone="danger"
-      />
-      <KpiCard
-        title="欠款客户"
-        subtitle="(Debtor Count)"
-        :value="debtCustomerCount"
-        description="当前存在欠款的客户"
-        icon="warning"
-        tone="warning"
-      />
-      <KpiCard
-        title="客户总数"
-        subtitle="(Total Customers)"
-        :value="customers.length"
-        description="当前已载入客户数量"
-        icon="people"
-        tone="info"
-      />
-      <KpiCard
-        title="活跃账本"
-        subtitle="(Active Ledgers)"
-        :value="activeLedgerCount"
-        description="正在使用的账本"
-        icon="book-2"
-        tone="primary"
-      />
-    </section>
-
-    <!-- ── 2. Toolbar & Filter Row ── -->
-    <div class="customer-toolbar-row">
-      <section class="filter-card" role="search" aria-label="客户筛选与排序">
-        <div class="filter-bar">
-          <SearchBox v-model="filters.search" placeholder="按客户名称或电话搜索..." />
-
-          <!-- 客户类型 Segment -->
-          <div class="filter-group">
-            <div class="type-segment" role="group" aria-label="客户类型">
-              <button
-                v-for="option in TYPE_OPTIONS"
-                :key="option.value || 'all'"
-                type="button"
-                :class="{ active: filters.type === option.value }"
-                @click="filters.type = option.value"
-              >
-                {{ option.label }}
-              </button>
-            </div>
-          </div>
-
-          <!-- 余额状态 Segment -->
-          <div class="filter-group">
-            <div class="type-segment" role="group" aria-label="余额状态">
-              <button
-                v-for="option in BALANCE_OPTIONS"
-                :key="option.value || 'balance-all'"
-                type="button"
-                :class="{ active: filters.balance === option.value }"
-                @click="filters.balance = option.value"
-              >
-                {{ option.label }}
-              </button>
-            </div>
-          </div>
-
-          <!-- 排序选择 -->
-          <div class="sort-control">
-            <Select
-              v-model="filters.sort"
-              :options="SORT_OPTIONS"
-              placeholder="默认排序"
-              option-label="label"
-              option-value="value"
-              class="customer-sort"
-              aria-label="客户排序"
-            />
-          </div>
-
-          <!-- 显示不活跃客户开关 -->
-          <label class="inactive-switch">
-            <ToggleSwitch v-model="showInactive" @change="onInactiveScopeChange" />
-            <span>显示不活跃客户</span>
-          </label>
-
-          <span class="result-count tnum">显示 {{ pagedCustomers.length }} / {{ filtered.length }} 位客户</span>
+    <!-- ── 1. 顶部极简资金与客户看板 (Hero Summary Bar) ── -->
+    <header class="customer-hero-bar" role="region" aria-label="客户欠款概览">
+      <div class="hero-left">
+        <div class="hero-debt-stat">
+          <span class="hero-label">客户欠款总额 (Total Debt)</span>
+          <span class="hero-value tnum">{{ fmtAmount(totalDebt) }}</span>
         </div>
-      </section>
-
-      <!-- 操作按钮栏 -->
-      <section class="customer-actions-card" role="toolbar" aria-label="客户快捷操作">
-        <div class="customer-page-actions">
-          <Button
-            size="small"
-            class="add-customer-btn fui-btn-primary"
-            @click="openAdd"
-          >
-            <FluentIcon name="add" :size="14" />
-            <span>添加客户</span>
-          </Button>
-          <Button
-            size="small"
-            severity="secondary"
-            outlined
-            disabled
-            class="fui-btn-secondary"
-          >
-            <FluentIcon name="arrow-download" :size="14" />
-            <span>导入</span>
-          </Button>
-          <Button
-            size="small"
-            severity="secondary"
-            outlined
-            disabled
-            class="fui-btn-secondary"
-          >
-            <FluentIcon name="arrow-upload" :size="14" />
-            <span>导出</span>
-          </Button>
+        <div class="hero-metric-pills">
+          <div class="hero-pill warning" :class="{ active: filters.balance === 'debt' }" @click="filters.balance = filters.balance === 'debt' ? '' : 'debt'">
+            <span class="dot warning"></span>
+            <span>有欠款客户:</span>
+            <strong class="tnum">{{ debtCustomerCount }} 位</strong>
+          </div>
+          <div class="hero-pill" :class="{ active: filters.balance === '' }" @click="filters.balance = ''">
+            <span>客户总计:</span>
+            <strong class="tnum">{{ customers.length }} 位</strong>
+          </div>
+          <div class="hero-pill">
+            <span>活跃账本:</span>
+            <strong class="tnum">{{ activeLedgerCount }} 个</strong>
+          </div>
         </div>
-      </section>
+      </div>
+      <div class="hero-right">
+        <Button
+          size="small"
+          class="fui-btn-primary add-cust-btn"
+          @click="openAdd"
+        >
+          <FluentIcon name="add" :size="14" />
+          <span>添加客户</span>
+        </Button>
+      </div>
+    </header>
+
+    <!-- ── 2. 分流 Tab 与轻量工具栏 ── -->
+    <div class="customer-filter-toolbar" role="search" aria-label="客户分面筛选与排序">
+      <!-- 业务分面 Tab -->
+      <div class="customer-facet-tabs" role="tablist" aria-label="按往来余额状态筛选">
+        <button
+          type="button"
+          role="tab"
+          class="facet-tab-btn"
+          :class="{ active: filters.balance === '' }"
+          :aria-selected="filters.balance === ''"
+          @click="filters.balance = ''"
+        >
+          <span>全部客户</span>
+          <span class="facet-badge">{{ customers.length }}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="facet-tab-btn"
+          :class="{ active: filters.balance === 'debt' }"
+          :aria-selected="filters.balance === 'debt'"
+          @click="filters.balance = 'debt'"
+        >
+          <span class="dot danger"></span>
+          <span>有欠款</span>
+          <span class="facet-badge danger">{{ debtCustomerCount }}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="facet-tab-btn"
+          :class="{ active: filters.balance === 'credit' }"
+          :aria-selected="filters.balance === 'credit'"
+          @click="filters.balance = 'credit'"
+        >
+          <span>有结余</span>
+          <span class="facet-badge">{{ creditCustomerCount }}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="facet-tab-btn"
+          :class="{ active: filters.balance === 'settled' }"
+          :aria-selected="filters.balance === 'settled'"
+          @click="filters.balance = 'settled'"
+        >
+          <span>已结清</span>
+          <span class="facet-badge">{{ settledCustomerCount }}</span>
+        </button>
+      </div>
+
+      <!-- 工具栏检索、分类与排序 -->
+      <div class="customer-filter-controls">
+        <SearchBox v-model="filters.search" placeholder="按客户名称或电话搜索..." />
+
+        <!-- 客户类型下拉 -->
+        <Select
+          v-model="filters.type"
+          :options="TYPE_OPTIONS"
+          option-label="label"
+          option-value="value"
+          class="fui-dropdown-select"
+          aria-label="筛选客户类型"
+        />
+
+        <!-- 排序选择下拉 -->
+        <Select
+          v-model="filters.sort"
+          :options="SORT_OPTIONS"
+          placeholder="默认排序"
+          option-label="label"
+          option-value="value"
+          class="fui-dropdown-select sort-select"
+          aria-label="客户排序"
+        />
+
+        <!-- 显示不活跃客户开关 -->
+        <label class="inactive-switch-box" title="勾选显示已被标记为不活跃的客户档案">
+          <ToggleSwitch v-model="showInactive" @change="onInactiveScopeChange" />
+          <span>不活跃</span>
+        </label>
+      </div>
     </div>
 
-    <!-- ── 3. Table / Directory List Area ── -->
-    <div class="table-area" role="region" aria-label="客户列表">
+    <!-- ── 3. 专业双行财务表格 ── -->
+    <div class="customer-table-area" role="region" aria-label="客户列表">
       <div class="table-card">
-        <div class="directory-head" aria-hidden="true">
-          <span>客户档案</span>
-          <span>往来概况</span>
-          <span class="align-right">往来余额</span>
-          <span class="align-right">操作</span>
-        </div>
+        <div class="customer-table-wrap">
+          <table class="fui-debt-table" aria-label="客户欠款与往来列表">
+            <thead>
+              <tr>
+                <th scope="col" style="min-width: 260px">客户档案</th>
+                <th scope="col" style="width: 140px">往来账本</th>
+                <th scope="col" style="width: 210px">欠款时间 / 账龄</th>
+                <th scope="col" style="width: 170px; text-align: right">待收余额</th>
+                <th scope="col" style="width: 130px; text-align: center">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <!-- 加载状态 -->
+              <tr v-if="loading && customers.length === 0">
+                <td colspan="5" class="table-empty-cell">
+                  <div class="empty-flex-box">
+                    <FluentIcon name="sync" :size="24" class="spin loading-icon" />
+                    <span>正在加载客户账务档案...</span>
+                  </div>
+                </td>
+              </tr>
 
-        <div v-if="loading" class="empty-state directory-state">
-          <FluentIcon name="sync" :size="24" class="loading-icon spin" />
-          <strong>正在加载客户数据</strong>
-        </div>
+              <!-- 空数据状态 -->
+              <tr v-else-if="pagedCustomers.length === 0">
+                <td colspan="5" class="table-empty-cell">
+                  <div class="empty-flex-box">
+                    <FluentIcon name="people" :size="32" style="opacity: 0.4" />
+                    <strong>暂无匹配客户</strong>
+                    <span style="color: var(--fui-text-3); font-size: 12px">
+                      {{ customers.length ? '尝试清除或调整上方的搜索与筛选条件。' : '尚未录入客户档案，点击上方按钮添加首个客户。' }}
+                    </span>
+                    <Button
+                      v-if="customers.length === 0"
+                      size="small"
+                      class="fui-btn-primary"
+                      style="margin-top: 6px"
+                      @click="openAdd"
+                    >
+                      <FluentIcon name="add" :size="14" />
+                      <span>添加首个客户</span>
+                    </Button>
+                  </div>
+                </td>
+              </tr>
 
-        <div v-else-if="pagedCustomers.length === 0" class="empty-state directory-state">
-          <FluentIcon name="users-group" :size="32" />
-          <strong>暂无匹配客户</strong>
-          <span>{{ customers.length ? '尝试调整搜索或筛选条件。' : '添加客户后，可在这里管理客户账本。' }}</span>
-          <Button
-            v-if="customers.length === 0"
-            size="small"
-            class="fui-btn-primary"
-            @click="openAdd"
-          >
-            <FluentIcon name="add" :size="14" />
-            <span>添加客户</span>
-          </Button>
-        </div>
+              <!-- 客户数据行 -->
+              <tr
+                v-for="c in pagedCustomers"
+                :key="c.id"
+                class="customer-table-row"
+                :class="{ 'is-inactive': c.status === 'INACTIVE' }"
+                tabindex="0"
+                @click="openCustomerLedgers(c)"
+                @keydown.enter.prevent="openCustomerLedgers(c)"
+              >
+                <!-- 1. 客户主体 (双行排版) -->
+                <td>
+                  <div class="cust-main-cell">
+                    <div class="cust-primary-line">
+                      <strong class="cust-title" :title="c.name">{{ c.name }}</strong>
+                      <span class="cust-tag" :class="`tag-${c.type.toLowerCase()}`">
+                        {{ typeLabel(c.type) }}
+                      </span>
+                      <span v-if="c.status === 'INACTIVE'" class="inactive-badge">不活跃</span>
+                    </div>
+                    <div class="cust-secondary-line">
+                      <span v-if="c.phone" class="cust-phone-wrap tnum">
+                        <FluentIcon name="phone" :size="11" />
+                        <span>{{ c.phone }}</span>
+                        <button
+                          type="button"
+                          class="phone-copy-btn"
+                          title="复制电话"
+                          @click="copyPhone($event, c)"
+                        >
+                          <FluentIcon name="copy" :size="11" />
+                        </button>
+                      </span>
+                      <span v-else class="cust-phone-empty">未填写电话</span>
+                      <span v-if="c.remark" class="cust-remark-text" :title="c.remark">
+                        · {{ c.remark }}
+                      </span>
+                    </div>
+                  </div>
+                </td>
 
-        <div v-else class="customer-directory-scroll" role="list">
-          <article
-            v-for="data in pagedCustomers"
-            :key="data.id"
-            class="customer-row"
-            :class="rowClass(data)"
-            role="listitem"
-            tabindex="0"
-            :aria-label="`查看 ${data.name} 的客户账本`"
-            @click="openCustomerLedgers(data)"
-            @keydown.enter.prevent="openCustomerLedgers(data)"
-          >
-            <!-- 客户主体档案 -->
-            <div class="customer-cell">
-              <div class="customer-type-icon" :class="`type-${data.type.toLowerCase()}`">
-                <FluentIcon :name="typeIcon(data.type)" :size="16" />
-              </div>
-              <div class="customer-meta">
-                <div class="customer-name-line">
-                  <span class="customer-name">{{ data.name }}</span>
-                  <span class="type-pill" :class="`type-${data.type.toLowerCase()}`">
-                    {{ typeLabel(data.type) }}
-                  </span>
-                  <span class="customer-status" :class="{ inactive: data.status === 'INACTIVE' }">
-                    <i></i>{{ data.status === 'INACTIVE' ? '不活跃' : '活跃' }}
-                  </span>
-                </div>
-                <div class="customer-detail">
-                  <span class="customer-phone tnum" :class="{ muted: !data.phone }">
-                    <FluentIcon name="phone" :size="12" />{{ data.phone || '未填写电话' }}
-                  </span>
+                <!-- 2. 往来账本 -->
+                <td>
                   <button
-                    v-if="data.phone"
                     type="button"
-                    class="copy-phone-btn"
-                    :title="`复制 ${data.name} 的电话`"
-                    :aria-label="`复制 ${data.name} 的电话`"
-                    @click="copyPhone($event, data)"
+                    class="ledger-count-badge"
+                    :title="`查看 ${c.name} 的 ${c.activeLedgers} 个账本`"
+                    @click.stop="openCustomerLedgers(c)"
                   >
-                    <FluentIcon name="copy" :size="12" />
+                    <FluentIcon name="book" :size="13" />
+                    <strong class="tnum">{{ c.activeLedgers }}</strong>
+                    <span>个账本</span>
                   </button>
-                  <span v-if="data.remark" class="customer-remark"><i></i>{{ data.remark }}</span>
-                </div>
-              </div>
-            </div>
+                </td>
 
-            <!-- 往来账本概况 -->
-            <div class="relationship-cell">
-              <button
-                type="button"
-                class="ledger-count"
-                :title="`查看 ${data.name} 的全部账本`"
-                @click.stop="openCustomerLedgers(data)"
-              >
-                <FluentIcon name="book-2" :size="14" />
-                <strong class="tnum">{{ data.activeLedgers }}</strong> 个账本
-              </button>
-              <span class="relationship-date tnum" :class="{ debt: balanceKind(data.totalDebt) === 'debt' }">
-                <FluentIcon :name="balanceKind(data.totalDebt) === 'debt' ? 'calendar-dollar' : 'calendar'" :size="12" />
-                {{ relationshipDate(data) }}
-              </span>
-            </div>
+                <!-- 3. 欠款时间与账龄 -->
+                <td>
+                  <div class="age-cell-wrap">
+                    <template v-if="balanceKind(c.totalDebt) === 'debt'">
+                      <span
+                        v-if="debtDaysCount(c) !== null"
+                        class="age-pill"
+                        :class="debtDaysCount(c)! >= 60 ? 'critical' : (debtDaysCount(c)! >= 30 ? 'warning' : 'normal')"
+                      >
+                        <span v-if="debtDaysCount(c)! >= 60">⚠️</span>
+                        <span>已欠款 {{ debtDaysCount(c) }} 天</span>
+                      </span>
+                      <span class="age-sub-date tnum" :title="c.debtSince || ''">
+                        始于 {{ c.debtSince || c.createdAt }}
+                      </span>
+                    </template>
+                    <template v-else-if="balanceKind(c.totalDebt) === 'credit'">
+                      <span class="age-sub-date tnum">建档于 {{ c.createdAt }}</span>
+                      <span class="credit-hint-tag">有预存结余</span>
+                    </template>
+                    <template v-else>
+                      <span class="settled-clean-tag">
+                        <FluentIcon name="checkmark-circle" :size="12" />
+                        <span>账目已结清</span>
+                      </span>
+                    </template>
+                  </div>
+                </td>
 
-            <!-- 往来余额 -->
-            <div class="balance-cell">
-              <span class="balance-label">{{ balanceLabel(data.totalDebt) }}</span>
-              <span
-                class="amount tnum"
-                :class="{
-                  debt: balanceKind(data.totalDebt) === 'debt',
-                  credit: balanceKind(data.totalDebt) === 'credit',
-                  zero: balanceKind(data.totalDebt) === 'settled',
-                }"
-              >
-                {{ fmtAmount(data.totalDebt) }}
-              </span>
-            </div>
+                <!-- 4. 往来余额 (醒目大字) -->
+                <td style="text-align: right">
+                  <div class="balance-cell-wrap">
+                    <div
+                      class="balance-value-text tnum"
+                      :class="{
+                        debt: balanceKind(c.totalDebt) === 'debt',
+                        credit: balanceKind(c.totalDebt) === 'credit',
+                        settled: balanceKind(c.totalDebt) === 'settled',
+                      }"
+                    >
+                      {{ fmtAmount(c.totalDebt) }}
+                    </div>
+                    <div class="balance-sub-label">
+                      {{ balanceLabel(c.totalDebt) }}
+                    </div>
+                  </div>
+                </td>
 
-            <!-- 操作按钮 -->
-            <div class="row-actions">
-              <button
-                type="button"
-                class="ledger-open-link"
-                title="查看该客户的账本"
-                @click.stop="openCustomerLedgers(data)"
-              >
-                查看账本<FluentIcon name="chevron-right" :size="12" />
-              </button>
-              <Button
-                severity="secondary"
-                text
-                rounded
-                class="row-menu-btn"
-                aria-label="更多操作"
-                title="更多操作"
-                @click.stop="openActionMenu($event, data)"
-              >
-                <FluentIcon name="more-vertical" :size="14" />
-              </Button>
-            </div>
-          </article>
+                <!-- 5. 操作列 -->
+                <td style="text-align: center" @click.stop>
+                  <div class="table-action-group">
+                    <button
+                      type="button"
+                      class="action-detail-btn"
+                      title="打开账本查看明细"
+                      @click="openCustomerLedgers(c)"
+                    >
+                      <span>账本</span>
+                      <FluentIcon name="chevron-right" :size="11" />
+                    </button>
+                    <Button
+                      severity="secondary"
+                      text
+                      rounded
+                      class="action-more-btn"
+                      aria-label="更多客户操作"
+                      title="更多操作"
+                      @click="openActionMenu($event, c)"
+                    >
+                      <FluentIcon name="more-horizontal" :size="14" />
+                    </Button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
 
-        <footer class="customer-pagination">
+        <!-- 分页底部 -->
+        <footer class="customer-pagination-bar">
           <Pagination
             :total="filtered.length"
             :page="page"
-            :pageSize="pageSize"
+            :page-size="pageSize"
             @change="onPageChange"
-            @update:pageSize="onPageSizeChange"
+            @update:page-size="onPageSizeChange"
           />
         </footer>
       </div>
     </div>
   </div>
 
+  <!-- 操作菜单 -->
   <Menu ref="actionMenu" :model="customerActionItems" popup class="customer-action-menu">
     <template #item="{ item, props }">
       <a v-bind="props.action" class="p-menu-item-link">
@@ -592,6 +616,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
     </template>
   </Menu>
 
+  <!-- 新增/编辑客户弹窗 -->
   <CustomerFormModal
     :visible="modalVisible"
     :editing-customer="editingCustomer"
@@ -602,78 +627,36 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 <style scoped>
 /* ═══════════════════════════════════════════════════
-   FLUENT 2 DESIGN TOKENS & SYSTEM SPECIFICATION
-   Workspace: Customer Directory & Debt Management
+   FLUENT 2 CUSTOMER VIEW STYLING SPECIFICATION
 ═══════════════════════════════════════════════════ */
 
 .customer-workspace {
-  /* Brand Ramp */
   --fui-brand: #0F6CBD;
   --fui-brand-hover: #115EA3;
   --fui-brand-pressed: #0C3B5E;
   --fui-brand-subtle: #EBF3FC;
-  --fui-brand-subtle-hover: #CFE4FA;
-  --fui-brand-border: #B4D6FA;
-  --fui-brand-foreground: #0F6CBD;
-  --fui-on-brand: #FFFFFF;
-
-  /* Neutral Backgrounds */
   --fui-neutral-bg-1: #FFFFFF;
   --fui-neutral-bg-2: #FAFAFA;
   --fui-neutral-bg-3: #F5F5F5;
-  --fui-neutral-bg-4: #F0F0F0;
-  --fui-neutral-bg-5: #EBEBEB;
+  --fui-neutral-bg-4: #EBEBEB;
   --fui-neutral-hover: rgba(0, 0, 0, 0.035);
-  --fui-neutral-pressed: rgba(0, 0, 0, 0.06);
-  --fui-neutral-selected: #EBF3FC;
-
-  /* Text & Foreground */
   --fui-text-1: #242424;
   --fui-text-2: #424242;
   --fui-text-3: #616161;
-  --fui-text-disabled: #A6A6A6;
-
-  /* Strokes & Borders */
+  --fui-text-disabled: #8A8886;
   --fui-stroke-1: #D1D1D1;
   --fui-stroke-2: #E5E5E5;
   --fui-stroke-subtle: #F0F0F0;
-  --fui-stroke-focus-1: #000000;
-  --fui-stroke-focus-2: #FFFFFF;
-
-  /* Status Colors */
   --fui-status-success-bg: #DFF6DD;
   --fui-status-success-fg: #0E700E;
-  --fui-status-success-stroke: #B1E5AF;
-
   --fui-status-warning-bg: #FFF4CE;
   --fui-status-warning-fg: #835B00;
-  --fui-status-warning-stroke: #FFE17B;
-
   --fui-status-danger-bg: #FDF3F4;
-  --fui-status-danger-fg: #BC1010;
-  --fui-status-danger-stroke: #F8B6BC;
-
-  --fui-status-info-bg: #EFF6FC;
-  --fui-status-info-fg: #0F6CBD;
-  --fui-status-info-stroke: #B8D9F8;
-
-  /* Feather-light clean elevation */
-  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
-  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
-  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04);
-  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08);
-
-  /* Corner Radii */
-  --fui-radius-none: 0px;
-  --fui-radius-sm: 2px;
+  --fui-status-danger-fg: #C42B1C;
+  --fui-radius-sm: 3px;
   --fui-radius-md: 4px;
   --fui-radius-lg: 8px;
-  --fui-radius-xl: 12px;
-  --fui-radius-full: 9999px;
-
-  /* Fonts */
-  --fui-font-base: var(--font-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif);
-  --fui-font-number: var(--font-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
+  --fui-font-base: var(--font-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif);
 
   height: 100%;
   min-height: 0;
@@ -683,345 +666,243 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   background-color: var(--fui-neutral-bg-3);
   font-family: var(--fui-font-base);
   color: var(--fui-text-1);
-  -webkit-font-smoothing: antialiased;
-}
-
-/* ── Dark Theme Overrides ── */
-:global(.dark) .customer-workspace,
-:global([data-theme="dark"]) .customer-workspace {
-  --fui-brand: #115EA3;
-  --fui-brand-hover: #0F6CBD;
-  --fui-brand-pressed: #0C3B5E;
-  --fui-brand-subtle: #0E2942;
-  --fui-brand-subtle-hover: #12385C;
-  --fui-brand-border: #1E4976;
-  --fui-brand-foreground: #479EF5;
-  --fui-on-brand: #FFFFFF;
-
-  --fui-neutral-bg-1: #242424;
-  --fui-neutral-bg-2: #1F1F1F;
-  --fui-neutral-bg-3: #141414;
-  --fui-neutral-bg-4: #0C0C0C;
-  --fui-neutral-bg-5: #2E2E2E;
-  --fui-neutral-hover: rgba(255, 255, 255, 0.05);
-  --fui-neutral-pressed: rgba(255, 255, 255, 0.08);
-  --fui-neutral-selected: #0E2942;
-
-  --fui-text-1: #FFFFFF;
-  --fui-text-2: #D6D6D6;
-  --fui-text-3: #ADADAD;
-  --fui-text-disabled: #5C5C5C;
-
-  --fui-stroke-1: #525252;
-  --fui-stroke-2: #383838;
-  --fui-stroke-subtle: #292929;
-  --fui-stroke-focus-1: #FFFFFF;
-  --fui-stroke-focus-2: #000000;
-
-  --fui-status-success-bg: #0B2912;
-  --fui-status-success-fg: #54B054;
-  --fui-status-success-stroke: #1B5E28;
-
-  --fui-status-warning-bg: #2B2004;
-  --fui-status-warning-fg: #FCE183;
-  --fui-status-warning-stroke: #6B531D;
-
-  --fui-status-danger-bg: #381316;
-  --fui-status-danger-fg: #F8727E;
-  --fui-status-danger-stroke: #782229;
-
-  --fui-status-info-bg: #0A243D;
-  --fui-status-info-fg: #6EB3F7;
-  --fui-status-info-stroke: #164877;
-
-  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
-  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
-  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.36), 0 0 1px rgba(0, 0, 0, 0.24);
-  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.28), 0 16px 32px rgba(0, 0, 0, 0.36);
 }
 
 .tnum {
-  font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
 }
 
-/* ═══════════════════════════════════════════════════
-   1. KPI GRID
-═══════════════════════════════════════════════════ */
-.kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  padding: 16px 20px 0;
-  flex-shrink: 0;
-}
-
-/* ═══════════════════════════════════════════════════
-   2. TOOLBAR & FILTER ROW
-═══════════════════════════════════════════════════ */
-.customer-toolbar-row {
-  display: flex;
-  align-items: stretch;
-  gap: 12px;
+/* ── 1. 顶部极简资金与客户看板 (Hero Bar) ── */
+.customer-hero-bar {
   padding: 12px 20px;
-  flex-shrink: 0;
-}
-
-.filter-card,
-.customer-actions-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
   background-color: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-card);
-}
-
-.filter-card {
-  flex: 1;
-  min-width: 0;
-}
-
-.customer-actions-card {
+  border-bottom: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-shrink: 0;
 }
 
-.filter-bar {
+.hero-left {
+  display: flex;
+  align-items: baseline;
+  gap: 28px;
+}
+
+.hero-debt-stat {
+  display: flex;
+  flex-direction: column;
+}
+
+.hero-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--fui-text-3);
+  margin-bottom: 2px;
+}
+
+.hero-value {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--fui-status-danger-fg);
+  line-height: 1.1;
+  letter-spacing: -0.5px;
+}
+
+.hero-metric-pills {
   display: flex;
   align-items: center;
   gap: 10px;
-  width: 100%;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  overflow: visible;
 }
 
-/* SearchBox styling integration */
-.filter-bar :deep(.pm-search-box) {
-  max-width: 300px;
-}
-
-.filter-group,
-.sort-control {
+.hero-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-/* ── Fluent 2 Segmented Control ── */
-.type-segment {
-  display: inline-flex;
-  padding: 2px;
+  background-color: var(--fui-neutral-bg-3);
   border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
+  padding: 4px 10px;
+  border-radius: 16px;
+  font-size: 12px;
+  color: var(--fui-text-2);
+  cursor: pointer;
+  transition: all 0.12s ease;
+  user-select: none;
+}
+
+.hero-pill:hover {
   background-color: var(--fui-neutral-bg-4);
-  gap: 2px;
+  border-color: var(--fui-stroke-1);
 }
 
-.type-segment button {
-  min-width: 44px;
-  height: 26px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--fui-radius-sm);
-  background: transparent;
-  color: var(--fui-text-2);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
-  user-select: none;
-}
-
-.type-segment button:hover {
-  color: var(--fui-text-1);
-  background-color: var(--fui-neutral-hover);
-}
-
-.type-segment button.active {
-  background-color: var(--fui-neutral-bg-1);
+.hero-pill.active {
+  background-color: var(--fui-brand-subtle);
+  border-color: var(--fui-brand);
   color: var(--fui-brand);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
+  font-weight: 600;
 }
 
-.type-segment button:focus-visible {
-  outline: 2px solid var(--fui-stroke-focus-1);
-  outline-offset: 1px;
+.hero-pill strong {
+  color: var(--fui-text-1);
 }
 
-/* ── Select Dropdown ── */
-.customer-sort {
-  width: 172px;
-  height: 32px;
-  border: 1px solid var(--fui-stroke-1) !important;
-  border-radius: var(--fui-radius-md) !important;
-  background: var(--fui-neutral-bg-1) !important;
-  box-shadow: none !important;
-  outline: none !important;
-  transition: border-color 0.12s ease;
+.hero-pill.warning strong {
+  color: var(--fui-status-warning-fg);
 }
 
-.customer-sort:hover {
-  border-color: var(--fui-text-3) !important;
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
 }
+.dot.warning { background: var(--fui-status-warning-fg); }
+.dot.danger { background: var(--fui-status-danger-fg); }
 
-.customer-sort:focus-within,
-.customer-sort.p-focus {
-  border-color: var(--fui-brand) !important;
-  outline: none !important;
-}
-
-.customer-sort :deep(.p-select-label) {
+.hero-right {
   display: flex;
   align-items: center;
-  height: 100%;
-  padding: 0 8px;
-  color: var(--fui-text-1) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
 }
 
-.customer-sort :deep(.p-select-label.p-placeholder),
-.customer-sort :deep(.p-placeholder) {
-  font-weight: 400 !important;
-  color: var(--fui-text-3) !important;
-}
-
-:deep(.p-select-option),
-:global(.p-select-overlay .p-select-option) {
-  font-family: var(--fui-font-base) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-}
-
-.customer-sort :deep(.p-select-dropdown) {
-  width: 28px;
-  color: var(--fui-text-3);
-}
-
-/* ── Inactive Switch ── */
-.inactive-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--fui-text-2);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  user-select: none;
-}
-
-.inactive-switch :deep(.p-toggleswitch) {
-  width: 36px;
-  height: 20px;
-}
-
-.inactive-switch :deep(.p-toggleswitch-slider) {
-  background: var(--fui-neutral-bg-5);
-  border: 1px solid var(--fui-stroke-1);
-}
-
-.inactive-switch :deep(.p-toggleswitch-slider::before) {
-  width: 14px;
-  height: 14px;
-  margin-top: -7px;
-  background: #FFFFFF;
-}
-
-.inactive-switch :deep(.p-toggleswitch-checked .p-toggleswitch-slider) {
-  background: var(--fui-brand) !important;
-  border-color: var(--fui-brand) !important;
-}
-
-.result-count {
-  margin-left: auto;
-  color: var(--fui-text-3);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-@media (max-width: 1280px) {
-  .result-count { margin-left: 0; }
-}
-
-/* ── Actions Buttons (Fluent 2) ── */
-.customer-page-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-:deep(.fui-btn-primary.p-button) {
+:deep(.add-cust-btn.p-button) {
   height: 32px;
   padding: 0 14px;
   border-radius: var(--fui-radius-md);
   background: var(--fui-brand) !important;
   border: 1px solid var(--fui-brand) !important;
-  color: var(--fui-on-brand) !important;
+  color: #fff !important;
   font-size: 13px !important;
   font-weight: 600 !important;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   box-shadow: none !important;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  transition: background-color 0.12s ease;
 }
 
-:deep(.fui-btn-primary.p-button:hover:not(:disabled)) {
+:deep(.add-cust-btn.p-button:hover) {
   background: var(--fui-brand-hover) !important;
-  border-color: var(--fui-brand-hover) !important;
 }
 
-:deep(.fui-btn-primary.p-button:active:not(:disabled)) {
-  background: var(--fui-brand-pressed) !important;
-  border-color: var(--fui-brand-pressed) !important;
+/* ── 2. 分流 Tab 与轻量工具栏 ── */
+.customer-filter-toolbar {
+  padding: 8px 20px;
+  background-color: var(--fui-neutral-bg-2);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 12px;
 }
 
-:deep(.fui-btn-secondary.p-button) {
-  height: 32px;
-  padding: 0 12px;
+.customer-facet-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.facet-tab-btn {
+  padding: 5px 12px;
   border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1) !important;
-  border: 1px solid var(--fui-stroke-1) !important;
-  color: var(--fui-text-1) !important;
-  font-size: 13px !important;
-  font-weight: 600 !important;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--fui-text-2);
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.facet-tab-btn:hover {
+  background-color: var(--fui-neutral-hover);
+}
+
+.facet-tab-btn.active {
+  background-color: var(--fui-neutral-bg-1);
+  color: var(--fui-brand);
+  font-weight: 600;
+  border-color: var(--fui-stroke-2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.facet-badge {
+  background-color: var(--fui-neutral-bg-4);
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-size: 11px;
+  color: var(--fui-text-2);
+}
+
+.facet-tab-btn.active .facet-badge {
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+}
+
+.facet-badge.danger {
+  background-color: var(--fui-status-danger-bg);
+  color: var(--fui-status-danger-fg);
+  font-weight: 600;
+}
+
+.customer-filter-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.customer-filter-controls :deep(.pm-search-box) {
+  width: 220px;
+}
+
+.fui-dropdown-select {
+  height: 32px;
+  border: 1px solid var(--fui-stroke-1) !important;
+  border-radius: var(--fui-radius-md) !important;
+  background: var(--fui-neutral-bg-1) !important;
   box-shadow: none !important;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  font-size: 12.5px !important;
 }
 
-:deep(.fui-btn-secondary.p-button:hover:not(:disabled)) {
-  background: var(--fui-neutral-hover) !important;
-  border-color: var(--fui-text-3) !important;
+.fui-dropdown-select.sort-select {
+  width: 172px;
 }
 
-:deep(.p-button:focus-visible) {
-  outline: 2px solid var(--fui-stroke-focus-1) !important;
-  outline-offset: 1px !important;
-  box-shadow: 0 0 0 3px var(--fui-stroke-focus-2) !important;
+.fui-dropdown-select :deep(.p-select-label) {
+  padding: 0 8px;
+  font-size: 12.5px !important;
+  color: var(--fui-text-1) !important;
 }
 
-:deep(.p-button.p-disabled) {
-  opacity: 0.45 !important;
+.inactive-switch-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fui-text-3);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
 }
 
-/* ═══════════════════════════════════════════════════
-   3. TABLE AREA & DIRECTORY LIST
-═══════════════════════════════════════════════════ */
-.table-area {
+.inactive-switch-box :deep(.p-toggleswitch) {
+  width: 32px;
+  height: 18px;
+}
+
+.inactive-switch-box :deep(.p-toggleswitch-slider::before) {
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+}
+
+/* ── 3. 专业双行财务表格 ── */
+.customer-table-area {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -1040,572 +921,350 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background-color: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-card);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
-.directory-head,
-.customer-row {
-  display: grid;
-  grid-template-columns: minmax(300px, 1.5fr) minmax(200px, 0.72fr) minmax(150px, 0.5fr) 132px;
-  align-items: center;
-  gap: 20px;
+.customer-table-wrap {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
 }
 
-.directory-head {
-  flex: 0 0 auto;
-  padding: 8px 20px;
-  border-bottom: 1px solid var(--fui-stroke-2);
-  background-color: var(--fui-neutral-bg-4);
-  color: var(--fui-text-2);
+table.fui-debt-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+table.fui-debt-table thead {
+  position: sticky;
+  top: 0;
+  background: #f8fafc;
+  border-bottom: 1px solid var(--fui-stroke-1);
+  z-index: 2;
+}
+
+table.fui-debt-table th {
+  padding: 9px 16px;
   font-size: 12px;
   font-weight: 600;
+  color: var(--fui-text-2);
+  white-space: nowrap;
 }
 
-.directory-head .align-right {
-  text-align: right;
-}
-
-.customer-directory-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.customer-row {
-  position: relative;
-  min-height: 62px;
-  padding: 10px 20px;
+table.fui-debt-table td {
+  padding: 9px 16px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
-  background-color: var(--fui-neutral-bg-1);
+  vertical-align: middle;
+}
+
+.customer-table-row {
   cursor: pointer;
-  outline: none;
   transition: background-color 0.12s ease;
 }
 
-.customer-row:last-child {
-  border-bottom-color: transparent;
+.customer-table-row:hover {
+  background-color: #f4f8fc;
 }
 
-.customer-row:hover {
-  background-color: var(--fui-neutral-hover);
+.customer-table-row.is-inactive {
+  opacity: 0.65;
+  background-color: #fafafa;
 }
 
-.customer-row:focus-visible {
-  z-index: 1;
-  outline: 2px solid var(--fui-stroke-focus-1);
-  outline-offset: -2px;
-  box-shadow: 0 0 0 2px var(--fui-stroke-focus-2);
-}
-
-.customer-row.row-inactive {
-  background-color: var(--fui-neutral-bg-2);
-  opacity: 0.68;
-}
-
-.customer-row.row-inactive:hover {
-  background-color: var(--fui-neutral-hover);
-  opacity: 0.88;
-}
-
-/* ── Customer Identity Cell ── */
-.customer-cell {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.customer-type-icon {
-  width: 36px;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  border: 1px solid;
-  border-radius: var(--fui-radius-md);
-}
-
-.customer-type-icon i {
-  font-size: 18px;
-}
-
-.customer-type-icon.type-company {
-  color: var(--fui-status-info-fg);
-  background-color: var(--fui-status-info-bg);
-  border-color: var(--fui-status-info-stroke);
-}
-
-.customer-type-icon.type-individual {
-  color: var(--fui-status-success-fg);
-  background-color: var(--fui-status-success-bg);
-  border-color: var(--fui-status-success-stroke);
-}
-
-.customer-type-icon.type-retail {
-  color: var(--fui-status-warning-fg);
-  background-color: var(--fui-status-warning-bg);
-  border-color: var(--fui-status-warning-stroke);
-}
-
-.customer-meta {
-  width: 100%;
-  min-width: 0;
+/* 客户主体 */
+.cust-main-cell {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
 }
 
-.customer-name-line {
+.cust-primary-line {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
 
-.customer-name {
-  overflow: hidden;
-  color: var(--fui-text-1);
-  font-size: 13px;
+.cust-title {
+  font-size: 13.5px;
   font-weight: 600;
+  color: var(--fui-text-1);
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.type-pill {
-  flex: 0 0 auto;
-  padding: 1px 7px;
-  border-radius: var(--fui-radius-full);
+.cust-tag {
+  flex-shrink: 0;
   font-size: 11px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.type-pill.type-company {
-  color: var(--fui-status-info-fg);
-  background-color: var(--fui-status-info-bg);
-  border: 1px solid var(--fui-status-info-stroke);
-}
-
-.type-pill.type-individual {
-  color: var(--fui-status-success-fg);
-  background-color: var(--fui-status-success-bg);
-  border: 1px solid var(--fui-status-success-stroke);
-}
-
-.type-pill.type-retail {
-  color: var(--fui-status-warning-fg);
-  background-color: var(--fui-status-warning-bg);
-  border: 1px solid var(--fui-status-warning-stroke);
-}
-
-.customer-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: 0 0 auto;
-  color: var(--fui-status-success-fg);
-  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 3px;
   font-weight: 500;
 }
 
-.customer-status i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
+.cust-tag.tag-company {
+  background: #e8f3ff;
+  color: #005fb8;
+  border: 1px solid #c7e0f4;
 }
 
-.customer-status.inactive {
+.cust-tag.tag-individual {
+  background: #eef8ee;
+  color: #107c10;
+  border: 1px solid #b1e5af;
+}
+
+.cust-tag.tag-retail {
+  background: #fff4e5;
+  color: #b26b00;
+  border: 1px solid #ffe17b;
+}
+
+.inactive-badge {
+  font-size: 10.5px;
   color: var(--fui-text-disabled);
+  background: #eee;
+  padding: 1px 5px;
+  border-radius: 3px;
 }
 
-.customer-detail {
-  min-width: 0;
-  min-height: 18px;
+.cust-secondary-line {
   display: flex;
   align-items: center;
   gap: 6px;
-  overflow: hidden;
-  color: var(--fui-text-2);
   font-size: 12px;
-  font-weight: 400;
-  line-height: 1.3;
-  white-space: nowrap;
+  color: var(--fui-text-3);
+  min-width: 0;
 }
 
-.customer-phone {
+.cust-phone-wrap {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  flex-shrink: 0;
-  font-size: 12px;
   color: var(--fui-text-2);
 }
 
-.customer-phone > i {
-  color: var(--fui-text-3);
-  font-size: 12px;
-}
-
-.copy-phone-btn {
-  width: 20px;
-  height: 20px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  padding: 0;
-  border: 0;
-  border-radius: var(--fui-radius-sm);
-  background: transparent;
-  color: var(--fui-text-3);
+.phone-copy-btn {
+  border: none;
+  background: none;
+  padding: 2px;
   cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease;
-}
-
-.copy-phone-btn:hover {
-  background-color: var(--fui-brand-subtle);
-  color: var(--fui-brand);
-}
-
-.copy-phone-btn i {
-  font-size: 12px;
-}
-
-.customer-detail .muted {
-  color: var(--fui-text-disabled);
-}
-
-.customer-remark {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
   color: var(--fui-text-3);
-  font-size: 12px;
-  font-weight: 400;
+  display: inline-flex;
+  border-radius: 2px;
+}
+
+.phone-copy-btn:hover {
+  color: var(--fui-brand);
+  background: var(--fui-brand-subtle);
+}
+
+.cust-phone-empty {
+  color: var(--fui-text-disabled);
+  font-style: italic;
+}
+
+.cust-remark-text {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--fui-text-3);
 }
 
-.customer-remark i {
-  width: 3px;
-  height: 3px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--fui-stroke-1);
-}
-
-/* ── Relationship Cell ── */
-.relationship-cell {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-
-.ledger-count {
+/* 账本列 */
+.ledger-count-badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  background: #fff;
+  border: 1px solid var(--fui-stroke-1);
+  padding: 3px 8px;
+  border-radius: var(--fui-radius-md);
+  font-size: 12px;
   color: var(--fui-text-2);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
   cursor: pointer;
-  transition: color 0.12s ease;
+  transition: all 0.12s;
 }
 
-.ledger-count i {
-  color: var(--fui-text-3);
-  font-size: 14px;
-}
-
-.ledger-count strong {
-  color: var(--fui-text-1);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.ledger-count:hover,
-.ledger-count:hover strong,
-.ledger-count:hover i {
+.ledger-count-badge:hover {
+  border-color: var(--fui-brand);
   color: var(--fui-brand);
+  background: var(--fui-brand-subtle);
 }
 
-.relationship-date {
+.ledger-count-badge strong {
+  color: var(--fui-text-1);
+}
+
+/* 账龄与欠款时长 */
+.age-cell-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.age-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  overflow: hidden;
-  max-width: 100%;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  width: fit-content;
+}
+
+.age-pill.critical {
+  background: #fee;
+  color: #c42b1c;
+  font-weight: 600;
+  border: 1px solid #f8b6bc;
+}
+
+.age-pill.warning {
+  background: #fff4ce;
+  color: #835b00;
+  font-weight: 600;
+  border: 1px solid #ffe17b;
+}
+
+.age-pill.normal {
+  background: #f5f5f5;
+  color: var(--fui-text-2);
+}
+
+.age-sub-date {
+  font-size: 11px;
   color: var(--fui-text-3);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.relationship-date i {
-  flex: 0 0 auto;
-  font-size: 12px;
-}
-
-.relationship-date.debt {
-  color: var(--fui-status-danger-fg);
+.credit-hint-tag {
+  font-size: 11px;
+  color: var(--fui-brand);
   font-weight: 500;
 }
 
-/* ── Balance Cell ── */
-.balance-cell {
-  min-width: 0;
+.settled-clean-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--fui-status-success-fg);
+  font-weight: 500;
+}
+
+/* 余额列 */
+.balance-cell-wrap {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
-  text-align: right;
 }
 
-.balance-label {
-  color: var(--fui-text-3);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.amount {
-  color: var(--fui-text-2);
+.balance-value-text {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.2;
-  white-space: nowrap;
 }
 
-.amount.debt {
+.balance-value-text.debt {
   color: var(--fui-status-danger-fg);
 }
 
-.amount.credit {
+.balance-value-text.credit {
   color: var(--fui-brand);
 }
 
-.amount.zero {
+.balance-value-text.settled {
+  color: var(--fui-text-3);
+  font-weight: 500;
+  font-size: 13.5px;
+}
+
+.balance-sub-label {
+  font-size: 11px;
   color: var(--fui-text-3);
 }
 
-/* ── Row Actions ── */
-.row-actions {
-  display: flex;
+/* 操作列 */
+.table-action-group {
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 4px;
 }
 
-.ledger-open-link {
+.action-detail-btn {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 28px;
+  height: 26px;
   padding: 0 8px;
-  border: 0;
+  border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
-  background: transparent;
-  color: var(--fui-text-2);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.12s ease, color 0.12s ease;
-}
-
-.ledger-open-link i {
-  font-size: 12px;
-  transition: transform 0.12s ease;
-}
-
-.ledger-open-link:hover {
-  background-color: var(--fui-brand-subtle);
+  background: #fff;
   color: var(--fui-brand);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.12s;
 }
 
-.ledger-open-link:hover i {
-  transform: translateX(2px);
+.action-detail-btn:hover {
+  background: var(--fui-brand-subtle);
+  border-color: var(--fui-brand);
 }
 
-:deep(.row-menu-btn.p-button) {
-  width: 28px !important;
-  height: 28px !important;
+:deep(.action-more-btn.p-button) {
+  width: 26px !important;
+  height: 26px !important;
   color: var(--fui-text-3) !important;
   border-radius: var(--fui-radius-md) !important;
   box-shadow: none !important;
 }
 
-:deep(.row-menu-btn.p-button:hover) {
-  color: var(--fui-brand) !important;
-  background-color: var(--fui-brand-subtle) !important;
+:deep(.action-more-btn.p-button:hover) {
+  color: var(--fui-text-1) !important;
+  background-color: var(--fui-neutral-bg-4) !important;
 }
 
-:deep(.row-menu-btn.p-button .p-button-icon) {
-  font-size: 15px;
+/* 空状态与分页 */
+.table-empty-cell {
+  padding: 48px 16px !important;
+  text-align: center;
 }
 
-/* ── Empty & Loading State ── */
-.empty-state {
-  min-height: 230px;
+.empty-flex-box {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  color: var(--fui-text-3);
-  font-size: 12px;
-}
-
-.directory-state {
-  flex: 1;
-  min-height: 0;
-}
-
-.empty-state > i {
-  font-size: 34px;
-  color: var(--fui-stroke-1);
-}
-
-.empty-state strong {
-  color: var(--fui-text-1);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.loading-icon {
-  animation: customer-spin 1s linear infinite;
-  color: var(--fui-brand) !important;
-}
-
-@keyframes customer-spin {
-  to { transform: rotate(360deg); }
-}
-
-/* ── Pagination ── */
-.customer-pagination {
-  flex-shrink: 0;
-}
-
-.customer-pagination :deep(.pg-bar) {
-  justify-content: flex-end;
-  padding: 6px 16px;
-  background-color: var(--fui-neutral-bg-1);
-  border-top: 1px solid var(--fui-stroke-2);
-}
-
-.customer-pagination :deep(.pg-info) {
-  margin-right: auto;
-  color: var(--fui-text-3);
-  font-size: 12px;
-}
-
-.customer-pagination :deep(.pg-size) {
-  margin-left: 10px;
-}
-
-/* ── Action Menu Popup ── */
-:deep(.customer-action-menu) {
-  min-width: 140px;
-  background-color: var(--fui-neutral-bg-1) !important;
-  border: 1px solid var(--fui-stroke-2) !important;
-  border-radius: var(--fui-radius-lg) !important;
-  box-shadow: var(--fui-shadow-flyout) !important;
-  padding: 4px !important;
-}
-
-:deep(.customer-action-menu .p-menu-item-content) {
-  border-radius: var(--fui-radius-md);
-  color: var(--fui-text-1);
-  transition: background-color 0.1s ease;
-}
-
-:deep(.customer-action-menu .p-menu-item-content:hover) {
-  background-color: var(--fui-neutral-hover);
-}
-
-:deep(.customer-action-menu .p-menu-item-link) {
-  gap: 8px;
-  padding: 7px 10px;
-  font-size: 13px;
-  color: var(--fui-text-1);
-}
-
-:deep(.customer-action-menu .p-menu-item-icon) {
-  font-size: 15px;
   color: var(--fui-text-2);
 }
 
-:deep(.customer-action-menu .p-menu-separator) {
-  margin: 4px 0;
-  border-top: 1px solid var(--fui-stroke-subtle);
+.loading-icon {
+  color: var(--fui-brand);
 }
 
-/* ═══════════════════════════════════════════════════
-   4. REDUCED MOTION & RESPONSIVE BREAKPOINTS
-═══════════════════════════════════════════════════ */
-@media (prefers-reduced-motion: reduce) {
-  .customer-row,
-  .type-segment button,
-  .ledger-open-link,
-  .copy-phone-btn,
-  :deep(.p-button) {
-    transition-duration: 0.01ms !important;
-  }
+.customer-pagination-bar {
+  flex-shrink: 0;
+  border-top: 1px solid var(--fui-stroke-2);
+  background-color: var(--fui-neutral-bg-1);
 }
 
-@media (max-width: 1900px) {
-  .filter-bar { flex-wrap: wrap; }
-  .result-count { margin-left: 0; }
+.customer-pagination-bar :deep(.pg-bar) {
+  padding: 6px 16px;
 }
 
-@media (max-width: 1180px) {
-  .directory-head { display: none; }
-  .customer-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "identity balance"
-      "relationship actions";
-    gap: 7px 18px;
-    min-height: 86px;
-    padding: 10px 14px;
-  }
-  .customer-cell { grid-area: identity; }
-  .relationship-cell { grid-area: relationship; flex-direction: row; align-items: center; gap: 12px; padding-left: 48px; }
-  .balance-cell { grid-area: balance; align-self: center; }
-  .row-actions { grid-area: actions; }
+/* 响应式调整 */
+@media (max-width: 1200px) {
+  .hero-metric-pills { display: none; }
 }
 
-@media (max-width: 1050px) {
-  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@media (max-width: 760px) {
-  .kpi-grid { gap: 8px; padding: 10px 10px 0; }
-  .customer-toolbar-row { flex-direction: column; padding: 0 10px; }
-  .customer-page-actions { width: 100%; flex-wrap: wrap; justify-content: flex-end; }
-  .customer-actions-card { width: 100%; }
-  .filter-bar { align-items: stretch; flex-wrap: wrap; }
-  .filter-group,
-  .sort-control { flex: 1 1 auto; flex-wrap: wrap; }
-  .customer-sort { flex: 1; min-width: 170px; }
-  .filter-bar :deep(.pm-search-box) { max-width: none; flex-basis: 100%; }
-  .result-count { margin-left: 0; align-self: center; }
-  .table-area { padding: 0 10px 10px; }
-  .customer-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
-  .relationship-cell { padding-left: 0; }
-  .relationship-date { display: none; }
-  .ledger-open-link { font-size: 0; }
-  .ledger-open-link i { font-size: 13px; }
+@media (max-width: 860px) {
+  .customer-hero-bar { flex-direction: column; align-items: stretch; gap: 10px; }
+  .customer-filter-toolbar { flex-direction: column; align-items: stretch; }
+  .customer-filter-controls { flex-wrap: wrap; }
 }
 </style>
