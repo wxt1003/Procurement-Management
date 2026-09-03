@@ -23,6 +23,7 @@ declare module 'vue' {
     AppSidebar: typeof import('./components/layout/AppSidebar.vue')['default']
     AppTopBar: typeof import('./components/layout/AppTopBar.vue')['default']
     BaseEntityDialog: typeof import('./components/common/BaseEntityDialog.vue')['default']
+    CustomerDossierPane: typeof import('./components/debt/CustomerDossierPane.vue')['default']
     CustomerFormModal: typeof import('./components/debt/CustomerFormModal.vue')['default']
     DebtTopNav: typeof import('./components/layout/DebtTopNav.vue')['default']
     DebtTxFormModal: typeof import('./components/debt/DebtTxFormModal.vue')['default']

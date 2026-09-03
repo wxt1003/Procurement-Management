@@ -1,881 +1,1038 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>客户与往来欠款页面视觉重构 Demo</title>
-  <style>
-    :root {
-      --fui-brand: #0f6cbd;
-      --fui-brand-hover: #115ea3;
-      --fui-brand-bg: #ebf3fc;
-      --fui-brand-border: #c7e0f4;
-      --fui-neutral-bg-1: #ffffff;
-      --fui-neutral-bg-2: #fafafa;
-      --fui-neutral-bg-3: #f5f5f5;
-      --fui-stroke-1: #d1d1d1;
-      --fui-stroke-2: #e5e5e5;
-      --fui-text-1: #242424;
-      --fui-text-2: #424242;
-      --fui-text-3: #616161;
-      --fui-text-disabled: #8a8886;
-      --fui-status-success-bg: #dff6dd;
-      --fui-status-success-fg: #107c10;
-      --fui-status-warning-bg: #fff4ce;
-      --fui-status-warning-fg: #835b00;
-      --fui-status-danger-fg: #c42b1c;
-      --fui-status-danger-bg: #fde7e9;
-      --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-    }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: var(--font-family);
-      background: #f0f2f5;
-      color: var(--fui-text-1);
-      font-size: 13px;
-      line-height: 1.4;
-      padding: 16px;
-      overflow-x: hidden;
-    }
-
-    /* 顶部切换导航 */
-    .demo-nav {
-      background: #fff;
-      padding: 12px 20px;
-      border-radius: 8px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 16px;
-    }
-    .demo-title {
-      font-size: 16px;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .demo-tabs {
-      display: flex;
-      background: var(--fui-neutral-bg-3);
-      padding: 4px;
-      border-radius: 6px;
-      gap: 4px;
-    }
-    .tab-btn {
-      border: none;
-      background: transparent;
-      padding: 6px 14px;
-      font-size: 13px;
-      border-radius: 4px;
-      cursor: pointer;
-      color: var(--fui-text-2);
-      font-weight: 500;
-      transition: all 0.2s;
-    }
-    .tab-btn.active {
-      background: #fff;
-      color: var(--fui-brand);
-      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-      font-weight: 600;
-    }
-
-    /* 方案特点横幅 */
-    .banner-desc {
-      background: #e6f4ff;
-      border: 1px solid #91caff;
-      border-radius: 6px;
-      padding: 10px 16px;
-      margin-bottom: 12px;
-      font-size: 12.5px;
-      color: #003a8c;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    /* 页面工作台窗口 */
-    .window-shell {
-      background: #fff;
-      border-radius: 8px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.05);
-      border: 1px solid var(--fui-stroke-2);
-      height: 650px;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      position: relative;
-    }
-
-    /* ═══════════════ 新版：专业账务看板风格 (NEW) ═══════════════ */
-    /* 1. 顶部极简资金概况条 */
-    .finance-hero-bar {
-      padding: 12px 20px;
-      background: #fff;
-      border-bottom: 1px solid var(--fui-stroke-2);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-shrink: 0;
-    }
-    .finance-hero-left {
-      display: flex;
-      align-items: baseline;
-      gap: 24px;
-    }
-    .debt-stat-main {
-      display: flex;
-      flex-direction: column;
-    }
-    .stat-caption {
-      font-size: 11.5px;
-      color: var(--fui-text-3);
-      font-weight: 500;
-    }
-    .stat-amount {
-      font-size: 22px;
-      font-weight: 700;
-      color: var(--fui-status-danger-fg);
-      letter-spacing: -0.5px;
-      line-height: 1.2;
-    }
-    .finance-pill-metrics {
-      display: flex;
-      gap: 12px;
-      align-items: center;
-    }
-    .metric-chip {
-      background: var(--fui-neutral-bg-3);
-      border: 1px solid var(--fui-stroke-2);
-      padding: 4px 10px;
-      border-radius: 16px;
-      font-size: 12px;
-      color: var(--fui-text-2);
-      display: flex;
-      gap: 6px;
-    }
-    .metric-chip strong {
-      color: var(--fui-text-1);
-    }
-    .metric-chip.warning strong {
-      color: #b26b00;
-    }
-
-    /* 2. 工具栏与分流 Tab */
-    .filter-header-bar {
-      padding: 8px 20px;
-      background: #fafafa;
-      border-bottom: 1px solid var(--fui-stroke-2);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-shrink: 0;
-    }
-    .segmented-tabs {
-      display: flex;
-      gap: 4px;
-    }
-    .seg-tab-btn {
-      padding: 5px 12px;
-      border-radius: 6px;
-      border: 1px solid transparent;
-      background: transparent;
-      cursor: pointer;
-      font-size: 12.5px;
-      font-weight: 500;
-      color: var(--fui-text-2);
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      transition: all 0.15s;
-    }
-    .seg-tab-btn:hover {
-      background: #eaeaea;
-    }
-    .seg-tab-btn.active {
-      background: #fff;
-      color: var(--fui-brand);
-      font-weight: 600;
-      border-color: var(--fui-stroke-2);
-      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-    }
-    .seg-badge {
-      background: #eee;
-      padding: 1px 6px;
-      border-radius: 10px;
-      font-size: 11px;
-    }
-    .seg-tab-btn.active .seg-badge {
-      background: var(--fui-brand-bg);
-      color: var(--fui-brand);
-    }
-    .seg-badge.danger {
-      background: #fee;
-      color: #c42b1c;
-      font-weight: 600;
-    }
-
-    .tools-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .search-input {
-      height: 30px;
-      padding: 4px 10px;
-      font-size: 12px;
-      border: 1px solid var(--fui-stroke-1);
-      border-radius: 4px;
-      outline: none;
-      width: 200px;
-    }
-    .search-input:focus {
-      border-color: var(--fui-brand);
-    }
-    .select-dropdown {
-      height: 30px;
-      padding: 0 8px;
-      font-size: 12px;
-      border: 1px solid var(--fui-stroke-1);
-      border-radius: 4px;
-      background: #fff;
-      color: var(--fui-text-2);
-    }
-    .btn-create {
-      height: 30px;
-      padding: 0 12px;
-      background: var(--fui-brand);
-      color: #fff;
-      border: none;
-      border-radius: 4px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .btn-create:hover { background: var(--fui-brand-hover); }
-
-    /* 3. 新版表格结构 (专业双行排版) */
-    .table-scroll-area {
-      flex: 1;
-      overflow-y: auto;
-    }
-    table.debt-table {
-      width: 100%;
-      border-collapse: collapse;
-      text-align: left;
-    }
-    table.debt-table thead {
-      position: sticky;
-      top: 0;
-      background: #f8fafc;
-      border-bottom: 1px solid var(--fui-stroke-1);
-      z-index: 2;
-    }
-    table.debt-table th {
-      padding: 9px 16px;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--fui-text-3);
-      white-space: nowrap;
-    }
-    table.debt-table td {
-      padding: 10px 16px;
-      border-bottom: 1px solid var(--fui-stroke-2);
+<html class="h-full" lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>客户档案与往来欠款管理 - AIO DataCenter</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,typography"></script>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            primary: "#0284c7", // 企业蓝
+            "primary-hover": "#0369a1",
+            "background-light": "#f8fafc",
+            "background-dark": "#0b0f17",
+          },
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', '"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          borderRadius: {
+            DEFAULT: "0.5rem",
+          },
+          boxShadow: {
+            subtle: '0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.02)',
+            card: '0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 4px 12px 0 rgba(0, 0, 0, 0.02)',
+          }
+        },
+      },
+    };
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 19px;
       vertical-align: middle;
-    }
-    table.debt-table tbody tr {
-      cursor: pointer;
-      transition: background 0.12s;
-    }
-    table.debt-table tbody tr:hover {
-      background: #f4f8fc;
-    }
-
-    /* 客户主体 */
-    .cust-cell {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-    .cust-line1 {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .cust-name {
-      font-size: 13.5px;
-      font-weight: 600;
-      color: var(--fui-text-1);
-    }
-    .cust-tag {
-      font-size: 11px;
-      padding: 1px 6px;
-      border-radius: 3px;
-      font-weight: 500;
-    }
-    .cust-tag.company { background: #e8f3ff; color: #005fb8; }
-    .cust-tag.person { background: #eef8ee; color: #107c10; }
-    .cust-tag.retail { background: #fff4e5; color: #b26b00; }
-
-    .cust-line2 {
-      font-size: 11.5px;
-      color: var(--fui-text-3);
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .copy-icon {
-      cursor: pointer;
-      color: #888;
-      border: none;
-      background: none;
-    }
-    .copy-icon:hover { color: var(--fui-brand); }
-
-    /* 账龄与欠款时间 */
-    .age-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      font-size: 11px;
-      padding: 1px 6px;
-      border-radius: 4px;
-    }
-    .age-pill.urgent {
-      background: #fee;
-      color: #c42b1c;
-      font-weight: 600;
-    }
-    .age-pill.normal {
-      background: #f5f5f5;
-      color: #666;
-    }
-
-    /* 余额列 (突出强化) */
-    .balance-amount {
-      font-size: 15px;
-      font-weight: 700;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      text-align: right;
-    }
-    .balance-amount.debt { color: #c42b1c; }
-    .balance-amount.credit { color: #0f6cbd; }
-    .balance-amount.settled { color: #8a8886; font-weight: 500; font-size: 13px; }
-
-    /* 账本与操作按钮 */
-    .btn-ledger-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      background: #fff;
-      border: 1px solid var(--fui-stroke-1);
-      padding: 3px 8px;
-      border-radius: 4px;
-      font-size: 12px;
-      color: var(--fui-text-2);
-      cursor: pointer;
-    }
-    .btn-ledger-badge:hover {
-      border-color: var(--fui-brand);
-      color: var(--fui-brand);
-      background: var(--fui-brand-bg);
-    }
-    .btn-icon-more {
-      width: 28px;
-      height: 28px;
-      border-radius: 4px;
-      border: none;
-      background: transparent;
-      color: var(--fui-text-3);
-      cursor: pointer;
-    }
-    .btn-icon-more:hover {
-      background: #eee;
-      color: #000;
-    }
-
-    /* ═══════════════ 旧版：现状模拟 (OLD) ═══════════════ */
-    .old-view {
-      display: flex;
-      flex-direction: column;
-      height: 100%;
-      background: #f5f5f5;
-      padding: 14px;
-      gap: 12px;
-      overflow-y: auto;
-    }
-    .old-kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 10px;
-    }
-    .old-kpi-card {
-      background: #fff;
-      border: 1px solid var(--fui-stroke-2);
-      border-radius: 6px;
-      padding: 12px;
-    }
-    .old-kpi-title { font-size: 12px; color: #666; }
-    .old-kpi-val { font-size: 18px; font-weight: 700; margin-top: 4px; }
-    .old-kpi-val.danger { color: #bc1010; }
-
-    .old-filter-card {
-      background: #fff;
-      border: 1px solid var(--fui-stroke-2);
-      border-radius: 6px;
-      padding: 8px 12px;
-      display: flex;
-      gap: 10px;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-    .old-seg {
-      display: flex;
-      background: #eee;
-      padding: 2px;
-      border-radius: 4px;
-      font-size: 11.5px;
-    }
-    .old-seg button {
-      border: none;
-      background: none;
-      padding: 3px 8px;
-      cursor: pointer;
-    }
-    .old-seg button.active {
-      background: #fff;
-      color: #0f6cbd;
-      font-weight: 600;
-      border-radius: 3px;
-    }
-
-    .old-list-card {
-      background: #fff;
-      border: 1px solid var(--fui-stroke-2);
-      border-radius: 6px;
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-    .old-list-header {
-      display: grid;
-      grid-template-columns: 2fr 1fr 1fr 120px;
-      padding: 8px 14px;
-      background: #f0f0f0;
-      font-size: 12px;
-      font-weight: 600;
-      color: #555;
-    }
-    .old-cust-row {
-      display: grid;
-      grid-template-columns: 2fr 1fr 1fr 120px;
-      padding: 10px 14px;
-      border-bottom: 1px solid #f0f0f0;
-      align-items: center;
-      font-size: 12.5px;
-    }
-    .old-avatar-box {
-      width: 32px;
-      height: 32px;
-      border-radius: 4px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: 16px;
-      margin-right: 8px;
     }
-    .old-avatar-box.c { background: #eff6fc; color: #0f6cbd; border: 1px solid #b8d9f8; }
-    .old-avatar-box.p { background: #dff6dd; color: #0e700e; border: 1px solid #b1e5af; }
+    .material-symbols-outlined.fill-1 {
+      font-variation-settings: 'FILL' 1;
+    }
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.6);
+    }
   </style>
 </head>
-<body>
-
-  <div class="demo-nav">
-    <div class="demo-title">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      客户与往来欠款页面：重构前后视觉对比
-    </div>
-    <div class="demo-tabs">
-      <button class="tab-btn active" onclick="switchView('NEW')">✨ 推荐新版（清爽专业财务流）</button>
-      <button class="tab-btn" onclick="switchView('OLD')">⏱ 现版复刻（对比痛点）</button>
-    </div>
-  </div>
-
-  <div id="desc-new" class="banner-desc">
-    <div>
-      <strong>新版设计核心改进：</strong>
-      ① 取消 4 张割裂大卡片，收敛为顶部<strong>总欠款大字看板 + 紧凑健康指标</strong>；
-      ② 筛选栏改为<strong>业务分面 Tab（待收款 18 / 结余 3 / 结清 64）</strong>，一目了然；
-      ③ 废除 36px 突兀大色块图标，回归<strong>精致双行财务表格（清晰展示欠款天数与醒目金额）</strong>。
-    </div>
-    <span style="font-size: 12px; background: #fff; padding: 3px 8px; border-radius: 4px; border: 1px solid #91caff; color: #0958d9">全新架构</span>
-  </div>
-
-  <div id="desc-old" class="banner-desc" style="display: none; background: #fff7e6; border-color: #ffd591; color: #d46b08">
-    <div>
-      <strong>现版痛点分析：</strong>
-      卡片套卡片层级过厚；大图标与标签五颜六色视觉噪点大；4个 Segment 挤在横排极易拥挤；最重要的“欠款金额”与“欠款多久”缺乏视觉主导性。
-    </div>
-    <span style="font-size: 12px; background: #fff; padding: 3px 8px; border-radius: 4px; border: 1px solid #ffd591; color: #d46b08">现状回顾</span>
-  </div>
-
-  <!-- 主窗口容器 -->
-  <div class="window-shell">
-
-    <!-- ──────────────────────── 新版视图 (NEW) ──────────────────────── -->
-    <div id="view-new" style="display: flex; flex-direction: column; height: 100%;">
-      
-      <!-- 1. 顶部极简资金概况条 -->
-      <div class="finance-hero-bar">
-        <div class="finance-hero-left">
-          <div class="debt-stat-main">
-            <span class="stat-caption">客户欠款总额 (Total Debt)</span>
-            <span class="stat-amount">¥186,450.00</span>
-          </div>
-          <div class="finance-pill-metrics">
-            <div class="metric-chip warning">
-              <span>有欠款客户:</span>
-              <strong>18 位</strong>
-            </div>
-            <div class="metric-chip">
-              <span>客户总计:</span>
-              <strong>85 位</strong>
-            </div>
-            <div class="metric-chip">
-              <span>活跃账本:</span>
-              <strong>32 个</strong>
-            </div>
-          </div>
-        </div>
-        <div style="display: flex; gap: 8px;">
-          <button class="btn-create" onclick="alert('打开新建客户窗口')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
-            添加客户
-          </button>
-        </div>
-      </div>
-
-      <!-- 2. 分流 Tab 与快速筛选工具条 -->
-      <div class="filter-header-bar">
-        <!-- 业务状态分流 Tab -->
-        <div class="segmented-tabs">
-          <button class="seg-tab-btn" onclick="setTab(this)">
-            全部客户 <span class="seg-badge">85</span>
-          </button>
-          <button class="seg-tab-btn active" onclick="setTab(this)">
-            <span style="width: 6px; height: 6px; border-radius: 50%; background: #c42b1c;"></span>
-            有欠款 <span class="seg-badge danger">18</span>
-          </button>
-          <button class="seg-tab-btn" onclick="setTab(this)">
-            有结余 <span class="seg-badge">3</span>
-          </button>
-          <button class="seg-tab-btn" onclick="setTab(this)">
-            已结清 <span class="seg-badge">64</span>
-          </button>
-        </div>
-
-        <!-- 检索与排序 -->
-        <div class="tools-right">
-          <input type="text" placeholder="按姓名或电话搜索..." class="search-input" />
-          <select class="select-dropdown">
-            <option>所有客户类型</option>
-            <option>公司客户</option>
-            <option>个人客户</option>
-            <option>零售客户</option>
-          </select>
-          <select class="select-dropdown">
-            <option>欠款金额：高到低</option>
-            <option>欠款时间：由远到近 (最老先催)</option>
-            <option>默认排序</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- 3. 双行专业财务列表 -->
-      <div class="table-scroll-area">
-        <table class="debt-table">
-          <thead>
-            <tr>
-              <th style="width: 280px">客户档案</th>
-              <th style="width: 140px">往来账本</th>
-              <th style="width: 190px">欠款时间 / 账龄</th>
-              <th style="width: 150px; text-align: right">待收余额</th>
-              <th style="width: 120px; text-align: center">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <!-- 行 1 -->
-            <tr>
-              <td>
-                <div class="cust-cell">
-                  <div class="cust-line1">
-                    <span class="cust-name">江苏万达建设工程有限公司</span>
-                    <span class="cust-tag company">公司</span>
-                  </div>
-                  <div class="cust-line2">
-                    <span>138 1234 5678</span>
-                    <button class="copy-icon" title="复制电话">⧉</button>
-                    <span>·</span>
-                    <span style="color: #888">工程款季度结清</span>
-                  </div>
-                </div>
-              </td>
-              <td>
-                <button class="btn-ledger-badge" title="查看 3 个活跃账本">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-                  <strong>3</strong> 个账本
-                </button>
-              </td>
-              <td>
-                <div style="display: flex; flex-direction: column; gap: 2px">
-                  <span class="age-pill urgent">⚠️ 欠款超 68 天</span>
-                  <span style="font-size: 11px; color: #888">始于 2026-06-25</span>
-                </div>
-              </td>
-              <td style="text-align: right">
-                <div class="balance-amount debt">¥78,500.00</div>
-                <div style="font-size: 11px; color: #c42b1c;">待催收</div>
-              </td>
-              <td style="text-align: center">
-                <div style="display: inline-flex; gap: 4px">
-                  <button class="btn-ledger-badge" style="color: var(--fui-brand); font-weight: 600;">账本明细 ></button>
-                  <button class="btn-icon-more" title="更多操作">···</button>
-                </div>
-              </td>
-            </tr>
-
-            <!-- 行 2 -->
-            <tr>
-              <td>
-                <div class="cust-cell">
-                  <div class="cust-line1">
-                    <span class="cust-name">恒发五金机电配件部</span>
-                    <span class="cust-tag retail">零售</span>
-                  </div>
-                  <div class="cust-line2">
-                    <span>139 8888 6666</span>
-                    <button class="copy-icon" title="复制电话">⧉</button>
-                    <span>·</span>
-                    <span style="color: #888">老客户，按月打款</span>
-                  </div>
-                </div>
-              </td>
-              <td>
-                <button class="btn-ledger-badge">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-                  <strong>1</strong> 个账本
-                </button>
-              </td>
-              <td>
-                <div style="display: flex; flex-direction: column; gap: 2px">
-                  <span class="age-pill normal">欠款 22 天</span>
-                  <span style="font-size: 11px; color: #888">始于 2026-08-12</span>
-                </div>
-              </td>
-              <td style="text-align: right">
-                <div class="balance-amount debt">¥14,200.00</div>
-                <div style="font-size: 11px; color: #888;">本月底到期</div>
-              </td>
-              <td style="text-align: center">
-                <div style="display: inline-flex; gap: 4px">
-                  <button class="btn-ledger-badge" style="color: var(--fui-brand); font-weight: 600;">账本明细 ></button>
-                  <button class="btn-icon-more">···</button>
-                </div>
-              </td>
-            </tr>
-
-            <!-- 行 3 (个人/有结余) -->
-            <tr>
-              <td>
-                <div class="cust-cell">
-                  <div class="cust-line1">
-                    <span class="cust-name">张建国 (个人客户)</span>
-                    <span class="cust-tag person">个人</span>
-                  </div>
-                  <div class="cust-line2">
-                    <span>137 0000 1122</span>
-                    <button class="copy-icon" title="复制电话">⧉</button>
-                  </div>
-                </div>
-              </td>
-              <td>
-                <button class="btn-ledger-badge">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-                  <strong>1</strong> 个账本
-                </button>
-              </td>
-              <td>
-                <span style="font-size: 11.5px; color: #888">建档于 2026-01-10</span>
-              </td>
-              <td style="text-align: right">
-                <div class="balance-amount credit">(¥1,200.00)</div>
-                <div style="font-size: 11px; color: #0f6cbd;">预存结余</div>
-              </td>
-              <td style="text-align: center">
-                <div style="display: inline-flex; gap: 4px">
-                  <button class="btn-ledger-badge" style="color: var(--fui-brand); font-weight: 600;">账本明细 ></button>
-                  <button class="btn-icon-more">···</button>
-                </div>
-              </td>
-            </tr>
-
-            <!-- 行 4 (已结清) -->
-            <tr>
-              <td>
-                <div class="cust-cell">
-                  <div class="cust-line1">
-                    <span class="cust-name">苏州金阊电力设备厂</span>
-                    <span class="cust-tag company">公司</span>
-                  </div>
-                  <div class="cust-line2">
-                    <span>0512-68221199</span>
-                    <button class="copy-icon" title="复制电话">⧉</button>
-                  </div>
-                </div>
-              </td>
-              <td>
-                <button class="btn-ledger-badge">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-                  <strong>2</strong> 个账本
-                </button>
-              </td>
-              <td>
-                <span style="font-size: 11.5px; color: #107c10; font-weight: 500;">✓ 已全部付清</span>
-              </td>
-              <td style="text-align: right">
-                <div class="balance-amount settled">¥0.00</div>
-                <div style="font-size: 11px; color: #8a8886;">无欠款</div>
-              </td>
-              <td style="text-align: center">
-                <div style="display: inline-flex; gap: 4px">
-                  <button class="btn-ledger-badge" style="color: var(--fui-brand); font-weight: 600;">账本明细 ></button>
-                  <button class="btn-icon-more">···</button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-    </div>
-
-    <!-- ──────────────────────── 现版视图复刻 (OLD) ──────────────────────── -->
-    <div id="view-old" class="old-view" style="display: none;">
-      <!-- 4 个 KPI 卡片 -->
-      <div class="old-kpi-grid">
-        <div class="old-kpi-card">
-          <div class="old-kpi-title">欠款总额 (Total Debt)</div>
-          <div class="old-kpi-val danger">¥186,450.00</div>
-          <div style="font-size: 11px; color: #888; margin-top: 4px;">当前客户待收总额</div>
-        </div>
-        <div class="old-kpi-card">
-          <div class="old-kpi-title">欠款客户 (Debtor Count)</div>
-          <div class="old-kpi-val" style="color: #b26b00;">18</div>
-          <div style="font-size: 11px; color: #888; margin-top: 4px;">当前存在欠款的客户</div>
-        </div>
-        <div class="old-kpi-card">
-          <div class="old-kpi-title">客户总数 (Total Customers)</div>
-          <div class="old-kpi-val">85</div>
-          <div style="font-size: 11px; color: #888; margin-top: 4px;">已载入客户档案</div>
-        </div>
-        <div class="old-kpi-card">
-          <div class="old-kpi-title">活跃账本 (Active Ledgers)</div>
-          <div class="old-kpi-val" style="color: #0f6cbd;">32</div>
-          <div style="font-size: 11px; color: #888; margin-top: 4px;">正在使用的账本</div>
-        </div>
-      </div>
-
-      <!-- 堆叠的筛选行卡片 -->
-      <div class="old-filter-card">
-        <input type="text" placeholder="按客户名称或电话搜索..." style="height: 28px; width: 170px; border: 1px solid #ccc; border-radius: 4px; padding: 2px 6px;" />
-        <div class="old-seg">
-          <button class="active">全部</button><button>公司</button><button>个人</button><button>零售</button>
-        </div>
-        <div class="old-seg">
-          <button class="active">全部客户</button><button>有欠款</button><button>已结清</button><button>有结余</button>
-        </div>
-        <select style="height: 28px; border: 1px solid #ccc; font-size: 11.5px;"><option>默认排序</option></select>
-        <span style="font-size: 11.5px; color: #888; margin-left: auto;">显示 4 / 85 位客户</span>
-      </div>
-
-      <!-- 现版自定义列表卡片 (带大色块图标) -->
-      <div class="old-list-card">
-        <div class="old-list-header">
-          <span>客户档案</span>
-          <span>往来概况</span>
-          <span style="text-align: right">往来余额</span>
-          <span style="text-align: right">操作</span>
-        </div>
-        <div class="old-cust-row">
-          <div style="display: flex; align-items: center;">
-            <div class="old-avatar-box c">🏢</div>
-            <div>
-              <div style="font-weight: 600;">江苏万达建设工程有限公司 <span style="font-size: 11px; background: #eef6ff; color: #0066cc; padding: 1px 4px; border-radius: 3px;">公司客户</span></div>
-              <div style="font-size: 11.5px; color: #888;">138 1234 5678 · 工程款季度结清</div>
-            </div>
-          </div>
-          <div>
-            <div>3 个账本</div>
-            <div style="font-size: 11px; color: #c42b1c;">欠款始于 2026-06-25</div>
-          </div>
-          <div style="text-align: right;">
-            <div style="font-size: 11px; color: #888;">待收款</div>
-            <div style="font-weight: 700; color: #bc1010; font-size: 14px;">¥78,500.00</div>
-          </div>
-          <div style="text-align: right;">
-            <button style="border: none; background: none; color: #0f6cbd; cursor: pointer; font-size: 12px;">查看账本 ></button>
-          </div>
-        </div>
-
-        <div class="old-cust-row">
-          <div style="display: flex; align-items: center;">
-            <div class="old-avatar-box p">👤</div>
-            <div>
-              <div style="font-weight: 600;">恒发五金机电配件部 <span style="font-size: 11px; background: #fff4e5; color: #b26b00; padding: 1px 4px; border-radius: 3px;">零售客户</span></div>
-              <div style="font-size: 11.5px; color: #888;">139 8888 6666 · 老客户按月结算</div>
-            </div>
-          </div>
-          <div>
-            <div>1 个账本</div>
-            <div style="font-size: 11px; color: #c42b1c;">欠款始于 2026-08-12</div>
-          </div>
-          <div style="text-align: right;">
-            <div style="font-size: 11px; color: #888;">待收款</div>
-            <div style="font-weight: 700; color: #bc1010; font-size: 14px;">¥14,200.00</div>
-          </div>
-          <div style="text-align: right;">
-            <button style="border: none; background: none; color: #0f6cbd; cursor: pointer; font-size: 12px;">查看账本 ></button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-  </div>
-
-  <script>
-    function switchView(view) {
-      const btnTabs = document.querySelectorAll('.tab-btn');
-      btnTabs.forEach((btn, idx) => {
-        btn.classList.toggle('active', (view === 'NEW' && idx === 0) || (view === 'OLD' && idx === 1));
-      });
-
-      document.getElementById('view-new').style.display = view === 'NEW' ? 'flex' : 'none';
-      document.getElementById('view-old').style.display = view === 'OLD' ? 'flex' : 'none';
-      document.getElementById('desc-new').style.display = view === 'NEW' ? 'flex' : 'none';
-      document.getElementById('desc-old').style.display = view === 'OLD' ? 'flex' : 'none';
-    }
-
-    function setTab(btn) {
-      const parent = btn.parentElement;
-      parent.querySelectorAll('.seg-tab-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-    }
-  </script>
-</body>
-</html>
+<body class="h-full bg-background-light dark:bg-background-dark text-slate-800 dark:text-slate-100 font-sans antialiased overflow-hidden select-none">
+<div class="flex h-screen w-screen overflow-hidden">
+<!-- Sidebar -->
+<aside class="w-60 flex-shrink-0 bg-slate-900 text-slate-300 border-r border-slate-800 flex flex-col justify-between z-20 select-none">
+<div class="flex flex-col flex-1 min-h-0">
+<div class="h-14 flex items-center gap-3 px-5 border-b border-slate-800/80 bg-slate-950/40">
+<div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-sky-600 via-primary to-indigo-500 flex items-center justify-center text-white font-black shadow-inner shadow-white/20 text-base">
+<span class="material-symbols-outlined fill-1" style="font-size: 20px;">dataset</span>
+</div>
+<div class="flex flex-col">
+<div class="font-bold tracking-tight text-white flex items-center gap-1.5 text-sm">
+<span>AIO DataCenter</span>
+</div>
+<span class="text-[10px] text-slate-500 font-mono tracking-wider">ERP SYSTEM SUITE</span>
+</div>
+</div>
+<div class="flex-1 overflow-y-auto py-3 px-3 space-y-5 text-[13px]">
+<div>
+<div class="px-2 mb-1.5 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">核心业务</div>
+<nav class="space-y-0.5">
+<a class="flex items-center gap-3 px-2.5 py-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors" href="#">
+<span class="material-symbols-outlined text-slate-400">receipt_long</span>
+<span>进货记录</span>
+</a>
+<a class="flex items-center gap-3 px-2.5 py-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors" href="#">
+<span class="material-symbols-outlined text-slate-400">calendar_month</span>
+<span>每日流水</span>
+</a>
+<a class="flex items-center gap-3 px-2.5 py-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors" href="#">
+<span class="material-symbols-outlined text-slate-400">checklist</span>
+<span>待办事项</span>
+<span class="ml-auto px-1.5 py-0.2 text-[10px] font-medium rounded-full bg-slate-800 text-slate-400">3</span>
+</a>
+<a class="flex items-center gap-3 px-2.5 py-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors" href="#">
+<span class="material-symbols-outlined text-slate-400">request_quote</span>
+<span>客户报价</span>
+</a>
+</nav>
+</div>
+<div>
+<div class="px-2 mb-1.5 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">财务往来</div>
+<nav class="space-y-0.5">
+<a class="flex items-center gap-3 px-2.5 py-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors" href="#">
+<span class="material-symbols-outlined text-slate-400">import_contacts</span>
+<span>地址账本</span>
+</a>
+<a class="flex items-center gap-3 px-2.5 py-1.5 rounded-md bg-sky-600/15 text-sky-400 font-medium border border-sky-500/20 shadow-sm transition-colors" href="#">
+<span class="material-symbols-outlined text-sky-400 fill-1">badge</span>
+<span class="text-white">客户档案</span>
+<span class="ml-auto w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>
+</a>
+</nav>
+</div>
+<div>
+<div class="px-2 mb-1.5 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">基础档案</div>
+<nav class="space-y-0.5">
+<a class="flex items-center gap-3 px-2.5 py-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors" href="#">
+<span class="material-symbols-outlined text-slate-400">store</span>
+<span>供应商档案</span>
+</a>
+<a class="flex items-center gap-3 px-2.5 py-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors" href="#">
+<span class="material-symbols-outlined text-slate-400">inventory_2</span>
+<span>商品资料库</span>
+</a>
+<a class="flex items-center gap-3 px-2.5 py-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors" href="#">
+<span class="material-symbols-outlined text-slate-400">badge</span>
+<span>考勤管理</span>
+</a>
+</nav>
+</div>
+<div>
+<div class="px-2 mb-1.5 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">系统监控</div>
+<nav class="space-y-0.5">
+<a class="flex items-center gap-3 px-2.5 py-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors" href="#">
+<span class="material-symbols-outlined text-slate-400">receipt</span>
+<span>操作日志</span>
+</a>
+<a class="flex items-center gap-3 px-2.5 py-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors" href="#">
+<span class="material-symbols-outlined text-slate-400">manage_accounts</span>
+<span>用户权限管理</span>
+</a>
+</nav>
+</div>
+</div>
+</div>
+<div class="p-3 border-t border-slate-800 bg-slate-950/60 space-y-2">
+<a class="flex items-center gap-2.5 px-2 py-1.5 rounded-md text-slate-400 hover:text-slate-200 text-[12px] transition-colors" href="#">
+<span class="material-symbols-outlined text-slate-400" style="font-size: 18px;">settings</span>
+<span>系统设置</span>
+</a>
+<div class="pt-2 border-t border-slate-800/80 flex items-center justify-between px-2">
+<div class="flex items-center gap-2">
+<div class="relative w-7 h-7 rounded-full bg-slate-700 flex items-center justify-center text-slate-200 border border-slate-600 text-xs font-semibold">
+<span class="material-symbols-outlined text-slate-300" style="font-size: 16px;">person</span>
+<span class="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-slate-900"></span>
+</div>
+<div class="flex flex-col">
+<div class="text-xs font-medium text-slate-200 flex items-center gap-1.5">
+<span>系统管理员</span>
+<span class="px-1 py-0.2 text-[9px] bg-slate-800 text-slate-400 rounded">管理员</span>
+</div>
+<div class="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+<span>系统正常 · 本机</span>
+</div>
+</div>
+</div>
+<span class="text-[10px] text-slate-500 font-mono">v0.3.76</span>
+</div>
+</div>
+</aside>
+<!-- Main Workspace -->
+<div class="flex-1 flex flex-col min-w-0 bg-slate-50/70 dark:bg-slate-950 overflow-hidden">
+<!-- Minimal Subheader -->
+<header class="h-11 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between px-4 z-10 flex-shrink-0">
+<div class="flex items-center gap-2.5">
+<div class="flex items-center text-slate-400 dark:text-slate-500 text-xs">
+<span class="material-symbols-outlined text-slate-400 dark:text-slate-500 mr-1" style="font-size: 17px;">folder_shared</span>
+<span>财务往来</span>
+<span class="mx-1 text-slate-300 dark:text-slate-600">/</span>
+<span class="font-semibold text-slate-800 dark:text-slate-100 text-xs">客户档案</span>
+</div>
+<div class="h-3 w-px bg-slate-200 dark:bg-slate-800 mx-1"></div>
+<div class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/60 dark:border-emerald-800/40 text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+<span class="relative flex h-1.5 w-1.5">
+<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+<span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
+</span>
+<span>实时同步</span>
+</div>
+</div>
+<div class="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+<div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/80 px-2 py-0.5 rounded border border-slate-200/60 dark:border-slate-700/60 text-[11px]">
+<span class="material-symbols-outlined text-slate-400" style="font-size: 14px;">calendar_today</span>
+<span class="font-mono font-medium text-slate-600 dark:text-slate-300">2026-09-03 星期四</span>
+</div>
+<div class="flex items-center gap-1.5 pl-2 border-l border-slate-200 dark:border-slate-800 text-slate-400">
+<button class="hover:text-slate-700 dark:hover:text-slate-200 transition-colors p-0.5" title="最小化">
+<span class="material-symbols-outlined" style="font-size: 15px;">remove</span>
+</button>
+<button class="hover:text-slate-700 dark:hover:text-slate-200 transition-colors p-0.5" title="最大化">
+<span class="material-symbols-outlined" style="font-size: 14px;">check_box_outline_blank</span>
+</button>
+<button class="hover:text-rose-600 transition-colors p-0.5" title="关闭">
+<span class="material-symbols-outlined" style="font-size: 15px;">close</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Compact Top Metrics Strip & Integrated Toolbar -->
+<section class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-2 flex-shrink-0 shadow-sm">
+<div class="flex flex-wrap items-center justify-between gap-3">
+<!-- Left: Inline Metrics Strip -->
+<div class="flex flex-wrap items-center gap-4">
+<div class="flex items-baseline gap-2">
+<span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
+<span>客户欠款总额 (Total Debt)</span>
+<span class="material-symbols-outlined text-slate-400" style="font-size: 14px;" title="统计所有有欠款客户的待收应收总额">info</span>:
+</span>
+<span class="text-xl font-extrabold font-mono tracking-tight text-rose-600 dark:text-rose-500">
+¥106,769.<span class="text-base">32</span>
+</span>
+</div>
+<div class="h-4 w-px bg-slate-200 dark:bg-slate-800 hidden sm:block"></div>
+<div class="flex items-center gap-2">
+<div class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/50 text-[11px] text-amber-700 dark:text-amber-400 font-medium">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+<span>有欠款客户: <strong class="font-bold text-amber-800 dark:text-amber-300">27</strong> 位</span>
+</div>
+<div class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/40 border border-sky-200/80 dark:border-sky-800/50 text-[11px] text-sky-700 dark:text-sky-400 font-medium">
+<span>客户总计: <strong class="font-bold text-sky-800 dark:text-sky-300">104</strong> 位</span>
+</div>
+<div class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/50 text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+<span class="material-symbols-outlined text-emerald-600 dark:text-emerald-400" style="font-size: 13px;">arrow_upward</span>
+<span>活跃账本: <strong class="font-bold text-emerald-800 dark:text-emerald-300">108</strong> 个</span>
+</div>
+</div>
+</div>
+<!-- Right: Actions & Primary Button -->
+<div class="flex items-center gap-2.5 ml-auto">
+<div class="relative min-w-[200px]">
+<span class="material-symbols-outlined absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" style="font-size: 16px;">search</span>
+<input class="w-full pl-7 pr-2.5 py-1 bg-slate-50 dark:bg-slate-800 text-xs rounded-md border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all" placeholder="按客户名称或电话搜索..." type="text"/>
+</div>
+<button class="bg-primary hover:bg-primary-hover text-white text-xs font-medium px-3 py-1.5 rounded-md shadow-sm flex items-center gap-1 transition-all duration-150 active:scale-98">
+<span class="material-symbols-outlined" style="font-size: 16px;">person_add</span>
+<span>添加客户</span>
+</button>
+</div>
+</div>
+</section>
+<!-- Split Master-Detail Container (65% Left / 35% Right) -->
+<div class="flex-1 flex flex-row min-h-0 overflow-hidden">
+<!-- LEFT 65%: High Density Table & Filter Strip -->
+<div class="w-[65%] flex flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 min-h-0">
+<!-- Sub Filter Bar -->
+<div class="px-3 py-1.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-900/60 flex-shrink-0">
+<div class="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-md border border-slate-200/70 dark:border-slate-700/60">
+<button class="flex items-center gap-1 px-2.5 py-0.5 rounded text-[11px] font-semibold bg-white dark:bg-slate-700 text-sky-600 dark:text-sky-400 shadow-sm border border-slate-200/50 dark:border-slate-600">
+<span>全部客户</span>
+<span class="px-1 py-0 rounded-full bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-300 text-[10px] font-mono">104</span>
+</button>
+<button class="flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors">
+<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+<span>有欠款</span>
+<span class="text-rose-600 dark:text-rose-400 font-mono font-semibold text-[10px]">27</span>
+</button>
+<button class="flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors">
+<span>有结余</span>
+<span class="text-slate-400 font-mono text-[10px]">0</span>
+</button>
+<button class="flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors">
+<span>已结清</span>
+<span class="px-1 py-0 rounded-full bg-slate-200/60 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[10px] font-mono">77</span>
+</button>
+</div>
+<div class="flex items-center gap-2 text-xs">
+<div class="relative">
+<select class="appearance-none bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] rounded border border-slate-200 dark:border-slate-700 pl-2 pr-6 py-1 focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer">
+<option>默认排序 (欠款金额降序)</option>
+<option>欠款时长降序</option>
+<option>最近交易时间</option>
+<option>按客户名称拼音</option>
+</select>
+<span class="material-symbols-outlined absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" style="font-size: 14px;">unfold_more</span>
+</div>
+<button class="p-1 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded text-slate-600 dark:text-slate-300" title="展开高级筛选">
+<span class="material-symbols-outlined text-slate-500" style="font-size: 15px;">tune</span>
+</button>
+<label class="flex items-center gap-1.5 cursor-pointer select-none text-[11px] text-slate-600 dark:text-slate-400">
+<div class="relative inline-flex items-center">
+<input class="sr-only peer" type="checkbox"/>
+<div class="w-7 h-3.5 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-primary"></div>
+</div>
+<span>不活跃</span>
+</label>
+</div>
+</div>
+<!-- Compact Scrollable Table Area -->
+<div class="flex-1 overflow-y-auto min-h-0">
+<table class="w-full text-left border-collapse table-fixed">
+<thead class="sticky top-0 z-10 bg-slate-100/90 dark:bg-slate-800/90 backdrop-blur-sm shadow-sm border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400 tracking-wider">
+<tr>
+<th class="py-2.5 px-3 w-8" scope="col">
+<input class="rounded border-slate-300 text-primary focus:ring-0 w-3.5 h-3.5 cursor-pointer" type="checkbox"/>
+</th>
+<th class="py-2.5 px-2 font-medium w-[180px]" scope="col">客户档案</th>
+<th class="py-2.5 px-2 font-medium text-center w-[90px]" scope="col">往来账本</th>
+<th class="py-2.5 px-2 font-medium w-[130px]" scope="col">欠款时间 / 账龄</th>
+<th class="py-2.5 px-3 font-medium text-right w-[110px]" scope="col">待收余额</th>
+<th class="py-2.5 px-3 font-medium text-right w-[75px]" scope="col">操作</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
+<!-- Row 1 -->
+<tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group">
+<td class="py-2 px-3">
+<input class="rounded border-slate-300 text-primary focus:ring-0 w-3.5 h-3.5" type="checkbox"/>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold flex items-center justify-center text-[11px] flex-shrink-0 border border-slate-200 dark:border-slate-700">
+测
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1 truncate">
+<span class="font-semibold text-slate-900 dark:text-slate-100 text-xs truncate">测试零售客户</span>
+<span class="px-1 py-0 rounded text-[9px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800">零售</span>
+</div>
+<div class="flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+<span>15845455652</span>
+<button class="hover:text-primary transition-colors" title="复制号码"><span class="material-symbols-outlined" style="font-size: 11px;">content_copy</span></button>
+</div>
+</div>
+</div>
+</td>
+<td class="py-2 px-2 text-center">
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] border border-slate-200 dark:border-slate-700">
+<span class="material-symbols-outlined text-slate-400" style="font-size: 12px;">import_contacts</span>
+<span>1 个账本</span>
+</span>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 text-[11px] font-medium">
+<span class="material-symbols-outlined fill-1" style="font-size: 13px;">check_circle</span>
+<span>账目已结清</span>
+</div>
+</td>
+<td class="py-2 px-3 text-right">
+<div class="font-mono font-bold text-slate-700 dark:text-slate-300 text-xs">¥0.00</div>
+<div class="text-[10px] text-slate-400">已结清</div>
+</td>
+<td class="py-2 px-3 text-right">
+<a class="text-primary hover:text-primary-hover font-medium text-[11px] inline-flex items-center gap-0.5" href="#">
+<span>账本</span><span class="material-symbols-outlined" style="font-size: 12px;">chevron_right</span>
+</a>
+</td>
+</tr>
+<!-- Row 2 -->
+<tr class="hover:bg-rose-50/20 dark:hover:bg-rose-950/10 transition-colors bg-rose-50/[0.04] cursor-pointer group">
+<td class="py-2 px-3">
+<input class="rounded border-slate-300 text-primary focus:ring-0 w-3.5 h-3.5" type="checkbox"/>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-semibold flex items-center justify-center text-[11px] flex-shrink-0 border border-rose-200 dark:border-rose-900/60">
+唐
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1 truncate">
+<span class="font-semibold text-slate-900 dark:text-slate-100 text-xs truncate">唐老师</span>
+<span class="px-1 py-0 rounded text-[9px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800">零售</span>
+</div>
+<div class="flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+<span>15826302377</span>
+<button class="hover:text-primary transition-colors" title="复制号码"><span class="material-symbols-outlined" style="font-size: 11px;">content_copy</span></button>
+</div>
+</div>
+</div>
+</td>
+<td class="py-2 px-2 text-center">
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] border border-slate-200 dark:border-slate-700">
+<span class="material-symbols-outlined text-slate-400" style="font-size: 12px;">import_contacts</span>
+<span>1 个账本</span>
+</span>
+</td>
+<td class="py-2 px-2">
+<div class="flex flex-col">
+<div class="text-rose-600 dark:text-rose-400 font-medium text-[11px] flex items-center gap-0.5">
+<span class="material-symbols-outlined" style="font-size: 12px;">schedule</span>
+<span>已欠款 13 天</span>
+</div>
+<span class="text-[10px] text-slate-400 font-mono">始于 2026-08-21</span>
+</div>
+</td>
+<td class="py-2 px-3 text-right">
+<div class="font-mono font-bold text-rose-600 dark:text-rose-500 text-xs">¥542.00</div>
+<div class="text-[10px] text-rose-500 font-medium">待收款</div>
+</td>
+<td class="py-2 px-3 text-right">
+<a class="text-primary hover:text-primary-hover font-medium text-[11px] inline-flex items-center gap-0.5" href="#">
+<span>账本</span><span class="material-symbols-outlined" style="font-size: 12px;">chevron_right</span>
+</a>
+</td>
+</tr>
+<!-- Row 3 -->
+<tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group">
+<td class="py-2 px-3">
+<input class="rounded border-slate-300 text-primary focus:ring-0 w-3.5 h-3.5" type="checkbox"/>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold flex items-center justify-center text-[11px] flex-shrink-0 border border-slate-200 dark:border-slate-700">
+宋
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1 truncate">
+<span class="font-semibold text-slate-900 dark:text-slate-100 text-xs truncate">宋老师</span>
+<span class="px-1 py-0 rounded text-[9px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800">零售</span>
+</div>
+<div class="flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+<span>13452828284</span>
+<button class="hover:text-primary transition-colors" title="复制号码"><span class="material-symbols-outlined" style="font-size: 11px;">content_copy</span></button>
+</div>
+</div>
+</div>
+</td>
+<td class="py-2 px-2 text-center">
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] border border-slate-200 dark:border-slate-700">
+<span class="material-symbols-outlined text-slate-400" style="font-size: 12px;">import_contacts</span>
+<span>1 个账本</span>
+</span>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 text-[11px] font-medium">
+<span class="material-symbols-outlined fill-1" style="font-size: 13px;">check_circle</span>
+<span>账目已结清</span>
+</div>
+</td>
+<td class="py-2 px-3 text-right">
+<div class="font-mono font-bold text-slate-700 dark:text-slate-300 text-xs">¥0.00</div>
+<div class="text-[10px] text-slate-400">已结清</div>
+</td>
+<td class="py-2 px-3 text-right">
+<a class="text-primary hover:text-primary-hover font-medium text-[11px] inline-flex items-center gap-0.5" href="#">
+<span>账本</span><span class="material-symbols-outlined" style="font-size: 12px;">chevron_right</span>
+</a>
+</td>
+</tr>
+<!-- Row 4 -->
+<tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group">
+<td class="py-2 px-3">
+<input class="rounded border-slate-300 text-primary focus:ring-0 w-3.5 h-3.5" type="checkbox"/>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold flex items-center justify-center text-[11px] flex-shrink-0 border border-slate-200 dark:border-slate-700">
+黄
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1 truncate">
+<span class="font-semibold text-slate-900 dark:text-slate-100 text-xs truncate">黄老师</span>
+<span class="px-1 py-0 rounded text-[9px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800">零售</span>
+</div>
+<div class="flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+<span>19922296449</span>
+<button class="hover:text-primary transition-colors" title="复制号码"><span class="material-symbols-outlined" style="font-size: 11px;">content_copy</span></button>
+</div>
+</div>
+</div>
+</td>
+<td class="py-2 px-2 text-center">
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] border border-slate-200 dark:border-slate-700">
+<span class="material-symbols-outlined text-slate-400" style="font-size: 12px;">import_contacts</span>
+<span>1 个账本</span>
+</span>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 text-[11px] font-medium">
+<span class="material-symbols-outlined fill-1" style="font-size: 13px;">check_circle</span>
+<span>账目已结清</span>
+</div>
+</td>
+<td class="py-2 px-3 text-right">
+<div class="font-mono font-bold text-slate-700 dark:text-slate-300 text-xs">¥0.00</div>
+<div class="text-[10px] text-slate-400">已结清</div>
+</td>
+<td class="py-2 px-3 text-right">
+<a class="text-primary hover:text-primary-hover font-medium text-[11px] inline-flex items-center gap-0.5" href="#">
+<span>账本</span><span class="material-symbols-outlined" style="font-size: 12px;">chevron_right</span>
+</a>
+</td>
+</tr>
+<!-- Row 5 (SELECTED ITEM: 王女士) -->
+<tr class="bg-sky-50/70 dark:bg-sky-950/30 border-l-4 border-l-primary hover:bg-sky-50 dark:hover:bg-sky-950/40 transition-colors cursor-pointer group">
+<td class="py-2 px-3">
+<input checked="" class="rounded border-slate-300 text-primary focus:ring-0 w-3.5 h-3.5" type="checkbox"/>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-rose-200 dark:bg-rose-900 text-rose-800 dark:text-rose-200 font-semibold flex items-center justify-center text-[11px] flex-shrink-0 ring-2 ring-primary/40">
+王
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1 truncate">
+<span class="font-bold text-primary dark:text-sky-300 text-xs truncate">王女士</span>
+<span class="px-1 py-0 rounded text-[9px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800">零售</span>
+</div>
+<div class="flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+<span>19908382106</span>
+<button class="hover:text-primary transition-colors" title="复制号码"><span class="material-symbols-outlined" style="font-size: 11px;">content_copy</span></button>
+</div>
+</div>
+</div>
+</td>
+<td class="py-2 px-2 text-center">
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300 text-[10px] font-medium border border-sky-200 dark:border-sky-800">
+<span class="material-symbols-outlined text-primary" style="font-size: 12px;">import_contacts</span>
+<span>1 个账本</span>
+</span>
+</td>
+<td class="py-2 px-2">
+<div class="flex flex-col">
+<div class="text-rose-600 dark:text-rose-400 font-bold text-[11px] flex items-center gap-0.5">
+<span class="material-symbols-outlined" style="font-size: 12px;">schedule</span>
+<span>已欠款 14 天</span>
+</div>
+<span class="text-[10px] text-slate-400 font-mono">始于 2026-08-20</span>
+</div>
+</td>
+<td class="py-2 px-3 text-right">
+<div class="font-mono font-bold text-rose-600 dark:text-rose-500 text-xs">¥4,299.92</div>
+<div class="text-[10px] text-rose-500 font-semibold">待收款</div>
+</td>
+<td class="py-2 px-3 text-right">
+<span class="text-primary font-bold text-[11px] inline-flex items-center gap-0.5">
+<span>检视中</span><span class="material-symbols-outlined" style="font-size: 13px;">arrow_forward</span>
+</span>
+</td>
+</tr>
+<!-- Row 6 -->
+<tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group">
+<td class="py-2 px-3">
+<input class="rounded border-slate-300 text-primary focus:ring-0 w-3.5 h-3.5" type="checkbox"/>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold flex items-center justify-center text-[11px] flex-shrink-0 border border-slate-200 dark:border-slate-700">
+散
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1 truncate">
+<span class="font-semibold text-slate-900 dark:text-slate-100 text-xs truncate">零售</span>
+<span class="px-1 py-0 rounded text-[9px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800">零售</span>
+</div>
+<div class="flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+<span>13982665526</span>
+<button class="hover:text-primary transition-colors" title="复制号码"><span class="material-symbols-outlined" style="font-size: 11px;">content_copy</span></button>
+</div>
+</div>
+</div>
+</td>
+<td class="py-2 px-2 text-center">
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] border border-slate-200 dark:border-slate-700">
+<span class="material-symbols-outlined text-slate-400" style="font-size: 12px;">import_contacts</span>
+<span>1 个账本</span>
+</span>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 text-[11px] font-medium">
+<span class="material-symbols-outlined fill-1" style="font-size: 13px;">check_circle</span>
+<span>账目已结清</span>
+</div>
+</td>
+<td class="py-2 px-3 text-right">
+<div class="font-mono font-bold text-slate-700 dark:text-slate-300 text-xs">¥0.00</div>
+<div class="text-[10px] text-slate-400">已结清</div>
+</td>
+<td class="py-2 px-3 text-right">
+<a class="text-primary hover:text-primary-hover font-medium text-[11px] inline-flex items-center gap-0.5" href="#">
+<span>账本</span><span class="material-symbols-outlined" style="font-size: 12px;">chevron_right</span>
+</a>
+</td>
+</tr>
+<!-- Row 7 -->
+<tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group">
+<td class="py-2 px-3">
+<input class="rounded border-slate-300 text-primary focus:ring-0 w-3.5 h-3.5" type="checkbox"/>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold flex items-center justify-center text-[11px] flex-shrink-0 border border-slate-200 dark:border-slate-700">
+散
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1 truncate">
+<span class="font-semibold text-slate-900 dark:text-slate-100 text-xs truncate">零售</span>
+<span class="px-1 py-0 rounded text-[9px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800">零售</span>
+</div>
+<div class="flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+<span>15282665958</span>
+<button class="hover:text-primary transition-colors" title="复制号码"><span class="material-symbols-outlined" style="font-size: 11px;">content_copy</span></button>
+</div>
+</div>
+</div>
+</td>
+<td class="py-2 px-2 text-center">
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] border border-slate-200 dark:border-slate-700">
+<span class="material-symbols-outlined text-slate-400" style="font-size: 12px;">import_contacts</span>
+<span>1 个账本</span>
+</span>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 text-[11px] font-medium">
+<span class="material-symbols-outlined fill-1" style="font-size: 13px;">check_circle</span>
+<span>账目已结清</span>
+</div>
+</td>
+<td class="py-2 px-3 text-right">
+<div class="font-mono font-bold text-slate-700 dark:text-slate-300 text-xs">¥0.00</div>
+<div class="text-[10px] text-slate-400">已结清</div>
+</td>
+<td class="py-2 px-3 text-right">
+<a class="text-primary hover:text-primary-hover font-medium text-[11px] inline-flex items-center gap-0.5" href="#">
+<span>账本</span><span class="material-symbols-outlined" style="font-size: 12px;">chevron_right</span>
+</a>
+</td>
+</tr>
+<!-- Row 8 -->
+<tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group">
+<td class="py-2 px-3">
+<input class="rounded border-slate-300 text-primary focus:ring-0 w-3.5 h-3.5" type="checkbox"/>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold flex items-center justify-center text-[11px] flex-shrink-0 border border-slate-200 dark:border-slate-700">
+刘
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1 truncate">
+<span class="font-semibold text-slate-900 dark:text-slate-100 text-xs truncate">刘波</span>
+<span class="px-1 py-0 rounded text-[9px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800">零售</span>
+</div>
+<div class="flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+<span>17335228580</span>
+<button class="hover:text-primary transition-colors" title="复制号码"><span class="material-symbols-outlined" style="font-size: 11px;">content_copy</span></button>
+</div>
+</div>
+</div>
+</td>
+<td class="py-2 px-2 text-center">
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] border border-slate-200 dark:border-slate-700">
+<span class="material-symbols-outlined text-slate-400" style="font-size: 12px;">import_contacts</span>
+<span>1 个账本</span>
+</span>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 text-[11px] font-medium">
+<span class="material-symbols-outlined fill-1" style="font-size: 13px;">check_circle</span>
+<span>账目已结清</span>
+</div>
+</td>
+<td class="py-2 px-3 text-right">
+<div class="font-mono font-bold text-slate-700 dark:text-slate-300 text-xs">¥0.00</div>
+<div class="text-[10px] text-slate-400">已结清</div>
+</td>
+<td class="py-2 px-3 text-right">
+<a class="text-primary hover:text-primary-hover font-medium text-[11px] inline-flex items-center gap-0.5" href="#">
+<span>账本</span><span class="material-symbols-outlined" style="font-size: 12px;">chevron_right</span>
+</a>
+</td>
+</tr>
+<!-- Row 9 -->
+<tr class="hover:bg-rose-50/20 dark:hover:bg-rose-950/10 transition-colors bg-rose-50/[0.04] cursor-pointer group">
+<td class="py-2 px-3">
+<input class="rounded border-slate-300 text-primary focus:ring-0 w-3.5 h-3.5" type="checkbox"/>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-semibold flex items-center justify-center text-[11px] flex-shrink-0 border border-rose-200 dark:border-rose-900/60">
+龚
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1 truncate">
+<span class="font-semibold text-slate-900 dark:text-slate-100 text-xs truncate">龚老师</span>
+<span class="px-1 py-0 rounded text-[9px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800">零售</span>
+</div>
+<div class="flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+<span>18523829850</span>
+<button class="hover:text-primary transition-colors" title="复制号码"><span class="material-symbols-outlined" style="font-size: 11px;">content_copy</span></button>
+</div>
+</div>
+</div>
+</td>
+<td class="py-2 px-2 text-center">
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] border border-slate-200 dark:border-slate-700">
+<span class="material-symbols-outlined text-slate-400" style="font-size: 12px;">import_contacts</span>
+<span>1 个账本</span>
+</span>
+</td>
+<td class="py-2 px-2">
+<div class="flex flex-col">
+<div class="text-rose-600 dark:text-rose-400 font-medium text-[11px] flex items-center gap-0.5">
+<span class="material-symbols-outlined" style="font-size: 12px;">schedule</span>
+<span>已欠款 16 天</span>
+</div>
+<span class="text-[10px] text-slate-400 font-mono">始于 2026-08-18</span>
+</div>
+</td>
+<td class="py-2 px-3 text-right">
+<div class="font-mono font-bold text-rose-600 dark:text-rose-500 text-xs">¥297.00</div>
+<div class="text-[10px] text-rose-500 font-medium">待收款</div>
+</td>
+<td class="py-2 px-3 text-right">
+<a class="text-primary hover:text-primary-hover font-medium text-[11px] inline-flex items-center gap-0.5" href="#">
+<span>账本</span><span class="material-symbols-outlined" style="font-size: 12px;">chevron_right</span>
+</a>
+</td>
+</tr>
+<!-- Row 10 -->
+<tr class="hover:bg-rose-50/20 dark:hover:bg-rose-950/10 transition-colors bg-rose-50/[0.04] cursor-pointer group">
+<td class="py-2 px-3">
+<input class="rounded border-slate-300 text-primary focus:ring-0 w-3.5 h-3.5" type="checkbox"/>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-semibold flex items-center justify-center text-[11px] flex-shrink-0 border border-rose-200 dark:border-rose-900/60">
+张
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1 truncate">
+<span class="font-semibold text-slate-900 dark:text-slate-100 text-xs truncate">张女士</span>
+<span class="px-1 py-0 rounded text-[9px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800">零售</span>
+</div>
+<div class="flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+<span>13883352084</span>
+<button class="hover:text-primary transition-colors" title="复制号码"><span class="material-symbols-outlined" style="font-size: 11px;">content_copy</span></button>
+</div>
+</div>
+</div>
+</td>
+<td class="py-2 px-2 text-center">
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] border border-slate-200 dark:border-slate-700">
+<span class="material-symbols-outlined text-slate-400" style="font-size: 12px;">import_contacts</span>
+<span>1 个账本</span>
+</span>
+</td>
+<td class="py-2 px-2">
+<div class="flex flex-col">
+<div class="text-rose-600 dark:text-rose-400 font-medium text-[11px] flex items-center gap-0.5">
+<span class="material-symbols-outlined" style="font-size: 12px;">schedule</span>
+<span>已欠款 16 天</span>
+</div>
+<span class="text-[10px] text-slate-400 font-mono">始于 2026-08-18</span>
+</div>
+</td>
+<td class="py-2 px-3 text-right">
+<div class="font-mono font-bold text-rose-600 dark:text-rose-500 text-xs">¥240.00</div>
+<div class="text-[10px] text-rose-500 font-medium">待收款</div>
+</td>
+<td class="py-2 px-3 text-right">
+<a class="text-primary hover:text-primary-hover font-medium text-[11px] inline-flex items-center gap-0.5" href="#">
+<span>账本</span><span class="material-symbols-outlined" style="font-size: 12px;">chevron_right</span>
+</a>
+</td>
+</tr>
+<!-- Row 11 -->
+<tr class="hover:bg-rose-50/20 dark:hover:bg-rose-950/10 transition-colors bg-rose-50/[0.04] cursor-pointer group">
+<td class="py-2 px-3">
+<input class="rounded border-slate-300 text-primary focus:ring-0 w-3.5 h-3.5" type="checkbox"/>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-semibold flex items-center justify-center text-[11px] flex-shrink-0 border border-rose-200 dark:border-rose-900/60">
+卢
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1 truncate">
+<span class="font-semibold text-slate-900 dark:text-slate-100 text-xs truncate">卢老师</span>
+<span class="px-1 py-0 rounded text-[9px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800">零售</span>
+</div>
+<div class="flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+<span>18818409864</span>
+<button class="hover:text-primary transition-colors" title="复制号码"><span class="material-symbols-outlined" style="font-size: 11px;">content_copy</span></button>
+</div>
+</div>
+</div>
+</td>
+<td class="py-2 px-2 text-center">
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] border border-slate-200 dark:border-slate-700">
+<span class="material-symbols-outlined text-slate-400" style="font-size: 12px;">import_contacts</span>
+<span>1 个账本</span>
+</span>
+</td>
+<td class="py-2 px-2">
+<div class="flex flex-col">
+<div class="text-rose-600 dark:text-rose-400 font-medium text-[11px] flex items-center gap-0.5">
+<span class="material-symbols-outlined" style="font-size: 12px;">schedule</span>
+<span>已欠款 18 天</span>
+</div>
+<span class="text-[10px] text-slate-400 font-mono">始于 2026-08-16</span>
+</div>
+</td>
+<td class="py-2 px-3 text-right">
+<div class="font-mono font-bold text-rose-600 dark:text-rose-500 text-xs">¥752.00</div>
+<div class="text-[10px] text-rose-500 font-medium">待收款</div>
+</td>
+<td class="py-2 px-3 text-right">
+<a class="text-primary hover:text-primary-hover font-medium text-[11px] inline-flex items-center gap-0.5" href="#">
+<span>账本</span><span class="material-symbols-outlined" style="font-size: 12px;">chevron_right</span>
+</a>
+</td>
+</tr>
+<!-- Row 12 -->
+<tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group">
+<td class="py-2 px-3">
+<input class="rounded border-slate-300 text-primary focus:ring-0 w-3.5 h-3.5" type="checkbox"/>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold flex items-center justify-center text-[11px] flex-shrink-0 border border-slate-200 dark:border-slate-700">
+李
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1 truncate">
+<span class="font-semibold text-slate-900 dark:text-slate-100 text-xs truncate">李老师</span>
+<span class="px-1 py-0 rounded text-[9px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800">零售</span>
+</div>
+<div class="flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+<span>19923328765</span>
+<button class="hover:text-primary transition-colors" title="复制号码"><span class="material-symbols-outlined" style="font-size: 11px;">content_copy</span></button>
+</div>
+</div>
+</div>
+</td>
+<td class="py-2 px-2 text-center">
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] border border-slate-200 dark:border-slate-700">
+<span class="material-symbols-outlined text-slate-400" style="font-size: 12px;">import_contacts</span>
+<span>1 个账本</span>
+</span>
+</td>
+<td class="py-2 px-2">
+<div class="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 text-[11px] font-medium">
+<span class="material-symbols-outlined fill-1" style="font-size: 13px;">check_circle</span>
+<span>账目已结清</span>
+</div>
+</td>
+<td class="py-2 px-3 text-right">
+<div class="font-mono font-bold text-slate-700 dark:text-slate-300 text-xs">¥0.00</div>
+<div class="text-[10px] text-slate-400">已结清</div>
+</td>
+<td class="py-2 px-3 text-right">
+<a class="text-primary hover:text-primary-hover font-medium text-[11px] inline-flex items-center gap-0.5" href="#">
+<span>账本</span><span class="material-symbols-outlined" style="font-size: 12px;">chevron_right</span>
+</a>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Compact Bottom Pagination Bar -->
+<footer class="py-2 px-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/90 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 select-none flex-shrink-0">
+<div class="flex items-center gap-1.5">
+<span>共 <strong class="font-semibold text-slate-800 dark:text-slate-200">104</strong> 条记录</span>
+<span class="text-slate-300 dark:text-slate-700">|</span>
+<span class="text-[10px] text-slate-400">欠款累计 ¥106,769.32</span>
+</div>
+<div class="flex items-center gap-1.5">
+<div class="flex items-center space-x-0.5">
+<button class="w-6 h-6 rounded flex items-center justify-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-300 dark:text-slate-600 cursor-not-allowed" disabled="">
+<span class="material-symbols-outlined" style="font-size: 14px;">chevron_left</span>
+</button>
+<button class="w-6 h-6 rounded flex items-center justify-center font-medium bg-primary text-white text-[11px]">1</button>
+<button class="w-6 h-6 rounded flex items-center justify-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 hover:bg-slate-50 text-[11px]">2</button>
+<button class="w-6 h-6 rounded flex items-center justify-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 hover:bg-slate-50 text-[11px]">3</button>
+<button class="w-6 h-6 rounded flex items-center justify-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 hover:bg-slate-50 text-[11px]">4</button>
+<button class="w-6 h-6 rounded flex items-center justify-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 hover:bg-slate-50 text-[11px]">5</button>
+<button class="w-6 h-6 rounded flex items-center justify-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 hover:bg-slate-50">
+<span class="material-symbols-outlined" style="font-size: 14px;">chevron_right</span>
+</button>
+</div>
+<div class="relative">
+<select class="appearance-none bg-white dark:bg-slate-800 text-slate-700 text-[10px] rounded border border-slate-200 pl-1.5 pr-4 py-0.5 focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer">
+<option selected="">25 条/页</option>
+<option>50 条/页</option>
+<option>100 条/页</option>
+</select>
+<span class="material-symbols-outlined absolute right-1 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" style="font-size: 12px;">arrow_drop_down</span>
+</div>
+</div>
+</footer>
+</div>
+<!-- RIGHT 35%: Integrated Customer Dossier & Ledger Quick View Panel -->
+<aside class="w-[35%] flex flex-col bg-slate-50/40 dark:bg-slate-950/70 overflow-hidden min-h-0">
+<!-- Quick View Header -->
+<div class="px-4 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between flex-shrink-0">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary" style="font-size: 18px;">contacts</span>
+<span class="font-bold text-xs text-slate-800 dark:text-slate-100 tracking-tight">客户全貌与账本速览</span>
+</div>
+<div class="flex items-center gap-1">
+<button class="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="刷新档案">
+<span class="material-symbols-outlined" style="font-size: 15px;">refresh</span>
+</button>
+<button class="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="在新窗口打开">
+<span class="material-symbols-outlined" style="font-size: 15px;">open_in_new</span>
+</button>
+</div>
+</div>
+<!-- Quick View Body (Scrollable) -->
+<div class="flex-1 overflow-y-auto p-3.5 space-y-3">
+<!-- Card 1: Customer Profile Overview -->
+<div class="bg-white dark:bg-slate-900 rounded-lg p-3.5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-2.5">
+<div class="w-10 h-10 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 font-bold text-base flex items-center justify-center border border-rose-200 dark:border-rose-800">
+王
+</div>
+<div>
+<div class="flex items-center gap-1.5">
+<span class="font-bold text-sm text-slate-900 dark:text-slate-100">王女士</span>
+<span class="px-1.5 py-0.2 rounded text-[10px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800">零售</span>
+</div>
+<div class="flex items-center gap-1 text-[11px] text-slate-400 font-mono mt-0.5">
+<span class="material-symbols-outlined" style="font-size: 12px;">smartphone</span>
+<span>19908382106</span>
+</div>
+</div>
+</div>
+<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-600 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900">
+待收欠款
+</span>
+</div>
+<!-- Debt Highlighting Strip -->
+<div class="bg-rose-50/60 dark:bg-rose-950/30 rounded-lg p-3 border border-rose-100 dark:border-rose-900/40">
+<div class="flex justify-between items-baseline">
+<span class="text-[11px] font-medium text-slate-500 dark:text-slate-400">待收欠款总额</span>
+<div class="text-lg font-extrabold font-mono text-rose-600 dark:text-rose-400">
+¥4,299.92
+</div>
+</div>
+<div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 pt-1.5 border-t border-rose-200/40 dark:border-rose-900/40">
+<span class="flex items-center gap-1 text-rose-600 dark:text-rose-400 font-medium">
+<span class="material-symbols-outlined" style="font-size: 13px;">schedule</span>
+已欠款 14 天
+</span>
+<span class="font-mono text-slate-400 text-[10px]">始于 2026-08-20</span>
+</div>
+</div>
+<!-- Action Button Bar -->
+<div class="grid grid-cols-3 gap-1.5 pt-1">
+<button class="bg-primary hover:bg-primary-hover text-white text-[11px] font-medium py-1.5 px-2 rounded flex items-center justify-center gap-1 transition-colors shadow-sm">
+<span class="material-symbols-outlined" style="font-size: 14px;">notifications_active</span>
+<span>催收提醒</span>
+</button>
+<button class="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-medium py-1.5 px-2 rounded flex items-center justify-center gap-1 border border-slate-200 dark:border-slate-700 transition-colors">
+<span class="material-symbols-outlined" style="font-size: 14px;">print</span>
+<span>打印对账单</span>
+</button>
+<button class="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-medium py-1.5 px-2 rounded flex items-center justify-center gap-1 border border-slate-200 dark:border-slate-700 transition-colors">
+<span class="material-symbols-outlined" style="font-size: 14px;">payments</span>
+<span>登记还款</span>
+</button>
+</div>
+</div>
+<!-- Card 2: Related Ledger & Address Summary -->
+<div class="bg-white dark:bg-slate-900 rounded-lg p-3.5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2.5">
+<div class="flex items-center justify-between text-xs">
+<span class="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+<span class="material-symbols-outlined text-slate-400" style="font-size: 15px;">import_contacts</span>
+关联账本信息
+</span>
+<span class="text-[10px] text-slate-400 font-mono">1 个账本已挂载</span>
+</div>
+<div class="bg-slate-50 dark:bg-slate-800/60 rounded p-2 border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between text-xs">
+<div class="flex flex-col">
+<span class="font-medium text-slate-800 dark:text-slate-200 text-[11px]">标准零售业务往来账本</span>
+<span class="text-[10px] text-slate-400 font-mono">ID: LB-2026-8804</span>
+</div>
+<a class="text-primary hover:text-primary-hover text-[11px] font-medium flex items-center gap-0.5" href="#">
+<span>详情</span>
+<span class="material-symbols-outlined" style="font-size: 13px;">chevron_right</span>
+</a>
+</div>
+</div>
+<!-- Card 3: Recent Transactions & Debt Line Items -->
+<div class="bg-white dark:bg-slate-900 rounded-lg p-3.5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2.5">
+<div class="flex items-center justify-between text-xs">
+<span class="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+<span class="material-symbols-outlined text-slate-400" style="font-size: 15px;">history</span>
+最近往来明细
+</span>
+<span class="text-[10px] text-slate-400">近3笔</span>
+</div>
+<div class="space-y-1.5 text-xs">
+<div class="p-2 rounded bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 flex items-center justify-between">
+<div>
+<div class="font-medium text-[11px] text-slate-800 dark:text-slate-200">商品销售出库单 (赊销)</div>
+<div class="text-[10px] text-slate-400 font-mono">2026-08-20 14:23</div>
+</div>
+<div class="text-right">
+<div class="font-mono font-bold text-rose-600 text-xs">+¥4,299.92</div>
+<div class="text-[9px] text-rose-500">形成欠款</div>
+</div>
+</div>
+<div class="p-2 rounded bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 flex items-center justify-between">
+<div>
+<div class="font-medium text-[11px] text-slate-800 dark:text-slate-200">银行转账结款</div>
+<div class="text-[10px] text-slate-400 font-mono">2026-07-15 10:11</div>
+</div>
+<div class="text-right">
+<div class="font-mono font-semibold text-emerald-600 text-xs">-¥1,500.00</div>
+<div class="text-[9px] text-emerald-600">已核销</div>
+</div>
+</div>
+<div class="p-2 rounded bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 flex items-center justify-between">
+<div>
+<div class="font-medium text-[11px] text-slate-800 dark:text-slate-200">商品销售出库单</div>
+<div class="text-[10px] text-slate-400 font-mono">2026-07-12 16:40</div>
+</div>
+<div class="text-right">
+<div class="font-mono font-semibold text-slate-700 dark:text-slate-300 text-xs">+¥1,500.00</div>
+<div class="text-[9px] text-slate-400">已结清</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</aside>
+</div>
+</div>
+</div>
+</body></html>
