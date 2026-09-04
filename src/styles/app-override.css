@@ -25,6 +25,23 @@
   opacity: 1;
 }
 
+/* 弹窗内容禁止横向滚动条（历史各弹窗均在 content 上设 overflow-x:hidden；
+   观感迁到 token 后由这里统一兜底。内部确有横向滚动需求的区域请用自带 overflow 容器） */
+.p-dialog .p-dialog-content {
+  overflow-x: hidden;
+}
+
+/* 4) Button 走默认插槽时补回字重。
+   PrimeVue 4 只在用 label prop 时渲染 <span class="p-button-label">，
+   而 fontWeight token 挂在这个 class 上；业务里大量按钮是
+   <Button><FluentIcon/><span>文案</span></Button> 这种插槽写法，
+   拿不到 .p-button-label，字重会掉回继承值(400)，比其他按钮细一档。
+   这里在 root 上补同一个 token：用 label prop 的按钮值相同、无副作用；
+   需要 600/其他字重的按钮在自己作用域里正常覆盖即可。 */
+.p-button {
+  font-weight: var(--p-button-label-font-weight, 500);
+}
+
 /* ── KPI & Summary Metric Cards (§9) ── */
 .kpi-card {
   position: relative;

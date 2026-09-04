@@ -392,7 +392,6 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   border-radius: var(--fui-radius-md, 4px);
   font-family: inherit;
   font-size: 12.5px;
-  font-weight: 500;
 }
 .profile-actions :deep(.p-button-icon) { font-size: 12px; }
 .profile-actions :deep(.p-button.btn-debt) {

@@ -1,163 +1,176 @@
-/* ─── Microsoft Fluent 2 Design Tokens & Input Specifications ─── */
+/* ─── Fluent 2 token 兼容层 ───────────────────────────────────────────────
+   项目正从 Fluent 2 设计规范迁往 PrimeVue Aura。历史做法是每个 workspace
+   在自己的 .vue 里复制一整套 --fui-* 定义（曾有 13 份），改一个品牌色要改
+   13 遍、暗色再改 13 遍，且亮色常漏定义、靠 var() 的内联 fallback 兜底。
+
+   本文件把 --fui-* 收敛成唯一来源，定位与 tokens.css（--pm-* 兼容层）一致：
+   --fui-* 不再是"另一套设计系统"，而是 Aura 的语义别名。
+
+   分两层：
+   · 品牌色 / 焦点环 / 圆角  → 引用 Aura 的 --p-*，跟着 preset 走；
+   · 中性色 / 状态色 / 阴影  → 暂留 Fluent 字面值（见文件末尾说明）。
+
+   每处 var() 都带字面 fallback：即使 PrimeVue 主题尚未注入或 token 改名，
+   也退化到当前观感，不会出现无色元素。
+
+   局部仍自带 --fui-* 定义的组件（CustomerView / TodoView / account-workspace
+   等）优先级更高，不受影响 —— 可逐个 workspace 摘除，迁移是增量的。 */
 
 :root {
-  /* Fluent 2 Brand Communication Palette */
-  --fui-colorBrandBackground: #0F6CBD;
-  --fui-colorBrandBackgroundHover: #115EA3;
-  --fui-colorBrandBackgroundPressed: #0C3B5E;
-  --fui-colorBrandBackgroundSelected: #0F6CBD;
-  --fui-colorBrandBackground2: #EBF3FC;
-  --fui-colorBrandBackground2Hover: #CFE4FA;
-  --fui-colorBrandBackground2Pressed: #B4D6FA;
-  
-  --fui-colorBrandForeground1: #0F6CBD;
-  --fui-colorBrandForeground2: #115EA3;
-  --fui-colorBrandForegroundInverted: #FFFFFF;
-  --fui-colorBrandStroke1: #0F6CBD;
-  --fui-colorBrandStroke2: #B4D6FA;
-  --fui-colorCompoundBrandStroke: #0F6CBD;
-  --fui-colorCompoundBrandStrokeHover: #115EA3;
-  --fui-colorCompoundBrandStrokePressed: #0C3B5E;
+  /* ── 品牌色：映射 Aura primary ramp ──────────────────────────────────
+     primevue.ts 的 FLUENT_PRIMARY_RAMP 本就是 Fluent Communication Blue，
+     500/600/700/100/300 与下列 Fluent 值 1:1，亮色下无视觉变化。 */
+  --fui-brand:            var(--p-primary-color, #0F6CBD);
+  --fui-brand-hover:      var(--p-primary-600, #115EA3);
+  --fui-brand-pressed:    var(--p-primary-700, #0C3B5E);
+  --fui-brand-subtle:     var(--p-primary-100, #EBF3FC);
+  --fui-brand-subtle-hover: var(--p-primary-200, #CFE4FA);
+  --fui-brand-border:     var(--p-primary-300, #B4D6FA);
+  --fui-brand-foreground: var(--p-primary-color, #0F6CBD);
+  --fui-brand-text:       var(--p-primary-color, #0F6CBD);
+  --fui-on-brand:         var(--p-primary-contrast-color, #FFFFFF);
 
-  /* Fluent 2 Neutral Background Tokens */
-  --fui-colorNeutralBackground1: #FFFFFF;
-  --fui-colorNeutralBackground1Hover: #F5F5F5;
-  --fui-colorNeutralBackground1Pressed: #EBEBEB;
-  --fui-colorNeutralBackground1Selected: #EBEBEB;
-  --fui-colorNeutralBackground2: #FAFAFA;
-  --fui-colorNeutralBackground2Hover: #F0F0F0;
-  --fui-colorNeutralBackground3: #F5F5F5;
-  --fui-colorNeutralBackground4: #F0F0F0;
-  --fui-colorNeutralBackground5: #EBEBEB;
-  --fui-colorNeutralBackgroundDisabled: #F0F0F0;
+  /* ── 中性表面 ── */
+  --fui-neutral-bg-1: #FFFFFF;
+  --fui-neutral-bg-2: #FAFAFA;
+  --fui-neutral-bg-3: #F5F5F5;
+  --fui-neutral-bg-4: #F0F0F0;
+  --fui-neutral-bg-5: #EBEBEB;
+  --fui-neutral-hover:   rgba(0, 0, 0, .04);
+  --fui-neutral-pressed: rgba(0, 0, 0, .07);
+  --fui-neutral-selected: #EBF3FC;
 
-  /* Fluent 2 Neutral Foreground / Text Tokens */
-  --fui-colorNeutralForeground1: #242424;
-  --fui-colorNeutralForeground1Hover: #242424;
-  --fui-colorNeutralForeground1Pressed: #242424;
-  --fui-colorNeutralForeground2: #424242;
-  --fui-colorNeutralForeground2Hover: #242424;
-  --fui-colorNeutralForeground3: #616161;
-  --fui-colorNeutralForeground3Hover: #424242;
-  --fui-colorNeutralForeground4: #707070;
-  --fui-colorNeutralForegroundDisabled: #BDBDBD;
-  --fui-colorNeutralForegroundInverted: #FFFFFF;
+  /* ── 文本 ── */
+  --fui-text-1: #242424;
+  --fui-text-2: #424242;
+  --fui-text-3: #616161;
+  --fui-text-disabled: #A6A6A6;
 
-  /* Fluent 2 Neutral Stroke / Border Tokens */
-  --fui-colorNeutralStroke1: #D1D1D1;
-  --fui-colorNeutralStroke1Hover: #999999;
-  --fui-colorNeutralStroke1Pressed: #707070;
-  --fui-colorNeutralStroke1Selected: #616161;
-  --fui-colorNeutralStroke2: #E0E0E0;
-  --fui-colorNeutralStroke3: #F0F0F0;
-  --fui-colorNeutralStrokeSubtle: #F0F0F0;
-  --fui-colorNeutralStrokeAccessible: #616161; /* Accessible contrast stroke */
-  --fui-colorNeutralStrokeDisabled: #E0E0E0;
+  /* ── 描边 ── */
+  --fui-stroke-1: #D1D1D1;
+  --fui-stroke-2: #E0E0E0;
+  --fui-stroke-subtle: #F0F0F0;
+  /* 焦点环颜色跟随 Aura，保证原生元素与 PrimeVue 控件同色 */
+  --fui-stroke-focus-1: var(--p-focus-ring-color, #0F6CBD);
+  --fui-stroke-focus-2: #FFFFFF;
 
-  /* Fluent 2 Status / Palette Tokens */
-  --fui-colorPaletteRedForeground1: #C50F1F;
-  --fui-colorPaletteRedForeground2: #990000;
-  --fui-colorPaletteRedBackground1: #FDF3F4;
-  --fui-colorPaletteRedBackground2: #F8B6BC;
-  --fui-colorPaletteRedBorderActive: #C50F1F;
+  /* ── 状态色 ── */
+  --fui-danger-fg:      #BC1010;
+  --fui-danger-bg:      #FDF3F4;
+  --fui-danger-stroke:  #F8B6BC;
+  --fui-success-fg:     #0E700E;
+  --fui-success-bg:     #DFF6DD;
+  --fui-success-stroke: #B1E5AF;
+  --fui-warning-fg:     #835B00;
+  --fui-warning-bg:     #FFF4CE;
+  --fui-warning-stroke: #FFE17B;
+  --fui-info-fg:        var(--p-primary-color, #0F6CBD);
+  --fui-info-bg:        #EFF6FC;
+  --fui-info-stroke:    #B8D9F8;
 
-  --fui-colorPaletteGreenForeground1: #107C10;
-  --fui-colorPaletteGreenBackground1: #DFF6DD;
-  --fui-colorPaletteGreenBorderActive: #107C10;
+  /* --fui-status-* 是同一套状态色的历史别名（两种写法在业务里各用了一半） */
+  --fui-status-danger-fg:      var(--fui-danger-fg);
+  --fui-status-danger-bg:      var(--fui-danger-bg);
+  --fui-status-danger-stroke:  var(--fui-danger-stroke);
+  --fui-status-success-fg:     var(--fui-success-fg);
+  --fui-status-success-bg:     var(--fui-success-bg);
+  --fui-status-success-stroke: var(--fui-success-stroke);
+  --fui-status-warning-fg:     var(--fui-warning-fg);
+  --fui-status-warning-bg:     var(--fui-warning-bg);
+  --fui-status-warning-stroke: var(--fui-warning-stroke);
+  --fui-status-info-fg:        var(--fui-info-fg);
+  --fui-status-info-bg:        var(--fui-info-bg);
+  --fui-status-info-stroke:    var(--fui-info-stroke);
 
-  --fui-colorPaletteDarkOrangeForeground1: #BC4B09;
-  --fui-colorPaletteDarkOrangeBackground1: #FFF4CE;
+  /* ── 圆角：按"值相等"映射到 Aura 刻度，不按名字对应 ──────────────────
+     Fluent sm/md/lg = 2/4/8px；Aura xs/sm/md/lg = 2/4/6/8px。
+     故 fui-sm→p-xs、fui-md→p-sm、fui-lg→p-lg，当前观感完全不变。
+     若日后想要 Aura 更圆的默认观感，只需在此处整体右移一档。 */
+  --fui-radius-none:     var(--p-border-radius-none, 0);
+  --fui-radius-sm:       var(--p-border-radius-xs, 2px);
+  --fui-radius-md:       var(--p-border-radius-sm, 4px);
+  --fui-radius-lg:       var(--p-border-radius-lg, 8px);
+  --fui-radius-xl:       var(--p-border-radius-xl, 12px);
+  --fui-radius-full:     9999px;
+  --fui-radius-circular: 9999px;
 
-  /* Fluent 2 Corner Radii */
-  --fui-borderRadiusNone: 0;
-  --fui-borderRadiusSmall: 2px;
-  --fui-borderRadiusMedium: 4px;
-  --fui-borderRadiusLarge: 8px;
-  --fui-borderRadiusXLarge: 12px;
-  --fui-borderRadiusCircular: 9999px;
+  /* ── 阴影 ── */
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, .04), 0 0 1px rgba(0, 0, 0, .04);
+  --fui-shadow-card:   0 1px 3px rgba(0, 0, 0, .04), 0 0 1px rgba(0, 0, 0, .04);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, .06), 0 0 1px rgba(0, 0, 0, .04);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, .12), 0 16px 32px rgba(0, 0, 0, .16);
+  --fui-dialog-overlay: rgba(0, 0, 0, .4);
 
-  /* Fluent 2 Font & Size Tokens */
-  --fui-fontSizeBase100: 10px;
-  --fui-fontSizeBase200: 12px;
-  --fui-fontSizeBase300: 13px;
-  --fui-fontSizeBase400: 14px;
-  --fui-fontSizeBase500: 16px;
-  --fui-fontSizeBase600: 20px;
-
-  --fui-lineHeightBase100: 14px;
-  --fui-lineHeightBase200: 16px;
-  --fui-lineHeightBase300: 20px;
-  --fui-lineHeightBase400: 22px;
-  --fui-lineHeightBase500: 24px;
-  --fui-lineHeightBase600: 28px;
-
-  --fui-fontWeightRegular: 400;
-  --fui-fontWeightMedium: 500;
-  --fui-fontWeightSemibold: 600;
-  --fui-fontWeightBold: 700;
-
-  /* Fluent 2 Input Dimension Tokens */
-  --fui-inputHeightSmall: 24px;
-  --fui-inputHeightMedium: 32px;
-  --fui-inputHeightLarge: 40px;
-
-  --fui-inputPaddingXSmall: 6px;
-  --fui-inputPaddingXMedium: 8px;
-  --fui-inputPaddingXLarge: 10px;
-
-  /* Fluent 2 Shadows & Elevations */
-  --fui-shadow2: 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14);
-  --fui-shadow4: 0 0 2px rgba(0, 0, 0, 0.12), 0 2px 4px rgba(0, 0, 0, 0.14);
-  --fui-shadow8: 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14);
-  --fui-shadow16: 0 0 2px rgba(0, 0, 0, 0.12), 0 8px 16px rgba(0, 0, 0, 0.14);
-  --fui-shadow28: 0 0 8px rgba(0, 0, 0, 0.12), 0 14px 28px rgba(0, 0, 0, 0.16);
-
-  /* Fluent 2 Transitions */
-  --fui-curveAccelerateMid: cubic-bezier(0.33, 0, 0, 1);
-  --fui-durationUltraFast: 50ms;
-  --fui-durationFaster: 100ms;
-  --fui-durationFast: 150ms;
-  --fui-durationNormal: 200ms;
+  /* ── 字体 ── */
+  --fui-font-base:   var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  --fui-font-number: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
 }
 
-/* Dark Mode Tokens */
-.dark, [data-theme="dark"] {
-  --fui-colorBrandBackground: #115EA3;
-  --fui-colorBrandBackgroundHover: #0F6CBD;
-  --fui-colorBrandBackgroundPressed: #2886DE;
-  --fui-colorBrandBackground2: #0C3B5E;
-  
-  --fui-colorBrandForeground1: #479EF5;
-  --fui-colorBrandForeground2: #B4D6FA;
-  --fui-colorCompoundBrandStroke: #479EF5;
+/* 暗色：命中 <html class="dark">，与 primevue.ts 的 darkModeSelector 一致。
+   品牌/圆角/字体沿用上面的 --p-* 引用，Aura 暗色下 primary.color 自动切到
+   ramp 400（更亮，暗底上对比度更好），这里只覆盖中性与状态字面值。 */
+.dark {
+  /* 品牌色在暗色下必须显式覆盖：Aura 的 semantic.primary 50..950 ramp 是
+     全局唯一的、不随 colorScheme 变化（暗色只重定义 primary 的
+     color/hover/active），所以 --p-primary-100 在暗色下依然是浅色 #EBF3FC，
+     直接拿来当"品牌浅底"会在深色面板上刷出一块近白。
+     这里沿用迁移前的 Fluent 暗色值，保证本次改动零视觉变化；
+     待 primevue.ts 的 SURFACE_DARK 顺序修好后，再整体切到 --p-primary-*。 */
+  --fui-brand:            #115EA3;
+  --fui-brand-hover:      #0F6CBD;
+  --fui-brand-pressed:    #0C3B5E;
+  --fui-brand-subtle:     #0E2942;
+  --fui-brand-subtle-hover: #14385C;
+  --fui-brand-border:     #1E4976;
+  --fui-brand-foreground: #0F6CBD;
+  --fui-brand-text:       #0F6CBD;
+  --fui-on-brand:         #FFFFFF;
+  /* 暗色焦点环用白，对比度优于品牌蓝 */
+  --fui-stroke-focus-1:   #FFFFFF;
+  --fui-info-fg:          #6EB3F7;
 
-  --fui-colorNeutralBackground1: #1F1F1F;
-  --fui-colorNeutralBackground1Hover: #292929;
-  --fui-colorNeutralBackground1Pressed: #141414;
-  --fui-colorNeutralBackground2: #141414;
-  --fui-colorNeutralBackground3: #242424;
-  --fui-colorNeutralBackground4: #292929;
-  --fui-colorNeutralBackgroundDisabled: #141414;
+  --fui-neutral-bg-1: #242424;
+  --fui-neutral-bg-2: #1F1F1F;
+  --fui-neutral-bg-3: #141414;
+  --fui-neutral-bg-4: #0C0C0C;
+  --fui-neutral-bg-5: #2E2E2E;
+  --fui-neutral-hover:   rgba(255, 255, 255, .06);
+  --fui-neutral-pressed: rgba(255, 255, 255, .09);
+  --fui-neutral-selected: #0E2942;
 
-  --fui-colorNeutralForeground1: #FFFFFF;
-  --fui-colorNeutralForeground2: #D6D6D6;
-  --fui-colorNeutralForeground3: #ADADAD;
-  --fui-colorNeutralForeground4: #8A8A8A;
-  --fui-colorNeutralForegroundDisabled: #5C5C5C;
+  --fui-text-1: #FFFFFF;
+  --fui-text-2: #D6D6D6;
+  --fui-text-3: #ADADAD;
+  --fui-text-disabled: #5C5C5C;
 
-  --fui-colorNeutralStroke1: #525252;
-  --fui-colorNeutralStroke1Hover: #707070;
-  --fui-colorNeutralStroke1Pressed: #8A8A8A;
-  --fui-colorNeutralStroke2: #383838;
-  --fui-colorNeutralStrokeAccessible: #ADADAD;
-  --fui-colorNeutralStrokeDisabled: #383838;
+  --fui-stroke-1: #525252;
+  --fui-stroke-2: #3D3D3D;
+  --fui-stroke-subtle: #292929;
+  --fui-stroke-focus-2: #000000;
 
-  --fui-colorPaletteRedForeground1: #F87A84;
-  --fui-colorPaletteRedBackground1: #311919;
-  --fui-colorPaletteRedBorderActive: #F87A84;
+  --fui-danger-fg:      #F8727E;
+  --fui-danger-bg:      #381316;
+  --fui-danger-stroke:  #782229;
+  --fui-success-fg:     #54B054;
+  --fui-success-bg:     #0B2912;
+  --fui-success-stroke: #1B5E28;
+  --fui-warning-fg:     #FCE183;
+  --fui-warning-bg:     #2B2004;
+  --fui-warning-stroke: #6B531D;
+  --fui-info-bg:        #0A243D;
+  --fui-info-stroke:    #164877;
 
-  --fui-shadow2: 0 0 2px rgba(0, 0, 0, 0.24), 0 1px 2px rgba(0, 0, 0, 0.28);
-  --fui-shadow4: 0 0 2px rgba(0, 0, 0, 0.24), 0 2px 4px rgba(0, 0, 0, 0.28);
-  --fui-shadow8: 0 0 2px rgba(0, 0, 0, 0.24), 0 4px 8px rgba(0, 0, 0, 0.28);
-  --fui-shadow16: 0 0 2px rgba(0, 0, 0, 0.24), 0 8px 16px rgba(0, 0, 0, 0.28);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, .28), 0 16px 32px rgba(0, 0, 0, .36);
+  --fui-dialog-overlay: rgba(0, 0, 0, .6);
 }
+
+/* ── 暂未映射到 Aura 的部分，及原因 ────────────────────────────────────
+   1) 中性 / 文本：Aura 的 surface 是 slate（带蓝调），Fluent 是纯灰，直接换
+      会让所有表面偏冷；且 primevue.ts 的 SURFACE_DARK 目前是反序的
+      （0=#1C1C1C 最深、950=#FFFFFF 最浅），而 Aura 暗色约定 surface.0 最浅、
+      formField.background={surface.950}，映射过去会让暗色输入框变白底。
+      需先修 SURFACE_DARK 的顺序，再谈中性色迁移。
+   2) 状态色：Fluent 的 #BC1010 / #0E700E / #835B00 与 Aura primitive 的
+      red/green/amber 差距较大，属于设计决策而非重构。
+   3) --fui-colorNeutralXxx 等驼峰命名的一小撮（每个 1~8 处引用）是更早期的
+      Fluent 原始 token 名，未纳入本文件，建议直接替换为上面的 kebab 名。 */

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, Menu, dialog, ipcMain, screen } from 'electron'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -225,6 +225,25 @@ function registerWindowControlIpc() {
 
   ipcMain.handle(WINDOW_CONTROL_CHANNELS.isMaximized, () => {
     return win?.isMaximized() ?? false
+  })
+
+  // 把窗口调整为指定尺寸（默认 1920×1080）：先还原最大化，再按所在显示器工作区
+  // 收敛尺寸并居中，避免超出屏幕导致标题栏不可用。
+  ipcMain.handle(WINDOW_CONTROL_CHANNELS.setSize, (_event, rawWidth: unknown, rawHeight: unknown) => {
+    const target = win
+    if (!target) return
+
+    const requestedWidth = Math.max(320, Number(rawWidth) || 1920)
+    const requestedHeight = Math.max(240, Number(rawHeight) || 1080)
+    if (target.isMaximized()) target.unmaximize()
+
+    const workArea = screen.getDisplayMatching(target.getBounds()).workArea
+    const width = Math.min(requestedWidth, workArea.width)
+    const height = Math.min(requestedHeight, workArea.height)
+    const x = workArea.x + Math.floor((workArea.width - width) / 2)
+    const y = workArea.y + Math.floor((workArea.height - height) / 2)
+
+    target.setBounds({ x, y, width, height })
   })
 }
 

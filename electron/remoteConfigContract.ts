@@ -14,6 +14,7 @@ export const WINDOW_CONTROL_CHANNELS = {
   close: 'window-control:close',
   isMaximized: 'window-control:is-maximized',
   onMaximizeChange: 'window-control:maximize-change',
+  setSize: 'window-control:set-size',
 } as const
 
 export const LOCAL_API_BASE_URL = 'http://127.0.0.1:31230'
@@ -48,6 +49,7 @@ export interface DesktopBridge {
   closeWindow?(): Promise<void>
   isWindowMaximized?(): Promise<boolean>
   onWindowMaximizeChange?(callback: (isMaximized: boolean) => void): () => void
+  setWindowSize?(width: number, height: number): Promise<void>
 }
 
 /**

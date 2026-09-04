@@ -552,68 +552,26 @@ onMounted(load)
 
 .customer-ledgers-page {
   /* Brand Ramp */
-  --fui-brand: #0F6CBD;
-  --fui-brand-hover: #115EA3;
-  --fui-brand-pressed: #0C3B5E;
-  --fui-brand-subtle: #EBF3FC;
-  --fui-brand-subtle-hover: #CFE4FA;
-  --fui-brand-border: #B4D6FA;
-  --fui-brand-foreground: #0F6CBD;
-  --fui-on-brand: #FFFFFF;
 
   /* Neutral Backgrounds */
-  --fui-neutral-bg-1: #FFFFFF;
-  --fui-neutral-bg-2: #FAFAFA;
-  --fui-neutral-bg-3: #F5F5F5;
-  --fui-neutral-bg-4: #F0F0F0;
-  --fui-neutral-bg-5: #EBEBEB;
   --fui-neutral-hover: rgba(0, 0, 0, 0.035);
   --fui-neutral-pressed: rgba(0, 0, 0, 0.06);
-  --fui-neutral-selected: #EBF3FC;
 
   /* Text & Foreground */
-  --fui-text-1: #242424;
-  --fui-text-2: #424242;
-  --fui-text-3: #616161;
-  --fui-text-disabled: #A6A6A6;
 
   /* Strokes & Borders */
-  --fui-stroke-1: #D1D1D1;
   --fui-stroke-2: #E5E5E5;
-  --fui-stroke-subtle: #F0F0F0;
-  --fui-stroke-focus-1: #000000;
-  --fui-stroke-focus-2: #FFFFFF;
 
   /* Status Colors */
-  --fui-status-success-bg: #DFF6DD;
-  --fui-status-success-fg: #0E700E;
-  --fui-status-success-stroke: #B1E5AF;
 
-  --fui-status-warning-bg: #FFF4CE;
-  --fui-status-warning-fg: #835B00;
-  --fui-status-warning-stroke: #FFE17B;
 
-  --fui-status-danger-bg: #FDF3F4;
-  --fui-status-danger-fg: #BC1010;
-  --fui-status-danger-stroke: #F8B6BC;
 
-  --fui-status-info-bg: #EFF6FC;
-  --fui-status-info-fg: #0F6CBD;
-  --fui-status-info-stroke: #B8D9F8;
 
   /* Feather-light clean elevation */
-  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
-  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
-  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04);
   --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08);
 
   /* Corner Radii */
   --fui-radius-none: 0px;
-  --fui-radius-sm: 2px;
-  --fui-radius-md: 4px;
-  --fui-radius-lg: 8px;
-  --fui-radius-xl: 12px;
-  --fui-radius-full: 9999px;
 
   /* Fonts */
   --fui-font-base: var(--font-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif);
@@ -631,57 +589,23 @@ onMounted(load)
 }
 
 /* ── Dark Theme Overrides ── */
-:global(.dark) .customer-ledgers-page,
-:global([data-theme="dark"]) .customer-ledgers-page {
-  --fui-brand: #115EA3;
-  --fui-brand-hover: #0F6CBD;
-  --fui-brand-pressed: #0C3B5E;
-  --fui-brand-subtle: #0E2942;
+:global(.dark) .customer-ledgers-page {
   --fui-brand-subtle-hover: #12385C;
-  --fui-brand-border: #1E4976;
   --fui-brand-foreground: #479EF5;
-  --fui-on-brand: #FFFFFF;
 
-  --fui-neutral-bg-1: #242424;
-  --fui-neutral-bg-2: #1F1F1F;
-  --fui-neutral-bg-3: #141414;
-  --fui-neutral-bg-4: #0C0C0C;
-  --fui-neutral-bg-5: #2E2E2E;
   --fui-neutral-hover: rgba(255, 255, 255, 0.05);
   --fui-neutral-pressed: rgba(255, 255, 255, 0.08);
-  --fui-neutral-selected: #0E2942;
 
-  --fui-text-1: #FFFFFF;
-  --fui-text-2: #D6D6D6;
-  --fui-text-3: #ADADAD;
-  --fui-text-disabled: #5C5C5C;
 
-  --fui-stroke-1: #525252;
   --fui-stroke-2: #383838;
-  --fui-stroke-subtle: #292929;
-  --fui-stroke-focus-1: #FFFFFF;
-  --fui-stroke-focus-2: #000000;
 
-  --fui-status-success-bg: #0B2912;
-  --fui-status-success-fg: #54B054;
-  --fui-status-success-stroke: #1B5E28;
 
-  --fui-status-warning-bg: #2B2004;
-  --fui-status-warning-fg: #FCE183;
-  --fui-status-warning-stroke: #6B531D;
 
-  --fui-status-danger-bg: #381316;
-  --fui-status-danger-fg: #F8727E;
-  --fui-status-danger-stroke: #782229;
 
-  --fui-status-info-bg: #0A243D;
-  --fui-status-info-fg: #6EB3F7;
-  --fui-status-info-stroke: #164877;
 
   --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
   --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
   --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.36), 0 0 1px rgba(0, 0, 0, 0.24);
-  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.28), 0 16px 32px rgba(0, 0, 0, 0.36);
 }
 
 .tnum {
@@ -1215,12 +1139,6 @@ onMounted(load)
   flex: 1 1 200px;
 }
 
-.panel-tools :deep(.pm-search-box .p-inputtext) {
-  height: 32px;
-  background-color: var(--fui-neutral-bg-1) !important;
-  font-size: 13px;
-}
-
 /* ── Status Segment Filter ── */
 .status-segment {
   display: inline-flex;
@@ -1299,17 +1217,6 @@ onMounted(load)
   table-layout: fixed;
 }
 
-.ledger-table :deep(.p-datatable-thead > tr > th) {
-  height: 34px;
-  padding: 6px 14px;
-  border-width: 0 0 1px;
-  border-color: var(--fui-stroke-2);
-  background-color: var(--fui-neutral-bg-4);
-  color: var(--fui-text-2);
-  font-size: 12px;
-  font-weight: 600;
-}
-
 .ledger-table :deep(.p-datatable-tbody > tr) {
   cursor: pointer;
   transition: background-color 0.12s ease;
@@ -1318,16 +1225,7 @@ onMounted(load)
 .ledger-table :deep(.p-datatable-tbody > tr > td) {
   height: 58px;
   padding: 8px 14px;
-  border-width: 0 0 1px;
-  border-color: var(--fui-stroke-subtle);
-  color: var(--fui-text-1);
-  font-size: 13px;
 }
-
-.ledger-table :deep(.p-datatable-tbody > tr:hover > td) {
-  background-color: var(--fui-neutral-hover);
-}
-
 .ledger-table :deep(.p-datatable-tbody > tr.row-has-debt > td:first-child) {
   box-shadow: inset 3px 0 0 var(--fui-status-danger-fg);
 }
@@ -1539,67 +1437,7 @@ onMounted(load)
   gap: 4px;
 }
 
-:deep(.row-action-btn.p-button) {
-  width: 28px !important;
-  height: 28px !important;
-  color: var(--fui-text-3) !important;
-  border-radius: var(--fui-radius-md) !important;
-}
-
-:deep(.row-action-btn.p-button:hover) {
-  color: var(--fui-brand) !important;
-  background-color: var(--fui-brand-subtle) !important;
-}
-
 /* ── Buttons (Fluent 2) ── */
-:deep(.fui-btn-primary.p-button) {
-  height: 32px;
-  padding: 0 14px;
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-brand) !important;
-  border: 1px solid var(--fui-brand) !important;
-  color: var(--fui-on-brand) !important;
-  font-size: 13px !important;
-  font-weight: 600 !important;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  box-shadow: none !important;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
-}
-
-:deep(.fui-btn-primary.p-button:hover:not(:disabled)) {
-  background: var(--fui-brand-hover) !important;
-  border-color: var(--fui-brand-hover) !important;
-}
-
-:deep(.fui-btn-secondary.p-button) {
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1) !important;
-  border: 1px solid var(--fui-stroke-1) !important;
-  color: var(--fui-text-1) !important;
-  font-size: 13px !important;
-  font-weight: 600 !important;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  box-shadow: none !important;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
-}
-
-:deep(.fui-btn-secondary.p-button:hover:not(:disabled)) {
-  background: var(--fui-neutral-hover) !important;
-  border-color: var(--fui-text-3) !important;
-}
-
-:deep(.p-button:focus-visible) {
-  outline: 2px solid var(--fui-stroke-focus-1) !important;
-  outline-offset: 1px !important;
-  box-shadow: 0 0 0 3px var(--fui-stroke-focus-2) !important;
-}
-
 /* ── Empty & Route States ── */
 .empty-state {
   min-height: 200px;

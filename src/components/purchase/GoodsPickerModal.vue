@@ -331,7 +331,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
 }
 
 .picker-opt:focus-visible {
-  outline: 2px solid var(--fui-stroke-focus-1, #000000);
+  outline: 2px solid var(--fui-brand, #0F6CBD);
   outline-offset: 1px;
 }
 

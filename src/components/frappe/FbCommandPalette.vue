@@ -87,7 +87,11 @@ function handleKeydown(e: KeyboardEvent) {
     return
   }
 
-  if (e.key === 'Escape') {
+  // 面板已开时 Ctrl+K 再按一次收起，保持快捷键的开关语义
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    close()
+  } else if (e.key === 'Escape') {
     e.preventDefault()
     close()
   } else if (e.key === 'ArrowDown') {

@@ -17,9 +17,9 @@ html, body {
 #app { height: 100vh; overflow: hidden; }
 
 /* ── LAYOUT ── */
-.shell { display: flex; height: 100vh; overflow: hidden; background: #F4F5F7; }
-.main  { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; background: #F4F5F7; }
-.main-viewport { flex: 1; overflow-y: auto; display: flex; flex-direction: column; min-width: 0; background: #F4F5F7; }
+.shell { display: flex; height: 100vh; overflow: hidden; background: var(--bg-app, #F4F5F7); }
+.main  { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; background: var(--bg-app, #F4F5F7); }
+.main-viewport { flex: 1; overflow-y: auto; display: flex; flex-direction: column; min-width: 0; background: var(--bg-app, #F4F5F7); }
 
 
 

@@ -46,20 +46,29 @@ export const FLUENT_PRIMARY_RAMP = {
 /* 中性 surface ramp 说明：
    · light：保留 Aura 默认 slate（文字/边框/选中语义都由 Aura 原样提供，对比度正确）；
    · dark：覆盖为业务灰阶，让 PrimeVue 浮层/输入/表格在暗色下与页面 chrome（variables.css
-     的 .dark 表面）同色系，避免出现“深蓝黑面板镶在暖灰壳里”的割裂。 */
+     的 .dark 表面）同色系，避免出现“深蓝黑面板镶在暖灰壳里”的割裂。
+
+   ⚠ ramp 方向：surface.0 最浅、surface.950 最深，**亮暗两个 colorScheme 一致**。
+   Aura 不是靠反转 ramp 来做暗色的，而是靠在暗色里取不同的档位，例如：
+       text.color            = {surface.0}    → 必须是最浅（白字）
+       content.background    = {surface.900}  → 深色面板
+       formField.background  = {surface.950}  → 最深（输入框底）
+       primary.contrastColor = {surface.900}  → 浅蓝主色按钮上的深色字
+   本表曾经写反（0=#1C1C1C 最深、950=#FFFFFF 最浅），导致暗色下正文变近黑、
+   输入框变白底、浮层变浅灰——整个暗色模式不可用。改动时务必保持由浅到深。 */
 const SURFACE_DARK = {
-  0:   '#1C1C1C', // Gray 890
-  50:  '#212121', // Gray 875
-  100: '#282828', // Gray 850
-  200: '#383838', // Gray 800
-  300: '#525252', // Gray 700
-  400: '#7C7C7C', // Gray 600
-  500: '#999999', // Gray 500
-  600: '#C7C7C7', // Gray 400
-  700: '#E2E2E2', // Gray 300
-  800: '#EDEDED', // Gray 200
-  900: '#F3F3F3', // Gray 100
-  950: '#FFFFFF',
+  0:   '#FFFFFF',
+  50:  '#F3F3F3', // Gray 100
+  100: '#EDEDED', // Gray 200
+  200: '#E2E2E2', // Gray 300
+  300: '#C7C7C7', // Gray 400
+  400: '#999999', // Gray 500
+  500: '#7C7C7C', // Gray 600
+  600: '#525252', // Gray 700
+  700: '#383838', // Gray 800
+  800: '#282828', // Gray 850
+  900: '#212121', // Gray 875
+  950: '#1C1C1C', // Gray 890
 }
 
 /* 紧凑密度：应用为 13px 根字号，控件高 ≈32px、表格格距 8px/12px；全部 px 写死。

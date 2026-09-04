@@ -352,32 +352,6 @@ function applyQuickReason(text: string) {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ── Dialog Shell Overrides ── */
-:deep(.p-dialog) {
-  border-radius: var(--fui-radius-lg, 8px) !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  box-shadow: var(--fui-shadow-dialog) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  overflow: hidden !important;
-}
-
-:deep(.p-dialog-header) {
-  padding: 14px 20px 12px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border-bottom: none !important;
-}
-
-:deep(.p-dialog-content) {
-  padding: 0 20px 14px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  overflow-x: hidden !important;
-}
-
-:deep(.p-dialog-footer) {
-  padding: 12px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border-top: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-}
-
 /* ── 1. Header ── */
 .f-header {
   display: flex;
@@ -523,43 +497,6 @@ function applyQuickReason(text: string) {
   width: 100%;
 }
 
-:deep(.f-input.p-inputnumber) {
-  display: flex !important;
-  width: 100% !important;
-  border: none !important;
-  background: transparent !important;
-  padding: 0 !important;
-  box-shadow: none !important;
-}
-
-:deep(.f-input.p-inputtext),
-:deep(.f-input .p-inputnumber-input) {
-  height: 32px !important;
-  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  color: var(--fui-text-1, #242424) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-  padding: 0 10px !important;
-  transition: all 80ms ease !important;
-  box-shadow: none !important;
-  outline: none !important;
-  width: 100% !important;
-}
-
-:deep(.f-input.p-inputtext:hover),
-:deep(.f-input .p-inputnumber-input:hover) {
-  background: var(--fui-neutral-bg-3, #F5F5F5) !important;
-  border-color: var(--fui-stroke-1, #D1D1D1) !important;
-}
-
-:deep(.f-input.p-inputtext:focus),
-:deep(.f-input .p-inputnumber-input:focus) {
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border-color: var(--fui-brand, #0F6CBD) !important;
-}
-
 /* ── 4. 付款方式选择组 (Payment Chips - Unified Subtle / Brand Focus) ── */
 .f-payment-chips {
   display: flex;
@@ -611,14 +548,6 @@ function applyQuickReason(text: string) {
 }
 
 .f-payment-icon,
-:deep(.f-payment-icon.fui-icon),
-:deep(.f-payment-icon svg) {
-  font-size: 13px;
-  color: var(--method-pill-icon, var(--fui-text-3, #616161)) !important;
-  fill: currentColor !important;
-  flex-shrink: 0;
-}
-
 .f-payment-check {
   color: var(--fui-brand, #0F6CBD);
   margin-left: 2px;
@@ -644,28 +573,6 @@ function applyQuickReason(text: string) {
 
 .f-footer-date-icon {
   color: var(--fui-text-3, #616161);
-}
-
-:deep(.f-footer-datepicker.p-datepicker) {
-  width: 90px;
-  height: 24px;
-  border: none !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  display: inline-flex;
-}
-
-:deep(.f-footer-datepicker .p-inputtext) {
-  width: 90px !important;
-  height: 24px !important;
-  padding: 0 !important;
-  border: none !important;
-  background: transparent !important;
-  color: var(--fui-text-1, #242424) !important;
-  font-size: 12px !important;
-  font-weight: 400 !important;
-  box-shadow: none !important;
-  cursor: pointer;
 }
 
 .f-footer-actions {

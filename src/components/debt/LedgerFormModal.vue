@@ -415,8 +415,8 @@ function onUpdateVisible(v: boolean) {
 .f-divider {
   height: 1px;
   background-color: var(--fui-stroke-2, #E0E0E0);
-  margin: 2px -20px;
-  width: calc(100% + 40px);
+  margin: 2px -16px;
+  width: calc(100% + 32px);
   border: none;
   flex-shrink: 0;
 }

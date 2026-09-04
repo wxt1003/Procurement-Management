@@ -337,7 +337,7 @@ onBeforeUnmount(() => {
 }
 
 .fui-reminder-capsule:focus-visible {
-  outline: 2px solid var(--fui-stroke-focus-1, #000000);
+  outline: 2px solid var(--fui-brand, #0F6CBD);
   outline-offset: 2px;
 }
 
@@ -853,39 +853,33 @@ onBeforeUnmount(() => {
 }
 
 /* ── 4. Dark Theme Adaptations ── */
-:global(.dark) .fui-reminder-panel,
-:global([data-theme="dark"]) .fui-reminder-panel {
+:global(.dark) .fui-reminder-panel {
   background-color: #1F1F1F;
   border-color: #383838;
   box-shadow: 0 0 2px rgba(0, 0, 0, 0.3), 0 12px 28px rgba(0, 0, 0, 0.4);
 }
 
-:global(.dark) .fui-reminder-header,
-:global([data-theme="dark"]) .fui-reminder-header {
+:global(.dark) .fui-reminder-header {
   background-color: #1F1F1F;
   border-color: #383838;
 }
 
-:global(.dark) .fui-reminder-body,
-:global([data-theme="dark"]) .fui-reminder-body {
+:global(.dark) .fui-reminder-body {
   background-color: #141414;
 }
 
-:global(.dark) .fui-reminder-card,
-:global([data-theme="dark"]) .fui-reminder-card {
+:global(.dark) .fui-reminder-card {
   background-color: #242424;
   border-color: #383838;
 }
 
-:global(.dark) .fui-reminder-capsule,
-:global([data-theme="dark"]) .fui-reminder-capsule {
+:global(.dark) .fui-reminder-capsule {
   background-color: #242424;
   border-color: #383838;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
 }
 
-:global(.dark) .fui-card-footer,
-:global([data-theme="dark"]) .fui-card-footer {
+:global(.dark) .fui-card-footer {
   border-color: #333333;
 }
 </style>

@@ -1220,37 +1220,6 @@ function txDescription(tx: DebtTransaction): string {
 }
 
 /* ── Dialog Overrides (Fluent 2 Dialog Specification) ── */
-:deep(.p-dialog) {
-  border-radius: var(--fui-radius-lg, 8px) !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  box-shadow: var(--fui-shadow-dialog) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  overflow: hidden !important;
-}
-
-:deep(.p-dialog-header) {
-  padding: 14px 20px 12px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-}
-
-:deep(.p-dialog-title) {
-  font-size: 15px !important;
-  font-weight: 600 !important;
-  color: var(--fui-text-1, #242424) !important;
-}
-
-:deep(.p-dialog-content) {
-  padding: 16px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-}
-
-:deep(.p-dialog-footer) {
-  padding: 12px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border-top: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-}
-
 .dialog-actions-footer {
   display: flex;
   align-items: center;

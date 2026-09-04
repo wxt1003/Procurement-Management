@@ -164,8 +164,8 @@ const {
   box-shadow: var(--fui-shadow-card);
 }
 .ledger-card:focus-visible {
-  outline: 2px solid var(--fui-stroke-focus-1, #000000) !important;
-  outline-offset: 2px !important;
+  outline: 2px solid var(--fui-brand, #0F6CBD) !important;
+  outline-offset: 1px !important;
 }
 .ledger-card.archived { opacity: .55; filter: grayscale(.15); }
 

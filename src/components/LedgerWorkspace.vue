@@ -55,43 +55,8 @@ const {
 
 /* Workspace container */
 .ledger-workspace {
-  --fui-brand: #0F6CBD;
-  --fui-brand-hover: #115EA3;
-  --fui-brand-pressed: #0C3B5E;
-  --fui-brand-subtle: #EBF3FC;
-  --fui-brand-border: #B4D6FA;
-  --fui-neutral-bg-1: #FFFFFF;
-  --fui-neutral-bg-2: #FAFAFA;
-  --fui-neutral-bg-3: #F5F5F5;
-  --fui-neutral-bg-4: #F0F0F0;
-  --fui-neutral-bg-5: #EBEBEB;
-  --fui-stroke-1: #D1D1D1;
-  --fui-stroke-2: #E5E5E5;
-  --fui-stroke-subtle: #F0F0F0;
-  --fui-stroke-focus-1: #000000;
-  --fui-stroke-focus-2: #FFFFFF;
-  --fui-success-bg: #DFF6DD;
-  --fui-success-fg: #0E700E;
-  --fui-success-stroke: #B1E5AF;
-  --fui-warning-bg: #FFF4CE;
-  --fui-warning-fg: #835B00;
-  --fui-warning-stroke: #FFE17B;
-  --fui-danger-bg: #FDF3F4;
-  --fui-danger-fg: #BC1010;
-  --fui-danger-stroke: #F8B6BC;
-  --fui-info-bg: #EFF6FC;
-  --fui-info-fg: #0F6CBD;
-  --fui-info-stroke: #B8D9F8;
-  /* Feather-light clean elevation */
-  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
-  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
-  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04);
-  --fui-radius-sm: 2px;
-  --fui-radius-md: 4px;
-  --fui-radius-lg: 8px;
-  --fui-radius-full: 9999px;
-  --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
-  --fui-font-number: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
+  /* --fui-* 由 src/styles/fluent-tokens.css 统一提供；此处只保留
+     业务别名与布局。 */
 
   --color-primary: var(--fui-brand);
   --color-primary-hover: var(--fui-brand-hover);
@@ -154,53 +119,14 @@ const {
   overflow: hidden;
 }
 
-:global(.dark) .ledger-workspace,
-:global([data-theme="dark"]) .ledger-workspace {
-  --fui-brand: #115EA3;
-  --fui-brand-hover: #0F6CBD;
-  --fui-brand-pressed: #0C3B5E;
-  --fui-brand-subtle: #0E2942;
-  --fui-brand-border: #1E4976;
-  --fui-neutral-bg-1: #242424;
-  --fui-neutral-bg-2: #1F1F1F;
-  --fui-neutral-bg-3: #141414;
-  --fui-neutral-bg-4: #0C0C0C;
-  --fui-neutral-bg-5: #2E2E2E;
-  --fui-neutral-hover: rgba(255, 255, 255, .06);
-  --fui-neutral-pressed: rgba(255, 255, 255, .09);
-  --fui-text-1: #FFFFFF;
-  --fui-text-2: #D6D6D6;
-  --fui-text-3: #ADADAD;
-  --fui-stroke-1: #525252;
-  --fui-stroke-2: #3D3D3D;
-  --fui-stroke-subtle: #292929;
-  --fui-success-bg: #0B2912;
-  --fui-success-fg: #54B054;
-  --fui-success-stroke: #1B5E28;
-  --fui-warning-bg: #2B2004;
-  --fui-warning-fg: #FCE183;
-  --fui-warning-stroke: #6B531D;
-  --fui-danger-bg: #381316;
-  --fui-danger-fg: #F8727E;
-  --fui-danger-stroke: #782229;
-  --fui-info-bg: #0A243D;
-  --fui-info-fg: #6EB3F7;
-  --fui-info-stroke: #164877;
-  --fui-stroke-focus-1: #FFFFFF;
-  --fui-stroke-focus-2: #000000;
-}
 
-/* Clean focus styles for interactive elements */
-.ledger-workspace :deep(button:focus),
-.ledger-workspace :deep(button:focus-visible),
-.ledger-workspace :deep([role="button"]:focus),
-.ledger-workspace :deep([role="button"]:focus-visible),
-.ledger-workspace :deep(.p-button:focus),
-.ledger-workspace :deep(.p-button:focus-visible),
-/* Card keyboard navigation focus */
-.ledger-workspace :deep(.ledger-card:focus-visible) {
-  outline: 2px solid var(--fui-stroke-focus-1, #000000) !important;
-  outline-offset: 2px !important;
+/* 原生 button / [role=button] 的焦点环 —— 与 Aura 的 focusRing token 对齐（1px solid, offset 2px）。
+   PrimeVue 控件排除在外：它们自带 Aura 焦点环，这里再画一层会叠成粗环。
+   只用 :focus-visible，鼠标点击不再留环。 */
+.ledger-workspace :deep(button:not(.p-button):focus-visible),
+.ledger-workspace :deep([role="button"]:not(.p-button):focus-visible) {
+  outline: 1px solid var(--fui-brand, #0F6CBD);
+  outline-offset: 2px;
 }
 
 /* 原生 input/textarea 焦点（PrimeVue .p-* 控件焦点已由全局 Aura token 接管） */
@@ -359,12 +285,7 @@ const {
 .dark .ql-dialog,
 .dark .tx-dialog,
 .dark .deposit-picker-dialog,
-.dark .payment-reminder-panel,
-[data-theme="dark"] .lf-dialog,
-[data-theme="dark"] .ql-dialog,
-[data-theme="dark"] .tx-dialog,
-[data-theme="dark"] .deposit-picker-dialog,
-[data-theme="dark"] .payment-reminder-panel {
+.dark .payment-reminder-panel {
   --color-primary: #479EF5;
   --color-primary-hover: #62ABF5;
   --color-primary-soft: #0E2942;

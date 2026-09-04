@@ -1334,57 +1334,20 @@ onMounted(() => {
    ═══════════════════════════════════════════════════════════════ */
 
 .fui-attendance-workspace {
-  --fui-brand: #0F6CBD;
-  --fui-brand-hover: #115EA3;
-  --fui-brand-pressed: #0C3B5E;
-  --fui-brand-subtle: #EBF3FC;
-  --fui-brand-border: #B4D6FA;
 
-  --fui-neutral-bg-1: #FFFFFF;
-  --fui-neutral-bg-2: #FAFAFA;
-  --fui-neutral-bg-3: #F5F5F5;
-  --fui-neutral-bg-4: #F0F0F0;
-  --fui-neutral-bg-5: #EBEBEB;
   --fui-neutral-hover: rgba(0, 0, 0, .035);
   --fui-neutral-pressed: rgba(0, 0, 0, .06);
 
-  --fui-text-1: #242424;
-  --fui-text-2: #424242;
-  --fui-text-3: #616161;
-  --fui-text-disabled: #A6A6A6;
 
-  --fui-stroke-1: #D1D1D1;
   --fui-stroke-2: #E5E5E5;
-  --fui-stroke-subtle: #F0F0F0;
 
-  --fui-success-bg: #DFF6DD;
-  --fui-success-fg: #0E700E;
-  --fui-success-stroke: #B1E5AF;
 
-  --fui-warning-bg: #FFF4CE;
-  --fui-warning-fg: #835B00;
-  --fui-warning-stroke: #FFE17B;
 
-  --fui-danger-bg: #FDF3F4;
-  --fui-danger-fg: #BC1010;
-  --fui-danger-stroke: #F8B6BC;
 
-  --fui-info-bg: #EFF6FC;
-  --fui-info-fg: #0F6CBD;
-  --fui-info-stroke: #B8D9F8;
 
   /* Clean feather-light elevation */
-  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
-  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
-  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04);
 
-  --fui-radius-sm: 2px;
-  --fui-radius-md: 4px;
-  --fui-radius-lg: 8px;
-  --fui-radius-circular: 9999px;
 
-  --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
-  --fui-font-number: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
 
   flex: 1;
   min-height: 0;
@@ -1399,50 +1362,24 @@ onMounted(() => {
   -webkit-font-smoothing: antialiased;
 }
 
-:global(.dark) .fui-attendance-workspace,
-:global([data-theme="dark"]) .fui-attendance-workspace {
+:global(.dark) .fui-attendance-workspace {
   --fui-brand: #479EF5;
   --fui-brand-hover: #62ABF5;
   --fui-brand-pressed: #2886DE;
-  --fui-brand-subtle: #0E2942;
-  --fui-brand-border: #1E4976;
 
-  --fui-neutral-bg-1: #242424;
-  --fui-neutral-bg-2: #1F1F1F;
-  --fui-neutral-bg-3: #141414;
-  --fui-neutral-bg-4: #0C0C0C;
-  --fui-neutral-bg-5: #2E2E2E;
   --fui-neutral-hover: rgba(255, 255, 255, .05);
   --fui-neutral-pressed: rgba(255, 255, 255, .08);
 
-  --fui-text-1: #FFFFFF;
-  --fui-text-2: #D6D6D6;
-  --fui-text-3: #ADADAD;
-  --fui-text-disabled: #5C5C5C;
 
-  --fui-stroke-1: #525252;
   --fui-stroke-2: #383838;
-  --fui-stroke-subtle: #292929;
 
   --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
   --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
   --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.36), 0 0 1px rgba(0, 0, 0, 0.24);
 
-  --fui-success-bg: #0B2912;
-  --fui-success-fg: #54B054;
-  --fui-success-stroke: #1B5E28;
 
-  --fui-warning-bg: #2B2004;
-  --fui-warning-fg: #FCE183;
-  --fui-warning-stroke: #6B531D;
 
-  --fui-danger-bg: #381316;
-  --fui-danger-fg: #F8727E;
-  --fui-danger-stroke: #782229;
 
-  --fui-info-bg: #0A243D;
-  --fui-info-fg: #6EB3F7;
-  --fui-info-stroke: #164877;
 }
 
 /* ── 1. Page Header & Actions ── */
@@ -2537,26 +2474,6 @@ thead .employee-col {
 <style>
 /* Global Dialog token injection for Teleported modals */
 .fui-attendance-dialog {
-  --fui-brand: #0F6CBD;
-  --fui-brand-hover: #115EA3;
-  --fui-brand-pressed: #0C3B5E;
-  --fui-brand-subtle: #EBF3FC;
-  --fui-brand-border: #B4D6FA;
-  --fui-neutral-bg-1: #FFFFFF;
-  --fui-neutral-bg-2: #FAFAFA;
-  --fui-neutral-bg-3: #F5F5F5;
-  --fui-neutral-hover: rgba(0, 0, 0, .04);
-  --fui-text-1: #242424;
-  --fui-text-2: #424242;
-  --fui-text-3: #616161;
-  --fui-text-disabled: #A6A6A6;
-  --fui-stroke-1: #D1D1D1;
-  --fui-stroke-2: #E0E0E0;
-  --fui-danger-fg: #BC1010;
-  --fui-radius-sm: 2px;
-  --fui-radius-md: 4px;
-  --fui-radius-lg: 8px;
-  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, .12), 0 16px 32px rgba(0, 0, 0, .16);
   --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif);
 }
 
@@ -2598,22 +2515,8 @@ thead .employee-col {
   overflow-y: auto;
 }
 
-.dark .fui-attendance-dialog,
-[data-theme="dark"] .fui-attendance-dialog {
+.dark .fui-attendance-dialog {
   --fui-brand: #479EF5;
   --fui-brand-hover: #62ABF5;
-  --fui-brand-subtle: #0E2942;
-  --fui-brand-border: #1E4976;
-  --fui-neutral-bg-1: #242424;
-  --fui-neutral-bg-2: #1F1F1F;
-  --fui-neutral-bg-3: #141414;
-  --fui-neutral-hover: rgba(255, 255, 255, .06);
-  --fui-text-1: #FFFFFF;
-  --fui-text-2: #D6D6D6;
-  --fui-text-3: #ADADAD;
-  --fui-text-disabled: #5C5C5C;
-  --fui-stroke-1: #525252;
-  --fui-stroke-2: #3D3D3D;
-  --fui-danger-fg: #F8727E;
 }
 </style>

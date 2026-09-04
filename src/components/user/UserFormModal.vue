@@ -376,36 +376,6 @@ function onUpdateVisible(v: boolean) {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ── Dialog Shell Overrides ── */
-:deep(.p-dialog.fui-user-dialog),
-:global(.fui-user-dialog.p-dialog) {
-  border-radius: var(--fui-radius-lg, 8px) !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  box-shadow: var(--fui-shadow-dialog, 0 8px 32px rgba(0, 0, 0, 0.16)) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  overflow: hidden !important;
-}
-
-:deep(.fui-user-dialog .p-dialog-header),
-:global(.fui-user-dialog .p-dialog-header) {
-  padding: 14px 20px 12px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border-bottom: none !important;
-}
-
-:deep(.fui-user-dialog .p-dialog-content),
-:global(.fui-user-dialog .p-dialog-content) {
-  padding: 0 20px 14px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  overflow-x: hidden !important;
-}
-
-:deep(.fui-user-dialog .p-dialog-footer),
-:global(.fui-user-dialog .p-dialog-footer) {
-  padding: 12px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border-top: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-}
-
 /* ── 1. Header ── */
 .f-header {
   display: flex;
@@ -461,8 +431,8 @@ function onUpdateVisible(v: boolean) {
 .f-divider {
   height: 1px;
   background-color: var(--fui-stroke-2, #E0E0E0);
-  margin: 2px -20px;
-  width: calc(100% + 40px);
+  margin: 2px -16px;
+  width: calc(100% + 32px);
   border: none;
   flex-shrink: 0;
 }
@@ -529,75 +499,8 @@ function onUpdateVisible(v: boolean) {
 }
 
 /* ── 3. Filled Subtle Input Controls & Select ── */
-:deep(.fui-user-dialog .f-input.p-inputtext),
-:global(.fui-user-dialog .f-input.p-inputtext) {
-  height: 32px !important;
-  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  color: var(--fui-text-1, #242424) !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  padding: 0 10px !important;
-  transition: all 80ms ease !important;
-  box-shadow: none !important;
-  outline: none !important;
-  width: 100% !important;
-}
-
-:deep(.fui-user-dialog .f-input.p-inputtext.is-invalid),
-:global(.fui-user-dialog .f-input.p-inputtext.is-invalid) {
-  border-color: var(--fui-status-danger-fg, #BC1010) !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-}
-
-:deep(.fui-user-dialog .f-select.p-select),
-:global(.fui-user-dialog .f-select.p-select) {
-  height: 32px !important;
-  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  transition: all 80ms ease !important;
-  box-shadow: none !important;
-  outline: none !important;
-  width: 100% !important;
-}
-
-:deep(.fui-user-dialog .f-select .p-select-label),
-:global(.fui-user-dialog .f-select .p-select-label) {
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  color: var(--fui-text-1, #242424) !important;
-  padding: 0 10px !important;
-  line-height: 30px !important;
-}
-
-:deep(.fui-user-dialog .f-password.p-password),
-:global(.fui-user-dialog .f-password.p-password) {
-  width: 100% !important;
-  display: block !important;
-}
-
 /* Hover States */
-:deep(.fui-user-dialog .f-input.p-inputtext:hover),
-:deep(.fui-user-dialog .f-select.p-select:hover),
-:global(.fui-user-dialog .f-input.p-inputtext:hover),
-:global(.fui-user-dialog .f-select.p-select:hover) {
-  background: var(--fui-neutral-bg-3, #F5F5F5) !important;
-  border-color: var(--fui-stroke-1, #D1D1D1) !important;
-}
-
 /* Focus States */
-:deep(.fui-user-dialog .f-input.p-inputtext:focus),
-:deep(.fui-user-dialog .f-select.p-select:focus-within),
-:global(.fui-user-dialog .f-input.p-inputtext:focus),
-:global(.fui-user-dialog .f-select.p-select:focus-within) {
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border-color: var(--fui-brand, #0F6CBD) !important;
-  outline: none !important;
-  box-shadow: none !important;
-}
-
 .f-err-text {
   display: block;
   color: var(--fui-status-danger-fg, #BC1010);

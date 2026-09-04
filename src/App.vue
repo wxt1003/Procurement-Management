@@ -27,19 +27,70 @@ function toastIconName(severity?: string) {
   return 'info'
 }
 
+const FOCUS_GUARD_CSS = [
+  'html[data-pointer="true"] :focus, html[data-pointer="true"] *:focus, html[data-pointer="true"] :focus-visible { outline: none !important; box-shadow: none !important; }',
+  // PrimeVue ToggleSwitch 的环画在内部 slider 上（隐藏 checkbox 的 :focus-visible 触发）
+  'html[data-pointer="true"] .p-toggleswitch-slider, html[data-pointer="true"] [class*="-slider"] { outline: none !important; box-shadow: none !important; }',
+].join('\n')
+let focusGuardStyle: HTMLStyleElement | null = null
+let lastPointerPatchEls: HTMLElement[] = []
+
+function clearPointerPatch() {
+  for (const el of lastPointerPatchEls) {
+    el.style.removeProperty('outline')
+    el.style.removeProperty('box-shadow')
+  }
+  lastPointerPatchEls = []
+}
+
 function handleGlobalKeydown(e: KeyboardEvent) {
-  if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
-    e.preventDefault()
-    isPaletteOpen.value = !isPaletteOpen.value
+  // Ctrl+K 由 FbCommandPalette 自己处理（它同时负责打开后聚焦输入框）。
+  // 这里曾经也监听过一次，两个 window 监听器叠加导致：子组件先把 visible
+  // 置 true，父组件紧接着 !isPaletteOpen 又翻回 false，面板开了立刻关。
+  // 键盘导航(Tab/方向键)→ 移除内联抑制，焦点环恢复显示
+  if (e.key === 'Tab' || e.key.startsWith('Arrow')) {
+    clearPointerPatch()
+    document.documentElement.dataset.pointer = 'false'
+  }
+}
+
+function handleGlobalPointerDown() {
+  document.documentElement.dataset.pointer = 'true'
+  clearPointerPatch()
+  // 焦点在 click 之后才真正落下，所以在下一帧对“真实焦点元素 + 其内部 slider/环载体”打内联抑制
+  requestAnimationFrame(() => {
+    const targets: HTMLElement[] = []
+    const active = document.activeElement as HTMLElement | null
+    if (active && active !== document.body) {
+      targets.push(active)
+      active.querySelectorAll<HTMLElement>('.p-toggleswitch-slider, [class*="-slider"], [class*="focus"]').forEach((el) => targets.push(el))
+    }
+    for (const el of targets) {
+      el.style.setProperty('outline', 'none', 'important')
+      el.style.setProperty('box-shadow', 'none', 'important')
+    }
+    lastPointerPatchEls = targets
+  })
+  // 并把守卫样式移到 <head> 末尾（覆盖后注入的 SFC 规则）
+  if (focusGuardStyle) {
+    document.head.appendChild(focusGuardStyle)
   }
 }
 
 onMounted(() => {
+  focusGuardStyle = document.createElement('style')
+  focusGuardStyle.textContent = FOCUS_GUARD_CSS
+  document.head.appendChild(focusGuardStyle)
   window.addEventListener('keydown', handleGlobalKeydown)
+  window.addEventListener('pointerdown', handleGlobalPointerDown, true)
 })
 
 onBeforeUnmount(() => {
+  clearPointerPatch()
+  focusGuardStyle?.remove()
+  focusGuardStyle = null
   window.removeEventListener('keydown', handleGlobalKeydown)
+  window.removeEventListener('pointerdown', handleGlobalPointerDown, true)
 })
 </script>
 

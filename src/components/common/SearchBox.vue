@@ -94,41 +94,17 @@ onBeforeUnmount(() => {
 }
 
 .pm-search-box :deep(.p-inputtext) {
+  /* 布局/宽度交给这里；观感(边框/圆角/颜色/focus)由全局 Aura token 接管 */
   width: 100%;
   height: 32px;
   padding-left: 32px;
   padding-right: 12px;
-  border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  color: var(--fui-text-1, #242424) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-  box-shadow: none !important;
-  outline: none !important;
-  transition: border-color 0.12s ease;
 }
 
 .pm-search-box.has-value :deep(.p-inputtext) {
   padding-right: 28px;
 }
 
-.pm-search-box :deep(.p-inputtext:hover) {
-  border-color: var(--fui-text-3, #616161) !important;
-}
-
-.pm-search-box :deep(.p-inputtext:focus),
-.pm-search-box :deep(.p-inputtext:focus-visible) {
-  border-color: var(--fui-brand, #0F6CBD) !important;
-  box-shadow: none !important;
-  outline: none !important;
-}
-
-.pm-search-box :deep(.p-inputtext::placeholder) {
-  color: var(--fui-text-3, #616161) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-}
 
 /* Fluent 2 Clear/Dismiss Button */
 .pm-search-clear {
@@ -167,24 +143,15 @@ onBeforeUnmount(() => {
 }
 
 .pm-search-clear:focus-visible {
-  outline: 2px solid var(--fui-stroke-focus-1, #000000);
+  outline: 2px solid var(--fui-brand, #0F6CBD);
 }
 
-/* Dark Theme */
-:global(.dark) .pm-search-box :deep(.p-inputtext),
-:global([data-theme="dark"]) .pm-search-box :deep(.p-inputtext) {
-  background: #242424 !important;
-  border-color: #383838 !important;
-  color: #E0E0E0 !important;
-}
-
-:global(.dark) .pm-search-clear,
-:global([data-theme="dark"]) .pm-search-clear {
+/* Dark Theme（仅保留业务自定义按钮的暗色；输入框观感随 PrimeVue 暗色 token） */
+:global(.dark) .pm-search-clear {
   color: #8D8D8D;
 }
 
-:global(.dark) .pm-search-clear:hover,
-:global([data-theme="dark"]) .pm-search-clear:hover {
+:global(.dark) .pm-search-clear:hover {
   background-color: #383838;
   color: #FFFFFF;
 }

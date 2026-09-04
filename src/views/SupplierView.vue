@@ -685,41 +685,18 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
    ═══════════════════════════════════════════════════════════════ */
 
 .fui-supplier-workspace {
-  --fui-brand: #0F6CBD;
-  --fui-brand-hover: #115EA3;
-  --fui-brand-pressed: #0C3B5E;
-  --fui-brand-subtle: #EBF3FC;
-  --fui-brand-border: #B4D6FA;
 
-  --fui-neutral-bg-1: #FFFFFF;
-  --fui-neutral-bg-2: #FAFAFA;
-  --fui-neutral-bg-3: #F5F5F5;
-  --fui-neutral-bg-4: #F0F0F0;
-  --fui-neutral-bg-5: #EBEBEB;
   --fui-neutral-hover: rgba(0, 0, 0, .035);
   --fui-neutral-pressed: rgba(0, 0, 0, .06);
 
-  --fui-text-1: #242424;
-  --fui-text-2: #424242;
-  --fui-text-3: #616161;
-  --fui-text-disabled: #A6A6A6;
 
-  --fui-stroke-1: #D1D1D1;
   --fui-stroke-2: #E5E5E5;
-  --fui-stroke-subtle: #F0F0F0;
 
   /* Feather-light clean elevation */
-  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
-  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
-  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04);
 
   --fui-radius-sm: 4px;
   --fui-radius-md: 6px;
-  --fui-radius-lg: 8px;
-  --fui-radius-circular: 9999px;
 
-  --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
-  --fui-font-number: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
 
   flex: 1;
   min-height: 0;
@@ -734,30 +711,16 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   -webkit-font-smoothing: antialiased;
 }
 
-:global(.dark) .fui-supplier-workspace,
-:global([data-theme="dark"]) .fui-supplier-workspace {
+:global(.dark) .fui-supplier-workspace {
   --fui-brand: #479EF5;
   --fui-brand-hover: #62ABF5;
   --fui-brand-pressed: #2886DE;
-  --fui-brand-subtle: #0E2942;
-  --fui-brand-border: #1E4976;
 
-  --fui-neutral-bg-1: #242424;
-  --fui-neutral-bg-2: #1F1F1F;
-  --fui-neutral-bg-3: #141414;
-  --fui-neutral-bg-4: #0C0C0C;
-  --fui-neutral-bg-5: #2E2E2E;
   --fui-neutral-hover: rgba(255, 255, 255, .05);
   --fui-neutral-pressed: rgba(255, 255, 255, .08);
 
-  --fui-text-1: #FFFFFF;
-  --fui-text-2: #D6D6D6;
-  --fui-text-3: #ADADAD;
-  --fui-text-disabled: #5C5C5C;
 
-  --fui-stroke-1: #525252;
   --fui-stroke-2: #383838;
-  --fui-stroke-subtle: #292929;
 
   --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
   --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
@@ -1205,56 +1168,44 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 
 /* ── 9. Dark Theme Adaptations ── */
 :global(.dark) .fui-filter-card,
-:global([data-theme="dark"]) .fui-filter-card,
 :global(.dark) .fui-action-card,
-:global([data-theme="dark"]) .fui-action-card,
 :global(.dark) .fui-supplier-list-card,
-:global([data-theme="dark"]) .fui-supplier-list-card,
 :global(.dark) .fui-supplier-list-header,
-:global([data-theme="dark"]) .fui-supplier-list-header,
-:global(.dark) .fui-pagination-wrap,
-:global([data-theme="dark"]) .fui-pagination-wrap {
+:global(.dark) .fui-pagination-wrap {
   background-color: var(--fui-neutral-bg-2);
   border-color: var(--fui-stroke-2);
 }
 
-:global(.dark) .fui-supplier-card,
-:global([data-theme="dark"]) .fui-supplier-card {
+:global(.dark) .fui-supplier-card {
   background-color: var(--fui-neutral-bg-1);
   border-color: var(--fui-stroke-2);
 }
 
-:global(.dark) .fui-supplier-card:hover,
-:global([data-theme="dark"]) .fui-supplier-card:hover {
+:global(.dark) .fui-supplier-card:hover {
   border-color: var(--fui-stroke-1);
 }
 
-:global(.dark) .fui-supplier-card.is-selected,
-:global([data-theme="dark"]) .fui-supplier-card.is-selected {
+:global(.dark) .fui-supplier-card.is-selected {
   background-color: var(--fui-brand-subtle);
   border-color: var(--fui-brand);
 }
 
-:global(.dark) .fui-card-accent,
-:global([data-theme="dark"]) .fui-card-accent {
+:global(.dark) .fui-card-accent {
   background-color: var(--supplier-dark-accent-color, var(--fui-brand));
 }
 
-:global(.dark) .fui-type-pill,
-:global([data-theme="dark"]) .fui-type-pill {
+:global(.dark) .fui-type-pill {
   background-color: var(--dark-pill-bg, var(--fui-brand-subtle));
   color: var(--dark-pill-color, var(--fui-brand));
   border-color: var(--dark-pill-border, var(--fui-brand-border));
 }
 
-:global(.dark) .fui-card-actions,
-:global([data-theme="dark"]) .fui-card-actions {
+:global(.dark) .fui-card-actions {
   background-color: rgba(36, 36, 36, 0.95);
   border-color: var(--fui-stroke-1);
 }
 
-:global(.dark) .fui-card-goods-count,
-:global([data-theme="dark"]) .fui-card-goods-count {
+:global(.dark) .fui-card-goods-count {
   border-left-color: var(--fui-stroke-2);
 }
 

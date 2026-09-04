@@ -131,55 +131,7 @@ function openQuickLedger() {
   height: 34px;
   min-height: 34px;
   padding: 0 16px;
-  border-radius: var(--fui-radius-md, 4px);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0;
-  outline: none !important;
-  box-shadow: none !important;
 }
-.ledger-page-actions :deep(.p-button:focus),
-.ledger-page-actions :deep(.p-button:focus-visible) {
-  outline: none !important;
-  box-shadow: none !important;
-}
-.ledger-page-actions :deep(.p-button .p-button-icon) {
-  font-size: 14px;
-}
-.ledger-page-actions :deep(.quick-ledger-btn.p-button) {
-  background: var(--fui-brand-subtle, #EBF3FC);
-  border-color: var(--fui-brand-border, #B4D6FA);
-  color: var(--fui-brand, #0F6CBD);
-  font-weight: 500;
-  box-shadow: none;
-}
-.ledger-page-actions :deep(.quick-ledger-btn.p-button:hover) {
-  background: var(--fui-brand, #0F6CBD);
-  border-color: var(--fui-brand, #0F6CBD);
-  color: #fff;
-}
-.ledger-page-actions :deep(.quick-ledger-btn.p-button .p-button-icon) { font-size: 14px; }
-.ledger-page-actions :deep(.p-button:not(.p-button-outlined)) {
-  border-color: var(--fui-brand, #0F6CBD);
-  background: var(--fui-brand, #0F6CBD);
-  color: #fff;
-}
-.ledger-page-actions :deep(.p-button:not(.p-button-outlined):hover) {
-  border-color: var(--fui-brand-hover, #115EA3);
-  background: var(--fui-brand-hover, #115EA3);
-}
-.ledger-page-actions :deep(.p-button.p-button-outlined:not(.quick-ledger-btn)) {
-  border-color: var(--fui-stroke-1, #D1D1D1);
-  background: var(--fui-neutral-bg-1, #FFFFFF);
-  color: var(--fui-text-2, #424242);
-}
-.ledger-page-actions :deep(.p-button.p-button-outlined:not(.quick-ledger-btn):hover) {
-  border-color: var(--fui-text-3, #616161);
-  background: var(--fui-neutral-hover, rgba(0, 0, 0, .04));
-  color: var(--fui-text-1, #242424);
-}
-
 .pv-filter {
   display: flex;
   align-items: center;
@@ -324,6 +276,9 @@ function openQuickLedger() {
 .status-segment button.active,
 .filter-segment button.active { background: var(--fui-neutral-bg-1, #FFFFFF); color: var(--fui-brand, #0F6CBD); box-shadow: var(--fui-shadow-card); font-weight: 600; }
 .type-segment button { min-width: 44px; padding: 0 10px; }
+/* 分段控件外壳只有 2px 内边距，焦点环用 1px offset 才不会顶出容器边框 */
+.status-segment button:focus-visible,
+.filter-segment button:focus-visible { outline-offset: 1px; }
 
 :deep(.sort-select) {
   width: 150px;
@@ -331,43 +286,6 @@ function openQuickLedger() {
 }
 :deep(.sort-select.p-select) {
   height: 34px;
-  border: 1px solid var(--fui-stroke-1, #D1D1D1);
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-neutral-bg-1, #FFFFFF);
-  box-shadow: none !important;
-  outline: none !important;
-  transition: border-color 0.12s ease;
-}
-:deep(.sort-select.p-select:hover) {
-  border-color: var(--fui-text-3, #616161);
-}
-:deep(.sort-select.p-select:focus),
-:deep(.sort-select.p-select:focus-visible),
-:deep(.sort-select.p-select.p-focus),
-:deep(.sort-select.p-select:not(.p-disabled).p-focus) {
-  border-color: var(--fui-brand, #0F6CBD) !important;
-  box-shadow: none !important;
-  outline: none !important;
-}
-:deep(.sort-select .p-select-label) {
-  display: flex;
-  align-items: center;
-  padding-top: 0;
-  padding-bottom: 0;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--fui-text-1, #242424);
-}
-:deep(.sort-select .p-select-label.p-placeholder),
-:deep(.sort-select .p-placeholder) {
-  font-weight: 400 !important;
-  color: var(--fui-text-3, #616161) !important;
-}
-:deep(.p-select-option) {
-  font-family: inherit !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
 }
 .ledger-search-wrap {
   position: relative;
@@ -399,22 +317,6 @@ function openQuickLedger() {
   height: 34px;
   padding-left: 32px;
   padding-right: 30px;
-  border: 1px solid var(--fui-stroke-1, #D1D1D1);
-  border-radius: var(--fui-radius-md, 4px);
-  font-family: inherit;
-  font-size: 13px;
-  background: var(--fui-neutral-bg-1, #FFFFFF);
-  color: var(--fui-text-1, #242424);
-  outline: none !important;
-  box-shadow: none !important;
-  transition: border-color 0.12s ease;
-}
-:deep(.ledger-search:hover) { border-color: var(--fui-text-3, #616161); }
-:deep(.ledger-search:focus),
-:deep(.ledger-search:focus-visible) {
-  outline: none !important;
-  border-color: var(--fui-brand, #0F6CBD) !important;
-  box-shadow: none !important;
 }
 .ledger-search-reset {
   position: absolute;

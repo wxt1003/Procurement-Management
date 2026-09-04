@@ -210,36 +210,6 @@ function submit() {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ── Dialog Shell Overrides ── */
-:deep(.p-dialog.fui-quick-dialog),
-:global(.fui-quick-dialog.p-dialog) {
-  border-radius: var(--fui-radius-lg, 8px) !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  box-shadow: var(--fui-shadow-dialog, 0 8px 32px rgba(0, 0, 0, 0.16)) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  overflow: hidden !important;
-}
-
-:deep(.fui-quick-dialog .p-dialog-header),
-:global(.fui-quick-dialog .p-dialog-header) {
-  padding: 14px 20px 12px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border-bottom: none !important;
-}
-
-:deep(.fui-quick-dialog .p-dialog-content),
-:global(.fui-quick-dialog .p-dialog-content) {
-  padding: 0 20px 14px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  overflow-x: hidden !important;
-}
-
-:deep(.fui-quick-dialog .p-dialog-footer),
-:global(.fui-quick-dialog .p-dialog-footer) {
-  padding: 12px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border-top: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-}
-
 /* ── 1. Header ── */
 .f-header {
   display: flex;
@@ -291,8 +261,8 @@ function submit() {
 .f-divider {
   height: 1px;
   background-color: var(--fui-stroke-2, #E0E0E0);
-  margin: 2px -20px;
-  width: calc(100% + 40px);
+  margin: 2px -16px;
+  width: calc(100% + 32px);
   border: none;
   flex-shrink: 0;
 }
@@ -334,64 +304,8 @@ function submit() {
 }
 
 /* ── 3. Filled Subtle Input Controls ── */
-:deep(.fui-quick-dialog .f-input.p-inputtext),
-:global(.fui-quick-dialog .f-input.p-inputtext) {
-  height: 32px !important;
-  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  color: var(--fui-text-1, #242424) !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  padding: 0 10px !important;
-  transition: all 80ms ease !important;
-  box-shadow: none !important;
-  outline: none !important;
-  width: 100% !important;
-}
-
-:deep(.fui-quick-dialog .f-input.p-inputtext.is-invalid),
-:global(.fui-quick-dialog .f-input.p-inputtext.is-invalid) {
-  border-color: var(--fui-status-danger-fg, #BC1010) !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-}
-
-:deep(.fui-quick-dialog .f-textarea.p-textarea),
-:global(.fui-quick-dialog .f-textarea.p-textarea) {
-  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  color: var(--fui-text-1, #242424) !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  padding: 8px 10px !important;
-  transition: all 80ms ease !important;
-  box-shadow: none !important;
-  outline: none !important;
-  width: 100% !important;
-  line-height: 1.45 !important;
-}
-
 /* Hover States */
-:deep(.fui-quick-dialog .f-input.p-inputtext:hover),
-:deep(.fui-quick-dialog .f-textarea.p-textarea:hover),
-:global(.fui-quick-dialog .f-input.p-inputtext:hover),
-:global(.fui-quick-dialog .f-textarea.p-textarea:hover) {
-  background: var(--fui-neutral-bg-3, #F5F5F5) !important;
-  border-color: var(--fui-stroke-1, #D1D1D1) !important;
-}
-
 /* Focus States */
-:deep(.fui-quick-dialog .f-input.p-inputtext:focus),
-:deep(.fui-quick-dialog .f-textarea.p-textarea:focus),
-:global(.fui-quick-dialog .f-input.p-inputtext:focus),
-:global(.fui-quick-dialog .f-textarea.p-textarea:focus) {
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border-color: var(--fui-brand, #0F6CBD) !important;
-  outline: none !important;
-  box-shadow: none !important;
-}
-
 /* ── 4. Anti-Layout-Shift Warning Container ── */
 .f-warn-banner-container {
   min-height: 0;

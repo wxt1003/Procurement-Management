@@ -330,69 +330,25 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
    FLUENT 2 DESIGN SYSTEM TOKENS (LIGHT & DARK)
 ═══════════════════════════════════════════════════ */
 .quote-workspace {
-  --fui-brand: #0F6CBD;
-  --fui-brand-hover: #115EA3;
-  --fui-brand-pressed: #0C3B5E;
-  --fui-brand-subtle: #EBF3FC;
-  --fui-brand-subtle-hover: #CFE4FA;
-  --fui-brand-border: #B4D6FA;
-  --fui-brand-foreground: #0F6CBD;
-  --fui-on-brand: #FFFFFF;
 
-  --fui-neutral-bg-1: #FFFFFF;
-  --fui-neutral-bg-2: #FAFAFA;
-  --fui-neutral-bg-3: #F5F5F5;
-  --fui-neutral-bg-4: #F0F0F0;
-  --fui-neutral-bg-5: #EBEBEB;
   --fui-neutral-hover: rgba(0, 0, 0, 0.035);
   --fui-neutral-pressed: rgba(0, 0, 0, 0.06);
-  --fui-neutral-selected: #EBF3FC;
 
-  --fui-text-1: #242424;
-  --fui-text-2: #424242;
-  --fui-text-3: #616161;
-  --fui-text-disabled: #A6A6A6;
 
-  --fui-stroke-1: #D1D1D1;
   --fui-stroke-2: #E5E5E5;
-  --fui-stroke-subtle: #F0F0F0;
-  --fui-stroke-focus-1: #000000;
-  --fui-stroke-focus-2: #FFFFFF;
   --fui-dialog-overlay: rgba(0, 0, 0, 0.32);
 
-  --fui-status-success-bg: #DFF6DD;
-  --fui-status-success-fg: #0E700E;
-  --fui-status-success-stroke: #B1E5AF;
 
-  --fui-status-warning-bg: #FFF4CE;
-  --fui-status-warning-fg: #835B00;
-  --fui-status-warning-stroke: #FFE17B;
 
-  --fui-status-danger-bg: #FDF3F4;
-  --fui-status-danger-fg: #BC1010;
-  --fui-status-danger-stroke: #F8B6BC;
 
-  --fui-status-info-bg: #EFF6FC;
-  --fui-status-info-fg: #0F6CBD;
-  --fui-status-info-stroke: #B8D9F8;
 
   /* Radii */
   --fui-radius-none: 0px;
-  --fui-radius-sm: 2px;
-  --fui-radius-md: 4px;
-  --fui-radius-lg: 8px;
-  --fui-radius-xl: 12px;
-  --fui-radius-full: 9999px;
 
   /* Clean feather-light elevation (参照 LogView.vue) */
-  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
-  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
-  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04);
   --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08);
 
   /* Fonts */
-  --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
-  --fui-font-number: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
 
   height: 100%;
   min-height: 0;
@@ -405,58 +361,27 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   -webkit-font-smoothing: antialiased;
 }
 
-:global(.dark) .quote-workspace,
-:global([data-theme="dark"]) .quote-workspace {
+:global(.dark) .quote-workspace {
   --fui-brand: #479EF5;
   --fui-brand-hover: #62ABF5;
   --fui-brand-pressed: #2886DE;
-  --fui-brand-subtle: #0E2942;
   --fui-brand-subtle-hover: #12385C;
-  --fui-brand-border: #1E4976;
   --fui-brand-foreground: #479EF5;
-  --fui-on-brand: #FFFFFF;
 
-  --fui-neutral-bg-1: #242424;
-  --fui-neutral-bg-2: #1F1F1F;
-  --fui-neutral-bg-3: #141414;
-  --fui-neutral-bg-4: #0C0C0C;
-  --fui-neutral-bg-5: #2E2E2E;
   --fui-neutral-hover: rgba(255, 255, 255, 0.05);
   --fui-neutral-pressed: rgba(255, 255, 255, 0.08);
-  --fui-neutral-selected: #0E2942;
 
-  --fui-text-1: #FFFFFF;
-  --fui-text-2: #D6D6D6;
-  --fui-text-3: #ADADAD;
-  --fui-text-disabled: #5C5C5C;
 
-  --fui-stroke-1: #525252;
   --fui-stroke-2: #383838;
-  --fui-stroke-subtle: #292929;
-  --fui-stroke-focus-1: #FFFFFF;
-  --fui-stroke-focus-2: #000000;
   --fui-dialog-overlay: rgba(0, 0, 0, 0.54);
 
-  --fui-status-success-bg: #0B2912;
-  --fui-status-success-fg: #54B054;
-  --fui-status-success-stroke: #1B5E28;
 
-  --fui-status-warning-bg: #2B2004;
-  --fui-status-warning-fg: #FCE183;
-  --fui-status-warning-stroke: #6B531D;
 
-  --fui-status-danger-bg: #381316;
-  --fui-status-danger-fg: #F8727E;
-  --fui-status-danger-stroke: #782229;
 
-  --fui-status-info-bg: #0A243D;
-  --fui-status-info-fg: #6EB3F7;
-  --fui-status-info-stroke: #164877;
 
   --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
   --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
   --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.36), 0 0 1px rgba(0, 0, 0, 0.24);
-  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.28), 0 16px 32px rgba(0, 0, 0, 0.36);
 }
 
 .quote-workspace :deep(.p-component) {
@@ -493,53 +418,6 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 }
 
 /* ── Primary & Secondary Buttons ── */
-:deep(.fui-btn-primary.p-button) {
-  height: 32px;
-  padding: 0 14px;
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-brand) !important;
-  border: 1px solid var(--fui-brand) !important;
-  color: var(--fui-on-brand) !important;
-  font-size: 13px !important;
-  font-weight: 600 !important;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  box-shadow: none !important;
-  transition: all 0.12s ease;
-}
-
-:deep(.fui-btn-primary.p-button:hover:not(:disabled)) {
-  background: var(--fui-brand-hover) !important;
-  border-color: var(--fui-brand-hover) !important;
-}
-
-:deep(.fui-btn-primary.p-button:active:not(:disabled)) {
-  background: var(--fui-brand-pressed) !important;
-  border-color: var(--fui-brand-pressed) !important;
-}
-
-:deep(.fui-btn-secondary.p-button) {
-  height: 32px;
-  padding: 0 14px;
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1) !important;
-  border: 1px solid var(--fui-stroke-1) !important;
-  color: var(--fui-text-1) !important;
-  font-size: 13px !important;
-  font-weight: 600 !important;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  box-shadow: none !important;
-  transition: all 0.12s ease;
-}
-
-:deep(.fui-btn-secondary.p-button:hover:not(:disabled)) {
-  background: var(--fui-neutral-hover) !important;
-  border-color: var(--fui-text-3) !important;
-}
-
 /* ═══════════════════════════════════════════════════
    TOOLBAR FILTER CARD
 ═══════════════════════════════════════════════════ */
@@ -571,33 +449,10 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   pointer-events: none;
 }
 
-:deep(.fui-search-input.p-inputtext) {
+/* 搜索输入框铺满 300px 容器，并给左侧图标留出内边距（观感由全局 Aura token 接管） */
+.search-wrap :deep(.fui-search-input) {
   width: 100%;
-  height: 32px;
-  padding: 0 10px 0 32px;
-  border: 1px solid var(--fui-stroke-1) !important;
-  border-radius: var(--fui-radius-md) !important;
-  background: var(--fui-neutral-bg-1) !important;
-  color: var(--fui-text-1) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-  box-shadow: none !important;
-  outline: none !important;
-  transition: border-color 0.12s ease;
-}
-
-:deep(.fui-search-input.p-inputtext:hover) {
-  border-color: var(--fui-text-3) !important;
-}
-
-:deep(.fui-search-input.p-inputtext:focus) {
-  border-color: var(--fui-brand) !important;
-}
-
-:deep(.fui-search-input.p-inputtext::placeholder) {
-  color: var(--fui-text-3) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
+  padding-left: 34px;
 }
 
 .filter-select {
@@ -613,26 +468,6 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 
 .filter-select:hover {
   border-color: var(--fui-text-3) !important;
-}
-
-.filter-select:focus-within,
-.filter-select.p-focus {
-  border-color: var(--fui-brand) !important;
-}
-
-.filter-select :deep(.p-select-label) {
-  height: 100%;
-  display: flex;
-  align-items: center;
-  padding: 0 0 0 9px;
-  color: var(--fui-text-1) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-}
-
-.filter-select :deep(.p-select-dropdown) {
-  width: 26px;
-  color: var(--fui-text-3) !important;
 }
 
 .toolbar-spacer {
@@ -663,32 +498,6 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 .quote-table {
   flex: 1;
   min-height: 0;
-}
-
-.quote-table :deep(.p-datatable-thead > tr > th) {
-  padding: 8px 14px !important;
-  height: 32px !important;
-  border-bottom: 1px solid var(--fui-stroke-2) !important;
-  background: var(--fui-neutral-bg-4) !important;
-  color: var(--fui-text-2) !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  line-height: 16px !important;
-  letter-spacing: 0;
-}
-
-.quote-table :deep(.p-datatable-tbody > tr > td) {
-  padding: 8px 14px !important;
-  height: 38px !important;
-  border-bottom: 1px solid var(--fui-stroke-subtle) !important;
-  color: var(--fui-text-1) !important;
-  font-size: 13px !important;
-  background: var(--fui-neutral-bg-1) !important;
-  transition: background-color 0.1s ease;
-}
-
-.quote-table :deep(.p-datatable-tbody > tr:hover > td) {
-  background: var(--fui-neutral-hover) !important;
 }
 
 .quote-no {
@@ -795,7 +604,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 }
 
 .status-trigger:focus-visible {
-  outline: 2px solid var(--fui-stroke-focus-1, #000000);
+  outline: 2px solid var(--fui-brand, #0F6CBD);
   outline-offset: 1px;
   box-shadow: 0 0 0 3px var(--fui-stroke-focus-2, #FFFFFF) !important;
 }
@@ -813,17 +622,6 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   background: var(--fui-neutral-bg-1) !important;
 }
 
-.status-select :deep(.p-select-label) {
-  display: flex;
-  align-items: center;
-  padding: 0 4px;
-}
-
-.status-select :deep(.p-select-dropdown) {
-  width: 24px;
-  color: var(--fui-text-3);
-}
-
 /* ── Actions Column ── */
 .actions {
   display: flex;
@@ -831,49 +629,6 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   align-items: center;
   gap: 4px;
   white-space: nowrap;
-}
-
-:deep(.actions .action-edit.p-button) {
-  flex: 0 0 auto;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--fui-brand-border) !important;
-  border-radius: var(--fui-radius-md) !important;
-  background: var(--fui-brand-subtle) !important;
-  color: var(--fui-brand-foreground) !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  box-shadow: none !important;
-  transition: all 0.12s ease;
-}
-
-:deep(.actions .action-edit.p-button:hover) {
-  background: var(--fui-brand-subtle-hover) !important;
-  border-color: var(--fui-brand) !important;
-}
-
-:deep(.actions .action-icon.p-button) {
-  flex: 0 0 28px;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid transparent !important;
-  border-radius: var(--fui-radius-md) !important;
-  background: transparent !important;
-  color: var(--fui-text-3) !important;
-  box-shadow: none !important;
-  transition: all 0.12s ease;
-}
-
-:deep(.actions .action-icon.p-button:hover) {
-  background: var(--fui-neutral-hover) !important;
-  color: var(--fui-text-1) !important;
-}
-
-:deep(.actions .p-button:focus-visible) {
-  outline: 2px solid var(--fui-stroke-focus-1, #000000);
-  outline-offset: 1px;
-  box-shadow: 0 0 0 3px var(--fui-stroke-focus-2, #FFFFFF) !important;
 }
 
 /* ── Empty & Loading States ── */
@@ -917,44 +672,6 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 /* ═══════════════════════════════════════════════════
    COMPANY SETTINGS DIALOG
 ═══════════════════════════════════════════════════ */
-:global(.company-info-dialog.p-dialog) {
-  overflow: hidden;
-  border: 1px solid #E5E5E5 !important;
-  border-radius: var(--fui-radius-lg) !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06), 0 0 2px rgba(0, 0, 0, 0.04) !important;
-  background: var(--fui-neutral-bg-1) !important;
-}
-
-:global(.dark .company-info-dialog.p-dialog),
-:global([data-theme="dark"] .company-info-dialog.p-dialog) {
-  border-color: #383838 !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28), 0 0 2px rgba(0, 0, 0, 0.24) !important;
-}
-
-:global(.company-info-dialog .p-dialog-header) {
-  padding: 14px 20px 12px !important;
-  border-bottom: 1px solid var(--fui-stroke-2) !important;
-  background: var(--fui-neutral-bg-1) !important;
-}
-
-:global(.company-info-dialog .p-dialog-title) {
-  color: var(--fui-text-1) !important;
-  font-size: 15px !important;
-  font-weight: 600 !important;
-  line-height: 22px !important;
-}
-
-:global(.company-info-dialog .p-dialog-content) {
-  padding: 16px 20px 18px !important;
-  background: var(--fui-neutral-bg-1) !important;
-}
-
-:global(.company-info-dialog .p-dialog-footer) {
-  padding: 12px 20px !important;
-  background: var(--fui-neutral-bg-1) !important;
-  border-top: 1px solid var(--fui-stroke-2) !important;
-}
-
 .company-settings-tip {
   margin: 0 0 14px;
   color: var(--fui-text-3);
@@ -985,73 +702,12 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   line-height: 16px;
 }
 
-:deep(.f-input.p-inputtext) {
-  width: 100%;
-  height: 32px;
-  padding: 0 9px;
-  border: 1px solid var(--fui-stroke-1) !important;
-  border-radius: var(--fui-radius-md) !important;
-  background: var(--fui-neutral-bg-1) !important;
-  color: var(--fui-text-1) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-  box-shadow: none !important;
-  outline: none !important;
-  transition: border-color 0.12s ease;
-}
-
-:deep(.f-input.p-inputtext:hover) {
-  border-color: var(--fui-text-3) !important;
-}
-
-:deep(.f-input.p-inputtext:focus) {
-  border-color: var(--fui-brand) !important;
-}
-
-:deep(.f-input.p-inputtext::placeholder) {
-  color: var(--fui-text-3) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-}
-
 .f-dialog-actions {
   display: flex;
   justify-content: flex-end;
   align-items: center;
   gap: 8px;
   width: 100%;
-}
-
-:deep(.fui-dialog-btn-primary.p-button) {
-  height: 32px;
-  padding: 0 14px;
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-brand) !important;
-  border: 1px solid var(--fui-brand) !important;
-  color: var(--fui-on-brand) !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  box-shadow: none !important;
-}
-
-:deep(.fui-dialog-btn-primary.p-button:hover:not(:disabled)) {
-  background: var(--fui-brand-hover) !important;
-}
-
-:deep(.fui-dialog-btn-secondary.p-button) {
-  height: 32px;
-  padding: 0 14px;
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1) !important;
-  border: 1px solid var(--fui-stroke-1) !important;
-  color: var(--fui-text-1) !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  box-shadow: none !important;
-}
-
-:deep(.fui-dialog-btn-secondary.p-button:hover:not(:disabled)) {
-  background: var(--fui-neutral-hover) !important;
 }
 
 /* ═══════════════════════════════════════════════════

@@ -43,6 +43,16 @@ function handleClose() {
   window.desktop?.closeWindow?.()
 }
 
+async function handleSetWindowSize() {
+  if (window.desktop?.setWindowSize) {
+    try {
+      await window.desktop.setWindowSize(1920, 1080)
+    } catch {
+      // ignore: 非 Electron 环境或窗口不可用时静默失败
+    }
+  }
+}
+
 const ROUTE_META_MAP: Record<string, { module: string; icon: string }> = {
   '/purchase': { module: '进货管理', icon: 'receipt' },
   '/account': { module: '每日流水', icon: 'table' },
@@ -129,6 +139,9 @@ const currentDateDisplay = computed(() => {
 
       <!-- Window Controls -->
       <div class="win-controls" aria-label="窗口控制">
+        <button type="button" class="win-btn" title="窗口调整为 1920×1080" aria-label="窗口调整为1920×1080" @click="handleSetWindowSize">
+          <FluentIcon name="desktop" :size="13" />
+        </button>
         <button type="button" class="win-btn" title="最小化" @click="handleMinimize">
           <FluentIcon name="subtract" :size="12" />
         </button>
@@ -151,8 +164,8 @@ const currentDateDisplay = computed(() => {
 <style scoped>
 .topbar {
   height: 42px;
-  background: #FFFFFF;
-  border-bottom: 1px solid #ECEEF1;
+  background: var(--surface, #FFFFFF);
+  border-bottom: 1px solid var(--border, #ECEEF1);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -181,14 +194,14 @@ const currentDateDisplay = computed(() => {
 }
 
 .page-icon {
-  color: #8B8F96;
+  color: var(--text-tertiary, #8B8F96);
   flex-shrink: 0;
 }
 
 .page-title {
   font-size: 13px;
   font-weight: 500;
-  color: #1A1A1A;
+  color: var(--text-primary, #1A1A1A);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -212,15 +225,15 @@ const currentDateDisplay = computed(() => {
   font-size: 11.5px;
   font-weight: 400;
   white-space: nowrap;
-  color: #5F6368;
+  color: var(--text-secondary, #5F6368);
 }
 
 .pill-icon {
-  color: #9CA0A7;
+  color: var(--text-tertiary, #9CA0A7);
 }
 
 .topbar-pill.is-connected {
-  color: #5F6368;
+  color: var(--text-secondary, #5F6368);
 }
 
 .live-dot {
@@ -246,7 +259,7 @@ const currentDateDisplay = computed(() => {
 .topbar-sep {
   width: 1px;
   height: 14px;
-  background: #E5E7EB;
+  background: var(--border, #E5E7EB);
 }
 
 /* ── Window Controls ── */
@@ -266,7 +279,7 @@ const currentDateDisplay = computed(() => {
   justify-content: center;
   border: none;
   background: transparent;
-  color: #5F6368;
+  color: var(--text-secondary, #5F6368);
   cursor: pointer;
   outline: none;
   transition: background 100ms ease, color 100ms ease;
@@ -274,12 +287,12 @@ const currentDateDisplay = computed(() => {
 }
 
 .win-btn:hover {
-  background: #F0F0F0;
-  color: #1A1A1A;
+  background: var(--surface-hover, #F0F0F0);
+  color: var(--text-primary, #1A1A1A);
 }
 
 .win-btn:active {
-  background: #E5E5E5;
+  background: var(--surface-active, #E5E5E5);
 }
 
 .win-btn--close:hover {
