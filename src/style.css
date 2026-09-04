@@ -28,7 +28,7 @@ html, body {
 /* ── TAB ROW (§24) ── */
 .tab-row { height: 38px; background: var(--color-canvas-card, #ffffff); border-bottom: 1px solid var(--color-mute, #d8d3c5); display: flex; align-items: center; padding: 0 16px; gap: 8px; flex-shrink: 0; }
 .ec-tab { height: 30px; padding: 0 12px; border: none; border-radius: 8px; background: var(--color-canvas-soft, #f4efe9); color: var(--color-body, #383838); font-size: 12px; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 6px; position: relative; }
-.ec-tab.active, .ec-tab:hover { background: var(--color-primary-soft, #fff3ec); color: var(--color-primary, #ff4f00); border-color: transparent; font-weight: 500; }
+.ec-tab.active, .ec-tab:hover { background: var(--color-primary-soft, #fff3ec); color: var(--fui-brand, #0f6cbd); border-color: transparent; font-weight: 500; }
 .ec-tab .tab-alert { position: absolute; top: 2px; left: 6px; width: 12px; height: 12px; background: var(--status-danger-solid, #dc2626); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 8px; font-weight: 600; color: #fff; border: 1px solid #fff; }
 .ec-tab .tab-arrow { font-size: 9px; margin-left: 2px; }
 .ec-tab-add { height: 30px; width: 30px; border: 1px solid var(--color-mute, #d8d3c5); border-radius: 8px; background: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--color-body, #383838); font-size: 13px; }
@@ -296,30 +296,21 @@ html, body {
 .p-datatable-mask .p-datatable-loading-icon,
 .p-datatable-mask .p-icon-spin {
   color: var(--color-primary, #ff4f00);
-  fill: var(--color-primary, #ff4f00);
+  fill: var(--fui-brand, #0f6cbd);
   width: 28px;
   height: 28px;
 }
 
-/* ── Frappe Books Standard Dialog Container & Close Button ── */
-/* No backdrop-filter: .p-dialog is a child of the mask, so blurring here
-   forces every dialog's text into grayscale antialiasing. */
+
+/* 遮罩淡化（产品口味，非组件观感） */
 .p-dialog-mask {
-  background-color: rgba(0, 0, 0, 0.16) !important;
+  background-color: rgba(0, 0, 0, 0.16);
 }
 
-.p-dialog {
-  background: #FFFFFF !important;
-  border: 1px solid #E5E7EB !important;
-  border-radius: 8px !important;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14) !important;
-  overflow: hidden;
-}
-
-/* ── Vue Transition lifecycle classes for PrimeVue Dialog ── */
+/* ── Dialog 快速转场（口味）── */
 .p-dialog-enter-active,
 .p-dialog-leave-active {
-  animation: none !important; /* 彻底屏蔽 PrimeVue 内置的 300ms 关键帧动画 */
+  animation: none !important;
   transition: transform 60ms cubic-bezier(0, 0, 0.2, 1), opacity 60ms linear !important;
   will-change: transform, opacity;
   transform: translateZ(0);
@@ -331,158 +322,6 @@ html, body {
   transform: scale(0.98) !important;
 }
 
-.p-dialog .p-dialog-header {
-  padding: 20px 20px 12px !important;
-  background: #FFFFFF !important;
-  border-bottom: none !important;
-}
-
-.p-dialog .p-dialog-content {
-  padding: 8px 20px 20px !important;
-  background: #FFFFFF !important;
-}
-
-.p-dialog .p-dialog-footer {
-  padding: 12px 20px 20px !important;
-  background: #FFFFFF !important;
-  border-top: 1px solid #E5E7EB !important;
-}
-
-/* Close button strictly uses rounded square (border-radius: 6px), never circular (50%) */
-.p-dialog .p-dialog-header-actions .p-dialog-header-icon,
-.p-dialog .p-dialog-header-actions .p-button,
-.p-dialog .p-dialog-close-button,
-.p-dialog .p-dialog-header-icon,
-.p-dialog-header-icon,
-.p-dialog-close-button {
-  width: 28px !important;
-  height: 28px !important;
-  border: none !important;
-  border-radius: 6px !important; /* 方形带圆角 6px，严禁圆形 */
-  background: transparent !important;
-  color: #6B7280 !important;
-  box-shadow: none !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  transition: all 120ms ease !important;
-}
-
-.p-dialog .p-dialog-header-actions .p-dialog-header-icon:hover,
-.p-dialog .p-dialog-header-actions .p-button:hover,
-.p-dialog .p-dialog-close-button:hover,
-.p-dialog .p-dialog-header-icon:hover,
-.p-dialog-header-icon:hover,
-.p-dialog-close-button:hover {
-  background: #F3F4F6 !important;
-  color: #111827 !important;
-  border-radius: 6px !important; /* 确保 hover 态也保持 6px 方形微圆角，绝不出现圆形 */
-}
-
-.p-dialog-close-icon,
-.p-dialog .p-dialog-header-icon .p-icon {
-  font-size: 16px !important;
-  width: 16px !important;
-  height: 16px !important;
-}
-
-/* ── Tooltip Typography & Multi-line Support (Fluent 2 Web-Light Specification) ── */
-.p-tooltip .p-tooltip-text {
-  font-size: 12px !important;
-  line-height: 16px !important;
-  white-space: pre-line !important;
-  padding: 4px 8px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  color: var(--fui-text-1, #242424) !important;
-  border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  box-shadow: 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14) !important;
-  font-family: var(--font-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif) !important;
-  letter-spacing: 0 !important;
-}
-
-.p-tooltip.p-tooltip-top .p-tooltip-arrow {
-  border-top-color: var(--fui-stroke-1, #D1D1D1) !important;
-}
-
-.p-tooltip.p-tooltip-bottom .p-tooltip-arrow {
-  border-bottom-color: var(--fui-stroke-1, #D1D1D1) !important;
-}
-
-.p-tooltip.p-tooltip-left .p-tooltip-arrow {
-  border-left-color: var(--fui-stroke-1, #D1D1D1) !important;
-}
-
-.p-tooltip.p-tooltip-right .p-tooltip-arrow {
-  border-right-color: var(--fui-stroke-1, #D1D1D1) !important;
-}
-
-/* ── PrimeVue Select & AutoComplete Dropdown Overlay (Fluent 2 Surface) ── */
-.p-select-overlay,
-.p-popover,
-.p-autocomplete-overlay,
-.p-datepicker-panel {
-  background: #FFFFFF !important;
-  color: #242424 !important;
-  border: 1px solid #E0E0E0 !important;
-  border-radius: 4px !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12) !important;
-  overflow: hidden !important;
-}
-
-.p-select-list-container,
-.p-autocomplete-list-container {
-  background: #FFFFFF !important;
-}
-
-.p-select-list,
-.p-autocomplete-list {
-  background: #FFFFFF !important;
-  padding: 4px !important;
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 2px !important;
-}
-
-.p-select-option,
-.p-autocomplete-option {
-  background: transparent !important;
-  color: #242424 !important;
-  border-radius: 2px !important;
-  padding: 6px 10px !important;
-  font-size: 12.5px !important;
-  line-height: 20px !important;
-  font-weight: 400 !important;
-  cursor: pointer !important;
-  transition: background-color 80ms ease, color 80ms ease !important;
-}
-
-.p-select-option:not(.p-select-option-selected):not(.p-disabled):hover,
-.p-select-option:not(.p-select-option-selected):not(.p-disabled).p-focus,
-.p-select-option:not(.p-select-option-selected):not(.p-disabled)[data-p-focused="true"],
-.p-autocomplete-option:not(.p-autocomplete-option-selected):not(.p-disabled):hover,
-.p-autocomplete-option:not(.p-autocomplete-option-selected):not(.p-disabled).p-focus,
-.p-autocomplete-option:not(.p-autocomplete-option-selected):not(.p-disabled)[data-p-focused="true"] {
-  background: #F5F5F5 !important;
-  color: #242424 !important;
-}
-
-.p-select-option.p-select-option-selected,
-.p-select-option[data-p-selected="true"],
-.p-autocomplete-option.p-autocomplete-option-selected,
-.p-autocomplete-option[data-p-selected="true"] {
-  background: #EBF3FC !important;
-  color: #0F6CBD !important;
-  font-weight: 600 !important;
-}
-
-.p-select-option.p-select-option-selected:hover,
-.p-select-option.p-select-option-selected.p-focus,
-.p-autocomplete-option.p-autocomplete-option-selected:hover,
-.p-autocomplete-option.p-autocomplete-option-selected.p-focus {
-  background: #CFE4FA !important;
-  color: #0F6CBD !important;
-}
-
-
-
+/* 说明：Dialog / Tooltip / Overlay(select/autocomplete/popover/datepicker) 及其中
+   选项的观感已交给 src/primevue.ts 的 Aura 预设 token（含紧凑内边距、focus、
+   hover、暗色）。如需整站微调，请改 THEME_OVERRIDES，勿再在此硬编码。 */

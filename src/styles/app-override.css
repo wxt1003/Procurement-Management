@@ -1,144 +1,28 @@
 /* ─── Frappe Books Productivity UI Overrides & Utilities (§5, §8, §14, §20) ─── */
 
-/* ── DataTable Header: Frappe Books gray subtle + hairline border (§10.1) ── */
-.p-datatable .p-datatable-thead > tr > th {
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 18px;
-  letter-spacing: 0;
-  color: var(--text-secondary, #525866);
-  background: var(--surface-subtle, #FBFBFB);
-  border-bottom: 1px solid var(--border, #EDEDED);
-  padding: 8px 12px;
-  white-space: nowrap;
-}
+/* ═══ PrimeVue 4 观感已收敛到 token 层（src/primevue.ts · Aura 预设）══════
+   历史版本在这里硬编码 DataTable/Button/Input/Select 的“Frappe 观感”，
+   并压过了 PrimeVue 运行时样式。本文件不再覆盖组件观感，仅保留三类
+   **业务兜底**（值引用 token/变量，随主题走）：
+   1) 未开 rowHover 的表格也能整行高亮；
+   2) 业务表格正文单行不换行（表头仍可换行，标题由列配置决定）；
+   3) 行内操作列 hover 显现。 */
 
-/* ── DataTable Body: Clean text & tabular numbers (§11) ── */
-.p-datatable .p-datatable-tbody > tr > td {
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 20px;
-  color: var(--text-primary, #272835);
-  border-bottom: 1px solid var(--border, #EDEDED);
-  padding: 8px 12px;
-  vertical-align: middle;
-  white-space: nowrap;
-}
-
-/* ── Row Hover Transition ── */
 .p-datatable .p-datatable-tbody > tr {
-  transition: background-color var(--transition-fast, 100ms ease);
+  transition: background-color 0.15s ease;
 }
-.p-datatable .p-datatable-tbody > tr:hover > td {
-  background: var(--surface-hover, #F3F3F3) !important;
+.p-datatable:not(.p-datatable-hoverable) .p-datatable-tbody > tr:not(.p-datatable-row-selected):hover > td {
+  background: var(--p-datatable-row-hover-background, var(--surface-hover, #F3F3F3));
 }
-
-.p-datatable .p-datatable-tbody > tr.p-highlight > td {
-  background: var(--surface-active, #EDEDED) !important;
+.p-datatable .p-datatable-tbody > tr > td {
+  white-space: nowrap;
 }
-
-/* ── Action Column Hover Reveal ── */
 .p-datatable .p-datatable-tbody > tr .mini-acts {
   opacity: 0.2;
-  transition: opacity var(--transition-fast, 100ms ease);
+  transition: opacity 0.15s ease;
 }
 .p-datatable .p-datatable-tbody > tr:hover .mini-acts {
   opacity: 1;
-}
-
-/* ── PrimeVue Button Styling (§19) ── */
-.p-button {
-  height: var(--control-height, 32px);
-  padding: 0 12px;
-  border-radius: var(--radius-md, 6px);
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: 500;
-  white-space: nowrap;
-  transition: background-color var(--transition-fast, 100ms ease), border-color var(--transition-fast, 100ms ease);
-}
-
-.p-button.p-button-sm {
-  height: var(--control-height-sm, 28px);
-  padding: 0 8px;
-  font-size: 12px;
-  line-height: 18px;
-  font-weight: 500;
-}
-
-/* Primary Button (Black / Dark Neutral in light, Light in dark) */
-.p-button:not(.p-button-secondary):not(.p-button-success):not(.p-button-warn):not(.p-button-danger):not(.p-button-help):not(.p-button-contrast):not(.p-button-outlined):not(.p-button-text):not(.p-button-link) {
-  border-color: var(--primary-bg, #171717);
-  background: var(--primary-bg, #171717);
-  color: var(--primary-fg, #FFFFFF);
-  box-shadow: var(--shadow-sm);
-}
-
-.p-button:not(.p-button-secondary):not(.p-button-success):not(.p-button-warn):not(.p-button-danger):not(.p-button-help):not(.p-button-contrast):not(.p-button-outlined):not(.p-button-text):not(.p-button-link):hover:not(:disabled) {
-  border-color: var(--primary-hover, #000000);
-  background: var(--primary-hover, #000000);
-}
-
-/* Secondary Outlined Button */
-.p-button.p-button-secondary.p-button-outlined,
-.p-button.p-button-outlined:not(.p-button-success):not(.p-button-warn):not(.p-button-danger) {
-  border-color: var(--border-strong, #E2E2E2);
-  background: var(--surface, #FFFFFF);
-  color: var(--text-primary, #272835);
-}
-
-.p-button.p-button-secondary.p-button-outlined:hover:not(:disabled),
-.p-button.p-button-outlined:not(.p-button-success):not(.p-button-warn):not(.p-button-danger):hover:not(:disabled) {
-  border-color: var(--border-focus, #525252);
-  background: var(--surface-hover, #F3F3F3);
-  color: var(--text-primary, #272835);
-}
-
-/* Text / Ghost Button */
-.p-button.p-button-text:not(.p-button-success):not(.p-button-warn):not(.p-button-danger) {
-  background: transparent;
-  color: var(--text-secondary, #525866);
-}
-
-.p-button.p-button-text:not(.p-button-success):not(.p-button-warn):not(.p-button-danger):hover:not(:disabled) {
-  background: var(--surface-hover, #F3F3F3);
-  color: var(--text-primary, #272835);
-}
-
-/* ── Form Inputs (§17) ── */
-.p-inputtext {
-  height: var(--control-height, 32px);
-  padding: 0 10px;
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: 400;
-  color: var(--text-primary, #272835);
-  background: var(--surface, #FFFFFF);
-  border: 1px solid var(--border-strong, #E2E2E2);
-  border-radius: var(--radius-md, 6px);
-}
-
-.p-inputtext:focus {
-  border-color: var(--primary-bg, #0F6CBD);
-  box-shadow: none;
-  outline: none;
-}
-
-.p-select {
-  height: var(--control-height, 32px);
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: 400;
-  border: 1px solid var(--border-strong, #E2E2E2);
-  border-radius: var(--radius-md, 4px);
-  background: var(--surface, #FFFFFF);
-}
-
-.p-select:focus,
-.p-select:focus-within {
-  border-color: var(--primary-bg, #0F6CBD);
-  box-shadow: none;
-  outline: none;
 }
 
 /* ── KPI & Summary Metric Cards (§9) ── */

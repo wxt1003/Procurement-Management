@@ -360,36 +360,6 @@ function onUpdateVisible(v: boolean) {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ── Dialog Shell Overrides ── */
-:deep(.p-dialog.fui-ledger-dialog),
-:global(.fui-ledger-dialog.p-dialog) {
-  border-radius: var(--fui-radius-lg, 8px) !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  box-shadow: var(--fui-shadow-dialog, 0 8px 32px rgba(0, 0, 0, 0.16)) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  overflow: hidden !important;
-}
-
-:deep(.fui-ledger-dialog .p-dialog-header),
-:global(.fui-ledger-dialog .p-dialog-header) {
-  padding: 14px 20px 12px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border-bottom: none !important;
-}
-
-:deep(.fui-ledger-dialog .p-dialog-content),
-:global(.fui-ledger-dialog .p-dialog-content) {
-  padding: 0 20px 14px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  overflow-x: hidden !important;
-}
-
-:deep(.fui-ledger-dialog .p-dialog-footer),
-:global(.fui-ledger-dialog .p-dialog-footer) {
-  padding: 12px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border-top: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-}
-
 /* ── 1. Header ── */
 .f-header {
   display: flex;
@@ -488,113 +458,9 @@ function onUpdateVisible(v: boolean) {
 }
 
 /* ── 3. Filled Subtle Input Controls & AutoComplete ── */
-:deep(.fui-ledger-dialog .f-input.p-inputtext),
-:global(.fui-ledger-dialog .f-input.p-inputtext) {
-  height: 32px !important;
-  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  color: var(--fui-text-1, #242424) !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  padding: 0 10px !important;
-  transition: all 80ms ease !important;
-  box-shadow: none !important;
-  outline: none !important;
-  width: 100% !important;
-}
-
-:deep(.fui-ledger-dialog .f-input.p-inputtext.is-invalid),
-:global(.fui-ledger-dialog .f-input.p-inputtext.is-invalid) {
-  border-color: var(--fui-status-danger-fg, #BC1010) !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-}
-
-:deep(.fui-ledger-dialog .f-textarea.p-textarea),
-:global(.fui-ledger-dialog .f-textarea.p-textarea) {
-  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  color: var(--fui-text-1, #242424) !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  padding: 8px 10px !important;
-  transition: all 80ms ease !important;
-  box-shadow: none !important;
-  outline: none !important;
-  width: 100% !important;
-  line-height: 1.45 !important;
-}
-
 /* AutoComplete */
-:deep(.fui-ledger-dialog .f-autocomplete.p-autocomplete),
-:global(.fui-ledger-dialog .f-autocomplete.p-autocomplete) {
-  height: 32px !important;
-  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  transition: all 80ms ease !important;
-  box-shadow: none !important;
-  outline: none !important;
-  width: 100% !important;
-  display: flex !important;
-}
-
-:deep(.fui-ledger-dialog .f-autocomplete .p-autocomplete-input),
-:deep(.fui-ledger-dialog .f-autocomplete .p-inputtext),
-:global(.fui-ledger-dialog .f-autocomplete .p-autocomplete-input) {
-  height: 100% !important;
-  padding: 0 10px !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-  color: var(--fui-text-1, #242424) !important;
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-  outline: none !important;
-  flex: 1 1 auto !important;
-}
-
-:deep(.fui-ledger-dialog .f-autocomplete .p-autocomplete-input::placeholder),
-:global(.fui-ledger-dialog .f-autocomplete .p-autocomplete-input::placeholder) {
-  font-weight: 400 !important;
-  color: var(--fui-text-3, #616161) !important;
-}
-
-:deep(.fui-ledger-dialog .f-autocomplete .p-autocomplete-dropdown),
-:global(.fui-ledger-dialog .f-autocomplete .p-autocomplete-dropdown) {
-  width: 32px !important;
-  height: 100% !important;
-  border: none !important;
-  border-left: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  background: transparent !important;
-  color: var(--fui-text-3, #616161) !important;
-}
-
 /* Hover States */
-:deep(.fui-ledger-dialog .f-input.p-inputtext:hover),
-:deep(.fui-ledger-dialog .f-textarea.p-textarea:hover),
-:deep(.fui-ledger-dialog .f-autocomplete:hover),
-:global(.fui-ledger-dialog .f-input.p-inputtext:hover),
-:global(.fui-ledger-dialog .f-textarea.p-textarea:hover),
-:global(.fui-ledger-dialog .f-autocomplete:hover) {
-  background: var(--fui-neutral-bg-3, #F5F5F5) !important;
-  border-color: var(--fui-stroke-1, #D1D1D1) !important;
-}
-
 /* Focus States */
-:deep(.fui-ledger-dialog .f-input.p-inputtext:focus),
-:deep(.fui-ledger-dialog .f-textarea.p-textarea:focus),
-:deep(.fui-ledger-dialog .f-autocomplete:focus-within),
-:global(.fui-ledger-dialog .f-input.p-inputtext:focus),
-:global(.fui-ledger-dialog .f-textarea.p-textarea:focus),
-:global(.fui-ledger-dialog .f-autocomplete:focus-within) {
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border-color: var(--fui-brand, #0F6CBD) !important;
-  outline: none !important;
-  box-shadow: none !important;
-}
-
 /* ── 4. Locked Customer Card ── */
 .f-locked-customer {
   display: flex;
@@ -782,13 +648,6 @@ function onUpdateVisible(v: boolean) {
   padding: 2px 6px;
   border-radius: 4px;
   flex-shrink: 0;
-}
-
-:deep(.p-autocomplete-option),
-:global(.p-autocomplete-overlay .p-autocomplete-option) {
-  font-family: var(--fui-font-base) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
 }
 
 /* ── 5. Anti-Layout-Shift Warning Container ── */

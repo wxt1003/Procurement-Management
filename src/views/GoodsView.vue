@@ -737,86 +737,10 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   flex-shrink: 0;
 }
 
-.fui-filter-card :deep(.p-select) {
-  height: 34px;
-  border-color: var(--fui-stroke-1);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-1);
-  font-size: 13px;
-  font-weight: 400 !important;
-  box-shadow: none !important;
-  outline: none !important;
-}
-
-.fui-filter-card :deep(.p-select .p-select-label) {
-  display: flex;
-  align-items: center;
-  font-family: inherit;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-  color: var(--fui-text-1) !important;
-}
-
-.fui-filter-card :deep(.p-select .p-select-label.p-placeholder),
-.fui-filter-card :deep(.p-select .p-placeholder) {
-  font-weight: 400 !important;
-  color: var(--fui-text-3) !important;
-}
-
-:deep(.p-select-option),
-:global(.p-select-overlay .p-select-option) {
-  font-family: var(--fui-font-base) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-}
-
-:deep(.p-select-overlay .p-select-filter-input),
-:global(.p-select-overlay .p-select-filter-input) {
-  font-family: var(--fui-font-base) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-}
-
-.fui-filter-card :deep(.p-select:hover) {
-  border-color: var(--fui-text-3);
-}
-
-.fui-filter-card :deep(.p-select.p-focus),
-.fui-filter-card :deep(.p-select:focus),
-.fui-filter-card :deep(.p-select:focus-visible),
-.fui-filter-card :deep(.p-select:focus-within) {
-  border-color: var(--fui-brand) !important;
-  box-shadow: none !important;
-  outline: none !important;
-}
-
 .fui-filter-card :deep(.pm-search-box) {
   flex: 1;
   min-width: 180px;
   max-width: 320px;
-}
-
-.fui-filter-card :deep(.pm-search-box .p-inputtext) {
-  height: 34px;
-  border-color: var(--fui-stroke-1) !important;
-  border-radius: var(--fui-radius-md) !important;
-  background: var(--fui-neutral-bg-1) !important;
-  color: var(--fui-text-1);
-  font-size: 13px;
-  box-shadow: none !important;
-  outline: none !important;
-}
-
-.fui-filter-card :deep(.pm-search-box .p-inputtext:hover) {
-  border-color: var(--fui-text-3) !important;
-}
-
-.fui-filter-card :deep(.pm-search-box .p-inputtext:focus),
-.fui-filter-card :deep(.pm-search-box .p-inputtext:focus-visible) {
-  border-color: var(--fui-brand) !important;
-  box-shadow: none !important;
-  outline: none !important;
 }
 
 .fui-filter-reset-btn {
@@ -856,41 +780,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.fui-page-actions :deep(.p-button) {
-  height: 34px;
-  padding: 0 14px;
-  border-radius: var(--fui-radius-md);
-  font-size: 13px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  box-shadow: none;
-}
-
-.fui-page-actions :deep(.fui-btn-primary.p-button) {
-  border-color: var(--fui-brand);
-  background: var(--fui-brand);
-  color: #FFFFFF;
-}
-
-.fui-page-actions :deep(.fui-btn-primary.p-button:hover) {
-  border-color: var(--fui-brand-hover);
-  background: var(--fui-brand-hover);
-}
-
-.fui-page-actions :deep(.p-button.p-button-secondary) {
-  border-color: var(--fui-stroke-1);
-  background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-1);
-}
-
-.fui-page-actions :deep(.p-button.p-button-secondary:hover) {
-  border-color: var(--fui-text-3);
-  background: var(--fui-neutral-hover);
-  color: var(--fui-text-1);
 }
 
 /* ── 3. Main Goods Table Card ── */
@@ -995,43 +884,9 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   min-height: 0;
 }
 
-.fui-goods-table :deep(.p-datatable-table-container) {
-  border-radius: 0;
-}
-
-.fui-goods-table :deep(.p-datatable-thead > tr > th) {
-  height: 38px;
-  padding: 0 14px;
-  border-width: 0 0 1px;
-  border-color: var(--fui-stroke-2);
-  background: var(--fui-neutral-bg-2);
-  color: var(--fui-text-2);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0;
-}
-
 .fui-goods-table :deep(.p-datatable-tbody > tr) {
   cursor: pointer;
   transition: background-color 0.12s ease;
-}
-
-.fui-goods-table :deep(.p-datatable-tbody > tr > td) {
-  padding: 8px 14px;
-  border-width: 0 0 1px;
-  border-color: var(--fui-stroke-subtle);
-  background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-2);
-  font-size: 13px;
-}
-
-.fui-goods-table :deep(.p-datatable-tbody > tr:hover > td) {
-  background: var(--fui-neutral-hover);
-}
-
-.fui-goods-table :deep(.p-datatable-tbody > tr.p-datatable-row-selected > td) {
-  background: var(--fui-brand-subtle);
-  color: var(--fui-text-1);
 }
 
 .fui-goods-table :deep(.p-datatable-tbody > tr > td:first-child) {
@@ -1305,31 +1160,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif);
 }
 
-.fb-goods-form-dialog.p-dialog {
-  overflow: hidden;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-dialog);
-}
-
-.fb-goods-form-dialog .p-dialog-header {
-  padding: 16px 20px 12px;
-  border-bottom: 1px solid var(--fui-stroke-2);
-  background: var(--fui-neutral-bg-1);
-}
-
-.fb-goods-form-dialog .p-dialog-content {
-  padding: 16px 20px;
-  background: var(--fui-neutral-bg-3);
-}
-
-.fb-goods-form-dialog .p-dialog-footer {
-  padding: 12px 20px 16px;
-  border-top: 1px solid var(--fui-stroke-2);
-  background: var(--fui-neutral-bg-1);
-}
-
 .fb-goods-form-dialog .fb-btn {
   height: 32px;
   padding: 0 12px;
@@ -1355,24 +1185,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 .fb-goods-form-dialog .fb-btn.primary:hover {
   border-color: var(--fui-brand-hover);
   background: var(--fui-brand-hover);
-}
-
-.goods-action-menu.p-menu {
-  padding: 4px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-dialog);
-}
-
-.goods-action-menu .p-menu-item-link {
-  border-radius: var(--fui-radius-md);
-  color: var(--fui-text-2);
-}
-
-.goods-action-menu .p-menu-item-link:hover {
-  background: var(--fui-neutral-hover);
-  color: var(--fui-text-1);
 }
 
 .dark .fb-goods-form-dialog,

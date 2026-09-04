@@ -1197,79 +1197,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   width: 220px;
 }
 
-:deep(.search-box-wrap .pm-search-box .p-inputtext) {
-  height: 32px;
-  background-color: var(--fui-neutral-bg-1) !important;
-  border: 1px solid var(--fui-stroke-1) !important;
-  border-radius: var(--fui-radius-md) !important;
-  color: var(--fui-text-1) !important;
-  font-size: 13px !important;
-  padding: 0 10px 0 32px !important;
-  transition: border-color 0.12s ease;
-}
-
-:deep(.search-box-wrap .pm-search-box .p-inputtext:hover) {
-  border-color: var(--fui-text-3) !important;
-}
-
-:deep(.search-box-wrap .pm-search-box .p-inputtext:focus) {
-  border-color: var(--fui-brand) !important;
-  outline: none !important;
-  box-shadow: none !important;
-}
-
-:deep(.search-box-wrap .pm-search-box .p-inputtext::placeholder) {
-  color: var(--fui-text-3) !important;
-  font-size: 13px !important;
-}
-
-:deep(.fui-btn-primary.p-button) {
-  height: 32px;
-  padding: 0 14px;
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-brand) !important;
-  border: 1px solid var(--fui-brand) !important;
-  color: var(--fui-on-brand) !important;
-  font-size: 13px !important;
-  font-weight: 600 !important;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  box-shadow: none !important;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
-}
-
-:deep(.fui-btn-primary.p-button:hover:not(:disabled)) {
-  background: var(--fui-brand-hover) !important;
-  border-color: var(--fui-brand-hover) !important;
-}
-
-:deep(.fui-btn-primary.p-button:active:not(:disabled)) {
-  background: var(--fui-brand-pressed) !important;
-  border-color: var(--fui-brand-pressed) !important;
-}
-
-:deep(.fui-btn-secondary.p-button) {
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1) !important;
-  border: 1px solid var(--fui-stroke-1) !important;
-  color: var(--fui-text-1) !important;
-  font-size: 13px !important;
-  font-weight: 600 !important;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  box-shadow: none !important;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
-}
-
-:deep(.fui-btn-secondary.p-button:hover:not(:disabled)) {
-  background: var(--fui-neutral-hover) !important;
-  border-color: var(--fui-text-3) !important;
-}
-
 /* ═══════════════════════════════════════════════════════════════
    2. MASTER-DETAIL SPLIT WORKSPACE
    ═══════════════════════════════════════════════════════════════ */
@@ -1391,59 +1318,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   flex-shrink: 0;
 }
 
-:deep(.compact-select.p-select) {
-  height: 32px;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  border: 1px solid var(--fui-stroke-1) !important;
-  background-color: var(--fui-neutral-bg-1) !important;
-  display: inline-flex;
-  align-items: center;
-  transition: border-color 0.12s ease, background-color 0.12s ease;
-  box-shadow: none !important;
-  outline: none !important;
-}
-
-:deep(.compact-select.p-select:hover) {
-  border-color: var(--fui-text-3) !important;
-}
-
-:deep(.compact-select.p-select:focus),
-:deep(.compact-select.p-select:focus-visible),
-:deep(.compact-select.p-select.p-focus),
-:deep(.compact-select.p-select:focus-within) {
-  border-color: var(--fui-brand) !important;
-  background-color: var(--fui-neutral-bg-1) !important;
-  box-shadow: none !important;
-  outline: none !important;
-}
-
-:deep(.compact-select .p-select-label) {
-  display: flex;
-  align-items: center;
-  padding: 0 4px 0 10px;
-  font-size: 12.5px !important;
-  font-weight: 500;
-  color: var(--fui-text-1) !important;
-  line-height: 30px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-:deep(.compact-select .p-select-label.p-placeholder),
-:deep(.compact-select .p-placeholder) {
-  color: var(--fui-text-3) !important;
-  font-weight: 400;
-}
-
-:deep(.compact-select .p-select-dropdown) {
-  width: 26px;
-  color: var(--fui-text-3);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .type-select {
   width: 142px;
   min-width: 142px;
@@ -1455,59 +1329,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 
 /* 下拉展开浮层 (Fluent 2 Flyout Specification) */
-:deep(.p-select-overlay),
-:global(.p-select-overlay) {
-  border-radius: var(--fui-radius-md, 4px) !important;
-  border: 1px solid var(--fui-stroke-2) !important;
-  background-color: var(--fui-neutral-bg-1) !important;
-  box-shadow: var(--fui-shadow-flyout) !important;
-  padding: 4px !important;
-  font-family: var(--fui-font-base) !important;
-}
-
-:deep(.p-select-option),
-:global(.p-select-overlay .p-select-option) {
-  height: 30px !important;
-  padding: 0 10px !important;
-  border-radius: var(--fui-radius-sm, 2px) !important;
-  font-size: 12.5px !important;
-  font-weight: 400 !important;
-  color: var(--fui-text-1) !important;
-  display: flex !important;
-  align-items: center !important;
-  cursor: pointer !important;
-  transition: background-color 0.12s ease !important;
-}
-
-:deep(.p-select-option:hover),
-:global(.p-select-overlay .p-select-option:hover) {
-  background-color: var(--fui-neutral-hover) !important;
-  color: var(--fui-text-1) !important;
-}
-
-:deep(.p-select-option.p-select-option-selected),
-:global(.p-select-overlay .p-select-option.p-select-option-selected) {
-  background-color: var(--fui-brand-subtle) !important;
-  color: var(--fui-brand-foreground) !important;
-  font-weight: 600 !important;
-}
-
-:deep(.p-select-option.p-select-option-selected:hover),
-:global(.p-select-overlay .p-select-option.p-select-option-selected:hover) {
-  background-color: var(--fui-brand-subtle-hover, #CFE4FA) !important;
-}
-
-.compact-inactive-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--fui-text-2);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
 .compact-inactive-switch :deep(.p-toggleswitch) {
   width: 32px;
   height: 18px;
@@ -1907,28 +1728,6 @@ table.high-density-table td {
   color: var(--fui-brand-foreground);
 }
 
-:deep(.more-menu-btn.p-button) {
-  width: 24px !important;
-  height: 24px !important;
-  min-width: 24px !important;
-  min-height: 24px !important;
-  max-width: 24px !important;
-  max-height: 24px !important;
-  padding: 0 !important;
-  border-radius: var(--fui-radius-sm) !important;
-  color: var(--fui-text-3) !important;
-  flex-shrink: 0 !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  box-sizing: border-box !important;
-}
-
-:deep(.more-menu-btn.p-button:hover) {
-  background-color: var(--fui-neutral-hover) !important;
-  color: var(--fui-text-1) !important;
-}
-
 /* 空状态与加载状态 */
 .table-empty-row {
   padding: 48px 16px !important;
@@ -1982,36 +1781,6 @@ table.high-density-table td {
 /* ═══════════════════════════════════════════════════════════════
    4. CONTEXT MENU & DIALOG STYLING
    ═══════════════════════════════════════════════════════════════ */
-:deep(.customer-action-menu.p-menu) {
-  border-radius: var(--fui-radius-lg);
-  border: 1px solid var(--fui-stroke-2);
-  background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-flyout);
-  padding: 4px;
-  min-width: 170px;
-}
-
-:deep(.customer-action-menu .p-menu-item-link) {
-  height: 32px;
-  padding: 0 10px;
-  border-radius: var(--fui-radius-md);
-  color: var(--fui-text-1);
-  font-size: 12.5px;
-  font-weight: 500;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  transition: background-color 0.12s ease;
-}
-
-:deep(.customer-action-menu .p-menu-item-link:hover) {
-  background-color: var(--fui-neutral-hover);
-}
-
-:deep(.customer-action-menu .p-menu-item-icon) {
-  color: var(--fui-text-2);
-}
-
 /* ── 响应式适配 ── */
 @media (max-width: 1160px) {
   .top-stat-surface {

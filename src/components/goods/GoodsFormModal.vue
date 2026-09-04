@@ -807,55 +807,5 @@ function onUpdateVisible(v: boolean) {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ── Dialog Shell Overrides ── */
-:deep(.p-dialog-header) {
-  padding: 14px 20px 12px !important;
-  border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-}
-
-:deep(.p-dialog-content) {
-  padding: 14px 20px !important;
-  overflow-x: hidden !important;
-}
-
-:deep(.p-dialog-footer) {
-  padding: 12px 20px !important;
-  border-top: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-}
-
 /* ── InputText / InputNumber (Light Gray Subtle Background) ── */
-:deep(.p-inputtext),
-:deep(.p-inputnumber-input) {
-  height: 32px !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
-  color: var(--fui-text-1, #242424) !important;
-  font-family: var(--fui-font-base, "PingFang SC", "Microsoft YaHei UI", sans-serif) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-  box-shadow: none !important;
-  transition: all 80ms ease !important;
-}
-
-:deep(.p-inputtext:hover),
-:deep(.p-inputnumber-input:hover) {
-  border-color: var(--fui-stroke-1, #D1D1D1) !important;
-  background: var(--fui-neutral-bg-3, #F5F5F5) !important;
-}
-
-:deep(.p-inputtext:focus),
-:deep(.p-inputnumber-input:focus) {
-  border-color: var(--fui-brand, #0F6CBD) !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  box-shadow: none !important;
-  outline: none !important;
-}
-
-:deep(.p-invalid.p-inputtext),
-:deep(.p-invalid .p-inputnumber-input),
-:deep(.p-invalid.fb-combobox-wrap .p-inputtext),
-:deep(.fb-search-select.p-invalid .fb-search-select-trigger) {
-  border-color: var(--fui-status-danger-fg, #BC1010) !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-}
 </style>

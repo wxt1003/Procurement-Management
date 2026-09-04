@@ -1,4 +1,9 @@
-// Centralized PrimeVue setup with Frappe Books Desktop Productivity theme presets
+// Centralized PrimeVue 4 setup — Aura 基准 + 紧凑密度 token
+// 原则：
+//   · 组件观感(圆角/颜色/悬停/浮层/焦点)全部交给 @primeuix/themes 预设 token；
+//   · 本文件只做三件事：品牌主色(Fluent Blue)、与业务 chrome 一致的中性 surface ramp、
+//     紧凑密度(控件 ≈32px、表格 8px/12px、13px 根字号下的稳定 px 值)；
+//   · 不再在业务代码里用 CSS 硬覆盖 .p-*（历史残留请逐步清理）。
 import { ref } from 'vue'
 import type { App } from 'vue'
 import PrimeVue from 'primevue/config'
@@ -13,7 +18,7 @@ import { definePreset, usePreset } from '@primevue/themes'
 
 import 'primeicons/primeicons.css'
 
-// ── Available presets ─────────────────────────────────────────────────────
+// ── Available presets (运行时切换器) ───────────────────────────────────────
 export type PresetName = 'aura' | 'material' | 'lara' | 'nora'
 
 const BASE_PRESETS = {
@@ -23,156 +28,78 @@ const BASE_PRESETS = {
   nora: Nora,
 } as const
 
-/* Frappe Books Design Tokens & Overrides (§4, §5, §8, §21, §25) */
-const SHARED_OVERRIDES = {
+/* Fluent 2 Communication Blue 主色 ramp —— 供 /style-preview 等场景复用 */
+export const FLUENT_PRIMARY_RAMP = {
+  50:  '#EFF6FC',
+  100: '#EBF3FC',
+  200: '#CFE4FA',
+  300: '#B4D6FA',
+  400: '#479EF5',
+  500: '#0F6CBD', // Fluent 2 Communication Blue
+  600: '#115EA3',
+  700: '#0C3B5E',
+  800: '#092C47',
+  900: '#061D30',
+  950: '#041320',
+} as const
+
+/* 中性 surface ramp 说明：
+   · light：保留 Aura 默认 slate（文字/边框/选中语义都由 Aura 原样提供，对比度正确）；
+   · dark：覆盖为业务灰阶，让 PrimeVue 浮层/输入/表格在暗色下与页面 chrome（variables.css
+     的 .dark 表面）同色系，避免出现“深蓝黑面板镶在暖灰壳里”的割裂。 */
+const SURFACE_DARK = {
+  0:   '#1C1C1C', // Gray 890
+  50:  '#212121', // Gray 875
+  100: '#282828', // Gray 850
+  200: '#383838', // Gray 800
+  300: '#525252', // Gray 700
+  400: '#7C7C7C', // Gray 600
+  500: '#999999', // Gray 500
+  600: '#C7C7C7', // Gray 400
+  700: '#E2E2E2', // Gray 300
+  800: '#EDEDED', // Gray 200
+  900: '#F3F3F3', // Gray 100
+  950: '#FFFFFF',
+}
+
+/* 紧凑密度：应用为 13px 根字号，控件高 ≈32px、表格格距 8px/12px；全部 px 写死。
+   圆角/颜色不覆盖 = 各预设默认（Aura 6px/12px）。 */
+const THEME_OVERRIDES = {
   semantic: {
-    primary: {
-      50:  '#EFF6FC',
-      100: '#EBF3FC',
-      200: '#CFE4FA',
-      300: '#B4D6FA',
-      400: '#479EF5',
-      500: '#0F6CBD', // Fluent 2 Communication Blue
-      600: '#115EA3',
-      700: '#0C3B5E',
-      800: '#092C47',
-      900: '#061D30',
-      950: '#041320',
-    },
+    primary: FLUENT_PRIMARY_RAMP,
     colorScheme: {
-      light: {
-        surface: {
-          0:   '#FFFFFF',
-          50:  '#FBFBFB', // Gray 25
-          100: '#F8F8F8', // Gray 50
-          200: '#F3F3F3', // Gray 100
-          300: '#EDEDED', // Gray 200
-          400: '#E2E2E2', // Gray 300
-          500: '#C7C7C7', // Gray 400
-          600: '#999999', // Gray 500
-          700: '#7C7C7C', // Gray 600
-          800: '#525252', // Gray 700
-          900: '#171717', // Gray 900
-          950: '#0A0A0A',
-        },
-      },
-      dark: {
-        surface: {
-          0:   '#1C1C1C', // Gray 890
-          50:  '#212121', // Gray 875
-          100: '#282828', // Gray 850
-          200: '#383838', // Gray 800
-          300: '#525252', // Gray 700
-          400: '#7C7C7C', // Gray 600
-          500: '#999999', // Gray 500
-          600: '#C7C7C7', // Gray 400
-          700: '#E2E2E2', // Gray 300
-          800: '#EDEDED', // Gray 200
-          900: '#F3F3F3', // Gray 100
-          950: '#FFFFFF',
-        },
-      },
+      dark:  { surface: SURFACE_DARK },
+    },
+    formField: {
+      paddingX: '10px',
+      paddingY: '6px',
     },
   },
   components: {
     datatable: {
-      headerCellBackground: 'var(--surface-subtle, #FBFBFB)',
-      headerCellBorderColor: 'var(--border, #EDEDED)',
-      rowBorderColor: 'var(--border, #EDEDED)',
       headerCell: { padding: '8px 12px' },
       bodyCell:   { padding: '8px 12px' },
     },
-    button: {
-      borderRadius: '4px',
-      paddingY: '5px',
-      paddingX: '12px',
-      fontSize: '13px',
-      fontWeight: '500',
-      sm: { fontSize: '12px', paddingX: '8px', paddingY: '3px', fontWeight: '500' },
-    },
-    inputtext: {
-      borderRadius: '4px',
-      paddingY: '5px',
-      paddingX: '10px',
-      fontSize: '13px',
-      fontWeight: '400',
-    },
-    autocomplete: {
-      overlay: {
-        background: '#FFFFFF',
-        borderColor: '#E0E0E0',
-        borderRadius: '4px',
-        color: '#242424',
-        shadow: '0 4px 12px rgba(0, 0, 0, 0.12)',
-      },
-      option: {
-        focusBackground: '#F5F5F5',
-        selectedBackground: '#EBF3FC',
-        selectedFocusBackground: '#CFE4FA',
-        color: '#242424',
-        focusColor: '#242424',
-        selectedColor: '#0F6CBD',
-      },
-    },
-    select: {
-      borderRadius: '4px',
-      paddingY: '5px',
-      paddingX: '10px',
-      fontSize: '13px',
-      fontWeight: '400',
-      overlay: {
-        background: '#FFFFFF',
-        borderColor: '#E0E0E0',
-        borderRadius: '4px',
-        color: '#242424',
-        shadow: '0 4px 12px rgba(0, 0, 0, 0.12)',
-      },
-      option: {
-        focusBackground: '#F5F5F5',
-        selectedBackground: '#EBF3FC',
-        selectedFocusBackground: '#CFE4FA',
-        color: '#242424',
-        focusColor: '#242424',
-        selectedColor: '#0F6CBD',
-      },
-    },
-    card: {
-      borderRadius: '8px',
-      shadow: '0 1px 2px rgba(0,0,0,0.04)',
-    },
     dialog: {
-      borderRadius: '8px',
-      header: { padding: '14px 18px' },
-      content: { padding: '18px' },
-      footer: { padding: '12px 18px' },
+      header:  { padding: '12px 16px' },
+      content: { padding: '16px' },
+      footer:  { padding: '10px 16px' },
     },
     drawer: {
-      header: { padding: '16px 20px' },
-      content: { padding: '20px' },
-      footer: { padding: '14px 20px' },
-    },
-    tag: {
-      borderRadius: '9999px',
-      fontSize: '11px',
-      fontWeight: '500',
-      paddingX: '6px',
-      paddingY: '2px',
-    },
-    badge: {
-      borderRadius: '9999px',
-      fontSize: '11px',
-      fontWeight: '500',
+      header:  { padding: '12px 16px' },
+      content: { padding: '16px' },
+      footer:  { padding: '10px 16px' },
     },
   },
-}
+} as const
 
 function buildPreset(name: PresetName) {
-  return definePreset(BASE_PRESETS[name], SHARED_OVERRIDES)
+  return definePreset(BASE_PRESETS[name], THEME_OVERRIDES)
 }
 
 // ── Reactive state (read by the switcher UI) ─────────────────────────────
 const STORAGE_KEY = 'app:preset'
-const DEFAULT_PRESET: PresetName = 'nora'
+const DEFAULT_PRESET: PresetName = 'aura'
 
 function loadSavedPreset(): PresetName {
   try {

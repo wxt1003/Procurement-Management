@@ -197,36 +197,20 @@ const {
 .ledger-workspace :deep([role="button"]:focus-visible),
 .ledger-workspace :deep(.p-button:focus),
 .ledger-workspace :deep(.p-button:focus-visible),
-.ledger-workspace :deep(.p-select:focus),
-.ledger-workspace :deep(.p-select:focus-visible) {
-  outline: none !important;
-  box-shadow: none !important;
-}
-
 /* Card keyboard navigation focus */
 .ledger-workspace :deep(.ledger-card:focus-visible) {
   outline: 2px solid var(--fui-stroke-focus-1, #000000) !important;
   outline-offset: 2px !important;
 }
 
-/* Form text inputs & search boxes: 1px Fluent 2 Brand Blue border, zero extra box-shadow */
-.ledger-workspace :deep(input:focus),
-.ledger-workspace :deep(input:focus-visible),
-.ledger-workspace :deep(textarea:focus),
-.ledger-workspace :deep(textarea:focus-visible),
-.ledger-workspace :deep(.p-inputtext:focus),
-.ledger-workspace :deep(.p-inputtext:focus-visible) {
+/* 原生 input/textarea 焦点（PrimeVue .p-* 控件焦点已由全局 Aura token 接管） */
+.ledger-workspace input:focus,
+.ledger-workspace input:focus-visible,
+.ledger-workspace textarea:focus,
+.ledger-workspace textarea:focus-visible {
   outline: none !important;
   border-color: var(--fui-brand, #0F6CBD) !important;
   box-shadow: none !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ledger-workspace :deep(*) {
-    animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
-  }
 }
 
 @media (max-width: 1180px) {
@@ -279,8 +263,12 @@ const {
 
 /* Reduce motion support */
 @media (prefers-reduced-motion: reduce) {
+  .ledger-workspace,
+  .ledger-workspace *,
   .p-dialog-mask,
   .p-dialog {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
 }

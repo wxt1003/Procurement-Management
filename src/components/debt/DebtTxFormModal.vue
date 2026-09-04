@@ -1060,43 +1060,6 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   user-select: none;
 }
 
-:deep(.dtx-amount-num) {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-}
-
-:deep(.dtx-amount-num .p-inputtext),
-:deep(.dtx-amount-num .p-inputnumber-input),
-:deep(.dtx-amount-num .p-inputnumber-input:focus),
-:deep(.dtx-amount-num .p-inputnumber-input:focus-visible),
-:deep(.dtx-amount-num .p-inputtext:focus),
-:deep(.dtx-amount-num .p-inputtext:focus-visible) {
-  border: 0 !important;
-  box-shadow: none !important;
-  outline: none !important;
-  background: transparent !important;
-  font-size: 22px !important;
-  font-weight: 600 !important;
-  font-family: var(--fui-font-number, "Segoe UI", sans-serif) !important;
-  color: var(--fui-text-1, #242424) !important;
-  padding: 0 10px !important;
-  height: 100% !important;
-  line-height: 48px !important;
-  font-variant-numeric: tabular-nums !important;
-}
-
-:deep(.dtx-amount-num .p-inputtext::placeholder) {
-  color: var(--fui-text-disabled, #A6A6A6) !important;
-  font-size: 15px !important;
-  font-weight: 400 !important;
-}
-
-:deep(.dtx-amount-num .p-inputtext:disabled) {
-  opacity: 1;
-  -webkit-text-fill-color: var(--fui-text-1, #242424);
-}
-
 .dtx-type-toggle {
   display: flex;
   align-items: center;
@@ -1256,38 +1219,6 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   width: 165px;
   min-width: 0;
   height: 100%;
-}
-
-:deep(.dtx-order-date),
-:deep(.dtx-order-date .p-inputtext),
-:deep(.dtx-order-date .p-inputtext:focus),
-:deep(.dtx-order-date .p-inputtext:focus-visible),
-:deep(.dtx-order-date .p-datepicker-dropdown),
-:deep(.dtx-order-seq-wrap),
-:deep(.dtx-order-seq),
-:deep(.dtx-order-seq:focus),
-:deep(.dtx-order-seq:focus-visible) {
-  height: 100% !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  outline: none !important;
-  background: transparent !important;
-}
-
-:deep(.dtx-order-date .p-inputtext) {
-  font-size: 13px !important;
-  font-weight: 400 !important;
-  font-family: var(--fui-font-number, "Segoe UI", sans-serif) !important;
-  font-variant-numeric: tabular-nums !important;
-  color: var(--fui-text-1, #242424) !important;
-  padding: 0 8px !important;
-}
-
-:deep(.dtx-order-date .p-datepicker-dropdown) {
-  width: 32px !important;
-  border-right: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  color: var(--fui-text-3, #616161) !important;
 }
 
 .dtx-order-seq-wrap {
@@ -1485,17 +1416,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-add-inline :deep(.p-inputtext) {
   flex: 1;
-  height: 32px !important;
-  padding: 0 10px !important;
-  font-size: 13px !important;
-  border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
+  min-width: 0;
 }
-
-.dtx-add-inline :deep(.p-inputtext:focus) {
-  border-color: var(--fui-brand, #0F6CBD) !important;
-}
-
 .dtx-add-confirm {
   width: 32px;
   height: 32px;
@@ -1524,32 +1446,6 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 /* ── 10. Remarks Field ── */
-:deep(textarea.p-inputtextarea) {
-  border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  color: var(--fui-text-1, #242424) !important;
-  background-color: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-  padding: 8px 12px !important;
-  min-height: 72px;
-  line-height: 1.5;
-  resize: vertical;
-  box-shadow: none !important;
-  transition: border-color 0.12s ease;
-}
-
-:deep(textarea.p-inputtextarea:hover) {
-  border-color: var(--fui-text-3, #616161) !important;
-}
-
-:deep(textarea.p-inputtextarea:focus),
-:deep(textarea.p-inputtextarea:focus-visible) {
-  border-color: var(--fui-brand, #0F6CBD) !important;
-  box-shadow: 0 0 0 1px var(--fui-brand, #0F6CBD) !important;
-  outline: none !important;
-}
-
 /* ── 11. Color Utilities ── */
 .tip-success { color: var(--fui-success-fg, #0E700E) !important; }
 .tip-info { color: var(--fui-brand, #0F6CBD) !important; }
@@ -1598,21 +1494,6 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   font-variant-numeric: tabular-nums;
 }
 
-:deep(.dtx-ft-datepicker) {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  width: 100%;
-  height: 100%;
-  cursor: pointer;
-}
-
-:deep(.dtx-ft-datepicker .p-inputtext) {
-  width: 100% !important;
-  height: 100% !important;
-  cursor: pointer !important;
-}
-
 .dtx-ft-actions {
   display: flex;
   align-items: center;
@@ -1636,30 +1517,6 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-btn-cancel:hover {
   background-color: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
   border-color: var(--fui-text-3, #616161);
-}
-
-:deep(.dtx-btn-continue.p-button) {
-  border-color: var(--fui-brand, #0F6CBD) !important;
-  background-color: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  color: var(--fui-brand, #0F6CBD) !important;
-  font-weight: 600 !important;
-  font-size: 13px !important;
-  height: 32px !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  padding: 0 14px !important;
-  box-shadow: none !important;
-  transition: background-color 0.12s ease;
-}
-
-:deep(.dtx-btn-continue.p-button:hover:not(:disabled)) {
-  background-color: var(--fui-brand-subtle, #EBF3FC) !important;
-}
-
-:deep(.dtx-btn-continue.p-button:disabled) {
-  border-color: var(--fui-stroke-2, #E0E0E0) !important;
-  color: var(--fui-text-disabled, #A6A6A6) !important;
-  background-color: var(--fui-neutral-bg-2, #FAFAFA) !important;
-  opacity: 1;
 }
 
 .dtx-btn-save {

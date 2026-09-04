@@ -798,46 +798,8 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   gap: 8px;
 }
 
-.fui-btn-primary {
-  height: 34px;
-  padding: 0 14px;
-  border-radius: var(--fui-radius-sm);
-  background-color: var(--fui-brand) !important;
-  border-color: var(--fui-brand) !important;
-  color: #FFFFFF !important;
-  font-size: 13px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  box-shadow: none !important;
-  transition: all 0.12s ease;
-}
-
-.fui-btn-primary:hover {
-  background-color: var(--fui-brand-hover) !important;
-  border-color: var(--fui-brand-hover) !important;
-}
-
-.fui-btn-secondary {
-  height: 34px;
-  padding: 0 12px;
-  border-radius: var(--fui-radius-sm);
-  border-color: var(--fui-stroke-1) !important;
-  background: var(--fui-neutral-bg-1) !important;
-  color: var(--fui-text-1) !important;
-  font-size: 13px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  box-shadow: none !important;
-}
-
-.fui-btn-secondary:hover {
-  border-color: var(--fui-text-3) !important;
-  background: var(--fui-neutral-hover) !important;
-}
+/* ── PrimeVue 组件观感 = 全局 Aura token（src/primevue.ts）；此处仅保留布局/宽度 ── */
+.fui-type-select { width: 156px; flex-shrink: 0; }
 
 /* ── 2. KPI Summary Grid ── */
 .fui-supplier-kpi-grid {
@@ -883,83 +845,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   gap: 8px;
 }
 
-:deep(.fui-type-select.p-select) {
-  width: 156px;
-  height: 32px;
-  border: 1px solid var(--fui-stroke-1) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  background: var(--fui-neutral-bg-1) !important;
-  box-shadow: none !important;
-  outline: none !important;
-  transition: border-color 0.12s ease;
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-}
-
-:deep(.fui-type-select.p-select:hover) {
-  border-color: var(--fui-text-3) !important;
-}
-
-:deep(.fui-type-select.p-select:focus),
-:deep(.fui-type-select.p-select.p-focus),
-:deep(.fui-type-select.p-select:focus-visible),
-:deep(.fui-type-select.p-select:focus-within) {
-  border-color: var(--fui-brand) !important;
-  box-shadow: none !important;
-  outline: none !important;
-}
-
-:deep(.fui-type-select .p-select-label) {
-  display: flex;
-  align-items: center;
-  padding: 0 6px 0 10px;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 400 !important;
-  color: var(--fui-text-1);
-  line-height: 30px;
-}
-
-:deep(.fui-type-select .p-select-label.p-placeholder),
-:deep(.fui-type-select .p-placeholder) {
-  color: var(--fui-text-3) !important;
-  font-weight: 400 !important;
-}
-
-:deep(.p-select-option),
-:global(.p-select-overlay .p-select-option) {
-  font-family: var(--fui-font-base) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-}
-
-:deep(.fui-type-select .p-select-dropdown) {
-  width: 26px;
-  color: var(--fui-text-3);
-}
-
-.fui-filter-reset-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: var(--fui-radius-md);
-  color: var(--fui-text-2);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  margin-left: auto;
-  transition: background-color 100ms ease, color 100ms ease;
-}
-
-.fui-filter-reset-btn:hover {
-  color: var(--fui-brand);
-  background: var(--fui-neutral-hover);
-}
+.fui-filter-reset-btn { margin-left: auto; }
 
 /* ── 4. Main List Card Container ── */
 .fui-supplier-list-card {
@@ -1010,11 +896,6 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-.fui-btn-select-all {
-  font-size: 12px;
-  color: var(--fui-text-2);
 }
 
 .fui-selection-badge {
@@ -1366,17 +1247,6 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   border-color: var(--dark-pill-border, var(--fui-brand-border));
 }
 
-:global(.dark) :deep(.fui-type-select.p-select),
-:global([data-theme="dark"]) :deep(.fui-type-select.p-select) {
-  background-color: var(--fui-neutral-bg-1);
-  border-color: var(--fui-stroke-2);
-}
-
-:global(.dark) :deep(.fui-type-select .p-select-label),
-:global([data-theme="dark"]) :deep(.fui-type-select .p-select-label) {
-  color: var(--fui-text-1);
-}
-
 :global(.dark) .fui-card-actions,
 :global([data-theme="dark"]) .fui-card-actions {
   background-color: rgba(36, 36, 36, 0.95);
@@ -1420,9 +1290,8 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
     width: 100%;
     flex-wrap: wrap;
   }
-  :deep(.fui-type-select.p-select) {
+  .fui-type-select {
     width: 100%;
-    flex-basis: 100%;
   }
   .fui-supplier-card-grid,
   .fui-supplier-kpi-grid {

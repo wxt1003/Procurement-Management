@@ -19,6 +19,7 @@ import DebtCustomerLedgersView from '../views/debt/CustomerLedgersView.vue'
 const LoginView = () => import('../views/LoginView.vue')
 const SetupView = () => import('../views/SetupView.vue')
 const UserManagementView = () => import('../views/UserManagementView.vue')
+const StylePreviewView = () => import('../views/StylePreviewView.vue')
 
 const routes = [
   { path: '/', redirect: '/purchase' },
@@ -31,6 +32,11 @@ const routes = [
     path: '/setup',
     component: SetupView,
     meta: { title: '系统初始化', navKey: 'setup', public: true },
+  },
+  {
+    path: '/style-preview',
+    component: StylePreviewView,
+    meta: { title: '视觉对比预览', public: true },
   },
   {
     path: '/users',

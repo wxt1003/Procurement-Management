@@ -1644,76 +1644,11 @@ input[type="date"].fb-input {
   cursor: not-allowed;
 }
 
-.p-dialog-mask {
-  background-color: var(--fui-dialog-overlay) !important;
-  backdrop-filter: none !important;
-}
-
-.p-dialog {
-  background: var(--fui-neutral-bg-1) !important;
-  border: 1px solid var(--fui-stroke-1) !important;
-  border-radius: var(--fui-radius-lg) !important;
-  box-shadow: var(--fui-shadow-dialog) !important;
-  overflow: hidden;
-}
-
-.p-dialog .p-dialog-header {
-  padding: 16px 20px 12px !important;
-  background: var(--fui-neutral-bg-1) !important;
-  border-bottom: none !important;
-}
-
-.p-dialog .p-dialog-content {
-  padding: 8px 20px 20px !important;
-  background: var(--fui-neutral-bg-1) !important;
-}
-
-.p-dialog .p-dialog-footer {
-  padding: 12px 20px 16px !important;
-  background: var(--fui-neutral-bg-1) !important;
-  border-top: 1px solid var(--fui-stroke-subtle) !important;
-}
-
-.p-dialog .p-dialog-close-button {
-  width: 28px !important;
-  height: 28px !important;
-  border: none !important;
-  border-radius: var(--fui-radius-md) !important;
-  background: transparent !important;
-  color: var(--fui-text-3) !important;
-  transition: all 100ms ease !important;
-}
-
-.p-dialog .p-dialog-close-button:hover {
-  background: var(--fui-neutral-hover) !important;
-  color: var(--fui-text-1) !important;
-}
-
-/* ==========================================================================
-   8. INPUT & CONTROL FOCUS OVERRIDES (FLUENT 2 CRISP 1PX BORDER)
-   ========================================================================== */
-.purchase-page input:focus,
-.purchase-page select:focus,
-.purchase-page textarea:focus,
-.purchase-page .p-inputtext:focus,
-.purchase-page .p-inputnumber-input:focus,
-.purchase-page .p-select:focus,
-.purchase-page .p-select:focus-within,
-.purchase-page .p-datepicker input:focus,
-.fb-picker-dialog input:focus,
-.fb-picker-dialog select:focus,
-.fb-picker-dialog .p-inputtext:focus,
-.fb-picker-dialog .p-inputnumber-input:focus {
-  border-color: var(--fui-brand) !important;
-  box-shadow: none !important;
-  outline: none !important;
-}
+/* .p-dialog 观感已移交 primevue.ts 的 Aura token（紧凑内边距/暗色） */
 
 .purchase-page input.is-invalid:focus,
 .purchase-page input[aria-invalid="true"]:focus,
 .purchase-page .fb-input.is-invalid:focus,
-.purchase-page .p-invalid.p-inputtext:focus,
-.purchase-page .p-invalid .p-inputnumber-input:focus,
 .purchase-page .fb-code-input-box.is-invalid:focus-within {
   border-color: var(--fui-status-danger-fg) !important;
   box-shadow: none !important;

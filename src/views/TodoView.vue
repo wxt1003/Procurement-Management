@@ -761,25 +761,6 @@ onMounted(() => {
   font-weight: 400;
 }
 
-:deep(.todo-create-btn.p-button) {
-  height: 32px;
-  padding: 0 14px;
-  border-color: var(--fui-brand) !important;
-  background: var(--fui-brand) !important;
-  color: var(--fui-on-brand) !important;
-  border-radius: var(--fui-radius-md) !important;
-  box-shadow: none !important;
-  font-size: 12px;
-  font-weight: 600;
-  gap: 6px;
-  transition: background-color 120ms ease, border-color 120ms ease;
-}
-
-:deep(.todo-create-btn.p-button:hover) {
-  border-color: var(--fui-brand-hover) !important;
-  background: var(--fui-brand-hover) !important;
-}
-
 /* ── KPI Summary Cards ── */
 .todo-summary {
   display: flex;
@@ -890,75 +871,6 @@ onMounted(() => {
 .filter-select,
 .date-filter {
   width: 136px;
-}
-
-:deep(.filter-select.p-select),
-:deep(.date-filter.p-datepicker) {
-  height: 32px !important;
-  border: 1px solid var(--fui-stroke-1) !important;
-  border-radius: var(--fui-radius-md) !important;
-  background: var(--fui-neutral-bg-1) !important;
-  box-shadow: none !important;
-  outline: none !important;
-  box-sizing: border-box !important;
-  transition: border-color 120ms ease;
-}
-
-:deep(.date-filter.p-datepicker) {
-  display: inline-flex !important;
-  align-items: center !important;
-  overflow: hidden !important;
-}
-
-:deep(.date-filter.p-datepicker .p-inputtext) {
-  height: 100% !important;
-  border: none !important;
-  background: transparent !important;
-  color: var(--fui-text-1) !important;
-  font-size: 12px !important;
-  font-weight: 400 !important;
-  padding: 0 8px !important;
-  box-shadow: none !important;
-  outline: none !important;
-}
-
-:deep(.date-filter .p-datepicker-dropdown) {
-  border: none !important;
-  background: transparent !important;
-  color: var(--fui-text-3) !important;
-}
-
-:deep(.filter-select.p-select:hover),
-:deep(.date-filter.p-datepicker:hover) {
-  border-color: var(--fui-text-3) !important;
-}
-
-:deep(.filter-select.p-select.p-focus),
-:deep(.filter-select.p-select:focus-within),
-:deep(.date-filter.p-datepicker:focus-within) {
-  border-color: var(--fui-brand) !important;
-  box-shadow: none !important;
-  outline: none !important;
-}
-
-:deep(.filter-select .p-select-label) {
-  padding: 0 8px !important;
-  display: flex;
-  align-items: center;
-  font-size: 12px !important;
-  font-weight: 400 !important;
-  color: var(--fui-text-1) !important;
-}
-
-:deep(.filter-select .p-select-label.p-placeholder),
-:deep(.filter-select .p-placeholder),
-:deep(.date-filter .p-inputtext::placeholder) {
-  font-weight: 400 !important;
-  color: var(--fui-text-3) !important;
-}
-
-:deep(.filter-select .p-select-dropdown) {
-  color: var(--fui-text-3) !important;
 }
 
 /* ── Board Container ── */
@@ -1342,36 +1254,6 @@ onMounted(() => {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ── Dialog Shell Overrides ── */
-:deep(.p-dialog.fui-task-dialog),
-:global(.fui-task-dialog.p-dialog) {
-  border-radius: var(--fui-radius-lg, 8px) !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  box-shadow: var(--fui-shadow-dialog, 0 8px 32px rgba(0, 0, 0, 0.16)) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  overflow: hidden !important;
-}
-
-:deep(.fui-task-dialog .p-dialog-header),
-:global(.fui-task-dialog .p-dialog-header) {
-  padding: 14px 20px 12px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border-bottom: none !important;
-}
-
-:deep(.fui-task-dialog .p-dialog-content),
-:global(.fui-task-dialog .p-dialog-content) {
-  padding: 0 20px 14px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  overflow-x: hidden !important;
-}
-
-:deep(.fui-task-dialog .p-dialog-footer),
-:global(.fui-task-dialog .p-dialog-footer) {
-  padding: 12px 20px !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border-top: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-}
-
 /* ── 1. Header ── */
 .f-header {
   display: flex;
@@ -1470,144 +1352,8 @@ onMounted(() => {
 }
 
 /* ── 3. Filled Subtle Input Controls ── */
-:deep(.fui-task-dialog .f-input.p-inputtext),
-:global(.fui-task-dialog .f-input.p-inputtext) {
-  height: 32px !important;
-  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  color: var(--fui-text-1, #242424) !important;
-  font-size: 13px !important;
-  padding: 0 10px !important;
-  transition: all 80ms ease !important;
-  box-shadow: none !important;
-  outline: none !important;
-  width: 100% !important;
-}
-
-:deep(.fui-task-dialog .f-textarea.p-textarea),
-:global(.fui-task-dialog .f-textarea.p-textarea) {
-  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  color: var(--fui-text-1, #242424) !important;
-  font-size: 13px !important;
-  padding: 8px 10px !important;
-  transition: all 80ms ease !important;
-  box-shadow: none !important;
-  outline: none !important;
-  width: 100% !important;
-  line-height: 1.45 !important;
-}
-
-:deep(.fui-task-dialog .f-select.p-select),
-:global(.fui-task-dialog .f-select.p-select) {
-  height: 32px !important;
-  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  transition: all 80ms ease !important;
-  box-shadow: none !important;
-  outline: none !important;
-  width: 100% !important;
-}
-
-:deep(.fui-task-dialog .f-select .p-select-label),
-:global(.fui-task-dialog .f-select .p-select-label) {
-  height: 100% !important;
-  padding: 0 10px !important;
-  display: flex !important;
-  align-items: center !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-  color: var(--fui-text-1, #242424) !important;
-}
-
-:deep(.fui-task-dialog .f-select .p-select-label.p-placeholder),
-:deep(.fui-task-dialog .f-select .p-placeholder),
-:global(.fui-task-dialog .f-select .p-placeholder) {
-  font-weight: 400 !important;
-  color: var(--fui-text-3, #616161) !important;
-}
-
-:deep(.p-select-option),
-:global(.p-select-overlay .p-select-option) {
-  font-family: var(--fui-font-base) !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-}
-
-:deep(.fui-task-dialog .f-datepicker.p-datepicker),
-:global(.fui-task-dialog .f-datepicker.p-datepicker) {
-  height: 32px !important;
-  background: var(--fui-neutral-bg-2, #FAFAFA) !important;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  transition: all 80ms ease !important;
-  box-shadow: none !important;
-  outline: none !important;
-  width: 100% !important;
-  display: flex !important;
-  align-items: center !important;
-}
-
-:deep(.fui-task-dialog .f-datepicker .p-inputtext),
-:global(.fui-task-dialog .f-datepicker .p-inputtext) {
-  flex: 1 1 auto !important;
-  min-width: 0 !important;
-  height: 100% !important;
-  border: none !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  padding: 0 10px !important;
-  font-size: 13px !important;
-  color: var(--fui-text-1, #242424) !important;
-  box-shadow: none !important;
-  outline: none !important;
-}
-
-:deep(.fui-task-dialog .f-datepicker .p-datepicker-dropdown),
-:global(.fui-task-dialog .f-datepicker .p-datepicker-dropdown) {
-  width: 32px !important;
-  height: 100% !important;
-  border: none !important;
-  background: transparent !important;
-  color: var(--fui-text-3, #616161) !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-}
-
 /* Hover States */
-:deep(.fui-task-dialog .f-input.p-inputtext:hover),
-:deep(.fui-task-dialog .f-textarea.p-textarea:hover),
-:deep(.fui-task-dialog .f-select.p-select:hover),
-:deep(.fui-task-dialog .f-datepicker.p-datepicker:hover),
-:global(.fui-task-dialog .f-input.p-inputtext:hover),
-:global(.fui-task-dialog .f-textarea.p-textarea:hover),
-:global(.fui-task-dialog .f-select.p-select:hover),
-:global(.fui-task-dialog .f-datepicker.p-datepicker:hover) {
-  background: var(--fui-neutral-bg-3, #F5F5F5) !important;
-  border-color: var(--fui-stroke-1, #D1D1D1) !important;
-}
-
 /* Focus States */
-:deep(.fui-task-dialog .f-input.p-inputtext:focus),
-:deep(.fui-task-dialog .f-textarea.p-textarea:focus),
-:deep(.fui-task-dialog .f-select.p-select.p-focus),
-:deep(.fui-task-dialog .f-select.p-select:focus-within),
-:deep(.fui-task-dialog .f-datepicker:focus-within),
-:global(.fui-task-dialog .f-input.p-inputtext:focus),
-:global(.fui-task-dialog .f-textarea.p-textarea:focus),
-:global(.fui-task-dialog .f-select.p-select.p-focus),
-:global(.fui-task-dialog .f-select.p-select:focus-within),
-:global(.fui-task-dialog .f-datepicker:focus-within) {
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  border-color: var(--fui-brand, #0F6CBD) !important;
-  outline: none !important;
-  box-shadow: none !important;
-}
-
 /* ── 4. Footer 布局 ── */
 .f-footer-layout {
   display: flex;
