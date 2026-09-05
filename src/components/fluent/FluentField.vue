@@ -120,13 +120,13 @@ const stateClass = computed(() => {
 
 .fui-field__label {
   font-weight: var(--fui-fontWeightSemibold, 600);
-  color: var(--fui-colorNeutralForeground1, #242424);
+  color: var(--fui-text-1, #242424);
   cursor: pointer;
   user-select: none;
 }
 
 .fui-field__required {
-  color: var(--fui-colorPaletteRedForeground1, #C50F1F);
+  color: var(--fui-danger-fg, #BC1010);
   font-weight: bold;
   margin-left: 2px;
 }
@@ -140,7 +140,7 @@ const stateClass = computed(() => {
 .fui-field__hint {
   font-size: var(--fui-fontSizeBase200, 12px);
   line-height: var(--fui-lineHeightBase200, 16px);
-  color: var(--fui-colorNeutralForeground3, #616161);
+  color: var(--fui-text-3, #616161);
 }
 
 /* ── Validation Message ── */
@@ -154,15 +154,15 @@ const stateClass = computed(() => {
 }
 
 .fui-field--error .fui-field__validation {
-  color: var(--fui-colorPaletteRedForeground1, #C50F1F);
+  color: var(--fui-danger-fg, #BC1010);
 }
 
 .fui-field--warning .fui-field__validation {
-  color: var(--fui-colorPaletteDarkOrangeForeground1, #BC4B09);
+  color: var(--fui-warning-fg, #835B00);
 }
 
 .fui-field--success .fui-field__validation {
-  color: var(--fui-colorPaletteGreenForeground1, #107C10);
+  color: var(--fui-success-fg, #0E700E);
 }
 
 .fui-field__validation-icon {

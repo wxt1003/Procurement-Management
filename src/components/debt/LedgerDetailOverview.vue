@@ -20,9 +20,6 @@ const {
     <div class="profile-summary-card">
       <div class="profile-identity-card">
         <div class="profile-identity-head">
-          <div class="ledger-type-logo profile-logo" :class="`type-${inlineLedger!.type.toLowerCase()}`">
-            <FluentIcon :name="customerTypeIcon(inlineLedger!.type)" :size="16" />
-          </div>
           <div class="profile-info-wrap">
             <h2 class="profile-addr" :title="inlineLedger!.address">{{ inlineLedger!.address }}</h2>
             <button type="button" class="profile-cust" aria-label="复制客户姓名" @click="copyLedgerText(inlineLedger!.customer, '客户姓名')">
@@ -151,35 +148,16 @@ const {
 .profile-identity-card {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: space-between;
   padding: 9px 14px;
   gap: 6px;
 }
 .profile-identity-head {
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 11px;
 }
-
-.ledger-type-logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  border: 1px solid;
-}
-.ledger-type-logo i { font-size: 18px; }
-.ledger-type-logo.type-company { color: var(--status-info-solid, #2563eb); background: var(--status-info-bg, #eff6ff); border-color: var(--status-info-border, #bfdbfe); }
-.ledger-type-logo.type-individual { color: var(--status-success-solid, #16a34a); background: var(--status-success-bg, #f0fdf4); border-color: var(--status-success-border, #bbf7d0); }
-.ledger-type-logo.type-retail { color: var(--status-warning-text, #b06000); background: var(--status-warning-bg, #fef8eb); border-color: var(--status-warning-border, #f9e2af); }
-.ledger-type-logo.profile-logo {
-  width: 42px;
-  height: 42px;
-  border-radius: var(--radius-md, 11px);
-  box-shadow: none;
-}
-.ledger-type-logo.profile-logo i { font-size: 21px; }
 
 .profile-info-wrap { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
 .profile-addr {
@@ -233,7 +211,9 @@ const {
 .profile-info-list {
   display: grid;
   gap: 2px;
-  margin-top: 0;
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--color-border-subtle, #eae5d9);
 }
 .profile-info-row {
   display: flex;

@@ -567,11 +567,8 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 
 .fui-goods-workspace {
 
-  --fui-neutral-hover: rgba(0, 0, 0, .035);
-  --fui-neutral-pressed: rgba(0, 0, 0, .06);
 
 
-  --fui-stroke-2: #E5E5E5;
 
 
 
@@ -595,19 +592,10 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 }
 
 :global(.dark) .fui-goods-workspace {
-  --fui-brand: #479EF5;
-  --fui-brand-hover: #62ABF5;
-  --fui-brand-pressed: #2886DE;
-
-  --fui-neutral-hover: rgba(255, 255, 255, .05);
-  --fui-neutral-pressed: rgba(255, 255, 255, .08);
 
 
-  --fui-stroke-2: #383838;
 
-  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
-  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
-  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.36), 0 0 1px rgba(0, 0, 0, 0.24);
+
 
 
 
@@ -1010,7 +998,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 
 .goods-workspace :deep(button:focus-visible),
 .goods-workspace :deep([role="button"]:focus-visible) {
-  outline: 2px solid var(--fui-brand);
+  outline: 1px solid var(--fui-stroke-focus-1);
   outline-offset: 2px;
 }
 
@@ -1103,8 +1091,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 
 .dark .fb-goods-form-dialog,
 .dark .goods-action-menu {
-  --fui-brand: #479EF5;
-  --fui-brand-hover: #62ABF5;
 }
 
 @media (prefers-reduced-motion: reduce) {

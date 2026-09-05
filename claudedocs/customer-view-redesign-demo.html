@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>客户往来管理 — 重设计预览</title>
+<style>
+  :root {
+    /* 品牌色 */
+    --fui-brand: #0F6CBD;
+    --fui-brand-hover: #115EA3;
+    --fui-brand-subtle: #EBF3FC;
+    --fui-brand-border: #B4D6FA;
+    --fui-on-brand: #FFFFFF;
+
+    /* 中性表面 */
+    --fui-bg-1: #ffffff;
+    --fui-bg-2: #f8fafc;
+    --fui-bg-3: #f1f5f9;
+    --fui-bg-4: #e2e8f0;
+
+    /* 文字 */
+    --fui-text-1: #334155;
+    --fui-text-2: #475569;
+    --fui-text-3: #64748b;
+    --fui-text-disabled: #94a3b8;
+
+    /* 描边 */
+    --fui-stroke-1: #cbd5e1;
+    --fui-stroke-2: #e2e8f0;
+    --fui-stroke-subtle: #f1f5f9;
+
+    /* 状态色 */
+    --fui-danger-fg: #dc2626;
+    --fui-danger-bg: #fef2f2;
+    --fui-danger-stroke: #fecaca;
+    --fui-success-fg: #16a34a;
+    --fui-success-bg: #f0fdf4;
+    --fui-success-stroke: #bbf7d0;
+    --fui-warning-fg: #ca8a04;
+    --fui-warning-bg: #fefce8;
+    --fui-warning-stroke: #fef08a;
+
+    /* 圆角 */
+    --radius-sm: 2px;
+    --radius-md: 4px;
+    --radius-lg: 8px;
+    --radius-full: 9999px;
+
+    /* 阴影 */
+    --shadow-card: 0 1px 3px rgba(0,0,0,.04), 0 0 1px rgba(0,0,0,.04);
+    --shadow-flyout: 0 2px 6px rgba(0,0,0,.08), 0 0 1px rgba(0,0,0,.06);
+
+    --font: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font);
+    font-size: 13px;
+    color: var(--fui-text-1);
+    background: var(--fui-bg-3);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ============ 类型胶囊 ============ */
+  .type-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: var(--radius-full);
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .type-company    { background:#EBF3FC; color:#0F6CBD; border:1px solid #B4D6FA; }
+  .type-individual { background:#DFF6DD; color:#0E700E; border:1px solid #A8E5A4; }
+  .type-retail     { background:#FFF4CE; color:#8A6600; border:1px solid #FCE183; }
+
+  /* ============ 状态角标（已归档等） ============ */
+  .status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: var(--radius-sm);
+    font-size: 10px;
+    line-height: 15px;
+    font-weight: 500;
+    background: var(--fui-bg-4);
+    color: var(--fui-text-3);
+    border: 1px solid var(--fui-stroke-1);
+  }
+
+  /* ============ 金额颜色 ============ */
+  .amt-debt    { color: var(--fui-danger-fg); }
+  .amt-settled { color: var(--fui-text-3); }
+  .amt-credit  { color: var(--fui-brand); }
+  .amt-in      { color: var(--fui-danger-fg); }
+  .amt-out     { color: var(--fui-success-fg); }
+
+  /* ============ 页面骨架 ============ */
+  .page {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---- 顶栏 ---- */
+  .topbar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 12px 20px;
+    background: var(--fui-bg-1);
+    border-bottom: 1px solid var(--fui-stroke-2);
+  }
+  .topbar-title-block { flex: none; }
+  .topbar-title {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--fui-text-1);
+    margin: 0;
+    line-height: 1.3;
+  }
+  .topbar-subtitle {
+    font-size: 11.5px;
+    color: var(--fui-text-3);
+    margin-top: 1px;
+  }
+
+  .stat-chips {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding-left: 20px;
+    margin-left: 4px;
+    border-left: 1px solid var(--fui-stroke-2);
+    color: var(--fui-text-2);
+    font-size: 12.5px;
+    overflow: hidden;
+  }
+  .stat-chip { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+  .stat-chip .stat-label { color: var(--fui-text-3); }
+  .stat-chip .stat-value { font-weight: 700; color: var(--fui-text-1); }
+  .stat-chip .stat-value.danger { color: var(--fui-danger-fg); }
+  .stat-divider { width: 1px; height: 14px; background: var(--fui-stroke-1); flex: none; }
+
+  .topbar-actions {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .search-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 220px;
+    padding: 6px 10px;
+    background: var(--fui-bg-2);
+    border: 1px solid var(--fui-stroke-2);
+    border-radius: var(--radius-md);
+    color: var(--fui-text-3);
+    font-size: 12.5px;
+  }
+  .search-box input {
+    border: none;
+    background: transparent;
+    outline: none;
+    font-size: 12.5px;
+    font-family: var(--font);
+    color: var(--fui-text-1);
+    width: 100%;
+  }
+  .search-box input::placeholder { color: var(--fui-text-disabled); }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: var(--radius-md);
+    font-size: 12.5px;
+    font-weight: 600;
+    border: 1px solid transparent;
+    cursor: pointer;
+    font-family: var(--font);
+    white-space: nowrap;
+  }
+  .btn-primary {
+    background: var(--fui-brand);
+    color: var(--fui-on-brand);
+  }
+  .btn-primary:hover { background: var(--fui-brand-hover); }
+  .btn-subtle {
+    background: transparent;
+    color: var(--fui-brand);
+    border-color: transparent;
+    padding: 4px 6px;
+    font-weight: 600;
+  }
+  .btn-subtle:hover { text-decoration: underline; }
+  .btn-link {
+    background: transparent;
+    color: var(--fui-brand);
+    border: none;
+    padding: 8px 0;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 12.5px;
+  }
+  .btn-link:hover { text-decoration: underline; }
+
+  /* ---- 筛选栏 ---- */
+  .filterbar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 8px 20px;
+    background: var(--fui-bg-1);
+    border-bottom: 1px solid var(--fui-stroke-2);
+  }
+  .segmented {
+    display: flex;
+    background: var(--fui-bg-3);
+    border: 1px solid var(--fui-stroke-2);
+    border-radius: var(--radius-md);
+    padding: 2px;
+    gap: 2px;
+  }
+  .segmented button {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    border: none;
+    background: transparent;
+    padding: 5px 12px;
+    border-radius: calc(var(--radius-md) - 1px);
+    font-size: 12px;
+    font-family: var(--font);
+    color: var(--fui-text-2);
+    cursor: pointer;
+  }
+  .segmented button .count {
+    font-size: 10.5px;
+    color: var(--fui-text-3);
+    background: var(--fui-bg-1);
+    border: 1px solid var(--fui-stroke-2);
+    border-radius: var(--radius-full);
+    padding: 0 5px;
+    line-height: 15px;
+  }
+  .segmented button.active {
+    background: var(--fui-bg-1);
+    color: var(--fui-brand);
+    box-shadow: var(--shadow-card);
+    font-weight: 600;
+  }
+  .segmented button.active .count {
+    background: var(--fui-brand-subtle);
+    color: var(--fui-brand);
+    border-color: var(--fui-brand-border);
+  }
+
+  .filter-extra {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .filter-extra select {
+    font-family: var(--font);
+    font-size: 12px;
+    color: var(--fui-text-2);
+    background: var(--fui-bg-2);
+    border: 1px solid var(--fui-stroke-2);
+    border-radius: var(--radius-md);
+    padding: 5px 8px;
+  }
+  .toggle-inline {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--fui-text-2);
+  }
+
+  /* ---- 三栏主体 ---- */
+  .main-body {
+    flex: 1 1 auto;
+    display: flex;
+    min-height: 0;
+    background: var(--fui-bg-3);
+  }
+
+  .col {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .col::-webkit-scrollbar { width: 8px; }
+  .col::-webkit-scrollbar-thumb { background: var(--fui-stroke-1); border-radius: 4px; }
+  .col::-webkit-scrollbar-track { background: transparent; }
+
+  /* ===== 第一栏：客户列表 ===== */
+  .col-customers {
+    flex: none;
+    width: 320px;
+    border-right: 1px solid var(--fui-stroke-2);
+    background: var(--fui-bg-3);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .customer-card {
+    background: var(--fui-bg-1);
+    border: 1px solid var(--fui-stroke-2);
+    border-left: 3px solid transparent;
+    border-radius: var(--radius-lg);
+    padding: 10px 12px;
+    cursor: pointer;
+    transition: background .12s ease, border-color .12s ease;
+  }
+  .customer-card:hover {
+    border-color: var(--fui-stroke-1);
+    background: var(--fui-bg-2);
+  }
+  .customer-card.is-selected {
+    border-left-color: var(--fui-brand);
+    background: var(--fui-brand-subtle);
+    border-top-color: var(--fui-brand-border);
+    border-right-color: var(--fui-brand-border);
+    border-bottom-color: var(--fui-brand-border);
+  }
+
+  .customer-card-row1 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .customer-name {
+    font-weight: 700;
+    font-size: 13.5px;
+    color: var(--fui-text-1);
+  }
+  .customer-card-row1 .spacer { flex: 1 1 auto; }
+  .customer-amount {
+    font-size: 15.5px;
+    font-weight: 700;
+  }
+  .customer-amount.credit-tag {
+    font-size: 12.5px;
+  }
+
+  .customer-card-row2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    font-size: 11.5px;
+    color: var(--fui-text-3);
+  }
+  .ledger-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--fui-text-3);
+  }
+  .dot-sep {
+    width: 3px; height: 3px;
+    border-radius: 50%;
+    background: var(--fui-stroke-1);
+    flex: none;
+  }
+  .aging-text { color: var(--fui-text-3); }
+  .aging-text.overdue { color: var(--fui-warning-fg); }
+  .phone-text {
+    margin-left: auto;
+    color: var(--fui-text-disabled);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ===== 第二栏：账本列表 ===== */
+  .col-ledgers {
+    flex: none;
+    width: 340px;
+    border-right: 1px solid var(--fui-stroke-2);
+    background: var(--fui-bg-3);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ledger-header {
+    flex: none;
+    background: var(--fui-bg-1);
+    border-bottom: 1px solid var(--fui-stroke-2);
+    padding: 12px 14px;
+  }
+  .ledger-header-row1 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .ledger-header-name {
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--fui-text-1);
+  }
+  .ledger-header-row1 .spacer { flex: 1 1 auto; }
+  .ledger-header-total {
+    text-align: right;
+    font-size: 11px;
+    color: var(--fui-text-3);
+  }
+  .ledger-header-total .num {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    margin-top: 1px;
+  }
+  .ledger-header-row2 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 6px;
+  }
+  .ledger-header-phone {
+    font-size: 11.5px;
+    color: var(--fui-text-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ledger-list {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .ledger-card {
+    background: var(--fui-bg-1);
+    border: 1px solid var(--fui-stroke-2);
+    border-radius: var(--radius-lg);
+    padding: 10px 12px;
+    cursor: pointer;
+    position: relative;
+  }
+  .ledger-card:hover { border-color: var(--fui-stroke-1); }
+  .ledger-card.is-active {
+    border: 1px solid var(--fui-brand);
+    box-shadow: 0 0 0 1px var(--fui-brand-border) inset;
+    background: var(--fui-bg-1);
+  }
+  .ledger-card.is-active::after {
+    content: '';
+    position: absolute;
+    right: -1px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 8px;
+    height: 8px;
+    background: var(--fui-brand);
+    border-radius: 2px;
+  }
+
+  .ledger-card-row1 {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .ledger-address {
+    font-weight: 700;
+    font-size: 13px;
+    color: var(--fui-text-1);
+    line-height: 1.4;
+  }
+  .ledger-card-row1 .spacer { flex: 1 1 auto; }
+  .ledger-balance {
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .ledger-card-row2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    font-size: 11.5px;
+    color: var(--fui-text-3);
+  }
+  .ledger-card-row2 .phone { font-variant-numeric: tabular-nums; color: var(--fui-text-disabled); }
+
+  /* ===== 第三栏：账本概况弹层 ===== */
+  .col-flyout-wrap {
+    flex: 1 1 auto;
+    min-width: 300px;
+    padding: 18px 16px;
+    display: flex;
+    align-items: flex-start;
+  }
+
+  .flyout {
+    position: relative;
+    width: 100%;
+    max-width: 320px;
+    background: var(--fui-bg-1);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-flyout);
+    border: 1px solid var(--fui-stroke-2);
+    padding: 16px;
+  }
+  /* 指示"从左侧弹出"的小箭头 */
+  .flyout::before {
+    content: '';
+    position: absolute;
+    left: -7px;
+    top: 28px;
+    width: 12px;
+    height: 12px;
+    background: var(--fui-bg-1);
+    border-left: 1px solid var(--fui-stroke-2);
+    border-bottom: 1px solid var(--fui-stroke-2);
+    transform: rotate(45deg);
+  }
+
+  .flyout-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .flyout-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--fui-text-1);
+    line-height: 1.4;
+  }
+  .flyout-header .spacer { flex: 1 1 auto; }
+  .flyout-close {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-md);
+    border: none;
+    background: transparent;
+    color: var(--fui-text-3);
+    font-size: 15px;
+    cursor: pointer;
+    line-height: 1;
+  }
+  .flyout-close:hover { background: var(--fui-bg-3); color: var(--fui-text-1); }
+
+  .flyout-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--fui-text-2);
+  }
+  .flyout-meta-row { display: flex; justify-content: space-between; }
+  .flyout-meta-row .k { color: var(--fui-text-3); }
+  .flyout-meta-row .v { font-variant-numeric: tabular-nums; }
+
+  .flyout-balance-block {
+    margin-top: 14px;
+    padding: 12px;
+    background: var(--fui-bg-2);
+    border-radius: var(--radius-md);
+    text-align: center;
+  }
+  .flyout-balance-label {
+    font-size: 11px;
+    color: var(--fui-text-3);
+  }
+  .flyout-balance-value {
+    font-size: 22px;
+    font-weight: 700;
+    margin-top: 2px;
+  }
+  .flyout-balance-aging {
+    margin-top: 4px;
+    font-size: 11.5px;
+    color: var(--fui-warning-fg);
+  }
+  .flyout-balance-aging.settled { color: var(--fui-text-3); }
+
+  .flyout-divider {
+    height: 1px;
+    background: var(--fui-stroke-2);
+    margin: 14px 0 10px;
+  }
+
+  .flyout-section-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--fui-text-1);
+    margin-bottom: 8px;
+  }
+
+  .txn-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .txn-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .txn-date {
+    flex: none;
+    width: 46px;
+    font-size: 10.5px;
+    color: var(--fui-text-disabled);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.35;
+  }
+  .txn-desc {
+    flex: 1 1 auto;
+    font-size: 12px;
+    color: var(--fui-text-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .txn-amount {
+    flex: none;
+    font-size: 12.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .flyout-footer {
+    margin-top: 14px;
+    padding-top: 10px;
+    border-top: 1px solid var(--fui-stroke-2);
+    text-align: right;
+  }
+
+  .col-flyout-empty {
+    color: var(--fui-text-disabled);
+    font-size: 12.5px;
+    text-align: center;
+    width: 100%;
+    padding-top: 60px;
+  }
+</style>
+</head>
+<body>
+
+<div class="page">
+
+  <!-- 顶栏 -->
+  <div class="topbar">
+    <div class="topbar-title-block">
+      <div class="topbar-title">客户往来管理</div>
+      <div class="topbar-subtitle">统一管理客户档案、送货账本及往来款项流水</div>
+    </div>
+
+    <div class="stat-chips">
+      <div class="stat-chip"><span class="stat-label">待收欠款总额</span><span class="stat-value danger num">¥128,460.00</span></div>
+      <div class="stat-divider"></div>
+      <div class="stat-chip"><span class="stat-label">待收客户</span><span class="stat-value num">17</span><span class="stat-label">位</span></div>
+      <div class="stat-divider"></div>
+      <div class="stat-chip"><span class="stat-label">客户总数</span><span class="stat-value num">42</span><span class="stat-label">位</span></div>
+      <div class="stat-divider"></div>
+      <div class="stat-chip"><span class="stat-label">活跃账本</span><span class="stat-value num">63</span><span class="stat-label">个</span></div>
+    </div>
+
+    <div class="topbar-actions">
+      <div class="search-box">
+        <span>🔍</span>
+        <input type="text" placeholder="搜索客户姓名 / 电话 / 地址">
+      </div>
+      <button class="btn btn-primary">＋ 添加客户</button>
+    </div>
+  </div>
+
+  <!-- 筛选栏 -->
+  <div class="filterbar">
+    <div class="segmented">
+      <button class="active">全部客户 <span class="count">42</span></button>
+      <button>待收款 <span class="count">17</span></button>
+      <button>有结余 <span class="count">3</span></button>
+      <button>已结清 <span class="count">22</span></button>
+    </div>
+    <div class="filter-extra">
+      <select><option>客户类型：全部</option><option>公司</option><option>个人</option><option>零售</option></select>
+      <select><option>排序：欠款金额 ↓</option><option>按姓名</option><option>按最近往来</option></select>
+      <label class="toggle-inline"><input type="checkbox">显示不活跃客户</label>
+    </div>
+  </div>
+
+  <!-- 三栏主体 -->
+  <div class="main-body">
+
+    <!-- 第一栏：客户列表 -->
+    <div class="col col-customers" id="customerList">
+
+      <div class="customer-card is-selected" data-name="王建国建材经销部" data-phone="138****2201">
+        <div class="customer-card-row1">
+          <span class="customer-name">王建国建材经销部</span>
+          <span class="type-pill type-company">公司</span>
+          <span class="spacer"></span>
+          <span class="customer-amount amt-debt num">¥32,600.00</span>
+        </div>
+        <div class="customer-card-row2">
+          <span class="ledger-tag">📖 3个账本</span>
+          <span class="dot-sep"></span>
+          <span class="aging-text overdue">已欠款 23 天</span>
+          <span class="phone-text num">138****2201</span>
+        </div>
+      </div>
+
+      <div class="customer-card" data-name="李芳" data-phone="135****7788">
+        <div class="customer-card-row1">
+          <span class="customer-name">李芳</span>
+          <span class="type-pill type-individual">个人</span>
+          <span class="spacer"></span>
+          <span class="customer-amount amt-debt num">¥8,150.00</span>
+        </div>
+        <div class="customer-card-row2">
+          <span class="ledger-tag">📖 1个账本</span>
+          <span class="dot-sep"></span>
+          <span class="aging-text overdue">已欠款 9 天</span>
+          <span class="phone-text num">135****7788</span>
+        </div>
+      </div>
+
+      <div class="customer-card" data-name="鑫源五金零售店" data-phone="177****0033">
+        <div class="customer-card-row1">
+          <span class="customer-name">鑫源五金零售店</span>
+          <span class="type-pill type-retail">零售</span>
+          <span class="spacer"></span>
+          <span class="customer-amount amt-settled num">¥0.00</span>
+        </div>
+        <div class="customer-card-row2">
+          <span class="ledger-tag">📖 2个账本</span>
+          <span class="dot-sep"></span>
+          <span class="aging-text">账目已结清</span>
+          <span class="phone-text num">177****0033</span>
+        </div>
+      </div>
+
+      <div class="customer-card" data-name="陈志强" data-phone="139****4456">
+        <div class="customer-card-row1">
+          <span class="customer-name">陈志强</span>
+          <span class="type-pill type-individual">个人</span>
+          <span class="spacer"></span>
+          <span class="customer-amount amt-credit num">(¥1,200.00)</span>
+        </div>
+        <div class="customer-card-row2">
+          <span class="ledger-tag">📖 1个账本</span>
+          <span class="dot-sep"></span>
+          <span class="aging-text">有预存结余</span>
+          <span class="phone-text num">139****4456</span>
+        </div>
+      </div>
+
+      <div class="customer-card" data-name="恒昌建筑工程有限公司" data-phone="021****6600">
+        <div class="customer-card-row1">
+          <span class="customer-name">恒昌建筑工程有限公司</span>
+          <span class="type-pill type-company">公司</span>
+          <span class="spacer"></span>
+          <span class="customer-amount amt-debt num">¥65,900.00</span>
+        </div>
+        <div class="customer-card-row2">
+          <span class="ledger-tag">📖 4个账本</span>
+          <span class="dot-sep"></span>
+          <span class="aging-text overdue">已欠款 41 天</span>
+          <span class="phone-text num">021****6600</span>
+        </div>
+      </div>
+
+      <div class="customer-card" data-name="周美玲杂货铺" data-phone="188****9911">
+        <div class="customer-card-row1">
+          <span class="customer-name">周美玲杂货铺</span>
+          <span class="type-pill type-retail">零售</span>
+          <span class="spacer"></span>
+          <span class="customer-amount amt-settled num">¥0.00</span>
+        </div>
+        <div class="customer-card-row2">
+          <span class="ledger-tag">📖 1个账本</span>
+          <span class="dot-sep"></span>
+          <span class="aging-text">账目已结清</span>
+          <span class="phone-text num">188****9911</span>
+        </div>
+      </div>
+
+      <div class="customer-card" data-name="张伟" data-phone="150****2270">
+        <div class="customer-card-row1">
+          <span class="customer-name">张伟</span>
+          <span class="type-pill type-individual">个人</span>
+          <span class="spacer"></span>
+          <span class="customer-amount amt-debt num">¥2,340.00</span>
+        </div>
+        <div class="customer-card-row2">
+          <span class="ledger-tag">📖 1个账本</span>
+          <span class="dot-sep"></span>
+          <span class="aging-text">已欠款 3 天</span>
+          <span class="phone-text num">150****2270</span>
+        </div>
+      </div>
+
+      <div class="customer-card" data-name="福瑞建材批发中心" data-phone="0755****218">
+        <div class="customer-card-row1">
+          <span class="customer-name">福瑞建材批发中心</span>
+          <span class="type-pill type-company">公司</span>
+          <span class="spacer"></span>
+          <span class="customer-amount amt-settled num">¥0.00</span>
+        </div>
+        <div class="customer-card-row2">
+          <span class="ledger-tag">📖 2个账本</span>
+          <span class="dot-sep"></span>
+          <span class="aging-text">账目已结清</span>
+          <span class="phone-text num">0755****218</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- 第二栏：账本列表 -->
+    <div class="col col-ledgers">
+      <div class="ledger-header">
+        <div class="ledger-header-row1">
+          <span class="ledger-header-name" id="ledgerCustomerName">王建国建材经销部</span>
+          <span class="type-pill type-company">公司</span>
+          <span class="spacer"></span>
+          <div class="ledger-header-total">汇总欠款<span class="num amt-debt">¥32,600.00</span></div>
+        </div>
+        <div class="ledger-header-row2">
+          <span class="ledger-header-phone num">📞 138****2201</span>
+          <button class="btn-subtle">＋ 新建账本</button>
+        </div>
+      </div>
+
+      <div class="ledger-list" id="ledgerList">
+
+        <div class="ledger-card is-active" data-title="建材市场东三街 12 号仓库" data-recipient="王建国" data-phone="138****2201" data-balance="¥18,200.00" data-balance-class="amt-debt" data-aging="已欠款 23 天" data-aging-class="">
+          <div class="ledger-card-row1">
+            <span class="ledger-address">建材市场东三街 12 号仓库</span>
+            <span class="spacer"></span>
+            <span class="ledger-balance amt-debt num">¥18,200.00</span>
+          </div>
+          <div class="ledger-card-row2">
+            <span>收货人：王建国</span>
+            <span class="dot-sep"></span>
+            <span class="phone num">138****2201</span>
+          </div>
+        </div>
+
+        <div class="ledger-card" data-title="城南新区建材广场 B 区 07 号" data-recipient="王小华" data-phone="139****5521" data-balance="¥14,400.00" data-balance-class="amt-debt" data-aging="已欠款 15 天" data-aging-class="">
+          <div class="ledger-card-row1">
+            <span class="ledger-address">城南新区建材广场 B 区 07 号</span>
+            <span class="spacer"></span>
+            <span class="ledger-balance amt-debt num">¥14,400.00</span>
+          </div>
+          <div class="ledger-card-row2">
+            <span>收货人：王小华</span>
+            <span class="dot-sep"></span>
+            <span class="phone num">139****5521</span>
+          </div>
+        </div>
+
+        <div class="ledger-card" data-title="旧厂路仓储基地 3 号库（已停用）" data-recipient="王建国" data-phone="138****2201" data-balance="¥0.00" data-balance-class="amt-settled" data-aging="账目已结清" data-aging-class="settled">
+          <div class="ledger-card-row1">
+            <span class="ledger-address">旧厂路仓储基地 3 号库（已停用）</span>
+            <span class="status-badge">已归档</span>
+            <span class="spacer"></span>
+            <span class="ledger-balance amt-settled num">¥0.00</span>
+          </div>
+          <div class="ledger-card-row2">
+            <span>收货人：王建国</span>
+            <span class="dot-sep"></span>
+            <span class="phone num">138****2201</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- 第三栏：账本概况弹层 -->
+    <div class="col col-flyout-wrap">
+      <div class="flyout">
+        <div class="flyout-header">
+          <div class="flyout-title" id="flyoutTitle">建材市场东三街 12 号仓库</div>
+          <span class="spacer"></span>
+          <button class="flyout-close" title="关闭">×</button>
+        </div>
+
+        <div class="flyout-meta">
+          <div class="flyout-meta-row"><span class="k">收货人</span><span class="v" id="flyoutRecipient">王建国</span></div>
+          <div class="flyout-meta-row"><span class="k">联系电话</span><span class="v num" id="flyoutPhone">138****2201</span></div>
+        </div>
+
+        <div class="flyout-balance-block">
+          <div class="flyout-balance-label">账本余额</div>
+          <div class="flyout-balance-value amt-debt num" id="flyoutBalance">¥18,200.00</div>
+          <div class="flyout-balance-aging" id="flyoutAging">已欠款 23 天</div>
+        </div>
+
+        <div class="flyout-divider"></div>
+
+        <div class="flyout-section-title">最近往来</div>
+        <div class="txn-list">
+          <div class="txn-row">
+            <span class="txn-date num">09-01</span>
+            <span class="txn-desc">销售出库单 XSCKD-20260901-0012</span>
+            <span class="txn-amount amt-in num">+¥6,800.00</span>
+          </div>
+          <div class="txn-row">
+            <span class="txn-date num">08-26</span>
+            <span class="txn-desc">微信收款</span>
+            <span class="txn-amount amt-out num">-¥3,000.00</span>
+          </div>
+          <div class="txn-row">
+            <span class="txn-date num">08-19</span>
+            <span class="txn-desc">销售出库单 XSCKD-20260819-0007</span>
+            <span class="txn-amount amt-in num">+¥9,400.00</span>
+          </div>
+          <div class="txn-row">
+            <span class="txn-date num">08-10</span>
+            <span class="txn-desc">银行转账收款</span>
+            <span class="txn-amount amt-out num">-¥5,000.00</span>
+          </div>
+          <div class="txn-row">
+            <span class="txn-date num">08-02</span>
+            <span class="txn-desc">销售出库单 XSCKD-20260802-0021</span>
+            <span class="txn-amount amt-in num">+¥10,000.00</span>
+          </div>
+        </div>
+
+        <div class="flyout-footer">
+          <button class="btn-link">查看完整账本流水 →</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  // 客户列表：点击切换选中态
+  var customerCards = document.querySelectorAll('.customer-card');
+  customerCards.forEach(function (card) {
+    card.addEventListener('click', function () {
+      customerCards.forEach(function (c) { c.classList.remove('is-selected'); });
+      card.classList.add('is-selected');
+      // 简单联动第二栏客户信息条（视觉演示，不做真实数据切换）
+      var name = card.getAttribute('data-name');
+      if (name) {
+        document.getElementById('ledgerCustomerName').textContent = name;
+      }
+    });
+  });
+
+  // 账本列表：点击切换激活态，并同步更新第三栏
+  var ledgerCards = document.querySelectorAll('.ledger-card');
+  ledgerCards.forEach(function (card) {
+    card.addEventListener('click', function () {
+      ledgerCards.forEach(function (c) { c.classList.remove('is-active'); });
+      card.classList.add('is-active');
+
+      var title = card.getAttribute('data-title');
+      var recipient = card.getAttribute('data-recipient');
+      var phone = card.getAttribute('data-phone');
+      var balance = card.getAttribute('data-balance');
+      var balanceClass = card.getAttribute('data-balance-class');
+      var aging = card.getAttribute('data-aging');
+      var agingClass = card.getAttribute('data-aging-class');
+
+      document.getElementById('flyoutTitle').textContent = title;
+      document.getElementById('flyoutRecipient').textContent = recipient;
+      document.getElementById('flyoutPhone').textContent = phone;
+
+      var balanceEl = document.getElementById('flyoutBalance');
+      balanceEl.textContent = balance;
+      balanceEl.className = 'flyout-balance-value num ' + balanceClass;
+
+      var agingEl = document.getElementById('flyoutAging');
+      agingEl.textContent = aging;
+      agingEl.className = 'flyout-balance-aging' + (agingClass ? ' ' + agingClass : '');
+    });
+  });
+
+  // 筛选分段控件：纯视觉切换
+  document.querySelectorAll('.segmented button').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.segmented button').forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+    });
+  });
+
+  // 关闭按钮：纯视觉占位，不做真实关闭逻辑
+  document.querySelector('.flyout-close').addEventListener('click', function () {
+    this.closest('.flyout').style.opacity = '0.4';
+    setTimeout(function (el) { el.style.opacity = '1'; }, 250, document.querySelector('.flyout'));
+  });
+</script>
+
+</body>
+</html>

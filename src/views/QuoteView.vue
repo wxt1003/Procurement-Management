@@ -331,11 +331,8 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 ═══════════════════════════════════════════════════ */
 .quote-workspace {
 
-  --fui-neutral-hover: rgba(0, 0, 0, 0.035);
-  --fui-neutral-pressed: rgba(0, 0, 0, 0.06);
 
 
-  --fui-stroke-2: #E5E5E5;
   --fui-dialog-overlay: rgba(0, 0, 0, 0.32);
 
 
@@ -362,26 +359,15 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 }
 
 :global(.dark) .quote-workspace {
-  --fui-brand: #479EF5;
-  --fui-brand-hover: #62ABF5;
-  --fui-brand-pressed: #2886DE;
-  --fui-brand-subtle-hover: #12385C;
-  --fui-brand-foreground: #479EF5;
-
-  --fui-neutral-hover: rgba(255, 255, 255, 0.05);
-  --fui-neutral-pressed: rgba(255, 255, 255, 0.08);
 
 
-  --fui-stroke-2: #383838;
+
   --fui-dialog-overlay: rgba(0, 0, 0, 0.54);
 
 
 
 
 
-  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
-  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
-  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.36), 0 0 1px rgba(0, 0, 0, 0.24);
 }
 
 .quote-workspace :deep(.p-component) {
@@ -604,9 +590,8 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 }
 
 .status-trigger:focus-visible {
-  outline: 2px solid var(--fui-brand, #0F6CBD);
-  outline-offset: 1px;
-  box-shadow: 0 0 0 3px var(--fui-stroke-focus-2, #FFFFFF) !important;
+  outline: 1px solid var(--fui-stroke-focus-1, #0F6CBD);
+  outline-offset: 2px;
 }
 
 .status-trigger:disabled {

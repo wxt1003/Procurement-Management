@@ -895,8 +895,6 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 
 .dark {
-  --fui-brand-subtle-hover: #12385C;
-  --fui-brand-foreground: #479EF5;
 
 
 

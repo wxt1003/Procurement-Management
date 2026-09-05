@@ -796,7 +796,7 @@ function onUpdateVisible(v: boolean) {
 
 .g-btn-pri {
   background: var(--fui-brand, #0F6CBD);
-  color: var(--fui-brand-text, #fff);
+  color: var(--fui-on-brand, #fff);
 }
 .g-btn-pri:hover {
   background: var(--fui-brand-hover, #115EA3);

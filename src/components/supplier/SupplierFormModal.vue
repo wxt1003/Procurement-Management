@@ -550,9 +550,15 @@ function onUpdateVisible(v: boolean) {
   margin-left: 1px;
 }
 
-/* ── 3. Filled Subtle Input Controls ── */
-/* Hover States */
-/* Focus States */
+/* ── 3. Input Controls：外观交给 Aura 全局 token，仅保留布局宽度与校验反馈 ── */
+.f-input {
+  width: 100%;
+}
+
+:deep(.fui-supplier-dialog .f-input.p-inputtext.is-invalid),
+:global(.fui-supplier-dialog .f-input.p-inputtext.is-invalid) {
+  border-color: var(--fui-status-danger-fg, #BC1010) !important;
+}
 .f-err-text {
   display: block;
   color: var(--fui-status-danger-fg, #BC1010);

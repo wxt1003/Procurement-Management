@@ -642,11 +642,8 @@ onMounted(load)
 
 .fui-log-workspace {
 
-  --fui-neutral-hover: rgba(0, 0, 0, .035);
-  --fui-neutral-pressed: rgba(0, 0, 0, .06);
 
 
-  --fui-stroke-2: #E5E5E5;
 
 
 
@@ -670,19 +667,10 @@ onMounted(load)
 }
 
 :global(.dark) .fui-log-workspace {
-  --fui-brand: #479EF5;
-  --fui-brand-hover: #62ABF5;
-  --fui-brand-pressed: #2886DE;
-
-  --fui-neutral-hover: rgba(255, 255, 255, .05);
-  --fui-neutral-pressed: rgba(255, 255, 255, .08);
 
 
-  --fui-stroke-2: #383838;
 
-  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
-  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
-  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.36), 0 0 1px rgba(0, 0, 0, 0.24);
+
 
 
 

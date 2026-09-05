@@ -217,11 +217,11 @@ defineExpose({
   font-family: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
   font-size: var(--fui-fontSizeBase300, 13px);
   line-height: var(--fui-lineHeightBase300, 20px);
-  color: var(--fui-colorNeutralForeground1, #242424);
-  background-color: var(--fui-colorNeutralBackground1, #FFFFFF);
-  border: 1px solid var(--fui-colorNeutralStroke1, #D1D1D1);
+  color: var(--fui-text-1, #242424);
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
   border-bottom: 1px solid var(--fui-colorNeutralStrokeAccessible, #616161);
-  border-radius: var(--fui-borderRadiusMedium, 4px);
+  border-radius: var(--fui-radius-md, 4px);
   transition: border-color var(--fui-durationFaster, 100ms) ease,
               background-color var(--fui-durationFaster, 100ms) ease;
   vertical-align: middle;
@@ -269,9 +269,9 @@ defineExpose({
   right: -1px;
   bottom: -1px;
   height: 2px;
-  background-color: var(--fui-colorCompoundBrandStroke, #0F6CBD);
-  border-bottom-left-radius: var(--fui-borderRadiusMedium, 4px);
-  border-bottom-right-radius: var(--fui-borderRadiusMedium, 4px);
+  background-color: var(--fui-brand, #0F6CBD);
+  border-bottom-left-radius: var(--fui-radius-md, 4px);
+  border-bottom-right-radius: var(--fui-radius-md, 4px);
   transform: scaleX(0);
   transform-origin: 50% 100%;
   transition: transform var(--fui-durationFast, 150ms) var(--fui-curveAccelerateMid, cubic-bezier(0.33, 0, 0, 1));
@@ -282,8 +282,8 @@ defineExpose({
 /* ── Focus State (Always 2px Brand Blue Bar, both focused and hover-focused) ── */
 .fui-input.is-focused:not(.is-disabled):not(.is-readonly),
 .fui-input:focus-within:not(.is-disabled):not(.is-readonly) {
-  border-color: var(--fui-colorNeutralStroke1, #D1D1D1);
-  border-bottom-color: var(--fui-colorCompoundBrandStroke, #0F6CBD);
+  border-color: var(--fui-stroke-1, #D1D1D1);
+  border-bottom-color: var(--fui-brand, #0F6CBD);
 }
 
 .fui-input.is-focused:not(.is-disabled):not(.is-readonly)::after,
@@ -294,7 +294,7 @@ defineExpose({
 .fui-input.is-focused:hover:not(.is-disabled):not(.is-readonly),
 .fui-input:focus-within:hover:not(.is-disabled):not(.is-readonly) {
   border-color: var(--fui-colorNeutralStroke1Hover, #999999);
-  border-bottom-color: var(--fui-colorCompoundBrandStroke, #0F6CBD);
+  border-bottom-color: var(--fui-brand, #0F6CBD);
 }
 
 /* ── Appearance: Underline ── */
@@ -315,13 +315,13 @@ defineExpose({
 
 /* ── Appearance: Filled Lighter & Darker ── */
 .fui-input--filled-lighter {
-  background-color: var(--fui-colorNeutralBackground2, #FAFAFA);
+  background-color: var(--fui-neutral-bg-2, #FAFAFA);
   border-color: transparent;
   border-bottom: 1px solid var(--fui-colorNeutralStrokeAccessible, #616161);
 }
 
 .fui-input--filled-darker {
-  background-color: var(--fui-colorNeutralBackground3, #F5F5F5);
+  background-color: var(--fui-neutral-bg-3, #F5F5F5);
   border-color: transparent;
   border-bottom: 1px solid var(--fui-colorNeutralStrokeAccessible, #616161);
 }
@@ -330,24 +330,24 @@ defineExpose({
 .fui-input--filled-lighter:focus-within,
 .fui-input--filled-darker.is-focused,
 .fui-input--filled-darker:focus-within {
-  background-color: var(--fui-colorNeutralBackground1, #FFFFFF);
-  border-bottom-color: var(--fui-colorCompoundBrandStroke, #0F6CBD);
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
+  border-bottom-color: var(--fui-brand, #0F6CBD);
 }
 
 /* ── Validation / Error State (Fluent 2 Red 2px Indicator) ── */
 .fui-input.is-invalid {
-  border-color: var(--fui-colorPaletteRedForeground1, #C50F1F);
-  border-bottom-color: var(--fui-colorPaletteRedBorderActive, #C50F1F);
+  border-color: var(--fui-danger-fg, #BC1010);
+  border-bottom-color: var(--fui-danger-fg, #BC1010);
 }
 
 .fui-input.is-invalid::after {
-  background-color: var(--fui-colorPaletteRedBorderActive, #C50F1F);
+  background-color: var(--fui-danger-fg, #BC1010);
   transform: scaleX(1);
 }
 
 /* ── Disabled State ── */
 .fui-input.is-disabled {
-  background-color: var(--fui-colorNeutralBackgroundDisabled, #F0F0F0);
+  background-color: var(--fui-neutral-bg-4, #F0F0F0);
   border-color: var(--fui-colorNeutralStrokeDisabled, #E0E0E0);
   cursor: not-allowed;
   opacity: 0.8;
@@ -360,8 +360,8 @@ defineExpose({
 
 /* ── Readonly State ── */
 .fui-input.is-readonly {
-  background-color: var(--fui-colorNeutralBackground2, #FAFAFA);
-  border-color: var(--fui-colorNeutralStroke2, #E0E0E0);
+  background-color: var(--fui-neutral-bg-2, #FAFAFA);
+  border-color: var(--fui-stroke-2, #E0E0E0);
 }
 
 /* ── Native Input Element ── */
@@ -378,7 +378,7 @@ defineExpose({
   font-size: inherit;
   font-weight: var(--fui-fontWeightRegular, 400);
   line-height: inherit;
-  color: var(--fui-colorNeutralForeground1, #242424);
+  color: var(--fui-text-1, #242424);
   box-sizing: border-box;
 }
 
@@ -406,7 +406,7 @@ defineExpose({
   font-variant-numeric: tabular-nums;
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--fui-colorNeutralForeground1, #242424);
+  color: var(--fui-text-1, #242424);
   cursor: pointer;
 }
 
@@ -425,7 +425,7 @@ defineExpose({
 .fui-input__native[type="date"]::-webkit-datetime-edit-month-field,
 .fui-input__native[type="date"]::-webkit-datetime-edit-day-field,
 .fui-input__native[type="date"]::-webkit-datetime-edit-year-field {
-  color: var(--fui-colorNeutralForeground1, #242424);
+  color: var(--fui-text-1, #242424);
   padding: 0 1px;
 }
 
@@ -447,7 +447,7 @@ defineExpose({
 .fui-input__after {
   display: inline-flex;
   align-items: center;
-  color: var(--fui-colorNeutralForeground3, #616161);
+  color: var(--fui-text-3, #616161);
   font-size: 13px;
   flex-shrink: 0;
   user-select: none;
@@ -463,8 +463,8 @@ defineExpose({
   padding: 0;
   border: none;
   background: transparent;
-  color: var(--fui-colorNeutralForeground3, #616161);
-  border-radius: var(--fui-borderRadiusSmall, 2px);
+  color: var(--fui-text-3, #616161);
+  border-radius: var(--fui-radius-sm, 2px);
   cursor: pointer;
   font-size: 12px;
   transition: all var(--fui-durationFaster, 100ms) ease;
@@ -472,7 +472,7 @@ defineExpose({
 }
 
 .fui-input__clear-btn:hover {
-  background-color: var(--fui-colorNeutralBackground1Hover, #F5F5F5);
-  color: var(--fui-colorNeutralForeground1, #242424);
+  background-color: var(--fui-neutral-bg-3, #F5F5F5);
+  color: var(--fui-text-1, #242424);
 }
 </style>

@@ -501,9 +501,16 @@ function onUpdateVisible(v: boolean) {
   box-shadow: var(--fui-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.06));
 }
 
-/* ── 4. Filled Subtle Input Controls ── */
-/* Hover States */
-/* Focus States */
+/* ── 4. Input Controls：外观交给 Aura 全局 token，仅保留布局宽度与校验反馈 ── */
+.f-input,
+.f-textarea {
+  width: 100%;
+}
+
+:deep(.fui-customer-dialog .f-input.p-inputtext.is-invalid),
+:global(.fui-customer-dialog .f-input.p-inputtext.is-invalid) {
+  border-color: var(--fui-status-danger-fg, #BC1010) !important;
+}
 /* ── 5. Anti-Layout-Shift Warning Container ── */
 .f-warn-banner-container {
   min-height: 0;

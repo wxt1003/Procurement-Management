@@ -37,7 +37,9 @@ const phoneDupMessage = computed(() => {
   const names = phoneDupCustomers.value.map(customer => customer.name).join('、')
   return `电话已关联现有客户「${names}」，请使用【已有客户建档】功能！`
 })
-const canSave = computed(() => !!form.name.trim() && !!form.phone.trim() && !!form.address.trim() && !phoneDupCustomers.value.length)
+const nameErr = ref(false)
+const phoneErr = ref(false)
+const addressErr = ref(false)
 
 watch(() => props.visible, async (visible) => {
   if (!visible) return
@@ -45,6 +47,9 @@ watch(() => props.visible, async (visible) => {
   form.phone = ''
   form.address = ''
   form.remark = ''
+  nameErr.value = false
+  phoneErr.value = false
+  addressErr.value = false
   existingCustomers.value = await getCustomers({ includeInactive: true })
   nextTick(() => focusInput(quickNameInput))
 })
@@ -63,11 +68,16 @@ function focusNext(current: 'name' | 'phone' | 'address' | 'remark') {
   if (current === 'name') focusInput(quickPhoneInput)
   else if (current === 'phone') focusInput(quickAddressInput)
   else if (current === 'address') focusInput(quickRemarkInput)
-  else if (current === 'remark' && canSave.value) submit()
+  else if (current === 'remark') submit()
 }
 
 function submit() {
-  if (!canSave.value) return
+  nameErr.value = !form.name.trim()
+  phoneErr.value = !form.phone.trim()
+  addressErr.value = !form.address.trim()
+  if (nameErr.value) { focusInput(quickNameInput); return }
+  if (phoneErr.value || phoneDupCustomers.value.length) { focusInput(quickPhoneInput); return }
+  if (addressErr.value) { focusInput(quickAddressInput); return }
   emit('save', { ...form })
 }
 </script>
@@ -112,6 +122,7 @@ function submit() {
               ref="quickNameInput"
               v-model="form.name"
               class="f-input"
+              :class="{ 'is-invalid': nameErr }"
               autofocus
               @keydown.enter.prevent="focusNext('name')"
             />
@@ -125,7 +136,7 @@ function submit() {
               ref="quickPhoneInput"
               v-model="form.phone"
               class="f-input tnum"
-              :class="{ 'is-invalid': phoneDupCustomers.length > 0 }"
+              :class="{ 'is-invalid': phoneDupCustomers.length > 0 || phoneErr }"
               @keydown.enter.prevent="focusNext('phone')"
             />
           </div>
@@ -147,6 +158,7 @@ function submit() {
             ref="quickAddressInput"
             v-model="form.address"
             class="f-input"
+            :class="{ 'is-invalid': addressErr }"
             @keydown.enter.prevent="focusNext('address')"
           />
         </div>
@@ -192,7 +204,6 @@ function submit() {
           <button
             type="button"
             class="f-btn f-btn-pri"
-            :disabled="!canSave"
             @click="submit"
           >
             <FluentIcon name="checkmark-circle" :size="14" />
@@ -303,9 +314,17 @@ function submit() {
   margin-left: 1px;
 }
 
-/* ── 3. Filled Subtle Input Controls ── */
-/* Hover States */
-/* Focus States */
+/* ── 3. Input Controls：外观交给 Aura 全局 token，仅保留布局宽度与校验反馈 ── */
+.f-input,
+.f-textarea {
+  width: 100%;
+}
+
+:deep(.fui-quick-dialog .f-input.p-inputtext.is-invalid),
+:global(.fui-quick-dialog .f-input.p-inputtext.is-invalid) {
+  border-color: var(--fui-status-danger-fg, #BC1010) !important;
+}
+
 /* ── 4. Anti-Layout-Shift Warning Container ── */
 .f-warn-banner-container {
   min-height: 0;

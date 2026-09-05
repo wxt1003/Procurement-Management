@@ -69,6 +69,9 @@ const isDepositDeduction = computed(() => Boolean(
 const amountInput = ref<any>(null)
 const orderSeqInput = ref<any>(null)
 const remarkInput = ref<any>(null)
+const amountErr = ref(false)
+const orderSeqErr = ref(false)
+const methodErr = ref(false)
 let focusTimer: number | null = null
 const orderDateLocked = ref(Boolean(sessionLockedOrderDate))
 
@@ -111,6 +114,9 @@ function toggleOrderDateLock() {
 }
 
 function resetForm(resetMode = false) {
+  amountErr.value = false
+  orderSeqErr.value = false
+  methodErr.value = false
   if (props.editingTx) {
     currentMode.value = props.editingTx.type
     const orderNo = props.editingTx.orderNo || ''
@@ -343,17 +349,6 @@ const formattedDateLabel = computed(() => {
 
 
 
-const canSave = computed(() => {
-  if (!props.ledger) return false
-  const amt = Number(form.amount) || 0
-  if (currentMode.value === 'PAYMENT' && amt <= 0) return false
-  if (currentMode.value === 'DEBT' && amt === 0) return false
-  if (currentMode.value === 'DEBT' && form.debtType === 'order' && !form.orderSeq.trim()) return false
-  if (currentMode.value === 'DEBT' && form.debtType === 'order' && orderSeqInvalid.value) return false
-  if (currentMode.value === 'PAYMENT' && !form.method) return false
-  return true
-})
-
 function toIsoDate(d: Date) {
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
@@ -362,7 +357,19 @@ function toIsoDate(d: Date) {
 }
 
 function doSave(closeAfterSave: boolean) {
-  if (!canSave.value || !props.ledger) return
+  if (!props.ledger) return
+  const amt = Number(form.amount) || 0
+  amountErr.value = (currentMode.value === 'PAYMENT' && amt <= 0) || (currentMode.value === 'DEBT' && amt === 0)
+  orderSeqErr.value = currentMode.value === 'DEBT' && form.debtType === 'order' && !form.orderSeq.trim()
+  methodErr.value = currentMode.value === 'PAYMENT' && !form.method
+
+  if (amountErr.value) { focusInput(amountInput); return }
+  if (currentMode.value === 'DEBT' && form.debtType === 'order' && (orderSeqErr.value || orderSeqInvalid.value)) {
+    focusInput(orderSeqInput)
+    return
+  }
+  if (methodErr.value) return
+
   const base: CreateDebtTxDto = {
     ledgerId: props.ledger.id,
     type: currentMode.value,
@@ -497,7 +504,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
             </template>
           </div>
         </div>
-        <div class="dtx-amount-wrap">
+        <div class="dtx-amount-wrap" :class="{ 'is-invalid': amountErr }">
           <span class="dtx-amount-yen">¥</span>
           <InputNumber ref="amountInput" v-model="form.amount"
                        :min="currentMode === 'PAYMENT' ? 0 : undefined" :max-fraction-digits="2"
@@ -534,7 +541,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                 <DatePicker v-model="form.orderDate" date-format="yy-mm-dd" class="dtx-order-date" show-icon />
                 <span class="dtx-order-seq-wrap" :class="{ locked: orderDateLocked }">
                   <InputText ref="orderSeqInput" v-model="form.orderSeq" placeholder="单号(自动补全)"
-                             class="dtx-order-seq" :class="{ 'p-invalid': orderSeqInvalid }"
+                             class="dtx-order-seq" :class="{ 'p-invalid': orderSeqInvalid || orderSeqErr }"
                              @keydown.enter.prevent="focusNextTxInput('orderSeq')" />
                   <button type="button" class="dtx-lock-btn" :class="{ locked: orderDateLocked }"
                           :aria-pressed="orderDateLocked"
@@ -550,6 +557,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
               </div>
               <small v-if="orderSeqInvalid" class="dtx-order-error">
                 <FluentIcon name="warning" :size="12" />销售单号数字最多 4 位
+              </small>
+              <small v-else-if="orderSeqErr" class="dtx-order-error">
+                <FluentIcon name="warning" :size="12" />请填写销售单号
               </small>
             </div>
           </div>
@@ -595,6 +605,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                       @click="selectPaymentMethod(m)">{{ m }}</button>
               <span v-if="!paymentMethods.length" class="dtx-pill-empty">未配置付款方式，请前往系统设置添加</span>
             </div>
+            <small v-if="methodErr" class="dtx-order-error">
+              <FluentIcon name="warning" :size="12" />请选择收款方式
+            </small>
           </div>
         </Transition>
       </div>
@@ -620,12 +633,12 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
       <div class="dtx-ft-actions">
         <button type="button" class="dtx-btn-cancel" @click="emit('close')">取消</button>
         <Button v-if="!editingTx" label="保存并继续"
-                :disabled="!canSave" severity="secondary" outlined
+                severity="secondary" outlined
                 class="dtx-btn-continue" @click="doSave(false)">
           <FluentIcon name="copy" :size="14" />
           <span>保存并继续</span>
         </Button>
-        <button type="button" class="dtx-btn-save" :disabled="!canSave" @click="doSave(true)">
+        <button type="button" class="dtx-btn-save" @click="doSave(true)">
           <FluentIcon name="save" :size="14" />
           {{ editingTx ? '保存修改' : '保存并关闭' }}
         </button>
@@ -1047,6 +1060,10 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border-color: var(--fui-brand, #0F6CBD) !important;
   box-shadow: 0 0 0 1px var(--fui-brand, #0F6CBD) !important;
   outline: none !important;
+}
+
+.dtx-amount-wrap.is-invalid {
+  border-color: var(--fui-danger-fg, #BC1010) !important;
 }
 
 .dtx-amount-yen {

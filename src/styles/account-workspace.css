@@ -10,12 +10,7 @@
 }
 
 .dark {
-  --fui-brand-subtle-hover: #12385C;
-  --fui-brand-foreground: #479EF5;
   --fui-dialog-overlay: rgba(0, 0, 0, 0.54);
-  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, .28), 0 0 1px rgba(0, 0, 0, .24);
-  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, .28), 0 0 1px rgba(0, 0, 0, .24);
-  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, .36), 0 0 1px rgba(0, 0, 0, .24);
 }
 
 /* ═══════════════════════════════════════════════════
@@ -1366,8 +1361,8 @@
 }
 
 .add-row-strip:focus-visible {
-  outline: 2px solid var(--fui-brand, #0F6CBD);
-  outline-offset: 1px;
+  outline: 1px solid var(--fui-stroke-focus-1, #0F6CBD);
+  outline-offset: 2px;
 }
 
 .cell-control,
@@ -4829,7 +4824,7 @@
 
 .account-page button:focus-visible,
 .account-page [role="button"]:focus-visible {
-  outline: 2px solid var(--fui-brand);
+  outline: 1px solid var(--fui-stroke-focus-1);
   outline-offset: 2px;
 }
 

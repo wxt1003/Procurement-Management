@@ -586,13 +586,10 @@ onMounted(() => {
   /* ── Fluent 2 Brand Tokens ── */
 
   /* ── Fluent 2 Neutral Backgrounds ── */
-  --fui-neutral-hover: rgba(0, 0, 0, 0.035);
-  --fui-neutral-pressed: rgba(0, 0, 0, 0.06);
 
   /* ── Fluent 2 Neutral Text ── */
 
   /* ── Fluent 2 Neutral Strokes ── */
-  --fui-stroke-2: #E5E5E5;
 
   /* ── Fluent 2 Semantic Status Colors ── */
 
@@ -617,25 +614,14 @@ onMounted(() => {
 }
 
 :global(.dark) .todo-page {
-  --fui-brand: #479EF5;
-  --fui-brand-hover: #62ABF5;
-  --fui-brand-pressed: #2886DE;
-  --fui-brand-subtle-hover: #12385C;
-  --fui-brand-foreground: #479EF5;
-
-  --fui-neutral-hover: rgba(255, 255, 255, 0.05);
-  --fui-neutral-pressed: rgba(255, 255, 255, 0.08);
-
-
-  --fui-stroke-2: #383838;
 
 
 
 
 
-  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
-  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.24);
-  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.36), 0 0 1px rgba(0, 0, 0, 0.24);
+
+
+
 }
 
 /* ── Workspace Header ── */
@@ -1167,9 +1153,8 @@ onMounted(() => {
 .column-add:focus-visible,
 .empty-column:focus-visible,
 .task-card:focus-visible {
-  outline: 2px solid var(--fui-stroke-focus-1);
-  outline-offset: 1px;
-  box-shadow: 0 0 0 3px var(--fui-stroke-focus-2) !important;
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: 2px;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

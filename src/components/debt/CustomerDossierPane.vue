@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
 import { useToast } from 'primevue/usetoast'
@@ -18,11 +18,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   refresh: []
-  openFullPage: [customer: Customer]
   openLedger: [ledger: Ledger]
   addLedger: [customer: Customer]
-  editCustomer: [customer: Customer]
-  recordPayment: [customer: Customer, preferredLedger?: Ledger]
 }>()
 
 const toast = useToast()
@@ -42,29 +39,35 @@ function typeLabel(type?: CustomerType): string {
   return '个人'
 }
 
-function debtDaysCount(c: Customer | null): number | null {
-  if (!c || moneyToCents(c.totalDebt) <= 0 || !c.debtSince) return null
-  const debtDate = new Date(`${c.debtSince}T00:00:00`).getTime()
-  if (!Number.isFinite(debtDate)) return null
-  const now = Date.now()
-  const diff = Math.floor((now - debtDate) / (1000 * 60 * 60 * 24))
-  return diff >= 0 ? diff : 0
+type BalanceKind = 'debt' | 'settled' | 'credit'
+
+function balanceKind(value: number): BalanceKind {
+  const cents = moneyToCents(value)
+  if (cents === 0) return 'settled'
+  return cents > 0 ? 'debt' : 'credit'
 }
 
-const isDebtCustomer = computed(() => {
-  if (!props.customer) return false
-  return moneyToCents(props.customer.totalDebt) > 0
-})
+function balanceClass(value: number) {
+  const kind = balanceKind(value)
+  return {
+    'amt-debt': kind === 'debt',
+    'amt-settled': kind === 'settled',
+    'amt-credit': kind === 'credit',
+  }
+}
 
-const isSettledCustomer = computed(() => {
-  if (!props.customer) return false
-  return moneyToCents(props.customer.totalDebt) === 0
-})
+function headerBalanceLabel(value: number) {
+  const kind = balanceKind(value)
+  if (kind === 'debt') return '汇总欠款'
+  if (kind === 'credit') return '客户结余'
+  return '往来已结清'
+}
 
-const isCreditCustomer = computed(() => {
-  if (!props.customer) return false
-  return moneyToCents(props.customer.totalDebt) < 0
-})
+function shortDate(date: string) {
+  if (!date) return ''
+  const parts = date.split('-')
+  return parts.length === 3 ? `${parts[1]}-${parts[2]}` : date
+}
 
 async function copyPhone(event: MouseEvent, phone?: string) {
   event.stopPropagation()
@@ -78,14 +81,48 @@ async function copyPhone(event: MouseEvent, phone?: string) {
   }
 }
 
-// ── 登记还款处理 ────────────────────────────────────────────────────────────
-function handleRecordPayment() {
-  if (!props.customer) return
-  // 查找最有欠款的活跃账本或首个账本
-  const activeLedgers = props.ledgers.filter(l => l.status === 'ACTIVE')
-  const debtLedger = activeLedgers.find(l => l.total > 0) || activeLedgers[0]
-  emit('recordPayment', props.customer, debtLedger)
+// ── 第二栏：账本列表与当前查看账本 ────────────────────────────────────────────
+const activeLedgerId = ref<number | null>(null)
+const manuallyCleared = ref(false)
+
+watch(
+  () => props.customer?.id,
+  () => {
+    activeLedgerId.value = null
+    manuallyCleared.value = false
+  },
+)
+
+watch(
+  () => props.ledgers,
+  (list) => {
+    if (manuallyCleared.value) return
+    if (activeLedgerId.value !== null && list.some((l) => l.id === activeLedgerId.value)) return
+    const preferred = list.find((l) => l.status === 'ACTIVE' && l.total > 0) || list[0]
+    activeLedgerId.value = preferred ? preferred.id : null
+  },
+  { immediate: true },
+)
+
+function selectLedger(ledger: Ledger) {
+  manuallyCleared.value = false
+  activeLedgerId.value = ledger.id
 }
+
+function closeFlyout() {
+  activeLedgerId.value = null
+  manuallyCleared.value = true
+}
+
+const activeLedger = computed<Ledger | null>(() => {
+  if (activeLedgerId.value === null) return null
+  return props.ledgers.find((l) => l.id === activeLedgerId.value) || null
+})
+
+const activeLedgerTransactions = computed(() => {
+  if (activeLedgerId.value === null) return []
+  return props.transactions.filter((tx) => tx.ledgerId === activeLedgerId.value).slice(0, 8)
+})
 
 // ── 打印对账单处理 ──────────────────────────────────────────────────────────
 const printModalVisible = ref(false)
@@ -116,266 +153,157 @@ function txDescription(tx: DebtTransaction): string {
 </script>
 
 <template>
-  <aside class="customer-dossier-panel" role="complementary" aria-label="客户全貌与账本速览">
-    <!-- 1. Header -->
-    <div class="dossier-header">
-      <div class="header-left">
-        <FluentIcon name="person" :size="17" class="header-icon" />
-        <h2 class="header-title">客户全貌与账本速览</h2>
+  <div class="dossier-columns" role="complementary" aria-label="账本列表与账本概况">
+    <!-- 第二栏：账本列表 -->
+    <section class="col-ledgers">
+      <div v-if="loading" class="col-state-panel">
+        <FluentIcon name="sync" :size="22" class="spin" />
+        <span>正在加载账本数据...</span>
       </div>
-      <div class="header-actions">
-        <button
-          type="button"
-          class="header-btn"
-          title="刷新档案数据"
-          :disabled="!customer || refreshing"
-          @click="emit('refresh')"
-        >
-          <FluentIcon name="refresh" :size="14" :class="{ spin: refreshing }" />
-        </button>
-        <button
-          v-if="customer"
-          type="button"
-          class="header-btn"
-          title="在独立完整页面查看"
-          @click="emit('openFullPage', customer)"
-        >
-          <FluentIcon name="arrow-up-right" :size="14" />
-        </button>
+
+      <div v-else-if="!customer" class="col-state-panel">
+        <FluentIcon name="book" :size="28" class="state-icon" />
+        <span>请在左侧列表中选择客户</span>
       </div>
-    </div>
 
-    <!-- 2. Loading State -->
-    <div v-if="loading" class="dossier-loading-state">
-      <FluentIcon name="sync" :size="24" class="spin" />
-      <span>正在加载客户全貌数据...</span>
-    </div>
-
-    <!-- 3. Empty State (No customer selected) -->
-    <div v-else-if="!customer" class="dossier-empty-state">
-      <div class="empty-icon-circle">
-        <FluentIcon name="people" :size="32" />
-      </div>
-      <h3 class="empty-title">未选中客户</h3>
-      <p class="empty-desc">请在左侧列表中点击选择客户，即可在此速览客户档案、关联账本及最新往来明细。</p>
-    </div>
-
-    <!-- 4. Content (Customer selected) -->
-    <div v-else class="dossier-body">
-      <!-- Card 1: Customer Profile Overview -->
-      <div class="dossier-card profile-card">
-        <div class="profile-top-row">
-          <div class="profile-identity">
-            <div class="profile-info">
-              <div class="name-line">
-                <span class="customer-name" :title="customer.name">{{ customer.name }}</span>
-                <span class="fui-status-pill" :class="`fui-status-pill--${customer.type.toLowerCase()}`">
-                  {{ typeLabel(customer.type) }}
-                </span>
-                <span v-if="customer.status === 'INACTIVE'" class="fui-status-pill fui-status-pill--neutral">不活跃</span>
-              </div>
-              <div class="phone-line">
-                <FluentIcon name="phone" :size="12" />
-                <span v-if="customer.phone" class="phone-text tnum">{{ customer.phone }}</span>
-                <span v-else class="phone-empty">暂无电话</span>
-                <button
-                  v-if="customer.phone"
-                  type="button"
-                  class="phone-copy-btn"
-                  title="复制号码"
-                  @click="copyPhone($event, customer.phone)"
-                >
-                  <FluentIcon name="copy" :size="11" />
-                </button>
-              </div>
+      <template v-else>
+        <div class="ledger-header">
+          <div class="ledger-header-row1">
+            <span class="ledger-header-name" :title="customer.name">{{ customer.name }}</span>
+            <span class="type-pill" :class="`type-${customer.type.toLowerCase()}`">{{ typeLabel(customer.type) }}</span>
+            <span v-if="customer.status === 'INACTIVE'" class="status-badge">不活跃</span>
+            <span class="spacer"></span>
+            <div class="ledger-header-total">
+              <span>{{ headerBalanceLabel(customer.totalDebt) }}</span>
+              <span class="tnum" :class="balanceClass(customer.totalDebt)">¥{{ fmtMoney(customer.totalDebt) }}</span>
             </div>
           </div>
-
-          <div class="profile-status-badge">
-            <span v-if="isDebtCustomer" class="fui-status-pill fui-status-pill--danger">待收欠款</span>
-            <span v-else-if="isCreditCustomer" class="fui-status-pill fui-status-pill--brand">有结余</span>
-            <span v-else class="fui-status-pill fui-status-pill--success">账目已结清</span>
-          </div>
-        </div>
-
-        <!-- Debt Highlighting Strip -->
-        <div class="debt-highlight-strip" :class="{ 'is-debt': isDebtCustomer, 'is-credit': isCreditCustomer, 'is-settled': isSettledCustomer }">
-          <div class="strip-header">
-            <span class="strip-label">
-              {{ isDebtCustomer ? '待收欠款总额' : (isCreditCustomer ? '客户预存结余' : '往来账款余额') }}
+          <div class="ledger-header-row2">
+            <span class="ledger-header-phone tnum">
+              <FluentIcon name="phone" :size="11" />
+              <span v-if="customer.phone">{{ customer.phone }}</span>
+              <span v-else class="phone-empty">暂无电话</span>
+              <button
+                v-if="customer.phone"
+                type="button"
+                class="phone-copy-btn"
+                title="复制号码"
+                @click="copyPhone($event, customer.phone)"
+              >
+                <FluentIcon name="copy" :size="10" />
+              </button>
             </span>
-            <div class="strip-amount tnum" :class="{ 'text-danger': isDebtCustomer, 'text-brand': isCreditCustomer, 'text-settled': isSettledCustomer }">
-              ¥{{ fmtMoney(customer.totalDebt) }}
-            </div>
-          </div>
-
-          <div class="strip-footer">
-            <template v-if="isDebtCustomer">
-              <span class="strip-overdue">
-                <FluentIcon name="clock" :size="12" />
-                <span>{{ debtDaysCount(customer) !== null ? `已欠款 ${debtDaysCount(customer)} 天` : '产生欠款中' }}</span>
-              </span>
-              <span v-if="customer.debtSince" class="strip-date tnum">
-                始于 {{ customer.debtSince }}
-              </span>
-            </template>
-            <template v-else-if="isCreditCustomer">
-              <span class="strip-settled brand">
-                <FluentIcon name="wallet" :size="12" />
-                <span>可用于冲抵后续货款</span>
-              </span>
-              <span class="strip-date tnum">建档于 {{ customer.createdAt }}</span>
-            </template>
-            <template v-else>
-              <span class="strip-settled">
-                <FluentIcon name="checkmark-circle" :size="12" />
-                <span>所有账本往来已完全结清</span>
-              </span>
-              <span class="strip-date tnum">无未结账单</span>
-            </template>
-          </div>
-        </div>
-
-        <!-- Action Buttons Bar -->
-        <div class="action-btn-row">
-          <button
-            type="button"
-            class="action-pill-btn secondary"
-            title="为此客户新建送货地址账本"
-            @click="emit('addLedger', customer)"
-          >
-            <FluentIcon name="add" :size="13" />
-            <span>新建账本</span>
-          </button>
-          <button
-            type="button"
-            class="action-pill-btn secondary"
-            title="打印或预览客户对账单"
-            @click="openPrintDialog"
-          >
-            <FluentIcon name="print" :size="13" />
-            <span>打印对账单</span>
-          </button>
-          <button
-            type="button"
-            class="action-pill-btn primary"
-            title="为该客户登记一笔往来还款"
-            @click="handleRecordPayment"
-          >
-            <FluentIcon name="payment" :size="13" />
-            <span>登记还款</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Card 2: Related Ledgers Summary -->
-      <div class="dossier-card ledgers-card">
-        <div class="card-header">
-          <div class="card-title">
-            <FluentIcon name="book" :size="14" class="title-icon" />
-            <span>关联账本信息</span>
-          </div>
-          <div class="card-extra">
-            <span class="extra-text tnum">{{ ledgers.length }} 个账本已挂载</span>
-            <button
-              type="button"
-              class="add-ledger-link"
-              title="为此客户添加送货地址账本"
-              @click="emit('addLedger', customer)"
-            >
-              <FluentIcon name="add" :size="12" />
-              <span>新建账本</span>
-            </button>
-          </div>
-        </div>
-
-        <div v-if="ledgers.length === 0" class="card-empty-sub">
-          <span>暂无关联账本</span>
-          <button type="button" class="empty-action-link" @click="emit('addLedger', customer)">
-            + 立即添加首个送货地址账本
-          </button>
-        </div>
-
-        <div v-else class="ledger-item-list">
-          <div
-            v-for="ledger in ledgers"
-            :key="ledger.id"
-            class="ledger-item"
-            :class="{ 'has-debt': ledger.total > 0, 'is-archived': ledger.status === 'ARCHIVED' }"
-          >
-            <div class="ledger-info-col">
-              <div class="ledger-address-row">
-                <span class="ledger-address" :title="ledger.address">{{ ledger.address }}</span>
-                <span v-if="ledger.status === 'ARCHIVED'" class="archived-tag">已归档</span>
-              </div>
-              <div class="ledger-meta-row">
-                <span class="ledger-id tnum">ID: LB-{{ ledger.id }}</span>
-                <span v-if="ledger.recipient" class="ledger-recipient">· {{ ledger.recipient }}</span>
-                <span v-if="ledger.recipientPhone" class="ledger-phone tnum">{{ ledger.recipientPhone }}</span>
-              </div>
-            </div>
-
-            <div class="ledger-amount-col">
-              <div class="ledger-balance tnum" :class="{ 'text-danger': ledger.total > 0, 'text-muted': ledger.total === 0 }">
-                ¥{{ fmtMoney(ledger.total) }}
-              </div>
+            <div class="ledger-header-actions">
               <button
                 type="button"
-                class="ledger-detail-link"
-                title="打开地址账本流水详情"
-                @click="emit('openLedger', ledger)"
+                class="icon-btn"
+                title="刷新账本数据"
+                :disabled="refreshing"
+                @click="emit('refresh')"
               >
-                <span>账本流水</span>
-                <FluentIcon name="chevron-right" :size="11" />
+                <FluentIcon name="refresh" :size="13" :class="{ spin: refreshing }" />
+              </button>
+              <button type="button" class="icon-btn" title="打印对账单" @click="openPrintDialog">
+                <FluentIcon name="print" :size="13" />
+              </button>
+              <button type="button" class="btn-subtle" @click="emit('addLedger', customer)">
+                <FluentIcon name="add" :size="12" />
+                <span>新建账本</span>
               </button>
             </div>
           </div>
         </div>
-      </div>
 
-      <!-- Card 3: Recent Transactions -->
-      <div class="dossier-card tx-card">
-        <div class="card-header">
-          <div class="card-title">
-            <FluentIcon name="history" :size="14" class="title-icon" />
-            <span>最近往来明细</span>
+        <div class="ledger-list">
+          <div v-if="ledgers.length === 0" class="ledger-list-empty">
+            <span>暂无关联账本</span>
+            <button type="button" class="empty-action-link" @click="emit('addLedger', customer)">
+              + 立即添加首个送货地址账本
+            </button>
           </div>
-          <span class="card-extra extra-text tnum">近 {{ transactions.length }} 笔记录</span>
-        </div>
 
-        <div v-if="transactions.length === 0" class="card-empty-sub">
-          <span>暂无往来明细流水</span>
-        </div>
-
-        <div v-else class="tx-item-list">
           <div
-            v-for="tx in transactions.slice(0, 8)"
-            :key="tx.id"
-            class="tx-item"
+            v-for="ledger in ledgers"
+            :key="ledger.id"
+            class="ledger-card"
+            :class="{ 'is-active': activeLedgerId === ledger.id }"
+            tabindex="0"
+            @click="selectLedger(ledger)"
+            @keydown.enter.prevent="selectLedger(ledger)"
           >
-            <div class="tx-info-col">
-              <div class="tx-title" :title="txDescription(tx)">{{ txDescription(tx) }}</div>
-              <div class="tx-date-meta tnum">
-                <span>{{ tx.date }}</span>
-                <span v-if="tx.method" class="tx-method-tag">{{ tx.method }}</span>
-              </div>
+            <div class="ledger-card-row1">
+              <span class="ledger-address" :title="ledger.address">{{ ledger.address }}</span>
+              <span v-if="ledger.status === 'ARCHIVED'" class="status-badge">已归档</span>
+              <span class="spacer"></span>
+              <span class="ledger-balance tnum" :class="balanceClass(ledger.total)">¥{{ fmtMoney(ledger.total) }}</span>
             </div>
-
-            <div class="tx-amount-col">
-              <div
-                class="tx-amount tnum"
-                :class="txStatusInfo(tx).isDebit ? 'text-danger' : 'text-success'"
-              >
-                {{ txStatusInfo(tx).isDebit ? '+' : '-' }}¥{{ fmtMoney(tx.amount) }}
-              </div>
-              <div class="tx-status-label" :class="txStatusInfo(tx).color">
-                {{ txStatusInfo(tx).label }}
-              </div>
+            <div class="ledger-card-row2">
+              <span v-if="ledger.recipient">收货人：{{ ledger.recipient }}</span>
+              <span v-else class="muted">未填写收货人</span>
+              <template v-if="ledger.recipientPhone">
+                <span class="dot-sep"></span>
+                <span class="phone tnum">{{ ledger.recipientPhone }}</span>
+              </template>
             </div>
           </div>
         </div>
+      </template>
+    </section>
+
+    <!-- 第三栏：账本概况弹层 -->
+    <section class="col-flyout-wrap">
+      <div v-if="activeLedger" class="flyout">
+        <div class="flyout-header">
+          <div class="flyout-title" :title="activeLedger.address">{{ activeLedger.address }}</div>
+          <span class="spacer"></span>
+          <button type="button" class="flyout-close" title="关闭" @click="closeFlyout">
+            <FluentIcon name="close" :size="13" />
+          </button>
+        </div>
+
+        <div class="flyout-meta">
+          <div class="flyout-meta-row">
+            <span class="k">收货人</span>
+            <span class="v">{{ activeLedger.recipient || '未填写' }}</span>
+          </div>
+          <div class="flyout-meta-row">
+            <span class="k">联系电话</span>
+            <span class="v tnum">{{ activeLedger.recipientPhone || customer?.phone || '未填写' }}</span>
+          </div>
+        </div>
+
+        <div class="flyout-balance-block">
+          <div class="flyout-balance-label">账本余额</div>
+          <div class="flyout-balance-value tnum" :class="balanceClass(activeLedger.total)">
+            ¥{{ fmtMoney(activeLedger.total) }}
+          </div>
+        </div>
+
+        <div class="flyout-divider"></div>
+
+        <div class="flyout-section-title">最近往来</div>
+        <div v-if="activeLedgerTransactions.length === 0" class="flyout-tx-empty">暂无往来记录</div>
+        <div v-else class="txn-list">
+          <div v-for="tx in activeLedgerTransactions" :key="tx.id" class="txn-row">
+            <span class="txn-date tnum">{{ shortDate(tx.date) }}</span>
+            <span class="txn-desc" :title="txDescription(tx)">{{ txDescription(tx) }}</span>
+            <span class="txn-amount tnum" :class="txStatusInfo(tx).isDebit ? 'amt-in' : 'amt-out'">
+              {{ txStatusInfo(tx).isDebit ? '+' : '-' }}¥{{ fmtMoney(tx.amount) }}
+            </span>
+          </div>
+        </div>
+
+        <div class="flyout-footer">
+          <button type="button" class="btn-link" @click="emit('openLedger', activeLedger)">
+            查看完整账本流水 →
+          </button>
+        </div>
       </div>
-    </div>
+
+      <div v-else class="col-flyout-empty">
+        {{ customer ? '点击左侧账本查看概况' : '请先在最左侧选择客户' }}
+      </div>
+    </section>
 
     <!-- ── 弹窗: 对账单打印预览对话框 ── -->
     <Dialog
@@ -465,761 +393,439 @@ function txDescription(tx: DebtTransaction): string {
         </div>
       </template>
     </Dialog>
-  </aside>
+  </div>
 </template>
 
 <style scoped>
 /* ═══════════════════════════════════════════════════════════════
-   MICROSOFT FLUENT 2 DESIGN SYSTEM SPECIFICATIONS
-   Component: Customer Dossier & Account Summary Pane
-   Standards: DESIGN/FLUENT2_SPECIFICATION.md
+   客户往来管理 — 第二栏(账本列表) + 第三栏(账本概况弹层)
+   视觉基线：claudedocs/customer-view-redesign-demo.html
    ═══════════════════════════════════════════════════════════════ */
 
-.customer-dossier-panel {
-  width: 100%;
-  height: 100%;
+.dossier-columns {
   display: flex;
-  flex-direction: column;
-  background-color: var(--fui-neutral-bg-2, #FAFAFA);
-  border-left: 1px solid var(--fui-stroke-2, #E0E0E0);
-  overflow: hidden;
-  font-family: var(--fui-font-base, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
-  color: var(--fui-text-1, #242424);
-  user-select: none;
-}
-
-:global(.dark) .customer-dossier-panel {
-  background-color: var(--fui-neutral-bg-2, #1F1F1F);
-  border-left-color: var(--fui-stroke-2, #383838);
-  color: var(--fui-text-1, #FFFFFF);
+  flex: 6 1 0;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
 }
 
 .tnum {
-  font-family: var(--fui-font-number, "Segoe UI", sans-serif);
+  font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum";
+  font-feature-settings: 'tnum';
 }
 
-/* ── 1. Header ── */
-.dossier-header {
-  height: 44px;
-  padding: 0 14px;
-  background-color: var(--fui-neutral-bg-1, #FFFFFF);
-  border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0);
-  display: flex;
+/* ── 类型胶囊（固定柔和配色，不用状态告警色 token） ── */
+.type-pill {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
+  padding: 1px 7px;
+  border-radius: var(--fui-radius-full);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.type-pill.type-company { background: #EBF3FC; color: #0F6CBD; border: 1px solid #B4D6FA; }
+.type-pill.type-individual { background: #DFF6DD; color: #0E700E; border: 1px solid #A8E5A4; }
+.type-pill.type-retail { background: #FFF4CE; color: #8A6600; border: 1px solid #FCE183; }
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--fui-radius-sm);
+  font-size: 10px;
+  line-height: 15px;
+  font-weight: 500;
+  background: var(--fui-neutral-bg-4);
+  color: var(--fui-text-3);
+  border: 1px solid var(--fui-stroke-1);
   flex-shrink: 0;
 }
 
-:global(.dark) .dossier-header {
-  background-color: var(--fui-neutral-bg-1, #242424);
-  border-bottom-color: var(--fui-stroke-2, #383838);
-}
+/* ── 金额颜色 ── */
+.amt-debt { color: var(--fui-danger-fg); }
+.amt-settled { color: var(--fui-text-3); }
+.amt-credit { color: var(--fui-brand); }
+.amt-in { color: var(--fui-danger-fg); }
+.amt-out { color: var(--fui-success-fg); }
 
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--fui-brand-foreground, #0F6CBD);
-}
+.spacer { flex: 1 1 auto; }
 
-.header-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--fui-text-1, #242424);
-  margin: 0;
-  letter-spacing: -0.2px;
-}
-
-:global(.dark) .header-title {
-  color: var(--fui-text-1, #FFFFFF);
-}
-
-.header-actions {
-  display: flex;
+.btn-subtle {
+  display: inline-flex;
   align-items: center;
   gap: 4px;
+  border: none;
+  background: transparent;
+  color: var(--fui-brand);
+  padding: 4px 6px;
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: var(--fui-radius-sm);
+  font-family: var(--fui-font-base);
+  white-space: nowrap;
 }
+.btn-subtle:hover { background: var(--fui-neutral-hover); }
 
-.header-btn {
-  width: 28px;
-  height: 28px;
+.btn-link {
+  background: transparent;
+  color: var(--fui-brand);
+  border: none;
+  padding: 0;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-family: var(--fui-font-base);
+}
+.btn-link:hover { text-decoration: underline; }
+
+.icon-btn {
+  width: 24px;
+  height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: none;
   background: transparent;
-  border-radius: var(--fui-radius-md, 4px);
-  color: var(--fui-text-3, #616161);
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-text-3);
   cursor: pointer;
   transition: background-color 0.12s ease, color 0.12s ease;
 }
-
-.header-btn:hover:not(:disabled) {
-  background-color: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
-  color: var(--fui-text-1, #242424);
+.icon-btn:hover:not(:disabled) {
+  background-color: var(--fui-neutral-hover);
+  color: var(--fui-text-1);
 }
+.icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-:global(.dark) .header-btn:hover:not(:disabled) {
-  background-color: var(--fui-neutral-hover, rgba(255, 255, 255, 0.06));
-  color: var(--fui-text-1, #FFFFFF);
-}
-
-.header-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-/* ── 2. Loading & Empty States ── */
-.dossier-loading-state,
-.dossier-empty-state {
+/* ── 空状态 / 加载状态（第二栏） ── */
+.col-state-panel {
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 10px;
   padding: 24px;
   text-align: center;
-  color: var(--fui-text-3, #616161);
-  gap: 10px;
+  color: var(--fui-text-3);
+  font-size: 12.5px;
 }
+.state-icon { opacity: 0.4; }
 
-.empty-icon-circle {
-  width: 52px;
-  height: 52px;
-  border-radius: var(--fui-radius-full, 9999px);
-  background-color: var(--fui-neutral-bg-4, #F0F0F0);
-  color: var(--fui-text-3, #616161);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 4px;
-}
-
-:global(.dark) .empty-icon-circle {
-  background-color: var(--fui-neutral-bg-4, #0C0C0C);
-  color: var(--fui-text-disabled, #5C5C5C);
-}
-
-.empty-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--fui-text-1, #242424);
-}
-
-:global(.dark) .empty-title {
-  color: var(--fui-text-1, #FFFFFF);
-}
-
-.empty-desc {
-  margin: 0;
-  font-size: 12px;
-  color: var(--fui-text-3, #616161);
-  max-width: 240px;
-  line-height: 1.5;
-}
-
-/* ── 3. Scrollable Body & Cards ── */
-.dossier-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 12px;
+/* ═══════════════════════════════════════════════════════════════
+   第二栏：账本列表
+   ═══════════════════════════════════════════════════════════════ */
+.col-ledgers {
+  flex: 1 1 0;
+  min-width: 300px;
+  border-right: 1px solid var(--fui-stroke-2);
+  background: transparent;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  min-height: 0;
 }
 
-.dossier-card {
-  background-color: var(--fui-neutral-bg-1, #FFFFFF);
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-lg, 8px);
-  padding: 12px;
-  box-shadow: var(--fui-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.04));
+.ledger-header {
+  flex: none;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  padding: 12px 14px;
 }
 
-:global(.dark) .dossier-card {
-  background-color: var(--fui-neutral-bg-1, #242424);
-  border-color: var(--fui-stroke-2, #383838);
-}
-
-/* ── Card 1: Profile ── */
-.profile-top-row {
+.ledger-header-row1 {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
 }
 
-.profile-identity {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.profile-info {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.name-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.customer-name {
+.ledger-header-name {
+  font-weight: 700;
   font-size: 14px;
-  font-weight: 600;
-  color: var(--fui-text-1, #242424);
+  color: var(--fui-text-1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 
-:global(.dark) .customer-name {
-  color: var(--fui-text-1, #FFFFFF);
-}
-
-/* 状态胶囊 */
-.fui-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: var(--fui-radius-full, 9999px);
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 1;
+.ledger-header-total {
+  text-align: right;
+  font-size: 11px;
+  color: var(--fui-text-3);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
   white-space: nowrap;
-  flex-shrink: 0;
+}
+.ledger-header-total .tnum {
+  font-size: 14px;
+  font-weight: 700;
 }
 
-.fui-status-pill--company {
-  background-color: var(--fui-status-info-bg, #EFF6FC);
-  color: var(--fui-status-info-fg, #0F6CBD);
-  border: 1px solid var(--fui-status-info-stroke, #B8D9F8);
-}
-
-.fui-status-pill--individual {
-  background-color: var(--fui-status-success-bg, #DFF6DD);
-  color: var(--fui-status-success-fg, #0E700E);
-  border: 1px solid var(--fui-status-success-stroke, #B1E5AF);
-}
-
-.fui-status-pill--retail {
-  background-color: var(--fui-status-warning-bg, #FFF4CE);
-  color: var(--fui-status-warning-fg, #835B00);
-  border: 1px solid var(--fui-status-warning-stroke, #FFE17B);
-}
-
-.fui-status-pill--danger {
-  background-color: var(--fui-status-danger-bg, #FDF3F4);
-  color: var(--fui-status-danger-fg, #BC1010);
-  border: 1px solid var(--fui-status-danger-stroke, #F8B6BC);
-}
-
-.fui-status-pill--brand {
-  background-color: var(--fui-brand-subtle, #EBF3FC);
-  color: var(--fui-brand-foreground, #0F6CBD);
-  border: 1px solid var(--fui-brand-border, #B4D6FA);
-}
-
-.fui-status-pill--success {
-  background-color: var(--fui-status-success-bg, #DFF6DD);
-  color: var(--fui-status-success-fg, #0E700E);
-  border: 1px solid var(--fui-status-success-stroke, #B1E5AF);
-}
-
-.fui-status-pill--neutral {
-  background-color: var(--fui-neutral-bg-4, #F0F0F0);
-  color: var(--fui-text-3, #616161);
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-}
-
-.phone-line {
+.ledger-header-row2 {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ledger-header-phone {
+  display: inline-flex;
+  align-items: center;
   gap: 4px;
-  font-size: 11px;
-  color: var(--fui-text-3, #616161);
+  font-size: 11.5px;
+  color: var(--fui-text-3);
+  min-width: 0;
 }
-
-.phone-text {
-  color: var(--fui-text-2, #424242);
-}
-
-.phone-empty {
-  color: var(--fui-text-disabled, #A6A6A6);
-  font-style: italic;
-}
-
+.phone-empty { color: var(--fui-text-disabled); font-style: italic; }
 .phone-copy-btn {
   border: none;
   background: transparent;
-  padding: 1px 3px;
-  color: var(--fui-text-disabled, #A6A6A6);
+  padding: 1px 2px;
+  color: var(--fui-text-disabled);
   cursor: pointer;
   display: inline-flex;
-  border-radius: var(--fui-radius-sm, 2px);
-  transition: all 0.12s ease;
+  border-radius: var(--fui-radius-sm);
 }
+.phone-copy-btn:hover { color: var(--fui-brand); background: var(--fui-brand-subtle); }
 
-.phone-copy-btn:hover {
-  color: var(--fui-brand-foreground, #0F6CBD);
-  background-color: var(--fui-brand-subtle, #EBF3FC);
-}
-
-/* ── Debt Highlight Strip ── */
-.debt-highlight-strip {
-  border-radius: var(--fui-radius-md, 4px);
-  padding: 10px 12px;
-  margin-bottom: 10px;
-  border: 1px solid transparent;
-}
-
-.debt-highlight-strip.is-debt {
-  background-color: var(--fui-status-danger-bg, #FDF3F4);
-  border-color: var(--fui-status-danger-stroke, #F8B6BC);
-}
-
-.debt-highlight-strip.is-credit {
-  background-color: var(--fui-brand-subtle, #EBF3FC);
-  border-color: var(--fui-brand-border, #B4D6FA);
-}
-
-.debt-highlight-strip.is-settled {
-  background-color: var(--fui-neutral-bg-2, #FAFAFA);
-  border-color: var(--fui-stroke-2, #E0E0E0);
-}
-
-:global(.dark) .debt-highlight-strip.is-settled {
-  background-color: var(--fui-neutral-bg-2, #1F1F1F);
-  border-color: var(--fui-stroke-2, #383838);
-}
-
-.strip-header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-.strip-label {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--fui-text-3, #616161);
-}
-
-.strip-amount {
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.3px;
-  font-family: var(--fui-font-number, "Segoe UI", sans-serif);
-}
-
-.strip-amount.text-danger { color: var(--fui-status-danger-fg, #BC1010); }
-.strip-amount.text-brand { color: var(--fui-brand-foreground, #0F6CBD); }
-.strip-amount.text-settled { color: var(--fui-text-3, #616161); font-size: 15px; }
-
-.strip-footer {
+.ledger-header-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--fui-stroke-subtle, #F0F0F0);
-  font-size: 11px;
+  gap: 2px;
+  flex-shrink: 0;
 }
 
-:global(.dark) .strip-footer {
-  border-top-color: var(--fui-stroke-subtle, #292929);
-}
-
-.strip-overdue {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--fui-status-danger-fg, #BC1010);
-  font-weight: 600;
-}
-
-.strip-settled {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--fui-status-success-fg, #0E700E);
-  font-weight: 500;
-}
-
-.strip-settled.brand {
-  color: var(--fui-brand-foreground, #0F6CBD);
-}
-
-.strip-date {
-  color: var(--fui-text-3, #616161);
-  font-size: 10.5px;
-}
-
-/* ── Action Button Bar ── */
-.action-btn-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-}
-
-.action-pill-btn {
-  height: 28px;
-  padding: 0 4px;
-  font-size: 11.5px;
-  font-weight: 600;
-  border-radius: var(--fui-radius-md, 4px);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-  white-space: nowrap;
-  font-family: inherit;
-}
-
-.action-pill-btn.primary {
-  background-color: var(--fui-brand, #0F6CBD);
-  border: 1px solid var(--fui-brand, #0F6CBD);
-  color: var(--fui-on-brand, #FFFFFF);
-}
-
-.action-pill-btn.primary:hover:not(:disabled) {
-  background-color: var(--fui-brand-hover, #115EA3);
-  border-color: var(--fui-brand-hover, #115EA3);
-}
-
-.action-pill-btn.primary:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.action-pill-btn.secondary {
-  background-color: var(--fui-neutral-bg-1, #FFFFFF);
-  border: 1px solid var(--fui-stroke-1, #D1D1D1);
-  color: var(--fui-text-1, #242424);
-}
-
-:global(.dark) .action-pill-btn.secondary {
-  background-color: var(--fui-neutral-bg-1, #242424);
-  border-color: var(--fui-stroke-1, #525252);
-  color: var(--fui-text-1, #FFFFFF);
-}
-
-.action-pill-btn.secondary:hover:not(:disabled) {
-  background-color: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
-  border-color: var(--fui-text-3, #616161);
-}
-
-.action-pill-btn.danger {
-  background-color: var(--fui-status-danger-bg, #FDF3F4);
-  border: 1px solid var(--fui-status-danger-stroke, #F8B6BC);
-  color: var(--fui-status-danger-fg, #BC1010);
-}
-
-.action-pill-btn.danger:hover:not(:disabled) {
-  background-color: var(--fui-status-danger-fg, #BC1010);
-  color: #FFFFFF;
-  border-color: var(--fui-status-danger-fg, #BC1010);
-}
-
-.action-pill-btn.danger:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-/* ── Card 2 & 3 Headers ── */
-.card-header {
+.ledger-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 10px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-
-.card-title {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--fui-text-1, #242424);
-}
-
-:global(.dark) .card-title {
-  color: var(--fui-text-1, #FFFFFF);
-}
-
-.title-icon {
-  color: var(--fui-text-3, #616161);
-}
-
-.card-extra {
-  display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
 }
 
-.extra-text {
-  font-size: 10.5px;
-  color: var(--fui-text-3, #616161);
-}
-
-.add-ledger-link {
-  border: none;
-  background: transparent;
-  color: var(--fui-brand-foreground, #0F6CBD);
-  font-size: 11.5px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  cursor: pointer;
-  padding: 0;
-  transition: color 0.12s ease;
-}
-
-.add-ledger-link:hover {
-  text-decoration: underline;
-}
-
-.card-empty-sub {
-  padding: 14px;
+.ledger-list-empty {
+  padding: 20px 10px;
   text-align: center;
-  font-size: 11.5px;
-  color: var(--fui-text-3, #616161);
+  font-size: 12px;
+  color: var(--fui-text-3);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
-
 .empty-action-link {
   border: none;
   background: transparent;
-  color: var(--fui-brand-foreground, #0F6CBD);
+  color: var(--fui-brand);
   font-size: 11.5px;
   cursor: pointer;
 }
+.empty-action-link:hover { text-decoration: underline; }
 
-.empty-action-link:hover {
-  text-decoration: underline;
+.ledger-card {
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  padding: 10px 12px;
+  cursor: pointer;
+  position: relative;
+  transition: border-color 0.12s ease;
+}
+.ledger-card:hover { border-color: var(--fui-stroke-1); }
+.ledger-card.is-active {
+  border: 1px solid var(--fui-brand);
+  box-shadow: 0 0 0 1px var(--fui-brand-border) inset;
 }
 
-/* ── Ledgers List ── */
-.ledger-item-list {
+.ledger-card-row1 {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.ledger-item {
-  padding: 8px 10px;
-  background-color: var(--fui-neutral-bg-2, #FAFAFA);
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-md, 4px);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: flex-start;
   gap: 8px;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
-}
-
-:global(.dark) .ledger-item {
-  background-color: var(--fui-neutral-bg-2, #1F1F1F);
-  border-color: var(--fui-stroke-2, #383838);
-}
-
-.ledger-item:hover {
-  background-color: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
-  border-color: var(--fui-stroke-1, #D1D1D1);
-}
-
-.ledger-item.has-debt {
-  border-left: 3px solid var(--fui-status-danger-fg, #BC1010);
-}
-
-.ledger-info-col {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
-}
-
-.ledger-address-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
 }
 
 .ledger-address {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--fui-text-1, #242424);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-:global(.dark) .ledger-address {
-  color: var(--fui-text-1, #FFFFFF);
-}
-
-.archived-tag {
-  font-size: 9px;
-  color: var(--fui-text-3, #616161);
-  background: var(--fui-neutral-bg-4, #F0F0F0);
-  padding: 0 4px;
-  border-radius: var(--fui-radius-sm, 2px);
-}
-
-.ledger-meta-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 10.5px;
-  color: var(--fui-text-3, #616161);
-}
-
-.ledger-amount-col {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  flex-shrink: 0;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--fui-text-1);
+  line-height: 1.4;
 }
 
 .ledger-balance {
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 700;
-  font-family: var(--fui-font-number, "Segoe UI", sans-serif);
+  white-space: nowrap;
 }
 
-.ledger-balance.text-danger { color: var(--fui-status-danger-fg, #BC1010); }
-.ledger-balance.text-muted { color: var(--fui-text-3, #616161); font-weight: 500; }
+.ledger-card-row2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--fui-text-3);
+}
+.ledger-card-row2 .muted { color: var(--fui-text-disabled); font-style: italic; }
+.ledger-card-row2 .phone { color: var(--fui-text-disabled); }
 
-.ledger-detail-link {
+.dot-sep {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--fui-stroke-1);
+  flex: none;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   第三栏：账本概况弹层
+   ═══════════════════════════════════════════════════════════════ */
+.col-flyout-wrap {
+  flex: 1 1 0;
+  min-width: 300px;
+  padding: 12px;
+  display: flex;
+  align-items: flex-start;
+  background: transparent;
+  overflow-y: auto;
+}
+
+/* 账本概况：与页面其他区块一致的普通卡片（不是带尖角的浮层气泡） */
+.flyout {
+  width: 100%;
+  background: var(--fui-neutral-bg-1);
+  border-radius: var(--fui-radius-lg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  border: 1px solid var(--fui-stroke-2);
+  padding: 16px;
+}
+
+.flyout-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.flyout-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--fui-text-1);
+  line-height: 1.4;
+}
+
+.flyout-close {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--fui-radius-md);
   border: none;
   background: transparent;
-  padding: 0;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--fui-brand-foreground, #0F6CBD);
+  color: var(--fui-text-3);
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
+  line-height: 1;
 }
+.flyout-close:hover { background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
 
-.ledger-detail-link:hover {
-  text-decoration: underline;
-}
-
-/* ── Transactions List ── */
-.tx-item-list {
+.flyout-meta {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--fui-text-2);
+}
+.flyout-meta-row { display: flex; justify-content: space-between; gap: 8px; }
+.flyout-meta-row .k { color: var(--fui-text-3); flex-shrink: 0; }
+.flyout-meta-row .v { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.flyout-balance-block {
+  margin-top: 14px;
+  padding: 12px;
+  background: var(--fui-neutral-bg-2);
+  border-radius: var(--fui-radius-md);
+  text-align: center;
+}
+.flyout-balance-label { font-size: 11px; color: var(--fui-text-3); }
+.flyout-balance-value { font-size: 22px; font-weight: 700; margin-top: 2px; }
+
+.flyout-divider {
+  height: 1px;
+  background: var(--fui-stroke-2);
+  margin: 14px 0 10px;
 }
 
-.tx-item {
-  padding: 7px 9px;
-  background-color: var(--fui-neutral-bg-2, #FAFAFA);
-  border: 1px solid var(--fui-stroke-subtle, #F0F0F0);
-  border-radius: var(--fui-radius-md, 4px);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  transition: background-color 0.12s ease;
+.flyout-section-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--fui-text-1);
+  margin-bottom: 8px;
 }
 
-:global(.dark) .tx-item {
-  background-color: var(--fui-neutral-bg-2, #1F1F1F);
-  border-color: var(--fui-stroke-subtle, #292929);
-}
-
-.tx-item:hover {
-  background-color: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
-}
-
-.tx-info-col {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
-}
-
-.tx-title {
+.flyout-tx-empty {
   font-size: 11.5px;
-  font-weight: 600;
-  color: var(--fui-text-1, #242424);
+  color: var(--fui-text-3);
+  text-align: center;
+  padding: 12px 0;
+}
+
+.txn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.txn-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.txn-date {
+  flex: none;
+  width: 40px;
+  font-size: 10.5px;
+  color: var(--fui-text-disabled);
+  line-height: 1.35;
+}
+.txn-desc {
+  flex: 1 1 auto;
+  font-size: 12px;
+  color: var(--fui-text-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-:global(.dark) .tx-title {
-  color: var(--fui-text-1, #FFFFFF);
+.txn-amount {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
-.tx-date-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10px;
-  color: var(--fui-text-3, #616161);
+.flyout-footer {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fui-stroke-2);
+  text-align: right;
 }
 
-.tx-method-tag {
-  background-color: var(--fui-neutral-bg-4, #F0F0F0);
-  color: var(--fui-text-2, #424242);
-  padding: 0 4px;
-  border-radius: var(--fui-radius-sm, 2px);
-  font-size: 9.5px;
+.col-flyout-empty {
+  color: var(--fui-text-disabled);
+  font-size: 12.5px;
+  text-align: center;
+  width: 100%;
+  padding-top: 60px;
 }
 
-:global(.dark) .tx-method-tag {
-  background-color: var(--fui-neutral-bg-4, #0C0C0C);
-  color: var(--fui-text-2, #D6D6D6);
-}
-
-.tx-amount-col {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 1px;
-  flex-shrink: 0;
-}
-
-.tx-amount {
-  font-size: 12px;
-  font-weight: 700;
-  font-family: var(--fui-font-number, "Segoe UI", sans-serif);
-}
-
-.tx-amount.text-danger { color: var(--fui-status-danger-fg, #BC1010); }
-.tx-amount.text-success { color: var(--fui-status-success-fg, #0E700E); }
-
-.tx-status-label {
-  font-size: 10px;
-  font-weight: 500;
-}
-
-/* ── Dialog Overrides (Fluent 2 Dialog Specification) ── */
+/* ═══════════════════════════════════════════════════════════════
+   打印对账单预览（原样保留）
+   ═══════════════════════════════════════════════════════════════ */
 .dialog-actions-footer {
   display: flex;
   align-items: center;
@@ -1228,17 +834,16 @@ function txDescription(tx: DebtTransaction): string {
   width: 100%;
 }
 
-/* ── Print Statement Modal ── */
 .statement-print-sheet {
   padding: 8px 0;
-  color: var(--fui-text-1, #242424);
+  color: var(--fui-text-1);
 }
 
 .sheet-header {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  border-bottom: 2px solid var(--fui-brand, #0F6CBD);
+  border-bottom: 2px solid var(--fui-brand);
   padding-bottom: 8px;
   margin-bottom: 12px;
 }
@@ -1247,22 +852,22 @@ function txDescription(tx: DebtTransaction): string {
   margin: 0;
   font-size: 17px;
   font-weight: 600;
-  color: var(--fui-brand, #0F6CBD);
+  color: var(--fui-brand);
 }
 
 .sheet-date {
   font-size: 12px;
-  color: var(--fui-text-3, #616161);
+  color: var(--fui-text-3);
 }
 
 .sheet-customer-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 8px 16px;
-  background-color: var(--fui-neutral-bg-2, #FAFAFA);
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  background-color: var(--fui-neutral-bg-2);
+  border: 1px solid var(--fui-stroke-2);
   padding: 10px 14px;
-  border-radius: var(--fui-radius-md, 4px);
+  border-radius: var(--fui-radius-md);
   font-size: 12.5px;
   margin-bottom: 16px;
 }
@@ -1273,14 +878,14 @@ function txDescription(tx: DebtTransaction): string {
 }
 
 .sheet-label {
-  color: var(--fui-text-3, #616161);
+  color: var(--fui-text-3);
 }
 
 .sheet-section-title {
   font-size: 13px;
   font-weight: 600;
   margin: 12px 0 6px;
-  color: var(--fui-text-1, #242424);
+  color: var(--fui-text-1);
 }
 
 .sheet-table {
@@ -1291,20 +896,28 @@ function txDescription(tx: DebtTransaction): string {
 }
 
 .sheet-table th {
-  background-color: var(--fui-neutral-bg-4, #F0F0F0);
+  background-color: var(--fui-neutral-bg-4);
   padding: 6px 8px;
   text-align: left;
   font-weight: 600;
-  color: var(--fui-text-2, #424242);
-  border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0);
+  color: var(--fui-text-2);
+  border-bottom: 1px solid var(--fui-stroke-2);
 }
 
 .sheet-table td {
   padding: 6px 8px;
-  border-bottom: 1px solid var(--fui-stroke-subtle, #F0F0F0);
-  color: var(--fui-text-1, #242424);
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  color: var(--fui-text-1);
 }
 
-.text-danger { color: var(--fui-status-danger-fg, #BC1010); }
-.text-success { color: var(--fui-status-success-fg, #0E700E); }
+.text-danger { color: var(--fui-danger-fg); }
+.text-success { color: var(--fui-success-fg); }
+
+/* ── 响应式 ── */
+@media (max-width: 860px) {
+  .dossier-columns { flex-direction: column; }
+  .col-ledgers,
+  .col-flyout-wrap { min-width: 0; width: 100%; }
+  .col-ledgers { border-right: none; border-bottom: 1px solid var(--fui-stroke-2); }
+}
 </style>

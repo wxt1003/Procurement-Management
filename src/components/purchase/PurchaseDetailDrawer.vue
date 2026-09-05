@@ -678,9 +678,8 @@ onBeforeUnmount(() => {
 }
 
 .fui-drawer-icon-btn:focus-visible {
-  outline: 2px solid var(--fui-stroke-focus-1);
-  outline-offset: 1px;
-  box-shadow: 0 0 0 3px var(--fui-stroke-focus-2);
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: 2px;
 }
 
 /* ── Body ── */
@@ -1153,9 +1152,8 @@ onBeforeUnmount(() => {
 
 .fui-btn:focus-visible,
 .fui-btn-link:focus-visible {
-  outline: 2px solid var(--fui-stroke-focus-1);
-  outline-offset: 1px;
-  box-shadow: 0 0 0 3px var(--fui-stroke-focus-2);
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: 2px;
 }
 
 .tnum {

@@ -79,8 +79,8 @@ function select(value: AccountSubView) {
 }
 
 .subnav-btn:focus-visible {
-  outline: 2px solid var(--fui-brand, #0F6CBD);
-  outline-offset: 1px;
+  outline: 1px solid var(--fui-stroke-focus-1, #0F6CBD);
+  outline-offset: 2px;
 }
 
 .subnav-btn i {

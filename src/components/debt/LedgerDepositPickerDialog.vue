@@ -457,8 +457,8 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 }
 
 .deposit-picker-row:focus-visible {
-  outline: 2px solid var(--fui-brand, #0F6CBD) !important;
-  outline-offset: 1px !important;
+  outline: 1px solid var(--fui-stroke-focus-1, #0F6CBD) !important;
+  outline-offset: 2px !important;
 }
 
 .deposit-picker-order {

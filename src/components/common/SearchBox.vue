@@ -143,7 +143,8 @@ onBeforeUnmount(() => {
 }
 
 .pm-search-clear:focus-visible {
-  outline: 2px solid var(--fui-brand, #0F6CBD);
+  outline: 1px solid var(--fui-stroke-focus-1, #0F6CBD);
+  outline-offset: 2px;
 }
 
 /* Dark Theme（仅保留业务自定义按钮的暗色；输入框观感随 PrimeVue 暗色 token） */

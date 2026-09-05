@@ -4,7 +4,7 @@ import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
 import FbSearchSelect from '../frappe/FbSearchSelect.vue'
-import { getCustomers, getLedgers, avatarColor, customerInitial } from '../../services/debtService'
+import { getCustomers, getLedgers } from '../../services/debtService'
 import type { Customer, Ledger, CreateLedgerDto } from '../../types'
 
 const props = defineProps<{
@@ -36,6 +36,8 @@ const form = reactive<FormState>({
 
 const allCustomers = ref<Customer[]>([])
 const existingPairs = ref<{ cid: number; addr: string }[]>([])
+const customerErr = ref(false)
+const addressErr = ref(false)
 
 // Customer bindings
 const selectedCustomer = ref<Customer | null>(null)
@@ -77,7 +79,7 @@ function focusNextInput(current: 'customer' | 'address' | 'recipient' | 'recipie
   else if (current === 'address') focusInput(recipientInput)
   else if (current === 'recipient') focusInput(recipientPhoneInput)
   else if (current === 'recipientPhone') focusInput(remarkInput)
-  else if (current === 'remark' && canSave.value) doSave()
+  else if (current === 'remark') doSave()
 }
 
 watch(() => props.visible, async (v) => {
@@ -88,6 +90,8 @@ watch(() => props.visible, async (v) => {
   form.recipient = ''
   form.recipientPhone = ''
   selectedCustomer.value = null
+  customerErr.value = false
+  addressErr.value = false
   const [list, ledgerList] = await Promise.all([getCustomers(), getLedgers()])
   allCustomers.value = list
   existingPairs.value = ledgerList
@@ -113,6 +117,7 @@ function onCustomerChange(val: any) {
   form.customerId = cid
   selectedCustomer.value = allCustomers.value.find(c => c.id === cid) ?? null
   if (cid) {
+    customerErr.value = false
     focusNextInput('customer')
   }
 }
@@ -131,10 +136,12 @@ const addressDup = computed(() => {
   return existingPairs.value.some(p => p.cid === cid && p.addr === addr)
 })
 
-const canSave = computed(() => !!form.customerId && !!form.address.trim() && !addressDup.value)
-
 function doSave() {
-  if (!canSave.value) return
+  customerErr.value = !form.customerId
+  addressErr.value = !form.address.trim()
+  if (customerErr.value) { focusInput(customerInput); return }
+  if (addressErr.value) { focusInput(addressInput); return }
+  if (addressDup.value) { focusInput(addressInput); return }
   emit('save', {
     customerId: form.customerId!,
     address: form.address.trim(),
@@ -184,9 +191,6 @@ function onUpdateVisible(v: boolean) {
       <div class="f-section">
         <!-- 客户已锁定/编辑模式展示 -->
         <div v-if="isLocked && lockedCustomer" class="f-locked-customer">
-          <div class="f-cust-avatar" :style="{ background: avatarColor(lockedCustomer.id) }">
-            {{ customerInitial(lockedCustomer.name, lockedCustomer.type) }}
-          </div>
           <div class="f-locked-meta">
             <span class="f-locked-name">{{ lockedCustomer.name }}</span>
             <span class="f-locked-sub">
@@ -213,16 +217,19 @@ function onUpdateVisible(v: boolean) {
             :clearable="true"
             @update:model-value="onCustomerChange"
           />
+          <small v-if="customerErr" class="f-field-error">
+            <FluentIcon name="warning" :size="12" />请先选择客户
+          </small>
 
           <!-- 选中客户信息展示卡片 -->
           <div v-if="selectedCustomer && typeof selectedCustomer === 'object' && selectedCustomer.id" class="f-selected-customer">
-            <div class="f-cust-avatar" :style="{ background: avatarColor(selectedCustomer.id) }">
-              {{ customerInitial(selectedCustomer.name, selectedCustomer.type) }}
-            </div>
             <div class="f-selected-meta">
               <div class="f-selected-title-row">
                 <strong class="f-selected-name">{{ selectedCustomer.name }}</strong>
-                <span class="f-selected-type-badge">
+                <span
+                  class="f-selected-type-badge"
+                  :class="selectedCustomer.type === 'COMPANY' ? 'type-company' : selectedCustomer.type === 'RETAIL' ? 'type-retail' : 'type-individual'"
+                >
                   {{ selectedCustomer.type === 'COMPANY' ? '公司客户' : selectedCustomer.type === 'RETAIL' ? '零售客户' : '个人客户' }}
                 </span>
               </div>
@@ -263,7 +270,7 @@ function onUpdateVisible(v: boolean) {
             ref="addressInput"
             v-model="form.address"
             class="f-input"
-            :class="{ 'is-invalid': addressDup }"
+            :class="{ 'is-invalid': addressDup || addressErr }"
             @keydown.enter.prevent="focusNextInput('address')"
           />
         </div>
@@ -342,7 +349,6 @@ function onUpdateVisible(v: boolean) {
           <button
             type="button"
             class="f-btn f-btn-pri"
-            :disabled="!canSave"
             @click="doSave"
           >
             <FluentIcon name="checkmark-circle" :size="14" />
@@ -457,10 +463,26 @@ function onUpdateVisible(v: boolean) {
   margin-left: 1px;
 }
 
-/* ── 3. Filled Subtle Input Controls & AutoComplete ── */
-/* AutoComplete */
-/* Hover States */
-/* Focus States */
+.f-field-error {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  color: var(--fui-status-danger-fg, #BC1010);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* ── 3. Input Controls：外观交给 Aura 全局 token，仅保留布局宽度与校验反馈 ── */
+.f-input,
+.f-textarea {
+  width: 100%;
+}
+
+:deep(.fui-ledger-dialog .f-input.p-inputtext.is-invalid),
+:global(.fui-ledger-dialog .f-input.p-inputtext.is-invalid) {
+  border-color: var(--fui-status-danger-fg, #BC1010) !important;
+}
 /* ── 4. Locked Customer Card ── */
 .f-locked-customer {
   display: flex;
@@ -470,24 +492,6 @@ function onUpdateVisible(v: boolean) {
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-neutral-bg-2, #FAFAFA);
-}
-
-.f-cust-avatar {
-  width: 28px;
-  height: 28px;
-  border-radius: 4px;
-  color: #FFFFFF;
-  font-size: 12px;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.f-cust-avatar.small {
-  width: 22px;
-  height: 22px;
-  font-size: 11px;
 }
 
 .f-locked-meta {
@@ -573,6 +577,26 @@ function onUpdateVisible(v: boolean) {
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   flex-shrink: 0;
   line-height: 14px;
+}
+
+/* 客户类型配色：用的是 SupplierView.vue 供应商类型胶囊同一套柔和色值
+   （公司→蓝、个人→绿、零售→琥珀），而不是 --fui-status-* 告警色 token——
+   后者的字色是为白底上的提示文字调的饱和度，直接填进小胶囊背景里对比过强、
+   看起来发荧光。这里换成更深、更哑的字色，在浅色底上更柔和。 */
+.f-selected-type-badge.type-company {
+  background: #EBF3FC;
+  color: #0F6CBD;
+  border-color: #B4D6FA;
+}
+.f-selected-type-badge.type-individual {
+  background: #DFF6DD;
+  color: #0E700E;
+  border-color: #A8E5A4;
+}
+.f-selected-type-badge.type-retail {
+  background: #FFF4CE;
+  color: #8A6600;
+  border-color: #FCE183;
 }
 
 .f-selected-sub {

@@ -264,11 +264,8 @@ onMounted(() => fetchUsers())
 
 .fui-user-workspace {
 
-  --fui-neutral-hover: rgba(0, 0, 0, .035);
-  --fui-neutral-pressed: rgba(0, 0, 0, .06);
 
 
-  --fui-stroke-2: #E5E5E5;
 
 
 
@@ -294,15 +291,9 @@ onMounted(() => fetchUsers())
 }
 
 :global(.dark) .fui-user-workspace {
-  --fui-brand: #479EF5;
-  --fui-brand-hover: #62ABF5;
-  --fui-brand-pressed: #2886DE;
-
-  --fui-neutral-hover: rgba(255, 255, 255, .05);
-  --fui-neutral-pressed: rgba(255, 255, 255, .08);
 
 
-  --fui-stroke-2: #383838;
+
 
 
 

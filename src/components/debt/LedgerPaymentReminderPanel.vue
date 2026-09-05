@@ -337,7 +337,7 @@ onBeforeUnmount(() => {
 }
 
 .fui-reminder-capsule:focus-visible {
-  outline: 2px solid var(--fui-brand, #0F6CBD);
+  outline: 1px solid var(--fui-stroke-focus-1, #0F6CBD);
   outline-offset: 2px;
 }
 
