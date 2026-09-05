@@ -621,7 +621,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
       <Select
         v-model="filters.sort"
         :options="SORT_OPTIONS"
-        placeholder="默认排序"
+        placeholder="默认排序 (欠款降序)"
         option-label="label"
         option-value="value"
         class="compact-select sort-select"
@@ -631,7 +631,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
       <!-- 显示不活跃客户开关 -->
       <label class="compact-inactive-switch" title="勾选显示已被标记为不活跃的客户档案">
         <ToggleSwitch v-model="showInactive" @change="onInactiveScopeChange" />
-        <span>显示不活跃</span>
+        <span>显示不活跃客户</span>
       </label>
 
       <!-- 添加客户主按钮 -->

@@ -1531,6 +1531,13 @@ export function getSuppliers(db: AppDatabase, filters: SupplierFilters = {}) {
 export function createSupplier(db: AppDatabase, data: SupplierInput) {
   const createTx = db.transaction((input: SupplierInput) => {
     const clean = normalizeSupplierInput(input, true)
+    const existing = db.prepare('SELECT id FROM suppliers WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))').get(clean.name) as { id: number } | undefined
+    if (existing) {
+      const err = new Error(`供应商「${clean.name}」已存在，不允许重复添加`)
+      ;(err as any).statusCode = 422
+      ;(err as any).errorCode = 'VALIDATION_ERROR'
+      throw err
+    }
     db.prepare('INSERT OR IGNORE INTO supplier_types (name) VALUES (?)').run(clean.type)
     const result = db.prepare(
       'INSERT INTO suppliers (name, type, address, phone, brands, remark) VALUES (?, ?, ?, ?, ?, ?)',
@@ -1556,7 +1563,16 @@ export function updateSupplier(db: AppDatabase, id: number, data: SupplierInput)
     ] as const) {
       if (input[key] !== undefined) {
         const value = String(input[key] ?? '').trim()
-        if (key === 'name' && !value) throw new Error('供应商名称不能为空')
+        if (key === 'name') {
+          if (!value) throw new Error('供应商名称不能为空')
+          const existing = db.prepare('SELECT id FROM suppliers WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND id != ?').get(value, supplierId) as { id: number } | undefined
+          if (existing) {
+            const err = new Error(`供应商「${value}」已存在，不允许重复名称`)
+            ;(err as any).statusCode = 422
+            ;(err as any).errorCode = 'VALIDATION_ERROR'
+            throw err
+          }
+        }
         if (key === 'type' && !value) throw new Error('供应商类型不能为空')
         fields.push(`${column} = ?`)
         params.push(value)
@@ -1882,6 +1898,28 @@ export function deleteQuote(db: AppDatabase, id: number) {
   })
   deleteTx(id)
   writeLog(db, '删除报价单：<strong>' + escapeHtml(String(row.quote_no ?? '')) + '</strong>', 'other')
+}
+
+/** 报价单顶部统计条：全量口径，不受列表筛选影响 */
+export function getQuoteStats(db: AppDatabase) {
+  const row = db.prepare(`
+    SELECT
+      COUNT(*) AS total,
+      SUM(CASE WHEN substr(created_at, 1, 7) = strftime('%Y-%m', 'now', 'localtime') THEN 1 ELSE 0 END) AS monthNew,
+      SUM(CASE WHEN status = 'SENT' THEN 1 ELSE 0 END) AS sent,
+      SUM(CASE WHEN status = 'CONFIRMED' THEN 1 ELSE 0 END) AS confirmed,
+      SUM(CASE WHEN status = 'VOID' THEN 1 ELSE 0 END) AS voided,
+      SUM(CASE WHEN status = 'DRAFT' THEN 1 ELSE 0 END) AS draft
+    FROM quotes
+  `).get() as Record<string, number | null>
+  return {
+    total: Number(row.total || 0),
+    monthNew: Number(row.monthNew || 0),
+    draft: Number(row.draft || 0),
+    sent: Number(row.sent || 0),
+    confirmed: Number(row.confirmed || 0),
+    voided: Number(row.voided || 0),
+  }
 }
 
 export function getNextQuoteNo(db: AppDatabase) {

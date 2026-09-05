@@ -130,10 +130,18 @@ onMounted(() => fetchUsers())
 <template>
   <main class="fui-user-workspace" aria-label="用户管理工作台">
     <!-- ── 1. Page Header ── -->
-    <header class="fui-user-header">
-      <div class="fui-header-info">
-        <h1 class="fui-header-title">用户管理</h1>
-        <p class="fui-header-subtitle">创建、编辑、重置密码及启用/禁用系统用户账号</p>
+    <header class="page-bar">
+      <div class="page-heading">
+        <h1>用户管理</h1>
+        <p class="heading-desc">创建、编辑、重置密码及启用/禁用系统用户账号</p>
+      </div>
+
+      <div class="stat-chips">
+        <div class="stat-chip" title="系统中的用户账号总数">
+          <span class="stat-label">用户总数</span>
+          <span class="stat-value tnum">{{ users.length }}</span>
+          <span class="stat-label">个</span>
+        </div>
       </div>
 
       <div class="fui-header-actions">
@@ -282,7 +290,7 @@ onMounted(() => fetchUsers())
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 20px 24px 32px;
+  padding: 0 24px 32px;
   overflow-y: auto;
   background: var(--fui-neutral-bg-3);
   color: var(--fui-text-2);
@@ -300,33 +308,92 @@ onMounted(() => fetchUsers())
 
 }
 
-/* ── 1. Page Header ── */
-.fui-user-header {
+/* ── 1. 顶部通栏标题栏与极简统计条 (对齐其余工作台页面) ── */
+/* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片。
+   本页内容区自身滚动，故标题栏吸顶。 */
+.page-bar {
+  min-height: 52px;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 -24px;
+  padding: 0 24px;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
-.fui-header-info {
+.page-heading {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 2px;
+  min-width: 0;
 }
 
-.fui-header-title {
+.page-heading h1 {
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--fui-text-1);
-  line-height: 1.3;
+  line-height: 1.25;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
 }
 
-.fui-header-subtitle {
+.heading-desc {
   margin: 0;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--fui-text-3);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.stat-chips {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-left: 20px;
+  margin-left: 4px;
+  border-left: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-2);
+  font-size: 12.5px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.stat-chip {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.stat-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--fui-text-3);
+  white-space: nowrap;
+}
+
+.stat-value {
+  font-family: var(--fui-font-number);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fui-text-1);
+  white-space: nowrap;
+}
+
+.stat-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--fui-stroke-1);
+  flex-shrink: 0;
 }
 
 .fui-header-actions {
@@ -614,5 +681,27 @@ onMounted(() => fetchUsers())
   cursor: not-allowed !important;
   background: transparent !important;
   color: var(--fui-text-disabled) !important;
+}
+
+/* ── Responsive ── */
+@media (max-width: 900px) {
+  .stat-chips {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .fui-user-workspace {
+    padding: 0 12px 20px;
+  }
+  .page-bar {
+    margin: 0 -12px;
+    padding: 8px 12px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .heading-desc {
+    white-space: normal;
+  }
 }
 </style>

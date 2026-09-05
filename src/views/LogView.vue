@@ -6,7 +6,6 @@ import Select from 'primevue/select'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Pagination from '../components/layout/Pagination.vue'
-import KpiCard from '../components/common/KpiCard.vue'
 import SearchBox from '../components/common/SearchBox.vue'
 import { useAppToast } from '../composables/useAppToast'
 import { usePagedList } from '../composables/usePagedList'
@@ -192,18 +191,35 @@ const auditRows = computed(() => logs.value.map(log => {
 
 const visibleRows = computed(() => auditRows.value)
 
-const stats = computed(() => {
-  const month = new Date().toISOString().slice(0, 7)
-  const monthly = logs.value.filter(log => log.datetime.startsWith(month)).length
-  const deletions = auditRows.value.filter(row => row.action === 'delete').length
-  const systemAlerts = auditRows.value.filter(row => row.action === 'delete' || row.category === 'system').length
-  const actors = new Set(auditRows.value.map(row => row.actor))
-  return [
-    { label: '本月日志', value: monthly || total.value, icon: 'grid', kpiTone: 'info' as const, note: '当前共 ' + total.value + ' 条' },
-    { label: '安全关注', value: systemAlerts, icon: 'shield', kpiTone: 'danger' as const, note: '系统与高风险操作' },
-    { label: '删除类操作', value: deletions, icon: 'delete', kpiTone: 'warning' as const, note: '需要重点复核' },
-    { label: '活跃用户', value: actors.size || 1, icon: 'people', kpiTone: 'success' as const, note: '基于当前日志' },
-  ]
+/** 当前页日志按操作类型分组，供顶部「本页操作」悬浮明细使用 */
+const pageActionBreakdown = computed(() => {
+  const counts = new Map<ActionType, number>()
+  for (const row of auditRows.value) counts.set(row.action, (counts.get(row.action) || 0) + 1)
+  return (Object.keys(ACTION_META) as ActionType[])
+    .filter(action => counts.has(action))
+    .map(action => ({ label: ACTION_META[action].label, count: counts.get(action) as number }))
+    .sort((a, b) => b.count - a.count)
+})
+
+const pageActorCount = computed(() => new Set(auditRows.value.map(row => row.actor)).size)
+
+function escapeHtml(text: string) {
+  return text.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string))
+}
+
+const pageActionTooltip = computed(() => {
+  const rows = pageActionBreakdown.value.length
+    ? pageActionBreakdown.value
+        .map(item => `<div class="stat-tt-row"><span class="stat-tt-label">${escapeHtml(item.label)}</span><span class="stat-tt-count">${item.count}</span></div>`)
+        .join('')
+    : '<div class="stat-tt-empty">本页暂无日志</div>'
+  const actors = `<div class="stat-tt-row"><span class="stat-tt-label">涉及操作人</span><span class="stat-tt-count">${pageActorCount.value}</span></div>`
+  return {
+    value: `<div class="stat-tt-card"><div class="stat-tt-title">本页操作类型分布</div>${rows}${actors}</div>`,
+    escape: false,
+    class: 'stat-detail-tooltip',
+    showDelay: 120,
+  }
 })
 
 function exportCsv() {
@@ -299,10 +315,26 @@ onMounted(load)
 <template>
   <main class="fui-log-workspace" aria-label="操作日志工作台">
     <!-- ── 1. Page Header & Actions ── -->
-    <header class="fui-log-header">
-      <div class="fui-header-info">
-        <h1 class="fui-header-title">操作日志</h1>
-        <p class="fui-header-subtitle">系统操作审计与业务变更追踪</p>
+    <header class="page-bar">
+      <div class="page-heading">
+        <h1>操作日志</h1>
+        <p class="heading-desc">系统操作审计与业务变更追踪</p>
+      </div>
+
+      <div class="stat-chips">
+        <div class="stat-chip" title="符合当前筛选条件的日志总数">
+          <span class="stat-label">日志总数</span>
+          <span class="stat-value tnum">{{ total }}</span>
+          <span class="stat-label">条</span>
+        </div>
+
+        <div class="stat-divider"></div>
+
+        <div class="stat-chip is-hoverable" v-tooltip.bottom="pageActionTooltip">
+          <span class="stat-label">本页操作</span>
+          <span class="stat-value tnum">{{ visibleRows.length }}</span>
+          <span class="stat-label">条</span>
+        </div>
       </div>
 
       <div class="fui-header-actions">
@@ -327,19 +359,6 @@ onMounted(load)
         </Button>
       </div>
     </header>
-
-    <!-- ── 2. 4-Column KPI Overview Grid ── -->
-    <section class="fui-kpi-grid" aria-label="日志指标概览">
-      <KpiCard
-        v-for="item in stats"
-        :key="item.label"
-        :title="item.label"
-        :value="item.value"
-        :description="item.note"
-        :icon="item.icon"
-        :tone="item.kpiTone"
-      />
-    </section>
 
     <!-- ── 3. Filter & Action Toolbar ── -->
     <section class="fui-filter-card" aria-label="日志筛选与管理">
@@ -658,7 +677,7 @@ onMounted(load)
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 16px 20px 28px;
+  padding: 0 20px 28px;
   overflow-y: auto;
   background: var(--fui-neutral-bg-3);
   color: var(--fui-text-2);
@@ -677,32 +696,49 @@ onMounted(load)
 
 }
 
-/* ── 1. Page Header ── */
-.fui-log-header {
+/* ── 1. 顶部通栏标题栏 (对齐 CustomerView / SupplierView / GoodsView / AttendanceView) ── */
+/* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片。
+   本页内容区自身滚动，故标题栏吸顶。 */
+.page-bar {
+  min-height: 52px;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 -20px;
+  padding: 0 20px;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
-.fui-header-info {
+.page-heading {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 2px;
+  min-width: 0;
 }
 
-.fui-header-title {
+.page-heading h1 {
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--fui-text-1);
+  line-height: 1.25;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
 }
 
-.fui-header-subtitle {
+.heading-desc {
   margin: 0;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--fui-text-3);
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .fui-header-actions {
@@ -731,11 +767,60 @@ onMounted(load)
   background: var(--fui-neutral-hover) !important;
 }
 
-/* ── 2. KPI Overview Grid ── */
-.fui-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+/* ── 2. 顶部极简统计条 ── */
+.stat-chips {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-left: 20px;
+  margin-left: 4px;
+  border-left: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-2);
+  font-size: 12.5px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.stat-chip {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+/* 可悬浮查看明细的统计项 */
+.stat-chip.is-hoverable {
+  cursor: default;
+  border-bottom: 1px dashed var(--fui-stroke-1);
+  padding-bottom: 1px;
+}
+
+.stat-chip.is-hoverable:hover .stat-value,
+.stat-chip.is-hoverable:hover .stat-label {
+  color: var(--fui-brand);
+}
+
+.stat-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--fui-text-3);
+  white-space: nowrap;
+}
+
+.stat-value {
+  font-family: var(--fui-font-number);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fui-text-1);
+  white-space: nowrap;
+}
+
+.stat-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--fui-stroke-1);
+  flex-shrink: 0;
 }
 
 /* ── 3. Filter Toolbar Card ── */
@@ -1084,21 +1169,26 @@ onMounted(load)
 
 /* ── Responsive ── */
 @media (max-width: 1200px) {
-  .fui-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .stat-chips {
+    display: none;
   }
 }
 
 @media (max-width: 760px) {
-  .fui-log-header {
+  .fui-log-workspace {
+    padding: 0 10px 20px;
+  }
+  .page-bar {
+    margin: 0 -10px;
+    padding: 8px 10px;
     flex-direction: column;
     align-items: stretch;
   }
+  .heading-desc {
+    white-space: normal;
+  }
   .fui-header-actions {
     flex-wrap: wrap;
-  }
-  .fui-kpi-grid {
-    grid-template-columns: 1fr;
   }
   .date-range-box,
   .search-item,

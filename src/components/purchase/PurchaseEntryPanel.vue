@@ -123,15 +123,6 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
         <span v-else>新增进货记录</span>
       </div>
       <div class="fb-panel-shortcuts">
-        <button
-          v-if="editingRecord"
-          type="button"
-          class="edit-cancel-hdr-btn"
-          title="退出编辑模式 (快捷键 Esc 或 F2)"
-          @click="emit('reset')"
-        >
-          <FluentIcon name="dismiss" :size="12" /> 取消编辑 (Esc)
-        </button>
         <span><span class="fb-kbd">F1</span> {{ editingRecord ? '更新保存' : '保存提交' }}</span>
         <span><span class="fb-kbd">F2</span> {{ editingRecord ? '取消编辑' : '清空重置' }}</span>
         <span><span class="fb-kbd">Enter</span> 字段流转</span>

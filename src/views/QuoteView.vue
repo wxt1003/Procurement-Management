@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
@@ -8,23 +8,24 @@ import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Menu from 'primevue/menu'
 import Select from 'primevue/select'
+import SplitButton from 'primevue/splitbutton'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
 import Pagination from '../components/layout/Pagination.vue'
 import QuotePrintSheet from '../components/quote/QuotePrintSheet.vue'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
-import { deleteQuote, getQuote, getQuotes, updateQuoteStatus } from '../services/quoteService'
+import { deleteQuote, getQuote, getQuotes, getQuoteStats, updateQuoteStatus } from '../services/quoteService'
 import { defaultQuoteCompanyInfo, getQuoteCompanyInfo, setQuoteCompanyInfo } from '../services/settingsService'
-import type { Quote, QuoteStatus } from '../types'
+import type { Quote, QuoteStats, QuoteStatus } from '../types'
 
 const router = useRouter(); const toast = useToast(); const confirm = useConfirm()
 const rows = ref<Quote[]>([]); const total = ref(0); const page = ref(1); const pageSize = ref(25); const loading = ref(false)
 const hasLoaded = ref(false)
 const search = ref(''); const status = ref<QuoteStatus | ''>(''); const period = ref('30'); const printQuote = ref<Quote | null>(null)
+const stats = ref<QuoteStats>({ total: 0, monthNew: 0, draft: 0, sent: 0, confirmed: 0, voided: 0 })
 const companyInfo = ref({ ...defaultQuoteCompanyInfo }); const savingCompanyInfo = ref(false)
 const companyInfoDialogVisible = ref(false); const companyInfoDraft = ref({ ...defaultQuoteCompanyInfo })
 const updatingStatusId = ref<number | null>(null)
-const statusEditingId = ref<number | null>(null)
 const actionMenu = ref()
 const actionQuote = ref<Quote | null>(null)
 const statusOptions = [{label:'全部状态',value:''},{label:'草稿',value:'DRAFT'},{label:'已发送',value:'SENT'},{label:'已确认',value:'CONFIRMED'},{label:'已作废',value:'VOID'}]
@@ -33,6 +34,23 @@ const periodOptions = [{label:'近 30 天',value:'30'},{label:'本月',value:'mo
 function today() { return new Date().toISOString().slice(0, 10) }
 function dateFilters() { if (period.value === 'all') return {}; const now = new Date(); if (period.value === 'month') return { dateFrom: new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0,10), dateTo: today() }; return { dateFrom: new Date(Date.now() - 29 * 86400000).toISOString().slice(0,10), dateTo: today() } }
 async function load(silent = false) { const showLoading = !silent || !hasLoaded.value; if (showLoading) loading.value = true; try { const result = await getQuotes({ search: search.value, status: status.value, page: page.value, pageSize: pageSize.value, ...dateFilters() }); rows.value = result.rows; total.value = result.total; hasLoaded.value = true } catch (error) { toast.add({ severity:'error', summary:'加载报价单失败', detail:error instanceof Error ? error.message : String(error), life:3000 }) } finally { if (showLoading) loading.value = false } }
+const statusTooltip = computed(() => {
+  const rows = [
+    { label: '草稿', count: stats.value.draft },
+    { label: '已发送', count: stats.value.sent },
+    { label: '已确认', count: stats.value.confirmed },
+    { label: '已作废', count: stats.value.voided },
+  ]
+    .map(item => `<div class="stat-tt-row"><span class="stat-tt-label">${item.label}</span><span class="stat-tt-count">${item.count}</span></div>`)
+    .join('')
+  return {
+    value: `<div class="stat-tt-card"><div class="stat-tt-title">各状态报价单数量</div>${rows}</div>`,
+    escape: false,
+    class: 'stat-detail-tooltip',
+    showDelay: 120,
+  }
+})
+async function loadStats() { try { stats.value = await getQuoteStats() } catch { /* 统计失败不阻塞列表 */ } }
 function applyFilters() { page.value = 1; load() }
 function onPageSizeChange(size:number) { pageSize.value = size; page.value = 1; load() }
 watch(search, (_, __, onCleanup) => {
@@ -41,27 +59,54 @@ watch(search, (_, __, onCleanup) => {
 })
 function money(value:number) { return '¥ ' + Number(value || 0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}) }
 async function print(quote:Quote) { printQuote.value = await getQuote(quote.id); await nextTick(); const oldTitle = document.title; document.title = '报价单-' + quote.quoteNo; window.print(); setTimeout(() => { document.title = oldTitle; printQuote.value = null }, 600) }
-async function remove(quote:Quote) { await deleteQuote(quote.id); toast.add({severity:'success',summary:'报价单已删除',detail:quote.quoteNo,life:1800}); await load() }
+async function remove(quote:Quote) { await deleteQuote(quote.id); toast.add({severity:'success',summary:'报价单已删除',detail:quote.quoteNo,life:1800}); await Promise.all([load(), loadStats()]) }
 function confirmRemove(quote: Quote) { confirm.require({ message: `确认删除报价单「${quote.quoteNo}」？删除后不可恢复。`, header: '删除报价单', icon: 'pi pi-exclamation-triangle', rejectLabel: '取消', acceptLabel: '删除', acceptClass: 'p-button-danger', accept: () => remove(quote) }) }
-async function changeStatus(quote: Quote, nextStatus: QuoteStatus) { if (nextStatus === quote.status) return; updatingStatusId.value = quote.id; try { const saved = await updateQuoteStatus(quote.id, nextStatus); quote.status = saved.status; quote.updatedAt = saved.updatedAt; toast.add({severity:'success',summary:'报价单状态已更新',detail:saved.quoteNo + ' · ' + quoteStatusOptions.find(option => option.value === saved.status)?.label,life:1800}) } catch (error) { toast.add({severity:'error',summary:'状态更新失败',detail:error instanceof Error ? error.message : String(error),life:3000}); await load() } finally { updatingStatusId.value = null } }
+async function changeStatus(quote: Quote, nextStatus: QuoteStatus) { if (nextStatus === quote.status) return; updatingStatusId.value = quote.id; try { const saved = await updateQuoteStatus(quote.id, nextStatus); quote.status = saved.status; quote.updatedAt = saved.updatedAt; void loadStats(); toast.add({severity:'success',summary:'报价单状态已更新',detail:saved.quoteNo + ' · ' + quoteStatusOptions.find(option => option.value === saved.status)?.label,life:1800}) } catch (error) { toast.add({severity:'error',summary:'状态更新失败',detail:error instanceof Error ? error.message : String(error),life:3000}); await load() } finally { updatingStatusId.value = null } }
 function statusLabel(value: QuoteStatus) { return quoteStatusOptions.find(option => option.value === value)?.label || value }
 function statusTone(value: QuoteStatus) { return value.toLowerCase() }
+/** SplitButton 主按钮的默认动作：把报价单推进到下一个状态；已确认 / 已作废没有下一步 */
+const NEXT_STATUS: Partial<Record<QuoteStatus, QuoteStatus>> = { DRAFT: 'SENT', SENT: 'CONFIRMED' }
+function nextStatusOf(value: QuoteStatus) { return NEXT_STATUS[value] }
+function statusMenuItems(quote: Quote) {
+  return quoteStatusOptions.map(option => ({
+    label: option.label,
+    value: option.value,
+    disabled: option.value === quote.status || updatingStatusId.value === quote.id,
+    command: () => changeStatus(quote, option.value),
+  }))
+}
 async function loadCompanyInfo() { companyInfo.value = await getQuoteCompanyInfo() }
 function openCompanyInfoDialog() { companyInfoDraft.value = { ...companyInfo.value }; companyInfoDialogVisible.value = true }
 async function saveCompanyInfo() { savingCompanyInfo.value = true; try { companyInfo.value = await setQuoteCompanyInfo(companyInfoDraft.value); companyInfoDialogVisible.value = false; toast.add({severity:'success',summary:'公司信息已保存',life:1800}) } catch (error) { toast.add({severity:'error',summary:'保存失败',detail:error instanceof Error ? error.message : String(error),life:3000}) } finally { savingCompanyInfo.value = false } }
 function openActionMenu(event: Event, quote: Quote) { actionQuote.value = quote; actionMenu.value?.toggle(event) }
 const moreActionItems = [{ label:'删除报价单', icon:'delete', command: () => { if (actionQuote.value) confirmRemove(actionQuote.value) } }]
-onMounted(() => { void Promise.all([load(), loadCompanyInfo()]) })
-useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), loadCompanyInfo()]) })
+onMounted(() => { void Promise.all([load(), loadCompanyInfo(), loadStats()]) })
+useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), loadCompanyInfo(), loadStats()]) })
 </script>
 
 <template>
   <main class="quote-workspace" role="main" aria-label="客户报价管理工作台">
-    <header class="page-heading">
-      <div>
+    <header class="page-bar">
+      <div class="page-heading">
         <h1>客户报价</h1>
-        <p>集中管理对客户发出的报价单，确认后可生成标准 A4 PDF。</p>
+        <p class="heading-desc">集中管理对客户发出的报价单，确认后可生成标准 A4 PDF。</p>
       </div>
+
+      <div class="stat-chips">
+        <div class="stat-chip is-hoverable" v-tooltip.bottom="statusTooltip">
+          <span class="stat-label">报价单</span>
+          <span class="stat-value tnum">{{ stats.total }}</span>
+          <span class="stat-label">张</span>
+        </div>
+
+        <div class="stat-divider"></div>
+
+        <div class="stat-chip" title="本月创建的报价单">
+          <span class="stat-label">本月新增</span>
+          <span class="stat-value tnum">{{ stats.monthNew }}</span>
+        </div>
+      </div>
+
       <div class="page-actions">
         <Button
           severity="secondary"
@@ -116,7 +161,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
         @change="applyFilters"
       />
       <span class="toolbar-spacer"></span>
-      <span class="toolbar-note">报价明细和客户信息会按保存时快照保留</span>
+      <span class="toolbar-note"></span>
     </section>
 
     <section class="list-card" role="region" aria-label="报价单数据列表">
@@ -177,34 +222,32 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 
         <Column header="状态" style="width:13%;min-width:132px">
           <template #body="{ data }">
-            <button
-              v-if="statusEditingId !== data.id"
-              type="button"
-              class="status-trigger"
+            <SplitButton
+              text
+              size="small"
+              class="status-split"
+              :model="statusMenuItems(data)"
               :disabled="updatingStatusId === data.id"
-              :aria-label="'修改报价单 ' + data.quoteNo + ' 的状态'"
-              @click="statusEditingId = data.id"
+              :button-props="{
+                disabled: !nextStatusOf(data.status) || updatingStatusId === data.id,
+                'aria-label': nextStatusOf(data.status)
+                  ? '将报价单 ' + data.quoteNo + ' 标记为' + statusLabel(nextStatusOf(data.status)!)
+                  : '报价单 ' + data.quoteNo + ' 的状态',
+                title: nextStatusOf(data.status)
+                  ? '点击标记为「' + statusLabel(nextStatusOf(data.status)!) + '」'
+                  : '当前状态无后续流转，可从右侧菜单改为其他状态',
+              }"
+              :menu-button-props="{ 'aria-label': '修改报价单 ' + data.quoteNo + ' 的状态', title: '切换状态' }"
+              @click="nextStatusOf(data.status) && changeStatus(data, nextStatusOf(data.status)!)"
             >
               <span class="status-pill" :class="statusTone(data.status)">{{ statusLabel(data.status) }}</span>
-            </button>
-            <Select
-              v-else
-              :model-value="data.status"
-              :options="quoteStatusOptions"
-              option-label="label"
-              option-value="value"
-              class="status-select"
-              :disabled="updatingStatusId === data.id"
-              @hide="statusEditingId = null"
-              @update:model-value="(next: QuoteStatus) => changeStatus(data, next)"
-            >
-              <template #value="{ value }">
-                <span v-if="value" class="status-pill" :class="statusTone(value)">{{ statusLabel(value) }}</span>
+              <template #item="{ item, props }">
+                <a v-bind="props.action" class="status-menu-item">
+                  <span class="status-pill" :class="statusTone(item.value)">{{ item.label }}</span>
+                  <FluentIcon v-if="item.value === data.status" name="checkmark" :size="13" class="status-menu-check" />
+                </a>
               </template>
-              <template #option="{ option }">
-                <span class="status-pill" :class="statusTone(option.value)">{{ option.label }}</span>
-              </template>
-            </Select>
+            </SplitButton>
           </template>
         </Column>
 
@@ -351,7 +394,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 16px 24px 20px;
+  padding: 0 24px 20px;
   background: var(--fui-neutral-bg-3);
   font-family: var(--fui-font-base);
   color: var(--fui-text-1);
@@ -374,27 +417,105 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   font-family: var(--fui-font-base);
 }
 
+/* ── 顶部通栏标题栏与极简统计条 (对齐其余工作台页面) ── */
+/* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片 */
+.page-bar {
+  min-height: 52px;
+  margin: 0 -24px 12px;
+  padding: 0 24px;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex: 0 0 auto;
+}
+
 .page-heading {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 12px;
-  gap: 16px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
 }
 
 .page-heading h1 {
   margin: 0;
   color: var(--fui-text-1);
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 600;
-  line-height: 26px;
+  line-height: 1.25;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
 }
 
-.page-heading p {
-  margin: 2px 0 0;
+.heading-desc {
+  margin: 0;
   color: var(--fui-text-3);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 11.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.stat-chips {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-left: 20px;
+  margin-left: 4px;
+  border-left: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-2);
+  font-size: 12.5px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.stat-chip {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+/* 可悬浮查看明细的统计项 */
+.stat-chip.is-hoverable {
+  cursor: default;
+  border-bottom: 1px dashed var(--fui-stroke-1);
+  padding-bottom: 1px;
+}
+
+.stat-chip.is-hoverable:hover .stat-value,
+.stat-chip.is-hoverable:hover .stat-label {
+  color: var(--fui-brand);
+}
+
+.stat-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--fui-text-3);
+  white-space: nowrap;
+}
+
+.stat-value {
+  font-family: var(--fui-font-number);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fui-text-1);
+  white-space: nowrap;
+}
+
+.stat-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--fui-stroke-1);
+  flex-shrink: 0;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
 }
 
 .page-actions {
@@ -521,6 +642,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 /* ── Status Pills (Fluent 2 Semantic) ── */
 .status-pill {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   gap: 5px;
   padding: 0 8px;
@@ -571,40 +693,44 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   border-color: var(--fui-status-danger-stroke);
 }
 
-.status-trigger {
-  display: inline-flex;
-  align-items: center;
+/* ── 状态 SplitButton：主按钮推进到下一状态，右侧菜单可直接指定状态 ── */
+.status-split {
+  --p-splitbutton-border-radius: var(--fui-radius-full);
+}
+
+.status-split :deep(.p-splitbutton-button) {
   height: 26px;
-  padding: 0 2px;
-  border: 1px solid transparent;
-  border-radius: var(--fui-radius-full);
-  background: transparent;
-  cursor: pointer;
-  outline: none;
-  transition: all 0.12s ease;
+  padding: 0 4px 0 2px;
+  color: inherit;
 }
 
-.status-trigger:hover {
-  border-color: var(--fui-stroke-1);
-  background: var(--fui-neutral-hover);
+.status-split :deep(.p-splitbutton-dropdown) {
+  width: 22px;
+  height: 26px;
+  padding: 0;
+  color: var(--fui-text-3);
 }
 
-.status-trigger:focus-visible {
-  outline: 1px solid var(--fui-stroke-focus-1, #0F6CBD);
-  outline-offset: 2px;
+.status-split :deep(.p-splitbutton-button:disabled) {
+  opacity: 1;
+  cursor: default;
 }
 
-.status-trigger:disabled {
-  cursor: wait;
-  opacity: 0.55;
+.status-split :deep(.p-splitbutton-button:disabled) .status-pill {
+  opacity: 0.9;
 }
 
-.status-select {
-  width: 116px;
-  height: 28px;
-  border-radius: var(--fui-radius-md) !important;
-  border: 1px solid var(--fui-stroke-1) !important;
-  background: var(--fui-neutral-bg-1) !important;
+.status-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.status-menu-check {
+  color: var(--fui-brand);
+  flex-shrink: 0;
 }
 
 /* ── Actions Column ── */
@@ -721,9 +847,18 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   .search-wrap {
     width: 100%;
   }
-  .page-heading {
+  .page-bar {
+    margin: 0 -12px 12px;
+    padding: 8px 12px;
     flex-direction: column;
+    align-items: stretch;
     gap: 8px;
+  }
+  .heading-desc {
+    white-space: normal;
+  }
+  .stat-chips {
+    display: none;
   }
   .page-actions {
     width: 100%;

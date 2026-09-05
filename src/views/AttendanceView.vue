@@ -32,6 +32,8 @@ const savingCell = ref('')
 const employees = ref<AttendanceEmployee[]>([])
 const records = ref<AttendanceRecord[]>([])
 const month = ref(currentMonth())
+/** 已成功加载数据的月份，用于在放弃切换时把选择器回滚 */
+const loadedMonth = ref(month.value)
 const employeeDialogVisible = ref(false)
 const exportDialogVisible = ref(false)
 const editingEmployee = ref<AttendanceEmployee | null>(null)
@@ -45,8 +47,10 @@ const salaryAccessError = ref('')
 const salaryAccessBusy = ref(false)
 const salaryStatusLoading = ref(false)
 const salarySessionPassword = ref('')
-const salarySavingEmployeeId = ref<number | null>(null)
+const salarySaving = ref(false)
 const salaryDrafts = reactive<Record<number, SalaryDraft>>({})
+/** 最近一次从后端读到 / 保存成功的值，用于判断哪些卡片有未保存修改 */
+const salaryBaseline = reactive<Record<number, SalaryDraft>>({})
 const salaryExportDialogVisible = ref(false)
 const salaryExportingImage = ref(false)
 const salaryExportGeneratedAt = ref('')
@@ -115,6 +119,21 @@ const salaryRows = computed(() => employees.value.map(employee => {
   }
 }))
 
+function draftValue(value: number | null | undefined) {
+  return Number(value || 0)
+}
+
+function isDraftDirty(employeeId: number) {
+  const draft = salaryDrafts[employeeId]
+  const baseline = salaryBaseline[employeeId]
+  if (!draft || !baseline) return false
+  return draftValue(draft.monthlySalary) !== draftValue(baseline.monthlySalary)
+    || draftValue(draft.entitledRestDays) !== draftValue(baseline.entitledRestDays)
+}
+
+/** 有未保存修改的员工，统一保存按钮据此启用 */
+const dirtyRows = computed(() => salaryRows.value.filter(row => isDraftDirty(row.employee.id)))
+
 const salaryTotals = computed(() => salaryRows.value.reduce((result, row) => {
   if (row.monthlySalary > 0) result.configured += 1
   result.monthlySalary += row.monthlySalary
@@ -167,8 +186,19 @@ async function loadRecords() {
 }
 
 async function handleMonthChange() {
+  // 切换月份会重新拉取该月的工资配置，未保存的改动会丢失
+  if (dirtyRows.value.length > 0 && !window.confirm(`有 ${dirtyRows.value.length} 名员工的工资修改尚未保存，切换月份将丢失这些改动，确认继续？`)) {
+    month.value = loadedMonth.value
+    return
+  }
   await loadRecords()
   if (salaryUnlocked.value) await loadSalaryConfigs()
+  loadedMonth.value = month.value
+}
+
+function confirmLockSalary() {
+  if (dirtyRows.value.length > 0 && !window.confirm(`有 ${dirtyRows.value.length} 名员工的工资修改尚未保存，锁定后将丢失这些改动，确认继续？`)) return
+  lockSalaryAccess()
 }
 
 function openCreateEmployee() {
@@ -197,7 +227,10 @@ async function saveEmployee() {
     if (index >= 0) employees.value.splice(index, 1, saved)
     else {
       employees.value.push(saved)
-      if (salaryUnlocked.value) salaryDrafts[saved.id] = { monthlySalary: null, entitledRestDays: null }
+      if (salaryUnlocked.value) {
+        salaryDrafts[saved.id] = { monthlySalary: null, entitledRestDays: null }
+        salaryBaseline[saved.id] = { monthlySalary: null, entitledRestDays: null }
+      }
     }
     employeeDialogVisible.value = false
     toast.add({ severity: 'success', summary: editingEmployee.value ? '员工已更新' : '员工已新增', detail: saved.name, life: 2200 })
@@ -213,6 +246,7 @@ async function removeEmployee(employee: AttendanceEmployee) {
     employees.value = employees.value.filter(row => row.id !== employee.id)
     records.value = records.value.filter(row => row.employeeId !== employee.id)
     delete salaryDrafts[employee.id]
+    delete salaryBaseline[employee.id]
     toast.add({ severity: 'info', summary: '员工已删除', detail: employee.name, life: 2200 })
   } catch (error) {
     toast.add({ severity: 'error', summary: '员工删除失败', detail: errMsg(error), life: 3500 })
@@ -244,13 +278,23 @@ function resetSalaryDrafts(configs: Array<{
   entitledRestDays: number
 }>) {
   for (const key of Object.keys(salaryDrafts)) delete salaryDrafts[Number(key)]
+  for (const key of Object.keys(salaryBaseline)) delete salaryBaseline[Number(key)]
   const configByEmployee = new Map(configs.map(config => [config.employeeId, config]))
   for (const employee of employees.value) {
     const config = configByEmployee.get(employee.id)
-    salaryDrafts[employee.id] = {
+    const values = {
       monthlySalary: config?.monthlySalary ?? null,
       entitledRestDays: config?.entitledRestDays ?? null,
     }
+    salaryDrafts[employee.id] = { ...values }
+    salaryBaseline[employee.id] = { ...values }
+  }
+}
+
+/** 放弃所有未保存的修改，回到最近一次已保存的值 */
+function discardSalaryChanges() {
+  for (const [key, baseline] of Object.entries(salaryBaseline)) {
+    salaryDrafts[Number(key)] = { ...baseline }
   }
 }
 
@@ -307,39 +351,59 @@ function lockSalaryAccess() {
   salaryExportDialogVisible.value = false
   salarySessionPassword.value = ''
   for (const key of Object.keys(salaryDrafts)) delete salaryDrafts[Number(key)]
+  for (const key of Object.keys(salaryBaseline)) delete salaryBaseline[Number(key)]
 }
 
-async function saveEmployeeSalary(employee: AttendanceEmployee) {
-  const draft = salaryDrafts[employee.id]
-  if (!draft || !salarySessionPassword.value) return
-  const monthlySalary = Number(draft.monthlySalary || 0)
-  const entitledRestDays = Number(draft.entitledRestDays || 0)
-  if (monthlySalary < 0) {
-    toast.add({ severity: 'warn', summary: '月工资不能小于 0', life: 2000 })
-    return
-  }
-  if (entitledRestDays < 0 || entitledRestDays > 31) {
-    toast.add({ severity: 'warn', summary: '应休天数必须在 0 到 31 天之间', life: 2200 })
-    return
+/** 统一保存：一次性提交所有有改动的员工工资配置 */
+async function saveAllSalaries() {
+  if (salarySaving.value || !salarySessionPassword.value) return
+  const pending = dirtyRows.value
+  if (pending.length === 0) return
+
+  for (const row of pending) {
+    if (row.monthlySalary < 0) {
+      toast.add({ severity: 'warn', summary: '月工资不能小于 0', detail: row.employee.name, life: 2400 })
+      return
+    }
+    if (row.entitledRestDays < 0 || row.entitledRestDays > 31) {
+      toast.add({ severity: 'warn', summary: '应休天数必须在 0 到 31 天之间', detail: row.employee.name, life: 2600 })
+      return
+    }
   }
 
-  salarySavingEmployeeId.value = employee.id
+  salarySaving.value = true
+  const failed: string[] = []
+  let succeeded = 0
   try {
-    const saved = await saveAttendanceSalaryConfig({
-      employeeId: employee.id,
-      month: month.value,
-      monthlySalary,
-      entitledRestDays,
-    }, salarySessionPassword.value)
-    salaryDrafts[employee.id] = {
-      monthlySalary: saved.monthlySalary,
-      entitledRestDays: saved.entitledRestDays,
+    for (const row of pending) {
+      try {
+        const saved = await saveAttendanceSalaryConfig({
+          employeeId: row.employee.id,
+          month: month.value,
+          monthlySalary: row.monthlySalary,
+          entitledRestDays: row.entitledRestDays,
+        }, salarySessionPassword.value)
+        const values = {
+          monthlySalary: saved.monthlySalary,
+          entitledRestDays: saved.entitledRestDays,
+        }
+        salaryDrafts[row.employee.id] = { ...values }
+        salaryBaseline[row.employee.id] = { ...values }
+        succeeded += 1
+      } catch (error) {
+        failed.push(`${row.employee.name}：${errMsg(error)}`)
+      }
     }
-    toast.add({ severity: 'success', summary: '工资配置已保存', detail: `${employee.name} · ${month.value}`, life: 1800 })
-  } catch (error) {
-    toast.add({ severity: 'error', summary: '工资配置保存失败', detail: errMsg(error), life: 3500 })
   } finally {
-    salarySavingEmployeeId.value = null
+    salarySaving.value = false
+  }
+
+  if (failed.length === 0) {
+    toast.add({ severity: 'success', summary: '工资配置已保存', detail: `${succeeded} 名员工 · ${month.value}`, life: 2000 })
+  } else if (succeeded > 0) {
+    toast.add({ severity: 'warn', summary: `已保存 ${succeeded} 人，${failed.length} 人失败`, detail: failed.join('；'), life: 4500 })
+  } else {
+    toast.add({ severity: 'error', summary: '工资配置保存失败', detail: failed.join('；'), life: 4500 })
   }
 }
 
@@ -779,10 +843,10 @@ onMounted(() => {
 <template>
   <main class="fui-attendance-workspace" aria-label="员工考勤管理工作台">
     <!-- ── 1. Page Header & Toolbar ── -->
-    <header class="fui-attendance-header">
-      <div class="fui-header-info">
-        <h1 class="fui-header-title">考勤管理</h1>
-        <p class="fui-header-subtitle">按月维护员工每日考勤，点击日期方块快速切换全勤、半天、休息</p>
+    <header class="page-bar">
+      <div class="page-heading">
+        <h1>考勤管理</h1>
+        <p class="heading-desc">按月维护员工每日考勤，点击日期方块快速切换全勤、半天、休息</p>
       </div>
 
       <div class="fui-header-actions">
@@ -878,7 +942,6 @@ onMounted(() => {
                   title="点击编辑员工"
                   @click="openEditEmployee(employee)"
                 >
-                  <span class="employee-avatar">{{ employee.name.slice(0, 1) }}</span>
                   <strong class="employee-name">{{ employee.name }}</strong>
                 </button>
               </th>
@@ -951,6 +1014,29 @@ onMounted(() => {
           </div>
         </div>
         <div v-if="salaryUnlocked" class="salary-header-actions">
+          <span class="salary-dirty-summary" :class="{ 'is-active': dirtyRows.length > 0 }">
+            {{ dirtyRows.length > 0 ? `${dirtyRows.length} 名员工待保存` : '全部修改已保存' }}
+          </span>
+          <Button
+            size="small"
+            severity="secondary"
+            text
+            :disabled="dirtyRows.length === 0 || salarySaving"
+            @click="discardSalaryChanges"
+          >
+            <FluentIcon name="dismiss" :size="14" />
+            <span>放弃修改</span>
+          </Button>
+          <Button
+            size="small"
+            class="fui-btn-primary"
+            :loading="salarySaving"
+            :disabled="dirtyRows.length === 0 || salarySaving"
+            @click="saveAllSalaries"
+          >
+            <FluentIcon :name="salarySaving ? 'sync' : 'save'" :size="14" :class="{ spin: salarySaving }" />
+            <span>{{ salarySaving ? '正在保存…' : `保存修改${dirtyRows.length > 0 ? ` (${dirtyRows.length})` : ''}` }}</span>
+          </Button>
           <Button
             size="small"
             class="fui-btn-primary"
@@ -964,7 +1050,7 @@ onMounted(() => {
             outlined
             size="small"
             class="fui-btn-secondary"
-            @click="lockSalaryAccess"
+            @click="confirmLockSalary"
           >
             <FluentIcon name="lock" :size="14" />
             <span>锁定工资</span>
@@ -1029,9 +1115,13 @@ onMounted(() => {
         </div>
 
         <div v-else class="salary-cards-grid">
-          <article v-for="row in salaryRows" :key="row.employee.id" class="salary-card">
+          <article
+            v-for="row in salaryRows"
+            :key="row.employee.id"
+            class="salary-card"
+            :class="{ 'is-dirty': isDraftDirty(row.employee.id) }"
+          >
             <header class="salary-card-header">
-              <span class="salary-avatar">{{ row.employee.name.slice(0, 1) }}</span>
               <div class="salary-card-id">
                 <strong>{{ row.employee.name }}</strong>
                 <small>{{ row.employee.employeeNo || `${month} 工资` }}</small>
@@ -1115,20 +1205,10 @@ onMounted(() => {
                 <span class="payable-label">本月应发工资</span>
                 <strong class="payable-val tnum">{{ formatMoney(row.payableSalary) }}</strong>
               </div>
-              <Button
-                size="small"
-                class="fui-btn-save-salary"
-                :loading="salarySavingEmployeeId === row.employee.id"
-                :disabled="salarySavingEmployeeId !== null && salarySavingEmployeeId !== row.employee.id"
-                @click="saveEmployeeSalary(row.employee)"
-              >
-                <FluentIcon
-                  :name="salarySavingEmployeeId === row.employee.id ? 'sync' : 'save'"
-                  :size="13"
-                  :class="{ spin: salarySavingEmployeeId === row.employee.id }"
-                />
-                <span>保存</span>
-              </Button>
+              <span v-if="isDraftDirty(row.employee.id)" class="salary-dirty-flag">
+                <FluentIcon name="edit" :size="12" />
+                <span>未保存</span>
+              </span>
             </footer>
           </article>
         </div>
@@ -1351,7 +1431,7 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 16px 20px 28px;
+  padding: 0 20px 28px;
   overflow-y: auto;
   background: var(--fui-neutral-bg-3);
   color: var(--fui-text-2);
@@ -1370,32 +1450,49 @@ onMounted(() => {
 
 }
 
-/* ── 1. Page Header & Actions ── */
-.fui-attendance-header {
+/* ── 1. 顶部通栏标题栏 (对齐 CustomerView / SupplierView / GoodsView 的 .page-bar) ── */
+/* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片。
+   本页内容区自身滚动，故标题栏吸顶。 */
+.page-bar {
+  min-height: 52px;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 -20px;
+  padding: 0 20px;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
-.fui-header-info {
+.page-heading {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 2px;
+  min-width: 0;
 }
 
-.fui-header-title {
+.page-heading h1 {
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--fui-text-1);
+  line-height: 1.25;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
 }
 
-.fui-header-subtitle {
+.heading-desc {
   margin: 0;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--fui-text-3);
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .fui-header-actions {
@@ -1677,20 +1774,6 @@ thead .employee-col {
   background: var(--fui-neutral-hover);
 }
 
-.employee-avatar {
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--fui-brand-subtle);
-  color: var(--fui-brand);
-  font-size: 11px;
-  font-weight: 600;
-}
-
 .employee-name {
   overflow: hidden;
   color: var(--fui-text-1);
@@ -1933,6 +2016,18 @@ thead .employee-col {
   gap: 8px;
 }
 
+.salary-dirty-summary {
+  margin-right: 2px;
+  color: var(--fui-text-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.salary-dirty-summary.is-active {
+  color: var(--fui-warning-fg);
+  font-weight: 600;
+}
+
 /* Salary Locked Card */
 .salary-locked-panel {
   display: grid;
@@ -2066,6 +2161,11 @@ thead .employee-col {
   box-shadow: var(--fui-shadow-flyout);
 }
 
+.salary-card.is-dirty {
+  border-color: var(--fui-warning-fg);
+  box-shadow: 0 0 0 1px var(--fui-warning-fg), var(--fui-shadow-card);
+}
+
 .salary-card-header {
   display: flex;
   align-items: center;
@@ -2073,20 +2173,6 @@ thead .employee-col {
   padding: 10px 12px;
   border-bottom: 1px solid var(--fui-stroke-2);
   background: var(--fui-neutral-bg-2);
-}
-
-.salary-avatar {
-  width: 30px;
-  height: 30px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--fui-brand-subtle);
-  color: var(--fui-brand);
-  font-size: 12px;
-  font-weight: 600;
 }
 
 .salary-card-id {
@@ -2277,21 +2363,20 @@ thead .employee-col {
   font-family: var(--fui-font-number);
 }
 
-.fui-btn-save-salary {
-  height: 28px;
-  padding: 0 10px;
-  border-radius: var(--fui-radius-md);
-  font-size: 12px;
+/* 未保存标记：卡片右下角，与顶部统一保存按钮呼应 */
+.salary-dirty-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-warning-border, var(--fui-stroke-1));
+  border-radius: var(--fui-radius-circular, 999px);
+  background: var(--fui-warning-bg, var(--fui-neutral-bg-4));
+  color: var(--fui-warning-fg);
+  font-size: 11px;
   font-weight: 600;
-  border-color: var(--fui-brand) !important;
-  background: var(--fui-brand) !important;
-  color: #FFFFFF !important;
-  box-shadow: none !important;
-}
-
-.fui-btn-save-salary:hover {
-  border-color: var(--fui-brand-hover) !important;
-  background: var(--fui-brand-hover) !important;
+  white-space: nowrap;
 }
 
 /* ── 5. Common Dialog Styles ── */
@@ -2443,9 +2528,17 @@ thead .employee-col {
 
 /* ── Responsive ── */
 @media (max-width: 820px) {
-  .fui-attendance-header {
+  .fui-attendance-workspace {
+    padding: 0 10px 20px;
+  }
+  .page-bar {
+    margin: 0 -10px;
+    padding: 8px 10px;
     flex-direction: column;
     align-items: stretch;
+  }
+  .heading-desc {
+    white-space: normal;
   }
   .fui-header-actions {
     flex-wrap: wrap;

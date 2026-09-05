@@ -189,6 +189,19 @@ function escapeHtml(text: unknown): string {
     .replace(/'/g, '&#039;')
 }
 
+function ttRow(label: string, value: string, tnum = false) {
+  return `<div class="tt-row"><span class="tt-label">${escapeHtml(label)}</span><span class="tt-val${tnum ? ' tnum' : ''}">${escapeHtml(value)}</span></div>`
+}
+
+function richTooltip(body: string, maxWidth?: number) {
+  return {
+    value: `<div class="tt-card"${maxWidth ? ` style="max-width:${maxWidth}px"` : ''}>${body}</div>`,
+    escape: false,
+    class: 'rich-tooltip',
+    showDelay: 120,
+  }
+}
+
 function getPaymentTooltipConfig(r: PurchaseRecord) {
   const isReturn = r.qty < 0
   const isPaid = r.payStatus === 1
@@ -196,105 +209,32 @@ function getPaymentTooltipConfig(r: PurchaseRecord) {
   const formattedAmount = '¥' + Number(amountVal || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
   if (isPaid) {
-    const statusText = isReturn ? '已退款' : '已付款'
-    const methodLabel = isReturn ? '退款方式' : '付款方式'
-    const timeLabel = isReturn ? '退款时间' : '付款时间'
-    const methodVal = escapeHtml(r.payMethod || '未记录')
-    const timeVal = escapeHtml(r.payDate || r.date || '未记录')
-    const actionHint = isReturn ? '点击状态徽标可撤销退款' : '点击状态徽标可撤销付款'
-
-    const html = `
-      <div class="pv-custom-tooltip-card">
-        <div class="pv-tt-header">
-          <span class="pv-tt-tag success">${statusText}</span>
-          <span class="pv-tt-amount">${formattedAmount}</span>
-        </div>
-        <div class="pv-tt-divider"></div>
-        <div class="pv-tt-grid">
-          <div class="pv-tt-item">
-            <span class="pv-tt-label">${methodLabel}</span>
-            <span class="pv-tt-val">${methodVal}</span>
-          </div>
-          <div class="pv-tt-item">
-            <span class="pv-tt-label">${timeLabel}</span>
-            <span class="pv-tt-val tnum">${timeVal}</span>
-          </div>
-        </div>
-        <div class="pv-tt-footer">
-          <span class="pv-tt-hint">${actionHint}</span>
-        </div>
-      </div>
-    `
-    return {
-      value: html,
-      escape: false,
-      class: 'pv-rich-tooltip',
-      showDelay: 120,
-    }
-  } else {
-    const statusText = isReturn ? '待退款' : '待付款'
-    const actionHint = isReturn ? '点击登记退款信息' : '点击登记付款信息'
-
-    const html = `
-      <div class="pv-custom-tooltip-card">
-        <div class="pv-tt-header">
-          <span class="pv-tt-tag warning">${statusText}</span>
-          <span class="pv-tt-amount muted">${formattedAmount}</span>
-        </div>
-        <div class="pv-tt-footer">
-          <span class="pv-tt-hint">${actionHint}</span>
-        </div>
-      </div>
-    `
-    return {
-      value: html,
-      escape: false,
-      class: 'pv-rich-tooltip',
-      showDelay: 120,
-    }
+    const body = [
+      `<div class="tt-title">${isReturn ? '已退款' : '已付款'}</div>`,
+      ttRow(isReturn ? '退款金额' : '付款金额', formattedAmount, true),
+      ttRow(isReturn ? '退款方式' : '付款方式', r.payMethod || '未记录'),
+      ttRow(isReturn ? '退款时间' : '付款时间', r.payDate || r.date || '未记录', true),
+      `<div class="tt-hint">${isReturn ? '点击状态徽标可撤销退款' : '点击状态徽标可撤销付款'}</div>`,
+    ].join('')
+    return richTooltip(body)
   }
+
+  const body = [
+    `<div class="tt-title">${isReturn ? '待退款' : '待付款'}</div>`,
+    ttRow(isReturn ? '应退金额' : '应付金额', formattedAmount, true),
+    `<div class="tt-hint">${isReturn ? '点击登记退款信息' : '点击登记付款信息'}</div>`,
+  ].join('')
+  return richTooltip(body)
 }
 
 function getAddressTooltipConfig(r: PurchaseRecord) {
   if (!r.address) return undefined
-  const html = `
-    <div class="pv-custom-tooltip-card">
-      <div class="pv-tt-header">
-        <span class="pv-tt-title">
-          <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" style="display: inline-block; vertical-align: -2px; color: #60a5fa"><path d="M8 1a5 5 0 0 0-5 5c0 3.5 5 9 5 9s5-5.5 5-9a5 5 0 0 0-5-5zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>
-          送货地址
-        </span>
-      </div>
-      <div class="pv-tt-content">${escapeHtml(r.address)}</div>
-    </div>
-  `
-  return {
-    value: html,
-    escape: false,
-    class: 'pv-rich-tooltip',
-    showDelay: 150,
-  }
+  return richTooltip(`<div class="tt-title">送货地址</div><div class="tt-text">${escapeHtml(r.address)}</div>`)
 }
 
 function getRemarkTooltipConfig(r: PurchaseRecord) {
   if (!r.remark) return undefined
-  const html = `
-    <div class="pv-custom-tooltip-card">
-      <div class="pv-tt-header">
-        <span class="pv-tt-title">
-          <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" style="display: inline-block; vertical-align: -2px; color: #fbbf24"><path d="M2.5 3A1.5 1.5 0 0 0 1 4.5v7A1.5 1.5 0 0 0 2.5 13h2v2.25a.75.75 0 0 0 1.28.53L8.56 13h4.94a1.5 1.5 0 0 0 1.5-1.5v-7A1.5 1.5 0 0 0 13.5 3h-11z"/></svg>
-          备注说明
-        </span>
-      </div>
-      <div class="pv-tt-content">${escapeHtml(r.remark)}</div>
-    </div>
-  `
-  return {
-    value: html,
-    escape: false,
-    class: 'pv-rich-tooltip',
-    showDelay: 150,
-  }
+  return richTooltip(`<div class="tt-title">备注说明</div><div class="tt-text">${escapeHtml(r.remark)}</div>`)
 }
 </script>
 

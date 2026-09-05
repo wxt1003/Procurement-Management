@@ -10,7 +10,6 @@ import { getGoods, getGoodsPaged, getGoodsStats, getGoodsUnits, getGoodsSpecs, c
 import { getSuppliers } from '../services/supplierService'
 import GoodsFormModal from '../components/goods/GoodsFormModal.vue'
 import Pagination from '../components/layout/Pagination.vue'
-import KpiCard from '../components/common/KpiCard.vue'
 import SearchBox from '../components/common/SearchBox.vue'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
@@ -18,7 +17,6 @@ import { useCrudModal } from '../composables/useCrudModal'
 import { usePagedList } from '../composables/usePagedList'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { downloadExcel as downloadExcelFile, readDelimitedRows } from '../utils/excel'
-import { formatMoney } from '../utils/money'
 import type { Goods, Supplier, GoodsFilters, GoodsStats, CreateGoodsDto } from '../types'
 
 // Translate legacy English supplier type values to Chinese labels
@@ -73,7 +71,23 @@ const {
 })
 
 const configuredAttributeCount = computed(() => goodsUnits.value.length + goodsSpecs.value.length)
-const catalogValueText = computed(() => `¥${formatMoney(goodsStats.value.totalCatalogValue)}`)
+
+/** 「规格与单位」悬浮明细：拆分展示规格数与单位数 */
+const attributeTooltip = computed(() => {
+  const rows = [
+    { label: '规格', count: goodsSpecs.value.length },
+    { label: '单位', count: goodsUnits.value.length },
+  ]
+    .map(item => `<div class="stat-tt-row"><span class="stat-tt-label">${item.label}</span><span class="stat-tt-count">${item.count}</span></div>`)
+    .join('')
+  return {
+    value: `<div class="stat-tt-card"><div class="stat-tt-title">已配置的商品属性</div>${rows}</div>`,
+    escape: false,
+    class: 'stat-detail-tooltip',
+    showDelay: 120,
+  }
+})
+
 const supplierOptions = computed(() => {
   return suppliers.value.map(supplier => {
     const subParts = [supplier.type ? supplierTypeLabel(supplier.type) : '', supplier.address].filter(Boolean)
@@ -296,41 +310,29 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 
 <template>
   <main class="fui-goods-workspace" aria-label="商品档案管理工作台">
-    <!-- ── 1. Top KPI Summary Grid ── -->
-    <section class="fui-goods-kpi-grid" aria-label="商品指标概览">
-      <KpiCard
-        title="商品总数"
-        subtitle="(Total Goods)"
-        :value="goodsStats.totalGoods.toLocaleString()"
-        description="当前商品档案总量"
-        icon="package"
-        tone="primary"
-      />
-      <KpiCard
-        title="目录总价值"
-        subtitle="(Catalog Value)"
-        :value="catalogValueText"
-        description="按商品当前单价汇总"
-        icon="currency-yen"
-        tone="success"
-      />
-      <KpiCard
-        title="关联供应商"
-        subtitle="(Suppliers)"
-        :value="goodsStats.linkedSupplierCount"
-        description="已有商品关联的供应商"
-        icon="building-store"
-        tone="info"
-      />
-      <KpiCard
-        title="规格与单位"
-        subtitle="(Attributes)"
-        :value="configuredAttributeCount"
-        :description="`${goodsSpecs.length} 个规格 · ${goodsUnits.length} 个单位`"
-        icon="ruler-measure"
-        tone="warning"
-      />
-    </section>
+    <!-- ── 1. 顶部标题与极简统计条 ── -->
+    <header class="page-bar" role="region" aria-label="商品指标概览">
+      <div class="page-heading">
+        <h1>商品管理</h1>
+        <p class="heading-desc">统一维护商品档案、规格单位与供应商关联</p>
+      </div>
+
+      <div class="stat-chips">
+        <div class="stat-chip" title="档案库中商品总数">
+          <span class="stat-label">商品总数</span>
+          <span class="stat-value tnum">{{ goodsStats.totalGoods }}</span>
+          <span class="stat-label">件</span>
+        </div>
+
+        <div class="stat-divider"></div>
+
+        <div class="stat-chip is-hoverable" v-tooltip.bottom="attributeTooltip">
+          <span class="stat-label">规格与单位</span>
+          <span class="stat-value tnum">{{ configuredAttributeCount }}</span>
+          <span class="stat-label">项</span>
+        </div>
+      </div>
+    </header>
 
     <!-- ── 2. Unified Toolbar & Actions ── -->
     <div class="fui-toolbar-row">
@@ -583,7 +585,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px 20px;
+  padding: 0 20px 16px;
   overflow: hidden;
   background: var(--fui-neutral-bg-3);
   color: var(--fui-text-2);
@@ -602,34 +604,101 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 
 }
 
-/* ── 1. Top KPI Summary Grid ── */
-.fui-goods-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+/* ── 1. 顶部标题与极简统计条 (对齐 CustomerView 的 .page-bar / .stat-chips) ── */
+/* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片 */
+.page-bar {
+  min-height: 52px;
+  margin: 0 -20px;
+  padding: 0 20px;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex: 0 0 auto;
+}
+
+.page-heading {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.page-heading h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--fui-text-1);
+  line-height: 1.25;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+}
+
+.heading-desc {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--fui-text-3);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.stat-chips {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-left: 20px;
+  margin-left: 4px;
+  border-left: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-2);
+  font-size: 12.5px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.stat-chip {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+/* 可悬浮查看明细的统计项 */
+.stat-chip.is-hoverable {
+  cursor: default;
+  border-bottom: 1px dashed var(--fui-stroke-1);
+  padding-bottom: 1px;
+}
+
+.stat-chip.is-hoverable:hover .stat-value,
+.stat-chip.is-hoverable:hover .stat-label {
+  color: var(--fui-brand);
+}
+
+.stat-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--fui-text-3);
+  white-space: nowrap;
+}
+
+.stat-value {
+  font-family: var(--fui-font-number);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fui-text-1);
+  white-space: nowrap;
+}
+
+.stat-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--fui-stroke-1);
   flex-shrink: 0;
 }
-
-.fui-goods-kpi-grid :deep(.pm-kpi-card) {
-  height: 110px;
-  min-height: 110px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-card);
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
-}
-
-.fui-goods-kpi-grid :deep(.pm-kpi-card:hover) {
-  transform: none;
-  border-color: var(--fui-stroke-1);
-  box-shadow: var(--fui-shadow-flyout);
-}
-
-.fui-goods-kpi-grid :deep(.pm-kpi-card.tone-primary) { --kpi-accent: var(--fui-brand); }
-.fui-goods-kpi-grid :deep(.pm-kpi-card.tone-info) { --kpi-accent: var(--fui-info-fg); }
-.fui-goods-kpi-grid :deep(.pm-kpi-card.tone-success) { --kpi-accent: var(--fui-success-fg); }
-.fui-goods-kpi-grid :deep(.pm-kpi-card.tone-warning) { --kpi-accent: var(--fui-warning-fg); }
 
 /* ── 2. Toolbar & Actions ── */
 .fui-toolbar-row {
@@ -1004,9 +1073,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 
 /* ── Responsive rules ── */
 @media (max-width: 1280px) {
-  .fui-goods-kpi-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
   .fui-toolbar-row {
     flex-wrap: wrap;
   }
@@ -1023,8 +1089,8 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   .fui-goods-workspace {
     overflow-y: auto;
   }
-  .fui-goods-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .stat-chips {
+    display: none;
   }
   .fui-filter-card {
     flex-wrap: wrap;
@@ -1036,10 +1102,11 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 
 @media (max-width: 700px) {
   .fui-goods-workspace {
-    padding: 10px;
+    padding: 0 10px 10px;
   }
-  .fui-goods-kpi-grid {
-    grid-template-columns: 1fr;
+  .page-bar {
+    margin: 0 -10px;
+    padding: 0 10px;
   }
   .fui-page-actions {
     width: 100%;

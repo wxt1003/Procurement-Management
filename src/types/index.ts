@@ -486,6 +486,15 @@ export interface QuoteFilters {
   pageSize?: number
 }
 
+export interface QuoteStats {
+  total: number
+  monthNew: number
+  draft: number
+  sent: number
+  confirmed: number
+  voided: number
+}
+
 export interface QuoteCompanyInfo {
   name: string
   contact: string

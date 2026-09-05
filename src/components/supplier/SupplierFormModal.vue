@@ -2,15 +2,21 @@
 import { reactive, watch, ref } from 'vue'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
-import { addSupplierType, deleteSupplierType } from '../../services/supplierService'
+import { addSupplierType, deleteSupplierType, getSuppliers } from '../../services/supplierService'
 import { errMsg } from '../../utils/errors'
 import type { Supplier, CreateSupplierDto } from '../../types'
 
-const props = defineProps<{
-  visible: boolean
-  editing: Supplier | null
-  supplierTypes: string[]
-}>()
+const props = withDefaults(
+  defineProps<{
+    visible: boolean
+    editing: Supplier | null
+    supplierTypes: string[]
+    existingSuppliers?: Supplier[]
+  }>(),
+  {
+    existingSuppliers: () => [],
+  },
+)
 
 const emit = defineEmits<{
   save: [data: CreateSupplierDto]
@@ -33,7 +39,8 @@ const form = reactive<CreateSupplierDto>({
   remark: '',
 })
 
-const nameErr = ref(false)
+const nameErr = ref('')
+const fallbackSuppliers = ref<Supplier[]>([])
 const localTypes = ref<string[]>([])
 const addingType = ref(false)
 const newType = ref('')
@@ -53,9 +60,42 @@ function syncTypes() {
   localTypes.value = [...incoming.filter(Boolean)]
 }
 
-watch(() => props.visible, (v) => {
+function isDuplicateSupplierName(name: string): boolean {
+  const clean = name.trim().toLowerCase()
+  if (!clean) return false
+  const list = (props.existingSuppliers && props.existingSuppliers.length > 0)
+    ? props.existingSuppliers
+    : fallbackSuppliers.value
+  return list.some(s => {
+    if (props.editing && s.id === props.editing.id) return false
+    return s.name.trim().toLowerCase() === clean
+  })
+}
+
+function validateName(): boolean {
+  const clean = form.name.trim()
+  if (!clean) {
+    nameErr.value = '供应商名称不能为空'
+    return false
+  }
+  if (isDuplicateSupplierName(clean)) {
+    nameErr.value = '供应商名称已存在，不允许重复添加'
+    return false
+  }
+  nameErr.value = ''
+  return true
+}
+
+watch(() => props.visible, async (v) => {
   if (!v) return
   syncTypes()
+  if (!props.existingSuppliers || props.existingSuppliers.length === 0) {
+    try {
+      fallbackSuppliers.value = await getSuppliers()
+    } catch {
+      fallbackSuppliers.value = []
+    }
+  }
   if (props.editing) {
     form.name    = props.editing.name
     form.type    = normalizeType(props.editing.type)
@@ -71,7 +111,7 @@ watch(() => props.visible, (v) => {
     form.brands  = []
     form.remark  = ''
   }
-  nameErr.value = false
+  nameErr.value = ''
   typeErr.value = ''
   addingType.value = false
   newType.value = ''
@@ -85,7 +125,7 @@ watch(() => props.visible, (v) => {
 watch(() => props.supplierTypes, syncTypes, { deep: true, immediate: true })
 
 function doSave() {
-  if (!form.name.trim()) { nameErr.value = true; return }
+  if (!validateName()) return
   if (!form.type.trim()) { typeErr.value = '请选择或新增分类'; return }
   emit('save', { ...form, name: form.name.trim(), brands: [...form.brands] })
 }
@@ -205,11 +245,13 @@ function onUpdateVisible(v: boolean) {
               id="sf-name"
               v-model="form.name"
               class="f-input"
-              :class="{ 'is-invalid': nameErr }"
+              :class="{ 'is-invalid': !!nameErr }"
               autofocus
-              @input="nameErr = false"
+              @input="nameErr = ''"
+              @blur="form.name.trim() && validateName()"
+              @keyup.enter="doSave"
             />
-            <small v-if="nameErr" class="f-err-text">供应商名称不能为空</small>
+            <small v-if="nameErr" class="f-err-text">{{ nameErr }}</small>
           </div>
 
           <div class="f-field">

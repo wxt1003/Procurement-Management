@@ -272,41 +272,39 @@ onMounted(() => {
 
 <template>
   <div class="todo-page" role="main" aria-label="待办事项看板">
-    <header class="todo-workspace-header">
-      <div class="todo-title-block">
-        <span class="page-eyebrow"><FluentIcon name="checklist" :size="14" /> 工作安排</span>
+    <header class="page-bar">
+      <div class="page-heading">
         <h1>待办事项</h1>
-        <p>管理日常工作任务、跟进状态和截止时间</p>
+        <p class="heading-desc">管理日常工作任务、跟进状态和截止时间</p>
       </div>
 
-      <section class="todo-summary" aria-label="任务概览">
-        <div class="summary-item summary-active">
-          <FluentIcon name="checklist" :size="18" />
-          <div>
-            <span>待跟进</span>
-            <strong>{{ activeCount }}</strong>
-          </div>
+      <div class="stat-chips" aria-label="任务概览">
+        <div class="stat-chip" title="尚未完成的任务">
+          <span class="stat-label">待跟进</span>
+          <span class="stat-value tnum">{{ activeCount }}</span>
         </div>
-        <div class="summary-item summary-overdue">
-          <FluentIcon name="warning" :size="18" />
-          <div>
-            <span>已逾期</span>
-            <strong>{{ overdueCount }}</strong>
-          </div>
-        </div>
-        <div class="summary-item summary-done">
-          <FluentIcon name="checkmark-circle" :size="18" />
-          <div>
-            <span>已完成</span>
-            <strong>{{ doneCount }}</strong>
-          </div>
-        </div>
-      </section>
 
-      <Button class="todo-create-btn" @click="openCreate()">
-        <FluentIcon name="add" :size="14" />
-        <span>新增任务</span>
-      </Button>
+        <div class="stat-divider"></div>
+
+        <div class="stat-chip" title="已过截止日期且未完成的任务">
+          <span class="stat-label">已逾期</span>
+          <span class="stat-value tnum" :class="{ danger: overdueCount > 0 }">{{ overdueCount }}</span>
+        </div>
+
+        <div class="stat-divider"></div>
+
+        <div class="stat-chip" title="已完成的任务">
+          <span class="stat-label">已完成</span>
+          <span class="stat-value tnum">{{ doneCount }}</span>
+        </div>
+      </div>
+
+      <div class="page-actions">
+        <Button class="todo-create-btn" @click="openCreate()">
+          <FluentIcon name="add" :size="14" />
+          <span>新增任务</span>
+        </Button>
+      </div>
     </header>
 
     <section class="todo-toolbar" aria-label="任务筛选">
@@ -605,7 +603,7 @@ onMounted(() => {
 
   height: 100%;
   overflow: auto;
-  padding: 16px 20px 24px;
+  padding: 0 20px 24px;
   background: var(--fui-neutral-bg-3);
   color: var(--fui-text-1);
   font-family: var(--fui-font-base);
@@ -624,131 +622,108 @@ onMounted(() => {
 
 }
 
-/* ── Workspace Header ── */
-.todo-workspace-header {
-  display: grid;
-  grid-template-columns: minmax(230px, 1fr) auto auto;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 12px;
-  padding: 12px 16px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
+/* ── 顶部通栏标题栏与极简统计条 (对齐其余工作台页面) ── */
+/* 通栏：抵消 .todo-page 的左右内边距，横贯整个右侧内容区，不做成卡片。
+   本页内容区自身滚动，故标题栏吸顶。 */
+.page-bar {
+  min-height: 52px;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 -20px 12px;
+  padding: 0 20px;
   background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-card);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex: 0 0 auto;
 }
 
-.todo-title-block {
+.page-heading {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
   min-width: 0;
 }
 
-.page-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--fui-text-3);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.page-eyebrow i {
-  color: var(--fui-brand);
-  font-size: 14px;
-}
-
-.todo-title-block h1 {
-  margin: 2px 0 0;
+.page-heading h1 {
+  margin: 0;
   color: var(--fui-text-1);
   font-size: 16px;
   font-weight: 600;
-  letter-spacing: 0;
+  line-height: 1.25;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
 }
 
-.todo-title-block p {
-  margin: 2px 0 0;
-  color: var(--fui-text-3);
-  font-size: 12px;
-  font-weight: 400;
-}
-
-/* ── KPI Summary Cards ── */
-.todo-summary {
-  display: flex;
-  align-items: center;
-  gap: 0;
+.heading-desc {
   margin: 0;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1);
-  overflow: hidden;
-  box-shadow: var(--fui-shadow-card);
+  color: var(--fui-text-3);
+  font-size: 11.5px;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
-.summary-item {
+.page-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 96px;
-  padding: 6px 12px;
-  border-right: 1px solid var(--fui-stroke-2);
-  background: var(--fui-neutral-bg-1);
+  flex-shrink: 0;
 }
 
-.summary-item:last-child {
-  border-right: 0;
-}
-
-.summary-item > i {
-  display: inline-flex;
+.stat-chips {
+  flex: 1 1 auto;
+  display: flex;
   align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--fui-radius-md);
-  font-size: 14px;
+  gap: 16px;
+  padding-left: 20px;
+  margin-left: 4px;
+  border-left: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-2);
+  font-size: 12.5px;
+  overflow: hidden;
+  min-width: 0;
 }
 
-.summary-active > i {
-  background: var(--fui-brand-subtle);
-  color: var(--fui-brand);
+.stat-chip {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
 }
 
-.summary-overdue > i {
-  background: var(--fui-status-danger-bg);
-  color: var(--fui-status-danger-fg);
-}
-
-.summary-done > i {
-  background: var(--fui-status-success-bg);
-  color: var(--fui-status-success-fg);
-}
-
-.summary-item span {
-  display: block;
+.stat-label {
+  font-size: 11.5px;
+  font-weight: 500;
   color: var(--fui-text-3);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.1;
+  white-space: nowrap;
 }
 
-.summary-item strong {
-  display: block;
-  margin-top: 2px;
-  color: var(--fui-text-1);
+.stat-value {
   font-family: var(--fui-font-number);
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.3px;
-  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fui-text-1);
+  white-space: nowrap;
 }
 
-.summary-overdue strong {
+.stat-value.danger {
   color: var(--fui-status-danger-fg);
 }
 
-.summary-done strong {
-  color: var(--fui-status-success-fg);
+.stat-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--fui-stroke-1);
+  flex-shrink: 0;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
 }
 
 /* ── Toolbar & Filter Controls ── */
@@ -1351,15 +1326,8 @@ onMounted(() => {
 }
 
 @media (max-width: 1180px) {
-  .todo-workspace-header {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .todo-summary {
-    grid-column: 1 / -1;
-    width: 100%;
-  }
-  .summary-item {
-    flex: 1;
+  .stat-chips {
+    display: none;
   }
   .todo-toolbar {
     grid-template-columns: minmax(220px, 1fr) auto;
@@ -1371,18 +1339,17 @@ onMounted(() => {
 
 @media (max-width: 760px) {
   .todo-page {
-    padding: 14px 12px 18px;
+    padding: 0 12px 18px;
   }
-  .todo-workspace-header {
-    grid-template-columns: 1fr;
-    gap: 12px;
-    padding: 12px;
+  .page-bar {
+    margin: 0 -12px 12px;
+    padding: 8px 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
   }
-  .todo-summary {
-    grid-column: auto;
-  }
-  :deep(.todo-create-btn.p-button) {
-    justify-self: start;
+  .heading-desc {
+    white-space: normal;
   }
   .todo-toolbar {
     grid-template-columns: 1fr;

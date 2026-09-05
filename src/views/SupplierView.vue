@@ -6,7 +6,6 @@ import Checkbox from 'primevue/checkbox'
 import { getSuppliers, getSuppliersPaged, getSupplierTypes, createSupplier, updateSupplier, deleteSupplier } from '../services/supplierService'
 import SupplierFormModal from '../components/supplier/SupplierFormModal.vue'
 import Pagination from '../components/layout/Pagination.vue'
-import KpiCard from '../components/common/KpiCard.vue'
 import SearchBox from '../components/common/SearchBox.vue'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
@@ -59,9 +58,35 @@ const typeOptions = computed(() => [
   ...supplierTypes.value.map(type => ({ label: supplierTypeLabel(type), value: type })),
 ])
 
-const manufacturerCount = computed(() => allSuppliers.value.filter(s => ['manufacturer', '生产厂家'].includes(s.type)).length)
-const agentCount = computed(() => allSuppliers.value.filter(s => ['agent', '代理商'].includes(s.type)).length)
-const completeProfileCount = computed(() => allSuppliers.value.filter(s => s.phone.trim() && s.address.trim()).length)
+/** 按类型统计供应商数量，供「供应商总数」的悬浮明细使用 */
+const typeBreakdown = computed(() => {
+  const counts = new Map<string, number>()
+  for (const s of allSuppliers.value) {
+    const label = supplierTypeLabel(s.type) || '未分类'
+    counts.set(label, (counts.get(label) || 0) + 1)
+  }
+  return [...counts.entries()]
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'zh-CN'))
+})
+
+function escapeHtml(text: string) {
+  return text.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string))
+}
+
+const totalTooltip = computed(() => {
+  const rows = typeBreakdown.value.length
+    ? typeBreakdown.value
+        .map(item => `<div class="stat-tt-row"><span class="stat-tt-label">${escapeHtml(item.label)}</span><span class="stat-tt-count">${item.count}</span></div>`)
+        .join('')
+    : '<div class="stat-tt-empty">暂无供应商数据</div>'
+  return {
+    value: `<div class="stat-tt-card"><div class="stat-tt-title">各类型供应商数量</div>${rows}</div>`,
+    escape: false,
+    class: 'stat-detail-tooltip',
+    showDelay: 120,
+  }
+})
 
 function isSelected(supplier: Supplier) {
   return selected.value.some(s => s.id === supplier.id)
@@ -243,6 +268,16 @@ async function loadTypes() {
 }
 
 async function onSave(data: CreateSupplierDto) {
+  const cleanName = data.name.trim()
+  const isDuplicate = allSuppliers.value.some(s => {
+    if (editingSupplier.value && s.id === editingSupplier.value.id) return false
+    return s.name.trim().toLowerCase() === cleanName.toLowerCase()
+  })
+  if (isDuplicate) {
+    appToast.warn('供应商已存在', `已存在名为「${cleanName}」的供应商，不允许重复添加`, 3000)
+    return
+  }
+
   try {
     if (editingSupplier.value) {
       await updateSupplier(editingSupplier.value.id, data)
@@ -378,41 +413,21 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 
 <template>
   <div class="fui-supplier-workspace">
-    <!-- ── 1. Top KPI Summary Cards ── -->
-    <section class="fui-supplier-kpi-grid" aria-label="供应商指标概览">
-      <KpiCard
-        title="供应商总数"
-        subtitle="(Total Suppliers)"
-        :value="allSuppliers.length.toLocaleString()"
-        description="当前供应商档案总量"
-        icon="users-group"
-        tone="primary"
-      />
-      <KpiCard
-        title="生产厂家"
-        subtitle="(Manufacturers)"
-        :value="manufacturerCount"
-        description="直接生产供货渠道"
-        icon="building"
-        tone="info"
-      />
-      <KpiCard
-        title="代理商"
-        subtitle="(Agents)"
-        :value="agentCount"
-        description="代理与渠道合作方"
-        icon="star"
-        tone="warning"
-      />
-      <KpiCard
-        title="资料完整"
-        subtitle="(Complete Profiles)"
-        :value="completeProfileCount"
-        description="已填写电话与地址"
-        icon="checkmark-circle"
-        tone="success"
-      />
-    </section>
+    <!-- ── 1. 顶部标题与极简统计条 ── -->
+    <header class="page-bar" role="region" aria-label="供应商指标概览">
+      <div class="page-heading">
+        <h1>供应商管理</h1>
+        <p class="heading-desc">统一维护供应商档案、品牌代理与联系方式</p>
+      </div>
+
+      <div class="stat-chips">
+        <div class="stat-chip is-hoverable" v-tooltip.bottom="totalTooltip">
+          <span class="stat-label">供应商总数</span>
+          <span class="stat-value tnum">{{ allSuppliers.length }}</span>
+          <span class="stat-label">家</span>
+        </div>
+      </div>
+    </header>
 
     <!-- ── 2. Unified Toolbar & Actions ── -->
     <div class="fui-toolbar-row">
@@ -673,6 +688,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
     :visible="modalVisible"
     :editing="editingSupplier"
     :supplier-types="supplierTypes"
+    :existing-suppliers="allSuppliers"
     @save="onSave"
     @type-added="loadTypes"
     @close="closeModal"
@@ -700,7 +716,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 16px 20px 24px;
+  padding: 0 20px 24px;
   overflow: hidden;
   background-color: var(--fui-neutral-bg-3);
   color: var(--fui-text-2);
@@ -752,12 +768,106 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 /* ── PrimeVue 组件观感 = 全局 Aura token（src/primevue.ts）；此处仅保留布局/宽度 ── */
 .fui-type-select { width: 156px; flex-shrink: 0; }
 
-/* ── 2. KPI Summary Grid ── */
-.fui-supplier-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+/* ── 2. 顶部标题与极简统计条 (对齐 CustomerView 的 .page-bar / .stat-chips) ── */
+/* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片 */
+.page-bar {
+  min-height: 52px;
+  margin: 0 -20px;
+  padding: 0 20px;
+  background-color: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex: 0 0 auto;
+}
+
+.page-heading {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.page-heading h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--fui-text-1);
+  line-height: 1.25;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+}
+
+.heading-desc {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--fui-text-3);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.stat-chips {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-left: 20px;
+  margin-left: 4px;
+  border-left: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-2);
+  font-size: 12.5px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.stat-chip {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+/* 可悬浮查看明细的统计项 */
+.stat-chip.is-hoverable {
+  cursor: default;
+  border-bottom: 1px dashed var(--fui-stroke-1);
+  padding-bottom: 1px;
+}
+
+.stat-chip.is-hoverable:hover .stat-value,
+.stat-chip.is-hoverable:hover .stat-label {
+  color: var(--fui-brand);
+}
+
+.stat-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--fui-text-3);
+  white-space: nowrap;
+}
+
+.stat-value {
+  font-family: var(--fui-font-number);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fui-text-1);
+  white-space: nowrap;
+}
+
+.stat-divider {
+  width: 1px;
+  height: 14px;
+  background-color: var(--fui-stroke-1);
   flex-shrink: 0;
+}
+
+.tnum {
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
 }
 
 /* ── 3. Toolbar & Filter Row ── */
@@ -1155,6 +1265,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 }
 
 /* ── 9. Dark Theme Adaptations ── */
+:global(.dark) .page-bar,
 :global(.dark) .fui-filter-card,
 :global(.dark) .fui-action-card,
 :global(.dark) .fui-supplier-list-card,
@@ -1208,8 +1319,8 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   .fui-supplier-workspace {
     overflow-y: auto;
   }
-  .fui-supplier-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .stat-chips {
+    display: none;
   }
   .fui-supplier-list-card {
     min-height: 520px;
@@ -1218,7 +1329,11 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 
 @media (max-width: 760px) {
   .fui-supplier-workspace {
-    padding: 10px;
+    padding: 0 10px 10px;
+  }
+  .page-bar {
+    margin: 0 -10px;
+    padding: 0 10px;
   }
   .fui-toolbar-row {
     flex-direction: column;
@@ -1232,9 +1347,9 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   .fui-type-select {
     width: 100%;
   }
-  .fui-supplier-card-grid,
-  .fui-supplier-kpi-grid {
+  .fui-supplier-card-grid {
     grid-template-columns: 1fr;
   }
 }
 </style>
+

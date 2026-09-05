@@ -69,6 +69,7 @@ import {
   getPaymentInitialBalances,
   getPurchaseAddresses,
   getNextQuoteNo,
+  getQuoteStats,
   getQuote,
   getQuotes,
   getPurchases,
@@ -1023,6 +1024,11 @@ async function routeProtectedRequest(
 
   if (req.method === 'GET' && pathname === '/api/quotes') {
     sendJson(res, 200, { ok: true, data: getQuotes(context.db, readQuoteFilters(url)) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/quotes/stats') {
+    sendJson(res, 200, { ok: true, data: getQuoteStats(context.db) })
     return
   }
 

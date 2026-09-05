@@ -1,8 +1,12 @@
 import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
-import type { PagedResult, Quote, QuoteDraft, QuoteFilters, QuoteStatus } from '../types'
+import type { PagedResult, Quote, QuoteDraft, QuoteFilters, QuoteStats, QuoteStatus } from '../types'
 
 export async function getQuotes(filters: QuoteFilters & { page: number; pageSize: number }): Promise<PagedResult<Quote>> {
   return apiGet<PagedResult<Quote>>('/api/quotes' + toQueryString(filters))
+}
+
+export async function getQuoteStats(): Promise<QuoteStats> {
+  return apiGet<QuoteStats>('/api/quotes/stats')
 }
 
 export async function getQuote(id: number): Promise<Quote> {
