@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import Pagination from '../layout/Pagination.vue'
+import { supplierTypeClass, supplierTypeLabel } from '../../domain/purchasePresentation'
 import type {
   PayStatus,
   PickState,
@@ -72,7 +73,9 @@ function pickLabel(order: { pickedQty: number; totalQty: number }) {
 const pageTotals = computed(() => ({
   qty: props.orders.reduce((sum, order) => sum + order.totalQty, 0),
   remaining: props.orders.reduce((sum, order) => sum + order.remainingQty, 0),
-  amount: props.orders.reduce((sum, order) => sum + order.totalAmount, 0),
+  goods: props.orders.reduce((sum, order) => sum + order.totalAmount, 0),
+  fee: props.orders.reduce((sum, order) => sum + order.feeAmount, 0),
+  payable: props.orders.reduce((sum, order) => sum + order.payableAmount, 0),
 }))
 </script>
 
@@ -160,7 +163,7 @@ const pageTotals = computed(() => ({
             <th scope="col" style="min-width: 150px">供货商</th>
             <th scope="col" style="width: 84px; text-align: center">编号数</th>
             <th scope="col" style="min-width: 190px">提货进度</th>
-            <th scope="col" style="width: 128px; text-align: right">开单金额</th>
+            <th scope="col" style="width: 136px; text-align: right" title="应付 = 货款 + 费用">应付金额</th>
             <th scope="col" style="min-width: 150px">结算</th>
             <th scope="col" style="width: 96px; text-align: center">操作</th>
           </tr>
@@ -202,7 +205,16 @@ const pageTotals = computed(() => ({
               <td class="tnum" style="font-weight: 600; color: var(--fui-text-1)">{{ order.orderNo }}</td>
               <td class="tnum" style="color: var(--fui-text-3)">{{ order.date }}</td>
               <td :title="order.supplierName">
-                <span class="supplier-name" style="color: var(--fui-text-1)">{{ order.supplierName }}</span>
+                <span class="pv-supplier-cell">
+                  <span
+                    v-if="order.supplierType"
+                    class="supplier-kind"
+                    :class="supplierTypeClass(order.supplierType)"
+                  >
+                    {{ supplierTypeLabel(order.supplierType) }}
+                  </span>
+                  <span class="supplier-name" style="color: var(--fui-text-1)">{{ order.supplierName }}</span>
+                </span>
               </td>
               <td class="tnum" style="text-align: center">{{ order.itemCount }}</td>
 
@@ -233,7 +245,18 @@ const pageTotals = computed(() => ({
                 </div>
               </td>
 
-              <td class="tnum" style="text-align: right">¥{{ formatCurrency(order.totalAmount) }}</td>
+              <td class="tnum" style="text-align: right">
+                <div class="po-amount-cell">
+                  <span class="po-amount-main">¥{{ formatCurrency(order.payableAmount) }}</span>
+                  <span
+                    v-if="order.feeAmount !== 0"
+                    class="po-amount-sub"
+                    :title="`货款 ¥${formatCurrency(order.totalAmount)}　上车费 ¥${formatCurrency(order.itemFeeAmount)}　整单费用 ¥${formatCurrency(order.orderFeeAmount)}`"
+                  >
+                    货款 {{ formatCurrency(order.totalAmount) }} + 费 {{ formatCurrency(order.feeAmount) }}
+                  </span>
+                </div>
+              </td>
 
               <td>
                 <button
@@ -245,7 +268,7 @@ const pageTotals = computed(() => ({
                 >
                   <span class="po-pay-status">{{ order.payStatus === 1 ? '已结清' : '未结清' }}</span>
                   <span class="tnum po-pay-amount">
-                    ¥{{ formatCurrency(order.payAmount) }} / {{ formatCurrency(order.totalAmount) }}
+                    ¥{{ formatCurrency(order.payAmount) }} / {{ formatCurrency(order.payableAmount) }}
                   </span>
                 </button>
               </td>
@@ -293,6 +316,7 @@ const pageTotals = computed(() => ({
                         <th scope="col" style="width: 76px; text-align: right">已提</th>
                         <th scope="col" style="width: 82px; text-align: right">未提</th>
                         <th scope="col" style="width: 88px; text-align: right">单价</th>
+                        <th scope="col" style="width: 88px; text-align: right" title="按开单量收取的上车费">上车费</th>
                         <th scope="col" style="width: 104px; text-align: right">小计</th>
                         <th scope="col" style="width: 100px; text-align: right">操作</th>
                       </tr>
@@ -332,7 +356,13 @@ const pageTotals = computed(() => ({
                           </strong>
                         </td>
                         <td class="tnum po-cell-right po-cell-muted">¥{{ formatCurrency(item.price) }}</td>
-                        <td class="tnum po-cell-right">¥{{ formatCurrency(item.subtotal) }}</td>
+                        <td
+                          class="tnum po-cell-right po-cell-muted"
+                          :title="item.feeRate ? `${formatCurrency(item.feeRate)} / ${item.unit || '单位'} × ${formatQty(item.qty)}` : ''"
+                        >
+                          {{ item.feeAmount ? `¥${formatCurrency(item.feeAmount)}` : '—' }}
+                        </td>
+                        <td class="tnum po-cell-right">¥{{ formatCurrency(item.subtotal + (item.feeAmount ?? 0)) }}</td>
                         <td class="po-cell-right">
                           <button
                             v-if="item.remainingQty > 0"
@@ -343,11 +373,40 @@ const pageTotals = computed(() => ({
                           >
                             <FluentIcon name="box" :size="13" /> 登记提货
                           </button>
-                          <span v-else class="po-pick-badge is-done">已提完</span>
+                          <!-- 提完了也要能翻出流水来撤销，别把这行做成死路 -->
+                          <button
+                            v-else
+                            type="button"
+                            class="po-pick-badge is-done is-link"
+                            :title="`查看 ${item.code} 的提货记录`"
+                            @click="emit('pickup', item)"
+                          >
+                            已提完
+                          </button>
                         </td>
                       </tr>
                     </tbody>
                   </table>
+
+                  <!-- 整单费用挂在单据上，不属于任何编号，单独列在明细下面 -->
+                  <div v-if="expandedDetail.fees?.length" class="po-detail-fees">
+                    <div class="po-detail-fees-hd">
+                      <FluentIcon name="wallet" :size="12" />
+                      <span>整单费用</span>
+                    </div>
+                    <ul class="po-detail-fee-list">
+                      <li v-for="fee in expandedDetail.fees" :key="fee.id">
+                        <span class="po-detail-fee-name">{{ fee.name }}</span>
+                        <span class="tnum po-detail-fee-amount">¥{{ formatCurrency(fee.amount) }}</span>
+                        <span v-if="fee.remark" class="po-detail-fee-remark">{{ fee.remark }}</span>
+                      </li>
+                    </ul>
+                    <div class="po-detail-fee-total tnum">
+                      货款 ¥{{ formatCurrency(expandedDetail.totalAmount) }}
+                      + 费用 ¥{{ formatCurrency(expandedDetail.feeAmount) }}
+                      = 应付 <strong>¥{{ formatCurrency(expandedDetail.payableAmount) }}</strong>
+                    </div>
+                  </div>
 
                   <div v-if="expandedDetail.remark" class="po-detail-remark">
                     <FluentIcon name="note" :size="12" />
@@ -371,7 +430,9 @@ const pageTotals = computed(() => ({
       <span class="po-page-summary">
         本页开单 <strong class="tnum">{{ formatQty(pageTotals.qty) }}</strong>
         · 未提 <strong class="tnum po-remaining">{{ formatQty(pageTotals.remaining) }}</strong>
-        · 金额 <strong class="tnum">¥{{ formatCurrency(pageTotals.amount) }}</strong>
+        · 货款 <strong class="tnum">¥{{ formatCurrency(pageTotals.goods) }}</strong>
+        · 费用 <strong class="tnum">¥{{ formatCurrency(pageTotals.fee) }}</strong>
+        · 应付 <strong class="tnum">¥{{ formatCurrency(pageTotals.payable) }}</strong>
       </span>
     </Pagination>
   </div>

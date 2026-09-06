@@ -277,6 +277,11 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       supplier_name TEXT    NOT NULL DEFAULT '',
       price         REAL    NOT NULL DEFAULT 0,
       subtotal      REAL    NOT NULL DEFAULT 0,
+      -- 上车费等按量收取的行级费用：fee_rate 是每单位单价，fee_unit 是计费单位
+      -- （当前恒等于 unit，留给以后规格换算按箱计费用），fee_amount 是落库的金额事实。
+      fee_rate      REAL    NOT NULL DEFAULT 0,
+      fee_unit      TEXT    NOT NULL DEFAULT '',
+      fee_amount    REAL    NOT NULL DEFAULT 0,
       stock_status  INTEGER NOT NULL DEFAULT 0,
       pay_status    INTEGER NOT NULL DEFAULT 0,
       pay_amount    REAL,
@@ -301,6 +306,17 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       remark        TEXT    NOT NULL DEFAULT '',
       created_at    TEXT    NOT NULL,
       updated_at    TEXT    NOT NULL
+    );
+
+    -- 整单收取的费用：送货费、卸车费等，一张单可以有多条。
+    -- 单独成表而不是在单头加列，是因为费用名目会一直长；amount 允许负数以覆盖抹零/优惠。
+    CREATE TABLE IF NOT EXISTS purchase_order_fees (
+      id       INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL,
+      name     TEXT    NOT NULL DEFAULT '',
+      amount   REAL    NOT NULL DEFAULT 0,
+      remark   TEXT    NOT NULL DEFAULT '',
+      FOREIGN KEY (order_id) REFERENCES purchase_orders(id) ON DELETE CASCADE
     );
 
     -- 提货流水：同一个编号可分多次提货，purchase_records.picked_qty 是这里的汇总冗余。
@@ -470,6 +486,9 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'debt_transactions', column: 'deposit_id', definition: 'INTEGER' },
   { table: 'debt_transactions', column: 'source_type', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'debt_transactions', column: 'source_key', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'purchase_records', column: 'fee_rate', definition: 'REAL NOT NULL DEFAULT 0' },
+  { table: 'purchase_records', column: 'fee_unit', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'purchase_records', column: 'fee_amount', definition: 'REAL NOT NULL DEFAULT 0' },
   { table: 'goods', column: 'spec_unit', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'goods', column: 'brand', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'users', column: 'avatar', definition: "TEXT NOT NULL DEFAULT ''" },
@@ -497,6 +516,7 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE INDEX IF NOT EXISTS idx_purchase_orders_date_id ON purchase_orders(date DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_purchase_orders_supplier ON purchase_orders(supplier_id);
     CREATE INDEX IF NOT EXISTS idx_purchase_orders_pay ON purchase_orders(pay_status);
+    CREATE INDEX IF NOT EXISTS idx_purchase_order_fees_order ON purchase_order_fees(order_id);
     CREATE INDEX IF NOT EXISTS idx_purchase_pickups_record ON purchase_pickups(record_id);
     CREATE INDEX IF NOT EXISTS idx_purchase_pickups_date ON purchase_pickups(date DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_account_entries_date_id ON account_entries(date DESC, id DESC);

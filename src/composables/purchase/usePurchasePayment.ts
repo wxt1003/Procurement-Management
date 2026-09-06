@@ -98,7 +98,8 @@ export function usePurchasePayment({ reloadRecords, formatDate, showToast }: Pur
     else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = nextIndex <= 0 ? lastIndex : nextIndex - 1
     else nextIndex = nextIndex >= lastIndex ? 0 : nextIndex + 1
     selectPaymentMethod(paymentMethods.value[nextIndex])
-    nextTick(() => document.querySelectorAll<HTMLButtonElement>('.fui-method-item')[nextIndex]?.focus())
+    // 付款方式按钮改用采购单结算弹窗那套 .po-method-btn，选择器要跟着走
+    nextTick(() => document.querySelectorAll<HTMLButtonElement>('.po-method-btn')[nextIndex]?.focus())
   }
 
   async function confirmPayment() {

@@ -306,7 +306,7 @@ onMounted(() => {
     ordersLoadedOnce.value = true
     void loadOrders()
   } else {
-    // 列表按需加载，但角标要的未提货量得先算出来
+    // 列表按需加载，但顶部指标要的未提货量得先算出来
     void loadOrderStats()
   }
 })
@@ -377,8 +377,7 @@ onBeforeUnmount(disablePurchaseShortcut)
           @click="activeTab = 'direct'"
         >
           <FluentIcon name="box" :size="15" />
-          <span>直发进货</span>
-          <span class="purchase-tab-count">{{ total }}</span>
+          <span>调货记录</span>
         </button>
         <button
           type="button"
@@ -390,14 +389,6 @@ onBeforeUnmount(disablePurchaseShortcut)
         >
           <FluentIcon name="receipt" :size="15" />
           <span>采购单（备货）</span>
-          <span
-            v-if="orderStats && orderStats.pendingQty > 0"
-            class="purchase-tab-badge"
-            :title="`还有 ${orderStats.pendingQty} 未从供货商提走`"
-          >
-            未提 {{ orderStats.pendingQty }}
-          </span>
-          <span v-else-if="orderStats" class="purchase-tab-count">{{ orderStats.totalOrders }}</span>
         </button>
       </div>
 

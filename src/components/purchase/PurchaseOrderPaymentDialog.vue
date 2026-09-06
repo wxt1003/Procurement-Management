@@ -24,7 +24,10 @@ const date = ref(todayIso())
 const method = ref<string | null>(null)
 const error = ref('')
 
-const total = computed(() => props.target?.totalAmount ?? 0)
+/** 结算看的是应付：货款 + 上车费 + 整单费用 */
+const total = computed(() => props.target?.payableAmount ?? 0)
+const goodsAmount = computed(() => props.target?.totalAmount ?? 0)
+const feeAmount = computed(() => props.target?.feeAmount ?? 0)
 const paid = computed(() => props.target?.payAmount ?? 0)
 const unpaid = computed(() => props.target?.unpaidAmount ?? 0)
 const entered = computed(() => Number(amount.value) || 0)
@@ -32,6 +35,11 @@ const exceeds = computed(() => entered.value > unpaid.value)
 /** 本次付完之后还欠多少 —— 确认前就摆出来，省得心算 */
 const afterUnpaid = computed(() => Math.max(0, unpaid.value - entered.value))
 const willClear = computed(() => entered.value > 0 && !exceeds.value && afterUnpaid.value === 0)
+
+/** 已结清的单子：金额留空也能提交，只把付款方式/日期改掉 */
+const settled = computed(() => !!props.target && unpaid.value <= 0 && paid.value > 0)
+/** 这次点确认到底是在付款还是只在改结算信息 */
+const infoOnly = computed(() => settled.value && entered.value === 0)
 
 const paidPercent = computed(() => (total.value > 0 ? Math.min(100, (paid.value / total.value) * 100) : 0))
 /** 本次付款在进度条上的增量段，和已付部分拼成一整条 */
@@ -55,7 +63,7 @@ function fillUnpaid() {
 }
 
 function submit() {
-  if (!entered.value) {
+  if (!entered.value && !settled.value) {
     error.value = '付款金额不能为 0'
     return
   }
@@ -95,7 +103,11 @@ function getMethodIcon(name: string) {
         </div>
         <div class="fui-header-text">
           <div class="fui-title">采购单结算</div>
-          <p class="fui-desc">按整单登记付款，可分多次累加直至结清</p>
+          <p class="fui-desc">
+            {{ settled
+              ? '本单已结清，金额留空即可只修改付款方式与日期'
+              : '按整单登记付款，可分多次累加直至结清' }}
+          </p>
         </div>
       </div>
     </template>
@@ -126,7 +138,13 @@ function getMethodIcon(name: string) {
           <span v-if="pendingPercent > 0">
             <i class="dot is-pending"></i>本次 <strong class="tnum">¥{{ formatCurrency(entered) }}</strong>
           </span>
-          <span class="pickup-legend-total">单据总额 <strong class="tnum">¥{{ formatCurrency(total) }}</strong></span>
+          <span
+            class="pickup-legend-total"
+            :title="`货款 ¥${formatCurrency(goodsAmount)}　费用 ¥${formatCurrency(feeAmount)}`"
+          >
+            应付 <strong class="tnum">¥{{ formatCurrency(total) }}</strong>
+            <template v-if="feeAmount !== 0">（含费 ¥{{ formatCurrency(feeAmount) }}）</template>
+          </span>
         </div>
       </section>
 
@@ -159,7 +177,10 @@ function getMethodIcon(name: string) {
           </div>
         </label>
 
-        <p v-if="exceeds" class="pickup-result is-over" role="status">
+        <p v-if="infoOnly" class="pickup-result" role="status">
+          该笔采购单已全额付清，仅支持更新付款方式与日期，累计已付保持 ¥{{ formatCurrency(paid) }}
+        </p>
+        <p v-else-if="exceeds" class="pickup-result is-over" role="status">
           超出未结清 ¥{{ formatCurrency(entered - unpaid) }}，将记为多付
         </p>
         <p v-else-if="willClear" class="pickup-result is-clear" role="status">
@@ -197,10 +218,15 @@ function getMethodIcon(name: string) {
     </div>
 
     <template #footer>
+      <!-- 付款没有撤销入口，落库前把话说在前面 -->
+      <span class="pay-footer-warn">
+        <FluentIcon name="warning" :size="13" />
+        仔细核对付款操作，该操作无法撤销
+      </span>
       <button type="button" class="fb-btn" :disabled="props.saving" @click="emit('close')">取消</button>
       <button type="button" class="fb-btn primary" :disabled="props.saving" @click="submit">
         <FluentIcon v-if="props.saving" name="sync" :size="14" class="spin" />
-        确认付款
+        {{ infoOnly ? '保存结算信息' : '确认付款' }}
       </button>
     </template>
   </Dialog>

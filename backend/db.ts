@@ -35,6 +35,7 @@ import {
   type PurchaseFilters,
   type PurchaseInput,
   type PurchaseOrderFilters,
+  type PurchaseOrderFeeInput,
   type PurchaseOrderInput,
   type PurchaseOrderItemInput,
   type PurchaseOrderPaymentInput,
@@ -79,6 +80,7 @@ export type {
   PurchaseFilters,
   PurchaseInput,
   PurchaseOrderFilters,
+  PurchaseOrderFeeInput,
   PurchaseOrderInput,
   PurchaseOrderItemInput,
   PurchaseOrderPaymentInput,
@@ -3550,16 +3552,37 @@ export function deletePurchase(db: AppDatabase, id: number) {
    单头在 purchase_orders，明细复用 purchase_records（order_id 挂靠），
    每次提货写一条 purchase_pickups 流水并回写明细的 picked_qty。         */
 
-/** 明细行聚合子查询：单据的编号数、开单总量、已提总量、总金额。 */
+/** 明细行聚合子查询：单据的编号数、开单总量、已提总量、货款、行级费用。 */
 const PURCHASE_ORDER_ITEM_ROLLUP_SQL = `
   SELECT order_id,
     COUNT(*)              AS item_count,
     COALESCE(SUM(qty), 0)        AS total_qty,
     COALESCE(SUM(picked_qty), 0) AS picked_qty,
-    COALESCE(SUM(subtotal), 0)   AS total_amount
+    COALESCE(SUM(subtotal), 0)   AS total_amount,
+    COALESCE(SUM(fee_amount), 0) AS item_fee_amount
   FROM purchase_records
   WHERE order_id IS NOT NULL
   GROUP BY order_id`
+
+/** 整单费用（送货费等）聚合子查询。 */
+const PURCHASE_ORDER_FEE_ROLLUP_SQL = `
+  SELECT order_id, COALESCE(SUM(amount), 0) AS order_fee_amount
+  FROM purchase_order_fees
+  GROUP BY order_id`
+
+/** 单头三张表的连接：单头 + 明细汇总 + 整单费用汇总。 */
+const PURCHASE_ORDER_JOIN_SQL = `
+    FROM purchase_orders o
+    LEFT JOIN (${PURCHASE_ORDER_ITEM_ROLLUP_SQL}) agg ON agg.order_id = o.id
+    LEFT JOIN (${PURCHASE_ORDER_FEE_ROLLUP_SQL}) ofee ON ofee.order_id = o.id
+    LEFT JOIN suppliers sup ON sup.id = o.supplier_id`
+
+/** 金额三件套：货款、费用（行级 + 整单）、应付。列表、明细、统计共用一套口径。 */
+const PURCHASE_ORDER_AMOUNT_COLUMNS_SQL = `
+      sup.type AS supplier_type,
+      COALESCE(agg.total_amount, 0)    AS total_amount,
+      COALESCE(agg.item_fee_amount, 0) AS item_fee_amount,
+      COALESCE(ofee.order_fee_amount, 0) AS order_fee_amount`
 
 function buildPurchaseOrderWhere(filters: PurchaseOrderFilters) {
   let where = ' WHERE 1=1'
@@ -3603,9 +3626,7 @@ export function getPurchaseOrders(db: AppDatabase, filters: PurchaseOrderFilters
   const page = Math.max(1, Number(filters.page) || 1)
   const pageSize = Math.max(1, Math.min(200, Number(filters.pageSize) || 20))
   const { where, params } = buildPurchaseOrderWhere(filters)
-  const fromSql = `
-    FROM purchase_orders o
-    LEFT JOIN (${PURCHASE_ORDER_ITEM_ROLLUP_SQL}) agg ON agg.order_id = o.id
+  const fromSql = `${PURCHASE_ORDER_JOIN_SQL}
     ${where}`
 
   const total = (db.prepare(`SELECT COUNT(*) AS total ${fromSql}`).get(...params) as { total: number }).total
@@ -3614,7 +3635,7 @@ export function getPurchaseOrders(db: AppDatabase, filters: PurchaseOrderFilters
       COALESCE(agg.item_count, 0)   AS item_count,
       COALESCE(agg.total_qty, 0)    AS total_qty,
       COALESCE(agg.picked_qty, 0)   AS picked_qty,
-      COALESCE(agg.total_amount, 0) AS total_amount
+${PURCHASE_ORDER_AMOUNT_COLUMNS_SQL}
     ${fromSql}
     ORDER BY o.date DESC, o.id DESC
     LIMIT ? OFFSET ?`).all(...params, pageSize, (page - 1) * pageSize) as Record<string, unknown>[]
@@ -3633,9 +3654,10 @@ export function getPurchaseOrderStats(db: AppDatabase, filters: PurchaseOrderFil
       COALESCE(SUM(agg.total_qty), 0)    AS totalQty,
       COALESCE(SUM(agg.picked_qty), 0)   AS pickedQty,
       COALESCE(SUM(agg.total_amount), 0) AS totalAmount,
+      COALESCE(SUM(agg.item_fee_amount), 0)   AS itemFeeAmount,
+      COALESCE(SUM(ofee.order_fee_amount), 0) AS orderFeeAmount,
       COALESCE(SUM(o.pay_amount), 0)     AS paidAmount
-    FROM purchase_orders o
-    LEFT JOIN (${PURCHASE_ORDER_ITEM_ROLLUP_SQL}) agg ON agg.order_id = o.id
+${PURCHASE_ORDER_JOIN_SQL}
     ${where}`).get(...params) as Record<string, number | null>
 
   // 未提货金额按各明细行的剩余量×单价算，不能用总金额比例估。
@@ -3644,14 +3666,15 @@ export function getPurchaseOrderStats(db: AppDatabase, filters: PurchaseOrderFil
     FROM purchase_records r
     WHERE r.order_id IN (
       SELECT o.id
-      FROM purchase_orders o
-      LEFT JOIN (${PURCHASE_ORDER_ITEM_ROLLUP_SQL}) agg ON agg.order_id = o.id
+${PURCHASE_ORDER_JOIN_SQL}
       ${where}
     ) AND r.qty > r.picked_qty`).get(...params) as { pendingAmount: number | null }
 
   const totalQty = Number(row.totalQty || 0)
   const pickedQty = Number(row.pickedQty || 0)
   const totalAmount = roundMoney(Number(row.totalAmount || 0))
+  const feeAmount = roundMoney(Number(row.itemFeeAmount || 0) + Number(row.orderFeeAmount || 0))
+  const payableAmount = roundMoney(totalAmount + feeAmount)
   const paidAmount = roundMoney(Number(row.paidAmount || 0))
   return {
     totalOrders: Number(row.totalOrders || 0),
@@ -3662,8 +3685,10 @@ export function getPurchaseOrderStats(db: AppDatabase, filters: PurchaseOrderFil
     pendingQty: totalQty - pickedQty,
     pendingAmount: roundMoney(Number(pendingAmountRow.pendingAmount || 0)),
     totalAmount,
+    feeAmount,
+    payableAmount,
     paidAmount,
-    unpaidAmount: roundMoney(Math.max(0, totalAmount - paidAmount)),
+    unpaidAmount: roundMoney(Math.max(0, payableAmount - paidAmount)),
   }
 }
 
@@ -3673,9 +3698,8 @@ export function getPurchaseOrder(db: AppDatabase, id: number) {
       COALESCE(agg.item_count, 0)   AS item_count,
       COALESCE(agg.total_qty, 0)    AS total_qty,
       COALESCE(agg.picked_qty, 0)   AS picked_qty,
-      COALESCE(agg.total_amount, 0) AS total_amount
-    FROM purchase_orders o
-    LEFT JOIN (${PURCHASE_ORDER_ITEM_ROLLUP_SQL}) agg ON agg.order_id = o.id
+${PURCHASE_ORDER_AMOUNT_COLUMNS_SQL}
+${PURCHASE_ORDER_JOIN_SQL}
     WHERE o.id = ?`).get(id) as Record<string, unknown> | undefined
   if (!row) throw new Error(`采购单不存在（ID:${id}）`)
 
@@ -3693,8 +3717,12 @@ export function getPurchaseOrder(db: AppDatabase, id: number) {
     WHERE r.order_id = ?
     ORDER BY p.date DESC, p.id DESC`).all(id) as Record<string, unknown>[]
 
+  const fees = db.prepare('SELECT * FROM purchase_order_fees WHERE order_id = ? ORDER BY id')
+    .all(id) as Record<string, unknown>[]
+
   return {
     ...rowToPurchaseOrder(row),
+    fees: fees.map(rowToPurchaseOrderFee),
     items: items.map(item => {
       const purchase = rowToPurchase(item)
       return { ...purchase, remainingQty: purchase.qty - purchase.pickedQty }
@@ -3733,17 +3761,33 @@ function normalizePurchaseOrderItem(item: PurchaseOrderItemInput, index: number)
   const qty = readNumber(item.qty)
   if (!(qty > 0)) throw createValidationError(`编号 ${code} 的开单数量必须大于 0`)
   const price = readNumber(item.price)
-  if (price < 0) throw createValidationError(`编号 ${code} 的单价不能为负数`)
+  if (!(price > 0)) throw createValidationError(`编号 ${code} 的单价必须大于 0`)
+  const unit = String(item.unit ?? '').trim()
+  // 上车费按开单量收：金额在这里算死存库，之后即使单位口径变了，历史单也不会被重算。
+  const feeRate = readNumber(item.feeRate)
+  if (feeRate < 0) throw createValidationError(`编号 ${code} 的上车费不能为负数`)
+  const feeUnit = String(item.feeUnit ?? '').trim() || unit
   return {
     id: readPositiveNumber(item.id) ?? 0,
     goodsId: readPositiveNumber(item.goodsId) ?? 0,
     code,
     spec: String(item.spec ?? '').trim(),
-    unit: String(item.unit ?? '').trim(),
+    unit,
     qty,
     price,
+    feeRate,
+    feeUnit,
+    feeAmount: roundMoney(qty * feeRate),
     remark: String(item.remark ?? '').trim(),
   }
+}
+
+/** 整单费用行：名目 + 金额，金额允许为负（抹零、优惠）。 */
+function normalizePurchaseOrderFee(fee: PurchaseOrderFeeInput, index: number) {
+  const name = String(fee.name ?? '').trim()
+  const amount = roundMoney(readNumber(fee.amount))
+  if (!name) throw createValidationError(`第 ${index + 1} 条费用还没填名目`)
+  return { name, amount, remark: String(fee.remark ?? '').trim() }
 }
 
 function normalizePurchaseOrderInput(data: PurchaseOrderInput) {
@@ -3755,7 +3799,25 @@ function normalizePurchaseOrderInput(data: PurchaseOrderInput) {
   const rawItems = Array.isArray(data.items) ? data.items as PurchaseOrderItemInput[] : []
   if (rawItems.length === 0) throw createValidationError('采购单至少需要一个编号')
   const items = rawItems.map(normalizePurchaseOrderItem)
-  return { date, supplierId, supplierName, remark: String(data.remark ?? '').trim(), items }
+  // 没传 fees 字段 = 这次调用不涉及整单费用，保持原样；传了空数组才是「清空」。
+  // 名目和金额都空的行是 UI 里没填完的空行，直接丢掉，不当成错误。
+  const fees = Array.isArray(data.fees)
+    ? (data.fees as PurchaseOrderFeeInput[])
+        .filter(fee => String(fee?.name ?? '').trim() !== '' || readNumber(fee?.amount) !== 0)
+        .map(normalizePurchaseOrderFee)
+    : null
+  return { date, supplierId, supplierName, remark: String(data.remark ?? '').trim(), items, fees }
+}
+
+/** 整单费用整体重写：条目少、没有外部引用，删掉重插比逐条 diff 简单可靠。 */
+function replacePurchaseOrderFees(
+  db: AppDatabase,
+  orderId: number,
+  fees: { name: string; amount: number; remark: string }[],
+) {
+  db.prepare('DELETE FROM purchase_order_fees WHERE order_id = ?').run(orderId)
+  const insert = db.prepare('INSERT INTO purchase_order_fees (order_id, name, amount, remark) VALUES (?, ?, ?, ?)')
+  for (const fee of fees) insert.run(orderId, fee.name, fee.amount, fee.remark)
 }
 
 type NormalizedOrderItem = ReturnType<typeof normalizePurchaseOrderItem>
@@ -3764,10 +3826,12 @@ function insertPurchaseOrderItem(db: AppDatabase, orderId: number, order: { date
   db.prepare(`
     INSERT INTO purchase_records
       (order_id, date, goods_id, code, spec, unit, qty, picked_qty, supplier_id, supplier_name,
-       price, subtotal, stock_status, pay_status, pay_amount, pay_date, pay_method, address, remark)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, 0, NULL, NULL, NULL, '', ?)`).run(
+       price, subtotal, fee_rate, fee_unit, fee_amount,
+       stock_status, pay_status, pay_amount, pay_date, pay_method, address, remark)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, 0, 0, NULL, NULL, NULL, '', ?)`).run(
     orderId, order.date, item.goodsId, item.code, item.spec, item.unit, item.qty,
-    order.supplierId, order.supplierName, item.price, roundMoney(item.qty * item.price), item.remark,
+    order.supplierId, order.supplierName, item.price, roundMoney(item.qty * item.price),
+    item.feeRate, item.feeUnit, item.feeAmount, item.remark,
   )
 }
 
@@ -3784,6 +3848,7 @@ export function createPurchaseOrder(db: AppDatabase, data: PurchaseOrderInput) {
     )
     const orderId = Number(result.lastInsertRowid)
     for (const item of draft.items) insertPurchaseOrderItem(db, orderId, draft, item)
+    replacePurchaseOrderFees(db, orderId, draft.fees ?? [])
     const totalQty = draft.items.reduce((sum, item) => sum + item.qty, 0)
     writeLog(
       db,
@@ -3820,10 +3885,12 @@ export function updatePurchaseOrder(db: AppDatabase, id: number, data: PurchaseO
       db.prepare(`
         UPDATE purchase_records
         SET date = ?, goods_id = ?, code = ?, spec = ?, unit = ?, qty = ?,
-            supplier_id = ?, supplier_name = ?, price = ?, subtotal = ?, remark = ?
+            supplier_id = ?, supplier_name = ?, price = ?, subtotal = ?,
+            fee_rate = ?, fee_unit = ?, fee_amount = ?, remark = ?
         WHERE id = ?`).run(
         draft.date, item.goodsId, item.code, item.spec, item.unit, item.qty,
-        draft.supplierId, draft.supplierName, item.price, roundMoney(item.qty * item.price), item.remark, prior.id,
+        draft.supplierId, draft.supplierName, item.price, roundMoney(item.qty * item.price),
+        item.feeRate, item.feeUnit, item.feeAmount, item.remark, prior.id,
       )
     }
 
@@ -3839,6 +3906,7 @@ export function updatePurchaseOrder(db: AppDatabase, id: number, data: PurchaseO
       UPDATE purchase_orders
       SET date = ?, supplier_id = ?, supplier_name = ?, remark = ?, updated_at = ?
       WHERE id = ?`).run(draft.date, draft.supplierId, draft.supplierName, draft.remark, nowLocal(), orderId)
+    if (draft.fees) replacePurchaseOrderFees(db, orderId, draft.fees)
 
     syncPurchaseOrderPayStatus(db, orderId)
     writeLog(db, `更新采购单：<strong>${escapeHtml(String(current.order_no ?? ''))}</strong>`, 'purchase')
@@ -3854,6 +3922,7 @@ export function deletePurchaseOrder(db: AppDatabase, id: number) {
     if (!row) throw new Error(`采购单不存在（ID:${orderId}）`)
     db.prepare('DELETE FROM purchase_pickups WHERE record_id IN (SELECT id FROM purchase_records WHERE order_id = ?)').run(orderId)
     db.prepare('DELETE FROM purchase_records WHERE order_id = ?').run(orderId)
+    db.prepare('DELETE FROM purchase_order_fees WHERE order_id = ?').run(orderId)
     db.prepare('DELETE FROM purchase_orders WHERE id = ?').run(orderId)
     writeLog(
       db,
@@ -3924,15 +3993,16 @@ export function deletePurchasePickup(db: AppDatabase, id: number) {
   return deleteTx(id)
 }
 
-/** 已付累计 >= 单据总额即视为结清。总额是明细 subtotal 之和，不单独存。 */
+/** 已付累计 >= 应付即视为结清。应付 = 货款 + 行级费用 + 整单费用，都不单独存在单头上。 */
 function syncPurchaseOrderPayStatus(db: AppDatabase, orderId: number) {
   const row = db.prepare(`
     SELECT o.pay_amount,
-      COALESCE((SELECT SUM(subtotal) FROM purchase_records WHERE order_id = o.id), 0) AS total_amount
-    FROM purchase_orders o WHERE o.id = ?`).get(orderId) as { pay_amount: number; total_amount: number } | undefined
+      COALESCE((SELECT SUM(subtotal + fee_amount) FROM purchase_records WHERE order_id = o.id), 0)
+        + COALESCE((SELECT SUM(amount) FROM purchase_order_fees WHERE order_id = o.id), 0) AS payable_amount
+    FROM purchase_orders o WHERE o.id = ?`).get(orderId) as { pay_amount: number; payable_amount: number } | undefined
   if (!row) return
   const paid = roundMoney(Number(row.pay_amount ?? 0))
-  const total = roundMoney(Number(row.total_amount ?? 0))
+  const total = roundMoney(Number(row.payable_amount ?? 0))
   const payStatus = total > 0 && paid >= total ? 1 : 0
   db.prepare('UPDATE purchase_orders SET pay_status = ? WHERE id = ?').run(payStatus, orderId)
 }
@@ -3943,8 +4013,9 @@ export function payPurchaseOrder(db: AppDatabase, id: number, data: PurchaseOrde
       .get(orderId) as { order_no: string; pay_amount: number } | undefined
     if (!order) throw new Error(`采购单不存在（ID:${orderId}）`)
 
+    // 金额 0 = 只改付款方式/日期。已结清的单子还要能纠正结算信息，
+    // 不能被「付款金额不能为 0」堵死。
     const amount = roundMoney(readNumber(input.amount))
-    if (amount === 0) throw createValidationError('付款金额不能为 0')
     const paid = roundMoney(Number(order.pay_amount ?? 0) + amount)
     if (paid < 0) throw createValidationError('累计已付金额不能为负数')
 
@@ -3953,7 +4024,9 @@ export function payPurchaseOrder(db: AppDatabase, id: number, data: PurchaseOrde
     syncPurchaseOrderPayStatus(db, orderId)
     writeLog(
       db,
-      `采购单付款：<strong>${escapeHtml(order.order_no)}</strong> 本次 ${amount}，累计已付 ${paid}`,
+      amount === 0
+        ? `采购单结算信息更新：<strong>${escapeHtml(order.order_no)}</strong>，累计已付 ${paid}`
+        : `采购单付款：<strong>${escapeHtml(order.order_no)}</strong> 本次 ${amount}，累计已付 ${paid}`,
       'purchase',
     )
     return getPurchaseOrder(db, orderId)
@@ -3965,6 +4038,8 @@ function rowToPurchaseOrder(row: Record<string, unknown>) {
   const totalQty = Number(row.total_qty ?? 0)
   const pickedQty = Number(row.picked_qty ?? 0)
   const totalAmount = roundMoney(Number(row.total_amount ?? 0))
+  const feeAmount = roundMoney(Number(row.item_fee_amount ?? 0) + Number(row.order_fee_amount ?? 0))
+  const payableAmount = roundMoney(totalAmount + feeAmount)
   const payAmount = roundMoney(Number(row.pay_amount ?? 0))
   return {
     id: Number(row.id),
@@ -3972,19 +4047,35 @@ function rowToPurchaseOrder(row: Record<string, unknown>) {
     date: String(row.date ?? ''),
     supplierId: Number(row.supplier_id ?? 0),
     supplierName: String(row.supplier_name ?? ''),
+    // 未建档的供货商（supplier_id = 0）没有类型，前端不显示胶囊
+    supplierType: row.supplier_type == null ? null : String(row.supplier_type),
     itemCount: Number(row.item_count ?? 0),
     totalQty,
     pickedQty,
     remainingQty: totalQty - pickedQty,
     totalAmount,
+    itemFeeAmount: roundMoney(Number(row.item_fee_amount ?? 0)),
+    orderFeeAmount: roundMoney(Number(row.order_fee_amount ?? 0)),
+    feeAmount,
+    payableAmount,
     payStatus: Number(row.pay_status ?? 0),
     payAmount,
-    unpaidAmount: roundMoney(Math.max(0, totalAmount - payAmount)),
+    unpaidAmount: roundMoney(Math.max(0, payableAmount - payAmount)),
     payDate: row.pay_date == null ? null : String(row.pay_date),
     payMethod: row.pay_method == null ? null : String(row.pay_method),
     remark: String(row.remark ?? ''),
     createdAt: String(row.created_at ?? ''),
     updatedAt: String(row.updated_at ?? ''),
+  }
+}
+
+function rowToPurchaseOrderFee(row: Record<string, unknown>) {
+  return {
+    id: Number(row.id),
+    orderId: Number(row.order_id ?? 0),
+    name: String(row.name ?? ''),
+    amount: roundMoney(Number(row.amount ?? 0)),
+    remark: String(row.remark ?? ''),
   }
 }
 
@@ -5086,6 +5177,9 @@ function rowToPurchase(row: Record<string, unknown>) {
     supplierType: row.supplier_type == null ? null : String(row.supplier_type),
     price: Number(row.price ?? 0),
     subtotal: Number(row.subtotal ?? 0),
+    feeRate: Number(row.fee_rate ?? 0),
+    feeUnit: String(row.fee_unit ?? ''),
+    feeAmount: Number(row.fee_amount ?? 0),
     stockStatus: Number(row.stock_status ?? 0),
     payStatus: Number(row.pay_status ?? 0),
     payAmount: row.pay_amount == null ? null : Number(row.pay_amount),

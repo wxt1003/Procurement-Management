@@ -27,7 +27,8 @@ const pendingOrderPercent = computed(() => {
 })
 
 const paidPercent = computed(() => {
-  const total = props.stats?.totalAmount ?? 0
+  // 分母是应付（含费用），跟结清判定同一口径
+  const total = props.stats?.payableAmount ?? 0
   if (!total) return 0
   return Math.min(100, Math.round(((props.stats?.paidAmount ?? 0) / total) * 100))
 })
@@ -88,7 +89,7 @@ const paidPercent = computed(() => {
         ></div>
       </div>
       <div class="fb-kpi-footer">
-        <span style="color: var(--fui-brand); font-weight: 600">开单总额 ¥{{ formatCurrency(stats?.totalAmount) }}</span>
+        <span style="color: var(--fui-brand); font-weight: 600">开单货款 ¥{{ formatCurrency(stats?.totalAmount) }}</span>
         <span style="color: var(--fui-text-3)">压在供货商处的货值</span>
       </div>
     </div>
@@ -145,7 +146,9 @@ const paidPercent = computed(() => {
       </div>
       <div class="fb-kpi-footer">
         <span style="color: var(--fui-status-danger-fg); font-weight: 600">累计已付 ¥{{ formatCurrency(stats?.paidAmount) }}</span>
-        <span style="color: var(--fui-text-3)">整单结算</span>
+        <span style="color: var(--fui-text-3)" :title="`货款 ¥${formatCurrency(stats?.totalAmount)} + 费用 ¥${formatCurrency(stats?.feeAmount)}`">
+          应付 ¥{{ formatCurrency(stats?.payableAmount) }}
+        </span>
       </div>
     </div>
   </div>

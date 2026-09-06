@@ -258,6 +258,17 @@ export interface PurchaseOrderItemInput {
   unit?: unknown
   qty?: unknown
   price?: unknown
+  /** 上车费单价（每 feeUnit 收多少），按开单量计费 */
+  feeRate?: unknown
+  /** 计费单位，留空则跟随行的 unit */
+  feeUnit?: unknown
+  remark?: unknown
+}
+
+/** 整单费用：送货费、卸车费等，不针对某个编号 */
+export interface PurchaseOrderFeeInput {
+  name?: unknown
+  amount?: unknown
   remark?: unknown
 }
 
@@ -268,6 +279,7 @@ export interface PurchaseOrderInput {
   supplierName?: unknown
   remark?: unknown
   items?: unknown
+  fees?: unknown
 }
 
 export interface PurchasePickupInput {

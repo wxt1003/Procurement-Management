@@ -117,7 +117,9 @@ export function usePurchaseOrders({ formatDate, showToast }: Options) {
   async function loadDetail(orderId: number) {
     detailLoading.value = true
     try {
-      detailCache.value = { ...detailCache.value, [orderId]: await getPurchaseOrder(orderId) }
+      const detail = await getPurchaseOrder(orderId)
+      detailCache.value = { ...detailCache.value, [orderId]: detail }
+      syncPickupTarget(detail)
     } catch (error) {
       showToast({ severity: 'error', summary: '采购单明细加载失败', detail: errMsg(error), life: 4000 })
     } finally {
@@ -142,6 +144,18 @@ export function usePurchaseOrders({ formatDate, showToast }: Options) {
       const { items: _items, pickups: _pickups, ...summary } = detail
       orders.value.splice(index, 1, summary)
     }
+    syncPickupTarget(detail)
+  }
+
+  /**
+   * 提货弹窗开着的时候，拿新明细里的同一行把 target 换掉，
+   * 否则撤销提货后弹窗里的剩余量会一直停在打开时的旧值。
+   */
+  function syncPickupTarget(detail: PurchaseOrderDetail) {
+    const current = pickupTarget.value
+    if (!current || current.orderId !== detail.id) return
+    const fresh = detail.items.find(item => item.id === current.id)
+    if (fresh) pickupTarget.value = fresh
   }
 
   function applyFilters() {
@@ -294,9 +308,11 @@ export function usePurchaseOrders({ formatDate, showToast }: Options) {
       const detail = await payPurchaseOrder(target.id, payload)
       absorbDetail(detail)
       await loadStats()
+      // 金额 0 是「只改付款方式/日期」，别报成付款登记
+      const infoOnly = Number(payload.amount) === 0
       showToast({
         severity: 'success',
-        summary: detail.payStatus === 1 ? '本单已结清' : '付款已登记',
+        summary: infoOnly ? '结算信息已更新' : detail.payStatus === 1 ? '本单已结清' : '付款已登记',
         detail: `${detail.orderNo} 累计已付 ¥${detail.payAmount.toLocaleString('zh-CN')}`,
       })
       closePayment()

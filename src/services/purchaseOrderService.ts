@@ -19,6 +19,8 @@ const EMPTY_STATS: PurchaseOrderStats = {
   pendingQty: 0,
   pendingAmount: 0,
   totalAmount: 0,
+  feeAmount: 0,
+  payableAmount: 0,
   paidAmount: 0,
   unpaidAmount: 0,
 }

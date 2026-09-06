@@ -187,6 +187,88 @@ try {
     .get() as { count: number }).count, 0)
   assert.equal(getPurchases(db, {}).total, 1, '删采购单不能动到直发记录')
 
+  // ── 费用：上车费按开单量收（行级），送货费整单收 ────────────────────
+  const feeOrder = createPurchaseOrder(db, {
+    date: '2026-09-06',
+    supplierId: 0,
+    supplierName: '李老板',
+    items: [
+      { code: 'F', spec: '600x600', unit: '箱', qty: 100, price: 50, feeRate: 1 },
+      { code: 'G', spec: '600x600', unit: '箱', qty: 20, price: 60, feeRate: 0.5 },
+    ],
+    fees: [
+      { name: '送货费', amount: 200 },
+      { name: '抹零', amount: -10 },
+      { name: '', amount: 0 },
+    ],
+  })
+  assert.equal(feeOrder.totalAmount, 100 * 50 + 20 * 60, '货款不含任何费用')
+  assert.equal(feeOrder.itemFeeAmount, 100 * 1 + 20 * 0.5, '上车费按开单量收')
+  assert.equal(feeOrder.orderFeeAmount, 190)
+  assert.equal(feeOrder.feeAmount, 110 + 190)
+  assert.equal(feeOrder.payableAmount, 6200 + 300)
+  assert.equal(feeOrder.fees.length, 2, '名目金额都空的行应被丢掉')
+  assert.equal(feeOrder.items.find(item => item.code === 'F')!.feeAmount, 100)
+  assert.equal(feeOrder.items.find(item => item.code === 'F')!.feeUnit, '箱')
+
+  expectValidationError(
+    () => createPurchaseOrder(db!, {
+      date: '2026-09-06',
+      supplierName: '李老板',
+      items: [{ code: 'H', unit: '箱', qty: 1, price: 1, feeRate: -1 }],
+    }),
+    '上车费不能为负数',
+  )
+  expectValidationError(
+    () => createPurchaseOrder(db!, {
+      date: '2026-09-06',
+      supplierName: '李老板',
+      items: [{ code: 'H', unit: '箱', qty: 1, price: 1 }],
+      fees: [{ name: '', amount: 50 }],
+    }),
+    '还没填名目',
+  )
+
+  // 结清判定要按应付，货款付满还不算结清
+  let feePaid = payPurchaseOrder(db, feeOrder.id, { amount: 6200, date: '2026-09-11', method: '现金' })
+  assert.equal(feePaid.payStatus, 0, '费用没付完不能算结清')
+  assert.equal(feePaid.unpaidAmount, 300)
+  feePaid = payPurchaseOrder(db, feeOrder.id, { amount: 300, date: '2026-09-12', method: '现金' })
+  assert.equal(feePaid.payStatus, 1)
+  assert.equal(feePaid.unpaidAmount, 0)
+
+  const feeStats = getPurchaseOrderStats(db, {})
+  assert.equal(feeStats.feeAmount, 300)
+  assert.equal(feeStats.payableAmount, 6500)
+
+  // 改单：数量变了行费用要跟着重算；不传 fees 则整单费用保持原样
+  const feeEditable = getPurchaseOrder(db, feeOrder.id)
+  const feeUpdated = updatePurchaseOrder(db, feeOrder.id, {
+    date: feeEditable.date,
+    supplierId: feeEditable.supplierId,
+    supplierName: feeEditable.supplierName,
+    items: feeEditable.items.map(item => (item.code === 'F' ? { ...item, qty: 200 } : item)),
+  })
+  assert.equal(feeUpdated.items.find(item => item.code === 'F')!.feeAmount, 200, '开单量翻倍，上车费跟着翻倍')
+  assert.equal(feeUpdated.orderFeeAmount, 190, '没传 fees 就不该动整单费用')
+  assert.equal(feeUpdated.payStatus, 0, '应付变大后应退回未结清')
+
+  // 传空数组才是清空
+  const feeCleared = updatePurchaseOrder(db, feeOrder.id, {
+    date: feeUpdated.date,
+    supplierId: feeUpdated.supplierId,
+    supplierName: feeUpdated.supplierName,
+    items: feeUpdated.items,
+    fees: [],
+  })
+  assert.equal(feeCleared.orderFeeAmount, 0)
+  assert.equal(feeCleared.fees.length, 0)
+
+  // 删单要把整单费用一起清掉
+  deletePurchaseOrder(db, feeOrder.id)
+  assert.equal((db.prepare('SELECT COUNT(*) AS count FROM purchase_order_fees')
+    .get() as { count: number }).count, 0)
+
   console.log('备货型采购单与提货流水测试通过')
 } finally {
   db?.close()

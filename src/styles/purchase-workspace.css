@@ -1500,32 +1500,6 @@ input[type="date"].fb-input {
   border-bottom-color: var(--fui-brand);
 }
 
-.purchase-tab-count {
-  padding: 0 6px;
-  border-radius: var(--fui-radius-full);
-  background-color: var(--fui-neutral-bg-4);
-  color: var(--fui-text-3);
-  font-family: var(--fui-font-number);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.purchase-tab.active .purchase-tab-count {
-  background-color: var(--fui-brand-subtle);
-  color: var(--fui-brand);
-}
-
-.purchase-tab-badge {
-  padding: 1px 7px;
-  border-radius: var(--fui-radius-full);
-  background-color: var(--fui-status-warning-bg);
-  color: var(--fui-status-warning-fg);
-  border: 1px solid var(--fui-status-warning-stroke);
-  font-family: var(--fui-font-number);
-  font-size: 11px;
-  font-weight: 600;
-}
-
 /* ── 筛选条补充 ── */
 .fb-filter-item.is-grow,
 .po-field.is-grow {
@@ -1630,6 +1604,103 @@ input[type="date"].fb-input {
   background-color: var(--fui-status-success-bg);
   color: var(--fui-status-success-fg);
   border-color: var(--fui-status-success-stroke);
+}
+
+/* 「已提完」也是入口：点开看流水、撤销提货 */
+.po-pick-badge.is-link {
+  cursor: pointer;
+  font-family: inherit;
+  line-height: inherit;
+  transition: filter var(--fui-duration-fast, 0.1s) ease;
+}
+
+.po-pick-badge.is-link:hover {
+  filter: brightness(0.94);
+}
+
+.po-pick-badge.is-link:focus-visible {
+  outline: 2px solid var(--fui-brand);
+  outline-offset: 1px;
+}
+
+/* ── 列表金额单元格：主行应付，副行拆分 ── */
+.po-amount-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+.po-amount-main {
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.po-amount-sub {
+  font-size: 11px;
+  color: var(--fui-text-3);
+}
+
+/* ── 展开区的整单费用 ── */
+.po-detail-fees {
+  /* 宽度跟上面的明细表一致，只是内容靠右排 */
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-2);
+}
+
+.po-detail-fees-hd {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fui-text-3);
+  margin-bottom: 6px;
+}
+
+.po-detail-fee-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.po-detail-fee-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--fui-text-2);
+}
+
+.po-detail-fee-amount {
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.po-detail-fee-remark {
+  color: var(--fui-text-3);
+  font-size: 11px;
+}
+
+.po-detail-fee-total {
+  margin-top: 6px;
+  padding-top: 6px;
+  text-align: right;
+  border-top: 1px dashed var(--fui-stroke-2);
+  font-size: 12px;
+  color: var(--fui-text-3);
+}
+
+.po-detail-fee-total strong {
+  color: var(--fui-text-1);
 }
 
 /* 未提货数量是这个模块的核心数字，单独给强调色 */
@@ -1906,6 +1977,21 @@ input[type="date"].fb-input {
   padding: 12px 20px;
   background: var(--fui-neutral-bg-1);
   border-top: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 页脚左侧的不可撤销提醒，按钮靠右不动 */
+.pay-footer-warn {
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--fui-status-warning-fg);
+  text-align: left;
 }
 
 /* 图标与标题同行 */
@@ -1925,6 +2011,12 @@ input[type="date"].fb-input {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+/* 退款场景把徽标换成危险色，和「登记退款」标题呼应 */
+.fui-payment-dialog .fui-header-badge.is-return {
+  background: var(--fui-status-danger-bg);
+  color: var(--fui-status-danger-fg);
 }
 
 .fui-payment-dialog .fui-header-text {
@@ -1957,103 +2049,6 @@ input[type="date"].fb-input {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-/* 贯穿分割线 */
-.fui-payment-dialog .fui-divider {
-  height: 1px;
-  width: calc(100% + 40px);
-  margin: 2px -20px;
-  border: none;
-  background-color: var(--fui-stroke-2);
-  flex-shrink: 0;
-}
-
-/* 单据摘要 */
-.fui-payment-dialog .fui-receipt-section {
-  gap: 6px;
-}
-
-.fui-payment-dialog .fui-receipt-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.fui-payment-dialog .fui-receipt-code-box {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  flex: 1;
-}
-
-.fui-payment-dialog .fui-receipt-icon {
-  color: var(--fui-brand);
-  flex-shrink: 0;
-}
-
-.fui-payment-dialog .code-label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--fui-text-3);
-}
-
-.fui-payment-dialog .code-val {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--fui-text-1);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.fui-payment-dialog .fui-receipt-qty {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--fui-text-1);
-  flex-shrink: 0;
-}
-
-.fui-payment-dialog .fui-receipt-bottom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  color: var(--fui-text-3);
-}
-
-.fui-payment-dialog .fui-receipt-meta {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  flex-wrap: wrap;
-}
-
-.fui-payment-dialog .meta-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fui-payment-dialog .brand-item {
-  font-weight: 500;
-  color: var(--fui-text-2);
-}
-
-.fui-payment-dialog .fui-receipt-calc {
-  flex-shrink: 0;
-}
-
-.fui-payment-dialog .calc-price {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--fui-text-1);
 }
 
 /* ==========================================================================
@@ -2197,6 +2192,13 @@ input[type="date"].fb-input {
   gap: 8px;
 }
 
+/* 标签右侧可能同时有「付清全款」和「抹零」两个链接 */
+.pickup-qty-actions {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
 .pickup-qty-box {
   display: flex;
   align-items: center;
@@ -2231,6 +2233,26 @@ input[type="date"].fb-input {
   border: 0;
   outline: none;
   background: transparent;
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-number);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+/* 直发付款用的是 PrimeVue InputNumber，得把它自带的外框拆掉才能融进这个大输入框 */
+.pickup-qty-box .p-inputnumber {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.pickup-qty-box .p-inputnumber .p-inputtext {
+  width: 100%;
+  padding: 0;
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
   color: var(--fui-text-1);
   font-family: var(--fui-font-number);
   font-size: 22px;
@@ -2404,6 +2426,11 @@ input[type="date"].fb-input {
   transition: border-color 100ms ease, background-color 100ms ease, color 100ms ease;
 }
 
+.po-method-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .po-method-btn:hover {
   background-color: var(--fui-neutral-hover);
 }
@@ -2472,7 +2499,8 @@ input[type="date"].fb-input {
    规格与单位由识别自动带出，不占录入位，省下的宽度全给备注 */
 .po-entry-grid {
   display: grid;
-  grid-template-columns: 260px 116px 116px 120px minmax(220px, 1fr) 88px;
+  /* 编号框里多了「新增」按钮，宽度从数量/单价/小计那边匀过来 */
+  grid-template-columns: 292px 88px 92px 96px 100px minmax(160px, 1fr) 88px;
   align-items: end;
   gap: 8px;
 }
@@ -2582,11 +2610,54 @@ input[type="date"].fb-input {
   color: var(--fui-text-3);
 }
 
+/* 合计分成 货款 / 费用 / 应付 三段，应付是唯一的大字 */
+.po-form-total-part {
+  color: var(--fui-text-3);
+}
+
+.po-form-total-part strong {
+  color: var(--fui-text-2);
+  font-weight: 600;
+}
+
 .po-form-total-amount {
   font-family: var(--fui-font-number);
   font-size: 17px;
   font-weight: 600;
   color: var(--fui-text-1);
+}
+
+/* ── 整单费用行 ── */
+.po-fee-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.po-fee-row {
+  display: grid;
+  grid-template-columns: 200px 140px minmax(160px, 1fr) 32px;
+  align-items: center;
+  gap: 8px;
+}
+
+.po-fee-amount {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.po-fee-prefix {
+  font-size: 12px;
+  color: var(--fui-text-3);
+}
+
+.po-fee-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .po-form-footer-actions {
@@ -2601,10 +2672,10 @@ input[type="date"].fb-input {
   }
   /* 窄屏下录入行折成两排，编号与数量仍并排 */
   .po-entry-grid {
-    grid-template-columns: 260px 116px 116px 120px;
+    grid-template-columns: 292px 88px 92px 96px 100px;
   }
   .po-entry-remark {
-    grid-column: span 3;
+    grid-column: span 4;
   }
 }
 

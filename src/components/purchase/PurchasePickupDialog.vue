@@ -26,6 +26,8 @@ const remark = ref('')
 const error = ref('')
 
 const remaining = computed(() => props.target?.remainingQty ?? 0)
+/** 已经提完的编号只能翻流水/撤销，录入区整块收起来 */
+const readonlyMode = computed(() => !!props.target && remaining.value <= 0)
 const unit = computed(() => props.target?.unit ?? '')
 const entered = computed(() => Number(qty.value) || 0)
 const exceeds = computed(() => entered.value > remaining.value)
@@ -49,12 +51,22 @@ const pendingPercent = computed(() => {
 const ownPickups = computed(() =>
   props.target ? props.pickups.filter(pickup => pickup.recordId === props.target!.id) : [])
 
-// 每次打开都把默认值填满剩余量——绝大多数时候是一次提完
+// 每次打开都把默认值填满剩余量——绝大多数时候是一次提完。
+// 撤销提货后父级会换上新的 item 对象，这里同样会跑一遍，剩余量即时跟上；
+// 但换的还是同一个编号时就别清掉已经填好的日期和备注。
+let lastTargetId: number | null = null
 watch(() => props.target, target => {
-  if (!target) return
+  if (!target) {
+    lastTargetId = null
+    return
+  }
+  const sameItem = lastTargetId === target.id
+  lastTargetId = target.id
   qty.value = target.remainingQty > 0 ? target.remainingQty : null
-  date.value = todayIso()
-  remark.value = ''
+  if (!sameItem) {
+    date.value = todayIso()
+    remark.value = ''
+  }
   error.value = ''
 })
 
@@ -98,8 +110,12 @@ function formatQty(value: number) {
           <FluentIcon name="box" :size="18" />
         </div>
         <div class="fui-header-text">
-          <div class="fui-title">登记提货</div>
-          <p class="fui-desc">记录本次从供货商实际拉走的数量，剩余量自动结转</p>
+          <div class="fui-title">{{ readonlyMode ? '提货记录' : '登记提货' }}</div>
+          <p class="fui-desc">
+            {{ readonlyMode
+              ? '本编号已全部提完，可在下方流水里撤销某次提货'
+              : '记录本次从供货商实际拉走的数量，剩余量自动结转' }}
+          </p>
         </div>
       </div>
     </template>
@@ -132,8 +148,8 @@ function formatQty(value: number) {
         </div>
       </section>
 
-      <!-- ② 本次提货 -->
-      <section class="pickup-form">
+      <!-- ② 本次提货（提完了就不再显示录入区） -->
+      <section v-if="!readonlyMode" class="pickup-form">
         <label class="pickup-qty-field" for="pickup-qty">
           <span class="pickup-qty-label">
             <span class="po-field-label required">本次提货数量</span>
@@ -184,7 +200,7 @@ function formatQty(value: number) {
               v-model="remark"
               type="text"
               class="fb-input"
-              placeholder="如：第二车 / 张师傅拉走"
+              placeholder=""
               :disabled="props.saving"
               @keydown.enter.prevent="submit"
             />
@@ -195,6 +211,9 @@ function formatQty(value: number) {
       </section>
 
       <!-- ③ 提货流水 -->
+      <p v-if="readonlyMode && !ownPickups.length" class="pickup-result" role="status">
+        没有找到这个编号的提货流水
+      </p>
       <section v-if="ownPickups.length" class="pickup-history">
         <div class="pickup-history-hd">
           <FluentIcon name="history" :size="13" />
@@ -223,8 +242,11 @@ function formatQty(value: number) {
     </div>
 
     <template #footer>
-      <button type="button" class="fb-btn" :disabled="props.saving" @click="emit('close')">取消</button>
+      <button type="button" class="fb-btn" :disabled="props.saving" @click="emit('close')">
+        {{ readonlyMode ? '关闭' : '取消' }}
+      </button>
       <button
+        v-if="!readonlyMode"
         type="button"
         class="fb-btn primary"
         :disabled="props.saving || remaining <= 0 || exceeds"

@@ -412,6 +412,9 @@ onBeforeUnmount(() => {
   left: 0;
   right: 0;
   z-index: 1000;
+  /* 面板 Teleport 到 body，拿不到触发器那边的字体，这里得自己声明一次 */
+  font-family: var(--fui-font-base, var(--font-base));
+  font-size: 12px;
   background-color: var(--surface, #FFFFFF);
   border: 1px solid var(--border-strong, #E2E2E2);
   border-radius: var(--radius-md, 6px);

@@ -34,8 +34,13 @@ const emit = defineEmits<{
 const toast = useToast()
 
 type ItemRow = PurchaseOrderItemDraft & { key: number }
+/** 整单费用行：送货费、卸车费等，金额允许为负（抹零/优惠） */
+type FeeRow = { key: number; name: string; amount: number | null; remark: string }
+
+const FEE_NAME_PRESETS = ['送货费', '卸车费', '打包费', '过路费']
 
 let rowKeySeed = 0
+let feeKeySeed = 0
 
 function todayIso() {
   const now = new Date()
@@ -49,12 +54,13 @@ const supplierName = ref('')
 const supplierId = ref(0)
 const remark = ref('')
 const rows = ref<ItemRow[]>([])
+const fees = ref<FeeRow[]>([])
 const error = ref('')
 
 const isEdit = computed(() => Boolean(props.editing))
 
 // ─── 录入行：编号回车识别，与直发进货同一套交互 ──────────────────────────
-const draft = ref({ goodsId: 0, code: '', spec: '', specUnit: '', unit: '', qty: null as number | null, price: null as number | null, remark: '' })
+const draft = ref({ goodsId: 0, code: '', spec: '', specUnit: '', unit: '', qty: null as number | null, price: null as number | null, feeRate: null as number | null, remark: '' })
 const matched = ref(false)
 const lookupMiss = ref(false)
 const matchedSupplier = ref('')
@@ -62,29 +68,60 @@ const matchedSupplier = ref('')
 const lastLookupCode = ref('')
 const codeInputRef = ref<HTMLInputElement | null>(null)
 const qtyInputRef = ref<HTMLInputElement | null>(null)
+const priceInputRef = ref<HTMLInputElement | null>(null)
+/** 识别命中的那个编号本身——用来判断输入框里的编号是不是又被改过了 */
+const matchedCode = ref('')
 const pickerVisible = ref(false)
 const pickerGoods = ref<Goods[]>([])
 
 // Esc 只在没东西可丢时才关弹窗：商品选择器开着时 Esc 该只关选择器，
 // 已经录进明细的编号也不能被一次误触清空。
 const canEscapeClose = computed(() =>
-  !pickerVisible.value && !quickAddVisible.value && rows.value.length === 0)
+  !pickerVisible.value && !quickAddVisible.value && rows.value.length === 0 && fees.value.length === 0)
 
 // 一张采购单只对一家供货商，编号必须在这家名下查。没定供货商就没有查找范围。
 const hasSupplier = computed(() => supplierId.value > 0)
 // 明细一旦录进去就锁住供货商，否则会把 A 家的编号存成 B 家的单
 const supplierLocked = computed(() => rows.value.length > 0)
 
-const draftSubtotal = computed(() => (Number(draft.value.qty) || 0) * (Number(draft.value.price) || 0))
+const draftGoods = computed(() => (Number(draft.value.qty) || 0) * (Number(draft.value.price) || 0))
+const draftFee = computed(() => (Number(draft.value.qty) || 0) * (Number(draft.value.feeRate) || 0))
+const draftSubtotal = computed(() => draftGoods.value + draftFee.value)
 const totalQty = computed(() => rows.value.reduce((sum, row) => sum + (Number(row.qty) || 0), 0))
-const totalAmount = computed(() =>
+
+function rowFee(row: ItemRow) {
+  return (Number(row.qty) || 0) * (Number(row.feeRate) || 0)
+}
+
+/** 货款：明细行的 数量 × 单价 */
+const goodsAmount = computed(() =>
   rows.value.reduce((sum, row) => sum + (Number(row.qty) || 0) * (Number(row.price) || 0), 0))
+/** 行级费用：上车费按开单量收 */
+const itemFeeAmount = computed(() => rows.value.reduce((sum, row) => sum + rowFee(row), 0))
+/** 整单费用：送货费等 */
+const orderFeeAmount = computed(() => fees.value.reduce((sum, fee) => sum + (Number(fee.amount) || 0), 0))
+const feeAmount = computed(() => itemFeeAmount.value + orderFeeAmount.value)
+/** 应付 = 货款 + 费用，跟后端 payableAmount 同一口径 */
+const payableAmount = computed(() => goodsAmount.value + feeAmount.value)
+
+function addFeeRow(name = '') {
+  feeKeySeed += 1
+  fees.value.push({ key: feeKeySeed, name, amount: null, remark: '' })
+}
+
+function removeFeeRow(fee: FeeRow) {
+  fees.value = fees.value.filter(item => item.key !== fee.key)
+  error.value = ''
+}
 
 function resetDraft() {
-  draft.value = { goodsId: 0, code: '', spec: '', specUnit: '', unit: '', qty: null, price: null, remark: '' }
+  // 上车费往往整单一个价，保留上一行填的费率，省得每行重填
+  const keepFeeRate = draft.value.feeRate
+  draft.value = { goodsId: 0, code: '', spec: '', specUnit: '', unit: '', qty: null, price: null, feeRate: keepFeeRate, remark: '' }
   matched.value = false
   lookupMiss.value = false
   matchedSupplier.value = ''
+  matchedCode.value = ''
   lastLookupCode.value = ''
 }
 
@@ -101,6 +138,7 @@ function applyGoods(goods: Goods) {
   if (!draft.value.price) draft.value.price = goods.price
   matched.value = true
   lookupMiss.value = false
+  matchedCode.value = goods.code
   matchedSupplier.value = goods.supplierName || supplierName.value
   nextTick(() => qtyInputRef.value?.focus())
 }
@@ -146,9 +184,22 @@ async function lookupCode() {
     pickerVisible.value = true
     return
   }
+  // 没识别到就别把光标推去填数量了 —— 这一行现在加不进明细，
+  // 要么改编号重查，要么去建档。
   lookupMiss.value = true
-  nextTick(() => qtyInputRef.value?.focus())
+  focusCode()
 }
+
+// 识别之后又去改编号，之前那次命中就作废了 —— 否则会拿 A 编号的商品身份
+// 存下 B 编号的明细行。
+watch(() => draft.value.code, code => {
+  if (!matched.value) return
+  if (code.trim().toLowerCase() === matchedCode.value.trim().toLowerCase()) return
+  matched.value = false
+  matchedCode.value = ''
+  matchedSupplier.value = ''
+  draft.value.goodsId = 0
+})
 
 function onPickerSelect(goods: Goods) {
   pickerVisible.value = false
@@ -205,15 +256,37 @@ function addDraftRow() {
     focusCode()
     return
   }
+  // 没识别到的编号不能进明细：采购单要按商品档案挂账、提货，
+  // 凭空一个编号后面既对不上货也算不出价。
+  if (!matched.value || !draft.value.goodsId) {
+    error.value = `「${supplierName.value}」名下没有识别到编号 ${code}，请回车识别，或点上方「新增商品」先建档`
+    lookupMiss.value = true
+    focusCode()
+    return
+  }
   const qty = Number(draft.value.qty) || 0
   if (!(qty > 0)) {
     error.value = `编号 ${code} 的开单数量必须大于 0`
     nextTick(() => qtyInputRef.value?.focus())
     return
   }
-  error.value = ''
   const price = Number(draft.value.price) || 0
-  const existing = rows.value.find(row => row.code.toLowerCase() === code.toLowerCase() && row.price === price)
+  if (!(price > 0)) {
+    error.value = `编号 ${code} 的单价必须大于 0`
+    nextTick(() => priceInputRef.value?.focus())
+    return
+  }
+  const feeRate = Number(draft.value.feeRate) || 0
+  if (feeRate < 0) {
+    error.value = `编号 ${code} 的上车费不能为负数`
+    return
+  }
+  error.value = ''
+  // 单价或上车费不一样就是两行，合并会把费用算错
+  const existing = rows.value.find(row =>
+    row.code.toLowerCase() === code.toLowerCase()
+    && row.price === price
+    && (Number(row.feeRate) || 0) === feeRate)
   if (existing) {
     existing.qty = (Number(existing.qty) || 0) + qty
   } else {
@@ -227,6 +300,7 @@ function addDraftRow() {
       unit: draft.value.unit,
       qty,
       price,
+      feeRate,
       remark: draft.value.remark.trim(),
     })
   }
@@ -264,8 +338,13 @@ watch(() => props.visible, async visible => {
         unit: item.unit,
         qty: item.qty,
         price: item.price,
+        feeRate: item.feeRate ?? 0,
         remark: item.remark,
       }
+    })
+    fees.value = (editing.fees ?? []).map(fee => {
+      feeKeySeed += 1
+      return { key: feeKeySeed, name: fee.name, amount: fee.amount, remark: fee.remark }
     })
     focusCode()
     return
@@ -276,6 +355,7 @@ watch(() => props.visible, async visible => {
   supplierId.value = 0
   remark.value = ''
   rows.value = []
+  fees.value = []
   orderNo.value = await getNextPurchaseOrderNo()
   focusCode()
 })
@@ -326,11 +406,19 @@ function submit() {
   }
   for (const row of rows.value) {
     if (!(Number(row.qty) > 0)) { error.value = `编号 ${row.code} 的开单数量必须大于 0`; return }
+    if (!(Number(row.price) > 0)) { error.value = `编号 ${row.code} 的单价必须大于 0`; return }
+    if (Number(row.feeRate) < 0) { error.value = `编号 ${row.code} 的上车费不能为负数`; return }
     const picked = pickedQtyOf(row)
     if (Number(row.qty) < picked) {
       error.value = `编号 ${row.code} 已提货 ${picked}，开单量不能小于已提量`
       return
     }
+  }
+  // 名目和金额都空的费用行当没填过，直接丢掉；只填了一半才算错
+  const cleanFees = fees.value.filter(fee => fee.name.trim() !== '' || (Number(fee.amount) || 0) !== 0)
+  for (const fee of cleanFees) {
+    if (!fee.name.trim()) { error.value = '费用还没填名目，比如「送货费」'; return }
+    if (!(Number(fee.amount) || 0)) { error.value = `费用「${fee.name.trim()}」的金额不能为 0`; return }
   }
   error.value = ''
   emit('save', {
@@ -347,7 +435,13 @@ function submit() {
       unit: row.unit,
       qty: Number(row.qty),
       price: Number(row.price),
+      feeRate: Number(row.feeRate) || 0,
       remark: row.remark,
+    })),
+    fees: cleanFees.map(fee => ({
+      name: fee.name.trim(),
+      amount: Number(fee.amount) || 0,
+      remark: fee.remark.trim(),
     })),
   })
 }
@@ -458,6 +552,18 @@ function formatSpec(spec: string, specUnit?: string) {
                 <FluentIcon name="search" :size="14" />
                 <span>查找</span>
               </button>
+              <!-- 未识别的编号不能进明细，就地建档的入口要跟直发录入一样好找 -->
+              <button
+                type="button"
+                class="fb-code-btn add-btn"
+                :title="hasSupplier ? `在「${supplierName}」名下新增商品档案` : '请先指定供货商'"
+                aria-label="快速新增商品档案"
+                :disabled="props.saving || !hasSupplier"
+                @click="openQuickAddGoods"
+              >
+                <FluentIcon name="add" :size="14" />
+                <span>新增</span>
+              </button>
             </div>
           </div>
 
@@ -479,6 +585,7 @@ function formatSpec(spec: string, specUnit?: string) {
           <label class="po-field po-entry-price">
             <span class="po-field-label required">单价 (¥)</span>
             <input
+              ref="priceInputRef"
               v-model.number="draft.price"
               type="number"
               min="0"
@@ -490,9 +597,32 @@ function formatSpec(spec: string, specUnit?: string) {
             />
           </label>
 
+          <label class="po-field po-entry-fee">
+            <!-- 列宽只有 ~96px，标签写全会换行，单位放后缀、¥ 留给 placeholder -->
+            <span class="po-field-label" :title="`按开单数量收取的上车费，单位 ¥/${draft.unit || '单位'}`">
+              上车费{{ draft.unit ? `/${draft.unit}` : '' }}
+            </span>
+            <input
+              v-model.number="draft.feeRate"
+              type="number"
+              min="0"
+              step="0.01"
+              class="fb-input tnum po-input-right"
+              placeholder="0.00"
+              title="按开单数量收取的上车费，不收就留空"
+              :disabled="props.saving || !hasSupplier"
+              @keydown.enter.prevent="addDraftRow"
+            />
+          </label>
+
           <div class="po-field po-entry-sub">
             <span class="po-field-label">小计</span>
-            <div class="po-entry-subtotal tnum">¥{{ formatCurrency(draftSubtotal) }}</div>
+            <div
+              class="po-entry-subtotal tnum"
+              :title="`货款 ¥${formatCurrency(draftGoods)}　上车费 ¥${formatCurrency(draftFee)}`"
+            >
+              ¥{{ formatCurrency(draftSubtotal) }}
+            </div>
           </div>
 
           <label class="po-field po-entry-remark">
@@ -543,7 +673,7 @@ function formatSpec(spec: string, specUnit?: string) {
           <template v-else-if="lookupMiss">
             <div class="fb-recognition-miss">
               <FluentIcon name="warning" :size="14" />
-              <span>当前供货商没有编号 <strong class="tnum">{{ draft.code.trim() }}</strong></span>
+              <span>当前供货商没有编号 <strong class="tnum">{{ draft.code.trim() }}</strong>，未识别的编号不能加入明细</span>
               <button type="button" class="po-inline-link" @click="openQuickAddGoods">新增商品</button>
             </div>
           </template>
@@ -583,10 +713,12 @@ function formatSpec(spec: string, specUnit?: string) {
                 <th scope="col" style="width: 140px">商品编号</th>
                 <th scope="col" style="min-width: 130px">规格</th>
                 <th scope="col" style="width: 64px; text-align: center">单位</th>
-                <th scope="col" style="width: 108px; text-align: right">开单数量</th>
-                <th scope="col" style="width: 108px; text-align: right">单价</th>
+                <th scope="col" style="width: 100px; text-align: right">开单数量</th>
+                <th scope="col" style="width: 100px; text-align: right">单价</th>
+                <th scope="col" style="width: 100px; text-align: right" title="按开单量收取的上车费单价">上车费</th>
+                <th scope="col" style="width: 100px; text-align: right">费用</th>
                 <th scope="col" style="width: 118px; text-align: right">小计</th>
-                <th scope="col" style="min-width: 130px">备注</th>
+                <th scope="col" style="min-width: 120px">备注</th>
                 <th scope="col" style="width: 48px; text-align: center">操作</th>
               </tr>
             </thead>
@@ -620,8 +752,20 @@ function formatSpec(spec: string, specUnit?: string) {
                     :disabled="props.saving"
                   />
                 </td>
+                <td>
+                  <input
+                    v-model.number="row.feeRate"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    class="fb-input tnum po-input-right"
+                    placeholder="0.00"
+                    :disabled="props.saving"
+                  />
+                </td>
+                <td class="tnum po-cell-right po-cell-muted">¥{{ formatCurrency(rowFee(row)) }}</td>
                 <td class="tnum po-cell-right">
-                  ¥{{ formatCurrency((Number(row.qty) || 0) * (Number(row.price) || 0)) }}
+                  ¥{{ formatCurrency((Number(row.qty) || 0) * (Number(row.price) || 0) + rowFee(row)) }}
                 </td>
                 <td><input v-model="row.remark" type="text" class="fb-input" :disabled="props.saving" /></td>
                 <td style="text-align: center">
@@ -641,6 +785,74 @@ function formatSpec(spec: string, specUnit?: string) {
         </div>
       </section>
 
+      <!-- ── 4. 整单费用：送货费这类不针对某个编号的钱 ── -->
+      <section class="po-form-section">
+        <div class="po-section-hd">
+          <FluentIcon name="wallet" :size="14" />
+          <span>其他费用</span>
+          <span class="po-section-hint">送货费等整单收取的费用；上车费按编号收，填在上面的明细里</span>
+        </div>
+
+        <div v-if="fees.length" class="po-fee-list">
+          <div v-for="fee in fees" :key="fee.key" class="po-fee-row">
+            <!-- 名目用项目自己的下拉，原生 datalist 的字体和箭头跟这套 UI 对不上 -->
+            <FbSearchSelect
+              :model-value="fee.name"
+              :options="FEE_NAME_PRESETS"
+              placeholder="费用名目"
+              aria-label="费用名目"
+              search-placeholder="选一个，或输入新名目后回车"
+              :disabled="props.saving"
+              @update:model-value="(value: string | number | null) => { fee.name = String(value ?? '') }"
+            />
+            <div class="po-fee-amount">
+              <span class="po-fee-prefix">¥</span>
+              <input
+                v-model.number="fee.amount"
+                type="number"
+                step="0.01"
+                class="fb-input tnum po-input-right"
+                placeholder="0.00"
+                title="可填负数记抹零/优惠"
+                :disabled="props.saving"
+              />
+            </div>
+            <input
+              v-model="fee.remark"
+              type="text"
+              class="fb-input"
+              placeholder="备注（选填）"
+              :disabled="props.saving"
+            />
+            <button
+              type="button"
+              class="cell-copy-btn"
+              title="移除这条费用"
+              :disabled="props.saving"
+              @click="removeFeeRow(fee)"
+            >
+              <FluentIcon name="delete" :size="12" />
+            </button>
+          </div>
+        </div>
+
+        <div class="po-fee-actions">
+          <button type="button" class="fb-btn" :disabled="props.saving" @click="addFeeRow()">
+            <FluentIcon name="add" :size="13" /> 添加费用
+          </button>
+          <button
+            v-for="name in FEE_NAME_PRESETS"
+            :key="name"
+            type="button"
+            class="po-inline-link"
+            :disabled="props.saving"
+            @click="addFeeRow(name)"
+          >
+            + {{ name }}
+          </button>
+        </div>
+      </section>
+
       <p v-if="error" class="po-field-error" role="alert">{{ error }}</p>
     </div>
 
@@ -648,7 +860,14 @@ function formatSpec(spec: string, specUnit?: string) {
       <div class="po-form-footer">
         <div class="po-form-totals">
           <span>合计 <strong class="tnum">{{ totalQty }}</strong></span>
-          <span class="po-form-total-amount">¥{{ formatCurrency(totalAmount) }}</span>
+          <span class="po-form-total-part">货款 <strong class="tnum">¥{{ formatCurrency(goodsAmount) }}</strong></span>
+          <span
+            class="po-form-total-part"
+            :title="`上车费 ¥${formatCurrency(itemFeeAmount)}　整单费用 ¥${formatCurrency(orderFeeAmount)}`"
+          >
+            费用 <strong class="tnum">¥{{ formatCurrency(feeAmount) }}</strong>
+          </span>
+          <span class="po-form-total-amount" title="应付 = 货款 + 费用">应付 ¥{{ formatCurrency(payableAmount) }}</span>
         </div>
         <div class="po-form-footer-actions">
           <button type="button" class="fb-btn" :disabled="props.saving" @click="emit('close')">取消</button>

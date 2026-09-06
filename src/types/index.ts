@@ -50,6 +50,12 @@ export interface PurchaseRecord {
   supplierType?: SupplierType | null
   price: number
   subtotal: number
+  /** 上车费单价（每 feeUnit 收多少），仅采购单明细有意义 */
+  feeRate?: number
+  /** 上车费计费单位，当前恒等于 unit，留给以后按规格换算计费 */
+  feeUnit?: string
+  /** 本行上车费金额 = qty × feeRate，开单时算死落库 */
+  feeAmount?: number
   stockStatus: StockStatus
   payStatus: PayStatus
   payAmount: number | null
@@ -298,6 +304,7 @@ export interface PurchaseOrder {
   date: string
   supplierId: number
   supplierName: string
+  supplierType?: SupplierType | null
   itemCount: number
   /** 开单总量 */
   totalQty: number
@@ -305,10 +312,20 @@ export interface PurchaseOrder {
   pickedQty: number
   /** 未提货量 = totalQty - pickedQty */
   remainingQty: number
+  /** 货款合计（明细 subtotal 之和），不含任何费用 */
   totalAmount: number
+  /** 行级费用合计（上车费） */
+  itemFeeAmount: number
+  /** 整单费用合计（送货费等） */
+  orderFeeAmount: number
+  /** 费用合计 = itemFeeAmount + orderFeeAmount */
+  feeAmount: number
+  /** 应付 = totalAmount + feeAmount，结算与结清判定都以它为准 */
+  payableAmount: number
   payStatus: PayStatus
   /** 累计已付金额 */
   payAmount: number
+  /** 未结清 = payableAmount - payAmount */
   unpaidAmount: number
   payDate: string | null
   payMethod: string | null
@@ -331,8 +348,18 @@ export interface PurchasePickup {
   createdAt: string
 }
 
+/** 整单费用：送货费、卸车费等，不针对某个编号。金额可为负（抹零/优惠） */
+export interface PurchaseOrderFee {
+  id: number
+  orderId: number
+  name: string
+  amount: number
+  remark: string
+}
+
 export interface PurchaseOrderDetail extends PurchaseOrder {
   items: PurchaseOrderItem[]
+  fees: PurchaseOrderFee[]
   pickups: PurchasePickup[]
 }
 
@@ -344,7 +371,12 @@ export interface PurchaseOrderStats {
   pickedQty: number
   pendingQty: number
   pendingAmount: number
+  /** 货款合计，不含费用 */
   totalAmount: number
+  /** 费用合计（上车费 + 整单费用） */
+  feeAmount: number
+  /** 应付 = totalAmount + feeAmount */
+  payableAmount: number
   paidAmount: number
   unpaidAmount: number
 }
@@ -371,6 +403,14 @@ export interface PurchaseOrderItemDraft {
   unit: string
   qty: number
   price: number
+  /** 上车费单价，按开单量计费；0 表示不收 */
+  feeRate?: number
+  remark: string
+}
+
+export interface PurchaseOrderFeeDraft {
+  name: string
+  amount: number
   remark: string
 }
 
@@ -381,6 +421,7 @@ export interface PurchaseOrderDraft {
   supplierName: string
   remark: string
   items: PurchaseOrderItemDraft[]
+  fees: PurchaseOrderFeeDraft[]
 }
 
 export interface PurchasePickupDraft {
