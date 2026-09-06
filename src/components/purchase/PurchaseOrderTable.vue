@@ -1,0 +1,378 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import Pagination from '../layout/Pagination.vue'
+import type {
+  PayStatus,
+  PickState,
+  PurchaseOrder,
+  PurchaseOrderDetail,
+  PurchaseOrderItem,
+} from '../../types'
+import type { PurchaseOrderFilterState } from '../../composables/purchase/usePurchaseOrders'
+
+const props = defineProps<{
+  orders: PurchaseOrder[]
+  loading: boolean
+  total: number
+  page: number
+  pageSize: number
+  filters: PurchaseOrderFilterState
+  expandedOrderId: number | null
+  expandedDetail: PurchaseOrderDetail | null
+  detailLoading: boolean
+}>()
+
+const emit = defineEmits<{
+  toggleExpand: [order: PurchaseOrder]
+  edit: [order: PurchaseOrder]
+  remove: [order: PurchaseOrder]
+  pickup: [item: PurchaseOrderItem]
+  pay: [order: PurchaseOrder]
+  page: [value: number]
+  pageSize: [value: number]
+  filterPick: [value: PickState | null]
+  filterPay: [value: PayStatus | null]
+  refresh: []
+}>()
+
+const COLUMN_COUNT = 9
+
+function formatQty(value: number) {
+  return Number(value ?? 0).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+}
+
+function formatCurrency(value: number) {
+  return Number(value ?? 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+function pickPercent(picked: number, total: number) {
+  if (!(total > 0)) return 0
+  return Math.min(100, Math.round((picked / total) * 100))
+}
+
+/** 三种提货状态决定摘要行的色彩语义。 */
+function pickState(order: { pickedQty: number; totalQty: number }) {
+  if (order.pickedQty <= 0) return 'none'
+  if (order.pickedQty >= order.totalQty) return 'done'
+  return 'partial'
+}
+
+/** 明细行的提货状态，与摘要行同一套色彩语义 */
+function itemState(item: PurchaseOrderItem) {
+  return pickState({ pickedQty: item.pickedQty, totalQty: item.qty })
+}
+
+function pickLabel(order: { pickedQty: number; totalQty: number }) {
+  const state = pickState(order)
+  if (state === 'none') return '未提货'
+  if (state === 'done') return '已提完'
+  return '部分提货'
+}
+
+const pageTotals = computed(() => ({
+  qty: props.orders.reduce((sum, order) => sum + order.totalQty, 0),
+  remaining: props.orders.reduce((sum, order) => sum + order.remainingQty, 0),
+  amount: props.orders.reduce((sum, order) => sum + order.totalAmount, 0),
+}))
+</script>
+
+<template>
+  <div class="fb-grid-container">
+    <div class="fb-grid-toolbar">
+      <div class="fb-grid-toolbar-left">
+        <!-- 提货状态快选：默认停在「未提完」 -->
+        <div class="fb-segment-group" title="快速筛选提货状态">
+          <button
+            type="button"
+            class="fb-segment-btn"
+            :class="{ active: filters.pickState === 'pending' }"
+            @click="emit('filterPick', 'pending')"
+          >
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-warning-fg, #BC4B09)"></span>
+            <span>未提完</span>
+          </button>
+          <button
+            type="button"
+            class="fb-segment-btn"
+            :class="{ active: filters.pickState === 'done' }"
+            @click="emit('filterPick', 'done')"
+          >
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
+            <span>已提完</span>
+          </button>
+          <button
+            type="button"
+            class="fb-segment-btn"
+            :class="{ active: filters.pickState == null }"
+            @click="emit('filterPick', null)"
+          >
+            <span>全部</span>
+          </button>
+        </div>
+
+        <div class="fb-toolbar-divider"></div>
+
+        <div class="fb-segment-group" title="快速筛选结算状态">
+          <button
+            type="button"
+            class="fb-segment-btn"
+            :class="{ active: filters.payStatus == null }"
+            @click="emit('filterPay', null)"
+          >
+            <span>全部</span>
+          </button>
+          <button
+            type="button"
+            class="fb-segment-btn"
+            :class="{ active: filters.payStatus === 0 }"
+            @click="emit('filterPay', 0)"
+          >
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-danger-fg, #BC1010)"></span>
+            <span>未结清</span>
+          </button>
+          <button
+            type="button"
+            class="fb-segment-btn"
+            :class="{ active: filters.payStatus === 1 }"
+            @click="emit('filterPay', 1)"
+          >
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
+            <span>已结清</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 新建入口统一放在上方录入区，这里不重复 -->
+      <div class="fb-grid-toolbar-right">
+        <button type="button" class="fb-btn sm" title="刷新最新数据" @click="emit('refresh')">
+          <FluentIcon name="refresh" :size="14" /> 刷新
+        </button>
+      </div>
+    </div>
+
+    <div class="fb-table-wrap" tabindex="0" role="region" aria-label="备货型采购单列表">
+      <table class="fb-table po-table" aria-label="备货型采购单">
+        <thead>
+          <tr>
+            <th scope="col" style="width: 36px"></th>
+            <th scope="col" style="width: 150px">单据号</th>
+            <th scope="col" style="width: 104px">开单日期</th>
+            <th scope="col" style="min-width: 150px">供货商</th>
+            <th scope="col" style="width: 84px; text-align: center">编号数</th>
+            <th scope="col" style="min-width: 190px">提货进度</th>
+            <th scope="col" style="width: 128px; text-align: right">开单金额</th>
+            <th scope="col" style="min-width: 150px">结算</th>
+            <th scope="col" style="width: 96px; text-align: center">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-if="loading && orders.length === 0">
+            <td :colspan="COLUMN_COUNT" style="text-align: center; padding: 48px 16px; color: var(--fui-text-disabled)">
+              <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+                <FluentIcon name="sync" :size="24" class="spin" style="color: var(--fui-brand)" />
+                <span>正在加载采购单...</span>
+              </div>
+            </td>
+          </tr>
+          <tr v-else-if="orders.length === 0">
+            <td :colspan="COLUMN_COUNT" style="text-align: center; padding: 48px 16px; color: var(--fui-text-disabled)">
+              <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+                <FluentIcon name="receipt" :size="28" style="opacity: 0.5" />
+                <span style="font-size: 14px; color: var(--fui-text-3)">暂无匹配的采购单</span>
+                <span style="font-size: 12px; color: var(--fui-text-disabled)">
+                  一次向供货商开单多个编号时，在这里建单跟踪未提货量
+                </span>
+              </div>
+            </td>
+          </tr>
+
+          <template v-for="order in orders" :key="order.id">
+            <tr
+              class="po-summary-row"
+              :class="{ expanded: expandedOrderId === order.id }"
+              @click="emit('toggleExpand', order)"
+            >
+              <td style="text-align: center">
+                <FluentIcon
+                  :name="expandedOrderId === order.id ? 'chevron-down' : 'chevron-right'"
+                  :size="12"
+                  style="color: var(--fui-text-3)"
+                />
+              </td>
+              <td class="tnum" style="font-weight: 600; color: var(--fui-text-1)">{{ order.orderNo }}</td>
+              <td class="tnum" style="color: var(--fui-text-3)">{{ order.date }}</td>
+              <td :title="order.supplierName">
+                <span class="supplier-name" style="color: var(--fui-text-1)">{{ order.supplierName }}</span>
+              </td>
+              <td class="tnum" style="text-align: center">{{ order.itemCount }}</td>
+
+              <!-- 提货进度：这一列是整张表的重点 -->
+              <td>
+                <div class="po-progress-cell">
+                  <div class="po-progress-track">
+                    <div
+                      class="po-progress-bar"
+                      :class="`is-${pickState(order)}`"
+                      role="progressbar"
+                      :aria-valuenow="order.pickedQty"
+                      aria-valuemin="0"
+                      :aria-valuemax="order.totalQty"
+                      :aria-label="`${order.orderNo} 提货进度`"
+                      :style="{ width: `${pickPercent(order.pickedQty, order.totalQty)}%` }"
+                    ></div>
+                  </div>
+                  <div class="po-progress-text">
+                    <span class="po-pick-badge" :class="`is-${pickState(order)}`">{{ pickLabel(order) }}</span>
+                    <span class="tnum">
+                      已提 {{ formatQty(order.pickedQty) }} / {{ formatQty(order.totalQty) }}
+                    </span>
+                    <strong v-if="order.remainingQty > 0" class="tnum po-remaining">
+                      剩 {{ formatQty(order.remainingQty) }}
+                    </strong>
+                  </div>
+                </div>
+              </td>
+
+              <td class="tnum" style="text-align: right">¥{{ formatCurrency(order.totalAmount) }}</td>
+
+              <td>
+                <button
+                  type="button"
+                  class="po-pay-cell"
+                  :class="{ 'is-paid': order.payStatus === 1 }"
+                  :title="order.payStatus === 1 ? '已结清，点击可再登记一笔' : '点击登记付款'"
+                  @click.stop="emit('pay', order)"
+                >
+                  <span class="po-pay-status">{{ order.payStatus === 1 ? '已结清' : '未结清' }}</span>
+                  <span class="tnum po-pay-amount">
+                    ¥{{ formatCurrency(order.payAmount) }} / {{ formatCurrency(order.totalAmount) }}
+                  </span>
+                </button>
+              </td>
+
+              <td style="text-align: center">
+                <div class="po-row-actions">
+                  <button
+                    type="button"
+                    class="cell-copy-btn"
+                    title="编辑采购单"
+                    :aria-label="`编辑采购单 ${order.orderNo}`"
+                    @click.stop="emit('edit', order)"
+                  >
+                    <FluentIcon name="edit" :size="12" />
+                  </button>
+                  <button
+                    type="button"
+                    class="cell-copy-btn"
+                    title="删除采购单"
+                    :aria-label="`删除采购单 ${order.orderNo}`"
+                    @click.stop="emit('remove', order)"
+                  >
+                    <FluentIcon name="delete" :size="12" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+
+            <!-- 展开区：按编号看剩余量并登记提货 -->
+            <tr v-if="expandedOrderId === order.id" class="po-detail-row">
+              <td :colspan="COLUMN_COUNT">
+                <div v-if="detailLoading && !expandedDetail" class="po-detail-loading">
+                  <FluentIcon name="sync" :size="16" class="spin" style="color: var(--fui-brand)" />
+                  <span>正在加载明细...</span>
+                </div>
+                <div v-else-if="expandedDetail" class="po-detail-panel">
+                  <!-- 编号明细：轻表头，提货进度作为其中一列 -->
+                  <table class="po-item-table" aria-label="采购单编号明细">
+                    <thead>
+                      <tr>
+                        <th scope="col" style="width: 132px">商品编号</th>
+                        <th scope="col" style="min-width: 120px">规格</th>
+                        <th scope="col" style="min-width: 150px">提货进度</th>
+                        <th scope="col" style="width: 76px; text-align: right">开单</th>
+                        <th scope="col" style="width: 76px; text-align: right">已提</th>
+                        <th scope="col" style="width: 82px; text-align: right">未提</th>
+                        <th scope="col" style="width: 88px; text-align: right">单价</th>
+                        <th scope="col" style="width: 104px; text-align: right">小计</th>
+                        <th scope="col" style="width: 100px; text-align: right">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr
+                        v-for="item in expandedDetail.items"
+                        :key="item.id"
+                        :class="{ 'is-cleared': item.remainingQty <= 0 }"
+                      >
+                        <td class="tnum po-item-code">{{ item.code }}</td>
+                        <td class="po-item-spec" :title="item.spec">
+                          {{ item.spec || '—' }}<template v-if="item.unit"> · {{ item.unit }}</template>
+                        </td>
+                        <td>
+                          <div class="po-item-progress">
+                            <div class="po-progress-track">
+                              <div
+                                class="po-progress-bar"
+                                :class="`is-${itemState(item)}`"
+                                role="progressbar"
+                                :aria-valuenow="item.pickedQty"
+                                aria-valuemin="0"
+                                :aria-valuemax="item.qty"
+                                :aria-label="`${item.code} 提货进度`"
+                                :style="{ width: `${pickPercent(item.pickedQty, item.qty)}%` }"
+                              ></div>
+                            </div>
+                            <span class="po-item-percent tnum">{{ pickPercent(item.pickedQty, item.qty) }}%</span>
+                          </div>
+                        </td>
+                        <td class="tnum po-cell-right">{{ formatQty(item.qty) }}</td>
+                        <td class="tnum po-cell-right po-cell-muted">{{ formatQty(item.pickedQty) }}</td>
+                        <td class="tnum po-cell-right">
+                          <strong :class="item.remainingQty > 0 ? 'po-remaining' : 'po-cell-muted'">
+                            {{ formatQty(item.remainingQty) }}
+                          </strong>
+                        </td>
+                        <td class="tnum po-cell-right po-cell-muted">¥{{ formatCurrency(item.price) }}</td>
+                        <td class="tnum po-cell-right">¥{{ formatCurrency(item.subtotal) }}</td>
+                        <td class="po-cell-right">
+                          <button
+                            v-if="item.remainingQty > 0"
+                            type="button"
+                            class="po-pick-link"
+                            :title="`登记 ${item.code} 本次提货`"
+                            @click="emit('pickup', item)"
+                          >
+                            <FluentIcon name="box" :size="13" /> 登记提货
+                          </button>
+                          <span v-else class="po-pick-badge is-done">已提完</span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  <div v-if="expandedDetail.remark" class="po-detail-remark">
+                    <FluentIcon name="note" :size="12" />
+                    <span>{{ expandedDetail.remark }}</span>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+
+    <Pagination
+      :total="total"
+      :page="page"
+      :page-size="pageSize"
+      @change="value => emit('page', value)"
+      @update:page-size="value => emit('pageSize', value)"
+    >
+      <span class="po-page-summary">
+        本页开单 <strong class="tnum">{{ formatQty(pageTotals.qty) }}</strong>
+        · 未提 <strong class="tnum po-remaining">{{ formatQty(pageTotals.remaining) }}</strong>
+        · 金额 <strong class="tnum">¥{{ formatCurrency(pageTotals.amount) }}</strong>
+      </span>
+    </Pagination>
+  </div>
+</template>

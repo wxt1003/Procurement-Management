@@ -34,6 +34,8 @@ export interface GoodsStats {
 
 export interface PurchaseRecord {
   id: number
+  /** 非空表示这是备货型采购单的明细行；直发型进货记录为 null */
+  orderId?: number | null
   date: string
   goodsId: number
   code: string
@@ -41,6 +43,8 @@ export interface PurchaseRecord {
   specUnit?: string
   unit: string
   qty: number
+  /** 已提货数量，由提货流水汇总，仅采购单明细有意义 */
+  pickedQty?: number
   supplierId: number
   supplierName: string
   supplierType?: SupplierType | null
@@ -283,6 +287,113 @@ export interface PurchaseFilters {
   search?: string
   page?: number
   pageSize?: number
+}
+
+// ── 备货型采购单 ────────────────────────────────────────────────────────
+// 一次向供货商开单多个编号，货暂存供货商处，按需分批提货、整单结算。
+
+export interface PurchaseOrder {
+  id: number
+  orderNo: string
+  date: string
+  supplierId: number
+  supplierName: string
+  itemCount: number
+  /** 开单总量 */
+  totalQty: number
+  /** 已提总量 */
+  pickedQty: number
+  /** 未提货量 = totalQty - pickedQty */
+  remainingQty: number
+  totalAmount: number
+  payStatus: PayStatus
+  /** 累计已付金额 */
+  payAmount: number
+  unpaidAmount: number
+  payDate: string | null
+  payMethod: string | null
+  remark: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PurchaseOrderItem extends PurchaseRecord {
+  pickedQty: number
+  remainingQty: number
+}
+
+export interface PurchasePickup {
+  id: number
+  recordId: number
+  date: string
+  qty: number
+  remark: string
+  createdAt: string
+}
+
+export interface PurchaseOrderDetail extends PurchaseOrder {
+  items: PurchaseOrderItem[]
+  pickups: PurchasePickup[]
+}
+
+export interface PurchaseOrderStats {
+  totalOrders: number
+  pendingOrders: number
+  pendingSupplierCount: number
+  totalQty: number
+  pickedQty: number
+  pendingQty: number
+  pendingAmount: number
+  totalAmount: number
+  paidAmount: number
+  unpaidAmount: number
+}
+
+export type PickState = 'pending' | 'done'
+
+export interface PurchaseOrderFilters {
+  dateFrom?: string
+  dateTo?: string
+  supplierId?: number
+  payStatus?: PayStatus
+  pickState?: PickState
+  search?: string
+  page?: number
+  pageSize?: number
+}
+
+export interface PurchaseOrderItemDraft {
+  id?: number
+  goodsId?: number
+  code: string
+  spec: string
+  specUnit?: string
+  unit: string
+  qty: number
+  price: number
+  remark: string
+}
+
+export interface PurchaseOrderDraft {
+  orderNo?: string
+  date: string
+  supplierId: number
+  supplierName: string
+  remark: string
+  items: PurchaseOrderItemDraft[]
+}
+
+export interface PurchasePickupDraft {
+  recordId: number
+  date: string
+  qty: number
+  remark?: string
+}
+
+export interface PurchaseOrderPaymentDraft {
+  amount: number
+  date: string
+  method: string | null
 }
 
 export interface SupplierFilters {

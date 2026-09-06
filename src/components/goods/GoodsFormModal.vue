@@ -46,6 +46,9 @@ const emit = defineEmits<{
   specAdded: [name: string]
 }>()
 
+/** editing 兼作「带预填的新增」载体（id:0 哨兵），标题与按钮要按 id 判定 */
+const isNewGoods = computed(() => !props.editing || props.editing.id === 0)
+
 const form = reactive<GoodsFormData>({
   code: '',
   brand: '',
@@ -257,11 +260,11 @@ function onUpdateVisible(v: boolean) {
     <!-- ── Header ── -->
     <template #header>
       <div class="g-header">
-        <div class="g-header-badge" :class="{ 'is-edit': !!editing }">
-          <FluentIcon :name="editing ? 'edit' : 'add-circle'" :size="18" />
+        <div class="g-header-badge" :class="{ 'is-edit': !isNewGoods }">
+          <FluentIcon :name="isNewGoods ? 'add-circle' : 'edit'" :size="18" />
         </div>
         <div class="g-header-text">
-          <div class="g-title">{{ editing ? '编辑商品档案' : '新增商品档案' }}</div>
+          <div class="g-title">{{ isNewGoods ? '新增商品档案' : '编辑商品档案' }}</div>
           <p class="g-desc">维护物料编号、规格、单位及默认供应商参考价</p>
         </div>
       </div>
@@ -420,8 +423,8 @@ function onUpdateVisible(v: boolean) {
       <div class="g-footer">
         <button type="button" class="g-btn g-btn-sec" @click="emit('close')">取消</button>
         <button type="button" class="g-btn g-btn-pri" @click="doSave">
-          <FluentIcon :name="editing ? 'checkmark-circle' : 'save'" :size="14" />
-          <span>{{ editing ? '保存修改' : '创建商品' }}</span>
+          <FluentIcon :name="isNewGoods ? 'save' : 'checkmark-circle'" :size="14" />
+          <span>{{ isNewGoods ? '创建商品' : '保存修改' }}</span>
         </button>
       </div>
     </template>

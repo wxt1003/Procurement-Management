@@ -13,6 +13,8 @@ import {
   createAttendanceEmployee,
   createGoods,
   createPurchase,
+  createPurchaseOrder,
+  createPurchasePickup,
   createDebtCustomer,
   createDebtLedger,
   createDebtTransaction,
@@ -27,6 +29,8 @@ import {
   deleteGoodsSpec,
   deleteGoodsUnit,
   deletePurchase,
+  deletePurchaseOrder,
+  deletePurchasePickup,
   deleteDebtTransaction,
   deleteDepositRecord,
   deleteSupplier,
@@ -46,6 +50,12 @@ import {
   getDatabaseGeneration,
   getDataChangeEventsAfter,
   getDashboardStats,
+  getPurchaseOrder,
+  getPurchaseOrders,
+  getPurchaseOrderStats,
+  getNextPurchaseOrderNo,
+  payPurchaseOrder,
+  updatePurchaseOrder,
   getDebtCustomers,
   getDebtDashboardStats,
   getDebtLedgerTransactions,
@@ -145,6 +155,7 @@ import {
   readGoodsFilters,
   readLogFilters,
   readPurchaseFilters,
+  readPurchaseOrderFilters,
   readQuoteFilters,
   readSupplierFilters,
   readTodoFilters,
@@ -791,6 +802,27 @@ async function routeProtectedRequest(
     return
   }
 
+  if (req.method === 'GET' && pathname === '/api/purchase-orders') {
+    sendJson(res, 200, { ok: true, data: getPurchaseOrders(context.db, readPurchaseOrderFilters(url)) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/purchase-orders/stats') {
+    sendJson(res, 200, { ok: true, data: getPurchaseOrderStats(context.db, readPurchaseOrderFilters(url)) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/purchase-orders/next-number') {
+    sendJson(res, 200, { ok: true, data: getNextPurchaseOrderNo(context.db) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname.startsWith('/api/purchase-orders/')) {
+    const id = readRouteId(pathname, '/api/purchase-orders/')
+    sendJson(res, 200, { ok: true, data: getPurchaseOrder(context.db, id) })
+    return
+  }
+
   if (req.method === 'GET' && pathname === '/api/account-entries') {
     const data = url.searchParams.get('snapshot') === '1'
       ? getAccountEntriesSnapshot(context.db, url.searchParams.get('date'))
@@ -1019,6 +1051,45 @@ async function routeProtectedRequest(
     const id = readRouteId(pathname, '/api/purchases/')
     deletePurchase(context.db, id)
     sendJson(res, 200, { ok: true, data: null })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/purchase-orders') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: createPurchaseOrder(context.db, body) })
+    return
+  }
+
+  if (req.method === 'PUT' && /^\/api\/purchase-orders\/\d+\/payment$/.test(pathname)) {
+    const id = readRouteId(pathname.slice(0, -'/payment'.length), '/api/purchase-orders/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: payPurchaseOrder(context.db, id, body) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname.startsWith('/api/purchase-orders/')) {
+    const id = readRouteId(pathname, '/api/purchase-orders/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: updatePurchaseOrder(context.db, id, body) })
+    return
+  }
+
+  if (req.method === 'DELETE' && pathname.startsWith('/api/purchase-orders/')) {
+    const id = readRouteId(pathname, '/api/purchase-orders/')
+    deletePurchaseOrder(context.db, id)
+    sendJson(res, 200, { ok: true, data: null })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/purchase-pickups') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: createPurchasePickup(context.db, body) })
+    return
+  }
+
+  if (req.method === 'DELETE' && pathname.startsWith('/api/purchase-pickups/')) {
+    const id = readRouteId(pathname, '/api/purchase-pickups/')
+    sendJson(res, 200, { ok: true, data: deletePurchasePickup(context.db, id) })
     return
   }
 
@@ -1567,6 +1638,7 @@ function getMutationTopics(req: IncomingMessage) {
   const topics = new Set<string>(['logs'])
 
   if (pathname.startsWith('/api/purchases')) topics.add('purchases')
+  if (pathname.startsWith('/api/purchase-orders') || pathname.startsWith('/api/purchase-pickups')) topics.add('purchases')
   if (pathname.startsWith('/api/quotes')) topics.add('quotes')
   if (pathname.startsWith('/api/todos')) topics.add('todos')
   if (pathname.startsWith('/api/attendance')) topics.add('attendance')

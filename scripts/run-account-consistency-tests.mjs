@@ -16,6 +16,8 @@ const tests = [
   'backend/account-api.test.ts',
   'backend/account-concurrency-api.test.ts',
   'backend/account-row-api.test.ts',
+  'backend/purchase-order.test.ts',
+  'backend/purchase-order-api.test.ts',
   'src/services/dataSync.test.ts',
   'src/utils/asyncCoordination.test.ts',
   'src/utils/accountRowPersistence.test.ts',

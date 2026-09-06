@@ -238,6 +238,51 @@ export interface PurchaseInput {
   remark?: unknown
 }
 
+export interface PurchaseOrderFilters {
+  dateFrom?: string
+  dateTo?: string
+  supplierId?: number | string
+  payStatus?: number | string
+  /** pending = 还有未提完的编号，done = 已全部提完 */
+  pickState?: 'pending' | 'done' | string
+  search?: string
+  page?: number
+  pageSize?: number
+}
+
+export interface PurchaseOrderItemInput {
+  id?: unknown
+  goodsId?: unknown
+  code?: unknown
+  spec?: unknown
+  unit?: unknown
+  qty?: unknown
+  price?: unknown
+  remark?: unknown
+}
+
+export interface PurchaseOrderInput {
+  orderNo?: unknown
+  date?: unknown
+  supplierId?: unknown
+  supplierName?: unknown
+  remark?: unknown
+  items?: unknown
+}
+
+export interface PurchasePickupInput {
+  recordId?: unknown
+  date?: unknown
+  qty?: unknown
+  remark?: unknown
+}
+
+export interface PurchaseOrderPaymentInput {
+  amount?: unknown
+  date?: unknown
+  method?: unknown
+}
+
 export interface DebtCustomerInput {
   type?: unknown
   name?: unknown

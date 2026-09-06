@@ -3,6 +3,7 @@ import type {
   GoodsFilters,
   LogFilters,
   PurchaseFilters,
+  PurchaseOrderFilters,
   QuoteFilters,
   SupplierFilters,
   TodoFilters,
@@ -60,6 +61,19 @@ export function readPurchaseFilters(url: URL): PurchaseFilters {
     payStatus: readOptionalNumber(url.searchParams.get('payStatus')),
     search: url.searchParams.get('search') || undefined,
     qtyDirection: url.searchParams.get('qtyDirection') || undefined,
+    page: readOptionalNumber(url.searchParams.get('page')),
+    pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
+  }
+}
+
+export function readPurchaseOrderFilters(url: URL): PurchaseOrderFilters {
+  return {
+    dateFrom: url.searchParams.get('dateFrom') || undefined,
+    dateTo: url.searchParams.get('dateTo') || undefined,
+    supplierId: readOptionalNumber(url.searchParams.get('supplierId')),
+    payStatus: readOptionalNumber(url.searchParams.get('payStatus')),
+    pickState: url.searchParams.get('pickState') || undefined,
+    search: url.searchParams.get('search') || undefined,
     page: readOptionalNumber(url.searchParams.get('page')),
     pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
   }

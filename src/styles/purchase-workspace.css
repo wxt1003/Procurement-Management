@@ -72,10 +72,19 @@
   gap: 0;
 }
 
+/* Tab 条是列表卡片的顶盖，圆角与上边框归它；筛选器接在下面 */
+.purchase-list-workspace .purchase-tabs {
+  background-color: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg) var(--fui-radius-lg) 0 0;
+}
+
 .purchase-list-workspace .fb-filter-panel {
   border: 1px solid var(--fui-stroke-2);
+  border-top: 0;
   border-bottom: 0;
-  border-radius: var(--fui-radius-lg) var(--fui-radius-lg) 0 0;
+  border-radius: 0;
 }
 
 .purchase-list-workspace .fb-grid-container {
@@ -1453,7 +1462,1154 @@ input[type="date"].fb-input {
 }
 
 /* ==========================================================================
-   12. REDUCED MOTION
+   12. 备货型采购单（Tab 2）
+   ========================================================================== */
+
+/* ── 业务类型 Tab：位于列表区顶部，只切换下方的筛选器与表格 ── */
+.purchase-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+}
+
+.purchase-tab {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--fui-text-3);
+  font-family: var(--fui-font-base);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 100ms ease, border-color 100ms ease, background-color 100ms ease;
+}
+
+.purchase-tab:hover {
+  color: var(--fui-text-1);
+  background-color: var(--fui-neutral-hover);
+}
+
+.purchase-tab.active {
+  color: var(--fui-brand);
+  border-bottom-color: var(--fui-brand);
+}
+
+.purchase-tab-count {
+  padding: 0 6px;
+  border-radius: var(--fui-radius-full);
+  background-color: var(--fui-neutral-bg-4);
+  color: var(--fui-text-3);
+  font-family: var(--fui-font-number);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.purchase-tab.active .purchase-tab-count {
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+}
+
+.purchase-tab-badge {
+  padding: 1px 7px;
+  border-radius: var(--fui-radius-full);
+  background-color: var(--fui-status-warning-bg);
+  color: var(--fui-status-warning-fg);
+  border: 1px solid var(--fui-status-warning-stroke);
+  font-family: var(--fui-font-number);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* ── 筛选条补充 ── */
+.fb-filter-item.is-grow,
+.po-field.is-grow {
+  flex: 1;
+  min-width: 160px;
+}
+
+.fb-filter-sep {
+  font-size: 12px;
+  color: var(--fui-text-3);
+}
+
+.fb-filter-count {
+  font-size: 12px;
+  color: var(--fui-text-3);
+  white-space: nowrap;
+}
+
+.po-filter-supplier {
+  min-width: 190px;
+}
+
+/* ── 摘要行 ── */
+.po-summary-row {
+  cursor: pointer;
+}
+
+.po-summary-row:hover {
+  background-color: var(--fui-neutral-hover);
+}
+
+.po-summary-row.expanded {
+  background-color: var(--fui-brand-subtle);
+}
+
+.po-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ── 提货进度条（列表主视觉） ── */
+.po-progress-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.po-progress-track {
+  height: 5px;
+  border-radius: var(--fui-radius-full);
+  background-color: var(--fui-neutral-bg-4);
+  overflow: hidden;
+}
+
+.po-progress-bar {
+  height: 100%;
+  border-radius: var(--fui-radius-full);
+  background-color: var(--fui-status-success-fg);
+  transition: width 160ms ease;
+}
+
+.po-progress-bar.is-none {
+  background-color: var(--fui-status-warning-fg);
+}
+
+.po-progress-bar.is-partial {
+  background-color: var(--fui-brand);
+}
+
+.po-progress-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--fui-text-3);
+  white-space: nowrap;
+}
+
+.po-pick-badge {
+  padding: 1px 6px;
+  border-radius: var(--fui-radius-sm);
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.po-pick-badge.is-none {
+  background-color: var(--fui-status-warning-bg);
+  color: var(--fui-status-warning-fg);
+  border-color: var(--fui-status-warning-stroke);
+}
+
+.po-pick-badge.is-partial {
+  background-color: var(--fui-status-info-bg);
+  color: var(--fui-status-info-fg);
+  border-color: var(--fui-status-info-stroke);
+}
+
+.po-pick-badge.is-done {
+  background-color: var(--fui-status-success-bg);
+  color: var(--fui-status-success-fg);
+  border-color: var(--fui-status-success-stroke);
+}
+
+/* 未提货数量是这个模块的核心数字，单独给强调色 */
+.po-remaining {
+  color: var(--fui-status-warning-fg);
+  font-weight: 600;
+}
+
+/* ── 结算单元格 ── */
+.po-pay-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-sm);
+  background: transparent;
+  font-family: var(--fui-font-base);
+  cursor: pointer;
+  text-align: left;
+}
+
+.po-pay-cell:hover {
+  border-color: var(--fui-stroke-1);
+  background-color: var(--fui-neutral-bg-2);
+}
+
+.po-pay-status {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fui-status-danger-fg);
+}
+
+.po-pay-cell.is-paid .po-pay-status {
+  color: var(--fui-status-success-fg);
+}
+
+.po-pay-amount {
+  font-size: 11px;
+  color: var(--fui-text-3);
+}
+
+/* ── 展开明细 ── */
+.po-detail-row > td {
+  padding: 0;
+  /* 比主表略深一档，明确这是从属区域 */
+  background-color: var(--fui-neutral-bg-2);
+  border-bottom: 1px solid var(--fui-stroke-2);
+}
+
+.po-detail-panel {
+  padding: 10px 16px 14px 42px;
+}
+
+.po-detail-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  font-size: 13px;
+  color: var(--fui-text-3);
+}
+
+/* ── 编号明细表：表头刻意做淡，只靠字重和一条底线分层，不要方框感 ── */
+.po-item-table {
+  width: 100%;
+  border-collapse: collapse;
+  background-color: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  overflow: hidden;
+}
+
+.po-item-table thead th {
+  padding: 7px 12px;
+  background: transparent;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-3);
+  font-size: 11px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.po-item-table tbody td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  font-size: 12px;
+  color: var(--fui-text-1);
+  vertical-align: middle;
+}
+
+.po-item-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.po-item-table tbody tr:hover {
+  background-color: var(--fui-neutral-hover);
+}
+
+/* 提完的编号整行退到背景里，视线留给还没提的 */
+.po-item-table tbody tr.is-cleared td {
+  color: var(--fui-text-3);
+}
+
+.po-item-code {
+  font-weight: 600;
+}
+
+.po-item-spec {
+  color: var(--fui-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 0;
+}
+
+.po-cell-muted {
+  color: var(--fui-text-3);
+}
+
+.po-item-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.po-item-progress .po-progress-track {
+  flex: 1;
+  min-width: 60px;
+}
+
+.po-item-percent {
+  flex-shrink: 0;
+  width: 34px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--fui-text-3);
+}
+
+/* 行内动作用文字按钮，避免一列实心按钮把表格压得很重 */
+.po-pick-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-sm);
+  background: transparent;
+  color: var(--fui-brand);
+  font-family: var(--fui-font-base);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 100ms ease, border-color 100ms ease;
+}
+
+.po-pick-link:hover {
+  background-color: var(--fui-brand-subtle);
+  border-color: var(--fui-brand-border);
+}
+
+.po-detail-remark {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--fui-text-3);
+}
+
+.po-page-summary {
+  font-size: 12px;
+  color: var(--fui-text-3);
+}
+
+/* ── 弹窗内的表单字段 ── */
+.po-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.po-field-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.po-field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fui-text-2);
+}
+
+.po-field-error {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--fui-status-danger-fg);
+}
+
+.po-field-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--fui-status-warning-fg);
+}
+
+/* 提示条里的行内动作，做成链接而不是按钮，别把提示条压重 */
+.po-inline-link:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.po-inline-link {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fui-brand);
+  font-family: var(--fui-font-base);
+  font-size: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.po-inline-link:hover {
+  color: var(--fui-brand-hover);
+}
+
+.po-input-right {
+  text-align: right;
+}
+
+.po-cell-right {
+  text-align: right;
+}
+
+.fb-input.is-warn {
+  border-color: var(--fui-status-warning-stroke);
+}
+
+/* ==========================================================================
+   采购单相关弹窗的共用外壳
+   PurchasePaymentDialog 里这套 .fui-* 是 scoped 的，采购单/提货/结算三个弹窗
+   拿不到，标题图标会掉到第二行。共用部分提到这里，按 .fui-payment-dialog 收口。
+   ========================================================================== */
+/* 头尾自带白底且是直角，不裁切的话会盖在根节点圆角外面露出方角 */
+.fui-payment-dialog.p-dialog {
+  border-radius: var(--fui-radius-lg);
+  overflow: hidden;
+}
+
+.fui-payment-dialog .p-dialog-header {
+  padding: 14px 20px 12px;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: none;
+}
+
+.fui-payment-dialog .p-dialog-content {
+  padding: 0 20px 14px;
+  background: var(--fui-neutral-bg-1);
+  overflow-x: hidden;
+}
+
+.fui-payment-dialog .p-dialog-footer {
+  padding: 12px 20px;
+  background: var(--fui-neutral-bg-1);
+  border-top: 1px solid var(--fui-stroke-2);
+}
+
+/* 图标与标题同行 */
+.fui-payment-dialog .fui-dialog-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fui-payment-dialog .fui-header-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fui-payment-dialog .fui-header-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.fui-payment-dialog .fui-title {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--fui-text-1);
+  line-height: 22px;
+}
+
+.fui-payment-dialog .fui-desc {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--fui-text-3);
+}
+
+.fui-payment-dialog .fui-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+}
+
+.fui-payment-dialog .fui-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 贯穿分割线 */
+.fui-payment-dialog .fui-divider {
+  height: 1px;
+  width: calc(100% + 40px);
+  margin: 2px -20px;
+  border: none;
+  background-color: var(--fui-stroke-2);
+  flex-shrink: 0;
+}
+
+/* 单据摘要 */
+.fui-payment-dialog .fui-receipt-section {
+  gap: 6px;
+}
+
+.fui-payment-dialog .fui-receipt-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fui-payment-dialog .fui-receipt-code-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.fui-payment-dialog .fui-receipt-icon {
+  color: var(--fui-brand);
+  flex-shrink: 0;
+}
+
+.fui-payment-dialog .code-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fui-text-3);
+}
+
+.fui-payment-dialog .code-val {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--fui-text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fui-payment-dialog .fui-receipt-qty {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--fui-text-1);
+  flex-shrink: 0;
+}
+
+.fui-payment-dialog .fui-receipt-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--fui-text-3);
+}
+
+.fui-payment-dialog .fui-receipt-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.fui-payment-dialog .meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fui-payment-dialog .brand-item {
+  font-weight: 500;
+  color: var(--fui-text-2);
+}
+
+.fui-payment-dialog .fui-receipt-calc {
+  flex-shrink: 0;
+}
+
+.fui-payment-dialog .calc-price {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+/* ==========================================================================
+   提货登记弹窗
+   ========================================================================== */
+.pickup-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ① 主视觉块：一眼看到这个编号还剩多少 */
+.pickup-hero {
+  padding: 14px 16px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: linear-gradient(180deg, var(--fui-neutral-bg-2), var(--fui-neutral-bg-1));
+}
+
+.pickup-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.pickup-ident {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pickup-code {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--fui-text-1);
+  letter-spacing: -0.2px;
+}
+
+.pickup-spec {
+  font-size: 12px;
+  color: var(--fui-text-3);
+}
+
+.pickup-remaining {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+.pickup-remaining-num {
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--fui-status-warning-fg);
+  letter-spacing: -0.6px;
+}
+
+.pickup-remaining-label {
+  font-size: 11px;
+  color: var(--fui-text-3);
+}
+
+/* 已提部分 + 本次输入量拼成一条，输入时进度条实时增长 */
+.pickup-track {
+  display: flex;
+  height: 8px;
+  border-radius: var(--fui-radius-full);
+  background-color: var(--fui-neutral-bg-4);
+  overflow: hidden;
+}
+
+.pickup-track-picked {
+  background-color: var(--fui-status-success-fg);
+  transition: width 160ms ease;
+}
+
+.pickup-track-pending {
+  background-color: var(--fui-brand);
+  opacity: 0.65;
+  transition: width 160ms ease;
+}
+
+.pickup-legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--fui-text-3);
+}
+
+.pickup-legend strong {
+  color: var(--fui-text-1);
+  font-weight: 600;
+}
+
+.pickup-legend-total {
+  margin-left: auto;
+}
+
+.pickup-legend .dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+}
+
+.pickup-legend .dot.is-picked {
+  background-color: var(--fui-status-success-fg);
+}
+
+.pickup-legend .dot.is-pending {
+  background-color: var(--fui-brand);
+}
+
+/* ② 本次提货 */
+.pickup-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pickup-qty-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* 标签与「全部提货 / 付清全款」链接同行，链接靠右 */
+.pickup-qty-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pickup-qty-box {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-1);
+  transition: border-color 100ms ease, box-shadow 100ms ease;
+}
+
+.pickup-qty-box:focus-within {
+  border-color: var(--fui-brand);
+  box-shadow: 0 0 0 2px var(--fui-brand-subtle);
+}
+
+.pickup-qty-box.is-invalid {
+  border-color: var(--fui-status-danger-fg);
+}
+
+.pickup-qty-prefix {
+  margin-right: 6px;
+  color: var(--fui-text-3);
+  font-family: var(--fui-font-number);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.pickup-qty-box input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-number);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.pickup-qty-unit {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--fui-text-3);
+}
+
+.pickup-result {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fui-text-3);
+}
+
+.pickup-result strong {
+  color: var(--fui-status-warning-fg);
+}
+
+.pickup-result.is-clear {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--fui-status-success-fg);
+  font-weight: 600;
+}
+
+.pickup-result.is-over {
+  color: var(--fui-status-warning-fg);
+  font-weight: 600;
+}
+
+.pickup-field-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.pickup-field-row .po-field {
+  min-width: 140px;
+}
+
+/* ③ 提货流水时间线 */
+.pickup-history {
+  padding-top: 12px;
+  border-top: 1px solid var(--fui-stroke-2);
+}
+
+.pickup-history-hd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fui-text-2);
+}
+
+.pickup-history-count {
+  padding: 0 6px;
+  border-radius: var(--fui-radius-full);
+  background-color: var(--fui-neutral-bg-4);
+  color: var(--fui-text-3);
+  font-family: var(--fui-font-number);
+  font-size: 10px;
+}
+
+.pickup-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 4px;
+  display: flex;
+  flex-direction: column;
+  max-height: 168px;
+  overflow-y: auto;
+}
+
+.pickup-timeline-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 92px 84px 1fr 26px;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0 7px 16px;
+  font-size: 12px;
+  /* 用左侧竖线把多次提货串成一条时间线 */
+  border-left: 1px solid var(--fui-stroke-2);
+}
+
+.pickup-timeline-item:last-child {
+  border-left-color: transparent;
+}
+
+.pickup-timeline-dot {
+  position: absolute;
+  left: -3.5px;
+  top: 13px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--fui-status-success-fg);
+}
+
+.pickup-timeline-date {
+  color: var(--fui-text-3);
+}
+
+.pickup-timeline-qty {
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.pickup-timeline-remark {
+  color: var(--fui-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pickup-timeline-undo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-sm);
+  background: transparent;
+  color: var(--fui-text-3);
+  cursor: pointer;
+  transition: background-color 100ms ease, color 100ms ease, border-color 100ms ease;
+}
+
+.pickup-timeline-undo:hover:not(:disabled) {
+  background-color: var(--fui-status-danger-bg);
+  border-color: var(--fui-status-danger-stroke);
+  color: var(--fui-status-danger-fg);
+}
+
+.pickup-timeline-undo:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ── 付款方式选择 ── */
+.po-method-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.po-method-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
+  font-family: var(--fui-font-base);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 100ms ease, background-color 100ms ease, color 100ms ease;
+}
+
+.po-method-btn:hover {
+  background-color: var(--fui-neutral-hover);
+}
+
+.po-method-btn.active {
+  border-color: var(--fui-brand-border);
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+}
+
+/* ── 采购单录入弹窗 ── */
+.po-form-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* 明细区固定高度，弹窗整体高度不随编号增减变化 */
+  --po-items-area-height: 240px;
+}
+
+.po-form-section {
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  padding: 10px 12px 12px;
+  background-color: var(--fui-neutral-bg-1);
+}
+
+/* 录入行是这个弹窗的操作重心，给一点视觉重量 */
+.po-form-section.is-entry {
+  background-color: var(--fui-neutral-bg-2);
+  border-color: var(--fui-stroke-1);
+}
+
+.po-section-hd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fui-text-2);
+}
+
+.po-section-hint {
+  font-weight: 400;
+  color: var(--fui-text-3);
+}
+
+.po-section-count {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: var(--fui-radius-full);
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-family: var(--fui-font-number);
+  font-size: 11px;
+}
+
+.po-form-head {
+  display: grid;
+  grid-template-columns: 168px 148px minmax(190px, 1fr) minmax(190px, 1fr);
+  align-items: end;
+  gap: 10px;
+}
+
+/* 编号 / 数量 / 单价 / 小计 / 备注 / 添加
+   规格与单位由识别自动带出，不占录入位，省下的宽度全给备注 */
+.po-entry-grid {
+  display: grid;
+  grid-template-columns: 260px 116px 116px 120px minmax(220px, 1fr) 88px;
+  align-items: end;
+  gap: 8px;
+}
+
+.po-entry-subtotal {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 8px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-3);
+  color: var(--fui-text-1);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.po-add-btn {
+  height: 32px;
+  width: 100%;
+  justify-content: center;
+}
+
+.po-recognition {
+  margin-top: 10px;
+  /* 提示在一行与两行之间切换时不要顶动下方内容 */
+  min-height: 26px;
+  align-items: center;
+}
+
+.po-field-label.required::after {
+  content: ' *';
+  color: var(--fui-status-danger-fg);
+}
+
+/* 编号框命中/未命中的状态描边，沿用直发录入的语义 */
+.po-entry-code .fb-code-input-box.is-matched {
+  border-color: var(--fui-status-success-stroke);
+}
+
+.po-entry-code .fb-code-input-box.is-miss {
+  border-color: var(--fui-status-warning-stroke);
+}
+
+.po-items-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  /* 与表格区等高：空态换成表格时弹窗高度不变，内容不会整体位移 */
+  height: var(--po-items-area-height);
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1px dashed var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-text-3);
+  font-size: 13px;
+}
+
+.po-items-empty-hint {
+  font-size: 12px;
+  color: var(--fui-text-disabled);
+}
+
+.po-form-table-wrap {
+  height: var(--po-items-area-height);
+  box-sizing: border-box;
+  overflow-y: auto;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+}
+
+.po-form-table td {
+  padding: 4px 6px;
+}
+
+.po-form-table .fb-input {
+  height: 28px;
+}
+
+.po-locked-tag {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: var(--fui-radius-sm);
+  background-color: var(--fui-status-info-bg);
+  color: var(--fui-status-info-fg);
+  font-family: var(--fui-font-number);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.po-form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 12px;
+}
+
+.po-form-totals {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--fui-text-3);
+}
+
+.po-form-total-amount {
+  font-family: var(--fui-font-number);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.po-form-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 1280px) {
+  .po-form-head {
+    grid-template-columns: 1fr 1fr;
+  }
+  /* 窄屏下录入行折成两排，编号与数量仍并排 */
+  .po-entry-grid {
+    grid-template-columns: 260px 116px 116px 120px;
+  }
+  .po-entry-remark {
+    grid-column: span 3;
+  }
+}
+
+/* ==========================================================================
+   13. REDUCED MOTION
    ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
   .purchase-page *,

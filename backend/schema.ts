@@ -286,6 +286,34 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       remark        TEXT    NOT NULL DEFAULT ''
     );
 
+    -- 备货型采购单头：一次向供货商开单多个编号，分批提货、整单结算。
+    -- 明细行仍然存在 purchase_records 中，通过 order_id 挂靠（order_id IS NULL 即直发型）。
+    CREATE TABLE IF NOT EXISTS purchase_orders (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_no      TEXT    NOT NULL UNIQUE,
+      date          TEXT    NOT NULL,
+      supplier_id   INTEGER NOT NULL DEFAULT 0,
+      supplier_name TEXT    NOT NULL DEFAULT '',
+      pay_status    INTEGER NOT NULL DEFAULT 0,
+      pay_amount    REAL    NOT NULL DEFAULT 0,
+      pay_date      TEXT,
+      pay_method    TEXT    DEFAULT NULL,
+      remark        TEXT    NOT NULL DEFAULT '',
+      created_at    TEXT    NOT NULL,
+      updated_at    TEXT    NOT NULL
+    );
+
+    -- 提货流水：同一个编号可分多次提货，purchase_records.picked_qty 是这里的汇总冗余。
+    CREATE TABLE IF NOT EXISTS purchase_pickups (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      record_id  INTEGER NOT NULL,
+      date       TEXT    NOT NULL,
+      qty        REAL    NOT NULL DEFAULT 0,
+      remark     TEXT    NOT NULL DEFAULT '',
+      created_at TEXT    NOT NULL,
+      FOREIGN KEY (record_id) REFERENCES purchase_records(id) ON DELETE CASCADE
+    );
+
     ${CREATE_DEPOSIT_RECORDS_TABLE_SQL}
 
     ${CREATE_ACCOUNT_ENTRIES_TABLE_SQL}
@@ -411,6 +439,8 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'purchase_records', column: 'pay_method', definition: 'TEXT DEFAULT NULL' },
   { table: 'purchase_records', column: 'address', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'purchase_records', column: 'remark', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'purchase_records', column: 'order_id', definition: 'INTEGER' },
+  { table: 'purchase_records', column: 'picked_qty', definition: 'REAL NOT NULL DEFAULT 0' },
   { table: 'suppliers', column: 'brands', definition: "TEXT NOT NULL DEFAULT '[]'" },
   { table: 'account_entries', column: 'entry_type', definition: "TEXT NOT NULL DEFAULT '费用'" },
   { table: 'account_entries', column: 'updated_at', definition: "TEXT NOT NULL DEFAULT ''" },
@@ -463,6 +493,12 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE INDEX IF NOT EXISTS idx_purchase_stock ON purchase_records(stock_status);
     CREATE INDEX IF NOT EXISTS idx_purchase_pay ON purchase_records(pay_status);
     CREATE INDEX IF NOT EXISTS idx_purchase_qty ON purchase_records(qty);
+    CREATE INDEX IF NOT EXISTS idx_purchase_order_id ON purchase_records(order_id);
+    CREATE INDEX IF NOT EXISTS idx_purchase_orders_date_id ON purchase_orders(date DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_purchase_orders_supplier ON purchase_orders(supplier_id);
+    CREATE INDEX IF NOT EXISTS idx_purchase_orders_pay ON purchase_orders(pay_status);
+    CREATE INDEX IF NOT EXISTS idx_purchase_pickups_record ON purchase_pickups(record_id);
+    CREATE INDEX IF NOT EXISTS idx_purchase_pickups_date ON purchase_pickups(date DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_account_entries_date_id ON account_entries(date DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_account_entries_date_sort ON account_entries(date, sort_order, id);
     CREATE INDEX IF NOT EXISTS idx_account_entries_method ON account_entries(payment_method);
