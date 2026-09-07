@@ -20,7 +20,7 @@ from pathlib import Path
 
 
 TABLES = {
-    "goods": ["goods", "goods_units", "goods_specs"],
+    "goods": ["goods", "goods_units", "goods_specs", "goods_spec_profiles"],
     "suppliers": ["suppliers", "supplier_types"],
 }
 

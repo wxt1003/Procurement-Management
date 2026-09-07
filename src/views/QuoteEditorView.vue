@@ -16,6 +16,7 @@ import { defaultQuoteCompanyInfo, getQuoteCompanyInfo } from '../services/settin
 import { getSuppliers } from '../services/supplierService'
 import QuotePrintSheet from '../components/quote/QuotePrintSheet.vue'
 import GoodsFormModal from '../components/goods/GoodsFormModal.vue'
+import { useSpecProfiles } from '../composables/useSpecProfiles'
 import type { AttendanceEmployee, CreateGoodsDto, Goods, Quote, QuoteDraft, QuoteFee, QuotePdfColumn, QuoteStatus, Supplier } from '../types'
 
 type EditorItem = { area: string; product: Goods | null; qty: number | null; unitPrice: number | null; remark: string; searchQuery: string }
@@ -118,6 +119,15 @@ function finishQuoteItemCellEdit(item: EditorItem, index: number, field: QuoteIt
   activeQuoteItemCell.value = hasQuoteItemCellData(item, field) ? { rowIndex: index, field, editing: false } : null
 }
 function quoteItemModelLabel(item: EditorItem) { return item.product?.code || item.searchQuery }
+
+// 换算展示（阶段 4a）：只读，报价单的录入口径和打印口径都没动。
+// 报价按片是行业常态，这里把箱数摆在规格旁边，方便下单时跟厂家对箱数。
+const { describeRow } = useSpecProfiles()
+function quoteItemConversion(item: EditorItem) {
+  const product = item.product
+  if (!product) return null
+  return describeRow({ spec: product.spec, unit: product.unit, qty: item.qty, specId: product.specId })
+}
 function toggleCard(key: keyof typeof collapsedCards) { collapsedCards[key] = !collapsedCards[key] }
 function isBlankItem(item: EditorItem) { return !item.area.trim() && !item.product && !item.searchQuery.trim() && item.qty == null && item.unitPrice == null && !item.remark.trim() }
 function flashBlankItem(index: number) { flashingItemIndex.value = null; if (blankRowFlashTimer) clearTimeout(blankRowFlashTimer); nextTick(() => { flashingItemIndex.value = index; document.querySelector<HTMLElement>(`tr[data-item-index="${index}"]`)?.scrollIntoView({ behavior:'smooth', block:'nearest' }); blankRowFlashTimer = setTimeout(() => { flashingItemIndex.value = null; blankRowFlashTimer = null }, 2000) }) }
@@ -509,6 +519,14 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
               </td>
               <td class="readonly-cell">
                 <span class="cell-text" :class="{ 'has-val': item.product?.spec }">{{ item.product?.spec || '—' }}</span>
+                <span
+                  v-if="quoteItemConversion(item)"
+                  class="quote-conversion"
+                  :class="{ 'is-inexact': !quoteItemConversion(item)!.exact }"
+                  :title="quoteItemConversion(item)!.exact
+                    ? '按规格换算，仅供核对，不进报价单打印内容'
+                    : '除不尽：可能是换算录错了，也可能是厂家允许不足整箱'"
+                >≈ {{ quoteItemConversion(item)!.boxText }}</span>
               </td>
               <td class="readonly-cell text-center">
                 <span v-if="item.product?.unit" class="unit-badge">{{ item.product.unit }}</span>
@@ -866,6 +884,16 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 </template>
 
 <style scoped>
+/* 换算只读展示（阶段 4a）：只在编辑器里出现，不进打印稿 */
+.quote-conversion {
+  display: block;
+  font-size: 10.5px;
+  color: var(--fui-text-3, #8a8378);
+  line-height: 1.4;
+  margin-top: 1px;
+}
+.quote-conversion.is-inexact { color: var(--fui-status-warning-fg, #b45309); }
+
 /* ═══════════════════════════════════════════════════
    FLUENT 2 DESIGN SYSTEM TOKENS (LIGHT & DARK)
 ═══════════════════════════════════════════════════ */

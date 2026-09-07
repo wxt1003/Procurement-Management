@@ -20,6 +20,7 @@ import {
   createDebtTransaction,
   createDepositRecord,
   deleteAccountEntry,
+  createSpecProfile,
   createSupplier,
   clearLogs,
   createTodoTask,
@@ -27,6 +28,7 @@ import {
   deleteGoods,
   deleteAttendanceEmployee,
   deleteGoodsSpec,
+  deleteSpecProfile,
   deleteGoodsUnit,
   deletePurchase,
   deletePurchaseOrder,
@@ -44,6 +46,9 @@ import {
   getAttendanceSalaryConfigs,
   getGoodsStats,
   getGoodsSpecs,
+  getSpecProfiles,
+  getSpecSizeCoverage,
+  setDefaultSpecProfile,
   getGoodsUnits,
   getLogs,
   getDatabaseRebuildStatus,
@@ -110,6 +115,7 @@ import {
   updateAttendanceEmployee,
   updateGoods,
   updatePurchase,
+  updateSpecProfile,
   updateSupplier,
   updateTodoTask,
   updateQuote,
@@ -1313,6 +1319,51 @@ async function routeProtectedRequest(
     return
   }
 
+  // 规格实体（带换算的三元组）。上面的 /api/goods-specs 是旧的纯文本字典，过渡期两者并存。
+  if (req.method === 'GET' && pathname === '/api/spec-profiles') {
+    sendJson(res, 200, {
+      ok: true,
+      data: getSpecProfiles(context.db, {
+        sizeText: url.searchParams.get('sizeText') ?? undefined,
+        search: url.searchParams.get('search') ?? undefined,
+      }),
+    })
+    return
+  }
+
+  // 补资料用的工作队列：哪些尺寸还没配换算、各覆盖多少个编号。
+  // 放在 POST /api/spec-profiles 之前无所谓——上面那条是精确匹配，不会抢这个路径。
+  if (req.method === 'GET' && pathname === '/api/spec-profiles/coverage') {
+    sendJson(res, 200, { ok: true, data: getSpecSizeCoverage(context.db) })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/spec-profiles') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: createSpecProfile(context.db, body) })
+    return
+  }
+
+  if (req.method === 'POST' && /^\/api\/spec-profiles\/\d+\/default$/.test(pathname)) {
+    const id = readRouteId(pathname.slice(0, -'/default'.length), '/api/spec-profiles/')
+    sendJson(res, 200, { ok: true, data: setDefaultSpecProfile(context.db, id) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname.startsWith('/api/spec-profiles/')) {
+    const id = readRouteId(pathname, '/api/spec-profiles/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: updateSpecProfile(context.db, id, body) })
+    return
+  }
+
+  if (req.method === 'DELETE' && pathname.startsWith('/api/spec-profiles/')) {
+    const id = readRouteId(pathname, '/api/spec-profiles/')
+    deleteSpecProfile(context.db, id)
+    sendJson(res, 200, { ok: true, data: null })
+    return
+  }
+
   if (req.method === 'GET' && pathname === '/api/suppliers') {
     sendJson(res, 200, { ok: true, data: getSuppliers(context.db, readSupplierFilters(url)) })
     return
@@ -1665,6 +1716,8 @@ function getMutationTopics(req: IncomingMessage) {
     if (pathname.startsWith('/api/debt/transactions')) topics.add('deposits')
   }
   if (pathname.startsWith('/api/goods')) topics.add('goods')
+  // 规格实体挂在商品档案上，复用 goods topic，不新增 DataSyncTopic
+  if (pathname.startsWith('/api/spec-profiles')) topics.add('goods')
   if (pathname.startsWith('/api/suppliers') || pathname.startsWith('/api/supplier-types')) {
     topics.add('suppliers')
     topics.add('goods')

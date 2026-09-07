@@ -4,6 +4,7 @@ import { isAuthenticated, isSystemAdmin } from '../services/authSession'
 
 import SupplierView from '../views/SupplierView.vue'
 import GoodsView from '../views/GoodsView.vue'
+import SpecProfileView from '../views/SpecProfileView.vue'
 import PurchaseView from '../views/PurchaseView.vue'
 import AccountView from '../views/AccountView.vue'
 import LogView from '../views/LogView.vue'
@@ -72,6 +73,11 @@ const routes = [
     path: '/goods',
     component: GoodsView,
     meta: { title: '商品管理', navKey: 'goods', keepAlive: true },
+  },
+  {
+    path: '/spec-profiles',
+    component: SpecProfileView,
+    meta: { title: '规格换算管理', navKey: 'spec-profiles', keepAlive: true },
   },
   {
     path: '/quote',

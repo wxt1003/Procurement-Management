@@ -5,9 +5,11 @@ import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import FbSearchSelect from '../frappe/FbSearchSelect.vue'
 import FbComboboxInput from '../frappe/FbComboboxInput.vue'
-import { addGoodsUnit, deleteGoodsUnit, addGoodsSpec } from '../../services/goodsService'
+import Select from 'primevue/select'
+import { addGoodsUnit, deleteGoodsUnit, addGoodsSpec, getSpecProfiles } from '../../services/goodsService'
+import { formatSpecConversion, profilesOfSize, resolveSpecProfile } from '../../domain/specProfile'
 import { errMsg } from '../../utils/errors'
-import type { Goods, Supplier } from '../../types'
+import type { Goods, SpecProfile, Supplier } from '../../types'
 
 // Translate legacy English supplier type values to Chinese labels
 const SUPPLIER_TYPE_LABEL: Record<string, string> = {
@@ -24,6 +26,8 @@ type GoodsFormData = {
   brand: string
   spec: string
   specUnit: string
+  /** 绑定的规格实体：0 = 跟随该尺寸的默认规格，> 0 = 这个编号单独指定 */
+  specId: number
   unit: string
   supplierId: number | null
   price: number | null
@@ -40,7 +44,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  save: [data: { code: string; brand: string; spec: string; specUnit: string; unit: string; supplierId: number; supplierName: string; price: number; remark: string }]
+  save: [data: { code: string; brand: string; spec: string; specUnit: string; specId: number; unit: string; supplierId: number; supplierName: string; price: number; remark: string }]
   close: []
   unitAdded: [name: string]
   specAdded: [name: string]
@@ -54,6 +58,7 @@ const form = reactive<GoodsFormData>({
   brand: '',
   spec: '',
   specUnit: '',
+  specId: 0,
   unit: '',
   supplierId: null,
   price: null,
@@ -111,6 +116,32 @@ const unitErr = ref('')
 // ── Specs ─────────────────────────────────────────────────────────────────
 const localSpecs = ref<string[]>([])
 
+// ── 规格换算 ──────────────────────────────────────────────────────────────
+// 这个弹窗有四个入口（商品档案、报价单、采购单、直发录入的「快速新增商品」），
+// 所以换算资料在组件内部自取，省得四个父组件各接一遍数据。
+const specProfiles = ref<SpecProfile[]>([])
+
+async function loadSpecProfiles() {
+  specProfiles.value = await getSpecProfiles()
+}
+
+/** 当前尺寸下的全部箱规。只有 ≥2 条时才需要让用户挑，1 条时跟随默认一定对。 */
+const sizeProfiles = computed(() => profilesOfSize(specProfiles.value, form.spec))
+
+const resolvedProfile = computed(() => resolveSpecProfile(specProfiles.value, form.spec, form.specId))
+
+const specBindOptions = computed(() => {
+  const options = sizeProfiles.value.map(profile => ({
+    label: formatSpecConversion(profile) || '未填写换算',
+    value: profile.id,
+  }))
+  const fallback = sizeProfiles.value.find(profile => profile.isDefault)
+  return [
+    { label: fallback ? `跟随默认（${formatSpecConversion(fallback)}）` : '跟随默认', value: 0 },
+    ...options,
+  ]
+})
+
 function syncUnits() {
   const units = new Set(props.goodsUnits.map(unit => unit.trim()).filter(Boolean))
   const editingUnit = props.editing?.unit?.trim()
@@ -134,11 +165,13 @@ watch(() => props.visible, (v) => {
   if (!v) return
   syncUnits()
   syncSpecs()
+  void loadSpecProfiles()
   if (props.editing) {
     form.code       = props.editing.code
     form.brand      = props.editing.brand || ''
     form.spec       = props.editing.spec
     form.specUnit   = props.editing.specUnit || ''
+    form.specId     = props.editing.specId ?? 0
     specDimensionUnit.value = (props.editing.specUnit || inferSpecDimensionUnit(props.editing.spec)) as SpecDimensionUnit
     form.unit       = props.editing.unit
     form.supplierId = props.editing.supplierId || null
@@ -153,6 +186,8 @@ watch(() => props.visible, (v) => {
     form.brand      = ''
     form.spec       = ''
     form.specUnit   = ''
+    // 新建的编号一律从「跟随默认」开始，显式绑定是个例，由用户自己挑
+    form.specId     = 0
     specDimensionUnit.value = 'mm'
     form.unit       = localUnits.value[0] ?? '个'
     form.supplierId = null
@@ -166,6 +201,13 @@ watch(() => props.visible, (v) => {
   specErr.value = ''
   addingUnit.value = false
   newUnit.value = ''
+})
+
+// 换了尺寸，原先绑定的那条多半属于别的尺寸，退回跟随默认，免得安静地用错箱规
+watch(() => form.spec, () => {
+  if (form.specId > 0 && !sizeProfiles.value.some(profile => profile.id === form.specId)) {
+    form.specId = 0
+  }
 })
 
 watch(() => props.goodsUnits, syncUnits, { deep: true, immediate: true })
@@ -196,6 +238,7 @@ async function doSave() {
     brand: form.brand.trim(),
     spec: cleanSpec,
     specUnit: specDimensionUnit.value,
+    specId: form.specId,
     unit: form.unit.trim(),
     supplierId,
     supplierName,
@@ -334,6 +377,30 @@ function onUpdateVisible(v: boolean) {
             </div>
           </div>
         </div>
+
+        <!-- 换算提示：绝大多数编号跟随该尺寸的默认规格，只有个例才单独指定 -->
+        <div v-if="form.spec.trim()" class="g-spec-profile">
+          <template v-if="resolvedProfile">
+            <FluentIcon name="ruler" :size="13" class="g-spec-profile-icon" />
+            <span class="g-spec-profile-text">{{ formatSpecConversion(resolvedProfile.profile) || '未填写换算' }}</span>
+            <span v-if="resolvedProfile.source === 'default'" class="g-spec-profile-tag">跟随默认</span>
+            <Select
+              v-if="specBindOptions.length > 2"
+              v-model="form.specId"
+              :options="specBindOptions"
+              option-label="label"
+              option-value="value"
+              size="small"
+              class="g-spec-bind"
+            />
+          </template>
+          <template v-else>
+            <FluentIcon name="info-circle" :size="13" class="g-spec-profile-icon" />
+            <span class="g-spec-profile-empty">
+              该尺寸还没有换算资料，可到「基础档案 → 规格换算」里添加；不填也不影响开单
+            </span>
+          </template>
+        </div>
       </div>
 
       <!-- 分割线 1 -->
@@ -432,6 +499,28 @@ function onUpdateVisible(v: boolean) {
 </template>
 
 <style scoped>
+.g-spec-profile {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--color-surface-subtle, #faf8f4);
+  font-size: 11.5px;
+  color: var(--color-text-muted, #8a8378);
+}
+.g-spec-profile-icon { flex-shrink: 0; }
+.g-spec-profile-text { color: var(--color-text, #201515); font-weight: 500; }
+.g-spec-profile-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-mute, #ece7dc);
+  font-size: 10.5px;
+}
+.g-spec-profile-empty { line-height: 1.6; }
+.g-spec-bind { margin-left: auto; min-width: 150px; }
+
 /* ═══════════════════════════════════════════════════════════════════════════
    Fluent 2 — Goods Form Dialog (Divider + Filled Subtle Input Style)
    ═══════════════════════════════════════════════════════════════════════════ */

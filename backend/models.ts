@@ -32,10 +32,27 @@ export interface GoodsInput {
   brand?: unknown
   spec?: unknown
   specUnit?: unknown
+  /** 0 = 跟随该尺寸的默认规格，> 0 = 人工显式绑定 */
+  specId?: unknown
   unit?: unknown
   supplierId?: unknown
   price?: unknown
   remark?: unknown
+}
+
+/** 规格实体 = (尺寸, 片/箱, kg/箱) 三元组。换算的基准单位固定是「箱」。 */
+export interface SpecProfileInput {
+  sizeText?: unknown
+  specUnit?: unknown
+  piecesPerBox?: unknown
+  weightPerBox?: unknown
+  isDefault?: unknown
+  remark?: unknown
+}
+
+export interface SpecProfileFilters {
+  sizeText?: string
+  search?: string
 }
 
 export type QuoteStatus = 'DRAFT' | 'SENT' | 'CONFIRMED' | 'VOID'

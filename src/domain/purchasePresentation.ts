@@ -16,6 +16,8 @@ export type PurchaseEntryForm = {
   goodsId: number | null
   spec: string
   specUnit: string
+  /** 该编号绑定的规格实体 id（0 = 跟随尺寸默认）。只用于换算展示，不参与录入口径 */
+  specId: number
   unit: string
   supplierName: string
   supplierId: number | null

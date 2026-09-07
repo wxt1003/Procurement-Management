@@ -20,6 +20,7 @@ import GoodsPickerModal from './purchase/GoodsPickerModal.vue'
 import PurchasePaymentDialog from './purchase/PurchasePaymentDialog.vue'
 import GoodsFormModal from './goods/GoodsFormModal.vue'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
+import { useSpecProfiles } from '../composables/useSpecProfiles'
 import { usePurchaseList } from '../composables/purchase/usePurchaseList'
 import { usePurchasePayment } from '../composables/purchase/usePurchasePayment'
 import { usePurchaseCopyExport } from '../composables/purchase/usePurchaseCopyExport'
@@ -125,6 +126,10 @@ const {
   pageSize,
   formatSpecDisplay,
 })
+
+// 换算展示（阶段 4a）：只读，录入口径一点没动。资料没到齐或这一行不可换算时返回 null，
+// 各显示点直接不渲染那一段。
+const { describeRow } = useSpecProfiles()
 
 const {
   paymentTarget,
@@ -345,6 +350,7 @@ onBeforeUnmount(disablePurchaseShortcut)
     <!-- 录入区常驻：直发单行录入是高频动作，备货走「新建采购单」弹窗 -->
     <PurchaseEntryPanel
       ref="entryPanel"
+      :describe-conversion="describeRow"
       :form="form"
       :editing-record="editingRecord"
       :code-error="codeErr"
@@ -421,6 +427,7 @@ onBeforeUnmount(disablePurchaseShortcut)
         :total-sub="totalSub"
         :filters="filters"
         :format-spec-display="formatSpecDisplay"
+        :describe-conversion="describeRow"
         :format-signed-number="formatSignedNumber"
         :copy-purchase-cell="copyPurchaseCell"
         @row-contextmenu="onPurchaseRowContextMenu"
@@ -449,6 +456,7 @@ onBeforeUnmount(disablePurchaseShortcut)
         />
 
         <PurchaseOrderTable
+          :describe-conversion="describeRow"
           :orders="orders"
           :loading="ordersLoading"
           :total="orderTotal"

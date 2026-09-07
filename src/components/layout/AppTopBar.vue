@@ -63,6 +63,7 @@ const ROUTE_META_MAP: Record<string, { module: string; icon: string }> = {
   '/debt/customer': { module: '客户档案', icon: 'people' },
   '/supplier': { module: '供货商档案', icon: 'building-store' },
   '/goods': { module: '商品资料库', icon: 'package' },
+  '/spec-profiles': { module: '规格换算', icon: 'ruler' },
   '/attendance': { module: '考勤打卡', icon: 'calendar-check' },
   '/users': { module: '操作员管理', icon: 'person-settings' },
   '/log': { module: '审计日志', icon: 'document-text' },

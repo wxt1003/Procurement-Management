@@ -6,7 +6,8 @@ import Button from 'primevue/button'
 import Menu from 'primevue/menu'
 import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
 import FbComboboxInput from '../components/frappe/FbComboboxInput.vue'
-import { getGoods, getGoodsPaged, getGoodsStats, getGoodsUnits, getGoodsSpecs, createGoods, updateGoods, deleteGoods } from '../services/goodsService'
+import { getGoods, getGoodsPaged, getGoodsStats, getGoodsUnits, getGoodsSpecs, getSpecProfiles, createGoods, updateGoods, deleteGoods } from '../services/goodsService'
+import { formatSpecConversion, resolveSpecProfile } from '../domain/specProfile'
 import { getSuppliers } from '../services/supplierService'
 import GoodsFormModal from '../components/goods/GoodsFormModal.vue'
 import Pagination from '../components/layout/Pagination.vue'
@@ -17,7 +18,7 @@ import { useCrudModal } from '../composables/useCrudModal'
 import { usePagedList } from '../composables/usePagedList'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { downloadExcel as downloadExcelFile, readDelimitedRows } from '../utils/excel'
-import type { Goods, Supplier, GoodsFilters, GoodsStats, CreateGoodsDto } from '../types'
+import type { Goods, Supplier, GoodsFilters, GoodsStats, CreateGoodsDto, SpecProfile } from '../types'
 
 // Translate legacy English supplier type values to Chinese labels
 const SUPPLIER_TYPE_LABEL: Record<string, string> = {
@@ -33,6 +34,29 @@ const goodsStats = ref<GoodsStats>({ totalGoods: 0, totalCatalogValue: 0, linked
 const suppliers = ref<Supplier[]>([])
 const goodsUnits = ref<string[]>([])
 const goodsSpecs = ref<string[]>([])
+const specProfiles = ref<SpecProfile[]>([])
+
+/**
+ * 列表里每一行用的换算。跟随默认和显式绑定要能一眼分开（备忘录 5.2）。
+ * 解析不到就没有这一行——规格资料要几周才补得齐，这期间不该让列表挂满「无换算」。
+ *
+ * 按 (spec, specId) 预先算好：模板里每行会取好几次，一行一次解析就够了。
+ */
+const conversionByGoods = computed(() => {
+  const cache = new Map<string, { text: string; isDefault: boolean } | null>()
+  for (const row of goods.value) {
+    const key = `${row.spec}|${row.specId ?? 0}`
+    if (cache.has(key)) continue
+    const resolved = resolveSpecProfile(specProfiles.value, row.spec, row.specId)
+    const text = resolved ? formatSpecConversion(resolved.profile) : ''
+    cache.set(key, text ? { text, isDefault: resolved!.source === 'default' } : null)
+  }
+  return cache
+})
+
+function goodsConversion(row: Goods) {
+  return conversionByGoods.value.get(`${row.spec}|${row.specId ?? 0}`) ?? null
+}
 const exporting = ref(false)
 const importing = ref(false)
 const selected = ref<Goods[]>([])
@@ -153,6 +177,10 @@ async function loadSpecs() {
   goodsSpecs.value = await getGoodsSpecs()
 }
 
+async function loadSpecProfiles() {
+  specProfiles.value = await getSpecProfiles()
+}
+
 async function handleSave(data: CreateGoodsDto) {
   try {
     if (editingGoods.value) {
@@ -166,7 +194,7 @@ async function handleSave(data: CreateGoodsDto) {
   } catch (error) {
     appToast.error('保存失败', error)
   } finally {
-    await Promise.all([load(), refreshStats(), loadUnits(), loadSpecs()])
+    await Promise.all([load(), refreshStats(), loadUnits(), loadSpecs(), loadSpecProfiles()])
   }
 }
 
@@ -254,6 +282,9 @@ async function importFile() {
 
       let success = 0
       let failed = 0
+      // 导入是第二个规格产生入口，而且过程里没有任何提示。至少把「多少条没匹配到换算」报出来，
+      // 否则一次导进几百条无规格的编号，没人会发现。
+      let noProfile = 0
       for (const cols of rows) {
         const code = cols[colMap.code] || ''
         if (!code) {
@@ -276,14 +307,19 @@ async function importFile() {
         try {
           await createGoods(dto)
           success++
+          if (!resolveSpecProfile(specProfiles.value, dto.spec, 0)) noProfile++
         } catch {
           failed++
         }
       }
-      const detail = `成功 ${success} 条${failed > 0 ? `，失败 ${failed} 条` : ''}`
-      if (failed > 0) appToast.warn('导入完成', detail, 3000)
+      const detail = [
+        `成功 ${success} 条`,
+        failed > 0 ? `失败 ${failed} 条` : '',
+        noProfile > 0 ? `${noProfile} 条未匹配到规格换算` : '',
+      ].filter(Boolean).join('，')
+      if (failed > 0 || noProfile > 0) appToast.warn('导入完成', detail, 4500)
       else appToast.success('导入完成', detail, 3000)
-      await Promise.all([load(), refreshStats(), loadSpecs()])
+      await Promise.all([load(), refreshStats(), loadSpecs(), loadSpecProfiles()])
     } catch (error) {
       appToast.error('导入失败', error)
     } finally {
@@ -299,12 +335,13 @@ onMounted(async () => {
     loadSuppliers(),
     loadUnits(),
     loadSpecs(),
+    loadSpecProfiles(),
     refreshStats(),
   ])
 })
 
 useDataSyncRefresh(['goods', 'suppliers'], async () => {
-  await Promise.all([load(true), loadSuppliers(), loadUnits(), loadSpecs(), refreshStats()])
+  await Promise.all([load(true), loadSuppliers(), loadUnits(), loadSpecs(), loadSpecProfiles(), refreshStats()])
 })
 </script>
 
@@ -477,6 +514,15 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
                   <strong class="goods-code">{{ data.code }}</strong>
                   <span class="goods-spec" :class="{ 'fui-muted': !data.spec }">
                     {{ data.spec || '未填写规格' }}<template v-if="data.specUnit"> / {{ data.specUnit }}</template>
+                  </span>
+                  <span
+                    v-if="goodsConversion(data)"
+                    class="goods-conversion"
+                    :class="{ 'is-default': goodsConversion(data)!.isDefault }"
+                    :title="goodsConversion(data)!.isDefault ? '跟随该尺寸的默认规格' : '这个编号单独指定了规格'"
+                  >
+                    {{ goodsConversion(data)!.text }}
+                    <template v-if="goodsConversion(data)!.isDefault">（默认）</template>
                   </span>
                 </div>
               </div>
@@ -937,6 +983,15 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.goods-conversion {
+  font-size: 11px;
+  color: var(--color-text, #201515);
+  margin-top: 1px;
+}
+.goods-conversion.is-default {
+  color: var(--color-text-muted, #8a8378);
 }
 
 .goods-spec {

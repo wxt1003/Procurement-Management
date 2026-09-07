@@ -59,6 +59,7 @@ const sections = computed<NavSection[]>(() => {
       items: [
         { path: '/supplier', label: '供货商档案', icon: 'building-store' },
         { path: '/goods', label: '商品资料库', icon: 'package' },
+        { path: '/spec-profiles', label: '规格换算', icon: 'ruler' },
         { path: '/attendance', label: '考勤管理', icon: 'calendar-check' },
       ],
     },

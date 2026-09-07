@@ -10,6 +10,7 @@ import type {
   PurchaseOrderItem,
 } from '../../types'
 import type { PurchaseOrderFilterState } from '../../composables/purchase/usePurchaseOrders'
+import type { ConversionDisplay, ConvertibleRow } from '../../domain/specConversion'
 
 const props = defineProps<{
   orders: PurchaseOrder[]
@@ -21,7 +22,40 @@ const props = defineProps<{
   expandedOrderId: number | null
   expandedDetail: PurchaseOrderDetail | null
   detailLoading: boolean
+  /** 阶段 4a：只读换算展示。返回 null 表示这一行算不出来，直接不显示 */
+  describeConversion: (row: ConvertibleRow) => ConversionDisplay | null
 }>()
+
+/** 除不尽要看得见：它是「换算录错了」最直接的信号（也可能是厂家允许不足整箱）。 */
+function toConversionHint(display: ConversionDisplay | null, withWeight = false) {
+  if (!display) return null
+  const weight = withWeight && display.weightText ? ` · ${display.weightText}` : ''
+  return {
+    text: `≈ ${display.boxText}${weight}`,
+    inexact: !display.exact,
+    title: display.exact
+      ? '按规格换算，仅供核对，不参与金额计算'
+      : '除不尽：可能是换算录错了，也可能是厂家允许不足整箱',
+  }
+}
+
+/**
+ * 展开的明细行 → 换算展示，按行 id 预先算好（模板里一行会取好几次）。
+ * 解析走 goodsSpecId 而不是 spec 文本：那个编号可能单独绑了别的箱规（备忘录 4.3）。
+ */
+const conversionByItem = computed(() => {
+  const map = new Map<number, ReturnType<typeof toConversionHint>>()
+  for (const item of props.expandedDetail?.items ?? []) {
+    map.set(item.id, toConversionHint(props.describeConversion({
+      spec: item.spec, unit: item.unit, qty: item.qty, specId: item.goodsSpecId,
+    })))
+  }
+  return map
+})
+
+function itemConversion(id: number) {
+  return conversionByItem.value.get(id) ?? null
+}
 
 const emit = defineEmits<{
   toggleExpand: [order: PurchaseOrder]
@@ -348,7 +382,15 @@ const pageTotals = computed(() => ({
                             <span class="po-item-percent tnum">{{ pickPercent(item.pickedQty, item.qty) }}%</span>
                           </div>
                         </td>
-                        <td class="tnum po-cell-right">{{ formatQty(item.qty) }}</td>
+                        <td class="tnum po-cell-right">
+                          {{ formatQty(item.qty) }}
+                          <span
+                            v-if="itemConversion(item.id)"
+                            class="spec-conversion"
+                            :class="{ 'is-inexact': itemConversion(item.id)!.inexact }"
+                            :title="itemConversion(item.id)!.title"
+                          >{{ itemConversion(item.id)!.text }}</span>
+                        </td>
                         <td class="tnum po-cell-right po-cell-muted">{{ formatQty(item.pickedQty) }}</td>
                         <td class="tnum po-cell-right">
                           <strong :class="item.remainingQty > 0 ? 'po-remaining' : 'po-cell-muted'">

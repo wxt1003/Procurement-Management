@@ -11,6 +11,7 @@ const links = [
   { path: '/todo', label: '待办事项', icon: 'checklist', navKey: 'todo' },
   { path: '/supplier', label: '供货商管理', icon: 'building-store', navKey: 'supplier' },
   { path: '/goods', label: '商品管理', icon: 'package', navKey: 'goods' },
+  { path: '/spec-profiles', label: '规格换算', icon: 'ruler', navKey: 'spec-profiles' },
   { path: '/quote', label: '客户报价', icon: 'pdf', navKey: 'quote' },
   { path: '/settings', label: '系统设置', icon: 'settings', navKey: 'settings' },
 ]

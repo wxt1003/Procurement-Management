@@ -44,6 +44,8 @@ import {
   type QuoteInput,
   type QuoteItemInput,
   type QuoteStatus,
+  type SpecProfileFilters,
+  type SpecProfileInput,
   type SupplierFilters,
   type SupplierInput,
   type TodoFilters,
@@ -90,6 +92,8 @@ export type {
   QuoteItemInput,
   QuoteStatus,
   SaveAccountDayCommandInput,
+  SpecProfileFilters,
+  SpecProfileInput,
   SupplierFilters,
   SupplierInput,
   TodoFilters,
@@ -234,6 +238,7 @@ function runApiMigrations(
   migrateQuotesToIndependentCustomers(db)
   backfillDebtTransactionDepositOrderNo(db)
   backfillDebtTransactionDepositIds(db)
+  backfillPurchaseSpecUnit(db)
   assertDebtDepositUniqueness(db)
   migrateAccountMoneyToCents(db, dbPath, existingSchemaVersion, migrationBackupPath)
   migrateAccountPaymentSeparation(db, existingSchemaVersion)
@@ -280,6 +285,19 @@ function backfillDepositOrigins(db: AppDatabase) {
       FROM account_entries
       WHERE deposit_id IS NOT NULL
     )
+  `).run()
+}
+
+// purchase_records.spec_unit 是下单当时的规格单位快照。这一列上线前，显示靠 JOIN goods 现取，
+// 所以历史行没有值。回填把「今天」的商品档案值冻上去——这是能拿到的最好近似，系统里没有
+// 任何地方记录了下单当时的值。WHERE spec_unit = '' 是硬要求：回填只填空值，永不覆盖已有快照。
+function backfillPurchaseSpecUnit(db: AppDatabase) {
+  if (!tableExists(db, 'purchase_records') || !tableExists(db, 'goods')) return
+  if (!tableColumns(db, 'purchase_records').has('spec_unit')) return
+  db.prepare(`
+    UPDATE purchase_records
+    SET spec_unit = COALESCE((SELECT g.spec_unit FROM goods g WHERE g.id = purchase_records.goods_id), '')
+    WHERE spec_unit = '' AND goods_id > 0
   `).run()
 }
 
@@ -1659,6 +1677,215 @@ export function deleteGoodsSpec(db: AppDatabase, name: unknown) {
   writeLog(db, `删除商品规格：<strong>${escapeHtml(clean)}</strong>`, 'goods')
 }
 
+
+// ============ 规格实体（goods_spec_profiles） ============
+// 一条 = (尺寸, 片/箱, kg/箱)。同一尺寸可以有多条箱规，所以没有唯一可读名，
+// 展示一律用复合标签。goods.spec_id = 0 表示跟随该尺寸的默认规格。
+
+function rowToSpecProfile(row: Record<string, unknown>) {
+  return {
+    id: Number(row.id),
+    sizeText: String(row.size_text ?? ''),
+    specUnit: String(row.spec_unit ?? ''),
+    piecesPerBox: Number(row.pieces_per_box ?? 0),
+    weightPerBox: Number(row.weight_per_box ?? 0),
+    isDefault: Number(row.is_default ?? 0) === 1,
+    remark: String(row.remark ?? ''),
+  }
+}
+
+/** 复合标签，只写日志用；界面上的标签由前端拼，口径见备忘录 4.1。 */
+function specProfileLabel(profile: { sizeText: string; piecesPerBox: number; weightPerBox: number }) {
+  const parts = [profile.sizeText]
+  if (profile.piecesPerBox > 0) parts.push(`${profile.piecesPerBox}片/箱`)
+  if (profile.weightPerBox > 0) parts.push(`${profile.weightPerBox}kg/箱`)
+  return parts.join(' · ')
+}
+
+function normalizeSpecProfileInput(data: SpecProfileInput, requireAll: boolean) {
+  const sizeText = String(data.sizeText ?? '').trim()
+  if (requireAll && !sizeText) throw createValidationError('规格尺寸不能为空')
+
+  // 片/箱是换算的核心，必须一次填完再提交：DEFAULT 0 的空壳记录会撞 idx_spec_profile_triple
+  // 唯一索引（同一尺寸只能有一条 (0, 0)），而且没有换算的规格挂上去也没有意义。
+  // 重量当前只展示（备忘录结论 14），允许留空。
+  const piecesPerBox = readNumber(data.piecesPerBox)
+  if (requireAll || data.piecesPerBox !== undefined) {
+    if (!(piecesPerBox > 0)) throw createValidationError('每箱片数必须大于 0')
+  }
+  const weightPerBox = readNumber(data.weightPerBox)
+  if (weightPerBox < 0) throw createValidationError('每箱重量不能为负数')
+
+  return {
+    sizeText,
+    specUnit: String(data.specUnit ?? '').trim(),
+    piecesPerBox,
+    weightPerBox,
+    remark: String(data.remark ?? '').trim(),
+  }
+}
+
+function getSpecProfileRow(db: AppDatabase, id: number) {
+  const row = db.prepare('SELECT * FROM goods_spec_profiles WHERE id = ?').get(id) as Record<string, unknown> | undefined
+  if (!row) throw createValidationError(`规格不存在（ID:${id}）`)
+  return row
+}
+
+export function getSpecProfiles(db: AppDatabase, filters: SpecProfileFilters = {}) {
+  let sql = 'SELECT * FROM goods_spec_profiles WHERE 1=1'
+  const params: unknown[] = []
+  const sizeText = String(filters.sizeText ?? '').trim()
+  if (sizeText) {
+    sql += ' AND size_text = ?'
+    params.push(sizeText)
+  }
+  const search = String(filters.search ?? '').trim()
+  if (search) {
+    sql += ' AND (size_text LIKE ? OR remark LIKE ?)'
+    params.push(`%${search}%`, `%${search}%`)
+  }
+  sql += ' ORDER BY size_text, is_default DESC, pieces_per_box, id'
+  return (db.prepare(sql).all(...params) as Record<string, unknown>[]).map(rowToSpecProfile)
+}
+
+/**
+ * 每个尺寸的覆盖情况：商品档案里有多少个编号用这个尺寸、这个尺寸配了几条箱规。
+ *
+ * 补规格资料时的工作队列——尺寸有 86 个但编号有 3000+，得先知道哪个尺寸覆盖的编号最多，
+ * 从那个开始录收益最大。同时也用来标出「有多种箱规」的尺寸（备忘录 5.2 的复核提示）。
+ */
+export function getSpecSizeCoverage(db: AppDatabase) {
+  const rows = db.prepare(`
+    SELECT
+      g.spec AS size_text,
+      COUNT(*) AS goods_count,
+      (SELECT COUNT(*) FROM goods_spec_profiles p WHERE p.size_text = g.spec) AS profile_count
+    FROM goods g
+    WHERE TRIM(g.spec) <> ''
+    GROUP BY g.spec
+    ORDER BY goods_count DESC, g.spec
+  `).all() as Array<Record<string, unknown>>
+  return rows.map(row => ({
+    sizeText: String(row.size_text ?? ''),
+    goodsCount: Number(row.goods_count ?? 0),
+    profileCount: Number(row.profile_count ?? 0),
+  }))
+}
+
+/** 同一尺寸下把默认标记挪到 id 上。必须在事务里先清后置：idx_spec_profile_default 是部分唯一索引。 */
+function moveSpecProfileDefault(db: AppDatabase, sizeText: string, id: number) {
+  db.prepare('UPDATE goods_spec_profiles SET is_default = 0 WHERE size_text = ? AND id <> ?').run(sizeText, id)
+  db.prepare('UPDATE goods_spec_profiles SET is_default = 1 WHERE id = ?').run(id)
+}
+
+export function createSpecProfile(db: AppDatabase, data: SpecProfileInput) {
+  const createTx = db.transaction((input: SpecProfileInput) => {
+    const clean = normalizeSpecProfileInput(input, true)
+    const duplicate = db.prepare(`
+      SELECT id FROM goods_spec_profiles
+      WHERE size_text = ? AND pieces_per_box = ? AND weight_per_box = ?
+    `).get(clean.sizeText, clean.piecesPerBox, clean.weightPerBox) as { id?: number } | undefined
+    if (duplicate) throw createValidationError(`规格已存在：${specProfileLabel(clean)}`)
+
+    const result = db.prepare(`
+      INSERT INTO goods_spec_profiles (size_text, spec_unit, pieces_per_box, weight_per_box, is_default, remark)
+      VALUES (?, ?, ?, ?, 0, ?)`).run(
+      clean.sizeText, clean.specUnit, clean.piecesPerBox, clean.weightPerBox, clean.remark,
+    )
+    const id = Number(result.lastInsertRowid)
+
+    // 该尺寸的第一条规格自动成为默认，否则挂在这个尺寸下、spec_id = 0 的编号会全部解析不到规格。
+    // 显式传 isDefault 时以传入的为准。
+    const hasDefault = db.prepare(
+      'SELECT id FROM goods_spec_profiles WHERE size_text = ? AND is_default = 1',
+    ).get(clean.sizeText) as { id?: number } | undefined
+    if (input.isDefault === true || !hasDefault) moveSpecProfileDefault(db, clean.sizeText, id)
+
+    writeLog(db, `新增规格：<strong>${escapeHtml(specProfileLabel(clean))}</strong>`, 'goods')
+    return rowToSpecProfile(getSpecProfileRow(db, id))
+  })
+  return createTx(data)
+}
+
+export function updateSpecProfile(db: AppDatabase, id: number, data: SpecProfileInput) {
+  const updateTx = db.transaction((profileId: number, input: SpecProfileInput) => {
+    const before = rowToSpecProfile(getSpecProfileRow(db, profileId))
+    const clean = normalizeSpecProfileInput(input, false)
+
+    const sizeText = input.sizeText !== undefined ? clean.sizeText : before.sizeText
+    if (!sizeText) throw createValidationError('规格尺寸不能为空')
+    const piecesPerBox = input.piecesPerBox !== undefined ? clean.piecesPerBox : before.piecesPerBox
+    const weightPerBox = input.weightPerBox !== undefined ? clean.weightPerBox : before.weightPerBox
+
+    const duplicate = db.prepare(`
+      SELECT id FROM goods_spec_profiles
+      WHERE size_text = ? AND pieces_per_box = ? AND weight_per_box = ? AND id <> ?
+    `).get(sizeText, piecesPerBox, weightPerBox, profileId) as { id?: number } | undefined
+    if (duplicate) throw createValidationError(`规格已存在：${specProfileLabel({ sizeText, piecesPerBox, weightPerBox })}`)
+
+    db.prepare(`
+      UPDATE goods_spec_profiles
+      SET size_text = ?, spec_unit = ?, pieces_per_box = ?, weight_per_box = ?, remark = ?
+      WHERE id = ?`).run(
+      sizeText,
+      input.specUnit !== undefined ? clean.specUnit : before.specUnit,
+      piecesPerBox,
+      weightPerBox,
+      input.remark !== undefined ? clean.remark : before.remark,
+      profileId,
+    )
+
+    // 改了尺寸文本可能把这条挪到一个还没有默认的尺寸下，补一条默认，否则那个尺寸的默认继承会落空。
+    const hasDefault = db.prepare(
+      'SELECT id FROM goods_spec_profiles WHERE size_text = ? AND is_default = 1',
+    ).get(sizeText) as { id?: number } | undefined
+    if (input.isDefault === true || !hasDefault) moveSpecProfileDefault(db, sizeText, profileId)
+
+    const after = rowToSpecProfile(getSpecProfileRow(db, profileId))
+    writeLog(
+      db,
+      `修改规格：<strong>${escapeHtml(specProfileLabel(before))}</strong> → ${escapeHtml(specProfileLabel(after))}`,
+      'goods',
+    )
+    return after
+  })
+  return updateTx(id, data)
+}
+
+/** 把某条规格设为它所属尺寸的默认。 */
+export function setDefaultSpecProfile(db: AppDatabase, id: number) {
+  const setTx = db.transaction((profileId: number) => {
+    const profile = rowToSpecProfile(getSpecProfileRow(db, profileId))
+    moveSpecProfileDefault(db, profile.sizeText, profileId)
+    writeLog(db, `设为默认规格：<strong>${escapeHtml(specProfileLabel(profile))}</strong>`, 'goods')
+    return rowToSpecProfile(getSpecProfileRow(db, profileId))
+  })
+  return setTx(id)
+}
+
+export function deleteSpecProfile(db: AppDatabase, id: number) {
+  const deleteTx = db.transaction((profileId: number) => {
+    const profile = rowToSpecProfile(getSpecProfileRow(db, profileId))
+
+    // 显式绑定到这条规格的编号退回「跟随默认」，而不是留下悬空的 spec_id。
+    // 解析不到规格时前端走降级分支（备忘录 5.3.2），不会挡住开单。
+    const released = db.prepare('UPDATE goods SET spec_id = 0 WHERE spec_id = ?').run(profileId).changes
+    db.prepare('DELETE FROM goods_spec_profiles WHERE id = ?').run(profileId)
+
+    // 删掉的是默认，就把同尺寸剩下的第一条顶上去，避免整个尺寸失去默认。
+    if (profile.isDefault) {
+      const next = db.prepare(
+        'SELECT id FROM goods_spec_profiles WHERE size_text = ? ORDER BY pieces_per_box, id LIMIT 1',
+      ).get(profile.sizeText) as { id?: number } | undefined
+      if (next?.id) moveSpecProfileDefault(db, profile.sizeText, Number(next.id))
+    }
+
+    const releasedText = released > 0 ? `，${released} 个编号退回跟随默认` : ''
+    writeLog(db, `删除规格：<strong>${escapeHtml(specProfileLabel(profile))}</strong>${releasedText}`, 'goods')
+  })
+  deleteTx(id)
+}
+
 export function getGoods(db: AppDatabase, filters: GoodsFilters = {}) {
   let sql = `
     SELECT g.*, s.name AS supplier_name
@@ -1738,8 +1965,8 @@ export function createGoods(db: AppDatabase, data: GoodsInput) {
     if (clean.unit) db.prepare('INSERT OR IGNORE INTO goods_units (name) VALUES (?)').run(clean.unit)
     if (clean.spec) db.prepare('INSERT OR IGNORE INTO goods_specs (name) VALUES (?)').run(clean.spec)
     const result = db.prepare(
-      'INSERT INTO goods (code, brand, spec, spec_unit, unit, supplier_id, price, remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    ).run(clean.code, clean.brand, clean.spec, clean.specUnit, clean.unit, clean.supplierId, clean.price, clean.remark)
+      'INSERT INTO goods (code, brand, spec, spec_unit, spec_id, unit, supplier_id, price, remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    ).run(clean.code, clean.brand, clean.spec, clean.specUnit, clean.specId, clean.unit, clean.supplierId, clean.price, clean.remark)
     const row = getGoodsRow(db, Number(result.lastInsertRowid))
     writeLog(db, `新增商品：<strong>${escapeHtml(clean.code)}</strong> ${escapeHtml(clean.spec)}`, 'goods')
     return rowToGoods(row)
@@ -1771,6 +1998,10 @@ export function updateGoods(db: AppDatabase, id: number, data: GoodsInput) {
     if (input.specUnit !== undefined) {
       fields.push('spec_unit = ?')
       params.push(String(input.specUnit ?? '').trim())
+    }
+    if (input.specId !== undefined) {
+      fields.push('spec_id = ?')
+      params.push(readPositiveNumber(input.specId) ?? 0)
     }
     if (input.unit !== undefined) {
       fields.push('unit = ?')
@@ -3270,7 +3501,7 @@ export function getPurchases(db: AppDatabase, filters: PurchaseFilters = {}) {
 
   // 备货型明细行（order_id 非空）只在采购单视图里出现，不混进直发进货列表。
   let sql = `
-    SELECT pr.*, s.type AS supplier_type, g.spec_unit AS spec_unit
+    SELECT pr.*, s.type AS supplier_type, g.spec_id AS goods_spec_id
     FROM purchase_records pr
     LEFT JOIN suppliers s ON s.id = pr.supplier_id
     LEFT JOIN goods g ON g.id = pr.goods_id
@@ -3465,10 +3696,10 @@ export function createPurchase(db: AppDatabase, data: PurchaseInput) {
     const subtotal = clean.qty * clean.price
     const result = db.prepare(`
       INSERT INTO purchase_records
-        (date, goods_id, code, spec, unit, qty, supplier_id, supplier_name, price, subtotal,
+        (date, goods_id, code, spec, spec_unit, unit, qty, supplier_id, supplier_name, price, subtotal,
          stock_status, pay_status, pay_amount, pay_date, pay_method, address, remark)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
-      clean.date, clean.goodsId, clean.code, clean.spec, clean.unit,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      clean.date, clean.goodsId, clean.code, clean.spec, lookupGoodsSpecUnit(db, clean.goodsId), clean.unit,
       clean.qty, clean.supplierId, clean.supplierName, clean.price, subtotal,
       clean.stockStatus, clean.payStatus, clean.payAmount, clean.payDate, clean.payMethod,
       clean.address, clean.remark,
@@ -3514,6 +3745,11 @@ export function updatePurchase(db: AppDatabase, id: number, data: PurchaseInput)
         fields.push(`${column} = ?`)
         params.push(normalize(input[key]))
       }
+    }
+    // 换了编号就换了商品，规格单位快照要跟着重取；spec 文本单独改不影响这一列。
+    if (input.goodsId !== undefined) {
+      fields.push('spec_unit = ?')
+      params.push(lookupGoodsSpecUnit(db, input.goodsId))
     }
     if ((input.qty !== undefined || input.price !== undefined) && input.subtotal === undefined) {
       const qty = input.qty !== undefined ? readNumber(input.qty) : Number(before.qty ?? 0)
@@ -3704,7 +3940,7 @@ ${PURCHASE_ORDER_JOIN_SQL}
   if (!row) throw new Error(`采购单不存在（ID:${id}）`)
 
   const items = db.prepare(`
-    SELECT pr.*, g.spec_unit AS spec_unit
+    SELECT pr.*, g.spec_id AS goods_spec_id
     FROM purchase_records pr
     LEFT JOIN goods g ON g.id = pr.goods_id
     WHERE pr.order_id = ?
@@ -3825,11 +4061,12 @@ type NormalizedOrderItem = ReturnType<typeof normalizePurchaseOrderItem>
 function insertPurchaseOrderItem(db: AppDatabase, orderId: number, order: { date: string; supplierId: number; supplierName: string }, item: NormalizedOrderItem) {
   db.prepare(`
     INSERT INTO purchase_records
-      (order_id, date, goods_id, code, spec, unit, qty, picked_qty, supplier_id, supplier_name,
+      (order_id, date, goods_id, code, spec, spec_unit, unit, qty, picked_qty, supplier_id, supplier_name,
        price, subtotal, fee_rate, fee_unit, fee_amount,
        stock_status, pay_status, pay_amount, pay_date, pay_method, address, remark)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, 0, 0, NULL, NULL, NULL, '', ?)`).run(
-    orderId, order.date, item.goodsId, item.code, item.spec, item.unit, item.qty,
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, 0, 0, NULL, NULL, NULL, '', ?)`).run(
+    orderId, order.date, item.goodsId, item.code, item.spec,
+    lookupGoodsSpecUnit(db, item.goodsId), item.unit, item.qty,
     order.supplierId, order.supplierName, item.price, roundMoney(item.qty * item.price),
     item.feeRate, item.feeUnit, item.feeAmount, item.remark,
   )
@@ -3884,11 +4121,12 @@ export function updatePurchaseOrder(db: AppDatabase, id: number, data: PurchaseO
       keptIds.add(prior.id)
       db.prepare(`
         UPDATE purchase_records
-        SET date = ?, goods_id = ?, code = ?, spec = ?, unit = ?, qty = ?,
+        SET date = ?, goods_id = ?, code = ?, spec = ?, spec_unit = ?, unit = ?, qty = ?,
             supplier_id = ?, supplier_name = ?, price = ?, subtotal = ?,
             fee_rate = ?, fee_unit = ?, fee_amount = ?, remark = ?
         WHERE id = ?`).run(
-        draft.date, item.goodsId, item.code, item.spec, item.unit, item.qty,
+        draft.date, item.goodsId, item.code, item.spec,
+        lookupGoodsSpecUnit(db, item.goodsId), item.unit, item.qty,
         draft.supplierId, draft.supplierName, item.price, roundMoney(item.qty * item.price),
         item.feeRate, item.feeUnit, item.feeAmount, item.remark, prior.id,
       )
@@ -4939,6 +5177,7 @@ export function rebuildDatabase(db: AppDatabase, password: unknown) {
       DELETE FROM goods;
       DELETE FROM suppliers;
       DELETE FROM goods_specs;
+      DELETE FROM goods_spec_profiles;
       DELETE FROM goods_units;
       DELETE FROM supplier_types;
       DELETE FROM payment_methods;
@@ -4947,7 +5186,8 @@ export function rebuildDatabase(db: AppDatabase, password: unknown) {
         WHERE name IN (
           'debt_transactions', 'debt_ledgers', 'debt_customers', 'todo_tasks',
           'attendance_salary_configs', 'attendance_records', 'attendance_employees',
-          'account_entries', 'deposit_records', 'purchase_records', 'goods', 'suppliers', 'operation_logs'
+          'account_entries', 'deposit_records', 'purchase_records', 'goods', 'goods_spec_profiles',
+          'suppliers', 'operation_logs'
         );
     `)
     rotateDatabaseGeneration(db)
@@ -5049,6 +5289,7 @@ function normalizeGoodsInput(data: GoodsInput, requireCode: boolean) {
     brand: String(data.brand ?? '').trim(),
     spec: String(data.spec ?? '').trim(),
     specUnit: String(data.specUnit ?? '').trim(),
+    specId: readPositiveNumber(data.specId) ?? 0,
     unit: String(data.unit ?? '').trim(),
     supplierId: readPositiveNumber(data.supplierId) ?? 0,
     price: readNumber(data.price),
@@ -5074,6 +5315,8 @@ function rowToGoods(row: Record<string, unknown>) {
     brand: String(row.brand ?? ''),
     spec: String(row.spec ?? ''),
     specUnit: String(row.spec_unit ?? ''),
+    // 0 = 跟随该尺寸的默认规格，> 0 = 人工显式绑定
+    specId: Number(row.spec_id ?? 0),
     unit: String(row.unit ?? ''),
     supplierId: Number(row.supplier_id ?? 0),
     supplierName: String(row.supplier_name ?? ''),
@@ -5148,9 +5391,18 @@ function rowToQuoteItem(row: Record<string, unknown>) {
   }
 }
 
+// 写入 purchase_records 时给 spec_unit 快照取值。goods_id = 0（手填编号查不到商品）时存空串，
+// 与这一列上线前 LEFT JOIN 取到 NULL 的表现一致。
+function lookupGoodsSpecUnit(db: AppDatabase, goodsId: unknown) {
+  const id = readPositiveNumber(goodsId) ?? 0
+  if (!id) return ''
+  const row = db.prepare('SELECT spec_unit FROM goods WHERE id = ?').get(id) as { spec_unit?: string } | undefined
+  return String(row?.spec_unit ?? '')
+}
+
 function getPurchaseRow(db: AppDatabase, id: number) {
   const row = db.prepare(`
-    SELECT pr.*, s.type AS supplier_type, g.spec_unit AS spec_unit
+    SELECT pr.*, s.type AS supplier_type, g.spec_id AS goods_spec_id
     FROM purchase_records pr
     LEFT JOIN suppliers s ON s.id = pr.supplier_id
     LEFT JOIN goods g ON g.id = pr.goods_id
@@ -5168,7 +5420,10 @@ function rowToPurchase(row: Record<string, unknown>) {
     goodsId: Number(row.goods_id ?? 0),
     code: String(row.code ?? ''),
     spec: String(row.spec ?? ''),
+    // 下单当时的快照，不再随商品档案变
     specUnit: String(row.spec_unit ?? ''),
+    // 该编号当前绑定的规格（0 = 跟随尺寸默认）。换算显示用，不是单据事实，见备忘录 4.3
+    goodsSpecId: Number(row.goods_spec_id ?? 0),
     unit: String(row.unit ?? ''),
     qty: Number(row.qty ?? 0),
     pickedQty: Number(row.picked_qty ?? 0),

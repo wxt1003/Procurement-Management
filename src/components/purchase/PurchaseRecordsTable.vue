@@ -13,6 +13,7 @@ import {
   type PurchaseFilterState,
 } from '../../domain/purchasePresentation'
 import type { PurchaseRecord, QtyDirection, StockStatus } from '../../types'
+import type { ConversionDisplay, ConvertibleRow } from '../../domain/specConversion'
 
 const props = defineProps<{
   records: PurchaseRecord[]
@@ -26,9 +27,40 @@ const props = defineProps<{
   totalSub: number
   filters?: PurchaseFilterState
   formatSpecDisplay: (spec: string, specUnit?: string | null) => string
+  /** 阶段 4a：只读换算展示。返回 null 表示这一行算不出来，直接不显示 */
+  describeConversion: (row: ConvertibleRow) => ConversionDisplay | null
   formatSignedNumber: (value: number, digits?: number) => string
   copyPurchaseCell: (value: unknown, label: string) => void | Promise<void>
 }>()
+
+
+/** 除不尽要看得见：它是「换算录错了」最直接的信号（也可能是厂家允许不足整箱）。 */
+function toConversionHint(display: ConversionDisplay | null, withWeight = false) {
+  if (!display) return null
+  const weight = withWeight && display.weightText ? ` · ${display.weightText}` : ''
+  return {
+    text: `≈ ${display.boxText}${weight}`,
+    inexact: !display.exact,
+    title: display.exact
+      ? '按规格换算，仅供核对，不参与金额计算'
+      : '除不尽：可能是换算录错了，也可能是厂家允许不足整箱',
+  }
+}
+
+// 按行 id 预先算好；模板里一行要取好几次，逐次解析太浪费
+const conversionByRecord = computed(() => {
+  const map = new Map<number, ReturnType<typeof toConversionHint>>()
+  for (const record of props.records) {
+    map.set(record.id, toConversionHint(props.describeConversion({
+      spec: record.spec, unit: record.unit, qty: record.qty, specId: record.goodsSpecId,
+    })))
+  }
+  return map
+})
+
+function recordConversion(id: number) {
+  return conversionByRecord.value.get(id) ?? null
+}
 
 const detailRecord = ref<PurchaseRecord | null>(null)
 const showColumnSettings = ref(false)
@@ -599,6 +631,12 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
                   <FluentIcon name="copy" :size="12" />
                 </button>
               </div>
+              <span
+                v-if="recordConversion(r.id)"
+                class="spec-conversion"
+                :class="{ 'is-inexact': recordConversion(r.id)!.inexact }"
+                :title="recordConversion(r.id)!.title"
+              >{{ recordConversion(r.id)!.text }}</span>
             </td>
 
             <td v-if="optionalColumns.price" class="num-cell" style="color: var(--fui-text-2)">
@@ -761,6 +799,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
       :visible="detailRecord !== null"
       :record="detailRecord"
       :format-spec-display="formatSpecDisplay"
+      :describe-conversion="describeConversion"
       :format-signed-number="formatSignedNumber"
       :copy-purchase-cell="copyPurchaseCell"
       @update:visible="value => { if (!value) closeDetails() }"

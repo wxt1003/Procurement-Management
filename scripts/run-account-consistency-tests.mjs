@@ -18,12 +18,16 @@ const tests = [
   'backend/account-row-api.test.ts',
   'backend/purchase-order.test.ts',
   'backend/purchase-order-api.test.ts',
+  'backend/spec-profile.test.ts',
+  'backend/spec-profile-api.test.ts',
   'src/services/dataSync.test.ts',
   'src/utils/asyncCoordination.test.ts',
   'src/utils/accountRowPersistence.test.ts',
   'src/utils/accountRecoveryDraft.test.ts',
   'src/styles/accountWorkspaceStyles.test.ts',
   'src/domain/accountPresentation.test.ts',
+  'src/domain/specProfile.test.ts',
+  'src/domain/specConversion.test.ts',
   'src/utils/money.test.ts',
 ]
 

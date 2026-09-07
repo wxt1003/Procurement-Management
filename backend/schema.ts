@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20260811
+export const CURRENT_SCHEMA_VERSION = 20260907
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -243,6 +243,20 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       name TEXT PRIMARY KEY
     );
 
+    -- 规格实体：一条 = (尺寸, 片/箱, kg/箱) 三元组，同一尺寸可以有多条箱规。
+    -- 换算的基准单位固定是「箱」，所以没有 base_unit；面积由尺寸和片数算得，不落库。
+    -- 与上面的 goods_specs 字典表并存，等所有写入点切过来后再废弃字典表。
+    CREATE TABLE IF NOT EXISTS goods_spec_profiles (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      size_text       TEXT    NOT NULL,
+      spec_unit       TEXT    NOT NULL DEFAULT '',
+      pieces_per_box  REAL    NOT NULL DEFAULT 0,
+      weight_per_box  REAL    NOT NULL DEFAULT 0,
+      is_default      INTEGER NOT NULL DEFAULT 0,
+      remark          TEXT    NOT NULL DEFAULT '',
+      CHECK (is_default IN (0, 1))
+    );
+
     CREATE TABLE IF NOT EXISTS suppliers (
       id      INTEGER PRIMARY KEY AUTOINCREMENT,
       name    TEXT    NOT NULL,
@@ -259,6 +273,8 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       brand       TEXT    NOT NULL DEFAULT '',
       spec        TEXT    NOT NULL DEFAULT '',
       spec_unit   TEXT    NOT NULL DEFAULT '',
+      -- 0 = 跟随该尺寸的默认规格（按 spec 文本解析），> 0 = 人工显式绑定，永远覆盖默认
+      spec_id     INTEGER NOT NULL DEFAULT 0,
       unit        TEXT    NOT NULL DEFAULT '',
       supplier_id INTEGER NOT NULL DEFAULT 0,
       price       REAL    NOT NULL DEFAULT 0,
@@ -271,6 +287,8 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       goods_id      INTEGER NOT NULL DEFAULT 0,
       code          TEXT    NOT NULL DEFAULT '',
       spec          TEXT    NOT NULL DEFAULT '',
+      -- 下单当时的规格单位快照，写入时从 goods 反查；不再 JOIN 商品表现取
+      spec_unit     TEXT    NOT NULL DEFAULT '',
       unit          TEXT    NOT NULL DEFAULT '',
       qty           REAL    NOT NULL DEFAULT 0,
       supplier_id   INTEGER NOT NULL DEFAULT 0,
@@ -490,6 +508,8 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'purchase_records', column: 'fee_unit', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'purchase_records', column: 'fee_amount', definition: 'REAL NOT NULL DEFAULT 0' },
   { table: 'goods', column: 'spec_unit', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'goods', column: 'spec_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'purchase_records', column: 'spec_unit', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'goods', column: 'brand', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'users', column: 'avatar', definition: "TEXT NOT NULL DEFAULT ''" },
 ]
@@ -507,6 +527,13 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE INDEX IF NOT EXISTS idx_goods_id_desc ON goods(id DESC);
     CREATE INDEX IF NOT EXISTS idx_goods_supplier_id_id ON goods(supplier_id, id DESC);
     CREATE INDEX IF NOT EXISTS idx_goods_spec_id ON goods(spec, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_goods_spec_ref ON goods(spec_id);
+    -- 同一尺寸下不允许出现完全相同的换算
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_spec_profile_triple
+      ON goods_spec_profiles(size_text, pieces_per_box, weight_per_box);
+    -- 每个尺寸最多一条默认（部分唯一索引）
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_spec_profile_default
+      ON goods_spec_profiles(size_text) WHERE is_default = 1;
     CREATE INDEX IF NOT EXISTS idx_purchase_date_id ON purchase_records(date DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_purchase_supplier ON purchase_records(supplier_id);
     CREATE INDEX IF NOT EXISTS idx_purchase_stock ON purchase_records(stock_status);

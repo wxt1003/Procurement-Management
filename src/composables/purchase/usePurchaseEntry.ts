@@ -58,6 +58,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     goodsId: null,
     spec: '',
     specUnit: '',
+    specId: 0,
     unit: '',
     supplierName: '',
     supplierId: null,
@@ -146,6 +147,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     form.code = g.code
     form.spec = g.spec
     form.specUnit = g.specUnit
+    form.specId = g.specId ?? 0
     form.unit = g.unit
     form.supplierId = g.supplierId
     form.supplierName = g.supplierName
@@ -158,6 +160,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     form.goodsId = null
     form.spec = ''
     form.specUnit = ''
+    form.specId = 0
     form.unit = ''
     form.supplierId = null
     form.supplierName = ''
@@ -200,6 +203,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     form.goodsId = null
     form.spec = ''
     form.specUnit = ''
+    form.specId = 0
     form.unit = ''
     form.price = null
     form.qty = null
@@ -247,6 +251,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     form.code = r.code
     form.spec = r.spec
     form.specUnit = r.specUnit || ''
+    form.specId = r.goodsSpecId ?? 0
     form.unit = r.unit
     form.supplierId = r.supplierId
     form.supplierName = r.supplierName
@@ -401,7 +406,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     // Pre-fill with current code so the user doesn't have to re-type it
     const code = form.code.trim()
     if (code) {
-      quickAddPrefill.value = { id: 0, code, brand: '', spec: '', specUnit: '', unit: '', supplierId: 0, supplierName: '', price: 0, remark: '' }
+      quickAddPrefill.value = { id: 0, code, brand: '', spec: '', specUnit: '', specId: 0, unit: '', supplierId: 0, supplierName: '', price: 0, remark: '' }
     } else {
       quickAddPrefill.value = null
     }
@@ -414,13 +419,14 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     goodsSpecs.value = specs
   }
 
-  async function onQuickAddSave(data: { code: string; brand: string; spec: string; specUnit: string; unit: string; supplierId: number; supplierName: string; price: number; remark: string }) {
+  async function onQuickAddSave(data: { code: string; brand: string; spec: string; specUnit: string; specId: number; unit: string; supplierId: number; supplierName: string; price: number; remark: string }) {
     try {
       const created = await createGoods({
         code: data.code,
         brand: data.brand,
         spec: data.spec,
         specUnit: data.specUnit,
+        specId: data.specId,
         unit: data.unit,
         supplierId: data.supplierId,
         supplierName: data.supplierName,

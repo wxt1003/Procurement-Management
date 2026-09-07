@@ -11,14 +11,29 @@ import {
 } from '../../domain/purchasePresentation'
 import { copyTextToClipboard } from '../../utils/clipboard'
 import type { PurchaseRecord } from '../../types'
+import type { ConversionDisplay, ConvertibleRow } from '../../domain/specConversion'
 
 const props = defineProps<{
   visible: boolean
   record: PurchaseRecord | null
   formatSpecDisplay: (spec: string, specUnit?: string | null) => string
+  /** 阶段 4a：只读换算展示。返回 null 表示这一行算不出来，直接不显示 */
+  describeConversion: (row: ConvertibleRow) => ConversionDisplay | null
   formatSignedNumber: (value: number, digits?: number) => string
   copyPurchaseCell?: (value: unknown, label: string) => void | Promise<void>
 }>()
+
+/**
+ * 换算展示（阶段 4a）：只读，供核对用，不参与任何金额计算。
+ * 解析走 goodsSpecId 而不是 spec 文本——那个编号可能单独绑了别的箱规（备忘录 4.3）。
+ */
+const conversion = computed(() => {
+  const record = props.record
+  if (!record) return null
+  return props.describeConversion({
+    spec: record.spec, unit: record.unit, qty: record.qty, specId: record.goodsSpecId,
+  })
+})
 
 const emit = defineEmits<{
   'update:visible': [value: boolean]
@@ -348,6 +363,19 @@ onBeforeUnmount(() => {
                 <span class="fui-field-value">{{ record.unit || '—' }}</span>
               </div>
 
+              <div v-if="conversion" class="fui-field-item">
+                <span class="fui-field-label">按规格换算</span>
+                <span class="fui-field-value">
+                  {{ conversion.boxText }}
+                  <template v-if="conversion.weightText"> · {{ conversion.weightText }}</template>
+                  <span
+                    v-if="!conversion.exact"
+                    class="fui-conv-warn"
+                    title="除不尽：可能是换算录错了，也可能是厂家允许不足整箱"
+                  >除不尽</span>
+                </span>
+              </div>
+
               <div class="fui-field-item fui-field-item--full">
                 <span class="fui-field-label">送货 / 仓储地址</span>
                 <span class="fui-field-value fui-address-text">
@@ -516,6 +544,16 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* 换算只读展示（阶段 4a），不参与金额计算 */
+.fui-conv-warn {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  background: var(--fui-status-warning-bg, #fffbeb);
+  color: var(--fui-status-warning-fg, #b45309);
+}
+
 /* ==========================================================================
    FLUENT 2 DRAWER DESIGN SPECIFICATION STYLES
    ========================================================================== */

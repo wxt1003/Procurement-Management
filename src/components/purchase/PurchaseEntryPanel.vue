@@ -3,6 +3,7 @@ import { computed, nextTick, ref } from 'vue'
 import FbComboboxInput from '../frappe/FbComboboxInput.vue'
 import type { PurchaseRecord } from '../../types'
 import type { PurchaseEntryForm } from '../../domain/purchasePresentation'
+import type { ConversionDisplay, ConvertibleRow } from '../../domain/specConversion'
 
 export type PurchaseEntryPanelExpose = {
   focusCodeInput: () => void
@@ -22,7 +23,18 @@ const props = defineProps<{
   addressSuggestions: string[]
   subtotal: number | null
   formatSpec: (spec: string, specUnit?: string | null) => string
+  /** 阶段 4a：只读换算展示。返回 null 表示这一行算不出来，直接不显示 */
+  describeConversion: (row: ConvertibleRow) => ConversionDisplay | null
 }>()
+
+/**
+ * 录入中的这一行换算成多少箱。**纯展示**，录入口径一点没变：
+ * 数量还是按原来的单位（几乎全是「片」）录，这里只是把箱数摆出来让人一眼核对。
+ * 除不尽会标出来——它多半意味着换算资料录错了。
+ */
+const conversion = computed(() => props.describeConversion({
+  spec: props.form.spec, unit: props.form.unit, qty: props.form.qty, specId: props.form.specId,
+}))
 
 const emit = defineEmits<{
   codeEnter: []
@@ -296,6 +308,19 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
                 <FluentIcon name="box" :size="14" />
                 <span class="chip-label">单位:</span>
                 <strong>{{ form.unit }}</strong>
+              </span>
+              <span
+                v-if="conversion"
+                class="fb-chip conversion"
+                :class="{ 'is-inexact': !conversion.exact }"
+                :title="conversion.exact
+                  ? '按规格换算，仅供核对，不参与金额计算'
+                  : '除不尽：可能是换算录错了，也可能是厂家允许不足整箱'"
+              >
+                <FluentIcon name="ruler" :size="14" />
+                <span class="chip-label">换算:</span>
+                <strong>{{ conversion.boxText }}</strong>
+                <span v-if="conversion.weightText" class="chip-weight">{{ conversion.weightText }}</span>
               </span>
             </div>
           </template>

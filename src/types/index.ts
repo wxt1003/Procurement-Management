@@ -19,6 +19,11 @@ export interface Goods {
   brand: string
   spec: string
   specUnit: string
+  /**
+   * 绑定的规格实体：0 = 跟随该尺寸的默认规格，> 0 = 人工显式绑定。
+   * 后端永远返回这个字段；写入侧可选，不传即 0（跟随默认）。
+   */
+  specId?: number
   unit: string
   supplierId: number
   supplierName: string
@@ -40,7 +45,10 @@ export interface PurchaseRecord {
   goodsId: number
   code: string
   spec: string
+  /** 下单当时的规格单位快照，不随商品档案变 */
   specUnit?: string
+  /** 该编号当前绑定的规格实体 id（0 = 跟随尺寸默认）。换算显示用，不是单据事实 */
+  goodsSpecId?: number
   unit: string
   qty: number
   /** 已提货数量，由提货流水汇总，仅采购单明细有意义 */
@@ -274,6 +282,36 @@ export interface DashboardStats {
 
 export type CreateSupplierDto = Omit<Supplier, 'id'>
 export type UpdateSupplierDto = Partial<CreateSupplierDto>
+
+/**
+ * 规格实体 = (尺寸, 片/箱, kg/箱) 三元组。同一尺寸可以有多条箱规，
+ * 所以没有唯一可读名，界面上一律显示复合标签（见 formatSpecProfileLabel）。
+ * 换算的基准单位固定是「箱」。
+ */
+export interface SpecProfile {
+  id: number
+  sizeText: string
+  specUnit: string
+  /** 1 箱 = N 片 */
+  piecesPerBox: number
+  /** 1 箱 = M kg，0 表示还没录 */
+  weightPerBox: number
+  /** 该尺寸的默认规格；spec_id = 0 的编号跟随它 */
+  isDefault: boolean
+  remark: string
+}
+
+/** 某个尺寸在商品档案里的覆盖情况，用来排补资料的优先级。 */
+export interface SpecSizeCoverage {
+  sizeText: string
+  /** 商品档案里有多少个编号用这个尺寸 */
+  goodsCount: number
+  /** 这个尺寸已经配了几条箱规；0 = 还没配，≥2 = 有歧义需要人工确认 */
+  profileCount: number
+}
+
+export type CreateSpecProfileDto = Omit<SpecProfile, 'id'>
+export type UpdateSpecProfileDto = Partial<CreateSpecProfileDto>
 
 export type CreateGoodsDto = Omit<Goods, 'id'>
 export type UpdateGoodsDto = Partial<CreateGoodsDto>

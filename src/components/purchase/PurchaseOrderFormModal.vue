@@ -219,6 +219,7 @@ function openQuickAddGoods() {
     brand: '',
     spec: draft.value.spec,
     specUnit: draft.value.specUnit,
+    specId: 0,
     unit: draft.value.unit,
     supplierId: supplierId.value,
     supplierName: supplierName.value,
@@ -229,7 +230,7 @@ function openQuickAddGoods() {
 }
 
 async function onQuickAddSave(data: {
-  code: string; brand: string; spec: string; specUnit: string; unit: string
+  code: string; brand: string; spec: string; specUnit: string; specId: number; unit: string
   supplierId: number; supplierName: string; price: number; remark: string
 }) {
   try {

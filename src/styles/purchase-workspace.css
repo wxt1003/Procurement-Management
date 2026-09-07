@@ -1813,6 +1813,33 @@ input[type="date"].fb-input {
   font-weight: 600;
 }
 
+/* 换算展示（阶段 4a）：只读，不参与任何金额计算。
+   除不尽用警示色，因为它多半意味着换算资料录错了。 */
+.spec-conversion {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--fui-text-3);
+  line-height: 1.4;
+  margin-top: 1px;
+  white-space: nowrap;
+}
+
+.spec-conversion.is-inexact {
+  color: var(--fui-status-warning-fg, #b45309);
+}
+
+/* 录入面板的换算 chip，跟供货商/规格/单位那几个识别 chip 并排 */
+.fb-chip.conversion.is-inexact {
+  background: var(--fui-status-warning-bg, #fffbeb);
+  color: var(--fui-status-warning-fg, #b45309);
+}
+
+.fb-chip.conversion .chip-weight {
+  margin-left: 4px;
+  opacity: .7;
+}
+
 .po-item-spec {
   color: var(--fui-text-3);
   overflow: hidden;
