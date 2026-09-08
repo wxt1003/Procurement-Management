@@ -47,6 +47,8 @@ export interface PurchaseRecord {
   spec: string
   /** 下单当时的规格单位快照，不随商品档案变 */
   specUnit?: string
+  /** 色号（批次号）：同一编号不同色号会有色差，用来分辨是不是同一批。选填 */
+  colorCode?: string
   /** 该编号当前绑定的规格实体 id（0 = 跟随尺寸默认）。换算显示用，不是单据事实 */
   goodsSpecId?: number
   unit: string
@@ -438,6 +440,8 @@ export interface PurchaseOrderItemDraft {
   code: string
   spec: string
   specUnit?: string
+  /** 色号（批次号），选填 */
+  colorCode?: string
   unit: string
   qty: number
   price: number

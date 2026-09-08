@@ -463,9 +463,10 @@
   gap: 12px;
 }
 
+/* 日期 / 编号 / 色号 / 数量 / 单价 / 小计 / 地址 / 备注 */
 .fb-entry-grid {
   display: grid;
-  grid-template-columns: 125px minmax(260px, 1.4fr) 95px 95px 105px minmax(180px, 1.3fr) minmax(140px, 1.1fr);
+  grid-template-columns: 118px minmax(240px, 1.3fr) 96px 88px 88px 100px minmax(170px, 1.2fr) minmax(130px, 1fr);
   gap: 8px;
   align-items: end;
 }
@@ -1445,7 +1446,7 @@ input[type="date"].fb-input {
     grid-template-columns: repeat(2, 1fr);
   }
   .fb-entry-grid {
-    grid-template-columns: 125px 1fr 95px 95px 105px 1fr;
+    grid-template-columns: 118px 1fr 96px 88px 88px 100px 1fr;
   }
 }
 
@@ -1549,18 +1550,42 @@ input[type="date"].fb-input {
   min-width: 0;
 }
 
+/*
+ * 提货进度条。状态 chip（未提货 / 部分提货）已经撤掉——状态全靠这条进度条表达，
+ * 所以它必须自己说清三件事：一件没提、提了一部分、提完了。
+ * 关键是**空槽也要有语义**：未提货时进度条宽度为 0，只剩槽；把槽染成浅琥珀 + 同色描边，
+ * 空槽本身就是「一件都没提」的信号，而不是「这行没数据」。
+ */
 .po-progress-track {
-  height: 5px;
+  height: 7px;
   border-radius: var(--fui-radius-full);
   background-color: var(--fui-neutral-bg-4);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .05);
   overflow: hidden;
+}
+
+/* 未提货：整条槽是浅琥珀空槽 */
+.po-progress-track.is-none {
+  background-color: var(--fui-status-warning-bg);
+  box-shadow: inset 0 0 0 1px var(--fui-status-warning-stroke);
+}
+
+/* 已提完：槽被 100% 的绿条盖住，只留描边收边 */
+.po-progress-track.is-done {
+  box-shadow: inset 0 0 0 1px var(--fui-status-success-stroke);
 }
 
 .po-progress-bar {
   height: 100%;
+  /* 只提了一两件时百分比会四舍五入成 0，条子缩没了会被误读成「未提货」 */
+  min-width: 4px;
   border-radius: var(--fui-radius-full);
   background-color: var(--fui-status-success-fg);
-  transition: width 160ms ease;
+  transition: width 200ms cubic-bezier(.4, 0, .2, 1);
+}
+
+.po-progress-bar.is-empty {
+  min-width: 0;
 }
 
 .po-progress-bar.is-none {
@@ -1574,10 +1599,16 @@ input[type="date"].fb-input {
 .po-progress-text {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 11px;
   color: var(--fui-text-3);
   white-space: nowrap;
+}
+
+/* 已提数量是这一列真正要读的数字，比分母重一档 */
+.po-picked {
+  color: var(--fui-text-1);
+  font-weight: 600;
 }
 
 .po-pick-badge {
@@ -1829,6 +1860,17 @@ input[type="date"].fb-input {
   color: var(--fui-status-warning-fg, #b45309);
 }
 
+/*
+ * 数字列（进货数量）里的换算行要和上面的数字右对齐。
+ * 数字是靠 .copyable-cell 的 flex-end 顶到右边的，而它右边还压着一个复制按钮——
+ * 那个按钮平时是 visibility:hidden，**仍然占位**，所以数字的右边缘在
+ * 单元格右侧往里 24px（按钮 20px + 间距 4px）。换算行要让出同样的距离才对得齐。
+ */
+.num-cell > .spec-conversion {
+  text-align: right;
+  padding-right: 24px;
+}
+
 /* 录入面板的换算 chip，跟供货商/规格/单位那几个识别 chip 并排 */
 .fb-chip.conversion.is-inexact {
   background: var(--fui-status-warning-bg, #fffbeb);
@@ -1838,6 +1880,13 @@ input[type="date"].fb-input {
 .fb-chip.conversion .chip-weight {
   margin-left: 4px;
   opacity: .7;
+}
+
+.po-item-color {
+  color: var(--fui-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .po-item-spec {
@@ -2527,7 +2576,10 @@ input[type="date"].fb-input {
 .po-entry-grid {
   display: grid;
   /* 编号框里多了「新增」按钮，宽度从数量/单价/小计那边匀过来 */
-  grid-template-columns: 292px 88px 92px 96px 100px minmax(160px, 1fr) 88px;
+  /* 编号 / 色号 / 数量 / 单价 / 上车费 / 小计 / 备注 / 加入
+     色号一般就两三个字符，56px 够用；匀出来的宽度全给数量列——
+     「开单数量（片）」这个标签带单位后缀，窄了会折行 */
+  grid-template-columns: 276px 56px 112px 88px 92px 96px minmax(140px, 1fr) 84px;
   align-items: end;
   gap: 8px;
 }
@@ -2699,10 +2751,10 @@ input[type="date"].fb-input {
   }
   /* 窄屏下录入行折成两排，编号与数量仍并排 */
   .po-entry-grid {
-    grid-template-columns: 292px 88px 92px 96px 100px;
+    grid-template-columns: 276px 56px 112px 88px 92px 96px;
   }
   .po-entry-remark {
-    grid-column: span 4;
+    grid-column: span 5;
   }
 }
 

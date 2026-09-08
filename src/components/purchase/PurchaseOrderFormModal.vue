@@ -60,7 +60,7 @@ const error = ref('')
 const isEdit = computed(() => Boolean(props.editing))
 
 // ─── 录入行：编号回车识别，与直发进货同一套交互 ──────────────────────────
-const draft = ref({ goodsId: 0, code: '', spec: '', specUnit: '', unit: '', qty: null as number | null, price: null as number | null, feeRate: null as number | null, remark: '' })
+const draft = ref({ goodsId: 0, code: '', spec: '', specUnit: '', colorCode: '', unit: '', qty: null as number | null, price: null as number | null, feeRate: null as number | null, remark: '' })
 const matched = ref(false)
 const lookupMiss = ref(false)
 const matchedSupplier = ref('')
@@ -117,7 +117,7 @@ function removeFeeRow(fee: FeeRow) {
 function resetDraft() {
   // 上车费往往整单一个价，保留上一行填的费率，省得每行重填
   const keepFeeRate = draft.value.feeRate
-  draft.value = { goodsId: 0, code: '', spec: '', specUnit: '', unit: '', qty: null, price: null, feeRate: keepFeeRate, remark: '' }
+  draft.value = { goodsId: 0, code: '', spec: '', specUnit: '', colorCode: '', unit: '', qty: null, price: null, feeRate: keepFeeRate, remark: '' }
   matched.value = false
   lookupMiss.value = false
   matchedSupplier.value = ''
@@ -283,11 +283,14 @@ function addDraftRow() {
     return
   }
   error.value = ''
-  // 单价或上车费不一样就是两行，合并会把费用算错
+  // 单价或上车费不一样就是两行，合并会把费用算错；
+  // 色号不同是**不同批次**（有色差），更不能合并成一行
+  const colorCode = draft.value.colorCode.trim()
   const existing = rows.value.find(row =>
     row.code.toLowerCase() === code.toLowerCase()
     && row.price === price
-    && (Number(row.feeRate) || 0) === feeRate)
+    && (Number(row.feeRate) || 0) === feeRate
+    && (row.colorCode ?? '') === colorCode)
   if (existing) {
     existing.qty = (Number(existing.qty) || 0) + qty
   } else {
@@ -298,6 +301,7 @@ function addDraftRow() {
       code,
       spec: draft.value.spec,
       specUnit: draft.value.specUnit,
+      colorCode: draft.value.colorCode.trim(),
       unit: draft.value.unit,
       qty,
       price,
@@ -336,6 +340,7 @@ watch(() => props.visible, async visible => {
         code: item.code,
         spec: item.spec,
         specUnit: item.specUnit,
+        colorCode: item.colorCode ?? '',
         unit: item.unit,
         qty: item.qty,
         price: item.price,
@@ -433,6 +438,7 @@ function submit() {
       goodsId: row.goodsId,
       code: row.code,
       spec: row.spec,
+      colorCode: row.colorCode ?? '',
       unit: row.unit,
       qty: Number(row.qty),
       price: Number(row.price),
@@ -567,6 +573,20 @@ function formatSpec(spec: string, specUnit?: string) {
               </button>
             </div>
           </div>
+
+          <!-- 色号（批次号）：选填。同编号不同色号有色差，加行时不会被合并成一行 -->
+          <label class="po-field po-entry-color">
+            <span class="po-field-label">色号</span>
+            <input
+              v-model="draft.colorCode"
+              type="text"
+              class="fb-input"
+              placeholder="选填"
+              title="同一编号色号不同会有色差，用来分辨批次"
+              :disabled="props.saving || !hasSupplier"
+              @keydown.enter.prevent="addDraftRow"
+            />
+          </label>
 
           <label class="po-field po-entry-qty">
             <span class="po-field-label required">开单数量{{ draft.unit ? `（${draft.unit}）` : '' }}</span>
@@ -713,6 +733,7 @@ function formatSpec(spec: string, specUnit?: string) {
               <tr>
                 <th scope="col" style="width: 140px">商品编号</th>
                 <th scope="col" style="min-width: 130px">规格</th>
+                <th scope="col" style="width: 88px">色号</th>
                 <th scope="col" style="width: 64px; text-align: center">单位</th>
                 <th scope="col" style="width: 100px; text-align: right">开单数量</th>
                 <th scope="col" style="width: 100px; text-align: right">单价</th>
@@ -732,6 +753,16 @@ function formatSpec(spec: string, specUnit?: string) {
                   </span>
                 </td>
                 <td :title="row.spec">{{ formatSpec(row.spec, row.specUnit) || '—' }}</td>
+                <!-- 色号加进来以后还能改：录错批次比录错数量更难在事后发现 -->
+                <td>
+                  <input
+                    v-model="row.colorCode"
+                    type="text"
+                    class="fb-input"
+                    placeholder="—"
+                    :disabled="props.saving"
+                  />
+                </td>
                 <td style="text-align: center">{{ row.unit || '—' }}</td>
                 <td>
                   <input

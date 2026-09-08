@@ -116,13 +116,11 @@ function openQuickLedger() {
 
 <style scoped>
 /* Toolbar / filter */
-.ledger-toolbar-row { display: flex; align-items: stretch; gap: 8px; padding: 0; flex-shrink: 0; }
+/* 工具栏不做成卡片，控件直接落在画布上（2026-09-08 全局统一） */
+.ledger-toolbar-row { display: flex; align-items: center; gap: 8px; padding: 0; flex-shrink: 0; }
 .ledger-filter-card,
 .ledger-actions-card {
-  display: flex; align-items: center; gap: 10px; padding: 6px 10px;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0); border-radius: var(--fui-radius-lg, 8px);
-  background: var(--fui-neutral-bg-1, #FFFFFF);
-  box-shadow: var(--fui-shadow-card);
+  display: flex; align-items: center; gap: 10px;
 }
 .ledger-filter-card { flex: 1; min-width: 0; }
 .ledger-actions-card { flex-shrink: 0; }

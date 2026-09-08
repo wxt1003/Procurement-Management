@@ -59,6 +59,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     spec: '',
     specUnit: '',
     specId: 0,
+    colorCode: '',
     unit: '',
     supplierName: '',
     supplierId: null,
@@ -140,7 +141,20 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
   const pickerVisible = ref(false)
   const pickerGoods = ref<Goods[]>([])
 
+  /**
+   * 上一次真正识别到的商品 id。**不能用 form.goodsId 代替**——编辑编号时
+   * form.code 的 watcher 会把 goodsId 清成 null，那时就分不清「换了个商品」和「首次识别」了。
+   */
+  const lastFilledGoodsId = ref(0)
+
   function fillGoods(g: Goods) {
+    // 识别到的是**另一个**商品 = 换货了，色号属于上一个编号的批次，留着会安静地记错批次。
+    // 只在换商品时清：首次识别不清（用户可能先填了色号），同一个商品重复识别也不清
+    // （doSave 保存前还会静默补一次识别，那时清就把刚填的色号抹了）。
+    if (lastFilledGoodsId.value && lastFilledGoodsId.value !== g.id) {
+      form.colorCode = ''
+    }
+    lastFilledGoodsId.value = g.id
     // Set verifiedCode first so the form.code watcher does not wipe the autofill
     verifiedCode.value = g.code
     form.goodsId = g.id
@@ -204,6 +218,8 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     form.spec = ''
     form.specUnit = ''
     form.specId = 0
+    form.colorCode = ''
+    lastFilledGoodsId.value = 0
     form.unit = ''
     form.price = null
     form.qty = null
@@ -252,6 +268,9 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     form.spec = r.spec
     form.specUnit = r.specUnit || ''
     form.specId = r.goodsSpecId ?? 0
+    form.colorCode = r.colorCode ?? ''
+    // 编辑已有记录时把基准设成这条记录的商品：之后改成别的编号才算「换货」
+    lastFilledGoodsId.value = r.goodsId
     form.unit = r.unit
     form.supplierId = r.supplierId
     form.supplierName = r.supplierName
@@ -358,6 +377,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
       goodsId: form.goodsId ?? 0,
       code: form.code,
       spec: form.spec,
+      colorCode: form.colorCode.trim(),
       unit: form.unit,
       qty: form.qty ?? 0,
       supplierId: form.supplierId ?? 0,

@@ -364,6 +364,8 @@ onMounted(load)
     <section class="fui-filter-card" aria-label="日志筛选与管理">
       <div class="filter-controls">
         <div class="filter-item date-range-box">
+          <!-- 不用 size="small"：它走 Aura 的 sm padding，在 13px 根字号下比搜索框矮一截。
+               这一行的高度统一由下面的 CSS 钉成 32px。 -->
           <DatePicker
             v-model="filters.dateFrom"
             date-format="yy-mm-dd"
@@ -371,7 +373,6 @@ onMounted(load)
             show-icon
             icon-display="input"
             show-clear
-            size="small"
             class="fui-datepicker"
             :max-date="filters.dateTo || undefined"
             @date-select="onDateFromChange"
@@ -385,7 +386,6 @@ onMounted(load)
             show-icon
             icon-display="input"
             show-clear
-            size="small"
             class="fui-datepicker"
             :min-date="filters.dateFrom || undefined"
             @date-select="onDateToChange"
@@ -400,7 +400,6 @@ onMounted(load)
             option-label="label"
             option-value="value"
             placeholder="全部模块"
-            size="small"
             class="fui-select"
             @change="applyFilters"
           />
@@ -413,7 +412,6 @@ onMounted(load)
             option-label="label"
             option-value="value"
             placeholder="全部操作"
-            size="small"
             class="fui-select"
             @change="applyFilters"
           />
@@ -823,17 +821,12 @@ onMounted(load)
   flex-shrink: 0;
 }
 
-/* ── 3. Filter Toolbar Card ── */
+/* ── 3. Filter Toolbar（不做成卡片，控件直接落在画布上，2026-09-08 全局统一） ── */
 .fui-filter-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
-  background: var(--fui-neutral-bg-1);
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  box-shadow: var(--fui-shadow-card);
 }
 
 .filter-controls {
@@ -868,6 +861,28 @@ onMounted(load)
   flex-shrink: 0;
 }
 
+/*
+ * 这一行控件统一 32px 高。搜索框（SearchBox）本身就把输入框写死成 32px，
+ * 日期与下拉必须显式跟上——PrimeVue 的高度是 padding + 行高算出来的，
+ * 不钉死就会随字号 / 尺寸档漂移，三种控件各差一两个像素。
+ */
+.fui-datepicker :deep(.p-inputtext),
+.fui-select {
+  height: 32px;
+}
+
+.fui-datepicker :deep(.p-inputtext) {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.fui-select :deep(.p-select-label) {
+  display: flex;
+  align-items: center;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
 .module-select-item {
   width: 156px;
   flex-shrink: 0;
@@ -895,7 +910,7 @@ onMounted(load)
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 30px;
+  height: 32px;
   padding: 0 8px;
   border-radius: var(--fui-radius-md);
   color: var(--fui-text-3);

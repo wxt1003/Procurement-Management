@@ -72,10 +72,6 @@ export function usePurchasePayment({ reloadRecords, formatDate, showToast }: Pur
     paymentErr.value = ''
   }
 
-  function formatCurrency(value: number) {
-    return value.toLocaleString('zh-CN', { style: 'currency', currency: 'CNY' })
-  }
-
   function fillDefaultPaymentAmount() {
     paymentAmount.value = paymentDefaultAmount.value
     if (paymentErr.value) paymentErr.value = ''
@@ -121,20 +117,9 @@ export function usePurchasePayment({ reloadRecords, formatDate, showToast }: Pur
       paymentErr.value = isReturnPayment.value ? '请选择退款接收账户' : '请选择付款方式'
       return
     }
-    if (paymentExceeds.value) {
-      const overage = paymentOverage.value
-      const verb = isReturnPayment.value ? '应退' : '应付'
-      confirm.require({
-        message: `输入金额 ${formatCurrency(value)} 高于${verb}金额 ${formatCurrency(paymentDefaultAmount.value)}，多出 ${formatCurrency(overage)}，确认按此金额${isReturnPayment.value ? '退款' : '付款'}？`,
-        header: `${isReturnPayment.value ? '退款' : '付款'}金额超出确认`,
-        icon: 'pi pi-exclamation-triangle',
-        rejectLabel: '再核对',
-        acceptLabel: isReturnPayment.value ? '确认退款' : '确认付款',
-        acceptClass: 'p-button-warning',
-        accept: () => { void doConfirmPayment() },
-      })
-      return
-    }
+    // 金额超出应付**不再弹二次确认**：登记付款现在是浮层（Popover），
+    // 在浮层上再叠一层模态会把浮层顶掉。超额由浮层内联表达——
+    // 警示行写清多出多少，主按钮文案直接变成「仍按 ¥X 付款」，点它本身就是确认。
     await doConfirmPayment()
   }
 

@@ -504,7 +504,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
           </template>
 
           <Column selection-mode="multiple" header-style="width:42px;text-align:center" body-style="width:42px;text-align:center" />
-          <Column field="code" header="商品编号 / 规格" style="min-width:270px">
+          <Column field="code" header="商品编号 / 规格" style="min-width:330px">
             <template #body="{ data }">
               <div class="goods-identity">
                 <span class="goods-icon">
@@ -512,17 +512,26 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
                 </span>
                 <div class="goods-identity-text">
                   <strong class="goods-code">{{ data.code }}</strong>
-                  <span class="goods-spec" :class="{ 'fui-muted': !data.spec }">
-                    {{ data.spec || '未填写规格' }}<template v-if="data.specUnit"> / {{ data.specUnit }}</template>
-                  </span>
-                  <span
-                    v-if="goodsConversion(data)"
-                    class="goods-conversion"
-                    :class="{ 'is-default': goodsConversion(data)!.isDefault }"
-                    :title="goodsConversion(data)!.isDefault ? '跟随该尺寸的默认规格' : '这个编号单独指定了规格'"
-                  >
-                    {{ goodsConversion(data)!.text }}
-                    <template v-if="goodsConversion(data)!.isDefault">（默认）</template>
+                  <!--
+                    箱规换算接在规格**后面**（同一行），不另起一行：换算是这个规格的参数，
+                    跟着规格看最省眼力；同一行也意味着配了换算的行不会比没配的高，整列行高一致。
+                    这一行整体 nowrap，装不下先截换算不截规格。
+                  -->
+                  <span class="goods-spec-line">
+                    <span class="goods-spec" :class="{ 'fui-muted': !data.spec }">
+                      {{ data.spec || '未填写规格' }}<template v-if="data.specUnit"> / {{ data.specUnit }}</template>
+                    </span>
+                    <span
+                      v-if="goodsConversion(data)"
+                      class="goods-conversion"
+                      :class="{ 'is-bound': !goodsConversion(data)!.isDefault }"
+                      :title="goodsConversion(data)!.isDefault
+                        ? `跟随该尺寸的默认规格：${goodsConversion(data)!.text}`
+                        : `这个编号单独指定了规格：${goodsConversion(data)!.text}`"
+                    >
+                      <span v-if="!goodsConversion(data)!.isDefault" class="goods-conversion-tag">指定</span>
+                      {{ goodsConversion(data)!.text }}
+                    </span>
                   </span>
                 </div>
               </div>
@@ -747,9 +756,15 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 }
 
 /* ── 2. Toolbar & Actions ── */
+/*
+ * 工具栏**不做成卡片**（2026-09-08 全局统一）：控件直接落在画布上，
+ * 页面里只留表格这一个「面」。原来筛选卡片和表格卡片同样是白底+描边+阴影，
+ * 两个同级容器抢视觉权重，是典型的后台模板观感。
+ * 控件左边缘跟下面表格卡片对齐，所以这里不留左右内边距。
+ */
 .fui-toolbar-row {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: 12px;
   flex-shrink: 0;
 }
@@ -760,11 +775,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-card);
 }
 
 .fui-supplier-select {
@@ -808,11 +818,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 .fui-action-card {
   display: flex;
   align-items: center;
-  padding: 8px 12px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-card);
   flex-shrink: 0;
 }
 
@@ -953,6 +958,8 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  /* 编号列固定两行（编号 + 规格），和单位列的两行对齐，行高不随内容变 */
+  min-height: 38px;
 }
 
 .goods-icon {
@@ -985,16 +992,55 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   white-space: nowrap;
 }
 
-.goods-conversion {
-  font-size: 11px;
-  color: var(--color-text, #201515);
-  margin-top: 1px;
+/* 规格 + 换算共用一行：规格不缩，宽度不够时先截换算 */
+.goods-spec-line {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  overflow: hidden;
+  white-space: nowrap;
 }
-.goods-conversion.is-default {
-  color: var(--color-text-muted, #8a8378);
+
+/*
+ * 换算文字：跟随默认是常态（3000+ 个编号里绝大多数），所以默认那条低调显示，
+ * 反过来给「单独指定」加标记——标记例外比标记常态噪音小（备忘录 5.2 的意图不变）。
+ */
+.goods-conversion {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fui-text-3);
+  font-family: var(--fui-font-number);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goods-conversion::before {
+  content: '·';
+  margin-right: 5px;
+  color: var(--fui-text-3);
+}
+
+.goods-conversion.is-bound {
+  color: var(--fui-text-2);
+}
+
+.goods-conversion-tag {
+  margin-right: 3px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-family: var(--fui-font-base);
+  font-size: 10px;
+  font-weight: 600;
 }
 
 .goods-spec {
+  flex: 0 0 auto;
   overflow: hidden;
   color: var(--fui-text-2);
   font-family: var(--fui-font-number);

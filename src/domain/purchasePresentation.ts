@@ -18,6 +18,8 @@ export type PurchaseEntryForm = {
   specUnit: string
   /** 该编号绑定的规格实体 id（0 = 跟随尺寸默认）。只用于换算展示，不参与录入口径 */
   specId: number
+  /** 色号（批次号），选填。属于这一笔进货，不来自商品档案，所以识别编号时不自动带出 */
+  colorCode: string
   unit: string
   supplierName: string
   supplierId: number | null

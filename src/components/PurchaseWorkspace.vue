@@ -17,7 +17,7 @@ import PurchaseRecordsTable from './purchase/PurchaseRecordsTable.vue'
 import { getSuppliers } from '../services/supplierService'
 import { getPaymentMethods } from '../services/settingsService'
 import GoodsPickerModal from './purchase/GoodsPickerModal.vue'
-import PurchasePaymentDialog from './purchase/PurchasePaymentDialog.vue'
+import PurchasePaymentPopover from './purchase/PurchasePaymentPopover.vue'
 import GoodsFormModal from './goods/GoodsFormModal.vue'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { useSpecProfiles } from '../composables/useSpecProfiles'
@@ -28,7 +28,7 @@ import { usePurchaseEntry } from '../composables/purchase/usePurchaseEntry'
 import { usePurchaseRecordActions } from '../composables/purchase/usePurchaseRecordActions'
 import { usePurchaseOrders } from '../composables/purchase/usePurchaseOrders'
 import { formatSignedNumber } from '../domain/purchasePresentation'
-import type { PurchaseOrder, PurchaseOrderDraft } from '../types'
+import type { PurchaseOrder, PurchaseOrderDraft, PurchaseRecord } from '../types'
 
 const toast = useToast()
 const confirm = useConfirm()
@@ -152,6 +152,52 @@ const {
   reloadRecords: loadRecords,
   formatDate: dateToIso,
   showToast,
+})
+
+/**
+ * 登记付款走浮层（Popover），锚在被点的那个「未付款」胶囊上。
+ *
+ * `cyclePayStatus` 有两条分支：已付款 → 弹撤销确认（模态，不可逆操作该这样）；
+ * 未付款 → 置好 `paymentTarget` 等着浮层显示。所以要等它跑完再看要不要弹。
+ * 事件对象在 `await` 之后 `currentTarget` 会被置空，锚点必须先取下来。
+ */
+const paymentPopover = ref<InstanceType<typeof PurchasePaymentPopover> | null>(null)
+
+async function onCyclePay(record: PurchaseRecord, event: MouseEvent) {
+  const anchor = (event.currentTarget ?? event.target) as HTMLElement | null
+  // 再点一次同一行 = 收起，和普通浮层的手感一致
+  if (paymentTarget.value?.id === record.id) {
+    paymentPopover.value?.hide()
+    return
+  }
+
+  const wasOpen = !!paymentTarget.value
+  await cyclePayStatus(record)
+
+  // 目标没换成这一行 = 走的是撤销确认那条分支（已付款的行），浮层不该留在屏幕上
+  if (paymentTarget.value?.id !== record.id) {
+    paymentPopover.value?.hide()
+    return
+  }
+
+  paymentPopover.value?.show(event, anchor)
+
+  /*
+   * 从别的行切过来时**绝不能先 hide 再 show**：
+   * hide 的 `@hide` 是离场动画结束后才异步触发的，会晚于我们的 show 把刚设好的
+   * paymentTarget 清掉，浮层就变成一个没有内容的空面板（鼠标处一个白色小方块）。
+   * 已经开着时 show() 只更新锚点、不会重新定位（对齐只在进入动画里做一次），
+   * 所以这里显式对齐一次；nextTick 是等新一行的内容渲染完，高度才是准的。
+   */
+  if (wasOpen) {
+    await nextTick()
+    paymentPopover.value?.alignOverlay()
+  }
+}
+
+// 保存成功后 composable 自己清了 target，浮层要跟着收起来
+watch(paymentTarget, value => {
+  if (!value) paymentPopover.value?.hide()
 })
 
 const { removeRecord, cycleStockStatus } = usePurchaseRecordActions({
@@ -432,7 +478,7 @@ onBeforeUnmount(disablePurchaseShortcut)
         :copy-purchase-cell="copyPurchaseCell"
         @row-contextmenu="onPurchaseRowContextMenu"
         @cycle-stock="cycleStockStatus"
-        @cycle-pay="cyclePayStatus"
+        @cycle-pay="onCyclePay"
         @edit="openEdit"
         @remove="removeRecord"
         @page="onPageChange"
@@ -526,7 +572,8 @@ onBeforeUnmount(disablePurchaseShortcut)
     @close="() => { pickerVisible = false; focusCodeInput(); }"
   />
 
-  <PurchasePaymentDialog
+  <PurchasePaymentPopover
+    ref="paymentPopover"
     :target="paymentTarget"
     v-model:amount="paymentAmount"
     :default-amount="paymentDefaultAmount"

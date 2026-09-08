@@ -76,8 +76,16 @@ const SURFACE_DARK = {
 const THEME_OVERRIDES = {
   semantic: {
     primary: FLUENT_PRIMARY_RAMP,
+    /* Aura 默认给每个表单控件一层 0 1px 2px rgba(18,18,23,.05) 的投影。
+       工具栏去掉卡片以后控件直接落在画布上，这层投影会让它们看着像浮起来的小块，
+       和「只留表格一个面」的方向冲突，所以关掉。要改回 Aura 原样，删掉两处 shadow 即可。
+
+       ⚠️ 这个 token 必须写在 **colorScheme.light / dark 里面**：Aura 是在
+       colorScheme 层定义 formField.shadow 的（见 @primeuix/themes aura/base），
+       写在外层的 semantic.formField.shadow 会被 colorScheme 的值盖掉，静默无效。 */
     colorScheme: {
-      dark:  { surface: SURFACE_DARK },
+      light: { formField: { shadow: 'none' } },
+      dark:  { surface: SURFACE_DARK, formField: { shadow: 'none' } },
     },
     formField: {
       paddingX: '10px',

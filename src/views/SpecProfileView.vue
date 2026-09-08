@@ -2,9 +2,14 @@
 /**
  * 规格换算管理页。
  *
- * 一条规格 = (尺寸, 片/箱, kg/箱)，同一尺寸可以有多条箱规，所以表格里每行显示的是换算而不是尺寸——
- * 只显示尺寸的话用户分不清该选哪条。商品编号默认跟随该尺寸的默认规格，需要显式绑定的是个例。
+ * 一条规格 = (尺寸, 片/箱, kg/箱)，同一尺寸可以有多条箱规。
  *
+ * **表格的一行是一个尺寸，不是一条箱规**（2026-09-08 返工）：补资料的工作单元就是尺寸，
+ * 而且实测 90 个尺寸里只有 8 个配了换算——按箱规平铺的话另外 82 个根本进不了表格，
+ * 只能另开一张「待配置」卡片，页面被劈成两半。同尺寸有 ≥2 条箱规时（实测 2 个尺寸）
+ * 才多出一个展开箭头，主行永远显示默认那条，单箱规的尺寸不用点开就能看见换算。
+ *
+ * 商品编号默认跟随该尺寸的默认规格，需要显式绑定的是个例。
  * 刻意**不做**合并 / 拆分 / 批量改挂，理由见备忘录结论 16/17。
  */
 import { computed, onMounted, ref } from 'vue'
@@ -47,48 +52,87 @@ const goodsCountBySize = computed(() => {
   return map
 })
 
-/** 同尺寸有 ≥2 条箱规 = 有歧义，跟随默认的编号可能需要人工确认（备忘录 5.2） */
-const profileCountBySize = computed(() => {
-  const map = new Map<string, number>()
-  for (const item of profiles.value) {
-    map.set(item.sizeText, (map.get(item.sizeText) ?? 0) + 1)
+/** 一行 = 一个尺寸；箱规挂在 `profiles` 上，主行显示默认那条 */
+type SizeRow = {
+  sizeText: string
+  specUnit: string
+  goodsCount: number
+  profiles: SpecProfile[]
+  defaultProfile: SpecProfile | null
+}
+
+/**
+ * 尺寸的全集要取**并集**，不能只用 coverage：
+ * coverage 是按 `goods.spec` 分组统计的，只包含商品档案在用的尺寸。
+ * 万一某条箱规的尺寸文本没有任何商品在用（比如录的时候写错一个字），
+ * 只认 coverage 会让这条箱规整个从页面上消失——用户既看不见也删不掉。
+ */
+const sizeRows = computed<SizeRow[]>(() => {
+  const map = new Map<string, SizeRow>()
+  const ensure = (sizeText: string) => {
+    let row = map.get(sizeText)
+    if (!row) {
+      row = { sizeText, specUnit: '', goodsCount: 0, profiles: [], defaultProfile: null }
+      map.set(sizeText, row)
+    }
+    return row
   }
-  return map
-})
+  for (const item of coverage.value) ensure(item.sizeText).goodsCount = item.goodsCount
+  for (const profile of profiles.value) ensure(profile.sizeText).profiles.push(profile)
 
-type Row = SpecProfile & { goodsCount: number; siblingCount: number }
-
-const rows = computed<Row[]>(() => {
-  const keyword = search.value.trim().toLowerCase()
-  return profiles.value
-    .filter(item => !keyword
-      || item.sizeText.toLowerCase().includes(keyword)
-      || item.remark.toLowerCase().includes(keyword))
-    .map(item => ({
-      ...item,
-      goodsCount: goodsCountBySize.value.get(item.sizeText) ?? 0,
-      siblingCount: profileCountBySize.value.get(item.sizeText) ?? 1,
-    }))
-    .sort((a, b) => {
-      // 覆盖编号多的尺寸排前面，同尺寸内默认的那条排前面
-      if (a.sizeText !== b.sizeText) {
-        if (a.goodsCount !== b.goodsCount) return b.goodsCount - a.goodsCount
-        return a.sizeText.localeCompare(b.sizeText, 'zh-CN')
-      }
+  const list = Array.from(map.values())
+  for (const row of list) {
+    row.profiles.sort((a, b) => {
       if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1
-      return a.piecesPerBox - b.piecesPerBox
+      if (a.piecesPerBox !== b.piecesPerBox) return a.piecesPerBox - b.piecesPerBox
+      return a.id - b.id
     })
+    // 后端保证每个尺寸至多一条默认、且第一条自动成为默认，`??` 只是兜底
+    row.defaultProfile = row.profiles.find(item => item.isDefault) ?? row.profiles[0] ?? null
+    row.specUnit = row.defaultProfile?.specUnit ?? ''
+  }
+  // 覆盖编号多的尺寸排前面：先录 600*1200（648 个编号）比先录只覆盖 1 个编号的尺寸收益大得多
+  return list.sort((a, b) => {
+    if (a.goodsCount !== b.goodsCount) return b.goodsCount - a.goodsCount
+    return a.sizeText.localeCompare(b.sizeText, 'zh-CN')
+  })
 })
 
-/** 还没配换算的尺寸，按覆盖的编号数降序——这就是补资料的工作队列 */
-const pendingSizes = computed(() => coverage.value.filter(item => item.profileCount === 0))
+/** 「只看未配置」= 补资料时的工作队列，替代了原来页顶那张卡片 */
+const onlyPending = ref(false)
+const pendingCount = computed(() => sizeRows.value.filter(row => row.profiles.length === 0).length)
 
-const configuredSizeCount = computed(() => profileCountBySize.value.size)
+const rows = computed<SizeRow[]>(() => {
+  const keyword = search.value.trim().toLowerCase()
+  return sizeRows.value.filter(row => {
+    if (onlyPending.value && row.profiles.length > 0) return false
+    if (!keyword) return true
+    return row.sizeText.toLowerCase().includes(keyword)
+      || row.profiles.some(item => item.remark.toLowerCase().includes(keyword))
+  })
+})
+
+/** 只有 ≥2 条箱规的尺寸能展开；主行已经显示了默认那条，单箱规展开没有任何新信息 */
+const expandedRows = ref<Record<string, boolean>>({})
+
+function isExpandable(row: SizeRow) {
+  return row.profiles.length >= 2
+}
+
+function toggleExpand(row: SizeRow) {
+  if (!isExpandable(row)) return
+  const next = { ...expandedRows.value }
+  // PrimeVue 判的是 key 存不存在（`!== undefined`），置 false 收不起来，必须 delete
+  if (next[row.sizeText] !== undefined) delete next[row.sizeText]
+  else next[row.sizeText] = true
+  expandedRows.value = next
+}
+
+const configuredSizeCount = computed(() => sizeRows.value.filter(row => row.profiles.length > 0).length)
 const coveredGoodsCount = computed(() =>
-  coverage.value.filter(item => item.profileCount > 0).reduce((sum, item) => sum + item.goodsCount, 0))
-const totalGoodsCount = computed(() => coverage.value.reduce((sum, item) => sum + item.goodsCount, 0))
-const ambiguousSizeCount = computed(() =>
-  Array.from(profileCountBySize.value.values()).filter(count => count >= 2).length)
+  sizeRows.value.filter(row => row.profiles.length > 0).reduce((sum, row) => sum + row.goodsCount, 0))
+const totalGoodsCount = computed(() => sizeRows.value.reduce((sum, row) => sum + row.goodsCount, 0))
+const ambiguousSizeCount = computed(() => sizeRows.value.filter(isExpandable).length)
 
 async function load() {
   loading.value = true
@@ -101,9 +145,19 @@ async function load() {
     profiles.value = list
     knownSizes.value = sizes
     coverage.value = cover
+    pruneExpanded()
   } finally {
     loading.value = false
   }
+}
+
+/** 删到只剩一条箱规的尺寸不该继续留着展开状态，否则会展开出一行重复信息 */
+function pruneExpanded() {
+  const keep: Record<string, boolean> = {}
+  for (const row of sizeRows.value) {
+    if (isExpandable(row) && expandedRows.value[row.sizeText] !== undefined) keep[row.sizeText] = true
+  }
+  expandedRows.value = keep
 }
 
 onMounted(load)
@@ -174,6 +228,9 @@ async function doSave() {
     }
     dialogVisible.value = false
     await load()
+    // 刚给某个尺寸加了第二条箱规：自动展开，否则新加的那条藏在折叠里，看着像没保存
+    const saved = sizeRows.value.find(row => row.sizeText === sizeText)
+    if (saved && isExpandable(saved)) expandedRows.value = { ...expandedRows.value, [sizeText]: true }
   } catch (error) {
     formErr.value = errMsg(error, '保存失败')
   } finally {
@@ -192,16 +249,16 @@ async function doSetDefault(profile: SpecProfile) {
   }
 }
 
-function doDelete(row: Row) {
+function doDelete(profile: SpecProfile, goodsCount: number) {
   confirmDanger({
-    message: row.goodsCount > 0
-      ? `确认删除「${row.sizeText}」的这条换算？该尺寸下 ${row.goodsCount} 个编号会退回跟随默认。`
-      : `确认删除「${row.sizeText}」的这条换算？`,
+    message: goodsCount > 0
+      ? `确认删除「${profile.sizeText}」的这条换算？该尺寸下 ${goodsCount} 个编号会退回跟随默认。`
+      : `确认删除「${profile.sizeText}」的这条换算？`,
     onAccept: async () => {
       try {
-        await deleteSpecProfile(row.id)
+        await deleteSpecProfile(profile.id)
         await load()
-        appToast.success('已删除', row.sizeText, 2000)
+        appToast.success('已删除', profile.sizeText, 2000)
       } catch (error) {
         appToast.error('删除失败', error)
       }
@@ -219,58 +276,60 @@ function conversionText(profile: SpecProfile) {
 
 <template>
   <div class="fui-spec-workspace">
+    <!-- ── 顶部标题与极简统计条（骨架与 GoodsView / SupplierView 一致：通栏、不做成卡片） ── -->
     <header class="page-bar" role="region" aria-label="规格换算概览">
       <div class="page-heading">
         <h1>规格换算管理</h1>
-        <p class="heading-desc">
-          维护「1 箱 = 几片 / 多少公斤」。商品编号默认跟随该尺寸的默认规格，个别编号箱规不同时在商品档案里单独指定
-        </p>
+        <p class="heading-desc">维护「1 箱 = 几片 / 多少公斤」，编号默认跟随该尺寸的默认规格</p>
       </div>
 
       <div class="stat-chips">
-        <div class="stat-chip">
+        <div class="stat-chip" title="已经配了换算资料的尺寸数 / 全部尺寸">
           <span class="stat-label">已配置尺寸</span>
           <span class="stat-value tnum">{{ configuredSizeCount }}</span>
-          <span class="stat-label">/ {{ coverage.length }}</span>
+          <span class="stat-label">/ {{ sizeRows.length }}</span>
         </div>
-        <div class="stat-chip">
+
+        <div class="stat-divider"></div>
+
+        <div class="stat-chip" title="这些编号已经能算出箱数">
           <span class="stat-label">已覆盖编号</span>
           <span class="stat-value tnum">{{ coveredGoodsCount }}</span>
           <span class="stat-label">/ {{ totalGoodsCount }}</span>
         </div>
-        <div v-if="ambiguousSizeCount > 0" class="stat-chip is-warn" title="这些尺寸有多种箱规，跟随默认的编号可能需要人工确认">
-          <span class="stat-label">多种箱规</span>
-          <span class="stat-value tnum">{{ ambiguousSizeCount }}</span>
-          <span class="stat-label">个尺寸</span>
-        </div>
+
+        <template v-if="ambiguousSizeCount > 0">
+          <div class="stat-divider"></div>
+          <div class="stat-chip is-warn" title="这些尺寸有多种箱规，跟随默认的编号可能需要人工确认">
+            <span class="stat-label">多种箱规</span>
+            <span class="stat-value tnum">{{ ambiguousSizeCount }}</span>
+            <span class="stat-label">个尺寸</span>
+          </div>
+        </template>
       </div>
     </header>
-
-    <!-- 待配置队列：尺寸只有几十个但编号有几千个，先录覆盖最多的收益最大 -->
-    <section v-if="pendingSizes.length > 0" class="sp-pending" aria-label="待配置换算的尺寸">
-      <div class="sp-pending-head">
-        <strong>还有 {{ pendingSizes.length }} 个尺寸没有换算资料</strong>
-        <span class="sp-pending-hint">按覆盖的编号数排序，点一下直接录入。没有换算不影响开单，只是算不出箱数</span>
-      </div>
-      <div class="sp-pending-list">
-        <button
-          v-for="item in pendingSizes"
-          :key="item.sizeText"
-          type="button"
-          class="sp-pending-chip"
-          :title="`为 ${item.sizeText} 录入换算，影响 ${item.goodsCount} 个编号`"
-          @click="openCreate(item.sizeText)"
-        >
-          <span class="sp-pending-size">{{ item.sizeText }}</span>
-          <span class="sp-pending-count tnum">{{ item.goodsCount }}</span>
-        </button>
-      </div>
-    </section>
 
     <div class="fui-toolbar-row">
       <section class="fui-filter-card" aria-label="搜索">
         <SearchBox v-model="search" placeholder="按尺寸或备注搜索..." :debounce="200" />
       </section>
+      <!--
+        未配置的尺寸就在表里（按覆盖编号数排在前面），这里只是把视野收窄成工作队列，
+        不再像上一版那样单独挂一张卡片——那会把页面劈成「表格」和「表格外的尺寸」两半。
+      -->
+      <button
+        v-if="pendingCount > 0"
+        type="button"
+        class="sp-filter-chip"
+        :class="{ 'is-on': onlyPending }"
+        :aria-pressed="onlyPending"
+        title="只看还没有换算资料的尺寸。没有换算不影响开单，只是算不出箱数"
+        @click="onlyPending = !onlyPending"
+      >
+        <FluentIcon :name="onlyPending ? 'checkmark' : 'filter'" :size="13" />
+        <span>只看未配置</span>
+        <span class="sp-filter-count tnum">{{ pendingCount }}</span>
+      </button>
       <section class="fui-action-card" aria-label="操作">
         <Button size="small" class="fui-btn-primary" @click="openCreate()">
           <FluentIcon name="add" :size="14" />
@@ -281,9 +340,10 @@ function conversionText(profile: SpecProfile) {
 
     <section class="fui-table-card" aria-label="规格换算列表">
       <DataTable
+        v-model:expanded-rows="expandedRows"
         :value="rows"
         :loading="loading"
-        data-key="id"
+        data-key="sizeText"
         scrollable
         scroll-height="flex"
         size="small"
@@ -291,74 +351,129 @@ function conversionText(profile: SpecProfile) {
       >
         <template #empty>
           <div class="sp-empty">
-            <template v-if="search.trim()">没有匹配的规格</template>
+            <template v-if="onlyPending">所有尺寸都配了换算资料</template>
+            <template v-else-if="search.trim()">没有匹配的尺寸</template>
             <template v-else>
-              还没有任何换算资料。规格表从空表开始由人工建——<strong>宁可没有换算，也不要有错的换算</strong>，
+              商品档案里还没有任何尺寸。规格表从空表开始由人工建——<strong>宁可没有换算，也不要有错的换算</strong>，
               录错了会安静地算错钱。
             </template>
           </div>
         </template>
 
-        <Column field="sizeText" header="尺寸" style="min-width: 160px">
+        <Column field="sizeText" header="尺寸" style="min-width: 230px">
           <template #body="{ data }">
             <div class="sp-size-cell">
+              <button
+                v-if="isExpandable(data)"
+                type="button"
+                class="sp-expander"
+                :aria-expanded="expandedRows[data.sizeText] !== undefined"
+                :title="`该尺寸有 ${data.profiles.length} 种箱规，展开逐条查看`"
+                @click="toggleExpand(data)"
+              >
+                <FluentIcon :name="expandedRows[data.sizeText] !== undefined ? 'chevron-down' : 'chevron-right'" :size="12" />
+              </button>
+              <span v-else class="sp-expander-hole" aria-hidden="true" />
               <strong>{{ data.sizeText }}</strong>
               <span v-if="data.specUnit" class="sp-size-unit">{{ data.specUnit }}</span>
               <span
-                v-if="data.siblingCount >= 2"
+                v-if="isExpandable(data)"
                 class="sp-ambiguous"
                 title="该尺寸有多种箱规：跟随默认的编号需要人工确认到底是哪一种"
-              >{{ data.siblingCount }} 种箱规</span>
+              >{{ data.profiles.length }} 种箱规</span>
             </div>
           </template>
         </Column>
 
-        <Column header="换算" style="min-width: 190px">
-          <template #body="{ data }">{{ conversionText(data) }}</template>
-        </Column>
-
-        <Column header="覆盖编号" style="width: 110px; text-align: right" header-style="text-align: right">
+        <Column header="覆盖编号" style="width: 110px">
           <template #body="{ data }">
             <span class="tnum" :class="{ 'fui-muted': data.goodsCount === 0 }">{{ data.goodsCount }}</span>
           </template>
         </Column>
 
-        <Column header="默认" style="width: 116px; text-align: center" header-style="text-align: center">
+        <Column header="换算" style="min-width: 240px">
           <template #body="{ data }">
-            <span v-if="data.isDefault" class="sp-default-badge">默认</span>
-            <button
-              v-else
-              type="button"
-              class="sp-link"
-              title="设为该尺寸的默认；跟随默认的编号会立刻改用这条"
-              @click="doSetDefault(data)"
-            >设为默认</button>
+            <div v-if="data.defaultProfile" class="sp-conv-cell">
+              <span>{{ conversionText(data.defaultProfile) }}</span>
+              <span v-if="isExpandable(data)" class="sp-default-badge">默认</span>
+              <button
+                v-if="isExpandable(data)"
+                type="button"
+                class="sp-link"
+                @click="toggleExpand(data)"
+              >另有 {{ data.profiles.length - 1 }} 种</button>
+            </div>
+            <div v-else class="sp-conv-cell">
+              <span class="fui-muted">未配置</span>
+              <button
+                type="button"
+                class="sp-link is-cta"
+                :title="`为 ${data.sizeText} 录入换算，影响 ${data.goodsCount} 个编号`"
+                @click="openCreate(data.sizeText)"
+              >去录入</button>
+            </div>
           </template>
         </Column>
 
-        <Column field="remark" header="备注" style="min-width: 140px">
+        <Column header="备注" style="min-width: 140px">
           <template #body="{ data }">
-            <span :class="{ 'fui-muted': !data.remark }">{{ data.remark || '—' }}</span>
+            <span :class="{ 'fui-muted': !data.defaultProfile?.remark }">{{ data.defaultProfile?.remark || '—' }}</span>
           </template>
         </Column>
 
         <Column header="操作" style="width: 108px; text-align: right" header-style="text-align: right">
           <template #body="{ data }">
-            <div class="sp-row-actions">
-              <button type="button" class="sp-icon-btn" title="编辑换算" @click="openEdit(data)">
+            <div v-if="data.defaultProfile" class="sp-row-actions">
+              <button type="button" class="sp-icon-btn" title="编辑这条换算" @click="openEdit(data.defaultProfile)">
                 <FluentIcon name="edit" :size="13" />
               </button>
-              <button type="button" class="sp-icon-btn is-danger" title="删除" @click="doDelete(data)">
+              <button
+                type="button"
+                class="sp-icon-btn is-danger"
+                title="删除这条换算"
+                @click="doDelete(data.defaultProfile, data.goodsCount)"
+              >
                 <FluentIcon name="delete" :size="13" />
               </button>
             </div>
           </template>
         </Column>
+
+        <!-- 展开区只在 ≥2 条箱规时出现；默认那条也列出来，否则展开后看到的和主行对不上 -->
+        <template #expansion="{ data }">
+          <div class="sp-expansion">
+            <div v-for="profile in data.profiles" :key="profile.id" class="sp-expansion-row">
+              <span class="sp-expansion-conv">{{ conversionText(profile) }}</span>
+              <span v-if="profile.remark" class="sp-expansion-remark">{{ profile.remark }}</span>
+              <span class="sp-expansion-gap" />
+              <span v-if="profile.isDefault" class="sp-default-badge">默认</span>
+              <button
+                v-else
+                type="button"
+                class="sp-link"
+                title="设为该尺寸的默认；跟随默认的编号会立刻改用这条"
+                @click="doSetDefault(profile)"
+              >设为默认</button>
+              <button type="button" class="sp-icon-btn" title="编辑这条换算" @click="openEdit(profile)">
+                <FluentIcon name="edit" :size="13" />
+              </button>
+              <button
+                type="button"
+                class="sp-icon-btn is-danger"
+                title="删除这条换算"
+                @click="doDelete(profile, data.goodsCount)"
+              >
+                <FluentIcon name="delete" :size="13" />
+              </button>
+            </div>
+          </div>
+        </template>
       </DataTable>
     </section>
 
     <p class="sp-foot">
-      删除规格时，显式绑定它的编号会退回「跟随默认」，不会挡住开单。
+      尺寸按覆盖的编号数排序，从上往下补收益最大。没有换算不影响开单，只是算不出箱数；
+      删除规格时，显式绑定它的编号会退回「跟随默认」，同样不会挡住开单。
     </p>
 
     <Dialog
@@ -379,7 +494,6 @@ function conversionText(profile: SpecProfile) {
           <small v-if="dialogSizeGoodsCount > 0" class="sp-hint">
             商品档案里有 <strong>{{ dialogSizeGoodsCount }}</strong> 个编号用这个尺寸
           </small>
-          <small class="sp-hint">要和商品档案里的规格文本完全一致才能匹配上，系统不做模糊匹配</small>
         </div>
 
         <div class="sp-field-row">
@@ -418,178 +532,263 @@ function conversionText(profile: SpecProfile) {
 
 <style scoped>
 .fui-spec-workspace {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 20px 24px 24px;
-  height: 100%;
-  box-sizing: border-box;
-  min-height: 0;
+  padding: 0 20px 24px;
+  overflow: hidden;
+  background-color: var(--fui-neutral-bg-3);
+  color: var(--fui-text-2);
+  font-family: var(--fui-font-base);
+  -webkit-font-smoothing: antialiased;
 }
 
-/* ── 页头 ── */
+/* ── 页头 ──
+   与 GoodsView / SupplierView 同一套：通栏白条 + 底边线，抵消 workspace 的左右内边距；
+   统计不做成小卡片，只用一条竖线跟标题分开。改这里时三个页面要一起改。 */
 .page-bar {
+  min-height: 52px;
+  margin: 0 -20px;
+  padding: 0 20px;
+  background-color: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  flex-wrap: wrap;
+  gap: 16px;
+  flex: 0 0 auto;
 }
+
+.page-heading {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+
 .page-heading h1 {
   margin: 0;
-  font-size: 19px;
+  font-size: 16px;
   font-weight: 600;
-  color: var(--color-ink, #201515);
+  color: var(--fui-text-1);
+  line-height: 1.25;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
 }
+
 .heading-desc {
-  margin: 4px 0 0;
-  font-size: 12.5px;
-  color: var(--color-body-mid, #525252);
-  max-width: 620px;
-  line-height: 1.6;
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--fui-text-3);
+  line-height: 1.2;
+  white-space: nowrap;
 }
-.stat-chips { display: flex; gap: 10px; flex-wrap: wrap; }
+
+.stat-chips {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-left: 20px;
+  margin-left: 4px;
+  border-left: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-2);
+  font-size: 12.5px;
+  overflow: hidden;
+  min-width: 0;
+}
+
 .stat-chip {
   display: flex;
   align-items: baseline;
-  gap: 5px;
-  padding: 7px 12px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 8px);
-  background: #fff;
+  gap: 4px;
+  white-space: nowrap;
 }
-.stat-chip.is-warn {
-  border-color: var(--status-warning-border, #fcd34d);
-  background: var(--status-warning-bg, #fffbeb);
-}
-.stat-label { font-size: 11.5px; color: var(--color-text-muted, #8a8378); }
-.stat-value { font-size: 16px; font-weight: 600; color: var(--color-ink, #201515); }
-.stat-chip.is-warn .stat-value { color: var(--status-warning-solid, #b45309); }
 
-/* ── 待配置队列 ── */
-.sp-pending {
-  border: 1px solid var(--status-warning-border, #fcd34d);
-  background: var(--status-warning-bg, #fffbeb);
-  border-radius: var(--radius-lg, 12px);
-  padding: 12px 14px;
+.stat-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--fui-text-3);
+  white-space: nowrap;
 }
-.sp-pending-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
+
+.stat-value {
+  font-family: var(--fui-font-number);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fui-text-1);
+  white-space: nowrap;
 }
-.sp-pending-head strong { font-size: 13px; color: var(--status-warning-solid, #b45309); }
-.sp-pending-hint { font-size: 11.5px; color: var(--color-text-muted, #8a8378); }
-.sp-pending-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-height: 116px;
-  overflow-y: auto;
-}
-.sp-pending-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 9px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: 999px;
-  background: #fff;
-  cursor: pointer;
-  font-size: 12px;
-  color: var(--color-ink, #201515);
-}
-.sp-pending-chip:hover {
-  border-color: var(--color-primary, #ff4f00);
-  color: var(--color-primary, #ff4f00);
-}
-.sp-pending-count {
-  font-size: 11px;
-  color: var(--color-text-muted, #8a8378);
-  background: var(--color-surface-subtle, #faf8f4);
-  border-radius: 999px;
-  padding: 0 6px;
+
+/* 多箱规是要人工确认的信号，留一点警示色；没有底色框，跟其他统计项同一密度 */
+.stat-chip.is-warn .stat-value { color: var(--fui-warning-fg, #b45309); }
+
+.stat-divider {
+  width: 1px;
+  height: 14px;
+  background-color: var(--fui-stroke-1);
+  flex-shrink: 0;
 }
 
 /* ── 工具栏 ── */
+.sp-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--fui-text-1);
+}
+.sp-filter-chip:hover { border-color: var(--fui-brand); }
+.sp-filter-chip.is-on {
+  border-color: var(--fui-brand);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+}
+.sp-filter-count {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+}
+
+/* ── 工具栏布局 ── */
 .fui-toolbar-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.fui-filter-card { flex: 1; min-width: 240px; max-width: 420px; }
-.fui-action-card { margin-left: auto; }
+/*
+ * 搜索框给 460px 上限，不拉满：工具栏没有卡片兜边界，满宽的输入框在画布上像个表单字段；
+ * 留出右边的空白，筛选与「新增规格」靠右，视觉上更稳。
+ */
+.fui-filter-card { flex: 1; min-width: 240px; }
+.fui-filter-card :deep(.pm-search-box) { width: 100%; max-width: 460px; }
 
 /* ── 表格 ── */
+/* 表格卡片同样对齐 GoodsView：同一套描边 / 圆角 / 阴影 token */
 .fui-table-card {
   flex: 1;
   min-height: 0;
-  background: #fff;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 12px);
-  overflow: hidden;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-card);
 }
 .fui-spec-table { flex: 1; min-height: 0; }
 
-.sp-size-cell { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sp-size-unit { font-size: 11px; color: var(--color-text-muted, #8a8378); }
+.sp-size-cell { display: flex; align-items: center; gap: 8px; }
+.sp-size-unit { font-size: 11px; color: var(--fui-text-3); }
+
+/* 展开箭头只在多箱规的行出现；单箱规的行留同宽占位，尺寸文本才对得齐 */
+.sp-expander,
+.sp-expander-hole {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.sp-expander {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  color: var(--fui-text-3);
+  padding: 0;
+}
+.sp-expander:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.sp-expander-hole { display: inline-block; }
+
+.sp-conv-cell { display: flex; align-items: center; gap: 8px; }
+
+/* 展开区：同尺寸的每条箱规一行，默认那条也列出来 */
+.sp-expansion {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0 4px 26px;
+  background: var(--fui-neutral-bg-2);
+}
+.sp-expansion-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 0;
+  font-size: 12.5px;
+  color: var(--fui-text-1);
+}
+.sp-expansion-conv { min-width: 190px; }
+.sp-expansion-remark { font-size: 11.5px; color: var(--fui-text-3); }
+.sp-expansion-gap { flex: 1; }
 .sp-ambiguous {
   font-size: 10.5px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: var(--status-warning-bg, #fffbeb);
-  color: var(--status-warning-solid, #b45309);
+  background: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
 }
 .sp-default-badge {
   font-size: 11px;
   padding: 1px 8px;
   border-radius: 999px;
-  background: var(--color-primary-soft, #fff3ec);
-  color: var(--color-primary, #ff4f00);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
 }
 .sp-link {
   border: 0;
   background: transparent;
   cursor: pointer;
   font-size: 11.5px;
-  color: var(--color-text-muted, #8a8378);
+  color: var(--fui-text-3);
   padding: 2px 6px;
   border-radius: 4px;
 }
-.sp-link:hover { color: var(--color-primary, #ff4f00); background: var(--color-primary-soft, #fff3ec); }
+.sp-link:hover { color: var(--fui-brand); background: var(--fui-brand-subtle); }
+/* 「去录入」是这个页面在补资料期间最该被点的东西，给它常驻的主色 */
+.sp-link.is-cta { color: var(--fui-brand); font-weight: 600; }
 
 .sp-row-actions { display: flex; gap: 4px; justify-content: flex-end; }
 .sp-icon-btn {
   border: 0;
   background: transparent;
   cursor: pointer;
-  color: var(--color-text-muted, #8a8378);
+  color: var(--fui-text-3);
   padding: 4px 6px;
   border-radius: 4px;
   display: inline-flex;
 }
-.sp-icon-btn:hover { background: var(--color-mute, #ece7dc); color: var(--color-ink, #201515); }
+.sp-icon-btn:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
 .sp-icon-btn.is-danger:hover {
-  background: var(--status-danger-bg, #fef2f2);
-  color: var(--status-danger-solid, #dc2626);
+  background: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
 }
 
 .sp-empty {
   padding: 32px 16px;
   text-align: center;
-  color: var(--color-text-muted, #8a8378);
+  color: var(--fui-text-3);
   font-size: 12.5px;
   line-height: 1.8;
 }
-.fui-muted { color: var(--color-text-muted, #8a8378); }
-.sp-foot { margin: 0; font-size: 11.5px; color: var(--color-text-muted, #8a8378); }
+.fui-muted { color: var(--fui-text-3); }
+.sp-foot { margin: 0; font-size: 11.5px; color: var(--fui-text-3); }
 
 /* ── 弹窗 ── */
 .sp-form { display: flex; flex-direction: column; gap: 12px; }
 .sp-field { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
 .sp-field-row { display: flex; gap: 10px; }
-.sp-label { font-size: 12px; font-weight: 600; color: var(--color-ink, #201515); }
-.sp-req { color: var(--status-danger-solid, #dc2626); }
-.sp-hint { font-size: 11px; color: var(--color-text-muted, #8a8378); line-height: 1.6; }
-.sp-err { font-size: 11.5px; color: var(--status-danger-solid, #dc2626); }
+.sp-label { font-size: 12px; font-weight: 600; color: var(--fui-text-1); }
+.sp-req { color: var(--fui-danger-fg); }
+.sp-hint { font-size: 11px; color: var(--fui-text-3); line-height: 1.6; }
+.sp-err { font-size: 11.5px; color: var(--fui-danger-fg); }
 </style>

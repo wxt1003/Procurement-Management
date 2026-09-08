@@ -66,12 +66,14 @@ const detailRecord = ref<PurchaseRecord | null>(null)
 const showColumnSettings = ref(false)
 const openActionMenuId = ref<number | null>(null)
 
-type OptionalColumn = 'spec' | 'unit' | 'price' | 'address' | 'remark'
+type OptionalColumn = 'spec' | 'colorCode' | 'unit' | 'price' | 'address' | 'remark'
 const OPTIONAL_COLUMNS_STORAGE_KEY = 'purchase.optionalColumns'
 
 function loadSavedOptionalColumns(): Record<OptionalColumn, boolean> {
   const defaults: Record<OptionalColumn, boolean> = {
     spec: false,
+    // 色号是分辨批次的依据，默认就显示（其余可选列默认都是关的）
+    colorCode: true,
     unit: false,
     price: false,
     address: false,
@@ -84,6 +86,8 @@ function loadSavedOptionalColumns(): Record<OptionalColumn, boolean> {
       if (parsed && typeof parsed === 'object') {
         return {
           spec: Boolean(parsed.spec),
+          // 旧版本存的偏好里没有这一项，缺省要回到 true，不能被 Boolean(undefined) 吹成关
+          colorCode: parsed.colorCode ?? true,
           unit: Boolean(parsed.unit),
           price: Boolean(parsed.price),
           address: Boolean(parsed.address),
@@ -110,6 +114,7 @@ watch(optionalColumns, (val) => {
 }, { deep: true })
 const optionalColumnLabels: Record<OptionalColumn, string> = {
   spec: '规格型号',
+  colorCode: '色号 (批次)',
   unit: '单位',
   price: '进货单价',
   address: '地址',
@@ -120,7 +125,8 @@ const emit = defineEmits<{
   'update:selected': [value: PurchaseRecord[]]
   rowContextmenu: [row: PurchaseRecord, event: MouseEvent]
   cycleStock: [row: PurchaseRecord]
-  cyclePay: [row: PurchaseRecord]
+  /** 事件对象要一路传上去：登记付款是个锚在这个胶囊上的浮层，不带锚点就没法定位 */
+  cyclePay: [row: PurchaseRecord, event: MouseEvent]
   edit: [row: PurchaseRecord]
   remove: [row: PurchaseRecord]
   page: [value: number]
@@ -505,6 +511,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
             <th scope="col" aria-sort="none" style="width: 150px">商品编号</th>
             <th scope="col" aria-sort="none" style="min-width: 160px; max-width: 220px">供货商信息</th>
             <th v-if="optionalColumns.spec" scope="col" aria-sort="none" style="min-width: 140px; max-width: 180px">规格</th>
+            <th v-if="optionalColumns.colorCode" scope="col" aria-sort="none" style="width: 92px" title="色号（批次号）：同一编号色号不同会有色差">色号</th>
             <th v-if="optionalColumns.unit" scope="col" aria-sort="none" style="width: 54px; text-align: center">单位</th>
             <th scope="col" aria-sort="none" style="width: 108px; text-align: right">进货数量</th>
             <th v-if="optionalColumns.price" scope="col" aria-sort="none" style="width: 100px; text-align: right">进货单价</th>
@@ -612,6 +619,25 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
                 </button>
               </div>
             </td>
+            <!-- 色号（批次号）：没录的显示占位符，不留空白——空着分不清「没色号」和「漏录了」 -->
+            <td v-if="optionalColumns.colorCode" class="cell-color" :title="r.colorCode || ''">
+              <div class="copyable-cell">
+                <span
+                  class="cell-truncate-text tnum"
+                  :style="{ color: r.colorCode ? 'var(--fui-text-1)' : 'var(--fui-text-disabled)' }"
+                >{{ r.colorCode || '—' }}</span>
+                <button
+                  v-if="r.colorCode"
+                  type="button"
+                  class="cell-copy-btn"
+                  title="复制色号"
+                  :aria-label="`复制 ${r.code} 的色号`"
+                  @click.stop="copyPurchaseCell(r.colorCode ?? '', '色号')"
+                >
+                  <FluentIcon name="copy" :size="12" />
+                </button>
+              </div>
+            </td>
             <td v-if="optionalColumns.unit" style="text-align: center; color: var(--fui-text-3)">{{ r.unit || '—' }}</td>
 
             <!-- Qty -->
@@ -701,7 +727,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
                 class="fb-status-pill status-action"
                 :class="r.payStatus === 1 ? 'complete' : 'pending'"
                 v-tooltip.top="getPaymentTooltipConfig(r)"
-                @click.stop="emit('cyclePay', r)"
+                @click.stop="emit('cyclePay', r, $event)"
               >
                 <span>{{ getPayLabel(r) }}</span>
               </button>
@@ -805,7 +831,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
       @update:visible="value => { if (!value) closeDetails() }"
       @close="closeDetails"
       @edit="r => { emit('edit', r); closeDetails() }"
-      @cycle-pay="r => { emit('cyclePay', r) }"
+      @cycle-pay="(r, event) => { emit('cyclePay', r, event) }"
       @cycle-stock="r => { emit('cycleStock', r) }"
       @remove="r => { emit('remove', r); closeDetails() }"
     />

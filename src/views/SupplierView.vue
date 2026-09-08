@@ -871,9 +871,10 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 }
 
 /* ── 3. Toolbar & Filter Row ── */
+/* 工具栏不做成卡片，控件直接落在画布上，页面里只留列表这一个「面」（2026-09-08 全局统一） */
 .fui-toolbar-row {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: 12px;
   padding: 0;
   flex-shrink: 0;
@@ -884,11 +885,6 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  background-color: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-subtle);
 }
 
 .fui-filter-card {
@@ -1265,9 +1261,8 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 }
 
 /* ── 9. Dark Theme Adaptations ── */
+/* 工具栏已经没有底色和描边，不再列在这里 */
 :global(.dark) .page-bar,
-:global(.dark) .fui-filter-card,
-:global(.dark) .fui-action-card,
 :global(.dark) .fui-supplier-list-card,
 :global(.dark) .fui-supplier-list-header,
 :global(.dark) .fui-pagination-wrap {

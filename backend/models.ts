@@ -240,6 +240,8 @@ export interface PurchaseInput {
   goodsId?: unknown
   code?: unknown
   spec?: unknown
+  /** 色号（批次号），选填 */
+  colorCode?: unknown
   unit?: unknown
   qty?: unknown
   supplierId?: unknown
@@ -272,6 +274,8 @@ export interface PurchaseOrderItemInput {
   goodsId?: unknown
   code?: unknown
   spec?: unknown
+  /** 色号（批次号），选填 */
+  colorCode?: unknown
   unit?: unknown
   qty?: unknown
   price?: unknown

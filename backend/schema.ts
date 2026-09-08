@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20260907
+export const CURRENT_SCHEMA_VERSION = 20260908
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -289,6 +289,9 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       spec          TEXT    NOT NULL DEFAULT '',
       -- 下单当时的规格单位快照，写入时从 goods 反查；不再 JOIN 商品表现取
       spec_unit     TEXT    NOT NULL DEFAULT '',
+      -- 色号（批次号）：同一个编号不同色号会有色差，是分辨批次的依据。
+      -- 属于这一笔进货的事实，不挂在商品档案上；选填，留空是常态。
+      color_code    TEXT    NOT NULL DEFAULT '',
       unit          TEXT    NOT NULL DEFAULT '',
       qty           REAL    NOT NULL DEFAULT 0,
       supplier_id   INTEGER NOT NULL DEFAULT 0,
@@ -510,6 +513,7 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'goods', column: 'spec_unit', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'goods', column: 'spec_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'purchase_records', column: 'spec_unit', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'purchase_records', column: 'color_code', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'goods', column: 'brand', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'users', column: 'avatar', definition: "TEXT NOT NULL DEFAULT ''" },
 ]

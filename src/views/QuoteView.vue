@@ -526,18 +526,13 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 
 /* ── Primary & Secondary Buttons ── */
 /* ═══════════════════════════════════════════════════
-   TOOLBAR FILTER CARD
+   TOOLBAR（不做成卡片，控件直接落在画布上，2026-09-08 全局统一）
 ═══════════════════════════════════════════════════ */
 .toolbar-card {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
   margin-bottom: 12px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-card);
 }
 
 .search-wrap {

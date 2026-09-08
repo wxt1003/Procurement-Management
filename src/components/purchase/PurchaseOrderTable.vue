@@ -104,6 +104,12 @@ function pickLabel(order: { pickedQty: number; totalQty: number }) {
   return '部分提货'
 }
 
+/** 状态文字从表格里撤了（进度条已经表达），但悬浮和读屏还留着 */
+function pickTitle(order: { pickedQty: number; totalQty: number; remainingQty: number }) {
+  const base = `${pickLabel(order)}：已提 ${formatQty(order.pickedQty)} / ${formatQty(order.totalQty)}`
+  return order.remainingQty > 0 ? `${base}，剩 ${formatQty(order.remainingQty)}` : base
+}
+
 const pageTotals = computed(() => ({
   qty: props.orders.reduce((sum, order) => sum + order.totalQty, 0),
   remaining: props.orders.reduce((sum, order) => sum + order.remainingQty, 0),
@@ -252,25 +258,26 @@ const pageTotals = computed(() => ({
               </td>
               <td class="tnum" style="text-align: center">{{ order.itemCount }}</td>
 
-              <!-- 提货进度：这一列是整张表的重点 -->
+              <!-- 提货进度：这一列是整张表的重点。
+                   不放「未提货 / 部分提货」的状态 chip——进度条本身就把状态说清楚了，
+                   chip 只是把同一件事再写一遍，还占掉一行的横向空间。状态文字留在 title 里。 -->
               <td>
-                <div class="po-progress-cell">
-                  <div class="po-progress-track">
+                <div class="po-progress-cell" :title="pickTitle(order)">
+                  <div class="po-progress-track" :class="`is-${pickState(order)}`">
                     <div
                       class="po-progress-bar"
-                      :class="`is-${pickState(order)}`"
+                      :class="[`is-${pickState(order)}`, { 'is-empty': order.pickedQty <= 0 }]"
                       role="progressbar"
                       :aria-valuenow="order.pickedQty"
                       aria-valuemin="0"
                       :aria-valuemax="order.totalQty"
-                      :aria-label="`${order.orderNo} 提货进度`"
+                      :aria-label="`${order.orderNo} ${pickLabel(order)}`"
                       :style="{ width: `${pickPercent(order.pickedQty, order.totalQty)}%` }"
                     ></div>
                   </div>
                   <div class="po-progress-text">
-                    <span class="po-pick-badge" :class="`is-${pickState(order)}`">{{ pickLabel(order) }}</span>
                     <span class="tnum">
-                      已提 {{ formatQty(order.pickedQty) }} / {{ formatQty(order.totalQty) }}
+                      已提 <strong class="po-picked">{{ formatQty(order.pickedQty) }}</strong> / {{ formatQty(order.totalQty) }}
                     </span>
                     <strong v-if="order.remainingQty > 0" class="tnum po-remaining">
                       剩 {{ formatQty(order.remainingQty) }}
@@ -345,6 +352,7 @@ const pageTotals = computed(() => ({
                       <tr>
                         <th scope="col" style="width: 132px">商品编号</th>
                         <th scope="col" style="min-width: 120px">规格</th>
+                        <th scope="col" style="width: 82px" title="色号（批次号）">色号</th>
                         <th scope="col" style="min-width: 150px">提货进度</th>
                         <th scope="col" style="width: 76px; text-align: right">开单</th>
                         <th scope="col" style="width: 76px; text-align: right">已提</th>
@@ -365,12 +373,14 @@ const pageTotals = computed(() => ({
                         <td class="po-item-spec" :title="item.spec">
                           {{ item.spec || '—' }}<template v-if="item.unit"> · {{ item.unit }}</template>
                         </td>
+                        <!-- 色号（批次号）：同编号不同色号有色差，提货时要对得上 -->
+                        <td class="po-item-color tnum" :title="item.colorCode || ''">{{ item.colorCode || '—' }}</td>
                         <td>
                           <div class="po-item-progress">
-                            <div class="po-progress-track">
+                            <div class="po-progress-track" :class="`is-${itemState(item)}`">
                               <div
                                 class="po-progress-bar"
-                                :class="`is-${itemState(item)}`"
+                                :class="[`is-${itemState(item)}`, { 'is-empty': item.pickedQty <= 0 }]"
                                 role="progressbar"
                                 :aria-valuenow="item.pickedQty"
                                 aria-valuemin="0"

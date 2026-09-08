@@ -40,12 +40,13 @@ export function usePurchaseCopyExport({ showToast, buildRecordFilters, total, pa
   function downloadExcel(rows: PurchaseRecord[]) {
     downloadExcelFile({
       filename: `purchase-records-${new Date().toISOString().slice(0, 10)}.xls`,
-      headers: ['进货日期', '编号', '规格', '数量', '单位', '供货商', '单价', '小计', '入库状态', '付款状态', '付款金额', '付款日期', '客户地址', '备注'],
+      headers: ['进货日期', '编号', '规格', '色号', '数量', '单位', '供货商', '单价', '小计', '入库状态', '付款状态', '付款金额', '付款日期', '客户地址', '备注'],
       rows,
       mapRow: row => [
         row.date,
         row.code,
         row.spec,
+        row.colorCode ?? '',
         row.qty,
         row.unit,
         row.supplierName,

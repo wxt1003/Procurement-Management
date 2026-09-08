@@ -163,7 +163,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
 
     <!-- Body -->
     <div class="fb-entry-body">
-      <!-- 7-Column Input Grid -->
+      <!-- 8-Column Input Grid -->
       <div class="fb-entry-grid">
         <!-- 1. 进货时间 -->
         <div class="fb-form-field">
@@ -213,7 +213,23 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
           </div>
         </div>
 
-        <!-- 3. 数量 (负数退货) -->
+        <!-- 3. 色号（批次号，选填）
+             放在编号后面：色号是限定某个编号的批次，两者一起看才有意义。
+             **不进 Enter 跳转链**（code → 数量 → 单价 → 地址 → 备注）——
+             它是选填的，把高频录入流程多卡一次 Enter 不划算；Tab 可以到达。 -->
+        <div class="fb-form-field">
+          <label class="fb-form-label" for="purchase-entry-color">色号 (批次)</label>
+          <input
+            id="purchase-entry-color"
+            v-model="form.colorCode"
+            type="text"
+            class="fb-input"
+            placeholder="选填，如 A2"
+            title="同一编号色号不同会有色差，用来分辨批次"
+          />
+        </div>
+
+        <!-- 4. 数量 (负数退货) -->
         <div class="fb-form-field">
           <label class="fb-form-label required" for="purchase-entry-qty">数量 (负数退货)</label>
           <input
@@ -228,7 +244,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
           />
         </div>
 
-        <!-- 4. 单价 (¥) -->
+        <!-- 5. 单价 (¥) -->
         <div class="fb-form-field">
           <label class="fb-form-label required" for="purchase-entry-price">单价 (¥)</label>
           <input
@@ -245,7 +261,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
           />
         </div>
 
-        <!-- 5. 小计金额 -->
+        <!-- 6. 小计金额 -->
         <div class="fb-form-field">
           <span class="fb-form-label">小计金额</span>
           <div class="fb-subtotal-val" :style="{ color: isReturn ? 'var(--fui-status-danger-fg)' : 'var(--fui-text-1)' }">
@@ -253,7 +269,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
           </div>
         </div>
 
-        <!-- 6. 收货仓位 / 地址 (可直接输入，也可下拉选择历史地址) -->
+        <!-- 7. 收货仓位 / 地址 (可直接输入，也可下拉选择历史地址) -->
         <div class="fb-form-field">
           <label class="fb-form-label" for="purchase-entry-address">收货地址</label>
           <FbComboboxInput
@@ -267,7 +283,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
           />
         </div>
 
-        <!-- 7. 备注说明 -->
+        <!-- 8. 备注说明 -->
         <div class="fb-form-field">
           <label class="fb-form-label" for="purchase-entry-remark">备注说明</label>
           <input

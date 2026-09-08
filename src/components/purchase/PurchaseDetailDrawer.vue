@@ -39,7 +39,8 @@ const emit = defineEmits<{
   'update:visible': [value: boolean]
   close: []
   edit: [record: PurchaseRecord]
-  cyclePay: [record: PurchaseRecord]
+  /** 带上事件对象：登记付款的浮层要锚在触发它的按钮上（抽屉里这个也算一个入口） */
+  cyclePay: [record: PurchaseRecord, event: MouseEvent]
   cycleStock: [record: PurchaseRecord]
   remove: [record: PurchaseRecord]
 }>()
@@ -101,6 +102,7 @@ async function copyAllDetails() {
     `商品编号：${r.code || '—'}`,
     `供货商：${r.supplierName || '—'}`,
     `规格型号：${formattedSpec}`,
+    `色号：${r.colorCode || '—'}`,
     `单位：${r.unit || '—'}`,
     `数量：${props.formatSignedNumber(r.qty)}`,
     `单价：¥${Number(r.price).toFixed(2)}`,
@@ -359,6 +361,11 @@ onBeforeUnmount(() => {
               </div>
 
               <div class="fui-field-item">
+                <span class="fui-field-label" title="色号（批次号）：同一编号色号不同会有色差">色号 (批次)</span>
+                <span class="fui-field-value">{{ record.colorCode || '—' }}</span>
+              </div>
+
+              <div class="fui-field-item">
                 <span class="fui-field-label">计量单位</span>
                 <span class="fui-field-value">{{ record.unit || '—' }}</span>
               </div>
@@ -397,7 +404,7 @@ onBeforeUnmount(() => {
                 type="button"
                 class="fui-btn-link fui-btn-link--primary"
                 title="切换或登记付款"
-                @click="emit('cyclePay', record)"
+                @click.stop="emit('cyclePay', record, $event)"
               >
                 <FluentIcon name="sync" :size="14" aria-hidden="true" />
                 {{ record.payStatus === 1 ? '变更结算' : '立即登记结算' }}

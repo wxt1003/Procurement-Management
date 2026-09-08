@@ -3696,10 +3696,11 @@ export function createPurchase(db: AppDatabase, data: PurchaseInput) {
     const subtotal = clean.qty * clean.price
     const result = db.prepare(`
       INSERT INTO purchase_records
-        (date, goods_id, code, spec, spec_unit, unit, qty, supplier_id, supplier_name, price, subtotal,
+        (date, goods_id, code, spec, spec_unit, color_code, unit, qty, supplier_id, supplier_name, price, subtotal,
          stock_status, pay_status, pay_amount, pay_date, pay_method, address, remark)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
-      clean.date, clean.goodsId, clean.code, clean.spec, lookupGoodsSpecUnit(db, clean.goodsId), clean.unit,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      clean.date, clean.goodsId, clean.code, clean.spec, lookupGoodsSpecUnit(db, clean.goodsId),
+      clean.colorCode, clean.unit,
       clean.qty, clean.supplierId, clean.supplierName, clean.price, subtotal,
       clean.stockStatus, clean.payStatus, clean.payAmount, clean.payDate, clean.payMethod,
       clean.address, clean.remark,
@@ -3725,6 +3726,7 @@ export function updatePurchase(db: AppDatabase, id: number, data: PurchaseInput)
       ['goodsId', 'goods_id', value => readPositiveNumber(value) ?? 0],
       ['code', 'code', value => String(value ?? '').trim()],
       ['spec', 'spec', value => String(value ?? '').trim()],
+      ['colorCode', 'color_code', value => String(value ?? '').trim()],
       ['unit', 'unit', value => String(value ?? '').trim()],
       ['qty', 'qty', readNumber],
       ['supplierId', 'supplier_id', value => readPositiveNumber(value) ?? 0],
@@ -4008,6 +4010,8 @@ function normalizePurchaseOrderItem(item: PurchaseOrderItemInput, index: number)
     goodsId: readPositiveNumber(item.goodsId) ?? 0,
     code,
     spec: String(item.spec ?? '').trim(),
+    // 色号选填，同一个编号不同色号是不同批次
+    colorCode: String(item.colorCode ?? '').trim(),
     unit,
     qty,
     price,
@@ -4061,12 +4065,12 @@ type NormalizedOrderItem = ReturnType<typeof normalizePurchaseOrderItem>
 function insertPurchaseOrderItem(db: AppDatabase, orderId: number, order: { date: string; supplierId: number; supplierName: string }, item: NormalizedOrderItem) {
   db.prepare(`
     INSERT INTO purchase_records
-      (order_id, date, goods_id, code, spec, spec_unit, unit, qty, picked_qty, supplier_id, supplier_name,
+      (order_id, date, goods_id, code, spec, spec_unit, color_code, unit, qty, picked_qty, supplier_id, supplier_name,
        price, subtotal, fee_rate, fee_unit, fee_amount,
        stock_status, pay_status, pay_amount, pay_date, pay_method, address, remark)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, 0, 0, NULL, NULL, NULL, '', ?)`).run(
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, 0, 0, NULL, NULL, NULL, '', ?)`).run(
     orderId, order.date, item.goodsId, item.code, item.spec,
-    lookupGoodsSpecUnit(db, item.goodsId), item.unit, item.qty,
+    lookupGoodsSpecUnit(db, item.goodsId), item.colorCode, item.unit, item.qty,
     order.supplierId, order.supplierName, item.price, roundMoney(item.qty * item.price),
     item.feeRate, item.feeUnit, item.feeAmount, item.remark,
   )
@@ -4121,12 +4125,12 @@ export function updatePurchaseOrder(db: AppDatabase, id: number, data: PurchaseO
       keptIds.add(prior.id)
       db.prepare(`
         UPDATE purchase_records
-        SET date = ?, goods_id = ?, code = ?, spec = ?, spec_unit = ?, unit = ?, qty = ?,
+        SET date = ?, goods_id = ?, code = ?, spec = ?, spec_unit = ?, color_code = ?, unit = ?, qty = ?,
             supplier_id = ?, supplier_name = ?, price = ?, subtotal = ?,
             fee_rate = ?, fee_unit = ?, fee_amount = ?, remark = ?
         WHERE id = ?`).run(
         draft.date, item.goodsId, item.code, item.spec,
-        lookupGoodsSpecUnit(db, item.goodsId), item.unit, item.qty,
+        lookupGoodsSpecUnit(db, item.goodsId), item.colorCode, item.unit, item.qty,
         draft.supplierId, draft.supplierName, item.price, roundMoney(item.qty * item.price),
         item.feeRate, item.feeUnit, item.feeAmount, item.remark, prior.id,
       )
@@ -5422,6 +5426,8 @@ function rowToPurchase(row: Record<string, unknown>) {
     spec: String(row.spec ?? ''),
     // 下单当时的快照，不再随商品档案变
     specUnit: String(row.spec_unit ?? ''),
+    // 色号（批次号）：同编号不同色号有色差，是这一笔进货的事实，不来自商品档案
+    colorCode: String(row.color_code ?? ''),
     // 该编号当前绑定的规格（0 = 跟随尺寸默认）。换算显示用，不是单据事实，见备忘录 4.3
     goodsSpecId: Number(row.goods_spec_id ?? 0),
     unit: String(row.unit ?? ''),
@@ -6011,6 +6017,8 @@ function normalizePurchaseInput(data: PurchaseInput, requireDate: boolean) {
     goodsId: readPositiveNumber(data.goodsId) ?? 0,
     code,
     spec: String(data.spec ?? '').trim(),
+    // 色号是选填的：很多货没有色号，留空是常态，不做任何校验
+    colorCode: String(data.colorCode ?? '').trim(),
     unit: String(data.unit ?? '').trim(),
     qty: readNumber(data.qty),
     supplierId: readPositiveNumber(data.supplierId) ?? 0,
@@ -6110,6 +6118,7 @@ function writePurchaseUpdateLog(db: AppDatabase, before: Record<string, unknown>
     { label: '进货日期', before: before.date, after: after.date },
     { label: '商品编号', before: before.code, after: after.code },
     { label: '规格', before: before.spec, after: after.spec },
+    { label: '色号', before: before.color_code, after: after.color_code },
     { label: '单位', before: before.unit, after: after.unit },
     { label: '数量', before: plain(before.qty), after: plain(after.qty) },
     { label: '供货商', before: before.supplier_name, after: after.supplier_name },

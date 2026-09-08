@@ -727,17 +727,13 @@ onMounted(() => {
 }
 
 /* ── Toolbar & Filter Controls ── */
+/* 工具栏不做成卡片，控件直接落在画布上（2026-09-08 全局统一） */
 .todo-toolbar {
   display: grid;
   grid-template-columns: minmax(240px, 1fr) auto;
   align-items: center;
   gap: 12px;
   margin-bottom: 12px;
-  padding: 8px 12px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-card);
 }
 
 .toolbar-search :deep(.pm-search-box) {
