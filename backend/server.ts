@@ -49,6 +49,8 @@ import {
   getSpecProfiles,
   getSpecSizeCoverage,
   setDefaultSpecProfile,
+  previewRenameSpecSize,
+  renameSpecSize,
   getGoodsUnits,
   getLogs,
   getDatabaseRebuildStatus,
@@ -1335,6 +1337,29 @@ async function routeProtectedRequest(
   // 放在 POST /api/spec-profiles 之前无所谓——上面那条是精确匹配，不会抢这个路径。
   if (req.method === 'GET' && pathname === '/api/spec-profiles/coverage') {
     sendJson(res, 200, { ok: true, data: getSpecSizeCoverage(context.db) })
+    return
+  }
+
+  // 改名 / 合并：预览只读，执行走 POST。两条都排在下面的 /:id 路由之前，
+  // 否则 readRouteId 会把 'rename' 当成 id 解析失败。
+  if (req.method === 'GET' && pathname === '/api/spec-profiles/rename-preview') {
+    sendJson(res, 200, {
+      ok: true,
+      data: previewRenameSpecSize(
+        context.db,
+        url.searchParams.get('from'),
+        url.searchParams.get('to'),
+      ),
+    })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/spec-profiles/rename') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, {
+      ok: true,
+      data: renameSpecSize(context.db, body?.fromSizeText, body?.toSizeText, body?.securityCode),
+    })
     return
   }
 

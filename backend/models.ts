@@ -44,8 +44,14 @@ export interface GoodsInput {
 export interface SpecProfileInput {
   sizeText?: unknown
   specUnit?: unknown
-  piecesPerBox?: unknown
-  weightPerBox?: unknown
+  /** 录入 / 零售单位：片、支、个… 必须和 goods.unit 对得上才会换算 */
+  subUnit?: unknown
+  /** 包装单位：箱、盒、包… */
+  baseUnit?: unknown
+  /** 1 个包装单位 = 几个录入单位 */
+  subPerBase?: unknown
+  /** 1 个包装单位多少 kg，0 = 还没录 */
+  weightPerBase?: unknown
   isDefault?: unknown
   remark?: unknown
 }

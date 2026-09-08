@@ -25,7 +25,7 @@ const props = defineProps<{
 
 /**
  * 换算展示（阶段 4a）：只读，供核对用，不参与任何金额计算。
- * 解析走 goodsSpecId 而不是 spec 文本——那个编号可能单独绑了别的箱规（备忘录 4.3）。
+ * 解析走 goodsSpecId 而不是 spec 文本——那个编号可能单独绑了别的换算规则（备忘录 4.3）。
  */
 const conversion = computed(() => {
   const record = props.record
@@ -378,7 +378,7 @@ onBeforeUnmount(() => {
                   <span
                     v-if="!conversion.exact"
                     class="fui-conv-warn"
-                    title="除不尽：可能是换算录错了，也可能是厂家允许不足整箱"
+                    :title="`除不尽：可能是换算录错了，也可能是厂家允许不足一整${conversion.baseUnit}`"
                   >除不尽</span>
                 </span>
               </div>

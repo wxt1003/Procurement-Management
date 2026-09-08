@@ -34,16 +34,17 @@ const props = defineProps<{
 }>()
 
 
-/** 除不尽要看得见：它是「换算录错了」最直接的信号（也可能是厂家允许不足整箱）。 */
+/** 除不尽要看得见：它是「换算录错了」最直接的信号（也可能是厂家允许拆整）。 */
 function toConversionHint(display: ConversionDisplay | null, withWeight = false) {
   if (!display) return null
   const weight = withWeight && display.weightText ? ` · ${display.weightText}` : ''
   return {
     text: `≈ ${display.boxText}${weight}`,
     inexact: !display.exact,
+    // 提示里的单位跟着规格走：这一行可能是箱，也可能是盒 / 包
     title: display.exact
       ? '按规格换算，仅供核对，不参与金额计算'
-      : '除不尽：可能是换算录错了，也可能是厂家允许不足整箱',
+      : `除不尽：可能是换算录错了，也可能是厂家允许不足一整${display.baseUnit}`,
   }
 }
 
@@ -507,7 +508,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
                 @change="toggleSelectAll"
               />
             </th>
-            <th scope="col" aria-sort="none" style="width: 110px">进货日期</th>
+            <th scope="col" aria-sort="none" style="width: 110px">调货日期</th>
             <th scope="col" aria-sort="none" style="width: 150px">商品编号</th>
             <th scope="col" aria-sort="none" style="min-width: 160px; max-width: 220px">供货商信息</th>
             <th v-if="optionalColumns.spec" scope="col" aria-sort="none" style="min-width: 140px; max-width: 180px">规格</th>

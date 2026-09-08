@@ -121,7 +121,7 @@ function finishQuoteItemCellEdit(item: EditorItem, index: number, field: QuoteIt
 function quoteItemModelLabel(item: EditorItem) { return item.product?.code || item.searchQuery }
 
 // 换算展示（阶段 4a）：只读，报价单的录入口径和打印口径都没动。
-// 报价按片是行业常态，这里把箱数摆在规格旁边，方便下单时跟厂家对箱数。
+// 报价按片是行业常态，这里把包装数摆在规格旁边，方便下单时跟厂家对箱 / 盒数。
 const { describeRow } = useSpecProfiles()
 function quoteItemConversion(item: EditorItem) {
   const product = item.product
@@ -525,7 +525,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
                   :class="{ 'is-inexact': !quoteItemConversion(item)!.exact }"
                   :title="quoteItemConversion(item)!.exact
                     ? '按规格换算，仅供核对，不进报价单打印内容'
-                    : '除不尽：可能是换算录错了，也可能是厂家允许不足整箱'"
+                    : `除不尽：可能是换算录错了，也可能是厂家允许不足一整${quoteItemConversion(item)!.baseUnit}`"
                 >≈ {{ quoteItemConversion(item)!.boxText }}</span>
               </td>
               <td class="readonly-cell text-center">

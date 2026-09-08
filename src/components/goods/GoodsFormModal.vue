@@ -44,7 +44,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  save: [data: { code: string; brand: string; spec: string; specUnit: string; specId: number; unit: string; supplierId: number; supplierName: string; price: number; remark: string }]
+  save: [data: { code: string; brand: string; spec: string; specUnit: string; specId: number; unit: string; supplierId: number; supplierName: string; price: number; remark: string }, options: { closeAfterSave: boolean }]
   close: []
   unitAdded: [name: string]
   specAdded: [name: string]
@@ -125,10 +125,15 @@ async function loadSpecProfiles() {
   specProfiles.value = await getSpecProfiles()
 }
 
-/** 当前尺寸下的全部箱规。只有 ≥2 条时才需要让用户挑，1 条时跟随默认一定对。 */
-const sizeProfiles = computed(() => profilesOfSize(specProfiles.value, form.spec))
+/**
+ * 当前尺寸 + 当前录入单位下的全部换算规则。只有 ≥2 条时才需要让用户挑，1 条时跟随默认一定对。
+ * 单位必须参与筛选：同一尺寸下按「片」和按「平方」卖的编号不是一回事，
+ * 拿片/箱那条去算平方会安静地算出一个错箱数。
+ */
+const sizeProfiles = computed(() => profilesOfSize(specProfiles.value, form.spec, form.unit))
 
-const resolvedProfile = computed(() => resolveSpecProfile(specProfiles.value, form.spec, form.specId))
+const resolvedProfile = computed(() =>
+  resolveSpecProfile(specProfiles.value, form.spec, form.specId, form.unit))
 
 const specBindOptions = computed(() => {
   const options = sizeProfiles.value.map(profile => ({
@@ -203,8 +208,9 @@ watch(() => props.visible, (v) => {
   newUnit.value = ''
 })
 
-// 换了尺寸，原先绑定的那条多半属于别的尺寸，退回跟随默认，免得安静地用错箱规
-watch(() => form.spec, () => {
+// 换了尺寸或换了录入单位，原先绑定的那条多半已经管不着这一行了，退回跟随默认，
+// 免得安静地用错换算（比如把「片/箱」那条留给了改成按「条」卖的编号）
+watch([() => form.spec, () => form.unit], () => {
   if (form.specId > 0 && !sizeProfiles.value.some(profile => profile.id === form.specId)) {
     form.specId = 0
   }
@@ -213,7 +219,7 @@ watch(() => form.spec, () => {
 watch(() => props.goodsUnits, syncUnits, { deep: true, immediate: true })
 watch(() => props.goodsSpecs, syncSpecs, { deep: true, immediate: true })
 
-async function doSave() {
+async function doSave(closeAfterSave = true) {
   if (!form.code.trim()) { codeErr.value = true; return }
   if (!form.spec.trim()) { specErr.value = '请选择或输入规格'; return }
   if (!form.unit.trim()) { unitErr.value = '请选择或新增单位'; return }
@@ -244,8 +250,19 @@ async function doSave() {
     supplierName,
     price: form.price,
     remark: form.remark,
-  })
+  }, { closeAfterSave })
 }
+
+/**
+ * 「新增并继续」成功后由父组件调用：只清空编号，保留规格/单位/供货商/单价/品牌/备注，
+ * 方便连续录入同一批编号。
+ */
+function resetCodeForContinue() {
+  form.code = ''
+  codeErr.value = false
+}
+
+defineExpose({ resetCodeForContinue })
 
 // ── Unit handlers ────────────────────────────────────────────────────────
 function selectUnit(unit: string) {
@@ -303,9 +320,6 @@ function onUpdateVisible(v: boolean) {
     <!-- ── Header ── -->
     <template #header>
       <div class="g-header">
-        <div class="g-header-badge" :class="{ 'is-edit': !isNewGoods }">
-          <FluentIcon :name="isNewGoods ? 'add-circle' : 'edit'" :size="18" />
-        </div>
         <div class="g-header-text">
           <div class="g-title">{{ isNewGoods ? '新增商品档案' : '编辑商品档案' }}</div>
           <p class="g-desc">维护物料编号、规格、单位及默认供应商参考价</p>
@@ -397,7 +411,8 @@ function onUpdateVisible(v: boolean) {
           <template v-else>
             <FluentIcon name="info-circle" :size="13" class="g-spec-profile-icon" />
             <span class="g-spec-profile-empty">
-              该尺寸还没有换算资料，可到「基础档案 → 规格换算」里添加；不填也不影响开单
+              该尺寸下按「{{ form.unit || '—' }}」录入的编号还没有换算资料，
+              可到「基础档案 → 规格换算」里添加；不填也不影响开单
             </span>
           </template>
         </div>
@@ -489,7 +504,11 @@ function onUpdateVisible(v: boolean) {
     <template #footer>
       <div class="g-footer">
         <button type="button" class="g-btn g-btn-sec" @click="emit('close')">取消</button>
-        <button type="button" class="g-btn g-btn-pri" @click="doSave">
+        <button v-if="isNewGoods" type="button" class="g-btn g-btn-sec" @click="doSave(false)">
+          <FluentIcon name="copy" :size="14" />
+          <span>新增并继续</span>
+        </button>
+        <button type="button" class="g-btn g-btn-pri" @click="doSave(true)">
           <FluentIcon :name="isNewGoods ? 'save' : 'checkmark-circle'" :size="14" />
           <span>{{ isNewGoods ? '创建商品' : '保存修改' }}</span>
         </button>
@@ -530,19 +549,6 @@ function onUpdateVisible(v: boolean) {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-}
-
-.g-header-badge {
-  width: 36px; height: 36px;
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-brand-subtle, #EBF3FC);
-  color: var(--fui-brand, #0F6CBD);
-  display: flex; align-items: center; justify-content: center;
-  flex-shrink: 0;
-}
-.g-header-badge.is-edit {
-  background: var(--fui-status-warning-bg, #FFF6EE);
-  color: var(--fui-status-warning-fg, #835B00);
 }
 
 .g-header-text { flex: 1; min-width: 0; }

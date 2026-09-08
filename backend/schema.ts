@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20260908
+export const CURRENT_SCHEMA_VERSION = 20260909
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -250,8 +250,13 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       id              INTEGER PRIMARY KEY AUTOINCREMENT,
       size_text       TEXT    NOT NULL,
       spec_unit       TEXT    NOT NULL DEFAULT '',
-      pieces_per_box  REAL    NOT NULL DEFAULT 0,
-      weight_per_box  REAL    NOT NULL DEFAULT 0,
+      -- 换算规则是「N 个 sub_unit = 1 个 base_unit = M kg」，单位对由用户自己填：
+      -- 瓷砖是 片/箱，腰线可能是 支/盒，配件可能是 个/包。两个单位都必须显式存在这一行上，
+      -- 不能靠尺寸推——实测 300*300 下面既有「片」也有「平方」的编号（2026-09-08）。
+      sub_unit        TEXT    NOT NULL DEFAULT '',
+      base_unit       TEXT    NOT NULL DEFAULT '',
+      sub_per_base    REAL    NOT NULL DEFAULT 0,
+      weight_per_base REAL    NOT NULL DEFAULT 0,
       is_default      INTEGER NOT NULL DEFAULT 0,
       remark          TEXT    NOT NULL DEFAULT '',
       CHECK (is_default IN (0, 1))
@@ -532,12 +537,13 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE INDEX IF NOT EXISTS idx_goods_supplier_id_id ON goods(supplier_id, id DESC);
     CREATE INDEX IF NOT EXISTS idx_goods_spec_id ON goods(spec, id DESC);
     CREATE INDEX IF NOT EXISTS idx_goods_spec_ref ON goods(spec_id);
-    -- 同一尺寸下不允许出现完全相同的换算
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_spec_profile_triple
-      ON goods_spec_profiles(size_text, pieces_per_box, weight_per_box);
-    -- 每个尺寸最多一条默认（部分唯一索引）
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_spec_profile_default
-      ON goods_spec_profiles(size_text) WHERE is_default = 1;
+    -- 同一尺寸 + 同一单位对下不允许出现完全相同的换算
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_spec_profile_rule
+      ON goods_spec_profiles(size_text, sub_unit, base_unit, sub_per_base, weight_per_base);
+    -- 每个「尺寸 + 零售单位」最多一条默认（部分唯一索引）。默认按单位分组而不是按尺寸：
+    -- 同一尺寸下「片」和「条」的编号各要一条自己的默认，混在一起会让其中一种永远解析不到。
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_spec_profile_default_unit
+      ON goods_spec_profiles(size_text, sub_unit) WHERE is_default = 1;
     CREATE INDEX IF NOT EXISTS idx_purchase_date_id ON purchase_records(date DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_purchase_supplier ON purchase_records(supplier_id);
     CREATE INDEX IF NOT EXISTS idx_purchase_stock ON purchase_records(stock_status);

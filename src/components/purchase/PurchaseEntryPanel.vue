@@ -28,8 +28,9 @@ const props = defineProps<{
 }>()
 
 /**
- * 录入中的这一行换算成多少箱。**纯展示**，录入口径一点没变：
- * 数量还是按原来的单位（几乎全是「片」）录，这里只是把箱数摆出来让人一眼核对。
+ * 录入中的这一行换算成多少个整包装。**纯展示**，录入口径一点没变：
+ * 数量还是按原来的单位（几乎全是「片」）录，这里只是把包装数摆出来让人一眼核对。
+ * 包装单位跟着规格走——瓷砖是箱，腰线可能是盒。
  * 除不尽会标出来——它多半意味着换算资料录错了。
  */
 const conversion = computed(() => props.describeConversion({
@@ -231,7 +232,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
 
         <!-- 4. 数量 (负数退货) -->
         <div class="fb-form-field">
-          <label class="fb-form-label required" for="purchase-entry-qty">数量 (负数退货)</label>
+          <label class="fb-form-label required" for="purchase-entry-qty">数量 </label>
           <input
             ref="qtyInputRef"
             id="purchase-entry-qty"
@@ -331,7 +332,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
                 :class="{ 'is-inexact': !conversion.exact }"
                 :title="conversion.exact
                   ? '按规格换算，仅供核对，不参与金额计算'
-                  : '除不尽：可能是换算录错了，也可能是厂家允许不足整箱'"
+                  : `除不尽：可能是换算录错了，也可能是厂家允许不足一整${conversion.baseUnit}`"
               >
                 <FluentIcon name="ruler" :size="14" />
                 <span class="chip-label">换算:</span>

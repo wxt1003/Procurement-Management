@@ -1,7 +1,7 @@
 import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import type {
   Goods, CreateGoodsDto, UpdateGoodsDto, GoodsFilters, GoodsStats, PagedResult,
-  SpecProfile, CreateSpecProfileDto, UpdateSpecProfileDto, SpecSizeCoverage,
+  SpecProfile, CreateSpecProfileDto, UpdateSpecProfileDto, SpecSizeCoverage, SpecSizeRenamePlan,
 } from '../types'
 
 export async function getGoods(filters?: GoodsFilters): Promise<Goods[]> {
@@ -84,6 +84,32 @@ export async function setDefaultSpecProfile(id: number): Promise<SpecProfile> {
 /** 删除后，显式绑定这条规格的编号会退回「跟随默认」，不会留下悬空引用。 */
 export async function deleteSpecProfile(id: number): Promise<void> {
   return apiDelete<void>(`/api/spec-profiles/${id}`)
+}
+
+/** 改名前先看会动到什么。只读，不写库。 */
+export async function previewRenameSpecSize(from: string, to: string): Promise<SpecSizeRenamePlan> {
+  return apiGet<SpecSizeRenamePlan>(
+    `/api/spec-profiles/rename-preview?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+  )
+}
+
+/**
+ * 把一个尺寸文本改名成另一个；目标已存在时就是合并。
+ * 会同时改商品档案、规格字典、该尺寸的换算规则；**单据里的规格文本不动**。
+ *
+ * 影响编号数超过 10 时必须带系统安全码（`previewRenameSpecSize` 的 `requiresSecurityCode`）。
+ * 后端会再校验一次——UI 那道二次确认只是提醒，拦得住的是后端。
+ */
+export async function renameSpecSize(
+  from: string,
+  to: string,
+  securityCode?: string,
+): Promise<SpecSizeRenamePlan> {
+  return apiPost<SpecSizeRenamePlan>('/api/spec-profiles/rename', {
+    fromSizeText: from,
+    toSizeText: to,
+    securityCode,
+  })
 }
 
 export async function createGoods(data: CreateGoodsDto): Promise<Goods> {

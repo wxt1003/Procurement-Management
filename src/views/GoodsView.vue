@@ -45,23 +45,29 @@ const specProfiles = ref<SpecProfile[]>([])
 const conversionByGoods = computed(() => {
   const cache = new Map<string, { text: string; isDefault: boolean } | null>()
   for (const row of goods.value) {
-    const key = `${row.spec}|${row.specId ?? 0}`
+    const key = conversionKey(row)
     if (cache.has(key)) continue
-    const resolved = resolveSpecProfile(specProfiles.value, row.spec, row.specId)
+    // 单位一起参与解析：同一尺寸下按片卖和按平方卖的编号不共用一条规则
+    const resolved = resolveSpecProfile(specProfiles.value, row.spec, row.specId, row.unit)
     const text = resolved ? formatSpecConversion(resolved.profile) : ''
     cache.set(key, text ? { text, isDefault: resolved!.source === 'default' } : null)
   }
   return cache
 })
 
+function conversionKey(row: Pick<Goods, 'spec' | 'specId' | 'unit'>) {
+  return `${row.spec}|${row.unit}|${row.specId ?? 0}`
+}
+
 function goodsConversion(row: Goods) {
-  return conversionByGoods.value.get(`${row.spec}|${row.specId ?? 0}`) ?? null
+  return conversionByGoods.value.get(conversionKey(row)) ?? null
 }
 const exporting = ref(false)
 const importing = ref(false)
 const selected = ref<Goods[]>([])
 const actionMenu = ref()
 const actionGoods = ref<Goods | null>(null)
+const goodsFormModal = ref<InstanceType<typeof GoodsFormModal> | null>(null)
 
 const appToast = useAppToast()
 const { confirmDanger } = useConfirmDialog()
@@ -181,7 +187,7 @@ async function loadSpecProfiles() {
   specProfiles.value = await getSpecProfiles()
 }
 
-async function handleSave(data: CreateGoodsDto) {
+async function handleSave(data: CreateGoodsDto, options: { closeAfterSave: boolean } = { closeAfterSave: true }) {
   try {
     if (editingGoods.value) {
       await updateGoods(editingGoods.value.id, data)
@@ -190,7 +196,12 @@ async function handleSave(data: CreateGoodsDto) {
       await createGoods(data)
       appToast.success('已新增', data.code, 2000)
     }
-    closeModal()
+    if (options.closeAfterSave) {
+      closeModal()
+    } else {
+      // 新增并继续：不关弹窗，只清编号，保留其余录入内容
+      goodsFormModal.value?.resetCodeForContinue()
+    }
   } catch (error) {
     appToast.error('保存失败', error)
   } finally {
@@ -307,7 +318,7 @@ async function importFile() {
         try {
           await createGoods(dto)
           success++
-          if (!resolveSpecProfile(specProfiles.value, dto.spec, 0)) noProfile++
+          if (!resolveSpecProfile(specProfiles.value, dto.spec, 0, dto.unit)) noProfile++
         } catch {
           failed++
         }
@@ -513,7 +524,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
                 <div class="goods-identity-text">
                   <strong class="goods-code">{{ data.code }}</strong>
                   <!--
-                    箱规换算接在规格**后面**（同一行），不另起一行：换算是这个规格的参数，
+                    换算规则接在规格**后面**（同一行），不另起一行：换算是这个规格的参数，
                     跟着规格看最省眼力；同一行也意味着配了换算的行不会比没配的高，整列行高一致。
                     这一行整体 nowrap，装不下先截换算不截规格。
                   -->
@@ -605,6 +616,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   </Menu>
 
   <GoodsFormModal
+    ref="goodsFormModal"
     :visible="modalVisible"
     :editing="editingGoods"
     :suppliers="suppliers"

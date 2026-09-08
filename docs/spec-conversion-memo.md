@@ -1,6 +1,6 @@
 # 规格换算表 · 改造备忘
 
-日期：2026-09-06 初版 / 2026-09-07 第二轮修订 / 2026-09-07 第三轮（对照代码核实后补充） / 2026-09-07 阶段 1 已实现 / 2026-09-07 第四轮（实测存量数据后收窄范围） / 2026-09-07 阶段 2、3、4a 已实现，阶段 5 已规划待做
+日期：2026-09-06 初版 / 2026-09-07 第二轮修订 / 2026-09-07 第三轮（对照代码核实后补充） / 2026-09-07 阶段 1 已实现 / 2026-09-07 第四轮（实测存量数据后收窄范围） / 2026-09-07 阶段 2、3、4a 已实现，阶段 5 已规划待做 / **2026-09-08 第五轮：单位对通用化（推翻结论 8，已实现）**
 分支：`feature-inventory`
 用途：交给下一个 AI 做**开发计划**用的背景资料。这份文档只讲清楚「现状是什么、要改成什么、会碰到哪些地方、哪些还没定」，不是实施方案本身。
 
@@ -8,7 +8,12 @@
 
 ## 一、要解决的业务问题
 
-瓷砖行业里，**规格决定换算关系**：一个规格对应「1 箱 = N 片 = M 重量（可能还有面积）」。
+瓷砖行业里，**规格决定换算关系**：一个规格对应「1 个包装单位 = N 个录入单位 = M 重量」。
+
+⚠️ **这里的单位对不是固定的「片 / 箱」**（2026-09-08 更正，原文写死了片/箱，是这份备忘录最大的一处错）：
+瓷砖是「7 片 = 1 箱 = 30kg」，腰线可能是「7 支 = 1 盒 = 5kg」，辅料可能是「10 个 = 1 包」。
+需求本身是：**`GoodsView` 里的商品要能挂一条换算规则**，规则里的两个单位由人填，
+系统不该假设任何一对。详见第二节结论 19。
 
 现在系统里规格只是一串自由文本（`600x600`），换算关系全在人脑子里：
 
@@ -30,11 +35,14 @@
 
 ### 2026-09-07 补充结论
 
-6. **规格实体 = (尺寸, 片/箱, kg/箱) 三元组**，不是尺寸本身。同一个尺寸可以有多条规格：
+6. **规格实体 = (尺寸, 换算倍数, 重量) 三元组**，不是尺寸本身。同一个尺寸可以有多条规格：
    `600×600 · 4片/箱 · 28kg/箱` 和 `600×600 · 5片/箱 · 30kg/箱` 是两条独立记录。
    ∴ 第四节原来的 `name TEXT UNIQUE` 作废。
+   —— 第五轮补充：三元组里的**单位对也是规格的一部分**，见结论 19。
 7. **编号（`goods`）唯一性是「供货商 + 编号」**。不同供货商各有自己的编号体系，汇总到本系统后编号会重复，重复不代表同款。换算关系挂在 `goods` 行上（通过 `spec_id`），不挂编号文本。
-8. **换算的基准单位固定是「箱」**，不需要 `base_unit` 字段。录入单位由 `goods.unit` 决定。
+8. ~~**换算的基准单位固定是「箱」**，不需要 `base_unit` 字段。录入单位由 `goods.unit` 决定。~~
+   **❌ 2026-09-08 推翻，见结论 19。** 基准单位随商品品类变（箱 / 盒 / 包），
+   而且录入单位也不能只靠 `goods.unit`——同一个尺寸下不同编号的单位并不一致。
 9. **不做一次性回填，改用「默认继承」**：`goods.spec_id = 0` 表示跟随该尺寸的默认规格，`> 0` 表示人工显式绑定并永远覆盖默认。详见第五节。
 10. **面积不存**。有尺寸和片/箱就能算，且当前业务没提这个需求。第八节原问题 4 作废。
 
@@ -58,8 +66,65 @@
 17. **「合并同义规格」不做成功能。** 实测 86 种 spec 文本里**没有任何**大小写 / 空格 / `x` 的变体，
     全部统一用 `*`；原来担心的同义脏数据不存在。真正脏的是个别数字录错（如 `200*000`、`3000*600`），
     那是**商品档案的 spec 文本写错了**，改那一两个商品即可，不是「把两条规格记录合并」。
+    —— **⚠️ 2026-09-08 部分推翻，见结论 25。** 「不做 fuzzy 合并同义变体」这半条仍然成立；
+    但「改那一两个商品即可」是错的：改完商品，错文本还留在 `goods_specs` 字典里，
+    而字典**没有任何删除入口**，错文本会一直出现在每个规格下拉里等着被再选一次。
 18. **按片录入是常态，不是边缘场景。** 3083 个商品里 3060 个、359 条采购记录里 336 条，单位都是「片」，
     「箱」只有 3 条。所以 4.2.1 的除不尽规则走的是主路径，不是特例。连带影响见第九节阶段 4a / 4b。
+
+### 2026-09-08 第五轮结论（单位对通用化）
+
+**起因：备忘录前四轮把「片 / 箱」当成了唯一的换算单位对，这是错的。** 业务要的不是「瓷砖有箱规」，
+而是「商品可以挂一条换算规则」——`7 片 = 1 箱 = 30kg` 和 `7 支 = 1 盒 = 5kg` 是同一件事的两个实例。
+
+19. **单位对由用户填，存在规格记录上**。规格表加 `sub_unit`（录入 / 零售单位：片、支、个）和
+    `base_unit`（包装单位：箱、盒、包）两列，`pieces_per_box` / `weight_per_box` 改名成
+    `sub_per_base` / `weight_per_base`。**结论 8 的「基准单位固定是箱、不需要 base_unit」作废。**
+
+20. **单位对不能靠尺寸推，也不能只靠 `goods.unit`**。查存量库（2026-09-08）：
+    `300*300` 下面 234 个编号里既有「片」也有「平方」，`200*1200` 有「片」和「条」，
+    `50*200` 有三种。所以：
+    - 规格记录必须自带 `sub_unit`，否则同尺寸的「平方」编号会被按片/箱算出一个错箱数；
+    - 解析规格时**录入单位一起参与匹配**：`resolveSpecProfile(profiles, spec, specId, unit)`，
+      单位对不上就返回 null 走降级，绝不硬套。
+
+21. **默认规格的作用域从「尺寸」收窄到「尺寸 + 录入单位」**。同一尺寸下按片卖的和按条卖的
+    各要一条自己的默认，混在一起会让其中一种永远解析不到。
+    ∴ 部分唯一索引改成 `(size_text, sub_unit) WHERE is_default = 1`。
+    5.1 的默认继承语义不变，只是分组键多了一个单位。
+
+22. **「只有片和箱参与换算」（原阶段 3 决定 1）作废**。现在是「录入单位等于规格的 `subUnit`
+    或 `baseUnit` 才换算」，能不能换算取决于**有没有配对应的规格**，不再取决于单位叫什么。
+    瓷砖胶按桶、背胶按包如果哪天要算，配一条规则就行，不必改代码。
+
+23. **换算函数改名去掉「箱」字**：`toBoxDisplay` → `toBaseDisplay`，`toBoxBillable` → `toBaseBillable`，
+    `boxesToPieces` → `baseToSub`，`formatBoxBreakdown` → `formatBaseBreakdown`。
+    `BoxBreakdown` 多带一个 `baseUnit`，`ConversionDisplay` 也是——
+    UI 的提示文案（「不足一整箱」）必须跟着规格走，不能再写死「箱」。
+
+24. **一个行为收窄**：`toBaseDisplay(qty, '箱', null)` 以前不需要规格资料就能原样返回，现在返回 null。
+    没有规格就不知道这个「箱」是不是那条规则里的箱，也算不出重量。
+    实际影响为零——`describeConversion` 本来就要先解析到规格才往下走。
+
+25. **「尺寸改名 / 合并」要做**（部分推翻结论 17）。触发点：用户发现 `3000*600` 是 `300*600` 录错的，
+    但三处都卡住——① 已有编号挂着它；② 没有任何地方能改掉它；③ 怕改了跟正确的那个重复。
+    查库后三条的实情是：
+
+    | 担心 | 实情 |
+    |---|---|
+    | 已有编号关联 | **1 个**（陶美 `3920`，`spec_id = 0`，没绑任何规则） |
+    | 单据引用 | **0 条**（进货 / 采购单明细 / 报价单都没有） |
+    | 会重复 | 不会。`goods.spec` 是自由文本，几百个编号共用一个尺寸是常态；唯一会撞的是 `idx_spec_profile_rule`，而 `3000*600` 根本没配换算 |
+
+    **真正缺的是字典的清理入口**：`goods_specs` 里的错文本改不掉也删不掉
+    （后端有 `DELETE /api/goods-specs/:name`，但**前端一处都没调用**，设置页的「系统字段管理」只管付款方式）。
+    规格文本在四个入口都能自由输入，所以录错字**会持续发生**，不是一次性数据问题——
+    结论 17 当初只考虑了「同义变体」，没考虑「录错字」。
+
+    做法（窄功能，仍然不做 fuzzy）：一次操作改**商品档案 + 规格字典 + 该尺寸的换算规则**三处，
+    目标尺寸已存在时就是合并。**单据里的 spec 文本一律不动**（结论 5），执行前先给出影响面让人确认。
+    规则去重的口径：单位对 + 倍数 + 重量全等就算同一条，被删掉那条上的显式绑定**改绑到保留的那条**
+    （不是重置成 0——同样的规则还在，人工绑定的意图要留着）。
 
 ---
 
@@ -119,6 +184,17 @@
 | 尺寸的编号跨度 | `600*1200` 648 个编号跨 65 个供货商；`600*600` 373 个跨 35 个；`300*600` 485 个跨 21 个 |
 | 编号重复 | 同一 code 最多出现 3 次，跨 3 个供货商（印证第二节结论 7） |
 
+**2026-09-08 补测的一条（推翻了「靠尺寸就能定换算」的隐含假设）**：
+
+| 事实 | 数字 |
+|---|---|
+| 同一个 `spec` 文本下出现 >1 种 `goods.unit` 的尺寸 | **10 个** |
+| 其中最大的 | `300*300`（234 个编号，片 + 平方） |
+| 其余 | `200*1200` 片+条（42）、`100*800` 片+条（34）、`100*100` 片+平方（22）、`50*200` 片+条+平方（6）… |
+| 商品单位全集 | 片 3060、平方 10、箱 3、条 3、支 2、个 2、桶 1、包 1、张 1 |
+
+→ **尺寸不能唯一决定单位**，所以单位对必须显式存在规格记录上，解析时也要带上录入单位（结论 20）。
+
 三个直接结论：
 
 1. **「合并同义规格」没有需求**（变体数为 0）→ 结论 17。
@@ -143,28 +219,39 @@
 
 ### 4.1 规格实体表
 
-规格是 (尺寸, 片/箱, kg/箱) 三元组，同一尺寸可有多条：
+规格是 (尺寸, 单位对, 换算倍数, 重量)，同一尺寸可有多条。**以下是 2026-09-08 第五轮之后的形态**
+（原来写死片/箱的那一版见结论 19）：
 
 ```sql
 CREATE TABLE goods_spec_profiles (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
   size_text       TEXT    NOT NULL,            -- 600x600，与现在的 goods.spec 文本对齐
   spec_unit       TEXT    NOT NULL DEFAULT '', -- mm
-  pieces_per_box  REAL    NOT NULL DEFAULT 0,  -- 1 箱 = N 片
-  weight_per_box  REAL    NOT NULL DEFAULT 0,  -- 1 箱 = M kg
-  is_default      INTEGER NOT NULL DEFAULT 0,  -- 该尺寸的默认规格
+  sub_unit        TEXT    NOT NULL DEFAULT '', -- 录入 / 零售单位：片、支、个
+  base_unit       TEXT    NOT NULL DEFAULT '', -- 包装单位：箱、盒、包
+  sub_per_base    REAL    NOT NULL DEFAULT 0,  -- 1 个 base_unit = N 个 sub_unit
+  weight_per_base REAL    NOT NULL DEFAULT 0,  -- 1 个 base_unit = M kg
+  is_default      INTEGER NOT NULL DEFAULT 0,  -- 「该尺寸 + 该 sub_unit」的默认规格
   remark          TEXT    NOT NULL DEFAULT ''
 );
 
--- 同一尺寸下不允许出现完全相同的换算
-CREATE UNIQUE INDEX idx_spec_profile_triple
-  ON goods_spec_profiles(size_text, pieces_per_box, weight_per_box);
--- 每个尺寸最多一条默认（SQLite 部分唯一索引）
-CREATE UNIQUE INDEX idx_spec_profile_default
-  ON goods_spec_profiles(size_text) WHERE is_default = 1;
+-- 同一尺寸 + 同一单位对下不允许出现完全相同的换算
+CREATE UNIQUE INDEX idx_spec_profile_rule
+  ON goods_spec_profiles(size_text, sub_unit, base_unit, sub_per_base, weight_per_base);
+-- 每个「尺寸 + 录入单位」最多一条默认（SQLite 部分唯一索引，见结论 21）
+CREATE UNIQUE INDEX idx_spec_profile_default_unit
+  ON goods_spec_profiles(size_text, sub_unit) WHERE is_default = 1;
 ```
 
-没有 `name UNIQUE`（同尺寸多条），没有 `base_unit`（箱就是基准），没有 `area_per_box`（可由尺寸 × 片数算出）。
+没有 `name UNIQUE`（同尺寸多条），没有 `area_per_base`（可由尺寸 × 倍数算出）。
+
+**存量库的迁移**（`migrateSpecProfileUnits`，`backend/db.ts`）：`ALTER TABLE ... RENAME COLUMN`
+改两列名 + 加两个单位列，空单位回填成 `片` / `箱`。这不是猜——老代码里 `BOX_UNIT` / `PIECE_UNIT`
+是常量，除了这一对根本算不出东西，所以老数据的语义只可能是片/箱。
+**迁移必须先 `DROP INDEX` 掉 `idx_spec_profile_triple` 和 `idx_spec_profile_default`**：
+`CREATE INDEX IF NOT EXISTS` 遇到重名会静默跳过，留着老的按尺寸唯一的默认索引，
+「同尺寸不同单位各一条默认」会直接写不进去。`CURRENT_SCHEMA_VERSION` 同步提到 `20260909`，
+否则迁移前的自动备份不会触发。
 
 - `goods` 加 `spec_id INTEGER NOT NULL DEFAULT 0`，**同时保留 `spec` / `spec_unit` 文本**。`spec_id` 的语义见 5.1，不是简单的「未归类」。
 - 老的 `goods_specs` 表**先不要删**：它是字典，新表是实体，过渡期可以并存，等所有写入点切到新表再废弃。
@@ -180,9 +267,10 @@ CREATE UNIQUE INDEX idx_spec_profile_default
 2. **新索引不能叫 `idx_goods_spec_id`**。这个名字已经被占了，而且指的是**另一回事** —— `schema.ts:509` 的
    `idx_goods_spec_id ON goods(spec, id DESC)` 建在 `spec` 文本上，不是 `spec_id` 列。
    `CREATE INDEX IF NOT EXISTS` 遇到重名会**一声不响地跳过**。新列的索引请叫 `idx_goods_spec_ref`。
-3. **`pieces_per_box` / `weight_per_box` 的 `DEFAULT 0` 和 `idx_spec_profile_triple` 唯一索引互相打架**：
+3. **`sub_per_base` / `weight_per_base` 的 `DEFAULT 0` 和 `idx_spec_profile_rule` 唯一索引互相打架**：
    同一尺寸下建不出第二条 `(0, 0)` 的空壳记录。因此**新建规格必须一步填完换算再提交**，
-   不能走「先建空壳、后补数字」的交互（阶段 2 的「拆分规格」尤其要注意）。或者在插入时强制两个字段 > 0。
+   不能走「先建空壳、后补数字」的交互。或者在插入时强制字段 > 0（实现取的是这条：
+   `sub_per_base` 强制 > 0，`weight_per_base` 允许 0）。
 4. **「设为默认」的 API 必须在一个事务里先清旧默认、再置新默认**。`idx_spec_profile_default` 是部分唯一索引，
    先置新再清旧会在中间态直接抛错。
 
@@ -193,17 +281,18 @@ CREATE UNIQUE INDEX idx_spec_profile_default
 必须只有一个实现，前后端共用同一套口径。**已于阶段 3 落地：`src/domain/specConversion.ts`**。
 
 ```ts
-toBoxDisplay(qty, fromUnit, profile)  // { boxes: 33, remainder: 1, remainderUnit: '片', exact: false } | null
-toBoxBillable(qty, fromUnit, profile) // 34 | null —— 向上取整
-weightOf(qty, fromUnit, profile)      // kg | null —— 按实际数量等比例，不按计费箱数
-boxesToPieces(boxes, profile)         // 片数 | null
-formatBoxBreakdown(breakdown)         // '33箱1片' / '25箱' / '0箱'
-formatWeight(kg)                      // '281.3kg'
+// 单位跟着 profile 走（结论 23）：同一套函数既算「片/箱」也算「支/盒」
+toBaseDisplay(qty, fromUnit, profile)  // { base: 33, baseUnit: '箱', remainder: 1, remainderUnit: '片', exact: false } | null
+toBaseBillable(qty, fromUnit, profile) // 34 | null —— 向上取整
+weightOf(qty, fromUnit, profile)       // kg | null —— 按实际数量等比例，不按计费包装数
+baseToSub(base, profile)               // 录入单位的数量 | null
+formatBaseBreakdown(breakdown)         // '33箱1片' / '25箱' / '14盒2支' / '0箱'
+formatWeight(kg)                       // '281.3kg'
 ```
 
-**不变式**：`toBoxBillable = boxes + (除不尽 ? 1 : 0)`，也就是 `Math.ceil(qty / piecesPerBox)`。
-实现上 `toBoxBillable` 直接调 `toBoxDisplay` 再进位，**两者必然同源**，不可能出现
-显示 `33箱1片` 而计费按 33 箱的错位。单测里用 0~60 × 三种箱规穷举锁死了这条。
+**不变式**：`toBaseBillable = base + (除不尽 ? 1 : 0)`，也就是 `Math.ceil(qty / subPerBase)`。
+实现上 `toBaseBillable` 直接调 `toBaseDisplay` 再进位，**两者必然同源**，不可能出现
+显示 `33箱1片` 而计费按 33 箱的错位。单测里用 0~60 × 四种规则（含一条支/盒）穷举锁死了这条。
 
 **后端不需要移植**：`backend/db.ts:16` 已有 `import ... from '../src/utils/money'` 的先例，
 而 `specConversion.ts` 只 `import type` 了 `src/types`（该文件是纯类型、零运行时导出），
@@ -228,9 +317,9 @@ formatWeight(kg)                      // '281.3kg'
 
 | 场景 | 口径 | 例子（100 片，3片/箱） |
 |---|---|---|
-| **显示** | 混合单位 `X箱Y片`，余数用录入单位表示 | `33箱1片` |
-| **上车费计费** | **向上取整成整箱**，不足一箱按一箱 | `34 箱` × 费率 |
-| **禁止** | 小数箱写法 | ~~`33.3 箱`~~ —— 用户看不懂 |
+| **显示** | 混合单位 `X箱Y片`，两个单位都取自规格（也可能是 `14盒2支`） | `33箱1片` |
+| **上车费计费** | **向上取整成整包装**，不足一个按一个 | `34 箱` × 费率 |
+| **禁止** | 小数包装写法 | ~~`33.3 箱`~~ —— 用户看不懂 |
 
 **这里不存在四舍五入。** `33箱1片` 计费按 34 箱，`33箱2片` 也按 34 箱。取整只发生在计费这一步，
 显示侧和录入侧的 `qty` 一律保持原样（还是 100 片），不因为计费取整而被改写。
@@ -243,7 +332,8 @@ formatWeight(kg)                      // '281.3kg'
 **当前只展示，不参与任何计算**——不算运费、不算装车、不进任何金额。字段照存，后期需求会用到。
 展示精度暂按保留 1 位小数（纯展示，随时可改；一旦将来要参与计算，取整规则必须重新拍板）。
 
-`profile` 为空（无规格资料）时所有函数必须返回「不可换算」（`null`），由调用方走降级分支，**不许抛错**。
+`profile` 为空（无规格资料）、或录入单位跟规格的 `subUnit` / `baseUnit` 都对不上时，
+所有函数必须返回「不可换算」（`null`），由调用方走降级分支，**不许抛错**。
 
 ### 4.3 单据侧
 
@@ -332,8 +422,10 @@ WHERE spec_unit = '' AND goods_id > 0;
 
 | 值 | 含义 | 解析方式 |
 |---|---|---|
-| `0` | 跟随该尺寸的默认规格 | 按 `goods.spec` 文本找 `size_text` 相同且 `is_default = 1` 的那条 |
-| `> 0` | 人工显式绑定 | 直接取该条，**永远覆盖默认** |
+| `0` | 跟随「该尺寸 + 该录入单位」的默认规格 | 按 `goods.spec` 找 `size_text` 相同、`sub_unit`（或 `base_unit`）等于 `goods.unit`、且 `is_default = 1` 的那条 |
+| `> 0` | 人工显式绑定 | 直接取该条，**永远覆盖默认**；但那条要是跟录入单位对不上（单位后来改过），退回默认 |
+
+（单位参与解析是 2026-09-08 第五轮加的，见结论 20/21。）
 
 这样做的理由：一次性回填是快照，用户改了默认还得再刷一次，而且第二次刷很容易冲掉这期间人工确认过的绑定。惰性继承没有迁移脚本、改默认立刻全局生效、人工绑定天然不受影响；尺寸文本脏（`600X600`）匹配不上默认时自然落到「无规格」→ 走降级，不会算错。
 
@@ -369,8 +461,9 @@ WHERE spec_unit = '' AND goods_id > 0;
 
 | 接口 | 现状 | 规格表落地后要做的 |
 |---|---|---|
-| `purchase_records.fee_unit` | 恒等于行的 `unit`，`fee_amount = qty × fee_rate` | 当 `fee_unit ≠ unit` 时，计费数量 = 换算后的数量（如按片下单、按箱收上车费：`fee_amount = toBoxBillable(qty, unit, profile) × fee_rate`，向上取整，见 4.2.1）。**只影响新开的单**，历史行的 `fee_amount` 已落库，不许重算 |
+| `purchase_records.fee_unit` | 恒等于行的 `unit`，`fee_amount = qty × fee_rate` | 当 `fee_unit ≠ unit` 时，计费数量 = 换算后的数量（如按片下单、按箱收上车费：`fee_amount = toBaseBillable(qty, unit, profile) × fee_rate`，向上取整，见 4.2.1）。**只影响新开的单**，历史行的 `fee_amount` 已落库，不许重算 |
 | 上车费默认值 | 无，手填（同一张单第二行起沿用上一行费率） | 默认值挂到 `goods_spec_profiles`（或 `suppliers`）上，录入行识别到商品后自动带出 |
+| 费用单位的选项 | 恒等于行的 `unit` | 可选项是这一行解析到的规格的 `baseUnit`，**不是写死的「箱」** |
 
 金额口径已经拆成 `totalAmount`（货款）/ `feeAmount` / `payableAmount`（应付），结清判定走应付。规格改造不要动这套口径。
 
@@ -443,8 +536,9 @@ WHERE spec_unit = '' AND goods_id > 0;
       会集体解析不到规格——建了资料反而更糟。改尺寸文本挪到一个没有默认的尺寸下时同理补默认。
    4. **删除规格时把 `goods.spec_id` 显式绑定的行重置为 0**（退回跟随默认），不留悬空引用；
       删掉的若是默认，同尺寸剩下的第一条自动顶上。
-   5. **`piecesPerBox` 强制 > 0，`weightPerBox` 允许为 0**。这是 4.1.1 第 3 条给的两个选项里更宽的那个：
-      片/箱是换算的核心必须一次填完（也避开了 `(0,0)` 空壳撞唯一索引），重量当前只展示（结论 14），可以留空慢慢补。
+   5. **`piecesPerBox` 强制 > 0，`weightPerBox` 允许为 0**（2026-09-08 改名为 `subPerBase` / `weightPerBase`）。
+      这是 4.1.1 第 3 条给的两个选项里更宽的那个：换算倍数是核心必须一次填完（也避开了 `(0,0)`
+      空壳撞唯一索引），重量当前只展示（结论 14），可以留空慢慢补。
    6. 前端 `Goods.specId` 是**可选字段**（`specId?: number`）。后端永远返回它，写入侧不传即 0。
       设成必填会连带改 5 个构造 Goods 字面量的地方，那些属于阶段 2 的范围。
 
@@ -475,6 +569,7 @@ WHERE spec_unit = '' AND goods_id > 0;
       **只有该尺寸有 ≥2 条箱规时**才多出一个「单独指定」下拉，默认项永远是「跟随默认」。
    2. **换算资料由 `GoodsFormModal` 自己拉**，没有让四个父组件各接一遍 props。
    3. **改了尺寸文本就把 `specId` 归 0**。原先绑的那条多半属于别的尺寸，留着会安静地用错箱规。
+      —— 2026-09-08 补：**改了录入单位也归 0**，理由一样（原先绑的那条可能管的是另一个单位）。
    4. **规格 CRUD 的跨页刷新走 dataSync**（写 `/api/spec-profiles` 广播 `'goods'` topic），
       组件不额外往上抛事件，免得两套刷新机制并存。
 
@@ -489,9 +584,12 @@ WHERE spec_unit = '' AND goods_id > 0;
 
    **实现时定下的三条**：
 
-   1. **只有「片」和「箱」参与换算**，其余单位一律不可换算。实测 3083 个商品里除了片(3060)、
-      平方(10)、箱(3) 之外还有条 / 支 / 个 / 桶 / 包，瓷砖胶按桶、背胶按包本来就没有「箱」的概念。
-   2. **录入单位已经是「箱」时不需要规格资料**，原样返回。
+   1. ~~**只有「片」和「箱」参与换算**，其余单位一律不可换算。~~
+      **❌ 2026-09-08 推翻（结论 22）**：现在是「录入单位等于规格的 `subUnit` 或 `baseUnit` 才换算」，
+      能不能算取决于有没有配对应规格，不取决于单位叫什么。瓷砖胶按桶、背胶按包，配条规则就能算。
+   2. ~~**录入单位已经是「箱」时不需要规格资料**，原样返回。~~
+      **❌ 2026-09-08 收窄（结论 24）**：恒等换算仍然成立，但要有规格才认——
+      没有规格就不知道这个「箱」是不是那条规则里的箱，也算不出重量。
    3. **重量缺资料返回 `null`，不拿 0 冒充**——0kg 和「还没录」是两回事，显示时要能区分。
 4. **阶段 4a · 只读换算显示 —— 已于 2026-09-07 完成**。录入口径一个字没改，金额、`fee_unit` 一律没碰。
    - [x] `src/composables/useSpecProfiles.ts`：换算资料的模块级共享缓存（多组件同时挂载只发一次请求，
@@ -524,7 +622,52 @@ WHERE spec_unit = '' AND goods_id > 0;
 5. **阶段 4b · 按换算单位录入 —— 大概率不需要做**：原本设想的是"让用户能改成按箱录入"，
    但结论 18 表明业务本来就一直按片录，没有这个诉求。除非将来真的出现按箱开单的场景，否则跳过。
    （除不尽的口径已定，见 4.2.1，真要做也没有待定项。）
-6. **阶段 5 · 费用接线 —— 已规划，尚未实现**（2026-09-07 写就）。
+6. **阶段 5.5 · 单位对通用化 —— 已于 2026-09-08 完成**（插在阶段 5 之前做，因为阶段 5 要用它的函数）：
+   - [x] `goods_spec_profiles` 加 `sub_unit` / `base_unit`，`pieces_per_box` / `weight_per_box`
+     改名 `sub_per_base` / `weight_per_base`；两个索引改名并在迁移里 DROP 掉老的。
+   - [x] `migrateSpecProfileUnits`（`backend/db.ts`）：存量库改名 + 加列 + 空单位回填 `片`/`箱`。
+     实测本地 `procurement.db` 的 5 条规格迁移后数字与默认标记一字不差。
+   - [x] 默认作用域收窄到 `(size_text, sub_unit)`；`updateSpecProfile` 把规格挪到别的单位组时，
+     原组剩下的第一条自动顶上（`ensureSpecProfileDefault`），不留无默认的悬空组。
+   - [x] `resolveSpecProfile` / `profilesOfSize` / `findDefaultProfile` / `isAmbiguousSize`
+     都多收一个 `unit`；`describeConversion` 自动把行的 `unit` 传下去。
+   - [x] `specConversion.ts` 全套改名（结论 23），`BaseBreakdown` / `ConversionDisplay` 带出 `baseUnit`，
+     五个显示点的「不足整箱」提示改成跟着规格走。
+   - [x] `SpecProfileView` 录入框加「录入单位 / 包装单位」两个下拉（选项取 `goods_units` 字典），
+     数量框的标签跟着单位变（「每箱片数」/「每盒支数」），底下一行规则预览 `7 支 = 1 盒 = 5 kg`。
+   - [x] `GoodsFormModal` / `GoodsView` / CSV 导入统计都按 `(spec, unit)` 解析；
+     商品的单位改了会把 `specId` 归 0（原先只在改尺寸时归 0）。
+   - [x] 三个测试文件跟着改，另加：任意单位对的换算、同尺寸多单位互不串、
+     老 schema 的规格表迁移（改名 / 回填 / 老索引被删 / 迁移后能写入同尺寸不同单位的第二条默认）。
+
+   **没做的一件事**：多级换算（片 → 盒 → 箱）。目前一条规格只表达一层，
+   真出现三级包装再说，不要提前设计。
+
+7. **阶段 5.6 · 尺寸改名 / 合并 —— 已于 2026-09-08 完成**（结论 25）：
+   - [x] `previewRenameSpecSize` / `renameSpecSize`（`backend/db.ts`）：
+     一个事务里改 `goods.spec`、`goods_specs` 字典、`goods_spec_profiles.size_text`。
+   - [x] 规则去重：目标下已有单位对 + 倍数 + 重量全等的规则时，挪过来那条删掉，
+     原本显式绑定它的编号**改绑到保留的那条**；否则整条挪过去、`is_default` 清零，
+     最后按「尺寸 + 录入单位」补默认，目标原有的默认不会被抢。
+   - [x] `GET /api/spec-profiles/rename-preview`（只读）+ `POST /api/spec-profiles/rename`，
+     **两条都排在 `/:id` 路由之前**，否则 `readRouteId` 会把 `rename` 当 id 解析失败。
+   - [x] 规格换算页每行加「改名 / 合并」，弹窗里先给影响面：改多少个编号、是不是合并、
+     几条规则会被去重、单据里有多少处**不会被改**。
+   - [x] 尺寸全集再并上 `goods_specs` 字典：孤儿条目（没商品在用、也没配换算）以前在页面上
+     根本看不见，现在能看见，还能直接从字典删掉。
+   - [x] **防误操作**：影响编号数 > `SPEC_RENAME_SECURITY_THRESHOLD`（10）时，
+     UI 进第二步（重述影响面 + 红色「无法撤销」警示），并要求输入**系统安全码**。
+     安全码复用「清空日志 / 工资管理」那一个（`app_settings.attendance_salary_password`），
+     **不新增第二套口令**——系统里两个安全码只会让人记不住哪个是哪个。
+     **闸门在后端**（`renameSpecSize` 自己算 plan 再校验），前端那步只是提醒：
+     绕过 UI 直接打 `/api/spec-profiles/rename` 一样被拦。安全码没设过时报
+     「请先到设置里设置」，不是让人对着输入框猜。走了安全码的改名会在操作日志里标注。
+   - [x] 测试：合并去重 + 改绑、纯改名后自动成为新分组默认、字典孤儿改名、
+     **单据 spec 文本不变**、三条校验错误；安全码闸门（未设置 / 传错 / 不传 / 正确，
+     以及「拦住时数据一点没动」和「刚好等于阈值不拦」）；
+     API 两条路由的冒烟、预览只读性、以及绕过 UI 直接打接口同样被拦。
+
+8. **阶段 5 · 费用接线 —— 已规划，尚未实现**（2026-09-07 写就）。
    这是整轮改造里换算**第一次碰钱**，做之前必须先让 4a 跑一段时间、业务把换算资料补齐并确认无误。
    详细方案见下面的第十一节。
 
@@ -628,15 +771,35 @@ WHERE spec_unit = '' AND goods_id > 0;
 - 不要把新列的索引命名成 `idx_goods_spec_id`，那个名字已经被 `goods(spec, id DESC)` 占了，重名会被静默跳过。
 - 不要只把 `goods.spec_id` 写进建表 SQL 就以为完事，存量库靠的是 `COLUMN_MIGRATIONS`。
 - 不要在单据侧按 `spec` 文本解析换算，要按 `goods_id`（见 4.3）。
-- 不要把箱数显示成小数（`33.3 箱`），除不尽一律 `X箱Y片`（见 4.2.1）。
+- 不要把包装数显示成小数（`33.3 箱`），除不尽一律 `X箱Y片`（见 4.2.1）。
+- **不要再把「片 / 箱」写死到任何地方**：列名、常量、提示文案、标签都要跟着规格的
+  `subUnit` / `baseUnit` 走。这是 2026-09-08 改掉的一整轮返工（结论 19~24），别改回去。
+- 不要靠尺寸或 `goods.unit` 单独推断单位对：尺寸推不出（`300*300` 下面既有片也有平方），
+  `goods.unit` 只说得出录入单位那一半。
+- 不要在解析规格时漏传录入单位（`resolveSpecProfile` 的第 4 个参数）——
+  漏了就会拿片/箱那条去算「平方」的编号，安静地算出一个错箱数。
+- 新表的两个索引叫 `idx_spec_profile_rule` / `idx_spec_profile_default_unit`，
+  **不要沿用 `idx_spec_profile_triple` / `idx_spec_profile_default`**：老名字的定义不同，
+  `CREATE INDEX IF NOT EXISTS` 撞名会静默跳过，迁移里必须先 DROP 掉它们。
 - 不要对计费箱数做四舍五入，只有向上取整这一条规则。
 - 不要让重量参与任何金额计算，这一轮它只是展示。
 - 阶段 5 不要因为「现在支持按箱计费了」就把存量行的 `fee_unit` 批量翻成「箱」——那等于重算历史金额（见 11.2）。
 - 不要在补 `spec_unit` 快照时删掉那三处 `LEFT JOIN goods`，`g.spec_id` 还要靠它。
 - `spec_unit` 的回填 SQL 必须带 `WHERE spec_unit = ''`，和 `spec_id` 那条同理：回填只填空值。
 - 不要在换算资料没被业务复核前，让换算参与任何金额计算（阶段 4a 之后那道闸门就是干这个的）。
-- 不要再把「合并规格」「拆分规格」「批量改挂编号」加回来，除非存量数据变了。
-  这三个是 2026-09-07 查过真实数据后主动砍掉的，不是漏掉的（见 3.4 与结论 16/17）。
+- 不要再把「拆分规格」「批量改挂编号」加回来，除非存量数据变了。
+  这两个是 2026-09-07 查过真实数据后主动砍掉的，不是漏掉的（见 3.4 与结论 16/17）。
+  「合并」这一条 2026-09-08 部分恢复：**尺寸改名 / 合并做了**（结论 25），
+  但仍然**不做 fuzzy 猜同义**——改成什么由人填，系统只负责一次改全三处。
+- 改名时**不要动单据里的 `spec` / `specification` 文本**，那是下单当时的事实。
+  改名弹窗要把「单据里有 N 处不会被改」明说出来，否则用户会以为漏改了。
+- 改名合并掉一条重复规则时，**不要把绑它的编号重置成 `spec_id = 0`**，
+  要改绑到保留的那条：同样的规则还在，人工绑定的意图不该因为一次改名被抹掉。
+- 改名的安全码闸门**不要只做在 UI 上**。`renameSpecSize` 必须自己算一遍影响面再校验，
+  否则改一行前端代码或直接打接口就绕过去了。
+- 不要为改名新增第二个安全码。系统安全码只有一个，就是
+  `app_settings.attendance_salary_password`（设置页叫「系统安全码管理」，
+  清空日志和工资管理也用它）。
 - 不要因为某个商品没有换算关系就当成数据错误：瓷砖胶按桶、背胶按包、腰线压条按条，本来就没有「箱」。降级路径要覆盖它们。
 
 ---
@@ -661,11 +824,11 @@ WHERE spec_unit = '' AND goods_id > 0;
 ### 11.2 计费公式
 
 ```
-计费数量 = (fee_unit === unit) ? qty : toBoxBillable(qty, unit, profile)
+计费数量 = (fee_unit === unit) ? qty : toBaseBillable(qty, unit, profile)
 fee_amount = roundMoney(计费数量 × fee_rate)
 ```
 
-`toBoxBillable` 向上取整，不足一箱按一箱，**没有四舍五入**（4.2.1）。
+`toBaseBillable` 向上取整，不足一个整包装按一个，**没有四舍五入**（4.2.1）。
 
 **`fee_unit === unit` 这个判断就是历史数据的护栏**：存量行的 `fee_unit` 全都等于 `unit`，
 所以它们永远走老分支，结果与今天逐字节相同。这正是结论 3 当初预留 `fee_unit` 的用意。
@@ -685,19 +848,19 @@ fee_amount = roundMoney(计费数量 × fee_rate)
 // backend/db.ts 里可以直接这样 import——已有 `../src/utils/money` 的先例，
 // 且 specProfile.ts / specConversion.ts 都只 import type，零运行时依赖
 import { resolveSpecProfile } from '../src/domain/specProfile'
-import { toBoxBillable } from '../src/domain/specConversion'
+import { toBaseBillable } from '../src/domain/specConversion'
 ```
 
 后端解析步骤（与前端口径一致，见 4.3）：
 1. 按 `item.goodsId` 查 `goods.spec_id`；
-2. `spec_id > 0` → 取那一条；`= 0` → 按 `item.spec` 文本找 `size_text` 相同且 `is_default = 1` 的那条；
+2. `spec_id > 0` → 取那一条；`= 0` → 按 `item.spec` 文本 + 行的 `unit` 找默认那条（结论 20/21）；
 3. 都找不到 → `profile = null`。
 
 规格表条数很少，`normalizePurchaseOrderItem` 里每单查一次全表即可，不必做缓存。
 
 ### 11.4 算不出来时怎么办（唯一一处不走降级）
 
-`fee_unit = 箱` 但解析不到规格 / 片每箱为 0 时，`toBoxBillable` 返回 `null`。
+`fee_unit` 是包装单位但解析不到规格 / 换算倍数为 0 时，`toBaseBillable` 返回 `null`。
 
 **这一处必须报错拒绝保存**，提示类似「编号 X 的上车费按箱计费，但尺寸 600*600 还没有换算资料」。
 不许退回按 `qty` 计费——那会差出一个 `片/箱` 的倍数，是安静地算错钱。
@@ -730,8 +893,8 @@ import { toBoxBillable } from '../src/domain/specConversion'
 ### 11.7 落地清单
 
 - [ ] 先问清 11.1 的现状问题和 11.5 的默认值归属
-- [ ] `normalizePurchaseOrderItem` 接入 `resolveSpecProfile` + `toBoxBillable`
-- [ ] 前端预览（`PurchaseOrderFormModal.vue:88/93`）改用同一个 `toBoxBillable`，别再写一遍 `qty × feeRate`
+- [ ] `normalizePurchaseOrderItem` 接入 `resolveSpecProfile`（记得传行的 `unit`）+ `toBaseBillable`
+- [ ] 前端预览（`PurchaseOrderFormModal.vue:88/93`）改用同一个 `toBaseBillable`，别再写一遍 `qty × feeRate`
 - [ ] UI 上让用户能把某一行的上车费单位切成「箱」，并且**只在显式操作时**改 `fee_unit`
 - [ ] `fee_unit = 箱` 且解析不到规格时拒绝保存并给出可操作的提示
 - [ ] 费用列加取整说明（11.6）

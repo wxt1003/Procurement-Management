@@ -288,17 +288,24 @@ export type UpdateSupplierDto = Partial<CreateSupplierDto>
 /**
  * 规格实体 = (尺寸, 片/箱, kg/箱) 三元组。同一尺寸可以有多条箱规，
  * 所以没有唯一可读名，界面上一律显示复合标签（见 formatSpecProfileLabel）。
- * 换算的基准单位固定是「箱」。
+ *
+ * **单位对不是固定的「片 / 箱」**：瓷砖是 7 片 = 1 箱，腰线可能是 7 支 = 1 盒，
+ * 辅料可能是 10 个 = 1 包。两个单位都由用户填、都存在这条规格上，
+ * 换算时拿 subUnit 去跟 goods.unit / 单据行的 unit 对，对不上就不换算。
  */
 export interface SpecProfile {
   id: number
   sizeText: string
   specUnit: string
-  /** 1 箱 = N 片 */
-  piecesPerBox: number
-  /** 1 箱 = M kg，0 表示还没录 */
-  weightPerBox: number
-  /** 该尺寸的默认规格；spec_id = 0 的编号跟随它 */
+  /** 录入 / 零售单位：片、支、个… */
+  subUnit: string
+  /** 包装单位：箱、盒、包… */
+  baseUnit: string
+  /** 1 个 baseUnit = N 个 subUnit */
+  subPerBase: number
+  /** 1 个 baseUnit = M kg，0 表示还没录 */
+  weightPerBase: number
+  /** 「该尺寸 + 该录入单位」的默认规格；spec_id = 0 的编号跟随它 */
   isDefault: boolean
   remark: string
 }
@@ -308,8 +315,38 @@ export interface SpecSizeCoverage {
   sizeText: string
   /** 商品档案里有多少个编号用这个尺寸 */
   goodsCount: number
-  /** 这个尺寸已经配了几条箱规；0 = 还没配，≥2 = 有歧义需要人工确认 */
+  /** 这个尺寸已经配了几条换算规则；0 = 还没配，≥2 = 有歧义需要人工确认 */
   profileCount: number
+}
+
+/**
+ * 尺寸改名 / 合并会动到什么。规格文本在四个入口都能自由输入，录错字会持续发生，
+ * 所以改名要把「商品 + 字典 + 换算规则」三处一起改。**单据里的规格文本不动**，那是历史事实。
+ */
+export interface SpecSizeRenamePlan {
+  fromSizeText: string
+  toSizeText: string
+  /** 会被改写规格文本的编号数 */
+  goodsCount: number
+  /** 目标尺寸当前已有的编号数；> 0 说明这是合并不是单纯改名 */
+  targetGoodsCount: number
+  /** 会挪到目标尺寸下的换算规则数 */
+  movedProfileCount: number
+  /** 其中与目标已有规则完全相同、会被合并删掉的条数 */
+  mergedProfileCount: number
+  /** 因为规则被合并而改绑到目标同名规则的编号数 */
+  rebindGoodsCount: number
+  /** 单据里出现过多少次这个尺寸文本（不会被改，只是告知） */
+  documentCount: number
+  /** 字典里有没有这条 */
+  inDictionary: boolean
+  /**
+   * 影响面超过阈值（10 个编号），执行时必须输系统安全码。
+   * 改名是批量改主数据、**没有撤销**，改错只能靠备份回滚，所以大范围的要停一下。
+   */
+  requiresSecurityCode: boolean
+  /** 系统安全码有没有设过。没设过要引导去「设置 → 系统安全码管理」，而不是让人对着输入框猜 */
+  securityCodeSet: boolean
 }
 
 export type CreateSpecProfileDto = Omit<SpecProfile, 'id'>

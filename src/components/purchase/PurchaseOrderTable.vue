@@ -26,22 +26,23 @@ const props = defineProps<{
   describeConversion: (row: ConvertibleRow) => ConversionDisplay | null
 }>()
 
-/** 除不尽要看得见：它是「换算录错了」最直接的信号（也可能是厂家允许不足整箱）。 */
+/** 除不尽要看得见：它是「换算录错了」最直接的信号（也可能是厂家允许拆整）。 */
 function toConversionHint(display: ConversionDisplay | null, withWeight = false) {
   if (!display) return null
   const weight = withWeight && display.weightText ? ` · ${display.weightText}` : ''
   return {
     text: `≈ ${display.boxText}${weight}`,
     inexact: !display.exact,
+    // 提示里的单位跟着规格走：这一行可能是箱，也可能是盒 / 包
     title: display.exact
       ? '按规格换算，仅供核对，不参与金额计算'
-      : '除不尽：可能是换算录错了，也可能是厂家允许不足整箱',
+      : `除不尽：可能是换算录错了，也可能是厂家允许不足一整${display.baseUnit}`,
   }
 }
 
 /**
  * 展开的明细行 → 换算展示，按行 id 预先算好（模板里一行会取好几次）。
- * 解析走 goodsSpecId 而不是 spec 文本：那个编号可能单独绑了别的箱规（备忘录 4.3）。
+ * 解析走 goodsSpecId 而不是 spec 文本：那个编号可能单独绑了别的换算规则（备忘录 4.3）。
  */
 const conversionByItem = computed(() => {
   const map = new Map<number, ReturnType<typeof toConversionHint>>()
@@ -198,9 +199,9 @@ const pageTotals = computed(() => ({
         <thead>
           <tr>
             <th scope="col" style="width: 36px"></th>
-            <th scope="col" style="width: 150px">单据号</th>
-            <th scope="col" style="width: 104px">开单日期</th>
-            <th scope="col" style="min-width: 150px">供货商</th>
+            <th scope="col" style="width: 150px">采购单号</th>
+            <th scope="col" style="width: 104px">采购日期</th>
+            <th scope="col" style="min-width: 150px">供货商信息</th>
             <th scope="col" style="width: 84px; text-align: center">编号数</th>
             <th scope="col" style="min-width: 190px">提货进度</th>
             <th scope="col" style="width: 136px; text-align: right" title="应付 = 货款 + 费用">应付金额</th>
