@@ -394,7 +394,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 <template>
   <Dialog :visible="visible" @update:visible="onUpdateVisible" modal
-          :style="{ width: '570px', maxWidth: 'calc(100vw - 32px)' }" :draggable="false" :dismissable-mask="true"
+          :style="{ width: '490px', maxWidth: 'calc(100vw - 32px)' }" :draggable="false" :dismissable-mask="true"
           class="tx-dialog"
           :pt="{
             header: { class: 'dtx-hd' },

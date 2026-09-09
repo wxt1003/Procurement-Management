@@ -440,7 +440,7 @@ onBeforeUnmount(disablePurchaseShortcut)
           @click="activeTab = 'orders'"
         >
           <FluentIcon name="receipt" :size="15" />
-          <span>采购单（备货）</span>
+          <span>采购单</span>
         </button>
       </div>
 

@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
 import Button from 'primevue/button'
+import Menu from 'primevue/menu'
+import type { MenuItem } from 'primevue/menuitem'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
 import { customerTypeIcon, ledgerStatusLabel } from '../../domain/ledgerPresentation'
 
@@ -13,6 +16,32 @@ const {
   copyLedgerText,
   isSettledAmount,
 } = useLedgerWorkspace()
+
+/** 快捷记账卡片二级操作菜单 */
+const actionMenu = ref()
+
+function toggleActionMenu(event: MouseEvent) {
+  actionMenu.value?.toggle(event)
+}
+
+/** 账本余额归零后方可归档 */
+const canArchive = computed(() => isSettledAmount(inlineLedger.value?.total ?? 0))
+
+const ledgerActionItems = computed<MenuItem[]>(() => {
+  if (!inlineLedger.value || inlineLedger.value.status !== 'ACTIVE') return []
+  return [
+    {
+      label: '归档账本',
+      icon: 'archive',
+      disabled: !canArchive.value,
+      command: () => {
+        if (canArchive.value) {
+          onArchiveLedger()
+        }
+      },
+    },
+  ]
+})
 </script>
 
 <template>
@@ -73,32 +102,56 @@ const {
 
     <div class="profile-action-card">
       <div class="profile-action-heading">
-        <span>快捷记账</span>
-        <small>{{ inlineLedger!.status === 'ACTIVE' ? '记录本次往来' : '账本已归档' }}</small>
+        <div class="profile-action-title-group">
+          <span class="profile-action-title">快捷记账</span>
+          <small class="profile-action-sub">{{ inlineLedger!.status === 'ACTIVE' ? '记录本次往来' : '账本已归档' }}</small>
+        </div>
+        <button
+          v-if="inlineLedger!.status === 'ACTIVE'"
+          type="button"
+          class="profile-action-more-btn"
+          title="更多操作"
+          aria-label="更多操作"
+          aria-haspopup="true"
+          @click.stop="toggleActionMenu"
+        >
+          <FluentIcon name="more-horizontal" :size="14" />
+        </button>
       </div>
+
       <div class="profile-actions">
-        <Button v-if="inlineLedger!.status === 'ACTIVE'" label="记欠款" class="btn-debt" @click="openTxForm('DEBT')">
-          <FluentIcon name="receipt" :size="14" />
-          <span>记欠款</span>
-        </Button>
-        <Button v-if="inlineLedger!.status === 'ACTIVE'" label="记收款" class="btn-paid" @click="openTxForm('PAYMENT')">
-          <FluentIcon name="cash" :size="14" />
-          <span>记收款</span>
-        </Button>
-        <span v-if="inlineLedger!.status === 'ACTIVE'" class="archive-action-wrap"
-              v-tooltip.top="isSettledAmount(inlineLedger!.total) ? '归档账本' : '账本余额归零后才可归档'">
-          <Button label="归档账本" severity="secondary" outlined class="btn-archive"
-                  :disabled="!isSettledAmount(inlineLedger!.total)"
-                  @click="onArchiveLedger">
-            <FluentIcon name="archive" :size="14" />
-            <span>归档账本</span>
+        <template v-if="inlineLedger!.status === 'ACTIVE'">
+          <Button label="记欠款" class="btn-debt" @click="openTxForm('DEBT')">
+            <FluentIcon name="receipt" :size="14" />
+            <span>记欠款</span>
           </Button>
-        </span>
-        <span v-if="inlineLedger!.status === 'ARCHIVED'" class="profile-archived-note">
-          <FluentIcon name="archive" :size="12" />已归档
-        </span>
+          <Button label="记收款" class="btn-paid" @click="openTxForm('PAYMENT')">
+            <FluentIcon name="cash" :size="14" />
+            <span>记收款</span>
+          </Button>
+        </template>
+        <div v-else class="profile-archived-banner">
+          <FluentIcon name="archive" :size="13" />
+          <span>已归档 · 账本不可记账</span>
+        </div>
       </div>
     </div>
+
+    <!-- 快捷记账卡片二级操作菜单 -->
+    <Menu ref="actionMenu" :model="ledgerActionItems" popup class="profile-more-menu">
+      <template #item="{ item, props }">
+        <a
+          v-bind="props.action"
+          class="p-menu-item-link"
+          :class="{ 'is-disabled': item.disabled }"
+          :title="item.disabled ? '账本余额归零后才可归档' : '归档后账本将只读保存'"
+        >
+          <FluentIcon v-if="item.icon" :name="item.icon" :size="14" class="p-menu-item-icon" />
+          <span class="p-menu-item-label">{{ item.label }}</span>
+          <span v-if="item.disabled" class="menu-item-hint">未结清</span>
+        </a>
+      </template>
+    </Menu>
   </section>
 </template>
 
@@ -347,31 +400,72 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   flex-direction: column;
   justify-content: center;
   padding: 8px 12px;
-  gap: 6px;
+  gap: 8px;
 }
-.profile-action-heading { display: flex; flex-direction: column; gap: 2px; }
-.profile-action-heading span { color: var(--text-primary, #272835); font-size: 12px; font-weight: 600; }
-.profile-action-heading small { color: var(--text-secondary, #525866); font-size: 11.5px; }
-/* Buttons packed 2-up so the action card doesn't outgrow the info/amount cards */
+.profile-action-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 24px;
+}
+.profile-action-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.profile-action-title {
+  color: var(--text-primary, #272835);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.profile-action-sub {
+  color: var(--text-secondary, #525866);
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.profile-action-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--fui-radius-sm, 4px);
+  background: transparent;
+  color: var(--fui-text-3, #616161);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: all 0.12s ease;
+}
+.profile-action-more-btn:hover {
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.05));
+  color: var(--fui-text-1, #242424);
+}
+
 .profile-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 6px;
   margin-top: 0;
   padding-top: 0;
 }
-.profile-actions .btn-debt,
-.profile-actions .btn-paid { grid-column: span 1; }
-.profile-actions .archive-action-wrap { grid-column: 1 / -1; display: flex; }
-.profile-archived-note { grid-column: 1 / -1; }
 .profile-actions :deep(.p-button) {
   width: 100%;
-  height: 30px;
+  height: 29px;
   justify-content: center;
-  padding: 0 8px;
+  gap: 6px;
+  padding: 0 10px;
   border-radius: var(--fui-radius-md, 4px);
   font-family: inherit;
   font-size: 12.5px;
+  font-weight: 600;
 }
 .profile-actions :deep(.p-button-icon) { font-size: 12px; }
 .profile-actions :deep(.p-button.btn-debt) {
@@ -396,29 +490,46 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   background: #0B5A0B !important;
   color: #fff !important;
 }
-.profile-actions :deep(.p-button.btn-archive:not(:disabled)) {
-  border-color: var(--fui-stroke-1, #D1D1D1) !important;
-  background: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  color: var(--fui-text-2, #424242) !important;
-  box-shadow: none !important;
-}
-.profile-actions :deep(.p-button.btn-archive:not(:disabled):hover) {
-  border-color: var(--fui-text-3, #616161) !important;
-  background: var(--fui-neutral-hover, rgba(0, 0, 0, .04)) !important;
-}
-.profile-archived-note {
-  display: inline-flex;
+.profile-archived-banner {
+  display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 30px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 7px);
-  color: var(--color-body-mid, #525252);
+  height: 64px;
+  border: 1px dashed var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 4px);
+  color: var(--fui-text-3, #616161);
   font-family: inherit;
   font-size: 12px;
-  font-weight: 600;
-  background: var(--color-canvas-soft, #f4efe9);
+  font-weight: 500;
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+}
+
+/* 更多操作二级菜单 */
+.profile-more-menu {
+  min-width: 148px;
+}
+.profile-more-menu :deep(.p-menu-item-link) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  color: var(--fui-text-1, #242424);
+  text-decoration: none;
+}
+.profile-more-menu :deep(.p-menu-item-link.is-disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.profile-more-menu :deep(.menu-item-hint) {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fui-text-3, #707070);
+  padding: 1px 6px;
+  border-radius: 9999px;
+  background: var(--fui-neutral-bg-3, #F0F0F0);
 }
 
 /* Number utilities */
@@ -431,11 +542,9 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   .ip-overview { grid-template-columns: minmax(260px, 1.2fr) minmax(210px, .8fr); }
   .profile-summary-card { grid-column: 1 / -1; }
   .profile-action-card { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 14px; padding: 9px 12px; }
-  .profile-action-heading { min-width: 110px; }
+  .profile-action-heading { min-width: 140px; }
   .profile-actions { flex: 1; display: flex; flex-direction: row; margin-top: 0; padding-top: 0; }
-  .profile-actions :deep(.p-button),
-  .profile-actions .archive-action-wrap { flex: 1; }
-  .profile-actions .archive-action-wrap :deep(.p-button) { width: 100%; }
+  .profile-actions :deep(.p-button) { flex: 1; }
 }
 
 @media (max-width: 820px) {

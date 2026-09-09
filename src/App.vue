@@ -16,6 +16,7 @@ const cachedViews = [
   'AccountView',
   'SupplierView',
   'GoodsView',
+  'SpecProfileView',
   'QuoteView',
   'CustomerView',
 ]

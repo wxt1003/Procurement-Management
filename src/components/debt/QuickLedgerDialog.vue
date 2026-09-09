@@ -96,12 +96,9 @@ function submit() {
     <!-- ── Header ── -->
     <template #header>
       <div class="f-header">
-        <div class="f-header-badge">
-          <FluentIcon name="flash" :size="18" />
-        </div>
         <div class="f-header-text">
-          <div class="f-title">零售客户快速建档</div>
-          <p class="f-desc">一次录入，自动生成零售客户档案与首个送货账本</p>
+          <div class="f-title">零售客户建档</div>
+          <p class="f-desc">针对零售客户建档，快速创建客户档案与送货地址</p>
         </div>
       </div>
     </template>
@@ -152,7 +149,7 @@ function submit() {
 
         <!-- 项目 / 送货地址 -->
         <div class="f-field">
-          <label class="f-label" for="quick-address">项目 / 送货地址 <span class="f-req">*</span></label>
+          <label class="f-label" for="quick-address">送货地址 <span class="f-req">*</span></label>
           <InputText
             id="quick-address"
             ref="quickAddressInput"

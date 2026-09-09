@@ -2,11 +2,12 @@
 
 /* ═══ PrimeVue 4 观感已收敛到 token 层（src/primevue.ts · Aura 预设）══════
    历史版本在这里硬编码 DataTable/Button/Input/Select 的“Frappe 观感”，
-   并压过了 PrimeVue 运行时样式。本文件不再覆盖组件观感，仅保留三类
-   **业务兜底**（值引用 token/变量，随主题走）：
+   并压过了 PrimeVue 运行时样式。本文件不再覆盖组件观感，仅保留业务兜底
+   （值引用 token/变量，随主题走）：
    1) 未开 rowHover 的表格也能整行高亮；
    2) 业务表格正文单行不换行（表头仍可换行，标题由列配置决定）；
-   3) 行内操作列 hover 显现。 */
+   3) 全局表格正文字体清晰度兜底（保证字号与对比度，杜绝裸 span 发虚）；
+   4) 行内操作列 hover 显现。 */
 
 .p-datatable .p-datatable-tbody > tr {
   transition: background-color 0.15s ease;
@@ -16,6 +17,8 @@
 }
 .p-datatable .p-datatable-tbody > tr > td {
   white-space: nowrap;
+  color: var(--fui-text-1, var(--p-text-color, #242424));
+  font-size: var(--font-size-base, 13px);
 }
 .p-datatable .p-datatable-tbody > tr .mini-acts {
   opacity: 0.2;

@@ -8,12 +8,14 @@ const props = withDefaults(defineProps<{
   ariaLabel?: string
   placeholder?: string
   disabled?: boolean
+  readonly?: boolean
 }>(), {
   modelValue: '',
   id: undefined,
   ariaLabel: undefined,
   placeholder: '输入或下拉选择...',
   disabled: false,
+  readonly: false,
 })
 
 const emit = defineEmits<{
@@ -66,7 +68,7 @@ function updateDropdownPosition() {
 }
 
 function openDropdown() {
-  if (props.disabled || props.options.length === 0) return
+  if (props.disabled || props.readonly || props.options.length === 0) return
   isOpen.value = true
   highlightedIndex.value = -1
   updateDropdownPosition()
@@ -81,7 +83,7 @@ function closeDropdown() {
 }
 
 function toggleDropdown() {
-  if (props.disabled) return
+  if (props.disabled || props.readonly) return
   if (isOpen.value) {
     closeDropdown()
   } else {
@@ -98,6 +100,7 @@ function onInput(e: Event) {
 }
 
 function onFocus() {
+  if (props.disabled || props.readonly) return
   openDropdown()
 }
 
@@ -111,6 +114,7 @@ function selectOption(opt: string) {
 }
 
 function handleKeydown(e: KeyboardEvent) {
+  if (props.disabled || props.readonly) return
   if (!isOpen.value) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -193,7 +197,7 @@ onBeforeUnmount(() => {
   <div
     ref="containerRef"
     class="fb-combobox-wrap"
-    :class="{ 'is-open': isOpen, 'is-disabled': disabled }"
+    :class="{ 'is-open': isOpen, 'is-disabled': disabled, 'is-readonly': readonly }"
     @keydown="handleKeydown"
   >
     <div class="fb-combobox-input-inner">
@@ -206,11 +210,12 @@ onBeforeUnmount(() => {
         :placeholder="placeholder"
         :aria-label="ariaLabel || placeholder"
         :disabled="disabled"
+        :readonly="readonly"
         @input="onInput"
         @focus="onFocus"
       />
       <button
-        v-if="options.length > 0"
+        v-if="options.length > 0 && !readonly && !disabled"
         type="button"
         class="fb-combobox-toggle"
         tabindex="-1"
@@ -268,6 +273,34 @@ onBeforeUnmount(() => {
 .fb-combobox-input {
   width: 100%;
   padding-right: 28px !important;
+}
+
+.fb-combobox-wrap.is-readonly .fb-combobox-input {
+  background-color: var(--fui-neutral-bg-2, #FAFAFA);
+  border-color: var(--fui-stroke-2, #E0E0E0);
+  color: var(--fui-text-2, #424242);
+  cursor: default;
+  padding-right: 8px !important;
+}
+
+.fb-combobox-wrap.is-readonly .fb-combobox-input:hover,
+.fb-combobox-wrap.is-readonly .fb-combobox-input:focus {
+  border-color: var(--fui-stroke-2, #E0E0E0) !important;
+  box-shadow: none !important;
+}
+
+.fb-combobox-wrap.is-disabled .fb-combobox-input {
+  background-color: var(--fui-neutral-bg-2, #FAFAFA);
+  border-color: var(--fui-stroke-2, #E0E0E0);
+  color: var(--fui-text-2, #424242);
+  cursor: not-allowed;
+  padding-right: 8px !important;
+}
+
+.fb-combobox-wrap.is-disabled .fb-combobox-input:hover,
+.fb-combobox-wrap.is-disabled .fb-combobox-input:focus {
+  border-color: var(--fui-stroke-2, #E0E0E0) !important;
+  box-shadow: none !important;
 }
 
 .fb-combobox-toggle {

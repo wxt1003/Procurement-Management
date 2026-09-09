@@ -50,8 +50,8 @@ function openQuickLedger() {
           </span>
 
           <label class="ledger-zero-toggle" :class="{ 'is-checked': hideSettledActiveLedgers }">
-            <ToggleSwitch v-model="hideSettledActiveLedgers" aria-label="隐藏已结清未归档" />
-            <span class="fui-check-label">隐藏已结清未归档</span>
+            <ToggleSwitch v-model="hideSettledActiveLedgers" aria-label="隐藏已结清地址" />
+            <span class="fui-check-label">隐藏已结清地址</span>
           </label>
         </div>
 
@@ -93,7 +93,7 @@ function openQuickLedger() {
         <Button size="small" severity="secondary" outlined @click="toggleMoreMenu" aria-haspopup="true" aria-controls="more_actions_menu" v-tooltip.top="'更多操作'">
           <FluentIcon name="more-vertical" :size="14" />
         </Button>
-        <Button size="small" severity="secondary" outlined class="quick-ledger-btn" @click="openQuickLedger">
+        <Button size="small" class="quick-ledger-btn" @click="openQuickLedger">
           <FluentIcon name="flash" :size="14" />
           <span>零售客户快速建档</span>
         </Button>
@@ -129,6 +129,23 @@ function openQuickLedger() {
   height: 34px;
   min-height: 34px;
   padding: 0 16px;
+}
+.ledger-page-actions :deep(.quick-ledger-btn.p-button) {
+  background: var(--fui-brand-subtle, #EBF3FC) !important;
+  border: 1px solid var(--fui-brand-border, #B4D6FA) !important;
+  color: var(--fui-brand, #0F6CBD) !important;
+  font-weight: 600;
+  box-shadow: none !important;
+  transition: all 0.12s ease;
+}
+.ledger-page-actions :deep(.quick-ledger-btn.p-button:hover) {
+  background: var(--fui-brand-subtle-hover, #CFE4FA) !important;
+  border-color: var(--fui-brand, #0F6CBD) !important;
+  color: var(--fui-brand-hover, #115EA3) !important;
+}
+.ledger-page-actions :deep(.quick-ledger-btn.p-button:active) {
+  background: var(--fui-brand-subtle-pressed, #B4D6FA) !important;
+  border-color: var(--fui-brand-pressed, #0F548C) !important;
 }
 .pv-filter {
   display: flex;

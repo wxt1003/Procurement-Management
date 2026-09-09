@@ -170,13 +170,10 @@ function onUpdateVisible(v: boolean) {
     <!-- ── Header ── -->
     <template #header>
       <div class="f-header">
-        <div class="f-header-badge" :class="{ 'is-edit': isEditing }">
-          <FluentIcon :name="isEditing ? 'edit' : 'location'" :size="18" />
-        </div>
         <div class="f-header-text">
           <div class="f-title">{{ isEditing ? '修改送货地址' : '新建地址账本' }}</div>
           <p class="f-desc">
-            {{ isEditing ? '更新该账本的送货地址、收货人与联系电话' : '为客户建立送货地址，用于后续记录欠款与收款' }}
+            {{ isEditing ? '更新该账本的送货地址、收货人与联系电话' : '为已有客户建立新的送货地址' }}
           </p>
         </div>
       </div>
@@ -263,7 +260,7 @@ function onUpdateVisible(v: boolean) {
         <!-- 项目 / 送货地址 -->
         <div class="f-field">
           <label class="f-label" for="ledger-address">
-            <span>项目 / 送货地址 <span class="f-req">*</span></span>
+            <span>送货地址 <span class="f-req">*</span></span>
           </label>
           <InputText
             id="ledger-address"
