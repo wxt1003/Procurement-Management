@@ -38,6 +38,7 @@ import {
   deleteSupplier,
   deletePaymentMethod,
   deleteSupplierType,
+  updateSupplierType,
   deleteTodoTask,
   getGoods,
   getAttendanceEmployees,
@@ -1425,8 +1426,15 @@ async function routeProtectedRequest(
     return
   }
 
+  if (req.method === 'PUT' && pathname.startsWith('/api/supplier-types/')) {
+    const name = decodeURIComponent(pathname.slice('/api/supplier-types/'.length))
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: updateSupplierType(context.db, name, body?.name) })
+    return
+  }
+
   if (req.method === 'DELETE' && pathname.startsWith('/api/supplier-types/')) {
-    const name = pathname.slice('/api/supplier-types/'.length)
+    const name = decodeURIComponent(pathname.slice('/api/supplier-types/'.length))
     deleteSupplierType(context.db, name)
     sendJson(res, 200, { ok: true, data: null })
     return

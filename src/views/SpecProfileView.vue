@@ -494,8 +494,8 @@ function conversionText(profile: SpecProfile) {
     <!-- ── 顶部标题与极简统计条（骨架与 GoodsView / SupplierView 一致：通栏、不做成卡片） ── -->
     <header class="page-bar" role="region" aria-label="规格换算概览">
       <div class="page-heading">
-        <h1>规格换算管理</h1>
-        <p class="heading-desc">维护「N 片 = 1 箱」换算关系</p>
+        <h1>规格换算规则管理</h1>
+        <p class="heading-desc">维护每种规格的换算规则，包含【N片=1箱/重量】等信息</p>
       </div>
 
       <div class="stat-chips">

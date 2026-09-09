@@ -148,9 +148,6 @@ function onUpdateVisible(v: boolean) {
     <!-- ── Header ── -->
     <template #header>
       <div class="f-header">
-        <div class="f-header-badge" :class="{ 'is-edit': isEditing }">
-          <FluentIcon :name="isEditing ? 'edit' : 'person-add'" :size="18" />
-        </div>
         <div class="f-header-text">
           <div class="f-title">{{ isEditing ? '修改客户信息' : '添加客户' }}</div>
           <p class="f-desc">
@@ -369,22 +366,6 @@ function onUpdateVisible(v: boolean) {
   align-items: flex-start;
   gap: 12px;
   width: 100%;
-}
-
-.f-header-badge {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-brand-subtle, #EBF3FC);
-  color: var(--fui-brand, #0F6CBD);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.f-header-badge.is-edit {
-  background: #F0F4F8;
-  color: #2B579A;
 }
 
 .f-header-text {

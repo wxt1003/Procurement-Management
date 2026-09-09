@@ -1553,6 +1553,27 @@ export function deleteSupplierType(db: AppDatabase, name: unknown) {
   writeLog(db, `删除供应商类型：<strong>${escapeHtml(clean)}</strong>`, 'supplier')
 }
 
+export function updateSupplierType(db: AppDatabase, oldName: unknown, newName: unknown) {
+  const cleanOld = String(oldName ?? '').trim()
+  const cleanNew = String(newName ?? '').trim()
+  if (!cleanOld) throw new Error('原分类不能为空')
+  if (!cleanNew) throw new Error('新分类不能为空')
+  if (cleanOld === cleanNew) return cleanNew
+
+  const updateTx = db.transaction(() => {
+    const exists = db.prepare('SELECT name FROM supplier_types WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))').get(cleanNew) as { name: string } | undefined
+    if (exists) {
+      db.prepare('DELETE FROM supplier_types WHERE name = ?').run(cleanOld)
+    } else {
+      db.prepare('UPDATE supplier_types SET name = ? WHERE name = ?').run(cleanNew, cleanOld)
+    }
+    db.prepare('UPDATE suppliers SET type = ? WHERE type = ?').run(cleanNew, cleanOld)
+    writeLog(db, `修改供应商分类：<strong>${escapeHtml(cleanOld)}</strong> → <strong>${escapeHtml(cleanNew)}</strong>`, 'supplier')
+  })
+  updateTx()
+  return cleanNew
+}
+
 export function getSuppliers(db: AppDatabase, filters: SupplierFilters = {}) {
   let sql = `
     SELECT s.*, COUNT(g.id) AS goods_count

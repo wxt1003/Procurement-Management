@@ -91,9 +91,6 @@ function applyQuickReason(text: string) {
     <!-- ── Header ── -->
     <template #header>
       <div class="f-header">
-        <div class="f-header-badge" :class="{ 'is-edit': Boolean(depositTargetRow) }">
-          <FluentIcon :name="depositTargetRow ? 'edit' : 'money'" :size="18" />
-        </div>
         <div class="f-header-text">
           <div class="f-title">{{ depositDialogTitle }}</div>
           <p class="f-desc">维护订单定金金额、付款方式及送货信息</p>
@@ -270,9 +267,6 @@ function applyQuickReason(text: string) {
     <!-- ── Header ── -->
     <template #header>
       <div class="f-header">
-        <div class="f-header-badge">
-          <FluentIcon name="arrow-swap" :size="18" />
-        </div>
         <div class="f-header-text">
           <div class="f-title">填写状态变更原因</div>
           <p class="f-desc">定金状态流转记录</p>
@@ -357,22 +351,6 @@ function applyQuickReason(text: string) {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-}
-
-.f-header-badge {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-brand-subtle, #EBF3FC);
-  color: var(--fui-brand, #0F6CBD);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.f-header-badge.is-edit {
-  background: #F0F4F8;
-  color: #2B579A;
 }
 
 .f-header-text {

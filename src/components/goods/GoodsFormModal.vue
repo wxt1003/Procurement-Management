@@ -7,7 +7,7 @@ import FbSearchSelect from '../frappe/FbSearchSelect.vue'
 import FbComboboxInput from '../frappe/FbComboboxInput.vue'
 import Select from 'primevue/select'
 import { addGoodsUnit, deleteGoodsUnit, addGoodsSpec, getSpecProfiles } from '../../services/goodsService'
-import { formatSpecConversion, profilesOfSize, resolveSpecProfile } from '../../domain/specProfile'
+import { compareProfiles, formatSpecConversion, profilesOfSize, resolveSpecProfile } from '../../domain/specProfile'
 import { errMsg } from '../../utils/errors'
 import type { Goods, SpecProfile, Supplier } from '../../types'
 
@@ -82,11 +82,10 @@ const specErr = ref('')
 // ── Supplier options ─────────────────────────────────────────────────────
 const supplierSelectOptions = computed(() => {
   return props.suppliers.map(s => {
-    const subParts = [supplierTypeLabel(s.type), s.address].filter(Boolean)
     return {
       label: s.name,
       value: s.id,
-      subtext: subParts.join(' · '),
+      subtext: supplierTypeLabel(s.type),
     }
   })
 })
@@ -96,6 +95,12 @@ const supplierBrandOptions = computed(() => {
   return Array.from(new Set(
     (supplier?.brands ?? []).map(brand => brand.trim()).filter(Boolean),
   ))
+})
+
+const brandPlaceholder = computed(() => {
+  if (!form.supplierId) return '请先选择供货商...'
+  if (supplierBrandOptions.value.length === 0) return '未维护品牌'
+  return '请选择品牌...'
 })
 
 function onSupplierChange(val: any) {
@@ -112,6 +117,46 @@ const localUnits = ref<string[]>([])
 const addingUnit = ref(false)
 const newUnit = ref('')
 const unitErr = ref('')
+
+/**
+ * 单位这一栏压着两件不同的事：
+ * - **选一个单位**：每建一个编号都要做一次，是这个弹窗的主路径；
+ * - **改单位字典**：几个月才有一次，删掉的是全局字典项，别的商品也在用。
+ *
+ * 原来把删除叉常驻在 chip 里，等于把破坏性操作摆在每天都要点的目标上，误触只是迟早的事。
+ * 所以拆开：默认态没有删除入口，只能选；维护要先进「管理单位」，删之前还要就地再确认一次。
+ */
+const managingUnits = ref(false)
+const pendingDeleteUnit = ref('')
+
+/**
+ * 这个单位还有没有人用。用着的一律不给删——字典里删了，
+ * 商品和换算规则上的单位文本还在，之后想把同一个单位再选回来都选不出来。
+ */
+function unitUsage(unit: string) {
+  if (form.unit === unit) return '当前商品正在用这个单位'
+  if (specProfiles.value.some(item => item.subUnit === unit || item.baseUnit === unit)) {
+    return '「规格换算」里的规则用到了这个单位'
+  }
+  return ''
+}
+
+function toggleManageUnits() {
+  managingUnits.value = !managingUnits.value
+  pendingDeleteUnit.value = ''
+  unitErr.value = ''
+}
+
+/** 管理态下点 chip = 请求删除（先就地确认）；被占用的直接说明原因，不进确认。 */
+function requestRemoveUnit(unit: string) {
+  const usage = unitUsage(unit)
+  if (usage) {
+    unitErr.value = usage + '，不能删除'
+    return
+  }
+  unitErr.value = ''
+  pendingDeleteUnit.value = unit
+}
 
 // ── Specs ─────────────────────────────────────────────────────────────────
 const localSpecs = ref<string[]>([])
@@ -135,16 +180,70 @@ const sizeProfiles = computed(() => profilesOfSize(specProfiles.value, form.spec
 const resolvedProfile = computed(() =>
   resolveSpecProfile(specProfiles.value, form.spec, form.specId, form.unit))
 
+/**
+ * 这个尺寸下的全部规则，**不筛录入单位**。
+ * 判断「规格资料配没配过」和带出默认单位都得用它：单位这时候还没定下来，
+ * 拿 sizeProfiles（已按 form.unit 筛过）去判会把刚选的规格误判成没配换算。
+ */
+const sizeProfilesAny = computed(() => profilesOfSize(specProfiles.value, form.spec))
+
+/** 尺寸的代表规则：优先当前解析到的那条，其次默认那条。同尺寸的 mm/cm 本该一致，取谁都行，取默认最稳。 */
+const representativeProfile = computed(() => {
+  const list = sizeProfilesAny.value
+  if (list.length === 0) return null
+  const resolvedId = resolvedProfile.value?.profile.id
+  return list.find(item => item.id === resolvedId) ?? list.find(item => item.isDefault) ?? list[0]
+})
+
+/**
+ * 规格单位（mm/cm/m）在「规格换算」页已经跟着尺寸定过一次，这里只做展示：
+ * 两处各填一遍迟早会对不上，而对不上时没人知道该信哪个。
+ * 只有选到还没配换算的规格，才退回让用户自己指定。
+ */
+const specUnitLocked = computed(() => representativeProfile.value !== null)
+
+const effectiveSpecUnit = computed<SpecDimensionUnit>(() =>
+  specUnitLocked.value
+    ? ((representativeProfile.value!.specUnit ?? '') as SpecDimensionUnit)
+    : specDimensionUnit.value)
+
+/**
+ * 选了规格就把该规格默认规则里的录入单位带出来——单位跟着规格走是常态，
+ * 让用户在已经定好的东西上再点一次是白让人点。没配换算的规格不动，由用户自己选。
+ *
+ * 只在尺寸真的换掉时带一次：否则用户改完单位再回头修一个规格错字，单位又被拨回去。
+ */
+const autoUnitAppliedFor = ref('')
+
+function applyProfileUnit(spec: string) {
+  const size = spec.trim()
+  if (!size || size === autoUnitAppliedFor.value) return
+  const list = profilesOfSize(specProfiles.value, size)
+  if (list.length === 0) return
+  const preferred = (list.find(item => item.isDefault) ?? list[0]).subUnit.trim()
+  if (!preferred) return
+  autoUnitAppliedFor.value = size
+  // 换算规则里的单位不一定在单位字典里（字典是另一处维护的），本地补上才选得中
+  if (!localUnits.value.includes(preferred)) localUnits.value.push(preferred)
+  selectUnit(preferred)
+}
+
+function onSpecChange(value: string) {
+  specErr.value = ''
+  applyProfileUnit(value)
+}
+
 const specBindOptions = computed(() => {
-  const options = sizeProfiles.value.map(profile => ({
-    label: formatSpecConversion(profile) || '未填写换算',
-    value: profile.id,
-  }))
-  const fallback = sizeProfiles.value.find(profile => profile.isDefault)
-  return [
-    { label: fallback ? `跟随默认（${formatSpecConversion(fallback)}）` : '跟随默认', value: 0 },
-    ...options,
-  ]
+  const fallback = sizeProfiles.value.find(profile => profile.isDefault) ?? sizeProfiles.value[0]
+  const sorted = [...sizeProfiles.value].sort(compareProfiles)
+  return sorted.map(profile => {
+    const isDefault = fallback && profile.id === fallback.id
+    const baseLabel = formatSpecConversion(profile) || '未填写换算'
+    return {
+      label: isDefault ? `${baseLabel}（默认）` : baseLabel,
+      value: isDefault ? 0 : profile.id,
+    }
+  })
 })
 
 function syncUnits() {
@@ -206,15 +305,23 @@ watch(() => props.visible, (v) => {
   specErr.value = ''
   addingUnit.value = false
   newUnit.value = ''
+  autoUnitAppliedFor.value = ''
+  managingUnits.value = false
+  pendingDeleteUnit.value = ''
 })
 
-// 换了尺寸或换了录入单位，原先绑定的那条多半已经管不着这一行了，退回跟随默认，
-// 免得安静地用错换算（比如把「片/箱」那条留给了改成按「条」卖的编号）
-watch([() => form.spec, () => form.unit], () => {
-  if (form.specId > 0 && !sizeProfiles.value.some(profile => profile.id === form.specId)) {
-    form.specId = 0
+// 换了尺寸、录入单位或换算规则变动时，校验当前绑定的规格：
+// 若绑定的恰好是当前默认规则，或该规则已不在当前尺寸+单位规则列表中，归一化为 0（跟随默认）
+watch([() => form.spec, () => form.unit, sizeProfiles], () => {
+  if (form.specId > 0) {
+    const fallback = sizeProfiles.value.find(profile => profile.isDefault) ?? sizeProfiles.value[0]
+    if (fallback && form.specId === fallback.id) {
+      form.specId = 0
+    } else if (!sizeProfiles.value.some(profile => profile.id === form.specId)) {
+      form.specId = 0
+    }
   }
-})
+}, { immediate: true })
 
 watch(() => props.goodsUnits, syncUnits, { deep: true, immediate: true })
 watch(() => props.goodsSpecs, syncSpecs, { deep: true, immediate: true })
@@ -243,7 +350,7 @@ async function doSave(closeAfterSave = true) {
     code: form.code.trim(),
     brand: form.brand.trim(),
     spec: cleanSpec,
-    specUnit: specDimensionUnit.value,
+    specUnit: effectiveSpecUnit.value,
     specId: form.specId,
     unit: form.unit.trim(),
     supplierId,
@@ -295,10 +402,11 @@ async function removeUnit(unit: string) {
   try {
     await deleteGoodsUnit(unit)
     localUnits.value = localUnits.value.filter(item => item !== unit)
-    if (form.unit === unit) form.unit = localUnits.value[0] ?? ''
     emit('unitAdded', unit)
   } catch (error) {
     unitErr.value = errMsg(error, '删除单位失败')
+  } finally {
+    pendingDeleteUnit.value = ''
   }
 }
 
@@ -371,21 +479,35 @@ function onUpdateVisible(v: boolean) {
               :options="localSpecs"
               placeholder="输入或选择规格..."
               :class="{ 'p-invalid': !!specErr }"
-              @change="specErr = ''"
+              @change="onSpecChange"
             />
             <small v-if="specErr" class="g-err">{{ specErr }}</small>
           </div>
 
           <div class="g-field">
-            <label class="g-label">规格单位</label>
-            <div class="g-dim-seg" role="radiogroup" aria-label="规格单位">
+            <label class="g-label g-label-line">
+              <span>规格单位</span>
+              <span v-if="specUnitLocked" class="g-label-lock">
+                <FluentIcon name="lock" :size="10" />
+                <span>规格换算</span>
+              </span>
+            </label>
+            <div
+              class="g-dim-seg"
+              :class="{ 'is-locked': specUnitLocked }"
+              role="radiogroup"
+              aria-label="规格单位"
+              :aria-readonly="specUnitLocked"
+              :title="specUnitLocked ? '该规格的单位已在「规格换算」里设定，这里只作展示' : ''"
+            >
               <button
                 v-for="opt in SPEC_DIMENSION_UNITS"
                 :key="opt.label"
                 type="button"
                 role="radio"
-                :aria-checked="specDimensionUnit === opt.value"
-                :class="{ active: specDimensionUnit === opt.value }"
+                :aria-checked="effectiveSpecUnit === opt.value"
+                :disabled="specUnitLocked"
+                :class="{ active: effectiveSpecUnit === opt.value }"
                 @click="specDimensionUnit = opt.value"
               >{{ opt.label }}</button>
             </div>
@@ -399,7 +521,7 @@ function onUpdateVisible(v: boolean) {
             <span class="g-spec-profile-text">{{ formatSpecConversion(resolvedProfile.profile) || '未填写换算' }}</span>
             <span v-if="resolvedProfile.source === 'default'" class="g-spec-profile-tag">跟随默认</span>
             <Select
-              v-if="specBindOptions.length > 2"
+              v-if="specBindOptions.length > 1"
               v-model="form.specId"
               :options="specBindOptions"
               option-label="label"
@@ -411,8 +533,8 @@ function onUpdateVisible(v: boolean) {
           <template v-else>
             <FluentIcon name="info-circle" :size="13" class="g-spec-profile-icon" />
             <span class="g-spec-profile-empty">
-              该尺寸下按「{{ form.unit || '—' }}」录入的编号还没有换算资料，
-              可到「基础档案 → 规格换算」里添加；不填也不影响开单
+              「{{ form.unit || '—' }}」还没有换算规则，
+              可到「基础档案 → 规格换算」里添加。
             </span>
           </template>
         </div>
@@ -425,23 +547,54 @@ function onUpdateVisible(v: boolean) {
       <div class="g-section">
         <!-- 计量单位 (Tags) -->
         <div class="g-field">
-          <label class="g-label">计量单位 <span class="g-req">*</span></label>
-          <div class="g-unit-tags" role="radiogroup" aria-label="商品单位">
+          <label class="g-label g-label-line">
+            <span>计量单位 <span class="g-req">*</span></span>
             <button
-              v-for="unit in localUnits"
-              :key="unit"
+              v-if="localUnits.length > 0"
               type="button"
-              role="radio"
-              :aria-checked="form.unit === unit"
-              :class="['g-unit-chip', { active: form.unit === unit }]"
-              @click="selectUnit(unit)"
+              class="g-label-action"
+              :class="{ active: managingUnits }"
+              @click="toggleManageUnits"
             >
-              <FluentIcon name="checkmark" :size="11" class="g-chip-check" />
-              <span>{{ unit }}</span>
-              <span class="g-chip-del" title="删除" @click.stop="removeUnit(unit)">
-                <FluentIcon name="dismiss" :size="9" />
-              </span>
+              <FluentIcon :name="managingUnits ? 'checkmark' : 'settings'" :size="10" />
+              <span>{{ managingUnits ? '完成' : '管理单位' }}</span>
             </button>
+          </label>
+          <div
+            class="g-unit-tags"
+            :class="{ 'is-managing': managingUnits }"
+            :role="managingUnits ? 'group' : 'radiogroup'"
+            aria-label="商品单位"
+          >
+            <template v-for="unit in localUnits" :key="unit">
+              <!-- 就地二次确认：删的是全局字典，值得多点一下；占原来那颗 chip 的位置，不顶高弹窗 -->
+              <span v-if="pendingDeleteUnit === unit" class="g-unit-chip g-unit-confirm">
+                <span class="g-confirm-text">删除「{{ unit }}」</span>
+                <button type="button" class="g-confirm-yes" @click="removeUnit(unit)">删除</button>
+                <button type="button" class="g-confirm-no" @click="pendingDeleteUnit = ''">取消</button>
+              </span>
+              <button
+                v-else
+                type="button"
+                :role="managingUnits ? undefined : 'radio'"
+                :aria-checked="managingUnits ? undefined : form.unit === unit"
+                :title="managingUnits ? (unitUsage(unit) || ('删除单位「' + unit + '」')) : ''"
+                :class="['g-unit-chip', {
+                  active: !managingUnits && form.unit === unit,
+                  'is-locked-unit': managingUnits && !!unitUsage(unit),
+                }]"
+                @click="managingUnits ? requestRemoveUnit(unit) : selectUnit(unit)"
+              >
+                <FluentIcon v-if="!managingUnits" name="checkmark" :size="11" class="g-chip-check" />
+                <span>{{ unit }}</span>
+                <FluentIcon
+                  v-if="managingUnits"
+                  :name="unitUsage(unit) ? 'lock' : 'dismiss'"
+                  :size="11"
+                  class="g-chip-del"
+                />
+              </button>
+            </template>
             <button v-if="!addingUnit" type="button" class="g-unit-chip g-unit-add" @click="addingUnit = true">
               <FluentIcon name="add" :size="11" />
               <span>新增</span>
@@ -463,7 +616,7 @@ function onUpdateVisible(v: boolean) {
               :model-value="form.supplierId"
               :options="supplierSelectOptions"
               placeholder="请选择供货商..."
-              search-placeholder="输入供货商名称/地址过滤..."
+              search-placeholder="输入供货商名称/类型过滤..."
               :allow-custom="false"
               :clearable="true"
               :class="{ 'p-invalid': supplierErr }"
@@ -473,17 +626,27 @@ function onUpdateVisible(v: boolean) {
           </div>
 
           <div class="g-field">
-            <label class="g-label">品牌</label>
+            <label class="g-label g-label-line">
+              <span>品牌</span>
+              <span
+                v-if="form.supplierId && supplierBrandOptions.length === 0"
+                class="g-label-lock"
+                title="该供货商未维护品牌，请通过供货商管理新增"
+              >
+                <FluentIcon name="info-circle" :size="10" />
+                <span>未维护品牌</span>
+              </span>
+            </label>
             <FbSearchSelect
               v-model="form.brand"
               :options="supplierBrandOptions"
-              placeholder="请选择或输入品牌..."
-              search-placeholder="搜索或输入品牌..."
-              :disabled="!form.supplierId"
-              :allow-custom="true"
+              :placeholder="brandPlaceholder"
+              search-placeholder="搜索品牌..."
+              :disabled="!form.supplierId || supplierBrandOptions.length === 0"
+              :allow-custom="false"
               :clearable="true"
+              :title="form.supplierId && supplierBrandOptions.length === 0 ? '该供货商未维护品牌，请通过供货商管理新增' : ''"
             />
-            <small v-if="form.supplierId && supplierBrandOptions.length === 0" class="g-hint">该供货商未维护品牌，可直接输入</small>
           </div>
         </div>
       </div>
@@ -606,6 +769,44 @@ function onUpdateVisible(v: boolean) {
   line-height: 1;
 }
 
+/*
+ * 标签行右侧挂状态标记：写在控件下面会让弹窗随规格有没有换算资料忽高忽低，
+ * 标签这一行本来就在，挂在这里高度恒定（图标 10px < 标签 12px 的行高）。
+ */
+.g-label-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.g-label-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fui-text-3, #616161);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+.g-label-action:hover,
+.g-label-action.active { color: var(--fui-brand, #0F6CBD); }
+
+.g-label-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--fui-text-3, #616161);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+
 .g-req {
   color: var(--fui-status-danger-fg, #BC1010);
   font-weight: 700;
@@ -685,6 +886,23 @@ function onUpdateVisible(v: boolean) {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
+/* 规格已有换算资料时这里只是展示：保留分段控件的样子（值一眼可见），但不接受点击 */
+.g-dim-seg.is-locked {
+  background: var(--fui-neutral-bg-3, #F5F5F5);
+}
+.g-dim-seg.is-locked button {
+  cursor: default;
+  opacity: 0.75;
+}
+.g-dim-seg.is-locked button:hover {
+  color: var(--fui-text-2, #424242);
+  background: transparent;
+}
+.g-dim-seg.is-locked button.active {
+  color: var(--fui-brand, #0F6CBD);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+}
+
 /* Spec Autocomplete options */
 .g-spec-opt {
   display: flex; align-items: center; gap: 7px;
@@ -746,9 +964,14 @@ function onUpdateVisible(v: boolean) {
   font-weight: 600;
 }
 
-.g-chip-check { display: none; font-size: 11px; }
+.g-chip-check {
+  flex-shrink: 0;
+  visibility: hidden;
+  font-size: 11px;
+}
 .g-unit-chip.active .g-chip-check {
-  display: inline-block; color: var(--fui-brand, #0F6CBD);
+  visibility: visible;
+  color: var(--fui-brand, #0F6CBD);
 }
 
 .g-unit-add {
@@ -762,13 +985,61 @@ function onUpdateVisible(v: boolean) {
 }
 
 .g-chip-del {
-  width: 14px; height: 14px;
-  border-radius: 2px;
-  display: inline-flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
   color: var(--fui-text-3);
 }
-.g-unit-chip.active .g-chip-del { color: var(--fui-brand); }
-.g-chip-del:hover { background: rgba(0,0,0,.08); }
+
+/* 管理态：整颗 chip 就是删除目标，不再有藏在选择目标里的小叉 */
+.g-unit-tags.is-managing .g-unit-chip {
+  border-style: dashed;
+}
+.g-unit-tags.is-managing .g-unit-chip:hover {
+  border-color: var(--fui-status-danger-fg, #BC1010);
+  background: var(--fui-status-danger-bg, #FDF3F4);
+  color: var(--fui-status-danger-fg, #BC1010);
+}
+.g-unit-tags.is-managing .g-unit-chip:hover .g-chip-del {
+  color: inherit;
+}
+.g-unit-chip.is-locked-unit {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.g-unit-tags.is-managing .g-unit-chip.is-locked-unit:hover {
+  border-color: var(--fui-stroke-2, #E0E0E0);
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+  color: var(--fui-text-2, #424242);
+}
+
+.g-unit-confirm {
+  gap: 6px;
+  cursor: default;
+  padding: 0 6px 0 9px;
+  border-color: var(--fui-status-danger-fg, #BC1010);
+  background: var(--fui-status-danger-bg, #FDF3F4);
+  color: var(--fui-status-danger-fg, #BC1010);
+}
+.g-confirm-text { font-weight: 600; }
+.g-confirm-yes,
+.g-confirm-no {
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  font: inherit; font-size: 11px; font-weight: 600;
+  cursor: pointer;
+}
+.g-confirm-yes {
+  background: var(--fui-status-danger-fg, #BC1010);
+  color: #fff;
+}
+.g-confirm-no {
+  background: transparent;
+  border-color: var(--fui-stroke-2, #E0E0E0);
+  color: var(--fui-text-2, #424242);
+  font-weight: 500;
+}
+.g-confirm-no:hover { background: rgba(0, 0, 0, .05); }
 
 .g-unit-add-row {
   display: flex; align-items: center; gap: 6px;

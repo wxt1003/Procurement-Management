@@ -2,9 +2,10 @@
 import { reactive, watch, ref } from 'vue'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
-import { addSupplierType, deleteSupplierType, getSuppliers } from '../../services/supplierService'
+import { addSupplierType, deleteSupplierType, updateSupplierType, getSuppliers } from '../../services/supplierService'
+import { getGoods } from '../../services/goodsService'
 import { errMsg } from '../../utils/errors'
-import type { Supplier, CreateSupplierDto } from '../../types'
+import type { Supplier, CreateSupplierDto, Goods } from '../../types'
 
 const props = withDefaults(
   defineProps<{
@@ -41,23 +42,70 @@ const form = reactive<CreateSupplierDto>({
 
 const nameErr = ref('')
 const fallbackSuppliers = ref<Supplier[]>([])
+const supplierGoods = ref<Goods[]>([])
+
 const localTypes = ref<string[]>([])
+const managingTypes = ref(false)
+const pendingDeleteType = ref('')
 const addingType = ref(false)
 const newType = ref('')
+const editingType = ref('')
+const editingTypeName = ref('')
 const typeErr = ref('')
+
+const managingBrands = ref(false)
+const pendingDeleteBrand = ref('')
 const addingBrand = ref(false)
 const newBrand = ref('')
 const editingBrandIndex = ref<number | null>(null)
 const editingBrandName = ref('')
 const brandErr = ref('')
 
-function normalizeType(type: string) {
-  return LEGACY_TYPE_LABEL[type] ?? type
+async function loadSupplierGoods() {
+  if (props.editing && props.editing.id) {
+    try {
+      supplierGoods.value = await getGoods({ supplierId: props.editing.id })
+    } catch {
+      supplierGoods.value = []
+    }
+  } else {
+    supplierGoods.value = []
+  }
+}
+
+function brandUsage(brand: string): string {
+  const clean = brand.trim().toLowerCase()
+  if (!clean) return ''
+  const match = supplierGoods.value.find(g => g.brand?.trim().toLowerCase() === clean)
+  if (match) {
+    return `已有商品编号「${match.code}」正在使用该品牌`
+  }
+  return ''
+}
+
+function typeUsage(type: string): string {
+  const clean = type.trim().toLowerCase()
+  if (!clean) return ''
+  if (form.type.trim().toLowerCase() === clean) {
+    return '当前供应商正在使用该分类'
+  }
+  const list = (props.existingSuppliers && props.existingSuppliers.length > 0)
+    ? props.existingSuppliers
+    : fallbackSuppliers.value
+  const match = list.find(s => s.type?.trim().toLowerCase() === clean)
+  if (match) {
+    return `已有供应商「${match.name}」正在使用该分类`
+  }
+  return ''
 }
 
 function syncTypes() {
   const incoming = props.supplierTypes.map(normalizeType)
   localTypes.value = [...incoming.filter(Boolean)]
+}
+
+function normalizeType(type: string) {
+  return LEGACY_TYPE_LABEL[type] ?? type
 }
 
 function isDuplicateSupplierName(name: string): boolean {
@@ -89,6 +137,24 @@ function validateName(): boolean {
 watch(() => props.visible, async (v) => {
   if (!v) return
   syncTypes()
+  managingBrands.value = false
+  pendingDeleteBrand.value = ''
+  editingBrandIndex.value = null
+  editingBrandName.value = ''
+  addingBrand.value = false
+  newBrand.value = ''
+  brandErr.value = ''
+
+  managingTypes.value = false
+  pendingDeleteType.value = ''
+  editingType.value = ''
+  editingTypeName.value = ''
+  addingType.value = false
+  newType.value = ''
+  typeErr.value = ''
+
+  void loadSupplierGoods()
+
   if (!props.existingSuppliers || props.existingSuppliers.length === 0) {
     try {
       fallbackSuppliers.value = await getSuppliers()
@@ -112,14 +178,6 @@ watch(() => props.visible, async (v) => {
     form.remark  = ''
   }
   nameErr.value = ''
-  typeErr.value = ''
-  addingType.value = false
-  newType.value = ''
-  addingBrand.value = false
-  newBrand.value = ''
-  editingBrandIndex.value = null
-  editingBrandName.value = ''
-  brandErr.value = ''
 })
 
 watch(() => props.supplierTypes, syncTypes, { deep: true, immediate: true })
@@ -128,6 +186,55 @@ function doSave() {
   if (!validateName()) return
   if (!form.type.trim()) { typeErr.value = '请选择或新增分类'; return }
   emit('save', { ...form, name: form.name.trim(), brands: [...form.brands] })
+}
+
+function toggleManageBrands() {
+  managingBrands.value = !managingBrands.value
+  pendingDeleteBrand.value = ''
+  editingBrandIndex.value = null
+  brandErr.value = ''
+}
+
+function requestRemoveBrand(brand: string) {
+  const usage = brandUsage(brand)
+  if (usage) {
+    brandErr.value = usage + '，不能删除'
+    return
+  }
+  brandErr.value = ''
+  pendingDeleteBrand.value = brand
+}
+
+function confirmDeleteBrand(index: number) {
+  form.brands.splice(index, 1)
+  pendingDeleteBrand.value = ''
+  brandErr.value = ''
+}
+
+function beginEditBrand(index: number) {
+  editingBrandIndex.value = index
+  editingBrandName.value = form.brands[index]
+  pendingDeleteBrand.value = ''
+  brandErr.value = ''
+}
+
+function confirmEditBrand(index: number) {
+  const clean = editingBrandName.value.trim()
+  if (!clean) { brandErr.value = '品牌名称不能为空'; return }
+  if (form.brands.some((brand, brandIndex) => brandIndex !== index && brand.toLowerCase() === clean.toLowerCase())) {
+    brandErr.value = '该品牌已存在'
+    return
+  }
+  form.brands[index] = clean
+  editingBrandIndex.value = null
+  editingBrandName.value = ''
+  brandErr.value = ''
+}
+
+function cancelEditBrand() {
+  editingBrandIndex.value = null
+  editingBrandName.value = ''
+  brandErr.value = ''
 }
 
 function confirmAddBrand() {
@@ -140,29 +247,75 @@ function confirmAddBrand() {
   brandErr.value = ''
 }
 
-function beginEditBrand(index: number) {
-  editingBrandIndex.value = index
-  editingBrandName.value = form.brands[index]
-  brandErr.value = ''
+function toggleManageTypes() {
+  managingTypes.value = !managingTypes.value
+  pendingDeleteType.value = ''
+  editingType.value = ''
+  typeErr.value = ''
 }
 
-function confirmEditBrand(index: number) {
-  const clean = editingBrandName.value.trim()
-  if (!clean) { brandErr.value = '品牌名称不能为空'; return }
-  if (form.brands.some((brand, brandIndex) => brandIndex !== index && brand.toLowerCase() === clean.toLowerCase())) { brandErr.value = '该品牌已存在'; return }
-  form.brands[index] = clean
-  editingBrandIndex.value = null
-  editingBrandName.value = ''
-  brandErr.value = ''
+function requestRemoveType(type: string) {
+  const usage = typeUsage(type)
+  if (usage) {
+    typeErr.value = usage + '，不能删除'
+    return
+  }
+  typeErr.value = ''
+  pendingDeleteType.value = type
 }
 
-function removeBrand(index: number) {
-  form.brands.splice(index, 1)
-  if (editingBrandIndex.value === index) editingBrandIndex.value = null
-  brandErr.value = ''
+async function confirmDeleteType(type: string) {
+  try {
+    await deleteSupplierType(type)
+    localTypes.value = localTypes.value.filter(item => item !== type)
+    if (form.type === type) form.type = localTypes.value[0] ?? ''
+    emit('typeAdded', type)
+  } catch (error) {
+    typeErr.value = errMsg(error, '删除分类失败')
+  } finally {
+    pendingDeleteType.value = ''
+  }
+}
+
+function beginEditType(type: string) {
+  editingType.value = type
+  editingTypeName.value = type
+  pendingDeleteType.value = ''
+  typeErr.value = ''
+}
+
+async function confirmEditType(oldType: string) {
+  const clean = editingTypeName.value.trim()
+  if (!clean) { typeErr.value = '分类名称不能为空'; return }
+  if (clean === oldType) {
+    editingType.value = ''
+    return
+  }
+  if (localTypes.value.some(t => t !== oldType && t.toLowerCase() === clean.toLowerCase())) {
+    typeErr.value = '该分类已存在'
+    return
+  }
+  try {
+    const saved = await updateSupplierType(oldType, clean)
+    const idx = localTypes.value.indexOf(oldType)
+    if (idx >= 0) localTypes.value[idx] = saved
+    if (form.type === oldType) form.type = saved
+    emit('typeAdded', saved)
+    editingType.value = ''
+    typeErr.value = ''
+  } catch (error) {
+    typeErr.value = errMsg(error, '修改分类失败')
+  }
+}
+
+function cancelEditType() {
+  editingType.value = ''
+  editingTypeName.value = ''
+  typeErr.value = ''
 }
 
 function selectType(type: string) {
+  if (managingTypes.value) return
   form.type = type
   typeErr.value = ''
 }
@@ -185,17 +338,6 @@ async function confirmAddType() {
     newType.value = ''
   } catch (error) {
     typeErr.value = errMsg(error, '新增类型失败')
-  }
-}
-
-async function removeType(type: string) {
-  try {
-    await deleteSupplierType(type)
-    localTypes.value = localTypes.value.filter(item => item !== type)
-    if (form.type === type) form.type = localTypes.value[0] ?? ''
-    emit('typeAdded', type)
-  } catch (error) {
-    typeErr.value = errMsg(error, '删除类型失败')
   }
 }
 
@@ -293,15 +435,27 @@ function onUpdateVisible(v: boolean) {
               <label class="f-label">经营 / 代理品牌</label>
               <span class="f-count-badge tnum">{{ form.brands.length }} 个</span>
             </div>
-            <button
-              v-if="!addingBrand"
-              type="button"
-              class="f-action-link"
-              @click="addingBrand = true"
-            >
-              <FluentIcon name="add" :size="12" />
-              <span>添加品牌</span>
-            </button>
+            <div class="f-header-actions">
+              <button
+                v-if="form.brands.length > 0"
+                type="button"
+                class="f-action-manage"
+                :class="{ active: managingBrands }"
+                @click="toggleManageBrands"
+              >
+                <FluentIcon :name="managingBrands ? 'checkmark' : 'settings'" :size="10" />
+                <span>{{ managingBrands ? '完成' : '管理品牌' }}</span>
+              </button>
+              <button
+                v-if="!addingBrand"
+                type="button"
+                class="f-action-link"
+                @click="addingBrand = true; managingBrands = false"
+              >
+                <FluentIcon name="add" :size="12" />
+                <span>添加品牌</span>
+              </button>
+            </div>
           </div>
 
           <!-- 新增品牌输入条 -->
@@ -320,38 +474,80 @@ function onUpdateVisible(v: boolean) {
           <small v-if="brandErr" class="f-err-text">{{ brandErr }}</small>
 
           <!-- 品牌胶囊流 -->
-          <div v-if="form.brands.length" class="f-brand-chips">
-            <div
-              v-for="(brand, index) in form.brands"
-              :key="index"
-              class="f-brand-chip"
-            >
-              <template v-if="editingBrandIndex === index">
+          <div
+            v-if="form.brands.length"
+            class="f-brand-chips"
+            :class="{ 'is-managing': managingBrands }"
+          >
+            <template v-for="(brand, index) in form.brands" :key="brand">
+              <!-- 就地删除二次确认 -->
+              <span v-if="pendingDeleteBrand === brand" class="f-brand-chip f-chip-confirm">
+                <span class="f-confirm-text">删除「{{ brand }}」</span>
+                <button type="button" class="f-confirm-yes" @click="confirmDeleteBrand(index)">删除</button>
+                <button type="button" class="f-confirm-no" @click="pendingDeleteBrand = ''">取消</button>
+              </span>
+
+              <!-- 就地编辑输入框 -->
+              <div v-else-if="editingBrandIndex === index" class="f-brand-chip is-editing">
                 <InputText
                   v-model="editingBrandName"
                   class="f-input-chip-edit"
                   autofocus
                   @keyup.enter="confirmEditBrand(index)"
-                  @keyup.esc="editingBrandIndex = null"
+                  @keyup.esc="cancelEditBrand"
                 />
                 <button type="button" class="f-chip-btn check" title="保存" @click="confirmEditBrand(index)">
                   <FluentIcon name="checkmark" :size="12" />
                 </button>
-                <button type="button" class="f-chip-btn cancel" title="取消" @click="editingBrandIndex = null">
+                <button type="button" class="f-chip-btn cancel" title="取消" @click="cancelEditBrand">
                   <FluentIcon name="dismiss" :size="12" />
                 </button>
-              </template>
-              <template v-else>
+              </div>
+
+              <!-- 正常模式 / 管理模式 Chip -->
+              <div
+                v-else
+                class="f-brand-chip"
+                :class="{
+                  'is-locked': managingBrands && !!brandUsage(brand),
+                }"
+              >
                 <FluentIcon name="tag" :size="12" class="f-brand-icon" />
-                <span class="f-brand-name">{{ brand }}</span>
-                <button type="button" class="f-chip-btn" title="编辑" @click="beginEditBrand(index)">
-                  <FluentIcon name="edit" :size="11" />
-                </button>
-                <button type="button" class="f-chip-btn remove" title="删除" @click="removeBrand(index)">
-                  <FluentIcon name="dismiss" :size="11" />
-                </button>
-              </template>
-            </div>
+                <span class="f-brand-name" :title="brand">{{ brand }}</span>
+
+                <!-- 管理模式专属操作 -->
+                <template v-if="managingBrands">
+                  <!-- 编辑按钮：无论是否被关联均允许编辑 -->
+                  <button
+                    type="button"
+                    class="f-chip-btn"
+                    title="编辑品牌名称"
+                    @click="beginEditBrand(index)"
+                  >
+                    <FluentIcon name="edit" :size="11" />
+                  </button>
+                  <!-- 锁定图标：被关联则只允许编辑，不允许删除 -->
+                  <span
+                    v-if="brandUsage(brand)"
+                    class="f-chip-btn locked"
+                    :title="brandUsage(brand) + '，不能删除'"
+                    @click="requestRemoveBrand(brand)"
+                  >
+                    <FluentIcon name="lock" :size="11" />
+                  </span>
+                  <!-- 删除按钮：未被关联则允许删除 -->
+                  <button
+                    v-else
+                    type="button"
+                    class="f-chip-btn remove"
+                    title="删除品牌"
+                    @click="requestRemoveBrand(brand)"
+                  >
+                    <FluentIcon name="dismiss" :size="11" />
+                  </button>
+                </template>
+              </div>
+            </template>
           </div>
           <p v-else-if="!addingBrand" class="f-empty-hint">暂未添加经营品牌（选填）</p>
         </div>
@@ -365,15 +561,27 @@ function onUpdateVisible(v: boolean) {
         <div class="f-field">
           <div class="f-field-header">
             <label class="f-label">供应商分类 <span class="f-req">*</span></label>
-            <button
-              v-if="!addingType"
-              type="button"
-              class="f-action-link"
-              @click="addingType = true"
-            >
-              <FluentIcon name="add" :size="12" />
-              <span>新增分类</span>
-            </button>
+            <div class="f-header-actions">
+              <button
+                v-if="localTypes.length > 0"
+                type="button"
+                class="f-action-manage"
+                :class="{ active: managingTypes }"
+                @click="toggleManageTypes"
+              >
+                <FluentIcon :name="managingTypes ? 'checkmark' : 'settings'" :size="10" />
+                <span>{{ managingTypes ? '完成' : '管理分类' }}</span>
+              </button>
+              <button
+                v-if="!addingType"
+                type="button"
+                class="f-action-link"
+                @click="addingType = true; managingTypes = false"
+              >
+                <FluentIcon name="add" :size="12" />
+                <span>新增分类</span>
+              </button>
+            </div>
           </div>
 
           <!-- 新增分类输入条 -->
@@ -392,25 +600,80 @@ function onUpdateVisible(v: boolean) {
           <small v-if="typeErr" class="f-err-text">{{ typeErr }}</small>
 
           <!-- 分类胶囊药丸流 -->
-          <div class="f-type-pills">
-            <button
-              v-for="t in localTypes"
-              :key="t"
-              type="button"
-              class="f-type-pill"
-              :class="{ active: form.type === t }"
-              @click="selectType(t)"
-            >
-              <FluentIcon v-if="form.type === t" name="checkmark" :size="12" class="f-type-check" />
-              <span>{{ t }}</span>
-              <span
-                class="f-type-remove"
-                title="删除此分类"
-                @click.stop="removeType(t)"
-              >
-                <FluentIcon name="dismiss" :size="10" />
+          <div
+            class="f-type-pills"
+            :class="{ 'is-managing': managingTypes }"
+          >
+            <template v-for="t in localTypes" :key="t">
+              <!-- 就地删除二次确认 -->
+              <span v-if="pendingDeleteType === t" class="f-type-pill f-chip-confirm">
+                <span class="f-confirm-text">删除「{{ t }}」</span>
+                <button type="button" class="f-confirm-yes" @click="confirmDeleteType(t)">删除</button>
+                <button type="button" class="f-confirm-no" @click="pendingDeleteType = ''">取消</button>
               </span>
-            </button>
+
+              <!-- 就地编辑输入框 -->
+              <div v-else-if="editingType === t" class="f-type-pill is-editing">
+                <InputText
+                  v-model="editingTypeName"
+                  class="f-input-pill-edit"
+                  autofocus
+                  @keyup.enter="confirmEditType(t)"
+                  @keyup.esc="cancelEditType"
+                />
+                <button type="button" class="f-chip-btn check" title="保存" @click="confirmEditType(t)">
+                  <FluentIcon name="checkmark" :size="12" />
+                </button>
+                <button type="button" class="f-chip-btn cancel" title="取消" @click="cancelEditType">
+                  <FluentIcon name="dismiss" :size="12" />
+                </button>
+              </div>
+
+              <!-- 正常模式 / 管理模式 Pill -->
+              <button
+                v-else
+                type="button"
+                class="f-type-pill"
+                :class="{
+                  active: !managingTypes && form.type === t,
+                  'is-locked': managingTypes && !!typeUsage(t),
+                }"
+                @click="managingTypes ? (typeUsage(t) ? requestRemoveType(t) : undefined) : selectType(t)"
+              >
+                <FluentIcon v-if="!managingTypes && form.type === t" name="checkmark" :size="12" class="f-type-check" />
+                <span>{{ t }}</span>
+
+                <!-- 管理模式专属操作 -->
+                <template v-if="managingTypes">
+                  <!-- 编辑按钮：无论是否被关联均允许编辑 -->
+                  <span
+                    class="f-chip-btn"
+                    title="编辑分类名称"
+                    @click.stop="beginEditType(t)"
+                  >
+                    <FluentIcon name="edit" :size="11" />
+                  </span>
+                  <!-- 锁定图标：被关联则只允许编辑，不允许删除 -->
+                  <span
+                    v-if="typeUsage(t)"
+                    class="f-chip-btn locked"
+                    :title="typeUsage(t) + '，不能删除'"
+                    @click.stop="requestRemoveType(t)"
+                  >
+                    <FluentIcon name="lock" :size="11" />
+                  </span>
+                  <!-- 删除按钮：未被关联则允许删除 -->
+                  <span
+                    v-else
+                    class="f-chip-btn remove"
+                    title="删除分类"
+                    @click.stop="requestRemoveType(t)"
+                  >
+                    <FluentIcon name="dismiss" :size="11" />
+                  </span>
+                </template>
+              </button>
+            </template>
           </div>
         </div>
       </div>
@@ -522,6 +785,32 @@ function onUpdateVisible(v: boolean) {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.f-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.f-action-manage {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fui-text-3, #616161);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 80ms ease;
+}
+.f-action-manage:hover,
+.f-action-manage.active {
+  color: var(--fui-brand, #0F6CBD);
 }
 
 .f-label-with-count {
@@ -644,6 +933,83 @@ function onUpdateVisible(v: boolean) {
 .f-type-remove:hover {
   background-color: var(--fui-status-danger-bg, #FDF3F4);
   color: var(--fui-status-danger-fg, #BC1010);
+}
+
+/* 管理态样式与二次确认 */
+.f-brand-chips.is-managing .f-brand-chip,
+.f-type-pills.is-managing .f-type-pill {
+  border-style: dashed;
+}
+
+.f-brand-chip.is-locked,
+.f-type-pill.is-locked {
+  border-color: var(--fui-stroke-2, #E0E0E0);
+  background: var(--fui-neutral-bg-3, #F5F5F5);
+}
+
+.f-chip-confirm {
+  gap: 6px;
+  cursor: default;
+  padding: 0 6px 0 9px;
+  border-color: var(--fui-status-danger-fg, #BC1010) !important;
+  background: var(--fui-status-danger-bg, #FDF3F4) !important;
+  color: var(--fui-status-danger-fg, #BC1010) !important;
+}
+
+.f-confirm-text {
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.f-confirm-yes,
+.f-confirm-no {
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.f-confirm-yes {
+  background: var(--fui-status-danger-fg, #BC1010);
+  color: #fff;
+}
+.f-confirm-yes:hover {
+  background: #9d0c0c;
+}
+
+.f-confirm-no {
+  background: transparent;
+  border-color: var(--fui-stroke-2, #E0E0E0);
+  color: var(--fui-text-2, #424242);
+  font-weight: 500;
+}
+.f-confirm-no:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.f-chip-btn.locked {
+  color: var(--fui-text-3, #616161);
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.f-input-pill-edit {
+  height: 22px !important;
+  padding: 0 6px !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  width: 80px !important;
+  border: 1px solid var(--fui-brand, #0F6CBD) !important;
+  border-radius: 2px !important;
+  background: #FFFFFF !important;
 }
 
 /* ── 5. Inline Input Bar (Adding Type / Brand) ── */

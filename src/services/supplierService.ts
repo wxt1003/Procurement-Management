@@ -33,6 +33,11 @@ export async function deleteSupplierType(name: string): Promise<void> {
   catch (e) { console.error('[supplier:deleteType] failed:', e); throw e }
 }
 
+export async function updateSupplierType(oldName: string, newName: string): Promise<string> {
+  try { return await apiPut<string>(`/api/supplier-types/${encodeURIComponent(oldName)}`, { name: newName }) }
+  catch (e) { console.error('[supplier:updateType] failed:', e); throw e }
+}
+
 export async function createSupplier(data: CreateSupplierDto): Promise<Supplier> {
   const plain = { name: data.name, type: data.type, address: data.address, phone: data.phone, brands: data.brands, remark: data.remark }
   try { return await apiPost<Supplier>('/api/suppliers', plain) }
