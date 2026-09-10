@@ -7,6 +7,13 @@ import IconsResolver from 'unplugin-icons/resolver'
 import packageJson from './package.json'
 
 export default defineConfig({
+  // Vite 默认 host 是字符串 'localhost'，Node 17+ 按 verbatim 顺序解析它，本机
+  // AAAA 记录优先，于是只监听 IPv6 的 ::1；而 Electron/Chromium 加载
+  // VITE_DEV_SERVER_URL (http://localhost:5173) 时先解析到 IPv4 127.0.0.1，
+  // 两边对不上就是 ERR_CONNECTION_REFUSED。显式钉死 IPv4 回环即可。
+  server: {
+    host: '127.0.0.1',
+  },
   define: {
     __APP_VERSION__: JSON.stringify(packageJson.version),
   },

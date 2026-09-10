@@ -218,7 +218,12 @@ function applyQuickReason(text: string) {
     <template #footer>
       <div class="f-footer-layout">
         <!-- Datepicker integrated cleanly on the left -->
-        <div class="f-footer-date-wrap" title="单据日期">
+        <label
+          for="deposit-doc-date"
+          class="f-footer-date-wrap"
+          :class="{ 'is-disabled': Boolean(depositTargetRow) }"
+          title="单据日期"
+        >
           <FluentIcon name="calendar" :size="13" class="f-footer-date-icon" />
           <DatePicker
             inputId="deposit-doc-date"
@@ -227,7 +232,7 @@ function applyQuickReason(text: string) {
             class="f-footer-datepicker"
             :disabled="Boolean(depositTargetRow)"
           />
-        </div>
+        </label>
 
         <div class="f-footer-actions">
           <button
@@ -547,10 +552,71 @@ function applyQuickReason(text: string) {
   height: 28px;
   color: var(--fui-text-3, #616161);
   font-size: 12px;
+  cursor: pointer;
+  border-radius: var(--fui-radius-md, 4px);
+  padding: 0 4px;
+  transition: all 120ms ease;
+  user-select: none;
+}
+
+.f-footer-date-wrap:hover:not(.is-disabled) {
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
+  color: var(--fui-text-1, #242424);
+}
+
+.f-footer-date-wrap:hover:not(.is-disabled) .f-footer-date-icon {
+  color: var(--fui-brand, #0F6CBD);
+}
+
+.f-footer-date-wrap.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .f-footer-date-icon {
   color: var(--fui-text-3, #616161);
+  transition: color 120ms ease;
+  flex-shrink: 0;
+}
+
+/* ── 去掉日历控件底色和边框，使其与弹窗 footer 融为一体 ── */
+:deep(.f-footer-datepicker),
+:deep(.f-footer-datepicker .p-inputtext) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+:deep(.f-footer-datepicker .p-inputtext) {
+  width: 88px !important;
+  height: 28px !important;
+  line-height: 28px !important;
+  padding: 0 2px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  font-family: var(--fui-font-number, inherit) !important;
+  font-variant-numeric: tabular-nums !important;
+  color: var(--fui-text-2, #424242) !important;
+  cursor: pointer !important;
+}
+
+:deep(.f-footer-datepicker .p-inputtext:hover),
+:deep(.f-footer-datepicker .p-inputtext:focus),
+:deep(.f-footer-datepicker .p-inputtext:focus-visible) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  color: var(--fui-text-1, #242424) !important;
+}
+
+:deep(.f-footer-datepicker .p-inputtext:disabled) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  cursor: not-allowed !important;
+  color: var(--fui-text-disabled, #A6A6A6) !important;
 }
 
 .f-footer-actions {

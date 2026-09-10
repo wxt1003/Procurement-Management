@@ -943,7 +943,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   height: 100%;
   min-height: 0;
   display: flex;
-  background: var(--fui-neutral-bg-3);
+  background: var(--bg-app, #F8F8F8);
   font-family: var(--fui-font-base);
   color: var(--fui-text-1);
 }
@@ -971,7 +971,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   z-index: 8;
   top: -16px;
   padding: 10px 0;
-  background: var(--fui-neutral-bg-3);
+  background: var(--bg-app, #F8F8F8);
 }
 
 .title-line {
