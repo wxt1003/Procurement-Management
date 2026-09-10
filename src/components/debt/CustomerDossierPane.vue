@@ -81,37 +81,35 @@ async function copyPhone(event: MouseEvent, phone?: string) {
   }
 }
 
-// ── 第二栏：账本列表与当前查看账本 ────────────────────────────────────────────
+// ── 送货地址账本聚焦与流水联动 ──────────────────────────────────────────
 const activeLedgerId = ref<number | null>(null)
-const manuallyCleared = ref(false)
 
 watch(
   () => props.customer?.id,
   () => {
     activeLedgerId.value = null
-    manuallyCleared.value = false
   },
 )
 
 watch(
   () => props.ledgers,
   (list) => {
-    if (manuallyCleared.value) return
-    if (activeLedgerId.value !== null && list.some((l) => l.id === activeLedgerId.value)) return
-    const preferred = list.find((l) => l.status === 'ACTIVE' && l.total > 0) || list[0]
-    activeLedgerId.value = preferred ? preferred.id : null
+    if (activeLedgerId.value !== null && !list.some((l) => l.id === activeLedgerId.value)) {
+      activeLedgerId.value = null
+    }
   },
-  { immediate: true },
 )
 
-function selectLedger(ledger: Ledger) {
-  manuallyCleared.value = false
-  activeLedgerId.value = ledger.id
+function toggleLedger(ledger: Ledger) {
+  if (activeLedgerId.value === ledger.id) {
+    activeLedgerId.value = null
+  } else {
+    activeLedgerId.value = ledger.id
+  }
 }
 
-function closeFlyout() {
+function clearFocusLedger() {
   activeLedgerId.value = null
-  manuallyCleared.value = true
 }
 
 const activeLedger = computed<Ledger | null>(() => {
@@ -119,10 +117,24 @@ const activeLedger = computed<Ledger | null>(() => {
   return props.ledgers.find((l) => l.id === activeLedgerId.value) || null
 })
 
-const activeLedgerTransactions = computed(() => {
-  if (activeLedgerId.value === null) return []
-  return props.transactions.filter((tx) => tx.ledgerId === activeLedgerId.value).slice(0, 8)
+const displayTransactions = computed(() => {
+  if (activeLedgerId.value !== null) {
+    return props.transactions.filter((tx) => tx.ledgerId === activeLedgerId.value)
+  }
+  return props.transactions
 })
+
+function ledgerAddress(ledgerId: number): string {
+  const l = props.ledgers.find((item) => item.id === ledgerId)
+  return l ? l.address : ''
+}
+
+function openLedgerDetailByTx(tx: DebtTransaction) {
+  const ledger = props.ledgers.find((l) => l.id === tx.ledgerId)
+  if (ledger) {
+    emit('openLedger', ledger)
+  }
+}
 
 // ── 打印对账单处理 ──────────────────────────────────────────────────────────
 const printModalVisible = ref(false)
@@ -153,157 +165,307 @@ function txDescription(tx: DebtTransaction): string {
 </script>
 
 <template>
-  <div class="dossier-columns" role="complementary" aria-label="账本列表与账本概况">
-    <!-- 第二栏：账本列表 -->
-    <section class="col-ledgers">
-      <div v-if="loading" class="col-state-panel">
-        <FluentIcon name="sync" :size="22" class="spin" />
-        <span>正在加载账本数据...</span>
-      </div>
+  <div class="dossier-canvas" role="region" aria-label="客户全景档案舱">
+    <!-- 状态 1: 加载中 -->
+    <div v-if="loading" class="canvas-state-panel">
+      <FluentIcon name="sync" :size="24" class="spin" />
+      <span>正在加载客户档案详情...</span>
+    </div>
 
-      <div v-else-if="!customer" class="col-state-panel">
-        <FluentIcon name="book" :size="28" class="state-icon" />
-        <span>请在左侧列表中选择客户</span>
-      </div>
+    <!-- 状态 2: 未选中客户 -->
+    <div v-else-if="!customer" class="canvas-state-panel">
+      <FluentIcon name="people" :size="36" class="state-icon" />
+      <span class="state-title">请在左侧列表中选择客户</span>
+      <span class="state-desc">选择后可在此查看送货地址项目卡片与往来流水明细</span>
+    </div>
 
-      <template v-else>
-        <div class="ledger-header">
-          <div class="ledger-header-row1">
-            <span class="ledger-header-name" :title="customer.name">{{ customer.name }}</span>
+    <!-- 状态 3: 客户档案全景 -->
+    <template v-else>
+      <!-- ── 1. 客户核心画像 Banner ── -->
+      <header class="dossier-banner">
+        <div class="banner-main">
+          <div class="banner-title-row">
+            <h2 class="banner-customer-name" :title="customer.name">{{ customer.name }}</h2>
             <span class="type-pill" :class="`type-${customer.type.toLowerCase()}`">{{ typeLabel(customer.type) }}</span>
-            <span v-if="customer.status === 'INACTIVE'" class="status-badge">不活跃</span>
-            <span class="spacer"></span>
-            <div class="ledger-header-total">
-              <span>{{ headerBalanceLabel(customer.totalDebt) }}</span>
-              <span class="tnum" :class="balanceClass(customer.totalDebt)">¥{{ fmtMoney(customer.totalDebt) }}</span>
-            </div>
+
+            <!-- 汇总欠款：优雅融入标题行，成为客户身份画像的一部分 -->
+            <span class="banner-debt-badge" :class="balanceClass(customer.totalDebt)">
+              <span class="debt-badge-dot"></span>
+              <span class="debt-badge-label">{{ headerBalanceLabel(customer.totalDebt) }}</span>
+              <strong class="debt-badge-val tnum">¥{{ fmtMoney(customer.totalDebt) }}</strong>
+            </span>
+
+            <span v-if="customer.status === 'INACTIVE'" class="status-badge">不活跃客户</span>
           </div>
-          <div class="ledger-header-row2">
-            <span class="ledger-header-phone tnum">
-              <FluentIcon name="phone" :size="11" />
+
+          <div class="banner-sub-row">
+            <span class="banner-meta-item tnum">
+              <FluentIcon name="phone" :size="12" />
               <span v-if="customer.phone">{{ customer.phone }}</span>
-              <span v-else class="phone-empty">暂无电话</span>
+              <span v-else class="phone-empty">未留电话</span>
               <button
                 v-if="customer.phone"
                 type="button"
-                class="phone-copy-btn"
-                title="复制号码"
+                class="btn-copy-chip"
+                title="复制电话号码"
                 @click="copyPhone($event, customer.phone)"
               >
                 <FluentIcon name="copy" :size="10" />
+                <span>复制</span>
               </button>
             </span>
-            <div class="ledger-header-actions">
-              <button
-                type="button"
-                class="icon-btn"
-                title="刷新账本数据"
-                :disabled="refreshing"
-                @click="emit('refresh')"
-              >
-                <FluentIcon name="refresh" :size="13" :class="{ spin: refreshing }" />
-              </button>
-              <button type="button" class="icon-btn" title="打印对账单" @click="openPrintDialog">
-                <FluentIcon name="print" :size="13" />
-              </button>
-              <button type="button" class="btn-subtle" @click="emit('addLedger', customer)">
-                <FluentIcon name="add" :size="12" />
-                <span>新建账本</span>
-              </button>
-            </div>
+
+            <span class="meta-divider"></span>
+
+            <span class="banner-meta-item">
+              <FluentIcon name="book" :size="12" />
+              <span>关联 <strong>{{ ledgers.length }}</strong> 个送货地址</span>
+            </span>
+
+            <template v-if="customer.remark">
+              <span class="meta-divider"></span>
+              <span class="banner-meta-item remark-item" :title="customer.remark">
+                <FluentIcon name="info" :size="12" />
+                <span class="remark-text">{{ customer.remark }}</span>
+              </span>
+            </template>
           </div>
         </div>
 
-        <div class="ledger-list">
-          <div v-if="ledgers.length === 0" class="ledger-list-empty">
-            <span>暂无关联账本</span>
-            <button type="button" class="empty-action-link" @click="emit('addLedger', customer)">
-              + 立即添加首个送货地址账本
-            </button>
-          </div>
+        <!-- 右侧快捷操作（不再堆叠突兀的欠款方框） -->
+        <div class="banner-actions">
+          <button
+            type="button"
+            class="fui-btn-ghost"
+            title="刷新账本数据"
+            :disabled="refreshing"
+            @click="emit('refresh')"
+          >
+            <FluentIcon name="refresh" :size="12" :class="{ spin: refreshing }" />
+            <span>刷新</span>
+          </button>
 
-          <div
+          <button
+            type="button"
+            class="fui-btn-ghost"
+            title="打印往来对账单"
+            @click="openPrintDialog"
+          >
+            <FluentIcon name="print" :size="12" />
+            <span>打印对账单</span>
+          </button>
+
+          <button
+            type="button"
+            class="fui-btn-primary"
+            title="新建送货地址账本"
+            @click="emit('addLedger', customer)"
+          >
+            <FluentIcon name="add" :size="12" />
+            <span>新建送货账本</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- ── 2. 送货地址卡片网格 ── -->
+      <section class="dossier-section" aria-label="送货地址列表">
+        <!-- 空地址提示 -->
+        <div v-if="ledgers.length === 0" class="address-empty-card">
+          <FluentIcon name="location" :size="28" class="empty-icon" />
+          <div class="empty-text">
+            <strong>暂无关联送货地址</strong>
+            <span>为该客户建立送货地址后，可针对不同工地/门店独立记账核算</span>
+          </div>
+          <button type="button" class="fui-btn-primary" @click="emit('addLedger', customer)">
+            <FluentIcon name="add" :size="12" />
+            <span>立即添加首个送货地址</span>
+          </button>
+        </div>
+
+        <!-- 宽幅卡片网格 -->
+        <div v-else class="address-cards-grid">
+          <article
             v-for="ledger in ledgers"
             :key="ledger.id"
-            class="ledger-card"
+            class="address-card"
             :class="{ 'is-active': activeLedgerId === ledger.id }"
             tabindex="0"
-            @click="selectLedger(ledger)"
-            @keydown.enter.prevent="selectLedger(ledger)"
+            role="button"
+            :aria-pressed="activeLedgerId === ledger.id"
+            @click="toggleLedger(ledger)"
+            @keydown.enter.prevent="toggleLedger(ledger)"
           >
-            <div class="ledger-card-row1">
-              <span class="ledger-address" :title="ledger.address">{{ ledger.address }}</span>
-              <span v-if="ledger.status === 'ARCHIVED'" class="status-badge">已归档</span>
-              <span class="spacer"></span>
-              <span class="ledger-balance tnum" :class="balanceClass(ledger.total)">¥{{ fmtMoney(ledger.total) }}</span>
+            <!-- 卡片首行：地址与金额 -->
+            <div class="addr-card-top">
+              <div class="addr-title-wrap">
+                <FluentIcon name="location" :size="14" class="addr-icon" />
+                <h3 class="addr-name" :title="ledger.address">{{ ledger.address }}</h3>
+                <span v-if="ledger.status === 'ARCHIVED'" class="status-badge">已归档</span>
+              </div>
+              <div class="addr-balance-wrap">
+                <span class="addr-bal-label">待收欠款</span>
+                <span class="addr-bal-val tnum" :class="balanceClass(ledger.total)">
+                  ¥{{ fmtMoney(ledger.total) }}
+                </span>
+              </div>
             </div>
-            <div class="ledger-card-row2">
-              <span v-if="ledger.recipient">收货人：{{ ledger.recipient }}</span>
-              <span v-else class="muted">未填写收货人</span>
-              <template v-if="ledger.recipientPhone">
+
+            <!-- 卡片次行：收货人与联系电话 (带快捷复制) -->
+            <div class="addr-card-contact">
+              <span class="contact-item" :title="ledger.recipient ? `收货人：${ledger.recipient}` : '未填收货人'">
+                <FluentIcon name="person" :size="12" />
+                <span class="contact-val">{{ ledger.recipient || (customer.name + ' (沿用)') }}</span>
+              </span>
+              <span class="contact-divider"></span>
+              <span class="contact-item tnum" :title="ledger.recipientPhone ? `电话：${ledger.recipientPhone}` : '未填电话'">
+                <FluentIcon name="phone" :size="12" />
+                <span class="contact-val">{{ ledger.recipientPhone || customer.phone || '未填电话' }}</span>
+                <button
+                  v-if="ledger.recipientPhone || customer.phone"
+                  type="button"
+                  class="btn-copy-mini"
+                  title="复制联系电话"
+                  @click.stop="copyPhone($event, ledger.recipientPhone || customer.phone)"
+                >
+                  <FluentIcon name="copy" :size="10" />
+                </button>
+              </span>
+            </div>
+
+            <!-- 卡片底行：微型状态与快捷动作 -->
+            <div class="addr-card-bottom">
+              <span class="addr-meta-text">
+                <span v-if="ledger.lastTx">最近送货：<strong class="tnum">{{ ledger.lastTx }}</strong></span>
+                <span v-else>暂无出库送货</span>
                 <span class="dot-sep"></span>
-                <span class="phone tnum">{{ ledger.recipientPhone }}</span>
-              </template>
+                <span class="tnum">{{ ledger.txCount }} 笔流水</span>
+              </span>
+
+              <div class="addr-card-actions">
+                <button
+                  type="button"
+                  class="btn-card-link"
+                  :class="{ 'is-active-btn': activeLedgerId === ledger.id }"
+                  @click.stop="toggleLedger(ledger)"
+                >
+                  <span>{{ activeLedgerId === ledger.id ? '正在聚焦流水' : '聚焦此项目' }}</span>
+                  <FluentIcon :name="activeLedgerId === ledger.id ? 'checkmark' : 'chevron-down'" :size="11" />
+                </button>
+
+                <button
+                  type="button"
+                  class="btn-card-direct"
+                  title="在独立页面查看完整账本明细与记账"
+                  @click.stop="emit('openLedger', ledger)"
+                >
+                  <span>流水详情</span>
+                  <FluentIcon name="arrow-up-right" :size="10" />
+                </button>
+              </div>
             </div>
-          </div>
+          </article>
         </div>
-      </template>
-    </section>
+      </section>
 
-    <!-- 第三栏：账本概况弹层 -->
-    <section class="col-flyout-wrap">
-      <div v-if="activeLedger" class="flyout">
-        <div class="flyout-header">
-          <div class="flyout-title" :title="activeLedger.address">{{ activeLedger.address }}</div>
-          <span class="spacer"></span>
-          <button type="button" class="flyout-close" title="关闭" @click="closeFlyout">
-            <FluentIcon name="close" :size="13" />
-          </button>
-        </div>
-
-        <div class="flyout-meta">
-          <div class="flyout-meta-row">
-            <span class="k">收货人</span>
-            <span class="v">{{ activeLedger.recipient || '未填写' }}</span>
-          </div>
-          <div class="flyout-meta-row">
-            <span class="k">联系电话</span>
-            <span class="v tnum">{{ activeLedger.recipientPhone || customer?.phone || '未填写' }}</span>
-          </div>
-        </div>
-
-        <div class="flyout-balance-block">
-          <div class="flyout-balance-label">账本余额</div>
-          <div class="flyout-balance-value tnum" :class="balanceClass(activeLedger.total)">
-            ¥{{ fmtMoney(activeLedger.total) }}
-          </div>
-        </div>
-
-        <div class="flyout-divider"></div>
-
-        <div class="flyout-section-title">最近往来</div>
-        <div v-if="activeLedgerTransactions.length === 0" class="flyout-tx-empty">暂无往来记录</div>
-        <div v-else class="txn-list">
-          <div v-for="tx in activeLedgerTransactions" :key="tx.id" class="txn-row">
-            <span class="txn-date tnum">{{ shortDate(tx.date) }}</span>
-            <span class="txn-desc" :title="txDescription(tx)">{{ txDescription(tx) }}</span>
-            <span class="txn-amount tnum" :class="txStatusInfo(tx).isDebit ? 'amt-in' : 'amt-out'">
-              {{ txStatusInfo(tx).isDebit ? '+' : '-' }}¥{{ fmtMoney(tx.amount) }}
+      <!-- ── 3. 往来交易与资金流水明细 ── -->
+      <section class="dossier-section timeline-section" aria-label="往来交易流水明细">
+        <div class="section-header">
+          <div class="section-title-wrap">
+            <span class="section-title">
+              <FluentIcon name="document-text" :size="14" />
+              <span>往来交易流水明细</span>
+              <span class="section-badge tnum">{{ displayTransactions.length }}</span>
             </span>
+            <span class="section-hint">赊销送货、收款销账明细（双击单行或点击跳转可直达账本工作台）</span>
           </div>
+
+          <!-- 当前聚焦状态条 -->
+          <div v-if="activeLedger" class="active-ledger-indicator">
+            <span class="indicator-text">
+              当前仅显示：<strong>{{ activeLedger.address }}</strong>
+            </span>
+            <button type="button" class="btn-clear-indicator" @click="clearFocusLedger">
+              显示全部
+            </button>
+          </div>
+          <span v-else class="all-ledgers-hint">
+            当前展示该客户全部送货项目合并往来
+          </span>
         </div>
 
-        <div class="flyout-footer">
-          <button type="button" class="btn-link" @click="emit('openLedger', activeLedger)">
-            查看完整账本流水 →
-          </button>
+        <div class="txn-table-wrap">
+          <table class="txn-table">
+            <thead>
+              <tr>
+                <th class="th-date">交易日期</th>
+                <th class="th-type">单据性质</th>
+                <th class="th-ledger">所属送货点</th>
+                <th class="th-order">单号 / 凭据</th>
+                <th class="th-desc">摘要说明</th>
+                <th class="th-amt" style="text-align: right;">发生金额</th>
+                <th class="th-bal" style="text-align: right;">变动后余额</th>
+                <th class="th-act" style="text-align: center; width: 64px;">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="displayTransactions.length === 0" class="tr-empty">
+                <td colspan="8">
+                  <div class="table-empty-box">
+                    <FluentIcon name="document-text" :size="20" />
+                    <span>{{ activeLedger ? '该送货地址暂无交易往来记录' : '该客户名下暂无交易流水记录' }}</span>
+                  </div>
+                </td>
+              </tr>
+              <tr
+                v-for="tx in displayTransactions"
+                :key="tx.id"
+                class="txn-row"
+                @dblclick="openLedgerDetailByTx(tx)"
+              >
+                <td class="tnum date-cell">{{ shortDate(tx.date) }}</td>
+                <td>
+                  <span class="txn-tag" :class="txStatusInfo(tx).isDebit ? 'is-debt' : 'is-payment'">
+                    <FluentIcon :name="txStatusInfo(tx).isDebit ? 'arrow-up-right' : 'arrow-down-right'" :size="10" />
+                    <span>{{ txStatusInfo(tx).label }}</span>
+                  </span>
+                </td>
+                <td class="ledger-cell" :title="ledgerAddress(tx.ledgerId)">
+                  <span class="ledger-name-chip">
+                    <FluentIcon name="location" :size="11" />
+                    <span>{{ ledgerAddress(tx.ledgerId) || '默认地址' }}</span>
+                  </span>
+                </td>
+                <td class="order-cell tnum" :title="tx.orderNo || '—'">
+                  <span v-if="tx.orderNo" class="order-code">{{ tx.orderNo }}</span>
+                  <span v-else class="muted-dash">—</span>
+                </td>
+                <td class="desc-cell" :title="txDescription(tx)">
+                  <span class="desc-text">{{ txDescription(tx) }}</span>
+                </td>
+                <td class="amt-cell tnum" style="text-align: right;">
+                  <span :class="txStatusInfo(tx).isDebit ? 'amt-debit' : 'amt-credit'">
+                    {{ txStatusInfo(tx).isDebit ? '+' : '-' }}¥{{ fmtMoney(tx.amount) }}
+                  </span>
+                </td>
+                <td class="bal-cell tnum" style="text-align: right;">
+                  <span class="balance-num">¥{{ fmtMoney(tx.balance) }}</span>
+                </td>
+                <td style="text-align: center;">
+                  <button
+                    type="button"
+                    class="btn-row-open"
+                    title="前往对应账本流水"
+                    @click="openLedgerDetailByTx(tx)"
+                  >
+                    <span>跳转</span>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </div>
-
-      <div v-else class="col-flyout-empty">
-        {{ customer ? '点击左侧账本查看概况' : '请先在最左侧选择客户' }}
-      </div>
-    </section>
+      </section>
+    </template>
 
     <!-- ── 弹窗: 对账单打印预览对话框 ── -->
     <Dialog
@@ -398,16 +560,22 @@ function txDescription(tx: DebtTransaction): string {
 
 <style scoped>
 /* ═══════════════════════════════════════════════════════════════
-   客户往来管理 — 第二栏(账本列表) + 第三栏(账本概况弹层)
-   视觉基线：claudedocs/customer-view-redesign-demo.html
+   MICROSOFT FLUENT 2 — Customer Dossier Canvas
+   视觉与交互规范：一体化全景客户工作舱 (拒绝生硬三栏与细长窄条)
    ═══════════════════════════════════════════════════════════════ */
 
-.dossier-columns {
-  display: flex;
-  flex: 6 1 0;
+.dossier-canvas {
+  flex: 1 1 0;
   min-width: 0;
-  height: 100%;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background-color: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
 
 .tnum {
@@ -416,7 +584,244 @@ function txDescription(tx: DebtTransaction): string {
   font-feature-settings: 'tnum';
 }
 
-/* ── 类型胶囊（固定柔和配色，不用状态告警色 token） ── */
+/* ── 空状态与加载状态 ── */
+.canvas-state-panel {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px;
+  text-align: center;
+  color: var(--fui-text-3);
+  font-size: 13px;
+}
+.state-icon {
+  opacity: 0.35;
+  color: var(--fui-text-3);
+}
+.state-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fui-text-2);
+}
+.state-desc {
+  font-size: 12px;
+  color: var(--fui-text-3);
+  max-width: 320px;
+}
+
+/* ── 1. 客户核心画像 Banner ── */
+.dossier-banner {
+  flex-shrink: 0;
+  padding: 14px 20px;
+  background: linear-gradient(180deg, var(--fui-neutral-bg-2) 0%, var(--fui-neutral-bg-1) 100%);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.banner-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.banner-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.banner-customer-name {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--fui-text-1);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.banner-sub-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--fui-text-2);
+  flex-wrap: wrap;
+}
+
+.banner-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.banner-meta-item.remark-item {
+  min-width: 0;
+  max-width: clamp(200px, 35vw, 420px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.remark-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta-divider {
+  width: 1px;
+  height: 12px;
+  background-color: var(--fui-stroke-1);
+  flex-shrink: 0;
+}
+
+.phone-empty {
+  color: var(--fui-text-disabled);
+  font-style: italic;
+}
+
+.btn-copy-chip {
+  border: none;
+  background: transparent;
+  padding: 1px 4px;
+  color: var(--fui-brand);
+  cursor: pointer;
+  font-size: 11px;
+  border-radius: var(--fui-radius-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  line-height: 1;
+}
+.btn-copy-chip:hover {
+  background-color: var(--fui-brand-subtle);
+}
+
+/* ── 标题行内置汇总欠款徽章 ── */
+.banner-debt-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: var(--fui-radius-full);
+  font-size: 12px;
+  line-height: 18px;
+  transition: all 0.15s ease;
+}
+
+.banner-debt-badge.amt-debt {
+  background-color: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+  border: 1px solid var(--fui-danger-stroke);
+}
+.banner-debt-badge.amt-debt .debt-badge-dot {
+  background-color: var(--fui-danger-fg);
+}
+
+.banner-debt-badge.amt-settled {
+  background-color: var(--fui-neutral-bg-3);
+  color: var(--fui-text-3);
+  border: 1px solid var(--fui-stroke-2);
+}
+.banner-debt-badge.amt-settled .debt-badge-dot {
+  background-color: var(--fui-text-disabled);
+}
+
+.banner-debt-badge.amt-credit {
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  border: 1px solid var(--fui-brand-border);
+}
+.banner-debt-badge.amt-credit .debt-badge-dot {
+  background-color: var(--fui-brand);
+}
+
+.debt-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.debt-badge-label {
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.debt-badge-val {
+  font-family: var(--fui-font-number);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.fui-btn-ghost {
+  height: 30px;
+  padding: 0 10px;
+  background-color: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fui-text-2);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.12s ease;
+  font-family: inherit;
+  white-space: nowrap;
+}
+.fui-btn-ghost:hover:not(:disabled) {
+  border-color: var(--fui-brand);
+  color: var(--fui-brand);
+  background-color: var(--fui-brand-subtle);
+}
+.fui-btn-ghost:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.fui-btn-primary {
+  height: 30px;
+  padding: 0 12px;
+  background-color: var(--fui-brand);
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-md);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fui-on-brand, #ffffff);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color 0.12s ease;
+  font-family: inherit;
+  white-space: nowrap;
+}
+.fui-btn-primary:hover {
+  background-color: var(--fui-brand-hover);
+}
+
+/* ── 类型胶囊 ── */
 .type-pill {
   display: inline-flex;
   align-items: center;
@@ -440,387 +845,480 @@ function txDescription(tx: DebtTransaction): string {
   font-size: 10px;
   line-height: 15px;
   font-weight: 500;
-  background: var(--fui-neutral-bg-4);
+  background-color: var(--fui-neutral-bg-4);
   color: var(--fui-text-3);
   border: 1px solid var(--fui-stroke-1);
   flex-shrink: 0;
 }
 
-/* ── 金额颜色 ── */
+/* ── 金额状态色 ── */
 .amt-debt { color: var(--fui-danger-fg); }
 .amt-settled { color: var(--fui-text-3); }
 .amt-credit { color: var(--fui-brand); }
-.amt-in { color: var(--fui-danger-fg); }
-.amt-out { color: var(--fui-success-fg); }
+.amt-debit { color: var(--fui-danger-fg); font-weight: 700; }
 
-.spacer { flex: 1 1 auto; }
-
-.btn-subtle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: none;
-  background: transparent;
-  color: var(--fui-brand);
-  padding: 4px 6px;
-  font-weight: 600;
-  font-size: 12px;
-  cursor: pointer;
-  border-radius: var(--fui-radius-sm);
-  font-family: var(--fui-font-base);
-  white-space: nowrap;
-}
-.btn-subtle:hover { background: var(--fui-neutral-hover); }
-
-.btn-link {
-  background: transparent;
-  color: var(--fui-brand);
-  border: none;
-  padding: 0;
-  font-weight: 600;
-  cursor: pointer;
-  font-size: 12.5px;
-  font-family: var(--fui-font-base);
-}
-.btn-link:hover { text-decoration: underline; }
-
-.icon-btn {
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  background: transparent;
-  border-radius: var(--fui-radius-md);
-  color: var(--fui-text-3);
-  cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease;
-}
-.icon-btn:hover:not(:disabled) {
-  background-color: var(--fui-neutral-hover);
-  color: var(--fui-text-1);
-}
-.icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-
-/* ── 空状态 / 加载状态（第二栏） ── */
-.col-state-panel {
-  flex: 1;
+/* ── 2. 区块通用布局 ── */
+.dossier-section {
+  padding: 14px 20px 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
   gap: 10px;
-  padding: 24px;
-  text-align: center;
-  color: var(--fui-text-3);
-  font-size: 12.5px;
 }
-.state-icon { opacity: 0.4; }
+.dossier-section.timeline-section {
+  padding-bottom: 24px;
+  flex: 1 0 auto;
+}
 
-/* ═══════════════════════════════════════════════════════════════
-   第二栏：账本列表
-   ═══════════════════════════════════════════════════════════════ */
-.col-ledgers {
-  flex: 1 1 0;
-  min-width: 300px;
-  border-right: 1px solid var(--fui-stroke-2);
-  background: transparent;
+.section-header {
   display: flex;
-  flex-direction: column;
-  min-height: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
-.ledger-header {
-  flex: none;
-  background: var(--fui-neutral-bg-1);
-  border-bottom: 1px solid var(--fui-stroke-2);
-  padding: 12px 14px;
-}
-
-.ledger-header-row1 {
+.section-title-wrap {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.ledger-header-name {
+.section-title {
+  font-size: 13.5px;
   font-weight: 700;
-  font-size: 14px;
   color: var(--fui-text-1);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.section-badge {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: var(--fui-radius-circular);
+  background-color: var(--fui-neutral-bg-3);
+  color: var(--fui-text-2);
+  border: 1px solid var(--fui-stroke-2);
+}
+
+.section-hint {
+  font-size: 11.5px;
+  color: var(--fui-text-3);
+}
+
+.btn-clear-focus {
+  background: none;
+  border: none;
+  color: var(--fui-brand);
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: var(--fui-radius-sm);
+}
+.btn-clear-focus:hover {
+  background-color: var(--fui-brand-subtle);
+}
+
+/* ── 保持到并排 3 个地址卡片 ── */
+.address-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 1200px) {
+  .address-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .address-cards-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.address-empty-card {
+  padding: 24px;
+  background-color: var(--fui-neutral-bg-2);
+  border: 1px dashed var(--fui-stroke-1);
+  border-radius: var(--fui-radius-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+}
+.address-empty-card .empty-icon {
+  color: var(--fui-text-disabled);
+}
+.address-empty-card .empty-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--fui-text-3);
+}
+.address-empty-card .empty-text strong {
+  color: var(--fui-text-2);
+  font-size: 13px;
+}
+
+.address-card {
+  background-color: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  padding: 11px 13px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, transform 0.12s ease, background-color 0.12s ease;
+  box-shadow: var(--fui-shadow-subtle);
+  outline: none;
+}
+.address-card:hover {
+  border-color: var(--fui-brand-border);
+  box-shadow: var(--fui-shadow-hover, 0 3px 8px rgba(0, 0, 0, 0.05));
+  transform: translateY(-1px);
+}
+.address-card.is-active {
+  border-color: var(--fui-brand);
+  background-color: var(--fui-brand-subtle);
+  box-shadow: 0 0 0 1px var(--fui-brand);
+}
+.address-card:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: 2px;
+}
+
+.addr-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.addr-title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.addr-icon {
+  color: var(--fui-brand);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.addr-name {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--fui-text-1);
+  line-height: 1.35;
+  word-break: break-all;
+}
+
+.addr-balance-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+.addr-bal-label {
+  font-size: 10.5px;
+  color: var(--fui-text-3);
+}
+
+.addr-bal-val {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.addr-card-contact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--fui-text-2);
+  background-color: var(--fui-neutral-bg-2);
+  padding: 4px 8px;
+  border-radius: var(--fui-radius-sm);
+}
+
+.contact-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.contact-val {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-width: 0;
 }
 
-.ledger-header-total {
-  text-align: right;
-  font-size: 11px;
+.contact-divider {
+  width: 1px;
+  height: 10px;
+  background-color: var(--fui-stroke-1);
+  flex-shrink: 0;
+}
+
+.btn-copy-mini {
+  border: none;
+  background: transparent;
+  padding: 1px 2px;
   color: var(--fui-text-3);
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  border-radius: var(--fui-radius-sm);
 }
-.ledger-header-total .tnum {
-  font-size: 14px;
-  font-weight: 700;
+.btn-copy-mini:hover {
+  color: var(--fui-brand);
 }
 
-.ledger-header-row2 {
+.addr-card-bottom {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--fui-text-3);
+  border-top: 1px dashed var(--fui-stroke-2);
+  padding-top: 6px;
 }
 
-.ledger-header-phone {
+.addr-meta-text {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11.5px;
-  color: var(--fui-text-3);
   min-width: 0;
-}
-.phone-empty { color: var(--fui-text-disabled); font-style: italic; }
-.phone-copy-btn {
-  border: none;
-  background: transparent;
-  padding: 1px 2px;
-  color: var(--fui-text-disabled);
-  cursor: pointer;
-  display: inline-flex;
-  border-radius: var(--fui-radius-sm);
-}
-.phone-copy-btn:hover { color: var(--fui-brand); background: var(--fui-brand-subtle); }
-
-.ledger-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
-.ledger-list {
-  flex: 1 1 auto;
-  overflow-y: auto;
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.ledger-list-empty {
-  padding: 20px 10px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--fui-text-3);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.empty-action-link {
-  border: none;
-  background: transparent;
-  color: var(--fui-brand);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-.empty-action-link:hover { text-decoration: underline; }
-
-.ledger-card {
-  background: var(--fui-neutral-bg-1);
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  padding: 10px 12px;
-  cursor: pointer;
-  position: relative;
-  transition: border-color 0.12s ease;
-}
-.ledger-card:hover { border-color: var(--fui-stroke-1); }
-.ledger-card.is-active {
-  border: 1px solid var(--fui-brand);
-  box-shadow: 0 0 0 1px var(--fui-brand-border) inset;
-}
-
-.ledger-card-row1 {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.ledger-address {
-  font-weight: 700;
-  font-size: 13px;
-  color: var(--fui-text-1);
-  line-height: 1.4;
-}
-
-.ledger-balance {
-  font-size: 14px;
-  font-weight: 700;
+  overflow: hidden;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
-
-.ledger-card-row2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-  font-size: 11.5px;
-  color: var(--fui-text-3);
-}
-.ledger-card-row2 .muted { color: var(--fui-text-disabled); font-style: italic; }
-.ledger-card-row2 .phone { color: var(--fui-text-disabled); }
 
 .dot-sep {
   width: 3px;
   height: 3px;
   border-radius: 50%;
-  background: var(--fui-stroke-1);
+  background-color: var(--fui-stroke-1);
   flex: none;
 }
 
-/* ═══════════════════════════════════════════════════════════════
-   第三栏：账本概况弹层
-   ═══════════════════════════════════════════════════════════════ */
-.col-flyout-wrap {
-  flex: 1 1 0;
-  min-width: 300px;
-  padding: 12px;
-  display: flex;
-  align-items: flex-start;
-  background: transparent;
-  overflow-y: auto;
-}
-
-/* 账本概况：与页面其他区块一致的普通卡片（不是带尖角的浮层气泡） */
-.flyout {
-  width: 100%;
-  background: var(--fui-neutral-bg-1);
-  border-radius: var(--fui-radius-lg);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
-  border: 1px solid var(--fui-stroke-2);
-  padding: 16px;
-}
-
-.flyout-header {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.flyout-title {
-  font-size: 14.5px;
-  font-weight: 700;
-  color: var(--fui-text-1);
-  line-height: 1.4;
-}
-
-.flyout-close {
-  flex: none;
-  width: 22px;
-  height: 22px;
+.addr-card-actions {
   display: flex;
   align-items: center;
-  justify-content: center;
-  border-radius: var(--fui-radius-md);
-  border: none;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-card-link {
   background: transparent;
-  color: var(--fui-text-3);
+  border: none;
+  padding: 2px 4px;
+  color: var(--fui-brand);
+  font-size: 11.5px;
+  font-weight: 600;
   cursor: pointer;
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border-radius: var(--fui-radius-sm);
 }
-.flyout-close:hover { background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
+.btn-card-link:hover {
+  background-color: var(--fui-neutral-hover);
+}
+.btn-card-link.is-active-btn {
+  color: var(--fui-brand);
+  background-color: var(--fui-brand-subtle);
+}
 
-.flyout-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 10px;
-  font-size: 12px;
+.btn-card-direct {
+  background: transparent;
+  border: 1px solid var(--fui-stroke-2);
+  padding: 2px 6px;
   color: var(--fui-text-2);
+  font-size: 11px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--fui-radius-sm);
 }
-.flyout-meta-row { display: flex; justify-content: space-between; gap: 8px; }
-.flyout-meta-row .k { color: var(--fui-text-3); flex-shrink: 0; }
-.flyout-meta-row .v { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn-card-direct:hover {
+  color: var(--fui-brand);
+  border-color: var(--fui-brand-border);
+}
 
-.flyout-balance-block {
-  margin-top: 14px;
-  padding: 12px;
-  background: var(--fui-neutral-bg-2);
+/* ── 3. 往来交易流水表格 ── */
+.active-ledger-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background-color: var(--fui-brand-subtle);
+  border: 1px solid var(--fui-brand-border);
+  padding: 3px 8px;
   border-radius: var(--fui-radius-md);
-  text-align: center;
-}
-.flyout-balance-label { font-size: 11px; color: var(--fui-text-3); }
-.flyout-balance-value { font-size: 22px; font-weight: 700; margin-top: 2px; }
-
-.flyout-divider {
-  height: 1px;
-  background: var(--fui-stroke-2);
-  margin: 14px 0 10px;
+  font-size: 11.5px;
+  color: var(--fui-brand);
 }
 
-.flyout-section-title {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--fui-text-1);
-  margin-bottom: 8px;
+.btn-clear-indicator {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--fui-brand);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
 }
 
-.flyout-tx-empty {
+.all-ledgers-hint {
   font-size: 11.5px;
   color: var(--fui-text-3);
-  text-align: center;
-  padding: 12px 0;
 }
 
-.txn-list {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
+.txn-table-wrap {
+  border: none;
+  border-radius: var(--fui-radius-md);
+  overflow: hidden;
+  background-color: var(--fui-neutral-bg-1);
 }
-.txn-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.txn-date {
-  flex: none;
-  width: 40px;
-  font-size: 10.5px;
-  color: var(--fui-text-disabled);
-  line-height: 1.35;
-}
-.txn-desc {
-  flex: 1 1 auto;
+
+.txn-table {
+  width: 100%;
+  border-collapse: collapse;
   font-size: 12px;
+  text-align: left;
+}
+
+.txn-table th {
+  background-color: transparent;
+  color: var(--fui-text-3);
+  font-weight: 600;
+  padding: 8px 10px;
+  border: none !important;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.txn-table td {
+  padding: 8px 10px;
+  border-top: none !important;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
   color: var(--fui-text-2);
+  white-space: nowrap;
+}
+
+.txn-table tbody tr:hover {
+  background-color: var(--fui-neutral-hover);
+}
+
+.txn-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.txn-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: var(--fui-radius-circular);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.txn-tag.is-debt {
+  background-color: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+}
+.txn-tag.is-payment {
+  background-color: var(--fui-success-bg);
+  color: var(--fui-success-fg);
+}
+
+.ledger-cell {
+  max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.txn-amount {
-  flex: none;
-  font-size: 12.5px;
+
+.ledger-name-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--fui-text-1);
+  font-weight: 500;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.order-cell {
+  font-family: var(--fui-font-number);
+  color: var(--fui-brand);
   font-weight: 600;
 }
 
-.flyout-footer {
-  margin-top: 14px;
-  padding-top: 10px;
-  border-top: 1px solid var(--fui-stroke-2);
-  text-align: right;
+.desc-cell {
+  max-width: clamp(140px, 20vw, 300px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.col-flyout-empty {
-  color: var(--fui-text-disabled);
-  font-size: 12.5px;
-  text-align: center;
-  width: 100%;
-  padding-top: 60px;
+.desc-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.balance-num {
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.btn-row-open {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-sm);
+  background-color: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
+  font-size: 11px;
+  cursor: pointer;
+}
+.btn-row-open:hover {
+  color: var(--fui-brand);
+  border-color: var(--fui-brand);
+  background-color: var(--fui-brand-subtle);
+}
+
+.table-empty-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  color: var(--fui-text-3);
+  font-size: 12px;
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -914,10 +1412,16 @@ function txDescription(tx: DebtTransaction): string {
 .text-success { color: var(--fui-success-fg); }
 
 /* ── 响应式 ── */
-@media (max-width: 860px) {
-  .dossier-columns { flex-direction: column; }
-  .col-ledgers,
-  .col-flyout-wrap { min-width: 0; width: 100%; }
-  .col-ledgers { border-right: none; border-bottom: 1px solid var(--fui-stroke-2); }
+@media (max-width: 900px) {
+  .address-cards-grid {
+    grid-template-columns: 1fr;
+  }
+  .dossier-banner {
+    flex-direction: column;
+  }
+  .banner-aside {
+    width: 100%;
+    justify-content: space-between;
+  }
 }
 </style>

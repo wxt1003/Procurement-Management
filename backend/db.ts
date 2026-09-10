@@ -1589,9 +1589,14 @@ export function getSuppliers(db: AppDatabase, filters: SupplierFilters = {}) {
     params.push(filters.type)
   }
   if (filters.name) {
-    sql += ' AND (s.name LIKE ? OR s.brands LIKE ?)'
-    countSql += ' AND (s.name LIKE ? OR s.brands LIKE ?)'
-    params.push(`%${filters.name}%`, `%${filters.name}%`)
+    sql += ' AND (s.name LIKE ? OR s.brands LIKE ? OR s.contact LIKE ?)'
+    countSql += ' AND (s.name LIKE ? OR s.brands LIKE ? OR s.contact LIKE ?)'
+    params.push(`%${filters.name}%`, `%${filters.name}%`, `%${filters.name}%`)
+  }
+  if (filters.contact) {
+    sql += ' AND s.contact LIKE ?'
+    countSql += ' AND s.contact LIKE ?'
+    params.push(`%${filters.contact}%`)
   }
 
   sql += ' GROUP BY s.id ORDER BY s.id DESC'
@@ -1621,8 +1626,8 @@ export function createSupplier(db: AppDatabase, data: SupplierInput) {
     }
     db.prepare('INSERT OR IGNORE INTO supplier_types (name) VALUES (?)').run(clean.type)
     const result = db.prepare(
-      'INSERT INTO suppliers (name, type, address, phone, brands, remark) VALUES (?, ?, ?, ?, ?, ?)',
-    ).run(clean.name, clean.type, clean.address, clean.phone, JSON.stringify(clean.brands), clean.remark)
+      'INSERT INTO suppliers (name, type, contact, address, phone, brands, remark) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(clean.name, clean.type, clean.contact, clean.address, clean.phone, JSON.stringify(clean.brands), clean.remark)
     const row = getSupplierRow(db, Number(result.lastInsertRowid))
     writeLog(db, `新增供应商：<strong>${escapeHtml(clean.name)}</strong>`, 'supplier')
     return rowToSupplier(row)
@@ -1638,6 +1643,7 @@ export function updateSupplier(db: AppDatabase, id: number, data: SupplierInput)
     for (const [key, column] of [
       ['name', 'name'],
       ['type', 'type'],
+      ['contact', 'contact'],
       ['address', 'address'],
       ['phone', 'phone'],
       ['remark', 'remark'],
@@ -5525,6 +5531,7 @@ function normalizeSupplierInput(data: SupplierInput, requireName: boolean) {
   return {
     name,
     type,
+    contact: String(data.contact ?? '').trim(),
     address: String(data.address ?? '').trim(),
     phone: String(data.phone ?? '').trim(),
     brands: normalizeSupplierBrands(data.brands),
@@ -5549,6 +5556,7 @@ function rowToSupplier(row: Record<string, unknown>) {
     id: Number(row.id),
     name: String(row.name ?? ''),
     type: String(row.type ?? ''),
+    contact: String(row.contact ?? ''),
     address: String(row.address ?? ''),
     phone: String(row.phone ?? ''),
     brands: normalizeSupplierBrands(row.brands),

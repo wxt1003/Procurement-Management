@@ -41,6 +41,9 @@
   --fui-neutral-pressed: rgba(0, 0, 0, .06);
   --fui-neutral-selected: #EBF3FC;
 
+  /* ── 分段控制器 / 滑块底槽背景（与导航栏右侧工作区大底色一致，呈现凹槽通透感） ── */
+  --fui-segmented-bg: var(--bg-app, var(--fui-neutral-bg-3, #F8F8F8));
+
   /* ── 文本：Aura 只有 text.color / text.mutedColor 两档，--fui-text-2
      没有直接对应，用相邻的 surface.600 插值 ── */
   --fui-text-1: var(--p-text-color, #334155);
@@ -139,6 +142,7 @@
   --fui-neutral-hover:   rgba(255, 255, 255, .05);
   --fui-neutral-pressed: rgba(255, 255, 255, .08);
   --fui-neutral-selected: #0E2942;
+  --fui-segmented-bg: #1A1A1A;
 
   --fui-text-1: #FFFFFF;
   --fui-text-2: #D6D6D6;

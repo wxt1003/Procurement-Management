@@ -108,6 +108,13 @@ const typeCount = computed(() => ({
   RETAIL: customers.value.filter((c) => c.type === 'RETAIL').length,
 }))
 
+const TYPE_OPTIONS = computed(() => [
+  { label: '全部类型', value: '' as const },
+  { label: `公司 (${typeCount.value.COMPANY})`, value: 'COMPANY' as const },
+  { label: `个人 (${typeCount.value.INDIVIDUAL})`, value: 'INDIVIDUAL' as const },
+  { label: `零售 (${typeCount.value.RETAIL})`, value: 'RETAIL' as const },
+])
+
 // ── 异步加载主客户列表 ───────────────────────────────────────────────────────
 async function load(silent = false) {
   const showLoading = !silent || !customersLoaded.value
@@ -511,143 +518,104 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
         </div>
       </div>
 
+      <!-- 右侧：新增客户主操作 -->
+      <div class="page-bar-actions">
+        <Button
+          class="fui-btn-primary"
+          @click="openAdd"
+        >
+          <FluentIcon name="person-add" :size="14" />
+          <span>添加客户</span>
+        </Button>
+      </div>
     </header>
 
-    <!-- ── 2. 分面筛选条 (页面通栏宽度，不再挤在左栏里) ── -->
-    <div class="sub-filter-strip">
-      <!-- 搜索框 -->
-      <div class="search-box-wrap">
-        <SearchBox v-model="filters.search" placeholder="搜索客户姓名或电话..." />
-      </div>
-
-      <!-- 分流状态 Tab 按钮组 (Fluent 2 Segmented Control) -->
-      <div class="facet-pill-tabs" role="tablist" aria-label="往来余额状态分面">
-        <button
-          type="button"
-          role="tab"
-          class="facet-tab-item"
-          :class="{ active: filters.balance === '' }"
-          :aria-selected="filters.balance === ''"
-          @click="filters.balance = ''"
-        >
-          <span>全部客户</span>
-          <span class="tab-badge tnum">{{ customers.length }}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="facet-tab-item"
-          :class="{ active: filters.balance === 'debt' }"
-          :aria-selected="filters.balance === 'debt'"
-          @click="filters.balance = 'debt'"
-        >
-          <span class="tab-dot danger"></span>
-          <span>待收款</span>
-          <span class="tab-badge danger tnum">{{ debtCustomerCount }}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="facet-tab-item"
-          :class="{ active: filters.balance === 'credit' }"
-          :aria-selected="filters.balance === 'credit'"
-          @click="filters.balance = 'credit'"
-        >
-          <span>有结余</span>
-          <span class="tab-badge tnum">{{ creditCustomerCount }}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="facet-tab-item"
-          :class="{ active: filters.balance === 'settled' }"
-          :aria-selected="filters.balance === 'settled'"
-          @click="filters.balance = 'settled'"
-        >
-          <span>已结清</span>
-          <span class="tab-badge tnum">{{ settledCustomerCount }}</span>
-        </button>
-      </div>
-
-      <!-- 客户类型分段控件 -->
-      <div class="facet-pill-tabs" role="tablist" aria-label="客户类型分面">
-        <button
-          type="button"
-          role="tab"
-          class="facet-tab-item"
-          :class="{ active: filters.type === '' }"
-          :aria-selected="filters.type === ''"
-          @click="filters.type = ''"
-        >
-          <span>全部类型</span>
-          <span class="tab-badge tnum">{{ customers.length }}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="facet-tab-item"
-          :class="{ active: filters.type === 'COMPANY' }"
-          :aria-selected="filters.type === 'COMPANY'"
-          @click="filters.type = 'COMPANY'"
-        >
-          <span>公司</span>
-          <span class="tab-badge tnum">{{ typeCount.COMPANY }}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="facet-tab-item"
-          :class="{ active: filters.type === 'INDIVIDUAL' }"
-          :aria-selected="filters.type === 'INDIVIDUAL'"
-          @click="filters.type = 'INDIVIDUAL'"
-        >
-          <span>个人</span>
-          <span class="tab-badge tnum">{{ typeCount.INDIVIDUAL }}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="facet-tab-item"
-          :class="{ active: filters.type === 'RETAIL' }"
-          :aria-selected="filters.type === 'RETAIL'"
-          @click="filters.type = 'RETAIL'"
-        >
-          <span>零售</span>
-          <span class="tab-badge tnum">{{ typeCount.RETAIL }}</span>
-        </button>
-      </div>
-
-      <!-- 排序下拉 -->
-      <Select
-        v-model="filters.sort"
-        :options="SORT_OPTIONS"
-        placeholder="默认排序 (欠款降序)"
-        option-label="label"
-        option-value="value"
-        class="compact-select sort-select"
-        aria-label="客户排序模式"
-      />
-
-      <!-- 显示不活跃客户开关 -->
-      <label class="compact-inactive-switch" title="勾选显示已被标记为不活跃的客户档案">
-        <ToggleSwitch v-model="showInactive" @change="onInactiveScopeChange" />
-        <span>显示不活跃客户</span>
-      </label>
-
-      <!-- 添加客户主按钮 -->
-      <Button
-        class="fui-btn-primary filter-add-btn"
-        @click="openAdd"
-      >
-        <FluentIcon name="person-add" :size="14" />
-        <span>添加客户</span>
-      </Button>
-    </div>
-
-    <!-- ── 3. 分体主从工作区 ── -->
+    <!-- ── 2. 分体主从工作区 (过滤器已集成至左侧导航轨) ── -->
     <div class="customer-split-container">
-      <!-- ── 左侧: 客户卡片列表 ── -->
+      <!-- ── 左侧: 客户卡片列表与集成筛选轨 ── -->
       <section class="master-table-pane" aria-label="客户档案列表">
+        <!-- 集成在左轨顶部的过滤器 -->
+        <header class="rail-filter-card">
+          <!-- 搜索框 -->
+          <div class="rail-search-wrap">
+            <SearchBox v-model="filters.search" placeholder="搜索客户姓名或电话..." />
+          </div>
+
+          <!-- 余额分面 Segmented Control (与 Demo 一致) -->
+          <div class="rail-pill-tabs" role="tablist" aria-label="往来余额状态分面">
+            <button
+              type="button"
+              role="tab"
+              class="rail-tab-item"
+              :class="{ active: filters.balance === '' }"
+              :aria-selected="filters.balance === ''"
+              @click="filters.balance = ''"
+            >
+              <span>全部</span>
+              <span class="tab-badge tnum">{{ customers.length }}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="rail-tab-item"
+              :class="{ active: filters.balance === 'debt' }"
+              :aria-selected="filters.balance === 'debt'"
+              @click="filters.balance = 'debt'"
+            >
+              <span class="tab-dot danger"></span>
+              <span>待收款</span>
+              <span class="tab-badge danger tnum">{{ debtCustomerCount }}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="rail-tab-item"
+              :class="{ active: filters.balance === 'credit' }"
+              :aria-selected="filters.balance === 'credit'"
+              @click="filters.balance = 'credit'"
+            >
+              <span>有结余</span>
+              <span class="tab-badge tnum">{{ creditCustomerCount }}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="rail-tab-item"
+              :class="{ active: filters.balance === 'settled' }"
+              :aria-selected="filters.balance === 'settled'"
+              @click="filters.balance = 'settled'"
+            >
+              <span>已结清</span>
+              <span class="tab-badge tnum">{{ settledCustomerCount }}</span>
+            </button>
+          </div>
+
+          <!-- 次级筛选：类型、排序、不活跃开关 -->
+          <div class="rail-sub-controls">
+            <Select
+              v-model="filters.type"
+              :options="TYPE_OPTIONS"
+              option-label="label"
+              option-value="value"
+              placeholder="全部类型"
+              class="rail-select"
+              aria-label="客户类型分面"
+            />
+            <Select
+              v-model="filters.sort"
+              :options="SORT_OPTIONS"
+              option-label="label"
+              option-value="value"
+              placeholder="默认排序"
+              class="rail-select"
+              aria-label="客户排序模式"
+            />
+            <label class="rail-inactive-switch" title="勾选显示已被标记为不活跃的客户档案">
+              <ToggleSwitch v-model="showInactive" @change="onInactiveScopeChange" />
+              <span>不活跃</span>
+            </label>
+          </div>
+        </header>
 
         <!-- 紧凑可滚动客户卡片列表 -->
         <div class="list-scroll-wrap" tabindex="0" role="region" aria-label="客户卡片列表">
@@ -704,14 +672,17 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
               <div class="customer-card-row2">
                 <span class="ledger-tag">
-                  <FluentIcon name="book" :size="11" />
-                  <span class="tnum">{{ c.activeLedgers }}个账本</span>
+                  <FluentIcon name="location" :size="11" />
+                  <span class="tnum">{{ c.activeLedgers }}个地址</span>
                 </span>
                 <span class="dot-sep"></span>
                 <span class="aging-text" :class="{ overdue: balanceKind(c.totalDebt) === 'debt' }">
                   {{ agingText(c) }}
                 </span>
-                <span v-if="c.phone" class="phone-text tnum">{{ c.phone }}</span>
+                <span v-if="c.phone" class="phone-text tnum">
+                  <FluentIcon name="phone" :size="11" />
+                  <span>{{ c.phone }}</span>
+                </span>
                 <span v-else class="phone-text phone-none">无电话</span>
               </div>
             </div>
@@ -724,17 +695,10 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
             :total="filtered.length"
             :page="page"
             :page-size="pageSize"
+            :compact="true"
             @change="onPageChange"
             @update:page-size="onPageSizeChange"
-          >
-            <template #left>
-              <div class="pg-summary-text">
-                <span>共 <strong class="tnum">{{ filtered.length }}</strong> 位客户</span>
-                <span class="summary-sep">/</span>
-                <span class="tnum">待收欠款合计 <strong class="summary-debt tnum">{{ fmtAmount(totalDebt) }}</strong></span>
-              </div>
-            </template>
-          </Pagination>
+          />
         </footer>
       </section>
 
@@ -946,172 +910,180 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   flex-shrink: 0;
 }
 
-/* 搜索框：位于筛选条首位。用 flex 容器包裹，让内部 .pm-search-box 的
-   flex:1 生效撑满设定宽度——否则它会按内容收缩，右侧空出一截，
-   看起来像是和后面控件的间距比其他控件之间更大。 */
-.search-box-wrap {
+.page-bar-actions {
   display: flex;
-  width: 280px;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
   flex-shrink: 0;
 }
 
 /* ═══════════════════════════════════════════════════════════════
    2. MASTER-DETAIL SPLIT WORKSPACE
    ═══════════════════════════════════════════════════════════════ */
-/* 三栏统一包在一个父卡片里：只有这一层有描边/圆角/阴影，
-   栏与栏之间用发丝线分隔，各栏不再各自成块 */
+/* 主体工作区容器：纯流式布局底，左右分离为两个独立卡片 */
 .customer-split-container {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: row;
   overflow: hidden;
-  margin: 0 12px 12px;
-  background-color: var(--fui-neutral-bg-2);
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  margin: 10px 14px 14px;
+  background-color: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  gap: 12px;
 }
 
-/* ── 第一栏：客户卡片列表面板 (三栏按 4:3:3 弹性分配，合计占满父卡片)
-   底色透明，直接用父卡片的表面色 ── */
+/* ── 第一栏：客户卡片列表面板 (独立卡片) ── */
 .master-table-pane {
-  flex: 4 1 0;
-  min-width: 340px;
+  flex: 0 0 clamp(330px, 25vw, 380px);
+  width: clamp(330px, 25vw, 380px);
+  min-width: 320px;
+  max-width: 400px;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--fui-stroke-2);
-  background-color: transparent;
-}
-
-/* 次级分面工具栏 */
-/* 筛选条：独立卡片，浮在页面底色之上 */
-.sub-filter-strip {
-  height: 52px;
-  margin: 10px 12px;
-  padding: 0 12px;
   background-color: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  overflow: hidden;
+}
+
+/* ── 左侧集成筛选栏 ── */
+.rail-filter-card {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--fui-stroke-2);
   display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  gap: 10px;
-  overflow-x: auto;
-}
-
-/* 主操作按钮靠右端，与左侧筛选控件组分开 */
-.filter-add-btn {
-  margin-left: auto;
+  flex-direction: column;
+  gap: 8px;
+  background-color: var(--fui-neutral-bg-1);
   flex-shrink: 0;
 }
 
-/* Fluent 2 Segmented Control (分段控制器) */
-.facet-pill-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
+.rail-search-wrap {
+  width: 100%;
+  display: flex;
+}
+
+.rail-search-wrap :deep(.pm-search-box) {
+  width: 100% !important;
+  max-width: 100% !important;
+  flex: 1 1 auto;
+  display: flex;
+}
+
+.rail-search-wrap :deep(.p-inputtext) {
+  width: 100% !important;
+  flex: 1 1 auto;
+}
+
+.rail-pill-tabs {
+  display: flex;
+  background-color: var(--fui-segmented-bg, var(--bg-app, #F8F8F8));
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
-  background-color: var(--fui-neutral-bg-4);
+  padding: 2px;
+  gap: 2px;
 }
 
-.facet-tab-item {
-  height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--fui-radius-sm);
+.rail-tab-item {
+  flex: 1;
+  height: 26px;
+  border: none;
   background: transparent;
-  font-size: 12px;
-  font-weight: 600;
+  border-radius: var(--fui-radius-sm);
+  font-size: 11.5px;
+  font-weight: 500;
   color: var(--fui-text-2);
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 4px;
   transition: background-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
   user-select: none;
+  white-space: nowrap;
 }
 
-.facet-tab-item:hover {
+.rail-tab-item:hover {
   color: var(--fui-text-1);
-  background-color: var(--fui-neutral-hover);
 }
 
-.facet-tab-item.active {
+.rail-tab-item.active {
   background-color: var(--fui-neutral-bg-1);
   color: var(--fui-brand);
-  box-shadow: var(--fui-shadow-card);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
-.tab-badge {
-  min-width: 16px;
-  padding: 1px 5px;
+.rail-tab-item .tab-badge {
+  min-width: 15px;
+  padding: 0 4px;
   border-radius: var(--fui-radius-full);
-  background-color: var(--fui-neutral-bg-1);
+  background-color: rgba(0, 0, 0, 0.05);
   color: var(--fui-text-3);
   font-size: 10px;
   font-weight: 600;
-  line-height: 1;
+  line-height: 15px;
 }
 
-.facet-tab-item.active .tab-badge {
+.rail-tab-item.active .tab-badge {
   background-color: var(--fui-brand-subtle);
   color: var(--fui-brand);
 }
 
-.tab-badge.danger {
+.rail-tab-item .tab-badge.danger {
   background-color: var(--fui-status-danger-bg);
   color: var(--fui-status-danger-fg);
 }
 
-.facet-tab-item.active .tab-badge.danger {
+.rail-tab-item.active .tab-badge.danger {
   background-color: var(--fui-status-danger-bg);
   color: var(--fui-status-danger-fg);
 }
 
 .tab-dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   flex-shrink: 0;
 }
-
 .tab-dot.danger {
   background-color: var(--fui-status-danger-fg);
 }
 
-.facet-pill-tabs,
-.sort-select,
-.compact-inactive-switch {
-  flex-shrink: 0;
-}
-
-.sort-select {
-  width: 200px;
-  min-width: 200px;
-}
-
-.compact-inactive-switch {
-  display: inline-flex;
+.rail-sub-controls {
+  display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  color: var(--fui-text-2);
-  white-space: nowrap;
+}
+
+.rail-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.rail-inactive-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--fui-text-3);
   cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
   user-select: none;
 }
 
-.compact-inactive-switch :deep(.p-toggleswitch) {
-  width: 32px;
-  height: 18px;
+.rail-inactive-switch :deep(.p-toggleswitch) {
+  width: 28px;
+  height: 16px;
 }
-
-.compact-inactive-switch :deep(.p-toggleswitch-slider) {
+.rail-inactive-switch :deep(.p-toggleswitch-slider) {
   border-radius: var(--fui-radius-full);
 }
 
@@ -1171,27 +1143,70 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .customer-card {
   position: relative;
-  background: var(--fui-neutral-bg-1);
+  background-color: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2);
-  /* 左侧语义条：未选中时为中性灰，选中时切品牌色（不留透明缺口） */
-  border-left: 3px solid var(--fui-stroke-1);
   border-radius: var(--fui-radius-lg);
-  padding: 10px 34px 10px 12px;
+  padding: 10px 32px 10px 14px;
   cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1),
+              box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1),
+              border-color 0.15s ease,
+              background-color 0.15s ease;
+  outline: none;
 }
 
+/* 左侧品牌指示条动效 */
+.customer-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3.5px;
+  background-color: transparent;
+  border-radius: 0 var(--fui-radius-sm) var(--fui-radius-sm) 0;
+  transition: background-color 0.15s ease, top 0.15s ease, bottom 0.15s ease;
+}
+
+/* 卡片特效 1: Hover 微浮起与柔和阴影 */
 .customer-card:hover {
-  border-color: var(--fui-stroke-1);
-  background-color: var(--fui-neutral-hover);
+  border-color: var(--fui-brand-border);
+  background-color: var(--fui-neutral-bg-1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--fui-brand-border);
+  transform: translateY(-1.5px);
 }
 
+.customer-card:hover::before {
+  background-color: var(--fui-stroke-1);
+}
+
+/* 卡片特效 2: 点击轻微按压反馈 */
+.customer-card:active {
+  transform: scale(0.99);
+}
+
+/* 卡片特效 3: 选中状态品牌发光与光晕 */
 .customer-card.is-selected {
-  border-left-color: var(--fui-brand);
-  background-color: var(--fui-neutral-selected);
-  border-top-color: var(--fui-brand-border);
-  border-right-color: var(--fui-brand-border);
-  border-bottom-color: var(--fui-brand-border);
+  border-color: var(--fui-brand);
+  background-color: var(--fui-brand-subtle);
+  box-shadow: 0 2px 8px rgba(15, 108, 189, 0.14), 0 0 0 1px var(--fui-brand);
+}
+
+.customer-card.is-selected::before {
+  background-color: var(--fui-brand);
+  top: 6px;
+  bottom: 6px;
+}
+
+.customer-card.is-selected:hover {
+  background-color: var(--fui-brand-subtle);
+  border-color: var(--fui-brand);
+}
+
+.customer-card:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: 1px;
 }
 
 .customer-card.is-inactive {
@@ -1314,28 +1329,10 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 /* 分页底栏 */
 .master-pagination-footer {
-  height: 44px;
   border-top: 1px solid var(--fui-stroke-2);
   background-color: var(--fui-neutral-bg-1);
   flex-shrink: 0;
-  display: flex;
-  align-items: center;
-}
-
-.pg-summary-text {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--fui-text-3);
-}
-
-.summary-sep {
-  color: var(--fui-stroke-1);
-}
-
-.summary-debt {
-  color: var(--fui-status-danger-fg);
+  width: 100%;
 }
 
 /* ═══════════════════════════════════════════════════════════════

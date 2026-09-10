@@ -200,7 +200,7 @@ function openQuickLedger() {
   padding: 2px;
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-neutral-bg-4, #F0F0F0);
+  background: var(--fui-segmented-bg, var(--bg-app, #F8F8F8));
 }
 
 /* Fluent 2 Checkbox Toggle */

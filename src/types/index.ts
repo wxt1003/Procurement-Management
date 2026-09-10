@@ -6,6 +6,7 @@ export interface Supplier {
   id: number
   name: string
   type: SupplierType
+  contact: string
   address: string
   phone: string
   brands: string[]
@@ -519,6 +520,7 @@ export interface PurchaseOrderPaymentDraft {
 export interface SupplierFilters {
   type?: SupplierType | ''
   name?: string
+  contact?: string
   page?: number
   pageSize?: number
 }

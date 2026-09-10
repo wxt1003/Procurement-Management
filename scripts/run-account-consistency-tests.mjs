@@ -21,6 +21,7 @@ const tests = [
   'backend/spec-profile.test.ts',
   'backend/spec-profile-api.test.ts',
   'backend/purchase-color-code.test.ts',
+  'backend/supplier-contact.test.ts',
   'src/services/dataSync.test.ts',
   'src/utils/asyncCoordination.test.ts',
   'src/utils/accountRowPersistence.test.ts',

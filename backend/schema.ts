@@ -266,6 +266,7 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       id      INTEGER PRIMARY KEY AUTOINCREMENT,
       name    TEXT    NOT NULL,
       type    TEXT    NOT NULL DEFAULT '生产厂家',
+      contact TEXT    NOT NULL DEFAULT '',
       address TEXT    NOT NULL DEFAULT '',
       phone   TEXT    NOT NULL DEFAULT '',
       brands  TEXT    NOT NULL DEFAULT '[]',
@@ -484,6 +485,7 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'purchase_records', column: 'order_id', definition: 'INTEGER' },
   { table: 'purchase_records', column: 'picked_qty', definition: 'REAL NOT NULL DEFAULT 0' },
   { table: 'suppliers', column: 'brands', definition: "TEXT NOT NULL DEFAULT '[]'" },
+  { table: 'suppliers', column: 'contact', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'account_entries', column: 'entry_type', definition: "TEXT NOT NULL DEFAULT '费用'" },
   { table: 'account_entries', column: 'updated_at', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'account_entries', column: 'deposit_id', definition: 'INTEGER' },
@@ -529,6 +531,7 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE INDEX IF NOT EXISTS idx_logs_category_datetime_id ON operation_logs(category, datetime DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_suppliers_name ON suppliers(name);
     CREATE INDEX IF NOT EXISTS idx_suppliers_type ON suppliers(type);
+    CREATE INDEX IF NOT EXISTS idx_suppliers_contact ON suppliers(contact);
     CREATE INDEX IF NOT EXISTS idx_goods_code ON goods(code);
     CREATE INDEX IF NOT EXISTS idx_goods_brand ON goods(brand);
     CREATE INDEX IF NOT EXISTS idx_goods_spec ON goods(spec);

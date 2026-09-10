@@ -34,6 +34,7 @@ const LEGACY_TYPE_LABEL: Record<string, string> = {
 const form = reactive<CreateSupplierDto>({
   name: '',
   type: '生产厂家',
+  contact: '',
   address: '',
   phone: '',
   brands: [],
@@ -94,7 +95,7 @@ function typeUsage(type: string): string {
     : fallbackSuppliers.value
   const match = list.find(s => s.type?.trim().toLowerCase() === clean)
   if (match) {
-    return `已有供应商「${match.name}」正在使用该分类`
+    return `该分类已关联供货商`
   }
   return ''
 }
@@ -165,6 +166,7 @@ watch(() => props.visible, async (v) => {
   if (props.editing) {
     form.name    = props.editing.name
     form.type    = normalizeType(props.editing.type)
+    form.contact = props.editing.contact || ''
     form.address = props.editing.address
     form.phone   = props.editing.phone
     form.brands  = [...(props.editing.brands || [])]
@@ -172,6 +174,7 @@ watch(() => props.visible, async (v) => {
   } else {
     form.name    = ''
     form.type    = localTypes.value[0] ?? '生产厂家'
+    form.contact = ''
     form.address = ''
     form.phone   = ''
     form.brands  = []
@@ -185,7 +188,15 @@ watch(() => props.supplierTypes, syncTypes, { deep: true, immediate: true })
 function doSave() {
   if (!validateName()) return
   if (!form.type.trim()) { typeErr.value = '请选择或新增分类'; return }
-  emit('save', { ...form, name: form.name.trim(), brands: [...form.brands] })
+  emit('save', {
+    ...form,
+    name: form.name.trim(),
+    contact: form.contact.trim(),
+    address: form.address.trim(),
+    phone: form.phone.trim(),
+    remark: form.remark.trim(),
+    brands: [...form.brands],
+  })
 }
 
 function toggleManageBrands() {
@@ -374,23 +385,33 @@ function onUpdateVisible(v: boolean) {
 
       <!-- ── Section 1: 基础信息 ── -->
       <div class="f-section">
-        <!-- 供应商名称 & 联系电话 (双列严格 1fr 1fr 栅格) -->
+        <!-- 供应商名称 (整行) -->
+        <div class="f-field">
+          <label class="f-label" for="sf-name">
+            <span>供应商名称 <span class="f-req">*</span></span>
+          </label>
+          <InputText
+            id="sf-name"
+            v-model="form.name"
+            class="f-input"
+            :class="{ 'is-invalid': !!nameErr }"
+            autofocus
+            @input="nameErr = ''"
+            @blur="form.name.trim() && validateName()"
+            @keyup.enter="doSave"
+          />
+          <small v-if="nameErr" class="f-err-text">{{ nameErr }}</small>
+        </div>
+
+        <!-- 联系人 & 联系电话 (双列严格 1fr 1fr 栅格) -->
         <div class="f-row-2col">
           <div class="f-field">
-            <label class="f-label" for="sf-name">
-              <span>供应商名称 <span class="f-req">*</span></span>
-            </label>
+            <label class="f-label" for="sf-contact">联系人</label>
             <InputText
-              id="sf-name"
-              v-model="form.name"
+              id="sf-contact"
+              v-model="form.contact"
               class="f-input"
-              :class="{ 'is-invalid': !!nameErr }"
-              autofocus
-              @input="nameErr = ''"
-              @blur="form.name.trim() && validateName()"
-              @keyup.enter="doSave"
             />
-            <small v-if="nameErr" class="f-err-text">{{ nameErr }}</small>
           </div>
 
           <div class="f-field">
@@ -432,7 +453,7 @@ function onUpdateVisible(v: boolean) {
         <div class="f-field">
           <div class="f-field-header">
             <div class="f-label-with-count">
-              <label class="f-label">经营 / 代理品牌</label>
+              <label class="f-label">品牌</label>
               <span class="f-count-badge tnum">{{ form.brands.length }} 个</span>
             </div>
             <div class="f-header-actions">
@@ -462,7 +483,6 @@ function onUpdateVisible(v: boolean) {
           <div v-if="addingBrand" class="f-inline-input-bar">
             <InputText
               v-model="newBrand"
-              placeholder="品牌名称"
               class="f-input f-input-inline"
               autofocus
               @keyup.enter="confirmAddBrand"
@@ -588,7 +608,6 @@ function onUpdateVisible(v: boolean) {
           <div v-if="addingType" class="f-inline-input-bar">
             <InputText
               v-model="newType"
-              placeholder="分类名称"
               class="f-input f-input-inline"
               autofocus
               @keyup.enter="confirmAddType"

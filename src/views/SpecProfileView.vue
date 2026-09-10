@@ -787,7 +787,7 @@ function conversionText(profile: SpecProfile) {
           <small class="sp-hint sp-rule-preview">
             换算规则：<strong>{{ form.subPerBase || '?' }} {{ formSubUnit }} = 1 {{ formBaseUnit }}</strong>
             <template v-if="form.weightPerBase"> = {{ form.weightPerBase }} kg</template>
-            ——只有商品单位是「{{ formSubUnit }}」的才会用这条
+            （商品单位是「{{ formSubUnit }}」的时候将会使用此规则换算）
           </small>
         </div>
 
@@ -796,7 +796,7 @@ function conversionText(profile: SpecProfile) {
         <!-- ── Section 3: 备注 ── -->
         <div class="sp-section">
           <div class="sp-field">
-            <label class="sp-label">备注</label>
+            <label class="sp-label"></label>
             <InputText v-model="form.remark" placeholder="选填" />
           </div>
         </div>

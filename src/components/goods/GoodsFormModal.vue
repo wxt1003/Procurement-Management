@@ -658,7 +658,7 @@ function onUpdateVisible(v: boolean) {
       <div class="g-section">
         <div class="g-field g-remark-field">
           <label class="g-label">备注说明</label>
-          <InputText v-model="form.remark" class="g-input" placeholder="可填写商品特别说明、替代规格等..." />
+          <InputText v-model="form.remark" class="g-input" placeholder="" />
         </div>
       </div>
     </div>

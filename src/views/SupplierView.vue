@@ -315,9 +315,9 @@ function remove(supplier: Supplier) {
 function downloadExcel(rows: Supplier[]) {
   downloadExcelFile({
     filename: `suppliers-${new Date().toISOString().slice(0, 10)}.xls`,
-    headers: ['供应商名称', '类型', '品牌', '地址', '电话', '备注'],
+    headers: ['供应商名称', '类型', '联系人', '品牌', '地址', '电话', '备注'],
     rows,
-    mapRow: row => [row.name, typeLabel(row.type), row.brands.join('、'), row.address, row.phone, row.remark],
+    mapRow: row => [row.name, typeLabel(row.type), row.contact, row.brands.join('、'), row.address, row.phone, row.remark],
   })
 }
 
@@ -355,13 +355,14 @@ async function importFile() {
       const colMap = {
         name: header.findIndex(h => /名称|供[应货]商|name/i.test(h)),
         type: header.findIndex(h => /类型|type/i.test(h)),
+        contact: header.findIndex(h => /联系人|contact/i.test(h)),
         address: header.findIndex(h => /地址|address/i.test(h)),
         phone: header.findIndex(h => /电话|phone|tel/i.test(h)),
         brands: header.findIndex(h => /品牌|brands?/i.test(h)),
         remark: header.findIndex(h => /备注|remark/i.test(h)),
       }
       if (colMap.name < 0) {
-        appToast.error('导入失败', new Error('未找到"名称"列，请确认表头包含：名称（或供应商）、类型、地址、电话'))
+        appToast.error('导入失败', new Error('未找到"名称"列，请确认表头包含：名称（或供应商）、类型、联系人、地址、电话'))
         return
       }
 
@@ -377,6 +378,7 @@ async function importFile() {
         const dto: CreateSupplierDto = {
           name,
           type: SUPPLIER_LABEL_TO_TYPE[rawType] ?? (rawType || '生产厂家'),
+          contact: colMap.contact >= 0 ? (cols[colMap.contact] || '') : '',
           address: colMap.address >= 0 ? (cols[colMap.address] || '') : '',
           phone: colMap.phone >= 0 ? (cols[colMap.phone] || '') : '',
           brands: colMap.brands >= 0 ? (cols[colMap.brands] || '').split(/[、,，]/).map(item => item.trim()).filter(Boolean) : [],
@@ -443,7 +445,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
         />
         <SearchBox
           v-model="filters.name"
-          placeholder="按供应商名称或品牌搜索..."
+          placeholder="按供应商名称、联系人或品牌搜索..."
           :debounce="300"
           @search="applyFilters"
         />
@@ -635,11 +637,19 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 
             <!-- Card Details Grid -->
             <div class="fui-card-details">
+              <span :class="{ 'is-muted': !supplier.contact }" :title="supplier.contact">
+                <FluentIcon name="person" :size="12" />
+                <span class="fui-detail-text">{{ supplier.contact || '未填联系人' }}</span>
+              </span>
               <span :class="{ 'is-muted': !supplier.phone }" :title="supplier.phone">
                 <FluentIcon name="phone" :size="12" />
                 <span class="fui-detail-text">{{ supplier.phone || '未填写电话' }}</span>
               </span>
-              <span :class="{ 'is-muted': !supplier.address }" :title="supplier.address">
+              <span
+                class="fui-address-summary"
+                :class="{ 'is-muted': !supplier.address }"
+                :title="supplier.address"
+              >
                 <FluentIcon name="location" :size="12" />
                 <span class="fui-detail-text">{{ supplier.address || '未填写地址' }}</span>
               </span>
@@ -1190,6 +1200,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   white-space: nowrap;
 }
 
+.fui-card-details .fui-address-summary,
 .fui-card-details .fui-brand-summary,
 .fui-card-details .fui-remark-summary {
   grid-column: 1 / -1;

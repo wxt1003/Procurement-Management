@@ -6,6 +6,7 @@ export type AttendanceStatus = 'FULL' | 'HALF' | 'REST'
 export interface SupplierFilters {
   type?: string
   name?: string
+  contact?: string
   page?: number
   pageSize?: number
 }
@@ -13,6 +14,7 @@ export interface SupplierFilters {
 export interface SupplierInput {
   name?: unknown
   type?: unknown
+  contact?: unknown
   address?: unknown
   phone?: unknown
   brands?: unknown

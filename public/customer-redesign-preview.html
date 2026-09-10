@@ -1,0 +1,1479 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>客户档案与送货地址重构方案预览 - Microsoft Fluent 2 视觉重塑</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css" />
+  <style>
+    /* ═══════════════════════════════════════════════════════════════
+       MICROSOFT FLUENT 2 DESIGN SYSTEM TOKENS
+       ═══════════════════════════════════════════════════════════════ */
+    :root {
+      --fui-brand: #0F6CBD;
+      --fui-brand-hover: #115EA3;
+      --fui-brand-pressed: #0C3B5E;
+      --fui-brand-subtle: #EBF3FC;
+      --fui-brand-border: #B4D6FA;
+
+      --fui-canvas: #F3F3F3;
+      --fui-surface: #FFFFFF;
+      --fui-surface-subtle: #FAFAFA;
+      --fui-surface-alt: #F5F5F5;
+
+      --fui-text-primary: #242424;
+      --fui-text-secondary: #424242;
+      --fui-text-tertiary: #616161;
+      --fui-text-disabled: #A19F9D;
+
+      --fui-stroke-card: #E5E5E5;
+      --fui-stroke-divider: #EDEBE9;
+      --fui-stroke-focus: #0F6CBD;
+
+      --fui-danger: #D13438;
+      --fui-danger-subtle: #FDF3F4;
+      --fui-danger-border: #F1B4B6;
+
+      --fui-success: #107C41;
+      --fui-success-subtle: #DFF6DD;
+      --fui-success-border: #A8E5A4;
+
+      --fui-warning: #D97706;
+      --fui-warning-subtle: #FFF4CE;
+      --fui-warning-border: #FCE183;
+
+      --fui-radius-sm: 4px;
+      --fui-radius-md: 6px;
+      --fui-radius-lg: 8px;
+      --fui-radius-xl: 12px;
+      --fui-radius-pill: 9999px;
+
+      --fui-shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.03);
+      --fui-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.04);
+      --fui-shadow-focus: 0 0 0 2px var(--fui-surface), 0 0 0 4px var(--fui-brand);
+
+      --fui-font-base: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --fui-font-mono: 'JetBrains Mono', Consolas, Menlo, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--fui-font-base);
+      background-color: var(--fui-canvas);
+      color: var(--fui-text-primary);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    .tnum {
+      font-family: var(--fui-font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ── 顶部对比与设计说明浮条 ── */
+    .top-promo-banner {
+      background: linear-gradient(90deg, #0F6CBD 0%, #164E63 100%);
+      color: #FFFFFF;
+      padding: 6px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      flex-shrink: 0;
+      z-index: 50;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    .top-promo-banner strong {
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.18);
+      padding: 2px 8px;
+      border-radius: var(--fui-radius-sm);
+      margin-right: 8px;
+    }
+    .promo-pills {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .promo-pill {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 2px 8px;
+      border-radius: var(--fui-radius-pill);
+      font-size: 11px;
+    }
+
+    /* ── 1. 顶部全局 KPI 指标条 ── */
+    .page-header {
+      background: var(--fui-surface);
+      border-bottom: 1px solid var(--fui-stroke-divider);
+      height: 50px;
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      gap: 16px;
+    }
+    .page-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .page-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--fui-text-primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .page-desc {
+      font-size: 11.5px;
+      color: var(--fui-text-tertiary);
+    }
+
+    .kpi-strip {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-left: auto;
+    }
+    .kpi-chip {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .kpi-label {
+      font-size: 11.5px;
+      color: var(--fui-text-tertiary);
+      font-weight: 500;
+    }
+    .kpi-val {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--fui-text-primary);
+    }
+    .kpi-val.danger {
+      color: var(--fui-danger);
+      font-size: 16px;
+    }
+    .kpi-divider {
+      width: 1px;
+      height: 14px;
+      background: var(--fui-stroke-divider);
+    }
+
+    /* ── 2. 主体工作区 (两栏结构：左导航轨 + 右全貌工作台) ── */
+    .workspace-main {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      padding: 12px 16px 14px;
+      gap: 14px;
+      overflow: hidden;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       左栏：客户快速索引轨 (330px 紧凑干练)
+       ═══════════════════════════════════════════════════════════════ */
+    .customer-rail {
+      width: 330px;
+      flex-shrink: 0;
+      background: var(--fui-surface);
+      border: 1px solid var(--fui-stroke-card);
+      border-radius: var(--fui-radius-lg);
+      box-shadow: var(--fui-shadow-subtle);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .rail-header {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--fui-stroke-divider);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--fui-surface-subtle);
+    }
+
+    .search-input-wrap {
+      position: relative;
+      width: 100%;
+    }
+    .search-icon {
+      position: absolute;
+      left: 9px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--fui-text-tertiary);
+      font-size: 14px;
+      pointer-events: none;
+    }
+    .search-input {
+      width: 100%;
+      height: 30px;
+      padding: 0 10px 0 28px;
+      border: 1px solid var(--fui-stroke-card);
+      border-radius: var(--fui-radius-md);
+      font-size: 12px;
+      color: var(--fui-text-primary);
+      background: var(--fui-surface);
+      outline: none;
+      transition: border-color 0.12s;
+    }
+    .search-input:focus {
+      border-color: var(--fui-stroke-focus);
+      box-shadow: 0 0 0 1px var(--fui-stroke-focus);
+    }
+
+    /* 分段按钮：余额状态分面 (使用导航栏右侧工作区底色，呈现通透凹槽内嵌质感) */
+    .segmented-tabs {
+      display: flex;
+      background: var(--fui-canvas);
+      border: 1px solid var(--fui-stroke-card);
+      border-radius: var(--fui-radius-md);
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-tab {
+      flex: 1;
+      height: 24px;
+      border: none;
+      background: transparent;
+      border-radius: var(--fui-radius-sm);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--fui-text-tertiary);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: all 0.12s;
+    }
+    .seg-tab:hover {
+      color: var(--fui-text-primary);
+    }
+    .seg-tab.active {
+      background: var(--fui-surface);
+      color: var(--fui-brand);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+    .seg-badge {
+      font-size: 10px;
+      font-family: var(--fui-font-mono);
+      background: rgba(0, 0, 0, 0.05);
+      padding: 0 4px;
+      border-radius: var(--fui-radius-pill);
+    }
+    .seg-tab.active .seg-badge {
+      background: var(--fui-brand-subtle);
+      color: var(--fui-brand);
+    }
+
+    /* 客户卡片列表滚动容器 */
+    .rail-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .customer-item {
+      padding: 10px 12px;
+      border: 1px solid var(--fui-stroke-card);
+      border-radius: var(--fui-radius-md);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1),
+                  box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1),
+                  border-color 0.15s ease,
+                  background-color 0.15s ease;
+      background: var(--fui-surface);
+      position: relative;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    }
+    .customer-item::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 10px;
+      bottom: 10px;
+      width: 3.5px;
+      background-color: transparent;
+      border-radius: 0 var(--fui-radius-sm) var(--fui-radius-sm) 0;
+      transition: background-color 0.15s ease, top 0.15s ease, bottom 0.15s ease;
+    }
+    .customer-item:hover {
+      background: var(--fui-surface);
+      border-color: var(--fui-brand-border);
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--fui-brand-border);
+      transform: translateY(-1.5px);
+    }
+    .customer-item:hover::before {
+      background-color: var(--fui-stroke-card);
+    }
+    .customer-item:active {
+      transform: scale(0.99);
+    }
+    .customer-item.is-selected {
+      background: var(--fui-brand-subtle);
+      border-color: var(--fui-brand);
+      box-shadow: 0 2px 8px rgba(15, 108, 189, 0.14), 0 0 0 1px var(--fui-brand);
+    }
+    .customer-item.is-selected::before {
+      background-color: var(--fui-brand);
+      top: 6px;
+      bottom: 6px;
+    }
+
+    .cust-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .cust-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--fui-text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .cust-amount {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .cust-amount.is-debt { color: var(--fui-danger); }
+    .cust-amount.is-settled { color: var(--fui-text-tertiary); font-weight: 500; font-size: 12px; }
+    .cust-amount.is-credit { color: var(--fui-brand); }
+
+    .cust-row-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--fui-text-tertiary);
+    }
+    .cust-tags {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .pill {
+      font-size: 10.5px;
+      padding: 0 5px;
+      border-radius: var(--fui-radius-pill);
+      line-height: 16px;
+      font-weight: 500;
+    }
+    .pill-company { background: #EBF3FC; color: #0F6CBD; }
+    .pill-individual { background: #DFF6DD; color: #0E700E; }
+    .pill-retail { background: #FFF4CE; color: #8A6600; }
+
+    .rail-footer {
+      padding: 8px 12px;
+      border-top: 1px solid var(--fui-stroke-divider);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--fui-surface-subtle);
+      font-size: 11.5px;
+      color: var(--fui-text-tertiary);
+    }
+    .btn-add-customer {
+      background: var(--fui-brand);
+      color: #FFFFFF;
+      border: none;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: var(--fui-radius-sm);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background 0.12s;
+    }
+    .btn-add-customer:hover {
+      background: var(--fui-brand-hover);
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       右栏：客户全景档案舱 (宽幅、透气、一体化工作台)
+       ═══════════════════════════════════════════════════════════════ */
+    .dossier-canvas {
+      flex: 1;
+      min-width: 0;
+      background: var(--fui-surface);
+      border: 1px solid var(--fui-stroke-card);
+      border-radius: var(--fui-radius-lg);
+      box-shadow: var(--fui-shadow-subtle);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+
+    /* ── 1. 客户核心资产 Banner ── */
+    .dossier-banner {
+      padding: 16px 20px;
+      background: linear-gradient(180deg, var(--fui-surface-subtle) 0%, var(--fui-surface) 100%);
+      border-bottom: 1px solid var(--fui-stroke-divider);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+    .banner-main {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+    .banner-title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .banner-customer-name {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--fui-text-primary);
+      letter-spacing: -0.2px;
+    }
+    .banner-sub-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 12.5px;
+      color: var(--fui-text-secondary);
+    }
+    .banner-meta-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn-copy {
+      border: none;
+      background: transparent;
+      padding: 1px 4px;
+      color: var(--fui-brand);
+      cursor: pointer;
+      font-size: 11px;
+      border-radius: var(--fui-radius-sm);
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+    .btn-copy:hover {
+      background: var(--fui-brand-subtle);
+    }
+
+    .banner-debt-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 10px;
+      border-radius: var(--fui-radius-pill);
+      font-size: 12px;
+      line-height: 18px;
+    }
+    .banner-debt-badge.amt-debt {
+      background: var(--fui-danger-subtle);
+      color: var(--fui-danger);
+      border: 1px solid var(--fui-danger-border);
+    }
+    .banner-debt-badge.amt-debt .dot { background: var(--fui-danger); }
+    .banner-debt-badge.amt-settled {
+      background: var(--fui-surface-alt);
+      color: var(--fui-text-tertiary);
+      border: 1px solid var(--fui-stroke-card);
+    }
+    .banner-debt-badge.amt-settled .dot { background: var(--fui-text-disabled); }
+    .banner-debt-badge.amt-credit {
+      background: var(--fui-brand-subtle);
+      color: var(--fui-brand);
+      border: 1px solid var(--fui-brand-border);
+    }
+    .banner-debt-badge.amt-credit .dot { background: var(--fui-brand); }
+    .banner-debt-badge .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+    .banner-debt-badge .label {
+      font-size: 11px;
+      opacity: 0.85;
+    }
+    .banner-debt-badge .val {
+      font-family: var(--fui-font-mono);
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+
+    .banner-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: 8px;
+    }
+    .btn-action-outline {
+      height: 30px;
+      padding: 0 12px;
+      background: var(--fui-surface);
+      border: 1px solid var(--fui-stroke-card);
+      border-radius: var(--fui-radius-sm);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fui-text-secondary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.12s;
+    }
+    .btn-action-outline:hover {
+      border-color: var(--fui-brand);
+      color: var(--fui-brand);
+      background: var(--fui-brand-subtle);
+    }
+    .btn-action-primary {
+      height: 30px;
+      padding: 0 12px;
+      background: var(--fui-brand);
+      color: #FFFFFF;
+      border: none;
+      border-radius: var(--fui-radius-sm);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background 0.12s;
+    }
+    .btn-action-primary:hover {
+      background: var(--fui-brand-hover);
+    }
+
+    /* ── 2. 核心改变：宽幅响应式送货地址网格 ── */
+    .section-container {
+      padding: 16px 20px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .section-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .section-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--fui-text-primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .section-hint {
+      font-size: 11.5px;
+      color: var(--fui-text-tertiary);
+    }
+
+    /* 保持并排 3 个地址卡片网格 */
+    .address-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 1200px) {
+      .address-cards-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 760px) {
+      .address-cards-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* 大师级横向宽幅项目卡片 */
+    .address-card {
+      background: var(--fui-surface);
+      border: 1px solid var(--fui-stroke-card);
+      border-radius: var(--fui-radius-md);
+      padding: 12px 14px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s;
+      position: relative;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    }
+    .address-card:hover {
+      border-color: var(--fui-brand-border);
+      box-shadow: var(--fui-shadow-hover);
+      transform: translateY(-1px);
+    }
+    .address-card.is-active {
+      border: 1.5px solid var(--fui-brand);
+      background: linear-gradient(180deg, var(--fui-brand-subtle) 0%, var(--fui-surface) 35px);
+      box-shadow: 0 0 0 3px rgba(15, 108, 189, 0.12);
+    }
+
+    /* 卡片顶部行：地址名称 + 欠款徽标 */
+    .addr-card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .addr-title-group {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+    }
+    .addr-icon {
+      color: var(--fui-brand);
+      font-size: 15px;
+      margin-top: 1px;
+      flex-shrink: 0;
+    }
+    .addr-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--fui-text-primary);
+      line-height: 1.35;
+      word-break: break-all;
+    }
+    .addr-balance-badge {
+      text-align: right;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+    }
+    .addr-bal-label {
+      font-size: 10.5px;
+      color: var(--fui-text-tertiary);
+    }
+    .addr-bal-val {
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .addr-bal-val.has-debt { color: var(--fui-danger); }
+    .addr-bal-val.is-settled { color: var(--fui-text-tertiary); }
+    .addr-bal-val.is-credit { color: var(--fui-brand); }
+
+    /* 卡片中间行：收货人与联系电话 */
+    .addr-card-contact {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--fui-text-secondary);
+      background: var(--fui-surface-subtle);
+      padding: 5px 8px;
+      border-radius: var(--fui-radius-sm);
+    }
+    .contact-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .contact-sep {
+      width: 1px;
+      height: 10px;
+      background: var(--fui-stroke-card);
+    }
+
+    /* 卡片底部行：财务流水统计与快捷查看 */
+    .addr-card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--fui-text-tertiary);
+      border-top: 1px dashed var(--fui-stroke-divider);
+      padding-top: 8px;
+    }
+    .footer-focus-hint {
+      color: var(--fui-brand);
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 11.5px;
+    }
+
+    /* ── 3. 往来交易与资金流水表格 ── */
+    .timeline-section {
+      padding: 20px 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 1;
+    }
+    .filter-indicator-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #EFF6FC;
+      border: 1px solid var(--fui-brand-border);
+      border-radius: var(--fui-radius-md);
+      padding: 6px 12px;
+      font-size: 12px;
+      color: var(--fui-brand);
+    }
+    .btn-clear-focus {
+      background: none;
+      border: none;
+      color: var(--fui-brand);
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: underline;
+      font-size: 11.5px;
+    }
+
+    .txn-table-wrap {
+      border: none;
+      border-radius: var(--fui-radius-md);
+      overflow: hidden;
+    }
+    .txn-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      text-align: left;
+    }
+    .txn-table th {
+      background: transparent;
+      color: var(--fui-text-tertiary);
+      font-weight: 600;
+      padding: 8px 12px;
+      border: none !important;
+      font-size: 11.5px;
+      white-space: nowrap;
+    }
+    .txn-table td {
+      padding: 8px 12px;
+      border-top: none !important;
+      border-bottom: 1px solid var(--fui-stroke-divider);
+      color: var(--fui-text-secondary);
+      white-space: nowrap;
+    }
+    .txn-table tbody tr:hover {
+      background: var(--fui-surface-subtle);
+    }
+    .txn-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .txn-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 1px 6px;
+      border-radius: var(--fui-radius-sm);
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .txn-tag.is-debt {
+      background: var(--fui-danger-subtle);
+      color: var(--fui-danger);
+    }
+    .txn-tag.is-payment {
+      background: var(--fui-success-subtle);
+      color: var(--fui-success);
+    }
+
+    .amount-in { color: var(--fui-danger); font-weight: 700; }
+    .amount-out { color: var(--fui-success); font-weight: 700; }
+
+    /* 简单的 Toast 浮条 */
+    .toast-popup {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: rgba(36, 36, 36, 0.95);
+      color: #FFFFFF;
+      padding: 8px 16px;
+      border-radius: var(--fui-radius-md);
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      transform: translateY(100px);
+      opacity: 0;
+      transition: all 0.2s ease;
+      z-index: 1000;
+    }
+    .toast-popup.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ── 顶部对比与设计理念横幅 ── -->
+  <div class="top-promo-banner">
+    <div>
+      <strong>UI 架构重塑预览</strong>
+      <span>彻底消灭“三栏狭窄挤压”与“又细又长地址卡片” · 升级为高呼吸感宽幅项目网格</span>
+    </div>
+    <div class="promo-pills">
+      <span class="promo-pill">✨ 宽幅 360px+ 项目卡片网格</span>
+      <span class="promo-pill">🎯 单击卡片就地聚焦下方流水</span>
+      <span class="promo-pill">🚀 消除 3 道滚动条冲突</span>
+    </div>
+  </div>
+
+  <!-- ── 1. 顶部全局 KPI 指标条 ── -->
+  <header class="page-header">
+    <div class="page-title-wrap">
+      <div class="page-title">
+        <i class="ti ti-users"></i>
+        <span>客户档案与往来欠款</span>
+      </div>
+      <span class="page-desc">全景维护客户资料、项目送货地址与资金往来流水</span>
+    </div>
+
+    <div class="kpi-strip">
+      <div class="kpi-chip">
+        <span class="kpi-label">待收欠款总额</span>
+        <span class="kpi-val danger tnum">¥61,470.00</span>
+      </div>
+      <div class="kpi-divider"></div>
+      <div class="kpi-chip">
+        <span class="kpi-label">待收客户数</span>
+        <span class="kpi-val tnum">3 位</span>
+      </div>
+      <div class="kpi-divider"></div>
+      <div class="kpi-chip">
+        <span class="kpi-label">活跃送货地址</span>
+        <span class="kpi-val tnum">6 个</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ── 2. 主体工作区 ── -->
+  <main class="workspace-main">
+
+    <!-- ── 左栏：客户快速索引轨 (330px) ── -->
+    <aside class="customer-rail">
+      <div class="rail-header">
+        <div class="search-input-wrap">
+          <i class="ti ti-search search-icon"></i>
+          <input
+            id="searchInput"
+            type="text"
+            class="search-input"
+            placeholder="搜索客户姓名、手机号..."
+            oninput="handleSearch(this.value)"
+          />
+        </div>
+
+        <div class="segmented-tabs" role="tablist">
+          <button class="seg-tab active" onclick="filterByStatus('ALL', this)">
+            <span>全部</span>
+            <span class="seg-badge" id="badgeAll">5</span>
+          </button>
+          <button class="seg-tab" onclick="filterByStatus('DEBT', this)">
+            <span>待收款</span>
+            <span class="seg-badge" style="color:var(--fui-danger)" id="badgeDebt">3</span>
+          </button>
+          <button class="seg-tab" onclick="filterByStatus('SETTLED', this)">
+            <span>已结清</span>
+            <span class="seg-badge" id="badgeSettled">1</span>
+          </button>
+          <button class="seg-tab" onclick="filterByStatus('CREDIT', this)">
+            <span>结余</span>
+            <span class="seg-badge" id="badgeCredit">1</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="rail-list" id="customerList">
+        <!-- 由 JS 渲染客户列表项 -->
+      </div>
+
+      <div class="rail-footer">
+        <span class="tnum" style="color:var(--fui-text-3); font-size:11.5px;">第 1 / 1 页</span>
+        <div style="display:flex; align-items:center; gap:4px;">
+          <button class="pg-btn" disabled title="上一页" style="height:24px; min-width:24px; padding:0; border-radius:4px; border:1px solid var(--fui-stroke-card); background:var(--fui-surface); cursor:pointer;">
+            <i class="ti ti-chevron-left" style="font-size:12px"></i>
+          </button>
+          <button class="pg-btn" disabled title="下一页" style="height:24px; min-width:24px; padding:0; border-radius:4px; border:1px solid var(--fui-stroke-card); background:var(--fui-surface); cursor:pointer;">
+            <i class="ti ti-chevron-right" style="font-size:12px"></i>
+          </button>
+          <select style="height:24px; font-size:11px; padding:0 4px; border-radius:4px; border:1px solid var(--fui-stroke-card); background:var(--fui-surface); color:var(--fui-text-2); cursor:pointer;">
+            <option>25条/页</option>
+            <option>50条/页</option>
+            <option>100条/页</option>
+          </select>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ── 右栏：客户全景档案舱 ── -->
+    <section class="dossier-canvas" id="dossierCanvas">
+      <!-- 动态渲染客户核心画像与卡片 -->
+    </section>
+
+  </main>
+
+  <!-- 吐司通知组件 -->
+  <div id="toast" class="toast-popup">
+    <i class="ti ti-circle-check"></i>
+    <span id="toastMsg">操作成功</span>
+  </div>
+
+  <script>
+    // ═══════════════════════════════════════════════════════════════
+    // 真实业务级模拟数据
+    // ═══════════════════════════════════════════════════════════════
+    const CUSTOMERS = [
+      {
+        id: 1,
+        name: "广东创美装饰工程有限公司",
+        type: "COMPANY",
+        typeLabel: "公司",
+        phone: "13883210091",
+        totalDebt: 42850.00,
+        activeLedgersCount: 3,
+        aging: "42天前发生",
+        remark: "长期工装合作方，万科及金科项目主供方，支持月结对账",
+        ledgers: [
+          {
+            id: 101,
+            address: "渝北区金开大道1222号万科御澜道二期5栋",
+            recipient: "李建国 (现场工长)",
+            recipientPhone: "13883210091",
+            total: 28400.00,
+            status: "ACTIVE",
+            lastTxDate: "2026-09-08",
+            txCount: 14
+          },
+          {
+            id: 102,
+            address: "江北区北滨一路金科十年城12号门面改造",
+            recipient: "陈晓琳 (门店经理)",
+            recipientPhone: "13996238812",
+            total: 14450.00,
+            status: "ACTIVE",
+            lastTxDate: "2026-09-04",
+            txCount: 6
+          },
+          {
+            id: 103,
+            address: "渝中区化龙桥企业天地8号楼22层办公装修",
+            recipient: "张工 (项目经理)",
+            recipientPhone: "13708341122",
+            total: 0.00,
+            status: "SETTLED",
+            lastTxDate: "2026-08-28",
+            txCount: 9
+          }
+        ],
+        transactions: [
+          { id: 1001, ledgerId: 101, ledgerAddress: "万科御澜道二期5栋", date: "2026-09-08", orderNo: "XS-20260908-01", desc: "750*1500大板 120箱 + 瓷砖胶", type: "DEBT", amount: 15600.00, balance: 28400.00 },
+          { id: 1002, ledgerId: 101, ledgerAddress: "万科御澜道二期5栋", date: "2026-09-06", orderNo: "SK-20260906-03", desc: "银行转账阶段进度款结账", type: "PAYMENT", amount: 10000.00, balance: 12800.00 },
+          { id: 1003, ledgerId: 102, ledgerAddress: "金科十年城12号门面", date: "2026-09-04", orderNo: "XS-20260904-02", desc: "600*1200浅灰地砖 80箱", type: "DEBT", amount: 8450.00, balance: 14450.00 },
+          { id: 1004, ledgerId: 102, ledgerAddress: "金科十年城12号门面", date: "2026-09-01", orderNo: "XS-20260901-05", desc: "卫生间防滑砖 30箱 + 上楼搬运费", type: "DEBT", amount: 6000.00, balance: 6000.00 },
+          { id: 1005, ledgerId: 103, ledgerAddress: "化龙桥企业天地8号楼", date: "2026-08-28", orderNo: "SK-20260828-01", desc: "竣工尾款微信扫码付清", type: "PAYMENT", amount: 12400.00, balance: 0.00 }
+        ]
+      },
+      {
+        id: 2,
+        name: "金泰建材批发部 (赵总)",
+        type: "COMPANY",
+        typeLabel: "公司",
+        phone: "13320298877",
+        totalDebt: 19200.00,
+        activeLedgersCount: 2,
+        aging: "18天前发生",
+        remark: "二批商转批客户，发货至白市驿或九龙坡中转仓",
+        ledgers: [
+          {
+            id: 201,
+            address: "九龙坡白市驿陶瓷市场B区18-20号大库",
+            recipient: "王大川 (库管)",
+            recipientPhone: "13320298877",
+            total: 19200.00,
+            status: "ACTIVE",
+            lastTxDate: "2026-09-05",
+            txCount: 8
+          },
+          {
+            id: 202,
+            address: "九龙坡盘龙新城配送中转直发点",
+            recipient: "赵强 (随车配送)",
+            recipientPhone: "13618330011",
+            total: 0.00,
+            status: "SETTLED",
+            lastTxDate: "2026-08-19",
+            txCount: 4
+          }
+        ],
+        transactions: [
+          { id: 2001, ledgerId: 201, ledgerAddress: "白市驿B区18-20号", date: "2026-09-05", orderNo: "XS-20260905-02", desc: "800*800通体大理石砖 200箱", type: "DEBT", amount: 19200.00, balance: 19200.00 }
+        ]
+      },
+      {
+        id: 3,
+        name: "刘晓明 (融侨半岛业主)",
+        type: "INDIVIDUAL",
+        typeLabel: "个人",
+        phone: "13508399128",
+        totalDebt: 8620.00,
+        activeLedgersCount: 1,
+        aging: "3天前发生",
+        remark: "自住房装修，设计师带单，约定本周五水电验收前付清",
+        ledgers: [
+          {
+            id: 301,
+            address: "南岸区融侨半岛云满庭B区3栋1202室",
+            recipient: "刘晓明 (业主本人)",
+            recipientPhone: "13508399128",
+            total: 8620.00,
+            status: "ACTIVE",
+            lastTxDate: "2026-09-07",
+            txCount: 3
+          }
+        ],
+        transactions: [
+          { id: 3001, ledgerId: 301, ledgerAddress: "云满庭B区3栋1202", date: "2026-09-07", orderNo: "XS-20260907-01", desc: "全屋客餐厅地砖+厨卫墙砖", type: "DEBT", amount: 13620.00, balance: 13620.00 },
+          { id: 3002, ledgerId: 301, ledgerAddress: "云满庭B区3栋1202", date: "2026-09-07", orderNo: "SK-20260907-02", desc: "现场支付宝收取订金/首期款", type: "PAYMENT", amount: 5000.00, balance: 8620.00 }
+        ]
+      },
+      {
+        id: 4,
+        name: "张伟 (泥工施工队长)",
+        type: "INDIVIDUAL",
+        typeLabel: "个人",
+        phone: "13101234567",
+        totalDebt: -1200.00,
+        activeLedgersCount: 1,
+        aging: "预存结余",
+        remark: "长期合作师傅，经常代业主垫付提货，目前账上有预存款",
+        ledgers: [
+          {
+            id: 401,
+            address: "照母山恒大华府三期17栋804改水改电工号",
+            recipient: "张伟",
+            recipientPhone: "13101234567",
+            total: -1200.00,
+            status: "ACTIVE",
+            lastTxDate: "2026-09-02",
+            txCount: 5
+          }
+        ],
+        transactions: [
+          { id: 4001, ledgerId: 401, ledgerAddress: "恒大华府三期17栋", date: "2026-09-02", orderNo: "SK-20260902-01", desc: "提前转入备料保证金/预付款", type: "PAYMENT", amount: 3000.00, balance: -1200.00 }
+        ]
+      },
+      {
+        id: 5,
+        name: "聚美雅舍软装设计工作室",
+        type: "RETAIL",
+        typeLabel: "零售",
+        phone: "18623456789",
+        totalDebt: 0.00,
+        activeLedgersCount: 1,
+        aging: "账务已结清",
+        remark: "样板间瓷砖采购，已结清全部款项",
+        ledgers: [
+          {
+            id: 501,
+            address: "渝北区光环购物中心旁星光天地3号楼302室",
+            recipient: "杜小姐",
+            recipientPhone: "18623456789",
+            total: 0.00,
+            status: "SETTLED",
+            lastTxDate: "2026-08-15",
+            txCount: 2
+          }
+        ],
+        transactions: [
+          { id: 5001, ledgerId: 501, ledgerAddress: "星光天地302", date: "2026-08-15", orderNo: "SK-20260815-01", desc: "对公转账结算尾款", type: "PAYMENT", amount: 7200.00, balance: 0.00 }
+        ]
+      }
+    ];
+
+    // 状态机
+    let currentFilterStatus = 'ALL';
+    let searchQuery = '';
+    let selectedCustomerId = 1;
+    let focusedLedgerId = null; // null 表示显示该客户全部流水，非 null 表示仅显示此地址
+
+    function fmtMoney(amount) {
+      const num = Math.abs(amount || 0);
+      return '¥' + num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    // 过滤客户列表
+    function getFilteredCustomers() {
+      return CUSTOMERS.filter(c => {
+        if (currentFilterStatus === 'DEBT' && c.totalDebt <= 0) return false;
+        if (currentFilterStatus === 'SETTLED' && c.totalDebt !== 0) return false;
+        if (currentFilterStatus === 'CREDIT' && c.totalDebt >= 0) return false;
+
+        if (searchQuery) {
+          const q = searchQuery.toLowerCase();
+          const matchName = c.name.toLowerCase().includes(q);
+          const matchPhone = (c.phone || '').includes(q);
+          const matchAddr = c.ledgers.some(l => l.address.toLowerCase().includes(q));
+          if (!matchName && !matchPhone && !matchAddr) return false;
+        }
+        return true;
+      });
+    }
+
+    // 渲染左栏客户列表
+    function renderCustomerList() {
+      const list = getFilteredCustomers();
+      const container = document.getElementById('customerList');
+      document.getElementById('listCountInfo').textContent = `共 ${list.length} 位客户`;
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div style="text-align:center; padding: 40px 10px; color: var(--fui-text-tertiary); font-size: 12px;">
+            <i class="ti ti-user-x" style="font-size: 28px; margin-bottom: 6px; display:block; opacity:0.5;"></i>
+            未找到匹配的客户档案
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = list.map(c => {
+        const isSelected = c.id === selectedCustomerId;
+        let amtClass = 'is-settled';
+        let amtText = '已结清';
+        if (c.totalDebt > 0) {
+          amtClass = 'is-debt';
+          amtText = fmtMoney(c.totalDebt);
+        } else if (c.totalDebt < 0) {
+          amtClass = 'is-credit';
+          amtText = '结余 ' + fmtMoney(c.totalDebt);
+        }
+
+        const pillClass = c.type === 'COMPANY' ? 'pill-company' : (c.type === 'RETAIL' ? 'pill-retail' : 'pill-individual');
+
+        return `
+          <div class="customer-item ${isSelected ? 'is-selected' : ''}" onclick="selectCustomer(${c.id})">
+            <div class="cust-row-top">
+              <span class="cust-name" title="${c.name}">${c.name}</span>
+              <span class="cust-amount tnum ${amtClass}">${amtText}</span>
+            </div>
+            <div class="cust-row-bottom">
+              <div class="cust-tags">
+                <span class="pill ${pillClass}">${c.typeLabel}</span>
+                <span class="tnum" style="display:inline-flex; align-items:center; gap:2px;">
+                  <i class="ti ti-map-pin" style="font-size:11px"></i> ${c.activeLedgersCount}个送货点
+                </span>
+              </div>
+              <span class="tnum">${c.phone || '无电话'}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 渲染右栏客户全貌档案舱
+    function renderDossierCanvas() {
+      const c = CUSTOMERS.find(item => item.id === selectedCustomerId);
+      const canvas = document.getElementById('dossierCanvas');
+      if (!c) {
+        canvas.innerHTML = `
+          <div style="flex:1; display:flex; align-items:center; justify-content:center; color:var(--fui-text-tertiary);">
+            请从左侧选择客户查看档案
+          </div>
+        `;
+        return;
+      }
+
+      const pillClass = c.type === 'COMPANY' ? 'pill-company' : (c.type === 'RETAIL' ? 'pill-retail' : 'pill-individual');
+      const isDebt = c.totalDebt > 0;
+      const isSettled = c.totalDebt === 0;
+
+      // 过滤交易流水
+      let displayTransactions = c.transactions;
+      if (focusedLedgerId) {
+        displayTransactions = c.transactions.filter(t => t.ledgerId === focusedLedgerId);
+      }
+      const activeLedgerObj = c.ledgers.find(l => l.id === focusedLedgerId);
+
+      canvas.innerHTML = `
+        <!-- ── 1. 客户核心画像 Banner ── -->
+        <div class="dossier-banner">
+          <div class="banner-main">
+            <div class="banner-title-row">
+              <h2 class="banner-customer-name">${c.name}</h2>
+              <span class="pill ${pillClass}">${c.typeLabel}客户</span>
+              <span class="banner-debt-badge ${isDebt ? 'amt-debt' : (isSettled ? 'amt-settled' : 'amt-credit')}">
+                <span class="dot"></span>
+                <span class="label">${isDebt ? '待收欠款' : (isSettled ? '往来对账' : '客户结余')}</span>
+                <strong class="val tnum">${isSettled ? '已结清' : fmtMoney(c.totalDebt)}</strong>
+              </span>
+              <span style="font-size:11px; color:var(--fui-text-tertiary); background:var(--fui-surface-alt); border:1px solid var(--fui-stroke-card); padding:1px 6px; border-radius:4px;">
+                ID: #CUS-00${c.id}
+              </span>
+            </div>
+            <div class="banner-sub-row">
+              <span class="banner-meta-item">
+                <i class="ti ti-phone" style="font-size:13px; color:var(--fui-text-tertiary)"></i>
+                <strong class="tnum">${c.phone}</strong>
+                <button class="btn-copy" onclick="copyText('${c.phone}')">
+                  <i class="ti ti-copy" style="font-size:11px"></i>复制
+                </button>
+              </span>
+              <span class="banner-meta-item">
+                <i class="ti ti-notes" style="font-size:13px; color:var(--fui-text-tertiary)"></i>
+                <span>${c.remark || '无备注'}</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- 快捷操作栏 (右上角纯粹操作区) -->
+          <div class="banner-actions">
+            <button class="btn-action-outline" onclick="showToast('打印【' + '${c.name}' + '】对账单')">
+              <i class="ti ti-printer"></i>
+              <span>打印对账单</span>
+            </button>
+            <button class="btn-action-primary" onclick="showToast('为【' + '${c.name}' + '】新建送货地址')">
+              <i class="ti ti-plus"></i>
+              <span>新建送货地址</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ── 2. 宽幅响应式送货地址网格 ── -->
+        <div class="section-container">
+          <!-- 宽卡片网格容器 -->
+          <div class="address-cards-grid">
+            ${c.ledgers.map(l => {
+              const isActive = l.id === focusedLedgerId;
+              let badgeValClass = 'has-debt';
+              let badgeText = fmtMoney(l.total);
+              if (l.total === 0) {
+                badgeValClass = 'is-settled';
+                badgeText = '已结清';
+              } else if (l.total < 0) {
+                badgeValClass = 'is-credit';
+                badgeText = '结余 ' + fmtMoney(l.total);
+              }
+
+              return `
+                <div class="address-card ${isActive ? 'is-active' : ''}" onclick="toggleFocusLedger(${l.id})">
+                  <!-- 第一行：地址 + 欠款 -->
+                  <div class="addr-card-header">
+                    <div class="addr-title-group">
+                      <i class="ti ti-map-pin addr-icon"></i>
+                      <span class="addr-name" title="${l.address}">${l.address}</span>
+                    </div>
+                    <div class="addr-balance-badge">
+                      <span class="addr-bal-label">待收账款</span>
+                      <span class="addr-bal-val tnum ${badgeValClass}">${badgeText}</span>
+                    </div>
+                  </div>
+
+                  <!-- 第二行：收货人与联系电话 (带复制) -->
+                  <div class="addr-card-contact">
+                    <span class="contact-item">
+                      <i class="ti ti-user" style="font-size:12px; color:var(--fui-text-tertiary)"></i>
+                      <strong>${l.recipient || '未设收货人'}</strong>
+                    </span>
+                    <span class="contact-sep"></span>
+                    <span class="contact-item tnum">
+                      <i class="ti ti-phone" style="font-size:12px; color:var(--fui-text-tertiary)"></i>
+                      <span>${l.recipientPhone || c.phone}</span>
+                      <button class="btn-copy" onclick="event.stopPropagation(); copyText('${l.recipientPhone || c.phone}')">
+                        <i class="ti ti-copy"></i>
+                      </button>
+                    </span>
+                  </div>
+
+                  <!-- 第三行：微型状态条与聚焦反馈 -->
+                  <div class="addr-card-footer">
+                    <span>最近送货：<strong class="tnum" style="color:var(--fui-text-secondary)">${l.lastTxDate}</strong> · 共 ${l.txCount} 笔流水</span>
+                    <span class="footer-focus-hint">
+                      ${isActive ? '<i class="ti ti-check"></i> 正在聚焦明细' : '查看该项目流水 →'}
+                    </span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- ── 3. 往来交易与资金明细 (宽幅时间线流水) ── -->
+        <div class="timeline-section">
+          <div class="section-header">
+            <div class="section-title-wrap">
+              <span class="section-title">
+                <i class="ti ti-receipt-2" style="color:var(--fui-brand)"></i>
+                <span>往来交易流水 (${displayTransactions.length} 笔)</span>
+              </span>
+              <span class="section-hint">赊销出库、付款销账事实明细</span>
+            </div>
+            ${activeLedgerObj ? `
+              <div class="filter-indicator-bar">
+                <span>当前筛选地址：<strong>${activeLedgerObj.address}</strong></span>
+                <button class="btn-clear-focus" onclick="clearFocusLedger()" style="margin-left:8px;">
+                  清除筛选 (看全貌)
+                </button>
+              </div>
+            ` : `
+              <span style="font-size:11.5px; color:var(--fui-text-tertiary)">
+                当前显示全部地址合并流水
+              </span>
+            `}
+          </div>
+
+          <div class="txn-table-wrap">
+            <table class="txn-table">
+              <thead>
+                <tr>
+                  <th style="width: 100px;">交易日期</th>
+                  <th style="width: 120px;">单据性质</th>
+                  <th style="width: 150px;">所属送货点</th>
+                  <th style="width: 140px;">单号凭据</th>
+                  <th>品名规格 / 款项说明</th>
+                  <th style="text-align: right; width: 110px;">变动金额</th>
+                  <th style="text-align: right; width: 110px;">变动后余额</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${displayTransactions.length === 0 ? `
+                  <tr>
+                    <td colspan="7" style="text-align:center; padding: 24px; color:var(--fui-text-tertiary);">
+                      该送货地址暂无交易往来记录
+                    </td>
+                  </tr>
+                ` : displayTransactions.map(t => {
+                  const isDebit = t.type === 'DEBT';
+                  return `
+                    <tr>
+                      <td class="tnum" style="color:var(--fui-text-tertiary)">${t.date}</td>
+                      <td>
+                        <span class="txn-tag ${isDebit ? 'is-debt' : 'is-payment'}">
+                          <i class="ti ${isDebit ? 'ti-arrow-up-right' : 'ti-arrow-down-left'}"></i>
+                          ${isDebit ? '送货赊销' : '收款结款'}
+                        </span>
+                      </td>
+                      <td style="color:var(--fui-text-primary); font-weight:500;">
+                        <i class="ti ti-map-pin" style="font-size:11px; color:var(--fui-brand); vertical-align:middle;"></i>
+                        ${t.ledgerAddress}
+                      </td>
+                      <td class="tnum" style="color:var(--fui-brand); font-weight:600;">${t.orderNo}</td>
+                      <td style="color:var(--fui-text-secondary);">${t.desc}</td>
+                      <td style="text-align: right;" class="tnum ${isDebit ? 'amount-in' : 'amount-out'}">
+                        ${isDebit ? '+' : '-'}${fmtMoney(t.amount)}
+                      </td>
+                      <td style="text-align: right; font-weight:600;" class="tnum">
+                        ${fmtMoney(t.balance)}
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // 交互逻辑
+    function selectCustomer(id) {
+      selectedCustomerId = id;
+      focusedLedgerId = null; // 切换客户时复位单地址聚焦
+      renderCustomerList();
+      renderDossierCanvas();
+    }
+
+    function toggleFocusLedger(ledgerId) {
+      if (focusedLedgerId === ledgerId) {
+        focusedLedgerId = null; // 再次点击取消聚焦
+      } else {
+        focusedLedgerId = ledgerId;
+      }
+      renderDossierCanvas();
+    }
+
+    function clearFocusLedger() {
+      focusedLedgerId = null;
+      renderDossierCanvas();
+    }
+
+    function filterByStatus(status, btnElem) {
+      currentFilterStatus = status;
+      document.querySelectorAll('.seg-tab').forEach(b => b.classList.remove('active'));
+      btnElem.classList.add('active');
+      renderCustomerList();
+    }
+
+    function handleSearch(val) {
+      searchQuery = val.trim();
+      renderCustomerList();
+    }
+
+    function copyText(str) {
+      navigator.clipboard.writeText(str).then(() => {
+        showToast(`已复制电话：${str}`);
+      }).catch(() => {
+        showToast(`电话：${str}`);
+      });
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => {
+        toast.classList.remove('show');
+      }, 1800);
+    }
+
+    // 初始化运行
+    renderCustomerList();
+    renderDossierCanvas();
+  </script>
+</body>
+</html>

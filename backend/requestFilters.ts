@@ -14,6 +14,7 @@ export function readSupplierFilters(url: URL): SupplierFilters {
   return {
     type: url.searchParams.get('type') || undefined,
     name: url.searchParams.get('name') || undefined,
+    contact: url.searchParams.get('contact') || undefined,
     page: readOptionalNumber(url.searchParams.get('page')),
     pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
   }

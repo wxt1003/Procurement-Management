@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-const props = defineProps<{
-  total: number
-  page: number
-  pageSize: number
-}>()
+const props = withDefaults(
+  defineProps<{
+    total: number
+    page: number
+    pageSize: number
+    compact?: boolean
+  }>(),
+  {
+    compact: false,
+  },
+)
 
 const emit = defineEmits<{
   (e: 'change', page: number): void
@@ -41,36 +47,69 @@ function onSizeChange(e: Event) {
 </script>
 
 <template>
-  <div class="pg-bar">
-    <div v-if="$slots.default || $slots.left || $slots.summary" class="pg-left">
-      <slot name="left">
-        <slot name="summary">
-          <slot></slot>
+  <div class="pg-bar" :class="{ 'is-compact': compact }">
+    <template v-if="compact">
+      <div class="pg-compact-wrap">
+        <span class="pg-info compact tnum">第 {{ page }} / {{ totalPages }} 页</span>
+        <div class="pg-compact-actions">
+          <button
+            type="button"
+            class="pg-btn"
+            :disabled="page <= 1"
+            title="上一页"
+            @click="emit('change', page - 1)"
+          >
+            <FluentIcon name="chevron-left" :size="12" />
+          </button>
+          <button
+            type="button"
+            class="pg-btn"
+            :disabled="page >= totalPages"
+            title="下一页"
+            @click="emit('change', page + 1)"
+          >
+            <FluentIcon name="chevron-right" :size="12" />
+          </button>
+          <select class="pg-size pg-size-compact" :value="pageSize" @change="onSizeChange">
+            <option :value="25">25条/页</option>
+            <option :value="50">50条/页</option>
+            <option :value="100">100条/页</option>
+            <option :value="200">200条/页</option>
+          </select>
+        </div>
+      </div>
+    </template>
+    <template v-else>
+      <div v-if="$slots.default || $slots.left || $slots.summary" class="pg-left">
+        <slot name="left">
+          <slot name="summary">
+            <slot></slot>
+          </slot>
         </slot>
-      </slot>
-    </div>
-    <div class="pg-right">
-      <span class="pg-info">共 {{ total }} 条，第 {{ page }} / {{ totalPages }} 页</span>
-      <button type="button" class="pg-btn" :disabled="page <= 1" title="上一页" @click="emit('change', page - 1)">
-        <FluentIcon name="chevron-left" :size="12" />
-      </button>
-      <button
-        v-for="p in pages" :key="String(p)"
-        type="button"
-        class="pg-btn" :class="{ active: p === page, ellipsis: p === '...' }"
-        :disabled="p === '...'"
-        @click="go(p)"
-      >{{ p }}</button>
-      <button type="button" class="pg-btn" :disabled="page >= totalPages" title="下一页" @click="emit('change', page + 1)">
-        <FluentIcon name="chevron-right" :size="12" />
-      </button>
-      <select class="pg-size" :value="pageSize" @change="onSizeChange">
-        <option :value="25">25 条/页</option>
-        <option :value="50">50 条/页</option>
-        <option :value="100">100 条/页</option>
-        <option :value="200">200 条/页</option>
-      </select>
-    </div>
+      </div>
+      <div class="pg-right">
+        <span class="pg-info">共 {{ total }} 条，第 {{ page }} / {{ totalPages }} 页</span>
+        <button type="button" class="pg-btn" :disabled="page <= 1" title="上一页" @click="emit('change', page - 1)">
+          <FluentIcon name="chevron-left" :size="12" />
+        </button>
+        <button
+          v-for="p in pages" :key="String(p)"
+          type="button"
+          class="pg-btn" :class="{ active: p === page, ellipsis: p === '...' }"
+          :disabled="p === '...'"
+          @click="go(p)"
+        >{{ p }}</button>
+        <button type="button" class="pg-btn" :disabled="page >= totalPages" title="下一页" @click="emit('change', page + 1)">
+          <FluentIcon name="chevron-right" :size="12" />
+        </button>
+        <select class="pg-size" :value="pageSize" @change="onSizeChange">
+          <option :value="25">25 条/页</option>
+          <option :value="50">50 条/页</option>
+          <option :value="100">100 条/页</option>
+          <option :value="200">200 条/页</option>
+        </select>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -170,8 +209,34 @@ function onSizeChange(e: Event) {
   cursor: pointer;
 }
 
-.pg-size:focus {
-  border-color: var(--primary-bg, #111827);
-  outline: none;
+.pg-bar.is-compact {
+  padding: 4px 8px;
+  min-height: 32px;
+}
+
+.pg-compact-wrap {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.pg-compact-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pg-size-compact {
+  height: 24px;
+  padding: 0 4px;
+  font-size: 11px;
+  margin-left: 2px;
+}
+
+.pg-info.compact {
+  margin-right: 0;
+  font-size: 11.5px;
 }
 </style>

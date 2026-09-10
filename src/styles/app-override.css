@@ -158,3 +158,15 @@
   border-color: var(--primary-hover) !important;
   background: var(--primary-hover) !important;
 }
+
+/* ── 全局分段控制器 / 滑块底槽背景统一（与工作区大底色一致，凹槽内嵌质感） ── */
+.rail-pill-tabs,
+.status-segment,
+.filter-segment,
+.type-segment,
+.f-type-segment,
+.dtx-seg-wrap,
+.fb-segment-group,
+.segmented-tabs {
+  background-color: var(--fui-segmented-bg, var(--bg-app, #F8F8F8)) !important;
+}
