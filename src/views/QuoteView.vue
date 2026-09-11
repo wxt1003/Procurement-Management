@@ -394,8 +394,10 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 0 24px 20px;
-  background: var(--fui-neutral-bg-3);
+  /* 画布左右留白 20px：全局惯例，决定了卡片左边缘与首列文字的起点
+     （20px 画布 + 1px 描边 + 12px 单元格内边距 = 33px） */
+  padding: 0 20px 20px;
+  background: var(--bg-app, #F8F8F8);
   font-family: var(--fui-font-base);
   color: var(--fui-text-1);
   -webkit-font-smoothing: antialiased;
@@ -421,8 +423,8 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 /* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片 */
 .page-bar {
   min-height: 52px;
-  margin: 0 -24px 12px;
-  padding: 0 24px;
+  margin: 0 -20px 12px;
+  padding: 0 20px;
   background: var(--fui-neutral-bg-1);
   border-bottom: 1px solid var(--fui-stroke-2);
   display: flex;
@@ -831,7 +833,8 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 
 @media (max-width: 900px) {
   .quote-workspace {
-    padding: 12px;
+    /* 顶部不留白：标题栏要贴住内容区上沿，否则通栏上方会露出一条画布灰 */
+    padding: 0 12px 12px;
   }
   .toolbar-card {
     flex-wrap: wrap;

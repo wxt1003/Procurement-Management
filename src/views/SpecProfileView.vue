@@ -943,7 +943,7 @@ function conversionText(profile: SpecProfile) {
   gap: 14px;
   padding: 0 20px 24px;
   overflow: hidden;
-  background-color: var(--fui-neutral-bg-3);
+  background-color: var(--bg-app, #F8F8F8);
   color: var(--fui-text-1);
   font-family: var(--fui-font-base);
   -webkit-font-smoothing: antialiased;

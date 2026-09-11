@@ -601,7 +601,7 @@ onMounted(() => {
   height: 100%;
   overflow: auto;
   padding: 0 20px 24px;
-  background: var(--fui-neutral-bg-3);
+  background: var(--bg-app, #F8F8F8);
   color: var(--fui-text-1);
   font-family: var(--fui-font-base);
   box-sizing: border-box;

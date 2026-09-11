@@ -114,18 +114,24 @@
 ::-webkit-scrollbar-thumb:hover { background: var(--text-faint, #999999); }
 
 /* ── Unified Workspace Canvas ── */
+/* 这里列的是各工作台**根元素的类名**，改名后必须同步更新，否则该页会静默掉回
+   自己 scoped 里写的 --fui-neutral-bg-3（#f1f5f9，比画布冷且暗一档）。
+   2026-09-11 修过一次：加 fui- 前缀那轮漏改了 goods/supplier/log/attendance，
+   customer-ledgers 也从 -workspace 改名成了 -page，共 7 个页面底色跑偏。 */
 :is(
   .account-page,
-  .attendance-page,
-  .goods-workspace,
-  .log-page,
+  .fui-attendance-workspace,
+  .fui-goods-workspace,
+  .fui-log-workspace,
+  .fui-spec-workspace,
+  .fui-supplier-workspace,
+  .fui-user-workspace,
   .purchase-page,
   .quote-editor-page,
   .quote-workspace,
   .settings-page,
-  .supplier-workspace,
   .todo-page,
-  .customer-ledgers-workspace,
+  .customer-ledgers-page,
   .customer-workspace,
   .ledger-workspace
 ) {

@@ -579,7 +579,7 @@ onMounted(load)
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background-color: var(--fui-neutral-bg-3);
+  background-color: var(--bg-app, #F8F8F8);
   font-family: var(--fui-font-base);
   color: var(--fui-text-1);
   -webkit-font-smoothing: antialiased;

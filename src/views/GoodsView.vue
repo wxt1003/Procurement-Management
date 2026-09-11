@@ -654,7 +654,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   gap: 12px;
   padding: 0 20px 16px;
   overflow: hidden;
-  background: var(--fui-neutral-bg-3);
+  background: var(--bg-app, #F8F8F8);
   color: var(--fui-text-2);
   font-family: var(--fui-font-base);
   -webkit-font-smoothing: antialiased;

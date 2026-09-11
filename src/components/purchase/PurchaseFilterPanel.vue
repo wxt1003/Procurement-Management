@@ -279,7 +279,7 @@ function handleResetAll() {
           class="fb-input"
           aria-label="搜索进货记录"
           style="width: 100%"
-          placeholder="搜索编号 / 规格 / 仓位 / 备注..."
+          placeholder="搜索编号 / 规格 / 地址 / 备注..."
           @input="onSearchInput"
           @keydown.enter.prevent="onSearchEnter"
         />

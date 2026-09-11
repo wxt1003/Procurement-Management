@@ -1433,7 +1433,7 @@ onMounted(() => {
   gap: 14px;
   padding: 0 20px 28px;
   overflow-y: auto;
-  background: var(--fui-neutral-bg-3);
+  background: var(--bg-app, #F8F8F8);
   color: var(--fui-text-2);
   font-family: var(--fui-font-base);
   -webkit-font-smoothing: antialiased;

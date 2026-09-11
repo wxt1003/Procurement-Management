@@ -290,9 +290,10 @@ onMounted(() => fetchUsers())
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 0 24px 32px;
+  /* 画布左右留白 20px：全局惯例，决定了卡片左边缘与首列文字的起点 */
+  padding: 0 20px 32px;
   overflow-y: auto;
-  background: var(--fui-neutral-bg-3);
+  background: var(--bg-app, #F8F8F8);
   color: var(--fui-text-2);
   font-family: var(--fui-font-base);
   -webkit-font-smoothing: antialiased;
@@ -316,8 +317,8 @@ onMounted(() => fetchUsers())
   position: sticky;
   top: 0;
   z-index: 5;
-  margin: 0 -24px;
-  padding: 0 24px;
+  margin: 0 -20px;
+  padding: 0 20px;
   background: var(--fui-neutral-bg-1);
   border-bottom: 1px solid var(--fui-stroke-2);
   display: flex;
@@ -474,9 +475,11 @@ onMounted(() => fetchUsers())
   min-width: 860px;
 }
 
+/* 横向 12px 对齐全局 DataTable 的 headerCell / bodyCell padding（src/primevue.ts），
+   本页是手写 table，不走 PrimeVue，所以要显式跟上，否则首列比其余页面多缩 2px。 */
 .fui-user-table th {
   height: 38px;
-  padding: 0 14px;
+  padding: 0 12px;
   background-color: var(--fui-neutral-bg-2);
   color: var(--fui-text-2);
   font-weight: 600;
@@ -486,7 +489,7 @@ onMounted(() => fetchUsers())
 }
 
 .fui-user-table td {
-  padding: 11px 14px;
+  padding: 11px 12px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
   color: var(--fui-text-2);
   vertical-align: middle;
