@@ -890,16 +890,30 @@ function formatSpec(spec: string, specUnit?: string) {
 
     <template #footer>
       <div class="po-form-footer">
-        <div class="po-form-totals">
-          <span>合计 <strong class="tnum">{{ totalQty }}</strong></span>
-          <span class="po-form-total-part">货款 <strong class="tnum">¥{{ formatCurrency(goodsAmount) }}</strong></span>
-          <span
-            class="po-form-total-part"
+        <!-- 金额用 货款 + 费用 = 应付 的算式摆出来，省得再去猜应付是怎么来的 -->
+        <div class="po-form-totals" :class="{ 'is-empty': totalQty === 0 && payableAmount === 0 }">
+          <div class="po-total-item" title="所有编号的开单数量合计">
+            <span class="po-total-label">开单数量</span>
+            <span class="po-total-value tnum">{{ totalQty }}</span>
+          </div>
+          <span class="po-total-divider" aria-hidden="true"></span>
+          <div class="po-total-item">
+            <span class="po-total-label">货款</span>
+            <span class="po-total-value tnum">¥{{ formatCurrency(goodsAmount) }}</span>
+          </div>
+          <span class="po-total-op" aria-hidden="true">+</span>
+          <div
+            class="po-total-item"
             :title="`上车费 ¥${formatCurrency(itemFeeAmount)}　整单费用 ¥${formatCurrency(orderFeeAmount)}`"
           >
-            费用 <strong class="tnum">¥{{ formatCurrency(feeAmount) }}</strong>
-          </span>
-          <span class="po-form-total-amount" title="应付 = 货款 + 费用">应付 ¥{{ formatCurrency(payableAmount) }}</span>
+            <span class="po-total-label">费用</span>
+            <span class="po-total-value tnum">¥{{ formatCurrency(feeAmount) }}</span>
+          </div>
+          <span class="po-total-op" aria-hidden="true">=</span>
+          <div class="po-total-item is-payable" title="应付 = 货款 + 费用">
+            <span class="po-total-label">应付</span>
+            <span class="po-total-value tnum">¥{{ formatCurrency(payableAmount) }}</span>
+          </div>
         </div>
         <div class="po-form-footer-actions">
           <button type="button" class="fb-btn" :disabled="props.saving" @click="emit('close')">取消</button>

@@ -210,6 +210,16 @@ const {
 
 /* Transaction timeline */
 .ip-timeline {
+  /*
+   * 时间轴几何集中在这里：轴线位置由「列宽 − 半个圆点」算出来，
+   * 行内圆点、末尾空心圆点、轴线三者共用同一个中心，改列宽或圆点直径
+   * 不会再各自跑偏（全局 box-sizing 是 border-box，圆点宽度含 2px 描边）。
+   */
+  --tl-pad-l: 2px;
+  --tl-col: 56px;
+  --tl-dot: 9px;
+  --tl-x: calc(var(--tl-pad-l) + var(--tl-col) - var(--tl-dot) / 2);
+
   position: relative;
   padding: 4px 2px 12px;
   width: 100%;
@@ -221,7 +231,8 @@ const {
 .ip-timeline::before {
   content: '';
   position: absolute;
-  left: 51px;
+  /* 减 0.5px 让这条 1px 的线正好压在圆点中心上，且落在整像素边界 */
+  left: calc(var(--tl-x) - 0.5px);
   top: 36px;
   bottom: 16px;
   width: 1px;
@@ -282,12 +293,13 @@ const {
 }
 
 .tx-dot {
-  width: 9px;
-  height: 9px;
+  width: var(--tl-dot);
+  height: var(--tl-dot);
   border-radius: 999px;
-  border: 2px solid var(--fui-neutral-bg-2, #FAFAFA);
+  border: 2px solid var(--fui-neutral-bg-1, #FFFFFF);
   background: var(--fui-text-3, #616161);
   flex-shrink: 0;
+  transition: box-shadow 0.14s ease;
 }
 
 .ip-tx.tx-debt .tx-dot {
@@ -300,7 +312,12 @@ const {
   box-shadow: 0 0 0 1px var(--fui-success-stroke, #B1E5AF);
 }
 
-/* Flat, calm row hover design */
+/*
+ * 行 hover：淡底 + 左侧语义色细条 + 轴线圆点亮一圈。
+ * 原来是「1px 透明边框变实线 + 投影浮起成卡片」，边框一出现整行就跳一下，
+ * 而且每行都带下划线，hover 的方框和下划线叠在一起很脏。现在不动任何边框，
+ * 只换底色并让左侧细条长出来，所以不会有位移。
+ */
 .tx-content {
   position: relative;
   display: grid;
@@ -314,18 +331,48 @@ const {
   min-height: 50px;
   margin: 0;
   padding: 8px 12px;
-  border: 1px solid transparent;
+  border: 0;
   border-bottom: 1px solid var(--fui-stroke-subtle, #F0F0F0);
   border-radius: var(--fui-radius-md, 4px);
   background: transparent;
   overflow: hidden;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  transition: background-color 0.14s ease;
 }
 
+/* 左侧细条：欠款红、收款绿，平时收起来只在 hover 时纵向展开 */
+.tx-content::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 7px;
+  width: 2px;
+  border-radius: 999px;
+  background: var(--fui-stroke-1, #D1D1D1);
+  opacity: 0;
+  transform: scaleY(0.35);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.ip-tx.tx-debt .tx-content::before { background: var(--fui-danger-fg, #BC1010); }
+.ip-tx.tx-paid .tx-content::before { background: var(--fui-success-fg, #0E700E); }
+
 .ip-tx:hover .tx-content {
-  background: var(--fui-neutral-bg-1, #FFFFFF);
-  border-color: var(--fui-stroke-2, #E0E0E0);
-  box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
+  background: var(--fui-neutral-bg-2, #FAFAFA);
+}
+
+.ip-tx:hover .tx-content::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+/* 圆点跟着亮一圈，把这一行和左边的时间轴连起来 */
+.ip-tx.tx-debt:hover .tx-dot {
+  box-shadow: 0 0 0 1px var(--fui-danger-stroke, #F8B6BC), 0 0 0 4px var(--fui-danger-bg, #FDF3F4);
+}
+
+.ip-tx.tx-paid:hover .tx-dot {
+  box-shadow: 0 0 0 1px var(--fui-success-stroke, #B1E5AF), 0 0 0 4px var(--fui-success-bg, #DFF6DD);
 }
 
 .tx-main {
@@ -537,9 +584,10 @@ const {
 }
 
 .ip-timeline-end span {
-  width: 8px;
-  height: 8px;
-  margin-left: 52.5px;
+  width: var(--tl-dot);
+  height: var(--tl-dot);
+  /* 从内容起点量到轴线中心，再退半个圆点 */
+  margin-left: calc(var(--tl-x) - var(--tl-pad-l) - var(--tl-dot) / 2);
   border-radius: 50%;
   border: 1px solid var(--fui-stroke-1, #D1D1D1);
   background: var(--fui-neutral-bg-1, #FFFFFF);

@@ -5,6 +5,7 @@ import type {
   PurchaseOrderDetail,
   PurchaseOrderDraft,
   PurchaseOrderFilters,
+  PurchaseOrderPayCorrectionDraft,
   PurchaseOrderPaymentDraft,
   PurchaseOrderStats,
   PurchasePickupDraft,
@@ -58,6 +59,14 @@ export async function deletePurchaseOrder(id: number): Promise<void> {
 
 export async function payPurchaseOrder(id: number, data: PurchaseOrderPaymentDraft): Promise<PurchaseOrderDetail> {
   return apiPut<PurchaseOrderDetail>(`/api/purchase-orders/${id}/payment`, data)
+}
+
+/** 更正累计已付：改写金额，不产生付款流水 */
+export async function correctPurchaseOrderPayAmount(
+  id: number,
+  data: PurchaseOrderPayCorrectionDraft,
+): Promise<PurchaseOrderDetail> {
+  return apiPut<PurchaseOrderDetail>(`/api/purchase-orders/${id}/payment-correction`, data)
 }
 
 export async function createPurchasePickup(data: PurchasePickupDraft): Promise<PurchaseOrderDetail> {

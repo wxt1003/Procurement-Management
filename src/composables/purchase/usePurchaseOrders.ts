@@ -1,6 +1,7 @@
 import { computed, reactive, ref } from 'vue'
 import type { ToastMessageOptions } from 'primevue/toast'
 import {
+  correctPurchaseOrderPayAmount,
   createPurchaseOrder,
   createPurchasePickup,
   deletePurchaseOrder,
@@ -20,6 +21,7 @@ import type {
   PurchaseOrderDraft,
   PurchaseOrderFilters,
   PurchaseOrderItem,
+  PurchaseOrderPayCorrectionDraft,
   PurchaseOrderPaymentDraft,
   PurchaseOrderStats,
   Supplier,
@@ -323,6 +325,28 @@ export function usePurchaseOrders({ formatDate, showToast }: Options) {
     }
   }
 
+  /** 更正累计已付：改写金额而不是累加，所以单独走一条接口 */
+  async function confirmPayCorrection(payload: PurchaseOrderPayCorrectionDraft) {
+    const target = paymentTarget.value
+    if (!target) return
+    paymentSaving.value = true
+    try {
+      const detail = await correctPurchaseOrderPayAmount(target.id, payload)
+      absorbDetail(detail)
+      await loadStats()
+      showToast({
+        severity: 'success',
+        summary: '累计已付已更正',
+        detail: `${detail.orderNo} 累计已付 ¥${detail.payAmount.toLocaleString('zh-CN')}`,
+      })
+      closePayment()
+    } catch (error) {
+      showToast({ severity: 'error', summary: '更正失败', detail: errMsg(error), life: 5000 })
+    } finally {
+      paymentSaving.value = false
+    }
+  }
+
   const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
   const expandedDetail = computed(() =>
     expandedOrderId.value == null ? null : detailCache.value[expandedOrderId.value] ?? null)
@@ -366,5 +390,6 @@ export function usePurchaseOrders({ formatDate, showToast }: Options) {
     openPayment,
     closePayment,
     confirmPayment,
+    confirmPayCorrection,
   }
 }

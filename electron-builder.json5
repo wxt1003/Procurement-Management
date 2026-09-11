@@ -30,6 +30,12 @@
     "artifactName": "${productName}-Windows-${version}-Setup.${ext}"
   },
   "nsis": {
+    // 安装包、卸载程序、安装向导头部都用同一个图标；
+    // 不写的话 electron-builder 会去找 build/installerIcon.ico，找不到才回落到
+    // win.icon，这里直接钉死，免得以后误判
+    "installerIcon": "build/icon.ico",
+    "uninstallerIcon": "build/icon.ico",
+    "installerHeaderIcon": "build/icon.ico",
     "oneClick": false,
     "perMachine": false,
     "allowToChangeInstallationDirectory": true,

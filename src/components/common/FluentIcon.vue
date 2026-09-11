@@ -190,6 +190,8 @@ import IconPersonAddRegular from '~icons/fluent/person-add-20-regular'
 import IconPersonAddFilled from '~icons/fluent/person-add-20-filled'
 import IconArchiveRegular from '~icons/fluent/archive-20-regular'
 import IconArchiveFilled from '~icons/fluent/archive-20-filled'
+import IconArrowSortRegular from '~icons/fluent/arrow-sort-20-regular'
+import IconArrowSortFilled from '~icons/fluent/arrow-sort-20-filled'
 import IconArrowSwapRegular from '~icons/fluent/arrow-swap-20-regular'
 import IconArrowSwapFilled from '~icons/fluent/arrow-swap-20-filled'
 import IconFlashRegular from '~icons/fluent/flash-20-regular'
@@ -410,6 +412,7 @@ const ICON_MAP: Record<string, IconPair> = {
   'user-edit': { regular: IconPersonSettingsRegular, filled: IconPersonSettingsFilled },
   archive: { regular: IconArchiveRegular, filled: IconArchiveFilled },
   'arrow-swap': { regular: IconArrowSwapRegular, filled: IconArrowSwapFilled },
+  'arrow-sort': { regular: IconArrowSortRegular, filled: IconArrowSortFilled },
   'switch-horizontal': { regular: IconArrowSwapRegular, filled: IconArrowSwapFilled },
   'lock-plus': { regular: IconLockClosedRegular, filled: IconLockClosedFilled },
   flash: { regular: IconFlashRegular, filled: IconFlashFilled },

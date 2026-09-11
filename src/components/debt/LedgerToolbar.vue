@@ -1,19 +1,13 @@
 <script setup lang="ts">
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
-import Select from 'primevue/select'
 import Menu from 'primevue/menu'
-import ToggleSwitch from 'primevue/toggleswitch'
 import { ref } from 'vue'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
-import { TYPE_OPTIONS, SORT_OPTIONS } from '../../composables/useLedgerFilters'
+import { TYPE_OPTIONS } from '../../composables/useLedgerFilters'
 
 const {
-  ledgers,
   filters,
-  hideSettledActiveLedgers,
-  sortMode,
-  filtered,
   newLedgerVisible,
   quickLedgerVisible,
   moreActionItems,
@@ -32,58 +26,38 @@ function openQuickLedger() {
   <div class="ledger-toolbar-row">
     <section class="ledger-filter-card">
       <div class="pv-filter">
-        <!-- 左侧：搜索框与结清筛选复选框 -->
-        <div class="pv-filter-left">
-          <span class="ledger-search-wrap" :class="{ 'has-value': Boolean(filters.search) }">
-            <FluentIcon name="search" :size="14" class="ledger-search-icon" aria-hidden="true" />
-            <InputText v-model="filters.search" placeholder="搜索地址、客户或电话..." class="ledger-search" />
-            <button
-              v-if="filters.search"
-              type="button"
-              class="ledger-search-reset"
-              title="清空搜索"
-              aria-label="清空搜索"
-              @click="filters.search = ''"
-            >
-              <FluentIcon name="dismiss" :size="12" />
-            </button>
-          </span>
+        <span class="ledger-search-wrap" :class="{ 'has-value': Boolean(filters.search) }">
+          <FluentIcon name="search" :size="14" class="ledger-search-icon" aria-hidden="true" />
+          <InputText v-model="filters.search" placeholder="搜索地址、客户或电话..." class="ledger-search" />
+          <button
+            v-if="filters.search"
+            type="button"
+            class="ledger-search-reset"
+            title="清空搜索"
+            aria-label="清空搜索"
+            @click="filters.search = ''"
+          >
+            <FluentIcon name="dismiss" :size="12" />
+          </button>
+        </span>
 
-          <label class="ledger-zero-toggle" :class="{ 'is-checked': hideSettledActiveLedgers }">
-            <ToggleSwitch v-model="hideSettledActiveLedgers" aria-label="隐藏已结清地址" />
-            <span class="fui-check-label">隐藏已结清地址</span>
-          </label>
-        </div>
-
-        <!-- 右侧：分段控件、排序与固定位宽数量统计 -->
-        <div class="pv-filter-right">
-          <div class="filter-segments">
-            <div class="status-segment" role="radiogroup" aria-label="账本状态">
-              <button type="button" role="radio" :aria-checked="filters.status === 'ACTIVE'" :class="{ active: filters.status === 'ACTIVE' }" @click="filters.status = 'ACTIVE'">记账中</button>
-              <button type="button" role="radio" :aria-checked="filters.status === 'ARCHIVED'" :class="{ active: filters.status === 'ARCHIVED' }" @click="filters.status = 'ARCHIVED'">已归档</button>
-              <button type="button" role="radio" :aria-checked="filters.status === ''" :class="{ active: filters.status === '' }" @click="filters.status = ''">全部</button>
-            </div>
-            <div class="filter-segment type-segment" role="radiogroup" aria-label="客户类型">
-              <button
-                v-for="option in TYPE_OPTIONS"
-                :key="option.value || 'all'"
-                type="button"
-                role="radio"
-                :aria-checked="filters.type === option.value"
-                :class="{ active: filters.type === option.value }"
-                @click="filters.type = option.value"
-              >{{ option.label }}</button>
-            </div>
-            <Select
-              v-model="sortMode"
-              :options="SORT_OPTIONS"
-              option-label="label"
-              option-value="value"
-              aria-label="排序方式"
-              class="sort-select"
-            />
+        <div class="filter-segments">
+          <div class="status-segment" role="radiogroup" aria-label="账本状态">
+            <button type="button" role="radio" :aria-checked="filters.status === 'ACTIVE'" :class="{ active: filters.status === 'ACTIVE' }" @click="filters.status = 'ACTIVE'">记账中</button>
+            <button type="button" role="radio" :aria-checked="filters.status === 'ARCHIVED'" :class="{ active: filters.status === 'ARCHIVED' }" @click="filters.status = 'ARCHIVED'">已归档</button>
+            <button type="button" role="radio" :aria-checked="filters.status === ''" :class="{ active: filters.status === '' }" @click="filters.status = ''">全部</button>
           </div>
-          <span class="pv-count">共 {{ filtered.length }} / {{ ledgers.length }} 个账本</span>
+          <div class="filter-segment type-segment" role="radiogroup" aria-label="客户类型">
+            <button
+              v-for="option in TYPE_OPTIONS"
+              :key="option.value || 'all'"
+              type="button"
+              role="radio"
+              :aria-checked="filters.type === option.value"
+              :class="{ active: filters.type === option.value }"
+              @click="filters.type = option.value"
+            >{{ option.label }}</button>
+          </div>
         </div>
       </div>
     </section>
@@ -150,8 +124,7 @@ function openQuickLedger() {
 .pv-filter {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   width: 100%;
   min-width: 0;
   height: auto;
@@ -164,35 +137,6 @@ function openQuickLedger() {
   flex-wrap: wrap;
 }
 
-.pv-filter-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.pv-filter-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: 0 0 auto;
-  margin-left: auto;
-}
-
-.pv-count {
-  min-width: 125px;
-  text-align: right;
-  color: var(--fui-text-3, #616161);
-  font-family: var(--fui-font-number);
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  letter-spacing: 0;
-  flex-shrink: 0;
-}
-
 .status-segment,
 .filter-segment {
   display: inline-flex;
@@ -201,67 +145,6 @@ function openQuickLedger() {
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-segmented-bg, var(--bg-app, #F8F8F8));
-}
-
-/* Fluent 2 Checkbox Toggle */
-/* Fluent 2 ToggleSwitch */
-.ledger-zero-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--fui-stroke-1, #D1D1D1);
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-neutral-bg-1, #FFFFFF);
-  color: var(--fui-text-2, #424242);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  user-select: none;
-  flex-shrink: 0;
-  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
-}
-
-.ledger-zero-toggle:hover {
-  border-color: var(--fui-text-3, #616161);
-  background: var(--fui-neutral-hover, rgba(0, 0, 0, .04));
-  color: var(--fui-text-1, #242424);
-}
-
-.ledger-zero-toggle.is-checked {
-  border-color: var(--fui-brand-border, #B4D6FA);
-  background: var(--fui-brand-subtle, #EBF3FC);
-  color: var(--fui-brand, #0F6CBD);
-}
-
-.ledger-zero-toggle :deep(.p-toggleswitch) {
-  width: 34px;
-  height: 18px;
-}
-
-.ledger-zero-toggle :deep(.p-toggleswitch-slider) {
-  background: var(--fui-neutral-bg-5, #EBEBEB);
-  border: 1px solid var(--fui-stroke-1, #D1D1D1);
-}
-
-.ledger-zero-toggle :deep(.p-toggleswitch-slider::before) {
-  width: 12px;
-  height: 12px;
-  margin-top: -6px;
-  background: #FFFFFF;
-}
-
-.ledger-zero-toggle :deep(.p-toggleswitch-checked .p-toggleswitch-slider) {
-  background: var(--fui-brand, #0F6CBD) !important;
-  border-color: var(--fui-brand, #0F6CBD) !important;
-}
-
-.fui-check-label {
-  font-size: 12px;
-  line-height: 1;
 }
 
 .filter-segments {
@@ -295,19 +178,11 @@ function openQuickLedger() {
 .status-segment button:focus-visible,
 .filter-segment button:focus-visible { outline-offset: 1px; }
 
-:deep(.sort-select) {
-  width: 150px;
-  flex-shrink: 0;
-}
-:deep(.sort-select.p-select) {
-  height: 34px;
-}
 .ledger-search-wrap {
   position: relative;
   display: inline-flex;
   align-items: center;
-  flex: 1;
-  max-width: 420px;
+  flex: 0 1 300px;
   min-width: 160px;
 }
 
@@ -354,12 +229,6 @@ function openQuickLedger() {
 .ledger-search-reset:hover {
   background: var(--fui-neutral-bg-5, #E1DFDD);
   color: var(--fui-text-1, #242424);
-}
-
-@media (max-width: 1280px) {
-  .pv-filter { flex-wrap: wrap; }
-  .pv-filter-left { width: 100%; }
-  .pv-filter-right { width: 100%; justify-content: space-between; margin-left: 0; }
 }
 
 @media (max-width: 820px) {

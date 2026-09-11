@@ -38,6 +38,7 @@ import {
   type PurchaseOrderFeeInput,
   type PurchaseOrderInput,
   type PurchaseOrderItemInput,
+  type PurchaseOrderPayCorrectionInput,
   type PurchaseOrderPaymentInput,
   type PurchasePickupInput,
   type QuoteFilters,
@@ -85,6 +86,7 @@ export type {
   PurchaseOrderFeeInput,
   PurchaseOrderInput,
   PurchaseOrderItemInput,
+  PurchaseOrderPayCorrectionInput,
   PurchaseOrderPaymentInput,
   PurchasePickupInput,
   QuoteFilters,
@@ -4529,14 +4531,26 @@ function syncPurchaseOrderPayStatus(db: AppDatabase, orderId: number) {
 
 export function payPurchaseOrder(db: AppDatabase, id: number, data: PurchaseOrderPaymentInput) {
   const payTx = db.transaction((orderId: number, input: PurchaseOrderPaymentInput) => {
-    const order = db.prepare('SELECT order_no, pay_amount FROM purchase_orders WHERE id = ?')
-      .get(orderId) as { order_no: string; pay_amount: number } | undefined
+    // 应付按明细现算：pay_status 有可能是改单前留下的旧值，不能拿它判断结清
+    const order = db.prepare(`
+      SELECT o.order_no, o.pay_amount,
+        COALESCE((SELECT SUM(subtotal + fee_amount) FROM purchase_records WHERE order_id = o.id), 0)
+          + COALESCE((SELECT SUM(amount) FROM purchase_order_fees WHERE order_id = o.id), 0) AS payable_amount
+      FROM purchase_orders o WHERE o.id = ?`)
+      .get(orderId) as { order_no: string; pay_amount: number; payable_amount: number } | undefined
     if (!order) throw new Error(`采购单不存在（ID:${orderId}）`)
 
     // 金额 0 = 只改付款方式/日期。已结清的单子还要能纠正结算信息，
     // 不能被「付款金额不能为 0」堵死。
     const amount = roundMoney(readNumber(input.amount))
-    const paid = roundMoney(Number(order.pay_amount ?? 0) + amount)
+    const paidBefore = roundMoney(Number(order.pay_amount ?? 0))
+    const payable = roundMoney(Number(order.payable_amount ?? 0))
+    // 已结清的单子再记一笔金额只会记成多付，一定是误操作：只放过金额 0。
+    // 要继续付款得先把应付改上去（改单 / 加费用），那时它自然不再是结清状态。
+    if (amount !== 0 && payable > 0 && paidBefore >= payable) {
+      throw createValidationError('本单已结清，只能修改付款方式与付款日期')
+    }
+    const paid = roundMoney(paidBefore + amount)
     if (paid < 0) throw createValidationError('累计已付金额不能为负数')
 
     db.prepare('UPDATE purchase_orders SET pay_amount = ?, pay_date = ?, pay_method = ?, updated_at = ? WHERE id = ?')
@@ -4552,6 +4566,39 @@ export function payPurchaseOrder(db: AppDatabase, id: number, data: PurchaseOrde
     return getPurchaseOrder(db, orderId)
   })
   return payTx(id, data)
+}
+
+/**
+ * 更正累计已付：直接改写 pay_amount，不走累加，也不产生付款流水。
+ * 专门给「金额录错了」用——已结清的单子 payPurchaseOrder 只收金额 0，
+ * 录错的数字没有别的地方能改回来。
+ */
+export function correctPurchaseOrderPayAmount(
+  db: AppDatabase,
+  id: number,
+  data: PurchaseOrderPayCorrectionInput,
+) {
+  const correctTx = db.transaction((orderId: number, input: PurchaseOrderPayCorrectionInput) => {
+    const order = db.prepare('SELECT order_no, pay_amount FROM purchase_orders WHERE id = ?')
+      .get(orderId) as { order_no: string; pay_amount: number } | undefined
+    if (!order) throw new Error(`采购单不存在（ID:${orderId}）`)
+
+    const paidBefore = roundMoney(Number(order.pay_amount ?? 0))
+    const paid = roundMoney(readNumber(input.paidAmount))
+    if (paid < 0) throw createValidationError('累计已付金额不能为负数')
+
+    db.prepare('UPDATE purchase_orders SET pay_amount = ?, pay_date = ?, pay_method = ?, updated_at = ? WHERE id = ?')
+      .run(paid, normalizeIsoDate(input.date), readNullableString(input.method), nowLocal(), orderId)
+    syncPurchaseOrderPayStatus(db, orderId)
+    // 改写金额这种事必须留痕：原值和新值都写进日志
+    writeLog(
+      db,
+      `采购单累计已付更正：<strong>${escapeHtml(order.order_no)}</strong>，${paidBefore} → ${paid}`,
+      'purchase',
+    )
+    return getPurchaseOrder(db, orderId)
+  })
+  return correctTx(id, data)
 }
 
 function rowToPurchaseOrder(row: Record<string, unknown>) {

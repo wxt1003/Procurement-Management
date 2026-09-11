@@ -62,6 +62,7 @@ import {
   getPurchaseOrders,
   getPurchaseOrderStats,
   getNextPurchaseOrderNo,
+  correctPurchaseOrderPayAmount,
   payPurchaseOrder,
   updatePurchaseOrder,
   getDebtCustomers,
@@ -1073,6 +1074,13 @@ async function routeProtectedRequest(
     const id = readRouteId(pathname.slice(0, -'/payment'.length), '/api/purchase-orders/')
     const body = await readJsonBody(req)
     sendJson(res, 200, { ok: true, data: payPurchaseOrder(context.db, id, body) })
+    return
+  }
+
+  if (req.method === 'PUT' && /^\/api\/purchase-orders\/\d+\/payment-correction$/.test(pathname)) {
+    const id = readRouteId(pathname.slice(0, -'/payment-correction'.length), '/api/purchase-orders/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: correctPurchaseOrderPayAmount(context.db, id, body) })
     return
   }
 

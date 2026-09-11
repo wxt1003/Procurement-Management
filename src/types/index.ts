@@ -517,6 +517,13 @@ export interface PurchaseOrderPaymentDraft {
   method: string | null
 }
 
+/** 更正累计已付：paidAmount 是改写后的累计值，不是本次付款额 */
+export interface PurchaseOrderPayCorrectionDraft {
+  paidAmount: number
+  date: string
+  method: string | null
+}
+
 export interface SupplierFilters {
   type?: SupplierType | ''
   name?: string

@@ -5,6 +5,9 @@ import { getApiHealthStatus, type ApiHealthStatus } from '../../services/api'
 import { getAuthUser, isSystemAdmin as checkIsAdmin } from '../../services/authSession'
 import { logout } from '../../services/authService'
 import LockScreenOverlay from './LockScreenOverlay.vue'
+// 和窗口图标、安装包图标同一个源文件（electron/main.ts 与 electron-builder.json5
+// 都指向它），换图标只需替换 build/icon.ico 一处
+import appIconUrl from '../../../build/icon.ico'
 
 interface NavItem {
   path: string
@@ -162,7 +165,7 @@ onBeforeUnmount(() => {
     <!-- Brand -->
     <div class="sidebar-brand" @click="router.push('/purchase')">
       <div class="brand-logo">
-        <FluentIcon name="layers-intersect" :size="16" :filled="true" />
+        <img :src="appIconUrl" class="brand-logo-img" alt="AIO DataCenter" draggable="false" />
       </div>
       <span class="brand-title">AIO DataCenter</span>
     </div>
@@ -275,30 +278,45 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 9px;
   cursor: pointer;
-  transition: opacity 140ms ease;
 }
-.sidebar-brand:hover {
-  opacity: 0.8;
+/* hover 不再整块压透明度（图标会一起变灰），改成标题转品牌色 + 图标轻微放大 */
+.sidebar-brand:hover .brand-title {
+  color: var(--fui-brand, #0F6CBD);
+}
+.sidebar-brand:hover .brand-logo-img {
+  transform: scale(1.06);
+}
+.sidebar-brand:active .brand-logo-img {
+  transform: scale(0.98);
 }
 
+/* 图标自带配色，不再垫黑底；圆角裁切留着，方形图也能收边 */
 .brand-logo {
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  background: #18181B;
-  color: #FFFFFF;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: hidden;
+}
+
+.brand-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  -webkit-user-drag: none;
+  transition: transform 180ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .brand-title {
   font-size: 14px;
   font-weight: 600;
-  color: #18181B;
+  color: var(--fui-text-1, #242424);
   letter-spacing: -0.3px;
   white-space: nowrap;
+  transition: color 180ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* ── Nav Area ── */
@@ -361,31 +379,48 @@ onBeforeUnmount(() => {
   font-weight: 400;
   font-family: inherit;
   margin: 0;
-  transition: background-color 200ms cubic-bezier(0.4, 0, 0.2, 1), color 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: background-color 180ms cubic-bezier(0.4, 0, 0.2, 1),
+              color 180ms cubic-bezier(0.4, 0, 0.2, 1),
+              transform 120ms cubic-bezier(0.4, 0, 0.2, 1);
   width: 100%;
   text-align: left;
 }
 
 .nav-item:hover {
   background: #F3F4F6;
-  color: #111827;
+  color: var(--fui-text-1, #242424);
 }
 
 .nav-item:hover .nav-icon {
-  color: #111827;
+  color: var(--fui-text-1, #242424);
+  /* 轻量动效一：hover 时图标往前挪一点，像被"拽"出来。
+     只动图标不动文字——文字有 ellipsis，平移会把末字裁掉。 */
+  transform: translateX(2px);
+}
+
+/* 按下时整行轻微回弹，给一点触感 */
+.nav-item:active {
+  transform: scale(0.985);
+}
+
+.nav-item:focus-visible {
+  outline: 1px solid var(--fui-brand, #0F6CBD);
+  outline-offset: -1px;
 }
 
 .nav-item.active {
-  background: #EAECEF;
-  color: #111827;
+  background: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand, #0F6CBD);
   font-weight: 550;
 }
 
 .nav-item.active .nav-icon {
-  color: #111827;
+  color: var(--fui-brand, #0F6CBD);
+  /* 轻量动效二：选中瞬间图标有个极小的放大 */
+  transform: scale(1.06);
 }
 
-/* 黑色语义条 - 平滑伸缩动画 */
+/* 语义条：从上一版遗留的黑色 #18181B 换成品牌蓝 */
 .nav-item::before {
   content: '';
   position: absolute;
@@ -395,13 +430,20 @@ onBeforeUnmount(() => {
   transform-origin: center;
   width: 3px;
   height: 16px;
-  background: #18181B;
+  background: var(--fui-brand, #0F6CBD);
   border-radius: 0 3px 3px 0;
   opacity: 0;
   transition: transform 220ms cubic-bezier(0.4, 0, 0.2, 1), opacity 220ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.nav-item.active::before {
+/* 轻量动效三：hover 时语义条先露出半截作为预告，选中后才长满 */
+.nav-item:hover::before {
+  transform: translateY(-50%) scaleY(0.5);
+  opacity: 0.35;
+}
+
+.nav-item.active::before,
+.nav-item.active:hover::before {
   transform: translateY(-50%) scaleY(1);
   opacity: 1;
 }
@@ -409,7 +451,7 @@ onBeforeUnmount(() => {
 .nav-icon {
   color: #8B8F96;
   flex-shrink: 0;
-  transition: color 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: color 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .nav-label {
@@ -604,6 +646,24 @@ onBeforeUnmount(() => {
   color: #C4C7CC;
   margin-left: auto;
   flex-shrink: 0;
+}
+
+/* 系统开了"减少动态效果"就只保留颜色变化 */
+@media (prefers-reduced-motion: reduce) {
+  .nav-item,
+  .nav-icon,
+  .nav-item::before,
+  .brand-logo-img,
+  .brand-title {
+    transition-duration: 1ms !important;
+  }
+  .nav-item:hover .nav-icon,
+  .nav-item.active .nav-icon,
+  .sidebar-brand:hover .brand-logo-img,
+  .sidebar-brand:active .brand-logo-img,
+  .nav-item:active {
+    transform: none;
+  }
 }
 
 /* ── Transitions ── */

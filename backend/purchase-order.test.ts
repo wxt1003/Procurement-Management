@@ -13,6 +13,7 @@ import {
   getPurchaseOrders,
   getPurchases,
   openAppDatabase,
+  correctPurchaseOrderPayAmount,
   payPurchaseOrder,
   updatePurchaseOrder,
   type AppDatabase,
@@ -131,6 +132,49 @@ try {
   assert.equal(paid.unpaidAmount, 0)
   assert.equal(paid.payStatus, 1)
   assert.equal(getPurchaseOrders(db, { payStatus: 1 }).total, 1)
+
+  // 已结清之后不能再记金额（会记成多付），只允许改付款方式/日期
+  expectValidationError(
+    () => payPurchaseOrder(db!, order.id, { amount: 100, date: '2026-09-26', method: '现金' }),
+    '已结清',
+  )
+  expectValidationError(
+    () => payPurchaseOrder(db!, order.id, { amount: -100, date: '2026-09-26', method: '现金' }),
+    '已结清',
+  )
+  const payInfoOnly = payPurchaseOrder(db, order.id, { amount: 0, date: '2026-09-26', method: '银行转账' })
+  assert.equal(payInfoOnly.payAmount, 26000, '只改结算信息不能动累计已付')
+  assert.equal(payInfoOnly.payStatus, 1)
+  assert.equal(payInfoOnly.payMethod, '银行转账')
+  assert.equal(payInfoOnly.payDate, '2026-09-26')
+
+  // ── 更正累计已付：改写而不是累加，结清状态跟着重算 ──────────────────
+  expectValidationError(
+    () => correctPurchaseOrderPayAmount(db!, order.id, { paidAmount: -1, date: '2026-09-26', method: '现金' }),
+    '不能为负数',
+  )
+  const corrected = correctPurchaseOrderPayAmount(db, order.id, {
+    paidAmount: 20000,
+    date: '2026-09-26',
+    method: '现金',
+  })
+  assert.equal(corrected.payAmount, 20000, '更正是改写累计已付，不是再加一笔')
+  assert.equal(corrected.unpaidAmount, 6000)
+  assert.equal(corrected.payStatus, 0, '改小之后应该退回未结清')
+  // 退回未结清了，普通付款又能用了
+  const repaid = payPurchaseOrder(db, order.id, { amount: 6000, date: '2026-09-27', method: '现金' })
+  assert.equal(repaid.payAmount, 26000)
+  assert.equal(repaid.payStatus, 1)
+  // 更正回 0：一分没付的状态也要能表达
+  const clearedPay = correctPurchaseOrderPayAmount(db, order.id, {
+    paidAmount: 0,
+    date: '2026-09-27',
+    method: '现金',
+  })
+  assert.equal(clearedPay.payAmount, 0)
+  assert.equal(clearedPay.unpaidAmount, 26000)
+  assert.equal(clearedPay.payStatus, 0)
+  payPurchaseOrder(db, order.id, { amount: 26000, date: '2026-09-27', method: '转账' })
 
   // ── 改单：已提货的编号有保护 ────────────────────────────────────────
   const editable = getPurchaseOrder(db, order.id)

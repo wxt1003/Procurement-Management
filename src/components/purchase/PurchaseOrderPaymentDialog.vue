@@ -12,6 +12,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   confirm: [payload: { amount: number; date: string; method: string | null }]
+  /** 更正累计已付：paidAmount 是改写后的累计值，不是本次付款额 */
+  correct: [payload: { paidAmount: number; date: string; method: string | null }]
 }>()
 
 function todayIso() {
@@ -23,6 +25,9 @@ const amount = ref<number | null>(null)
 const date = ref(todayIso())
 const method = ref<string | null>(null)
 const error = ref('')
+/** pay = 登记本次付款；correct = 直接改写累计已付（金额录错了才用） */
+const mode = ref<'pay' | 'correct'>('pay')
+const correctedPaid = ref<number | null>(null)
 
 /** 结算看的是应付：货款 + 上车费 + 整单费用 */
 const total = computed(() => props.target?.payableAmount ?? 0)
@@ -36,10 +41,20 @@ const exceeds = computed(() => entered.value > unpaid.value)
 const afterUnpaid = computed(() => Math.max(0, unpaid.value - entered.value))
 const willClear = computed(() => entered.value > 0 && !exceeds.value && afterUnpaid.value === 0)
 
-/** 已结清的单子：金额留空也能提交，只把付款方式/日期改掉 */
+/**
+ * 已结清的单子只允许改付款方式/日期：金额区整块收起来，再记一笔只会记成多付。
+ * 要继续付款得先把应付改上去（改单 / 加整单费用），那时它自然不再是结清状态。
+ * 后端 payPurchaseOrder 也拦同一条规则，不只靠这里的界面。
+ */
 const settled = computed(() => !!props.target && unpaid.value <= 0 && paid.value > 0)
-/** 这次点确认到底是在付款还是只在改结算信息 */
-const infoOnly = computed(() => settled.value && entered.value === 0)
+
+const correcting = computed(() => mode.value === 'correct')
+/** 有钱进去过才谈得上「录错了」，一分没付的单子直接登记付款就行 */
+const canCorrect = computed(() => paid.value > 0)
+const nextPaid = computed(() => Math.max(0, Number(correctedPaid.value) || 0))
+const nextUnpaid = computed(() => Math.max(0, total.value - nextPaid.value))
+const nextOverpaid = computed(() => Math.max(0, nextPaid.value - total.value))
+const correctionChanged = computed(() => Math.abs(nextPaid.value - paid.value) >= 0.005)
 
 const paidPercent = computed(() => (total.value > 0 ? Math.min(100, (paid.value / total.value) * 100) : 0))
 /** 本次付款在进度条上的增量段，和已付部分拼成一整条 */
@@ -55,7 +70,28 @@ watch(() => props.target, target => {
   date.value = todayIso()
   method.value = target.payMethod || props.methods[0] || null
   error.value = ''
+  // 换单子就退回普通付款模式，免得上一单的更正状态被带过来
+  mode.value = 'pay'
+  correctedPaid.value = target.payAmount
 })
+
+function enterCorrectMode() {
+  mode.value = 'correct'
+  correctedPaid.value = paid.value
+  // 清掉「本次付款」的预填值，否则顶部进度条还挂着一段不会发生的本次付款
+  amount.value = null
+  // 更正只改金额，日期保持这张单现有的值，不要默认跳到今天
+  date.value = props.target?.payDate || todayIso()
+  error.value = ''
+}
+
+function exitCorrectMode() {
+  mode.value = 'pay'
+  correctedPaid.value = paid.value
+  amount.value = unpaid.value > 0 ? unpaid.value : null
+  date.value = todayIso()
+  error.value = ''
+}
 
 function fillUnpaid() {
   amount.value = unpaid.value > 0 ? unpaid.value : null
@@ -63,12 +99,27 @@ function fillUnpaid() {
 }
 
 function submit() {
-  if (!entered.value && !settled.value) {
+  if (correcting.value) {
+    if (correctedPaid.value == null || !Number.isFinite(Number(correctedPaid.value))) {
+      error.value = '请填写更正后的累计已付金额'
+      return
+    }
+    if (Number(correctedPaid.value) < 0) {
+      error.value = '累计已付金额不能为负数'
+      return
+    }
+    error.value = ''
+    emit('correct', { paidAmount: nextPaid.value, date: date.value, method: method.value })
+    return
+  }
+  // 已结清：金额一律按 0 提交，只更新付款方式与日期
+  const nextAmount = settled.value ? 0 : entered.value
+  if (!nextAmount && !settled.value) {
     error.value = '付款金额不能为 0'
     return
   }
   error.value = ''
-  emit('confirm', { amount: entered.value, date: date.value, method: method.value })
+  emit('confirm', { amount: nextAmount, date: date.value, method: method.value })
 }
 
 function formatCurrency(value: number) {
@@ -104,9 +155,11 @@ function getMethodIcon(name: string) {
         <div class="fui-header-text">
           <div class="fui-title">采购单结算</div>
           <p class="fui-desc">
-            {{ settled
-              ? '本单已结清，金额留空即可只修改付款方式与日期'
-              : '按整单登记付款，可分多次累加直至结清' }}
+            {{ correcting
+              ? '更正累计已付：直接改写金额，不产生付款流水'
+              : settled
+                ? '本单已结清，只能修改付款方式与付款日期'
+                : '按整单登记付款，可分多次累加直至结清' }}
           </p>
         </div>
       </div>
@@ -124,7 +177,7 @@ function getMethodIcon(name: string) {
           </div>
           <div class="pickup-remaining">
             <span class="pickup-remaining-num tnum">¥{{ formatCurrency(unpaid) }}</span>
-            <span class="pickup-remaining-label">未结清</span>
+            <span class="pickup-remaining-label">{{ settled ? '已结清' : '未结清' }}</span>
           </div>
         </div>
 
@@ -150,17 +203,84 @@ function getMethodIcon(name: string) {
 
       <!-- ② 本次付款 -->
       <section class="pickup-form">
-        <label class="pickup-qty-field" for="order-pay-amount">
+        <!-- 更正模式：改写累计已付，不记流水 -->
+        <template v-if="correcting">
+          <div class="pickup-correct-warn">
+            <FluentIcon name="warning" :size="16" />
+            <div class="pickup-settled-text">
+              <strong>将修改已付金额，不会产生新的付款流水</strong>
+              <span>只在金额录错时使用；原值 ¥{{ formatCurrency(paid) }} 会写进操作日志</span>
+            </div>
+          </div>
+
+          <label class="pickup-qty-field" for="order-pay-corrected">
+            <span class="pickup-qty-label">
+              <span class="po-field-label required">新的付款金额</span>
+              <button type="button" class="po-inline-link" :disabled="props.saving" @click.prevent="exitCorrectMode">
+                返回登记付款
+              </button>
+            </span>
+            <div class="pickup-qty-box" :class="{ 'is-invalid': nextOverpaid > 0 }">
+              <span class="pickup-qty-prefix">¥</span>
+              <input
+                id="order-pay-corrected"
+                v-model.number="correctedPaid"
+                type="number"
+                step="0.01"
+                min="0"
+                class="tnum"
+                :disabled="props.saving"
+                autofocus
+                @keydown.enter.prevent="submit"
+              />
+            </div>
+          </label>
+
+          <p v-if="nextOverpaid > 0" class="pickup-result is-over" role="status">
+            超出应付 ¥{{ formatCurrency(nextOverpaid) }}，将记为多付
+          </p>
+          <p v-else-if="nextUnpaid > 0" class="pickup-result" role="status">
+            更正后未结清 <strong class="tnum">¥{{ formatCurrency(nextUnpaid) }}</strong>，本单回到未结清状态
+          </p>
+          <p v-else class="pickup-result is-clear" role="status">
+            <FluentIcon name="checkmark" :size="13" /> 更正后本单结清
+          </p>
+        </template>
+
+        <!-- 已结清：金额区退成只读说明，不给输入的机会 -->
+        <div v-else-if="settled" class="pickup-settled-box">
+          <FluentIcon name="checkmark-circle" :size="16" />
+          <div class="pickup-settled-text">
+            <strong>本单已结清，累计已付 ¥{{ formatCurrency(paid) }}</strong>
+            <span>已付金额不可再改，这里只更新付款方式与付款日期</span>
+          </div>
+          <button type="button" class="po-inline-link" :disabled="props.saving" @click.prevent="enterCorrectMode">
+            修改已付金额
+          </button>
+        </div>
+
+        <label v-else class="pickup-qty-field" for="order-pay-amount">
           <span class="pickup-qty-label">
             <span class="po-field-label required">本次付款金额</span>
-            <button
-              type="button"
-              class="po-inline-link"
-              :disabled="props.saving || unpaid <= 0"
-              @click.prevent="fillUnpaid"
-            >
-              付清全款
-            </button>
+            <span class="pickup-qty-actions">
+              <button
+                v-if="canCorrect"
+                type="button"
+                class="po-inline-link"
+                :disabled="props.saving"
+                @click.prevent="enterCorrectMode"
+              >
+                更正累计已付
+              </button>
+              <button
+                type="button"
+                class="po-inline-link"
+                :disabled="props.saving || unpaid <= 0"
+                @click.prevent="fillUnpaid"
+              >
+                付清全款
+              </button>
+            </span>
           </span>
           <div class="pickup-qty-box" :class="{ 'is-invalid': exceeds }">
             <span class="pickup-qty-prefix">¥</span>
@@ -177,10 +297,7 @@ function getMethodIcon(name: string) {
           </div>
         </label>
 
-        <p v-if="infoOnly" class="pickup-result" role="status">
-          该笔采购单已全额付清，仅支持更新付款方式与日期，累计已付保持 ¥{{ formatCurrency(paid) }}
-        </p>
-        <p v-else-if="exceeds" class="pickup-result is-over" role="status">
+        <p v-if="exceeds" class="pickup-result is-over" role="status">
           超出未结清 ¥{{ formatCurrency(entered - unpaid) }}，将记为多付
         </p>
         <p v-else-if="willClear" class="pickup-result is-clear" role="status">
@@ -221,12 +338,22 @@ function getMethodIcon(name: string) {
       <!-- 付款没有撤销入口，落库前把话说在前面 -->
       <span class="pay-footer-warn">
         <FluentIcon name="warning" :size="13" />
-        仔细核对付款操作，该操作无法撤销
+        {{ correcting
+          ? '更正会改写累计已付，操作留痕但无法撤销'
+          : settled
+            ? '只更新付款方式与日期，不影响已付金额'
+            : '仔细核对付款操作，该操作无法撤销' }}
       </span>
       <button type="button" class="fb-btn" :disabled="props.saving" @click="emit('close')">取消</button>
-      <button type="button" class="fb-btn primary" :disabled="props.saving" @click="submit">
+      <button
+        type="button"
+        class="fb-btn"
+        :class="correcting ? 'danger' : 'primary'"
+        :disabled="props.saving || (correcting && !correctionChanged)"
+        @click="submit"
+      >
         <FluentIcon v-if="props.saving" name="sync" :size="14" class="spin" />
-        {{ infoOnly ? '保存结算信息' : '确认付款' }}
+        {{ correcting ? '确认更正' : settled ? '保存结算信息' : '确认付款' }}
       </button>
     </template>
   </Dialog>

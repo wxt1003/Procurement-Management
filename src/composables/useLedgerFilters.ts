@@ -2,22 +2,17 @@ import { ref, computed } from 'vue'
 import type { Ledger, LedgerStatus, CustomerType } from '../types'
 import { moneyToCents } from '../utils/money'
 
-type SortMode = 'lastTxDesc' | 'lastTxAsc' | 'amountDesc' | 'amountAsc' | 'createdDesc' | 'createdAsc'
+/** 排序只保留「默认（最后流水最新）」与金额升/降，由列表头栏的循环排序按钮切换。 */
+export type SortMode = 'lastTxDesc' | 'amountDesc' | 'amountAsc'
+
+/** 排序按钮的点击顺序：默认 → 金额由大到小 → 金额由小到大 → 默认。 */
+export const SORT_CYCLE: SortMode[] = ['lastTxDesc', 'amountDesc', 'amountAsc']
 
 export const TYPE_OPTIONS = [
   { label: '全部', value: '' as const },
   { label: '公司', value: 'COMPANY' as const },
   { label: '个人', value: 'INDIVIDUAL' as const },
   { label: '零售', value: 'RETAIL' as const },
-]
-
-export const SORT_OPTIONS = [
-  { label: '最后流水最新', value: 'lastTxDesc' as const },
-  { label: '最后流水最早', value: 'lastTxAsc' as const },
-  { label: '金额由大到小', value: 'amountDesc' as const },
-  { label: '金额由小到大', value: 'amountAsc' as const },
-  { label: '建档时间最新', value: 'createdDesc' as const },
-  { label: '建档时间最早', value: 'createdAsc' as const },
 ]
 
 function compareDate(a: string, b: string, desc: boolean) {
@@ -53,16 +48,10 @@ export function useLedgerFilters(ledgers: { value: Ledger[] }) {
     })
     return rows.slice().sort((a, b) => {
       switch (sortMode.value) {
-        case 'lastTxAsc':
-          return compareDate(a.lastTx, b.lastTx, false) || compareDate(a.createdAt, b.createdAt, true)
         case 'amountDesc':
           return Math.abs(moneyToCents(b.total)) - Math.abs(moneyToCents(a.total)) || compareDate(a.lastTx, b.lastTx, true)
         case 'amountAsc':
           return Math.abs(moneyToCents(a.total)) - Math.abs(moneyToCents(b.total)) || compareDate(a.lastTx, b.lastTx, true)
-        case 'createdDesc':
-          return compareDate(a.createdAt, b.createdAt, true) || compareDate(a.lastTx, b.lastTx, true)
-        case 'createdAsc':
-          return compareDate(a.createdAt, b.createdAt, false) || compareDate(a.lastTx, b.lastTx, true)
         case 'lastTxDesc':
         default:
           return compareDate(a.lastTx, b.lastTx, true) || compareDate(a.createdAt, b.createdAt, true)

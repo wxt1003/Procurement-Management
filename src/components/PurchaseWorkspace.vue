@@ -274,6 +274,7 @@ const {
   openPayment: openOrderPayment,
   closePayment: closeOrderPayment,
   confirmPayment: confirmOrderPayment,
+  confirmPayCorrection: confirmOrderPayCorrection,
 } = usePurchaseOrders({ formatDate: dateToIso, showToast })
 
 // 「新建采购单」在直发 Tab 下也能点，存成功后切过去看结果。
@@ -554,6 +555,7 @@ onBeforeUnmount(disablePurchaseShortcut)
     :saving="orderPaymentSaving"
     @close="closeOrderPayment"
     @confirm="confirmOrderPayment"
+    @correct="confirmOrderPayCorrection"
   />
 
   <PurchaseCopyDialog

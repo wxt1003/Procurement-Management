@@ -395,12 +395,17 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
 .balance-stat-item .value { max-width: 100%; overflow: hidden; font-family: var(--font-number); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Action card */
+/*
+ * 内边距（9px 14px）和 justify-content 都跟左边的身份卡 / 余额卡保持一致：
+ * 标题顶对齐、按钮底对齐，三张卡的上下留白才是同一条线。原来这里是
+ * 8px 12px + center，内容被挤在中间，看上去比左边窄一圈又矮一截。
+ */
 .profile-action-card {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  padding: 8px 12px;
-  gap: 8px;
+  justify-content: space-between;
+  padding: 9px 14px;
+  gap: 6px;
 }
 .profile-action-heading {
   display: flex;
@@ -449,12 +454,15 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   color: var(--fui-text-1, #242424);
 }
 
+/* 分隔线与左边 .profile-info-list / .balance-stats-list 同一规格，
+   三列的内部节奏统一成「标题块 → 细线 → 内容」 */
 .profile-actions {
   display: flex;
   flex-direction: column;
   gap: 6px;
   margin-top: 0;
-  padding-top: 0;
+  padding-top: 5px;
+  border-top: 1px solid var(--color-border-subtle, #eae5d9);
 }
 .profile-actions :deep(.p-button) {
   width: 100%;
@@ -541,9 +549,10 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
 @media (max-width: 1420px) {
   .ip-overview { grid-template-columns: minmax(260px, 1.2fr) minmax(210px, .8fr); }
   .profile-summary-card { grid-column: 1 / -1; }
-  .profile-action-card { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 14px; padding: 9px 12px; }
+  .profile-action-card { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 14px; padding: 9px 14px; }
   .profile-action-heading { min-width: 140px; }
-  .profile-actions { flex: 1; display: flex; flex-direction: row; margin-top: 0; padding-top: 0; }
+  /* 横排时那条分隔线没有意义，撤掉 */
+  .profile-actions { flex: 1; display: flex; flex-direction: row; margin-top: 0; padding-top: 0; border-top: 0; }
   .profile-actions :deep(.p-button) { flex: 1; }
 }
 
@@ -553,6 +562,6 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   .profile-summary-card .profile-balance-card { border-width: 1px 0 0; }
   .profile-action-card { grid-column: 1; flex-direction: column; align-items: stretch; }
   .profile-action-heading { min-width: 0; }
-  .profile-actions { flex-direction: column; }
+  .profile-actions { flex-direction: column; padding-top: 5px; border-top: 1px solid var(--color-border-subtle, #eae5d9); }
 }
 </style>

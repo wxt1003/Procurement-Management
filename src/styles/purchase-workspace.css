@@ -805,6 +805,23 @@ input[type="date"].fb-input {
   background-color: var(--fui-brand-pressed);
 }
 
+.fb-btn.danger {
+  background-color: var(--fui-status-danger-fg);
+  border-color: var(--fui-status-danger-fg);
+  color: var(--fui-on-brand);
+  font-weight: 600;
+}
+
+.fb-btn.danger:hover {
+  background-color: var(--fui-status-danger-fg);
+  border-color: var(--fui-status-danger-fg);
+  filter: brightness(0.92);
+}
+
+.fb-btn.danger:active {
+  filter: brightness(0.86);
+}
+
 .fb-btn.sm {
   height: 28px;
   padding: 0 10px;
@@ -1536,6 +1553,11 @@ input[type="date"].fb-input {
   background-color: var(--fui-brand-subtle);
 }
 
+/* 展开行 + 下面的明细区共用一条品牌色竖条，表示「这坨东西属于上面那单」 */
+.po-summary-row.expanded > td:first-child {
+  box-shadow: inset 3px 0 0 0 var(--fui-brand);
+}
+
 .po-row-actions {
   display: inline-flex;
   align-items: center;
@@ -1777,15 +1799,81 @@ input[type="date"].fb-input {
 }
 
 /* ── 展开明细 ── */
+/*
+ * 明细和主表同居一张表，只靠 bg-2 那一档差别根本分不开（实际使用里会把明细行
+ * 看成另一张采购单）。这里做成「凹槽」：外层压到 bg-3 并加内阴影，明细表自己
+ * 保持白底浮在凹槽里，左边一条品牌色竖条从展开行一直贯到底。
+ */
 .po-detail-row > td {
   padding: 0;
-  /* 比主表略深一档，明确这是从属区域 */
-  background-color: var(--fui-neutral-bg-2);
-  border-bottom: 1px solid var(--fui-stroke-2);
+  background-color: var(--fui-neutral-bg-3);
+  border-bottom: 1px solid var(--fui-stroke-1);
+  box-shadow:
+    inset 3px 0 0 0 var(--fui-brand),
+    inset 0 2px 3px -2px rgba(0, 0, 0, .16),
+    inset 0 -2px 3px -2px rgba(0, 0, 0, .1);
+}
+
+/*
+ * 下面两条都是为了压过 .fb-table tbody tr:hover td 的 hover 底色：
+ * 凹槽和展开行的底色是「这段属于哪张单」的唯一线索，不能一 hover 就被刷平。
+ */
+.fb-table tbody tr.po-detail-row > td,
+.fb-table tbody tr.po-detail-row:hover > td {
+  background-color: var(--fui-neutral-bg-3);
+}
+
+.fb-table tbody tr.po-summary-row.expanded > td {
+  background-color: var(--fui-brand-subtle);
+}
+
+.fb-table tbody tr.po-summary-row.expanded:hover > td {
+  background-color: var(--fui-brand-subtle-hover, var(--fui-brand-subtle));
 }
 
 .po-detail-panel {
-  padding: 10px 16px 14px 42px;
+  padding: 8px 16px 12px 42px;
+}
+
+.po-detail-hd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fui-text-3);
+}
+
+.po-detail-hd-count {
+  font-weight: 500;
+  color: var(--fui-text-disabled);
+}
+
+/*
+ * 内滚区：编号特别多时让明细自己滚，摘要行和分页条留在原地。
+ * max-height 由 JS 按表格可视区实测写进来（见 PurchaseOrderTable.vue），
+ * 这里的值只是拿不到测量结果时的兜底。
+ * 圆角/边框/裁剪都归它——之前挂在 table 上的 overflow:hidden 会让 thead 的
+ * sticky 失效（表格自己成了 scrollport 却永不滚动）。
+ */
+.po-detail-scroll {
+  max-height: 420px;
+  overflow-y: auto;
+  overflow-x: auto;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-card);
+}
+
+.po-detail-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.po-detail-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background-color: var(--fui-stroke-1);
 }
 
 .po-detail-loading {
@@ -1802,16 +1890,19 @@ input[type="date"].fb-input {
 .po-item-table {
   width: 100%;
   border-collapse: collapse;
-  background-color: var(--fui-neutral-bg-1);
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  overflow: hidden;
+  background-color: transparent;
 }
 
+/* 子表头吸顶：白底，和主表头的灰底区分开；border-collapse 下吸顶时边框会丢，
+   底线用 inset box-shadow 画 */
 .po-item-table thead th {
-  padding: 7px 12px;
-  background: transparent;
-  border-bottom: 1px solid var(--fui-stroke-2);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 6px 12px;
+  background-color: var(--fui-neutral-bg-1);
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 0 var(--fui-stroke-2);
   color: var(--fui-text-3);
   font-size: 11px;
   font-weight: 500;
@@ -1820,7 +1911,7 @@ input[type="date"].fb-input {
 }
 
 .po-item-table tbody td {
-  padding: 9px 12px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
   font-size: 12px;
   color: var(--fui-text-1);
@@ -1854,6 +1945,12 @@ input[type="date"].fb-input {
   line-height: 1.4;
   margin-top: 1px;
   white-space: nowrap;
+}
+
+.po-item-table .spec-conversion {
+  margin-top: 0;
+  font-size: 10px;
+  line-height: 1.25;
 }
 
 .spec-conversion.is-inexact {
@@ -2341,6 +2438,57 @@ input[type="date"].fb-input {
   color: var(--fui-text-3);
 }
 
+/* 已结清时替换金额输入框的只读说明块 */
+.pickup-settled-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--fui-status-success-stroke, var(--fui-stroke-2));
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-status-success-bg, var(--fui-neutral-bg-2));
+  color: var(--fui-status-success-fg);
+}
+
+.pickup-settled-box .po-inline-link {
+  margin-left: auto;
+  align-self: center;
+  flex-shrink: 0;
+}
+
+/* 更正模式的警示块：和已结清的绿色块同一个骨架，换成警示色 */
+.pickup-correct-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--fui-status-warning-stroke, var(--fui-stroke-2));
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-status-warning-bg, var(--fui-neutral-bg-2));
+  color: var(--fui-status-warning-fg);
+}
+
+.pickup-settled-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pickup-settled-text strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pickup-settled-text span {
+  font-size: 12px;
+  color: var(--fui-text-3);
+}
+
+.pickup-correct-warn .pickup-settled-text strong {
+  font-size: 13px;
+}
+
 .pickup-result {
   margin: 0;
   font-size: 12px;
@@ -2677,33 +2825,89 @@ input[type="date"].fb-input {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   width: 100%;
   gap: 12px;
 }
 
+/*
+ * 页脚汇总条：不画底色和边框，直接落在页脚上；每段都是「小标签 + 大数字」
+ * 两行，段间用 + 和 = 连成算式，应付靠品牌色文字收尾。
+ * 数字全部 tabular-nums，边敲边变时不抖。
+ */
 .po-form-totals {
   display: flex;
-  align-items: baseline;
+  align-items: stretch;
+  flex-wrap: wrap;
   gap: 12px;
-  font-size: 12px;
+  min-width: 0;
+}
+
+/* 各段行高写死成一样，整条才只有一条数字基线 */
+.po-total-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.po-total-label {
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 13px;
+  letter-spacing: 0.02em;
   color: var(--fui-text-3);
+  white-space: nowrap;
 }
 
-/* 合计分成 货款 / 费用 / 应付 三段，应付是唯一的大字 */
-.po-form-total-part {
-  color: var(--fui-text-3);
-}
-
-.po-form-total-part strong {
-  color: var(--fui-text-2);
-  font-weight: 600;
-}
-
-.po-form-total-amount {
+.po-total-value {
   font-family: var(--fui-font-number);
-  font-size: 17px;
+  font-size: 13.5px;
   font-weight: 600;
+  line-height: 18px;
   color: var(--fui-text-1);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 数量和金额是两回事，中间竖线隔开；+ / = 才是算式的一部分 */
+.po-total-divider {
+  width: 1px;
+  align-self: stretch;
+  margin: 2px 0;
+  background-color: var(--fui-stroke-2);
+}
+
+/* 贴着数字那一行对齐，不要浮在两行中间 */
+.po-total-op {
+  align-self: flex-end;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--fui-text-disabled);
+}
+
+/* 应付只靠字号和品牌色拉开层级，不再套底色块 */
+.po-total-item.is-payable .po-total-label {
+  font-weight: 600;
+  color: var(--fui-brand);
+}
+
+.po-total-item.is-payable .po-total-value {
+  font-size: 16px;
+  line-height: 18px;
+  letter-spacing: -0.01em;
+  color: var(--fui-brand);
+}
+
+/* 空单子不抢视线：数字全退成灰的，等有内容了整条才亮起来 */
+.po-form-totals.is-empty .po-total-value {
+  color: var(--fui-text-3);
+}
+
+.po-form-totals.is-empty .po-total-item.is-payable .po-total-label,
+.po-form-totals.is-empty .po-total-item.is-payable .po-total-value {
+  color: var(--fui-text-3);
 }
 
 /* ── 整单费用行 ── */

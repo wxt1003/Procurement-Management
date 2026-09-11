@@ -324,6 +324,13 @@ export interface PurchaseOrderPaymentInput {
   method?: unknown
 }
 
+/** 更正累计已付：paidAmount 是改写后的累计值，不是增量 */
+export interface PurchaseOrderPayCorrectionInput {
+  paidAmount?: unknown
+  date?: unknown
+  method?: unknown
+}
+
 export interface DebtCustomerInput {
   type?: unknown
   name?: unknown

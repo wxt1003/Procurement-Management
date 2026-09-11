@@ -1,20 +1,66 @@
 <script setup lang="ts">
 import Button from 'primevue/button'
+import { computed } from 'vue'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
+import { SORT_CYCLE } from '../../composables/useLedgerFilters'
 import { customerTypeIcon, customerTypeLabel, ledgerStatusLabel, usesCustomerContact, ledgerContactName, ledgerContactPhone } from '../../domain/ledgerPresentation'
 
 const {
   loading,
+  ledgers,
   filtered,
   inlineLedger,
   newLedgerVisible,
+  hideSettledActiveLedgers,
+  sortMode,
   openInline,
   copyLedgerText,
 } = useLedgerWorkspace()
+
+/** 金额排序：默认（最后流水最新）→ 金额由大到小 → 金额由小到大 → 默认 */
+const SORT_HINT = {
+  lastTxDesc: { icon: 'arrow-sort', tip: '按金额排序：点击改为金额由大到小' },
+  amountDesc: { icon: 'chevron-down', tip: '金额由大到小：点击改为金额由小到大' },
+  amountAsc: { icon: 'chevron-up', tip: '金额由小到大：点击恢复默认排序（最后流水最新）' },
+} as const
+
+const sortHint = computed(() => SORT_HINT[sortMode.value])
+const sortByAmount = computed(() => sortMode.value !== 'lastTxDesc')
+
+function cycleSort() {
+  const next = (SORT_CYCLE.indexOf(sortMode.value) + 1) % SORT_CYCLE.length
+  sortMode.value = SORT_CYCLE[next]
+}
 </script>
 
 <template>
   <div class="ledger-list">
+    <header class="ledger-list-head">
+      <button
+        type="button"
+        class="ledger-head-btn"
+        :class="{ 'is-on': hideSettledActiveLedgers }"
+        :aria-pressed="hideSettledActiveLedgers"
+        :title="hideSettledActiveLedgers ? '点击恢复显示已结清地址' : '只看还有往来款的地址'"
+        @click="hideSettledActiveLedgers = !hideSettledActiveLedgers"
+      >
+        <FluentIcon :name="hideSettledActiveLedgers ? 'filter-dismiss' : 'filter'" :size="13" />
+        <span>隐藏已结清地址</span>
+      </button>
+      <button
+        type="button"
+        class="ledger-head-btn ledger-sort-btn"
+        :class="{ 'is-on': sortByAmount }"
+        :aria-pressed="sortByAmount"
+        :title="sortHint.tip"
+        :aria-label="sortHint.tip"
+        @click="cycleSort"
+      >
+        <span>金额</span>
+        <FluentIcon :name="sortHint.icon" :size="13" />
+      </button>
+      <span class="ledger-list-count">共 {{ filtered.length }} / {{ ledgers.length }} 个账本</span>
+    </header>
     <div class="ledger-card-scroll">
       <div v-if="loading" class="pv-empty">加载账本中…</div>
       <div v-else-if="filtered.length === 0" class="pv-empty">
@@ -114,6 +160,70 @@ const {
   box-shadow: var(--fui-shadow-card);
   overflow: hidden;
 }
+.ledger-list-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 7px 10px 7px 12px;
+  border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+}
+
+/* 排序按钮只负责把自己和右边的计数顶到右侧，外观走 .ledger-head-btn */
+.ledger-sort-btn {
+  margin-left: auto;
+}
+
+.ledger-list-count {
+  color: var(--fui-text-3, #616161);
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/*
+ * 头栏里的两个控件（隐藏已结清 / 金额排序）共用这一套：和 CustomerView 的
+ * 「清除筛选」同一种无边框图标文字按钮，hover 才上底色；生效时常驻品牌色底。
+ */
+.ledger-head-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-text-3, #616161);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.ledger-head-btn:hover {
+  background-color: var(--fui-neutral-hover, rgba(0, 0, 0, .04));
+  color: var(--fui-text-1, #242424);
+}
+
+.ledger-head-btn.is-on {
+  background-color: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand, #0F6CBD);
+  font-weight: 600;
+}
+
+.ledger-head-btn.is-on:hover {
+  background-color: var(--fui-brand-subtle-hover, #CFE4FA);
+  color: var(--fui-brand, #0F6CBD);
+}
+
 .ledger-card-scroll { flex: 1; min-height: 0; overflow: auto; padding: 8px; }
 .ledger-card-scroll::-webkit-scrollbar { width: 4px; }
 .ledger-card-scroll::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--fui-stroke-1, #D1D1D1); }

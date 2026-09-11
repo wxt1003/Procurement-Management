@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Pagination from '../layout/Pagination.vue'
 import { supplierTypeClass, supplierTypeLabel } from '../../domain/purchasePresentation'
 import type {
@@ -111,6 +111,74 @@ function pickTitle(order: { pickedQty: number; totalQty: number; remainingQty: n
   return order.remainingQty > 0 ? `${base}，剩 ${formatQty(order.remainingQty)}` : base
 }
 
+/* ── 展开明细的可视高度 ──────────────────────────────────────────────
+   1920×1080 下表格可视区只有 300~450px，展开第 N 行时前面 N-1 行已经把
+   高度吃掉了，明细一多就被挤到可视区外面。两件事一起做：
+   ① 展开时把这张单的摘要行滚到表头正下方，明细直接拿到剩下的全部高度；
+   ② 再多就让明细区自己内部滚（子表头吸顶），摘要行和分页条不跟着跑。   */
+const tableWrap = ref<HTMLElement | null>(null)
+const detailMaxHeight = ref<number | null>(null)
+
+const detailScrollStyle = computed(() =>
+  detailMaxHeight.value ? { maxHeight: `${detailMaxHeight.value}px` } : undefined,
+)
+
+function headerHeight(wrap: HTMLElement) {
+  return wrap.querySelector('thead')?.getBoundingClientRect().height ?? 0
+}
+
+/** 把展开的摘要行顶到表头下面：offsetParent 就是 .fb-table-wrap（它是 position: relative） */
+function scrollExpandedToTop() {
+  const wrap = tableWrap.value
+  const row = wrap?.querySelector<HTMLElement>('tr.po-summary-row.expanded')
+  if (!wrap || !row) return
+  wrap.scrollTo({ top: Math.max(0, row.offsetTop - headerHeight(wrap)), behavior: 'smooth' })
+}
+
+function measureDetailMaxHeight() {
+  const wrap = tableWrap.value
+  const panel = wrap?.querySelector<HTMLElement>('.po-detail-panel')
+  const scroller = wrap?.querySelector<HTMLElement>('.po-detail-scroll')
+  if (!wrap || !panel || !scroller) {
+    detailMaxHeight.value = null
+    return
+  }
+  const summaryH = wrap.querySelector<HTMLElement>('tr.po-summary-row.expanded')?.offsetHeight ?? 40
+  // 面板里除内滚区以外的部分（内边距、整单费用、备注）高度与内滚区无关，可以直接减掉
+  const extra = panel.offsetHeight - scroller.offsetHeight
+  const next = Math.max(200, Math.round(wrap.clientHeight - headerHeight(wrap) - summaryH - extra - 8))
+  // 差几个像素不写回，免得和 ResizeObserver 互相触发
+  if (detailMaxHeight.value == null || Math.abs(detailMaxHeight.value - next) > 2) {
+    detailMaxHeight.value = next
+  }
+}
+
+watch(
+  () => [props.expandedOrderId, props.expandedDetail?.id ?? null] as const,
+  async ([orderId]) => {
+    if (orderId == null) {
+      detailMaxHeight.value = null
+      return
+    }
+    await nextTick()
+    scrollExpandedToTop()
+    measureDetailMaxHeight()
+  },
+)
+
+let wrapObserver: ResizeObserver | null = null
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined' || !tableWrap.value) return
+  wrapObserver = new ResizeObserver(() => {
+    if (props.expandedOrderId != null) measureDetailMaxHeight()
+  })
+  wrapObserver.observe(tableWrap.value)
+})
+onBeforeUnmount(() => {
+  wrapObserver?.disconnect()
+  wrapObserver = null
+})
+
 const pageTotals = computed(() => ({
   qty: props.orders.reduce((sum, order) => sum + order.totalQty, 0),
   remaining: props.orders.reduce((sum, order) => sum + order.remainingQty, 0),
@@ -194,7 +262,7 @@ const pageTotals = computed(() => ({
       </div>
     </div>
 
-    <div class="fb-table-wrap" tabindex="0" role="region" aria-label="备货型采购单列表">
+    <div ref="tableWrap" class="fb-table-wrap" tabindex="0" role="region" aria-label="备货型采购单列表">
       <table class="fb-table po-table" aria-label="备货型采购单">
         <thead>
           <tr>
@@ -305,7 +373,7 @@ const pageTotals = computed(() => ({
                   type="button"
                   class="po-pay-cell"
                   :class="{ 'is-paid': order.payStatus === 1 }"
-                  :title="order.payStatus === 1 ? '已结清，点击可再登记一笔' : '点击登记付款'"
+                  :title="order.payStatus === 1 ? '已结清，点击可修改付款方式与日期' : '点击登记付款'"
                   @click.stop="emit('pay', order)"
                 >
                   <span class="po-pay-status">{{ order.payStatus === 1 ? '已结清' : '未结清' }}</span>
@@ -347,99 +415,107 @@ const pageTotals = computed(() => ({
                   <span>正在加载明细...</span>
                 </div>
                 <div v-else-if="expandedDetail" class="po-detail-panel">
-                  <!-- 编号明细：轻表头，提货进度作为其中一列 -->
-                  <table class="po-item-table" aria-label="采购单编号明细">
-                    <thead>
-                      <tr>
-                        <th scope="col" style="width: 132px">商品编号</th>
-                        <th scope="col" style="min-width: 120px">规格</th>
-                        <th scope="col" style="width: 82px" title="色号（批次号）">色号</th>
-                        <th scope="col" style="min-width: 150px">提货进度</th>
-                        <th scope="col" style="width: 76px; text-align: right">开单</th>
-                        <th scope="col" style="width: 76px; text-align: right">已提</th>
-                        <th scope="col" style="width: 82px; text-align: right">未提</th>
-                        <th scope="col" style="width: 88px; text-align: right">单价</th>
-                        <th scope="col" style="width: 88px; text-align: right" title="按开单量收取的上车费">上车费</th>
-                        <th scope="col" style="width: 104px; text-align: right">小计</th>
-                        <th scope="col" style="width: 100px; text-align: right">操作</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr
-                        v-for="item in expandedDetail.items"
-                        :key="item.id"
-                        :class="{ 'is-cleared': item.remainingQty <= 0 }"
-                      >
-                        <td class="tnum po-item-code">{{ item.code }}</td>
-                        <td class="po-item-spec" :title="item.spec">
-                          {{ item.spec || '—' }}<template v-if="item.unit"> · {{ item.unit }}</template>
-                        </td>
-                        <!-- 色号（批次号）：同编号不同色号有色差，提货时要对得上 -->
-                        <td class="po-item-color tnum" :title="item.colorCode || ''">{{ item.colorCode || '—' }}</td>
-                        <td>
-                          <div class="po-item-progress">
-                            <div class="po-progress-track" :class="`is-${itemState(item)}`">
-                              <div
-                                class="po-progress-bar"
-                                :class="[`is-${itemState(item)}`, { 'is-empty': item.pickedQty <= 0 }]"
-                                role="progressbar"
-                                :aria-valuenow="item.pickedQty"
-                                aria-valuemin="0"
-                                :aria-valuemax="item.qty"
-                                :aria-label="`${item.code} 提货进度`"
-                                :style="{ width: `${pickPercent(item.pickedQty, item.qty)}%` }"
-                              ></div>
-                            </div>
-                            <span class="po-item-percent tnum">{{ pickPercent(item.pickedQty, item.qty) }}%</span>
-                          </div>
-                        </td>
-                        <td class="tnum po-cell-right">
-                          {{ formatQty(item.qty) }}
-                          <span
-                            v-if="itemConversion(item.id)"
-                            class="spec-conversion"
-                            :class="{ 'is-inexact': itemConversion(item.id)!.inexact }"
-                            :title="itemConversion(item.id)!.title"
-                          >{{ itemConversion(item.id)!.text }}</span>
-                        </td>
-                        <td class="tnum po-cell-right po-cell-muted">{{ formatQty(item.pickedQty) }}</td>
-                        <td class="tnum po-cell-right">
-                          <strong :class="item.remainingQty > 0 ? 'po-remaining' : 'po-cell-muted'">
-                            {{ formatQty(item.remainingQty) }}
-                          </strong>
-                        </td>
-                        <td class="tnum po-cell-right po-cell-muted">¥{{ formatCurrency(item.price) }}</td>
-                        <td
-                          class="tnum po-cell-right po-cell-muted"
-                          :title="item.feeRate ? `${formatCurrency(item.feeRate)} / ${item.unit || '单位'} × ${formatQty(item.qty)}` : ''"
+                  <div class="po-detail-hd">
+                    <FluentIcon name="tag" :size="12" />
+                    <span class="po-detail-hd-title">编号明细</span>
+                    <span class="po-detail-hd-count tnum">共 {{ expandedDetail.items.length }} 个编号</span>
+                  </div>
+                  <!-- 编号明细：轻表头，提货进度作为其中一列。
+                       内滚区的圆角/边框/裁剪归它，子表头靠它吸顶 -->
+                  <div class="po-detail-scroll" :style="detailScrollStyle">
+                    <table class="po-item-table" aria-label="采购单编号明细">
+                      <thead>
+                        <tr>
+                          <th scope="col" style="width: 132px">商品编号</th>
+                          <th scope="col" style="min-width: 120px">规格</th>
+                          <th scope="col" style="width: 82px" title="色号（批次号）">色号</th>
+                          <th scope="col" style="min-width: 150px">提货进度</th>
+                          <th scope="col" style="width: 76px; text-align: right">开单</th>
+                          <th scope="col" style="width: 76px; text-align: right">已提</th>
+                          <th scope="col" style="width: 82px; text-align: right">未提</th>
+                          <th scope="col" style="width: 88px; text-align: right">单价</th>
+                          <th scope="col" style="width: 88px; text-align: right" title="按开单量收取的上车费">上车费</th>
+                          <th scope="col" style="width: 104px; text-align: right">小计</th>
+                          <th scope="col" style="width: 100px; text-align: right">操作</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr
+                          v-for="item in expandedDetail.items"
+                          :key="item.id"
+                          :class="{ 'is-cleared': item.remainingQty <= 0 }"
                         >
-                          {{ item.feeAmount ? `¥${formatCurrency(item.feeAmount)}` : '—' }}
-                        </td>
-                        <td class="tnum po-cell-right">¥{{ formatCurrency(item.subtotal + (item.feeAmount ?? 0)) }}</td>
-                        <td class="po-cell-right">
-                          <button
-                            v-if="item.remainingQty > 0"
-                            type="button"
-                            class="po-pick-link"
-                            :title="`登记 ${item.code} 本次提货`"
-                            @click="emit('pickup', item)"
+                          <td class="tnum po-item-code">{{ item.code }}</td>
+                          <td class="po-item-spec" :title="item.spec">
+                            {{ item.spec || '—' }}<template v-if="item.unit"> · {{ item.unit }}</template>
+                          </td>
+                          <!-- 色号（批次号）：同编号不同色号有色差，提货时要对得上 -->
+                          <td class="po-item-color tnum" :title="item.colorCode || ''">{{ item.colorCode || '—' }}</td>
+                          <td>
+                            <div class="po-item-progress">
+                              <div class="po-progress-track" :class="`is-${itemState(item)}`">
+                                <div
+                                  class="po-progress-bar"
+                                  :class="[`is-${itemState(item)}`, { 'is-empty': item.pickedQty <= 0 }]"
+                                  role="progressbar"
+                                  :aria-valuenow="item.pickedQty"
+                                  aria-valuemin="0"
+                                  :aria-valuemax="item.qty"
+                                  :aria-label="`${item.code} 提货进度`"
+                                  :style="{ width: `${pickPercent(item.pickedQty, item.qty)}%` }"
+                                ></div>
+                              </div>
+                              <span class="po-item-percent tnum">{{ pickPercent(item.pickedQty, item.qty) }}%</span>
+                            </div>
+                          </td>
+                          <td class="tnum po-cell-right">
+                            {{ formatQty(item.qty) }}
+                            <span
+                              v-if="itemConversion(item.id)"
+                              class="spec-conversion"
+                              :class="{ 'is-inexact': itemConversion(item.id)!.inexact }"
+                              :title="itemConversion(item.id)!.title"
+                            >{{ itemConversion(item.id)!.text }}</span>
+                          </td>
+                          <td class="tnum po-cell-right po-cell-muted">{{ formatQty(item.pickedQty) }}</td>
+                          <td class="tnum po-cell-right">
+                            <strong :class="item.remainingQty > 0 ? 'po-remaining' : 'po-cell-muted'">
+                              {{ formatQty(item.remainingQty) }}
+                            </strong>
+                          </td>
+                          <td class="tnum po-cell-right po-cell-muted">¥{{ formatCurrency(item.price) }}</td>
+                          <td
+                            class="tnum po-cell-right po-cell-muted"
+                            :title="item.feeRate ? `${formatCurrency(item.feeRate)} / ${item.unit || '单位'} × ${formatQty(item.qty)}` : ''"
                           >
-                            <FluentIcon name="box" :size="13" /> 登记提货
-                          </button>
-                          <!-- 提完了也要能翻出流水来撤销，别把这行做成死路 -->
-                          <button
-                            v-else
-                            type="button"
-                            class="po-pick-badge is-done is-link"
-                            :title="`查看 ${item.code} 的提货记录`"
-                            @click="emit('pickup', item)"
-                          >
-                            已提完
-                          </button>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
+                            {{ item.feeAmount ? `¥${formatCurrency(item.feeAmount)}` : '—' }}
+                          </td>
+                          <td class="tnum po-cell-right">¥{{ formatCurrency(item.subtotal + (item.feeAmount ?? 0)) }}</td>
+                          <td class="po-cell-right">
+                            <button
+                              v-if="item.remainingQty > 0"
+                              type="button"
+                              class="po-pick-link"
+                              :title="`登记 ${item.code} 本次提货`"
+                              @click="emit('pickup', item)"
+                            >
+                              <FluentIcon name="box" :size="13" /> 登记提货
+                            </button>
+                            <!-- 提完了也要能翻出流水来撤销，别把这行做成死路 -->
+                            <button
+                              v-else
+                              type="button"
+                              class="po-pick-badge is-done is-link"
+                              :title="`查看 ${item.code} 的提货记录`"
+                              @click="emit('pickup', item)"
+                            >
+                              已提完
+                            </button>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
 
                   <!-- 整单费用挂在单据上，不属于任何编号，单独列在明细下面 -->
                   <div v-if="expandedDetail.fees?.length" class="po-detail-fees">
