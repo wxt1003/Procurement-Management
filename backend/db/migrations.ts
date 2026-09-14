@@ -1,0 +1,682 @@
+/**
+ * 一次性迁移与回填。**每个函数都必须幂等**——它们在每次 openAppDatabase 时都会跑一遍，
+ * 靠自身的「已做过就跳过」判断（列是否存在、设置项是否已写、schema 版本号）来保证只生效一次。
+ *
+ * 金额整数分迁移（migrateAccountMoneyToCents）会重建三张表，跑之前 open.ts 已经备份过库文件。
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { centsToMoney as centsToMoneyValue, moneyToCents as parseMoneyToCents } from '../../src/utils/money'
+import {
+  CREATE_ACCOUNT_ENTRIES_TABLE_SQL,
+  CREATE_API_INDEXES_SQL,
+  CREATE_DEBT_TRANSACTIONS_TABLE_SQL,
+  CREATE_DEPOSIT_RECORDS_TABLE_SQL,
+  CURRENT_SCHEMA_VERSION,
+} from '../schema'
+import {
+  addColumnIfMissing,
+  type AppDatabase,
+  getSetting,
+  nowLocal,
+  setSetting,
+  tableColumns,
+  tableExists,
+} from './core'
+
+export function migrateAccountEntryLineMetadata(db: AppDatabase, existingSchemaVersion: number) {
+  if (!tableExists(db, 'account_entries')) return
+  const columns = tableColumns(db, 'account_entries')
+  const requiresColumns = !columns.has('version') || !columns.has('sort_order')
+  if (!requiresColumns && existingSchemaVersion >= 20260725) return
+
+  db.transaction(() => {
+    addColumnIfMissing(db, 'account_entries', 'version', 'INTEGER NOT NULL DEFAULT 1')
+    addColumnIfMissing(db, 'account_entries', 'sort_order', 'INTEGER NOT NULL DEFAULT 0')
+    db.prepare(`
+      UPDATE account_entries
+      SET version = 1
+      WHERE typeof(version) <> 'integer' OR version < 1
+    `).run()
+    db.exec(`
+      WITH ranked AS (
+        SELECT id, ROW_NUMBER() OVER (PARTITION BY date ORDER BY id) - 1 AS position
+        FROM account_entries
+      )
+      UPDATE account_entries
+      SET sort_order = (SELECT position FROM ranked WHERE ranked.id = account_entries.id)
+      WHERE id IN (SELECT id FROM ranked);
+    `)
+  })()
+}
+
+export function backfillDepositOrigins(db: AppDatabase) {
+  if (!tableExists(db, 'deposit_records') || !tableExists(db, 'account_entries')) return
+  db.prepare(`
+    UPDATE deposit_records
+    SET origin = 'ACCOUNT_ENTRY'
+    WHERE id IN (
+      SELECT DISTINCT deposit_id
+      FROM account_entries
+      WHERE deposit_id IS NOT NULL
+    )
+  `).run()
+}
+
+// 规格换算原来把「片 / 箱」写死在列名里（pieces_per_box / weight_per_box），只有瓷砖用得上。
+// 实际业务里换算的单位对是变的：腰线是「7 支 = 1 盒」、辅料是「N 个 = 1 包」。
+// 这一步把列名改成中性的 sub / base，并把单位对显式落到行上。
+//
+// 存量行按老口径一律是 片/箱——老代码里 BOX_UNIT / PIECE_UNIT 是常量，除了这一对根本算不出东西，
+// 所以这个回填不是猜测，是把当时唯一可能的语义写明。
+// 两个唯一索引必须先删：CREATE INDEX IF NOT EXISTS 遇到重名会静默跳过，
+// 留着老的 idx_spec_profile_default（只按 size_text）会挡住「同尺寸不同单位各有默认」。
+export function migrateSpecProfileUnits(db: AppDatabase) {
+  if (!tableExists(db, 'goods_spec_profiles')) return
+  const columns = tableColumns(db, 'goods_spec_profiles')
+  const needsRename = columns.has('pieces_per_box')
+  if (!needsRename && columns.has('sub_unit')) return
+
+  db.transaction(() => {
+    db.exec('DROP INDEX IF EXISTS idx_spec_profile_triple')
+    db.exec('DROP INDEX IF EXISTS idx_spec_profile_default')
+    if (needsRename) {
+      db.exec('ALTER TABLE goods_spec_profiles RENAME COLUMN pieces_per_box TO sub_per_base')
+      db.exec('ALTER TABLE goods_spec_profiles RENAME COLUMN weight_per_box TO weight_per_base')
+    }
+    addColumnIfMissing(db, 'goods_spec_profiles', 'sub_unit', "TEXT NOT NULL DEFAULT ''")
+    addColumnIfMissing(db, 'goods_spec_profiles', 'base_unit', "TEXT NOT NULL DEFAULT ''")
+    // 只填空值。单位是规则的一部分，人工填过的绝不覆盖。
+    db.prepare(`UPDATE goods_spec_profiles SET sub_unit = '片' WHERE TRIM(sub_unit) = ''`).run()
+    db.prepare(`UPDATE goods_spec_profiles SET base_unit = '箱' WHERE TRIM(base_unit) = ''`).run()
+  })()
+}
+
+// purchase_records.spec_unit 是下单当时的规格单位快照。这一列上线前，显示靠 JOIN goods 现取，
+// 所以历史行没有值。回填把「今天」的商品档案值冻上去——这是能拿到的最好近似，系统里没有
+// 任何地方记录了下单当时的值。WHERE spec_unit = '' 是硬要求：回填只填空值，永不覆盖已有快照。
+export function backfillPurchaseSpecUnit(db: AppDatabase) {
+  if (!tableExists(db, 'purchase_records') || !tableExists(db, 'goods')) return
+  if (!tableColumns(db, 'purchase_records').has('spec_unit')) return
+  db.prepare(`
+    UPDATE purchase_records
+    SET spec_unit = COALESCE((SELECT g.spec_unit FROM goods g WHERE g.id = purchase_records.goods_id), '')
+    WHERE spec_unit = '' AND goods_id > 0
+  `).run()
+}
+
+export function seedAccountDayRevisions(db: AppDatabase) {
+  if (!tableExists(db, 'account_day_revisions') || !tableExists(db, 'account_entries')) return
+  db.prepare(`
+    INSERT OR IGNORE INTO account_day_revisions(date, revision)
+    SELECT DISTINCT date, 1
+    FROM account_entries
+    WHERE TRIM(COALESCE(date, '')) <> ''
+  `).run()
+}
+
+export interface AccountMoneyMigrationAdjustment {
+  table: 'account_entries' | 'deposit_records' | 'debt_transactions'
+  recordId: number
+  column: string
+  originalValue: unknown
+  normalizedCents: number
+  normalizedAmount: number
+}
+
+export interface AccountMoneyMigrationReport {
+  migration: 'ACCOUNT_MONEY_TO_INTEGER_CENTS'
+  status: 'SUCCESS' | 'FAILED'
+  fromSchemaVersion: number
+  toSchemaVersion: number
+  startedAt: string
+  completedAt: string
+  rolledBack: boolean
+  sourceDatabase: string
+  backupPath: string | null
+  convertedRows: {
+    accountEntries: number
+    depositRecords: number
+    debtTransactions: number
+  }
+  adjustments: AccountMoneyMigrationAdjustment[]
+  foreignKeyViolations: unknown[]
+  error?: string
+}
+
+export const ACCOUNT_MONEY_MIGRATION_SETTING = 'account_money_migration_report'
+
+export function getAccountMoneyMigrationReport(db: AppDatabase): AccountMoneyMigrationReport | null {
+  const raw = getSetting(db, ACCOUNT_MONEY_MIGRATION_SETTING)
+  if (!raw) return null
+  try {
+    return JSON.parse(raw) as AccountMoneyMigrationReport
+  } catch {
+    return null
+  }
+}
+
+
+export function migrationTableSql(sql: string, sourceName: string, targetName: string) {
+  return sql.replace(`CREATE TABLE IF NOT EXISTS ${sourceName}`, `CREATE TABLE ${targetName}`)
+}
+
+export function writeAccountMoneyMigrationReportFile(dbPath: string, report: AccountMoneyMigrationReport) {
+  try {
+    const reportDir = path.join(path.dirname(dbPath), 'backups')
+    fs.mkdirSync(reportDir, { recursive: true })
+    const timestamp = report.completedAt.replace(/[-:]/g, '').replace(' ', '-').replace(/\..*$/, '')
+    const suffix = report.status === 'SUCCESS' ? 'success' : 'failed'
+    const reportPath = path.join(
+      reportDir,
+      `account-money-migration-v${report.fromSchemaVersion}-to-v${report.toSchemaVersion}-${timestamp}-${suffix}.json`,
+    )
+    fs.writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8')
+  } catch {
+    // A report file is diagnostic only; never mask the migration result.
+  }
+}
+
+export function readMigrationCents(
+  row: Record<string, unknown>,
+  table: AccountMoneyMigrationAdjustment['table'],
+  centsColumn: string,
+  legacyColumn: string,
+  adjustments: AccountMoneyMigrationAdjustment[],
+  nullable = false,
+) {
+  const id = Number(row.id ?? 0)
+  if (row[centsColumn] !== undefined && row[centsColumn] !== null) {
+    const cents = Number(row[centsColumn])
+    if (!Number.isSafeInteger(cents)) throw new Error(`${table} ID ${id} 的 ${centsColumn} 不是安全整数`)
+    return cents
+  }
+  if (nullable && (row[legacyColumn] === undefined || row[legacyColumn] === null || row[legacyColumn] === '')) {
+    return null
+  }
+  const originalValue = row[legacyColumn] ?? 0
+  const cents = parseMoneyToCents(originalValue)
+  const originalNumber = Number(originalValue)
+  const normalizedAmount = centsToMoneyValue(cents)
+  if (Number.isFinite(originalNumber) && Math.abs(originalNumber - normalizedAmount) > 1e-9) {
+    adjustments.push({
+      table,
+      recordId: id,
+      column: legacyColumn,
+      originalValue,
+      normalizedCents: cents,
+      normalizedAmount,
+    })
+  }
+  return cents
+}
+
+export function migrateAccountMoneyToCents(
+  db: AppDatabase,
+  dbPath: string,
+  existingSchemaVersion: number,
+  migrationBackupPath: string | null,
+) {
+  const accountColumns = tableColumns(db, 'account_entries')
+  const depositColumns = tableColumns(db, 'deposit_records')
+  const debtColumns = tableColumns(db, 'debt_transactions')
+  const alreadyMigrated = accountColumns.has('amount_cents')
+    && accountColumns.has('order_amount_cents')
+    && accountColumns.has('deposit_deduction_cents')
+    && accountColumns.has('write_off_amount_cents')
+    && depositColumns.has('deposit_amount_cents')
+    && debtColumns.has('amount_cents')
+    && debtColumns.has('balance_cents')
+  if (alreadyMigrated) return
+
+  const startedAt = nowLocal()
+  const adjustments: AccountMoneyMigrationAdjustment[] = []
+  const accountRows = db.prepare('SELECT * FROM account_entries ORDER BY id').all() as Record<string, unknown>[]
+  const depositRows = db.prepare('SELECT * FROM deposit_records ORDER BY id').all() as Record<string, unknown>[]
+  const debtRows = db.prepare('SELECT * FROM debt_transactions ORDER BY id').all() as Record<string, unknown>[]
+  const convertedRows = {
+    accountEntries: accountRows.length,
+    depositRecords: depositRows.length,
+    debtTransactions: debtRows.length,
+  }
+
+  const duplicateChecks = [
+    ['来源定金', `SELECT deposit_id AS id FROM account_entries WHERE deposit_id IS NOT NULL GROUP BY deposit_id HAVING COUNT(*) > 1`],
+    ['结算定金', `SELECT settlement_deposit_id AS id FROM account_entries WHERE settlement_deposit_id IS NOT NULL GROUP BY settlement_deposit_id HAVING COUNT(*) > 1`],
+    ['欠款抵扣定金', `SELECT deposit_id AS id FROM debt_transactions WHERE deposit_id IS NOT NULL AND COALESCE(deleted_at, '') = '' GROUP BY deposit_id HAVING COUNT(*) > 1`],
+  ] as const
+  const foreignKeysEnabled = Number(db.pragma('foreign_keys', { simple: true })) === 1
+  let successReport: AccountMoneyMigrationReport | null = null
+  try {
+    for (const [label, sql] of duplicateChecks) {
+      const duplicated = db.prepare(sql).all() as Array<{ id?: number }>
+      if (duplicated.length > 0) {
+        throw new Error(`${label}存在重复引用：${duplicated.map(row => row.id).join(', ')}`)
+      }
+    }
+
+    db.pragma('foreign_keys = OFF')
+    db.transaction(() => {
+      db.exec(`
+        DROP TABLE IF EXISTS account_entries_m2;
+        DROP TABLE IF EXISTS deposit_records_m2;
+        DROP TABLE IF EXISTS debt_transactions_m2;
+        ${migrationTableSql(CREATE_DEPOSIT_RECORDS_TABLE_SQL, 'deposit_records', 'deposit_records_m2')}
+        ${migrationTableSql(CREATE_ACCOUNT_ENTRIES_TABLE_SQL, 'account_entries', 'account_entries_m2')}
+        ${migrationTableSql(CREATE_DEBT_TRANSACTIONS_TABLE_SQL, 'debt_transactions', 'debt_transactions_m2')}
+      `)
+
+      const insertDeposit = db.prepare(`
+        INSERT INTO deposit_records_m2(
+          id, date, order_no, deposit_amount_cents, payment_method, address, contact,
+          contact_phone, remark, status, origin, version, created_at, updated_at, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      for (const row of depositRows) {
+        const cents = readMigrationCents(row, 'deposit_records', 'deposit_amount_cents', 'deposit_amount', adjustments)
+        try {
+          insertDeposit.run(
+            row.id, row.date, row.order_no, cents, row.payment_method, row.address ?? '', row.contact ?? '',
+            row.contact_phone ?? '', row.remark ?? '', row.status ?? 'PENDING_DEDUCTION', row.origin ?? 'MANUAL',
+            row.version ?? 1, row.created_at ?? '', row.updated_at ?? '', row.deleted_at ?? '',
+          )
+        } catch (error) {
+          throw new Error(`定金 ID ${row.id} 不符合 M2 约束：${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+
+      const insertAccount = db.prepare(`
+        INSERT INTO account_entries_m2(
+          id, sync_key, date, direction, entry_type, subject, payment_method, deposit_id,
+          debt_ledger_id, order_amount_cents, settlement_deposit_id, deposit_deduction_cents,
+          write_off_amount_cents, amount_cents, remark, version, sort_order, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      for (const row of accountRows) {
+        const orderAmountCents = readMigrationCents(
+          row, 'account_entries', 'order_amount_cents', 'order_amount', adjustments, true,
+        )
+        const depositDeductionCents = readMigrationCents(
+          row, 'account_entries', 'deposit_deduction_cents', 'deposit_deduction', adjustments,
+        )
+        const writeOffAmountCents = readMigrationCents(
+          row, 'account_entries', 'write_off_amount_cents', 'write_off_amount', adjustments,
+        )
+        const amountCents = readMigrationCents(
+          row, 'account_entries', 'amount_cents', 'amount', adjustments,
+        ) ?? 0
+        try {
+          insertAccount.run(
+            row.id, row.sync_key ?? '', row.date, row.direction ?? (amountCents >= 0 ? 'INCOME' : 'EXPENSE'),
+            row.entry_type ?? '费用', row.subject ?? '', row.payment_method ?? '', row.deposit_id ?? null,
+            row.debt_ledger_id ?? null, orderAmountCents, row.settlement_deposit_id ?? null,
+            depositDeductionCents, writeOffAmountCents, amountCents, row.remark ?? '',
+            row.version ?? 1, row.sort_order ?? 0, row.created_at ?? '', row.updated_at ?? '',
+          )
+        } catch (error) {
+          throw new Error(`账户流水 ID ${row.id} 不符合 M2 约束：${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+
+      const insertDebt = db.prepare(`
+        INSERT INTO debt_transactions_m2(
+          id, ledger_id, type, amount_cents, date, order_no, method, deposit_order_no,
+          deposit_id, source_type, source_key, remark, balance_cents, created_at, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      for (const row of debtRows) {
+        const amountCents = readMigrationCents(row, 'debt_transactions', 'amount_cents', 'amount', adjustments)
+        const balanceCents = readMigrationCents(row, 'debt_transactions', 'balance_cents', 'balance', adjustments)
+        try {
+          insertDebt.run(
+            row.id, row.ledger_id, row.type, amountCents, row.date, row.order_no ?? null, row.method ?? null,
+            row.deposit_order_no ?? null, row.deposit_id ?? null, row.source_type ?? '', row.source_key ?? '',
+            row.remark ?? '', balanceCents, row.created_at ?? '', row.deleted_at ?? '',
+          )
+        } catch (error) {
+          throw new Error(`欠款交易 ID ${row.id} 不符合 M2 约束：${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+
+      db.exec(`
+        DROP TABLE account_entries;
+        DROP TABLE debt_transactions;
+        DROP TABLE deposit_records;
+        ALTER TABLE deposit_records_m2 RENAME TO deposit_records;
+        ALTER TABLE account_entries_m2 RENAME TO account_entries;
+        ALTER TABLE debt_transactions_m2 RENAME TO debt_transactions;
+      `)
+
+      const debtBalanceRows = db.prepare(`
+        SELECT id, ledger_id, type, amount_cents
+        FROM debt_transactions
+        WHERE COALESCE(deleted_at, '') = ''
+        ORDER BY ledger_id, date, id
+      `).all() as Array<{ id: number, ledger_id: number, type: string, amount_cents: number }>
+      const updateBalance = db.prepare('UPDATE debt_transactions SET balance_cents = ? WHERE id = ?')
+      const balances = new Map<number, number>()
+      for (const row of debtBalanceRows) {
+        const previous = balances.get(row.ledger_id) ?? 0
+        const next = row.type === 'DEBT' ? previous + row.amount_cents : previous - row.amount_cents
+        if (!Number.isSafeInteger(next)) throw new Error(`欠款账本 ${row.ledger_id} 的累计余额超出安全整数范围`)
+        balances.set(row.ledger_id, next)
+        updateBalance.run(next, row.id)
+      }
+
+      const violations = db.pragma('foreign_key_check') as unknown[]
+      if (violations.length > 0) throw new Error(`M2 外键检查失败：${JSON.stringify(violations)}`)
+
+      // Create the M2 uniqueness/index constraints before committing the table swap,
+      // so an index failure rolls the rebuilt tables back as part of the same transaction.
+      db.exec(CREATE_API_INDEXES_SQL)
+      successReport = {
+        migration: 'ACCOUNT_MONEY_TO_INTEGER_CENTS',
+        status: 'SUCCESS',
+        fromSchemaVersion: existingSchemaVersion,
+        toSchemaVersion: CURRENT_SCHEMA_VERSION,
+        startedAt,
+        completedAt: nowLocal(),
+        rolledBack: false,
+        sourceDatabase: dbPath,
+        backupPath: migrationBackupPath,
+        convertedRows,
+        adjustments,
+        foreignKeyViolations: [],
+      }
+      setSetting(db, ACCOUNT_MONEY_MIGRATION_SETTING, JSON.stringify(successReport))
+    })()
+
+    if (successReport) writeAccountMoneyMigrationReportFile(dbPath, successReport)
+  } catch (error) {
+    const failedReport: AccountMoneyMigrationReport = {
+      migration: 'ACCOUNT_MONEY_TO_INTEGER_CENTS',
+      status: 'FAILED',
+      fromSchemaVersion: existingSchemaVersion,
+      toSchemaVersion: CURRENT_SCHEMA_VERSION,
+      startedAt,
+      completedAt: nowLocal(),
+      rolledBack: true,
+      sourceDatabase: dbPath,
+      backupPath: migrationBackupPath,
+      convertedRows,
+      adjustments,
+      foreignKeyViolations: [],
+      error: error instanceof Error ? error.message : String(error),
+    }
+    writeAccountMoneyMigrationReportFile(dbPath, failedReport)
+    throw error
+  } finally {
+    if (foreignKeysEnabled) db.pragma('foreign_keys = ON')
+  }
+}
+
+export function backfillAccountEntrySyncKeys(db: AppDatabase) {
+  if (!tableExists(db, 'account_entries')) return
+  db.prepare(`
+    UPDATE account_entries
+    SET sync_key = 'legacy-account-entry-' || id
+    WHERE TRIM(COALESCE(sync_key, '')) = ''
+  `).run()
+}
+
+export function migrateQuotesToIndependentCustomers(db: AppDatabase) {
+  if (!tableExists(db, 'quotes')) return
+  const columns = db.prepare('PRAGMA table_info(quotes)').all() as Array<{ name: string }>
+  if (!columns.some(column => column.name === 'customer_id' || column.name === 'ledger_id')) return
+
+  db.pragma('foreign_keys = OFF')
+  try {
+    db.transaction(() => db.exec(`
+      CREATE TABLE quotes_independent_customer (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        quote_no        TEXT    NOT NULL UNIQUE,
+        status          TEXT    NOT NULL DEFAULT 'DRAFT',
+        customer_name   TEXT    NOT NULL DEFAULT '',
+        contact         TEXT    NOT NULL DEFAULT '',
+        contact_phone   TEXT    NOT NULL DEFAULT '',
+        address         TEXT    NOT NULL DEFAULT '',
+        customer_remark TEXT    NOT NULL DEFAULT '',
+        quote_date      TEXT    NOT NULL,
+        valid_until     TEXT    NOT NULL,
+        prepared_by     TEXT    NOT NULL DEFAULT '',
+        remark          TEXT    NOT NULL DEFAULT '',
+        freight_desc    TEXT    NOT NULL DEFAULT '',
+        freight_amount  REAL    NOT NULL DEFAULT 0,
+        other_desc      TEXT    NOT NULL DEFAULT '',
+        other_amount    REAL    NOT NULL DEFAULT 0,
+        fee_items       TEXT    NOT NULL DEFAULT '[]',
+        item_subtotal   REAL    NOT NULL DEFAULT 0,
+        total_amount    REAL    NOT NULL DEFAULT 0,
+        pdf_columns     TEXT    NOT NULL DEFAULT '[]',
+        created_at      TEXT    NOT NULL,
+        updated_at      TEXT    NOT NULL
+      );
+      INSERT INTO quotes_independent_customer (
+        id, quote_no, status, customer_name, contact, contact_phone, address, customer_remark,
+        quote_date, valid_until, prepared_by, remark, freight_desc, freight_amount,
+        other_desc, other_amount, fee_items, item_subtotal, total_amount, pdf_columns, created_at, updated_at
+      )
+      SELECT
+        id, quote_no, status, customer_name, contact, contact_phone, address, customer_remark,
+        quote_date, valid_until, prepared_by, remark, freight_desc, freight_amount,
+        other_desc, other_amount, fee_items, item_subtotal, total_amount, pdf_columns, created_at, updated_at
+      FROM quotes;
+      DROP TABLE quotes;
+      ALTER TABLE quotes_independent_customer RENAME TO quotes;
+    `))()
+  } finally {
+    db.pragma('foreign_keys = ON')
+  }
+}
+
+
+export function backfillDebtTransactionDepositOrderNo(db: AppDatabase) {
+  const rows = db.prepare(`
+    SELECT id, remark
+    FROM debt_transactions
+    WHERE type = 'PAYMENT'
+      AND COALESCE(deposit_order_no, '') = ''
+      AND remark LIKE '%定金抵扣%'
+      AND COALESCE(deleted_at, '') = ''
+  `).all() as Array<{ id: number, remark: string }>
+  const update = db.prepare('UPDATE debt_transactions SET deposit_order_no = ? WHERE id = ?')
+  const tx = db.transaction(() => {
+    for (const row of rows) {
+      const orderNo = String(row.remark ?? '').match(/定金抵扣\s*[:：]\s*(\S+)/)?.[1]?.trim()
+      if (orderNo) update.run(orderNo, row.id)
+    }
+  })
+  tx()
+}
+
+export function backfillDebtTransactionDepositIds(db: AppDatabase) {
+  if (!tableExists(db, 'debt_transactions') || !tableExists(db, 'deposit_records')) return
+  const rows = db.prepare(`
+    SELECT id, remark
+    FROM debt_transactions
+    WHERE type = 'PAYMENT'
+      AND deposit_id IS NULL
+      AND remark LIKE '%定金ID%'
+      AND COALESCE(deleted_at, '') = ''
+  `).all() as Array<{ id: number, remark: string }>
+  const update = db.prepare(`
+    UPDATE debt_transactions
+    SET deposit_id = ?
+    WHERE id = ?
+      AND EXISTS (SELECT 1 FROM deposit_records WHERE id = ?)
+      AND NOT EXISTS (
+        SELECT 1
+        FROM debt_transactions existing
+        WHERE existing.deposit_id = ?
+          AND existing.id <> ?
+          AND COALESCE(existing.deleted_at, '') = ''
+      )
+  `)
+  const backfill = db.transaction(() => {
+    for (const row of rows) {
+      const match = String(row.remark ?? '').match(/^定金ID\s*[:：]\s*(\d+)/m)
+      const depositId = Number(match?.[1] ?? 0)
+      if (Number.isSafeInteger(depositId) && depositId > 0) {
+        update.run(depositId, row.id, depositId, depositId, row.id)
+      }
+    }
+  })
+  backfill()
+}
+
+export function assertDebtDepositUniqueness(db: AppDatabase) {
+  if (!tableExists(db, 'debt_transactions')) return
+  const row = db.prepare(`
+    SELECT COUNT(*) AS count FROM (
+      SELECT deposit_id
+      FROM debt_transactions
+      WHERE deposit_id IS NOT NULL AND COALESCE(deleted_at, '') = ''
+      GROUP BY deposit_id
+      HAVING COUNT(*) > 1
+    )
+  `).get() as { count?: number }
+  if (Number(row.count ?? 0) > 0) {
+    throw new Error(`欠款抵扣迁移前检查失败：${row.count} 笔定金被多条欠款流水重复使用`)
+  }
+}
+
+export function migrateSupplierTypeValues(db: AppDatabase) {
+  const stmt = db.prepare('UPDATE suppliers SET type = ? WHERE type = ?')
+  const tx = db.transaction(() => {
+    stmt.run('生产厂家', 'manufacturer')
+    stmt.run('代理商', 'agent')
+    stmt.run('经销商', 'distributor')
+    db.prepare("DELETE FROM supplier_types WHERE name IN ('manufacturer', 'agent', 'distributor')").run()
+  })
+  tx()
+}
+
+/* Legacy migration disabled: purchase records must not automatically create debt ledgers or debt transactions.
+export function migrateDebtFromPurchaseRecords(db: AppDatabase) {
+  const rows = db.prepare(`
+    SELECT id, date, code, spec, supplier_name, subtotal, pay_status, pay_amount, pay_date, pay_method, address, remark
+    FROM purchase_records
+    WHERE address <> ''
+    ORDER BY date ASC, id ASC
+  `).all() as Array<{
+    id: number
+    date: string
+    code: string
+    spec: string
+    supplier_name: string
+    subtotal: number
+    pay_status: number
+    pay_amount: number | null
+    pay_date: string | null
+    pay_method: string | null
+    address: string
+    remark: string
+  }>
+  if (rows.length === 0) return
+
+  const tx = db.transaction(() => {
+    const customerByAddress = new Map<string, number>()
+    const ledgerByAddress = new Map<string, number>()
+    const existingLedgers = db.prepare(`
+      SELECT l.id AS ledger_id, l.address, l.customer_id
+      FROM debt_ledgers l
+      WHERE l.address <> ''
+    `).all() as Array<{ ledger_id: number; address: string; customer_id: number }>
+    for (const ledger of existingLedgers) {
+      const address = String(ledger.address ?? '').trim()
+      if (!address) continue
+      customerByAddress.set(address, ledger.customer_id)
+      ledgerByAddress.set(address, ledger.ledger_id)
+    }
+
+    const existingOrderNos = new Set(
+      (db.prepare("SELECT order_no FROM debt_transactions WHERE order_no LIKE 'PUR-%' AND COALESCE(deleted_at, '') = ''").all() as { order_no: string | null }[])
+        .map(row => row.order_no)
+        .filter(Boolean) as string[],
+    )
+    const insertCustomer = db.prepare(`
+      INSERT INTO debt_customers (type, name, phone, remark, created_at)
+      VALUES ('RETAIL', ?, '', '由进货记录地址自动生成', ?)
+    `)
+    const insertLedger = db.prepare(`
+      INSERT INTO debt_ledgers (customer_id, address, recipient, recipient_phone, status, created_at, remark)
+      VALUES (?, ?, '', '', 'ACTIVE', ?, '由进货记录地址自动生成')
+    `)
+    const insertTx = db.prepare(`
+      INSERT INTO debt_transactions
+        (ledger_id, type, amount_cents, date, order_no, method, remark, balance_cents, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+    `)
+
+    for (const row of rows) {
+      const address = String(row.address ?? '').trim()
+      if (!address) continue
+
+      let customerId = customerByAddress.get(address)
+      if (!customerId) {
+        customerId = Number(insertCustomer.run(address, row.date).lastInsertRowid)
+        customerByAddress.set(address, customerId)
+      }
+
+      let ledgerId = ledgerByAddress.get(address)
+      if (!ledgerId) {
+        ledgerId = Number(insertLedger.run(customerId, address, row.date).lastInsertRowid)
+        ledgerByAddress.set(address, ledgerId)
+      }
+
+      const amountCents = Math.abs(moneyToCents(row.subtotal ?? 0))
+      if (amountCents === 0) continue
+      const orderNo = `PUR-${row.id}`
+      if (existingOrderNos.has(orderNo)) continue
+      const detail = [row.code, row.spec, row.supplier_name, row.remark].filter(Boolean).join(' / ')
+      insertTx.run(ledgerId, 'DEBT', amountCents, row.date, orderNo, null, detail, `${row.date} 00:00:00`)
+      existingOrderNos.add(orderNo)
+
+      if (Number(row.pay_status) === 1) {
+        const paidCents = Math.abs(moneyToCents(row.pay_amount ?? centsToMoney(amountCents))) || amountCents
+        insertTx.run(
+          ledgerId,
+          'PAYMENT',
+          paidCents,
+          row.pay_date || row.date,
+          null,
+          row.pay_method ?? '已付款',
+          `进货记录 ${row.id} 已付款`,
+          `${row.pay_date || row.date} 00:00:01`,
+        )
+      }
+    }
+
+    for (const ledgerId of ledgerByAddress.values()) {
+      recomputeDebtLedger(db, ledgerId)
+    }
+  })
+
+  tx()
+}
+
+*/
+
+
+
+
+
+
+
+
+
+
+
+
+
+export function migrateAccountPaymentSeparation(db: AppDatabase, existingSchemaVersion: number) {
+  if (existingSchemaVersion >= 20260805 || !tableExists(db, 'account_entries')) return
+
+  // This migration only changes the schema version. Historical account-entry
+  // reconciliation is intentionally left byte-for-byte intact: it may have
+  // already deducted deposits, recorded write-offs, or soft-deleted derived
+  // ledger payments. Replaying or "unwinding" that history would change the
+  // user's previous financial state. New account entries are decoupled by the
+  // current write paths, while legacy ACCOUNT_ENTRY rows remain read-only
+  // compatibility data.
+}

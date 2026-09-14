@@ -1,0 +1,785 @@
+/**
+ * 欠款：客户（debt_customers）、账本（debt_ledgers）、流水（debt_transactions）。
+ *
+ * 账本余额一律由 recomputeDebtLedger 从流水重算，不做增量累加。
+ * 这里也持有 debt_transactions.source_type 的两个取值常量，account 与 reconcile 都要用——
+ * 放在本模块（链路下游）而不是 account，否则 debt 会反向依赖 account。
+ */
+import {
+  type DebtCustomerInput,
+  type DebtLedgerInput,
+  type DebtTransactionInput,
+} from '../../models'
+import {
+  type AppDatabase,
+  centsToMoney,
+  createConflictError,
+  createValidationError,
+  escapeHtml,
+  moneyToCents,
+  nowLocal,
+  readNullableString,
+  readPositiveInteger,
+  readPositiveNumber,
+  requireIsoDate,
+  requirePositiveVersion,
+} from '../core'
+import {
+  writeLog,
+} from '../log'
+import {
+  normalizeDepositStatus,
+} from './deposit'
+
+export const ACCOUNT_ENTRY_DEBT_SOURCE = 'ACCOUNT_ENTRY'
+export const ACCOUNT_PAYMENT_REMINDER_SOURCE = 'ACCOUNT_PAYMENT_REMINDER'
+
+export const DEBT_LEDGER_TOTALS_SQL = `
+  SELECT
+    l.id,
+    l.customer_id,
+    l.address,
+    l.recipient,
+    l.recipient_phone,
+    l.status,
+    l.created_at,
+    l.remark,
+    c.name AS customer,
+    c.status AS customer_status,
+    c.type AS type,
+    c.phone AS phone,
+    COALESCE(SUM(CASE WHEN t.type = 'DEBT' THEN t.amount_cents ELSE -t.amount_cents END), 0) AS total_cents,
+    COUNT(t.id) AS tx_count,
+    COALESCE(MAX(t.date), l.created_at) AS last_tx
+  FROM debt_ledgers l
+  JOIN debt_customers c ON c.id = l.customer_id
+  LEFT JOIN debt_transactions t ON t.ledger_id = l.id AND COALESCE(t.deleted_at, '') = ''
+  GROUP BY l.id
+`
+
+export function getDebtCustomers(db: AppDatabase, options: { includeInactive?: boolean } = {}) {
+  const includeInactive = options.includeInactive ? 1 : 0
+  const rows = db.prepare(`
+    SELECT c.*,
+      (SELECT COUNT(*) FROM debt_ledgers l WHERE l.customer_id = c.id AND l.status = 'ACTIVE') AS active_ledgers,
+      COALESCE((
+        SELECT SUM(CASE WHEN t.type = 'DEBT' THEN t.amount_cents ELSE -t.amount_cents END)
+        FROM debt_ledgers l
+        LEFT JOIN debt_transactions t ON t.ledger_id = l.id AND COALESCE(t.deleted_at, '') = ''
+        WHERE l.customer_id = c.id
+      ), 0) AS total_debt_cents,
+      (
+        SELECT MIN(t.date)
+        FROM debt_ledgers l
+        JOIN debt_transactions t ON t.ledger_id = l.id
+        WHERE l.customer_id = c.id AND t.type = 'DEBT' AND COALESCE(t.deleted_at, '') = ''
+      ) AS debt_since
+    FROM debt_customers c
+    WHERE (? = 1 OR c.status = 'ACTIVE')
+    ORDER BY c.id DESC
+  `).all(includeInactive) as Record<string, unknown>[]
+  return rows.map(rowToDebtCustomer)
+}
+
+export function getDebtLedgers(db: AppDatabase) {
+  return (db.prepare(`SELECT * FROM (${DEBT_LEDGER_TOTALS_SQL}) ORDER BY last_tx DESC, id DESC`).all() as Record<string, unknown>[])
+    .map(rowToDebtLedger)
+}
+
+export function getDebtLedgersByCustomer(db: AppDatabase, customerId: number) {
+  return (db.prepare(`SELECT * FROM (${DEBT_LEDGER_TOTALS_SQL}) WHERE customer_id = ? ORDER BY last_tx DESC, id DESC`)
+    .all(customerId) as Record<string, unknown>[])
+    .map(rowToDebtLedger)
+}
+
+export function getDebtLedgerTransactions(db: AppDatabase, ledgerId: number) {
+  return (db.prepare(`
+    SELECT t.*, d.version AS deposit_version
+    FROM debt_transactions t
+    LEFT JOIN deposit_records d ON d.id = t.deposit_id
+    WHERE t.ledger_id = ? AND COALESCE(t.deleted_at, '') = ''
+    ORDER BY t.date DESC, t.id DESC
+  `).all(ledgerId) as Record<string, unknown>[]).map(rowToDebtTx)
+}
+
+export function getDebtSalesOrders(db: AppDatabase, query: unknown = '') {
+  const rawQuery = String(query ?? '').trim()
+  const like = `%${rawQuery}%`
+  const params = rawQuery ? [like, like, like, like] : []
+  const whereSearch = rawQuery
+    ? 'AND (t.order_no LIKE ? OR c.name LIKE ? OR l.address LIKE ? OR t.remark LIKE ?)'
+    : ''
+  return (db.prepare(`
+    SELECT
+      t.id AS tx_id,
+      t.ledger_id,
+      l.customer_id,
+      c.name AS customer,
+      l.address,
+      t.order_no,
+      t.date AS order_date,
+      t.amount_cents,
+      t.remark
+    FROM debt_transactions t
+    JOIN debt_ledgers l ON l.id = t.ledger_id
+    JOIN debt_customers c ON c.id = l.customer_id
+    WHERE t.type = 'DEBT'
+      AND COALESCE(t.deleted_at, '') = ''
+      AND t.order_no IS NOT NULL
+      AND t.order_no NOT LIKE '[%'
+      AND (
+        t.order_no LIKE 'XSCKD-%'
+        OR t.order_no LIKE 'XSTHD-%'
+        OR t.order_no LIKE 'CKD-%'
+        OR t.order_no LIKE 'THD-%'
+      )
+      ${whereSearch}
+    ORDER BY t.date DESC, t.id DESC
+    LIMIT 300
+  `).all(...params) as Record<string, unknown>[]).map(row => ({
+    id: Number(row.tx_id),
+    txId: Number(row.tx_id),
+    ledgerId: Number(row.ledger_id ?? 0),
+    customerId: Number(row.customer_id ?? 0),
+    customer: String(row.customer ?? ''),
+    address: String(row.address ?? ''),
+    orderNo: String(row.order_no ?? ''),
+    orderDate: String(row.order_date ?? ''),
+    amount: centsToMoney(Number(row.amount_cents ?? 0)),
+    remark: String(row.remark ?? ''),
+  }))
+}
+
+export interface DebtCustomerRank {
+  customerId: number
+  customer: string
+  phone?: string
+  ledgerCount: number
+  debtAmount: number
+  percent: number
+  isEmpty?: boolean
+}
+
+export interface DebtDashboardStats {
+  totalReceivable: number
+  monthDebt: number
+  monthDebtCount: number
+  monthPayment: number
+  monthPaymentCount: number
+  topCustomers: DebtCustomerRank[]
+}
+
+export function getDebtDashboardStats(db: AppDatabase, month?: string): DebtDashboardStats {
+  const currentMonth = (month && month.trim()) ? month.trim().slice(0, 7) : nowLocal().slice(0, 7)
+  const monthLike = `${currentMonth}%`
+
+  const txRow = db.prepare(`
+    SELECT
+      COALESCE(SUM(CASE WHEN type = 'DEBT' THEN amount_cents ELSE 0 END), 0) AS month_debt_cents,
+      COUNT(CASE WHEN type = 'DEBT' THEN 1 END) AS month_debt_count,
+      COALESCE(SUM(CASE WHEN type = 'PAYMENT' THEN amount_cents ELSE 0 END), 0) AS month_payment_cents,
+      COUNT(CASE WHEN type = 'PAYMENT' THEN 1 END) AS month_payment_count
+    FROM debt_transactions
+    WHERE (substr(date, 1, 7) = ? OR date LIKE ?) AND COALESCE(deleted_at, '') = ''
+  `).get(currentMonth, monthLike) as {
+    month_debt_cents: number
+    month_debt_count: number
+    month_payment_cents: number
+    month_payment_count: number
+  } | undefined
+
+  const ledgerRows = db.prepare(`
+    SELECT
+      customer_id,
+      customer,
+      phone,
+      total_cents,
+      status
+    FROM (${DEBT_LEDGER_TOTALS_SQL})
+    WHERE UPPER(COALESCE(status, 'ACTIVE')) <> 'ARCHIVED'
+  `).all() as {
+    customer_id: number
+    customer: string
+    phone: string
+    total_cents: number
+    status: string
+  }[]
+
+  let totalDebtCents = 0
+  const customerMap = new Map<number, { customerId: number; customer: string; phone?: string; debtCents: number; ledgerCount: number }>()
+
+  for (const row of ledgerRows) {
+    const cents = Number(row.total_cents || 0)
+    if (cents > 0) {
+      totalDebtCents += cents
+      const cid = Number(row.customer_id)
+      const existing = customerMap.get(cid) || {
+        customerId: cid,
+        customer: String(row.customer || '未知客户'),
+        phone: row.phone ? String(row.phone) : undefined,
+        debtCents: 0,
+        ledgerCount: 0,
+      }
+      existing.debtCents += cents
+      existing.ledgerCount += 1
+      customerMap.set(cid, existing)
+    }
+  }
+
+  const sortedCustomers = Array.from(customerMap.values()).sort((a, b) => b.debtCents - a.debtCents)
+  const maxCustomerDebt = sortedCustomers[0]?.debtCents || 0
+
+  const topCustomers: DebtCustomerRank[] = sortedCustomers.slice(0, 3).map(c => ({
+    customerId: c.customerId,
+    customer: c.customer,
+    phone: c.phone,
+    ledgerCount: c.ledgerCount,
+    debtAmount: centsToMoney(c.debtCents),
+    percent: maxCustomerDebt > 0 ? Math.max(12, Math.round((c.debtCents / maxCustomerDebt) * 100)) : 0,
+    isEmpty: false,
+  }))
+
+  while (topCustomers.length < 3) {
+    topCustomers.push({
+      customerId: 0,
+      customer: topCustomers.length === 0 ? '暂无欠款客户' : '—',
+      ledgerCount: 0,
+      debtAmount: 0,
+      percent: 0,
+      isEmpty: true,
+    })
+  }
+
+  return {
+    totalReceivable: centsToMoney(totalDebtCents),
+    monthDebt: centsToMoney(txRow?.month_debt_cents ?? 0),
+    monthDebtCount: txRow?.month_debt_count ?? 0,
+    monthPayment: centsToMoney(txRow?.month_payment_cents ?? 0),
+    monthPaymentCount: txRow?.month_payment_count ?? 0,
+    topCustomers,
+  }
+}
+
+export function debtOrderNoExists(db: AppDatabase, orderNo: unknown, excludeTxId?: number | string) {
+  const value = String(orderNo ?? '').trim()
+  if (!isSalesOrderNo(value)) return false
+  const excludeId = excludeTxId == null || excludeTxId === '' ? null : Number(excludeTxId)
+  const row = excludeId
+    ? db.prepare("SELECT id FROM debt_transactions WHERE order_no = ? AND id <> ? AND COALESCE(deleted_at, '') = '' LIMIT 1").get(value, excludeId)
+    : db.prepare("SELECT id FROM debt_transactions WHERE order_no = ? AND COALESCE(deleted_at, '') = '' LIMIT 1").get(value)
+  return !!row
+}
+
+export function createDebtCustomer(db: AppDatabase, data: DebtCustomerInput) {
+  const clean = normalizeDebtCustomerInput(data)
+  const result = db.prepare(`
+    INSERT INTO debt_customers (type, name, phone, remark, created_at)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(clean.type, clean.name, clean.phone, clean.remark, nowLocal().slice(0, 10))
+  writeLog(db, `新增欠款客户：<strong>${escapeHtml(clean.name)}</strong>`, 'other')
+  return getDebtCustomer(db, Number(result.lastInsertRowid))
+}
+
+export function updateDebtCustomer(db: AppDatabase, id: number, data: DebtCustomerInput) {
+  const before = db.prepare('SELECT * FROM debt_customers WHERE id = ?').get(id)
+  if (!before) throw new Error('客户不存在')
+  const clean = normalizeDebtCustomerInput(data)
+  db.prepare(`
+    UPDATE debt_customers
+    SET type = ?, name = ?, phone = ?, remark = ?
+    WHERE id = ?
+  `).run(clean.type, clean.name, clean.phone, clean.remark, id)
+  writeLog(db, `更新欠款客户：<strong>${escapeHtml(clean.name)}</strong>`, 'other')
+  return getDebtCustomer(db, id)
+}
+
+export function setDebtCustomerActive(db: AppDatabase, id: number, active: boolean) {
+  const before = db.prepare('SELECT * FROM debt_customers WHERE id = ?').get(id) as { name: string } | undefined
+  if (!before) throw new Error('客户不存在')
+  const status = active ? 'ACTIVE' : 'INACTIVE'
+  db.prepare('UPDATE debt_customers SET status = ? WHERE id = ?').run(status, id)
+  writeLog(db, `${active ? '恢复活跃客户' : '设为不活跃客户'}：<strong>${escapeHtml(before.name)}</strong>`, 'other')
+  return getDebtCustomer(db, id)
+}
+
+export function createDebtLedger(db: AppDatabase, data: DebtLedgerInput) {
+  const clean = normalizeDebtLedgerInput(data)
+  const customer = db.prepare('SELECT id FROM debt_customers WHERE id = ?').get(clean.customerId)
+  if (!customer) throw new Error('客户不存在')
+  const result = db.prepare(`
+    INSERT INTO debt_ledgers (customer_id, address, recipient, recipient_phone, status, created_at, remark)
+    VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?)
+  `).run(clean.customerId, clean.address, clean.recipient, clean.recipientPhone, nowLocal().slice(0, 10), clean.remark)
+  writeLog(db, `新增欠款账本：<strong>${escapeHtml(clean.address)}</strong>`, 'other')
+  return getDebtLedger(db, Number(result.lastInsertRowid))
+}
+
+export function updateDebtLedger(db: AppDatabase, id: number, data: DebtLedgerInput) {
+  const before = db.prepare('SELECT * FROM debt_ledgers WHERE id = ?').get(id)
+  if (!before) throw new Error('账本不存在')
+  const clean = normalizeDebtLedgerInput(data)
+  const customer = db.prepare('SELECT id FROM debt_customers WHERE id = ?').get(clean.customerId)
+  if (!customer) throw new Error('客户不存在')
+  db.prepare(`
+    UPDATE debt_ledgers
+    SET customer_id = ?, address = ?, recipient = ?, recipient_phone = ?, remark = ?
+    WHERE id = ?
+  `).run(clean.customerId, clean.address, clean.recipient, clean.recipientPhone, clean.remark, id)
+  writeLog(db, `更新欠款账本：<strong>${escapeHtml(clean.address)}</strong>`, 'other')
+  return getDebtLedger(db, id)
+}
+
+export function createDebtTransaction(db: AppDatabase, data: DebtTransactionInput) {
+  const createTx = db.transaction((input: DebtTransactionInput) => {
+    const clean = normalizeDebtTransactionInput(input)
+    const ledger = db.prepare('SELECT id, status FROM debt_ledgers WHERE id = ?').get(clean.ledgerId) as { status: string } | undefined
+    if (!ledger) throw new Error('账本不存在')
+    if (ledger.status === 'ARCHIVED') throw new Error('已归档账本不可记账')
+    if (clean.type === 'DEBT') assertUniqueDebtOrderNo(db, clean.orderNo)
+    const reminderSource = clean.sourceType === ACCOUNT_PAYMENT_REMINDER_SOURCE
+      ? assertAccountPaymentReminderSource(db, clean)
+      : null
+    claimDepositForDebtTransaction(db, clean)
+    const existingReminder = reminderSource
+      ? db.prepare(`
+          SELECT *
+          FROM debt_transactions
+          WHERE source_type = ? AND source_key = ?
+          LIMIT 1
+        `).get(ACCOUNT_PAYMENT_REMINDER_SOURCE, clean.sourceKey) as Record<string, unknown> | undefined
+      : undefined
+    if (existingReminder && String(existingReminder.deleted_at ?? '') === '') {
+      throw createConflictError('该资金流水的收款待办已被处理', 'ACCOUNT_PAYMENT_REMINDER_ALREADY_HANDLED')
+    }
+    if (existingReminder) {
+      db.prepare(`
+        UPDATE debt_transactions
+        SET ledger_id = ?, type = 'PAYMENT', amount_cents = ?, date = ?, order_no = NULL,
+            method = ?, deposit_order_no = ?, deposit_id = ?, remark = ?, deleted_at = ''
+        WHERE id = ?
+      `).run(
+        clean.ledgerId,
+        clean.amountCents,
+        clean.date,
+        clean.method,
+        clean.depositOrderNo,
+        clean.depositId,
+        clean.remark,
+        Number(existingReminder.id),
+      )
+      recomputeDebtLedger(db, Number(existingReminder.ledger_id))
+      if (Number(existingReminder.ledger_id) !== clean.ledgerId) recomputeDebtLedger(db, clean.ledgerId)
+      writeLog(db, `恢复欠款付款待办：ID ${Number(existingReminder.id)}`, 'other')
+      return rowToDebtTx(getDebtTransactionRow(db, Number(existingReminder.id)))
+    }
+    const result = db.prepare(`
+      INSERT INTO debt_transactions
+        (ledger_id, type, amount_cents, date, order_no, method, deposit_order_no, deposit_id, remark, balance_cents, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+    `).run(
+      clean.ledgerId,
+      clean.type,
+      clean.amountCents,
+      clean.date,
+      clean.orderNo,
+      clean.method,
+      clean.depositOrderNo,
+      clean.depositId,
+      clean.remark,
+      nowLocal(),
+    )
+    if (clean.sourceType) {
+      db.prepare(`
+        UPDATE debt_transactions
+        SET source_type = ?, source_key = ?
+        WHERE id = ?
+      `).run(clean.sourceType, clean.sourceKey, Number(result.lastInsertRowid))
+    }
+    recomputeDebtLedger(db, clean.ledgerId)
+    writeLog(db, `新增欠款流水：账本 ID ${clean.ledgerId}`, 'other')
+    const row = getDebtTransactionRow(db, Number(result.lastInsertRowid))
+    return rowToDebtTx(row)
+  })
+  return createTx(data)
+}
+
+export function updateDebtTransaction(db: AppDatabase, txId: number | string, data: DebtTransactionInput) {
+  const updateTx = db.transaction((rawTxId: number | string, input: DebtTransactionInput) => {
+    const id = Number(rawTxId)
+    const before = db.prepare("SELECT * FROM debt_transactions WHERE id = ? AND COALESCE(deleted_at, '') = ''").get(id) as Record<string, unknown> | undefined
+    if (!before) throw new Error('流水不存在')
+    if (String(before.source_type ?? '') === ACCOUNT_ENTRY_DEBT_SOURCE) {
+      throw new Error('该收款由资金流水自动同步，请在资金流水中修改')
+    }
+    const clean = normalizeDebtTransactionInput({
+      ...input,
+      sourceType: input.sourceType ?? before.source_type,
+      sourceKey: input.sourceKey ?? before.source_key,
+    })
+    const ledger = db.prepare('SELECT id, status FROM debt_ledgers WHERE id = ?').get(clean.ledgerId) as { status: string } | undefined
+    if (!ledger) throw new Error('账本不存在')
+    if (ledger.status === 'ARCHIVED') throw new Error('已归档账本不可编辑')
+    if (clean.type === 'DEBT') assertUniqueDebtOrderNo(db, clean.orderNo, id)
+    if (String(before.source_type ?? '') !== ACCOUNT_PAYMENT_REMINDER_SOURCE && clean.sourceType) {
+      throw createValidationError('普通账本流水不能伪造资金流水待办来源')
+    }
+    if (String(before.source_type ?? '') === ACCOUNT_PAYMENT_REMINDER_SOURCE) {
+      assertAccountPaymentReminderSource(db, clean, id)
+    }
+    const previousDepositId = readPositiveInteger(before.deposit_id) ?? null
+    if (previousDepositId && !clean.depositId) {
+      throw createValidationError('定金抵扣流水只能更换定金，不能取消定金抵扣')
+    }
+    if (previousDepositId === clean.depositId && previousDepositId) {
+      const previousMethod = before.method == null ? null : String(before.method)
+      if (Number(before.amount_cents) !== clean.amountCents || previousMethod !== clean.method) {
+        throw createValidationError('定金抵扣流水的支付方式和金额不可修改')
+      }
+    }
+    if (previousDepositId !== clean.depositId) {
+      if (previousDepositId) releaseDepositFromDebtTransaction(db, previousDepositId)
+      claimDepositForDebtTransaction(db, clean)
+    } else if (previousDepositId) {
+      assertDebtTransactionDepositStillValid(db, previousDepositId, clean.amountCents)
+    }
+    db.prepare(`
+      UPDATE debt_transactions
+      SET ledger_id = ?, type = ?, amount_cents = ?, date = ?, order_no = ?, method = ?, deposit_order_no = ?, deposit_id = ?, remark = ?
+      WHERE id = ?
+    `).run(
+      clean.ledgerId,
+      clean.type,
+      clean.amountCents,
+      clean.date,
+      clean.orderNo,
+      clean.method,
+      clean.depositOrderNo,
+      clean.depositId,
+      clean.remark,
+      id,
+    )
+    const beforeLedgerId = Number(before.ledger_id)
+    recomputeDebtLedger(db, beforeLedgerId)
+    if (beforeLedgerId !== clean.ledgerId) recomputeDebtLedger(db, clean.ledgerId)
+    writeLog(db, `更新欠款流水：ID ${id}`, 'other')
+    const row = getDebtTransactionRow(db, id)
+    return rowToDebtTx(row)
+  })
+  return updateTx(txId, data)
+}
+
+export function deleteDebtTransaction(db: AppDatabase, ledgerId: number, txId: number | string) {
+  const deleteTx = db.transaction((rawLedgerId: number, rawTxId: number | string) => {
+    const id = Number(rawTxId)
+    const before = db.prepare("SELECT * FROM debt_transactions WHERE id = ? AND ledger_id = ? AND COALESCE(deleted_at, '') = ''").get(id, rawLedgerId) as Record<string, unknown> | undefined
+    if (!before) throw new Error('流水不存在')
+    if (String(before.source_type ?? '') === ACCOUNT_ENTRY_DEBT_SOURCE) {
+      throw new Error('该收款由资金流水自动同步，请在资金流水中删除')
+    }
+    const ledger = db.prepare('SELECT status FROM debt_ledgers WHERE id = ?').get(rawLedgerId) as { status?: string } | undefined
+    if (ledger?.status === 'ARCHIVED') throw new Error('已归档账本不可删除流水')
+    const depositId = readPositiveInteger(before.deposit_id)
+    if (depositId) releaseDepositFromDebtTransaction(db, depositId)
+    db.prepare("UPDATE debt_transactions SET deleted_at = ? WHERE id = ? AND COALESCE(deleted_at, '') = ''").run(nowLocal(), id)
+    recomputeDebtLedger(db, rawLedgerId)
+    writeLog(db, `删除欠款流水：ID ${id}`, 'other')
+    return { depositId: depositId ?? null }
+  })
+  return deleteTx(ledgerId, txId)
+}
+
+export type NormalizedDebtTransaction = ReturnType<typeof normalizeDebtTransactionInput>
+
+export function getDebtTransactionRow(db: AppDatabase, id: number) {
+  return db.prepare(`
+    SELECT t.*, d.version AS deposit_version
+    FROM debt_transactions t
+    LEFT JOIN deposit_records d ON d.id = t.deposit_id
+    WHERE t.id = ? AND COALESCE(t.deleted_at, '') = ''
+  `).get(id) as Record<string, unknown>
+}
+
+export function claimDepositForDebtTransaction(db: AppDatabase, transaction: NormalizedDebtTransaction) {
+  if (!transaction.depositId) return
+  const deposit = db.prepare(`
+    SELECT deposit_amount_cents, status, version, deleted_at
+    FROM deposit_records
+    WHERE id = ?
+  `).get(transaction.depositId) as Record<string, unknown> | undefined
+  if (!deposit || String(deposit.deleted_at ?? '') !== '') {
+    throw createValidationError('所选定金不存在或已删除')
+  }
+  if (Number(deposit.deposit_amount_cents) !== transaction.amountCents) {
+    throw createValidationError('欠款台账中的定金必须按整笔金额抵扣')
+  }
+  const result = db.prepare(`
+    UPDATE deposit_records
+    SET status = 'DEDUCTED', version = version + 1, updated_at = ?
+    WHERE id = ? AND version = ? AND status = 'PENDING_DEDUCTION' AND COALESCE(deleted_at, '') = ''
+  `).run(nowLocal(), transaction.depositId, transaction.expectedDepositVersion)
+  if (result.changes !== 1) {
+    throw createConflictError('所选定金已被其他流水使用或已被修改', 'DEPOSIT_ALREADY_USED')
+  }
+}
+
+export function assertDebtTransactionDepositStillValid(db: AppDatabase, depositId: number, amountCents: number) {
+  const deposit = db.prepare(`
+    SELECT deposit_amount_cents, status, deleted_at
+    FROM deposit_records
+    WHERE id = ?
+  `).get(depositId) as Record<string, unknown> | undefined
+  if (!deposit || String(deposit.deleted_at ?? '') !== '' || normalizeDepositStatus(deposit.status) !== 'DEDUCTED') {
+    throw createConflictError('抵扣定金状态与欠款流水不一致，请刷新后重试', 'DEPOSIT_EDIT_CONFLICT')
+  }
+  if (Number(deposit.deposit_amount_cents) !== amountCents) {
+    throw createValidationError('欠款台账中的定金必须按整笔金额抵扣')
+  }
+}
+
+export function releaseDepositFromDebtTransaction(db: AppDatabase, depositId: number) {
+  const accountOwner = db.prepare('SELECT sync_key FROM account_entries WHERE settlement_deposit_id = ? LIMIT 1')
+    .get(depositId)
+  if (accountOwner) {
+    throw createConflictError('该定金同时被资金流水占用，不能从欠款台账释放', 'DEPOSIT_EDIT_CONFLICT')
+  }
+  const result = db.prepare(`
+    UPDATE deposit_records
+    SET status = 'PENDING_DEDUCTION', version = version + 1, updated_at = ?
+    WHERE id = ? AND status = 'DEDUCTED' AND COALESCE(deleted_at, '') = ''
+  `).run(nowLocal(), depositId)
+  if (result.changes !== 1) {
+    throw createConflictError('抵扣定金状态已变化，请刷新后重试', 'DEPOSIT_EDIT_CONFLICT')
+  }
+}
+
+
+export function archiveDebtLedger(db: AppDatabase, ledgerId: number) {
+  const ledger = getDebtLedger(db, ledgerId)
+  if (moneyToCents(ledger.total) !== 0) throw new Error('仅欠款为 0 的账本可归档')
+  db.prepare("UPDATE debt_ledgers SET status = 'ARCHIVED' WHERE id = ?").run(ledgerId)
+  writeLog(db, `归档欠款账本：<strong>${escapeHtml(ledger.address)}</strong>`, 'other')
+  return getDebtLedger(db, ledgerId)
+}
+
+export function getDebtCustomer(db: AppDatabase, id: number) {
+  const row = db.prepare(`
+    SELECT c.*,
+      (SELECT COUNT(*) FROM debt_ledgers l WHERE l.customer_id = c.id AND l.status = 'ACTIVE') AS active_ledgers,
+      COALESCE((
+        SELECT SUM(CASE WHEN t.type = 'DEBT' THEN t.amount_cents ELSE -t.amount_cents END)
+        FROM debt_ledgers l
+        LEFT JOIN debt_transactions t ON t.ledger_id = l.id AND COALESCE(t.deleted_at, '') = ''
+        WHERE l.customer_id = c.id
+      ), 0) AS total_debt_cents,
+      (
+        SELECT MIN(t.date)
+        FROM debt_ledgers l
+        JOIN debt_transactions t ON t.ledger_id = l.id
+        WHERE l.customer_id = c.id AND t.type = 'DEBT' AND COALESCE(t.deleted_at, '') = ''
+      ) AS debt_since
+    FROM debt_customers c
+    WHERE c.id = ?
+  `).get(id) as Record<string, unknown> | undefined
+  if (!row) throw new Error('客户不存在')
+  return rowToDebtCustomer(row)
+}
+
+export function getDebtLedger(db: AppDatabase, id: number) {
+  const row = db.prepare(`SELECT * FROM (${DEBT_LEDGER_TOTALS_SQL}) WHERE id = ?`).get(id) as Record<string, unknown> | undefined
+  if (!row) throw new Error('账本不存在')
+  return rowToDebtLedger(row)
+}
+
+
+export function rowToDebtCustomer(row: Record<string, unknown>) {
+  return {
+    id: Number(row.id),
+    type: String(row.type ?? 'INDIVIDUAL'),
+    name: String(row.name ?? ''),
+    phone: String(row.phone ?? ''),
+    remark: String(row.remark ?? ''),
+    status: String(row.status ?? 'ACTIVE'),
+    activeLedgers: Number(row.active_ledgers ?? 0),
+    totalDebt: centsToMoney(Number(row.total_debt_cents ?? 0)),
+    createdAt: String(row.created_at ?? ''),
+    debtSince: row.debt_since == null ? undefined : String(row.debt_since),
+  }
+}
+
+export function rowToDebtLedger(row: Record<string, unknown>) {
+  return {
+    id: Number(row.id),
+    customerId: Number(row.customer_id ?? 0),
+    customer: String(row.customer ?? ''),
+    customerStatus: String(row.customer_status ?? 'ACTIVE'),
+    type: String(row.type ?? 'INDIVIDUAL'),
+    phone: String(row.phone ?? ''),
+    address: String(row.address ?? ''),
+    recipient: String(row.recipient ?? ''),
+    recipientPhone: String(row.recipient_phone ?? ''),
+    total: centsToMoney(Number(row.total_cents ?? 0)),
+    txCount: Number(row.tx_count ?? 0),
+    status: String(row.status ?? 'ACTIVE'),
+    lastTx: String(row.last_tx ?? ''),
+    createdAt: String(row.created_at ?? ''),
+    remark: String(row.remark ?? ''),
+  }
+}
+
+export function rowToDebtTx(row: Record<string, unknown>) {
+  const depositId = readPositiveInteger(row.deposit_id)
+  const depositVersion = readPositiveInteger(row.deposit_version)
+  return {
+    id: Number(row.id),
+    ledgerId: Number(row.ledger_id ?? 0),
+    type: String(row.type ?? 'DEBT'),
+    amount: centsToMoney(Number(row.amount_cents ?? 0)),
+    date: String(row.date ?? ''),
+    orderNo: row.order_no == null ? undefined : String(row.order_no),
+    method: row.method == null ? undefined : String(row.method),
+    depositOrderNo: row.deposit_order_no == null ? undefined : String(row.deposit_order_no),
+    depositId,
+    expectedDepositVersion: depositVersion,
+    sourceType: row.source_type == null ? undefined : String(row.source_type),
+    sourceKey: row.source_key == null ? undefined : String(row.source_key),
+    remark: row.remark ? String(row.remark) : undefined,
+    balance: centsToMoney(Number(row.balance_cents ?? 0)),
+    createdAt: row.created_at == null ? undefined : String(row.created_at),
+  }
+}
+
+export function recomputeDebtLedger(db: AppDatabase, ledgerId: number) {
+  const rows = db.prepare(`
+    SELECT id, type, amount_cents
+    FROM debt_transactions
+    WHERE ledger_id = ? AND COALESCE(deleted_at, '') = ''
+    ORDER BY date ASC, id ASC
+  `).all(ledgerId) as Array<{ id: number; type: string; amount_cents: number }>
+  const update = db.prepare('UPDATE debt_transactions SET balance_cents = ? WHERE id = ?')
+  let balance = 0
+  for (const row of rows) {
+    balance = row.type === 'DEBT' ? balance + row.amount_cents : balance - row.amount_cents
+    if (!Number.isSafeInteger(balance)) throw createValidationError('欠款余额超出允许范围')
+    update.run(balance, row.id)
+  }
+}
+
+
+export function normalizeDebtCustomerInput(data: DebtCustomerInput) {
+  const name = String(data.name ?? '').trim()
+  if (!name) throw new Error('客户名称不能为空')
+  return {
+    type: String(data.type ?? 'INDIVIDUAL').trim() || 'INDIVIDUAL',
+    name,
+    phone: String(data.phone ?? '').trim(),
+    remark: String(data.remark ?? '').trim(),
+  }
+}
+
+export function normalizeDebtLedgerInput(data: DebtLedgerInput) {
+  const customerId = readPositiveNumber(data.customerId) ?? 0
+  const address = String(data.address ?? '').trim()
+  if (!customerId) throw new Error('客户不能为空')
+  if (!address) throw new Error('账本地址不能为空')
+  return {
+    customerId,
+    address,
+    recipient: String(data.recipient ?? '').trim(),
+    recipientPhone: String(data.recipientPhone ?? '').trim(),
+    remark: String(data.remark ?? '').trim(),
+  }
+}
+
+export function normalizeDebtTransactionInput(data: DebtTransactionInput) {
+  const ledgerId = readPositiveNumber(data.ledgerId) ?? 0
+  const type = String(data.type ?? 'DEBT').trim() || 'DEBT'
+  const date = String(data.date ?? '').trim()
+  if (!ledgerId) throw new Error('账本不能为空')
+  if (!date) throw new Error('流水日期不能为空')
+  if (type !== 'DEBT' && type !== 'PAYMENT') throw new Error('流水类型无效')
+  const amountCents = moneyToCents(data.amount)
+  if (type === 'PAYMENT' && amountCents <= 0) throw createValidationError('收款金额必须大于 0')
+  const depositId = type === 'PAYMENT' ? readPositiveInteger(data.depositId) ?? null : null
+  const expectedDepositVersion = depositId
+    ? requirePositiveVersion(data.expectedDepositVersion, '定金版本')
+    : null
+  const sourceType = readNullableString(data.sourceType)
+  const sourceKey = readNullableString(data.sourceKey)
+  if ((sourceType == null) !== (sourceKey == null)) {
+    throw createValidationError('账本流水来源信息必须完整')
+  }
+  if (sourceType && sourceType !== ACCOUNT_PAYMENT_REMINDER_SOURCE) {
+    throw createValidationError('账本流水来源类型无效')
+  }
+  return {
+    ledgerId,
+    type,
+    amount: centsToMoney(amountCents),
+    amountCents,
+    date: requireIsoDate(date, '流水日期'),
+    orderNo: readNullableString(data.orderNo),
+    method: readNullableString(data.method),
+    depositOrderNo: type === 'PAYMENT' ? readNullableString(data.depositOrderNo) : null,
+    depositId,
+    expectedDepositVersion,
+    sourceType,
+    sourceKey,
+    remark: String(data.remark ?? '').trim(),
+  }
+}
+
+export function assertAccountPaymentReminderSource(
+  db: AppDatabase,
+  transaction: ReturnType<typeof normalizeDebtTransactionInput>,
+  excludeTxId?: number,
+) {
+  if (transaction.sourceType !== ACCOUNT_PAYMENT_REMINDER_SOURCE || !transaction.sourceKey) {
+    throw createValidationError('付款待办来源信息无效')
+  }
+  if (transaction.type !== 'PAYMENT') {
+    throw createValidationError('付款待办只能补录收款')
+  }
+  const accountEntry = db.prepare(`
+    SELECT entry_type, debt_ledger_id, amount_cents
+    FROM account_entries
+    WHERE sync_key = ?
+    LIMIT 1
+  `).get(transaction.sourceKey) as { entry_type?: string, debt_ledger_id?: number, amount_cents?: number } | undefined
+  if (!accountEntry || String(accountEntry.entry_type ?? '') !== '欠款入账') {
+    throw createValidationError('对应的资金流水不存在或已不是欠款入账')
+  }
+  if (Number(accountEntry.debt_ledger_id ?? 0) !== transaction.ledgerId) {
+    throw createValidationError('付款待办对应的欠款地址已发生变化，请刷新后重试')
+  }
+  if (Number(accountEntry.amount_cents ?? 0) !== transaction.amountCents) {
+    throw createValidationError('付款金额必须与资金流水金额一致')
+  }
+  const params: unknown[] = [ACCOUNT_PAYMENT_REMINDER_SOURCE, transaction.sourceKey]
+  let sql = `
+    SELECT id
+    FROM debt_transactions
+    WHERE source_type = ? AND source_key = ?
+      AND COALESCE(deleted_at, '') = ''
+  `
+  if (excludeTxId) {
+    sql += ' AND id <> ?'
+    params.push(excludeTxId)
+  }
+  const existing = db.prepare(sql).get(...params) as { id?: number } | undefined
+  if (existing) {
+    throw createConflictError('该资金流水的收款待办已被处理', 'ACCOUNT_PAYMENT_REMINDER_ALREADY_HANDLED')
+  }
+  return accountEntry
+}
+
+export function isSalesOrderNo(orderNo: unknown) {
+  const value = String(orderNo ?? '').trim()
+  return !!value && !value.startsWith('[')
+}
+
+export function assertUniqueDebtOrderNo(db: AppDatabase, orderNo: unknown, excludeTxId?: number | string) {
+  const value = String(orderNo ?? '').trim()
+  if (debtOrderNoExists(db, value, excludeTxId)) {
+    throw new Error(`销售单号 ${value} 已经录入过，不能重复记欠款`)
+  }
+}
