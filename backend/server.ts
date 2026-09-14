@@ -54,6 +54,8 @@ import {
   renameSpecSize,
   getGoodsUnits,
   getLogs,
+  getDatabaseBackupConfig,
+  setDatabaseBackupConfig,
   getDatabaseRebuildStatus,
   getDatabaseGeneration,
   getDataChangeEventsAfter,
@@ -1481,6 +1483,17 @@ async function routeProtectedRequest(
 
   if (req.method === 'POST' && pathname === '/api/settings/database-backup') {
     sendJson(res, 200, { ok: true, data: await backupDatabase(context.db, context.dbPath, 'manual') })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/settings/database-backup/config') {
+    sendJson(res, 200, { ok: true, data: getDatabaseBackupConfig(context.db, context.dbPath) })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/settings/database-backup/config') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: setDatabaseBackupConfig(context.db, context.dbPath, body ?? {}) })
     return
   }
 

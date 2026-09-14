@@ -88,40 +88,11 @@
   align-items: center;
 }
 
-.date-picker-icon {
-  position: absolute;
-  left: 8px;
-  z-index: 2;
-  color: #6B7280;
-  font-size: 14px;
-  pointer-events: none;
-}
-
+/* 日期控件的观感统一由全局 .fui-datepicker 接管（见 app-override.css，
+   以 LogView 的筛选日期控件为准）：内置输入框图标、32px 高、令牌配色。
+   这里只留宽度，不再自绘图标、不再写死颜色与等宽粗体。 */
 .grid-date-picker {
-  width: 140px;
-}
-
-.grid-date-picker .p-inputtext {
-  height: 32px;
-  padding-left: 28px;
-  font-size: 12px;
-  font-weight: 600;
-  border-color: #E5E7EB;
-  border-radius: 6px;
-  background: #FFFFFF;
-  color: #111827;
-  font-family: var(--font-mono, monospace);
-  font-variant-numeric: tabular-nums;
-}
-
-.grid-date-picker .p-inputtext:focus {
-  border-color: #171717;
-  background: #FFFFFF;
-  box-shadow: 0 0 0 2px rgba(23, 23, 23, 0.08);
-}
-
-.grid-date-picker .p-datepicker-input-icon-container {
-  display: none;
+  width: 145px;
 }
 
 /* Save status chip — Fluent 2 Neutral Pill with Semantic Icon Colors */
@@ -4754,7 +4725,6 @@
   outline: none !important;
 }
 
-.date-picker-icon,
 .subject-search-wrap .subject-search-input,
 .deposit-actionbar .p-inputtext {
   font-weight: 600 !important;

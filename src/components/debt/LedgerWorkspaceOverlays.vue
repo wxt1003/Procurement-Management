@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import LedgerPaymentReminderPanel from './LedgerPaymentReminderPanel.vue'
 import LedgerPrintSheets from './LedgerPrintSheets.vue'
 import LedgerFormModal from './LedgerFormModal.vue'
 import QuickLedgerDialog from './QuickLedgerDialog.vue'
@@ -8,9 +7,6 @@ import LedgerDepositPickerDialog from './LedgerDepositPickerDialog.vue'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
 
 const {
-  paymentReminders,
-  remindersLoading,
-  openPaymentReminder,
   printMode,
   inlineLedger,
   inlineTx,
@@ -46,12 +42,6 @@ const {
 </script>
 
 <template>
-  <LedgerPaymentReminderPanel
-    :reminders="paymentReminders"
-    :loading="remindersLoading"
-    @select="openPaymentReminder"
-  />
-
   <LedgerPrintSheets
     :mode="printMode"
     :ledger="inlineLedger"

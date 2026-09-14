@@ -13,6 +13,7 @@ const {
   newLedgerVisible,
   hideSettledActiveLedgers,
   sortMode,
+  reminderCountByLedger,
   openInline,
   copyLedgerText,
 } = useLedgerWorkspace()
@@ -104,6 +105,13 @@ function cycleSort() {
                     </span>
                     <span class="ledger-status-pill" :class="l.status === 'ACTIVE' ? 'active' : 'muted'">
                       <span></span>{{ ledgerStatusLabel(l.status) }}
+                    </span>
+                    <span
+                      v-if="reminderCountByLedger.get(l.id)"
+                      class="ledger-reminder-pill"
+                      :title="`该地址有 ${reminderCountByLedger.get(l.id)} 笔资金流水待同步到账本`"
+                    >
+                      <span class="ledger-reminder-dot"></span>{{ reminderCountByLedger.get(l.id) }} 笔待办
                     </span>
                   </div>
                 </div>
@@ -312,6 +320,8 @@ function cycleSort() {
 .ledger-card-customer .ledger-type-pill { margin-left: 3px; }
 .ledger-card-customer .ledger-status-pill { flex: 0 0 auto; margin-left: 2px; padding: 2px 6px; font-size: 9.5px; }
 .ledger-card-customer .ledger-customer-pill { flex: 0 0 auto; padding: 2px 6px; font-size: 9.5px; }
+.ledger-card-customer .ledger-reminder-pill { flex: 0 0 auto; overflow: visible; }
+.ledger-card-customer .ledger-reminder-dot { flex: 0 0 auto; }
 
 .ledger-card-amount { position: absolute; right: 0; bottom: 1px; width: 120px; min-width: 120px; margin-left: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 2px; flex-shrink: 0; text-align: right; }
 .ledger-card-amount-value { width: 100%; font-family: var(--fui-font-number, var(--font-mono)); font-size: 19px; line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fui-text-1, #242424); letter-spacing: -.02em; text-align: right; }
@@ -368,6 +378,28 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--fui-brand, #0F6CB
 .ledger-status-pill span { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
 .ledger-status-pill.active { background: var(--status-warning-bg, #fef8eb); color: var(--status-warning-text, #b06000); border: 1px solid var(--status-warning-border, #f9e2af); }
 .ledger-status-pill.muted { background: var(--color-canvas-soft, #f4efe9); color: var(--color-body-mid, #525252); border: 1px solid var(--color-border-subtle, #eae5d9); }
+
+/* 待办角标 —— 让用户在列表里就能看出哪个地址欠一笔同步，不用去翻工具栏浮层 */
+.ledger-reminder-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: 1px solid var(--fui-danger-stroke, #F8B6BC);
+  border-radius: var(--radius-pill, 9999px);
+  background: var(--fui-danger-bg, #FDF3F4);
+  color: var(--fui-danger-fg, #BC1010);
+  font-size: 9.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ledger-reminder-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: currentColor;
+}
 
 .ledger-customer-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--radius-pill, 9999px);
                         font-size: 11px; font-weight: 500; white-space: nowrap; }

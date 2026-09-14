@@ -61,8 +61,30 @@ export interface DatabaseBackupResult {
   path: string
   size: number
   createdAt: string
+  /** 自动备份因「当天已备且数据没变」而跳过 */
+  skipped: boolean
+  /** 本次清理掉的旧备份份数 */
+  removed: number
 }
 
 export async function backupDatabase(): Promise<DatabaseBackupResult> {
   return apiPost<DatabaseBackupResult>('/api/settings/database-backup')
+}
+
+export interface DatabaseBackupConfig {
+  defaultDir: string
+  customDir: string
+  dir: string
+  keep: number
+  fileCount: number
+  totalSize: number
+  latest: { fileName: string; size: number; createdAt: string } | null
+}
+
+export async function getDatabaseBackupConfig(): Promise<DatabaseBackupConfig> {
+  return apiGet<DatabaseBackupConfig>('/api/settings/database-backup/config')
+}
+
+export async function saveDatabaseBackupConfig(input: { dir?: string; keep?: number }): Promise<DatabaseBackupConfig> {
+  return apiPost<DatabaseBackupConfig>('/api/settings/database-backup/config', input)
 }

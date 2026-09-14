@@ -222,6 +222,21 @@ function focusNextTxInput(current: 'amount' | 'orderSeq' | 'remark') {
   focusInput(amountInput)
 }
 
+/** 把待办 / 定金带来的预填写进表单。返回是否真的填了，调用方据此决定要不要强制聚焦金额。 */
+function applyPaymentPrefill() {
+  const prefill = props.paymentPrefill
+  if (!prefill) return false
+  currentMode.value = 'PAYMENT'
+  form.amount = Number(prefill.amount || 0)
+  form.method = prefill.method || form.method
+  if (prefill.date) form.date = new Date(`${prefill.date}T00:00:00`)
+  form.depositOrderNo = prefill.depositOrderNo || ''
+  form.depositId = prefill.depositId ?? null
+  form.expectedDepositVersion = prefill.expectedDepositVersion ?? null
+  form.remark = prefill.remark
+  return true
+}
+
 watch(() => props.visible, async (v) => {
   if (!v) {
     if (focusTimer) window.clearTimeout(focusTimer)
@@ -230,7 +245,14 @@ watch(() => props.visible, async (v) => {
   }
   paymentMethods.value = await getPaymentMethods()
   resetForm(true)
-  focusAmount()
+  /*
+   * 开窗和写入 prefill 发生在同一 tick，而这个 watch 是 async 的：上面的 await 会把
+   * resetForm 推到 prefill watch 之后，正好把刚填好的金额/收款方式冲成空。
+   * 所以开窗流程自己再补一次 —— resetForm 依赖 paymentMethods 取默认方式，
+   * 不能反过来把它挪到 await 前面。
+   */
+  const prefilled = applyPaymentPrefill()
+  focusAmount(prefilled)
 })
 
 watch(() => props.resetKey, () => {
@@ -245,18 +267,10 @@ watch(() => props.editingTx, () => {
   focusAmount()
 })
 
+/** 弹窗已经开着时换预填（定金选择器走这条路） */
 watch(() => props.paymentPrefill?.key, () => {
-  const prefill = props.paymentPrefill
-  if (!props.visible || !prefill) return
-  currentMode.value = 'PAYMENT'
-  form.amount = Number(prefill.amount || 0)
-  form.method = prefill.method || form.method
-  if (prefill.date) form.date = new Date(`${prefill.date}T00:00:00`)
-  form.depositOrderNo = prefill.depositOrderNo || ''
-  form.depositId = prefill.depositId ?? null
-  form.expectedDepositVersion = prefill.expectedDepositVersion ?? null
-  form.remark = prefill.remark
-  focusAmount(true)
+  if (!props.visible) return
+  if (applyPaymentPrefill()) focusAmount(true)
 })
 
 // Switching tabs resets the volatile fields but keeps date/remark/amount for convenience

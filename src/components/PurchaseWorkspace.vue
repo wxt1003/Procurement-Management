@@ -27,6 +27,7 @@ import { usePurchaseCopyExport } from '../composables/purchase/usePurchaseCopyEx
 import { usePurchaseEntry } from '../composables/purchase/usePurchaseEntry'
 import { usePurchaseRecordActions } from '../composables/purchase/usePurchaseRecordActions'
 import { usePurchaseOrders } from '../composables/purchase/usePurchaseOrders'
+import { usePurchaseOrderItemExport } from '../composables/purchase/usePurchaseOrderItemExport'
 import { formatSignedNumber } from '../domain/purchasePresentation'
 import type { PurchaseOrder, PurchaseOrderDraft, PurchaseRecord } from '../types'
 
@@ -277,6 +278,18 @@ const {
   confirmPayCorrection: confirmOrderPayCorrection,
 } = usePurchaseOrders({ formatDate: dateToIso, showToast })
 
+// 采购单明细的跨单勾选与导出：选中的行在单据收起后依然留着，所以状态挂在这一层
+const {
+  selectedItemIds: orderExportItemIds,
+  selectedCount: orderExportCount,
+  selectedOrderCount: orderExportOrderCount,
+  toggleItem: toggleOrderExportItem,
+  toggleOrderItems: toggleOrderExportItems,
+  clearSelection: clearOrderExportSelection,
+  exportExcel: exportOrderItemsExcel,
+  exportImage: exportOrderItemsImage,
+} = usePurchaseOrderItemExport({ expandedDetail, showToast, formatSpecDisplay })
+
 // 「新建采购单」在直发 Tab 下也能点，存成功后切过去看结果。
 async function onOrderSave(draft: PurchaseOrderDraft) {
   const saved = await saveOrder(draft)
@@ -513,6 +526,14 @@ onBeforeUnmount(disablePurchaseShortcut)
           :expanded-order-id="expandedOrderId"
           :expanded-detail="expandedDetail"
           :detail-loading="detailLoading"
+          :selected-item-ids="orderExportItemIds"
+          :selected-count="orderExportCount"
+          :selected-order-count="orderExportOrderCount"
+          @toggle-item-select="toggleOrderExportItem"
+          @toggle-order-items-select="toggleOrderExportItems"
+          @clear-selection="clearOrderExportSelection"
+          @export-excel="exportOrderItemsExcel"
+          @export-image="exportOrderItemsImage"
           @toggle-expand="toggleExpand"
           @edit="openEditForm"
           @remove="order => removeOrder(order, confirmRemoveOrder)"

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import LedgerKpiRow from './debt/LedgerKpiRow.vue'
 import LedgerToolbar from './debt/LedgerToolbar.vue'
+import LedgerReminderBar from './debt/LedgerReminderBar.vue'
 import LedgerListPanel from './debt/LedgerListPanel.vue'
 import LedgerDetailPane from './debt/LedgerDetailPane.vue'
 import LedgerWorkspaceOverlays from './debt/LedgerWorkspaceOverlays.vue'
@@ -36,6 +37,8 @@ const {
     </section>
 
     <LedgerToolbar />
+
+    <LedgerReminderBar />
 
     <section class="ledger-body" aria-label="账本列表与流水详情">
       <LedgerListPanel />
@@ -207,8 +210,7 @@ const {
 .lf-dialog,
 .ql-dialog,
 .tx-dialog,
-.deposit-picker-dialog,
-.payment-reminder-panel {
+.deposit-picker-dialog {
   --color-primary: #0F6CBD;
   --color-primary-hover: #115EA3;
   --color-primary-soft: #EBF3FC;
@@ -284,8 +286,7 @@ const {
 .dark .lf-dialog,
 .dark .ql-dialog,
 .dark .tx-dialog,
-.dark .deposit-picker-dialog,
-.dark .payment-reminder-panel {
+.dark .deposit-picker-dialog {
   --color-primary: #479EF5;
   --color-primary-hover: #62ABF5;
   --color-primary-soft: #0E2942;

@@ -2,6 +2,8 @@ import Database from 'better-sqlite3'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import zlib from 'node:zlib'
+import { pipeline } from 'node:stream'
 import {
   COLUMN_MIGRATIONS,
   CREATE_ACCOUNT_ENTRIES_TABLE_SQL,
@@ -131,6 +133,24 @@ export interface DatabaseBackupResult {
   path: string
   size: number
   createdAt: string
+  /** 自动备份因「当天已备且数据没变」而跳过时为 true，此时其余字段指向沿用的那一份 */
+  skipped: boolean
+  /** 本次清理掉的旧备份份数 */
+  removed: number
+}
+
+export interface DatabaseBackupConfig {
+  /** 数据库同级的 backups 目录，没设自定义目录时用它 */
+  defaultDir: string
+  /** 用户设置的目录，'' 表示跟随默认 */
+  customDir: string
+  /** 实际生效的目录 */
+  dir: string
+  /** 每种备份（自动 / 手动）各保留的份数 */
+  keep: number
+  fileCount: number
+  totalSize: number
+  latest: { fileName: string; size: number; createdAt: string } | null
 }
 
 const DEBT_LEDGER_TOTALS_SQL = `
@@ -5527,26 +5547,222 @@ export function rebuildDatabase(db: AppDatabase, password: unknown) {
   return true
 }
 
+const BACKUP_CUSTOM_DIR_SETTING = 'backup_custom_dir'
+const BACKUP_KEEP_SETTING = 'backup_keep'
+const BACKUP_LAST_AUTO_SETTING = 'backup_last_auto'
+const DEFAULT_BACKUP_KEEP = 10
+const MIN_BACKUP_KEEP = 1
+const MAX_BACKUP_KEEP = 100
+
+/** 自动与手动备份都收在这里；迁移备份（procurement-migration-*）不归这套规则管，不会被清 */
+const BACKUP_FILE_PATTERN = /^procurement-backup-(auto|manual)-(.+?)\.db(\.gz)?$/
+
+function defaultBackupDir(dbPath: string) {
+  return path.join(path.dirname(dbPath), 'backups')
+}
+
+function normalizeBackupKeep(raw: unknown) {
+  const value = Math.trunc(Number(raw))
+  if (!Number.isFinite(value)) return DEFAULT_BACKUP_KEEP
+  return Math.min(MAX_BACKUP_KEEP, Math.max(MIN_BACKUP_KEEP, value))
+}
+
+function listBackupFiles(dir: string, mode?: 'manual' | 'auto') {
+  let entries: string[]
+  try {
+    entries = fs.readdirSync(dir)
+  } catch {
+    return [] as Array<{ name: string; fullPath: string; size: number }>
+  }
+  return entries
+    .map(name => ({ name, match: BACKUP_FILE_PATTERN.exec(name) }))
+    .filter(item => item.match && (!mode || item.match[1] === mode))
+    // 文件名里的时间戳是定长的，字典序就是时间序
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(item => {
+      const fullPath = path.join(dir, item.name)
+      let size = 0
+      try { size = fs.statSync(fullPath).size } catch { /* 刚被别人删掉就当 0 */ }
+      return { name: item.name, fullPath, size }
+    })
+}
+
+/** 只清理同一种模式的旧备份：手动备份是人主动留的，不该被自动备份挤掉 */
+function pruneBackups(dir: string, mode: 'manual' | 'auto', keep: number) {
+  const files = listBackupFiles(dir, mode)
+  const stale = files.slice(0, Math.max(0, files.length - keep))
+  let removed = 0
+  for (const file of stale) {
+    try {
+      fs.rmSync(file.fullPath, { force: true })
+      removed += 1
+    } catch {
+      // 删不掉（被占用 / 只读）不该让备份本身失败
+    }
+  }
+  return removed
+}
+
+function gzipFile(sourcePath: string, targetPath: string) {
+  return new Promise<void>((resolve, reject) => {
+    pipeline(
+      fs.createReadStream(sourcePath),
+      zlib.createGzip({ level: 6 }),
+      fs.createWriteStream(targetPath),
+      error => (error ? reject(error) : resolve()),
+    )
+  })
+}
+
+type LastAutoBackup = { date: string; sequence: number; path: string; createdAt: string }
+
+function readLastAutoBackup(db: AppDatabase): LastAutoBackup | null {
+  const raw = getSetting(db, BACKUP_LAST_AUTO_SETTING)
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as Partial<LastAutoBackup>
+    if (!parsed?.path || !parsed.date) return null
+    return {
+      date: String(parsed.date),
+      sequence: Number(parsed.sequence ?? 0),
+      path: String(parsed.path),
+      createdAt: String(parsed.createdAt ?? ''),
+    }
+  } catch {
+    return null
+  }
+}
+
+export function getDatabaseBackupConfig(db: AppDatabase, dbPath: string): DatabaseBackupConfig {
+  const defaultDir = defaultBackupDir(dbPath)
+  const customDir = String(getSetting(db, BACKUP_CUSTOM_DIR_SETTING) ?? '').trim()
+  const dir = customDir || defaultDir
+  const files = listBackupFiles(dir)
+  const latest = files.length > 0 ? files[files.length - 1] : null
+  return {
+    defaultDir,
+    customDir,
+    dir,
+    keep: normalizeBackupKeep(getSetting(db, BACKUP_KEEP_SETTING) ?? DEFAULT_BACKUP_KEEP),
+    fileCount: files.length,
+    totalSize: files.reduce((sum, file) => sum + file.size, 0),
+    latest: latest
+      ? { fileName: latest.name, size: latest.size, createdAt: backupCreatedAtFromName(latest.name) }
+      : null,
+  }
+}
+
+/** 从 procurement-backup-auto-20260912-101530.db.gz 还原出 2026-09-12 10:15:30 */
+function backupCreatedAtFromName(fileName: string) {
+  const match = /-(\d{8})-(\d{6})\./.exec(fileName)
+  if (!match) return ''
+  const [, day, time] = match
+  return `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6, 8)} `
+    + `${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4, 6)}`
+}
+
+export function setDatabaseBackupConfig(
+  db: AppDatabase,
+  dbPath: string,
+  input: { dir?: unknown; keep?: unknown },
+): DatabaseBackupConfig {
+  if (input.dir !== undefined) {
+    const dir = String(input.dir ?? '').trim()
+    if (dir) {
+      if (!path.isAbsolute(dir)) throw new Error('备份目录必须是绝对路径')
+      // 先建目录再试写：路径不存在或没有写权限要当场报出来，不能等到关软件时才失败
+      try {
+        fs.mkdirSync(dir, { recursive: true })
+        const probePath = path.join(dir, '.backup-write-probe')
+        fs.writeFileSync(probePath, '')
+        fs.rmSync(probePath, { force: true })
+      } catch (error) {
+        throw new Error(`备份目录不可写：${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    setSetting(db, BACKUP_CUSTOM_DIR_SETTING, dir)
+  }
+
+  if (input.keep !== undefined) {
+    const keep = Math.trunc(Number(input.keep))
+    if (!Number.isFinite(keep) || keep < MIN_BACKUP_KEEP || keep > MAX_BACKUP_KEEP) {
+      throw new Error(`保留份数需在 ${MIN_BACKUP_KEEP}~${MAX_BACKUP_KEEP} 之间`)
+    }
+    setSetting(db, BACKUP_KEEP_SETTING, String(keep))
+  }
+
+  return getDatabaseBackupConfig(db, dbPath)
+}
+
+/**
+ * 备份策略（2026-09-12）：整库压缩成 .db.gz，每种模式各只保留最近 keep 份。
+ * 自动备份还会先判断「当天是否已备过且这之后数据没变过」——软件一天开关好几次时，
+ * 后面那些次复制的是完全相同的内容，白占几十 MB。
+ */
 export async function backupDatabase(db: AppDatabase, dbPath: string, mode: 'manual' | 'auto' = 'manual'): Promise<DatabaseBackupResult> {
   if (!dbPath) throw new Error('数据库路径不存在，无法备份')
 
-  const backupDir = path.join(path.dirname(dbPath), 'backups')
+  const config = getDatabaseBackupConfig(db, dbPath)
+  const backupDir = config.dir
   fs.mkdirSync(backupDir, { recursive: true })
 
   const createdAt = nowLocal()
+  const today = createdAt.slice(0, 10)
+  // 业务数据每变一次这个序号就前进一格；writeLog 不会推动它，所以能当「有没有新数据」用
+  const sequence = getLatestDataChangeSequence(db)
+
+  if (mode === 'auto') {
+    const last = readLastAutoBackup(db)
+    if (last && last.date === today && last.sequence === sequence && fs.existsSync(last.path)) {
+      let size = 0
+      try { size = fs.statSync(last.path).size } catch { /* 取不到大小不影响跳过 */ }
+      return {
+        fileName: path.basename(last.path),
+        path: last.path,
+        size,
+        createdAt: last.createdAt || createdAt,
+        skipped: true,
+        removed: 0,
+      }
+    }
+  }
+
   const timestamp = createdAt.replace(/[-:]/g, '').replace(' ', '-')
-  const fileName = `procurement-backup-${mode}-${timestamp}.db`
+  const fileName = `procurement-backup-${mode}-${timestamp}.db.gz`
   const targetPath = path.join(backupDir, fileName)
+  // db.backup 只能写未压缩的整库，先落一个临时文件再压，压完即删
+  const stagingPath = path.join(backupDir, `.${fileName}.tmp`)
 
   writeLog(db, mode === 'manual' ? '手动备份数据库' : '关闭软件时自动备份数据库', 'system')
-  await db.backup(targetPath)
+  await db.backup(stagingPath)
+  try {
+    await gzipFile(stagingPath, targetPath)
+  } catch (error) {
+    fs.rmSync(targetPath, { force: true })
+    throw error
+  } finally {
+    fs.rmSync(stagingPath, { force: true })
+  }
 
   const stat = fs.statSync(targetPath)
+  const removed = pruneBackups(backupDir, mode, config.keep)
+
+  if (mode === 'auto') {
+    setSetting(db, BACKUP_LAST_AUTO_SETTING, JSON.stringify({
+      date: today,
+      sequence,
+      path: targetPath,
+      createdAt,
+    } satisfies LastAutoBackup))
+  }
+
   return {
     fileName,
     path: targetPath,
     size: stat.size,
     createdAt,
+    skipped: false,
+    removed,
   }
 }
 

@@ -49,6 +49,18 @@ const filters = reactive({
   dueTo: null as Date | null,
 })
 
+const hasFilters = computed(() => Boolean(
+  filters.search.trim() || filters.priority || filters.assignee || filters.dueFrom || filters.dueTo,
+))
+
+function resetFilters() {
+  filters.search = ''
+  filters.priority = ''
+  filters.assignee = ''
+  filters.dueFrom = null
+  filters.dueTo = null
+}
+
 const form = reactive<TodoTaskDraft>({
   title: '',
   description: '',
@@ -308,15 +320,48 @@ onMounted(() => {
     </header>
 
     <section class="todo-toolbar" aria-label="任务筛选">
+      <div class="toolbar-filters">
+        <div class="date-range-box">
+          <DatePicker
+            v-model="filters.dueFrom"
+            placeholder="开始日期"
+            date-format="yy-mm-dd"
+            show-icon
+            icon-display="input"
+            show-clear
+            aria-label="截止开始日期"
+            class="fui-datepicker"
+            :max-date="filters.dueTo || undefined"
+          />
+          <span class="range-separator" aria-hidden="true">至</span>
+          <DatePicker
+            v-model="filters.dueTo"
+            placeholder="结束日期"
+            date-format="yy-mm-dd"
+            show-icon
+            icon-display="input"
+            show-clear
+            aria-label="截止结束日期"
+            class="fui-datepicker"
+            :min-date="filters.dueFrom || undefined"
+          />
+        </div>
+        <Select v-model="filters.priority" :options="priorityOptions" placeholder="所有优先级" option-label="label" option-value="value" aria-label="按优先级筛选" class="filter-select" />
+        <Select v-model="filters.assignee" :options="assigneeOptions" placeholder="所有负责人" option-label="label" option-value="value" aria-label="按负责人筛选" class="filter-select" />
+      </div>
       <div class="toolbar-search">
         <SearchBox v-model="filters.search" placeholder="搜索任务标题、描述、负责人" />
       </div>
-      <div class="toolbar-filters">
-        <Select v-model="filters.priority" :options="priorityOptions" placeholder="所有优先级" option-label="label" option-value="value" aria-label="按优先级筛选" class="filter-select" />
-        <Select v-model="filters.assignee" :options="assigneeOptions" placeholder="所有负责人" option-label="label" option-value="value" aria-label="按负责人筛选" class="filter-select" />
-        <DatePicker v-model="filters.dueFrom" placeholder="开始日期" date-format="yy-mm-dd" show-icon aria-label="截止开始日期" class="date-filter" />
-        <DatePicker v-model="filters.dueTo" placeholder="结束日期" date-format="yy-mm-dd" show-icon aria-label="截止结束日期" class="date-filter" />
-      </div>
+      <button
+        v-if="hasFilters"
+        type="button"
+        class="clear-filter-btn"
+        title="清除所有筛选条件"
+        @click="resetFilters"
+      >
+        <FluentIcon name="filter-dismiss" :size="13" />
+        <span>清除筛选</span>
+      </button>
     </section>
 
     <section class="todo-board-shell">
@@ -726,11 +771,17 @@ onMounted(() => {
 /* ── Toolbar & Filter Controls ── */
 /* 工具栏不做成卡片，控件直接落在画布上（2026-09-08 全局统一） */
 .todo-toolbar {
-  display: grid;
-  grid-template-columns: minmax(240px, 1fr) auto;
+  display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 12px;
+}
+
+/* 搜索框只占固定宽度，不再吃掉整行剩余空间，否则筛选控件和「清除筛选」会被挤到最右 */
+.toolbar-search {
+  flex: 0 1 300px;
+  min-width: 200px;
 }
 
 .toolbar-search :deep(.pm-search-box) {
@@ -746,9 +797,34 @@ onMounted(() => {
   flex-wrap: wrap;
 }
 
-.filter-select,
-.date-filter {
+.filter-select {
   width: 136px;
+}
+
+/* 与 CustomerView 的「清除筛选」同一种无边框品牌色文字按钮，hover 才上底色 */
+.clear-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  /* 窄屏下工具栏纵向堆叠且 align-items:stretch，这里要自己收窄，不然按钮会被拉满整行 */
+  align-self: center;
+  gap: 5px;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  padding: 4px 8px;
+  border-radius: var(--fui-radius-md);
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--fui-brand);
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.clear-filter-btn:hover {
+  background-color: var(--fui-brand-subtle);
 }
 
 /* ── Board Container ── */
@@ -1306,11 +1382,8 @@ onMounted(() => {
   .stat-chips {
     display: none;
   }
-  .todo-toolbar {
-    grid-template-columns: minmax(220px, 1fr) auto;
-  }
-  .toolbar-filters {
-    grid-template-columns: repeat(2, 138px);
+  .toolbar-search {
+    flex-basis: 240px;
   }
 }
 
@@ -1329,15 +1402,25 @@ onMounted(() => {
     white-space: normal;
   }
   .todo-toolbar {
-    grid-template-columns: 1fr;
+    flex-direction: column;
+    align-items: stretch;
     gap: 9px;
+  }
+  .toolbar-search {
+    flex: 1 1 auto;
   }
   .toolbar-filters {
     width: 100%;
   }
-  .filter-select,
-  .date-filter {
+  .filter-select {
     flex: 1 1 calc(50% - 4px);
+  }
+  .date-range-box {
+    width: 100%;
+  }
+  .date-range-box .fui-datepicker {
+    flex: 1 1 auto;
+    width: auto;
   }
   .board-heading > span {
     display: none;

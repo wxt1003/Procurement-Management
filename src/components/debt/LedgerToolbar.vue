@@ -3,6 +3,7 @@ import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Menu from 'primevue/menu'
 import { ref } from 'vue'
+import LedgerPaymentReminderPanel from './LedgerPaymentReminderPanel.vue'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
 import { TYPE_OPTIONS } from '../../composables/useLedgerFilters'
 
@@ -64,6 +65,8 @@ function openQuickLedger() {
 
     <section class="ledger-actions-card">
       <div class="ledger-page-actions">
+        <LedgerPaymentReminderPanel />
+        <span class="ledger-actions-divider" aria-hidden="true"></span>
         <Button size="small" severity="secondary" outlined @click="toggleMoreMenu" aria-haspopup="true" aria-controls="more_actions_menu" v-tooltip.top="'更多操作'">
           <FluentIcon name="more-vertical" :size="14" />
         </Button>
@@ -99,6 +102,13 @@ function openQuickLedger() {
 .ledger-filter-card { flex: 1; min-width: 0; }
 .ledger-actions-card { flex-shrink: 0; }
 .ledger-page-actions { display: flex; align-items: center; gap: 8px; }
+/* 把「流水待办」这个通知类入口和右边的主操作分开，免得读成第四个动作按钮 */
+.ledger-actions-divider {
+  width: 1px;
+  height: 20px;
+  flex-shrink: 0;
+  background: var(--fui-stroke-2, #E0E0E0);
+}
 .ledger-page-actions :deep(.p-button) {
   height: 34px;
   min-height: 34px;

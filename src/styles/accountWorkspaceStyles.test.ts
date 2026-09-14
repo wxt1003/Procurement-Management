@@ -5,10 +5,12 @@ import path from 'node:path'
 const css = readFileSync(path.resolve('src/styles/account-workspace.css'), 'utf8')
 
 assert.doesNotMatch(css, /:(?:deep|global)\(/, '外置 CSS 不应保留 Vue scoped 伪选择器')
-assert.match(
+// 日期控件已统一到全局 .fui-datepicker（以 LogView 的筛选日期控件为准）：
+// 用 PrimeVue 内置的输入框图标，不再叠加自绘图标，也就不需要隐藏内置图标了
+assert.doesNotMatch(
   css,
-  /\.grid-date-picker \.p-datepicker-input-icon-container\s*\{\s*display:\s*none;/,
-  '日期控件应隐藏 PrimeVue 重复图标',
+  /\.date-picker-icon|\.p-datepicker-input-icon-container\s*\{\s*display:\s*none;/,
+  '日期控件应使用 PrimeVue 内置图标，不应自绘图标或隐藏内置图标',
 )
 assert.match(
   css,

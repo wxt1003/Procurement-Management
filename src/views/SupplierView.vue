@@ -449,18 +449,16 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
           :debounce="300"
           @search="applyFilters"
         />
-        <Button
+        <button
           v-if="hasFilters"
-          size="small"
-          severity="secondary"
-          text
-          class="fui-filter-reset-btn"
+          type="button"
+          class="clear-filter-btn"
           title="重置所有筛选条件"
           @click="resetFilters"
         >
-          <FluentIcon name="dismiss" :size="12" />
+          <FluentIcon name="filter-dismiss" :size="13" />
           <span>重置筛选</span>
-        </Button>
+        </button>
       </section>
 
       <section class="fui-action-card" aria-label="操作指令栏">
@@ -912,7 +910,30 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   gap: 8px;
 }
 
-.fui-filter-reset-btn { margin-left: auto; }
+/* 与 CustomerView 的「清除筛选」同一种无边框品牌色文字按钮，hover 才上底色。
+   紧跟在搜索框后面，不推到筛选栏尾部 */
+.clear-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  padding: 4px 8px;
+  border-radius: var(--fui-radius-md);
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--fui-brand);
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.clear-filter-btn:hover {
+  background-color: var(--fui-brand-subtle);
+}
 
 /* ── 4. Main List Card Container ── */
 .fui-supplier-list-card {

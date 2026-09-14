@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onBeforeUnmount } from 'vue'
+import DatePicker from 'primevue/datepicker'
 import FbSearchSelect from '../frappe/FbSearchSelect.vue'
 import { supplierTypeLabel, type PurchaseFilterState } from '../../domain/purchasePresentation'
 import type { Supplier } from '../../types'
@@ -63,67 +64,14 @@ const supplierOptions = computed(() => {
   ]
 })
 
-// Formatter for date input (YYYY-MM-DD)
-const startDateString = computed({
-  get() {
-    if (!props.filters.dateFrom) return ''
-    const d = props.filters.dateFrom instanceof Date ? props.filters.dateFrom : new Date(props.filters.dateFrom)
-    if (isNaN(d.getTime())) return ''
-    const y = d.getFullYear()
-    const m = String(d.getMonth() + 1).padStart(2, '0')
-    const day = String(d.getDate()).padStart(2, '0')
-    return `${y}-${m}-${day}`
-  },
-  set(val: string) {
-    if (!val) {
-      props.filters.dateFrom = null
-    } else {
-      const [y, m, d] = val.split('-').map(Number)
-      const newStartDate = new Date(y, m - 1, d)
-      props.filters.dateFrom = newStartDate
-      if (props.filters.dateTo) {
-        const endDate = props.filters.dateTo instanceof Date ? props.filters.dateTo : new Date(props.filters.dateTo)
-        if (!isNaN(endDate.getTime()) && endDate.getTime() < newStartDate.getTime()) {
-          props.filters.dateTo = new Date(newStartDate.getTime())
-        }
-      }
-    }
-    datePreset.value = 'custom'
-    emit('apply')
-  },
-})
-
-const endDateString = computed({
-  get() {
-    if (!props.filters.dateTo) return ''
-    const d = props.filters.dateTo instanceof Date ? props.filters.dateTo : new Date(props.filters.dateTo)
-    if (isNaN(d.getTime())) return ''
-    const y = d.getFullYear()
-    const m = String(d.getMonth() + 1).padStart(2, '0')
-    const day = String(d.getDate()).padStart(2, '0')
-    return `${y}-${m}-${day}`
-  },
-  set(val: string) {
-    if (!val) {
-      props.filters.dateTo = null
-    } else {
-      const [y, m, d] = val.split('-').map(Number)
-      const newEndDate = new Date(y, m - 1, d)
-      if (props.filters.dateFrom) {
-        const startDate = props.filters.dateFrom instanceof Date ? props.filters.dateFrom : new Date(props.filters.dateFrom)
-        if (!isNaN(startDate.getTime()) && newEndDate.getTime() < startDate.getTime()) {
-          props.filters.dateTo = new Date(startDate.getTime())
-        } else {
-          props.filters.dateTo = newEndDate
-        }
-      } else {
-        props.filters.dateTo = newEndDate
-      }
-    }
-    datePreset.value = 'custom'
-    emit('apply')
-  },
-})
+/**
+ * 手动选/清日期 = 脱离快捷预设，并立刻重查（和原来 input 的写回时机一致）。
+ * 起止先后由两个 DatePicker 的 min-date / max-date 互相钳住，这里不用再纠正。
+ */
+function onDateRangeChange() {
+  datePreset.value = 'custom'
+  emit('apply')
+}
 
 function handleDatePreset(preset: 'ALL' | 'today' | '7d' | 'month' | '30d') {
   datePreset.value = preset
@@ -175,25 +123,35 @@ function handleResetAll() {
   <div class="fb-filter-panel">
     <div class="fb-filter-row">
       <!-- 发生时间 -->
-      <div class="fb-filter-item">
-        <input
-          v-model="startDateString"
-          id="purchase-filter-date-from"
-          type="date"
-          class="fb-input"
+      <div class="fb-filter-item date-range-box">
+        <DatePicker
+          v-model="filters.dateFrom"
+          input-id="purchase-filter-date-from"
+          date-format="yy-mm-dd"
+          placeholder="开始日期"
+          show-icon
+          icon-display="input"
+          show-clear
+          class="fui-datepicker"
           aria-label="开始日期"
-          :max="endDateString || undefined"
-          style="width: 130px"
+          :max-date="filters.dateTo || undefined"
+          @date-select="onDateRangeChange"
+          @clear="onDateRangeChange"
         />
-        <span aria-hidden="true" style="color: var(--fui-text-3)">至</span>
-        <input
-          v-model="endDateString"
-          id="purchase-filter-date-to"
-          type="date"
-          class="fb-input"
+        <span class="range-separator" aria-hidden="true">至</span>
+        <DatePicker
+          v-model="filters.dateTo"
+          input-id="purchase-filter-date-to"
+          date-format="yy-mm-dd"
+          placeholder="结束日期"
+          show-icon
+          icon-display="input"
+          show-clear
+          class="fui-datepicker"
           aria-label="结束日期"
-          :min="startDateString || undefined"
-          style="width: 130px"
+          :min-date="filters.dateFrom || undefined"
+          @date-select="onDateRangeChange"
+          @clear="onDateRangeChange"
         />
       </div>
 

@@ -426,18 +426,16 @@ onMounted(load)
           />
         </div>
 
-        <Button
+        <button
           v-if="hasFilters"
-          size="small"
-          severity="secondary"
-          text
-          class="fui-filter-reset-btn"
+          type="button"
+          class="clear-filter-btn"
           title="重置所有筛选"
           @click="resetFilters"
         >
-          <FluentIcon name="dismiss" :size="12" />
+          <FluentIcon name="filter-dismiss" :size="13" />
           <span>重置筛选</span>
-        </Button>
+        </button>
       </div>
 
       <div class="filter-actions">
@@ -897,31 +895,40 @@ onMounted(load)
   width: 100%;
 }
 
+/* 搜索框只占固定宽度、不再 flex:1 吃掉整行剩余空间，
+   否则它会把后面的「重置筛选」一路顶到筛选行最右边 */
 .search-item {
-  flex: 1;
-  min-width: 240px;
+  flex: 0 1 300px;
+  min-width: 200px;
 }
 
 .fui-filter-card :deep(.pm-search-box) {
   width: 100%;
 }
 
-.fui-filter-reset-btn {
+/* 与 CustomerView 的「清除筛选」同一种无边框品牌色文字按钮，hover 才上底色。
+   紧跟在搜索框后面，不推到筛选行尾部 */
+.clear-filter-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 32px;
-  padding: 0 8px;
+  gap: 5px;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  padding: 4px 8px;
   border-radius: var(--fui-radius-md);
-  color: var(--fui-text-3);
+  font-family: inherit;
   font-size: 12px;
+  color: var(--fui-brand);
   cursor: pointer;
   white-space: nowrap;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.fui-filter-reset-btn:hover {
-  color: var(--fui-brand);
-  background: var(--fui-neutral-hover);
+.clear-filter-btn:hover {
+  background-color: var(--fui-brand-subtle);
 }
 
 .filter-actions {

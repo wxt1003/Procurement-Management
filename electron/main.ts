@@ -1,9 +1,10 @@
-import { app, BrowserWindow, Menu, dialog, ipcMain, screen } from 'electron'
+import { app, BrowserWindow, Menu, dialog, ipcMain, screen, shell } from 'electron'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import fs from 'node:fs'
 import { startApiServer, type ApiServerHandle } from '../backend/server'
 import {
+  BACKUP_DIR_CHANNELS,
   LOCAL_API_BASE_URL,
   REMOTE_CONFIG_CHANNELS,
   WINDOW_CONTROL_CHANNELS,
@@ -203,6 +204,31 @@ function registerRemoteConfigIpc() {
   })
 }
 
+function registerBackupDirIpc() {
+  // 浏览器里拿不到真实目录路径，所以选目录只能走主进程的系统对话框
+  ipcMain.handle(BACKUP_DIR_CHANNELS.pick, async (_event, rawCurrentDir: unknown) => {
+    const currentDir = String(rawCurrentDir ?? '').trim()
+    const result = await dialog.showOpenDialog(win ?? undefined as unknown as BrowserWindow, {
+      title: '选择数据库备份目录',
+      defaultPath: currentDir && fs.existsSync(currentDir) ? currentDir : undefined,
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    if (result.canceled || result.filePaths.length === 0) return ''
+    return result.filePaths[0]
+  })
+
+  ipcMain.handle(BACKUP_DIR_CHANNELS.reveal, async (_event, rawDir: unknown) => {
+    const dir = String(rawDir ?? '').trim()
+    if (!dir) return
+    try {
+      fs.mkdirSync(dir, { recursive: true })
+      await shell.openPath(dir)
+    } catch (error) {
+      console.error('[backup] open dir failed:', error)
+    }
+  })
+}
+
 function registerWindowControlIpc() {
   ipcMain.handle(WINDOW_CONTROL_CHANNELS.minimize, () => {
     win?.minimize()
@@ -360,6 +386,7 @@ app.whenReady().then(async () => {
   try {
     registerRemoteConfigIpc()
     registerWindowControlIpc()
+    registerBackupDirIpc()
 
     const stored = readStoredConfig()
     if (stored.apiBaseUrl) {

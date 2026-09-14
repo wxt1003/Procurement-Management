@@ -24,6 +24,10 @@ const props = defineProps<{
   detailLoading: boolean
   /** 阶段 4a：只读换算展示。返回 null 表示这一行算不出来，直接不显示 */
   describeConversion: (row: ConvertibleRow) => ConversionDisplay | null
+  /** 已勾选待导出的明细行 id，跨采购单累计，收起单据也不清空 */
+  selectedItemIds: Set<number>
+  selectedCount: number
+  selectedOrderCount: number
 }>()
 
 /** 除不尽要看得见：它是「换算录错了」最直接的信号（也可能是厂家允许拆整）。 */
@@ -69,9 +73,24 @@ const emit = defineEmits<{
   filterPick: [value: PickState | null]
   filterPay: [value: PayStatus | null]
   refresh: []
+  toggleItemSelect: [item: PurchaseOrderItem]
+  toggleOrderItemsSelect: [checked: boolean]
+  clearSelection: []
+  exportExcel: []
+  exportImage: []
 }>()
 
 const COLUMN_COUNT = 9
+
+function isItemSelected(item: PurchaseOrderItem) {
+  return props.selectedItemIds.has(item.id)
+}
+
+/** 展开这张单的明细是否已全选（空明细不算全选，否则表头勾会误导） */
+const isExpandedAllSelected = computed(() => {
+  const items = props.expandedDetail?.items ?? []
+  return items.length > 0 && items.every(item => props.selectedItemIds.has(item.id))
+})
 
 function formatQty(value: number) {
   return Number(value ?? 0).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
@@ -256,6 +275,32 @@ const pageTotals = computed(() => ({
 
       <!-- 新建入口统一放在上方录入区，这里不重复 -->
       <div class="fb-grid-toolbar-right">
+        <!-- 勾选是跨采购单累计的，所以这条一直挂在工具栏上，不随展开的单据走 -->
+        <template v-if="selectedCount > 0">
+          <span class="fb-chip po-export-chip">
+            已选 {{ selectedCount }} 个编号<template v-if="selectedOrderCount > 1"> · {{ selectedOrderCount }} 张单</template>
+          </span>
+          <button
+            type="button"
+            class="fb-btn sm"
+            title="按勾选的编号导出 Excel（含上车费，不含整单费用）"
+            @click="emit('exportExcel')"
+          >
+            <FluentIcon name="document-table" :size="14" /> 导出 Excel
+          </button>
+          <button
+            type="button"
+            class="fb-btn sm"
+            title="按勾选的编号导出 PNG 图片（含上车费，不含整单费用）"
+            @click="emit('exportImage')"
+          >
+            <FluentIcon name="image" :size="14" /> 导出图片
+          </button>
+          <button type="button" class="fb-btn sm" title="清空已勾选的编号" @click="emit('clearSelection')">
+            <FluentIcon name="dismiss" :size="14" /> 清空
+          </button>
+          <div class="fb-toolbar-divider"></div>
+        </template>
         <button type="button" class="fb-btn sm" title="刷新最新数据" @click="emit('refresh')">
           <FluentIcon name="refresh" :size="14" /> 刷新
         </button>
@@ -426,6 +471,15 @@ const pageTotals = computed(() => ({
                     <table class="po-item-table" aria-label="采购单编号明细">
                       <thead>
                         <tr>
+                          <th scope="col" style="width: 34px; text-align: center">
+                            <input
+                              type="checkbox"
+                              :checked="isExpandedAllSelected"
+                              :aria-label="`勾选 ${expandedDetail.orderNo} 的全部编号`"
+                              title="勾选本单全部编号"
+                              @change="emit('toggleOrderItemsSelect', ($event.target as HTMLInputElement).checked)"
+                            />
+                          </th>
                           <th scope="col" style="width: 132px">商品编号</th>
                           <th scope="col" style="min-width: 120px">规格</th>
                           <th scope="col" style="width: 82px" title="色号（批次号）">色号</th>
@@ -443,8 +497,16 @@ const pageTotals = computed(() => ({
                         <tr
                           v-for="item in expandedDetail.items"
                           :key="item.id"
-                          :class="{ 'is-cleared': item.remainingQty <= 0 }"
+                          :class="{ 'is-cleared': item.remainingQty <= 0, 'is-export-selected': isItemSelected(item) }"
                         >
+                          <td style="text-align: center">
+                            <input
+                              type="checkbox"
+                              :checked="isItemSelected(item)"
+                              :aria-label="`勾选 ${item.code} 用于导出`"
+                              @change="emit('toggleItemSelect', item)"
+                            />
+                          </td>
                           <td class="tnum po-item-code">{{ item.code }}</td>
                           <td class="po-item-spec" :title="item.spec">
                             {{ item.spec || '—' }}<template v-if="item.unit"> · {{ item.unit }}</template>

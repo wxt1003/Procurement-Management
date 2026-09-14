@@ -176,3 +176,32 @@
 .segmented-tabs {
   background-color: var(--fui-segmented-bg, var(--bg-app, #F8F8F8)) !important;
 }
+
+/* ── 全局筛选日期控件（以 LogView 的筛选行为准，四处页面统一） ──
+   PrimeVue DatePicker + 内置输入框图标；高度钉死 32px，
+   因为 Aura 的高度是 padding + 行高算出来的，不钉就会和同一行的搜索框差几个像素。 */
+.fui-datepicker {
+  width: 145px;
+  flex-shrink: 0;
+}
+
+.fui-datepicker .p-inputtext {
+  height: 32px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* 起止日期成对出现时的容器与「至」分隔符 */
+.date-range-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.range-separator {
+  color: var(--fui-text-3);
+  font-size: 12px;
+  font-weight: 500;
+  user-select: none;
+}

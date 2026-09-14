@@ -24,7 +24,14 @@ function isSettledAmount(v: number) {
   return moneyToCents(v) === 0
 }
 
-export function useLedgerFilters(ledgers: { value: Ledger[] }) {
+/**
+ * @param reminderCountByLedger 账本 id → 待办笔数。传了就把有待办的地址置顶，
+ *   不传（或为空）时排序行为和以前完全一致。
+ */
+export function useLedgerFilters(
+  ledgers: { value: Ledger[] },
+  reminderCountByLedger?: { value: Map<number, number> },
+) {
   const filters = ref<{ status: LedgerStatus | ''; type: CustomerType | ''; search: string }>({
     status: 'ACTIVE',
     type: '',
@@ -46,7 +53,14 @@ export function useLedgerFilters(ledgers: { value: Ledger[] }) {
         || (l.recipient || '').toLowerCase().includes(q)
         || (l.recipientPhone || '').includes(q)
     })
+    const reminders = reminderCountByLedger?.value
     return rows.slice().sort((a, b) => {
+      // 有待同步流水的地址一律置顶：这是要动手处理的活儿，不该被金额/时间排序埋到列表中段。
+      // 组内仍按下面选中的排序规则走，所以置顶只影响分组先后，不打乱各自的次序。
+      if (reminders) {
+        const pinned = (reminders.get(b.id) ? 1 : 0) - (reminders.get(a.id) ? 1 : 0)
+        if (pinned) return pinned
+      }
       switch (sortMode.value) {
         case 'amountDesc':
           return Math.abs(moneyToCents(b.total)) - Math.abs(moneyToCents(a.total)) || compareDate(a.lastTx, b.lastTx, true)

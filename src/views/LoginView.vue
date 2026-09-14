@@ -20,7 +20,7 @@
             <span class="gradient-text">与多终端数据同步系统</span>
           </h1>
           <p class="hero-description">
-            专为中小型企业与零售经营打造的高性能、多用户协同、离线就绪的采购、库存及财务全流程数字化管理平台。
+            一款高性能、多用户协同、离线就绪的采购、库存及财务全流程数字化管理平台。
           </p>
         </div>
 
@@ -40,7 +40,7 @@
             </div>
           </div>
           <div class="feature-card">
-            <div class="feature-icon"><FluentIcon name="data-trending" :size="20" /></div>
+            <div class="feature-icon"><FluentIcon name="chart" :size="20" /></div>
             <div class="feature-info">
               <h4>财务流水一致性</h4>
               <p>资金流水与欠款账本解耦，严格审计防挂账丢失</p>

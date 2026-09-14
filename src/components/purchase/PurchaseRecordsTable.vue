@@ -266,6 +266,31 @@ function getPaymentTooltipConfig(r: PurchaseRecord) {
   return richTooltip(body)
 }
 
+function getSupplierTooltipConfig(r: PurchaseRecord) {
+  if (!r.supplierName) return undefined
+  const body = [
+    `<div class="tt-title">供货商信息</div>`,
+    ttRow('供货商', r.supplierName),
+    r.supplierType ? ttRow('类型', supplierTypeLabel(r.supplierType)) : '',
+    `<div class="tt-hint">点击复制按钮可复制供货商名称</div>`,
+  ].join('')
+  return richTooltip(body)
+}
+
+function getCodeTooltipConfig(r: PurchaseRecord) {
+  if (!r.code) return undefined
+  const spec = props.formatSpecDisplay(r.spec, r.specUnit)
+  const body = [
+    `<div class="tt-title">商品编号</div>`,
+    ttRow('编号', r.code, true),
+    spec ? ttRow('规格', spec) : '',
+    r.colorCode ? ttRow('色号 (批次)', r.colorCode, true) : '',
+    r.unit ? ttRow('单位', r.unit) : '',
+    `<div class="tt-hint">点击复制按钮可复制商品编号</div>`,
+  ].join('')
+  return richTooltip(body)
+}
+
 function getAddressTooltipConfig(r: PurchaseRecord) {
   if (!r.address) return undefined
   return richTooltip(`<div class="tt-title">送货地址</div><div class="tt-text">${escapeHtml(r.address)}</div>`)
@@ -562,7 +587,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
             <td class="tnum" style="color: var(--fui-text-3)">{{ r.date }}</td>
 
             <!-- Code (Primary Key Column) -->
-            <td class="cell-code" :title="r.code || ''">
+            <td class="cell-code" v-tooltip.top="getCodeTooltipConfig(r)">
               <div class="copyable-cell">
                 <div style="display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; overflow: hidden">
                   <strong class="cell-truncate-text tnum" style="font-weight: 600; color: var(--fui-text-1)">{{ r.code }}</strong>
@@ -580,7 +605,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
             </td>
 
             <!-- Supplier -->
-            <td class="cell-supplier" :title="r.supplierName || ''">
+            <td class="cell-supplier" v-tooltip.top="getSupplierTooltipConfig(r)">
               <div class="copyable-cell">
                 <span class="pv-supplier-cell">
                   <span

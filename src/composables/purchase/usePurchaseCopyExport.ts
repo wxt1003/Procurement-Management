@@ -3,6 +3,7 @@ import type { ToastMessageOptions } from 'primevue/toast'
 import { getPurchaseRecords } from '../../services/purchaseService'
 import { downloadExcel as downloadExcelFile } from '../../utils/excel'
 import { copyTextToClipboard } from '../../utils/clipboard'
+import { buildTableImageBlob } from '../../utils/tableImage'
 import { errMsg } from '../../utils/errors'
 import {
   formatSignedNumber,
@@ -94,6 +95,7 @@ export function usePurchaseCopyExport({ showToast, buildRecordFilters, total, pa
       row.supplierName || '',
       row.code,
       formatPurchaseCopySpec(row),
+      row.colorCode || '',
       formatSignedNumber(row.qty),
       row.unit || '',
       Number(row.price || 0).toFixed(2),
@@ -121,96 +123,18 @@ export function usePurchaseCopyExport({ showToast, buildRecordFilters, total, pa
   }
 
   function buildPurchaseCopyImageBlob(rows: PurchaseRecord[]) {
-    const headers = ['供货商', '编号', '规格', '数量', '单位', '单价']
-    const body = rows.map(row => [
-      row.supplierName || '',
-      row.code,
-      formatPurchaseCopySpec(row),
-      formatSignedNumber(row.qty),
-      row.unit || '',
-      Number(row.price || 0).toFixed(2),
-    ])
-
-    const canvas = document.createElement('canvas')
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return Promise.reject(new Error('无法创建图片'))
-
-    const dpr = Math.max(1, window.devicePixelRatio || 1)
-    const paddingX = 16
-    const tablePadding = 18
-    const headerHeight = 38
-    const rowHeight = 36
-    const font = '14px Microsoft YaHei, PingFang SC, Arial, sans-serif'
-    const headerFont = '700 14px Microsoft YaHei, PingFang SC, Arial, sans-serif'
-    const minWidths = [160, 120, 220, 92, 82, 96]
-
-    ctx.font = font
-    const colWidths = headers.map((header, index) => {
-      const values = [header, ...body.map(row => row[index] || '')]
-      const measured = Math.ceil(Math.max(...values.map(value => ctx.measureText(value).width)) + paddingX * 2)
-      return Math.max(minWidths[index], measured)
-    })
-
-    const width = tablePadding * 2 + colWidths.reduce((sum, width) => sum + width, 0)
-    const height = tablePadding * 2 + headerHeight + rowHeight * Math.max(1, body.length)
-    canvas.width = Math.ceil(width * dpr)
-    canvas.height = Math.ceil(height * dpr)
-    canvas.style.width = `${width}px`
-    canvas.style.height = `${height}px`
-    ctx.scale(dpr, dpr)
-
-    ctx.fillStyle = '#ffffff'
-    ctx.fillRect(0, 0, width, height)
-    ctx.strokeStyle = '#d1d5db'
-    ctx.lineWidth = 1
-
-    let x = tablePadding
-    const y = tablePadding
-    ctx.fillStyle = '#f8fafc'
-    ctx.fillRect(tablePadding, y, width - tablePadding * 2, headerHeight)
-    ctx.font = headerFont
-    ctx.fillStyle = '#111827'
-    headers.forEach((header, index) => {
-      ctx.fillText(header, x + paddingX, y + 24)
-      x += colWidths[index]
-    })
-
-    ctx.font = font
-    body.forEach((row, rowIndex) => {
-      const rowY = y + headerHeight + rowIndex * rowHeight
-      ctx.fillStyle = rowIndex % 2 === 0 ? '#ffffff' : '#f9fafb'
-      ctx.fillRect(tablePadding, rowY, width - tablePadding * 2, rowHeight)
-      ctx.fillStyle = '#1f2937'
-      x = tablePadding
-      row.forEach((value, index) => {
-        ctx.fillText(value || '-', x + paddingX, rowY + 23)
-        x += colWidths[index]
-      })
-    })
-
-    x = tablePadding
-    ctx.strokeStyle = '#d1d5db'
-    ctx.strokeRect(tablePadding, y, width - tablePadding * 2, headerHeight + rowHeight * Math.max(1, body.length))
-    for (const colWidth of colWidths.slice(0, -1)) {
-      x += colWidth
-      ctx.beginPath()
-      ctx.moveTo(x, y)
-      ctx.lineTo(x, y + headerHeight + rowHeight * Math.max(1, body.length))
-      ctx.stroke()
-    }
-    for (let i = 1; i <= body.length; i += 1) {
-      const lineY = y + headerHeight + rowHeight * i
-      ctx.beginPath()
-      ctx.moveTo(tablePadding, lineY)
-      ctx.lineTo(width - tablePadding, lineY)
-      ctx.stroke()
-    }
-
-    return new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(blob => {
-        if (blob) resolve(blob)
-        else reject(new Error('生成图片失败'))
-      }, 'image/png')
+    return buildTableImageBlob({
+      headers: ['供货商', '编号', '规格', '色号', '数量', '单位', '单价'],
+      rows: rows.map(row => [
+        row.supplierName || '',
+        row.code,
+        formatPurchaseCopySpec(row),
+        row.colorCode || '',
+        formatSignedNumber(row.qty),
+        row.unit || '',
+        Number(row.price || 0).toFixed(2),
+      ]),
+      minWidths: [160, 120, 220, 96, 92, 82, 96],
     })
   }
 

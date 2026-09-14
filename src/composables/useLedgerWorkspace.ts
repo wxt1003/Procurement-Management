@@ -39,7 +39,36 @@ function createLedgerWorkspaceController() {
   const inlineLedger = ref<Ledger | null>(null)
   const inlineTx     = ref<DebtTransaction[]>([])
 
-  const { filters, hideSettledActiveLedgers, sortMode, filtered } = useLedgerFilters(ledgers)
+  /**
+   * 能真正动手处理的待办 —— 已归档账本的待办进不了这里。
+   *
+   * 角标、横幅、Popover 列表、地址行 pill、列表置顶排序**全部**走这一份，
+   * 口径由构造保证一致：不会再出现「横幅说 3 笔、列表里却只找得到 2 个带 pill 的地址，
+   * 点第 3 笔只弹一句『账本已归档』」这种对不上的情况。办不了的活儿不进计数。
+   */
+  const actionableReminders = computed(() =>
+    paymentReminders.value.filter(reminder => reminder.ledgerStatus === 'ACTIVE'))
+
+  /** 每个账本的待办笔数 —— 地址行 pill + 列表置顶排序的数据源 */
+  const reminderCountByLedger = computed(() => {
+    const map = new Map<number, number>()
+    for (const reminder of actionableReminders.value) {
+      map.set(reminder.ledgerId, (map.get(reminder.ledgerId) || 0) + 1)
+    }
+    return map
+  })
+
+  /**
+   * 横幅「查看 N 笔待办」→ 打开工具栏那个 Popover。
+   * 两个组件不在同一棵子树上，借共享控制器传信号；用自增计数而不是布尔，
+   * 这样「打开 → 手动关掉 → 再点横幅」第二次也能正常弹出。
+   */
+  const reminderPanelOpenRequest = ref(0)
+  function openReminderPanel() {
+    reminderPanelOpenRequest.value++
+  }
+
+  const { filters, hideSettledActiveLedgers, sortMode, filtered } = useLedgerFilters(ledgers, reminderCountByLedger)
   const {
     printGeneratedAt,
     printMode,
@@ -291,6 +320,8 @@ function createLedgerWorkspaceController() {
     }
     editingTx.value = null
     activePaymentReminder.value = null
+    // 普通记账不该继承上一次待办/定金留下的预填（closeTxModal 的清理是延迟 150ms 的）
+    paymentPrefill.value = null
     txModalLedger.value = cloneLedgerForTxModal(inlineLedger.value)
     txModalMode.value = mode
     txModalVisible.value = true
@@ -528,7 +559,10 @@ function createLedgerWorkspaceController() {
     // Data
     ledgers,
     paymentReminders,
+    actionableReminders,
     remindersLoading,
+    reminderCountByLedger,
+    reminderPanelOpenRequest,
     loading,
     // Filters
     filters,
@@ -581,6 +615,7 @@ function createLedgerWorkspaceController() {
     closeTxModal,
     openTxForm,
     openPaymentReminder,
+    openReminderPanel,
     openEditTx,
     onSaveTx,
     onDeleteTx,

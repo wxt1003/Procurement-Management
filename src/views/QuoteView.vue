@@ -52,6 +52,9 @@ const statusTooltip = computed(() => {
 })
 async function loadStats() { try { stats.value = await getQuoteStats() } catch { /* 统计失败不阻塞列表 */ } }
 function applyFilters() { page.value = 1; load() }
+/** 时间默认是「近 30 天」，不是「全部」，所以它偏离默认值也算一个生效中的筛选 */
+const hasFilters = computed(() => Boolean(search.value.trim()) || status.value !== '' || period.value !== '30')
+function resetFilters() { search.value = ''; status.value = ''; period.value = '30'; applyFilters() }
 function onPageSizeChange(size:number) { pageSize.value = size; page.value = 1; load() }
 watch(search, (_, __, onCleanup) => {
   const timer = window.setTimeout(() => applyFilters(), 300)
@@ -127,16 +130,17 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
     </header>
 
     <section class="toolbar-card" role="search" aria-label="报价单筛选工具栏">
-      <div class="search-wrap">
-        <FluentIcon name="search" :size="14" class="search-icon" />
-        <InputText
-          id="quote-search-input"
-          v-model="search"
-          placeholder="搜索单号、地址、客户或电话…"
-          aria-label="搜索单号、地址、客户或电话"
-          class="fui-search-input"
-        />
-      </div>
+      <Select
+        inputId="quote-period-filter"
+        v-model="period"
+        :options="periodOptions"
+        option-label="label"
+        option-value="value"
+        class="filter-select"
+        overlay-class="quote-filter-overlay"
+        aria-label="按时间筛选"
+        @change="applyFilters"
+      />
       <Select
         inputId="quote-status-filter"
         v-model="status"
@@ -149,17 +153,26 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
         aria-label="按状态筛选"
         @change="applyFilters"
       />
-      <Select
-        inputId="quote-period-filter"
-        v-model="period"
-        :options="periodOptions"
-        option-label="label"
-        option-value="value"
-        class="filter-select"
-        overlay-class="quote-filter-overlay"
-        aria-label="按时间筛选"
-        @change="applyFilters"
-      />
+      <div class="search-wrap">
+        <FluentIcon name="search" :size="14" class="search-icon" />
+        <InputText
+          id="quote-search-input"
+          v-model="search"
+          placeholder="搜索单号、地址、客户或电话…"
+          aria-label="搜索单号、地址、客户或电话"
+          class="fui-search-input"
+        />
+      </div>
+      <button
+        v-if="hasFilters"
+        type="button"
+        class="clear-filter-btn"
+        title="重置所有筛选条件"
+        @click="resetFilters"
+      >
+        <FluentIcon name="filter-dismiss" :size="13" />
+        <span>重置筛选</span>
+      </button>
       <span class="toolbar-spacer"></span>
       <span class="toolbar-note"></span>
     </section>
@@ -572,6 +585,31 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 
 .filter-select:hover {
   border-color: var(--fui-text-3) !important;
+}
+
+/* 与 CustomerView 的「清除筛选」同一种无边框品牌色文字按钮，hover 才上底色。
+   紧跟在筛选下拉后面，由后面的 spacer 负责撑开右侧空白 */
+.clear-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  padding: 4px 8px;
+  border-radius: var(--fui-radius-md);
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--fui-brand);
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.clear-filter-btn:hover {
+  background-color: var(--fui-brand-subtle);
 }
 
 .toolbar-spacer {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
+import DatePicker from 'primevue/datepicker'
 import FbSearchSelect from '../frappe/FbSearchSelect.vue'
 import type { Supplier } from '../../types'
 import type { PurchaseOrderFilterState } from '../../composables/purchase/usePurchaseOrders'
@@ -32,32 +33,13 @@ onBeforeUnmount(() => {
   if (searchTimer) clearTimeout(searchTimer)
 })
 
-function toIsoInput(value: Date | null) {
-  if (!value) return ''
-  const date = value instanceof Date ? value : new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-}
-
 const datePreset = ref<'ALL' | 'today' | '7d' | 'month' | '30d' | 'custom'>('ALL')
 
-const startDateString = computed({
-  get: () => toIsoInput(props.filters.dateFrom),
-  set: (value: string) => {
-    props.filters.dateFrom = value ? new Date(`${value}T00:00:00`) : null
-    datePreset.value = 'custom'
-    emit('apply')
-  },
-})
-
-const endDateString = computed({
-  get: () => toIsoInput(props.filters.dateTo),
-  set: (value: string) => {
-    props.filters.dateTo = value ? new Date(`${value}T00:00:00`) : null
-    datePreset.value = 'custom'
-    emit('apply')
-  },
-})
+/** 手动选/清日期 = 脱离快捷预设并立刻重查；起止先后由 min-date / max-date 互相钳住 */
+function onDateRangeChange() {
+  datePreset.value = 'custom'
+  emit('apply')
+}
 
 function handleDatePreset(preset: 'ALL' | 'today' | '7d' | 'month' | '30d') {
   datePreset.value = preset
@@ -104,25 +86,35 @@ function handleResetAll() {
   <div class="fb-filter-panel">
     <div class="fb-filter-row">
       <!-- 开单日期 -->
-      <div class="fb-filter-item">
-        <input
-          id="po-filter-date-from"
-          v-model="startDateString"
-          type="date"
-          class="fb-input"
+      <div class="fb-filter-item date-range-box">
+        <DatePicker
+          v-model="filters.dateFrom"
+          input-id="po-filter-date-from"
+          date-format="yy-mm-dd"
+          placeholder="开始日期"
+          show-icon
+          icon-display="input"
+          show-clear
+          class="fui-datepicker"
           aria-label="开单日期起"
-          :max="endDateString || undefined"
-          style="width: 130px"
+          :max-date="filters.dateTo || undefined"
+          @date-select="onDateRangeChange"
+          @clear="onDateRangeChange"
         />
-        <span aria-hidden="true" style="color: var(--fui-text-3)">至</span>
-        <input
-          id="po-filter-date-to"
-          v-model="endDateString"
-          type="date"
-          class="fb-input"
+        <span class="range-separator" aria-hidden="true">至</span>
+        <DatePicker
+          v-model="filters.dateTo"
+          input-id="po-filter-date-to"
+          date-format="yy-mm-dd"
+          placeholder="结束日期"
+          show-icon
+          icon-display="input"
+          show-clear
+          class="fui-datepicker"
           aria-label="开单日期止"
-          :min="startDateString || undefined"
-          style="width: 130px"
+          :min-date="filters.dateFrom || undefined"
+          @date-select="onDateRangeChange"
+          @clear="onDateRangeChange"
         />
       </div>
 

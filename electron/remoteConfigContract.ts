@@ -8,6 +8,11 @@ export const REMOTE_CONFIG_CHANNELS = {
   relaunch: 'remote-config:relaunch',
 } as const
 
+export const BACKUP_DIR_CHANNELS = {
+  pick: 'backup-dir:pick',
+  reveal: 'backup-dir:reveal',
+} as const
+
 export const WINDOW_CONTROL_CHANNELS = {
   minimize: 'window-control:minimize',
   toggleMaximize: 'window-control:toggle-maximize',
@@ -44,6 +49,10 @@ export interface DesktopBridge {
   getRemoteConfig(): Promise<RemoteConfigState>
   saveRemoteConfig(apiBaseUrl: string): Promise<RemoteConfigState>
   relaunch(): Promise<void>
+  /** 打开系统的文件夹选择框，取消返回 '' */
+  pickBackupDir?(currentDir: string): Promise<string>
+  /** 在资源管理器里打开备份目录 */
+  revealBackupDir?(dir: string): Promise<void>
   minimizeWindow?(): Promise<void>
   toggleMaximizeWindow?(): Promise<boolean>
   closeWindow?(): Promise<void>

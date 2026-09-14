@@ -36,6 +36,21 @@ export async function relaunchApp(): Promise<void> {
   await window.desktop.relaunch()
 }
 
+/** 打开系统文件夹选择框；取消或环境不支持时返回 ''。浏览器里拿不到真实路径，只能走桌面端。 */
+export async function pickBackupDir(currentDir: string): Promise<string> {
+  if (!window.desktop?.pickBackupDir) return ''
+  return await window.desktop.pickBackupDir(currentDir)
+}
+
+export function canPickBackupDir() {
+  return typeof window !== 'undefined' && !!window.desktop?.pickBackupDir
+}
+
+export async function revealBackupDir(dir: string): Promise<void> {
+  if (!window.desktop?.revealBackupDir) return
+  await window.desktop.revealBackupDir(dir)
+}
+
 /** Builds `http://host:port` from the two UI inputs; accepts a full URL pasted into `host`. */
 export function composeApiBaseUrl(host: string, port: string | number): string {
   const cleanHost = host.trim().replace(/\/+$/, '')

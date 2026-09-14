@@ -152,13 +152,14 @@ onBeforeUnmount(() => {
     <div class="ledger-actionbar">
       <div class="ledger-actionbar-left">
         <div class="date-picker-wrap">
-          <FluentIcon name="calendar" :size="14" class="date-picker-icon" />
+          <!-- 图标用 PrimeVue 内置的输入框图标，和 LogView 的筛选日期控件保持一致 -->
           <DatePicker
             v-model="selectedDate"
             date-format="yy-mm-dd"
             show-icon
             icon-display="input"
-            class="grid-date-picker"
+            class="grid-date-picker fui-datepicker"
+            aria-label="选择日期"
             :disabled="depositDialogVisible || debtOrderDialogVisible || Boolean(destructiveEditSyncKey)"
           />
         </div>

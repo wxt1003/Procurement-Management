@@ -1935,6 +1935,17 @@ input[type="date"].fb-input {
   font-weight: 600;
 }
 
+/* 勾选待导出的明细行：底色要压过 is-cleared 的灰，
+   否则已提完的行被选中后看不出来 */
+.po-item-table tbody tr.is-export-selected td {
+  background-color: var(--fui-brand-subtle);
+}
+
+/* 工具栏上的「已选 N 个编号」，跟着导出按钮一起出现 */
+.po-export-chip {
+  color: var(--fui-brand);
+}
+
 /* 换算展示（阶段 4a）：只读，不参与任何金额计算。
    除不尽用警示色，因为它多半意味着换算资料录错了。 */
 .spec-conversion {

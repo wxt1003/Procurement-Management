@@ -37,12 +37,13 @@ const emit = defineEmits<{
         <table class="fb-table">
           <thead>
             <tr>
-              <th style="width: 22%">供货商</th>
-              <th style="width: 18%">编号</th>
-              <th style="width: 24%">规格</th>
-              <th style="width: 12%; text-align: right">数量</th>
-              <th style="width: 10%; text-align: center">单位</th>
-              <th style="width: 14%; text-align: right">单价</th>
+              <th style="width: 20%">供货商</th>
+              <th style="width: 16%">编号</th>
+              <th style="width: 22%">规格</th>
+              <th style="width: 12%">色号</th>
+              <th style="width: 10%">数量</th>
+              <th style="width: 8%">单位</th>
+              <th style="width: 12%">单价</th>
             </tr>
           </thead>
           <tbody>
@@ -50,13 +51,20 @@ const emit = defineEmits<{
               <td :title="row.supplierName || ''" style="font-weight: 500">{{ row.supplierName || '—' }}</td>
               <td class="tnum" style="font-weight: 600">{{ row.code }}</td>
               <td :title="formatSpec(row)" style="color: var(--fui-text-3)">{{ formatSpec(row) }}</td>
+              <!-- 色号没录的显示占位符，空着分不清「没色号」和「漏录了」 -->
+              <td
+                class="tnum"
+                :style="{ color: row.colorCode ? 'var(--fui-text-1)' : 'var(--fui-text-disabled)' }"
+              >
+                {{ row.colorCode || '—' }}
+              </td>
               <td
                 class="num-cell"
                 :style="{ fontWeight: 600, color: row.qty < 0 ? 'var(--fui-status-danger-fg)' : 'var(--fui-text-1)' }"
               >
                 {{ formatQuantity(row.qty) }}
               </td>
-              <td style="text-align: center; color: var(--fui-text-3)">{{ row.unit }}</td>
+              <td style="color: var(--fui-text-3)">{{ row.unit }}</td>
               <td class="num-cell">¥{{ Number(row.price || 0).toFixed(2) }}</td>
             </tr>
           </tbody>
@@ -126,6 +134,18 @@ const emit = defineEmits<{
   max-height: 380px;
   overflow-y: auto;
   background: var(--fui-neutral-bg-1);
+}
+
+/* 预览表整列右对齐：复制出去的就是一张对账用的数字表，左对齐反而不好比 */
+.fb-copy-table-wrap :deep(.fb-table) th,
+.fb-copy-table-wrap :deep(.fb-table) td {
+  text-align: right;
+}
+
+/* 供货商是这张表的行首标识，不是数字，左对齐才扫得下来 */
+.fb-copy-table-wrap :deep(.fb-table) th:first-child,
+.fb-copy-table-wrap :deep(.fb-table) td:first-child {
+  text-align: left;
 }
 
 .fb-dialog-actions {
