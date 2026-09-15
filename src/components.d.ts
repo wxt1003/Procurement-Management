@@ -52,6 +52,7 @@ declare module 'vue' {
     LedgerPaymentReminderPanel: typeof import('./components/debt/LedgerPaymentReminderPanel.vue')['default']
     LedgerPrintSheets: typeof import('./components/debt/LedgerPrintSheets.vue')['default']
     LedgerReminderBar: typeof import('./components/debt/LedgerReminderBar.vue')['default']
+    LedgerReminderIgnoreDialog: typeof import('./components/debt/LedgerReminderIgnoreDialog.vue')['default']
     LedgerToolbar: typeof import('./components/debt/LedgerToolbar.vue')['default']
     LedgerTransactionPanel: typeof import('./components/debt/LedgerTransactionPanel.vue')['default']
     LedgerWorkspace: typeof import('./components/LedgerWorkspace.vue')['default']

@@ -21,6 +21,9 @@ export const CREATE_ACCOUNT_ENTRIES_TABLE_SQL = `
       remark         TEXT NOT NULL DEFAULT '',
       version        INTEGER NOT NULL DEFAULT 1,
       sort_order     INTEGER NOT NULL DEFAULT 0,
+      -- 非空即表示「用户确认这笔欠款入账在账本里已经记过了，别再提醒」。
+      -- 金额或欠款地址一改，这个判断就不再成立，applyAccountDayRows 会把它清掉。
+      payment_reminder_ignored_at TEXT NOT NULL DEFAULT '',
       created_at     TEXT NOT NULL,
       updated_at     TEXT NOT NULL,
       FOREIGN KEY (deposit_id) REFERENCES deposit_records(id),
@@ -492,6 +495,7 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'account_entries', column: 'sync_key', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'account_entries', column: 'debt_ledger_id', definition: 'INTEGER' },
   { table: 'account_entries', column: 'settlement_deposit_id', definition: 'INTEGER' },
+  { table: 'account_entries', column: 'payment_reminder_ignored_at', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'deposit_records', column: 'status', definition: "TEXT NOT NULL DEFAULT 'PENDING_DEDUCTION'" },
   { table: 'deposit_records', column: 'origin', definition: "TEXT NOT NULL DEFAULT 'MANUAL'" },
   { table: 'deposit_records', column: 'version', definition: 'INTEGER NOT NULL DEFAULT 1' },

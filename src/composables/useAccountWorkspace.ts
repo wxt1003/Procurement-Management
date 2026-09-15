@@ -12,7 +12,7 @@ import {
   reorderAccountEntries as reorderAccountEntriesCommand,
   saveAccountEntry,
 } from '../services/accountService'
-import { getLedgers } from '../services/debtService'
+import { getLedgers, getUnlinkedLedgerPayments } from '../services/debtService'
 import { createDeposit, deleteDeposit, getDeposit, getDeposits, updateDeposit } from '../services/depositService'
 import { ApiError } from '../services/api'
 import { errMsg } from '../utils/errors'
@@ -28,7 +28,7 @@ import { centsToMoney, moneyToCents, sumMoney } from '../utils/money'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import type { DataChangeEvent } from '../services/dataSync'
 import { ACCOUNT_ENTRY_TYPE_OPTIONS, depositStatusLabel, displayBillSubject, normalizeDepositStatus } from '../domain/accountPresentation'
-import type { AccountDirection, AccountEntry, AccountEntryDraft, AccountEntrySummary, AccountEntryType, DepositRecord, DepositRecordDraft, DepositStatus, Ledger, LinkedDepositDraft } from '../types'
+import type { AccountDirection, AccountEntry, AccountEntryDraft, AccountEntrySummary, AccountEntryType, DepositRecord, DepositRecordDraft, DepositStatus, Ledger, LinkedDepositDraft, UnlinkedLedgerPayment } from '../types'
 
 export type EntryRow = AccountEntryDraft & { id: number | string }
 export type AddRowEntry = EntryRow & { isAddRowEntry: true }
@@ -65,6 +65,7 @@ const debtOrderDialogVisible = ref(false)
 const debtOrderLoading = ref(false)
 const debtOrderSearch = ref('')
 const debtLedgers = ref<Ledger[]>([])
+const debtUnlinkedPayments = ref<UnlinkedLedgerPayment[]>([])
 const debtLedgerSelectedId = ref<number | null>(null)
 const debtOrderTargetSyncKey = ref<string | null>(null)
 const depositDialogVisible = ref(false)
@@ -242,16 +243,46 @@ const displayedMethodBalances = computed(() => {
   const visible = new Set(visibleBalanceMethods.value)
   return methodBalances.value.filter(item => visible.has(item.method))
 })
+const unlinkedPaymentByLedger = computed(() => {
+  const map = new Map<number, UnlinkedLedgerPayment>()
+  for (const item of debtUnlinkedPayments.value) map.set(item.ledgerId, item)
+  return map
+})
+
+function ledgerUnlinkedPayment(ledger: Ledger) {
+  return unlinkedPaymentByLedger.value.get(ledger.id) ?? null
+}
+
+/**
+ * 一个地址值得出现在这个选择器里，有两个理由：**还欠着钱**，
+ * 或者**账本里有钱还没进资金流水**。后者正是被自己冲平的那种地址——
+ * 欠款显示 0，但这次要记的金额就躺在那笔未入流水的收款里。
+ *
+ * 真正结清的地址（收款是从资金流水同步过去的，早已关联）照旧不列，列表不会变脏。
+ */
+const relevantDebtLedgers = computed(() =>
+  debtLedgers.value.filter(ledger =>
+    moneyToCents(ledger.total) > 0 || unlinkedPaymentByLedger.value.has(ledger.id)))
+
 const filteredDebtLedgers = computed(() => {
   const query = debtOrderSearch.value.trim().toLowerCase()
+  // 搜索跨**全部**在用地址：默认不显示不等于找不到，输入地址名永远能把它捞出来
   const matchedLedgers = query
     ? debtLedgers.value.filter(ledger =>
         [ledger.customer, ledger.address, ledger.phone, ledger.remark]
           .some(value => String(value ?? '').toLowerCase().includes(query)),
     )
-    : debtLedgers.value
-  return [...matchedLedgers].sort((a, b) => Number(b.total || 0) - Number(a.total || 0))
+    : relevantDebtLedgers.value
+  return [...matchedLedgers].sort((a, b) => {
+    // 有钱没进流水的排最前：本次要记的多半就是它们
+    const pending = Number(unlinkedPaymentByLedger.value.has(b.id)) - Number(unlinkedPaymentByLedger.value.has(a.id))
+    return pending || Number(b.total || 0) - Number(a.total || 0)
+  })
 })
+
+/** 默认视图下被收起的地址数——底部说明用，免得用户以为地址丢了 */
+const hiddenDebtLedgerCount = computed(() =>
+  debtOrderSearch.value.trim() ? 0 : debtLedgers.value.length - relevantDebtLedgers.value.length)
 const selectedDebtLedger = computed(() =>
   debtLedgers.value.find(ledger => ledger.id === debtLedgerSelectedId.value) ?? null,
 )
@@ -686,12 +717,27 @@ async function handleEntryTypeChange(row: EntryRow, entryType: AccountEntryType)
   row.subject = normalizeBillSubject(row.subject, activeDate.value, row)
 }
 
+/**
+ * 全量拉在用地址，**不再按「有欠款」筛掉**——筛选放到展示层。
+ *
+ * 原先在这里就砍掉 total <= 0 的地址，结果是一条死路：用户要是先在地址账本里
+ * 记了这笔收款，欠款当场被冲平，回到资金流水页这个地址就从列表里消失了，
+ * 连选都选不中。而后端从来没要求「欠款入账必须对着还欠钱的地址」，
+ * 这个假设是前端单方面加的。
+ *
+ * 同时拉一份「账本记了但没进资金流水」的收款：那笔钱不是没了，
+ * 只是从 total 挪进了这里，得让用户在选地址时看得见。
+ */
 async function loadDebtLedgers(force = false) {
   if (debtLedgers.value.length && !force) return
   debtOrderLoading.value = true
   try {
-    debtLedgers.value = (await getLedgers())
-      .filter(ledger => ledger.status === 'ACTIVE' && moneyToCents(ledger.total) > 0)
+    const [ledgers, unlinked] = await Promise.all([
+      getLedgers(),
+      getUnlinkedLedgerPayments(activeDate.value),
+    ])
+    debtLedgers.value = ledgers.filter(ledger => ledger.status === 'ACTIVE')
+    debtUnlinkedPayments.value = unlinked
   } finally {
     debtOrderLoading.value = false
   }
@@ -2403,6 +2449,8 @@ watch(accountSubView, (view) => {
     updateEntryPaymentMethod,
     handleEntryTypeChange,
     loadDebtLedgers,
+    ledgerUnlinkedPayment,
+    hiddenDebtLedgerCount,
     openDebtOrderDialog,
     selectDebtLedger,
     applyDebtOrderSelection,

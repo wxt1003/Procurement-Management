@@ -3,6 +3,7 @@ import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Dialog from 'primevue/dialog'
 import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
+import type { Ledger } from '../../types'
 
 const {
   debtOrderDialogVisible,
@@ -20,7 +21,26 @@ const {
   handleDebtOrderDialogHide,
   debtOrderAmountClass,
   debtLedgerBalanceLabel,
+  ledgerUnlinkedPayment,
+  hiddenDebtLedgerCount,
 } = useAccountWorkspace()
+
+/**
+ * 「账本记了、但没进资金流水」的提示文案。
+ *
+ * 这一行是给**被自己冲平的地址**准备的：用户先在地址账本里记了收款，
+ * 欠款当场归零，回到这里只看见「欠款 ¥0」，反而不知道这次该记多少。
+ * 钱没丢，只是从欠款余额挪进了这笔还没有来源的收款里 —— 所以把它原样写出来，
+ * 金额和日期都给全，不去合成一个账本页对不上的数字。
+ */
+function unlinkedNote(ledger: Ledger) {
+  const pending = ledgerUnlinkedPayment(ledger)
+  if (!pending) return ''
+  const amount = `¥${pending.amount.toLocaleString()}`
+  return pending.count > 1
+    ? `账本有 ${pending.count} 笔共 ${amount} 收款未进流水（最近 ${pending.latestDate}）`
+    : `账本有 1 笔 ${amount} 收款未进流水（${pending.latestDate}）`
+}
 </script>
 
 <template>
@@ -71,6 +91,11 @@ const {
               <button type="button" class="debt-order-remove" :aria-label="`移除 ${selectedDebtLedger.address}`" @click="debtLedgerSelectedId = null">
                 <FluentIcon name="dismiss" :size="12" />
               </button>
+              <!-- 确认前最后一眼也要看得见：这地址的欠款为什么是 0、这次该记多少 -->
+              <span v-if="unlinkedNote(selectedDebtLedger)" class="debt-order-unlinked">
+                <FluentIcon name="warning" :size="13" />
+                <span>{{ unlinkedNote(selectedDebtLedger) }}</span>
+              </span>
             </article>
 
             <div v-if="!debtOrderLoading && !selectedDebtLedger" class="debt-order-empty debt-order-empty--selected">
@@ -84,7 +109,7 @@ const {
           <header class="debt-order-source-head">
             <div>
               <span>欠款地址列表</span>
-              <strong>仅显示有欠款的地址，有结余的账本请在欠款管理里操作</strong>
+              <strong>显示还有欠款、或账本里有收款未进流水的地址；搜索可查全部地址</strong>
             </div>
             <FluentIcon name="receipt" :size="16" />
           </header>
@@ -116,6 +141,10 @@ const {
 
           <div class="debt-order-count">
             <span>搜索结果 <strong>{{ filteredDebtLedgers.length }}</strong> / {{ debtLedgers.length }} 个地址</span>
+            <!-- 收起来的地址得交代一声，否则用户会以为地址丢了（以前就是直接消失） -->
+            <span v-if="hiddenDebtLedgerCount > 0" class="debt-order-count-hint">
+              已结清的 {{ hiddenDebtLedgerCount }} 个地址未列出，搜地址名可直接选中
+            </span>
           </div>
 
           <div class="debt-order-list">
@@ -145,11 +174,15 @@ const {
                   {{ debtLedgerBalanceLabel(ledger.total) }}
                 </span>
               </span>
+              <span v-if="unlinkedNote(ledger)" class="debt-order-unlinked">
+                <FluentIcon name="warning" :size="13" />
+                <span>{{ unlinkedNote(ledger) }}</span>
+              </span>
             </button>
 
             <div v-if="!debtOrderLoading && !filteredDebtLedgers.length" class="debt-order-empty">
               <FluentIcon name="filter-off" :size="24" />
-              <span>没有找到有欠款或结余的地址</span>
+              <span>{{ debtOrderSearch.trim() ? '没有找到匹配的地址' : '暂无有欠款或待入流水收款的地址，搜索地址名可查全部' }}</span>
             </div>
             <div v-if="debtOrderLoading" class="debt-order-empty">
               <FluentIcon name="sync" :size="24" class="spin" />

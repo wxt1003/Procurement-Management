@@ -336,9 +336,22 @@ export function createDebtTransaction(db: AppDatabase, data: DebtTransactionInpu
     if (!ledger) throw new Error('账本不存在')
     if (ledger.status === 'ARCHIVED') throw new Error('已归档账本不可记账')
     if (clean.type === 'DEBT') assertUniqueDebtOrderNo(db, clean.orderNo)
+    const autoClaimedKey = clean.type === 'PAYMENT' && !clean.sourceType && !clean.depositId
+      ? findClaimableAccountPaymentReminderKey(db, clean.ledgerId, clean.amountCents, clean.date)
+      : null
+    if (autoClaimedKey) {
+      clean.sourceType = ACCOUNT_PAYMENT_REMINDER_SOURCE
+      clean.sourceKey = autoClaimedKey
+    }
     const reminderSource = clean.sourceType === ACCOUNT_PAYMENT_REMINDER_SOURCE
       ? assertAccountPaymentReminderSource(db, clean)
       : null
+    if (reminderSource) {
+      // 账本真记上了，用户之前那句「这笔不用提醒」就作废：否则日后这笔收款被删掉，
+      // 待办会被一个陈年的忽略标记继续压着不冒头。
+      db.prepare("UPDATE account_entries SET payment_reminder_ignored_at = '' WHERE sync_key = ?")
+        .run(clean.sourceKey)
+    }
     claimDepositForDebtTransaction(db, clean)
     const existingReminder = reminderSource
       ? db.prepare(`
@@ -726,6 +739,158 @@ export function normalizeDebtTransactionInput(data: DebtTransactionInput) {
     sourceKey,
     remark: String(data.remark ?? '').trim(),
   }
+}
+
+/**
+ * 手动录入的收款，去认领一条还没人管的「欠款入账」待办；认不到就返回 null。
+ *
+ * 待办的消解条件是 debt_transactions.source_key 对得上 account_entries.sync_key。
+ * 走待办快捷入口时前端会把 syncKey 一路带进来，而用户自己翻到地址手录同一笔钱时
+ * 什么都不带——于是钱记上了、待办还挂着，只能再点一次快捷入口补一条重复流水。
+ * 这里补的就是这一跳：金额和地址都对得上的那笔，就是资金流水在等的那笔。
+ *
+ * **不比日期**。资金流水记的是钱到账那天，用户往往隔天才想起来补账本，而手录表单的
+ * 日期默认是今天，两边天然对不上。这也正是 assertAccountPaymentReminderSource 的
+ * 既有口径——它校验 entry_type / 地址 / 金额，从来不看日期。
+ *
+ * 同地址同金额有多条待认领时，按「日期撞上的优先，其次最早的」取一条：金额既然相同，
+ * 认哪条对余额都没区别，剩下的继续挂着，待办笔数仍然对得上真实缺口。
+ *
+ * 带定金的收款不参与认领：那是定金抵扣，不是资金流水里的现金到账。
+ */
+export function findClaimableAccountPaymentReminderKey(
+  db: AppDatabase,
+  ledgerId: number,
+  amountCents: number,
+  date: string,
+) {
+  if (!ledgerId || amountCents <= 0) return null
+  const row = db.prepare(`
+    SELECT a.sync_key
+    FROM account_entries a
+    WHERE a.entry_type = '欠款入账'
+      AND a.debt_ledger_id = ?
+      AND a.amount_cents = ?
+      AND a.amount_cents > 0
+      AND TRIM(COALESCE(a.sync_key, '')) <> ''
+      AND NOT EXISTS (
+        SELECT 1
+        FROM debt_transactions t
+        WHERE (
+            (t.source_type = ? AND t.source_key = a.sync_key)
+            OR (
+              t.source_type = ?
+              AND (t.source_key = a.sync_key OR t.source_key LIKE a.sync_key || ':%')
+            )
+          )
+          AND COALESCE(t.deleted_at, '') = ''
+      )
+    ORDER BY CASE WHEN a.date = ? THEN 0 ELSE 1 END, a.date ASC, a.id ASC
+    LIMIT 1
+  `).get(
+    ledgerId,
+    amountCents,
+    ACCOUNT_PAYMENT_REMINDER_SOURCE,
+    ACCOUNT_ENTRY_DEBT_SOURCE,
+    date,
+  ) as { sync_key?: string } | undefined
+  return row?.sync_key ? String(row.sync_key) : null
+}
+
+/**
+ * 反方向的匹配：给一条「欠款入账」，在账本里找那笔**看起来已经记过**的收款。
+ *
+ * 用在待办的「忽略」上——用户说这笔早就记进账本了，这个函数负责去找证据。
+ * 找得到就把两边接上（比单纯藏掉提醒诚实：日后资金流水被删，账本这笔也能被提醒清理）。
+ *
+ * 和正向认领的区别是**这里必须卡时间窗**。正向的候选池是「当下挂着的几条待办」，
+ * 都很新；反向的候选池却是这个地址上**历史所有**没被认领的收款——三个月前那笔同额
+ * 现金收款完全符合「同地址 + 同金额」，认上去就是张冠李戴。±7 天既挡掉陈年旧账，
+ * 又容得下「钱到账当天记了资金流水、过一两天才补账本」这种正常节奏。
+ */
+export const ACCOUNT_PAYMENT_MATCH_WINDOW_DAYS = 7
+
+export function findLikelyRecordedLedgerPayment(
+  db: AppDatabase,
+  ledgerId: number,
+  amountCents: number,
+  date: string,
+) {
+  if (!ledgerId || amountCents <= 0) return null
+  const row = db.prepare(`
+    SELECT id, date, method, remark
+    FROM debt_transactions
+    WHERE ledger_id = ?
+      AND type = 'PAYMENT'
+      AND amount_cents = ?
+      AND COALESCE(deleted_at, '') = ''
+      AND TRIM(COALESCE(source_type, '')) = ''
+      AND deposit_id IS NULL
+      AND ABS(julianday(date) - julianday(?)) <= ?
+    ORDER BY ABS(julianday(date) - julianday(?)) ASC, id ASC
+    LIMIT 1
+  `).get(
+    ledgerId,
+    amountCents,
+    date,
+    ACCOUNT_PAYMENT_MATCH_WINDOW_DAYS,
+    date,
+  ) as { id?: number, date?: string, method?: string | null, remark?: string | null } | undefined
+  if (!row?.id) return null
+  return {
+    transactionId: Number(row.id),
+    date: String(row.date ?? ''),
+    paymentMethod: row.method == null ? '' : String(row.method),
+    remark: row.remark == null ? '' : String(row.remark),
+  }
+}
+
+export interface UnlinkedLedgerPaymentSummary {
+  ledgerId: number
+  count: number
+  amount: number
+  latestDate: string
+}
+
+/**
+ * 按地址汇总「账本里记了、但没进资金流水」的收款。
+ *
+ * 资金流水页选欠款地址时要用：那里显示的欠款额是 `debt_ledgers.total`，
+ * 而用户一旦先在账本里记了收款，这笔钱就已经从 total 里扣掉了 ——
+ * 地址看着像结清了，用户反而看不到这次该记多少。
+ *
+ * 钱没有丢，只是变成了一笔**没有来源的收款**（source_type 为空 = 没有对应的资金流水）。
+ * 把它单独汇出来，选择器就能一边说实话（欠款 ¥0），一边把原因和金额摆出来。
+ *
+ * 窗口跟 findLikelyRecordedLedgerPayment 共用 ±7 天：选地址时看到的那笔，
+ * 正是之后在待办里点「忽略」能被自动关联上的那笔，两处口径必须是同一个。
+ * 也顺带让「本来就不打算进流水」的现金收款过几天自动退场，不至于长期杵在这儿。
+ */
+export function getUnlinkedLedgerPayments(db: AppDatabase, date: unknown): UnlinkedLedgerPaymentSummary[] {
+  const cleanDate = requireIsoDate(String(date ?? '').trim(), '流水日期')
+  const rows = db.prepare(`
+    SELECT
+      t.ledger_id,
+      COUNT(*) AS payment_count,
+      SUM(t.amount_cents) AS amount_cents,
+      MAX(t.date) AS latest_date
+    FROM debt_transactions t
+    JOIN debt_ledgers l ON l.id = t.ledger_id
+    WHERE t.type = 'PAYMENT'
+      AND COALESCE(t.deleted_at, '') = ''
+      AND TRIM(COALESCE(t.source_type, '')) = ''
+      AND t.deposit_id IS NULL
+      AND l.status = 'ACTIVE'
+      AND ABS(julianday(t.date) - julianday(?)) <= ?
+    GROUP BY t.ledger_id
+  `).all(cleanDate, ACCOUNT_PAYMENT_MATCH_WINDOW_DAYS) as Record<string, unknown>[]
+
+  return rows.map(row => ({
+    ledgerId: Number(row.ledger_id ?? 0),
+    count: Number(row.payment_count ?? 0),
+    amount: centsToMoney(Number(row.amount_cents ?? 0)),
+    latestDate: String(row.latest_date ?? ''),
+  }))
 }
 
 export function assertAccountPaymentReminderSource(

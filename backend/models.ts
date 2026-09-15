@@ -179,6 +179,17 @@ export interface AccountPaymentReminder {
   paymentMethod: string
   remark: string
   ledgerStatus: 'ACTIVE' | 'ARCHIVED'
+  /** 非空 = 用户确认「账本里已经记过了」，不再计入角标与横幅 */
+  ignoredAt?: string
+  /** 账本里疑似就是这笔的那条收款（同金额、±7 天、未被关联）——给用户判断用 */
+  likelyMatch?: AccountPaymentLikelyMatch
+}
+
+export interface AccountPaymentLikelyMatch {
+  transactionId: number
+  date: string
+  paymentMethod: string
+  remark: string
 }
 
 export interface DepositRecordInput {

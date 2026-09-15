@@ -7,7 +7,9 @@ import { useConfirm } from 'primevue/useconfirm'
 import {
   getLedgers, getLedgerTransactions, createCustomer, createLedger, createDebtTransaction, updateDebtTransaction,
   deleteDebtTransaction, archiveLedger, debtOrderNoExists, getAccountPaymentReminders, getDebtStats,
+  ignoreAccountPaymentReminder, restoreAccountPaymentReminder,
 } from '../services/debtService'
+import { ApiError } from '../services/api'
 import { getDeposits } from '../services/depositService'
 import type { QuickLedgerDraft } from '../components/debt/QuickLedgerDialog.vue'
 import { errMsg } from '../utils/errors'
@@ -47,7 +49,15 @@ function createLedgerWorkspaceController() {
    * 点第 3 笔只弹一句『账本已归档』」这种对不上的情况。办不了的活儿不进计数。
    */
   const actionableReminders = computed(() =>
-    paymentReminders.value.filter(reminder => reminder.ledgerStatus === 'ACTIVE'))
+    paymentReminders.value.filter(reminder => reminder.ledgerStatus === 'ACTIVE' && !reminder.ignoredAt))
+
+  /**
+   * 用户按过「忽略」的那些。不进角标、不进横幅、不参与排序 —— 但**必须留在手边**：
+   * 忽略是一句「这笔账本里记过了」的口头担保，人会记错，也会点错。
+   * 待办面板底部收着它们，随时能放回来。
+   */
+  const ignoredReminders = computed(() =>
+    paymentReminders.value.filter(reminder => reminder.ledgerStatus === 'ACTIVE' && reminder.ignoredAt))
 
   /** 每个账本的待办笔数 —— 地址行 pill + 列表置顶排序的数据源 */
   const reminderCountByLedger = computed(() => {
@@ -367,6 +377,88 @@ function createLedgerWorkspaceController() {
     }
     txModalVisible.value = true
   }
+  // ── 待办「忽略」 ─────────────────────────────────────────────────────────
+  /**
+   * 「这笔账本里已经记过了」。
+   *
+   * 先不带 force 打过去，让**后端**判断有没有证据（同地址同金额、±7 天内、未被关联的收款）：
+   *   · 找到了 → 后端把两边接上，待办自然消失，这里只负责说清楚接的是哪一笔；
+   *   · 没找到 → 后端抛 NO_MATCH，这里弹窗把后果讲明白，用户确认后带 force 再来一次。
+   *
+   * 判断放在后端而不是直接看 reminder.likelyMatch：那份数据是上次加载时的快照，
+   * 这中间账本可能已经被别人改过。行上的 likelyMatch 只用来给用户看，不用来做决定。
+   */
+  const ignoreDialogReminder = ref<AccountPaymentReminder | null>(null)
+  const ignoreDialogVisible = ref(false)
+  const reminderBusyKey = ref('')
+
+  async function ignorePaymentReminder(reminder: AccountPaymentReminder, force = false) {
+    if (reminderBusyKey.value) return
+    reminderBusyKey.value = reminder.syncKey
+    try {
+      const result = await ignoreAccountPaymentReminder(reminder.syncKey, force)
+      ignoreDialogVisible.value = false
+      if (result.resolution === 'LINKED' && result.match) {
+        showToast({
+          severity: 'success',
+          summary: '已关联账本里的这笔收款',
+          detail: `${reminder.ledgerAddress} · ${result.match.date} · ¥${reminder.amount.toLocaleString()}`,
+          life: 3500,
+        })
+      } else if (result.resolution === 'ALREADY_LINKED') {
+        showToast({ severity: 'info', summary: '该待办已被处理', detail: '列表已刷新', life: 2500 })
+      } else {
+        showToast({
+          severity: 'success',
+          summary: '已忽略该待办',
+          detail: '账本余额未变；如需找回，在待办面板「已忽略」里恢复',
+          life: 4000,
+        })
+      }
+      await load()
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'ACCOUNT_PAYMENT_REMINDER_NO_MATCH') {
+        ignoreDialogReminder.value = reminder
+        ignoreDialogVisible.value = true
+        return
+      }
+      showToast({ severity: 'error', summary: '忽略失败', detail: errMsg(error), life: 3500 })
+    } finally {
+      reminderBusyKey.value = ''
+    }
+  }
+
+  function confirmIgnorePaymentReminder() {
+    const reminder = ignoreDialogReminder.value
+    if (reminder) void ignorePaymentReminder(reminder, true)
+  }
+
+  function closeIgnoreDialog() {
+    ignoreDialogVisible.value = false
+  }
+
+  /** 弹窗里的「去登记这笔收款」：撤回忽略这条路，直接拉起补录表单 */
+  function registerFromIgnoreDialog() {
+    const reminder = ignoreDialogReminder.value
+    ignoreDialogVisible.value = false
+    if (reminder) void openPaymentReminder(reminder)
+  }
+
+  /** 忽略错了，把待办放回来 */
+  async function restorePaymentReminder(reminder: AccountPaymentReminder) {
+    if (reminderBusyKey.value) return
+    reminderBusyKey.value = reminder.syncKey
+    try {
+      await restoreAccountPaymentReminder(reminder.syncKey)
+      showToast({ severity: 'success', summary: '已恢复该待办', life: 2000 })
+      await load()
+    } catch (error) {
+      showToast({ severity: 'error', summary: '恢复失败', detail: errMsg(error), life: 3500 })
+    } finally {
+      reminderBusyKey.value = ''
+    }
+  }
+
   function openEditTx(tx: DebtTransaction) {
     if (!inlineLedger.value || inlineLedger.value.status === 'ARCHIVED') {
       showToast({ severity: 'warn', summary: '已归档账本不可编辑', life: 2000 })
@@ -444,8 +536,16 @@ function createLedgerWorkspaceController() {
         showToast({ severity: 'success', summary: '流水已更新', life: 2000 })
         editingTx.value = null
       } else {
-        await createDebtTransaction(payload)
-        showToast({ severity: 'success', summary: data.type === 'DEBT' ? '已记欠款' : '已记收款', life: 2000 })
+        const created = await createDebtTransaction(payload)
+        // 手录的收款被后端认领成了某条资金流水待办 —— 用户没点过待办入口，
+        // 待办却少了一条，不说一声他会以为通知自己丢了。
+        const autoClaimed = !payload.sourceType && created?.sourceType === 'ACCOUNT_PAYMENT_REMINDER'
+        showToast({
+          severity: 'success',
+          summary: data.type === 'DEBT' ? '已记欠款' : '已记收款',
+          detail: autoClaimed ? '金额与地址对上了资金流水的欠款入账，已一并销掉该笔收款待办' : undefined,
+          life: autoClaimed ? 3200 : 2000,
+        })
       }
       const closeAfterSave = options.closeAfterSave || Boolean(reminder)
       if (closeAfterSave) txModalVisible.value = false
@@ -560,6 +660,7 @@ function createLedgerWorkspaceController() {
     ledgers,
     paymentReminders,
     actionableReminders,
+    ignoredReminders,
     remindersLoading,
     reminderCountByLedger,
     reminderPanelOpenRequest,
@@ -616,6 +717,14 @@ function createLedgerWorkspaceController() {
     openTxForm,
     openPaymentReminder,
     openReminderPanel,
+    ignorePaymentReminder,
+    restorePaymentReminder,
+    reminderBusyKey,
+    ignoreDialogVisible,
+    ignoreDialogReminder,
+    confirmIgnorePaymentReminder,
+    closeIgnoreDialog,
+    registerFromIgnoreDialog,
     openEditTx,
     onSaveTx,
     onDeleteTx,

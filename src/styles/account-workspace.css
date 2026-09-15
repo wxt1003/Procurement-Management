@@ -3638,6 +3638,46 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 默认视图收起了哪些地址，得说一声 —— 不写的话就是「地址凭空消失」 */
+.debt-order-count-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-ink-faint, #6b6b6b);
+  font-size: 11.5px;
+}
+
+/*
+  「账本记了、但没进资金流水」的收款提示。
+  跨满整行独占一行：它解释的是同一行里那个「欠款 ¥0」为什么是 0，
+  挤在金额旁边会被当成金额的一部分。
+*/
+.debt-order-unlinked {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--status-warning-text, #835B00);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.debt-order-unlinked > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 带提示的行会长出第二行，58px 的固定高度得让位 */
+.debt-order-selected-item:has(.debt-order-unlinked),
+.debt-order-option:has(.debt-order-unlinked) {
+  align-items: start;
+  row-gap: 4px;
+}
+
 .debt-order-list {
   max-height: 360px;
   min-height: 0;

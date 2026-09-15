@@ -80,6 +80,9 @@ import {
   getAccountEntriesSnapshot,
   getAccountEntrySummary,
   getAccountPaymentReminders,
+  getUnlinkedLedgerPayments,
+  ignoreAccountPaymentReminder,
+  restoreAccountPaymentReminder,
   getLinkedDebtOrderRefs,
   getLatestDataChangeSequence,
   getApiObservabilitySummary,
@@ -855,6 +858,23 @@ async function routeProtectedRequest(
 
   if (req.method === 'GET' && pathname === '/api/debt/payment-reminders') {
     sendJson(res, 200, { ok: true, data: getAccountPaymentReminders(context.db) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/debt/unlinked-payments') {
+    sendJson(res, 200, { ok: true, data: getUnlinkedLedgerPayments(context.db, url.searchParams.get('date')) })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/debt/payment-reminders/ignore') {
+    const body = await readJsonBody(req) as { syncKey?: unknown, force?: unknown }
+    sendJson(res, 200, { ok: true, data: ignoreAccountPaymentReminder(context.db, body?.syncKey, body?.force) })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/debt/payment-reminders/restore') {
+    const body = await readJsonBody(req) as { syncKey?: unknown }
+    sendJson(res, 200, { ok: true, data: restoreAccountPaymentReminder(context.db, body?.syncKey) })
     return
   }
 
@@ -1764,6 +1784,12 @@ function getMutationTopics(req: IncomingMessage) {
     if (((req as MutationRequest).mutationMetadata?.affectedDates?.length ?? 0) > 0) topics.add('account')
   }
   if (pathname.startsWith('/api/debt/customers')) topics.add('debt-customers')
+  // 忽略/关联会动 account_entries 的标记和 debt_transactions 的来源，两头都要刷
+  if (pathname.startsWith('/api/debt/payment-reminders')) {
+    topics.add('debt-ledgers')
+    topics.add('debt-customers')
+    topics.add('account')
+  }
   if (pathname.startsWith('/api/debt/ledgers') || pathname.startsWith('/api/debt/transactions')) {
     topics.add('debt-ledgers')
     topics.add('debt-customers')

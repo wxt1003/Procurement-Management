@@ -2,7 +2,7 @@ import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import type {
   Customer, Ledger, DebtTransaction,
   CreateCustomerDto, CreateLedgerDto, CreateDebtTxDto, DebtSalesOrder, AccountPaymentReminder,
-  DebtDashboardStats,
+  AccountPaymentReminderIgnoreResult, DebtDashboardStats, UnlinkedLedgerPayment,
 } from '../types'
 
 export async function getDebtStats(month?: string): Promise<DebtDashboardStats> {
@@ -43,6 +43,23 @@ export async function getLedgerTransactions(ledgerId: number): Promise<DebtTrans
 
 export async function getAccountPaymentReminders(): Promise<AccountPaymentReminder[]> {
   return apiGet<AccountPaymentReminder[]>('/api/debt/payment-reminders')
+}
+
+/**
+ * 忽略一条收款待办。force 为假时，后端找不到「账本里疑似已有」的那笔就抛
+ * ACCOUNT_PAYMENT_REMINDER_NO_MATCH —— 由调用方弹窗讲清后果，用户确认后再带 force 重来。
+ */
+export async function ignoreAccountPaymentReminder(syncKey: string, force = false): Promise<AccountPaymentReminderIgnoreResult> {
+  return apiPost<AccountPaymentReminderIgnoreResult>('/api/debt/payment-reminders/ignore', { syncKey, force })
+}
+
+export async function restoreAccountPaymentReminder(syncKey: string): Promise<{ syncKey: string }> {
+  return apiPost<{ syncKey: string }>('/api/debt/payment-reminders/restore', { syncKey })
+}
+
+/** 选欠款地址时用：哪些地址的账本里有钱还没进资金流水（相对 date 的 ±7 天内） */
+export async function getUnlinkedLedgerPayments(date: string): Promise<UnlinkedLedgerPayment[]> {
+  return apiGet<UnlinkedLedgerPayment[]>(`/api/debt/unlinked-payments${toQueryString({ date })}`)
 }
 
 export async function createCustomer(dto: CreateCustomerDto): Promise<Customer> {

@@ -4,6 +4,7 @@ import LedgerFormModal from './LedgerFormModal.vue'
 import QuickLedgerDialog from './QuickLedgerDialog.vue'
 import DebtTxFormModal from './DebtTxFormModal.vue'
 import LedgerDepositPickerDialog from './LedgerDepositPickerDialog.vue'
+import LedgerReminderIgnoreDialog from './LedgerReminderIgnoreDialog.vue'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
 
 const {
@@ -38,6 +39,12 @@ const {
   matchedDepositRows,
   closeDepositPicker,
   applyDeposit,
+  ignoreDialogVisible,
+  ignoreDialogReminder,
+  reminderBusyKey,
+  confirmIgnorePaymentReminder,
+  closeIgnoreDialog,
+  registerFromIgnoreDialog,
 } = useLedgerWorkspace()
 </script>
 
@@ -74,5 +81,13 @@ const {
     :rows="matchedDepositRows"
     @close="closeDepositPicker"
     @apply="applyDeposit"
+  />
+  <LedgerReminderIgnoreDialog
+    :visible="ignoreDialogVisible"
+    :reminder="ignoreDialogReminder"
+    :busy="Boolean(reminderBusyKey)"
+    @close="closeIgnoreDialog"
+    @confirm="confirmIgnorePaymentReminder"
+    @register="registerFromIgnoreDialog"
   />
 </template>

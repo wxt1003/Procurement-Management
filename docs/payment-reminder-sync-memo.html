@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>收款待办双向同步 · 改造备忘</title>
+<style>
+  :root {
+    --ink: #242424;
+    --body: #424242;
+    --faint: #616161;
+    --line: #E0E0E0;
+    --line-soft: #EFEFEF;
+    --brand: #0F6CBD;
+    --brand-bg: #EBF3FC;
+    --warn: #835B00;
+    --warn-bg: #FFF4CE;
+    --warn-line: #FFE17B;
+    --danger: #BC1010;
+    --danger-bg: #FDF3F4;
+    --ok: #0E700E;
+    --ok-bg: #DFF6DD;
+    --canvas: #FAFAFA;
+    --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 40px 24px 96px;
+    background: #F5F5F5;
+    color: var(--body);
+    font-family: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  main {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 44px 52px 60px;
+    background: #FFFFFF;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.04), 0 0 1px rgba(0,0,0,.04);
+  }
+
+  h1 {
+    margin: 0 0 6px;
+    font-size: 26px;
+    font-weight: 600;
+    color: var(--ink);
+    letter-spacing: .3px;
+  }
+
+  .meta {
+    margin: 0 0 28px;
+    padding-bottom: 20px;
+    border-bottom: 2px solid var(--ink);
+    color: var(--faint);
+    font-size: 13px;
+  }
+
+  .meta span + span::before { content: " · "; }
+
+  h2 {
+    margin: 46px 0 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  h3 {
+    margin: 30px 0 10px;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  h4 {
+    margin: 20px 0 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  p { margin: 10px 0; }
+
+  ul, ol { margin: 10px 0; padding-left: 22px; }
+  li { margin: 5px 0; }
+
+  code {
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: var(--canvas);
+    border: 1px solid var(--line-soft);
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: #A31515;
+    white-space: nowrap;
+  }
+
+  pre {
+    margin: 12px 0;
+    padding: 12px 14px;
+    overflow-x: auto;
+    background: #1F1F1F;
+    border-radius: 6px;
+    color: #E6E6E6;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+
+  pre code {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    white-space: pre;
+  }
+
+  table {
+    width: 100%;
+    margin: 14px 0;
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+
+  th, td {
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th {
+    background: var(--canvas);
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  td code { white-space: normal; }
+
+  .callout {
+    margin: 16px 0;
+    padding: 12px 16px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--faint);
+    border-radius: 4px;
+  }
+
+  .callout > :first-child { margin-top: 0; }
+  .callout > :last-child { margin-bottom: 0; }
+
+  .callout .tag {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .5px;
+  }
+
+  .callout--key { border-left-color: var(--brand); background: var(--brand-bg); }
+  .callout--key .tag { color: var(--brand); }
+
+  .callout--warn { border-left-color: var(--warn); background: var(--warn-bg); border-color: var(--warn-line); }
+  .callout--warn .tag { color: var(--warn); }
+
+  .callout--bug { border-left-color: var(--danger); background: var(--danger-bg); }
+  .callout--bug .tag { color: var(--danger); }
+
+  .callout--done { border-left-color: var(--ok); background: var(--ok-bg); }
+  .callout--done .tag { color: var(--ok); }
+
+  .flow {
+    margin: 14px 0;
+    padding: 14px 16px;
+    background: var(--canvas);
+    border: 1px solid var(--line-soft);
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.9;
+    white-space: pre-wrap;
+    color: var(--ink);
+  }
+
+  .mock {
+    margin: 14px 0;
+    padding: 14px 16px;
+    background: #FFFFFF;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.8;
+    white-space: pre;
+    overflow-x: auto;
+    color: var(--ink);
+  }
+
+  .lead {
+    font-size: 15.5px;
+    color: var(--ink);
+  }
+
+  strong { color: var(--ink); font-weight: 600; }
+
+  .toc {
+    margin: 0 0 8px;
+    padding: 16px 20px;
+    background: var(--canvas);
+    border: 1px solid var(--line-soft);
+    border-radius: 6px;
+    font-size: 14px;
+  }
+
+  .toc ol { margin: 6px 0 0; }
+
+  .toc a { color: var(--brand); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+
+  .status-pass { color: var(--ok); font-weight: 600; }
+
+  footer {
+    max-width: 960px;
+    margin: 20px auto 0;
+    color: var(--faint);
+    font-size: 12px;
+    text-align: center;
+  }
+
+  @media print {
+    body { padding: 0; background: #FFF; }
+    main { border: 0; box-shadow: none; padding: 0; }
+    pre { background: #F4F4F4; color: #242424; border: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>收款待办双向同步 · 改造备忘</h1>
+<p class="meta">
+  <span>日期：2026-09-15</span>
+  <span>分支：<code>feature-inventory</code></span>
+  <span>版本：0.3.81</span>
+  <span>状态：已实现并通过全量测试</span>
+</p>
+
+<div class="toc">
+  <strong>本次一共解决了三个问题（按发现顺序）：</strong>
+  <ol>
+    <li><a href="#p1">手动录入的收款不销待办</a> —— 通知长期挂着，只能靠再点一次快捷入口</li>
+    <li><a href="#p2">反向缺口</a> —— 账本先记收款时待办挂死，且点快捷入口会<strong>记重钱</strong></li>
+    <li><a href="#p3">选地址时地址消失、看不到欠款额</a> —— 冲平后地址被过滤掉，选不中也看不见金额</li>
+  </ol>
+</div>
+
+<h2 id="bg">一、背景：两本账要对上</h2>
+
+<p class="lead">同一笔「客户还款」，系统里有两处记录：</p>
+
+<ul>
+  <li><strong>资金流水</strong>（<code>account_entries</code>，按日记账）—— 科目为「欠款入账」，表示钱进来了；</li>
+  <li><strong>地址账本</strong>（<code>debt_transactions</code>，PAYMENT 流水）—— 表示这个地址的欠款减少了。</li>
+</ul>
+
+<p>两边靠 <code>account_entries.sync_key</code> ⟷ <code>debt_transactions.source_key</code> 挂钩。待办（<code>getAccountPaymentReminders</code>）的判定就是这条钩子：</p>
+
+<div class="flow">CREATE_PAYMENT（待补录收款）
+  有一条「欠款入账」，但找不到 source_key = 它 sync_key 的账本收款
+    → 资金流水收了钱，账本还没记
+
+DELETE_PAYMENT（待删除流水）
+  有一条来源为待办的账本收款，但对应的「欠款入账」已经没了
+    → 资金流水撤了，账本这笔要跟着清掉</div>
+
+<div class="callout callout--key">
+  <span class="tag">整个改造的一句话根因</span>
+  <p>判定<strong>只认 <code>sync_key</code></strong>。金额、地址、日期一模一样也没用 —— 没打上钩子，两边对数据库来说就是毫无关系的两条记录。三个问题全都是这一点的不同表现。</p>
+</div>
+
+<h2 id="p1">二、问题一：手动录入的收款不销待办</h2>
+
+<h3>现象</h3>
+<p>在资金流水页新增一条「欠款入账」→ 账本页出现待办。走待办的快捷入口去登记，通知消失；但自己翻到对应欠款地址手动录同一笔收款，<strong>通知永远挂着</strong>。</p>
+
+<h3>根因</h3>
+<p>快捷入口会把 <code>sourceType: 'ACCOUNT_PAYMENT_REMINDER'</code> + <code>sourceKey: reminder.syncKey</code> 一路带进来（<code>useLedgerWorkspace.ts</code> 的 <code>onSaveTx</code>）；手动录入什么都不带，<code>source_type / source_key</code> 是空的。</p>
+
+<h3>做法：保存时自动认领</h3>
+<p><code>backend/db/money/debt.ts:761</code> <code>findClaimableAccountPaymentReminderKey()</code></p>
+<p><code>createDebtTransaction</code> 在校验完地址之后插一跳：只要是 <strong>PAYMENT、调用方没带 sourceType、且没绑定金</strong>，就去找一条<strong>同地址 + 同金额 + 尚未被任何在生流水认领</strong>的「欠款入账」，认到就补上 <code>sourceType/sourceKey</code>，后续流程原样走。</p>
+
+<div class="callout callout--key">
+  <span class="tag">决策：不比日期</span>
+  <p>资金流水记的是钱到账那天，而手录表单的日期默认是<strong>今天</strong>（<code>DebtTxFormModal.vue</code> <code>date: new Date()</code>）。用户隔天才补账本是常态，卡日期等于白做。</p>
+  <p>这个放宽是安全的：后端既有的 <code>assertAccountPaymentReminderSource</code> 本来就<strong>只校验 entry_type / 地址 / 金额，从不看日期</strong>。「地址 + 金额 + 未认领」正好就是现有不变量本身。</p>
+  <p>多条候选时的取舍：日期撞上的优先 → 其次最早的。金额既然相同，认哪条对余额没区别，剩下的继续挂着，笔数仍对得上真实缺口。</p>
+</div>
+
+<p>因为复用了原有分支，手录和快捷入口<strong>产出完全相同的一条记录</strong>：同样的编辑约束、同样的「删除后待办自动回来」。前端在被认领时 toast 追一句说明（用户没点过待办入口，通知却少一条，不说一声容易以为丢了）。</p>
+
+<p><strong>排除项</strong>：带定金的收款不参与认领 —— 那是定金核销，不是资金流水里的现金到账。</p>
+
+<h2 id="p2">三、问题二：反向缺口（账本先记收款）</h2>
+
+<h3>现象</h3>
+<p>先在地址账本记收款，之后才去资金流水补「欠款入账」。待办照样冒出来（认领只发生在账本流水<strong>创建的那一刻</strong>），而且这时点快捷入口会在账本里<strong>再记一笔重复的钱</strong>，余额直接少算。</p>
+
+<div class="callout callout--bug">
+  <span class="tag">危害分级</span>
+  <p>通知不消失只是<strong>烦</strong>；记重钱是<strong>账错了</strong>。这是本轮优先级最高的一处。</p>
+</div>
+
+<h3>为什么不能把正向逻辑镜像过来</h3>
+<p><strong>候选池不对称</strong>：</p>
+<ul>
+  <li>正向：候选是「当下挂着的几条待办」，数量少、都很新；</li>
+  <li>反向：候选是这个地址上<strong>历史所有</strong>未被认领的收款。今天录一笔 ¥5,000 的欠款入账，三个月前那笔 ¥5,000 的现金收款完全符合「同地址 + 同金额」，认上去就是张冠李戴。</li>
+</ul>
+<p>所以反向<strong>必须卡时间窗</strong>：<code>ACCOUNT_PAYMENT_MATCH_WINDOW_DAYS = 7</code>（<code>debt.ts:811</code>），既挡掉陈年旧账，又容得下「钱到账当天记流水、过一两天才补账本」。</p>
+
+<h3>做法：待办行加「忽略」按钮</h3>
+<p>「忽略」的含义是 <strong>用户判定：这笔账本里已经记过了</strong>。点下去后：</p>
+
+<div class="flow">点「忽略」 → 后端找证据（同地址 + 同金额 + 未认领 + 日期 ±7 天内）
+  ├─ 找得到 → 直接把两边接上（写 source_type/source_key），不弹窗
+  └─ 找不到 → 抛 ACCOUNT_PAYMENT_REMINDER_NO_MATCH → 前端弹窗讲清后果
+                → 用户确认 → 带 force 重来 → 写忽略标记</div>
+
+<div class="callout callout--key">
+  <span class="tag">决策：找得到时是「关联」，不是「藏起来」</span>
+  <p>接上才是对事实的记录 —— 日后这条资金流水被删，账本那笔也会被「待删除流水」待办拎出来清理；单纯藏掉的话，两边从此各说各话，再没人对得上。测试里专门走了一遍这条链路。</p>
+</div>
+
+<div class="callout callout--key">
+  <span class="tag">决策：判断放后端，不看前端的 likelyMatch</span>
+  <p>行上那份 <code>likelyMatch</code> 是<strong>上次加载时的快照</strong>，这中间账本可能已被别人改过。它只用来<strong>给用户看</strong>，不用来做决定 —— 真正的匹配每次都由后端现查。</p>
+</div>
+
+<h3>界面</h3>
+<div class="mock">认领地址A                                    ¥5,000
+🔍 账本里疑似已有：08-03 · 现金 · 同金额未关联
+张三 · 08-05 · 现金              [忽略]  [去记收款]</div>
+
+<p>那行「疑似已有」是关键 —— <strong>点「忽略」前得有依据可看</strong>，不然就是凭记忆赌一把。「忽略」做成描边的中性按钮，不和「去记收款」抢，也不让它看着比正解还顺手。</p>
+
+<h4>确认弹窗（<code>LedgerReminderIgnoreDialog.vue</code>）</h4>
+<p>只在<strong>找不到证据</strong>时出现，所以不说「确定吗？」这种没有信息量的话，而是摊开三件事：</p>
+<ol>
+  <li><strong>已经查过了</strong> —— 列出查找条件和 ±7 天的具体日期区间；</li>
+  <li><strong>忽略之后</strong> —— 重点是「<strong>账本余额不会有任何变化，忽略不等于记账</strong>」；如果钱其实没记进账本，客户欠款会一直多算；</li>
+  <li><strong>判断错了怎么办</strong> —— 待办面板底部可恢复。</li>
+</ol>
+<p>三个按钮，主按钮给的是<strong>「去登记这笔收款」</strong>（多数情况下那才是正解），「仍然忽略」是描边警示态。</p>
+
+<h3>忽略是可逆的，而且会自己作废</h3>
+<table>
+  <thead><tr><th>场景</th><th>行为</th><th>实现位置</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>点错了想找回</td>
+      <td>待办面板底部折叠的「已忽略 N 笔」，每行一个「恢复」</td>
+      <td><code>LedgerPaymentReminderPanel.vue</code></td>
+    </tr>
+    <tr>
+      <td>改了金额 / 欠款地址 / 流水类型</td>
+      <td>标记自动清空 —— 「已经记过了」是对着某个地址某个金额说的，5,000 改成 8,000 这句担保就不成立</td>
+      <td><code>account.ts:774</code> <code>preservedPaymentReminderIgnore</code></td>
+    </tr>
+    <tr>
+      <td>忽略后又真把收款记进账本</td>
+      <td>认领时一并清掉旧标记，否则日后删掉那笔收款，待办会被陈年标记一直压着不冒头</td>
+      <td><code>debt.ts</code> <code>createDebtTransaction</code></td>
+    </tr>
+    <tr>
+      <td>别的客户端刚刚登记掉了</td>
+      <td>返回 <code>ALREADY_LINKED</code>，当作已完成，不报错</td>
+      <td><code>account.ts:236</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout callout--warn">
+  <span class="tag">并发注意</span>
+  <p>忽略 / 恢复<strong>不动 <code>version</code> 和 <code>revision</code></strong>。忽略标记不属于流水本身的可编辑内容，碰它会让其他客户端正在编辑的那一天平白撞上版本冲突。</p>
+</div>
+
+<h2 id="p3">四、问题三：选地址时地址消失、看不到欠款额</h2>
+
+<h3>现象</h3>
+<p>在地址账本先记了收款，如果这笔刚好付清或超额形成结余，再去资金流水页记「欠款入账」时——<strong>这个地址在选择器里根本找不到</strong>。就算能找到，欠款额也已经显示成 0，看不到这次该记多少。</p>
+
+<h3>根因</h3>
+<pre><code>// useAccountWorkspace.ts（改之前）
+debtLedgers.value = (await getLedgers())
+  .filter(ledger =&gt; ledger.status === 'ACTIVE' &amp;&amp; moneyToCents(ledger.total) &gt; 0)</code></pre>
+
+<p>选择器只列<strong>还欠着钱</strong>的地址。这个「必须有欠款」的假设是<strong>前端单方面加的</strong> —— 后端从来没这个要求（<code>accountEntry.ts</code> 只校验 entryType 和 ledgerId）。它和待办机制无关，单独就是一条死路：</p>
+<ul>
+  <li>账本先记收款冲平 → 地址消失；</li>
+  <li><code>total &lt; 0</code> 的结余地址永远选不到。</li>
+</ul>
+
+<h3>关键认识：钱没丢，只是换了个地方</h3>
+<p>账本先记的那笔收款，把 ¥5,000 从 <code>ledger.total</code> 里扣掉了，但它变成了一笔<strong><code>source_type</code> 为空的 PAYMENT</strong> —— 没有来源 = 没有对应的资金流水记录。这批数据是查得出来的，正是「忽略」用来找证据的同一批。</p>
+
+<div class="callout callout--key">
+  <span class="tag">决策：一个概念同时解决两个问题</span>
+  <p>一个地址值得出现在选择器里，有<strong>两个理由</strong>：<strong>还欠着钱</strong>，或者<strong>账本里有钱还没进流水</strong>。</p>
+  <p>不是笼统地「放开过滤器显示全部」，而是精确表达「这个地址为什么该出现在这里」。真正结清的地址（收款是从资金流水同步过去的，早已关联）照旧不列，列表不会变脏。</p>
+</div>
+
+<h3>界面</h3>
+<div class="mock">认领地址A                                      欠款 ¥0
+李四 · 138****0000
+⚠ 账本有 1 笔 ¥5,000 收款未进流水（08-03）
+
+认领地址B                                  欠款 ¥12,000
+王五 · 139****1111</div>
+
+<ul>
+  <li><strong>不造数</strong> —— 欠款额照实显示，未入流水的收款单独一行。合成一个「登记前欠款 ¥5,000」会和账本页显示的余额对不上；</li>
+  <li>搜索<strong>跨全部</strong>在用地址 —— 默认不显示不等于找不到；</li>
+  <li>底部注明「已结清的 N 个地址未列出」，不再出现「地址凭空消失」；</li>
+  <li>有未入流水收款的地址<strong>排在最前</strong>，本次要记的多半就是它们；</li>
+  <li>已选区在「确认选择」之前也显示同一行提示。</li>
+</ul>
+
+<div class="callout callout--key">
+  <span class="tag">口径必须共用</span>
+  <p><code>getUnlinkedLedgerPayments</code> 的时间窗复用 <code>ACCOUNT_PAYMENT_MATCH_WINDOW_DAYS</code>（±7 天）：<strong>选地址时看到的那笔，就是之后在待办里点「忽略」能自动关联上的那笔</strong>。两处口径若不一致，会出现「这里看得见、那里匹配不上」。</p>
+  <p>副作用也是想要的：本来就不打算进流水的现金收款，过几天自动退场，不会长期杵在提示里。</p>
+</div>
+
+<h2 id="api">五、数据结构与接口清单</h2>
+
+<h3>数据库</h3>
+<table>
+  <thead><tr><th>变更</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>account_entries.payment_reminder_ignored_at</code><br><code>TEXT NOT NULL DEFAULT ''</code></td>
+      <td>非空即表示「用户确认这笔在账本里已经记过了」。已加入 <code>COLUMN_MIGRATIONS</code>，<strong>存量库自动补列，不需要升 <code>CURRENT_SCHEMA_VERSION</code></strong>（列迁移本来就是无条件跑的）。</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>后端函数</h3>
+<table>
+  <thead><tr><th>函数</th><th>位置</th><th>职责</th></tr></thead>
+  <tbody>
+    <tr><td><code>findClaimableAccountPaymentReminderKey</code></td><td>debt.ts:761</td><td>正向：手录收款去认领待办（地址 + 金额 + 未认领，<strong>不看日期</strong>）</td></tr>
+    <tr><td><code>ACCOUNT_PAYMENT_MATCH_WINDOW_DAYS</code></td><td>debt.ts:811</td><td>反向匹配窗口，= 7</td></tr>
+    <tr><td><code>findLikelyRecordedLedgerPayment</code></td><td>debt.ts:813</td><td>反向：给一条欠款入账，找账本里疑似已记的那笔（<strong>卡 ±7 天</strong>）</td></tr>
+    <tr><td><code>getUnlinkedLedgerPayments</code></td><td>debt.ts:869</td><td>按地址汇总「账本记了但没进流水」的收款</td></tr>
+    <tr><td><code>ignoreAccountPaymentReminder</code></td><td>account.ts:236</td><td>忽略：先找证据 → 关联 / 抛 NO_MATCH / force 静音</td></tr>
+    <tr><td><code>restoreAccountPaymentReminder</code></td><td>account.ts:305</td><td>把忽略掉的待办放回来</td></tr>
+    <tr><td><code>preservedPaymentReminderIgnore</code></td><td>account.ts:774</td><td>金额/地址/类型一改，忽略标记作废</td></tr>
+  </tbody>
+</table>
+
+<h3>HTTP 接口</h3>
+<table>
+  <thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>POST</td><td><code>/api/debt/payment-reminders/ignore</code></td><td>body: <code>{ syncKey, force }</code>；返回 <code>{ resolution: 'LINKED' | 'IGNORED' | 'ALREADY_LINKED', match? }</code></td></tr>
+    <tr><td>POST</td><td><code>/api/debt/payment-reminders/restore</code></td><td>body: <code>{ syncKey }</code></td></tr>
+    <tr><td>GET</td><td><code>/api/debt/unlinked-payments?date=</code></td><td>返回 <code>[{ ledgerId, count, amount, latestDate }]</code></td></tr>
+  </tbody>
+</table>
+<p>三个路径都并入了 <code>debt-ledgers / debt-customers / account</code> 三个同步 topic —— 忽略和关联会动 <code>account_entries</code> 的标记与 <code>debt_transactions</code> 的来源，两头都要刷。</p>
+
+<h3>类型扩展</h3>
+<pre><code>AccountPaymentReminder {
+  ... 原有字段
+  ignoredAt?: string          // 非空 = 已忽略，不计入角标与横幅
+  likelyMatch?: {             // 账本里疑似就是这笔的那条收款
+    transactionId, date, paymentMethod, remark
+  }
+}</code></pre>
+<p>两个字段都「没有就不写」—— 待办对象直接 JSON 出去，挂一堆 <code>undefined</code> 键只会让消费端的等值比较凭空多出噪声（这一点是被既有测试的 <code>deepEqual</code> 断言逼出来的）。</p>
+
+<h2 id="files">六、改动文件</h2>
+<table>
+  <thead><tr><th>文件</th><th>改动</th></tr></thead>
+  <tbody>
+    <tr><td><code>backend/schema.ts</code></td><td>新列 + COLUMN_MIGRATIONS 条目</td></tr>
+    <tr><td><code>backend/db/money/debt.ts</code></td><td>正向认领、反向匹配、未入流水汇总；认领时清忽略标记</td></tr>
+    <tr><td><code>backend/db/money/account.ts</code></td><td>忽略 / 恢复；待办带出 ignoredAt + likelyMatch；编辑时作废标记</td></tr>
+    <tr><td><code>backend/models.ts</code> / <code>backend/db.ts</code> / <code>backend/server.ts</code></td><td>类型、转发桶、路由与同步 topic</td></tr>
+    <tr><td><code>src/composables/useLedgerWorkspace.ts</code></td><td>ignore/restore 流程、弹窗状态、<code>actionableReminders</code> 过滤已忽略</td></tr>
+    <tr><td><code>src/composables/useAccountWorkspace.ts</code></td><td>地址选择器口径重写、未入流水收款加载</td></tr>
+    <tr><td><code>src/components/debt/LedgerPaymentReminderPanel.vue</code></td><td>「忽略」按钮、证据行、「已忽略」折叠分组</td></tr>
+    <tr><td><code>src/components/debt/LedgerReminderIgnoreDialog.vue</code></td><td><strong>新增</strong>：忽略确认弹窗</td></tr>
+    <tr><td><code>src/components/debt/LedgerWorkspaceOverlays.vue</code></td><td>挂载弹窗</td></tr>
+    <tr><td><code>src/components/account/AccountDebtPickerDialog.vue</code></td><td>未入流水提示行、底部说明、空状态文案</td></tr>
+    <tr><td><code>src/styles/account-workspace.css</code></td><td>提示行样式（跨整行，带提示的行放开固定高度）</td></tr>
+    <tr><td><code>src/types/index.ts</code> / <code>src/services/debtService.ts</code></td><td>类型与服务层</td></tr>
+    <tr><td><code>backend/account-payment-reminder.test.ts</code></td><td>三段新测试</td></tr>
+  </tbody>
+</table>
+
+<h2 id="test">七、测试覆盖</h2>
+
+<h4>手动录入收款自动认领待办测试</h4>
+<ul>
+  <li>金额差 1 分不认领 / 地址不对不认领 / <strong>日期晚一天照样认领</strong></li>
+  <li>一对一：两条同额待办要两笔手录才销完，且日期撞上的先被认</li>
+  <li>删掉后待办回来；定金抵扣不参与认领</li>
+</ul>
+
+<h4>收款待办忽略与恢复测试</h4>
+<ul>
+  <li>有证据 → 不需要 force 直接关联，并验证<strong>关联后删资金流水会产生 DELETE_PAYMENT 反向待办</strong>（链路是通的）</li>
+  <li>差 8 天的同额收款不算证据（构造时必须先建流水再录入账 —— 反过来正向认领当场就把它认走了）</li>
+  <li>force 才能静音；改金额后标记作废、待办重新冒头；恢复；忽略后再记账会清掉陈年标记</li>
+  <li>非「欠款入账」的流水没有待办可忽略</li>
+</ul>
+
+<h4>未入流水收款汇总</h4>
+<ul>
+  <li>多笔合并（金额累加、日期取最近）；超出 ±7 天不算；关联之后从汇总里消失</li>
+</ul>
+
+<div class="callout callout--done">
+  <span class="tag">验证状态</span>
+  <p><code>npm test</code> 全部测试套件<span class="status-pass">通过</span>；<code>npx vue-tsc --noEmit</code> <span class="status-pass">无输出</span>。</p>
+</div>
+
+<h2 id="todo">八、遗留与未定</h2>
+
+<ol>
+  <li>
+    <strong>流水摘要里的余额（未定，待拍板）</strong><br>
+    <code>buildDebtEntrySubject</code>（<code>useAccountWorkspace.ts:779</code>）把<strong>选中那一刻</strong>的余额写进摘要。账本先记收款的情况下会落成「认领地址A · ￥0 · 12 条流水」。数据无害（那只是个文字快照），但读着像出错了。
+    两个选择：保持原样，或者余额为 0 / 结余时换个说法（有欠款照旧写金额，已结清写「已结清」，结余写「结余 ￥X」）。
+  </li>
+  <li>
+    <strong><code>DELETE_PAYMENT</code> 没有「忽略」</strong>（有意为之）<br>
+    那类待办删掉账本流水就消失，本来就没有挂死的路径，不需要静音出口。
+  </li>
+  <li>
+    <strong>±7 天常量在前端重复了一份</strong><br>
+    <code>LedgerReminderIgnoreDialog.vue</code> 里为了渲染日期区间文案，自己写了 <code>MATCH_WINDOW_DAYS = 7</code>。改窗口要两边一起改。
+  </li>
+  <li>
+    <strong>没有做「账本反向推送到资金流水」</strong><br>
+    即：在账本记完收款后，一键写入当日资金流水。这需要 <code>money/debt</code> 反向写 <code>account_entries</code>，依赖方向反转，且按日 revision / 并发 / 排序 / 结算字段都要处理，属于独立特性。当前的做法是让反向路径<strong>能走通且看得见</strong>，而不是自动化它。
+  </li>
+</ol>
+
+<h2 id="principle">九、这轮反复确认下来的几条原则</h2>
+<ol>
+  <li><strong>正向不卡日期，反向卡 ±7 天</strong> —— 不是不一致，是候选池规模不同。</li>
+  <li><strong>能记录事实就不要藏提醒</strong> —— 关联优于静音，静音只留给「确实找不到证据」。</li>
+  <li><strong>让用户判断，就得先给依据</strong> —— 所以有「疑似已有」那一行，和弹窗里的「已经查过了」。</li>
+  <li><strong>不造合成数字</strong> —— 欠款 ¥0 就写 ¥0，未入流水的钱单独说，别合成一个和账本页对不上的数。</li>
+  <li><strong>人做的担保会过期</strong> —— 忽略标记必须随金额/地址变化自动作废，且永远可恢复。</li>
+</ol>
+
+</main>
+<footer>本文件由本次改造会话整理 · 行号截至本次提交，后续重构可能漂移，以符号名为准</footer>
+</body>
+</html>

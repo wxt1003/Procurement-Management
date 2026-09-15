@@ -7,7 +7,10 @@ import {
   getAccountPaymentReminders,
   getAccountEntriesSnapshot,
   getDatabaseGeneration,
+  getUnlinkedLedgerPayments,
+  ignoreAccountPaymentReminder,
   openAppDatabase,
+  restoreAccountPaymentReminder,
   saveAccountEntriesForDate,
   updateDebtTransaction,
   type AppDatabase,
@@ -262,3 +265,265 @@ try {
 }
 
 console.log('资金流水与欠款账本解耦迁移测试通过')
+
+// ── 手动录入的收款自动认领待办 ──────────────────────────────────────────────
+// 用户不走待办快捷入口、自己翻到地址手录同一笔钱时，待办也要销掉；
+// 认领只看「地址 + 金额 + 未被认领」，不看日期（隔天补账本是常态）。
+const claimTempDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp', 'procurement-payment-reminder-claim-'))
+const claimDb: AppDatabase = openAppDatabase(path.join(claimTempDir, 'claim.db'))
+try {
+  claimDb.prepare(`
+    INSERT INTO debt_customers(type, name, phone, remark, status, created_at)
+    VALUES ('INDIVIDUAL', '认领测试客户', '', '', 'ACTIVE', '2026-08-05 09:00:00')
+  `).run()
+  const insertLedger = claimDb.prepare(`
+    INSERT INTO debt_ledgers(customer_id, address, recipient, recipient_phone, status, created_at, remark)
+    VALUES (1, ?, '', '', 'ACTIVE', '2026-08-05 09:00:00', '')
+  `)
+  const ledgerA = Number(insertLedger.run('认领地址A').lastInsertRowid)
+  const ledgerB = Number(insertLedger.run('认领地址B').lastInsertRowid)
+
+  const entryDate = '2026-08-05'
+  saveAccountEntriesForDate(claimDb, entryDate, [
+    {
+      syncKey: 'claim-a-30', date: entryDate, direction: 'INCOME', entryType: '欠款入账',
+      subject: '认领地址A', paymentMethod: '现金', debtLedgerId: ledgerA, amount: 30, remark: '',
+    },
+    {
+      syncKey: 'claim-b-70', date: entryDate, direction: 'INCOME', entryType: '欠款入账',
+      subject: '认领地址B', paymentMethod: '转账', debtLedgerId: ledgerB, amount: 70, remark: '',
+    },
+  ], 0, 'claim-create', getDatabaseGeneration(claimDb))
+  assert.equal(getAccountPaymentReminders(claimDb).length, 2)
+
+  // 金额对不上 → 不认领，待办原样挂着
+  const mismatched = createDebtTransaction(claimDb, {
+    ledgerId: ledgerA, type: 'PAYMENT', amount: 29, date: entryDate, method: '现金',
+  })
+  assert.ok(!mismatched.sourceType)
+  assert.equal(getAccountPaymentReminders(claimDb).length, 2)
+  deleteDebtTransaction(claimDb, ledgerA, mismatched.id)
+
+  // 金额对得上但地址是别人的 → 不认领
+  const wrongLedger = createDebtTransaction(claimDb, {
+    ledgerId: ledgerB, type: 'PAYMENT', amount: 30, date: entryDate, method: '现金',
+  })
+  assert.ok(!wrongLedger.sourceType)
+  assert.equal(getAccountPaymentReminders(claimDb).length, 2)
+  deleteDebtTransaction(claimDb, ledgerB, wrongLedger.id)
+
+  // 地址 + 金额对得上，日期晚一天（用户隔天才补账本）→ 认领，待办消失
+  const claimed = createDebtTransaction(claimDb, {
+    ledgerId: ledgerA, type: 'PAYMENT', amount: 30, date: '2026-08-06', method: '现金',
+  })
+  assert.equal(claimed.sourceType, 'ACCOUNT_PAYMENT_REMINDER')
+  assert.equal(claimed.sourceKey, 'claim-a-30')
+  assert.equal(claimed.date, '2026-08-06')
+  const afterClaim = getAccountPaymentReminders(claimDb)
+  assert.equal(afterClaim.length, 1)
+  assert.equal(afterClaim[0].syncKey, 'claim-b-70')
+
+  // 认领是一对一的：删掉这笔，待办回来；再手录两笔，只销掉一笔
+  deleteDebtTransaction(claimDb, ledgerA, claimed.id)
+  assert.equal(getAccountPaymentReminders(claimDb).length, 2)
+
+  saveAccountEntriesForDate(claimDb, '2026-08-07', [{
+    syncKey: 'claim-a-30-again', date: '2026-08-07', direction: 'INCOME', entryType: '欠款入账',
+    subject: '认领地址A', paymentMethod: '现金', debtLedgerId: ledgerA, amount: 30, remark: '',
+  }], 0, 'claim-create-again', getDatabaseGeneration(claimDb))
+  assert.equal(getAccountPaymentReminders(claimDb).filter(r => r.ledgerId === ledgerA).length, 2)
+
+  const firstOfPair = createDebtTransaction(claimDb, {
+    ledgerId: ledgerA, type: 'PAYMENT', amount: 30, date: '2026-08-07', method: '现金',
+  })
+  // 日期撞上 2026-08-07 的那条优先被认领
+  assert.equal(firstOfPair.sourceKey, 'claim-a-30-again')
+  assert.equal(getAccountPaymentReminders(claimDb).filter(r => r.ledgerId === ledgerA).length, 1)
+
+  const secondOfPair = createDebtTransaction(claimDb, {
+    ledgerId: ledgerA, type: 'PAYMENT', amount: 30, date: '2026-08-09', method: '现金',
+  })
+  assert.equal(secondOfPair.sourceKey, 'claim-a-30')
+  assert.equal(getAccountPaymentReminders(claimDb).filter(r => r.ledgerId === ledgerA).length, 0)
+
+  // 定金抵扣不参与认领：那是定金核销，不是资金流水里的现金到账
+  const depositId = Number(claimDb.prepare(`
+    INSERT INTO deposit_records(
+      date, order_no, deposit_amount_cents, payment_method, status, origin, version, created_at, updated_at, deleted_at
+    ) VALUES ('2026-08-05', 'CLAIM-DEPOSIT', 7000, '现金', 'PENDING_DEDUCTION', 'MANUAL', 1, '2026-08-05 09:00:00', '2026-08-05 09:00:00', '')
+  `).run().lastInsertRowid)
+  const depositPayment = createDebtTransaction(claimDb, {
+    ledgerId: ledgerB, type: 'PAYMENT', amount: 70, date: entryDate, method: '定金抵扣',
+    depositId, expectedDepositVersion: 1,
+  })
+  assert.ok(!depositPayment.sourceType)
+  assert.equal(getAccountPaymentReminders(claimDb).length, 1)
+
+  console.log('手动录入收款自动认领待办测试通过')
+} finally {
+  claimDb.close()
+  fs.rmSync(claimTempDir, { recursive: true, force: true })
+}
+
+// ── 待办「忽略」 ────────────────────────────────────────────────────────────
+// 找得到账本里那笔 → 接上（不是藏起来）；找不到 → 必须 force 才准静音。
+const ignoreTempDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp', 'procurement-payment-reminder-ignore-'))
+const ignoreDb: AppDatabase = openAppDatabase(path.join(ignoreTempDir, 'ignore.db'))
+try {
+  ignoreDb.prepare(`
+    INSERT INTO debt_customers(type, name, phone, remark, status, created_at)
+    VALUES ('INDIVIDUAL', '忽略测试客户', '', '', 'ACTIVE', '2026-08-05 09:00:00')
+  `).run()
+  const ledgerId = Number(ignoreDb.prepare(`
+    INSERT INTO debt_ledgers(customer_id, address, recipient, recipient_phone, status, created_at, remark)
+    VALUES (1, '忽略测试地址', '', '', 'ACTIVE', '2026-08-05 09:00:00', '')
+  `).run().lastInsertRowid)
+
+  const saveEntry = (syncKey: string, date: string, amount: number, revision: number) =>
+    saveAccountEntriesForDate(ignoreDb, date, [{
+      syncKey, date, direction: 'INCOME', entryType: '欠款入账',
+      subject: '忽略测试地址', paymentMethod: '现金', debtLedgerId: ledgerId, amount, remark: '',
+    }], revision, `ignore-${syncKey}-${revision}`, getDatabaseGeneration(ignoreDb))
+
+  // ① 账本里先有一笔手录收款（日期早 3 天），再录资金流水 → 提醒带出「疑似已有」
+  //    注意这笔 PAYMENT 早于账本入账，所以正向自动认领帮不上忙：反向缺口就是这个。
+  const existingTx = createDebtTransaction(ignoreDb, {
+    ledgerId, type: 'PAYMENT', amount: 80, date: '2026-08-02', method: '现金', remark: '客户现金还款',
+  })
+  assert.ok(!existingTx.sourceType)
+  saveEntry('ignore-with-match', '2026-08-05', 80, 0)
+
+  const [withMatch] = getAccountPaymentReminders(ignoreDb)
+  assert.equal(withMatch.syncKey, 'ignore-with-match')
+  assert.equal(withMatch.likelyMatch?.transactionId, existingTx.id)
+  assert.equal(withMatch.likelyMatch?.date, '2026-08-02')
+
+  // 有证据 → 不需要 force，直接接上；提醒消失，而且是靠真实关联消失的
+  const linked = ignoreAccountPaymentReminder(ignoreDb, 'ignore-with-match', false)
+  assert.equal(linked.resolution, 'LINKED')
+  assert.equal(linked.match?.transactionId, existingTx.id)
+  assert.equal(getAccountPaymentReminders(ignoreDb).length, 0)
+  const linkedRow = ignoreDb.prepare('SELECT source_type, source_key FROM debt_transactions WHERE id = ?')
+    .get(existingTx.id) as { source_type: string, source_key: string }
+  assert.equal(linkedRow.source_type, 'ACCOUNT_PAYMENT_REMINDER')
+  assert.equal(linkedRow.source_key, 'ignore-with-match')
+  // 接上之后删掉资金流水 → 变成「账本这笔该清掉」的反向待办，链路是通的
+  const afterSourceDelete = getAccountEntriesSnapshot(ignoreDb, '2026-08-05')
+  saveAccountEntriesForDate(ignoreDb, '2026-08-05', [], afterSourceDelete.revision,
+    'ignore-drop-source', afterSourceDelete.databaseGeneration)
+  const [orphan] = getAccountPaymentReminders(ignoreDb)
+  assert.equal(orphan.action, 'DELETE_PAYMENT')
+  assert.equal(orphan.transactionId, existingTx.id)
+  deleteDebtTransaction(ignoreDb, ledgerId, existingTx.id)
+  assert.equal(getAccountPaymentReminders(ignoreDb).length, 0)
+
+  // ② 账本里只有一笔差了 8 天的同额收款 → 超出 ±7 天窗口，不算证据。
+  //    （必须先建流水再录入账：反过来的话正向认领当场就把它认走了，
+  //     正向认领按约定不看日期，压根轮不到这里的窗口判断。）
+  const tooOld = createDebtTransaction(ignoreDb, {
+    ledgerId, type: 'PAYMENT', amount: 45, date: '2026-09-02', method: '现金',
+  })
+  assert.ok(!tooOld.sourceType)
+  saveEntry('ignore-no-match', '2026-09-10', 45, 0)
+  const [withoutMatch] = getAccountPaymentReminders(ignoreDb)
+  assert.equal(withoutMatch.syncKey, 'ignore-no-match')
+  assert.equal(withoutMatch.likelyMatch, undefined)
+  assert.throws(
+    () => ignoreAccountPaymentReminder(ignoreDb, 'ignore-no-match', false),
+    error => (error as { code?: string }).code === 'ACCOUNT_PAYMENT_REMINDER_NO_MATCH',
+  )
+  assert.equal(getAccountPaymentReminders(ignoreDb).filter(r => !r.ignoredAt).length, 1)
+  deleteDebtTransaction(ignoreDb, ledgerId, tooOld.id)
+
+  // ③ force 才能静音：待办仍在列表里但带 ignoredAt，供前端收进「已忽略」
+  const ignored = ignoreAccountPaymentReminder(ignoreDb, 'ignore-no-match', true)
+  assert.equal(ignored.resolution, 'IGNORED')
+  const afterIgnore = getAccountPaymentReminders(ignoreDb)
+  assert.equal(afterIgnore.length, 1)
+  assert.ok(afterIgnore[0].ignoredAt)
+
+  // ④ 改金额 → 那句「已经记过了」不再成立，标记作废，待办重新冒头
+  const snapshot = getAccountEntriesSnapshot(ignoreDb, '2026-09-10')
+  saveAccountEntriesForDate(ignoreDb, '2026-09-10', [{
+    ...(snapshot.rows[0] as Record<string, unknown>),
+    amount: 46,
+  }], snapshot.revision, 'ignore-amount-change', snapshot.databaseGeneration)
+  const afterEdit = getAccountPaymentReminders(ignoreDb)
+  assert.equal(afterEdit.length, 1)
+  assert.equal(afterEdit[0].ignoredAt, undefined)
+  assert.equal(afterEdit[0].amount, 46)
+
+  // ⑤ 忽略之后又手动恢复
+  ignoreAccountPaymentReminder(ignoreDb, 'ignore-no-match', true)
+  assert.ok(getAccountPaymentReminders(ignoreDb)[0].ignoredAt)
+  restoreAccountPaymentReminder(ignoreDb, 'ignore-no-match')
+  assert.equal(getAccountPaymentReminders(ignoreDb)[0].ignoredAt, undefined)
+
+  // ⑥ 忽略后真的把收款记进账本 → 认领的同时把陈年标记清掉，
+  //    否则日后这笔收款被删，待办会被旧标记一直压着不冒头
+  ignoreAccountPaymentReminder(ignoreDb, 'ignore-no-match', true)
+  const lateRecord = createDebtTransaction(ignoreDb, {
+    ledgerId, type: 'PAYMENT', amount: 46, date: '2026-09-11', method: '现金',
+  })
+  assert.equal(lateRecord.sourceKey, 'ignore-no-match')
+  assert.equal(
+    String((ignoreDb.prepare('SELECT payment_reminder_ignored_at AS flag FROM account_entries WHERE sync_key = ?')
+      .get('ignore-no-match') as { flag: string }).flag),
+    '',
+  )
+  deleteDebtTransaction(ignoreDb, ledgerId, lateRecord.id)
+  const revived = getAccountPaymentReminders(ignoreDb)
+  assert.equal(revived.length, 1)
+  assert.equal(revived[0].ignoredAt, undefined)
+
+  // ⑦ 资金流水页选地址时要用的「账本记了但没进流水」汇总
+  {
+    const probeDate = '2026-10-10'
+    assert.deepEqual(getUnlinkedLedgerPayments(ignoreDb, probeDate), [])
+
+    // 两笔手录收款（都没有来源）→ 合并成一条，金额累加、日期取最近
+    const cashA = createDebtTransaction(ignoreDb, {
+      ledgerId, type: 'PAYMENT', amount: 120, date: '2026-10-08', method: '现金',
+    })
+    const cashB = createDebtTransaction(ignoreDb, {
+      ledgerId, type: 'PAYMENT', amount: 30, date: '2026-10-12', method: '现金',
+    })
+    const [summary] = getUnlinkedLedgerPayments(ignoreDb, probeDate)
+    assert.equal(summary.ledgerId, ledgerId)
+    assert.equal(summary.count, 2)
+    assert.equal(summary.amount, 150)
+    assert.equal(summary.latestDate, '2026-10-12')
+
+    // 超出 ±7 天的不算：和「忽略」的匹配窗口必须是同一个口径
+    assert.deepEqual(getUnlinkedLedgerPayments(ignoreDb, '2026-10-25'), [])
+
+    // 有来源的收款（走资金流水同步过来的）本来就对得上，不该出现在这里
+    saveAccountEntriesForDate(ignoreDb, '2026-10-08', [{
+      syncKey: 'unlinked-probe', date: '2026-10-08', direction: 'INCOME', entryType: '欠款入账',
+      subject: '忽略测试地址', paymentMethod: '现金', debtLedgerId: ledgerId, amount: 120, remark: '',
+    }], 0, 'unlinked-probe-create', getDatabaseGeneration(ignoreDb))
+    ignoreAccountPaymentReminder(ignoreDb, 'unlinked-probe', false)
+    const [afterLink] = getUnlinkedLedgerPayments(ignoreDb, probeDate)
+    assert.equal(afterLink.count, 1)
+    assert.equal(afterLink.amount, 30)
+
+    deleteDebtTransaction(ignoreDb, ledgerId, cashA.id)
+    deleteDebtTransaction(ignoreDb, ledgerId, cashB.id)
+    assert.deepEqual(getUnlinkedLedgerPayments(ignoreDb, probeDate), [])
+  }
+
+  // ⑧ 非欠款入账的流水没有待办可忽略
+  saveAccountEntriesForDate(ignoreDb, '2026-09-20', [{
+    syncKey: 'ignore-not-debt', date: '2026-09-20', direction: 'EXPENSE', entryType: '费用',
+    subject: '运费', paymentMethod: '现金', amount: -30, remark: '',
+  }], 0, 'ignore-not-debt-create', getDatabaseGeneration(ignoreDb))
+  assert.throws(
+    () => ignoreAccountPaymentReminder(ignoreDb, 'ignore-not-debt', true),
+    error => (error as { code?: string }).code === 'VALIDATION_ERROR',
+  )
+
+  console.log('收款待办忽略与恢复测试通过')
+} finally {
+  ignoreDb.close()
+  fs.rmSync(ignoreTempDir, { recursive: true, force: true })
+}

@@ -23,9 +23,14 @@ import type { AccountPaymentReminder } from '../../types'
 
 const {
   actionableReminders: reminders,
+  ignoredReminders,
   remindersLoading: loading,
   reminderPanelOpenRequest,
+  reminderBusyKey,
+  ignoreDialogVisible,
   openPaymentReminder,
+  ignorePaymentReminder,
+  restorePaymentReminder,
 } = useLedgerWorkspace()
 
 const toast = useToast()
@@ -80,6 +85,26 @@ function handleSelect(reminder: AccountPaymentReminder) {
   popover.value?.hide()
   openPaymentReminder(reminder)
 }
+
+/**
+ * 「忽略」——用户判定这笔账本里早就记过了。
+ *
+ * 浮层**不急着收**：多数情况下后端能就地找到对应的收款把两边接上，
+ * 这条行原地消失、其余待办还在手边，用户可以接着处理下一条。
+ * 只有需要弹确认框时（找不到证据）才让位，那一步由 composable 收起。
+ */
+function handleIgnore(reminder: AccountPaymentReminder) {
+  void ignorePaymentReminder(reminder)
+}
+
+function handleRestore(reminder: AccountPaymentReminder) {
+  void restorePaymentReminder(reminder)
+}
+
+/** 确认框一开就让位，否则浮层会僵在遮罩底下，看着像没关掉的残影 */
+watch(ignoreDialogVisible, visible => {
+  if (visible) popover.value?.hide()
+})
 
 /**
  * 待办到达时报一声。
@@ -168,10 +193,30 @@ onBeforeUnmount(() => {
                   <span class="lrt-addr" :title="reminder.ledgerAddress">{{ reminder.ledgerAddress }}</span>
                   <span class="lrt-amt">¥{{ formatMoney(reminder.amount) }}</span>
                 </div>
+                <!--
+                  账本里疑似已有这笔的证据，直接摊在行上。
+                  「忽略」问的是「这笔是不是已经记过了」，不给依据就只能靠回忆赌一把；
+                  写出日期和收款方式，用户扫一眼就能判断，点下去才是有据可依。
+                -->
+                <p v-if="reminder.likelyMatch" class="lrt-match">
+                  <FluentIcon name="search" :size="14" />
+                  <span>
+                    账本里疑似已有：{{ reminder.likelyMatch.date }}
+                    <template v-if="reminder.likelyMatch.paymentMethod"> · {{ reminder.likelyMatch.paymentMethod }}</template>
+                    · 同金额未关联
+                  </span>
+                </p>
                 <div class="lrt-row-bottom">
                   <span class="lrt-meta">
                     {{ reminder.customer }} · {{ reminder.date }}<template v-if="reminder.paymentMethod"> · {{ reminder.paymentMethod }}</template>
                   </span>
+                  <button
+                    type="button"
+                    class="lrt-act is-ghost"
+                    :disabled="Boolean(reminderBusyKey)"
+                    title="这笔账本里已经记过了，不用再提醒"
+                    @click="handleIgnore(reminder)"
+                  >忽略</button>
                   <button type="button" class="lrt-act" @click="handleSelect(reminder)">去记收款</button>
                 </div>
               </article>
@@ -201,6 +246,36 @@ onBeforeUnmount(() => {
               </article>
             </section>
           </template>
+
+          <!--
+            已忽略的收起在最底下：它们不该再占注意力，但也不能就此失踪 ——
+            「这笔记过了」是一句人做的担保，人会记错也会点错，得留条回头路。
+          -->
+          <details v-if="ignoredReminders.length" class="lrt-ignored">
+            <summary class="lrt-ignored-head">
+              已忽略 {{ ignoredReminders.length }} 笔
+              <span class="lrt-ignored-note">你确认过账本里已经记了</span>
+            </summary>
+            <article
+              v-for="reminder in ignoredReminders"
+              :key="`ignored:${reminder.syncKey}`"
+              class="lrt-row is-ignored"
+            >
+              <div class="lrt-row-top">
+                <span class="lrt-addr" :title="reminder.ledgerAddress">{{ reminder.ledgerAddress }}</span>
+                <span class="lrt-amt">¥{{ formatMoney(reminder.amount) }}</span>
+              </div>
+              <div class="lrt-row-bottom">
+                <span class="lrt-meta">{{ reminder.customer }} · {{ reminder.date }}</span>
+                <button
+                  type="button"
+                  class="lrt-act is-ghost"
+                  :disabled="Boolean(reminderBusyKey)"
+                  @click="handleRestore(reminder)"
+                >恢复</button>
+              </div>
+            </article>
+          </details>
         </div>
       </div>
     </Popover>
@@ -496,6 +571,77 @@ onBeforeUnmount(() => {
 .lrt-act:hover {
   background: var(--fui-brand-hover, #115EA3);
   border-color: var(--fui-brand-hover, #115EA3);
+}
+
+/* 「忽略」是副动作，也是有代价的动作：留成描边的中性按钮，
+   别和旁边那个「去记收款」抢，更别让它看着比正解还顺手 */
+.lrt-act.is-ghost {
+  border-color: var(--fui-stroke-1, #D1D1D1);
+  background: transparent;
+  color: var(--fui-text-2, #424242);
+}
+
+.lrt-act.is-ghost:hover:not(:disabled) {
+  border-color: var(--fui-text-3, #616161);
+  background: var(--fui-neutral-hover, rgba(0, 0, 0, .04));
+}
+
+.lrt-act:disabled { opacity: 0.55; cursor: default; }
+
+/* 账本里疑似已有的那笔 —— 证据行，压在地址和动作之间 */
+.lrt-match {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: var(--fui-text-3, #616161);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.lrt-match span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 已忽略分组 ── */
+.lrt-ignored {
+  border-top: 1px solid var(--fui-stroke-2, #E0E0E0);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lrt-ignored-head {
+  cursor: pointer;
+  list-style: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fui-text-3, #616161);
+}
+
+.lrt-ignored-head::-webkit-details-marker { display: none; }
+
+.lrt-ignored-head::before {
+  content: '▸';
+  display: inline-block;
+  margin-right: 4px;
+  transition: transform 0.12s ease;
+}
+
+.lrt-ignored[open] .lrt-ignored-head::before { transform: rotate(90deg); }
+
+.lrt-ignored-note {
+  margin-left: 6px;
+  font-weight: 400;
+}
+
+.lrt-row.is-ignored {
+  border-left-color: var(--fui-stroke-1, #D1D1D1);
+  opacity: 0.75;
 }
 
 .lrt-act.is-delete {

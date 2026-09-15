@@ -153,6 +153,33 @@ export interface AccountPaymentReminder {
   paymentMethod: string
   remark: string
   ledgerStatus: LedgerStatus
+  /** 非空 = 用户确认「账本里已经记过了」，不再计入角标与横幅 */
+  ignoredAt?: string
+  /** 账本里疑似就是这笔的那条收款（同金额、±7 天、未被关联）——给用户判断用 */
+  likelyMatch?: AccountPaymentLikelyMatch
+}
+
+export interface AccountPaymentLikelyMatch {
+  transactionId: number
+  date: string
+  paymentMethod: string
+  remark: string
+}
+
+/** 某个地址上「账本记了、但没进资金流水」的收款汇总（±7 天窗口内） */
+export interface UnlinkedLedgerPayment {
+  ledgerId: number
+  count: number
+  amount: number
+  latestDate: string
+}
+
+export type AccountPaymentReminderResolution = 'LINKED' | 'IGNORED' | 'ALREADY_LINKED'
+
+export interface AccountPaymentReminderIgnoreResult {
+  resolution: AccountPaymentReminderResolution
+  syncKey: string
+  match?: AccountPaymentLikelyMatch
 }
 
 export type DepositStatus = 'PENDING_DEDUCTION' | 'DEDUCTED' | 'REFUNDED'

@@ -40,7 +40,9 @@ import {
 } from './accountEntry'
 import {
   ACCOUNT_ENTRY_DEBT_SOURCE,
+  ACCOUNT_PAYMENT_MATCH_WINDOW_DAYS,
   ACCOUNT_PAYMENT_REMINDER_SOURCE,
+  findLikelyRecordedLedgerPayment,
 } from './debt'
 import {
   getActiveDepositRecords,
@@ -109,6 +111,7 @@ export function getAccountPaymentReminders(db: AppDatabase): AccountPaymentRemin
       a.amount_cents,
       a.payment_method,
       a.remark,
+      a.payment_reminder_ignored_at,
       l.address AS ledger_address,
       l.status AS ledger_status,
       c.name AS customer
@@ -165,19 +168,34 @@ export function getAccountPaymentReminders(db: AppDatabase): AccountPaymentRemin
     ORDER BY t.date ASC, t.id ASC
   `).all(ACCOUNT_PAYMENT_REMINDER_SOURCE) as Record<string, unknown>[]
 
-  const missingPayments: AccountPaymentReminder[] = missingPaymentRows.map(row => ({
-    action: 'CREATE_PAYMENT',
-    accountEntryId: Number(row.account_entry_id ?? 0),
-    syncKey: String(row.sync_key ?? ''),
-    date: String(row.date ?? ''),
-    ledgerId: Number(row.ledger_id ?? 0),
-    ledgerAddress: String(row.ledger_address ?? ''),
-    customer: String(row.customer ?? ''),
-    amount: centsToMoney(Number(row.amount_cents ?? 0)),
-    paymentMethod: String(row.payment_method ?? ''),
-    remark: String(row.remark ?? ''),
-    ledgerStatus: String(row.ledger_status ?? 'ACTIVE') === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
-  }))
+  const missingPayments: AccountPaymentReminder[] = missingPaymentRows.map(row => {
+    const ignoredAt = String(row.payment_reminder_ignored_at ?? '')
+    const ledgerId = Number(row.ledger_id ?? 0)
+    const amountCents = Number(row.amount_cents ?? 0)
+    const date = String(row.date ?? '')
+    return {
+      action: 'CREATE_PAYMENT',
+      accountEntryId: Number(row.account_entry_id ?? 0),
+      syncKey: String(row.sync_key ?? ''),
+      date,
+      ledgerId,
+      ledgerAddress: String(row.ledger_address ?? ''),
+      customer: String(row.customer ?? ''),
+      amount: centsToMoney(amountCents),
+      paymentMethod: String(row.payment_method ?? ''),
+      remark: String(row.remark ?? ''),
+      ledgerStatus: String(row.ledger_status ?? 'ACTIVE') === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
+      // 两个字段都「没有就不写」：待办对象是直接 JSON 出去的，
+      // 挂一堆 undefined 键只会让消费端的等值比较凭空多出噪声。
+      ...(ignoredAt ? { ignoredAt } : {}),
+      // 还挂着的待办才需要找「疑似账本里已有」——挂在行上给用户看，
+      // 让他点「忽略」之前有据可依，而不是凭记忆赌一把。
+      ...(ignoredAt ? {} : (() => {
+        const likelyMatch = findLikelyRecordedLedgerPayment(db, ledgerId, amountCents, date)
+        return likelyMatch ? { likelyMatch } : {}
+      })()),
+    }
+  })
 
   const orphanedPayments: AccountPaymentReminder[] = orphanedPaymentRows.map(row => ({
     action: 'DELETE_PAYMENT',
@@ -198,6 +216,101 @@ export function getAccountPaymentReminders(db: AppDatabase): AccountPaymentRemin
       || left.ledgerAddress.localeCompare(right.ledgerAddress, 'zh-CN')
       || left.action.localeCompare(right.action),
   )
+}
+
+/**
+ * 「这笔账本里已经记过了，别再提醒我」。
+ *
+ * 先找证据：账本里有没有一笔同地址、同金额、没被认领、日期在 ±7 天内的收款。
+ *
+ * - **找得到** → 直接把两边接上（写 source_type/source_key），而不是把提醒藏起来。
+ *   接上才是对事实的记录：日后这条资金流水被删，账本那笔也会被提醒清理；
+ *   而单纯藏起来的话，两边从此各说各话，没人再对得上。
+ * - **找不到** → 不许一键静音。force 为假时抛 NO_MATCH，由前端弹窗把后果讲清楚，
+ *   用户确认后再带 force 回来。**能忽略的只有「找不到证据」这一种情况**，
+ *   所以这个标记的含义始终是「用户亲口担保过」，不是系统猜的。
+ *
+ * 不动 version / revision：忽略标记不属于流水本身的可编辑内容，
+ * 碰它会让其他客户端正在编辑的这一天平白撞上版本冲突。
+ */
+export function ignoreAccountPaymentReminder(db: AppDatabase, syncKey: unknown, force: unknown) {
+  const cleanKey = requireAccountSyncKey(syncKey)
+  const forced = force === true
+
+  return db.transaction(() => {
+    const entry = db.prepare(`
+      SELECT a.entry_type, a.date, a.debt_ledger_id, a.amount_cents, a.payment_reminder_ignored_at,
+             l.address AS ledger_address
+      FROM account_entries a
+      LEFT JOIN debt_ledgers l ON l.id = a.debt_ledger_id
+      WHERE a.sync_key = ?
+    `).get(cleanKey) as Record<string, unknown> | undefined
+    if (!entry) {
+      throw createConflictError('该资金流水已不存在，请刷新后重试', 'ENTRY_EDIT_CONFLICT')
+    }
+    const ledgerId = Number(entry.debt_ledger_id ?? 0)
+    const amountCents = Number(entry.amount_cents ?? 0)
+    const date = String(entry.date ?? '')
+    if (String(entry.entry_type ?? '') !== '欠款入账' || !ledgerId || amountCents <= 0) {
+      throw createValidationError('这条资金流水没有对应的收款待办')
+    }
+
+    // 别的客户端可能刚刚把它登记掉了——待办本来就已经不在了，直接当作已完成。
+    const claimed = db.prepare(`
+      SELECT 1 FROM debt_transactions
+      WHERE (
+          (source_type = ? AND source_key = ?)
+          OR (source_type = ? AND (source_key = ? OR source_key LIKE ? || ':%'))
+        )
+        AND COALESCE(deleted_at, '') = ''
+      LIMIT 1
+    `).get(
+      ACCOUNT_PAYMENT_REMINDER_SOURCE, cleanKey,
+      ACCOUNT_ENTRY_DEBT_SOURCE, cleanKey, cleanKey,
+    )
+    if (claimed) return { resolution: 'ALREADY_LINKED' as const, syncKey: cleanKey }
+
+    const match = findLikelyRecordedLedgerPayment(db, ledgerId, amountCents, date)
+    if (match) {
+      db.prepare('UPDATE debt_transactions SET source_type = ?, source_key = ? WHERE id = ?')
+        .run(ACCOUNT_PAYMENT_REMINDER_SOURCE, cleanKey, match.transactionId)
+      db.prepare("UPDATE account_entries SET payment_reminder_ignored_at = '' WHERE sync_key = ?").run(cleanKey)
+      writeLog(
+        db,
+        `待办关联已有收款：<strong>${escapeHtml(String(entry.ledger_address ?? ''))}</strong> ${match.date} 的流水 ID ${match.transactionId}`,
+        'other',
+      )
+      return { resolution: 'LINKED' as const, syncKey: cleanKey, match }
+    }
+
+    if (!forced) {
+      throw createConflictError(
+        `账本里找不到与这笔资金流水对应的收款（同金额、前后 ${ACCOUNT_PAYMENT_MATCH_WINDOW_DAYS} 天内、且未被关联）`,
+        'ACCOUNT_PAYMENT_REMINDER_NO_MATCH',
+      )
+    }
+
+    db.prepare('UPDATE account_entries SET payment_reminder_ignored_at = ? WHERE sync_key = ?')
+      .run(nowLocal(), cleanKey)
+    writeLog(
+      db,
+      `忽略收款待办：<strong>${escapeHtml(String(entry.ledger_address ?? ''))}</strong> ${date} ¥${centsToMoney(amountCents)}`,
+      'other',
+    )
+    return { resolution: 'IGNORED' as const, syncKey: cleanKey }
+  })()
+}
+
+/** 忽略错了可以放回来——待办面板的「已忽略」分组走这里 */
+export function restoreAccountPaymentReminder(db: AppDatabase, syncKey: unknown) {
+  const cleanKey = requireAccountSyncKey(syncKey)
+  const result = db.prepare("UPDATE account_entries SET payment_reminder_ignored_at = '' WHERE sync_key = ?")
+    .run(cleanKey)
+  if (result.changes !== 1) {
+    throw createConflictError('该资金流水已不存在，请刷新后重试', 'ENTRY_EDIT_CONFLICT')
+  }
+  writeLog(db, `恢复收款待办：${escapeHtml(cleanKey)}`, 'other')
+  return { syncKey: cleanKey }
 }
 
 export function extractLinkedDebtOrderNos(value: string) {
@@ -621,7 +734,8 @@ export function applyAccountDayRows(
     UPDATE account_entries
     SET direction = ?, entry_type = ?, subject = ?, payment_method = ?, deposit_id = ?, debt_ledger_id = ?,
         order_amount_cents = ?, settlement_deposit_id = ?, deposit_deduction_cents = ?, write_off_amount_cents = ?,
-        amount_cents = ?, remark = ?, sort_order = ?, version = version + 1, updated_at = ?
+        amount_cents = ?, remark = ?, sort_order = ?, payment_reminder_ignored_at = ?,
+        version = version + 1, updated_at = ?
     WHERE sync_key = ? AND date = ?
   `)
 
@@ -641,7 +755,8 @@ export function applyAccountDayRows(
     update.run(
       row.direction, row.entryType, row.subject, row.paymentMethod, row.depositId, row.debtLedgerId,
       settlement.orderAmountCents || null, settlement.settlementDepositId, settlement.depositDeductionCents,
-      settlement.writeOffAmountCents, row.amountCents, row.remark, row.sortOrder, now, row.syncKey, date,
+      settlement.writeOffAmountCents, row.amountCents, row.remark, row.sortOrder,
+      preservedPaymentReminderIgnore(previous, row), now, row.syncKey, date,
     )
   }
 
@@ -649,6 +764,20 @@ export function applyAccountDayRows(
     const syncKey = String(previous.sync_key ?? '')
     if (!desiredKeys.has(syncKey)) db.prepare('DELETE FROM account_entries WHERE id = ?').run(Number(previous.id))
   }
+}
+
+/**
+ * 「这笔账本里已经记过了」这句担保，是对着某个地址的某个金额说的。
+ * 金额、地址、流水类型任意一项被改掉，担保就不再成立，标记必须作废 ——
+ * 否则用户把 5,000 改成 8,000，那条本该重新冒出来的待办会被旧标记一直压着。
+ */
+export function preservedPaymentReminderIgnore(previous: Record<string, unknown>, row: NormalizedAccountEntry) {
+  const ignoredAt = String(previous.payment_reminder_ignored_at ?? '')
+  if (!ignoredAt) return ''
+  const sameTarget = Number(previous.amount_cents ?? 0) === row.amountCents
+    && (previous.debt_ledger_id == null ? null : Number(previous.debt_ledger_id)) === row.debtLedgerId
+    && String(previous.entry_type ?? '') === row.entryType
+  return sameTarget ? ignoredAt : ''
 }
 
 export function accountEntryRowMatches(previous: Record<string, unknown>, row: NormalizedAccountEntry) {
