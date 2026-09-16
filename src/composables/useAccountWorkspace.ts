@@ -254,6 +254,21 @@ function ledgerUnlinkedPayment(ledger: Ledger) {
 }
 
 /**
+ * 冲抵前欠款 = 当前余额 + 账本里已记、但还没进资金流水的收款。
+ *
+ * `ledger.total` 是**冲抵后**的数：用户一旦先在地址账本里记了收款，这笔钱就已经从
+ * total 里扣掉了，选地址时看到的是 ¥0，反而不知道这次该记多少。
+ * 这里把那笔钱加回去，还原成「这笔收款登记之前，这个地址欠多少」。
+ *
+ * 走整数分相加，不直接加浮点：两个 .01 结尾的金额相加会飘出 0.000000001。
+ */
+function ledgerGrossTotal(ledger: Ledger) {
+  const pending = unlinkedPaymentByLedger.value.get(ledger.id)
+  if (!pending) return Number(ledger.total || 0)
+  return centsToMoney(moneyToCents(ledger.total) + moneyToCents(pending.amount))
+}
+
+/**
  * 一个地址值得出现在这个选择器里，有两个理由：**还欠着钱**，
  * 或者**账本里有钱还没进资金流水**。后者正是被自己冲平的那种地址——
  * 欠款显示 0，但这次要记的金额就躺在那笔未入流水的收款里。
@@ -276,7 +291,8 @@ const filteredDebtLedgers = computed(() => {
   return [...matchedLedgers].sort((a, b) => {
     // 有钱没进流水的排最前：本次要记的多半就是它们
     const pending = Number(unlinkedPaymentByLedger.value.has(b.id)) - Number(unlinkedPaymentByLedger.value.has(a.id))
-    return pending || Number(b.total || 0) - Number(a.total || 0)
+    // 按冲抵前的欠款排，否则刚被冲平的地址会掉到队尾 —— 而它恰恰是最该被看见的
+    return pending || ledgerGrossTotal(b) - ledgerGrossTotal(a)
   })
 })
 
@@ -2450,6 +2466,7 @@ watch(accountSubView, (view) => {
     handleEntryTypeChange,
     loadDebtLedgers,
     ledgerUnlinkedPayment,
+    ledgerGrossTotal,
     hiddenDebtLedgerCount,
     openDebtOrderDialog,
     selectDebtLedger,

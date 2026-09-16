@@ -62,37 +62,6 @@ const windowText = computed(() => {
     </template>
 
     <div v-if="props.reminder" class="rig-body">
-      <!-- 这笔待办说的是哪笔钱：把用户要判断的事实先摆全 -->
-      <section class="rig-card">
-        <h4 class="rig-card-head">这笔资金流水</h4>
-        <dl class="rig-facts">
-          <div class="rig-fact">
-            <dt>欠款地址</dt>
-            <dd>{{ props.reminder.ledgerAddress }}</dd>
-          </div>
-          <div class="rig-fact">
-            <dt>客户</dt>
-            <dd>{{ props.reminder.customer }}</dd>
-          </div>
-          <div class="rig-fact">
-            <dt>入账日期</dt>
-            <dd class="rig-num">{{ props.reminder.date }}</dd>
-          </div>
-          <div class="rig-fact">
-            <dt>金额</dt>
-            <dd class="rig-num rig-amount">{{ amountText }}</dd>
-          </div>
-          <div v-if="props.reminder.paymentMethod" class="rig-fact">
-            <dt>收款方式</dt>
-            <dd>{{ props.reminder.paymentMethod }}</dd>
-          </div>
-          <div v-if="props.reminder.remark" class="rig-fact rig-fact--wide">
-            <dt>备注</dt>
-            <dd>{{ props.reminder.remark }}</dd>
-          </div>
-        </dl>
-      </section>
-
       <!-- 系统查过什么：让用户知道这个弹窗不是走过场 -->
       <section class="rig-block">
         <h4 class="rig-block-head">
@@ -100,9 +69,7 @@ const windowText = computed(() => {
           <span>已经查过了</span>
         </h4>
         <p class="rig-block-text">
-          在「{{ props.reminder.ledgerAddress }}」的账本里找过：<strong>没有</strong>金额正好是
-          {{ amountText }}、日期落在 <span class="rig-num">{{ windowText }}</span> 之间、
-          且尚未与资金流水关联的收款记录。
+          在「{{ props.reminder.ledgerAddress }}」的账本里<strong>没有</strong>找到金额正好是<strong>{{ amountText }}</strong>的付款记录，搜索日期<span class="rig-num">{{ windowText }}</span> 。
         </p>
       </section>
 
@@ -113,22 +80,17 @@ const windowText = computed(() => {
           <span>忽略之后</span>
         </h4>
         <ul class="rig-list">
-          <li>这条提醒不再出现，工具栏待办角标里也不再计它。</li>
+          <li>这条提醒不再出现，请仔细核对是否真的要忽略。</li>
           <li>
-            <strong>账本余额不会有任何变化</strong>——忽略只是不再提醒，
-            并不等于把这笔钱记进了账本。
+            <strong>账本余额不会有任何变化</strong>——忽略只是不再提醒。
           </li>
           <li>
             如果这笔钱其实<strong>没有</strong>记进账本，那么客户欠款会一直多算
-            {{ amountText }}，对账时才会发现。
+            {{ amountText }}。
           </li>
           <li>点错了可以找回：待办面板底部的「已忽略」里能把它恢复回来。</li>
         </ul>
       </section>
-
-      <p class="rig-tip">
-        拿不准的话，选「去登记这笔收款」更稳妥：登记后金额若与资金流水一致，待办同样会消失。
-      </p>
     </div>
 
     <template #footer>
@@ -173,52 +135,10 @@ const windowText = computed(() => {
   color: var(--fui-text-2, #424242);
 }
 
-/* ── 事实卡片 ── */
-.rig-card {
-  padding: 10px 12px;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-neutral-bg-2, #FAFAFA);
-}
-
-.rig-card-head {
-  margin: 0 0 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--fui-text-3, #616161);
-}
-
-.rig-facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 16px;
-  margin: 0;
-}
-
-.rig-fact { min-width: 0; }
-.rig-fact--wide { grid-column: 1 / -1; }
-
-.rig-fact dt {
-  font-size: 11px;
-  color: var(--fui-text-3, #616161);
-  line-height: 1.4;
-}
-
-.rig-fact dd {
-  margin: 2px 0 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--fui-text-1, #242424);
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
 .rig-num {
   font-family: var(--fui-font-number, inherit);
   font-variant-numeric: tabular-nums;
 }
-
-.rig-amount { font-size: 15px; }
 
 /* ── 说明区块 ── */
 .rig-block {
@@ -323,11 +243,6 @@ const windowText = computed(() => {
 
 .rig-btn--warn:hover:not(:disabled) {
   background: var(--fui-warning-bg, #FFF4CE);
-}
-
-:global(.dark) .rig-card {
-  background: #242424;
-  border-color: #383838;
 }
 
 :global(.dark) .rig-block { border-color: #383838; }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, nextTick, ref } from 'vue'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Dialog from 'primevue/dialog'
@@ -17,187 +18,967 @@ const {
   loadDebtLedgers,
   selectDebtLedger,
   applyDebtOrderSelection,
-  formatSignedMoney,
   handleDebtOrderDialogHide,
-  debtOrderAmountClass,
-  debtLedgerBalanceLabel,
   ledgerUnlinkedPayment,
-  hiddenDebtLedgerCount,
+  ledgerGrossTotal,
 } = useAccountWorkspace()
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   这个弹窗只做一件事：把当前这笔「欠款入账」资金流水，绑到某个客户地址账本上。
+   难得的不是「选地址」，而是**冲抵**：地址账本里可能已经先记了一笔收款
+   （账本已记、但还没进资金流水），于是 ledger.total 已经是冲抵后的数，
+   用户在这里只看到 ¥0 会不知道这笔钱去哪了。
+   所以每一行都要回答三件事：这是哪个地址 / 原来欠多少 / 账本里那笔未入流水的
+   收款，是不是就是**我正在录的这笔**（金额对得上就叫「与本笔一致」）。
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+const showSettled = ref(false)
+const listRef = ref<HTMLElement | null>(null)
+
+/** 金额统一两位小数 + 千分位；金额本身不带符号，正负由文案与颜色承担 */
+function formatMoneyVal(val: number | null | undefined): string {
+  return Number(val || 0).toLocaleString('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+}
+
+/** 这个地址有没有「账本已记、未入流水」的收款 */
+function isOffset(ledger: Ledger): boolean {
+  return Boolean(ledgerUnlinkedPayment(ledger))
+}
+
+/** 金额语义色：正数=还欠（红），负数=多收结余（绿），零=平 */
+function amountTone(val: number): string {
+  const amount = Number(val || 0)
+  if (amount > 0) return 'is-debt'
+  if (amount < 0) return 'is-credit'
+  return 'is-zero'
+}
+
+/** 常规地址的金额口径标签 */
+function balanceLabel(val: number): string {
+  const amount = Number(val || 0)
+  if (amount === 0) return '已结清'
+  if (amount < 0) return '账面结余'
+  return '实际欠款'
+}
+
+/** 冲抵状态胶囊：主数字是「原始欠款」时，得说清冲抵后是什么状态 */
+function offsetStatus(ledger: Ledger): { label: string, tone: string } {
+  const current = Number(ledger.total || 0)
+  if (current === 0) return { label: '已结清', tone: 'is-success' }
+  if (current > 0) return { label: '部分冲抵', tone: 'is-warning' }
+  return { label: '账面结余', tone: 'is-info' }
+}
+
+/** 当前待关联流水行的金额（用来判断账本那笔收款是不是就是本笔） */
+const flowAmount = computed(() => Math.abs(Number(debtOrderTargetRow.value?.amount || 0)))
+
 /**
- * 「账本记了、但没进资金流水」的提示文案。
- *
- * 这一行是给**被自己冲平的地址**准备的：用户先在地址账本里记了收款，
- * 欠款当场归零，回到这里只看见「欠款 ¥0」，反而不知道这次该记多少。
- * 钱没丢，只是从欠款余额挪进了这笔还没有来源的收款里 —— 所以把它原样写出来，
- * 金额和日期都给全，不去合成一个账本页对不上的数字。
+ * 账本已记但未入流水的那笔收款：金额 + 最近日期 + 冲抵后的当前账面。
+ * 这一行是整行的「为什么」——把两个数的来路一次讲清。
  */
-function unlinkedNote(ledger: Ledger) {
+function offsetNote(ledger: Ledger): string {
   const pending = ledgerUnlinkedPayment(ledger)
   if (!pending) return ''
-  const amount = `¥${pending.amount.toLocaleString()}`
-  return pending.count > 1
-    ? `账本有 ${pending.count} 笔共 ${amount} 收款未进流水（最近 ${pending.latestDate}）`
-    : `账本有 1 笔 ${amount} 收款未进流水（${pending.latestDate}）`
+  const head = pending.count > 1
+    ? `地址账本有 ${pending.count} 笔共 ¥${formatMoneyVal(pending.amount)} 未记入流水`
+    : `地址账本有 ¥${formatMoneyVal(pending.amount)} 未记入流水`
+  return `${head}（${pending.latestDate}）→ 当前地址欠款 ¥${formatMoneyVal(Math.abs(ledger.total))}`
+}
+
+/** 与本笔流水的金额是否对得上——这是把「困惑的对账」变成「安心的确认」的关键 */
+function matchChip(ledger: Ledger): { tone: string, text: string } | null {
+  const pending = ledgerUnlinkedPayment(ledger)
+  const flow = flowAmount.value
+  if (!pending || flow <= 0) return null
+  const same = Math.round(pending.amount * 100) === Math.round(flow * 100)
+  return same
+    ? { tone: 'is-success', text: '与本笔金额一致' }
+    : { tone: 'is-warning', text: `与本笔 ¥${formatMoneyVal(flow)} 不一致` }
+}
+
+function noteTone(ledger: Ledger): string {
+  return matchChip(ledger)?.tone ?? 'is-info'
+}
+
+function noteIcon(ledger: Ledger): string {
+  const tone = matchChip(ledger)?.tone
+  if (tone === 'is-success') return 'checkmark-circle'
+  if (tone === 'is-warning') return 'warning'
+  return 'info'
+}
+
+/** 默认视图收起来的已结清地址（搜索时为空，因为搜索本来就是查全部） */
+const hiddenLedgers = computed(() =>
+  debtLedgers.value.filter(ledger => !filteredDebtLedgers.value.some(item => item.id === ledger.id)))
+
+const settledCount = computed(() => hiddenLedgers.value.length)
+
+/** 列表最终渲染的数据：默认只给欠款/待入流水的，开关打开后把已结清的补在后面。
+    搜索永远覆盖全部地址，此时不再叠加开关，避免把不匹配的行混进来。 */
+const displayLedgers = computed(() => {
+  if (debtOrderSearch.value.trim()) return filteredDebtLedgers.value
+  return showSettled.value
+    ? [...filteredDebtLedgers.value, ...hiddenLedgers.value]
+    : filteredDebtLedgers.value
+})
+
+const canToggleSettled = computed(() =>
+  !debtOrderSearch.value.trim() && (settledCount.value > 0 || showSettled.value))
+
+/** 当前流水行的摘要（日期 · 方式 · 金额），作为整个弹窗的「锚点」只出现一次 */
+const targetRowSummary = computed(() => {
+  const row = debtOrderTargetRow.value
+  if (!row) return ''
+  const parts: string[] = []
+  if (row.date) parts.push(row.date)
+  if (row.paymentMethod) parts.push(row.paymentMethod)
+  if (Number(row.amount || 0) !== 0) parts.push(`¥${formatMoneyVal(Math.abs(Number(row.amount)))}`)
+  return parts.join(' · ')
+})
+
+/** ↑↓ 在列表里移动选择，并把焦点带过去——选择列表的基本盘 */
+async function moveSelection(delta: number) {
+  const list = displayLedgers.value
+  if (!list.length) return
+  const current = list.findIndex(ledger => ledger.id === debtLedgerSelectedId.value)
+  const nextIndex = current < 0
+    ? (delta > 0 ? 0 : list.length - 1)
+    : Math.min(list.length - 1, Math.max(0, current + delta))
+  debtLedgerSelectedId.value = list[nextIndex].id
+  await nextTick()
+  const rows = listRef.value?.querySelectorAll<HTMLElement>('.dbp-row')
+  rows?.[nextIndex]?.focus()
+  rows?.[nextIndex]?.scrollIntoView({ block: 'nearest' })
 }
 </script>
 
 <template>
-<Dialog
-      v-model:visible="debtOrderDialogVisible"
-      header="选择欠款地址"
-      modal
-      :draggable="false"
-      class="debt-order-dialog"
-      :style="{ width: '940px', maxWidth: 'calc(100vw - 32px)' }"
-      @hide="handleDebtOrderDialogHide"
-    >
-      <div class="debt-order-picker debt-order-picker--expanded">
-        <section class="debt-order-selected-pane" aria-label="已选欠款地址">
-          <header class="debt-order-pane-header">
-            <div>
-              <span>已选欠款地址</span>
-              <strong>
-                {{ selectedDebtLedger ? '1 个地址' : '未选择' }}
-                <em v-if="selectedDebtLedger" class="debt-order-total-amount" :class="debtOrderAmountClass(selectedDebtLedger.total)">
-                  · {{ formatSignedMoney(selectedDebtLedger.total) }}
-                </em>
-              </strong>
-            </div>
-            <button
-              v-if="selectedDebtLedger"
-              type="button"
-              class="debt-order-panel-toggle debt-order-panel-toggle--clear"
-              @click="debtLedgerSelectedId = null"
-            >
-              <FluentIcon name="delete" :size="12" />
-              清空
-            </button>
-          </header>
+  <Dialog
+    v-model:visible="debtOrderDialogVisible"
+    modal
+    :draggable="false"
+    class="fui-dp-dialog"
+    :style="{ width: '720px', maxWidth: 'calc(100vw - 32px)' }"
+    @hide="handleDebtOrderDialogHide"
+  >
+    <!-- ── 头部：标题 + 本笔流水锚点 ── -->
+    <template #header>
+      <div class="dbp-header">
+        <div class="dbp-header-text">
+          <h2 class="dbp-title">关联欠款地址</h2>
+          <p class="dbp-sub">为这笔资金流水选择对应的客户欠款地址</p>
+        </div>
+        <span v-if="targetRowSummary" class="dbp-flow-chip" :title="`待登记流水：${targetRowSummary}`">
+          <FluentIcon name="link" :size="12" />
+          <span>{{ targetRowSummary }}</span>
+        </span>
+      </div>
+    </template>
 
-          <div class="debt-order-selected-list">
-            <article v-if="selectedDebtLedger" class="debt-order-selected-item">
-              <span class="debt-order-main">
-                <strong>{{ selectedDebtLedger.address }}</strong>
-                <em>{{ selectedDebtLedger.customer }}</em>
-              </span>
-              <span class="debt-order-meta">
-                <span>{{ debtLedgerBalanceLabel(selectedDebtLedger.total) }} · {{ selectedDebtLedger.txCount }} 条流水</span>
-              </span>
-              <strong class="debt-order-amount" :class="debtOrderAmountClass(selectedDebtLedger.total)">
-                {{ formatSignedMoney(selectedDebtLedger.total) }}
-              </strong>
-              <button type="button" class="debt-order-remove" :aria-label="`移除 ${selectedDebtLedger.address}`" @click="debtLedgerSelectedId = null">
-                <FluentIcon name="dismiss" :size="12" />
-              </button>
-              <!-- 确认前最后一眼也要看得见：这地址的欠款为什么是 0、这次该记多少 -->
-              <span v-if="unlinkedNote(selectedDebtLedger)" class="debt-order-unlinked">
-                <FluentIcon name="warning" :size="13" />
-                <span>{{ unlinkedNote(selectedDebtLedger) }}</span>
-              </span>
-            </article>
-
-            <div v-if="!debtOrderLoading && !selectedDebtLedger" class="debt-order-empty debt-order-empty--selected">
-              <FluentIcon name="checkmark-circle" :size="24" />
-              <span>尚未选择欠款地址</span>
-            </div>
-          </div>
-        </section>
-
-        <section class="debt-order-source-pane" aria-label="可选欠款地址">
-          <header class="debt-order-source-head">
-            <div>
-              <span>欠款地址列表</span>
-              <strong>显示还有欠款、或账本里有收款未进流水的地址；搜索可查全部地址</strong>
-            </div>
-            <FluentIcon name="receipt" :size="16" />
-          </header>
-
-          <div class="debt-order-filters">
-            <span class="debt-order-search" :class="{ 'has-value': Boolean(debtOrderSearch) }">
-              <FluentIcon name="search" :size="14" class="debt-order-search-icon" />
-              <InputText v-model="debtOrderSearch" placeholder="搜索客户 / 地址 / 电话 / 备注" />
-              <button
-                v-if="Boolean(debtOrderSearch)"
-                type="button"
-                class="debt-order-search-clear"
-                aria-label="清空搜索内容"
-                title="清空"
-                @click.stop="debtOrderSearch = ''"
-              >
-                <FluentIcon name="dismiss" :size="12" />
-              </button>
-            </span>
-            <button
-              type="button"
-              class="debt-order-clear"
-              v-tooltip.top="'重新加载欠款地址'"
-              @click="loadDebtLedgers(true)"
-            >
-              <FluentIcon :name="debtOrderLoading ? 'sync' : 'refresh'" :size="14" :class="{ spin: debtOrderLoading }" />
-            </button>
-          </div>
-
-          <div class="debt-order-count">
-            <span>搜索结果 <strong>{{ filteredDebtLedgers.length }}</strong> / {{ debtLedgers.length }} 个地址</span>
-            <!-- 收起来的地址得交代一声，否则用户会以为地址丢了（以前就是直接消失） -->
-            <span v-if="hiddenDebtLedgerCount > 0" class="debt-order-count-hint">
-              已结清的 {{ hiddenDebtLedgerCount }} 个地址未列出，搜地址名可直接选中
-            </span>
-          </div>
-
-          <div class="debt-order-list">
-            <button
-              v-for="ledger in filteredDebtLedgers"
-              :key="ledger.id"
-              type="button"
-              class="debt-order-option"
-              :class="{ selected: debtLedgerSelectedId === ledger.id }"
-              @click="selectDebtLedger(ledger)"
-            >
-              <span class="debt-order-check">
-                <FluentIcon :name="debtLedgerSelectedId === ledger.id ? 'check' : 'add'" :size="12" />
-              </span>
-              <span class="debt-order-main">
-                <strong>{{ ledger.address }}</strong>
-                <em>{{ ledger.customer }}<template v-if="ledger.phone"> · {{ ledger.phone }}</template></em>
-              </span>
-              <span class="debt-order-meta">
-                <span>{{ ledger.txCount }} 条流水</span>
-                <strong class="debt-order-amount" :class="debtOrderAmountClass(ledger.total)">
-                  {{ formatSignedMoney(ledger.total) }}
-                </strong>
-              </span>
-              <span class="debt-order-state-slot">
-                <span class="debt-order-amount-tag" :class="debtOrderAmountClass(ledger.total)">
-                  {{ debtLedgerBalanceLabel(ledger.total) }}
-                </span>
-              </span>
-              <span v-if="unlinkedNote(ledger)" class="debt-order-unlinked">
-                <FluentIcon name="warning" :size="13" />
-                <span>{{ unlinkedNote(ledger) }}</span>
-              </span>
-            </button>
-
-            <div v-if="!debtOrderLoading && !filteredDebtLedgers.length" class="debt-order-empty">
-              <FluentIcon name="filter-off" :size="24" />
-              <span>{{ debtOrderSearch.trim() ? '没有找到匹配的地址' : '暂无有欠款或待入流水收款的地址，搜索地址名可查全部' }}</span>
-            </div>
-            <div v-if="debtOrderLoading" class="debt-order-empty">
-              <FluentIcon name="sync" :size="24" class="spin" />
-              <span>正在加载欠款地址</span>
-            </div>
-          </div>
-        </section>
+    <div class="dbp-body">
+      <!-- ── 工具条：搜索优先 ── -->
+      <div class="dbp-toolbar">
+        <div class="dbp-search">
+          <FluentIcon name="search" :size="14" class="dbp-search-icon" />
+          <InputText
+            v-model="debtOrderSearch"
+            class="dbp-search-input"
+            placeholder="搜索 地址 / 客户 / 电话"
+            autocomplete="off"
+          />
+          <button
+            v-if="Boolean(debtOrderSearch)"
+            type="button"
+            class="dbp-search-clear"
+            title="清空搜索"
+            aria-label="清空搜索"
+            @click.stop="debtOrderSearch = ''"
+          >
+            <FluentIcon name="dismiss" :size="12" />
+          </button>
+        </div>
+        <button
+          type="button"
+          class="dbp-icon-btn"
+          title="重新加载欠款地址"
+          aria-label="重新加载欠款地址"
+          :disabled="debtOrderLoading"
+          @click="loadDebtLedgers(true)"
+        >
+          <FluentIcon name="sync" :size="15" :class="{ 'dbp-spin': debtOrderLoading }" />
+        </button>
       </div>
 
-      <template #footer>
-        <Button label="取消" severity="secondary" outlined @click="debtOrderDialogVisible = false" />
-        <Button label="确认选择" :disabled="!debtOrderTargetRow || !selectedDebtLedger" @click="applyDebtOrderSelection">
-          <FluentIcon name="check" :size="14" />
-          <span>确认选择</span>
-        </Button>
-      </template>
-    </Dialog>
+      <!-- ── 计数 + 已结清开关 ── -->
+      <div class="dbp-listhead">
+        <span class="dbp-count">
+          匹配 <strong>{{ displayLedgers.length }}</strong> / {{ debtLedgers.length }} 个地址
+        </span>
+        <button
+          v-if="canToggleSettled"
+          type="button"
+          class="dbp-filter-chip"
+          :class="{ 'is-on': showSettled }"
+          @click="showSettled = !showSettled"
+        >
+          <FluentIcon :name="showSettled ? 'eye-off' : 'eye'" :size="12" />
+          <span>{{ showSettled ? '隐藏已结清地址' : `显示已结清地址 ${settledCount}` }}</span>
+        </button>
+      </div>
+
+      <!-- ── 列表 ── -->
+      <div
+        ref="listRef"
+        class="dbp-list"
+        role="radiogroup"
+        aria-label="欠款地址列表"
+        @keydown.down.prevent="moveSelection(1)"
+        @keydown.up.prevent="moveSelection(-1)"
+      >
+        <!-- 加载态：骨架行比居中转圈更稳，也不会跳 -->
+        <template v-if="debtOrderLoading && !displayLedgers.length">
+          <div v-for="n in 4" :key="`skeleton-${n}`" class="dbp-skeleton" aria-hidden="true">
+            <span class="dbp-skeleton-radio"></span>
+            <span class="dbp-skeleton-lines">
+              <span class="dbp-skeleton-bar" style="width: 44%" />
+              <span class="dbp-skeleton-bar dbp-skeleton-bar--sub" style="width: 28%" />
+            </span>
+            <span class="dbp-skeleton-bar dbp-skeleton-bar--amount" style="width: 82px" />
+          </div>
+        </template>
+
+        <!-- 空态：区分「没搜到」和「确实没有欠款地址」 -->
+        <div v-else-if="!displayLedgers.length" class="dbp-empty">
+          <FluentIcon :name="debtOrderSearch ? 'filter-off' : 'receipt'" :size="26" class="dbp-empty-icon" />
+          <p class="dbp-empty-title">
+            {{ debtOrderSearch ? `没有找到与「${debtOrderSearch}」匹配的地址` : '暂无欠款地址' }}
+          </p>
+          <p class="dbp-empty-desc">
+            {{ debtOrderSearch ? '换个地址名、客户名或手机号再试' : '当前没有需要关联的欠款，或待入流水的收款' }}
+          </p>
+        </div>
+
+        <!-- 行 -->
+        <template v-else>
+          <button
+            v-for="ledger in displayLedgers"
+            :key="ledger.id"
+            type="button"
+            class="dbp-row"
+            :class="{ 'is-selected': debtLedgerSelectedId === ledger.id }"
+            role="radio"
+            :aria-checked="debtLedgerSelectedId === ledger.id"
+            @click="selectDebtLedger(ledger)"
+          >
+            <span class="dbp-radio" aria-hidden="true">
+              <FluentIcon name="check" :size="11" />
+            </span>
+
+            <span class="dbp-row-main">
+              <span class="dbp-row-title">
+                <strong class="dbp-address">{{ ledger.address }}</strong>
+                <span v-if="isOffset(ledger)" class="dbp-pill" :class="offsetStatus(ledger).tone">
+                  {{ offsetStatus(ledger).label }}
+                </span>
+              </span>
+              <span class="dbp-row-meta">
+                <span>{{ ledger.customer || '未登记客户' }}</span>
+                <template v-if="ledger.phone">
+                  <i class="dbp-dot">·</i>
+                  <span>{{ ledger.phone }}</span>
+                </template>
+                <i class="dbp-dot">·</i>
+                <span>{{ ledger.txCount }} 条流水</span>
+              </span>
+            </span>
+
+            <span class="dbp-row-amount">
+              <strong class="dbp-amount" :class="amountTone(ledgerGrossTotal(ledger))">
+                ¥{{ formatMoneyVal(ledgerGrossTotal(ledger)) }}
+              </strong>
+              <span class="dbp-amount-label">
+                {{ isOffset(ledger) ? '原始欠款' : balanceLabel(ledger.total) }}
+              </span>
+            </span>
+
+            <!-- 冲抵说明：独占一行，讲清「已记多少 / 现在账面多少 / 是否就是本笔」 -->
+            <span v-if="isOffset(ledger)" class="dbp-note" :class="noteTone(ledger)">
+              <FluentIcon :name="noteIcon(ledger)" :size="12" class="dbp-note-icon" />
+              <span class="dbp-note-text">{{ offsetNote(ledger) }}</span>
+              <span v-if="matchChip(ledger)" class="dbp-note-chip" :class="matchChip(ledger)!.tone">
+                {{ matchChip(ledger)!.text }}
+              </span>
+            </span>
+          </button>
+        </template>
+      </div>
+    </div>
+
+    <!-- ── 底部：结论只播报一次 ── -->
+    <template #footer>
+      <div class="dbp-footer">
+        <div class="dbp-footer-info">
+          <template v-if="selectedDebtLedger">
+            <FluentIcon name="checkmark-circle" :size="14" class="dbp-footer-ok" />
+            <strong class="dbp-footer-address">{{ selectedDebtLedger.address }}</strong>
+            <span class="dbp-footer-weak">{{ selectedDebtLedger.customer || '未登记客户' }}</span>
+            <i class="dbp-dot">·</i>
+            <span class="dbp-footer-amount">
+              {{ isOffset(selectedDebtLedger) ? '原始欠款' : '欠款金额' }}
+              <strong :class="amountTone(ledgerGrossTotal(selectedDebtLedger))">
+                ¥{{ formatMoneyVal(ledgerGrossTotal(selectedDebtLedger)) }}
+              </strong>
+            </span>
+            <template v-if="isOffset(selectedDebtLedger)">
+              <i class="dbp-dot">·</i>
+              <span class="dbp-footer-amount">
+                当前账面
+                <strong :class="amountTone(selectedDebtLedger.total)">
+                  ¥{{ formatMoneyVal(Math.abs(selectedDebtLedger.total)) }}
+                </strong>
+              </span>
+            </template>
+          </template>
+          <template v-else>
+            <FluentIcon name="info" :size="14" class="dbp-footer-hint-icon" />
+            <span>请选择一个欠款地址；点击已选中的地址可取消选择</span>
+          </template>
+        </div>
+
+        <div class="dbp-footer-actions">
+          <Button label="取消" severity="secondary" outlined @click="debtOrderDialogVisible = false" />
+          <Button
+            :disabled="!debtOrderTargetRow || !selectedDebtLedger"
+            @click="applyDebtOrderSelection"
+          >
+            <FluentIcon name="check" :size="14" />
+            <span>确认关联</span>
+          </Button>
+        </div>
+      </div>
+    </template>
+  </Dialog>
 </template>
+
+<style scoped>
+/* ═══════════════════════════════════════════════════════════════════════════
+   关联欠款地址 — 单栏、搜索优先、行内自带对账结论
+   颜色/圆角/描边全部走 --fui-* token（Aura + Fluent 兼容层），
+   不再出现任何硬编码品牌色。
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 头部 ── */
+.dbp-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.dbp-header-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.dbp-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 21px;
+  color: var(--fui-text-1, #334155);
+}
+
+.dbp-sub {
+  margin: 1px 0 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--fui-text-3, #64748b);
+}
+
+.dbp-flow-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  max-width: 320px;
+  padding: 3px 9px;
+  border: 1px solid var(--fui-brand-border, #b4d6fa);
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-brand-subtle, #ebf3fc);
+  color: var(--fui-brand, #0f6cbd);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dbp-flow-chip > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 主体 ──
+   高度固定：不随地址卡片数量忽高忽低。列表区域内滚，
+   卡片少时下方留白，卡片多时滚动——框子始终一样高。 */
+.dbp-body {
+  display: flex;
+  flex-direction: column;
+  height: min(465px, calc(100vh - 180px));
+}
+
+.dbp-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px 10px;
+}
+
+.dbp-search {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--fui-stroke-1, #cbd5e1);
+  border-radius: var(--fui-radius-lg, 8px);
+  background: var(--fui-neutral-bg-1, #ffffff);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.dbp-search:focus-within {
+  border-color: var(--fui-brand, #0f6cbd);
+  box-shadow: 0 0 0 1px var(--fui-brand, #0f6cbd);
+}
+
+.dbp-search-icon {
+  flex-shrink: 0;
+  color: var(--fui-text-3, #64748b);
+}
+
+.dbp-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--fui-text-1, #334155) !important;
+  font-size: 12.5px !important;
+}
+
+.dbp-search-input:focus {
+  box-shadow: none !important;
+}
+
+.dbp-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fui-radius-full, 9999px);
+  background: transparent;
+  color: var(--fui-text-3, #64748b);
+  cursor: pointer;
+  transition: background 100ms ease, color 100ms ease;
+}
+
+.dbp-search-clear:hover {
+  background: var(--fui-neutral-bg-3, #f1f5f9);
+  color: var(--fui-text-1, #334155);
+}
+
+.dbp-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--fui-stroke-1, #cbd5e1);
+  border-radius: var(--fui-radius-lg, 8px);
+  background: var(--fui-neutral-bg-1, #ffffff);
+  color: var(--fui-text-2, #475569);
+  cursor: pointer;
+  transition: background 100ms ease, border-color 100ms ease, color 100ms ease;
+}
+
+.dbp-icon-btn:hover:not(:disabled) {
+  border-color: var(--fui-brand, #0f6cbd);
+  background: var(--fui-brand-subtle, #ebf3fc);
+  color: var(--fui-brand, #0f6cbd);
+}
+
+.dbp-icon-btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.dbp-listhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 18px 8px;
+  font-size: 11.5px;
+  color: var(--fui-text-3, #64748b);
+}
+
+.dbp-count strong {
+  color: var(--fui-text-1, #334155);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.dbp-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--fui-stroke-2, #e2e8f0);
+  border-radius: var(--fui-radius-full, 9999px);
+  background: var(--fui-neutral-bg-1, #ffffff);
+  color: var(--fui-text-3, #64748b);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: all 100ms ease;
+}
+
+.dbp-filter-chip:hover {
+  border-color: var(--fui-stroke-1, #cbd5e1);
+  color: var(--fui-text-1, #334155);
+}
+
+.dbp-filter-chip.is-on {
+  border-color: var(--fui-brand-border, #b4d6fa);
+  background: var(--fui-brand-subtle, #ebf3fc);
+  color: var(--fui-brand, #0f6cbd);
+}
+
+/* ── 列表 ── */
+.dbp-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 0 18px 16px;
+}
+
+.dbp-row {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 7px 12px;
+  width: 100%;
+  padding: 10px 13px;
+  border: 1px solid var(--fui-stroke-2, #e2e8f0);
+  border-radius: var(--fui-radius-lg, 8px);
+  background: var(--fui-neutral-bg-1, #ffffff);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
+}
+
+.dbp-row:hover {
+  border-color: var(--fui-brand, #0f6cbd);
+  background: var(--fui-neutral-bg-2, #f8fafc);
+}
+
+.dbp-row:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1, #0f6cbd);
+  outline-offset: 1px;
+}
+
+.dbp-row.is-selected {
+  border-color: var(--fui-brand, #0f6cbd);
+  border-left-width: 4px;
+  padding-left: 10px;
+  background: var(--fui-brand-subtle, #ebf3fc);
+}
+
+.dbp-radio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 1.5px solid var(--fui-stroke-1, #cbd5e1);
+  border-radius: var(--fui-radius-full, 9999px);
+  background: var(--fui-neutral-bg-1, #ffffff);
+  color: transparent;
+  transition: all 120ms ease;
+}
+
+.dbp-row:hover .dbp-radio {
+  border-color: var(--fui-brand, #0f6cbd);
+}
+
+.dbp-row.is-selected .dbp-radio {
+  border-color: var(--fui-brand, #0f6cbd);
+  background: var(--fui-brand, #0f6cbd);
+  color: var(--fui-on-brand, #ffffff);
+}
+
+.dbp-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.dbp-row-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dbp-address {
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 19px;
+  color: var(--fui-text-1, #334155);
+  word-break: break-word;
+}
+
+.dbp-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--fui-text-3, #64748b);
+}
+
+.dbp-dot {
+  font-style: normal;
+  color: var(--fui-stroke-1, #cbd5e1);
+}
+
+.dbp-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-md, 4px);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.dbp-pill.is-success {
+  border-color: var(--fui-success-stroke, #bbf7d0);
+  background: var(--fui-success-bg, #f0fdf4);
+  color: var(--fui-success-fg, #16a34a);
+}
+
+.dbp-pill.is-warning {
+  border-color: var(--fui-warning-stroke, #fef08a);
+  background: var(--fui-warning-bg, #fefce8);
+  color: var(--fui-warning-fg, #ca8a04);
+}
+
+.dbp-pill.is-info {
+  border-color: var(--fui-info-stroke, #bfdbfe);
+  background: var(--fui-info-bg, #eff6ff);
+  color: var(--fui-info-fg, #0f6cbd);
+}
+
+/* 金额列：主数字 + 口径标签，一律右对齐 */
+.dbp-row-amount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  flex-shrink: 0;
+  min-width: 104px;
+}
+
+.dbp-amount {
+  font-family: var(--fui-font-number, var(--font-number));
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 19px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--fui-text-1, #334155);
+}
+
+.dbp-amount.is-debt {
+  color: var(--fui-danger-fg, #dc2626);
+}
+
+.dbp-amount.is-credit {
+  color: var(--fui-success-fg, #16a34a);
+}
+
+.dbp-amount.is-zero {
+  color: var(--fui-text-2, #475569);
+}
+
+.dbp-amount-label {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--fui-text-3, #64748b);
+  white-space: nowrap;
+}
+
+/* ── 冲抵说明条 ── */
+.dbp-note {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 0;
+  padding: 6px 10px;
+  border-radius: var(--fui-radius-md, 4px);
+  font-size: 11.5px;
+  line-height: 16px;
+}
+
+.dbp-note.is-info {
+  background: var(--fui-info-bg, #eff6ff);
+  color: var(--fui-text-2, #475569);
+}
+
+.dbp-note.is-success {
+  background: var(--fui-success-bg, #f0fdf4);
+  color: var(--fui-text-2, #475569);
+}
+
+.dbp-note.is-warning {
+  background: var(--fui-warning-bg, #fefce8);
+  color: var(--fui-text-2, #475569);
+}
+
+.dbp-note-icon {
+  flex-shrink: 0;
+}
+
+.dbp-note.is-info .dbp-note-icon {
+  color: var(--fui-info-fg, #0f6cbd);
+}
+
+.dbp-note.is-success .dbp-note-icon {
+  color: var(--fui-success-fg, #16a34a);
+}
+
+.dbp-note.is-warning .dbp-note-icon {
+  color: var(--fui-warning-fg, #ca8a04);
+}
+
+.dbp-note-text {
+  font-variant-numeric: tabular-nums;
+}
+
+.dbp-note-chip {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: var(--fui-radius-md, 4px);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.dbp-note-chip.is-success {
+  background: var(--fui-success-bg, #f0fdf4);
+  color: var(--fui-success-fg, #16a34a);
+}
+
+.dbp-note-chip.is-warning {
+  background: var(--fui-warning-bg, #fefce8);
+  color: var(--fui-warning-fg, #ca8a04);
+}
+
+/* ── 骨架 / 空态 ── */
+.dbp-skeleton {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 13px;
+  border: 1px solid var(--fui-stroke-2, #e2e8f0);
+  border-radius: var(--fui-radius-lg, 8px);
+}
+
+.dbp-skeleton-radio {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--fui-radius-full, 9999px);
+  background: var(--fui-neutral-bg-3, #f1f5f9);
+}
+
+.dbp-skeleton-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dbp-skeleton-bar {
+  display: block;
+  height: 10px;
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-neutral-bg-3, #f1f5f9);
+}
+
+.dbp-skeleton-bar--sub {
+  height: 8px;
+}
+
+.dbp-skeleton-bar--amount {
+  height: 14px;
+}
+
+.dbp-skeleton-radio,
+.dbp-skeleton-bar {
+  animation: dbp-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes dbp-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.dbp-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px 20px;
+  color: var(--fui-text-3, #64748b);
+  text-align: center;
+}
+
+.dbp-empty .dbp-empty-icon {
+  color: var(--fui-text-disabled, #94a3b8);
+}
+
+.dbp-empty-title {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fui-text-2, #475569);
+}
+
+.dbp-empty-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 17px;
+}
+
+/* ── 底部 ── */
+.dbp-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+}
+
+.dbp-footer-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--fui-text-2, #475569);
+}
+
+.dbp-footer-ok {
+  flex-shrink: 0;
+  color: var(--fui-success-fg, #16a34a);
+}
+
+.dbp-footer-hint-icon {
+  flex-shrink: 0;
+  color: var(--fui-text-disabled, #94a3b8);
+}
+
+.dbp-footer-address {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: 650;
+  color: var(--fui-text-1, #334155);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dbp-footer-weak {
+  color: var(--fui-text-3, #64748b);
+  white-space: nowrap;
+}
+
+.dbp-footer-amount {
+  white-space: nowrap;
+  color: var(--fui-text-3, #64748b);
+}
+
+.dbp-footer-amount strong {
+  font-family: var(--fui-font-number, var(--font-number));
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  color: var(--fui-text-1, #334155);
+}
+
+.dbp-footer-amount strong.is-debt {
+  color: var(--fui-danger-fg, #dc2626);
+}
+
+.dbp-footer-amount strong.is-credit {
+  color: var(--fui-success-fg, #16a34a);
+}
+
+.dbp-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* ── 动效 ── */
+.dbp-spin {
+  animation: dbp-spin 1s linear infinite;
+}
+
+@keyframes dbp-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dbp-skeleton-radio,
+  .dbp-skeleton-bar,
+  .dbp-spin {
+    animation: none;
+  }
+}
+</style>
