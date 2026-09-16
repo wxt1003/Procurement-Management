@@ -61,7 +61,7 @@ function balanceLabel(val: number): string {
   const amount = Number(val || 0)
   if (amount === 0) return '已结清'
   if (amount < 0) return '账面结余'
-  return '实际欠款'
+  return '当前欠款'
 }
 
 /** 冲抵状态胶囊：主数字是「原始欠款」时，得说清冲抵后是什么状态 */
@@ -83,9 +83,9 @@ function offsetNote(ledger: Ledger): string {
   const pending = ledgerUnlinkedPayment(ledger)
   if (!pending) return ''
   const head = pending.count > 1
-    ? `地址账本有 ${pending.count} 笔共 ¥${formatMoneyVal(pending.amount)} 未记入流水`
-    : `地址账本有 ¥${formatMoneyVal(pending.amount)} 未记入流水`
-  return `${head}（${pending.latestDate}）→ 当前地址欠款 ¥${formatMoneyVal(Math.abs(ledger.total))}`
+    ? `地址账本有 ${pending.count} 笔付款记录，共 ¥${formatMoneyVal(pending.amount)}未记入流水`
+    : `地址账本有 ¥${formatMoneyVal(pending.amount)}付款记录未记入流水`
+  return `${head}（记录日期:${pending.latestDate}）`
 }
 
 /** 与本笔流水的金额是否对得上——这是把「困惑的对账」变成「安心的确认」的关键 */

@@ -41,8 +41,8 @@
   --fui-neutral-pressed: rgba(0, 0, 0, .06);
   --fui-neutral-selected: #EBF3FC;
 
-  /* ── 分段控制器 / 滑块底槽背景（与导航栏右侧工作区大底色一致，呈现凹槽通透感） ── */
-  --fui-segmented-bg: var(--bg-app, var(--fui-neutral-bg-3, #F8F8F8));
+  /* ── 分段控制器 / 滑块底槽背景：工作区已改为白底，凹槽保持浅灰，否则白底上看不出槽 ── */
+  --fui-segmented-bg: var(--gray-50, #F8F8F8);
 
   /* ── 文本：Aura 只有 text.color / text.mutedColor 两档，--fui-text-2
      没有直接对应，用相邻的 surface.600 插值 ── */

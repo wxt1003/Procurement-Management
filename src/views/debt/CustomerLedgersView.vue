@@ -586,16 +586,6 @@ onMounted(load)
 }
 
 /* ── Dark Theme Overrides ── */
-:global(.dark) .customer-ledgers-page {
-
-
-
-
-
-
-
-
-}
 
 .tnum {
   font-family: var(--fui-font-number);

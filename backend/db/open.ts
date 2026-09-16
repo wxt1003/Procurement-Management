@@ -25,6 +25,7 @@ import {
   backfillDebtTransactionDepositIds,
   backfillDebtTransactionDepositOrderNo,
   backfillDepositOrigins,
+  backfillPaymentMethodSortOrder,
   backfillPurchaseSpecUnit,
   migrateAccountEntryLineMetadata,
   migrateAccountMoneyToCents,
@@ -118,6 +119,7 @@ export function runApiMigrations(
   migrateAccountEntryLineMetadata(db, existingSchemaVersion)
   backfillAccountEntrySyncKeys(db)
   backfillDepositOrigins(db)
+  backfillPaymentMethodSortOrder(db)
   seedAccountDayRevisions(db)
   migrateQuotesToIndependentCustomers(db)
   backfillDebtTransactionDepositOrderNo(db)

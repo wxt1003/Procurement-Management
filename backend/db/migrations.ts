@@ -50,6 +50,27 @@ export function migrateAccountEntryLineMetadata(db: AppDatabase, existingSchemaV
   })()
 }
 
+/**
+ * payment_methods 加 sort_order 之前，顺序全靠 rowid。加列后存量行都是 0，
+ * 这里按原来的 rowid 顺序补成 1..N，把顺序变成表里的事实，而不是 rowid 的副作用
+ * （rowid 在 VACUUM 之后可能重排）。补完就没有 0 了，不会重复触发。
+ */
+export function backfillPaymentMethodSortOrder(db: AppDatabase) {
+  if (!tableExists(db, 'payment_methods')) return
+  const pending = db.prepare('SELECT name FROM payment_methods WHERE sort_order = 0 ORDER BY rowid')
+    .all() as { name: string }[]
+  if (pending.length === 0) return
+
+  // 重建库后重新种下的默认项也会是 0，接在已排过序的后面而不是从头插队
+  const maxRow = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS max_sort FROM payment_methods')
+    .get() as { max_sort: number } | undefined
+  let next = Number(maxRow?.max_sort ?? 0)
+  const update = db.prepare('UPDATE payment_methods SET sort_order = ? WHERE name = ?')
+  db.transaction(() => {
+    for (const row of pending) update.run(++next, row.name)
+  })()
+}
+
 export function backfillDepositOrigins(db: AppDatabase) {
   if (!tableExists(db, 'deposit_records') || !tableExists(db, 'account_entries')) return
   db.prepare(`

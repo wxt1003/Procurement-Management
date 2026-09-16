@@ -660,14 +660,14 @@ onBeforeUnmount(() => {
 }
 
 /* ── 深色主题 ── */
-:global(.dark) .lrt-row {
+.dark .lrt-row {
   background: #242424;
   border-color: #383838;
 }
 
-:global(.dark) .lrt-head { border-color: #383838; }
+.dark .lrt-head { border-color: #383838; }
 /* 角标描边跟着深色画布走，否则白圈会在按钮上留一道亮边 */
-:global(.dark) .lrt-badge { border-color: var(--bg-app, #1F1F1F); }
+.dark .lrt-badge { border-color: var(--bg-app, #1F1F1F); }
 
 @media (prefers-reduced-motion: reduce) {
   .lrt-trigger.is-popping .lrt-badge,

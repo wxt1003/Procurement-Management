@@ -158,7 +158,7 @@ function onSizeChange(e: Event) {
   padding: 0 6px;
   border: 1px solid var(--border, #D1D5DB);
   border-radius: var(--radius-md, 6px);
-  background: #FFFFFF;
+  background: var(--surface, #FFFFFF);
   font-size: 12px;
   font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
@@ -183,9 +183,10 @@ function onSizeChange(e: Event) {
   border-color: var(--border, #E5E7EB);
 }
 
+/* 前景色要跟主色成对取：暗色下主色是近白底，写死白字会让当前页码直接看不见 */
 .pg-btn.active {
   background: var(--primary-bg, #111827);
-  color: #FFFFFF;
+  color: var(--primary-fg, #FFFFFF);
   border-color: var(--primary-bg, #111827);
   font-weight: 600;
 }
@@ -204,9 +205,14 @@ function onSizeChange(e: Event) {
   font-size: 12px;
   font-family: var(--font-number);
   padding: 0 6px;
-  background: #FFFFFF;
+  background: var(--surface, #FFFFFF);
   color: var(--text-primary, #272835);
   cursor: pointer;
+}
+
+/* 原生下拉展开的选项列表由系统绘制，要声明暗色配色方案才会跟着变深 */
+.dark .pg-size {
+  color-scheme: dark;
 }
 
 .pg-bar.is-compact {

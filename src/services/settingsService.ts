@@ -26,8 +26,44 @@ export async function addPaymentMethod(name: string): Promise<string> {
   return apiPost<string>('/api/settings/payment-methods', { name })
 }
 
+/**
+ * 按给定顺序保存付款方式，返回落库后的完整顺序。
+ * 这个顺序决定全系统各处付款方式的显示次序，以及新记录的默认付款方式。
+ */
+export async function reorderPaymentMethods(names: string[]): Promise<string[]> {
+  return apiPut<string[]>('/api/settings/payment-methods/order', { names })
+}
+
 export async function deletePaymentMethod(name: string): Promise<void> {
   return apiDelete<void>(`/api/settings/payment-methods/${encodeURIComponent(name)}`)
+}
+
+export interface PaymentMethodUsageItem {
+  label: string
+  /** 正常可见的记录数 */
+  count: number
+  /** 已软删除、但仍留在库里的记录数 */
+  deletedCount: number
+}
+
+export interface PaymentMethodUsage {
+  name: string
+  /** 任意一处有引用（含期初余额）即为 true，此时不允许删除 */
+  inUse: boolean
+  items: PaymentMethodUsageItem[]
+  initialBalance: number
+  /** 服务端拼好的说明，如「每日流水 12 条、期初余额 1200.00 元」 */
+  summary: string
+}
+
+/**
+ * 查每个付款方式被哪些业务记录引用着。设置页用它把还在用的付款方式锁住，
+ * 真正的拦截仍在服务端（deletePaymentMethod），这里只是提前告诉用户原因。
+ * 读不到时返回 null，表示「使用情况未知」，此时不该假装它可以删。
+ */
+export async function getPaymentMethodUsage(): Promise<Record<string, PaymentMethodUsage> | null> {
+  try { return await apiGet<Record<string, PaymentMethodUsage>>('/api/settings/payment-methods/usage') }
+  catch (e) { console.error('[settings:getPaymentMethodUsage] failed:', e); return null }
 }
 
 export async function getPaymentInitialBalances(): Promise<Record<string, number>> {

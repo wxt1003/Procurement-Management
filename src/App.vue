@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import AppTopBar from './components/layout/AppTopBar.vue'
 import Toast from 'primevue/toast'
 import ConfirmDialog from 'primevue/confirmdialog'
 import { FbCommandPalette } from './components/frappe'
+import { useCommandPalette } from './composables/useCommandPalette'
 
-const isPaletteOpen = ref(false)
+const { paletteOpen: isPaletteOpen } = useCommandPalette()
 const route = useRoute()
 const isAuthView = computed(() => Boolean(route.meta?.public || route.path === '/login' || route.path === '/setup'))
 

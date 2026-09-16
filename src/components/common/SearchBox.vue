@@ -148,11 +148,11 @@ onBeforeUnmount(() => {
 }
 
 /* Dark Theme（仅保留业务自定义按钮的暗色；输入框观感随 PrimeVue 暗色 token） */
-:global(.dark) .pm-search-clear {
+.dark .pm-search-clear {
   color: #8D8D8D;
 }
 
-:global(.dark) .pm-search-clear:hover {
+.dark .pm-search-clear:hover {
   background-color: #383838;
   color: #FFFFFF;
 }

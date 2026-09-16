@@ -1310,7 +1310,7 @@
   gap: 6px;
   border: 1px dashed var(--fui-stroke-1, #D1D5DB);
   border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-surface-1, #FFFFFF);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
   color: var(--fui-text-2, #4B5563);
   font-family: inherit;
   font-size: 12px;
@@ -1762,7 +1762,7 @@
   border-radius: var(--fui-radius-md, 6px);
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-  background: var(--fui-surface-1, #FFFFFF);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
   z-index: 1200;
 }
 
@@ -1817,7 +1817,7 @@
   border-radius: var(--fui-radius-md, 6px);
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-  background: var(--fui-surface-1, #FFFFFF);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
   z-index: 1200;
 }
 
@@ -2391,7 +2391,7 @@
   right: 0;
   top: calc(100% + 4px);
   bottom: auto;
-  background: #FFFFFF;
+  background: var(--fui-neutral-bg-1, #FFFFFF);
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   border-radius: var(--fui-radius-md, 4px);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
@@ -5463,4 +5463,134 @@
   padding: 12px 18px !important;
   border-top: 1px solid var(--fui-stroke-2, #e2e8f0) !important;
   background: var(--fui-neutral-bg-1, #ffffff) !important;
+}
+
+/* ===========================================================================
+   DARK THEME — 流水表格「点击继续添加」行
+   这一行的单元格样式（写死白底 + #E5E7EB 边框）比 Fluent 覆盖层的通用 td 规则更具体，
+   暗色下没被盖到：按钮 5px 内缩露出一圈白底，悬停时底色变透明后下边框又成了一道白线。
+   ========================================================================== */
+.dark .account-table .p-datatable-tbody > tr.row-add-entry > td {
+  border-color: var(--fui-stroke-subtle);
+  background: var(--fui-neutral-bg-1);
+}
+
+/* ===========================================================================
+   DARK THEME — 定金卡片 / 新增定金按钮
+   这一段的浅色样式大量写死了 slate 色值，暗色下整块发白。
+   浅色外观保持不动，这里只在 .dark 下逐项覆盖，取值对齐 fluent-tokens 的暗色阶。
+   ========================================================================== */
+
+/* 全局暗色主按钮是近白底（app-override.css，带 !important），放在这个以品牌蓝为主色的
+   工作台里会是一块刺眼的白块；这里改回 Fluent 2 暗色主按钮的品牌蓝 */
+.dark .action-btn--primary,
+.dark .deposit-add-btn {
+  border-color: #115EA3 !important;
+  background: #115EA3 !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+.dark .action-btn--primary:hover:not(:disabled),
+.dark .deposit-add-btn:hover:not(:disabled) {
+  border-color: #0F6CBD !important;
+  background: #0F6CBD !important;
+}
+
+.dark .action-btn--primary:active:not(:disabled),
+.dark .deposit-add-btn:active:not(:disabled) {
+  border-color: #0C3B5E !important;
+  background: #0C3B5E !important;
+}
+
+/* 只改上/右/下三边：左边是状态色条（待抵扣橙 / 已抵扣绿 / 已退款灰），不能被一并刷掉 */
+.dark .deposit-card-item {
+  background: var(--fui-neutral-bg-1);
+  border-top-color: var(--fui-stroke-2);
+  border-right-color: var(--fui-stroke-2);
+  border-bottom-color: var(--fui-stroke-2);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.dark .deposit-card-item:hover {
+  border-top-color: var(--fui-stroke-1);
+  border-right-color: var(--fui-stroke-1);
+  border-bottom-color: var(--fui-stroke-1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.dark .deposit-order-tag {
+  color: var(--fui-text-3);
+  background: var(--fui-neutral-bg-5);
+  border-color: var(--fui-stroke-2);
+}
+
+.dark .deposit-hero-address,
+.dark .deposit-contact-tag,
+.dark .deposit-card-amount {
+  color: var(--fui-text-1);
+}
+
+.dark .deposit-hero-address:hover,
+.dark .deposit-hero-icon {
+  color: var(--fui-brand);
+}
+
+/* 必须写在下面的弱化规则之前：「无电话」同时带 .deposit-contact-phone 和 .deposit-empty-text */
+.dark .deposit-contact-phone {
+  color: var(--fui-text-2);
+}
+
+.dark .deposit-empty-hero,
+.dark .deposit-empty-text,
+.dark .deposit-card-amount.is-refunded,
+.dark .deposit-footer-meta,
+.dark .deposit-meta-item i,
+.dark .deposit-meta-item svg,
+.dark .deposit-meta-time,
+.dark .deposit-phone-icon,
+.dark .deposit-body-icon,
+.dark .deposit-contact-icon {
+  color: var(--fui-text-3);
+}
+
+.dark .deposit-empty-hero .deposit-hero-icon,
+.dark .deposit-line-divider {
+  color: var(--fui-stroke-1);
+}
+
+.dark .deposit-contact-phone:hover {
+  background: var(--fui-neutral-bg-5);
+  color: var(--fui-text-1);
+}
+
+.dark .deposit-remark-content {
+  color: var(--fui-text-3);
+}
+
+/* 深底上 #DC2626 发闷，换成暗色阶的危险前景色 */
+.dark .deposit-reason-text,
+.dark .deposit-reason-text .deposit-body-icon {
+  color: var(--fui-danger-fg);
+}
+
+.dark .deposit-main-finance {
+  border-left-color: var(--fui-stroke-2);
+}
+
+.dark .deposit-card-footer {
+  border-top-color: var(--fui-stroke-subtle);
+}
+
+.dark .deposit-ghost-btn.is-delete:hover:not(:disabled) {
+  background: var(--fui-danger-bg);
+  border-color: var(--fui-danger-stroke);
+  color: var(--fui-danger-fg);
+}
+
+/* 下拉菜单要比卡片再亮一级，才看得出是浮在上面的 */
+.dark .deposit-status-menu {
+  background: var(--fui-neutral-bg-5);
+  border-color: var(--fui-stroke-1);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
 }

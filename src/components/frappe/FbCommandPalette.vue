@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 
 const props = withDefaults(defineProps<{
@@ -82,7 +82,6 @@ function handleKeydown(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault()
       emit('update:visible', true)
-      nextTick(() => searchInput.value?.focus())
     }
     return
   }
@@ -107,6 +106,11 @@ function handleKeydown(e: KeyboardEvent) {
     }
   }
 }
+
+// 快捷键和标题栏搜索框两种打开方式，都要在面板出现后把焦点放进输入框
+watch(() => props.visible, (visible) => {
+  if (visible) nextTick(() => searchInput.value?.focus())
+})
 
 onMounted(() => {
   window.addEventListener('keydown', handleKeydown)

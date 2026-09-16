@@ -681,16 +681,6 @@ onMounted(load)
   -webkit-font-smoothing: antialiased;
 }
 
-:global(.dark) .fui-log-workspace {
-
-
-
-
-
-
-
-
-}
 
 /* ── 1. 顶部通栏标题栏 (对齐 CustomerView / SupplierView / GoodsView / AttendanceView) ── */
 /* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片。

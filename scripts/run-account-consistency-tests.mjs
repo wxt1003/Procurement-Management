@@ -22,6 +22,8 @@ const tests = [
   'backend/spec-profile-api.test.ts',
   'backend/purchase-color-code.test.ts',
   'backend/supplier-contact.test.ts',
+  'backend/payment-method-guard.test.ts',
+  'backend/payment-method-order.test.ts',
   'src/services/dataSync.test.ts',
   'src/utils/asyncCoordination.test.ts',
   'src/utils/accountRowPersistence.test.ts',
@@ -29,6 +31,7 @@ const tests = [
   'src/styles/accountWorkspaceStyles.test.ts',
   'src/domain/accountPresentation.test.ts',
   'src/domain/specProfile.test.ts',
+  'src/config/navigation.test.ts',
   'src/domain/specConversion.test.ts',
   'src/utils/money.test.ts',
 ]

@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20260909
+export const CURRENT_SCHEMA_VERSION = 20260916
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -163,8 +163,12 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
 
     ${CREATE_USER_SESSIONS_TABLE_SQL}
 
+    -- sort_order 决定全系统各处下拉/胶囊的显示顺序，也决定新记录的默认付款方式。
+    -- 从 1 开始；0 表示「还没排过序」（加列迁移的默认值），
+    -- backfillPaymentMethodSortOrder 会按原有顺序补齐。
     CREATE TABLE IF NOT EXISTS payment_methods (
-      name TEXT PRIMARY KEY
+      name       TEXT PRIMARY KEY,
+      sort_order INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS app_settings (
@@ -527,6 +531,7 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'purchase_records', column: 'color_code', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'goods', column: 'brand', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'users', column: 'avatar', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'payment_methods', column: 'sort_order', definition: 'INTEGER NOT NULL DEFAULT 0' },
 ]
 
 export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_datetime ON operation_logs(datetime);

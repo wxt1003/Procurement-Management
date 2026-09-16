@@ -732,12 +732,6 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   -webkit-font-smoothing: antialiased;
 }
 
-:global(.dark) .fui-supplier-workspace {
-
-
-
-
-}
 
 /* ── 1. Page Header & Actions ── */
 .fui-supplier-header {
@@ -1294,44 +1288,44 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 
 /* ── 9. Dark Theme Adaptations ── */
 /* 工具栏已经没有底色和描边，不再列在这里 */
-:global(.dark) .page-bar,
-:global(.dark) .fui-supplier-list-card,
-:global(.dark) .fui-supplier-list-header,
-:global(.dark) .fui-pagination-wrap {
+.dark .page-bar,
+.dark .fui-supplier-list-card,
+.dark .fui-supplier-list-header,
+.dark .fui-pagination-wrap {
   background-color: var(--fui-neutral-bg-2);
   border-color: var(--fui-stroke-2);
 }
 
-:global(.dark) .fui-supplier-card {
+.dark .fui-supplier-card {
   background-color: var(--fui-neutral-bg-1);
   border-color: var(--fui-stroke-2);
 }
 
-:global(.dark) .fui-supplier-card:hover {
+.dark .fui-supplier-card:hover {
   border-color: var(--fui-stroke-1);
 }
 
-:global(.dark) .fui-supplier-card.is-selected {
+.dark .fui-supplier-card.is-selected {
   background-color: var(--fui-brand-subtle);
   border-color: var(--fui-brand);
 }
 
-:global(.dark) .fui-card-accent {
+.dark .fui-card-accent {
   background-color: var(--supplier-dark-accent-color, var(--fui-brand));
 }
 
-:global(.dark) .fui-type-pill {
+.dark .fui-type-pill {
   background-color: var(--dark-pill-bg, var(--fui-brand-subtle));
   color: var(--dark-pill-color, var(--fui-brand));
   border-color: var(--dark-pill-border, var(--fui-brand-border));
 }
 
-:global(.dark) .fui-card-actions {
+.dark .fui-card-actions {
   background-color: rgba(36, 36, 36, 0.95);
   border-color: var(--fui-stroke-1);
 }
 
-:global(.dark) .fui-card-goods-count {
+.dark .fui-card-goods-count {
   border-left-color: var(--fui-stroke-2);
 }
 

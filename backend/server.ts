@@ -88,6 +88,7 @@ import {
   getApiObservabilitySummary,
   getPaymentBalancesBeforeDate,
   getPaymentInitialBalanceStatus,
+  getPaymentMethodUsageMap,
   getPaymentMethods,
   getQuoteCompanyInfo,
   getPaymentInitialBalances,
@@ -105,6 +106,7 @@ import {
   recordApiRequestEvent,
   rebuildDatabase,
   reorderAccountEntries,
+  reorderPaymentMethods,
   reorderTodoTasks,
   searchGoodsByCode,
   saveAccountEntriesForDate,
@@ -653,6 +655,11 @@ async function routeProtectedRequest(
 
   if (req.method === 'GET' && pathname === '/api/settings/payment-methods') {
     sendJson(res, 200, { ok: true, data: getPaymentMethods(context.db) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/settings/payment-methods/usage') {
+    sendJson(res, 200, { ok: true, data: getPaymentMethodUsageMap(context.db) })
     return
   }
 
@@ -1473,6 +1480,12 @@ async function routeProtectedRequest(
   if (req.method === 'POST' && pathname === '/api/settings/payment-methods') {
     const body = await readJsonBody(req)
     sendJson(res, 200, { ok: true, data: addPaymentMethod(context.db, body?.name) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname === '/api/settings/payment-methods/order') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: reorderPaymentMethods(context.db, body?.names) })
     return
   }
 

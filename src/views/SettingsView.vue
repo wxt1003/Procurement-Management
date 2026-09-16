@@ -7,11 +7,14 @@ import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import ToggleSwitch from 'primevue/toggleswitch'
 import {
-  getPaymentMethods, addPaymentMethod, deletePaymentMethod,
+  getPaymentMethods, addPaymentMethod, deletePaymentMethod, getPaymentMethodUsage,
+  reorderPaymentMethods,
   getDatabaseRebuildStatus, setDatabaseRebuildPassword, rebuildDatabase,
   backupDatabase, getDatabaseBackupConfig, saveDatabaseBackupConfig,
-  type DatabaseBackupConfig,
+  type DatabaseBackupConfig, type PaymentMethodUsage,
 } from '../services/settingsService'
+import draggable from 'vuedraggable'
+import { useConfirmDialog } from '../composables/useConfirmDialog'
 import {
   isDesktopRuntime, getRemoteConfig, saveRemoteConfig, relaunchApp,
   composeApiBaseUrl, splitApiBaseUrl, testConnection,
@@ -27,6 +30,7 @@ import type { ConnectionTestResult, RemoteConfigState } from '../services/remote
 import { errMsg } from '../utils/errors'
 
 const toast = useToast()
+const { confirmDanger } = useConfirmDialog()
 
 const activeTab = ref<'general' | 'fields' | 'database'>('general')
 
@@ -100,8 +104,54 @@ const rebuildBusy = ref(false)
 const backupBusy = ref(false)
 const lastBackupPath = ref('')
 
+/**
+ * 付款方式被哪些业务记录引用着。null 表示还没读到（接口失败或尚未返回），
+ * 这种情况下不显示「可删除」的假象，交给服务端拦截。
+ */
+const methodUsage = ref<Record<string, PaymentMethodUsage> | null>(null)
+
+function usageOf(name: string) {
+  return methodUsage.value?.[name] ?? null
+}
+
+/** 有任何往来记录或期初余额就锁住，不允许删除 */
+function isMethodLocked(name: string) {
+  return usageOf(name)?.inUse === true
+}
+
+function methodTitle(name: string) {
+  const usage = usageOf(name)
+  if (!usage) return `${name}（使用情况读取中…）`
+  if (usage.inUse) return `${name}：已有 ${usage.summary}，不能删除`
+  return `${name}：暂无往来记录，可以删除`
+}
+
 async function loadPaymentMethods() {
   paymentMethods.value = await getPaymentMethods()
+  await loadPaymentMethodUsage()
+}
+
+async function loadPaymentMethodUsage() {
+  methodUsage.value = await getPaymentMethodUsage()
+}
+
+const orderSaving = ref(false)
+
+/**
+ * 拖动结束后落库。draggable 已经就地改好了 paymentMethods，这里只负责持久化；
+ * 存失败就把服务端的真实顺序拉回来，免得界面显示一个并没有生效的排法。
+ */
+async function persistMethodOrder() {
+  orderSaving.value = true
+  try {
+    paymentMethods.value = await reorderPaymentMethods([...paymentMethods.value])
+    toast.add({ severity: 'success', summary: '已保存付款方式顺序', life: 1800 })
+  } catch (error) {
+    toast.add({ severity: 'error', summary: '保存顺序失败', detail: errMsg(error), life: 4000 })
+    paymentMethods.value = await getPaymentMethods()
+  } finally {
+    orderSaving.value = false
+  }
 }
 
 async function doAddMethod() {
@@ -117,10 +167,29 @@ async function doAddMethod() {
     newMethod.value = ''
     methodErr.value = ''
     adding.value = false
+    await loadPaymentMethodUsage()
     toast.add({ severity: 'success', summary: '已添加付款方式', detail: saved, life: 2000 })
   } catch (error) {
     methodErr.value = errMsg(error, '添加失败')
   }
+}
+
+function askDeleteMethod(name: string) {
+  const usage = usageOf(name)
+  if (usage?.inUse) {
+    toast.add({
+      severity: 'warn',
+      summary: '该付款方式不能删除',
+      detail: `「${name}」已有 ${usage.summary}`,
+      life: 4000,
+    })
+    return
+  }
+  confirmDanger({
+    header: '删除付款方式',
+    message: `确定删除「${name}」吗？删除后新记录不能再选择它。`,
+    onAccept: () => doDeleteMethod(name),
+  })
 }
 
 async function doDeleteMethod(name: string) {
@@ -129,7 +198,10 @@ async function doDeleteMethod(name: string) {
     paymentMethods.value = paymentMethods.value.filter(m => m !== name)
     toast.add({ severity: 'info', summary: '已删除付款方式', detail: name, life: 2000 })
   } catch (error) {
-    toast.add({ severity: 'error', summary: '删除失败', detail: errMsg(error), life: 3000 })
+    toast.add({ severity: 'error', summary: '删除失败', detail: errMsg(error), life: 5000 })
+  } finally {
+    // 删成功要去掉这条记录；删失败多半是刚被别处用上了，也得把最新情况拉回来。
+    await loadPaymentMethodUsage()
   }
 }
 
@@ -614,53 +686,92 @@ onMounted(() => {
           <div class="section-icon"><FluentIcon name="payment" :size="20" /></div>
           <div class="section-info">
             <h2 class="section-title">付款方式管理</h2>
-            <p class="section-desc">管理进货记录中可选的付款方式</p>
+            <p class="section-desc">全系统共用的付款方式；拖动可调整各处显示顺序，已产生往来记录或期初余额的不能删除</p>
           </div>
         </div>
 
-        <div class="method-list">
-          <div
-            v-for="method in paymentMethods"
-            :key="method"
-            class="method-item"
-          >
-            <FluentIcon name="wallet" :size="14" class="method-icon" />
-            <span class="method-name">{{ method }}</span>
-            <button
-              type="button"
-              class="method-remove"
-              title="删除"
-              @click="doDeleteMethod(method)"
+        <draggable
+          v-model="paymentMethods"
+          :item-key="(method: string) => method"
+          class="method-list"
+          handle=".method-drag"
+          ghost-class="method-ghost"
+          drag-class="method-dragging"
+          :animation="150"
+          :disabled="orderSaving"
+          @end="persistMethodOrder"
+        >
+          <template #item="{ element: method }">
+            <div
+              class="method-item"
+              :class="{ 'is-locked': isMethodLocked(method) }"
+              :title="methodTitle(method)"
             >
-              <FluentIcon name="dismiss" :size="12" />
-            </button>
-          </div>
+              <button
+                type="button"
+                class="method-drag"
+                title="拖动调整顺序"
+                :aria-label="`拖动调整「${method}」的顺序`"
+              >
+                <FluentIcon name="arrow-sort" :size="14" />
+              </button>
+              <span class="method-name">{{ method }}</span>
+              <span v-if="isMethodLocked(method)" class="method-lock">
+                <FluentIcon name="lock" :size="12" />
+              </span>
+              <button
+                v-else
+                type="button"
+                class="method-remove"
+                title="删除"
+                @click="askDeleteMethod(method)"
+              >
+                <FluentIcon name="dismiss" :size="12" />
+              </button>
+            </div>
+          </template>
 
-          <!-- Add new -->
-          <div v-if="!adding" class="method-item method-add" @click="adding = true">
-            <FluentIcon name="add" :size="14" class="method-icon" />
-            <span class="method-name">添加付款方式</span>
-          </div>
-          <div v-else class="method-add-row">
-            <InputText
-              v-model="newMethod"
-              placeholder="输入新付款方式"
-              size="small"
-              class="method-add-input"
-              :class="{ 'p-invalid': !!methodErr }"
-              autofocus
-              @keyup.enter="doAddMethod"
-            />
-            <Button label="添加" size="small" @click="doAddMethod" />
-            <Button
-              text rounded size="small"
-              severity="secondary"
-              @click="adding = false; newMethod = ''; methodErr = ''"
-            >
-              <FluentIcon name="dismiss" :size="14" />
-            </Button>
-          </div>
-          <small v-if="methodErr" class="method-err">{{ methodErr }}</small>
+          <!-- Add new：放在 footer 里跟着胶囊排版走；vuedraggable 只把 item 插槽渲染的元素标成可拖动，footer 天然不参与排序 -->
+          <template #footer>
+            <div v-if="!adding" class="method-add" @click="adding = true">
+              <FluentIcon name="add" :size="14" class="method-icon" />
+              <span class="method-name">添加付款方式</span>
+            </div>
+            <div v-else class="method-add-row">
+              <InputText
+                v-model="newMethod"
+                placeholder="输入新付款方式"
+                size="small"
+                class="method-add-input"
+                :class="{ 'p-invalid': !!methodErr }"
+                autofocus
+                @keyup.enter="doAddMethod"
+              />
+              <Button label="添加" size="small" @click="doAddMethod" />
+              <Button
+                text rounded size="small"
+                severity="secondary"
+                @click="adding = false; newMethod = ''; methodErr = ''"
+              >
+                <FluentIcon name="dismiss" :size="14" />
+              </Button>
+            </div>
+            <small v-if="methodErr" class="method-err">{{ methodErr }}</small>
+          </template>
+        </draggable>
+
+        <div class="method-hint">
+          <FluentIcon name="info" :size="14" />
+          <span>
+            这里的先后顺序会同步到每日流水、进货记录和地址账本里的付款方式选项，排在第一位的是新记录的默认付款方式。
+          </span>
+        </div>
+        <div class="method-hint">
+          <FluentIcon name="info" :size="14" />
+          <span>
+            带锁的付款方式已被每日流水、定金、欠款流水或进货付款引用（或已记过期初余额），
+            删除会让这些记录失去对应账户，因此不允许删除。
+          </span>
         </div>
       </section>
     </div>
@@ -1056,7 +1167,7 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   height: 34px;
-  padding: 0 6px 0 12px;
+  padding: 0 6px 0 4px;
   border: 1px solid var(--color-mute, #d8d3c5);
   border-radius: var(--radius-md, 8px);
   background: #fff;
@@ -1067,6 +1178,37 @@ onMounted(() => {
 .method-item:hover {
   border-color: var(--color-primary, #ff4f00);
   background: var(--color-primary-soft, #fff3ec);
+}
+
+/* 拖动手柄：默认淡一点，hover 到胶囊上才明显，避免一排胶囊显得很吵 */
+.method-drag {
+  width: 20px;
+  height: 22px;
+  border: none;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--color-ink-faint, #64748B);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  opacity: .55;
+  transition: opacity .12s, color .12s;
+  flex-shrink: 0;
+}
+.method-item:hover .method-drag { opacity: 1; color: var(--color-primary, #ff4f00); }
+.method-drag:active { cursor: grabbing; }
+.method-drag i { font-size: 14px; }
+
+/* 拖动中：原位留一个淡色占位，跟随鼠标的那个略微抬起 */
+.method-ghost {
+  opacity: .4;
+  border-style: dashed;
+  border-color: var(--color-primary, #ff4f00);
+  background: var(--color-primary-soft, #fff3ec);
+}
+.method-dragging {
+  box-shadow: 0 6px 16px rgba(32, 21, 21, .16);
 }
 
 .method-icon {
@@ -1099,12 +1241,62 @@ onMounted(() => {
 .method-remove:hover { background: var(--status-danger-bg, #fef2f2); color: var(--status-danger-solid, #dc2626); }
 .method-remove i { font-size: 12px; }
 
-.method-add {
+/* 已被往来记录引用：不再有删除入口，样式上也要一眼看出来是锁定的 */
+.method-item.is-locked {
+  background: var(--color-canvas-soft, #f4efe9);
   border-style: dashed;
+  color: var(--color-body-mid, #525252);
+  cursor: not-allowed;
+}
+.method-item.is-locked:hover {
   border-color: var(--color-mute, #d8d3c5);
+  background: var(--color-canvas-soft, #f4efe9);
+}
+.method-item.is-locked .method-icon {
+  color: var(--color-body-mid, #525252);
+}
+
+.method-lock {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-ink-faint, #64748B);
+  flex-shrink: 0;
+}
+.method-lock i { font-size: 12px; }
+
+.method-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border-subtle, #eae5d9);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-body-mid, #525252);
+}
+.method-hint i {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+/* 「添加付款方式」在 draggable 的 footer 里，不再复用 .method-item，胶囊底样式自己带 */
+.method-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px dashed var(--color-mute, #d8d3c5);
+  border-radius: var(--radius-md, 8px);
+  background: #fff;
+  font-size: 13px;
   color: var(--color-primary, #ff4f00);
   cursor: pointer;
-  padding: 0 14px;
+  transition: all .15s;
 }
 .method-add:hover {
   border-color: var(--color-primary, #ff4f00);

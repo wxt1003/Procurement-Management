@@ -69,7 +69,7 @@ const windowText = computed(() => {
           <span>已经查过了</span>
         </h4>
         <p class="rig-block-text">
-          在「{{ props.reminder.ledgerAddress }}」的账本里<strong>没有</strong>找到金额正好是<strong>{{ amountText }}</strong>的付款记录，搜索日期<span class="rig-num">{{ windowText }}</span> 。
+          在<strong>「{{ props.reminder.ledgerAddress }}」</strong>的账本里<strong>没有</strong>找到金额正好是<strong>{{ amountText }}</strong>的付款记录，搜索日期<span class="rig-num">{{ windowText }}</span> 。
         </p>
       </section>
 
@@ -80,12 +80,12 @@ const windowText = computed(() => {
           <span>忽略之后</span>
         </h4>
         <ul class="rig-list">
-          <li>这条提醒不再出现，请仔细核对是否真的要忽略。</li>
+          <li>这条提醒不再出现，请仔细<strong>核对账目</strong>再决定是否真的要忽略。</li>
           <li>
-            <strong>账本余额不会有任何变化</strong>——忽略只是不再提醒。
+            <strong>忽略后账本余额不会有任何变化</strong>——只是不再提醒。
           </li>
           <li>
-            如果这笔钱其实<strong>没有</strong>记进账本，那么客户欠款会一直多算
+            如果这笔钱已收款，<strong>但没有</strong>记进账本，那么客户欠款会多算
             {{ amountText }}。
           </li>
           <li>点错了可以找回：待办面板底部的「已忽略」里能把它恢复回来。</li>
@@ -245,5 +245,5 @@ const windowText = computed(() => {
   background: var(--fui-warning-bg, #FFF4CE);
 }
 
-:global(.dark) .rig-block { border-color: #383838; }
+.dark .rig-block { border-color: #383838; }
 </style>

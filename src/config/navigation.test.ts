@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict'
+import { NAV_SECTIONS, resolveNavLocation, visibleNavSections } from './navigation'
+
+const labels = (path: string, title?: string) => resolveNavLocation(path, title).crumbs.map(c => c.label)
+
+// 一级页面：分组 > 页面
+assert.deepEqual(labels('/purchase', '进货记录'), ['核心业务', '进货管理'])
+assert.deepEqual(labels('/debt/ledger', '地址账本'), ['财务往来', '地址账本'])
+assert.deepEqual(labels('/settings', '系统设置'), ['系统', '参数设置'])
+assert.equal(resolveNavLocation('/purchase').icon, 'receipt')
+
+// 子页面：挂在最长前缀匹配的页面下，父级可点回去，末级取路由标题
+const newQuote = resolveNavLocation('/quote/new', '新建报价单')
+assert.deepEqual(newQuote.crumbs, [
+  { label: '核心业务' },
+  { label: '客户报价', path: '/quote' },
+  { label: '新建报价单' },
+])
+assert.deepEqual(labels('/debt/customer/12', '客户账本'), ['财务往来', '客户档案', '客户账本'])
+
+// 前缀要按路径段匹配，/debt/ledger 不能被 /debt/ledgerX 之类误命中
+assert.deepEqual(labels('/purchasex', '别的页面'), ['别的页面'])
+
+// 导航之外的页面只显示自身标题
+assert.deepEqual(labels('/style-preview', '视觉对比预览'), ['视觉对比预览'])
+assert.deepEqual(labels('/nowhere'), ['工作台'])
+
+// 仅管理员可见的入口
+const hasUsers = (sections: typeof NAV_SECTIONS) => sections.some(s => s.items.some(i => i.path === '/users'))
+assert.equal(hasUsers(visibleNavSections(false)), false)
+assert.equal(hasUsers(visibleNavSections(true)), true)
+// 非管理员时不改动共享配置本身
+assert.equal(hasUsers(NAV_SECTIONS), true)
+
+console.log('导航分组与标题栏路径测试通过')

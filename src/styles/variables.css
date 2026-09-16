@@ -39,7 +39,8 @@
   --yellow-600: #D4A30B;
 
   /* Light Theme Surface Mappings */
-  --bg-app: var(--gray-50);
+  /* 导航栏右侧工作区底色：白色 */
+  --bg-app: #FFFFFF;
   --surface: #FFFFFF;
   --surface-subtle: var(--gray-25);
   --surface-hover: var(--gray-100);

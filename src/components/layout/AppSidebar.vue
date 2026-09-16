@@ -5,20 +5,10 @@ import { getApiHealthStatus, type ApiHealthStatus } from '../../services/api'
 import { getAuthUser, isSystemAdmin as checkIsAdmin } from '../../services/authSession'
 import { logout } from '../../services/authService'
 import LockScreenOverlay from './LockScreenOverlay.vue'
+import { SETTINGS_NAV, visibleNavSections, type NavSection } from '../../config/navigation'
 // 和窗口图标、安装包图标同一个源文件（electron/main.ts 与 electron-builder.json5
 // 都指向它），换图标只需替换 build/icon.ico 一处
 import appIconUrl from '../../../build/icon.ico'
-
-interface NavItem {
-  path: string
-  label: string
-  icon: string
-}
-
-interface NavSection {
-  title: string
-  items: NavItem[]
-}
 
 const router = useRouter()
 const route = useRoute()
@@ -39,54 +29,9 @@ function handleUserUpdate() {
 const showUserMenu = ref(false)
 const isLocked = ref(false)
 
-const sections = computed<NavSection[]>(() => {
-  const list: NavSection[] = [
-    {
-      title: '核心业务',
-      items: [
-        { path: '/purchase', label: '进货记录', icon: 'receipt' },
-        { path: '/account', label: '每日流水', icon: 'table' },
-        { path: '/todo', label: '待办事项', icon: 'checklist' },
-        { path: '/quote', label: '客户报价', icon: 'pdf' },
-      ],
-    },
-    {
-      title: '财务往来',
-      items: [
-        { path: '/debt/ledger', label: '地址账本', icon: 'book' },
-        { path: '/debt/customer', label: '客户档案', icon: 'people' },
-      ],
-    },
-    {
-      title: '基础档案',
-      items: [
-        { path: '/supplier', label: '供货商档案', icon: 'building-store' },
-        { path: '/goods', label: '商品资料库', icon: 'package' },
-        { path: '/spec-profiles', label: '规格换算', icon: 'ruler' },
-        { path: '/attendance', label: '考勤管理', icon: 'calendar-check' },
-      ],
-    },
-    {
-      title: '系统监控',
-      items: [
-        { path: '/log', label: '操作日志', icon: 'document-text' },
-      ],
-    },
-  ]
-
-  if (isAdmin.value) {
-    const sysSection = list.find(s => s.title === '系统监控')
-    if (sysSection) {
-      sysSection.items.push({
-        path: '/users',
-        label: '用户权限管理',
-        icon: 'person-settings',
-      })
-    }
-  }
-
-  return list
-})
+// 分组与页面定义在 config/navigation.ts，标题栏路径也用同一份
+const sections = computed<NavSection[]>(() => visibleNavSections(isAdmin.value))
+const settingsLabel = SETTINGS_NAV.items[0].label
 
 function matches(itemPath: string) {
   return route.path === itemPath || route.path.startsWith(itemPath + '/')
@@ -204,7 +149,7 @@ onBeforeUnmount(() => {
         @click="router.push('/settings')"
       >
         <FluentIcon name="settings" :filled="route.path === '/settings'" :size="17" class="nav-icon" />
-        <span class="nav-label">系统设置</span>
+        <span class="nav-label">{{ settingsLabel }}</span>
       </button>
 
       <!-- User Row -->
@@ -258,12 +203,40 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/*
+ * 侧边栏配色集中成组件内变量：浅色取值与原来逐项一致，
+ * 暗色在下面的 .dark .sidebar 里整体覆盖（写成普通后代选择器：:global(.dark) 会被编译成只剩 .dark），底色与标题栏（--surface）对齐。
+ */
 .sidebar {
+  --sb-bg: #FFFFFF;
+  --sb-border: #ECEEF1;
+  --sb-scrollbar: #E5E7EB;
+  --sb-section-title: #8E9299;
+  --sb-item-text: #5F6368;
+  --sb-item-hover-bg: #F3F4F6;
+  --sb-item-hover-text: var(--fui-text-1, #242424);
+  --sb-icon: #8B8F96;
+  --sb-row-hover-bg: #F5F5F5;
+  --sb-avatar-bg: #ECEEF1;
+  --sb-avatar-text: #5F6368;
+  --sb-text-strong: #1A1A1A;
+  --sb-text-muted: #9CA0A7;
+  --sb-trigger-hover-bg: #ECEEF1;
+  --sb-popover-bg: #FFFFFF;
+  --sb-popover-border: #ECEEF1;
+  --sb-popover-shadow: 0 6px 20px rgba(0, 0, 0, 0.10);
+  --sb-popover-text: #3B3B3B;
+  --sb-popover-sep: #F1F2F4;
+  --sb-danger-text: #DC2626;
+  --sb-danger-hover-bg: #FEF2F2;
+  --sb-status-sep: #D1D5DB;
+  --sb-version: #C4C7CC;
+
   width: 208px;
   min-width: 208px;
   height: 100vh;
-  background: #FFFFFF;
-  border-right: 1px solid #ECEEF1;
+  background: var(--sb-bg);
+  border-right: 1px solid var(--sb-border);
   display: flex;
   flex-direction: column;
   user-select: none;
@@ -334,7 +307,7 @@ onBeforeUnmount(() => {
   width: 3px;
 }
 .sidebar-nav::-webkit-scrollbar-thumb {
-  background: #E5E7EB;
+  background: var(--sb-scrollbar);
   border-radius: 3px;
 }
 
@@ -353,7 +326,7 @@ onBeforeUnmount(() => {
   font-size: 11px;
   line-height: 16px;
   font-weight: 500;
-  color: #8E9299;
+  color: var(--sb-section-title);
   letter-spacing: 0.2px;
   padding: 6px 10px 2px;
   user-select: none;
@@ -372,7 +345,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #5F6368;
+  color: var(--sb-item-text);
   cursor: pointer;
   font-size: 13px;
   line-height: 20px;
@@ -387,12 +360,12 @@ onBeforeUnmount(() => {
 }
 
 .nav-item:hover {
-  background: #F3F4F6;
-  color: var(--fui-text-1, #242424);
+  background: var(--sb-item-hover-bg);
+  color: var(--sb-item-hover-text);
 }
 
 .nav-item:hover .nav-icon {
-  color: var(--fui-text-1, #242424);
+  color: var(--sb-item-hover-text);
   /* 轻量动效一：hover 时图标往前挪一点，像被"拽"出来。
      只动图标不动文字——文字有 ellipsis，平移会把末字裁掉。 */
   transform: translateX(2px);
@@ -449,7 +422,7 @@ onBeforeUnmount(() => {
 }
 
 .nav-icon {
-  color: #8B8F96;
+  color: var(--sb-icon);
   flex-shrink: 0;
   transition: color 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -475,7 +448,7 @@ onBeforeUnmount(() => {
 .sidebar-footer::before {
   content: '';
   height: 1px;
-  background: #ECEEF1;
+  background: var(--sb-border);
   margin: 0 0 6px;
   flex-shrink: 0;
 }
@@ -491,15 +464,15 @@ onBeforeUnmount(() => {
   transition: background 80ms ease;
 }
 .user-row:hover {
-  background: #F5F5F5;
+  background: var(--sb-row-hover-bg);
 }
 
 .user-avatar {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #ECEEF1;
-  color: #5F6368;
+  background: var(--sb-avatar-bg);
+  color: var(--sb-avatar-text);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -524,7 +497,7 @@ onBeforeUnmount(() => {
 .user-name {
   font-size: 12px;
   font-weight: 500;
-  color: #1A1A1A;
+  color: var(--sb-text-strong);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -532,7 +505,7 @@ onBeforeUnmount(() => {
 
 .user-role {
   font-size: 11px;
-  color: #9CA0A7;
+  color: var(--sb-text-muted);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -542,7 +515,7 @@ onBeforeUnmount(() => {
   height: 22px;
   border: none;
   background: transparent;
-  color: #9CA0A7;
+  color: var(--sb-text-muted);
   border-radius: 4px;
   cursor: pointer;
   display: flex;
@@ -551,8 +524,8 @@ onBeforeUnmount(() => {
   transition: background 80ms ease, color 80ms ease;
 }
 .user-menu-trigger:hover {
-  background: #ECEEF1;
-  color: #1A1A1A;
+  background: var(--sb-trigger-hover-bg);
+  color: var(--sb-text-strong);
 }
 
 /* ── Popover ── */
@@ -561,10 +534,10 @@ onBeforeUnmount(() => {
   bottom: calc(100% + 6px);
   right: 4px;
   width: 136px;
-  background: #FFFFFF;
-  border: 1px solid #ECEEF1;
+  background: var(--sb-popover-bg);
+  border: 1px solid var(--sb-popover-border);
   border-radius: 8px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.10);
+  box-shadow: var(--sb-popover-shadow);
   padding: 4px;
   z-index: 100;
   display: flex;
@@ -579,7 +552,7 @@ onBeforeUnmount(() => {
   padding: 6px 8px;
   border: none;
   background: transparent;
-  color: #3B3B3B;
+  color: var(--sb-popover-text);
   font-size: 12px;
   font-family: inherit;
   border-radius: 5px;
@@ -589,18 +562,18 @@ onBeforeUnmount(() => {
   transition: background 80ms ease;
 }
 .popover-item:hover {
-  background: #F5F5F5;
+  background: var(--sb-row-hover-bg);
 }
 .popover-item.is-danger {
-  color: #DC2626;
+  color: var(--sb-danger-text);
 }
 .popover-item.is-danger:hover {
-  background: #FEF2F2;
+  background: var(--sb-danger-hover-bg);
 }
 
 .popover-sep {
   height: 1px;
-  background: #F1F2F4;
+  background: var(--sb-popover-sep);
   margin: 2px 0;
 }
 
@@ -611,7 +584,7 @@ onBeforeUnmount(() => {
   gap: 4px;
   padding: 3px 8px;
   font-size: 11px;
-  color: #9CA0A7;
+  color: var(--sb-text-muted);
 }
 
 .status-dot {
@@ -629,7 +602,7 @@ onBeforeUnmount(() => {
 }
 
 .status-sep {
-  color: #D1D5DB;
+  color: var(--sb-status-sep);
 }
 
 .status-detail {
@@ -643,9 +616,41 @@ onBeforeUnmount(() => {
 .status-version {
   font-family: var(--font-mono, monospace);
   font-size: 10px;
-  color: #C4C7CC;
+  color: var(--sb-version);
   margin-left: auto;
   flex-shrink: 0;
+}
+
+/* ── 暗色模式：与标题栏/工作区同一套灰阶（--surface / --border / --text-*） ── */
+.dark .sidebar {
+  --sb-bg: var(--surface, #1C1C1C);
+  --sb-border: var(--border, #282828);
+  --sb-scrollbar: #383838;
+  --sb-section-title: var(--text-tertiary, #8E8E8E);
+  --sb-item-text: var(--text-secondary, #BDBDBD);
+  --sb-item-hover-bg: var(--surface-hover, #282828);
+  --sb-item-hover-text: var(--text-primary, #F3F3F3);
+  --sb-icon: var(--text-tertiary, #8E8E8E);
+  --sb-row-hover-bg: var(--surface-hover, #282828);
+  --sb-avatar-bg: #2E2E2E;
+  --sb-avatar-text: var(--text-secondary, #BDBDBD);
+  --sb-text-strong: var(--text-primary, #F3F3F3);
+  --sb-text-muted: var(--text-tertiary, #8E8E8E);
+  --sb-trigger-hover-bg: var(--surface-active, #383838);
+  --sb-popover-bg: #242424;
+  --sb-popover-border: #383838;
+  --sb-popover-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  --sb-popover-text: #D6D6D6;
+  --sb-popover-sep: #383838;
+  --sb-danger-text: #F8727E;
+  --sb-danger-hover-bg: #381316;
+  --sb-status-sep: #525252;
+  --sb-version: #666666;
+}
+
+/* 焦点环：品牌蓝在深底上偏暗，改用白色，与全站暗色焦点环一致 */
+.dark .sidebar .nav-item:focus-visible {
+  outline-color: var(--fui-stroke-focus-1, #FFFFFF);
 }
 
 /* 系统开了"减少动态效果"就只保留颜色变化 */

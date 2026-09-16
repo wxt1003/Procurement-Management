@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { dataSyncState } from '../../services/dataSync'
+import { resolveNavLocation } from '../../config/navigation'
+import { useCommandPalette } from '../../composables/useCommandPalette'
 
 const route = useRoute()
+const router = useRouter()
+const { openPalette } = useCommandPalette()
 const isMaximized = ref(false)
 let unsubscribeMaximize: (() => void) | undefined
 
@@ -53,35 +57,11 @@ async function handleSetWindowSize() {
   }
 }
 
-const ROUTE_META_MAP: Record<string, { module: string; icon: string }> = {
-  '/purchase': { module: '进货管理', icon: 'receipt' },
-  '/account': { module: '每日流水', icon: 'table' },
-  '/todo': { module: '待办事项', icon: 'checklist' },
-  '/quote': { module: '客户报价', icon: 'pdf' },
-  '/quote/new': { module: '新建报价单', icon: 'add' },
-  '/debt/ledger': { module: '地址账本', icon: 'book' },
-  '/debt/customer': { module: '客户档案', icon: 'people' },
-  '/supplier': { module: '供货商档案', icon: 'building-store' },
-  '/goods': { module: '商品资料库', icon: 'package' },
-  '/spec-profiles': { module: '规格换算', icon: 'ruler' },
-  '/attendance': { module: '考勤打卡', icon: 'calendar-check' },
-  '/users': { module: '操作员管理', icon: 'person-settings' },
-  '/log': { module: '审计日志', icon: 'document-text' },
-  '/settings': { module: '参数设置', icon: 'settings' },
-}
+// 标题栏以「分组 > 页面」路径显示，分组与页面名取自侧边栏同一份导航配置
+const navLocation = computed(() => resolveNavLocation(route.path, route.meta?.title as string | undefined))
 
-const currentPageTitle = computed(() => {
-  const currentPath = route.path
-  if (ROUTE_META_MAP[currentPath]) return ROUTE_META_MAP[currentPath].module
-  if (currentPath.startsWith('/debt')) return '往来财务'
-  if (currentPath.startsWith('/quote')) return '客户报价'
-  return (route.meta?.title as string) || '工作台'
-})
-
-const currentIcon = computed(() => {
-  const currentPath = route.path
-  return ROUTE_META_MAP[currentPath]?.icon || 'grid'
-})
+// 快捷键提示按平台显示：Mac 上是 ⌘K
+const paletteShortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K'
 
 // Real-time formatted date string: e.g. "2026-08-16 星期日"
 const currentDateDisplay = computed(() => {
@@ -96,10 +76,46 @@ const currentDateDisplay = computed(() => {
 
 <template>
   <header class="topbar">
-    <!-- Left: Page Title -->
-    <div class="topbar-left">
-      <FluentIcon :name="currentIcon" :size="15" class="page-icon" />
-      <span class="page-title">{{ currentPageTitle }}</span>
+    <!-- Left: Breadcrumb -->
+    <nav class="topbar-left" aria-label="当前位置">
+      <FluentIcon :name="navLocation.icon" :size="15" class="page-icon" />
+      <ol class="breadcrumb">
+        <li
+          v-for="(crumb, index) in navLocation.crumbs"
+          :key="`${index}-${crumb.label}`"
+          class="crumb"
+          :class="{ 'is-current': index === navLocation.crumbs.length - 1 }"
+        >
+          <FluentIcon v-if="index > 0" name="chevron-right" :size="11" class="crumb-sep" />
+          <button
+            v-if="crumb.path"
+            type="button"
+            class="crumb-link"
+            @click="router.push(crumb.path)"
+          >{{ crumb.label }}</button>
+          <span
+            v-else
+            class="crumb-text"
+            :aria-current="index === navLocation.crumbs.length - 1 ? 'page' : undefined"
+          >{{ crumb.label }}</span>
+        </li>
+      </ol>
+    </nav>
+
+    <!-- Center: Ctrl+K 搜索入口 -->
+    <div class="topbar-center">
+      <button
+        type="button"
+        class="topbar-search"
+        :title="`搜索功能或页面（${paletteShortcut}）`"
+        aria-label="打开搜索"
+        aria-keyshortcuts="Control+K Meta+K"
+        @click="openPalette"
+      >
+        <FluentIcon name="search" :size="14" class="search-icon" />
+        <span class="search-placeholder">搜索功能、页面…</span>
+        <kbd class="search-kbd">{{ paletteShortcut }}</kbd>
+      </button>
     </div>
 
     <!-- Right: Utilities & Window Controls -->
@@ -186,12 +202,13 @@ const currentDateDisplay = computed(() => {
   -webkit-app-region: no-drag;
 }
 
-/* ── Left: Page Title ── */
+/* ── Left: Breadcrumb ── */
 .topbar-left {
   display: flex;
   align-items: center;
   gap: 7px;
   min-width: 0;
+  flex: 1 1 0;
 }
 
 .page-icon {
@@ -199,22 +216,126 @@ const currentDateDisplay = computed(() => {
   flex-shrink: 0;
 }
 
-.page-title {
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
   font-size: 13px;
-  font-weight: 500;
-  color: var(--text-primary, #1A1A1A);
   white-space: nowrap;
+}
+
+/* 空间不够时先压缩前面的分组，当前页名尽量完整 */
+.crumb:not(.is-current) { flex-shrink: 1; }
+.crumb.is-current { flex-shrink: 0; }
+
+.crumb-sep {
+  margin: 0 5px;
+  color: var(--text-tertiary, #B0B4BA);
+  flex-shrink: 0;
+}
+
+.crumb-text,
+.crumb-link {
   overflow: hidden;
   text-overflow: ellipsis;
+  color: var(--text-secondary, #5F6368);
+  font-weight: 400;
+}
+
+.crumb-link {
+  padding: 2px 4px;
+  margin: 0 -4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  transition: background 100ms ease, color 100ms ease;
+}
+
+.crumb-link:hover {
+  background: var(--surface-hover, #F0F0F0);
+  color: var(--text-primary, #1A1A1A);
+}
+
+.crumb.is-current .crumb-text {
+  color: var(--text-primary, #1A1A1A);
+  font-weight: 500;
+}
+
+/* ── Center: Search ── */
+.topbar-center {
+  flex: 0 1 360px;
+  min-width: 0;
+  margin: 0 16px;
+  -webkit-app-region: no-drag;
+}
+
+.topbar-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 6px 0 10px;
+  border: 1px solid var(--border, #E5E7EB);
+  border-radius: 6px;
+  background: var(--surface-subtle, #F7F7F8);
+  color: var(--text-tertiary, #8B8F96);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 100ms ease, background 100ms ease;
+}
+
+.topbar-search:hover {
+  border-color: var(--border-strong, #D0D3D8);
+  background: var(--surface, #FFFFFF);
+}
+
+.search-icon {
+  flex-shrink: 0;
+}
+
+.search-placeholder {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-kbd {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border: 1px solid var(--border, #E5E7EB);
+  border-radius: 4px;
+  background: var(--surface, #FFFFFF);
+  color: var(--text-secondary, #5F6368);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 16px;
 }
 
 /* ── Right Utilities ── */
+/* 左右两侧等分剩余空间，中间的搜索框才能落在标题栏正中 */
 .topbar-right {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
   height: 100%;
-  flex-shrink: 0;
+  flex: 1 0 0;
 }
 
 .topbar-pill {
@@ -314,6 +435,12 @@ const currentDateDisplay = computed(() => {
 @media (max-width: 900px) {
   .topbar-pill:has(.pill-icon) {
     display: none;
+  }
+  .search-placeholder {
+    display: none;
+  }
+  .topbar-center {
+    flex: 0 0 auto;
   }
 }
 </style>

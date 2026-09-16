@@ -653,16 +653,6 @@ onMounted(() => {
   -webkit-font-smoothing: antialiased;
 }
 
-:global(.dark) .todo-page {
-
-
-
-
-
-
-
-
-}
 
 /* ── 顶部通栏标题栏与极简统计条 (对齐其余工作台页面) ── */
 /* 通栏：抵消 .todo-page 的左右内边距，横贯整个右侧内容区，不做成卡片。

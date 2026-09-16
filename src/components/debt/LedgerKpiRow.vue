@@ -447,25 +447,25 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
 }
 
 /* ── Dark Theme Adaptations ── */
-:global(.dark) .fb-kpi-card {
+.dark .fb-kpi-card {
   background-color: #1F1F1F;
   border-color: #383838;
 }
 
-:global(.dark) .fb-kpi-card:hover {
+.dark .fb-kpi-card:hover {
   border-color: #525252;
 }
 
-:global(.dark) .fb-rank-badge {
+.dark .fb-rank-badge {
   background-color: #333333;
   color: #CCCCCC;
 }
 
-:global(.dark) .fb-rank-track {
+.dark .fb-rank-track {
   background-color: #2D2D2D;
 }
 
-:global(.dark) .fb-kpi-progress {
+.dark .fb-kpi-progress {
   background-color: #2D2D2D;
 }
 

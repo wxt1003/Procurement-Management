@@ -416,16 +416,8 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   -webkit-font-smoothing: antialiased;
 }
 
-:global(.dark) .quote-workspace {
-
-
-
+.dark .quote-workspace {
   --fui-dialog-overlay: rgba(0, 0, 0, 0.54);
-
-
-
-
-
 }
 
 .quote-workspace :deep(.p-component) {
