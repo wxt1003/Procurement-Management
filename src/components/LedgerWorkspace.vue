@@ -260,6 +260,19 @@ const {
   box-shadow: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08) !important;
 }
 
+/* 上面那组值写死了浅色：近白描边还带 !important，压过弹窗自己的
+   var(--fui-stroke-2)，暗色下就在深色面板四周刷出一圈白边；根面板的白底
+   同样压过弹窗的 background-color（0,2,0 > 0,1,0），只是被 header/content/
+   footer 盖住，只剩描边露出来。浅色外观保持不动，这里只在 .dark 下覆盖。
+   阴影不动：黑色投影在暗底上本就看不出来。 */
+.dark .lf-dialog.p-dialog,
+.dark .ql-dialog.p-dialog,
+.dark .tx-dialog.p-dialog,
+.dark .deposit-picker-dialog.p-dialog {
+  border-color: var(--fui-stroke-2, #383838) !important;
+  background: var(--fui-neutral-bg-1, #242424);
+}
+
 .lf-input-wrap:focus-within,
 .lf-autocomplete-wrap:focus-within,
 .ql-input-wrap:focus-within,

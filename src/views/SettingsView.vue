@@ -1009,7 +1009,7 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   padding: 0 24px;
-  background: #ffffff;
+  background: var(--color-canvas-card, #ffffff);
   border-bottom: 1px solid var(--color-mute, #d8d3c5);
   flex-shrink: 0;
 }
@@ -1077,7 +1077,7 @@ onMounted(() => {
 
 /* Section */
 .settings-section {
-  background: #fff;
+  background: var(--color-canvas-card, #fff);
   border: 1px solid var(--color-mute, #d8d3c5);
   border-radius: var(--radius-lg, 12px);
   padding: 16px 20px;
@@ -1170,7 +1170,7 @@ onMounted(() => {
   padding: 0 6px 0 4px;
   border: 1px solid var(--color-mute, #d8d3c5);
   border-radius: var(--radius-md, 8px);
-  background: #fff;
+  background: var(--color-canvas-card, #fff);
   font-size: 13px;
   color: var(--color-ink, #201515);
   transition: all .15s;
@@ -1292,7 +1292,7 @@ onMounted(() => {
   padding: 0 14px;
   border: 1px dashed var(--color-mute, #d8d3c5);
   border-radius: var(--radius-md, 8px);
-  background: #fff;
+  background: var(--color-canvas-card, #fff);
   font-size: 13px;
   color: var(--color-primary, #ff4f00);
   cursor: pointer;
@@ -1747,5 +1747,38 @@ onMounted(() => {
   color: var(--color-ink, #201515);
   word-break: break-all;
   font-family: var(--font-mono);
+}
+
+/* ═══════════════════════════════════════════════════
+   DARK THEME
+   这一屏的配色全部走 variables.css 的 --color-* / --status-* 兼容层，表面色和
+   文字色在 .dark 下已有暗色取值（上面几处写死的 #fff 已换成 --color-canvas-card），
+   剩下两类得单独收拾。都只在暗色下覆盖，浅色外观一行不动。
+
+   .password-form 一起列出来：三个 Dialog 被 teleport 到 body，跑到 .settings-page
+   外面去了，只挂在 .settings-page 上的变量够不着它们。
+═══════════════════════════════════════════════════ */
+.dark .settings-page,
+.dark .password-form {
+  /* 1) --color-primary 在暗色下被映射成近白（--primary-bg: #EDEDED，那是全局暗色
+        主按钮底色）。标签页下划线、区块图标、卡片与胶囊的 hover 描边都用它，
+        在深色面板上会刷出一道道白线。换成站内暗色品牌蓝，取值对齐 fluent-tokens。 */
+  --color-primary: var(--fui-brand, #479EF5);
+  --color-primary-hover: var(--fui-brand-hover, #62ABF5);
+  --color-primary-soft: var(--fui-brand-subtle, #0E2942);
+
+  /* 2) --status-*-text 在 variables.css 的 .dark 里没有重定义，仍是浅色模式的深色
+        文字（如 --red-600 #C72525）；而 --status-*-bg 靠 --red-50 等已经被调暗，
+        深红字压在深红底上基本看不清（数据库维护卡片、连接测试结果、重建警告）。 */
+  --status-danger-text: var(--fui-danger-fg, #F8727E);
+  --status-success-text: var(--fui-success-fg, #54B054);
+  --status-warning-text: var(--fui-warning-fg, #FCE183);
+  --status-info-text: var(--fui-info-fg, #6EB3F7);
+}
+
+/* 卡片 hover 的投影是按浅色底调的（rgba(32,21,21,.08)），暗底上等于没有；
+   描边变亮已经给了反馈，这里把投影补深一档，保持"浮起来"的手感。 */
+.dark .settings-section:hover {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
 </style>

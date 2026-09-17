@@ -292,6 +292,13 @@ html, body {
   transition: opacity 120ms linear;
 }
 
+/* 暗色：白色 70% 压在深色表格上是一层白闪，换成同亮度的深色纱。
+   取值 #1C1C1C 对齐 variables.css 暗色下的 --surface，效果与浅色一致——
+   都是「用表格自身的底色把内容蒙掉」，而不是叠一层异色。 */
+.dark .p-datatable-mask {
+  background: rgba(28, 28, 28, 0.7) !important;
+}
+
 /* Spinner color inside the mask */
 .p-datatable-mask .p-datatable-loading-icon,
 .p-datatable-mask .p-icon-spin {
@@ -299,6 +306,13 @@ html, body {
   fill: var(--fui-brand, #0f6cbd);
   width: 28px;
   height: 28px;
+}
+
+/* 暗色下 --color-primary 被映射成近白（#EDEDED，全局暗色主按钮底色），
+   和 fill 用的品牌蓝对不上；这里把 color 也钉回品牌蓝，两者同色。 */
+.dark .p-datatable-mask .p-datatable-loading-icon,
+.dark .p-datatable-mask .p-icon-spin {
+  color: var(--fui-brand, #479EF5);
 }
 
 
