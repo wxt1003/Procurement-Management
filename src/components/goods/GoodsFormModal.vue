@@ -681,23 +681,31 @@ function onUpdateVisible(v: boolean) {
 </template>
 
 <style scoped>
+/*
+ * 换算卡片用 --fui-* 一套 token（弹窗里其余控件都是这套）。
+ * 原来用的 --color-surface-subtle / --color-text / --color-mute 全项目都没有定义，
+ * 一直吃字面兜底值（暖白底 + 近黑字），暗色下就是一块刷白的卡片。
+ * 暗色里 bg-2 和对话框底色几乎同色，靠一圈 stroke-2 把卡片的边界交代清楚。
+ */
 .g-spec-profile {
   display: flex;
   align-items: center;
   gap: 6px;
   margin-top: 8px;
   padding: 6px 8px;
-  border-radius: var(--radius-sm, 6px);
-  background: var(--color-surface-subtle, #faf8f4);
+  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-neutral-bg-2, #FAFAFA);
   font-size: 11.5px;
-  color: var(--color-text-muted, #8a8378);
+  color: var(--fui-text-3, #616161);
 }
 .g-spec-profile-icon { flex-shrink: 0; }
-.g-spec-profile-text { color: var(--color-text, #201515); font-weight: 500; }
+.g-spec-profile-text { color: var(--fui-text-1, #242424); font-weight: 500; }
 .g-spec-profile-tag {
   padding: 1px 6px;
   border-radius: 999px;
-  background: var(--color-mute, #ece7dc);
+  background: var(--fui-neutral-bg-5, #F0F0F0);
+  color: var(--fui-text-2, #424242);
   font-size: 10.5px;
 }
 .g-spec-profile-empty { line-height: 1.6; }
@@ -1176,5 +1184,21 @@ function onUpdateVisible(v: boolean) {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ── Dialog Shell Overrides ── */
-/* ── InputText / InputNumber (Light Gray Subtle Background) ── */
+
+/*
+ * 控件 hover 描边统一。这个弹窗里混了三类控件，各自的 hover 色来自三处：
+ *   · PrimeVue InputText/InputNumber/Select → Aura 的 formField.hoverBorderColor
+ *     （亮色 surface.400 = slate-400，明显偏蓝）
+ *   · FbSearchSelect（供货商/品牌）→ --border-focus（亮色是品牌蓝，暗色是 #C7C7C7）
+ *   · FbComboboxInput（规格，底层 .fb-input）→ --fui-text-3（暗色 #ADADAD）
+ * 结果就是同一个弹窗里 hover 出蓝边和近白边两种描边。
+ * 统一到 --fui-stroke-1：亮暗都只比静止态重一档，焦点态的品牌色仍是唯一的强提示。
+ * 校验失败态（.p-invalid）不参与，否则 hover 会把红框抹平。
+ */
+.g-body :deep(.p-inputtext:enabled:hover:not(.p-invalid)),
+.g-body :deep(.p-select:not(.p-disabled):not(.p-invalid):hover),
+.g-body :deep(.fb-input:hover:enabled),
+.g-body :deep(.fb-search-select:hover:not(.is-disabled) .fb-search-select-trigger) {
+  border-color: var(--fui-stroke-1);
+}
 </style>
