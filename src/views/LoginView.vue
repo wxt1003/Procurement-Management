@@ -1,5 +1,15 @@
 <template>
   <div class="auth-page">
+    <button
+      type="button"
+      class="close-button"
+      title="关闭"
+      aria-label="关闭"
+      @click="handleClose"
+    >
+      <FluentIcon name="dismiss" :size="14" />
+    </button>
+
     <!-- Left Hero Banner Panel -->
     <div class="hero-panel">
       <div class="hero-bg-grid"></div>
@@ -59,7 +69,7 @@
     <!-- Right Login Form Panel -->
     <div class="form-panel">
       <div class="form-wrapper">
-        <div class="form-header">
+        <div class="login-header">
           <div class="mobile-logo">
             <FluentIcon name="package" :size="28" />
           </div>
@@ -170,6 +180,10 @@ onMounted(() => {
     rememberMe.value = true
   }
 })
+
+function handleClose() {
+  window.desktop?.closeWindow?.()
+}
 
 async function handleLogin() {
   if (!form.username.trim()) {
@@ -420,7 +434,7 @@ async function handleLogin() {
   gap: 32px;
 }
 
-.form-header h2 {
+.login-header h2 {
   font-family: var(--font-ui), sans-serif;
   margin: 0 0 8px;
   font-size: 24px;
@@ -641,6 +655,134 @@ async function handleLogin() {
   font-size: 13px;
   color: #94a3b8;
   line-height: 1.5;
+}
+
+/* ── 右上角关闭按钮 ───────────────────────
+   窗口是 frame: false，而登录页盖住了 AppTopBar，所以这里要自备一个关闭入口，
+   走和标题栏同一条 desktop.closeWindow 通道，hover 红沿用 Windows 的 #E81123。 */
+.close-button {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 10;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary, #525866);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+  -webkit-app-region: no-drag;
+}
+
+.close-button:hover {
+  background: #e81123;
+  color: #ffffff;
+}
+
+.close-button:active {
+  background: #c4101f;
+  color: #ffffff;
+}
+
+.close-button:focus-visible {
+  outline: 2px solid var(--color-primary, #ff4f00);
+  outline-offset: 2px;
+}
+
+/* 暗色下按钮压在 #1f1f1f 面板上，只需把静默色提亮；hover 的红底白字两种模式通用 */
+.dark .close-button {
+  color: var(--fui-text-3, #adadad);
+}
+
+/* ── 暗色模式：右侧表单面板 ───────────────────────────────────
+   左侧 hero 本身就是深色，无需覆盖；右侧原本硬编码 #ffffff 白底，
+   而文字走 var(--text-primary)（暗色下翻成近白），会出现白底白字。
+   取值对齐 fluent-tokens 的暗色阶。 */
+.dark .form-panel {
+  background: var(--fui-neutral-bg-2, #1f1f1f);
+}
+
+.dark .login-header h2 {
+  color: var(--fui-text-1, #ffffff);
+}
+
+.dark .form-subtitle {
+  color: var(--fui-text-3, #adadad);
+}
+
+.dark .input-group label {
+  color: var(--fui-text-2, #d6d6d6);
+}
+
+.dark .input-icon {
+  color: var(--fui-text-3, #adadad);
+}
+
+.dark .input-inner input {
+  border-color: var(--fui-stroke-2, #383838);
+  background-color: var(--fui-neutral-bg-3, #141414);
+  color: var(--fui-text-1, #ffffff);
+}
+
+.dark .input-inner input::placeholder {
+  color: var(--fui-text-disabled, #5c5c5c);
+}
+
+.dark .input-inner input:hover {
+  border-color: var(--fui-stroke-1, #525252);
+  background-color: var(--fui-neutral-bg-4, #0c0c0c);
+}
+
+.dark .input-inner input:focus {
+  border-color: var(--color-primary, #ff4f00);
+  background-color: var(--fui-neutral-bg-4, #0c0c0c);
+  box-shadow: 0 0 0 4px rgba(255, 79, 0, 0.22);
+}
+
+.dark .input-inner input:disabled {
+  color: var(--fui-text-disabled, #5c5c5c);
+  background-color: var(--fui-neutral-bg-2, #1f1f1f);
+}
+
+/* 浏览器记住密码后的自动填充会强刷近白底，必须用 inset 阴影顶掉 */
+.dark .input-inner input:-webkit-autofill,
+.dark .input-inner input:-webkit-autofill:hover,
+.dark .input-inner input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--fui-text-1, #ffffff);
+  -webkit-box-shadow: 0 0 0 1000px var(--fui-neutral-bg-3, #141414) inset;
+  caret-color: var(--fui-text-1, #ffffff);
+}
+
+.dark .password-toggle {
+  color: var(--fui-text-3, #adadad);
+}
+
+.dark .password-toggle:hover {
+  color: var(--fui-text-1, #ffffff);
+}
+
+.dark .remember-label {
+  color: var(--fui-text-2, #d6d6d6);
+}
+
+.dark .error-banner {
+  background-color: var(--fui-danger-bg, #381316);
+  border-color: var(--fui-danger-stroke, #782229);
+  color: var(--fui-danger-fg, #f8727e);
+}
+
+.dark .error-icon {
+  color: var(--fui-danger-fg, #f8727e);
+}
+
+.dark .form-footer p {
+  color: var(--fui-text-3, #adadad);
 }
 
 @keyframes spin {

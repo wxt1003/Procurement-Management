@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import Button from 'primevue/button'
-import Menu from 'primevue/menu'
-import type { MenuItem } from 'primevue/menuitem'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
 import { customerTypeIcon, ledgerStatusLabel } from '../../domain/ledgerPresentation'
 
@@ -17,31 +15,17 @@ const {
   isSettledAmount,
 } = useLedgerWorkspace()
 
-/** 快捷记账卡片二级操作菜单 */
-const actionMenu = ref()
-
-function toggleActionMenu(event: MouseEvent) {
-  actionMenu.value?.toggle(event)
-}
-
 /** 账本余额归零后方可归档 */
 const canArchive = computed(() => isSettledAmount(inlineLedger.value?.total ?? 0))
 
-const ledgerActionItems = computed<MenuItem[]>(() => {
-  if (!inlineLedger.value || inlineLedger.value.status !== 'ACTIVE') return []
-  return [
-    {
-      label: '归档账本',
-      icon: 'archive',
-      disabled: !canArchive.value,
-      command: () => {
-        if (canArchive.value) {
-          onArchiveLedger()
-        }
-      },
-    },
-  ]
-})
+/**
+ * 未结清时不用原生 disabled：Chrome 不给 disabled 元素弹 title，
+ * 那样「为什么点不了」的提示就看不到了，所以改成在这里拦下。
+ */
+function handleArchive() {
+  if (!canArchive.value) return
+  onArchiveLedger()
+}
 </script>
 
 <template>
@@ -109,13 +93,14 @@ const ledgerActionItems = computed<MenuItem[]>(() => {
         <button
           v-if="inlineLedger!.status === 'ACTIVE'"
           type="button"
-          class="profile-action-more-btn"
-          title="更多操作"
-          aria-label="更多操作"
-          aria-haspopup="true"
-          @click.stop="toggleActionMenu"
+          class="profile-archive-btn"
+          :class="{ 'is-locked': !canArchive }"
+          :aria-disabled="!canArchive"
+          :title="canArchive ? '归档账本：归档后账本只读保存' : '账本余额归零后才可归档'"
+          :aria-label="canArchive ? '归档账本' : '账本未结清，暂不可归档'"
+          @click.stop="handleArchive"
         >
-          <FluentIcon name="more-horizontal" :size="14" />
+          <FluentIcon name="archive" :size="14" />
         </button>
       </div>
 
@@ -136,22 +121,6 @@ const ledgerActionItems = computed<MenuItem[]>(() => {
         </div>
       </div>
     </div>
-
-    <!-- 快捷记账卡片二级操作菜单 -->
-    <Menu ref="actionMenu" :model="ledgerActionItems" popup class="profile-more-menu">
-      <template #item="{ item, props }">
-        <a
-          v-bind="props.action"
-          class="p-menu-item-link"
-          :class="{ 'is-disabled': item.disabled }"
-          :title="item.disabled ? '账本余额归零后才可归档' : '归档后账本将只读保存'"
-        >
-          <FluentIcon v-if="item.icon" :name="item.icon" :size="14" class="p-menu-item-icon" />
-          <span class="p-menu-item-label">{{ item.label }}</span>
-          <span v-if="item.disabled" class="menu-item-hint">未结清</span>
-        </a>
-      </template>
-    </Menu>
   </section>
 </template>
 
@@ -434,24 +403,52 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.profile-action-more-btn {
+/*
+ * 归档入口：原来藏在「更多操作」二级菜单里，现在直接摆成图标按钮。
+ * 可归档：品牌色实底描边，是个明确可点的动作。
+ * 不可归档：虚线描边 + 去饱和，和下方「已归档」提示条的虚线呼应。
+ * 两套造型必须一眼能分辨——归档不可逆，不能让人点了才知道点不动。
+ */
+.profile-archive-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 24px;
   height: 24px;
-  border: 0;
-  border-radius: var(--fui-radius-sm, 4px);
-  background: transparent;
-  color: var(--fui-text-3, #616161);
-  cursor: pointer;
   padding: 0;
   flex-shrink: 0;
+  border: 1px solid var(--fui-brand-border, #B4D6FA);
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-brand-subtle, #EBF3FC);
+  color: var(--fui-brand, #0F6CBD);
+  cursor: pointer;
   transition: all 0.12s ease;
 }
-.profile-action-more-btn:hover {
-  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.05));
-  color: var(--fui-text-1, #242424);
+.profile-archive-btn:hover {
+  border-color: var(--fui-brand, #0F6CBD);
+  background: var(--fui-brand-subtle-hover, #CFE4FA);
+  color: var(--fui-brand-pressed, #0C3B5E);
+}
+.profile-archive-btn:active {
+  transform: scale(0.94);
+}
+.profile-archive-btn:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1, #0F6CBD);
+  outline-offset: 1px;
+}
+
+.profile-archive-btn.is-locked {
+  border-style: dashed;
+  border-color: var(--fui-stroke-2, #E0E0E0);
+  background: transparent;
+  color: var(--fui-text-disabled, #BDBDBD);
+  cursor: not-allowed;
+}
+/* 锁住时 hover 只微提一点亮度，表明「我知道你想点」，但不假装可用 */
+.profile-archive-btn.is-locked:hover {
+  border-color: var(--fui-stroke-1, #D1D1D1);
+  background: transparent;
+  color: var(--fui-text-3, #616161);
 }
 
 /* 分隔线与左边 .profile-info-list / .balance-stats-list 同一规格，
@@ -511,33 +508,6 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   font-size: 12px;
   font-weight: 500;
   background: var(--fui-neutral-bg-2, #FAFAFA);
-}
-
-/* 更多操作二级菜单 */
-.profile-more-menu {
-  min-width: 148px;
-}
-.profile-more-menu :deep(.p-menu-item-link) {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 12px;
-  font-size: 12.5px;
-  color: var(--fui-text-1, #242424);
-  text-decoration: none;
-}
-.profile-more-menu :deep(.p-menu-item-link.is-disabled) {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.profile-more-menu :deep(.menu-item-hint) {
-  margin-left: auto;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--fui-text-3, #707070);
-  padding: 1px 6px;
-  border-radius: 9999px;
-  background: var(--fui-neutral-bg-3, #F0F0F0);
 }
 
 /* Number utilities */

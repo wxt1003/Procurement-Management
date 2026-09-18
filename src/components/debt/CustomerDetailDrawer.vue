@@ -262,50 +262,82 @@ onBeforeUnmount(() => {
         <template v-if="shown">
           <!-- ── 头部：身份、汇总与主操作 ── -->
           <header class="drawer-header">
-            <div class="drawer-title-row">
-              <h2 class="drawer-name" :title="shown.name">{{ shown.name }}</h2>
-              <span class="type-pill" :class="typeClass(shown.type)">{{ typeLabel(shown.type) }}</span>
-              <span v-if="shown.status === 'INACTIVE'" class="inactive-badge">不活跃</span>
+            <!-- 上段：身份与窗口控件 -->
+            <div class="drawer-identity">
+              <div class="identity-text">
+                <div class="identity-title-row">
+                  <h2 class="drawer-name" :title="shown.name">{{ shown.name }}</h2>
+                  <span class="type-pill" :class="typeClass(shown.type)">{{ typeLabel(shown.type) }}</span>
+                  <span v-if="shown.status === 'INACTIVE'" class="inactive-badge">不活跃</span>
+                </div>
 
-              <button
-                type="button"
-                class="icon-btn push-right"
-                title="刷新账本与流水"
-                aria-label="刷新账本与流水"
-                :disabled="refreshing"
-                @click="emit('refresh')"
-              >
-                <FluentIcon name="sync" :size="14" :class="{ spin: refreshing }" />
-              </button>
-              <button type="button" class="icon-btn" title="关闭" aria-label="关闭详情抽屉" @click="emit('close')">
-                <FluentIcon name="dismiss" :size="14" />
-              </button>
+                <div class="identity-meta-row">
+                  <button
+                    v-if="shown.phone"
+                    type="button"
+                    class="meta-phone tnum"
+                    title="点击复制电话"
+                    @click="copyPhone(shown.phone)"
+                  >
+                    <FluentIcon name="phone" :size="12" aria-hidden="true" />
+                    <span>{{ shown.phone }}</span>
+                    <FluentIcon name="copy" :size="11" class="meta-copy-icon" />
+                  </button>
+                  <span v-else class="meta-item meta-muted">
+                    <FluentIcon name="phone" :size="12" aria-hidden="true" />
+                    <span>未填写电话</span>
+                  </span>
+
+                  <span class="meta-divider">/</span>
+                  <span class="meta-item">
+                    <FluentIcon name="location" :size="12" aria-hidden="true" />
+                    <span><span class="tnum">{{ ledgers.length }}</span> 个送货地址</span>
+                  </span>
+
+                  <template v-if="shown.debtSince">
+                    <span class="meta-divider">/</span>
+                    <span class="meta-item">
+                      <FluentIcon name="calendar" :size="12" aria-hidden="true" />
+                      <span>首次欠款 <span class="tnum">{{ shown.debtSince }}</span></span>
+                    </span>
+                  </template>
+                </div>
+              </div>
+
+              <div class="drawer-window-actions">
+                <button
+                  type="button"
+                  class="icon-btn"
+                  title="刷新账本与流水"
+                  aria-label="刷新账本与流水"
+                  :disabled="refreshing"
+                  @click="emit('refresh')"
+                >
+                  <FluentIcon name="sync" :size="16" :class="{ spin: refreshing }" />
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn is-close"
+                  title="关闭"
+                  aria-label="关闭详情抽屉"
+                  @click="emit('close')"
+                >
+                  <FluentIcon name="dismiss" :size="16" />
+                </button>
+              </div>
             </div>
 
-            <div class="drawer-meta-row">
-              <button
-                v-if="shown.phone"
-                type="button"
-                class="meta-phone tnum"
-                title="点击复制电话"
-                @click="copyPhone(shown.phone)"
-              >
-                <span>{{ shown.phone }}</span>
-                <FluentIcon name="copy" :size="11" />
-              </button>
-              <span v-else class="meta-muted">未填写电话</span>
+            <!-- 下段：汇总金额与主操作 -->
+            <div class="drawer-summary" :class="balanceKind(shown.totalDebt)">
+              <div class="summary-figure">
+                <span class="summary-label">
+                  <span>{{ sumLabel }}</span>
+                  <span v-if="customerChip" class="age-chip" :class="customerChip.cls">{{ customerChip.text }}</span>
+                </span>
+                <strong class="summary-value">{{ money(shown.totalDebt) }}</strong>
+              </div>
 
-              <span>关联 {{ ledgers.length }} 个送货地址</span>
-              <span v-if="shown.debtSince">首次欠款 {{ shown.debtSince }}</span>
-              <span v-if="customerChip" class="age-chip" :class="customerChip.cls">{{ customerChip.text }}</span>
-            </div>
-
-            <div class="drawer-sum-row">
-              <span class="sum-pill" :class="balanceKind(shown.totalDebt)">
-                {{ sumLabel }}
-                <strong class="tnum">{{ money(shown.totalDebt) }}</strong>
-              </span>
-              <span class="drawer-header-actions">
+              <div class="summary-actions">
                 <button type="button" class="fui-btn fui-btn-secondary" @click="openPrintDialog">
                   <FluentIcon name="print" :size="13" />
                   <span>打印对账单</span>
@@ -314,7 +346,7 @@ onBeforeUnmount(() => {
                   <FluentIcon name="add" :size="13" />
                   <span>新建送货账本</span>
                 </button>
-              </span>
+              </div>
             </div>
           </header>
 
@@ -593,23 +625,43 @@ onBeforeUnmount(() => {
   }
 }
 
-/* ── 头部 ── */
+/* ── 头部 ──
+   两段式，与 PurchaseDetailDrawer 的「命令栏 + Hero」同一套语言：
+   上段只承载身份与窗口控件，下段只承载汇总金额与主操作。
+   原来是三行各自为政——标题行右端塞窗口按钮、元信息行是一串等重的裸文本、
+   金额实心胶囊又和两个按钮挤在同一行，层级读不出来。 */
 .drawer-header {
   flex: none;
-  padding: 14px 20px 12px;
   background-color: var(--fui-neutral-bg-1);
   border-bottom: 1px solid var(--fui-stroke-2);
 }
 
-.drawer-title-row {
+/* ── 上段：身份 ── */
+.drawer-identity {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 12px;
+  padding: 14px 20px;
+}
+
+.identity-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.identity-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .drawer-name {
   margin: 0;
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 600;
   letter-spacing: -0.2px;
   overflow: hidden;
@@ -618,22 +670,85 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
+/* 元信息行：统一成「图标 + 文字」的条目，用 / 分隔，
+   整行降到 text-3，不与标题抢读序 */
+.identity-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fui-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.meta-divider {
+  color: var(--fui-stroke-1);
+  font-size: 10px;
+  flex: none;
+}
+
+.meta-muted {
+  color: var(--fui-text-disabled);
+  font-style: italic;
+}
+
+.meta-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: var(--fui-text-3);
+  cursor: pointer;
+  flex: none;
+}
+.meta-phone:hover {
+  color: var(--fui-brand);
+}
+/* 复制图标常驻会让这行变碎，hover 再浮出来 */
+.meta-copy-icon {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.meta-phone:hover .meta-copy-icon {
+  opacity: 0.8;
+}
+
+.drawer-window-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  align-self: flex-start;
+}
+
+/* 窗口控件：无边框 32px，与 PurchaseDetailDrawer 的 .fui-drawer-icon-btn 同规格。
+   原来带 1px 实边框，两颗方框贴在标题右边，重得像主操作 */
 .icon-btn {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--fui-stroke-2);
+  border: 1px solid transparent;
   background: transparent;
   border-radius: var(--fui-radius-md);
-  color: var(--fui-text-2);
+  color: var(--fui-text-3);
   cursor: pointer;
   flex: none;
   transition: background-color 0.12s ease, color 0.12s ease;
-}
-.icon-btn.push-right {
-  margin-left: auto;
 }
 .icon-btn:hover:not(:disabled) {
   background-color: var(--fui-neutral-hover);
@@ -647,75 +762,62 @@ onBeforeUnmount(() => {
   outline: 2px solid var(--fui-stroke-focus-1);
   outline-offset: 1px;
 }
+.icon-btn.is-close:hover:not(:disabled) {
+  background-color: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+}
 
-.drawer-meta-row {
+/* ── 下段：汇总 Hero ── */
+.drawer-summary {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin-top: 9px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--fui-text-2);
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 20px 13px;
+  border-top: 1px solid var(--fui-stroke-subtle);
+  background-color: var(--fui-neutral-bg-2);
 }
 
-.meta-phone {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: none;
-  background: transparent;
-  padding: 0;
-  font: inherit;
-  color: var(--fui-text-2);
-  cursor: pointer;
-}
-.meta-phone:hover {
-  color: var(--fui-brand);
-}
-
-.meta-muted {
-  font-style: italic;
-  color: var(--fui-text-3);
-}
-
-.drawer-sum-row {
+.summary-figure {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 12px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-.sum-pill {
+.summary-label {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
-  border-radius: var(--fui-radius-md);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
+  color: var(--fui-text-3);
+  letter-spacing: 0.02em;
 }
-.sum-pill strong {
-  font-size: 16px;
+
+/* 金额给到 24px 并只给数字上色。原来是整块实心红胶囊，
+   在抽屉顶部权重过高，把旁边两个按钮压得看不见 */
+.summary-value {
+  font-family: var(--fui-font-number);
+  font-size: 24px;
   font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.4px;
+  font-variant-numeric: tabular-nums;
 }
-/* 欠款用实心告警色；文字取 bg-1 —— 亮色下白字红底，暗色下自动翻成深字浅红底 */
-.sum-pill.debt {
-  background-color: var(--fui-danger-fg);
-  color: var(--fui-neutral-bg-1);
+.drawer-summary.debt .summary-value {
+  color: var(--fui-danger-fg);
 }
-.sum-pill.credit {
-  background-color: var(--fui-brand-subtle);
+.drawer-summary.credit .summary-value {
   color: var(--fui-brand);
 }
-.sum-pill.settled {
-  background-color: var(--fui-neutral-bg-4);
+.drawer-summary.settled .summary-value {
   color: var(--fui-text-2);
 }
 
-.drawer-header-actions {
-  margin-left: auto;
+.summary-actions {
   display: flex;
+  align-items: center;
   gap: 8px;
   flex: none;
 }

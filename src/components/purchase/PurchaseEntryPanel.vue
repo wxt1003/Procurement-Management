@@ -225,7 +225,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
             v-model="form.colorCode"
             type="text"
             class="fb-input"
-            placeholder="选填，如 A2"
+            placeholder="选填"
             title="同一编号色号不同会有色差，用来分辨批次"
           />
         </div>

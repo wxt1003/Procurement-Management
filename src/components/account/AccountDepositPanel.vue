@@ -87,11 +87,8 @@ async function copyText(text: string | null | undefined, label: string) {
 
 <template>
   <section v-show="accountSubView === 'deposits'" class="table-card deposit-page-card">
-    <div class="table-toolbar table-tabbar deposit-toolbar">
-      <div class="table-toolbar-left">
-        <AccountSubnav v-model="accountSubView" />
-      </div>
-    </div>
+    <!-- Tab 条兼作卡片顶盖，只切换下方的操作栏与列表 -->
+    <AccountSubnav v-model="accountSubView" />
 
     <div class="deposit-actionbar">
       <div class="deposit-toolbar-actions">

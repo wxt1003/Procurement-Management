@@ -519,7 +519,7 @@ function onUpdateVisible(v: boolean) {
           <template v-if="resolvedProfile">
             <FluentIcon name="ruler" :size="13" class="g-spec-profile-icon" />
             <span class="g-spec-profile-text">{{ formatSpecConversion(resolvedProfile.profile) || '未填写换算' }}</span>
-            <span v-if="resolvedProfile.source === 'default'" class="g-spec-profile-tag">跟随默认</span>
+            <span v-if="resolvedProfile.source === 'default'" class="g-spec-profile-tag">默认规则</span>
             <Select
               v-if="specBindOptions.length > 1"
               v-model="form.specId"

@@ -513,10 +513,6 @@
   flex-shrink: 0;
 }
 
-.table-tabbar {
-  padding: 8px 14px;
-}
-
 .table-toolbar-left {
   display: flex;
   align-items: center;
@@ -540,11 +536,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.deposit-toolbar {
-  gap: 12px;
-  justify-content: space-between;
 }
 
 .deposit-toolbar-total {
@@ -616,7 +607,7 @@
 
 .group-mode-select.p-select:hover {
   border-color: #9CA3AF !important;
-  background: #F9FAFB !important;
+  background: var(--fui-neutral-hover) !important;
 }
 
 .group-mode-select.p-select.p-focus,
@@ -636,7 +627,7 @@
   background: transparent !important;
   font-size: 12px !important;
   font-weight: 400 !important;
-  color: #111827 !important;
+  color: var(--fui-text-1) !important;
 }
 
 .group-mode-select .p-select-dropdown {
@@ -4347,10 +4338,6 @@
     width: auto;
     min-width: 0;
   }
-.deposit-toolbar {
-    align-items: stretch;
-  }
-
   .deposit-toolbar-total {
     height: 34px;
     margin-left: 0;

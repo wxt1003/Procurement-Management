@@ -142,12 +142,8 @@ onBeforeUnmount(() => {
 
 <template>
   <section v-show="accountSubView === 'entries'" class="table-card">
-    <!-- Table header toolbar -->
-    <div class="table-toolbar table-tabbar">
-      <div class="table-toolbar-left">
-        <AccountSubnav v-model="accountSubView" />
-      </div>
-    </div>
+    <!-- Tab 条兼作卡片顶盖，只切换下方的操作栏与列表 -->
+    <AccountSubnav v-model="accountSubView" />
 
     <div class="ledger-actionbar">
       <div class="ledger-actionbar-left">

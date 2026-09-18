@@ -437,6 +437,73 @@
   border-color: #1e40af;
 }
 
+/* 编辑模式的蓝色强调在亮色下是一组硬编码浅蓝（#eff6ff / #dbeafe / #bfdbfe），
+   暗色下会在深色面板上刷出一块近白。这里整组换成 fluent 暗色阶的蓝，
+   保持「编辑态 = 蓝，区别于常态的品牌橙」这个语义不变。 */
+.dark .fb-entry-panel.is-editing {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25), 0 4px 16px rgba(0, 0, 0, 0.36);
+}
+
+.dark .fb-entry-panel.is-editing .fb-panel-hd {
+  background: linear-gradient(90deg, var(--fui-brand-subtle, #0e2942) 0%, var(--fui-neutral-bg-2, #1f1f1f) 100%);
+  border-bottom-color: var(--fui-brand-border, #1e4976);
+}
+
+/* 亮色那条带了 !important，这里必须同级压过 */
+.dark .fb-entry-panel.is-editing .fb-panel-icon {
+  color: var(--fui-brand, #479ef5) !important;
+}
+
+.dark .edit-record-id {
+  color: var(--fui-info-fg, #6eb3f7);
+}
+
+.dark .edit-mode-badge {
+  background: var(--fui-brand-subtle-hover, #12385c);
+  color: var(--fui-info-fg, #6eb3f7);
+  border-color: var(--fui-brand-border, #1e4976);
+}
+
+.dark .fb-editing-banner {
+  background: var(--fui-info-bg, #0a243d);
+  border-bottom-color: var(--fui-info-stroke, #164877);
+  color: var(--fui-info-fg, #6eb3f7);
+}
+
+.dark .fb-editing-banner-left .editing-banner-icon {
+  color: var(--fui-brand, #479ef5);
+}
+
+.dark .fb-editing-banner-cancel {
+  color: var(--fui-info-fg, #6eb3f7);
+}
+
+.dark .fb-editing-banner-cancel:hover {
+  color: var(--fui-danger-fg, #f8727e);
+}
+
+.dark .fb-btn.edit-cancel-btn {
+  border-color: var(--fui-stroke-1, #525252);
+  color: var(--fui-text-2, #d6d6d6);
+}
+
+.dark .fb-btn.edit-cancel-btn:hover {
+  background: var(--fui-danger-bg, #381316);
+  border-color: var(--fui-danger-stroke, #782229);
+  color: var(--fui-danger-fg, #f8727e);
+}
+
+.dark .fb-btn.primary.edit-save-btn {
+  background-color: #3b82f6;
+  border-color: #2563eb;
+}
+
+.dark .fb-btn.primary.edit-save-btn:hover {
+  background-color: #2563eb;
+  border-color: #1d4ed8;
+}
+
 .fb-panel-shortcuts {
   display: flex;
   align-items: center;
@@ -1488,7 +1555,9 @@ input[type="date"].fb-input {
   display: flex;
   align-items: stretch;
   gap: 2px;
-  padding: 0 4px;
+  /* 左侧不留内缩：tab 自己的 14px padding 已经和下面筛选条 / 工具栏的 14px 对齐，
+     这里再加 padding 会让标题比表格多缩进一截 */
+  padding: 0;
   border-bottom: 1px solid var(--fui-stroke-2);
 }
 
@@ -1506,6 +1575,12 @@ input[type="date"].fb-input {
   font-weight: 600;
   cursor: pointer;
   transition: color 100ms ease, border-color 100ms ease, background-color 100ms ease;
+}
+
+/* 首个 tab 现在贴着卡片左边缘，它的底色（hover / 选中）必须跟着卡片的左上角一起收圆，
+   否则方角会从 8px 圆角里戳出来。-1px 是减掉卡片自身的 1px 边框，和 .fb-panel-hd 同一算法。 */
+.purchase-tab:first-child {
+  border-top-left-radius: calc(var(--fui-radius-lg) - 1px);
 }
 
 .purchase-tab:hover {
