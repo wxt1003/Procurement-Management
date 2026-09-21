@@ -328,7 +328,7 @@ function onUpdateVisible(v: boolean) {
   >
     <template #header>
       <div class="scf-head">
-        <span class="scf-head-icon"><FluentIcon name="clipboard-task" :size="20" /></span>
+        <span class="scf-head-icon"><FluentIcon name="clipboard-list" :size="20" /></span>
         <div>
           <div class="scf-head-title">
             {{ editing ? (readonly ? '查看盘点单' : '编辑盘点单') : '新建盘点单' }}
@@ -424,7 +424,7 @@ function onUpdateVisible(v: boolean) {
           </div>
           <div class="scf-dz-actions">
             <Button size="small" :disabled="importing" @click="pickFile">
-              <FluentIcon :name="importing ? 'sync' : 'folder-open'" :size="14" :class="{ spin: importing }" />
+              <FluentIcon :name="importing ? 'sync' : 'file-import'" :size="14" :class="{ spin: importing }" />
               <span>选择文件</span>
             </Button>
             <Button size="small" severity="secondary" outlined @click="downloadTemplate">
@@ -439,7 +439,7 @@ function onUpdateVisible(v: boolean) {
           <div class="scf-preview-head">
             <strong>导入预检结果</strong>
             <Button size="small" severity="secondary" outlined @click="preview = null; pickFile()">
-              <FluentIcon name="arrow-sync" :size="13" />
+              <FluentIcon name="refresh" :size="13" />
               <span>重选文件</span>
             </Button>
           </div>

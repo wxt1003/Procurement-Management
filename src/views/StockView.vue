@@ -221,7 +221,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
           <span>导出 Excel</span>
         </Button>
         <Button size="small" class="fui-btn-primary" @click="$router.push('/stock-counts')">
-          <FluentIcon name="clipboard-task" :size="14" />
+          <FluentIcon name="clipboard-list" :size="14" />
           <span>盘点单</span>
         </Button>
       </section>

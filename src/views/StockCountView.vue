@@ -238,7 +238,7 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
         </div>
 
         <div v-else-if="orders.length === 0" class="fui-empty-state">
-          <FluentIcon name="clipboard-task" :size="32" />
+          <FluentIcon name="clipboard-list" :size="32" />
           <strong>暂无盘点单</strong>
           <span>期初库存要靠盘点建账录入，先开一张</span>
           <Button size="small" class="fui-btn-primary mt-2" @click="openCreate">
