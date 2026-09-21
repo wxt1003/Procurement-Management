@@ -214,7 +214,16 @@ ${PURCHASE_ORDER_JOIN_SQL}
     fees: fees.map(rowToPurchaseOrderFee),
     items: items.map(item => {
       const purchase = rowToPurchase(item)
-      return { ...purchase, remainingQty: purchase.qty - purchase.pickedQty }
+      return {
+        ...purchase,
+        remainingQty: purchase.qty - purchase.pickedQty,
+        /**
+         * 可提交入库的数量 = 已提货 − 已入库。
+         * 备货型只有提到手的货才能入库，所以上限是提货量而不是开单量
+         * （口径与 stockInbound.ts 的 inboundCapOf 一致）。
+         */
+        inboundableQty: Math.max(0, Math.round((purchase.pickedQty - (purchase.receivedQty ?? 0)) * 10000) / 10000),
+      }
     }),
     pickups: pickups.map(rowToPurchasePickup),
   }

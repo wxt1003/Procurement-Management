@@ -31,7 +31,7 @@ import { usePurchaseRecordActions } from '../composables/purchase/usePurchaseRec
 import { usePurchaseOrders } from '../composables/purchase/usePurchaseOrders'
 import { usePurchaseOrderItemExport } from '../composables/purchase/usePurchaseOrderItemExport'
 import { formatSignedNumber } from '../domain/purchasePresentation'
-import type { PurchaseOrder, PurchaseOrderDraft, PurchaseRecord } from '../types'
+import type { PurchaseOrder, PurchaseOrderDraft, PurchaseOrderItem, PurchaseRecord } from '../types'
 
 const toast = useToast()
 const confirm = useConfirm()
@@ -216,7 +216,7 @@ const { removeRecord, cycleStockStatus } = usePurchaseRecordActions({
 // 实收量再过账——提交人不得审核自己的单，这条在后端校验。
 const inboundBusy = ref(false)
 
-async function onSubmitInbound(rows: PurchaseRecord[]) {
+async function onSubmitInbound(rows: PurchaseRecord[], reload: () => Promise<unknown> = loadRecords) {
   if (inboundBusy.value || rows.length === 0) return
   inboundBusy.value = true
   try {
@@ -237,8 +237,9 @@ async function onSubmitInbound(rows: PurchaseRecord[]) {
         life: 2500,
       })
     }
-    selected.value = []
-    await loadRecords()
+    // 只清直发型的勾选；备货型是逐行/整单提交，没有跨页选中态
+    if (reload === loadRecords) selected.value = []
+    await reload()
   } catch (error) {
     showToast({ severity: 'error', summary: '提交失败', detail: errMsg(error), life: 5000 })
   } finally {
@@ -246,14 +247,29 @@ async function onSubmitInbound(rows: PurchaseRecord[]) {
   }
 }
 
-async function onWithdrawInbound(rows: PurchaseRecord[]) {
+/*
+ * 备货型走同一套提交/撤回，只是刷新的是采购单列表（loadOrders 会连带重拉
+ * 展开中的明细），不是直发进货列表。
+ *
+ * 备货型的可入库量是「已提货 − 已入库」，这条约束在后端 inboundCapOf 里，
+ * 前端只负责按钮的显隐。
+ */
+async function onOrderSubmitInbound(items: PurchaseOrderItem[]) {
+  await onSubmitInbound(items as unknown as PurchaseRecord[], loadOrders)
+}
+
+async function onOrderWithdrawInbound(items: PurchaseOrderItem[]) {
+  await onWithdrawInbound(items as unknown as PurchaseRecord[], loadOrders)
+}
+
+async function onWithdrawInbound(rows: PurchaseRecord[], reload: () => Promise<unknown> = loadRecords) {
   if (inboundBusy.value || rows.length === 0) return
   inboundBusy.value = true
   try {
     const result = await withdrawInbound(rows.map(r => r.id))
     showToast({ severity: 'info', summary: '已撤回', detail: `${result.withdrawn} 条`, life: 2500 })
-    selected.value = []
-    await loadRecords()
+    if (reload === loadRecords) selected.value = []
+    await reload()
   } catch (error) {
     showToast({ severity: 'error', summary: '撤回失败', detail: errMsg(error), life: 5000 })
   } finally {
@@ -589,6 +605,8 @@ onBeforeUnmount(disablePurchaseShortcut)
           @export-excel="exportOrderItemsExcel"
           @export-image="exportOrderItemsImage"
           @toggle-expand="toggleExpand"
+        @submit-inbound="onOrderSubmitInbound"
+        @withdraw-inbound="onOrderWithdrawInbound"
           @edit="openEditForm"
           @remove="order => removeOrder(order, confirmRemoveOrder)"
           @pickup="openPickup"

@@ -20,6 +20,8 @@ import {
   createDebtLedger,
   createGoods,
   createPurchase,
+  createPurchaseOrder,
+  createPurchasePickup,
   createUser,
   ensureDefaultOrganization,
   getDefaultWarehouseId,
@@ -27,7 +29,7 @@ import {
   getInboundOrders,
   getPendingInbound,
   getPendingInboundStats,
-  getPurchases,
+  getPurchaseOrder,
   getStockBalanceQty,
   openAppDatabase,
   rejectInbound,
@@ -48,11 +50,30 @@ function expectError(action: () => unknown, fragment: string, message?: string) 
   })
 }
 
-/** getPurchases 恒返回分页结果（默认 pageSize 50），不是数组 */
+/**
+ * 直查库而不是走 getPurchases：后者过滤 `order_id IS NULL`（备货型明细只在
+ * 采购单视图里出现），备货型的行用它根本查不到。
+ */
 function recordById(database: AppDatabase, id: number) {
-  const row = getPurchases(database, { pageSize: 500 }).rows.find(r => r.id === id)
+  const row = database.prepare(`
+    SELECT id, qty, picked_qty, received_qty, order_id, submit_status, submitted_by,
+           reject_reason, color_code, stock_status, intended_ledger_id
+    FROM purchase_records WHERE id = ?
+  `).get(id) as Record<string, unknown> | undefined
   assert.ok(row, `进货记录 ${id} 不存在`)
-  return row
+  return {
+    id: Number(row.id),
+    qty: Number(row.qty ?? 0),
+    pickedQty: Number(row.picked_qty ?? 0),
+    receivedQty: Number(row.received_qty ?? 0),
+    orderId: row.order_id == null ? null : Number(row.order_id),
+    submitStatus: Number(row.submit_status ?? 0),
+    submittedBy: Number(row.submitted_by ?? 0),
+    rejectReason: String(row.reject_reason ?? ''),
+    colorCode: String(row.color_code ?? ''),
+    stockStatus: Number(row.stock_status ?? 0),
+    intendedLedgerId: row.intended_ledger_id == null ? null : Number(row.intended_ledger_id),
+  }
 }
 
 try {
@@ -302,6 +323,68 @@ try {
     () => approveInbound(database, { warehouseId, lines: [{ receivedQty: 1 }] }, bob.id),
     '必须关联进货记录',
   )
+
+  /* ── 13. 备货型：提货后才能入库，且可分批 ──────────────────
+     直发型货随单到，上限是开单量；备货型向供应商开单后分批提货，
+     **只有提到手的货才能入库**，上限是「已提货 − 已入库」。
+     把上限算错的后果是能入库的比实际到货的多——库存凭空多出来。 */
+  const stockOrder = createPurchaseOrder(database, {
+    date: '2026-09-24', supplierId: 3, supplierName: '豪仁',
+    items: [{ goodsId: tile.id, code: tile.code, spec: tile.spec, unit: '片', qty: 300, price: 4.6 }],
+  })
+  const stockItemId = getPurchaseOrder(database, stockOrder.id).items[0].id
+
+  // 一片都没提，不能提交
+  expectError(
+    () => submitPurchaseForInbound(database, [stockItemId], alice.id),
+    '尚未提货',
+    '没提货就能提交入库的话，库存会凭空多出来',
+  )
+
+  // 第一批提 120
+  createPurchasePickup(database, { recordId: stockItemId, date: '2026-09-24', qty: 120 })
+  submitPurchaseForInbound(database, [stockItemId], alice.id)
+
+  // 上限是已提货量 120，不是开单量 300
+  expectError(
+    () => approveInbound(database, {
+      warehouseId, lines: [{ recordId: stockItemId, receivedQty: 200 }],
+    }, bob.id),
+    '超过本次可入库量',
+  )
+
+  const firstInbound = approveInbound(database, {
+    warehouseId, lines: [{ recordId: stockItemId, receivedQty: 120, colorCode: 'A1' }],
+  }, bob.id)
+  assert.equal(firstInbound.totalQty, 120)
+  assert.equal(getStockBalanceQty(database, tile.id, 'A1', warehouseId), 120)
+
+  // 没入满开单量，状态回草稿——提下一批货后还能再提交
+  const afterFirst = recordById(database, stockItemId)
+  assert.equal(afterFirst.receivedQty, 120)
+  assert.equal(
+    afterFirst.submitStatus, SUBMIT_STATUS.DRAFT,
+    '备货型还没入满开单量时应回到草稿，等下批提货后可再提交',
+  )
+
+  // 这批全入完了，没提新货就不能再提交
+  expectError(() => submitPurchaseForInbound(database, [stockItemId], alice.id), '没有可入库的数量')
+
+  // 第二批提 180，提满
+  createPurchasePickup(database, { recordId: stockItemId, date: '2026-09-25', qty: 180 })
+  submitPurchaseForInbound(database, [stockItemId], alice.id)
+  approveInbound(database, {
+    warehouseId, lines: [{ recordId: stockItemId, receivedQty: 180, colorCode: 'A1' }],
+  }, bob.id)
+
+  const afterSecond = recordById(database, stockItemId)
+  assert.equal(afterSecond.receivedQty, 300, '实收量应累加，不是覆盖')
+  assert.equal(afterSecond.submitStatus, SUBMIT_STATUS.RECEIVED, '入满开单量才算已入库')
+  assert.equal(getStockBalanceQty(database, tile.id, 'A1', warehouseId), 300)
+  assert.deepEqual(auditStockBalanceConsistency(database), [], '分批入库后结存仍应等于流水合计')
+
+  // 入满了就不能再提交
+  expectError(() => submitPurchaseForInbound(database, [stockItemId], alice.id), '已入库')
 
   console.log('M2 采购入库审核流测试通过')
 } finally {

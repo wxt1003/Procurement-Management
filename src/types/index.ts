@@ -461,6 +461,8 @@ export interface PurchaseOrder {
 export interface PurchaseOrderItem extends PurchaseRecord {
   pickedQty: number
   remainingQty: number
+  /** 可提交入库的数量 = 已提货 − 已入库。备货型只有提到手的货才能入库 */
+  inboundableQty: number
 }
 
 export interface PurchasePickup {
@@ -805,6 +807,10 @@ export type PurchaseSubmitStatus = 0 | 1 | 2 | 3 | 9
 
 export interface PendingInboundLine {
   recordId: number
+  /** 非空 = 备货型采购单的明细行，可入库量受已提货量限制 */
+  orderId: number | null
+  /** 已提货量。备货型的入库上限，直发型恒为 0 */
+  pickedQty: number
   date: string
   goodsId: number
   code: string

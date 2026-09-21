@@ -2125,6 +2125,109 @@ input[type="date"].fb-input {
   border-color: var(--fui-brand-border);
 }
 
+/* ── 备货型的入库审核（方案 B：提货 → 提交 → 他人审核过账） ──────────
+   提货和提交入库是两个动作，并排放在操作列里；入库状态单独一列，
+   免得跟提货进度混在一起看不清哪个是哪个。                            */
+.po-item-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.po-inbound-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-sm);
+  background: transparent;
+  color: var(--fui-brand);
+  font-family: var(--fui-font-base);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 100ms ease, border-color 100ms ease;
+}
+
+.po-inbound-link:hover {
+  background-color: var(--fui-brand-subtle);
+  border-color: var(--fui-brand-border);
+}
+
+.po-inbound-link.is-muted { color: var(--fui-text-3); }
+
+.po-inbound-link.is-muted:hover {
+  background-color: var(--fui-neutral-hover);
+  border-color: var(--fui-stroke-2);
+}
+
+.po-inbound-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: var(--fui-radius-circular, 9999px);
+  border: 1px solid transparent;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: help;
+}
+
+/* 与提货进度同一套色彩语义：灰=未开始 橙=进行中 绿=完成 红=驳回 */
+.po-inbound-pill.is-none {
+  background-color: var(--fui-neutral-bg-3);
+  border-color: var(--fui-stroke-2);
+  color: var(--fui-text-3);
+}
+
+.po-inbound-pill.is-partial {
+  background-color: var(--fui-status-warning-bg, #FFF4CE);
+  border-color: var(--fui-status-warning-stroke, #F2C661);
+  color: var(--fui-status-warning-fg, #BC4B09);
+}
+
+.po-inbound-pill.is-done {
+  background-color: var(--fui-status-success-bg, #DFF6DD);
+  border-color: var(--fui-status-success-stroke, #9FD89F);
+  color: var(--fui-status-success-fg, #0E700E);
+}
+
+.po-inbound-pill.is-danger {
+  background-color: var(--fui-status-danger-bg, #FDE7E9);
+  border-color: var(--fui-status-danger-stroke, #EEACB2);
+  color: var(--fui-status-danger-fg, #BC1010);
+}
+
+.po-inbound-sub {
+  margin-top: 1px;
+  font-size: 10.5px;
+  color: var(--fui-text-3);
+}
+
+.po-detail-hd-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 3px 9px;
+  border: 1px solid var(--fui-brand-border);
+  border-radius: var(--fui-radius-sm);
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-family: var(--fui-font-base);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 100ms ease;
+}
+
+.po-detail-hd-action:hover { background-color: var(--fui-brand-subtle-hover, var(--fui-brand-subtle)); }
+
 .po-detail-remark {
   display: flex;
   align-items: center;

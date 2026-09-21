@@ -41,6 +41,33 @@ import {
 
 export const STOCK_INBOUND_SOURCE_TYPE = 'stock_inbound_item'
 
+/**
+ * 本次可入库的上限。直发型与备货型的差别只在这一个数上，所以抽成一处：
+ *
+ * · **直发型**（`order_id IS NULL`）：货随单到，上限就是开单量。一次入完，
+ *   实收少于开单量是破损/少发，不会再补，所以入完即「已入库」。
+ * · **备货型**（`order_id` 非空）：向供应商开单后分批提货，**只有提到手的货
+ *   才能入库**，上限是「已提货 − 已入库」。提一批入一批，直到入满开单量。
+ *
+ * 把上限算错的后果是能入库的比实际到货的多——库存凭空多出来，而且要到盘点
+ * 才发现。
+ */
+function inboundCapOf(record: { order_id?: unknown; qty?: unknown; picked_qty?: unknown; received_qty?: unknown }) {
+  const received = roundQty(Number(record.received_qty ?? 0))
+  const isStocking = record.order_id != null
+  const ceiling = isStocking
+    ? roundQty(Number(record.picked_qty ?? 0))
+    : roundQty(Number(record.qty ?? 0))
+  return {
+    isStocking,
+    /** 备货型 = 已提货量，直发型 = 开单量 */
+    ceiling,
+    received,
+    /** 本次还能入多少 */
+    remaining: roundQty(ceiling - received),
+  }
+}
+
 /** 0草稿 1待审核 2已入库 3已驳回 9历史冻结 */
 export const SUBMIT_STATUS = {
   DRAFT: 0,
@@ -53,6 +80,10 @@ export const SUBMIT_STATUS = {
 
 export interface PendingInboundLine {
   recordId: number
+  /** 非空 = 备货型采购单的明细行，可入库量受已提货量限制 */
+  orderId: number | null
+  /** 已提货量。备货型的入库上限，直发型恒为 0 */
+  pickedQty: number
   date: string
   goodsId: number
   code: string
@@ -180,7 +211,10 @@ export function getPendingInboundStats(db: AppDatabase): PendingInboundStats {
     SELECT
       COALESCE(SUM(CASE WHEN submit_status IN (?, ?) THEN 1 ELSE 0 END), 0) AS lineCount,
       COUNT(DISTINCT CASE WHEN submit_status IN (?, ?) THEN date || '|' || supplier_id END) AS groupCount,
-      COALESCE(SUM(CASE WHEN submit_status IN (?, ?) THEN qty - received_qty ELSE 0 END), 0) AS pendingQty,
+      COALESCE(SUM(CASE WHEN submit_status IN (?, ?)
+        -- 备货型只有提到手的货才能入库，上限是已提货量而不是开单量
+        THEN MAX(0, (CASE WHEN order_id IS NULL THEN qty ELSE picked_qty END) - received_qty)
+        ELSE 0 END), 0) AS pendingQty,
       COALESCE(SUM(CASE WHEN submit_status = ? THEN 1 ELSE 0 END), 0) AS rejectedLines,
       COALESCE(SUM(CASE WHEN submit_status = ? AND qty > 0 THEN 1 ELSE 0 END), 0) AS draftLines,
       COALESCE(SUM(CASE WHEN submit_status = ? THEN 1 ELSE 0 END), 0) AS legacyLines
@@ -210,7 +244,10 @@ export function submitPurchaseForInbound(db: AppDatabase, recordIds: unknown, op
   const now = nowLocal()
 
   const submit = db.transaction(() => {
-    const select = db.prepare('SELECT id, code, qty, submit_status FROM purchase_records WHERE id = ?')
+    const select = db.prepare(`
+      SELECT id, code, qty, picked_qty, received_qty, order_id, submit_status
+      FROM purchase_records WHERE id = ?
+    `)
     const update = db.prepare(`
       UPDATE purchase_records
       SET submit_status = ?, submitted_by = ?, submitted_at = ?, reject_reason = ''
@@ -218,17 +255,27 @@ export function submitPurchaseForInbound(db: AppDatabase, recordIds: unknown, op
     `)
     let count = 0
     for (const id of ids) {
-      const row = select.get(id) as { code: string; qty: number; submit_status: number } | undefined
+      const row = select.get(id) as Record<string, unknown> | undefined
       if (!row) throw createValidationError(`进货记录不存在（ID:${id}）`)
+      const code = String(row.code ?? id)
       if (row.submit_status === SUBMIT_STATUS.RECEIVED) {
-        throw createValidationError(`编号 ${row.code} 已入库，不能重复提交`)
+        throw createValidationError(`编号 ${code} 已入库，不能重复提交`)
       }
       if (row.submit_status === SUBMIT_STATUS.LEGACY) {
-        throw createValidationError(`编号 ${row.code} 是进销存上线前的历史记录，不进入库流程`)
+        throw createValidationError(`编号 ${code} 是进销存上线前的历史记录，不进入库流程`)
       }
       // 退货行（qty < 0）走采购退货，不是入库
       if (Number(row.qty) <= 0) {
-        throw createValidationError(`编号 ${row.code} 数量不为正，退货请走采购退货单`)
+        throw createValidationError(`编号 ${code} 数量不为正，退货请走采购退货单`)
+      }
+      // 备货型：没提到手的货不能入库
+      const cap = inboundCapOf(row)
+      if (cap.isStocking && !(cap.remaining > 0)) {
+        throw createValidationError(
+          cap.ceiling > 0
+            ? `编号 ${code} 已提货 ${cap.ceiling}、已入库 ${cap.received}，没有可入库的数量。请先登记提货`
+            : `编号 ${code} 尚未提货，不能提交入库。请先在采购单里登记提货`,
+        )
       }
       update.run(SUBMIT_STATUS.PENDING, userId, now, id)
       count += 1
@@ -352,7 +399,15 @@ export function approveInbound(
     `)
 
     // 先全量校验再落任何一笔：一行不合格整单都不过账，避免半截入库
-    type Prepared = { record: Record<string, unknown>; receivedQty: number; colorCode: string; diffReason: string; remark: string }
+    type Prepared = {
+      record: Record<string, unknown>
+      receivedQty: number
+      /** 本次应入量（直发=开单量，备货=已提货−已入库），落到入库单明细上 */
+      orderedQty: number
+      colorCode: string
+      diffReason: string
+      remark: string
+    }
     const prepared: Prepared[] = []
     let supplierId = 0
     let supplierName = ''
@@ -375,16 +430,22 @@ export function approveInbound(
         throw createForbiddenError(`不能审核自己提交的单据（编号 ${code}）。请由其他账号审核`)
       }
 
-      const orderedQty = roundQty(Number(record.qty ?? 0))
+      // 应入量：直发型是开单量，备货型是「已提货 − 已入库」（见 inboundCapOf）
+      const cap = inboundCapOf(record)
+      const orderedQty = cap.remaining
+      const capLabel = cap.isStocking ? '本次可入库量' : '开单量'
       const receivedQty = roundQty(readNumber(line?.receivedQty))
       if (!(receivedQty > 0)) throw createValidationError(`编号 ${code} 的实收数量必须大于 0`)
+      if (!(orderedQty > 0)) {
+        throw createValidationError(`编号 ${code} 没有可入库的数量，请先登记提货`)
+      }
       if (receivedQty > orderedQty) {
-        throw createValidationError(`编号 ${code} 实收 ${receivedQty} 超过开单量 ${orderedQty}`)
+        throw createValidationError(`编号 ${code} 实收 ${receivedQty} 超过${capLabel} ${orderedQty}`)
       }
       const diffReason = String(line?.diffReason ?? '').trim()
       if (receivedQty !== orderedQty && !diffReason) {
         throw createValidationError(
-          `编号 ${code} 实收 ${receivedQty} 与开单量 ${orderedQty} 不符，必须填写差异原因`,
+          `编号 ${code} 实收 ${receivedQty} 与${capLabel} ${orderedQty} 不符，必须填写差异原因`,
         )
       }
 
@@ -402,6 +463,9 @@ export function approveInbound(
       prepared.push({
         record,
         receivedQty,
+        // 本次应入量，写进入库单明细。备货型的差异是「这批提的货少收了多少」，
+        // 不是「相对整张采购单少了多少」——后者跨多次提货，没有意义
+        orderedQty,
         colorCode: normalizeColorCode(line?.colorCode ?? record.color_code),
         diffReason,
         remark: String(line?.remark ?? '').trim(),
@@ -444,7 +508,7 @@ export function approveInbound(
         orderId, recordId, goodsId,
         String(record.code ?? ''), String(record.spec ?? ''),
         item.colorCode, String(record.unit ?? ''),
-        roundQty(Number(record.qty ?? 0)), item.receivedQty, price,
+        item.orderedQty, item.receivedQty, price,
         item.diffReason, item.remark,
       )
       const itemId = Number(itemResult.lastInsertRowid)
@@ -471,7 +535,25 @@ export function approveInbound(
         })
       }
 
-      updateRecord.run(item.receivedQty, SUBMIT_STATUS.RECEIVED, item.colorCode, recordId)
+      /*
+       * 实收量**累加**，不是覆盖——备货型一条明细会分多次提货、多次入库。
+       *
+       * 状态分两种情况：
+       * · 直发型一次入完就结束。实收少于开单量是破损/少发，不会再补货，
+       *   所以直接「已入库」。
+       * · 备货型只有入满开单量才算完；还没入满就退回「草稿」，等下次提货后
+       *   可以再提交。回草稿而不是留在待审，是因为这批货已经审完了，
+       *   下一批要重新走一遍提交→审核。
+       */
+      const cap = inboundCapOf(record)
+      const newReceived = roundQty(cap.received + item.receivedQty)
+      const done = cap.isStocking ? newReceived >= roundQty(Number(record.qty ?? 0)) : true
+      updateRecord.run(
+        newReceived,
+        done ? SUBMIT_STATUS.RECEIVED : SUBMIT_STATUS.DRAFT,
+        item.colorCode,
+        recordId,
+      )
     }
 
     const diffLines = prepared.filter(item => item.receivedQty !== roundQty(Number(item.record.qty ?? 0))).length
@@ -691,9 +773,12 @@ function roundQty(value: number): number {
 
 function rowToPendingLine(row: Record<string, unknown>): PendingInboundLine {
   const orderedQty = roundQty(Number(row.qty ?? 0))
-  const receivedQty = roundQty(Number(row.received_qty ?? 0))
+  const cap = inboundCapOf(row)
+  const receivedQty = cap.received
   return {
     recordId: Number(row.id),
+    orderId: row.order_id == null ? null : Number(row.order_id),
+    pickedQty: roundQty(Number(row.picked_qty ?? 0)),
     date: String(row.date ?? ''),
     goodsId: Number(row.goods_id ?? 0),
     code: String(row.code ?? ''),
@@ -703,7 +788,8 @@ function rowToPendingLine(row: Record<string, unknown>): PendingInboundLine {
     unit: String(row.unit ?? ''),
     orderedQty,
     receivedQty,
-    remainingQty: roundQty(orderedQty - receivedQty),
+    // 待入库量按可入库上限算：备货型是「已提货 − 已入库」，不是「开单 − 已入库」
+    remainingQty: cap.remaining,
     price: Number(row.price ?? 0),
     address: String(row.address ?? ''),
     intendedLedgerId: row.intended_ledger_id == null ? null : Number(row.intended_ledger_id),
