@@ -208,6 +208,33 @@ try {
     '重复出现',
   )
 
+  /* 明细必须挂到真实存在的商品上。
+     前端有「回车识别」挡在前面（goodsId 只能来自后端匹配结果），
+     但那只是体验层——这里是最后一道，改了前端也不能把野编号写进库。 */
+  for (const [label, badId] of [
+    ['不存在的 goodsId', 999999],
+    ['goodsId = 0', 0],
+    ['goodsId 缺失', undefined],
+    ['goodsId 是字符串', 'abc'],
+  ] as Array<[string, unknown]>) {
+    expectError(
+      () => createStockCountOrder(database, {
+        date: '2026-09-20', warehouseId,
+        items: [{ goodsId: badId, code: '手打的野编号', actualQty: 10 }],
+      }),
+      badId === 999999 ? '商品不存在' : '必须关联商品',
+      `${label} 应当被拒绝`,
+    )
+  }
+  // 光给 code 不给 goodsId 同样不行——code 只是快照，不是外键
+  expectError(
+    () => createStockCountOrder(database, {
+      date: '2026-09-20', warehouseId,
+      items: [{ code: '84301', actualQty: 10 }],
+    }),
+    '必须关联商品',
+  )
+
   // 关键：录入后、过账前，别的单据动了库存。差异仍按快照算，不按现值
   postStockMovement(database, {
     date: '2026-09-20', type: 'PURCHASE_IN', goodsId: tileA.id, colorCode: '2605', qty: 100, warehouseId,

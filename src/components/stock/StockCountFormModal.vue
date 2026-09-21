@@ -11,7 +11,7 @@
  * 账面数在**录入时定格**写进明细行，过账时不再现取。盘点员核对过的差异
  * 必须就是最终落账的差异，否则中途别的单据动了库存，结果会和他看到的对不上。
  */
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
@@ -21,9 +21,12 @@ import {
   updateStockCountOrder,
 } from '../../services/stockCountService'
 import { getWarehouses } from '../../services/stockService'
+import { searchByCode } from '../../services/goodsService'
+import GoodsPickerModal from '../purchase/GoodsPickerModal.vue'
 import { readDelimitedRows } from '../../utils/excel'
 import { useAppToast } from '../../composables/useAppToast'
 import type {
+  Goods,
   StockCountImportPreview,
   StockCountItemDto,
   StockCountOrder,
@@ -71,9 +74,110 @@ const typeOptions = [
   { label: '期初建账', value: 'OPENING' as const },
 ]
 
-// ── 手工录入行 ──────────────────────────────────────────────
+// ── 手工录入行：两步走，先识别编号再填数量 ──────────────────
+//
+// 沿用 PurchaseEntryPanel 的既有交互：回车 → 模糊搜编号 → 唯一命中直接带出，
+// 多个候选开选择器，一个都没有则就地提示。录单员对这套已经很熟，不另起炉灶。
+//
+// 识别之前不允许加入明细——这是「不存在的编号也能录进去」的正面防线，
+// 后端 replaceItems 要求真实 goodsId 是最后一道。
 const entry = reactive({ code: '', colorCode: '', actualQty: '' })
 const entryLoading = ref(false)
+/** 已识别的商品。null = 还没识别，此时「加入」不可用 */
+const entryGoods = ref<Goods | null>(null)
+/** 识别后带出的账面数，随色号变化重取 */
+const entryBookQty = ref<number | null>(null)
+/** 搜了但一个都没命中 */
+const entryMiss = ref(false)
+const codeInputRef = ref<HTMLInputElement | null>(null)
+const qtyInputRef = ref<HTMLInputElement | null>(null)
+
+const pickerVisible = ref(false)
+const pickerGoods = ref<Goods[]>([])
+
+/** 识别成功后，实盘量填了才能加入 */
+const canAddEntry = computed(() => Boolean(entryGoods.value) && entry.actualQty.trim() !== '')
+
+const entryDiff = computed(() => {
+  if (!entryGoods.value || entryBookQty.value == null) return null
+  const actual = Number(entry.actualQty)
+  if (entry.actualQty.trim() === '' || !Number.isFinite(actual)) return null
+  return round(actual - entryBookQty.value)
+})
+
+function resetEntryRecognition() {
+  entryGoods.value = null
+  entryBookQty.value = null
+  entryMiss.value = false
+}
+
+function clearEntry() {
+  entry.code = ''
+  entry.colorCode = ''
+  entry.actualQty = ''
+  resetEntryRecognition()
+}
+
+/** 回车识别。模糊匹配走 /api/goods/search，与进货录入同一个接口 */
+async function recognizeCode() {
+  const code = entry.code.trim()
+  resetEntryRecognition()
+  if (!code) return
+
+  entryLoading.value = true
+  try {
+    const results = await searchByCode(code)
+    if (results.length === 1) {
+      await applyGoods(results[0])
+    } else if (results.length > 1) {
+      pickerGoods.value = results
+      pickerVisible.value = true
+    } else {
+      entryMiss.value = true
+    }
+  } catch (err) {
+    appToast.error('识别失败', err)
+  } finally {
+    entryLoading.value = false
+  }
+}
+
+async function applyGoods(goods: Goods) {
+  entryGoods.value = goods
+  entry.code = goods.code
+  entryMiss.value = false
+  await refreshEntryBookQty()
+  // 识别完把焦点推到实盘量，录单员手不用离开键盘
+  void nextTick(() => qtyInputRef.value?.focus())
+}
+
+function onPickerSelect(goods: Goods) {
+  pickerVisible.value = false
+  void applyGoods(goods)
+}
+
+/**
+ * 账面数取当前结存。复用导入预检接口而不是另写一个查询——
+ * 「导入认为的账面数」和「手工看到的账面数」必须是同一处实现，
+ * 分歧了就没人说得清该信哪个。
+ */
+async function refreshEntryBookQty() {
+  if (!entryGoods.value) return
+  try {
+    const result = await previewStockCountImport(
+      [{ code: entryGoods.value.code, colorCode: entry.colorCode.trim(), actualQty: '0' }],
+      form.warehouseId,
+    )
+    entryBookQty.value = result.matched[0]?.bookQty ?? 0
+  } catch {
+    entryBookQty.value = null
+  }
+}
+
+/** 色号决定是哪一格库存，改了就要重取账面数 */
+function onEntryColorChange() {
+  if (entryGoods.value) void refreshEntryBookQty()
+}
 
 // ── 导入 ────────────────────────────────────────────────────
 const importing = ref(false)
@@ -99,9 +203,8 @@ watch(() => props.visible, async (open) => {
   warehouses.value = await getWarehouses()
   preview.value = null
   mode.value = 'manual'
-  entry.code = ''
-  entry.colorCode = ''
-  entry.actualQty = ''
+  pickerVisible.value = false
+  clearEntry()
 
   if (props.editing) {
     form.date = props.editing.date
@@ -128,62 +231,53 @@ watch(() => props.visible, async (open) => {
 })
 
 /**
- * 手工加一行。走的是和导入完全相同的匹配接口——编号匹配、色号归一到 DF、
- * 账面数取当前结存，三件事只有一处实现。
+ * 把已识别的编号加入明细。
+ *
+ * **必须先识别**——`entryGoods` 为空时直接退回去识别，而不是拿用户手打的
+ * 字符串去猜。goodsId 只可能来自识别结果或导入预检，两者都是后端匹配出来的。
  */
 async function addEntry() {
-  const code = entry.code.trim()
-  if (!code) return
+  if (!entryGoods.value) {
+    await recognizeCode()
+    return
+  }
   const qty = entry.actualQty.trim()
   if (!qty) {
     appToast.warn('请填写实盘数量', undefined, 2000)
+    void nextTick(() => qtyInputRef.value?.focus())
+    return
+  }
+  const actualQty = Number(qty)
+  if (!Number.isFinite(actualQty) || actualQty < 0) {
+    appToast.warn('实盘数量无效', '需要是不小于 0 的数字', 2500)
     return
   }
 
-  entryLoading.value = true
-  try {
-    const result = await previewStockCountImport(
-      [{ code, colorCode: entry.colorCode.trim(), actualQty: qty }],
-      form.warehouseId,
-    )
-    if (result.invalidQty.length > 0) {
-      appToast.warn('实盘数量无效', '需要是不小于 0 的数字', 2500)
-      return
-    }
-    if (result.unknownCodes.length > 0) {
-      appToast.warn('编号不存在', `商品档案里没有「${code}」，请先建档或核对编号`, 3000)
-      return
-    }
-    const matched = result.matched[0]
-    if (!matched) return
+  const goods = entryGoods.value
+  const colorCode = entry.colorCode.trim() || 'DF'
+  const bookQty = entryBookQty.value ?? 0
 
-    const existing = items.value.findIndex(
-      item => item.goodsId === matched.goodsId && item.colorCode === matched.colorCode,
-    )
-    if (existing >= 0) {
-      // 同一 (编号, 色号) 覆盖而不是新增一行：后端有唯一约束，这里先挡一次并告知
-      items.value[existing].actualQty = matched.actualQty
-      appToast.info('已更新该行', `${matched.code} / 色号 ${matched.colorCode}`, 2000)
-    } else {
-      items.value.push({
-        goodsId: matched.goodsId,
-        code: matched.code,
-        spec: matched.spec,
-        colorCode: matched.colorCode,
-        unit: matched.unit,
-        bookQty: matched.bookQty,
-        actualQty: matched.actualQty,
-        remark: '',
-      })
-    }
-    entry.code = ''
-    entry.colorCode = ''
-    entry.actualQty = ''
-  } catch (err) {
-    appToast.error('识别失败', err)
-  } finally {
-    entryLoading.value = false
+  const existing = items.value.findIndex(
+    item => item.goodsId === goods.id && item.colorCode === colorCode,
+  )
+  if (existing >= 0) {
+    // 同一 (编号, 色号) 覆盖而不是新增一行：后端有唯一约束，这里先挡一次并告知
+    items.value[existing].actualQty = actualQty
+    appToast.info('已更新该行', `${goods.code} / 色号 ${colorCode}`, 2000)
+  } else {
+    items.value.push({
+      goodsId: goods.id,
+      code: goods.code,
+      spec: goods.spec,
+      colorCode,
+      unit: goods.unit,
+      bookQty,
+      actualQty,
+      remark: '',
+    })
   }
+  clearEntry()
+  void nextTick(() => codeInputRef.value?.focus())
 }
 
 function removeItem(index: number) {
@@ -387,31 +481,90 @@ function onUpdateVisible(v: boolean) {
 
       <!-- 手工录入 -->
       <div v-if="!readonly && mode === 'manual'" class="scf-entry">
-        <div class="scf-field" style="flex: 1.3">
-          <label>编号（回车加入）</label>
-          <input
-            v-model="entry.code" class="scf-inp" placeholder="输入编号后回车"
-            @keydown.enter.prevent="addEntry"
-          />
+        <div class="scf-entry-row">
+          <div class="scf-field" style="flex: 1.3">
+            <label>商品编号（回车识别） <span class="req">*</span></label>
+            <div class="scf-code-box" :class="{ 'is-ok': entryGoods, 'is-miss': entryMiss }">
+              <input
+                ref="codeInputRef"
+                v-model="entry.code"
+                class="scf-inp scf-inp--bare tnum"
+                placeholder="输入编号 回车识别..."
+                @input="resetEntryRecognition"
+                @keydown.enter.prevent="recognizeCode"
+              />
+              <button
+                type="button" class="scf-code-btn" title="识别编号"
+                :disabled="entryLoading" @click="recognizeCode"
+              >
+                <FluentIcon :name="entryLoading ? 'sync' : 'search'" :size="13" :class="{ spin: entryLoading }" />
+                <span>识别</span>
+              </button>
+            </div>
+          </div>
+          <div class="scf-field" style="flex: 1">
+            <label>色号</label>
+            <input
+              v-model="entry.colorCode" class="scf-inp" placeholder="留空 = DF"
+              @change="onEntryColorChange"
+              @keydown.enter.prevent="addEntry"
+            />
+          </div>
+          <div class="scf-field" style="width: 100px">
+            <label>账面数</label>
+            <input
+              class="scf-inp tnum" disabled
+              :value="entryBookQty == null ? '' : entryBookQty"
+            />
+          </div>
+          <div class="scf-field" style="width: 110px">
+            <label>实盘量 <span class="req">*</span></label>
+            <input
+              ref="qtyInputRef"
+              v-model="entry.actualQty" class="scf-inp tnum" inputmode="decimal"
+              :disabled="!entryGoods"
+              @keydown.enter.prevent="addEntry"
+            />
+          </div>
+          <Button size="small" class="scf-add-btn" :disabled="!canAddEntry" @click="addEntry">
+            <FluentIcon name="add" :size="14" />
+            <span>加入</span>
+          </Button>
         </div>
-        <div class="scf-field" style="flex: 1">
-          <label>色号</label>
-          <input
-            v-model="entry.colorCode" class="scf-inp" placeholder="留空 = DF"
-            @keydown.enter.prevent="addEntry"
-          />
+
+        <!-- 识别结果。没识别出来不给加入——goodsId 只能来自后端匹配，
+             不能拿用户手打的字符串去猜 -->
+        <div v-if="entryGoods" class="scf-recognized">
+          <span class="scf-chip is-ok"><FluentIcon name="checkmark" :size="11" /> 已识别</span>
+          <span class="scf-chip">{{ entryGoods.spec || '无规格' }}</span>
+          <span v-if="entryGoods.brand" class="scf-chip">{{ entryGoods.brand }}</span>
+          <span class="scf-chip">单位 {{ entryGoods.unit || '—' }}</span>
+          <span v-if="entryGoods.supplierName" class="scf-chip">{{ entryGoods.supplierName }}</span>
+          <span class="scf-chip">
+            色号
+            <span class="batch" :class="{ 'batch--df': !entry.colorCode.trim() }">
+              {{ entry.colorCode.trim() || 'DF' }}
+            </span>
+          </span>
+          <span v-if="entryDiff !== null" class="scf-entry-diff">
+            差异
+            <strong class="tnum" :class="entryDiff > 0 ? 'is-in' : (entryDiff < 0 ? 'is-out' : 'muted')">
+              {{ entryDiff > 0 ? '+' : '' }}{{ entryDiff }}
+            </strong>
+          </span>
         </div>
-        <div class="scf-field" style="width: 110px">
-          <label>实盘量 <span class="req">*</span></label>
-          <input
-            v-model="entry.actualQty" class="scf-inp tnum" inputmode="decimal"
-            @keydown.enter.prevent="addEntry"
-          />
+
+        <div v-else-if="entryMiss" class="scf-miss">
+          <FluentIcon name="warning" :size="13" />
+          <span>
+            商品档案里没有「<strong>{{ entry.code.trim() }}</strong>」。
+            盘点只能盘已建档的商品——请先到<strong>商品资料库</strong>建档，或核对编号后重新识别。
+          </span>
         </div>
-        <Button size="small" class="scf-add-btn" :disabled="entryLoading" @click="addEntry">
-          <FluentIcon :name="entryLoading ? 'sync' : 'add'" :size="14" :class="{ spin: entryLoading }" />
-          <span>加入</span>
-        </Button>
+
+        <div v-else class="scf-hint">
+          先识别编号才能加入明细。识别后会带出规格、单位与该色号的<strong>账面数</strong>，差异当场算出来。
+        </div>
       </div>
 
       <!-- 导入 -->
@@ -612,6 +765,15 @@ function onUpdateVisible(v: boolean) {
       </div>
     </template>
   </Dialog>
+
+  <!-- 编号模糊命中多个时让人自己挑，与进货录入同一个选择器 -->
+  <GoodsPickerModal
+    :visible="pickerVisible"
+    :code="entry.code"
+    :goods="pickerGoods"
+    @select="onPickerSelect"
+    @close="pickerVisible = false"
+  />
 </template>
 
 <style scoped>
@@ -668,8 +830,69 @@ function onUpdateVisible(v: boolean) {
 }
 .scf-mode-hint { font-size: 11.5px; color: var(--fui-text-3); margin-left: 4px; }
 
+.scf-entry-row { display: flex; gap: 8px; align-items: flex-end; }
+
+/* 编号框：识别成功描边转绿、没命中转红，不用等 toast */
+.scf-code-box {
+  display: flex; align-items: center;
+  height: 32px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-neutral-bg-1);
+  overflow: hidden;
+  transition: border-color 0.12s ease;
+}
+.scf-code-box:focus-within { border-color: var(--fui-stroke-focus-1); }
+.scf-code-box.is-ok { border-color: var(--fui-success-fg); }
+.scf-code-box.is-miss { border-color: var(--fui-danger-fg); }
+.scf-inp--bare { border: none !important; background: transparent !important; height: 30px; flex: 1; min-width: 0; }
+.scf-inp--bare:focus { border: none !important; }
+
+.scf-code-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 30px; padding: 0 9px; flex-shrink: 0;
+  border: none; border-left: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2); color: var(--fui-text-2);
+  font-family: inherit; font-size: 11.5px; cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+.scf-code-btn:hover:not(:disabled) { background: var(--fui-neutral-hover); color: var(--fui-brand); }
+.scf-code-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* 识别结果 / 未命中 / 提示三选一，始终占一行，避免录入区高度跳动 */
+.scf-recognized {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  margin-top: 8px; min-height: 22px;
+}
+.scf-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 20px; padding: 0 8px;
+  border-radius: var(--fui-radius-circular, 9999px);
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  font-size: 11px; color: var(--fui-text-2); white-space: nowrap;
+}
+.scf-chip.is-ok {
+  background: var(--fui-success-bg);
+  border-color: var(--fui-success-stroke);
+  color: var(--fui-success-fg);
+  font-weight: 600;
+}
+.scf-entry-diff { font-size: 11.5px; color: var(--fui-text-3); margin-left: 2px; }
+.scf-entry-diff strong { margin-left: 3px; font-size: 12.5px; }
+
+.scf-miss {
+  display: flex; align-items: flex-start; gap: 6px;
+  margin-top: 8px; min-height: 22px;
+  font-size: 11.5px; line-height: 1.6;
+  color: var(--fui-danger-fg);
+}
+.scf-hint {
+  margin-top: 8px; min-height: 22px;
+  font-size: 11.5px; line-height: 1.6; color: var(--fui-text-3);
+}
+
 .scf-entry {
-  display: flex; gap: 8px; align-items: flex-end;
   padding: 10px 12px;
   background: var(--fui-neutral-bg-2);
   border: 1px solid var(--fui-stroke-2);
