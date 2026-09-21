@@ -124,19 +124,19 @@ graph TD
 > **Q4 已定**：切换日之前的 520 条一次性历史冻结；切换日 = M2 上线当日，无需提前指定。
 
 - [x] **T2.1** ~~确认 Q4~~ 已定稿
-- [ ] **T2.2** `backend/schema.ts`：`purchase_records` 加列 `received_qty` / `submit_status` / `intended_ledger_id`；新建 `stock_inbound_orders` + `stock_inbound_items`；抬版本号
-- [ ] **T2.3** 历史数据处理：切换日之前的 520 条记录一次性置为「历史冻结」（不进审核流、不产生库存流水），幂等可重跑
-- [ ] **T2.4** `backend/db/stockInbound.ts`：待审队列查询、**审核过账**（写 `PURCHASE_IN` 流水 + 回写 `received_qty` + 更新 `stock_status`）、驳回（带原因）
-- [ ] **T2.5** **职责分离后端校验**：比对 `submitted_by` 与当前登录 id，相同则 `403`。与角色无关，不靠前端藏按钮
-- [ ] **T2.5b** 提交时预检：若系统中无「其他持有审核权的启用账号」，提示「提交后无人可审」，但**不阻止提交**（阻止会让单子丢失）
-- [ ] **T2.6** 审核幂等：复用 `command_receipts`（`command_id` + `request_hash`），防网络抖动重复入库
-- [ ] **T2.7** 现有进货管理加「提交入库」动作 + 未审核前可撤回（改 `PurchaseWorkspace.vue` / `usePurchaseRecordActions.ts`）
-- [ ] **T2.8** `stock_status` 改由审核结果驱动，**移除手工点击切换**（现 `usePurchaseRecordActions.ts:45` 的 0→1→2 循环）
-- [ ] **T2.9** 待入库队列页面（角色 B）+ 审核表单：逐行录**实收数量 / 色号 / 仓库**。默认值预填（实收量=开单量、色号=`DF`、仓库=主仓）以压缩每日 8~9 单的操作负担
-- [ ] **T2.10** `[P]` 批量通过：整单一次过账（同样受职责分离与幂等约束）
-- [ ] **T2.11** `intended_ledger_id` 地址绑定：进货录入时关联地址账本；447 条有地址记录中 147 条可精确匹配（33%），其余走模糊建议 + 人工绑定一次永久生效
-- [ ] **T2.12** `backend/stock-inbound.test.ts`：过账正确性、发起人自审被拒、重复提交不重复入库、驳回后可重新提交
-- [ ] **T2.13** 门禁自检（4 道）
+- [x] **T2.2** `backend/schema.ts`：`purchase_records` 加列 `received_qty` / `submit_status` / `intended_ledger_id`；新建 `stock_inbound_orders` + `stock_inbound_items`；抬版本号
+- [x] **T2.3** 历史数据处理：切换日之前的 520 条记录一次性置为「历史冻结」（不进审核流、不产生库存流水），幂等可重跑
+- [x] **T2.4** `backend/db/stockInbound.ts`：待审队列查询、**审核过账**（写 `PURCHASE_IN` 流水 + 回写 `received_qty` + 更新 `stock_status`）、驳回（带原因）
+- [x] **T2.5** **职责分离后端校验**：比对 `submitted_by` 与当前登录 id，相同则 `403`。与角色无关，不靠前端藏按钮
+- [x] **T2.5b** 提交时预检：若系统中无「其他持有审核权的启用账号」，提示「提交后无人可审」，但**不阻止提交**（阻止会让单子丢失）
+- [x] **T2.6** 审核幂等：复用 `command_receipts`（`command_id` + `request_hash`），防网络抖动重复入库
+- [x] **T2.7** 现有进货管理加「提交入库」动作 + 未审核前可撤回（改 `PurchaseWorkspace.vue` / `usePurchaseRecordActions.ts`）
+- [x] **T2.8** `stock_status` 改由审核结果驱动，**移除手工点击切换**（现 `usePurchaseRecordActions.ts:45` 的 0→1→2 循环）
+- [x] **T2.9** 待入库队列页面（角色 B）+ 审核表单：逐行录**实收数量 / 色号 / 仓库**。默认值预填（实收量=开单量、色号=`DF`、仓库=主仓）以压缩每日 8~9 单的操作负担
+- [x] **T2.10** `[P]` 批量通过：整单一次过账（同样受职责分离与幂等约束）
+- [x] **T2.11** `intended_ledger_id` 地址绑定：进货录入时关联地址账本；447 条有地址记录中 147 条可精确匹配（33%），其余走模糊建议 + 人工绑定一次永久生效
+- [x] **T2.12** `backend/stock-inbound.test.ts`：分组正确性、提交/撤回、**自审被拒且返 403**、差异原因必填、超量被拒、跨供应商混单被拒、过账后库存=实收量、结存=流水 SUM、不可重复过账、驳回与重新提交、要货客户精确/模糊匹配与解绑
+- [x] **T2.13** 门禁自检：`vue-tsc` ✅ 0 错误 · `npm test` ✅ 全通过 · `npm run build` ✅ 打包成功（仅剩既有 chunk 体积告警）
 - [ ] **T2.14** 用户验收 → 合并 · **⚠ 此处是唯一合理的中途暂停点**
 
 ---

@@ -50,6 +50,9 @@ export type {
   StockCountFilters,
   StockCountItemInput,
   StockCountOrderInput,
+  StockInboundApproveInput,
+  StockInboundFilters,
+  StockInboundLineInput,
   StockMovementFilters,
   StockMovementType,
   SupplierFilters,
@@ -106,6 +109,8 @@ export { SPEC_RENAME_SECURITY_THRESHOLD, createSpecProfile, deleteSpecProfile, g
 export type { SpecSizeRenamePlan } from './db/specProfile'
 export { auditStockBalanceConsistency, getDefaultWarehouseId, getStockBalanceQty, getStockBalances, getStockMovements, getStockNegativePolicy, getStockStats, getWarehouses, normalizeColorCode, postStockMovement, postStockMovements, refreshStockBalance, setStockNegativePolicy } from './db/stock'
 export type { StockBalance, StockConsistencyIssue, StockMovement, StockMovementInput, StockNegativePolicy, StockPostResult, StockStats, Warehouse } from './db/stock'
+export { STOCK_INBOUND_SOURCE_TYPE, SUBMIT_STATUS, approveInbound, bindIntendedLedger, countOtherApprovers, getInboundOrder, getInboundOrders, getPendingInbound, getPendingInboundStats, rejectInbound, submitPurchaseForInbound, suggestLedgersByAddress, withdrawPurchaseInbound } from './db/stockInbound'
+export type { PendingInboundGroup, PendingInboundLine, PendingInboundStats, StockInboundItem, StockInboundOrder } from './db/stockInbound'
 export { STOCK_COUNT_SOURCE_TYPE, createStockCountOrder, deleteStockCountOrder, getNextStockCountNo, getStockCountOrder, getStockCountOrders, postStockCountOrder, previewStockCountImport, updateStockCountOrder, voidStockCountOrder } from './db/stockCount'
 export type { StockCountImportPreview, StockCountItem, StockCountOrder, StockCountPostResult, StockCountStatus, StockCountType } from './db/stockCount'
 export { addSupplierType, createSupplier, deleteSupplier, deleteSupplierType, getSupplierTypes, getSuppliers, updateSupplier, updateSupplierType } from './db/supplier'

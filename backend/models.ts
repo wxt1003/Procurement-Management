@@ -96,6 +96,33 @@ export interface StockCountItemInput {
   remark?: unknown
 }
 
+export interface StockInboundFilters {
+  search?: string
+  supplierId?: number | string
+  /** pending = 仅待审核，rejected = 仅被驳回，缺省 = 两者都要 */
+  status?: 'pending' | 'rejected' | string
+  dateFrom?: string
+  dateTo?: string
+  onlyDiff?: boolean | string
+  page?: number
+  pageSize?: number
+}
+
+export interface StockInboundLineInput {
+  recordId?: unknown
+  receivedQty?: unknown
+  colorCode?: unknown
+  /** 实收 ≠ 开单量时必填 */
+  diffReason?: unknown
+  remark?: unknown
+}
+
+export interface StockInboundApproveInput {
+  warehouseId?: unknown
+  remark?: unknown
+  lines?: unknown
+}
+
 export interface StockCountOrderInput {
   date?: unknown
   countType?: unknown

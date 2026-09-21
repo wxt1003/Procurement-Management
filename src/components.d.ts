@@ -42,6 +42,8 @@ declare module 'vue' {
     FluentInput: typeof import('./components/fluent/FluentInput.vue')['default']
     GoodsFormModal: typeof import('./components/goods/GoodsFormModal.vue')['default']
     GoodsPickerModal: typeof import('./components/purchase/GoodsPickerModal.vue')['default']
+    InboundLedgerBindModal: typeof import('./components/stock/InboundLedgerBindModal.vue')['default']
+    InboundRejectModal: typeof import('./components/stock/InboundRejectModal.vue')['default']
     KpiCard: typeof import('./components/common/KpiCard.vue')['default']
     LedgerDepositPickerDialog: typeof import('./components/debt/LedgerDepositPickerDialog.vue')['default']
     LedgerDetailOverview: typeof import('./components/debt/LedgerDetailOverview.vue')['default']

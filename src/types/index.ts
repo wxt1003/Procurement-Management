@@ -68,6 +68,16 @@ export interface PurchaseRecord {
   /** 本行上车费金额 = qty × feeRate，开单时算死落库 */
   feeAmount?: number
   stockStatus: StockStatus
+  // ── M2 入库审核流 ──
+  /** 0草稿 1待审核 2已入库 3已驳回 9历史冻结 */
+  submitStatus: PurchaseSubmitStatus
+  /** 已入库汇总，回写模式同 pickedQty */
+  receivedQty: number
+  submittedBy: number
+  submittedAt: string
+  rejectReason: string
+  /** 「这批货是哪个客户要的」。address 是线索，绑定后以这个外键为准 */
+  intendedLedgerId: number | null
   payStatus: PayStatus
   payAmount: number | null
   payDate: string | null
@@ -383,8 +393,17 @@ export type UpdateSpecProfileDto = Partial<CreateSpecProfileDto>
 export type CreateGoodsDto = Omit<Goods, 'id'>
 export type UpdateGoodsDto = Partial<CreateGoodsDto>
 
-export type CreatePurchaseDto = Omit<PurchaseRecord, 'id' | 'subtotal'>
-export type UpdatePurchaseDto = Partial<Omit<PurchaseRecord, 'id'>>
+/**
+ * 入库审核流的字段由服务端管理，客户端不传：
+ * submitStatus / receivedQty / submittedBy / submittedAt / rejectReason
+ * 只能由提交、审核、驳回这几个动作改，走各自的专用接口。
+ * intendedLedgerId 同理，走 /api/stock-inbound/records/:id/ledger 绑定。
+ */
+type ServerManagedPurchaseFields =
+  | 'submitStatus' | 'receivedQty' | 'submittedBy' | 'submittedAt' | 'rejectReason' | 'intendedLedgerId'
+
+export type CreatePurchaseDto = Omit<PurchaseRecord, 'id' | 'subtotal' | ServerManagedPurchaseFields>
+export type UpdatePurchaseDto = Partial<Omit<PurchaseRecord, 'id' | ServerManagedPurchaseFields>>
 
 export type QtyDirection = 'in' | 'out'
 
@@ -778,6 +797,120 @@ export interface StockCountImportPreview {
   invalidQty: Array<{ code: string; colorCode: string; raw: string }>
   /** 色号留空、已归入 DF 混池的行数 */
   defaultedColorCount: number
+}
+
+// ── 进销存 · 采购入库审核流 ──────────────────────────────────────────────
+/** 0草稿 1待审核 2已入库 3已驳回 9历史冻结（进销存上线前的存量记录） */
+export type PurchaseSubmitStatus = 0 | 1 | 2 | 3 | 9
+
+export interface PendingInboundLine {
+  recordId: number
+  date: string
+  goodsId: number
+  code: string
+  spec: string
+  specUnit: string
+  colorCode: string
+  unit: string
+  orderedQty: number
+  receivedQty: number
+  remainingQty: number
+  price: number
+  address: string
+  intendedLedgerId: number | null
+  intendedLedgerAddress: string
+  intendedCustomerName: string
+  submittedBy: number
+  submittedByName: string
+  submittedAt: string
+  rejectReason: string
+  submitStatus: PurchaseSubmitStatus
+}
+
+export interface PendingInboundGroup {
+  /** `${date}|${supplierId}` —— 一组就是一车货 */
+  key: string
+  date: string
+  supplierId: number
+  supplierName: string
+  lineCount: number
+  totalQty: number
+  /** 组内提交人。全是自己提交的则整组不可审（提交人 ≠ 审核人） */
+  submitterIds: number[]
+  lines: PendingInboundLine[]
+}
+
+export interface PendingInboundStats {
+  groupCount: number
+  lineCount: number
+  pendingQty: number
+  rejectedLines: number
+}
+
+export interface StockInboundItem {
+  id: number
+  recordId: number
+  goodsId: number
+  code: string
+  spec: string
+  colorCode: string
+  unit: string
+  orderedQty: number
+  receivedQty: number
+  diffQty: number
+  price: number
+  diffReason: string
+  remark: string
+}
+
+export interface StockInboundOrder {
+  id: number
+  orderNo: string
+  date: string
+  supplierId: number
+  supplierName: string
+  warehouseId: number
+  warehouseName: string
+  submittedBy: number
+  submittedByName: string
+  approvedBy: number
+  approvedByName: string
+  approvedAt: string
+  remark: string
+  createdAt: string
+  itemCount: number
+  totalQty: number
+  diffQty: number
+  items?: StockInboundItem[]
+}
+
+export interface StockInboundFilters {
+  search?: string
+  supplierId?: number
+  status?: 'pending' | 'rejected'
+  dateFrom?: string
+  dateTo?: string
+  onlyDiff?: boolean
+  page?: number
+  pageSize?: number
+}
+
+export interface StockInboundLineDto {
+  recordId: number
+  receivedQty: number
+  colorCode?: string
+  /** 实收 ≠ 开单量时必填 */
+  diffReason?: string
+  remark?: string
+}
+
+export interface LedgerSuggestion {
+  id: number
+  address: string
+  recipient: string
+  customerName: string
+  /** 地址完全一致。实测仅 33% 能精确命中，其余要人工绑定 */
+  exact: boolean
 }
 
 // ── 进销存 · 业务权限 ────────────────────────────────────────────────────

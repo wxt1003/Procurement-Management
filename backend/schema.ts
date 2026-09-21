@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20260922
+export const CURRENT_SCHEMA_VERSION = 20260923
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -465,6 +465,54 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       CHECK (TRIM(color_code) <> '')
     );
 
+    -- 采购入库单：进货记录经审核过账后生成的**库存事实凭证**。
+    --
+    -- 为什么独立成表而不是只在进货记录上改个状态位：
+    -- · 一张采购单可能分多次到货，每次一张入库单；
+    -- · 退货与红冲需要一个明确的冲销对象；
+    -- · 「谁在什么时候审的、实收多少、差多少」是单据事实，不该塞进进货记录。
+    CREATE TABLE IF NOT EXISTS stock_inbound_orders (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_no      TEXT    NOT NULL UNIQUE,
+      date          TEXT    NOT NULL,
+      supplier_id   INTEGER NOT NULL DEFAULT 0,
+      supplier_name TEXT    NOT NULL DEFAULT '',
+      warehouse_id  INTEGER NOT NULL DEFAULT 1,
+      -- 提交人与审核人必须是不同账号（职责分离），在 db 层校验
+      submitted_by  INTEGER NOT NULL DEFAULT 0,
+      approved_by   INTEGER NOT NULL DEFAULT 0,
+      approved_at   TEXT    NOT NULL DEFAULT '',
+      remark        TEXT    NOT NULL DEFAULT '',
+      created_at    TEXT    NOT NULL,
+      FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
+      CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+      CHECK (TRIM(order_no) <> '')
+    );
+
+    -- 入库明细。ordered_qty 是开单量快照、received_qty 是实收量——
+    -- 两者不等时 diff_reason 必填：差异是采购对账与供应商追责的唯一依据，事后补不回来。
+    CREATE TABLE IF NOT EXISTS stock_inbound_items (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id     INTEGER NOT NULL,
+      -- 来源进货记录。一条进货记录可分多次入库，所以这里不是唯一的
+      record_id    INTEGER NOT NULL,
+      goods_id     INTEGER NOT NULL,
+      code         TEXT    NOT NULL DEFAULT '',
+      spec         TEXT    NOT NULL DEFAULT '',
+      color_code   TEXT    NOT NULL DEFAULT 'DF',
+      unit         TEXT    NOT NULL DEFAULT '',
+      ordered_qty  REAL    NOT NULL DEFAULT 0,
+      received_qty REAL    NOT NULL DEFAULT 0,
+      price        REAL    NOT NULL DEFAULT 0,
+      diff_reason  TEXT    NOT NULL DEFAULT '',
+      remark       TEXT    NOT NULL DEFAULT '',
+      FOREIGN KEY (order_id) REFERENCES stock_inbound_orders(id) ON DELETE CASCADE,
+      CHECK (TRIM(color_code) <> ''),
+      CHECK (received_qty > 0),
+      -- 实收 ≠ 开单时必须说明原因
+      CHECK (received_qty = ordered_qty OR TRIM(diff_reason) <> '')
+    );
+
     -- 盘点单：**期初库存的唯一来源**（本项目不迁移外部进销存数据），
     -- 日常也用它处理盘盈盘亏。
     --
@@ -679,6 +727,16 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'goods', column: 'brand', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'users', column: 'avatar', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'payment_methods', column: 'sort_order', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  // ── M2 采购入库审核流 ────────────────────────────────────────────────
+  // 已入库汇总，回写模式与 picked_qty 一致（purchaseOrder.ts 已在生产验证）
+  { table: 'purchase_records', column: 'received_qty', definition: 'REAL NOT NULL DEFAULT 0' },
+  // 0草稿 1待审核 2已入库 3已驳回 9历史冻结（切换日之前的存量记录，不进审核流）
+  { table: 'purchase_records', column: 'submit_status', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'purchase_records', column: 'submitted_by', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'purchase_records', column: 'submitted_at', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'purchase_records', column: 'reject_reason', definition: "TEXT NOT NULL DEFAULT ''" },
+  // 「这批货是哪个客户要的」。address 是字符串线索，绑定后以这个外键为准
+  { table: 'purchase_records', column: 'intended_ledger_id', definition: 'INTEGER' },
 ]
 
 export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_datetime ON operation_logs(datetime);
@@ -772,6 +830,12 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE UNIQUE INDEX IF NOT EXISTS idx_stock_mv_source
       ON stock_movements(source_type, source_line_id) WHERE source_type <> '';
     CREATE INDEX IF NOT EXISTS idx_stock_balances_goods ON stock_balances(goods_id);
+    CREATE INDEX IF NOT EXISTS idx_purchase_submit_status ON purchase_records(submit_status);
+    CREATE INDEX IF NOT EXISTS idx_purchase_intended_ledger ON purchase_records(intended_ledger_id);
+    CREATE INDEX IF NOT EXISTS idx_stock_inbound_orders_date_id ON stock_inbound_orders(date DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_stock_inbound_orders_supplier ON stock_inbound_orders(supplier_id);
+    CREATE INDEX IF NOT EXISTS idx_stock_inbound_items_order ON stock_inbound_items(order_id, id);
+    CREATE INDEX IF NOT EXISTS idx_stock_inbound_items_record ON stock_inbound_items(record_id);
     CREATE INDEX IF NOT EXISTS idx_stock_count_orders_date_id ON stock_count_orders(date DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_stock_count_orders_status ON stock_count_orders(status);
     CREATE INDEX IF NOT EXISTS idx_stock_count_items_order ON stock_count_items(order_id, id);

@@ -71,6 +71,34 @@ export function backfillPaymentMethodSortOrder(db: AppDatabase) {
   })()
 }
 
+/**
+ * 进销存上线前的存量进货记录一次性「历史冻结」（submit_status = 9）。
+ *
+ * 切换日 = 本迁移首次执行的当天，不需要提前指定：在此之前的记录全部冻结，
+ * 之后新录的记录默认 0（草稿），正常走「提交 → 审核 → 入库」。
+ *
+ * 为什么冻结而不是让它们进队列：520 条历史记录的 stock_status 是人工点出来的，
+ * 既无实收量也无色号，拿它们回填库存只会造出一堆假账。库存的起点是盘点建账。
+ *
+ * 幂等靠 app_settings 标记 + 只更新 submit_status = 0 的行——
+ * 重跑不会把切换日之后正常流转中的单据也冻掉。
+ */
+export function freezeLegacyPurchaseRecords(db: AppDatabase) {
+  if (!tableExists(db, 'purchase_records')) return
+  if (!tableColumns(db, 'purchase_records').has('submit_status')) return
+  if (getSetting(db, 'inventory_cutover_date')) return
+
+  const cutover = nowLocal().slice(0, 10)
+  db.transaction(() => {
+    db.prepare(`
+      UPDATE purchase_records
+      SET submit_status = 9
+      WHERE submit_status = 0 AND date < ?
+    `).run(cutover)
+    setSetting(db, 'inventory_cutover_date', cutover)
+  })()
+}
+
 export function backfillDepositOrigins(db: AppDatabase) {
   if (!tableExists(db, 'deposit_records') || !tableExists(db, 'account_entries')) return
   db.prepare(`

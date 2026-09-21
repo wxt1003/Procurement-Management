@@ -5,7 +5,18 @@ import {
   PERMISSION_DEFINITIONS,
   PERMISSION_KEYS,
   assertPermission,
+  approveInbound,
+  bindIntendedLedger,
+  countOtherApprovers,
   createStockCountOrder,
+  getInboundOrder,
+  getInboundOrders,
+  getPendingInbound,
+  getPendingInboundStats,
+  rejectInbound,
+  submitPurchaseForInbound,
+  suggestLedgersByAddress,
+  withdrawPurchaseInbound,
   deleteStockCountOrder,
   getNextStockCountNo,
   getStockCountOrder,
@@ -196,6 +207,7 @@ import {
   readPurchaseOrderFilters,
   readStockBalanceFilters,
   readStockCountFilters,
+  readStockInboundFilters,
   readStockMovementFilters,
   readQuoteFilters,
   readSupplierFilters,
@@ -739,6 +751,89 @@ async function routeProtectedRequest(
     requireAdmin(req)
     const body = await readJsonBody(req)
     sendJson(res, 200, { ok: true, data: setStockNegativePolicy(context.db, body?.policy) })
+    return
+  }
+
+  /* ── 进销存 · 采购入库审核流 ── */
+
+  // 角色 A：提交 / 撤回。不需要审核权限——谁录的谁能提交
+  if (req.method === 'POST' && pathname === '/api/stock-inbound/submit') {
+    const user = requireAuth(req)
+    const body = await readJsonBody(req)
+    const result = submitPurchaseForInbound(context.db, body?.recordIds, user.id)
+    // 提交后告诉前端「有没有别人能审」——少于 1 人时该单会卡住，
+    // 但不阻止提交：阻止只会让单子丢失
+    sendJson(res, 200, {
+      ok: true,
+      data: { ...result, otherApprovers: countOtherApprovers(context.db, user.id) },
+    })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/stock-inbound/withdraw') {
+    requireAuth(req)
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: withdrawPurchaseInbound(context.db, body?.recordIds) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/stock-inbound/pending') {
+    requireAuth(req)
+    sendJson(res, 200, { ok: true, data: getPendingInbound(context.db, readStockInboundFilters(url)) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/stock-inbound/pending/stats') {
+    requireAuth(req)
+    sendJson(res, 200, { ok: true, data: getPendingInboundStats(context.db) })
+    return
+  }
+
+  // 角色 B：审核过账 / 驳回。要 stock.inbound.approve，
+  // 且「提交人 ≠ 审核人」在 db 层再校验一次（与角色无关，纯 id 比对）
+  if (req.method === 'POST' && pathname === '/api/stock-inbound/approve') {
+    const user = requireAuth(req)
+    assertPermission(context.db, user.id, PERMISSION_KEYS.STOCK_INBOUND_APPROVE)
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: approveInbound(context.db, body, user.id) })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/stock-inbound/reject') {
+    const user = requireAuth(req)
+    assertPermission(context.db, user.id, PERMISSION_KEYS.STOCK_INBOUND_APPROVE)
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: rejectInbound(context.db, body?.recordIds, body?.reason, user.id) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/stock-inbound/ledger-suggestions') {
+    requireAuth(req)
+    sendJson(res, 200, {
+      ok: true,
+      data: suggestLedgersByAddress(context.db, url.searchParams.get('address')),
+    })
+    return
+  }
+
+  if (req.method === 'PUT' && /^\/api\/stock-inbound\/records\/\d+\/ledger$/.test(pathname)) {
+    requireAuth(req)
+    const id = readRouteId(pathname.slice(0, -'/ledger'.length), '/api/stock-inbound/records/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: bindIntendedLedger(context.db, id, body?.ledgerId) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/stock-inbound/orders') {
+    requireAuth(req)
+    sendJson(res, 200, { ok: true, data: getInboundOrders(context.db, readStockInboundFilters(url)) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname.startsWith('/api/stock-inbound/orders/')) {
+    requireAuth(req)
+    const id = readRouteId(pathname, '/api/stock-inbound/orders/')
+    sendJson(res, 200, { ok: true, data: getInboundOrder(context.db, id) })
     return
   }
 
@@ -1993,6 +2088,9 @@ function getMutationTopics(req: IncomingMessage) {
     if (pathname.startsWith('/api/debt/transactions')) topics.add('deposits')
   }
   if (pathname.startsWith('/api/stock') || pathname.startsWith('/api/warehouses')) topics.add('stock')
+  // 入库过账会改进货记录的 received_qty / submit_status / stock_status，
+  // 进货工作台要跟着刷，所以两个 topic 都发
+  if (pathname.startsWith('/api/stock-inbound')) topics.add('purchases')
   // 盘点过账会改库存，但过账本身不改商品档案——只刷 stock 即可
   if (pathname.startsWith('/api/goods')) topics.add('goods')
   // 规格实体挂在商品档案上，复用 goods topic，不新增 DataSyncTopic

@@ -1,0 +1,298 @@
+/**
+ * M2 测试：采购入库审核流。
+ *
+ * 锁住四条最容易在后续里程碑被悄悄破坏的约束：
+ * · 提交人不得审核自己提交的单（与角色无关，纯 id 比对）
+ * · 实收 ≠ 开单量时必须填差异原因
+ * · 同一条进货记录不能重复过账
+ * · 过账后库存 = 实收量，且结存始终等于流水 SUM
+ */
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import {
+  SUBMIT_STATUS,
+  approveInbound,
+  auditStockBalanceConsistency,
+  bindIntendedLedger,
+  countOtherApprovers,
+  createDebtCustomer,
+  createDebtLedger,
+  createGoods,
+  createPurchase,
+  createUser,
+  ensureDefaultOrganization,
+  getDefaultWarehouseId,
+  getInboundOrder,
+  getInboundOrders,
+  getPendingInbound,
+  getPendingInboundStats,
+  getPurchases,
+  getStockBalanceQty,
+  openAppDatabase,
+  rejectInbound,
+  setUserPermissions,
+  submitPurchaseForInbound,
+  suggestLedgersByAddress,
+  withdrawPurchaseInbound,
+  type AppDatabase,
+} from './db'
+
+const tempDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp', 'procurement-stock-inbound-'))
+let db: AppDatabase | null = null
+
+function expectError(action: () => unknown, fragment: string, message?: string) {
+  assert.throws(action, (error: Error) => {
+    assert.match(error.message, new RegExp(fragment), message ?? `期望包含「${fragment}」，实际「${error.message}」`)
+    return true
+  })
+}
+
+/** getPurchases 恒返回分页结果（默认 pageSize 50），不是数组 */
+function recordById(database: AppDatabase, id: number) {
+  const row = getPurchases(database, { pageSize: 500 }).rows.find(r => r.id === id)
+  assert.ok(row, `进货记录 ${id} 不存在`)
+  return row
+}
+
+try {
+  console.log('--- M2 采购入库审核流测试 ---')
+  db = openAppDatabase(path.join(tempDir, 'inbound.db'))
+  const database = db
+  const warehouseId = getDefaultWarehouseId(database)
+
+  const org = ensureDefaultOrganization(database)
+  const alice = createUser(database, {
+    username: 'alice', displayName: '录单员', organizationId: org.id, isSystemAdmin: false,
+  }, 'scrypt$fake$hash')
+  const bob = createUser(database, {
+    username: 'bob', displayName: '审核员', organizationId: org.id, isSystemAdmin: false,
+  }, 'scrypt$fake$hash')
+  setUserPermissions(database, bob.id, ['stock.inbound.approve'])
+
+  const tile = createGoods(database, { code: '84301', brand: '路易多拉', spec: '400*800', unit: '片', price: 4.6 })
+  const tileB = createGoods(database, { code: '48006', brand: '路易多拉', spec: '400*800', unit: '片', price: 4.6 })
+
+  const mkRecord = (over: Record<string, unknown> = {}) => createPurchase(database, {
+    date: '2026-09-22', goodsId: tile.id, code: tile.code, spec: tile.spec, unit: '片',
+    qty: 100, supplierId: 1, supplierName: '大竹华亿陶', price: 4.6,
+    address: '融创棠屿A区13栋1-7', ...over,
+  })
+
+  /* ── 1. 新记录默认草稿；切换日之前的存量记录已被冻结 ────── */
+  const r1 = mkRecord()
+  assert.equal(recordById(database, r1.id).submitStatus, SUBMIT_STATUS.DRAFT, '新建记录应是草稿')
+
+  // 冻结迁移在 openAppDatabase 时跑过一次，日期早于切换日的记录进不了审核流
+  const legacy = mkRecord({ date: '2026-01-05' })
+  database.prepare('UPDATE purchase_records SET submit_status = ? WHERE id = ?')
+    .run(SUBMIT_STATUS.LEGACY, legacy.id)
+  expectError(
+    () => submitPurchaseForInbound(database, [legacy.id], alice.id),
+    '历史记录',
+    '历史冻结的记录不应能提交入库',
+  )
+
+  /* ── 2. 提交 / 撤回 ──────────────────────────────────────── */
+  submitPurchaseForInbound(database, [r1.id], alice.id)
+  assert.equal(recordById(database, r1.id).submitStatus, SUBMIT_STATUS.PENDING)
+  assert.equal(recordById(database, r1.id).submittedBy, alice.id)
+
+  withdrawPurchaseInbound(database, [r1.id])
+  assert.equal(recordById(database, r1.id).submitStatus, SUBMIT_STATUS.DRAFT, '撤回后回到草稿')
+  submitPurchaseForInbound(database, [r1.id], alice.id)
+
+  // 退货行走采购退货单，不走入库
+  const refund = mkRecord({ qty: -20 })
+  expectError(() => submitPurchaseForInbound(database, [refund.id], alice.id), '数量不为正')
+
+  /* ── 3. 待审队列按「日期 × 供应商」分组 ─────────────────── */
+  const r2 = mkRecord({ goodsId: tileB.id, code: tileB.code, qty: 50 })
+  const rOther = mkRecord({ date: '2026-09-23', supplierId: 2, supplierName: '尚品', qty: 45 })
+  submitPurchaseForInbound(database, [r2.id, rOther.id], alice.id)
+
+  const queue = getPendingInbound(database)
+  assert.equal(queue.length, 2, '两天两个供应商应分成两组')
+  const group1 = queue.find(g => g.date === '2026-09-22')
+  assert.ok(group1)
+  assert.equal(group1.lineCount, 2, '同一天同一供应商的两行应归到一组')
+  assert.equal(group1.supplierName, '大竹华亿陶')
+  assert.equal(group1.totalQty, 150)
+
+  const stats = getPendingInboundStats(database)
+  assert.equal(stats.groupCount, 2)
+  assert.equal(stats.lineCount, 3)
+
+  /* ── 4. 职责分离：提交人不得审核自己的单 ─────────────────── */
+  expectError(
+    () => approveInbound(database, {
+      warehouseId,
+      lines: [{ recordId: r1.id, receivedQty: 100 }],
+    }, alice.id),
+    '不能审核自己提交的单据',
+  )
+  // 抛的必须是 403 而不是 422——这是权限问题不是数据问题
+  assert.throws(
+    () => approveInbound(database, { warehouseId, lines: [{ recordId: r1.id, receivedQty: 100 }] }, alice.id),
+    (error: Error & { statusCode?: number }) => {
+      assert.equal(error.statusCode, 403)
+      return true
+    },
+  )
+  assert.equal(recordById(database, r1.id).submitStatus, SUBMIT_STATUS.PENDING, '被拒后状态不应变化')
+
+  assert.equal(countOtherApprovers(database, alice.id), 1, 'alice 之外有 bob 可审')
+  assert.equal(countOtherApprovers(database, bob.id), 0, 'bob 之外没有别人能审 bob 的单')
+
+  /* ── 5. 实收 ≠ 开单量必须填差异原因 ──────────────────────── */
+  expectError(
+    () => approveInbound(database, {
+      warehouseId, lines: [{ recordId: r1.id, receivedQty: 95 }],
+    }, bob.id),
+    '必须填写差异原因',
+  )
+  expectError(
+    () => approveInbound(database, {
+      warehouseId, lines: [{ recordId: r1.id, receivedQty: 120 }],
+    }, bob.id),
+    '超过开单量',
+  )
+  expectError(
+    () => approveInbound(database, {
+      warehouseId, lines: [{ recordId: r1.id, receivedQty: 0 }],
+    }, bob.id),
+    '必须大于 0',
+  )
+
+  /* ── 6. 一次只能过账同一天同一供应商 ─────────────────────── */
+  expectError(
+    () => approveInbound(database, {
+      warehouseId,
+      lines: [
+        { recordId: r1.id, receivedQty: 100 },
+        { recordId: rOther.id, receivedQty: 45 },
+      ],
+    }, bob.id),
+    '同一天、同一供应商',
+  )
+
+  /* ── 7. 整组过账 ─────────────────────────────────────────── */
+  const order = approveInbound(database, {
+    warehouseId,
+    lines: [
+      { recordId: r1.id, receivedQty: 95, colorCode: '2605', diffReason: '破损' },
+      { recordId: r2.id, receivedQty: 50, colorCode: '' },
+    ],
+  }, bob.id)
+
+  assert.match(order.orderNo, /^RKD-\d{8}-\d{4}$/, '入库单号应为 RKD-YYYYMMDD-NNNN')
+  assert.equal(order.itemCount, 2)
+  assert.equal(order.totalQty, 145)
+  assert.equal(order.diffQty, -5, '差异合计应是 -5')
+  assert.equal(order.approvedBy, bob.id)
+  assert.equal(order.submittedBy, alice.id)
+
+  // 库存按实收量增加，色号留空归 DF
+  assert.equal(getStockBalanceQty(database, tile.id, '2605', warehouseId), 95)
+  assert.equal(getStockBalanceQty(database, tileB.id, 'DF', warehouseId), 50)
+  assert.deepEqual(auditStockBalanceConsistency(database), [], '过账后结存应等于流水合计')
+
+  // 进货记录状态与实收量回写
+  const after1 = recordById(database, r1.id)
+  assert.equal(after1.submitStatus, SUBMIT_STATUS.RECEIVED)
+  assert.equal(after1.receivedQty, 95)
+  assert.equal(after1.stockStatus, 1, '过账后入库状态应由审核结果驱动')
+  assert.equal(after1.colorCode, '2605', '审核时录的色号应写回进货记录')
+
+  /* ── 8. 不能重复过账 ─────────────────────────────────────── */
+  expectError(
+    () => approveInbound(database, {
+      warehouseId, lines: [{ recordId: r1.id, receivedQty: 95, diffReason: '破损' }],
+    }, bob.id),
+    '已入库',
+  )
+  expectError(() => submitPurchaseForInbound(database, [r1.id], alice.id), '已入库')
+  expectError(() => withdrawPurchaseInbound(database, [r1.id]), '已入库')
+
+  // 已入库的行不应再出现在队列里
+  assert.equal(getPendingInbound(database).length, 1, '过账后只剩另一个供应商那组')
+
+  /* ── 9. 驳回 ─────────────────────────────────────────────── */
+  expectError(() => rejectInbound(database, [rOther.id], '', bob.id), '必须填写原因')
+  expectError(
+    () => rejectInbound(database, [rOther.id], '编号不符', alice.id),
+    '不能处理自己提交的单据',
+  )
+
+  rejectInbound(database, [rOther.id], '编号与实物不符', bob.id)
+  const rejected = recordById(database, rOther.id)
+  assert.equal(rejected.submitStatus, SUBMIT_STATUS.REJECTED)
+  assert.equal(rejected.rejectReason, '编号与实物不符')
+
+  // 被驳回的仍留在队列里（等录入人处理），但不能直接过账
+  const rejectQueue = getPendingInbound(database, { status: 'rejected' })
+  assert.equal(rejectQueue.length, 1)
+  expectError(
+    () => approveInbound(database, { warehouseId, lines: [{ recordId: rOther.id, receivedQty: 45 }] }, bob.id),
+    '未提交入库申请',
+  )
+
+  // 驳回后可重新提交，不产生新记录
+  submitPurchaseForInbound(database, [rOther.id], alice.id)
+  const resubmitted = recordById(database, rOther.id)
+  assert.equal(resubmitted.submitStatus, SUBMIT_STATUS.PENDING)
+  assert.equal(resubmitted.rejectReason, '', '重新提交应清掉上次的驳回原因')
+
+  /* ── 10. 入库单查询 ──────────────────────────────────────── */
+  const orders = getInboundOrders(database)
+  assert.ok(Array.isArray(orders))
+  assert.equal(orders.length, 1)
+  const detail = getInboundOrder(database, order.id)
+  assert.equal(detail.items?.length, 2)
+  const diffItem = detail.items?.find(item => item.code === '84301')
+  assert.equal(diffItem?.diffQty, -5)
+  assert.equal(diffItem?.diffReason, '破损')
+
+  const diffOnly = getInboundOrders(database, { onlyDiff: true })
+  assert.ok(Array.isArray(diffOnly) && diffOnly.length === 1, '有差异的单应能被筛出来')
+
+  /* ── 11. 要货客户绑定 ────────────────────────────────────── */
+  const customer = createDebtCustomer(database, { name: '唐老师', phone: '15826302377' })
+  const ledger = createDebtLedger(database, {
+    customerId: customer.id, address: '融创棠屿A区13栋1-7', recipient: '唐老师',
+  })
+
+  const suggestions = suggestLedgersByAddress(database, '融创棠屿A区13栋1-7')
+  assert.equal(suggestions.length, 1)
+  assert.equal(suggestions[0].exact, true, '地址完全一致的应标为精确命中')
+  assert.equal(suggestions[0].customerName, '唐老师')
+
+  // 模糊也要能搜到——实测只有 33% 能精确命中，其余靠人工从候选里挑
+  assert.equal(suggestLedgersByAddress(database, '融创棠屿').length, 1)
+  assert.deepEqual(suggestLedgersByAddress(database, ''), [])
+
+  bindIntendedLedger(database, rOther.id, ledger.id)
+  assert.equal(recordById(database, rOther.id).intendedLedgerId, ledger.id)
+  // 绑定后队列里要带出客户信息，M3 开销售单时据此预填
+  const boundLine = getPendingInbound(database).flatMap(g => g.lines).find(l => l.recordId === rOther.id)
+  assert.equal(boundLine?.intendedCustomerName, '唐老师')
+  assert.equal(boundLine?.intendedLedgerAddress, '融创棠屿A区13栋1-7')
+
+  bindIntendedLedger(database, rOther.id, null)
+  assert.equal(recordById(database, rOther.id).intendedLedgerId, null, '应能解除绑定')
+  expectError(() => bindIntendedLedger(database, rOther.id, 999999), '地址账本不存在')
+
+  /* ── 12. 无效入参 ────────────────────────────────────────── */
+  expectError(() => submitPurchaseForInbound(database, [], alice.id), '没有选中任何进货记录')
+  expectError(() => submitPurchaseForInbound(database, [999999], alice.id), '进货记录不存在')
+  expectError(() => approveInbound(database, { warehouseId, lines: [] }, bob.id), '没有要入库的明细')
+  expectError(
+    () => approveInbound(database, { warehouseId, lines: [{ receivedQty: 1 }] }, bob.id),
+    '必须关联进货记录',
+  )
+
+  console.log('M2 采购入库审核流测试通过')
+} finally {
+  db?.close()
+  fs.rmSync(tempDir, { recursive: true, force: true })
+}

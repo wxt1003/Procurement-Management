@@ -354,6 +354,15 @@ export function rowToPurchase(row: Record<string, unknown>) {
     feeUnit: String(row.fee_unit ?? ''),
     feeAmount: Number(row.fee_amount ?? 0),
     stockStatus: Number(row.stock_status ?? 0),
+    // ── M2 入库审核流 ──
+    // 0草稿 1待审核 2已入库 3已驳回 9历史冻结（进销存上线前的存量记录）
+    submitStatus: Number(row.submit_status ?? 0),
+    receivedQty: Number(row.received_qty ?? 0),
+    submittedBy: Number(row.submitted_by ?? 0),
+    submittedAt: String(row.submitted_at ?? ''),
+    rejectReason: String(row.reject_reason ?? ''),
+    /** 「这批货是哪个客户要的」——address 是线索，绑定后以这个外键为准 */
+    intendedLedgerId: row.intended_ledger_id == null ? null : Number(row.intended_ledger_id),
     payStatus: Number(row.pay_status ?? 0),
     payAmount: row.pay_amount == null ? null : Number(row.pay_amount),
     payDate: row.pay_date == null ? null : String(row.pay_date),
