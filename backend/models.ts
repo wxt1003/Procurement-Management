@@ -73,6 +73,38 @@ export interface UserPermissionInput {
   permissions?: unknown
 }
 
+export interface StockCountFilters {
+  search?: string
+  status?: string
+  countType?: string
+  warehouseId?: number | string
+  dateFrom?: string
+  dateTo?: string
+  page?: number
+  pageSize?: number
+}
+
+export interface StockCountItemInput {
+  goodsId?: unknown
+  code?: unknown
+  spec?: unknown
+  colorCode?: unknown
+  unit?: unknown
+  /** 不传则取当前结存。传了就用传的——盘点员核对过的账面数应当定格 */
+  bookQty?: unknown
+  actualQty?: unknown
+  remark?: unknown
+}
+
+export interface StockCountOrderInput {
+  date?: unknown
+  countType?: unknown
+  warehouseId?: unknown
+  remark?: unknown
+  operatorId?: unknown
+  items?: unknown
+}
+
 export interface GoodsInput {
   code?: unknown
   brand?: unknown

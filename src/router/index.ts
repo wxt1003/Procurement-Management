@@ -5,6 +5,8 @@ import { isAuthenticated, isSystemAdmin } from '../services/authSession'
 import SupplierView from '../views/SupplierView.vue'
 import GoodsView from '../views/GoodsView.vue'
 import SpecProfileView from '../views/SpecProfileView.vue'
+import StockView from '../views/StockView.vue'
+import StockCountView from '../views/StockCountView.vue'
 import PurchaseView from '../views/PurchaseView.vue'
 import AccountView from '../views/AccountView.vue'
 import LogView from '../views/LogView.vue'
@@ -78,6 +80,16 @@ const routes = [
     path: '/spec-profiles',
     component: SpecProfileView,
     meta: { title: '规格换算管理', navKey: 'spec-profiles', keepAlive: true },
+  },
+  {
+    path: '/stock',
+    component: StockView,
+    meta: { title: '库存台账', navKey: 'stock', keepAlive: true },
+  },
+  {
+    path: '/stock-counts',
+    component: StockCountView,
+    meta: { title: '盘点单', navKey: 'stock' },
   },
   {
     path: '/quote',

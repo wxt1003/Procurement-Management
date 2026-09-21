@@ -1,0 +1,548 @@
+/**
+ * 盘点单。**期初库存的唯一来源**——本项目不迁移外部进销存数据，上线那天仓里有多少货，
+ * 只能靠人工盘一次录进来。日常也用它处理盘盈盘亏。
+ *
+ * 状态流 DRAFT → POSTED / VOID。过账后不可改也不可删，错了只能再开一张反向盘点单。
+ *
+ * 依赖方向：goods ← purchase ← stock ← stockCount。
+ */
+import {
+  type StockCountFilters,
+  type StockCountOrderInput,
+} from '../models'
+import {
+  type AppDatabase,
+  createValidationError,
+  escapeHtml,
+  normalizeIsoDate,
+  nowLocal,
+  readNumber,
+  readPositiveNumber,
+} from './core'
+import {
+  writeLog,
+} from './log'
+import {
+  getDefaultWarehouseId,
+  getStockBalanceQty,
+  normalizeColorCode,
+  postStockMovement,
+} from './stock'
+
+export type StockCountType = 'OPENING' | 'ROUTINE'
+export type StockCountStatus = 'DRAFT' | 'POSTED' | 'VOID'
+
+export const STOCK_COUNT_SOURCE_TYPE = 'stock_count_item'
+
+export interface StockCountItem {
+  id: number
+  goodsId: number
+  code: string
+  spec: string
+  colorCode: string
+  unit: string
+  /** 录入当时的账面数**快照** */
+  bookQty: number
+  actualQty: number
+  /** actualQty - bookQty，不落库，读出来时算 */
+  diffQty: number
+  remark: string
+}
+
+export interface StockCountOrder {
+  id: number
+  orderNo: string
+  date: string
+  countType: StockCountType
+  warehouseId: number
+  warehouseName: string
+  status: StockCountStatus
+  remark: string
+  createdBy: number
+  createdByName: string
+  postedBy: number
+  postedByName: string
+  postedAt: string
+  createdAt: string
+  updatedAt: string
+  itemCount: number
+  gainQty: number
+  lossQty: number
+  items?: StockCountItem[]
+}
+
+/* ── 单号 ─────────────────────────────────────────────────── */
+
+/** PD-YYYYMMDD-NNNN，当天顺序递增。人要能念出来，所以不用随机串。 */
+export function getNextStockCountNo(db: AppDatabase) {
+  const datePart = nowLocal().slice(0, 10).replace(/-/g, '')
+  const prefix = `PD-${datePart}-`
+  const last = db.prepare(
+    'SELECT order_no FROM stock_count_orders WHERE order_no LIKE ? ORDER BY order_no DESC LIMIT 1',
+  ).get(`${prefix}%`) as { order_no?: string } | undefined
+  let seq = last?.order_no ? Number(last.order_no.slice(prefix.length)) || 0 : 0
+  const exists = db.prepare('SELECT 1 FROM stock_count_orders WHERE order_no = ?')
+  for (let attempt = 0; attempt < 500; attempt += 1) {
+    seq += 1
+    const candidate = prefix + String(seq).padStart(4, '0')
+    if (!exists.get(candidate)) return candidate
+  }
+  throw createValidationError('当日盘点单号已用尽')
+}
+
+/* ── 查询 ─────────────────────────────────────────────────── */
+
+export function getStockCountOrders(db: AppDatabase, filters: StockCountFilters = {}) {
+  const where: string[] = ['1=1']
+  const params: unknown[] = []
+
+  if (filters.search) {
+    where.push('o.order_no LIKE ?')
+    params.push(`%${String(filters.search).trim()}%`)
+  }
+  if (filters.status) {
+    where.push('o.status = ?')
+    params.push(String(filters.status).trim())
+  }
+  if (filters.countType) {
+    where.push('o.count_type = ?')
+    params.push(String(filters.countType).trim())
+  }
+  const warehouseId = readPositiveNumber(filters.warehouseId)
+  if (warehouseId) {
+    where.push('o.warehouse_id = ?')
+    params.push(warehouseId)
+  }
+  if (filters.dateFrom) {
+    where.push('o.date >= ?')
+    params.push(String(filters.dateFrom).trim())
+  }
+  if (filters.dateTo) {
+    where.push('o.date <= ?')
+    params.push(String(filters.dateTo).trim())
+  }
+
+  const whereSql = where.join(' AND ')
+  const sql = `
+    SELECT o.*, w.name AS warehouse_name,
+           cu.display_name AS created_by_name,
+           pu.display_name AS posted_by_name,
+           COALESCE(agg.item_count, 0) AS item_count,
+           COALESCE(agg.gain_qty, 0)   AS gain_qty,
+           COALESCE(agg.loss_qty, 0)   AS loss_qty
+    FROM stock_count_orders o
+    LEFT JOIN warehouses w ON w.id = o.warehouse_id
+    LEFT JOIN users cu ON cu.id = o.created_by
+    LEFT JOIN users pu ON pu.id = o.posted_by
+    LEFT JOIN (
+      SELECT order_id,
+             COUNT(*) AS item_count,
+             SUM(CASE WHEN actual_qty - book_qty > 0 THEN actual_qty - book_qty ELSE 0 END) AS gain_qty,
+             SUM(CASE WHEN actual_qty - book_qty < 0 THEN actual_qty - book_qty ELSE 0 END) AS loss_qty
+      FROM stock_count_items GROUP BY order_id
+    ) agg ON agg.order_id = o.id
+    WHERE ${whereSql}
+    ORDER BY o.date DESC, o.id DESC`
+  const countSql = `SELECT COUNT(*) AS total FROM stock_count_orders o WHERE ${whereSql}`
+
+  if (filters.page != null && filters.pageSize != null) {
+    const page = Math.max(1, Number(filters.page) || 1)
+    const pageSize = Math.max(1, Number(filters.pageSize) || 1)
+    const total = (db.prepare(countSql).get(...params) as { total: number }).total
+    const rows = (db.prepare(`${sql} LIMIT ? OFFSET ?`)
+      .all(...params, pageSize, (page - 1) * pageSize) as Record<string, unknown>[])
+      .map(rowToOrder)
+    return { rows, total, page, pageSize }
+  }
+
+  return (db.prepare(sql).all(...params) as Record<string, unknown>[]).map(rowToOrder)
+}
+
+export function getStockCountOrder(db: AppDatabase, id: number): StockCountOrder {
+  const row = db.prepare(`
+    SELECT o.*, w.name AS warehouse_name,
+           cu.display_name AS created_by_name,
+           pu.display_name AS posted_by_name
+    FROM stock_count_orders o
+    LEFT JOIN warehouses w ON w.id = o.warehouse_id
+    LEFT JOIN users cu ON cu.id = o.created_by
+    LEFT JOIN users pu ON pu.id = o.posted_by
+    WHERE o.id = ?
+  `).get(id) as Record<string, unknown> | undefined
+  if (!row) throw createValidationError(`盘点单不存在（ID:${id}）`)
+
+  const items = (db.prepare('SELECT * FROM stock_count_items WHERE order_id = ? ORDER BY id')
+    .all(id) as Record<string, unknown>[]).map(rowToItem)
+
+  const order = rowToOrder(row)
+  order.items = items
+  order.itemCount = items.length
+  order.gainQty = items.reduce((sum, item) => sum + (item.diffQty > 0 ? item.diffQty : 0), 0)
+  order.lossQty = items.reduce((sum, item) => sum + (item.diffQty < 0 ? item.diffQty : 0), 0)
+  return order
+}
+
+/* ── 建单 / 改单 ──────────────────────────────────────────── */
+
+export function createStockCountOrder(db: AppDatabase, input: StockCountOrderInput): StockCountOrder {
+  const create = db.transaction((data: StockCountOrderInput) => {
+    const countType = readCountType(data.countType)
+    const warehouseId = readPositiveNumber(data.warehouseId) ?? getDefaultWarehouseId(db)
+    const now = nowLocal()
+    const orderNo = getNextStockCountNo(db)
+
+    const result = db.prepare(`
+      INSERT INTO stock_count_orders
+        (order_no, date, count_type, warehouse_id, status, remark, created_by, created_at, updated_at)
+      VALUES (?, ?, ?, ?, 'DRAFT', ?, ?, ?, ?)
+    `).run(
+      orderNo,
+      normalizeIsoDate(data.date),
+      countType,
+      warehouseId,
+      String(data.remark ?? '').trim(),
+      readPositiveNumber(data.operatorId) ?? 0,
+      now,
+      now,
+    )
+    const orderId = Number(result.lastInsertRowid)
+    replaceItems(db, orderId, warehouseId, data.items)
+
+    writeLog(db, `新建盘点单：<strong>${escapeHtml(orderNo)}</strong>`, 'goods')
+    return getStockCountOrder(db, orderId)
+  })
+  return create(input)
+}
+
+export function updateStockCountOrder(db: AppDatabase, id: number, input: StockCountOrderInput): StockCountOrder {
+  const update = db.transaction((orderId: number, data: StockCountOrderInput) => {
+    const before = requireDraft(db, orderId, '修改')
+    const warehouseId = readPositiveNumber(data.warehouseId) ?? Number(before.warehouse_id)
+
+    db.prepare(`
+      UPDATE stock_count_orders
+      SET date = ?, count_type = ?, warehouse_id = ?, remark = ?, updated_at = ?
+      WHERE id = ?
+    `).run(
+      normalizeIsoDate(data.date ?? before.date),
+      readCountType(data.countType ?? before.count_type),
+      warehouseId,
+      String(data.remark ?? before.remark ?? '').trim(),
+      nowLocal(),
+      orderId,
+    )
+
+    if (data.items !== undefined) replaceItems(db, orderId, warehouseId, data.items)
+    return getStockCountOrder(db, orderId)
+  })
+  return update(id, input)
+}
+
+export function deleteStockCountOrder(db: AppDatabase, id: number) {
+  const remove = db.transaction((orderId: number) => {
+    const row = requireDraft(db, orderId, '删除')
+    db.prepare('DELETE FROM stock_count_orders WHERE id = ?').run(orderId)
+    writeLog(db, `删除盘点单草稿：<strong>${escapeHtml(String(row.order_no ?? ''))}</strong>`, 'goods')
+  })
+  remove(id)
+}
+
+/* ── 过账 ─────────────────────────────────────────────────── */
+
+export interface StockCountPostResult {
+  order: StockCountOrder
+  /** 实际产生流水的行数。差异为 0 的行不写流水——没有变动就没有事实可记 */
+  postedLines: number
+  skippedLines: number
+}
+
+/**
+ * 盘点过账：把「实盘 − 账面」的差额写成库存流水。
+ *
+ * 两个要点：
+ * · **差额取的是录入当时的 book_qty 快照，不是过账时现取的结存。**
+ *   盘点员核对过的差异必须就是最终落账的差异；若中途有别的单据动了库存，
+ *   现取会让结果和他看到的对不上。代价是并发改动会被这张单覆盖——
+ *   但盘点本来就是「以实物为准」，这正是想要的语义。
+ * · 差额为 0 的行**跳过不写流水**：没有变动就没有事实可记，写进去只是噪音。
+ */
+export function postStockCountOrder(db: AppDatabase, id: number, operatorId?: number): StockCountPostResult {
+  const post = db.transaction((orderId: number) => {
+    const row = requireDraft(db, orderId, '过账')
+    const items = db.prepare('SELECT * FROM stock_count_items WHERE order_id = ? ORDER BY id')
+      .all(orderId) as Record<string, unknown>[]
+    if (items.length === 0) throw createValidationError('盘点单没有明细，无法过账')
+
+    const countType = readCountType(row.count_type)
+    const movementType = countType === 'OPENING' ? 'OPENING' : 'COUNT_ADJUST'
+    const warehouseId = Number(row.warehouse_id)
+    const date = String(row.date)
+    const operator = readPositiveNumber(operatorId) ?? 0
+
+    let postedLines = 0
+    for (const item of items) {
+      const diff = roundQty(Number(item.actual_qty ?? 0) - Number(item.book_qty ?? 0))
+      if (diff === 0) continue
+      postStockMovement(db, {
+        date,
+        type: movementType,
+        goodsId: Number(item.goods_id),
+        code: item.code,
+        spec: item.spec,
+        colorCode: item.color_code,
+        unit: item.unit,
+        warehouseId,
+        qty: diff,
+        sourceType: STOCK_COUNT_SOURCE_TYPE,
+        sourceLineId: Number(item.id),
+        operatorId: operator,
+        remark: String(item.remark ?? ''),
+      })
+      postedLines += 1
+    }
+
+    const now = nowLocal()
+    db.prepare(`
+      UPDATE stock_count_orders
+      SET status = 'POSTED', posted_by = ?, posted_at = ?, updated_at = ?
+      WHERE id = ?
+    `).run(operator, now, now, orderId)
+
+    writeLog(
+      db,
+      `盘点单过账：<strong>${escapeHtml(String(row.order_no ?? ''))}</strong>，`
+      + `${postedLines} 行产生库存变动，${items.length - postedLines} 行无差异`,
+      'goods',
+    )
+
+    return {
+      order: getStockCountOrder(db, orderId),
+      postedLines,
+      skippedLines: items.length - postedLines,
+    }
+  })
+  return post(id)
+}
+
+/** 作废草稿。已过账的单不能作废——它已经影响了库存，只能再开一张反向盘点单。 */
+export function voidStockCountOrder(db: AppDatabase, id: number): StockCountOrder {
+  const voidTx = db.transaction((orderId: number) => {
+    const row = requireDraft(db, orderId, '作废')
+    db.prepare("UPDATE stock_count_orders SET status = 'VOID', updated_at = ? WHERE id = ?")
+      .run(nowLocal(), orderId)
+    writeLog(db, `作废盘点单：<strong>${escapeHtml(String(row.order_no ?? ''))}</strong>`, 'goods')
+    return getStockCountOrder(db, orderId)
+  })
+  return voidTx(id)
+}
+
+/* ── Excel / CSV 导入预检 ─────────────────────────────────── */
+
+export interface StockCountImportRow {
+  code?: unknown
+  colorCode?: unknown
+  actualQty?: unknown
+}
+
+export interface StockCountImportPreview {
+  matched: Array<{
+    goodsId: number
+    code: string
+    spec: string
+    colorCode: string
+    unit: string
+    bookQty: number
+    actualQty: number
+    diffQty: number
+  }>
+  /** 编号在商品档案里找不到。**不静默丢弃**——丢掉就等于期初直接少货 */
+  unknownCodes: Array<{ code: string; colorCode: string; actualQty: number }>
+  /** 同一 (编号, 色号) 在文件里出现多次，后面的会覆盖前面的 */
+  duplicates: Array<{ code: string; colorCode: string }>
+  /** 数量非法（非数字/负数） */
+  invalidQty: Array<{ code: string; colorCode: string; raw: string }>
+  /** 色号留空，已归入 DF 混池 */
+  defaultedColorCount: number
+}
+
+/**
+ * 导入预检。期初那一张有 344 行，手工录必然录错，所以导入是主力路径——
+ * 但**不匹配的行绝不静默丢弃**，必须列出来让用户决定。
+ */
+export function previewStockCountImport(
+  db: AppDatabase,
+  rows: unknown,
+  warehouseId?: number,
+): StockCountImportPreview {
+  if (!Array.isArray(rows)) throw createValidationError('导入数据格式无效')
+  const wh = readPositiveNumber(warehouseId) ?? getDefaultWarehouseId(db)
+
+  const preview: StockCountImportPreview = {
+    matched: [],
+    unknownCodes: [],
+    duplicates: [],
+    invalidQty: [],
+    defaultedColorCount: 0,
+  }
+  const seen = new Set<string>()
+  const findGoods = db.prepare('SELECT id, code, spec, unit FROM goods WHERE code = ? COLLATE NOCASE LIMIT 1')
+
+  for (const raw of rows as StockCountImportRow[]) {
+    const code = String(raw?.code ?? '').trim()
+    if (!code) continue
+
+    const rawColor = String(raw?.colorCode ?? '').trim()
+    if (!rawColor) preview.defaultedColorCount += 1
+    const colorCode = normalizeColorCode(rawColor)
+
+    const rawQty = String(raw?.actualQty ?? '').trim()
+    const actualQty = Number(rawQty)
+    if (!rawQty || !Number.isFinite(actualQty) || actualQty < 0) {
+      preview.invalidQty.push({ code, colorCode, raw: rawQty })
+      continue
+    }
+
+    const key = `${code.toLowerCase()}|${colorCode}`
+    if (seen.has(key)) {
+      preview.duplicates.push({ code, colorCode })
+      continue
+    }
+    seen.add(key)
+
+    const goods = findGoods.get(code) as { id: number; code: string; spec: string; unit: string } | undefined
+    if (!goods) {
+      preview.unknownCodes.push({ code, colorCode, actualQty })
+      continue
+    }
+
+    const bookQty = getStockBalanceQty(db, goods.id, colorCode, wh)
+    preview.matched.push({
+      goodsId: goods.id,
+      code: goods.code,
+      spec: goods.spec,
+      colorCode,
+      unit: goods.unit,
+      bookQty,
+      actualQty,
+      diffQty: roundQty(actualQty - bookQty),
+    })
+  }
+
+  return preview
+}
+
+/* ── 内部 ─────────────────────────────────────────────────── */
+
+function requireDraft(db: AppDatabase, orderId: number, action: string) {
+  const row = db.prepare('SELECT * FROM stock_count_orders WHERE id = ?')
+    .get(orderId) as Record<string, unknown> | undefined
+  if (!row) throw createValidationError(`盘点单不存在（ID:${orderId}）`)
+  const status = String(row.status ?? '')
+  if (status !== 'DRAFT') {
+    const label = status === 'POSTED' ? '已过账' : '已作废'
+    throw createValidationError(
+      `盘点单${label}，不能${action}。已影响库存的单据不可撤销，如需更正请另开一张盘点单。`,
+    )
+  }
+  return row
+}
+
+/**
+ * 整体替换明细。account 那边行级 patch 是为了并发编辑，盘点单没有这个需求——
+ * 草稿一次一个人改，整体替换简单且不会漏删。
+ */
+function replaceItems(db: AppDatabase, orderId: number, warehouseId: number, items: unknown) {
+  if (items === undefined) return
+  if (!Array.isArray(items)) throw createValidationError('盘点明细格式无效')
+
+  db.prepare('DELETE FROM stock_count_items WHERE order_id = ?').run(orderId)
+  const insert = db.prepare(`
+    INSERT INTO stock_count_items
+      (order_id, goods_id, code, spec, color_code, unit, book_qty, actual_qty, remark)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `)
+  const findGoods = db.prepare('SELECT id, code, spec, unit FROM goods WHERE id = ?')
+
+  const seen = new Set<string>()
+  for (const raw of items as Array<Record<string, unknown>>) {
+    const goodsId = readPositiveNumber(raw?.goodsId)
+    if (!goodsId) throw createValidationError('盘点明细必须关联商品')
+    const goods = findGoods.get(goodsId) as { code: string; spec: string; unit: string } | undefined
+    if (!goods) throw createValidationError(`商品不存在（ID:${goodsId}）`)
+
+    const colorCode = normalizeColorCode(raw?.colorCode)
+    const key = `${goodsId}|${colorCode}`
+    if (seen.has(key)) {
+      throw createValidationError(`同一张盘点单里「${goods.code} / 色号 ${colorCode}」重复出现`)
+    }
+    seen.add(key)
+
+    const actualQty = readNumber(raw?.actualQty)
+    if (actualQty < 0) throw createValidationError(`实盘数量不能为负：${goods.code}`)
+
+    // 账面数在**录入时**定格。过账时不再现取，保证盘点员核对过的差异就是落账的差异
+    const bookQty = raw?.bookQty !== undefined
+      ? readNumber(raw.bookQty)
+      : getStockBalanceQty(db, goodsId, colorCode, warehouseId)
+
+    insert.run(
+      orderId, goodsId,
+      String(raw?.code ?? goods.code ?? ''),
+      String(raw?.spec ?? goods.spec ?? ''),
+      colorCode,
+      String(raw?.unit ?? goods.unit ?? ''),
+      bookQty, actualQty,
+      String(raw?.remark ?? '').trim(),
+    )
+  }
+}
+
+function readCountType(value: unknown): StockCountType {
+  const raw = String(value ?? 'ROUTINE').trim().toUpperCase()
+  if (raw === 'OPENING' || raw === 'ROUTINE') return raw
+  throw createValidationError('盘点类型无效，应为 OPENING 或 ROUTINE')
+}
+
+function roundQty(value: number): number {
+  return Math.round(value * 10000) / 10000
+}
+
+function rowToOrder(row: Record<string, unknown>): StockCountOrder {
+  return {
+    id: Number(row.id),
+    orderNo: String(row.order_no ?? ''),
+    date: String(row.date ?? ''),
+    countType: String(row.count_type ?? 'ROUTINE') as StockCountType,
+    warehouseId: Number(row.warehouse_id ?? 0),
+    warehouseName: String(row.warehouse_name ?? ''),
+    status: String(row.status ?? 'DRAFT') as StockCountStatus,
+    remark: String(row.remark ?? ''),
+    createdBy: Number(row.created_by ?? 0),
+    createdByName: String(row.created_by_name ?? ''),
+    postedBy: Number(row.posted_by ?? 0),
+    postedByName: String(row.posted_by_name ?? ''),
+    postedAt: String(row.posted_at ?? ''),
+    createdAt: String(row.created_at ?? ''),
+    updatedAt: String(row.updated_at ?? ''),
+    itemCount: Number(row.item_count ?? 0),
+    gainQty: Number(row.gain_qty ?? 0),
+    lossQty: Number(row.loss_qty ?? 0),
+  }
+}
+
+function rowToItem(row: Record<string, unknown>): StockCountItem {
+  const bookQty = Number(row.book_qty ?? 0)
+  const actualQty = Number(row.actual_qty ?? 0)
+  return {
+    id: Number(row.id),
+    goodsId: Number(row.goods_id ?? 0),
+    code: String(row.code ?? ''),
+    spec: String(row.spec ?? ''),
+    colorCode: String(row.color_code ?? 'DF'),
+    unit: String(row.unit ?? ''),
+    bookQty,
+    actualQty,
+    diffQty: roundQty(actualQty - bookQty),
+    remark: String(row.remark ?? ''),
+  }
+}

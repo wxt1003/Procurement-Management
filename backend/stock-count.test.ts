@@ -1,0 +1,297 @@
+/**
+ * M1 测试：过账统一入口、负库存策略、盘点单生命周期、导入预检。
+ *
+ * 重点不是「能不能跑通」，而是几条容易在后续里程碑被悄悄破坏的约束：
+ * · 结存永远等于流水 SUM（结存只是冗余）
+ * · 同一来源明细行只能过账一次（幂等）
+ * · 负库存策略只拦「让结存变负的出库」，不拦改善性入库
+ * · 盘点差异取录入时的账面数快照，不是过账时现取
+ */
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import {
+  auditStockBalanceConsistency,
+  createGoods,
+  createStockCountOrder,
+  deleteStockCountOrder,
+  getDefaultWarehouseId,
+  getStockBalanceQty,
+  getStockCountOrder,
+  getStockCountOrders,
+  getStockMovements,
+  getStockNegativePolicy,
+  getStockStats,
+  openAppDatabase,
+  postStockCountOrder,
+  postStockMovement,
+  postStockMovements,
+  previewStockCountImport,
+  setStockNegativePolicy,
+  updateStockCountOrder,
+  voidStockCountOrder,
+  type AppDatabase,
+} from './db'
+
+const tempDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp', 'procurement-stock-count-'))
+let db: AppDatabase | null = null
+
+function expectError(action: () => unknown, fragment: string, message?: string) {
+  assert.throws(action, (error: Error) => {
+    assert.match(error.message, new RegExp(fragment), message ?? `期望错误包含「${fragment}」，实际是「${error.message}」`)
+    return true
+  })
+}
+
+try {
+  console.log('--- M1 过账入口与盘点单测试 ---')
+  db = openAppDatabase(path.join(tempDir, 'stock-count.db'))
+  const database = db
+  const warehouseId = getDefaultWarehouseId(database)
+
+  const tileA = createGoods(database, { code: '84301', brand: '路易多拉', spec: '400*800', unit: '片', price: 4.6 })
+  const tileB = createGoods(database, { code: '48006', brand: '路易多拉', spec: '400*800', unit: '片', price: 4.6 })
+  const tileC = createGoods(database, { code: 'R75154', spec: '750*1500', unit: '片', price: 70 })
+
+  /* ── 1. 过账入口：基本写入与结存回写 ─────────────────────── */
+  const first = postStockMovement(database, {
+    date: '2026-09-08', type: 'PURCHASE_IN', goodsId: tileA.id,
+    colorCode: '2605', qty: 700, costCents: 460, warehouseId,
+    sourceType: 'inbound_item', sourceLineId: 1,
+  })
+  assert.equal(first.balanceQty, 700)
+  assert.equal(first.wentNegative, false)
+  assert.equal(getStockBalanceQty(database, tileA.id, '2605', warehouseId), 700)
+
+  // 商品快照写死在流水上，不 JOIN 现取
+  const [mv] = getStockMovements(database, { goodsId: tileA.id }) as ReturnType<typeof getStockMovements> & unknown[]
+  assert.equal((mv as { code: string }).code, '84301', '流水应带上下单当时的编号快照')
+  assert.equal((mv as { spec: string }).spec, '400*800')
+  assert.equal((mv as { unit: string }).unit, '片')
+
+  // 色号留空归一到哨兵批次 DF
+  postStockMovement(database, {
+    date: '2026-09-08', type: 'PURCHASE_IN', goodsId: tileA.id, qty: 50, warehouseId,
+  })
+  assert.equal(getStockBalanceQty(database, tileA.id, 'DF', warehouseId), 50, '空色号应落到 DF')
+
+  /* ── 2. 幂等：同一来源明细行只能过账一次 ─────────────────── */
+  expectError(
+    () => postStockMovement(database, {
+      date: '2026-09-09', type: 'PURCHASE_IN', goodsId: tileA.id,
+      colorCode: '2605', qty: 700, warehouseId,
+      sourceType: 'inbound_item', sourceLineId: 1,
+    }),
+    '已经过账过了',
+    '重复过账应给人话，而不是把 SQLITE_CONSTRAINT 抛到界面',
+  )
+  assert.equal(getStockBalanceQty(database, tileA.id, '2605', warehouseId), 700, '重复过账被拒后结存不应变化')
+
+  // 无来源的手工流水不受幂等约束
+  postStockMovement(database, { date: '2026-09-09', type: 'MANUAL_ADJUST', goodsId: tileB.id, qty: 5, warehouseId })
+  postStockMovement(database, { date: '2026-09-09', type: 'MANUAL_ADJUST', goodsId: tileB.id, qty: 7, warehouseId })
+  assert.equal(getStockBalanceQty(database, tileB.id, 'DF', warehouseId), 12)
+
+  /* ── 3. 非法输入 ──────────────────────────────────────────── */
+  expectError(
+    () => postStockMovement(database, { date: '2026-09-09', type: 'SALES_OUT', goodsId: tileA.id, qty: 0, warehouseId }),
+    '数量不能为 0',
+  )
+  expectError(
+    () => postStockMovement(database, { date: '2026-09-09', type: 'SALES_OUT', goodsId: 999999, qty: -1, warehouseId }),
+    '商品不存在',
+  )
+
+  /* ── 4. 负库存策略 ────────────────────────────────────────── */
+  assert.equal(getStockNegativePolicy(database), 'WARN', '默认应为警告放行')
+
+  // WARN：允许变负，但要如实报告
+  const negative = postStockMovement(database, {
+    date: '2026-09-10', type: 'SALES_OUT', goodsId: tileC.id, qty: -30, warehouseId,
+  })
+  assert.equal(negative.balanceQty, -30)
+  assert.equal(negative.wentNegative, true, 'WARN 下放行，但必须把「变负了」报告给调用方')
+  assert.equal(getStockStats(database).negativeRows, 1)
+
+  // FORBID：拦截让结存变负的出库
+  setStockNegativePolicy(database, 'FORBID')
+  assert.equal(getStockNegativePolicy(database), 'FORBID')
+  expectError(
+    () => postStockMovement(database, {
+      date: '2026-09-10', type: 'SALES_OUT', goodsId: tileA.id, colorCode: '2605', qty: -800, warehouseId,
+    }),
+    '库存不足',
+  )
+  assert.equal(getStockBalanceQty(database, tileA.id, '2605', warehouseId), 700, '被拦后结存不应变化')
+
+  // 关键：已经是负数时，一笔让它变好的**入库**不该被拒——
+  // 拒绝一笔改善只会让账永远补不平
+  const recover = postStockMovement(database, {
+    date: '2026-09-11', type: 'PURCHASE_IN', goodsId: tileC.id, qty: 10, warehouseId,
+  })
+  assert.equal(recover.balanceQty, -20, 'FORBID 下仍应允许改善性入库，即使结存依然是负的')
+
+  // 恰好出到 0 不算负，应放行
+  postStockMovement(database, {
+    date: '2026-09-11', type: 'SALES_OUT', goodsId: tileB.id, qty: -12, warehouseId,
+  })
+  assert.equal(getStockBalanceQty(database, tileB.id, 'DF', warehouseId), 0, '出到 0 应放行')
+
+  // OFF：完全不校验
+  setStockNegativePolicy(database, 'OFF')
+  postStockMovement(database, { date: '2026-09-11', type: 'SALES_OUT', goodsId: tileB.id, qty: -5, warehouseId })
+  assert.equal(getStockBalanceQty(database, tileB.id, 'DF', warehouseId), -5)
+  expectError(() => setStockNegativePolicy(database, 'MAYBE'), '策略无效')
+  setStockNegativePolicy(database, 'WARN')
+
+  /* ── 5. 零结存不留行 ──────────────────────────────────────── */
+  postStockMovement(database, { date: '2026-09-11', type: 'PURCHASE_IN', goodsId: tileB.id, qty: 5, warehouseId })
+  const zeroRow = database.prepare(
+    'SELECT COUNT(*) AS c FROM stock_balances WHERE goods_id = ? AND color_code = ?',
+  ).get(tileB.id, 'DF') as { c: number }
+  assert.equal(zeroRow.c, 0, '结存归零后不应在 stock_balances 里留空行')
+
+  /* ── 6. 结存 = 流水 SUM ───────────────────────────────────── */
+  assert.deepEqual(auditStockBalanceConsistency(database), [], '结存应始终等于流水合计')
+
+  /* ── 7. 整单过账：任一行失败整单回滚 ─────────────────────── */
+  setStockNegativePolicy(database, 'FORBID')
+  const beforeBatch = getStockBalanceQty(database, tileA.id, '2605', warehouseId)
+  expectError(
+    () => postStockMovements(database, [
+      { date: '2026-09-12', type: 'SALES_OUT', goodsId: tileA.id, colorCode: '2605', qty: -100, warehouseId },
+      { date: '2026-09-12', type: 'SALES_OUT', goodsId: tileA.id, colorCode: '2605', qty: -9999, warehouseId },
+    ]),
+    '库存不足',
+  )
+  assert.equal(
+    getStockBalanceQty(database, tileA.id, '2605', warehouseId), beforeBatch,
+    '整单里有一行失败，前面成功的行也必须回滚',
+  )
+  setStockNegativePolicy(database, 'WARN')
+
+  /* ── 8. 盘点单：建单 → 改单 → 过账 ───────────────────────── */
+  const order = createStockCountOrder(database, {
+    date: '2026-09-20',
+    countType: 'ROUTINE',
+    warehouseId,
+    remark: '月度盘点',
+    items: [
+      // 账面 700，实盘 695 → 盘亏 5
+      { goodsId: tileA.id, colorCode: '2605', actualQty: 695 },
+      // 账面 50，实盘 58 → 盘盈 8
+      { goodsId: tileA.id, colorCode: 'DF', actualQty: 58 },
+      // 差异为 0，过账时应被跳过
+      { goodsId: tileB.id, colorCode: 'DF', actualQty: getStockBalanceQty(database, tileB.id, 'DF', warehouseId) },
+    ],
+  })
+  assert.match(order.orderNo, /^PD-\d{8}-\d{4}$/, '盘点单号应为 PD-YYYYMMDD-NNNN')
+  assert.equal(order.status, 'DRAFT')
+  assert.equal(order.itemCount, 3)
+  assert.equal(order.gainQty, 8)
+  assert.equal(order.lossQty, -5)
+
+  // 账面数在录入时定格
+  const detail = getStockCountOrder(database, order.id)
+  const lineA = detail.items?.find(item => item.colorCode === '2605')
+  assert.equal(lineA?.bookQty, 700, '账面数应是录入当时的快照')
+  assert.equal(lineA?.diffQty, -5)
+
+  // 同一 (编号, 色号) 不允许重复
+  expectError(
+    () => updateStockCountOrder(database, order.id, {
+      items: [
+        { goodsId: tileA.id, colorCode: '2605', actualQty: 1 },
+        { goodsId: tileA.id, colorCode: '2605', actualQty: 2 },
+      ],
+    }),
+    '重复出现',
+  )
+
+  // 关键：录入后、过账前，别的单据动了库存。差异仍按快照算，不按现值
+  postStockMovement(database, {
+    date: '2026-09-20', type: 'PURCHASE_IN', goodsId: tileA.id, colorCode: '2605', qty: 100, warehouseId,
+  })
+  assert.equal(getStockBalanceQty(database, tileA.id, '2605', warehouseId), 800)
+
+  const posted = postStockCountOrder(database, order.id, 0)
+  assert.equal(posted.order.status, 'POSTED')
+  assert.equal(posted.postedLines, 2, '差异为 0 的行不写流水')
+  assert.equal(posted.skippedLines, 1)
+  assert.equal(
+    getStockBalanceQty(database, tileA.id, '2605', warehouseId), 795,
+    '盘点差额按快照的 -5 落账（800 - 5），不是按现值重算',
+  )
+  assert.equal(getStockBalanceQty(database, tileA.id, 'DF', warehouseId), 58)
+
+  /* ── 9. 已过账的单不可改、不可删、不可再过账 ─────────────── */
+  expectError(() => updateStockCountOrder(database, order.id, { remark: 'x' }), '已过账')
+  expectError(() => deleteStockCountOrder(database, order.id), '已过账')
+  expectError(() => postStockCountOrder(database, order.id, 0), '已过账')
+  expectError(() => voidStockCountOrder(database, order.id), '已过账')
+
+  assert.deepEqual(auditStockBalanceConsistency(database), [], '盘点过账后结存仍应等于流水合计')
+
+  /* ── 10. 空明细不能过账；草稿可作废、可删除 ─────────────── */
+  const empty = createStockCountOrder(database, { date: '2026-09-20', warehouseId, items: [] })
+  expectError(() => postStockCountOrder(database, empty.id, 0), '没有明细')
+  deleteStockCountOrder(database, empty.id)
+
+  const voidable = createStockCountOrder(database, {
+    date: '2026-09-20', warehouseId,
+    items: [{ goodsId: tileC.id, actualQty: 3 }],
+  })
+  assert.equal(voidStockCountOrder(database, voidable.id).status, 'VOID')
+  expectError(() => postStockCountOrder(database, voidable.id, 0), '已作废')
+
+  /* ── 11. 期初建账走 OPENING 流水 ─────────────────────────── */
+  const openingOrder = createStockCountOrder(database, {
+    date: '2026-09-21', countType: 'OPENING', warehouseId,
+    items: [{ goodsId: tileC.id, colorCode: 'A1', actualQty: 120 }],
+  })
+  postStockCountOrder(database, openingOrder.id, 0)
+  const openingMv = getStockMovements(database, { goodsId: tileC.id, colorCode: 'A1' })
+  assert.ok(Array.isArray(openingMv))
+  assert.equal(openingMv[0].type, 'OPENING', '期初建账应写 OPENING 而不是 COUNT_ADJUST')
+
+  /* ── 12. 列表筛选 ────────────────────────────────────────── */
+  const postedOnly = getStockCountOrders(database, { status: 'POSTED' })
+  assert.ok(Array.isArray(postedOnly))
+  assert.ok(postedOnly.every(o => o.status === 'POSTED'))
+  const openingOnly = getStockCountOrders(database, { countType: 'OPENING' })
+  assert.ok(Array.isArray(openingOnly) && openingOnly.length === 1)
+
+  /* ── 13. 导入预检：四类问题都要分开报告，不静默丢弃 ─────── */
+  const preview = previewStockCountImport(database, [
+    { code: '84301', colorCode: '2605', actualQty: '700' },   // 正常
+    { code: '48006', colorCode: '', actualQty: '240' },        // 色号留空 → DF
+    { code: '84301', colorCode: '2605', actualQty: '800' },    // 重复
+    { code: '不存在的编号', colorCode: '', actualQty: '10' },   // 编号不存在
+    { code: 'R75154', colorCode: 'A1', actualQty: '-5' },      // 负数
+    { code: 'R75154', colorCode: 'A1', actualQty: 'abc' },     // 非数字
+    { code: '', colorCode: '', actualQty: '1' },               // 空编号，直接忽略
+  ], warehouseId)
+
+  assert.equal(preview.matched.length, 2)
+  assert.equal(preview.unknownCodes.length, 1)
+  assert.equal(preview.unknownCodes[0].code, '不存在的编号')
+  assert.equal(preview.duplicates.length, 1)
+  assert.equal(preview.invalidQty.length, 2)
+  assert.equal(preview.defaultedColorCount, 2, '色号留空的行数应被单独统计出来')
+
+  const matchedA = preview.matched.find(row => row.code === '84301')
+  assert.equal(matchedA?.colorCode, '2605')
+  assert.equal(matchedA?.bookQty, 795, '预检的账面数应取当前结存')
+  assert.equal(matchedA?.diffQty, -95)
+
+  // 编号匹配不分大小写——实际文件里大小写混用是常态
+  const caseInsensitive = previewStockCountImport(database, [{ code: 'r75154', actualQty: '1' }], warehouseId)
+  assert.equal(caseInsensitive.matched.length, 1, '编号匹配应忽略大小写')
+
+  expectError(() => previewStockCountImport(database, 'not-an-array' as unknown, warehouseId), '格式无效')
+
+  console.log('M1 过账入口与盘点单测试通过')
+} finally {
+  db?.close()
+  fs.rmSync(tempDir, { recursive: true, force: true })
+}

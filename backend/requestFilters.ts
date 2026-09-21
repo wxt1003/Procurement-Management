@@ -6,6 +6,7 @@ import type {
   PurchaseOrderFilters,
   QuoteFilters,
   StockBalanceFilters,
+  StockCountFilters,
   StockMovementFilters,
   SupplierFilters,
   TodoFilters,
@@ -23,6 +24,19 @@ export function readStockBalanceFilters(url: URL): StockBalanceFilters {
     // 原样透传字符串，由 db 层的 readBoolean 归一——'false' 直接 Boolean() 会是 true
     onlyNonZero: url.searchParams.get('onlyNonZero') ?? undefined,
     onlyNegative: url.searchParams.get('onlyNegative') ?? undefined,
+    page: readOptionalNumber(url.searchParams.get('page')),
+    pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
+  }
+}
+
+export function readStockCountFilters(url: URL): StockCountFilters {
+  return {
+    search: url.searchParams.get('search') || undefined,
+    status: url.searchParams.get('status') || undefined,
+    countType: url.searchParams.get('countType') || undefined,
+    warehouseId: readOptionalNumber(url.searchParams.get('warehouseId')),
+    dateFrom: url.searchParams.get('dateFrom') || undefined,
+    dateTo: url.searchParams.get('dateTo') || undefined,
     page: readOptionalNumber(url.searchParams.get('page')),
     pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
   }

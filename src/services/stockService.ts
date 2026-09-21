@@ -16,6 +16,7 @@ import type {
   StockBalanceFilters,
   StockMovement,
   StockMovementFilters,
+  StockNegativePolicy,
   StockStats,
   Warehouse,
 } from '../types'
@@ -69,11 +70,32 @@ export async function getStockMovementsPaged(
   catch { return { rows: [], total: 0, page: filters.page, pageSize: filters.pageSize } }
 }
 
+/* ── 负库存策略 ───────────────────────────────────────────── */
+
+/**
+ * 取不到时降级为 WARN 而不是 FORBID：接口抖一下就把开单全拦下来，
+ * 比放行一笔可能的负库存危害大得多。
+ */
+export async function getStockNegativePolicy(): Promise<StockNegativePolicy> {
+  try { return await apiGet<StockNegativePolicy>('/api/stock/settings/negative-policy') }
+  catch { return 'WARN' }
+}
+
+export async function setStockNegativePolicy(policy: StockNegativePolicy): Promise<StockNegativePolicy> {
+  return apiPut<StockNegativePolicy>('/api/stock/settings/negative-policy', { policy })
+}
+
 /* ── 权限 ─────────────────────────────────────────────────── */
 
 export async function getPermissionDefinitions(): Promise<PermissionDefinition[]> {
   try { return await apiGet<PermissionDefinition[]>('/api/permissions/definitions') }
   catch (e) { console.error('[stock:getPermissionDefinitions] failed:', e); return [] }
+}
+
+/** 当前登录用户自己的权限。管理员返回全集。 */
+export async function getMyPermissions(): Promise<PermissionKey[]> {
+  try { return await apiGet<PermissionKey[]>('/api/auth/me/permissions') }
+  catch (e) { console.error('[stock:getMyPermissions] failed:', e); return [] }
 }
 
 export async function getUserPermissions(userId: number): Promise<PermissionKey[]> {

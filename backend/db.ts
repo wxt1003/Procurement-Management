@@ -47,6 +47,9 @@ export type {
   SpecProfileFilters,
   SpecProfileInput,
   StockBalanceFilters,
+  StockCountFilters,
+  StockCountItemInput,
+  StockCountOrderInput,
   StockMovementFilters,
   StockMovementType,
   SupplierFilters,
@@ -101,7 +104,9 @@ export { addPaymentMethod, deletePaymentMethod, getPaymentBalancesBeforeDate, ge
 export type { PaymentMethodUsage, PaymentMethodUsageItem } from './db/settings'
 export { SPEC_RENAME_SECURITY_THRESHOLD, createSpecProfile, deleteSpecProfile, getSpecProfiles, getSpecSizeCoverage, previewRenameSpecSize, renameSpecSize, setDefaultSpecProfile, updateSpecProfile } from './db/specProfile'
 export type { SpecSizeRenamePlan } from './db/specProfile'
-export { auditStockBalanceConsistency, getDefaultWarehouseId, getStockBalanceQty, getStockBalances, getStockMovements, getStockStats, getWarehouses, normalizeColorCode } from './db/stock'
-export type { StockBalance, StockConsistencyIssue, StockMovement, StockStats, Warehouse } from './db/stock'
+export { auditStockBalanceConsistency, getDefaultWarehouseId, getStockBalanceQty, getStockBalances, getStockMovements, getStockNegativePolicy, getStockStats, getWarehouses, normalizeColorCode, postStockMovement, postStockMovements, refreshStockBalance, setStockNegativePolicy } from './db/stock'
+export type { StockBalance, StockConsistencyIssue, StockMovement, StockMovementInput, StockNegativePolicy, StockPostResult, StockStats, Warehouse } from './db/stock'
+export { STOCK_COUNT_SOURCE_TYPE, createStockCountOrder, deleteStockCountOrder, getNextStockCountNo, getStockCountOrder, getStockCountOrders, postStockCountOrder, previewStockCountImport, updateStockCountOrder, voidStockCountOrder } from './db/stockCount'
+export type { StockCountImportPreview, StockCountItem, StockCountOrder, StockCountPostResult, StockCountStatus, StockCountType } from './db/stockCount'
 export { addSupplierType, createSupplier, deleteSupplier, deleteSupplierType, getSupplierTypes, getSuppliers, updateSupplier, updateSupplierType } from './db/supplier'
 export { createTodoTask, deleteTodoTask, getTodoTasks, reorderTodoTasks, updateTodoTask } from './db/todo'

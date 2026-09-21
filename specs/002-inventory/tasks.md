@@ -88,23 +88,30 @@ graph TD
 > **Q1 已定**：Excel 导入与手工逐条**两种都做**。
 
 - [x] **T1.1** ~~确认 Q1~~ 已定稿
-- [ ] **T1.2** `backend/schema.ts`：`stock_count_orders` + `stock_count_items` 建表 + 索引 + 抬版本号
-- [ ] **T1.3** **`postStockMovement()` 统一过账入口**（`backend/db/stock.ts`）：所有单据的库存变动都经此一处——写流水 + 回写 `stock_balances`。**后续所有单据类型共用，不得各写各的**
-- [ ] **T1.3b** **负库存策略校验挂在 `postStockMovement()` 内**：任何使 `(goods_id, color_code, warehouse_id)` 结存变负的过账，按全局策略拒绝 / 告警 / 放行。这样 M3 销售出库、M4 采购退货与**红冲入库单**自动继承校验，不会漏（见 plan §D9）
-- [ ] **T1.3c** 系统设置加「负库存策略」（`app_settings` 键 `stock_negative_policy`：不允许负库存 / 警告放行 / 不校验，默认警告放行）。**全局生效，不按客户区分**
-- [ ] **T1.4** 过账幂等：同一明细行只能过账一次（依赖 `idx_stock_mv_source` 唯一索引）
-- [ ] **T1.4b** `backend/db/stockCount.ts`：建盘点单、录入明细、提交过账（`OPENING` / `COUNT_ADJUST`）、作废
-- [ ] **T1.5** `backend/server.ts` 路由 + `src/services/stockCountService.ts` + 类型
-- [ ] **T1.6** `src/views/StockView.vue`（库存台账）：结存列表、编号/品牌/规格/色号筛选、**默认只看有结存的**（3161 条档案里仅 344 条有进货记录，全量展示会是三千行零）
-- [ ] **T1.7** 台账顶部指标条：总编号数、总结存量、**DF 池占比**（见 plan §2 D1 运营风险）
-- [ ] **T1.8** `[P]` 流水下钻抽屉：点结存行 → 侧滑显示该 `(编号,色号)` 的全部流水（遵守宪法 §V 三级容器：查阅用 Drawer）
-- [ ] **T1.9a** 盘点录入 · **Excel 批量导入**（期初 344 行主力）：列 `编号/色号/实盘数量`，色号留空归 `DF`；复用现有 `readDelimitedRows`（`src/utils/excel.ts`，`SupplierView`/`GoodsView` 已在用）
-- [ ] **T1.9b** 导入预检：编号匹配 / 不存在 / 色号留空 / 数量为 0 四类分别计数，**不匹配的不静默丢弃**，列出让用户选「就地建档 / 改编号 / 忽略」
-- [ ] **T1.9c** 盘点录入 · **手工逐条**（日常盘点）：编号回车识别，**账面数实时带出并当场算差异**
-- [ ] **T1.9d** 前端列权限标记机制（**从 M0 移入**）：列定义支持 `requiresPermission: 'view.cost'`，渲染时自动隐藏。后端脱敏已在 M0 完成（`maskCostFields`），这是前端那一半
-- [ ] **T1.10** `src/router/index.ts` + `ProcurementTopNav.vue` 加「库存管理」入口
-- [ ] **T1.11** `backend/stock-count.test.ts`：过账正确性、重复过账被拒、结存 = 流水 SUM
-- [ ] **T1.12** 门禁自检（4 道）
+- [x] **T1.2** `backend/schema.ts`：`stock_count_orders` + `stock_count_items` 建表 + 索引 + 抬版本号
+- [x] **T1.3** **`postStockMovement()` 统一过账入口**（`backend/db/stock.ts`）：所有单据的库存变动都经此一处——写流水 + 回写 `stock_balances`。**后续所有单据类型共用，不得各写各的**
+- [x] **T1.3b** **负库存策略校验挂在 `postStockMovement()` 内**：任何使 `(goods_id, color_code, warehouse_id)` 结存变负的过账，按全局策略拒绝 / 告警 / 放行。这样 M3 销售出库、M4 采购退货与**红冲入库单**自动继承校验，不会漏（见 plan §D9）
+- [x] **T1.3c** 系统设置加「负库存策略」（`app_settings` 键 `stock_negative_policy`：不允许负库存 / 警告放行 / 不校验，默认警告放行）。**全局生效，不按客户区分**
+- [x] **T1.4** 过账幂等：同一明细行只能过账一次（依赖 `idx_stock_mv_source` 唯一索引）
+- [x] **T1.4b** `backend/db/stockCount.ts`：建盘点单、录入明细、提交过账（`OPENING` / `COUNT_ADJUST`）、作废
+- [x] **T1.5** `backend/server.ts` 路由 + `src/services/stockCountService.ts` + 类型
+- [x] **T1.6** `src/views/StockView.vue`（库存台账）：结存列表、编号/品牌/规格/色号筛选、**默认只看有结存的**（3161 条档案里仅 344 条有进货记录，全量展示会是三千行零）
+- [x] **T1.7** 台账顶部指标条：总编号数、总结存量、**DF 池占比**（见 plan §2 D1 运营风险）
+- [x] **T1.8** `[P]` 流水下钻抽屉：点结存行 → 侧滑显示该 `(编号,色号)` 的全部流水（遵守宪法 §V 三级容器：查阅用 Drawer）
+- [x] **T1.9a** 盘点录入 · **Excel 批量导入**（期初 344 行主力）：列 `编号/色号/实盘数量`，色号留空归 `DF`；复用现有 `readDelimitedRows`（`src/utils/excel.ts`，`SupplierView`/`GoodsView` 已在用）
+- [x] **T1.9b** 导入预检：匹配成功 / 编号不存在 / 数量非法 / 重复行 / 色号留空 五类分别计数并列出样本，**不匹配的不静默丢弃**
+  > 实际实现是「列出来 + 说明这些行不会被导入」，**没有做「就地建档」的内联动作**——
+  > 建档要填品牌/规格/单位/供应商，塞进导入预检弹窗会让这个界面变成第二个商品档案页。
+  > 用户需先去商品资料库建档再重新导入。若实际用起来嫌绕，M2 再补内联建档。
+- [x] **T1.9c** 盘点录入 · **手工逐条**（日常盘点）：编号回车识别，**账面数实时带出并当场算差异**
+- [x] **T1.9d** 前端按权限隐藏成本列（**从 M0 移入**）：`usePermissions()` 组合式函数 + 列上 `v-if="canViewCost"`。后端脱敏已在 M0 完成（`maskCostFields`），这是前端那一半
+  > **没有做通用的 `requiresPermission` 列定义机制**——全项目目前只有「最近进价」一列需要按权限隐藏，
+  > 为一列造一套声明式框架是过度设计。等 M6 成本/毛利列多起来再抽。
+- [x] **T1.10** `src/router/index.ts` 加 `/stock`、`/stock-counts` 路由 + `src/config/navigation.ts` 加「库存台账」入口
+  > 计划里写的 `ProcurementTopNav.vue` 是个**已经不再被渲染的旧组件**（`App.vue` 用的是 `AppSidebar`，
+  > 数据源是 `config/navigation.ts`）。后续里程碑加导航项都改到 `navigation.ts`。
+- [x] **T1.11** `backend/stock-count.test.ts` + **`backend/stock-api.test.ts`**：过账正确性、重复过账被拒、结存 = 流水 SUM、负库存三策略、账面数快照语义、整单回滚、导入预检四类问题、路由顺序、权限 403、`view.cost` 在 HTTP 边界脱敏
+- [x] **T1.12** 门禁自检：`vue-tsc` ✅ 0 错误 · `npm test` ✅ 全通过 · `npm run build` ✅ 打包成功（仅剩既有的 chunk 体积告警）
 - [ ] **T1.13** 用户验收 → 合并 → **用户线下执行实物盘点建账**
 
 ---

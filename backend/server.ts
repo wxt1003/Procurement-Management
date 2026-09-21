@@ -3,6 +3,19 @@ import crypto from 'node:crypto'
 import packageJson from '../package.json'
 import {
   PERMISSION_DEFINITIONS,
+  PERMISSION_KEYS,
+  assertPermission,
+  createStockCountOrder,
+  deleteStockCountOrder,
+  getNextStockCountNo,
+  getStockCountOrder,
+  getStockCountOrders,
+  getStockNegativePolicy,
+  postStockCountOrder,
+  previewStockCountImport,
+  setStockNegativePolicy,
+  updateStockCountOrder,
+  voidStockCountOrder,
   addGoodsSpec,
   addGoodsUnit,
   addLog,
@@ -182,6 +195,7 @@ import {
   readPurchaseFilters,
   readPurchaseOrderFilters,
   readStockBalanceFilters,
+  readStockCountFilters,
   readStockMovementFilters,
   readQuoteFilters,
   readSupplierFilters,
@@ -646,6 +660,19 @@ async function routeProtectedRequest(
     return
   }
 
+  // 自查权限：任何登录用户都能问「我有什么权限」。前端据此隐藏成本列、
+  // 置灰无权限的按钮。真正的拦截在后端，前端只是别让用户点了才被拒。
+  if (req.method === 'GET' && pathname === '/api/auth/me/permissions') {
+    const user = requireAuth(req)
+    sendJson(res, 200, {
+      ok: true,
+      data: user.isSystemAdmin
+        ? PERMISSION_DEFINITIONS.map(item => item.key)
+        : getUserPermissions(context.db, user.id),
+    })
+    return
+  }
+
   // 必须排在下面的 PUT /api/users/ 前缀路由之前，否则 /api/users/2/permissions 会被它吃掉
   if (req.method === 'GET' && pathname.startsWith('/api/users/') && pathname.endsWith('/permissions')) {
     requireAdmin(req)
@@ -697,6 +724,94 @@ async function routeProtectedRequest(
   if (req.method === 'GET' && pathname === '/api/stock/movements') {
     requireAuth(req)
     sendJson(res, 200, { ok: true, data: getStockMovements(context.db, readStockMovementFilters(url)) })
+    return
+  }
+
+  // 负库存策略：全局生效，不按客户区分。读给所有登录用户（开单界面要据此决定拦还是提示），
+  // 写只给管理员
+  if (req.method === 'GET' && pathname === '/api/stock/settings/negative-policy') {
+    requireAuth(req)
+    sendJson(res, 200, { ok: true, data: getStockNegativePolicy(context.db) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname === '/api/stock/settings/negative-policy') {
+    requireAdmin(req)
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: setStockNegativePolicy(context.db, body?.policy) })
+    return
+  }
+
+  /* ── 进销存 · 盘点单 ── */
+
+  if (req.method === 'GET' && pathname === '/api/stock-counts/next-number') {
+    requireAuth(req)
+    sendJson(res, 200, { ok: true, data: getNextStockCountNo(context.db) })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/stock-counts/import-preview') {
+    requireAuth(req)
+    const body = await readJsonBody(req)
+    sendJson(res, 200, {
+      ok: true,
+      data: previewStockCountImport(context.db, body?.rows, body?.warehouseId),
+    })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/stock-counts') {
+    requireAuth(req)
+    sendJson(res, 200, { ok: true, data: getStockCountOrders(context.db, readStockCountFilters(url)) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname.startsWith('/api/stock-counts/')) {
+    requireAuth(req)
+    const id = readRouteId(pathname, '/api/stock-counts/')
+    sendJson(res, 200, { ok: true, data: getStockCountOrder(context.db, id) })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/stock-counts') {
+    const user = requireAuth(req)
+    const body = await readJsonBody(req)
+    sendJson(res, 200, {
+      ok: true,
+      data: createStockCountOrder(context.db, { ...body, operatorId: user.id }),
+    })
+    return
+  }
+
+  // 过账会直接改库存，所以要 stock.count.approve；建单/改草稿不需要
+  if (req.method === 'POST' && /^\/api\/stock-counts\/\d+\/post$/.test(pathname)) {
+    const user = requireAuth(req)
+    assertPermission(context.db, user.id, PERMISSION_KEYS.STOCK_COUNT_APPROVE)
+    const id = readRouteId(pathname.slice(0, -'/post'.length), '/api/stock-counts/')
+    sendJson(res, 200, { ok: true, data: postStockCountOrder(context.db, id, user.id) })
+    return
+  }
+
+  if (req.method === 'POST' && /^\/api\/stock-counts\/\d+\/void$/.test(pathname)) {
+    requireAuth(req)
+    const id = readRouteId(pathname.slice(0, -'/void'.length), '/api/stock-counts/')
+    sendJson(res, 200, { ok: true, data: voidStockCountOrder(context.db, id) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname.startsWith('/api/stock-counts/')) {
+    requireAuth(req)
+    const id = readRouteId(pathname, '/api/stock-counts/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: updateStockCountOrder(context.db, id, body) })
+    return
+  }
+
+  if (req.method === 'DELETE' && pathname.startsWith('/api/stock-counts/')) {
+    requireAuth(req)
+    const id = readRouteId(pathname, '/api/stock-counts/')
+    deleteStockCountOrder(context.db, id)
+    sendJson(res, 200, { ok: true, data: null })
     return
   }
 
@@ -1878,6 +1993,7 @@ function getMutationTopics(req: IncomingMessage) {
     if (pathname.startsWith('/api/debt/transactions')) topics.add('deposits')
   }
   if (pathname.startsWith('/api/stock') || pathname.startsWith('/api/warehouses')) topics.add('stock')
+  // 盘点过账会改库存，但过账本身不改商品档案——只刷 stock 即可
   if (pathname.startsWith('/api/goods')) topics.add('goods')
   // 规格实体挂在商品档案上，复用 goods topic，不新增 DataSyncTopic
   if (pathname.startsWith('/api/spec-profiles')) topics.add('goods')

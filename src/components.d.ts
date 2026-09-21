@@ -86,6 +86,8 @@ declare module 'vue' {
     SalarySummaryPrintSheet: typeof import('./components/attendance/SalarySummaryPrintSheet.vue')['default']
     SearchBox: typeof import('./components/common/SearchBox.vue')['default']
     StatusPill: typeof import('./components/common/StatusPill.vue')['default']
+    StockCountFormModal: typeof import('./components/stock/StockCountFormModal.vue')['default']
+    StockMovementDrawer: typeof import('./components/stock/StockMovementDrawer.vue')['default']
     SupplierFormModal: typeof import('./components/supplier/SupplierFormModal.vue')['default']
     TabRow: typeof import('./components/layout/TabRow.vue')['default']
     ThemeSwitcher: typeof import('./components/layout/ThemeSwitcher.vue')['default']

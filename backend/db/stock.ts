@@ -1,9 +1,9 @@
 /**
- * 进销存 · 库存内核的**只读查询层**（M0）。
+ * 进销存 · 库存内核：查询 + **过账统一入口**。
  *
- * 这一期刻意不开放任何写入口：过账统一入口 postStockMovement() 要等 M1 才建，
- * 届时所有单据的库存变动都必须经过它一处——负库存策略校验也挂在那里，
- * 这样 M3 销售出库、M4 采购退货与红冲入库单自动继承校验，不会漏。
+ * 所有单据的库存变动都必须经过 postStockMovement()，不得各写各的 INSERT。
+ * 负库存策略校验挂在这一处，于是 M3 销售出库、M4 采购退货与**红冲采购入库单**
+ * 自动继承校验——最后这个场景最容易被忽略：货已卖出后再冲销入库单，结存会变负。
  *
  * 依赖方向：goods ← purchase ← stock，不得反向（见 backend/db.ts 顶部说明）。
  *
@@ -16,14 +16,24 @@
 import {
   type StockBalanceFilters,
   type StockMovementFilters,
+  type StockMovementType,
 } from '../models'
 import {
   DEFAULT_COLOR_CODE,
 } from '../schema'
 import {
   type AppDatabase,
+  createValidationError,
+  getSetting,
+  normalizeIsoDate,
+  nowLocal,
+  readNumber,
   readPositiveNumber,
+  setSetting,
 } from './core'
+import {
+  maskCostFieldsAll,
+} from './permission'
 
 /* ── 仓库 ─────────────────────────────────────────────────── */
 
@@ -80,6 +90,12 @@ export interface StockBalance {
   warehouseName: string
   qty: number
   updatedAt: string
+  /**
+   * 该格子最近一笔入库的成本（整数分）。无 `view.cost` 权限时被置 null。
+   * 取「最近一笔」而不是加权平均：M6 才做成本核算，在那之前给个参考值，
+   * 并且明确它只是参考，不参与任何计算。
+   */
+  lastCostCents: number | null
 }
 
 export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters = {}) {
@@ -122,11 +138,19 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
   }
 
   const whereSql = where.join(' AND ')
+  // 最近一笔入库的成本：相关子查询而不是 JOIN 聚合，因为它只在分页后的
+  // 几十行上求值，比先把全表的入库流水聚合一遍便宜得多
   const sql = `
     SELECT
       b.goods_id, b.color_code, b.warehouse_id, b.qty, b.updated_at,
       g.code, g.brand, g.spec, g.spec_unit, g.unit,
-      w.name AS warehouse_name
+      w.name AS warehouse_name,
+      (
+        SELECT m.cost_cents FROM stock_movements m
+        WHERE m.goods_id = b.goods_id AND m.color_code = b.color_code
+          AND m.warehouse_id = b.warehouse_id AND m.qty > 0 AND m.cost_cents > 0
+        ORDER BY m.date DESC, m.id DESC LIMIT 1
+      ) AS last_cost_cents
     FROM stock_balances b
     JOIN goods g ON g.id = b.goods_id
     LEFT JOIN warehouses w ON w.id = b.warehouse_id
@@ -145,11 +169,15 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
     const rows = (db.prepare(`${sql} LIMIT ? OFFSET ?`)
       .all(...params, pageSize, (page - 1) * pageSize) as Record<string, unknown>[])
       .map(rowToStockBalance)
-    return { rows, total, page, pageSize }
+    return { rows: maskCostFieldsAll(db, rows, BALANCE_COST_FIELDS), total, page, pageSize }
   }
 
-  return (db.prepare(sql).all(...params) as Record<string, unknown>[]).map(rowToStockBalance)
+  const rows = (db.prepare(sql).all(...params) as Record<string, unknown>[]).map(rowToStockBalance)
+  return maskCostFieldsAll(db, rows, BALANCE_COST_FIELDS)
 }
+
+/** 结存行上属于「成本」的字段。脱敏走 permission.ts 的统一出口，不在这里手写 null。 */
+const BALANCE_COST_FIELDS = ['lastCostCents'] as const
 
 function rowToStockBalance(row: Record<string, unknown>): StockBalance {
   return {
@@ -164,6 +192,7 @@ function rowToStockBalance(row: Record<string, unknown>): StockBalance {
     warehouseName: String(row.warehouse_name ?? ''),
     qty: Number(row.qty ?? 0),
     updatedAt: String(row.updated_at ?? ''),
+    lastCostCents: row.last_cost_cents == null ? null : Number(row.last_cost_cents),
   }
 }
 
@@ -260,11 +289,14 @@ export function getStockMovements(db: AppDatabase, filters: StockMovementFilters
     const rows = (db.prepare(`${sql} LIMIT ? OFFSET ?`)
       .all(...params, pageSize, (page - 1) * pageSize) as Record<string, unknown>[])
       .map(rowToStockMovement)
-    return { rows, total, page, pageSize }
+    return { rows: maskCostFieldsAll(db, rows, MOVEMENT_COST_FIELDS), total, page, pageSize }
   }
 
-  return (db.prepare(sql).all(...params) as Record<string, unknown>[]).map(rowToStockMovement)
+  const rows = (db.prepare(sql).all(...params) as Record<string, unknown>[]).map(rowToStockMovement)
+  return maskCostFieldsAll(db, rows, MOVEMENT_COST_FIELDS)
 }
+
+const MOVEMENT_COST_FIELDS = ['costCents'] as const
 
 function rowToStockMovement(row: Record<string, unknown>): StockMovement {
   return {
@@ -400,6 +432,198 @@ export function auditStockBalanceConsistency(db: AppDatabase): StockConsistencyI
     balanceQty: Number(row.balance_qty ?? 0),
     movementQty: Number(row.movement_qty ?? 0),
   }))
+}
+
+/* ── 负库存策略 ───────────────────────────────────────────── */
+
+/**
+ * 口径是「不允许出现**负库存**」，不是「不允许超卖」——前者范围大得多。
+ * 会让结存变负的操作有四类：销售出库、采购退货出库、红冲采购入库单、以及
+ * 手工调整。散在各单据里写校验必然漏，所以统一挂在 postStockMovement()。
+ *
+ * 全局生效，**不按客户区分**。
+ */
+export type StockNegativePolicy = 'FORBID' | 'WARN' | 'OFF'
+
+const NEGATIVE_POLICY_KEY = 'stock_negative_policy'
+const NEGATIVE_POLICIES: StockNegativePolicy[] = ['FORBID', 'WARN', 'OFF']
+
+export function getStockNegativePolicy(db: AppDatabase): StockNegativePolicy {
+  const raw = getSetting(db, NEGATIVE_POLICY_KEY).trim().toUpperCase()
+  return (NEGATIVE_POLICIES as string[]).includes(raw)
+    ? raw as StockNegativePolicy
+    : 'WARN' // 默认警告放行：一上来就严格禁止会把「先开单后补货」的现实场景堵死
+}
+
+export function setStockNegativePolicy(db: AppDatabase, value: unknown): StockNegativePolicy {
+  const raw = String(value ?? '').trim().toUpperCase()
+  if (!(NEGATIVE_POLICIES as string[]).includes(raw)) {
+    throw createValidationError('库存校验策略无效，应为 FORBID / WARN / OFF 之一')
+  }
+  setSetting(db, NEGATIVE_POLICY_KEY, raw)
+  return raw as StockNegativePolicy
+}
+
+/* ── 过账统一入口 ─────────────────────────────────────────── */
+
+export interface StockMovementInput {
+  date?: unknown
+  type: StockMovementType
+  goodsId: number
+  code?: unknown
+  spec?: unknown
+  colorCode?: unknown
+  unit?: unknown
+  warehouseId?: unknown
+  /** 入为正、出为负。0 无意义，会被拒绝 */
+  qty: number
+  /** 整数分。出库方向本期不参与成本计算，但字段照样落库，M6 算毛利时不必回填 */
+  costCents?: unknown
+  sourceType?: unknown
+  /** 指向来源单据的**明细行**。与 sourceType 组成幂等键 */
+  sourceLineId?: unknown
+  operatorId?: unknown
+  remark?: unknown
+}
+
+export interface StockPostResult {
+  movementId: number
+  goodsId: number
+  colorCode: string
+  warehouseId: number
+  /** 过账后的结存 */
+  balanceQty: number
+  /** 这笔过账是否把结存推成了负数（WARN 策略下会发生，调用方据此提示/记录） */
+  wentNegative: boolean
+}
+
+/**
+ * 写一条库存流水并回写结存。**所有单据的库存变动都走这里。**
+ *
+ * better-sqlite3 的事务可以嵌套（内部用 SAVEPOINT），所以调用方在自己的
+ * 事务里逐行调用是安全的，不必把整单的逻辑塞进来。
+ */
+export function postStockMovement(db: AppDatabase, input: StockMovementInput): StockPostResult {
+  const post = db.transaction((data: StockMovementInput): StockPostResult => {
+    const qty = readNumber(data.qty)
+    if (!Number.isFinite(qty) || qty === 0) {
+      throw createValidationError('库存变动数量不能为 0')
+    }
+    const goodsId = readPositiveNumber(data.goodsId)
+    if (!goodsId) throw createValidationError('库存流水必须关联商品')
+
+    const colorCode = normalizeColorCode(data.colorCode)
+    const warehouseId = readPositiveNumber(data.warehouseId) ?? getDefaultWarehouseId(db)
+    const sourceType = String(data.sourceType ?? '').trim()
+    const sourceLineId = readPositiveNumber(data.sourceLineId) ?? 0
+
+    // 商品快照：写死在流水上，不 JOIN 现取。商品档案会改，改了不该让历史流水跟着变
+    const goods = db.prepare('SELECT code, spec, unit FROM goods WHERE id = ?')
+      .get(goodsId) as { code?: string; spec?: string; unit?: string } | undefined
+    if (!goods) throw createValidationError(`商品不存在（ID:${goodsId}）`)
+
+    /* 负库存校验 ——
+       只在「这笔让结存变负」时拦截。已经是负数时，一笔让它变好的入库
+       （qty > 0）不该被拒——拒绝一笔改善只会让账永远补不平。 */
+    const before = getStockBalanceQty(db, goodsId, colorCode, warehouseId)
+    const after = roundQty(before + qty)
+    const wentNegative = after < 0
+    if (wentNegative && qty < 0 && getStockNegativePolicy(db) === 'FORBID') {
+      const code = String(goods.code ?? goodsId)
+      throw createValidationError(
+        `库存不足：${code}（色号 ${colorCode}）当前 ${before}，本次出库 ${Math.abs(qty)}，将变为 ${after}。`
+        + '系统设置为「不允许负库存」，请先入库或调整数量。',
+      )
+    }
+
+    let movementId: number
+    try {
+      const result = db.prepare(`
+        INSERT INTO stock_movements
+          (date, type, goods_id, code, spec, color_code, unit, warehouse_id, qty,
+           cost_cents, source_type, source_line_id, operator_id, remark, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        normalizeIsoDate(data.date),
+        data.type,
+        goodsId,
+        String(data.code ?? goods.code ?? ''),
+        String(data.spec ?? goods.spec ?? ''),
+        colorCode,
+        String(data.unit ?? goods.unit ?? ''),
+        warehouseId,
+        qty,
+        Math.trunc(readNumber(data.costCents)),
+        sourceType,
+        sourceLineId,
+        readPositiveNumber(data.operatorId) ?? 0,
+        String(data.remark ?? '').trim(),
+        nowLocal(),
+      )
+      movementId = Number(result.lastInsertRowid)
+    } catch (error) {
+      // 幂等键撞车时给一句人话，别把 SQLITE_CONSTRAINT 原样抛到界面上
+      if (String((error as Error).message).includes('UNIQUE') && sourceType) {
+        throw createValidationError(
+          `该单据明细已经过账过了（${sourceType}#${sourceLineId}），不会重复入账`,
+        )
+      }
+      throw error
+    }
+
+    const balanceQty = refreshStockBalance(db, goodsId, colorCode, warehouseId)
+    return { movementId, goodsId, colorCode, warehouseId, balanceQty, wentNegative }
+  })
+  return post(input)
+}
+
+/** 整单过账。逐行走同一个入口，任一行失败整单回滚。 */
+export function postStockMovements(db: AppDatabase, rows: StockMovementInput[]): StockPostResult[] {
+  const postAll = db.transaction((items: StockMovementInput[]) => items.map(item => postStockMovement(db, item)))
+  return postAll(rows)
+}
+
+/**
+ * 按流水重算某一格的结存并回写。**结存永远是算出来的，不做增量加减**——
+ * 增量累加一旦中途出错就再也对不齐，而全量重算的代价在这个数据量下可以忽略。
+ */
+export function refreshStockBalance(
+  db: AppDatabase,
+  goodsId: number,
+  colorCode: string,
+  warehouseId: number,
+): number {
+  const row = db.prepare(`
+    SELECT COALESCE(SUM(qty), 0) AS qty FROM stock_movements
+    WHERE goods_id = ? AND color_code = ? AND warehouse_id = ?
+  `).get(goodsId, colorCode, warehouseId) as { qty: number }
+  const qty = roundQty(Number(row.qty ?? 0))
+
+  if (qty === 0) {
+    // 零结存不留行：台账默认「只看有结存的」，留着只会让 3161 条档案里的空行回来
+    db.prepare('DELETE FROM stock_balances WHERE goods_id = ? AND color_code = ? AND warehouse_id = ?')
+      .run(goodsId, colorCode, warehouseId)
+    return 0
+  }
+
+  db.prepare(`
+    INSERT INTO stock_balances (goods_id, color_code, warehouse_id, qty, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(goods_id, color_code, warehouse_id)
+    DO UPDATE SET qty = excluded.qty, updated_at = excluded.updated_at
+  `).run(goodsId, colorCode, warehouseId, qty, nowLocal())
+  return qty
+}
+
+/**
+ * 数量按 4 位小数收敛。
+ *
+ * 瓷砖按片计是整数，但散装/称重会有小数，而浮点求和会攒出
+ * 0.30000000000000004 这种尾巴——结存跟流水 SUM 逐位比对时它就是一条假差异。
+ * 4 位足够覆盖业务精度（宪法：散装/称重数量保留 2~4 位）。
+ */
+function roundQty(value: number): number {
+  return Math.round(value * 10000) / 10000
 }
 
 /* ── 工具 ─────────────────────────────────────────────────── */

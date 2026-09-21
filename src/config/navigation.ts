@@ -19,6 +19,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: '核心业务',
     items: [
       { path: '/purchase', label: '进货管理', icon: 'receipt' },
+      { path: '/stock', label: '库存台账', icon: 'box' },
       { path: '/account', label: '每日流水', icon: 'table' },
       { path: '/todo', label: '待办事项', icon: 'checklist' },
       { path: '/quote', label: '客户报价', icon: 'pdf' },

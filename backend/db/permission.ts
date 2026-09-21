@@ -219,13 +219,18 @@ export function canViewCost(db: AppDatabase): boolean {
  * 以后要加「能否看毛利」，就是在 PERMISSION_KEYS 加一个 view.profit、
  * 这里多一个 maskProfitFields，不动任何表。
  */
-export function maskCostFields<T extends Record<string, unknown>>(
+export const DEFAULT_COST_FIELDS = ['costCents', 'costPrice', 'price'] as const
+
+// 约束用 object 而不是 Record<string, unknown>：业务行是具名 interface，
+// 没有索引签名，用 Record 约束会把所有调用点都拒掉
+export function maskCostFields<T extends object>(
   row: T,
   allowed: boolean,
-  fields: readonly string[] = ['costCents', 'costPrice', 'price'],
+  fields: readonly string[] = DEFAULT_COST_FIELDS,
 ): T {
   if (allowed) return row
-  const masked: Record<string, unknown> = { ...row }
+  // 返回副本：调用方可能还要拿原对象去写库，就地改会把 null 写进去
+  const masked = { ...row } as Record<string, unknown>
   for (const field of fields) {
     if (field in masked) masked[field] = null
   }
@@ -233,7 +238,7 @@ export function maskCostFields<T extends Record<string, unknown>>(
 }
 
 /** 批量版本：一次算出权限，避免每行都回查一次数据库 */
-export function maskCostFieldsAll<T extends Record<string, unknown>>(
+export function maskCostFieldsAll<T extends object>(
   db: AppDatabase,
   rows: T[],
   fields?: readonly string[],

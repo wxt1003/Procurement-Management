@@ -618,6 +618,8 @@ export interface StockBalance {
   warehouseName: string
   qty: number
   updatedAt: string
+  /** 最近一笔入库的成本（整数分）。无 `view.cost` 权限时后端置 null */
+  lastCostCents: number | null
 }
 
 export interface StockMovement {
@@ -677,6 +679,105 @@ export interface StockMovementFilters {
   dateTo?: string
   page?: number
   pageSize?: number
+}
+
+/** 全局生效，不按客户区分。口径是「不允许出现负库存」，范围比「不允许超卖」大 */
+export type StockNegativePolicy = 'FORBID' | 'WARN' | 'OFF'
+
+// ── 进销存 · 盘点单 ──────────────────────────────────────────────────────
+export type StockCountType = 'OPENING' | 'ROUTINE'
+export type StockCountStatus = 'DRAFT' | 'POSTED' | 'VOID'
+
+export interface StockCountItem {
+  id: number
+  goodsId: number
+  code: string
+  spec: string
+  colorCode: string
+  unit: string
+  /** 录入当时的账面数快照，不是过账时现取的 */
+  bookQty: number
+  actualQty: number
+  diffQty: number
+  remark: string
+}
+
+export interface StockCountOrder {
+  id: number
+  orderNo: string
+  date: string
+  countType: StockCountType
+  warehouseId: number
+  warehouseName: string
+  status: StockCountStatus
+  remark: string
+  createdBy: number
+  createdByName: string
+  postedBy: number
+  postedByName: string
+  postedAt: string
+  createdAt: string
+  updatedAt: string
+  itemCount: number
+  gainQty: number
+  lossQty: number
+  items?: StockCountItem[]
+}
+
+export interface StockCountFilters {
+  search?: string
+  status?: StockCountStatus
+  countType?: StockCountType
+  warehouseId?: number
+  dateFrom?: string
+  dateTo?: string
+  page?: number
+  pageSize?: number
+}
+
+export interface StockCountItemDto {
+  goodsId: number
+  code?: string
+  spec?: string
+  colorCode?: string
+  unit?: string
+  bookQty?: number
+  actualQty: number
+  remark?: string
+}
+
+export interface StockCountOrderDto {
+  date?: string
+  countType?: StockCountType
+  warehouseId?: number
+  remark?: string
+  items?: StockCountItemDto[]
+}
+
+export interface StockCountPostResult {
+  order: StockCountOrder
+  /** 实际产生流水的行数。差异为 0 的行不写流水 */
+  postedLines: number
+  skippedLines: number
+}
+
+export interface StockCountImportPreview {
+  matched: Array<{
+    goodsId: number
+    code: string
+    spec: string
+    colorCode: string
+    unit: string
+    bookQty: number
+    actualQty: number
+    diffQty: number
+  }>
+  /** 编号在商品档案里找不到。不静默丢弃——丢掉就等于期初直接少货 */
+  unknownCodes: Array<{ code: string; colorCode: string; actualQty: number }>
+  duplicates: Array<{ code: string; colorCode: string }>
+  invalidQty: Array<{ code: string; colorCode: string; raw: string }>
+  /** 色号留空、已归入 DF 混池的行数 */
+  defaultedColorCount: number
 }
 
 // ── 进销存 · 业务权限 ────────────────────────────────────────────────────

@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20260921
+export const CURRENT_SCHEMA_VERSION = 20260922
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -465,6 +465,52 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       CHECK (TRIM(color_code) <> '')
     );
 
+    -- 盘点单：**期初库存的唯一来源**（本项目不迁移外部进销存数据），
+    -- 日常也用它处理盘盈盘亏。
+    --
+    -- 状态流 DRAFT → POSTED / VOID。过账后不可改，错了只能再开一张反向盘点单——
+    -- 已影响库存的单据一律不物理删除，这是审计底线。
+    CREATE TABLE IF NOT EXISTS stock_count_orders (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_no     TEXT    NOT NULL UNIQUE,
+      date         TEXT    NOT NULL,
+      -- OPENING 走 OPENING 流水（期初建账），ROUTINE 走 COUNT_ADJUST（盘盈亏）
+      count_type   TEXT    NOT NULL DEFAULT 'ROUTINE',
+      warehouse_id INTEGER NOT NULL DEFAULT 1,
+      status       TEXT    NOT NULL DEFAULT 'DRAFT',
+      remark       TEXT    NOT NULL DEFAULT '',
+      created_by   INTEGER NOT NULL DEFAULT 0,
+      posted_by    INTEGER NOT NULL DEFAULT 0,
+      posted_at    TEXT    NOT NULL DEFAULT '',
+      created_at   TEXT    NOT NULL,
+      updated_at   TEXT    NOT NULL,
+      FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
+      CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+      CHECK (TRIM(order_no) <> ''),
+      CHECK (count_type IN ('OPENING', 'ROUTINE')),
+      CHECK (status IN ('DRAFT', 'POSTED', 'VOID'))
+    );
+
+    -- 盘点明细。book_qty 是**录入当时的账面数快照**，不是过账时现取的：
+    -- 盘点员看到的差异必须和最终落账的差异一致，否则中途有别的单据动了库存，
+    -- 过账结果会和他核对过的数字对不上。
+    CREATE TABLE IF NOT EXISTS stock_count_items (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id    INTEGER NOT NULL,
+      goods_id    INTEGER NOT NULL,
+      code        TEXT    NOT NULL DEFAULT '',
+      spec        TEXT    NOT NULL DEFAULT '',
+      color_code  TEXT    NOT NULL DEFAULT 'DF',
+      unit        TEXT    NOT NULL DEFAULT '',
+      book_qty    REAL    NOT NULL DEFAULT 0,
+      actual_qty  REAL    NOT NULL DEFAULT 0,
+      remark      TEXT    NOT NULL DEFAULT '',
+      FOREIGN KEY (order_id) REFERENCES stock_count_orders(id) ON DELETE CASCADE,
+      CHECK (TRIM(color_code) <> ''),
+      -- 同一张盘点单里一个 (编号, 色号) 只能出现一次，否则过账时同一格子会被写两遍
+      UNIQUE (order_id, goods_id, color_code)
+    );
+
     ${CREATE_DEPOSIT_RECORDS_TABLE_SQL}
 
     ${CREATE_ACCOUNT_ENTRIES_TABLE_SQL}
@@ -726,6 +772,9 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE UNIQUE INDEX IF NOT EXISTS idx_stock_mv_source
       ON stock_movements(source_type, source_line_id) WHERE source_type <> '';
     CREATE INDEX IF NOT EXISTS idx_stock_balances_goods ON stock_balances(goods_id);
+    CREATE INDEX IF NOT EXISTS idx_stock_count_orders_date_id ON stock_count_orders(date DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_stock_count_orders_status ON stock_count_orders(status);
+    CREATE INDEX IF NOT EXISTS idx_stock_count_items_order ON stock_count_items(order_id, id);
     -- 台账默认「只看有结存的」——3161 个商品档案里仅 344 个有过进货记录，
     -- 全量展示打开就是三千行零
     CREATE INDEX IF NOT EXISTS idx_stock_balances_nonzero ON stock_balances(goods_id) WHERE qty <> 0;
