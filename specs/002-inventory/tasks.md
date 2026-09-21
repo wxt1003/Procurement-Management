@@ -59,22 +59,26 @@ graph TD
 > **交付后**：权限体系可用；库存表就绪但只读。系统行为无其他可见变化。
 > **无阻塞项，可立即开工。**
 
-- [ ] **T0.1** 开工准备：提交或暂存当前未提交改动（`src/components.d.ts`、`src/components/frappe/FbSearchSelect.vue`、`src/views/SupplierView.vue`）；创建分支 `feature/inventory-m0`
-- [ ] **T0.2** `backend/schema.ts`：新建 `warehouses`、`stock_movements`、`stock_balances`、`user_permissions` 四表 + 索引 + `COLUMN_MIGRATIONS` 条目 + 抬 `CURRENT_SCHEMA_VERSION`
-- [ ] **T0.3** `backend/db/seed.ts`：种子默认仓库（`渝北仓库`，`is_default=1`）
-- [ ] **T0.4** `backend/db/stock.ts`：只读查询层——结存列表（支持编号/品牌/规格/色号筛选）、流水列表、DF 池占比统计。**本阶段不开放任何写入口**
-- [ ] **T0.5** `backend/db/permission.ts`：权限点常量枚举（5 个，含 `view.cost`）、读写用户权限、`assertPermission()` 校验 helper
-- [ ] **T0.6** **`maskByPermission()` 数据脱敏 helper**：无 `view.cost` 时把行上的 `costCents` / `costPrice` 置 `null`。在每个 db 模块的 `mapRow` 出口统一调用，**不在各接口分散实现**
-- [ ] **T0.7** 权限变更即时生效：会话不长缓存权限，每次校验回查
-- [ ] **T0.8** `backend/db.ts` 加转发导出；`backend/models.ts` 加 `StockFilters` / `StockMovementFilters` / `UserPermissionInput`
-- [ ] **T0.9** `backend/server.ts`：`GET /api/stock/balances`、`GET /api/stock/movements`、`GET|PUT /api/users/:id/permissions`；`topics.add('stock')`
-- [ ] **T0.10** `src/services/dataSync.ts` 的 `DataSyncTopic` 加 `'stock'`；新建 `src/services/stockService.ts`；`src/types/index.ts` 加类型
-- [ ] **T0.11** `src/views/UserManagementView.vue`：权限列 + 权限编辑弹窗（5 个权限点，按「库存操作 / 销售操作 / 数据可见」分组）
-- [ ] **T0.12** **审核人数警告**：持有 `stock.inbound.approve` 的启用账号 < 2 时，权限设置页常驻提示「入库流程将无法完成」
-- [ ] **T0.13** 前端列权限标记机制：列定义支持 `requiresPermission`，渲染时自动隐藏
-- [ ] **T0.14** `backend/stock.test.ts` + `backend/permission.test.ts`：建表幂等、权限授予/撤销、`assertPermission` 拒绝路径、**`view.cost` 脱敏生效**、权限变更即时生效
-- [ ] **T0.15** 门禁自检：`npx vue-tsc --noEmit` → `npm test` → `npm run audit:account-consistency` → `npm run build`
+- [x] **T0.1** 开工准备：提交或暂存当前未提交改动（`src/components.d.ts`、`src/components/frappe/FbSearchSelect.vue`、`src/views/SupplierView.vue`）；创建分支 `feature/inventory-m0`
+- [x] **T0.2** `backend/schema.ts`：新建 `warehouses`、`stock_movements`、`stock_balances`、`user_permissions` 四表 + 索引 + `COLUMN_MIGRATIONS` 条目 + 抬 `CURRENT_SCHEMA_VERSION`
+- [x] **T0.3** `backend/db/seed.ts`：种子默认仓库（`渝北仓库`，`is_default=1`）
+- [x] **T0.4** `backend/db/stock.ts`：只读查询层——结存列表（支持编号/品牌/规格/色号筛选）、流水列表、DF 池占比统计。**本阶段不开放任何写入口**
+- [x] **T0.5** `backend/db/permission.ts`：权限点常量枚举（5 个，含 `view.cost`）、读写用户权限、`assertPermission()` 校验 helper
+- [x] **T0.6** **`maskCostFields()` / `maskCostFieldsAll()` 数据脱敏 helper**：无 `view.cost` 时把行上的 `costCents` / `costPrice` / `price` 置 `null`。在各 db 模块的 `mapRow` 出口统一调用，**不在各接口分散实现**。返回副本不就地改原对象（调用方可能还要拿它写库）
+- [x] **T0.7** 权限变更即时生效：会话不长缓存权限，每次校验回查
+- [x] **T0.8** `backend/db.ts` 加转发导出；`backend/models.ts` 加 `StockFilters` / `StockMovementFilters` / `UserPermissionInput`
+- [x] **T0.9** `backend/server.ts`：`GET /api/stock/balances`、`GET /api/stock/movements`、`GET|PUT /api/users/:id/permissions`；`topics.add('stock')`
+- [x] **T0.10** `src/services/dataSync.ts` 的 `DataSyncTopic` 加 `'stock'`；新建 `src/services/stockService.ts`；`src/types/index.ts` 加类型
+- [x] **T0.11** `src/views/UserManagementView.vue`：权限列 + 权限编辑弹窗（5 个权限点，按「库存操作 / 销售操作 / 数据可见」分组）
+- [x] **T0.12** **审核人数警告**：持有 `stock.inbound.approve` 的启用账号 < 2 时，权限设置页常驻提示「入库流程将无法完成」
+- [x] **T0.14** `backend/stock-permission.test.ts`：建表幂等、色号非空/零数量/未知类型的 CHECK、过账幂等唯一索引、结存与统计、一致性审计（含「有流水无结存行」）、权限授予/撤销/整体替换、`assertPermission` 403 路径、禁用账号失权、审核人数统计、**`view.cost` 脱敏生效且不污染原对象**、权限清单自洽
+- [x] **T0.15** 门禁自检：`vue-tsc --noEmit` ✅ 0 错误 · `npm test` ✅ 全通过 · `npm run build` ✅ 打包成功 · `audit:account-consistency` ⚠ 见下
 - [ ] **T0.16** 用户验收 → 合并
+
+> **T0.13 移至 M1**：前端列权限标记机制（列定义支持 `requiresPermission`，渲染时自动隐藏）在 M0 无处落地——M0 没有任何界面渲染成本列，库存台账是 M1 才建。后端脱敏（T0.6）已完成，前端这一半随台账一起做。
+>
+> **`audit:account-consistency` 退出码 2 的说明**：`debtDepositStatusMismatches: 4`，是 2026-08-12~13 的**存量数据**问题（欠款流水引用的定金仍是 `PENDING_DEDUCTION`），早于本次改动一个多月，与 M0 无关。M0 未触碰定金/欠款模块。按宪法「历史数据零篡改」不做处理，需要单独决定如何修复。
+> 该脚本是复制 `procurement.db` 到临时库再跑的，**生产库未被改动**（`schema_version` 仍为 20260916，新表尚未创建——只有应用真正启动时才会迁移）。
 
 ---
 
@@ -97,6 +101,7 @@ graph TD
 - [ ] **T1.9a** 盘点录入 · **Excel 批量导入**（期初 344 行主力）：列 `编号/色号/实盘数量`，色号留空归 `DF`；复用现有 `readDelimitedRows`（`src/utils/excel.ts`，`SupplierView`/`GoodsView` 已在用）
 - [ ] **T1.9b** 导入预检：编号匹配 / 不存在 / 色号留空 / 数量为 0 四类分别计数，**不匹配的不静默丢弃**，列出让用户选「就地建档 / 改编号 / 忽略」
 - [ ] **T1.9c** 盘点录入 · **手工逐条**（日常盘点）：编号回车识别，**账面数实时带出并当场算差异**
+- [ ] **T1.9d** 前端列权限标记机制（**从 M0 移入**）：列定义支持 `requiresPermission: 'view.cost'`，渲染时自动隐藏。后端脱敏已在 M0 完成（`maskCostFields`），这是前端那一半
 - [ ] **T1.10** `src/router/index.ts` + `ProcurementTopNav.vue` 加「库存管理」入口
 - [ ] **T1.11** `backend/stock-count.test.ts`：过账正确性、重复过账被拒、结存 = 流水 SUM
 - [ ] **T1.12** 门禁自检（4 道）
