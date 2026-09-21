@@ -124,20 +124,88 @@ graph TD
 > **Q4 已定**：切换日之前的 520 条一次性历史冻结；切换日 = M2 上线当日，无需提前指定。
 
 - [x] **T2.1** ~~确认 Q4~~ 已定稿
-- [x] **T2.2** `backend/schema.ts`：`purchase_records` 加列 `received_qty` / `submit_status` / `intended_ledger_id`；新建 `stock_inbound_orders` + `stock_inbound_items`；抬版本号
+- [x] **T2.2** `backend/schema.ts`：`purchase_records` 加列 `received_qty` / `submit_status` / `submitted_by` / `submitted_at` / `reject_reason` / `intended_ledger_id`；新建 `stock_inbound_orders` + `stock_inbound_items`（后者带 `CHECK (received_qty = ordered_qty OR TRIM(diff_reason) <> '')`，差异原因在表上就锁死）；抬版本号至 `20260923`
 - [x] **T2.3** 历史数据处理：切换日之前的 520 条记录一次性置为「历史冻结」（不进审核流、不产生库存流水），幂等可重跑
-- [x] **T2.4** `backend/db/stockInbound.ts`：待审队列查询、**审核过账**（写 `PURCHASE_IN` 流水 + 回写 `received_qty` + 更新 `stock_status`）、驳回（带原因）
+- [x] **T2.4** `backend/db/stockInbound.ts`：待审队列查询、**审核过账**（写 `PURCHASE_IN` 流水 + **累加** `received_qty` + 更新 `stock_status`）、驳回（带原因）。可入库上限由 `inboundCapOf()` 统一裁决，见 T2.15
 - [x] **T2.5** **职责分离后端校验**：比对 `submitted_by` 与当前登录 id，相同则 `403`。与角色无关，不靠前端藏按钮
 - [x] **T2.5b** 提交时预检：若系统中无「其他持有审核权的启用账号」，提示「提交后无人可审」，但**不阻止提交**（阻止会让单子丢失）
 - [x] **T2.6** 审核幂等：复用 `command_receipts`（`command_id` + `request_hash`），防网络抖动重复入库
 - [x] **T2.7** 现有进货管理加「提交入库」动作 + 未审核前可撤回（改 `PurchaseWorkspace.vue` / `usePurchaseRecordActions.ts`）
 - [x] **T2.8** `stock_status` 改由审核结果驱动，**移除手工点击切换**（现 `usePurchaseRecordActions.ts:45` 的 0→1→2 循环）
-- [x] **T2.9** 待入库队列页面（角色 B）+ 审核表单：逐行录**实收数量 / 色号 / 仓库**。默认值预填（实收量=开单量、色号=`DF`、仓库=主仓）以压缩每日 8~9 单的操作负担
+- [x] **T2.9** 待入库队列页面（角色 B）+ 审核表单：逐行录**实收数量 / 色号 / 仓库**。默认值预填（实收量=**本次可入库量**、色号=`DF`、仓库=主仓）以压缩每日操作负担（实测每天约 5 组 / 7 行）
 - [x] **T2.10** `[P]` 批量通过：整单一次过账（同样受职责分离与幂等约束）
 - [x] **T2.11** `intended_ledger_id` 地址绑定：进货录入时关联地址账本；447 条有地址记录中 147 条可精确匹配（33%），其余走模糊建议 + 人工绑定一次永久生效
 - [x] **T2.12** `backend/stock-inbound.test.ts`：分组正确性、提交/撤回、**自审被拒且返 403**、差异原因必填、超量被拒、跨供应商混单被拒、过账后库存=实收量、结存=流水 SUM、不可重复过账、驳回与重新提交、要货客户精确/模糊匹配与解绑
 - [x] **T2.13** 门禁自检：`vue-tsc` ✅ 0 错误 · `npm test` ✅ 全通过 · `npm run build` ✅ 打包成功（仅剩既有 chunk 体积告警）
+- [x] **T2.15** **备货型采购单接入入库审核**（验收中发现的缺口，commit `5862938`）—— 见下方补记
+- [x] **T2.16** 空队列与不可提交时的原因说明（验收中发现，commit `b004a18`）—— 见下方补记
 - [ ] **T2.14** 用户验收 → 合并 · **⚠ 此处是唯一合理的中途暂停点**
+
+### 验收中补做的两项
+
+#### T2.15 备货型采购单接入入库审核（方案 B）
+
+**问题**：M2 只做了直发型。备货型（`purchase_records.order_id` 非空）**整条线都不进库存**——向供应商开单 → 分批提货 → 货到仓库 → 库存一动不动。
+
+三个证据：
+
+| 位置 | 事实 |
+|---|---|
+| `PurchaseOrderTable.vue` | 零入库接线，只有「登记提货」 |
+| `backend/db/purchase.ts:39` | `WHERE pr.order_id IS NULL` —— 备货型明细永远进不了直发列表，也就拿不到那个「提交入库」按钮 |
+| `backend/db/purchaseOrder.ts` `createPurchasePickup` | 不调 `postStockMovement`，提货只回写 `picked_qty` |
+
+当时盯着 503 条直发记录（占 97%）做，漏了 17 条备货型明细。**但备货型恰恰是真正进自己仓库的那部分，直发才是过路货。**
+
+**选型**：方案 B「提货后再提交入库审核」，与直发型同一套两步走。
+放弃方案 A「提货即入库」的理由：A 会让库存有两个来源（提货流水 + 入库单），M4 的退货/红冲和 M6 的对账脚本都要分别处理两种；B 保住了职责分离，所有库存增加只有**一个入口**。代价是多一步操作。
+
+**核心抽象** `inboundCapOf()`（`backend/db/stockInbound.ts`）—— 可入库上限：
+
+```
+直发型（order_id IS NULL）= 开单量           货随单到，一次入完
+备货型（order_id 非空）   = 已提货 − 已入库   只有提到手的货才能入库
+```
+
+> 这个口径只写一处，提交校验、过账校验、队列待入库量、统计全部从它取。
+> **上限算错的后果是能入库的比实际到货的多**——库存凭空多出来，要到盘点才发现。
+
+**随之而来的三处语义变化**（都是直发型没有的）：
+
+1. **`received_qty` 改为累加**，不是覆盖。备货型一条明细分多次提货、多次入库；原来的覆盖写法第二次入库会把第一次抹掉。
+2. **过账后状态分两种**：直发型一次入完即 `RECEIVED`（实收少于开单量是破损/少发，不会再补）；备货型没入满开单量则退回 `DRAFT`，等下批提货后可再提交——回草稿而不是留在待审，是因为这批货已经审完了。
+3. **`stock_inbound_items.ordered_qty` 存「本次应入量」**，所以备货型的差异是「这批提的货少收了多少」，而不是跨多次提货的无意义数字。
+
+**改动清单**：
+
+- `backend/db/stockInbound.ts`：新增 `inboundCapOf()`；`submitPurchaseForInbound` 校验备货型必须已提货；`approveInbound` 上限/差异提示按类型区分、实收累加、状态分流；`rowToPendingLine` 带出 `orderId`/`pickedQty`，待入库量按新上限算；`getPendingInboundStats` 的 `pendingQty` 同步
+- `backend/db/purchaseOrder.ts`：明细派生 `inboundableQty = 已提货 − 已入库`
+- `src/components/purchase/PurchaseOrderTable.vue`：新增「入库」状态列 + 行内「提交入库 / 撤回」+ 明细头部整单提交；置灰时给**具体**原因（尚未提货 / 已全部入库 / 待审核中）
+- `src/components/PurchaseWorkspace.vue`：`onSubmitInbound`/`onWithdrawInbound` 加 `reload` 参数，备货型刷 `loadOrders`（它会连带重拉展开中的明细）
+- `src/styles/purchase-workspace.css`、`src/types/index.ts` 配套
+
+**测试**（`backend/stock-inbound.test.ts` 第 13 段）：
+
+```
+没提货          → 提交被拒（'尚未提货'）
+提 120 → 实收 200 → 被拒（'超过本次可入库量'，上限 120 而非开单量 300）
+入 120          → 状态回「草稿」，received_qty = 120
+没提新货再提交   → 被拒（'没有可入库的数量'）
+提满 180 → 入库  → received_qty = 300（累加），状态「已入库」
+结存 = 流水 SUM ✓
+```
+
+> 测试里的 `recordById` 改为**直查库**：`getPurchases` 过滤 `order_id IS NULL`，用它查不到备货型明细行。
+
+#### T2.16 空队列与不可提交时的原因说明
+
+**问题**：用户反馈「待入库审核里没有数据」。队列确实是空的（520 条存量记录全被冻结、仅 1 条草稿且从未提交），**行为是对的，但界面一个字都没解释**——在进货管理里勾选冻结记录时「提交入库」按钮静默不出现，看起来就像功能坏了。
+
+**改动**：
+
+- 勾选了但一条都提交不了时，显示带原因的提示片（历史冻结 / 已入库 / 退货行，分别说明）
+- 空队列画出两步走流程，并说明冻结了多少条、切换日是哪天、为什么冻结；还有草稿可提交时给直接入口
+- `getPendingInboundStats` 增加 `draftLines` / `legacyLines` / `cutoverDate`，让空状态讲事实而不是套话
 
 ---
 
