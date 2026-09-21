@@ -122,6 +122,18 @@ try {
   const stats = getPendingInboundStats(database)
   assert.equal(stats.groupCount, 2)
   assert.equal(stats.lineCount, 3)
+  // 队列空的时候界面要靠这几个数字解释「为什么空」，不能只报待审数
+  assert.equal(stats.legacyLines, 1, '被冻结的历史记录数应单独统计')
+  assert.equal(stats.draftLines, 0, '此刻正数草稿都已提交')
+  assert.ok(stats.cutoverDate, '切换日应能读到')
+
+  // 新录一条不提交，应计入草稿数——界面据此提示「还有 N 条可以提交」
+  const draftOnly = mkRecord({ qty: 30 })
+  assert.equal(getPendingInboundStats(database).draftLines, 1)
+  // 退货行不算可提交的草稿
+  mkRecord({ qty: -10 })
+  assert.equal(getPendingInboundStats(database).draftLines, 1, '退货行不该算进可提交草稿')
+  database.prepare('DELETE FROM purchase_records WHERE id = ?').run(draftOnly.id)
 
   /* ── 4. 职责分离：提交人不得审核自己的单 ─────────────────── */
   expectError(

@@ -180,6 +180,19 @@ const withdrawableSelected = computed(
   () => props.selected.filter(r => r.submitStatus === 1 || r.submitStatus === 3),
 )
 
+/** 按实际挡住的原因给提示，而不是一句笼统的「不能提交」 */
+const blockedSubmitHint = computed(() => {
+  const reasons: string[] = []
+  if (props.selected.some(r => r.submitStatus === 9)) {
+    reasons.push('「历史」= 进销存上线前的存量记录，不进入库流程（它们的入库状态是人工标记的，没有实收量与色号，回填库存会造成账实不符）')
+  }
+  if (props.selected.some(r => r.submitStatus === 2)) reasons.push('「已入库」的记录已经过账，如需更正请走采购退货单')
+  if (props.selected.some(r => r.qty <= 0)) reasons.push('退货行（数量为负）走采购退货单，不走入库')
+  return reasons.length > 0
+    ? reasons.join('；')
+    : '只有「草稿」和「已驳回」且数量为正的记录可以提交入库'
+})
+
 function toggleSelectAll(e: Event) {
   const target = e.target as HTMLInputElement
   if (target.checked) {
@@ -547,6 +560,16 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
         >
           <FluentIcon name="arrow-upload" :size="14" /> 提交入库 ({{ submittableSelected.length }})
         </button>
+        <!-- 选了行但一条都提交不了时必须说明白。
+             静默不显示按钮，用户只会以为功能坏了——这正是冻结上线后最容易踩的坑：
+             存量记录全是「历史」，勾多少条都提交不了。 -->
+        <span
+          v-else-if="selected.length > 0 && withdrawableSelected.length === 0"
+          class="fb-chip inbound-blocked"
+          :title="blockedSubmitHint"
+        >
+          <FluentIcon name="info" :size="13" /> 已选记录无法提交入库
+        </span>
         <button
           v-if="withdrawableSelected.length > 0"
           type="button"

@@ -845,6 +845,12 @@ export interface PendingInboundStats {
   lineCount: number
   pendingQty: number
   rejectedLines: number
+  /** 还没提交的草稿数 */
+  draftLines: number
+  /** 进销存上线前被冻结的存量记录数 */
+  legacyLines: number
+  /** 冻结的分界日期，空串 = 迁移还没跑过 */
+  cutoverDate: string
 }
 
 export interface StockInboundItem {

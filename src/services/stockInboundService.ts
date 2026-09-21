@@ -17,6 +17,7 @@ import type {
 
 const EMPTY_STATS: PendingInboundStats = {
   groupCount: 0, lineCount: 0, pendingQty: 0, rejectedLines: 0,
+  draftLines: 0, legacyLines: 0, cutoverDate: '',
 }
 
 /* ── 角色 A：提交 / 撤回 ──────────────────────────────────── */

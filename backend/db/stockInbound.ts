@@ -22,6 +22,7 @@ import {
   type AppDatabase,
   createValidationError,
   escapeHtml,
+  getSetting,
   nowLocal,
   readNumber,
   readPositiveNumber,
@@ -166,23 +167,38 @@ export interface PendingInboundStats {
   lineCount: number
   pendingQty: number
   rejectedLines: number
+  /** 还没提交的草稿数。队列空时告诉用户「还有东西可以提交」 */
+  draftLines: number
+  /** 进销存上线前被冻结的存量记录数 */
+  legacyLines: number
+  /** 冻结的分界日期，空串表示迁移还没跑过 */
+  cutoverDate: string
 }
 
 export function getPendingInboundStats(db: AppDatabase): PendingInboundStats {
   const row = db.prepare(`
     SELECT
-      COUNT(*) AS lineCount,
-      COUNT(DISTINCT date || '|' || supplier_id) AS groupCount,
-      COALESCE(SUM(qty - received_qty), 0) AS pendingQty,
-      COALESCE(SUM(CASE WHEN submit_status = ? THEN 1 ELSE 0 END), 0) AS rejectedLines
+      COALESCE(SUM(CASE WHEN submit_status IN (?, ?) THEN 1 ELSE 0 END), 0) AS lineCount,
+      COUNT(DISTINCT CASE WHEN submit_status IN (?, ?) THEN date || '|' || supplier_id END) AS groupCount,
+      COALESCE(SUM(CASE WHEN submit_status IN (?, ?) THEN qty - received_qty ELSE 0 END), 0) AS pendingQty,
+      COALESCE(SUM(CASE WHEN submit_status = ? THEN 1 ELSE 0 END), 0) AS rejectedLines,
+      COALESCE(SUM(CASE WHEN submit_status = ? AND qty > 0 THEN 1 ELSE 0 END), 0) AS draftLines,
+      COALESCE(SUM(CASE WHEN submit_status = ? THEN 1 ELSE 0 END), 0) AS legacyLines
     FROM purchase_records
-    WHERE submit_status IN (?, ?)
-  `).get(SUBMIT_STATUS.REJECTED, SUBMIT_STATUS.PENDING, SUBMIT_STATUS.REJECTED) as Record<string, number>
+  `).get(
+    SUBMIT_STATUS.PENDING, SUBMIT_STATUS.REJECTED,
+    SUBMIT_STATUS.PENDING, SUBMIT_STATUS.REJECTED,
+    SUBMIT_STATUS.PENDING, SUBMIT_STATUS.REJECTED,
+    SUBMIT_STATUS.REJECTED, SUBMIT_STATUS.DRAFT, SUBMIT_STATUS.LEGACY,
+  ) as Record<string, number>
   return {
     groupCount: Number(row.groupCount ?? 0),
     lineCount: Number(row.lineCount ?? 0),
     pendingQty: roundQty(Number(row.pendingQty ?? 0)),
     rejectedLines: Number(row.rejectedLines ?? 0),
+    draftLines: Number(row.draftLines ?? 0),
+    legacyLines: Number(row.legacyLines ?? 0),
+    cutoverDate: getSetting(db, 'inventory_cutover_date'),
   }
 }
 

@@ -41,7 +41,13 @@ const currentUserId = computed(() => getAuthUser()?.id ?? 0)
 
 const groups = ref<PendingInboundGroup[]>([])
 const warehouses = ref<Warehouse[]>([])
-const stats = ref<PendingInboundStats>({ groupCount: 0, lineCount: 0, pendingQty: 0, rejectedLines: 0 })
+const stats = ref<PendingInboundStats>({
+  groupCount: 0, lineCount: 0, pendingQty: 0, rejectedLines: 0,
+  draftLines: 0, legacyLines: 0, cutoverDate: '',
+})
+
+const cutoverDate = computed(() => stats.value.cutoverDate)
+const legacyCount = computed(() => stats.value.legacyLines)
 const loading = ref(false)
 const busyKey = ref('')
 
@@ -285,10 +291,53 @@ useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
           <span>正在加载待审队列...</span>
         </div>
 
+        <!-- 空队列要把「为什么空」说清楚。冻结上线后存量记录全是「历史」，
+             勾多少条都提交不了——不解释的话用户只会以为功能坏了 -->
         <div v-else-if="groups.length === 0" class="fui-empty-state">
           <FluentIcon name="checkmark-circle" :size="32" />
           <strong>没有待审核的入库申请</strong>
-          <span>进货管理里提交的记录会出现在这里</span>
+
+          <div class="fui-empty-flow">
+            <div class="flow-step">
+              <span class="flow-no">1</span>
+              <div>
+                <div class="flow-title">到<strong>进货管理</strong>勾选记录，点「提交入库」</div>
+                <div class="flow-desc">只有<strong>草稿</strong>和<strong>已驳回</strong>、且数量为正的记录能提交</div>
+              </div>
+            </div>
+            <div class="flow-arrow">↓</div>
+            <div class="flow-step">
+              <span class="flow-no">2</span>
+              <div>
+                <div class="flow-title">在这里核对实收量与色号，过账入库</div>
+                <div class="flow-desc">
+                  必须由<strong>其他账号</strong>审核——提交人不得审核自己提交的单据
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="stats.draftLines > 0" class="fui-empty-draft">
+            <FluentIcon name="arrow-upload" :size="13" />
+            <span>
+              进货管理里还有 <strong>{{ stats.draftLines }}</strong> 条草稿可以提交
+            </span>
+            <Button size="small" class="fui-btn-primary" @click="$router.push('/purchase')">
+              去提交
+            </Button>
+          </div>
+
+          <div class="fui-empty-note">
+            <FluentIcon name="info" :size="13" />
+            <span v-if="cutoverDate">
+              进销存上线前（<strong>{{ cutoverDate }}</strong> 之前）的 <strong>{{ legacyCount }}</strong> 条进货记录
+              已标记为「<strong>历史</strong>」，不进入库流程——它们的入库状态是人工标记的，
+              没有实收量与色号，回填库存会造成账实不符。<strong>库存的起点是盘点建账。</strong>
+            </span>
+            <span v-else>
+              进销存上线前的存量进货记录已标记为「历史」，不进入库流程。库存的起点是盘点建账。
+            </span>
+          </div>
         </div>
 
         <table v-else class="fui-inbound-table">
@@ -602,6 +651,52 @@ useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
   color: var(--fui-text-3); font-size: 13px;
 }
 .fui-empty-state strong { color: var(--fui-text-1); font-size: 14px; }
+
+/* 空队列的引导：把两步走画出来，比一句「暂无数据」有用得多 */
+.fui-empty-flow {
+  display: flex; flex-direction: column; align-items: stretch; gap: 2px;
+  margin-top: 6px; max-width: 470px; width: 100%;
+}
+.flow-step {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md, 6px);
+  background: var(--fui-neutral-bg-1);
+  text-align: left;
+}
+.flow-no {
+  flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 50%;
+  background: var(--fui-brand-subtle); color: var(--fui-brand);
+  font-family: var(--fui-font-number); font-size: 11px; font-weight: 700;
+}
+.flow-title { font-size: 12.5px; color: var(--fui-text-1); }
+.flow-desc { font-size: 11px; color: var(--fui-text-3); margin-top: 2px; line-height: 1.55; }
+.flow-arrow { text-align: center; color: var(--fui-text-3); font-size: 12px; line-height: 1; }
+
+.fui-empty-draft {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 10px; padding: 7px 10px 7px 12px;
+  border: 1px solid var(--fui-brand-border);
+  border-radius: var(--fui-radius-md, 6px);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-size: 12px;
+}
+
+.fui-empty-note {
+  display: flex; align-items: flex-start; gap: 7px;
+  margin-top: 10px; padding: 9px 12px;
+  max-width: 560px; text-align: left;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md, 6px);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-3);
+  font-size: 11.5px; line-height: 1.7;
+}
+.fui-empty-note strong { color: var(--fui-text-2); font-size: 11.5px; }
 
 .fui-footnote {
   flex-shrink: 0; font-size: 11.5px; line-height: 1.7; color: var(--fui-text-3);
