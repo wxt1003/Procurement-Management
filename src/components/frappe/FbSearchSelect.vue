@@ -34,6 +34,7 @@ const isOpen = ref(false)
 const searchQuery = ref('')
 const searchInputRef = ref<HTMLInputElement | null>(null)
 const containerRef = ref<HTMLDivElement | null>(null)
+const listRef = ref<HTMLDivElement | null>(null)
 const highlightedIndex = ref(0)
 
 const normalizedOptions = computed(() => {
@@ -98,6 +99,22 @@ function updateDropdownPosition() {
   }
 }
 
+/** 当前选中项在给定列表里的下标，-1 表示列表里没有它（被搜索过滤掉，或压根没选） */
+function selectedIndexIn(list: { value: any }[]) {
+  return list.findIndex(opt => opt.value === props.modelValue)
+}
+
+/**
+ * 把高亮项滚进可视区。列表限高 220px，供货商多的时候选中项往往在滚动区外面——
+ * 不滚过去的话，面板打开后看到的是列表顶部，选中项根本不在画面里，
+ * 看起来就像「没选中」。
+ */
+function scrollHighlightedIntoView() {
+  if (filteredOptions.value.length === 0) return
+  const nodes = listRef.value?.querySelectorAll<HTMLElement>('.fb-search-select-option')
+  nodes?.[highlightedIndex.value]?.scrollIntoView({ block: 'nearest' })
+}
+
 function toggleDropdown() {
   if (props.disabled) return
   if (isOpen.value) {
@@ -110,10 +127,13 @@ function toggleDropdown() {
 function openDropdown() {
   isOpen.value = true
   searchQuery.value = ''
-  highlightedIndex.value = 0
+  // 高亮落在当前选中项上。原来固定写 0：选中第 5 家再打开，视觉上「活跃」的是第 1 行，
+  // 而且此时直接回车会把选择改成第 1 家。
+  highlightedIndex.value = Math.max(0, selectedIndexIn(filteredOptions.value))
   updateDropdownPosition()
   nextTick(() => {
     updateDropdownPosition()
+    scrollHighlightedIntoView()
     searchInputRef.value?.focus()
   })
 }
@@ -159,11 +179,13 @@ function handleKeydown(e: KeyboardEvent) {
     e.preventDefault()
     if (highlightedIndex.value < filteredOptions.value.length - 1) {
       highlightedIndex.value++
+      scrollHighlightedIntoView()
     }
   } else if (e.key === 'ArrowUp') {
     e.preventDefault()
     if (highlightedIndex.value > 0) {
       highlightedIndex.value--
+      scrollHighlightedIntoView()
     }
   } else if (e.key === 'Enter') {
     e.preventDefault()
@@ -194,8 +216,9 @@ function handleWindowChange(e: Event) {
   updateDropdownPosition()
 }
 
-watch(filteredOptions, () => {
-  highlightedIndex.value = 0
+// 过滤结果变了就重新对齐高亮：选中项还在列表里就跟着它，否则退回第一条
+watch(filteredOptions, list => {
+  highlightedIndex.value = Math.max(0, selectedIndexIn(list))
 })
 
 onMounted(() => {
@@ -281,7 +304,7 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Options List -->
-        <div class="fb-search-select-list">
+        <div ref="listRef" class="fb-search-select-list">
           <div
             v-for="(opt, idx) in filteredOptions"
             :key="String(opt.value)"
@@ -482,10 +505,24 @@ onBeforeUnmount(() => {
   background-color: var(--surface-hover, #F5F5F5);
 }
 
+/*
+ * 选中态走 --fui-brand 那套，不用 --primary-bg / --surface-active：
+ * 后者在暗色下被 variables.css 反色成近白（--primary-bg: #EDEDED），和普通选项的
+ * 文字色 --text (#F3F3F3) 几乎同色，品牌色这个"我被选中了"的信号整个消失；
+ * 底色 --surface-active (#383838) 和 hover 的 --surface-hover (#282828) 也难分。
+ * 浅色下这两个灰同样只差 #EDEDED / #F3F3F3 —— 一直是靠蓝字和对勾在撑。
+ * --fui-brand / --fui-brand-subtle 两种主题下都有独立取值，不会被反色。
+ */
 .fb-search-select-option.is-selected {
   font-weight: 600;
-  color: var(--primary-bg, #0F6CBD);
-  background-color: var(--surface-active, #EFF6FF);
+  color: var(--fui-brand, #0F6CBD);
+  background-color: var(--fui-brand-subtle, #EBF3FC);
+}
+
+/* 选中项同时被高亮/悬浮时，别让 hover 的灰盖掉品牌底，只加深一档 */
+.fb-search-select-option.is-selected.is-highlighted,
+.fb-search-select-option.is-selected:hover {
+  background-color: var(--fui-brand-subtle-hover, #CFE4FA);
 }
 
 .fb-search-select-opt-label {
@@ -502,7 +539,8 @@ onBeforeUnmount(() => {
 
 .fb-search-select-check {
   font-size: 12px;
-  color: var(--primary-bg, #0F6CBD);
+  flex-shrink: 0;
+  color: var(--fui-brand, #0F6CBD);
 }
 
 .fb-search-select-empty {

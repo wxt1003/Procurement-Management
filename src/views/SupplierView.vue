@@ -92,13 +92,21 @@ function isSelected(supplier: Supplier) {
   return selected.value.some(s => s.id === supplier.id)
 }
 
-function toggleSelect(supplier: Supplier) {
+/**
+ * 按复选框报上来的结果**赋值**，不是取反。
+ *
+ * 之前这里是 toggleSelect + 卡片上 @click 手动翻转，等于这个复选框有两个状态源：
+ * 我们的 selected，和 PrimeVue Checkbox 内部的 d_value。点一下两边各翻一次，
+ * 而浏览器在 click 监听器返回后会跑一次 microtask checkpoint —— Vue 正好在这里
+ * 把新的 modelValue 同步进 d_value；紧接着 change 的激活行为才触发 onChange，
+ * 它拿已经更新过的 checked 再取反一次，把 d_value 翻回旧值。
+ * 结果就是 selected 对、勾选样式反。改成由 Checkbox 报状态、这里照着设置，
+ * 只留一个状态源，也不怕事件重复触发。
+ */
+function setSelected(supplier: Supplier, on: boolean) {
   const index = selected.value.findIndex(s => s.id === supplier.id)
-  if (index >= 0) {
-    selected.value.splice(index, 1)
-  } else {
-    selected.value.push(supplier)
-  }
+  if (on && index < 0) selected.value.push(supplier)
+  else if (!on && index >= 0) selected.value.splice(index, 1)
 }
 
 const isAllSelected = computed(() => {
@@ -602,13 +610,24 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
                 </div>
               </div>
 
-              <!-- Floating Action Bar -->
-              <div class="fui-card-actions" :class="{ 'has-selection': isSelected(supplier) }">
+              <!--
+                Floating Action Bar
+                卡片是 @dblclick="openEdit"，而各控件上的 @click.stop 拦不住 dblclick——
+                dblclick 是独立的一个事件，照样会冒泡上去。在操作条这层统一挡掉：
+                复选框连点两下（勾上又取消）、删除按钮手抖点两下，都不该顺手弹出编辑框。
+              -->
+              <div
+                class="fui-card-actions"
+                :class="{ 'has-selection': isSelected(supplier) }"
+                @dblclick.stop
+              >
                 <Checkbox
                   :model-value="isSelected(supplier)"
                   :binary="true"
                   :input-id="`supplier-${supplier.id}`"
-                  @click.stop="toggleSelect(supplier)"
+                  :aria-label="`选择 ${supplier.name}`"
+                  @update:model-value="(on: boolean) => setSelected(supplier, on)"
+                  @click.stop
                 />
                 <Button
                   severity="secondary"
