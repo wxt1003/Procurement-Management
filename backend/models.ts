@@ -29,6 +29,50 @@ export interface GoodsFilters {
   pageSize?: number
 }
 
+/** 库存流水类型。入为正、出为负由 qty 的符号表达，不体现在类型名里。 */
+export type StockMovementType =
+  | 'OPENING'
+  | 'PURCHASE_IN'
+  | 'SALES_OUT'
+  | 'SALES_RETURN_IN'
+  | 'PURCHASE_RETURN_OUT'
+  | 'COUNT_ADJUST'
+  | 'MANUAL_ADJUST'
+
+export interface StockBalanceFilters {
+  /** 编号模糊匹配 */
+  code?: string
+  brand?: string
+  spec?: string
+  colorCode?: string
+  warehouseId?: number | string
+  /** 'df' = 只看混池，'batch' = 只看真实批次 */
+  colorScope?: 'df' | 'batch' | string
+  /** 默认 true：3161 个商品档案里仅 344 个有过进货记录，全量展示打开就是三千行零 */
+  onlyNonZero?: boolean | string
+  /** 只看负库存 */
+  onlyNegative?: boolean | string
+  page?: number
+  pageSize?: number
+}
+
+export interface StockMovementFilters {
+  goodsId?: number | string
+  code?: string
+  colorCode?: string
+  warehouseId?: number | string
+  type?: string
+  dateFrom?: string
+  dateTo?: string
+  sourceType?: string
+  page?: number
+  pageSize?: number
+}
+
+export interface UserPermissionInput {
+  permissions?: unknown
+}
+
 export interface GoodsInput {
   code?: unknown
   brand?: unknown

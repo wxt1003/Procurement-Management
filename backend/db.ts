@@ -46,8 +46,12 @@ export type {
   SaveAccountDayCommandInput,
   SpecProfileFilters,
   SpecProfileInput,
+  StockBalanceFilters,
+  StockMovementFilters,
+  StockMovementType,
   SupplierFilters,
   SupplierInput,
+  UserPermissionInput,
   TodoFilters,
   TodoPriority,
   TodoReorderInput,
@@ -87,6 +91,8 @@ export { legacyReconcileSettlementDeposits, reconcileAccountDebtPayments } from 
 export { appendDataChangeEvent, getApiObservabilitySummary, getDataChangeEventsAfter, getLatestDataChangeSequence, recordApiClientObservation, recordApiRequestEvent } from './db/observability'
 export type { ApiRequestEventInput, ApiRequestOutcome, PersistedDataChangeEvent } from './db/observability'
 export { openAppDatabase } from './db/open'
+export { PERMISSION_DEFINITIONS, PERMISSION_KEYS, assertPermission, canViewCost, countUsersWithPermission, createForbiddenError, currentUserId, getUserPermissions, isValidPermissionKey, maskCostFields, maskCostFieldsAll, setUserPermissions, userHasPermission } from './db/permission'
+export type { PermissionDefinition, PermissionKey } from './db/permission'
 export { createPurchase, deletePurchase, getDashboardStats, getPurchaseAddresses, getPurchases, updatePurchase } from './db/purchase'
 export { correctPurchaseOrderPayAmount, createPurchaseOrder, createPurchasePickup, deletePurchaseOrder, deletePurchasePickup, getNextPurchaseOrderNo, getPurchaseOrder, getPurchaseOrderStats, getPurchaseOrders, payPurchaseOrder, updatePurchaseOrder } from './db/purchaseOrder'
 export { createQuote, deleteQuote, getNextQuoteNo, getQuote, getQuoteStats, getQuotes, updateQuote, updateQuoteStatus } from './db/quote'
@@ -95,5 +101,7 @@ export { addPaymentMethod, deletePaymentMethod, getPaymentBalancesBeforeDate, ge
 export type { PaymentMethodUsage, PaymentMethodUsageItem } from './db/settings'
 export { SPEC_RENAME_SECURITY_THRESHOLD, createSpecProfile, deleteSpecProfile, getSpecProfiles, getSpecSizeCoverage, previewRenameSpecSize, renameSpecSize, setDefaultSpecProfile, updateSpecProfile } from './db/specProfile'
 export type { SpecSizeRenamePlan } from './db/specProfile'
+export { auditStockBalanceConsistency, getDefaultWarehouseId, getStockBalanceQty, getStockBalances, getStockMovements, getStockStats, getWarehouses, normalizeColorCode } from './db/stock'
+export type { StockBalance, StockConsistencyIssue, StockMovement, StockStats, Warehouse } from './db/stock'
 export { addSupplierType, createSupplier, deleteSupplier, deleteSupplierType, getSupplierTypes, getSuppliers, updateSupplier, updateSupplierType } from './db/supplier'
 export { createTodoTask, deleteTodoTask, getTodoTasks, reorderTodoTasks, updateTodoTask } from './db/todo'

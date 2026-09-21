@@ -1,0 +1,87 @@
+/**
+ * 进销存 · 库存与权限的前端接口层（M0 只读）。
+ *
+ * 写入口随 M1 的过账统一入口一起开——所有单据的库存变动都要经过后端的
+ * postStockMovement()，负库存策略校验挂在那里，前端不绕过它自己算。
+ *
+ * 读接口一律 try/catch 兜底成空值：库存面板是信息展示，接口抖一下不该让整页白屏。
+ * 但**写接口不兜底**，失败必须抛给调用方——静默吞掉一次过账失败，账就开始漂了。
+ */
+import { apiGet, apiPut, toQueryString } from './api'
+import type {
+  PagedResult,
+  PermissionDefinition,
+  PermissionKey,
+  StockBalance,
+  StockBalanceFilters,
+  StockMovement,
+  StockMovementFilters,
+  StockStats,
+  Warehouse,
+} from '../types'
+
+const EMPTY_STATS: StockStats = {
+  activeGoodsCount: 0,
+  activeBalanceRows: 0,
+  totalQty: 0,
+  dfQty: 0,
+  dfRatio: 0,
+  negativeRows: 0,
+}
+
+/* ── 仓库 ─────────────────────────────────────────────────── */
+
+export async function getWarehouses(): Promise<Warehouse[]> {
+  try { return await apiGet<Warehouse[]>('/api/warehouses') }
+  catch (e) { console.error('[stock:getWarehouses] failed:', e); return [] }
+}
+
+/* ── 结存 ─────────────────────────────────────────────────── */
+
+export async function getStockBalances(filters?: StockBalanceFilters): Promise<StockBalance[]> {
+  try { return await apiGet<StockBalance[]>(`/api/stock/balances${toQueryString(filters)}`) }
+  catch { return [] }
+}
+
+export async function getStockBalancesPaged(
+  filters: StockBalanceFilters & { page: number; pageSize: number },
+): Promise<PagedResult<StockBalance>> {
+  try { return await apiGet<PagedResult<StockBalance>>(`/api/stock/balances${toQueryString(filters)}`) }
+  catch { return { rows: [], total: 0, page: filters.page, pageSize: filters.pageSize } }
+}
+
+export async function getStockStats(warehouseId?: number): Promise<StockStats> {
+  try { return await apiGet<StockStats>(`/api/stock/stats${toQueryString(warehouseId ? { warehouseId } : undefined)}`) }
+  catch { return { ...EMPTY_STATS } }
+}
+
+/* ── 流水 ─────────────────────────────────────────────────── */
+
+export async function getStockMovements(filters?: StockMovementFilters): Promise<StockMovement[]> {
+  try { return await apiGet<StockMovement[]>(`/api/stock/movements${toQueryString(filters)}`) }
+  catch { return [] }
+}
+
+export async function getStockMovementsPaged(
+  filters: StockMovementFilters & { page: number; pageSize: number },
+): Promise<PagedResult<StockMovement>> {
+  try { return await apiGet<PagedResult<StockMovement>>(`/api/stock/movements${toQueryString(filters)}`) }
+  catch { return { rows: [], total: 0, page: filters.page, pageSize: filters.pageSize } }
+}
+
+/* ── 权限 ─────────────────────────────────────────────────── */
+
+export async function getPermissionDefinitions(): Promise<PermissionDefinition[]> {
+  try { return await apiGet<PermissionDefinition[]>('/api/permissions/definitions') }
+  catch (e) { console.error('[stock:getPermissionDefinitions] failed:', e); return [] }
+}
+
+export async function getUserPermissions(userId: number): Promise<PermissionKey[]> {
+  try { return await apiGet<PermissionKey[]>(`/api/users/${userId}/permissions`) }
+  catch (e) { console.error('[stock:getUserPermissions] failed:', e); return [] }
+}
+
+/** 整体替换某用户的权限集合。写操作不兜底，失败要让调用方看见。 */
+export async function setUserPermissions(userId: number, permissions: PermissionKey[]): Promise<PermissionKey[]> {
+  return apiPut<PermissionKey[]>(`/api/users/${userId}/permissions`, { permissions })
+}

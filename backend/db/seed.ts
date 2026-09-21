@@ -4,10 +4,12 @@
  */
 import {
   DEFAULT_PAYMENT_METHODS,
+  DEFAULT_WAREHOUSE_NAME,
 } from '../schema'
 import {
   type AppDatabase,
   getSetting,
+  nowLocal,
   setSetting,
 } from './core'
 
@@ -20,4 +22,20 @@ export function seedDefaultLookupData(db: AppDatabase, force = false) {
     }
     setSetting(db, 'payment_methods_seeded', '1')
   }
+
+  seedDefaultWarehouse(db)
+}
+
+/**
+ * 默认仓库。stock_movements.warehouse_id 默认值是 1，所以库里必须有一条 id=1 的仓库，
+ * 否则外键约束会让第一笔过账直接失败。
+ *
+ * 不看 seeded 标记而是直接查表：标记位可能因为手工改库或还原备份而与事实脱节，
+ * 而「有没有默认仓库」这件事查一下就知道，不需要中间状态。
+ */
+function seedDefaultWarehouse(db: AppDatabase) {
+  const existing = db.prepare('SELECT COUNT(*) AS count FROM warehouses').get() as { count: number } | undefined
+  if (existing && existing.count > 0) return
+  db.prepare('INSERT INTO warehouses (name, is_default, is_active, created_at) VALUES (?, 1, 1, ?)')
+    .run(DEFAULT_WAREHOUSE_NAME, nowLocal())
 }

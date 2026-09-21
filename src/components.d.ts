@@ -90,6 +90,7 @@ declare module 'vue' {
     TabRow: typeof import('./components/layout/TabRow.vue')['default']
     ThemeSwitcher: typeof import('./components/layout/ThemeSwitcher.vue')['default']
     UserFormModal: typeof import('./components/user/UserFormModal.vue')['default']
+    UserPermissionsModal: typeof import('./components/user/UserPermissionsModal.vue')['default']
     WinBar: typeof import('./components/layout/WinBar.vue')['default']
   }
 }

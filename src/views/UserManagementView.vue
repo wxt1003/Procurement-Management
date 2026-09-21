@@ -13,6 +13,9 @@ import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import UserFormModal from '../components/user/UserFormModal.vue'
 import ResetPasswordModal from '../components/user/ResetPasswordModal.vue'
+import UserPermissionsModal from '../components/user/UserPermissionsModal.vue'
+import { getPermissionDefinitions, getUserPermissions } from '../services/stockService'
+import type { PermissionDefinition, PermissionKey } from '../types'
 import type { User } from '../../backend/models'
 
 const users = ref<User[]>([])
@@ -20,6 +23,42 @@ const loading = ref(false)
 const currentUser = computed(() => getAuthUser())
 const appToast = useAppToast()
 const { confirmDanger } = useConfirmDialog()
+
+// ── 进销存业务权限 ──────────────────────────────────────────────────────
+const permissionDefs = ref<PermissionDefinition[]>([])
+const permissionsByUser = ref<Record<number, PermissionKey[]>>({})
+const showPermissionsModal = ref(false)
+const permissionsTarget = ref<User | null>(null)
+
+const permissionLabels = computed(() => {
+  const map: Record<string, string> = {}
+  for (const def of permissionDefs.value) map[def.key] = def.label
+  return map
+})
+
+/**
+ * 「提交人不得审核自己的单」是后端硬规则，所以持审核权的账号少于 2 个时，
+ * 唯一审核员自己提交的单没人能审，入库流程会卡死。这里常驻提示。
+ */
+const approverCount = computed(
+  () => permissionDefs.value.find(def => def.key === 'stock.inbound.approve')?.holderCount ?? 0,
+)
+
+async function fetchPermissions() {
+  permissionDefs.value = await getPermissionDefinitions()
+  // 账号数是个位数，逐个拉比加一个聚合接口更省事；用户上百了再说
+  const entries = await Promise.all(
+    users.value
+      .filter(user => !user.isSystemAdmin)
+      .map(async user => [user.id, await getUserPermissions(user.id)] as const),
+  )
+  permissionsByUser.value = Object.fromEntries(entries)
+}
+
+function openPermissionsModal(user: User) {
+  permissionsTarget.value = user
+  showPermissionsModal.value = true
+}
 
 const showUserModal = ref(false)
 const editingUser = ref<User | null>(null)
@@ -37,6 +76,7 @@ async function fetchUsers() {
   loading.value = true
   try {
     users.value = await getUsers()
+    await fetchPermissions()
   } catch (err) {
     appToast.error('获取用户列表失败', err)
   } finally {
@@ -142,6 +182,14 @@ onMounted(() => fetchUsers())
           <span class="stat-value tnum">{{ users.length }}</span>
           <span class="stat-label">个</span>
         </div>
+        <div
+          class="stat-chip"
+          title="持有「审核采购入库」权限的启用账号数。提交人不得审核自己的单，少于 2 人时入库流程会卡死"
+        >
+          <span class="stat-label">可审核入库</span>
+          <span class="stat-value tnum" :class="{ 'is-danger': approverCount < 2 }">{{ approverCount }}</span>
+          <span class="stat-label">人</span>
+        </div>
       </div>
 
       <div class="fui-header-actions">
@@ -151,6 +199,16 @@ onMounted(() => fetchUsers())
         </Button>
       </div>
     </header>
+
+    <!-- 审核人不足的常驻警告。后端比对 submitted_by 与当前登录 id，
+         与「角色」无关——谁有权限谁就是审核员，但至少得有两个人 -->
+    <div v-if="!loading && approverCount < 2" class="fui-approver-warning" role="status">
+      <FluentIcon name="warning" :size="14" />
+      <span>
+        当前仅 <strong>{{ approverCount }}</strong> 个启用账号持有「审核采购入库」权限。
+        由于<strong>提交人不得审核自己的单</strong>，该账号提交的采购单将无人可审，入库流程会卡死。请至少再授予 1 人。
+      </span>
+    </div>
 
     <!-- ── 2. Content Card & Data Table ── -->
     <section class="fui-content-card" aria-label="用户列表">
@@ -174,6 +232,7 @@ onMounted(() => fetchUsers())
               <th class="col-displayname">显示名称</th>
               <th class="col-org">所属组织</th>
               <th class="col-role center">身份角色</th>
+              <th class="col-perms">进销存权限</th>
               <th class="col-status center">账号状态</th>
               <th class="col-time">最后登录时间</th>
               <th class="col-actions right">操作</th>
@@ -199,6 +258,17 @@ onMounted(() => fetchUsers())
                   <span>{{ user.isSystemAdmin ? '系统管理员' : '普通用户' }}</span>
                 </span>
               </td>
+              <td class="col-perms">
+                <span v-if="user.isSystemAdmin" class="perm-all">全部（管理员）</span>
+                <span v-else-if="(permissionsByUser[user.id]?.length ?? 0) === 0" class="perm-none">未授予</span>
+                <span v-else class="perm-pills">
+                  <span
+                    v-for="key in permissionsByUser[user.id]"
+                    :key="key"
+                    class="perm-pill"
+                  >{{ permissionLabels[key] ?? key }}</span>
+                </span>
+              </td>
               <td class="col-status center">
                 <span class="status-pill" :class="{ active: user.isActive, disabled: !user.isActive }">
                   <span class="status-dot"></span>
@@ -217,6 +287,17 @@ onMounted(() => fetchUsers())
                   >
                     <FluentIcon name="edit" :size="13" />
                     <span>编辑</span>
+                  </Button>
+                  <Button
+                    text
+                    size="small"
+                    class="fui-action-btn perms"
+                    :disabled="user.isSystemAdmin"
+                    :title="user.isSystemAdmin ? '管理员天然拥有全部业务权限' : '编辑进销存权限'"
+                    @click="openPermissionsModal(user)"
+                  >
+                    <FluentIcon name="shield" :size="13" />
+                    <span>权限</span>
                   </Button>
                   <Button
                     text
@@ -262,6 +343,13 @@ onMounted(() => fetchUsers())
     :target-user="targetUser"
     @save="saveResetPassword"
     @close="showResetPasswordModal = false"
+  />
+
+  <UserPermissionsModal
+    :visible="showPermissionsModal"
+    :target-user="permissionsTarget"
+    @saved="fetchUsers"
+    @close="showPermissionsModal = false"
   />
 </template>
 
@@ -503,9 +591,53 @@ onMounted(() => fetchUsers())
 .col-displayname { width: 130px; }
 .col-org { width: 130px; }
 .col-role { width: 120px; }
+.col-perms { min-width: 180px; }
 .col-status { width: 100px; }
 .col-time { width: 160px; }
-.col-actions { width: 220px; }
+.col-actions { width: 290px; }
+
+/* ── 进销存权限列 ── */
+.perm-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.perm-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: var(--fui-radius-circular, 9999px);
+  background: var(--fui-brand-subtle);
+  border: 1px solid var(--fui-brand-border);
+  color: var(--fui-brand);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.perm-all,
+.perm-none {
+  font-size: 12px;
+  color: var(--fui-text-3);
+}
+
+/* ── 审核人不足警告 ── */
+.fui-approver-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 9px 14px;
+  border: 1px solid var(--fui-warning-stroke);
+  border-radius: var(--fui-radius-lg, 8px);
+  background: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+  font-size: 12px;
+  line-height: 1.6;
+  flex-shrink: 0;
+}
+
+.fui-approver-warning .fluent-icon { flex-shrink: 0; margin-top: 2px; }
+
+.stat-value.is-danger { color: var(--fui-danger-fg); }
 
 .center { text-align: center; }
 .right { text-align: right; }

@@ -21,6 +21,7 @@ const tests = [
   'backend/spec-profile.test.ts',
   'backend/spec-profile-api.test.ts',
   'backend/purchase-color-code.test.ts',
+  'backend/stock-permission.test.ts',
   'backend/supplier-contact.test.ts',
   'backend/payment-method-guard.test.ts',
   'backend/payment-method-order.test.ts',

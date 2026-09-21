@@ -1,6 +1,21 @@
-export const CURRENT_SCHEMA_VERSION = 20260916
+export const CURRENT_SCHEMA_VERSION = 20260921
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
+
+/** 默认仓库。当前单仓经营，warehouses 表留着是为了让流水从第一天就带仓库维度。 */
+export const DEFAULT_WAREHOUSE_NAME = '渝北仓库'
+
+/**
+ * 「没有指定色号」的哨兵批次。
+ *
+ * 色号即批次。库存维度是 (goods_id, color_code, warehouse_id)，而 SQLite 的 UNIQUE
+ * 索引里 NULL 互不相等——允许色号为空的话，同一个编号能插进无数条「无色号」结存，
+ * 唯一约束形同虚设。用哨兵值把字段变成永远非空，这个坑直接消失。
+ *
+ * 代价是 DF 成了一个混池：真正没色号的货和图省事没填的货混在一起。这是运营纪律
+ * 问题，技术只能提供可见性——库存台账上常驻「DF 池占比」指标就是为此。
+ */
+export const DEFAULT_COLOR_CODE = 'DF'
 
 export const CREATE_ACCOUNT_ENTRIES_TABLE_SQL = `
     CREATE TABLE IF NOT EXISTS account_entries (
@@ -157,11 +172,31 @@ export const CREATE_USER_SESSIONS_TABLE_SQL = `
     );
 `
 
+/**
+ * 业务权限授予。**权限点是行数据，不是表结构**——加一个权限点只是插一行，
+ * 不需要迁移、不用抬 schema 版本号。若改用 users 表加布尔列，每加一个权限就是一次迁移。
+ *
+ * 刻意不做完整 RBAC（角色表、权限矩阵、继承）：角色不是写死的人，而是权限的投影。
+ * 审核员 = 任何持有 stock.inbound.approve 的账号，新增用户授予该权限即可，不改代码。
+ */
+export const CREATE_USER_PERMISSIONS_TABLE_SQL = `
+    CREATE TABLE IF NOT EXISTS user_permissions (
+      user_id        INTEGER NOT NULL,
+      permission_key TEXT    NOT NULL,
+      granted_at     TEXT    NOT NULL,
+      PRIMARY KEY (user_id, permission_key),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      CHECK (TRIM(permission_key) <> '')
+    );
+`
+
 export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
 
     ${CREATE_USERS_TABLE_SQL}
 
     ${CREATE_USER_SESSIONS_TABLE_SQL}
+
+    ${CREATE_USER_PERMISSIONS_TABLE_SQL}
 
     -- sort_order 决定全系统各处下拉/胶囊的显示顺序，也决定新记录的默认付款方式。
     -- 从 1 开始；0 表示「还没排过序」（加列迁移的默认值），
@@ -362,6 +397,72 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       remark     TEXT    NOT NULL DEFAULT '',
       created_at TEXT    NOT NULL,
       FOREIGN KEY (record_id) REFERENCES purchase_records(id) ON DELETE CASCADE
+    );
+
+    -- ── 进销存：库存内核 ────────────────────────────────────────────────
+    -- 当前单仓经营。字段留着是为了让流水从第一天就带仓库维度，
+    -- 以后开第二个仓不用改表、不用回填。调拨本期不做。
+    CREATE TABLE IF NOT EXISTS warehouses (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      name       TEXT    NOT NULL,
+      is_default INTEGER NOT NULL DEFAULT 0,
+      is_active  INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT    NOT NULL,
+      UNIQUE(name),
+      CHECK (TRIM(name) <> ''),
+      CHECK (is_default IN (0, 1)),
+      CHECK (is_active IN (0, 1))
+    );
+
+    -- 库存流水：**唯一真相**。结存表 stock_balances 只是它的汇总冗余，
+    -- 报表一律从这里现算，拿冗余做报表等于自欺。
+    --
+    -- code / spec / unit 是下单当时的快照，不 JOIN 商品表现取——商品档案会改，
+    -- 改了不该让历史流水跟着变。同理数量只存录入单位，换算放展示层
+    -- （goods_spec_profiles 的规则会变，变了历史库存不能跟着漂）。
+    CREATE TABLE IF NOT EXISTS stock_movements (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      date           TEXT    NOT NULL,
+      type           TEXT    NOT NULL,
+      goods_id       INTEGER NOT NULL,
+      code           TEXT    NOT NULL DEFAULT '',
+      spec           TEXT    NOT NULL DEFAULT '',
+      color_code     TEXT    NOT NULL DEFAULT 'DF',
+      unit           TEXT    NOT NULL DEFAULT '',
+      warehouse_id   INTEGER NOT NULL DEFAULT 1,
+      -- 入为正、出为负。一个字段不拆两列：结存就是 SUM(qty)，不用管方向。
+      qty            REAL    NOT NULL DEFAULT 0,
+      -- 成本从第一天就落库（整数分，遵守全链路整数分底线）。M6 算毛利时
+      -- 不用回填历史流水——现在加是零成本，那时候补要动所有已写的接口。
+      cost_cents     INTEGER NOT NULL DEFAULT 0,
+      source_type    TEXT    NOT NULL DEFAULT '',
+      -- 指向来源单据的**明细行**而不是单头：一张单有多行，挂单头没法做行级幂等。
+      source_line_id INTEGER NOT NULL DEFAULT 0,
+      operator_id    INTEGER NOT NULL DEFAULT 0,
+      remark         TEXT    NOT NULL DEFAULT '',
+      created_at     TEXT    NOT NULL,
+      FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
+      CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+      CHECK (TRIM(color_code) <> ''),
+      CHECK (qty <> 0),
+      CHECK (typeof(cost_cents) = 'integer'),
+      CHECK (type IN (
+        'OPENING', 'PURCHASE_IN', 'SALES_OUT', 'SALES_RETURN_IN',
+        'PURCHASE_RETURN_OUT', 'COUNT_ADJUST', 'MANUAL_ADJUST'
+      ))
+    );
+
+    -- 结存冗余：过账后按 (goods_id, color_code, warehouse_id) 重算并回写。
+    -- 回写模式与 purchase_records.picked_qty 一致（purchaseOrder.ts 已在生产验证）。
+    CREATE TABLE IF NOT EXISTS stock_balances (
+      goods_id     INTEGER NOT NULL,
+      color_code   TEXT    NOT NULL DEFAULT 'DF',
+      warehouse_id INTEGER NOT NULL DEFAULT 1,
+      qty          REAL    NOT NULL DEFAULT 0,
+      updated_at   TEXT    NOT NULL,
+      PRIMARY KEY (goods_id, color_code, warehouse_id),
+      FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
+      CHECK (TRIM(color_code) <> '')
     );
 
     ${CREATE_DEPOSIT_RECORDS_TABLE_SQL}
@@ -614,5 +715,19 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_user_sessions_expiry ON user_sessions(expires_at);
     CREATE INDEX IF NOT EXISTS idx_user_sessions_revoked ON user_sessions(revoked_at);
-  
+    CREATE INDEX IF NOT EXISTS idx_user_permissions_key ON user_permissions(permission_key);
+    -- 每个仓库最多一条默认（部分唯一索引）
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_warehouses_default ON warehouses(is_default) WHERE is_default = 1;
+    CREATE INDEX IF NOT EXISTS idx_stock_mv_goods ON stock_movements(goods_id, color_code, warehouse_id);
+    CREATE INDEX IF NOT EXISTS idx_stock_mv_date_id ON stock_movements(date DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_stock_mv_type ON stock_movements(type);
+    -- 过账幂等的支点：同一来源明细行只能过账一次。
+    -- 部分索引，source_type 为空（手工调整等无来源单据的流水）不受约束。
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_stock_mv_source
+      ON stock_movements(source_type, source_line_id) WHERE source_type <> '';
+    CREATE INDEX IF NOT EXISTS idx_stock_balances_goods ON stock_balances(goods_id);
+    -- 台账默认「只看有结存的」——3161 个商品档案里仅 344 个有过进货记录，
+    -- 全量展示打开就是三千行零
+    CREATE INDEX IF NOT EXISTS idx_stock_balances_nonzero ON stock_balances(goods_id) WHERE qty <> 0;
+
 `

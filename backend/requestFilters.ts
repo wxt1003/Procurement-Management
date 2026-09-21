@@ -5,10 +5,43 @@ import type {
   PurchaseFilters,
   PurchaseOrderFilters,
   QuoteFilters,
+  StockBalanceFilters,
+  StockMovementFilters,
   SupplierFilters,
   TodoFilters,
 } from './models'
 import { readOptionalNumber } from './http'
+
+export function readStockBalanceFilters(url: URL): StockBalanceFilters {
+  return {
+    code: url.searchParams.get('code') || undefined,
+    brand: url.searchParams.get('brand') || undefined,
+    spec: url.searchParams.get('spec') || undefined,
+    colorCode: url.searchParams.get('colorCode') || undefined,
+    warehouseId: readOptionalNumber(url.searchParams.get('warehouseId')),
+    colorScope: url.searchParams.get('colorScope') || undefined,
+    // 原样透传字符串，由 db 层的 readBoolean 归一——'false' 直接 Boolean() 会是 true
+    onlyNonZero: url.searchParams.get('onlyNonZero') ?? undefined,
+    onlyNegative: url.searchParams.get('onlyNegative') ?? undefined,
+    page: readOptionalNumber(url.searchParams.get('page')),
+    pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
+  }
+}
+
+export function readStockMovementFilters(url: URL): StockMovementFilters {
+  return {
+    goodsId: readOptionalNumber(url.searchParams.get('goodsId')),
+    code: url.searchParams.get('code') || undefined,
+    colorCode: url.searchParams.get('colorCode') || undefined,
+    warehouseId: readOptionalNumber(url.searchParams.get('warehouseId')),
+    type: url.searchParams.get('type') || undefined,
+    sourceType: url.searchParams.get('sourceType') || undefined,
+    dateFrom: url.searchParams.get('dateFrom') || undefined,
+    dateTo: url.searchParams.get('dateTo') || undefined,
+    page: readOptionalNumber(url.searchParams.get('page')),
+    pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
+  }
+}
 
 export function readSupplierFilters(url: URL): SupplierFilters {
   return {

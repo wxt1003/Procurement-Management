@@ -14,6 +14,7 @@ export type DataSyncTopic =
   | 'purchases'
   | 'quotes'
   | 'settings'
+  | 'stock'
   | 'suppliers'
   | 'todos'
 

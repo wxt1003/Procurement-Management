@@ -584,6 +584,118 @@ export interface PagedResult<T> {
   pageSize: number
 }
 
+// ── 进销存 · 库存 ────────────────────────────────────────────────────────
+/** 「没有指定色号」的哨兵批次。色号即批次，库存维度是 (编号, 色号, 仓库)。 */
+export const DEFAULT_COLOR_CODE = 'DF'
+
+/** 入为正、出为负由 qty 的符号表达，不体现在类型名里 */
+export type StockMovementType =
+  | 'OPENING'
+  | 'PURCHASE_IN'
+  | 'SALES_OUT'
+  | 'SALES_RETURN_IN'
+  | 'PURCHASE_RETURN_OUT'
+  | 'COUNT_ADJUST'
+  | 'MANUAL_ADJUST'
+
+export interface Warehouse {
+  id: number
+  name: string
+  isDefault: boolean
+  isActive: boolean
+  createdAt: string
+}
+
+export interface StockBalance {
+  goodsId: number
+  code: string
+  brand: string
+  spec: string
+  specUnit: string
+  unit: string
+  colorCode: string
+  warehouseId: number
+  warehouseName: string
+  qty: number
+  updatedAt: string
+}
+
+export interface StockMovement {
+  id: number
+  date: string
+  type: StockMovementType
+  goodsId: number
+  code: string
+  spec: string
+  colorCode: string
+  unit: string
+  warehouseId: number
+  warehouseName: string
+  qty: number
+  /** 无 view.cost 权限时被脱敏为 null（见 backend/db/permission.ts） */
+  costCents: number | null
+  sourceType: string
+  sourceLineId: number
+  operatorId: number
+  operatorName: string
+  remark: string
+  createdAt: string
+}
+
+export interface StockStats {
+  activeGoodsCount: number
+  activeBalanceRows: number
+  totalQty: number
+  dfQty: number
+  /** DF 混池占比，0~1。运营纪律指标：过高意味着批次管理名存实亡 */
+  dfRatio: number
+  negativeRows: number
+}
+
+export interface StockBalanceFilters {
+  code?: string
+  brand?: string
+  spec?: string
+  colorCode?: string
+  warehouseId?: number
+  colorScope?: 'df' | 'batch'
+  /** 默认 true：3161 个商品档案里仅 344 个有过进货记录 */
+  onlyNonZero?: boolean
+  onlyNegative?: boolean
+  page?: number
+  pageSize?: number
+}
+
+export interface StockMovementFilters {
+  goodsId?: number
+  code?: string
+  colorCode?: string
+  warehouseId?: number
+  type?: StockMovementType
+  sourceType?: string
+  dateFrom?: string
+  dateTo?: string
+  page?: number
+  pageSize?: number
+}
+
+// ── 进销存 · 业务权限 ────────────────────────────────────────────────────
+export type PermissionKey =
+  | 'stock.inbound.approve'
+  | 'stock.outbound.create'
+  | 'stock.count.approve'
+  | 'stock.adjust'
+  | 'view.cost'
+
+export interface PermissionDefinition {
+  key: PermissionKey
+  label: string
+  description: string
+  group: '库存操作' | '销售操作' | '数据可见'
+  /** 持有该权限的启用账号数（含管理员）。审核权不足 2 人时入库流程会卡死 */
+  holderCount: number
+}
+
 // ── Debt Management ─────────────────────────────────────────────────────
 export type CustomerType = 'COMPANY' | 'INDIVIDUAL' | 'RETAIL'
 export type CustomerStatus = 'ACTIVE' | 'INACTIVE'

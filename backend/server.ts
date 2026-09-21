@@ -2,6 +2,7 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import crypto from 'node:crypto'
 import packageJson from '../package.json'
 import {
+  PERMISSION_DEFINITIONS,
   addGoodsSpec,
   addGoodsUnit,
   addLog,
@@ -10,6 +11,13 @@ import {
   appendDataChangeEvent,
   archiveDebtLedger,
   backupDatabase,
+  countUsersWithPermission,
+  getStockBalances,
+  getStockMovements,
+  getStockStats,
+  getUserPermissions,
+  getWarehouses,
+  setUserPermissions,
   createAttendanceEmployee,
   createGoods,
   createPurchase,
@@ -173,6 +181,8 @@ import {
   readLogFilters,
   readPurchaseFilters,
   readPurchaseOrderFilters,
+  readStockBalanceFilters,
+  readStockMovementFilters,
   readQuoteFilters,
   readSupplierFilters,
   readTodoFilters,
@@ -622,12 +632,71 @@ async function routeProtectedRequest(
     return
   }
 
+  // 权限点清单 + 各权限的持有人数。人数给前端做「审核人不足」的常驻警告用：
+  // 由于「提交人不得审核自己的单」，持审核权的账号少于 2 个时入库流程会卡死。
+  if (req.method === 'GET' && pathname === '/api/permissions/definitions') {
+    requireAuth(req)
+    sendJson(res, 200, {
+      ok: true,
+      data: PERMISSION_DEFINITIONS.map(item => ({
+        ...item,
+        holderCount: countUsersWithPermission(context.db, item.key),
+      })),
+    })
+    return
+  }
+
+  // 必须排在下面的 PUT /api/users/ 前缀路由之前，否则 /api/users/2/permissions 会被它吃掉
+  if (req.method === 'GET' && pathname.startsWith('/api/users/') && pathname.endsWith('/permissions')) {
+    requireAdmin(req)
+    const targetId = readRouteId(pathname.slice(0, -'/permissions'.length), '/api/users/')
+    sendJson(res, 200, { ok: true, data: getUserPermissions(context.db, targetId) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname.startsWith('/api/users/') && pathname.endsWith('/permissions')) {
+    requireAdmin(req)
+    const targetId = readRouteId(pathname.slice(0, -'/permissions'.length), '/api/users/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: setUserPermissions(context.db, targetId, body?.permissions) })
+    return
+  }
+
   if (req.method === 'PUT' && pathname.startsWith('/api/users/')) {
     requireAdmin(req)
     const targetId = readRouteId(pathname, '/api/users/')
     const body = await readJsonBody(req)
     const updatedUser = updateUser(context.db, targetId, body)
     sendJson(res, 200, { ok: true, data: updatedUser })
+    return
+  }
+
+  /* ── 进销存 · 库存（M0 只读；写入口随 M1 的过账统一入口一起开） ── */
+
+  if (req.method === 'GET' && pathname === '/api/warehouses') {
+    requireAuth(req)
+    sendJson(res, 200, { ok: true, data: getWarehouses(context.db) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/stock/stats') {
+    requireAuth(req)
+    sendJson(res, 200, {
+      ok: true,
+      data: getStockStats(context.db, readOptionalNumber(url.searchParams.get('warehouseId'))),
+    })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/stock/balances') {
+    requireAuth(req)
+    sendJson(res, 200, { ok: true, data: getStockBalances(context.db, readStockBalanceFilters(url)) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/stock/movements') {
+    requireAuth(req)
+    sendJson(res, 200, { ok: true, data: getStockMovements(context.db, readStockMovementFilters(url)) })
     return
   }
 
@@ -1808,6 +1877,7 @@ function getMutationTopics(req: IncomingMessage) {
     topics.add('debt-customers')
     if (pathname.startsWith('/api/debt/transactions')) topics.add('deposits')
   }
+  if (pathname.startsWith('/api/stock') || pathname.startsWith('/api/warehouses')) topics.add('stock')
   if (pathname.startsWith('/api/goods')) topics.add('goods')
   // 规格实体挂在商品档案上，复用 goods topic，不新增 DataSyncTopic
   if (pathname.startsWith('/api/spec-profiles')) topics.add('goods')
