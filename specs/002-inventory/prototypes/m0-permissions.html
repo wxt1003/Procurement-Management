@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M0 · 权限授予</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>权限授予</h1>
+  <span class="pt-milestone">M0 · 地基</span>
+  <span class="pt-spacer"></span>
+  <a href="index.html">← 总览</a>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换暗色</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab active" data-s="s1">用户管理（含权限列）</button>
+  <button class="pt-tab" data-s="s2">权限编辑弹窗</button>
+</div>
+
+<!-- ═══════════ S1 用户管理 ═══════════ -->
+<div class="pt-screen active" id="s1">
+  <div class="pt-note">
+    <strong>这是 M0 唯一的新界面</strong>，在现有 <code>src/views/UserManagementView.vue</code> 上加一列「进销存权限」+ 一个编辑入口。
+    <ul>
+      <li><strong>不用 <code>is_system_admin</code> 冒充业务权限。</strong>那等于「要审核就得给超管」，附带获得改用户、删数据的能力，是权限放大。</li>
+      <li>权限点 5 个，用常量枚举，<strong>不做角色管理界面、权限矩阵、继承关系</strong>——那是过度设计。</li>
+      <li><strong>角色不是写死的人，是权限的投影。</strong>审核员 = 任何持有 <code>stock.inbound.approve</code> 的账号。以后新增用户 C 授予该权限，他立即成为审核员，不用改一行代码。</li>
+      <li>系统管理员行的权限列显示「全部（管理员）」并置灰——超管天然拥有全部业务权限。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note pt-note--alt">
+    <strong>以后要加权限麻烦吗？分三类，成本差很多：</strong>
+    <ul>
+      <li><strong>动作权限</strong>（审核、开单、调整）—— <strong>极低</strong>。加一个常量 + 一个勾选框 + 一行 <code>assertPermission()</code>。
+        权限点是<strong>行数据不是表结构</strong>，所以<strong>不需要数据库迁移、不用抬 schema 版本号</strong>。</li>
+      <li><strong>数据可见权限</strong>（看成本价、看毛利）—— <strong>中</strong>。要在数据出口统一脱敏 + 前端隐藏列。
+        所以 <code>view.cost</code> <strong>在 M0 就预埋</strong>：<code>cost_cents</code> 字段 M0 建、M2 开始写值，
+        等 M6 做毛利时才加控制就要回头改 4 个里程碑的接口。</li>
+      <li><strong>数据范围权限</strong>（只看自己的单、只看某仓库）—— <strong>高</strong>，要改每个查询的 WHERE。本期不做。</li>
+    </ul>
+    实现要点：<strong>脱敏放在每个 db 模块 <code>mapRow</code> 的出口统一做</strong>，不在各接口分散写。
+    以后加「能否看毛利」= 加一个 <code>view.profit</code> 常量 + 脱敏函数多一行 + 前端列标记，不动任何表。
+  </div>
+
+  <div class="page-bar">
+    <div class="page-heading">
+      <h2>用户管理</h2>
+      <p>维护账号、组织归属与进销存操作权限</p>
+    </div>
+    <div class="stat-chips">
+      <div class="stat-chip"><span class="stat-label">账号</span><span class="stat-value">2</span><span class="stat-label">个</span></div>
+      <div class="stat-chip"><span class="stat-label">可审核入库</span><span class="stat-value is-brand">1</span><span class="stat-label">人</span></div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <input class="inp" style="width:220px" placeholder="搜索用户名或姓名...">
+    <select class="sel" style="width:140px"><option>全部组织</option><option>渝北店</option><option>鱼洞店</option><option>铜梁店</option></select>
+    <span class="sp"></span>
+    <button class="btn btn-primary">+ 新增用户</button>
+  </div>
+
+  <div class="card">
+    <table class="dt">
+      <thead>
+        <tr>
+          <th style="width:130px">用户名</th>
+          <th style="width:120px">姓名</th>
+          <th style="width:100px">组织</th>
+          <th class="ctr" style="width:80px">状态</th>
+          <th>进销存权限</th>
+          <th class="ctr" style="width:130px">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="tnum">admin</td>
+          <td class="strong">系统管理员</td>
+          <td>渝北店</td>
+          <td class="ctr"><span class="pill pill--done">启用</span></td>
+          <td class="muted">全部（管理员）</td>
+          <td class="ctr">
+            <button class="btn btn-sm" disabled>编辑权限</button>
+          </td>
+        </tr>
+        <tr>
+          <td class="tnum">xiaocai</td>
+          <td class="strong">蔡蔡</td>
+          <td>渝北店</td>
+          <td class="ctr"><span class="pill pill--done">启用</span></td>
+          <td>
+            <span class="pill pill--info pill--plain">入库审核</span>
+            <span class="pill pill--info pill--plain" style="margin-left:4px">开销售单</span>
+          </td>
+          <td class="ctr">
+            <button class="btn btn-sm" onclick="go('s2')">编辑权限</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pt-note pt-note--warn mt">
+    <strong>常驻警告：持审核权的启用账号必须 ≥ 2</strong>
+    <div style="margin-top:6px;padding:8px 12px;background:var(--fui-danger-bg);border:1px solid var(--fui-danger-stroke);border-radius:6px;color:var(--fui-danger-fg);font-size:12px">
+      ⚠ 当前仅 <strong>1</strong> 个账号持有「审核采购入库」权限（不含管理员）。
+      由于<strong>提交人不得审核自己的单</strong>，该账号提交的采购单将无人可审，入库流程会卡死。请至少再授予 1 人。
+    </div>
+    <div style="margin-top:8px">
+      这条校验在<strong>后端</strong>比对 <code>submitted_by</code> 与当前登录 id，与角色无关。
+      提交采购单时若系统中无其他可审账号，会提示但<strong>不阻止提交</strong>——阻止会让单子直接丢失。
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ S2 权限编辑弹窗 ═══════════ -->
+<div class="pt-screen" id="s2">
+  <div class="pt-note">
+    <strong>宪法 §V 容器选型</strong>：这是「聚焦单一动作 + 短表单」，所以用 <strong>Modal 弹窗</strong>（480~640px）而不是抽屉。填完即关。
+  </div>
+
+  <div class="modal-demo">
+    <div class="modal-head">编辑权限 · 蔡蔡（xiaocai）</div>
+    <div class="modal-body">
+      <div style="display:flex;flex-direction:column;gap:14px">
+
+        <div>
+          <div style="font-size:11px;font-weight:600;color:var(--fui-text-3);margin-bottom:7px">库存操作</div>
+          <div style="display:flex;flex-direction:column;gap:9px;padding-left:2px">
+            <label class="chk">
+              <input type="checkbox" checked>
+              <span>
+                审核采购入库
+                <div style="font-size:11px;color:var(--fui-text-3)">
+                  <code>stock.inbound.approve</code> · 可核对实收量并过账，直接影响库存
+                </div>
+              </span>
+            </label>
+            <label class="chk">
+              <input type="checkbox">
+              <span>
+                审核盘点单
+                <div style="font-size:11px;color:var(--fui-text-3)">
+                  <code>stock.count.approve</code> · 可提交盘点结果建账
+                </div>
+              </span>
+            </label>
+            <label class="chk">
+              <input type="checkbox">
+              <span>
+                库存调整
+                <div style="font-size:11px;color:var(--fui-text-3)">
+                  <code>stock.adjust</code> · 手工增减库存，绕过单据
+                </div>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:11px;font-weight:600;color:var(--fui-text-3);margin-bottom:7px">销售操作</div>
+          <div style="padding-left:2px">
+            <label class="chk">
+              <input type="checkbox" checked>
+              <span>
+                开销售出库单
+                <div style="font-size:11px;color:var(--fui-text-3)">
+                  <code>stock.outbound.create</code> · 可开单并扣减库存
+                </div>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:11px;font-weight:600;color:var(--fui-text-3);margin-bottom:7px">数据可见</div>
+          <div style="padding-left:2px">
+            <label class="chk">
+              <input type="checkbox">
+              <span>
+                查看成本价
+                <div style="font-size:11px;color:var(--fui-text-3)">
+                  <code>view.cost</code> · 关闭后进价、成本、毛利列全部隐藏
+                </div>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="pt-note pt-note--warn" style="margin:0">
+          勾选「库存调整」等于给了绕过单据直接改库存的能力，账实差异将无法追溯到具体单据。建议只给 1 人，且在操作日志里单独标注。
+        </div>
+
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn">取消</button>
+      <button class="btn btn-primary">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function go(id){
+  document.querySelectorAll('.pt-screen').forEach(e=>e.classList.toggle('active', e.id===id));
+  document.querySelectorAll('.pt-tab').forEach(e=>e.classList.toggle('active', e.dataset.s===id));
+}
+document.querySelectorAll('.pt-tab').forEach(b=>b.onclick=()=>go(b.dataset.s));
+</script>
+</body>
+</html>

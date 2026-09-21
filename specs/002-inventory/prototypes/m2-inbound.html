@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M2 · 待入库审核</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>待入库审核队列</h1>
+  <span class="pt-milestone">M2 · 采购入库 ★</span>
+  <span class="pt-spacer"></span>
+  <a href="index.html">← 总览</a>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换暗色</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab active" data-s="s1">✅ 方案 A · 分组表格（已采用）</button>
+  <button class="pt-tab" data-s="s2">方案 B · 逐组卡片（未采用）</button>
+  <button class="pt-tab" data-s="s3">方案 C · 列表 + 抽屉（未采用）</button>
+  <button class="pt-tab" data-s="s4">驳回 / 提交入库</button>
+  <button class="pt-tab" data-s="s5">入库单列表 + 详情</button>
+</div>
+
+<!-- ═══════════ S1 方案A ═══════════ -->
+<div class="pt-screen active" id="s1">
+  <div class="pt-note">
+    <strong>真实负载（查库得出，不是拍脑袋）</strong>：503 条直发型记录 → 按「日期 × 供应商」分成 <strong>341 组</strong>，分布在 <strong>71 天</strong>里。
+    也就是<strong>每天约 5 组、7 行</strong>，其中 <strong>73% 的组只有 1 行</strong>（248/341），最大的一组 9 行。
+    <ul>
+      <li>所以队列的基本单位<strong>不是「单据」而是「组」= 一车货</strong>——同一天同一供应商的货是一起到、一起点的。</li>
+      <li>73% 单行意味着<strong>逐单打开审核是浪费</strong>：多数情况下只要确认一行的实收量和色号。</li>
+      <li>因此推荐<strong>行内直接编辑 + 整组一键通过</strong>，不跳页、不开抽屉。</li>
+    </ul>
+  </div>
+
+  <div class="page-bar">
+    <div class="page-heading">
+      <h2>待入库审核</h2>
+      <p>核对实收数量与色号后过账，过账即影响库存</p>
+    </div>
+    <div class="stat-chips">
+      <div class="stat-chip"><span class="stat-label">待审</span><span class="stat-value is-warn">3</span><span class="stat-label">组 / 7 行</span></div>
+      <div class="stat-chip"><span class="stat-label">待入库量</span><span class="stat-value">1,865</span><span class="stat-label">片</span></div>
+      <div class="stat-chip"><span class="stat-label">今日已入</span><span class="stat-value is-brand">2</span><span class="stat-label">组</span></div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <input class="inp" style="width:200px" placeholder="搜索编号、供应商...">
+    <select class="sel" style="width:140px"><option>全部供应商</option><option>大竹华亿陶</option><option>尚品</option></select>
+    <select class="sel" style="width:120px"><option>默认仓库：渝北仓库</option></select>
+    <span class="sp"></span>
+    <span style="font-size:11.5px;color:var(--fui-text-3)">已勾选 5 行</span>
+    <button class="btn">批量驳回</button>
+    <button class="btn btn-primary">批量通过并入库 (5)</button>
+  </div>
+
+  <div class="card">
+    <table class="dt">
+      <thead>
+        <tr>
+          <th class="ctr" style="width:36px"><input type="checkbox" checked style="accent-color:var(--fui-brand)"></th>
+          <th style="width:96px">编号</th>
+          <th style="width:82px">规格</th>
+          <th class="num" style="width:78px">开单量</th>
+          <th class="num" style="width:96px">实收量 <span style="color:var(--fui-danger-fg)">*</span></th>
+          <th style="width:92px">色号 <span style="color:var(--fui-danger-fg)">*</span></th>
+          <th style="width:112px">仓库</th>
+          <th class="num" style="width:78px">单价</th>
+          <th>要货客户</th>
+          <th class="ctr" style="width:90px">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- 组 1 -->
+        <tr class="is-sub">
+          <td class="ctr"><input type="checkbox" checked style="accent-color:var(--fui-brand)"></td>
+          <td colspan="8" style="font-weight:600">
+            2026-09-12 · 大竹华亿陶
+            <span class="muted" style="font-weight:400;font-size:11.5px">· 5 行 · 合计 1,440 片 · 提交人 蔡蔡 09-12 17:04</span>
+          </td>
+          <td class="ctr"><button class="btn btn-sm btn-primary">整组通过</button></td>
+        </tr>
+        <tr>
+          <td class="ctr"><input type="checkbox" checked style="accent-color:var(--fui-brand)"></td>
+          <td class="strong">48006</td><td>400*800</td>
+          <td class="num muted">240</td>
+          <td class="num"><input class="inp inp--sm tnum" style="width:74px" value="240"></td>
+          <td><input class="inp inp--sm" style="width:80px" value="1"></td>
+          <td><select class="sel inp--sm" style="width:100px"><option>渝北仓库</option></select></td>
+          <td class="num">4.60</td>
+          <td class="muted">融创棠屿A区13栋1-7</td>
+          <td class="ctr"><button class="btn btn-sm">通过</button></td>
+        </tr>
+        <tr>
+          <td class="ctr"><input type="checkbox" checked style="accent-color:var(--fui-brand)"></td>
+          <td class="strong">48200</td><td>400*800</td>
+          <td class="num muted">450</td>
+          <td class="num"><input class="inp inp--sm tnum" style="width:74px" value="450"></td>
+          <td><input class="inp inp--sm" style="width:80px" placeholder="DF" value=""></td>
+          <td><select class="sel inp--sm" style="width:100px"><option>渝北仓库</option></select></td>
+          <td class="num">4.60</td>
+          <td class="muted">碧桂园长桥江山观领39-5</td>
+          <td class="ctr"><button class="btn btn-sm">通过</button></td>
+        </tr>
+        <tr>
+          <td class="ctr"><input type="checkbox" checked style="accent-color:var(--fui-brand)"></td>
+          <td class="strong">84301</td><td>400*800</td>
+          <td class="num muted">300</td>
+          <td class="num"><input class="inp inp--sm tnum" style="width:74px;border-color:var(--fui-warning-fg)" value="285"></td>
+          <td><input class="inp inp--sm" style="width:80px" placeholder="DF"></td>
+          <td><select class="sel inp--sm" style="width:100px"><option>渝北仓库</option></select></td>
+          <td class="num">4.60</td>
+          <td class="muted">万科城市花园城阅2-2-301</td>
+          <td class="ctr"><button class="btn btn-sm">通过</button></td>
+        </tr>
+        <tr style="background:var(--fui-warning-bg)">
+          <td></td>
+          <td colspan="9" style="font-size:11.5px;color:var(--fui-warning-fg);padding:5px 10px 7px 46px">
+            实收 285 少于开单 300，差 15 片。差异原因（必填）：
+            <select class="sel inp--sm" style="width:130px;margin-left:6px"><option>破损</option><option>少发</option><option>规格不符</option><option>其他</option></select>
+            <input class="inp inp--sm" style="width:190px;margin-left:6px" placeholder="备注说明">
+          </td>
+        </tr>
+        <tr>
+          <td class="ctr"><input type="checkbox" checked style="accent-color:var(--fui-brand)"></td>
+          <td class="strong">84300</td><td>400*800</td>
+          <td class="num muted">350</td>
+          <td class="num"><input class="inp inp--sm tnum" style="width:74px" value="350"></td>
+          <td><input class="inp inp--sm" style="width:80px" placeholder="DF"></td>
+          <td><select class="sel inp--sm" style="width:100px"><option>渝北仓库</option></select></td>
+          <td class="num">4.60</td>
+          <td class="muted">人和凤粼麟苑1-15-5</td>
+          <td class="ctr"><button class="btn btn-sm">通过</button></td>
+        </tr>
+        <tr>
+          <td class="ctr"><input type="checkbox" style="accent-color:var(--fui-brand)"></td>
+          <td class="strong">48006</td><td>400*800</td>
+          <td class="num muted">100</td>
+          <td class="num"><input class="inp inp--sm tnum" style="width:74px" value="100"></td>
+          <td><input class="inp inp--sm" style="width:80px" value="2"></td>
+          <td><select class="sel inp--sm" style="width:100px"><option>渝北仓库</option></select></td>
+          <td class="num">4.60</td>
+          <td class="muted">洺悦城24栋2单元302</td>
+          <td class="ctr"><button class="btn btn-sm">通过</button></td>
+        </tr>
+
+        <!-- 组 2 -->
+        <tr class="is-sub">
+          <td class="ctr"><input type="checkbox" style="accent-color:var(--fui-brand)"></td>
+          <td colspan="8" style="font-weight:600">
+            2026-09-11 · 尚品
+            <span class="muted" style="font-weight:400;font-size:11.5px">· 1 行 · 合计 45 片 · 提交人 蔡蔡 09-11 09:22</span>
+          </td>
+          <td class="ctr"><button class="btn btn-sm btn-primary">整组通过</button></td>
+        </tr>
+        <tr>
+          <td class="ctr"><input type="checkbox" style="accent-color:var(--fui-brand)"></td>
+          <td class="strong">R75154</td><td>750*1500</td>
+          <td class="num muted">45</td>
+          <td class="num"><input class="inp inp--sm tnum" style="width:74px" value="45"></td>
+          <td><input class="inp inp--sm" style="width:80px" value="A1"></td>
+          <td><select class="sel inp--sm" style="width:100px"><option>渝北仓库</option></select></td>
+          <td class="num">70.00</td>
+          <td class="muted">首地江山赋阅山道1栋19-1</td>
+          <td class="ctr"><button class="btn btn-sm">通过</button></td>
+        </tr>
+
+        <!-- 组 3 被驳回 -->
+        <tr class="is-sub" style="opacity:.75">
+          <td class="ctr"></td>
+          <td colspan="8" style="font-weight:600">
+            2026-09-10 · 陶美
+            <span class="muted" style="font-weight:400;font-size:11.5px">· 1 行 · 合计 380 片</span>
+            <span class="pill pill--reject" style="margin-left:8px">已驳回</span>
+            <span class="muted" style="font-weight:400;font-size:11.5px">· 编号与实物不符，请核对后重新提交</span>
+          </td>
+          <td class="ctr"><button class="btn btn-sm" disabled>待 A 修改</button></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pt-note mt">
+    <strong>把每天的操作压到最少 —— 预填是核心</strong>
+    <ul>
+      <li><strong>实收量预填 = 开单量</strong>。绝大多数情况直接就对，不用动。</li>
+      <li><strong>色号 placeholder 显示 <code>DF</code></strong>，留空即为 DF。不强迫每行都打字，但视觉上明确告诉用户「留空会进混池」。</li>
+      <li><strong>仓库预填主仓</strong>，单仓时整列可折叠隐藏。</li>
+      <li>于是常态操作是：<strong>扫一眼 → 点「整组通过」</strong>。只有实收 ≠ 开单时才需要动手。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note pt-note--warn">
+    <strong>实收 ≠ 开单时强制填差异原因</strong>（上面 84301 那行）。这不是形式主义——差异是采购对账和供应商追责的唯一依据，事后补不回来。
+    差异行整行用预警橙底标出，过账后写进 <code>operation_logs</code>。
+  </div>
+
+  <div class="pt-note pt-note--alt">
+    <strong>职责分离在后端兜底，且与「角色」无关</strong>：校验只比对 <code>submitted_by</code> 与当前登录 id，相同即返 403。
+    上图「2026-09-10 陶美」那组如果是当前登录用户自己提交的，「整组通过」置灰并提示「不能审核自己提交的单据」——但真正的拦截在后端，前端置灰只是提示。
+    <ul>
+      <li><strong>审核员不是写死的人</strong>：谁持有 <code>stock.inbound.approve</code> 谁就能审。以后新增用户 C 授予权限即可，不改代码。</li>
+      <li><strong>持审核权的账号必须 ≥ 2</strong>，否则唯一审核员自己提交的单没人能审、流程卡死。权限设置页对此常驻警告。</li>
+      <li>提交采购单时若无其他可审账号，<strong>提示但不阻止提交</strong>——阻止会让单子直接丢失。</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ═══════════ S2 方案B ═══════════ -->
+<div class="pt-screen" id="s2">
+  <div class="pt-note pt-note--alt">
+    <strong>方案 B · 逐组卡片</strong>：一次只显示一组，控件放大，适合<strong>在仓库里边点货边审</strong>（平板/手机）。
+    审完自动跳下一组，带进度指示。代价是单据多时翻页次数多，桌面端效率低于方案 A。
+  </div>
+
+  <div style="max-width:720px">
+    <div class="card card--standalone">
+      <div class="card-head">
+        <div>
+          <h3>2026-09-12 · 大竹华亿陶</h3>
+          <p>5 行 · 合计 1,440 片 · 提交人 蔡蔡</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <span class="tnum" style="font-size:12px;color:var(--fui-text-3)">第 1 / 3 组</span>
+          <button class="btn btn-sm">上一组</button>
+          <button class="btn btn-sm">下一组</button>
+        </div>
+      </div>
+      <div class="card-body" style="padding:0">
+        <div style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+
+          <div style="border:1px solid var(--fui-stroke-2);border-radius:6px;padding:12px">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px">
+              <div><span style="font-size:15px;font-weight:600">48006</span> <span class="muted" style="font-size:12px">· 400*800 · 路易多拉</span></div>
+              <div class="muted" style="font-size:12px">开单 <span class="tnum strong" style="color:var(--fui-text-1)">240</span> 片</div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:flex-end">
+              <div class="field" style="width:120px"><label>实收量 <span class="req">*</span></label><input class="inp tnum" value="240"></div>
+              <div class="field" style="width:110px"><label>色号 <span class="req">*</span></label><input class="inp" value="1"></div>
+              <div class="field" style="flex:1"><label>仓库</label><select class="sel"><option>渝北仓库</option></select></div>
+            </div>
+            <div class="muted" style="font-size:11.5px;margin-top:8px">要货客户：融创棠屿A区13栋1-7</div>
+          </div>
+
+          <div style="border:1px solid var(--fui-warning-stroke);background:var(--fui-warning-bg);border-radius:6px;padding:12px">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px">
+              <div><span style="font-size:15px;font-weight:600">84301</span> <span class="muted" style="font-size:12px">· 400*800 · 路易多拉</span></div>
+              <div class="muted" style="font-size:12px">开单 <span class="tnum strong" style="color:var(--fui-text-1)">300</span> 片</div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:flex-end">
+              <div class="field" style="width:120px"><label>实收量 <span class="req">*</span></label><input class="inp tnum" style="border-color:var(--fui-warning-fg)" value="285"></div>
+              <div class="field" style="width:110px"><label>色号 <span class="req">*</span></label><input class="inp" placeholder="DF"></div>
+              <div class="field" style="flex:1"><label>差异原因 <span class="req">*</span></label><select class="sel"><option>破损</option><option>少发</option></select></div>
+            </div>
+            <div style="font-size:11.5px;margin-top:8px;color:var(--fui-warning-fg)">少收 15 片，必须说明原因</div>
+          </div>
+
+          <div class="muted" style="text-align:center;font-size:12px;padding:6px">…… 还有 3 行 ……</div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-danger">驳回整组</button>
+        <button class="btn btn-primary">通过并入库（5 行 / 1,425 片）</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ S3 方案C ═══════════ -->
+<div class="pt-screen" id="s3">
+  <div class="pt-note pt-note--alt">
+    <strong>方案 C · 列表 + 抽屉</strong>：标准 ERP 形态，也最贴合宪法 §V（查阅单据全貌用 Drawer）。
+    优点是与项目其他模块的交互一致；缺点是 <strong>73% 的组只有 1 行</strong>，为一行数据开一次抽屉，点击成本翻倍。
+    <strong>我不推荐它做主路径</strong>，但建议保留抽屉作为「查看详情」的次要入口。
+  </div>
+
+  <div class="row">
+    <div class="col" style="flex:1.1">
+      <div class="card card--standalone">
+        <div class="card-head"><div><h3>待入库队列</h3><p>点击行在右侧审核</p></div></div>
+        <table class="dt">
+          <thead><tr><th style="width:92px">日期</th><th>供应商</th><th class="num" style="width:56px">行</th><th class="num" style="width:86px">数量</th><th class="ctr" style="width:78px">状态</th></tr></thead>
+          <tbody>
+            <tr class="is-selected"><td class="tnum">09-12</td><td class="strong">大竹华亿陶</td><td class="num">5</td><td class="num">1,440</td><td class="ctr"><span class="pill pill--pending">待审</span></td></tr>
+            <tr><td class="tnum">09-11</td><td class="strong">尚品</td><td class="num">1</td><td class="num">45</td><td class="ctr"><span class="pill pill--pending">待审</span></td></tr>
+            <tr><td class="tnum">09-10</td><td class="strong">陶美</td><td class="num">1</td><td class="num">380</td><td class="ctr"><span class="pill pill--reject">驳回</span></td></tr>
+            <tr><td class="tnum">09-08</td><td class="strong">大竹华亿陶</td><td class="num">4</td><td class="num">2,590</td><td class="ctr"><span class="pill pill--done">已入</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="col" style="flex:1.4">
+      <div class="drawer-demo" style="width:100%">
+        <div class="drawer-head">
+          <div><h3>入库审核 · 大竹华亿陶</h3><div class="sub">2026-09-12 · 5 行 · 提交人 蔡蔡</div></div>
+          <span class="pill pill--pending">待审核</span>
+        </div>
+        <div class="drawer-sec">
+          <h4>明细核对</h4>
+          <table class="dt">
+            <thead><tr><th style="width:84px">编号</th><th class="num" style="width:62px">开单</th><th class="num" style="width:78px">实收</th><th style="width:72px">色号</th></tr></thead>
+            <tbody>
+              <tr><td class="strong">48006</td><td class="num muted">240</td><td class="num"><input class="inp inp--sm tnum" style="width:60px" value="240"></td><td><input class="inp inp--sm" style="width:58px" value="1"></td></tr>
+              <tr><td class="strong">48200</td><td class="num muted">450</td><td class="num"><input class="inp inp--sm tnum" style="width:60px" value="450"></td><td><input class="inp inp--sm" style="width:58px" placeholder="DF"></td></tr>
+              <tr><td class="strong">84301</td><td class="num muted">300</td><td class="num"><input class="inp inp--sm tnum" style="width:60px" value="285"></td><td><input class="inp inp--sm" style="width:58px" placeholder="DF"></td></tr>
+              <tr><td class="strong">84300</td><td class="num muted">350</td><td class="num"><input class="inp inp--sm tnum" style="width:60px" value="350"></td><td><input class="inp inp--sm" style="width:58px" placeholder="DF"></td></tr>
+              <tr><td class="strong">48006</td><td class="num muted">100</td><td class="num"><input class="inp inp--sm tnum" style="width:60px" value="100"></td><td><input class="inp inp--sm" style="width:58px" value="2"></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="drawer-sec">
+          <h4>流转记录</h4>
+          <div class="tl">
+            <div class="tl-item"><div class="tl-dot is-done"></div><div class="tl-body"><div class="t">蔡蔡 录入采购单</div><div class="m">2026-09-12 16:48</div></div></div>
+            <div class="tl-item"><div class="tl-dot is-done"></div><div class="tl-body"><div class="t">蔡蔡 提交入库</div><div class="m">2026-09-12 17:04</div></div></div>
+            <div class="tl-item"><div class="tl-dot is-now"></div><div class="tl-body"><div class="t">等待审核</div><div class="m">需由其他账号审核</div></div></div>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-danger">驳回</button>
+          <button class="btn btn-primary">通过并入库</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ S4 驳回 / 提交 ═══════════ -->
+<div class="pt-screen" id="s4">
+  <div class="pt-note">
+    两个配套弹窗。都属于「聚焦单一动作」，按宪法 §V 用 <strong>Modal</strong>。
+  </div>
+
+  <div class="row">
+    <div class="col">
+      <div class="opt-label">角色 B · 驳回</div>
+      <div class="modal-demo" style="width:100%">
+        <div class="modal-head">驳回入库 · 陶美 2026-09-10</div>
+        <div class="modal-body">
+          <div class="field" style="margin-bottom:12px">
+            <label>驳回原因 <span class="req">*</span></label>
+            <select class="sel">
+              <option>编号与实物不符</option>
+              <option>数量差异过大，需重新确认</option>
+              <option>供应商信息有误</option>
+              <option>重复提交</option>
+              <option>其他</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>补充说明</label>
+            <textarea class="inp" style="height:72px;padding:7px 9px;resize:vertical">实物是 84302，单子上写的 84301，请核对后重新提交。</textarea>
+          </div>
+          <div class="pt-note" style="margin:12px 0 0">
+            驳回后单据回到角色 A 的<strong>「被驳回」待办</strong>，原因原样显示。修改后可重新提交，<strong>不产生新单号</strong>，流转记录保留全部往返历史。
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn">取消</button>
+          <button class="btn btn-danger">确认驳回</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="opt-label">角色 A · 在现有进货管理里提交</div>
+      <div class="pt-note pt-note--alt" style="margin-bottom:8px">
+        这不是新页面，是在现有 <code>PurchaseWorkspace.vue</code> 的进货记录行上<strong>加一个动作</strong>。
+      </div>
+      <div class="card card--standalone">
+        <div class="card-head"><div><h3>进货记录（现有页面）</h3><p>新增「提交入库」列与状态</p></div></div>
+        <table class="dt">
+          <thead><tr><th style="width:84px">日期</th><th style="width:84px">编号</th><th class="num" style="width:66px">数量</th><th class="ctr" style="width:96px">入库状态</th><th class="ctr" style="width:96px">操作</th></tr></thead>
+          <tbody>
+            <tr><td class="tnum">09-12</td><td class="strong">48006</td><td class="num">240</td><td class="ctr"><span class="pill pill--pending">待审核</span></td><td class="ctr"><button class="btn btn-sm">撤回</button></td></tr>
+            <tr><td class="tnum">09-12</td><td class="strong">48200</td><td class="num">450</td><td class="ctr"><span class="pill pill--pending">待审核</span></td><td class="ctr"><button class="btn btn-sm">撤回</button></td></tr>
+            <tr><td class="tnum">09-10</td><td class="strong">61233</td><td class="num">380</td><td class="ctr"><span class="pill pill--reject">已驳回</span></td><td class="ctr"><button class="btn btn-sm btn-primary">修改</button></td></tr>
+            <tr><td class="tnum">09-09</td><td class="strong">126M05</td><td class="num">86</td><td class="ctr"><span class="pill pill--draft">草稿</span></td><td class="ctr"><button class="btn btn-sm btn-primary">提交</button></td></tr>
+            <tr><td class="tnum">09-08</td><td class="strong">84301</td><td class="num">700</td><td class="ctr"><span class="pill pill--done">已入库</span></td><td class="ctr"><button class="btn btn-sm" disabled>已过账</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pt-note pt-note--warn" style="margin-top:10px">
+        <strong>现有 <code>stock_status</code> 要让位。</strong>它目前是 0/1/2 的单人点击循环（<code>usePurchaseRecordActions.ts:45</code>），既无审核也无数量。
+        切换日之后改由审核结果驱动，<strong>移除手工点击</strong>；切换日之前的 520 条历史记录冻结，不进队列、不产生库存流水。
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ S5 入库单列表 + 详情 ═══════════ -->
+<div class="pt-screen" id="s5">
+  <div class="pt-note">
+    审核通过后生成<strong>独立的入库单实体</strong>（<code>stock_inbound_orders</code>），而不是只改采购单上的状态位。
+    原因：一张采购单可能分多次到货（每次一张入库单）；退货和红冲时也需要明确的冲销对象。
+  </div>
+
+  <div class="page-bar">
+    <div class="page-heading"><h2>采购入库单</h2><p>已过账的入库记录，影响库存的事实凭证</p></div>
+    <div class="stat-chips">
+      <div class="stat-chip"><span class="stat-label">本月入库</span><span class="stat-value">18</span><span class="stat-label">单</span></div>
+      <div class="stat-chip"><span class="stat-label">入库量</span><span class="stat-value">12,480</span><span class="stat-label">片</span></div>
+      <div class="stat-chip"><span class="stat-label">差异单</span><span class="stat-value is-warn">3</span></div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <input class="inp" style="width:200px" placeholder="搜索单号、编号、供应商...">
+    <input class="inp" type="date" style="width:148px" value="2026-09-01">
+    <label class="chk" style="margin-left:4px"><input type="checkbox"> 仅看有差异的</label>
+    <span class="sp"></span>
+    <button class="btn btn-sm">导出</button>
+  </div>
+
+  <div class="row" style="margin-top:0">
+    <div class="col" style="flex:1.2">
+      <div class="card" style="border-radius:0 0 8px 8px">
+        <table class="dt">
+          <thead><tr><th style="width:158px">入库单号</th><th style="width:88px">日期</th><th>供应商</th><th class="num" style="width:56px">行</th><th class="num" style="width:82px">数量</th><th class="ctr" style="width:74px">差异</th><th style="width:76px">审核人</th></tr></thead>
+          <tbody>
+            <tr class="is-selected"><td class="tnum strong">RKD-20260912-0001</td><td class="tnum">09-12</td><td>大竹华亿陶</td><td class="num">5</td><td class="num">1,425</td><td class="ctr"><span class="pill pill--pending pill--plain">-15</span></td><td>系统管理员</td></tr>
+            <tr><td class="tnum strong">RKD-20260911-0001</td><td class="tnum">09-11</td><td>尚品</td><td class="num">1</td><td class="num">45</td><td class="ctr muted">—</td><td>系统管理员</td></tr>
+            <tr><td class="tnum strong">RKD-20260908-0002</td><td class="tnum">09-08</td><td>大竹华亿陶</td><td class="num">4</td><td class="num">2,590</td><td class="ctr muted">—</td><td>系统管理员</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="col" style="flex:1">
+      <div class="drawer-demo" style="width:100%">
+        <div class="drawer-head">
+          <div><h3>RKD-20260912-0001</h3><div class="sub">2026-09-12 · 大竹华亿陶 · 渝北仓库</div></div>
+          <span class="pill pill--done">已过账</span>
+        </div>
+        <div class="drawer-sec">
+          <h4>单据信息</h4>
+          <div class="kv">
+            <div><span class="k">来源</span><span class="v">进货记录 ×5</span></div>
+            <div><span class="k">入库量</span><span class="v tnum strong">1,425 片</span></div>
+            <div><span class="k">提交人</span><span class="v">蔡蔡</span></div>
+            <div><span class="k">审核人</span><span class="v">系统管理员</span></div>
+            <div><span class="k">过账时间</span><span class="v tnum">09-12 17:31</span></div>
+            <div><span class="k">金额</span><span class="v tnum">¥6,555.00</span></div>
+          </div>
+        </div>
+        <div class="drawer-sec">
+          <h4>明细</h4>
+          <table class="dt">
+            <thead><tr><th style="width:80px">编号</th><th class="ctr" style="width:58px">色号</th><th class="num" style="width:56px">开单</th><th class="num" style="width:56px">实收</th><th class="num" style="width:52px">差异</th></tr></thead>
+            <tbody>
+              <tr><td class="strong">48006</td><td class="ctr"><span class="batch">1</span></td><td class="num muted">240</td><td class="num">240</td><td class="num muted">—</td></tr>
+              <tr><td class="strong">48200</td><td class="ctr"><span class="batch batch--df">DF</span></td><td class="num muted">450</td><td class="num">450</td><td class="num muted">—</td></tr>
+              <tr><td class="strong">84301</td><td class="ctr"><span class="batch batch--df">DF</span></td><td class="num muted">300</td><td class="num">285</td><td class="num" style="color:var(--fui-danger-fg)">-15</td></tr>
+              <tr><td class="strong">84300</td><td class="ctr"><span class="batch batch--df">DF</span></td><td class="num muted">350</td><td class="num">350</td><td class="num muted">—</td></tr>
+              <tr><td class="strong">48006</td><td class="ctr"><span class="batch">2</span></td><td class="num muted">100</td><td class="num">100</td><td class="num muted">—</td></tr>
+            </tbody>
+          </table>
+          <div class="pt-note pt-note--warn" style="margin:10px 0 0">
+            84301 少收 15 片 · 原因：<strong>破损</strong> · 备注：边角磕碰 3 箱
+          </div>
+        </div>
+        <div class="drawer-sec">
+          <h4>流转记录</h4>
+          <div class="tl">
+            <div class="tl-item"><div class="tl-dot is-done"></div><div class="tl-body"><div class="t">蔡蔡 录入采购单</div><div class="m">09-12 16:48</div></div></div>
+            <div class="tl-item"><div class="tl-dot is-done"></div><div class="tl-body"><div class="t">蔡蔡 提交入库</div><div class="m">09-12 17:04</div></div></div>
+            <div class="tl-item"><div class="tl-dot is-done"></div><div class="tl-body"><div class="t">系统管理员 审核通过，生成 5 条入库流水</div><div class="m">09-12 17:31</div></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pt-note pt-note--alt mt">
+    <strong>已过账的入库单不可删除、不可改。</strong>错了只能开红冲单反向冲销（M4）。这是审计底线，也接得上现有的 <code>operation_logs</code>。
+  </div>
+</div>
+
+<script>
+function go(id){
+  document.querySelectorAll('.pt-screen').forEach(e=>e.classList.toggle('active', e.id===id));
+  document.querySelectorAll('.pt-tab').forEach(e=>e.classList.toggle('active', e.dataset.s===id));
+}
+document.querySelectorAll('.pt-tab').forEach(b=>b.onclick=()=>go(b.dataset.s));
+</script>
+</body>
+</html>

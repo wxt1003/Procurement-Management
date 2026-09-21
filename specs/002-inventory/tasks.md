@@ -1,0 +1,215 @@
+---
+description: "Tasks list for 进销存模块（库存内核 + 采购入库审核 + 销售出库）"
+---
+
+# Tasks: 进销存模块
+
+**Input**: [`plan.md`](./plan.md)
+**Governing Constitution**: [`.specify/memory/constitution.md`](file:///I:/Procurement%20Management/.specify/memory/constitution.md)
+**执行方式**: 全程由 Claude 开发。本文件是**跨会话续接的唯一状态源**——每完成一项打勾，下次会话读本文件恢复上下文。
+
+**图例**: `[ ]` 未开始 · `[~]` 进行中 · `[x]` 已完成 · `[!]` 被阻塞（需用户决策）
+`[P]` = 可与同组其他任务并行
+
+---
+
+## 依赖全景
+
+```mermaid
+graph TD
+    M0[M0 地基: 权限+仓库+库存内核] --> M1[M1 盘点建账+库存台账]
+    M1 --> M2[M2 采购入库审核流]
+    M2 --> M3[M3 销售出库单 ★闭环]
+    M3 --> M4[M4 退货+红冲]
+    M3 --> M5[M5 单据打印]
+    M4 --> M6[M6 报表+对账+成本]
+    M5 --> M6
+```
+
+---
+
+## MP · 界面原型 ✅ 已完成
+
+> **交付物**：[`prototypes/index.html`](./prototypes/index.html) —— 浏览器直接打开。
+> 样式引用真实令牌 `src/styles/fluent-tokens.css`，数据取自 `procurement.db` 真实记录。
+
+- [x] **TP.1** 共享外壳样式 `prototypes/shared.css`（32px 控件、tabular-nums 右对齐、状态胶囊、抽屉/弹窗、暗色）
+- [x] **TP.2** `m0-permissions.html` — 用户管理权限列、权限编辑弹窗
+- [x] **TP.3** `m1-stock.html` — 库存台账、流水下钻抽屉、盘点单列表、盘点录入 ×2 方案
+- [x] **TP.4** `m2-inbound.html` — 待入库队列 ×3 方案、驳回、提交入库、入库单列表 + 详情抽屉
+- [x] **TP.5** `m3-sales.html` — 销售单列表、开单页、色号选择器 ×2 场景、客户→地址级联、详情抽屉
+- [x] **TP.6** `m4-returns.html` — 销售退货、采购退货、红冲确认、退货 vs 红冲指引
+- [x] **TP.7** `m5-print.html` — 销售出库单打印、采购入库单打印、打印设置
+- [x] **TP.8** `m6-reports.html` — 进销存汇总、预警看板、对账结果
+- [x] **TP.9** 用户走查原型，多方案选型与 Q1~Q5 **全部定稿**（2026-09-21，见下）
+- [x] **TP.10** 按定稿回改原型：`m0-permissions.html` 加 `view.cost` 权限点、权限扩展成本说明、审核人数警告；`m2-inbound.html` 标注方案 A 已采用 + 权限驱动的职责分离；`m1-stock.html` 两方案均标为采用；`m3-sales.html` 的 Q2/Q3 改为定稿方案
+
+### 原型阶段得到的数据订正
+
+| 原估计 | 实测 | 影响 |
+|---|---|---|
+| 角色 B 每天审 8~9 张单 | **5 组 / 7 行**（341 组 ÷ 71 天），73% 的组只有 1 行 | 队列改为按「日期 × 供应商」分组，主路径是「整组一键通过」而非逐单打开 |
+| — | 地址精确匹配账本仅 **147/447 = 33%** | 自动带客户不能作为唯一路径，必须有人工绑定兜底 |
+| — | 3161 商品档案中仅 **344** 有进货记录 | 库存台账默认「仅显示有结存」；低库存预警默认关闭 |
+
+---
+
+## M0 · 地基：权限 + 仓库 + 库存内核骨架
+
+> **交付后**：权限体系可用；库存表就绪但只读。系统行为无其他可见变化。
+> **无阻塞项，可立即开工。**
+
+- [ ] **T0.1** 开工准备：提交或暂存当前未提交改动（`src/components.d.ts`、`src/components/frappe/FbSearchSelect.vue`、`src/views/SupplierView.vue`）；创建分支 `feature/inventory-m0`
+- [ ] **T0.2** `backend/schema.ts`：新建 `warehouses`、`stock_movements`、`stock_balances`、`user_permissions` 四表 + 索引 + `COLUMN_MIGRATIONS` 条目 + 抬 `CURRENT_SCHEMA_VERSION`
+- [ ] **T0.3** `backend/db/seed.ts`：种子默认仓库（`渝北仓库`，`is_default=1`）
+- [ ] **T0.4** `backend/db/stock.ts`：只读查询层——结存列表（支持编号/品牌/规格/色号筛选）、流水列表、DF 池占比统计。**本阶段不开放任何写入口**
+- [ ] **T0.5** `backend/db/permission.ts`：权限点常量枚举（5 个，含 `view.cost`）、读写用户权限、`assertPermission()` 校验 helper
+- [ ] **T0.6** **`maskByPermission()` 数据脱敏 helper**：无 `view.cost` 时把行上的 `costCents` / `costPrice` 置 `null`。在每个 db 模块的 `mapRow` 出口统一调用，**不在各接口分散实现**
+- [ ] **T0.7** 权限变更即时生效：会话不长缓存权限，每次校验回查
+- [ ] **T0.8** `backend/db.ts` 加转发导出；`backend/models.ts` 加 `StockFilters` / `StockMovementFilters` / `UserPermissionInput`
+- [ ] **T0.9** `backend/server.ts`：`GET /api/stock/balances`、`GET /api/stock/movements`、`GET|PUT /api/users/:id/permissions`；`topics.add('stock')`
+- [ ] **T0.10** `src/services/dataSync.ts` 的 `DataSyncTopic` 加 `'stock'`；新建 `src/services/stockService.ts`；`src/types/index.ts` 加类型
+- [ ] **T0.11** `src/views/UserManagementView.vue`：权限列 + 权限编辑弹窗（5 个权限点，按「库存操作 / 销售操作 / 数据可见」分组）
+- [ ] **T0.12** **审核人数警告**：持有 `stock.inbound.approve` 的启用账号 < 2 时，权限设置页常驻提示「入库流程将无法完成」
+- [ ] **T0.13** 前端列权限标记机制：列定义支持 `requiresPermission`，渲染时自动隐藏
+- [ ] **T0.14** `backend/stock.test.ts` + `backend/permission.test.ts`：建表幂等、权限授予/撤销、`assertPermission` 拒绝路径、**`view.cost` 脱敏生效**、权限变更即时生效
+- [ ] **T0.15** 门禁自检：`npx vue-tsc --noEmit` → `npm test` → `npm run audit:account-consistency` → `npm run build`
+- [ ] **T0.16** 用户验收 → 合并
+
+---
+
+## M1 · 盘点建账 + 库存台账
+
+> **交付后**：能盘点建账、能查库存、能追溯流水。这是期初库存的唯一来源。
+> **Q1 已定**：Excel 导入与手工逐条**两种都做**。
+
+- [x] **T1.1** ~~确认 Q1~~ 已定稿
+- [ ] **T1.2** `backend/schema.ts`：`stock_count_orders` + `stock_count_items` 建表 + 索引 + 抬版本号
+- [ ] **T1.3** **`postStockMovement()` 统一过账入口**（`backend/db/stock.ts`）：所有单据的库存变动都经此一处——写流水 + 回写 `stock_balances`。**后续所有单据类型共用，不得各写各的**
+- [ ] **T1.3b** **负库存策略校验挂在 `postStockMovement()` 内**：任何使 `(goods_id, color_code, warehouse_id)` 结存变负的过账，按全局策略拒绝 / 告警 / 放行。这样 M3 销售出库、M4 采购退货与**红冲入库单**自动继承校验，不会漏（见 plan §D9）
+- [ ] **T1.3c** 系统设置加「负库存策略」（`app_settings` 键 `stock_negative_policy`：不允许负库存 / 警告放行 / 不校验，默认警告放行）。**全局生效，不按客户区分**
+- [ ] **T1.4** 过账幂等：同一明细行只能过账一次（依赖 `idx_stock_mv_source` 唯一索引）
+- [ ] **T1.4b** `backend/db/stockCount.ts`：建盘点单、录入明细、提交过账（`OPENING` / `COUNT_ADJUST`）、作废
+- [ ] **T1.5** `backend/server.ts` 路由 + `src/services/stockCountService.ts` + 类型
+- [ ] **T1.6** `src/views/StockView.vue`（库存台账）：结存列表、编号/品牌/规格/色号筛选、**默认只看有结存的**（3161 条档案里仅 344 条有进货记录，全量展示会是三千行零）
+- [ ] **T1.7** 台账顶部指标条：总编号数、总结存量、**DF 池占比**（见 plan §2 D1 运营风险）
+- [ ] **T1.8** `[P]` 流水下钻抽屉：点结存行 → 侧滑显示该 `(编号,色号)` 的全部流水（遵守宪法 §V 三级容器：查阅用 Drawer）
+- [ ] **T1.9a** 盘点录入 · **Excel 批量导入**（期初 344 行主力）：列 `编号/色号/实盘数量`，色号留空归 `DF`；复用现有 `readDelimitedRows`（`src/utils/excel.ts`，`SupplierView`/`GoodsView` 已在用）
+- [ ] **T1.9b** 导入预检：编号匹配 / 不存在 / 色号留空 / 数量为 0 四类分别计数，**不匹配的不静默丢弃**，列出让用户选「就地建档 / 改编号 / 忽略」
+- [ ] **T1.9c** 盘点录入 · **手工逐条**（日常盘点）：编号回车识别，**账面数实时带出并当场算差异**
+- [ ] **T1.10** `src/router/index.ts` + `ProcurementTopNav.vue` 加「库存管理」入口
+- [ ] **T1.11** `backend/stock-count.test.ts`：过账正确性、重复过账被拒、结存 = 流水 SUM
+- [ ] **T1.12** 门禁自检（4 道）
+- [ ] **T1.13** 用户验收 → 合并 → **用户线下执行实物盘点建账**
+
+---
+
+## M2 · 采购入库审核流（两步走核心）
+
+> **交付后**：库存能进。提交采购单 → 持 `stock.inbound.approve` 的他人审核过账 → 库存增加。
+> **布局已定：方案 A** · 分组表格 + 行内录入 + 整组一键通过。
+> **Q4 已定**：切换日之前的 520 条一次性历史冻结；切换日 = M2 上线当日，无需提前指定。
+
+- [x] **T2.1** ~~确认 Q4~~ 已定稿
+- [ ] **T2.2** `backend/schema.ts`：`purchase_records` 加列 `received_qty` / `submit_status` / `intended_ledger_id`；新建 `stock_inbound_orders` + `stock_inbound_items`；抬版本号
+- [ ] **T2.3** 历史数据处理：切换日之前的 520 条记录一次性置为「历史冻结」（不进审核流、不产生库存流水），幂等可重跑
+- [ ] **T2.4** `backend/db/stockInbound.ts`：待审队列查询、**审核过账**（写 `PURCHASE_IN` 流水 + 回写 `received_qty` + 更新 `stock_status`）、驳回（带原因）
+- [ ] **T2.5** **职责分离后端校验**：比对 `submitted_by` 与当前登录 id，相同则 `403`。与角色无关，不靠前端藏按钮
+- [ ] **T2.5b** 提交时预检：若系统中无「其他持有审核权的启用账号」，提示「提交后无人可审」，但**不阻止提交**（阻止会让单子丢失）
+- [ ] **T2.6** 审核幂等：复用 `command_receipts`（`command_id` + `request_hash`），防网络抖动重复入库
+- [ ] **T2.7** 现有进货管理加「提交入库」动作 + 未审核前可撤回（改 `PurchaseWorkspace.vue` / `usePurchaseRecordActions.ts`）
+- [ ] **T2.8** `stock_status` 改由审核结果驱动，**移除手工点击切换**（现 `usePurchaseRecordActions.ts:45` 的 0→1→2 循环）
+- [ ] **T2.9** 待入库队列页面（角色 B）+ 审核表单：逐行录**实收数量 / 色号 / 仓库**。默认值预填（实收量=开单量、色号=`DF`、仓库=主仓）以压缩每日 8~9 单的操作负担
+- [ ] **T2.10** `[P]` 批量通过：整单一次过账（同样受职责分离与幂等约束）
+- [ ] **T2.11** `intended_ledger_id` 地址绑定：进货录入时关联地址账本；447 条有地址记录中 147 条可精确匹配（33%），其余走模糊建议 + 人工绑定一次永久生效
+- [ ] **T2.12** `backend/stock-inbound.test.ts`：过账正确性、发起人自审被拒、重复提交不重复入库、驳回后可重新提交
+- [ ] **T2.13** 门禁自检（4 道）
+- [ ] **T2.14** 用户验收 → 合并 · **⚠ 此处是唯一合理的中途暂停点**
+
+---
+
+## M3 · 销售出库单 ★业务闭环
+
+> **交付后**：库存能出，进销存闭环成立。
+> **Q2 已定**：取该客户最近成交价（含三层兜底，见 plan §D8）。
+> **Q3 已定**：超卖策略放系统设置，可配（见 plan §D9）。
+
+- [x] **T3.1** ~~确认 Q2、Q3~~ 已定稿
+- [ ] **T3.2** `backend/schema.ts`：`sales_orders` + `sales_order_items`；`goods` 加 `price_a` / `price_b`；`debt_customers` 加 `price_tier`（`'A'`/`'B'`/`NULL`）；抬版本号
+- [ ] **T3.3** `backend/db/sales.ts`：建单 / 改单 / 删单 / **过账出库**（写 `SALES_OUT` 流水 + 回写结存）。**结构照抄 `backend/db/purchaseOrder.ts`**（单头+明细+费用+汇总，形状一致，已验证过一遍）
+- [ ] **T3.4** 单号生成：沿用 `XSCKD-YYYYMMDD-NNNN` 号段，复用 `src/composables/useAccountWorkspace.ts:592` 的现成逻辑
+- [ ] **T3.5** 客户 → 地址两层级联选择：`debt_customers`(105) → `debt_ledgers`(109)，复用 `FbSearchSelect.vue`
+- [ ] **T3.6** 商品 + 色号选择控件：下拉内显示各色号可用量（`6000 · 2026.3.30.4 · 874片` / `DF · 12片` / 零结存置灰）
+- [ ] **T3.7a** 商品档案加「单价A / 单价B」录入（`GoodsFormModal.vue` + 列表列 + CSV 导入列）；**受 `view.cost` 无关，是售价不是成本**
+- [ ] **T3.7b** 客户档案加「价位」选择（`'A'`/`'B'`/未指定）
+- [ ] **T3.7c** 系统设置加价位显示名（`price_tier_a_label` / `price_tier_b_label`，默认「单价A」「单价B」）
+- [ ] **T3.7d** **取价逻辑**：客户有价位 → `price_a`/`price_b`；**为 0 视为未维护，落回成交价链，绝不填 0**；无价位 → 该客户×编号最近价 → 全局最近价 → 留空手填。粒度 `(客户, 编号)`，色号不参与
+- [ ] **T3.7e** **指定价位客户的成交记录不参与「最近成交价」计算**，避免两套定价机制互相污染
+- [ ] **T3.7f** 取价**必须显示来源**：`价位A ¥4.20` 或 `上次 ¥4.60 · 09-08 · 唐老师`。不做静默预填
+- [ ] **T3.7g** 手改单价只影响本单，写入单据与 `operation_logs`，**不回写 `price_a`/`price_b`**
+- [ ] **T3.8** 销售单列表页 + 编辑页（遵守宪法 §V：单据全貌用 Drawer，专项动作用 Modal）
+- [ ] **T3.9** `[P]` 入库时的 `intended_ledger_id` 反向带出：开销售单时按「谁要的货」预填客户 + 地址
+- [ ] **T3.10** 与欠款/每日流水的联动：**第一版做「预填 + 人工确认」，不自动写账**（账目模块有整数分、单事务原子性、日 revision 并发控制，绕过去迟早出事）
+- [ ] **T3.11** `backend/sales.test.ts`：过账扣库存、超卖按策略处理、单号连续无重复、删单回滚库存
+- [ ] **T3.12** 门禁自检（4 道）
+- [ ] **T3.13** 用户验收 → 合并
+
+---
+
+## M4 · 退货 + 红冲
+
+- [ ] **T4.1** 销售退货单（`XSTHD` 号段）：写 `SALES_RETURN_IN` 流水，库存回补
+- [ ] **T4.2** 采购退货单：写 `PURCHASE_RETURN_OUT` 流水，库存扣减
+- [ ] **T4.3** 红冲机制：不物理删除已过账单据，生成反向冲销单并互相指向（审计友好，接得上现有 `operation_logs`）
+- [ ] **T4.3b** **红冲采购入库单时的负库存拦截**：货已卖出后再冲销入库单会使结存变负。该场景由 `postStockMovement()` 统一校验自动覆盖（T1.3b），此处只需补**测试用例**与用户提示文案
+- [ ] **T4.4** `backend/stock-return.test.ts`：退货后结存回到原值、红冲后流水净额为零
+- [ ] **T4.5** 门禁自检 → 验收 → 合并
+
+---
+
+## M5 · 单据打印
+
+- [ ] **T5.1** 销售出库单打印模板：复用 `src/services/quoteService.ts` 的 PDF 导出链路
+- [ ] **T5.2** `[P]` 采购入库单打印模板
+- [ ] **T5.3** 打印字段走查：单号、客户、地址、经手人、日期、明细（编号/规格/色号/单位/数量/单价/金额）、合计、备注
+- [ ] **T5.4** 门禁自检 → 验收 → 合并
+
+---
+
+## M6 · 进销存报表 + 对账 + 成本
+
+- [ ] **T6.1** 进销存汇总表：期初 + 本期入 − 本期出 = 期末，按编号/色号/时间段
+- [ ] **T6.2** 对账脚本 `npm run audit:stock-consistency`：校验 `stock_balances` == `SUM(stock_movements)`，照抄 `scripts/audit-account-consistency.mjs` 的写法
+- [ ] **T6.3** 负库存预警 + 呆滞品预警（长期无动销）
+- [ ] **T6.4** 成本核算：启用 `stock_movements.cost_cents`（M0 已预留字段，无需回填历史），出库成本 + 毛利
+- [ ] **T6.5** 门禁自检 → 验收 → 合并
+
+---
+
+## 决策清单（2026-09-21 全部定稿，无阻塞项）
+
+| # | 决策 | 结论 |
+|---|---|---|
+| 队列布局 | M2 待入库队列 | ✅ 方案 A · 分组表格 + 行内录入 + 整组一键通过 |
+| Q1 | 盘点录入方式 | ✅ 两种都做：Excel 导入（期初主力）+ 手工逐条（日常） |
+| Q2 | 销售单价来源 | ✅ 客户价位 A/B 优先，未指定则取最近成交价（plan §D8） |
+| Q3 | 负库存策略 | ✅ 全局开关，作用于所有编号，**不按客户区分**（plan §D9） |
+| Q4 | 历史记录 | ✅ 切换日前 520 条一次性历史冻结；切换日 = M2 上线当日 |
+| Q5 | 角色分配 | ✅ 不固定，由 `stock.inbound.approve` 权限决定（plan §D6） |
+| 权限扩展 | 成本价可见性 | ✅ `view.cost` 在 M0 预埋，走统一脱敏出口（plan §D6） |
+
+### 定稿带来的新增约束
+
+- **上线初期没有成交价历史**（`account_entries` 只有金额无明细，`quote_items` 仅 5 张），M3 刚上线时取价必然落到「手填」，需跑一两周才有数据。**要提前告知录单员，否则会以为功能坏了。**
+- **持审核权的账号必须 ≥ 2**，否则唯一审核员自己提交的单无人可审，入库流程卡死。M0 的 T0.12 常驻警告就是为这个。
+
+---
+
+## 每个里程碑的质量门禁
+
+```
+① npx vue-tsc --noEmit                              必须 0 错误
+② npm test && npm run audit:account-consistency     必须 100% 通过
+③ 视觉走查：本地苹方、等宽金额右对齐、32px 控件、三级容器、Dark Mode
+④ npm run build                                     打包成功无告警
+```

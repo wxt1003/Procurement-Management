@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M3 · 销售出库单</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>销售出库单</h1>
+  <span class="pt-milestone">M3 · 销售 ★闭环</span>
+  <span class="pt-spacer"></span>
+  <a href="index.html">← 总览</a>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换暗色</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab active" data-s="s1">单据列表</button>
+  <button class="pt-tab" data-s="s2">开单页</button>
+  <button class="pt-tab" data-s="s3">色号选择器（三处复用）</button>
+  <button class="pt-tab" data-s="s4">客户 → 地址级联</button>
+  <button class="pt-tab" data-s="s5">详情抽屉</button>
+</div>
+
+<!-- ═══════════ S1 列表 ═══════════ -->
+<div class="pt-screen active" id="s1">
+  <div class="pt-note">
+    <strong>形态沿用 <code>PurchaseOrderTable.vue</code></strong>，单号沿用已跑了 3 个月的 <code>XSCKD-YYYYMMDD-NNNN</code> 号段
+    （生成逻辑 <code>useAccountWorkspace.ts:592</code> 现成，退货是 <code>XSTHD</code>）。
+    <ul>
+      <li>「结算」列显示这张单在<strong>每日流水</strong>或<strong>欠款账本</strong>里的去向——但第一版只做<strong>预填跳转</strong>，不自动写账。</li>
+      <li>已过账单据不可删，只能红冲（M4）。</li>
+    </ul>
+  </div>
+
+  <div class="page-bar">
+    <div class="page-heading"><h2>销售出库单</h2><p>开单即扣减库存，客户与地址来自账本</p></div>
+    <div class="stat-chips">
+      <div class="stat-chip"><span class="stat-label">本月开单</span><span class="stat-value">42</span><span class="stat-label">单</span></div>
+      <div class="stat-chip"><span class="stat-label">出库量</span><span class="stat-value">9,860</span><span class="stat-label">片</span></div>
+      <div class="stat-chip"><span class="stat-label">金额</span><span class="stat-value">¥37,403.00</span></div>
+      <div class="stat-chip"><span class="stat-label">草稿</span><span class="stat-value is-warn">2</span></div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <input class="inp" style="width:220px" placeholder="搜索单号、客户、地址、编号...">
+    <select class="sel" style="width:116px"><option>全部状态</option><option>草稿</option><option>已过账</option><option>已红冲</option></select>
+    <input class="inp" type="date" style="width:148px" value="2026-09-01">
+    <span class="sp"></span>
+    <button class="btn btn-sm">导出</button>
+    <button class="btn btn-primary">+ 新建销售单</button>
+  </div>
+
+  <div class="card">
+    <table class="dt">
+      <thead>
+        <tr>
+          <th style="width:168px">单号</th>
+          <th style="width:84px">日期</th>
+          <th style="width:88px">客户</th>
+          <th>送货地址</th>
+          <th class="num" style="width:54px">行</th>
+          <th class="num" style="width:76px">数量</th>
+          <th class="num" style="width:96px">金额</th>
+          <th class="ctr" style="width:82px">状态</th>
+          <th class="ctr" style="width:92px">结算</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="tnum strong">XSCKD-20260920-0003</td><td class="tnum">09-20</td>
+          <td>唐老师</td><td class="muted">龙湖花千树2期1栋2单元702</td>
+          <td class="num">3</td><td class="num">248</td><td class="num">¥1,140.80</td>
+          <td class="ctr"><span class="pill pill--done">已过账</span></td>
+          <td class="ctr"><span class="pill pill--pending pill--plain">待记账</span></td>
+        </tr>
+        <tr>
+          <td class="tnum strong">XSCKD-20260920-0002</td><td class="tnum">09-20</td>
+          <td>王女士</td><td class="muted">海语江山11栋27-7</td>
+          <td class="num">1</td><td class="num">45</td><td class="num">¥3,150.00</td>
+          <td class="ctr"><span class="pill pill--done">已过账</span></td>
+          <td class="ctr"><span class="pill pill--info pill--plain">欠款</span></td>
+        </tr>
+        <tr>
+          <td class="tnum strong">XSCKD-20260920-0001</td><td class="tnum">09-20</td>
+          <td>零售</td><td class="muted">国浩白屿林1期6栋2单元1001</td>
+          <td class="num">2</td><td class="num">120</td><td class="num">¥552.00</td>
+          <td class="ctr"><span class="pill pill--done">已过账</span></td>
+          <td class="ctr"><span class="pill pill--done pill--plain">已收款</span></td>
+        </tr>
+        <tr>
+          <td class="tnum strong">XSTHD-20260919-0001</td><td class="tnum">09-19</td>
+          <td>宋老师</td><td class="muted">郭家沱山涧水岸8号楼10-5</td>
+          <td class="num">1</td><td class="num" style="color:var(--fui-danger-fg)">-26</td><td class="num" style="color:var(--fui-danger-fg)">-¥235.00</td>
+          <td class="ctr"><span class="pill pill--info">退货</span></td>
+          <td class="ctr"><span class="pill pill--done pill--plain">已退款</span></td>
+        </tr>
+        <tr style="opacity:.6">
+          <td class="tnum strong">XSCKD-20260918-0004</td><td class="tnum">09-18</td>
+          <td>刘波</td><td class="muted">世茂璀璨天城晏肠26-25-8</td>
+          <td class="num">2</td><td class="num">300</td><td class="num">¥1,380.00</td>
+          <td class="ctr"><span class="pill pill--reject">已红冲</span></td>
+          <td class="ctr muted">—</td>
+        </tr>
+        <tr>
+          <td class="tnum strong muted">（未编号）</td><td class="tnum">09-21</td>
+          <td>龚老师</td><td class="muted">青云阙2栋2单元401</td>
+          <td class="num">1</td><td class="num">86</td><td class="num">¥3,612.00</td>
+          <td class="ctr"><span class="pill pill--draft">草稿</span></td>
+          <td class="ctr muted">—</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pt-note pt-note--alt mt">
+    <strong>草稿不占单号。</strong>单号在过账那一刻才分配，保证号段连续无空洞——废弃的草稿不会在单号序列里留坑。
+  </div>
+</div>
+
+<!-- ═══════════ S2 开单页 ═══════════ -->
+<div class="pt-screen" id="s2">
+  <div class="pt-note">
+    <strong>录入节奏照抄 <code>PurchaseOrderFormModal.vue</code></strong>（编号回车识别 → 落入明细表 → 继续下一行），这套交互你的录单员已经很熟，不要另起炉灶。
+    与采购单的差别只有两处：<strong>多了客户/地址</strong>，<strong>色号要从有库存的里选而不是自由填</strong>。
+  </div>
+
+  <div class="page-bar">
+    <div class="page-heading"><h2>新建销售出库单</h2><p>草稿 · 过账后分配单号</p></div>
+    <div class="stat-chips">
+      <div class="stat-chip"><span class="stat-label">行数</span><span class="stat-value">3</span></div>
+      <div class="stat-chip"><span class="stat-label">数量</span><span class="stat-value">248</span><span class="stat-label">片</span></div>
+      <div class="stat-chip"><span class="stat-label">合计</span><span class="stat-value is-brand">¥1,140.80</span></div>
+    </div>
+  </div>
+
+  <div class="card" style="border-radius:0 0 8px 8px">
+    <div class="card-body">
+      <!-- 单头 -->
+      <div class="form-grid">
+        <div class="field"><label>开单日期 <span class="req">*</span></label><input class="inp" type="date" value="2026-09-20"></div>
+        <div class="field"><label>客户 <span class="req">*</span></label>
+          <div style="position:relative">
+            <input class="inp" value="唐老师" readonly style="background:var(--fui-neutral-bg-2);width:100%;padding-right:66px">
+            <span class="pill pill--info pill--plain" style="position:absolute;right:6px;top:5px">价位 A</span>
+          </div>
+        </div>
+        <div class="field span2"><label>送货地址 <span class="req">*</span></label><input class="inp" value="龙湖花千树2期1栋2单元702" readonly style="background:var(--fui-neutral-bg-2)"></div>
+        <div class="field"><label>收货人</label><input class="inp" value="唐老师"></div>
+        <div class="field"><label>联系电话</label><input class="inp tnum" value="15826302377"></div>
+        <div class="field"><label>出库仓库</label><select class="sel"><option>渝北仓库</option></select></div>
+        <div class="field"><label>经手人</label><select class="sel"><option>蔡蔡</option><option>系统管理员</option></select></div>
+      </div>
+
+      <div class="pt-note" style="margin:12px 0">
+        <strong>自动带出（本模块的额外价值）</strong>：进货记录上的「要货客户」地址在入库时已绑定为 <code>intended_ledger_id</code>，
+        所以从入库单开销售单时，客户/地址/收货人/电话<strong>全部预填</strong>，不用手打。
+        <span style="color:var(--fui-warning-fg)">但实测地址精确匹配率只有 33%（447 条中 147 条）</span>——未匹配的需人工绑定一次，此后永久生效。
+      </div>
+
+      <!-- 录入行 -->
+      <div style="display:flex;gap:7px;align-items:flex-end;padding:10px;background:var(--fui-neutral-bg-2);border-radius:6px;margin-top:4px">
+        <div class="field" style="flex:1.3"><label>编号（回车识别）</label><input class="inp" placeholder="输入编号后回车" value="84301"></div>
+        <div class="field" style="flex:1.1"><label>色号 <span class="req">*</span></label>
+          <select class="sel"><option>2605 — 可用 700 片</option><option>A1 — 可用 120 片</option><option>DF — 可用 300 片</option></select>
+        </div>
+        <div class="field" style="width:92px"><label>数量</label><input class="inp tnum" value="180"></div>
+        <div class="field" style="width:130px"><label>单价</label>
+          <input class="inp tnum" value="4.20">
+          <span style="font-size:10.5px;color:var(--fui-brand);font-family:var(--fui-font-number)">价位A ¥4.20</span>
+        </div>
+        <button class="btn btn-primary" style="margin-bottom:16px">加入明细</button>
+      </div>
+      <div class="pt-note pt-note--alt" style="margin:8px 0 0;font-size:11.5px">
+        单价下方常驻<strong>取价来源</strong>。该客户是「价位 A」客户 → 取 <code>goods.price_a</code>；
+        若换成未指定价位的散客，此处会显示 <span style="font-family:var(--fui-font-number)">上次 ¥4.60 · 09-08 · 唐老师</span>；
+        若该编号连 A 价都没维护（= 0），<strong>落回成交价链而不是填 0</strong>。
+      </div>
+
+      <!-- 明细表 -->
+      <table class="dt mt">
+        <thead>
+          <tr>
+            <th style="width:32px" class="ctr">#</th>
+            <th style="width:96px">编号</th>
+            <th style="width:78px">规格</th>
+            <th class="ctr" style="width:70px">色号</th>
+            <th class="num" style="width:82px">数量</th>
+            <th class="ctr" style="width:46px">单位</th>
+            <th class="num" style="width:82px">单价</th>
+            <th class="num" style="width:96px">金额</th>
+            <th class="num" style="width:90px">可用库存</th>
+            <th>备注</th>
+            <th class="ctr" style="width:44px"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="ctr muted">1</td><td class="strong">84301</td><td>400*800</td>
+            <td class="ctr"><span class="batch">2605</span></td>
+            <td class="num">180</td><td class="ctr muted">片</td>
+            <td class="num">4.60</td><td class="num strong">828.00</td>
+            <td class="num muted">700</td>
+            <td class="muted">—</td>
+            <td class="ctr"><button class="btn btn-sm btn-danger">×</button></td>
+          </tr>
+          <tr>
+            <td class="ctr muted">2</td><td class="strong">48006</td><td>400*800</td>
+            <td class="ctr"><span class="batch">1</span></td>
+            <td class="num">50</td><td class="ctr muted">片</td>
+            <td class="num">4.60</td><td class="num strong">230.00</td>
+            <td class="num muted">240</td>
+            <td class="muted">—</td>
+            <td class="ctr"><button class="btn btn-sm btn-danger">×</button></td>
+          </tr>
+          <tr style="background:var(--fui-danger-bg)">
+            <td class="ctr muted">3</td><td class="strong">126M05</td><td>600*1200</td>
+            <td class="ctr"><span class="batch batch--df">DF</span></td>
+            <td class="num" style="color:var(--fui-danger-fg);font-weight:600">18</td><td class="ctr muted">片</td>
+            <td class="num">4.60</td><td class="num strong">82.80</td>
+            <td class="num" style="color:var(--fui-danger-fg)">6</td>
+            <td style="color:var(--fui-danger-fg);font-size:11.5px">超出可用库存 12 片</td>
+            <td class="ctr"><button class="btn btn-sm btn-danger">×</button></td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr style="background:var(--fui-neutral-bg-2)">
+            <td colspan="4" class="strong" style="padding:9px 10px">合计 3 行</td>
+            <td class="num strong" style="padding:9px 10px">248</td>
+            <td colspan="2"></td>
+            <td class="num strong" style="padding:9px 10px">1,140.80</td>
+            <td colspan="3"></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    <div class="modal-foot">
+      <button class="btn">存草稿</button>
+      <button class="btn">打印预览</button>
+      <button class="btn btn-primary">过账并出库</button>
+    </div>
+  </div>
+
+  <div class="pt-note">
+    <strong>✅ Q3 定稿：全局「不允许负库存」开关，作用于所有编号，不按客户区分。</strong>（上表第 3 行：要 18 片，只有 6 片）
+    <div style="margin:8px 0 0;padding:10px 12px;background:var(--fui-neutral-bg-1);border:1px solid var(--fui-stroke-2);border-radius:6px">
+      <div style="font-size:11px;font-weight:600;color:var(--fui-text-3);margin-bottom:6px">系统设置 › 进销存 › 库存校验</div>
+      <div style="display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+        <label class="chk"><input type="radio" name="ov" style="width:14px;height:14px;accent-color:var(--fui-brand)"><span><strong>不允许负库存</strong> —— 任何会使结存变负的过账一律拒绝</span></label>
+        <label class="chk"><input type="radio" name="ov" checked style="width:14px;height:14px;accent-color:var(--fui-brand)"><span><strong>警告放行</strong>（默认）—— 红底标出 + 二次确认，允许产生负库存</span></label>
+        <label class="chk"><input type="radio" name="ov" style="width:14px;height:14px;accent-color:var(--fui-brand)"><span><strong>不校验</strong> —— 不推荐</span></label>
+      </div>
+    </div>
+    <ul style="margin-top:8px">
+      <li>全局存 <code>app_settings</code>，键 <code>stock_negative_policy</code>。<strong>客户档案上不做覆盖。</strong></li>
+      <li>该设置同时决定对账脚本里「负库存」一项是<strong>硬失败</strong>还是<strong>警告</strong>（见 M6）。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note pt-note--warn">
+    <strong>口径要点：规则是「不允许出现负库存」，不是「不允许超卖」——前者范围大得多。</strong>
+    会让结存变负的操作有四类，散在各单据里写必然漏：
+    <table class="dt" style="margin-top:8px;font-size:12px">
+      <thead><tr><th>操作</th><th class="ctr" style="width:96px">可能致负</th><th>场景</th></tr></thead>
+      <tbody>
+        <tr><td>销售出库</td><td class="ctr">✅</td><td class="muted">库存不足仍开单</td></tr>
+        <tr><td>采购退货出库</td><td class="ctr">✅</td><td class="muted">退货量 &gt; 当前结存（那批货已卖掉）</td></tr>
+        <tr><td><strong>红冲采购入库单</strong></td><td class="ctr">✅</td><td class="muted" style="color:var(--fui-danger-fg)">最易被忽略 —— 货已卖出后再冲销入库单</td></tr>
+        <tr><td>盘点调整</td><td class="ctr">❌</td><td class="muted">实盘数不会是负数</td></tr>
+      </tbody>
+    </table>
+    <div style="margin-top:8px">
+      因此<strong>校验必须下沉到 <code>postStockMovement()</code> 这个统一过账入口</strong>，不写在各单据的业务逻辑里。
+      好处是新增单据类型自动继承校验、策略变更只改一处。
+    </div>
+  </div>
+
+  <div class="pt-note">
+    <strong>✅ Q2 定稿：客户价位（A/B）优先，未指定则取最近成交价。</strong>取价粒度 <code>(客户, 编号)</code>，色号不参与——色号是批次，不影响定价。
+    <div style="margin:8px 0;padding:10px 12px;background:var(--fui-neutral-bg-1);border:1px solid var(--fui-stroke-2);border-radius:6px;font-size:12.5px;line-height:1.9">
+      <strong>客户档案上指定了价位？</strong><br>
+      ├─ <strong>是（A 或 B）</strong> → ① <code>goods.price_a</code> / <code>goods.price_b</code><br>
+      │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;↓ 该编号未维护该价位（= 0）<br>
+      │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;② 该客户 × 该编号 最近成交价<br>
+      │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;③ ↓无 · 该编号全局最近成交价<br>
+      │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;④ ↓无 · 留空手填<br>
+      └─ <strong>否（散客）</strong> → 直接从 ② 开始
+    </div>
+    <strong>四条必须落实的规则：</strong>
+    <ul>
+      <li><strong>A/B 价为 0 视为「未维护」，落回成交价链，绝不填 0。</strong>3161 个编号不可能全维护两档价，取到 0 会造成真实损失。</li>
+      <li><strong>指定价位客户的成交记录不参与「最近成交价」计算。</strong>否则一次手工改价就污染价位体系，两套机制互相侵蚀，跑半年谁也说不清价是哪来的。</li>
+      <li><strong>允许开单手改，但只影响本单</strong>，写入单据与操作日志，不回写 <code>price_a</code>/<code>price_b</code>。</li>
+      <li><strong>取价必须显示来源</strong>：<span style="display:inline-block;padding:1px 7px;border-radius:3px;background:var(--fui-brand-subtle);color:var(--fui-brand);font-size:11px;font-family:var(--fui-font-number)">价位A ¥4.20</span>
+        或 <span style="display:inline-block;padding:1px 7px;border-radius:3px;background:var(--fui-neutral-bg-3);font-size:11px;font-family:var(--fui-font-number)">上次 ¥4.60 · 09-08 · 唐老师</span>，
+        一眼能看出价从哪来、多久了。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note pt-note--alt">
+    <strong>价位显示名可配</strong>：字段固定 <code>a</code>/<code>b</code>，显示名存 <code>app_settings</code>
+    （<code>price_tier_a_label</code> / <code>price_tier_b_label</code>，默认「单价A」「单价B」）。
+    实际业务里这两档通常是「经销价 / 零售价」或「大客户价 / 散客价」——开单员看业务名比看「单价A」清楚得多，而改显示名只是两个配置键。
+    <br><br>
+    <strong>原计划的 <code>goods.retail_price</code> 已取消</strong>，<code>price_a</code> 就是它的位置，不必两套并存。
+  </div>
+
+  <div class="pt-note pt-note--warn">
+    <strong>未指定价位的客户，上线初期必然落到第 ④ 层手填。</strong>成交价历史只能来自本模块自己产生的销售单——
+    现有 <code>account_entries</code> 只有金额没有明细，<code>quote_items</code> 仅 5 张报价单，
+    所以 M3 刚上线时<strong>无任何历史价可取，需跑一两周才有数据</strong>。
+    指定了价位且维护了 A/B 价的客户不受影响，这也是优先推进价位维护的理由。
+  </div>
+</div>
+
+<!-- ═══════════ S3 色号选择器 ═══════════ -->
+<div class="pt-screen" id="s3">
+  <div class="pt-note">
+    <strong>这个控件在三处复用：M1 盘点、M2 入库、M3 开单。</strong>形态定错，三个里程碑一起返工——所以它要最早定下来。
+    基座是你 git 工作区里正在改的 <code>src/components/frappe/FbSearchSelect.vue</code>（带副标题的搜索下拉）。
+  </div>
+
+  <div class="row">
+    <div class="col" style="max-width:420px">
+      <div class="opt-label is-rec">开单场景 · 只能选有库存的</div>
+      <div class="dd">
+        <div class="dd-search"><input class="inp inp--sm" placeholder="搜索色号..." value=""></div>
+        <div class="dd-group">84301 · 路易多拉 · 400*800 — 共 3 个色号 / 1,120 片</div>
+        <div class="dd-list">
+          <div class="dd-opt is-active">
+            <div class="main"><div class="t1">2605</div><div class="t2">最近入库 2026-09-08 · 大竹华亿陶</div></div>
+            <div class="qty">700 片</div>
+          </div>
+          <div class="dd-opt">
+            <div class="main"><div class="t1">A1</div><div class="t2">最近入库 2026-08-30 · 大竹华亿陶</div></div>
+            <div class="qty">120 片</div>
+          </div>
+          <div class="dd-opt">
+            <div class="main">
+              <div class="t1">DF <span style="font-size:10.5px;font-weight:400;color:var(--fui-text-3)">（未指定色号）</span></div>
+              <div class="t2">混池 · 可能存在色差</div>
+            </div>
+            <div class="qty">300 片</div>
+          </div>
+          <div class="dd-opt is-disabled">
+            <div class="main"><div class="t1">2609</div><div class="t2">已售罄</div></div>
+            <div class="qty">0 片</div>
+          </div>
+        </div>
+      </div>
+      <div class="pt-note" style="margin-top:10px">
+        <ul style="margin:0;padding-left:16px">
+          <li><strong>零结存置灰但不隐藏</strong>——开单员需要知道「这个色号有过但卖完了」，隐藏会让他以为从来没进过。</li>
+          <li><strong>DF 加「未指定色号 / 可能存在色差」副标题</strong>，提醒这是混池。</li>
+          <li>副标题显示「最近入库日期 + 供应商」，帮开单员判断新旧批次。</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="col" style="max-width:420px">
+      <div class="opt-label">入库 / 盘点场景 · 可新建色号</div>
+      <div class="dd">
+        <div class="dd-search"><input class="inp inp--sm" placeholder="输入色号，没有就新建" value="2610"></div>
+        <div class="dd-list">
+          <div class="dd-opt is-active" style="background:var(--fui-success-bg)">
+            <div class="main">
+              <div class="t1" style="color:var(--fui-success-fg)">+ 新建色号「2610」</div>
+              <div class="t2">本次入库将建立该批次</div>
+            </div>
+          </div>
+          <div class="dd-group">该编号已有色号</div>
+          <div class="dd-opt"><div class="main"><div class="t1">2605</div><div class="t2">结存 700 片</div></div><div class="qty">700</div></div>
+          <div class="dd-opt"><div class="main"><div class="t1">2609</div><div class="t2">结存 0 片</div></div><div class="qty muted">0</div></div>
+          <div class="dd-opt"><div class="main"><div class="t1">A1</div><div class="t2">结存 120 片</div></div><div class="qty">120</div></div>
+          <div class="dd-opt"><div class="main"><div class="t1">DF</div><div class="t2">默认混池</div></div><div class="qty">300</div></div>
+        </div>
+      </div>
+      <div class="pt-note pt-note--warn" style="margin-top:10px">
+        入库时<strong>允许自由新建色号</strong>（不建独立档案表，色号在流水里自然形成）。代价是打错字会产生幽灵批次——
+        所以搜索框做<strong>前缀实时匹配</strong>，已有色号优先展示在「新建」下方，减少手滑。
+      </div>
+    </div>
+  </div>
+
+  <div class="pt-note pt-note--alt mt">
+    <strong>为什么色号不建独立档案表</strong>：色号是商品的自然属性（宪法式的「批次」），不是需要单独维护生命周期的实体。
+    建了档案表就要配一套增删改查界面和「启用/停用」状态，而它的唯一用途只是给下拉提供选项——那个选项从
+    <code>stock_balances</code> 和 <code>stock_movements</code> 里查就有了。少一张表、少一套 CRUD。
+  </div>
+</div>
+
+<!-- ═══════════ S4 客户地址级联 ═══════════ -->
+<div class="pt-screen" id="s4">
+  <div class="pt-note">
+    <strong>你定的规则：先选客户，再选客户名下的具体地址。</strong>两层级联，数据来自 <code>debt_customers</code>(105) → <code>debt_ledgers</code>(109)。
+    注意这两个数字几乎相等——<strong>多数客户只有一个地址</strong>，所以第二步要能自动跳过。
+  </div>
+
+  <div class="row">
+    <div class="col" style="max-width:400px">
+      <div class="opt-label">第 1 步 · 选客户</div>
+      <div class="dd">
+        <div class="dd-search"><input class="inp inp--sm" placeholder="搜索客户名或电话..." value="唐"></div>
+        <div class="dd-list">
+          <div class="dd-opt is-active">
+            <div class="main"><div class="t1">唐老师</div><div class="t2">15826302377 · 1 个地址 · 欠款 ¥2,480.00</div></div>
+          </div>
+          <div class="dd-opt">
+            <div class="main"><div class="t1">唐先生</div><div class="t2">13908365521 · 2 个地址 · 已结清</div></div>
+          </div>
+          <div class="dd-group">最近开单</div>
+          <div class="dd-opt"><div class="main"><div class="t1">王女士</div><div class="t2">19908382106 · 1 个地址</div></div></div>
+          <div class="dd-opt"><div class="main"><div class="t1">零售</div><div class="t2">多个散客地址 · 6 个地址</div></div></div>
+        </div>
+      </div>
+      <div class="pt-note" style="margin-top:10px">
+        副标题带 <strong>电话 + 地址数 + 欠款余额</strong>。欠款余额很重要——开单前就知道这个客户还欠着钱，是当场提醒的最佳时机。
+      </div>
+    </div>
+
+    <div class="col" style="max-width:400px">
+      <div class="opt-label">第 2 步 · 选地址</div>
+      <div class="dd">
+        <div class="dd-search"><input class="inp inp--sm" placeholder="搜索地址..."></div>
+        <div class="dd-group">唐老师 名下地址</div>
+        <div class="dd-list">
+          <div class="dd-opt is-active">
+            <div class="main"><div class="t1">龙湖花千树2期1栋2单元702</div><div class="t2">收货人 唐老师 · 15826302377 · 欠款 ¥2,480.00</div></div>
+          </div>
+          <div class="dd-opt" style="background:var(--fui-success-bg)">
+            <div class="main"><div class="t1" style="color:var(--fui-success-fg)">+ 新增地址</div><div class="t2">为该客户建立新的送货地址账本</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="pt-note" style="margin-top:10px">
+        <strong>只有 1 个地址时自动选中并跳过这一步</strong>，直接落到开单表单。105 个客户对 109 个账本，这是绝大多数情况——
+        强制两次点击会让高频开单变慢。
+      </div>
+      <div class="pt-note pt-note--alt">
+        <strong>「零售」是特例</strong>：它名下挂着多个散客地址（数据里确实如此）。对它不跳过第二步，且搜索框自动获得焦点。
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ S5 详情抽屉 ═══════════ -->
+<div class="pt-screen" id="s5">
+  <div class="pt-note">
+    宪法 §V：<strong>查阅单据全貌用 Drawer</strong>（580px，全高，保持列表上下文）。这里同时承载明细子表、库存影响、结算去向与操作日志时间线。
+  </div>
+
+  <div class="drawer-demo">
+    <div class="drawer-head">
+      <div><h3>XSCKD-20260920-0003</h3><div class="sub">2026-09-20 · 唐老师 · 渝北仓库</div></div>
+      <span class="pill pill--done">已过账</span>
+    </div>
+
+    <div class="drawer-sec">
+      <h4>客户与送货</h4>
+      <div class="kv">
+        <div><span class="k">客户</span><span class="v">唐老师</span></div>
+        <div><span class="k">收货人</span><span class="v">唐老师</span></div>
+        <div style="grid-column:1/-1"><span class="k">地址</span><span class="v">龙湖花千树2期1栋2单元702</span></div>
+        <div><span class="k">电话</span><span class="v tnum">15826302377</span></div>
+        <div><span class="k">经手人</span><span class="v">蔡蔡</span></div>
+      </div>
+    </div>
+
+    <div class="drawer-sec">
+      <h4>商品明细</h4>
+      <table class="dt">
+        <thead><tr><th style="width:80px">编号</th><th class="ctr" style="width:58px">色号</th><th class="num" style="width:56px">数量</th><th class="num" style="width:62px">单价</th><th class="num" style="width:76px">金额</th></tr></thead>
+        <tbody>
+          <tr><td class="strong">84301</td><td class="ctr"><span class="batch">2605</span></td><td class="num">180</td><td class="num">4.60</td><td class="num">828.00</td></tr>
+          <tr><td class="strong">48006</td><td class="ctr"><span class="batch">1</span></td><td class="num">50</td><td class="num">4.60</td><td class="num">230.00</td></tr>
+          <tr><td class="strong">126M05</td><td class="ctr"><span class="batch batch--df">DF</span></td><td class="num">18</td><td class="num">4.60</td><td class="num">82.80</td></tr>
+        </tbody>
+        <tfoot>
+          <tr style="background:var(--fui-neutral-bg-2)">
+            <td colspan="2" class="strong" style="padding:8px 10px">合计</td>
+            <td class="num strong" style="padding:8px 10px">248</td>
+            <td></td>
+            <td class="num strong" style="padding:8px 10px">1,140.80</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <div class="drawer-sec">
+      <h4>库存影响</h4>
+      <div class="pt-note" style="margin:0;font-size:11.5px">
+        过账生成 <strong>3 条 SALES_OUT 流水</strong>，已回写结存。点任一明细行可跳转到该 (编号 × 色号) 的库存流水。
+      </div>
+    </div>
+
+    <div class="drawer-sec">
+      <h4>结算</h4>
+      <div class="kv">
+        <div><span class="k">状态</span><span class="v"><span class="pill pill--pending pill--plain">待记账</span></span></div>
+        <div><span class="k">金额</span><span class="v tnum strong">¥1,140.80</span></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button class="btn btn-sm btn-primary">记为收款 → 每日流水</button>
+        <button class="btn btn-sm">记为赊账 → 欠款账本</button>
+      </div>
+      <div class="pt-note pt-note--warn" style="margin:10px 0 0;font-size:11.5px">
+        <strong>第一版只做预填跳转，不自动写账。</strong>账目模块有整数分、单事务原子性、日 revision 并发控制这一整套约束，
+        绕过去迟早出事。而且「收款还是赊账」只有人能判断——历史数据里 543 个流水单号与 230 个欠款单号<strong>几乎不重合</strong>，
+        说明这是一个二选一的人工决策。
+      </div>
+    </div>
+
+    <div class="drawer-sec">
+      <h4>操作日志</h4>
+      <div class="tl">
+        <div class="tl-item"><div class="tl-dot is-done"></div><div class="tl-body"><div class="t">蔡蔡 创建草稿</div><div class="m">09-20 10:12</div></div></div>
+        <div class="tl-item"><div class="tl-dot is-done"></div><div class="tl-body"><div class="t">蔡蔡 过账出库，分配单号 XSCKD-20260920-0003</div><div class="m">09-20 10:19</div></div></div>
+        <div class="tl-item"><div class="tl-dot is-now"></div><div class="tl-body"><div class="t">等待记账</div><div class="m">未关联到流水或欠款</div></div></div>
+      </div>
+    </div>
+
+    <div class="modal-foot">
+      <button class="btn">打印</button>
+      <button class="btn btn-danger">红冲</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function go(id){
+  document.querySelectorAll('.pt-screen').forEach(e=>e.classList.toggle('active', e.id===id));
+  document.querySelectorAll('.pt-tab').forEach(e=>e.classList.toggle('active', e.dataset.s===id));
+}
+document.querySelectorAll('.pt-tab').forEach(b=>b.onclick=()=>go(b.dataset.s));
+</script>
+</body>
+</html>

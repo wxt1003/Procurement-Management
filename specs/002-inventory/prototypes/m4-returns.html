@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M4 · 退货 + 红冲</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>退货 + 红冲</h1>
+  <span class="pt-milestone">M4 · 异常处理</span>
+  <span class="pt-spacer"></span>
+  <a href="index.html">← 总览</a>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换暗色</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab active" data-s="s1">销售退货单</button>
+  <button class="pt-tab" data-s="s2">采购退货单</button>
+  <button class="pt-tab" data-s="s3">红冲确认</button>
+  <button class="pt-tab" data-s="s4">退货 vs 红冲 · 怎么选</button>
+</div>
+
+<!-- ═══════════ S1 销售退货 ═══════════ -->
+<div class="pt-screen active" id="s1">
+  <div class="pt-note">
+    <strong>形态完全沿用销售出库单</strong>，只换单号段（<code>XSTHD</code>）和流水类型（<code>SALES_RETURN_IN</code>，库存回补）。
+    关键差别：<strong>必须从原单引用</strong>，不允许凭空开退货单。
+    <ul>
+      <li>选原单 → 自动带出客户、地址、明细行、色号、原单价。</li>
+      <li>退货量不能超过原单量减去已退量（后端校验）。</li>
+      <li><strong>色号必须退回原批次</strong>——退回来的货就是当初发出去的那批，不能借机换批次，否则批次账就乱了。</li>
+    </ul>
+  </div>
+
+  <div class="page-bar">
+    <div class="page-heading"><h2>新建销售退货单</h2><p>草稿 · 引用原单 XSCKD-20260919-0002</p></div>
+    <div class="stat-chips">
+      <div class="stat-chip"><span class="stat-label">退货量</span><span class="stat-value is-danger">26</span><span class="stat-label">片</span></div>
+      <div class="stat-chip"><span class="stat-label">退款额</span><span class="stat-value is-danger">-¥235.00</span></div>
+    </div>
+  </div>
+
+  <div class="card" style="border-radius:0 0 8px 8px">
+    <div class="card-body">
+      <div class="form-grid">
+        <div class="field span2"><label>原销售单 <span class="req">*</span></label>
+          <select class="sel"><option>XSCKD-20260919-0002 · 宋老师 · ¥1,120.00 · 09-19</option></select>
+        </div>
+        <div class="field"><label>退货日期 <span class="req">*</span></label><input class="inp" type="date" value="2026-09-19"></div>
+        <div class="field"><label>入库仓库</label><select class="sel"><option>渝北仓库</option></select></div>
+        <div class="field span2"><label>客户 / 地址（随原单，不可改）</label>
+          <input class="inp" value="宋老师 · 郭家沱山涧水岸8号楼10-5" readonly style="background:var(--fui-neutral-bg-2)">
+        </div>
+        <div class="field span2"><label>退货原因 <span class="req">*</span></label>
+          <select class="sel"><option>色差</option><option>破损</option><option>多发</option><option>客户取消</option><option>规格不符</option></select>
+        </div>
+      </div>
+
+      <table class="dt mt">
+        <thead>
+          <tr>
+            <th class="ctr" style="width:36px"><input type="checkbox" checked style="accent-color:var(--fui-brand)"></th>
+            <th style="width:96px">编号</th><th style="width:80px">规格</th>
+            <th class="ctr" style="width:70px">色号</th>
+            <th class="num" style="width:76px">原单量</th>
+            <th class="num" style="width:76px">已退</th>
+            <th class="num" style="width:92px">本次退 <span style="color:var(--fui-danger-fg)">*</span></th>
+            <th class="num" style="width:76px">单价</th>
+            <th class="num" style="width:90px">退款额</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="ctr"><input type="checkbox" checked style="accent-color:var(--fui-brand)"></td>
+            <td class="strong">88608</td><td>800*800</td>
+            <td class="ctr"><span class="batch">A1</span></td>
+            <td class="num muted">120</td><td class="num muted">0</td>
+            <td class="num"><input class="inp inp--sm tnum" style="width:70px" value="26"></td>
+            <td class="num">9.04</td><td class="num strong" style="color:var(--fui-danger-fg)">-235.04</td>
+          </tr>
+          <tr style="opacity:.55">
+            <td class="ctr"><input type="checkbox" style="accent-color:var(--fui-brand)"></td>
+            <td class="strong">48200</td><td>400*800</td>
+            <td class="ctr"><span class="batch batch--df">DF</span></td>
+            <td class="num muted">50</td><td class="num muted">50</td>
+            <td class="num muted">已退完</td>
+            <td class="num">4.60</td><td class="num muted">—</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="modal-foot">
+      <button class="btn">存草稿</button>
+      <button class="btn btn-primary">过账并入库</button>
+    </div>
+  </div>
+
+  <div class="pt-note pt-note--alt mt">
+    <strong>退款走哪条路，和销售单一样只做预填不自动写账</strong>：过账后在详情抽屉里给「记为退款 → 每日流水」和「冲减欠款 → 欠款账本」两个按钮。
+    历史数据里有 77 张 <code>XSTHD</code> 单，说明退货是常态业务，不是边缘场景。
+  </div>
+</div>
+
+<!-- ═══════════ S2 采购退货 ═══════════ -->
+<div class="pt-screen" id="s2">
+  <div class="pt-note">
+    退给供应商，库存扣减（<code>PURCHASE_RETURN_OUT</code>）。引用原<strong>入库单</strong>而非采购单——因为只有真正入过库的货才退得掉。
+    <ul>
+      <li>历史数据里有 <strong>41 条负数量进货记录</strong>，说明采购退货也是常态。</li>
+      <li>退货量不能超过该 (编号 × 色号) 的当前结存——退了自己没有的货，账立刻是负的。</li>
+    </ul>
+  </div>
+
+  <div class="card card--standalone" style="max-width:940px">
+    <div class="card-head">
+      <div><h3>新建采购退货单</h3><p>引用入库单 RKD-20260908-0002 · 大竹华亿陶</p></div>
+      <span class="pill pill--draft">草稿</span>
+    </div>
+    <div class="card-body">
+      <div class="form-grid">
+        <div class="field span2"><label>原入库单 <span class="req">*</span></label>
+          <select class="sel"><option>RKD-20260908-0002 · 大竹华亿陶 · 2,590 片 · 09-08</option></select>
+        </div>
+        <div class="field"><label>退货日期 <span class="req">*</span></label><input class="inp" type="date" value="2026-09-20"></div>
+        <div class="field"><label>出库仓库</label><select class="sel"><option>渝北仓库</option></select></div>
+        <div class="field span4"><label>退货原因 <span class="req">*</span></label>
+          <select class="sel" style="width:220px"><option>色差</option><option>破损</option><option>规格不符</option><option>多发</option></select>
+        </div>
+      </div>
+
+      <table class="dt mt">
+        <thead>
+          <tr>
+            <th class="ctr" style="width:36px"><input type="checkbox" checked style="accent-color:var(--fui-brand)"></th>
+            <th style="width:96px">编号</th><th class="ctr" style="width:70px">色号</th>
+            <th class="num" style="width:84px">入库量</th>
+            <th class="num" style="width:90px">当前结存</th>
+            <th class="num" style="width:92px">本次退 <span style="color:var(--fui-danger-fg)">*</span></th>
+            <th class="num" style="width:76px">进价</th>
+            <th class="num" style="width:90px">冲减金额</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="ctr"><input type="checkbox" checked style="accent-color:var(--fui-brand)"></td>
+            <td class="strong">84301</td><td class="ctr"><span class="batch">2605</span></td>
+            <td class="num muted">700</td><td class="num">700</td>
+            <td class="num"><input class="inp inp--sm tnum" style="width:70px" value="40"></td>
+            <td class="num">4.60</td><td class="num strong" style="color:var(--fui-danger-fg)">-184.00</td>
+          </tr>
+          <tr style="background:var(--fui-danger-bg)">
+            <td class="ctr"><input type="checkbox" checked style="accent-color:var(--fui-brand)"></td>
+            <td class="strong">84300</td><td class="ctr"><span class="batch batch--df">DF</span></td>
+            <td class="num muted">700</td><td class="num" style="color:var(--fui-danger-fg)">35</td>
+            <td class="num"><input class="inp inp--sm tnum" style="width:70px;border-color:var(--fui-danger-fg)" value="60"></td>
+            <td class="num">4.60</td><td class="num strong" style="color:var(--fui-danger-fg)">-276.00</td>
+          </tr>
+          <tr style="background:var(--fui-danger-bg)">
+            <td></td>
+            <td colspan="7" style="font-size:11.5px;color:var(--fui-danger-fg);padding:5px 10px 7px 46px">
+              退货量 60 超过当前结存 35——这批货已经卖掉 665 片。请先确认实物，或改为退 35。
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="modal-foot">
+      <button class="btn">存草稿</button>
+      <button class="btn btn-primary" disabled>过账并出库</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ S3 红冲 ═══════════ -->
+<div class="pt-screen" id="s3">
+  <div class="pt-note">
+    <strong>已过账的单据不物理删除。</strong>错了就开一张反向冲销单，两张单互相指向。
+    这是审计底线，也接得上现有的 <code>operation_logs</code>。
+  </div>
+
+  <div class="modal-demo is-wide">
+    <div class="modal-head" style="color:var(--fui-danger-fg)">红冲单据 · XSCKD-20260918-0004</div>
+    <div class="modal-body">
+      <div class="pt-note pt-note--warn" style="margin:0 0 14px">
+        <strong>红冲会产生这些后果，确认前请核对：</strong>
+        <ul>
+          <li>生成反向单 <code>XSCKD-20260918-0004-R</code>，原单标记为「已红冲」且永久只读。</li>
+          <li>回补库存 <strong>+300 片</strong>（84301 / 2605 ：+180，48006 / 1：+120）。</li>
+          <li>原单若已关联到每日流水或欠款账本，<strong>那边不会自动撤销</strong>——需要你手工处理，系统会在这里列出关联。</li>
+        </ul>
+      </div>
+
+      <div class="field" style="margin-bottom:12px">
+        <label>红冲原因 <span class="req">*</span></label>
+        <select class="sel"><option>开错客户</option><option>开错编号或色号</option><option>数量错误</option><option>重复开单</option><option>客户取消</option><option>其他</option></select>
+      </div>
+      <div class="field" style="margin-bottom:14px">
+        <label>补充说明 <span class="req">*</span></label>
+        <textarea class="inp" style="height:60px;padding:7px 9px;resize:vertical">客户地址选错，实际是世茂璀璨天城 26-25-8，已重新开单。</textarea>
+      </div>
+
+      <div style="font-size:11px;font-weight:600;color:var(--fui-text-3);margin-bottom:6px">该单的关联记录</div>
+      <table class="dt" style="font-size:12px">
+        <thead><tr><th>模块</th><th>记录</th><th class="num" style="width:96px">金额</th><th class="ctr" style="width:96px">处理</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>欠款账本</td>
+            <td class="muted">世茂璀璨天城晏肠26-25-8 · 09-18 赊账</td>
+            <td class="num">¥1,380.00</td>
+            <td class="ctr"><a href="#" style="color:var(--fui-brand);text-decoration:none">去处理 →</a></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="pt-note" style="margin:10px 0 0;font-size:11.5px">
+        <strong>为什么不自动撤销欠款</strong>：欠款可能已经被部分收款核销过，自动撤销会破坏已完成的收款记录。
+        列出来让人判断，比替人做决定安全。
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn">取消</button>
+      <button class="btn btn-danger">确认红冲</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ S4 选择指引 ═══════════ -->
+<div class="pt-screen" id="s4">
+  <div class="pt-note">
+    退货和红冲都会让库存回补，但业务含义完全不同。<strong>用错会让报表失真</strong>——红冲的单不该计入销售额，退货的单该计入（负数）。
+    所以界面上要给明确指引，不能让开单员凭感觉选。
+  </div>
+
+  <div class="row">
+    <div class="col">
+      <div class="opt-label">退货 · 生意真实发生过</div>
+      <div class="card card--standalone"><div class="card-body" style="font-size:12.5px;line-height:1.75">
+        <strong>什么时候用</strong>
+        <ul style="padding-left:18px;margin:6px 0 12px">
+          <li>货已经送到客户手里，客户又退回来</li>
+          <li>色差、破损、多发、客户装修方案改了</li>
+          <li>供应商发错货，退回给供应商</li>
+        </ul>
+        <strong>后果</strong>
+        <ul style="padding-left:18px;margin:6px 0 0">
+          <li>库存回补，<strong>产生新流水</strong></li>
+          <li><strong>计入销售统计</strong>（负数），毛利跟着调整</li>
+          <li>原单保持「已过账」，不变灰</li>
+          <li>可以部分退，可以多次退</li>
+        </ul>
+      </div></div>
+    </div>
+
+    <div class="col">
+      <div class="opt-label">红冲 · 这张单本来就不该存在</div>
+      <div class="card card--standalone"><div class="card-body" style="font-size:12.5px;line-height:1.75">
+        <strong>什么时候用</strong>
+        <ul style="padding-left:18px;margin:6px 0 12px">
+          <li>开错客户、开错编号、开错色号</li>
+          <li>数量录错且货还没出门</li>
+          <li>重复开单</li>
+        </ul>
+        <strong>后果</strong>
+        <ul style="padding-left:18px;margin:6px 0 0">
+          <li>库存回补，<strong>产生反向流水</strong></li>
+          <li><strong>不计入销售统计</strong>（原单与冲销单在报表里互相抵消）</li>
+          <li>原单标记「已红冲」，永久只读</li>
+          <li><strong>只能整单冲，不能部分冲</strong></li>
+        </ul>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="pt-note pt-note--warn mt">
+    <strong>一句话判断规则，写在按钮的 tooltip 里</strong>：<br>
+    「货真的出去过又回来了」→ <strong>退货</strong>；「这张单从头到尾就是个错误」→ <strong>红冲</strong>。
+  </div>
+</div>
+
+<script>
+function go(id){
+  document.querySelectorAll('.pt-screen').forEach(e=>e.classList.toggle('active', e.id===id));
+  document.querySelectorAll('.pt-tab').forEach(e=>e.classList.toggle('active', e.dataset.s===id));
+}
+document.querySelectorAll('.pt-tab').forEach(b=>b.onclick=()=>go(b.dataset.s));
+</script>
+</body>
+</html>

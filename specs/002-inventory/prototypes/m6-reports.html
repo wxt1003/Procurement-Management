@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M6 · 进销存报表 + 对账</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>进销存报表 + 对账</h1>
+  <span class="pt-milestone">M6 · 报表</span>
+  <span class="pt-spacer"></span>
+  <a href="index.html">← 总览</a>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换暗色</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab active" data-s="s1">进销存汇总</button>
+  <button class="pt-tab" data-s="s2">预警看板</button>
+  <button class="pt-tab" data-s="s3">对账结果</button>
+</div>
+
+<!-- ═══════════ S1 汇总 ═══════════ -->
+<div class="pt-screen active" id="s1">
+  <div class="pt-note">
+    进销存报表的唯一恒等式：<strong>期初 + 本期入 − 本期出 = 期末</strong>。
+    <ul>
+      <li>这张表<strong>全部从 <code>stock_movements</code> 现算</strong>，不读 <code>stock_balances</code>——结存表是冗余，拿冗余做报表等于自欺。</li>
+      <li>行粒度可切换「按编号」/「按编号 × 色号」。默认按编号，因为看趋势时色号太碎。</li>
+      <li>金额列依赖 <code>cost_cents</code>（M0 已预留字段，无需回填历史），所以毛利能一次算对。</li>
+    </ul>
+  </div>
+
+  <div class="page-bar">
+    <div class="page-heading"><h2>进销存汇总</h2><p>2026-09-01 ~ 2026-09-20 · 渝北仓库</p></div>
+    <div class="stat-chips">
+      <div class="stat-chip"><span class="stat-label">期初</span><span class="stat-value">21,480</span></div>
+      <div class="stat-chip"><span class="stat-label">入库</span><span class="stat-value" style="color:var(--fui-success-fg)">+12,480</span></div>
+      <div class="stat-chip"><span class="stat-label">出库</span><span class="stat-value" style="color:var(--fui-danger-fg)">-9,100</span></div>
+      <div class="stat-chip"><span class="stat-label">期末</span><span class="stat-value is-brand">24,860</span></div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <input class="inp" type="date" style="width:146px" value="2026-09-01">
+    <span style="color:var(--fui-text-3)">~</span>
+    <input class="inp" type="date" style="width:146px" value="2026-09-20">
+    <select class="sel" style="width:150px"><option>按编号汇总</option><option>按编号 × 色号</option></select>
+    <select class="sel" style="width:126px"><option>全部仓库</option><option>渝北仓库</option></select>
+    <label class="chk" style="margin-left:4px"><input type="checkbox"> 隐藏无变动</label>
+    <span class="sp"></span>
+    <button class="btn btn-sm">导出 Excel</button>
+  </div>
+
+  <div class="card">
+    <div class="table-scroll">
+      <table class="dt">
+        <thead>
+          <tr>
+            <th style="width:96px">编号</th>
+            <th style="width:92px">品牌</th>
+            <th style="width:80px">规格</th>
+            <th class="num" style="width:82px">期初</th>
+            <th class="num" style="width:82px">采购入</th>
+            <th class="num" style="width:82px">退货入</th>
+            <th class="num" style="width:82px">销售出</th>
+            <th class="num" style="width:82px">退货出</th>
+            <th class="num" style="width:76px">盘盈亏</th>
+            <th class="num" style="width:86px">期末</th>
+            <th class="num" style="width:96px">销售额</th>
+            <th class="num" style="width:86px">毛利</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="strong">84301</td><td>路易多拉</td><td>400*800</td>
+            <td class="num">780</td>
+            <td class="num" style="color:var(--fui-success-fg)">1,000</td>
+            <td class="num muted">0</td>
+            <td class="num" style="color:var(--fui-danger-fg)">655</td>
+            <td class="num" style="color:var(--fui-danger-fg)">0</td>
+            <td class="num" style="color:var(--fui-danger-fg)">-5</td>
+            <td class="num strong">1,120</td>
+            <td class="num">3,013.00</td>
+            <td class="num" style="color:var(--fui-success-fg)">+602.60</td>
+          </tr>
+          <tr>
+            <td class="strong">48006</td><td>路易多拉</td><td>400*800</td>
+            <td class="num">320</td>
+            <td class="num" style="color:var(--fui-success-fg)">830</td>
+            <td class="num muted">0</td>
+            <td class="num" style="color:var(--fui-danger-fg)">328</td>
+            <td class="num muted">0</td>
+            <td class="num" style="color:var(--fui-success-fg)">+8</td>
+            <td class="num strong">830</td>
+            <td class="num">1,508.80</td>
+            <td class="num" style="color:var(--fui-success-fg)">+301.76</td>
+          </tr>
+          <tr>
+            <td class="strong">R75154</td><td class="muted">—</td><td>750*1500</td>
+            <td class="num muted">0</td>
+            <td class="num" style="color:var(--fui-success-fg)">45</td>
+            <td class="num muted">0</td>
+            <td class="num muted">0</td>
+            <td class="num muted">0</td>
+            <td class="num muted">0</td>
+            <td class="num strong">45</td>
+            <td class="num muted">—</td>
+            <td class="num muted">—</td>
+          </tr>
+          <tr>
+            <td class="strong">88608</td><td>耐斯威尔</td><td>800*800</td>
+            <td class="num">146</td>
+            <td class="num muted">0</td>
+            <td class="num" style="color:var(--fui-success-fg)">26</td>
+            <td class="num" style="color:var(--fui-danger-fg)">120</td>
+            <td class="num muted">0</td>
+            <td class="num muted">0</td>
+            <td class="num strong">52</td>
+            <td class="num">850.56</td>
+            <td class="num" style="color:var(--fui-success-fg)">+147.20</td>
+          </tr>
+          <tr>
+            <td class="strong">126M05</td><td>陶壹馬</td><td>600*1200</td>
+            <td class="num">104</td>
+            <td class="num muted">0</td>
+            <td class="num muted">0</td>
+            <td class="num" style="color:var(--fui-danger-fg)">18</td>
+            <td class="num muted">0</td>
+            <td class="num" style="color:var(--fui-danger-fg)">-41</td>
+            <td class="num strong">45</td>
+            <td class="num">82.80</td>
+            <td class="num" style="color:var(--fui-danger-fg)">-1,639.20</td>
+          </tr>
+          <tr>
+            <td class="strong">18563</td><td class="muted">—</td><td>800*800</td>
+            <td class="num">88</td>
+            <td class="num muted">0</td>
+            <td class="num muted">0</td>
+            <td class="num" style="color:var(--fui-danger-fg)">100</td>
+            <td class="num muted">0</td>
+            <td class="num muted">0</td>
+            <td class="num strong" style="color:var(--fui-danger-fg)">-12</td>
+            <td class="num">2,000.00</td>
+            <td class="num" style="color:var(--fui-success-fg)">+240.00</td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr style="background:var(--fui-neutral-bg-2)">
+            <td colspan="3" class="strong" style="padding:9px 10px">合计（6 / 128 个在库编号）</td>
+            <td class="num strong" style="padding:9px 10px">1,438</td>
+            <td class="num strong" style="padding:9px 10px">1,875</td>
+            <td class="num strong" style="padding:9px 10px">26</td>
+            <td class="num strong" style="padding:9px 10px">1,221</td>
+            <td class="num strong" style="padding:9px 10px">0</td>
+            <td class="num strong" style="padding:9px 10px">-38</td>
+            <td class="num strong" style="padding:9px 10px">2,080</td>
+            <td class="num strong" style="padding:9px 10px">7,455.16</td>
+            <td class="num strong" style="padding:9px 10px;color:var(--fui-danger-fg)">-347.64</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+
+  <div class="pt-note pt-note--warn mt">
+    <strong>126M05 那行的毛利是 −1,639.20，不是算错了。</strong>盘亏 41 片的成本全部计入当期损失，而当期只卖了 18 片。
+    这正是报表该暴露的东西——<strong>盘亏必须落到毛利上</strong>，否则库存损耗会永远藏在账外。
+  </div>
+  <div class="pt-note">
+    <strong>18563 期末 −12</strong>（超卖产生的负库存）在汇总表里同样用红字显示，不做归零处理。报表的职责是呈现事实，不是粉饰。
+  </div>
+</div>
+
+<!-- ═══════════ S2 预警看板 ═══════════ -->
+<div class="pt-screen" id="s2">
+  <div class="pt-note">
+    预警不做成独立页面里的「摆设看板」，而是<strong>挂在库存台账顶部 + 首页待办角标</strong>——没人会专门去打开一个预警页。
+    这里画出来只是为了把规则定清楚。
+  </div>
+
+  <div class="row">
+    <div class="col">
+      <div class="card card--standalone">
+        <div class="card-head">
+          <div><h3>负库存</h3><p>账上是负数，实物一定对不上</p></div>
+          <span class="pill pill--reject">2 项</span>
+        </div>
+        <table class="dt">
+          <thead><tr><th style="width:92px">编号</th><th class="ctr" style="width:62px">色号</th><th class="num" style="width:70px">结存</th><th>最近出库</th></tr></thead>
+          <tbody>
+            <tr><td class="strong">18563</td><td class="ctr"><span class="batch batch--df">DF</span></td><td class="num" style="color:var(--fui-danger-fg)">-12</td><td class="muted tnum">09-10 XSCKD-…0002</td></tr>
+            <tr><td class="strong">61233</td><td class="ctr"><span class="batch">22</span></td><td class="num" style="color:var(--fui-danger-fg)">-4</td><td class="muted tnum">09-16 XSCKD-…0001</td></tr>
+          </tbody>
+        </table>
+        <div class="card-body" style="padding-top:10px">
+          <div class="pt-note" style="margin:0;font-size:11.5px">
+            成因一定是这两种之一：<strong>超卖放行</strong>，或<strong>入库漏审</strong>。点进去能直接看到该编号的完整流水，判断是哪一种。
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card card--standalone">
+        <div class="card-head">
+          <div><h3>DF 混池占比</h3><p>过高说明批次管理名存实亡</p></div>
+          <span class="pill pill--pending">37.2%</span>
+        </div>
+        <div class="card-body">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+            <span class="bar-mini" style="flex:1;height:8px"><i class="is-warn" style="width:37%"></i></span>
+            <span class="tnum strong" style="color:var(--fui-warning-fg)">37.2%</span>
+          </div>
+          <table class="dt">
+            <thead><tr><th>口径</th><th class="num" style="width:80px">DF</th><th class="num" style="width:80px">实批次</th></tr></thead>
+            <tbody>
+              <tr><td>结存数量</td><td class="num">9,248</td><td class="num">15,612</td></tr>
+              <tr><td>编号数</td><td class="num">61</td><td class="num">67</td></tr>
+              <tr><td>本月入库</td><td class="num">4,890</td><td class="num">7,590</td></tr>
+            </tbody>
+          </table>
+          <div class="pt-note pt-note--warn" style="margin:12px 0 0;font-size:11.5px">
+            <strong>这是运营纪律问题，技术只能提供可见性。</strong>
+            DF 是为「确实没有色号」准备的兜底，不是为了省事。占比持续走高意味着入库时在图快——
+            建议设个阈值（比如 40%），超了在入库审核页顶部常驻提示。
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row mt">
+    <div class="col">
+      <div class="card card--standalone">
+        <div class="card-head">
+          <div><h3>呆滞库存</h3><p>90 天无动销，占用资金</p></div>
+          <span class="pill pill--pending">14 项 · ¥28,460</span>
+        </div>
+        <table class="dt">
+          <thead><tr><th style="width:92px">编号</th><th class="ctr" style="width:58px">色号</th><th class="num" style="width:70px">结存</th><th class="num" style="width:84px">占用资金</th><th class="num" style="width:82px">停滞天数</th></tr></thead>
+          <tbody>
+            <tr><td class="strong">21568</td><td class="ctr"><span class="batch batch--df">DF</span></td><td class="num">248</td><td class="num">6,150.40</td><td class="num" style="color:var(--fui-danger-fg)">186</td></tr>
+            <tr><td class="strong">7559</td><td class="ctr"><span class="batch">A1</span></td><td class="num">96</td><td class="num">4,080.00</td><td class="num" style="color:var(--fui-danger-fg)">152</td></tr>
+            <tr><td class="strong">715TEX131</td><td class="ctr"><span class="batch batch--df">DF</span></td><td class="num">42</td><td class="num">2,646.00</td><td class="num" style="color:var(--fui-warning-fg)">118</td></tr>
+            <tr><td class="strong">18563</td><td class="ctr"><span class="batch">2609</span></td><td class="num">60</td><td class="num">1,200.00</td><td class="num" style="color:var(--fui-warning-fg)">97</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card card--standalone">
+        <div class="card-head"><div><h3>预警规则</h3><p>阈值可配，放系统设置</p></div></div>
+        <div class="card-body">
+          <div style="display:flex;flex-direction:column;gap:11px">
+            <label class="chk"><input type="checkbox" checked><span>负库存 —— 出现即提醒，不设阈值</span></label>
+            <div style="display:flex;align-items:center;gap:8px;font-size:13px">
+              <input type="checkbox" checked style="accent-color:var(--fui-brand);width:15px;height:15px">
+              <span>DF 池占比超过</span>
+              <input class="inp inp--sm tnum" style="width:62px" value="40"><span>%</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;font-size:13px">
+              <input type="checkbox" checked style="accent-color:var(--fui-brand);width:15px;height:15px">
+              <span>呆滞判定：超过</span>
+              <input class="inp inp--sm tnum" style="width:62px" value="90"><span>天无出库</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;font-size:13px">
+              <input type="checkbox" style="accent-color:var(--fui-brand);width:15px;height:15px">
+              <span>低库存：结存低于</span>
+              <input class="inp inp--sm tnum" style="width:62px" value="20"><span>片</span>
+            </div>
+          </div>
+          <div class="pt-note pt-note--alt" style="margin:14px 0 0;font-size:11.5px">
+            <strong>「低库存」默认关闭。</strong>3161 个商品档案里只有 344 个真的动过，开了会有几百条无意义的提醒把真正的预警淹掉。
+            等业务跑顺了再按需打开。
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ S3 对账 ═══════════ -->
+<div class="pt-screen" id="s3">
+  <div class="pt-note">
+    对账脚本 <code>npm run audit:stock-consistency</code>，照抄现有的 <code>scripts/audit-account-consistency.mjs</code>。
+    <strong>你项目已经为账目建了这样一套对账脚本，说明你踩过「冗余字段和流水对不上」的坑</strong>——库存这边一开始就把它备上。
+  </div>
+
+  <div class="card card--standalone" style="max-width:880px">
+    <div class="card-head">
+      <div><h3>库存一致性校验</h3><p>最近运行：2026-09-21 08:00 · 耗时 1.2s</p></div>
+      <span class="pill pill--pending">1 项异常</span>
+    </div>
+    <table class="dt">
+      <thead><tr><th>校验项</th><th>断言</th><th class="num" style="width:82px">检查数</th><th class="ctr" style="width:90px">结果</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="strong">结存 = 流水合计</td>
+          <td class="muted">stock_balances.qty == SUM(stock_movements.qty)</td>
+          <td class="num">196</td>
+          <td class="ctr"><span class="pill pill--done">通过</span></td>
+        </tr>
+        <tr>
+          <td class="strong">过账幂等</td>
+          <td class="muted">同一 (source_type, source_line_id) 不重复过账</td>
+          <td class="num">1,284</td>
+          <td class="ctr"><span class="pill pill--done">通过</span></td>
+        </tr>
+        <tr>
+          <td class="strong">色号非空</td>
+          <td class="muted">TRIM(color_code) &lt;&gt; ''</td>
+          <td class="num">1,284</td>
+          <td class="ctr"><span class="pill pill--done">通过</span></td>
+        </tr>
+        <tr>
+          <td class="strong">单据与流水配平</td>
+          <td class="muted">每张已过账单据的明细行数 == 其流水条数</td>
+          <td class="num">218</td>
+          <td class="ctr"><span class="pill pill--done">通过</span></td>
+        </tr>
+        <tr>
+          <td class="strong">零数量流水</td>
+          <td class="muted">不存在 qty = 0 的流水</td>
+          <td class="num">1,284</td>
+          <td class="ctr"><span class="pill pill--done">通过</span></td>
+        </tr>
+        <tr style="background:var(--fui-warning-bg)">
+          <td class="strong">负库存</td>
+          <td class="muted">结存 &gt;= 0（取决于 Q3 超卖策略）</td>
+          <td class="num">196</td>
+          <td class="ctr"><span class="pill pill--pending">2 项</span></td>
+        </tr>
+        <tr>
+          <td class="strong">孤儿流水</td>
+          <td class="muted">source_line_id 指向的明细行仍存在</td>
+          <td class="num">1,284</td>
+          <td class="ctr"><span class="pill pill--done">通过</span></td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="card-body">
+      <div class="pt-note" style="margin:0">
+        <strong>「负库存」这一项是警告不是失败。</strong>如果 Q3 选了「警告放行」，负库存就是预期内的状态，
+        脚本应该报告但不让 CI 失败；如果选了「严格禁止」，它就该是硬失败。<strong>这一项的严重级别由 Q3 决定。</strong>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn">查看异常明细</button>
+      <button class="btn btn-primary">重新运行</button>
+    </div>
+  </div>
+
+  <div class="pt-note pt-note--alt mt">
+    <strong>这个脚本要进每个里程碑的质量门禁</strong>，和现有的 <code>npm run audit:account-consistency</code> 并列。
+    库存一旦开始漂，越早发现越便宜。
+  </div>
+</div>
+
+<script>
+function go(id){
+  document.querySelectorAll('.pt-screen').forEach(e=>e.classList.toggle('active', e.id===id));
+  document.querySelectorAll('.pt-tab').forEach(e=>e.classList.toggle('active', e.dataset.s===id));
+}
+document.querySelectorAll('.pt-tab').forEach(b=>b.onclick=()=>go(b.dataset.s));
+</script>
+</body>
+</html>

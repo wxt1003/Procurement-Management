@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>进销存模块 · 界面原型总览</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 16px 48px; }
+  .hero h2 { margin: 0 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -.3px; }
+  .hero p { margin: 0; color: var(--fui-text-3); font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; margin-top: 18px; }
+  .pcard {
+    display: block;
+    padding: 14px 16px;
+    border: 1px solid var(--fui-stroke-2);
+    border-radius: 8px;
+    background: var(--fui-neutral-bg-1);
+    box-shadow: var(--fui-shadow-subtle);
+    text-decoration: none;
+    color: inherit;
+    transition: border-color .12s ease, transform .12s ease, box-shadow .12s ease;
+  }
+  .pcard:hover { border-color: var(--fui-brand); transform: translateY(-1px); box-shadow: var(--fui-shadow-flyout); }
+  .pcard .m { font-size: 11px; font-weight: 700; color: var(--fui-brand); letter-spacing: .5px; }
+  .pcard h3 { margin: 3px 0 5px; font-size: 14px; font-weight: 600; }
+  .pcard p { margin: 0 0 8px; font-size: 12px; color: var(--fui-text-3); line-height: 1.55; }
+  .pcard .screens { display: flex; flex-wrap: wrap; gap: 4px; }
+  .pcard .screens span {
+    font-size: 10.5px; padding: 1px 6px; border-radius: 3px;
+    background: var(--fui-neutral-bg-3); color: var(--fui-text-3);
+  }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>进销存模块 · 界面原型</h1>
+  <span class="pt-milestone">002-inventory</span>
+  <span class="pt-spacer"></span>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换暗色</a>
+</div>
+
+<div class="wrap">
+  <div class="hero">
+    <h2>全部原型界面</h2>
+    <p>样式全部引用项目真实令牌 <code>src/styles/fluent-tokens.css</code>，不含任何硬编码色值——原型即像素级准确，实现时是搬运而非翻译。数据取自 <code>procurement.db</code> 真实记录。</p>
+  </div>
+
+  <div class="pt-note" style="margin-top:16px">
+    <strong>怎么用</strong>
+    <ul>
+      <li>每个文件内有顶部页签，切换该里程碑下的各个界面。</li>
+      <li>蓝色说明卡（像这块）写的是<strong>设计决策与实现要点</strong>，实现时照着做；橙色是风险提示。</li>
+      <li>多方案并列的地方（尤其 M2 审核队列），标注了推荐项，需要你拍板。</li>
+      <li>右上角可切暗色，宪法要求 Dark Mode 必须可读。</li>
+    </ul>
+  </div>
+
+  <div class="grid">
+    <a class="pcard" href="m0-permissions.html">
+      <div class="m">M0 · 地基</div>
+      <h3>权限授予</h3>
+      <p>4 个权限点的勾选界面。唯一的新界面——薄权限表而非完整 RBAC。</p>
+      <div class="screens"><span>用户权限</span></div>
+    </a>
+
+    <a class="pcard" href="m1-stock.html">
+      <div class="m">M1 · 库存</div>
+      <h3>库存台账 + 盘点建账</h3>
+      <p>结存列表、DF 池占比、流水下钻抽屉、盘点单录入。期初库存的唯一来源。</p>
+      <div class="screens"><span>库存台账</span><span>流水抽屉</span><span>盘点单列表</span><span>盘点录入</span></div>
+    </a>
+
+    <a class="pcard" href="m2-inbound.html">
+      <div class="m">M2 · 采购入库</div>
+      <h3>待入库审核队列 ★</h3>
+      <p>全项目交互风险最高的界面。每天 8~9 次，设计不好直接变瓶颈。三种布局方案并列对比。</p>
+      <div class="screens"><span>待入库队列 ×3方案</span><span>审核表单</span><span>驳回</span><span>入库单列表</span><span>详情抽屉</span></div>
+    </a>
+
+    <a class="pcard" href="m3-sales.html">
+      <div class="m">M3 · 销售</div>
+      <h3>销售出库单 ★闭环</h3>
+      <p>客户→地址级联、色号选择器（三处复用）、开单录入节奏、库存校验。</p>
+      <div class="screens"><span>单据列表</span><span>开单页</span><span>色号选择器</span><span>客户地址级联</span><span>详情抽屉</span></div>
+    </a>
+
+    <a class="pcard" href="m4-returns.html">
+      <div class="m">M4 · 退货</div>
+      <h3>退货 + 红冲</h3>
+      <p>销售退货、采购退货、红冲确认。不物理删除已过账单据。</p>
+      <div class="screens"><span>销售退货</span><span>采购退货</span><span>红冲确认</span></div>
+    </a>
+
+    <a class="pcard" href="m5-print.html">
+      <div class="m">M5 · 打印</div>
+      <h3>单据打印模板</h3>
+      <p>A4 排版。客户拿不到规范单据，业务当天停摆——这是硬门槛不是锦上添花。</p>
+      <div class="screens"><span>销售出库单</span><span>采购入库单</span></div>
+    </a>
+
+    <a class="pcard" href="m6-reports.html">
+      <div class="m">M6 · 报表</div>
+      <h3>进销存汇总 + 预警</h3>
+      <p>期初+入−出=期末、负库存与呆滞预警、对账结果。</p>
+      <div class="screens"><span>进销存汇总</span><span>预警看板</span><span>对账结果</span></div>
+    </a>
+  </div>
+
+  <div class="pt-note pt-note--warn mt">
+    <strong>这批原型不解决的问题</strong>
+    <ul>
+      <li>待你决策的 5 项（Q1~Q5，见 <code>tasks.md</code>）——原型里把选项画出来了，但选哪个要你定。</li>
+      <li>真实数据量下的性能：3161 个商品档案、520 条进货记录，原型只放了十几行样本。</li>
+      <li>暗色模式仅做了令牌层适配，未逐屏视觉验证（宪法注明暗色验证尚未排期）。</li>
+    </ul>
+  </div>
+</div>
+
+</body>
+</html>

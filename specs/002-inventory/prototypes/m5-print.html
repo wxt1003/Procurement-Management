@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M5 · 单据打印模板</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+  /* 打印纸张：A4 210mm 宽，屏幕上按 760px 近似预览 */
+  .sheet {
+    width: 760px;
+    min-height: 500px;
+    margin: 0 auto;
+    padding: 28px 32px;
+    background: #fff;
+    color: #111;
+    border: 1px solid var(--fui-stroke-1);
+    box-shadow: var(--fui-shadow-flyout);
+    font-size: 12px;
+  }
+  /* 打印件强制白底黑字：不跟随暗色模式，否则打出来是黑纸 */
+  .dark .sheet { background: #fff; color: #111; }
+
+  .sheet h1 { margin: 0 0 3px; font-size: 20px; font-weight: 700; text-align: center; letter-spacing: 3px; }
+  .sheet .co { text-align: center; font-size: 12px; color: #555; margin-bottom: 14px; }
+  .sheet .meta { display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 8px; }
+  .sheet .meta > div { display: flex; gap: 22px; }
+
+  .sheet table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  .sheet table th, .sheet table td { border: 1px solid #333; padding: 5px 6px; }
+  .sheet table th { background: #f2f2f2; font-weight: 600; text-align: center; }
+  .sheet table td.n { text-align: right; font-variant-numeric: tabular-nums; font-family: ui-monospace, Consolas, monospace; }
+  .sheet table td.c { text-align: center; }
+  .sheet .foot { display: flex; justify-content: space-between; margin-top: 18px; font-size: 11.5px; }
+  .sheet .sign { display: flex; gap: 34px; margin-top: 26px; font-size: 11.5px; }
+  .sheet .terms { margin-top: 14px; font-size: 10.5px; color: #666; line-height: 1.7; border-top: 1px dashed #bbb; padding-top: 8px; }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>单据打印模板</h1>
+  <span class="pt-milestone">M5 · 打印（硬门槛）</span>
+  <span class="pt-spacer"></span>
+  <a href="index.html">← 总览</a>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换暗色</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab active" data-s="s1">销售出库单</button>
+  <button class="pt-tab" data-s="s2">采购入库单</button>
+  <button class="pt-tab" data-s="s3">打印设置</button>
+</div>
+
+<!-- ═══════════ S1 销售出库单 ═══════════ -->
+<div class="pt-screen active" id="s1">
+  <div class="pt-note">
+    <strong>这是能不能停用外部软件的硬门槛</strong>，不是锦上添花——客户手里拿不到规范单据，业务当天就停摆。
+    <ul>
+      <li>复用 <code>src/services/quoteService.ts</code> 已有的 PDF 导出链路，不另起轮子。</li>
+      <li>打印件<strong>强制白底黑字</strong>，不跟随暗色模式。</li>
+      <li>数量与金额<strong>等宽字体 + 右对齐</strong>（宪法 §IV），小数点上下对齐，客户核对时一眼能扫。</li>
+      <li><strong>色号必须印在单子上</strong>——补货时客户要报色号，印漏了等于没记。</li>
+    </ul>
+  </div>
+
+  <div class="sheet">
+    <h1>销 售 出 库 单</h1>
+    <div class="co">渝北店 · 电话 023-xxxx xxxx</div>
+
+    <div class="meta">
+      <div>
+        <span>客户：<strong>唐老师</strong></span>
+        <span>电话：15826302377</span>
+      </div>
+      <div>
+        <span>单号：<strong>XSCKD-20260920-0003</strong></span>
+        <span>日期：2026-09-20</span>
+      </div>
+    </div>
+    <div class="meta" style="margin-bottom:10px">
+      <div><span>送货地址：<strong>龙湖花千树2期1栋2单元702</strong></span></div>
+      <div><span>收货人：唐老师</span><span>经手人：蔡蔡</span></div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:34px">序</th>
+          <th style="width:88px">编号</th>
+          <th style="width:76px">规格</th>
+          <th style="width:58px">色号</th>
+          <th style="width:42px">单位</th>
+          <th style="width:58px">数量</th>
+          <th style="width:62px">折合</th>
+          <th style="width:62px">单价</th>
+          <th style="width:76px">金额</th>
+          <th>备注</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="c">1</td><td>84301</td><td class="c">400*800</td><td class="c">2605</td>
+          <td class="c">片</td><td class="n">180</td><td class="n">25.7箱</td>
+          <td class="n">4.60</td><td class="n">828.00</td><td></td>
+        </tr>
+        <tr>
+          <td class="c">2</td><td>48006</td><td class="c">400*800</td><td class="c">1</td>
+          <td class="c">片</td><td class="n">50</td><td class="n">7.1箱</td>
+          <td class="n">4.60</td><td class="n">230.00</td><td></td>
+        </tr>
+        <tr>
+          <td class="c">3</td><td>126M05</td><td class="c">600*1200</td><td class="c">DF</td>
+          <td class="c">片</td><td class="n">18</td><td class="n">9箱</td>
+          <td class="n">4.60</td><td class="n">82.80</td><td></td>
+        </tr>
+        <tr>
+          <td class="c">&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+        </tr>
+        <tr>
+          <td class="c">&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+        </tr>
+        <tr style="background:#f7f7f7">
+          <td class="c" colspan="5"><strong>合计</strong></td>
+          <td class="n"><strong>248</strong></td>
+          <td class="n"><strong>41.8箱</strong></td>
+          <td></td>
+          <td class="n"><strong>1,140.80</strong></td>
+          <td></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="foot">
+      <div>金额大写：<strong>壹仟壹佰肆拾元捌角整</strong></div>
+      <div>合计：<strong style="font-size:14px">¥1,140.80</strong></div>
+    </div>
+
+    <div class="sign">
+      <div>制单：蔡蔡</div>
+      <div>发货：____________</div>
+      <div>送货：____________</div>
+      <div>客户签收：____________</div>
+    </div>
+
+    <div class="terms">
+      注意事项：1. 请当场核对编号、色号与数量，签收后视为验收合格。 2. 同一编号不同色号存在色差属正常现象，请一次性备足用量。
+      3. 本单一式两联，客户联与存根联内容一致。
+    </div>
+  </div>
+
+  <div class="pt-note pt-note--alt mt">
+    <strong>空行留白是刻意的。</strong>明细不满 5 行时补空行到固定高度，保证签名区永远在同一个位置——
+    打印在预印刷的单据纸上时不会错位。
+  </div>
+  <div class="pt-note">
+    <strong>「折合」列</strong>按 <code>goods_spec_profiles</code> 换算（400*800 = 7 片/箱、600*1200 = 2 片/箱）。
+    客户按箱点货、按片计价，两个口径都要在单子上，否则现场要用计算器。
+  </div>
+</div>
+
+<!-- ═══════════ S2 采购入库单 ═══════════ -->
+<div class="pt-screen" id="s2">
+  <div class="pt-note">
+    入库单打印主要给<strong>内部存档与供应商对账</strong>用，不给客户。所以多印两样销售单上没有的：<strong>开单量 vs 实收量的差异</strong>、<strong>审核人签字</strong>。
+  </div>
+
+  <div class="sheet">
+    <h1>采 购 入 库 单</h1>
+    <div class="co">渝北店 · 渝北仓库</div>
+
+    <div class="meta">
+      <div>
+        <span>供应商：<strong>大竹华亿陶</strong></span>
+        <span>仓库：渝北仓库</span>
+      </div>
+      <div>
+        <span>单号：<strong>RKD-20260912-0001</strong></span>
+        <span>日期：2026-09-12</span>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:34px">序</th>
+          <th style="width:88px">编号</th>
+          <th style="width:76px">规格</th>
+          <th style="width:52px">色号</th>
+          <th style="width:40px">单位</th>
+          <th style="width:56px">开单量</th>
+          <th style="width:56px">实收量</th>
+          <th style="width:48px">差异</th>
+          <th style="width:58px">进价</th>
+          <th style="width:72px">金额</th>
+          <th>差异原因</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td class="c">1</td><td>48006</td><td class="c">400*800</td><td class="c">1</td><td class="c">片</td><td class="n">240</td><td class="n">240</td><td class="n">—</td><td class="n">4.60</td><td class="n">1,104.00</td><td></td></tr>
+        <tr><td class="c">2</td><td>48200</td><td class="c">400*800</td><td class="c">DF</td><td class="c">片</td><td class="n">450</td><td class="n">450</td><td class="n">—</td><td class="n">4.60</td><td class="n">2,070.00</td><td></td></tr>
+        <tr><td class="c">3</td><td>84301</td><td class="c">400*800</td><td class="c">DF</td><td class="c">片</td><td class="n">300</td><td class="n">285</td><td class="n">-15</td><td class="n">4.60</td><td class="n">1,311.00</td><td>破损·边角磕碰3箱</td></tr>
+        <tr><td class="c">4</td><td>84300</td><td class="c">400*800</td><td class="c">DF</td><td class="c">片</td><td class="n">350</td><td class="n">350</td><td class="n">—</td><td class="n">4.60</td><td class="n">1,610.00</td><td></td></tr>
+        <tr><td class="c">5</td><td>48006</td><td class="c">400*800</td><td class="c">2</td><td class="c">片</td><td class="n">100</td><td class="n">100</td><td class="n">—</td><td class="n">4.60</td><td class="n">460.00</td><td></td></tr>
+        <tr style="background:#f7f7f7">
+          <td class="c" colspan="5"><strong>合计</strong></td>
+          <td class="n"><strong>1,440</strong></td>
+          <td class="n"><strong>1,425</strong></td>
+          <td class="n"><strong>-15</strong></td>
+          <td></td>
+          <td class="n"><strong>6,555.00</strong></td>
+          <td></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="foot">
+      <div>入库时间：2026-09-12 17:31</div>
+      <div>合计金额：<strong style="font-size:14px">¥6,555.00</strong></div>
+    </div>
+
+    <div class="sign">
+      <div>采购制单：蔡蔡</div>
+      <div>点货：____________</div>
+      <div>审核入库：系统管理员</div>
+      <div>仓管签字：____________</div>
+    </div>
+
+    <div class="terms">
+      本单由采购单经审核过账生成，实收量为库存入账依据。差异行须经供应商确认后方可对账结算。
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ S3 打印设置 ═══════════ -->
+<div class="pt-screen" id="s3">
+  <div class="pt-note">
+    打印设置放<strong>系统设置页</strong>（现有 <code>SettingsView.vue</code>）下的新分区，不要每次打印都问一遍。
+    抬头信息复用 <code>app_settings</code> 里已有的 <code>quote-company-info</code>（报价单已经在用），不重复维护。
+  </div>
+
+  <div class="card card--standalone" style="max-width:640px">
+    <div class="card-head"><div><h3>单据打印设置</h3><p>抬头与页面参数，全局生效</p></div></div>
+    <div class="card-body">
+      <div class="form-grid" style="grid-template-columns:repeat(2,1fr)">
+        <div class="field span2"><label>抬头名称</label><input class="inp" value="渝北店"></div>
+        <div class="field span2"><label>联系方式</label><input class="inp" value="电话 023-xxxx xxxx"></div>
+        <div class="field"><label>纸张</label><select class="sel"><option>A4 纵向</option><option>A4 横向</option><option>A5 纵向</option></select></div>
+        <div class="field"><label>明细最少行数</label><input class="inp tnum" value="5"></div>
+        <div class="field"><label>联数</label><select class="sel"><option>一式两联（客户 + 存根）</option><option>一式一联</option><option>一式三联</option></select></div>
+        <div class="field"><label>金额大写</label><select class="sel"><option>显示</option><option>不显示</option></select></div>
+        <div class="field span2"><label>销售单注意事项（打印在页脚）</label>
+          <textarea class="inp" style="height:64px;padding:7px 9px;resize:vertical">1. 请当场核对编号、色号与数量，签收后视为验收合格。
+2. 同一编号不同色号存在色差属正常现象，请一次性备足用量。</textarea>
+        </div>
+      </div>
+      <div class="pt-note" style="margin:14px 0 0">
+        <strong>「明细最少行数」控制补空行</strong>，保证签名区位置固定。默认 5 行，用预印刷单据纸的话按实际格子数调。
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn">打印测试页</button>
+      <button class="btn btn-primary">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function go(id){
+  document.querySelectorAll('.pt-screen').forEach(e=>e.classList.toggle('active', e.id===id));
+  document.querySelectorAll('.pt-tab').forEach(e=>e.classList.toggle('active', e.dataset.s===id));
+}
+document.querySelectorAll('.pt-tab').forEach(b=>b.onclick=()=>go(b.dataset.s));
+</script>
+</body>
+</html>
