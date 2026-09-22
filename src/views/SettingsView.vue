@@ -14,6 +14,7 @@ import {
   type DatabaseBackupConfig, type PaymentMethodUsage,
 } from '../services/settingsService'
 import draggable from 'vuedraggable'
+import InventorySettingsPanel from '../components/stock/InventorySettingsPanel.vue'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import {
   isDesktopRuntime, getRemoteConfig, saveRemoteConfig, relaunchApp,
@@ -774,6 +775,9 @@ onMounted(() => {
           </span>
         </div>
       </section>
+
+      <!-- 进销存参数：负库存策略 + 销售价位 -->
+      <InventorySettingsPanel />
     </div>
 
     <!-- Tab 3: 数据库管理 -->

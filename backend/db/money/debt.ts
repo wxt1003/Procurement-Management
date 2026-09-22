@@ -272,11 +272,12 @@ export function debtOrderNoExists(db: AppDatabase, orderNo: unknown, excludeTxId
 
 export function createDebtCustomer(db: AppDatabase, data: DebtCustomerInput) {
   const clean = normalizeDebtCustomerInput(data)
-  assertPriceTierExists(db, clean.priceTier)
+  const priceTier = clean.priceTier ?? ''
+  assertPriceTierExists(db, priceTier)
   const result = db.prepare(`
     INSERT INTO debt_customers (type, name, phone, remark, price_tier, created_at)
     VALUES (?, ?, ?, ?, ?, ?)
-  `).run(clean.type, clean.name, clean.phone, clean.remark, clean.priceTier, nowLocal().slice(0, 10))
+  `).run(clean.type, clean.name, clean.phone, clean.remark, priceTier, nowLocal().slice(0, 10))
   writeLog(db, `新增欠款客户：<strong>${escapeHtml(clean.name)}</strong>`, 'other')
   return getDebtCustomer(db, Number(result.lastInsertRowid))
 }
@@ -285,12 +286,17 @@ export function updateDebtCustomer(db: AppDatabase, id: number, data: DebtCustom
   const before = db.prepare('SELECT * FROM debt_customers WHERE id = ?').get(id)
   if (!before) throw new Error('客户不存在')
   const clean = normalizeDebtCustomerInput(data)
-  assertPriceTierExists(db, clean.priceTier)
+  // 没传 priceTier 就保留原值——别的编辑入口不传这个字段，抹掉就是数据损失。
+  // 校验只对「这次真的传了的值」做：老值可能指向一个后来被停用的档位，
+  // 拿它去校验会让改个手机号都失败。
+  const priceTier = clean.priceTier
+    ?? String((before as { price_tier?: string }).price_tier ?? '')
+  if (clean.priceTier !== undefined) assertPriceTierExists(db, clean.priceTier)
   db.prepare(`
     UPDATE debt_customers
     SET type = ?, name = ?, phone = ?, remark = ?, price_tier = ?
     WHERE id = ?
-  `).run(clean.type, clean.name, clean.phone, clean.remark, clean.priceTier, id)
+  `).run(clean.type, clean.name, clean.phone, clean.remark, priceTier, id)
   writeLog(db, `更新欠款客户：<strong>${escapeHtml(clean.name)}</strong>`, 'other')
   return getDebtCustomer(db, id)
 }
@@ -703,8 +709,15 @@ export function normalizeDebtCustomerInput(data: DebtCustomerInput) {
     name,
     phone: String(data.phone ?? '').trim(),
     remark: String(data.remark ?? '').trim(),
-    // 空串是合法值，表示「不指定价位」；有效性由调用方对着 price_tiers 校验
-    priceTier: String(data.priceTier ?? '').trim().toUpperCase(),
+    /**
+     * **undefined = 不改动，空串 = 显式清除**，两者不能混为一谈。
+     *
+     * 客户档案的其它编辑入口（CustomerView 的改手机号等）不传这个字段，
+     * 如果在这里兜底成 ''，改一次手机号就会把客户的价位悄悄抹掉。
+     */
+    priceTier: data.priceTier === undefined
+      ? undefined
+      : String(data.priceTier ?? '').trim().toUpperCase(),
   }
 }
 

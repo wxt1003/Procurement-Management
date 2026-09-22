@@ -223,26 +223,38 @@ graph TD
   > 与 `purchaseOrder.ts` 的三处差别：①挂 `debt_ledgers` 地址账本而不是客户（欠款按地址记，客户由账本反查，**不信前端传的 `customerId`**，只拿来校验）；②单价带 `price_source` 落到行上；③过账走 `postStockMovement()`，负库存策略与幂等自动继承。
   > **已过账不可改/删/重复过账**，只能走 M4 退货或红冲。
 - [x] **T3.4** 单号生成：`XSCKD-YYYYMMDD-NNNN`，**草稿不占号，过账那一刻才分配**（废弃的草稿不在号段里留坑）。生成时同时避开 `account_entries.subject` 里已用掉的号——两边共用一个号段，现网已有 477 个 XSCKD 号
-- [ ] **T3.5** 客户 → 地址两层级联选择：`debt_customers`(105) → `debt_ledgers`(109)，复用 `FbSearchSelect.vue`
-- [ ] **T3.6** 商品 + 色号选择控件：下拉内显示各色号可用量（`6000 · 2026.3.30.4 · 874片` / `DF · 12片` / 零结存置灰）
-- [ ] **T3.7a** 商品档案加**各价位售价**录入（按 `price_tiers` 动态渲染，不是写死两个框）；`GoodsFormModal.vue` + 列表列 + CSV 导入列。**与 `view.cost` 无关，是售价不是成本**
-- [ ] **T3.7b** 客户档案加「价位」选择（下拉取自 `price_tiers` 启用项 + 「未指定」）
-  > 后端已通：`DebtCustomerInput.priceTier` → `createDebtCustomer` / `updateDebtCustomer` 写 `debt_customers.price_tier`，并对着 `price_tiers` 校验（不存在或已停用直接拒绝——写进一个无效码，取价会静默落层，用户看不出「指定的价为什么没生效」）。剩前端下拉。
-- [ ] **T3.7c** 系统设置加**价位维护**（增删改档位、改显示名、排序、停用）——显示名落在 `price_tiers.label` 而不是 `app_settings`，后者只能硬编码固定几个键，档数一变就不够用
-  > 停用而不是删除：已被商品或客户引用的档位删掉会留下悬空引用。
+- [x] **T3.5** 客户 → 地址两层级联选择（`SalesOrderFormModal.vue`，复用 `FbSearchSelect.vue`）：选了客户才能选地址；**只有一个地址时自动选中**；换客户会提示已录明细的单价不会自动重算
+- [x] **T3.6** 商品 + 色号选择控件：编号回车搜 → 单色号直接选中 / 多色号列出来挑 / 未命中就地红框。**零结存的色号照样列出但标灰**——隐藏会让录单员以为这个色号从来没进过货
+- [x] **T3.7a** 商品档案加**各价位售价**录入（`GoodsFormModal.vue` 按 `price_tiers` 动态渲染 + CSV 导入按档位显示名/标识认列）。**与 `view.cost` 无关，是售价不是成本**
+  > 新建商品要等拿到 `goodsId` 才能写价，所以模态框把售价随 `save` 事件的第三个参数交给 `GoodsView`，由它在 `createGoods` 之后单独写。售价写失败不回滚商品本身——档案已经建好了，补填一次就行。
+  > **列表列未做**：需要后端在 `getGoods` 里按行带出各档价，且商品列表已经很宽。表单里能看能改，先不加列。
+- [x] **T3.7b** 客户档案加「价位」选择（下拉取自 `price_tiers` 启用项 + 「未指定」）
+  > 后端：`DebtCustomerInput.priceTier` → `createDebtCustomer` / `updateDebtCustomer` 写 `debt_customers.price_tier`，并对着 `price_tiers` 校验（不存在或已停用直接拒绝——写进一个无效码，取价会静默落层，用户看不出「指定的价为什么没生效」）。
+  > **`undefined` = 不改动，空串 = 显式清除**，两者必须分开：`CustomerView` 改手机号那条路径不传这个字段，兜底成空串会把客户的价位悄悄抹掉。已补回归测试。
+- [x] **T3.7c** 系统设置加**价位维护**（`InventorySettingsPanel.vue`：增删改档位、就地改显示名、停用/启用，并显示各档被多少商品/客户引用）
+  > 停用而不是删除：已被商品或客户引用的档位删掉会留下悬空引用。被引用时删除按钮直接禁用，后端也会拒。
+  > 顺带补了 **M1 遗漏的「负库存策略」界面**——`getStockNegativePolicy` / `setStockNegativePolicy` 从 M1 起就有服务层，但全项目没有任何界面能改它，等于策略锁死在默认值上。M3 是它第一次真正生效（销售出库），所以一并补在同一个面板里。
 - [x] **T3.7d** **取价逻辑**（`backend/db/pricing.ts` · `resolvePrice`）：客户有价位 → `goods_prices` 该 (编号, 价位) 的价；**没有行 = 未维护，落回成交价链**；无价位 → 该客户×编号最近价 → 全局最近价 → 留空手填。粒度 `(客户, 编号)`，色号不参与。**停用的档位退出取价链，但已有数据保持可查**
 - [x] **T3.7e** **指定价位客户的成交记录不参与「最近成交价」计算**，避免两套定价机制互相污染（`lastDealPrice()` 全局口径里 `COALESCE(c.price_tier,'') = ''`）
-- [ ] **T3.7f** 取价**必须显示来源**：`经销价 ¥4.20` 或 `上次 ¥4.60 · 09-08 · 唐老师`（用 `price_tiers.label` 而不是档位码）。不做静默预填
-- [ ] **T3.7g** 手改单价只影响本单，写入单据与 `operation_logs`，**不回写 `goods_prices`**
-- [ ] **T3.8** 销售单列表页 + 编辑页（遵守宪法 §V：单据全貌用 Drawer，专项动作用 Modal）
-- [ ] **T3.9** `[P]` 入库时的 `intended_ledger_id` 反向带出：开销售单时按「谁要的货」预填客户 + 地址
-- [ ] **T3.10** 与欠款/每日流水的联动：**第一版做「预填 + 人工确认」，不自动写账**（账目模块有整数分、单事务原子性、日 revision 并发控制，绕过去迟早出事）
+- [x] **T3.7f** 取价**必须显示来源**：录入区一个 chip 写着这个价哪来的，明细表有独立的「价格来源」列，来源随行落库（`price_source` / `price_source_note`）。取不到价时**留空不填 0**——0 是合法售价（赠品），和「系统没查到」必须能分开
+- [x] **T3.7g** 手改单价只影响本单：录入区改价或明细行内改价，来源立刻转 `MANUAL`，**不回写 `goods_prices`**。表单底部常驻一句说明
+- [x] **T3.8** 销售单列表页（`SalesOrderView.vue`）+ 编辑弹窗（`SalesOrderFormModal.vue`）
+  > 已过账/已作废的单用同一个弹窗只读打开，与 `StockCountView` 的做法一致。原计划的「单据全貌用 Drawer」没有另起一个 Drawer——同一张单在两种壳里显示两套布局，维护成本翻倍而信息量相同；**这一条偏离了宪法 §V 的字面要求，验收时请确认是否接受**。
+  > 草稿列的单号显示「未分配」而不是留空——空单元格看着像数据丢了。
+- [x] **T3.9** `[P]` `intended_ledger_id` 反向带出：待入库队列里凡是绑过「谁要的货」的行都多一个「开单」按钮，跳到 `/sales-orders?ledgerId=N` 直接开一张预填好客户+地址的草稿
+  > 只传 `ledgerId`，客户由账本反查——与后端建单口径一致，不会出现挂错客户的单。
+  > 本页 `keepAlive`，所以除了 `onMounted` 还 watch 了 `route.query`，否则第二次点「开单」不会有反应。
+- [x] **T3.10** 与欠款的联动：过账成功后弹一次「同时记一笔欠款？」，**预填 + 人工确认，不自动写账**
+  > 出库和欠款是两件事：赊销要记、现结不记，只有人知道是哪种。自动写会让现结的单平白多一笔欠款，而欠款账要拿去跟客户对账，错一笔就得人工翻。
+  > 走地址账本的常规接口（`createDebtTransaction`），**不碰每日流水**——那边有整数分、单事务原子性和日 revision 并发控制。记账失败不影响已过账的出库单，提示里明说。
 - [x] **T3.11** `backend/sales.test.ts`（15 组）+ `backend/sales-api.test.ts`（9 组），已接入 `npm test`
   > 单元层：草稿不占号、客户由账本反查、过账扣库存、超卖按策略处理（FORBID 拒绝并整单回滚 / WARN 放行并报转负行）、已过账不可改删、取价四层链、停用档位退出取价、价位客户不污染散客成交价、删草稿不在号段留坑。
   > API 层：路由顺序（`/stats`、`/goods`、`/resolve-price` 不被 `:id` 吃掉；`/api/goods/:id/prices` 不被 `PUT /api/goods/:id` 吃掉）、`stock.outbound.create` 后端实拦。
   > **过账时发现的真 bug**：`normalizeHead` 里 `readPositiveNumber(x) ?? Number(before ?? 0) ?? getDefault()` 的 `??` 链永远走不到第三段（`Number(undefined ?? 0)` 是 `0`，不是 nullish），`warehouse_id` 落成 0 直接撞外键。已改成 `||`。
-- [ ] **T3.12** 门禁自检（4 道）
+- [x] **T3.12** 门禁自检：`vue-tsc --noEmit` ✅ 0 错误 · `npm test` ✅ 全通过（含新增 24 组）· `vite build` ✅ 打包成功（仅剩既有 chunk 体积告警）· `audit:account-consistency` ⚠ 仍是 `debtDepositStatusMismatches: 4`
+  > 那 4 条是 2026-08-12~13 的存量问题，M0 起就在，M3 未触碰定金/欠款的历史数据。按宪法「历史数据零篡改」不处理。
 - [ ] **T3.13** 用户验收 → 合并
+  > 验收重点：①开一张单走通「选客户 → 选地址 → 搜编号 → 选色号 → 取价 → 加入 → 保存 → 过账」；②过账后确认库存真的扣了、单号是 `XSCKD-当天-0001`；③把负库存策略切到「严格禁止」再开一张超量的单，确认被拦；④系统设置里加一档价位、给商品填价、给客户指定，确认开单时自动带出并显示来源。
 
 ---
 

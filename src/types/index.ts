@@ -925,6 +925,148 @@ export interface LedgerSuggestion {
   exact: boolean
 }
 
+// ── 进销存 · 价位与取价 ──────────────────────────────────────────────────
+export interface PriceTier {
+  code: string
+  label: string
+  sortOrder: number
+  isActive: boolean
+  /** 有多少个商品维护了这一档的价，停用/删除前要让用户看见 */
+  pricedGoodsCount: number
+  /** 有多少个客户指定了这一档。与上者任一 > 0 就不能删，只能停用 */
+  customerCount: number
+}
+
+export interface GoodsPrice {
+  tier: string
+  label: string
+  price: number
+  updatedAt: string
+}
+
+/** 取价来源。落到单据行上——取价逻辑会变，事后重算还原不出「当时这个价是哪来的」 */
+export type PriceSource = 'TIER' | 'LAST_CUSTOMER' | 'LAST_GLOBAL' | 'MANUAL'
+
+export interface ResolvedPrice {
+  /** 整数分。null = 四层都没取到，留空手填 */
+  priceCents: number | null
+  source: PriceSource
+  /** 给界面显示的来源说明，如「经销价」「上次 ¥4.60 · 09-08 · 唐老师」 */
+  note: string
+}
+
+// ── 进销存 · 销售出库单 ──────────────────────────────────────────────────
+export type SalesOrderStatus = 'DRAFT' | 'POSTED' | 'VOID'
+
+export interface SalesOrderItem {
+  id: number
+  goodsId: number
+  code: string
+  spec: string
+  colorCode: string
+  unit: string
+  qty: number
+  priceCents: number
+  amountCents: number
+  priceSource: PriceSource
+  priceSourceNote: string
+  remark: string
+  /** 草稿才带：开单时的当前可用库存。已过账的单是历史事实，不现取 */
+  availableQty?: number
+}
+
+export interface SalesOrder {
+  id: number
+  /** 草稿恒为空串——单号在过账那一刻才分配 */
+  orderNo: string
+  date: string
+  status: SalesOrderStatus
+  customerId: number
+  customerName: string
+  /** 地址账本。客户由它反查，不由前端指定 */
+  ledgerId: number
+  address: string
+  recipient: string
+  recipientPhone: string
+  warehouseId: number
+  warehouseName: string
+  totalCents: number
+  totalQty: number
+  remark: string
+  createdBy: number
+  createdByName: string
+  postedBy: number
+  postedByName: string
+  postedAt: string
+  createdAt: string
+  updatedAt: string
+  itemCount: number
+  items?: SalesOrderItem[]
+}
+
+export interface SalesOrderFilters {
+  /** 单号 / 客户 / 地址 / 明细编号，一个框搜四处 */
+  search?: string
+  status?: SalesOrderStatus
+  customerId?: number
+  ledgerId?: number
+  dateFrom?: string
+  dateTo?: string
+  page?: number
+  pageSize?: number
+}
+
+export interface SalesOrderItemDto {
+  goodsId: number
+  code?: string
+  spec?: string
+  colorCode?: string
+  unit?: string
+  qty: number
+  priceCents: number
+  priceSource?: PriceSource
+  priceSourceNote?: string
+  remark?: string
+}
+
+export interface SalesOrderDto {
+  date?: string
+  ledgerId?: number
+  customerId?: number
+  recipient?: string
+  recipientPhone?: string
+  warehouseId?: number
+  remark?: string
+  items?: SalesOrderItemDto[]
+}
+
+export interface SalesPostResult {
+  order: SalesOrder
+  /** 过账后结存变负的行。负库存策略为「警告放行」时才可能非空 */
+  negativeLines: Array<{ code: string; colorCode: string; balanceQty: number }>
+}
+
+export interface SalesStats {
+  monthOrders: number
+  monthQty: number
+  monthAmountCents: number
+  draftCount: number
+}
+
+/** 开单时按编号搜到的 (编号 × 色号)。零结存也返回，但界面要标出来 */
+export interface SalesGoodsOption {
+  goodsId: number
+  code: string
+  brand: string
+  spec: string
+  unit: string
+  colorCode: string
+  availableQty: number
+  priceCents: number | null
+  priceSource: PriceSource
+  priceSourceNote: string
+}
+
 // ── 进销存 · 业务权限 ────────────────────────────────────────────────────
 export type PermissionKey =
   | 'stock.inbound.approve'
@@ -957,6 +1099,8 @@ export interface Customer {
   status: CustomerStatus
   activeLedgers: number
   totalDebt: number
+  /** 指定价位（price_tiers.code）。空串 = 未指定，开单时落到最近成交价 */
+  priceTier: string
   createdAt: string
   debtSince?: string
 }
@@ -1010,7 +1154,13 @@ export interface DebtSalesOrder {
   remark: string
 }
 
-export type CreateCustomerDto = Omit<Customer, 'id' | 'status' | 'activeLedgers' | 'totalDebt' | 'createdAt'>
+/**
+ * `priceTier` 可选：**不传 = 不改动，传空串 = 显式清除**。
+ * 客户档案有好几个编辑入口不涉及价位，它们不该因为没传这个字段就把价位抹掉。
+ */
+export type CreateCustomerDto =
+  Omit<Customer, 'id' | 'status' | 'activeLedgers' | 'totalDebt' | 'createdAt' | 'priceTier'>
+  & { priceTier?: string }
 export type CreateLedgerDto   = Omit<Ledger,  'id' | 'total' | 'txCount' | 'status' | 'lastTx' | 'createdAt' | 'customer' | 'customerStatus' | 'type' | 'phone'> & { customerId: number }
 export type CreateDebtTxDto   = Omit<DebtTransaction, 'id' | 'balance' | 'createdAt'>
 

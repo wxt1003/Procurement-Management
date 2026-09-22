@@ -8,6 +8,7 @@ import SpecProfileView from '../views/SpecProfileView.vue'
 import StockView from '../views/StockView.vue'
 import StockCountView from '../views/StockCountView.vue'
 import StockInboundView from '../views/StockInboundView.vue'
+import SalesOrderView from '../views/SalesOrderView.vue'
 import PurchaseView from '../views/PurchaseView.vue'
 import AccountView from '../views/AccountView.vue'
 import LogView from '../views/LogView.vue'
@@ -96,6 +97,11 @@ const routes = [
     path: '/stock-inbound',
     component: StockInboundView,
     meta: { title: '待入库审核', navKey: 'stock-inbound' },
+  },
+  {
+    path: '/sales-orders',
+    component: SalesOrderView,
+    meta: { title: '销售出库单', navKey: 'sales-orders', keepAlive: true },
   },
   {
     path: '/quote',

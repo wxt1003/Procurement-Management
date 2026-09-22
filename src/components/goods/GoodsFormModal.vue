@@ -7,9 +7,10 @@ import FbSearchSelect from '../frappe/FbSearchSelect.vue'
 import FbComboboxInput from '../frappe/FbComboboxInput.vue'
 import Select from 'primevue/select'
 import { addGoodsUnit, deleteGoodsUnit, addGoodsSpec, getSpecProfiles } from '../../services/goodsService'
+import { getGoodsPrices, getPriceTiers } from '../../services/pricingService'
 import { compareProfiles, formatSpecConversion, profilesOfSize, resolveSpecProfile } from '../../domain/specProfile'
 import { errMsg } from '../../utils/errors'
-import type { Goods, SpecProfile, Supplier } from '../../types'
+import type { Goods, PriceTier, SpecProfile, Supplier } from '../../types'
 
 // Translate legacy English supplier type values to Chinese labels
 const SUPPLIER_TYPE_LABEL: Record<string, string> = {
@@ -44,7 +45,12 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  save: [data: { code: string; brand: string; spec: string; specUnit: string; specId: number; unit: string; supplierId: number; supplierName: string; price: number; remark: string }, options: { closeAfterSave: boolean }]
+  save: [
+    data: { code: string; brand: string; spec: string; specUnit: string; specId: number; unit: string; supplierId: number; supplierName: string; price: number; remark: string },
+    options: { closeAfterSave: boolean },
+    /** 各价位售价。由父组件在拿到 goodsId 之后单独写入——新建时这里还没有 id */
+    salePrices: Array<{ tier: string; price: number | string }>,
+  ]
   close: []
   unitAdded: [name: string]
   specAdded: [name: string]
@@ -78,6 +84,40 @@ const codeErr = ref(false)
 const supplierErr = ref(false)
 const priceErr = ref(false)
 const specErr = ref('')
+
+// ── 各价位售价 ────────────────────────────────────────────────────────────
+//
+// 与上面那个「参考单价」是两回事：那是**进价**（成本口径，受 view.cost 管控），
+// 这里是**售价**，开销售单时按客户指定的价位取。
+//
+// 档数由 price_tiers 决定，不是写死两个框——加一档只是系统设置里插一行。
+// **留空 = 该档未维护**，会存成「没有行」而不是 0：0 是合法售价（赠品、样品），
+// 和「没维护」混在一起就再也分不开。
+const priceTiers = ref<PriceTier[]>([])
+const salePrices = reactive<Record<string, string>>({})
+
+function toSalePricePayload() {
+  return priceTiers.value.map(tier => ({
+    tier: tier.code,
+    price: salePrices[tier.code] ?? '',
+  }))
+}
+
+/**
+ * 载入启用的档位与该商品已维护的价。
+ *
+ * 新建（无 id 或 id:0 哨兵）时只取档位，价格全空——没有商品就没有价可查。
+ */
+async function loadSalePrices() {
+  for (const key of Object.keys(salePrices)) delete salePrices[key]
+  priceTiers.value = await getPriceTiers()
+
+  const goodsId = props.editing?.id ?? 0
+  if (goodsId <= 0) return
+  for (const row of await getGoodsPrices(goodsId)) {
+    salePrices[row.tier] = String(row.price)
+  }
+}
 
 // ── Supplier options ─────────────────────────────────────────────────────
 const supplierSelectOptions = computed(() => {
@@ -270,6 +310,7 @@ watch(() => props.visible, (v) => {
   syncUnits()
   syncSpecs()
   void loadSpecProfiles()
+  void loadSalePrices()
   if (props.editing) {
     form.code       = props.editing.code
     form.brand      = props.editing.brand || ''
@@ -357,7 +398,7 @@ async function doSave(closeAfterSave = true) {
     supplierName,
     price: form.price,
     remark: form.remark,
-  }, { closeAfterSave })
+  }, { closeAfterSave }, toSalePricePayload())
 }
 
 /**
@@ -469,6 +510,29 @@ function onUpdateVisible(v: boolean) {
             />
             <small v-if="priceErr" class="g-err">请输入有效单价</small>
           </div>
+        </div>
+
+        <!-- 各价位售价。与上面的「参考单价」是两回事：那是进价，这是售价。
+             档数跟着 price_tiers 走，不是写死两个框 -->
+        <div v-if="priceTiers.length > 0" class="g-field">
+          <label class="g-label g-label-line">
+            <span>各价位售价</span>
+            <span class="g-label-note">开销售单时按客户指定的价位取</span>
+          </label>
+          <div class="g-tier-grid">
+            <div v-for="tier in priceTiers" :key="tier.code" class="g-tier-item">
+              <span class="g-tier-name" :title="`${tier.label}（${tier.code}）`">{{ tier.label }}</span>
+              <input
+                v-model="salePrices[tier.code]"
+                class="g-tier-input tnum"
+                inputmode="decimal"
+                placeholder="未维护"
+              />
+            </div>
+          </div>
+          <small class="g-tier-hint">
+            留空 = 该档未维护，开单时会落回最近成交价；填 0 表示这一档确实是 0 元（赠品、样品）。
+          </small>
         </div>
 
         <div class="g-row-2col">
@@ -813,6 +877,63 @@ function onUpdateVisible(v: boolean) {
   font-size: 10.5px;
   font-weight: 500;
   line-height: 1;
+}
+
+.g-label-note {
+  color: var(--fui-text-3, #616161);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+
+/* 各价位售价：按档数自适应铺开，加一档不用改这里 */
+.g-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.g-tier-item {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  overflow: hidden;
+  transition: border-color 0.12s ease;
+}
+.g-tier-item:focus-within { border-color: var(--fui-stroke-focus-1); }
+.g-tier-name {
+  flex-shrink: 0;
+  max-width: 82px;
+  padding: 0 8px;
+  color: var(--fui-text-3, #616161);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-right: 1px solid var(--fui-stroke-2, #E0E0E0);
+  line-height: 30px;
+}
+.g-tier-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  text-align: right;
+  outline: none;
+}
+.g-tier-hint {
+  display: block;
+  margin-top: 5px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--fui-text-3, #616161);
 }
 
 .g-req {

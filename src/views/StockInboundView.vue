@@ -11,6 +11,7 @@
  * 填的（没填就是 DF）、仓库默认主仓。常态下不用动手，只有实收 ≠ 开单时才录。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
 import SearchBox from '../components/common/SearchBox.vue'
@@ -36,6 +37,7 @@ import type {
 } from '../types'
 
 const appToast = useAppToast()
+const router = useRouter()
 const { canApproveInbound } = usePermissions()
 const currentUserId = computed(() => getAuthUser()?.id ?? 0)
 
@@ -208,6 +210,15 @@ async function doReject(reason: string) {
 function openBind(line: PendingInboundLine) {
   bindTarget.value = line
   bindVisible.value = true
+}
+
+/**
+ * 按「谁要的货」跳去开销售单。只传 ledgerId——客户由账本反查，
+ * 这也是后端建单时的口径，两边保持一致就不会出现挂错客户的单。
+ */
+function openSalesFor(line: PendingInboundLine) {
+  if (!line.intendedLedgerId) return
+  void router.push({ path: '/sales-orders', query: { ledgerId: String(line.intendedLedgerId) } })
 }
 
 async function onBound() {
@@ -459,6 +470,17 @@ useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
                         <span>驳回</span>
                       </Button>
                       <span v-else-if="line.submitStatus === 3" class="pill pill--reject">已驳回</span>
+                      <!-- 入库时登记过「这批货是谁要的」，开销售单时直接把
+                           客户+地址带过去，不用录单员再翻一遍地址账本 -->
+                      <Button
+                        v-if="line.intendedLedgerId"
+                        text size="small"
+                        title="按「谁要的货」开销售单，客户与地址自动带出"
+                        @click="openSalesFor(line)"
+                      >
+                        <FluentIcon name="cart" :size="12" />
+                        <span>开单</span>
+                      </Button>
                     </div>
                   </td>
                 </tr>

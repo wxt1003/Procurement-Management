@@ -112,6 +112,16 @@ try {
   expectError(() => updateDebtCustomer(database, liCustomer.id, { name: '李工', priceTier: 'ZZZ' }), '不存在',
     '不存在的价位码必须拒绝——否则取价会静默落层，用户查不出原因')
 
+  // 不传 priceTier = 不改动。客户档案还有别的编辑入口（改手机号等）不带这个字段，
+  // 兜底成空串就会让改一次手机号把价位悄悄抹掉
+  updateDebtCustomer(database, liCustomer.id, { name: '李工', type: 'COMPANY', phone: '13900000000' })
+  assert.equal(resolvePrice(database, liCustomer.id, tileA.id).source, 'TIER',
+    '没传 priceTier 的编辑不该清掉客户已指定的价位')
+  // 传空串才是显式清除
+  updateDebtCustomer(database, liCustomer.id, { name: '李工', type: 'COMPANY', priceTier: '' })
+  assert.equal(resolvePrice(database, liCustomer.id, tileA.id).source, 'MANUAL', '传空串应清除价位')
+  updateDebtCustomer(database, liCustomer.id, { name: '李工', type: 'COMPANY', priceTier: 'B' })
+
   // 该商品没维护 B 档价 → 往下落，不是返回 0
   assert.equal(resolvePrice(database, liCustomer.id, tileB.id).source, 'MANUAL', '该档未维护价格应往下落层')
 
