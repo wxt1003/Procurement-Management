@@ -15,6 +15,8 @@ import PurchaseCopyDialog from './purchase/PurchaseCopyDialog.vue'
 import PurchaseEntryPanel from './purchase/PurchaseEntryPanel.vue'
 import PurchaseRecordsTable from './purchase/PurchaseRecordsTable.vue'
 import { getSuppliers } from '../services/supplierService'
+import { submitForInbound, withdrawInbound } from '../services/stockInboundService'
+import { errMsg } from '../utils/errors'
 import { getPaymentMethods } from '../services/settingsService'
 import GoodsPickerModal from './purchase/GoodsPickerModal.vue'
 import PurchasePaymentPopover from './purchase/PurchasePaymentPopover.vue'
@@ -29,7 +31,7 @@ import { usePurchaseRecordActions } from '../composables/purchase/usePurchaseRec
 import { usePurchaseOrders } from '../composables/purchase/usePurchaseOrders'
 import { usePurchaseOrderItemExport } from '../composables/purchase/usePurchaseOrderItemExport'
 import { formatSignedNumber } from '../domain/purchasePresentation'
-import type { PurchaseOrder, PurchaseOrderDraft, PurchaseRecord } from '../types'
+import type { PurchaseOrder, PurchaseOrderDraft, PurchaseOrderItem, PurchaseRecord } from '../types'
 
 const toast = useToast()
 const confirm = useConfirm()
@@ -208,6 +210,72 @@ const { removeRecord, cycleStockStatus } = usePurchaseRecordActions({
   loadRecords,
   showToast,
 })
+
+// ─── 入库审核流：提交 / 撤回 ───────────────────────────────────────────
+// 两步走的第一步。录入人提交后由持「审核采购入库」权限的**其他账号**核对
+// 实收量再过账——提交人不得审核自己的单，这条在后端校验。
+const inboundBusy = ref(false)
+
+async function onSubmitInbound(rows: PurchaseRecord[], reload: () => Promise<unknown> = loadRecords) {
+  if (inboundBusy.value || rows.length === 0) return
+  inboundBusy.value = true
+  try {
+    const result = await submitForInbound(rows.map(r => r.id))
+    if (result.otherApprovers === 0) {
+      // 不阻止提交——阻止只会让单子丢失；提示能让人去补授权限
+      showToast({
+        severity: 'warn',
+        summary: `已提交 ${result.submitted} 条，但当前无人可审`,
+        detail: '提交人不得审核自己的单据，请让管理员给其他账号授予「审核采购入库」权限',
+        life: 6000,
+      })
+    } else {
+      showToast({
+        severity: 'success',
+        summary: '已提交入库申请',
+        detail: `${result.submitted} 条待审核`,
+        life: 2500,
+      })
+    }
+    // 只清直发型的勾选；备货型是逐行/整单提交，没有跨页选中态
+    if (reload === loadRecords) selected.value = []
+    await reload()
+  } catch (error) {
+    showToast({ severity: 'error', summary: '提交失败', detail: errMsg(error), life: 5000 })
+  } finally {
+    inboundBusy.value = false
+  }
+}
+
+/*
+ * 备货型走同一套提交/撤回，只是刷新的是采购单列表（loadOrders 会连带重拉
+ * 展开中的明细），不是直发进货列表。
+ *
+ * 备货型的可入库量是「已提货 − 已入库」，这条约束在后端 inboundCapOf 里，
+ * 前端只负责按钮的显隐。
+ */
+async function onOrderSubmitInbound(items: PurchaseOrderItem[]) {
+  await onSubmitInbound(items as unknown as PurchaseRecord[], loadOrders)
+}
+
+async function onOrderWithdrawInbound(items: PurchaseOrderItem[]) {
+  await onWithdrawInbound(items as unknown as PurchaseRecord[], loadOrders)
+}
+
+async function onWithdrawInbound(rows: PurchaseRecord[], reload: () => Promise<unknown> = loadRecords) {
+  if (inboundBusy.value || rows.length === 0) return
+  inboundBusy.value = true
+  try {
+    const result = await withdrawInbound(rows.map(r => r.id))
+    showToast({ severity: 'info', summary: '已撤回', detail: `${result.withdrawn} 条`, life: 2500 })
+    if (reload === loadRecords) selected.value = []
+    await reload()
+  } catch (error) {
+    showToast({ severity: 'error', summary: '撤回失败', detail: errMsg(error), life: 5000 })
+  } finally {
+    inboundBusy.value = false
+  }
+}
 
 // ─── 备货型采购单 Tab ──────────────────────────────────────────────────
 // 直发型（现有进货记录）和备货型是两种业务，共用同一张表但视图完全分开。
@@ -492,6 +560,8 @@ onBeforeUnmount(disablePurchaseShortcut)
         :copy-purchase-cell="copyPurchaseCell"
         @row-contextmenu="onPurchaseRowContextMenu"
         @cycle-stock="cycleStockStatus"
+        @submit-inbound="onSubmitInbound"
+        @withdraw-inbound="onWithdrawInbound"
         @cycle-pay="onCyclePay"
         @edit="openEdit"
         @remove="removeRecord"
@@ -535,6 +605,8 @@ onBeforeUnmount(disablePurchaseShortcut)
           @export-excel="exportOrderItemsExcel"
           @export-image="exportOrderItemsImage"
           @toggle-expand="toggleExpand"
+        @submit-inbound="onOrderSubmitInbound"
+        @withdraw-inbound="onOrderWithdrawInbound"
           @edit="openEditForm"
           @remove="order => removeOrder(order, confirmRemoveOrder)"
           @pickup="openPickup"

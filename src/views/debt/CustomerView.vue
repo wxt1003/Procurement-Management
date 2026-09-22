@@ -317,6 +317,7 @@ async function onSave(
         name: data.name,
         phone: data.phone,
         remark: data.remark,
+        priceTier: data.priceTier,
       })
       toast.add({ severity: 'success', summary: '已更新客户资料', detail: updated.name, life: 2000 })
       modalVisible.value = false
@@ -332,6 +333,7 @@ async function onSave(
       name: data.name,
       phone: data.phone,
       remark: data.remark,
+      priceTier: data.priceTier,
     })
     if (data.withLedger && data.address) {
       await createLedger({

@@ -9,6 +9,8 @@ import FbComboboxInput from '../components/frappe/FbComboboxInput.vue'
 import { getGoods, getGoodsPaged, getGoodsStats, getGoodsUnits, getGoodsSpecs, getSpecProfiles, createGoods, updateGoods, deleteGoods } from '../services/goodsService'
 import { formatSpecConversion, resolveSpecProfile } from '../domain/specProfile'
 import { getSuppliers } from '../services/supplierService'
+import { getPriceTiers, setGoodsPrices } from '../services/pricingService'
+import { errMsg } from '../utils/errors'
 import GoodsFormModal from '../components/goods/GoodsFormModal.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import SearchBox from '../components/common/SearchBox.vue'
@@ -187,13 +189,21 @@ async function loadSpecProfiles() {
   specProfiles.value = await getSpecProfiles()
 }
 
-async function handleSave(data: CreateGoodsDto, options: { closeAfterSave: boolean } = { closeAfterSave: true }) {
+async function handleSave(
+  data: CreateGoodsDto,
+  options: { closeAfterSave: boolean } = { closeAfterSave: true },
+  salePrices: Array<{ tier: string; price: number | string }> = [],
+) {
   try {
     if (editingGoods.value) {
       await updateGoods(editingGoods.value.id, data)
+      await saveSalePrices(editingGoods.value.id, salePrices)
       appToast.success('已更新', data.code, 2000)
     } else {
-      await createGoods(data)
+      const created = await createGoods(data)
+      // 售价要等商品有了 id 才能写。失败不回滚商品本身——
+      // 档案已经建好了，价没存上补填一次就行，回滚反而更难解释
+      await saveSalePrices(created.id, salePrices)
       appToast.success('已新增', data.code, 2000)
     }
     if (options.closeAfterSave) {
@@ -206,6 +216,25 @@ async function handleSave(data: CreateGoodsDto, options: { closeAfterSave: boole
     appToast.error('保存失败', error)
   } finally {
     await Promise.all([load(), refreshStats(), loadUnits(), loadSpecs(), loadSpecProfiles()])
+  }
+}
+
+/**
+ * 没配任何档位时整段跳过，免得给没用到价位功能的库打无谓的请求。
+ *
+ * `quiet` 给批量导入用：一次几百行，每行失败都弹一次 toast 会把屏幕刷满，
+ * 由调用方汇总成一句。
+ */
+async function saveSalePrices(
+  goodsId: number,
+  prices: Array<{ tier: string; price: number | string }>,
+  quiet = false,
+) {
+  if (!goodsId || prices.length === 0) return
+  try {
+    await setGoodsPrices(goodsId, prices)
+  } catch (error) {
+    if (!quiet) appToast.warn('售价未保存', errMsg(error), 4000)
   }
 }
 
@@ -291,6 +320,18 @@ async function importFile() {
         return
       }
 
+      /* 各价位售价列。按档位的显示名或标识去认表头（「经销价」或「C」都行），
+         认不到就是这次不导这一档——不是把它清成 0。 */
+      const tiers = await getPriceTiers()
+      const tierCols = tiers
+        .map(tier => ({
+          tier: tier.code,
+          index: header.findIndex(
+            h => h.trim() === tier.label || h.trim().toUpperCase() === tier.code,
+          ),
+        }))
+        .filter(item => item.index >= 0)
+
       let success = 0
       let failed = 0
       // 导入是第二个规格产生入口，而且过程里没有任何提示。至少把「多少条没匹配到换算」报出来，
@@ -316,7 +357,14 @@ async function importFile() {
           remark: colMap.remark >= 0 ? (cols[colMap.remark] || '') : '',
         }
         try {
-          await createGoods(dto)
+          const created = await createGoods(dto)
+          if (tierCols.length > 0) {
+            await saveSalePrices(
+              created.id,
+              tierCols.map(item => ({ tier: item.tier, price: cols[item.index] ?? '' })),
+              true,
+            )
+          }
           success++
           if (!resolveSpecProfile(specProfiles.value, dto.spec, 0, dto.unit)) noProfile++
         } catch {
@@ -327,6 +375,7 @@ async function importFile() {
         `成功 ${success} 条`,
         failed > 0 ? `失败 ${failed} 条` : '',
         noProfile > 0 ? `${noProfile} 条未匹配到规格换算` : '',
+        tierCols.length > 0 ? `含 ${tierCols.length} 个价位售价` : '',
       ].filter(Boolean).join('，')
       if (failed > 0 || noProfile > 0) appToast.warn('导入完成', detail, 4500)
       else appToast.success('导入完成', detail, 3000)

@@ -272,10 +272,12 @@ export function debtOrderNoExists(db: AppDatabase, orderNo: unknown, excludeTxId
 
 export function createDebtCustomer(db: AppDatabase, data: DebtCustomerInput) {
   const clean = normalizeDebtCustomerInput(data)
+  const priceTier = clean.priceTier ?? ''
+  assertPriceTierExists(db, priceTier)
   const result = db.prepare(`
-    INSERT INTO debt_customers (type, name, phone, remark, created_at)
-    VALUES (?, ?, ?, ?, ?)
-  `).run(clean.type, clean.name, clean.phone, clean.remark, nowLocal().slice(0, 10))
+    INSERT INTO debt_customers (type, name, phone, remark, price_tier, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(clean.type, clean.name, clean.phone, clean.remark, priceTier, nowLocal().slice(0, 10))
   writeLog(db, `新增欠款客户：<strong>${escapeHtml(clean.name)}</strong>`, 'other')
   return getDebtCustomer(db, Number(result.lastInsertRowid))
 }
@@ -284,11 +286,17 @@ export function updateDebtCustomer(db: AppDatabase, id: number, data: DebtCustom
   const before = db.prepare('SELECT * FROM debt_customers WHERE id = ?').get(id)
   if (!before) throw new Error('客户不存在')
   const clean = normalizeDebtCustomerInput(data)
+  // 没传 priceTier 就保留原值——别的编辑入口不传这个字段，抹掉就是数据损失。
+  // 校验只对「这次真的传了的值」做：老值可能指向一个后来被停用的档位，
+  // 拿它去校验会让改个手机号都失败。
+  const priceTier = clean.priceTier
+    ?? String((before as { price_tier?: string }).price_tier ?? '')
+  if (clean.priceTier !== undefined) assertPriceTierExists(db, clean.priceTier)
   db.prepare(`
     UPDATE debt_customers
-    SET type = ?, name = ?, phone = ?, remark = ?
+    SET type = ?, name = ?, phone = ?, remark = ?, price_tier = ?
     WHERE id = ?
-  `).run(clean.type, clean.name, clean.phone, clean.remark, id)
+  `).run(clean.type, clean.name, clean.phone, clean.remark, priceTier, id)
   writeLog(db, `更新欠款客户：<strong>${escapeHtml(clean.name)}</strong>`, 'other')
   return getDebtCustomer(db, id)
 }
@@ -614,9 +622,24 @@ export function rowToDebtCustomer(row: Record<string, unknown>) {
     status: String(row.status ?? 'ACTIVE'),
     activeLedgers: Number(row.active_ledgers ?? 0),
     totalDebt: centsToMoney(Number(row.total_debt_cents ?? 0)),
+    priceTier: String(row.price_tier ?? ''),
     createdAt: String(row.created_at ?? ''),
     debtSince: row.debt_since == null ? undefined : String(row.debt_since),
   }
+}
+
+/**
+ * 价位码必须真实存在——写进一个不存在的档位，开单取价会静默落到最近成交价，
+ * 用户看不出为什么「指定的价没生效」。
+ *
+ * 这里直接查表而不 import pricing.ts：money/debt 在依赖图上位于 pricing 之前。
+ */
+function assertPriceTierExists(db: AppDatabase, code: string) {
+  if (!code) return
+  const row = db.prepare('SELECT is_active FROM price_tiers WHERE code = ?')
+    .get(code) as { is_active: number } | undefined
+  if (!row) throw new Error(`价位「${code}」不存在`)
+  if (row.is_active !== 1) throw new Error(`价位「${code}」已停用，不能再指定给客户`)
 }
 
 export function rowToDebtLedger(row: Record<string, unknown>) {
@@ -686,6 +709,15 @@ export function normalizeDebtCustomerInput(data: DebtCustomerInput) {
     name,
     phone: String(data.phone ?? '').trim(),
     remark: String(data.remark ?? '').trim(),
+    /**
+     * **undefined = 不改动，空串 = 显式清除**，两者不能混为一谈。
+     *
+     * 客户档案的其它编辑入口（CustomerView 的改手机号等）不传这个字段，
+     * 如果在这里兜底成 ''，改一次手机号就会把客户的价位悄悄抹掉。
+     */
+    priceTier: data.priceTier === undefined
+      ? undefined
+      : String(data.priceTier ?? '').trim().toUpperCase(),
   }
 }
 

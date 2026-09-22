@@ -68,6 +68,16 @@ export interface PurchaseRecord {
   /** 本行上车费金额 = qty × feeRate，开单时算死落库 */
   feeAmount?: number
   stockStatus: StockStatus
+  // ── M2 入库审核流 ──
+  /** 0草稿 1待审核 2已入库 3已驳回 9历史冻结 */
+  submitStatus: PurchaseSubmitStatus
+  /** 已入库汇总，回写模式同 pickedQty */
+  receivedQty: number
+  submittedBy: number
+  submittedAt: string
+  rejectReason: string
+  /** 「这批货是哪个客户要的」。address 是线索，绑定后以这个外键为准 */
+  intendedLedgerId: number | null
   payStatus: PayStatus
   payAmount: number | null
   payDate: string | null
@@ -383,8 +393,17 @@ export type UpdateSpecProfileDto = Partial<CreateSpecProfileDto>
 export type CreateGoodsDto = Omit<Goods, 'id'>
 export type UpdateGoodsDto = Partial<CreateGoodsDto>
 
-export type CreatePurchaseDto = Omit<PurchaseRecord, 'id' | 'subtotal'>
-export type UpdatePurchaseDto = Partial<Omit<PurchaseRecord, 'id'>>
+/**
+ * 入库审核流的字段由服务端管理，客户端不传：
+ * submitStatus / receivedQty / submittedBy / submittedAt / rejectReason
+ * 只能由提交、审核、驳回这几个动作改，走各自的专用接口。
+ * intendedLedgerId 同理，走 /api/stock-inbound/records/:id/ledger 绑定。
+ */
+type ServerManagedPurchaseFields =
+  | 'submitStatus' | 'receivedQty' | 'submittedBy' | 'submittedAt' | 'rejectReason' | 'intendedLedgerId'
+
+export type CreatePurchaseDto = Omit<PurchaseRecord, 'id' | 'subtotal' | ServerManagedPurchaseFields>
+export type UpdatePurchaseDto = Partial<Omit<PurchaseRecord, 'id' | ServerManagedPurchaseFields>>
 
 export type QtyDirection = 'in' | 'out'
 
@@ -442,6 +461,8 @@ export interface PurchaseOrder {
 export interface PurchaseOrderItem extends PurchaseRecord {
   pickedQty: number
   remainingQty: number
+  /** 可提交入库的数量 = 已提货 − 已入库。备货型只有提到手的货才能入库 */
+  inboundableQty: number
 }
 
 export interface PurchasePickup {
@@ -780,6 +801,272 @@ export interface StockCountImportPreview {
   defaultedColorCount: number
 }
 
+// ── 进销存 · 采购入库审核流 ──────────────────────────────────────────────
+/** 0草稿 1待审核 2已入库 3已驳回 9历史冻结（进销存上线前的存量记录） */
+export type PurchaseSubmitStatus = 0 | 1 | 2 | 3 | 9
+
+export interface PendingInboundLine {
+  recordId: number
+  /** 非空 = 备货型采购单的明细行，可入库量受已提货量限制 */
+  orderId: number | null
+  /** 已提货量。备货型的入库上限，直发型恒为 0 */
+  pickedQty: number
+  date: string
+  goodsId: number
+  code: string
+  spec: string
+  specUnit: string
+  colorCode: string
+  unit: string
+  orderedQty: number
+  receivedQty: number
+  remainingQty: number
+  price: number
+  address: string
+  intendedLedgerId: number | null
+  intendedLedgerAddress: string
+  intendedCustomerName: string
+  submittedBy: number
+  submittedByName: string
+  submittedAt: string
+  rejectReason: string
+  submitStatus: PurchaseSubmitStatus
+}
+
+export interface PendingInboundGroup {
+  /** `${date}|${supplierId}` —— 一组就是一车货 */
+  key: string
+  date: string
+  supplierId: number
+  supplierName: string
+  lineCount: number
+  totalQty: number
+  /** 组内提交人。全是自己提交的则整组不可审（提交人 ≠ 审核人） */
+  submitterIds: number[]
+  lines: PendingInboundLine[]
+}
+
+export interface PendingInboundStats {
+  groupCount: number
+  lineCount: number
+  pendingQty: number
+  rejectedLines: number
+  /** 还没提交的草稿数 */
+  draftLines: number
+  /** 进销存上线前被冻结的存量记录数 */
+  legacyLines: number
+  /** 冻结的分界日期，空串 = 迁移还没跑过 */
+  cutoverDate: string
+}
+
+export interface StockInboundItem {
+  id: number
+  recordId: number
+  goodsId: number
+  code: string
+  spec: string
+  colorCode: string
+  unit: string
+  orderedQty: number
+  receivedQty: number
+  diffQty: number
+  price: number
+  diffReason: string
+  remark: string
+}
+
+export interface StockInboundOrder {
+  id: number
+  orderNo: string
+  date: string
+  supplierId: number
+  supplierName: string
+  warehouseId: number
+  warehouseName: string
+  submittedBy: number
+  submittedByName: string
+  approvedBy: number
+  approvedByName: string
+  approvedAt: string
+  remark: string
+  createdAt: string
+  itemCount: number
+  totalQty: number
+  diffQty: number
+  items?: StockInboundItem[]
+}
+
+export interface StockInboundFilters {
+  search?: string
+  supplierId?: number
+  status?: 'pending' | 'rejected'
+  dateFrom?: string
+  dateTo?: string
+  onlyDiff?: boolean
+  page?: number
+  pageSize?: number
+}
+
+export interface StockInboundLineDto {
+  recordId: number
+  receivedQty: number
+  colorCode?: string
+  /** 实收 ≠ 开单量时必填 */
+  diffReason?: string
+  remark?: string
+}
+
+export interface LedgerSuggestion {
+  id: number
+  address: string
+  recipient: string
+  customerName: string
+  /** 地址完全一致。实测仅 33% 能精确命中，其余要人工绑定 */
+  exact: boolean
+}
+
+// ── 进销存 · 价位与取价 ──────────────────────────────────────────────────
+export interface PriceTier {
+  code: string
+  label: string
+  sortOrder: number
+  isActive: boolean
+  /** 有多少个商品维护了这一档的价，停用/删除前要让用户看见 */
+  pricedGoodsCount: number
+  /** 有多少个客户指定了这一档。与上者任一 > 0 就不能删，只能停用 */
+  customerCount: number
+}
+
+export interface GoodsPrice {
+  tier: string
+  label: string
+  price: number
+  updatedAt: string
+}
+
+/** 取价来源。落到单据行上——取价逻辑会变，事后重算还原不出「当时这个价是哪来的」 */
+export type PriceSource = 'TIER' | 'LAST_CUSTOMER' | 'LAST_GLOBAL' | 'MANUAL'
+
+export interface ResolvedPrice {
+  /** 整数分。null = 四层都没取到，留空手填 */
+  priceCents: number | null
+  source: PriceSource
+  /** 给界面显示的来源说明，如「经销价」「上次 ¥4.60 · 09-08 · 唐老师」 */
+  note: string
+}
+
+// ── 进销存 · 销售出库单 ──────────────────────────────────────────────────
+export type SalesOrderStatus = 'DRAFT' | 'POSTED' | 'VOID'
+
+export interface SalesOrderItem {
+  id: number
+  goodsId: number
+  code: string
+  spec: string
+  colorCode: string
+  unit: string
+  qty: number
+  priceCents: number
+  amountCents: number
+  priceSource: PriceSource
+  priceSourceNote: string
+  remark: string
+  /** 草稿才带：开单时的当前可用库存。已过账的单是历史事实，不现取 */
+  availableQty?: number
+}
+
+export interface SalesOrder {
+  id: number
+  /** 草稿恒为空串——单号在过账那一刻才分配 */
+  orderNo: string
+  date: string
+  status: SalesOrderStatus
+  customerId: number
+  customerName: string
+  /** 地址账本。客户由它反查，不由前端指定 */
+  ledgerId: number
+  address: string
+  recipient: string
+  recipientPhone: string
+  warehouseId: number
+  warehouseName: string
+  totalCents: number
+  totalQty: number
+  remark: string
+  createdBy: number
+  createdByName: string
+  postedBy: number
+  postedByName: string
+  postedAt: string
+  createdAt: string
+  updatedAt: string
+  itemCount: number
+  items?: SalesOrderItem[]
+}
+
+export interface SalesOrderFilters {
+  /** 单号 / 客户 / 地址 / 明细编号，一个框搜四处 */
+  search?: string
+  status?: SalesOrderStatus
+  customerId?: number
+  ledgerId?: number
+  dateFrom?: string
+  dateTo?: string
+  page?: number
+  pageSize?: number
+}
+
+export interface SalesOrderItemDto {
+  goodsId: number
+  code?: string
+  spec?: string
+  colorCode?: string
+  unit?: string
+  qty: number
+  priceCents: number
+  priceSource?: PriceSource
+  priceSourceNote?: string
+  remark?: string
+}
+
+export interface SalesOrderDto {
+  date?: string
+  ledgerId?: number
+  customerId?: number
+  recipient?: string
+  recipientPhone?: string
+  warehouseId?: number
+  remark?: string
+  items?: SalesOrderItemDto[]
+}
+
+export interface SalesPostResult {
+  order: SalesOrder
+  /** 过账后结存变负的行。负库存策略为「警告放行」时才可能非空 */
+  negativeLines: Array<{ code: string; colorCode: string; balanceQty: number }>
+}
+
+export interface SalesStats {
+  monthOrders: number
+  monthQty: number
+  monthAmountCents: number
+  draftCount: number
+}
+
+/** 开单时按编号搜到的 (编号 × 色号)。零结存也返回，但界面要标出来 */
+export interface SalesGoodsOption {
+  goodsId: number
+  code: string
+  brand: string
+  spec: string
+  unit: string
+  colorCode: string
+  availableQty: number
+  priceCents: number | null
+  priceSource: PriceSource
+  priceSourceNote: string
+}
+
 // ── 进销存 · 业务权限 ────────────────────────────────────────────────────
 export type PermissionKey =
   | 'stock.inbound.approve'
@@ -812,6 +1099,8 @@ export interface Customer {
   status: CustomerStatus
   activeLedgers: number
   totalDebt: number
+  /** 指定价位（price_tiers.code）。空串 = 未指定，开单时落到最近成交价 */
+  priceTier: string
   createdAt: string
   debtSince?: string
 }
@@ -865,7 +1154,13 @@ export interface DebtSalesOrder {
   remark: string
 }
 
-export type CreateCustomerDto = Omit<Customer, 'id' | 'status' | 'activeLedgers' | 'totalDebt' | 'createdAt'>
+/**
+ * `priceTier` 可选：**不传 = 不改动，传空串 = 显式清除**。
+ * 客户档案有好几个编辑入口不涉及价位，它们不该因为没传这个字段就把价位抹掉。
+ */
+export type CreateCustomerDto =
+  Omit<Customer, 'id' | 'status' | 'activeLedgers' | 'totalDebt' | 'createdAt' | 'priceTier'>
+  & { priceTier?: string }
 export type CreateLedgerDto   = Omit<Ledger,  'id' | 'total' | 'txCount' | 'status' | 'lastTx' | 'createdAt' | 'customer' | 'customerStatus' | 'type' | 'phone'> & { customerId: number }
 export type CreateDebtTxDto   = Omit<DebtTransaction, 'id' | 'balance' | 'createdAt'>
 

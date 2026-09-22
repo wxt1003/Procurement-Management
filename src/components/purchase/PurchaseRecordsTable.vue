@@ -122,6 +122,26 @@ const optionalColumnLabels: Record<OptionalColumn, string> = {
   remark: '备注说明',
 }
 
+/**
+ * 入库审核流的状态呈现。0草稿 1待审核 2已入库 3已驳回 9历史冻结。
+ *
+ * 9 是进销存上线前的存量记录：不进审核流、不产生库存流水，
+ * 状态仍按老规矩手工流转（它们的 stockStatus 本来就是人工点出来的）。
+ */
+const SUBMIT_LABEL: Record<number, string> = {
+  0: '草稿', 1: '待审核', 2: '已入库', 3: '已驳回', 9: '历史',
+}
+const SUBMIT_TONE: Record<number, string> = {
+  0: 'pending', 1: 'processing', 2: 'complete', 3: 'danger', 9: 'pending',
+}
+const SUBMIT_HINT: Record<number, string> = {
+  0: '尚未提交入库申请',
+  1: '等待持「审核采购入库」权限的其他账号审核',
+  2: '已过账，库存已增加',
+  3: '已被驳回，修改后可重新提交',
+  9: '进销存上线前的历史记录',
+}
+
 const emit = defineEmits<{
   'update:selected': [value: PurchaseRecord[]]
   rowContextmenu: [row: PurchaseRecord, event: MouseEvent]
@@ -134,6 +154,8 @@ const emit = defineEmits<{
   pageSize: [value: number]
   filterStock: [value: StockStatus | null]
   filterPay: [value: 0 | 1 | null]
+  submitInbound: [rows: PurchaseRecord[]]
+  withdrawInbound: [rows: PurchaseRecord[]]
   filterQtyDirection: [value: QtyDirection | null]
   copySelected: []
   refresh: []
@@ -141,6 +163,34 @@ const emit = defineEmits<{
 
 const isAllSelected = computed(() => {
   return props.records.length > 0 && props.selected.length === props.records.length
+})
+
+/**
+ * 可提交入库的已选行：草稿(0) 或被驳回(3)，且数量为正。
+ *
+ * 退货行（qty < 0）走采购退货单不走入库；历史冻结(9) 不进审核流；
+ * 待审核(1) 和已入库(2) 都不能再提交。
+ */
+const submittableSelected = computed(
+  () => props.selected.filter(r => (r.submitStatus === 0 || r.submitStatus === 3) && r.qty > 0),
+)
+
+/** 可撤回的：已提交但还没被审核。已入库的动了库存，只能走采购退货 */
+const withdrawableSelected = computed(
+  () => props.selected.filter(r => r.submitStatus === 1 || r.submitStatus === 3),
+)
+
+/** 按实际挡住的原因给提示，而不是一句笼统的「不能提交」 */
+const blockedSubmitHint = computed(() => {
+  const reasons: string[] = []
+  if (props.selected.some(r => r.submitStatus === 9)) {
+    reasons.push('「历史」= 进销存上线前的存量记录，不进入库流程（它们的入库状态是人工标记的，没有实收量与色号，回填库存会造成账实不符）')
+  }
+  if (props.selected.some(r => r.submitStatus === 2)) reasons.push('「已入库」的记录已经过账，如需更正请走采购退货单')
+  if (props.selected.some(r => r.qty <= 0)) reasons.push('退货行（数量为负）走采购退货单，不走入库')
+  return reasons.length > 0
+    ? reasons.join('；')
+    : '只有「草稿」和「已驳回」且数量为正的记录可以提交入库'
 })
 
 function toggleSelectAll(e: Event) {
@@ -500,6 +550,35 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
             </label>
           </div>
         </div>
+        <!-- 入库审核流：提交 / 撤回。只对本页已选中、且状态允许的行生效 -->
+        <button
+          v-if="submittableSelected.length > 0"
+          type="button"
+          class="fb-btn sm primary"
+          title="提交入库申请，交由持「审核采购入库」权限的其他账号核对实收量后过账"
+          @click="emit('submitInbound', submittableSelected)"
+        >
+          <FluentIcon name="arrow-upload" :size="14" /> 提交入库 ({{ submittableSelected.length }})
+        </button>
+        <!-- 选了行但一条都提交不了时必须说明白。
+             静默不显示按钮，用户只会以为功能坏了——这正是冻结上线后最容易踩的坑：
+             存量记录全是「历史」，勾多少条都提交不了。 -->
+        <span
+          v-else-if="selected.length > 0 && withdrawableSelected.length === 0"
+          class="fb-chip inbound-blocked"
+          :title="blockedSubmitHint"
+        >
+          <FluentIcon name="info" :size="13" /> 已选记录无法提交入库
+        </span>
+        <button
+          v-if="withdrawableSelected.length > 0"
+          type="button"
+          class="fb-btn sm"
+          title="撤回尚未审核的入库申请"
+          @click="emit('withdrawInbound', withdrawableSelected)"
+        >
+          <FluentIcon name="arrow-undo" :size="14" /> 撤回 ({{ withdrawableSelected.length }})
+        </button>
         <button
           v-if="selected.length > 0"
           type="button"
@@ -725,9 +804,14 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
               </div>
             </td>
 
-            <!-- Stock Status (Soft Badge) -->
+            <!-- 入库状态。
+                 进销存上线后**不再允许手工点击流转**：入库是审核过账的结果，
+                 手点一下就把状态改了，库存却没动，账实立刻分家。
+                 历史冻结记录（submitStatus = 9）保留原来的手工流转，
+                 它们不进审核流、也不产生库存流水。 -->
             <td style="text-align: center">
               <button
+                v-if="r.submitStatus === 9"
                 type="button"
                 class="fb-status-pill status-action"
                 :class="[
@@ -735,7 +819,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
                     ? (r.stockStatus === 1 ? 'complete' : 'processing')
                     : (r.stockStatus === 1 ? 'complete' : (r.stockStatus === 2 ? 'processing' : 'pending dual-dot'))
                 ]"
-                title="点击直接流转入库状态"
+                title="进销存上线前的历史记录，状态仍可手工流转"
                 @click.stop="emit('cycleStock', r)"
               >
                 <template v-if="r.qty >= 0 && r.stockStatus === 0">
@@ -744,6 +828,12 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
                 </template>
                 <span>{{ getStockLabel(r) }}</span>
               </button>
+              <span
+                v-else
+                class="fb-status-pill"
+                :class="SUBMIT_TONE[r.submitStatus] ?? 'pending'"
+                :title="SUBMIT_HINT[r.submitStatus] ?? ''"
+              >{{ SUBMIT_LABEL[r.submitStatus] ?? '草稿' }}</span>
             </td>
 
             <!-- Payment Status (Soft Badge) -->

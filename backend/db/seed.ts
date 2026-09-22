@@ -24,6 +24,24 @@ export function seedDefaultLookupData(db: AppDatabase, force = false) {
   }
 
   seedDefaultWarehouse(db)
+  seedDefaultPriceTiers(db)
+}
+
+/**
+ * 预置两个价位，保持开箱即用（原计划的 price_a / price_b 就是这两档）。
+ * 用户可以改名成「经销价 / 零售价」，也可以加第三档——档数是行数据。
+ *
+ * 同样不看 seeded 标记：有没有价位查一下就知道，不需要中间状态。
+ */
+function seedDefaultPriceTiers(db: AppDatabase) {
+  const existing = db.prepare('SELECT COUNT(*) AS count FROM price_tiers').get() as { count: number } | undefined
+  if (existing && existing.count > 0) return
+  const now = nowLocal()
+  const insert = db.prepare(
+    'INSERT INTO price_tiers (code, label, sort_order, is_active, created_at) VALUES (?, ?, ?, 1, ?)',
+  )
+  insert.run('A', '单价A', 1, now)
+  insert.run('B', '单价B', 2, now)
 }
 
 /**

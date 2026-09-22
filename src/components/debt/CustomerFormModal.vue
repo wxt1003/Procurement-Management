@@ -5,7 +5,8 @@ import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { getCustomers } from '../../services/debtService'
-import type { Customer, CreateCustomerDto, CustomerType } from '../../types'
+import { getPriceTiers } from '../../services/pricingService'
+import type { Customer, CreateCustomerDto, CustomerType, PriceTier } from '../../types'
 
 const props = defineProps<{
   visible: boolean
@@ -22,6 +23,8 @@ interface FormState {
   name: string
   phone: string
   remark: string
+  /** price_tiers.code；空串 = 未指定，开单时落到最近成交价 */
+  priceTier: string
   withLedger: boolean
   address: string
   recipient: string
@@ -33,6 +36,7 @@ const form = reactive<FormState>({
   name: '',
   phone: '',
   remark: '',
+  priceTier: '',
   withLedger: false,
   address: '',
   recipient: '',
@@ -40,6 +44,8 @@ const form = reactive<FormState>({
 })
 
 const existingCustomers = ref<Customer[]>([])
+/** 只列启用的档位：停用的已经退出取价链，再让人选中没有意义 */
+const priceTiers = ref<PriceTier[]>([])
 const isEditing = computed(() => !!props.editingCustomer)
 const nameInput = ref<any>(null)
 const phoneInput = ref<any>(null)
@@ -77,18 +83,24 @@ watch(() => props.visible, async (v) => {
   form.address = ''
   form.recipient = ''
   form.recipientPhone = ''
-  existingCustomers.value = (await getCustomers({ includeInactive: true }))
-    .filter(c => c.id !== props.editingCustomer?.id)
+  const [customerList, tierList] = await Promise.all([
+    getCustomers({ includeInactive: true }),
+    getPriceTiers(),
+  ])
+  existingCustomers.value = customerList.filter(c => c.id !== props.editingCustomer?.id)
+  priceTiers.value = tierList
   if (props.editingCustomer) {
     form.type = props.editingCustomer.type
     form.name = props.editingCustomer.name
     form.phone = props.editingCustomer.phone
     form.remark = props.editingCustomer.remark
+    form.priceTier = props.editingCustomer.priceTier ?? ''
   } else {
     form.type = 'COMPANY'
     form.name = ''
     form.phone = ''
     form.remark = ''
+    form.priceTier = ''
   }
   focusNameInput()
 })
@@ -122,6 +134,7 @@ function doSave() {
     name: form.name.trim(),
     phone: form.phone.trim(),
     remark: form.remark.trim(),
+    priceTier: form.priceTier,
     withLedger: form.withLedger,
     address: form.withLedger ? form.address.trim() : undefined,
     recipient: form.withLedger ? form.recipient.trim() : undefined,
@@ -246,6 +259,20 @@ function onUpdateVisible(v: boolean) {
             <FluentIcon name="warning" :size="13" class="f-warn-icon" />
             <span class="f-warn-text">{{ phoneDupMessage }}</span>
           </div>
+        </div>
+
+        <!-- 销售价位。指定后开销售单默认取该档价；未指定则取该客户的最近成交价 -->
+        <div class="f-field">
+          <label class="f-label" for="cf-tier">销售价位</label>
+          <select id="cf-tier" v-model="form.priceTier" class="f-select">
+            <option value="">未指定 · 开单取最近成交价</option>
+            <option v-for="tier in priceTiers" :key="tier.code" :value="tier.code">
+              {{ tier.label }}（{{ tier.code }}）
+            </option>
+          </select>
+          <p class="f-hint">
+            指定后，给该客户开销售单会默认取商品在这一档的价。该档没维护价的商品会自动落回最近成交价。
+          </p>
         </div>
 
         <!-- 备注说明 -->
@@ -486,6 +513,29 @@ function onUpdateVisible(v: boolean) {
 .f-input,
 .f-textarea {
   width: 100%;
+}
+
+/* 价位下拉。原生 select 就够用——选项来自 price_tiers，通常两三档 */
+.f-select {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-stroke-1, #D1D1D1);
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-neutral-bg-1, #FFFFFF);
+  color: var(--fui-text-1);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.12s ease;
+}
+.f-select:focus { border-color: var(--fui-stroke-focus-1); }
+
+.f-hint {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--fui-text-3);
 }
 
 :deep(.fui-customer-dialog .f-input.p-inputtext.is-invalid),

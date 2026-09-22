@@ -5,8 +5,10 @@ import type {
   PurchaseFilters,
   PurchaseOrderFilters,
   QuoteFilters,
+  SalesOrderFilters,
   StockBalanceFilters,
   StockCountFilters,
+  StockInboundFilters,
   StockMovementFilters,
   SupplierFilters,
   TodoFilters,
@@ -24,6 +26,32 @@ export function readStockBalanceFilters(url: URL): StockBalanceFilters {
     // 原样透传字符串，由 db 层的 readBoolean 归一——'false' 直接 Boolean() 会是 true
     onlyNonZero: url.searchParams.get('onlyNonZero') ?? undefined,
     onlyNegative: url.searchParams.get('onlyNegative') ?? undefined,
+    page: readOptionalNumber(url.searchParams.get('page')),
+    pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
+  }
+}
+
+export function readSalesOrderFilters(url: URL): SalesOrderFilters {
+  return {
+    search: url.searchParams.get('search') || undefined,
+    status: url.searchParams.get('status') || undefined,
+    customerId: readOptionalNumber(url.searchParams.get('customerId')),
+    ledgerId: readOptionalNumber(url.searchParams.get('ledgerId')),
+    dateFrom: url.searchParams.get('dateFrom') || undefined,
+    dateTo: url.searchParams.get('dateTo') || undefined,
+    page: readOptionalNumber(url.searchParams.get('page')),
+    pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
+  }
+}
+
+export function readStockInboundFilters(url: URL): StockInboundFilters {
+  return {
+    search: url.searchParams.get('search') || undefined,
+    supplierId: readOptionalNumber(url.searchParams.get('supplierId')),
+    status: url.searchParams.get('status') || undefined,
+    dateFrom: url.searchParams.get('dateFrom') || undefined,
+    dateTo: url.searchParams.get('dateTo') || undefined,
+    onlyDiff: url.searchParams.get('onlyDiff') ?? undefined,
     page: readOptionalNumber(url.searchParams.get('page')),
     pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
   }

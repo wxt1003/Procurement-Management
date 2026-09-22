@@ -27,6 +27,7 @@ import {
   backfillDepositOrigins,
   backfillPaymentMethodSortOrder,
   backfillPurchaseSpecUnit,
+  freezeLegacyPurchaseRecords,
   migrateAccountEntryLineMetadata,
   migrateAccountMoneyToCents,
   migrateAccountPaymentSeparation,
@@ -125,6 +126,7 @@ export function runApiMigrations(
   backfillDebtTransactionDepositOrderNo(db)
   backfillDebtTransactionDepositIds(db)
   backfillPurchaseSpecUnit(db)
+  freezeLegacyPurchaseRecords(db)
   migrateSpecProfileUnits(db)
   assertDebtDepositUniqueness(db)
   migrateAccountMoneyToCents(db, dbPath, existingSchemaVersion, migrationBackupPath)
