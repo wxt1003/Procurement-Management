@@ -132,6 +132,54 @@ export interface StockCountOrderInput {
   items?: unknown
 }
 
+export interface SalesOrderFilters {
+  /** 单号 / 客户 / 地址 / 明细编号，一个框搜四处 */
+  search?: string
+  status?: string
+  customerId?: number | string
+  ledgerId?: number | string
+  dateFrom?: string
+  dateTo?: string
+  page?: number
+  pageSize?: number
+}
+
+export interface SalesOrderItemInput {
+  goodsId?: unknown
+  code?: unknown
+  spec?: unknown
+  colorCode?: unknown
+  unit?: unknown
+  qty?: unknown
+  /** 整数分优先；只传 price（元）时由后端换算 */
+  priceCents?: unknown
+  price?: unknown
+  /** 取价来源，由前端取价接口带回来，人工改过则为 MANUAL */
+  priceSource?: unknown
+  priceSourceNote?: unknown
+  remark?: unknown
+}
+
+export interface SalesOrderInput {
+  date?: unknown
+  /** 送货地址账本。客户由它反查，传 customerId 只作校验 */
+  ledgerId?: unknown
+  customerId?: unknown
+  recipient?: unknown
+  recipientPhone?: unknown
+  warehouseId?: unknown
+  remark?: unknown
+  operatorId?: unknown
+  items?: unknown
+}
+
+export interface PriceTierInput {
+  code?: unknown
+  label?: unknown
+  sortOrder?: unknown
+  isActive?: unknown
+}
+
 export interface GoodsInput {
   code?: unknown
   brand?: unknown
@@ -450,6 +498,8 @@ export interface DebtCustomerInput {
   name?: unknown
   phone?: unknown
   remark?: unknown
+  /** 指定价位（price_tiers.code）。空串 = 不指定，开单时落到最近成交价 */
+  priceTier?: unknown
 }
 
 export interface DebtLedgerInput {

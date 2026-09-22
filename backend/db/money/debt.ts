@@ -272,10 +272,11 @@ export function debtOrderNoExists(db: AppDatabase, orderNo: unknown, excludeTxId
 
 export function createDebtCustomer(db: AppDatabase, data: DebtCustomerInput) {
   const clean = normalizeDebtCustomerInput(data)
+  assertPriceTierExists(db, clean.priceTier)
   const result = db.prepare(`
-    INSERT INTO debt_customers (type, name, phone, remark, created_at)
-    VALUES (?, ?, ?, ?, ?)
-  `).run(clean.type, clean.name, clean.phone, clean.remark, nowLocal().slice(0, 10))
+    INSERT INTO debt_customers (type, name, phone, remark, price_tier, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(clean.type, clean.name, clean.phone, clean.remark, clean.priceTier, nowLocal().slice(0, 10))
   writeLog(db, `新增欠款客户：<strong>${escapeHtml(clean.name)}</strong>`, 'other')
   return getDebtCustomer(db, Number(result.lastInsertRowid))
 }
@@ -284,11 +285,12 @@ export function updateDebtCustomer(db: AppDatabase, id: number, data: DebtCustom
   const before = db.prepare('SELECT * FROM debt_customers WHERE id = ?').get(id)
   if (!before) throw new Error('客户不存在')
   const clean = normalizeDebtCustomerInput(data)
+  assertPriceTierExists(db, clean.priceTier)
   db.prepare(`
     UPDATE debt_customers
-    SET type = ?, name = ?, phone = ?, remark = ?
+    SET type = ?, name = ?, phone = ?, remark = ?, price_tier = ?
     WHERE id = ?
-  `).run(clean.type, clean.name, clean.phone, clean.remark, id)
+  `).run(clean.type, clean.name, clean.phone, clean.remark, clean.priceTier, id)
   writeLog(db, `更新欠款客户：<strong>${escapeHtml(clean.name)}</strong>`, 'other')
   return getDebtCustomer(db, id)
 }
@@ -614,9 +616,24 @@ export function rowToDebtCustomer(row: Record<string, unknown>) {
     status: String(row.status ?? 'ACTIVE'),
     activeLedgers: Number(row.active_ledgers ?? 0),
     totalDebt: centsToMoney(Number(row.total_debt_cents ?? 0)),
+    priceTier: String(row.price_tier ?? ''),
     createdAt: String(row.created_at ?? ''),
     debtSince: row.debt_since == null ? undefined : String(row.debt_since),
   }
+}
+
+/**
+ * 价位码必须真实存在——写进一个不存在的档位，开单取价会静默落到最近成交价，
+ * 用户看不出为什么「指定的价没生效」。
+ *
+ * 这里直接查表而不 import pricing.ts：money/debt 在依赖图上位于 pricing 之前。
+ */
+function assertPriceTierExists(db: AppDatabase, code: string) {
+  if (!code) return
+  const row = db.prepare('SELECT is_active FROM price_tiers WHERE code = ?')
+    .get(code) as { is_active: number } | undefined
+  if (!row) throw new Error(`价位「${code}」不存在`)
+  if (row.is_active !== 1) throw new Error(`价位「${code}」已停用，不能再指定给客户`)
 }
 
 export function rowToDebtLedger(row: Record<string, unknown>) {
@@ -686,6 +703,8 @@ export function normalizeDebtCustomerInput(data: DebtCustomerInput) {
     name,
     phone: String(data.phone ?? '').trim(),
     remark: String(data.remark ?? '').trim(),
+    // 空串是合法值，表示「不指定价位」；有效性由调用方对着 price_tiers 校验
+    priceTier: String(data.priceTier ?? '').trim().toUpperCase(),
   }
 }
 

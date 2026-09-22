@@ -43,6 +43,10 @@ export type {
   QuoteInput,
   QuoteItemInput,
   QuoteStatus,
+  PriceTierInput,
+  SalesOrderFilters,
+  SalesOrderInput,
+  SalesOrderItemInput,
   SaveAccountDayCommandInput,
   SpecProfileFilters,
   SpecProfileInput,
@@ -99,9 +103,13 @@ export type { ApiRequestEventInput, ApiRequestOutcome, PersistedDataChangeEvent 
 export { openAppDatabase } from './db/open'
 export { PERMISSION_DEFINITIONS, PERMISSION_KEYS, assertPermission, canViewCost, countUsersWithPermission, createForbiddenError, currentUserId, getUserPermissions, isValidPermissionKey, maskCostFields, maskCostFieldsAll, setUserPermissions, userHasPermission } from './db/permission'
 export type { PermissionDefinition, PermissionKey } from './db/permission'
+export { createPriceTier, deletePriceTier, getGoodsPrices, getPriceTiers, resolvePrice, setGoodsPrices, updatePriceTier } from './db/pricing'
+export type { GoodsPrice, PriceSource, PriceTier, ResolvedPrice } from './db/pricing'
 export { createPurchase, deletePurchase, getDashboardStats, getPurchaseAddresses, getPurchases, updatePurchase } from './db/purchase'
 export { correctPurchaseOrderPayAmount, createPurchaseOrder, createPurchasePickup, deletePurchaseOrder, deletePurchasePickup, getNextPurchaseOrderNo, getPurchaseOrder, getPurchaseOrderStats, getPurchaseOrders, payPurchaseOrder, updatePurchaseOrder } from './db/purchaseOrder'
 export { createQuote, deleteQuote, getNextQuoteNo, getQuote, getQuoteStats, getQuotes, updateQuote, updateQuoteStatus } from './db/quote'
+export { SALES_SOURCE_TYPE, createSalesOrder, deleteSalesOrder, getSalesOrder, getSalesOrders, getSalesStats, postSalesOrder, searchSalesGoods, updateSalesOrder, voidSalesOrder } from './db/sales'
+export type { SalesGoodsOption, SalesOrder, SalesOrderItem, SalesOrderStatus, SalesPostResult, SalesStats } from './db/sales'
 export { isSecurityCodeSet } from './db/security'
 export { addPaymentMethod, deletePaymentMethod, getPaymentBalancesBeforeDate, getPaymentInitialBalanceStatus, getPaymentInitialBalances, getPaymentMethodUsage, getPaymentMethodUsageMap, getPaymentMethods, getQuoteCompanyInfo, reorderPaymentMethods, setPaymentInitialBalances, setQuoteCompanyInfo } from './db/settings'
 export type { PaymentMethodUsage, PaymentMethodUsageItem } from './db/settings'

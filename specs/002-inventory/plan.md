@@ -30,7 +30,7 @@
 
 | 主数据 | 表 | 现状 | 本模块需补 |
 |---|---|---|---|
-| 商品 | `goods` | 3161 条（**仅 344 条有过进货记录**，89% 为死档） | 零售价字段 |
+| 商品 | `goods` | 3161 条（**仅 344 条有过进货记录**，89% 为死档） | 售价走 `goods_prices` 价格表，不加列 |
 | 供应商 | `suppliers` | 136 条 | 无 |
 | 客户 | `debt_customers` | 105 条 | 无 |
 | 地址账本 | `debt_ledgers` | 109 条 | 无 |
@@ -219,11 +219,11 @@ CREATE TABLE warehouses (
 | `purchase_records` | `received_qty REAL NOT NULL DEFAULT 0` | 已入库汇总，回写模式同 `picked_qty` |
 | `purchase_records` | `submit_status INTEGER NOT NULL DEFAULT 0` | 0草稿 1待审 2已入库 3已驳回 |
 | `purchase_records` | `intended_ledger_id INTEGER` | 「谁要的货」，见下方 §4 |
-| `goods` | `price_a REAL NOT NULL DEFAULT 0` | 价位 A 单价，0 = 未维护。现有 `price` 是进价，保留不动 |
-| `goods` | `price_b REAL NOT NULL DEFAULT 0` | 价位 B 单价，0 = 未维护 |
-| `debt_customers` | `price_tier TEXT` | `'A'` / `'B'` / `NULL`（未指定 → 走最近成交价） |
+| `debt_customers` | `price_tier TEXT` | 指向 `price_tiers.code`；`NULL` = 未指定，走成交价（见 D8） |
 
-> 原计划的 `goods.retail_price` **已取消**——`price_a` 就是它的位置，不必两套并存。
+> 售价**不加在 `goods` 上**——改用 `goods_prices(goods_id, tier, price)` 价格表，档数可增（见 D8）。
+> `goods.price` 是**进价**，保留不动。原计划的 `goods.retail_price` / `price_a` / `price_b` 均已取消。
+
 
 > `stock_status`（0/1/2）在切换日后改由审核结果驱动，**不再允许手工点击切换**。切换日之前的 520 条历史记录冻结，不进审核流，不产生库存流水。
 
@@ -305,55 +305,76 @@ CREATE TABLE warehouses (
 | **Q4** | 历史记录处理 | ✅ **切换日之前的 520 条一次性置为「历史冻结」**。切换日 = M2 上线日，届时跑一次幂等脚本，无需提前指定 |
 | **Q5** | 角色分配 | ✅ **不固定**，由权限决定。见 D6「角色由权限决定」 |
 
-### D8 · 单价：客户价位（A/B）优先，未指定则取最近成交价
+### D8 · 单价：客户价位优先，未指定则取最近成交价
+
+> **2026-09-22 定稿**：价位改用**价格表**（可任意档数），不是原计划的
+> `price_a` / `price_b` 两个定长字段。加一档只是插数据，不动表结构。
+> 代价是多一张字典表和一套维护界面——M3 多约半天。
 
 **两套定价机制并存，按客户分流：**
 
 ```
 客户档案上指定了价位？
    │
-   ├─ 是（A 或 B）──▶ ① goods.price_a / goods.price_b
-   │                        ↓ 该编号未维护该价位（= 0）
+   ├─ 是（A / B / …）─▶ ① goods_prices 里该 (编号, 价位) 的价
+   │                        ↓ 没维护这一档
    │                   ② 该客户 × 该编号 最近成交价
    │                        ↓ 无
    │                   ③ 该编号全局最近成交价
    │                        ↓ 无
    │                   ④ 留空手填
    │
-   └─ 否（散客）────▶ 直接从 ② 开始
+   └─ 否（散客）─────▶ 直接从 ② 开始
+```
+
+#### 两张表
+
+```sql
+-- 价位字典。档数可增，加一档 = 插一行，不动表结构。
+-- 显示名落在这里而不是 app_settings：后者只能硬编码固定几个键，档数一变就不够用。
+CREATE TABLE price_tiers (
+  code       TEXT PRIMARY KEY,          -- 'A' / 'B' / 'C' …
+  label      TEXT NOT NULL,             -- 「经销价」/「零售价」，开单员看的是这个
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  is_active  INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+
+-- 商品在各价位上的售价。没有行 = 该档未维护，取价时落回成交价链。
+-- 用「没有行」表达未维护，而不是存 0——0 是个合法价格，两者必须区分开。
+CREATE TABLE goods_prices (
+  goods_id   INTEGER NOT NULL,
+  tier       TEXT    NOT NULL,
+  price      REAL    NOT NULL DEFAULT 0,
+  updated_at TEXT    NOT NULL,
+  PRIMARY KEY (goods_id, tier),
+  FOREIGN KEY (goods_id) REFERENCES goods(id) ON DELETE CASCADE,
+  FOREIGN KEY (tier) REFERENCES price_tiers(code),
+  CHECK (price >= 0)
+);
 ```
 
 | 承载 | 字段 | 说明 |
 |---|---|---|
-| 商品 `goods` | `price_a REAL NOT NULL DEFAULT 0` | 价位 A 单价，0 = 未维护 |
-| 商品 `goods` | `price_b REAL NOT NULL DEFAULT 0` | 价位 B 单价，0 = 未维护 |
-| 客户 `debt_customers` | `price_tier TEXT` | `'A'` / `'B'` / `NULL`（未指定 → 走成交价） |
+| 客户 `debt_customers` | `price_tier TEXT` | 指向 `price_tiers.code`；`NULL` = 未指定，走成交价 |
+
+种子预置 `A`（「单价A」）、`B`（「单价B」）两档，保持开箱即用；用户可改名、可加档。
 
 **取价粒度为 (客户, 编号)**，色号不参与——色号是批次，不影响定价。
 
 #### 四条必须落实的规则
 
-1. **A/B 价为 0 视为「未维护」，落回成交价链，绝不填 0。** 3161 个编号不可能全部维护两档价，取到 0 会造成真实损失。
+1. **该档没有行 = 未维护，落回成交价链。** 3161 个编号不可能全部维护所有档位。
+   **不要用 `price = 0` 表达未维护**——0 是合法价格（赠品、样品），两者混在一起就分不开了。
 2. **指定价位的客户，其成交记录不参与「最近成交价」的计算。** 否则一次手工改价会污染价位体系，两套机制互相侵蚀，跑半年后谁也说不清价是哪来的。
-3. **允许开单时手改，但只影响本单。** 改价写进单据与操作日志，不回写 `price_a/price_b`。
-4. **取价必须显示来源，不做静默预填。** 单价框旁显示 `价位A ¥4.20` 或 `上次 ¥4.60 · 09-08 · 唐老师`，一眼能看出这个价从哪来、多久了。
-
-#### 价位显示名可配
-
-字段固定为 `a` / `b`，但**显示名存 `app_settings`**（键 `price_tier_a_label` / `price_tier_b_label`，默认「单价A」「单价B」）。
-实际业务里这两档通常是「经销价 / 零售价」或「大客户价 / 散客价」——开单员看到业务名比看到「单价A」清楚得多，而改显示名的成本只是两个配置键。
-
-#### 关于档数的权衡（需要你确认，见文末）
-
-现方案是**两个定长字段**：实现最简，但将来要第三档就得加列 + 迁移 + 改所有取价逻辑。
-替代方案是**价格表** `goods_prices(goods_id, tier, price)`：加档只是插数据，但多一张表和一套维护界面。
-按 YAGNI 取两字段方案；若你预计半年内会有第三档，现在改成价格表更省事。
+3. **允许开单时手改，但只影响本单。** 改价写进单据与操作日志，不回写 `goods_prices`。
+4. **取价必须显示来源，不做静默预填。** 单价框旁显示 `经销价 ¥4.20` 或 `上次 ¥4.60 · 09-08 · 唐老师`，一眼能看出这个价从哪来、多久了。
 
 #### 上线初期的取价现实
 
 未指定价位的客户会直接落到第 ④ 层——成交价历史只能来自本模块自己产生的销售单
 （现有 `account_entries` 只有金额无明细，`quote_items` 仅 5 张），M3 刚上线时**无任何历史价，需跑一两周才有数据**。
-指定了价位且维护了 A/B 价的客户不受此影响，这也是优先推进价位维护的理由。
+指定了价位且维护了该档价的客户不受此影响，这也是优先推进价位维护的理由。
 
 ### D9 · 负库存策略：全局开关，作用于所有编号
 

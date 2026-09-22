@@ -212,26 +212,35 @@ graph TD
 ## M3 · 销售出库单 ★业务闭环
 
 > **交付后**：库存能出，进销存闭环成立。
-> **Q2 已定**：取该客户最近成交价（含三层兜底，见 plan §D8）。
-> **Q3 已定**：超卖策略放系统设置，可配（见 plan §D9）。
+> **Q2 已定**：客户价位优先，未指定则取最近成交价（见 plan §D8）。
+> **价位存法已定**（2026-09-22）：**价格表**，档数可增，不是 `price_a`/`price_b` 两个定长字段。
+> **Q3 已定**：负库存策略放系统设置，可配（见 plan §D9）。
 
 - [x] **T3.1** ~~确认 Q2、Q3~~ 已定稿
-- [ ] **T3.2** `backend/schema.ts`：`sales_orders` + `sales_order_items`；`goods` 加 `price_a` / `price_b`；`debt_customers` 加 `price_tier`（`'A'`/`'B'`/`NULL`）；抬版本号
-- [ ] **T3.3** `backend/db/sales.ts`：建单 / 改单 / 删单 / **过账出库**（写 `SALES_OUT` 流水 + 回写结存）。**结构照抄 `backend/db/purchaseOrder.ts`**（单头+明细+费用+汇总，形状一致，已验证过一遍）
-- [ ] **T3.4** 单号生成：沿用 `XSCKD-YYYYMMDD-NNNN` 号段，复用 `src/composables/useAccountWorkspace.ts:592` 的现成逻辑
+- [x] **T3.2** `backend/schema.ts`：`sales_orders` + `sales_order_items`；**`price_tiers` 价位字典 + `goods_prices` 价格表**；`debt_customers` 加 `price_tier`；种子预置 A/B 两档；版本号 `20260924`
+  > 售价不加在 `goods` 上。**「该档没有行」= 未维护**，不要用 `price = 0` 表达——0 是合法价格（赠品/样品），混在一起就分不开。
+- [x] **T3.3** `backend/db/sales.ts`：建单 / 改单 / 删单 / **过账出库**（写 `SALES_OUT` 流水 + 回写结存）
+  > 与 `purchaseOrder.ts` 的三处差别：①挂 `debt_ledgers` 地址账本而不是客户（欠款按地址记，客户由账本反查，**不信前端传的 `customerId`**，只拿来校验）；②单价带 `price_source` 落到行上；③过账走 `postStockMovement()`，负库存策略与幂等自动继承。
+  > **已过账不可改/删/重复过账**，只能走 M4 退货或红冲。
+- [x] **T3.4** 单号生成：`XSCKD-YYYYMMDD-NNNN`，**草稿不占号，过账那一刻才分配**（废弃的草稿不在号段里留坑）。生成时同时避开 `account_entries.subject` 里已用掉的号——两边共用一个号段，现网已有 477 个 XSCKD 号
 - [ ] **T3.5** 客户 → 地址两层级联选择：`debt_customers`(105) → `debt_ledgers`(109)，复用 `FbSearchSelect.vue`
 - [ ] **T3.6** 商品 + 色号选择控件：下拉内显示各色号可用量（`6000 · 2026.3.30.4 · 874片` / `DF · 12片` / 零结存置灰）
-- [ ] **T3.7a** 商品档案加「单价A / 单价B」录入（`GoodsFormModal.vue` + 列表列 + CSV 导入列）；**受 `view.cost` 无关，是售价不是成本**
-- [ ] **T3.7b** 客户档案加「价位」选择（`'A'`/`'B'`/未指定）
-- [ ] **T3.7c** 系统设置加价位显示名（`price_tier_a_label` / `price_tier_b_label`，默认「单价A」「单价B」）
-- [ ] **T3.7d** **取价逻辑**：客户有价位 → `price_a`/`price_b`；**为 0 视为未维护，落回成交价链，绝不填 0**；无价位 → 该客户×编号最近价 → 全局最近价 → 留空手填。粒度 `(客户, 编号)`，色号不参与
-- [ ] **T3.7e** **指定价位客户的成交记录不参与「最近成交价」计算**，避免两套定价机制互相污染
-- [ ] **T3.7f** 取价**必须显示来源**：`价位A ¥4.20` 或 `上次 ¥4.60 · 09-08 · 唐老师`。不做静默预填
-- [ ] **T3.7g** 手改单价只影响本单，写入单据与 `operation_logs`，**不回写 `price_a`/`price_b`**
+- [ ] **T3.7a** 商品档案加**各价位售价**录入（按 `price_tiers` 动态渲染，不是写死两个框）；`GoodsFormModal.vue` + 列表列 + CSV 导入列。**与 `view.cost` 无关，是售价不是成本**
+- [ ] **T3.7b** 客户档案加「价位」选择（下拉取自 `price_tiers` 启用项 + 「未指定」）
+  > 后端已通：`DebtCustomerInput.priceTier` → `createDebtCustomer` / `updateDebtCustomer` 写 `debt_customers.price_tier`，并对着 `price_tiers` 校验（不存在或已停用直接拒绝——写进一个无效码，取价会静默落层，用户看不出「指定的价为什么没生效」）。剩前端下拉。
+- [ ] **T3.7c** 系统设置加**价位维护**（增删改档位、改显示名、排序、停用）——显示名落在 `price_tiers.label` 而不是 `app_settings`，后者只能硬编码固定几个键，档数一变就不够用
+  > 停用而不是删除：已被商品或客户引用的档位删掉会留下悬空引用。
+- [x] **T3.7d** **取价逻辑**（`backend/db/pricing.ts` · `resolvePrice`）：客户有价位 → `goods_prices` 该 (编号, 价位) 的价；**没有行 = 未维护，落回成交价链**；无价位 → 该客户×编号最近价 → 全局最近价 → 留空手填。粒度 `(客户, 编号)`，色号不参与。**停用的档位退出取价链，但已有数据保持可查**
+- [x] **T3.7e** **指定价位客户的成交记录不参与「最近成交价」计算**，避免两套定价机制互相污染（`lastDealPrice()` 全局口径里 `COALESCE(c.price_tier,'') = ''`）
+- [ ] **T3.7f** 取价**必须显示来源**：`经销价 ¥4.20` 或 `上次 ¥4.60 · 09-08 · 唐老师`（用 `price_tiers.label` 而不是档位码）。不做静默预填
+- [ ] **T3.7g** 手改单价只影响本单，写入单据与 `operation_logs`，**不回写 `goods_prices`**
 - [ ] **T3.8** 销售单列表页 + 编辑页（遵守宪法 §V：单据全貌用 Drawer，专项动作用 Modal）
 - [ ] **T3.9** `[P]` 入库时的 `intended_ledger_id` 反向带出：开销售单时按「谁要的货」预填客户 + 地址
 - [ ] **T3.10** 与欠款/每日流水的联动：**第一版做「预填 + 人工确认」，不自动写账**（账目模块有整数分、单事务原子性、日 revision 并发控制，绕过去迟早出事）
-- [ ] **T3.11** `backend/sales.test.ts`：过账扣库存、超卖按策略处理、单号连续无重复、删单回滚库存
+- [x] **T3.11** `backend/sales.test.ts`（15 组）+ `backend/sales-api.test.ts`（9 组），已接入 `npm test`
+  > 单元层：草稿不占号、客户由账本反查、过账扣库存、超卖按策略处理（FORBID 拒绝并整单回滚 / WARN 放行并报转负行）、已过账不可改删、取价四层链、停用档位退出取价、价位客户不污染散客成交价、删草稿不在号段留坑。
+  > API 层：路由顺序（`/stats`、`/goods`、`/resolve-price` 不被 `:id` 吃掉；`/api/goods/:id/prices` 不被 `PUT /api/goods/:id` 吃掉）、`stock.outbound.create` 后端实拦。
+  > **过账时发现的真 bug**：`normalizeHead` 里 `readPositiveNumber(x) ?? Number(before ?? 0) ?? getDefault()` 的 `??` 链永远走不到第三段（`Number(undefined ?? 0)` 是 `0`，不是 nullish），`warehouse_id` 落成 0 直接撞外键。已改成 `||`。
 - [ ] **T3.12** 门禁自检（4 道）
 - [ ] **T3.13** 用户验收 → 合并
 

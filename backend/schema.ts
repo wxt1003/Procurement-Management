@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20260923
+export const CURRENT_SCHEMA_VERSION = 20260924
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -513,6 +513,103 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       CHECK (received_qty = ordered_qty OR TRIM(diff_reason) <> '')
     );
 
+    -- ── 售价体系 ────────────────────────────────────────────────────────
+    -- 价位字典。档数可增，加一档 = 插一行，不动表结构。
+    --
+    -- 显示名落在这里而不是 app_settings：后者只能硬编码 price_tier_a_label 之类的
+    -- 固定键，档数一变就不够用。开单员看到的是「经销价」而不是「A」。
+    CREATE TABLE IF NOT EXISTS price_tiers (
+      code       TEXT    PRIMARY KEY,
+      label      TEXT    NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active  INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT    NOT NULL,
+      CHECK (TRIM(code) <> ''),
+      CHECK (TRIM(label) <> ''),
+      CHECK (is_active IN (0, 1))
+    );
+
+    -- 商品在各价位上的售价。
+    --
+    -- **「没有行」= 该档未维护**，取价时落回成交价链。刻意不用 price = 0 表达未维护：
+    -- 0 是个合法价格（赠品、样品、促销），两者混在一起就再也分不开了。
+    --
+    -- goods.price 是**进价**，与这张表无关，不要混用。
+    CREATE TABLE IF NOT EXISTS goods_prices (
+      goods_id   INTEGER NOT NULL,
+      tier       TEXT    NOT NULL,
+      price      REAL    NOT NULL DEFAULT 0,
+      updated_at TEXT    NOT NULL,
+      PRIMARY KEY (goods_id, tier),
+      FOREIGN KEY (goods_id) REFERENCES goods(id) ON DELETE CASCADE,
+      FOREIGN KEY (tier) REFERENCES price_tiers(code),
+      CHECK (price >= 0)
+    );
+
+    -- ── 销售出库单 ──────────────────────────────────────────────────────
+    -- 沿用已经跑了 3 个月的 XSCKD-YYYYMMDD-NNNN 号段（退货是 XSTHD，M4 用）。
+    --
+    -- 挂 debt_ledgers（地址账本）而不是 debt_customers：本业务里「城东工地」比
+    -- 「张三」更能唯一标识一笔生意，而且欠款是按地址记的，挂地址账本才对得上。
+    -- customer_id 冗余一份，是为了列表页不用每次都 JOIN 两层。
+    CREATE TABLE IF NOT EXISTS sales_orders (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      -- 草稿不占单号：号在过账那一刻才分配，保证号段连续无空洞
+      order_no       TEXT    NOT NULL DEFAULT '',
+      date           TEXT    NOT NULL,
+      status         TEXT    NOT NULL DEFAULT 'DRAFT',
+      customer_id    INTEGER NOT NULL DEFAULT 0,
+      customer_name  TEXT    NOT NULL DEFAULT '',
+      ledger_id      INTEGER NOT NULL DEFAULT 0,
+      address        TEXT    NOT NULL DEFAULT '',
+      recipient      TEXT    NOT NULL DEFAULT '',
+      recipient_phone TEXT   NOT NULL DEFAULT '',
+      warehouse_id   INTEGER NOT NULL DEFAULT 1,
+      -- 金额用整数分（全链路整数分底线）
+      total_cents    INTEGER NOT NULL DEFAULT 0,
+      total_qty      REAL    NOT NULL DEFAULT 0,
+      remark         TEXT    NOT NULL DEFAULT '',
+      created_by     INTEGER NOT NULL DEFAULT 0,
+      posted_by      INTEGER NOT NULL DEFAULT 0,
+      posted_at      TEXT    NOT NULL DEFAULT '',
+      created_at     TEXT    NOT NULL,
+      updated_at     TEXT    NOT NULL,
+      FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
+      CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+      CHECK (status IN ('DRAFT', 'POSTED', 'VOID')),
+      CHECK (typeof(total_cents) = 'integer'),
+      -- 过账了就必须有单号；草稿允许为空
+      CHECK (status <> 'POSTED' OR TRIM(order_no) <> '')
+    );
+
+    -- 销售明细。单价来源落在行上（price_source / price_source_note），
+    -- 因为「这个价是哪来的」事后查账要用，而取价逻辑会变——不能靠重算还原。
+    CREATE TABLE IF NOT EXISTS sales_order_items (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id     INTEGER NOT NULL,
+      goods_id     INTEGER NOT NULL,
+      code         TEXT    NOT NULL DEFAULT '',
+      spec         TEXT    NOT NULL DEFAULT '',
+      color_code   TEXT    NOT NULL DEFAULT 'DF',
+      unit         TEXT    NOT NULL DEFAULT '',
+      qty          REAL    NOT NULL DEFAULT 0,
+      price_cents  INTEGER NOT NULL DEFAULT 0,
+      amount_cents INTEGER NOT NULL DEFAULT 0,
+      -- TIER=按客户价位取 / LAST_CUSTOMER=该客户最近成交价 / LAST_GLOBAL=全局最近价
+      -- / MANUAL=手填或手改
+      price_source TEXT    NOT NULL DEFAULT 'MANUAL',
+      price_source_note TEXT NOT NULL DEFAULT '',
+      remark       TEXT    NOT NULL DEFAULT '',
+      FOREIGN KEY (order_id) REFERENCES sales_orders(id) ON DELETE CASCADE,
+      CHECK (TRIM(color_code) <> ''),
+      CHECK (qty > 0),
+      CHECK (typeof(price_cents) = 'integer' AND price_cents >= 0),
+      CHECK (typeof(amount_cents) = 'integer'),
+      CHECK (price_source IN ('TIER', 'LAST_CUSTOMER', 'LAST_GLOBAL', 'MANUAL')),
+      -- 同一张单里一个 (编号, 色号) 只能出现一次，否则出库时同一格会被扣两遍
+      UNIQUE (order_id, goods_id, color_code)
+    );
+
     -- 盘点单：**期初库存的唯一来源**（本项目不迁移外部进销存数据），
     -- 日常也用它处理盘盈盘亏。
     --
@@ -737,6 +834,9 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'purchase_records', column: 'reject_reason', definition: "TEXT NOT NULL DEFAULT ''" },
   // 「这批货是哪个客户要的」。address 是字符串线索，绑定后以这个外键为准
   { table: 'purchase_records', column: 'intended_ledger_id', definition: 'INTEGER' },
+  // ── M3 售价体系 ──────────────────────────────────────────────────────
+  // 指向 price_tiers.code；NULL = 未指定价位，取价走「最近成交价」链
+  { table: 'debt_customers', column: 'price_tier', definition: 'TEXT' },
 ]
 
 export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_datetime ON operation_logs(datetime);
@@ -836,6 +936,17 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE INDEX IF NOT EXISTS idx_stock_inbound_orders_supplier ON stock_inbound_orders(supplier_id);
     CREATE INDEX IF NOT EXISTS idx_stock_inbound_items_order ON stock_inbound_items(order_id, id);
     CREATE INDEX IF NOT EXISTS idx_stock_inbound_items_record ON stock_inbound_items(record_id);
+    CREATE INDEX IF NOT EXISTS idx_goods_prices_tier ON goods_prices(tier);
+    CREATE INDEX IF NOT EXISTS idx_price_tiers_active ON price_tiers(is_active, sort_order);
+    -- 草稿不占单号，所以空串可以重复；只对已分配的号做唯一约束
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_orders_no ON sales_orders(order_no) WHERE order_no <> '';
+    CREATE INDEX IF NOT EXISTS idx_sales_orders_date_id ON sales_orders(date DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_sales_orders_status ON sales_orders(status);
+    CREATE INDEX IF NOT EXISTS idx_sales_orders_customer ON sales_orders(customer_id);
+    CREATE INDEX IF NOT EXISTS idx_sales_orders_ledger ON sales_orders(ledger_id);
+    CREATE INDEX IF NOT EXISTS idx_sales_items_order ON sales_order_items(order_id, id);
+    -- 「最近成交价」按 (客户, 编号) 取，这个索引是取价链的支点
+    CREATE INDEX IF NOT EXISTS idx_sales_items_goods ON sales_order_items(goods_id, id DESC);
     CREATE INDEX IF NOT EXISTS idx_stock_count_orders_date_id ON stock_count_orders(date DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_stock_count_orders_status ON stock_count_orders(status);
     CREATE INDEX IF NOT EXISTS idx_stock_count_items_order ON stock_count_items(order_id, id);

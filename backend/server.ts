@@ -27,6 +27,22 @@ import {
   setStockNegativePolicy,
   updateStockCountOrder,
   voidStockCountOrder,
+  createPriceTier,
+  deletePriceTier,
+  getGoodsPrices,
+  getPriceTiers,
+  resolvePrice,
+  setGoodsPrices,
+  updatePriceTier,
+  createSalesOrder,
+  deleteSalesOrder,
+  getSalesOrder,
+  getSalesOrders,
+  getSalesStats,
+  postSalesOrder,
+  searchSalesGoods,
+  updateSalesOrder,
+  voidSalesOrder,
   addGoodsSpec,
   addGoodsUnit,
   addLog,
@@ -205,6 +221,7 @@ import {
   readLogFilters,
   readPurchaseFilters,
   readPurchaseOrderFilters,
+  readSalesOrderFilters,
   readStockBalanceFilters,
   readStockCountFilters,
   readStockInboundFilters,
@@ -906,6 +923,139 @@ async function routeProtectedRequest(
     requireAuth(req)
     const id = readRouteId(pathname, '/api/stock-counts/')
     deleteStockCountOrder(context.db, id)
+    sendJson(res, 200, { ok: true, data: null })
+    return
+  }
+
+  /* ── 进销存 · 价位 ── */
+
+  if (req.method === 'GET' && pathname === '/api/price-tiers') {
+    requireAuth(req)
+    const includeInactive = url.searchParams.get('includeInactive') === 'true'
+    sendJson(res, 200, { ok: true, data: getPriceTiers(context.db, includeInactive) })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/price-tiers') {
+    requireAuth(req)
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: createPriceTier(context.db, body ?? {}) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname.startsWith('/api/price-tiers/')) {
+    requireAuth(req)
+    const code = decodeURIComponent(pathname.slice('/api/price-tiers/'.length))
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: updatePriceTier(context.db, code, body ?? {}) })
+    return
+  }
+
+  if (req.method === 'DELETE' && pathname.startsWith('/api/price-tiers/')) {
+    requireAuth(req)
+    const code = decodeURIComponent(pathname.slice('/api/price-tiers/'.length))
+    deletePriceTier(context.db, code)
+    sendJson(res, 200, { ok: true, data: null })
+    return
+  }
+
+  if (req.method === 'GET' && /^\/api\/goods\/\d+\/prices$/.test(pathname)) {
+    requireAuth(req)
+    const id = readRouteId(pathname.slice(0, -'/prices'.length), '/api/goods/')
+    sendJson(res, 200, { ok: true, data: getGoodsPrices(context.db, id) })
+    return
+  }
+
+  if (req.method === 'PUT' && /^\/api\/goods\/\d+\/prices$/.test(pathname)) {
+    requireAuth(req)
+    const id = readRouteId(pathname.slice(0, -'/prices'.length), '/api/goods/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: setGoodsPrices(context.db, id, body?.prices) })
+    return
+  }
+
+  // 开单时按 (客户, 商品) 取价。客户没指定价位就落到最近成交价，由 resolvePrice 决定
+  if (req.method === 'GET' && pathname === '/api/sales-orders/resolve-price') {
+    requireAuth(req)
+    const customerId = readOptionalNumber(url.searchParams.get('customerId')) ?? 0
+    const goodsId = readOptionalNumber(url.searchParams.get('goodsId')) ?? 0
+    sendJson(res, 200, { ok: true, data: resolvePrice(context.db, customerId, goodsId) })
+    return
+  }
+
+  /* ── 进销存 · 销售出库单 ── */
+
+  if (req.method === 'GET' && pathname === '/api/sales-orders/stats') {
+    requireAuth(req)
+    sendJson(res, 200, { ok: true, data: getSalesStats(context.db) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/sales-orders/goods') {
+    requireAuth(req)
+    sendJson(res, 200, {
+      ok: true,
+      data: searchSalesGoods(
+        context.db,
+        url.searchParams.get('code'),
+        readOptionalNumber(url.searchParams.get('customerId')),
+        readOptionalNumber(url.searchParams.get('warehouseId')),
+      ),
+    })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/sales-orders') {
+    requireAuth(req)
+    sendJson(res, 200, { ok: true, data: getSalesOrders(context.db, readSalesOrderFilters(url)) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname.startsWith('/api/sales-orders/')) {
+    requireAuth(req)
+    const id = readRouteId(pathname, '/api/sales-orders/')
+    sendJson(res, 200, { ok: true, data: getSalesOrder(context.db, id) })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/sales-orders') {
+    const user = requireAuth(req)
+    const body = await readJsonBody(req)
+    sendJson(res, 200, {
+      ok: true,
+      data: createSalesOrder(context.db, { ...body, operatorId: user.id }),
+    })
+    return
+  }
+
+  // 过账扣库存，要 stock.outbound.create；建单/改草稿不需要
+  if (req.method === 'POST' && /^\/api\/sales-orders\/\d+\/post$/.test(pathname)) {
+    const user = requireAuth(req)
+    assertPermission(context.db, user.id, PERMISSION_KEYS.STOCK_OUTBOUND_CREATE)
+    const id = readRouteId(pathname.slice(0, -'/post'.length), '/api/sales-orders/')
+    sendJson(res, 200, { ok: true, data: postSalesOrder(context.db, id, user.id) })
+    return
+  }
+
+  if (req.method === 'POST' && /^\/api\/sales-orders\/\d+\/void$/.test(pathname)) {
+    requireAuth(req)
+    const id = readRouteId(pathname.slice(0, -'/void'.length), '/api/sales-orders/')
+    sendJson(res, 200, { ok: true, data: voidSalesOrder(context.db, id) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname.startsWith('/api/sales-orders/')) {
+    requireAuth(req)
+    const id = readRouteId(pathname, '/api/sales-orders/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: updateSalesOrder(context.db, id, body) })
+    return
+  }
+
+  if (req.method === 'DELETE' && pathname.startsWith('/api/sales-orders/')) {
+    requireAuth(req)
+    const id = readRouteId(pathname, '/api/sales-orders/')
+    deleteSalesOrder(context.db, id)
     sendJson(res, 200, { ok: true, data: null })
     return
   }
