@@ -224,6 +224,34 @@ async function main() {
     }))
     assert.equal(deleteDenied.ok, false, '已过账的单不该能删')
 
+    /* ── 8b. 过账后记欠款（T3.10 的预填 + 人工确认那一步）────── */
+    // 前端 askRecordDebt 发的就是这个 payload，逐字段对齐
+    const debtTx = await readResponse(await fetch(`${base}/api/debt/transactions`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        ledgerId,
+        type: 'DEBT',
+        amount: posted.data.order.totalCents / 100,
+        date: posted.data.order.date,
+        orderNo: posted.data.order.orderNo,
+        remark: '',
+      }),
+    }))
+    assert.equal(debtTx.ok, true,
+      `过账后应能把同一张单记进欠款账本: ${JSON.stringify(debtTx.error ?? debtTx)}`)
+    assert.equal(debtTx.data.orderNo, posted.data.order.orderNo, '欠款流水应带上销售单号')
+
+    const ledgerTxs = await readOk(
+      await fetch(`${base}/api/debt/ledgers/${ledgerId}/transactions`, { headers: adminHeaders }),
+      '账本流水',
+    )
+    assert.equal(
+      ledgerTxs.data.some((t: { orderNo?: string }) => t.orderNo === posted.data.order.orderNo),
+      true,
+      '记入的欠款要能在账本流水里查到',
+    )
+
     /* ── 9. 列表 / 详情 / 统计 ───────────────────────────────── */
     const detail = await readOk(await fetch(`${base}/api/sales-orders/${orderId}`, { headers: adminHeaders }), '单据详情')
     assert.equal(detail.data.items.length, 1)

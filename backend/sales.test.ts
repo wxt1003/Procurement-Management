@@ -12,6 +12,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
+  archiveDebtLedger,
   createDebtCustomer,
   createDebtLedger,
   createGoods,
@@ -150,6 +151,15 @@ try {
   }), '不属于该客户', '账本与客户对不上必须拒绝，否则欠款会记到别人头上')
 
   expectError(() => createSalesOrder(database, { items: [{ goodsId: tileA.id, qty: 1 }] }), '送货地址')
+
+  /* 已归档账本必须在**建单**就拦下。
+     createDebtTransaction 拒绝给已归档账本记账，如果建单放行，就会出现
+     「库存已经扣了、欠款却记不进去」的死局——出库不可撤销。 */
+  const archivedLedger = createDebtLedger(database, { customerId: tangCustomer.id, address: '已完工的老工地' })
+  archiveDebtLedger(database, archivedLedger.id)
+  expectError(() => createSalesOrder(database, {
+    ledgerId: archivedLedger.id, items: [{ goodsId: tileA.id, colorCode: '2605', qty: 1, priceCents: 500 }],
+  }), '已归档', '已归档账本不能开销售单——记不了欠款，出库后必然对不上账')
   expectError(() => createSalesOrder(database, {
     ledgerId: tangLedger.id, items: [{ goodsId: tileA.id, qty: 0 }],
   }), '数量必须大于 0')

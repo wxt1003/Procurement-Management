@@ -87,12 +87,26 @@ const customerOptions = computed(() =>
   })),
 )
 
+/**
+ * 已归档的账本不进下拉。
+ *
+ * 归档账本记不了欠款（`createDebtTransaction` 会拒），但库存照扣——
+ * 选中它就会走进「货发出去了、账记不上」的死局。后端建单时也会拦一道，
+ * 这里只是别让人先选中再被拒。
+ */
 const ledgerOptions = computed(() =>
-  ledgers.value.map(l => ({
-    label: l.address,
-    value: l.id,
-    subtext: [l.recipient, l.recipientPhone].filter(Boolean).join(' · '),
-  })),
+  ledgers.value
+    .filter(l => l.status !== 'ARCHIVED')
+    .map(l => ({
+      label: l.address,
+      value: l.id,
+      subtext: [l.recipient, l.recipientPhone].filter(Boolean).join(' · '),
+    })),
+)
+
+/** 可选地址为 0 但客户名下确实有账本 = 全被归档了，要说清楚而不是显示空下拉 */
+const allLedgersArchived = computed(
+  () => ledgers.value.length > 0 && ledgerOptions.value.length === 0,
 )
 
 const selectedCustomer = computed(() => customers.value.find(c => c.id === form.customerId) ?? null)
@@ -202,10 +216,18 @@ async function onCustomerChange() {
   ledgersLoading.value = true
   try {
     ledgers.value = await getLedgersByCustomer(form.customerId)
-    // 只有一个地址就直接选上——多点一次没有信息量
-    if (ledgers.value.length === 1) form.ledgerId = ledgers.value[0].id
+    // 只有一个可用地址就直接选上——多点一次没有信息量
+    if (ledgerOptions.value.length === 1) form.ledgerId = Number(ledgerOptions.value[0].value)
   } finally {
     ledgersLoading.value = false
+  }
+
+  if (allLedgersArchived.value) {
+    appToast.warn(
+      '该客户名下的地址账本全部已归档',
+      '归档账本记不了欠款，不能开销售单。请先到「地址账本」恢复，或新建一个地址。',
+      6000,
+    )
   }
 
   if (items.value.length > 0) {
@@ -461,9 +483,14 @@ function onUpdateVisible(v: boolean) {
             :options="ledgerOptions"
             :disabled="readonly || !form.customerId || ledgersLoading"
             :allow-custom="false"
-            :placeholder="form.customerId ? (ledgersLoading ? '加载中...' : '选择地址...') : '请先选客户'"
+            :placeholder="form.customerId
+              ? (ledgersLoading ? '加载中...' : (allLedgersArchived ? '地址全部已归档' : '选择地址...'))
+              : '请先选客户'"
             search-placeholder="输入地址关键字..."
           />
+          <small v-if="allLedgersArchived" class="sof-field-err">
+            该客户名下的地址账本全部已归档，归档账本记不了欠款，不能开单
+          </small>
         </div>
         <div class="sof-field">
           <label>仓库</label>
@@ -747,6 +774,7 @@ function onUpdateVisible(v: boolean) {
 .sof-field > label { font-size: 12px; color: var(--fui-text-3); font-weight: 500; }
 .req { color: var(--fui-danger-fg); }
 .sof-full { width: 100%; }
+.sof-field-err { font-size: 11px; line-height: 1.5; color: var(--fui-danger-fg); }
 
 .sof-inp {
   height: 32px; padding: 0 9px; width: 100%;

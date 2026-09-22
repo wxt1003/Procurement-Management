@@ -437,11 +437,23 @@ function normalizeHead(db: AppDatabase, data: SalesOrderInput, before?: Record<s
   if (!ledgerId) throw createValidationError('请选择送货地址（地址账本）')
 
   const ledger = db.prepare(`
-    SELECT l.id, l.customer_id, l.address, l.recipient, l.recipient_phone, c.name AS customer_name
+    SELECT l.id, l.customer_id, l.address, l.recipient, l.recipient_phone, l.status,
+           c.name AS customer_name
     FROM debt_ledgers l LEFT JOIN debt_customers c ON c.id = l.customer_id
     WHERE l.id = ?
   `).get(ledgerId) as Record<string, unknown> | undefined
   if (!ledger) throw createValidationError(`地址账本不存在（ID:${ledgerId}）`)
+
+  /* 已归档的账本挡在**建单**这一步，不能等到过账之后。
+     `createDebtTransaction` 拒绝给已归档账本记账，如果这里放行，就会出现
+     「库存已经扣了、欠款却记不进去」的死局——出库不可撤销，只能再开退货单。
+     两个模块必须用同一个口径。 */
+  if (String(ledger.status ?? '') === 'ARCHIVED') {
+    throw createValidationError(
+      `地址账本「${String(ledger.address ?? '')}」已归档，不能开销售单。`
+      + '归档的账本无法记欠款，出库后会对不上账；如需继续使用请先在地址账本里恢复。',
+    )
+  }
 
   // 客户从账本反查，不信前端传的——传错了欠款会记到别人头上
   const customerId = Number(ledger.customer_id ?? 0)
