@@ -39,6 +39,8 @@ export type {
   PurchaseOrderPayCorrectionInput,
   PurchaseOrderPaymentInput,
   PurchasePickupInput,
+  PurchaseReturnInput,
+  PurchaseReversalInput,
   QuoteFilters,
   QuoteInput,
   QuoteItemInput,
@@ -47,6 +49,9 @@ export type {
   SalesOrderFilters,
   SalesOrderInput,
   SalesOrderItemInput,
+  SalesReturnInput,
+  SalesReturnLineInput,
+  SalesReversalInput,
   SaveAccountDayCommandInput,
   SpecProfileFilters,
   SpecProfileInput,
@@ -109,7 +114,9 @@ export { createPurchase, deletePurchase, getDashboardStats, getPurchaseAddresses
 export { correctPurchaseOrderPayAmount, createPurchaseOrder, createPurchasePickup, deletePurchaseOrder, deletePurchasePickup, getNextPurchaseOrderNo, getPurchaseOrder, getPurchaseOrderStats, getPurchaseOrders, payPurchaseOrder, updatePurchaseOrder } from './db/purchaseOrder'
 export { createQuote, deleteQuote, getNextQuoteNo, getQuote, getQuoteStats, getQuotes, updateQuote, updateQuoteStatus } from './db/quote'
 export { SALES_SOURCE_TYPE, createSalesOrder, deleteSalesOrder, getSalesOrder, getSalesOrders, getSalesStats, postSalesOrder, searchSalesGoods, updateSalesOrder, voidSalesOrder } from './db/sales'
-export type { SalesGoodsOption, SalesOrder, SalesOrderItem, SalesOrderStatus, SalesPostResult, SalesStats } from './db/sales'
+export type { SalesDocType, SalesGoodsOption, SalesOrder, SalesOrderItem, SalesOrderStatus, SalesPostResult, SalesStats } from './db/sales'
+export { createSalesReturn, prepareSalesReturn, previewSalesReversal, reverseSalesOrder } from './db/salesReturn'
+export type { ReturnableLine, ReturnablePrepared, SalesReversalPreview } from './db/salesReturn'
 export { isSecurityCodeSet } from './db/security'
 export { addPaymentMethod, deletePaymentMethod, getPaymentBalancesBeforeDate, getPaymentInitialBalanceStatus, getPaymentInitialBalances, getPaymentMethodUsage, getPaymentMethodUsageMap, getPaymentMethods, getQuoteCompanyInfo, reorderPaymentMethods, setPaymentInitialBalances, setQuoteCompanyInfo } from './db/settings'
 export type { PaymentMethodUsage, PaymentMethodUsageItem } from './db/settings'
@@ -118,7 +125,9 @@ export type { SpecSizeRenamePlan } from './db/specProfile'
 export { auditStockBalanceConsistency, getDefaultWarehouseId, getStockBalanceQty, getStockBalances, getStockMovements, getStockNegativePolicy, getStockStats, getWarehouses, normalizeColorCode, postStockMovement, postStockMovements, refreshStockBalance, setStockNegativePolicy } from './db/stock'
 export type { StockBalance, StockConsistencyIssue, StockMovement, StockMovementInput, StockNegativePolicy, StockPostResult, StockStats, Warehouse } from './db/stock'
 export { STOCK_INBOUND_SOURCE_TYPE, SUBMIT_STATUS, approveInbound, bindIntendedLedger, countOtherApprovers, getInboundOrder, getInboundOrders, getPendingInbound, getPendingInboundStats, rejectInbound, submitPurchaseForInbound, suggestLedgersByAddress, withdrawPurchaseInbound } from './db/stockInbound'
-export type { PendingInboundGroup, PendingInboundLine, PendingInboundStats, StockInboundItem, StockInboundOrder } from './db/stockInbound'
+export type { InboundDocType, PendingInboundGroup, PendingInboundLine, PendingInboundStats, StockInboundItem, StockInboundOrder } from './db/stockInbound'
+export { createPurchaseReturn, preparePurchaseReturn, previewInboundReversal, reverseInboundOrder } from './db/purchaseReturn'
+export type { InboundReturnableLine, InboundReturnablePrepared, InboundReversalPreview, PurchaseReturnResult } from './db/purchaseReturn'
 export { STOCK_COUNT_SOURCE_TYPE, createStockCountOrder, deleteStockCountOrder, getNextStockCountNo, getStockCountOrder, getStockCountOrders, postStockCountOrder, previewStockCountImport, updateStockCountOrder, voidStockCountOrder } from './db/stockCount'
 export type { StockCountImportPreview, StockCountItem, StockCountOrder, StockCountPostResult, StockCountStatus, StockCountType } from './db/stockCount'
 export { addSupplierType, createSupplier, deleteSupplier, deleteSupplierType, getSupplierTypes, getSuppliers, updateSupplier, updateSupplierType } from './db/supplier'

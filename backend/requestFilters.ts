@@ -34,6 +34,7 @@ export function readStockBalanceFilters(url: URL): StockBalanceFilters {
 export function readSalesOrderFilters(url: URL): SalesOrderFilters {
   return {
     search: url.searchParams.get('search') || undefined,
+    docType: url.searchParams.get('docType') || undefined,
     status: url.searchParams.get('status') || undefined,
     customerId: readOptionalNumber(url.searchParams.get('customerId')),
     ledgerId: readOptionalNumber(url.searchParams.get('ledgerId')),
@@ -47,6 +48,7 @@ export function readSalesOrderFilters(url: URL): SalesOrderFilters {
 export function readStockInboundFilters(url: URL): StockInboundFilters {
   return {
     search: url.searchParams.get('search') || undefined,
+    docType: url.searchParams.get('docType') || undefined,
     supplierId: readOptionalNumber(url.searchParams.get('supplierId')),
     status: url.searchParams.get('status') || undefined,
     dateFrom: url.searchParams.get('dateFrom') || undefined,

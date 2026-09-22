@@ -333,10 +333,22 @@ export function countOtherApprovers(db: AppDatabase, excludeUserId: number): num
 
 /* ── 角色 B：审核过账 / 驳回 ──────────────────────────────── */
 
+/** IN=采购入库 · RETURN=采购退货（CGTHD，库存扣减）· REVERSAL=红冲入库单 */
+export type InboundDocType = 'IN' | 'RETURN' | 'REVERSAL'
+
 export interface StockInboundOrder {
   id: number
   orderNo: string
   date: string
+  docType: InboundDocType
+  /** 退货/红冲引用的原入库单 id，0 = 本单就是原单 */
+  sourceOrderId: number
+  sourceOrderNo: string
+  /** 本单被哪张冲销单红冲了。> 0 = 已红冲，永久只读 */
+  reversedById: number
+  reversedByNo: string
+  /** 退货原因 / 红冲原因 */
+  reason: string
   supplierId: number
   supplierName: string
   warehouseId: number
@@ -357,6 +369,8 @@ export interface StockInboundOrder {
 export interface StockInboundItem {
   id: number
   recordId: number
+  /** 退货行引用的原入库明细行 id，0 = 不是退货行 */
+  sourceItemId: number
   goodsId: number
   code: string
   spec: string
@@ -610,6 +624,11 @@ export function getInboundOrders(db: AppDatabase, filters: StockInboundFilters =
     const like = `%${String(filters.search).trim()}%`
     params.push(like, like)
   }
+  // 缺省只看入库单：退货与红冲各有自己的列表，混在一起会让「本月入库」口径失真
+  if (filters.docType !== 'ALL') {
+    where.push('o.doc_type = ?')
+    params.push(String(filters.docType ?? 'IN').trim())
+  }
   const supplierId = readPositiveNumber(filters.supplierId)
   if (supplierId) {
     where.push('o.supplier_id = ?')
@@ -632,6 +651,8 @@ export function getInboundOrders(db: AppDatabase, filters: StockInboundFilters =
     SELECT o.*, w.name AS warehouse_name,
            su.display_name AS submitted_by_name,
            au.display_name AS approved_by_name,
+           src.order_no AS source_order_no,
+           rev.order_no AS reversed_by_no,
            COALESCE(agg.item_count, 0) AS item_count,
            COALESCE(agg.total_qty, 0)  AS total_qty,
            COALESCE(agg.diff_qty, 0)   AS diff_qty
@@ -639,6 +660,8 @@ export function getInboundOrders(db: AppDatabase, filters: StockInboundFilters =
     LEFT JOIN warehouses w ON w.id = o.warehouse_id
     LEFT JOIN users su ON su.id = o.submitted_by
     LEFT JOIN users au ON au.id = o.approved_by
+    LEFT JOIN stock_inbound_orders src ON src.id = o.source_order_id
+    LEFT JOIN stock_inbound_orders rev ON rev.id = o.reversed_by_id
     LEFT JOIN (
       SELECT order_id, COUNT(*) AS item_count,
              SUM(received_qty) AS total_qty,
@@ -665,11 +688,15 @@ export function getInboundOrder(db: AppDatabase, id: number): StockInboundOrder 
   const row = db.prepare(`
     SELECT o.*, w.name AS warehouse_name,
            su.display_name AS submitted_by_name,
-           au.display_name AS approved_by_name
+           au.display_name AS approved_by_name,
+           src.order_no AS source_order_no,
+           rev.order_no AS reversed_by_no
     FROM stock_inbound_orders o
     LEFT JOIN warehouses w ON w.id = o.warehouse_id
     LEFT JOIN users su ON su.id = o.submitted_by
     LEFT JOIN users au ON au.id = o.approved_by
+    LEFT JOIN stock_inbound_orders src ON src.id = o.source_order_id
+    LEFT JOIN stock_inbound_orders rev ON rev.id = o.reversed_by_id
     WHERE o.id = ?
   `).get(id) as Record<string, unknown> | undefined
   if (!row) throw createValidationError(`入库单不存在（ID:${id}）`)
@@ -803,11 +830,17 @@ function rowToPendingLine(row: Record<string, unknown>): PendingInboundLine {
   }
 }
 
-function rowToInboundOrder(row: Record<string, unknown>): StockInboundOrder {
+export function rowToInboundOrder(row: Record<string, unknown>): StockInboundOrder {
   return {
     id: Number(row.id),
     orderNo: String(row.order_no ?? ''),
     date: String(row.date ?? ''),
+    docType: String(row.doc_type ?? 'IN') as InboundDocType,
+    sourceOrderId: Number(row.source_order_id ?? 0),
+    sourceOrderNo: String(row.source_order_no ?? ''),
+    reversedById: Number(row.reversed_by_id ?? 0),
+    reversedByNo: String(row.reversed_by_no ?? ''),
+    reason: String(row.reason ?? ''),
     supplierId: Number(row.supplier_id ?? 0),
     supplierName: String(row.supplier_name ?? ''),
     warehouseId: Number(row.warehouse_id ?? 0),
@@ -825,12 +858,13 @@ function rowToInboundOrder(row: Record<string, unknown>): StockInboundOrder {
   }
 }
 
-function rowToInboundItem(row: Record<string, unknown>): StockInboundItem {
+export function rowToInboundItem(row: Record<string, unknown>): StockInboundItem {
   const orderedQty = roundQty(Number(row.ordered_qty ?? 0))
   const receivedQty = roundQty(Number(row.received_qty ?? 0))
   return {
     id: Number(row.id),
     recordId: Number(row.record_id ?? 0),
+    sourceItemId: Number(row.source_item_id ?? 0),
     goodsId: Number(row.goods_id ?? 0),
     code: String(row.code ?? ''),
     spec: String(row.spec ?? ''),

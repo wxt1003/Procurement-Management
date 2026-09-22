@@ -98,6 +98,8 @@ export interface StockCountItemInput {
 
 export interface StockInboundFilters {
   search?: string
+  /** 缺省只看入库单；'ALL' = 三种单据一起看 */
+  docType?: 'IN' | 'RETURN' | 'REVERSAL' | 'ALL' | string
   supplierId?: number | string
   /** pending = 仅待审核，rejected = 仅被驳回，缺省 = 两者都要 */
   status?: 'pending' | 'rejected' | string
@@ -135,6 +137,8 @@ export interface StockCountOrderInput {
 export interface SalesOrderFilters {
   /** 单号 / 客户 / 地址 / 明细编号，一个框搜四处 */
   search?: string
+  /** 缺省只看出库单；'ALL' = 三种单据一起看 */
+  docType?: 'OUT' | 'RETURN' | 'REVERSAL' | 'ALL' | string
   status?: string
   customerId?: number | string
   ledgerId?: number | string
@@ -171,6 +175,50 @@ export interface SalesOrderInput {
   remark?: unknown
   operatorId?: unknown
   items?: unknown
+}
+
+export interface SalesReturnLineInput {
+  /** 原单明细行 id。退货必须逐行对得上原单，不允许凭空加行 */
+  sourceItemId?: unknown
+  /** 本次退货量。0 或留空 = 这行不退 */
+  qty?: unknown
+}
+
+export interface SalesReturnInput {
+  /** 原销售出库单 id，必填 */
+  sourceOrderId?: unknown
+  date?: unknown
+  /** 退货原因，必填（色差 / 破损 / 多发 / 客户取消 / 规格不符） */
+  reason?: unknown
+  warehouseId?: unknown
+  remark?: unknown
+  operatorId?: unknown
+  lines?: unknown
+}
+
+export interface PurchaseReturnInput {
+  /** 原采购入库单 id，必填 */
+  sourceOrderId?: unknown
+  date?: unknown
+  /** 退货原因，必填（发错货 / 质量问题 / 多发 / 规格不符） */
+  reason?: unknown
+  warehouseId?: unknown
+  remark?: unknown
+  lines?: unknown
+}
+
+export interface PurchaseReversalInput {
+  reason?: unknown
+  date?: unknown
+  remark?: unknown
+}
+
+export interface SalesReversalInput {
+  /** 红冲原因，必填 */
+  reason?: unknown
+  /** 冲销单日期，缺省取今天——红冲是今天发生的更正动作 */
+  date?: unknown
+  remark?: unknown
 }
 
 export interface PriceTierInput {
