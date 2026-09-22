@@ -15,12 +15,16 @@ import Select from 'primevue/select'
 import SearchBox from '../components/common/SearchBox.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import SalesOrderFormModal from '../components/sales/SalesOrderFormModal.vue'
+import SalesReturnModal from '../components/sales/SalesReturnModal.vue'
+import ReversalConfirmModal from '../components/common/ReversalConfirmModal.vue'
 import {
   deleteSalesOrder,
   getSalesOrder,
   getSalesOrdersPaged,
   getSalesStats,
   postSalesOrder,
+  previewSalesReversal,
+  reverseSalesOrder,
   voidSalesOrder,
 } from '../services/salesService'
 import { createDebtTransaction } from '../services/debtService'
@@ -30,11 +34,18 @@ import { usePermissions } from '../composables/usePermissions'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { formatMoney } from '../utils/money'
-import type { SalesOrder, SalesOrderFilters, SalesOrderStatus, SalesStats } from '../types'
+import type {
+  SalesDocType,
+  SalesOrder,
+  SalesOrderFilters,
+  SalesOrderStatus,
+  SalesReversalPreview,
+  SalesStats,
+} from '../types'
 
 const appToast = useAppToast()
 const { confirm, confirmDanger } = useConfirmDialog()
-const { canCreateOutbound } = usePermissions()
+const { canCreateOutbound, canApproveInbound, has } = usePermissions()
 
 const route = useRoute()
 const router = useRouter()
@@ -44,6 +55,14 @@ const editingOrder = ref<SalesOrder | null>(null)
 const busyId = ref(0)
 /** 从待入库队列「谁要的货」跳过来时带的账本 id，用完即清 */
 const prefillLedgerId = ref(0)
+
+const returnVisible = ref(false)
+const returnSource = ref<SalesOrder | null>(null)
+const reversalVisible = ref(false)
+const reversalPreview = ref<SalesReversalPreview | null>(null)
+const reversalBusy = ref(false)
+
+const canReverse = computed(() => has('stock.reverse'))
 const stats = ref<SalesStats>({ monthOrders: 0, monthQty: 0, monthAmountCents: 0, draftCount: 0 })
 
 const {
@@ -62,10 +81,29 @@ const {
   onPageChange,
   onPageSizeChange,
 } = usePagedList<SalesOrder, SalesOrderFilters>({
-  defaultFilters: () => ({ search: '', status: undefined }),
+  defaultFilters: () => ({ search: '', status: undefined, docType: 'OUT' }),
   defaultPageSize: 30,
   load: params => getSalesOrdersPaged(params),
 })
+
+/**
+ * 三种单据分页签而不是混在一张表里。
+ * 混着列会让「本月出库」这类口径当场失真——退货是负的，红冲根本不该计。
+ */
+const DOC_TABS: Array<{ value: SalesDocType; label: string; icon: string; desc: string }> = [
+  { value: 'OUT', label: '销售出库单', icon: 'cart', desc: '开单 → 过账扣库存' },
+  { value: 'RETURN', label: '销售退货单', icon: 'arrow-undo', desc: '货出去过又退回来 · 计入销售统计（负数）' },
+  { value: 'REVERSAL', label: '红冲记录', icon: 'dismiss-circle', desc: '整单作废的更正 · 不计入销售统计' },
+]
+
+const activeDocType = computed(() => (filters.value.docType ?? 'OUT') as SalesDocType)
+const activeTab = computed(() => DOC_TABS.find(tab => tab.value === activeDocType.value) ?? DOC_TABS[0])
+
+function switchDocType(value: SalesDocType) {
+  if (filters.value.docType === value) return
+  filters.value.docType = value
+  applyFilters()
+}
 
 const statusOptions = [
   { label: '全部状态', value: undefined as SalesOrderStatus | undefined },
@@ -232,6 +270,58 @@ async function onSaved() {
   await refreshAll()
 }
 
+/* ── 退货 ───────────────────────────────────────────────────── */
+
+function openReturn(order: SalesOrder) {
+  returnSource.value = order
+  returnVisible.value = true
+}
+
+async function onReturnSaved() {
+  returnVisible.value = false
+  // 存的是退货草稿，不是出库单——直接切到退货页签，否则用户会以为没存上
+  filters.value.docType = 'RETURN'
+  await Promise.all([applyFilters(), refreshStats()])
+}
+
+/* ── 红冲 ───────────────────────────────────────────────────── */
+
+/**
+ * 先预检再确认。预检会把回补量和关联欠款查出来，
+ * 也会在「已退过货 / 已红冲过」这类情形直接抛错——那时就不该弹确认框。
+ */
+async function openReversal(order: SalesOrder) {
+  try {
+    reversalPreview.value = await previewSalesReversal(order.id)
+    reversalVisible.value = true
+  } catch (err) {
+    appToast.error('不能红冲这张单', err)
+  }
+}
+
+async function doReverse(payload: { reason: string; remark: string }) {
+  const preview = reversalPreview.value
+  if (!preview) return
+  reversalBusy.value = true
+  try {
+    const result = await reverseSalesOrder(preview.order.id, payload)
+    reversalVisible.value = false
+    appToast.success(
+      '已红冲',
+      `${preview.order.orderNo} → ${result.reversal.orderNo}，库存已回补`
+      + (preview.linkedDebts.length > 0
+        ? `。关联的 ${preview.linkedDebts.length} 笔欠款需要你到「地址账本」手工处理`
+        : ''),
+      preview.linkedDebts.length > 0 ? 8000 : 4000,
+    )
+    await refreshAll()
+  } catch (err) {
+    appToast.error('红冲失败', err)
+  } finally {
+    reversalBusy.value = false
+  }
+}
+
 onMounted(async () => {
   await refreshAll()
   consumeLedgerQuery()
@@ -271,6 +361,20 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
       </div>
     </header>
 
+    <!-- 三种单据分页签。混在一张表里会让统计口径当场失真 -->
+    <nav class="doc-tabs">
+      <button
+        v-for="tab in DOC_TABS" :key="tab.value"
+        type="button" class="doc-tab"
+        :class="{ active: activeDocType === tab.value }"
+        @click="switchDocType(tab.value)"
+      >
+        <FluentIcon :name="tab.icon" :size="14" />
+        <span>{{ tab.label }}</span>
+      </button>
+      <span class="doc-tab-desc">{{ activeTab.desc }}</span>
+    </nav>
+
     <div class="fui-toolbar-row">
       <section class="fui-filter-card">
         <SearchBox
@@ -294,7 +398,10 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
           <FluentIcon name="box" :size="14" />
           <span>库存台账</span>
         </Button>
-        <Button size="small" class="fui-btn-primary" @click="openCreate()">
+        <Button
+          v-if="activeDocType === 'OUT'"
+          size="small" class="fui-btn-primary" @click="openCreate()"
+        >
           <FluentIcon name="add" :size="14" />
           <span>新建销售单</span>
         </Button>
@@ -304,8 +411,13 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
     <section class="fui-list-card">
       <header class="fui-list-header">
         <div>
-          <h2 class="fui-header-title">销售单列表</h2>
-          <p class="fui-header-subtitle">双击行查看明细 · 已过账的单只读</p>
+          <h2 class="fui-header-title">{{ activeTab.label }}</h2>
+          <p class="fui-header-subtitle">
+            双击行查看明细 ·
+            {{ activeDocType === 'REVERSAL'
+              ? '红冲记录只读，不可再更正'
+              : '已过账的单只读' }}
+          </p>
         </div>
         <span class="fui-count-display">
           显示 <strong>{{ resultFrom }} - {{ resultTo }}</strong> / {{ total }} 张
@@ -319,13 +431,23 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
         </div>
 
         <div v-else-if="orders.length === 0" class="fui-empty-state">
-          <FluentIcon name="cart" :size="32" />
-          <strong>暂无销售单</strong>
-          <span>开一张单把货发出去，过账后库存自动扣减</span>
-          <Button size="small" class="fui-btn-primary mt-2" @click="openCreate()">
-            <FluentIcon name="add" :size="14" />
-            <span>新建销售单</span>
-          </Button>
+          <FluentIcon :name="activeTab.icon" :size="32" />
+          <template v-if="activeDocType === 'OUT'">
+            <strong>暂无销售单</strong>
+            <span>开一张单把货发出去，过账后库存自动扣减</span>
+            <Button size="small" class="fui-btn-primary mt-2" @click="openCreate()">
+              <FluentIcon name="add" :size="14" />
+              <span>新建销售单</span>
+            </Button>
+          </template>
+          <template v-else-if="activeDocType === 'RETURN'">
+            <strong>还没有退货单</strong>
+            <span>退货不能凭空开——到「销售出库单」页签找到原单，点那一行的「退货」</span>
+          </template>
+          <template v-else>
+            <strong>还没有红冲记录</strong>
+            <span>红冲用于整单作废开错的单。到「销售出库单」页签，对着要作废的那张单操作</span>
+          </template>
         </div>
 
         <table v-else class="fui-sales-table">
@@ -335,12 +457,13 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
               <th style="width: 96px">日期</th>
               <th style="width: 130px">客户</th>
               <th>送货地址</th>
+              <th v-if="activeDocType !== 'OUT'" style="width: 160px">原单 / 原因</th>
               <th class="num" style="width: 64px">行数</th>
               <th class="num" style="width: 90px">数量</th>
               <th class="num" style="width: 110px">金额</th>
               <th class="ctr" style="width: 86px">状态</th>
               <th style="width: 92px">制单人</th>
-              <th class="ctr" style="width: 200px">操作</th>
+              <th class="ctr" style="width: 232px">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -352,11 +475,22 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
               <td class="tnum muted">{{ order.date }}</td>
               <td class="strong">{{ order.customerName || '—' }}</td>
               <td class="muted ellipsis" :title="order.address">{{ order.address || '—' }}</td>
+              <td v-if="activeDocType !== 'OUT'" class="ellipsis">
+                <span class="tnum src-no">{{ order.sourceOrderNo || '—' }}</span>
+                <span v-if="order.reason" class="src-reason">{{ order.reason }}</span>
+              </td>
               <td class="num">{{ order.itemCount }}</td>
-              <td class="num">{{ order.totalQty }}</td>
-              <td class="num strong">¥{{ formatMoney(order.totalCents / 100) }}</td>
+              <td class="num" :class="{ 'is-back': activeDocType !== 'OUT' }">
+                {{ activeDocType === 'OUT' ? '' : '+' }}{{ order.totalQty }}
+              </td>
+              <td class="num strong">
+                {{ activeDocType === 'RETURN' ? '−' : '' }}¥{{ formatMoney(order.totalCents / 100) }}
+              </td>
               <td class="ctr">
-                <span class="pill" :class="`pill--${STATUS_TONE[order.status]}`">
+                <span v-if="order.reversedById > 0" class="pill pill--reject" :title="`被 ${order.reversedByNo} 红冲`">
+                  已红冲
+                </span>
+                <span v-else class="pill" :class="`pill--${STATUS_TONE[order.status]}`">
                   {{ STATUS_LABEL[order.status] }}
                 </span>
               </td>
@@ -388,6 +522,33 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
                     <FluentIcon :name="order.itemCount > 0 ? 'dismiss' : 'delete'" :size="13" />
                     <span>{{ order.itemCount > 0 ? '作废' : '删除' }}</span>
                   </Button>
+
+                  <!-- 退货与红冲只对「已过账、未被红冲」的出库单开放。
+                       tooltip 里写清怎么选：这是原型定的那条一句话规则 -->
+                  <Button
+                    v-if="activeDocType === 'OUT' && order.status === 'POSTED' && order.reversedById === 0"
+                    text size="small"
+                    :disabled="!canApproveInbound"
+                    :title="canApproveInbound
+                      ? '货真的出去过又回来了 → 退货。可部分退、可多次退，计入销售统计'
+                      : '需要「审核采购入库」权限——退货会让库存回补'"
+                    @click.stop="openReturn(order)"
+                  >
+                    <FluentIcon name="arrow-undo" :size="13" />
+                    <span>退货</span>
+                  </Button>
+                  <Button
+                    v-if="activeDocType === 'OUT' && order.status === 'POSTED' && order.reversedById === 0"
+                    text size="small" severity="danger"
+                    :disabled="!canReverse"
+                    :title="canReverse
+                      ? '这张单从头到尾就是个错误 → 红冲。只能整单冲，原单从此永久只读'
+                      : '需要「红冲单据」权限'"
+                    @click.stop="openReversal(order)"
+                  >
+                    <FluentIcon name="dismiss-circle" :size="13" />
+                    <span>红冲</span>
+                  </Button>
                 </div>
               </td>
             </tr>
@@ -410,6 +571,26 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
     :prefill-ledger-id="prefillLedgerId"
     @saved="onSaved"
     @close="modalVisible = false"
+  />
+
+  <SalesReturnModal
+    :visible="returnVisible"
+    :source-order="returnSource"
+    @saved="onReturnSaved"
+    @close="returnVisible = false"
+  />
+
+  <ReversalConfirmModal
+    v-if="reversalPreview"
+    :visible="reversalVisible"
+    kind="sales"
+    :order-no="reversalPreview.order.orderNo"
+    :party-name="reversalPreview.order.customerName"
+    :stock-lines="reversalPreview.stockLines"
+    :linked-debts="reversalPreview.linkedDebts"
+    :busy="reversalBusy"
+    @confirm="doReverse"
+    @close="reversalVisible = false"
   />
 </template>
 
@@ -453,6 +634,25 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
 }
 .stat-value.is-warn { color: var(--fui-warning-fg); }
 .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+
+/* 单据类型分页签 */
+.doc-tabs { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.doc-tab {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 14px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-3);
+  font-family: inherit; font-size: 12.5px; cursor: pointer;
+  transition: all 0.12s ease; white-space: nowrap;
+}
+.doc-tab:hover { background: var(--fui-neutral-hover); }
+.doc-tab.active {
+  background: var(--fui-brand-subtle);
+  border-color: var(--fui-brand-border);
+  color: var(--fui-brand); font-weight: 600;
+}
+.doc-tab-desc { margin-left: 6px; font-size: 11.5px; color: var(--fui-text-3); }
 
 .fui-toolbar-row { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 .fui-filter-card { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -508,6 +708,14 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
 .fui-sales-table .strong { font-weight: 600; color: var(--fui-text-1); }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .no-number { color: var(--fui-text-3); font-weight: 400; font-style: italic; }
+.fui-sales-table .is-back { color: var(--fui-success-fg); }
+.src-no { font-size: 12px; color: var(--fui-text-2); }
+.src-reason {
+  margin-left: 6px; padding: 1px 6px;
+  border-radius: var(--fui-radius-circular, 9999px);
+  background: var(--fui-neutral-bg-3); color: var(--fui-text-3);
+  font-size: 10.5px; white-space: nowrap;
+}
 
 .fui-row-actions { display: flex; align-items: center; justify-content: center; gap: 2px; }
 .fui-row-actions :deep(.p-button) { height: 26px; padding: 0 7px; font-size: 11px; }

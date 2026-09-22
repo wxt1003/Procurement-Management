@@ -862,6 +862,8 @@ export interface PendingInboundStats {
 export interface StockInboundItem {
   id: number
   recordId: number
+  /** 退货行引用的原入库明细行 id，0 = 不是退货行 */
+  sourceItemId: number
   goodsId: number
   code: string
   spec: string
@@ -879,6 +881,15 @@ export interface StockInboundOrder {
   id: number
   orderNo: string
   date: string
+  docType: InboundDocType
+  /** 退货/红冲引用的原入库单，0 = 本单就是原单 */
+  sourceOrderId: number
+  sourceOrderNo: string
+  /** 本单被哪张冲销单红冲了。> 0 = 已红冲，永久只读 */
+  reversedById: number
+  reversedByNo: string
+  /** 退货原因 / 红冲原因 */
+  reason: string
   supplierId: number
   supplierName: string
   warehouseId: number
@@ -898,6 +909,8 @@ export interface StockInboundOrder {
 
 export interface StockInboundFilters {
   search?: string
+  /** 缺省只看入库单；'ALL' = 三种单据一起看 */
+  docType?: InboundDocType | 'ALL'
   supplierId?: number
   status?: 'pending' | 'rejected'
   dateFrom?: string
@@ -958,6 +971,15 @@ export interface ResolvedPrice {
 // ── 进销存 · 销售出库单 ──────────────────────────────────────────────────
 export type SalesOrderStatus = 'DRAFT' | 'POSTED' | 'VOID'
 
+/**
+ * OUT=出库 · RETURN=销售退货（XSTHD）· REVERSAL=红冲（原单号 + -R）
+ *
+ * 退货与红冲都让库存回补，但**业务含义完全不同，用错会让报表失真**：
+ * 退货计入销售统计（负数），红冲不计入（原单与冲销单互相抵消）。
+ * 一句话判断：「货真的出去过又回来了」→ 退货；「这张单就是个错误」→ 红冲。
+ */
+export type SalesDocType = 'OUT' | 'RETURN' | 'REVERSAL'
+
 export interface SalesOrderItem {
   id: number
   goodsId: number
@@ -973,6 +995,8 @@ export interface SalesOrderItem {
   remark: string
   /** 草稿才带：开单时的当前可用库存。已过账的单是历史事实，不现取 */
   availableQty?: number
+  /** 退货行引用的原单明细行 id，0 = 不是退货行 */
+  sourceItemId: number
 }
 
 export interface SalesOrder {
@@ -981,6 +1005,15 @@ export interface SalesOrder {
   orderNo: string
   date: string
   status: SalesOrderStatus
+  docType: SalesDocType
+  /** 退货/红冲引用的原单，0 = 本单就是原单 */
+  sourceOrderId: number
+  sourceOrderNo: string
+  /** 本单被哪张冲销单红冲了。> 0 = 已红冲，永久只读 */
+  reversedById: number
+  reversedByNo: string
+  /** 退货原因 / 红冲原因 */
+  reason: string
   customerId: number
   customerName: string
   /** 地址账本。客户由它反查，不由前端指定 */
@@ -1007,6 +1040,8 @@ export interface SalesOrder {
 export interface SalesOrderFilters {
   /** 单号 / 客户 / 地址 / 明细编号，一个框搜四处 */
   search?: string
+  /** 缺省只看出库单；'ALL' = 三种单据一起看 */
+  docType?: SalesDocType | 'ALL'
   status?: SalesOrderStatus
   customerId?: number
   ledgerId?: number
@@ -1067,12 +1102,110 @@ export interface SalesGoodsOption {
   priceSourceNote: string
 }
 
+// ── 进销存 · 退货与红冲 ──────────────────────────────────────────────────
+export interface ReturnableLine extends SalesOrderItem {
+  /** 原单开出的数量 */
+  orderedQty: number
+  /** 该行累计已退数量 */
+  returnedQty: number
+  /** 还能退多少 = 原单量 − 已退量 */
+  returnableQty: number
+}
+
+export interface ReturnablePrepared {
+  order: SalesOrder
+  lines: ReturnableLine[]
+  /** 整单还剩多少可退。0 = 已经全退完了 */
+  totalReturnableQty: number
+}
+
+export interface SalesReturnLineDto {
+  sourceItemId: number
+  qty: number
+}
+
+export interface SalesReturnDto {
+  sourceOrderId: number
+  date?: string
+  reason: string
+  warehouseId?: number
+  remark?: string
+  lines: SalesReturnLineDto[]
+}
+
+export interface SalesReversalPreview {
+  order: SalesOrder
+  stockLines: Array<{ code: string; colorCode: string; qty: number }>
+  /**
+   * 原单关联到的欠款流水。**不会被自动撤销**——欠款可能已被部分收款核销过，
+   * 自动撤销会破坏已完成的收款记录。界面只负责列出来让人工处理。
+   */
+  linkedDebts: Array<{ id: number; ledgerId: number; address: string; amountCents: number; date: string }>
+}
+
+export interface ReversalDto {
+  reason: string
+  date?: string
+  remark?: string
+}
+
+/** IN=采购入库 · RETURN=采购退货（CGTHD）· REVERSAL=红冲入库单 */
+export type InboundDocType = 'IN' | 'RETURN' | 'REVERSAL'
+
+export interface InboundReturnableLine extends StockInboundItem {
+  returnedQty: number
+  returnableQty: number
+  /** 该 (编号, 色号) 的当前结存。退货量可以超过它，但会把库存打负 */
+  balanceQty: number
+}
+
+export interface InboundReturnablePrepared {
+  order: StockInboundOrder
+  lines: InboundReturnableLine[]
+  totalReturnableQty: number
+}
+
+export interface PurchaseReturnDto {
+  sourceOrderId: number
+  date?: string
+  reason: string
+  warehouseId?: number
+  remark?: string
+  lines: SalesReturnLineDto[]
+}
+
+export interface StockNegativeLine {
+  code: string
+  colorCode: string
+  balanceQty: number
+}
+
+export interface PurchaseReturnResult {
+  order: StockInboundOrder
+  negativeLines: StockNegativeLine[]
+}
+
+export interface InboundReversalPreview {
+  order: StockInboundOrder
+  /** 红冲会扣减的各行，附当前结存——结存不足的行会把库存打负 */
+  stockLines: Array<{ code: string; colorCode: string; qty: number; balanceQty: number; willGoNegative: boolean }>
+  /** 有多少行冲销后会转负。> 0 时界面必须显著提示 */
+  negativeLineCount: number
+}
+
+export interface InboundReversalResult {
+  reversal: StockInboundOrder
+  original: StockInboundOrder
+  negativeLines: StockNegativeLine[]
+}
+
 // ── 进销存 · 业务权限 ────────────────────────────────────────────────────
 export type PermissionKey =
   | 'stock.inbound.approve'
   | 'stock.outbound.create'
   | 'stock.count.approve'
   | 'stock.adjust'
+  | 'stock.reverse'
   | 'view.cost'
 
 export interface PermissionDefinition {

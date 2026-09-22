@@ -7,11 +7,15 @@
 import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import type {
   PagedResult,
+  ReturnablePrepared,
+  ReversalDto,
   SalesGoodsOption,
   SalesOrder,
   SalesOrderDto,
   SalesOrderFilters,
   SalesPostResult,
+  SalesReturnDto,
+  SalesReversalPreview,
   SalesStats,
 } from '../types'
 
@@ -73,4 +77,32 @@ export async function postSalesOrder(id: number): Promise<SalesPostResult> {
 
 export async function voidSalesOrder(id: number): Promise<SalesOrder> {
   return apiPost<SalesOrder>(`/api/sales-orders/${id}/void`)
+}
+
+/* ── 退货与红冲 ─────────────────────────────────────────────── */
+
+/**
+ * 取原单的可退明细。**不兜底**——拿不到可退量就不该让人在一张空单上填退货量，
+ * 填出来的数没有任何校验依据。
+ */
+export async function prepareSalesReturn(sourceOrderId: number): Promise<ReturnablePrepared> {
+  return apiGet<ReturnablePrepared>(`/api/sales-orders/${sourceOrderId}/returnable`)
+}
+
+/** 建退货草稿。需要 stock.inbound.approve（货回到库里，和入库审核同一类权力） */
+export async function createSalesReturn(data: SalesReturnDto): Promise<SalesOrder> {
+  return apiPost<SalesOrder>('/api/sales-returns', data)
+}
+
+/** 红冲预检。列出会回补的库存与关联的欠款流水，后者不会被自动撤销 */
+export async function previewSalesReversal(id: number): Promise<SalesReversalPreview> {
+  return apiGet<SalesReversalPreview>(`/api/sales-orders/${id}/reversal-preview`)
+}
+
+/** 整单红冲。需要 stock.reverse 权限，无权限后端返 403 */
+export async function reverseSalesOrder(
+  id: number,
+  data: ReversalDto,
+): Promise<{ reversal: SalesOrder; original: SalesOrder }> {
+  return apiPost<{ reversal: SalesOrder; original: SalesOrder }>(`/api/sales-orders/${id}/reverse`, data)
 }
