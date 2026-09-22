@@ -40,6 +40,7 @@ export const PERMISSION_KEYS = {
   STOCK_OUTBOUND_CREATE: 'stock.outbound.create',
   STOCK_COUNT_APPROVE: 'stock.count.approve',
   STOCK_ADJUST: 'stock.adjust',
+  STOCK_REVERSE: 'stock.reverse',
   VIEW_COST: 'view.cost',
 } as const
 
@@ -77,6 +78,14 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
     label: '开销售出库单',
     description: '可开单并扣减库存',
     group: '销售操作',
+  },
+  {
+    key: PERMISSION_KEYS.STOCK_REVERSE,
+    label: '红冲单据',
+    description:
+      '整单反向冲销已过账的出库单或入库单。红冲的单不计入销售统计，给错人会让报表失真，'
+      + '且原单从此永久只读——建议只给 1~2 人',
+    group: '库存操作',
   },
   {
     key: PERMISSION_KEYS.VIEW_COST,

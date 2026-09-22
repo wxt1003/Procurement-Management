@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20260924
+export const CURRENT_SCHEMA_VERSION = 20260925
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -484,6 +484,11 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       approved_at   TEXT    NOT NULL DEFAULT '',
       remark        TEXT    NOT NULL DEFAULT '',
       created_at    TEXT    NOT NULL,
+      -- IN=采购入库 / RETURN=采购退货（CGTHD，库存扣减）/ REVERSAL=红冲入库单
+      doc_type      TEXT    NOT NULL DEFAULT 'IN',
+      source_order_id INTEGER NOT NULL DEFAULT 0,
+      reversed_by_id INTEGER NOT NULL DEFAULT 0,
+      reason        TEXT    NOT NULL DEFAULT '',
       FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
       CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
       CHECK (TRIM(order_no) <> '')
@@ -506,6 +511,8 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       price        REAL    NOT NULL DEFAULT 0,
       diff_reason  TEXT    NOT NULL DEFAULT '',
       remark       TEXT    NOT NULL DEFAULT '',
+      -- 退货行引用的原入库明细行，已退量按它汇总
+      source_item_id INTEGER NOT NULL DEFAULT 0,
       FOREIGN KEY (order_id) REFERENCES stock_inbound_orders(id) ON DELETE CASCADE,
       CHECK (TRIM(color_code) <> ''),
       CHECK (received_qty > 0),
@@ -574,6 +581,16 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       posted_at      TEXT    NOT NULL DEFAULT '',
       created_at     TEXT    NOT NULL,
       updated_at     TEXT    NOT NULL,
+      -- OUT=出库 / RETURN=销售退货（XSTHD，库存回补）/ REVERSAL=红冲（原单号 + -R）
+      doc_type       TEXT    NOT NULL DEFAULT 'OUT',
+      -- 退货与红冲引用的原单。退货不允许凭空开，红冲必须指向被冲的那张
+      source_order_id INTEGER NOT NULL DEFAULT 0,
+      -- 本单被哪张冲销单红冲了。> 0 = 已红冲，永久只读。
+      -- 不用 status 表达是因为 status 的 CHECK 改不动（SQLite 不能 ALTER CHECK），
+      -- 而且语义上原单确实仍是「已过账」——它发生过，只是被反向冲掉了
+      reversed_by_id INTEGER NOT NULL DEFAULT 0,
+      -- 退货原因 / 红冲原因，两者都必填
+      reason         TEXT    NOT NULL DEFAULT '',
       FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
       CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
       CHECK (status IN ('DRAFT', 'POSTED', 'VOID')),
@@ -600,6 +617,8 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       price_source TEXT    NOT NULL DEFAULT 'MANUAL',
       price_source_note TEXT NOT NULL DEFAULT '',
       remark       TEXT    NOT NULL DEFAULT '',
+      -- 退货行引用的原单明细行。已退量按它汇总，所以退货必须逐行对得上原单
+      source_item_id INTEGER NOT NULL DEFAULT 0,
       FOREIGN KEY (order_id) REFERENCES sales_orders(id) ON DELETE CASCADE,
       CHECK (TRIM(color_code) <> ''),
       CHECK (qty > 0),
@@ -837,6 +856,19 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   // ── M3 售价体系 ──────────────────────────────────────────────────────
   // 指向 price_tiers.code；NULL = 未指定价位，取价走「最近成交价」链
   { table: 'debt_customers', column: 'price_tier', definition: 'TEXT' },
+
+  /* M4 退货 + 红冲。销售与采购两条链复用各自已有的单头/明细表，用 doc_type 区分，
+     不另建四张形状雷同的表——退货单和出库单的字段是一样的，分表只会让查询处处 UNION。 */
+  { table: 'sales_orders', column: 'doc_type', definition: "TEXT NOT NULL DEFAULT 'OUT'" },
+  { table: 'sales_orders', column: 'source_order_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'sales_orders', column: 'reversed_by_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'sales_orders', column: 'reason', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'sales_order_items', column: 'source_item_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'stock_inbound_orders', column: 'doc_type', definition: "TEXT NOT NULL DEFAULT 'IN'" },
+  { table: 'stock_inbound_orders', column: 'source_order_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'stock_inbound_orders', column: 'reversed_by_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'stock_inbound_orders', column: 'reason', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'stock_inbound_items', column: 'source_item_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
 ]
 
 export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_datetime ON operation_logs(datetime);
@@ -944,6 +976,13 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE INDEX IF NOT EXISTS idx_sales_orders_status ON sales_orders(status);
     CREATE INDEX IF NOT EXISTS idx_sales_orders_customer ON sales_orders(customer_id);
     CREATE INDEX IF NOT EXISTS idx_sales_orders_ledger ON sales_orders(ledger_id);
+    -- 列表默认按单据类型分流；「已退量」要按原单反查，两处都走索引
+    CREATE INDEX IF NOT EXISTS idx_sales_orders_doc_type ON sales_orders(doc_type);
+    CREATE INDEX IF NOT EXISTS idx_sales_orders_source ON sales_orders(source_order_id) WHERE source_order_id <> 0;
+    CREATE INDEX IF NOT EXISTS idx_sales_items_source ON sales_order_items(source_item_id) WHERE source_item_id <> 0;
+    CREATE INDEX IF NOT EXISTS idx_inbound_orders_doc_type ON stock_inbound_orders(doc_type);
+    CREATE INDEX IF NOT EXISTS idx_inbound_orders_source ON stock_inbound_orders(source_order_id) WHERE source_order_id <> 0;
+    CREATE INDEX IF NOT EXISTS idx_inbound_items_source ON stock_inbound_items(source_item_id) WHERE source_item_id <> 0;
     CREATE INDEX IF NOT EXISTS idx_sales_items_order ON sales_order_items(order_id, id);
     -- 「最近成交价」按 (客户, 编号) 取，这个索引是取价链的支点
     CREATE INDEX IF NOT EXISTS idx_sales_items_goods ON sales_order_items(goods_id, id DESC);

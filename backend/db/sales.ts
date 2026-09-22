@@ -44,10 +44,34 @@ import {
 
 export const SALES_SOURCE_TYPE = 'sales_order_item'
 
-/** 沿用已经跑了 3 个月的号段。退货 XSTHD 留给 M4 */
+/** 沿用已经跑了 3 个月的号段 */
 const SALES_OUT_PREFIX = 'XSCKD'
+/** 销售退货。`getDebtSalesOrders` 已经在认这个前缀，欠款那边不用改 */
+export const SALES_RETURN_PREFIX = 'XSTHD'
 
 export type SalesOrderStatus = 'DRAFT' | 'POSTED' | 'VOID'
+
+/** OUT=出库 · RETURN=销售退货 · REVERSAL=红冲 */
+export type SalesDocType = 'OUT' | 'RETURN' | 'REVERSAL'
+
+/**
+ * 每种单据过账时的库存方向、流水类型与号段。
+ *
+ * **红冲写 `SALES_RETURN_IN` 而不是自造一个流水类型**：流水只表达库存方向，
+ * 业务语义（退货计入销售额、红冲不计入）由单据的 `doc_type` 表达。
+ * 报表要区分两者时去 join 单据，而不是看流水——单据才是业务事实的载体。
+ */
+const SALES_POST_PLAN: Record<SalesDocType, {
+  movementType: 'SALES_OUT' | 'SALES_RETURN_IN'
+  /** 库存方向：出库为 -1，回补为 +1 */
+  sign: 1 | -1
+  prefix: string
+  label: string
+}> = {
+  OUT: { movementType: 'SALES_OUT', sign: -1, prefix: SALES_OUT_PREFIX, label: '销售出库' },
+  RETURN: { movementType: 'SALES_RETURN_IN', sign: 1, prefix: SALES_RETURN_PREFIX, label: '销售退货' },
+  REVERSAL: { movementType: 'SALES_RETURN_IN', sign: 1, prefix: SALES_OUT_PREFIX, label: '销售单红冲' },
+}
 
 export interface SalesOrderItem {
   id: number
@@ -64,6 +88,10 @@ export interface SalesOrderItem {
   remark: string
   /** 开单/查看时带出的当前可用库存，不落库 */
   availableQty?: number
+  /** 退货行引用的原单明细行 id，0 = 不是退货行 */
+  sourceItemId: number
+  /** 该原单行累计已退数量。仅在按原单准备退货时带出，不落库 */
+  returnedQty?: number
 }
 
 export interface SalesOrder {
@@ -71,6 +99,15 @@ export interface SalesOrder {
   orderNo: string
   date: string
   status: SalesOrderStatus
+  docType: SalesDocType
+  /** 退货/红冲引用的原单 id，0 = 本单就是原单 */
+  sourceOrderId: number
+  sourceOrderNo: string
+  /** 本单被哪张冲销单红冲了。> 0 = 已红冲，永久只读 */
+  reversedById: number
+  reversedByNo: string
+  /** 退货原因 / 红冲原因 */
+  reason: string
   customerId: number
   customerName: string
   ledgerId: number
@@ -109,6 +146,11 @@ export function getSalesOrders(db: AppDatabase, filters: SalesOrderFilters = {})
     where.push('o.status = ?')
     params.push(String(filters.status).trim())
   }
+  // 缺省只看出库单：退货和红冲各有自己的列表，混在一起会让「本月出库」这类口径失真
+  if (filters.docType !== 'ALL') {
+    where.push('o.doc_type = ?')
+    params.push(String(filters.docType ?? 'OUT').trim())
+  }
   const customerId = readPositiveNumber(filters.customerId)
   if (customerId) {
     where.push('o.customer_id = ?')
@@ -133,11 +175,15 @@ export function getSalesOrders(db: AppDatabase, filters: SalesOrderFilters = {})
     SELECT o.*, w.name AS warehouse_name,
            cu.display_name AS created_by_name,
            pu.display_name AS posted_by_name,
+           src.order_no AS source_order_no,
+           rev.order_no AS reversed_by_no,
            (SELECT COUNT(*) FROM sales_order_items i WHERE i.order_id = o.id) AS item_count
     FROM sales_orders o
     LEFT JOIN warehouses w ON w.id = o.warehouse_id
     LEFT JOIN users cu ON cu.id = o.created_by
     LEFT JOIN users pu ON pu.id = o.posted_by
+    LEFT JOIN sales_orders src ON src.id = o.source_order_id
+    LEFT JOIN sales_orders rev ON rev.id = o.reversed_by_id
     WHERE ${whereSql}
     ORDER BY o.date DESC, o.id DESC`
   const countSql = `SELECT COUNT(*) AS total FROM sales_orders o WHERE ${whereSql}`
@@ -158,8 +204,12 @@ export function getSalesOrder(db: AppDatabase, id: number): SalesOrder {
   const row = db.prepare(`
     SELECT o.*, w.name AS warehouse_name,
            cu.display_name AS created_by_name,
-           pu.display_name AS posted_by_name
+           pu.display_name AS posted_by_name,
+           src.order_no AS source_order_no,
+           rev.order_no AS reversed_by_no
     FROM sales_orders o
+    LEFT JOIN sales_orders src ON src.id = o.source_order_id
+    LEFT JOIN sales_orders rev ON rev.id = o.reversed_by_id
     LEFT JOIN warehouses w ON w.id = o.warehouse_id
     LEFT JOIN users cu ON cu.id = o.created_by
     LEFT JOIN users pu ON pu.id = o.posted_by
@@ -189,16 +239,32 @@ export interface SalesStats {
   draftCount: number
 }
 
+/**
+ * 本月销售口径。**退货计入（负数），红冲不计入。**
+ *
+ * 这是退货与红冲最重要的business差别：退货是「货真的出去过又回来了」，
+ * 销售额该减掉；红冲是「这张单从头到尾就是个错误」，原单与冲销单在报表里
+ * 互相抵消——所以两张都不计，而不是各计一次正负。
+ *
+ * 已被红冲的原单（`reversed_by_id > 0`）同样排除，否则红冲就只抵消了一半。
+ */
 export function getSalesStats(db: AppDatabase): SalesStats {
   const month = nowLocal().slice(0, 7)
   const row = db.prepare(`
     SELECT
-      COALESCE(SUM(CASE WHEN status = 'POSTED' AND date LIKE ? THEN 1 ELSE 0 END), 0) AS monthOrders,
-      COALESCE(SUM(CASE WHEN status = 'POSTED' AND date LIKE ? THEN total_qty ELSE 0 END), 0) AS monthQty,
-      COALESCE(SUM(CASE WHEN status = 'POSTED' AND date LIKE ? THEN total_cents ELSE 0 END), 0) AS monthAmount,
+      COALESCE(SUM(CASE WHEN counted THEN 1 ELSE 0 END), 0) AS monthOrders,
+      COALESCE(SUM(CASE WHEN counted THEN signed_qty ELSE 0 END), 0) AS monthQty,
+      COALESCE(SUM(CASE WHEN counted THEN signed_cents ELSE 0 END), 0) AS monthAmount,
       COALESCE(SUM(CASE WHEN status = 'DRAFT' THEN 1 ELSE 0 END), 0) AS draftCount
-    FROM sales_orders
-  `).get(`${month}%`, `${month}%`, `${month}%`) as Record<string, number>
+    FROM (
+      SELECT status,
+             status = 'POSTED' AND date LIKE ?
+               AND doc_type IN ('OUT', 'RETURN') AND reversed_by_id = 0 AS counted,
+             CASE WHEN doc_type = 'RETURN' THEN -total_qty ELSE total_qty END AS signed_qty,
+             CASE WHEN doc_type = 'RETURN' THEN -total_cents ELSE total_cents END AS signed_cents
+      FROM sales_orders
+    )
+  `).get(`${month}%`) as Record<string, number>
   return {
     monthOrders: Number(row.monthOrders ?? 0),
     monthQty: roundQty(Number(row.monthQty ?? 0)),
@@ -270,19 +336,25 @@ export interface SalesPostResult {
 }
 
 /**
- * 过账出库。
+ * 过账。**销售链上三种单据（出库 / 退货 / 红冲）共用这一条路径。**
  *
  * 库存变动一律走 `postStockMovement()`——负库存策略、幂等唯一索引都挂在那里，
- * 这里不重复实现，也不绕过去。
+ * 这里不重复实现，也不绕过去。方向与流水类型由 `doc_type` 决定，
+ * 不让调用方自己传：传错一个符号就是库存加减反了，而且事后看不出来。
  *
- * **单号在这一刻才分配**，草稿不占号。
+ * **单号在这一刻才分配**，草稿不占号。红冲单例外——它的号是
+ * 「原单号 + -R」，建单时就定死了（见 `salesReturn.ts`）。
  */
 export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number): SalesPostResult {
   const post = db.transaction((orderId: number) => {
     const row = requireDraft(db, orderId, '过账')
     const items = db.prepare('SELECT * FROM sales_order_items WHERE order_id = ? ORDER BY id')
       .all(orderId) as Record<string, unknown>[]
-    if (items.length === 0) throw createValidationError('销售单没有明细，无法过账')
+    if (items.length === 0) throw createValidationError('单据没有明细，无法过账')
+
+    const docType = String(row.doc_type ?? 'OUT') as SalesDocType
+    const plan = SALES_POST_PLAN[docType]
+    if (!plan) throw createValidationError(`未知的单据类型：${docType}`)
 
     const warehouseId = Number(row.warehouse_id)
     const date = String(row.date)
@@ -292,15 +364,15 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
     for (const item of items) {
       const result = postStockMovement(db, {
         date,
-        type: 'SALES_OUT',
+        type: plan.movementType,
         goodsId: Number(item.goods_id),
         code: item.code,
         spec: item.spec,
         colorCode: item.color_code,
         unit: item.unit,
         warehouseId,
-        // 出库为负
-        qty: -roundQty(Number(item.qty ?? 0)),
+        // 出库为负、退货与红冲为正（货回到库里）
+        qty: plan.sign * roundQty(Number(item.qty ?? 0)),
         sourceType: SALES_SOURCE_TYPE,
         sourceLineId: Number(item.id),
         operatorId: operator,
@@ -316,7 +388,8 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
     }
 
     const now = nowLocal()
-    const orderNo = buildSalesNo(db, date)
+    // 红冲单的号在建单时就定死（原单号 + -R），不再重新分配
+    const orderNo = String(row.order_no ?? '') || buildSalesNo(db, date, plan.prefix)
     db.prepare(`
       UPDATE sales_orders
       SET order_no = ?, status = 'POSTED', posted_by = ?, posted_at = ?, updated_at = ?
@@ -325,7 +398,7 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
 
     writeLog(
       db,
-      `销售出库过账：<strong>${escapeHtml(orderNo)}</strong>（${escapeHtml(String(row.customer_name ?? ''))}）`
+      `${plan.label}过账：<strong>${escapeHtml(orderNo)}</strong>（${escapeHtml(String(row.customer_name ?? ''))}）`
       + `${items.length} 行`
       + (negativeLines.length > 0 ? `，其中 ${negativeLines.length} 行库存转负` : ''),
       'other',
@@ -491,8 +564,8 @@ function replaceItems(db: AppDatabase, orderId: number, items: unknown) {
   const insert = db.prepare(`
     INSERT INTO sales_order_items
       (order_id, goods_id, code, spec, color_code, unit, qty,
-       price_cents, amount_cents, price_source, price_source_note, remark)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       price_cents, amount_cents, price_source, price_source_note, remark, source_item_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `)
   const findGoods = db.prepare('SELECT id, code, spec, unit FROM goods WHERE id = ?')
 
@@ -532,6 +605,7 @@ function replaceItems(db: AppDatabase, orderId: number, items: unknown) {
       qty, priceCents, Math.round(priceCents * qty),
       priceSource, String(raw?.priceSourceNote ?? '').trim(),
       String(raw?.remark ?? '').trim(),
+      readPositiveNumber(raw?.sourceItemId) ?? 0,
     )
   }
 }
@@ -547,14 +621,16 @@ function recalcTotals(db: AppDatabase, orderId: number) {
 }
 
 /**
- * XSCKD-YYYYMMDD-NNNN，按单据日期。
+ * `<前缀>-YYYYMMDD-NNNN`，按单据日期。出库用 XSCKD、退货用 XSTHD。
  *
  * 号段与现有每日流水里的 `account_entries.subject` 同源——那边已经跑了 3 个月、
  * 有 477 个 XSCKD 号。所以生成时**要避开账目里已经用掉的号**，否则两边会撞。
+ * 欠款流水（`debt_transactions.order_no`）同样共用这个号段，也要避开：
+ * 撞上了会让「过账后记欠款」那一步被唯一性校验拒掉。
  */
-function buildSalesNo(db: AppDatabase, date: string) {
+function buildSalesNo(db: AppDatabase, date: string, docPrefix = SALES_OUT_PREFIX) {
   const datePart = (date || nowLocal().slice(0, 10)).replace(/-/g, '')
-  const prefix = `${SALES_OUT_PREFIX}-${datePart}-`
+  const prefix = `${docPrefix}-${datePart}-`
 
   const lastOrder = db.prepare(
     'SELECT order_no FROM sales_orders WHERE order_no LIKE ? ORDER BY order_no DESC LIMIT 1',
@@ -564,29 +640,48 @@ function buildSalesNo(db: AppDatabase, date: string) {
     'SELECT subject FROM account_entries WHERE subject LIKE ? ORDER BY subject DESC LIMIT 1',
   ).get(`${prefix}%`) as { subject?: string } | undefined
 
+  const lastDebt = db.prepare(
+    'SELECT order_no FROM debt_transactions WHERE order_no LIKE ? ORDER BY order_no DESC LIMIT 1',
+  ).get(`${prefix}%`) as { order_no?: string } | undefined
+
   const seqOf = (value?: string) => (value ? Number(value.slice(prefix.length)) || 0 : 0)
-  let seq = Math.max(seqOf(lastOrder?.order_no), seqOf(lastEntry?.subject))
+  let seq = Math.max(
+    seqOf(lastOrder?.order_no),
+    seqOf(lastEntry?.subject),
+    seqOf(lastDebt?.order_no),
+  )
 
   const orderExists = db.prepare('SELECT 1 FROM sales_orders WHERE order_no = ?')
   const entryExists = db.prepare('SELECT 1 FROM account_entries WHERE subject = ?')
+  // 欠款流水的单号有唯一性校验（assertUniqueDebtOrderNo），撞上了会让
+  // 「过账后记一笔欠款」那一步被拒——而那时库存已经扣了，退不回去
+  const debtExists = db.prepare('SELECT 1 FROM debt_transactions WHERE order_no = ?')
   for (let attempt = 0; attempt < 500; attempt += 1) {
     seq += 1
     const candidate = prefix + String(seq).padStart(4, '0')
-    if (!orderExists.get(candidate) && !entryExists.get(candidate)) return candidate
+    if (!orderExists.get(candidate) && !entryExists.get(candidate) && !debtExists.get(candidate)) {
+      return candidate
+    }
   }
-  throw createValidationError('当日销售单号已用尽')
+  throw createValidationError('当日单号已用尽')
 }
 
-function roundQty(value: number): number {
+export function roundQty(value: number): number {
   return Math.round(value * 10000) / 10000
 }
 
-function rowToOrder(row: Record<string, unknown>): SalesOrder {
+export function rowToOrder(row: Record<string, unknown>): SalesOrder {
   return {
     id: Number(row.id),
     orderNo: String(row.order_no ?? ''),
     date: String(row.date ?? ''),
     status: String(row.status ?? 'DRAFT') as SalesOrderStatus,
+    docType: String(row.doc_type ?? 'OUT') as SalesDocType,
+    sourceOrderId: Number(row.source_order_id ?? 0),
+    sourceOrderNo: String(row.source_order_no ?? ''),
+    reversedById: Number(row.reversed_by_id ?? 0),
+    reversedByNo: String(row.reversed_by_no ?? ''),
+    reason: String(row.reason ?? ''),
     customerId: Number(row.customer_id ?? 0),
     customerName: String(row.customer_name ?? ''),
     ledgerId: Number(row.ledger_id ?? 0),
@@ -609,9 +704,10 @@ function rowToOrder(row: Record<string, unknown>): SalesOrder {
   }
 }
 
-function rowToItem(row: Record<string, unknown>): SalesOrderItem {
+export function rowToItem(row: Record<string, unknown>): SalesOrderItem {
   return {
     id: Number(row.id),
+    sourceItemId: Number(row.source_item_id ?? 0),
     goodsId: Number(row.goods_id ?? 0),
     code: String(row.code ?? ''),
     spec: String(row.spec ?? ''),

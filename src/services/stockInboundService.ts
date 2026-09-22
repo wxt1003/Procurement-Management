@@ -6,10 +6,16 @@
  */
 import { apiGet, apiPost, apiPut, toQueryString } from './api'
 import type {
+  InboundReturnablePrepared,
+  InboundReversalPreview,
+  InboundReversalResult,
   LedgerSuggestion,
   PagedResult,
   PendingInboundGroup,
   PendingInboundStats,
+  PurchaseReturnDto,
+  PurchaseReturnResult,
+  ReversalDto,
   StockInboundFilters,
   StockInboundLineDto,
   StockInboundOrder,
@@ -95,4 +101,33 @@ export async function bindIntendedLedger(recordId: number, ledgerId: number | nu
   return apiPut<{ recordId: number; ledgerId: number | null }>(
     `/api/stock-inbound/records/${recordId}/ledger`, { ledgerId },
   )
+}
+
+/* ── 采购退货与红冲入库单 ─────────────────────────────────── */
+
+/** 取原入库单的可退明细，附当前结存。不兜底——没有可退量就无从校验 */
+export async function preparePurchaseReturn(sourceOrderId: number): Promise<InboundReturnablePrepared> {
+  return apiGet<InboundReturnablePrepared>(`/api/stock-inbound/orders/${sourceOrderId}/returnable`)
+}
+
+/**
+ * 开采购退货单并立即过账。和入库单一样没有草稿态。
+ * 需要 stock.outbound.create（货出库，和开销售出库单同一类权力）。
+ */
+export async function createPurchaseReturn(data: PurchaseReturnDto): Promise<PurchaseReturnResult> {
+  return apiPost<PurchaseReturnResult>('/api/purchase-returns', data)
+}
+
+/**
+ * 红冲入库单预检。
+ * 逐行给出当前结存与「会不会转负」——货已卖出后冲销当初的入库单必然打负，
+ * 这是最容易被忽略的一种，必须先摆出来。
+ */
+export async function previewInboundReversal(id: number): Promise<InboundReversalPreview> {
+  return apiGet<InboundReversalPreview>(`/api/stock-inbound/orders/${id}/reversal-preview`)
+}
+
+/** 整单红冲入库单。需要 stock.reverse 权限 */
+export async function reverseInboundOrder(id: number, data: ReversalDto): Promise<InboundReversalResult> {
+  return apiPost<InboundReversalResult>(`/api/stock-inbound/orders/${id}/reverse`, data)
 }

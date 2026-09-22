@@ -35,6 +35,14 @@ import {
   setGoodsPrices,
   updatePriceTier,
   createSalesOrder,
+  createSalesReturn,
+  createPurchaseReturn,
+  preparePurchaseReturn,
+  previewInboundReversal,
+  reverseInboundOrder,
+  prepareSalesReturn,
+  previewSalesReversal,
+  reverseSalesOrder,
   deleteSalesOrder,
   getSalesOrder,
   getSalesOrders,
@@ -847,10 +855,45 @@ async function routeProtectedRequest(
     return
   }
 
+  /* 采购退货与入库单红冲。全部排在 /api/stock-inbound/orders/:id 之前 */
+
+  if (req.method === 'GET' && /^\/api\/stock-inbound\/orders\/\d+\/returnable$/.test(pathname)) {
+    requireAuth(req)
+    const id = readRouteId(pathname.slice(0, -'/returnable'.length), '/api/stock-inbound/orders/')
+    sendJson(res, 200, { ok: true, data: preparePurchaseReturn(context.db, id) })
+    return
+  }
+
+  if (req.method === 'GET' && /^\/api\/stock-inbound\/orders\/\d+\/reversal-preview$/.test(pathname)) {
+    requireAuth(req)
+    const id = readRouteId(pathname.slice(0, -'/reversal-preview'.length), '/api/stock-inbound/orders/')
+    sendJson(res, 200, { ok: true, data: previewInboundReversal(context.db, id) })
+    return
+  }
+
+  // 红冲入库单会扣库存，而且是「货已卖出后冲销」这类最易打负的场景
+  if (req.method === 'POST' && /^\/api\/stock-inbound\/orders\/\d+\/reverse$/.test(pathname)) {
+    const user = requireAuth(req)
+    assertPermission(context.db, user.id, PERMISSION_KEYS.STOCK_REVERSE)
+    const id = readRouteId(pathname.slice(0, -'/reverse'.length), '/api/stock-inbound/orders/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: reverseInboundOrder(context.db, id, body ?? {}, user.id) })
+    return
+  }
+
   if (req.method === 'GET' && pathname.startsWith('/api/stock-inbound/orders/')) {
     requireAuth(req)
     const id = readRouteId(pathname, '/api/stock-inbound/orders/')
     sendJson(res, 200, { ok: true, data: getInboundOrder(context.db, id) })
+    return
+  }
+
+  // 采购退货 = 货出库，和开销售出库单同一类权力
+  if (req.method === 'POST' && pathname === '/api/purchase-returns') {
+    const user = requireAuth(req)
+    assertPermission(context.db, user.id, PERMISSION_KEYS.STOCK_OUTBOUND_CREATE)
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: createPurchaseReturn(context.db, body ?? {}, user.id) })
     return
   }
 
@@ -1008,6 +1051,45 @@ async function routeProtectedRequest(
   if (req.method === 'GET' && pathname === '/api/sales-orders') {
     requireAuth(req)
     sendJson(res, 200, { ok: true, data: getSalesOrders(context.db, readSalesOrderFilters(url)) })
+    return
+  }
+
+  /* ── 进销存 · 销售退货与红冲 ──
+     全部排在 /api/sales-orders/:id 之前，否则会被那条前缀路由吃掉 */
+
+  if (req.method === 'GET' && /^\/api\/sales-orders\/\d+\/returnable$/.test(pathname)) {
+    requireAuth(req)
+    const id = readRouteId(pathname.slice(0, -'/returnable'.length), '/api/sales-orders/')
+    sendJson(res, 200, { ok: true, data: prepareSalesReturn(context.db, id) })
+    return
+  }
+
+  // 退货让库存回补，和入库审核同一类权力
+  if (req.method === 'POST' && pathname === '/api/sales-returns') {
+    const user = requireAuth(req)
+    assertPermission(context.db, user.id, PERMISSION_KEYS.STOCK_INBOUND_APPROVE)
+    const body = await readJsonBody(req)
+    sendJson(res, 200, {
+      ok: true,
+      data: createSalesReturn(context.db, { ...body, operatorId: user.id }),
+    })
+    return
+  }
+
+  if (req.method === 'GET' && /^\/api\/sales-orders\/\d+\/reversal-preview$/.test(pathname)) {
+    requireAuth(req)
+    const id = readRouteId(pathname.slice(0, -'/reversal-preview'.length), '/api/sales-orders/')
+    sendJson(res, 200, { ok: true, data: previewSalesReversal(context.db, id) })
+    return
+  }
+
+  // 红冲影响面最大：整单反转 + 原单永久只读 + 不计入销售统计
+  if (req.method === 'POST' && /^\/api\/sales-orders\/\d+\/reverse$/.test(pathname)) {
+    const user = requireAuth(req)
+    assertPermission(context.db, user.id, PERMISSION_KEYS.STOCK_REVERSE)
+    const id = readRouteId(pathname.slice(0, -'/reverse'.length), '/api/sales-orders/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: reverseSalesOrder(context.db, id, body ?? {}, user.id) })
     return
   }
 

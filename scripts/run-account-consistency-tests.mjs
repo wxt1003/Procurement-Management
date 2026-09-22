@@ -27,6 +27,7 @@ const tests = [
   'backend/stock-inbound.test.ts',
   'backend/sales.test.ts',
   'backend/sales-api.test.ts',
+  'backend/stock-return.test.ts',
   'backend/supplier-contact.test.ts',
   'backend/payment-method-guard.test.ts',
   'backend/payment-method-order.test.ts',
