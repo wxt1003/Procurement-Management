@@ -88,25 +88,36 @@ const customerOptions = computed(() =>
 )
 
 /**
- * 已归档的账本不进下拉。
+ * 取该客户可开单的送货地址。**已归档的在这里就滤掉，不进 `ledgers`。**
  *
  * 归档账本记不了欠款（`createDebtTransaction` 会拒），但库存照扣——
- * 选中它就会走进「货发出去了、账记不上」的死局。后端建单时也会拦一道，
- * 这里只是别让人先选中再被拒。
+ * 选中它就会走进「货发出去了、账记不上」的死局。后端建单时也会拦一道。
+ *
+ * `keepLedgerId` 是唯一的例外：打开一张已有单据时，它自己挂的那个账本
+ * 必须留下，哪怕后来被归档了——否则历史单的送货地址会整个显示不出来。
  */
+async function loadSelectableLedgers(customerId: number, keepLedgerId = 0) {
+  const all = await getLedgersByCustomer(customerId)
+  archivedLedgerCount.value = all.filter(
+    l => l.status === 'ARCHIVED' && l.id !== keepLedgerId,
+  ).length
+  return all.filter(l => l.status !== 'ARCHIVED' || l.id === keepLedgerId)
+}
+
+/** 本次加载被滤掉的归档地址数，用来解释「为什么这个客户没有地址可选」 */
+const archivedLedgerCount = ref(0)
+
 const ledgerOptions = computed(() =>
-  ledgers.value
-    .filter(l => l.status !== 'ARCHIVED')
-    .map(l => ({
-      label: l.address,
-      value: l.id,
-      subtext: [l.recipient, l.recipientPhone].filter(Boolean).join(' · '),
-    })),
+  ledgers.value.map(l => ({
+    label: l.address,
+    value: l.id,
+    subtext: [l.recipient, l.recipientPhone].filter(Boolean).join(' · '),
+  })),
 )
 
-/** 可选地址为 0 但客户名下确实有账本 = 全被归档了，要说清楚而不是显示空下拉 */
+/** 一个可选地址都没有，但确实滤掉了归档的 = 该客户的地址全归档了 */
 const allLedgersArchived = computed(
-  () => ledgers.value.length > 0 && ledgerOptions.value.length === 0,
+  () => ledgers.value.length === 0 && archivedLedgerCount.value > 0,
 )
 
 const selectedCustomer = computed(() => customers.value.find(c => c.id === form.customerId) ?? null)
@@ -210,14 +221,15 @@ function onPriceInput() {
 async function onCustomerChange() {
   form.ledgerId = 0
   ledgers.value = []
+  archivedLedgerCount.value = 0
   resetEntrySelection()
   if (!form.customerId) return
 
   ledgersLoading.value = true
   try {
-    ledgers.value = await getLedgersByCustomer(form.customerId)
+    ledgers.value = await loadSelectableLedgers(form.customerId)
     // 只有一个可用地址就直接选上——多点一次没有信息量
-    if (ledgerOptions.value.length === 1) form.ledgerId = Number(ledgerOptions.value[0].value)
+    if (ledgers.value.length === 1) form.ledgerId = ledgers.value[0].id
   } finally {
     ledgersLoading.value = false
   }
@@ -322,6 +334,7 @@ const overdraftLines = computed(
 watch(() => props.visible, async (open) => {
   if (!open) return
   clearEntry()
+  archivedLedgerCount.value = 0
   const [customerList, warehouseList] = await Promise.all([getCustomers(), getWarehouses()])
   customers.value = customerList
   warehouses.value = warehouseList
@@ -332,8 +345,9 @@ watch(() => props.visible, async (open) => {
     form.ledgerId = props.editing.ledgerId
     form.warehouseId = props.editing.warehouseId
     form.remark = props.editing.remark
+    // 保留本单自己挂的账本：它后来可能被归档了，滤掉的话送货地址会整个空掉
     ledgers.value = props.editing.customerId
-      ? await getLedgersByCustomer(props.editing.customerId)
+      ? await loadSelectableLedgers(props.editing.customerId, props.editing.ledgerId)
       : []
     items.value = (props.editing.items ?? []).map(item => ({
       goodsId: item.goodsId,
@@ -373,8 +387,17 @@ watch(() => props.visible, async (open) => {
 async function applyPrefillLedger(ledgerId: number) {
   const hit = (await getLedgers()).find(l => l.id === ledgerId)
   if (!hit) return
+  // 入库时绑的账本后来被归档了就不预填——预填一个开不了单的地址只会更费解
+  if (hit.status === 'ARCHIVED') {
+    appToast.warn(
+      '这批货登记的送货地址已归档',
+      `「${hit.address}」已归档，不能开单。请另选地址，或先到「地址账本」恢复它。`,
+      6000,
+    )
+    return
+  }
   form.customerId = hit.customerId
-  ledgers.value = await getLedgersByCustomer(hit.customerId)
+  ledgers.value = await loadSelectableLedgers(hit.customerId)
   form.ledgerId = ledgerId
 }
 
