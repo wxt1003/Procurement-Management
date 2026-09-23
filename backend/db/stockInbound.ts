@@ -185,8 +185,9 @@ export function getPendingInboundStats(db: AppDatabase): PendingInboundStats {
       COALESCE(SUM(CASE WHEN submit_status IN (?, ?) THEN 1 ELSE 0 END), 0) AS lineCount,
       COUNT(DISTINCT CASE WHEN submit_status IN (?, ?) THEN date || '|' || supplier_id END) AS groupCount,
       COALESCE(SUM(CASE WHEN submit_status IN (?, ?)
-        -- 备货型只有提到手的货才能入库，上限是已提货量而不是开单量
-        THEN MAX(0, (CASE WHEN order_id IS NULL THEN qty ELSE picked_qty END) - received_qty)
+        -- 备货型只有提到手的货才能入库，上限是已提货量而不是开单量；
+        -- 已结清的短收量不会再入库，要扣掉（口径同 inboundCapOf）
+        THEN MAX(0, (CASE WHEN order_id IS NULL THEN qty ELSE picked_qty END) - received_qty - short_qty)
         ELSE 0 END), 0) AS pendingQty,
       COALESCE(SUM(CASE WHEN submit_status = ? THEN 1 ELSE 0 END), 0) AS rejectedLines,
       COALESCE(SUM(CASE WHEN submit_status = ? AND order_id IS NOT NULL AND picked_qty < qty
@@ -386,7 +387,7 @@ export function approveInbound(
     `)
     const updateRecord = db.prepare(`
       UPDATE purchase_records
-      SET received_qty = ?, submit_status = ?, stock_status = 1, color_code = ?
+      SET received_qty = ?, short_qty = ?, submit_status = ?, stock_status = 1, color_code = ?
       WHERE id = ?
     `)
 
@@ -430,19 +431,25 @@ export function approveInbound(
       /*
        * 实收量**累加**，不是覆盖——备货型一条明细会分多次提货、多次入库。
        *
+       * **本批少收的量当场结清**，记进 short_qty：它是破损/少发，已经在入库单
+       * 明细上记了差异和原因（短收只在那里显示，钱线下处理），不会再入库。
+       * 不结清的话，差额会一直挂在「已提 − 已入」里——提完最后一批后记录
+       * 永远到不了已入库，改一下采购单还会让这批并不存在的货重新冒进队列。
+       *
        * 状态分两种情况：
-       * · 直发型一次入完就结束。实收少于开单量是破损/少发，不会再补货，
-       *   所以直接「已入库」。
-       * · 备货型只有入满开单量才算完；还没入满就回到 0（当前没有可入库量），
-       *   等下次登记提货时由 syncInboundStatus 自动放回队列。
-       *   不留在待审，是因为这批货已经审完了——本批少收的那部分是破损/少发，
-       *   不该挂在队列里等人再审一遍。
+       * · 直发型一次入完就结束，直接「已入库」。
+       * · 备货型「入库 + 短收」覆盖了开单量才算完；没覆盖就回到 0（等下一批），
+       *   下次登记提货时由 syncInboundStatus 自动放回队列。
        */
       const cap = inboundCapOf(record)
       const newReceived = roundQty(cap.received + item.receivedQty)
-      const done = cap.isStocking ? newReceived >= roundQty(Number(record.qty ?? 0)) : true
+      const newShort = roundQty(cap.short + Math.max(0, item.orderedQty - item.receivedQty))
+      const done = cap.isStocking
+        ? roundQty(newReceived + newShort) >= roundQty(Number(record.qty ?? 0))
+        : true
       updateRecord.run(
         newReceived,
+        newShort,
         done ? SUBMIT_STATUS.RECEIVED : SUBMIT_STATUS.DRAFT,
         item.colorCode,
         recordId,

@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20260925
+export const CURRENT_SCHEMA_VERSION = 20260926
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -846,6 +846,10 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   // ── M2 采购入库审核流 ────────────────────────────────────────────────
   // 已入库汇总，回写模式与 picked_qty 一致（purchaseOrder.ts 已在生产验证）
   { table: 'purchase_records', column: 'received_qty', definition: 'REAL NOT NULL DEFAULT 0' },
+  // 累计短收量：审核时实收少于本次应收的差额（破损/少发），当场结清。
+  // 不结清的话备货型的差额会一直挂在「已提 − 已入」里，记录永远到不了已入库。
+  // 只供内部计算可入库量，界面不显示——短收明细看入库单详情；钱线下处理
+  { table: 'purchase_records', column: 'short_qty', definition: 'REAL NOT NULL DEFAULT 0' },
   // 0草稿 1待审核 2已入库 3已驳回 9历史冻结（切换日之前的存量记录，不进审核流）
   { table: 'purchase_records', column: 'submit_status', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'purchase_records', column: 'submitted_by', definition: 'INTEGER NOT NULL DEFAULT 0' },

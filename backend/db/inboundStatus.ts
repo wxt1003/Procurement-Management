@@ -42,14 +42,20 @@ export const SUBMIT_STATUS = {
  *
  * 把上限算错的后果是能入库的比实际到货的多——库存凭空多出来，而且要到盘点
  * 才发现。
+ *
+ * **短收量要从上限里扣掉**。审核时实收少于本次应收（破损/少发），差额当场结清
+ * 记进 `short_qty`。不扣的话备货型的差额会一直挂在「已提 − 已入」里：提完最后
+ * 一批后记录永远到不了已入库，改一下采购单还会让这批并不存在的货重新冒进队列。
  */
 export function inboundCapOf(record: {
   order_id?: unknown
   qty?: unknown
   picked_qty?: unknown
   received_qty?: unknown
+  short_qty?: unknown
 }) {
   const received = roundQty(Number(record.received_qty ?? 0))
+  const short = roundQty(Number(record.short_qty ?? 0))
   const isStocking = record.order_id != null
   const ceiling = isStocking
     ? roundQty(Number(record.picked_qty ?? 0))
@@ -59,8 +65,12 @@ export function inboundCapOf(record: {
     /** 备货型 = 已提货量，直发型 = 开单量 */
     ceiling,
     received,
+    /** 累计短收，已经结清、不会再入库的量 */
+    short,
     /** 本次还能入多少 */
-    remaining: roundQty(ceiling - received),
+    remaining: Math.max(0, roundQty(ceiling - received - short)),
+    /** 开单量是否已经全部了结（入库 + 短收）。备货型据此判定「已入库」 */
+    settled: roundQty(received + short) >= roundQty(Number(record.qty ?? 0)),
   }
 }
 
@@ -75,7 +85,7 @@ export function inboundCapOf(record: {
  */
 export function syncInboundStatus(db: AppDatabase, recordId: number, clearRejection = false) {
   const row = db.prepare(`
-    SELECT id, order_id, qty, picked_qty, received_qty, submit_status
+    SELECT id, order_id, qty, picked_qty, received_qty, short_qty, submit_status
     FROM purchase_records WHERE id = ?
   `).get(recordId) as Record<string, unknown> | undefined
   if (!row) return
@@ -89,8 +99,9 @@ export function syncInboundStatus(db: AppDatabase, recordId: number, clearReject
   let next: number
   if (cap.isStocking) {
     // 备货型的「已入库」由数量推出而不是终态：采购单改大开单量后，
-    // 这一行应该重新打开，否则多出来的那部分永远入不了库
-    if (cap.received > 0 && cap.received >= qty) next = SUBMIT_STATUS.RECEIVED
+    // 这一行应该重新打开，否则多出来的那部分永远入不了库。
+    // 了结 = 入库 + 短收覆盖了开单量；只看入库量的话，有过短收的行永远关不掉
+    if (cap.received > 0 && cap.settled) next = SUBMIT_STATUS.RECEIVED
     else if (status === SUBMIT_STATUS.REJECTED && !clearRejection) next = status
     else next = cap.remaining > 0 ? SUBMIT_STATUS.PENDING : SUBMIT_STATUS.DRAFT
   } else {

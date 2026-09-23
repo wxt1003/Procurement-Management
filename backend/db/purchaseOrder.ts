@@ -30,6 +30,7 @@ import {
   lookupGoodsSpecUnit,
 } from './goods'
 import {
+  inboundCapOf,
   syncInboundStatus,
 } from './inboundStatus'
 import {
@@ -221,11 +222,11 @@ ${PURCHASE_ORDER_JOIN_SQL}
         ...purchase,
         remainingQty: purchase.qty - purchase.pickedQty,
         /**
-         * 可入库的数量 = 已提货 − 已入库。
-         * 备货型只有提到手的货才能入库，所以上限是提货量而不是开单量
-         * （口径与 stockInbound.ts 的 inboundCapOf 一致）。
+         * 可入库的数量 = 已提货 − 已入库 − 已结清的短收。
+         * 直接用 inboundCapOf 算，不在这里另写一遍公式——两处口径一旦分叉，
+         * 采购单上显示的可入库量就和待入库队列对不上。
          */
-        inboundableQty: Math.max(0, Math.round((purchase.pickedQty - (purchase.receivedQty ?? 0)) * 10000) / 10000),
+        inboundableQty: inboundCapOf(item).remaining,
       }
     }),
     pickups: pickups.map(rowToPurchasePickup),

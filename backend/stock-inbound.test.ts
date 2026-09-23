@@ -365,6 +365,63 @@ try {
   createPurchasePickup(database, { recordId: stockItemId, date: '2026-09-26', qty: 50 })
   assert.ok(inQueue(database, stockItemId), '多订的那部分提货后应能继续入库')
 
+  /* ── 12b. 短收当场结清，不挂在「已提 − 已入」里 ───────────────
+     用户实测发现：提 140 收 138（破损）后，这一行永远停在「等下批提货」，
+     可提货量早就是 0，没有下一批了。差额必须在审核时结清。 */
+  const shortOrder = createPurchaseOrder(database, {
+    date: '2026-09-27', supplierId: 5, supplierName: '华亿',
+    items: [
+      { goodsId: tileB.id, code: tileB.code, spec: tileB.spec, unit: '片', qty: 140, price: 4.6 },
+      { goodsId: tile.id, code: tile.code, spec: tile.spec, unit: '片', qty: 300, price: 4.6 },
+    ],
+  })
+  const [shortAll, shortPart] = getPurchaseOrder(database, shortOrder.id).items.map(item => item.id)
+  const shortRow = (id: number) => database.prepare(
+    'SELECT received_qty, short_qty, submit_status FROM purchase_records WHERE id = ?',
+  ).get(id) as { received_qty: number; short_qty: number; submit_status: number }
+
+  // 一次提完 140，审核只收 138
+  createPurchasePickup(database, { recordId: shortAll, date: '2026-09-27', qty: 140 })
+  approveInbound(database, {
+    warehouseId, lines: [{ recordId: shortAll, receivedQty: 138, diffReason: '破损' }],
+  }, bob.id)
+  assert.equal(shortRow(shortAll).short_qty, 2, '短收的 2 片应当场结清')
+  assert.equal(
+    shortRow(shortAll).submit_status, SUBMIT_STATUS.RECEIVED,
+    '入库 138 + 短收 2 = 开单 140，应该了结为已入库，而不是停在「等下批提货」',
+  )
+  assert.equal(getPurchaseOrder(database, shortOrder.id).items[0].inboundableQty, 0, '采购单上不该再显示有可入库量')
+
+  // 改一下采购单（触发重新判定），那 2 片不该重新冒进队列
+  updatePurchaseOrder(database, shortOrder.id, {
+    date: '2026-09-27', supplierId: 5, supplierName: '华亿', remark: '改个备注',
+    items: getPurchaseOrder(database, shortOrder.id).items.map(item => ({
+      id: item.id, goodsId: item.goodsId, code: item.code, spec: item.spec,
+      unit: item.unit, colorCode: item.colorCode, qty: item.qty, price: item.price,
+    })),
+  })
+  assert.ok(!inQueue(database, shortAll), '已结清的短收不该因为改单重新进队列')
+  assert.equal(shortRow(shortAll).submit_status, SUBMIT_STATUS.RECEIVED)
+
+  // 分批：提 100 收 90，再提 50——第二批可入库量应是 50，不是 60
+  createPurchasePickup(database, { recordId: shortPart, date: '2026-09-27', qty: 100 })
+  approveInbound(database, {
+    warehouseId, lines: [{ recordId: shortPart, receivedQty: 90, diffReason: '少发' }],
+  }, bob.id)
+  assert.equal(shortRow(shortPart).short_qty, 10)
+  assert.equal(shortRow(shortPart).submit_status, SUBMIT_STATUS.DRAFT, '还有 200 没提，等下一批')
+  createPurchasePickup(database, { recordId: shortPart, date: '2026-09-28', qty: 50 })
+  const secondBatch = getPendingInbound(database).flatMap(g => g.lines).find(l => l.recordId === shortPart)
+  assert.equal(secondBatch?.remainingQty, 50, '上一批短收的 10 片不该并进这一批的应收量')
+
+  // 直发型短收同样记下来（界面不显示，入库单详情里有差异），状态照常是已入库
+  const shortDirect = mkRecord({ date: '2026-09-27', qty: 100 })
+  approveInbound(database, {
+    warehouseId, lines: [{ recordId: shortDirect.id, receivedQty: 50, diffReason: '色号不符' }],
+  }, bob.id)
+  assert.equal(shortRow(shortDirect.id).short_qty, 50)
+  assert.equal(shortRow(shortDirect.id).submit_status, SUBMIT_STATUS.RECEIVED)
+
   /* ── 13. 存量草稿一次性迁移进队列 ──────────────────────────
      去掉提交那天，库里还有几条卡在草稿里的记录，要一次性放进队列。
      只跑一次：否则每次启动都会把备货型本批少收的量反复塞回队列。 */
@@ -385,6 +442,21 @@ try {
     recordById(database, stale2.id).submitStatus, SUBMIT_STATUS.DRAFT,
     '迁移只跑一次，之后启动不该再扫',
   )
+
+  /* ── 14. 短收回填：加列之前审过的记录 ─────────────────────
+     模拟生产库里的 551：短收只记在入库单明细上，进货记录没结清，停在 0。 */
+  database.prepare('UPDATE purchase_records SET short_qty = 0, submit_status = 0 WHERE id = ?').run(shortAll)
+  database.prepare('UPDATE purchase_records SET short_qty = 0 WHERE id = ?').run(shortDirect.id)
+  database.prepare("DELETE FROM app_settings WHERE key = 'inbound_short_qty_backfilled'").run()
+  database.close()
+  db = openAppDatabase(dbPath)
+  database = db
+  assert.equal(shortRow(shortAll).short_qty, 2, '应从入库单明细的差异回填短收')
+  assert.equal(shortRow(shortAll).submit_status, SUBMIT_STATUS.RECEIVED, '回填后备货型应了结为已入库')
+  assert.equal(shortRow(shortDirect.id).short_qty, 50)
+  assert.equal(shortRow(shortDirect.id).submit_status, SUBMIT_STATUS.RECEIVED, '直发型状态不受影响')
+  // 没有短收的记录不该被动到
+  assert.equal(shortRow(stockItemId).short_qty, 0, '全额入库的行不该被回填出短收')
 
   console.log('M2 采购入库审核流测试通过')
 } finally {

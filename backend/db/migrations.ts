@@ -126,6 +126,43 @@ export function autoQueuePurchaseDrafts(db: AppDatabase) {
   })()
 }
 
+/**
+ * 回填短收量（short_qty），并据此重新判定入库状态。
+ *
+ * 加这一列之前，审核时少收的差额只记在入库单明细的「差异 + 原因」上，
+ * 没有回写进货记录。备货型因此一直挂着一个并不存在的「可入库量」：
+ * 提完最后一批后记录永远到不了已入库（实测 551：提 140 收 138，停在「等下批提货」）。
+ *
+ * 短收的事实来源就是入库单明细：每次审核的 ordered_qty 是当时的应收量，
+ * received_qty 是实收，差额即那一批的短收。只算采购入库单（doc_type = 'IN'）——
+ * 退货与红冲单的明细也挂着 record_id，但那不是短收。
+ *
+ * **一次性**，靠 app_settings 标记。之后的短收由 approveInbound 当场写入。
+ */
+export function backfillPurchaseShortQty(db: AppDatabase) {
+  if (!tableExists(db, 'purchase_records') || !tableExists(db, 'stock_inbound_items')) return
+  if (!tableColumns(db, 'purchase_records').has('short_qty')) return
+  if (!tableColumns(db, 'stock_inbound_orders').has('doc_type')) return
+  if (getSetting(db, 'inbound_short_qty_backfilled')) return
+
+  db.transaction(() => {
+    const rows = db.prepare(`
+      SELECT i.record_id AS id, SUM(i.ordered_qty - i.received_qty) AS short
+      FROM stock_inbound_items i
+      JOIN stock_inbound_orders o ON o.id = i.order_id
+      WHERE o.doc_type = 'IN' AND i.ordered_qty > i.received_qty
+      GROUP BY i.record_id
+    `).all() as Array<{ id: number; short: number }>
+    const update = db.prepare('UPDATE purchase_records SET short_qty = ? WHERE id = ?')
+    for (const row of rows) {
+      update.run(Math.round(Number(row.short) * 10000) / 10000, row.id)
+      // 备货型结清短收后可能已经了结，要重新判定；直发型本来就是已入库，不受影响
+      syncInboundStatus(db, row.id)
+    }
+    setSetting(db, 'inbound_short_qty_backfilled', nowLocal())
+  })()
+}
+
 export function backfillDepositOrigins(db: AppDatabase) {
   if (!tableExists(db, 'deposit_records') || !tableExists(db, 'account_entries')) return
   db.prepare(`
