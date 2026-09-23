@@ -178,17 +178,22 @@ export interface SalesOrderInput {
 }
 
 export interface SalesReturnLineInput {
-  /** 原单明细行 id。退货必须逐行对得上原单，不允许凭空加行 */
-  sourceItemId?: unknown
-  /** 本次退货量。0 或留空 = 这行不退 */
+  goodsId?: unknown
+  /** 必须是这个地址卖出过的批次——退回的货就是当初发出去的那批 */
+  colorCode?: unknown
+  /** 本次退货量。0 或留空 = 这行不退。分摊到哪几张原单由系统决定 */
   qty?: unknown
 }
 
+/**
+ * 销售退货按**地址**开：一个工地完工后一次退回，货往往跨很多张销售单。
+ * 退货员只填「哪个编号、哪个色号、退多少」，不用管出自哪张原单。
+ */
 export interface SalesReturnInput {
-  /** 原销售出库单 id，必填 */
-  sourceOrderId?: unknown
+  /** 地址账本 id，必填。客户由账本反查 */
+  ledgerId?: unknown
   date?: unknown
-  /** 退货原因，必填（色差 / 破损 / 多发 / 客户取消 / 规格不符） */
+  /** 退货原因，选填（完工退货 / 色差 / 破损 / 多发 / 客户取消 / 规格不符） */
   reason?: unknown
   warehouseId?: unknown
   remark?: unknown

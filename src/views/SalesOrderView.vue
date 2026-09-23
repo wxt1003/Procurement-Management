@@ -57,7 +57,8 @@ const busyId = ref(0)
 const prefillLedgerId = ref(0)
 
 const returnVisible = ref(false)
-const returnSource = ref<SalesOrder | null>(null)
+/** 退货按地址开。从某张销售单点「退货」进来时预选它的地址，从页签入口进来为 0 */
+const returnLedgerId = ref(0)
 const reversalVisible = ref(false)
 const reversalPreview = ref<SalesReversalPreview | null>(null)
 const reversalBusy = ref(false)
@@ -157,14 +158,16 @@ async function openEdit(order: SalesOrder) {
  * 确认框里列出行数与金额，比事后发现库存被扣了要好。
  */
 function confirmPost(order: SalesOrder) {
+  const isReturn = order.docType === 'RETURN'
   confirmDanger({
-    header: '过账销售单',
+    header: isReturn ? '过账退货单' : '过账销售单',
     message:
       `确认过账这张单？\n\n`
       + `${order.customerName} · ${order.address}\n`
       + `${order.itemCount} 行明细，数量 ${order.totalQty}，金额 ¥${formatMoney(order.totalCents / 100)}。\n\n`
-      + '过账后直接扣减库存，并分配正式单号，不可撤销——'
-      + '如需更正只能开销售退货单或红冲。',
+      + (isReturn
+        ? '过账后库存回补，并分配正式单号（XSTHD），不可撤销。'
+        : '过账后直接扣减库存，并分配正式单号，不可撤销——如需更正只能开销售退货单或红冲。'),
     acceptLabel: '确认过账',
     onAccept: async () => {
       busyId.value = order.id
@@ -180,10 +183,16 @@ function confirmPost(order: SalesOrder) {
             6000,
           )
         } else {
-          appToast.success('已过账出库', `${result.order.orderNo} · ${order.itemCount} 行`, 3000)
+          appToast.success(
+            isReturn ? '退货已过账，库存已回补' : '已过账出库',
+            `${result.order.orderNo} · ${order.itemCount} 行`, 3000,
+          )
         }
         await refreshAll()
-        askRecordDebt(result.order)
+        // 出库问「记欠款」，退货问「冲减欠款」——方向相反，不能共用一个弹窗。
+        // M4 时共用过，结果退货反而给客户加了欠款（生产库 debt_transactions #447）
+        if (isReturn) askOffsetDebt(result.order)
+        else askRecordDebt(result.order)
       } catch (err) {
         appToast.error('过账失败', err)
       } finally {
@@ -233,6 +242,47 @@ function askRecordDebt(order: SalesOrder) {
   })
 }
 
+/**
+ * 退货过账后问一句要不要同时冲减这个地址的欠款。
+ *
+ * 和出库那边一样**预填 + 人工确认，不自动写账**：货退回来了，钱可能是冲欠款，
+ * 也可能是当场退现金，只有人知道。
+ *
+ * 记法沿用外部进销存留下的约定（欠款账本里已有 19 笔 XSTHD）：
+ * **类型「欠款」、金额为负、单号填退货单号**。
+ */
+function askOffsetDebt(order: SalesOrder) {
+  if (!order.ledgerId || order.totalCents <= 0) return
+  const amount = order.totalCents / 100
+  confirm.require({
+    header: '同时冲减这个地址的欠款？',
+    message:
+      `${order.customerName} · ${order.address}\n\n`
+      + `退货单 ${order.orderNo}，退款 ¥${formatMoney(amount)}。\n\n`
+      + `冲减后这个地址的欠款减少 ¥${formatMoney(amount)}。`
+      + '如果已经当场退了现金，选「不冲减」。',
+    icon: 'pi pi-question-circle',
+    acceptLabel: '冲减欠款',
+    rejectLabel: '不冲减',
+    accept: async () => {
+      try {
+        await createDebtTransaction({
+          ledgerId: order.ledgerId,
+          type: 'DEBT',
+          amount: -amount,
+          date: order.date,
+          orderNo: order.orderNo,
+          remark: order.reason ? `退货：${order.reason}` : '退货',
+        })
+        appToast.success('已冲减欠款', `${order.customerName} −¥${formatMoney(amount)}`, 3000)
+      } catch (err) {
+        // 记账失败不影响已经过账的退货单，说清楚就行；已归档的账本会走到这里
+        appToast.error('欠款未冲减（退货单已过账，库存不受影响）', err)
+      }
+    },
+  })
+}
+
 function confirmVoid(order: SalesOrder) {
   confirmDanger({
     header: '作废销售单',
@@ -272,8 +322,9 @@ async function onSaved() {
 
 /* ── 退货 ───────────────────────────────────────────────────── */
 
-function openReturn(order: SalesOrder) {
-  returnSource.value = order
+/** 行上的「退货」只是快捷方式：打开的是同一个按地址退货的界面，地址预选好 */
+function openReturn(order?: SalesOrder) {
+  returnLedgerId.value = order?.ledgerId ?? 0
   returnVisible.value = true
 }
 
@@ -405,6 +456,17 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
           <FluentIcon name="add" :size="14" />
           <span>新建销售单</span>
         </Button>
+        <!-- 退货按地址开，入口在这里；销售单行上的「退货」只是预选好地址的快捷方式 -->
+        <Button
+          v-if="activeDocType === 'RETURN'"
+          size="small" class="fui-btn-primary"
+          :disabled="!canApproveInbound"
+          :title="canApproveInbound ? '选地址，列出这个工地卖出过的货，填退多少即可' : '需要「审核采购入库」权限——退货会让库存回补'"
+          @click="openReturn()"
+        >
+          <FluentIcon name="add" :size="14" />
+          <span>新建退货单</span>
+        </Button>
       </section>
     </div>
 
@@ -442,7 +504,14 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
           </template>
           <template v-else-if="activeDocType === 'RETURN'">
             <strong>还没有退货单</strong>
-            <span>退货不能凭空开——到「销售出库单」页签找到原单，点那一行的「退货」</span>
+            <span>退货按地址开：选好客户和地址，就会列出这个工地卖出过的货，填退多少即可</span>
+            <Button
+              size="small" class="fui-btn-primary mt-2"
+              :disabled="!canApproveInbound" @click="openReturn()"
+            >
+              <FluentIcon name="add" :size="14" />
+              <span>新建退货单</span>
+            </Button>
           </template>
           <template v-else>
             <strong>还没有红冲记录</strong>
@@ -457,7 +526,7 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
               <th style="width: 96px">日期</th>
               <th style="width: 130px">客户</th>
               <th>送货地址</th>
-              <th v-if="activeDocType !== 'OUT'" style="width: 160px">原单 / 原因</th>
+              <th v-if="activeDocType !== 'OUT'" style="width: 200px">{{ activeDocType === 'RETURN' ? '涉及原单 / 原因' : '原单 / 原因' }}</th>
               <th class="num" style="width: 64px">行数</th>
               <th class="num" style="width: 90px">数量</th>
               <th class="num" style="width: 110px">金额</th>
@@ -476,7 +545,14 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
               <td class="strong">{{ order.customerName || '—' }}</td>
               <td class="muted ellipsis" :title="order.address">{{ order.address || '—' }}</td>
               <td v-if="activeDocType !== 'OUT'" class="ellipsis">
-                <span class="tnum src-no">{{ order.sourceOrderNo || '—' }}</span>
+                <!-- 按地址退货跨多张原单：只列第一张，其余折成「等 N 张」，悬停看全部 -->
+                <span
+                  v-if="order.docType === 'RETURN'"
+                  class="tnum src-no" :title="order.returnSourceNos.join('、')"
+                >
+                  {{ order.returnSourceNos[0] || '—' }}<template v-if="order.returnSourceNos.length > 1"> 等 {{ order.returnSourceNos.length }} 张</template>
+                </span>
+                <span v-else class="tnum src-no">{{ order.sourceOrderNo || '—' }}</span>
                 <span v-if="order.reason" class="src-reason">{{ order.reason }}</span>
               </td>
               <td class="num">{{ order.itemCount }}</td>
@@ -498,8 +574,9 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
               <td class="ctr">
                 <div class="fui-row-actions">
                   <Button text size="small" @click.stop="openEdit(order)">
-                    <FluentIcon :name="order.status === 'DRAFT' ? 'edit' : 'eye'" :size="13" />
-                    <span>{{ order.status === 'DRAFT' ? '编辑' : '查看' }}</span>
+                    <!-- 只有出库单草稿能改；退货草稿带着分摊记录，要改就删了重开 -->
+                    <FluentIcon :name="order.status === 'DRAFT' && order.docType === 'OUT' ? 'edit' : 'eye'" :size="13" />
+                    <span>{{ order.status === 'DRAFT' && order.docType === 'OUT' ? '编辑' : '查看' }}</span>
                   </Button>
                   <Button
                     v-if="order.status === 'DRAFT'"
@@ -575,7 +652,7 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
 
   <SalesReturnModal
     :visible="returnVisible"
-    :source-order="returnSource"
+    :prefill-ledger-id="returnLedgerId"
     @saved="onReturnSaved"
     @close="returnVisible = false"
   />

@@ -30,6 +30,7 @@ import {
   freezeLegacyPurchaseRecords,
   backfillPurchaseShortQty,
   autoQueuePurchaseDrafts,
+  backfillSalesReturnAllocations,
   migrateAccountEntryLineMetadata,
   migrateAccountMoneyToCents,
   migrateAccountPaymentSeparation,
@@ -131,6 +132,7 @@ export function runApiMigrations(
   freezeLegacyPurchaseRecords(db)
   backfillPurchaseShortQty(db)
   autoQueuePurchaseDrafts(db)
+  backfillSalesReturnAllocations(db)
   migrateSpecProfileUnits(db)
   assertDebtDepositUniqueness(db)
   migrateAccountMoneyToCents(db, dbPath, existingSchemaVersion, migrationBackupPath)

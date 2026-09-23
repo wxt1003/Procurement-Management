@@ -106,7 +106,8 @@ export function freezeLegacyPurchaseRecords(db: AppDatabase) {
  * 去掉「提交入库」那天，把还卡在草稿里的进货记录一次性放进待审核队列。
  *
  * 以后新录入的记录由 syncInboundStatus 在写入时自动判定，这里只处理
- * 改造之前留下的存量草稿（上线时有 3 条：两条备货型提货后忘了提交，一条直发型）。
+ * 改造之前留下的存量草稿（上线时有 3 条：一条直发型忘了提交；两条备货型还没提货，
+ * 按规则留在 0）。
  *
  * **一次性**，靠 app_settings 标记。不能每次启动都跑：备货型审完一批后状态回到 0，
  * 本批少收的量（破损/少发）还挂在「已提 − 已入」里，每次启动都扫一遍就会把它
@@ -161,6 +162,29 @@ export function backfillPurchaseShortQty(db: AppDatabase) {
     }
     setSetting(db, 'inbound_short_qty_backfilled', nowLocal())
   })()
+}
+
+/**
+ * 旧版退货（按单张销售单退）迁进分摊表。
+ *
+ * 改成按地址退货之前，退货明细行直接用 source_item_id 指着原单行、按原单价退。
+ * 现在「已退量」「原单是否退过货」只认 sales_return_allocations，不迁的话
+ * 这些老退货就像没发生过一样：原单又能被整单退一遍，也能被红冲——都会重复入账。
+ *
+ * 靠 NOT EXISTS 幂等，每次启动跑一遍也没关系；新退货的 source_item_id 恒为 0，不会被重复迁移。
+ */
+export function backfillSalesReturnAllocations(db: AppDatabase) {
+  if (!tableExists(db, 'sales_return_allocations')) return
+  if (!tableColumns(db, 'sales_order_items').has('source_item_id')) return
+  db.prepare(`
+    INSERT INTO sales_return_allocations (return_item_id, source_item_id, qty, price_cents, amount_cents)
+    SELECT ri.id, ri.source_item_id, ri.qty, ri.price_cents, ri.amount_cents
+    FROM sales_order_items ri
+    JOIN sales_orders r ON r.id = ri.order_id
+    JOIN sales_order_items si ON si.id = ri.source_item_id
+    WHERE r.doc_type = 'RETURN' AND ri.source_item_id <> 0
+      AND NOT EXISTS (SELECT 1 FROM sales_return_allocations a WHERE a.return_item_id = ri.id)
+  `).run()
 }
 
 export function backfillDepositOrigins(db: AppDatabase) {

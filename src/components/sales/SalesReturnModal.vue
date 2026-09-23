@@ -1,130 +1,258 @@
 <script setup lang="ts">
 /**
- * 销售退货录入。形态沿用销售出库单，关键差别是**必须从原单引用**，
- * 不允许凭空开退货单。
+ * 销售退货录入 —— **按地址退货**。
  *
- * 三条约束在界面上就体现出来，不等后端拒：
- * 1. 客户、地址、色号、单价全部随原单带出且不可改——
- *    **色号必须退回原批次**，退回来的货就是当初发出去的那批，
- *    借机换批次会让批次账乱掉；单价换了退款额就对不上。
- * 2. 每行的「本次退」上限 = 原单量 − 已退量，超了当场标红。
- * 3. 退货原因必填。
+ * 实际业务：一个工地服务过程中开很多张销售单，完工后余料一起退回。
+ * 退回的货天然跨很多张单，所以这里不让人去找原单：
  *
- * 保存出来的是草稿，还要再过账才会真正回补库存——和出库单同一套节奏。
+ * 1. 选客户 → 选地址；
+ * 2. 列出这个地址**卖出过、还能退**的「编号 × 色号」（跨所有已过账的出库单汇总）；
+ * 3. 只填「本次退」这一列。出自哪几张原单由系统按「最近的先退」分摊，
+ *    每一片按它当初卖的价退——点行尾的「N 张单」可以看分摊明细，平时不用看。
+ *
+ * 一次退货只出一张 XSTHD 单，不按原单拆。保存出来是草稿，过账才回补库存。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
-import { createSalesReturn, prepareSalesReturn } from '../../services/salesService'
+import FbSearchSelect from '../frappe/FbSearchSelect.vue'
+import { createSalesReturn, prepareLedgerReturn } from '../../services/salesService'
+import { getCustomers, getLedgers, getLedgersByCustomer } from '../../services/debtService'
 import { useAppToast } from '../../composables/useAppToast'
 import { formatMoney } from '../../utils/money'
-import type { ReturnablePrepared, SalesOrder } from '../../types'
+import type { Customer, Ledger, LedgerReturnable, LedgerReturnableLine, SalesOrder } from '../../types'
 
 const props = defineProps<{
   visible: boolean
-  /** 要退货的原销售出库单 */
-  sourceOrder: SalesOrder | null
+  /** 从某张销售单点「退货」进来时，预选它的地址 */
+  prefillLedgerId?: number
 }>()
 
 const emit = defineEmits<{ saved: [order: SalesOrder]; close: [] }>()
 
 const appToast = useAppToast()
 
-/** 原型里定的五个原因。自由填会让事后按原因归类变成不可能 */
-const REASONS = ['色差', '破损', '多发', '客户取消', '规格不符']
+/** 「完工退货」覆盖 95% 的场景，排第一并默认选中；原因整体选填，再点一次可取消 */
+const REASONS = ['完工退货', '色差', '破损', '多发', '客户取消', '规格不符']
 
-const prepared = ref<ReturnablePrepared | null>(null)
+const customers = ref<Customer[]>([])
+const ledgers = ref<Ledger[]>([])
+const customerId = ref(0)
+const ledgerId = ref(0)
+const ledgersLoading = ref(false)
+
+const prepared = ref<LedgerReturnable | null>(null)
 const loading = ref(false)
 const saving = ref(false)
 const date = ref('')
 const reason = ref('')
 const remark = ref('')
-/** 逐行的本次退货量，key = 原单明细行 id */
-const qtyMap = ref<Record<number, string>>({})
+/** 本次退货量，key = `${goodsId}|${colorCode}` */
+const qtyMap = ref<Record<string, string>>({})
+const search = ref('')
+const hideDone = ref(true)
+const expanded = ref<Set<string>>(new Set())
+const qtyInputs = ref<Record<string, HTMLInputElement | null>>({})
 
-const lines = computed(() => prepared.value?.lines ?? [])
+const keyOf = (line: LedgerReturnableLine) => `${line.goodsId}|${line.colorCode}`
 
-/** 全退完了就没什么可做的，界面要直说而不是给一张全是 0 的表 */
-const nothingReturnable = computed(
-  () => prepared.value !== null && prepared.value.totalReturnableQty <= 0,
+const customerOptions = computed(() =>
+  customers.value.map(c => ({ label: c.name, value: c.id, subtext: c.phone })),
 )
 
-function qtyOf(lineId: number): number {
-  const raw = qtyMap.value[lineId]
+/**
+ * 已归档的地址**也列出来**：工地完工 → 退余料 → 归档，顺序不一定。
+ * 归档的账本只是不能再记账，退货本身没问题（冲减欠款那一步会提示）。
+ */
+const ledgerOptions = computed(() =>
+  ledgers.value.map(l => ({
+    label: l.address,
+    value: l.id,
+    subtext: [l.status === 'ARCHIVED' ? '已归档' : '', l.recipient].filter(Boolean).join(' · '),
+  })),
+)
+
+const visibleLines = computed(() => {
+  const keyword = search.value.trim().toLowerCase()
+  return (prepared.value?.lines ?? []).filter(line => {
+    if (hideDone.value && line.returnableQty <= 0 && !qtyOf(line)) return false
+    if (!keyword) return true
+    return line.code.toLowerCase().includes(keyword) || line.colorCode.toLowerCase().includes(keyword)
+  })
+})
+
+const doneCount = computed(() => (prepared.value?.lines ?? []).filter(l => l.returnableQty <= 0).length)
+
+function qtyOf(line: LedgerReturnableLine): number {
+  const raw = qtyMap.value[keyOf(line)]
   if (!raw || !raw.trim()) return 0
   const n = Number(raw)
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
-/** 超额的行。后端也会拒，这里先标红省一次往返 */
-const overLines = computed(
-  () => lines.value.filter(line => qtyOf(line.id) > line.returnableQty),
+/**
+ * 分摊预览：最近的单先退，每片按原单价。
+ *
+ * 这里只是给人看的；**以后端建单时算出来的为准**（salesReturn.ts 的 allocateLifo），
+ * 两边规则一致。保存后的草稿里能看到后端落下的真实分摊。
+ */
+function previewAllocations(line: LedgerReturnableLine) {
+  let left = qtyOf(line)
+  const result: Array<{ orderNo: string; date: string; qty: number; priceCents: number }> = []
+  for (const source of line.sources) {
+    if (left <= 0) break
+    if (source.returnableQty <= 0) continue
+    const take = Math.min(left, source.returnableQty)
+    result.push({ orderNo: source.orderNo, date: source.date, qty: take, priceCents: source.priceCents })
+    left = Math.round((left - take) * 10000) / 10000
+  }
+  return result
+}
+
+function amountOf(line: LedgerReturnableLine) {
+  return previewAllocations(line).reduce((sum, a) => sum + Math.round(a.priceCents * a.qty), 0)
+}
+
+/** 这一行的单价显示：只分摊到一个价就显示那个价，多个价显示「混合」 */
+function priceLabel(line: LedgerReturnableLine) {
+  const allocations = qtyOf(line) > 0 ? previewAllocations(line) : []
+  const prices = new Set((allocations.length ? allocations : line.sources.filter(s => s.returnableQty > 0))
+    .map(a => a.priceCents))
+  if (prices.size === 0) return '—'
+  if (prices.size === 1) return formatMoney([...prices][0] / 100)
+  return '混合'
+}
+
+const overLines = computed(() =>
+  (prepared.value?.lines ?? []).filter(line => qtyOf(line) > line.returnableQty),
 )
 
 const totals = computed(() => {
   let qty = 0
   let cents = 0
-  for (const line of lines.value) {
-    const q = qtyOf(line.id)
+  let lines = 0
+  const orders = new Set<string>()
+  for (const line of prepared.value?.lines ?? []) {
+    const q = qtyOf(line)
+    if (!(q > 0)) continue
+    lines += 1
     qty += q
-    cents += Math.round(line.priceCents * q)
+    cents += amountOf(line)
+    for (const a of previewAllocations(line)) orders.add(a.orderNo)
   }
-  return { qty: Math.round(qty * 10000) / 10000, cents }
+  return { qty: Math.round(qty * 10000) / 10000, cents, lines, orders: orders.size }
 })
 
-const canSave = computed(
-  () => Boolean(reason.value) && totals.value.qty > 0 && overLines.value.length === 0 && !saving.value,
+const canSave = computed(() =>
+  Boolean(ledgerId.value) && totals.value.qty > 0 && overLines.value.length === 0 && !saving.value,
 )
+
+function reset() {
+  prepared.value = null
+  qtyMap.value = {}
+  search.value = ''
+  expanded.value = new Set()
+  reason.value = '完工退货'
+  remark.value = ''
+  date.value = new Date().toISOString().slice(0, 10)
+}
 
 watch(() => props.visible, async (open) => {
   if (!open) return
+  reset()
+  customerId.value = 0
+  ledgerId.value = 0
+  ledgers.value = []
+  customers.value = await getCustomers()
+  if (props.prefillLedgerId) await applyPrefill(props.prefillLedgerId)
+})
+
+async function applyPrefill(id: number) {
+  const hit = (await getLedgers()).find(l => l.id === id)
+  if (!hit) return
+  customerId.value = hit.customerId
+  ledgers.value = await getLedgersByCustomer(hit.customerId)
+  ledgerId.value = id
+  await loadReturnable()
+}
+
+async function onCustomerChange() {
+  ledgerId.value = 0
+  ledgers.value = []
   prepared.value = null
   qtyMap.value = {}
-  reason.value = ''
-  remark.value = ''
-  date.value = new Date().toISOString().slice(0, 10)
-  if (!props.sourceOrder) return
+  if (!customerId.value) return
+  ledgersLoading.value = true
+  try {
+    ledgers.value = await getLedgersByCustomer(customerId.value)
+    // 只有一个地址就直接选上——多点一次没有信息量
+    if (ledgers.value.length === 1) {
+      ledgerId.value = ledgers.value[0].id
+      await loadReturnable()
+    }
+  } finally {
+    ledgersLoading.value = false
+  }
+}
 
+async function loadReturnable() {
+  prepared.value = null
+  qtyMap.value = {}
+  expanded.value = new Set()
+  if (!ledgerId.value) return
   loading.value = true
   try {
-    prepared.value = await prepareSalesReturn(props.sourceOrder.id)
+    prepared.value = await prepareLedgerReturn(ledgerId.value)
   } catch (err) {
-    appToast.error('无法打开退货单', err)
-    emit('close')
+    appToast.error('读取可退清单失败', err)
   } finally {
     loading.value = false
   }
-})
-
-/** 一键把某行剩余可退量填满——常见情形是整行全退 */
-function fillLine(lineId: number, returnableQty: number) {
-  qtyMap.value = { ...qtyMap.value, [lineId]: String(returnableQty) }
 }
 
-function fillAll() {
-  const next: Record<number, string> = {}
-  for (const line of lines.value) {
-    if (line.returnableQty > 0) next[line.id] = String(line.returnableQty)
+function fillLine(line: LedgerReturnableLine) {
+  qtyMap.value = { ...qtyMap.value, [keyOf(line)]: String(line.returnableQty) }
+}
+
+function toggleExpand(line: LedgerReturnableLine) {
+  const next = new Set(expanded.value)
+  const key = keyOf(line)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  expanded.value = next
+}
+
+function toggleReason(item: string) {
+  reason.value = reason.value === item ? '' : item
+}
+
+/** 编号框回车：跳到第一条匹配行的「本次退」输入框，手不用离开键盘 */
+async function focusFirstMatch() {
+  const first = visibleLines.value.find(line => line.returnableQty > 0)
+  if (!first) {
+    if (search.value.trim()) appToast.warn('这个地址没有卖出过这个编号', search.value.trim(), 2500)
+    return
   }
-  qtyMap.value = next
+  await nextTick()
+  qtyInputs.value[keyOf(first)]?.focus()
 }
 
 async function save() {
-  if (!canSave.value || !props.sourceOrder) return
+  if (!canSave.value) return
   saving.value = true
   try {
     const saved = await createSalesReturn({
-      sourceOrderId: props.sourceOrder.id,
+      ledgerId: ledgerId.value,
       date: date.value,
-      reason: reason.value,
+      reason: reason.value || undefined,
       remark: remark.value.trim(),
-      lines: lines.value
-        .filter(line => qtyOf(line.id) > 0)
-        .map(line => ({ sourceItemId: line.id, qty: qtyOf(line.id) })),
+      lines: (prepared.value?.lines ?? [])
+        .filter(line => qtyOf(line) > 0)
+        .map(line => ({ goodsId: line.goodsId, colorCode: line.colorCode, qty: qtyOf(line) })),
     })
     appToast.success(
       '退货草稿已保存',
-      `共退 ${totals.value.qty} · 退款 ¥${formatMoney(totals.value.cents / 100)}，还需过账才会回补库存`,
+      `${totals.value.lines} 行 · 共退 ${totals.value.qty} · 退款 ¥${formatMoney(saved.totalCents / 100)}，过账后回补库存`,
       4000,
     )
     emit('saved', saved)
@@ -145,7 +273,7 @@ function onUpdateVisible(v: boolean) {
     :visible="visible"
     @update:visible="onUpdateVisible"
     modal
-    :style="{ width: '900px' }"
+    :style="{ width: '1020px' }"
     :draggable="false"
     :dismissable-mask="false"
   >
@@ -153,150 +281,221 @@ function onUpdateVisible(v: boolean) {
       <div class="sr-head">
         <span class="sr-head-icon"><FluentIcon name="arrow-undo" :size="20" /></span>
         <div>
-          <div class="sr-head-title">
-            新建销售退货单
-            <span class="sr-head-no">引用原单 {{ sourceOrder?.orderNo }}</span>
-          </div>
+          <div class="sr-head-title">新建销售退货单</div>
           <div class="sr-head-sub">
-            客户、地址、色号、单价全部随原单，不可改 · 保存后仍是草稿，需再过账才回补库存
+            按地址退货 · 只填退多少，出自哪几张销售单由系统按「最近的先退」分摊 · 一次退货出一张单
           </div>
         </div>
       </div>
     </template>
 
-    <div v-if="loading" class="sr-loading">
-      <FluentIcon name="sync" :size="20" class="spin" />
-      <span>正在读取原单可退明细...</span>
-    </div>
-
-    <div v-else-if="prepared" class="sr-body">
-      <!-- 单头 -->
+    <div class="sr-body">
+      <!-- 单头：客户 → 地址 -->
       <div class="sr-grid">
+        <div class="sr-field">
+          <label>客户 <span class="req">*</span></label>
+          <FbSearchSelect
+            v-model="customerId"
+            :options="customerOptions"
+            :allow-custom="false"
+            placeholder="选择客户..."
+            search-placeholder="输入客户名或电话..."
+            @change="onCustomerChange"
+          />
+        </div>
+        <div class="sr-field sr-span2">
+          <label>地址（退货按地址开） <span class="req">*</span></label>
+          <FbSearchSelect
+            v-model="ledgerId"
+            :options="ledgerOptions"
+            :disabled="!customerId || ledgersLoading"
+            :allow-custom="false"
+            :placeholder="customerId ? (ledgersLoading ? '加载中...' : '选择地址...') : '请先选客户'"
+            search-placeholder="输入地址关键字..."
+            @change="loadReturnable"
+          />
+        </div>
         <div class="sr-field">
           <label>退货日期 <span class="req">*</span></label>
           <input v-model="date" type="date" class="sr-inp" />
         </div>
-        <div class="sr-field sr-span2">
-          <label>客户 / 地址（随原单，不可改）</label>
-          <input class="sr-inp" disabled :value="`${prepared.order.customerName} · ${prepared.order.address}`" />
-        </div>
       </div>
 
       <div class="sr-field">
-        <label>退货原因 <span class="req">*</span></label>
+        <label>退货原因 <span class="sr-optional">选填</span></label>
         <div class="sr-reasons">
           <button
             v-for="item in REASONS" :key="item"
             type="button" class="sr-reason"
             :class="{ active: reason === item }"
-            @click="reason = item"
+            @click="toggleReason(item)"
           >{{ item }}</button>
         </div>
       </div>
 
-      <div v-if="nothingReturnable" class="sr-empty">
-        <FluentIcon name="checkmark" :size="24" />
-        <strong>这张单已经全部退完了</strong>
-        <span>{{ prepared.order.orderNo }} 的每一行可退量都是 0，没有可退的内容</span>
+      <div v-if="!ledgerId" class="sr-empty">
+        <FluentIcon name="location" :size="24" />
+        <strong>先选客户和地址</strong>
+        <span>选好后会列出这个地址卖出过、还能退的所有商品——不用去找是哪张销售单</span>
       </div>
 
-      <template v-else>
-        <div class="sr-items">
-          <div class="sr-items-head">
-            <span><strong>可退明细</strong> · {{ lines.length }} 行</span>
-            <div class="sr-items-right">
-              <button type="button" class="sr-link" @click="fillAll">全部退完</button>
-              <span class="sr-items-sum">
-                退货量 <strong class="tnum">{{ totals.qty }}</strong>
-                <span class="sr-sep">·</span>
-                退款额 <strong class="tnum sr-amount">−¥{{ formatMoney(totals.cents / 100) }}</strong>
-              </span>
-            </div>
-          </div>
+      <div v-else-if="loading" class="sr-empty">
+        <FluentIcon name="sync" :size="20" class="spin" />
+        <span>正在汇总这个地址的销售单...</span>
+      </div>
 
+      <div v-else-if="prepared && prepared.lines.length === 0" class="sr-empty">
+        <FluentIcon name="cart" :size="24" />
+        <strong>这个地址还没有已过账的销售单</strong>
+        <span>没卖出过就没有可退的货</span>
+      </div>
+
+      <div v-else-if="prepared" class="sr-items">
+        <div class="sr-items-head">
+          <div class="sr-search">
+            <FluentIcon name="search" :size="13" />
+            <input
+              v-model="search"
+              class="sr-search-inp"
+              placeholder="输入编号回车，跳到那一行"
+              @keydown.enter.prevent="focusFirstMatch"
+            />
+          </div>
+          <label v-if="doneCount > 0" class="sr-hide-done">
+            <input v-model="hideDone" type="checkbox" />
+            <span>隐藏已退完的 {{ doneCount }} 项</span>
+          </label>
+          <span class="sr-items-sum">
+            <template v-if="totals.qty > 0">
+              {{ totals.lines }} 行 · 退 <strong class="tnum">{{ totals.qty }}</strong>
+              · 涉及 {{ totals.orders }} 张原单
+              <span class="sr-sep">·</span>
+              退款 <strong class="tnum sr-amount">−¥{{ formatMoney(totals.cents / 100) }}</strong>
+            </template>
+            <template v-else>可退 {{ prepared.totalReturnableQty }}</template>
+          </span>
+        </div>
+
+        <div class="sr-items-scroll">
           <table class="sr-table">
             <thead>
               <tr>
                 <th style="width: 104px">编号</th>
                 <th style="width: 92px">规格</th>
                 <th class="ctr" style="width: 72px">色号</th>
-                <th class="num" style="width: 78px">原单量</th>
-                <th class="num" style="width: 68px">已退</th>
-                <th class="num" style="width: 74px">可退</th>
-                <th class="num" style="width: 104px">本次退 <span class="req">*</span></th>
-                <th class="num" style="width: 78px">单价</th>
-                <th class="num" style="width: 92px">退款额</th>
+                <th class="num" style="width: 80px">累计发出</th>
+                <th class="num" style="width: 64px">已退</th>
+                <th class="num" style="width: 70px">可退</th>
+                <th class="num" style="width: 112px">本次退</th>
+                <th class="num" style="width: 70px">单价</th>
+                <th class="num" style="width: 90px">退款额</th>
+                <th class="ctr" style="width: 78px">来源</th>
               </tr>
             </thead>
             <tbody>
-              <tr
-                v-for="line in lines"
-                :key="line.id"
-                :class="{
-                  'is-over': qtyOf(line.id) > line.returnableQty,
-                  'is-done': line.returnableQty <= 0,
-                }"
-              >
-                <td class="strong tnum">{{ line.code }}</td>
-                <td class="muted">{{ line.spec }}</td>
-                <td class="ctr">
-                  <span class="batch" :class="{ 'batch--df': line.colorCode === 'DF' }">
-                    {{ line.colorCode }}
-                  </span>
-                </td>
-                <td class="num muted">{{ line.orderedQty }}</td>
-                <td class="num muted">{{ line.returnedQty || '—' }}</td>
-                <td class="num strong">{{ line.returnableQty }}</td>
-                <td class="num">
-                  <div class="sr-qty-cell">
-                    <input
-                      v-model="qtyMap[line.id]"
-                      class="sr-inp sr-inp--sm tnum"
-                      inputmode="decimal"
-                      :disabled="line.returnableQty <= 0"
-                      :placeholder="line.returnableQty <= 0 ? '已退完' : '0'"
-                    />
+              <template v-for="line in visibleLines" :key="keyOf(line)">
+                <tr
+                  :class="{
+                    'is-over': qtyOf(line) > line.returnableQty,
+                    'is-done': line.returnableQty <= 0,
+                    'is-filled': qtyOf(line) > 0 && qtyOf(line) <= line.returnableQty,
+                  }"
+                >
+                  <td class="strong tnum">{{ line.code }}</td>
+                  <td class="muted">{{ line.spec }}</td>
+                  <td class="ctr">
+                    <span class="batch" :class="{ 'batch--df': line.colorCode === 'DF' }">{{ line.colorCode }}</span>
+                  </td>
+                  <td class="num muted">{{ line.soldQty }}</td>
+                  <td class="num muted">{{ line.returnedQty || '—' }}</td>
+                  <td class="num strong">{{ line.returnableQty }}</td>
+                  <td class="num">
+                    <div class="sr-qty-cell">
+                      <input
+                        :ref="el => { qtyInputs[keyOf(line)] = el as HTMLInputElement | null }"
+                        v-model="qtyMap[keyOf(line)]"
+                        class="sr-inp sr-inp--sm tnum"
+                        inputmode="decimal"
+                        :disabled="line.returnableQty <= 0"
+                        :placeholder="line.returnableQty <= 0 ? '已退完' : '0'"
+                      />
+                      <button
+                        v-if="line.returnableQty > 0"
+                        type="button" class="sr-fill" title="填满可退量"
+                        @click="fillLine(line)"
+                      >满</button>
+                    </div>
+                  </td>
+                  <td class="num muted">{{ priceLabel(line) }}</td>
+                  <td class="num strong">
+                    {{ qtyOf(line) > 0 ? `−${formatMoney(amountOf(line) / 100)}` : '—' }}
+                  </td>
+                  <td class="ctr">
                     <button
-                      v-if="line.returnableQty > 0"
-                      type="button" class="sr-fill" title="填满可退量"
-                      @click="fillLine(line.id, line.returnableQty)"
-                    >满</button>
-                  </div>
-                </td>
-                <td class="num muted">{{ formatMoney(line.priceCents / 100) }}</td>
-                <td class="num strong">
-                  {{ qtyOf(line.id) > 0 ? `−${formatMoney(line.priceCents * qtyOf(line.id) / 100)}` : '—' }}
-                </td>
-              </tr>
+                      type="button" class="sr-src-btn"
+                      :class="{ open: expanded.has(keyOf(line)) }"
+                      :title="qtyOf(line) > 0 ? '看这一行分摊到了哪几张原单' : '看这个编号出自哪几张原单'"
+                      @click="toggleExpand(line)"
+                    >
+                      {{ line.sources.length }} 张单
+                    </button>
+                  </td>
+                </tr>
+                <!-- 分摊明细：填了退货量就显示「本次从哪几张单退多少」，没填就显示各原单还能退多少 -->
+                <tr v-if="expanded.has(keyOf(line))" class="sr-alloc-row">
+                  <td colspan="10">
+                    <div class="sr-alloc">
+                      <template v-if="qtyOf(line) > 0">
+                        <span class="sr-alloc-title">本次分摊（最近的单先退）：</span>
+                        <span v-for="a in previewAllocations(line)" :key="a.orderNo" class="sr-alloc-chip">
+                          <span class="tnum">{{ a.orderNo }}</span>
+                          <span class="muted">{{ a.date.slice(5) }}</span>
+                          退 <strong class="tnum">{{ a.qty }}</strong>
+                          × ¥{{ formatMoney(a.priceCents / 100) }}
+                        </span>
+                      </template>
+                      <template v-else>
+                        <span class="sr-alloc-title">出自：</span>
+                        <span v-for="s in line.sources" :key="s.sourceItemId" class="sr-alloc-chip" :class="{ done: s.returnableQty <= 0 }">
+                          <span class="tnum">{{ s.orderNo }}</span>
+                          <span class="muted">{{ s.date.slice(5) }}</span>
+                          发 {{ s.soldQty }}<template v-if="s.returnedQty">，已退 {{ s.returnedQty }}</template>
+                          · ¥{{ formatMoney(s.priceCents / 100) }}
+                        </span>
+                      </template>
+                    </div>
+                  </td>
+                </tr>
+              </template>
             </tbody>
           </table>
-
-          <div v-if="overLines.length > 0" class="sr-items-warn">
-            <FluentIcon name="warning" :size="13" />
-            <span>
-              {{ overLines.length }} 行的退货量超过了可退量（原单量 − 已退量）。
-              退多了会让这张单退出去的货比当初发出去的还多。
-            </span>
-          </div>
-          <div v-else class="sr-items-note">
-            色号与单价随原单锁定：退回来的货就是当初发出去的那批，换批次会让批次账乱掉。
+          <div v-if="visibleLines.length === 0" class="sr-no-match">
+            {{ search.trim() ? `这个地址没有卖出过「${search.trim()}」` : '已经全部退完了' }}
           </div>
         </div>
 
-        <div class="sr-field">
-          <label>备注</label>
-          <input v-model="remark" class="sr-inp" placeholder="选填" />
+        <div v-if="overLines.length > 0" class="sr-items-warn">
+          <FluentIcon name="warning" :size="13" />
+          <span>{{ overLines.length }} 行的退货量超过了可退量（这个地址累计发出 − 已退）。</span>
         </div>
-      </template>
+        <div v-else class="sr-items-note">
+          色号只能退回卖出过的批次；单价按分摊到的原单各自的价，不重新取价。
+        </div>
+      </div>
+
+      <div v-if="prepared && prepared.lines.length > 0" class="sr-field">
+        <label>备注</label>
+        <input v-model="remark" class="sr-inp" placeholder="选填" />
+      </div>
     </div>
 
     <template #footer>
       <div class="sr-footer">
         <span class="sr-footer-hint">
-          退货计入销售统计（负数）。如果这张单从头到尾就是个错误，该用的是「红冲」
+          退货计入销售统计（负数）。如果某张单从头到尾就是个错误，该用的是那张单的「红冲」
         </span>
         <Button label="关闭" severity="secondary" outlined size="small" @click="emit('close')" />
-        <Button v-if="!nothingReturnable" size="small" :disabled="!canSave" @click="save">
+        <Button size="small" :disabled="!canSave" @click="save">
           <FluentIcon :name="saving ? 'sync' : 'save'" :size="14" :class="{ spin: saving }" />
           <span>保存草稿</span>
         </Button>
@@ -313,23 +512,16 @@ function onUpdateVisible(v: boolean) {
   border-radius: 10px; background: var(--fui-brand, #0F6CBD); color: #fff;
 }
 .sr-head-title { font-size: 16px; font-weight: 600; color: var(--fui-text-1); line-height: 24px; }
-.sr-head-no {
-  margin-left: 8px; font-family: var(--fui-font-number);
-  font-size: 12px; font-weight: 500; color: var(--fui-text-3);
-}
 .sr-head-sub { font-size: 12px; color: var(--fui-text-3); line-height: 18px; }
 
-.sr-loading {
-  display: flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 180px; color: var(--fui-text-3); font-size: 13px;
-}
 .sr-body { display: flex; flex-direction: column; gap: 14px; }
 
-.sr-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 14px; }
+.sr-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 14px; }
 .sr-span2 { grid-column: span 2; }
 .sr-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .sr-field > label { font-size: 12px; color: var(--fui-text-3); font-weight: 500; }
 .req { color: var(--fui-danger-fg); }
+.sr-optional { margin-left: 4px; font-size: 11px; font-weight: 400; color: var(--fui-text-3); }
 
 .sr-inp {
   height: 32px; padding: 0 9px; width: 100%;
@@ -362,8 +554,8 @@ function onUpdateVisible(v: boolean) {
 
 .sr-empty {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 7px; padding: 34px; text-align: center;
-  border: 1px solid var(--fui-stroke-2);
+  gap: 7px; padding: 38px; text-align: center;
+  border: 1px dashed var(--fui-stroke-1);
   border-radius: var(--fui-radius-lg, 8px);
   background: var(--fui-neutral-bg-2);
   color: var(--fui-text-3); font-size: 12.5px;
@@ -376,20 +568,30 @@ function onUpdateVisible(v: boolean) {
   overflow: hidden;
 }
 .sr-items-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 9px 12px; background: var(--fui-neutral-bg-2);
+  display: flex; align-items: center; gap: 14px;
+  padding: 8px 12px; background: var(--fui-neutral-bg-2);
   border-bottom: 1px solid var(--fui-stroke-2); font-size: 13px;
 }
-.sr-items-right { display: flex; align-items: center; gap: 14px; }
-.sr-items-sum { font-size: 12px; color: var(--fui-text-3); }
+.sr-search {
+  display: flex; align-items: center; gap: 6px;
+  width: 240px; height: 28px; padding: 0 8px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-3);
+}
+.sr-search:focus-within { border-color: var(--fui-stroke-focus-1); }
+.sr-search-inp {
+  flex: 1; min-width: 0; border: none; outline: none; background: transparent;
+  font-family: inherit; font-size: 12.5px; color: var(--fui-text-1);
+}
+.sr-hide-done { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--fui-text-3); cursor: pointer; }
+.sr-items-sum { margin-left: auto; font-size: 12px; color: var(--fui-text-3); white-space: nowrap; }
 .sr-items-sum strong { color: var(--fui-text-1); }
 .sr-amount { font-size: 13.5px; color: var(--fui-danger-fg) !important; }
-.sr-sep { margin: 0 7px; color: var(--fui-stroke-1); }
-.sr-link {
-  border: none; background: transparent; padding: 0;
-  font-family: inherit; font-size: 12px; color: var(--fui-brand); cursor: pointer;
-}
-.sr-link:hover { text-decoration: underline; }
+.sr-sep { margin: 0 6px; color: var(--fui-stroke-1); }
+
+.sr-items-scroll { max-height: 380px; overflow: auto; }
+.sr-no-match { padding: 22px; text-align: center; font-size: 12.5px; color: var(--fui-text-3); }
 
 .sr-items-note {
   padding: 7px 12px; font-size: 11px; color: var(--fui-text-3);
@@ -404,6 +606,7 @@ function onUpdateVisible(v: boolean) {
 
 .sr-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .sr-table thead th {
+  position: sticky; top: 0; z-index: 1;
   padding: 6px 9px; background: var(--fui-neutral-bg-2);
   border-bottom: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-3); font-size: 11px; font-weight: 600;
@@ -411,7 +614,8 @@ function onUpdateVisible(v: boolean) {
 }
 .sr-table tbody td { padding: 5px 9px; border-bottom: 1px solid var(--fui-stroke-subtle); }
 .sr-table tbody tr.is-over { background: var(--fui-danger-bg); }
-.sr-table tbody tr.is-done { opacity: 0.55; }
+.sr-table tbody tr.is-filled { background: var(--fui-brand-subtle); }
+.sr-table tbody tr.is-done { opacity: 0.5; }
 .sr-table .num, .sr-table th.num {
   text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums;
 }
@@ -428,6 +632,28 @@ function onUpdateVisible(v: boolean) {
   font-family: inherit; font-size: 11px; cursor: pointer;
 }
 .sr-fill:hover { background: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
+
+.sr-src-btn {
+  height: 22px; padding: 0 8px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-circular, 9999px);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-3);
+  font-family: inherit; font-size: 11px; cursor: pointer; white-space: nowrap;
+}
+.sr-src-btn:hover, .sr-src-btn.open { color: var(--fui-brand); border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); }
+
+.sr-alloc-row td { background: var(--fui-neutral-bg-2); padding: 6px 12px !important; }
+.sr-alloc { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; }
+.sr-alloc-title { color: var(--fui-text-3); }
+.sr-alloc-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 22px; padding: 0 8px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-2);
+}
+.sr-alloc-chip.done { opacity: 0.5; }
+.sr-alloc-chip .muted { color: var(--fui-text-3); }
 
 .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .batch {

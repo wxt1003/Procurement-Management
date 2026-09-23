@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20260926
+export const CURRENT_SCHEMA_VERSION = 20260927
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -629,6 +629,32 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       UNIQUE (order_id, goods_id, color_code)
     );
 
+    -- 退货分摊：一行退货（编号 × 色号）拆到哪几张原出库单的哪几行、各退多少、按什么价。
+    --
+    -- 退货按**地址**开，一次退回的货往往跨很多张销售单（完工后一起退余料）。
+    -- 退货员只填「这个编号退多少」，系统按「最近的销售单先退」自动分摊到原单行上，
+    -- 每一片按它当初卖的价退款。这张表是「已退量」与「原单是否退过货」的唯一依据。
+    --
+    -- 不能把一行退货直接挂到一个原单行上：同一编号可能要从 3 张单里各退一点，
+    -- 而一张单据里同一 (编号, 色号) 只能有一行（上面那条 UNIQUE）。
+    CREATE TABLE IF NOT EXISTS sales_return_allocations (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      -- 退货单的明细行
+      return_item_id INTEGER NOT NULL,
+      -- 被退的原出库单明细行
+      source_item_id INTEGER NOT NULL,
+      qty            REAL    NOT NULL,
+      -- 原单价，逐笔照抄，不重新取价
+      price_cents    INTEGER NOT NULL,
+      amount_cents   INTEGER NOT NULL,
+      FOREIGN KEY (return_item_id) REFERENCES sales_order_items(id) ON DELETE CASCADE,
+      FOREIGN KEY (source_item_id) REFERENCES sales_order_items(id),
+      CHECK (qty > 0),
+      CHECK (typeof(price_cents) = 'integer' AND price_cents >= 0),
+      CHECK (typeof(amount_cents) = 'integer'),
+      UNIQUE (return_item_id, source_item_id)
+    );
+
     -- 盘点单：**期初库存的唯一来源**（本项目不迁移外部进销存数据），
     -- 日常也用它处理盘盈盘亏。
     --
@@ -984,6 +1010,8 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE INDEX IF NOT EXISTS idx_sales_orders_doc_type ON sales_orders(doc_type);
     CREATE INDEX IF NOT EXISTS idx_sales_orders_source ON sales_orders(source_order_id) WHERE source_order_id <> 0;
     CREATE INDEX IF NOT EXISTS idx_sales_items_source ON sales_order_items(source_item_id) WHERE source_item_id <> 0;
+    -- 已退量按原单行汇总；原单是否退过货按原单行反查，两处都走这条
+    CREATE INDEX IF NOT EXISTS idx_return_alloc_source ON sales_return_allocations(source_item_id);
     CREATE INDEX IF NOT EXISTS idx_inbound_orders_doc_type ON stock_inbound_orders(doc_type);
     CREATE INDEX IF NOT EXISTS idx_inbound_orders_source ON stock_inbound_orders(source_order_id) WHERE source_order_id <> 0;
     CREATE INDEX IF NOT EXISTS idx_inbound_items_source ON stock_inbound_items(source_item_id) WHERE source_item_id <> 0;

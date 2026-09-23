@@ -267,6 +267,47 @@ async function main() {
     assert.equal(finalStats.data.monthOrders, 2)
     assert.equal(finalStats.data.monthQty, 125)
 
+    /* ── 10. 按地址退货 + 冲减欠款 ───────────────────────────── */
+    // 路由不能被 /api/sales-orders/:id 吃掉；可退清单跨这个地址的两张出库单汇总
+    const returnable = await readOk(
+      await fetch(`${base}/api/sales-returns/returnable?ledgerId=${ledgerId}`, { headers: adminHeaders }),
+      '地址可退清单',
+    )
+    const returnLine = returnable.data.lines.find((l: { colorCode: string }) => l.colorCode === '2605')
+    assert.equal(returnLine.soldQty, 125, '两张出库单（5 + 120）应汇总成一行')
+    assert.equal(returnLine.sources.length, 2)
+
+    const salesReturn = await readOk(await fetch(`${base}/api/sales-returns`, {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({
+        ledgerId, date: '2026-09-23', reason: '完工退货',
+        lines: [{ goodsId, colorCode: '2605', qty: 10 }],
+      }),
+    }), '按地址开退货单')
+    assert.equal(salesReturn.data.returnSourceNos.length, 2, '10 片跨了两张原单')
+    assert.equal(salesReturn.data.totalCents, 10 * 480)
+
+    const returnPosted = await readOk(await fetch(`${base}/api/sales-orders/${salesReturn.data.id}/post`, {
+      method: 'POST', headers: adminHeaders,
+    }), '退货过账')
+    assert.match(returnPosted.data.order.orderNo, /^XSTHD-/)
+
+    // 前端 askOffsetDebt 发的就是这个 payload：类型「欠款」、金额为负——
+    // 沿用外部进销存在欠款账本里留下的 XSTHD 记法
+    const ledgerTotal = async () => {
+      const all = await readOk(await fetch(`${base}/api/debt/ledgers`, { headers: adminHeaders }), '账本列表')
+      return Number(all.data.find((l: { id: number }) => l.id === ledgerId).total)
+    }
+    const before = await ledgerTotal()
+    await readOk(await fetch(`${base}/api/debt/transactions`, {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({
+        ledgerId, type: 'DEBT', amount: -48,
+        date: returnPosted.data.order.date, orderNo: returnPosted.data.order.orderNo, remark: '退货：完工退货',
+      }),
+    }), '冲减欠款')
+    assert.equal(await ledgerTotal(), before - 48, '冲减后欠款应减少，而不是增加')
+
     console.log('销售出库与价位 API 路由、权限测试通过')
   } finally {
     await server?.close()

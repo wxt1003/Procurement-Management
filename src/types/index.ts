@@ -997,8 +997,10 @@ export interface SalesOrderItem {
   remark: string
   /** 草稿才带：开单时的当前可用库存。已过账的单是历史事实，不现取 */
   availableQty?: number
-  /** 退货行引用的原单明细行 id，0 = 不是退货行 */
+  /** 旧版（按单退货）遗留字段；按地址退货后恒为 0，以 allocations 为准 */
   sourceItemId: number
+  /** 退货行才有：这一行分摊到了哪几张原单、各退多少、按什么价 */
+  allocations?: SalesReturnAllocation[]
 }
 
 export interface SalesOrder {
@@ -1016,6 +1018,8 @@ export interface SalesOrder {
   reversedByNo: string
   /** 退货原因 / 红冲原因 */
   reason: string
+  /** 退货单涉及的原出库单号。按地址退货会跨多张单 */
+  returnSourceNos: string[]
   customerId: number
   customerName: string
   /** 地址账本。客户由它反查，不由前端指定 */
@@ -1105,34 +1109,75 @@ export interface SalesGoodsOption {
 }
 
 // ── 进销存 · 退货与红冲 ──────────────────────────────────────────────────
-export interface ReturnableLine extends SalesOrderItem {
-  /** 原单开出的数量 */
-  orderedQty: number
-  /** 该行累计已退数量 */
+/**
+ * 销售退货**按地址开**：一个工地完工后余料一起退回，货跨很多张销售单。
+ * 退货员只填编号和数量，出自哪几张原单由系统按「最近的先退」分摊。
+ */
+export interface ReturnSourceLine {
+  sourceItemId: number
+  orderId: number
+  orderNo: string
+  date: string
+  soldQty: number
   returnedQty: number
-  /** 还能退多少 = 原单量 − 已退量 */
   returnableQty: number
+  /** 原单价，退款按它算 */
+  priceCents: number
 }
 
-export interface ReturnablePrepared {
-  order: SalesOrder
-  lines: ReturnableLine[]
-  /** 整单还剩多少可退。0 = 已经全退完了 */
+export interface LedgerReturnableLine {
+  goodsId: number
+  code: string
+  spec: string
+  unit: string
+  /** 只能退回卖出过的批次 */
+  colorCode: string
+  soldQty: number
+  returnedQty: number
+  returnableQty: number
+  /** 来源原单行，**最近的在前**——分摊就按这个顺序先退 */
+  sources: ReturnSourceLine[]
+}
+
+export interface LedgerReturnable {
+  ledgerId: number
+  customerId: number
+  customerName: string
+  address: string
+  lines: LedgerReturnableLine[]
   totalReturnableQty: number
 }
 
 export interface SalesReturnLineDto {
-  sourceItemId: number
+  goodsId: number
+  colorCode: string
   qty: number
 }
 
 export interface SalesReturnDto {
-  sourceOrderId: number
+  ledgerId: number
   date?: string
-  reason: string
+  /** 选填。95% 的情况是「完工退货」 */
+  reason?: string
   warehouseId?: number
   remark?: string
   lines: SalesReturnLineDto[]
+}
+
+/** 退货行上的分摊明细：这一行退的货出自哪张原单、按什么价 */
+export interface SalesReturnAllocation {
+  sourceItemId: number
+  orderNo: string
+  date: string
+  qty: number
+  priceCents: number
+  amountCents: number
+}
+
+/** 采购退货仍按单张入库单退，逐行引用原单行 */
+export interface PurchaseReturnLineDto {
+  sourceItemId: number
+  qty: number
 }
 
 export interface SalesReversalPreview {
@@ -1173,7 +1218,7 @@ export interface PurchaseReturnDto {
   reason: string
   warehouseId?: number
   remark?: string
-  lines: SalesReturnLineDto[]
+  lines: PurchaseReturnLineDto[]
 }
 
 export interface StockNegativeLine {

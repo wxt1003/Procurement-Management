@@ -37,7 +37,7 @@ import {
   preparePurchaseReturn,
   previewInboundReversal,
   reverseInboundOrder,
-  prepareSalesReturn,
+  prepareLedgerReturn,
   previewSalesReversal,
   reverseSalesOrder,
   deleteSalesOrder,
@@ -1032,10 +1032,11 @@ async function routeProtectedRequest(
   /* ── 进销存 · 销售退货与红冲 ──
      全部排在 /api/sales-orders/:id 之前，否则会被那条前缀路由吃掉 */
 
-  if (req.method === 'GET' && /^\/api\/sales-orders\/\d+\/returnable$/.test(pathname)) {
+  // 退货按地址开：列出这个地址卖出过、还能退的「编号 × 色号」，附各自的来源原单
+  if (req.method === 'GET' && pathname === '/api/sales-returns/returnable') {
     requireAuth(req)
-    const id = readRouteId(pathname.slice(0, -'/returnable'.length), '/api/sales-orders/')
-    sendJson(res, 200, { ok: true, data: prepareSalesReturn(context.db, id) })
+    const ledgerId = readOptionalNumber(url.searchParams.get('ledgerId')) ?? 0
+    sendJson(res, 200, { ok: true, data: prepareLedgerReturn(context.db, ledgerId) })
     return
   }
 

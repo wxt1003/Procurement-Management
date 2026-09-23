@@ -77,7 +77,21 @@ const ledgersLoading = ref(false)
 const saving = ref(false)
 
 /** 已过账/已作废的单只读打开 */
-const readonly = computed(() => Boolean(props.editing && props.editing.status !== 'DRAFT'))
+/**
+ * 只读：已过账/已作废的单，以及**退货单和冲销单**（草稿也只读）。
+ * 退货单的明细带着分摊记录，用出库单的表单改会把分摊冲掉；要改就删了重开。
+ */
+const readonly = computed(() => Boolean(
+  props.editing && (props.editing.status !== 'DRAFT' || props.editing.docType !== 'OUT'),
+))
+
+const docLabel = computed(() => {
+  switch (props.editing?.docType) {
+    case 'RETURN': return '销售退货单'
+    case 'REVERSAL': return '冲销单'
+    default: return '销售单'
+  }
+})
 
 const customerOptions = computed(() =>
   customers.value.map(c => ({
@@ -468,13 +482,20 @@ function onUpdateVisible(v: boolean) {
         <span class="sof-head-icon"><FluentIcon name="cart" :size="20" /></span>
         <div>
           <div class="sof-head-title">
-            {{ editing ? (readonly ? '查看销售单' : '编辑销售单') : '新建销售单' }}
+            {{ editing ? (readonly ? `查看${docLabel}` : '编辑销售单') : '新建销售单' }}
             <span v-if="editing?.orderNo" class="sof-head-no">{{ editing.orderNo }}</span>
           </div>
           <div class="sof-head-sub">
-            {{ readonly
-              ? '已过账的单据只读，如需更正请开销售退货单'
-              : '草稿不占单号 · 单号在过账那一刻才分配' }}
+            <template v-if="editing?.docType === 'RETURN'">
+              涉及原单：{{ editing.returnSourceNos.join('、') || '—' }}
+              <template v-if="editing.reason"> · 原因：{{ editing.reason }}</template>
+              <template v-if="editing.status === 'DRAFT'"> · 退货草稿不能修改，要改请删除后重开</template>
+            </template>
+            <template v-else>
+              {{ readonly
+                ? '已过账的单据只读，如需更正请开销售退货单'
+                : '草稿不占单号 · 单号在过账那一刻才分配' }}
+            </template>
           </div>
         </div>
       </div>

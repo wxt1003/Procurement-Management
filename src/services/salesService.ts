@@ -7,7 +7,7 @@
 import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import type {
   PagedResult,
-  ReturnablePrepared,
+  LedgerReturnable,
   ReversalDto,
   SalesGoodsOption,
   SalesOrder,
@@ -82,11 +82,11 @@ export async function voidSalesOrder(id: number): Promise<SalesOrder> {
 /* ── 退货与红冲 ─────────────────────────────────────────────── */
 
 /**
- * 取原单的可退明细。**不兜底**——拿不到可退量就不该让人在一张空单上填退货量，
- * 填出来的数没有任何校验依据。
+ * 取一个地址的可退清单：这个地址卖出过、还能退的「编号 × 色号」，附来源原单。
+ * **不兜底**——拿不到可退量就不该让人在一张空单上填退货量，填出来的数没有任何校验依据。
  */
-export async function prepareSalesReturn(sourceOrderId: number): Promise<ReturnablePrepared> {
-  return apiGet<ReturnablePrepared>(`/api/sales-orders/${sourceOrderId}/returnable`)
+export async function prepareLedgerReturn(ledgerId: number): Promise<LedgerReturnable> {
+  return apiGet<LedgerReturnable>(`/api/sales-returns/returnable${toQueryString({ ledgerId })}`)
 }
 
 /** 建退货草稿。需要 stock.inbound.approve（货回到库里，和入库审核同一类权力） */

@@ -88,10 +88,19 @@ export interface SalesOrderItem {
   remark: string
   /** 开单/查看时带出的当前可用库存，不落库 */
   availableQty?: number
-  /** 退货行引用的原单明细行 id，0 = 不是退货行 */
+  /** 旧版（按单退货）遗留的原单行 id；按地址退货后恒为 0，以 allocations 为准 */
   sourceItemId: number
-  /** 该原单行累计已退数量。仅在按原单准备退货时带出，不落库 */
-  returnedQty?: number
+  /** 退货行才有：这一行分摊到了哪几张原单、各退多少、按什么价 */
+  allocations?: SalesReturnAllocation[]
+}
+
+export interface SalesReturnAllocation {
+  sourceItemId: number
+  orderNo: string
+  date: string
+  qty: number
+  priceCents: number
+  amountCents: number
 }
 
 export interface SalesOrder {
@@ -108,6 +117,8 @@ export interface SalesOrder {
   reversedByNo: string
   /** 退货原因 / 红冲原因 */
   reason: string
+  /** 退货单涉及的原出库单号。按地址退货会跨多张单，打印时列在底部 */
+  returnSourceNos: string[]
   customerId: number
   customerName: string
   ledgerId: number
@@ -177,6 +188,12 @@ export function getSalesOrders(db: AppDatabase, filters: SalesOrderFilters = {})
            pu.display_name AS posted_by_name,
            src.order_no AS source_order_no,
            rev.order_no AS reversed_by_no,
+           (SELECT GROUP_CONCAT(DISTINCT so.order_no)
+              FROM sales_return_allocations a
+              JOIN sales_order_items ri ON ri.id = a.return_item_id
+              JOIN sales_order_items si ON si.id = a.source_item_id
+              JOIN sales_orders so ON so.id = si.order_id
+             WHERE ri.order_id = o.id) AS return_source_nos,
            (SELECT COUNT(*) FROM sales_order_items i WHERE i.order_id = o.id) AS item_count
     FROM sales_orders o
     LEFT JOIN warehouses w ON w.id = o.warehouse_id
@@ -206,7 +223,13 @@ export function getSalesOrder(db: AppDatabase, id: number): SalesOrder {
            cu.display_name AS created_by_name,
            pu.display_name AS posted_by_name,
            src.order_no AS source_order_no,
-           rev.order_no AS reversed_by_no
+           rev.order_no AS reversed_by_no,
+           (SELECT GROUP_CONCAT(DISTINCT so.order_no)
+              FROM sales_return_allocations a
+              JOIN sales_order_items ri ON ri.id = a.return_item_id
+              JOIN sales_order_items si ON si.id = a.source_item_id
+              JOIN sales_orders so ON so.id = si.order_id
+             WHERE ri.order_id = o.id) AS return_source_nos
     FROM sales_orders o
     LEFT JOIN sales_orders src ON src.id = o.source_order_id
     LEFT JOIN sales_orders rev ON rev.id = o.reversed_by_id
@@ -225,6 +248,32 @@ export function getSalesOrder(db: AppDatabase, id: number): SalesOrder {
   if (order.status === 'DRAFT') {
     for (const item of items) {
       item.availableQty = getStockBalanceQty(db, item.goodsId, item.colorCode, order.warehouseId)
+    }
+  }
+
+  // 退货单每一行带出分摊明细：这一行退的货出自哪几张原单、各按什么价退
+  if (order.docType === 'RETURN') {
+    const allocations = db.prepare(`
+      SELECT a.return_item_id, a.source_item_id, a.qty, a.price_cents, a.amount_cents,
+             so.order_no, so.date
+      FROM sales_return_allocations a
+      JOIN sales_order_items ri ON ri.id = a.return_item_id
+      JOIN sales_order_items si ON si.id = a.source_item_id
+      JOIN sales_orders so ON so.id = si.order_id
+      WHERE ri.order_id = ?
+      ORDER BY so.date DESC, so.id DESC
+    `).all(id) as Record<string, unknown>[]
+    for (const item of items) {
+      item.allocations = allocations
+        .filter(row => Number(row.return_item_id) === item.id)
+        .map(row => ({
+          sourceItemId: Number(row.source_item_id),
+          orderNo: String(row.order_no ?? ''),
+          date: String(row.date ?? ''),
+          qty: Number(row.qty ?? 0),
+          priceCents: Number(row.price_cents ?? 0),
+          amountCents: Number(row.amount_cents ?? 0),
+        }))
     }
   }
   order.items = items
@@ -301,6 +350,11 @@ export function createSalesOrder(db: AppDatabase, input: SalesOrderInput): Sales
 export function updateSalesOrder(db: AppDatabase, id: number, input: SalesOrderInput): SalesOrder {
   const update = db.transaction((orderId: number, data: SalesOrderInput) => {
     const before = requireDraft(db, orderId, '修改')
+    // 退货草稿的明细带着分摊记录（出自哪几张原单、各按什么价），按出库单的方式
+    // 整体替换明细会把分摊连带删掉。退货草稿要改就删掉重开，开一张只要几秒
+    if (String(before.doc_type ?? 'OUT') !== 'OUT') {
+      throw createValidationError('退货单草稿不能修改，删除后重新开一张即可')
+    }
     const head = normalizeHead(db, data, before)
     db.prepare(`
       UPDATE sales_orders
@@ -355,6 +409,7 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
     const docType = String(row.doc_type ?? 'OUT') as SalesDocType
     const plan = SALES_POST_PLAN[docType]
     if (!plan) throw createValidationError(`未知的单据类型：${docType}`)
+    if (docType === 'RETURN') assertReturnAllocationsValid(db, orderId)
 
     const warehouseId = Number(row.warehouse_id)
     const date = String(row.date)
@@ -666,6 +721,51 @@ function buildSalesNo(db: AppDatabase, date: string, docPrefix = SALES_OUT_PREFI
   throw createValidationError('当日单号已用尽')
 }
 
+/**
+ * 退货单过账前再校验一次分摊。
+ *
+ * 建草稿时算的「可退量」只看**已过账**的退货——两张草稿同时开，可能占用同一批
+ * 可退量；草稿放着的这段时间里，原单也可能被红冲了。任何一种情况下过账，
+ * 都会退出比卖出去的还多的货。所以过账这一刻按最新数据重算，不信草稿当时的结果。
+ */
+function assertReturnAllocationsValid(db: AppDatabase, returnOrderId: number) {
+  const rows = db.prepare(`
+    SELECT a.source_item_id, a.qty,
+           si.qty AS sold_qty, si.code, si.color_code,
+           so.order_no AS source_no, so.status AS source_status, so.reversed_by_id,
+           COALESCE((
+             SELECT SUM(a2.qty)
+             FROM sales_return_allocations a2
+             JOIN sales_order_items ri2 ON ri2.id = a2.return_item_id
+             JOIN sales_orders r2 ON r2.id = ri2.order_id
+             WHERE a2.source_item_id = a.source_item_id
+               AND r2.doc_type = 'RETURN' AND r2.status = 'POSTED'
+           ), 0) AS posted_returned
+    FROM sales_return_allocations a
+    JOIN sales_order_items ri ON ri.id = a.return_item_id
+    JOIN sales_order_items si ON si.id = a.source_item_id
+    JOIN sales_orders so ON so.id = si.order_id
+    WHERE ri.order_id = ?
+  `).all(returnOrderId) as Record<string, unknown>[]
+  if (rows.length === 0) throw createValidationError('退货单没有分摊到任何原单，无法过账')
+
+  for (const row of rows) {
+    const label = `${String(row.code ?? '')}（色号 ${String(row.color_code ?? '')}）`
+    if (Number(row.reversed_by_id ?? 0) > 0) {
+      throw createValidationError(
+        `${label} 分摊到的原单 ${String(row.source_no ?? '')} 已被红冲，整张单已作废。请删除这张退货草稿后重开`,
+      )
+    }
+    const left = roundQty(Number(row.sold_qty ?? 0) - Number(row.posted_returned ?? 0))
+    if (Number(row.qty ?? 0) > left) {
+      throw createValidationError(
+        `${label} 在原单 ${String(row.source_no ?? '')} 上只剩 ${left} 可退，这张草稿要退 ${Number(row.qty)}——`
+        + '开这张草稿之后，已经有别的退货单过账退过了。请删除这张退货草稿后重开',
+      )
+    }
+  }
+}
+
 export function roundQty(value: number): number {
   return Math.round(value * 10000) / 10000
 }
@@ -682,6 +782,8 @@ export function rowToOrder(row: Record<string, unknown>): SalesOrder {
     reversedById: Number(row.reversed_by_id ?? 0),
     reversedByNo: String(row.reversed_by_no ?? ''),
     reason: String(row.reason ?? ''),
+    returnSourceNos: String(row.return_source_nos ?? '')
+      .split(',').map(no => no.trim()).filter(Boolean).sort(),
     customerId: Number(row.customer_id ?? 0),
     customerName: String(row.customer_name ?? ''),
     ledgerId: Number(row.ledger_id ?? 0),
