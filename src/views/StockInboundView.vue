@@ -77,26 +77,32 @@ function draftOf(line: PendingInboundLine): InboundLineDraft {
 }
 
 const collapsed = reactive(new Set<string>())
-/** 入库回执，按车（groupKey）存。整车入完后卡片只剩回执，所以要记下日期和供应商 */
-const receipts = reactive<Record<string, InboundReceipt & { date: string; supplierName: string }>>({})
+/**
+ * 入库回执，按车（groupKey）存。整车入完后卡片只剩回执，所以要记下日期、供应商，
+ * 以及它在队列里原来的位置——不然刚点完入库，卡片就跳到别处去了。
+ */
+const receipts = reactive<Record<string, InboundReceipt & { date: string; supplierName: string; position: number }>>({})
 
 /* ── 列表：待审的车 + 已经整车入完、只剩回执的车，按日期倒序 ── */
 interface QueueEntry {
   key: string
   date: string
   group: PendingInboundGroup
+  position: number
 }
 const entries = computed<QueueEntry[]>(() => {
-  const list: QueueEntry[] = groups.value.map(group => ({ key: group.key, date: group.date, group }))
+  const list: QueueEntry[] = groups.value.map((group, index) => ({ key: group.key, date: group.date, group, position: index }))
   for (const [key, receipt] of Object.entries(receipts)) {
     if (list.some(entry => entry.key === key)) continue
+    // 原来排在第 i 位；它离开队列后，原来的第 i+1 位补上来成了第 i 位，所以放在它前面
     list.push({
       key,
       date: receipt.date,
+      position: receipt.position - 0.5,
       group: { key, date: receipt.date, supplierId: 0, supplierName: receipt.supplierName, lineCount: 0, totalQty: 0, lines: [] },
     })
   }
-  return list.sort((a, b) => b.date.localeCompare(a.date))
+  return list.sort((a, b) => b.date.localeCompare(a.date) || a.position - b.position)
 })
 const sections = computed(() => {
   const result: Array<{ date: string; label: string; age: number; entries: QueueEntry[] }> = []
@@ -169,8 +175,10 @@ async function approve(group: PendingInboundGroup) {
       diff: order.diffQty,
       cost: order.totalCost,
       left: group.lines.length - check.selected.length,
+      unit: [...new Set(group.lines.map(line => line.unit).filter(Boolean))].length === 1 ? group.lines[0].unit : '',
       date: group.date,
       supplierName: group.supplierName,
+      position: groups.value.findIndex(item => item.key === group.key),
     }
     for (const line of check.selected) delete drafts[line.recordId]
     // 这车没勾的行留在队列，下次默认还是勾上
@@ -282,7 +290,7 @@ useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
         </button>
       </section>
 
-      <div class="toolbar">
+      <div class="review-toolbar">
         <div class="seg" role="tablist">
           <button type="button" role="tab" :class="{ on: tab === 'pending' }" @click="tab = 'pending'">
             待审核 <span class="cnt">{{ allLines.length }}</span>
@@ -509,7 +517,7 @@ button.kpi:hover { border-color: var(--fui-brand-border); }
 .kpi-s .warn { color: var(--fui-warning-fg); font-weight: 600; }
 
 /* ── 工具栏 ── */
-.toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
+.review-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
 .seg {
   display: inline-flex; gap: 2px; padding: 3px;
   background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2); border-radius: 6px;

@@ -214,7 +214,7 @@ function onKeydown(event: KeyboardEvent) {
       <span>
         已入库
         <button type="button" class="receipt-link tnum" @click="emit('openOrder', receipt.orderId)">{{ receipt.orderNo }}</button>
-        · <b class="tnum">{{ receipt.lineCount }}</b> 行 <b class="tnum">{{ receipt.qty.toLocaleString() }}</b>{{ unit }}
+        · <b class="tnum">{{ receipt.lineCount }}</b> 行 <b class="tnum">{{ receipt.qty.toLocaleString() }}</b>{{ receipt.unit }}
         <template v-if="canViewCost && receipt.cost != null"> · 入库成本 <b class="tnum">¥{{ formatMoney(receipt.cost) }}</b></template>
         <span v-if="receipt.diff !== 0" class="tnum">（差异 {{ diffLabel(receipt.diff) }}）</span>
       </span>
@@ -489,7 +489,9 @@ function onKeydown(event: KeyboardEvent) {
   background: var(--fui-success-bg); border-bottom: 1px solid var(--fui-success-stroke);
   font-size: 12.5px; color: var(--fui-text-2);
 }
-.truck.is-done .receipt { border-bottom: none; }
+/* 整车入完只剩回执时，先供应商名、再回执；部分入库时回执在卡片最上面 */
+.truck.is-done { display: flex; flex-direction: column; }
+.truck.is-done .receipt { order: 1; border-bottom: none; border-top: 1px solid var(--fui-success-stroke); }
 .receipt b { color: var(--fui-text-1); }
 .receipt-ok {
   width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;

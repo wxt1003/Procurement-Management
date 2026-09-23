@@ -60,6 +60,8 @@ export interface InboundReceipt {
   cost: number | null
   /** 这车还有几行没勾、留在队列 */
   left: number
+  /** 数量单位。整车入完后卡片上没有明细行了，单位要跟着回执存 */
+  unit: string
 }
 
 /* ── 批次 ─────────────────────────────────────────────────── */
