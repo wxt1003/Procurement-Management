@@ -103,7 +103,7 @@ function inboundLabel(item: PurchaseOrderItem) {
 /** 这一行的入库进度说明——静默显示一个状态会让人不知道下一步该干什么 */
 function inboundHint(item: PurchaseOrderItem) {
   if (item.submitStatus === 1) {
-    return `已在「待入库审核」里，本次可入库 ${formatQty(item.inboundableQty)}，等持审核权的人过账`
+    return `已在「采购入库 › 待审核」里，本次可入库 ${formatQty(item.inboundableQty)}，等持审核权的人过账`
   }
   if (item.submitStatus === 2) return '已全部入库。编号、色号不能再改，采购单也不能删除'
   if (item.submitStatus === 3) return '已被驳回。重新登记或撤销一笔提货、或修改这一行后会自动回到待审核'

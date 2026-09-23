@@ -40,7 +40,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   toggle: []
   approve: []
-  edit: [line: PendingInboundLine]
   openOrder: [orderId: number]
 }>()
 
@@ -370,15 +369,6 @@ function onKeydown(event: KeyboardEvent) {
             </span>
           </template>
 
-          <div class="acts">
-            <button
-              v-if="canApprove" type="button" class="icon-btn"
-              title="到进货管理修改这条记录，改完这里自动更新"
-              @click="emit('edit', line)"
-            >
-              <FluentIcon name="edit" :size="13" />
-            </button>
-          </div>
         </div>
 
         <!-- 差异原因：有差异才展开 -->
@@ -513,7 +503,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 .line:hover { background: var(--fui-neutral-hover); }
 .line-wrap:last-child .line, .line-wrap.has-reason .line { border-bottom: none; }
-.line-wrap.is-off .line > *:not(:first-child):not(.acts) { opacity: .45; }
+.line-wrap.is-off .line > *:not(:first-child) { opacity: .45; }
 .chk { width: 16px; height: 16px; margin: 0; accent-color: var(--fui-brand); cursor: pointer; }
 .code { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .code b { font-family: var(--fui-font-number); font-size: 13.5px; font-weight: 700; color: var(--fui-text-1); }
@@ -559,14 +549,6 @@ function onKeydown(event: KeyboardEvent) {
 .diff .d1.is-err { color: var(--fui-danger-fg); font-weight: 600; }
 .diff .d2 { font-size: 11px; color: var(--fui-text-3); }
 
-.acts { display: flex; justify-content: flex-end; opacity: 0; transition: opacity .1s ease; }
-.line:hover .acts, .line:focus-within .acts { opacity: 1; }
-.icon-btn {
-  width: 26px; height: 26px; border: none; border-radius: var(--fui-radius-md, 4px); background: transparent;
-  display: inline-flex; align-items: center; justify-content: center;
-  color: var(--fui-text-3); cursor: pointer;
-}
-.icon-btn:hover { background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
 
 /* ── 差异原因 ── */
 .reason { display: none; grid-template-columns: 34px 1fr; column-gap: 10px; padding: 0 14px 8px; border-bottom: 1px solid var(--fui-stroke-subtle); }

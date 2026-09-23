@@ -19,8 +19,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: '核心业务',
     items: [
       { path: '/purchase', label: '进货管理', icon: 'receipt' },
-      { path: '/stock-inbound', label: '待入库审核', icon: 'clipboard-list' },
-      { path: '/inbound-orders', label: '入库单台账', icon: 'archive' },
+      { path: '/stock-inbound', label: '采购入库', icon: 'clipboard-list' },
       { path: '/sales-orders', label: '销售出库单', icon: 'cart' },
       { path: '/stock', label: '库存台账', icon: 'box' },
       { path: '/account', label: '每日流水', icon: 'table' },

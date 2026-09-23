@@ -42,6 +42,8 @@ declare module 'vue' {
     FluentInput: typeof import('./components/fluent/FluentInput.vue')['default']
     GoodsFormModal: typeof import('./components/goods/GoodsFormModal.vue')['default']
     GoodsPickerModal: typeof import('./components/purchase/GoodsPickerModal.vue')['default']
+    InboundOrderDrawer: typeof import('./components/stock/InboundOrderDrawer.vue')['default']
+    InboundOrderLedger: typeof import('./components/stock/InboundOrderLedger.vue')['default']
     InboundTruckCard: typeof import('./components/stock/InboundTruckCard.vue')['default']
     InventorySettingsPanel: typeof import('./components/stock/InventorySettingsPanel.vue')['default']
     KpiCard: typeof import('./components/common/KpiCard.vue')['default']

@@ -1,26 +1,32 @@
 <script setup lang="ts">
 /**
- * 待入库审核。
+ * 采购入库：待审核队列 + 已入库台账。
  *
  * 界面按 specs/002-inventory/prototypes/inbound-review-v2.html 实现（用户逐轮确认过）：
  * 一车货（同一天、同一供应商）一张卡片，按日期分段；实收、批次、入库单价都已预填，
  * 常态下扫一眼直接入库，有出入才动手。
  *
  * 2026-09-23 同时去掉了三样东西：
- * · 驳回——没有「提交」以后，审核人自己就能到进货管理改记录，改完这里自动更新；
+ * · 驳回——没有「提交」以后，录错了由录入人到进货管理改，改完这里自动更新；
  * · 去向（要货客户）——入库后货进了公共库存，开销售单时并不核对是不是卖给了这个客户，绑了也追不到；
  * · 规格后面的来源标签——备货 / 直发的区别只在差异说明里体现。
  * 看成本并入了「审核采购入库」权限：能审就能看、能改入库单价。
  *
  * 为什么是卡片而不是逐单抽屉：实测 73% 的「车」只有 1 行，每天约 5 车，
  * 为一行开一次抽屉点击成本翻倍。
+ *
+ * 2026-09-23 原独立的「入库单台账」页并入，页面改名「采购入库」：
+ * 「待审核」是入库前的队列，「已入库」是过账后的台账（入库 / 退货 / 红冲三种单据），
+ * 退货与红冲都从已入库里发起。旧地址 /inbound-orders 重定向到这里的 ?tab=orders。
  */
-import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
 import SearchBox from '../components/common/SearchBox.vue'
 import InboundTruckCard from '../components/stock/InboundTruckCard.vue'
+import InboundOrderLedger from '../components/stock/InboundOrderLedger.vue'
+import InboundOrderDrawer from '../components/stock/InboundOrderDrawer.vue'
 import {
   approveInbound,
   getInboundOrders,
@@ -44,6 +50,7 @@ import {
   type InboundReceipt,
 } from '../domain/inboundReview'
 import type {
+  InboundDocType,
   PendingInboundGroup,
   PendingInboundLine,
   PendingInboundStats,
@@ -52,6 +59,7 @@ import type {
 } from '../types'
 
 const appToast = useAppToast()
+const route = useRoute()
 const router = useRouter()
 const { canApproveInbound, canViewCost } = usePermissions()
 
@@ -66,8 +74,20 @@ const stats = ref<PendingInboundStats>({
 const loading = ref(false)
 const busyKey = ref('')
 const search = ref('')
-const tab = ref<'pending' | 'done'>('pending')
+const tab = ref<'pending' | 'orders'>('pending')
 const today = ref(todayIso())
+
+/* ── 已入库（台账）：第一次切过去才挂载、才请求，之后 v-show 保住分页和筛选 ── */
+const ledgerMounted = ref(false)
+const ledgerDocType = ref<InboundDocType>('IN')
+/** 输入框里的字 */
+const ledgerSearch = ref('')
+/** 真正提交给台账的搜索词，只在 SearchBox 发出 search 时更新 */
+const ledgerQuery = ref('')
+watch(tab, value => { if (value === 'orders') ledgerMounted.value = true })
+
+/** 明细抽屉，待审核的入库回执和已入库台账共用 */
+const drawerOrderId = ref<number | null>(null)
 
 /** 行内编辑态按 recordId 存，不挂在 groups 上：刷新队列不会把用户录的值冲掉 */
 const drafts = reactive<Record<number, InboundLineDraft>>({})
@@ -134,8 +154,8 @@ const allCollapsed = computed(() => groups.value.length > 0 && groups.value.ever
 
 /** 表头和各卡片共用一套列宽；看不到成本时少两列 */
 const columns = computed(() => canViewCost.value
-  ? '34px minmax(130px, 1fr) 168px 60px 96px minmax(118px, .8fr) 128px 104px 34px'
-  : '34px minmax(130px, 1fr) 168px 60px 96px minmax(118px, 1fr) 34px')
+  ? '34px minmax(130px, 1fr) 168px 60px 96px minmax(118px, .8fr) 128px 104px'
+  : '34px minmax(130px, 1fr) 168px 60px 96px minmax(118px, 1fr)')
 
 async function load(silent = false) {
   if (!silent) loading.value = true
@@ -204,14 +224,31 @@ function toggleAll() {
   }
 }
 
-/** 录错了到进货管理改：直发记录打开编辑，备货型打开所属采购单。改完这里自动更新 */
-function editRecord(line: PendingInboundLine) {
-  void router.push({ path: '/purchase', query: { edit: String(line.recordId) } })
+function openOrder(orderId: number) {
+  drawerOrderId.value = orderId
 }
 
-function openOrder(orderId: number) {
-  void router.push({ path: '/inbound-orders', query: { open: String(orderId) } })
+function showLedger(docType: InboundDocType = 'IN') {
+  ledgerDocType.value = docType
+  tab.value = 'orders'
 }
+
+/**
+ * 带参数过来时切页签 / 打开明细：?tab=orders、?doc=RETURN|REVERSAL、?open=<入库单 id>。
+ * 本页 keepAlive，第二次带参数过来不会再走 onMounted，所以要盯着 query 变化。
+ */
+function consumeQuery() {
+  if (route.path !== '/stock-inbound') return
+  const { tab: tabQuery, doc, open } = route.query
+  if (tabQuery === undefined && doc === undefined && open === undefined) return
+  if (doc === 'IN' || doc === 'RETURN' || doc === 'REVERSAL') showLedger(doc)
+  else if (tabQuery === 'orders') showLedger()
+  else if (tabQuery === 'pending') tab.value = 'pending'
+  const id = Number(open)
+  if (id > 0) openOrder(id)
+  void router.replace({ query: { ...route.query, tab: undefined, doc: undefined, open: undefined } })
+}
+watch(() => route.query, consumeQuery)
 
 function focusFirstNewBatch() {
   const input = document.querySelector<HTMLInputElement>('.fui-inbound-review [data-new-batch]')
@@ -221,14 +258,22 @@ function focusFirstNewBatch() {
   }
 }
 
-function approvedTime(order: StockInboundOrder) {
-  return order.approvedAt.slice(11, 16)
-}
-
 onMounted(async () => {
+  consumeQuery()
   warehouses.value = await getWarehouses()
   warehouseId.value = warehouses.value.find(w => w.isDefault)?.id ?? warehouses.value[0]?.id ?? 0
   await load()
+})
+
+/**
+ * 本页 keepAlive，组件不会销毁，离开时要手动收尾：
+ * · 入库回执只是「刚入完、别让卡片跳走」的即时反馈，不清的话已入库的车会一直占着队列；
+ * · 抽屉 Teleport 在 body 上，不收起会盖在别的页面上。
+ * 行内草稿（drafts）故意保留——录了一半切走再回来，值还在。
+ */
+onDeactivated(() => {
+  for (const key of Object.keys(receipts)) delete receipts[key]
+  drawerOrderId.value = null
 })
 
 useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
@@ -238,23 +283,25 @@ useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
   <div class="fui-inbound-review" :style="{ '--ir-cols': columns }">
     <header class="page-bar">
       <div class="page-heading">
-        <h1>待入库审核</h1>
-        <p class="heading-desc">核对实收、批次{{ canViewCost ? '和成本' : '' }}，入库即计入库存</p>
+        <h1>采购入库</h1>
+        <p v-if="tab === 'pending'" class="heading-desc">核对实收、批次{{ canViewCost ? '和成本' : '' }}，入库即计入库存</p>
+        <p v-else class="heading-desc">已过账的入库单 · 采购退货与红冲从这里发起</p>
       </div>
       <span class="spacer" />
+      <!-- 仓库只影响「入库到哪」，台账用不上 -->
       <Select
-        v-if="warehouses.length > 1"
+        v-if="tab === 'pending' && warehouses.length > 1"
         v-model="warehouseId" :options="warehouses" option-label="name" option-value="id"
         class="wh-select"
       />
-      <span v-else-if="warehouses.length === 1" class="wh-tag" title="只有一个仓库，不用选">
+      <span v-else-if="tab === 'pending' && warehouses.length === 1" class="wh-tag" title="只有一个仓库，不用选">
         <FluentIcon name="box" :size="12" />入库到 {{ warehouses[0].name }}
       </span>
     </header>
 
     <div class="review-body">
       <!-- 没有审核权时说明白，而不是给一堆点不动的按钮 -->
-      <div v-if="!canApproveInbound" class="notice">
+      <div v-if="tab === 'pending' && !canApproveInbound" class="notice">
         <FluentIcon name="shield" :size="14" />
         <span>
           你没有「<strong>审核采购入库</strong>」权限，只能查看；单价和金额也不显示。
@@ -283,7 +330,7 @@ useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
           <span class="kpi-v"><b>{{ newBatchLines }}</b><span>行</span></span>
           <span class="kpi-s">{{ newBatchLines ? '色号在库存里没有，入库前确认一下' : '全部并入已有批次' }}</span>
         </button>
-        <button type="button" class="kpi is-ok" @click="tab = 'done'">
+        <button type="button" class="kpi is-ok" @click="showLedger('IN')">
           <span class="kpi-t">今日已入库</span>
           <span class="kpi-v"><b>{{ todayOrders.length }}</b><span>单 · {{ todayQty.toLocaleString() }} 片</span></span>
           <span class="kpi-s">点这里查看入库单</span>
@@ -295,155 +342,119 @@ useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
           <button type="button" role="tab" :class="{ on: tab === 'pending' }" @click="tab = 'pending'">
             待审核 <span class="cnt">{{ allLines.length }}</span>
           </button>
-          <button type="button" role="tab" :class="{ on: tab === 'done' }" @click="tab = 'done'">
-            今日已入库 <span class="cnt">{{ todayOrders.length }}</span>
+          <button type="button" role="tab" :class="{ on: tab === 'orders' }" @click="tab = 'orders'">
+            已入库
           </button>
         </div>
-        <SearchBox v-model="search" placeholder="搜索编号、供应商..." :debounce="300" @search="load()" />
+        <!-- 两个页签的搜索各管各的，切过去不串 -->
+        <SearchBox
+          v-if="tab === 'pending'" key="pending"
+          v-model="search" placeholder="搜索编号、供应商..." :debounce="300" @search="load()"
+        />
+        <SearchBox
+          v-else key="orders"
+          v-model="ledgerSearch" placeholder="搜索单号、供应商..." :debounce="300"
+          @search="ledgerQuery = ledgerSearch"
+        />
         <Button v-if="tab === 'pending' && groups.length > 0" text size="small" class="ghost-btn" @click="toggleAll">
           <FluentIcon name="chevron-down" :size="13" />
           <span>{{ allCollapsed ? '全部展开' : '全部折叠' }}</span>
         </Button>
-        <span class="spacer" />
-        <Button text size="small" class="ghost-btn" @click="$router.push('/inbound-orders')">
-          <FluentIcon name="document-text" :size="13" /><span>入库单</span>
-        </Button>
-        <Button text size="small" class="ghost-btn" @click="$router.push('/stock')">
-          <FluentIcon name="box" :size="13" /><span>库存台账</span>
-        </Button>
-        <Button text size="small" class="ghost-btn" @click="$router.push('/purchase')">
-          <FluentIcon name="edit" :size="13" /><span>进货管理</span>
-        </Button>
       </div>
 
-      <div class="scroll">
-        <!-- ── 待审核 ── -->
-        <template v-if="tab === 'pending'">
-          <div v-if="loading" class="empty">
-            <FluentIcon name="sync" :size="22" class="spin" />
-            <span>正在加载待审队列...</span>
-          </div>
+      <!-- ── 待审核 ── -->
+      <div v-show="tab === 'pending'" class="scroll">
+        <div v-if="loading" class="empty">
+          <FluentIcon name="sync" :size="22" class="spin" />
+          <span>正在加载待审队列...</span>
+        </div>
 
-          <!-- 空队列要把「为什么空」说清楚，不解释的话用户只会以为功能坏了 -->
-          <div v-else-if="entries.length === 0" class="empty">
-            <FluentIcon name="checkmark-circle" :size="30" class="empty-ok" />
-            <strong>{{ search ? '没有匹配的记录' : '货都入完了' }}</strong>
-            <span v-if="!search && todayOrders.length">今天已入库 <b class="tnum">{{ todayOrders.length }}</b> 单</span>
-            <template v-if="!search">
-              <div class="flow">
-                <div class="flow-step">
-                  <b><span class="flow-no">1</span>录进货 / 登记提货</b>
-                  <span>在进货管理录入，或给采购单登记提货。不用点提交，会自动出现在这里</span>
-                </div>
-                <FluentIcon name="arrow-right" :size="14" class="flow-arrow" />
-                <div class="flow-step">
-                  <b><span class="flow-no">2</span>核对后入库</b>
-                  <span>实收、批次、单价都预填好了，有出入才需要动手</span>
-                </div>
+        <!-- 空队列要把「为什么空」说清楚，不解释的话用户只会以为功能坏了 -->
+        <div v-else-if="entries.length === 0" class="empty">
+          <FluentIcon name="checkmark-circle" :size="30" class="empty-ok" />
+          <strong>{{ search ? '没有匹配的记录' : '货都入完了' }}</strong>
+          <span v-if="!search && todayOrders.length">今天已入库 <b class="tnum">{{ todayOrders.length }}</b> 单</span>
+          <template v-if="!search">
+            <div class="flow">
+              <div class="flow-step">
+                <b><span class="flow-no">1</span>录进货 / 登记提货</b>
+                <span>在进货管理录入或采购单登记提货的商品，在这里等待审核入库。</span>
               </div>
-              <!-- 备货型没提货就不会进队列——货还在供应商那儿。这是队列空的最常见原因 -->
-              <div v-if="stats.awaitingPickupLines > 0" class="pickup">
-                <FluentIcon name="vehicle-truck" :size="14" />
-                <span>备货型采购单里还有 <b class="tnum">{{ stats.awaitingPickupLines }}</b> 个编号等提货，登记提货后会出现在这里</span>
-                <Button size="small" class="fui-btn-primary" @click="$router.push('/purchase')">去看采购单</Button>
+              <FluentIcon name="arrow-right" :size="14" class="flow-arrow" />
+              <div class="flow-step">
+                <b><span class="flow-no">2</span>核对后入库</b>
+                <span>在本页面审核实收数量和批次信息以及入库单价，完成入库操作。</span>
               </div>
-              <div class="legacy">
-                <template v-if="stats.cutoverDate">
-                  进销存上线前（{{ stats.cutoverDate }} 之前）的 {{ stats.legacyLines }} 条进货记录是「历史」，不进入库流程。
-                </template>
-                <template v-else>进销存上线前的存量进货记录是「历史」，不进入库流程。</template>
-                库存的起点是盘点建账。
-              </div>
+            </div>
+            <!-- 备货型没提货就不会进队列——货还在供应商那儿。这是队列空的最常见原因 -->
+            <div v-if="stats.awaitingPickupLines > 0" class="pickup">
+              <FluentIcon name="vehicle-truck" :size="14" />
+              <span>备货型采购单里还有 <b class="tnum">{{ stats.awaitingPickupLines }}</b> 个编号等提货，登记提货后会出现在这里</span>
+              <Button size="small" class="fui-btn-primary" @click="$router.push('/purchase')">去看采购单</Button>
+            </div>
+            <div class="legacy">
+              <template v-if="stats.cutoverDate">
+                进销存上线前（{{ stats.cutoverDate }} 之前）的 {{ stats.legacyLines }} 条进货记录是「历史」，不进入库流程。
+              </template>
+              <template v-else>进销存上线前的存量进货记录是「历史」，不进入库流程。</template>
+              库存的起点是盘点建账。
+            </div>
+          </template>
+        </div>
+
+        <template v-else>
+          <div class="cols">
+            <span />
+            <span>编号 / 规格</span>
+            <span class="pad">色号 → 入库批次</span>
+            <span class="r">应收</span>
+            <span class="r">实收</span>
+            <span>差异</span>
+            <template v-if="canViewCost">
+              <span class="r">入库单价</span>
+              <span class="r">入库金额</span>
             </template>
           </div>
 
-          <template v-else>
-            <div class="cols">
-              <span />
-              <span>编号 / 规格</span>
-              <span class="pad">色号 → 入库批次</span>
-              <span class="r">应收</span>
-              <span class="r">实收</span>
-              <span>差异</span>
-              <template v-if="canViewCost">
-                <span class="r">入库单价</span>
-                <span class="r">入库金额</span>
-              </template>
-              <span />
+          <div v-for="section in sections" :key="section.date" class="section">
+            <div class="day">
+              <b>{{ section.label }}</b>
+              <span v-if="section.age >= 2" class="age">积压 {{ section.age }} 天</span>
             </div>
-
-            <div v-for="section in sections" :key="section.date" class="section">
-              <div class="day">
-                <b>{{ section.label }}</b>
-                <span v-if="section.age >= 2" class="age">积压 {{ section.age }} 天</span>
-              </div>
-              <InboundTruckCard
-                v-for="entry in section.entries" :key="entry.key"
-                :group="entry.group"
-                :draft-of="draftOf"
-                :can-approve="canApproveInbound"
-                :can-view-cost="canViewCost"
-                :collapsed="collapsed.has(entry.key)"
-                :busy="busyKey === entry.key"
-                :receipt="receipts[entry.key] ?? null"
-                @toggle="toggle(entry.key)"
-                @approve="approve(entry.group)"
-                @edit="editRecord"
-                @open-order="openOrder"
-              />
-            </div>
-          </template>
-        </template>
-
-        <!-- ── 今日已入库 ── -->
-        <template v-else>
-          <div v-if="todayOrders.length === 0" class="empty">
-            <FluentIcon name="document-text" :size="26" />
-            <strong>今天还没有入库</strong>
+            <InboundTruckCard
+              v-for="entry in section.entries" :key="entry.key"
+              :group="entry.group"
+              :draft-of="draftOf"
+              :can-approve="canApproveInbound"
+              :can-view-cost="canViewCost"
+              :collapsed="collapsed.has(entry.key)"
+              :busy="busyKey === entry.key"
+              :receipt="receipts[entry.key] ?? null"
+              @toggle="toggle(entry.key)"
+              @approve="approve(entry.group)"
+              @open-order="openOrder"
+            />
           </div>
-          <div v-else class="done-card">
-            <table class="done-table">
-              <thead>
-                <tr>
-                  <th>入库单号</th>
-                  <th>审核时间</th>
-                  <th>供应商</th>
-                  <th class="r">行数</th>
-                  <th class="r">入库量</th>
-                  <th class="r">差异</th>
-                  <th v-if="canViewCost" class="r">入库成本</th>
-                  <th>审核人</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="order in todayOrders" :key="order.id" @dblclick="openOrder(order.id)">
-                  <td><button type="button" class="order-no" @click="openOrder(order.id)">{{ order.orderNo }}</button></td>
-                  <td class="tnum">{{ approvedTime(order) }}</td>
-                  <td>{{ order.supplierName }}</td>
-                  <td class="r">{{ order.itemCount }}</td>
-                  <td class="r">{{ order.totalQty.toLocaleString() }}</td>
-                  <td class="r" :class="order.diffQty ? 'is-diff' : 'muted'">{{ order.diffQty || '—' }}</td>
-                  <td v-if="canViewCost" class="r">{{ order.totalCost == null ? '—' : `¥${formatMoney(order.totalCost)}` }}</td>
-                  <td>{{ order.approvedByName }}</td>
-                  <td class="r">
-                    <Button text size="small" @click="openOrder(order.id)">查看</Button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p class="footnote">入库后锁定，不能删除或修改；录错了到「入库单」里红冲。</p>
         </template>
       </div>
+
+      <!-- ── 已入库 ── -->
+      <InboundOrderLedger
+        v-if="ledgerMounted" v-show="tab === 'orders'"
+        v-model:doc-type="ledgerDocType"
+        :search="ledgerQuery"
+        @open-order="openOrder"
+        @go-pending="tab = 'pending'"
+      />
 
       <p v-if="tab === 'pending' && canApproveInbound && groups.length > 0" class="footnote">
         <span>实收、批次、单价都已预填，常态下扫一眼直接入库</span>
         <span><kbd>Enter</kbd> 下一行</span>
         <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 入库这一车</span>
-        <span>录错了点行尾 <FluentIcon name="edit" :size="11" /> 到进货管理改</span>
       </p>
     </div>
+
+    <InboundOrderDrawer :order-id="drawerOrderId" @close="drawerOrderId = null" />
   </div>
 </template>
 
@@ -589,28 +600,6 @@ button.kpi:hover { border-color: var(--fui-brand-border); }
   background: var(--fui-brand-subtle); border: 1px solid var(--fui-brand-border); color: var(--fui-brand);
 }
 .legacy { max-width: 560px; margin-top: 10px; font-size: 11.5px; line-height: 1.7; }
-
-/* ── 今日已入库 ── */
-.done-card {
-  background: var(--fui-neutral-bg-1);
-  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg, 8px);
-  box-shadow: var(--fui-shadow-subtle); overflow: hidden;
-}
-.done-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.done-table th {
-  padding: 8px 12px; text-align: left;
-  background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
-  font-size: 11px; font-weight: 600; color: var(--fui-text-3);
-}
-.done-table td { padding: 7px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); color: var(--fui-text-2); }
-.done-table tr:last-child td { border-bottom: none; }
-.done-table .r { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
-.done-table .is-diff { color: var(--fui-warning-fg); font-weight: 600; }
-.order-no {
-  border: none; background: transparent; padding: 0; cursor: pointer;
-  font-family: var(--fui-font-number); font-size: 13px; font-weight: 600; color: var(--fui-brand);
-}
-.order-no:hover { text-decoration: underline; }
 
 .footnote {
   display: flex; align-items: center; gap: 14px; flex-wrap: wrap; flex-shrink: 0;

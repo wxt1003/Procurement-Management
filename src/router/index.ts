@@ -1,4 +1,4 @@
-import { createRouter, createWebHashHistory } from 'vue-router'
+import { createRouter, createWebHashHistory, type RouteLocation } from 'vue-router'
 import { getAuthStatus } from '../services/authService'
 import { isAuthenticated, isSystemAdmin } from '../services/authSession'
 
@@ -9,7 +9,6 @@ import StockView from '../views/StockView.vue'
 import StockCountView from '../views/StockCountView.vue'
 import StockInboundView from '../views/StockInboundView.vue'
 import SalesOrderView from '../views/SalesOrderView.vue'
-import InboundOrderView from '../views/InboundOrderView.vue'
 import PurchaseView from '../views/PurchaseView.vue'
 import AccountView from '../views/AccountView.vue'
 import LogView from '../views/LogView.vue'
@@ -97,7 +96,7 @@ const routes = [
   {
     path: '/stock-inbound',
     component: StockInboundView,
-    meta: { title: '待入库审核', navKey: 'stock-inbound' },
+    meta: { title: '采购入库', navKey: 'stock-inbound', keepAlive: true },
   },
   {
     path: '/sales-orders',
@@ -106,8 +105,8 @@ const routes = [
   },
   {
     path: '/inbound-orders',
-    component: InboundOrderView,
-    meta: { title: '入库单台账', navKey: 'inbound-orders', keepAlive: true },
+    // 入库单台账 2026-09-23 并入「采购入库」的「已入库」页签；旧链接（含 ?open=）照旧能用
+    redirect: (to: RouteLocation) => ({ path: '/stock-inbound', query: { ...to.query, tab: 'orders' } }),
   },
   {
     path: '/quote',

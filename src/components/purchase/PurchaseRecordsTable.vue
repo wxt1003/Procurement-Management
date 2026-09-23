@@ -140,7 +140,7 @@ const SUBMIT_TONE: Record<number, string> = {
 }
 const SUBMIT_HINT: Record<number, string> = {
   0: '退款行走采购退货，不进入库流程',
-  1: '已在「待入库审核」里，等持「审核采购入库」权限的人核对实收量后过账',
+  1: '已在「采购入库 › 待审核」里，等持「审核采购入库」权限的人核对实收量后过账',
   2: '已过账，库存已增加。数量、编号、色号、供应商不能再改，也不能删除',
   3: '已被驳回。改一下编号、色号、数量等关键信息后会自动回到待审核',
   9: '进销存上线前的历史记录',
@@ -881,7 +881,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
                   <button
                     v-else
                     type="button" role="menuitem" disabled
-                    title="已入库的记录不能删除，库存已经按它记过账了。如需更正请到「入库单台账」走采购退货或红冲"
+                    title="已入库的记录不能删除，库存已经按它记过账了。如需更正请到「采购入库 › 已入库」走采购退货或红冲"
                   >
                     <FluentIcon name="lock" :size="14" aria-hidden="true" />
                     已入库不可删除
