@@ -30,6 +30,9 @@ import {
   lookupGoodsSpecUnit,
 } from './goods'
 import {
+  syncInboundStatus,
+} from './inboundStatus'
+import {
   writeLog,
 } from './log'
 import {
@@ -218,7 +221,7 @@ ${PURCHASE_ORDER_JOIN_SQL}
         ...purchase,
         remainingQty: purchase.qty - purchase.pickedQty,
         /**
-         * 可提交入库的数量 = 已提货 − 已入库。
+         * 可入库的数量 = 已提货 − 已入库。
          * 备货型只有提到手的货才能入库，所以上限是提货量而不是开单量
          * （口径与 stockInbound.ts 的 inboundCapOf 一致）。
          */
@@ -367,10 +370,26 @@ export function updatePurchaseOrder(db: AppDatabase, id: number, data: PurchaseO
     if (!current) throw new Error(`采购单不存在（ID:${orderId}）`)
     const draft = normalizePurchaseOrderInput(input)
 
-    const existing = db.prepare('SELECT id, code, picked_qty FROM purchase_records WHERE order_id = ?')
-      .all(orderId) as { id: number; code: string; picked_qty: number }[]
+    const existing = db.prepare(`
+      SELECT id, goods_id, code, color_code, unit, qty, picked_qty, received_qty, supplier_id, submit_status
+      FROM purchase_records WHERE order_id = ?
+    `).all(orderId) as Array<{
+      id: number; goods_id: number; code: string; color_code: string; unit: string
+      qty: number; picked_qty: number; received_qty: number; supplier_id: number; submit_status: number
+    }>
     const existingById = new Map(existing.map(row => [row.id, row]))
     const keptIds = new Set<number>()
+
+    /* 有货已经入了库的明细，商品身份和供应商不能再改——库存流水已经按原值记过账了。
+       开单量可以改大（多订的那部分以后还能提货入库），不能改到低于已提量（下面有校验）。 */
+    const received = existing.filter(row => Number(row.received_qty ?? 0) > 0)
+    if (received.length > 0 && draft.supplierId !== received[0].supplier_id) {
+      throw createValidationError(
+        `采购单里有 ${received.length} 个编号已经入库，供应商不能再改。如需更正请走采购退货或红冲。`,
+      )
+    }
+    const sameColor = (a: unknown, b: unknown) =>
+      (String(a ?? '').trim() || 'DF') === (String(b ?? '').trim() || 'DF')
 
     for (const item of draft.items) {
       const prior = item.id ? existingById.get(item.id) : undefined
@@ -381,6 +400,18 @@ export function updatePurchaseOrder(db: AppDatabase, id: number, data: PurchaseO
       // 已经提过货的编号不能把开单量改到低于已提量，否则剩余量会变成负数。
       if (item.qty < prior.picked_qty) {
         throw createValidationError(`编号 ${item.code} 已提货 ${prior.picked_qty}，开单量不能小于已提量`)
+      }
+      if (Number(prior.received_qty ?? 0) > 0) {
+        const identityChanged = item.goodsId !== prior.goods_id
+          || item.code !== prior.code
+          || item.unit !== prior.unit
+          || !sameColor(item.colorCode, prior.color_code)
+        if (identityChanged) {
+          throw createValidationError(
+            `编号 ${prior.code} 已入库 ${prior.received_qty}，编号、色号、单位不能再改——`
+            + '库存已经按原值记过账了。如需更正请走采购退货或红冲。',
+          )
+        }
       }
       keptIds.add(prior.id)
       db.prepare(`
@@ -394,6 +425,13 @@ export function updatePurchaseOrder(db: AppDatabase, id: number, data: PurchaseO
         draft.supplierId, draft.supplierName, item.price, roundMoney(item.qty * item.price),
         item.feeRate, item.feeUnit, item.feeAmount, item.remark, prior.id,
       )
+      /* 开单量改大后，已入满的行要重新打开，否则多订的那部分永远入不了库。
+         改了编号/色号/数量的被驳回行算「修正过」，回到待审核。 */
+      const corrected = item.goodsId !== prior.goods_id
+        || item.code !== prior.code
+        || !sameColor(item.colorCode, prior.color_code)
+        || item.qty !== prior.qty
+      syncInboundStatus(db, prior.id, corrected)
     }
 
     for (const prior of existing) {
@@ -422,6 +460,16 @@ export function deletePurchaseOrder(db: AppDatabase, id: number) {
     const row = db.prepare('SELECT order_no, supplier_name FROM purchase_orders WHERE id = ?')
       .get(orderId) as { order_no?: string; supplier_name?: string } | undefined
     if (!row) throw new Error(`采购单不存在（ID:${orderId}）`)
+    // 有货已经入了库就不能删：删掉的是明细，库存里那批货就没了来源
+    const received = db.prepare(`
+      SELECT COUNT(*) AS c FROM purchase_records WHERE order_id = ? AND received_qty > 0
+    `).get(orderId) as { c: number }
+    if (Number(received.c ?? 0) > 0) {
+      throw createValidationError(
+        `采购单 ${String(row.order_no ?? '')} 已有 ${received.c} 个编号入库，不能删除——`
+        + '库存已经按它记过账了。如需更正请走采购退货或红冲。',
+      )
+    }
     db.prepare('DELETE FROM purchase_pickups WHERE record_id IN (SELECT id FROM purchase_records WHERE order_id = ?)').run(orderId)
     db.prepare('DELETE FROM purchase_records WHERE order_id = ?').run(orderId)
     db.prepare('DELETE FROM purchase_order_fees WHERE order_id = ?').run(orderId)
@@ -435,12 +483,19 @@ export function deletePurchaseOrder(db: AppDatabase, id: number) {
   deleteTx(id)
 }
 
-/** 从流水重算某个明细行的已提量，避免累加漂移。 */
+/**
+ * 从流水重算某个明细行的已提量，避免累加漂移。
+ *
+ * **提货变动的唯一汇合点**，所以入库状态也在这里同步：登记提货后有了可入库量，
+ * 这一行就自动出现在待入库审核队列里——没有「提交」这一步。
+ * 被驳回的行，重新登记/撤销提货就算修正过了，回到待审核。
+ */
 export function recalcPickedQty(db: AppDatabase, recordId: number) {
   db.prepare(`
     UPDATE purchase_records
     SET picked_qty = COALESCE((SELECT SUM(qty) FROM purchase_pickups WHERE record_id = ?), 0)
     WHERE id = ?`).run(recordId, recordId)
+  syncInboundStatus(db, recordId, true)
 }
 
 export function createPurchasePickup(db: AppDatabase, data: PurchasePickupInput) {
@@ -477,12 +532,22 @@ export function createPurchasePickup(db: AppDatabase, data: PurchasePickupInput)
 export function deletePurchasePickup(db: AppDatabase, id: number) {
   const deleteTx = db.transaction((pickupId: number) => {
     const row = db.prepare(`
-      SELECT p.record_id, p.qty, p.date, r.order_id, r.code
+      SELECT p.record_id, p.qty, p.date, r.order_id, r.code, r.picked_qty, r.received_qty
       FROM purchase_pickups p
       JOIN purchase_records r ON r.id = p.record_id
-      WHERE p.id = ?`).get(pickupId) as
-      { record_id: number; qty: number; date: string; order_id: number | null; code: string } | undefined
+      WHERE p.id = ?`).get(pickupId) as {
+        record_id: number; qty: number; date: string; order_id: number | null; code: string
+        picked_qty: number; received_qty: number
+      } | undefined
     if (!row) throw new Error(`提货记录不存在（ID:${pickupId}）`)
+    // 撤销后已提量不能低于已入库量：入了库的货一定是提到手的，否则账上多出一批没来源的货
+    const pickedAfter = Math.round((Number(row.picked_qty) - Number(row.qty)) * 10000) / 10000
+    if (pickedAfter < Number(row.received_qty ?? 0)) {
+      throw createValidationError(
+        `编号 ${row.code} 已入库 ${row.received_qty}，撤销这笔提货后已提量只剩 ${pickedAfter}，`
+        + '会少于已入库量。已入库的货只能走采购退货或红冲。',
+      )
+    }
     db.prepare('DELETE FROM purchase_pickups WHERE id = ?').run(pickupId)
     recalcPickedQty(db, row.record_id)
     writeLog(

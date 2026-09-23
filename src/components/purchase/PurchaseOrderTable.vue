@@ -78,47 +78,40 @@ const emit = defineEmits<{
   clearSelection: []
   exportExcel: []
   exportImage: []
-  submitInbound: [items: PurchaseOrderItem[]]
-  withdrawInbound: [items: PurchaseOrderItem[]]
 }>()
 
-/* ── 入库审核（方案 B：提货后再提交，与直发型同一套两步走） ──────────
-   备货型的可入库量是**已提货 − 已入库**，不是开单量：没提到手的货不能入库。
-   所以这里的判断全部看 inboundableQty，而不是 qty。                    */
+/* ── 入库状态 ───────────────────────────────────────────────────────────
+   没有「提交」这一步：登记提货后，「已提货 − 已入库」> 0 的行自动进
+   待入库审核。备货型的可入库量看 inboundableQty，而不是开单量 qty——
+   没提到手的货不能入库。                                                */
 
-const SUBMIT_LABEL: Record<number, string> = {
-  0: '待提交', 1: '待审核', 2: '已入库', 3: '已驳回', 9: '历史',
-}
 const SUBMIT_TONE: Record<number, string> = {
   0: 'none', 1: 'partial', 2: 'done', 3: 'danger', 9: 'none',
 }
 
-/** 可提交：草稿或被驳回，且手上有提到货还没入库的量 */
-function canSubmitItem(item: PurchaseOrderItem) {
-  return (item.submitStatus === 0 || item.submitStatus === 3) && item.inboundableQty > 0
-}
-
-/** 可撤回：已提交但还没被审核 */
-function canWithdrawItem(item: PurchaseOrderItem) {
-  return item.submitStatus === 1 || item.submitStatus === 3
-}
-
-/** 为什么这一行提交不了——静默置灰会让人以为功能坏了 */
-function inboundHint(item: PurchaseOrderItem) {
-  if (item.submitStatus === 1) return '已提交，等待持「审核采购入库」权限的其他账号审核'
-  if (item.submitStatus === 2) return '已全部入库'
-  if (item.submitStatus === 9) return '进销存上线前的历史记录，不进入库流程'
-  if (item.inboundableQty > 0) {
-    return `可提交入库 ${formatQty(item.inboundableQty)}（已提货 ${formatQty(item.pickedQty)} − 已入库 ${formatQty(item.receivedQty ?? 0)}）`
+/** 0 在备货型里要分两种说：还没提过货 vs 这批入完了、等下一批 */
+function inboundLabel(item: PurchaseOrderItem) {
+  switch (item.submitStatus) {
+    case 1: return '待审核'
+    case 2: return '已入库'
+    case 3: return '已驳回'
+    case 9: return '历史'
+    default: return item.pickedQty > 0 ? '等下批提货' : '待提货'
   }
-  return item.pickedQty > 0
-    ? `已提货 ${formatQty(item.pickedQty)} 全部入库完毕，提新货后可再提交`
-    : '尚未提货。备货型只有提到手的货才能入库，请先登记提货'
 }
 
-const submittableItems = computed(
-  () => (props.expandedDetail?.items ?? []).filter(canSubmitItem),
-)
+/** 这一行的入库进度说明——静默显示一个状态会让人不知道下一步该干什么 */
+function inboundHint(item: PurchaseOrderItem) {
+  if (item.submitStatus === 1) {
+    return `已在「待入库审核」里，本次可入库 ${formatQty(item.inboundableQty)}，等持审核权的人过账`
+  }
+  if (item.submitStatus === 2) return '已全部入库。编号、色号不能再改，采购单也不能删除'
+  if (item.submitStatus === 3) return '已被驳回。重新登记或撤销一笔提货、或修改这一行后会自动回到待审核'
+  if (item.submitStatus === 9) return '进销存上线前的历史记录，不进入库流程'
+  return item.pickedQty > 0
+    ? `已提货 ${formatQty(item.pickedQty)} 这批已审完，登记下一批提货后会自动进入待入库审核`
+    : '尚未提货。备货型只有提到手的货才能入库，登记提货后会自动进入待入库审核'
+}
 
 const COLUMN_COUNT = 9
 
@@ -504,18 +497,6 @@ const pageTotals = computed(() => ({
                     <FluentIcon name="tag" :size="12" />
                     <span class="po-detail-hd-title">编号明细</span>
                     <span class="po-detail-hd-count tnum">共 {{ expandedDetail.items.length }} 个编号</span>
-                    <!-- 一次把这张单上「提到货还没入库」的行全提交，
-                         省得逐行点——备货型一张单常有好几个编号同批到货 -->
-                    <button
-                      v-if="submittableItems.length > 0"
-                      type="button"
-                      class="po-detail-hd-action"
-                      title="把本单已提货但还没入库的编号一并提交入库审核"
-                      @click="emit('submitInbound', submittableItems)"
-                    >
-                      <FluentIcon name="arrow-upload" :size="12" />
-                      提交入库 ({{ submittableItems.length }})
-                    </button>
                   </div>
                   <!-- 编号明细：轻表头，提货进度作为其中一列。
                        内滚区的圆角/边框/裁剪归它，子表头靠它吸顶 -->
@@ -542,7 +523,7 @@ const pageTotals = computed(() => ({
                           <th scope="col" style="width: 88px; text-align: right">单价</th>
                           <th scope="col" style="width: 88px; text-align: right" title="按开单量收取的上车费">上车费</th>
                           <th scope="col" style="width: 104px; text-align: right">小计</th>
-                          <th scope="col" style="width: 92px; text-align: center" title="提货后提交入库审核，审核过账才增加库存">入库</th>
+                          <th scope="col" style="width: 92px; text-align: center" title="登记提货后自动进入待入库审核，审核过账才增加库存">入库</th>
                           <th scope="col" style="width: 168px; text-align: right">操作</th>
                         </tr>
                       </thead>
@@ -607,14 +588,14 @@ const pageTotals = computed(() => ({
                           </td>
                           <td class="tnum po-cell-right">¥{{ formatCurrency(item.subtotal + (item.feeAmount ?? 0)) }}</td>
 
-                          <!-- 入库状态。备货型走「提货 → 提交 → 他人审核过账」，
+                          <!-- 入库状态。备货型走「登记提货 → 自动进待入库审核 → 审核过账」，
                                过账才真正增加库存；这一列让状态在明细里就能看见 -->
                           <td style="text-align: center">
                             <span
                               class="po-inbound-pill"
                               :class="`is-${SUBMIT_TONE[item.submitStatus] ?? 'none'}`"
                               :title="inboundHint(item)"
-                            >{{ SUBMIT_LABEL[item.submitStatus] ?? '待提交' }}</span>
+                            >{{ inboundLabel(item) }}</span>
                             <div
                               v-if="(item.receivedQty ?? 0) > 0 && item.submitStatus !== 2"
                               class="po-inbound-sub tnum"
@@ -642,25 +623,6 @@ const pageTotals = computed(() => ({
                                 @click="emit('pickup', item)"
                               >
                                 已提完
-                              </button>
-
-                              <button
-                                v-if="canSubmitItem(item)"
-                                type="button"
-                                class="po-inbound-link"
-                                :title="inboundHint(item)"
-                                @click="emit('submitInbound', [item])"
-                              >
-                                <FluentIcon name="arrow-upload" :size="13" /> 提交入库
-                              </button>
-                              <button
-                                v-else-if="canWithdrawItem(item)"
-                                type="button"
-                                class="po-inbound-link is-muted"
-                                :title="`撤回 ${item.code} 的入库申请`"
-                                @click="emit('withdrawInbound', [item])"
-                              >
-                                <FluentIcon name="arrow-undo" :size="13" /> 撤回
                               </button>
                             </div>
                           </td>

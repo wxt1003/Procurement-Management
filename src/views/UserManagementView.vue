@@ -37,8 +37,10 @@ const permissionLabels = computed(() => {
 })
 
 /**
- * 「提交人不得审核自己的单」是后端硬规则，所以持审核权的账号少于 2 个时，
- * 唯一审核员自己提交的单没人能审，入库流程会卡死。这里常驻提示。
+ * 持「审核采购入库」权限的启用账号数（含管理员）。
+ *
+ * 2026-09-23 去掉了「提交人不得审核自己」的职责分离，一个人就能走完入库流程，
+ * 所以只在一个都没有时才需要提示。
  */
 const approverCount = computed(
   () => permissionDefs.value.find(def => def.key === 'stock.inbound.approve')?.holderCount ?? 0,
@@ -184,10 +186,10 @@ onMounted(() => fetchUsers())
         </div>
         <div
           class="stat-chip"
-          title="持有「审核采购入库」权限的启用账号数。提交人不得审核自己的单，少于 2 人时入库流程会卡死"
+          title="持有「审核采购入库」权限的启用账号数（含管理员）"
         >
           <span class="stat-label">可审核入库</span>
-          <span class="stat-value tnum" :class="{ 'is-danger': approverCount < 2 }">{{ approverCount }}</span>
+          <span class="stat-value tnum" :class="{ 'is-danger': approverCount === 0 }">{{ approverCount }}</span>
           <span class="stat-label">人</span>
         </div>
       </div>
@@ -200,13 +202,12 @@ onMounted(() => fetchUsers())
       </div>
     </header>
 
-    <!-- 审核人不足的常驻警告。后端比对 submitted_by 与当前登录 id，
-         与「角色」无关——谁有权限谁就是审核员，但至少得有两个人 -->
-    <div v-if="!loading && approverCount < 2" class="fui-approver-warning" role="status">
+    <!-- 一个审核人都没有时，待入库队列里的货永远入不了库 -->
+    <div v-if="!loading && approverCount === 0" class="fui-approver-warning" role="status">
       <FluentIcon name="warning" :size="14" />
       <span>
-        当前仅 <strong>{{ approverCount }}</strong> 个启用账号持有「审核采购入库」权限。
-        由于<strong>提交人不得审核自己的单</strong>，该账号提交的采购单将无人可审，入库流程会卡死。请至少再授予 1 人。
+        当前没有任何启用账号持有「审核采购入库」权限，进货记录会一直停在待入库审核里、无法入库。
+        请至少给 1 人授予该权限。
       </span>
     </div>
 

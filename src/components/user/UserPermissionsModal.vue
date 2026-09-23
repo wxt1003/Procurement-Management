@@ -41,13 +41,13 @@ const groups = computed(() => {
 })
 
 /**
- * 由于「提交人不得审核自己的单」，持审核权的账号少于 2 个时，
- * 唯一审核员自己提交的单没人能审，入库流程会卡死。
+ * 一个持审核权的账号都没有时，进货记录会一直停在待入库审核里。
+ * （2026-09-23 去掉了「提交人不得审核自己」，一个人就能走完入库流程，所以阈值是 0 而不是 2。）
  */
 const approverShortage = computed(() => {
   const def = definitions.value.find(item => item.key === 'stock.inbound.approve')
   if (!def) return null
-  return def.holderCount < 2 ? def.holderCount : null
+  return def.holderCount === 0 ? 0 : null
 })
 
 watch(() => props.visible, async (open) => {
@@ -132,8 +132,8 @@ function onUpdateVisible(v: boolean) {
         </div>
 
         <div v-if="approverShortage !== null" class="up-note up-note--warn">
-          当前仅 <strong>{{ approverShortage }}</strong> 个启用账号持有「审核采购入库」权限。
-          由于<strong>提交人不得审核自己的单</strong>，该账号提交的采购单将无人可审，入库流程会卡死。请至少再授予 1 人。
+          当前没有任何启用账号持有「审核采购入库」权限，进货记录会一直停在待入库审核里、无法入库。
+          请至少给 1 人授予该权限。
         </div>
 
         <section v-for="group in groups" :key="group.name" class="up-group">

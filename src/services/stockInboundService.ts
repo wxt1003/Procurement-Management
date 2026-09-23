@@ -23,26 +23,11 @@ import type {
 
 const EMPTY_STATS: PendingInboundStats = {
   groupCount: 0, lineCount: 0, pendingQty: 0, rejectedLines: 0,
-  draftLines: 0, legacyLines: 0, cutoverDate: '',
+  awaitingPickupLines: 0, legacyLines: 0, cutoverDate: '',
 }
 
-/* ── 角色 A：提交 / 撤回 ──────────────────────────────────── */
-
-export interface SubmitResult {
-  submitted: number
-  /** 除自己之外的可审核账号数。为 0 时该单没人能审，界面要提示 */
-  otherApprovers: number
-}
-
-export async function submitForInbound(recordIds: number[]): Promise<SubmitResult> {
-  return apiPost<SubmitResult>('/api/stock-inbound/submit', { recordIds })
-}
-
-export async function withdrawInbound(recordIds: number[]): Promise<{ withdrawn: number }> {
-  return apiPost<{ withdrawn: number }>('/api/stock-inbound/withdraw', { recordIds })
-}
-
-/* ── 待审队列 ─────────────────────────────────────────────── */
+/* ── 待审队列 ─────────────────────────────────────────────────
+   没有「提交 / 撤回」：进货记录一有可入库量就自动进队列（2026-09-23 去掉） */
 
 export async function getPendingInbound(filters?: StockInboundFilters): Promise<PendingInboundGroup[]> {
   try { return await apiGet<PendingInboundGroup[]>(`/api/stock-inbound/pending${toQueryString(filters)}`) }

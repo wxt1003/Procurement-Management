@@ -153,6 +153,15 @@ export function isPurchaseRecordEditable(record: PurchaseRecord) {
   return record.stockStatus === 0 && record.payStatus === 0
 }
 
+/**
+ * 能否删除。**已经有货入了库的不能删**——库存流水已经按它记过账了，
+ * 删掉单据，库存里那批货就没了来源。要更正走采购退货或红冲。
+ * 后端 deletePurchase 同样会拦，这里只是别让人点了才被拒。
+ */
+export function isPurchaseRecordDeletable(record: PurchaseRecord) {
+  return !((record.receivedQty ?? 0) > 0 || record.submitStatus === 2)
+}
+
 export function purchaseRecordLockReason(record: PurchaseRecord) {
   const parts: string[] = []
   if (record.qty < 0) {

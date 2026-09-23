@@ -23,6 +23,9 @@ import {
   tableColumns,
   tableExists,
 } from './core'
+import {
+  syncInboundStatus,
+} from './inboundStatus'
 
 export function migrateAccountEntryLineMetadata(db: AppDatabase, existingSchemaVersion: number) {
   if (!tableExists(db, 'account_entries')) return
@@ -96,6 +99,30 @@ export function freezeLegacyPurchaseRecords(db: AppDatabase) {
       WHERE submit_status = 0 AND date < ?
     `).run(cutover)
     setSetting(db, 'inventory_cutover_date', cutover)
+  })()
+}
+
+/**
+ * 去掉「提交入库」那天，把还卡在草稿里的进货记录一次性放进待审核队列。
+ *
+ * 以后新录入的记录由 syncInboundStatus 在写入时自动判定，这里只处理
+ * 改造之前留下的存量草稿（上线时有 3 条：两条备货型提货后忘了提交，一条直发型）。
+ *
+ * **一次性**，靠 app_settings 标记。不能每次启动都跑：备货型审完一批后状态回到 0，
+ * 本批少收的量（破损/少发）还挂在「已提 − 已入」里，每次启动都扫一遍就会把它
+ * 反复塞回队列。必须排在 freezeLegacyPurchaseRecords 之后，否则切换日之前的
+ * 存量记录会先被放进队列、逃过冻结。
+ */
+export function autoQueuePurchaseDrafts(db: AppDatabase) {
+  if (!tableExists(db, 'purchase_records')) return
+  if (!tableColumns(db, 'purchase_records').has('submit_status')) return
+  if (getSetting(db, 'inbound_auto_queue_migrated')) return
+
+  db.transaction(() => {
+    const drafts = db.prepare('SELECT id FROM purchase_records WHERE submit_status = 0')
+      .all() as Array<{ id: number }>
+    for (const row of drafts) syncInboundStatus(db, row.id)
+    setSetting(db, 'inbound_auto_queue_migrated', nowLocal())
   })()
 }
 

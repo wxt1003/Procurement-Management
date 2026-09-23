@@ -1,12 +1,17 @@
 /**
  * 采购入库审核流（两步走）。
  *
- *   角色 A（进货管理）          角色 B（进销存）
- *   录入进货记录 ──提交──▶ 待入库队列 ──核对实收/色号/仓库──▶ 过账，库存 +N
- *                              └──驳回（带原因）──▶ 退回 A 修改
+ *   进货管理                           进销存
+ *   录入进货记录 / 采购单登记提货 ──自动──▶ 待入库队列 ──核对实收/色号/仓库──▶ 过账，库存 +N
+ *                                                └──驳回（带原因）──▶ 退回修改，改完自动回到队列
+ *
+ * **没有「提交」这一步**（2026-09-23 去掉）：两个渠道进来的货全部要入库，
+ * 提交没有选择空间，只是多点一下。记录一有可入库量就自动进队列，
+ * 判定逻辑见 inboundStatus.ts。
  *
  * 「角色」不是写死的人，是权限的投影：审核员 = 任何持有 stock.inbound.approve
- * 的账号。这里只做一件与角色无关的硬校验——**提交人不得审核自己提交的单**。
+ * 的账号，**包括录入人自己**——同日去掉了「提交人不得审核自己的单」的职责分离，
+ * 用户确认人手少、没必要。
  *
  * 队列按「日期 × 供应商」分组，因为一组就是一车货、一次点完：
  * 实测 503 条直发记录分成 341 组、分布在 71 天里，其中 73% 的组只有 1 行。
@@ -34,49 +39,18 @@ import {
   createForbiddenError,
 } from './permission'
 import {
+  SUBMIT_STATUS,
+  inboundCapOf,
+} from './inboundStatus'
+import {
   getDefaultWarehouseId,
   normalizeColorCode,
   postStockMovement,
 } from './stock'
 
+export { SUBMIT_STATUS } from './inboundStatus'
+
 export const STOCK_INBOUND_SOURCE_TYPE = 'stock_inbound_item'
-
-/**
- * 本次可入库的上限。直发型与备货型的差别只在这一个数上，所以抽成一处：
- *
- * · **直发型**（`order_id IS NULL`）：货随单到，上限就是开单量。一次入完，
- *   实收少于开单量是破损/少发，不会再补，所以入完即「已入库」。
- * · **备货型**（`order_id` 非空）：向供应商开单后分批提货，**只有提到手的货
- *   才能入库**，上限是「已提货 − 已入库」。提一批入一批，直到入满开单量。
- *
- * 把上限算错的后果是能入库的比实际到货的多——库存凭空多出来，而且要到盘点
- * 才发现。
- */
-function inboundCapOf(record: { order_id?: unknown; qty?: unknown; picked_qty?: unknown; received_qty?: unknown }) {
-  const received = roundQty(Number(record.received_qty ?? 0))
-  const isStocking = record.order_id != null
-  const ceiling = isStocking
-    ? roundQty(Number(record.picked_qty ?? 0))
-    : roundQty(Number(record.qty ?? 0))
-  return {
-    isStocking,
-    /** 备货型 = 已提货量，直发型 = 开单量 */
-    ceiling,
-    received,
-    /** 本次还能入多少 */
-    remaining: roundQty(ceiling - received),
-  }
-}
-
-/** 0草稿 1待审核 2已入库 3已驳回 9历史冻结 */
-export const SUBMIT_STATUS = {
-  DRAFT: 0,
-  PENDING: 1,
-  RECEIVED: 2,
-  REJECTED: 3,
-  /** 进销存上线前的存量记录，不进审核流、不产生库存流水 */
-  LEGACY: 9,
-} as const
 
 export interface PendingInboundLine {
   recordId: number
@@ -114,8 +88,6 @@ export interface PendingInboundGroup {
   supplierName: string
   lineCount: number
   totalQty: number
-  /** 组内是否存在「非当前审核人提交」的行；全是自己提交的就整组不可审 */
-  submitterIds: number[]
   lines: PendingInboundLine[]
 }
 
@@ -179,7 +151,6 @@ export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters 
         supplierName: String(row.supplier_name ?? ''),
         lineCount: 0,
         totalQty: 0,
-        submitterIds: [],
         lines: [],
       }
       groups.set(key, group)
@@ -188,7 +159,6 @@ export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters 
     group.lines.push(line)
     group.lineCount += 1
     group.totalQty = roundQty(group.totalQty + line.remainingQty)
-    if (!group.submitterIds.includes(line.submittedBy)) group.submitterIds.push(line.submittedBy)
   }
   return [...groups.values()]
 }
@@ -198,8 +168,11 @@ export interface PendingInboundStats {
   lineCount: number
   pendingQty: number
   rejectedLines: number
-  /** 还没提交的草稿数。队列空时告诉用户「还有东西可以提交」 */
-  draftLines: number
+  /**
+   * 备货型采购单里还在等提货的行数。队列为空时用来解释「为什么没东西可审」——
+   * 备货型要登记提货后才会出现在队列里，没提货的货还在供应商那儿。
+   */
+  awaitingPickupLines: number
   /** 进销存上线前被冻结的存量记录数 */
   legacyLines: number
   /** 冻结的分界日期，空串表示迁移还没跑过 */
@@ -216,7 +189,8 @@ export function getPendingInboundStats(db: AppDatabase): PendingInboundStats {
         THEN MAX(0, (CASE WHEN order_id IS NULL THEN qty ELSE picked_qty END) - received_qty)
         ELSE 0 END), 0) AS pendingQty,
       COALESCE(SUM(CASE WHEN submit_status = ? THEN 1 ELSE 0 END), 0) AS rejectedLines,
-      COALESCE(SUM(CASE WHEN submit_status = ? AND qty > 0 THEN 1 ELSE 0 END), 0) AS draftLines,
+      COALESCE(SUM(CASE WHEN submit_status = ? AND order_id IS NOT NULL AND picked_qty < qty
+        THEN 1 ELSE 0 END), 0) AS awaitingPickupLines,
       COALESCE(SUM(CASE WHEN submit_status = ? THEN 1 ELSE 0 END), 0) AS legacyLines
     FROM purchase_records
   `).get(
@@ -230,108 +204,13 @@ export function getPendingInboundStats(db: AppDatabase): PendingInboundStats {
     lineCount: Number(row.lineCount ?? 0),
     pendingQty: roundQty(Number(row.pendingQty ?? 0)),
     rejectedLines: Number(row.rejectedLines ?? 0),
-    draftLines: Number(row.draftLines ?? 0),
+    awaitingPickupLines: Number(row.awaitingPickupLines ?? 0),
     legacyLines: Number(row.legacyLines ?? 0),
     cutoverDate: getSetting(db, 'inventory_cutover_date'),
   }
 }
 
-/* ── 角色 A：提交 / 撤回 ──────────────────────────────────── */
-
-export function submitPurchaseForInbound(db: AppDatabase, recordIds: unknown, operatorId?: number) {
-  const ids = readIdList(recordIds)
-  const userId = readPositiveNumber(operatorId) ?? 0
-  const now = nowLocal()
-
-  const submit = db.transaction(() => {
-    const select = db.prepare(`
-      SELECT id, code, qty, picked_qty, received_qty, order_id, submit_status
-      FROM purchase_records WHERE id = ?
-    `)
-    const update = db.prepare(`
-      UPDATE purchase_records
-      SET submit_status = ?, submitted_by = ?, submitted_at = ?, reject_reason = ''
-      WHERE id = ?
-    `)
-    let count = 0
-    for (const id of ids) {
-      const row = select.get(id) as Record<string, unknown> | undefined
-      if (!row) throw createValidationError(`进货记录不存在（ID:${id}）`)
-      const code = String(row.code ?? id)
-      if (row.submit_status === SUBMIT_STATUS.RECEIVED) {
-        throw createValidationError(`编号 ${code} 已入库，不能重复提交`)
-      }
-      if (row.submit_status === SUBMIT_STATUS.LEGACY) {
-        throw createValidationError(`编号 ${code} 是进销存上线前的历史记录，不进入库流程`)
-      }
-      // 退货行（qty < 0）走采购退货，不是入库
-      if (Number(row.qty) <= 0) {
-        throw createValidationError(`编号 ${code} 数量不为正，退货请走采购退货单`)
-      }
-      // 备货型：没提到手的货不能入库
-      const cap = inboundCapOf(row)
-      if (cap.isStocking && !(cap.remaining > 0)) {
-        throw createValidationError(
-          cap.ceiling > 0
-            ? `编号 ${code} 已提货 ${cap.ceiling}、已入库 ${cap.received}，没有可入库的数量。请先登记提货`
-            : `编号 ${code} 尚未提货，不能提交入库。请先在采购单里登记提货`,
-        )
-      }
-      update.run(SUBMIT_STATUS.PENDING, userId, now, id)
-      count += 1
-    }
-    return count
-  })
-
-  const count = submit()
-  writeLog(db, `提交入库申请：<strong>${count}</strong> 条进货记录`, 'purchase')
-  return { submitted: count }
-}
-
-/** 撤回。只有还没被审核的才能撤——已过账的库存已经动了，只能走采购退货。 */
-export function withdrawPurchaseInbound(db: AppDatabase, recordIds: unknown) {
-  const ids = readIdList(recordIds)
-  const withdraw = db.transaction(() => {
-    const select = db.prepare('SELECT id, code, submit_status FROM purchase_records WHERE id = ?')
-    const update = db.prepare(`
-      UPDATE purchase_records SET submit_status = ?, submitted_by = 0, submitted_at = '' WHERE id = ?
-    `)
-    let count = 0
-    for (const id of ids) {
-      const row = select.get(id) as { code: string; submit_status: number } | undefined
-      if (!row) throw createValidationError(`进货记录不存在（ID:${id}）`)
-      if (row.submit_status === SUBMIT_STATUS.RECEIVED) {
-        throw createValidationError(`编号 ${row.code} 已入库，不能撤回。如需更正请走采购退货单`)
-      }
-      update.run(SUBMIT_STATUS.DRAFT, id)
-      count += 1
-    }
-    return count
-  })
-  const count = withdraw()
-  writeLog(db, `撤回入库申请：<strong>${count}</strong> 条`, 'purchase')
-  return { withdrawn: count }
-}
-
-/**
- * 系统中是否存在「除 excludeUserId 之外」的可审核账号。
- *
- * 少于 1 个意味着提交人自己的单没人能审、流程卡死。提交时据此提示，
- * 但**不阻止提交**——阻止只会让单子丢失，提示能让人去补授权限。
- */
-export function countOtherApprovers(db: AppDatabase, excludeUserId: number): number {
-  const row = db.prepare(`
-    SELECT COUNT(*) AS count FROM users u
-    WHERE u.is_active = 1 AND u.id <> ?
-      AND (u.is_system_admin = 1 OR EXISTS (
-        SELECT 1 FROM user_permissions p
-        WHERE p.user_id = u.id AND p.permission_key = 'stock.inbound.approve'
-      ))
-  `).get(excludeUserId) as { count: number } | undefined
-  return Number(row?.count ?? 0)
-}
-
-/* ── 角色 B：审核过账 / 驳回 ──────────────────────────────── */
+/* ── 审核过账 / 驳回 ──────────────────────────────────────── */
 
 /** IN=采购入库 · RETURN=采购退货（CGTHD，库存扣减）· REVERSAL=红冲入库单 */
 export type InboundDocType = 'IN' | 'RETURN' | 'REVERSAL'
@@ -437,12 +316,10 @@ export function approveInbound(
       const code = String(record.code ?? recordId)
       if (status === SUBMIT_STATUS.RECEIVED) throw createValidationError(`编号 ${code} 已入库，不能重复过账`)
       if (status === SUBMIT_STATUS.LEGACY) throw createValidationError(`编号 ${code} 是历史冻结记录，不进入库流程`)
-      if (status !== SUBMIT_STATUS.PENDING) throw createValidationError(`编号 ${code} 未提交入库申请`)
-
-      // 职责分离：与「角色」无关，只比对提交人和当前登录人
-      if (Number(record.submitted_by ?? 0) === approver) {
-        throw createForbiddenError(`不能审核自己提交的单据（编号 ${code}）。请由其他账号审核`)
+      if (status === SUBMIT_STATUS.REJECTED) {
+        throw createValidationError(`编号 ${code} 已被驳回，要等进货管理那边修改后才会回到待审核`)
       }
+      if (status !== SUBMIT_STATUS.PENDING) throw createValidationError(`编号 ${code} 当前没有可入库的数量`)
 
       // 应入量：直发型是开单量，备货型是「已提货 − 已入库」（见 inboundCapOf）
       const cap = inboundCapOf(record)
@@ -494,8 +371,9 @@ export function approveInbound(
          submitted_by, approved_by, approved_at, remark, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
+      // submitted_by 已经没有「提交」这回事了，列保留给历史单据，新单写 0
       orderNo, date, supplierId, supplierName, warehouseId,
-      Number(prepared[0].record.submitted_by ?? 0), approver, now,
+      0, approver, now,
       String(input?.remark ?? '').trim(), now,
     )
     const orderId = Number(orderResult.lastInsertRowid)
@@ -555,9 +433,10 @@ export function approveInbound(
        * 状态分两种情况：
        * · 直发型一次入完就结束。实收少于开单量是破损/少发，不会再补货，
        *   所以直接「已入库」。
-       * · 备货型只有入满开单量才算完；还没入满就退回「草稿」，等下次提货后
-       *   可以再提交。回草稿而不是留在待审，是因为这批货已经审完了，
-       *   下一批要重新走一遍提交→审核。
+       * · 备货型只有入满开单量才算完；还没入满就回到 0（当前没有可入库量），
+       *   等下次登记提货时由 syncInboundStatus 自动放回队列。
+       *   不留在待审，是因为这批货已经审完了——本批少收的那部分是破损/少发，
+       *   不该挂在队列里等人再审一遍。
        */
       const cap = inboundCapOf(record)
       const newReceived = roundQty(cap.received + item.receivedQty)
@@ -583,24 +462,24 @@ export function approveInbound(
   return approve()
 }
 
-export function rejectInbound(db: AppDatabase, recordIds: unknown, reason: unknown, approverId?: number) {
+/**
+ * 驳回。被驳回的记录离开队列，等进货管理那边**修改关键字段**后自动回来
+ * （见 syncInboundStatus 的 clearRejection）。
+ */
+export function rejectInbound(db: AppDatabase, recordIds: unknown, reason: unknown) {
   const ids = readIdList(recordIds)
-  const approver = readPositiveNumber(approverId) ?? 0
   const clean = String(reason ?? '').trim()
   if (!clean) throw createValidationError('驳回必须填写原因')
 
   const reject = db.transaction(() => {
-    const select = db.prepare('SELECT id, code, submit_status, submitted_by FROM purchase_records WHERE id = ?')
+    const select = db.prepare('SELECT id, code, submit_status FROM purchase_records WHERE id = ?')
     const update = db.prepare('UPDATE purchase_records SET submit_status = ?, reject_reason = ? WHERE id = ?')
     let count = 0
     for (const id of ids) {
-      const row = select.get(id) as { code: string; submit_status: number; submitted_by: number } | undefined
+      const row = select.get(id) as { code: string; submit_status: number } | undefined
       if (!row) throw createValidationError(`进货记录不存在（ID:${id}）`)
       if (row.submit_status !== SUBMIT_STATUS.PENDING) {
         throw createValidationError(`编号 ${row.code} 不在待审核状态`)
-      }
-      if (approver && Number(row.submitted_by ?? 0) === approver) {
-        throw createForbiddenError(`不能处理自己提交的单据（编号 ${row.code}）`)
       }
       update.run(SUBMIT_STATUS.REJECTED, clean, id)
       count += 1

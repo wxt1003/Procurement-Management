@@ -69,7 +69,7 @@ export interface PurchaseRecord {
   feeAmount?: number
   stockStatus: StockStatus
   // ── M2 入库审核流 ──
-  /** 0草稿 1待审核 2已入库 3已驳回 9历史冻结 */
+  /** 0无可入库量 1待审核 2已入库 3已驳回 9历史冻结。由系统判定，不再由人提交 */
   submitStatus: PurchaseSubmitStatus
   /** 已入库汇总，回写模式同 pickedQty */
   receivedQty: number
@@ -461,7 +461,7 @@ export interface PurchaseOrder {
 export interface PurchaseOrderItem extends PurchaseRecord {
   pickedQty: number
   remainingQty: number
-  /** 可提交入库的数量 = 已提货 − 已入库。备货型只有提到手的货才能入库 */
+  /** 可入库的数量 = 已提货 − 已入库。备货型只有提到手的货才能入库 */
   inboundableQty: number
 }
 
@@ -802,7 +802,11 @@ export interface StockCountImportPreview {
 }
 
 // ── 进销存 · 采购入库审核流 ──────────────────────────────────────────────
-/** 0草稿 1待审核 2已入库 3已驳回 9历史冻结（进销存上线前的存量记录） */
+/**
+ * 1待审核 2已入库 3已驳回 9历史冻结（进销存上线前的存量记录）。
+ * 0 = 当前没有可入库的量：备货型还没提货（或本批已审完、等下次提货），或退款行。
+ * **由系统判定，不再由人提交**——有可入库量就自动是 1。
+ */
 export type PurchaseSubmitStatus = 0 | 1 | 2 | 3 | 9
 
 export interface PendingInboundLine {
@@ -841,8 +845,6 @@ export interface PendingInboundGroup {
   supplierName: string
   lineCount: number
   totalQty: number
-  /** 组内提交人。全是自己提交的则整组不可审（提交人 ≠ 审核人） */
-  submitterIds: number[]
   lines: PendingInboundLine[]
 }
 
@@ -851,8 +853,8 @@ export interface PendingInboundStats {
   lineCount: number
   pendingQty: number
   rejectedLines: number
-  /** 还没提交的草稿数 */
-  draftLines: number
+  /** 备货型采购单里还在等提货的行数。队列为空时用来解释为什么没东西可审 */
+  awaitingPickupLines: number
   /** 进销存上线前被冻结的存量记录数 */
   legacyLines: number
   /** 冻结的分界日期，空串 = 迁移还没跑过 */

@@ -28,6 +28,7 @@ import {
   backfillPaymentMethodSortOrder,
   backfillPurchaseSpecUnit,
   freezeLegacyPurchaseRecords,
+  autoQueuePurchaseDrafts,
   migrateAccountEntryLineMetadata,
   migrateAccountMoneyToCents,
   migrateAccountPaymentSeparation,
@@ -127,6 +128,7 @@ export function runApiMigrations(
   backfillDebtTransactionDepositIds(db)
   backfillPurchaseSpecUnit(db)
   freezeLegacyPurchaseRecords(db)
+  autoQueuePurchaseDrafts(db)
   migrateSpecProfileUnits(db)
   assertDebtDepositUniqueness(db)
   migrateAccountMoneyToCents(db, dbPath, existingSchemaVersion, migrationBackupPath)

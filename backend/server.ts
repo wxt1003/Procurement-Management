@@ -7,16 +7,13 @@ import {
   assertPermission,
   approveInbound,
   bindIntendedLedger,
-  countOtherApprovers,
   createStockCountOrder,
   getInboundOrder,
   getInboundOrders,
   getPendingInbound,
   getPendingInboundStats,
   rejectInbound,
-  submitPurchaseForInbound,
   suggestLedgersByAddress,
-  withdrawPurchaseInbound,
   deleteStockCountOrder,
   getNextStockCountNo,
   getStockCountOrder,
@@ -683,8 +680,7 @@ async function routeProtectedRequest(
     return
   }
 
-  // 权限点清单 + 各权限的持有人数。人数给前端做「审核人不足」的常驻警告用：
-  // 由于「提交人不得审核自己的单」，持审核权的账号少于 2 个时入库流程会卡死。
+  // 权限点清单 + 各权限的持有人数。人数给前端做「没人能审核入库」的警告用
   if (req.method === 'GET' && pathname === '/api/permissions/definitions') {
     requireAuth(req)
     sendJson(res, 200, {
@@ -779,28 +775,8 @@ async function routeProtectedRequest(
     return
   }
 
-  /* ── 进销存 · 采购入库审核流 ── */
-
-  // 角色 A：提交 / 撤回。不需要审核权限——谁录的谁能提交
-  if (req.method === 'POST' && pathname === '/api/stock-inbound/submit') {
-    const user = requireAuth(req)
-    const body = await readJsonBody(req)
-    const result = submitPurchaseForInbound(context.db, body?.recordIds, user.id)
-    // 提交后告诉前端「有没有别人能审」——少于 1 人时该单会卡住，
-    // 但不阻止提交：阻止只会让单子丢失
-    sendJson(res, 200, {
-      ok: true,
-      data: { ...result, otherApprovers: countOtherApprovers(context.db, user.id) },
-    })
-    return
-  }
-
-  if (req.method === 'POST' && pathname === '/api/stock-inbound/withdraw') {
-    requireAuth(req)
-    const body = await readJsonBody(req)
-    sendJson(res, 200, { ok: true, data: withdrawPurchaseInbound(context.db, body?.recordIds) })
-    return
-  }
+  /* ── 进销存 · 采购入库审核流 ──
+     没有「提交」接口：记录一有可入库量就自动进队列（见 db/inboundStatus.ts） */
 
   if (req.method === 'GET' && pathname === '/api/stock-inbound/pending') {
     requireAuth(req)
@@ -814,8 +790,7 @@ async function routeProtectedRequest(
     return
   }
 
-  // 角色 B：审核过账 / 驳回。要 stock.inbound.approve，
-  // 且「提交人 ≠ 审核人」在 db 层再校验一次（与角色无关，纯 id 比对）
+  // 审核过账 / 驳回。要 stock.inbound.approve——持有即可审，包括自己录的单
   if (req.method === 'POST' && pathname === '/api/stock-inbound/approve') {
     const user = requireAuth(req)
     assertPermission(context.db, user.id, PERMISSION_KEYS.STOCK_INBOUND_APPROVE)
@@ -828,7 +803,7 @@ async function routeProtectedRequest(
     const user = requireAuth(req)
     assertPermission(context.db, user.id, PERMISSION_KEYS.STOCK_INBOUND_APPROVE)
     const body = await readJsonBody(req)
-    sendJson(res, 200, { ok: true, data: rejectInbound(context.db, body?.recordIds, body?.reason, user.id) })
+    sendJson(res, 200, { ok: true, data: rejectInbound(context.db, body?.recordIds, body?.reason) })
     return
   }
 

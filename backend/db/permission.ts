@@ -152,8 +152,8 @@ export function setUserPermissions(db: AppDatabase, userId: number, keys: unknow
 /**
  * 持有某权限的**启用**账号数（含系统管理员——他们天然拥有全部业务权限）。
  *
- * 用途是入库流程的可用性检查：由于「提交人不得审核自己的单」，持审核权的账号
- * 少于 2 个时，唯一审核员自己提交的单没人能审，流程会卡死。
+ * 用途是入库流程的可用性检查：一个持审核权的账号都没有时，进货记录会一直
+ * 停在待入库队列里。（职责分离已于 2026-09-23 去掉，一个人就能走完流程。）
  */
 export function countUsersWithPermission(db: AppDatabase, key: PermissionKey): number {
   const row = db.prepare(`

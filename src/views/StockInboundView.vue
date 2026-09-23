@@ -24,7 +24,6 @@ import {
   rejectInbound,
 } from '../services/stockInboundService'
 import { getWarehouses } from '../services/stockService'
-import { getAuthUser } from '../services/authSession'
 import { useAppToast } from '../composables/useAppToast'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { usePermissions } from '../composables/usePermissions'
@@ -39,13 +38,12 @@ import type {
 const appToast = useAppToast()
 const router = useRouter()
 const { canApproveInbound } = usePermissions()
-const currentUserId = computed(() => getAuthUser()?.id ?? 0)
 
 const groups = ref<PendingInboundGroup[]>([])
 const warehouses = ref<Warehouse[]>([])
 const stats = ref<PendingInboundStats>({
   groupCount: 0, lineCount: 0, pendingQty: 0, rejectedLines: 0,
-  draftLines: 0, legacyLines: 0, cutoverDate: '',
+  awaitingPickupLines: 0, legacyLines: 0, cutoverDate: '',
 })
 
 const cutoverDate = computed(() => stats.value.cutoverDate)
@@ -98,20 +96,16 @@ function diffOf(line: PendingInboundLine): number {
 }
 
 /**
- * 提交人不得审核自己的单 —— 与「角色」无关，纯 id 比对。
- * 前端置灰只是别让人白点，真正的拦截在后端（返 403）。
+ * 持「审核采购入库」权限即可审，**包括自己录的单**——2026-09-23 去掉了
+ * 「提交人不得审核自己」的职责分离。被驳回的行要等修正后才回来，不能直接过账。
  */
-function isOwnSubmission(line: PendingInboundLine) {
-  return line.submittedBy === currentUserId.value
-}
-
 function groupApprovable(group: PendingInboundGroup) {
   if (!canApproveInbound.value) return false
-  return group.lines.some(line => line.submitStatus === 1 && !isOwnSubmission(line))
+  return group.lines.some(line => line.submitStatus === 1)
 }
 
 function approvableLines(group: PendingInboundGroup) {
-  return group.lines.filter(line => line.submitStatus === 1 && !isOwnSubmission(line))
+  return group.lines.filter(line => line.submitStatus === 1)
 }
 
 async function load(silent = false) {
@@ -159,10 +153,6 @@ function buildLines(lines: PendingInboundLine[]): StockInboundLineDto[] | null {
 async function approve(group: PendingInboundGroup, only?: PendingInboundLine) {
   const target = only ? [only] : approvableLines(group)
   if (target.length === 0) return
-  if (only && isOwnSubmission(only)) {
-    appToast.warn('不能审核自己提交的单据', '请由其他账号审核', 3000)
-    return
-  }
 
   const lines = buildLines(target)
   if (!lines) return
@@ -187,9 +177,9 @@ async function approve(group: PendingInboundGroup, only?: PendingInboundLine) {
 }
 
 function openReject(lines: PendingInboundLine[]) {
-  const target = lines.filter(line => line.submitStatus === 1 && !isOwnSubmission(line))
+  const target = lines.filter(line => line.submitStatus === 1)
   if (target.length === 0) {
-    appToast.warn('没有可驳回的明细', '已驳回的行或自己提交的行不能再驳回', 3000)
+    appToast.warn('没有可驳回的明细', '已驳回的行不能再驳回', 3000)
     return
   }
   rejectTargets.value = target
@@ -199,7 +189,7 @@ function openReject(lines: PendingInboundLine[]) {
 async function doReject(reason: string) {
   try {
     const result = await rejectInbound(rejectTargets.value.map(l => l.recordId), reason)
-    appToast.info('已驳回', `${result.rejected} 条已退回录入人修改`, 3000)
+    appToast.info('已驳回', `${result.rejected} 条已退回进货管理，修改后会自动回到这里`, 3500)
     rejectVisible.value = false
     await load()
   } catch (err) {
@@ -302,18 +292,17 @@ useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
           <span>正在加载待审队列...</span>
         </div>
 
-        <!-- 空队列要把「为什么空」说清楚。冻结上线后存量记录全是「历史」，
-             勾多少条都提交不了——不解释的话用户只会以为功能坏了 -->
+        <!-- 空队列要把「为什么空」说清楚，不解释的话用户只会以为功能坏了 -->
         <div v-else-if="groups.length === 0" class="fui-empty-state">
           <FluentIcon name="checkmark-circle" :size="32" />
-          <strong>没有待审核的入库申请</strong>
+          <strong>没有待审核的入库</strong>
 
           <div class="fui-empty-flow">
             <div class="flow-step">
               <span class="flow-no">1</span>
               <div>
-                <div class="flow-title">到<strong>进货管理</strong>勾选记录，点「提交入库」</div>
-                <div class="flow-desc">只有<strong>草稿</strong>和<strong>已驳回</strong>、且数量为正的记录能提交</div>
+                <div class="flow-title">在<strong>进货管理</strong>录入进货记录，或给采购单<strong>登记提货</strong></div>
+                <div class="flow-desc">不用点提交——有可入库的量就会自动出现在这里</div>
               </div>
             </div>
             <div class="flow-arrow">↓</div>
@@ -321,20 +310,20 @@ useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
               <span class="flow-no">2</span>
               <div>
                 <div class="flow-title">在这里核对实收量与色号，过账入库</div>
-                <div class="flow-desc">
-                  必须由<strong>其他账号</strong>审核——提交人不得审核自己提交的单据
-                </div>
+                <div class="flow-desc">持「审核采购入库」权限的人都可以审，包括录入人自己</div>
               </div>
             </div>
           </div>
 
-          <div v-if="stats.draftLines > 0" class="fui-empty-draft">
-            <FluentIcon name="arrow-upload" :size="13" />
+          <!-- 备货型没提货就不会进队列——货还在供应商那儿。这是队列空的最常见原因 -->
+          <div v-if="stats.awaitingPickupLines > 0" class="fui-empty-draft">
+            <FluentIcon name="box" :size="13" />
             <span>
-              进货管理里还有 <strong>{{ stats.draftLines }}</strong> 条草稿可以提交
+              备货型采购单里还有 <strong>{{ stats.awaitingPickupLines }}</strong> 个编号等提货，
+              登记提货后会自动出现在这里
             </span>
             <Button size="small" class="fui-btn-primary" @click="$router.push('/purchase')">
-              去提交
+              去看采购单
             </Button>
           </div>
 
@@ -374,9 +363,6 @@ useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
                   <span class="grp-supplier">{{ group.supplierName || '未填供应商' }}</span>
                   <span class="grp-meta">
                     · {{ group.lineCount }} 行 · 合计 {{ group.totalQty.toLocaleString() }}
-                    <template v-if="group.lines[0]?.submittedByName">
-                      · 提交人 {{ group.lines[0].submittedByName }}
-                    </template>
                   </span>
                 </td>
                 <td class="ctr">
@@ -391,8 +377,8 @@ useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
                   </Button>
                   <span
                     v-else-if="canApproveInbound"
-                    class="grp-blocked" title="提交人不得审核自己提交的单据，请由其他账号审核"
-                  >不可自审</span>
+                    class="grp-blocked" title="这一组全是被驳回的行，要等进货管理那边修改后才会回来"
+                  >待修正</span>
                 </td>
               </tr>
 
@@ -454,7 +440,7 @@ useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
                   <td class="ctr">
                     <div class="row-actions">
                       <Button
-                        v-if="line.submitStatus === 1 && canApproveInbound && !isOwnSubmission(line)"
+                        v-if="line.submitStatus === 1 && canApproveInbound"
                         text size="small" :disabled="busyKey === group.key"
                         @click="approve(group, line)"
                       >
@@ -462,7 +448,7 @@ useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
                         <span>通过</span>
                       </Button>
                       <Button
-                        v-if="line.submitStatus === 1 && canApproveInbound && !isOwnSubmission(line)"
+                        v-if="line.submitStatus === 1 && canApproveInbound"
                         text size="small" severity="danger"
                         @click="openReject([line])"
                       >
@@ -488,7 +474,7 @@ useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
                 <tr v-if="line.submitStatus === 3 && line.rejectReason" class="is-reject-note">
                   <td colspan="9">
                     <FluentIcon name="warning" :size="12" />
-                    驳回原因：{{ line.rejectReason }} —— 等待录入人修改后重新提交
+                    驳回原因：{{ line.rejectReason }} —— 进货管理那边修改后会自动回到待审核
                   </td>
                 </tr>
               </template>

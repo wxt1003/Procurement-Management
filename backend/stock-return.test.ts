@@ -34,7 +34,6 @@ import {
   preparePurchaseReturn,
   previewInboundReversal,
   reverseInboundOrder,
-  submitPurchaseForInbound,
   getSalesOrders,
   getSalesStats,
   getStockBalanceQty,
@@ -265,22 +264,18 @@ try {
 
   const org = ensureDefaultOrganization(database)
   const supplier = createSupplier(database, { name: '路易多拉厂', type: 'manufacturer' })
-  const clerk = createUser(database, {
-    username: 'luru', displayName: '陆录入', organizationId: org.id, isSystemAdmin: false,
-  }, 'scrypt$fake$hash')
   const approver = createUser(database, {
     username: 'shen', displayName: '沈审核', organizationId: org.id, isSystemAdmin: false,
   }, 'scrypt$fake$hash')
   setUserPermissions(database, approver.id, ['stock.inbound.approve'])
 
-  /** 造一条进货记录 → 提交 → 审核过账，拿到一张入库单 */
+  /** 造一条进货记录（自动进入待审核）→ 审核过账，拿到一张入库单 */
   function makeInbound(goodsId: number, code: string, colorCode: string, qty: number, price: number) {
     const record = createPurchase(database, {
       date: '2026-09-15', goodsId, code, spec: '400*800', unit: '片',
       supplierId: supplier.id, supplierName: supplier.name,
       colorCode, qty, price,
     })
-    submitPurchaseForInbound(database, [record.id], clerk.id)
     return approveInbound(database, {
       warehouseId,
       lines: [{ recordId: record.id, receivedQty: qty, colorCode }],
