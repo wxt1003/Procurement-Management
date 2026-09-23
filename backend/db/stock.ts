@@ -643,3 +643,45 @@ export function normalizeColorCode(value: unknown): string {
   const text = String(value ?? '').trim()
   return text || DEFAULT_COLOR_CODE
 }
+
+/**
+ * 入库时把色号对齐到库存里已有批次的写法。
+ *
+ * 结存的主键区分大小写，录入时写 a2、库存里是 A2，不对齐就会多出一个
+ * 实际上是同一批的格子。只忽略大小写，不做「2 ≈ AM2」这类模糊合并——
+ * 那种要人拍板，由审核界面提示、审核人自己选。
+ */
+export function resolveBatchColorCode(db: AppDatabase, goodsId: number, warehouseId: number, colorCode: unknown): string {
+  const code = normalizeColorCode(colorCode)
+  if (!(goodsId > 0)) return code
+  const hit = db.prepare(`
+    SELECT color_code FROM stock_balances
+    WHERE goods_id = ? AND warehouse_id = ? AND color_code = ? COLLATE NOCASE
+    ORDER BY (color_code = ?) DESC, qty DESC
+    LIMIT 1
+  `).get(goodsId, warehouseId, code, code) as { color_code: string } | undefined
+  return hit?.color_code ?? code
+}
+
+export interface StockBatch {
+  colorCode: string
+  qty: number
+}
+
+/** 一次取出多个商品在某仓库的全部批次，给入库审核的批次选择用 */
+export function getBatchesByGoods(db: AppDatabase, goodsIds: number[], warehouseId: number): Map<number, StockBatch[]> {
+  const result = new Map<number, StockBatch[]>()
+  const ids = [...new Set(goodsIds.filter(id => id > 0))]
+  if (ids.length === 0) return result
+  const rows = db.prepare(`
+    SELECT goods_id, color_code, qty FROM stock_balances
+    WHERE warehouse_id = ? AND goods_id IN (SELECT value FROM json_each(?))
+    ORDER BY goods_id, qty DESC, color_code
+  `).all(warehouseId, JSON.stringify(ids)) as Array<{ goods_id: number; color_code: string; qty: number }>
+  for (const row of rows) {
+    const list = result.get(row.goods_id) ?? []
+    list.push({ colorCode: row.color_code, qty: roundQty(Number(row.qty)) })
+    result.set(row.goods_id, list)
+  }
+  return result
+}

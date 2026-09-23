@@ -11,6 +11,11 @@ export async function getDashboardStats(filters?: PurchaseFilters): Promise<Dash
   catch { return null }
 }
 
+/** 单条记录。不兜底：调用方要打开它来编辑，拿不到就该让用户知道 */
+export async function getPurchaseRecord(id: number): Promise<PurchaseRecord> {
+  return apiGet<PurchaseRecord>(`/api/purchases/${id}`)
+}
+
 export async function createPurchaseRecord(data: CreatePurchaseDto): Promise<PurchaseRecord> {
   return apiPost<PurchaseRecord>('/api/purchases', data)
 }

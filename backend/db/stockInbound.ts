@@ -2,8 +2,11 @@
  * 采购入库审核流（两步走）。
  *
  *   进货管理                           进销存
- *   录入进货记录 / 采购单登记提货 ──自动──▶ 待入库队列 ──核对实收/色号/仓库──▶ 过账，库存 +N
- *                                                └──驳回（带原因）──▶ 退回修改，改完自动回到队列
+ *   录入进货记录 / 采购单登记提货 ──自动──▶ 待入库队列 ──核对实收/批次/入库成本──▶ 过账，库存 +N
+ *
+ * **没有驳回**（2026-09-23 去掉）：没有「提交」以后，审核人自己就能到进货管理
+ * 改记录（改完队列自动更新）、删重复录入；货没到就留在队列里。驳回只剩
+ * 「挪出队列 + 留一句话」，不值得一整条状态链。
  *
  * **没有「提交」这一步**（2026-09-23 去掉）：两个渠道进来的货全部要入库，
  * 提交没有选择空间，只是多点一下。记录一有可入库量就自动进队列，
@@ -36,21 +39,32 @@ import {
   writeLog,
 } from './log'
 import {
+  canViewCost,
   createForbiddenError,
+  maskCostFields,
+  maskCostFieldsAll,
 } from './permission'
 import {
   SUBMIT_STATUS,
   inboundCapOf,
 } from './inboundStatus'
 import {
+  type StockBatch,
+  getBatchesByGoods,
   getDefaultWarehouseId,
-  normalizeColorCode,
   postStockMovement,
+  resolveBatchColorCode,
 } from './stock'
 
 export { SUBMIT_STATUS } from './inboundStatus'
 
 export const STOCK_INBOUND_SOURCE_TYPE = 'stock_inbound_item'
+
+/**
+ * 入库单列表只脱敏合计成本。明细上的进价（price）不在这里动：采购退货要按进价
+ * 退款，而开退货单的权限（开销售出库单）不含看成本——把进价置空会让退货单算不出退款。
+ */
+const ORDER_COST_FIELDS = ['totalCost'] as const
 
 export interface PendingInboundLine {
   recordId: number
@@ -68,15 +82,12 @@ export interface PendingInboundLine {
   orderedQty: number
   receivedQty: number
   remainingQty: number
-  price: number
-  address: string
-  intendedLedgerId: number | null
-  intendedLedgerAddress: string
-  intendedCustomerName: string
-  submittedBy: number
-  submittedByName: string
-  submittedAt: string
-  rejectReason: string
+  /** 进价。无成本权限时为 null */
+  price: number | null
+  /** 采购单上的上车费（每单位）。入库成本默认 = 进价 + 上车费。无成本权限时为 null */
+  feeRate: number | null
+  /** 这个编号在入库仓库里现有的批次，审核时选「并入哪一批」用 */
+  batches: StockBatch[]
   submitStatus: number
 }
 
@@ -94,18 +105,8 @@ export interface PendingInboundGroup {
 /* ── 待审队列 ─────────────────────────────────────────────── */
 
 export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters = {}): PendingInboundGroup[] {
-  const where: string[] = ['r.submit_status IN (?, ?)']
-  const params: unknown[] = [SUBMIT_STATUS.PENDING, SUBMIT_STATUS.REJECTED]
-
-  if (filters.status === 'pending') {
-    where[0] = 'r.submit_status = ?'
-    params.length = 0
-    params.push(SUBMIT_STATUS.PENDING)
-  } else if (filters.status === 'rejected') {
-    where[0] = 'r.submit_status = ?'
-    params.length = 0
-    params.push(SUBMIT_STATUS.REJECTED)
-  }
+  const where: string[] = ['r.submit_status = ?']
+  const params: unknown[] = [SUBMIT_STATUS.PENDING]
 
   const supplierId = readPositiveNumber(filters.supplierId)
   if (supplierId) {
@@ -127,15 +128,14 @@ export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters 
   }
 
   const rows = db.prepare(`
-    SELECT r.*, u.display_name AS submitted_by_name,
-           l.address AS ledger_address, c.name AS ledger_customer
-    FROM purchase_records r
-    LEFT JOIN users u ON u.id = r.submitted_by
-    LEFT JOIN debt_ledgers l ON l.id = r.intended_ledger_id
-    LEFT JOIN debt_customers c ON c.id = l.customer_id
+    SELECT r.* FROM purchase_records r
     WHERE ${where.join(' AND ')}
     ORDER BY r.date DESC, r.supplier_id, r.id
   `).all(...params) as Record<string, unknown>[]
+
+  // 单仓经营，批次按默认仓库取；以后多仓了再按审核时选的仓库取
+  const batches = getBatchesByGoods(db, rows.map(row => Number(row.goods_id ?? 0)), getDefaultWarehouseId(db))
+  const allowCost = canViewCost(db)
 
   const groups = new Map<string, PendingInboundGroup>()
   for (const row of rows) {
@@ -155,8 +155,8 @@ export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters 
       }
       groups.set(key, group)
     }
-    const line = rowToPendingLine(row)
-    group.lines.push(line)
+    const line = rowToPendingLine(row, batches.get(Number(row.goods_id ?? 0)) ?? [])
+    group.lines.push(maskCostFields(line, allowCost, ['price', 'feeRate']))
     group.lineCount += 1
     group.totalQty = roundQty(group.totalQty + line.remainingQty)
   }
@@ -167,7 +167,6 @@ export interface PendingInboundStats {
   groupCount: number
   lineCount: number
   pendingQty: number
-  rejectedLines: number
   /**
    * 备货型采购单里还在等提货的行数。队列为空时用来解释「为什么没东西可审」——
    * 备货型要登记提货后才会出现在队列里，没提货的货还在供应商那儿。
@@ -182,36 +181,32 @@ export interface PendingInboundStats {
 export function getPendingInboundStats(db: AppDatabase): PendingInboundStats {
   const row = db.prepare(`
     SELECT
-      COALESCE(SUM(CASE WHEN submit_status IN (?, ?) THEN 1 ELSE 0 END), 0) AS lineCount,
-      COUNT(DISTINCT CASE WHEN submit_status IN (?, ?) THEN date || '|' || supplier_id END) AS groupCount,
-      COALESCE(SUM(CASE WHEN submit_status IN (?, ?)
+      COALESCE(SUM(CASE WHEN submit_status = ? THEN 1 ELSE 0 END), 0) AS lineCount,
+      COUNT(DISTINCT CASE WHEN submit_status = ? THEN date || '|' || supplier_id END) AS groupCount,
+      COALESCE(SUM(CASE WHEN submit_status = ?
         -- 备货型只有提到手的货才能入库，上限是已提货量而不是开单量；
         -- 已结清的短收量不会再入库，要扣掉（口径同 inboundCapOf）
         THEN MAX(0, (CASE WHEN order_id IS NULL THEN qty ELSE picked_qty END) - received_qty - short_qty)
         ELSE 0 END), 0) AS pendingQty,
-      COALESCE(SUM(CASE WHEN submit_status = ? THEN 1 ELSE 0 END), 0) AS rejectedLines,
       COALESCE(SUM(CASE WHEN submit_status = ? AND order_id IS NOT NULL AND picked_qty < qty
         THEN 1 ELSE 0 END), 0) AS awaitingPickupLines,
       COALESCE(SUM(CASE WHEN submit_status = ? THEN 1 ELSE 0 END), 0) AS legacyLines
     FROM purchase_records
   `).get(
-    SUBMIT_STATUS.PENDING, SUBMIT_STATUS.REJECTED,
-    SUBMIT_STATUS.PENDING, SUBMIT_STATUS.REJECTED,
-    SUBMIT_STATUS.PENDING, SUBMIT_STATUS.REJECTED,
-    SUBMIT_STATUS.REJECTED, SUBMIT_STATUS.DRAFT, SUBMIT_STATUS.LEGACY,
+    SUBMIT_STATUS.PENDING, SUBMIT_STATUS.PENDING, SUBMIT_STATUS.PENDING,
+    SUBMIT_STATUS.DRAFT, SUBMIT_STATUS.LEGACY,
   ) as Record<string, number>
   return {
     groupCount: Number(row.groupCount ?? 0),
     lineCount: Number(row.lineCount ?? 0),
     pendingQty: roundQty(Number(row.pendingQty ?? 0)),
-    rejectedLines: Number(row.rejectedLines ?? 0),
     awaitingPickupLines: Number(row.awaitingPickupLines ?? 0),
     legacyLines: Number(row.legacyLines ?? 0),
     cutoverDate: getSetting(db, 'inventory_cutover_date'),
   }
 }
 
-/* ── 审核过账 / 驳回 ──────────────────────────────────────── */
+/* ── 审核过账 ─────────────────────────────────────────────── */
 
 /** IN=采购入库 · RETURN=采购退货（CGTHD，库存扣减）· REVERSAL=红冲入库单 */
 export type InboundDocType = 'IN' | 'RETURN' | 'REVERSAL'
@@ -243,6 +238,8 @@ export interface StockInboundOrder {
   itemCount: number
   totalQty: number
   diffQty: number
+  /** 入库成本合计（实收 × 入库单价）。不能看成本时为 null */
+  totalCost: number | null
   items?: StockInboundItem[]
 }
 
@@ -259,7 +256,10 @@ export interface StockInboundItem {
   orderedQty: number
   receivedQty: number
   diffQty: number
+  /** 进价：跟供应商对账、采购退货退款都按它 */
   price: number
+  /** 入库成本单价（进价 + 上车费，审核时可改）。老单据没有单独记，等于进价 */
+  costPrice: number
   diffReason: string
   remark: string
 }
@@ -267,10 +267,15 @@ export interface StockInboundItem {
 /**
  * 审核通过并过账。
  *
- * 三条不可退让的约束：
- * 1. **提交人 ≠ 审核人**，与角色无关，纯 id 比对，违反返 403。
- * 2. **实收 ≠ 开单时必须填差异原因**，差异是采购对账与供应商追责的唯一依据。
- * 3. 库存变动一律经 postStockMovement()——负库存策略、幂等唯一索引都挂在那里。
+ * 不可退让的约束：
+ * 1. **实收 ≠ 应收时必须填差异原因**，差异是采购对账与供应商追责的唯一依据。
+ * 2. 库存变动一律经 postStockMovement()——负库存策略、幂等唯一索引都挂在那里。
+ *
+ * 每行可以带：
+ * · colorCode —— 入到哪个批次。只按大小写对齐已有批次（见 resolveBatchColorCode），
+ *   「2 其实就是 AM2」由审核人在界面上选，这里不猜。
+ * · costPrice —— 入库成本单价，不传 = 进价 + 上车费。进价本身（price）不变，
+ *   跟供应商对账、采购退货退款仍按进价。
  */
 export function approveInbound(
   db: AppDatabase,
@@ -299,6 +304,7 @@ export function approveInbound(
       /** 本次应入量（直发=开单量，备货=已提货−已入库），落到入库单明细上 */
       orderedQty: number
       colorCode: string
+      costPrice: number
       diffReason: string
       remark: string
     }
@@ -317,9 +323,6 @@ export function approveInbound(
       const code = String(record.code ?? recordId)
       if (status === SUBMIT_STATUS.RECEIVED) throw createValidationError(`编号 ${code} 已入库，不能重复过账`)
       if (status === SUBMIT_STATUS.LEGACY) throw createValidationError(`编号 ${code} 是历史冻结记录，不进入库流程`)
-      if (status === SUBMIT_STATUS.REJECTED) {
-        throw createValidationError(`编号 ${code} 已被驳回，要等进货管理那边修改后才会回到待审核`)
-      }
       if (status !== SUBMIT_STATUS.PENDING) throw createValidationError(`编号 ${code} 当前没有可入库的数量`)
 
       // 应入量：直发型是开单量，备货型是「已提货 − 已入库」（见 inboundCapOf）
@@ -352,13 +355,26 @@ export function approveInbound(
         throw createValidationError('一次只能过账同一天、同一供应商的明细')
       }
 
+      // 入库成本：没传就按进价 + 上车费。按分取整——库存流水的成本就是整数分
+      const defaultCost = Number(record.price ?? 0) + Number(record.fee_rate ?? 0)
+      const rawCost = line?.costPrice
+      const costPrice = rawCost === undefined || rawCost === null || rawCost === ''
+        ? roundMoney(defaultCost)
+        : roundMoney(readNumber(rawCost))
+      if (!Number.isFinite(costPrice) || costPrice < 0) {
+        throw createValidationError(`编号 ${code} 的入库单价无效`)
+      }
+
       prepared.push({
         record,
         receivedQty,
         // 本次应入量，写进入库单明细。备货型的差异是「这批提的货少收了多少」，
         // 不是「相对整张采购单少了多少」——后者跨多次提货，没有意义
         orderedQty,
-        colorCode: normalizeColorCode(line?.colorCode ?? record.color_code),
+        colorCode: resolveBatchColorCode(
+          db, Number(record.goods_id ?? 0), warehouseId, line?.colorCode ?? record.color_code,
+        ),
+        costPrice,
         diffReason,
         remark: String(line?.remark ?? '').trim(),
       })
@@ -382,8 +398,8 @@ export function approveInbound(
     const insertItem = db.prepare(`
       INSERT INTO stock_inbound_items
         (order_id, record_id, goods_id, code, spec, color_code, unit,
-         ordered_qty, received_qty, price, diff_reason, remark)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ordered_qty, received_qty, price, cost_price, diff_reason, remark)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     const updateRecord = db.prepare(`
       UPDATE purchase_records
@@ -401,7 +417,7 @@ export function approveInbound(
         orderId, recordId, goodsId,
         String(record.code ?? ''), String(record.spec ?? ''),
         item.colorCode, String(record.unit ?? ''),
-        item.orderedQty, item.receivedQty, price,
+        item.orderedQty, item.receivedQty, price, item.costPrice,
         item.diffReason, item.remark,
       )
       const itemId = Number(itemResult.lastInsertRowid)
@@ -419,8 +435,8 @@ export function approveInbound(
           unit: record.unit,
           warehouseId,
           qty: item.receivedQty,
-          // 进价落库，M6 算毛利时不必回填
-          costCents: Math.round(price * 100),
+          // 入库成本落库（不是进价），M6 算毛利时不必回填
+          costCents: Math.round(item.costPrice * 100),
           sourceType: STOCK_INBOUND_SOURCE_TYPE,
           sourceLineId: itemId,
           operatorId: approver,
@@ -469,36 +485,6 @@ export function approveInbound(
   return approve()
 }
 
-/**
- * 驳回。被驳回的记录离开队列，等进货管理那边**修改关键字段**后自动回来
- * （见 syncInboundStatus 的 clearRejection）。
- */
-export function rejectInbound(db: AppDatabase, recordIds: unknown, reason: unknown) {
-  const ids = readIdList(recordIds)
-  const clean = String(reason ?? '').trim()
-  if (!clean) throw createValidationError('驳回必须填写原因')
-
-  const reject = db.transaction(() => {
-    const select = db.prepare('SELECT id, code, submit_status FROM purchase_records WHERE id = ?')
-    const update = db.prepare('UPDATE purchase_records SET submit_status = ?, reject_reason = ? WHERE id = ?')
-    let count = 0
-    for (const id of ids) {
-      const row = select.get(id) as { code: string; submit_status: number } | undefined
-      if (!row) throw createValidationError(`进货记录不存在（ID:${id}）`)
-      if (row.submit_status !== SUBMIT_STATUS.PENDING) {
-        throw createValidationError(`编号 ${row.code} 不在待审核状态`)
-      }
-      update.run(SUBMIT_STATUS.REJECTED, clean, id)
-      count += 1
-    }
-    return count
-  })
-
-  const count = reject()
-  writeLog(db, `驳回入库申请：<strong>${count}</strong> 条，原因：${escapeHtml(clean)}`, 'purchase')
-  return { rejected: count }
-}
-
 /* ── 入库单查询 ───────────────────────────────────────────── */
 
 export function getInboundOrders(db: AppDatabase, filters: StockInboundFilters = {}) {
@@ -528,6 +514,10 @@ export function getInboundOrders(db: AppDatabase, filters: StockInboundFilters =
     where.push('o.date <= ?')
     params.push(String(filters.dateTo).trim())
   }
+  if (filters.approvedDate) {
+    where.push('substr(o.approved_at, 1, 10) = ?')
+    params.push(String(filters.approvedDate).trim())
+  }
   if (readBoolean(filters.onlyDiff)) {
     where.push('EXISTS (SELECT 1 FROM stock_inbound_items i WHERE i.order_id = o.id AND i.received_qty <> i.ordered_qty)')
   }
@@ -541,7 +531,8 @@ export function getInboundOrders(db: AppDatabase, filters: StockInboundFilters =
            rev.order_no AS reversed_by_no,
            COALESCE(agg.item_count, 0) AS item_count,
            COALESCE(agg.total_qty, 0)  AS total_qty,
-           COALESCE(agg.diff_qty, 0)   AS diff_qty
+           COALESCE(agg.diff_qty, 0)   AS diff_qty,
+           COALESCE(agg.total_cost, 0) AS total_cost
     FROM stock_inbound_orders o
     LEFT JOIN warehouses w ON w.id = o.warehouse_id
     LEFT JOIN users su ON su.id = o.submitted_by
@@ -551,7 +542,8 @@ export function getInboundOrders(db: AppDatabase, filters: StockInboundFilters =
     LEFT JOIN (
       SELECT order_id, COUNT(*) AS item_count,
              SUM(received_qty) AS total_qty,
-             SUM(received_qty - ordered_qty) AS diff_qty
+             SUM(received_qty - ordered_qty) AS diff_qty,
+             SUM(received_qty * COALESCE(cost_price, price)) AS total_cost
       FROM stock_inbound_items GROUP BY order_id
     ) agg ON agg.order_id = o.id
     WHERE ${whereSql}
@@ -565,9 +557,13 @@ export function getInboundOrders(db: AppDatabase, filters: StockInboundFilters =
     const rows = (db.prepare(`${sql} LIMIT ? OFFSET ?`)
       .all(...params, pageSize, (page - 1) * pageSize) as Record<string, unknown>[])
       .map(rowToInboundOrder)
-    return { rows, total, page, pageSize }
+    return { rows: maskCostFieldsAll(db, rows, ORDER_COST_FIELDS), total, page, pageSize }
   }
-  return (db.prepare(sql).all(...params) as Record<string, unknown>[]).map(rowToInboundOrder)
+  return maskCostFieldsAll(
+    db,
+    (db.prepare(sql).all(...params) as Record<string, unknown>[]).map(rowToInboundOrder),
+    ORDER_COST_FIELDS,
+  )
 }
 
 export function getInboundOrder(db: AppDatabase, id: number): StockInboundOrder {
@@ -595,52 +591,8 @@ export function getInboundOrder(db: AppDatabase, id: number): StockInboundOrder 
   order.itemCount = items.length
   order.totalQty = roundQty(items.reduce((sum, item) => sum + item.receivedQty, 0))
   order.diffQty = roundQty(items.reduce((sum, item) => sum + item.diffQty, 0))
+  order.totalCost = roundMoney(items.reduce((sum, item) => sum + item.receivedQty * item.costPrice, 0))
   return order
-}
-
-/* ── 要货客户绑定 ─────────────────────────────────────────── */
-
-/**
- * 把进货记录关联到地址账本。
- *
- * 进货记录上的 address 只是字符串线索，实测 447 条有地址的记录里只有 147 条
- * （33%）能精确匹配到现有账本。所以自动匹配不能是唯一路径——绑定一次写进
- * intended_ledger_id，此后以外键为准，不再依赖字符串再匹配。
- */
-export function bindIntendedLedger(db: AppDatabase, recordId: number, ledgerId: unknown) {
-  const id = readPositiveNumber(ledgerId)
-  if (id) {
-    const exists = db.prepare('SELECT 1 FROM debt_ledgers WHERE id = ?').get(id)
-    if (!exists) throw createValidationError(`地址账本不存在（ID:${id}）`)
-  }
-  const record = db.prepare('SELECT id FROM purchase_records WHERE id = ?').get(recordId)
-  if (!record) throw createValidationError(`进货记录不存在（ID:${recordId}）`)
-  db.prepare('UPDATE purchase_records SET intended_ledger_id = ? WHERE id = ?').run(id ?? null, recordId)
-  return { recordId, ledgerId: id ?? null }
-}
-
-/** 按地址字符串给出候选账本。精确优先，然后模糊。 */
-export function suggestLedgersByAddress(db: AppDatabase, address: unknown) {
-  const clean = String(address ?? '').trim()
-  if (!clean) return []
-  return db.prepare(`
-    SELECT l.id, l.address, l.recipient, c.name AS customer_name,
-           CASE WHEN l.address = ? THEN 1 ELSE 0 END AS exact
-    FROM debt_ledgers l
-    LEFT JOIN debt_customers c ON c.id = l.customer_id
-    WHERE l.address = ? OR l.address LIKE ?
-    ORDER BY exact DESC, LENGTH(l.address)
-    LIMIT 10
-  `).all(clean, clean, `%${clean}%`).map(row => {
-    const r = row as Record<string, unknown>
-    return {
-      id: Number(r.id),
-      address: String(r.address ?? ''),
-      recipient: String(r.recipient ?? ''),
-      customerName: String(r.customer_name ?? ''),
-      exact: Number(r.exact ?? 0) === 1,
-    }
-  })
 }
 
 /* ── 内部 ─────────────────────────────────────────────────── */
@@ -662,18 +614,6 @@ function buildInboundNo(db: AppDatabase, date: string) {
   throw createValidationError('当日入库单号已用尽')
 }
 
-function readIdList(value: unknown): number[] {
-  const raw = Array.isArray(value) ? value : [value]
-  const ids: number[] = []
-  for (const item of raw) {
-    const id = readPositiveNumber(item)
-    if (!id) throw createValidationError('无效的进货记录 ID')
-    if (!ids.includes(id)) ids.push(id)
-  }
-  if (ids.length === 0) throw createValidationError('没有选中任何进货记录')
-  return ids
-}
-
 function readBoolean(value: unknown): boolean {
   if (typeof value === 'boolean') return value
   const text = String(value ?? '').trim().toLowerCase()
@@ -684,7 +624,11 @@ function roundQty(value: number): number {
   return Math.round(value * 10000) / 10000
 }
 
-function rowToPendingLine(row: Record<string, unknown>): PendingInboundLine {
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100
+}
+
+function rowToPendingLine(row: Record<string, unknown>, batches: StockBatch[]): PendingInboundLine {
   const orderedQty = roundQty(Number(row.qty ?? 0))
   const cap = inboundCapOf(row)
   const receivedQty = cap.received
@@ -704,14 +648,8 @@ function rowToPendingLine(row: Record<string, unknown>): PendingInboundLine {
     // 待入库量按可入库上限算：备货型是「已提货 − 已入库」，不是「开单 − 已入库」
     remainingQty: cap.remaining,
     price: Number(row.price ?? 0),
-    address: String(row.address ?? ''),
-    intendedLedgerId: row.intended_ledger_id == null ? null : Number(row.intended_ledger_id),
-    intendedLedgerAddress: String(row.ledger_address ?? ''),
-    intendedCustomerName: String(row.ledger_customer ?? ''),
-    submittedBy: Number(row.submitted_by ?? 0),
-    submittedByName: String(row.submitted_by_name ?? ''),
-    submittedAt: String(row.submitted_at ?? ''),
-    rejectReason: String(row.reject_reason ?? ''),
+    feeRate: Number(row.fee_rate ?? 0),
+    batches,
     submitStatus: Number(row.submit_status ?? 0),
   }
 }
@@ -741,6 +679,7 @@ export function rowToInboundOrder(row: Record<string, unknown>): StockInboundOrd
     itemCount: Number(row.item_count ?? 0),
     totalQty: roundQty(Number(row.total_qty ?? 0)),
     diffQty: roundQty(Number(row.diff_qty ?? 0)),
+    totalCost: roundMoney(Number(row.total_cost ?? 0)),
   }
 }
 
@@ -760,6 +699,7 @@ export function rowToInboundItem(row: Record<string, unknown>): StockInboundItem
     receivedQty,
     diffQty: roundQty(receivedQty - orderedQty),
     price: Number(row.price ?? 0),
+    costPrice: row.cost_price == null ? Number(row.price ?? 0) : Number(row.cost_price),
     diffReason: String(row.diff_reason ?? ''),
     remark: String(row.remark ?? ''),
   }

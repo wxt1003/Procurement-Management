@@ -1,0 +1,225 @@
+/**
+ * 待入库审核的纯逻辑：行内草稿、校验、批次匹配、默认入库单价、组装过账数据。
+ *
+ * 从界面里抽出来是为了能单测——「按钮为什么是灰的」「提示说缺什么」都从这里算，
+ * 界面只负责显示。后端（stockInbound.ts approveInbound）会把同样的规则再校一遍，
+ * 这里的校验只是让人在点之前就知道缺什么，不是安全边界。
+ */
+import type { PendingInboundLine, StockBatch, StockInboundLineDto } from '../types'
+
+export const DIFF_REASONS = ['破损', '少发', '规格不符', '色号不符', '其他'] as const
+
+/** 色号留空 = 这个批次。与后端 DEFAULT_COLOR_CODE 一致 */
+export const DEFAULT_BATCH = 'DF'
+
+/** 一行在界面上的编辑态。按 recordId 存，刷新队列不会把用户录的值冲掉 */
+export interface InboundLineDraft {
+  /** 勾上才入库；没勾的行留在队列 */
+  on: boolean
+  receivedQty: string
+  /** 入到哪个批次（色号） */
+  batch: string
+  /** 入库单价。不能看成本时为空串，过账时不传、由后端按进价 + 上车费 */
+  costPrice: string
+  diffReason: string
+}
+
+const round2 = (value: number) => Math.round(value * 100) / 100
+const round4 = (value: number) => Math.round(value * 10000) / 10000
+
+/** 默认入库单价 = 进价 + 上车费。不能看成本时（进价为 null）返回 null */
+export function defaultCostPrice(line: Pick<PendingInboundLine, 'price' | 'feeRate'>): number | null {
+  if (line.price == null) return null
+  return round2(line.price + (line.feeRate ?? 0))
+}
+
+/** 单价按分显示、按分提交——库存流水的成本就是整数分 */
+export function formatCost(value: number): string {
+  return round2(value).toFixed(2)
+}
+
+export function createDraft(line: PendingInboundLine): InboundLineDraft {
+  const cost = defaultCostPrice(line)
+  return {
+    on: true,
+    // 预填应收量：绝大多数情况直接就对，不用动
+    receivedQty: String(line.remainingQty),
+    batch: line.colorCode.trim() || DEFAULT_BATCH,
+    costPrice: cost == null ? '' : formatCost(cost),
+    diffReason: '',
+  }
+}
+
+/** 入库回执：入库后卡片原地显示的那一条 */
+export interface InboundReceipt {
+  orderId: number
+  orderNo: string
+  lineCount: number
+  qty: number
+  diff: number
+  cost: number | null
+  /** 这车还有几行没勾、留在队列 */
+  left: number
+}
+
+/* ── 批次 ─────────────────────────────────────────────────── */
+
+/** 比较用：不分大小写，忽略空格、横线、下划线 */
+export function batchKey(value: string): string {
+  return (value.trim() || DEFAULT_BATCH).toUpperCase().replace(/[\s\-_]/g, '') || DEFAULT_BATCH
+}
+
+const digitsOf = (value: string) => value.replace(/\D/g, '')
+
+export type BatchState =
+  | { kind: 'merge'; colorCode: string; qty: number }
+  | { kind: 'new'; suggest: string; existing: number }
+
+/**
+ * 这一行会并入已有批次，还是新建一个。
+ *
+ * 写法不同但显然是同一批（a2 / A2、A-2 / A2）算并入。
+ * 「2」和「AM2」这种**可能**是同一批的只给提示（suggest），由审核人拍板——
+ * 用户明确不要系统记住或自动合并这种对应关系。
+ */
+export function batchStateOf(batches: StockBatch[], batch: string): BatchState {
+  const key = batchKey(batch)
+  const hit = batches.find(item => batchKey(item.colorCode) === key)
+  if (hit) return { kind: 'merge', colorCode: hit.colorCode, qty: hit.qty }
+  if (key === DEFAULT_BATCH) return { kind: 'new', suggest: '', existing: batches.length }
+  const similar = batches.find(item => {
+    const other = batchKey(item.colorCode)
+    if (other === DEFAULT_BATCH) return false
+    const digits = digitsOf(other)
+    return other.endsWith(key) || key.endsWith(other) || (digits !== '' && digits === digitsOf(key))
+  })
+  return { kind: 'new', suggest: similar?.colorCode ?? '', existing: batches.length }
+}
+
+/** 写法上是同一批的，对齐成库存里的写法；否则原样（去首尾空格，空 = DF） */
+export function alignBatch(batches: StockBatch[], batch: string): string {
+  const state = batchStateOf(batches, batch)
+  return state.kind === 'merge' ? state.colorCode : (batch.trim() || DEFAULT_BATCH)
+}
+
+/* ── 校验 ─────────────────────────────────────────────────── */
+
+export interface LineCheck {
+  /** 数量错误，非空时这一行不能入库 */
+  error: string
+  hint: string
+  /** 实收 − 应收 */
+  diff: number
+  /** 有差异但还没选原因 */
+  needReason: boolean
+  /** 单价填得不对 */
+  costError: boolean
+}
+
+export function checkLine(line: PendingInboundLine, draft: InboundLineDraft, withCost: boolean): LineCheck {
+  const costText = draft.costPrice.trim()
+  const cost = Number(costText)
+  const costError = withCost && (costText === '' || !Number.isFinite(cost) || cost < 0)
+
+  const text = draft.receivedQty.trim()
+  const qty = Number(text)
+  if (text === '' || !Number.isFinite(qty) || qty <= 0) {
+    return { error: '实收须大于 0', hint: '整行没到货就取消勾选', diff: 0, needReason: false, costError }
+  }
+  if (qty > line.remainingQty) {
+    return { error: `超过应收 ${line.remainingQty}`, hint: '多到的货另录一条进货记录', diff: 0, needReason: false, costError }
+  }
+  const diff = round4(qty - line.remainingQty)
+  return { error: '', hint: '', diff, needReason: diff !== 0 && !draft.diffReason, costError }
+}
+
+export function isCostAdjusted(line: PendingInboundLine, draft: InboundLineDraft): boolean {
+  const base = defaultCostPrice(line)
+  if (base == null || draft.costPrice.trim() === '') return false
+  return round2(Number(draft.costPrice)) !== base
+}
+
+/** 这一行的入库金额（实收 × 入库单价），按分取整。数量或单价不对时为 null */
+export function lineAmount(draft: InboundLineDraft): number | null {
+  const qty = Number(draft.receivedQty)
+  const cost = Number(draft.costPrice)
+  if (!(qty > 0) || draft.costPrice.trim() === '' || !Number.isFinite(cost) || cost < 0) return null
+  return round2(qty * round2(cost))
+}
+
+export interface GroupCheck {
+  selected: PendingInboundLine[]
+  qty: number
+  diff: number
+  /** 勾选行的入库成本合计；有行算不出时为 null */
+  cost: number | null
+  /** 不能入库的原因，空串 = 可以入库 */
+  blocker: string
+}
+
+export function checkGroup(
+  lines: PendingInboundLine[],
+  draftOf: (line: PendingInboundLine) => InboundLineDraft,
+  withCost: boolean,
+): GroupCheck {
+  const selected = lines.filter(line => draftOf(line).on)
+  let badQty = 0
+  let badCost = 0
+  let noReason = 0
+  let qty = 0
+  let diff = 0
+  let cost: number | null = withCost ? 0 : null
+  for (const line of selected) {
+    const draft = draftOf(line)
+    const check = checkLine(line, draft, withCost)
+    if (check.costError) badCost += 1
+    if (check.error) { badQty += 1; continue }
+    if (check.needReason) noReason += 1
+    qty = round4(qty + Number(draft.receivedQty))
+    diff = round4(diff + check.diff)
+    if (cost != null) {
+      const amount = lineAmount(draft)
+      cost = amount == null ? null : round2(cost + amount)
+    }
+  }
+  let blocker = ''
+  if (selected.length === 0) blocker = '没有勾选要入库的行'
+  else if (badQty) blocker = `${badQty} 行实收数量有误`
+  else if (badCost) blocker = `${badCost} 行入库单价有误`
+  else if (noReason) blocker = `还有 ${noReason} 行没选差异原因`
+  return { selected, qty, diff, cost, blocker }
+}
+
+/** 组装过账数据。不能看成本时不传单价，由后端按进价 + 上车费 */
+export function buildApproveLines(
+  lines: PendingInboundLine[],
+  draftOf: (line: PendingInboundLine) => InboundLineDraft,
+  withCost: boolean,
+): StockInboundLineDto[] {
+  return lines.map(line => {
+    const draft = draftOf(line)
+    const qty = Number(draft.receivedQty)
+    const dto: StockInboundLineDto = {
+      recordId: line.recordId,
+      receivedQty: qty,
+      colorCode: alignBatch(line.batches, draft.batch),
+      diffReason: qty !== line.remainingQty ? draft.diffReason : '',
+    }
+    if (withCost) dto.costPrice = round2(Number(draft.costPrice))
+    return dto
+  })
+}
+
+/* ── 日期 ─────────────────────────────────────────────────── */
+
+const WEEKDAYS = '日一二三四五六'
+
+/** 队列里的日期分段标题：「今天 · 9月23日 周三」，age = 距今天数 */
+export function describeQueueDay(date: string, today: string) {
+  const day = new Date(`${date}T00:00:00`)
+  const base = new Date(`${today}T00:00:00`)
+  const age = Math.round((base.getTime() - day.getTime()) / 86400000)
+  const label = `${day.getMonth() + 1}月${day.getDate()}日 周${WEEKDAYS[day.getDay()]}`
+  const name = age === 0 ? '今天' : age === 1 ? '昨天' : ''
+  return { label: name ? `${name} · ${label}` : label, age }
+}

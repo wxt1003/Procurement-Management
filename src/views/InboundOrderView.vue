@@ -8,7 +8,8 @@
  *
  * 三种单据分页签，理由同销售侧：混在一张表里会让「本月入库」这类口径失真。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import SearchBox from '../components/common/SearchBox.vue'
 import Pagination from '../components/layout/Pagination.vue'
@@ -140,7 +141,21 @@ async function doReverse(payload: { reason: string; remark: string }) {
   }
 }
 
-onMounted(() => reload())
+/* 带着 ?open=<入库单 id> 过来（待入库审核页的入库回执、今日已入库）时直接打开详情 */
+const route = useRoute()
+const router = useRouter()
+function consumeOpenQuery() {
+  const id = Number(route.query.open)
+  if (!(id > 0)) return
+  void router.replace({ query: { ...route.query, open: undefined } })
+  void openDetail({ id } as StockInboundOrder)
+}
+watch(() => route.query.open, consumeOpenQuery)
+
+onMounted(() => {
+  void reload()
+  consumeOpenQuery()
+})
 useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
 </script>
 

@@ -174,8 +174,8 @@ export function createPurchaseReturn(
     const insert = db.prepare(`
       INSERT INTO stock_inbound_items
         (order_id, record_id, source_item_id, goods_id, code, spec, color_code, unit,
-         ordered_qty, received_qty, price, diff_reason, remark)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)
+         ordered_qty, received_qty, price, cost_price, diff_reason, remark)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)
     `)
     const warehouseId = readPositiveNumber(data.warehouseId) || source.warehouseId
     const negativeLines: PurchaseReturnResult['negativeLines'] = []
@@ -186,7 +186,7 @@ export function createPurchaseReturn(
       // 退货没有「开单量 vs 实收量」之分，填成相等让它自然满足
       const itemId = Number(insert.run(
         orderId, line.recordId, line.id, line.goodsId, line.code, line.spec,
-        line.colorCode, line.unit, qty, qty, line.price, '',
+        line.colorCode, line.unit, qty, qty, line.price, line.costPrice, '',
       ).lastInsertRowid)
 
       const posted = postStockMovement(db, {
@@ -200,7 +200,8 @@ export function createPurchaseReturn(
         warehouseId,
         // 退回给供应商 = 出库，为负
         qty: -qty,
-        costCents: Math.round(Number(line.price ?? 0) * 100),
+        // 出库按入库成本，不按进价——库存里这批货的成本就是它；退款仍按进价（price）
+        costCents: Math.round(Number(line.costPrice ?? 0) * 100),
         sourceType: STOCK_INBOUND_SOURCE_TYPE,
         sourceLineId: itemId,
         operatorId: operator,
@@ -309,15 +310,15 @@ export function reverseInboundOrder(
     const insert = db.prepare(`
       INSERT INTO stock_inbound_items
         (order_id, record_id, source_item_id, goods_id, code, spec, color_code, unit,
-         ordered_qty, received_qty, price, diff_reason, remark)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)
+         ordered_qty, received_qty, price, cost_price, diff_reason, remark)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)
     `)
     const negativeLines: PurchaseReturnResult['negativeLines'] = []
 
     for (const item of items) {
       const itemId = Number(insert.run(
         reversalId, item.recordId, item.id, item.goodsId, item.code, item.spec,
-        item.colorCode, item.unit, item.receivedQty, item.receivedQty, item.price, item.remark,
+        item.colorCode, item.unit, item.receivedQty, item.receivedQty, item.price, item.costPrice, item.remark,
       ).lastInsertRowid)
 
       /* 负库存拦截靠 postStockMovement()——「货已卖出后再冲销入库单」
@@ -332,7 +333,8 @@ export function reverseInboundOrder(
         unit: item.unit,
         warehouseId: order.warehouseId,
         qty: -roundQty(item.receivedQty),
-        costCents: Math.round(Number(item.price ?? 0) * 100),
+        // 红冲按原单的入库成本原样冲回
+        costCents: Math.round(Number(item.costPrice ?? 0) * 100),
         sourceType: STOCK_INBOUND_SOURCE_TYPE,
         sourceLineId: itemId,
         operatorId: operator,

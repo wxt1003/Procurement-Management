@@ -1,5 +1,5 @@
 /**
- * M0 地基测试：库存表建立、权限授予/校验、view.cost 脱敏、结存一致性审计。
+ * M0 地基测试：库存表建立、权限授予/校验、成本脱敏、结存一致性审计。
  *
  * M0 的库存层是只读的，所以这里用直接 INSERT 造流水——过账统一入口
  * postStockMovement() 要等 M1 才建。等它建好后，本文件里手写 INSERT 的地方
@@ -312,12 +312,12 @@ try {
     '授予第二人后应达到可用下限',
   )
 
-  /* ── 9. view.cost 脱敏 ────────────────────────────────────── */
+  /* ── 9. 成本脱敏 ──────────────────────────────────────────── */
   const costRow = { id: 1, code: '84301', qty: 700, costCents: 460, price: 4.6 }
   assert.deepEqual(maskCostFields({ ...costRow }, true), costRow, '有权限时原样返回')
 
   const masked = maskCostFields({ ...costRow }, false)
-  assert.equal(masked.costCents, null, '无 view.cost 时成本应被置 null')
+  assert.equal(masked.costCents, null, '不能看成本时应被置 null')
   assert.equal(masked.price, null, '进价同样要脱敏')
   assert.equal(masked.qty, 700, '数量不是成本，不应被脱敏')
   assert.equal(masked.code, '84301')

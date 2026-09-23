@@ -54,8 +54,11 @@ export function usePermissions() {
     permissions: computed(() => permissions.value),
     permissionsLoaded: computed(() => loaded.value),
     has,
-    /** 能否看成本价/进价。无此权限时后端已把相关字段置 null，前端同步隐藏整列 */
-    canViewCost: computed(() => permissions.value.includes('view.cost')),
+    /**
+     * 能否看成本价/进价。**并入了「审核采购入库」**（2026-09-23）：审核时要核对、
+     * 修改入库成本，不看成本审不了。不能看时后端已把相关字段置 null，前端同步隐藏整列
+     */
+    canViewCost: computed(() => permissions.value.includes('stock.inbound.approve')),
     canApproveInbound: computed(() => permissions.value.includes('stock.inbound.approve')),
     canApproveCount: computed(() => permissions.value.includes('stock.count.approve')),
     canCreateOutbound: computed(() => permissions.value.includes('stock.outbound.create')),

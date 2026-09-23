@@ -101,10 +101,10 @@ export interface StockInboundFilters {
   /** 缺省只看入库单；'ALL' = 三种单据一起看 */
   docType?: 'IN' | 'RETURN' | 'REVERSAL' | 'ALL' | string
   supplierId?: number | string
-  /** pending = 仅待审核，rejected = 仅被驳回，缺省 = 两者都要 */
-  status?: 'pending' | 'rejected' | string
   dateFrom?: string
   dateTo?: string
+  /** 按审核（过账）日期筛，YYYY-MM-DD。单据日期是进货日期，「今天审了哪些」要按这个 */
+  approvedDate?: string
   onlyDiff?: boolean | string
   page?: number
   pageSize?: number
@@ -113,8 +113,11 @@ export interface StockInboundFilters {
 export interface StockInboundLineInput {
   recordId?: unknown
   receivedQty?: unknown
+  /** 入到哪个批次；大小写不同会对齐到库存里已有的写法 */
   colorCode?: unknown
-  /** 实收 ≠ 开单量时必填 */
+  /** 入库成本单价，不传 = 进价 + 上车费 */
+  costPrice?: unknown
+  /** 实收 ≠ 应收时必填 */
   diffReason?: unknown
   remark?: unknown
 }

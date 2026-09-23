@@ -6,14 +6,11 @@ import {
   PERMISSION_KEYS,
   assertPermission,
   approveInbound,
-  bindIntendedLedger,
   createStockCountOrder,
   getInboundOrder,
   getInboundOrders,
   getPendingInbound,
   getPendingInboundStats,
-  rejectInbound,
-  suggestLedgersByAddress,
   deleteStockCountOrder,
   getNextStockCountNo,
   getStockCountOrder,
@@ -145,6 +142,7 @@ import {
   getPaymentMethods,
   getQuoteCompanyInfo,
   getPaymentInitialBalances,
+  getPurchase,
   getPurchaseAddresses,
   getNextQuoteNo,
   getQuoteStats,
@@ -790,37 +788,12 @@ async function routeProtectedRequest(
     return
   }
 
-  // 审核过账 / 驳回。要 stock.inbound.approve——持有即可审，包括自己录的单
+  // 审核过账。要 stock.inbound.approve——持有即可审，包括自己录的单。没有驳回（2026-09-23 去掉）
   if (req.method === 'POST' && pathname === '/api/stock-inbound/approve') {
     const user = requireAuth(req)
     assertPermission(context.db, user.id, PERMISSION_KEYS.STOCK_INBOUND_APPROVE)
     const body = await readJsonBody(req)
     sendJson(res, 200, { ok: true, data: approveInbound(context.db, body, user.id) })
-    return
-  }
-
-  if (req.method === 'POST' && pathname === '/api/stock-inbound/reject') {
-    const user = requireAuth(req)
-    assertPermission(context.db, user.id, PERMISSION_KEYS.STOCK_INBOUND_APPROVE)
-    const body = await readJsonBody(req)
-    sendJson(res, 200, { ok: true, data: rejectInbound(context.db, body?.recordIds, body?.reason) })
-    return
-  }
-
-  if (req.method === 'GET' && pathname === '/api/stock-inbound/ledger-suggestions') {
-    requireAuth(req)
-    sendJson(res, 200, {
-      ok: true,
-      data: suggestLedgersByAddress(context.db, url.searchParams.get('address')),
-    })
-    return
-  }
-
-  if (req.method === 'PUT' && /^\/api\/stock-inbound\/records\/\d+\/ledger$/.test(pathname)) {
-    requireAuth(req)
-    const id = readRouteId(pathname.slice(0, -'/ledger'.length), '/api/stock-inbound/records/')
-    const body = await readJsonBody(req)
-    sendJson(res, 200, { ok: true, data: bindIntendedLedger(context.db, id, body?.ledgerId) })
     return
   }
 
@@ -1308,6 +1281,11 @@ async function routeProtectedRequest(
 
   if (req.method === 'GET' && pathname === '/api/purchases/dashboard-stats') {
     sendJson(res, 200, { ok: true, data: getDashboardStats(context.db, readPurchaseFilters(url)) })
+    return
+  }
+
+  if (req.method === 'GET' && /^\/api\/purchases\/\d+$/.test(pathname)) {
+    sendJson(res, 200, { ok: true, data: getPurchase(context.db, readRouteId(pathname, '/api/purchases/')) })
     return
   }
 

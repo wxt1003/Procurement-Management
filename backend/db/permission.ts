@@ -41,7 +41,6 @@ export const PERMISSION_KEYS = {
   STOCK_COUNT_APPROVE: 'stock.count.approve',
   STOCK_ADJUST: 'stock.adjust',
   STOCK_REVERSE: 'stock.reverse',
-  VIEW_COST: 'view.cost',
 } as const
 
 export type PermissionKey = typeof PERMISSION_KEYS[keyof typeof PERMISSION_KEYS]
@@ -57,8 +56,8 @@ export interface PermissionDefinition {
 export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   {
     key: PERMISSION_KEYS.STOCK_INBOUND_APPROVE,
-    label: '审核采购入库',
-    description: '可核对实收量并过账，直接影响库存',
+    label: '审核采购入库（含查看成本）',
+    description: '可核对实收、批次和入库成本并过账，直接影响库存；同时能看到进价、成本',
     group: '库存操作',
   },
   {
@@ -86,12 +85,6 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
       '整单反向冲销已过账的出库单或入库单。红冲的单不计入销售统计，给错人会让报表失真，'
       + '且原单从此永久只读——建议只给 1~2 人',
     group: '库存操作',
-  },
-  {
-    key: PERMISSION_KEYS.VIEW_COST,
-    label: '查看成本价',
-    description: '关闭后进价、成本、毛利在接口返回与界面列中一并隐藏',
-    group: '数据可见',
   },
 ]
 
@@ -218,7 +211,16 @@ export function assertPermission(db: AppDatabase, userId: number | undefined, ke
 export function canViewCost(db: AppDatabase): boolean {
   const userId = currentUserId()
   if (userId === undefined) return true
-  return userHasPermission(db, userId, PERMISSION_KEYS.VIEW_COST)
+  return userCanViewCost(db, userId)
+}
+
+/**
+ * 看成本的权限**并入**「审核采购入库」（2026-09-23 用户决定）：审核时要核对、
+ * 修改入库成本，不看成本审不了；实际只有两三个角色，没必要再单独分一项。
+ * 原来的 view.cost 已整个删掉，库里残留的授予记录会被 getUserPermissions 过滤掉。
+ */
+export function userCanViewCost(db: AppDatabase, userId: number): boolean {
+  return userHasPermission(db, userId, PERMISSION_KEYS.STOCK_INBOUND_APPROVE)
 }
 
 /**

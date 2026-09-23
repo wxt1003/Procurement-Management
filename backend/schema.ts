@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20260927
+export const CURRENT_SCHEMA_VERSION = 20260928
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -513,6 +513,10 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       remark       TEXT    NOT NULL DEFAULT '',
       -- 退货行引用的原入库明细行，已退量按它汇总
       source_item_id INTEGER NOT NULL DEFAULT 0,
+      -- 入库成本单价。price 是进价（跟供应商对账、采购退货退款都按它），
+      -- 这里是进了库存的成本（进价 + 上车费，审核时可改）。NULL = 与进价相同，
+      -- 这一列加上之前的老单据都是 NULL，所以不用回填
+      cost_price   REAL,
       FOREIGN KEY (order_id) REFERENCES stock_inbound_orders(id) ON DELETE CASCADE,
       CHECK (TRIM(color_code) <> ''),
       CHECK (received_qty > 0),
@@ -899,6 +903,8 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'stock_inbound_orders', column: 'reversed_by_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'stock_inbound_orders', column: 'reason', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'stock_inbound_items', column: 'source_item_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  // 入库成本与进价分开存。NULL = 与进价相同，老单据不回填
+  { table: 'stock_inbound_items', column: 'cost_price', definition: 'REAL' },
 ]
 
 export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_datetime ON operation_logs(datetime);

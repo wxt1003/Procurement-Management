@@ -165,6 +165,23 @@ export function backfillPurchaseShortQty(db: AppDatabase) {
 }
 
 /**
+ * 驳回下线（2026-09-23）后，把还停在「已驳回」的进货记录放回正常流程。
+ *
+ * 驳回接口没了，status=3 的记录既不在待审队列里、也没有地方再让它回来。
+ * 按当前数量重新判定一次（clearRejection=true 会一并清掉驳回原因）。
+ * 只扫 status=3 的行，处理完就没了，所以每次启动跑也是空转。上线时生产库是 0 条。
+ */
+export function releaseRejectedPurchaseRecords(db: AppDatabase) {
+  if (!tableExists(db, 'purchase_records')) return
+  if (!tableColumns(db, 'purchase_records').has('submit_status')) return
+  const rows = db.prepare('SELECT id FROM purchase_records WHERE submit_status = 3').all() as Array<{ id: number }>
+  if (rows.length === 0) return
+  db.transaction(() => {
+    for (const row of rows) syncInboundStatus(db, row.id, true)
+  })()
+}
+
+/**
  * 旧版退货（按单张销售单退）迁进分摊表。
  *
  * 改成按地址退货之前，退货明细行直接用 source_item_id 指着原单行、按原单价退。

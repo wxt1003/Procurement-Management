@@ -1,0 +1,616 @@
+<script setup lang="ts">
+/**
+ * 待入库审核的一张卡片 = 一车货（同一天、同一供应商）。
+ *
+ * 设计取自 specs/002-inventory/prototypes/inbound-review-v2.html（用户逐轮确认过）：
+ * · 值平时显示成文字，悬停/聚焦才露出输入框——常态下不用改的值不该长得像要填的表
+ * · 有差异才在这一行下面展开差异原因，没选完之前按钮是灰的，旁边直接写缺什么
+ * · 色号 = 入库批次，列出这个编号在库存里已有的批次，写明「并入」还是「新批次」
+ * · 入库单价默认进价 + 上车费，可改；看不到成本的人整列隐藏
+ * · 卡片头只有折叠箭头，不放全选框（单行、多行卡片样式一致）
+ */
+import { computed, nextTick, reactive } from 'vue'
+import Button from 'primevue/button'
+import { formatMoney } from '../../utils/money'
+import {
+  DIFF_REASONS,
+  alignBatch,
+  batchStateOf,
+  checkGroup,
+  checkLine,
+  defaultCostPrice,
+  formatCost,
+  isCostAdjusted,
+  lineAmount,
+  type InboundLineDraft,
+  type InboundReceipt,
+} from '../../domain/inboundReview'
+import type { PendingInboundGroup, PendingInboundLine } from '../../types'
+
+const props = defineProps<{
+  group: PendingInboundGroup
+  draftOf: (line: PendingInboundLine) => InboundLineDraft
+  canApprove: boolean
+  canViewCost: boolean
+  collapsed: boolean
+  busy: boolean
+  receipt: InboundReceipt | null
+}>()
+
+const emit = defineEmits<{
+  toggle: []
+  approve: []
+  edit: [line: PendingInboundLine]
+  openOrder: [orderId: number]
+}>()
+
+const lines = computed(() => props.group.lines)
+const check = computed(() => checkGroup(lines.value, props.draftOf, props.canViewCost))
+const totalQty = computed(() => lines.value.reduce((sum, line) => sum + line.remainingQty, 0))
+const buyAmount = computed(() => lines.value.reduce((sum, line) => sum + line.remainingQty * (line.price ?? 0), 0))
+const unit = computed(() => {
+  const units = new Set(lines.value.map(line => line.unit).filter(Boolean))
+  return units.size === 1 ? [...units][0] : ''
+})
+/** 入库成本和进货金额不一样（有上车费、改了单价、少收）时才在卡片头多显示一项 */
+const showCost = computed(() =>
+  props.canViewCost
+  && check.value.cost != null
+  && !check.value.blocker
+  && check.value.selected.length === lines.value.length
+  && Math.abs(check.value.cost - buyAmount.value) > 0.004,
+)
+const approveLabel = computed(() => {
+  const count = check.value.selected.length
+  const scope = count === lines.value.length && count > 1 ? '整车' : `${count} 行`
+  return check.value.blocker ? `入库 ${scope}` : `入库 ${scope} · ${check.value.qty.toLocaleString()}${unit.value}`
+})
+
+/* 折起来也要看得到的要紧信息 */
+const badges = computed(() => {
+  const list: Array<{ text: string; tone: 'warn' | 'brand' }> = []
+  const diffCount = lines.value.filter(line => {
+    const state = checkLine(line, props.draftOf(line), props.canViewCost)
+    return state.error || state.diff !== 0
+  }).length
+  const newCount = lines.value.filter(line => batchStateOf(line.batches, props.draftOf(line).batch).kind === 'new').length
+  const adjusted = props.canViewCost && lines.value.some(line => isCostAdjusted(line, props.draftOf(line)))
+  if (diffCount) list.push({ text: `${diffCount} 行有差异`, tone: 'warn' })
+  if (newCount) list.push({ text: `${newCount} 个新批次`, tone: 'warn' })
+  if (adjusted) list.push({ text: '单价已调整', tone: 'brand' })
+  return list
+})
+
+function lineCheck(line: PendingInboundLine) {
+  return checkLine(line, props.draftOf(line), props.canViewCost)
+}
+
+/** 批次格子下面那行小字要的全部信息 */
+function batchInfo(line: PendingInboundLine) {
+  const draft = props.draftOf(line)
+  const state = batchStateOf(line.batches, draft.batch)
+  const entered = line.colorCode.trim() || 'DF'
+  return {
+    merge: state.kind === 'merge' ? state : null,
+    suggest: state.kind === 'new' ? state.suggest : '',
+    /** 审核人改过批次时，显示录入时填的是什么 */
+    changedFrom: alignBatch(line.batches, entered) !== alignBatch(line.batches, draft.batch) ? entered : '',
+  }
+}
+
+function diffLabel(value: number) {
+  return `${value > 0 ? '+' : ''}${value}`
+}
+
+function shortNote(line: PendingInboundLine) {
+  return line.orderId
+    ? '备货型：少收的片数当场结清，不再挂在采购单上'
+    : '直发：少收金额只做标记，与供应商线下结算'
+}
+
+function toggleReason(line: PendingInboundLine, reason: string) {
+  const draft = props.draftOf(line)
+  draft.diffReason = draft.diffReason === reason ? '' : reason
+}
+
+function onQtyInput(line: PendingInboundLine) {
+  // 改回和应收一致时，之前选的差异原因作废
+  if (lineCheck(line).diff === 0) props.draftOf(line).diffReason = ''
+}
+
+function onCostBlur(line: PendingInboundLine) {
+  const draft = props.draftOf(line)
+  const value = Number(draft.costPrice)
+  if (draft.costPrice.trim() !== '' && Number.isFinite(value) && value >= 0) draft.costPrice = formatCost(value)
+}
+
+/* ── 批次下拉 ───────────────────────────────────────────────
+   fixed 定位 + Teleport 到 body，不然会被卡片的 overflow 裁掉 */
+const pop = reactive({ visible: false, top: 0, left: 0, line: null as PendingInboundLine | null })
+let hideTimer: ReturnType<typeof setTimeout> | undefined
+
+function openBatchPop(event: FocusEvent, line: PendingInboundLine) {
+  clearTimeout(hideTimer)
+  const input = event.target as HTMLInputElement
+  input.select()
+  placePop(input, line)
+}
+
+function placePop(input: HTMLElement, line: PendingInboundLine) {
+  const rect = input.getBoundingClientRect()
+  pop.top = rect.bottom + 4
+  pop.left = rect.left
+  pop.line = line
+  pop.visible = true
+}
+
+function closeBatchPop(line: PendingInboundLine) {
+  // 离开时把写法上是同一批的对齐成库存里的写法（a2 → A2）
+  const draft = props.draftOf(line)
+  draft.batch = alignBatch(line.batches, draft.batch)
+  hideTimer = setTimeout(() => { pop.visible = false }, 120)
+}
+
+const popOptions = computed(() => {
+  const line = pop.line
+  if (!line) return { batches: [], selected: '', create: '', restore: '' }
+  const draft = props.draftOf(line)
+  const state = batchStateOf(line.batches, draft.batch)
+  const typed = draft.batch.trim() || 'DF'
+  const entered = line.colorCode.trim() || 'DF'
+  return {
+    batches: line.batches,
+    selected: state.kind === 'merge' ? state.colorCode : '',
+    create: state.kind === 'new' ? typed : '',
+    restore: alignBatch(line.batches, entered) !== alignBatch(line.batches, draft.batch) ? entered : '',
+  }
+})
+
+function pickBatch(value: string) {
+  if (!pop.line) return
+  props.draftOf(pop.line).batch = value
+  pop.visible = false
+  ;(document.activeElement as HTMLElement | null)?.blur()
+}
+
+function adoptSuggestion(line: PendingInboundLine, value: string) {
+  props.draftOf(line).batch = value
+}
+
+/* ── 键盘 ───────────────────────────────────────────────────
+   Enter 跳到下一行同一列，Ctrl+Enter 入库这一车 */
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') { pop.visible = false; return }
+  if (event.key !== 'Enter') return
+  if (event.ctrlKey || event.metaKey) {
+    event.preventDefault()
+    if (props.canApprove && !check.value.blocker && !props.busy) emit('approve')
+    return
+  }
+  const target = event.target as HTMLElement
+  const field = target.dataset.field
+  if (!field) return
+  event.preventDefault()
+  const all = [...document.querySelectorAll<HTMLInputElement>(`[data-field="${field}"]`)]
+  const next = all[all.indexOf(target as HTMLInputElement) + 1]
+  if (next) void nextTick(() => next.focus())
+  else target.blur()
+}
+</script>
+
+<template>
+  <section
+    class="truck"
+    :class="{
+      'is-collapsed': collapsed,
+      'is-blocked': canApprove && !!check.blocker && check.selected.length > 0,
+      'is-done': lines.length === 0,
+    }"
+    @keydown="onKeydown"
+  >
+    <!-- 入库回执：原地显示，不只是闪一个 toast -->
+    <div v-if="receipt" class="receipt">
+      <span class="receipt-ok"><FluentIcon name="checkmark" :size="11" /></span>
+      <span>
+        已入库
+        <button type="button" class="receipt-link tnum" @click="emit('openOrder', receipt.orderId)">{{ receipt.orderNo }}</button>
+        · <b class="tnum">{{ receipt.lineCount }}</b> 行 <b class="tnum">{{ receipt.qty.toLocaleString() }}</b>{{ unit }}
+        <template v-if="canViewCost && receipt.cost != null"> · 入库成本 <b class="tnum">¥{{ formatMoney(receipt.cost) }}</b></template>
+        <span v-if="receipt.diff !== 0" class="tnum">（差异 {{ diffLabel(receipt.diff) }}）</span>
+      </span>
+      <span v-if="receipt.left > 0" class="muted">· 另外 {{ receipt.left }} 行留在队列</span>
+    </div>
+
+    <header class="truck-head">
+      <button
+        v-if="lines.length > 0" type="button" class="fold"
+        :title="collapsed ? '展开' : '折叠'" @click="emit('toggle')"
+      >
+        <FluentIcon name="chevron-down" :size="14" />
+      </button>
+      <span v-else class="fold-gap" />
+      <button type="button" class="supplier" :disabled="lines.length === 0" @click="emit('toggle')">
+        {{ group.supplierName || '未填供应商' }}
+      </button>
+      <span v-if="lines.length === 0" class="meta">这一车已全部入库</span>
+      <template v-else>
+        <span class="meta">
+          {{ lines.length }} 行<i />
+          <span class="tnum">{{ totalQty.toLocaleString() }}{{ unit }}</span>
+          <template v-if="canViewCost"><i /><span class="tnum">进货 ¥{{ formatMoney(buyAmount) }}</span></template>
+          <template v-if="showCost"><i /><span class="tnum is-brand">入库成本 ¥{{ formatMoney(check.cost) }}</span></template>
+        </span>
+        <span v-if="badges.length" class="badges">
+          <span v-for="badge in badges" :key="badge.text" class="tag" :class="`tag--${badge.tone}`">{{ badge.text }}</span>
+        </span>
+        <span class="spacer" />
+        <template v-if="canApprove">
+          <span v-if="check.blocker" class="why">
+            <FluentIcon name="warning" :size="12" />{{ check.blocker }}
+          </span>
+          <Button
+            size="small" class="fui-btn-primary approve-btn"
+            :disabled="!!check.blocker || busy" title="Ctrl+Enter"
+            @click="emit('approve')"
+          >
+            <FluentIcon :name="busy ? 'sync' : 'checkmark'" :size="13" :class="{ spin: busy }" />
+            <span>{{ approveLabel }}</span>
+          </Button>
+        </template>
+      </template>
+    </header>
+
+    <template v-if="!collapsed">
+      <div
+        v-for="line in lines" :key="line.recordId"
+        class="line-wrap"
+        :class="{
+          'is-off': !draftOf(line).on,
+          'has-reason': canApprove && !lineCheck(line).error && lineCheck(line).diff !== 0,
+        }"
+      >
+        <div class="line">
+          <span>
+            <input
+              v-if="canApprove" v-model="draftOf(line).on" type="checkbox" class="chk"
+              title="取消勾选 = 这一行先不入库，留在队列"
+            >
+          </span>
+
+          <div class="code">
+            <b>{{ line.code }}</b>
+            <span>{{ line.spec }}</span>
+          </div>
+
+          <!-- 色号 = 入库批次 -->
+          <div class="stack">
+            <input
+              v-if="canApprove"
+              v-model="draftOf(line).batch"
+              class="fld fld--batch" data-field="batch" placeholder="DF" autocomplete="off"
+              :data-new-batch="batchInfo(line).merge ? undefined : ''"
+              @focus="openBatchPop($event, line)"
+              @input="placePop($event.target as HTMLElement, line)"
+              @blur="closeBatchPop(line)"
+            >
+            <span v-else class="ro tnum">{{ draftOf(line).batch }}</span>
+            <span class="sub" :title="batchInfo(line).changedFrom ? `录入时填的是 ${batchInfo(line).changedFrom}` : ''">
+              <template v-if="batchInfo(line).changedFrom"><s>{{ batchInfo(line).changedFrom }}</s> →</template>
+              <template v-if="batchInfo(line).merge">
+                <FluentIcon name="arrow-right" :size="10" class="ok" />
+                并入 {{ batchInfo(line).merge!.colorCode }} · 现有 {{ batchInfo(line).merge!.qty }}
+              </template>
+              <template v-else>
+                <span class="new">新批次</span>
+                <template v-if="canApprove && batchInfo(line).suggest">
+                  ·
+                  <button type="button" class="linkbtn" @click="adoptSuggestion(line, batchInfo(line).suggest)">
+                    库存有 {{ batchInfo(line).suggest }}？
+                  </button>
+                </template>
+                <template v-else>
+                  · {{ line.batches.length ? `已有 ${line.batches.length} 个批次` : '库存里还没有这个编号' }}
+                </template>
+              </template>
+            </span>
+          </div>
+
+          <span class="num muted">{{ line.remainingQty }}</span>
+
+          <div>
+            <input
+              v-if="canApprove"
+              v-model="draftOf(line).receivedQty"
+              class="fld fld--num" data-field="qty" inputmode="decimal"
+              :class="{ 'is-err': !!lineCheck(line).error, 'is-diff': !lineCheck(line).error && lineCheck(line).diff !== 0 }"
+              @focus="($event.target as HTMLInputElement).select()"
+              @input="onQtyInput(line)"
+            >
+            <span v-else class="ro num">{{ draftOf(line).receivedQty }}</span>
+          </div>
+
+          <div class="diff">
+            <template v-if="lineCheck(line).error">
+              <span class="d1 is-err">{{ lineCheck(line).error }}</span>
+              <span class="d2">{{ lineCheck(line).hint }}</span>
+            </template>
+            <template v-else-if="lineCheck(line).diff !== 0">
+              <span class="d1 tnum">{{ diffLabel(lineCheck(line).diff) }} {{ line.unit }}</span>
+              <span class="d2 tnum">
+                <template v-if="canViewCost && line.price != null">
+                  {{ lineCheck(line).diff < 0 ? '少收 ' : '' }}¥{{ formatMoney(Math.abs(lineCheck(line).diff) * line.price) }}（按进价）
+                </template>
+                <template v-else>{{ lineCheck(line).diff < 0 ? '少收' : '多收' }}</template>
+              </span>
+            </template>
+            <span v-else class="muted">—</span>
+          </div>
+
+          <template v-if="canViewCost">
+            <div class="stack">
+              <input
+                v-if="canApprove"
+                v-model="draftOf(line).costPrice"
+                class="fld fld--num" data-field="cost" inputmode="decimal"
+                :class="{ 'is-err': lineCheck(line).costError, 'is-adj': !lineCheck(line).costError && isCostAdjusted(line, draftOf(line)) }"
+                @focus="($event.target as HTMLInputElement).select()"
+                @blur="onCostBlur(line)"
+              >
+              <span v-else class="ro num">{{ draftOf(line).costPrice }}</span>
+              <span class="sub sub--r tnum">
+                <template v-if="isCostAdjusted(line, draftOf(line))">
+                  <span class="is-brand">已调整</span> · 原 {{ formatCost(defaultCostPrice(line) ?? 0) }}
+                </template>
+                <template v-else-if="line.feeRate">进价 {{ formatCost(line.price ?? 0) }} + 上车 {{ formatCost(line.feeRate) }}</template>
+                <template v-else>进价 {{ formatCost(line.price ?? 0) }}</template>
+              </span>
+            </div>
+            <span class="num amt">
+              {{ lineCheck(line).error || lineAmount(draftOf(line)) == null ? '—' : `¥${formatMoney(lineAmount(draftOf(line)))}` }}
+            </span>
+          </template>
+
+          <div class="acts">
+            <button
+              v-if="canApprove" type="button" class="icon-btn"
+              title="到进货管理修改这条记录，改完这里自动更新"
+              @click="emit('edit', line)"
+            >
+              <FluentIcon name="edit" :size="13" />
+            </button>
+          </div>
+        </div>
+
+        <!-- 差异原因：有差异才展开 -->
+        <div v-if="canApprove" class="reason">
+          <span />
+          <div class="reason-box" :class="{ 'is-done': !!draftOf(line).diffReason }">
+            <span class="reason-label">{{ draftOf(line).diffReason ? '差异原因' : '选差异原因' }}</span>
+            <button
+              v-for="reason in DIFF_REASONS" :key="reason" type="button"
+              class="chip" :class="{ on: draftOf(line).diffReason === reason }"
+              @click="toggleReason(line, reason)"
+            >{{ reason }}</button>
+            <span class="reason-hint"><FluentIcon name="info" :size="12" />{{ shortNote(line) }}</span>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <Teleport to="body">
+      <div
+        v-if="pop.visible && pop.line" class="ir-batch-pop"
+        :style="{ top: `${pop.top}px`, left: `${pop.left}px` }"
+        @mousedown.prevent
+      >
+        <div class="ir-batch-pop__head">{{ pop.line.code }} 在库存里的批次</div>
+        <template v-if="popOptions.batches.length">
+          <button
+            v-for="batch in popOptions.batches" :key="batch.colorCode" type="button"
+            class="ir-batch-pop__opt" :class="{ 'is-sel': batch.colorCode === popOptions.selected }"
+            @click="pickBatch(batch.colorCode)"
+          >
+            <b>{{ batch.colorCode }}</b><span>并入这批</span><span class="qty">{{ batch.qty }}</span>
+          </button>
+        </template>
+        <div v-else class="ir-batch-pop__empty">这个编号在库存里还没有任何批次</div>
+        <template v-if="popOptions.create">
+          <div class="ir-batch-pop__sep" />
+          <button type="button" class="ir-batch-pop__opt" @click="pickBatch(popOptions.create)">
+            <b>{{ popOptions.create }}</b><span>新建批次</span>
+          </button>
+        </template>
+        <template v-if="popOptions.restore">
+          <div class="ir-batch-pop__sep" />
+          <button type="button" class="ir-batch-pop__opt" @click="pickBatch(popOptions.restore)">
+            <b>{{ popOptions.restore }}</b><span>改回录入时的色号</span>
+          </button>
+        </template>
+      </div>
+    </Teleport>
+  </section>
+</template>
+
+<style scoped>
+.truck {
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg, 8px);
+  box-shadow: var(--fui-shadow-subtle);
+  overflow: hidden;
+  transition: border-color .12s ease, box-shadow .12s ease;
+}
+.truck:focus-within { border-color: var(--fui-brand-border); box-shadow: var(--fui-shadow-card); }
+.truck.is-blocked { border-color: var(--fui-warning-stroke); }
+.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.muted { color: var(--fui-text-3); }
+.is-brand { color: var(--fui-brand); font-weight: 600; }
+
+/* ── 卡片头 ── */
+.truck-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 14px 8px 8px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+}
+.truck.is-collapsed .truck-head, .truck.is-done .truck-head { border-bottom: none; }
+.fold {
+  width: 24px; height: 24px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; border-radius: var(--fui-radius-md, 4px); background: transparent;
+  color: var(--fui-text-3); cursor: pointer;
+}
+.fold:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.fold :deep(svg), .fold :deep(i) { transition: transform .12s ease; }
+.truck.is-collapsed .fold :deep(svg), .truck.is-collapsed .fold :deep(i) { transform: rotate(-90deg); }
+.fold-gap { width: 24px; flex-shrink: 0; }
+.supplier {
+  border: none; background: transparent; padding: 0; cursor: pointer;
+  font-family: inherit; font-size: 14px; font-weight: 600; color: var(--fui-text-1);
+}
+.supplier:disabled { cursor: default; }
+.meta { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fui-text-3); white-space: nowrap; }
+.meta i { width: 3px; height: 3px; border-radius: 50%; background: var(--fui-text-3); opacity: .6; }
+.badges { display: inline-flex; gap: 5px; }
+.tag {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px;
+  border-radius: var(--fui-radius-md, 4px); border: 1px solid transparent;
+  font-size: 11px; font-weight: 600; white-space: nowrap;
+}
+.tag--warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
+.tag--brand { background: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
+.spacer { flex: 1; }
+.why { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--fui-warning-fg); white-space: nowrap; }
+.approve-btn { height: 28px; gap: 6px; white-space: nowrap; }
+
+/* ── 回执 ── */
+.receipt {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 14px;
+  background: var(--fui-success-bg); border-bottom: 1px solid var(--fui-success-stroke);
+  font-size: 12.5px; color: var(--fui-text-2);
+}
+.truck.is-done .receipt { border-bottom: none; }
+.receipt b { color: var(--fui-text-1); }
+.receipt-ok {
+  width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--fui-success-fg); color: var(--fui-on-brand, #fff);
+}
+.receipt-link {
+  border: none; background: transparent; padding: 0; cursor: pointer;
+  font-size: 12.5px; font-weight: 600; color: var(--fui-brand);
+}
+.receipt-link:hover { text-decoration: underline; }
+
+/* ── 明细行：列宽由父级的 --ir-cols 统一，表头和各卡片对齐 ── */
+.line {
+  display: grid; grid-template-columns: var(--ir-cols); align-items: center; column-gap: 10px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  font-size: 13px;
+}
+.line:hover { background: var(--fui-neutral-hover); }
+.line-wrap:last-child .line, .line-wrap.has-reason .line { border-bottom: none; }
+.line-wrap.is-off .line > *:not(:first-child):not(.acts) { opacity: .45; }
+.chk { width: 16px; height: 16px; margin: 0; accent-color: var(--fui-brand); cursor: pointer; }
+.code { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.code b { font-family: var(--fui-font-number); font-size: 13.5px; font-weight: 700; color: var(--fui-text-1); }
+.code span { font-size: 11px; color: var(--fui-text-3); white-space: nowrap; }
+.num { text-align: right; justify-self: end; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.amt { color: var(--fui-text-1); }
+.stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ro { display: block; padding: 0 8px; font-weight: 600; color: var(--fui-text-1); }
+.ro.num { text-align: right; }
+.sub {
+  display: flex; align-items: center; gap: 4px; min-height: 16px;
+  padding: 0 1px 0 8px;
+  font-size: 11px; color: var(--fui-text-3); white-space: nowrap; overflow: hidden;
+}
+.sub--r { justify-content: flex-end; padding: 0 8px 0 1px; }
+.sub .ok { color: var(--fui-success-fg); }
+.sub .new { color: var(--fui-warning-fg); font-weight: 600; }
+.linkbtn {
+  border: none; background: transparent; padding: 0; cursor: pointer;
+  font-family: inherit; font-size: 11px; font-weight: 600; color: var(--fui-brand);
+}
+.linkbtn:hover { text-decoration: underline; }
+
+/* 平时像文字，悬停/聚焦才露出输入框 */
+.fld {
+  width: 100%; height: 28px; padding: 0 7px;
+  border: 1px solid transparent; border-radius: var(--fui-radius-md, 4px);
+  background: transparent; color: var(--fui-text-1);
+  font-family: inherit; font-size: 13px; outline: none;
+  transition: border-color .1s ease, background-color .1s ease;
+}
+.line:hover .fld, .fld:focus { border-color: var(--fui-stroke-1); background: var(--fui-neutral-bg-1); }
+.fld:focus { border-color: var(--fui-stroke-focus-1); }
+.fld--num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-weight: 600; }
+.fld--batch { font-family: var(--fui-font-number); font-weight: 600; }
+.fld--batch::placeholder { color: var(--fui-text-3); font-weight: 400; font-style: italic; }
+.fld.is-diff { border-color: var(--fui-warning-stroke); background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.fld.is-adj { border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.fld.is-err { border-color: var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+
+.diff { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: 12px; }
+.diff .d1 { font-weight: 700; color: var(--fui-warning-fg); }
+.diff .d1.is-err { color: var(--fui-danger-fg); font-weight: 600; }
+.diff .d2 { font-size: 11px; color: var(--fui-text-3); }
+
+.acts { display: flex; justify-content: flex-end; opacity: 0; transition: opacity .1s ease; }
+.line:hover .acts, .line:focus-within .acts { opacity: 1; }
+.icon-btn {
+  width: 26px; height: 26px; border: none; border-radius: var(--fui-radius-md, 4px); background: transparent;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--fui-text-3); cursor: pointer;
+}
+.icon-btn:hover { background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
+
+/* ── 差异原因 ── */
+.reason { display: none; grid-template-columns: 34px 1fr; column-gap: 10px; padding: 0 14px 8px; border-bottom: 1px solid var(--fui-stroke-subtle); }
+.line-wrap.has-reason .reason { display: grid; }
+.line-wrap:last-child .reason { border-bottom: none; }
+.reason-box {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  padding: 6px 10px; border-radius: 6px;
+  background: var(--fui-warning-bg); border: 1px dashed var(--fui-warning-stroke);
+  font-size: 12px; color: var(--fui-text-2);
+}
+.reason-box.is-done { background: var(--fui-neutral-bg-2); border-style: solid; border-color: var(--fui-stroke-2); }
+.reason-label { font-weight: 600; color: var(--fui-warning-fg); margin-right: 2px; }
+.reason-box.is-done .reason-label { color: var(--fui-text-2); }
+.chip {
+  height: 24px; padding: 0 10px; border-radius: 9999px;
+  border: 1px solid var(--fui-stroke-1); background: var(--fui-neutral-bg-1);
+  font-family: inherit; font-size: 12px; color: var(--fui-text-2); cursor: pointer;
+}
+.chip:hover { border-color: var(--fui-brand-border); color: var(--fui-brand); }
+.chip.on { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand, #fff); font-weight: 600; }
+.reason-hint { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--fui-text-3); }
+
+.spin { animation: truck-spin 1s linear infinite; }
+@keyframes truck-spin { to { transform: rotate(360deg); } }
+</style>
+
+<!-- 批次下拉 Teleport 到 body，scoped 样式够不着，单独一段 -->
+<style>
+.ir-batch-pop {
+  position: fixed; z-index: 1200; width: 240px; padding: 4px;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2); border-radius: 6px;
+  box-shadow: var(--fui-shadow-flyout);
+  font-size: 12.5px;
+}
+.ir-batch-pop__head { padding: 5px 8px 4px; font-size: 11px; font-weight: 600; color: var(--fui-text-3); }
+.ir-batch-pop__opt {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 6px 8px; border: none; border-radius: 4px; background: transparent;
+  font-family: inherit; font-size: 12.5px; color: var(--fui-text-2); text-align: left; cursor: pointer;
+}
+.ir-batch-pop__opt:hover { background: var(--fui-neutral-hover); }
+.ir-batch-pop__opt b { min-width: 44px; font-family: var(--fui-font-number); color: var(--fui-text-1); }
+.ir-batch-pop__opt.is-sel b { color: var(--fui-brand); }
+.ir-batch-pop__opt .qty { margin-left: auto; font-family: var(--fui-font-number); color: var(--fui-text-3); }
+.ir-batch-pop__sep { height: 1px; margin: 4px 2px; background: var(--fui-stroke-subtle); }
+.ir-batch-pop__empty { padding: 6px 8px; font-size: 12px; color: var(--fui-text-3); }
+</style>

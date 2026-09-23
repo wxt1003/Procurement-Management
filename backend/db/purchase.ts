@@ -414,6 +414,11 @@ export function getPurchaseRow(db: AppDatabase, id: number) {
   return row
 }
 
+/** 单条进货记录。待入库审核页「到进货管理修改」按 id 打开编辑时用 */
+export function getPurchase(db: AppDatabase, id: number) {
+  return rowToPurchase(getPurchaseRow(db, id))
+}
+
 export function rowToPurchase(row: Record<string, unknown>) {
   return {
     id: Number(row.id),

@@ -4,12 +4,11 @@
  * 读接口兜底成空值（队列抖一下不该白屏），**写接口一律不兜底**——
  * 过账失败必须让调用方看见，静默吞掉一次入库，账就开始漂了。
  */
-import { apiGet, apiPost, apiPut, toQueryString } from './api'
+import { apiGet, apiPost, toQueryString } from './api'
 import type {
   InboundReturnablePrepared,
   InboundReversalPreview,
   InboundReversalResult,
-  LedgerSuggestion,
   PagedResult,
   PendingInboundGroup,
   PendingInboundStats,
@@ -22,7 +21,7 @@ import type {
 } from '../types'
 
 const EMPTY_STATS: PendingInboundStats = {
-  groupCount: 0, lineCount: 0, pendingQty: 0, rejectedLines: 0,
+  groupCount: 0, lineCount: 0, pendingQty: 0,
   awaitingPickupLines: 0, legacyLines: 0, cutoverDate: '',
 }
 
@@ -39,7 +38,8 @@ export async function getPendingInboundStats(): Promise<PendingInboundStats> {
   catch { return { ...EMPTY_STATS } }
 }
 
-/* ── 角色 B：审核 ─────────────────────────────────────────── */
+/* ── 审核过账 ─────────────────────────────────────────────
+   没有驳回（2026-09-23 去掉）：录错了到进货管理改，改完队列自动更新 */
 
 export interface ApproveInboundDto {
   warehouseId?: number
@@ -47,13 +47,9 @@ export interface ApproveInboundDto {
   lines: StockInboundLineDto[]
 }
 
-/** 过账。需要 stock.inbound.approve；提交人审自己的单会被后端返 403 */
+/** 过账。需要 stock.inbound.approve，持有即可审，包括自己录的单 */
 export async function approveInbound(data: ApproveInboundDto): Promise<StockInboundOrder> {
   return apiPost<StockInboundOrder>('/api/stock-inbound/approve', data)
-}
-
-export async function rejectInbound(recordIds: number[], reason: string): Promise<{ rejected: number }> {
-  return apiPost<{ rejected: number }>('/api/stock-inbound/reject', { recordIds, reason })
 }
 
 /* ── 入库单 ───────────────────────────────────────────────── */
@@ -73,19 +69,6 @@ export async function getInboundOrdersPaged(
 /** 详情不兜底：拿不到就不该让用户对着一张空单操作 */
 export async function getInboundOrder(id: number): Promise<StockInboundOrder> {
   return apiGet<StockInboundOrder>(`/api/stock-inbound/orders/${id}`)
-}
-
-/* ── 要货客户绑定 ─────────────────────────────────────────── */
-
-export async function suggestLedgers(address: string): Promise<LedgerSuggestion[]> {
-  try { return await apiGet<LedgerSuggestion[]>(`/api/stock-inbound/ledger-suggestions${toQueryString({ address })}`) }
-  catch { return [] }
-}
-
-export async function bindIntendedLedger(recordId: number, ledgerId: number | null) {
-  return apiPut<{ recordId: number; ledgerId: number | null }>(
-    `/api/stock-inbound/records/${recordId}/ledger`, { ledgerId },
-  )
 }
 
 /* ── 采购退货与红冲入库单 ─────────────────────────────────── */

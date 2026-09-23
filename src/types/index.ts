@@ -803,7 +803,8 @@ export interface StockCountImportPreview {
 
 // ── 进销存 · 采购入库审核流 ──────────────────────────────────────────────
 /**
- * 1待审核 2已入库 3已驳回 9历史冻结（进销存上线前的存量记录）。
+ * 1待审核 2已入库 9历史冻结（进销存上线前的存量记录）。3 = 已驳回，驳回已于 2026-09-23 下线，
+ * 只剩老数据可能带着（启动时会被放回正常流程）。
  * 0 = 当前没有可入库的量：备货型还没提货（或本批已审完、等下次提货），或退款行。
  * **由系统判定，不再由人提交**——有可入库量就自动是 1。
  */
@@ -825,16 +826,18 @@ export interface PendingInboundLine {
   orderedQty: number
   receivedQty: number
   remainingQty: number
-  price: number
-  address: string
-  intendedLedgerId: number | null
-  intendedLedgerAddress: string
-  intendedCustomerName: string
-  submittedBy: number
-  submittedByName: string
-  submittedAt: string
-  rejectReason: string
+  /** 进价。没有审核入库权限（= 不能看成本）时为 null */
+  price: number | null
+  /** 采购单上的上车费（每单位）。入库单价默认 = 进价 + 上车费。不能看成本时为 null */
+  feeRate: number | null
+  /** 这个编号在入库仓库里现有的批次，审核时选「并入哪一批」 */
+  batches: StockBatch[]
   submitStatus: PurchaseSubmitStatus
+}
+
+export interface StockBatch {
+  colorCode: string
+  qty: number
 }
 
 export interface PendingInboundGroup {
@@ -852,7 +855,6 @@ export interface PendingInboundStats {
   groupCount: number
   lineCount: number
   pendingQty: number
-  rejectedLines: number
   /** 备货型采购单里还在等提货的行数。队列为空时用来解释为什么没东西可审 */
   awaitingPickupLines: number
   /** 进销存上线前被冻结的存量记录数 */
@@ -874,12 +876,17 @@ export interface StockInboundItem {
   orderedQty: number
   receivedQty: number
   diffQty: number
+  /** 进价：跟供应商对账、采购退货退款都按它 */
   price: number
+  /** 入库成本单价（进价 + 上车费，审核时可改）。老单据等于进价 */
+  costPrice: number
   diffReason: string
   remark: string
 }
 
 export interface StockInboundOrder {
+  /** 入库成本合计（实收 × 入库单价）。不能看成本时为 null */
+  totalCost: number | null
   id: number
   orderNo: string
   date: string
@@ -914,9 +921,10 @@ export interface StockInboundFilters {
   /** 缺省只看入库单；'ALL' = 三种单据一起看 */
   docType?: InboundDocType | 'ALL'
   supplierId?: number
-  status?: 'pending' | 'rejected'
   dateFrom?: string
   dateTo?: string
+  /** 按审核（过账）日期筛，YYYY-MM-DD */
+  approvedDate?: string
   onlyDiff?: boolean
   page?: number
   pageSize?: number
@@ -925,19 +933,13 @@ export interface StockInboundFilters {
 export interface StockInboundLineDto {
   recordId: number
   receivedQty: number
+  /** 入到哪个批次；大小写不同时后端会对齐到库存里已有的写法 */
   colorCode?: string
-  /** 实收 ≠ 开单量时必填 */
+  /** 入库成本单价，不传 = 进价 + 上车费 */
+  costPrice?: number
+  /** 实收 ≠ 应收时必填 */
   diffReason?: string
   remark?: string
-}
-
-export interface LedgerSuggestion {
-  id: number
-  address: string
-  recipient: string
-  customerName: string
-  /** 地址完全一致。实测仅 33% 能精确命中，其余要人工绑定 */
-  exact: boolean
 }
 
 // ── 进销存 · 价位与取价 ──────────────────────────────────────────────────
@@ -1253,7 +1255,6 @@ export type PermissionKey =
   | 'stock.count.approve'
   | 'stock.adjust'
   | 'stock.reverse'
-  | 'view.cost'
 
 export interface PermissionDefinition {
   key: PermissionKey

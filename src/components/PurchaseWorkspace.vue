@@ -2,6 +2,7 @@
 import { onMounted, onBeforeUnmount, onActivated, onDeactivated, nextTick, ref, watch } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
+import { useRoute, useRouter } from 'vue-router'
 import type { ToastMessageOptions } from 'primevue/toast'
 import PurchaseSummaryMetrics from './purchase/PurchaseSummaryMetrics.vue'
 import PurchaseOrderMetrics from './purchase/PurchaseOrderMetrics.vue'
@@ -15,6 +16,7 @@ import PurchaseCopyDialog from './purchase/PurchaseCopyDialog.vue'
 import PurchaseEntryPanel from './purchase/PurchaseEntryPanel.vue'
 import PurchaseRecordsTable from './purchase/PurchaseRecordsTable.vue'
 import { getSuppliers } from '../services/supplierService'
+import { getPurchaseRecord } from '../services/purchaseService'
 import { getPaymentMethods } from '../services/settingsService'
 import GoodsPickerModal from './purchase/GoodsPickerModal.vue'
 import PurchasePaymentPopover from './purchase/PurchasePaymentPopover.vue'
@@ -378,12 +380,45 @@ onMounted(() => {
     // 列表按需加载，但顶部指标要的未提货量得先算出来
     void loadOrderStats()
   }
+  void openFromRoute()
 })
 
 onActivated(() => {
   enablePurchaseShortcut()
   focusCodeInput()
+  void openFromRoute()
 })
+
+/*
+ * 从别的页面带着 ?edit=<进货记录 id> 跳过来时，直接打开那条记录的编辑。
+ * 待入库审核页没有驳回（2026-09-23 去掉），录错了就从那里点「到进货管理修改」。
+ * 直发记录在本页顶部的录入区编辑；备货型记录属于采购单，打开所属采购单。
+ * 页面被 KeepAlive 缓存时首次进入也会触发 onActivated，没缓存时只有 onMounted，
+ * 两个都挂上，用 deepLinkBusy 防止同一次跳转处理两遍。
+ */
+const route = useRoute()
+const router = useRouter()
+let deepLinkBusy = false
+async function openFromRoute() {
+  const id = Number(route.query.edit)
+  if (!(id > 0) || deepLinkBusy) return
+  deepLinkBusy = true
+  try {
+    void router.replace({ query: { ...route.query, edit: undefined } })
+    const record = await getPurchaseRecord(id)
+    if (record.orderId) {
+      activeTab.value = 'orders'
+      await openEditForm({ id: record.orderId } as PurchaseOrder)
+    } else {
+      activeTab.value = 'direct'
+      openEdit(record)
+    }
+  } catch (error) {
+    showToast({ severity: 'error', summary: '打不开这条进货记录', detail: error instanceof Error ? error.message : String(error), life: 4000 })
+  } finally {
+    deepLinkBusy = false
+  }
+}
 
 useDataSyncRefresh(['purchases', 'goods', 'suppliers', 'settings'], async () => {
   await Promise.all([

@@ -4,7 +4,7 @@
  * 这一层专门抓**编译查不出、运行才炸**的问题：
  * · 路由顺序（`/api/stock-counts/next-number` 会不会被 `/api/stock-counts/:id` 前缀吃掉）
  * · 权限拦截是否真的在后端生效，而不是只靠前端藏按钮
- * · view.cost 脱敏在 HTTP 边界上是否真的把成本置成了 null
+ * · 成本脱敏在 HTTP 边界上是否真的把成本置成了 null（看成本已并入「审核采购入库」权限）
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -190,18 +190,18 @@ async function main() {
     }), '授权后过账')
     assert.equal(allowed.data.order.status, 'POSTED')
 
-    /* ── 6. view.cost 脱敏在 HTTP 边界上生效 ────────────────── */
+    /* ── 6. 成本脱敏在 HTTP 边界上生效 ──────────────────────── */
     const adminView = await readOk(await fetch(`${base}/api/stock/movements`, { headers: adminHeaders }), '管理员看流水')
     assert.ok(adminView.data.length > 0)
     assert.ok(
       adminView.data.every((row: { costCents: unknown }) => typeof row.costCents === 'number'),
-      '管理员天然有 view.cost，成本不应被脱敏',
+      '管理员天然能看成本，不应被脱敏',
     )
 
     const staffView = await readOk(await fetch(`${base}/api/stock/movements`, { headers: staffHeaders }), '普通用户看流水')
     assert.ok(
       staffView.data.every((row: { costCents: unknown }) => row.costCents === null),
-      '无 view.cost 权限时，成本必须在接口出口就被置 null',
+      '没有审核入库权限（也就不能看成本）时，成本必须在接口出口就被置 null',
     )
     assert.ok(
       staffView.data.every((row: { qty: unknown }) => typeof row.qty === 'number'),
@@ -214,20 +214,50 @@ async function main() {
       '结存行上的最近进价同样要脱敏',
     )
 
-    // 授予 view.cost 后不再脱敏。这里用流水的 costCents 验证：
+    // 待审队列里的进价、上车费同样要脱敏
+    await readOk(await fetch(`${base}/api/purchases`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        date: '2026-09-22', goodsId, code: '84301', spec: '400*800', unit: '片',
+        qty: 10, supplierId: 1, supplierName: '大竹华亿陶', price: 4.6,
+      }),
+    }), '录一条进货记录')
+    const staffPending = await readOk(
+      await fetch(`${base}/api/stock-inbound/pending`, { headers: staffHeaders }),
+      '普通用户看待审队列',
+    )
+    const staffLine = staffPending.data[0]?.lines[0]
+    assert.ok(staffLine, '待审队列应有刚录的那条')
+    assert.equal(staffLine.price, null, '没有审核入库权限时，待审行的进价要脱敏')
+    assert.equal(staffLine.feeRate, null, '上车费也是成本')
+    assert.equal(staffLine.remainingQty, 10, '数量照常返回')
+
+    // 单独的「查看成本价」已经拿掉，不能再授予
+    const oldKey = await readResponse(await fetch(`${base}/api/users/${staff.data.id}/permissions`, {
+      method: 'PUT', headers: adminHeaders, body: JSON.stringify({ permissions: ['view.cost'] }),
+    }))
+    assert.equal(oldKey.ok, false, 'view.cost 已并入审核入库权限，不应再能单独授予')
+
+    // 授予审核入库权限后不再脱敏。这里用流水的 costCents 验证：
     // 有权限时它是数字（本例为 0），无权限时是 null——两者可区分，null 只来自脱敏。
     //
     // 结存行上的 lastCostCents 在本用例里两种情况都是 null，但那不是脱敏造成的：
     // 它取自「有成本的入库流水」，而**盘点建账本来就不带成本**——实物盘点不会
     // 告诉你花了多少钱。成本要到 M2 采购入库才有值。
     await readOk(await fetch(`${base}/api/users/${staff.data.id}/permissions`, {
-      method: 'PUT', headers: adminHeaders, body: JSON.stringify({ permissions: ['stock.count.approve', 'view.cost'] }),
-    }), '追加 view.cost')
+      method: 'PUT', headers: adminHeaders, body: JSON.stringify({ permissions: ['stock.count.approve', 'stock.inbound.approve'] }),
+    }), '追加审核入库权限')
     const staffWithCost = await readOk(await fetch(`${base}/api/stock/movements`, { headers: staffHeaders }), '授权后看流水')
     assert.ok(
       staffWithCost.data.every((row: { costCents: unknown }) => typeof row.costCents === 'number'),
-      '授予 view.cost 后，成本字段不应再被置 null',
+      '授予审核入库权限后，成本字段不应再被置 null',
     )
+    const approverPending = await readOk(
+      await fetch(`${base}/api/stock-inbound/pending`, { headers: staffHeaders }),
+      '授权后看待审队列',
+    )
+    assert.equal(approverPending.data[0].lines[0].price, 4.6, '能审入库就能看进价')
 
     console.log('库存与盘点 API 路由、权限与脱敏测试通过')
   } finally {
