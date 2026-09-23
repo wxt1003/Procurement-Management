@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>待入库审核 · UI 重构 Demo</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   待入库审核 v2 —— 只引用 --fui-* 令牌，不写颜色字面值
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.ico { width: 14px; height: 14px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ico--sm { width: 12px; height: 12px; }
+.ico--lg { width: 28px; height: 28px; stroke-width: 1.3; }
+
+.app-frame {
+  max-width: 1320px; margin: 0 auto;
+  border: 1px solid var(--fui-stroke-2); border-radius: 8px; overflow: hidden;
+  background: var(--fui-neutral-bg-3);
+  box-shadow: var(--fui-shadow-card);
+}
+
+/* ── 页头 ── */
+.ir-bar {
+  min-height: 56px; padding: 0 20px;
+  display: flex; align-items: center; gap: 16px;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
+}
+.ir-bar h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--fui-text-1); letter-spacing: -.2px; }
+.ir-bar p { margin: 2px 0 0; font-size: 11.5px; color: var(--fui-text-3); }
+.ir-bar .sp { flex: 1; }
+.wh-tag {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 26px; padding: 0 10px; border-radius: var(--fui-radius-circular);
+  background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2);
+  font-size: 12px; color: var(--fui-text-2);
+}
+
+.ir-body { padding: 14px 20px 18px; display: flex; flex-direction: column; gap: 12px; }
+
+/* ── 概览 ── */
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.kpi {
+  position: relative; overflow: hidden;
+  padding: 10px 14px 10px 16px;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2); border-radius: 8px;
+  box-shadow: var(--fui-shadow-subtle);
+  display: flex; flex-direction: column; gap: 3px;
+  text-align: left; font-family: inherit; color: inherit;
+}
+.kpi::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--fui-stroke-1); }
+.kpi.is-brand::before { background: var(--fui-brand); }
+.kpi.is-warn::before { background: var(--fui-warning-fg); }
+.kpi.is-ok::before { background: var(--fui-success-fg); }
+.kpi-t { font-size: 11.5px; color: var(--fui-text-3); font-weight: 500; }
+.kpi-v { display: flex; align-items: baseline; gap: 5px; }
+.kpi-v b { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 700; color: var(--fui-text-1); letter-spacing: -.3px; }
+.kpi-v span { font-size: 11.5px; color: var(--fui-text-3); }
+.kpi-s { font-size: 11px; color: var(--fui-text-3); }
+.kpi-s .warn { color: var(--fui-warning-fg); font-weight: 600; }
+button.kpi { cursor: pointer; transition: border-color .12s ease; }
+button.kpi:hover { border-color: var(--fui-brand-border); }
+
+/* ── 工具栏 ── */
+.tb { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.seg {
+  display: inline-flex; gap: 2px; padding: 3px;
+  background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2); border-radius: 6px;
+}
+.seg button {
+  height: 28px; padding: 0 12px; border: none; border-radius: 4px;
+  background: transparent; color: var(--fui-text-2);
+  font-family: inherit; font-size: 12.5px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+  transition: background-color .12s ease, color .12s ease;
+}
+.seg button:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.seg button.on { background: var(--fui-neutral-bg-1); color: var(--fui-brand); font-weight: 600; box-shadow: var(--fui-shadow-subtle); }
+.seg .cnt {
+  min-width: 18px; padding: 0 5px; border-radius: 9999px; text-align: center;
+  font-family: var(--fui-font-number); font-size: 11px;
+  background: var(--fui-neutral-bg-3); color: var(--fui-text-3);
+}
+.seg button.on .cnt { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.seg .cnt.is-danger { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+
+.search {
+  display: flex; align-items: center; gap: 6px;
+  width: 240px; height: 32px; padding: 0 10px;
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-1); border-radius: 4px;
+  color: var(--fui-text-3);
+}
+.search:focus-within { border-color: var(--fui-stroke-focus-1); }
+.search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--fui-text-1); font-family: inherit; font-size: 13px; }
+.tb .sp { flex: 1; }
+
+.b {
+  height: 32px; padding: 0 12px; border-radius: 4px;
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--fui-stroke-1); background: var(--fui-neutral-bg-1); color: var(--fui-text-1);
+  font-family: inherit; font-size: 13px; cursor: pointer; white-space: nowrap;
+  transition: background-color .12s ease, border-color .12s ease;
+}
+.b:hover { background: var(--fui-neutral-hover); }
+.b--sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.b--xs { height: 24px; padding: 0 8px; font-size: 12px; }
+.b--pri { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand); font-weight: 600; }
+.b--pri:hover { background: var(--fui-brand-hover); }
+.b--pri:disabled { background: var(--fui-neutral-bg-3); border-color: var(--fui-stroke-2); color: var(--fui-text-disabled); cursor: not-allowed; }
+.b--danger { background: var(--fui-danger-fg); border-color: var(--fui-danger-fg); color: var(--fui-on-brand); font-weight: 600; }
+.b--ghost { border-color: transparent; background: transparent; color: var(--fui-text-2); }
+.b--ghost:hover { color: var(--fui-text-1); }
+.b--ghost.on { color: var(--fui-brand); background: var(--fui-brand-subtle); }
+.b--ghost-danger { border-color: transparent; background: transparent; color: var(--fui-danger-fg); }
+.b--ghost-danger:hover { background: var(--fui-danger-bg); }
+.b:disabled:not(.b--pri) { opacity: .5; cursor: not-allowed; }
+
+/* ── 队列 ── */
+.queue { display: flex; flex-direction: column; gap: 10px; }
+
+.cols, .ln {
+  display: grid;
+  grid-template-columns: 34px minmax(130px, 1fr) 168px 60px 96px minmax(118px, .8fr) 128px 104px 34px;
+  align-items: center; column-gap: 10px;
+}
+.cols {
+  padding: 0 14px; height: 26px;
+  font-size: 11px; font-weight: 600; color: var(--fui-text-3);
+  position: sticky; top: 0; z-index: 3;
+  background: var(--fui-neutral-bg-3);
+}
+.cols .r, .ln .r { text-align: right; justify-self: end; }
+.no-cost .cols, .no-cost .ln { grid-template-columns: 34px minmax(130px, 1fr) 168px 60px 96px minmax(118px, 1fr) 34px; }
+
+.day {
+  display: flex; align-items: center; gap: 10px; margin-top: 4px;
+  font-size: 12px; color: var(--fui-text-3);
+}
+.day b { color: var(--fui-text-1); font-weight: 600; }
+.day::after { content: ''; flex: 1; height: 1px; background: var(--fui-stroke-2); }
+.day .age { padding: 0 6px; border-radius: 3px; background: var(--fui-warning-bg); color: var(--fui-warning-fg); font-size: 11px; font-weight: 600; }
+
+.card {
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2); border-radius: 8px;
+  box-shadow: var(--fui-shadow-subtle);
+  overflow: hidden;
+  transition: border-color .12s ease, box-shadow .12s ease;
+}
+.card:focus-within { border-color: var(--fui-brand-border); box-shadow: var(--fui-shadow-card); }
+.card.is-blocked { border-color: var(--fui-warning-stroke); }
+
+.ch {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 14px 9px 8px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+}
+.card.is-collapsed .ch { border-bottom: none; }
+.ch .sup { font-size: 14px; font-weight: 600; color: var(--fui-text-1); cursor: pointer; }
+.ch .meta { font-size: 12px; color: var(--fui-text-3); display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }
+.ch .meta i { font-style: normal; width: 3px; height: 3px; border-radius: 50%; background: var(--fui-text-3); opacity: .6; }
+.ch .meta .adj { color: var(--fui-brand); font-weight: 600; }
+.ch .sp { flex: 1; }
+.ch .why { font-size: 12px; color: var(--fui-warning-fg); display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.badges { display: inline-flex; gap: 5px; }
+
+.fold {
+  width: 24px; height: 24px; border: none; border-radius: 4px; background: transparent;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--fui-text-3); cursor: pointer; flex-shrink: 0;
+}
+.fold:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.fold .ico { transition: transform .12s ease; }
+.card.is-collapsed .fold .ico { transform: rotate(-90deg); }
+
+.tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 20px; padding: 0 7px; border-radius: 4px;
+  font-size: 11px; font-weight: 600; white-space: nowrap;
+  border: 1px solid transparent;
+}
+.tag--stock { background: var(--fui-info-bg); color: var(--fui-info-fg); border-color: var(--fui-info-stroke); }
+.tag--direct { background: var(--fui-neutral-bg-2); color: var(--fui-text-2); border-color: var(--fui-stroke-2); }
+.tag--warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
+.tag--ok { background: var(--fui-success-bg); color: var(--fui-success-fg); border-color: var(--fui-success-stroke); }
+.tag--brand { background: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
+.tag--danger { background: var(--fui-danger-bg); color: var(--fui-danger-fg); border-color: var(--fui-danger-stroke); }
+
+.chk { width: 16px; height: 16px; accent-color: var(--fui-brand); cursor: pointer; margin: 0; }
+
+.ln { padding: 7px 14px; border-bottom: 1px solid var(--fui-stroke-subtle); font-size: 13px; }
+.ln-wrap:last-child .ln { border-bottom: none; }
+.ln-wrap.has-reason .ln { border-bottom: none; }
+.ln-wrap.off .ln > *:not(:first-child):not(.acts) { opacity: .45; }
+.ln:hover { background: var(--fui-neutral-hover); }
+
+.code { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.code b { font-family: var(--fui-font-number); font-size: 13.5px; font-weight: 700; color: var(--fui-text-1); letter-spacing: .2px; }
+.code span { font-size: 11px; color: var(--fui-text-3); display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+
+/* 平时像文字，悬停/聚焦才露出输入框 */
+.fld {
+  width: 100%; height: 28px; padding: 0 7px;
+  border: 1px solid transparent; border-radius: 4px;
+  background: transparent; color: var(--fui-text-1);
+  font-family: inherit; font-size: 13px; outline: none;
+  transition: border-color .1s ease, background-color .1s ease;
+}
+.ln:hover .fld, .fld:focus { border-color: var(--fui-stroke-1); background: var(--fui-neutral-bg-1); }
+.fld:focus { border-color: var(--fui-stroke-focus-1); box-shadow: inset 0 -1px 0 var(--fui-stroke-focus-1); }
+.fld.num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-weight: 600; }
+.fld.is-diff { border-color: var(--fui-warning-stroke); background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.fld.is-adj { border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.fld.is-err { border-color: var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.fld.color { font-family: var(--fui-font-number); font-weight: 600; }
+.fld.color::placeholder { color: var(--fui-text-3); font-weight: 400; font-style: italic; }
+
+/* 两行单元格：上面是值，下面一行小字解释它从哪来 */
+.stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sub { font-size: 11px; color: var(--fui-text-3); display: flex; align-items: center; gap: 4px; white-space: nowrap; padding: 0 1px 0 8px; min-height: 16px; }
+.sub.r { justify-content: flex-end; padding: 0 8px 0 1px; }
+.sub .ok { color: var(--fui-success-fg); }
+.sub .new { color: var(--fui-warning-fg); font-weight: 600; }
+.sub s { color: var(--fui-text-3); }
+.linkbtn {
+  border: none; background: transparent; padding: 0; cursor: pointer;
+  font-family: inherit; font-size: 11px; color: var(--fui-brand); font-weight: 600;
+}
+.linkbtn:hover { text-decoration: underline; }
+
+.exp { color: var(--fui-text-3); }
+.amt { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; color: var(--fui-text-1); }
+
+.diff { font-size: 12px; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.diff .d1 { font-family: var(--fui-font-number); font-weight: 700; color: var(--fui-warning-fg); }
+.diff .d2 { font-size: 11px; color: var(--fui-text-3); font-family: var(--fui-font-number); }
+.diff.is-err .d1 { color: var(--fui-danger-fg); font-family: inherit; font-weight: 600; }
+.diff .ok { color: var(--fui-text-3); }
+
+.acts { display: flex; justify-content: flex-end; opacity: 0; transition: opacity .1s ease; }
+.ln:hover .acts, .ln:focus-within .acts { opacity: 1; }
+.ib {
+  width: 26px; height: 26px; border-radius: 4px; border: none; background: transparent;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--fui-text-3); cursor: pointer;
+}
+.ib:hover { background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
+.ib.danger:hover { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+
+/* 批次下拉：fixed 定位，避免被卡片 overflow 裁掉 */
+.pop {
+  position: fixed; z-index: 90; width: 240px; display: none;
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: 6px;
+  box-shadow: var(--fui-shadow-flyout); padding: 4px; font-size: 12.5px;
+}
+.pop.on { display: block; animation: rise .1s ease; }
+.pop-h { padding: 5px 8px 4px; font-size: 11px; font-weight: 600; color: var(--fui-text-3); }
+.pop-o {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 6px 8px; border: none; border-radius: 4px; background: transparent;
+  font-family: inherit; font-size: 12.5px; color: var(--fui-text-2); cursor: pointer; text-align: left;
+}
+.pop-o:hover, .pop-o.hl { background: var(--fui-neutral-hover); }
+.pop-o b { font-family: var(--fui-font-number); color: var(--fui-text-1); min-width: 44px; }
+.pop-o .q { margin-left: auto; font-family: var(--fui-font-number); color: var(--fui-text-3); }
+.pop-o.is-sel b { color: var(--fui-brand); }
+.pop-sep { height: 1px; margin: 4px 2px; background: var(--fui-stroke-subtle); }
+.pop-empty { padding: 6px 8px; color: var(--fui-text-3); font-size: 12px; }
+
+/* 差异原因：只在有差异时展开 */
+.reason {
+  display: none;
+  grid-template-columns: 34px 1fr; column-gap: 10px;
+  padding: 0 14px 9px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+}
+.ln-wrap.has-reason .reason { display: grid; }
+.reason-box {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 7px 10px; border-radius: 6px;
+  background: var(--fui-warning-bg); border: 1px dashed var(--fui-warning-stroke);
+  font-size: 12px; color: var(--fui-text-2);
+}
+.reason-box.is-done { background: var(--fui-neutral-bg-2); border-style: solid; border-color: var(--fui-stroke-2); }
+.reason-box .lbl { font-weight: 600; color: var(--fui-warning-fg); margin-right: 2px; }
+.reason-box.is-done .lbl { color: var(--fui-text-2); }
+.chip {
+  height: 24px; padding: 0 10px; border-radius: 9999px;
+  border: 1px solid var(--fui-stroke-1); background: var(--fui-neutral-bg-1);
+  font-family: inherit; font-size: 12px; color: var(--fui-text-2); cursor: pointer;
+}
+.chip:hover { border-color: var(--fui-brand-border); color: var(--fui-brand); }
+.chip.on { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand); font-weight: 600; }
+.reason-box .hint { margin-left: auto; font-size: 11.5px; color: var(--fui-text-3); display: inline-flex; align-items: center; gap: 5px; }
+
+/* 入库成功回执 */
+.receipt {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 14px;
+  background: var(--fui-success-bg); border-bottom: 1px solid var(--fui-success-stroke);
+  font-size: 12.5px; color: var(--fui-text-2);
+  animation: rise .18s ease;
+}
+.card.is-done .receipt { border-bottom: none; }
+.receipt .okc {
+  width: 20px; height: 20px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--fui-success-fg); color: var(--fui-on-brand);
+}
+.receipt b { color: var(--fui-text-1); }
+.receipt a { color: var(--fui-brand); text-decoration: none; font-weight: 600; cursor: pointer; }
+.receipt a:hover { text-decoration: underline; }
+@keyframes rise { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+
+.card-note {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px;
+  background: var(--fui-danger-bg); border-bottom: 1px solid var(--fui-danger-stroke);
+  font-size: 12.5px; color: var(--fui-danger-fg);
+}
+.card-note .who { color: var(--fui-text-3); font-size: 11.5px; margin-left: auto; }
+
+.foot {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  font-size: 11.5px; color: var(--fui-text-3); padding: 2px 2px 0;
+}
+kbd {
+  display: inline-block; min-width: 18px; padding: 0 5px; height: 18px; line-height: 16px;
+  border: 1px solid var(--fui-stroke-1); border-bottom-width: 2px; border-radius: 4px;
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-2);
+  font-family: var(--fui-font-number); font-size: 10.5px; text-align: center;
+}
+
+/* ── 已入库表 ── */
+.done-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.done-table th {
+  padding: 8px 12px; text-align: left; font-size: 11px; font-weight: 600; color: var(--fui-text-3);
+  background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
+}
+.done-table td { padding: 9px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); color: var(--fui-text-2); }
+.done-table tr:last-child td { border-bottom: none; }
+.done-table .r { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.done-table .no { font-family: var(--fui-font-number); font-weight: 600; color: var(--fui-brand); }
+.done-table tr.is-new td { background: var(--fui-success-bg); }
+
+/* ── 提示条 / 空状态 ── */
+.banner {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 9px 14px; border-radius: 8px;
+  font-size: 12.5px; line-height: 1.6;
+  background: var(--fui-warning-bg); border: 1px solid var(--fui-warning-stroke); color: var(--fui-warning-fg);
+}
+.empty {
+  padding: 40px 20px 36px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: 8px;
+  color: var(--fui-text-3); text-align: center;
+}
+.empty .big { color: var(--fui-success-fg); }
+.empty h3 { margin: 4px 0 0; font-size: 15px; color: var(--fui-text-1); font-weight: 600; }
+.empty p { margin: 0; font-size: 12.5px; }
+.flow { display: flex; align-items: stretch; gap: 8px; margin-top: 16px; }
+.flow .st {
+  width: 230px; padding: 10px 12px; text-align: left;
+  border: 1px solid var(--fui-stroke-2); border-radius: 6px; background: var(--fui-neutral-bg-2);
+}
+.flow .st b { display: block; font-size: 12.5px; color: var(--fui-text-1); margin-bottom: 3px; }
+.flow .st span { font-size: 11.5px; line-height: 1.55; }
+.flow .st .n {
+  display: inline-flex; width: 18px; height: 18px; border-radius: 50%; margin-right: 6px;
+  align-items: center; justify-content: center; vertical-align: -3px;
+  background: var(--fui-brand-subtle); color: var(--fui-brand); font-size: 11px; font-weight: 700;
+}
+.flow .ar { align-self: center; color: var(--fui-text-3); }
+.empty .pick {
+  margin-top: 14px; display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px 8px 14px; border-radius: 6px;
+  background: var(--fui-brand-subtle); border: 1px solid var(--fui-brand-border); color: var(--fui-brand); font-size: 12.5px;
+}
+.empty .legacy { margin-top: 10px; max-width: 560px; font-size: 11.5px; line-height: 1.7; }
+
+/* ── 弹窗 ── */
+.mask {
+  position: fixed; inset: 0; z-index: 100;
+  background: var(--fui-dialog-overlay);
+  display: none; align-items: center; justify-content: center;
+}
+.mask.on { display: flex; }
+.dlg {
+  width: 480px; max-width: calc(100vw - 32px);
+  background: var(--fui-neutral-bg-1); border-radius: 8px; box-shadow: var(--fui-shadow-dialog);
+  animation: rise .15s ease;
+}
+.dlg-h { padding: 18px 20px 6px; }
+.dlg-h h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--fui-text-1); }
+.dlg-h p { margin: 4px 0 0; font-size: 12.5px; color: var(--fui-text-3); }
+.dlg-b { padding: 10px 20px 4px; display: flex; flex-direction: column; gap: 12px; }
+.dlg-f { padding: 14px 20px 18px; display: flex; justify-content: flex-end; gap: 8px; }
+.mini-list { border: 1px solid var(--fui-stroke-2); border-radius: 6px; overflow: hidden; }
+.mini-list div { display: flex; gap: 10px; padding: 6px 10px; font-size: 12.5px; border-bottom: 1px solid var(--fui-stroke-subtle); }
+.mini-list div:last-child { border-bottom: none; }
+.mini-list b { font-family: var(--fui-font-number); color: var(--fui-text-1); min-width: 74px; }
+.mini-list span { color: var(--fui-text-3); }
+.mini-list .r { margin-left: auto; font-family: var(--fui-font-number); color: var(--fui-text-2); }
+.lab { font-size: 12px; font-weight: 600; color: var(--fui-text-2); margin-bottom: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ta {
+  width: 100%; min-height: 64px; padding: 7px 9px; resize: vertical;
+  border: 1px solid var(--fui-stroke-1); border-radius: 4px;
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1);
+  font-family: inherit; font-size: 13px; outline: none;
+}
+.ta:focus { border-color: var(--fui-stroke-focus-1); }
+
+.toast {
+  position: fixed; right: 24px; bottom: 24px; z-index: 120;
+  padding: 10px 14px; border-radius: 8px;
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); box-shadow: var(--fui-shadow-flyout);
+  font-size: 12.5px; color: var(--fui-text-2);
+  display: none; align-items: center; gap: 8px;
+}
+.toast.on { display: flex; animation: rise .15s ease; }
+
+.cmp { width: 100%; border-collapse: collapse; background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); font-size: 12.5px; }
+.cmp th, .cmp td { padding: 9px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); text-align: left; vertical-align: top; line-height: 1.6; }
+.cmp th { background: var(--fui-neutral-bg-2); font-size: 11.5px; color: var(--fui-text-3); }
+.cmp td:first-child { font-weight: 600; color: var(--fui-text-1); white-space: nowrap; }
+.cmp code, .pt-note code { font-family: ui-monospace, Consolas, monospace; font-size: 11px; background: var(--fui-neutral-bg-3); padding: 1px 5px; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3L13 4.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></symbol>
+  <symbol id="i-box" viewBox="0 0 16 16"><path d="M2.5 5L8 2.5 13.5 5v6L8 13.5 2.5 11z"/><path d="M2.5 5L8 7.5 13.5 5M8 7.5v6"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.5l6 10.5H2z"/><path d="M8 7v2.5M8 11.3v.2"/></symbol>
+  <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 7.3V11M8 5v.2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 16 16"><path d="M8 2l5 2v4c0 3-2.2 5.2-5 6-2.8-.8-5-3-5-6V4z"/></symbol>
+  <symbol id="i-truck" viewBox="0 0 16 16"><path d="M1.5 4h8v7h-8zM9.5 6.5h3l2 2.5V11h-5"/><circle cx="4.5" cy="12" r="1.3"/><circle cx="11.5" cy="12" r="1.3"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 16 16"><path d="M4 2h5.5L12 4.5V14H4z"/><path d="M6 7h4M6 9.5h4"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 16 16"><path d="M10.5 3l2.5 2.5L6 12.5H3.5V10z"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></symbol>
+  <symbol id="i-merge" viewBox="0 0 16 16"><path d="M4 3v3.5c0 1.5 1 2.5 2.5 2.5H12M9.5 6.5L12 9l-2.5 2.5"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M6 6l2 2.2L10 6M8 8.2V11.5M6.3 9h3.4"/></symbol>
+</svg>
+
+<div class="pt-bar">
+  <h1>待入库审核 · UI 重构 Demo</h1>
+  <span class="pt-milestone">v2 · 第 4 轮</span>
+  <span class="pt-spacer"></span>
+  <a href="index.html">← 原型总览</a>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换暗色</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab active" data-s="s1">① 主界面（可操作）</button>
+  <button class="pt-tab" data-s="s2">② 队列为空</button>
+  <button class="pt-tab" data-s="s3">③ 没有审核权限</button>
+  <button class="pt-tab" data-s="s4">④ 设计说明 · 后端改动</button>
+</div>
+
+<!-- ═════════════ ① 主界面 ═════════════ -->
+<section class="pt-screen active" id="s1">
+  <div class="pt-note">
+    <strong>第 4 轮改动：</strong>去掉运费分摊（以后单独做成本分摊功能）；卡片头去掉全选框，只留折叠箭头；成本查看跟审核权限绑定。<br>（前几轮：去掉「去向」列和驳回；色号改成入库批次；新增可改的入库单价；卡片可折叠。）可以直接试：
+    <ul>
+      <li>点今天大竹华亿陶 <b>48200</b> 的色号「2」——库存里这个编号只有 <b>AM2</b>，会提示「库存有 AM2？」，点一下就并进去。
+        <em>（为了演示这个场景，48200 的库存批次改成了 AM2，真实库存里叫「2」。）</em></li>
+      <li>昨天那车 84300 / 48006 的采购单填了上车费 0.13/片，入库单价默认就是 4.60 + 0.13 = <b>4.73</b>。</li>
+      <li>点卡片左上角的箭头或供应商名折叠；工具栏有「全部折叠」。</li>
+    </ul>
+  </div>
+  <div class="app-frame" id="app"></div>
+</section>
+
+<!-- ═════════════ ② 空队列 ═════════════ -->
+<section class="pt-screen" id="s2">
+  <div class="pt-note">队列空的时候最常见的原因是「备货型还没登记提货」，所以直接给出去处，而不是一句「暂无数据」。</div>
+  <div class="app-frame">
+    <div class="ir-bar">
+      <div><h2>待入库审核</h2><p>核对实收、批次和成本，入库即计入库存</p></div>
+      <span class="sp"></span>
+      <span class="wh-tag"><svg class="ico ico--sm"><use href="#i-box"/></svg>入库到 渝北仓库</span>
+    </div>
+    <div class="ir-body">
+      <div class="empty">
+        <svg class="ico ico--lg big"><use href="#i-check"/></svg>
+        <h3>货都入完了</h3>
+        <p>今天已入库 <b class="tnum">4</b> 单</p>
+        <div class="flow">
+          <div class="st"><b><span class="n">1</span>录进货 / 登记提货</b><span>在进货管理录入，或给采购单登记提货。不用点提交，会自动出现在这里</span></div>
+          <svg class="ico ar"><use href="#i-arrow"/></svg>
+          <div class="st"><b><span class="n">2</span>核对后入库</b><span>实收、批次、单价都预填好了，有出入才需要动手</span></div>
+        </div>
+        <div class="pick">
+          <svg class="ico"><use href="#i-truck"/></svg>
+          <span>备货型采购单里还有 <b class="tnum">3</b> 个编号等提货，登记提货后会出现在这里</span>
+          <button class="b b--sm b--pri">去看采购单</button>
+        </div>
+        <div class="legacy">进销存上线前（2026-09-21 之前）的 520 条进货记录是「历史」，不进入库流程。库存的起点是盘点建账。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════════ ③ 无权限 ═════════════ -->
+<section class="pt-screen" id="s3">
+  <div class="pt-note">没有「审核采购入库」权限时：同一个界面，去掉勾选框和所有按钮，输入框变回纯文字，<b>单价、金额整列隐藏</b>（成本权限跟审核权限绑在一起）。</div>
+  <div class="app-frame" id="app-ro"></div>
+</section>
+
+<!-- ═════════════ ④ 说明 ═════════════ -->
+<section class="pt-screen" id="s4">
+  <table class="cmp">
+    <tr><th style="width:130px">项目</th><th>现版</th><th>Demo 的做法</th></tr>
+    <tr><td>去向（要货客户）</td><td>每行一列，可以绑地址账本</td><td><b>去掉。</b>入库后货进了公共库存，开销售单时并不会核对是不是卖给了这个客户，绑了也追不到，只是多一步操作</td></tr>
+    <tr><td>驳回</td><td>驳回到进货管理，录入人改好后回到队列；单独一个「已驳回」页签</td><td><b>去掉。</b>没有「提交」这一步以后，审核人自己就能改进货记录（改进货记录不需要额外权限），改完队列自动更新。录错了：行尾「到进货管理修改」；重复录了：到进货管理删掉；货没到：放着不管，卡片会标积压天数</td></tr>
+    <tr><td>来源标签</td><td>—</td><td>去掉规格后面的「提货 CG-…」「直发」。备货和直发的区别只在差异原因的说明里体现</td></tr>
+    <tr><td>查看成本权限</td><td>单独一个 <code>view.cost</code> 权限</td><td><b>跟「审核采购入库」绑在一起</b>：能审入库就能看、能改成本。没有审核权限的只读视图不显示单价和金额</td></tr>
+    <tr><td>色号 → 入库批次</td><td>自由文本框，填什么就建什么批次</td><td>点开列出<b>这个编号在库存里已有的批次和数量</b>。每行下面写明结果：「并入 A2 · 现有 218」或「新批次」。输入和已有批次相似（如 2 / AM2）时提示「库存有 AM2？」，一点就改过去</td></tr>
+    <tr><td>入库单价</td><td>不能改，入库成本直接等于进价，<b>连采购单上填了的上车费都没算进去</b></td><td>默认 = 进价 + 上车费，可以逐行改（按分，两位小数）。改过的单价标蓝，下面写「原 4.73」。<b>运费分摊不在这里做</b>：分摊有时按重量、有时按规格、有时按数量，以后单独做成本分摊功能</td></tr>
+    <tr><td>少收金额</td><td>—</td><td>按<b>进价</b>算，不按入库单价：这是要跟供应商对的钱，和运费无关</td></tr>
+    <tr><td>折叠</td><td>—</td><td>卡片头左边只有折叠箭头，不放全选框（单行、多行卡片样式一致）。每张卡片可以折叠。折起来卡片头仍显示「1 行有差异」「1 个新批次」「单价已调整」这些要紧的信息，不会被藏住</td></tr>
+    <tr><td>一车货的边界</td><td>组头是一行灰底文字</td><td>一车货一张卡片，按日期分段，积压超过 1 天标「积压 N 天」</td></tr>
+    <tr><td>满屏输入框</td><td>每行两个输入框加一个下拉</td><td>值平时显示成文字，悬停或聚焦才露出输入框</td></tr>
+    <tr><td>差异原因</td><td>单独一列下拉，漏选要等点了通过才弹提示</td><td>有差异才在这一行下面展开。没选完之前按钮是灰的，旁边写明缺什么</td></tr>
+    <tr><td>部分入库</td><td>行上一个「通过」，组上一个「整组通过」</td><td>每行一个勾选框（默认全勾）+ 「入库 N 行」。没勾的行留在队列。不提供整车全选/全不选：默认就是全勾，取消勾选是少数情况</td></tr>
+    <tr><td>入库后反馈</td><td>3 秒 toast</td><td>卡片原地变回执，入库单号可点</td></tr>
+  </table>
+
+  <div class="pt-note" style="margin-top:14px">
+    <strong>正式实现需要的后端改动</strong>
+    <ul>
+      <li><b>入库成本单独存一列。</b><code>stock_inbound_items.price</code> 现在存的是进价，<b>采购退货也用它</b>——既当退给供应商的单价，又当出库流水的成本。
+        所以不能把它改成成本价，要新增 <code>cost_price</code>：入库流水的 <code>cost_cents</code> 取它；采购退货退款仍按 <code>price</code>，出库成本改按 <code>cost_price</code>。旧入库单迁移时 <code>cost_price = price</code>。</li>
+      <li><code>StockInboundLineDto</code> 增加 <code>costPrice</code>（选填，不传 = 进价 + 上车费）。</li>
+      <li><b>权限：</b>后端判断「能否看成本」时，持有 <code>stock.inbound.approve</code> 视同持有 <code>view.cost</code>；用户权限界面里把两项合成一项「审核入库（含查看成本）」。
+        <b>影响：</b>xiaocai 现在有审核权限，改完后在库存台账、流水等所有地方都能看到成本。</li>
+      <li>待审接口每行带上：<code>feeRate</code>（上车费）、<code>batches</code>（这个编号在入库仓库里现有的批次和数量），省得前端逐行再查。</li>
+      <li>色号大小写：<code>a2</code> 和 <code>A2</code> 现在是两个批次。建议入库时按不区分大小写匹配已有批次，对齐成库存里的写法（Demo 就是这么做的）。</li>
+      <li><b>驳回整条链路下线：</b>驳回接口、驳回弹窗、「已驳回」状态和页签都去掉。生产库现在没有被驳回的记录，不用迁移数据。</li>
+      <li>「去向」相关的前端（绑定弹窗、「开单」跳转）从这个页面拿掉；进货记录上的 <code>intended_ledger_id</code> 字段先留着不删，不动历史数据。</li>
+      <li>「今日已入库」页签用现有入库单列表接口按日期过滤。</li>
+    </ul>
+  </div>
+  <div class="pt-note pt-note--alt">
+    <strong>已定下来的</strong>
+    <ul>
+      <li>批次对应关系<b>不记忆</b>：每次入库都按当时的色号匹配，只做「库存有 AM2？」这种相似提示。</li>
+      <li>运费等成本分摊<b>这次不做</b>，以后单独做成本分摊功能（按重量 / 规格 / 数量）。</li>
+      <li>查看成本权限<b>并入</b>审核入库权限。</li>
+      <li>驳回、去向、来源标签<b>去掉</b>。</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 批次下拉 -->
+<div class="pop" id="pop"></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ───────────── 数据：procurement.db 9/21~9/23 真实进货记录 ───────────── */
+const TODAY = '2026-09-23'
+const REASONS = ['破损', '少发', '规格不符', '色号不符', '其他']
+
+/* 渝北仓库现有批次（真实 stock_balances；48200 为演示改成了 AM2） */
+const STOCK = {
+  '48006': [['A2', 218], ['1', 120]],
+  '48200': [['AM2', 420]],
+  '84300': [['X2', 60]],
+  '18563': [['A2', 91], ['DF', 82]],
+  'SG1533': [['DF', 120]],
+}
+
+function round2(n) { return Math.round(n * 100) / 100 }
+/* 单价按分：库存流水的成本本来就是整数分 */
+const fmtCost = n => (Math.round(n * 100) / 100).toFixed(2)
+const L = (id, code, spec, color, qty, price, extra = {}) => ({
+  id, code, spec, color, qty, price, fee: extra.fee || 0, orderNo: extra.orderNo || '',
+  recv: String(qty), batch: color || 'DF', reason: '', on: true,
+  cost: round2(price + (extra.fee || 0)).toFixed(2),
+})
+
+let groups = [
+  { key: 'g1', date: '2026-09-23', sup: '大竹华亿陶', lines: [
+    L(552, '48200', '400×800', '2', 210, 4.6, { orderNo: 'CG-20260923-01' }),
+    L(551, '48006', '400×800', 'A2', 160, 4.6, { orderNo: 'CG-20260923-01' }),
+  ]},
+  { key: 'g2', date: '2026-09-23', sup: '君悦', lines: [
+    L(550, '18563', '800×800', 'A2', 100, 20),
+  ]},
+  { key: 'g3', date: '2026-09-23', sup: '造物社陶瓷', lines: [
+    L(549, 'SG1533', '150×150', '', 120, 2),
+  ]},
+  { key: 'g4', date: '2026-09-22', sup: '大竹华亿陶', lines: [
+    L(548, '84300', '400×800', 'X2', 210, 4.6, { orderNo: 'CG-20260922-01', fee: 0.13 }),
+    L(547, '48006', '400×800', 'A2', 210, 4.6, { orderNo: 'CG-20260922-01', fee: 0.13 }),
+  ]},
+  { key: 'g5', date: '2026-09-21', sup: '陶美', lines: [
+    L(544, '612611', '600×1200', 'MX11', 108, 16.8),
+  ]},
+]
+let done = [
+  { no: 'RKD-20260923-0002', time: '10:16', sup: '大竹华亿陶', n: 2, qty: 370, diff: -2, cost: 1702, by: '管理员' },
+  { no: 'RKD-20260923-0001', time: '09:41', sup: 'CIA', n: 1, qty: 150, diff: 0, cost: 5790, by: '管理员' },
+]
+let receipts = {}
+let collapsed = new Set()
+let tab = 'pending'
+let query = ''
+let seq = 3
+let NOCOST = false   // 渲染只读视图时临时置 true：没有审核权限 = 看不到成本
+
+/* ───────────── 工具 ───────────── */
+const $ = (s, r = document) => r.querySelector(s)
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const ico = (id, cls = '') => `<svg class="ico ${cls}"><use href="#i-${id}"/></svg>`
+const money = n => '¥' + n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const qtyFmt = n => n.toLocaleString('zh-CN')
+const WEEK = '日一二三四五六'
+function dayLabel(d) {
+  const dt = new Date(d + 'T00:00:00'), t = new Date(TODAY + 'T00:00:00')
+  const age = Math.round((t - dt) / 864e5)
+  return { md: `${dt.getMonth() + 1}月${dt.getDate()}日 周${WEEK[dt.getDay()]}`, age, name: age === 0 ? '今天' : age === 1 ? '昨天' : '' }
+}
+
+/* 批次判定：完全相同（不分大小写）= 并入；否则找相似的给提示 */
+const norm = s => s.trim().toUpperCase().replace(/[\s\-_]/g, '')
+const digits = s => s.replace(/\D/g, '')
+function batchState(l) {
+  const v = norm(l.batch || 'DF') || 'DF'
+  const list = STOCK[l.code] || []
+  const hit = list.find(b => norm(b[0]) === v)
+  if (hit) return { kind: 'merge', name: hit[0], qty: hit[1] }
+  const similar = list.find(b => {
+    const n = norm(b[0])
+    return (n.endsWith(v) || v.endsWith(n) || (digits(n) && digits(n) === digits(v))) && n !== 'DF' && v !== 'DF'
+  })
+  return { kind: 'new', suggest: similar ? similar[0] : '', count: list.length }
+}
+
+function lineState(l) {
+  const raw = l.recv.trim(), v = Number(raw)
+  const c = Number(l.cost)
+  const costErr = l.cost.trim() === '' || !Number.isFinite(c) || c < 0
+  if (raw === '' || !Number.isFinite(v) || v <= 0) return { err: '实收须大于 0', hint: '整行没到货就取消勾选', costErr }
+  if (v > l.qty) return { err: `超过应收 ${l.qty}`, hint: '多到的货另录一条进货记录', costErr }
+  const diff = Math.round((v - l.qty) * 1e4) / 1e4
+  return { diff, needReason: diff !== 0 && !l.reason, costErr }
+}
+const baseCost = l => round2(l.price + l.fee)
+const lineAmount = l => round2(Number(l.recv) * Number(l.cost))
+const isAdj = l => Math.abs(Number(l.cost) - baseCost(l)) > 1e-9
+
+function groupState(g) {
+  const on = g.lines.filter(l => l.on)
+  let bad = 0, noReason = 0, badCost = 0, qty = 0, diff = 0, cost = 0
+  for (const l of on) {
+    const s = lineState(l)
+    if (s.err) bad++
+    else { if (s.needReason) noReason++; qty += Number(l.recv); diff += s.diff; cost += lineAmount(l) }
+    if (s.costErr) badCost++
+  }
+  let why = ''
+  if (on.length === 0) why = '没有勾选要入库的行'
+  else if (bad) why = `${bad} 行实收数量有误`
+  else if (badCost) why = `${badCost} 行入库单价有误`
+  else if (noReason) why = `还有 ${noReason} 行没选差异原因`
+  return { on, qty, diff, cost: round2(cost), why, ok: !why }
+}
+
+/* ───────────── 渲染 ───────────── */
+function kpis() {
+  const live = groups.filter(g => g.lines.length)
+  const lines = live.flatMap(g => g.lines)
+  const qty = lines.reduce((s, l) => s + l.qty, 0)
+  const cost = lines.reduce((s, l) => s + l.qty * Number(l.cost || 0), 0)
+  const fresh = lines.filter(l => batchState(l).kind === 'new').length
+  const oldest = live.length ? dayLabel(live[live.length - 1].date).age : 0
+  const doneQty = done.reduce((s, d) => s + d.qty, 0)
+  return `<div class="kpis">
+    <div class="kpi is-brand"><span class="kpi-t">待审</span>
+      <span class="kpi-v"><b>${live.length}</b><span>车 · ${lines.length} 行</span></span>
+      <span class="kpi-s">${oldest > 0 ? `最早一车 <span class="warn">${oldest} 天前</span>` : '都是今天到的'}</span></div>
+    <div class="kpi"><span class="kpi-t">待入库</span>
+      <span class="kpi-v"><b>${qtyFmt(qty)}</b><span>片</span></span>
+      ${NOCOST ? `<span class="kpi-s">${new Set(lines.map(l => l.code)).size} 个编号</span>` : `<span class="kpi-s tnum">入库成本 ${money(cost)}</span>`}</div>
+    <button class="kpi ${fresh ? 'is-warn' : ''}" onclick="document.querySelector('#app .sub .new')?.closest('.ln')?.querySelector('.fld.color')?.focus()"><span class="kpi-t">会新建批次</span>
+      <span class="kpi-v"><b>${fresh}</b><span>行</span></span>
+      <span class="kpi-s">${fresh ? '色号在库存里没有，入库前确认一下' : '全部并入已有批次'}</span></button>
+    <button class="kpi is-ok" onclick="setTab('done')"><span class="kpi-t">今日已入库</span>
+      <span class="kpi-v"><b>${done.length}</b><span>单 · ${qtyFmt(doneQty)} 片</span></span>
+      <span class="kpi-s">点这里查看入库单</span></button>
+  </div>`
+}
+
+function toolbar() {
+  const pend = groups.reduce((s, g) => s + g.lines.length, 0)
+  const live = groups.filter(g => g.lines.length)
+  const allFolded = live.length && live.every(g => collapsed.has(g.key))
+  return `<div class="tb">
+    <div class="seg">
+      <button class="${tab === 'pending' ? 'on' : ''}" onclick="setTab('pending')">待审核 <span class="cnt">${pend}</span></button>
+      <button class="${tab === 'done' ? 'on' : ''}" onclick="setTab('done')">今日已入库 <span class="cnt">${done.length}</span></button>
+    </div>
+    <label class="search">${ico('search')}<input value="${esc(query)}" placeholder="搜索编号、供应商…" oninput="query=this.value;renderQueueOnly()"></label>
+    ${tab === 'pending' ? `<button class="b b--sm b--ghost" onclick="foldAll(${!allFolded})">${ico('chev')}${allFolded ? '全部展开' : '全部折叠'}</button>` : ''}
+    <span class="sp"></span>
+    <button class="b b--sm b--ghost">${ico('doc')}入库单</button>
+    <button class="b b--sm b--ghost">${ico('box')}库存台账</button>
+    <button class="b b--sm b--ghost">${ico('edit')}进货管理</button>
+  </div>`
+}
+
+function batchCell(g, l, ro) {
+  const b = batchState(l)
+  const entered = l.color || 'DF'
+  const changed = norm(l.batch || 'DF') !== norm(entered)
+  let sub
+  if (b.kind === 'merge') {
+    sub = `<span class="ok">${ico('merge', 'ico--sm')}</span>并入 ${esc(b.name)} · 现有 ${b.qty}`
+  } else if (b.suggest && !ro) {
+    sub = `<span class="new">新批次</span> · <button class="linkbtn" data-adopt="${g.key}:${l.id}:${esc(b.suggest)}">库存有 ${esc(b.suggest)}？</button>`
+  } else {
+    sub = `<span class="new">新批次</span>${b.count ? ` · 已有 ${b.count} 个批次` : ' · 库存里还没有这个编号'}`
+  }
+  if (changed) sub = `<s>${esc(entered)}</s> → ` + sub
+  const val = ro
+    ? `<span class="tnum" style="padding-left:8px;font-weight:600">${esc(l.batch || 'DF')}</span>`
+    : `<input class="fld color" data-batch="${g.key}:${l.id}" value="${esc(l.batch)}" placeholder="DF" autocomplete="off">`
+  return `<div class="stack">${val}<span class="sub" title="${changed ? '录入时填的是 ' + esc(entered) : ''}">${sub}</span></div>`
+}
+
+function costCell(g, l, ro, s) {
+  const adj = isAdj(l)
+  const base = baseCost(l)
+  let sub = l.fee ? `进价 ${l.price.toFixed(2)} + 上车 ${l.fee.toFixed(2)}` : `进价 ${l.price.toFixed(2)}`
+  if (adj) sub = `<span style="color:var(--fui-brand);font-weight:600">已调整</span> · 原 ${base.toFixed(2)}`
+  const val = ro
+    ? `<span class="tnum" style="font-weight:600;padding-right:8px;text-align:right;display:block">${fmtCost(Number(l.cost))}</span>`
+    : `<input class="fld num ${s.costErr ? 'is-err' : adj ? 'is-adj' : ''}" data-cost="${g.key}:${l.id}" value="${esc(l.cost)}" inputmode="decimal">`
+  return `<div class="stack">${val}<span class="sub r">${sub}</span></div>`
+}
+
+function lineHtml(g, l, ro) {
+  const s = lineState(l)
+  const recv = ro
+    ? `<span class="tnum" style="font-weight:600;padding-right:8px;display:block;text-align:right">${l.recv}</span>`
+    : `<input class="fld num ${s.err ? 'is-err' : s.diff ? 'is-diff' : ''}" data-recv="${g.key}:${l.id}" value="${esc(l.recv)}" inputmode="decimal">`
+  let diff = '<span class="ok">—</span>'
+  if (s.err) diff = `<div class="diff is-err"><span class="d1">${s.err}</span><span class="d2">${s.hint}</span></div>`
+  else if (s.diff) diff = `<div class="diff"><span class="d1">${s.diff > 0 ? '+' : ''}${s.diff} 片</span><span class="d2">${NOCOST ? (s.diff < 0 ? '少收' : '多收') : (s.diff < 0 ? '少收 ' : '') + money(Math.abs(s.diff) * l.price) + '（按进价）'}</span></div>`
+  const amount = s.err || s.costErr ? '—' : money(lineAmount(l))
+
+  const stockNote = l.orderNo
+    ? '备货型：少收的片数当场结清，不再挂在采购单上'
+    : '直发：少收金额只做标记，与供应商线下结算'
+  const reasonRow = ro ? '' : `<div class="reason"><span></span>
+    <div class="reason-box ${l.reason ? 'is-done' : ''}">
+      <span class="lbl">${l.reason ? '差异原因' : '选差异原因'}</span>
+      ${REASONS.map(r => `<button class="chip ${l.reason === r ? 'on' : ''}" data-reason="${g.key}:${l.id}:${r}">${r}</button>`).join('')}
+      <span class="hint">${ico('info', 'ico--sm')}${stockNote}</span>
+    </div></div>`
+
+  return `<div class="ln-wrap ${l.on ? '' : 'off'} ${!ro && s.diff && !s.err ? 'has-reason' : ''}">
+    <div class="ln">
+      <span>${ro ? '' : `<input type="checkbox" class="chk" data-on="${g.key}:${l.id}" ${l.on ? 'checked' : ''} title="取消勾选 = 这一行先不入库，留在队列">`}</span>
+      <div class="code"><b>${esc(l.code)}</b><span>${esc(l.spec)}</span></div>
+      ${batchCell(g, l, ro)}
+      <span class="r tnum exp">${l.qty}</span>
+      <div>${recv}</div>
+      ${diff}
+      ${NOCOST ? '' : costCell(g, l, ro, s) + `<span class="r amt">${amount}</span>`}
+      <div class="acts">${ro ? '' : `<button class="ib" data-edit="${g.key}:${l.id}" title="到进货管理修改这条记录，改完这里自动更新">${ico('edit')}</button>`}</div>
+    </div>
+    ${reasonRow}
+  </div>`
+}
+
+/* 折起来也要看得到的要紧信息 */
+function badges(g) {
+  const out = []
+  const diffN = g.lines.filter(l => { const s = lineState(l); return s.err || s.diff }).length
+  const newN = g.lines.filter(l => batchState(l).kind === 'new').length
+  const adjN = g.lines.filter(isAdj).length
+  if (diffN) out.push(`<span class="tag tag--warn">${diffN} 行有差异</span>`)
+  if (newN) out.push(`<span class="tag tag--warn">${newN} 个新批次</span>`)
+  if (adjN && !NOCOST) out.push(`<span class="tag tag--brand">单价已调整</span>`)
+  return out.length ? `<span class="badges">${out.join('')}</span>` : ''
+}
+
+function cardHead(g, ro) {
+  const st = groupState(g)
+  const qty = g.lines.reduce((s, l) => s + l.qty, 0)
+  const buy = g.lines.reduce((s, l) => s + l.qty * l.price, 0)
+  const folded = collapsed.has(g.key)
+  const btn = ro ? '' : `
+    ${st.why ? `<span class="why">${ico('warn', 'ico--sm')}${st.why}</span>` : ''}
+    <button class="b b--sm b--pri" data-approve="${g.key}" ${st.ok ? '' : 'disabled'} title="Ctrl+Enter">
+      ${ico('check')}入库 ${st.on.length === g.lines.length && g.lines.length > 1 ? '整车' : st.on.length + ' 行'}${st.ok ? ` · ${qtyFmt(st.qty)} 片` : ''}
+    </button>`
+  return `<div class="ch">
+    <button class="fold" data-fold="${g.key}" title="${folded ? '展开' : '折叠'}">${ico('chev')}</button>
+    <span class="sup" data-fold="${g.key}">${esc(g.sup)}</span>
+    <span class="meta">${g.lines.length} 行<i></i><span class="tnum">${qtyFmt(qty)} 片</span>${NOCOST ? '' : `<i></i><span class="tnum">进货 ${money(buy)}</span>`}
+      ${!NOCOST && Math.abs(st.cost - buy) > 0.004 && st.on.length === g.lines.length && st.ok ? `<i></i><span class="tnum adj">入库成本 ${money(st.cost)}</span>` : ''}</span>
+    ${badges(g)}
+    <span class="sp"></span>
+    ${btn}
+  </div>`
+}
+
+function receiptHtml(r) {
+  if (!r) return ''
+  return `<div class="receipt">
+    <span class="okc">${ico('check', 'ico--sm')}</span>
+    <span>已入库 <a>${r.no}</a> · <b class="tnum">${r.n}</b> 行 <b class="tnum">${qtyFmt(r.qty)}</b> 片${NOCOST ? '' : ` · 入库成本 <b class="tnum">${money(r.cost)}</b>`}${r.diff ? `<span class="tnum">（差异 ${r.diff}）</span>` : ''}</span>
+    ${r.left ? `<span style="color:var(--fui-text-3)">· 另外 ${r.left} 行留在队列</span>` : ''}
+  </div>`
+}
+
+function cardHtml(g, ro) {
+  const r = receipts[g.key]
+  if (!g.lines.length) return `<div class="card is-done" data-card="${g.key}">
+    <div class="ch"><span style="width:24px"></span><span class="sup">${esc(g.sup)}</span><span class="meta">这一车已全部入库</span></div>${receiptHtml(r)}</div>`
+  const st = groupState(g)
+  const folded = collapsed.has(g.key)
+  return `<div class="card ${folded ? 'is-collapsed' : ''} ${!ro && !st.ok && st.on.length ? 'is-blocked' : ''}" data-card="${g.key}">
+    ${receiptHtml(r)}
+    ${cardHead(g, ro)}
+    ${folded ? '' : g.lines.map(l => lineHtml(g, l, ro)).join('')}
+  </div>`
+}
+
+function matches(g) {
+  if (!query.trim()) return true
+  const q = query.trim().toLowerCase()
+  return g.sup.toLowerCase().includes(q) || g.lines.some(l => l.code.toLowerCase().includes(q))
+}
+
+function pendingHtml(ro) {
+  const list = groups.filter(g => g.lines.length || receipts[g.key]).filter(matches)
+  if (!list.length) return `<div class="empty"><svg class="ico ico--lg"><use href="#i-search"/></svg><h3>没有匹配的记录</h3><p>换个编号或供应商试试</p></div>`
+  let out = `<div class="cols"><span></span><span>编号 / 规格</span><span style="padding-left:8px">色号 → 入库批次</span><span class="r">应收</span><span class="r">实收</span><span>差异</span>${NOCOST ? '' : '<span class="r">入库单价</span><span class="r">入库金额</span>'}<span></span></div>`
+  let last = ''
+  for (const g of list) {
+    if (g.date !== last) {
+      last = g.date
+      const d = dayLabel(g.date)
+      out += `<div class="day"><b>${d.name ? d.name + ' · ' : ''}${d.md}</b>${d.age >= 2 ? `<span class="age">积压 ${d.age} 天</span>` : ''}</div>`
+    }
+    out += cardHtml(g, ro)
+  }
+  return out
+}
+
+function doneHtml() {
+  return `<div class="card"><table class="done-table">
+    <thead><tr><th>入库单号</th><th>时间</th><th>供应商</th><th class="r">行数</th><th class="r">入库量</th><th class="r">差异</th>${NOCOST ? '' : '<th class="r">入库成本</th>'}<th>审核人</th><th></th></tr></thead>
+    <tbody>${done.map(d => `<tr class="${d.isNew ? 'is-new' : ''}">
+      <td class="no">${d.no}</td><td class="tnum">${d.time}</td><td>${esc(d.sup)}</td>
+      <td class="r">${d.n}</td><td class="r">${qtyFmt(d.qty)}</td>
+      <td class="r" style="${d.diff ? 'color:var(--fui-warning-fg);font-weight:600' : 'color:var(--fui-text-3)'}">${d.diff || '—'}</td>
+      ${NOCOST ? '' : `<td class="r">${money(d.cost)}</td>`}
+      <td>${esc(d.by)}</td><td style="text-align:right"><button class="b b--sm b--ghost">查看</button></td></tr>`).join('')}</tbody>
+  </table></div>
+  <div class="foot">入库后锁定，不能删除或修改；录错了到「入库单」里红冲。</div>`
+}
+
+function render(rootId = 'app', ro = false) {
+  const root = document.getElementById(rootId)
+  root.classList.toggle('no-cost', NOCOST)
+  root.innerHTML = `
+    <div class="ir-bar">
+      <div><h2>待入库审核</h2><p>核对实收、批次和成本，入库即计入库存</p></div>
+      <span class="sp"></span>
+      <span class="wh-tag" title="只有一个仓库，不用选">${ico('box', 'ico--sm')}入库到 渝北仓库</span>
+    </div>
+    <div class="ir-body">
+      ${ro ? `<div class="banner">${ico('shield')}<span>你没有「<b>审核采购入库</b>」权限，只能查看；单价和金额也不显示。需要权限请让管理员在 <b>用户管理</b> 里授予。</span></div>` : ''}
+      ${kpis()}
+      ${toolbar()}
+      <div class="queue" data-queue>${tab === 'pending' ? pendingHtml(ro) : doneHtml()}</div>
+      ${tab === 'pending' && !ro ? `<div class="foot">
+        <span>实收、批次、单价都已预填，常态下扫一眼直接入库</span>
+        <span><kbd>Enter</kbd> 下一行</span><span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 入库这一车</span>
+      </div>` : ''}
+    </div>`
+}
+function renderQueueOnly() {
+  document.querySelector('#app [data-queue]').innerHTML = tab === 'pending' ? pendingHtml(false) : doneHtml()
+}
+function renderRo() { NOCOST = true; render('app-ro', true); NOCOST = false }
+function renderAll() { render('app'); renderRo() }
+function setTab(t) { tab = t; renderAll() }
+function foldAll(fold) {
+  groups.filter(g => g.lines.length).forEach(g => fold ? collapsed.add(g.key) : collapsed.delete(g.key))
+  renderAll()
+}
+
+/* 只重画一张卡片，保留焦点和光标 */
+function refreshCard(key) {
+  const g = groups.find(x => x.key === key)
+  const el = document.querySelector(`#app [data-card="${key}"]`)
+  if (!g || !el) return
+  const active = document.activeElement
+  const attr = active && ['recv', 'batch', 'cost'].find(a => active.dataset?.[a])
+  const ref = attr && active.dataset[attr]
+  const caret = attr ? active.selectionStart : null
+  el.outerHTML = cardHtml(g, false)
+  if (attr) {
+    const kebab = attr.replace(/[A-Z]/g, c => '-' + c.toLowerCase())
+    const n = document.querySelector(`#app [data-${kebab}="${ref}"]`)
+    if (n) { n.focus(); try { n.setSelectionRange(caret, caret) } catch {} }
+  }
+}
+function refreshTop() {
+  const root = document.getElementById('app')
+  root.querySelector('.kpis').outerHTML = kpis()
+  const q = root.querySelector('.tb .search input')
+  const hadFocus = document.activeElement === q
+  root.querySelector('.tb').outerHTML = toolbar()
+  if (hadFocus) root.querySelector('.tb .search input').focus()
+  renderRo()
+}
+
+function find(ref) {
+  const [key, id] = ref.split(':')
+  const g = groups.find(x => x.key === key)
+  return { g, l: g?.lines.find(x => x.id === Number(id)) }
+}
+
+/* ───────────── 批次下拉 ───────────── */
+const pop = $('#pop')
+let popRef = null
+function openPop(input) {
+  if (!input) return
+  popRef = input.dataset.batch
+  const { l } = find(popRef)
+  const list = STOCK[l.code] || []
+  const cur = norm(l.batch || 'DF')
+  const typed = l.batch.trim()
+  const exists = list.some(b => norm(b[0]) === norm(typed || 'DF'))
+  pop.innerHTML = `<div class="pop-h">${esc(l.code)} 在渝北仓库的批次</div>` +
+    (list.length
+      ? list.map(b => `<button class="pop-o ${norm(b[0]) === cur ? 'is-sel' : ''}" data-pick="${esc(b[0])}"><b>${esc(b[0])}</b><span>并入这批</span><span class="q">${b[1]} 片</span></button>`).join('')
+      : `<div class="pop-empty">这个编号在库存里还没有任何批次</div>`) +
+    (!exists ? `<div class="pop-sep"></div><button class="pop-o" data-pick="${esc(typed || 'DF')}"><b>${esc(typed || 'DF')}</b><span>新建批次</span></button>` : '') +
+    (l.color && norm(l.color) !== cur ? `<div class="pop-sep"></div><button class="pop-o" data-pick="${esc(l.color)}"><b>${esc(l.color)}</b><span>改回录入时的色号</span></button>` : '')
+  const r = input.getBoundingClientRect()
+  pop.style.left = r.left + 'px'
+  pop.style.top = (r.bottom + 4) + 'px'
+  pop.classList.add('on')
+}
+function closePop() { pop.classList.remove('on'); popRef = null }
+pop.addEventListener('mousedown', e => {
+  const o = e.target.closest('[data-pick]')
+  if (!o) return
+  e.preventDefault()
+  const ref = popRef
+  const { g, l } = find(ref)
+  l.batch = o.dataset.pick
+  closePop()
+  refreshCard(g.key); refreshTop()
+  document.querySelector(`#app [data-batch="${ref}"]`)?.blur()
+})
+window.addEventListener('scroll', closePop, true)
+
+/* ───────────── 交互 ───────────── */
+const app = document.getElementById('app')
+
+app.addEventListener('input', e => {
+  const t = e.target
+  if (t.dataset.recv) { const { g, l } = find(t.dataset.recv); l.recv = t.value; if (!lineState(l).diff) l.reason = ''; refreshCard(g.key) }
+  if (t.dataset.cost) { const { g, l } = find(t.dataset.cost); l.cost = t.value; refreshCard(g.key) }
+  if (t.dataset.batch) { const ref = t.dataset.batch; const { g, l } = find(ref); l.batch = t.value; refreshCard(g.key); openPop(document.querySelector(`#app [data-batch="${ref}"]`)) }
+})
+app.addEventListener('change', e => {
+  const t = e.target
+  if (t.dataset.on) { const { g, l } = find(t.dataset.on); l.on = t.checked; refreshCard(g.key) }
+})
+app.addEventListener('focusin', e => {
+  const t = e.target
+  if (t.dataset?.recv || t.dataset?.cost) t.select()
+  if (t.dataset?.batch) { t.select(); openPop(t) }
+})
+app.addEventListener('focusout', e => {
+  const t = e.target
+  if (t.dataset?.batch) {
+    const { g, l } = find(t.dataset.batch)
+    // 大小写/空格不同但其实是同一批：离开时对齐成库存里的写法
+    const b = batchState(l)
+    if (b.kind === 'merge' && l.batch !== b.name) { l.batch = b.name; setTimeout(() => { refreshCard(g.key); refreshTop() }) }
+    else setTimeout(refreshTop)
+    setTimeout(() => { if (!document.activeElement?.dataset?.batch) closePop() }, 120)
+  }
+  if (t.dataset?.cost) {
+    const { g, l } = find(t.dataset.cost)
+    const c = Number(l.cost)
+    if (l.cost.trim() !== '' && Number.isFinite(c) && l.cost !== fmtCost(c)) { l.cost = fmtCost(c); setTimeout(() => { refreshCard(g.key); refreshTop() }) }
+    else setTimeout(refreshTop)
+  }
+})
+app.addEventListener('keydown', e => {
+  const card = e.target.closest?.('[data-card]')
+  if (!card) return
+  if (e.key === 'Escape') closePop()
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); approve(card.dataset.card); return }
+  if (e.key === 'Enter' && (e.target.dataset.recv || e.target.dataset.cost || e.target.dataset.batch)) {
+    e.preventDefault()
+    const kind = e.target.dataset.recv ? 'recv' : e.target.dataset.cost ? 'cost' : 'batch'
+    const all = [...app.querySelectorAll(`[data-${kind}]`)]
+    const next = all[all.indexOf(e.target) + 1]
+    if (next) next.focus(); else e.target.blur()
+  }
+})
+app.addEventListener('click', e => {
+  const t = e.target.closest('button, .sup')
+  if (!t) return
+  const d = t.dataset
+  if (d.fold) { collapsed.has(d.fold) ? collapsed.delete(d.fold) : collapsed.add(d.fold); refreshCard(d.fold); refreshTop() }
+  if (d.reason) {
+    const [key, id, r] = d.reason.split(':')
+    const { g, l } = find(`${key}:${id}`)
+    l.reason = l.reason === r ? '' : r
+    refreshCard(g.key)
+  }
+  if (d.adopt) {
+    const [key, id, name] = d.adopt.split(':')
+    const { g, l } = find(`${key}:${id}`)
+    l.batch = name
+    refreshCard(g.key); refreshTop()
+    toast(ico('merge') + `${l.code} 的「${l.color}」并入库存批次 ${name}`)
+  }
+  if (d.approve) approve(d.approve)
+  if (d.edit) { const { l } = find(d.edit); toast(ico('edit') + `（原型）跳到进货管理并打开 ${l.code} 这条记录；改完保存，这里自动更新`) }
+})
+
+function approve(key) {
+  const g = groups.find(x => x.key === key)
+  const st = groupState(g)
+  if (!st.ok) { toast(ico('warn') + st.why); return }
+  const no = `RKD-20260923-${String(++seq).padStart(4, '0')}`
+  receipts[key] = { no, n: st.on.length, qty: st.qty, diff: st.diff, cost: st.cost, left: g.lines.length - st.on.length }
+  done.forEach(d => d.isNew = false)
+  const now = new Date()
+  done.unshift({ no, time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+    sup: g.sup, n: st.on.length, qty: st.qty, diff: st.diff, cost: st.cost, by: '管理员', isNew: true })
+  // 入库后库存批次跟着变，后面同编号的行才能看到「并入」
+  for (const l of st.on) {
+    const list = STOCK[l.code] || (STOCK[l.code] = [])
+    const hit = list.find(b => norm(b[0]) === norm(l.batch || 'DF'))
+    if (hit) hit[1] += Number(l.recv); else list.push([l.batch.trim() || 'DF', Number(l.recv)])
+  }
+  g.lines = g.lines.filter(l => !l.on)
+  g.lines.forEach(l => l.on = true)
+  renderQueueOnly(); refreshTop()
+}
+
+function closeDlg() { document.querySelectorAll('.mask').forEach(m => m.classList.remove('on')) }
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeDlg))
+document.querySelectorAll('.mask').forEach(m => m.addEventListener('click', e => { if (e.target === m) closeDlg() }))
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDlg() })
+
+let toastTimer
+function toast(html) {
+  const t = $('#toast'); t.innerHTML = html; t.classList.add('on')
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 3000)
+}
+
+document.querySelectorAll('.pt-tab').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.pt-tab').forEach(x => x.classList.toggle('active', x === b))
+  document.querySelectorAll('.pt-screen').forEach(s => s.classList.toggle('active', s.id === b.dataset.s))
+}))
+
+
+renderAll()
+</script>
+</body>
+</html>
