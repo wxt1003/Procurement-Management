@@ -8,6 +8,8 @@
  * · 色号 = 入库批次，列出这个编号在库存里已有的批次，写明「并入」还是「新批次」
  * · 入库单价默认进价 + 上车费，可改；看不到成本的人整列隐藏
  * · 卡片头只有折叠箭头，不放全选框（单行、多行卡片样式一致）
+ * · 库位选填，选项来自设置里的库位字典；不选就沿用所并入批次现在的库位。
+ *   一车货多半放一处，卡片头有「全部放到…」一次设好
  */
 import { computed, nextTick, reactive } from 'vue'
 import Button from 'primevue/button'
@@ -19,7 +21,9 @@ import {
   checkGroup,
   checkLine,
   defaultCostPrice,
+  effectiveLocation,
   formatCost,
+  inheritedLocation,
   isCostAdjusted,
   lineAmount,
   type InboundLineDraft,
@@ -35,6 +39,8 @@ const props = defineProps<{
   collapsed: boolean
   busy: boolean
   receipt: InboundReceipt | null
+  /** 库位字典，设置里维护 */
+  locations: string[]
 }>()
 
 const emit = defineEmits<{
@@ -94,6 +100,36 @@ function batchInfo(line: PendingInboundLine) {
     suggest: state.kind === 'new' ? state.suggest : '',
     /** 审核人改过批次时，显示录入时填的是什么 */
     changedFrom: alignBatch(line.batches, entered) !== alignBatch(line.batches, draft.batch) ? entered : '',
+  }
+}
+
+/* ── 库位 ── */
+function locationInfo(line: PendingInboundLine) {
+  const draft = props.draftOf(line)
+  const inherited = inheritedLocation(line, draft)
+  const chosen = draft.location.trim()
+  return {
+    inherited,
+    effective: effectiveLocation(line, draft),
+    /** 下拉里「不选」那一项怎么写 */
+    emptyLabel: inherited ? `沿用 ${inherited}` : '不指定',
+    /** 下面那行小字 */
+    note: !chosen
+      ? (inherited ? '这批货现在放这' : '')
+      : (inherited && inherited !== chosen ? `原在 ${inherited}` : ''),
+  }
+}
+
+const anyLocationChosen = computed(() => lines.value.some(line => props.draftOf(line).location.trim() !== ''))
+
+function applyLocationToAll(event: Event) {
+  const select = event.target as HTMLSelectElement
+  const value = select.value
+  select.value = ''
+  if (value === '__clear__') {
+    for (const line of lines.value) props.draftOf(line).location = ''
+  } else if (value) {
+    for (const line of lines.value) props.draftOf(line).location = value
   }
 }
 
@@ -243,6 +279,15 @@ function onKeydown(event: KeyboardEvent) {
           <span v-for="badge in badges" :key="badge.text" class="tag" :class="`tag--${badge.tone}`">{{ badge.text }}</span>
         </span>
         <span class="spacer" />
+        <select
+          v-if="canApprove && locations.length > 0 && lines.length > 1"
+          class="head-loc" title="把这一车的每一行都放到同一个库位"
+          @change="applyLocationToAll"
+        >
+          <option value="">全部放到…</option>
+          <option v-for="name in locations" :key="name" :value="name">{{ name }}</option>
+          <option v-if="anyLocationChosen" value="__clear__">清空（沿用批次库位）</option>
+        </select>
         <template v-if="canApprove">
           <span v-if="check.blocker" class="why">
             <FluentIcon name="warning" :size="12" />{{ check.blocker }}
@@ -312,6 +357,23 @@ function onKeydown(event: KeyboardEvent) {
                 </template>
               </template>
             </span>
+          </div>
+
+          <!-- 库位：选填，不选沿用批次现在的库位 -->
+          <div class="stack">
+            <select
+              v-if="canApprove && locations.length > 0"
+              v-model="draftOf(line).location"
+              class="fld fld--loc"
+              :class="{ 'is-inherit': !draftOf(line).location }"
+            >
+              <option value="">{{ locationInfo(line).emptyLabel }}</option>
+              <option v-for="name in locations" :key="name" :value="name">{{ name }}</option>
+            </select>
+            <span v-else class="ro" :class="{ muted: !locationInfo(line).effective }">
+              {{ locationInfo(line).effective || '—' }}
+            </span>
+            <span class="sub">{{ locationInfo(line).note }}</span>
           </div>
 
           <span class="num muted">{{ line.remainingQty }}</span>
@@ -540,6 +602,17 @@ function onKeydown(event: KeyboardEvent) {
 .fld--num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-weight: 600; }
 .fld--batch { font-family: var(--fui-font-number); font-weight: 600; }
 .fld--batch::placeholder { color: var(--fui-text-3); font-weight: 400; font-style: italic; }
+.fld--loc { padding: 0 3px; cursor: pointer; }
+.fld--loc.is-inherit { color: var(--fui-text-3); }
+.fld--loc option { color: var(--fui-text-1); }
+/* 定宽：出现「清空」项后原生 select 会按最长选项变宽，卡片头会跳 */
+.head-loc {
+  width: 104px; height: 26px; padding: 0 6px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-2);
+  font-family: inherit; font-size: 12px; cursor: pointer; outline: none;
+}
+.head-loc:focus { border-color: var(--fui-stroke-focus-1); }
 .fld.is-diff { border-color: var(--fui-warning-stroke); background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
 .fld.is-adj { border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); }
 .fld.is-err { border-color: var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg); }

@@ -265,6 +265,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
               <th style="width: 100px">规格</th>
               <th style="width: 90px" class="ctr">色号</th>
               <th style="width: 110px">仓库</th>
+              <th style="width: 100px" title="最近一次入库时指定的库位">库位</th>
               <th style="width: 110px" class="num">结存</th>
               <th style="width: 60px" class="ctr">单位</th>
               <!-- 无 view.cost 权限时整列隐藏。后端已把成本字段置 null，
@@ -289,6 +290,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                 <span class="batch" :class="{ 'batch--df': row.colorCode === 'DF' }">{{ row.colorCode }}</span>
               </td>
               <td class="muted">{{ row.warehouseName }}</td>
+              <td :class="{ muted: !row.location }">{{ row.location || '—' }}</td>
               <td class="num strong" :class="{ 'is-danger': row.qty < 0 }">{{ row.qty.toLocaleString() }}</td>
               <td class="ctr muted">{{ row.unit }}</td>
               <td v-if="canViewCost" class="num" :class="{ muted: row.lastCostCents == null }">

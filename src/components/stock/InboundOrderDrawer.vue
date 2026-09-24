@@ -65,6 +65,7 @@ watch(() => props.orderId, async id => {
                 <th style="width: 104px">编号</th>
                 <th style="width: 88px">规格</th>
                 <th class="ctr" style="width: 70px">色号</th>
+                <th style="width: 80px">库位</th>
                 <th class="num" style="width: 76px">开单量</th>
                 <th class="num" style="width: 76px">实收</th>
                 <th class="num" style="width: 70px">差异</th>
@@ -78,6 +79,7 @@ watch(() => props.orderId, async id => {
                 <td class="ctr">
                   <span class="batch" :class="{ 'batch--df': item.colorCode === 'DF' }">{{ item.colorCode }}</span>
                 </td>
+                <td :class="{ muted: !item.location }">{{ item.location || '—' }}</td>
                 <td class="num muted">{{ item.orderedQty }}</td>
                 <td class="num strong">{{ item.receivedQty }}</td>
                 <td class="num" :class="{ 'is-out': item.diffQty < 0, 'is-in': item.diffQty > 0, muted: item.diffQty === 0 }">

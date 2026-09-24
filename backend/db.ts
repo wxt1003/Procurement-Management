@@ -124,6 +124,8 @@ export { SPEC_RENAME_SECURITY_THRESHOLD, createSpecProfile, deleteSpecProfile, g
 export type { SpecSizeRenamePlan } from './db/specProfile'
 export { auditStockBalanceConsistency, getDefaultWarehouseId, getStockBalanceQty, getStockBalances, getStockMovements, getStockNegativePolicy, getStockStats, getBatchesByGoods, getWarehouses, normalizeColorCode, postStockMovement, postStockMovements, refreshStockBalance, resolveBatchColorCode, setStockNegativePolicy } from './db/stock'
 export type { StockBatch } from './db/stock'
+export { addStorageLocation, deleteStorageLocation, getStorageLocationUsageMap, getStorageLocations, reorderStorageLocations } from './db/storageLocation'
+export type { StorageLocationUsage } from './db/storageLocation'
 export type { StockBalance, StockConsistencyIssue, StockMovement, StockMovementInput, StockNegativePolicy, StockPostResult, StockStats, Warehouse } from './db/stock'
 export { STOCK_INBOUND_SOURCE_TYPE, SUBMIT_STATUS, approveInbound, getInboundOrder, getInboundOrders, getPendingInbound, getPendingInboundStats } from './db/stockInbound'
 export { hasReceivedStock, inboundCapOf, syncInboundStatus } from './db/inboundStatus'

@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20260928
+export const CURRENT_SCHEMA_VERSION = 20260929
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -204,6 +204,14 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
     CREATE TABLE IF NOT EXISTS payment_methods (
       name       TEXT PRIMARY KEY,
       sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
+    -- 库位字典，在「设置 → 系统字段管理」维护，入库审核时从这里选。
+    -- 与付款方式同构：名字即主键，sort_order 决定下拉顺序。
+    CREATE TABLE IF NOT EXISTS storage_locations (
+      name       TEXT PRIMARY KEY,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      CHECK (TRIM(name) <> '')
     );
 
     CREATE TABLE IF NOT EXISTS app_settings (
@@ -517,11 +525,27 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       -- 这里是进了库存的成本（进价 + 上车费，审核时可改）。NULL = 与进价相同，
       -- 这一列加上之前的老单据都是 NULL，所以不用回填
       cost_price   REAL,
+      -- 入库时放到哪个库位（库位字典里的名字），空串 = 没指定。退货/红冲行不填
+      location     TEXT    NOT NULL DEFAULT '',
       FOREIGN KEY (order_id) REFERENCES stock_inbound_orders(id) ON DELETE CASCADE,
       CHECK (TRIM(color_code) <> ''),
       CHECK (received_qty > 0),
       -- 实收 ≠ 开单时必须说明原因
       CHECK (received_qty = ordered_qty OR TRIM(diff_reason) <> '')
+    );
+
+    -- 批次当前放在哪个库位。单独成表而不是加在 stock_balances 上：
+    -- 结存归零时那一行会被删掉，库位不该跟着丢——同一批补货进来多半还放老地方。
+    -- 只记「现在在哪」，不按库位拆数量；每次入库指定了库位就覆盖。
+    CREATE TABLE IF NOT EXISTS stock_batch_locations (
+      goods_id     INTEGER NOT NULL,
+      color_code   TEXT    NOT NULL DEFAULT 'DF',
+      warehouse_id INTEGER NOT NULL DEFAULT 1,
+      location     TEXT    NOT NULL,
+      updated_at   TEXT    NOT NULL,
+      PRIMARY KEY (goods_id, color_code, warehouse_id),
+      FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
+      CHECK (TRIM(location) <> '')
     );
 
     -- ── 售价体系 ────────────────────────────────────────────────────────
@@ -905,6 +929,8 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'stock_inbound_items', column: 'source_item_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
   // 入库成本与进价分开存。NULL = 与进价相同，老单据不回填
   { table: 'stock_inbound_items', column: 'cost_price', definition: 'REAL' },
+  // 入库时放到哪个库位（库位字典里的名字），空串 = 没指定
+  { table: 'stock_inbound_items', column: 'location', definition: "TEXT NOT NULL DEFAULT ''" },
 ]
 
 export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_datetime ON operation_logs(datetime);

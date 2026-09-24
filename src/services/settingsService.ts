@@ -66,6 +66,41 @@ export async function getPaymentMethodUsage(): Promise<Record<string, PaymentMet
   catch (e) { console.error('[settings:getPaymentMethodUsage] failed:', e); return null }
 }
 
+/* ── 库位字典：入库审核时给每行选一个 ── */
+
+export async function getStorageLocations(): Promise<string[]> {
+  try { return await apiGet<string[]>('/api/settings/storage-locations') }
+  catch (e) { console.error('[settings:getStorageLocations] failed:', e); return [] }
+}
+
+export async function addStorageLocation(name: string): Promise<string> {
+  return apiPost<string>('/api/settings/storage-locations', { name })
+}
+
+export async function reorderStorageLocations(names: string[]): Promise<string[]> {
+  return apiPut<string[]>('/api/settings/storage-locations/order', { names })
+}
+
+export async function deleteStorageLocation(name: string): Promise<void> {
+  return apiDelete<void>(`/api/settings/storage-locations/${encodeURIComponent(name)}`)
+}
+
+export interface StorageLocationUsage {
+  name: string
+  inboundItems: number
+  batches: number
+  /** 入库明细或批次引用过就为 true，此时不允许删除 */
+  inUse: boolean
+  /** 服务端拼好的说明，如「入库明细 12 行、批次 3 个」 */
+  summary: string
+}
+
+/** 读不到时返回 null = 使用情况未知，不假装可以删 */
+export async function getStorageLocationUsage(): Promise<Record<string, StorageLocationUsage> | null> {
+  try { return await apiGet<Record<string, StorageLocationUsage>>('/api/settings/storage-locations/usage') }
+  catch (e) { console.error('[settings:getStorageLocationUsage] failed:', e); return null }
+}
+
 export async function getPaymentInitialBalances(): Promise<Record<string, number>> {
   try { return await apiGet<Record<string, number>>('/api/settings/payment-initial-balances') }
   catch { return {} }

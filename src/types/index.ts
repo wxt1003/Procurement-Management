@@ -639,6 +639,8 @@ export interface StockBalance {
   warehouseName: string
   qty: number
   updatedAt: string
+  /** 批次当前库位（最近一次入库时指定的），空串 = 没记过 */
+  location: string
   /** 最近一笔入库的成本（整数分）。无 `view.cost` 权限时后端置 null */
   lastCostCents: number | null
 }
@@ -838,6 +840,8 @@ export interface PendingInboundLine {
 export interface StockBatch {
   colorCode: string
   qty: number
+  /** 这批货现在放在哪个库位，空串 = 没记过 */
+  location: string
 }
 
 export interface PendingInboundGroup {
@@ -880,6 +884,8 @@ export interface StockInboundItem {
   price: number
   /** 入库成本单价（进价 + 上车费，审核时可改）。老单据等于进价 */
   costPrice: number
+  /** 入库时放到的库位，空串 = 没指定 */
+  location: string
   diffReason: string
   remark: string
 }
@@ -937,6 +943,8 @@ export interface StockInboundLineDto {
   colorCode?: string
   /** 入库成本单价，不传 = 进价 + 上车费 */
   costPrice?: number
+  /** 放到哪个库位（库位字典里的名字），不传 / 空串 = 不指定 */
+  location?: string
   /** 实收 ≠ 应收时必填 */
   diffReason?: string
   remark?: string

@@ -10,14 +10,21 @@
  * · 实收 ≠ 开单量时必须填差异原因；同一条记录不能重复过账
  * · **已入库的记录锁住**：数量/编号/色号/供应商不能改、不能删，备货型采购单同理
  * · 过账后库存 = 实收量，且结存始终等于流水 SUM
+ * · 库位选填、必须在字典里；指定了就覆盖批次当前库位，没指定不清掉；用过的库位不能删
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
   SUBMIT_STATUS,
+  addStorageLocation,
   approveInbound,
   auditStockBalanceConsistency,
+  deleteStorageLocation,
+  getStockBalances,
+  getStorageLocationUsageMap,
+  getStorageLocations,
+  reorderStorageLocations,
   createGoods,
   createPurchaseReturn,
   createPurchase,
@@ -501,6 +508,61 @@ try {
   const released = recordById(database, stuck.id)
   assert.equal(released.submitStatus, SUBMIT_STATUS.PENDING, '启动时应放回待审核')
   assert.equal(released.rejectReason, '', '驳回原因一并清掉')
+
+  /* ── 16. 库位：字典维护，入库时选填 ──────────────────────────
+     记在入库明细上，同时成为这个批次的「当前库位」；没指定不覆盖老库位。 */
+  addStorageLocation(database, 'A-01')
+  addStorageLocation(database, 'B-02')
+  expectError(() => addStorageLocation(database, ' A-01 '), '已存在')
+  expectError(() => addStorageLocation(database, '  '), '不能为空')
+  assert.deepEqual(reorderStorageLocations(database, ['B-02', 'A-01']), ['B-02', 'A-01'])
+  assert.deepEqual(getStorageLocations(database), ['B-02', 'A-01'])
+
+  const locDate = '2026-09-29'
+  const loc1 = mkRecord({ date: locDate, supplierId: 8, supplierName: '库位测试', qty: 10 })
+  expectError(
+    () => approveInbound(database, {
+      warehouseId, lines: [{ recordId: loc1.id, receivedQty: 10, colorCode: 'L1', location: '不存在' }],
+    }, bob.id),
+    '库位「不存在」不存在',
+  )
+  const locOrder = approveInbound(database, {
+    warehouseId, lines: [{ recordId: loc1.id, receivedQty: 10, colorCode: 'L1', location: 'A-01' }],
+  }, bob.id)
+  assert.equal(locOrder.items![0].location, 'A-01', '库位记在入库明细上')
+  const batchLocation = () => getStockBalances(database, { code: tile.code, colorCode: 'L1' })
+  const locBalance = batchLocation()
+  assert.ok(Array.isArray(locBalance) && locBalance[0].location === 'A-01', '库存台账能看到批次放在哪')
+
+  // 同一批再入库，没指定库位：明细上空着，批次的库位不被清掉
+  const loc2 = mkRecord({ date: locDate, supplierId: 8, supplierName: '库位测试', qty: 5 })
+  const pendingLoc = getPendingInbound(database).flatMap(g => g.lines).find(l => l.recordId === loc2.id)
+  assert.equal(
+    pendingLoc?.batches.find(b => b.colorCode === 'L1')?.location, 'A-01',
+    '待审行带出批次现在的库位，界面据此默认沿用',
+  )
+  const noLocOrder = approveInbound(database, {
+    warehouseId, lines: [{ recordId: loc2.id, receivedQty: 5, colorCode: 'L1' }],
+  }, bob.id)
+  assert.equal(noLocOrder.items![0].location, '')
+  assert.equal((batchLocation() as Array<{ location: string }>)[0].location, 'A-01', '没指定不等于搬走了')
+
+  // 指定了新库位就覆盖
+  const loc3 = mkRecord({ date: locDate, supplierId: 8, supplierName: '库位测试', qty: 3 })
+  approveInbound(database, {
+    warehouseId, lines: [{ recordId: loc3.id, receivedQty: 3, colorCode: 'L1', location: 'B-02' }],
+  }, bob.id)
+  assert.equal((batchLocation() as Array<{ location: string }>)[0].location, 'B-02')
+
+  // 被入库单用过的不能删；没用过的可以删
+  const usage = getStorageLocationUsageMap(database)
+  assert.equal(usage['A-01'].inUse, true)
+  assert.equal(usage['A-01'].batches, 0, 'A-01 上的批次已经搬到 B-02')
+  assert.equal(usage['B-02'].batches, 1)
+  expectError(() => deleteStorageLocation(database, 'A-01'), '不能删除')
+  addStorageLocation(database, 'C-03')
+  deleteStorageLocation(database, 'C-03')
+  assert.deepEqual(getStorageLocations(database), ['B-02', 'A-01'])
 
   console.log('M2 采购入库审核流测试通过')
 } finally {

@@ -90,6 +90,8 @@ export interface StockBalance {
   warehouseName: string
   qty: number
   updatedAt: string
+  /** 批次当前库位（最近一次入库时指定的），空串 = 没记过 */
+  location: string
   /**
    * 该格子最近一笔入库的成本（整数分）。无 `view.cost` 权限时被置 null。
    * 取「最近一笔」而不是加权平均：M6 才做成本核算，在那之前给个参考值，
@@ -145,6 +147,7 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
       b.goods_id, b.color_code, b.warehouse_id, b.qty, b.updated_at,
       g.code, g.brand, g.spec, g.spec_unit, g.unit,
       w.name AS warehouse_name,
+      COALESCE(l.location, '') AS location,
       (
         SELECT m.cost_cents FROM stock_movements m
         WHERE m.goods_id = b.goods_id AND m.color_code = b.color_code
@@ -154,6 +157,8 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
     FROM stock_balances b
     JOIN goods g ON g.id = b.goods_id
     LEFT JOIN warehouses w ON w.id = b.warehouse_id
+    LEFT JOIN stock_batch_locations l
+      ON l.goods_id = b.goods_id AND l.color_code = b.color_code AND l.warehouse_id = b.warehouse_id
     WHERE ${whereSql}
     ORDER BY g.code, b.color_code`
   const countSql = `
@@ -192,6 +197,7 @@ function rowToStockBalance(row: Record<string, unknown>): StockBalance {
     warehouseName: String(row.warehouse_name ?? ''),
     qty: Number(row.qty ?? 0),
     updatedAt: String(row.updated_at ?? ''),
+    location: String(row.location ?? ''),
     lastCostCents: row.last_cost_cents == null ? null : Number(row.last_cost_cents),
   }
 }
@@ -666,6 +672,8 @@ export function resolveBatchColorCode(db: AppDatabase, goodsId: number, warehous
 export interface StockBatch {
   colorCode: string
   qty: number
+  /** 这批货现在放在哪个库位，空串 = 没记过 */
+  location: string
 }
 
 /** 一次取出多个商品在某仓库的全部批次，给入库审核的批次选择用 */
@@ -674,14 +682,35 @@ export function getBatchesByGoods(db: AppDatabase, goodsIds: number[], warehouse
   const ids = [...new Set(goodsIds.filter(id => id > 0))]
   if (ids.length === 0) return result
   const rows = db.prepare(`
-    SELECT goods_id, color_code, qty FROM stock_balances
-    WHERE warehouse_id = ? AND goods_id IN (SELECT value FROM json_each(?))
-    ORDER BY goods_id, qty DESC, color_code
-  `).all(warehouseId, JSON.stringify(ids)) as Array<{ goods_id: number; color_code: string; qty: number }>
+    SELECT b.goods_id, b.color_code, b.qty, COALESCE(l.location, '') AS location
+    FROM stock_balances b
+    LEFT JOIN stock_batch_locations l
+      ON l.goods_id = b.goods_id AND l.color_code = b.color_code AND l.warehouse_id = b.warehouse_id
+    WHERE b.warehouse_id = ? AND b.goods_id IN (SELECT value FROM json_each(?))
+    ORDER BY b.goods_id, b.qty DESC, b.color_code
+  `).all(warehouseId, JSON.stringify(ids)) as Array<{ goods_id: number; color_code: string; qty: number; location: string }>
   for (const row of rows) {
     const list = result.get(row.goods_id) ?? []
-    list.push({ colorCode: row.color_code, qty: roundQty(Number(row.qty)) })
+    list.push({ colorCode: row.color_code, qty: roundQty(Number(row.qty)), location: String(row.location ?? '') })
     result.set(row.goods_id, list)
   }
   return result
+}
+
+/** 记下批次现在放在哪个库位，覆盖旧值。location 为空时不动——没指定不等于「搬走了」 */
+export function setBatchLocation(
+  db: AppDatabase,
+  goodsId: number,
+  colorCode: string,
+  warehouseId: number,
+  location: string,
+) {
+  const clean = location.trim()
+  if (!(goodsId > 0) || !clean) return
+  db.prepare(`
+    INSERT INTO stock_batch_locations (goods_id, color_code, warehouse_id, location, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (goods_id, color_code, warehouse_id)
+    DO UPDATE SET location = excluded.location, updated_at = excluded.updated_at
+  `).run(goodsId, colorCode, warehouseId, clean, nowLocal())
 }

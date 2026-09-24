@@ -8,6 +8,8 @@ import {
   createDraft,
   defaultCostPrice,
   describeQueueDay,
+  effectiveLocation,
+  inheritedLocation,
   isCostAdjusted,
   lineAmount,
   type InboundLineDraft,
@@ -19,7 +21,7 @@ function line(patch: Partial<PendingInboundLine> = {}): PendingInboundLine {
     recordId: 1, orderId: null, pickedQty: 0, date: '2026-09-23', goodsId: 10,
     code: '48006', spec: '400*800', specUnit: 'mm', colorCode: 'A2', unit: '片',
     orderedQty: 160, receivedQty: 0, remainingQty: 160, price: 4.6, feeRate: 0,
-    batches: [{ colorCode: 'A2', qty: 218 }, { colorCode: '1', qty: 120 }],
+    batches: [{ colorCode: 'A2', qty: 218, location: 'A-01' }, { colorCode: '1', qty: 120, location: '' }],
     submitStatus: 1,
     ...patch,
   }
@@ -30,12 +32,12 @@ assert.equal(defaultCostPrice(line({ feeRate: 0.13 })), 4.73, '默认入库单�
 assert.equal(defaultCostPrice(line({ price: null, feeRate: null })), null, '不能看成本时没有默认单价')
 
 const draft = createDraft(line({ feeRate: 0.13 }))
-assert.deepEqual(draft, { on: true, receivedQty: '160', batch: 'A2', costPrice: '4.73', diffReason: '' })
+assert.deepEqual(draft, { on: true, receivedQty: '160', batch: 'A2', costPrice: '4.73', location: '', diffReason: '' })
 assert.equal(createDraft(line({ colorCode: '' })).batch, 'DF', '没填色号就是 DF 批次')
 assert.equal(createDraft(line({ price: null })).costPrice, '', '不能看成本时单价留空')
 
 /* ── 批次 ── */
-const batches = [{ colorCode: 'AM2', qty: 420 }, { colorCode: 'X2', qty: 60 }, { colorCode: 'DF', qty: 82 }]
+const batches = [{ colorCode: 'AM2', qty: 420, location: '' }, { colorCode: 'X2', qty: 60, location: '' }, { colorCode: 'DF', qty: 82, location: '' }]
 assert.deepEqual(batchStateOf(batches, 'am-2'), { kind: 'merge', colorCode: 'AM2', qty: 420 }, '大小写、横线不同也是同一批')
 assert.deepEqual(batchStateOf(batches, ''), { kind: 'merge', colorCode: 'DF', qty: 82 }, '留空并入 DF')
 const similar = batchStateOf(batches, '2')
@@ -43,7 +45,7 @@ assert.equal(similar.kind, 'new', '「2」和「AM2」不自动合并')
 assert.equal(similar.kind === 'new' && similar.suggest, 'AM2', '但要提示可能是同一批')
 assert.deepEqual(batchStateOf(batches, 'MX11'), { kind: 'new', suggest: '', existing: 3 })
 assert.deepEqual(batchStateOf([], 'A1'), { kind: 'new', suggest: '', existing: 0 })
-assert.equal(batchStateOf([{ colorCode: 'DF', qty: 1 }], 'X').kind, 'new', 'DF 不参与相似提示')
+assert.equal(batchStateOf([{ colorCode: 'DF', qty: 1, location: '' }], 'X').kind, 'new', 'DF 不参与相似提示')
 assert.equal(alignBatch(batches, ' am2 '), 'AM2', '提交时对齐成库存里的写法')
 assert.equal(alignBatch(batches, ' 2 '), '2', '不是同一批就原样提交')
 
@@ -98,15 +100,28 @@ assert.equal(checkGroup([a, b], of, false).blocker, '', '不能看成本时单�
 drafts.get(1)!.costPrice = '4.8491'
 drafts.get(1)!.batch = 'a2'
 const payload = buildApproveLines([a], of, true)
-assert.deepEqual(payload, [{ recordId: 1, receivedQty: 158, colorCode: 'A2', diffReason: '破损', costPrice: 4.85 }])
+assert.deepEqual(
+  payload,
+  [{ recordId: 1, receivedQty: 158, colorCode: 'A2', diffReason: '破损', location: 'A-01', costPrice: 4.85 }],
+  '没选库位时沿用并入批次现在的库位',
+)
 drafts.get(1)!.receivedQty = '160'
 const noCost = buildApproveLines([a], of, false)
 assert.equal('costPrice' in noCost[0], false, '不能看成本时不传单价，由后端按进价 + 上车费')
 assert.equal(noCost[0].diffReason, '', '没有差异时不带着之前选过的原因')
+
+/* ── 库位 ── */
+const withLoc = line()
+assert.equal(inheritedLocation(withLoc, createDraft(withLoc)), 'A-01', '并入已有批次时带出它现在的库位')
+assert.equal(effectiveLocation(withLoc, { ...createDraft(withLoc), location: 'B-02' }), 'B-02', '选了就用选的')
+assert.equal(effectiveLocation(withLoc, { ...createDraft(withLoc), batch: '1' }), '', '改到没记过库位的批次，沿用的也跟着变')
+assert.equal(effectiveLocation(withLoc, { ...createDraft(withLoc), batch: 'NEW9' }), '', '新批次没有可沿用的库位')
+const noLoc = buildApproveLines([withLoc], () => ({ ...createDraft(withLoc), batch: 'NEW9' }), false)
+assert.equal('location' in noLoc[0], false, '没有库位就不传')
 
 /* ── 日期分段 ── */
 assert.deepEqual(describeQueueDay('2026-09-23', '2026-09-23'), { label: '今天 · 9月23日 周三', age: 0 })
 assert.deepEqual(describeQueueDay('2026-09-22', '2026-09-23'), { label: '昨天 · 9月22日 周二', age: 1 })
 assert.deepEqual(describeQueueDay('2026-09-21', '2026-09-23'), { label: '9月21日 周一', age: 2 })
 
-console.log('待入库审核（默认单价、批次匹配、行与整车校验、过账数据、日期分段）测试通过')
+console.log('待入库审核（默认单价、批次匹配、行与整车校验、过账数据、库位、日期分段）测试通过')

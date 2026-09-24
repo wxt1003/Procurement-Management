@@ -34,6 +34,7 @@ import {
   getPendingInboundStats,
 } from '../services/stockInboundService'
 import { getWarehouses } from '../services/stockService'
+import { getStorageLocations } from '../services/settingsService'
 import { useAppToast } from '../composables/useAppToast'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { usePermissions } from '../composables/usePermissions'
@@ -67,6 +68,8 @@ const groups = ref<PendingInboundGroup[]>([])
 const todayOrders = ref<StockInboundOrder[]>([])
 const warehouses = ref<Warehouse[]>([])
 const warehouseId = ref(0)
+/** 库位字典（设置 → 系统字段管理） */
+const locations = ref<string[]>([])
 const stats = ref<PendingInboundStats>({
   groupCount: 0, lineCount: 0, pendingQty: 0,
   awaitingPickupLines: 0, legacyLines: 0, cutoverDate: '',
@@ -154,21 +157,27 @@ const allCollapsed = computed(() => groups.value.length > 0 && groups.value.ever
 
 /** 表头和各卡片共用一套列宽；看不到成本时少两列 */
 const columns = computed(() => canViewCost.value
-  ? '34px minmax(130px, 1fr) 168px 60px 96px minmax(118px, .8fr) 128px 104px'
-  : '34px minmax(130px, 1fr) 168px 60px 96px minmax(118px, 1fr)')
+  ? '34px minmax(130px, 1fr) 168px 112px 60px 96px minmax(118px, .8fr) 128px 104px'
+  : '34px minmax(130px, 1fr) 168px 112px 60px 96px minmax(118px, 1fr)')
 
 async function load(silent = false) {
   if (!silent) loading.value = true
   today.value = todayIso()
   try {
-    const [list, nextStats, orders] = await Promise.all([
+    const [list, nextStats, orders, nextLocations] = await Promise.all([
       getPendingInbound({ search: search.value || undefined }),
       getPendingInboundStats(),
       getInboundOrders({ docType: 'IN', approvedDate: today.value }).catch(() => []),
+      getStorageLocations(),
     ])
     groups.value = list
     stats.value = nextStats
     todayOrders.value = orders
+    locations.value = nextLocations
+    // 设置里删掉的库位不能再提交：草稿里选过的清掉，回到沿用批次库位
+    for (const draft of Object.values(drafts)) {
+      if (draft.location && !nextLocations.includes(draft.location)) draft.location = ''
+    }
   } finally {
     loading.value = false
   }
@@ -276,7 +285,7 @@ onDeactivated(() => {
   drawerOrderId.value = null
 })
 
-useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
+useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(true) })
 </script>
 
 <template>
@@ -407,6 +416,9 @@ useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
             <span />
             <span>编号 / 规格</span>
             <span class="pad">色号 → 入库批次</span>
+            <span class="pad" :title="locations.length ? '选填；不选沿用这批货现在的库位' : '还没有库位，到 设置 → 系统字段管理 添加'">
+              库位<template v-if="!locations.length"> <button type="button" class="col-link" @click="$router.push('/settings')">去添加</button></template>
+            </span>
             <span class="r">应收</span>
             <span class="r">实收</span>
             <span>差异</span>
@@ -430,6 +442,7 @@ useDataSyncRefresh(['purchases', 'stock'], async () => { await load(true) })
               :collapsed="collapsed.has(entry.key)"
               :busy="busyKey === entry.key"
               :receipt="receipts[entry.key] ?? null"
+              :locations="locations"
               @toggle="toggle(entry.key)"
               @approve="approve(entry.group)"
               @open-order="openOrder"
@@ -561,6 +574,11 @@ button.kpi:hover { border-color: var(--fui-brand-border); }
 }
 .cols .r { text-align: right; }
 .cols .pad { padding-left: 8px; }
+.col-link {
+  border: none; background: transparent; padding: 0; cursor: pointer;
+  font-family: inherit; font-size: 11px; font-weight: 600; color: var(--fui-brand);
+}
+.col-link:hover { text-decoration: underline; }
 .section { display: flex; flex-direction: column; gap: 10px; }
 .day { display: flex; align-items: center; gap: 10px; margin-top: 2px; font-size: 12px; color: var(--fui-text-3); }
 .day b { color: var(--fui-text-1); font-weight: 600; }

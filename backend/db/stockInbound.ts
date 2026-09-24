@@ -54,7 +54,9 @@ import {
   getDefaultWarehouseId,
   postStockMovement,
   resolveBatchColorCode,
+  setBatchLocation,
 } from './stock'
+import { resolveStorageLocation } from './storageLocation'
 
 export { SUBMIT_STATUS } from './inboundStatus'
 
@@ -260,6 +262,8 @@ export interface StockInboundItem {
   price: number
   /** 入库成本单价（进价 + 上车费，审核时可改）。老单据没有单独记，等于进价 */
   costPrice: number
+  /** 入库时放到的库位，空串 = 没指定 */
+  location: string
   diffReason: string
   remark: string
 }
@@ -276,6 +280,8 @@ export interface StockInboundItem {
  *   「2 其实就是 AM2」由审核人在界面上选，这里不猜。
  * · costPrice —— 入库成本单价，不传 = 进价 + 上车费。进价本身（price）不变，
  *   跟供应商对账、采购退货退款仍按进价。
+ * · location —— 放到哪个库位，选填，必须是库位字典里有的。记在明细上，
+ *   同时覆盖这个批次的「当前库位」。
  */
 export function approveInbound(
   db: AppDatabase,
@@ -305,6 +311,7 @@ export function approveInbound(
       orderedQty: number
       colorCode: string
       costPrice: number
+      location: string
       diffReason: string
       remark: string
     }
@@ -375,6 +382,7 @@ export function approveInbound(
           db, Number(record.goods_id ?? 0), warehouseId, line?.colorCode ?? record.color_code,
         ),
         costPrice,
+        location: resolveStorageLocation(db, line?.location, code),
         diffReason,
         remark: String(line?.remark ?? '').trim(),
       })
@@ -398,8 +406,8 @@ export function approveInbound(
     const insertItem = db.prepare(`
       INSERT INTO stock_inbound_items
         (order_id, record_id, goods_id, code, spec, color_code, unit,
-         ordered_qty, received_qty, price, cost_price, diff_reason, remark)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ordered_qty, received_qty, price, cost_price, location, diff_reason, remark)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     const updateRecord = db.prepare(`
       UPDATE purchase_records
@@ -418,7 +426,7 @@ export function approveInbound(
         String(record.code ?? ''), String(record.spec ?? ''),
         item.colorCode, String(record.unit ?? ''),
         item.orderedQty, item.receivedQty, price, item.costPrice,
-        item.diffReason, item.remark,
+        item.location, item.diffReason, item.remark,
       )
       const itemId = Number(itemResult.lastInsertRowid)
 
@@ -442,6 +450,7 @@ export function approveInbound(
           operatorId: approver,
           remark: item.diffReason,
         })
+        setBatchLocation(db, goodsId, item.colorCode, warehouseId, item.location)
       }
 
       /*
@@ -700,6 +709,7 @@ export function rowToInboundItem(row: Record<string, unknown>): StockInboundItem
     diffQty: roundQty(receivedQty - orderedQty),
     price: Number(row.price ?? 0),
     costPrice: row.cost_price == null ? Number(row.price ?? 0) : Number(row.cost_price),
+    location: String(row.location ?? ''),
     diffReason: String(row.diff_reason ?? ''),
     remark: String(row.remark ?? ''),
   }

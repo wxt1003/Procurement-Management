@@ -9,6 +9,8 @@ import ToggleSwitch from 'primevue/toggleswitch'
 import {
   getPaymentMethods, addPaymentMethod, deletePaymentMethod, getPaymentMethodUsage,
   reorderPaymentMethods,
+  getStorageLocations, addStorageLocation, deleteStorageLocation, reorderStorageLocations,
+  getStorageLocationUsage, type StorageLocationUsage,
   getDatabaseRebuildStatus, setDatabaseRebuildPassword, rebuildDatabase,
   backupDatabase, getDatabaseBackupConfig, saveDatabaseBackupConfig,
   type DatabaseBackupConfig, type PaymentMethodUsage,
@@ -203,6 +205,92 @@ async function doDeleteMethod(name: string) {
   } finally {
     // 删成功要去掉这条记录；删失败多半是刚被别处用上了，也得把最新情况拉回来。
     await loadPaymentMethodUsage()
+  }
+}
+
+// ─── 库位 ──────────────────────────────────────────────────────────────────
+// 入库审核时给每行选的库位。结构和付款方式一样：拖动排序、被入库单或批次用过的锁住
+const storageLocations = ref<string[]>([])
+const locationUsage = ref<Record<string, StorageLocationUsage> | null>(null)
+const newLocation = ref('')
+const addingLocation = ref(false)
+const locationErr = ref('')
+const locationOrderSaving = ref(false)
+
+function isLocationLocked(name: string) {
+  return locationUsage.value?.[name]?.inUse === true
+}
+
+function locationTitle(name: string) {
+  const usage = locationUsage.value?.[name]
+  if (!usage) return `${name}（使用情况读取中…）`
+  if (usage.inUse) return `${name}：已有 ${usage.summary}，不能删除`
+  return `${name}：还没用过，可以删除`
+}
+
+async function loadStorageLocations() {
+  storageLocations.value = await getStorageLocations()
+  locationUsage.value = await getStorageLocationUsage()
+}
+
+async function persistLocationOrder() {
+  locationOrderSaving.value = true
+  try {
+    storageLocations.value = await reorderStorageLocations([...storageLocations.value])
+    toast.add({ severity: 'success', summary: '已保存库位顺序', life: 1800 })
+  } catch (error) {
+    toast.add({ severity: 'error', summary: '保存顺序失败', detail: errMsg(error), life: 4000 })
+    storageLocations.value = await getStorageLocations()
+  } finally {
+    locationOrderSaving.value = false
+  }
+}
+
+function cancelAddLocation() {
+  addingLocation.value = false
+  newLocation.value = ''
+  locationErr.value = ''
+}
+
+async function doAddLocation() {
+  const clean = newLocation.value.trim()
+  if (!clean) { locationErr.value = '库位不能为空'; return }
+  if (storageLocations.value.includes(clean)) { locationErr.value = '该库位已存在'; return }
+  try {
+    const saved = await addStorageLocation(clean)
+    storageLocations.value.push(saved)
+    // 连续录入：加完一个输入框留着，接着录下一个
+    newLocation.value = ''
+    locationErr.value = ''
+    locationUsage.value = await getStorageLocationUsage()
+    toast.add({ severity: 'success', summary: '已添加库位', detail: saved, life: 2000 })
+  } catch (error) {
+    locationErr.value = errMsg(error, '添加失败')
+  }
+}
+
+function askDeleteLocation(name: string) {
+  const usage = locationUsage.value?.[name]
+  if (usage?.inUse) {
+    toast.add({ severity: 'warn', summary: '该库位不能删除', detail: `「${name}」已有 ${usage.summary}`, life: 4000 })
+    return
+  }
+  confirmDanger({
+    header: '删除库位',
+    message: `确定删除「${name}」吗？删除后入库时不能再选择它。`,
+    onAccept: () => doDeleteLocation(name),
+  })
+}
+
+async function doDeleteLocation(name: string) {
+  try {
+    await deleteStorageLocation(name)
+    storageLocations.value = storageLocations.value.filter(item => item !== name)
+    toast.add({ severity: 'info', summary: '已删除库位', detail: name, life: 2000 })
+  } catch (error) {
+    toast.add({ severity: 'error', summary: '删除失败', detail: errMsg(error), life: 5000 })
+  } finally {
+    locationUsage.value = await getStorageLocationUsage()
   }
 }
 
@@ -484,6 +572,7 @@ async function doRestartApp() {
 
 onMounted(() => {
   loadPaymentMethods()
+  loadStorageLocations()
   loadRebuildStatus()
   loadRemoteConfig()
   loadBackupConfig()
@@ -772,6 +861,90 @@ onMounted(() => {
           <span>
             带锁的付款方式已被每日流水、定金、欠款流水或进货付款引用（或已记过期初余额），
             删除会让这些记录失去对应账户，因此不允许删除。
+          </span>
+        </div>
+      </section>
+
+      <!-- 库位：入库审核时给每行选 -->
+      <section class="settings-section narrow-card">
+        <div class="section-header">
+          <div class="section-icon"><FluentIcon name="box" :size="20" /></div>
+          <div class="section-info">
+            <h2 class="section-title">库位管理</h2>
+            <p class="section-desc">入库审核时选择货放在哪个库位；拖动可调整下拉里的顺序，已被入库单或批次用过的不能删除</p>
+          </div>
+        </div>
+
+        <draggable
+          v-model="storageLocations"
+          :item-key="(name: string) => name"
+          class="method-list"
+          handle=".method-drag"
+          ghost-class="method-ghost"
+          drag-class="method-dragging"
+          :animation="150"
+          :disabled="locationOrderSaving"
+          @end="persistLocationOrder"
+        >
+          <template #item="{ element: name }">
+            <div
+              class="method-item"
+              :class="{ 'is-locked': isLocationLocked(name) }"
+              :title="locationTitle(name)"
+            >
+              <button
+                type="button"
+                class="method-drag"
+                title="拖动调整顺序"
+                :aria-label="`拖动调整「${name}」的顺序`"
+              >
+                <FluentIcon name="arrow-sort" :size="14" />
+              </button>
+              <span class="method-name">{{ name }}</span>
+              <span v-if="isLocationLocked(name)" class="method-lock">
+                <FluentIcon name="lock" :size="12" />
+              </span>
+              <button
+                v-else
+                type="button"
+                class="method-remove"
+                title="删除"
+                @click="askDeleteLocation(name)"
+              >
+                <FluentIcon name="dismiss" :size="12" />
+              </button>
+            </div>
+          </template>
+
+          <template #footer>
+            <div v-if="!addingLocation" class="method-add" @click="addingLocation = true">
+              <FluentIcon name="add" :size="14" class="method-icon" />
+              <span class="method-name">添加库位</span>
+            </div>
+            <div v-else class="method-add-row">
+              <InputText
+                v-model="newLocation"
+                placeholder="如 A-01、二楼东"
+                size="small"
+                class="method-add-input"
+                :class="{ 'p-invalid': !!locationErr }"
+                autofocus
+                @keyup.enter="doAddLocation"
+                @keyup.esc="cancelAddLocation"
+              />
+              <Button label="添加" size="small" @click="doAddLocation" />
+              <Button text rounded size="small" severity="secondary" @click="cancelAddLocation">
+                <FluentIcon name="dismiss" :size="14" />
+              </Button>
+            </div>
+            <small v-if="locationErr" class="method-err">{{ locationErr }}</small>
+          </template>
+        </draggable>
+
+        <div class="method-hint">
+          <FluentIcon name="info" :size="14" />
+          <span>
+            入库时库位选填；不选则沿用这批货现在的库位。入库后库存台账会显示每个批次放在哪。
           </span>
         </div>
       </section>

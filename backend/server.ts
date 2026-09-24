@@ -140,6 +140,11 @@ import {
   getPaymentInitialBalanceStatus,
   getPaymentMethodUsageMap,
   getPaymentMethods,
+  getStorageLocations,
+  getStorageLocationUsageMap,
+  addStorageLocation,
+  reorderStorageLocations,
+  deleteStorageLocation,
   getQuoteCompanyInfo,
   getPaymentInitialBalances,
   getPurchase,
@@ -1123,6 +1128,16 @@ async function routeProtectedRequest(
     return
   }
 
+  if (req.method === 'GET' && pathname === '/api/settings/storage-locations') {
+    sendJson(res, 200, { ok: true, data: getStorageLocations(context.db) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/settings/storage-locations/usage') {
+    sendJson(res, 200, { ok: true, data: getStorageLocationUsageMap(context.db) })
+    return
+  }
+
   if (req.method === 'GET' && pathname === '/api/settings/payment-initial-balances') {
     sendJson(res, 200, { ok: true, data: getPaymentInitialBalances(context.db) })
     return
@@ -1961,6 +1976,24 @@ async function routeProtectedRequest(
     return
   }
 
+  if (req.method === 'POST' && pathname === '/api/settings/storage-locations') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: addStorageLocation(context.db, body?.name) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname === '/api/settings/storage-locations/order') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: reorderStorageLocations(context.db, body?.names) })
+    return
+  }
+
+  if (req.method === 'DELETE' && pathname.startsWith('/api/settings/storage-locations/')) {
+    deleteStorageLocation(context.db, pathname.slice('/api/settings/storage-locations/'.length))
+    sendJson(res, 200, { ok: true, data: null })
+    return
+  }
+
   if (req.method === 'GET' && pathname === '/api/settings/database-rebuild/status') {
     sendJson(res, 200, { ok: true, data: getDatabaseRebuildStatus(context.db) })
     return
@@ -2290,6 +2323,11 @@ function getMutationTopics(req: IncomingMessage) {
     topics.add('settings')
     topics.add('account')
     topics.add('purchases')
+  }
+  // 库位字典改了，入库审核页的下拉要跟着刷
+  if (pathname.startsWith('/api/settings/storage-locations')) {
+    topics.add('settings')
+    topics.add('stock')
   }
   if (pathname === '/api/settings/quote-company-info') topics.add('quotes')
   if (pathname === '/api/logs') topics.add('logs')

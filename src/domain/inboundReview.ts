@@ -21,6 +21,8 @@ export interface InboundLineDraft {
   batch: string
   /** 入库单价。不能看成本时为空串，过账时不传、由后端按进价 + 上车费 */
   costPrice: string
+  /** 放到哪个库位。空串 = 沿用所并入批次现在的库位（见 effectiveLocation） */
+  location: string
   diffReason: string
 }
 
@@ -46,6 +48,7 @@ export function createDraft(line: PendingInboundLine): InboundLineDraft {
     receivedQty: String(line.remainingQty),
     batch: line.colorCode.trim() || DEFAULT_BATCH,
     costPrice: cost == null ? '' : formatCost(cost),
+    location: '',
     diffReason: '',
   }
 }
@@ -102,6 +105,23 @@ export function batchStateOf(batches: StockBatch[], batch: string): BatchState {
 export function alignBatch(batches: StockBatch[], batch: string): string {
   const state = batchStateOf(batches, batch)
   return state.kind === 'merge' ? state.colorCode : (batch.trim() || DEFAULT_BATCH)
+}
+
+/* ── 库位 ─────────────────────────────────────────────────── */
+
+/**
+ * 并入的批次现在放在哪。补货多半放回老地方，所以没选库位时沿用它；
+ * 跟着批次走而不是在建草稿时抄一份——审核人改了批次，沿用的库位也要跟着变。
+ */
+export function inheritedLocation(line: PendingInboundLine, draft: InboundLineDraft): string {
+  const state = batchStateOf(line.batches, draft.batch)
+  if (state.kind !== 'merge') return ''
+  return line.batches.find(item => item.colorCode === state.colorCode)?.location ?? ''
+}
+
+/** 实际要记的库位：选了用选的，没选沿用批次的，都没有就是空串（不指定） */
+export function effectiveLocation(line: PendingInboundLine, draft: InboundLineDraft): string {
+  return draft.location.trim() || inheritedLocation(line, draft)
 }
 
 /* ── 校验 ─────────────────────────────────────────────────── */
@@ -207,6 +227,8 @@ export function buildApproveLines(
       colorCode: alignBatch(line.batches, draft.batch),
       diffReason: qty !== line.remainingQty ? draft.diffReason : '',
     }
+    const location = effectiveLocation(line, draft)
+    if (location) dto.location = location
     if (withCost) dto.costPrice = round2(Number(draft.costPrice))
     return dto
   })
