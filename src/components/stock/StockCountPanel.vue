@@ -1,30 +1,33 @@
 <script setup lang="ts">
 /**
- * 盘点单列表。**期初库存的唯一来源**——本项目不迁移外部进销存数据，
+ * 盘点单列表（「库存管理」的「盘点单」页签）。**期初库存的唯一来源**——本项目不迁移外部进销存数据，
  * 上线那天仓里有多少货只能靠人工盘一次录进来；日常也用它处理盘盈盘亏。
  *
  * 状态流 DRAFT → POSTED / VOID。已过账的单不可改也不可删，
  * 错了只能再开一张反向盘点单——已影响库存的单据一律不物理删除。
+ *
+ * 2026-09-24 原独立的「盘点单」页并入「库存管理」：标题栏和页签归父页面（StockView），
+ * 这里只管工具栏 + 列表。页签按钮从 tabs 插槽放进工具栏最左边，与「库存台账」页签位置一致。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
-import SearchBox from '../components/common/SearchBox.vue'
-import Pagination from '../components/layout/Pagination.vue'
-import StockCountFormModal from '../components/stock/StockCountFormModal.vue'
+import SearchBox from '../common/SearchBox.vue'
+import Pagination from '../layout/Pagination.vue'
+import StockCountFormModal from './StockCountFormModal.vue'
 import {
   deleteStockCountOrder,
   getStockCountOrder,
   getStockCountOrdersPaged,
   postStockCountOrder,
   voidStockCountOrder,
-} from '../services/stockCountService'
-import { usePagedList } from '../composables/usePagedList'
-import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
-import { usePermissions } from '../composables/usePermissions'
-import { useAppToast } from '../composables/useAppToast'
-import { useConfirmDialog } from '../composables/useConfirmDialog'
-import type { StockCountFilters, StockCountOrder, StockCountStatus } from '../types'
+} from '../../services/stockCountService'
+import { usePagedList } from '../../composables/usePagedList'
+import { useDataSyncRefresh } from '../../composables/useDataSyncRefresh'
+import { usePermissions } from '../../composables/usePermissions'
+import { useAppToast } from '../../composables/useAppToast'
+import { useConfirmDialog } from '../../composables/useConfirmDialog'
+import type { StockCountFilters, StockCountOrder, StockCountStatus } from '../../types'
 
 const appToast = useAppToast()
 const { confirmDanger } = useConfirmDialog()
@@ -51,7 +54,7 @@ const {
   onPageSizeChange,
 } = usePagedList<StockCountOrder, StockCountFilters>({
   defaultFilters: () => ({ search: '', status: undefined, countType: undefined }),
-  defaultPageSize: 30,
+  defaultPageSize: 25,
   load: params => getStockCountOrdersPaged(params),
 })
 
@@ -79,6 +82,10 @@ const draftCount = computed(() => orders.value.filter(o => o.status === 'DRAFT')
 const monthLoss = computed(
   () => orders.value.filter(o => o.status === 'POSTED').reduce((sum, o) => sum + o.lossQty, 0),
 )
+
+/** 本页草稿数与盘亏交给父页面，显示在标题栏的指标条里 */
+const emit = defineEmits<{ stats: [value: { draft: number; loss: number }] }>()
+watch([draftCount, monthLoss], ([draft, loss]) => emit('stats', { draft, loss }), { immediate: true })
 
 function openCreate() {
   editingOrder.value = null
@@ -166,31 +173,18 @@ async function onSaved() {
   await reload()
 }
 
+/** 库存台账空状态的「去盘点建账」要直接打开新建 */
+defineExpose({ openCreate })
+
 onMounted(() => reload())
 useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
 </script>
 
 <template>
-  <div class="fui-count-workspace">
-    <header class="page-bar">
-      <div class="page-heading">
-        <h1>盘点单</h1>
-        <p class="heading-desc">期初建账与日常盘盈盘亏 · 过账后直接影响库存</p>
-      </div>
-      <div class="stat-chips">
-        <div class="stat-chip">
-          <span class="stat-label">本页草稿</span>
-          <span class="stat-value tnum">{{ draftCount }}</span>
-        </div>
-        <div class="stat-chip">
-          <span class="stat-label">本页盘亏</span>
-          <span class="stat-value tnum" :class="{ 'is-danger': monthLoss < 0 }">{{ monthLoss }}</span>
-        </div>
-      </div>
-    </header>
-
+  <div class="fui-count-panel">
     <div class="fui-toolbar-row">
       <section class="fui-filter-card">
+        <slot name="tabs" />
         <SearchBox v-model="filters.search" placeholder="搜索单号..." :debounce="300" @search="applyFilters" />
         <Select
           v-model="filters.status" :options="statusOptions"
@@ -209,10 +203,6 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
       </section>
 
       <section class="fui-action-card">
-        <Button size="small" severity="secondary" outlined @click="$router.push('/stock')">
-          <FluentIcon name="box" :size="14" />
-          <span>库存台账</span>
-        </Button>
         <Button size="small" class="fui-btn-primary" @click="openCreate">
           <FluentIcon name="add" :size="14" />
           <span>新建盘点单</span>
@@ -323,54 +313,21 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
         />
       </footer>
     </section>
-  </div>
 
-  <StockCountFormModal
-    :visible="modalVisible"
-    :editing="editingOrder"
-    @saved="onSaved"
-    @close="modalVisible = false"
-  />
+    <StockCountFormModal
+      :visible="modalVisible"
+      :editing="editingOrder"
+      @saved="onSaved"
+      @close="modalVisible = false"
+    />
+  </div>
 </template>
 
 <style scoped>
-.fui-count-workspace {
+.fui-count-panel {
   flex: 1; min-height: 0;
   display: flex; flex-direction: column; gap: 14px;
-  padding: 0 20px 24px; overflow: hidden;
-  background-color: var(--bg-app, #F8F8F8);
-  color: var(--fui-text-2);
-  font-family: var(--fui-font-base);
-  -webkit-font-smoothing: antialiased;
 }
-
-.page-bar {
-  min-height: 52px; margin: 0 -20px; padding: 0 20px;
-  background-color: var(--fui-neutral-bg-1);
-  border-bottom: 1px solid var(--fui-stroke-2);
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  flex: 0 0 auto;
-}
-.page-heading { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
-.page-heading h1 {
-  margin: 0; font-size: 16px; font-weight: 600; color: var(--fui-text-1);
-  line-height: 1.25; letter-spacing: -0.2px; white-space: nowrap;
-}
-.heading-desc { margin: 0; font-size: 11.5px; color: var(--fui-text-3); white-space: nowrap; }
-
-.stat-chips {
-  flex: 1 1 auto; display: flex; align-items: center; gap: 18px;
-  padding-left: 20px; margin-left: 4px;
-  border-left: 1px solid var(--fui-stroke-2);
-  font-size: 12.5px; overflow: hidden; min-width: 0;
-}
-.stat-chip { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
-.stat-label { font-size: 11.5px; font-weight: 500; color: var(--fui-text-3); }
-.stat-value {
-  font-family: var(--fui-font-number); font-variant-numeric: tabular-nums;
-  font-size: 13px; font-weight: 700; color: var(--fui-text-1);
-}
-.stat-value.is-danger { color: var(--fui-danger-fg); }
 .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 
 .fui-toolbar-row { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
@@ -455,15 +412,12 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
   padding: 6px 12px; display: flex; justify-content: flex-end;
 }
 
-.dark .page-bar,
 .dark .fui-list-card,
 .dark .fui-list-header,
 .dark .fui-pagination-wrap { background-color: var(--fui-neutral-bg-2); border-color: var(--fui-stroke-2); }
 .dark .fui-count-table thead th { background-color: var(--fui-neutral-bg-2); }
 
 @media (max-width: 1050px) {
-  .fui-count-workspace { overflow-y: auto; }
-  .stat-chips { display: none; }
   .fui-list-card { min-height: 520px; }
 }
 </style>

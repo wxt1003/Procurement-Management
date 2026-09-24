@@ -9,6 +9,14 @@ assert.deepEqual(labels('/debt/ledger', '地址账本'), ['财务往来', '地�
 assert.deepEqual(labels('/settings', '系统设置'), ['系统', '参数设置'])
 assert.equal(resolveNavLocation('/purchase').icon, 'receipt')
 
+// 进销存单独一组；盘点单并进了「库存管理」，不再单独占一个入口
+assert.deepEqual(labels('/stock-inbound', '采购入库'), ['进销存', '采购入库'])
+assert.deepEqual(labels('/stock', '库存管理'), ['进销存', '库存管理'])
+assert.deepEqual(
+  NAV_SECTIONS.find(s => s.title === '进销存')?.items.map(i => i.path),
+  ['/stock-inbound', '/sales-orders', '/stock'],
+)
+
 // 子页面：挂在最长前缀匹配的页面下，父级可点回去，末级取路由标题
 const newQuote = resolveNavLocation('/quote/new', '新建报价单')
 assert.deepEqual(newQuote.crumbs, [

@@ -95,6 +95,7 @@ declare module 'vue' {
     SearchBox: typeof import('./components/common/SearchBox.vue')['default']
     StatusPill: typeof import('./components/common/StatusPill.vue')['default']
     StockCountFormModal: typeof import('./components/stock/StockCountFormModal.vue')['default']
+    StockCountPanel: typeof import('./components/stock/StockCountPanel.vue')['default']
     StockMovementDrawer: typeof import('./components/stock/StockMovementDrawer.vue')['default']
     SupplierFormModal: typeof import('./components/supplier/SupplierFormModal.vue')['default']
     TabRow: typeof import('./components/layout/TabRow.vue')['default']

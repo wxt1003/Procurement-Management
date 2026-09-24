@@ -64,7 +64,7 @@ const {
   onPageSizeChange,
 } = usePagedList<StockInboundOrder, StockInboundFilters>({
   defaultFilters: () => ({ search: props.search, docType: docType.value }),
-  defaultPageSize: 30,
+  defaultPageSize: 25,
   load: params => getInboundOrdersPaged(params),
 })
 

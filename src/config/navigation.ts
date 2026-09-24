@@ -19,12 +19,19 @@ export const NAV_SECTIONS: NavSection[] = [
     title: '核心业务',
     items: [
       { path: '/purchase', label: '进货管理', icon: 'receipt' },
-      { path: '/stock-inbound', label: '采购入库', icon: 'clipboard-list' },
-      { path: '/sales-orders', label: '销售出库单', icon: 'cart' },
-      { path: '/stock', label: '库存台账', icon: 'box' },
       { path: '/account', label: '每日流水', icon: 'table' },
       { path: '/todo', label: '待办事项', icon: 'checklist' },
       { path: '/quote', label: '客户报价', icon: 'pdf' },
+    ],
+  },
+  {
+    // 进销存各页按业务流向排：入库 → 出库 → 库存
+    title: '进销存',
+    items: [
+      { path: '/stock-inbound', label: '采购入库', icon: 'clipboard-list' },
+      { path: '/sales-orders', label: '销售业务', icon: 'cart' },
+      // 结存台账与盘点单是同一页的两个页签
+      { path: '/stock', label: '库存管理', icon: 'box' },
     ],
   },
   {

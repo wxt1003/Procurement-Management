@@ -83,7 +83,7 @@ const {
   onPageSizeChange,
 } = usePagedList<SalesOrder, SalesOrderFilters>({
   defaultFilters: () => ({ search: '', status: undefined, docType: 'OUT' }),
-  defaultPageSize: 30,
+  defaultPageSize: 25,
   load: params => getSalesOrdersPaged(params),
 })
 

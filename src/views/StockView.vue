@@ -1,18 +1,26 @@
 <script setup lang="ts">
 /**
- * 库存台账。结存按 (编号 × 色号 × 仓库) 一行，双击下钻该格子的全部流水。
+ * 库存管理：「库存台账」+「盘点单」两个页签。
+ *
+ * 库存台账：结存按 (编号 × 色号 × 仓库) 一行，双击下钻该格子的全部流水。
  *
  * 两个刻意的默认值：
  * · **默认只看有结存的**。3161 条商品档案里仅 344 条有过进货记录，
  *   全量展示打开就是三千行零，真正在库的反而被淹掉。
  * · **负库存用红字常驻显示，不隐藏**。藏起来只会让账实差异沉底。
+ *
+ * 2026-09-24 原独立的「盘点单」页并入这里（StockCountPanel），左侧导航名改为「库存管理」。
+ * 盘点是改结存的唯一手工入口，和结存放在一处，盘完切回台账就能看到结果。
+ * 旧地址 /stock-counts 重定向到 ?tab=counts。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
 import SearchBox from '../components/common/SearchBox.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import StockMovementDrawer from '../components/stock/StockMovementDrawer.vue'
+import StockCountPanel from '../components/stock/StockCountPanel.vue'
 import { getStockBalances, getStockBalancesPaged, getStockStats, getWarehouses } from '../services/stockService'
 import { usePagedList } from '../composables/usePagedList'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
@@ -22,7 +30,37 @@ import { useAppToast } from '../composables/useAppToast'
 import type { StockBalance, StockBalanceFilters, StockStats, Warehouse } from '../types'
 
 const appToast = useAppToast()
+const route = useRoute()
+const router = useRouter()
 const { canViewCost } = usePermissions()
+
+/* ── 页签：盘点单第一次切过去才挂载、才请求，之后 v-show 保住分页和筛选 ── */
+const tab = ref<'balances' | 'counts'>('balances')
+const countsMounted = ref(false)
+watch(tab, value => { if (value === 'counts') countsMounted.value = true })
+const countPanel = ref<InstanceType<typeof StockCountPanel> | null>(null)
+const countStats = ref({ draft: 0, loss: 0 })
+
+/** 库存台账空状态「去盘点建账」：切到盘点单页签并直接打开新建 */
+async function startCount() {
+  tab.value = 'counts'
+  await nextTick()
+  countPanel.value?.openCreate()
+}
+
+/**
+ * 带 ?tab=counts 过来时切到盘点单（旧地址 /stock-counts 就是这么重定向的）。
+ * 本页 keepAlive，第二次带参数过来不会再走 onMounted，所以要盯着 query 变化。
+ */
+function consumeQuery() {
+  if (route.path !== '/stock') return
+  const value = route.query.tab
+  if (value === undefined) return
+  if (value === 'counts') tab.value = 'counts'
+  else if (value === 'balances') tab.value = 'balances'
+  void router.replace({ query: { ...route.query, tab: undefined } })
+}
+watch(() => route.query, consumeQuery)
 
 const warehouses = ref<Warehouse[]>([])
 const stats = ref<StockStats>({
@@ -122,6 +160,7 @@ async function exportExcel() {
 }
 
 onMounted(async () => {
+  consumeQuery()
   warehouses.value = await getWarehouses()
   await loadAll()
 })
@@ -136,11 +175,22 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
     <!-- ── 1. 标题与指标条 ── -->
     <header class="page-bar" role="region" aria-label="库存指标概览">
       <div class="page-heading">
-        <h1>库存台账</h1>
-        <p class="heading-desc">按编号与色号查看结存，双击行可下钻出入库流水</p>
+        <h1>库存管理</h1>
+        <p v-if="tab === 'balances'" class="heading-desc">按编号与色号查看结存，双击行可下钻出入库流水</p>
+        <p v-else class="heading-desc">期初建账与日常盘盈盘亏 · 过账后直接影响库存</p>
       </div>
 
-      <div class="stat-chips">
+      <div v-if="tab === 'counts'" class="stat-chips">
+        <div class="stat-chip">
+          <span class="stat-label">本页草稿</span>
+          <span class="stat-value tnum">{{ countStats.draft }}</span>
+        </div>
+        <div class="stat-chip">
+          <span class="stat-label">本页盘亏</span>
+          <span class="stat-value tnum" :class="{ 'is-danger': countStats.loss < 0 }">{{ countStats.loss }}</span>
+        </div>
+      </div>
+      <div v-else class="stat-chips">
         <div class="stat-chip">
           <span class="stat-label">在库编号</span>
           <span class="stat-value tnum">{{ stats.activeGoodsCount }}</span>
@@ -168,150 +218,167 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
       </div>
     </header>
 
-    <!-- ── 2. 工具栏 ── -->
-    <div class="fui-toolbar-row">
-      <section class="fui-filter-card" aria-label="搜索与筛选">
-        <SearchBox
-          v-model="filters.code"
-          placeholder="按编号搜索..."
-          :debounce="300"
-          @search="onFilterChange"
-        />
-        <Select
-          v-model="filters.warehouseId"
-          :options="warehouseOptions"
-          option-label="label"
-          option-value="value"
-          placeholder="全部仓库"
-          class="fui-narrow-select"
-          @change="onFilterChange"
-        />
-        <Select
-          v-model="filters.colorScope"
-          :options="colorScopeOptions"
-          option-label="label"
-          option-value="value"
-          placeholder="全部色号"
-          class="fui-narrow-select"
-          @change="onFilterChange"
-        />
-        <label class="fui-inline-check">
-          <input type="checkbox" v-model="filters.onlyNonZero" @change="onFilterChange" />
-          <span>仅显示有结存</span>
-        </label>
-        <label class="fui-inline-check">
-          <input type="checkbox" v-model="filters.onlyNegative" @change="onFilterChange" />
-          <span>仅看负库存</span>
-        </label>
-        <button
-          v-if="hasFilters"
-          type="button"
-          class="clear-filter-btn"
-          title="重置所有筛选条件"
-          @click="resetFilters(); loadStats()"
-        >
-          <FluentIcon name="filter-dismiss" :size="13" />
-          <span>重置筛选</span>
-        </button>
-      </section>
+    <!-- ── 库存台账 ── -->
+    <div v-show="tab === 'balances'" class="tab-pane">
+      <!-- ── 2. 工具栏 ── -->
+      <div class="fui-toolbar-row">
+        <section class="fui-filter-card" aria-label="搜索与筛选">
+          <div class="seg" role="tablist">
+            <button type="button" role="tab" class="on">库存台账</button>
+            <button type="button" role="tab" @click="tab = 'counts'">盘点单</button>
+          </div>
+          <SearchBox
+            v-model="filters.code"
+            placeholder="按编号搜索..."
+            :debounce="300"
+            @search="onFilterChange"
+          />
+          <Select
+            v-model="filters.warehouseId"
+            :options="warehouseOptions"
+            option-label="label"
+            option-value="value"
+            placeholder="全部仓库"
+            class="fui-narrow-select"
+            @change="onFilterChange"
+          />
+          <Select
+            v-model="filters.colorScope"
+            :options="colorScopeOptions"
+            option-label="label"
+            option-value="value"
+            placeholder="全部色号"
+            class="fui-narrow-select"
+            @change="onFilterChange"
+          />
+          <label class="fui-inline-check">
+            <input type="checkbox" v-model="filters.onlyNonZero" @change="onFilterChange" />
+            <span>仅显示有结存</span>
+          </label>
+          <label class="fui-inline-check">
+            <input type="checkbox" v-model="filters.onlyNegative" @change="onFilterChange" />
+            <span>仅看负库存</span>
+          </label>
+          <button
+            v-if="hasFilters"
+            type="button"
+            class="clear-filter-btn"
+            title="重置所有筛选条件"
+            @click="resetFilters(); loadStats()"
+          >
+            <FluentIcon name="filter-dismiss" :size="13" />
+            <span>重置筛选</span>
+          </button>
+        </section>
 
-      <section class="fui-action-card" aria-label="操作指令栏">
-        <Button size="small" severity="secondary" outlined :disabled="exporting || total === 0" @click="exportExcel">
-          <FluentIcon :name="exporting ? 'sync' : 'arrow-upload'" :size="14" :class="{ spin: exporting }" />
-          <span>导出 Excel</span>
-        </Button>
-        <Button size="small" class="fui-btn-primary" @click="$router.push('/stock-counts')">
-          <FluentIcon name="clipboard-list" :size="14" />
-          <span>盘点单</span>
-        </Button>
+        <section class="fui-action-card" aria-label="操作指令栏">
+          <Button size="small" severity="secondary" outlined :disabled="exporting || total === 0" @click="exportExcel">
+            <FluentIcon :name="exporting ? 'sync' : 'arrow-upload'" :size="14" :class="{ spin: exporting }" />
+            <span>导出 Excel</span>
+          </Button>
+        </section>
+      </div>
+
+      <!-- ── 3. 结存列表 ── -->
+      <section class="fui-list-card" aria-label="库存结存列表">
+        <header class="fui-list-header">
+          <div>
+            <h2 class="fui-header-title">结存明细</h2>
+            <p class="fui-header-subtitle">一行 = 一个「编号 × 色号 × 仓库」· 双击查看流水</p>
+          </div>
+          <span class="fui-count-display">
+            显示 <strong>{{ resultFrom }} - {{ resultTo }}</strong> / {{ total }} 项
+          </span>
+        </header>
+
+        <div class="fui-table-scroll">
+          <div v-if="loading" class="fui-empty-state">
+            <FluentIcon name="sync" :size="24" class="spin" />
+            <span>正在加载库存数据...</span>
+          </div>
+
+          <div v-else-if="balances.length === 0" class="fui-empty-state">
+            <FluentIcon name="box" :size="32" />
+            <strong>暂无库存记录</strong>
+            <span>
+              {{ hasFilters ? '请调整筛选条件或重置后重试' : '库存来自盘点建账与采购入库，先去开一张盘点单' }}
+            </span>
+            <Button v-if="!hasFilters" size="small" class="fui-btn-primary mt-2" @click="startCount">
+              <FluentIcon name="add" :size="14" />
+              <span>去盘点建账</span>
+            </Button>
+          </div>
+
+          <table v-else class="fui-stock-table">
+            <thead>
+              <tr>
+                <th style="width: 120px">编号</th>
+                <th style="width: 110px">品牌</th>
+                <th style="width: 100px">规格</th>
+                <th style="width: 90px" class="ctr">色号</th>
+                <th style="width: 110px">仓库</th>
+                <th style="width: 100px" title="最近一次入库时指定的库位">库位</th>
+                <th style="width: 110px" class="num">结存</th>
+                <th style="width: 60px" class="ctr">单位</th>
+                <!-- 无 view.cost 权限时整列隐藏。后端已把成本字段置 null，
+                     这里同步藏掉，免得留一列永远是空的 -->
+                <th v-if="canViewCost" style="width: 110px" class="num">最近进价</th>
+                <th style="width: 150px">最后变动</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="row in balances"
+                :key="`${row.goodsId}-${row.colorCode}-${row.warehouseId}`"
+                tabindex="0"
+                :class="{ 'is-negative': row.qty < 0 }"
+                @dblclick="openDrawer(row)"
+                @keydown.enter="openDrawer(row)"
+              >
+                <td class="strong">{{ row.code }}</td>
+                <td :class="{ muted: !row.brand }">{{ row.brand || '—' }}</td>
+                <td>{{ row.spec }}</td>
+                <td class="ctr">
+                  <span class="batch" :class="{ 'batch--df': row.colorCode === 'DF' }">{{ row.colorCode }}</span>
+                </td>
+                <td class="muted">{{ row.warehouseName }}</td>
+                <td :class="{ muted: !row.location }">{{ row.location || '—' }}</td>
+                <td class="num strong" :class="{ 'is-danger': row.qty < 0 }">{{ row.qty.toLocaleString() }}</td>
+                <td class="ctr muted">{{ row.unit }}</td>
+                <td v-if="canViewCost" class="num" :class="{ muted: row.lastCostCents == null }">
+                  {{ row.lastCostCents == null ? '—' : `¥${(row.lastCostCents / 100).toFixed(2)}` }}
+                </td>
+                <td class="muted tnum">{{ row.updatedAt }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <footer class="fui-pagination-wrap">
+          <Pagination
+            :total="total"
+            :page="page"
+            :page-size="pageSize"
+            @change="onPageChange"
+            @update:page-size="onPageSizeChange"
+          />
+        </footer>
       </section>
     </div>
 
-    <!-- ── 3. 结存列表 ── -->
-    <section class="fui-list-card" aria-label="库存结存列表">
-      <header class="fui-list-header">
-        <div>
-          <h2 class="fui-header-title">结存明细</h2>
-          <p class="fui-header-subtitle">一行 = 一个「编号 × 色号 × 仓库」· 双击查看流水</p>
+    <!-- ── 盘点单 ── -->
+    <StockCountPanel
+      v-if="countsMounted" v-show="tab === 'counts'"
+      ref="countPanel"
+      @stats="countStats = $event"
+    >
+      <template #tabs>
+        <div class="seg" role="tablist">
+          <button type="button" role="tab" @click="tab = 'balances'">库存台账</button>
+          <button type="button" role="tab" class="on">盘点单</button>
         </div>
-        <span class="fui-count-display">
-          显示 <strong>{{ resultFrom }} - {{ resultTo }}</strong> / {{ total }} 项
-        </span>
-      </header>
-
-      <div class="fui-table-scroll">
-        <div v-if="loading" class="fui-empty-state">
-          <FluentIcon name="sync" :size="24" class="spin" />
-          <span>正在加载库存数据...</span>
-        </div>
-
-        <div v-else-if="balances.length === 0" class="fui-empty-state">
-          <FluentIcon name="box" :size="32" />
-          <strong>暂无库存记录</strong>
-          <span>
-            {{ hasFilters ? '请调整筛选条件或重置后重试' : '库存来自盘点建账与采购入库，先去开一张盘点单' }}
-          </span>
-          <Button v-if="!hasFilters" size="small" class="fui-btn-primary mt-2" @click="$router.push('/stock-counts')">
-            <FluentIcon name="add" :size="14" />
-            <span>去盘点建账</span>
-          </Button>
-        </div>
-
-        <table v-else class="fui-stock-table">
-          <thead>
-            <tr>
-              <th style="width: 120px">编号</th>
-              <th style="width: 110px">品牌</th>
-              <th style="width: 100px">规格</th>
-              <th style="width: 90px" class="ctr">色号</th>
-              <th style="width: 110px">仓库</th>
-              <th style="width: 100px" title="最近一次入库时指定的库位">库位</th>
-              <th style="width: 110px" class="num">结存</th>
-              <th style="width: 60px" class="ctr">单位</th>
-              <!-- 无 view.cost 权限时整列隐藏。后端已把成本字段置 null，
-                   这里同步藏掉，免得留一列永远是空的 -->
-              <th v-if="canViewCost" style="width: 110px" class="num">最近进价</th>
-              <th style="width: 150px">最后变动</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="row in balances"
-              :key="`${row.goodsId}-${row.colorCode}-${row.warehouseId}`"
-              tabindex="0"
-              :class="{ 'is-negative': row.qty < 0 }"
-              @dblclick="openDrawer(row)"
-              @keydown.enter="openDrawer(row)"
-            >
-              <td class="strong">{{ row.code }}</td>
-              <td :class="{ muted: !row.brand }">{{ row.brand || '—' }}</td>
-              <td>{{ row.spec }}</td>
-              <td class="ctr">
-                <span class="batch" :class="{ 'batch--df': row.colorCode === 'DF' }">{{ row.colorCode }}</span>
-              </td>
-              <td class="muted">{{ row.warehouseName }}</td>
-              <td :class="{ muted: !row.location }">{{ row.location || '—' }}</td>
-              <td class="num strong" :class="{ 'is-danger': row.qty < 0 }">{{ row.qty.toLocaleString() }}</td>
-              <td class="ctr muted">{{ row.unit }}</td>
-              <td v-if="canViewCost" class="num" :class="{ muted: row.lastCostCents == null }">
-                {{ row.lastCostCents == null ? '—' : `¥${(row.lastCostCents / 100).toFixed(2)}` }}
-              </td>
-              <td class="muted tnum">{{ row.updatedAt }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <footer class="fui-pagination-wrap">
-        <Pagination
-          :total="total"
-          :page="page"
-          :page-size="pageSize"
-          @change="onPageChange"
-          @update:page-size="onPageSizeChange"
-        />
-      </footer>
-    </section>
+      </template>
+    </StockCountPanel>
   </div>
 
   <StockMovementDrawer
@@ -396,6 +463,23 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 .bar-mini > i.is-danger { background-color: var(--fui-danger-fg); }
 
 .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+
+/* 一个页签的内容：工具栏 + 列表，高度撑满 */
+.tab-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
+
+/* ── 页签（与「采购入库」页同一套样式）── */
+.seg {
+  display: inline-flex; gap: 2px; padding: 3px; flex-shrink: 0;
+  background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2); border-radius: 6px;
+}
+.seg button {
+  height: 26px; padding: 0 12px; border: none; border-radius: 4px;
+  background: transparent; color: var(--fui-text-2);
+  font-family: inherit; font-size: 12.5px; cursor: pointer;
+  transition: background-color .12s ease, color .12s ease;
+}
+.seg button:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.seg button.on { background: var(--fui-neutral-bg-1); color: var(--fui-brand); font-weight: 600; box-shadow: var(--fui-shadow-subtle); cursor: default; }
 
 /* ── 工具栏：不做成卡片，控件直接落在画布上 ── */
 .fui-toolbar-row { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }

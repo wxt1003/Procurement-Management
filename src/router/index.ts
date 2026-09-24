@@ -6,7 +6,6 @@ import SupplierView from '../views/SupplierView.vue'
 import GoodsView from '../views/GoodsView.vue'
 import SpecProfileView from '../views/SpecProfileView.vue'
 import StockView from '../views/StockView.vue'
-import StockCountView from '../views/StockCountView.vue'
 import StockInboundView from '../views/StockInboundView.vue'
 import SalesOrderView from '../views/SalesOrderView.vue'
 import PurchaseView from '../views/PurchaseView.vue'
@@ -86,12 +85,12 @@ const routes = [
   {
     path: '/stock',
     component: StockView,
-    meta: { title: '库存台账', navKey: 'stock', keepAlive: true },
+    meta: { title: '库存管理', navKey: 'stock', keepAlive: true },
   },
   {
     path: '/stock-counts',
-    component: StockCountView,
-    meta: { title: '盘点单', navKey: 'stock' },
+    // 盘点单 2026-09-24 并入「库存管理」的「盘点单」页签；旧链接照旧能用
+    redirect: (to: RouteLocation) => ({ path: '/stock', query: { ...to.query, tab: 'counts' } }),
   },
   {
     path: '/stock-inbound',
