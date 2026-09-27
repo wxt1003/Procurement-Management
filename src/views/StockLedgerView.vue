@@ -146,8 +146,8 @@ const colorOptions = computed(() => [
   ...[...new Set(goodsCells.value.map(c => c.colorCode))].sort().map(value => ({ label: value, value })),
 ])
 
-/** 刚在编号框选中的商品的供货商。这件商品还没有结存格子时，标题靠它显示供货商 */
-const pickedSupplier = ref('')
+/** 刚在编号框选中的商品。这件商品还没有结存格子时，供货商 / 规格靠它显示 */
+const pickedGoods = ref<Goods | null>(null)
 
 async function load() {
   loading.value = true
@@ -193,14 +193,14 @@ useDataSyncRefresh(['stock'], async () => {
 })
 
 function onGoodsSelect(goods: Goods) {
-  pickedSupplier.value = goods.supplierName
+  pickedGoods.value = goods
   if (goods.id === state.goodsId) return
   // 换了商品，原来选的色号不一定还有
   applyQuery({ goodsId: goods.id, code: goods.code, colorCode: '' })
 }
 
 function onGoodsClear() {
-  pickedSupplier.value = ''
+  pickedGoods.value = null
   applyQuery({ goodsId: undefined, code: '', colorCode: '' })
 }
 
@@ -234,8 +234,17 @@ const closingPack = computed(() => {
 })
 
 const titleCode = computed(() => (state.goodsId ? state.code || rows.value[0]?.code || '' : ''))
-/** 编号会重名，标题上带着供货商才知道看的是哪一件 */
-const titleSupplier = computed(() => (state.goodsId ? goodsCells.value[0]?.supplierName || pickedSupplier.value : ''))
+/** 选中的那件商品（结存格子优先，没有格子时退回编号框里选中的商品） */
+const pickedForState = computed(() => (pickedGoods.value?.id === state.goodsId ? pickedGoods.value : null))
+/** 编号会重名，带着供货商才知道看的是哪一件 */
+const titleSupplier = computed(() => (state.goodsId ? goodsCells.value[0]?.supplierName || pickedForState.value?.supplierName || '' : ''))
+/** 规格连同单位（如「600×1200 mm」）；规格和单位取自同一来源，不拼两件货的 */
+const titleSpec = computed(() => {
+  if (!state.goodsId) return ''
+  const source = goodsCells.value[0]?.spec ? goodsCells.value[0] : pickedForState.value
+  if (!source?.spec) return ''
+  return source.specUnit ? `${source.spec} ${source.specUnit}` : source.spec
+})
 const titleWarehouse = computed(() => warehouses.value.find(w => w.id === state.warehouseId)?.name ?? '')
 const hasFilters = computed(() => Boolean(
   state.goodsId || state.code || state.colorCode || state.warehouseId || state.type
@@ -267,17 +276,8 @@ function goBack() {
   <div class="sk-page">
     <header class="sk-bar" role="region" aria-label="出入库流水">
       <div class="sk-heading">
-        <!-- 页面标题固定在首位；选定商品后，看的是哪一件跟在标题后面，不挤到标题前面 -->
         <div class="sk-title">
           <h1>出入库流水</h1>
-          <span v-if="titleCode" class="sk-scope">
-            <b class="tnum">{{ titleCode }}</b>
-            <template v-if="titleSupplier"><i>·</i>{{ titleSupplier }}</template>
-            <template v-if="state.colorCode">
-              <i>·</i><span class="batch" :class="{ 'batch--df': state.colorCode === 'DF' }">{{ state.colorCode }}</span>
-            </template>
-            <template v-if="titleWarehouse"><i>·</i>{{ titleWarehouse }}</template>
-          </span>
         </div>
         <p class="sk-desc">按时间正序 · 「结存」为该格子过完这一笔后的结存</p>
       </div>
@@ -337,6 +337,16 @@ function goBack() {
     </div>
 
     <div class="sk-summary" aria-label="汇总">
+      <!-- 选定商品后，看的是哪一件摆在汇总卡片最前面，统计数字跟在后面 -->
+      <div v-if="titleCode" class="sk-scope">
+        <span>型号<b class="tnum">{{ titleCode }}</b></span>
+        <span v-if="titleSupplier">供货商<b>{{ titleSupplier }}</b></span>
+        <span v-if="titleSpec">规格<b>{{ titleSpec }}</b></span>
+        <span v-if="state.colorCode">
+          色号<span class="batch" :class="{ 'batch--df': state.colorCode === 'DF' }">{{ state.colorCode }}</span>
+        </span>
+        <span v-if="titleWarehouse">仓库<b>{{ titleWarehouse }}</b></span>
+      </div>
       <template v-if="scoped && summary">
         <span>期初<b>{{ summary.openingQty.toLocaleString() }}</b></span>
         <span>本期入库<b class="is-in">{{ summary.inQty.toLocaleString() }}</b></span>
@@ -466,9 +476,13 @@ function goBack() {
 
 <style scoped src="../components/stock/stock-page.css"></style>
 <style scoped>
-.sk-scope { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--fui-text-2); white-space: nowrap; }
-.sk-scope b { font-weight: 600; color: var(--fui-text-1); }
-.sk-scope i { font-style: normal; color: var(--fui-text-3); }
+.sk-scope {
+  display: inline-flex; align-items: center; gap: 18px; white-space: nowrap;
+  padding-right: 22px; margin-right: 18px;
+  border-right: 1px solid var(--fui-stroke-2);
+}
+.sk-scope b:not(.tnum) { font-family: inherit; }
+.sk-scope .batch { margin-left: 4px; }
 
 .sk-summary {
   flex-shrink: 0;

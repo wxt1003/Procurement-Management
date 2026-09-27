@@ -646,6 +646,209 @@
   padding-bottom: 2px;
   color: #334155;
 }
+
+/* 下拉菜单（Actions / Create / Get Items From 共用） */
+.frappe-actions-row, .dn-dd-anchor { position: relative; }
+.dropdown-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 50;
+  min-width: 200px;
+  padding: 4px;
+  background: var(--frappe-surface);
+  border: 1px solid var(--frappe-border);
+  border-radius: var(--frappe-radius);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+}
+.dropdown-menu.show { display: block; }
+.dropdown-item {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--frappe-text-main);
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dropdown-item:hover { background: var(--frappe-surface-subtle); }
+.dropdown-item .hint { display: block; font-size: 11px; color: var(--frappe-text-muted); }
+.dropdown-divider { height: 1px; margin: 4px 0; background: var(--frappe-border); }
+
+/* ═══ 新建出库单 (New Delivery Note) ═══ */
+.dn-layout {
+  display: grid;
+  grid-template-columns: 188px minmax(0, 1fr);
+  gap: 20px;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+.dn-sidebar { font-size: 12px; color: var(--frappe-text-muted); padding-top: 4px; }
+.dn-side-group { padding: 10px 0; border-bottom: 1px solid var(--frappe-border); }
+.dn-side-group:first-child { padding-top: 0; }
+.dn-side-row { display: flex; align-items: center; justify-content: space-between; padding: 3px 0; }
+.dn-side-row .add { color: var(--frappe-text-light); cursor: pointer; font-size: 14px; line-height: 1; }
+.dn-side-row .add:hover { color: var(--frappe-blue); }
+.dn-side-meta { line-height: 1.7; }
+.dn-side-meta b { color: var(--frappe-text-main); font-weight: 500; }
+
+.dn-status {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px 9px; border-radius: 9999px;
+  font-size: 11.5px; font-weight: 600;
+}
+.dn-status.orange { background: #fff7ed; color: #c2410c; }
+.dn-status.red    { background: #fef2f2; color: #b91c1c; }
+.dn-status.blue   { background: #eff6ff; color: #1d4ed8; }
+.dark .dn-status.orange { background: rgba(245, 158, 11, .15); color: #fbbf24; }
+.dark .dn-status.red    { background: rgba(239, 68, 68, .15);  color: #f87171; }
+.dark .dn-status.blue   { background: rgba(59, 130, 246, .15); color: #60a5fa; }
+
+.dn-form-tabs {
+  display: flex; gap: 2px;
+  padding: 0 12px;
+  background: var(--frappe-surface);
+  border: 1px solid var(--frappe-border);
+  border-top: none;
+}
+.dn-form-tab {
+  padding: 9px 12px;
+  font-size: 12px; font-weight: 500; font-family: inherit;
+  color: var(--frappe-text-muted);
+  background: none; border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.dn-form-tab:hover { color: var(--frappe-text-main); }
+.dn-form-tab.active { color: var(--frappe-text-main); border-bottom-color: var(--frappe-text-main); font-weight: 600; }
+.dn-tab-pane { display: none; }
+.dn-tab-pane.active { display: block; }
+
+.dn-grid-3col { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 24px; }
+.dn-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.frappe-control .req { color: #dc2626; }
+.frappe-control .desc { font-size: 11px; color: var(--frappe-text-light); line-height: 1.4; }
+.frappe-control input[readonly], .frappe-control select:disabled, .frappe-control textarea[readonly] {
+  background: var(--frappe-surface-subtle); color: var(--frappe-text-muted);
+}
+.frappe-control textarea {
+  min-height: 64px; padding: 6px 8px; resize: vertical;
+  font-size: 12.5px; font-family: inherit;
+  border: 1px solid var(--frappe-border); border-radius: var(--frappe-radius);
+  background: var(--frappe-surface); color: var(--frappe-text-main); outline: none;
+}
+.frappe-control.has-error input, .frappe-control.has-error select { border-color: #ef4444; box-shadow: 0 0 0 2px rgba(239, 68, 68, .12); }
+.frappe-check { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--frappe-text-main); cursor: pointer; }
+.frappe-check input { width: 14px; height: 14px; margin: 0; accent-color: var(--frappe-dark-btn); }
+
+/* Link 字段下拉（Frappe Awesomplete） */
+.dn-link { position: relative; }
+.dn-link-dd {
+  display: none;
+  position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 40;
+  background: var(--frappe-surface);
+  border: 1px solid var(--frappe-border);
+  border-radius: var(--frappe-radius);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+  padding: 4px;
+}
+.dn-link-dd.show { display: block; }
+.dn-link-opt { padding: 6px 8px; border-radius: 4px; cursor: pointer; font-size: 12.5px; color: var(--frappe-text-main); }
+.dn-link-opt:hover { background: var(--frappe-surface-subtle); }
+.dn-link-opt small { display: block; font-size: 11px; color: var(--frappe-text-muted); }
+.dn-link-opt.is-action { color: var(--frappe-blue); border-top: 1px solid var(--frappe-border-subtle); }
+.dn-fetched {
+  font-size: 11.5px; color: var(--frappe-text-muted);
+  display: flex; gap: 10px; flex-wrap: wrap;
+}
+.dn-fetched b { color: var(--frappe-text-main); font-weight: 600; font-family: var(--fui-font-number); }
+.dn-fetched .warn { color: #c2410c; }
+
+/* 可编辑子表 (Editable Grid) */
+.dn-grid td { padding: 4px 6px; }
+.dn-grid th { padding: 7px 6px; }
+.dn-grid .cell-in {
+  width: 100%; height: 28px; padding: 0 6px;
+  font-size: 12.5px; font-family: inherit;
+  color: var(--frappe-text-main);
+  background: transparent;
+  border: 1px solid transparent; border-radius: 4px;
+  outline: none;
+}
+.dn-grid .cell-in:hover { border-color: var(--frappe-border); }
+.dn-grid .cell-in:focus { border-color: var(--frappe-blue); background: var(--frappe-surface); box-shadow: 0 0 0 2px var(--frappe-blue-subtle); }
+.dn-grid .cell-in.num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.dn-grid .cell-in.is-bad { border-color: #ef4444; color: #dc2626; }
+.dn-grid .sub { display: block; font-size: 10.5px; color: var(--frappe-text-light); padding: 0 6px; white-space: nowrap; }
+.dn-grid .sub.link { color: var(--frappe-blue); }
+.dn-grid .stock-ok { color: #16a34a; }
+.dn-grid .stock-bad { color: #dc2626; font-weight: 600; }
+.dn-grid tr.is-selected td { background: var(--frappe-blue-subtle); }
+.dn-grid .row-edit { color: var(--frappe-text-light); cursor: pointer; background: none; border: none; font-size: 13px; }
+.dn-grid .row-edit:hover { color: var(--frappe-blue); }
+.dn-grid-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--frappe-border-subtle);
+}
+.dn-grid-foot .left, .dn-grid-foot .right { display: flex; align-items: center; gap: 6px; }
+.frappe-btn.btn-sm { height: 26px; padding: 0 9px; font-size: 11.5px; }
+.dn-scan { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--frappe-border-subtle); }
+.dn-scan input {
+  width: 320px; height: 28px; padding: 0 8px;
+  font-size: 12.5px; font-family: inherit;
+  border: 1px solid var(--frappe-border); border-radius: var(--frappe-radius);
+  background: var(--frappe-surface); color: var(--frappe-text-main); outline: none;
+}
+.dn-scan span { font-size: 11px; color: var(--frappe-text-light); }
+
+.dn-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.dn-total-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 12.5px; }
+.dn-total-row span:first-child { color: var(--frappe-text-muted); }
+.dn-total-row .v { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; color: var(--frappe-text-main); }
+.dn-total-row input { width: 110px; text-align: right; font-family: var(--fui-font-number); }
+.dn-total-row.grand { border-top: 1px solid var(--frappe-border); margin-top: 4px; padding-top: 8px; font-weight: 700; font-size: 14px; }
+.dn-total-row.grand span:first-child { color: var(--frappe-text-main); }
+.dn-in-words { font-size: 11.5px; color: var(--frappe-text-muted); margin-top: 6px; text-align: right; }
+
+.dn-comment { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; }
+.dn-avatar {
+  width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+  background: var(--frappe-surface-subtle); border: 1px solid var(--frappe-border);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 600; color: var(--frappe-text-muted);
+}
+.dn-comment textarea {
+  flex: 1; min-height: 38px; padding: 8px 10px;
+  font-size: 12.5px; font-family: inherit; resize: vertical;
+  border: 1px solid var(--frappe-border); border-radius: var(--frappe-radius);
+  background: var(--frappe-surface); color: var(--frappe-text-main); outline: none;
+}
+
+.dn-msg-list { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.8; color: var(--frappe-text-main); }
+.dn-kbd {
+  display: inline-block; padding: 0 5px; margin-left: 4px;
+  font-size: 10.5px; font-family: var(--fui-font-number);
+  border: 1px solid currentColor; border-radius: 3px; opacity: .6;
+}
+.dn-toast {
+  position: fixed; right: 20px; bottom: 20px; z-index: 120;
+  padding: 10px 14px;
+  background: var(--frappe-dark-btn); color: #fff;
+  border-radius: var(--frappe-radius);
+  font-size: 12.5px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+  opacity: 0; transform: translateY(8px); transition: all .2s ease;
+  pointer-events: none;
+}
+.dark .dn-toast { color: #0f172a; }
+.dn-toast.show { opacity: 1; transform: none; }
+
+@media (max-width: 900px) {
+  .dn-layout { grid-template-columns: minmax(0, 1fr); }
+  .dn-sidebar { display: none; }
+  .dn-grid-3col, .dn-totals { grid-template-columns: minmax(0, 1fr); }
+}
 </style>
 </head>
 <body>
@@ -662,11 +865,12 @@
 <!-- 场景切换选项卡 -->
 <div class="pt-tabs">
   <button class="pt-tab active" data-s="s1">S1: 出库与退货列表 (List View & Filter)</button>
-  <button class="pt-tab" data-s="s2">S2: 单据表单与关联看板 (Form View & Connections)</button>
-  <button class="pt-tab" data-s="s3">S3: 跨单合并退货 (The "Get Items From" 机制)</button>
-  <button class="pt-tab" data-s="s4">S4: 统一打印单凭证 (Standard Print Format)</button>
-  <button class="pt-tab" data-s="s5">S5: Cancel & Amend 撤销改单 (ERPNext 审计哲学)</button>
-  <button class="pt-tab" data-s="s6">S6: 架构对照与设计决策矩阵</button>
+  <button class="pt-tab" data-s="s-new">S2: 新建出库单 (New Delivery Note · Save → Submit)</button>
+  <button class="pt-tab" data-s="s2">S3: 单据表单与关联看板 (Form View & Connections)</button>
+  <button class="pt-tab" data-s="s3">S4: 跨单合并退货 (The "Get Items From" 机制)</button>
+  <button class="pt-tab" data-s="s4">S5: 统一打印单凭证 (Standard Print Format)</button>
+  <button class="pt-tab" data-s="s5">S6: Cancel & Amend 撤销改单 (ERPNext 审计哲学)</button>
+  <button class="pt-tab" data-s="s6">S7: 架构对照与设计决策矩阵</button>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════════
@@ -754,7 +958,7 @@
         <div class="dropdown-item" onclick="alert('批量打印选中的单据')">🖨️ 批量打印</div>
       </div>
       <!-- 核心新建按钮 -->
-      <button class="frappe-btn frappe-btn-primary" onclick="alert('呼出新建出库单 (New Delivery Note)')">+ Add Delivery Note</button>
+      <button class="frappe-btn frappe-btn-primary" onclick="dnNew()">+ Add Delivery Note<span class="dn-kbd">Ctrl+B</span></button>
     </div>
   </div>
 
@@ -964,6 +1168,344 @@
     </table>
   </div>
 </div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     S2(new): New Delivery Note (ERPNext 新建出库单 · Save → Submit 两段式)
+     ══════════════════════════════════════════════════════════════════ -->
+<div class="pt-screen" id="s-new">
+  <div class="pt-note">
+    <strong>💡 ERPNext「新建单据」的设计哲学：新建和查看是同一张 Form，只是 docstatus 不同</strong>
+    <ul>
+      <li><strong>同一张表单走完一生</strong>：新建不是弹窗、不是向导，而是一张空的 Delivery Note Form（<code>docstatus = 0</code>）。保存后原地变成草稿，提交后原地变成只读单据（S3 的样子）。勾选 <code>Is Return</code> 就是退货单（S4）——一个 DocType，一套字段。</li>
+      <li><strong>Save 与 Submit 两段式</strong>：<code>Save</code> 只存草稿、分配单号，<strong>不动库存、不记账</strong>，可以反复改；<code>Submit</code> 才过账（写 Stock Ledger、计入工地账本应收），之后只读，改错只能 Cancel &amp; Amend（S6）。改过没保存时，状态胶囊回到橙色 <code>Not Saved</code>。</li>
+      <li><strong>从上游拉，不手抄</strong>：<code>Get Items From ▼ → Sales Order</code> 把销售订单里还没发完的行拉进来，每行记住 <code>against_sales_order</code>，订单的「已发货」自动累计。</li>
+      <li><strong>表头默认值下沉到行</strong>：<code>Set Source Warehouse</code> 改了，所有行的仓库一起改；行上仍可单独改。行上实时显示该仓该色号的可用库存——<strong>草稿只提示，Submit 才硬拦截</strong>（库存不足弹 Insufficient Stock）。</li>
+      <li><strong>必填校验集中在 Save</strong>：不在每个格子上逐个报错打断录入，点 Save 时一次列出全部缺失字段（Missing Fields）；空白行 Frappe 会在保存时自动丢弃。</li>
+    </ul>
+  </div>
+
+  <div class="dn-layout">
+    <!-- Frappe Form Sidebar -->
+    <aside class="dn-sidebar" aria-label="单据侧栏">
+      <div class="dn-side-group">
+        <div class="dn-side-row"><span>分配给 (Assigned To)</span><span class="add" title="分配">+</span></div>
+        <div class="dn-side-row"><span>附件 (Attachments)</span><span class="add" title="上传附件">+</span></div>
+        <div class="dn-side-row"><span>标签 (Tags)</span><span class="add" title="加标签">+</span></div>
+        <div class="dn-side-row"><span>共享 (Share)</span><span class="add" title="共享">+</span></div>
+      </div>
+      <div class="dn-side-group dn-side-meta" id="dn-side-meta">
+        <div>尚未保存</div>
+      </div>
+      <div class="dn-side-group dn-side-meta">
+        <div>快捷键</div>
+        <div><b>Ctrl+S</b> 保存 / 提交</div>
+        <div><b>Ctrl+B</b> 新建同类单据</div>
+        <div><b>Ctrl+G</b> 子表加一行</div>
+      </div>
+    </aside>
+
+    <main style="min-width:0">
+      <!-- Form Page Head -->
+      <div class="frappe-page-head">
+        <div>
+          <div class="frappe-breadcrumbs">
+            <a href="#">Stock (库存管理)</a>
+            <span>/</span>
+            <a href="#" onclick="switchToTab('s1');return false">Delivery Note</a>
+            <span>/</span>
+            <span id="dn-crumb">New</span>
+          </div>
+          <div class="frappe-title-row">
+            <h2 class="frappe-title" id="dn-title">New Delivery Note 1</h2>
+            <span class="dn-status orange" id="dn-status">Not Saved</span>
+          </div>
+        </div>
+        <div class="frappe-actions-row" id="dn-actions"></div>
+      </div>
+
+      <!-- Form Dashboard Headline -->
+      <div id="dn-headline" style="display:none;padding:9px 16px;font-size:12px;border:1px solid var(--frappe-border);border-top:none"></div>
+
+      <!-- Form Tabs (v14+) -->
+      <div class="dn-form-tabs" role="tablist">
+        <button class="dn-form-tab active" data-pane="details">Details (明细)</button>
+        <button class="dn-form-tab" data-pane="address">Address &amp; Contact (收货)</button>
+        <button class="dn-form-tab" data-pane="transport">Transport (送货)</button>
+        <button class="dn-form-tab" data-pane="more">More Info (更多)</button>
+      </div>
+
+      <!-- ── Tab: Details ── -->
+      <div class="dn-tab-pane active" id="dn-pane-details">
+        <div class="frappe-section" style="border-radius:0;border-top:none;margin-bottom:0">
+          <div class="frappe-section-body">
+            <div class="dn-grid-3col">
+              <div class="dn-col">
+                <div class="frappe-control">
+                  <label>Series (编号规则) <span class="req">*</span></label>
+                  <select id="dn-series" data-lock>
+                    <option>MAT-DN-.YYYY.-.MMDD.-.####</option>
+                    <option>MAT-DN-RET-.YYYY.-.####</option>
+                  </select>
+                </div>
+                <div class="frappe-control dn-link" id="dn-ctl-customer">
+                  <label>Customer (客户) <span class="req">*</span></label>
+                  <input id="dn-customer" data-lock autocomplete="off" placeholder="输入姓名 / 电话 / 工地搜索…">
+                  <div class="dn-link-dd" id="dn-customer-dd"></div>
+                  <div class="dn-fetched" id="dn-customer-info"></div>
+                </div>
+              </div>
+
+              <div class="dn-col">
+                <div class="frappe-control" id="dn-ctl-ledger">
+                  <label>Site Ledger (工地账本) <span class="req">*</span></label>
+                  <select id="dn-ledger" data-lock disabled><option value="">先选客户</option></select>
+                  <span class="desc">按客户过滤；决定送货地址与应收记到哪本账</span>
+                </div>
+                <div class="frappe-control">
+                  <label>Posting Date / Time (过账日期)</label>
+                  <div style="display:flex;gap:6px">
+                    <input type="date" id="dn-posting-date" value="2026-09-27" readonly style="flex:1">
+                    <input type="time" id="dn-posting-time" value="10:42" readonly style="width:96px">
+                  </div>
+                  <label class="frappe-check" style="font-weight:400">
+                    <input type="checkbox" id="dn-edit-posting" data-lock> Edit Posting Date and Time（补录昨天的单）
+                  </label>
+                </div>
+              </div>
+
+              <div class="dn-col">
+                <div class="frappe-control" id="dn-ctl-warehouse">
+                  <label>Set Source Warehouse (发货仓库) <span class="req">*</span></label>
+                  <select id="dn-warehouse" data-lock>
+                    <option>渝北主仓库 - CQ-WH01</option>
+                    <option>南岸分仓 - CQ-WH02</option>
+                  </select>
+                  <span class="desc">改这里会同步改所有明细行</span>
+                </div>
+                <div class="frappe-control">
+                  <label>Price List (价目表)</label>
+                  <select id="dn-price-list" data-lock>
+                    <option value="1">家装零售价</option>
+                    <option value="0.9">工程批发价</option>
+                  </select>
+                  <span class="desc">随客户带出；只影响之后新加的行</span>
+                </div>
+                <label class="frappe-check">
+                  <input type="checkbox" id="dn-is-return" data-lock> Is Return (这是一张退货单)
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Items Child Table -->
+        <div class="frappe-section" style="border-radius:0;border-top:none;margin-bottom:0">
+          <div class="frappe-section-head">
+            <span>Items (出库明细)</span>
+            <span style="font-size:11px;font-weight:400;color:var(--frappe-text-muted)" id="dn-items-hint">可用库存按「行仓库 + 色号」实时计算，草稿不占用</span>
+          </div>
+          <div class="dn-scan" id="dn-scan-wrap">
+            <input id="dn-scan" data-lock placeholder="Scan Barcode (扫码或输入编号回车)">
+            <span>同一编号 + 色号再扫一次 = 数量 +1；试试 88608、48200、60120、JS-801</span>
+          </div>
+          <div style="overflow-x:auto">
+            <table class="frappe-child-table dn-grid">
+              <thead>
+                <tr>
+                  <th style="width:30px" class="ctr"><input type="checkbox" id="dn-sel-all" data-lock></th>
+                  <th style="width:32px">No.</th>
+                  <th style="width:120px">Item Code <span class="req" style="color:#dc2626">*</span></th>
+                  <th>Item Name (品名 / 规格)</th>
+                  <th style="width:100px">色号 (Batch) <span style="color:#dc2626">*</span></th>
+                  <th style="width:150px">Warehouse</th>
+                  <th class="num" style="width:96px">Qty <span style="color:#dc2626">*</span></th>
+                  <th style="width:40px">UOM</th>
+                  <th class="num" style="width:90px">Rate</th>
+                  <th class="num" style="width:96px">Amount</th>
+                  <th class="num" style="width:84px">可用库存</th>
+                </tr>
+              </thead>
+              <tbody id="dn-items-body"></tbody>
+            </table>
+          </div>
+          <div class="dn-grid-foot" id="dn-grid-foot">
+            <div class="left">
+              <button class="frappe-btn btn-sm" onclick="dnAddRow()">+ Add Row</button>
+              <button class="frappe-btn btn-sm frappe-btn-danger" id="dn-del-rows" style="display:none" onclick="dnDeleteSelected()">Delete</button>
+            </div>
+            <div class="right" style="font-size:11px;color:var(--frappe-text-light)">
+              空白行保存时自动丢弃
+            </div>
+          </div>
+        </div>
+
+        <!-- Totals -->
+        <div class="frappe-section" style="border-radius:0 0 var(--frappe-radius) var(--frappe-radius);border-top:none">
+          <div class="frappe-section-head"><span>Totals (合计)</span></div>
+          <div class="frappe-section-body">
+            <div class="dn-totals">
+              <div>
+                <div class="dn-total-row"><span>Total Quantity (总数量)</span><span class="v" id="dn-total-qty">0</span></div>
+                <div class="dn-total-row"><span>行数</span><span class="v" id="dn-total-lines">0</span></div>
+              </div>
+              <div>
+                <div class="dn-total-row"><span>Total (合计)</span><span class="v" id="dn-total">¥0.00</span></div>
+                <div class="dn-total-row frappe-control" style="flex-direction:row">
+                  <span>Additional Discount (整单优惠)</span>
+                  <input id="dn-discount" data-lock class="tnum" value="0">
+                </div>
+                <div class="dn-total-row"><span>Rounding Adjustment (抹零)</span><span class="v" id="dn-rounding">¥0.00</span></div>
+                <div class="dn-total-row grand"><span>Rounded Total (应收)</span><span class="v" id="dn-grand">¥0.00</span></div>
+                <div class="dn-in-words" id="dn-words">In Words：零元整</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Tab: Address & Contact ── -->
+      <div class="dn-tab-pane" id="dn-pane-address">
+        <div class="frappe-section" style="border-radius:0 0 var(--frappe-radius) var(--frappe-radius);border-top:none">
+          <div class="frappe-section-body">
+            <div class="frappe-grid-2col">
+              <div class="frappe-control">
+                <label>Shipping Address (送货地址)</label>
+                <textarea id="dn-address" data-lock readonly placeholder="选了工地账本后自动带出"></textarea>
+                <span class="desc">从工地账本带出（fetch_from）。改地址请改账本，这里不单独维护</span>
+              </div>
+              <div class="dn-col">
+                <div class="frappe-control">
+                  <label>Contact Person (现场收货人)</label>
+                  <input id="dn-contact" data-lock placeholder="默认带出客户本人">
+                </div>
+                <div class="frappe-control">
+                  <label>Contact Mobile (收货电话)</label>
+                  <input id="dn-mobile" data-lock>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Tab: Transport ── -->
+      <div class="dn-tab-pane" id="dn-pane-transport">
+        <div class="frappe-section" style="border-radius:0 0 var(--frappe-radius) var(--frappe-radius);border-top:none">
+          <div class="frappe-section-body">
+            <div class="dn-grid-3col">
+              <div class="frappe-control">
+                <label>Transporter (承运方式)</label>
+                <select data-lock><option>自有车辆送货</option><option>第三方货运</option><option>客户自提</option></select>
+              </div>
+              <div class="frappe-control">
+                <label>Driver (司机)</label>
+                <input data-lock placeholder="例如：老周">
+              </div>
+              <div class="frappe-control">
+                <label>Vehicle No (车牌)</label>
+                <input data-lock placeholder="渝A·XXXXX">
+              </div>
+              <div class="frappe-control">
+                <label>Delivery Date (预计送达)</label>
+                <input type="date" data-lock value="2026-09-27">
+              </div>
+              <div class="frappe-control">
+                <label>Unloading (卸货要求)</label>
+                <select data-lock><option>送到楼下</option><option>送货上楼（有电梯）</option><option>送货上楼（步梯，另计搬运费）</option></select>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Tab: More Info ── -->
+      <div class="dn-tab-pane" id="dn-pane-more">
+        <div class="frappe-section" style="border-radius:0 0 var(--frappe-radius) var(--frappe-radius);border-top:none">
+          <div class="frappe-section-body">
+            <div class="frappe-grid-2col">
+              <div class="dn-col">
+                <div class="frappe-control">
+                  <label>Sales Person (业务员)</label>
+                  <select data-lock><option>张三</option><option>李四</option></select>
+                </div>
+                <div class="frappe-control">
+                  <label>Letter Head (打印抬头)</label>
+                  <select data-lock><option>重庆华亿陶瓷有限公司</option></select>
+                </div>
+              </div>
+              <div class="dn-col">
+                <div class="frappe-control">
+                  <label>Remarks (备注 · 打印在单据上)</label>
+                  <textarea data-lock placeholder="例如：同色号不够请先电话确认"></textarea>
+                </div>
+                <div class="frappe-control">
+                  <label>Internal Note (内部备注 · 不打印)</label>
+                  <textarea data-lock></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Activity & Comments -->
+      <div class="frappe-section">
+        <div class="frappe-section-head"><span>Activity (活动)</span></div>
+        <div class="frappe-section-body">
+          <div class="frappe-timeline" id="dn-timeline" style="margin-top:0"></div>
+          <div class="dn-comment">
+            <span class="dn-avatar">张</span>
+            <textarea placeholder="添加评论，@ 同事会通知对方（保存后可用）"></textarea>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- 新建出库单：通用消息框 (frappe.msgprint / frappe.confirm) -->
+<div class="frappe-modal-overlay" id="dn-dialog" style="display:none">
+  <div class="frappe-modal" style="width:480px">
+    <div class="frappe-modal-head">
+      <h3 id="dn-dialog-title"></h3>
+      <button class="frappe-modal-close" onclick="dnCloseDialog()">×</button>
+    </div>
+    <div class="frappe-modal-body" id="dn-dialog-body" style="font-size:12.5px;line-height:1.7;color:var(--frappe-text-main)"></div>
+    <div class="frappe-modal-foot" id="dn-dialog-foot"></div>
+  </div>
+</div>
+
+<!-- 新建出库单：Get Items From Sales Order (MultiSelectDialog) -->
+<div class="frappe-modal-overlay" id="dn-so-modal" style="display:none">
+  <div class="frappe-modal">
+    <div class="frappe-modal-head">
+      <h3>Select Sales Orders (选择要发货的销售订单)</h3>
+      <button class="frappe-modal-close" onclick="dnCloseSoModal()">×</button>
+    </div>
+    <div class="frappe-modal-body">
+      <p style="font-size:12px;color:var(--frappe-text-muted);margin:0 0 10px" id="dn-so-filter"></p>
+      <table class="frappe-child-table">
+        <thead>
+          <tr>
+            <th style="width:30px"></th>
+            <th style="width:150px">销售订单</th>
+            <th style="width:90px">客户</th>
+            <th style="width:84px">下单日期</th>
+            <th>待发货明细</th>
+          </tr>
+        </thead>
+        <tbody id="dn-so-body"></tbody>
+      </table>
+    </div>
+    <div class="frappe-modal-foot">
+      <span style="flex:1;font-size:11.5px;color:var(--frappe-text-muted)">只列出已提交、还有未发完行的订单；带过来的是「订单量 − 已发量」</span>
+      <button class="frappe-btn" onclick="dnCloseSoModal()">Cancel</button>
+      <button class="frappe-btn frappe-btn-primary" onclick="dnPullSalesOrders()">Get Items</button>
+    </div>
+  </div>
+</div>
+
+<div class="dn-toast" id="dn-toast"></div>
 
 <!-- ══════════════════════════════════════════════════════════════════
      S2: Delivery Note Form View & Connections (表单与关系看板)
@@ -1710,6 +2252,15 @@
               </td>
             </tr>
             <tr>
+              <td class="strong">新建与过账</td>
+              <td>
+                <strong>同一张 Form + Save / Submit 两段式</strong>：新建就是空表单（<code>docstatus=0</code>），Save 存草稿、分配单号、不动库存；Submit 才过账并变只读。必填项在 Save 时集中校验，库存在 Submit 时硬校验。
+              </td>
+              <td class="muted">
+                新建用弹窗或向导，点「确定」一步到位直接扣库存；没有草稿态，填到一半不能存，录错了只能事后红冲。
+              </td>
+            </tr>
+            <tr>
               <td class="strong">单据血缘追踪</td>
               <td>
                 <strong>Connections Dashboard 标配看板</strong>：基于外键关系自动生成直观磁贴，自动统计双向引用单据。
@@ -1845,6 +2396,746 @@ function triggerFrappeAmend() {
     switchToTab('s1');
   };
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   S2: 新建出库单 (New Delivery Note)
+   状态机：new(Not Saved) → Save → draft(Draft) → 改动 → Not Saved → Save → Submit → submitted(To Bill)
+   ══════════════════════════════════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+
+const WAREHOUSES = ['渝北主仓库 - CQ-WH01', '南岸分仓 - CQ-WH02'];
+
+const ITEMS = {
+  '88608':  { name: '通体大理石瓷砖', spec: '800×800 mm', uom: '片', perBox: 3, rate: 46 },
+  '48200':  { name: '高档柔光内墙砖', spec: '400×800 mm', uom: '片', perBox: 8, rate: 22.5 },
+  '60120':  { name: '高光门槛石瓷砖', spec: '600×1200 mm', uom: '片', perBox: 2, rate: 108 },
+  'JS-801': { name: '强力瓷砖胶', spec: '20kg/包', uom: '包', perBox: 0, rate: 25 },
+};
+
+/** 可用库存：仓库 → 编号 → 色号 → 数量 */
+const STOCK = {
+  '渝北主仓库 - CQ-WH01': { '88608': { A1: 120, A3: 36 }, '48200': { DF: 260, B1: 40 }, '60120': { B2: 18 }, 'JS-801': { '通用': 300 } },
+  '南岸分仓 - CQ-WH02':   { '88608': { A3: 200 }, '48200': { DF: 80 }, '60120': {}, 'JS-801': { '通用': 60 } },
+};
+
+const CUSTOMERS = [
+  { id: '唐老师', phone: '138****9921', priceFactor: '1', outstanding: 6170,
+    ledgers: [{ name: '龙湖花千树2期1栋2单元702 (账本 #102)', address: '重庆市渝北区龙湖花千树2期1栋2单元702' }] },
+  { id: '王女士', phone: '139****0417', priceFactor: '1', outstanding: 0,
+    ledgers: [{ name: '海语江山11栋27-7 (账本 #115)', address: '重庆市南岸区海语江山11栋27-7' }] },
+  { id: '渝欣装饰工程部', phone: '023-6770XXXX', priceFactor: '0.9', outstanding: 48200,
+    ledgers: [
+      { name: '金科天元道3期 (账本 #120)', address: '重庆市渝北区金科天元道3期售楼部旁工地' },
+      { name: '融创春晖十里 (账本 #121)', address: '重庆市江北区融创春晖十里12号楼' },
+    ] },
+];
+
+const SALES_ORDERS = [
+  { id: 'SO-2026-0925-0006', customer: '唐老师', date: '2026-09-25',
+    items: [{ code: '88608', batch: 'A1', qty: 60, delivered: 0, rate: 46 }, { code: '60120', batch: 'B2', qty: 6, delivered: 0, rate: 108 }] },
+  { id: 'SO-2026-0926-0007', customer: '唐老师', date: '2026-09-26',
+    items: [{ code: 'JS-801', batch: '通用', qty: 10, delivered: 0, rate: 25 }] },
+  { id: 'SO-2026-0922-0003', customer: '渝欣装饰工程部', date: '2026-09-22',
+    items: [{ code: '48200', batch: 'DF', qty: 300, delivered: 120, rate: 20.25 }, { code: '88608', batch: 'A3', qty: 150, delivered: 0, rate: 41.4 }] },
+  { id: 'SO-2026-0924-0004', customer: '王女士', date: '2026-09-24',
+    items: [{ code: '48200', batch: 'DF', qty: 45, delivered: 45, rate: 70 }] },
+];
+
+const DN = { status: 'new', dirty: true, name: '', newCount: 1, dailySeq: 0, customer: null, rows: [], log: [] };
+
+function fmtMoney(n) {
+  const text = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return (n < 0 ? '-¥' : '¥') + text;
+}
+function num(v) { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; }
+function nowTime() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function headerWh() { return $('dn-warehouse').value; }
+function stockOf(wh, code, batch) { return (STOCK[wh] && STOCK[wh][code] && STOCK[wh][code][batch]) || 0; }
+function emptyRow() { return { code: '', batch: '', wh: headerWh(), qty: '', rate: '', against: '', sel: false }; }
+function isBlank(r) { return !r.code && !num(r.qty); }
+
+function boxText(code, qty) {
+  const it = ITEMS[code];
+  if (!it || !it.perBox || qty < it.perBox) return '';
+  const boxes = Math.floor(qty / it.perBox), rest = qty % it.perBox;
+  return `折合 ${boxes}箱${rest ? rest + it.uom : ''}`;
+}
+
+/** 人民币大写（打印单 In Words 用） */
+function rmbUpper(n) {
+  const digits = '零壹贰叁肆伍陆柒捌玖', units = ['', '拾', '佰', '仟'], bigs = ['', '万', '亿'];
+  const cents = Math.round(Math.abs(n) * 100), intVal = Math.floor(cents / 100);
+  const jiao = Math.floor(cents / 10) % 10, fen = cents % 10;
+  let s = '';
+  if (intVal > 0) {
+    const str = String(intVal);
+    let zeros = 0;
+    for (let i = 0; i < str.length; i++) {
+      const d = +str[i], p = str.length - 1 - i;
+      if (d === 0) zeros++;
+      else { if (zeros) s += '零'; zeros = 0; s += digits[d] + units[p % 4]; }
+      if (p % 4 === 0 && zeros < 4) s += bigs[p / 4];
+    }
+    s += '元';
+  }
+  if (!jiao && !fen) return (s || '零元') + '整';
+  if (jiao) s += digits[jiao] + '角';
+  else if (intVal) s += '零';
+  if (fen) s += digits[fen] + '分';
+  return s;
+}
+
+/* ── 渲染 ── */
+function dnRender() {
+  dnRenderHead();
+  dnRenderRows();
+  dnRenderTotals();
+  dnRenderTimeline();
+}
+
+function dnRenderHead() {
+  const submitted = DN.status === 'submitted';
+  $('dn-title').textContent = DN.name || `New Delivery Note ${DN.newCount}`;
+  $('dn-crumb').textContent = DN.name || 'New';
+
+  const pill = $('dn-status');
+  if (submitted) { pill.className = 'dn-status orange'; pill.textContent = 'To Bill'; }
+  else if (DN.dirty) { pill.className = 'dn-status orange'; pill.textContent = 'Not Saved'; }
+  else { pill.className = 'dn-status red'; pill.textContent = 'Draft'; }
+
+  $('dn-actions').innerHTML = dnActionsHtml();
+
+  const headline = $('dn-headline');
+  if (submitted) {
+    const lines = DN.rows.length, grand = dnTotals().rounded;
+    headline.style.display = 'block';
+    headline.style.background = 'rgba(16, 185, 129, 0.08)';
+    headline.innerHTML = `✅ 已过账：扣减库存 <strong>${lines}</strong> 行，计入「${$('dn-ledger').value}」应收 <strong>${fmtMoney(grand)}</strong>。单据已只读，改错请 Cancel → Amend（见 S6）。
+      <a href="#" style="color:var(--frappe-blue);margin-left:6px" onclick="switchToTab('s2');return false">查看关联看板 (S3) →</a>`;
+  } else if (DN.status === 'draft') {
+    headline.style.display = 'block';
+    headline.style.background = 'var(--frappe-blue-subtle)';
+    headline.innerHTML = '📝 草稿<strong>不扣库存、不记账</strong>，可以随时改。确认无误后点 <strong>Submit</strong> 过账。';
+  } else {
+    headline.style.display = 'none';
+  }
+
+  $('dn-side-meta').innerHTML = DN.name
+    ? `<div><b>${DN.name}</b></div><div>张三 创建 · 刚刚</div><div>最后修改：张三 · 刚刚</div>`
+    : '<div>尚未保存</div><div>保存后分配单号</div>';
+
+  // 已提交 → 整张表单只读
+  document.querySelectorAll('#s-new [data-lock]').forEach(el => {
+    if (el.tagName === 'SELECT' || el.type === 'checkbox') el.disabled = submitted;
+    else el.readOnly = submitted;
+  });
+  $('dn-ledger').disabled = submitted || !DN.customer;
+  $('dn-address').readOnly = true;
+  const lockPosting = submitted || !$('dn-edit-posting').checked;
+  $('dn-posting-date').readOnly = lockPosting;
+  $('dn-posting-time').readOnly = lockPosting;
+  $('dn-scan-wrap').style.display = submitted ? 'none' : 'flex';
+  $('dn-grid-foot').style.display = submitted ? 'none' : 'flex';
+  $('dn-sel-all').style.visibility = submitted ? 'hidden' : 'visible';
+}
+
+function dnActionsHtml() {
+  const more = `
+    <span class="dn-dd-anchor" style="display:inline-flex">
+      <button class="frappe-btn" onclick="toggleDropdown(event,'dd-dn-more')" title="更多">···</button>
+      <div class="dropdown-menu" id="dd-dn-more">
+        <div class="dropdown-item" onclick="dnDuplicate()">Duplicate (复制为新单)</div>
+        ${DN.status === 'draft' ? '<div class="dropdown-divider"></div><div class="dropdown-item" style="color:#dc2626" onclick="dnDeleteDraft()">Delete (删除草稿)</div>' : ''}
+      </div>
+    </span>`;
+
+  if (DN.status === 'submitted') {
+    return `
+      <button class="frappe-btn" onclick="switchToTab('s4')">🖨️ Print</button>
+      <span class="dn-dd-anchor" style="display:inline-flex">
+        <button class="frappe-btn" onclick="toggleDropdown(event,'dd-dn-create')">Create ▼</button>
+        <div class="dropdown-menu" id="dd-dn-create">
+          <div class="dropdown-item" onclick="switchToTab('s3')">↩️ Sales Return (销售退货)<span class="hint">从本单拉明细，逐行关联原单</span></div>
+          <div class="dropdown-item" onclick="dnToast('原型不演示：生成 Sales Invoice')">💰 Sales Invoice (开票)</div>
+        </div>
+      </span>
+      <button class="frappe-btn" onclick="switchToTab('s5')">Cancel</button>
+      ${more}`;
+  }
+
+  const getItems = `
+    <span class="dn-dd-anchor" style="display:inline-flex">
+      <button class="frappe-btn" onclick="toggleDropdown(event,'dd-dn-get')">Get Items From ▼</button>
+      <div class="dropdown-menu" id="dd-dn-get">
+        <div class="dropdown-item" onclick="dnOpenSoModal()">📄 Sales Order (销售订单)<span class="hint">拉未发完的行，记住来源订单</span></div>
+        <div class="dropdown-item" onclick="dnToast('原型不演示：从报价单拉取')">🧾 Quotation (报价单)</div>
+      </div>
+    </span>`;
+  const primary = DN.dirty
+    ? '<button class="frappe-btn frappe-btn-primary" onclick="dnSave()">Save<span class="dn-kbd">Ctrl+S</span></button>'
+    : '<button class="frappe-btn frappe-btn-primary" onclick="dnSubmit()">Submit<span class="dn-kbd">Ctrl+S</span></button>';
+  return getItems + more + primary;
+}
+
+function dnRenderRows() {
+  const body = $('dn-items-body');
+  const editable = DN.status !== 'submitted';
+  if (!DN.rows.length) {
+    body.innerHTML = `<tr><td colspan="11" style="text-align:center;color:var(--frappe-text-light);padding:18px">
+      没有明细行。点 Add Row、扫码，或 Get Items From → Sales Order</td></tr>`;
+    dnSyncSelection();
+    return;
+  }
+  body.innerHTML = DN.rows.map((r, i) => editable ? dnEditableRow(r, i) : dnReadonlyRow(r, i)).join('');
+  if (editable) dnRefreshDerived();
+  dnSyncSelection();
+}
+
+function dnEditableRow(r, i) {
+  const it = ITEMS[r.code];
+  const badCode = r.code && !it;
+  const batches = it ? Object.entries((STOCK[r.wh] && STOCK[r.wh][r.code]) || {}) : [];
+  if (r.batch && !batches.some(([b]) => b === r.batch)) batches.push([r.batch, 0]);
+  const batchOpts = `<option value="">${it ? (batches.length ? '选择色号' : '该仓无货') : '—'}</option>`
+    + batches.map(([b, q]) => `<option value="${b}" ${b === r.batch ? 'selected' : ''}>${b} · ${q}</option>`).join('');
+  const whOpts = WAREHOUSES.map(w => `<option ${w === r.wh ? 'selected' : ''}>${w}</option>`).join('');
+  return `
+    <tr class="${r.sel ? 'is-selected' : ''}">
+      <td class="ctr"><input type="checkbox" ${r.sel ? 'checked' : ''} onchange="dnSelRow(${i}, this.checked)"></td>
+      <td class="muted">${i + 1}</td>
+      <td>
+        <input class="cell-in ${badCode ? 'is-bad' : ''}" id="dn-c-${i}-code" list="dn-item-list" value="${r.code}" placeholder="编号"
+          onchange="dnSetCell(${i}, 'code', this.value)">
+        ${r.against ? `<span class="sub link" title="against_sales_order">↳ ${r.against}</span>` : ''}
+        ${badCode ? '<span class="sub" style="color:#dc2626">找不到这个编号</span>' : ''}
+      </td>
+      <td>${it ? `${it.name}<span class="sub" style="padding:0">${it.spec}</span>` : '<span style="color:var(--frappe-text-light)">—</span>'}</td>
+      <td><select class="cell-in" id="dn-c-${i}-batch" ${it ? '' : 'disabled'} onchange="dnSetCell(${i}, 'batch', this.value)">${batchOpts}</select></td>
+      <td><select class="cell-in" id="dn-c-${i}-wh" onchange="dnSetCell(${i}, 'wh', this.value)">${whOpts}</select></td>
+      <td>
+        <input class="cell-in num" id="dn-c-${i}-qty" value="${r.qty}" inputmode="decimal" oninput="dnSetNum(${i}, 'qty', this.value)">
+        <span class="sub" id="dn-box-${i}" style="text-align:right"></span>
+      </td>
+      <td style="color:var(--frappe-text-muted)">${it ? it.uom : ''}</td>
+      <td><input class="cell-in num" id="dn-c-${i}-rate" value="${r.rate}" inputmode="decimal" oninput="dnSetNum(${i}, 'rate', this.value)"></td>
+      <td class="num strong" id="dn-amt-${i}"></td>
+      <td class="num" id="dn-stk-${i}"></td>
+    </tr>`;
+}
+
+function dnReadonlyRow(r, i) {
+  const it = ITEMS[r.code];
+  const qty = num(r.qty);
+  return `
+    <tr>
+      <td></td>
+      <td class="muted">${i + 1}</td>
+      <td><strong>${r.code}</strong>${r.against ? `<span class="sub link" style="padding:0">↳ ${r.against}</span>` : ''}</td>
+      <td>${it.name}<span class="sub" style="padding:0">${it.spec}</span></td>
+      <td><span class="batch ${r.batch === 'DF' ? 'batch--df' : ''}">${r.batch}</span></td>
+      <td style="color:var(--frappe-text-muted)">${r.wh}</td>
+      <td class="num">${qty}<span class="sub" style="padding:0">${boxText(r.code, qty)}</span></td>
+      <td style="color:var(--frappe-text-muted)">${it.uom}</td>
+      <td class="num">${fmtMoney(num(r.rate))}</td>
+      <td class="num strong">${fmtMoney(qty * num(r.rate))}</td>
+      <td class="num" style="color:var(--frappe-text-light)">已扣减</td>
+    </tr>`;
+}
+
+/** 数量 / 单价变动只刷新派生格子，不重建整行，免得打字时丢焦点 */
+function dnRefreshDerived() {
+  const demand = {};
+  DN.rows.forEach(r => {
+    if (r.code && r.batch) {
+      const key = `${r.wh}|${r.code}|${r.batch}`;
+      demand[key] = (demand[key] || 0) + num(r.qty);
+    }
+  });
+  DN.rows.forEach((r, i) => {
+    const it = ITEMS[r.code];
+    const qty = num(r.qty);
+    $(`dn-amt-${i}`).textContent = it && qty ? fmtMoney(qty * num(r.rate)) : '';
+    $(`dn-box-${i}`).textContent = boxText(r.code, qty);
+    const stk = $(`dn-stk-${i}`), qtyInput = $(`dn-c-${i}-qty`);
+    qtyInput.classList.remove('is-bad');
+    if (!it) { stk.innerHTML = ''; return; }
+    if (!r.batch) {
+      const all = Object.values((STOCK[r.wh] && STOCK[r.wh][r.code]) || {}).reduce((a, b) => a + b, 0);
+      stk.innerHTML = `<span style="color:var(--frappe-text-light)" title="该仓各色号合计">共 ${all}</span>`;
+      return;
+    }
+    const avail = stockOf(r.wh, r.code, r.batch);
+    const need = demand[`${r.wh}|${r.code}|${r.batch}`];
+    const short = need > avail;
+    const shared = need !== qty;
+    stk.innerHTML = `<span class="${short ? 'stock-bad' : 'stock-ok'}" title="${shared ? `同仓同色号多行合计需要 ${need}` : ''}">${avail}${short ? ' ⚠' : ''}</span>`;
+    if (short && qty > 0) qtyInput.classList.add('is-bad');
+  });
+}
+
+function dnTotals() {
+  const valid = DN.rows.filter(r => ITEMS[r.code]);
+  const qty = valid.reduce((s, r) => s + num(r.qty), 0);
+  const total = valid.reduce((s, r) => s + num(r.qty) * num(r.rate), 0);
+  const grand = total - num($('dn-discount').value);
+  const rounded = Math.round(grand);
+  return { qty, lines: valid.length, total, rounding: rounded - grand, rounded };
+}
+
+function dnRenderTotals() {
+  const t = dnTotals();
+  $('dn-total-qty').textContent = t.qty.toLocaleString();
+  $('dn-total-lines').textContent = t.lines;
+  $('dn-total').textContent = fmtMoney(t.total);
+  $('dn-rounding').textContent = fmtMoney(t.rounding);
+  $('dn-grand').textContent = fmtMoney(t.rounded);
+  $('dn-words').textContent = 'In Words：' + rmbUpper(t.rounded);
+}
+
+function dnRenderTimeline() {
+  const tl = $('dn-timeline');
+  if (!DN.log.length) {
+    tl.innerHTML = '<div style="font-size:12px;color:var(--frappe-text-light)">保存后开始记录活动</div>';
+    return;
+  }
+  tl.innerHTML = DN.log.slice().reverse().map(e => `
+    <div class="frappe-tl-item">
+      <div class="frappe-tl-dot ${e.color}"></div>
+      <div class="frappe-tl-content">
+        <div class="frappe-tl-header"><span class="frappe-tl-user">${e.who}</span><span class="frappe-tl-time">${e.time}</span></div>
+        <p class="frappe-tl-desc">${e.text}</p>
+      </div>
+    </div>`).join('');
+}
+
+/* ── 编辑 ── */
+function dnMarkDirty() {
+  if (DN.status === 'submitted' || DN.dirty) return;
+  DN.dirty = true;
+  dnRenderHead();
+}
+
+function dnSetCell(i, field, value) {
+  const r = DN.rows[i];
+  if (field === 'code') {
+    value = value.trim().toUpperCase();
+    r.code = value;
+    r.against = '';
+    r.batch = '';
+    const it = ITEMS[value];
+    if (it) {
+      r.rate = +(it.rate * num($('dn-price-list').value)).toFixed(2);
+      const inStock = Object.entries((STOCK[r.wh] && STOCK[r.wh][value]) || {}).filter(([, q]) => q > 0);
+      if (inStock.length === 1) r.batch = inStock[0][0];
+    }
+  } else {
+    r[field] = value;
+  }
+  dnMarkDirty();
+  dnRenderRows();
+  dnRenderTotals();
+  // 编号选完直接跳到色号，色号选完跳到数量
+  const next = { code: 'batch', batch: 'qty', wh: 'qty' }[field];
+  const el = next && $(`dn-c-${i}-${next}`);
+  if (el) el.focus();
+}
+
+function dnSetNum(i, field, value) {
+  DN.rows[i][field] = value;
+  dnMarkDirty();
+  dnRefreshDerived();
+  dnRenderTotals();
+}
+
+function dnAddRow() {
+  if (DN.status === 'submitted') return;
+  DN.rows.push(emptyRow());
+  dnMarkDirty();
+  dnRenderRows();
+  $(`dn-c-${DN.rows.length - 1}-code`).focus();
+}
+
+function dnSelRow(i, checked) {
+  DN.rows[i].sel = checked;
+  dnRenderRows();
+}
+
+function dnSyncSelection() {
+  const count = DN.rows.filter(r => r.sel).length;
+  $('dn-del-rows').style.display = count ? 'inline-flex' : 'none';
+  $('dn-del-rows').textContent = `Delete (${count})`;
+  $('dn-sel-all').checked = DN.rows.length > 0 && count === DN.rows.length;
+}
+
+function dnDeleteSelected() {
+  DN.rows = DN.rows.filter(r => !r.sel);
+  dnMarkDirty();
+  dnRenderRows();
+  dnRenderTotals();
+}
+
+function dnScan(value) {
+  const code = value.trim().toUpperCase();
+  const it = ITEMS[code];
+  if (!it) { dnToast(`没有编号为「${value.trim()}」的商品`); return; }
+  const wh = headerWh();
+  const hit = DN.rows.find(r => r.code === code && r.wh === wh && r.batch);
+  if (hit) {
+    hit.qty = num(hit.qty) + 1;
+    dnToast(`${code} ${hit.batch} 数量 +1 → ${hit.qty}`);
+  } else {
+    let row = DN.rows.find(isBlank);
+    if (!row) { row = emptyRow(); DN.rows.push(row); }
+    row.code = code;
+    row.wh = wh;
+    row.qty = 1;
+    row.rate = +(it.rate * num($('dn-price-list').value)).toFixed(2);
+    const inStock = Object.entries((STOCK[wh] && STOCK[wh][code]) || {}).filter(([, q]) => q > 0);
+    row.batch = inStock.length === 1 ? inStock[0][0] : '';
+    if (!row.batch) dnToast(`已加入 ${code}，这件货有 ${inStock.length} 个色号，请选定色号`);
+  }
+  dnMarkDirty();
+  dnRenderRows();
+  dnRenderTotals();
+}
+
+/* ── 客户 Link 字段 ── */
+function dnCustomerMatches(q) {
+  q = q.trim();
+  return CUSTOMERS.filter(c => !q || c.id.includes(q) || c.phone.includes(q) || c.ledgers.some(l => l.name.includes(q)));
+}
+
+function dnShowCustomerDd() {
+  const list = dnCustomerMatches($('dn-customer').value);
+  $('dn-customer-dd').innerHTML = list.map(c => `
+      <div class="dn-link-opt" onmousedown="dnPickCustomer('${c.id}')">
+        <strong>${c.id}</strong><small>${c.phone} · ${c.ledgers.map(l => l.name.replace(/ \(.*\)$/, '')).join('、')}</small>
+      </div>`).join('')
+    + (list.length ? '' : '<div class="dn-link-opt" style="color:var(--frappe-text-light);cursor:default">没有匹配的客户</div>')
+    + '<div class="dn-link-opt is-action" onmousedown="dnToast(\'原型不演示：Quick Entry 快速新建客户\')">+ Create a new Customer (新建客户)</div>'
+    + '<div class="dn-link-opt is-action" style="border-top:none" onmousedown="dnToast(\'原型不演示：高级搜索\')">🔍 Advanced Search</div>';
+  $('dn-customer-dd').classList.add('show');
+}
+
+function dnPickCustomer(id) {
+  const c = CUSTOMERS.find(x => x.id === id);
+  DN.customer = c;
+  $('dn-customer').value = c.id;
+  $('dn-customer-dd').classList.remove('show');
+  $('dn-ctl-customer').classList.remove('has-error');
+
+  // fetch_from：账本、价目表、联系人跟着客户带出
+  const ledger = $('dn-ledger');
+  ledger.innerHTML = (c.ledgers.length > 1 ? '<option value="">选择工地账本</option>' : '')
+    + c.ledgers.map(l => `<option value="${l.name}">${l.name}</option>`).join('');
+  ledger.disabled = false;
+  dnApplyLedger();
+  $('dn-price-list').value = c.priceFactor;
+  $('dn-contact').value = c.id;
+  $('dn-mobile').value = c.phone;
+  $('dn-customer-info').innerHTML = `
+    <span>电话 <b>${c.phone}</b></span>
+    <span>工地 <b>${c.ledgers.length}</b> 个</span>
+    <span class="${c.outstanding > 0 ? 'warn' : ''}">未结欠款 <b>${fmtMoney(c.outstanding)}</b></span>`;
+  dnMarkDirty();
+  dnRenderHead();
+}
+
+function dnApplyLedger() {
+  const c = DN.customer;
+  const l = c && c.ledgers.find(x => x.name === $('dn-ledger').value);
+  $('dn-address').value = l ? l.address : '';
+  if (l) $('dn-ctl-ledger').classList.remove('has-error');
+}
+
+/** Frappe Link 字段：离开时值不在库里就清空，不留一个「看着像客户」的脏值 */
+function dnValidateCustomerOnBlur() {
+  setTimeout(() => {
+    $('dn-customer-dd').classList.remove('show');
+    const v = $('dn-customer').value.trim();
+    if (DN.customer && v === DN.customer.id) return;
+    const exact = CUSTOMERS.find(c => c.id === v);
+    if (exact) { dnPickCustomer(exact.id); return; }
+    if (v) dnToast(`找不到客户「${v}」，已清空`);
+    $('dn-customer').value = '';
+    if (DN.customer) {
+      DN.customer = null;
+      $('dn-ledger').innerHTML = '<option value="">先选客户</option>';
+      $('dn-address').value = '';
+      $('dn-customer-info').innerHTML = '';
+      dnMarkDirty();
+      dnRenderHead();
+    }
+  }, 120);
+}
+
+/* ── Save / Submit ── */
+function dnSave(silent) {
+  if (DN.status === 'submitted') return false;
+  const before = DN.rows.length;
+  DN.rows = DN.rows.filter(r => !isBlank(r));
+  const dropped = before - DN.rows.length;
+
+  const missing = [];
+  const mark = (ctl, bad) => $(ctl).classList.toggle('has-error', bad);
+  mark('dn-ctl-customer', !DN.customer);
+  mark('dn-ctl-ledger', !$('dn-ledger').value);
+  if (!DN.customer) missing.push('Customer (客户)');
+  if (!$('dn-ledger').value) missing.push('Site Ledger (工地账本)');
+  if (!DN.rows.length) missing.push('Items (出库明细) 至少一行');
+  DN.rows.forEach((r, i) => {
+    const lack = [];
+    if (!ITEMS[r.code]) lack.push(r.code ? `编号「${r.code}」不存在` : 'Item Code');
+    if (ITEMS[r.code] && !r.batch) lack.push('色号');
+    if (!(num(r.qty) > 0)) lack.push('Qty');
+    if (lack.length) missing.push(`第 ${i + 1} 行：${lack.join('、')}`);
+  });
+
+  dnRenderRows();
+  dnRenderTotals();
+  if (missing.length) {
+    if (dropped) dnToast(`已丢弃 ${dropped} 个空白行`);
+    dnDialog('Missing Fields (缺少必填项)',
+      `保存 Delivery Note 前需要补齐：<ul class="dn-msg-list">${missing.map(m => `<li>${m}</li>`).join('')}</ul>`,
+      [{ label: '知道了', primary: true }]);
+    return false;
+  }
+
+  const first = DN.status === 'new';
+  if (first) {
+    DN.dailySeq++;
+    DN.name = `MAT-DN-2026-0927-${String(DN.dailySeq).padStart(4, '0')}`;
+    DN.status = 'draft';
+  }
+  DN.dirty = false;
+  DN.log.push({ who: '张三', time: `2026-09-27 ${nowTime()}`, color: '', text: first ? `创建了草稿 <strong>${DN.name}</strong>（不扣库存）` : '保存了修改' });
+  dnRender();
+  if (!silent) dnToast(`已保存${dropped ? `，丢弃了 ${dropped} 个空白行` : ''}`);
+  return true;
+}
+
+function dnSubmit() {
+  if (DN.dirty && !dnSave(true)) return;
+
+  // 服务端过账前的库存校验：同仓同编号同色号多行合计
+  const demand = {};
+  DN.rows.forEach((r, i) => {
+    const key = `${r.wh}|${r.code}|${r.batch}`;
+    (demand[key] = demand[key] || { r, need: 0, lines: [] }).need += num(r.qty);
+    demand[key].lines.push(i + 1);
+  });
+  const short = Object.values(demand).filter(d => d.need > stockOf(d.r.wh, d.r.code, d.r.batch));
+  if (short.length) {
+    dnDialog('Insufficient Stock (库存不足)',
+      `以下明细在过账日期的可用库存不够，无法提交：<ul class="dn-msg-list">${short.map(d => {
+        const avail = stockOf(d.r.wh, d.r.code, d.r.batch), uom = ITEMS[d.r.code].uom;
+        return `<li>第 ${d.lines.join('、')} 行：<strong>${d.r.code}</strong> 色号 <strong>${d.r.batch}</strong> 在 ${d.r.wh} 需要 ${d.need} ${uom}，可用 ${avail} ${uom}（差 <strong style="color:#dc2626">${d.need - avail}</strong>）</li>`;
+      }).join('')}</ul>
+      <p style="margin:10px 0 0;color:var(--frappe-text-muted)">可以改数量、换色号，或把这一行改从别的仓库发。草稿已保存，不会丢。</p>`,
+      [{ label: '回去修改', primary: true }]);
+    return;
+  }
+
+  const t = dnTotals();
+  dnDialog('Confirm',
+    `永久提交 <strong>${DN.name}</strong>？
+    <ul class="dn-msg-list">
+      <li>扣减库存 ${DN.rows.length} 行（写入出入库流水）</li>
+      <li>计入「${$('dn-ledger').value}」应收 <strong>${fmtMoney(t.rounded)}</strong></li>
+      <li>提交后单据只读；改错只能 Cancel 再 Amend</li>
+    </ul>`,
+    [{ label: 'No' }, { label: 'Yes', primary: true, fn: dnDoSubmit }]);
+}
+
+function dnDoSubmit() {
+  DN.status = 'submitted';
+  DN.dirty = false;
+  DN.rows.forEach(r => { r.sel = false; });
+  const sos = [...new Set(DN.rows.map(r => r.against).filter(Boolean))];
+  DN.log.push({ who: '张三', time: `2026-09-27 ${nowTime()}`, color: 'green',
+    text: `提交了单据：扣减库存 ${DN.rows.length} 行，状态 → <strong>To Bill</strong>${sos.length ? `；回写 ${sos.join('、')} 已发货数量` : ''}` });
+  dnRender();
+  dnToast(`${DN.name} 已提交`);
+}
+
+/* ── 新建 / 复制 / 删除 ── */
+function dnResetFields() {
+  document.querySelectorAll('#s-new [data-lock]').forEach(el => {
+    if (el.type === 'checkbox') el.checked = false;
+    else el.value = el.dataset.init;
+  });
+  $('dn-posting-time').value = nowTime();
+  $('dn-ledger').innerHTML = '<option value="">先选客户</option>';
+  $('dn-customer-info').innerHTML = '';
+  document.querySelectorAll('#s-new .has-error').forEach(el => el.classList.remove('has-error'));
+  dnSwitchFormTab('details');
+}
+
+function dnNew() {
+  if (DN.name || DN.rows.some(r => !isBlank(r))) DN.newCount++;
+  dnResetFields();
+  Object.assign(DN, { status: 'new', dirty: true, name: '', customer: null, rows: [emptyRow()], log: [] });
+  switchToTab('s-new');
+  dnRender();
+}
+
+function dnDuplicate() {
+  DN.newCount++;
+  Object.assign(DN, {
+    status: 'new', dirty: true, name: '', log: [],
+    rows: DN.rows.map(r => ({ ...r, sel: false, against: '' })),
+  });
+  $('dn-posting-date').value = '2026-09-27';
+  $('dn-posting-time').value = nowTime();
+  dnRender();
+  dnToast('已复制为新单（来源订单关联不复制）');
+}
+
+function dnDeleteDraft() {
+  dnDialog('Delete', `删除草稿 <strong>${DN.name}</strong>？草稿没有过账，删除不影响库存和账本。`,
+    [{ label: 'No' }, { label: 'Yes', primary: true, fn: () => { const n = DN.name; dnNew(); dnToast(`已删除 ${n}`); } }]);
+}
+
+/* ── Get Items From → Sales Order ── */
+function dnOpenSoModal() {
+  const c = DN.customer;
+  const open = SALES_ORDERS
+    .filter(so => !c || so.customer === c.id)
+    .map(so => ({ so, left: so.items.filter(it => it.qty > it.delivered) }))
+    .filter(x => x.left.length);
+  $('dn-so-filter').innerHTML = c
+    ? `筛选：Customer = <strong>${c.id}</strong> · docstatus = 已提交 · 发货进度 &lt; 100%`
+    : '还没选客户，列出全部客户的待发订单；选中后会把客户一起带过来';
+  $('dn-so-body').innerHTML = open.length
+    ? open.map(({ so, left }) => `
+      <tr>
+        <td class="ctr"><input type="checkbox" value="${so.id}"></td>
+        <td style="font-family:var(--fui-font-number);color:var(--frappe-blue)">${so.id}</td>
+        <td>${so.customer}</td>
+        <td class="tnum" style="color:var(--frappe-text-muted)">${so.date}</td>
+        <td style="font-size:11.5px">${left.map(it => `${it.code} <span class="batch ${it.batch === 'DF' ? 'batch--df' : ''}">${it.batch}</span> 待发 <strong>${it.qty - it.delivered}</strong>${it.delivered ? `<span style="color:var(--frappe-text-light)">（已发 ${it.delivered}）</span>` : ''}`).join('<br>')}</td>
+      </tr>`).join('')
+    : `<tr><td colspan="5" style="text-align:center;color:var(--frappe-text-light);padding:18px">${c ? c.id + ' 没有待发货的销售订单' : '没有待发货的销售订单'}</td></tr>`;
+  $('dn-so-modal').style.display = 'flex';
+}
+
+function dnCloseSoModal() { $('dn-so-modal').style.display = 'none'; }
+
+function dnPullSalesOrders() {
+  const picked = [...document.querySelectorAll('#dn-so-body input:checked')].map(el => SALES_ORDERS.find(so => so.id === el.value));
+  if (!picked.length) { dnToast('先勾选至少一张销售订单'); return; }
+  const customers = [...new Set(picked.map(so => so.customer))];
+  if (customers.length > 1) { dnToast('所选订单属于不同客户，一张出库单只能发给一个客户'); return; }
+  if (DN.customer && DN.customer.id !== customers[0]) { dnToast('订单客户与当前客户不一致'); return; }
+  if (!DN.customer) dnPickCustomer(customers[0]);
+
+  DN.rows = DN.rows.filter(r => !isBlank(r));
+  let added = 0;
+  picked.forEach(so => so.items.filter(it => it.qty > it.delivered).forEach(it => {
+    if (DN.rows.some(r => r.against === so.id && r.code === it.code && r.batch === it.batch)) return;
+    DN.rows.push({ code: it.code, batch: it.batch, wh: headerWh(), qty: it.qty - it.delivered, rate: it.rate, against: so.id, sel: false });
+    added++;
+  }));
+  dnCloseSoModal();
+  dnMarkDirty();
+  dnRenderRows();
+  dnRenderTotals();
+  dnToast(added ? `从 ${picked.length} 张订单拉取了 ${added} 行` : '这些订单的行已经在明细里了');
+}
+
+/* ── 通用：对话框 / 提示 / 表单页签 ── */
+function dnDialog(title, html, buttons) {
+  $('dn-dialog-title').textContent = title;
+  $('dn-dialog-body').innerHTML = html;
+  const foot = $('dn-dialog-foot');
+  foot.innerHTML = '';
+  buttons.forEach(b => {
+    const el = document.createElement('button');
+    el.className = 'frappe-btn' + (b.primary ? ' frappe-btn-primary' : '');
+    el.textContent = b.label;
+    el.onclick = () => { dnCloseDialog(); if (b.fn) b.fn(); };
+    foot.appendChild(el);
+  });
+  $('dn-dialog').style.display = 'flex';
+}
+function dnCloseDialog() { $('dn-dialog').style.display = 'none'; }
+
+let dnToastTimer;
+function dnToast(text) {
+  const el = $('dn-toast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(dnToastTimer);
+  dnToastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+function dnSwitchFormTab(pane) {
+  document.querySelectorAll('.dn-form-tab').forEach(t => t.classList.toggle('active', t.dataset.pane === pane));
+  document.querySelectorAll('.dn-tab-pane').forEach(p => p.classList.toggle('active', p.id === `dn-pane-${pane}`));
+}
+
+/* ── 初始化与事件 ── */
+(function initNewDeliveryNote() {
+  const list = document.createElement('datalist');
+  list.id = 'dn-item-list';
+  list.innerHTML = Object.entries(ITEMS).map(([code, it]) => `<option value="${code}">${it.name} ${it.spec}</option>`).join('');
+  document.body.appendChild(list);
+
+  document.querySelectorAll('#s-new [data-lock]').forEach(el => { el.dataset.init = el.value; });
+  document.querySelectorAll('.dn-form-tab').forEach(t => t.addEventListener('click', () => dnSwitchFormTab(t.dataset.pane)));
+
+  // 表头任何字段改动 → Not Saved（子表、客户、扫码各自处理）
+  const own = new Set(['dn-customer', 'dn-scan', 'dn-sel-all', 'dn-is-return']);
+  ['input', 'change'].forEach(type => $('s-new').addEventListener(type, e => {
+    if (e.target.matches('[data-lock]') && !own.has(e.target.id)) dnMarkDirty();
+  }));
+
+  $('dn-customer').addEventListener('focus', dnShowCustomerDd);
+  $('dn-customer').addEventListener('input', dnShowCustomerDd);
+  $('dn-customer').addEventListener('blur', dnValidateCustomerOnBlur);
+  $('dn-ledger').addEventListener('change', dnApplyLedger);
+  $('dn-edit-posting').addEventListener('change', dnRenderHead);
+  $('dn-discount').addEventListener('input', dnRenderTotals);
+  $('dn-scan').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || !e.target.value.trim()) return;
+    dnScan(e.target.value);
+    e.target.value = '';
+  });
+  $('dn-sel-all').addEventListener('change', e => {
+    DN.rows.forEach(r => { r.sel = e.target.checked; });
+    dnRenderRows();
+  });
+  $('dn-warehouse').addEventListener('change', e => {
+    DN.rows.forEach(r => { r.wh = e.target.value; });
+    dnRenderRows();
+    if (DN.rows.some(r => r.code)) dnToast(`已把 ${DN.rows.length} 行的仓库改为 ${e.target.value}`);
+  });
+  $('dn-is-return').addEventListener('change', e => {
+    if (!e.target.checked) return;
+    e.target.checked = false;
+    dnDialog('切换为退货单',
+      '退货单的每一行都要关联原出库单（<code>against_delivery_note</code>），数量不能超过原单可退余量。<br>请从原出库单点 <strong>Create → Sales Return</strong>，或在退货表单里用 <strong>Get Items From → Delivery Note</strong> 拉原单明细。',
+      [{ label: '留在这里' }, { label: '去退货表单 (S4) →', primary: true, fn: () => switchToTab('s3') }]);
+  });
+
+  document.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const key = e.key.toLowerCase();
+    const onForm = $('s-new').classList.contains('active');
+    if (key === 'b' && (onForm || $('s1').classList.contains('active'))) { e.preventDefault(); dnNew(); }
+    if (!onForm) return;
+    if (key === 's') {
+      e.preventDefault();
+      if (DN.status === 'submitted') return;
+      if (DN.dirty) dnSave(); else dnSubmit();
+    }
+    if (key === 'g') { e.preventDefault(); dnAddRow(); }
+  });
+
+  $('dn-posting-time').value = nowTime();
+  DN.rows = [emptyRow()];
+  dnRender();
+})();
 </script>
 
 </body>
