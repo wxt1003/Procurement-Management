@@ -55,6 +55,7 @@ import {
   backupDatabase,
   countUsersWithPermission,
   getStockBalances,
+  updateBatchLocation,
   getStockMovements,
   getStockStats,
   getUserPermissions,
@@ -754,6 +755,18 @@ async function routeProtectedRequest(
   if (req.method === 'GET' && pathname === '/api/stock/balances') {
     requireAuth(req)
     sendJson(res, 200, { ok: true, data: getStockBalances(context.db, readStockBalanceFilters(url)) })
+    return
+  }
+
+  // 台账上改批次库位（货挪了地方）。只动位置不动数量；谁能在入库时定库位，谁就能改
+  if (req.method === 'PUT' && pathname === '/api/stock/batch-location') {
+    const user = requireAuth(req)
+    assertPermission(context.db, user.id, PERMISSION_KEYS.STOCK_INBOUND_APPROVE)
+    const body = await readJsonBody(req)
+    sendJson(res, 200, {
+      ok: true,
+      data: updateBatchLocation(context.db, body?.goodsId, body?.colorCode, body?.warehouseId, body?.location),
+    })
     return
   }
 
@@ -1779,7 +1792,7 @@ async function routeProtectedRequest(
   }
 
   if (req.method === 'GET' && pathname === '/api/goods/search') {
-    sendJson(res, 200, { ok: true, data: searchGoodsByCode(context.db, url.searchParams.get('code') || '') })
+    sendJson(res, 200, { ok: true, data: searchGoodsByCode(context.db, url.searchParams.get('code') || '', url.searchParams.get('limit')) })
     return
   }
 

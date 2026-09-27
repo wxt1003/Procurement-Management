@@ -38,6 +38,8 @@ export interface StockCountItem {
   id: number
   goodsId: number
   code: string
+  /** 商品档案上现在绑定的供货商（现取，不是快照）。编号会重名，靠它区分 */
+  supplierName: string
   spec: string
   colorCode: string
   unit: string
@@ -97,8 +99,9 @@ export function getStockCountOrders(db: AppDatabase, filters: StockCountFilters 
   const params: unknown[] = []
 
   if (filters.search) {
-    where.push('o.order_no LIKE ?')
-    params.push(`%${String(filters.search).trim()}%`)
+    const like = `%${String(filters.search).trim()}%`
+    where.push('(o.order_no LIKE ? OR o.remark LIKE ?)')
+    params.push(like, like)
   }
   if (filters.status) {
     where.push('o.status = ?')
@@ -171,8 +174,13 @@ export function getStockCountOrder(db: AppDatabase, id: number): StockCountOrder
   `).get(id) as Record<string, unknown> | undefined
   if (!row) throw createValidationError(`盘点单不存在（ID:${id}）`)
 
-  const items = (db.prepare('SELECT * FROM stock_count_items WHERE order_id = ? ORDER BY id')
-    .all(id) as Record<string, unknown>[]).map(rowToItem)
+  const items = (db.prepare(`
+    SELECT i.*, COALESCE(s.name, '') AS supplier_name
+    FROM stock_count_items i
+    LEFT JOIN goods g ON g.id = i.goods_id
+    LEFT JOIN suppliers s ON s.id = g.supplier_id
+    WHERE i.order_id = ? ORDER BY i.id
+  `).all(id) as Record<string, unknown>[]).map(rowToItem)
 
   const order = rowToOrder(row)
   order.items = items
@@ -339,15 +347,22 @@ export function voidStockCountOrder(db: AppDatabase, id: number): StockCountOrde
 /* ── Excel / CSV 导入预检 ─────────────────────────────────── */
 
 export interface StockCountImportRow {
+  /** 已知是哪件商品时直接给 id（弹窗里从档案加）。编号会重名，只凭编号可能找到别家的 */
+  goodsId?: unknown
   code?: unknown
+  /** 编号会重名，靠它区分。可留空：编号没重名时照常匹配 */
+  supplierName?: unknown
   colorCode?: unknown
   actualQty?: unknown
 }
+
+interface ImportGoodsRow { id: number; code: string; spec: string; unit: string; supplier_name: string }
 
 export interface StockCountImportPreview {
   matched: Array<{
     goodsId: number
     code: string
+    supplierName: string
     spec: string
     colorCode: string
     unit: string
@@ -355,9 +370,14 @@ export interface StockCountImportPreview {
     actualQty: number
     diffQty: number
   }>
-  /** 编号在商品档案里找不到。**不静默丢弃**——丢掉就等于期初直接少货 */
-  unknownCodes: Array<{ code: string; colorCode: string; actualQty: number }>
-  /** 同一 (编号, 色号) 在文件里出现多次，后面的会覆盖前面的 */
+  /** 编号（+ 供货商）在商品档案里找不到。**不静默丢弃**——丢掉就等于期初直接少货 */
+  unknownCodes: Array<{ code: string; supplierName: string; colorCode: string; actualQty: number }>
+  /**
+   * 编号重名、供货商没填或填得不够区分，对上了不止一件商品。同样不导入、不替用户猜——
+   * 猜错了就是把 A 家的货记到 B 家头上。candidates 是这些商品的供货商，提示用户该填什么。
+   */
+  ambiguous: Array<{ code: string; supplierName: string; colorCode: string; candidates: string[] }>
+  /** 同一商品的同一色号在文件里出现多次，只保留第一次 */
   duplicates: Array<{ code: string; colorCode: string }>
   /** 数量非法（非数字/负数） */
   invalidQty: Array<{ code: string; colorCode: string; raw: string }>
@@ -380,12 +400,17 @@ export function previewStockCountImport(
   const preview: StockCountImportPreview = {
     matched: [],
     unknownCodes: [],
+    ambiguous: [],
     duplicates: [],
     invalidQty: [],
     defaultedColorCount: 0,
   }
   const seen = new Set<string>()
-  const findGoods = db.prepare('SELECT id, code, spec, unit FROM goods WHERE code = ? COLLATE NOCASE LIMIT 1')
+  const goodsSql = `
+    SELECT g.id, g.code, g.spec, g.unit, COALESCE(s.name, '') AS supplier_name
+    FROM goods g LEFT JOIN suppliers s ON s.id = g.supplier_id`
+  const findGoodsByCode = db.prepare(`${goodsSql} WHERE g.code = ? COLLATE NOCASE ORDER BY g.id`)
+  const findGoodsById = db.prepare(`${goodsSql} WHERE g.id = ?`)
 
   for (const raw of rows as StockCountImportRow[]) {
     const code = String(raw?.code ?? '').trim()
@@ -402,23 +427,37 @@ export function previewStockCountImport(
       continue
     }
 
-    const key = `${code.toLowerCase()}|${colorCode}`
+    const supplierName = String(raw?.supplierName ?? '').trim()
+    const goodsId = readPositiveNumber(raw?.goodsId)
+    const candidates = goodsId
+      ? [findGoodsById.get(goodsId) as ImportGoodsRow | undefined].filter((g): g is ImportGoodsRow => Boolean(g))
+      : narrowBySupplier(findGoodsByCode.all(code) as ImportGoodsRow[], supplierName)
+    if (candidates.length === 0) {
+      preview.unknownCodes.push({ code, supplierName, colorCode, actualQty })
+      continue
+    }
+    if (candidates.length > 1) {
+      preview.ambiguous.push({
+        code, supplierName, colorCode,
+        candidates: [...new Set(candidates.map(g => g.supplier_name || '未绑供货商'))],
+      })
+      continue
+    }
+    const goods = candidates[0]
+
+    // 去重按匹配到的商品算：编号相同、供货商不同的两行是两件货，不算重复
+    const key = `${goods.id}|${colorCode}`
     if (seen.has(key)) {
       preview.duplicates.push({ code, colorCode })
       continue
     }
     seen.add(key)
 
-    const goods = findGoods.get(code) as { id: number; code: string; spec: string; unit: string } | undefined
-    if (!goods) {
-      preview.unknownCodes.push({ code, colorCode, actualQty })
-      continue
-    }
-
     const bookQty = getStockBalanceQty(db, goods.id, colorCode, wh)
     preview.matched.push({
       goodsId: goods.id,
       code: goods.code,
+      supplierName: goods.supplier_name,
       spec: goods.spec,
       colorCode,
       unit: goods.unit,
@@ -429,6 +468,18 @@ export function previewStockCountImport(
   }
 
   return preview
+}
+
+/**
+ * 同编号的商品按供货商收窄。没填供货商就原样返回（只有一件时直接匹配，多件交给调用方报重名）。
+ * 先认全名；全名对不上再认「名字里包含它」，方便填简称（「宏宇」→「佛山宏宇陶瓷」）。
+ */
+function narrowBySupplier(goods: ImportGoodsRow[], supplierName: string): ImportGoodsRow[] {
+  const wanted = supplierName.toLowerCase()
+  if (!wanted) return goods
+  const exact = goods.filter(g => g.supplier_name.toLowerCase() === wanted)
+  if (exact.length > 0) return exact
+  return goods.filter(g => g.supplier_name.toLowerCase().includes(wanted))
 }
 
 /* ── 内部 ─────────────────────────────────────────────────── */
@@ -537,6 +588,7 @@ function rowToItem(row: Record<string, unknown>): StockCountItem {
     id: Number(row.id),
     goodsId: Number(row.goods_id ?? 0),
     code: String(row.code ?? ''),
+    supplierName: String(row.supplier_name ?? ''),
     spec: String(row.spec ?? ''),
     colorCode: String(row.color_code ?? 'DF'),
     unit: String(row.unit ?? ''),

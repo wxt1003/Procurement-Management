@@ -1,0 +1,255 @@
+/*
+ * 库存管理三页（台账 / 出入库流水 / 盘点单）共用的页面骨架与表格样式。
+ * 各页用 <style scoped src="…/stock-page.css"> 引入，仍然是 scoped，不污染全局。
+ * 原型：specs/002-inventory/prototypes/m1-stock.html（v3）
+ */
+
+.sk-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 20px 20px;
+  overflow: hidden;
+  background-color: var(--bg-app, #F8F8F8);
+  color: var(--fui-text-2);
+  font-family: var(--fui-font-base);
+  -webkit-font-smoothing: antialiased;
+}
+.sk-page.is-scroll { overflow-y: auto; }
+
+/* ── 通栏标题：标题 + 指标 + 动作 ── */
+.sk-bar {
+  min-height: 52px;
+  margin: 0 -20px;
+  padding: 6px 20px;
+  background-color: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: 0 0 auto;
+}
+/* 带页签的页头：第一行标题 / 指标 / 动作，第二行页签（PageTabs），页签下划线压在页头底边上 */
+.sk-bar.has-tabs { flex-direction: column; align-items: stretch; gap: 0; padding-bottom: 0; }
+.sk-bar-row { display: flex; align-items: center; gap: 16px; min-height: 46px; }
+.sk-heading { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
+.sk-title { display: flex; align-items: center; gap: 10px; }
+.sk-title h1 {
+  margin: 0; font-size: 16px; font-weight: 600; color: var(--fui-text-1);
+  line-height: 1.25; letter-spacing: -0.2px; white-space: nowrap;
+}
+.sk-desc { margin: 0; font-size: 11.5px; color: var(--fui-text-3); line-height: 1.2; white-space: nowrap; }
+.sk-spacer { flex: 1; }
+.sk-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+.sk-chips {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-left: 20px;
+  margin-left: 4px;
+  border-left: 1px solid var(--fui-stroke-2);
+  font-size: 12.5px;
+  overflow: hidden;
+  min-width: 0;
+}
+.sk-chip { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.sk-chip.is-link { cursor: pointer; border: none; background: none; padding: 0 0 1px; font: inherit; border-bottom: 1px dashed var(--fui-stroke-1); }
+.sk-chip.is-link:hover .sk-chip-label { color: var(--fui-brand); }
+.sk-chip-label { font-size: 11.5px; font-weight: 500; color: var(--fui-text-3); }
+.sk-chip-value {
+  font-family: var(--fui-font-number); font-variant-numeric: tabular-nums;
+  font-size: 13px; font-weight: 700; color: var(--fui-text-1);
+}
+.sk-chip-value.is-warn { color: var(--fui-warning-fg); }
+.sk-chip-value.is-danger { color: var(--fui-danger-fg); }
+.sk-bar-mini {
+  display: inline-block; width: 56px; height: 5px; margin-left: 2px; align-self: center;
+  border-radius: 3px; background-color: var(--fui-neutral-bg-4); overflow: hidden;
+}
+.sk-bar-mini > i { display: block; height: 100%; background-color: var(--fui-brand); }
+.sk-bar-mini > i.is-warn { background-color: var(--fui-warning-fg); }
+.sk-bar-mini > i.is-danger { background-color: var(--fui-danger-fg); }
+
+/* ── 工具栏：控件直接落在画布上 ── */
+.sk-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
+.sk-narrow-select { width: 140px; flex-shrink: 0; }
+.sk-check {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--fui-text-2); cursor: pointer; white-space: nowrap;
+}
+.sk-check input { width: 14px; height: 14px; accent-color: var(--fui-brand); margin: 0; }
+.sk-clear {
+  display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+  border: none; background: transparent; padding: 4px 8px; border-radius: var(--fui-radius-md);
+  font-family: inherit; font-size: 12px; color: var(--fui-brand); cursor: pointer; white-space: nowrap;
+}
+.sk-clear:hover { background-color: var(--fui-brand-subtle); }
+.sk-input {
+  height: 32px; padding: 0 9px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1);
+  font-family: inherit; font-size: 13px; outline: none;
+}
+.sk-input:focus { border-color: var(--fui-stroke-focus-1); }
+.sk-input:disabled { background: var(--fui-neutral-bg-2); color: var(--fui-text-3); }
+.sk-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fui-text-3); white-space: nowrap; }
+
+/* ── 列表卡片：撑满剩余高度，表格内部滚动 ── */
+.sk-card {
+  flex: 1; min-height: 0;
+  display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background-color: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-subtle);
+}
+.sk-card-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 8px 16px; border-bottom: 1px solid var(--fui-stroke-2);
+  background-color: var(--fui-neutral-bg-2); flex-shrink: 0;
+}
+.sk-card-title { margin: 0; color: var(--fui-text-1); font-size: 13px; font-weight: 600; line-height: 18px; display: flex; align-items: center; gap: 8px; }
+.sk-card-sub { margin: 0; color: var(--fui-text-3); font-size: 11px; line-height: 14px; }
+.sk-count {
+  color: var(--fui-text-3); font-size: 12px; white-space: nowrap;
+  font-family: var(--fui-font-number); font-variant-numeric: tabular-nums;
+}
+.sk-count strong { color: var(--fui-text-1); font-weight: 600; }
+.sk-scroll { flex: 1; min-height: 0; overflow: auto; }
+.sk-foot {
+  border-top: 1px solid var(--fui-stroke-2);
+  background-color: var(--fui-neutral-bg-2);
+  padding: 6px 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  font-size: 12px; color: var(--fui-text-3); flex-shrink: 0;
+}
+
+/* ── 表格 ── */
+.sk-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sk-table thead th {
+  position: sticky; top: 0; z-index: 2;
+  padding: 7px 12px;
+  background-color: var(--fui-neutral-bg-2);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-3);
+  font-size: 11px; font-weight: 600; text-align: left; white-space: nowrap;
+}
+.sk-table thead th .hint { font-weight: 400; color: var(--fui-text-disabled); margin-left: 3px; }
+.sk-table tbody td {
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  vertical-align: middle;
+}
+.sk-table tfoot td {
+  position: sticky; bottom: 0; z-index: 1;
+  padding: 7px 12px;
+  background: var(--fui-neutral-bg-2);
+  border-top: 1px solid var(--fui-stroke-2);
+  font-size: 12px; font-weight: 600;
+}
+.sk-table tbody tr { transition: background-color 0.12s ease; }
+.sk-table tbody tr:hover { background-color: var(--fui-neutral-hover); }
+.sk-table tbody tr.is-row { cursor: pointer; }
+.sk-table tbody tr.is-row:focus-visible { outline: 1px solid var(--fui-stroke-focus-1); outline-offset: -1px; }
+.sk-table tbody tr.is-group td { background-color: var(--fui-neutral-bg-2); }
+/* 编号文字起点 = 12px 内边距 + 18px 箭头位；子行再缩进 12px 才看得出层级 */
+.sk-table tbody tr.is-child td:first-child { padding-left: 42px; }
+.sk-table tbody tr.is-negative td { background-color: var(--fui-danger-bg); }
+.sk-table tbody tr.is-opening td { background-color: var(--fui-neutral-bg-2); color: var(--fui-text-3); }
+.sk-table .num, .sk-table th.num {
+  text-align: right;
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+}
+.sk-table .ctr, .sk-table th.ctr { text-align: center; }
+.sk-table .muted { color: var(--fui-text-3); }
+.sk-table .strong { font-weight: 600; color: var(--fui-text-1); }
+.sk-table .nowrap,
+.sk-table td.tnum { white-space: nowrap; }
+/* 链接在表格里保持品牌色，不被 .strong / .muted 盖掉 */
+.sk-table .sk-link { color: var(--fui-brand); }
+/* 差异这类本身带红绿语义的数字做成链接时，保留原色，用下划线提示可点 */
+.sk-table .sk-link.is-inherit { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+.is-danger { color: var(--fui-danger-fg) !important; }
+.is-in { color: var(--fui-success-fg); }
+.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+
+.sk-link {
+  border: none; background: none; padding: 0; font: inherit;
+  color: var(--fui-brand); cursor: pointer; text-align: inherit;
+}
+.sk-link:hover { text-decoration: underline; }
+.sk-link.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+
+.sk-caret {
+  width: 18px; height: 18px; margin: 0 4px 0 -4px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
+  border: none; border-radius: 3px; background: transparent; color: var(--fui-text-3); cursor: pointer;
+  transition: transform .12s ease;
+}
+/* 没有可折叠内容的行：留出与 .sk-caret 同宽的空位 */
+.sk-caret-gap { display: inline-block; width: 18px; margin: 0 4px 0 -4px; vertical-align: middle; }
+.sk-caret:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.sk-caret.is-open { transform: rotate(90deg); }
+.sk-neg-dot { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--fui-danger-fg); vertical-align: middle; }
+.sk-tag {
+  font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 9999px; white-space: nowrap;
+  background: var(--fui-neutral-bg-3); color: var(--fui-text-3); border: 1px solid var(--fui-stroke-2);
+  font-family: var(--fui-font-number);
+}
+
+/* 色号徽标：DF 用中性色，真实批次用品牌色——一眼区分混池与实批次 */
+.batch {
+  display: inline-flex; align-items: center;
+  height: 19px; padding: 0 7px;
+  border-radius: var(--fui-radius-md);
+  font-family: var(--fui-font-number);
+  font-size: 11px; font-weight: 600;
+  border: 1px solid var(--fui-brand-border);
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+}
+.batch--df { border-color: var(--fui-stroke-2); background-color: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
+
+/* 状态胶囊。草稿用中性灰：红色在库存页已经表示盘亏 / 负库存 */
+.pill {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 20px; padding: 0 8px; border-radius: 9999px;
+  font-size: 11px; font-weight: 600; line-height: 1; white-space: nowrap;
+  border: 1px solid transparent;
+}
+.pill::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.pill--plain::before { display: none; }
+.pill--draft { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); border-color: var(--fui-stroke-2); }
+.pill--pending { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
+.pill--done { background: var(--fui-success-bg); color: var(--fui-success-fg); border-color: var(--fui-success-stroke); }
+.pill--info { background: var(--fui-info-bg); color: var(--fui-info-fg); border-color: var(--fui-info-stroke); }
+.pill--void { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); border-color: var(--fui-stroke-2); text-decoration: line-through; }
+
+.sk-empty {
+  min-height: 240px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; color: var(--fui-text-3); font-size: 13px;
+}
+.sk-empty strong { color: var(--fui-text-1); font-size: 14px; }
+
+/* ── 暗色 ── */
+.dark .sk-bar,
+.dark .sk-card,
+.dark .sk-card-head,
+.dark .sk-foot { background-color: var(--fui-neutral-bg-2); border-color: var(--fui-stroke-2); }
+.dark .sk-table thead th { background-color: var(--fui-neutral-bg-2); }
+
+@media (max-width: 1050px) {
+  .sk-page { overflow-y: auto; }
+  .sk-chips { display: none; }
+  .sk-card { min-height: 520px; }
+}
+@media (max-width: 760px) {
+  .sk-page { padding: 0 10px 10px; }
+  .sk-bar { margin: 0 -10px; padding: 6px 10px; }
+}

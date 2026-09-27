@@ -27,6 +27,7 @@ import SearchBox from '../components/common/SearchBox.vue'
 import InboundTruckCard from '../components/stock/InboundTruckCard.vue'
 import InboundOrderLedger from '../components/stock/InboundOrderLedger.vue'
 import InboundOrderDrawer from '../components/stock/InboundOrderDrawer.vue'
+import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
 import {
   approveInbound,
   getInboundOrders,
@@ -38,6 +39,7 @@ import { getStorageLocations } from '../services/settingsService'
 import { useAppToast } from '../composables/useAppToast'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { usePermissions } from '../composables/usePermissions'
+import { useRouteTab } from '../composables/useRouteTab'
 import { formatMoney } from '../utils/money'
 import { todayIso } from '../utils/date'
 import {
@@ -77,11 +79,12 @@ const stats = ref<PendingInboundStats>({
 const loading = ref(false)
 const busyKey = ref('')
 const search = ref('')
-const tab = ref<'pending' | 'orders'>('pending')
+/** 页签写进地址栏 ?tab=orders（旧地址 /inbound-orders 就是这么重定向的） */
+const tab = useRouteTab('/stock-inbound', ['pending', 'orders'] as const, 'pending')
 const today = ref(todayIso())
 
 /* ── 已入库（台账）：第一次切过去才挂载、才请求，之后 v-show 保住分页和筛选 ── */
-const ledgerMounted = ref(false)
+const ledgerMounted = ref(tab.value === 'orders')
 const ledgerDocType = ref<InboundDocType>('IN')
 /** 输入框里的字 */
 const ledgerSearch = ref('')
@@ -143,6 +146,12 @@ const sections = computed(() => {
 
 /* ── 概览 ── */
 const allLines = computed(() => groups.value.flatMap(group => group.lines))
+
+/** 「待审核」标待审行数；「已入库」是历史单据，不标数 */
+const tabs = computed<PageTab<'pending' | 'orders'>[]>(() => [
+  { value: 'pending', label: '待审核', count: allLines.value.length },
+  { value: 'orders', label: '已入库' },
+])
 const oldestAge = computed(() =>
   groups.value.reduce((max, group) => Math.max(max, describeQueueDay(group.date, today.value).age), 0),
 )
@@ -243,19 +252,22 @@ function showLedger(docType: InboundDocType = 'IN') {
 }
 
 /**
- * 带参数过来时切页签 / 打开明细：?tab=orders、?doc=RETURN|REVERSAL、?open=<入库单 id>。
+ * 带参数过来时切到已入库并打开明细：?doc=RETURN|REVERSAL、?open=<入库单 id>（?tab= 由 useRouteTab 管）。
  * 本页 keepAlive，第二次带参数过来不会再走 onMounted，所以要盯着 query 变化。
+ * 只 replace 一次：doc / open 用完就删，同时把 tab 定成 orders——分两次 replace 会互相覆盖。
  */
 function consumeQuery() {
   if (route.path !== '/stock-inbound') return
-  const { tab: tabQuery, doc, open } = route.query
-  if (tabQuery === undefined && doc === undefined && open === undefined) return
-  if (doc === 'IN' || doc === 'RETURN' || doc === 'REVERSAL') showLedger(doc)
-  else if (tabQuery === 'orders') showLedger()
-  else if (tabQuery === 'pending') tab.value = 'pending'
+  const { doc, open } = route.query
+  if (doc === undefined && open === undefined) return
+  let nextTab = route.query.tab
+  if (doc === 'IN' || doc === 'RETURN' || doc === 'REVERSAL') {
+    ledgerDocType.value = doc
+    nextTab = 'orders'
+  }
   const id = Number(open)
   if (id > 0) openOrder(id)
-  void router.replace({ query: { ...route.query, tab: undefined, doc: undefined, open: undefined } })
+  void router.replace({ query: { ...route.query, tab: nextTab, doc: undefined, open: undefined } })
 }
 watch(() => route.query, consumeQuery)
 
@@ -291,21 +303,14 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
 <template>
   <div class="fui-inbound-review" :style="{ '--ir-cols': columns }">
     <header class="page-bar">
-      <div class="page-heading">
-        <h1>采购入库</h1>
-        <p v-if="tab === 'pending'" class="heading-desc">核对实收、批次{{ canViewCost ? '和成本' : '' }}，入库即计入库存</p>
-        <p v-else class="heading-desc">已过账的入库单 · 采购退货与红冲从这里发起</p>
+      <div class="page-bar-row">
+        <div class="page-heading">
+          <h1>采购入库</h1>
+          <p v-if="tab === 'pending'" class="heading-desc">核对实收、批次{{ canViewCost ? '和成本' : '' }}，入库即计入库存</p>
+          <p v-else class="heading-desc">已过账的入库单 · 采购退货与红冲从这里发起</p>
+        </div>
       </div>
-      <span class="spacer" />
-      <!-- 仓库只影响「入库到哪」，台账用不上 -->
-      <Select
-        v-if="tab === 'pending' && warehouses.length > 1"
-        v-model="warehouseId" :options="warehouses" option-label="name" option-value="id"
-        class="wh-select"
-      />
-      <span v-else-if="tab === 'pending' && warehouses.length === 1" class="wh-tag" title="只有一个仓库，不用选">
-        <FluentIcon name="box" :size="12" />入库到 {{ warehouses[0].name }}
-      </span>
+      <PageTabs v-model="tab" :tabs="tabs" aria-label="采购入库页签" />
     </header>
 
     <div class="review-body">
@@ -347,14 +352,6 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
       </section>
 
       <div class="review-toolbar">
-        <div class="seg" role="tablist">
-          <button type="button" role="tab" :class="{ on: tab === 'pending' }" @click="tab = 'pending'">
-            待审核 <span class="cnt">{{ allLines.length }}</span>
-          </button>
-          <button type="button" role="tab" :class="{ on: tab === 'orders' }" @click="tab = 'orders'">
-            已入库
-          </button>
-        </div>
         <!-- 两个页签的搜索各管各的，切过去不串 -->
         <SearchBox
           v-if="tab === 'pending'" key="pending"
@@ -365,6 +362,20 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
           v-model="ledgerSearch" placeholder="搜索单号、供应商..." :debounce="300"
           @search="ledgerQuery = ledgerSearch"
         />
+        <!-- 仓库只影响「入库到哪」，只属于待审核页签 -->
+        <template v-if="tab === 'pending'">
+          <label v-if="warehouses.length > 1" class="wh-label">
+            入库到
+            <Select
+              v-model="warehouseId" :options="warehouses" option-label="name" option-value="id"
+              class="wh-select"
+            />
+          </label>
+          <span v-else-if="warehouses.length === 1" class="wh-tag" title="只有一个仓库，不用选">
+            <FluentIcon name="box" :size="12" />入库到 {{ warehouses[0].name }}
+          </span>
+        </template>
+        <span class="spacer" />
         <Button v-if="tab === 'pending' && groups.length > 0" text size="small" class="ghost-btn" @click="toggleAll">
           <FluentIcon name="chevron-down" :size="13" />
           <span>{{ allCollapsed ? '全部展开' : '全部折叠' }}</span>
@@ -484,12 +495,14 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
 .muted { color: var(--fui-text-3); }
 .spacer { flex: 1; }
 
+/* 页头：第一行标题，第二行页签（PageTabs），页签下划线压在页头底边上 */
 .page-bar {
-  min-height: 56px; padding: 0 20px; flex-shrink: 0;
-  display: flex; align-items: center; gap: 16px;
+  padding: 6px 20px 0; flex-shrink: 0;
+  display: flex; flex-direction: column;
   background-color: var(--fui-neutral-bg-1);
   border-bottom: 1px solid var(--fui-stroke-2);
 }
+.page-bar-row { display: flex; align-items: center; gap: 16px; min-height: 46px; }
 .page-heading h1 { margin: 0; font-size: 16px; font-weight: 600; color: var(--fui-text-1); letter-spacing: -0.2px; }
 .heading-desc { margin: 2px 0 0; font-size: 11.5px; color: var(--fui-text-3); }
 .wh-tag {
@@ -498,6 +511,7 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
   background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2);
   font-size: 12px; color: var(--fui-text-2);
 }
+.wh-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fui-text-3); white-space: nowrap; }
 .wh-select { width: 160px; }
 
 .review-body {
@@ -542,25 +556,6 @@ button.kpi:hover { border-color: var(--fui-brand-border); }
 
 /* ── 工具栏 ── */
 .review-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
-.seg {
-  display: inline-flex; gap: 2px; padding: 3px;
-  background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2); border-radius: 6px;
-}
-.seg button {
-  height: 28px; padding: 0 12px; border: none; border-radius: 4px;
-  display: inline-flex; align-items: center; gap: 6px;
-  background: transparent; color: var(--fui-text-2);
-  font-family: inherit; font-size: 12.5px; cursor: pointer;
-  transition: background-color .12s ease, color .12s ease;
-}
-.seg button:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
-.seg button.on { background: var(--fui-neutral-bg-1); color: var(--fui-brand); font-weight: 600; box-shadow: var(--fui-shadow-subtle); }
-.cnt {
-  min-width: 18px; padding: 0 5px; border-radius: 9999px; text-align: center;
-  background: var(--fui-neutral-bg-3); color: var(--fui-text-3);
-  font-family: var(--fui-font-number); font-size: 11px;
-}
-.seg button.on .cnt { background: var(--fui-brand-subtle); color: var(--fui-brand); }
 .ghost-btn { gap: 6px; color: var(--fui-text-2); }
 
 /* ── 队列 ── */

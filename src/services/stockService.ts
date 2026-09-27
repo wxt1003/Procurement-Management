@@ -9,13 +9,14 @@
  */
 import { apiGet, apiPut, toQueryString } from './api'
 import type {
-  PagedResult,
   PermissionDefinition,
   PermissionKey,
   StockBalance,
   StockBalanceFilters,
+  StockBalancePage,
   StockMovement,
   StockMovementFilters,
+  StockMovementPage,
   StockNegativePolicy,
   StockStats,
   Warehouse,
@@ -46,14 +47,24 @@ export async function getStockBalances(filters?: StockBalanceFilters): Promise<S
 
 export async function getStockBalancesPaged(
   filters: StockBalanceFilters & { page: number; pageSize: number },
-): Promise<PagedResult<StockBalance>> {
-  try { return await apiGet<PagedResult<StockBalance>>(`/api/stock/balances${toQueryString(filters)}`) }
+): Promise<StockBalancePage> {
+  try { return await apiGet<StockBalancePage>(`/api/stock/balances${toQueryString(filters)}`) }
   catch { return { rows: [], total: 0, page: filters.page, pageSize: filters.pageSize } }
 }
 
 export async function getStockStats(warehouseId?: number): Promise<StockStats> {
   try { return await apiGet<StockStats>(`/api/stock/stats${toQueryString(warehouseId ? { warehouseId } : undefined)}`) }
   catch { return { ...EMPTY_STATS } }
+}
+
+/** 改批次库位，location 传空串 = 清掉。返回落库后的库位 */
+export async function updateBatchLocation(input: {
+  goodsId: number
+  colorCode: string
+  warehouseId: number
+  location: string
+}): Promise<string> {
+  return apiPut<string>('/api/stock/batch-location', input)
 }
 
 /* ── 流水 ─────────────────────────────────────────────────── */
@@ -65,8 +76,8 @@ export async function getStockMovements(filters?: StockMovementFilters): Promise
 
 export async function getStockMovementsPaged(
   filters: StockMovementFilters & { page: number; pageSize: number },
-): Promise<PagedResult<StockMovement>> {
-  try { return await apiGet<PagedResult<StockMovement>>(`/api/stock/movements${toQueryString(filters)}`) }
+): Promise<StockMovementPage> {
+  try { return await apiGet<StockMovementPage>(`/api/stock/movements${toQueryString(filters)}`) }
   catch { return { rows: [], total: 0, page: filters.page, pageSize: filters.pageSize } }
 }
 

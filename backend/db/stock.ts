@@ -24,6 +24,7 @@ import {
 import {
   type AppDatabase,
   createValidationError,
+  escapeHtml,
   getSetting,
   normalizeIsoDate,
   nowLocal,
@@ -34,6 +35,8 @@ import {
 import {
   maskCostFieldsAll,
 } from './permission'
+import { writeLog } from './log'
+import { getStorageLocations } from './storageLocation'
 
 /* ── 仓库 ─────────────────────────────────────────────────── */
 
@@ -81,10 +84,14 @@ function rowToWarehouse(row: Record<string, unknown>): Warehouse {
 export interface StockBalance {
   goodsId: number
   code: string
+  /** 商品档案上绑定的供货商。编号在不同供货商之间会重名，靠它区分；空串 = 没绑 */
+  supplierName: string
   brand: string
   spec: string
   specUnit: string
   unit: string
+  /** 商品绑定的规格 id，0 = 跟随尺寸默认。前端换算「折合 X箱Y片」要用 */
+  specId: number
   colorCode: string
   warehouseId: number
   warehouseName: string
@@ -107,6 +114,17 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
   if (filters.code) {
     where.push('g.code LIKE ?')
     params.push(`%${String(filters.code).trim()}%`)
+  }
+  if (filters.search) {
+    // 台账的综合搜索框：编号 / 供货商 / 品牌 / 规格 / 色号 任一命中
+    const like = `%${String(filters.search).trim()}%`
+    where.push('(g.code LIKE ? OR s.name LIKE ? OR g.brand LIKE ? OR g.spec LIKE ? OR b.color_code LIKE ?)')
+    params.push(like, like, like, like, like)
+  }
+  const goodsId = readPositiveNumber(filters.goodsId)
+  if (goodsId) {
+    where.push('b.goods_id = ?')
+    params.push(goodsId)
   }
   if (filters.brand) {
     where.push('g.brand LIKE ?')
@@ -142,11 +160,12 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
   const whereSql = where.join(' AND ')
   // 最近一笔入库的成本：相关子查询而不是 JOIN 聚合，因为它只在分页后的
   // 几十行上求值，比先把全表的入库流水聚合一遍便宜得多
-  const sql = `
+  const selectSql = (extraWhere = '') => `
     SELECT
       b.goods_id, b.color_code, b.warehouse_id, b.qty, b.updated_at,
-      g.code, g.brand, g.spec, g.spec_unit, g.unit,
+      g.code, g.brand, g.spec, g.spec_unit, g.unit, g.spec_id,
       w.name AS warehouse_name,
+      COALESCE(s.name, '') AS supplier_name,
       COALESCE(l.location, '') AS location,
       (
         SELECT m.cost_cents FROM stock_movements m
@@ -156,28 +175,55 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
       ) AS last_cost_cents
     FROM stock_balances b
     JOIN goods g ON g.id = b.goods_id
+    LEFT JOIN suppliers s ON s.id = g.supplier_id
     LEFT JOIN warehouses w ON w.id = b.warehouse_id
     LEFT JOIN stock_batch_locations l
       ON l.goods_id = b.goods_id AND l.color_code = b.color_code AND l.warehouse_id = b.warehouse_id
-    WHERE ${whereSql}
-    ORDER BY g.code, b.color_code`
+    WHERE ${whereSql}${extraWhere}
+    ORDER BY g.code, b.goods_id, b.warehouse_id, b.color_code`
   const countSql = `
-    SELECT COUNT(*) AS total
+    SELECT COUNT(*) AS total, COUNT(DISTINCT b.goods_id) AS goods_total
     FROM stock_balances b
     JOIN goods g ON g.id = b.goods_id
+    LEFT JOIN suppliers s ON s.id = g.supplier_id
     WHERE ${whereSql}`
 
   if (filters.page != null && filters.pageSize != null) {
     const page = Math.max(1, Number(filters.page) || 1)
     const pageSize = Math.max(1, Number(filters.pageSize) || 1)
-    const total = (db.prepare(countSql).get(...params) as { total: number }).total
-    const rows = (db.prepare(`${sql} LIMIT ? OFFSET ?`)
+    const counts = db.prepare(countSql).get(...params) as { total: number; goods_total: number }
+
+    if (filters.groupBy === 'goods') {
+      // 先按编号分页，再取这些编号的全部格子：同一编号的色号不会被切到两页
+      const ids = (db.prepare(`
+        SELECT b.goods_id FROM stock_balances b
+        JOIN goods g ON g.id = b.goods_id
+        LEFT JOIN suppliers s ON s.id = g.supplier_id
+        WHERE ${whereSql}
+        GROUP BY b.goods_id
+        ORDER BY MIN(g.code), b.goods_id
+        LIMIT ? OFFSET ?
+      `).all(...params, pageSize, (page - 1) * pageSize) as { goods_id: number }[]).map(r => r.goods_id)
+      const rows = ids.length === 0
+        ? []
+        : (db.prepare(selectSql(` AND b.goods_id IN (${ids.map(() => '?').join(',')})`))
+          .all(...params, ...ids) as Record<string, unknown>[]).map(rowToStockBalance)
+      return {
+        rows: maskCostFieldsAll(db, rows, BALANCE_COST_FIELDS),
+        total: counts.goods_total,
+        cellTotal: counts.total,
+        page,
+        pageSize,
+      }
+    }
+
+    const rows = (db.prepare(`${selectSql()} LIMIT ? OFFSET ?`)
       .all(...params, pageSize, (page - 1) * pageSize) as Record<string, unknown>[])
       .map(rowToStockBalance)
-    return { rows: maskCostFieldsAll(db, rows, BALANCE_COST_FIELDS), total, page, pageSize }
+    return { rows: maskCostFieldsAll(db, rows, BALANCE_COST_FIELDS), total: counts.total, page, pageSize }
   }
 
-  const rows = (db.prepare(sql).all(...params) as Record<string, unknown>[]).map(rowToStockBalance)
+  const rows = (db.prepare(selectSql()).all(...params) as Record<string, unknown>[]).map(rowToStockBalance)
   return maskCostFieldsAll(db, rows, BALANCE_COST_FIELDS)
 }
 
@@ -188,10 +234,12 @@ function rowToStockBalance(row: Record<string, unknown>): StockBalance {
   return {
     goodsId: Number(row.goods_id ?? 0),
     code: String(row.code ?? ''),
+    supplierName: String(row.supplier_name ?? ''),
     brand: String(row.brand ?? ''),
     spec: String(row.spec ?? ''),
     specUnit: String(row.spec_unit ?? ''),
     unit: String(row.unit ?? ''),
+    specId: Number(row.spec_id ?? 0),
     colorCode: String(row.color_code ?? DEFAULT_COLOR_CODE),
     warehouseId: Number(row.warehouse_id ?? 0),
     warehouseName: String(row.warehouse_name ?? ''),
@@ -237,65 +285,139 @@ export interface StockMovement {
   operatorName: string
   remark: string
   createdAt: string
+  /** 该格子过完这一笔后的结存 */
+  balanceAfter: number
+  /** 来源单据号；手工调整等无来源的流水为空串 */
+  sourceOrderNo: string
+  sourceOrderId: number
 }
 
+export interface StockMovementSummary {
+  /** 起始日之前的结存（没给起始日时为 0） */
+  openingQty: number
+  /** 筛选范围内的入库合计（正数） */
+  inQty: number
+  /** 筛选范围内的出库合计（正数） */
+  outQty: number
+}
+
+/*
+ * 来源明细行所在的表。这三个字面值与 sales.ts / stockInbound.ts / stockCount.ts 里的
+ * *_SOURCE_TYPE 常量一致；这里不 import 它们，因为依赖方向是那几个模块依赖 stock，不能反过来。
+ * 采购退货与红冲入库单也记在 stock_inbound_* 两张表里，同走 stock_inbound_item。
+ */
+const SALES_ITEM_SOURCE = 'sales_order_item'
+const INBOUND_ITEM_SOURCE = 'stock_inbound_item'
+const COUNT_ITEM_SOURCE = 'stock_count_item'
+
+/**
+ * 流水查询。
+ *
+ * 每行附带 `balanceAfter`：该格子（编号 × 色号 × 仓库）过完这一笔后的结存。
+ * 它按格子的**全部**流水累计，不受日期 / 类型筛选影响——筛掉前面的行不能让结存跟着变。
+ *
+ * `sourceOrderNo` 按来源类型关联各单据取单号。流水上只存来源明细行 id，不冗余单号。
+ */
 export function getStockMovements(db: AppDatabase, filters: StockMovementFilters = {}) {
-  const where: string[] = ['1=1']
-  const params: unknown[] = []
+  // scope 决定「哪些格子」，逐行结存就在这个范围内按格子累计
+  const scope: string[] = ['1=1']
+  const scopeParams: unknown[] = []
+  // rest 在 scope 之上再筛「哪些流水」
+  const rest: string[] = ['1=1']
+  const restParams: unknown[] = []
 
   const goodsId = readPositiveNumber(filters.goodsId)
   if (goodsId) {
-    where.push('m.goods_id = ?')
-    params.push(goodsId)
+    scope.push('m.goods_id = ?')
+    scopeParams.push(goodsId)
   }
   if (filters.code) {
-    where.push('m.code LIKE ?')
-    params.push(`%${String(filters.code).trim()}%`)
+    scope.push('m.code LIKE ?')
+    scopeParams.push(`%${String(filters.code).trim()}%`)
   }
   if (filters.colorCode) {
-    where.push('m.color_code = ?')
-    params.push(String(filters.colorCode).trim())
+    scope.push('m.color_code = ?')
+    scopeParams.push(String(filters.colorCode).trim())
   }
   const warehouseId = readPositiveNumber(filters.warehouseId)
   if (warehouseId) {
-    where.push('m.warehouse_id = ?')
-    params.push(warehouseId)
+    scope.push('m.warehouse_id = ?')
+    scopeParams.push(warehouseId)
   }
   if (filters.type) {
-    where.push('m.type = ?')
-    params.push(String(filters.type).trim())
+    rest.push('m.type = ?')
+    restParams.push(String(filters.type).trim())
   }
   if (filters.sourceType) {
-    where.push('m.source_type = ?')
-    params.push(String(filters.sourceType).trim())
+    rest.push('m.source_type = ?')
+    restParams.push(String(filters.sourceType).trim())
   }
-  if (filters.dateFrom) {
-    where.push('m.date >= ?')
-    params.push(String(filters.dateFrom).trim())
+  const dateFrom = filters.dateFrom ? String(filters.dateFrom).trim() : ''
+  if (dateFrom) {
+    rest.push('m.date >= ?')
+    restParams.push(dateFrom)
   }
   if (filters.dateTo) {
-    where.push('m.date <= ?')
-    params.push(String(filters.dateTo).trim())
+    rest.push('m.date <= ?')
+    restParams.push(String(filters.dateTo).trim())
   }
 
-  const whereSql = where.join(' AND ')
+  const scopeSql = scope.join(' AND ')
+  const restSql = rest.join(' AND ')
+  const params = [...scopeParams, ...restParams]
+  const direction = String(filters.order ?? '').toLowerCase() === 'asc' ? 'ASC' : 'DESC'
   const sql = `
-    SELECT m.*, w.name AS warehouse_name, u.display_name AS operator_name
-    FROM stock_movements m
+    WITH scoped AS (
+      SELECT m.*,
+        SUM(m.qty) OVER (
+          PARTITION BY m.goods_id, m.color_code, m.warehouse_id
+          ORDER BY m.date, m.id
+          ROWS UNBOUNDED PRECEDING
+        ) AS balance_after
+      FROM stock_movements m
+      WHERE ${scopeSql}
+    )
+    SELECT m.*, w.name AS warehouse_name, u.display_name AS operator_name,
+      COALESCE(so.order_no, io.order_no, co.order_no, '') AS source_order_no,
+      COALESCE(so.id, io.id, co.id, 0) AS source_order_id
+    FROM scoped m
     LEFT JOIN warehouses w ON w.id = m.warehouse_id
     LEFT JOIN users u ON u.id = m.operator_id
-    WHERE ${whereSql}
-    ORDER BY m.date DESC, m.id DESC`
-  const countSql = `SELECT COUNT(*) AS total FROM stock_movements m WHERE ${whereSql}`
+    LEFT JOIN sales_order_items si ON m.source_type = '${SALES_ITEM_SOURCE}' AND si.id = m.source_line_id
+    LEFT JOIN sales_orders so ON so.id = si.order_id
+    LEFT JOIN stock_inbound_items ii ON m.source_type = '${INBOUND_ITEM_SOURCE}' AND ii.id = m.source_line_id
+    LEFT JOIN stock_inbound_orders io ON io.id = ii.order_id
+    LEFT JOIN stock_count_items ci ON m.source_type = '${COUNT_ITEM_SOURCE}' AND ci.id = m.source_line_id
+    LEFT JOIN stock_count_orders co ON co.id = ci.order_id
+    WHERE ${restSql}
+    ORDER BY m.date ${direction}, m.id ${direction}`
+  const countSql = `
+    SELECT COUNT(*) AS total,
+      COALESCE(SUM(CASE WHEN m.qty > 0 THEN m.qty ELSE 0 END), 0) AS in_qty,
+      COALESCE(SUM(CASE WHEN m.qty < 0 THEN -m.qty ELSE 0 END), 0) AS out_qty
+    FROM stock_movements m
+    WHERE ${scopeSql} AND ${restSql}`
 
   if (filters.page != null && filters.pageSize != null) {
     const page = Math.max(1, Number(filters.page) || 1)
     const pageSize = Math.max(1, Number(filters.pageSize) || 1)
-    const total = (db.prepare(countSql).get(...params) as { total: number }).total
+    const counts = db.prepare(countSql).get(...params) as { total: number; in_qty: number; out_qty: number }
     const rows = (db.prepare(`${sql} LIMIT ? OFFSET ?`)
       .all(...params, pageSize, (page - 1) * pageSize) as Record<string, unknown>[])
       .map(rowToStockMovement)
-    return { rows: maskCostFieldsAll(db, rows, MOVEMENT_COST_FIELDS), total, page, pageSize }
+    const result = { rows: maskCostFieldsAll(db, rows, MOVEMENT_COST_FIELDS), total: counts.total, page, pageSize }
+    if (!readBoolean(filters.withSummary)) return result
+
+    const opening = dateFrom
+      ? (db.prepare(`SELECT COALESCE(SUM(m.qty), 0) AS qty FROM stock_movements m WHERE ${scopeSql} AND m.date < ?`)
+        .get(...scopeParams, dateFrom) as { qty: number }).qty
+      : 0
+    const summary: StockMovementSummary = {
+      openingQty: roundQty(Number(opening ?? 0)),
+      inQty: roundQty(Number(counts.in_qty ?? 0)),
+      outQty: roundQty(Number(counts.out_qty ?? 0)),
+    }
+    return { ...result, summary }
   }
 
   const rows = (db.prepare(sql).all(...params) as Record<string, unknown>[]).map(rowToStockMovement)
@@ -324,6 +446,9 @@ function rowToStockMovement(row: Record<string, unknown>): StockMovement {
     operatorName: String(row.operator_name ?? ''),
     remark: String(row.remark ?? ''),
     createdAt: String(row.created_at ?? ''),
+    balanceAfter: Number(row.balance_after ?? 0),
+    sourceOrderNo: String(row.source_order_no ?? ''),
+    sourceOrderId: Number(row.source_order_id ?? 0),
   }
 }
 
@@ -713,4 +838,51 @@ export function setBatchLocation(
     ON CONFLICT (goods_id, color_code, warehouse_id)
     DO UPDATE SET location = excluded.location, updated_at = excluded.updated_at
   `).run(goodsId, colorCode, warehouseId, clean, nowLocal())
+}
+
+/**
+ * 台账上手工改库位：货挪了地方，不经过任何单据。与 setBatchLocation 不同，
+ * 这里空串表示「清掉库位」，而且只认库位字典里的名字（和入库时一样）。
+ * 只改位置、不动数量，所以不写流水，只记操作日志。
+ */
+export function updateBatchLocation(
+  db: AppDatabase,
+  goodsId: unknown,
+  colorCode: unknown,
+  warehouseId: unknown,
+  location: unknown,
+): string {
+  const gid = readPositiveNumber(goodsId)
+  const wid = readPositiveNumber(warehouseId)
+  const color = String(colorCode ?? '').trim()
+  if (!gid || !wid || !color) throw createValidationError('请指定要调整库位的批次')
+  const batch = db.prepare(`
+    SELECT g.code, COALESCE(l.location, '') AS location
+    FROM stock_balances b
+    JOIN goods g ON g.id = b.goods_id
+    LEFT JOIN stock_batch_locations l
+      ON l.goods_id = b.goods_id AND l.color_code = b.color_code AND l.warehouse_id = b.warehouse_id
+    WHERE b.goods_id = ? AND b.color_code = ? AND b.warehouse_id = ?
+  `).get(gid, color, wid) as { code: string; location: string } | undefined
+  if (!batch) throw createValidationError('这个批次没有库存记录')
+
+  const clean = String(location ?? '').trim()
+  if (clean && !getStorageLocations(db).includes(clean)) {
+    throw createValidationError(`库位「${clean}」不在库位字典里，先到 设置 → 系统字段管理 添加`)
+  }
+  if (clean === batch.location) return clean
+
+  if (clean) {
+    setBatchLocation(db, gid, color, wid, clean)
+  } else {
+    db.prepare('DELETE FROM stock_batch_locations WHERE goods_id = ? AND color_code = ? AND warehouse_id = ?')
+      .run(gid, color, wid)
+  }
+  writeLog(
+    db,
+    `调整库位：<strong>${escapeHtml(batch.code)}</strong> 色号 ${escapeHtml(color)}，`
+      + `${escapeHtml(batch.location || '未指定')} → <strong>${escapeHtml(clean || '未指定')}</strong>`,
+    'goods',
+  )
+  return clean
 }

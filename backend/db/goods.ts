@@ -116,14 +116,22 @@ export function getGoodsStats(db: AppDatabase) {
   }
 }
 
-export function searchGoodsByCode(db: AppDatabase, code: unknown) {
-  const sql = `
+/**
+ * 按编号模糊搜。limit 可选：不传就全返回（录单处的老用法）；传了则编号完全相同的排最前，
+ * 免得输入完整编号时，要找的那件被一堆「包含它」的编号挤出前 N 条。
+ */
+export function searchGoodsByCode(db: AppDatabase, code: unknown, limit?: unknown) {
+  const text = String(code ?? '').trim()
+  const max = readPositiveNumber(limit)
+  const base = `
     SELECT g.*, s.name AS supplier_name
     FROM goods g
     LEFT JOIN suppliers s ON s.id = g.supplier_id
-    WHERE g.code LIKE ?
-    ORDER BY g.id DESC`
-  return (db.prepare(sql).all(`%${String(code ?? '').trim()}%`) as Record<string, unknown>[]).map(rowToGoods)
+    WHERE g.code LIKE ?`
+  const rows = max
+    ? db.prepare(`${base} ORDER BY (g.code = ? COLLATE NOCASE) DESC, g.code, g.id DESC LIMIT ?`).all(`%${text}%`, text, max)
+    : db.prepare(`${base} ORDER BY g.id DESC`).all(`%${text}%`)
+  return (rows as Record<string, unknown>[]).map(rowToGoods)
 }
 
 export function createGoods(db: AppDatabase, data: GoodsInput) {

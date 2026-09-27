@@ -6,6 +6,8 @@ import SupplierView from '../views/SupplierView.vue'
 import GoodsView from '../views/GoodsView.vue'
 import SpecProfileView from '../views/SpecProfileView.vue'
 import StockView from '../views/StockView.vue'
+import StockLedgerView from '../views/StockLedgerView.vue'
+import StockCountView from '../views/StockCountView.vue'
 import StockInboundView from '../views/StockInboundView.vue'
 import SalesOrderView from '../views/SalesOrderView.vue'
 import PurchaseView from '../views/PurchaseView.vue'
@@ -88,6 +90,18 @@ const routes = [
     meta: { title: '库存管理', navKey: 'stock', keepAlive: true },
   },
   {
+    // 出入库流水：筛选条件全在地址栏，从台账下钻进来（2026-09-25 替换流水抽屉）
+    path: '/stock/ledger',
+    component: StockLedgerView,
+    meta: { title: '出入库流水', navKey: 'stock' },
+  },
+  {
+    // 盘点单页面，id = new 为新建（2026-09-25 替换新建 / 编辑弹窗）
+    path: '/stock/counts/:id',
+    component: StockCountView,
+    meta: { title: '盘点单', navKey: 'stock' },
+  },
+  {
     path: '/stock-counts',
     // 盘点单 2026-09-24 并入「库存管理」的「盘点单」页签；旧链接照旧能用
     redirect: (to: RouteLocation) => ({ path: '/stock', query: { ...to.query, tab: 'counts' } }),
@@ -100,7 +114,7 @@ const routes = [
   {
     path: '/sales-orders',
     component: SalesOrderView,
-    meta: { title: '销售出库单', navKey: 'sales-orders', keepAlive: true },
+    meta: { title: '销售业务', navKey: 'sales-orders', keepAlive: true },
   },
   {
     path: '/inbound-orders',

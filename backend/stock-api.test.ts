@@ -259,6 +259,84 @@ async function main() {
     )
     assert.equal(approverPending.data[0].lines[0].price, 4.6, '能审入库就能看进价')
 
+    /* ── 7. 结存带供货商；台账上改库位 ─────────────────────── */
+    const supplier = await readOk(await fetch(`${base}/api/suppliers`, {
+      method: 'POST', headers: adminHeaders, body: JSON.stringify({ name: '佛山宏宇', type: '瓷砖' }),
+    }), '新增供货商')
+    await readOk(await fetch(`${base}/api/goods/${goodsId}`, {
+      method: 'PUT', headers: adminHeaders, body: JSON.stringify({ supplierId: supplier.data.id }),
+    }), '商品绑定供货商')
+    const withSupplier = await readOk(
+      await fetch(`${base}/api/stock/balances?search=${encodeURIComponent('宏宇')}`, { headers: adminHeaders }),
+      '按供货商搜结存',
+    )
+    assert.equal(withSupplier.data.length, 1, '综合搜索应能按供货商名命中')
+    assert.equal(withSupplier.data[0].supplierName, '佛山宏宇')
+
+    const countDetail = await readOk(await fetch(`${base}/api/stock-counts/${orderId}`, { headers: adminHeaders }), '盘点明细带供货商')
+    assert.equal(countDetail.data.items[0].supplierName, '佛山宏宇', '盘点明细要现取商品档案上的供货商')
+
+    // 编号重名：另一家的同号商品。弹窗从档案加时带 goodsId，账面数不能取成别家的
+    const twin = await readOk(await fetch(`${base}/api/goods`, {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ code: '84301', brand: '别家', spec: '600*600', unit: '片', price: 5 }),
+    }), '新增同编号商品')
+    const twinPreview = await readOk(await fetch(`${base}/api/stock-counts/import-preview`, {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ warehouseId, rows: [{ goodsId: twin.data.id, code: '84301', colorCode: '2605', actualQty: '0' }] }),
+    }), '按 goodsId 预检')
+    assert.equal(twinPreview.data.matched[0].goodsId, twin.data.id, '给了 goodsId 就按 id 找，不按编号')
+    assert.equal(twinPreview.data.matched[0].bookQty, 0, '同号的另一家没有库存，账面数不能取成 84301 佛山宏宇的')
+    assert.equal(twinPreview.data.matched[0].supplierName, '')
+
+    // 商品档案搜索带 limit：只取前 N 条，完全相同的编号排最前；不带 limit 的老用法照旧全返回
+    await readOk(await fetch(`${base}/api/goods`, {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ code: '843011', brand: '包含它的编号', spec: '600*600', unit: '片', price: 5 }),
+    }), '新增包含 84301 的编号')
+    const limited = await readOk(await fetch(`${base}/api/goods/search?code=84301&limit=2`, { headers: adminHeaders }), '限条数搜索')
+    assert.deepEqual(limited.data.map((g: { code: string }) => g.code), ['84301', '84301'], '完全相同的编号排在「包含它」的前面')
+    const unlimited = await readOk(await fetch(`${base}/api/goods/search?code=84301`, { headers: adminHeaders }), '不限条数搜索')
+    assert.equal(unlimited.data.length, 3)
+
+    for (const name of ['A-01', 'B-02']) {
+      await readOk(await fetch(`${base}/api/settings/storage-locations`, {
+        method: 'POST', headers: adminHeaders, body: JSON.stringify({ name }),
+      }), `新增库位 ${name}`)
+    }
+    const move = (headers: Record<string, string>, location: string) => fetch(`${base}/api/stock/batch-location`, {
+      method: 'PUT', headers, body: JSON.stringify({ goodsId, colorCode: '2605', warehouseId, location }),
+    })
+    const readLocation = async () => (await readOk(
+      await fetch(`${base}/api/stock/balances`, { headers: adminHeaders }), '读库位',
+    )).data[0].location
+
+    await readOk(await fetch(`${base}/api/users/${staff.data.id}/permissions`, {
+      method: 'PUT', headers: adminHeaders, body: JSON.stringify({ permissions: [] }),
+    }), '收回权限')
+    const moveDenied = await readResponse(await move(staffHeaders, 'A-01'))
+    assert.equal(moveDenied.error?.code, 'FORBIDDEN', '改库位要审核入库权限，后端必须拦')
+
+    await readOk(await fetch(`${base}/api/users/${staff.data.id}/permissions`, {
+      method: 'PUT', headers: adminHeaders, body: JSON.stringify({ permissions: ['stock.inbound.approve'] }),
+    }), '重新授予审核入库权限')
+    await readOk(await move(staffHeaders, 'A-01'), '改库位')
+    assert.equal(await readLocation(), 'A-01')
+    await readOk(await move(staffHeaders, 'B-02'), '再挪一次')
+    assert.equal(await readLocation(), 'B-02', '改库位是覆盖，不是只在空时写入')
+
+    const unknownLocation = await readResponse(await move(staffHeaders, '不存在的库位'))
+    assert.equal(unknownLocation.ok, false, '只能选库位字典里的')
+    assert.equal(await readLocation(), 'B-02')
+
+    const noBatch = await readResponse(await fetch(`${base}/api/stock/batch-location`, {
+      method: 'PUT', headers: staffHeaders, body: JSON.stringify({ goodsId, colorCode: '9999', warehouseId, location: 'A-01' }),
+    }))
+    assert.equal(noBatch.ok, false, '没有库存记录的批次不能凭空建库位')
+
+    await readOk(await move(staffHeaders, ''), '清空库位')
+    assert.equal(await readLocation(), '', '传空串就是清掉库位')
+
     console.log('库存与盘点 API 路由、权限与脱敏测试通过')
   } finally {
     await server?.close()

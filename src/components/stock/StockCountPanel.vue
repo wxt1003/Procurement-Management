@@ -6,18 +6,17 @@
  * 状态流 DRAFT → POSTED / VOID。已过账的单不可改也不可删，
  * 错了只能再开一张反向盘点单——已影响库存的单据一律不物理删除。
  *
- * 2026-09-24 原独立的「盘点单」页并入「库存管理」：标题栏和页签归父页面（StockView），
- * 这里只管工具栏 + 列表。页签按钮从 tabs 插槽放进工具栏最左边，与「库存台账」页签位置一致。
+ * 页头、页签、「新建盘点单」按钮归父页面（StockView），这里只管筛选行 + 列表。
+ * 单据的新建 / 编辑 / 查看都进盘点单页面 /stock/counts/:id（2026-09-25 替换原来的弹窗）。
  */
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
 import SearchBox from '../common/SearchBox.vue'
 import Pagination from '../layout/Pagination.vue'
-import StockCountFormModal from './StockCountFormModal.vue'
 import {
   deleteStockCountOrder,
-  getStockCountOrder,
   getStockCountOrdersPaged,
   postStockCountOrder,
   voidStockCountOrder,
@@ -27,14 +26,14 @@ import { useDataSyncRefresh } from '../../composables/useDataSyncRefresh'
 import { usePermissions } from '../../composables/usePermissions'
 import { useAppToast } from '../../composables/useAppToast'
 import { useConfirmDialog } from '../../composables/useConfirmDialog'
+import { STOCK_COUNT_STATUS_LABEL, STOCK_COUNT_STATUS_TONE, STOCK_COUNT_TYPE_LABEL } from './stockCountLabels'
 import type { StockCountFilters, StockCountOrder, StockCountStatus } from '../../types'
 
+const router = useRouter()
 const appToast = useAppToast()
 const { confirmDanger } = useConfirmDialog()
 const { canApproveCount } = usePermissions()
 
-const modalVisible = ref(false)
-const editingOrder = ref<StockCountOrder | null>(null)
 const busyId = ref(0)
 
 const {
@@ -71,36 +70,16 @@ const typeOptions = [
   { label: '日常盘点', value: 'ROUTINE' as const },
 ]
 
-const STATUS_LABEL: Record<StockCountStatus, string> = {
-  DRAFT: '草稿', POSTED: '已过账', VOID: '已作废',
-}
-const STATUS_TONE: Record<StockCountStatus, string> = {
-  DRAFT: 'draft', POSTED: 'done', VOID: 'reject',
-}
-
-const draftCount = computed(() => orders.value.filter(o => o.status === 'DRAFT').length)
-const monthLoss = computed(
+const pageLoss = computed(
   () => orders.value.filter(o => o.status === 'POSTED').reduce((sum, o) => sum + o.lossQty, 0),
 )
 
-/** 本页草稿数与盘亏交给父页面，显示在标题栏的指标条里 */
-const emit = defineEmits<{ stats: [value: { draft: number; loss: number }] }>()
-watch([draftCount, monthLoss], ([draft, loss]) => emit('stats', { draft, loss }), { immediate: true })
+/** 本页盘亏交给父页面，显示在页头指标里（草稿总数由父页面自己查，页签徽标也要用） */
+const emit = defineEmits<{ loss: [value: number] }>()
+watch(pageLoss, loss => emit('loss', loss), { immediate: true })
 
-function openCreate() {
-  editingOrder.value = null
-  modalVisible.value = true
-}
-
-async function openEdit(order: StockCountOrder) {
-  if (order.status !== 'DRAFT') {
-    // 已过账的单只读打开：看得到明细，但改不了
-    editingOrder.value = await getStockCountOrder(order.id)
-    modalVisible.value = true
-    return
-  }
-  editingOrder.value = await getStockCountOrder(order.id)
-  modalVisible.value = true
+function openOrder(order: StockCountOrder) {
+  void router.push(`/stock/counts/${order.id}`)
 }
 
 /**
@@ -139,7 +118,7 @@ function confirmPost(order: StockCountOrder) {
 function confirmVoid(order: StockCountOrder) {
   confirmDanger({
     header: '作废盘点单',
-    message: `确认作废「${order.orderNo}」？作废后不能再过账。`,
+    message: `确认作废「${order.orderNo}」？草稿还没有影响库存，作废后不能再编辑或过账。`,
     acceptLabel: '作废',
     onAccept: async () => {
       try {
@@ -168,117 +147,98 @@ function confirmDelete(order: StockCountOrder) {
   })
 }
 
-async function onSaved() {
-  modalVisible.value = false
-  await reload()
-}
-
-/** 库存台账空状态的「去盘点建账」要直接打开新建 */
-defineExpose({ openCreate })
-
 onMounted(() => reload())
 useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
 </script>
 
 <template>
-  <div class="fui-count-panel">
-    <div class="fui-toolbar-row">
-      <section class="fui-filter-card">
-        <slot name="tabs" />
-        <SearchBox v-model="filters.search" placeholder="搜索单号..." :debounce="300" @search="applyFilters" />
-        <Select
-          v-model="filters.status" :options="statusOptions"
-          option-label="label" option-value="value"
-          placeholder="全部状态" class="fui-narrow-select" @change="applyFilters"
-        />
-        <Select
-          v-model="filters.countType" :options="typeOptions"
-          option-label="label" option-value="value"
-          placeholder="全部类型" class="fui-narrow-select" @change="applyFilters"
-        />
-        <button v-if="hasFilters" type="button" class="clear-filter-btn" @click="resetFilters">
-          <FluentIcon name="filter-dismiss" :size="13" />
-          <span>重置筛选</span>
-        </button>
-      </section>
-
-      <section class="fui-action-card">
-        <Button size="small" class="fui-btn-primary" @click="openCreate">
-          <FluentIcon name="add" :size="14" />
-          <span>新建盘点单</span>
-        </Button>
-      </section>
+  <div class="sk-pane">
+    <div class="sk-toolbar">
+      <SearchBox v-model="filters.search" placeholder="单号 / 备注" :debounce="300" @search="applyFilters" />
+      <Select
+        v-model="filters.status" :options="statusOptions"
+        option-label="label" option-value="value"
+        placeholder="全部状态" class="sk-narrow-select" @change="applyFilters"
+      />
+      <Select
+        v-model="filters.countType" :options="typeOptions"
+        option-label="label" option-value="value"
+        placeholder="全部类型" class="sk-narrow-select" @change="applyFilters"
+      />
+      <button v-if="hasFilters" type="button" class="sk-clear" @click="resetFilters">
+        <FluentIcon name="filter-dismiss" :size="13" />
+        <span>重置筛选</span>
+      </button>
     </div>
 
-    <section class="fui-list-card">
-      <header class="fui-list-header">
+    <section class="sk-card">
+      <header class="sk-card-head">
         <div>
-          <h2 class="fui-header-title">盘点单列表</h2>
-          <p class="fui-header-subtitle">点击行查看明细 · 已过账的单只读</p>
+          <h2 class="sk-card-title">盘点单</h2>
+          <p class="sk-card-sub">点单号打开 · 只有草稿能编辑、过账、作废；已过账只读</p>
         </div>
-        <span class="fui-count-display">
-          显示 <strong>{{ resultFrom }} - {{ resultTo }}</strong> / {{ total }} 张
+        <span class="sk-count">
+          显示 <strong>{{ resultFrom }}–{{ resultTo }}</strong> / {{ total }} 张
         </span>
       </header>
 
-      <div class="fui-table-scroll">
-        <div v-if="loading" class="fui-empty-state">
+      <div class="sk-scroll">
+        <div v-if="loading" class="sk-empty">
           <FluentIcon name="sync" :size="24" class="spin" />
           <span>正在加载...</span>
         </div>
 
-        <div v-else-if="orders.length === 0" class="fui-empty-state">
+        <div v-else-if="orders.length === 0" class="sk-empty">
           <FluentIcon name="clipboard-list" :size="32" />
-          <strong>暂无盘点单</strong>
-          <span>期初库存要靠盘点建账录入，先开一张</span>
-          <Button size="small" class="fui-btn-primary mt-2" @click="openCreate">
-            <FluentIcon name="add" :size="14" />
-            <span>新建盘点单</span>
-          </Button>
+          <strong>{{ hasFilters ? '没有符合条件的盘点单' : '暂无盘点单' }}</strong>
+          <span>{{ hasFilters ? '调整筛选条件，或重置后重试' : '期初库存要靠盘点建账录入，先开一张' }}</span>
         </div>
 
-        <table v-else class="fui-count-table">
+        <table v-else class="sk-table">
           <thead>
             <tr>
-              <th style="width: 170px">单号</th>
+              <th style="width: 160px">单号</th>
               <th style="width: 100px">日期</th>
-              <th style="width: 100px">类型</th>
-              <th style="width: 110px">仓库</th>
-              <th class="num" style="width: 70px">行数</th>
-              <th class="num" style="width: 90px">盘盈</th>
-              <th class="num" style="width: 90px">盘亏</th>
-              <th class="ctr" style="width: 90px">状态</th>
-              <th style="width: 100px">制单人</th>
-              <th class="ctr" style="width: 210px">操作</th>
+              <th style="width: 96px">类型</th>
+              <th style="width: 100px">仓库</th>
+              <th class="num" style="width: 64px">行数</th>
+              <th class="num" style="width: 84px">盘盈</th>
+              <th class="num" style="width: 84px">盘亏</th>
+              <th class="ctr" style="width: 84px">状态</th>
+              <th style="width: 90px">制单人</th>
+              <th>备注</th>
+              <th style="width: 170px">操作</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="order in orders" :key="order.id" @dblclick="openEdit(order)">
-              <td class="strong tnum">{{ order.orderNo }}</td>
+            <tr v-for="order in orders" :key="order.id" class="is-row" @dblclick="openOrder(order)">
+              <td>
+                <button type="button" class="sk-link tnum strong" @click="openOrder(order)">{{ order.orderNo }}</button>
+              </td>
               <td class="tnum muted">{{ order.date }}</td>
               <td>
-                <span class="pill" :class="order.countType === 'OPENING' ? 'pill--draft' : 'pill--info'">
-                  {{ order.countType === 'OPENING' ? '期初建账' : '日常盘点' }}
+                <span class="pill pill--plain" :class="order.countType === 'OPENING' ? 'pill--draft' : 'pill--info'">
+                  {{ STOCK_COUNT_TYPE_LABEL[order.countType] }}
                 </span>
               </td>
               <td class="muted">{{ order.warehouseName }}</td>
               <td class="num">{{ order.itemCount }}</td>
-              <td class="num" :class="{ 'is-in': order.gainQty > 0, muted: order.gainQty === 0 }">
-                {{ order.gainQty > 0 ? `+${order.gainQty}` : 0 }}
+              <td class="num" :class="order.gainQty > 0 ? 'is-in' : 'muted'">
+                {{ order.gainQty > 0 ? `+${order.gainQty}` : '—' }}
               </td>
-              <td class="num" :class="{ 'is-out': order.lossQty < 0, muted: order.lossQty === 0 }">
-                {{ order.lossQty }}
+              <td class="num" :class="order.lossQty < 0 ? 'is-danger' : 'muted'">
+                {{ order.lossQty < 0 ? order.lossQty : '—' }}
               </td>
               <td class="ctr">
-                <span class="pill" :class="`pill--${STATUS_TONE[order.status]}`">
-                  {{ STATUS_LABEL[order.status] }}
+                <span class="pill" :class="`pill--${STOCK_COUNT_STATUS_TONE[order.status]}`">
+                  {{ STOCK_COUNT_STATUS_LABEL[order.status] }}
                 </span>
               </td>
               <td class="muted">{{ order.createdByName || '—' }}</td>
-              <td class="ctr">
-                <div class="fui-row-actions">
-                  <Button text size="small" @click.stop="openEdit(order)">
-                    <FluentIcon :name="order.status === 'DRAFT' ? 'edit' : 'eye'" :size="13" />
+              <td class="muted sk-remark" :title="order.remark">{{ order.remark || '—' }}</td>
+              <td>
+                <div class="sk-row-actions">
+                  <Button text size="small" @click.stop="openOrder(order)">
                     <span>{{ order.status === 'DRAFT' ? '编辑' : '查看' }}</span>
                   </Button>
                   <Button
@@ -288,7 +248,7 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
                     :title="canApproveCount ? '过账后直接影响库存' : '需要「审核盘点单」权限'"
                     @click.stop="confirmPost(order)"
                   >
-                    <FluentIcon :name="busyId === order.id ? 'sync' : 'checkmark'" :size="13" :class="{ spin: busyId === order.id }" />
+                    <FluentIcon v-if="busyId === order.id" name="sync" :size="13" class="spin" />
                     <span>过账</span>
                   </Button>
                   <Button
@@ -296,7 +256,6 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
                     text size="small" severity="danger"
                     @click.stop="order.itemCount > 0 ? confirmVoid(order) : confirmDelete(order)"
                   >
-                    <FluentIcon :name="order.itemCount > 0 ? 'dismiss' : 'delete'" :size="13" />
                     <span>{{ order.itemCount > 0 ? '作废' : '删除' }}</span>
                   </Button>
                 </div>
@@ -306,118 +265,21 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
         </table>
       </div>
 
-      <footer class="fui-pagination-wrap">
+      <footer class="sk-foot">
+        <span>盘盈 / 盘亏为数量合计</span>
         <Pagination
           :total="total" :page="page" :page-size="pageSize"
           @change="onPageChange" @update:page-size="onPageSizeChange"
         />
       </footer>
     </section>
-
-    <StockCountFormModal
-      :visible="modalVisible"
-      :editing="editingOrder"
-      @saved="onSaved"
-      @close="modalVisible = false"
-    />
   </div>
 </template>
 
+<style scoped src="./stock-page.css"></style>
 <style scoped>
-.fui-count-panel {
-  flex: 1; min-height: 0;
-  display: flex; flex-direction: column; gap: 14px;
-}
-.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
-
-.fui-toolbar-row { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
-.fui-filter-card { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.fui-action-card { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
-.fui-narrow-select { width: 140px; flex-shrink: 0; }
-
-.clear-filter-btn {
-  display: inline-flex; align-items: center; gap: 5px;
-  border: none; background: transparent; padding: 4px 8px;
-  border-radius: var(--fui-radius-md); font-family: inherit;
-  font-size: 12px; color: var(--fui-brand); cursor: pointer; white-space: nowrap;
-}
-.clear-filter-btn:hover { background-color: var(--fui-brand-subtle); }
-
-.fui-list-card {
-  flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  background-color: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-subtle);
-}
-.fui-list-header {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  padding: 10px 16px; border-bottom: 1px solid var(--fui-stroke-2);
-  background-color: var(--fui-neutral-bg-2); flex-shrink: 0;
-}
-.fui-header-title { margin: 0; color: var(--fui-text-1); font-size: 13px; font-weight: 600; line-height: 18px; }
-.fui-header-subtitle { margin: 0; color: var(--fui-text-3); font-size: 11px; line-height: 14px; }
-.fui-count-display {
-  color: var(--fui-text-3); font-size: 12px;
-  font-family: var(--fui-font-number); font-variant-numeric: tabular-nums;
-}
-.fui-count-display strong { color: var(--fui-text-1); font-weight: 600; }
-
-.fui-table-scroll { flex: 1; min-height: 0; overflow: auto; }
-
-.fui-count-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.fui-count-table thead th {
-  position: sticky; top: 0; z-index: 2; padding: 7px 12px;
-  background-color: var(--fui-neutral-bg-2);
-  border-bottom: 1px solid var(--fui-stroke-2);
-  color: var(--fui-text-3); font-size: 11px; font-weight: 600;
-  text-align: left; white-space: nowrap;
-}
-.fui-count-table tbody td { padding: 6px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); }
-.fui-count-table tbody tr { cursor: pointer; transition: background-color 0.12s ease; }
-.fui-count-table tbody tr:hover { background-color: var(--fui-neutral-hover); }
-.fui-count-table .num, .fui-count-table th.num {
-  text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums;
-}
-.fui-count-table .ctr, .fui-count-table th.ctr { text-align: center; }
-.fui-count-table .muted { color: var(--fui-text-3); }
-.fui-count-table .strong { font-weight: 600; color: var(--fui-text-1); }
-.fui-count-table .is-in { color: var(--fui-success-fg); }
-.fui-count-table .is-out { color: var(--fui-danger-fg); }
-
-.fui-row-actions { display: flex; align-items: center; justify-content: center; gap: 2px; }
-.fui-row-actions :deep(.p-button) { height: 26px; padding: 0 7px; font-size: 11px; }
-
-.pill {
-  display: inline-flex; align-items: center; height: 19px; padding: 0 8px;
-  border-radius: var(--fui-radius-circular, 9999px);
-  font-size: 11px; font-weight: 600; white-space: nowrap;
-  border: 1px solid transparent;
-}
-.pill--draft { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); border-color: var(--fui-stroke-2); }
-.pill--done { background: var(--fui-success-bg); color: var(--fui-success-fg); border-color: var(--fui-success-stroke); }
-.pill--info { background: var(--fui-info-bg); color: var(--fui-info-fg); border-color: var(--fui-info-stroke); }
-.pill--reject { background: var(--fui-danger-bg); color: var(--fui-danger-fg); border-color: var(--fui-danger-stroke); }
-
-.fui-empty-state {
-  min-height: 260px; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 8px;
-  color: var(--fui-text-3); font-size: 13px;
-}
-.fui-empty-state strong { color: var(--fui-text-1); font-size: 14px; }
-
-.fui-pagination-wrap {
-  border-top: 1px solid var(--fui-stroke-2);
-  background-color: var(--fui-neutral-bg-2);
-  padding: 6px 12px; display: flex; justify-content: flex-end;
-}
-
-.dark .fui-list-card,
-.dark .fui-list-header,
-.dark .fui-pagination-wrap { background-color: var(--fui-neutral-bg-2); border-color: var(--fui-stroke-2); }
-.dark .fui-count-table thead th { background-color: var(--fui-neutral-bg-2); }
-
-@media (max-width: 1050px) {
-  .fui-list-card { min-height: 520px; }
-}
+.sk-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.sk-remark { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-row-actions { display: flex; align-items: center; gap: 2px; }
+.sk-row-actions :deep(.p-button) { height: 26px; padding: 0 7px; font-size: 12px; }
 </style>

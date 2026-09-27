@@ -14,11 +14,13 @@ import {
   auditStockBalanceConsistency,
   createGoods,
   createStockCountOrder,
+  createSupplier,
   deleteStockCountOrder,
   getDefaultWarehouseId,
   getStockBalanceQty,
   getStockCountOrder,
   getStockCountOrders,
+  getStockBalances,
   getStockMovements,
   getStockNegativePolicy,
   getStockStats,
@@ -316,6 +318,80 @@ try {
   assert.equal(caseInsensitive.matched.length, 1, '编号匹配应忽略大小写')
 
   expectError(() => previewStockCountImport(database, 'not-an-array' as unknown, warehouseId), '格式无效')
+
+  // 编号重名：两家各有一件 Z900。靠「供货商」列区分，不填就报重名，绝不替用户猜
+  const hongyu = createSupplier(database, { name: '佛山宏宇陶瓷', type: '瓷砖' })
+  const huayi = createSupplier(database, { name: '大竹华亿陶', type: '瓷砖' })
+  const twinA = createGoods(database, { code: 'Z900', spec: '600*600', unit: '片', price: 5, supplierId: hongyu.id })
+  const twinB = createGoods(database, { code: 'Z900', spec: '600*600', unit: '片', price: 5, supplierId: huayi.id })
+  const twins = previewStockCountImport(database, [
+    { code: 'Z900', supplierName: '佛山宏宇陶瓷', colorCode: 'K1', actualQty: '10' },  // 全名
+    { code: 'Z900', supplierName: '华亿', colorCode: 'K1', actualQty: '20' },          // 简称
+    { code: 'Z900', supplierName: '', colorCode: 'K2', actualQty: '30' },              // 没填 → 重名
+    { code: 'Z900', supplierName: '陶', colorCode: 'K3', actualQty: '40' },            // 简称两家都含 → 重名
+    { code: 'Z900', supplierName: '别家', colorCode: 'K1', actualQty: '50' },          // 对不上 → 找不到
+    { code: '48006', supplierName: '', colorCode: '', actualQty: '1' },                // 编号唯一，不填照常匹配
+  ], warehouseId)
+  assert.deepEqual(
+    twins.matched.filter(r => r.code === 'Z900').map(r => [r.goodsId, r.actualQty]),
+    [[twinA.id, 10], [twinB.id, 20]],
+    '按供货商全名 / 简称各自对上自家的商品；同编号不同供货商不算重复',
+  )
+  assert.equal(twins.matched.find(r => r.code === 'Z900' && r.goodsId === twinB.id)?.supplierName, '大竹华亿陶')
+  assert.ok(twins.matched.some(r => r.code === '48006'), '编号没重名时，供货商留空照常匹配')
+  assert.equal(twins.ambiguous.length, 2)
+  assert.deepEqual(twins.ambiguous[0].candidates.sort(), ['佛山宏宇陶瓷', '大竹华亿陶'].sort(), '重名要列出候选供货商')
+  assert.equal(twins.unknownCodes.length, 1)
+  assert.equal(twins.unknownCodes[0].supplierName, '别家')
+
+  /* ── 14. 流水报表：逐行结存、期初汇总、来源单号 ───────────── */
+  const tileD = createGoods(database, { code: 'L100', brand: '测试', spec: '600*600', unit: '片', price: 10 })
+  const ledgerOpening = createStockCountOrder(database, {
+    date: '2026-09-01', countType: 'OPENING', warehouseId,
+    items: [{ goodsId: tileD.id, colorCode: 'X1', actualQty: 50 }],
+  })
+  postStockCountOrder(database, ledgerOpening.id, 0)
+  postStockMovement(database, {
+    date: '2026-09-05', type: 'MANUAL_ADJUST', goodsId: tileD.id, colorCode: 'X1', qty: -10, warehouseId,
+  })
+  postStockMovement(database, {
+    date: '2026-09-10', type: 'PURCHASE_IN', goodsId: tileD.id, colorCode: 'X1', qty: 30, warehouseId,
+    sourceType: 'ledger_test', sourceLineId: 1,
+  })
+  postStockMovement(database, {
+    date: '2026-09-11', type: 'PURCHASE_IN', goodsId: tileD.id, colorCode: 'X2', qty: 5, warehouseId,
+    sourceType: 'ledger_test', sourceLineId: 2,
+  })
+
+  const ledger = getStockMovements(database, {
+    goodsId: tileD.id, colorCode: 'X1', dateFrom: '2026-09-03', order: 'asc', withSummary: true, page: 1, pageSize: 50,
+  }) as { rows: Array<{ qty: number; balanceAfter: number }>; summary: { openingQty: number; inQty: number; outQty: number } }
+  assert.deepEqual(ledger.rows.map(r => [r.qty, r.balanceAfter]), [[-10, 40], [30, 70]], '正序且逐行结存从期初往下累计')
+  assert.deepEqual(ledger.summary, { openingQty: 50, inQty: 30, outQty: 10 })
+
+  const typedLedger = getStockMovements(database, {
+    goodsId: tileD.id, colorCode: 'X1', type: 'PURCHASE_IN', page: 1, pageSize: 50,
+  }) as { rows: Array<{ balanceAfter: number }> }
+  assert.equal(typedLedger.rows[0].balanceAfter, 70, '按类型筛掉前面的行，逐行结存不能跟着变')
+
+  const allLedger = getStockMovements(database, { goodsId: tileD.id, colorCode: 'X1', order: 'asc' }) as Array<{ sourceOrderNo: string }>
+  assert.equal(allLedger[0].sourceOrderNo, ledgerOpening.orderNo, '盘点流水应带出盘点单号')
+  assert.equal(allLedger[1].sourceOrderNo, '', '无来源的流水单号为空')
+
+  /* ── 15. 台账按编号分页：一个编号的格子不会被切开 ───────────── */
+  const grouped = getStockBalances(database, { search: 'L100', groupBy: 'goods', page: 1, pageSize: 1 }) as {
+    rows: Array<{ colorCode: string }>; total: number; cellTotal: number
+  }
+  assert.equal(grouped.total, 1, '按编号分页时 total 是编号数')
+  assert.equal(grouped.cellTotal, 2)
+  assert.deepEqual(grouped.rows.map(r => r.colorCode), ['X1', 'X2'])
+
+  const firstPage = getStockBalances(database, { groupBy: 'goods', page: 1, pageSize: 2 }) as {
+    rows: Array<{ goodsId: number }>; total: number
+  }
+  assert.equal(new Set(firstPage.rows.map(r => r.goodsId)).size, 2, '一页两个编号')
+  const byColor = getStockBalances(database, { search: 'X2' }) as Array<{ colorCode: string }>
+  assert.deepEqual(byColor.map(r => r.colorCode), ['X2'], '综合搜索应能按色号命中')
 
   console.log('M1 过账入口与盘点单测试通过')
 } finally {

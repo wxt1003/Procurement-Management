@@ -18,6 +18,8 @@ import { readOptionalNumber } from './http'
 export function readStockBalanceFilters(url: URL): StockBalanceFilters {
   return {
     code: url.searchParams.get('code') || undefined,
+    search: url.searchParams.get('search') || undefined,
+    goodsId: readOptionalNumber(url.searchParams.get('goodsId')),
     brand: url.searchParams.get('brand') || undefined,
     spec: url.searchParams.get('spec') || undefined,
     colorCode: url.searchParams.get('colorCode') || undefined,
@@ -26,6 +28,7 @@ export function readStockBalanceFilters(url: URL): StockBalanceFilters {
     // 原样透传字符串，由 db 层的 readBoolean 归一——'false' 直接 Boolean() 会是 true
     onlyNonZero: url.searchParams.get('onlyNonZero') ?? undefined,
     onlyNegative: url.searchParams.get('onlyNegative') ?? undefined,
+    groupBy: url.searchParams.get('groupBy') || undefined,
     page: readOptionalNumber(url.searchParams.get('page')),
     pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
   }
@@ -82,6 +85,8 @@ export function readStockMovementFilters(url: URL): StockMovementFilters {
     sourceType: url.searchParams.get('sourceType') || undefined,
     dateFrom: url.searchParams.get('dateFrom') || undefined,
     dateTo: url.searchParams.get('dateTo') || undefined,
+    order: url.searchParams.get('order') || undefined,
+    withSummary: url.searchParams.get('withSummary') ?? undefined,
     page: readOptionalNumber(url.searchParams.get('page')),
     pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
   }

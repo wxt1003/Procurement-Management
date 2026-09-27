@@ -630,10 +630,14 @@ export interface Warehouse {
 export interface StockBalance {
   goodsId: number
   code: string
+  /** 商品档案上绑定的供货商。编号会重名，靠它区分；空串 = 没绑 */
+  supplierName: string
   brand: string
   spec: string
   specUnit: string
   unit: string
+  /** 商品绑定的规格 id，0 = 跟随尺寸默认。换算「折合 X箱Y片」用 */
+  specId: number
   colorCode: string
   warehouseId: number
   warehouseName: string
@@ -665,6 +669,27 @@ export interface StockMovement {
   operatorName: string
   remark: string
   createdAt: string
+  /** 该格子（编号 × 色号 × 仓库）过完这一笔后的结存，不受日期 / 类型筛选影响 */
+  balanceAfter: number
+  /** 来源单据号；手工调整等无来源的流水为空串 */
+  sourceOrderNo: string
+  sourceOrderId: number
+}
+
+export interface StockMovementSummary {
+  /** 起始日之前的结存 */
+  openingQty: number
+  inQty: number
+  outQty: number
+}
+
+/** 按编号分页的结存：total 是编号数，cellTotal 是格子数 */
+export interface StockBalancePage extends PagedResult<StockBalance> {
+  cellTotal?: number
+}
+
+export interface StockMovementPage extends PagedResult<StockMovement> {
+  summary?: StockMovementSummary
 }
 
 export interface StockStats {
@@ -679,6 +704,9 @@ export interface StockStats {
 
 export interface StockBalanceFilters {
   code?: string
+  /** 编号 / 品牌 / 规格 / 色号 任一模糊匹配 */
+  search?: string
+  goodsId?: number
   brand?: string
   spec?: string
   colorCode?: string
@@ -687,6 +715,8 @@ export interface StockBalanceFilters {
   /** 默认 true：3161 个商品档案里仅 344 个有过进货记录 */
   onlyNonZero?: boolean
   onlyNegative?: boolean
+  /** 'goods' = 按编号分页，同一编号的格子不会被切到两页 */
+  groupBy?: 'goods'
   page?: number
   pageSize?: number
 }
@@ -700,6 +730,9 @@ export interface StockMovementFilters {
   sourceType?: string
   dateFrom?: string
   dateTo?: string
+  order?: 'asc' | 'desc'
+  /** 附带期初 / 本期入 / 本期出汇总 */
+  withSummary?: boolean
   page?: number
   pageSize?: number
 }
@@ -715,6 +748,8 @@ export interface StockCountItem {
   id: number
   goodsId: number
   code: string
+  /** 商品档案上现在绑定的供货商。编号会重名，靠它区分；空串 = 没绑 */
+  supplierName: string
   spec: string
   colorCode: string
   unit: string
@@ -769,6 +804,17 @@ export interface StockCountItemDto {
   remark?: string
 }
 
+/** 盘点单「添加商品」弹窗选中的一格；实盘数由盘点单页面填默认值 */
+export interface PickedCountLine {
+  goodsId: number
+  code: string
+  supplierName: string
+  spec: string
+  colorCode: string
+  unit: string
+  bookQty: number
+}
+
 export interface StockCountOrderDto {
   date?: string
   countType?: StockCountType
@@ -788,6 +834,7 @@ export interface StockCountImportPreview {
   matched: Array<{
     goodsId: number
     code: string
+    supplierName: string
     spec: string
     colorCode: string
     unit: string
@@ -795,8 +842,10 @@ export interface StockCountImportPreview {
     actualQty: number
     diffQty: number
   }>
-  /** 编号在商品档案里找不到。不静默丢弃——丢掉就等于期初直接少货 */
-  unknownCodes: Array<{ code: string; colorCode: string; actualQty: number }>
+  /** 编号（+ 供货商）在商品档案里找不到。不静默丢弃——丢掉就等于期初直接少货 */
+  unknownCodes: Array<{ code: string; supplierName: string; colorCode: string; actualQty: number }>
+  /** 编号重名、供货商没填或不够区分。candidates 是对得上的那几件商品的供货商 */
+  ambiguous: Array<{ code: string; supplierName: string; colorCode: string; candidates: string[] }>
   duplicates: Array<{ code: string; colorCode: string }>
   invalidQty: Array<{ code: string; colorCode: string; raw: string }>
   /** 色号留空、已归入 DF 混池的行数 */

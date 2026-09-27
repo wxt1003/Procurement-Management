@@ -12,6 +12,9 @@ assert.equal(resolveNavLocation('/purchase').icon, 'receipt')
 // 进销存单独一组；盘点单并进了「库存管理」，不再单独占一个入口
 assert.deepEqual(labels('/stock-inbound', '采购入库'), ['进销存', '采购入库'])
 assert.deepEqual(labels('/stock', '库存管理'), ['进销存', '库存管理'])
+// 库存的子页面挂在「库存管理」下
+assert.deepEqual(labels('/stock/ledger', '出入库流水'), ['进销存', '库存管理', '出入库流水'])
+assert.deepEqual(labels('/stock/counts/12', '盘点单'), ['进销存', '库存管理', '盘点单'])
 assert.deepEqual(
   NAV_SECTIONS.find(s => s.title === '进销存')?.items.map(i => i.path),
   ['/stock-inbound', '/sales-orders', '/stock'],

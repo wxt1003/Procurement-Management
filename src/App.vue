@@ -15,6 +15,7 @@ const isAuthView = computed(() => Boolean(route.meta?.public || route.path === '
 const cachedViews = [
   'PurchaseView',
   'StockInboundView',
+  'StockView',
   'AccountView',
   'SupplierView',
   'GoodsView',

@@ -13,6 +13,7 @@ import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
 import SearchBox from '../components/common/SearchBox.vue'
+import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import SalesOrderFormModal from '../components/sales/SalesOrderFormModal.vue'
 import SalesReturnModal from '../components/sales/SalesReturnModal.vue'
@@ -31,6 +32,7 @@ import { createDebtTransaction } from '../services/debtService'
 import { usePagedList } from '../composables/usePagedList'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { usePermissions } from '../composables/usePermissions'
+import { useRouteTab } from '../composables/useRouteTab'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { formatMoney } from '../utils/money'
@@ -75,10 +77,8 @@ const {
   filters,
   resultFrom,
   resultTo,
-  hasFilters,
   reload,
   applyFilters,
-  resetFilters,
   onPageChange,
   onPageSizeChange,
 } = usePagedList<SalesOrder, SalesOrderFilters>({
@@ -100,11 +100,35 @@ const DOC_TABS: Array<{ value: SalesDocType; label: string; icon: string; desc: 
 const activeDocType = computed(() => (filters.value.docType ?? 'OUT') as SalesDocType)
 const activeTab = computed(() => DOC_TABS.find(tab => tab.value === activeDocType.value) ?? DOC_TABS[0])
 
-function switchDocType(value: SalesDocType) {
-  if (filters.value.docType === value) return
-  filters.value.docType = value
-  applyFilters()
+/*
+ * 页签 = 单据类型，写进地址栏 ?tab=return|reversal（出库单是默认页签，不写）。
+ * 首次（immediate）只对齐筛选条件，不单独拉一次数据——onMounted 会统一加载。
+ */
+type DocTabKey = 'out' | 'return' | 'reversal'
+const tab = useRouteTab('/sales-orders', ['out', 'return', 'reversal'] as const, 'out')
+let tabSynced = false
+watch(tab, (value) => {
+  const docType = value.toUpperCase() as SalesDocType
+  if (filters.value.docType === docType) { tabSynced = true; return }
+  filters.value.docType = docType
+  if (tabSynced) void applyFilters()
+  tabSynced = true
+}, { immediate: true })
+
+/** 单据类型由页签决定，不算筛选条件；重置时保留当前页签 */
+const hasFilters = computed(() => Boolean(filters.value.search || filters.value.status))
+function resetFilters() {
+  filters.value = { search: '', status: undefined, docType: filters.value.docType }
+  void applyFilters()
 }
+
+/** 只有出库单标待过账草稿数；退货与红冲是历史单据，不标数 */
+const docTabs = computed<PageTab<DocTabKey>[]>(() => DOC_TABS.map(item => ({
+  value: item.value.toLowerCase() as DocTabKey,
+  label: item.label,
+  count: item.value === 'OUT' ? stats.value.draftCount : undefined,
+  tone: 'warn' as const,
+})))
 
 const statusOptions = [
   { label: '全部状态', value: undefined as SalesOrderStatus | undefined },
@@ -387,44 +411,58 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
 <template>
   <div class="fui-sales-workspace">
     <header class="page-bar">
-      <div class="page-heading">
-        <h1>销售出库单</h1>
-        <p class="heading-desc">开单 → 过账扣库存 · 单号在过账时分配</p>
+      <div class="page-bar-row">
+        <div class="page-heading">
+          <h1>销售业务</h1>
+          <p class="heading-desc">{{ activeTab.desc }}</p>
+        </div>
+        <div class="stat-chips">
+          <div class="stat-chip">
+            <span class="stat-label">本月出库</span>
+            <span class="stat-value tnum">{{ stats.monthOrders }}</span>
+            <span class="stat-unit">单</span>
+          </div>
+          <div class="stat-chip">
+            <span class="stat-label">本月数量</span>
+            <span class="stat-value tnum">{{ stats.monthQty }}</span>
+          </div>
+          <div class="stat-chip">
+            <span class="stat-label">本月金额</span>
+            <span class="stat-value tnum">¥{{ formatMoney(monthAmount) }}</span>
+          </div>
+          <div class="stat-chip">
+            <span class="stat-label">待过账草稿</span>
+            <span class="stat-value tnum" :class="{ 'is-warn': stats.draftCount > 0 }">{{ stats.draftCount }}</span>
+          </div>
+        </div>
+        <div class="page-actions">
+          <Button size="small" severity="secondary" outlined @click="$router.push('/stock')">
+            <FluentIcon name="box" :size="14" />
+            <span>库存台账</span>
+          </Button>
+          <Button
+            v-if="activeDocType === 'OUT'"
+            size="small" class="fui-btn-primary" @click="openCreate()"
+          >
+            <FluentIcon name="add" :size="14" />
+            <span>新建销售单</span>
+          </Button>
+          <!-- 退货按地址开，入口在这里；销售单行上的「退货」只是预选好地址的快捷方式 -->
+          <Button
+            v-if="activeDocType === 'RETURN'"
+            size="small" class="fui-btn-primary"
+            :disabled="!canApproveInbound"
+            :title="canApproveInbound ? '选地址，列出这个工地卖出过的货，填退多少即可' : '需要「审核采购入库」权限——退货会让库存回补'"
+            @click="openReturn()"
+          >
+            <FluentIcon name="add" :size="14" />
+            <span>新建退货单</span>
+          </Button>
+        </div>
       </div>
-      <div class="stat-chips">
-        <div class="stat-chip">
-          <span class="stat-label">本月出库</span>
-          <span class="stat-value tnum">{{ stats.monthOrders }}</span>
-          <span class="stat-unit">单</span>
-        </div>
-        <div class="stat-chip">
-          <span class="stat-label">本月数量</span>
-          <span class="stat-value tnum">{{ stats.monthQty }}</span>
-        </div>
-        <div class="stat-chip">
-          <span class="stat-label">本月金额</span>
-          <span class="stat-value tnum">¥{{ formatMoney(monthAmount) }}</span>
-        </div>
-        <div class="stat-chip">
-          <span class="stat-label">待过账草稿</span>
-          <span class="stat-value tnum" :class="{ 'is-warn': stats.draftCount > 0 }">{{ stats.draftCount }}</span>
-        </div>
-      </div>
+      <!-- 三种单据分页签。混在一张表里会让统计口径当场失真 -->
+      <PageTabs v-model="tab" :tabs="docTabs" aria-label="销售单据类型" />
     </header>
-
-    <!-- 三种单据分页签。混在一张表里会让统计口径当场失真 -->
-    <nav class="doc-tabs">
-      <button
-        v-for="tab in DOC_TABS" :key="tab.value"
-        type="button" class="doc-tab"
-        :class="{ active: activeDocType === tab.value }"
-        @click="switchDocType(tab.value)"
-      >
-        <FluentIcon :name="tab.icon" :size="14" />
-        <span>{{ tab.label }}</span>
-      </button>
-      <span class="doc-tab-desc">{{ activeTab.desc }}</span>
-    </nav>
 
     <div class="fui-toolbar-row">
       <section class="fui-filter-card">
@@ -444,30 +482,6 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
         </button>
       </section>
 
-      <section class="fui-action-card">
-        <Button size="small" severity="secondary" outlined @click="$router.push('/stock')">
-          <FluentIcon name="box" :size="14" />
-          <span>库存台账</span>
-        </Button>
-        <Button
-          v-if="activeDocType === 'OUT'"
-          size="small" class="fui-btn-primary" @click="openCreate()"
-        >
-          <FluentIcon name="add" :size="14" />
-          <span>新建销售单</span>
-        </Button>
-        <!-- 退货按地址开，入口在这里；销售单行上的「退货」只是预选好地址的快捷方式 -->
-        <Button
-          v-if="activeDocType === 'RETURN'"
-          size="small" class="fui-btn-primary"
-          :disabled="!canApproveInbound"
-          :title="canApproveInbound ? '选地址，列出这个工地卖出过的货，填退多少即可' : '需要「审核采购入库」权限——退货会让库存回补'"
-          @click="openReturn()"
-        >
-          <FluentIcon name="add" :size="14" />
-          <span>新建退货单</span>
-        </Button>
-      </section>
     </div>
 
     <section class="fui-list-card">
@@ -682,13 +696,16 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
   -webkit-font-smoothing: antialiased;
 }
 
+/* 页头：第一行标题 / 指标 / 动作，第二行页签（PageTabs），页签下划线压在页头底边上 */
 .page-bar {
-  min-height: 52px; margin: 0 -20px; padding: 0 20px;
+  margin: 0 -20px; padding: 6px 20px 0;
   background-color: var(--fui-neutral-bg-1);
   border-bottom: 1px solid var(--fui-stroke-2);
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  display: flex; flex-direction: column;
   flex: 0 0 auto;
 }
+.page-bar-row { display: flex; align-items: center; gap: 16px; min-height: 46px; }
+.page-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .page-heading { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
 .page-heading h1 {
   margin: 0; font-size: 16px; font-weight: 600; color: var(--fui-text-1);
@@ -712,28 +729,8 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
 .stat-value.is-warn { color: var(--fui-warning-fg); }
 .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 
-/* 单据类型分页签 */
-.doc-tabs { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.doc-tab {
-  display: inline-flex; align-items: center; gap: 6px;
-  height: 30px; padding: 0 14px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-neutral-bg-1); color: var(--fui-text-3);
-  font-family: inherit; font-size: 12.5px; cursor: pointer;
-  transition: all 0.12s ease; white-space: nowrap;
-}
-.doc-tab:hover { background: var(--fui-neutral-hover); }
-.doc-tab.active {
-  background: var(--fui-brand-subtle);
-  border-color: var(--fui-brand-border);
-  color: var(--fui-brand); font-weight: 600;
-}
-.doc-tab-desc { margin-left: 6px; font-size: 11.5px; color: var(--fui-text-3); }
-
 .fui-toolbar-row { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 .fui-filter-card { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.fui-action-card { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
 .fui-narrow-select { width: 140px; flex-shrink: 0; }
 
 .clear-filter-btn {

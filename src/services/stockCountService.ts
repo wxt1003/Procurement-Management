@@ -62,7 +62,8 @@ export async function voidStockCountOrder(id: number): Promise<StockCountOrder> 
  * **不在这一层静默过滤** —— 丢掉就等于期初直接少货。
  */
 export async function previewStockCountImport(
-  rows: Array<{ code: string; colorCode: string; actualQty: string }>,
+  /** goodsId 可选：已知是哪件商品时给上，编号重名时才不会找错 */
+  rows: Array<{ goodsId?: number; code: string; supplierName?: string; colorCode: string; actualQty: string }>,
   warehouseId?: number,
 ): Promise<StockCountImportPreview> {
   return apiPost<StockCountImportPreview>('/api/stock-counts/import-preview', { rows, warehouseId })

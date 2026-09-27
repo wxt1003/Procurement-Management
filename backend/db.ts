@@ -122,7 +122,7 @@ export { addPaymentMethod, deletePaymentMethod, getPaymentBalancesBeforeDate, ge
 export type { PaymentMethodUsage, PaymentMethodUsageItem } from './db/settings'
 export { SPEC_RENAME_SECURITY_THRESHOLD, createSpecProfile, deleteSpecProfile, getSpecProfiles, getSpecSizeCoverage, previewRenameSpecSize, renameSpecSize, setDefaultSpecProfile, updateSpecProfile } from './db/specProfile'
 export type { SpecSizeRenamePlan } from './db/specProfile'
-export { auditStockBalanceConsistency, getDefaultWarehouseId, getStockBalanceQty, getStockBalances, getStockMovements, getStockNegativePolicy, getStockStats, getBatchesByGoods, getWarehouses, normalizeColorCode, postStockMovement, postStockMovements, refreshStockBalance, resolveBatchColorCode, setStockNegativePolicy } from './db/stock'
+export { auditStockBalanceConsistency, getDefaultWarehouseId, getStockBalanceQty, getStockBalances, getStockMovements, getStockNegativePolicy, getStockStats, getBatchesByGoods, getWarehouses, normalizeColorCode, postStockMovement, postStockMovements, refreshStockBalance, resolveBatchColorCode, setStockNegativePolicy, updateBatchLocation } from './db/stock'
 export type { StockBatch } from './db/stock'
 export { addStorageLocation, deleteStorageLocation, getStorageLocationUsageMap, getStorageLocations, reorderStorageLocations } from './db/storageLocation'
 export type { StorageLocationUsage } from './db/storageLocation'

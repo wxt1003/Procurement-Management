@@ -3,456 +3,1395 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>M1 · 库存台账 + 盘点建账</title>
+<title>M1 · 库存管理（台账 / 流水 / 盘点单）· 原型 v3</title>
 <link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
 <link rel="stylesheet" href="shared.css">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   M1 库存管理 · 原型 v3
+   只改视觉与交互，业务口径一律按现有实现（2026-09-25 定）：
+   · 不显示成本金额（M6 前没有可信成本），最近进价仅参考、受 view.cost 控制
+   · 负库存策略仍是可配置（默认警告放行），负库存照常红字显示
+   · 盘点单：草稿可改可作废；已过账只读，不能作废，错了再开一张
+   · 颜色全部引用 fluent-tokens，不另起一套变量
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* 模拟应用内一整页：固定高度，表格内部滚动，表头吸顶，分页贴底 */
+.app-page {
+  height: calc(100vh - 150px);
+  min-height: 600px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+details.pt-note > summary { cursor: pointer; font-weight: 600; color: var(--fui-text-1); }
+details.pt-note:not([open]) { padding-bottom: 10px; }
+
+/* ── 页头：面包屑 + 标题 + 指标 + 动作 ── */
+.ph {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: 8px;
+  flex: 0 0 auto;
+}
+.ph-main { min-width: 0; }
+.crumb { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--fui-text-3); margin-bottom: 2px; }
+.crumb a { color: var(--fui-text-3); text-decoration: none; cursor: pointer; }
+.crumb a:hover { color: var(--fui-brand); text-decoration: underline; }
+.ph-title { display: flex; align-items: center; gap: 10px; }
+.ph-title h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.2px; white-space: nowrap; }
+.ph .stat-chips { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.ph .sp { flex: 1; }
+.ph-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.stat-chip.is-link { cursor: pointer; border-bottom: 1px dashed var(--fui-stroke-1); }
+.stat-chip.is-link:hover .stat-label { color: var(--fui-brand); }
+
+/* ── 页签（与采购入库页同一套）── */
+.seg {
+  display: inline-flex; gap: 2px; padding: 3px; flex-shrink: 0;
+  background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2); border-radius: 6px;
+}
+.seg button {
+  height: 26px; padding: 0 12px; border: none; border-radius: 4px;
+  background: transparent; color: var(--fui-text-2);
+  font-family: inherit; font-size: 12.5px; cursor: pointer;
+}
+.seg button:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.seg button.on { background: var(--fui-neutral-bg-1); color: var(--fui-brand); font-weight: 600; box-shadow: var(--fui-shadow-subtle); cursor: default; }
+
+/* ── 工具栏：控件直接落在画布上，不做卡片 ── */
+.tb { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 0 0 auto; }
+.tb .inp, .tb .sel { height: 30px; font-size: 12.5px; }
+.tb .sp { flex: 1; }
+.tb label.lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fui-text-3); }
+.chk-sm { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fui-text-2); cursor: pointer; white-space: nowrap; }
+.chk-sm input { width: 14px; height: 14px; accent-color: var(--fui-brand); margin: 0; }
+.clear-btn { border: none; background: transparent; color: var(--fui-brand); font: inherit; font-size: 12px; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+.clear-btn:hover { background: var(--fui-brand-subtle); }
+
+/* ── 列表卡片：撑满剩余高度 ── */
+.lc {
+  flex: 1; min-height: 0;
+  display: flex; flex-direction: column;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: 8px;
+  box-shadow: var(--fui-shadow-subtle);
+  overflow: hidden;
+}
+.lc-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 16px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
+  flex: 0 0 auto;
+}
+.lc-head h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.lc-head p { margin: 0; font-size: 11px; color: var(--fui-text-3); }
+.lc-count { font-size: 12px; color: var(--fui-text-3); font-family: var(--fui-font-number); white-space: nowrap; }
+.lc-count strong { color: var(--fui-text-1); }
+.lc-scroll { flex: 1; min-height: 0; overflow: auto; }
+.lc-foot {
+  flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 6px 12px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2);
+  font-size: 12px; color: var(--fui-text-3);
+}
+.pager { display: flex; align-items: center; gap: 6px; }
+.pager button {
+  min-width: 28px; height: 26px; padding: 0 8px; border: 1px solid var(--fui-stroke-1); border-radius: 4px;
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-2); font: inherit; font-size: 12px; cursor: pointer;
+}
+.pager button.on { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand); font-weight: 600; }
+.pager button:disabled { opacity: .4; cursor: not-allowed; }
+.pager select { height: 26px; font-size: 12px; border: 1px solid var(--fui-stroke-1); border-radius: 4px; background: var(--fui-neutral-bg-1); color: var(--fui-text-1); }
+
+/* ── 表格补充 ── */
+table.dt tbody tr { cursor: default; }
+table.dt tbody tr.is-row { cursor: pointer; }
+table.dt tbody tr.is-row:focus-visible { outline: 1px solid var(--fui-stroke-focus-1); outline-offset: -1px; }
+table.dt tbody tr.is-group td { background: var(--fui-neutral-bg-2); }
+table.dt tbody tr.is-group td.strong, table.dt tbody tr.is-group .grp-qty { font-weight: 700; }
+table.dt tbody tr.is-child td:first-child { padding-left: 34px; }
+table.dt tbody tr.is-neg td { background: var(--fui-danger-bg); }
+table.dt tbody tr.is-opening td { background: var(--fui-neutral-bg-2); color: var(--fui-text-3); }
+table.dt tfoot td {
+  position: sticky; bottom: 0;
+  padding: 7px 10px; background: var(--fui-neutral-bg-2); border-top: 1px solid var(--fui-stroke-2);
+  font-size: 12px; font-weight: 600;
+}
+table.dt td.tnum, table.dt td .tnum { white-space: nowrap; }
+.is-danger { color: var(--fui-danger-fg) !important; }
+.is-pos { color: var(--fui-success-fg); }
+.caret {
+  width: 18px; height: 18px; margin: 0 4px 0 -4px; padding: 0; border: none; border-radius: 3px;
+  background: transparent; color: var(--fui-text-3); cursor: pointer; font-size: 10px; vertical-align: middle;
+  transition: transform .12s ease;
+}
+.caret:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.caret.is-open { transform: rotate(90deg); }
+.lnk { border: none; background: none; padding: 0; font: inherit; color: var(--fui-brand); cursor: pointer; }
+.lnk:hover { text-decoration: underline; }
+.lnk.num { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.neg-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--fui-danger-fg); margin-left: 5px; vertical-align: middle; }
+.cnt-tag {
+  font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 9999px;
+  background: var(--fui-neutral-bg-3); color: var(--fui-text-3); border: 1px solid var(--fui-stroke-2);
+  font-family: var(--fui-font-number); white-space: nowrap;
+}
+th .hint { font-weight: 400; color: var(--fui-text-disabled); margin-left: 3px; }
+
+/* ── 流水汇总条 ── */
+.sum-strip {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 22px; flex-wrap: wrap;
+  padding: 8px 16px; background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: 8px;
+  font-size: 12px; color: var(--fui-text-3);
+}
+.sum-strip b { color: var(--fui-text-1); font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-size: 13px; margin-left: 4px; }
+.sum-strip .ok { color: var(--fui-success-fg); font-weight: 600; }
+.url-chip { font-family: ui-monospace, Consolas, monospace; font-size: 11px; background: var(--fui-neutral-bg-3); padding: 1px 6px; border-radius: 3px; }
+
+/* ── 单据页 ── */
+.doc-page { height: auto; min-height: 0; }
+/* 单据页限宽居中（参照 ERPNext 表单页）：控件按内容定宽，不为撑满宽屏被拉长。
+   列表 / 报表页（台账、流水、盘点单列表）仍然撑满 */
+.doc-page { max-width: 1200px; margin: 0 auto; }
+.doc-page .form-grid { grid-template-columns: 180px 180px 200px minmax(200px, 400px); gap: 12px 16px; }
+.sec {
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: 8px;
+  box-shadow: var(--fui-shadow-subtle); overflow: hidden;
+}
+.sec-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 8px 16px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
+}
+.sec-head h3 { margin: 0; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.sec-body { padding: 14px 16px; }
+.banner {
+  margin-top: 12px; padding: 8px 12px; border-radius: 4px; font-size: 12px; line-height: 1.6;
+  background: var(--fui-info-bg); border: 1px solid var(--fui-info-stroke); color: var(--fui-text-2);
+}
+.banner.is-warn { background: var(--fui-warning-bg); border-color: var(--fui-warning-stroke); }
+.banner.is-mute { background: var(--fui-neutral-bg-2); border-color: var(--fui-stroke-2); }
+.banner.is-done { background: var(--fui-success-bg); border-color: var(--fui-success-stroke); }
+.banner strong { color: var(--fui-text-1); }
+.meta { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--fui-text-3); }
+.meta b { color: var(--fui-text-1); font-weight: 500; margin-left: 4px; }
+.sub-tb { display: flex; align-items: center; gap: 20px; padding: 8px 16px; border-bottom: 1px solid var(--fui-stroke-subtle); flex-wrap: wrap; }
+.sub-tb .sp { flex: 1; }
+.line-sum { font-size: 12px; color: var(--fui-text-3); }
+.line-sum b { font-family: var(--fui-font-number); color: var(--fui-text-1); }
+.doc-scroll { max-height: 420px; overflow: auto; }
+.cell-inp {
+  width: 84px; height: 26px; padding: 0 6px; border: 1px solid var(--fui-stroke-1); border-radius: 4px;
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1);
+  font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-size: 12.5px; text-align: right; outline: none;
+}
+.cell-inp:focus { border-color: var(--fui-stroke-focus-1); box-shadow: 0 0 0 1px var(--fui-stroke-focus-1); }
+.cell-inp.txt { width: 100%; min-width: 120px; text-align: left; font-family: inherit; }
+.del-btn { width: 24px; height: 24px; border: none; border-radius: 4px; background: transparent; color: var(--fui-text-3); cursor: pointer; font-size: 14px; }
+.del-btn:hover { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.precheck { padding: 12px 16px; border-bottom: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); }
+.precheck table.dt { background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: 4px; }
+.precheck .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.state-switch { display: inline-flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.pill--void { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); border-color: var(--fui-stroke-2); text-decoration: line-through; }
+
+/* ── 弹窗 / 提示 ── */
+.mask {
+  position: fixed; inset: 0; z-index: 100; display: none;
+  align-items: center; justify-content: center; background: var(--fui-dialog-overlay, rgba(0,0,0,.32));
+}
+.mask.on { display: flex; }
+.mask .modal-demo p { margin: 0 0 8px; font-size: 13px; line-height: 1.6; color: var(--fui-text-2); }
+.mask .modal-demo ul { margin: 0 0 8px; padding-left: 18px; font-size: 13px; line-height: 1.7; color: var(--fui-text-2); }
+.pick-list { max-height: 320px; overflow: auto; border: 1px solid var(--fui-stroke-2); border-radius: 4px; }
+.toast {
+  position: fixed; right: 20px; bottom: 20px; z-index: 120;
+  padding: 10px 14px; border-radius: 6px; background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2);
+  box-shadow: var(--fui-shadow-flyout); font-size: 12.5px; max-width: 380px;
+  opacity: 0; transform: translateY(6px); transition: opacity .15s ease, transform .15s ease; pointer-events: none;
+}
+.toast.on { opacity: 1; transform: none; }
+.toast b { display: block; margin-bottom: 2px; }
+</style>
 </head>
 <body>
 
 <div class="pt-bar">
-  <h1>库存台账 + 盘点建账</h1>
-  <span class="pt-milestone">M1 · 库存</span>
+  <h1>M1 · 库存管理</h1>
+  <span class="pt-milestone">原型 v3 · 只改视觉与交互</span>
   <span class="pt-spacer"></span>
-  <a href="index.html">← 总览</a>
-  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换暗色</a>
+  <a href="#" id="costToggle" onclick="toggleCost();return false">成本权限：有</a>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换明暗</a>
+  <a href="index.html">← 返回原型目录</a>
 </div>
 
 <div class="pt-tabs">
-  <button class="pt-tab active" data-s="s1">库存台账</button>
-  <button class="pt-tab" data-s="s2">流水下钻（抽屉）</button>
-  <button class="pt-tab" data-s="s3">盘点单列表</button>
-  <button class="pt-tab" data-s="s4">盘点录入 · 方案对比</button>
+  <button class="pt-tab active" data-screen="s-balance">① 库存台账</button>
+  <button class="pt-tab" data-screen="s-ledger">② 出入库流水</button>
+  <button class="pt-tab" data-screen="s-counts">③ 盘点单列表</button>
+  <button class="pt-tab" data-screen="s-doc">④ 盘点单</button>
+  <button class="pt-tab" data-screen="s-diff">⑤ 本轮调整说明</button>
 </div>
 
-<!-- ═══════════ S1 库存台账 ═══════════ -->
-<div class="pt-screen active" id="s1">
-  <div class="pt-note">
-    <strong>形态照抄 <code>GoodsView.vue</code> 的表格</strong>（编号/品牌/规格/单位/供应商/单价），只换列——所以这一屏实现成本低。三个关键决策：
+<!-- ══════════════════════════════════════════════════════════════════
+     ① 库存台账  /stock
+     ══════════════════════════════════════════════════════════════════ -->
+<div class="pt-screen active" id="s-balance">
+  <details class="pt-note" open>
+    <summary>库存台账 · <code>/stock</code>（页签「库存台账」）</summary>
     <ul>
-      <li><strong>默认只看有结存的。</strong>3161 个商品档案里只有 344 个有过进货记录，全量展示打开就是三千行零。筛选器默认勾选「仅显示有结存」。</li>
-      <li><strong>一行 = 一个 (编号 × 色号)</strong>，不是一个编号。同一编号的多个色号各占一行，用分组行归拢，合计显示在分组行上。</li>
-      <li><strong>DF 池占比常驻指标条。</strong>DF 是混池，占比过高意味着批次管理名存实亡——这是运营纪律问题，技术只能提供可见性。</li>
+      <li><strong>按编号分组</strong>：有多个色号或多个仓库的编号显示一行灰底汇总，可折叠；只有一个格子的编号就是普通一行，不加粗。<strong>分页按编号分</strong>，同一编号的色号不会被切到两页（演示每页 5 个编号）。</li>
+      <li><strong>下钻</strong>：点<strong>编号</strong>看该编号全部流水，点<strong>结存数</strong>看这一格（编号 × 色号 × 仓库）的流水；双击行、选中行按 Enter 也可以。色号标签不可点，避免一行三个蓝链接。</li>
+      <li><strong>负库存</strong>照常红底红字；汇总行里有负数色号时，结存数后面加红点。页头「负库存」可点，等于勾「仅看负库存」。</li>
+      <li><strong>折合</strong>按商品换算规则算，瓷砖显示「12箱 3片」；没配规则的（如按平方卖的）显示「—」。<strong>最近进价</strong>仅参考，无成本权限时整列隐藏（右上角可切换演示）。</li>
+      <li>没有表尾合计：不同单位的数量不能相加，金额 M6 前不可信。</li>
     </ul>
-  </div>
+  </details>
 
-  <div class="page-bar">
-    <div class="page-heading">
-      <h2>库存台账</h2>
-      <p>按编号与色号查看结存，双击行可下钻出入库流水</p>
-    </div>
-    <div class="stat-chips">
-      <div class="stat-chip"><span class="stat-label">在库编号</span><span class="stat-value">128</span><span class="stat-label">个</span></div>
-      <div class="stat-chip"><span class="stat-label">结存总量</span><span class="stat-value">24,860</span><span class="stat-label">片</span></div>
-      <div class="stat-chip">
-        <span class="stat-label">DF 池占比</span>
-        <span class="stat-value is-warn">37.2%</span>
-        <span class="bar-mini" style="margin-left:2px"><i class="is-warn" style="width:37%"></i></span>
+  <div class="app-page">
+    <header class="ph">
+      <div class="ph-main">
+        <div class="crumb"><span>进销存</span><span>/</span><span>库存管理</span></div>
+        <div class="ph-title"><h2>库存管理</h2></div>
       </div>
-      <div class="stat-chip"><span class="stat-label">负库存</span><span class="stat-value is-danger">2</span><span class="stat-label">项</span></div>
+      <div class="stat-chips" id="bal-chips"></div>
+      <div class="ph-actions">
+        <button class="btn" onclick="toast('导出成功', '按当前筛选导出全部结果（不只是当前页）')">导出 Excel</button>
+        <button class="btn" onclick="openLedger({})">全部流水</button>
+        <button class="btn btn-primary" onclick="newCount()">＋ 新建盘点单</button>
+      </div>
+    </header>
+
+    <div class="tb">
+      <div class="seg" role="tablist">
+        <button class="on" role="tab">库存台账</button>
+        <button role="tab" onclick="go('s-counts')">盘点单</button>
+      </div>
+      <input class="inp" id="bal-q" style="width:220px" placeholder="编号 / 品牌 / 规格 / 色号" oninput="balState.page=1;renderBalance()">
+      <select class="sel" id="bal-wh" onchange="balState.page=1;renderBalance()"></select>
+      <select class="sel" id="bal-scope" onchange="balState.page=1;renderBalance()">
+        <option value="">全部色号</option>
+        <option value="df">仅 DF 混池</option>
+        <option value="batch">仅实际色号</option>
+      </select>
+      <label class="chk-sm"><input type="checkbox" id="bal-nz" checked onchange="balState.page=1;renderBalance()">仅显示有结存</label>
+      <label class="chk-sm"><input type="checkbox" id="bal-neg" onchange="balState.page=1;renderBalance()">仅看负库存</label>
+      <button class="clear-btn" id="bal-reset" onclick="resetBalance()">重置筛选</button>
     </div>
-  </div>
 
-  <div class="toolbar">
-    <input class="inp" style="width:230px" placeholder="搜索编号、品牌、规格...">
-    <select class="sel" style="width:130px"><option>全部仓库</option><option>渝北仓库</option></select>
-    <select class="sel" style="width:120px"><option>全部色号</option><option>仅 DF</option><option>仅实批次</option></select>
-    <label class="chk" style="margin-left:4px"><input type="checkbox" checked> 仅显示有结存</label>
-    <span class="sp"></span>
-    <button class="btn btn-sm">导出 Excel</button>
-    <button class="btn btn-primary">+ 新建盘点单</button>
+    <section class="lc">
+      <div class="lc-head">
+        <div>
+          <h3>结存明细</h3>
+          <p>一个格子 = 编号 × 色号 × 仓库 · 点编号或结存数查看流水</p>
+        </div>
+        <span class="lc-count" id="bal-count"></span>
+      </div>
+      <div class="lc-scroll">
+        <table class="dt" id="bal-table">
+          <thead id="bal-thead"></thead>
+          <tbody id="bal-body"></tbody>
+        </table>
+      </div>
+      <div class="lc-foot">
+        <span>结存来自出入库流水汇总 · 负库存由「库存校验策略」决定是否允许（当前：警告后放行）</span>
+        <div class="pager" id="bal-pager"></div>
+      </div>
+    </section>
   </div>
+</div>
 
-  <div class="card">
-    <div class="table-scroll">
+<!-- ══════════════════════════════════════════════════════════════════
+     ② 出入库流水  /stock/ledger?code=&colorCode=&warehouseId=
+     ══════════════════════════════════════════════════════════════════ -->
+<div class="pt-screen" id="s-ledger">
+  <details class="pt-note" open>
+    <summary>出入库流水 · 独立页面，替换现在的流水抽屉</summary>
+    <ul>
+      <li>筛选条件同步到地址栏：<span class="url-chip" id="lg-url"></span>。浏览器后退回到台账时，台账的筛选、页码、滚动位置都还在（台账页保持缓存）。</li>
+      <li>按时间<strong>正序</strong>排列，「结存」列是该格子过完这一笔后的结存；选了编号且没按类型筛选时，第一行是<strong>起始日之前的结存</strong>，表尾校验「期初 + 入 − 出 = 期末」（沿用现在抽屉底部的自校验）。</li>
+      <li>没选编号时不汇总数量：不同编号单位不同，加起来没有意义。</li>
+      <li>「来源单号」需要后端补一个只读关联（流水里只存了来源明细行 id）；第一轮可以先显示「盘点单 #行号」这类兜底文字。</li>
+    </ul>
+  </details>
+
+  <div class="app-page">
+    <header class="ph">
+      <div class="ph-main">
+        <div class="crumb"><span>进销存</span><span>/</span><a onclick="go('s-balance')">库存管理</a><span>/</span><span>出入库流水</span></div>
+        <div class="ph-title"><h2 id="lg-title">出入库流水</h2></div>
+      </div>
+      <span class="sp"></span>
+      <div class="ph-actions">
+        <button class="btn" onclick="go('s-balance')">← 返回库存台账</button>
+        <button class="btn" onclick="toast('导出成功', '按当前筛选导出流水')">导出 Excel</button>
+      </div>
+    </header>
+
+    <div class="tb">
+      <label class="lbl">日期 <input class="inp" type="date" id="lg-from" onchange="renderLedger()"> – <input class="inp" type="date" id="lg-to" onchange="renderLedger()"></label>
+      <select class="sel" id="lg-wh" onchange="renderLedger()"></select>
+      <input class="inp" id="lg-code" style="width:130px" placeholder="编号" list="goods-codes" onchange="onLedgerCode()">
+      <datalist id="goods-codes"></datalist>
+      <select class="sel" id="lg-color" onchange="renderLedger()"></select>
+      <select class="sel" id="lg-type" onchange="renderLedger()"></select>
+      <button class="clear-btn" onclick="openLedger({})">重置筛选</button>
+    </div>
+
+    <div class="sum-strip" id="lg-sum"></div>
+
+    <section class="lc">
+      <div class="lc-scroll">
+        <table class="dt">
+          <thead>
+            <tr>
+              <th style="width:96px">日期</th>
+              <th style="width:90px">类型</th>
+              <th style="width:150px">来源单号</th>
+              <th style="width:150px">编号 · 色号</th>
+              <th style="width:90px">仓库</th>
+              <th class="num" style="width:90px">入库</th>
+              <th class="num" style="width:90px">出库</th>
+              <th class="num" style="width:100px">结存</th>
+              <th style="width:44px">单位</th>
+              <th style="width:80px">经办人</th>
+              <th>备注</th>
+            </tr>
+          </thead>
+          <tbody id="lg-body"></tbody>
+          <tfoot><tr id="lg-foot"></tr></tfoot>
+        </table>
+      </div>
+      <div class="lc-foot">
+        <span id="lg-count"></span>
+        <div class="pager"><button disabled>‹</button><button class="on">1</button><button disabled>›</button></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     ③ 盘点单列表  /stock（页签「盘点单」）
+     ══════════════════════════════════════════════════════════════════ -->
+<div class="pt-screen" id="s-counts">
+  <details class="pt-note" open>
+    <summary>盘点单列表 · 与台账同一页，切页签</summary>
+    <ul>
+      <li>状态三种：<span class="pill pill--draft">草稿</span> <span class="pill pill--done">已过账</span> <span class="pill pill--void">已作废</span>。草稿用灰色而不是红色——红色在这一页已经表示盘亏。</li>
+      <li>只有草稿能编辑、过账、作废；已过账只能查看和打印（错了再开一张盘点单调整）。</li>
+      <li>点单号进入盘点单页面（<code>/stock-counts/:id</code>），替换现在的弹窗。</li>
+    </ul>
+  </details>
+
+  <div class="app-page">
+    <header class="ph">
+      <div class="ph-main">
+        <div class="crumb"><span>进销存</span><span>/</span><span>库存管理</span></div>
+        <div class="ph-title"><h2>库存管理</h2></div>
+      </div>
+      <div class="stat-chips" id="cnt-chips"></div>
+      <div class="ph-actions">
+        <button class="btn btn-primary" onclick="newCount()">＋ 新建盘点单</button>
+      </div>
+    </header>
+
+    <div class="tb">
+      <div class="seg" role="tablist">
+        <button role="tab" onclick="go('s-balance')">库存台账</button>
+        <button class="on" role="tab">盘点单</button>
+      </div>
+      <input class="inp" id="cnt-q" style="width:200px" placeholder="单号 / 备注" oninput="renderCounts()">
+      <select class="sel" id="cnt-status" onchange="renderCounts()">
+        <option value="">全部状态</option><option value="DRAFT">草稿</option><option value="POSTED">已过账</option><option value="VOID">已作废</option>
+      </select>
+      <select class="sel" id="cnt-type" onchange="renderCounts()">
+        <option value="">全部类型</option><option value="ROUTINE">日常盘点</option><option value="OPENING">期初建账</option>
+      </select>
+    </div>
+
+    <section class="lc">
+      <div class="lc-head">
+        <div><h3>盘点单</h3><p>期初建账与日常盘盈盘亏 · 过账后直接影响库存</p></div>
+        <span class="lc-count" id="cnt-count"></span>
+      </div>
+      <div class="lc-scroll">
+        <table class="dt">
+          <thead>
+            <tr>
+              <th style="width:150px">单号</th>
+              <th style="width:96px">日期</th>
+              <th style="width:90px">类型</th>
+              <th style="width:90px">仓库</th>
+              <th class="num" style="width:60px">行数</th>
+              <th class="num" style="width:80px">盘盈</th>
+              <th class="num" style="width:80px">盘亏</th>
+              <th class="ctr" style="width:80px">状态</th>
+              <th style="width:80px">制单人</th>
+              <th>备注</th>
+              <th style="width:150px">操作</th>
+            </tr>
+          </thead>
+          <tbody id="cnt-body"></tbody>
+        </table>
+      </div>
+      <div class="lc-foot">
+        <span>盘盈 / 盘亏为行数合计（单位不同的数量不相加）</span>
+        <div class="pager"><button disabled>‹</button><button class="on">1</button><button disabled>›</button></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     ④ 盘点单  /stock-counts/:id
+     ══════════════════════════════════════════════════════════════════ -->
+<div class="pt-screen" id="s-doc">
+  <details class="pt-note" open>
+    <summary>盘点单页面 · 替换现在的新建 / 编辑弹窗</summary>
+    <ul>
+      <li>三种加明细的方式放在同一张单上：<strong>添加商品</strong>（弹窗里搜索挑选，日常十几行；仓库没有的编号从商品档案加）、<strong>从仓库带出在库</strong>（全盘，实盘默认等于账面，只改有差异的）、<strong>导入 Excel / CSV</strong>（期初几百行，先预检）。</li>
+      <li>明细上方先显示盘盈 / 盘亏 / 无差异汇总，明细多时勾「只看有差异」缩小范围（不单独做明细搜索）；实盘数量输入后按 <strong>Enter 跳到下一行</strong>，差异和汇总即时更新。</li>
+      <li><strong>单据页限宽</strong>：页面最宽 1200px 居中（参照 ERPNext 表单页），基本信息的控件按内容定宽（类型 180、日期 180、仓库 200、备注最宽 400）。列表 / 报表页仍然撑满。</li>
+      <li>有未保存修改时离开（点面包屑或返回）会提示。过账前弹确认，写明会写入几条流水、哪些行跳过。</li>
+      <li>单头下方只显示已有字段：制单人、创建时间、过账人、过账时间；不做评论和字段级修改记录。</li>
+    </ul>
+    <div class="state-switch">
+      <span style="font-size:12px;color:var(--fui-text-3)">演示切换：</span>
+      <button class="btn btn-sm" onclick="openCount('PD-20260920-0001')">草稿</button>
+      <button class="btn btn-sm" onclick="openCount('PD-20260915-0002')">已过账</button>
+      <button class="btn btn-sm" onclick="openCount('PD-20260915-0001')">已作废</button>
+      <button class="btn btn-sm" onclick="newCount()">新建</button>
+    </div>
+  </details>
+
+  <div class="app-page doc-page">
+    <header class="ph">
+      <div class="ph-main">
+        <div class="crumb"><span>进销存</span><span>/</span><a onclick="leaveDoc('s-balance')">库存管理</a><span>/</span><a onclick="leaveDoc('s-counts')">盘点单</a><span>/</span><span id="doc-crumb"></span></div>
+        <div class="ph-title"><h2 id="doc-title"></h2><span id="doc-status"></span><span id="doc-type-pill"></span></div>
+      </div>
+      <span class="sp"></span>
+      <div class="ph-actions" id="doc-actions"></div>
+    </header>
+
+    <section class="sec">
+      <div class="sec-head"><h3>基本信息</h3></div>
+      <div class="sec-body">
+        <div class="form-grid">
+          <div class="field"><label>类型 <span class="req">*</span></label>
+            <select class="sel" id="doc-type" onchange="onDocType()"><option value="ROUTINE">日常盘点</option><option value="OPENING">期初建账</option></select>
+          </div>
+          <div class="field"><label>盘点日期 <span class="req">*</span></label><input class="inp" type="date" id="doc-date" oninput="markDirty()"></div>
+          <div class="field"><label>仓库 <span class="req">*</span></label><select class="sel" id="doc-wh" onchange="markDirty()"></select></div>
+          <div class="field"><label>备注</label><input class="inp" id="doc-remark" placeholder="例：9 月 A 区轮盘" oninput="markDirty()"></div>
+        </div>
+        <div class="banner" id="doc-banner"></div>
+        <div class="meta" id="doc-meta"></div>
+      </div>
+    </section>
+
+    <section class="sec">
+      <div class="sec-head">
+        <h3>盘点明细 <span class="cnt-tag" id="doc-line-count"></span></h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap" id="doc-tools">
+          <button class="btn btn-sm" onclick="openPicker()">＋ 添加商品</button>
+          <button class="btn btn-sm" onclick="pullStock()">从仓库带出在库</button>
+          <button class="btn btn-sm" onclick="togglePrecheck(true)">导入 Excel / CSV</button>
+          <button class="btn btn-sm btn-text" onclick="toast('已下载模板', '盘点导入模板.csv：编号、色号（可选）、实盘数量、备注')">下载模板</button>
+        </div>
+      </div>
+
+      <div class="precheck" id="precheck" style="display:none">
+        <div style="font-size:12.5px;font-weight:600;margin-bottom:8px">导入预检 · 渝北主仓实盘清单.xlsx · 共 356 行</div>
+        <table class="dt" style="font-size:12px">
+          <thead><tr><th>校验项</th><th class="num" style="width:80px">条数</th><th class="ctr" style="width:90px">结果</th></tr></thead>
+          <tbody>
+            <tr><td>编号匹配成功</td><td class="num strong">338</td><td class="ctr"><span class="pill pill--done">通过</span></td></tr>
+            <tr><td>编号在商品档案中不存在<div class="muted" style="font-size:11px">X9901、X9902、7788A 等 6 个 —— 这些行不会导入，请先建档或核对编号</div></td><td class="num strong is-danger">6</td><td class="ctr"><span class="pill pill--reject">需处理</span></td></tr>
+            <tr><td>实盘数量无效（非数字或负数）<div class="muted" style="font-size:11px">84310=空、48112=-3 …</div></td><td class="num strong is-danger">4</td><td class="ctr"><span class="pill pill--reject">需处理</span></td></tr>
+            <tr><td>同一编号 × 色号重复出现<div class="muted" style="font-size:11px">保留最后一行</div></td><td class="num strong">8</td><td class="ctr"><span class="pill pill--pending">已合并</span></td></tr>
+            <tr><td>色号为空<div class="muted" style="font-size:11px">归入 DF 混池</div></td><td class="num strong">291</td><td class="ctr"><span class="pill pill--info">归入 DF</span></td></tr>
+          </tbody>
+        </table>
+        <div class="foot">
+          <button class="btn btn-sm" onclick="togglePrecheck(false)">取消</button>
+          <button class="btn btn-sm btn-primary" onclick="confirmImport()">导入 338 行</button>
+        </div>
+      </div>
+
+      <div class="sub-tb">
+        <span class="line-sum" id="doc-sum"></span>
+        <label class="chk-sm"><input type="checkbox" id="doc-diff" onchange="renderLines()">只看有差异</label>
+      </div>
+
+      <div class="doc-scroll">
+        <table class="dt">
+          <thead>
+            <tr>
+              <th class="ctr" style="width:40px">#</th>
+              <th style="width:100px">编号</th>
+              <th style="width:90px">规格</th>
+              <th class="ctr" style="width:80px">色号</th>
+              <th style="width:50px">单位</th>
+              <th class="num" style="width:90px">账面</th>
+              <th class="num" style="width:110px">实盘</th>
+              <th class="num" style="width:90px">差异</th>
+              <th>备注</th>
+              <th class="ctr" style="width:40px"></th>
+            </tr>
+          </thead>
+          <tbody id="doc-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     ⑤ 本轮调整说明
+     ══════════════════════════════════════════════════════════════════ -->
+<div class="pt-screen" id="s-diff">
+  <div class="pt-note pt-note--alt">
+    <strong>v3 相对上一版（ERPNext 风格 v2）的调整</strong>：前提是<strong>业务规则一律按现有实现不变</strong>，只采纳视觉与交互。v2 里依赖新业务规则的元素已删除或改成现有口径，等业务规则讨论定了再加回来。
+  </div>
+  <section class="sec">
+    <div class="lc-scroll" style="max-height:none">
       <table class="dt">
-        <thead>
-          <tr>
-            <th style="width:110px">编号</th>
-            <th style="width:100px">品牌</th>
-            <th style="width:90px">规格</th>
-            <th class="ctr" style="width:80px">色号</th>
-            <th style="width:90px">仓库</th>
-            <th class="num" style="width:100px">结存</th>
-            <th class="ctr" style="width:50px">单位</th>
-            <th class="num" style="width:110px">折合</th>
-            <th class="num" style="width:110px">最近进价</th>
-            <th style="width:100px">最后变动</th>
-          </tr>
-        </thead>
+        <thead><tr><th style="width:150px">项目</th><th style="width:28%">v2</th><th style="width:28%">v3</th><th>原因</th></tr></thead>
         <tbody>
-          <tr class="is-sub">
-            <td class="strong">84301</td><td>路易多拉</td><td>400*800</td>
-            <td class="ctr muted">3 个色号</td><td class="muted">渝北仓库</td>
-            <td class="num strong">1,120</td><td class="ctr muted">片</td>
-            <td class="num muted">160 箱</td><td class="num muted">—</td><td class="muted">2026-09-12</td>
-          </tr>
-          <tr>
-            <td></td><td colspan="2" class="muted" style="padding-left:24px">└ 批次明细</td>
-            <td class="ctr"><span class="batch">2605</span></td><td class="muted">渝北仓库</td>
-            <td class="num">700</td><td class="ctr muted">片</td>
-            <td class="num muted">100 箱</td><td class="num">4.60</td><td class="muted tnum">2026-09-08</td>
-          </tr>
-          <tr>
-            <td></td><td colspan="2"></td>
-            <td class="ctr"><span class="batch">A1</span></td><td class="muted">渝北仓库</td>
-            <td class="num">120</td><td class="ctr muted">片</td>
-            <td class="num muted">17.1 箱</td><td class="num">4.60</td><td class="muted tnum">2026-08-30</td>
-          </tr>
-          <tr>
-            <td></td><td colspan="2"></td>
-            <td class="ctr"><span class="batch batch--df">DF</span></td><td class="muted">渝北仓库</td>
-            <td class="num">300</td><td class="ctr muted">片</td>
-            <td class="num muted">42.9 箱</td><td class="num">4.60</td><td class="muted tnum">2026-09-12</td>
-          </tr>
-
-          <tr class="is-sub">
-            <td class="strong">48006</td><td>路易多拉</td><td>400*800</td>
-            <td class="ctr muted">3 个色号</td><td class="muted">渝北仓库</td>
-            <td class="num strong">830</td><td class="ctr muted">片</td>
-            <td class="num muted">118.6 箱</td><td class="num muted">—</td><td class="muted tnum">2026-09-12</td>
-          </tr>
-          <tr>
-            <td></td><td colspan="2"></td>
-            <td class="ctr"><span class="batch">2605</span></td><td class="muted">渝北仓库</td>
-            <td class="num">490</td><td class="ctr muted">片</td>
-            <td class="num muted">70 箱</td><td class="num">4.60</td><td class="muted tnum">2026-09-08</td>
-          </tr>
-          <tr>
-            <td></td><td colspan="2"></td>
-            <td class="ctr"><span class="batch">1</span></td><td class="muted">渝北仓库</td>
-            <td class="num">240</td><td class="ctr muted">片</td>
-            <td class="num muted">34.3 箱</td><td class="num">4.60</td><td class="muted tnum">2026-09-12</td>
-          </tr>
-          <tr>
-            <td></td><td colspan="2"></td>
-            <td class="ctr"><span class="batch">2</span></td><td class="muted">渝北仓库</td>
-            <td class="num">100</td><td class="ctr muted">片</td>
-            <td class="num muted">14.3 箱</td><td class="num">4.60</td><td class="muted tnum">2026-09-12</td>
-          </tr>
-
-          <tr class="is-sub">
-            <td class="strong">R75154</td><td class="muted">—</td><td>750*1500</td>
-            <td class="ctr"><span class="batch">A1</span></td><td class="muted">渝北仓库</td>
-            <td class="num strong">45</td><td class="ctr muted">片</td>
-            <td class="num muted">22.5 箱</td><td class="num">70.00</td><td class="muted tnum">2026-09-11</td>
-          </tr>
-          <tr class="is-sub">
-            <td class="strong">126M05</td><td>陶壹馬</td><td>600*1200</td>
-            <td class="ctr"><span class="batch batch--df">DF</span></td><td class="muted">渝北仓库</td>
-            <td class="num strong">86</td><td class="ctr muted">片</td>
-            <td class="num muted">43 箱</td><td class="num">42.00</td><td class="muted tnum">2026-09-05</td>
-          </tr>
-          <tr class="is-sub">
-            <td class="strong">18563</td><td class="muted">—</td><td>800*800</td>
-            <td class="ctr"><span class="batch batch--df">DF</span></td><td class="muted">渝北仓库</td>
-            <td class="num strong" style="color:var(--fui-danger-fg)">-12</td><td class="ctr muted">片</td>
-            <td class="num muted">-4 箱</td><td class="num">20.00</td><td class="muted tnum">2026-09-10</td>
-          </tr>
+          <tr><td class="strong">成本 / 金额</td><td>成本单价、结存金额、库存总金额、金额差异、表尾金额</td><td>全部去掉；保留「最近进价（参考）」，受成本权限控制</td><td>M6 前没有可信成本，盘点单也不带成本</td></tr>
+          <tr><td class="strong">期间列</td><td>期初 / 入库 / 出库 / 期末 + 起止日期</td><td>台账只显示当前结存；期间统计放在流水页</td><td>台账做期间汇总需要新查询，放下一轮</td></tr>
+          <tr><td class="strong">负库存</td><td>宣称严禁；去掉负库存显示；「拦截记录」指标</td><td>保留红底红字、「仅看负库存」；指标改回「负库存 N 项」</td><td>当前策略可配置，默认警告放行；拦截没有记录表</td></tr>
+          <tr><td class="strong">仓库 / 库位</td><td>去掉两列，仓库只能选单个</td><td>保留两列和「全部仓库」</td><td>库位是 01b65d2 刚上的</td></tr>
+          <tr><td class="strong">单据状态</td><td>草稿 / 已提交 / 已作废；已提交可作废冲销、重新开单</td><td>草稿 / 已过账 / 已作废；只有草稿能作废</td><td>现有规则：过账后不可改不可删，错了再开一张</td></tr>
+          <tr><td class="strong">草稿颜色</td><td>红色</td><td>灰色</td><td>红色在本页表示盘亏 / 负库存</td></tr>
+          <tr><td class="strong">过账基准时间</td><td>有</td><td>去掉</td><td>流水只存日期；账面数取录入明细时的快照</td></tr>
+          <tr><td class="strong">期初成本必填</td><td>明细有账面单价、实盘单价、金额差异</td><td>去掉，改为「单位」「备注」列</td><td>盘点明细没有成本字段</td></tr>
+          <tr><td class="strong">审计时间轴 / 附注</td><td>字段级修改记录 + 发表附注</td><td>静态显示制单人、创建时间、过账人、过账时间</td><td>没有版本记录和评论表</td></tr>
+          <tr><td class="strong">流水往来单位</td><td>有</td><td>去掉；来源单号保留（需只读关联）</td><td>流水里没有往来单位</td></tr>
+          <tr><td class="strong">页面布局</td><td>整页滚动，无分页，表头不固定</td><td>页面撑满，表格内滚，表头固定，底部分页</td><td>几百行时要一直看得到列名</td></tr>
+          <tr><td class="strong">分组</td><td>每行都是加粗汇总样式；子行写「└ 子批次明细」</td><td>只有多格子的编号有汇总行，可折叠；单格子是普通行</td><td>视觉重点</td></tr>
+          <tr><td class="strong">下钻入口</td><td>编号、色号、结存三处蓝链接</td><td>编号、结存两处 + 双击 / Enter</td><td>减少视觉噪音，保留键盘操作</td></tr>
+          <tr><td class="strong">指标</td><td>4 张大卡片（约 90px 高）</td><td>页头右侧紧凑指标（沿用现有 4 项）</td><td>把高度留给表格</td></tr>
+          <tr><td class="strong">混池名称</td><td>默认混批</td><td>DF（悬停说明）</td><td>入库审核、销售等页都叫 DF，要改就全项目一起改</td></tr>
+          <tr><td class="strong">用词</td><td>导出数据表格、盘点核对明细子表、逐行追加货品明细…</td><td>导出 Excel、盘点明细、添加商品…</td><td>短</td></tr>
+          <tr><td class="strong">样式</td><td>自定义 --erp-* 变量、中文类名、黑色主按钮</td><td>全部用 fluent-tokens 与 shared.css</td><td>和其他页面、暗色模式保持一致</td></tr>
+          <tr><td class="strong">新增</td><td>—</td><td>盘点单「只看有差异」、Enter 跳下一行、离开未保存提示、过账确认写明流水条数；添加商品弹窗带搜索，可从商品档案加</td><td>几百行的单子要能快速定位；期初建账时仓库是空的</td></tr>
+          <tr><td class="strong">单据页宽度</td><td>表单控件撑满整行</td><td>单据页最宽 1200px 居中，控件按内容定宽；列表 / 报表页仍撑满</td><td>参照 ERPNext 表单页，宽屏下控件不再拉得很长</td></tr>
         </tbody>
       </table>
     </div>
-  </div>
+  </section>
 
-  <div class="pt-note mt">
-    <strong>「折合」列</strong>按 <code>goods_spec_profiles</code> 的换算规则展示（400*800 = 7 片/箱、750*1500 = 2 片/箱）。
-    注意：<strong>换算只在展示层做，库存流水只存录入单位的数量</strong>——换算规则以后会改，改了历史库存不能跟着变。
-  </div>
-  <div class="pt-note pt-note--warn">
-    <strong>负库存行（18563 = −12 片）用红色数字标出但不隐藏。</strong>藏起来只会让账实差异沉底。是否允许负库存产生，取决于 Q3 的超卖策略。
-  </div>
+  <section class="sec" style="margin-top:14px">
+    <div class="sec-head"><h3>实现时需要的后端补充（都是只读查询，不改业务写入）</h3></div>
+    <div class="sec-body" style="font-size:12.5px;line-height:1.8">
+      <ol style="margin:0;padding-left:18px">
+        <li>结存列表<strong>按编号分页</strong>：先分页取编号，再取这些编号的全部格子。</li>
+        <li>结存搜索从「编号」扩到品牌、规格、色号。</li>
+        <li>流水查询返回<strong>起始日之前的结存</strong>（期初行与逐行结存的起点）。</li>
+        <li>流水返回<strong>来源单号</strong>：按来源类型关联各单据明细表取单号。</li>
+      </ol>
+    </div>
+  </section>
 </div>
 
-<!-- ═══════════ S2 流水抽屉 ═══════════ -->
-<div class="pt-screen" id="s2">
-  <div class="pt-note">
-    <strong>宪法 §V 容器选型</strong>：这是「查阅单据全貌 / 多行数据」，所以用 <strong>Drawer 抽屉</strong>（宽 580px，全高），保持左侧台账列表上下文可见。
-    <ul>
-      <li>流水是<strong>唯一真相</strong>，结存只是它的汇总冗余。所以抽屉底部显示「流水合计 = 当前结存」的自校验行——对不上立刻暴露。</li>
-      <li>每条流水都能点进它的来源单据（入库单 / 销售单 / 盘点单）。</li>
-    </ul>
-  </div>
-
-  <div class="drawer-demo">
-    <div class="drawer-head">
-      <div>
-        <h3>84301 · 路易多拉 · 400*800</h3>
-        <div class="sub">色号 2605 · 渝北仓库</div>
-      </div>
-      <button class="btn btn-sm">关闭</button>
-    </div>
-
-    <div class="drawer-sec">
-      <h4>当前结存</h4>
-      <div class="kv">
-        <div><span class="k">结存</span><span class="v tnum strong">700 片</span></div>
-        <div><span class="k">折合</span><span class="v tnum">100 箱</span></div>
-        <div><span class="k">最近进价</span><span class="v tnum">¥4.60</span></div>
-        <div><span class="k">最后变动</span><span class="v tnum">2026-09-08</span></div>
-      </div>
-    </div>
-
-    <div class="drawer-sec">
-      <h4>出入库流水</h4>
-      <table class="dt">
-        <thead>
-          <tr>
-            <th style="width:88px">日期</th>
-            <th style="width:78px">类型</th>
-            <th class="num" style="width:74px">数量</th>
-            <th class="num" style="width:74px">结存</th>
-            <th>来源单据</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td class="tnum">2026-09-08</td>
-            <td><span class="pill pill--done pill--plain">采购入库</span></td>
-            <td class="num" style="color:var(--fui-success-fg)">+700</td>
-            <td class="num">700</td>
-            <td><a href="#" style="color:var(--fui-brand);text-decoration:none">RKD-20260908-0002</a></td>
-          </tr>
-          <tr>
-            <td class="tnum">2026-09-03</td>
-            <td><span class="pill pill--info pill--plain">销售出库</span></td>
-            <td class="num" style="color:var(--fui-danger-fg)">-180</td>
-            <td class="num">0</td>
-            <td><a href="#" style="color:var(--fui-brand);text-decoration:none">XSCKD-20260903-0004</a></td>
-          </tr>
-          <tr>
-            <td class="tnum">2026-09-01</td>
-            <td><span class="pill pill--done pill--plain">采购入库</span></td>
-            <td class="num" style="color:var(--fui-success-fg)">+100</td>
-            <td class="num">180</td>
-            <td><a href="#" style="color:var(--fui-brand);text-decoration:none">RKD-20260901-0001</a></td>
-          </tr>
-          <tr>
-            <td class="tnum">2026-08-28</td>
-            <td><span class="pill pill--draft pill--plain">期初建账</span></td>
-            <td class="num" style="color:var(--fui-success-fg)">+80</td>
-            <td class="num">80</td>
-            <td><a href="#" style="color:var(--fui-brand);text-decoration:none">PD-20260828-0001</a></td>
-          </tr>
-        </tbody>
-        <tfoot>
-          <tr style="background:var(--fui-neutral-bg-2)">
-            <td colspan="2" class="strong" style="padding:8px 10px">流水合计</td>
-            <td class="num strong" style="padding:8px 10px">700</td>
-            <td class="num strong" style="padding:8px 10px;color:var(--fui-success-fg)">✓ 一致</td>
-            <td class="muted" style="padding:8px 10px;font-size:11px">= 当前结存</td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
-  </div>
+<!-- 弹窗 -->
+<div class="mask" id="mask" onclick="if(event.target===this)closeModal()">
+  <div class="modal-demo" id="modal"></div>
 </div>
-
-<!-- ═══════════ S3 盘点单列表 ═══════════ -->
-<div class="pt-screen" id="s3">
-  <div class="pt-note">
-    盘点单是<strong>期初库存的唯一来源</strong>（本项目不迁移外部数据）。日常也用它处理盘盈盘亏。
-    <ul>
-      <li>状态流：<span class="pill pill--draft pill--plain">草稿</span> → <span class="pill pill--pending pill--plain">待审核</span> → <span class="pill pill--done pill--plain">已过账</span>，过账后不可改，只能再开一张反向盘点单。</li>
-      <li>过账受 <code>stock.count.approve</code> 权限控制。</li>
-    </ul>
-  </div>
-
-  <div class="page-bar">
-    <div class="page-heading">
-      <h2>盘点单</h2>
-      <p>期初建账与日常盘盈盘亏</p>
-    </div>
-    <div class="stat-chips">
-      <div class="stat-chip"><span class="stat-label">草稿</span><span class="stat-value">1</span></div>
-      <div class="stat-chip"><span class="stat-label">待审核</span><span class="stat-value is-warn">1</span></div>
-      <div class="stat-chip"><span class="stat-label">本月盘亏</span><span class="stat-value is-danger">-46</span><span class="stat-label">片</span></div>
-    </div>
-  </div>
-
-  <div class="toolbar">
-    <input class="inp" style="width:200px" placeholder="搜索单号...">
-    <select class="sel" style="width:120px"><option>全部状态</option><option>草稿</option><option>待审核</option><option>已过账</option></select>
-    <input class="inp" type="date" style="width:150px" value="2026-09-01">
-    <span class="sp"></span>
-    <button class="btn btn-primary">+ 新建盘点单</button>
-  </div>
-
-  <div class="card">
-    <table class="dt">
-      <thead>
-        <tr>
-          <th style="width:160px">单号</th>
-          <th style="width:100px">日期</th>
-          <th style="width:100px">类型</th>
-          <th style="width:100px">仓库</th>
-          <th class="num" style="width:80px">行数</th>
-          <th class="num" style="width:100px">盘盈</th>
-          <th class="num" style="width:100px">盘亏</th>
-          <th class="ctr" style="width:90px">状态</th>
-          <th style="width:100px">制单人</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td class="tnum strong">PD-20260920-0001</td><td class="tnum">2026-09-20</td>
-          <td><span class="pill pill--info pill--plain">日常盘点</span></td><td>渝北仓库</td>
-          <td class="num">12</td>
-          <td class="num" style="color:var(--fui-success-fg)">+8</td>
-          <td class="num" style="color:var(--fui-danger-fg)">-46</td>
-          <td class="ctr"><span class="pill pill--pending">待审核</span></td><td>蔡蔡</td>
-        </tr>
-        <tr>
-          <td class="tnum strong">PD-20260918-0001</td><td class="tnum">2026-09-18</td>
-          <td><span class="pill pill--info pill--plain">日常盘点</span></td><td>渝北仓库</td>
-          <td class="num">5</td>
-          <td class="num muted">0</td><td class="num muted">0</td>
-          <td class="ctr"><span class="pill pill--draft">草稿</span></td><td>蔡蔡</td>
-        </tr>
-        <tr>
-          <td class="tnum strong">PD-20260828-0001</td><td class="tnum">2026-08-28</td>
-          <td><span class="pill pill--draft pill--plain">期初建账</span></td><td>渝北仓库</td>
-          <td class="num">344</td>
-          <td class="num" style="color:var(--fui-success-fg)">+24,860</td>
-          <td class="num muted">0</td>
-          <td class="ctr"><span class="pill pill--done">已过账</span></td><td>系统管理员</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-
-  <div class="pt-note mt">
-    <strong>期初建账那一张有 344 行</strong>——正好是有过进货记录的编号数（3161 个档案里的 344 个）。实际盘点量远小于商品档案总数，这是个好消息。
-  </div>
-</div>
-
-<!-- ═══════════ S4 盘点录入 方案对比 ═══════════ -->
-<div class="pt-screen" id="s4">
-  <div class="pt-note">
-    <strong>Q1 已定稿：两种都做。</strong>期初那一张要录 344 行，日常盘点一般十几行——两种场景的最优解不一样，
-    所以 <strong>Excel 导入做期初主力，手工逐条做日常常态</strong>，互为补充而非二选一。
-  </div>
-
-  <div class="row">
-    <!-- 方案 A -->
-    <div class="col">
-      <div class="opt-label is-rec">✅ 已采用 · Excel 批量导入（期初 344 行主力）</div>
-      <div class="card card--standalone">
-        <div class="card-head">
-          <div><h3>新建盘点单 · 导入</h3><p>期初 344 行用这个，几分钟完成</p></div>
-        </div>
-        <div class="card-body">
-          <div style="border:2px dashed var(--fui-stroke-1);border-radius:8px;padding:28px;text-align:center;background:var(--fui-neutral-bg-2)">
-            <div style="font-size:13px;font-weight:600;margin-bottom:4px">拖入 CSV / Excel，或点击选择</div>
-            <div style="font-size:11.5px;color:var(--fui-text-3);line-height:1.7">
-              需要列：<code>编号</code> · <code>色号</code> · <code>实盘数量</code><br>
-              色号留空自动归入 <span class="batch batch--df">DF</span>
-            </div>
-            <button class="btn btn-sm" style="margin-top:12px">下载模板</button>
-          </div>
-
-          <div class="mt" style="font-size:12px;font-weight:600">导入预检结果</div>
-          <table class="dt mt" style="font-size:12px">
-            <thead><tr><th>校验项</th><th class="num" style="width:70px">条数</th><th class="ctr" style="width:80px">结果</th></tr></thead>
-            <tbody>
-              <tr><td>编号匹配成功</td><td class="num">338</td><td class="ctr"><span class="pill pill--done pill--plain">通过</span></td></tr>
-              <tr><td>编号在档案中不存在</td><td class="num">6</td><td class="ctr"><span class="pill pill--reject pill--plain">需处理</span></td></tr>
-              <tr><td>色号留空 → 归入 DF</td><td class="num">291</td><td class="ctr"><span class="pill pill--info pill--plain">提示</span></td></tr>
-              <tr><td>数量为 0（不建账）</td><td class="num">12</td><td class="ctr"><span class="pill pill--info pill--plain">跳过</span></td></tr>
-            </tbody>
-          </table>
-          <div class="pt-note" style="margin:12px 0 0">
-            <strong>不匹配的 6 条不静默丢弃</strong>，列出来让用户选：就地建档 / 手工改编号 / 本次忽略。静默丢弃会让期初直接少货。
-          </div>
-        </div>
-        <div class="modal-foot">
-          <button class="btn">取消</button>
-          <button class="btn btn-primary">确认导入 338 行</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 方案 B -->
-    <div class="col">
-      <div class="opt-label is-rec">✅ 已采用 · 逐行手工录入（日常盘点常态）</div>
-      <div class="card card--standalone">
-        <div class="card-head">
-          <div><h3>新建盘点单 · 手工</h3><p>十几行的日常盘点，边走边录</p></div>
-        </div>
-        <div class="card-body">
-          <div class="form-grid" style="grid-template-columns:repeat(3,1fr)">
-            <div class="field"><label>盘点日期 <span class="req">*</span></label><input class="inp" type="date" value="2026-09-20"></div>
-            <div class="field"><label>仓库 <span class="req">*</span></label><select class="sel"><option>渝北仓库</option></select></div>
-            <div class="field"><label>类型</label><select class="sel"><option>日常盘点</option><option>期初建账</option></select></div>
-          </div>
-
-          <div class="mt" style="display:flex;gap:7px;align-items:flex-end;padding:10px;background:var(--fui-neutral-bg-2);border-radius:6px">
-            <div class="field" style="flex:1.4"><label>编号（回车识别）</label><input class="inp" placeholder="扫码或输入编号" value="84301"></div>
-            <div class="field" style="flex:1"><label>色号</label><input class="inp" value="2605"></div>
-            <div class="field" style="width:96px"><label>实盘量</label><input class="inp tnum" value="695"></div>
-            <button class="btn btn-primary">加入</button>
-          </div>
-
-          <table class="dt mt">
-            <thead>
-              <tr>
-                <th style="width:92px">编号</th><th class="ctr" style="width:66px">色号</th>
-                <th class="num" style="width:74px">账面</th><th class="num" style="width:74px">实盘</th>
-                <th class="num" style="width:74px">差异</th><th class="ctr" style="width:44px"></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td class="strong">84301</td><td class="ctr"><span class="batch">2605</span></td>
-                <td class="num muted">700</td><td class="num">695</td>
-                <td class="num" style="color:var(--fui-danger-fg)">-5</td>
-                <td class="ctr"><button class="btn btn-sm btn-danger">×</button></td>
-              </tr>
-              <tr>
-                <td class="strong">48006</td><td class="ctr"><span class="batch">1</span></td>
-                <td class="num muted">240</td><td class="num">248</td>
-                <td class="num" style="color:var(--fui-success-fg)">+8</td>
-                <td class="ctr"><button class="btn btn-sm btn-danger">×</button></td>
-              </tr>
-              <tr>
-                <td class="strong">126M05</td><td class="ctr"><span class="batch batch--df">DF</span></td>
-                <td class="num muted">86</td><td class="num">45</td>
-                <td class="num" style="color:var(--fui-danger-fg)">-41</td>
-                <td class="ctr"><button class="btn btn-sm btn-danger">×</button></td>
-              </tr>
-            </tbody>
-            <tfoot>
-              <tr style="background:var(--fui-neutral-bg-2)">
-                <td colspan="4" class="strong" style="padding:8px 10px">合计 3 行</td>
-                <td class="num strong" style="padding:8px 10px;color:var(--fui-danger-fg)">-38</td>
-                <td></td>
-              </tr>
-            </tfoot>
-          </table>
-
-          <div class="pt-note" style="margin:12px 0 0">
-            <strong>账面数实时带出</strong>，差异当场算出来。盘点员看到 −41 会当场复核，而不是过账后才发现。
-          </div>
-        </div>
-        <div class="modal-foot">
-          <button class="btn">存草稿</button>
-          <button class="btn btn-primary">提交审核</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="pt-note mt">
-    <strong>两个都做，但优先级不同。</strong>导入是期初 344 行的唯一可行解（手工录 344 行必然录错）；手工是日常盘点的常态。
-    导入的成本主要在预检逻辑，而 CSV 解析你项目里已有成熟模式（<code>src/utils/excel.ts</code> 的 <code>readDelimitedRows</code>，
-    <code>SupplierView.vue</code> / <code>GoodsView.vue</code> 都在用），可以直接复用。
-  </div>
-</div>
+<div class="toast" id="toast"></div>
 
 <script>
-function go(id){
-  document.querySelectorAll('.pt-screen').forEach(e=>e.classList.toggle('active', e.id===id));
-  document.querySelectorAll('.pt-tab').forEach(e=>e.classList.toggle('active', e.dataset.s===id));
+/* ═══════════════════════════════════════════════════════════════════
+   数据：流水是唯一真相，结存全部由流水现算
+   ═══════════════════════════════════════════════════════════════════ */
+const TODAY = '2026-09-25';
+const WAREHOUSES = { 1: '渝北主仓', 2: '南岸分仓' };
+const TYPE_LABEL = {
+  OPENING: '期初建账', PURCHASE_IN: '采购入库', SALES_OUT: '销售出库', SALES_RETURN_IN: '销售退货',
+  PURCHASE_RETURN_OUT: '采购退货', COUNT_ADJUST: '盘点调整', MANUAL_ADJUST: '手工调整',
+};
+const TYPE_TONE = {
+  OPENING: 'draft', PURCHASE_IN: 'done', SALES_OUT: 'info', SALES_RETURN_IN: 'done',
+  PURCHASE_RETURN_OUT: 'info', COUNT_ADJUST: 'pending', MANUAL_ADJUST: 'pending',
+};
+
+/* pack: 换算规则 n 个 sub = 1 个 base；null = 没配 */
+const GOODS = [
+  { code: '84301',  brand: '路易多拉', spec: '400*800',  unit: '片',   pack: { n: 7,  sub: '片', base: '箱' }, cost: 4.60 },
+  { code: '48006',  brand: '路易多拉', spec: '400*800',  unit: '片',   pack: { n: 7,  sub: '片', base: '箱' }, cost: 4.60 },
+  { code: 'R75154', brand: '广东名品', spec: '750*1500', unit: '片',   pack: { n: 2,  sub: '片', base: '箱' }, cost: 70.00 },
+  { code: '18563',  brand: '名典建陶', spec: '800*800',  unit: '片',   pack: { n: 3,  sub: '片', base: '箱' }, cost: 20.00 },
+  { code: '126M05', brand: '',         spec: '300*300',  unit: '平方', pack: null, cost: 12.00 },
+  { code: 'YX-802', brand: '金意陶',   spec: '80*800',   unit: '支',   pack: { n: 10, sub: '支', base: '盒' }, cost: 8.50 },
+  { code: '60912',  brand: '马可波罗', spec: '600*1200', unit: '片',   pack: { n: 2,  sub: '片', base: '箱' }, cost: 38.00 },
+  { code: 'W3301',  brand: '东鹏',     spec: '300*600',  unit: '片',   pack: { n: 10, sub: '片', base: '箱' }, cost: 3.20 },
+  { code: 'K8805',  brand: '新明珠',   spec: '800*800',  unit: '片',   pack: { n: 3,  sub: '片', base: '箱' }, cost: 22.00 },
+];
+const G = Object.fromEntries(GOODS.map(g => [g.code, g]));
+
+const LOCATIONS = {
+  '84301|2605|1': 'A-03-2', '84301|A1|1': 'A-03-1', '48006|2605|1': 'A-05-1', '48006|1|1': 'A-05-2',
+  'R75154|A1|1': 'B-01', '60912|2311|2': 'N-02', 'YX-802|A12|1': 'C-07',
+};
+
+let mvSeq = 0;
+const MOVES = [];
+function mv(date, type, code, color, wh, qty, doc, op, remark = '') {
+  MOVES.push({ id: ++mvSeq, date, type, code, color, wh, qty, doc, op, remark });
 }
-document.querySelectorAll('.pt-tab').forEach(b=>b.onclick=()=>go(b.dataset.s));
+// 期初建账
+[['84301','2605',1,80],['84301','A1',1,120],['R75154','A1',1,60],['18563','DF',1,48],['126M05','DF',1,86],
+ ['YX-802','A12',1,240],['60912','2311',1,40],['60912','2311',2,18],['W3301','DF',1,500],['K8805','B07',1,30]]
+  .forEach(([c, col, w, q]) => mv('2026-08-28', 'OPENING', c, col, w, q, 'PD-20260828-0001', '管理员', '上线期初'));
+mv('2026-09-01', 'PURCHASE_IN', '84301', '2605', 1, 100, 'RK-20260901-0001', '小蔡');
+mv('2026-09-03', 'SALES_OUT',   '84301', '2605', 1, -180, 'XS-20260903-0004', '小周', '唐老师（龙湖花千树）');
+mv('2026-09-08', 'PURCHASE_IN', '84301', '2605', 1, 700, 'RK-20260908-0002', '小蔡');
+mv('2026-09-08', 'PURCHASE_IN', '48006', '2605', 1, 490, 'RK-20260908-0002', '小蔡');
+mv('2026-09-10', 'SALES_OUT',   '18563', 'DF',   1, -12, 'XS-20260910-0009', '小周');
+mv('2026-09-11', 'SALES_OUT',   'R75154','A1',   1, -15, 'XS-20260911-0003', '小周');
+mv('2026-09-12', 'PURCHASE_IN', '84301', 'DF',   1, 300, 'RK-20260912-0003', '小蔡', '车上没标色号');
+mv('2026-09-12', 'PURCHASE_IN', '48006', '1',    1, 240, 'RK-20260912-0004', '小蔡');
+mv('2026-09-12', 'PURCHASE_IN', '48006', '2',    1, 160, 'RK-20260912-0004', '小蔡');
+mv('2026-09-14', 'SALES_OUT',   'K8805', 'B07',  1, -30, 'XS-20260914-0001', '小周');
+mv('2026-09-15', 'COUNT_ADJUST','18563', 'DF',   1, -6,  'PD-20260915-0002', '小蔡', '搬运破损');
+mv('2026-09-16', 'SALES_OUT',   '48006', '2',    1, -60, 'XS-20260916-0002', '小周', '李先生（金科天元道）');
+mv('2026-09-18', 'SALES_RETURN_IN','YX-802','A12',1, 20, 'XT-20260918-0001', '小周');
+mv('2026-09-19', 'PURCHASE_RETURN_OUT','60912','2311',2,-4,'CT-20260919-0001','小蔡', '破损退回');
+mv('2026-09-21', 'SALES_OUT',   '18563', 'DF',   1, -36, 'XS-20260921-0006', '小周', '先开单后补货（警告放行）');
+mv('2026-09-22', 'SALES_OUT',   'W3301', 'DF',   1, -120,'XS-20260922-0002', '小周');
+
+const key = (code, color, wh) => `${code}|${color}|${wh}`;
+
+function computeCells() {
+  const cells = new Map();
+  for (const m of MOVES) {
+    const k = key(m.code, m.color, m.wh);
+    const c = cells.get(k) || { code: m.code, color: m.color, wh: m.wh, qty: 0, last: '' };
+    c.qty += m.qty;
+    if (m.date > c.last) c.last = m.date;
+    cells.set(k, c);
+  }
+  return [...cells.values()];
+}
+
+/* ── 格式化 ── */
+const fmt = n => Number(n).toLocaleString('zh-CN');
+const signed = n => n > 0 ? '+' + fmt(n) : n < 0 ? '−' + fmt(-n) : '0';
+function fmtPack(qty, g) {
+  if (!g.pack) return '—';
+  const abs = Math.abs(qty), n = g.pack.n;
+  const boxes = Math.floor(abs / n), rest = abs % n;
+  const s = (boxes ? `${boxes}${g.pack.base}` : '') + (rest ? `${boxes ? ' ' : ''}${rest}${g.pack.sub}` : '');
+  return (qty < 0 ? '−' : '') + (s || '0');
+}
+const batch = c => `<span class="batch ${c === 'DF' ? 'batch--df' : ''}" ${c === 'DF' ? 'title="DF = 未指定色号的混池"' : ''}>${c}</span>`;
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+
+let canCost = true;
+function toggleCost() {
+  canCost = !canCost;
+  document.getElementById('costToggle').textContent = '成本权限：' + (canCost ? '有' : '无');
+  renderBalance();
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   ① 库存台账
+   ═══════════════════════════════════════════════════════════════════ */
+const balState = { page: 1, pageSize: 5, collapsed: new Set() };
+
+function whOptions(allLabel) {
+  return `<option value="">${allLabel}</option>` + Object.entries(WAREHOUSES).map(([id, n]) => `<option value="${id}">${n}</option>`).join('');
+}
+
+function renderBalanceChips(cells) {
+  const nonZero = cells.filter(c => c.qty !== 0);
+  const goodsCount = new Set(nonZero.map(c => c.code)).size;
+  const posTotal = cells.reduce((s, c) => s + Math.max(c.qty, 0), 0);
+  const dfQty = cells.filter(c => c.color === 'DF').reduce((s, c) => s + Math.max(c.qty, 0), 0);
+  const ratio = posTotal ? dfQty / posTotal : 0;
+  const lvl = ratio >= 0.4 ? 'is-danger' : ratio >= 0.25 ? 'is-warn' : '';
+  const neg = cells.filter(c => c.qty < 0).length;
+  document.getElementById('bal-chips').innerHTML = `
+    <div class="stat-chip"><span class="stat-label">在库编号</span><span class="stat-value">${goodsCount}</span></div>
+    <div class="stat-chip"><span class="stat-label">在库色号</span><span class="stat-value">${nonZero.length}</span></div>
+    <div class="stat-chip" title="DF 是未指定色号的混池。占比持续走高说明入库时在图快，批次管理会名存实亡">
+      <span class="stat-label">DF 占比</span><span class="stat-value ${lvl}">${(ratio * 100).toFixed(1)}%</span>
+      <span class="bar-mini" style="width:56px;min-width:56px;align-self:center"><i class="${lvl}" style="width:${Math.min(100, ratio * 100)}%;${lvl === 'is-danger' ? 'background:var(--fui-danger-fg)' : ''}"></i></span>
+    </div>
+    ${neg ? `<div class="stat-chip is-link" onclick="showNegative()" title="点击只看负库存"><span class="stat-label">负库存</span><span class="stat-value is-danger">${neg}</span><span class="stat-label">项</span></div>` : ''}`;
+}
+
+function showNegative() {
+  document.getElementById('bal-neg').checked = true;
+  document.getElementById('bal-nz').checked = false;
+  balState.page = 1;
+  renderBalance();
+}
+
+function resetBalance() {
+  document.getElementById('bal-q').value = '';
+  document.getElementById('bal-wh').value = '';
+  document.getElementById('bal-scope').value = '';
+  document.getElementById('bal-nz').checked = true;
+  document.getElementById('bal-neg').checked = false;
+  balState.page = 1;
+  renderBalance();
+}
+
+function renderBalance() {
+  const cells = computeCells();
+  renderBalanceChips(cells);
+
+  const q = document.getElementById('bal-q').value.trim().toLowerCase();
+  const wh = document.getElementById('bal-wh').value;
+  const scope = document.getElementById('bal-scope').value;
+  const nz = document.getElementById('bal-nz').checked;
+  const neg = document.getElementById('bal-neg').checked;
+  const hasFilter = q || wh || scope || !nz || neg;
+  document.getElementById('bal-reset').style.visibility = hasFilter ? 'visible' : 'hidden';
+
+  const pass = cells.filter(c => {
+    const g = G[c.code];
+    if (wh && String(c.wh) !== wh) return false;
+    if (scope === 'df' && c.color !== 'DF') return false;
+    if (scope === 'batch' && c.color === 'DF') return false;
+    if (nz && c.qty === 0) return false;
+    if (neg && c.qty >= 0) return false;
+    if (q && ![c.code, g.brand, g.spec, c.color].join(' ').toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  // 按编号分组，组按最近变动倒序
+  const groups = new Map();
+  pass.forEach(c => { if (!groups.has(c.code)) groups.set(c.code, []); groups.get(c.code).push(c); });
+  const list = [...groups.entries()].map(([code, cs]) => ({
+    code, cells: cs.sort((a, b) => a.wh - b.wh || a.color.localeCompare(b.color)),
+    last: cs.reduce((m, c) => c.last > m ? c.last : m, ''),
+  })).sort((a, b) => b.last.localeCompare(a.last) || a.code.localeCompare(b.code));
+
+  const totalGroups = list.length;
+  const pages = Math.max(1, Math.ceil(totalGroups / balState.pageSize));
+  balState.page = Math.min(balState.page, pages);
+  const start = (balState.page - 1) * balState.pageSize;
+  const pageGroups = list.slice(start, start + balState.pageSize);
+
+  const cols = 10 + (canCost ? 1 : 0);
+  document.getElementById('bal-thead').innerHTML = `<tr>
+    <th style="width:130px">编号</th><th style="width:90px">品牌</th><th style="width:90px">规格</th>
+    <th class="ctr" style="width:80px">色号</th><th style="width:84px">仓库</th><th style="width:76px">库位</th>
+    <th class="num" style="width:96px">结存</th><th style="width:44px">单位</th><th class="num" style="width:96px">折合</th>
+    ${canCost ? '<th class="num" style="width:96px" title="最近一笔入库成本，仅供参考，不参与计算">最近进价<span class="hint">参考</span></th>' : ''}
+    <th style="width:96px">最后变动</th></tr>`;
+
+  const cellRow = (c, child) => {
+    const g = G[c.code];
+    const k = key(c.code, c.color, c.wh);
+    const loc = LOCATIONS[k] || '';
+    return `<tr class="is-row ${child ? 'is-child' : ''} ${c.qty < 0 ? 'is-neg' : ''}" tabindex="0"
+        ondblclick="openLedger({code:'${c.code}',color:'${c.color}',wh:'${c.wh}'})"
+        onkeydown="if(event.key==='Enter')openLedger({code:'${c.code}',color:'${c.color}',wh:'${c.wh}'})">
+      <td>${child ? `<span class="muted">${c.code}</span>` : `<button class="lnk strong" onclick="openLedger({code:'${c.code}'})">${c.code}</button>`}</td>
+      <td class="${g.brand && !child ? '' : 'muted'}">${child ? '' : (g.brand || '—')}</td>
+      <td>${child ? '' : g.spec}</td>
+      <td class="ctr">${batch(c.color)}</td>
+      <td class="muted">${WAREHOUSES[c.wh]}</td>
+      <td class="${loc ? '' : 'muted'}">${loc || '—'}</td>
+      <td class="num"><button class="lnk num strong ${c.qty < 0 ? 'is-danger' : ''}" onclick="openLedger({code:'${c.code}',color:'${c.color}',wh:'${c.wh}'})">${fmt(c.qty)}</button></td>
+      <td class="muted">${g.unit}</td>
+      <td class="num muted">${fmtPack(c.qty, g)}</td>
+      ${canCost ? `<td class="num ${c.last ? '' : 'muted'}">${MOVES.some(m => m.type === 'PURCHASE_IN' && key(m.code, m.color, m.wh) === k) ? '¥' + g.cost.toFixed(2) : '<span class="muted">—</span>'}</td>` : ''}
+      <td class="muted tnum">${c.last}</td>
+    </tr>`;
+  };
+
+  let html = '';
+  pageGroups.forEach(grp => {
+    const g = G[grp.code];
+    if (grp.cells.length === 1) { html += cellRow(grp.cells[0], false); return; }
+    const open = !balState.collapsed.has(grp.code);
+    const sum = grp.cells.reduce((s, c) => s + c.qty, 0);
+    const whs = new Set(grp.cells.map(c => c.wh));
+    const colors = new Set(grp.cells.map(c => c.color));
+    const hasNeg = grp.cells.some(c => c.qty < 0);
+    html += `<tr class="is-group is-row" tabindex="0"
+        ondblclick="openLedger({code:'${grp.code}'})" onkeydown="if(event.key==='Enter')openLedger({code:'${grp.code}'})">
+      <td><button class="caret ${open ? 'is-open' : ''}" onclick="event.stopPropagation();toggleGroup('${grp.code}')" aria-label="展开/折叠">▶</button><button class="lnk strong" onclick="openLedger({code:'${grp.code}'})">${grp.code}</button></td>
+      <td class="${g.brand ? '' : 'muted'}">${g.brand || '—'}</td>
+      <td>${g.spec}</td>
+      <td class="ctr muted" style="font-size:11.5px">${colors.size === 1 ? batch([...colors][0]) : colors.size + ' 个色号'}</td>
+      <td class="muted">${whs.size === 1 ? WAREHOUSES[[...whs][0]] : whs.size + ' 个仓库'}</td>
+      <td></td>
+      <td class="num"><button class="lnk num grp-qty ${sum < 0 ? 'is-danger' : ''}" onclick="openLedger({code:'${grp.code}'})">${fmt(sum)}</button>${hasNeg ? '<span class="neg-dot" title="含负库存色号"></span>' : ''}</td>
+      <td class="muted">${g.unit}</td>
+      <td class="num muted">${fmtPack(sum, g)}</td>
+      ${canCost ? '<td></td>' : ''}
+      <td class="muted tnum">${grp.last}</td>
+    </tr>`;
+    if (open) grp.cells.forEach(c => { html += cellRow(c, true); });
+  });
+
+  if (!pageGroups.length) {
+    html = `<tr><td colspan="${cols}"><div class="empty">
+      <div style="font-weight:600;color:var(--fui-text-1);margin-bottom:4px">没有符合条件的库存</div>
+      ${hasFilter ? '<button class="btn btn-sm" onclick="resetBalance()">重置筛选</button>' : '<div style="margin-bottom:8px">库存来自盘点建账与采购入库</div><button class="btn btn-sm btn-primary" onclick="newCount()">去盘点建账</button>'}
+    </div></td></tr>`;
+  }
+  document.getElementById('bal-body').innerHTML = html;
+
+  const from = totalGroups ? start + 1 : 0;
+  const to = Math.min(start + balState.pageSize, totalGroups);
+  document.getElementById('bal-count').innerHTML =
+    `第 <strong>${from}–${to}</strong> 个编号 / 共 ${totalGroups} 个 · ${pass.length} 个格子`;
+
+  let pg = `<button ${balState.page <= 1 ? 'disabled' : ''} onclick="balState.page--;renderBalance()">‹</button>`;
+  for (let i = 1; i <= pages; i++) pg += `<button class="${i === balState.page ? 'on' : ''}" onclick="balState.page=${i};renderBalance()">${i}</button>`;
+  pg += `<button ${balState.page >= pages ? 'disabled' : ''} onclick="balState.page++;renderBalance()">›</button>`;
+  pg += `<select onchange="balState.pageSize=+this.value;balState.page=1;renderBalance()">
+    ${[5, 25, 50].map(n => `<option value="${n}" ${n === balState.pageSize ? 'selected' : ''}>${n} 个编号/页${n === 5 ? '（演示）' : ''}</option>`).join('')}</select>`;
+  document.getElementById('bal-pager').innerHTML = pg;
+}
+
+function toggleGroup(code) {
+  balState.collapsed.has(code) ? balState.collapsed.delete(code) : balState.collapsed.add(code);
+  renderBalance();
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   ② 出入库流水
+   ═══════════════════════════════════════════════════════════════════ */
+function openLedger({ code = '', color = '', wh = '' }) {
+  document.getElementById('lg-from').value = '2026-09-01';
+  document.getElementById('lg-to').value = TODAY;
+  document.getElementById('lg-wh').value = wh;
+  document.getElementById('lg-code').value = code;
+  document.getElementById('lg-type').value = '';
+  fillLedgerColors(color);
+  renderLedger();
+  go('s-ledger');
+}
+
+function fillLedgerColors(selected = '') {
+  const code = document.getElementById('lg-code').value.trim();
+  const sel = document.getElementById('lg-color');
+  const colors = G[code] ? [...new Set(MOVES.filter(m => m.code === code).map(m => m.color))].sort() : [];
+  sel.innerHTML = '<option value="">全部色号</option>' + colors.map(c => `<option value="${c}">${c}</option>`).join('');
+  sel.value = colors.includes(selected) ? selected : '';
+  sel.disabled = !G[code];
+}
+
+function onLedgerCode() { fillLedgerColors(); renderLedger(); }
+
+function renderLedger() {
+  const from = document.getElementById('lg-from').value;
+  const to = document.getElementById('lg-to').value;
+  const wh = document.getElementById('lg-wh').value;
+  const code = document.getElementById('lg-code').value.trim();
+  const color = document.getElementById('lg-color').value;
+  const type = document.getElementById('lg-type').value;
+  const g = G[code];
+
+  // 地址栏
+  const qs = [['code', code], ['colorCode', color], ['warehouseId', wh], ['type', type], ['from', from], ['to', to]]
+    .filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  document.getElementById('lg-url').textContent = '/stock/ledger' + (qs ? '?' + qs : '');
+
+  document.getElementById('lg-title').innerHTML = !code ? '出入库流水'
+    : `${esc(code)}${color ? ' · ' + batch(color) : ''}${wh ? ' <span class="muted" style="font-size:13px;font-weight:400">' + WAREHOUSES[wh] + '</span>' : ''} 出入库流水`;
+
+  // 逐格子累计结存（全量正序算，与筛选无关）
+  const running = new Map();
+  const sorted = [...MOVES].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  const after = new Map();
+  sorted.forEach(m => {
+    const k = key(m.code, m.color, m.wh);
+    running.set(k, (running.get(k) || 0) + m.qty);
+    after.set(m.id, running.get(k));
+  });
+
+  const inScope = m => (!code || m.code === code) && (!color || m.color === color) && (!wh || String(m.wh) === wh);
+  const opening = sorted.filter(m => inScope(m) && m.date < from).reduce((s, m) => s + m.qty, 0);
+  const rows = sorted.filter(m => inScope(m) && m.date >= from && m.date <= to && (!type || m.type === type));
+  const inQty = rows.reduce((s, m) => s + Math.max(m.qty, 0), 0);
+  const outQty = rows.reduce((s, m) => s + Math.max(-m.qty, 0), 0);
+  const closing = opening + inQty - outQty;
+  const showOpening = g && !type;
+
+  let html = '';
+  if (showOpening) {
+    html += `<tr class="is-opening"><td class="tnum">${from} 前</td><td><span class="pill pill--draft pill--plain">期初</span></td><td>—</td>
+      <td>${esc(code)}${color ? ' · ' + color : ''}</td><td>${wh ? WAREHOUSES[wh] : '—'}</td><td class="num">—</td><td class="num">—</td>
+      <td class="num strong">${fmt(opening)}</td><td>${g.unit}</td><td></td><td>起始日之前的结存</td></tr>`;
+  }
+  html += rows.map(m => {
+    const u = G[m.code].unit;
+    const bal = after.get(m.id);
+    return `<tr class="${bal < 0 ? 'is-neg' : ''}">
+      <td class="tnum muted">${m.date}</td>
+      <td><span class="pill pill--${TYPE_TONE[m.type]}">${TYPE_LABEL[m.type]}</span></td>
+      <td><button class="lnk tnum" onclick="${m.doc.startsWith('PD-') ? `openCount('${m.doc}')` : `toast('打开来源单据', '${m.doc}')`}">${m.doc}</button></td>
+      <td>${m.code} · ${batch(m.color)}</td>
+      <td class="muted">${WAREHOUSES[m.wh]}</td>
+      <td class="num ${m.qty > 0 ? 'is-pos strong' : 'muted'}">${m.qty > 0 ? signed(m.qty) : '—'}</td>
+      <td class="num ${m.qty < 0 ? 'is-danger strong' : 'muted'}">${m.qty < 0 ? signed(m.qty) : '—'}</td>
+      <td class="num strong ${bal < 0 ? 'is-danger' : ''}">${fmt(bal)}</td>
+      <td class="muted">${u}</td>
+      <td class="muted">${m.op}</td>
+      <td class="muted">${esc(m.remark)}</td>
+    </tr>`;
+  }).join('');
+  if (!rows.length && !showOpening) html = '<tr><td colspan="11"><div class="empty">这个范围内没有流水</div></td></tr>';
+  document.getElementById('lg-body').innerHTML = html;
+
+  document.getElementById('lg-foot').innerHTML = g
+    ? `<td colspan="5">合计 <span class="muted" style="font-weight:400">${type ? '（已按类型筛选，只合计显示的行）' : `期初 ${fmt(opening)} + 入 ${fmt(inQty)} − 出 ${fmt(outQty)} = 期末 ${fmt(closing)} ${g.unit}`}</span></td>
+       <td class="num is-pos">${inQty ? '+' + fmt(inQty) : '—'}</td><td class="num is-danger">${outQty ? '−' + fmt(outQty) : '—'}</td>
+       <td class="num">${type ? '' : fmt(closing)}</td><td colspan="3"></td>`
+    : `<td colspan="11" class="muted" style="font-weight:400">未选编号：不同编号单位不同，不做数量合计</td>`;
+
+  // 汇总条
+  const cellsNow = computeCells().filter(c => (!code || c.code === code) && (!color || c.color === color) && (!wh || String(c.wh) === wh));
+  const nowQty = cellsNow.reduce((s, c) => s + c.qty, 0);
+  const consistent = to >= TODAY && !type ? (closing === nowQty) : null;
+  document.getElementById('lg-sum').innerHTML = g
+    ? `<span>期初<b>${fmt(opening)}</b></span><span>本期入库<b class="is-pos">${fmt(inQty)}</b></span><span>本期出库<b class="is-danger">${fmt(outQty)}</b></span>
+       <span>期末<b class="${closing < 0 ? 'is-danger' : ''}">${fmt(closing)}</b> ${g.unit}</span>
+       <span>折合<b>${fmtPack(closing, g)}</b></span>
+       ${consistent === true ? '<span class="ok">✓ 与台账结存一致</span>' : consistent === false ? '<span class="is-danger">✗ 与台账结存不一致，请联系管理员对账</span>' : ''}`
+    : `<span>本期流水<b>${rows.length}</b> 笔</span><span>涉及编号<b>${new Set(rows.map(m => m.code)).size}</b> 个</span>
+       <span class="muted">选定编号后显示期初 / 入 / 出 / 期末</span>`;
+  document.getElementById('lg-count').textContent = `共 ${rows.length} 笔`;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   ③ 盘点单列表
+   ═══════════════════════════════════════════════════════════════════ */
+const STATUS = { DRAFT: ['草稿', 'draft'], POSTED: ['已过账', 'done'], VOID: ['已作废', 'void'] };
+const CTYPE = { OPENING: '期初建账', ROUTINE: '日常盘点' };
+
+const COUNTS = [
+  { no: 'PD-20260920-0001', date: '2026-09-20', type: 'ROUTINE', wh: 1, status: 'DRAFT', by: '小蔡', createdAt: '2026-09-20 17:02',
+    remark: 'A 区轮盘', lines: [
+      { code: '84301', color: '2605', book: 700, actual: 695, remark: '' },
+      { code: '48006', color: '1',    book: 240, actual: 248, remark: '上次入库少点' },
+      { code: '126M05',color: 'DF',   book: 86,  actual: 45,  remark: '' },
+      { code: '84301', color: 'A1',   book: 120, actual: 120, remark: '' },
+      { code: 'R75154',color: 'A1',   book: 45,  actual: 45,  remark: '' },
+    ] },
+  { no: 'PD-20260915-0002', date: '2026-09-15', type: 'ROUTINE', wh: 1, status: 'POSTED', by: '小蔡', createdAt: '2026-09-15 16:40',
+    postedBy: '老板', postedAt: '2026-09-15 17:05', remark: '破损核销', lines: [
+      { code: '18563', color: 'DF', book: 36, actual: 30, remark: '搬运破损' },
+      { code: 'W3301', color: 'DF', book: 500, actual: 500, remark: '' },
+    ] },
+  { no: 'PD-20260915-0001', date: '2026-09-15', type: 'ROUTINE', wh: 1, status: 'VOID', by: '小蔡', createdAt: '2026-09-15 16:10',
+    remark: '仓库选错，作废重开', lines: [
+      { code: '18563', color: 'DF', book: 36, actual: 30, remark: '' },
+    ] },
+  { no: 'PD-20260828-0001', date: '2026-08-28', type: 'OPENING', wh: 1, status: 'POSTED', by: '管理员', createdAt: '2026-08-27 20:15',
+    postedBy: '管理员', postedAt: '2026-08-28 09:00', remark: '上线期初', lines:
+      MOVES.filter(m => m.type === 'OPENING').map(m => ({ code: m.code, color: m.color, book: 0, actual: m.qty, remark: '', wh: m.wh })) },
+];
+
+function lineStats(lines) {
+  let gain = 0, loss = 0, same = 0;
+  lines.forEach(l => { const d = l.actual - l.book; d > 0 ? gain++ : d < 0 ? loss++ : same++; });
+  return { gain, loss, same };
+}
+
+function renderCounts() {
+  const q = document.getElementById('cnt-q').value.trim().toUpperCase();
+  const st = document.getElementById('cnt-status').value;
+  const tp = document.getElementById('cnt-type').value;
+  const list = COUNTS.filter(o => (!st || o.status === st) && (!tp || o.type === tp) &&
+    (!q || o.no.includes(q) || o.remark.toUpperCase().includes(q)));
+
+  document.getElementById('cnt-chips').innerHTML = `
+    <div class="stat-chip"><span class="stat-label">草稿</span><span class="stat-value">${COUNTS.filter(o => o.status === 'DRAFT').length}</span><span class="stat-label">张</span></div>
+    <div class="stat-chip"><span class="stat-label">本页盘亏</span><span class="stat-value is-danger">${list.filter(o => o.status === 'POSTED').reduce((s, o) => s + lineStats(o.lines).loss, 0)}</span><span class="stat-label">行</span></div>`;
+
+  document.getElementById('cnt-body').innerHTML = list.map(o => {
+    const s = lineStats(o.lines);
+    const [label, tone] = STATUS[o.status];
+    const ops = o.status === 'DRAFT'
+      ? `<button class="btn btn-sm btn-text" onclick="openCount('${o.no}')">编辑</button><button class="btn btn-sm btn-text" onclick="openCount('${o.no}');askPost()">过账</button><button class="btn btn-sm btn-text" style="color:var(--fui-danger-fg)" onclick="openCount('${o.no}');askVoid()">作废</button>`
+      : `<button class="btn btn-sm btn-text" onclick="openCount('${o.no}')">查看</button>${o.status === 'POSTED' ? `<button class="btn btn-sm btn-text" onclick="toast('打印', '${o.no}')">打印</button>` : ''}`;
+    return `<tr class="is-row" ondblclick="openCount('${o.no}')">
+      <td><button class="lnk tnum strong" onclick="openCount('${o.no}')">${o.no}</button></td>
+      <td class="tnum muted">${o.date}</td>
+      <td><span class="pill ${o.type === 'OPENING' ? 'pill--draft' : 'pill--info'} pill--plain">${CTYPE[o.type]}</span></td>
+      <td class="muted">${WAREHOUSES[o.wh]}</td>
+      <td class="num">${o.lines.length}</td>
+      <td class="num ${s.gain ? 'is-pos' : 'muted'}">${s.gain || '—'}</td>
+      <td class="num ${s.loss ? 'is-danger' : 'muted'}">${s.loss || '—'}</td>
+      <td class="ctr"><span class="pill pill--${tone}">${label}</span></td>
+      <td>${o.by}</td>
+      <td class="muted">${esc(o.remark)}</td>
+      <td style="white-space:nowrap">${ops}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="11"><div class="empty">没有符合条件的盘点单</div></td></tr>';
+  document.getElementById('cnt-count').innerHTML = `共 <strong>${list.length}</strong> 张`;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   ④ 盘点单页面
+   ═══════════════════════════════════════════════════════════════════ */
+let doc = null;       // 当前单据（副本）
+let dirty = false;
+
+function openCount(no) {
+  const src = COUNTS.find(o => o.no === no);
+  if (!src) return;
+  doc = JSON.parse(JSON.stringify(src));
+  dirty = false;
+  renderDoc();
+  go('s-doc');
+}
+
+function newCount() {
+  doc = { no: '', date: TODAY, type: 'ROUTINE', wh: 1, status: 'DRAFT', by: '小蔡', createdAt: '', remark: '', lines: [] };
+  dirty = false;
+  renderDoc();
+  go('s-doc');
+}
+
+const editable = () => doc && doc.status === 'DRAFT';
+function markDirty() { if (editable()) dirty = true; }
+
+function renderDoc() {
+  const isNew = !doc.no;
+  const [label, tone] = STATUS[doc.status];
+  document.getElementById('doc-title').textContent = isNew ? '新建盘点单' : doc.no;
+  document.getElementById('doc-crumb').textContent = isNew ? '新建' : doc.no;
+  document.getElementById('doc-status').innerHTML = isNew ? '<span class="pill pill--draft">未保存</span>' : `<span class="pill pill--${tone}">${label}</span>`;
+  document.getElementById('doc-type-pill').innerHTML = `<span class="pill ${doc.type === 'OPENING' ? 'pill--draft' : 'pill--info'} pill--plain">${CTYPE[doc.type]}</span>`;
+
+  const act = document.getElementById('doc-actions');
+  if (doc.status === 'DRAFT') {
+    act.innerHTML = `${isNew ? '' : '<button class="btn btn-danger" onclick="askVoid()">作废</button>'}
+      <button class="btn" onclick="saveDoc()">保存草稿</button>
+      <button class="btn btn-primary" onclick="askPost()">过账</button>`;
+  } else if (doc.status === 'POSTED') {
+    act.innerHTML = `<button class="btn" onclick="openLedgerForDoc()">查看流水</button><button class="btn" onclick="toast('打印', '${doc.no}')">打印</button>`;
+  } else {
+    act.innerHTML = `<button class="btn" onclick="leaveDoc('s-counts')">返回列表</button>`;
+  }
+
+  const ro = !editable();
+  ['doc-type', 'doc-date', 'doc-wh', 'doc-remark'].forEach(id => { document.getElementById(id).disabled = ro; });
+  document.getElementById('doc-type').value = doc.type;
+  document.getElementById('doc-date').value = doc.date;
+  document.getElementById('doc-wh').value = String(doc.wh);
+  document.getElementById('doc-remark').value = doc.remark;
+  document.getElementById('doc-tools').style.display = ro ? 'none' : 'flex';
+  document.getElementById('precheck').style.display = 'none';
+  document.getElementById('doc-diff').checked = false;
+
+  renderBanner();
+  const meta = [['制单人', doc.by], ['创建时间', doc.createdAt || '保存后生成']];
+  if (doc.postedAt) meta.push(['过账人', doc.postedBy], ['过账时间', doc.postedAt]);
+  document.getElementById('doc-meta').innerHTML = meta.map(([k, v]) => `<span>${k}<b>${v}</b></span>`).join('');
+  renderLines();
+}
+
+function renderBanner() {
+  const b = document.getElementById('doc-banner');
+  if (doc.status === 'POSTED') {
+    const s = lineStats(doc.lines);
+    b.className = 'banner is-done';
+    b.innerHTML = `<strong>已过账</strong>：写入 ${s.gain + s.loss} 条流水（盘盈 ${s.gain} 行、盘亏 ${s.loss} 行，${s.same} 行无差异未写）。过账后不能修改或作废；有错请再开一张盘点单调整。`;
+  } else if (doc.status === 'VOID') {
+    b.className = 'banner is-mute';
+    b.innerHTML = '<strong>已作废</strong>：这张单没有过账，没有影响库存。';
+  } else if (doc.type === 'OPENING') {
+    b.className = 'banner is-warn';
+    b.innerHTML = '<strong>期初建账</strong>：账面数取当前结存（新仓一般为 0），过账写入「期初建账」流水。一个仓库一般只做一次，几百行建议用导入。';
+  } else {
+    b.className = 'banner';
+    b.innerHTML = '<strong>日常盘点</strong>：账面数取<strong>加入明细时</strong>的结存；过账按「实盘 − 账面」写入差额流水，差异为 0 的行不写。';
+  }
+}
+
+function onDocType() { doc.type = document.getElementById('doc-type').value; markDirty(); renderBanner(); renderTypePill(); }
+function renderTypePill() {
+  document.getElementById('doc-type-pill').innerHTML = `<span class="pill ${doc.type === 'OPENING' ? 'pill--draft' : 'pill--info'} pill--plain">${CTYPE[doc.type]}</span>`;
+}
+
+function renderLines() {
+  const onlyDiff = document.getElementById('doc-diff').checked;
+  const ro = !editable();
+  const body = document.getElementById('doc-body');
+
+  const shown = doc.lines.map((l, i) => ({ l, i })).filter(({ l }) => !onlyDiff || l.actual !== l.book);
+
+  body.innerHTML = shown.map(({ l, i }, n) => {
+    const g = G[l.code];
+    const d = l.actual - l.book;
+    return `<tr data-i="${i}">
+      <td class="ctr muted">${i + 1}</td>
+      <td class="strong">${l.code}</td>
+      <td class="muted">${g.spec}</td>
+      <td class="ctr">${batch(l.color)}</td>
+      <td class="muted">${g.unit}</td>
+      <td class="num muted">${fmt(l.book)}</td>
+      <td class="num">${ro ? `<span class="strong">${fmt(l.actual)}</span>`
+        : `<input class="cell-inp" type="number" min="0" value="${l.actual}" data-n="${n}" oninput="onActual(${i}, this)" onkeydown="actualKey(event, ${n})" onfocus="this.select()">`}</td>
+      <td class="num strong diff ${d > 0 ? 'is-pos' : d < 0 ? 'is-danger' : 'muted'}">${d ? signed(d) : '0'}</td>
+      <td>${ro ? `<span class="muted">${esc(l.remark) || '—'}</span>` : `<input class="cell-inp txt" value="${esc(l.remark)}" oninput="doc.lines[${i}].remark=this.value;markDirty()">`}</td>
+      <td class="ctr">${ro ? '' : `<button class="del-btn" title="删除这一行" onclick="doc.lines.splice(${i},1);markDirty();renderLines()">×</button>`}</td>
+    </tr>`;
+  }).join('') || `<tr><td colspan="10"><div class="empty">${doc.lines.length
+      ? '没有有差异的明细'
+      : '还没有明细。用上面的「添加商品」「从仓库带出在库」或「导入 Excel / CSV」加进来。'}</div></td></tr>`;
+
+  document.getElementById('doc-line-count').textContent = `${doc.lines.length} 行`;
+  renderLineSum();
+}
+
+function renderLineSum() {
+  const s = lineStats(doc.lines);
+  document.getElementById('doc-sum').innerHTML =
+    `盘盈 <b class="is-pos">${s.gain}</b> 行 · 盘亏 <b class="is-danger">${s.loss}</b> 行 · 无差异 <b>${s.same}</b> 行${doc.status === 'DRAFT' ? '（过账时跳过）' : ''}`;
+}
+
+/* 输入实盘：只更新这一行的差异与汇总，不重绘整表（保住焦点） */
+function onActual(i, el) {
+  const v = Number(el.value);
+  doc.lines[i].actual = Number.isFinite(v) && v >= 0 ? v : 0;
+  const d = doc.lines[i].actual - doc.lines[i].book;
+  const cell = el.closest('tr').querySelector('.diff');
+  cell.className = `num strong diff ${d > 0 ? 'is-pos' : d < 0 ? 'is-danger' : 'muted'}`;
+  cell.textContent = d ? signed(d) : '0';
+  markDirty();
+  renderLineSum();
+}
+
+function actualKey(e, n) {
+  if (e.key !== 'Enter' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  const next = document.querySelector(`#doc-body .cell-inp[data-n="${e.key === 'ArrowUp' ? n - 1 : n + 1}"]`);
+  if (next) next.focus();
+}
+
+function currentBook(code, color, wh) {
+  return MOVES.filter(m => m.code === code && m.color === color && m.wh === wh).reduce((s, m) => s + m.qty, 0);
+}
+
+function pullStock() {
+  const wh = Number(document.getElementById('doc-wh').value);
+  const have = new Set(doc.lines.map(l => l.code + '|' + l.color));
+  const add = computeCells().filter(c => c.wh === wh && c.qty !== 0 && !have.has(c.code + '|' + c.color))
+    .map(c => ({ code: c.code, color: c.color, book: c.qty, actual: c.qty, remark: '' }));
+  doc.lines.push(...add);
+  markDirty();
+  renderLines();
+  toast(`已带出 ${add.length} 行`, `${WAREHOUSES[wh]} 的在库格子；实盘默认等于账面，只改有差异的。已在单里的不重复带出。`);
+}
+
+function togglePrecheck(on) { document.getElementById('precheck').style.display = on ? 'block' : 'none'; }
+
+function confirmImport() {
+  const wh = Number(document.getElementById('doc-wh').value);
+  const sample = [['84301', '2605', 698], ['60912', '2311', 40], ['W3301', 'DF', 372], ['YX-802', 'A12', 260], ['18563', 'DF', 0]];
+  const have = new Set(doc.lines.map(l => l.code + '|' + l.color));
+  sample.filter(([c, col]) => !have.has(c + '|' + col)).forEach(([code, color, actual]) =>
+    doc.lines.push({ code, color, book: currentBook(code, color, wh), actual, remark: '' }));
+  togglePrecheck(false);
+  markDirty();
+  renderLines();
+  toast('已导入 338 行', '演示只加入 5 行样本；同一编号 × 色号已在单里的以单里为准');
+}
+
+function openPicker() {
+  const wh = Number(document.getElementById('doc-wh').value);
+  showModal(`
+    <div class="modal-head">添加商品 · ${WAREHOUSES[wh]}</div>
+    <div class="modal-body">
+      <input class="inp" id="pick-q" style="width:100%;margin-bottom:10px" placeholder="搜索编号 / 品牌 / 规格 / 色号" oninput="renderPickList()">
+      <div class="pick-list" id="pick-list"></div>
+      <p style="font-size:12px;color:var(--fui-text-3);margin:8px 0 0">账面数取加入这一刻的结存。仓库里还没有的编号 / 色号，输入编号后从下方「商品档案」加（期初建账靠它）。</p>
+    </div>
+    <div class="modal-foot"><button class="btn btn-primary" onclick="closeModal()">完成</button></div>`);
+  document.getElementById('modal').classList.add('is-wide');
+  renderPickList();
+  document.getElementById('pick-q').focus();
+}
+
+function renderPickList() {
+  const wh = Number(document.getElementById('doc-wh').value);
+  const q = document.getElementById('pick-q').value.trim().toLowerCase();
+  const have = new Set(doc.lines.map(l => l.code + '|' + l.color));
+  const cells = computeCells().filter(c => c.wh === wh &&
+    (!q || [c.code, G[c.code].brand, G[c.code].spec, c.color].join(' ').toLowerCase().includes(q)));
+  const goods = q ? GOODS.filter(g => g.code.toLowerCase().includes(q)) : [];
+  const btn = (k, onclick) => have.has(k) ? '<span class="muted">已在单里</span>' : `<button class="btn btn-sm" onclick="${onclick};renderPickList()">加入</button>`;
+  document.getElementById('pick-list').innerHTML = `
+    <div class="dd-group">本仓库的格子 · ${cells.length} 格</div>
+    <table class="dt" style="font-size:12.5px"><tbody>${cells.map(c => `<tr><td class="strong">${c.code}</td><td class="muted">${G[c.code].spec}</td><td class="ctr">${batch(c.color)}</td>
+      <td class="num ${c.qty < 0 ? 'is-danger' : ''}">${fmt(c.qty)} ${G[c.code].unit}</td>
+      <td class="ctr">${btn(c.code + '|' + c.color, `addLine('${c.code}','${c.color}',${c.qty})`)}</td></tr>`).join('')
+      || `<tr><td><div class="empty" style="padding:16px 0">${q ? '这个仓库没有匹配的格子' : '这个仓库还没有库存记录'}</div></td></tr>`}</tbody></table>
+    <div class="dd-group">从商品档案添加 · 色号留空 = DF</div>
+    ${!q ? '<div class="empty" style="padding:16px 0">输入编号后显示匹配的商品档案</div>'
+      : goods.length ? `<table class="dt" style="font-size:12.5px"><tbody>${goods.map(g => `<tr><td class="strong">${g.code}</td><td class="muted">${g.brand} ${g.spec}</td><td class="muted">${g.unit}</td>
+        <td><input class="inp inp--sm" id="pick-color-${g.code}" placeholder="色号（空 = DF）" style="width:120px"></td>
+        <td class="ctr"><button class="btn btn-sm" onclick="addFromGoods('${g.code}')">加入</button></td></tr>`).join('')}</tbody></table>`
+      : '<div class="empty" style="padding:16px 0">商品档案里没有匹配的编号，请先建档</div>'}`;
+}
+
+function addFromGoods(code) {
+  const wh = Number(document.getElementById('doc-wh').value);
+  const color = document.getElementById('pick-color-' + code).value.trim() || 'DF';
+  if (doc.lines.some(l => l.code === code && l.color === color)) { toast('已在单里', `${code} / 色号 ${color}`); return; }
+  addLine(code, color, currentBook(code, color, wh));
+  renderPickList();
+}
+
+function addLine(code, color, book) {
+  doc.lines.push({ code, color, book, actual: Math.max(book, 0), remark: '' });
+  markDirty();
+  renderLines();
+}
+
+function saveDoc() {
+  if (!doc.no) {
+    doc.no = 'PD-20260925-0001';
+    doc.createdAt = TODAY + ' 10:30';
+  }
+  commitDoc();
+  dirty = false;
+  renderDoc();
+  toast('已保存草稿', '草稿不影响库存');
+}
+
+function commitDoc() {
+  doc.date = document.getElementById('doc-date').value;
+  doc.wh = Number(document.getElementById('doc-wh').value);
+  doc.remark = document.getElementById('doc-remark').value;
+  const i = COUNTS.findIndex(o => o.no === doc.no);
+  const copy = JSON.parse(JSON.stringify(doc));
+  i >= 0 ? COUNTS.splice(i, 1, copy) : COUNTS.unshift(copy);
+  renderCounts();
+}
+
+function askPost() {
+  if (!doc.lines.length) { toast('无法过账', '盘点单没有明细'); return; }
+  const s = lineStats(doc.lines);
+  showModal(`
+    <div class="modal-head">过账盘点单${doc.no ? ' ' + doc.no : ''}</div>
+    <div class="modal-body">
+      <p>过账后将写入 <strong>${s.gain + s.loss}</strong> 条${doc.type === 'OPENING' ? '「期初建账」' : '「盘点调整」'}流水：</p>
+      <ul>
+        <li>盘盈 <strong class="is-pos">${s.gain}</strong> 行（增加库存）</li>
+        <li>盘亏 <strong class="is-danger">${s.loss}</strong> 行（减少库存）</li>
+        <li>无差异 ${s.same} 行，不写流水</li>
+      </ul>
+      <p style="color:var(--fui-text-3)">过账后不能修改，也不能作废；有错只能再开一张盘点单调整。</p>
+    </div>
+    <div class="modal-foot"><button class="btn" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="doPost()">确认过账</button></div>`);
+}
+
+function doPost() {
+  if (!doc.no) { doc.no = 'PD-20260925-0001'; doc.createdAt = TODAY + ' 10:30'; }
+  doc.date = document.getElementById('doc-date').value;
+  doc.wh = Number(document.getElementById('doc-wh').value);
+  doc.lines.forEach(l => {
+    const d = l.actual - l.book;
+    if (d) mv(doc.date, doc.type === 'OPENING' ? 'OPENING' : 'COUNT_ADJUST', l.code, l.color, doc.wh, d, doc.no, '小蔡', l.remark);
+  });
+  doc.status = 'POSTED';
+  doc.postedBy = '小蔡';
+  doc.postedAt = TODAY + ' 10:32';
+  commitDoc();
+  dirty = false;
+  closeModal();
+  renderDoc();
+  renderBalance();
+  toast('已过账', '库存台账与流水已更新');
+}
+
+function askVoid() {
+  showModal(`
+    <div class="modal-head">作废盘点单 ${doc.no}</div>
+    <div class="modal-body"><p>草稿还没有影响库存，作废后这张单只保留记录，不能再编辑或过账。</p></div>
+    <div class="modal-foot"><button class="btn" onclick="closeModal()">取消</button><button class="btn btn-danger" onclick="doVoid()">作废</button></div>`);
+}
+
+function doVoid() {
+  doc.status = 'VOID';
+  commitDoc();
+  dirty = false;
+  closeModal();
+  renderDoc();
+  toast('已作废', doc.no);
+}
+
+function openLedgerForDoc() {
+  const first = doc.lines.find(l => l.actual !== l.book);
+  openLedger(first ? { code: first.code, color: first.color, wh: String(doc.wh) } : {});
+}
+
+function leaveDoc(target) {
+  if (!dirty) { go(target); return; }
+  showModal(`
+    <div class="modal-head">有未保存的修改</div>
+    <div class="modal-body"><p>离开后这些修改会丢失。</p></div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeModal()">继续编辑</button>
+      <button class="btn btn-danger" onclick="dirty=false;closeModal();go('${target}')">不保存离开</button>
+      <button class="btn btn-primary" onclick="closeModal();saveDoc();go('${target}')">保存并离开</button>
+    </div>`);
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   公共：场景切换 / 弹窗 / 提示
+   ═══════════════════════════════════════════════════════════════════ */
+function go(id) {
+  document.querySelectorAll('.pt-tab').forEach(t => t.classList.toggle('active', t.dataset.screen === id));
+  document.querySelectorAll('.pt-screen').forEach(s => s.classList.toggle('active', s.id === id));
+  if (id === 's-balance') renderBalance();
+  if (id === 's-counts') renderCounts();
+}
+document.querySelectorAll('.pt-tab').forEach(t => t.addEventListener('click', () => {
+  if (t.dataset.screen === 's-doc' && !doc) openCount('PD-20260920-0001');
+  else go(t.dataset.screen);
+}));
+
+function showModal(html) {
+  document.getElementById('modal').className = 'modal-demo';
+  document.getElementById('modal').innerHTML = html;
+  document.getElementById('mask').classList.add('on');
+}
+function closeModal() { document.getElementById('mask').classList.remove('on'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+let toastTimer = 0;
+function toast(title, msg = '') {
+  const el = document.getElementById('toast');
+  el.innerHTML = `<b>${esc(title)}</b>${esc(msg)}`;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), 2600);
+}
+
+/* ── 初始化 ── */
+document.getElementById('bal-wh').innerHTML = whOptions('全部仓库');
+document.getElementById('lg-wh').innerHTML = whOptions('全部仓库');
+document.getElementById('doc-wh').innerHTML = Object.entries(WAREHOUSES).map(([id, n]) => `<option value="${id}">${n}</option>`).join('');
+document.getElementById('lg-type').innerHTML = '<option value="">全部类型</option>' +
+  Object.entries(TYPE_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+document.getElementById('goods-codes').innerHTML = GOODS.map(g => `<option value="${g.code}">${g.brand} ${g.spec}</option>`).join('');
+renderBalance();
+renderCounts();
+openLedger({ code: '84301', color: '2605', wh: '1' });
+// ?s=s-ledger 之类直接打开某个场景（截图自检用）
+const entry = new URLSearchParams(location.search).get('s') || 's-balance';
+if (entry === 's-doc') openCount('PD-20260920-0001'); else go(entry);
 </script>
 </body>
 </html>

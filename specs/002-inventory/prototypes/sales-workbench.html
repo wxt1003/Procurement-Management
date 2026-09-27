@@ -3,852 +3,961 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>销售出库全景台账 · UI/UX 重构原型 (Sales Workbench)</title>
+<title>销售出库与退货台账 · ERPNext / Frappe 规范重构版 (Delivery Note Desk)</title>
 <link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
 <link rel="stylesheet" href="shared.css">
 <style>
 /* ═══════════════════════════════════════════════════════════════════════
-   销售出库单全景重构专用扩展样式
-   严格遵守 Fluent Token 规范，不含任何硬编码颜色字面量
+   ERPNext / Frappe UI 视觉与交互规范重构样式
+   遵从 Frappe Framework (Desk v14/v15) 的极简、单据驱动、中性灰与工业化排印
    ═══════════════════════════════════════════════════════════════════════ */
 
-/* ── 顶部经营看板增强 ── */
-.kpi-grid {
+:root {
+  --frappe-bg: #f8fafc;
+  --frappe-surface: #ffffff;
+  --frappe-surface-subtle: #f3f4f6;
+  --frappe-border: #e2e8f0;
+  --frappe-border-subtle: #edf2f7;
+  --frappe-text-main: #1f2937;
+  --frappe-text-muted: #6b7280;
+  --frappe-text-light: #9ca3af;
+  --frappe-dark-btn: #18181b;
+  --frappe-dark-btn-hover: #27272a;
+  --frappe-blue: #2563eb;
+  --frappe-blue-subtle: #eff6ff;
+  --frappe-radius: 6px;
+  --frappe-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
+}
+
+.dark {
+  --frappe-bg: #0f172a;
+  --frappe-surface: #1e293b;
+  --frappe-surface-subtle: #172033;
+  --frappe-border: #334155;
+  --frappe-border-subtle: #1e293b;
+  --frappe-text-main: #f1f5f9;
+  --frappe-text-muted: #94a3b8;
+  --frappe-text-light: #64748b;
+  --frappe-dark-btn: #f1f5f9;
+  --frappe-dark-btn-hover: #e2e8f0;
+  --frappe-blue-subtle: rgba(37, 99, 235, 0.15);
+}
+
+/* Frappe Page Head 标准页面头 */
+.frappe-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  background: var(--frappe-surface);
+  border: 1px solid var(--frappe-border);
+  border-radius: var(--frappe-radius) var(--frappe-radius) 0 0;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.frappe-breadcrumbs {
+  font-size: 11.5px;
+  color: var(--frappe-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+.frappe-breadcrumbs a {
+  color: var(--frappe-text-muted);
+  text-decoration: none;
+}
+.frappe-breadcrumbs a:hover {
+  color: var(--frappe-blue);
+  text-decoration: underline;
+}
+
+.frappe-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.frappe-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--frappe-text-main);
+  letter-spacing: -.2px;
+}
+.frappe-count-badge {
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--frappe-surface-subtle);
+  color: var(--frappe-text-muted);
+  padding: 1px 7px;
+  border-radius: 9999px;
+  border: 1px solid var(--frappe-border);
+}
+
+.frappe-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Frappe 标准按钮 */
+.frappe-btn {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  border-radius: var(--frappe-radius);
+  border: 1px solid var(--frappe-border);
+  background: var(--frappe-surface);
+  color: var(--frappe-text-main);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all .12s ease;
+  white-space: nowrap;
+}
+.frappe-btn:hover {
+  background: var(--frappe-surface-subtle);
+  border-color: #cbd5e1;
+}
+.frappe-btn-primary {
+  background: var(--frappe-dark-btn);
+  color: #ffffff;
+  border-color: var(--frappe-dark-btn);
+  font-weight: 600;
+}
+.dark .frappe-btn-primary {
+  color: #0f172a;
+}
+.frappe-btn-primary:hover {
+  background: var(--frappe-dark-btn-hover);
+  border-color: var(--frappe-dark-btn-hover);
+}
+.frappe-btn-blue {
+  background: var(--frappe-blue);
+  color: #ffffff;
+  border-color: var(--frappe-blue);
+  font-weight: 600;
+}
+.frappe-btn-blue:hover {
+  background: #1d4ed8;
+}
+.frappe-btn-danger {
+  color: #dc2626;
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+.frappe-btn-danger:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+
+/* Frappe Number Cards (指标卡) - 放弃花哨渐变，讲求工业化质感 */
+.frappe-number-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
-.kpi-card {
-  background: var(--fui-neutral-bg-1);
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: 8px;
+.frappe-num-card {
+  background: var(--frappe-surface);
+  border: 1px solid var(--frappe-border);
+  border-radius: var(--frappe-radius);
   padding: 12px 14px;
-  box-shadow: var(--fui-shadow-subtle);
+  box-shadow: var(--frappe-shadow);
   display: flex;
   flex-direction: column;
   gap: 4px;
-  position: relative;
-  overflow: hidden;
-  transition: border-color .15s ease;
 }
-.kpi-card:hover { border-color: var(--fui-brand-border); }
-.kpi-card::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; bottom: 0;
-  width: 3px;
-  background: var(--fui-brand);
-}
-.kpi-card.is-return::before { background: #8764B8; }
-.kpi-card.is-warn::before   { background: var(--fui-warning-fg); }
-.kpi-card.is-success::before { background: var(--fui-success-fg); }
-
-.kpi-title {
+.frappe-num-label {
   font-size: 11.5px;
   font-weight: 500;
-  color: var(--fui-text-3);
+  color: var(--frappe-text-muted);
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
-.kpi-main {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-.kpi-val {
+.frappe-num-val {
   font-family: var(--fui-font-number);
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
-  color: var(--fui-text-1);
+  color: var(--frappe-text-main);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -.3px;
+  letter-spacing: -.4px;
 }
-.kpi-unit { font-size: 11.5px; color: var(--fui-text-3); }
-.kpi-sub {
+.frappe-num-sub {
   font-size: 11px;
-  color: var(--fui-text-3);
+  color: var(--frappe-text-muted);
   display: flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
 }
-.kpi-sub .neg { color: var(--fui-danger-fg); }
-.kpi-sub .pos { color: var(--fui-success-fg); }
+.frappe-num-sub .pos { color: #16a34a; font-weight: 600; }
+.frappe-num-sub .neg { color: #dc2626; font-weight: 600; }
 
-/* ── 业务过滤器选项卡（聚合分类） ── */
-.filter-tabs {
+/* Frappe 标准动态 Filter Bar */
+.frappe-filter-bar {
+  background: var(--frappe-surface);
+  border: 1px solid var(--frappe-border);
+  border-top: none;
+  padding: 8px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: 10px;
   flex-wrap: wrap;
 }
-.tab-group {
+.frappe-filter-group {
   display: flex;
   align-items: center;
-  background: var(--fui-neutral-bg-2);
-  padding: 3px;
-  border-radius: 6px;
-  border: 1px solid var(--fui-stroke-2);
-  gap: 2px;
+  gap: 8px;
+  flex-wrap: wrap;
 }
-.tab-pill-btn {
-  height: 28px;
-  padding: 0 12px;
-  border-radius: 4px;
-  border: none;
-  background: transparent;
-  color: var(--fui-text-2);
-  font-size: 12px;
-  font-family: inherit;
-  cursor: pointer;
+.frappe-tag-filter {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: all .12s ease;
+  padding: 2px 8px;
+  background: var(--frappe-surface-subtle);
+  border: 1px solid var(--frappe-border);
+  border-radius: 4px;
+  font-size: 11.5px;
+  color: var(--frappe-text-main);
 }
-.tab-pill-btn:hover { color: var(--fui-text-1); background: var(--fui-neutral-hover); }
-.tab-pill-btn.active {
-  background: var(--fui-neutral-bg-1);
-  color: var(--fui-brand);
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.06);
-}
-.tab-count {
-  font-family: var(--fui-font-number);
-  font-size: 11px;
-  padding: 0 5px;
-  border-radius: 9999px;
-  background: var(--fui-neutral-bg-3);
-  color: var(--fui-text-3);
-}
-.tab-pill-btn.active .tab-count {
-  background: var(--fui-brand-subtle);
-  color: var(--fui-brand);
-}
-
-/* ── 表格行血缘扩展 ── */
-.doc-code-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.doc-no {
-  font-family: var(--fui-font-number);
-  font-weight: 600;
-  color: var(--fui-brand);
+.frappe-tag-filter .field-name { color: var(--frappe-text-muted); }
+.frappe-tag-filter .tag-close {
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  color: var(--frappe-text-light);
+  font-size: 12px;
+  line-height: 1;
 }
-.doc-no:hover { text-decoration: underline; }
-.doc-meta { font-size: 11px; color: var(--fui-text-3); }
+.frappe-tag-filter .tag-close:hover { color: #dc2626; }
 
-/* 退货微标签（Parent-Child Lineage Badge） */
-.lineage-badge {
+/* Frappe 状态指示药丸 (Indicator Pill) - 严格 6 色圆点 + 文本 */
+.frappe-indicator {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 1px 6px;
-  border-radius: 3px;
-  font-size: 11px;
-  background: rgba(135, 100, 184, 0.12);
-  color: #6E40C9;
-  border: 1px solid rgba(135, 100, 184, 0.28);
+  gap: 6px;
+  font-size: 12px;
+  color: var(--frappe-text-main);
+  white-space: nowrap;
+}
+.frappe-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.frappe-dot.green  { background-color: #10b981; }
+.frappe-dot.orange { background-color: #f59e0b; }
+.frappe-dot.red    { background-color: #ef4444; }
+.frappe-dot.blue   { background-color: #3b82f6; }
+.frappe-dot.purple { background-color: #8b5cf6; }
+.frappe-dot.gray   { background-color: #9ca3af; }
+
+/* Frappe DocType 关系看板 (Connections Dashboard) - ERPNext 灵魂血缘机制 */
+.frappe-connections-box {
+  background: var(--frappe-surface-subtle);
+  border: 1px solid var(--frappe-border);
+  border-radius: var(--frappe-radius);
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+.frappe-conn-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--frappe-text-muted);
+  text-transform: uppercase;
+  letter-spacing: .4px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.frappe-conn-grid {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.frappe-conn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  background: var(--frappe-surface);
+  border: 1px solid var(--frappe-border);
+  border-radius: var(--frappe-radius);
+  font-size: 12px;
   font-weight: 500;
+  color: var(--frappe-text-main);
+  text-decoration: none;
   cursor: pointer;
   transition: all .12s ease;
 }
-.lineage-badge:hover {
-  background: rgba(135, 100, 184, 0.2);
+.frappe-conn-chip:hover {
+  border-color: var(--frappe-blue);
+  color: var(--frappe-blue);
+  box-shadow: var(--frappe-shadow);
 }
-.dark .lineage-badge {
-  background: rgba(163, 113, 247, 0.15);
-  color: #D2A8FF;
-  border-color: rgba(163, 113, 247, 0.35);
-}
-
-/* 金额与净值两行排版 */
-.amt-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 1px;
-}
-.amt-main {
-  font-family: var(--fui-font-number);
-  font-size: 13px;
+.frappe-conn-chip.is-active {
+  background: var(--frappe-blue-subtle);
+  border-color: var(--frappe-blue);
+  color: var(--frappe-blue);
   font-weight: 600;
 }
-.amt-net {
-  font-family: var(--fui-font-number);
+.frappe-conn-chip .count {
   font-size: 11px;
-  color: var(--fui-text-3);
+  background: var(--frappe-surface-subtle);
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font-family: var(--fui-font-number);
+  border: 1px solid var(--frappe-border);
+}
+.frappe-conn-chip.is-active .count {
+  background: #ffffff;
+  color: var(--frappe-blue);
+  border-color: rgba(37, 99, 235, 0.3);
 }
 
-/* 已红冲整单置灰与删除线 */
-tr.is-reversed {
-  opacity: .62;
-  background: var(--fui-neutral-bg-2);
+/* Frappe 表单区块与栅格 (Section Break & Column Break) */
+.frappe-section {
+  background: var(--frappe-surface);
+  border: 1px solid var(--frappe-border);
+  border-radius: var(--frappe-radius);
+  margin-bottom: 16px;
+  overflow: hidden;
 }
-tr.is-reversed .doc-no { color: var(--fui-text-2); text-decoration: line-through; }
-tr.is-reversed .amt-main { text-decoration: line-through; }
+.frappe-section-head {
+  padding: 10px 16px;
+  background: var(--frappe-surface-subtle);
+  border-bottom: 1px solid var(--frappe-border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--frappe-text-main);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.frappe-section-body {
+  padding: 16px;
+}
+.frappe-grid-2col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 24px;
+}
+.frappe-control {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.frappe-control label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--frappe-text-muted);
+}
+.frappe-control .val {
+  font-size: 13px;
+  color: var(--frappe-text-main);
+  font-weight: 500;
+}
+.frappe-control input, .frappe-control select {
+  height: 30px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  border: 1px solid var(--frappe-border);
+  border-radius: var(--frappe-radius);
+  background: var(--frappe-surface);
+  color: var(--frappe-text-main);
+  font-family: inherit;
+  outline: none;
+}
+.frappe-control input:focus, .frappe-control select:focus {
+  border-color: var(--frappe-blue);
+  box-shadow: 0 0 0 2px var(--frappe-blue-subtle);
+}
 
-/* 更多操作下拉模拟 */
-.action-cell {
+/* Frappe Child Table (明细子表) */
+.frappe-child-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.frappe-child-table th {
+  padding: 7px 10px;
+  background: var(--frappe-surface-subtle);
+  border-bottom: 1px solid var(--frappe-border);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--frappe-text-muted);
+  text-align: left;
+}
+.frappe-child-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--frappe-border-subtle);
+  color: var(--frappe-text-main);
+  vertical-align: middle;
+}
+.frappe-child-table tr:hover td {
+  background: var(--frappe-surface-subtle);
+}
+.frappe-child-table .num {
+  text-align: right;
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Frappe 模态弹窗 (Dialog) */
+.frappe-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  z-index: 100;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  position: relative;
+  padding: 20px;
 }
-.dropdown-menu {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  z-index: 40;
-  background: var(--fui-neutral-bg-1);
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: 6px;
-  box-shadow: var(--fui-shadow-flyout);
-  min-width: 150px;
-  padding: 4px 0;
-  display: none;
-}
-.dropdown-menu.show { display: block; }
-.dropdown-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  font-size: 12px;
-  color: var(--fui-text-1);
-  cursor: pointer;
-  text-decoration: none;
-  transition: background-color .1s;
-}
-.dropdown-item:hover { background: var(--fui-neutral-hover); }
-.dropdown-item.is-danger { color: var(--fui-danger-fg); }
-.dropdown-item.is-danger:hover { background: var(--fui-danger-bg); }
-.dropdown-item.is-disabled {
-  opacity: .4;
-  cursor: not-allowed;
-  pointer-events: none;
-}
-.dropdown-divider {
-  height: 1px;
-  background: var(--fui-stroke-subtle);
-  margin: 4px 0;
-}
-
-/* 抽屉内：净额结算平衡卡片 */
-.balance-strip {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  background: var(--fui-neutral-bg-2);
-  border: 1px solid var(--fui-stroke-2);
+.frappe-modal {
+  width: 760px;
+  max-width: 100%;
+  background: var(--frappe-surface);
+  border: 1px solid var(--frappe-border);
   border-radius: 8px;
-  padding: 12px 16px;
-  position: relative;
-}
-.balance-item {
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 3px;
 }
-.balance-item.is-calc {
-  padding-left: 20px;
-  border-left: 1px solid var(--fui-stroke-subtle);
-}
-.balance-item.is-result {
-  padding-left: 20px;
-  border-left: 2px solid var(--fui-brand-border);
-  background: var(--fui-brand-subtle);
-  margin: -12px -16px -12px 0;
+.frappe-modal-head {
   padding: 12px 16px;
-  border-radius: 0 7px 7px 0;
+  border-bottom: 1px solid var(--frappe-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
-.b-label { font-size: 11px; color: var(--fui-text-3); }
-.b-val {
-  font-family: var(--fui-font-number);
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--fui-text-1);
+.frappe-modal-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--frappe-text-main);
 }
-.b-val.neg { color: var(--fui-danger-fg); }
-.b-val.brand { color: var(--fui-brand); }
+.frappe-modal-close {
+  background: none;
+  border: none;
+  font-size: 18px;
+  cursor: pointer;
+  color: var(--frappe-text-light);
+}
+.frappe-modal-close:hover { color: var(--frappe-text-main); }
+.frappe-modal-body {
+  padding: 16px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.frappe-modal-foot {
+  padding: 10px 16px;
+  background: var(--frappe-surface-subtle);
+  border-top: 1px solid var(--frappe-border);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
 
-/* 单据全生命周期时间线 (Document Lineage Timeline) */
-.timeline {
+/* Frappe Activity Stream (时间线) */
+.frappe-timeline {
   display: flex;
   flex-direction: column;
   gap: 0;
   position: relative;
-  margin-left: 8px;
+  margin-top: 12px;
 }
-.timeline-item {
+.frappe-tl-item {
   display: flex;
   gap: 12px;
+  padding-bottom: 14px;
   position: relative;
-  padding-bottom: 16px;
 }
-.timeline-item:last-child { padding-bottom: 0; }
-.timeline-item::before {
+.frappe-tl-item:not(:last-child)::before {
   content: '';
   position: absolute;
   left: 6px;
-  top: 14px;
+  top: 16px;
   bottom: 0;
-  width: 2px;
-  background: var(--fui-stroke-2);
+  width: 1px;
+  background: var(--frappe-border);
 }
-.timeline-item:last-child::before { display: none; }
-
-.timeline-dot {
-  width: 14px;
-  height: 14px;
+.frappe-tl-dot {
+  width: 13px;
+  height: 13px;
   border-radius: 50%;
-  background: var(--fui-neutral-bg-1);
-  border: 2px solid var(--fui-brand);
-  flex-shrink: 0;
   margin-top: 3px;
-  z-index: 2;
+  flex-shrink: 0;
+  background: var(--frappe-surface);
+  border: 2px solid var(--frappe-text-light);
+  z-index: 1;
 }
-.timeline-dot.is-done { background: var(--fui-brand); }
-.timeline-dot.is-return { border-color: #8764B8; background: #8764B8; }
-.timeline-dot.is-debt { border-color: var(--fui-warning-fg); background: var(--fui-warning-fg); }
-.timeline-dot.is-reversal { border-color: var(--fui-danger-fg); background: var(--fui-danger-fg); }
-
-.timeline-content {
+.frappe-tl-dot.green { border-color: #10b981; background: #10b981; }
+.frappe-tl-dot.purple { border-color: #8b5cf6; background: #8b5cf6; }
+.frappe-tl-dot.red { border-color: #ef4444; background: #ef4444; }
+.frappe-tl-content {
   flex: 1;
-  background: var(--fui-neutral-bg-2);
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: 6px;
-  padding: 8px 12px;
-}
-.timeline-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 4px;
-}
-.timeline-title {
   font-size: 12px;
-  font-weight: 600;
-  color: var(--fui-text-1);
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
-.timeline-time {
-  font-size: 11px;
-  color: var(--fui-text-3);
-  font-family: var(--fui-font-number);
-}
-.timeline-desc {
-  font-size: 11.5px;
-  color: var(--fui-text-2);
-  line-height: 1.5;
-  margin: 0;
-}
-
-/* 履约追踪明细对比表 */
-.diff-badge {
-  display: inline-block;
-  font-size: 11px;
-  font-family: var(--fui-font-number);
-  padding: 0 4px;
-  border-radius: 3px;
-}
-.diff-badge.neg { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
-
-/* 红冲后果警示卡片 */
-.reversal-guard {
-  border: 1px solid var(--fui-danger-stroke);
-  background: var(--fui-danger-bg);
-  border-radius: 8px;
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.reversal-guard h4 {
-  margin: 0;
-  color: var(--fui-danger-fg);
-  font-size: 13px;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.guard-row {
+.frappe-tl-header {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  font-size: 12px;
-  color: var(--fui-text-1);
-  padding: 4px 0;
-  border-bottom: 1px dashed rgba(216, 59, 1, 0.2);
+  gap: 8px;
+  margin-bottom: 2px;
 }
+.frappe-tl-user { font-weight: 600; color: var(--frappe-text-main); }
+.frappe-tl-time { font-size: 11px; color: var(--frappe-text-muted); font-family: var(--fui-font-number); }
+.frappe-tl-desc { color: var(--frappe-text-muted); margin: 0; line-height: 1.5; }
 
-/* ── 跨单退货专用扩展样式 ── */
-.pool-notice-bar {
-  background: var(--fui-brand-subtle);
-  border: 1px solid var(--fui-brand-border);
-  border-radius: 6px;
-  padding: 10px 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 14px;
-  gap: 12px;
-}
-.pool-tags {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.pool-tag {
-  font-size: 11px;
-  font-family: var(--fui-font-number);
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: var(--fui-neutral-bg-1);
-  border: 1px solid var(--fui-stroke-2);
-  color: var(--fui-text-2);
-}
-.pool-tag strong { color: var(--fui-brand); }
-
-.src-order-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-family: var(--fui-font-number);
-  font-size: 10.5px;
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: var(--fui-neutral-bg-3);
-  color: var(--fui-text-2);
-  border: 1px solid var(--fui-stroke-2);
-  white-space: nowrap;
-}
-
-/* ── 统一打印单样式（仿真 A4 / 联单纸质） ── */
-.print-paper {
-  background: #FFFFFF;
-  color: #1A1A1A;
-  width: 760px;
+/* ERPNext Standard Print Format */
+.erpnext-print-paper {
+  background: #ffffff;
+  color: #111827;
+  max-width: 800px;
   margin: 0 auto;
-  padding: 32px 36px;
-  border: 1px solid #D1D5DB;
+  padding: 36px 40px;
+  border: 1px solid #d1d5db;
   border-radius: 4px;
-  box-shadow: 0 4px 18px rgba(0,0,0,0.08);
-  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
-  position: relative;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
 }
-.print-header {
-  text-align: center;
-  border-bottom: 2px solid #1A1A1A;
+.erpnext-letterhead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  border-bottom: 2px solid #111827;
   padding-bottom: 12px;
   margin-bottom: 16px;
-  position: relative;
 }
-.print-title {
-  margin: 0 0 4px;
-  font-size: 20px;
+.erpnext-company-name {
+  font-size: 18px;
   font-weight: 700;
-  letter-spacing: 2px;
+  letter-spacing: .5px;
+  margin: 0 0 4px;
 }
-.print-subtitle {
-  margin: 0;
-  font-size: 12px;
-  color: #666;
-}
-.print-barcode {
-  position: absolute;
-  top: 0;
-  right: 0;
-  text-align: right;
-  font-family: monospace;
+.erpnext-company-sub {
   font-size: 11px;
+  color: #4b5563;
+  margin: 0;
+  line-height: 1.4;
 }
-.print-meta-grid {
+.erpnext-doc-title {
+  text-align: center;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  margin: 14px 0 16px;
+  text-transform: uppercase;
+}
+.erpnext-print-meta {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px 16px;
-  font-size: 12px;
-  margin-bottom: 16px;
-  border-bottom: 1px dashed #DDD;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px 20px;
+  font-size: 11.5px;
+  margin-bottom: 18px;
   padding-bottom: 12px;
+  border-bottom: 1px dashed #cbd5e1;
 }
-.print-meta-item { display: flex; gap: 6px; }
-.print-meta-item label { color: #666; min-width: 60px; }
-.print-meta-item span { font-weight: 600; color: #111; }
-
-table.print-table {
+.erpnext-meta-row {
+  display: flex;
+  gap: 8px;
+}
+.erpnext-meta-label {
+  color: #64748b;
+  min-width: 70px;
+}
+.erpnext-meta-val {
+  font-weight: 600;
+  color: #0f172a;
+}
+.erpnext-print-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11.5px;
+  font-size: 11px;
   margin-bottom: 16px;
 }
-table.print-table th, table.print-table td {
-  border: 1px solid #333;
+.erpnext-print-table th {
+  border: 1px solid #334155;
+  background: #f8fafc;
   padding: 6px 8px;
+  font-weight: 600;
+  text-align: left;
 }
-table.print-table th {
-  background: #F3F4F6;
-  font-weight: 700;
+.erpnext-print-table td {
+  border: 1px solid #334155;
+  padding: 6px 8px;
+  color: #1e293b;
+}
+.erpnext-print-table .num {
+  text-align: right;
+  font-family: monospace;
+}
+.erpnext-print-table .ctr {
   text-align: center;
 }
-table.print-table .num { text-align: right; font-family: monospace; }
-table.print-table .ctr { text-align: center; }
-
-.print-summary {
+.erpnext-print-totals {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border: 1px solid #333;
-  border-top: none;
-  padding: 8px 12px;
-  background: #FAFAFA;
-  font-size: 12.5px;
-  font-weight: 600;
-  margin-top: -16px;
+  justify-content: flex-end;
   margin-bottom: 24px;
 }
-
-.print-sign-grid {
+.erpnext-totals-box {
+  width: 260px;
+  font-size: 11.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.erpnext-totals-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 0;
+}
+.erpnext-totals-row.grand {
+  border-top: 1px solid #111827;
+  border-bottom: 1px solid #111827;
+  font-weight: 700;
+  font-size: 13px;
+  padding: 6px 0;
+}
+.erpnext-signatures {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-  margin-top: 36px;
-  font-size: 12px;
+  gap: 24px;
+  margin-top: 40px;
+  font-size: 11.5px;
 }
-.print-sign-box {
-  border-bottom: 1px solid #444;
-  height: 28px;
+.erpnext-sign-box {
+  border-bottom: 1px solid #475569;
+  height: 32px;
   display: flex;
   align-items: flex-end;
-  padding-bottom: 4px;
+  padding-bottom: 2px;
+  color: #334155;
 }
 </style>
 </head>
 <body>
 
+<!-- 原型全局外壳（保留规范导航与暗色模式） -->
 <div class="pt-bar">
-  <h1>销售出库全景台账 · UI/UX 深度重构方案</h1>
-  <span class="pt-milestone">002-inventory · 跨单合并退货解题</span>
+  <h1>销售出库与退货台账 · ERPNext / Frappe 规范重构版</h1>
+  <span class="pt-milestone">Frappe Desk v14/v15 架构标准</span>
   <span class="pt-spacer"></span>
   <a href="index.html">← 返回原型总览</a>
   <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换暗色模式</a>
 </div>
 
+<!-- 场景切换选项卡 -->
 <div class="pt-tabs">
-  <button class="pt-tab active" data-s="s1">S1: 出库主台账 (聚合血缘模式)</button>
-  <button class="pt-tab" data-s="s2">S2: 单据详情抽屉 (全景时间线)</button>
-  <button class="pt-tab" data-s="s3">S3: 客户级跨单合并退货 ★核心解题</button>
-  <button class="pt-tab" data-s="s4">S4: 合并退货单打印模板 ★一次签字</button>
-  <button class="pt-tab" data-s="s5">S5: 整单红冲核验 (不可逆护栏)</button>
-  <button class="pt-tab" data-s="s6">S6: 三者关系与设计决策矩阵</button>
+  <button class="pt-tab active" data-s="s1">S1: 出库与退货列表 (List View & Filter)</button>
+  <button class="pt-tab" data-s="s2">S2: 单据表单与关联看板 (Form View & Connections)</button>
+  <button class="pt-tab" data-s="s3">S3: 跨单合并退货 (The "Get Items From" 机制)</button>
+  <button class="pt-tab" data-s="s4">S4: 统一打印单凭证 (Standard Print Format)</button>
+  <button class="pt-tab" data-s="s5">S5: Cancel & Amend 撤销改单 (ERPNext 审计哲学)</button>
+  <button class="pt-tab" data-s="s6">S6: 架构对照与设计决策矩阵</button>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════════
-     S1: 出库主台账（核心重构：聚合父子单据，不把退货/红冲做成孤岛）
+     S1: Delivery Note List View (ERPNext 标准列表视图)
      ══════════════════════════════════════════════════════════════════ -->
 <div class="pt-screen active" id="s1">
   <div class="pt-note">
-    <strong>💡 UI/UX 资深专家核心重构策略：从「数据表物理隔离」走向「业务实体血缘聚合」</strong>
+    <strong>💡 ERPNext / Frappe List View 核心设计理念：</strong>
     <ul>
-      <li><strong>拒绝孤立切割</strong>：过去将出库单、退货单、红冲单切成 3 个生硬 Tab，导致业务员在看一张出库单时根本不知道它后来有没有退过货。现在<strong>以主出库单为核心主线</strong>，行内微缩展现下游退货与冲销状态！</li>
-      <li><strong>伴随式退货徽标</strong>：发生退货的单据行直接显示 <code>↩️ 1 笔合并退货 (涉及3单)</code>，点击直接滑出右侧详情抽屉查看全生命周期。</li>
-      <li><strong>跨单退货统一入口</strong>：在工具栏增加【+ 跨单合并退货】，支持直接按客户和工地归集退货，无需逐单打开！</li>
+      <li><strong>统一的 DocType 抽象</strong>：在 ERPNext 中，正向出库与退货单同属于 <code>Delivery Note</code> DocType（退货单置 <code>is_return = 1</code>），不再人为撕裂成三个割裂的物理孤岛页面。</li>
+      <li><strong>标准指标卡（Number Cards）</strong>：顶部以 Frappe 扁平卡片呈现全景指标（净额、净量、退货率），拒绝花哨的色条装饰。</li>
+      <li><strong>标签式过滤组（Tag Filters）</strong>：以 <code>[ Field = Value ✕ ]</code> 的标准化胶囊过滤，支持直接筛选“包含退货记录”或“待开票”状态。</li>
     </ul>
   </div>
 
-  <!-- 顶部 4 维经营看板（含退货与发货净额） -->
-  <div class="kpi-grid">
-    <div class="kpi-card is-success">
-      <div class="kpi-title">
+  <!-- 顶部 4 维 Frappe Number Cards -->
+  <div class="frappe-number-grid">
+    <div class="frappe-num-card">
+      <div class="frappe-num-label">
         <span>本月发货净额 (出库 − 退货)</span>
-        <span class="pill pill--done pill--plain" style="font-size:10px;height:16px">真实营收口径</span>
+        <span class="frappe-indicator"><span class="frappe-dot green"></span>真实营收</span>
       </div>
-      <div class="kpi-main">
-        <span class="kpi-val">¥124,530.80</span>
-      </div>
-      <div class="kpi-sub">
-        <span>原始出库 ¥138,200.00</span>
+      <div class="frappe-num-val">¥124,530.80</div>
+      <div class="frappe-num-sub">
+        <span>毛发货 ¥138,200.00</span>
         <span class="neg">− 退货 ¥13,669.20</span>
       </div>
     </div>
 
-    <div class="kpi-card">
-      <div class="kpi-title">
+    <div class="frappe-num-card">
+      <div class="frappe-num-label">
         <span>净发货数量</span>
-        <span class="kpi-unit">片 / 块</span>
+        <span>片 / 块 / 包</span>
       </div>
-      <div class="kpi-main">
-        <span class="kpi-val">8,420</span>
-        <span class="kpi-unit">片</span>
-      </div>
-      <div class="kpi-sub">
+      <div class="frappe-num-val">8,420</div>
+      <div class="frappe-num-sub">
         <span>累计发货 9,140</span>
         <span class="neg">− 退回 720</span>
       </div>
     </div>
 
-    <div class="kpi-card is-return">
-      <div class="kpi-title">
-        <span>退货单量 / 退货率</span>
-        <span class="kpi-unit">履约健康度</span>
+    <div class="frappe-num-card">
+      <div class="frappe-num-label">
+        <span>退货率 / 笔数</span>
+        <span>履约质量</span>
       </div>
-      <div class="kpi-main">
-        <span class="kpi-val">7.8%</span>
-        <span class="kpi-unit">/ 12 笔</span>
-      </div>
-      <div class="kpi-sub">
-        <span>主要原因：现场余料回库 (8) · 破损 (4)</span>
+      <div class="frappe-num-val">7.8% <span style="font-size:13px;font-weight:400;color:var(--frappe-text-muted)">/ 12 笔</span></div>
+      <div class="frappe-num-sub">
+        <span>余料返仓 8 笔 · 破损 4 笔</span>
       </div>
     </div>
 
-    <div class="kpi-card is-warn">
-      <div class="kpi-title">
-        <span>待过账草稿</span>
-        <span class="pill pill--pending pill--plain" style="font-size:10px;height:16px">尚未扣减库存</span>
+    <div class="frappe-num-card">
+      <div class="frappe-num-label">
+        <span>待处理草稿 / 待开票</span>
+        <span class="frappe-indicator"><span class="frappe-dot orange"></span>To Bill</span>
       </div>
-      <div class="kpi-main">
-        <span class="kpi-val" style="color:var(--fui-warning-fg)">3</span>
-        <span class="kpi-unit">单待处理</span>
-      </div>
-      <div class="kpi-sub">
-        <span>含 1 笔待入库转出库单</span>
+      <div class="frappe-num-val">3 <span style="font-size:13px;font-weight:400;color:var(--frappe-text-muted)">单草稿</span></div>
+      <div class="frappe-num-sub">
+        <span>另有 18 笔已出库待开具结算发票</span>
       </div>
     </div>
   </div>
 
-  <!-- 业务筛选器：既能聚合全景，又能快速过滤状态 -->
-  <div class="filter-tabs">
-    <div class="tab-group">
-      <button class="tab-pill-btn active" onclick="switchFilterTab(this)">
-        <span>全部出库单</span><span class="tab-count">142</span>
-      </button>
-      <button class="tab-pill-btn" onclick="switchFilterTab(this)">
-        <span>待过账草稿</span><span class="tab-count" style="color:var(--fui-warning-fg)">3</span>
-      </button>
-      <button class="tab-pill-btn" onclick="switchFilterTab(this)">
-        <span>包含退货记录</span><span class="tab-count">12</span>
-      </button>
-      <button class="tab-pill-btn" onclick="switchFilterTab(this)">
-        <span>已整单红冲</span><span class="tab-count">2</span>
-      </button>
+  <!-- Frappe Desk Page Head -->
+  <div class="frappe-page-head">
+    <div>
+      <div class="frappe-breadcrumbs">
+        <a href="#">Stock (库存管理)</a>
+        <span>/</span>
+        <span>Delivery Note (销售出库)</span>
+      </div>
+      <div class="frappe-title-row">
+        <h2 class="frappe-title">Delivery Notes (出库与退货单)</h2>
+        <span class="frappe-count-badge">142 单</span>
+      </div>
+    </div>
+    <div class="frappe-actions-row">
+      <button class="frappe-btn" onclick="alert('切换视图：Report / Kanban / Dashboard')">List View ▼</button>
+      <button class="frappe-btn" onclick="toggleDropdown(event, 'dd-head-actions')">Actions ▼</button>
+      <div class="dropdown-menu" id="dd-head-actions">
+        <div class="dropdown-item" onclick="switchToTab('s3')">↩️ 跨单合并退货向导</div>
+        <div class="dropdown-item" onclick="alert('导出当前筛选结果为 Excel/CSV')">📥 导出 Excel</div>
+        <div class="dropdown-divider"></div>
+        <div class="dropdown-item" onclick="alert('批量打印选中的单据')">🖨️ 批量打印</div>
+      </div>
+      <!-- 核心新建按钮 -->
+      <button class="frappe-btn frappe-btn-primary" onclick="alert('呼出新建出库单 (New Delivery Note)')">+ Add Delivery Note</button>
+    </div>
+  </div>
+
+  <!-- Frappe Filter Bar -->
+  <div class="frappe-filter-bar">
+    <div class="frappe-filter-group">
+      <!-- 动态标签过滤器 -->
+      <div class="frappe-tag-filter">
+        <span class="field-name">Customer</span>
+        <span>=</span>
+        <strong>唐老师</strong>
+        <span class="tag-close" onclick="this.parentElement.remove()">×</span>
+      </div>
+      <div class="frappe-tag-filter">
+        <span class="field-name">DocType</span>
+        <span>=</span>
+        <strong>All (含退货)</strong>
+        <span class="tag-close" onclick="this.parentElement.remove()">×</span>
+      </div>
+      <button class="frappe-btn btn-sm" onclick="alert('打开标准 Frappe 字段条件筛选浮层')">+ Add Filter</button>
     </div>
 
     <div style="display:flex;align-items:center;gap:8px">
-      <button class="btn btn-sm" onclick="alert('即将切换至独立退货台账视图')">
-        <span>📑 切换至独立退货台账</span>
-      </button>
-      <button class="btn btn-sm" onclick="alert('即将切换至独立红冲记录视图')">
-        <span>🚫 切换至独立红冲台账</span>
+      <input class="inp inp--sm" style="width:220px" placeholder="Search by ID, Customer, Item...">
+      <select class="sel sel--sm" style="width:130px;height:26px;font-size:11.5px">
+        <option>Last Modified ▼</option>
+        <option>Posting Date Desc</option>
+        <option>Grand Total Desc</option>
+      </select>
+      <button class="frappe-btn btn-sm" style="color:var(--frappe-blue);border-color:var(--frappe-blue)" onclick="switchToTab('s3')">
+        ↩️ Get Items From 退货
       </button>
     </div>
   </div>
 
-  <!-- 工具栏 -->
-  <div class="toolbar" style="margin-bottom:0;border-radius:8px 8px 0 0;border-bottom:none">
-    <input class="inp" style="width:260px" placeholder="搜索出库单号 / 退货单号 / 客户 / 地址 / 商品...">
-    <select class="sel" style="width:140px">
-      <option>全部客户账本</option>
-      <option selected>唐老师 (龙湖花千树)</option>
-      <option>王女士 (海语江山)</option>
-      <option>宋老师 (郭家沱)</option>
-    </select>
-    <input class="inp" type="date" value="2026-09-01" style="width:138px">
-    <span style="color:var(--fui-text-3)">至</span>
-    <input class="inp" type="date" value="2026-09-21" style="width:138px">
-    <span class="sp"></span>
-    <!-- 两个核心新建动作：正向出库 vs 客户跨单退货 -->
-    <button class="btn btn-sm" style="border-color:#8764B8;color:#6E40C9;background:rgba(135,100,184,0.08);font-weight:600" onclick="switchToTab('s3')">
-      ↩️ + 客户跨单合并退货
-    </button>
-    <button class="btn btn-primary" onclick="alert('呼出新建销售出库单弹窗')">+ 新建出库单</button>
-  </div>
-
-  <!-- 主台账表格 -->
-  <div class="card" style="border-radius:0 0 8px 8px">
+  <!-- 主台账表格 (Frappe Desk 标准列表规范) -->
+  <div class="card" style="border-radius:0 0 var(--frappe-radius) var(--frappe-radius)">
     <table class="dt">
       <thead>
         <tr>
-          <th style="width:200px">单号 / 业务血缘</th>
-          <th style="width:86px">开单日期</th>
-          <th style="width:110px">客户</th>
+          <th style="width:36px" class="ctr"><input type="checkbox"></th>
+          <th style="width:170px">单号 (ID)</th>
+          <th style="width:110px">状态 (Status)</th>
+          <th style="width:100px">客户</th>
           <th>送货地址 / 账本</th>
-          <th class="num" style="width:60px">行数</th>
+          <th style="width:90px" class="ctr">开单日期</th>
           <th class="num" style="width:110px">出库量 / 净留存</th>
           <th class="num" style="width:130px">单据金额 / 净额</th>
-          <th class="ctr" style="width:90px">主状态</th>
-          <th class="ctr" style="width:86px">财务结算</th>
-          <th class="ctr" style="width:110px">操作</th>
+          <th style="width:120px">血缘关联</th>
+          <th style="width:70px" class="ctr">操作</th>
         </tr>
       </thead>
       <tbody>
-        <!-- 行 1：唐老师 第3单 (09-19 发货)，参与了跨单退货 -->
-        <tr style="cursor:pointer" onclick="openDrawer('XSCKD-20260919-0003')">
+        <!-- 行 1：唐老师 第3单 -->
+        <tr style="cursor:pointer" onclick="openDrawer('MAT-DN-2026-0919-0003')">
+          <td class="ctr" onclick="event.stopPropagation()"><input type="checkbox"></td>
           <td>
-            <div class="doc-code-wrap">
-              <span class="doc-no">XSCKD-20260919-0003</span>
-              <span class="lineage-badge" title="参与了合并退货单 XSTHD-20260921-0001">
-                ↩️ 合并退货 (退4包胶水)
-              </span>
-            </div>
+            <strong style="color:var(--frappe-blue);font-family:var(--fui-font-number)">MAT-DN-2026-0919-0003</strong>
           </td>
-          <td class="tnum muted">2026-09-19</td>
+          <td>
+            <span class="frappe-indicator">
+              <span class="frappe-dot green"></span>
+              <span>Completed</span>
+            </span>
+          </td>
           <td class="strong">唐老师</td>
           <td class="muted" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">龙湖花千树2期1栋2单元702</td>
-          <td class="num">1</td>
+          <td class="ctr tnum muted">2026-09-19</td>
           <td class="num">
-            <div class="amt-cell">
-              <span class="amt-main">20 包</span>
-              <span class="amt-net">净 <strong>16</strong> (退4)</span>
-            </div>
+            <div>20 包</div>
+            <div style="font-size:11px;color:var(--frappe-text-muted)">净 <strong>16</strong> (退4)</div>
           </td>
           <td class="num">
-            <div class="amt-cell">
-              <span class="amt-main">¥500.00</span>
-              <span class="amt-net" style="color:#6E40C9;font-weight:600">净 ¥400.00</span>
-            </div>
+            <div>¥500.00</div>
+            <div style="font-size:11px;color:#8b5cf6;font-weight:600">净 ¥400.00</div>
           </td>
-          <td class="ctr"><span class="pill pill--done">已过账</span></td>
-          <td class="ctr"><span class="pill pill--info pill--plain">欠款挂账</span></td>
+          <td>
+            <span class="frappe-indicator" title="关联退货单 MAT-DN-2026-0921-0001">
+              <span class="frappe-dot purple"></span>
+              <span style="font-size:11px">1 笔退货</span>
+            </span>
+          </td>
           <td class="ctr" onclick="event.stopPropagation()">
-            <div class="action-cell">
-              <button class="btn btn-sm btn-text" onclick="openDrawer('XSCKD-20260919-0003')">详情</button>
-              <button class="btn btn-sm" onclick="toggleDropdown(event, 'dd-1')">···</button>
-              <div class="dropdown-menu" id="dd-1">
-                <div class="dropdown-item" onclick="switchToTab('s3')">↩️ 跨单合并退货</div>
-                <div class="dropdown-item" onclick="switchToTab('s4')">🖨️ 查看退货单凭证</div>
-                <div class="dropdown-divider"></div>
-                <div class="dropdown-item is-disabled">🚫 整单红冲 (已退货锁定)</div>
-              </div>
-            </div>
+            <button class="frappe-btn btn-sm" onclick="openDrawer('MAT-DN-2026-0919-0003')">View</button>
           </td>
         </tr>
 
-        <!-- 行 2：唐老师 第2单 (09-15 发货)，参与了跨单退货 -->
-        <tr style="cursor:pointer" onclick="openDrawer('XSCKD-20260915-0002')">
+        <!-- 行 2：唐老师 第2单 -->
+        <tr style="cursor:pointer" onclick="openDrawer('MAT-DN-2026-0915-0002')">
+          <td class="ctr" onclick="event.stopPropagation()"><input type="checkbox"></td>
           <td>
-            <div class="doc-code-wrap">
-              <span class="doc-no">XSCKD-20260915-0002</span>
-              <span class="lineage-badge" title="参与了合并退货单 XSTHD-20260921-0001">
-                ↩️ 合并退货 (退2片门槛石)
-              </span>
-            </div>
+            <strong style="color:var(--frappe-blue);font-family:var(--fui-font-number)">MAT-DN-2026-0915-0002</strong>
           </td>
-          <td class="tnum muted">2026-09-15</td>
+          <td>
+            <span class="frappe-indicator">
+              <span class="frappe-dot green"></span>
+              <span>Completed</span>
+            </span>
+          </td>
           <td class="strong">唐老师</td>
           <td class="muted" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">龙湖花千树2期1栋2单元702</td>
-          <td class="num">2</td>
+          <td class="ctr tnum muted">2026-09-15</td>
           <td class="num">
-            <div class="amt-cell">
-              <span class="amt-main">40 片</span>
-              <span class="amt-net">净 <strong>38</strong> (退2)</span>
-            </div>
+            <div>40 片</div>
+            <div style="font-size:11px;color:var(--frappe-text-muted)">净 <strong>38</strong> (退2)</div>
           </td>
           <td class="num">
-            <div class="amt-cell">
-              <span class="amt-main">¥2,460.00</span>
-              <span class="amt-net" style="color:#6E40C9;font-weight:600">净 ¥2,244.00</span>
-            </div>
+            <div>¥2,460.00</div>
+            <div style="font-size:11px;color:#8b5cf6;font-weight:600">净 ¥2,244.00</div>
           </td>
-          <td class="ctr"><span class="pill pill--done">已过账</span></td>
-          <td class="ctr"><span class="pill pill--info pill--plain">欠款挂账</span></td>
+          <td>
+            <span class="frappe-indicator" title="关联退货单 MAT-DN-2026-0921-0001">
+              <span class="frappe-dot purple"></span>
+              <span style="font-size:11px">1 笔退货</span>
+            </span>
+          </td>
           <td class="ctr" onclick="event.stopPropagation()">
-            <div class="action-cell">
-              <button class="btn btn-sm btn-text" onclick="openDrawer('XSCKD-20260915-0002')">详情</button>
-              <button class="btn btn-sm" onclick="toggleDropdown(event, 'dd-2')">···</button>
-              <div class="dropdown-menu" id="dd-2">
-                <div class="dropdown-item" onclick="switchToTab('s3')">↩️ 跨单合并退货</div>
-                <div class="dropdown-item" onclick="switchToTab('s4')">🖨️ 查看退货单凭证</div>
-                <div class="dropdown-divider"></div>
-                <div class="dropdown-item is-disabled">🚫 整单红冲 (已退货锁定)</div>
-              </div>
-            </div>
+            <button class="frappe-btn btn-sm" onclick="openDrawer('MAT-DN-2026-0915-0002')">View</button>
           </td>
         </tr>
 
-        <!-- 行 3：唐老师 第1单 (09-10 发货)，主地砖单，参与了跨单退货 -->
-        <tr style="cursor:pointer" onclick="openDrawer('XSCKD-20260910-0001')">
+        <!-- 行 3：唐老师 第1单 (主砖单) -->
+        <tr style="cursor:pointer" onclick="openDrawer('MAT-DN-2026-0910-0001')">
+          <td class="ctr" onclick="event.stopPropagation()"><input type="checkbox"></td>
           <td>
-            <div class="doc-code-wrap">
-              <span class="doc-no">XSCKD-20260910-0001</span>
-              <span class="lineage-badge" title="参与了合并退货单 XSTHD-20260921-0001">
-                ↩️ 合并退货 (退25片主砖)
-              </span>
-            </div>
+            <strong style="color:var(--frappe-blue);font-family:var(--fui-font-number)">MAT-DN-2026-0910-0001</strong>
           </td>
-          <td class="tnum muted">2026-09-10</td>
+          <td>
+            <span class="frappe-indicator">
+              <span class="frappe-dot green"></span>
+              <span>Completed</span>
+            </span>
+          </td>
           <td class="strong">唐老师</td>
           <td class="muted" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">龙湖花千树2期1栋2单元702</td>
-          <td class="num">2</td>
+          <td class="ctr tnum muted">2026-09-10</td>
           <td class="num">
-            <div class="amt-cell">
-              <span class="amt-main">200 片</span>
-              <span class="amt-net">净 <strong>175</strong> (退25)</span>
-            </div>
+            <div>200 片</div>
+            <div style="font-size:11px;color:var(--frappe-text-muted)">净 <strong>175</strong> (退25)</div>
           </td>
           <td class="num">
-            <div class="amt-cell">
-              <span class="amt-main">¥7,320.00</span>
-              <span class="amt-net" style="color:#6E40C9;font-weight:600">净 ¥6,170.00</span>
-            </div>
+            <div>¥7,320.00</div>
+            <div style="font-size:11px;color:#8b5cf6;font-weight:600">净 ¥6,170.00</div>
           </td>
-          <td class="ctr"><span class="pill pill--done">已过账</span></td>
-          <td class="ctr"><span class="pill pill--info pill--plain">欠款挂账</span></td>
+          <td>
+            <span class="frappe-indicator" title="关联退货单 MAT-DN-2026-0921-0001">
+              <span class="frappe-dot purple"></span>
+              <span style="font-size:11px">1 笔退货</span>
+            </span>
+          </td>
           <td class="ctr" onclick="event.stopPropagation()">
-            <div class="action-cell">
-              <button class="btn btn-sm btn-text" onclick="openDrawer('XSCKD-20260910-0001')">详情</button>
-              <button class="btn btn-sm" onclick="toggleDropdown(event, 'dd-3')">···</button>
-              <div class="dropdown-menu" id="dd-3">
-                <div class="dropdown-item" onclick="switchToTab('s3')">↩️ 跨单合并退货</div>
-                <div class="dropdown-item" onclick="switchToTab('s4')">🖨️ 查看退货单凭证</div>
-                <div class="dropdown-divider"></div>
-                <div class="dropdown-item is-disabled">🚫 整单红冲 (已退货锁定)</div>
-              </div>
-            </div>
+            <button class="frappe-btn btn-sm" onclick="openDrawer('MAT-DN-2026-0910-0001')">View</button>
           </td>
         </tr>
 
-        <!-- 行 4：王女士 常规单 -->
-        <tr style="cursor:pointer" onclick="openDrawer('XSCKD-20260920-0002')">
+        <!-- 行 4：生成的合并退货单本身 (Return DocType) -->
+        <tr style="background:rgba(139, 92, 246, 0.04);cursor:pointer" onclick="switchToTab('s4')">
+          <td class="ctr" onclick="event.stopPropagation()"><input type="checkbox"></td>
           <td>
-            <div class="doc-code-wrap">
-              <span class="doc-no">XSCKD-20260920-0002</span>
-              <span class="doc-meta">常规销售出库</span>
-            </div>
+            <strong style="color:#8b5cf6;font-family:var(--fui-font-number)">MAT-DN-2026-0921-0001</strong>
+            <span style="font-size:10px;background:#8b5cf6;color:#FFF;padding:0 4px;border-radius:3px;margin-left:4px">Return</span>
           </td>
-          <td class="tnum muted">2026-09-20</td>
+          <td>
+            <span class="frappe-indicator">
+              <span class="frappe-dot purple"></span>
+              <span>Is Return</span>
+            </span>
+          </td>
+          <td class="strong">唐老师</td>
+          <td class="muted">龙湖花千树 (跨单合并退料返仓)</td>
+          <td class="ctr tnum muted">2026-09-21</td>
+          <td class="num" style="color:#dc2626;font-weight:600">-31 件/包</td>
+          <td class="num" style="color:#dc2626;font-weight:600">-¥1,466.00</td>
+          <td>
+            <span style="font-size:11px;color:var(--frappe-text-muted)">冲减 3 张原单</span>
+          </td>
+          <td class="ctr" onclick="event.stopPropagation()">
+            <button class="frappe-btn btn-sm" onclick="switchToTab('s4')">Print</button>
+          </td>
+        </tr>
+
+        <!-- 行 5：王女士 常规单 (用于演练 Cancel & Amend) -->
+        <tr style="cursor:pointer" onclick="switchToTab('s5')">
+          <td class="ctr" onclick="event.stopPropagation()"><input type="checkbox"></td>
+          <td>
+            <strong style="color:var(--frappe-blue);font-family:var(--fui-font-number)">MAT-DN-2026-0920-0002</strong>
+          </td>
+          <td>
+            <span class="frappe-indicator">
+              <span class="frappe-dot green"></span>
+              <span>Submitted</span>
+            </span>
+          </td>
           <td class="strong">王女士</td>
-          <td class="muted" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">海语江山11栋27-7</td>
-          <td class="num">1</td>
-          <td class="num"><span class="amt-main">45 片</span></td>
-          <td class="num"><span class="amt-main">¥3,150.00</span></td>
-          <td class="ctr"><span class="pill pill--done">已过账</span></td>
-          <td class="ctr"><span class="pill pill--done pill--plain">已收款</span></td>
+          <td class="muted">海语江山11栋27-7</td>
+          <td class="ctr tnum muted">2026-09-20</td>
+          <td class="num">45 片</td>
+          <td class="num">¥3,150.00</td>
+          <td>
+            <span style="font-size:11px;color:var(--frappe-text-light)">无退货</span>
+          </td>
           <td class="ctr" onclick="event.stopPropagation()">
-            <div class="action-cell">
-              <button class="btn btn-sm btn-text" onclick="openDrawer('XSCKD-20260920-0002')">详情</button>
-              <button class="btn btn-sm" onclick="toggleDropdown(event, 'dd-4')">···</button>
-              <div class="dropdown-menu" id="dd-4">
-                <div class="dropdown-item" onclick="switchToTab('s3')">↩️ 发起退货</div>
-                <div class="dropdown-item" onclick="alert('拉起打印')">🖨️ 打印出库单</div>
-                <div class="dropdown-divider"></div>
-                <div class="dropdown-item is-danger" onclick="switchToTab('s5')">🚫 整单红冲</div>
-              </div>
-            </div>
+            <button class="frappe-btn btn-sm" onclick="switchToTab('s5')">Amend</button>
           </td>
         </tr>
       </tbody>
@@ -857,595 +966,797 @@ table.print-table .ctr { text-align: center; }
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════════
-     S2: 单据详情抽屉 (全景血缘时间线，Master-Detail)
+     S2: Delivery Note Form View & Connections (表单与关系看板)
      ══════════════════════════════════════════════════════════════════ -->
 <div class="pt-screen" id="s2">
   <div class="pt-note">
-    <strong>🎯 抽屉式设计核心：不跳出当前列表上下文，完整展现出库与退货的平衡账</strong>
-    <p>当某张单据参与了【跨单合并退货】时，抽屉内时间线精准标注它在合并单中贡献的退货份额，并支持直接反向穿透到打印单。</p>
+    <strong>💡 ERPNext 核心血缘哲学：Connections Dashboard (关联看板)</strong>
+    <p>ERPNext 不使用临时堆砌的 Timeline 流程图，而是使用单据顶部的 <strong>Connections 关系矩阵</strong>：系统自动扫描所有引用了当前单据 ID 的上下游单据（Sales Order、Sales Invoice、Return Delivery Note），实现 1 秒穿透和精准数量对账。</p>
   </div>
 
-  <div class="card card--standalone" style="max-width:880px;margin:0 auto">
-    <div class="drawer-head" style="border-radius:8px 8px 0 0">
-      <div class="drawer-title-area">
-        <h3>
-          <span style="font-family:var(--fui-font-number)">XSCKD-20260910-0001</span>
-          <span class="pill pill--done">已过账出库</span>
-          <span class="lineage-badge">包含跨单退货</span>
-        </h3>
-        <p class="muted" style="margin:0;font-size:12px">客户：<strong>唐老师</strong> · 送货地址：<strong>龙湖花千树2期1栋2单元702</strong>（账本 ID #102）</p>
-      </div>
+  <div style="max-width:960px;margin:0 auto">
+    <!-- Form Page Head -->
+    <div class="frappe-page-head">
       <div>
-        <button class="btn btn-sm" onclick="switchToTab('s1')">返回台账列表</button>
+        <div class="frappe-breadcrumbs">
+          <a href="#" onclick="switchToTab('s1')">Delivery Notes</a>
+          <span>/</span>
+          <span>MAT-DN-2026-0910-0001</span>
+        </div>
+        <div class="frappe-title-row">
+          <h2 class="frappe-title">MAT-DN-2026-0910-0001</h2>
+          <span class="frappe-indicator" style="background:var(--frappe-surface-subtle);padding:2px 8px;border-radius:9999px;border:1px solid var(--frappe-border)">
+            <span class="frappe-dot green"></span>
+            <strong>Submitted</strong>
+          </span>
+        </div>
+      </div>
+      <div class="frappe-actions-row">
+        <button class="frappe-btn" onclick="switchToTab('s4')">🖨️ Print</button>
+        <button class="frappe-btn" onclick="toggleDropdown(event, 'dd-form-create')">Create ▼</button>
+        <div class="dropdown-menu" id="dd-form-create">
+          <div class="dropdown-item" onclick="switchToTab('s3')">↩️ Make Return (发起退货)</div>
+          <div class="dropdown-item" onclick="alert('生成销售发票 (Sales Invoice)')">💰 Make Invoice (开票)</div>
+        </div>
+        <button class="frappe-btn" onclick="switchToTab('s5')">Cancel</button>
+        <button class="frappe-btn" onclick="switchToTab('s1')">Back to List</button>
       </div>
     </div>
 
-    <div class="drawer-body">
-      <!-- 模块 1：对账平衡卡 -->
-      <div class="balance-strip">
-        <div class="balance-item">
-          <span class="b-label">原始出库 (2026-09-10)</span>
-          <span class="b-val">200 片 · ¥7,320.00</span>
-          <span style="font-size:11px;color:var(--fui-text-3)">主地砖批次发货</span>
+    <!-- ERPNext Connections Dashboard (核心灵魂) -->
+    <div class="frappe-connections-box" style="border-radius:0;border-top:none">
+      <div class="frappe-conn-title">
+        <span>Connections (单据血缘关系看板)</span>
+        <span style="font-size:11px;color:var(--frappe-text-muted)">Auto-linked via Document Reference</span>
+      </div>
+      <div class="frappe-conn-grid">
+        <div class="frappe-conn-chip" onclick="alert('查看来源销售订单 SO-2026-0908-0001')">
+          <span>📄 Sales Order</span>
+          <span class="count">1</span>
         </div>
-        <div class="balance-item is-calc">
-          <span class="b-label">累计退货 (在合并退货单中退回)</span>
-          <span class="b-val neg">− 25 片 · −¥1,150.00</span>
-          <span style="font-size:11px;color:var(--fui-text-3)">退货单 XSTHD-20260921-0001 (合并退货)</span>
+        <div class="frappe-conn-chip" onclick="alert('查看关联销售开票发票 ACC-SINV-2026-0012')">
+          <span>💰 Sales Invoice</span>
+          <span class="count">1</span>
         </div>
-        <div class="balance-item is-result">
-          <span class="b-label" style="color:var(--fui-brand);font-weight:600">最终实际净应收</span>
-          <span class="b-val brand">175 片 · ¥6,170.00</span>
-          <span style="font-size:11px;color:var(--fui-text-2)">对账以此净额为准</span>
+        <!-- 重点：高亮显示关联的退货单 -->
+        <div class="frappe-conn-chip is-active" onclick="switchToTab('s4')">
+          <span>↩️ Return Delivery Note</span>
+          <span class="count">1</span>
+          <span style="font-size:10px;margin-left:4px">MAT-DN-2026-0921-0001 ↗</span>
+        </div>
+        <div class="frappe-conn-chip" style="opacity:.6">
+          <span>📦 Stock Entry</span>
+          <span class="count">0</span>
         </div>
       </div>
 
-      <!-- 模块 2：单据血缘全生命周期时间线 -->
-      <div>
-        <h4 style="margin:0 0 10px;font-size:13px;font-weight:600">单据流转与血缘追踪 (Lineage Timeline)</h4>
-        <div class="timeline">
-          <div class="timeline-item">
-            <div class="timeline-dot is-done"></div>
-            <div class="timeline-content">
-              <div class="timeline-header">
-                <span class="timeline-title">📦 审核过账出库</span>
-                <span class="timeline-time">2026-09-10 10:30</span>
+      <!-- 净额对账平衡计算条 -->
+      <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--frappe-border);display:grid;grid-template-columns:repeat(3, 1fr);gap:12px;font-size:12px">
+        <div>
+          <span style="color:var(--frappe-text-muted)">原始发货：</span>
+          <strong>200 片 (¥7,320.00)</strong>
+        </div>
+        <div>
+          <span style="color:var(--frappe-text-muted)">合并退货冲减：</span>
+          <strong style="color:#dc2626">-25 片 (-¥1,150.00)</strong>
+        </div>
+        <div>
+          <span style="color:var(--frappe-text-muted)">当前实际净留存：</span>
+          <strong style="color:var(--frappe-blue)">175 片 (¥6,170.00)</strong>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 1: Customer & Warehouse -->
+    <div class="frappe-section" style="border-radius:0;border-top:none;margin-bottom:0">
+      <div class="frappe-section-head">
+        <span>Customer & Logistic Details (客户与交货信息)</span>
+      </div>
+      <div class="frappe-section-body">
+        <div class="frappe-grid-2col">
+          <div class="frappe-control">
+            <label>Customer (客户)</label>
+            <div class="val"><strong>唐老师</strong> (优质家装客户)</div>
+          </div>
+          <div class="frappe-control">
+            <label>Posting Date (过账业务日期)</label>
+            <div class="val tnum">2026-09-10 10:30:00</div>
+          </div>
+          <div class="frappe-control">
+            <label>Delivery Address / Ledger (送货地址与工地账本)</label>
+            <div class="val">龙湖花千树2期1栋2单元702 (账本 #102)</div>
+          </div>
+          <div class="frappe-control">
+            <label>Set Source Warehouse (发货出库仓库)</label>
+            <div class="val">渝北主仓库 - CQ-WH01</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 2: Items Child Table -->
+    <div class="frappe-section" style="border-radius:0;border-top:none;margin-bottom:0">
+      <div class="frappe-section-head">
+        <span>Items (出库物料明细子表)</span>
+        <span style="font-size:11px;color:var(--frappe-text-muted)">Standard Frappe Child Table</span>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="frappe-child-table">
+          <thead>
+            <tr>
+              <th style="width:36px">No.</th>
+              <th style="width:100px">Item Code</th>
+              <th>Item Name & Description</th>
+              <th style="width:70px">Batch / 色号</th>
+              <th style="width:60px">UOM</th>
+              <th class="num" style="width:90px">Delivered Qty</th>
+              <th class="num" style="width:90px">Returned Qty</th>
+              <th class="num" style="width:80px">Rate (单价)</th>
+              <th class="num" style="width:100px">Net Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1</td>
+              <td><strong>88608</strong></td>
+              <td>通体大理石瓷砖 (800×800)</td>
+              <td><span class="batch">A1</span></td>
+              <td>片</td>
+              <td class="num">120</td>
+              <td class="num" style="color:#dc2626;font-weight:600">-25</td>
+              <td class="num">¥46.00</td>
+              <td class="num strong">¥4,370.00</td>
+            </tr>
+            <tr>
+              <td>2</td>
+              <td><strong>48200</strong></td>
+              <td>高档柔光内墙砖 (400×800)</td>
+              <td><span class="batch batch--df">DF</span></td>
+              <td>片</td>
+              <td class="num">80</td>
+              <td class="num muted">0</td>
+              <td class="num">¥22.50</td>
+              <td class="num strong">¥1,800.00</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div style="padding:14px 16px;background:var(--frappe-surface-subtle);display:flex;justify-content:flex-end">
+        <div style="width:280px;display:flex;flex-direction:column;gap:6px;font-size:12px">
+          <div style="display:flex;justify-content:space-between">
+            <span style="color:var(--frappe-text-muted)">Total Delivered (原始总额):</span>
+            <span class="tnum">¥7,320.00</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;color:#dc2626">
+            <span>Total Returned (已退冲减):</span>
+            <span class="tnum">-¥1,150.00</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;border-top:1px solid var(--frappe-border);padding-top:4px;font-weight:700;font-size:14px">
+            <span>Net Grand Total (净应收):</span>
+            <span class="tnum" style="color:var(--frappe-blue)">¥6,170.00</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 3: Frappe Standard Activity Stream -->
+    <div class="frappe-section" style="border-radius:0 0 var(--frappe-radius) var(--frappe-radius);border-top:none">
+      <div class="frappe-section-head">
+        <span>Activity & Timeline (单据全生命周期审计)</span>
+      </div>
+      <div class="frappe-section-body">
+        <div class="frappe-timeline">
+          <div class="frappe-tl-item">
+            <div class="frappe-tl-dot green"></div>
+            <div class="frappe-tl-content">
+              <div class="frappe-tl-header">
+                <span class="frappe-tl-user">系统过账引擎 (System)</span>
+                <span class="frappe-tl-time">2026-09-10 10:30</span>
               </div>
-              <p class="timeline-desc">单号 <code>XSCKD-20260910-0001</code>，渝北仓库出库 88608 主砖 120片 + 48200 墙砖 80片。</p>
+              <p class="frappe-tl-desc">审核并扣减库存，生成 Stock Ledger Entry (88608: -120, 48200: -80)。单据状态流转为 <strong>Submitted</strong>。</p>
             </div>
           </div>
 
-          <div class="timeline-item">
-            <div class="timeline-dot is-return"></div>
-            <div class="timeline-content" style="border-color:rgba(135,100,184,0.3);background:rgba(135,100,184,0.04)">
-              <div class="timeline-header">
-                <span class="timeline-title" style="color:#6E40C9">
-                  ↩️ 发生跨单合并退货 · 单号 XSTHD-20260921-0001
-                </span>
-                <span class="timeline-time">2026-09-21 14:20</span>
+          <div class="frappe-tl-item">
+            <div class="frappe-tl-dot purple"></div>
+            <div class="frappe-tl-content">
+              <div class="frappe-tl-header">
+                <span class="frappe-tl-user">张三 (业务员)</span>
+                <span class="frappe-tl-time">2026-09-21 14:20</span>
               </div>
-              <p class="timeline-desc">
-                客户工地完工统一退料，本单中的 <strong>88608 主砖退回 25 片</strong>（冲减本单应收 ¥1,150.00）。该退货单同时合并处理了 09-15 单、09-19 单的退货料。
-                <a href="#" style="color:#6E40C9;font-weight:600;margin-left:8px" onclick="switchToTab('s4')">查看合并打印单据 →</a>
+              <p class="frappe-tl-desc">
+                在跨单合并退货单 <code>MAT-DN-2026-0921-0001</code> 中拉取本单明细，退回 <strong>88608 主砖 25 片</strong>。
+                <a href="#" style="color:var(--frappe-blue);margin-left:6px" onclick="switchToTab('s4')">查看关联退货单 →</a>
               </p>
             </div>
           </div>
         </div>
       </div>
     </div>
-
-    <div class="drawer-foot" style="border-radius:0 0 8px 8px">
-      <div style="display:flex;align-items:center;gap:8px">
-        <button class="btn btn-sm" onclick="switchToTab('s4')">🖨️ 打印该退货凭证</button>
-        <button class="btn btn-sm" onclick="switchToTab('s3')">↩️ 再次追加退货</button>
-      </div>
-      <button class="btn btn-primary btn-sm" onclick="switchToTab('s1')">完成并关闭</button>
-    </div>
   </div>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════════
-     S3: 客户级跨单合并退货 (核心解题：按客户/工地池归集)
+     S3: 跨单合并退货 - The "Get Items From" 机制
      ══════════════════════════════════════════════════════════════════ -->
 <div class="pt-screen" id="s3">
-  <div class="pt-note" style="border-left-color:#8764B8;background:rgba(135,100,184,0.08)">
-    <strong style="color:#6E40C9">🌟 核心破局：从「按单退货（录3次打3次）」升级为「按客户/工地账本跨单合并归集（录1次打1次）」！</strong>
-    <p><strong>真实作业场景</strong>：工地完工退料，皮卡车拉回了 3 张单子发出的各种剩余瓷砖和辅料。开单员无需在 3 张单之间来回横跳查账：</p>
+  <div class="pt-note" style="border-left-color:#8b5cf6">
+    <strong style="color:#8b5cf6">💡 ERPNext 经典交互：Get Items From (从历史出库单批量拉取明细)</strong>
     <ul>
-      <li><strong>① 选定客户与工地</strong>：选择「唐老师 · 龙湖花千树」，系统自动把该工地名下所有有余量的 <strong>3 张出库单明细拉平</strong>，聚合成【可退商品池】！</li>
-      <li><strong>② 按实物清点退货（物理模式）</strong>：车上卸下什么就退什么。系统自动识别色号、历史价格，并支持 FIFO（先进先出）智能冲抵原单；</li>
-      <li><strong>③ 一单结清，一张单据打印</strong>：系统生成统一的合并退货单 <code>XSTHD-20260921-0001</code>，退款额一次性冲减客户账本，<strong>客户/司机只签一次字！</strong></li>
+      <li><strong>标准规范</strong>：新建 Delivery Note 并勾选 <code>Is Return</code> 后，子表工具栏自动激活 <strong><code>Get Items From ▼</code></strong> 按钮。</li>
+      <li><strong>拒绝生硬向导</strong>：无需为“退货”再画一个独立的填单系统。用户点击 <code>Get Items From > Delivery Note</code>，弹出多选弹窗，一次勾选该客户多张单据的商品，系统自动填充并打上 <code>Against Delivery Note</code> 溯源标记！</li>
     </ul>
   </div>
 
-  <div class="card card--standalone" style="max-width:960px;margin:0 auto">
-    <div class="card-head" style="background:rgba(135,100,184,0.08);border-color:rgba(135,100,184,0.25)">
+  <div style="max-width:960px;margin:0 auto">
+    <!-- Form Head -->
+    <div class="frappe-page-head">
       <div>
-        <h3 style="color:#6E40C9">开立销售退货单 (客户跨单合并模式)</h3>
-        <p>支持一次性验收该工地多张出库单退回的货物，合并生成一张退货单并统一打印</p>
+        <div class="frappe-breadcrumbs">
+          <a href="#" onclick="switchToTab('s1')">Delivery Notes</a>
+          <span>/</span>
+          <span>New Delivery Note (Draft)</span>
+        </div>
+        <div class="frappe-title-row">
+          <h2 class="frappe-title">新建销售退货单 (Sales Return)</h2>
+          <span class="frappe-indicator" style="background:#8b5cf6;color:#FFF;padding:2px 8px;border-radius:9999px;font-size:11px">
+            ★ Is Return = 1
+          </span>
+        </div>
       </div>
-      <span class="pill" style="background:#8764B8;color:#FFF">合并退货向导</span>
+      <div class="frappe-actions-row">
+        <button class="frappe-btn" onclick="switchToTab('s1')">Discard</button>
+        <button class="frappe-btn">Save Draft</button>
+        <button class="frappe-btn frappe-btn-primary" onclick="switchToTab('s4')">Submit & Print (过账并打印)</button>
+      </div>
     </div>
 
-    <div class="card-body">
-      <!-- 客户与工地选择器 -->
-      <div class="form-grid">
-        <div class="field span2">
-          <label>客户名称 <span class="req">*</span></label>
-          <select class="sel" style="font-weight:600"><option>唐老师 (138****9921 · 优质客户)</option></select>
-        </div>
-        <div class="field span2">
-          <label>退货送达/冲减地址账本 <span class="req">*</span></label>
-          <select class="sel" style="font-weight:600"><option>龙湖花千树2期1栋2单元702 (当前欠款: ¥10,280.00)</option></select>
-        </div>
-        <div class="field">
-          <label>退货入库仓库 <span class="req">*</span></label>
-          <select class="sel"><option>渝北仓库</option><option>九龙坡仓库</option></select>
-        </div>
-        <div class="field">
-          <label>退货业务日期 <span class="req">*</span></label>
-          <input class="inp" type="date" value="2026-09-21">
-        </div>
-        <div class="field span2">
-          <label>退货原因分类 <span class="req">*</span></label>
-          <select class="sel"><option>现场施工剩余退料 (多单集中返仓)</option><option>破损退货</option><option>色差退货</option></select>
-        </div>
+    <!-- Form Section -->
+    <div class="frappe-section" style="border-radius:0;border-top:none;margin-bottom:0">
+      <div class="frappe-section-head">
+        <span>Return Header & Customer (退货单头信息)</span>
       </div>
-
-      <!-- 智能归集提醒条 -->
-      <div class="pool-notice-bar" style="margin-top:14px">
-        <div>
-          <span style="font-size:12px;font-weight:600;color:var(--fui-text-1)">
-            已自动归集该客户在「龙湖花千树」工地的全部 3 张未退清出库单：
-          </span>
-          <div class="pool-tags" style="margin-top:4px">
-            <span class="pool-tag">单1: <strong>XSCKD-20260910-0001</strong> (主砖单 · 09-10)</span>
-            <span class="pool-tag">单2: <strong>XSCKD-20260915-0002</strong> (门槛石单 · 09-15)</span>
-            <span class="pool-tag">单3: <strong>XSCKD-20260919-0003</strong> (补胶水单 · 09-19)</span>
+      <div class="frappe-section-body">
+        <div class="frappe-grid-2col">
+          <div class="frappe-control">
+            <label>Customer (客户) <span style="color:#dc2626">*</span></label>
+            <select><option selected>唐老师 (龙湖花千树2期1栋2单元702)</option></select>
+          </div>
+          <div class="frappe-control">
+            <label>Posting Date & Time (退货入库时间)</label>
+            <input type="date" value="2026-09-21">
+          </div>
+          <div class="frappe-control">
+            <label>Accepted Warehouse (退货接收仓库)</label>
+            <select><option>渝北主仓库 - CQ-WH01 (色号原位回补)</option></select>
+          </div>
+          <div class="frappe-control">
+            <label>Return Reason (退货原因分类)</label>
+            <select><option>施工完工现场余料集中返仓</option><option>产品瑕疵退换</option></select>
           </div>
         </div>
-        <div style="text-align:right">
-          <span style="font-size:11px;color:var(--fui-text-3)">可退货品类</span>
-          <div style="font-size:14px;font-weight:700;color:var(--fui-brand)">5 项商品可选</div>
-        </div>
       </div>
+    </div>
 
-      <!-- 可退明细合并表 -->
-      <div style="display:flex;align-items:center;justify-content:space-between;margin:12px 0 8px">
+    <!-- Items Section with "Get Items From" -->
+    <div class="frappe-section" style="border-radius:0 0 var(--frappe-radius) var(--frappe-radius);border-top:none">
+      <div class="frappe-section-head">
         <div style="display:flex;align-items:center;gap:10px">
-          <span style="font-weight:600;font-size:13px">跨单可退明细列表</span>
-          <span style="font-size:11.5px;color:var(--fui-text-3)">根据车上卸下的实物，直接在对应商品行输入本次退货量</span>
+          <span>Items to Return (退货明细子表)</span>
+          <span style="font-size:11px;color:var(--frappe-text-muted)">已从 3 张原出库单汇集 3 种商品</span>
         </div>
-        <div style="display:flex;align-items:center;gap:6px">
-          <button class="btn btn-sm" onclick="alert('已按先进先出（FIFO）自动分配')">⚡ 智能填入</button>
+
+        <!-- 关键核心按钮：Get Items From 下拉 -->
+        <div style="display:flex;align-items:center;gap:8px">
+          <button class="frappe-btn btn-sm frappe-btn-blue" onclick="openGetItemsModal()">
+            ⚡ Get Items From (拉取出库单) ▼
+          </button>
         </div>
       </div>
 
-      <table class="dt">
-        <thead>
-          <tr>
-            <th style="width:140px">来源原出库单</th>
-            <th style="width:86px">商品编号</th>
-            <th style="width:68px">色号</th>
-            <th style="width:80px">规格</th>
-            <th class="num" style="width:72px">原发量</th>
-            <th class="num" style="width:72px">剩余可退</th>
-            <th class="num" style="width:110px">本次退货量 <span class="req">*</span></th>
-            <th class="num" style="width:72px">发货单价</th>
-            <th class="num" style="width:96px">本次退款小计</th>
-          </tr>
-        </thead>
-        <tbody>
-          <!-- 来自单 1 的主地砖 -->
-          <tr style="background:rgba(135,100,184,0.03)">
-            <td>
-              <span class="src-order-tag" title="2026-09-10 发货">
-                📄 ...0910-0001
-              </span>
-            </td>
-            <td class="strong">88608</td>
-            <td><span class="batch">A1</span></td>
-            <td>800*800</td>
-            <td class="num muted">120</td>
-            <td class="num strong" style="color:var(--fui-brand)">120</td>
-            <td class="num">
-              <input class="inp inp--sm tnum" style="width:80px;font-weight:700;color:var(--fui-brand)" value="25">
-            </td>
-            <td class="num">¥46.00</td>
-            <td class="num strong" style="color:var(--fui-danger-fg)">-¥1,150.00</td>
-          </tr>
+      <div style="overflow-x:auto">
+        <table class="frappe-child-table">
+          <thead>
+            <tr>
+              <th style="width:36px">No.</th>
+              <th style="width:170px">Against Delivery Note (来源出库单)</th>
+              <th style="width:90px">Item Code</th>
+              <th>Item Name</th>
+              <th style="width:68px">Batch</th>
+              <th class="num" style="width:70px">原发数量</th>
+              <th class="num" style="width:70px">可退余量</th>
+              <th class="num" style="width:96px">本次退货数 <span style="color:#dc2626">*</span></th>
+              <th class="num" style="width:76px">原单价</th>
+              <th class="num" style="width:96px">退款小计</th>
+            </tr>
+          </thead>
+          <tbody id="return-items-body">
+            <!-- 来源 0910 单据 -->
+            <tr>
+              <td>1</td>
+              <td>
+                <span style="font-family:var(--fui-font-number);font-size:11px;color:var(--frappe-blue)">
+                  📄 ...0910-0001
+                </span>
+              </td>
+              <td><strong>88608</strong></td>
+              <td>通体大理石瓷砖 (800×800)</td>
+              <td><span class="batch">A1</span></td>
+              <td class="num muted">120</td>
+              <td class="num strong">120</td>
+              <td class="num">
+                <input class="inp inp--sm tnum" style="width:70px;font-weight:700;color:var(--frappe-blue)" value="25">
+              </td>
+              <td class="num">¥46.00</td>
+              <td class="num" style="color:#dc2626;font-weight:600">-¥1,150.00</td>
+            </tr>
 
-          <!-- 来自单 1 的墙砖 -->
-          <tr>
-            <td>
-              <span class="src-order-tag" title="2026-09-10 发货">
-                📄 ...0910-0001
-              </span>
-            </td>
-            <td class="strong">48200</td>
-            <td><span class="batch batch--df">DF</span></td>
-            <td>400*800</td>
-            <td class="num muted">80</td>
-            <td class="num strong" style="color:var(--fui-brand)">80</td>
-            <td class="num">
-              <input class="inp inp--sm tnum" style="width:80px" value="0">
-            </td>
-            <td class="num">¥22.50</td>
-            <td class="num muted">—</td>
-          </tr>
+            <!-- 来源 0915 单据 -->
+            <tr>
+              <td>2</td>
+              <td>
+                <span style="font-family:var(--fui-font-number);font-size:11px;color:var(--frappe-blue)">
+                  📄 ...0915-0002
+                </span>
+              </td>
+              <td><strong>60120</strong></td>
+              <td>高光门槛石瓷砖 (600×1200)</td>
+              <td><span class="batch">B2</span></td>
+              <td class="num muted">10</td>
+              <td class="num strong">10</td>
+              <td class="num">
+                <input class="inp inp--sm tnum" style="width:70px;font-weight:700;color:var(--frappe-blue)" value="2">
+              </td>
+              <td class="num">¥108.00</td>
+              <td class="num" style="color:#dc2626;font-weight:600">-¥216.00</td>
+            </tr>
 
-          <!-- 来自单 2 的门槛石 -->
-          <tr style="background:rgba(135,100,184,0.03)">
-            <td>
-              <span class="src-order-tag" title="2026-09-15 发货">
-                📄 ...0915-0002
-              </span>
-            </td>
-            <td class="strong">60120</td>
-            <td><span class="batch">B2</span></td>
-            <td>600*1200</td>
-            <td class="num muted">10</td>
-            <td class="num strong" style="color:var(--fui-brand)">10</td>
-            <td class="num">
-              <input class="inp inp--sm tnum" style="width:80px;font-weight:700;color:var(--fui-brand)" value="2">
-            </td>
-            <td class="num">¥108.00</td>
-            <td class="num strong" style="color:var(--fui-danger-fg)">-¥216.00</td>
-          </tr>
+            <!-- 来源 0919 单据 -->
+            <tr>
+              <td>3</td>
+              <td>
+                <span style="font-family:var(--fui-font-number);font-size:11px;color:var(--frappe-blue)">
+                  📄 ...0919-0003
+                </span>
+              </td>
+              <td><strong>JS-801</strong></td>
+              <td>强力瓷砖胶 (20kg/包)</td>
+              <td><span class="batch batch--df">通用</span></td>
+              <td class="num muted">20</td>
+              <td class="num strong">20</td>
+              <td class="num">
+                <input class="inp inp--sm tnum" style="width:70px;font-weight:700;color:var(--frappe-blue)" value="4">
+              </td>
+              <td class="num">¥25.00</td>
+              <td class="num" style="color:#dc2626;font-weight:600">-¥100.00</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
-          <!-- 来自单 3 的辅料胶水 -->
-          <tr style="background:rgba(135,100,184,0.03)">
-            <td>
-              <span class="src-order-tag" title="2026-09-19 发货">
-                📄 ...0919-0003
-              </span>
-            </td>
-            <td class="strong">JS-801</td>
-            <td><span class="batch batch--df">通用</span></td>
-            <td>20kg/包</td>
-            <td class="num muted">20</td>
-            <td class="num strong" style="color:var(--fui-brand)">20</td>
-            <td class="num">
-              <input class="inp inp--sm tnum" style="width:80px;font-weight:700;color:var(--fui-brand)" value="4">
-            </td>
-            <td class="num">¥25.00</td>
-            <td class="num strong" style="color:var(--fui-danger-fg)">-¥100.00</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <!-- 跨单汇总与对账试算卡 -->
-      <div style="margin-top:16px;background:var(--fui-neutral-bg-2);border:1px solid var(--fui-stroke-2);padding:12px 16px;border-radius:8px;display:flex;align-items:center;justify-content:space-between">
-        <div>
-          <div style="font-size:12.5px;font-weight:600;color:var(--fui-text-1)">
-            本次合并退货汇总：涉及 <strong>3 张出库单</strong> · 涉及 <strong>3 项商品</strong> · 共计 <strong>31 件/包</strong>
-          </div>
-          <div style="font-size:11.5px;color:var(--fui-text-3);margin-top:2px">
-            过账后将自动回补仓库对应色号库存，并从「龙湖花千树」地址欠款账本中一次性扣减。
-          </div>
+      <!-- 汇总栏 -->
+      <div style="padding:14px 16px;background:var(--frappe-surface-subtle);display:flex;align-items:center;justify-content:space-between">
+        <div style="font-size:12px;color:var(--frappe-text-muted)">
+          点击过账后，系统将自动回补对应批次仓库库存，并从「龙湖花千树」对账单中扣除该应付款项。
         </div>
         <div style="display:flex;align-items:baseline;gap:8px">
-          <span style="font-size:12px;color:var(--fui-text-3)">退款总金额：</span>
-          <span style="font-family:var(--fui-font-number);font-size:22px;font-weight:700;color:var(--fui-danger-fg)">
+          <span style="font-size:12px;color:var(--frappe-text-muted)">本次退款总额：</span>
+          <span style="font-family:var(--fui-font-number);font-size:22px;font-weight:700;color:#dc2626">
             -¥1,466.00
           </span>
         </div>
       </div>
     </div>
+  </div>
+</div>
 
-    <div class="drawer-foot" style="border-radius:0 0 8px 8px">
-      <button class="btn btn-sm" onclick="switchToTab('s1')">放弃返回</button>
-      <div style="display:flex;gap:8px">
-        <button class="btn btn-sm">存为退货草稿</button>
-        <!-- 核心动作：过账并直接拉起一张打印单 -->
-        <button class="btn btn-primary btn-sm" style="background:#6E40C9;border-color:#6E40C9" onclick="switchToTab('s4')">
-          ✅ 过账并打印合并退货单据 →
-        </button>
-      </div>
+<!-- 模拟 ERPNext "Get Items From Delivery Note" 多选模态框 -->
+<div class="frappe-modal-overlay" id="get-items-modal" style="display:none">
+  <div class="frappe-modal">
+    <div class="frappe-modal-head">
+      <h3>Get Items From Delivery Note (从出库单拉取退货行)</h3>
+      <button class="frappe-modal-close" onclick="closeGetItemsModal()">×</button>
+    </div>
+    <div class="frappe-modal-body">
+      <p style="font-size:12px;color:var(--frappe-text-muted);margin:0 0 12px">
+        系统已自动锁定当前客户 <strong>唐老师</strong> 在该工地的全部未退清出库单。勾选要退货的明细行：
+      </p>
+
+      <table class="frappe-child-table">
+        <thead>
+          <tr>
+            <th style="width:30px" class="ctr"><input type="checkbox" checked></th>
+            <th>出库单号</th>
+            <th>品名</th>
+            <th>色号</th>
+            <th class="num">原出库</th>
+            <th class="num">可退余量</th>
+            <th class="num" style="width:80px">本次退量</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="ctr"><input type="checkbox" checked></td>
+            <td>MAT-DN-2026-0910-0001</td>
+            <td>88608 通体大理石</td>
+            <td><span class="batch">A1</span></td>
+            <td class="num">120</td>
+            <td class="num">120</td>
+            <td class="num"><input class="inp inp--sm tnum" style="width:60px" value="25"></td>
+          </tr>
+          <tr>
+            <td class="ctr"><input type="checkbox"></td>
+            <td>MAT-DN-2026-0910-0001</td>
+            <td>48200 柔光内墙砖</td>
+            <td><span class="batch batch--df">DF</span></td>
+            <td class="num">80</td>
+            <td class="num">80</td>
+            <td class="num"><input class="inp inp--sm tnum" style="width:60px" value="0"></td>
+          </tr>
+          <tr>
+            <td class="ctr"><input type="checkbox" checked></td>
+            <td>MAT-DN-2026-0915-0002</td>
+            <td>60120 门槛石</td>
+            <td><span class="batch">B2</span></td>
+            <td class="num">10</td>
+            <td class="num">10</td>
+            <td class="num"><input class="inp inp--sm tnum" style="width:60px" value="2"></td>
+          </tr>
+          <tr>
+            <td class="ctr"><input type="checkbox" checked></td>
+            <td>MAT-DN-2026-0919-0003</td>
+            <td>JS-801 瓷砖胶</td>
+            <td><span class="batch batch--df">通用</span></td>
+            <td class="num">20</td>
+            <td class="num">20</td>
+            <td class="num"><input class="inp inp--sm tnum" style="width:60px" value="4"></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="frappe-modal-foot">
+      <button class="frappe-btn" onclick="closeGetItemsModal()">Cancel</button>
+      <button class="frappe-btn frappe-btn-primary" onclick="confirmGetItems()">Add to Return Table (添加至退货明细)</button>
     </div>
   </div>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════════
-     S4: 合并退货单打印模板 (解决打印3份签字3次的痛点)
+     S4: Standard Print Format (ERPNext 标准打印单)
      ══════════════════════════════════════════════════════════════════ -->
 <div class="pt-screen" id="s4">
   <div class="pt-note">
-    <strong>🖨️ 打印体验重塑：一页 A4 纸全部涵盖，客户/司机现场只签一次字！</strong>
-    <p>过去 3 张单需要打印 3 张单据、客户签 3 次字，现已彻底解脱。本打印凭证将 3 张出库单的退料统一排版在一张单据上，原单号作为备注列出，合法合规、财务清晰、客户省心。</p>
+    <strong>💡 ERPNext Print Format Builder 理念：</strong>
+    <p>一次合并录入，一次统一打印！ERPNext 的 Print Format 原生支持把包含多个 <code>Against Delivery Note</code> 的退货行渲染在单页 A4 纸上。客户与司机现场只核验一次、只签一次字，具备完整法律与财税凭证效力。</p>
   </div>
 
-  <div style="display:flex;justify-content:center;gap:12px;margin-bottom:14px">
-    <button class="btn btn-primary btn-sm" onclick="window.print()">
-      🖨️ 立即发送至打印机 (Ctrl + P)
-    </button>
-    <button class="btn btn-sm" onclick="switchToTab('s3')">
-      ← 返回修改退货内容
-    </button>
-    <button class="btn btn-sm" onclick="switchToTab('s1')">
-      完成并返回台账
-    </button>
+  <div style="display:flex;justify-content:center;gap:10px;margin-bottom:14px">
+    <button class="frappe-btn frappe-btn-primary" onclick="window.print()">🖨️ Send to Printer (Ctrl + P)</button>
+    <button class="frappe-btn" onclick="switchToTab('s3')">Edit Return Doc</button>
+    <button class="frappe-btn" onclick="switchToTab('s1')">Back to Delivery Notes</button>
   </div>
 
-  <!-- A4 仿真纸质打印单据 -->
-  <div class="print-paper">
-    <div class="print-barcode">
-      <div>单号：XSTHD-20260921-0001</div>
-      <div style="font-size:9px;color:#888;letter-spacing:1px">||| | |||| || ||||| |||||</div>
-    </div>
-
-    <div class="print-header">
-      <h2 class="print-title">销售退货验收单（客户结算联）</h2>
-      <p class="print-subtitle">重庆华亿陶瓷有限公司 · 销售退货与应收冲减凭证</p>
-    </div>
-
-    <div class="print-meta-grid">
-      <div class="print-meta-item">
-        <label>客户名称：</label>
-        <span>唐老师</span>
+  <!-- A4 仿真纸张 -->
+  <div class="erpnext-print-paper">
+    <!-- ERPNext Standard Letterhead -->
+    <div class="erpnext-letterhead">
+      <div>
+        <h1 class="erpnext-company-name">重庆华亿陶瓷有限公司</h1>
+        <p class="erpnext-company-sub">
+          CHONGQING HUAYI CERAMICS CO., LTD.<br>
+          地址：重庆市渝北区仓储物流园区 A 区 12 号 · 电话：023-6888XXXX · 统一信用代码：91500000XXXXXXXX
+        </p>
       </div>
-      <div class="print-meta-item">
-        <label>退货单号：</label>
-        <span>XSTHD-20260921-0001</span>
-      </div>
-      <div class="print-meta-item">
-        <label>退货日期：</label>
-        <span>2026-09-21</span>
-      </div>
-      <div class="print-meta-item" style="grid-column:span 2">
-        <label>工地账本：</label>
-        <span>龙湖花千树2期1栋2单元702</span>
-      </div>
-      <div class="print-meta-item">
-        <label>入库仓库：</label>
-        <span>渝北仓库 (批次原位回补)</span>
-      </div>
-      <div class="print-meta-item" style="grid-column:span 2">
-        <label>退货原因：</label>
-        <span>现场施工剩余退料 (多单合并返仓)</span>
-      </div>
-      <div class="print-meta-item">
-        <label>结算方式：</label>
-        <span>冲减客户地址欠款账本</span>
+      <div style="text-align:right">
+        <div style="font-family:monospace;font-size:12px;font-weight:700">MAT-DN-2026-0921-0001</div>
+        <div style="font-family:monospace;font-size:9px;letter-spacing:1px;color:#666">|||| ||| ||||||| |||| ||</div>
+        <div style="font-size:10px;color:#888;margin-top:2px">Jinja Standard Print View</div>
       </div>
     </div>
 
-    <table class="print-table">
+    <div class="erpnext-doc-title">销售退货验收单（客户结算联）</div>
+
+    <!-- Metadata Grid -->
+    <div class="erpnext-print-meta">
+      <div class="erpnext-meta-row">
+        <span class="erpnext-meta-label">客户名称：</span>
+        <span class="erpnext-meta-val">唐老师 (138****9921)</span>
+      </div>
+      <div class="erpnext-meta-row">
+        <span class="erpnext-meta-label">退货单号：</span>
+        <span class="erpnext-meta-val">MAT-DN-2026-0921-0001</span>
+      </div>
+      <div class="erpnext-meta-row">
+        <span class="erpnext-meta-label">工地账本：</span>
+        <span class="erpnext-meta-val">龙湖花千树2期1栋2单元702</span>
+      </div>
+      <div class="erpnext-meta-row">
+        <span class="erpnext-meta-label">退货日期：</span>
+        <span class="erpnext-meta-val">2026-09-21</span>
+      </div>
+      <div class="erpnext-meta-row">
+        <span class="erpnext-meta-label">入库仓库：</span>
+        <span class="erpnext-meta-val">渝北主仓库 - CQ-WH01</span>
+      </div>
+      <div class="erpnext-meta-row">
+        <span class="erpnext-meta-label">结算方式：</span>
+        <span class="erpnext-meta-val">冲减客户该工地账本欠款 (Account Offset)</span>
+      </div>
+    </div>
+
+    <!-- Items Table -->
+    <table class="erpnext-print-table">
       <thead>
         <tr>
-          <th style="width:36px">序号</th>
-          <th style="width:80px">商品编号</th>
-          <th>品名与规格</th>
-          <th style="width:60px">色号</th>
-          <th class="num" style="width:68px">退货数量</th>
-          <th style="width:40px">单位</th>
-          <th class="num" style="width:68px">原单价</th>
-          <th class="num" style="width:86px">退款小计</th>
-          <th style="width:130px">来源发货单号</th>
+          <th style="width:30px" class="ctr">#</th>
+          <th style="width:70px">商品编号</th>
+          <th>商品名称与规格</th>
+          <th style="width:50px" class="ctr">色号</th>
+          <th class="num" style="width:60px">退货数量</th>
+          <th style="width:40px" class="ctr">单位</th>
+          <th class="num" style="width:68px">发货单价</th>
+          <th class="num" style="width:80px">退款小计</th>
+          <th style="width:130px" class="ctr">来源出库单号 (Source DN)</th>
         </tr>
       </thead>
       <tbody>
         <tr>
           <td class="ctr">1</td>
-          <td class="ctr"><strong>88608</strong></td>
+          <td><strong>88608</strong></td>
           <td>通体大理石瓷砖 (800×800)</td>
           <td class="ctr">A1</td>
           <td class="num"><strong>25</strong></td>
           <td class="ctr">片</td>
           <td class="num">46.00</td>
           <td class="num">1,150.00</td>
-          <td class="ctr" style="font-size:10px">XSCKD-20260910-0001</td>
+          <td class="ctr" style="font-size:10px">MAT-DN-2026-0910-0001</td>
         </tr>
         <tr>
           <td class="ctr">2</td>
-          <td class="ctr"><strong>60120</strong></td>
+          <td><strong>60120</strong></td>
           <td>高光门槛石瓷砖 (600×1200)</td>
           <td class="ctr">B2</td>
           <td class="num"><strong>2</strong></td>
           <td class="ctr">片</td>
           <td class="num">108.00</td>
           <td class="num">216.00</td>
-          <td class="ctr" style="font-size:10px">XSCKD-20260915-0002</td>
+          <td class="ctr" style="font-size:10px">MAT-DN-2026-0915-0002</td>
         </tr>
         <tr>
           <td class="ctr">3</td>
-          <td class="ctr"><strong>JS-801</strong></td>
-          <td>强力强韧瓷砖胶 (20kg)</td>
+          <td><strong>JS-801</strong></td>
+          <td>强力瓷砖胶 (20kg/包)</td>
           <td class="ctr">通用</td>
           <td class="num"><strong>4</strong></td>
           <td class="ctr">包</td>
           <td class="num">25.00</td>
           <td class="num">100.00</td>
-          <td class="ctr" style="font-size:10px">XSCKD-20260919-0003</td>
+          <td class="ctr" style="font-size:10px">MAT-DN-2026-0919-0003</td>
         </tr>
       </tbody>
     </table>
 
-    <div class="print-summary">
-      <span>
-        合计金额（大写）：<strong>壹仟肆佰陆拾陆元整</strong>
-      </span>
-      <span>
-        退款总计：<strong style="font-size:15px">¥1,466.00</strong>
-      </span>
-    </div>
-
-    <!-- 一次性签字盖章区 -->
-    <div class="print-sign-grid">
-      <div>
-        <label>制单人：</label>
-        <div class="print-sign-box">张三 (2026-09-21)</div>
-      </div>
-      <div>
-        <label>仓库验收入库人：</label>
-        <div class="print-sign-box">李四 (渝北仓)</div>
-      </div>
-      <div>
-        <label>送货人/客户签名：</label>
-        <div class="print-sign-box" style="border-bottom:2px solid #000">
-          <span style="color:#999;font-size:11px">（客户在此处一次性签字确认）</span>
+    <!-- Totals Box -->
+    <div class="erpnext-print-totals">
+      <div class="erpnext-totals-box">
+        <div class="erpnext-totals-row">
+          <span>退货总件数：</span>
+          <span style="font-family:monospace;font-weight:600">31 件/包</span>
+        </div>
+        <div class="erpnext-totals-row grand">
+          <span>退款总计 (Grand Total)：</span>
+          <span style="font-family:monospace">¥1,466.00</span>
         </div>
       </div>
     </div>
 
-    <div style="margin-top:28px;padding-top:8px;border-top:1px dashed #CCC;display:flex;justify-content:space-between;font-size:10px;color:#888">
-      <span>说明：本退货单已关联冲减客户相应账本欠款，白联存根，红联交客户对账。</span>
-      <span>第 1 页 / 共 1 页</span>
+    <div style="font-size:11.5px;color:#333;margin-bottom:24px">
+      金额大写 (In Words)：<strong>壹仟肆佰陆拾陆元整</strong>
+    </div>
+
+    <!-- Signatures -->
+    <div class="erpnext-signatures">
+      <div>
+        <span>制单人 (Prepared By)：</span>
+        <div class="erpnext-sign-box">张三 (2026-09-21)</div>
+      </div>
+      <div>
+        <span>仓库验收入库 (Warehouse By)：</span>
+        <div class="erpnext-sign-box">李四 (渝北仓验讫)</div>
+      </div>
+      <div>
+        <span>送货人 / 客户签字 (Customer Signature)：</span>
+        <div class="erpnext-sign-box" style="border-bottom:2px solid #000">
+          <span style="color:#999;font-size:10px">(客户在此处签字确认冲减账本)</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:28px;padding-top:8px;border-top:1px dashed #ccc;display:flex;justify-content:space-between;font-size:10px;color:#888">
+      <span>Printed via ERPNext Frappe Framework · 白联存根 / 红联交客户对账</span>
+      <span>Page 1 of 1</span>
     </div>
   </div>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════════
-     S5: 整单红冲核验 (不可逆核按钮护栏)
+     S5: Cancel & Amend 审计纠错机制 (ERPNext 撤销改单哲学)
      ══════════════════════════════════════════════════════════════════ -->
 <div class="pt-screen" id="s5">
   <div class="pt-note pt-note--warn">
-    <strong>🚫 红冲（Reversal）是不可逆的终极纠错操作：把后果完整暴露给操作人</strong>
+    <strong>💡 为什么 ERPNext 摒弃「随手整单红冲」，而采用严格的「Cancel & Amend」？</strong>
     <ul>
-      <li><strong>何时用红冲？</strong> 当整张单据从头到尾就是个错误（如开错客户、开错编号或色号）。</li>
-      <li><strong>红冲产生什么？</strong> 原单永久只读废除，生成一张镜像对冲单 <code>XSCKD-xxxx-R</code>。</li>
-      <li><strong>必须强提示的两大隐患</strong>：① 仓库各色号结存反向回滚；② 已关联的财务欠款账本<strong>不会自动删除</strong>，必须财务手工对冲，界面必须清晰警告！</li>
+      <li><strong>审计不可篡改</strong>：任何已提交（Submitted）的单据都已生成 GL Entry（财务总账）和 Stock Ledger Entry（库存进出）。如果直接在原单上改数据或随意红冲，将导致财务流水失真。</li>
+      <li><strong>Cancel 机制</strong>：点击 Cancel 时，系统做一笔对冲冲平，单据状态变为只读的 <code>Cancelled</code>。</li>
+      <li><strong>Amend 机制</strong>：点击 Amend 时，系统从原单克隆出一张新的 Draft（版本号 <code>-1</code>），业务员修正错误后重新过账，全程保留完整凭证版本链！</li>
     </ul>
   </div>
 
-  <div class="card card--standalone" style="max-width:760px;margin:0 auto">
-    <div class="card-head" style="background:var(--fui-danger-bg);border-color:var(--fui-danger-stroke)">
+  <div style="max-width:880px;margin:0 auto">
+    <!-- Form Head with Dynamic Action -->
+    <div class="frappe-page-head">
       <div>
-        <h3 style="color:var(--fui-danger-fg)">整单红冲确认 · 销售出库单</h3>
-        <p style="color:var(--fui-danger-fg)">目标单号：<strong>XSCKD-20260920-0002</strong> · 王女士 · 海语江山</p>
-      </div>
-      <span class="pill pill--reject">不可逆操作</span>
-    </div>
-
-    <div class="card-body">
-      <!-- 警示卡片 -->
-      <div class="reversal-guard">
-        <h4>⚠️ 红冲后果与影响预警</h4>
-        <div class="guard-row">
-          <span>原单处理结果</span>
-          <strong>原出库单将永久冻结，状态变更为【已红冲】</strong>
+        <div class="frappe-breadcrumbs">
+          <a href="#" onclick="switchToTab('s1')">Delivery Notes</a>
+          <span>/</span>
+          <span id="amend-doc-name">MAT-DN-2026-0920-0002</span>
         </div>
-        <div class="guard-row">
-          <span>反向生成凭证</span>
-          <strong class="tnum">将自动生成冲销单 XSCKD-20260920-0002-R</strong>
-        </div>
-        <div class="guard-row">
-          <span>库存回补影响</span>
-          <strong>渝北仓库：编号 48200 (色号 DF) 回补 +45 片</strong>
-        </div>
-        <div class="guard-row" style="border-bottom:none">
-          <span style="color:var(--fui-danger-fg);font-weight:600">关联财务账本处理</span>
-          <span style="color:var(--fui-danger-fg)">原单已生成 1 笔欠款流水 (¥3,150.00)，系统<strong>不会</strong>自动撤回，需财务人工核销</span>
+        <div class="frappe-title-row">
+          <h2 class="frappe-title" id="amend-title-text">MAT-DN-2026-0920-0002</h2>
+          <span class="frappe-indicator" id="amend-status-pill" style="background:var(--frappe-surface-subtle);padding:2px 8px;border-radius:9999px;border:1px solid var(--frappe-border)">
+            <span class="frappe-dot green" id="amend-dot"></span>
+            <strong id="amend-status-text">Submitted</strong>
+          </span>
         </div>
       </div>
-
-      <div class="form-grid" style="margin-top:16px">
-        <div class="field span4">
-          <label>红冲原因 <span class="req">*</span> (必选)</label>
-          <select class="sel">
-            <option>开错客户或送货地址</option>
-            <option>开错编号或色号批次</option>
-            <option>重复录单</option>
-            <option>客户在出库前临时取消</option>
-            <option>其他原因</option>
-          </select>
-        </div>
-        <div class="field span4">
-          <label>情况补充说明</label>
-          <input class="inp" placeholder="请详细记录红冲原因，便于主管与财务复核...">
-        </div>
+      <div class="frappe-actions-row">
+        <!-- 演练 Cancel 按钮 -->
+        <button class="frappe-btn frappe-btn-danger" id="btn-do-cancel" onclick="triggerFrappeCancel()">
+          🚫 Cancel (撤销过账)
+        </button>
+        <!-- 演练 Amend 按钮（默认隐藏，Cancel 后出现） -->
+        <button class="frappe-btn frappe-btn-primary" id="btn-do-amend" style="display:none" onclick="triggerFrappeAmend()">
+          📝 Amend (修改改单生成新版本)
+        </button>
+        <button class="frappe-btn" onclick="switchToTab('s1')">Back to List</button>
       </div>
     </div>
 
-    <div class="drawer-foot" style="border-radius:0 0 8px 8px">
-      <button class="btn btn-sm" onclick="switchToTab('s1')">取消并放弃</button>
-      <button class="btn btn-danger btn-sm" onclick="alert('已成功红冲！原单已失效，库存已回补，冲销凭证已生成')">
-        我已知晓风险，确认整单红冲
-      </button>
+    <!-- 警示说明 -->
+    <div id="cancel-alert-box" style="display:none;background:#fef2f2;border:1px solid #fecaca;padding:12px 16px;border-radius:0;border-top:none;color:#991b1b;font-size:12px">
+      ⚠️ <strong>该单据已被撤销 (Cancelled)</strong>。库存已自动反向回滚回渝北仓库 (+45 片)，已生成的欠款流水已作废冲平。如需修改开错的客户或批次，请点击右上角 <strong>Amend</strong> 生成新单。
+    </div>
+
+    <!-- 表单内容 -->
+    <div class="frappe-section" style="border-radius:0 0 var(--frappe-radius) var(--frappe-radius);border-top:none">
+      <div class="frappe-section-head">
+        <span>Delivery Note Information</span>
+      </div>
+      <div class="frappe-section-body">
+        <div class="frappe-grid-2col">
+          <div class="frappe-control">
+            <label>Customer (客户)</label>
+            <input id="amend-input-customer" value="王女士" readonly style="background:var(--frappe-surface-subtle)">
+          </div>
+          <div class="frappe-control">
+            <label>Posting Date</label>
+            <input value="2026-09-20" readonly style="background:var(--frappe-surface-subtle)">
+          </div>
+          <div class="frappe-control">
+            <label>Delivery Address</label>
+            <input id="amend-input-addr" value="海语江山11栋27-7" readonly style="background:var(--frappe-surface-subtle)">
+          </div>
+          <div class="frappe-control">
+            <label>Source Warehouse</label>
+            <input value="渝北主仓库 - CQ-WH01" readonly style="background:var(--frappe-surface-subtle)">
+          </div>
+        </div>
+
+        <h4 style="margin:16px 0 8px;font-size:12px;font-weight:600">Delivered Item</h4>
+        <table class="frappe-child-table">
+          <thead>
+            <tr>
+              <th>Item Code</th>
+              <th>Item Name</th>
+              <th>Batch / 色号</th>
+              <th class="num">Quantity</th>
+              <th class="num">Rate</th>
+              <th class="num">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>48200</strong></td>
+              <td>高档柔光内墙砖 (400×800)</td>
+              <td><span class="batch batch--df">DF</span></td>
+              <td class="num">45</td>
+              <td class="num">¥70.00</td>
+              <td class="num strong">¥3,150.00</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════════
-     S6: 三者关系与设计决策矩阵（设计理论体系）
+     S6: 架构对照与设计决策矩阵
      ══════════════════════════════════════════════════════════════════ -->
 <div class="pt-screen" id="s6">
-  <div class="card card--standalone" style="max-width:980px;margin:0 auto">
-    <div class="card-head">
-      <div>
-        <h3>销售出库单 / 销售退货单 / 红冲记录 · 关系处理与系统架构设计准则</h3>
-        <p>进销存核心业务链路闭环理论指导（含跨单合并退货）</p>
+  <div style="max-width:980px;margin:0 auto">
+    <div class="frappe-section">
+      <div class="frappe-section-head">
+        <h3 style="margin:0;font-size:14px">ERPNext 架构标准 vs 自定义定制拼装架构 对比矩阵</h3>
       </div>
-      <span class="pt-milestone">UI/UX 资深规范</span>
-    </div>
-
-    <div class="card-body">
-      <table class="dt" style="margin-bottom:20px">
-        <thead>
-          <tr>
-            <th style="width:130px">业务维度</th>
-            <th style="width:260px">销售出库单 (XSCKD)</th>
-            <th style="width:260px">销售退货单 (XSTHD)</th>
-            <th>红冲记录 (XSCKD-xxxx-R)</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td class="strong">业务本质</td>
-            <td><strong>主干业务事实</strong>：货品出库离开仓库，产生应收账款。</td>
-            <td><strong>分支逆向业务</strong>：货物已签收但发生退料，支持<strong>跨单合并开退货单</strong>。</td>
-            <td><strong>原单完全否定</strong>：整张单据开错，必须彻底抹平。</td>
-          </tr>
-          <tr>
-            <td class="strong">库存流向</td>
-            <td>扣减库存 (<code>SALES_OUT</code>)</td>
-            <td>回补库存 (<code>SALES_RETURN_IN</code>)</td>
-            <td>反向对冲回补 (<code>SALES_REVERSAL</code>)</td>
-          </tr>
-          <tr>
-            <td class="strong">财务统计口径</td>
-            <td>计入本月销售额（正数）</td>
-            <td>冲减本月销售额（负数）</td>
-            <td><strong>不计入销售统计</strong>（原单与冲销单抵消）</td>
-          </tr>
-          <tr>
-            <td class="strong">单据归属逻辑</td>
-            <td>挂接客户与送货地址账本。</td>
-            <td><strong>挂接客户+工地账本</strong>，行明细挂接多个原出库单明细。</td>
-            <td>严格 1:1 镜像绑定原出库单。</td>
-          </tr>
-          <tr>
-            <td class="strong">打印结算体验</td>
-            <td>一单一次打印送货签收联。</td>
-            <td><strong>一次打印涵盖全部跨单退料</strong>，客户司机仅签一次字。</td>
-            <td>红冲凭证内部归档，无需客户签字。</td>
-          </tr>
-          <tr>
-            <td class="strong">互斥拦截规则</td>
-            <td>若有退货发生，<strong>禁止红冲</strong>。</td>
-            <td>退货量不能超过各原单行的未退余量。</td>
-            <td><strong>与退货互斥</strong>。原单从此永久冻结只读。</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div class="pt-note pt-note--alt">
-        <strong>渐进式落地推荐步骤：</strong>
-        <ol style="margin:6px 0 0;padding-left:20px;line-height:1.8">
-          <li><strong>Step 1</strong>：在出库单列表增加【跨单合并退货】入口，选择客户与地址账本后，拉取该账本下所有未退清的出库单明细。</li>
-          <li><strong>Step 2</strong>：退货单数据结构支持行级（Item-level）引用 <code>sourceOrderId</code> 与 <code>sourceOrderItemId</code>，单头归属于客户账本。</li>
-          <li><strong>Step 3</strong>：上线统一的《销售退货验收单（合并结算联）》打印模板，彻底解决客户签多次字的痛点。</li>
-        </ol>
+      <div class="frappe-section-body" style="padding:0">
+        <table class="frappe-child-table" style="font-size:12px">
+          <thead>
+            <tr>
+              <th style="width:140px">架构维度</th>
+              <th style="width:380px">ERPNext / Frappe 标准体系</th>
+              <th>传统定制拼装模式 (Custom Workbench)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="strong">核心单据模型</td>
+              <td>
+                <strong>统一为 Delivery Note DocType</strong>：正向与逆向退货共享一套模型（置 <code>is_return=1</code>），所有校验、权限、仓库逻辑高度一致。
+              </td>
+              <td class="muted">
+                拆分为“出库单”、“退货单”、“红冲记录”三个物理实体或界面，数据割裂，易产生死账。
+              </td>
+            </tr>
+            <tr>
+              <td class="strong">单据血缘追踪</td>
+              <td>
+                <strong>Connections Dashboard 标配看板</strong>：基于外键关系自动生成直观磁贴，自动统计双向引用单据。
+              </td>
+              <td class="muted">
+                需要前端硬编码 Timeline 绘制流程图，维护成本高，性能差。
+              </td>
+            </tr>
+            <tr>
+              <td class="strong">跨单退货交互</td>
+              <td>
+                <strong>Get Items From 标准拉取范式</strong>：在统一表单中从多个出库单中一键勾选拉入，每行绑定 <code>against_delivery_note</code>。
+              </td>
+              <td class="muted">
+                单独编写一套多单 Wizard 向导页面，操作逻辑与系统其他单据不兼容。
+              </td>
+            </tr>
+            <tr>
+              <td class="strong">纠错与改单</td>
+              <td>
+                <strong>Cancel & Amend 哲学</strong>：只允许撤销生成对冲，并通过 Amend 生成版本链（如 <code>-1</code>），完全符合财务与税务审计法规。
+              </td>
+              <td class="muted">
+                自定义“整单红冲”，极易遗漏财务欠款账本与库存的同步，造成账实不符。
+              </td>
+            </tr>
+            <tr>
+              <td class="strong">打印模板引擎</td>
+              <td>
+                <strong>Print Format Builder</strong>：Jinja2 数据绑定，内置大写金额（<code>money_in_words</code>），原生支持将多单明细合并打印在一页 A4 纸上。
+              </td>
+              <td class="muted">
+                手工书写 HTML/CSS 打印页，难以适配不同纸张格式与边距。
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════════
-     全局交互式脚本（纯原生无依赖，支持抽屉、Tab、下拉菜单）
+     全局原生交互脚本
      ══════════════════════════════════════════════════════════════════ -->
 <script>
-// 切换顶部场景选项卡
+// 选项卡切换
 function switchToTab(screenId) {
   document.querySelectorAll('.pt-tab').forEach(t => {
     t.classList.toggle('active', t.getAttribute('data-s') === screenId);
@@ -1458,23 +1769,16 @@ function switchToTab(screenId) {
 
 document.querySelectorAll('.pt-tab').forEach(tab => {
   tab.addEventListener('click', () => {
-    const sId = tab.getAttribute('data-s');
-    switchToTab(sId);
+    switchToTab(tab.getAttribute('data-s'));
   });
 });
 
-// S1 业务过滤器 Pill 切换
-function switchFilterTab(btn) {
-  btn.parentElement.querySelectorAll('.tab-pill-btn').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
-}
-
-// 模拟打开详情抽屉（在原型中直接跳到 S2 展开态）
-function openDrawer(orderNo) {
+// 模拟打开单据详情
+function openDrawer(docId) {
   switchToTab('s2');
 }
 
-// 下拉菜单展示与收起
+// 下拉菜单
 function toggleDropdown(evt, menuId) {
   evt.stopPropagation();
   const currentMenu = document.getElementById(menuId);
@@ -1488,6 +1792,59 @@ function toggleDropdown(evt, menuId) {
 document.addEventListener('click', () => {
   document.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('show'));
 });
+
+// S3: Get Items From 模态弹窗控制
+function openGetItemsModal() {
+  document.getElementById('get-items-modal').style.display = 'flex';
+}
+function closeGetItemsModal() {
+  document.getElementById('get-items-modal').style.display = 'none';
+}
+function confirmGetItems() {
+  closeGetItemsModal();
+  alert('成功从 3 张出库单拉取所选商品并填充至退货子表！');
+}
+
+// S5: Cancel & Amend 动态流转
+function triggerFrappeCancel() {
+  if (confirm('确定撤销 (Cancel) 此出库单吗？\n系统将自动生成反向库存流水回滚库存，已提交的应收将被作废冲销。此操作不可逆。')) {
+    // 改变状态为 Cancelled
+    document.getElementById('amend-dot').className = 'frappe-dot red';
+    document.getElementById('amend-status-text').innerText = 'Cancelled';
+    document.getElementById('amend-status-text').style.color = '#ef4444';
+    // 隐藏 Cancel 按钮，显示 Amend 按钮
+    document.getElementById('btn-do-cancel').style.display = 'none';
+    document.getElementById('btn-do-amend').style.display = 'inline-flex';
+    document.getElementById('cancel-alert-box').style.display = 'block';
+  }
+}
+
+function triggerFrappeAmend() {
+  // 点击 Amend 后克隆为新单草稿版本 (-1)
+  const newDocId = 'MAT-DN-2026-0920-0002-1';
+  document.getElementById('amend-doc-name').innerText = newDocId;
+  document.getElementById('amend-title-text').innerText = newDocId + ' (Draft)';
+  document.getElementById('amend-dot').className = 'frappe-dot orange';
+  document.getElementById('amend-status-text').innerText = 'Draft (Amended)';
+  document.getElementById('amend-status-text').style.color = '#f59e0b';
+  document.getElementById('cancel-alert-box').style.display = 'none';
+
+  // 解锁输入框允许用户修改
+  const custInput = document.getElementById('amend-input-customer');
+  custInput.removeAttribute('readonly');
+  custInput.style.background = '#ffffff';
+  custInput.focus();
+
+  const addrInput = document.getElementById('amend-input-addr');
+  addrInput.removeAttribute('readonly');
+  addrInput.style.background = '#ffffff';
+
+  document.getElementById('btn-do-amend').innerText = '💾 Save & Submit New Version';
+  document.getElementById('btn-do-amend').onclick = function() {
+    alert('新版本 ' + newDocId + ' 提交成功！版本链已归档保留，库存重新过账。');
+    switchToTab('s1');
+  };
+}
 </script>
 
 </body>

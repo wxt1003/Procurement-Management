@@ -42,6 +42,9 @@ export type StockMovementType =
 export interface StockBalanceFilters {
   /** 编号模糊匹配 */
   code?: string
+  /** 编号 / 品牌 / 规格 / 色号 任一模糊匹配（台账的综合搜索框） */
+  search?: string
+  goodsId?: number | string
   brand?: string
   spec?: string
   colorCode?: string
@@ -52,6 +55,11 @@ export interface StockBalanceFilters {
   onlyNonZero?: boolean | string
   /** 只看负库存 */
   onlyNegative?: boolean | string
+  /**
+   * 'goods' = 按编号分页：total 是编号数，一页取若干个编号的**全部**格子，
+   * 同一编号的色号不会被切到两页（台账按编号分组显示）
+   */
+  groupBy?: 'goods' | string
   page?: number
   pageSize?: number
 }
@@ -65,6 +73,10 @@ export interface StockMovementFilters {
   dateFrom?: string
   dateTo?: string
   sourceType?: string
+  /** 默认 'desc'（最新在前）；流水报表用 'asc'，逐行结存从上往下读 */
+  order?: 'asc' | 'desc' | string
+  /** 分页时附带期初 / 本期入 / 本期出汇总（流水报表的汇总条） */
+  withSummary?: boolean | string
   page?: number
   pageSize?: number
 }
