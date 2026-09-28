@@ -102,3 +102,42 @@ export function formatSignedMoney(value: unknown, options: MoneyFormatOptions = 
   if (amount > 0) return `+${formatMoney(amount, options)}`
   return formatMoney(amount, options)
 }
+
+/** 人民币大写（单据合计栏用），整数分输入。负数前面加「负」 */
+export function rmbUpper(cents: number): string {
+  const D = '零壹贰叁肆伍陆柒捌玖'
+  const U = ['', '拾', '佰', '仟']
+  const B = ['', '万', '亿']
+  const neg = cents < 0
+  const abs = Math.abs(Math.round(cents))
+  const yuan = Math.floor(abs / 100)
+  const jiao = Math.floor((abs % 100) / 10)
+  const fen = abs % 10
+  const str = String(yuan)
+  let text = ''
+  let zero = false
+  for (let i = 0; i < str.length; i += 1) {
+    const digit = Number(str[i])
+    const pos = str.length - 1 - i
+    const unit = pos % 4
+    if (digit === 0) zero = true
+    else {
+      if (zero && text) text += '零'
+      zero = false
+      text += D[digit] + U[unit]
+    }
+    // 万、亿段整段为 0 时不写段名（壹亿零伍元，而不是壹亿万零伍元）
+    if (unit === 0 && pos > 0 && Number(str.slice(Math.max(0, i - 3), i + 1)) > 0) {
+      text += B[pos / 4]
+      zero = false
+    }
+  }
+  if (!text) text = '零'
+  text += '元'
+  if (!jiao && !fen) text += '整'
+  else {
+    text += jiao ? `${D[jiao]}角` : '零'
+    text += fen ? `${D[fen]}分` : '整'
+  }
+  return (neg ? '负' : '') + text
+}

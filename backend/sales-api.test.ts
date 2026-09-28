@@ -284,8 +284,35 @@ async function main() {
         lines: [{ goodsId, colorCode: '2605', qty: 10 }],
       }),
     }), '按地址开退货单')
-    assert.equal(salesReturn.data.returnSourceNos.length, 2, '10 片跨了两张原单')
+    assert.equal(salesReturn.data.returnSourceNos.length, 2, '来源原单快照列出这个地址卖出过该批次的两张单')
     assert.equal(salesReturn.data.totalCents, 10 * 480)
+
+    // 改退货草稿：和建单同一个权限（stock.inbound.approve），路由不能被 /api/sales-orders/:id 吃掉
+    const editReturnDenied = await readResponse(await fetch(`${base}/api/sales-returns/${salesReturn.data.id}`, {
+      method: 'PUT', headers: staffHeaders,
+      body: JSON.stringify({ lines: [{ goodsId, colorCode: '2605', qty: 10, priceCents: 400 }] }),
+    }))
+    assert.equal(editReturnDenied.ok, false, '没有 stock.inbound.approve 不该能改退货单')
+    assert.equal(editReturnDenied.error?.code, 'FORBIDDEN')
+    const editedReturn = await readOk(await fetch(`${base}/api/sales-returns/${salesReturn.data.id}`, {
+      method: 'PUT', headers: adminHeaders,
+      body: JSON.stringify({ lines: [{ goodsId, colorCode: '2605', qty: 10, priceCents: 480 }] }),
+    }), '改退货草稿')
+    assert.equal(editedReturn.data.docType, 'RETURN')
+    assert.equal(editedReturn.data.totalCents, 10 * 480)
+
+    // 列表的新参数：出库页签合并红冲单、欠款筛选；统计带出库 / 退货草稿数与欠款待处理数
+    const doneList = await readOk(await fetch(
+      `${base}/api/sales-orders?docType=OUT,REVERSAL&debt=done&sort=recent&page=1&pageSize=10`,
+      { headers: adminHeaders },
+    ), '欠款筛选')
+    assert.deepEqual(
+      doneList.data.rows.map((o: { orderNo: string }) => o.orderNo), [posted.data.order.orderNo],
+      '只有记过欠款的那张出库单是「已记账」',
+    )
+    const midStats = await readOk(await fetch(`${base}/api/sales-orders/stats`, { headers: adminHeaders }), '草稿指标')
+    assert.equal(midStats.data.returnDraftCount, 1)
+    assert.equal(midStats.data.debtAttentionCount, 0)
 
     const returnPosted = await readOk(await fetch(`${base}/api/sales-orders/${salesReturn.data.id}/post`, {
       method: 'POST', headers: adminHeaders,

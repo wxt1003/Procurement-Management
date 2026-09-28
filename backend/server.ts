@@ -30,6 +30,7 @@ import {
   updatePriceTier,
   createSalesOrder,
   createSalesReturn,
+  updateSalesReturn,
   createPurchaseReturn,
   preparePurchaseReturn,
   previewInboundReversal,
@@ -1040,6 +1041,16 @@ async function routeProtectedRequest(
       ok: true,
       data: createSalesReturn(context.db, { ...body, operatorId: user.id }),
     })
+    return
+  }
+
+  // 改退货草稿（数量、单价、原因、备注）。和建单同一个权限
+  if (req.method === 'PUT' && /^\/api\/sales-returns\/\d+$/.test(pathname)) {
+    const user = requireAuth(req)
+    assertPermission(context.db, user.id, PERMISSION_KEYS.STOCK_INBOUND_APPROVE)
+    const id = readRouteId(pathname, '/api/sales-returns/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: updateSalesReturn(context.db, id, body ?? {}) })
     return
   }
 

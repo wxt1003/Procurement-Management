@@ -123,6 +123,24 @@ const routes = [
     meta: { title: '销售业务', navKey: 'sales-orders', keepAlive: true },
   },
   {
+    // 销售单据页：出库单（id = new 为新建）/ 退货单 / 红冲单（2026-09-30 替换开单与查看弹窗）
+    path: '/sales-orders/:id',
+    component: () => import('../views/SalesDocView.vue'),
+    meta: { title: '销售单据', navKey: 'sales-orders' },
+  },
+  {
+    // 按地址退货（2026-09-30 替换退货弹窗）；…/returns/:id/edit 改退货草稿。
+    // 挂在 /sales-orders/ 下面，侧边栏高亮和标题栏路径才能归到「销售业务」
+    path: '/sales-orders/returns/new',
+    component: () => import('../views/SalesReturnView.vue'),
+    meta: { title: '新建销售退货单', navKey: 'sales-orders' },
+  },
+  {
+    path: '/sales-orders/returns/:id/edit',
+    component: () => import('../views/SalesReturnView.vue'),
+    meta: { title: '编辑销售退货单', navKey: 'sales-orders' },
+  },
+  {
     path: '/inbound-orders/:id',
     redirect: (to: RouteLocation) => ({ path: `/stock-inbound/orders/${to.params.id}` }),
   },

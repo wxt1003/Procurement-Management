@@ -152,9 +152,14 @@ export interface StockCountOrderInput {
 export interface SalesOrderFilters {
   /** 单号 / 客户 / 地址 / 明细编号，一个框搜四处 */
   search?: string
-  /** 缺省只看出库单；'ALL' = 三种单据一起看 */
+  /** 缺省只看出库单；'ALL' = 三种单据一起看；可逗号多选，如 'OUT,REVERSAL' */
   docType?: 'OUT' | 'RETURN' | 'REVERSAL' | 'ALL' | string
+  /** DRAFT / POSTED（不含已红冲）/ REVERSED（已红冲的原单）/ REVERSAL（红冲单）/ VOID */
   status?: string
+  /** done / none / attention（红冲后欠款还挂着、退货欠款记反） */
+  debt?: string
+  /** recent（草稿置顶）/ date-desc（缺省）/ date-asc / amount */
+  sort?: string
   customerId?: number | string
   ledgerId?: number | string
   dateFrom?: string

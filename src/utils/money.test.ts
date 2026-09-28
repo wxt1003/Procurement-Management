@@ -6,6 +6,7 @@ import {
   isZeroMoney,
   moneyToCents,
   MoneyValueError,
+  rmbUpper,
   roundMoney,
   sumMoney,
 } from './money'
@@ -26,5 +27,13 @@ assert.equal(compareMoney(10.001, 10), 0)
 assert.equal(compareMoney(10.006, 10), 1)
 assert.equal(isZeroMoney(-0.004), true)
 assert.equal(isZeroMoney(-0.005), false)
+
+assert.equal(rmbUpper(0), '零元整')
+assert.equal(rmbUpper(45000), '肆佰伍拾元整')
+assert.equal(rmbUpper(124100), '壹仟贰佰肆拾壹元整')
+assert.equal(rmbUpper(9450), '玖拾肆元伍角整')
+assert.equal(rmbUpper(1005), '壹拾元零伍分')
+assert.equal(rmbUpper(10000500), '壹拾万零伍元整')
+assert.equal(rmbUpper(-8000), '负捌拾元整')
 
 console.log('统一金额整数分与舍入规则测试通过')

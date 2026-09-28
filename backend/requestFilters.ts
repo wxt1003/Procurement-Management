@@ -39,6 +39,8 @@ export function readSalesOrderFilters(url: URL): SalesOrderFilters {
     search: url.searchParams.get('search') || undefined,
     docType: url.searchParams.get('docType') || undefined,
     status: url.searchParams.get('status') || undefined,
+    debt: url.searchParams.get('debt') || undefined,
+    sort: url.searchParams.get('sort') || undefined,
     customerId: readOptionalNumber(url.searchParams.get('customerId')),
     ledgerId: readOptionalNumber(url.searchParams.get('ledgerId')),
     dateFrom: url.searchParams.get('dateFrom') || undefined,

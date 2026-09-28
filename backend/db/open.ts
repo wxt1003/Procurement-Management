@@ -31,6 +31,7 @@ import {
   backfillPurchaseShortQty,
   autoQueuePurchaseDrafts,
   backfillSalesReturnAllocations,
+  backfillSalesReturnSources,
   releaseRejectedPurchaseRecords,
   migrateAccountEntryLineMetadata,
   migrateAccountMoneyToCents,
@@ -134,6 +135,7 @@ export function runApiMigrations(
   backfillPurchaseShortQty(db)
   autoQueuePurchaseDrafts(db)
   backfillSalesReturnAllocations(db)
+  backfillSalesReturnSources(db)
   releaseRejectedPurchaseRecords(db)
   migrateSpecProfileUnits(db)
   assertDebtDepositUniqueness(db)

@@ -1056,11 +1056,26 @@ export interface SalesOrderItem {
   remark: string
   /** 草稿才带：开单时的当前可用库存。已过账的单是历史事实，不现取 */
   availableQty?: number
-  /** 旧版（按单退货）遗留字段；按地址退货后恒为 0，以 allocations 为准 */
+  /** 批次库位。出库单过账时快照；草稿现取批次当前库位。空串 = 没记过 */
+  location: string
+  /** 旧版（按单退货）遗留字段；按地址退货后恒为 0 */
   sourceItemId: number
-  /** 退货行才有：这一行分摊到了哪几张原单、各退多少、按什么价 */
-  allocations?: SalesReturnAllocation[]
+  /** 退货行才有：来源原单快照（最近的在前），只用于追溯，不参与可退量 */
+  sources?: SalesReturnSource[]
 }
+
+export interface SalesReturnSource {
+  orderId: number
+  orderNo: string
+  date: string
+}
+
+/**
+ * 欠款状态只陈述事实（没有「现结」字段，不猜是赊销还是现结）：
+ * done 已记账 / 已冲减 · none 未记账 / 未冲减（现结的单就是这样，不算待办）
+ * · hanging 原单已红冲、欠款流水还在 · wrong 退货单关联了正数欠款 · na 不适用
+ */
+export type SalesDebtState = 'done' | 'none' | 'hanging' | 'wrong' | 'na'
 
 export interface SalesOrder {
   id: number
@@ -1077,8 +1092,12 @@ export interface SalesOrder {
   reversedByNo: string
   /** 退货原因 / 红冲原因 */
   reason: string
-  /** 退货单涉及的原出库单号。按地址退货会跨多张单 */
+  /** 退货单的来源原单号（各行来源快照的并集） */
   returnSourceNos: string[]
+  debtState: SalesDebtState
+  debtCents: number
+  /** 出库单详情才带：把本单记为来源原单的已过账退货单 */
+  referencingReturns?: Array<{ id: number; orderNo: string; date: string }>
   customerId: number
   customerName: string
   /** 地址账本。客户由它反查，不由前端指定 */
@@ -1105,9 +1124,11 @@ export interface SalesOrder {
 export interface SalesOrderFilters {
   /** 单号 / 客户 / 地址 / 明细编号，一个框搜四处 */
   search?: string
-  /** 缺省只看出库单；'ALL' = 三种单据一起看 */
-  docType?: SalesDocType | 'ALL'
-  status?: SalesOrderStatus
+  /** 缺省只看出库单；'ALL' = 三种单据一起看；可逗号多选，如 'OUT,REVERSAL' */
+  docType?: SalesDocType | 'ALL' | string
+  status?: SalesListStatus
+  debt?: SalesDebtFilter
+  sort?: SalesListSort
   customerId?: number
   ledgerId?: number
   dateFrom?: string
@@ -1115,6 +1136,13 @@ export interface SalesOrderFilters {
   page?: number
   pageSize?: number
 }
+
+/** 列表状态筛选按界面上看到的状态：「已过账」不含已红冲的原单和红冲单 */
+export type SalesListStatus = 'DRAFT' | 'POSTED' | 'REVERSED' | 'REVERSAL' | 'VOID'
+/** attention = 红冲后欠款还挂着 + 退货欠款记反 */
+export type SalesDebtFilter = 'done' | 'none' | 'attention'
+/** recent = 草稿置顶、日期新到旧 */
+export type SalesListSort = 'recent' | 'date-desc' | 'date-asc' | 'amount'
 
 export interface SalesOrderItemDto {
   goodsId: number
@@ -1151,6 +1179,12 @@ export interface SalesStats {
   monthQty: number
   monthAmountCents: number
   draftCount: number
+  outDraftCount: number
+  returnDraftCount: number
+  /** 欠款需人工处理，按页签拆开：红冲后挂账在出库页签，退货记反在退货页签 */
+  debtAttentionCount: number
+  debtAttentionOutCount: number
+  debtAttentionReturnCount: number
 }
 
 /** 开单时按编号搜到的 (编号 × 色号)。零结存也返回，但界面要标出来 */
@@ -1162,6 +1196,8 @@ export interface SalesGoodsOption {
   unit: string
   colorCode: string
   availableQty: number
+  /** 批次当前库位，空串 = 没记过 */
+  location: string
   priceCents: number | null
   priceSource: PriceSource
   priceSourceNote: string
@@ -1169,8 +1205,8 @@ export interface SalesGoodsOption {
 
 // ── 进销存 · 退货与红冲 ──────────────────────────────────────────────────
 /**
- * 销售退货**按地址开**：一个工地完工后余料一起退回，货跨很多张销售单。
- * 退货员只填编号和数量，出自哪几张原单由系统按「最近的先退」分摊。
+ * 销售退货**按地址开、不分摊到出库单**：一个工地完工后余料一起退回，货跨很多张销售单。
+ * 可退量按「地址 × 编号 × 色号」汇总；单价默认取这个地址最近一次出货价，可改。
  */
 export interface ReturnSourceLine {
   sourceItemId: number
@@ -1178,9 +1214,6 @@ export interface ReturnSourceLine {
   orderNo: string
   date: string
   soldQty: number
-  returnedQty: number
-  returnableQty: number
-  /** 原单价，退款按它算 */
   priceCents: number
 }
 
@@ -1194,7 +1227,10 @@ export interface LedgerReturnableLine {
   soldQty: number
   returnedQty: number
   returnableQty: number
-  /** 来源原单行，**最近的在前**——分摊就按这个顺序先退 */
+  /** 默认退货单价：这个地址最近一次出货的单价 */
+  lastPriceCents: number
+  lastOrderNo: string
+  /** 来源原单，**最近的在前**。只用于追溯和取默认单价 */
   sources: ReturnSourceLine[]
 }
 
@@ -1203,6 +1239,8 @@ export interface LedgerReturnable {
   customerId: number
   customerName: string
   address: string
+  /** 已归档也能退货，只是不能冲减欠款 */
+  ledgerStatus: LedgerStatus
   lines: LedgerReturnableLine[]
   totalReturnableQty: number
 }
@@ -1211,6 +1249,8 @@ export interface SalesReturnLineDto {
   goodsId: number
   colorCode: string
   qty: number
+  /** 不传 = 按上次出货价 */
+  priceCents?: number
 }
 
 export interface SalesReturnDto {
@@ -1221,16 +1261,6 @@ export interface SalesReturnDto {
   warehouseId?: number
   remark?: string
   lines: SalesReturnLineDto[]
-}
-
-/** 退货行上的分摊明细：这一行退的货出自哪张原单、按什么价 */
-export interface SalesReturnAllocation {
-  sourceItemId: number
-  orderNo: string
-  date: string
-  qty: number
-  priceCents: number
-  amountCents: number
 }
 
 /** 采购退货仍按单张入库单退，逐行引用原单行 */

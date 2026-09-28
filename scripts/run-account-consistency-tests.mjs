@@ -41,6 +41,7 @@ const tests = [
   'src/config/navigation.test.ts',
   'src/domain/specConversion.test.ts',
   'src/domain/inboundReview.test.ts',
+  'src/domain/salesPresentation.test.ts',
   'src/utils/money.test.ts',
 ]
 

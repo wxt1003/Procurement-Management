@@ -1,0 +1,651 @@
+<script setup lang="ts">
+/**
+ * 销售退货页 /sales-orders/returns/new（可带 ?ledgerId=）与 /sales-orders/returns/:id/edit（改退货草稿）。
+ * 原型见 specs/002-inventory/prototypes/sales-v3.html v3.2。
+ *
+ * **按地址退货、不分摊到出库单**：一个工地完工后余料一起退回，货天然跨很多张单。
+ * 1. 选客户 → 选地址；
+ * 2. 列出这个地址卖出过的「编号 × 色号」，可退量 = 累计已售 − 已退（按地址汇总）；
+ * 3. 填「本次退货」，核对单价——默认取这个地址**最近一次出货**的单价，可以改。
+ *
+ * 来源原单只用于追溯（展开行可看），不参与可退量计算。一次退货出一张 XSTHD 单。
+ * 保存出来是草稿；「保存并过账」跳到单据页带 ?post=1，过账确认和冲减欠款都在那里走同一套流程。
+ */
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import Button from 'primevue/button'
+import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
+import { createSalesReturn, getSalesOrder, prepareLedgerReturn, updateSalesReturn } from '../services/salesService'
+import { getCustomers, getLedgers, getLedgersByCustomer } from '../services/debtService'
+import { usePermissions } from '../composables/usePermissions'
+import { useAppToast } from '../composables/useAppToast'
+import { useConfirmDialog } from '../composables/useConfirmDialog'
+import { formatMoney, rmbUpper } from '../utils/money'
+import { todayIso } from '../utils/date'
+import type { Customer, Ledger, LedgerReturnable, LedgerReturnableLine, SalesOrder } from '../types'
+
+/** 「完工退货」覆盖 95% 的场景，默认选中；原因整体选填，再点一次可取消 */
+const REASONS = ['完工退货', '色差', '破损', '多发', '客户取消', '规格不符']
+
+const route = useRoute()
+const router = useRouter()
+const appToast = useAppToast()
+const { confirm } = useConfirmDialog()
+const { canApproveInbound } = usePermissions()
+
+const editing = ref<SalesOrder | null>(null)
+const isEdit = computed(() => route.path.endsWith('/edit'))
+
+const customers = ref<Customer[]>([])
+const ledgers = ref<Ledger[]>([])
+const customerId = ref(0)
+const ledgerId = ref(0)
+const prepared = ref<LedgerReturnable | null>(null)
+const loading = ref(false)
+const loadingLines = ref(false)
+const saving = ref(false)
+
+const date = ref(todayIso())
+const reason = ref('完工退货')
+const remark = ref('')
+/** 本次退货量 / 单价（元，原样保存输入）。key = `${goodsId}|${colorCode}` */
+const qtyMap = ref<Record<string, string>>({})
+const priceMap = ref<Record<string, string>>({})
+const expanded = ref<Set<string>>(new Set())
+const search = ref('')
+const hideDone = ref(true)
+const qtyInputs = ref<Record<string, HTMLInputElement | null>>({})
+
+const keyOf = (line: LedgerReturnableLine) => `${line.goodsId}|${line.colorCode}`
+
+/* ── 脏检查 ── */
+const snapshot = ref('')
+function serialize() {
+  return JSON.stringify({ ledgerId: ledgerId.value, date: date.value, reason: reason.value, remark: remark.value, qty: qtyMap.value, price: priceMap.value })
+}
+const dirty = computed(() => snapshot.value !== '' && serialize() !== snapshot.value)
+function markClean() {
+  snapshot.value = serialize()
+}
+onBeforeRouteLeave(() => {
+  if (!dirty.value) return true
+  return new Promise<boolean>(resolve => {
+    confirm.require({
+      header: '有未保存的修改',
+      message: '离开后这些修改会丢失。',
+      icon: 'pi pi-exclamation-triangle',
+      rejectLabel: '继续编辑',
+      acceptLabel: '不保存离开',
+      acceptClass: 'p-button-danger',
+      accept: () => resolve(true),
+      reject: () => resolve(false),
+      onHide: () => resolve(false),
+    })
+  })
+})
+
+/* ── 客户 / 地址 ── */
+const customerOptions = computed(() => customers.value.map(c => ({ label: c.name, value: c.id, subtext: c.phone })))
+/**
+ * 已归档的地址**也列出来**：工地完工 → 退余料 → 归档，顺序不一定。
+ * 归档的账本只是不能再记账，退货本身没问题（冲减欠款那一步会失败并说明）。
+ */
+const ledgerOptions = computed(() => ledgers.value.map(l => ({
+  label: l.address,
+  value: l.id,
+  subtext: [l.status === 'ARCHIVED' ? '已归档' : '', l.recipient].filter(Boolean).join(' · '),
+})))
+const selectedLedger = computed(() => ledgers.value.find(l => l.id === ledgerId.value) ?? null)
+
+async function onCustomerChange() {
+  ledgerId.value = 0
+  prepared.value = null
+  resetLines()
+  ledgers.value = customerId.value ? await getLedgersByCustomer(customerId.value) : []
+  // 只有一个地址、或只有一个没归档的，就直接选上——多点一次没有信息量
+  const active = ledgers.value.filter(l => l.status !== 'ARCHIVED')
+  const only = ledgers.value.length === 1 ? ledgers.value[0] : active.length === 1 ? active[0] : null
+  if (only) await pickLedger(only.id)
+}
+
+async function pickLedger(id: number) {
+  ledgerId.value = id
+  resetLines()
+  await loadLines()
+}
+
+function resetLines() {
+  qtyMap.value = {}
+  priceMap.value = {}
+  expanded.value = new Set()
+  search.value = ''
+}
+
+async function loadLines() {
+  prepared.value = null
+  if (!ledgerId.value) return
+  loadingLines.value = true
+  try {
+    prepared.value = await prepareLedgerReturn(ledgerId.value)
+  } catch (err) {
+    appToast.error('读取可退清单失败', err)
+  } finally {
+    loadingLines.value = false
+  }
+}
+
+/* ── 行计算 ── */
+function qtyOf(line: LedgerReturnableLine): number {
+  const raw = qtyMap.value[keyOf(line)]
+  if (!raw || !raw.trim()) return 0
+  const n = Number(raw)
+  return Number.isFinite(n) && n > 0 ? n : 0
+}
+
+/** 单价（分）：没填就是上次出货价；填了非法值返回 NaN，由校验拦下 */
+function priceCentsOf(line: LedgerReturnableLine): number {
+  const raw = priceMap.value[keyOf(line)]
+  if (raw === undefined || raw.trim() === '') return line.lastPriceCents
+  const n = Number(raw)
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : Number.NaN
+}
+
+const priceEdited = (line: LedgerReturnableLine) => priceCentsOf(line) !== line.lastPriceCents
+const amountOf = (line: LedgerReturnableLine) => {
+  const cents = priceCentsOf(line)
+  return Number.isFinite(cents) ? Math.round(qtyOf(line) * cents) : 0
+}
+
+function priceInputValue(line: LedgerReturnableLine) {
+  const raw = priceMap.value[keyOf(line)]
+  return raw !== undefined ? raw : (line.lastPriceCents / 100).toFixed(2)
+}
+
+function setPrice(line: LedgerReturnableLine, raw: string) {
+  const next = { ...priceMap.value }
+  // 清空或改回原价 = 恢复默认，不算手填
+  if (raw.trim() === '' || Math.round(Number(raw) * 100) === line.lastPriceCents) delete next[keyOf(line)]
+  else next[keyOf(line)] = raw.trim()
+  priceMap.value = next
+}
+
+function setQty(line: LedgerReturnableLine, raw: string) {
+  qtyMap.value = { ...qtyMap.value, [keyOf(line)]: raw.trim() }
+}
+
+function fillLine(line: LedgerReturnableLine) {
+  setQty(line, String(line.returnableQty))
+}
+
+function toggleExpand(line: LedgerReturnableLine) {
+  const next = new Set(expanded.value)
+  const key = keyOf(line)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  expanded.value = next
+}
+
+const lines = computed(() => prepared.value?.lines ?? [])
+const visibleLines = computed(() => {
+  const keyword = search.value.trim().toLowerCase()
+  return lines.value.filter(line => {
+    if (hideDone.value && line.returnableQty <= 0 && !qtyOf(line)) return false
+    if (!keyword) return true
+    return line.code.toLowerCase().includes(keyword) || line.colorCode.toLowerCase().includes(keyword)
+  })
+})
+const doneCount = computed(() => lines.value.filter(line => line.returnableQty <= 0).length)
+
+const errors = computed(() => {
+  const list: string[] = []
+  for (const line of lines.value) {
+    const q = qtyOf(line)
+    const raw = qtyMap.value[keyOf(line)]
+    const name = `${line.code}/${line.colorCode}`
+    if (raw && raw.trim() && !(Number(raw) >= 0)) list.push(`${name} 退货量不是有效数字`)
+    else if (q > line.returnableQty) list.push(`${name} 最多还能退 ${line.returnableQty}，填了 ${q}`)
+    if (q > 0 && !Number.isFinite(priceCentsOf(line))) list.push(`${name} 单价无效`)
+  }
+  return list
+})
+
+const totals = computed(() => {
+  let qty = 0
+  let cents = 0
+  let count = 0
+  for (const line of lines.value) {
+    const q = qtyOf(line)
+    if (!(q > 0)) continue
+    count += 1
+    qty += q
+    cents += amountOf(line)
+  }
+  return { qty: Math.round(qty * 10000) / 10000, cents, count }
+})
+
+const canSave = computed(() =>
+  canApproveInbound.value && Boolean(ledgerId.value) && totals.value.count > 0 && errors.value.length === 0 && !saving.value)
+
+/** 编号框回车：跳到第一条匹配行的「本次退货」框，手不用离开键盘 */
+async function focusFirstMatch() {
+  const first = visibleLines.value.find(line => line.returnableQty > 0)
+  if (!first) {
+    if (search.value.trim()) appToast.warn('这个地址没有卖出过这个编号', search.value.trim(), 2500)
+    return
+  }
+  await nextTick()
+  qtyInputs.value[keyOf(first)]?.focus()
+}
+
+/* ── 保存 ── */
+async function save(post: boolean) {
+  if (!canSave.value) return
+  saving.value = true
+  try {
+    const payload = {
+      date: date.value,
+      reason: reason.value || undefined,
+      remark: remark.value.trim(),
+      lines: lines.value
+        .filter(line => qtyOf(line) > 0)
+        .map(line => ({ goodsId: line.goodsId, colorCode: line.colorCode, qty: qtyOf(line), priceCents: priceCentsOf(line) })),
+    }
+    const saved = editing.value
+      ? await updateSalesReturn(editing.value.id, payload)
+      : await createSalesReturn({ ...payload, ledgerId: ledgerId.value })
+    markClean()
+    if (!post) {
+      appToast.success('退货草稿已保存', `${totals.value.count} 行 · 退款 ¥${formatMoney(saved.totalCents / 100)}，过账后回补库存`, 3500)
+    }
+    await router.replace({ path: `/sales-orders/${saved.id}`, query: post ? { post: '1' } : {} })
+  } catch (err) {
+    appToast.error('保存失败', err)
+  } finally {
+    saving.value = false
+  }
+}
+
+function cancel() {
+  if (editing.value) void router.push(`/sales-orders/${editing.value.id}`)
+  else void router.push({ path: '/sales-orders', query: { tab: 'return' } })
+}
+
+/* ── 加载 ── */
+async function load() {
+  loading.value = true
+  try {
+    customers.value = await getCustomers()
+    resetLines()
+    if (isEdit.value) {
+      const order = await getSalesOrder(Number(route.params.id))
+      if (order.docType !== 'RETURN' || order.status !== 'DRAFT') {
+        appToast.warn('这张单不能编辑', '只有退货单草稿可以在这里修改', 3000)
+        void router.replace(`/sales-orders/${order.id}`)
+        return
+      }
+      editing.value = order
+      customerId.value = order.customerId
+      ledgers.value = await getLedgersByCustomer(order.customerId)
+      ledgerId.value = order.ledgerId
+      date.value = order.date
+      reason.value = order.reason
+      remark.value = order.remark
+      await loadLines()
+      applyDraftItems(order)
+    } else {
+      editing.value = null
+      date.value = todayIso()
+      reason.value = '完工退货'
+      remark.value = ''
+      customerId.value = 0
+      ledgerId.value = 0
+      ledgers.value = []
+      prepared.value = null
+      const prefill = Number(route.query.ledgerId) || 0
+      if (prefill) {
+        const hit = (await getLedgers()).find(l => l.id === prefill)
+        if (hit) {
+          customerId.value = hit.customerId
+          ledgers.value = await getLedgersByCustomer(hit.customerId)
+          await pickLedger(prefill)
+        }
+      }
+    }
+    markClean()
+  } catch (err) {
+    appToast.error('打开退货单失败', err)
+    void router.replace({ path: '/sales-orders', query: { tab: 'return' } })
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 草稿里的数量和单价回填到可退清单上；单价与现在的上次出货价不同的，按手填显示 */
+function applyDraftItems(order: SalesOrder) {
+  const byKey = new Map(lines.value.map(line => [keyOf(line), line]))
+  const qty: Record<string, string> = {}
+  const price: Record<string, string> = {}
+  const missing: string[] = []
+  for (const item of order.items ?? []) {
+    const key = `${item.goodsId}|${item.colorCode}`
+    const line = byKey.get(key)
+    if (!line) {
+      missing.push(`${item.code}/${item.colorCode}`)
+      continue
+    }
+    qty[key] = String(item.qty)
+    if (item.priceCents !== line.lastPriceCents) price[key] = (item.priceCents / 100).toFixed(2)
+  }
+  qtyMap.value = qty
+  priceMap.value = price
+  if (missing.length) {
+    appToast.warn('有几行已经不能退了', `${missing.join('、')}：这个地址的出库单被红冲了，这些行保存时会去掉`, 6000)
+  }
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+    event.preventDefault()
+    void save(false)
+  }
+}
+
+watch(() => route.fullPath, (next, prev) => {
+  if (next !== prev && route.path.startsWith('/sales-orders/returns/')) void load()
+})
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  void load()
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+</script>
+
+<template>
+  <div class="sd-page">
+    <nav class="sd-nav">
+      <button type="button" class="sd-back" @click="cancel">
+        <FluentIcon name="chevron-left" :size="14" />
+        <span>{{ editing ? '返回退货单' : '返回销售业务' }}</span>
+      </button>
+      <span v-if="dirty" class="sd-dirty">有未保存的修改</span>
+    </nav>
+
+    <div v-if="loading" class="sd-loading">
+      <FluentIcon name="sync" :size="24" class="spin" />
+      <span>正在载入…</span>
+    </div>
+
+    <div v-else class="sd-layout">
+      <aside class="sd-side">
+        <div class="sd-side-card">
+          <div class="sd-side-item">
+            <span class="sd-lbl">怎么退</span>
+            <div class="sd-side-val">选地址 → 列出这个工地卖出过的货 → 填退多少，核对单价。</div>
+          </div>
+          <div class="sd-side-item">
+            <span class="sd-lbl">可退量</span>
+            <div class="sd-side-val">按地址汇总：累计已售 − 已退。不分摊到具体出库单。</div>
+          </div>
+          <div class="sd-side-item">
+            <span class="sd-lbl">单价</span>
+            <div class="sd-side-val">默认取这个地址最近一次出货的单价，可改。</div>
+          </div>
+          <div class="sd-side-item">
+            <span class="sd-lbl">库存</span>
+            <div class="sd-side-val">过账后回补</div>
+          </div>
+        </div>
+        <div class="sd-side-card">
+          <div class="sd-side-item">
+            <span class="sd-lbl">快捷键</span>
+            <div class="sd-kbd-row"><span>保存草稿</span><span class="sd-kbd">Ctrl+S</span></div>
+            <div class="sd-kbd-row"><span>编号框跳到该行</span><span class="sd-kbd">Enter</span></div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="sd-sheet">
+        <header class="sd-head">
+          <div>
+            <div class="sd-crumb"><span>进销存</span><span>/</span><span>销售业务</span><span>/</span><span>销售退货单</span></div>
+            <div class="sd-title">
+              <h1>{{ editing ? '编辑退货单草稿' : '新建销售退货单' }}</h1>
+              <span class="draft-dot">草稿</span>
+            </div>
+          </div>
+          <div class="sd-actions">
+            <Button size="small" severity="secondary" outlined @click="cancel">取消</Button>
+            <Button
+              size="small" severity="secondary" outlined :disabled="!canSave" :loading="saving"
+              :title="canApproveInbound ? '' : '需要「审核采购入库」权限——退货会让库存回补'"
+              @click="save(false)"
+            >
+              <FluentIcon name="save" :size="13" />
+              <span>保存草稿</span>
+            </Button>
+            <Button size="small" :disabled="!canSave" @click="save(true)">
+              <FluentIcon name="checkmark" :size="13" />
+              <span>保存并过账</span>
+            </Button>
+          </div>
+        </header>
+
+        <div v-if="!canApproveInbound" class="sd-callout is-warn">
+          <div>你没有「审核采购入库」权限，可以查看可退清单，但不能保存退货单——退货会让库存回补，和入库审核是同一类权力。</div>
+        </div>
+        <div v-if="errors.length" class="sd-callout is-danger">
+          <div>
+            <strong>还不能保存：</strong>
+            <ul><li v-for="error in errors" :key="error" class="tnum">{{ error }}</li></ul>
+          </div>
+        </div>
+
+        <section class="sd-body">
+          <div class="sd-grid">
+            <div class="sd-field">
+              <!-- 0 = 未选。下拉只把 null / 空串当「没选」，直接传 0 会显示成「0」 -->
+              <label>客户 <span class="sd-req">*</span></label>
+              <FbSearchSelect
+                :model-value="customerId || null" :options="customerOptions" :allow-custom="false" :disabled="Boolean(editing)"
+                @update:model-value="value => customerId = Number(value) || 0"
+                placeholder="选择客户…" search-placeholder="输入客户名或电话…" @change="onCustomerChange"
+              />
+            </div>
+            <div class="sd-field">
+              <label>送货地址 <span class="sd-req">*</span></label>
+              <FbSearchSelect
+                :model-value="ledgerId || null" :options="ledgerOptions" :allow-custom="false"
+                :disabled="Boolean(editing) || !customerId"
+                :placeholder="customerId ? '选择送货地址…' : '先选客户'" search-placeholder="输入地址关键字…"
+                @update:model-value="value => pickLedger(Number(value) || 0)"
+              />
+              <span v-if="selectedLedger?.status === 'ARCHIVED'" class="sd-desc is-warn">已归档：可以退货，但不能冲减这个地址的欠款</span>
+              <span v-else-if="editing" class="sd-desc">退货单的地址不能改；要换地址请作废后重开</span>
+              <span v-else class="sd-desc">退货按地址开，一个工地的余料一次退完</span>
+            </div>
+            <div class="sd-field">
+              <label>日期 <span class="sd-req">*</span></label>
+              <input v-model="date" type="date" class="sd-input tnum">
+            </div>
+            <div class="sd-field sd-span-3">
+              <label>退货原因</label>
+              <div class="reasons">
+                <button
+                  v-for="item in REASONS" :key="item" type="button" class="reason"
+                  :class="{ 'is-on': reason === item }" @click="reason = reason === item ? '' : item"
+                >{{ item }}</button>
+              </div>
+            </div>
+            <div class="sd-field sd-span-3">
+              <label>备注</label>
+              <input v-model="remark" class="sd-input" placeholder="选填" maxlength="200">
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <div class="sd-sec-head">
+            <span>这个地址卖出过的货</span>
+            <div class="lines-tools">
+              <input
+                v-model="search" class="sd-input tnum lines-search" placeholder="编号 / 色号，回车跳到该行"
+                :disabled="!prepared" @keydown.enter.prevent="focusFirstMatch"
+              >
+              <label v-if="doneCount" class="hide-done">
+                <input v-model="hideDone" type="checkbox"> 隐藏已退完的 {{ doneCount }} 行
+              </label>
+            </div>
+          </div>
+          <div class="sd-table-scroll"><table class="sd-table">
+            <colgroup>
+              <col style="width: 44px"><col style="width: 92px"><col><col style="width: 56px"><col style="width: 76px">
+              <col style="width: 56px"><col style="width: 64px"><col style="width: 176px"><col style="width: 150px"><col style="width: 100px">
+            </colgroup>
+            <thead>
+              <tr>
+                <th /><th>编号</th><th>规格</th><th>色号</th><th class="num">累计已售</th><th class="num">已退</th>
+                <th class="num">可退</th><th class="num">单价</th><th class="num">本次退货</th><th class="num">退款</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="loadingLines" class="empty"><td colspan="10">正在读取可退清单…</td></tr>
+              <tr v-else-if="!ledgerId" class="empty"><td colspan="10">先选客户和地址</td></tr>
+              <tr v-else-if="!visibleLines.length" class="empty">
+                <td colspan="10">{{ lines.length ? '没有匹配的行' : '这个地址没有卖出过货，或者出库单都被红冲了' }}</td>
+              </tr>
+              <template v-else>
+                <template v-for="line in visibleLines" :key="keyOf(line)">
+                <tr :class="{ 'is-done': line.returnableQty <= 0 }">
+                  <td>
+                    <button type="button" class="expand" :title="expanded.has(keyOf(line)) ? '收起' : '展开来源原单'" @click="toggleExpand(line)">
+                      <FluentIcon :name="expanded.has(keyOf(line)) ? 'chevron-down' : 'chevron-right'" :size="12" />
+                    </button>
+                  </td>
+                  <td class="strong tnum">{{ line.code }}</td>
+                  <td class="ellipsis" :title="line.spec">{{ line.spec || '—' }}</td>
+                  <td><span class="sd-batch" :class="{ 'is-df': line.colorCode === 'DF' }">{{ line.colorCode }}</span></td>
+                  <td class="num">{{ line.soldQty }}</td>
+                  <td class="num muted">{{ line.returnedQty || '—' }}</td>
+                  <td class="num strong">{{ line.returnableQty }}</td>
+                  <td class="num">
+                    <span class="sd-price">
+                      <input
+                        class="sd-cell-input" :class="{ 'is-err': qtyOf(line) > 0 && !Number.isFinite(priceCentsOf(line)) }"
+                        :value="priceInputValue(line)" :disabled="line.returnableQty <= 0"
+                        title="清空恢复为上次出货价"
+                        @change="setPrice(line, ($event.target as HTMLInputElement).value)"
+                      >
+                      <span
+                        class="sd-chip" :class="{ 'is-manual': priceEdited(line) }"
+                        :title="priceEdited(line) ? `上次出货价 ¥${formatMoney(line.lastPriceCents / 100)}，清空可恢复` : `${line.lastOrderNo}`"
+                      >{{ priceEdited(line) ? '手填' : '上次出货价' }}</span>
+                    </span>
+                  </td>
+                  <td class="num">
+                    <input
+                      :ref="el => { qtyInputs[keyOf(line)] = el as HTMLInputElement | null }"
+                      class="sd-cell-input" :class="{ 'is-err': qtyOf(line) > line.returnableQty }"
+                      :value="qtyMap[keyOf(line)] ?? ''" :disabled="line.returnableQty <= 0"
+                      :placeholder="line.returnableQty <= 0 ? '已退完' : '0'"
+                      @input="setQty(line, ($event.target as HTMLInputElement).value)"
+                    >
+                    <span class="muted unit">{{ line.unit }}</span>
+                    <button v-if="line.returnableQty > 0" type="button" class="fill-all" title="全部退回" @click="fillLine(line)">全退</button>
+                  </td>
+                  <td class="num strong">{{ amountOf(line) ? `−¥${formatMoney(amountOf(line) / 100)}` : '—' }}</td>
+                </tr>
+                <tr v-if="expanded.has(keyOf(line))" class="is-sub">
+                  <td />
+                  <td colspan="9">
+                    <div class="sd-alloc">
+                      <div class="sd-alloc-title">来源原单（最近的在前 · 只用于追溯，不分摊；单价默认取第一张）</div>
+                      <div v-for="(source, index) in line.sources" :key="source.sourceItemId" class="sd-alloc-line">
+                        <span class="strong">{{ source.orderNo }}</span>
+                        <span class="muted">{{ source.date }}</span>
+                        <span>出库 {{ source.soldQty }} {{ line.unit }}</span>
+                        <span>单价 ¥{{ formatMoney(source.priceCents / 100) }}</span>
+                        <span class="muted">{{ index === 0 ? '← 默认单价' : '' }}</span>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+                </template>
+              </template>
+            </tbody>
+          </table></div>
+        </section>
+
+        <section class="sd-totals">
+          <div>
+            <div class="sd-t-row"><span>退货行数</span><span class="val">{{ totals.count }}</span></div>
+            <div class="sd-t-row"><span>退货数量</span><span class="val is-back">+{{ totals.qty }}</span></div>
+          </div>
+          <div>
+            <div class="sd-t-row is-grand"><span>退款合计</span><span class="val">−¥{{ formatMoney(totals.cents / 100) }}</span></div>
+            <div class="sd-in-words">大写：{{ rmbUpper(totals.cents) }}</div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+</template>
+
+<style scoped src="../components/sales/sales-doc.css"></style>
+<style scoped>
+.draft-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fui-text-3);
+}
+.draft-dot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--fui-text-disabled); }
+.sd-actions :deep(.p-button) { gap: 6px; }
+
+.reasons { display: flex; flex-wrap: wrap; gap: 6px; }
+.reason {
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.reason:hover { background: var(--fui-neutral-hover); }
+.reason.is-on { border-color: var(--fui-brand); background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+
+.lines-tools { display: flex; align-items: center; gap: 12px; font-weight: 400; }
+.lines-search { width: 200px; height: 28px; font-size: 12px; }
+.hide-done { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--fui-text-3); cursor: pointer; }
+
+.expand {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-3);
+  cursor: pointer;
+}
+.expand:hover { background: var(--fui-neutral-hover); }
+tr.is-done td { color: var(--fui-text-disabled); }
+.unit { margin-left: 4px; }
+.fill-all {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--fui-brand);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.fill-all:hover { text-decoration: underline; }
+</style>

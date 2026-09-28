@@ -185,8 +185,8 @@ export function releaseRejectedPurchaseRecords(db: AppDatabase) {
  * 旧版退货（按单张销售单退）迁进分摊表。
  *
  * 改成按地址退货之前，退货明细行直接用 source_item_id 指着原单行、按原单价退。
- * 现在「已退量」「原单是否退过货」只认 sales_return_allocations，不迁的话
- * 这些老退货就像没发生过一样：原单又能被整单退一遍，也能被红冲——都会重复入账。
+ * 分摊表现在只读，但下一步 backfillSalesReturnSources 从它生成来源原单快照，
+ * 所以最老的这批按单退货仍要先迁进来，否则它们的来源原单就丢了。
  *
  * 靠 NOT EXISTS 幂等，每次启动跑一遍也没关系；新退货的 source_item_id 恒为 0，不会被重复迁移。
  */
@@ -201,6 +201,32 @@ export function backfillSalesReturnAllocations(db: AppDatabase) {
     JOIN sales_order_items si ON si.id = ri.source_item_id
     WHERE r.doc_type = 'RETURN' AND ri.source_item_id <> 0
       AND NOT EXISTS (SELECT 1 FROM sales_return_allocations a WHERE a.return_item_id = ri.id)
+  `).run()
+}
+
+/**
+ * 分摊记录转成来源原单快照（2026-09-30 退货改为不分摊）。
+ *
+ * 分摊表从此只读，退货单上「来源原单」和出库单上「引用本单的退货单」都改看快照表。
+ * 不转的话，历史退货单的来源原单就空了。分摊到的原单就是当时实际退货的来源，
+ * 按原单日期由近到远排 seq，和新退货单的快照口径一致。
+ *
+ * 靠 NOT EXISTS 按退货行幂等；必须排在 backfillSalesReturnAllocations 之后，
+ * 那一步先把更早的按单退货迁进分摊表。
+ */
+export function backfillSalesReturnSources(db: AppDatabase) {
+  if (!tableExists(db, 'sales_return_allocations') || !tableExists(db, 'sales_return_sources')) return
+  db.prepare(`
+    INSERT INTO sales_return_sources (return_item_id, source_order_id, seq)
+    SELECT return_item_id, source_order_id,
+           ROW_NUMBER() OVER (PARTITION BY return_item_id ORDER BY source_date DESC, source_order_id DESC) - 1
+    FROM (
+      SELECT DISTINCT a.return_item_id, so.id AS source_order_id, so.date AS source_date
+      FROM sales_return_allocations a
+      JOIN sales_order_items si ON si.id = a.source_item_id
+      JOIN sales_orders so ON so.id = si.order_id
+      WHERE NOT EXISTS (SELECT 1 FROM sales_return_sources s WHERE s.return_item_id = a.return_item_id)
+    )
   `).run()
 }
 

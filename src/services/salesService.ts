@@ -38,7 +38,13 @@ export async function getSalesOrder(id: number): Promise<SalesOrder> {
 
 export async function getSalesStats(): Promise<SalesStats> {
   try { return await apiGet<SalesStats>('/api/sales-orders/stats') }
-  catch { return { monthOrders: 0, monthQty: 0, monthAmountCents: 0, draftCount: 0 } }
+  catch {
+    return {
+      monthOrders: 0, monthQty: 0, monthAmountCents: 0,
+      draftCount: 0, outDraftCount: 0, returnDraftCount: 0,
+      debtAttentionCount: 0, debtAttentionOutCount: 0, debtAttentionReturnCount: 0,
+    }
+  }
 }
 
 /**
@@ -92,6 +98,11 @@ export async function prepareLedgerReturn(ledgerId: number): Promise<LedgerRetur
 /** 建退货草稿。需要 stock.inbound.approve（货回到库里，和入库审核同一类权力） */
 export async function createSalesReturn(data: SalesReturnDto): Promise<SalesOrder> {
   return apiPost<SalesOrder>('/api/sales-returns', data)
+}
+
+/** 改退货草稿（数量、单价、日期、原因、备注）。地址不能改。权限同建单 */
+export async function updateSalesReturn(id: number, data: Omit<SalesReturnDto, 'ledgerId'>): Promise<SalesOrder> {
+  return apiPut<SalesOrder>(`/api/sales-returns/${id}`, data)
 }
 
 /** 红冲预检。列出会回补的库存与关联的欠款流水，后者不会被自动撤销 */

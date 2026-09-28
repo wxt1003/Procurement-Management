@@ -1,0 +1,1014 @@
+<script setup lang="ts">
+/**
+ * 销售单据页 /sales-orders/:id（id = new 为新建出库单）。原型见 specs/002-inventory/prototypes/sales-v3.html。
+ *
+ * 一个页面看三种单据：出库单（草稿可编辑）、退货单、红冲单。
+ * **过账和「记 / 冲减欠款」只在这里发生**——列表不放快捷过账：过账前人得先看一眼单据内容。
+ * 退货页「保存并过账」也是跳到这里带 ?post=1，由这里走同一套过账确认。
+ *
+ * 欠款**预填 + 人工确认，不自动写账**：出库和欠款是两件事，赊销要记、现结不记，只有人知道
+ * 是哪种。出库问「记欠款」（正数），退货问「冲减欠款」（负数）——方向相反，不能共用一个弹窗，
+ * 共用过一次的结果是退货反而给客户加了欠款（生产库 debt_transactions #447）。
+ * 走地址账本的常规接口，不碰每日流水。
+ */
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import Button from 'primevue/button'
+import Select from 'primevue/select'
+import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
+import SalesStatusDot from '../components/sales/SalesStatusDot.vue'
+import SalesDebtBadge from '../components/sales/SalesDebtBadge.vue'
+import SalesOrderItemsEditor from '../components/sales/SalesOrderItemsEditor.vue'
+import ReversalConfirmModal from '../components/common/ReversalConfirmModal.vue'
+import { draftFromItem, lineCents, toItemDto, type SalesDraftItem } from '../components/sales/salesDraft'
+import {
+  createSalesOrder,
+  deleteSalesOrder,
+  getSalesOrder,
+  postSalesOrder,
+  previewSalesReversal,
+  reverseSalesOrder,
+  updateSalesOrder,
+  voidSalesOrder,
+} from '../services/salesService'
+import { createDebtTransaction, getCustomers, getLedgers, getLedgersByCustomer } from '../services/debtService'
+import { getStockNegativePolicy, getWarehouses } from '../services/stockService'
+import { usePermissions } from '../composables/usePermissions'
+import { useAppToast } from '../composables/useAppToast'
+import { useConfirmDialog } from '../composables/useConfirmDialog'
+import { priceChip, SALES_DOC_LABEL } from '../domain/salesPresentation'
+import { formatMoney, rmbUpper } from '../utils/money'
+import { todayIso } from '../utils/date'
+import type {
+  Customer,
+  Ledger,
+  SalesOrder,
+  SalesOrderItem,
+  SalesReversalPreview,
+  StockNegativePolicy,
+  Warehouse,
+} from '../types'
+
+const route = useRoute()
+const router = useRouter()
+const appToast = useAppToast()
+const { confirm, confirmDanger } = useConfirmDialog()
+const { canCreateOutbound, canApproveInbound, has } = usePermissions()
+const canReverse = computed(() => has('stock.reverse'))
+
+const order = ref<SalesOrder | null>(null)
+const loading = ref(false)
+const saving = ref(false)
+const busy = ref(false)
+
+const customers = ref<Customer[]>([])
+const ledgers = ref<Ledger[]>([])
+const warehouses = ref<Warehouse[]>([])
+const policy = ref<StockNegativePolicy>('WARN')
+
+const form = reactive({
+  date: todayIso(),
+  customerId: 0,
+  ledgerId: 0,
+  warehouseId: 0,
+  recipient: '',
+  recipientPhone: '',
+  remark: '',
+})
+const items = ref<SalesDraftItem[]>([])
+const editorRef = ref<InstanceType<typeof SalesOrderItemsEditor> | null>(null)
+
+const isNew = computed(() => String(route.params.id) === 'new')
+const docType = computed(() => order.value?.docType ?? 'OUT')
+/** 只有出库单草稿在这里编辑；退货草稿去退货页编辑，红冲单没有草稿态 */
+const editable = computed(() => isNew.value || (order.value?.status === 'DRAFT' && order.value.docType === 'OUT'))
+const posted = computed(() => order.value?.status === 'POSTED')
+
+const title = computed(() => {
+  if (order.value?.orderNo) return order.value.orderNo
+  if (isNew.value) return '新建销售出库单'
+  return `${SALES_DOC_LABEL[docType.value]}草稿`
+})
+
+/* ── 脏检查：离开或切到别的单据前提醒 ── */
+const snapshot = ref('')
+function serialize() {
+  return JSON.stringify({ form, items: items.value })
+}
+const dirty = computed(() => editable.value && snapshot.value !== '' && serialize() !== snapshot.value)
+function markClean() {
+  snapshot.value = serialize()
+}
+
+function confirmDiscard() {
+  if (!dirty.value) return Promise.resolve(true)
+  return new Promise<boolean>(resolve => {
+    confirm.require({
+      header: '有未保存的修改',
+      message: '离开后这些修改会丢失。',
+      icon: 'pi pi-exclamation-triangle',
+      rejectLabel: '继续编辑',
+      acceptLabel: '不保存离开',
+      acceptClass: 'p-button-danger',
+      accept: () => resolve(true),
+      reject: () => resolve(false),
+      onHide: () => resolve(false),
+    })
+  })
+}
+onBeforeRouteLeave(() => confirmDiscard())
+onBeforeRouteUpdate(() => confirmDiscard())
+
+/* ── 加载 ── */
+
+/**
+ * 可开单的送货地址：**已归档的滤掉**——归档账本记不了欠款，库存却照扣，选中它就是
+ * 「货发出去了、账记不上」的死局（后端建单时也会拦）。例外是这张单自己挂的那个账本：
+ * 它后来可能被归档了，滤掉的话送货地址会整个显示不出来。
+ */
+async function loadLedgers(customerId: number, keepLedgerId = 0) {
+  const all = customerId ? await getLedgersByCustomer(customerId) : []
+  ledgers.value = all.filter(l => l.status !== 'ARCHIVED' || l.id === keepLedgerId)
+  return all.length > 0 && ledgers.value.length === 0
+}
+
+function resetForm() {
+  form.date = todayIso()
+  form.customerId = 0
+  form.ledgerId = 0
+  form.warehouseId = warehouses.value.find(w => w.isDefault)?.id ?? warehouses.value[0]?.id ?? 0
+  form.recipient = ''
+  form.recipientPhone = ''
+  form.remark = ''
+  items.value = []
+  ledgers.value = []
+}
+
+function fillForm(source: SalesOrder) {
+  form.date = source.date
+  form.customerId = source.customerId
+  form.ledgerId = source.ledgerId
+  form.warehouseId = source.warehouseId
+  form.recipient = source.recipient
+  form.recipientPhone = source.recipientPhone
+  form.remark = source.remark
+  items.value = (source.items ?? []).map(draftFromItem)
+}
+
+async function load() {
+  // 只认 /sales-orders/new 与 /sales-orders/<数字>：离开本页时 params 监听会先看到下一个路由
+  if (!/^\/sales-orders\/(new|\d+)$/.test(route.path)) return
+  loading.value = true
+  try {
+    if (!warehouses.value.length) {
+      const [warehouseList, customerList, currentPolicy] = await Promise.all([
+        getWarehouses(), getCustomers(), getStockNegativePolicy(),
+      ])
+      warehouses.value = warehouseList
+      customers.value = customerList
+      policy.value = currentPolicy
+    }
+    if (isNew.value) {
+      order.value = null
+      resetForm()
+      await applyPrefillLedger(Number(route.query.ledgerId) || 0)
+    } else {
+      order.value = await getSalesOrder(Number(route.params.id))
+      if (editable.value) {
+        fillForm(order.value)
+        await loadLedgers(order.value.customerId, order.value.ledgerId)
+      }
+    }
+    markClean()
+  } catch (err) {
+    appToast.error('打开单据失败', err)
+    void router.replace('/sales-orders')
+    return
+  } finally {
+    loading.value = false
+  }
+  // 退货页「保存并过账」跳过来时带 ?post=1：直接进过账确认，用完把参数清掉，刷新不会再弹
+  if (route.query.post === '1' && order.value?.status === 'DRAFT') {
+    void router.replace({ query: { ...route.query, post: undefined } })
+    confirmPost()
+  }
+  if (isNew.value) void nextTick(() => editorRef.value?.focusCode())
+}
+
+/** 带 ?ledgerId= 进来（比如从别处「给这个地址开单」）：先定客户再定地址，顺序不能反 */
+async function applyPrefillLedger(ledgerId: number) {
+  if (!ledgerId) return
+  const hit = (await getLedgers()).find(l => l.id === ledgerId)
+  if (!hit) return
+  if (hit.status === 'ARCHIVED') {
+    appToast.warn('这个送货地址已归档', `「${hit.address}」已归档，不能开单。请另选地址，或先到「地址账本」恢复它。`, 6000)
+    return
+  }
+  form.customerId = hit.customerId
+  await loadLedgers(hit.customerId)
+  pickLedger(ledgerId)
+}
+
+/* ── 单头 ── */
+const customerOptions = computed(() => customers.value.map(c => ({
+  label: c.name,
+  value: c.id,
+  subtext: [c.phone, c.priceTier ? `价位 ${c.priceTier}` : ''].filter(Boolean).join(' · '),
+})))
+const ledgerOptions = computed(() => ledgers.value.map(l => ({
+  label: l.address,
+  value: l.id,
+  subtext: [l.status === 'ARCHIVED' ? '已归档' : '', l.recipient, l.recipientPhone].filter(Boolean).join(' · '),
+})))
+const selectedCustomer = computed(() => customers.value.find(c => c.id === form.customerId) ?? null)
+const selectedLedger = computed(() => ledgers.value.find(l => l.id === form.ledgerId) ?? null)
+const allLedgersArchived = ref(false)
+
+/** 换客户：地址清空重选；已录的明细单价不会自动重算（同一编号对不同客户是不同的价） */
+async function onCustomerChange() {
+  form.ledgerId = 0
+  form.recipient = ''
+  form.recipientPhone = ''
+  allLedgersArchived.value = await loadLedgers(form.customerId)
+  if (ledgers.value.length === 1) pickLedger(ledgers.value[0].id)
+  if (items.value.length > 0) {
+    appToast.info('客户已切换', '已录入的明细单价不会自动重算，如需按新客户取价请删行重录', 3500)
+  }
+}
+
+function pickLedger(ledgerId: number) {
+  form.ledgerId = ledgerId
+  const ledger = ledgers.value.find(l => l.id === ledgerId)
+  // 收货人和电话默认取地址账本，这张单可以单独改
+  form.recipient = ledger?.recipient ?? ''
+  form.recipientPhone = ledger?.recipientPhone ?? ledger?.phone ?? ''
+}
+
+const warehouseOptions = computed(() => warehouses.value.map(w => ({ label: w.name, value: w.id })))
+
+/* ── 合计与提示 ── */
+const draftTotals = computed(() => ({
+  qty: Math.round(items.value.reduce((sum, item) => sum + (Number(item.qty) || 0), 0) * 10000) / 10000,
+  cents: items.value.reduce((sum, item) => sum + lineCents(item), 0),
+}))
+
+/** 超出可用库存的行。拦不拦由负库存策略决定：禁止 → 不能过账；警告 → 过账后转负；关闭 → 不管 */
+const overLines = computed(() => (editable.value && policy.value !== 'OFF')
+  ? items.value.filter(item => item.qty > item.availableQty)
+  : [])
+
+/* ── 保存 ── */
+async function save(silent = false): Promise<boolean> {
+  if (saving.value || !editable.value) return false
+  if (!form.customerId) {
+    appToast.warn('请选择客户', '', 2500)
+    return false
+  }
+  if (!form.ledgerId) {
+    appToast.warn('请选择送货地址', '单据挂的是地址账本，欠款按地址记', 3000)
+    return false
+  }
+  saving.value = true
+  try {
+    const dto = {
+      date: form.date,
+      customerId: form.customerId,
+      ledgerId: form.ledgerId,
+      warehouseId: form.warehouseId,
+      recipient: form.recipient.trim(),
+      recipientPhone: form.recipientPhone.trim(),
+      remark: form.remark.trim(),
+      items: items.value.map(toItemDto),
+    }
+    const saved = order.value ? await updateSalesOrder(order.value.id, dto) : await createSalesOrder(dto)
+    order.value = saved
+    fillForm(saved)
+    markClean()
+    if (!silent) appToast.success('草稿已保存', '草稿不占单号，过账时才分配', 2500)
+    if (isNew.value) await router.replace(`/sales-orders/${saved.id}`)
+    return true
+  } catch (err) {
+    appToast.error('保存失败', err)
+    return false
+  } finally {
+    saving.value = false
+  }
+}
+
+/* ── 过账 ── */
+async function confirmPost() {
+  if (!canCreateOutbound.value) return
+  const isReturn = docType.value === 'RETURN'
+  if (editable.value) {
+    if (!items.value.length) {
+      appToast.warn('单据没有明细', '至少录入一行才能过账', 2500)
+      return
+    }
+    if (overLines.value.length && policy.value === 'FORBID') {
+      appToast.error(
+        '库存不足，不能过账',
+        `当前禁止负库存：${overLines.value.map(i => `${i.code}/${i.colorCode} 本单 ${i.qty}，可用 ${i.availableQty}`).join('；')}`,
+      )
+      return
+    }
+    // 先存再过账：过账的是库里的那张单，不是界面上还没保存的修改
+    if ((dirty.value || !order.value) && !(await save(true))) return
+  }
+  const target = order.value
+  if (!target) return
+  const warn = !isReturn && overLines.value.length
+    ? `\n\n注意：${overLines.value.length} 行超出可用库存，过账后结存会变成负数。`
+    : ''
+  confirmDanger({
+    header: isReturn ? '过账退货单' : '过账销售单',
+    message:
+      `${target.customerName} · ${target.address}\n`
+      + `${target.itemCount} 行明细，数量 ${target.totalQty}，${isReturn ? '退款' : '金额'} ¥${formatMoney(target.totalCents / 100)}。\n\n`
+      + (isReturn
+        ? '过账后库存回补，并分配正式单号（XSTHD），不可撤销。过账时会按地址再核一次可退量。'
+        : `过账后直接扣减「${target.warehouseName || '默认仓库'}」的库存，并分配正式单号（XSCKD），不可撤销——开错了只能开退货单或红冲。`)
+      + warn,
+    acceptLabel: '确认过账',
+    onAccept: () => doPost(target),
+  })
+}
+
+async function doPost(target: SalesOrder) {
+  busy.value = true
+  try {
+    const result = await postSalesOrder(target.id)
+    if (result.negativeLines.length > 0) {
+      // 「警告放行」策略下会走到这里。不能静默——库存已经是负的了
+      appToast.warn(
+        `已过账 ${result.order.orderNo}，但库存转负`,
+        result.negativeLines.map(line => `${line.code}/${line.colorCode} 结存 ${line.balanceQty}`).join('；'),
+        6000,
+      )
+    } else {
+      appToast.success(
+        target.docType === 'RETURN' ? '退货已过账，库存已回补' : '已过账出库',
+        `${result.order.orderNo} · ${target.itemCount} 行`, 3000,
+      )
+    }
+    order.value = await getSalesOrder(target.id)
+    markClean()
+    if (target.docType === 'RETURN') askOffsetDebt(order.value)
+    else askRecordDebt(order.value)
+  } catch (err) {
+    appToast.error('过账失败', err)
+  } finally {
+    busy.value = false
+  }
+}
+
+/* ── 欠款：预填 + 人工确认 ── */
+function askRecordDebt(target: SalesOrder) {
+  if (!target.ledgerId || target.totalCents <= 0) return
+  const amount = target.totalCents / 100
+  confirm.require({
+    header: '同时记一笔欠款？',
+    message:
+      `${target.customerName} · ${target.address}\n\n`
+      + `单号 ${target.orderNo}，金额 ¥${formatMoney(amount)}。\n\n`
+      + '赊销选「记入欠款」；客户当场结清的选「不记」。出库单已经过账，库存不受影响。',
+    icon: 'pi pi-question-circle',
+    acceptLabel: '记入欠款',
+    rejectLabel: '不记',
+    accept: () => writeDebt(target, amount, ''),
+  })
+}
+
+/**
+ * 退货冲减：沿用外部进销存留下的记法（欠款账本里已有 19 笔 XSTHD）——
+ * **类型「欠款」、金额为负、单号填退货单号**。
+ */
+function askOffsetDebt(target: SalesOrder) {
+  if (!target.ledgerId || target.totalCents <= 0) return
+  const amount = target.totalCents / 100
+  confirm.require({
+    header: '同时冲减这个地址的欠款？',
+    message:
+      `${target.customerName} · ${target.address}\n\n`
+      + `退货单 ${target.orderNo}，退款 ¥${formatMoney(amount)}。\n\n`
+      + `冲减后这个地址的欠款减少 ¥${formatMoney(amount)}（记一笔负数欠款）。如果已经当场退了现金，选「不冲减」。`,
+    icon: 'pi pi-question-circle',
+    acceptLabel: '冲减欠款',
+    rejectLabel: '不冲减',
+    accept: () => writeDebt(target, -amount, target.reason ? `退货：${target.reason}` : '退货'),
+  })
+}
+
+async function writeDebt(target: SalesOrder, amount: number, remark: string) {
+  try {
+    await createDebtTransaction({
+      ledgerId: target.ledgerId, type: 'DEBT', amount, date: target.date, orderNo: target.orderNo, remark,
+    })
+    appToast.success(amount > 0 ? '已记入欠款' : '已冲减欠款', `${target.customerName} ${yuan(Math.round(amount * 100))}`, 3000)
+    if (order.value?.id === target.id) order.value = await getSalesOrder(target.id)
+  } catch (err) {
+    // 记账失败不影响已经过账的单据，说清楚就行，别让人以为库存也回滚了；已归档的账本会走到这里
+    appToast.error(amount > 0 ? '欠款未记入（单据已过账，不受影响）' : '欠款未冲减（单据已过账，库存不受影响）', err)
+  }
+}
+
+/* ── 作废 / 删除 / 放弃 ── */
+function confirmVoid() {
+  const target = order.value
+  if (!target) return
+  confirmDanger({
+    header: '作废草稿',
+    message: `确认作废这张草稿（${target.customerName} · ${target.address}）？作废后不能再过账。`,
+    acceptLabel: '作废',
+    onAccept: async () => {
+      try {
+        order.value = await voidSalesOrder(target.id)
+        markClean()
+        appToast.info('已作废', target.customerName, 2000)
+      } catch (err) {
+        appToast.error('作废失败', err)
+      }
+    },
+  })
+}
+
+function confirmDelete() {
+  const target = order.value
+  if (!target) return
+  confirmDanger({
+    header: '删除空草稿',
+    message: `这张草稿没有明细（${target.customerName || '未选客户'}），直接删除？`,
+    onAccept: async () => {
+      try {
+        await deleteSalesOrder(target.id)
+        markClean()
+        appToast.info('已删除', target.customerName, 2000)
+        void router.replace('/sales-orders')
+      } catch (err) {
+        appToast.error('删除失败', err)
+      }
+    },
+  })
+}
+
+/* ── 红冲：先预检再确认。预检在「会退的比卖的多」这类情形直接抛错，那时不该弹确认框 ── */
+const reversalVisible = ref(false)
+const reversalPreview = ref<SalesReversalPreview | null>(null)
+const reversalBusy = ref(false)
+
+async function openReversal() {
+  if (!order.value) return
+  try {
+    reversalPreview.value = await previewSalesReversal(order.value.id)
+    reversalVisible.value = true
+  } catch (err) {
+    appToast.error('不能红冲这张单', err)
+  }
+}
+
+async function doReverse(payload: { reason: string; remark: string }) {
+  const preview = reversalPreview.value
+  if (!preview) return
+  reversalBusy.value = true
+  try {
+    const result = await reverseSalesOrder(preview.order.id, payload)
+    reversalVisible.value = false
+    appToast.success(
+      '已红冲',
+      `${preview.order.orderNo} → ${result.reversal.orderNo}，库存已回补`
+      + (preview.linkedDebts.length ? `。关联的 ${preview.linkedDebts.length} 笔欠款需要你到「地址账本」手工处理` : ''),
+      preview.linkedDebts.length ? 8000 : 4000,
+    )
+    order.value = await getSalesOrder(preview.order.id)
+  } catch (err) {
+    appToast.error('红冲失败', err)
+  } finally {
+    reversalBusy.value = false
+  }
+}
+
+/* ── 跳转 ── */
+function backToList() {
+  void router.push({ path: '/sales-orders', query: docType.value === 'RETURN' ? { tab: 'return' } : {} })
+}
+function openReturn() {
+  if (order.value) void router.push({ path: '/sales-orders/returns/new', query: { ledgerId: String(order.value.ledgerId) } })
+}
+function editReturn() {
+  if (order.value) void router.push(`/sales-orders/returns/${order.value.id}/edit`)
+}
+
+/* ── 查看态的派生数据 ── */
+/** 退货单各行来源快照的并集，按出现顺序去重 */
+const returnSources = computed(() => {
+  const seen = new Map<number, { orderId: number; orderNo: string; date: string }>()
+  for (const item of order.value?.items ?? []) {
+    for (const source of item.sources ?? []) if (!seen.has(source.orderId)) seen.set(source.orderId, source)
+  }
+  return [...seen.values()]
+})
+
+/** 金额（分）→「¥1,234.00」/「−¥80.00」：负号放在 ¥ 前面，冲减欠款是负数 */
+function yuan(cents: number) {
+  return `${cents < 0 ? '−' : ''}¥${formatMoney(Math.abs(cents) / 100)}`
+}
+
+function chipOf(item: SalesOrderItem) {
+  return priceChip(item, docType.value)
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && editable.value) {
+    event.preventDefault()
+    void save()
+  }
+}
+
+watch(() => route.params.id, () => { void load() })
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  void load()
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+</script>
+
+<template>
+  <div class="sd-page">
+    <nav class="sd-nav">
+      <button type="button" class="sd-back" @click="backToList">
+        <FluentIcon name="chevron-left" :size="14" />
+        <span>返回销售业务</span>
+      </button>
+      <span v-if="dirty" class="sd-dirty">有未保存的修改</span>
+    </nav>
+
+    <div v-if="loading" class="sd-loading">
+      <FluentIcon name="sync" :size="24" class="spin" />
+      <span>正在载入单据…</span>
+    </div>
+
+    <div v-else class="sd-layout">
+      <!-- ── 侧栏 ── -->
+      <aside class="sd-side">
+        <div class="sd-side-card">
+          <div class="sd-side-item">
+            <span class="sd-lbl">单据编号</span>
+            <span v-if="order?.orderNo" class="sd-side-no">{{ order.orderNo }}</span>
+            <span v-else class="muted">过账时自动分配</span>
+          </div>
+          <div class="sd-side-item">
+            <span class="sd-lbl">状态</span>
+            <SalesStatusDot v-if="order" :order="order" />
+            <span v-else class="muted">新建中</span>
+          </div>
+          <div v-if="order && posted && order.docType !== 'REVERSAL'" class="sd-side-item">
+            <span class="sd-lbl">地址账本欠款</span>
+            <SalesDebtBadge :order="order" />
+          </div>
+        </div>
+        <div class="sd-side-card">
+          <div class="sd-side-item">
+            <span class="sd-lbl">单据履历</span>
+            <div class="sd-timeline">
+              <div v-if="!order">录入中，还没保存</div>
+              <template v-else>
+                <div><b>{{ order.createdByName || '—' }}</b> 制单<br><span class="tnum">{{ order.createdAt }}</span></div>
+                <div v-if="order.postedAt"><b>{{ order.postedByName || '—' }}</b> 过账<br><span class="tnum">{{ order.postedAt }}</span></div>
+                <div v-if="order.reversedById" class="is-err-text">
+                  <b class="is-err-text">已红冲</b><br>
+                  <router-link :to="`/sales-orders/${order.reversedById}`" class="sd-link tnum">{{ order.reversedByNo }}</router-link>
+                </div>
+                <div v-if="order.status === 'VOID'"><b>已作废</b></div>
+              </template>
+            </div>
+          </div>
+          <div v-if="editable" class="sd-side-item is-split">
+            <span class="sd-lbl">快捷键</span>
+            <div class="sd-kbd-row"><span>保存草稿</span><span class="sd-kbd">Ctrl+S</span></div>
+            <div class="sd-kbd-row"><span>识别编号 / 加入明细</span><span class="sd-kbd">Enter</span></div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ── 单据 ── -->
+      <main class="sd-sheet">
+        <header class="sd-head">
+          <div>
+            <div class="sd-crumb"><span>进销存</span><span>/</span><span>销售业务</span><span>/</span><span>{{ SALES_DOC_LABEL[docType] }}</span></div>
+            <div class="sd-title">
+              <h1 :class="{ 'is-no': order?.orderNo }">{{ title }}</h1>
+              <SalesStatusDot v-if="order" :order="order" />
+            </div>
+          </div>
+
+          <div class="sd-actions">
+            <!-- 出库单草稿 -->
+            <template v-if="editable">
+              <Button v-if="!order" size="small" severity="secondary" outlined @click="backToList">放弃</Button>
+              <Button v-else-if="order.itemCount > 0" size="small" severity="danger" outlined @click="confirmVoid">作废草稿</Button>
+              <Button v-else size="small" severity="danger" outlined @click="confirmDelete">删除草稿</Button>
+              <Button size="small" severity="secondary" outlined :loading="saving" @click="save()">
+                <FluentIcon name="save" :size="13" />
+                <span>保存草稿</span>
+                <span class="sd-kbd">Ctrl+S</span>
+              </Button>
+              <Button
+                size="small" :disabled="!canCreateOutbound || busy || saving"
+                :title="canCreateOutbound ? '过账后直接扣减库存' : '需要「开销售出库单」权限'"
+                @click="confirmPost"
+              >
+                <FluentIcon name="checkmark" :size="13" />
+                <span>过账扣减库存</span>
+              </Button>
+            </template>
+
+            <!-- 退货单草稿 -->
+            <template v-else-if="order?.status === 'DRAFT' && order.docType === 'RETURN'">
+              <Button size="small" severity="danger" outlined @click="confirmVoid">作废草稿</Button>
+              <Button
+                size="small" severity="secondary" outlined :disabled="!canApproveInbound"
+                :title="canApproveInbound ? '改数量、单价、原因' : '需要「审核采购入库」权限——退货会让库存回补'"
+                @click="editReturn"
+              >
+                <FluentIcon name="edit" :size="13" />
+                <span>编辑</span>
+              </Button>
+              <Button
+                size="small" :disabled="!canCreateOutbound || busy"
+                :title="canCreateOutbound ? '过账后库存回补' : '需要「开销售出库单」权限'"
+                @click="confirmPost"
+              >
+                <FluentIcon name="checkmark" :size="13" />
+                <span>过账回补库存</span>
+              </Button>
+            </template>
+
+            <!-- 已过账、未红冲的出库单 -->
+            <template v-else-if="order && posted && order.docType === 'OUT' && !order.reversedById">
+              <Button
+                size="small" severity="secondary" outlined :disabled="!canApproveInbound"
+                :title="canApproveInbound
+                  ? '货真的出去过又回来了 → 退货。按地址开，可部分退、可多次退，计入销售统计'
+                  : '需要「审核采购入库」权限——退货会让库存回补'"
+                @click="openReturn"
+              >
+                <FluentIcon name="arrow-undo" :size="13" />
+                <span>开销售退货</span>
+              </Button>
+              <Button
+                size="small" severity="danger" outlined :disabled="!canReverse"
+                :title="canReverse ? '这张单从头到尾就是个错误 → 红冲。只能整单冲，原单从此只读' : '需要「红冲单据」权限'"
+                @click="openReversal"
+              >
+                <FluentIcon name="dismiss-circle" :size="13" />
+                <span>整单红冲</span>
+              </Button>
+            </template>
+          </div>
+        </header>
+
+        <!-- ── 提示条 ── -->
+        <div v-if="overLines.length" class="sd-callout" :class="policy === 'FORBID' ? 'is-danger' : 'is-warn'">
+          <div>
+            <strong>{{ overLines.length }} 行超出可用库存。</strong>
+            {{ policy === 'FORBID' ? '当前禁止负库存，改好之前不能过账。' : '当前是警告后放行，过账后这些编号的结存会变成负数。' }}
+            <ul>
+              <li v-for="item in overLines" :key="`${item.goodsId}|${item.colorCode}`" class="tnum">
+                {{ item.code }} / {{ item.colorCode }}：本单 {{ item.qty }}，可用 {{ item.availableQty }} {{ item.unit }}
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div v-if="order?.docType === 'RETURN' && order.status === 'DRAFT'" class="sd-callout is-info">
+          <div>过账时库存回补，并按地址再核一次可退量（草稿期间可能有别的退货先过账了）。要改数量或单价，点「编辑」。</div>
+        </div>
+        <div v-if="order?.reversedById" class="sd-callout is-danger">
+          <div>
+            这张单已被
+            <router-link :to="`/sales-orders/${order.reversedById}`" class="sd-link tnum">{{ order.reversedByNo }}</router-link>
+            红冲，库存已全部回补，原单从此只读。
+            <template v-if="order.debtState === 'hanging'">
+              <br><strong>关联的欠款流水（合计 {{ yuan(order.debtCents) }}）还在地址账本上。</strong>
+              红冲不会自动撤销欠款，请到「地址账本」手工处理。
+            </template>
+          </div>
+        </div>
+        <div v-if="order?.debtState === 'wrong'" class="sd-callout is-danger">
+          <div>
+            <strong>这张退货单关联的欠款是正数（合计 {{ yuan(order.debtCents) }}）</strong>，给客户多记了欠款。
+            退货冲减欠款应记为负数，请到「地址账本」手工更正。
+          </div>
+        </div>
+        <div v-if="order?.docType === 'REVERSAL'" class="sd-callout is-info">
+          <div>
+            红冲单是对原单
+            <router-link :to="`/sales-orders/${order.sourceOrderId}`" class="sd-link tnum">{{ order.sourceOrderNo }}</router-link>
+            的整单更正，两张单互相抵消，<strong>都不计入销售统计</strong>。
+          </div>
+        </div>
+
+        <!-- ══ 编辑态：出库单草稿 ══ -->
+        <template v-if="editable">
+          <section class="sd-body">
+            <div class="sd-grid">
+              <div class="sd-field">
+                <!-- 0 = 未选。下拉只把 null / 空串当「没选」，直接传 0 会显示成「0」 -->
+                <label>客户 <span class="sd-req">*</span></label>
+                <FbSearchSelect
+                  :model-value="form.customerId || null" :options="customerOptions" :allow-custom="false"
+                  @update:model-value="value => form.customerId = Number(value) || 0"
+                  placeholder="选择客户…" search-placeholder="输入客户名或电话…" @change="onCustomerChange"
+                />
+                <span v-if="selectedCustomer" class="sd-desc">
+                  {{ selectedCustomer.priceTier ? `价位 ${selectedCustomer.priceTier} · 按价位取价` : '无价位 · 按最近成交价取价' }}
+                </span>
+              </div>
+              <div class="sd-field">
+                <label>送货地址 <span class="sd-req">*</span></label>
+                <FbSearchSelect
+                  :model-value="form.ledgerId || null" :options="ledgerOptions" :allow-custom="false"
+                  :disabled="!form.customerId"
+                  :placeholder="form.customerId ? (allLedgersArchived ? '地址全部已归档' : '选择送货地址…') : '先选客户'"
+                  search-placeholder="输入地址关键字…"
+                  @update:model-value="value => pickLedger(Number(value) || 0)"
+                />
+                <span v-if="allLedgersArchived" class="sd-desc is-err">这个客户的地址全部已归档，不能开单。请先到「地址账本」恢复，或新建地址。</span>
+                <span v-else-if="selectedLedger?.status === 'ARCHIVED'" class="sd-desc is-err">这个地址已归档，保存会被拒绝，请换一个地址。</span>
+                <span v-else class="sd-desc">欠款按地址记账、对账</span>
+              </div>
+              <div class="sd-field">
+                <label>日期 <span class="sd-req">*</span></label>
+                <input v-model="form.date" type="date" class="sd-input tnum">
+              </div>
+              <div class="sd-field">
+                <label>收货人</label>
+                <input v-model="form.recipient" class="sd-input" placeholder="默认取地址账本">
+              </div>
+              <div class="sd-field">
+                <label>收货电话</label>
+                <input v-model="form.recipientPhone" class="sd-input tnum" placeholder="默认取地址账本">
+              </div>
+              <div class="sd-field">
+                <label>出库仓库</label>
+                <Select v-model="form.warehouseId" :options="warehouseOptions" option-label="label" option-value="value" class="sd-select" />
+              </div>
+              <div class="sd-field sd-span-3">
+                <label>备注</label>
+                <input v-model="form.remark" class="sd-input" placeholder="选填" maxlength="200">
+              </div>
+            </div>
+          </section>
+
+          <SalesOrderItemsEditor ref="editorRef" v-model="items" :customer-id="form.customerId" :warehouse-id="form.warehouseId" />
+
+          <section class="sd-totals">
+            <div>
+              <div class="sd-t-row"><span>行数</span><span class="val">{{ items.length }}</span></div>
+              <div class="sd-t-row"><span>数量合计</span><span class="val">{{ draftTotals.qty }}</span></div>
+            </div>
+            <div>
+              <div class="sd-t-row is-grand"><span>金额合计</span><span class="val">¥{{ formatMoney(draftTotals.cents / 100) }}</span></div>
+              <div class="sd-in-words">大写：{{ rmbUpper(draftTotals.cents) }}</div>
+            </div>
+          </section>
+        </template>
+
+        <!-- ══ 查看态 ══ -->
+        <template v-else-if="order">
+          <!-- 关联单据 -->
+          <section v-if="posted && order.docType !== 'REVERSAL'">
+            <div class="sd-sec-head">
+              <span>关联单据</span>
+              <span class="sd-hint">{{ order.docType === 'RETURN' ? '来源原单只用于追溯，退货不分摊到具体出库单' : '退货、红冲、欠款流水' }}</span>
+            </div>
+            <div class="sd-conn-grid">
+              <template v-if="order.docType === 'OUT'">
+                <div class="sd-conn-card">
+                  <h4>
+                    <span title="退货按地址开、不分摊到单；这里列的是把本单记为来源原单的退货单">引用本单的退货单</span>
+                    <span class="sd-count">{{ order.referencingReturns?.length ?? 0 }}</span>
+                  </h4>
+                  <div v-for="ret in order.referencingReturns ?? []" :key="ret.id" class="sd-conn-row">
+                    <router-link :to="`/sales-orders/${ret.id}`" class="sd-link tnum">{{ ret.orderNo }}</router-link>
+                    <span class="tnum muted">{{ ret.date }}</span>
+                  </div>
+                  <div v-if="!order.referencingReturns?.length" class="sd-conn-empty">没有</div>
+                </div>
+                <div class="sd-conn-card">
+                  <h4><span>红冲</span><span class="sd-count">{{ order.reversedById ? 1 : 0 }}</span></h4>
+                  <div v-if="order.reversedById" class="sd-conn-row">
+                    <router-link :to="`/sales-orders/${order.reversedById}`" class="sd-link tnum">{{ order.reversedByNo }}</router-link>
+                    <span class="muted">已冲销</span>
+                  </div>
+                  <div v-else class="sd-conn-empty">未红冲</div>
+                </div>
+              </template>
+              <div v-else class="sd-conn-card is-wide">
+                <h4><span>来源原单</span><span class="sd-count">{{ returnSources.length }}</span></h4>
+                <div v-for="source in returnSources" :key="source.orderId" class="sd-conn-row">
+                  <router-link :to="`/sales-orders/${source.orderId}`" class="sd-link tnum">{{ source.orderNo }}</router-link>
+                  <span class="tnum muted">{{ source.date }}</span>
+                </div>
+                <div v-if="!returnSources.length" class="sd-conn-empty">无</div>
+              </div>
+
+              <div class="sd-conn-card">
+                <h4><span>地址账本欠款</span><SalesDebtBadge :order="order" /></h4>
+                <div v-if="order.debtState === 'done' || order.debtState === 'hanging' || order.debtState === 'wrong'" class="sd-conn-row">
+                  <span class="muted">关联流水合计</span>
+                  <span class="tnum strong" :class="{ 'is-err-text': order.debtState !== 'done' }">{{ yuan(order.debtCents) }}</span>
+                </div>
+                <div v-if="order.debtState === 'none'" class="sd-conn-empty">
+                  <span>{{ order.docType === 'RETURN' ? '没有冲减欠款。当场退了现金的不用冲减。' : '没有记入欠款。现结的单不用记。' }}</span>
+                  <Button size="small" severity="secondary" outlined @click="order.docType === 'RETURN' ? askOffsetDebt(order) : askRecordDebt(order)">
+                    {{ order.docType === 'RETURN' ? '冲减欠款' : '记入欠款' }}
+                  </Button>
+                </div>
+                <div v-else-if="order.debtState === 'hanging'" class="sd-conn-empty is-wrong">原单已红冲，这些流水要到地址账本手工处理</div>
+                <div v-else-if="order.debtState === 'wrong'" class="sd-conn-empty is-wrong">退货应记负数，这里记成了正数</div>
+                <div v-else-if="order.debtState === 'na'" class="sd-conn-empty">不涉及欠款</div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 单头 -->
+          <section class="sd-body">
+            <div class="sd-grid">
+              <div class="sd-field"><label>客户</label><div class="sd-val">{{ order.customerName || '—' }}</div></div>
+              <div class="sd-field"><label>送货地址</label><div class="sd-val">{{ order.address || '—' }}</div></div>
+              <div class="sd-field"><label>日期</label><div class="sd-val tnum">{{ order.date }}</div></div>
+              <div class="sd-field"><label>收货人</label><div class="sd-val">{{ order.recipient || '—' }}</div></div>
+              <div class="sd-field"><label>联系电话</label><div class="sd-val tnum">{{ order.recipientPhone || '—' }}</div></div>
+              <div class="sd-field">
+                <label>{{ order.docType === 'OUT' ? '出库仓库' : '入库仓库' }}</label>
+                <div class="sd-val">{{ order.warehouseName || '—' }}</div>
+              </div>
+              <div v-if="order.docType === 'RETURN'" class="sd-field"><label>退货原因</label><div class="sd-val">{{ order.reason || '—' }}</div></div>
+              <template v-if="order.docType === 'REVERSAL'">
+                <div class="sd-field">
+                  <label>原单</label>
+                  <div class="sd-val"><router-link :to="`/sales-orders/${order.sourceOrderId}`" class="sd-link tnum">{{ order.sourceOrderNo }}</router-link></div>
+                </div>
+                <div class="sd-field"><label>红冲原因</label><div class="sd-val">{{ order.reason || '—' }}</div></div>
+              </template>
+              <div v-if="order.remark" class="sd-field sd-span-3"><label>备注</label><div class="sd-val">{{ order.remark }}</div></div>
+            </div>
+          </section>
+
+          <!-- 出库明细 -->
+          <section v-if="order.docType === 'OUT'">
+            <div class="sd-sec-head">
+              <span>出库明细</span>
+              <span class="sd-hint">{{ posted ? '已过账，只读 · 库位是过账时的批次库位' : '' }}</span>
+            </div>
+            <div class="sd-table-scroll"><table class="sd-table">
+              <colgroup>
+                <col style="width: 40px"><col style="width: 92px"><col><col style="width: 56px"><col style="width: 76px">
+                <col style="width: 96px"><col style="width: 150px"><col style="width: 100px"><col style="width: 140px">
+              </colgroup>
+              <thead>
+                <tr><th class="num">#</th><th>编号</th><th>品牌 / 规格</th><th>色号</th><th>库位</th><th class="num">出库量</th><th class="num">单价</th><th class="num">金额</th><th>备注</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="(item, index) in order.items ?? []" :key="item.id">
+                  <td class="num muted">{{ index + 1 }}</td>
+                  <td class="strong tnum">{{ item.code }}</td>
+                  <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
+                  <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ item.colorCode }}</span></td>
+                  <td>
+                    <span v-if="item.location" class="sd-loc">{{ item.location }}</span>
+                    <span v-else class="sd-loc-none">未记库位</span>
+                  </td>
+                  <td class="num">{{ item.qty }} <span class="muted">{{ item.unit }}</span></td>
+                  <td class="num">
+                    <span class="sd-price">
+                      ¥{{ formatMoney(item.priceCents / 100) }}
+                      <span v-if="chipOf(item)" class="sd-chip" :class="`is-${chipOf(item)!.tone}`" :title="chipOf(item)!.title || undefined">{{ chipOf(item)!.label }}</span>
+                    </span>
+                  </td>
+                  <td class="num strong">¥{{ formatMoney(item.amountCents / 100) }}</td>
+                  <td class="ellipsis muted" :title="item.remark">{{ item.remark || '—' }}</td>
+                </tr>
+              </tbody>
+            </table></div>
+          </section>
+
+          <!-- 退货明细（来源原单跟在每行下面） -->
+          <section v-else-if="order.docType === 'RETURN'">
+            <div class="sd-sec-head">
+              <span>退货明细</span>
+              <span class="sd-hint">{{ posted ? '已过账，库存已回补' : '过账后库存回补' }}</span>
+            </div>
+            <div class="sd-table-scroll"><table class="sd-table">
+              <colgroup>
+                <col style="width: 48px"><col style="width: 100px"><col><col style="width: 64px">
+                <col style="width: 110px"><col style="width: 180px"><col style="width: 120px">
+              </colgroup>
+              <thead>
+                <tr><th class="num">#</th><th>编号</th><th>品牌 / 规格</th><th>色号</th><th class="num">退货量</th><th class="num">单价</th><th class="num">退款</th></tr>
+              </thead>
+              <tbody>
+                <template v-for="(item, index) in order.items ?? []" :key="item.id">
+                  <tr>
+                    <td class="num muted">{{ index + 1 }}</td>
+                    <td class="strong tnum">{{ item.code }}</td>
+                    <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
+                    <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ item.colorCode }}</span></td>
+                    <td class="num is-back">+{{ item.qty }} <span class="muted">{{ item.unit }}</span></td>
+                    <td class="num">
+                      <span class="sd-price">
+                        ¥{{ formatMoney(item.priceCents / 100) }}
+                        <span v-if="chipOf(item)" class="sd-chip" :class="`is-${chipOf(item)!.tone}`" :title="chipOf(item)!.title || undefined">{{ chipOf(item)!.label }}</span>
+                      </span>
+                    </td>
+                    <td class="num strong">−¥{{ formatMoney(item.amountCents / 100) }}</td>
+                  </tr>
+                  <tr class="is-sub">
+                    <td />
+                    <td colspan="6">
+                      <div class="sd-alloc">
+                        <div class="sd-alloc-title">来源原单（这个地址卖出过该编号色号的出库单，最近的在前 · 只用于追溯，不分摊）</div>
+                        <div v-for="source in item.sources ?? []" :key="source.orderId" class="sd-alloc-line">
+                          <router-link :to="`/sales-orders/${source.orderId}`" class="sd-link tnum">{{ source.orderNo }}</router-link>
+                          <span class="muted">{{ source.date }}</span>
+                        </div>
+                        <div v-if="!item.sources?.length" class="muted">无</div>
+                      </div>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table></div>
+          </section>
+
+          <!-- 红冲回补明细 -->
+          <section v-else>
+            <div class="sd-sec-head"><span>回补明细</span><span class="sd-hint">与原单逐行相同，库存全部加回</span></div>
+            <div class="sd-table-scroll"><table class="sd-table">
+              <colgroup>
+                <col style="width: 48px"><col style="width: 100px"><col><col style="width: 64px">
+                <col style="width: 110px"><col style="width: 120px"><col style="width: 120px">
+              </colgroup>
+              <thead>
+                <tr><th class="num">#</th><th>编号</th><th>品牌 / 规格</th><th>色号</th><th class="num">回补量</th><th class="num">单价</th><th class="num">金额</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="(item, index) in order.items ?? []" :key="item.id">
+                  <td class="num muted">{{ index + 1 }}</td>
+                  <td class="strong tnum">{{ item.code }}</td>
+                  <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
+                  <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ item.colorCode }}</span></td>
+                  <td class="num is-back">+{{ item.qty }} <span class="muted">{{ item.unit }}</span></td>
+                  <td class="num">¥{{ formatMoney(item.priceCents / 100) }}</td>
+                  <td class="num">¥{{ formatMoney(item.amountCents / 100) }}</td>
+                </tr>
+              </tbody>
+            </table></div>
+          </section>
+
+          <!-- 合计 -->
+          <section class="sd-totals">
+            <div>
+              <div class="sd-t-row"><span>行数</span><span class="val">{{ order.itemCount }}</span></div>
+              <div class="sd-t-row">
+                <span>{{ order.docType === 'OUT' ? '出库数量' : order.docType === 'RETURN' ? '退货数量' : '回补数量' }}</span>
+                <span class="val" :class="{ 'is-back': order.docType !== 'OUT' }">{{ order.docType === 'OUT' ? '' : '+' }}{{ order.totalQty }}</span>
+              </div>
+            </div>
+            <div>
+              <div class="sd-t-row is-grand">
+                <span>{{ order.docType === 'OUT' ? (order.reversedById ? '金额合计（已红冲）' : '金额合计') : order.docType === 'RETURN' ? '退款合计' : '冲销金额' }}</span>
+                <span class="val">
+                  <s v-if="order.reversedById">¥{{ formatMoney(order.totalCents / 100) }}</s>
+                  <template v-else-if="order.docType === 'RETURN'">−¥{{ formatMoney(order.totalCents / 100) }}</template>
+                  <span v-else-if="order.docType === 'REVERSAL'" class="muted">(¥{{ formatMoney(order.totalCents / 100) }})</span>
+                  <template v-else>¥{{ formatMoney(order.totalCents / 100) }}</template>
+                </span>
+              </div>
+              <div class="sd-in-words">{{ order.docType === 'REVERSAL' ? '不计入销售统计' : `大写：${rmbUpper(order.totalCents)}` }}</div>
+            </div>
+          </section>
+        </template>
+      </main>
+    </div>
+
+    <ReversalConfirmModal
+      v-if="reversalPreview"
+      :visible="reversalVisible"
+      kind="sales"
+      :order-no="reversalPreview.order.orderNo"
+      :party-name="reversalPreview.order.customerName"
+      :stock-lines="reversalPreview.stockLines"
+      :linked-debts="reversalPreview.linkedDebts"
+      :busy="reversalBusy"
+      @confirm="doReverse"
+      @close="reversalVisible = false"
+    />
+  </div>
+</template>
+
+<style scoped src="../components/sales/sales-doc.css"></style>
+<style scoped>
+.sd-select { width: 100%; }
+.sd-actions :deep(.p-button) { gap: 6px; }
+.sd-actions .sd-kbd { margin-left: 2px; }
+</style>

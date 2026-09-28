@@ -24,7 +24,7 @@ import {
 } from '../services/stockInboundService'
 import { usePermissions } from '../composables/usePermissions'
 import { useAppToast } from '../composables/useAppToast'
-import { formatMoney } from '../utils/money'
+import { formatMoney, rmbUpper } from '../utils/money'
 import type {
   InboundDocType,
   InboundReversalPreview,
@@ -134,37 +134,6 @@ async function doReverse(payload: { reason: string; remark: string }) {
 const reversalStockLines = computed<ReversalStockLine[]>(() => {
   return reversalPreview.value?.stockLines ?? []
 })
-
-/* ── 金额大写工具 ── */
-function rmbUpper(cents: number): string {
-  const D = '零壹贰叁肆伍陆柒捌玖', U = ['', '拾', '佰', '仟'], B = ['', '万', '亿']
-  const neg = cents < 0
-  cents = Math.abs(Math.round(cents))
-  const n = Math.floor(cents / 100), jiao = Math.floor((cents % 100) / 10), fen = cents % 10
-  const str = String(n)
-  let s = '', zero = false
-  for (let i = 0; i < str.length; i++) {
-    const d = +str[i], p = str.length - 1 - i, q = p % 4
-    if (d === 0) zero = true
-    else {
-      if (zero && s) s += '零'
-      zero = false
-      s += D[d] + U[q]
-    }
-    if (q === 0 && p > 0 && +str.slice(Math.max(0, i - 3), i + 1) > 0) {
-      s += B[p / 4]
-      zero = false
-    }
-  }
-  if (!s) s = '零'
-  s += '元'
-  if (!jiao && !fen) s += '整'
-  else {
-    s += jiao ? D[jiao] + '角' : '零'
-    s += fen ? D[fen] + '分' : '整'
-  }
-  return (neg ? '负' : '') + s
-}
 
 watch(orderId, () => { void fetchOrder() })
 onMounted(() => { void fetchOrder() })

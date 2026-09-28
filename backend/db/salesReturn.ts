@@ -11,12 +11,13 @@
  *
  * 一句话判断：「货真的出去过又回来了」→ 退货；「这张单就是个错误」→ 红冲。
  *
- * **退货按地址开**（2026-09-23 按用户实际业务改）：一个工地完工后余料一起退回，
- * 跨很多张销售单。退货员只填编号和数量，出自哪几张原单由系统按「最近的先退」
- * 分摊，记在 sales_return_allocations 里；每一片按它当初卖的价退款。
+ * **退货按地址开、不分摊到出库单**（2026-09-30 按用户实际业务改）：一个工地完工后
+ * 余料一起退回，跨很多张销售单。可退量按「地址 × 编号 × 色号」汇总（累计已售 − 已退）；
+ * 单价默认取这个地址最近一次出货的价，退货员可以改。每行记一份「来源原单」快照
+ * （sales_return_sources），只用于追溯，不参与可退量计算。
  *
  * 建单在这里，**过账仍走 `sales.ts` 的 `postSalesOrder()`**——负库存策略、
- * 幂等唯一索引、单号分配都在那一条路径上，不在这里另开一条。
+ * 幂等唯一索引、单号分配、过账前的可退量复核都在那一条路径上，不在这里另开一条。
  *
  * 依赖方向：goods ← stock ← pricing ← sales ← salesReturn。
  */
@@ -37,13 +38,16 @@ import {
   writeLog,
 } from './log'
 import {
+  getLedgerLineQty,
   getSalesOrder,
   postSalesOrder,
+  requireDraft,
   roundQty,
   type SalesOrder,
 } from './sales'
 import {
   getDefaultWarehouseId,
+  normalizeColorCode,
 } from './stock'
 
 /* ── 按地址准备退货 ───────────────────────────────────────── */
@@ -56,7 +60,7 @@ import {
  * 打印时 5 个编号还可能拆成 5 张退货单。所以：
  *
  * · 退货员只看到这个地址「卖出过什么、还能退多少」，按「编号 × 色号」汇总；
- * · 填的是「这个编号退多少」，出自哪几张原单由系统分摊（见 allocateLifo）；
+ * · 填的是「这个编号退多少、按什么价退」，不追究出自哪一张原单；
  * · 一次退货只出一张 XSTHD 单。
  *
  * 为什么是地址而不是客户：欠款按地址账本记，退货冲减欠款也必须落到具体地址上。
@@ -68,9 +72,6 @@ export interface ReturnSourceLine {
   orderNo: string
   date: string
   soldQty: number
-  returnedQty: number
-  returnableQty: number
-  /** 原单价，退款按它算 */
   priceCents: number
 }
 
@@ -84,7 +85,10 @@ export interface LedgerReturnableLine {
   soldQty: number
   returnedQty: number
   returnableQty: number
-  /** 来源行，**最近的在前**——分摊时就按这个顺序先退 */
+  /** 默认退货单价：这个地址最近一次出货的单价 */
+  lastPriceCents: number
+  lastOrderNo: string
+  /** 来源原单，**最近的在前**。只用于追溯和取默认单价 */
   sources: ReturnSourceLine[]
 }
 
@@ -93,6 +97,8 @@ export interface LedgerReturnable {
   customerId: number
   customerName: string
   address: string
+  /** 已归档的账本也能退货（工地完工 → 退余料 → 归档，顺序不一定），只是不能再冲减欠款 */
+  ledgerStatus: string
   lines: LedgerReturnableLine[]
   totalReturnableQty: number
 }
@@ -101,13 +107,13 @@ export function prepareLedgerReturn(db: AppDatabase, ledgerId: number): LedgerRe
   const id = readPositiveNumber(ledgerId) ?? 0
   if (!id) throw createValidationError('请先选择送货地址')
   const ledger = db.prepare(`
-    SELECT l.id, l.customer_id, l.address, c.name AS customer_name
+    SELECT l.id, l.customer_id, l.address, l.status, c.name AS customer_name
     FROM debt_ledgers l LEFT JOIN debt_customers c ON c.id = l.customer_id
     WHERE l.id = ?
   `).get(id) as Record<string, unknown> | undefined
   if (!ledger) throw createValidationError(`地址账本不存在（ID:${id}）`)
 
-  // 只算已过账、没被红冲的出库单：草稿的货没出去过，红冲的单等于从没发生
+  // 只列已过账、没被红冲的出库单：草稿的货没出去过，红冲的单等于从没发生
   const soldRows = db.prepare(`
     SELECT i.id AS item_id, i.goods_id, i.code, i.spec, i.unit, i.color_code, i.qty, i.price_cents,
            o.id AS order_id, o.order_no, o.date
@@ -116,8 +122,7 @@ export function prepareLedgerReturn(db: AppDatabase, ledgerId: number): LedgerRe
     WHERE o.ledger_id = ? AND o.doc_type = 'OUT' AND o.status = 'POSTED' AND o.reversed_by_id = 0
     ORDER BY o.date DESC, o.id DESC, i.id DESC
   `).all(id) as Record<string, unknown>[]
-
-  const returned = returnedQtyBySource(db, soldRows.map(row => Number(row.item_id)))
+  const qtyMap = getLedgerLineQty(db, id)
 
   const groups = new Map<string, LedgerReturnableLine>()
   for (const row of soldRows) {
@@ -126,34 +131,31 @@ export function prepareLedgerReturn(db: AppDatabase, ledgerId: number): LedgerRe
     const key = `${goodsId}|${colorCode}`
     let line = groups.get(key)
     if (!line) {
+      const qty = qtyMap.get(key) ?? { sold: 0, returned: 0 }
+      // soldRows 按「最近的在前」排，第一次碰到的就是最近一次出货
       line = {
         goodsId,
         code: String(row.code ?? ''),
         spec: String(row.spec ?? ''),
         unit: String(row.unit ?? ''),
         colorCode,
-        soldQty: 0,
-        returnedQty: 0,
-        returnableQty: 0,
+        soldQty: qty.sold,
+        returnedQty: qty.returned,
+        returnableQty: roundQty(qty.sold - qty.returned),
+        lastPriceCents: Number(row.price_cents ?? 0),
+        lastOrderNo: String(row.order_no ?? ''),
         sources: [],
       }
       groups.set(key, line)
     }
-    const soldQty = roundQty(Number(row.qty ?? 0))
-    const returnedQty = roundQty(returned.get(Number(row.item_id)) ?? 0)
     line.sources.push({
       sourceItemId: Number(row.item_id),
       orderId: Number(row.order_id),
       orderNo: String(row.order_no ?? ''),
       date: String(row.date ?? ''),
-      soldQty,
-      returnedQty,
-      returnableQty: roundQty(soldQty - returnedQty),
+      soldQty: roundQty(Number(row.qty ?? 0)),
       priceCents: Number(row.price_cents ?? 0),
     })
-    line.soldQty = roundQty(line.soldQty + soldQty)
-    line.returnedQty = roundQty(line.returnedQty + returnedQty)
-    line.returnableQty = roundQty(line.returnableQty + soldQty - returnedQty)
   }
 
   const lines = [...groups.values()].sort((a, b) =>
@@ -163,52 +165,13 @@ export function prepareLedgerReturn(db: AppDatabase, ledgerId: number): LedgerRe
     customerId: Number(ledger.customer_id ?? 0),
     customerName: String(ledger.customer_name ?? ''),
     address: String(ledger.address ?? ''),
+    ledgerStatus: String(ledger.status ?? 'ACTIVE'),
     lines,
-    totalReturnableQty: roundQty(lines.reduce((sum, line) => sum + line.returnableQty, 0)),
+    totalReturnableQty: roundQty(lines.reduce((sum, line) => sum + Math.max(0, line.returnableQty), 0)),
   }
 }
 
-/**
- * 各原单行的**已过账**退货量。只认分摊表——那是已退量的唯一依据。
- * 草稿退货不算：草稿的货还没真正退回来，算进去会让同时开的两张草稿互相卡住。
- * 过账时会再校验一次（sales.ts 的 assertReturnAllocationsValid），两张草稿不会一起超退。
- */
-function returnedQtyBySource(db: AppDatabase, sourceItemIds: number[]) {
-  const result = new Map<number, number>()
-  if (sourceItemIds.length === 0) return result
-  const rows = db.prepare(`
-    SELECT a.source_item_id AS id, COALESCE(SUM(a.qty), 0) AS qty
-    FROM sales_return_allocations a
-    JOIN sales_order_items ri ON ri.id = a.return_item_id
-    JOIN sales_orders r ON r.id = ri.order_id
-    WHERE r.doc_type = 'RETURN' AND r.status = 'POSTED'
-      AND a.source_item_id IN (SELECT value FROM json_each(?))
-    GROUP BY a.source_item_id
-  `).all(JSON.stringify(sourceItemIds)) as Array<{ id: number; qty: number }>
-  for (const row of rows) result.set(Number(row.id), Number(row.qty))
-  return result
-}
-
-/**
- * 把一行退货量分摊到原单行上：**最近的销售单先退**。
- *
- * 完工退回的余料，通常就是最后几批送过去、还没用完的货。每一片按它当初
- * 卖的价退款，所以同一编号卖过不同价时，一行退货会是「混合单价」。
- */
-export function allocateLifo(sources: ReturnSourceLine[], qty: number) {
-  const allocations: Array<{ source: ReturnSourceLine; qty: number; amountCents: number }> = []
-  let left = roundQty(qty)
-  for (const source of sources) {
-    if (left <= 0) break
-    if (source.returnableQty <= 0) continue
-    const take = roundQty(Math.min(left, source.returnableQty))
-    allocations.push({ source, qty: take, amountCents: Math.round(source.priceCents * take) })
-    left = roundQty(left - take)
-  }
-  return { allocations, unallocated: left }
-}
-
-/* ── 建退货单 ─────────────────────────────────────────────── */
+/* ── 建 / 改退货单 ────────────────────────────────────────── */
 
 /**
  * 按地址开一张销售退货草稿。
@@ -216,7 +179,7 @@ export function allocateLifo(sources: ReturnSourceLine[], qty: number) {
  * 硬约束都在这里挡死：
  * 1. 只能退这个地址**卖出过**的「编号 × 色号」——色号必须是当初发出去的批次。
  * 2. 每个「编号 × 色号」的退货量 ≤ 该地址累计卖出 − 累计已退。
- * 3. 单价不重新取价，按分摊到的原单行各自的价退。
+ * 3. 单价不传就取这个地址最近一次出货价；传了就按传的（允许为 0，不允许为负）。
  *
  * 退货原因选填，95% 的情况是「完工退货」。
  */
@@ -224,39 +187,7 @@ export function createSalesReturn(db: AppDatabase, input: SalesReturnInput): Sal
   const create = db.transaction((data: SalesReturnInput) => {
     const ledgerId = readPositiveNumber(data.ledgerId) ?? 0
     if (!ledgerId) throw createValidationError('请先选择送货地址——退货按地址开')
-
-    const prepared = prepareLedgerReturn(db, ledgerId)
-    const requested = Array.isArray(data.lines) ? data.lines as Array<Record<string, unknown>> : []
-    const lineMap = new Map(prepared.lines.map(line => [`${line.goodsId}|${line.colorCode}`, line]))
-
-    type Row = { line: LedgerReturnableLine; qty: number; allocations: ReturnType<typeof allocateLifo>['allocations'] }
-    const seen = new Set<string>()
-    const rows: Row[] = []
-    for (const raw of requested) {
-      const qty = roundQty(readNumber(raw?.qty))
-      if (!(qty > 0)) continue  // 没填退货量的行直接跳过，不当成错误
-
-      const goodsId = readPositiveNumber(raw?.goodsId) ?? 0
-      const colorCode = String(raw?.colorCode ?? '').trim() || 'DF'
-      const key = `${goodsId}|${colorCode}`
-      const line = lineMap.get(key)
-      if (!line) {
-        throw createValidationError(
-          `这个地址没有卖出过该编号的色号 ${colorCode}。退回的货必须是当初发出去的那一批`,
-        )
-      }
-      if (seen.has(key)) throw createValidationError(`${line.code}（色号 ${colorCode}）重复出现`)
-      seen.add(key)
-
-      if (qty > line.returnableQty) {
-        throw createValidationError(
-          `${line.code}（色号 ${colorCode}）最多还能退 ${line.returnableQty}，本次填了 ${qty}。`
-          + `这个地址累计卖出 ${line.soldQty}，已退 ${line.returnedQty}。`,
-        )
-      }
-      rows.push({ line, qty, allocations: allocateLifo(line.sources, qty).allocations })
-    }
-    if (rows.length === 0) throw createValidationError('没有填任何退货量')
+    const rows = resolveReturnLines(db, ledgerId, data.lines)
 
     const ledger = db.prepare(`
       SELECT l.id, l.customer_id, l.address, l.recipient, l.recipient_phone,
@@ -283,50 +214,136 @@ export function createSalesReturn(db: AppDatabase, input: SalesReturnInput): Sal
       readPositiveNumber(data.operatorId) ?? 0, now, now,
     )
     const orderId = Number(result.lastInsertRowid)
+    writeReturnItems(db, orderId, rows)
 
-    const insertItem = db.prepare(`
-      INSERT INTO sales_order_items
-        (order_id, goods_id, code, spec, color_code, unit, qty,
-         price_cents, amount_cents, price_source, price_source_note, remark, source_item_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'MANUAL', ?, '', 0)
-    `)
-    const insertAlloc = db.prepare(`
-      INSERT INTO sales_return_allocations (return_item_id, source_item_id, qty, price_cents, amount_cents)
-      VALUES (?, ?, ?, ?, ?)
-    `)
-
-    let totalQty = 0
-    let totalCents = 0
-    for (const { line, qty, allocations } of rows) {
-      const amountCents = allocations.reduce((sum, a) => sum + a.amountCents, 0)
-      const prices = new Set(allocations.map(a => a.source.priceCents))
-      // 行上的单价只是展示用的均价；金额以分摊明细逐笔相加为准，不用单价 × 数量反推
-      const avgPrice = Math.round(amountCents / qty)
-      const note = prices.size > 1 ? '混合单价 · 按原单逐笔' : '原单价'
-      const itemId = Number(insertItem.run(
-        orderId, line.goodsId, line.code, line.spec, line.colorCode, line.unit, qty,
-        avgPrice, amountCents, note,
-      ).lastInsertRowid)
-      for (const a of allocations) {
-        insertAlloc.run(itemId, a.source.sourceItemId, a.qty, a.source.priceCents, a.amountCents)
-      }
-      totalQty += qty
-      totalCents += amountCents
-    }
-    db.prepare('UPDATE sales_orders SET total_cents = ?, total_qty = ?, updated_at = ? WHERE id = ?')
-      .run(totalCents, roundQty(totalQty), nowLocal(), orderId)
-
-    const sourceOrders = new Set(rows.flatMap(r => r.allocations.map(a => a.source.orderNo)))
     writeLog(
       db,
       `新建销售退货草稿：<strong>${escapeHtml(String(ledger.customer_name ?? ''))}</strong>`
-      + ` · ${escapeHtml(String(ledger.address ?? ''))}，${rows.length} 行，涉及原单 ${sourceOrders.size} 张`
+      + ` · ${escapeHtml(String(ledger.address ?? ''))}，${rows.length} 行`
       + (reason ? `，原因：${escapeHtml(reason)}` : ''),
       'other',
     )
     return getSalesOrder(db, orderId)
   })
   return create(input)
+}
+
+/**
+ * 改退货草稿：日期、原因、备注、明细（数量与单价）。地址不能改——换地址等于换一张单，
+ * 可退清单、来源原单、欠款冲减的账本全都跟着变，删了重开更不容易出错。
+ */
+export function updateSalesReturn(db: AppDatabase, id: number, input: SalesReturnInput): SalesOrder {
+  const update = db.transaction((orderId: number, data: SalesReturnInput) => {
+    const before = requireDraft(db, orderId, '修改')
+    if (String(before.doc_type ?? '') !== 'RETURN') throw createValidationError('这张单不是退货单')
+    const ledgerId = Number(before.ledger_id ?? 0)
+    const requested = readPositiveNumber(data.ledgerId)
+    if (requested && requested !== ledgerId) {
+      throw createValidationError('退货单的地址不能修改，请删除这张草稿后重新开')
+    }
+
+    db.prepare(`
+      UPDATE sales_orders SET date = ?, reason = ?, remark = ?, updated_at = ? WHERE id = ?
+    `).run(
+      normalizeIsoDate(data.date ?? before.date),
+      data.reason === undefined ? String(before.reason ?? '') : String(data.reason ?? '').trim(),
+      data.remark === undefined ? String(before.remark ?? '') : String(data.remark ?? '').trim(),
+      nowLocal(), orderId,
+    )
+    if (data.lines !== undefined) {
+      const rows = resolveReturnLines(db, ledgerId, data.lines)
+      // 来源快照挂在明细行上，ON DELETE CASCADE 一起清掉
+      db.prepare('DELETE FROM sales_order_items WHERE order_id = ?').run(orderId)
+      writeReturnItems(db, orderId, rows)
+    }
+    return getSalesOrder(db, orderId)
+  })
+  return update(id, input)
+}
+
+type ResolvedReturnLine = {
+  line: LedgerReturnableLine
+  qty: number
+  priceCents: number
+  priceEdited: boolean
+}
+
+/** 逐行校验退货请求：卖出过、没超退、单价合法。没填退货量的行直接跳过，不当成错误 */
+function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): ResolvedReturnLine[] {
+  const prepared = prepareLedgerReturn(db, ledgerId)
+  const lineMap = new Map(prepared.lines.map(line => [`${line.goodsId}|${line.colorCode}`, line]))
+  const requested = Array.isArray(lines) ? lines as Array<Record<string, unknown>> : []
+
+  const seen = new Set<string>()
+  const rows: ResolvedReturnLine[] = []
+  for (const raw of requested) {
+    const qty = roundQty(readNumber(raw?.qty))
+    if (!(qty > 0)) continue
+
+    const goodsId = readPositiveNumber(raw?.goodsId) ?? 0
+    const colorCode = normalizeColorCode(raw?.colorCode)
+    const key = `${goodsId}|${colorCode}`
+    const line = lineMap.get(key)
+    if (!line) {
+      throw createValidationError(
+        `这个地址没有卖出过该编号的色号 ${colorCode}。退回的货必须是当初发出去的那一批`,
+      )
+    }
+    if (seen.has(key)) throw createValidationError(`${line.code}（色号 ${colorCode}）重复出现`)
+    seen.add(key)
+
+    if (qty > line.returnableQty) {
+      throw createValidationError(
+        `${line.code}（色号 ${colorCode}）最多还能退 ${line.returnableQty}，本次填了 ${qty}。`
+        + `这个地址累计卖出 ${line.soldQty}，已退 ${line.returnedQty}。`,
+      )
+    }
+
+    const hasPrice = raw?.priceCents !== undefined && raw?.priceCents !== null && raw?.priceCents !== ''
+    const priceCents = hasPrice ? Math.trunc(readNumber(raw.priceCents)) : line.lastPriceCents
+    if (!Number.isFinite(priceCents) || priceCents < 0) {
+      throw createValidationError(`${line.code}（色号 ${colorCode}）的退货单价不能为负`)
+    }
+    rows.push({ line, qty, priceCents, priceEdited: priceCents !== line.lastPriceCents })
+  }
+  if (rows.length === 0) throw createValidationError('没有填任何退货量')
+  return rows
+}
+
+/**
+ * 落明细与来源快照，回写单头合计。
+ *
+ * 单价来源：没改过的记 LAST_CUSTOMER（「这个地址上次出货价」，备注写出是哪张单），
+ * 改过的记 MANUAL。不新增来源值——price_source 有 CHECK 约束，SQLite 改不了。
+ */
+function writeReturnItems(db: AppDatabase, orderId: number, rows: ResolvedReturnLine[]) {
+  const insertItem = db.prepare(`
+    INSERT INTO sales_order_items
+      (order_id, goods_id, code, spec, color_code, unit, qty,
+       price_cents, amount_cents, price_source, price_source_note, remark, source_item_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 0)
+  `)
+  const insertSource = db.prepare(`
+    INSERT OR IGNORE INTO sales_return_sources (return_item_id, source_order_id, seq) VALUES (?, ?, ?)
+  `)
+
+  let totalQty = 0
+  let totalCents = 0
+  for (const { line, qty, priceCents, priceEdited } of rows) {
+    const amountCents = Math.round(priceCents * qty)
+    const itemId = Number(insertItem.run(
+      orderId, line.goodsId, line.code, line.spec, line.colorCode, line.unit, qty,
+      priceCents, amountCents,
+      priceEdited ? 'MANUAL' : 'LAST_CUSTOMER',
+      priceEdited ? '' : `上次出货价 · ${line.lastOrderNo}`,
+    ).lastInsertRowid)
+    const orderIds = [...new Set(line.sources.map(source => source.orderId))]
+    orderIds.forEach((sourceOrderId, seq) => insertSource.run(itemId, sourceOrderId, seq))
+    totalQty += qty
+    totalCents += amountCents
+  }
+  db.prepare('UPDATE sales_orders SET total_cents = ?, total_qty = ?, updated_at = ? WHERE id = ?')
+    .run(totalCents, roundQty(totalQty), nowLocal(), orderId)
 }
 
 /* ── 红冲 ─────────────────────────────────────────────────── */
@@ -423,14 +440,15 @@ export function reverseSalesOrder(
     const insert = db.prepare(`
       INSERT INTO sales_order_items
         (order_id, goods_id, code, spec, color_code, unit, qty,
-         price_cents, amount_cents, price_source, price_source_note, remark, source_item_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         price_cents, amount_cents, price_source, price_source_note, remark, source_item_id, location)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     for (const item of items) {
-      // 整单原样复制。红冲只能整单冲，所以没有「选行」这回事
+      // 整单原样复制（含库位快照）。红冲只能整单冲，所以没有「选行」这回事
       insert.run(
         reversalId, item.goodsId, item.code, item.spec, item.colorCode, item.unit, item.qty,
         item.priceCents, item.amountCents, item.priceSource, item.priceSourceNote, item.remark, item.id,
+        item.location,
       )
     }
 
@@ -468,25 +486,24 @@ function assertReversableOrder(db: AppDatabase, order: SalesOrder) {
     throw createValidationError(`这张单已经被 ${order.reversedByNo} 红冲过了，不能重复红冲`)
   }
 
-  /* 已经退过货的单不能再红冲。
-     退货已经把那部分货加回库里了，红冲是整单加回——两者叠加会把同一批货
-     重复入账两次，库存凭空多出来。而且业务上也矛盾：退货说明货真的出去过，
-     红冲说明这张单根本不该存在，两个说法不能同时成立。
-
-     退货按地址开、跨多张原单，所以「这张单退过没有」要从分摊表反查，
-     不能再看退货单头上的 source_order_id。 */
-  const returned = db.prepare(`
-    SELECT COALESCE(SUM(a.qty), 0) AS qty, GROUP_CONCAT(DISTINCT r.order_no) AS nos
-    FROM sales_return_allocations a
-    JOIN sales_order_items si ON si.id = a.source_item_id
-    JOIN sales_order_items ri ON ri.id = a.return_item_id
-    JOIN sales_orders r ON r.id = ri.order_id
-    WHERE si.order_id = ? AND r.doc_type = 'RETURN' AND r.status = 'POSTED'
-  `).get(order.id) as { qty: number; nos: string | null }
-  const returnedQty = roundQty(Number(returned.qty ?? 0))
-  if (returnedQty > 0) {
+  /* 红冲后这个地址不能变成「退的比卖的多」。
+     退货已经把那部分货加回库里了，红冲又是整单加回——两者叠加会把同一批货
+     重复入账，库存凭空多出来。退货不分摊到具体出库单，所以按地址算：
+     红冲之后，该地址每个「编号 × 色号」的累计出库量仍要 ≥ 已退量。
+     退货草稿不算在内，它们过账时会按最新数据再核一次。 */
+  const qtyMap = getLedgerLineQty(db, order.ledgerId)
+  const blockers: string[] = []
+  // 一张单里同一「编号 × 色号」只有一行（表上的 UNIQUE），逐行算即可
+  for (const item of order.items ?? []) {
+    const line = qtyMap.get(`${item.goodsId}|${item.colorCode}`) ?? { sold: 0, returned: 0 }
+    const after = roundQty(line.sold - item.qty)
+    if (line.returned > after) {
+      blockers.push(`${item.code}（色号 ${item.colorCode}）已退 ${line.returned}，红冲后出库只剩 ${after}`)
+    }
+  }
+  if (blockers.length > 0) {
     throw createValidationError(
-      `这张单已有 ${returnedQty} 被退货单 ${returned.nos ?? ''} 退回，不能再整单红冲——会重复入账。`
+      `红冲后这个地址会变成退的比卖的多——会重复入账：${blockers.join('；')}。`
       + '没退的部分如果也要退回，请开退货单。',
     )
   }

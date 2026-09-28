@@ -3,11 +3,14 @@
  *
  * 重点不是「能不能跑通」，而是退货与红冲最容易被搞混、搞混了就再也算不清的几条：
  *
- * · **退货按地址开**，一张退货单跨多张原单；系统按「最近的先退」分摊，每片按原价退
+ * · **退货按地址开、不分摊到出库单**：可退量按「地址 × 编号 × 色号」汇总；
+ *   单价默认取这个地址最近一次出货价，可改；每行记来源原单快照，只用于追溯
  * · 退货量 ≤ 该地址累计卖出 − 已退，色号必须是卖出过的批次；退货原因选填
- * · 过账时按最新数据重算分摊——两张草稿抢同一批货、原单中途被红冲都要拦下
+ * · 过账时按地址重算可退量——两张草稿抢同一批货、原出库单中途被红冲都要拦下
+ * · 退货草稿可以改数量和单价，改的时候同样校验可退量
  * · 退货后结存回到原值；多次部分退货累计不能超额
- * · 红冲只能整单冲、不能重复冲、已退过货的单不能再冲（会重复入账）
+ * · 红冲只能整单冲、不能重复冲；红冲后地址不能变成「退的比卖的多」（会重复入账）
+ * · 列表的欠款状态、状态 / 欠款筛选、出库行库位快照
  * · 原单不物理删除，两张单互相指向
  * · **退货计入销售统计（负数），红冲不计入**——这是两者最重要的业务差别
  * · 红冲后原单永久只读
@@ -27,6 +30,10 @@ import {
   createSalesReturn,
   createSupplier,
   createUser,
+  createDebtTransaction,
+  getSalesOrder,
+  searchSalesGoods,
+  updateSalesReturn,
   deleteSalesOrder,
   getDefaultWarehouseId,
   getInboundOrder,
@@ -148,9 +155,13 @@ try {
   assert.equal(returnDraft.ledgerId, ledger.id)
   assert.equal(returnDraft.items?.length, 1, '退货量为 0 的行不该落进明细')
   assert.equal(returnDraft.items?.[0].colorCode, '2605', '色号必须退回原批次')
-  assert.equal(returnDraft.items?.[0].priceCents, 900, '单价沿用原单价，不重新取价')
-  assert.equal(returnDraft.items?.[0].allocations?.length, 1)
-  assert.equal(returnDraft.items?.[0].allocations?.[0].orderNo, sale.orderNo, '分摊明细要指回原单')
+  assert.equal(returnDraft.items?.[0].priceCents, 900, '单价默认取这个地址上次出货价')
+  assert.equal(returnDraft.items?.[0].priceSource, 'LAST_CUSTOMER')
+  assert.match(returnDraft.items?.[0].priceSourceNote ?? '', new RegExp(sale.orderNo), '备注写出取的是哪张单的价')
+  assert.deepEqual(
+    returnDraft.items?.[0].sources?.map(src => src.orderNo), [sale.orderNo],
+    '来源原单快照要指回卖出这批货的出库单',
+  )
   assert.equal(returnDraft.totalCents, 26 * 900)
   assert.deepEqual(returnDraft.returnSourceNos, [sale.orderNo])
 
@@ -187,16 +198,35 @@ try {
     ledgerId: ledger.id, lines: [{ goodsId: tileA.id, colorCode: '2605', qty: 1 }],
   }), '最多还能退 0')
 
-  /* ── 6. 退货草稿不能用出库单的方式改（会把分摊记录冲掉） ─── */
+  /* ── 6. 退货草稿可以改数量和单价，但不能走出库单的修改接口、不能换地址 ── */
   const returnToEdit = createSalesReturn(database, {
     ledgerId: ledger.id, lines: [{ goodsId: tileB.id, qty: 1 }],
   })
-  expectError(() => updateSalesOrder(database, returnToEdit.id, { ledgerId: ledger.id }), '退货单草稿不能修改')
+  assert.equal(returnToEdit.items![0].priceCents, 500, '默认单价 = 上次出货价')
+  expectError(() => updateSalesOrder(database, returnToEdit.id, { ledgerId: ledger.id }), '请在退货单里修改')
+  const edited = updateSalesReturn(database, returnToEdit.id, {
+    reason: '破损', lines: [{ goodsId: tileB.id, qty: 3, priceCents: 450 }],
+  })
+  assert.equal(edited.reason, '破损')
+  assert.equal(edited.items!.length, 1)
+  assert.equal(edited.items![0].qty, 3)
+  assert.equal(edited.items![0].priceCents, 450, '单价按退货员改的记')
+  assert.equal(edited.items![0].priceSource, 'MANUAL', '改过的单价记为手填')
+  assert.equal(edited.totalCents, 3 * 450)
+  assert.deepEqual(edited.items![0].sources?.map(src => src.orderNo), [sale.orderNo], '改明细后来源快照重新生成')
+  expectError(() => updateSalesReturn(database, returnToEdit.id, {
+    lines: [{ goodsId: tileB.id, qty: 31 }],
+  }), '最多还能退 30', '改草稿同样不能超退')
+  expectError(() => updateSalesReturn(database, returnToEdit.id, {
+    lines: [{ goodsId: tileB.id, qty: 1, priceCents: -1 }],
+  }), '不能为负')
+  const otherLedger = createDebtLedger(database, { customerId: customer.id, address: '别的地址' })
+  expectError(() => updateSalesReturn(database, returnToEdit.id, { ledgerId: otherLedger.id }), '地址不能修改')
   deleteSalesOrder(database, returnToEdit.id)
 
-  /* ── 7. 退货过的单不能再红冲（会重复入账）────────────────── */
-  expectError(() => previewSalesReversal(database, sale.id), '不能再整单红冲',
-    '退货已经把货加回库里，再整单红冲会重复入账')
+  /* ── 7. 红冲后地址不能变成「退的比卖的多」（会重复入账）────── */
+  expectError(() => previewSalesReversal(database, sale.id), '退的比卖的多',
+    '84301 已经全退回来了，再整单红冲会重复入账')
 
   /* ── 8. 红冲一张干净的出库单 ─────────────────────────────── */
   const draft2 = createSalesOrder(database, {
@@ -279,9 +309,9 @@ try {
   )
   assert.equal(stats.monthOrders, 4, '计入统计的单据数：1 出库 + 2 退货 + 1 出库')
 
-  /* ── 13b. 按地址退货：一张退货单跨多张原单 ────────────────
+  /* ── 13b. 按地址退货：跨多张原单，不分摊 ─────────────────
      实际业务：一个工地开了很多张销售单，完工后余料一起退回。退货员只填
-     编号和数量，出自哪几张原单由系统按「最近的先退」分摊，每片按原价退。 */
+     编号、数量，核对单价（默认上次出货价）；不追究出自哪一张原单。 */
   const site = createDebtLedger(database, { customerId: customer.id, address: '南岸区弹子石工地' })
   postStockMovement(database, {
     date: '2026-09-01', type: 'PURCHASE_IN', goodsId: tileA.id,
@@ -304,75 +334,148 @@ try {
   assert.equal(site7777.soldQty, 80, '三张单累计卖出 80')
   assert.deepEqual(
     site7777.sources.map(src => src.orderNo), [s3.orderNo, s2.orderNo, s1.orderNo],
-    '来源按「最近的在前」排——分摊就按这个顺序先退',
+    '来源原单按「最近的在前」排',
   )
+  assert.equal(site7777.lastPriceCents, 900, '默认单价取最近一次出货（s3）的价')
+  assert.equal(site7777.lastOrderNo, s3.orderNo)
   // 地址之间互相隔离：前一个地址卖的不该出现在这里
   assert.equal(siteList.lines.some(l => l.colorCode === '2605'), false, '别的地址卖出的货不该出现在可退清单里')
 
-  // 一次退回两个编号，其中 84301 跨了两张单
+  // 一次退回两个编号：84301 按默认单价，48006 退货员改了单价
   const multi = createSalesReturn(database, {
     date: '2026-09-25', ledgerId: site.id, reason: '完工退货',
     lines: [
       { goodsId: tileA.id, colorCode: '7777', qty: 35 },
-      { goodsId: tileB.id, qty: 4 },
+      { goodsId: tileB.id, qty: 4, priceCents: 480 },
     ],
   })
   const multiA = multi.items!.find(i => i.code === '84301')!
-  assert.deepEqual(
-    multiA.allocations!.map(a => [a.orderNo, a.qty, a.priceCents]),
-    [[s3.orderNo, 20, 900], [s2.orderNo, 15, 850]],
-    '先退最近的 s3 全部 20 片，剩下 15 片从 s2 退，各按原单价',
-  )
-  assert.equal(multiA.amountCents, 20 * 900 + 15 * 850, '金额按分摊逐笔相加')
-  assert.equal(multiA.priceSourceNote, '混合单价 · 按原单逐笔')
-  assert.equal(multi.totalCents, 20 * 900 + 15 * 850 + 4 * 500)
+  const multiB = multi.items!.find(i => i.code === '48006')!
+  assert.equal(multiA.priceCents, 900, '不分摊：整行按一个单价退，不再逐笔混合')
+  assert.equal(multiA.amountCents, 35 * 900)
+  assert.deepEqual(multiA.sources!.map(src => src.orderNo), [s3.orderNo, s2.orderNo, s1.orderNo],
+    '来源快照 = 这个地址卖出过该编号色号的全部出库单')
+  assert.equal(multiB.priceCents, 480)
+  assert.equal(multiB.priceSource, 'MANUAL')
+  assert.equal(multi.totalCents, 35 * 900 + 4 * 480)
   assert.equal(multi.items!.length, 2, '一次退货只出一张单，不按原单拆')
-  assert.deepEqual(multi.returnSourceNos, [s2.orderNo, s3.orderNo].sort(), '涉及的原单号要列得出来')
+  assert.deepEqual(multi.returnSourceNos, [s1.orderNo, s2.orderNo, s3.orderNo].sort(), '来源原单号要列得出来')
 
-  postSalesOrder(database, multi.id, 7)
+  const multiPosted = postSalesOrder(database, multi.id, 7).order
   const afterMulti = prepareLedgerReturn(database, site.id).lines.find(l => l.colorCode === '7777')!
+  assert.equal(afterMulti.returnedQty, 35)
+  assert.equal(afterMulti.returnableQty, 45, '已退量按地址汇总扣减')
   assert.deepEqual(
-    afterMulti.sources.map(src => [src.orderNo, src.returnableQty]),
-    [[s3.orderNo, 0], [s2.orderNo, 15], [s1.orderNo, 30]],
-    '已退量要逐张原单扣对',
+    getSalesOrder(database, s1.id).referencingReturns?.map(r => r.orderNo), [multiPosted.orderNo],
+    '出库单要能反查到把它记为来源的退货单',
   )
 
   // 两张草稿同时占用同一批可退量：第二张过账时必须被拦下
   const raceA = createSalesReturn(database, { ledgerId: site.id, lines: [{ goodsId: tileA.id, colorCode: '7777', qty: 40 }] })
   const raceB = createSalesReturn(database, { ledgerId: site.id, lines: [{ goodsId: tileA.id, colorCode: '7777', qty: 40 }] })
   postSalesOrder(database, raceA.id, 7)
-  expectError(() => postSalesOrder(database, raceB.id, 7), '已经有别的退货单过账退过了',
+  expectError(() => postSalesOrder(database, raceB.id, 7), '有别的退货单过账了',
     '草稿建的时候可退量还够，过账时必须按最新数据重算')
   deleteSalesOrder(database, raceB.id)
 
-  // 退过货的原单不能再红冲——现在要从分摊表反查，退货单头上已经不挂原单了
-  expectError(() => previewSalesReversal(database, s1.id), '不能再整单红冲')
+  // 红冲 s1 后 7777 只剩 50 出库，已经退了 75——退的比卖的多，要拦下
+  expectError(() => previewSalesReversal(database, s1.id), '退的比卖的多')
 
-  // 草稿放着的时候，它分摊到的原单被红冲了：过账时必须被拦下
+  // 草稿放着的时候，原出库单被红冲、可退量变少：过账时必须被拦下
   const s4 = sellAt('2026-09-26', [{ goodsId: tileB.id, qty: 10, priceCents: 520 }])
-  const staleReturn = createSalesReturn(database, { ledgerId: site.id, lines: [{ goodsId: tileB.id, qty: 3 }] })
-  assert.equal(staleReturn.items![0].allocations![0].orderNo, s4.orderNo, '最近的 s4 先退')
+  const staleReturn = createSalesReturn(database, { ledgerId: site.id, lines: [{ goodsId: tileB.id, qty: 8 }] })
+  assert.equal(staleReturn.items![0].priceCents, 520, '最近一次出货是 s4')
+  assert.equal(staleReturn.items![0].sources![0].orderNo, s4.orderNo)
   reverseSalesOrder(database, s4.id, { reason: '开错客户' }, 9)
-  expectError(() => postSalesOrder(database, staleReturn.id, 7), '已被红冲')
+  expectError(() => postSalesOrder(database, staleReturn.id, 7), '原出库单被红冲了',
+    's4 红冲后 48006 只剩 10 − 4 = 6 可退，草稿要退 8')
   deleteSalesOrder(database, staleReturn.id)
 
-  // 旧版（按单退货）留下的数据要迁进分摊表，否则那些老退货就像没发生过
+  /* ── 13c. 欠款状态、状态 / 欠款筛选、排序、库位快照 ───────────── */
+  // 库位：草稿现取批次当前库位，过账时快照；之后批次挪了位置，过账的单不跟着变
+  database.prepare(`
+    INSERT INTO stock_batch_locations (goods_id, color_code, warehouse_id, location, updated_at)
+    VALUES (?, 'DF', ?, 'B-03', '2026-09-27 10:00:00')
+  `).run(tileB.id, warehouseId)
+  const locDraft = createSalesOrder(database, {
+    date: '2026-09-27', ledgerId: ledger.id, items: [{ goodsId: tileB.id, qty: 1, priceCents: 500 }],
+  })
+  assert.equal(getSalesOrder(database, locDraft.id).items![0].location, 'B-03', '草稿带出批次当前库位')
+  const locSale = postSalesOrder(database, locDraft.id, 7).order
+  database.prepare("UPDATE stock_batch_locations SET location = 'Z-99' WHERE goods_id = ? AND color_code = 'DF'")
+    .run(tileB.id)
+  assert.equal(getSalesOrder(database, locSale.id).items![0].location, 'B-03', '过账的单看快照，不跟批次走')
+  assert.equal(
+    searchSalesGoods(database, '48006', customer.id).find(o => o.colorCode === 'DF')?.location, 'Z-99',
+    '开单搜编号时带出批次当前库位',
+  )
+
+  // 欠款状态只陈述事实：未记账 / 已记账 / 红冲后欠款还挂着 / 退货欠款记反
+  assert.equal(getSalesOrder(database, locSale.id).debtState, 'none', '没记欠款的出库单 = 未记账，不算待办')
+  createDebtTransaction(database, { ledgerId: ledger.id, type: 'DEBT', amount: 5, date: '2026-09-27', orderNo: locSale.orderNo })
+  assert.equal(getSalesOrder(database, locSale.id).debtState, 'done')
+  assert.equal(getSalesOrder(database, locSale.id).debtCents, 500)
+  createDebtTransaction(database, { ledgerId: ledger.id, type: 'DEBT', amount: 200, date: '2026-09-22', orderNo: sale2.orderNo })
+  assert.equal(getSalesOrder(database, sale2.id).debtState, 'hanging', '原单已红冲、欠款流水还在 → 要人工处理')
+  createDebtTransaction(database, { ledgerId: ledger.id, type: 'DEBT', amount: 234, date: '2026-09-20', orderNo: returned.order.orderNo })
+  assert.equal(getSalesOrder(database, returned.order.id).debtState, 'wrong', '退货单关联了正数欠款 = 记反了')
+  createDebtTransaction(database, { ledgerId: ledger.id, type: 'DEBT', amount: -666, date: '2026-09-21', orderNo: getSalesOrder(database, rest.id).orderNo })
+  assert.equal(getSalesOrder(database, rest.id).debtState, 'done', '退货冲减欠款记负数 = 已冲减')
+  assert.equal(getSalesOrder(database, getSalesOrder(database, s4.id).reversedById).debtState, 'na', '红冲单不涉及欠款')
+
+  const stats2 = getSalesStats(database)
+  assert.equal(stats2.debtAttentionCount, 2, '需人工处理：1 张红冲后挂账 + 1 张退货记反')
+  assert.equal(stats2.debtAttentionOutCount, 1, '红冲后挂账在出库页签')
+  assert.equal(stats2.debtAttentionReturnCount, 1, '退货记反在退货页签')
+  assert.equal(stats2.outDraftCount, 0)
+  assert.equal(stats2.returnDraftCount, 0)
+
+  type Row = { id: number; docType: string; reversedById: number; debtState: string; totalCents: number; status: string }
+  const outTab = (extra: Record<string, unknown> = {}) =>
+    getSalesOrders(database, { docType: 'OUT,REVERSAL', ...extra }) as Row[]
+  assert.equal(outTab().some(o => o.docType === 'REVERSAL'), true, '出库页签把红冲单一起列出来')
+  assert.equal(outTab().some(o => o.docType === 'RETURN'), false)
+  assert.deepEqual(outTab({ debt: 'attention' }).map(o => o.id), [sale2.id])
+  assert.deepEqual(
+    (getSalesOrders(database, { docType: 'RETURN', debt: 'attention' }) as Row[]).map(o => o.id), [returned.order.id],
+  )
+  assert.equal(outTab({ status: 'REVERSAL' }).every(o => o.docType === 'REVERSAL'), true)
+  assert.equal(outTab({ status: 'REVERSED' }).every(o => o.reversedById > 0), true)
+  assert.equal(
+    outTab({ status: 'POSTED' }).every(o => o.reversedById === 0 && o.docType === 'OUT'), true,
+    '「已过账」不含已红冲的原单和红冲单',
+  )
+  const byAmount = outTab({ sort: 'amount' })
+  assert.equal(byAmount[0].totalCents, Math.max(...byAmount.map(o => o.totalCents)), '按金额从高到低')
+  const paged = getSalesOrders(database, { docType: 'OUT,REVERSAL', debt: 'none', page: 1, pageSize: 2 }) as
+    { rows: Row[]; total: number }
+  assert.equal(paged.total, outTab({ debt: 'none' }).length, '带欠款筛选时分页总数也要按筛选后算')
+  assert.equal(paged.rows.every(o => o.debtState === 'none'), true)
+  expectError(() => getSalesOrders(database, { debt: 'bogus' }), '未知的欠款筛选')
+
+  // 旧数据迁移：最老的按单退货（source_item_id）→ 分摊表 → 来源原单快照，启动时一路迁过来
   const legacyItem = database.prepare(`
-    SELECT ri.id, a.source_item_id FROM sales_order_items ri
-    JOIN sales_return_allocations a ON a.return_item_id = ri.id
+    SELECT ri.id FROM sales_order_items ri
     JOIN sales_orders r ON r.id = ri.order_id
     WHERE r.order_no = 'XSTHD-20260920-0001'
-  `).get() as { id: number; source_item_id: number }
-  database.prepare('DELETE FROM sales_return_allocations WHERE return_item_id = ?').run(legacyItem.id)
-  database.prepare('UPDATE sales_order_items SET source_item_id = ? WHERE id = ?')
-    .run(legacyItem.source_item_id, legacyItem.id)
-  assert.equal(prepareLedgerReturn(database, ledger.id).lines.find(l => l.code === '84301')!.returnableQty, 26,
-    '（前置）分摊记录被删后，那 26 片看起来又能退了')
+  `).get() as { id: number }
+  const saleItemA = getSalesOrder(database, sale.id).items!.find(i => i.code === '84301')!
+  database.prepare('DELETE FROM sales_return_sources WHERE return_item_id = ?').run(legacyItem.id)
+  database.prepare('UPDATE sales_order_items SET source_item_id = ? WHERE id = ?').run(saleItemA.id, legacyItem.id)
+  assert.deepEqual(getSalesOrder(database, returned.order.id).items![0].sources, [], '（前置）快照被删')
   database.close()
   db = openAppDatabase(dbFile)
   database = db
+  assert.deepEqual(
+    getSalesOrder(database, returned.order.id).items![0].sources?.map(src => src.orderNo), [sale.orderNo],
+    '启动时应把旧版退货迁成来源原单快照',
+  )
+  assert.equal(
+    (database.prepare('SELECT COUNT(*) AS n FROM sales_return_allocations').get() as { n: number }).n, 1,
+    '分摊表只读保留：新退货不再写入，只有迁移进来的那一条',
+  )
   assert.equal(prepareLedgerReturn(database, ledger.id).lines.find(l => l.code === '84301')!.returnableQty, 0,
-    '启动时应把旧版退货迁进分摊表')
+    '可退量按地址汇总，与来源快照无关')
 
   /* ══════════ 采购侧：退货 + 红冲入库单 ══════════ */
 

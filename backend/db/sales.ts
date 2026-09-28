@@ -86,22 +86,32 @@ export interface SalesOrderItem {
   priceSource: PriceSource
   priceSourceNote: string
   remark: string
-  /** 开单/查看时带出的当前可用库存，不落库 */
+  /** 草稿才带：开单时的当前可用库存，不落库 */
   availableQty?: number
-  /** 旧版（按单退货）遗留的原单行 id；按地址退货后恒为 0，以 allocations 为准 */
+  /**
+   * 批次库位。出库单过账时快照落库；草稿不落库，查看时现取批次当前库位。
+   * 空串 = 这个批次没记过库位
+   */
+  location: string
+  /** 旧版（按单退货）遗留的原单行 id；按地址退货后恒为 0 */
   sourceItemId: number
-  /** 退货行才有：这一行分摊到了哪几张原单、各退多少、按什么价 */
-  allocations?: SalesReturnAllocation[]
+  /** 退货行才有：来源原单快照（最近的在前），只用于追溯，不参与可退量 */
+  sources?: SalesReturnSource[]
 }
 
-export interface SalesReturnAllocation {
-  sourceItemId: number
+export interface SalesReturnSource {
+  orderId: number
   orderNo: string
   date: string
-  qty: number
-  priceCents: number
-  amountCents: number
 }
+
+/**
+ * 欠款状态只陈述事实，不猜现结还是赊销（没有「现结」字段）：
+ * done 已记账（出库）/ 已冲减（退货）· none 未记账 / 未冲减——现结的单就是这样，不算待办
+ * · hanging 原单已红冲，但欠款流水还在，要人工处理 · wrong 退货单关联的欠款是正数（方向记反）
+ * · na 不适用（草稿、作废、红冲单、金额为 0）
+ */
+export type SalesDebtState = 'done' | 'none' | 'hanging' | 'wrong' | 'na'
 
 export interface SalesOrder {
   id: number
@@ -117,8 +127,13 @@ export interface SalesOrder {
   reversedByNo: string
   /** 退货原因 / 红冲原因 */
   reason: string
-  /** 退货单涉及的原出库单号。按地址退货会跨多张单，打印时列在底部 */
+  /** 退货单的来源原单号（各行来源快照的并集）。按地址退货会跨多张单，打印时列在底部 */
   returnSourceNos: string[]
+  /** 按 (单号, 地址) 匹配到的未删除欠款流水 */
+  debtState: SalesDebtState
+  debtCents: number
+  /** 出库单详情才带：把本单记为来源原单的已过账退货单 */
+  referencingReturns?: Array<{ id: number; orderNo: string; date: string }>
   customerId: number
   customerName: string
   ledgerId: number
@@ -143,6 +158,87 @@ export interface SalesOrder {
 
 /* ── 查询 ─────────────────────────────────────────────────── */
 
+/**
+ * 欠款流水按 (单号, 地址) 匹配，排除已删除的。草稿没单号，匹配不到任何流水。
+ * 列表、详情、统计共用这一段，保证三处的欠款状态是同一个口径。
+ */
+const DEBT_COLUMNS_SQL = `
+  (SELECT COUNT(*) FROM debt_transactions t
+    WHERE o.order_no <> '' AND t.order_no = o.order_no AND t.ledger_id = o.ledger_id
+      AND COALESCE(t.deleted_at, '') = '') AS debt_count,
+  (SELECT COALESCE(SUM(t.amount_cents), 0) FROM debt_transactions t
+    WHERE o.order_no <> '' AND t.order_no = o.order_no AND t.ledger_id = o.ledger_id
+      AND COALESCE(t.deleted_at, '') = '') AS debt_cents`
+
+/** 取值见 SalesDebtState。红冲后欠款还挂着、退货欠款记成正数，这两种才需要人工处理 */
+const DEBT_STATE_SQL = `
+  CASE
+    WHEN status <> 'POSTED' OR doc_type = 'REVERSAL' THEN 'na'
+    WHEN doc_type = 'OUT' AND reversed_by_id > 0 THEN CASE WHEN debt_count > 0 THEN 'hanging' ELSE 'na' END
+    WHEN debt_count > 0 THEN CASE WHEN doc_type = 'RETURN' AND debt_cents >= 0 THEN 'wrong' ELSE 'done' END
+    WHEN total_cents <= 0 THEN 'na'
+    ELSE 'none'
+  END`
+
+/**
+ * 单据行查询，带欠款状态。`light` 只算欠款，不连用户名、来源单号这些展示字段——统计用。
+ * 外层包一层，才能在 WHERE / ORDER BY 里用 debt_state。
+ */
+function salesOrderRowsSql(whereSql: string, light = false) {
+  const display = light ? '' : `
+      w.name AS warehouse_name,
+      cu.display_name AS created_by_name,
+      pu.display_name AS posted_by_name,
+      src.order_no AS source_order_no,
+      rev.order_no AS reversed_by_no,
+      (SELECT GROUP_CONCAT(DISTINCT so.order_no)
+         FROM sales_return_sources s
+         JOIN sales_order_items ri ON ri.id = s.return_item_id
+         JOIN sales_orders so ON so.id = s.source_order_id
+        WHERE ri.order_id = o.id) AS return_source_nos,
+      (SELECT COUNT(*) FROM sales_order_items i WHERE i.order_id = o.id) AS item_count,`
+  const joins = light ? '' : `
+    LEFT JOIN warehouses w ON w.id = o.warehouse_id
+    LEFT JOIN users cu ON cu.id = o.created_by
+    LEFT JOIN users pu ON pu.id = o.posted_by
+    LEFT JOIN sales_orders src ON src.id = o.source_order_id
+    LEFT JOIN sales_orders rev ON rev.id = o.reversed_by_id`
+  return `
+    SELECT scored.* FROM (
+      SELECT base.*, ${DEBT_STATE_SQL} AS debt_state FROM (
+        SELECT o.*, ${display} ${DEBT_COLUMNS_SQL}
+        FROM sales_orders o ${joins}
+        WHERE ${whereSql}
+      ) base
+    ) scored`
+}
+
+/*
+ * 状态筛选按界面上看到的状态来，不是 status 列原值：
+ * 「已过账」不含已红冲的原单和红冲单本身，否则出库页签里三种会混在一起。
+ */
+const STATUS_FILTER_SQL: Record<string, string> = {
+  DRAFT: "o.status = 'DRAFT'",
+  VOID: "o.status = 'VOID'",
+  POSTED: "o.status = 'POSTED' AND o.reversed_by_id = 0 AND o.doc_type <> 'REVERSAL'",
+  REVERSED: "o.status = 'POSTED' AND o.reversed_by_id > 0",
+  REVERSAL: "o.doc_type = 'REVERSAL'",
+}
+
+const DEBT_FILTER_SQL: Record<string, string> = {
+  done: "debt_state = 'done'",
+  none: "debt_state = 'none'",
+  attention: "debt_state IN ('hanging', 'wrong')",
+}
+
+const SORT_SQL: Record<string, string> = {
+  // 草稿置顶：待办的单据先看到
+  recent: "(status = 'DRAFT') DESC, date DESC, id DESC",
+  'date-desc': 'date DESC, id DESC',
+  'date-asc': 'date ASC, id ASC',
+  amount: 'total_cents DESC, date DESC, id DESC',
+}
+
 export function getSalesOrders(db: AppDatabase, filters: SalesOrderFilters = {}) {
   const where: string[] = ['1=1']
   const params: unknown[] = []
@@ -154,13 +250,17 @@ export function getSalesOrders(db: AppDatabase, filters: SalesOrderFilters = {})
     params.push(like, like, like, like)
   }
   if (filters.status) {
-    where.push('o.status = ?')
-    params.push(String(filters.status).trim())
+    const statusSql = STATUS_FILTER_SQL[String(filters.status).trim().toUpperCase()]
+    if (!statusSql) throw createValidationError(`未知的状态筛选：${String(filters.status)}`)
+    where.push(`(${statusSql})`)
   }
-  // 缺省只看出库单：退货和红冲各有自己的列表，混在一起会让「本月出库」这类口径失真
-  if (filters.docType !== 'ALL') {
-    where.push('o.doc_type = ?')
-    params.push(String(filters.docType ?? 'OUT').trim())
+  /* 缺省只看出库单。可以逗号分隔多选：出库页签传 OUT,REVERSAL——红冲单很少，
+     放进出库列表里一起看；统计口径不受影响（统计不走这里）。 */
+  const docTypes = String(filters.docType ?? 'OUT').split(',')
+    .map(type => type.trim().toUpperCase()).filter(Boolean)
+  if (!docTypes.includes('ALL')) {
+    where.push(`o.doc_type IN (${docTypes.map(() => '?').join(', ')})`)
+    params.push(...docTypes)
   }
   const customerId = readPositiveNumber(filters.customerId)
   if (customerId) {
@@ -181,33 +281,21 @@ export function getSalesOrders(db: AppDatabase, filters: SalesOrderFilters = {})
     params.push(String(filters.dateTo).trim())
   }
 
+  const debtKey = String(filters.debt ?? '').trim()
+  const debtSql = debtKey ? DEBT_FILTER_SQL[debtKey] : ''
+  if (debtKey && !debtSql) throw createValidationError(`未知的欠款筛选：${debtKey}`)
+  const outerWhere = debtSql ? `WHERE ${debtSql}` : ''
+  const orderBy = SORT_SQL[String(filters.sort ?? '').trim()] ?? SORT_SQL['date-desc']
+
   const whereSql = where.join(' AND ')
-  const sql = `
-    SELECT o.*, w.name AS warehouse_name,
-           cu.display_name AS created_by_name,
-           pu.display_name AS posted_by_name,
-           src.order_no AS source_order_no,
-           rev.order_no AS reversed_by_no,
-           (SELECT GROUP_CONCAT(DISTINCT so.order_no)
-              FROM sales_return_allocations a
-              JOIN sales_order_items ri ON ri.id = a.return_item_id
-              JOIN sales_order_items si ON si.id = a.source_item_id
-              JOIN sales_orders so ON so.id = si.order_id
-             WHERE ri.order_id = o.id) AS return_source_nos,
-           (SELECT COUNT(*) FROM sales_order_items i WHERE i.order_id = o.id) AS item_count
-    FROM sales_orders o
-    LEFT JOIN warehouses w ON w.id = o.warehouse_id
-    LEFT JOIN users cu ON cu.id = o.created_by
-    LEFT JOIN users pu ON pu.id = o.posted_by
-    LEFT JOIN sales_orders src ON src.id = o.source_order_id
-    LEFT JOIN sales_orders rev ON rev.id = o.reversed_by_id
-    WHERE ${whereSql}
-    ORDER BY o.date DESC, o.id DESC`
-  const countSql = `SELECT COUNT(*) AS total FROM sales_orders o WHERE ${whereSql}`
+  const sql = `SELECT * FROM (${salesOrderRowsSql(whereSql)}) ${outerWhere} ORDER BY ${orderBy}`
 
   if (filters.page != null && filters.pageSize != null) {
     const page = Math.max(1, Number(filters.page) || 1)
     const pageSize = Math.max(1, Number(filters.pageSize) || 1)
+    const countSql = debtSql
+      ? `SELECT COUNT(*) AS total FROM (${salesOrderRowsSql(whereSql, true)}) ${outerWhere}`
+      : `SELECT COUNT(*) AS total FROM sales_orders o WHERE ${whereSql}`
     const total = (db.prepare(countSql).get(...params) as { total: number }).total
     const rows = (db.prepare(`${sql} LIMIT ? OFFSET ?`)
       .all(...params, pageSize, (page - 1) * pageSize) as Record<string, unknown>[])
@@ -218,64 +306,51 @@ export function getSalesOrders(db: AppDatabase, filters: SalesOrderFilters = {})
 }
 
 export function getSalesOrder(db: AppDatabase, id: number): SalesOrder {
-  const row = db.prepare(`
-    SELECT o.*, w.name AS warehouse_name,
-           cu.display_name AS created_by_name,
-           pu.display_name AS posted_by_name,
-           src.order_no AS source_order_no,
-           rev.order_no AS reversed_by_no,
-           (SELECT GROUP_CONCAT(DISTINCT so.order_no)
-              FROM sales_return_allocations a
-              JOIN sales_order_items ri ON ri.id = a.return_item_id
-              JOIN sales_order_items si ON si.id = a.source_item_id
-              JOIN sales_orders so ON so.id = si.order_id
-             WHERE ri.order_id = o.id) AS return_source_nos
-    FROM sales_orders o
-    LEFT JOIN sales_orders src ON src.id = o.source_order_id
-    LEFT JOIN sales_orders rev ON rev.id = o.reversed_by_id
-    LEFT JOIN warehouses w ON w.id = o.warehouse_id
-    LEFT JOIN users cu ON cu.id = o.created_by
-    LEFT JOIN users pu ON pu.id = o.posted_by
-    WHERE o.id = ?
-  `).get(id) as Record<string, unknown> | undefined
+  const row = db.prepare(salesOrderRowsSql('o.id = ?')).get(id) as Record<string, unknown> | undefined
   if (!row) throw createValidationError(`销售单不存在（ID:${id}）`)
 
   const order = rowToOrder(row)
   const items = (db.prepare('SELECT * FROM sales_order_items WHERE order_id = ? ORDER BY id')
     .all(id) as Record<string, unknown>[]).map(rowToItem)
 
-  // 草稿要带出当前可用库存，开单员才知道够不够；已过账的单是历史事实，不必现取
+  // 草稿要带出当前可用库存和批次库位；已过账的单是历史事实，库位看过账时的快照
   if (order.status === 'DRAFT') {
     for (const item of items) {
       item.availableQty = getStockBalanceQty(db, item.goodsId, item.colorCode, order.warehouseId)
+      if (order.docType === 'OUT') {
+        item.location = getBatchLocation(db, item.goodsId, item.colorCode, order.warehouseId)
+      }
     }
   }
 
-  // 退货单每一行带出分摊明细：这一行退的货出自哪几张原单、各按什么价退
   if (order.docType === 'RETURN') {
-    const allocations = db.prepare(`
-      SELECT a.return_item_id, a.source_item_id, a.qty, a.price_cents, a.amount_cents,
-             so.order_no, so.date
-      FROM sales_return_allocations a
-      JOIN sales_order_items ri ON ri.id = a.return_item_id
-      JOIN sales_order_items si ON si.id = a.source_item_id
-      JOIN sales_orders so ON so.id = si.order_id
+    const sources = db.prepare(`
+      SELECT s.return_item_id, so.id, so.order_no, so.date
+      FROM sales_return_sources s
+      JOIN sales_order_items ri ON ri.id = s.return_item_id
+      JOIN sales_orders so ON so.id = s.source_order_id
       WHERE ri.order_id = ?
-      ORDER BY so.date DESC, so.id DESC
+      ORDER BY s.seq
     `).all(id) as Record<string, unknown>[]
     for (const item of items) {
-      item.allocations = allocations
+      item.sources = sources
         .filter(row => Number(row.return_item_id) === item.id)
-        .map(row => ({
-          sourceItemId: Number(row.source_item_id),
-          orderNo: String(row.order_no ?? ''),
-          date: String(row.date ?? ''),
-          qty: Number(row.qty ?? 0),
-          priceCents: Number(row.price_cents ?? 0),
-          amountCents: Number(row.amount_cents ?? 0),
-        }))
+        .map(row => ({ orderId: Number(row.id), orderNo: String(row.order_no ?? ''), date: String(row.date ?? '') }))
     }
   }
+
+  if (order.docType === 'OUT' && order.status === 'POSTED') {
+    order.referencingReturns = (db.prepare(`
+      SELECT DISTINCT r.id, r.order_no, r.date
+      FROM sales_return_sources s
+      JOIN sales_order_items ri ON ri.id = s.return_item_id
+      JOIN sales_orders r ON r.id = ri.order_id
+      WHERE s.source_order_id = ? AND r.status = 'POSTED'
+      ORDER BY r.date DESC, r.id DESC
+    `).all(id) as Record<string, unknown>[])
+      .map(row => ({ id: Number(row.id), orderNo: String(row.order_no ?? ''), date: String(row.date ?? '') }))
+  }
+
   order.items = items
   order.itemCount = items.length
   return order
@@ -285,13 +360,20 @@ export interface SalesStats {
   monthOrders: number
   monthQty: number
   monthAmountCents: number
+  /** 全部待过账草稿（出库 + 退货） */
   draftCount: number
+  outDraftCount: number
+  returnDraftCount: number
+  /** 欠款需人工处理：红冲后欠款还挂着（出库页签）+ 退货欠款记成正数（退货页签） */
+  debtAttentionCount: number
+  debtAttentionOutCount: number
+  debtAttentionReturnCount: number
 }
 
 /**
  * 本月销售口径。**退货计入（负数），红冲不计入。**
  *
- * 这是退货与红冲最重要的business差别：退货是「货真的出去过又回来了」，
+ * 这是退货与红冲最重要的业务差别：退货是「货真的出去过又回来了」，
  * 销售额该减掉；红冲是「这张单从头到尾就是个错误」，原单与冲销单在报表里
  * 互相抵消——所以两张都不计，而不是各计一次正负。
  *
@@ -304,9 +386,11 @@ export function getSalesStats(db: AppDatabase): SalesStats {
       COALESCE(SUM(CASE WHEN counted THEN 1 ELSE 0 END), 0) AS monthOrders,
       COALESCE(SUM(CASE WHEN counted THEN signed_qty ELSE 0 END), 0) AS monthQty,
       COALESCE(SUM(CASE WHEN counted THEN signed_cents ELSE 0 END), 0) AS monthAmount,
-      COALESCE(SUM(CASE WHEN status = 'DRAFT' THEN 1 ELSE 0 END), 0) AS draftCount
+      COALESCE(SUM(CASE WHEN status = 'DRAFT' THEN 1 ELSE 0 END), 0) AS draftCount,
+      COALESCE(SUM(CASE WHEN status = 'DRAFT' AND doc_type = 'OUT' THEN 1 ELSE 0 END), 0) AS outDraftCount,
+      COALESCE(SUM(CASE WHEN status = 'DRAFT' AND doc_type = 'RETURN' THEN 1 ELSE 0 END), 0) AS returnDraftCount
     FROM (
-      SELECT status,
+      SELECT status, doc_type,
              status = 'POSTED' AND date LIKE ?
                AND doc_type IN ('OUT', 'RETURN') AND reversed_by_id = 0 AS counted,
              CASE WHEN doc_type = 'RETURN' THEN -total_qty ELSE total_qty END AS signed_qty,
@@ -314,12 +398,64 @@ export function getSalesStats(db: AppDatabase): SalesStats {
       FROM sales_orders
     )
   `).get(`${month}%`) as Record<string, number>
+  // 只有已过账的单才可能要人工处理，先按状态收窄再逐行算欠款。
+  // 按单据类型分开数，界面点「欠款需人工处理」时才知道该跳到哪个页签
+  const attention = db.prepare(`
+    SELECT
+      COALESCE(SUM(CASE WHEN doc_type = 'RETURN' THEN 0 ELSE 1 END), 0) AS outCount,
+      COALESCE(SUM(CASE WHEN doc_type = 'RETURN' THEN 1 ELSE 0 END), 0) AS returnCount
+    FROM (${salesOrderRowsSql("o.status = 'POSTED'", true)})
+    WHERE ${DEBT_FILTER_SQL.attention}
+  `).get() as { outCount: number; returnCount: number }
   return {
     monthOrders: Number(row.monthOrders ?? 0),
     monthQty: roundQty(Number(row.monthQty ?? 0)),
     monthAmountCents: Number(row.monthAmount ?? 0),
     draftCount: Number(row.draftCount ?? 0),
+    outDraftCount: Number(row.outDraftCount ?? 0),
+    returnDraftCount: Number(row.returnDraftCount ?? 0),
+    debtAttentionOutCount: Number(attention.outCount ?? 0),
+    debtAttentionReturnCount: Number(attention.returnCount ?? 0),
+    debtAttentionCount: Number(attention.outCount ?? 0) + Number(attention.returnCount ?? 0),
   }
+}
+
+/**
+ * 某地址各「编号 × 色号」的累计已售与已退，退货可退量的唯一依据。
+ *
+ * · 已售：已过账、未被红冲的出库单——草稿的货没出去过，红冲的单等于没发生
+ * · 已退：已过账的退货单。草稿退货不算：算进去会让同时开的两张草稿互相卡住，
+ *   过账时会按最新数据再核一次（assertReturnWithinLedger），两张草稿不会一起超退
+ *
+ * 退货不分摊到具体出库单，所以只按地址汇总。`excludeOrderId` 用于过账校验时排除本单。
+ */
+export function getLedgerLineQty(db: AppDatabase, ledgerId: number, excludeOrderId = 0) {
+  const rows = db.prepare(`
+    SELECT i.goods_id, i.color_code,
+           COALESCE(SUM(CASE WHEN o.doc_type = 'OUT' AND o.reversed_by_id = 0 THEN i.qty ELSE 0 END), 0) AS sold,
+           COALESCE(SUM(CASE WHEN o.doc_type = 'RETURN' THEN i.qty ELSE 0 END), 0) AS returned
+    FROM sales_order_items i
+    JOIN sales_orders o ON o.id = i.order_id
+    WHERE o.ledger_id = ? AND o.status = 'POSTED' AND o.id <> ?
+    GROUP BY i.goods_id, i.color_code
+  `).all(ledgerId, excludeOrderId) as Array<{ goods_id: number; color_code: string; sold: number; returned: number }>
+  const result = new Map<string, { sold: number; returned: number }>()
+  for (const row of rows) {
+    result.set(`${row.goods_id}|${row.color_code}`, {
+      sold: roundQty(Number(row.sold)),
+      returned: roundQty(Number(row.returned)),
+    })
+  }
+  return result
+}
+
+/** 批次当前库位，空串 = 没记过 */
+export function getBatchLocation(db: AppDatabase, goodsId: number, colorCode: string, warehouseId: number) {
+  const row = db.prepare(`
+    SELECT location FROM stock_batch_locations
+    WHERE goods_id = ? AND color_code = ? AND warehouse_id = ?
+  `).get(goodsId, colorCode, warehouseId) as { location?: string } | undefined
+  return String(row?.location ?? '')
 }
 
 /* ── 建单 / 改单 / 删单 ───────────────────────────────────── */
@@ -350,10 +486,9 @@ export function createSalesOrder(db: AppDatabase, input: SalesOrderInput): Sales
 export function updateSalesOrder(db: AppDatabase, id: number, input: SalesOrderInput): SalesOrder {
   const update = db.transaction((orderId: number, data: SalesOrderInput) => {
     const before = requireDraft(db, orderId, '修改')
-    // 退货草稿的明细带着分摊记录（出自哪几张原单、各按什么价），按出库单的方式
-    // 整体替换明细会把分摊连带删掉。退货草稿要改就删掉重开，开一张只要几秒
+    // 退货草稿的明细要按地址校验可退量、记来源原单快照，走 salesReturn.ts 的 updateSalesReturn
     if (String(before.doc_type ?? 'OUT') !== 'OUT') {
-      throw createValidationError('退货单草稿不能修改，删除后重新开一张即可')
+      throw createValidationError('退货单草稿请在退货单里修改')
     }
     const head = normalizeHead(db, data, before)
     db.prepare(`
@@ -409,14 +544,22 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
     const docType = String(row.doc_type ?? 'OUT') as SalesDocType
     const plan = SALES_POST_PLAN[docType]
     if (!plan) throw createValidationError(`未知的单据类型：${docType}`)
-    if (docType === 'RETURN') assertReturnAllocationsValid(db, orderId)
+    if (docType === 'RETURN') assertReturnWithinLedger(db, row, items)
 
     const warehouseId = Number(row.warehouse_id)
     const date = String(row.date)
     const operator = readPositiveNumber(operatorId) ?? 0
     const negativeLines: SalesPostResult['negativeLines'] = []
+    // 出库行记下过账这一刻的批次库位：之后批次挪了位置，这张单的配货位置也不该跟着变
+    const snapLocation = docType === 'OUT'
+      ? db.prepare('UPDATE sales_order_items SET location = ? WHERE id = ?')
+      : null
 
     for (const item of items) {
+      snapLocation?.run(
+        getBatchLocation(db, Number(item.goods_id), String(item.color_code ?? 'DF'), warehouseId),
+        Number(item.id),
+      )
       const result = postStockMovement(db, {
         date,
         type: plan.movementType,
@@ -485,6 +628,8 @@ export interface SalesGoodsOption {
   unit: string
   colorCode: string
   availableQty: number
+  /** 批次当前库位，空串 = 没记过 */
+  location: string
   priceCents: number | null
   priceSource: PriceSource
   priceSourceNote: string
@@ -508,9 +653,11 @@ export function searchSalesGoods(
 
   const rows = db.prepare(`
     SELECT g.id AS goods_id, g.code, g.brand, g.spec, g.unit,
-           b.color_code, b.qty
+           b.color_code, b.qty, COALESCE(l.location, '') AS location
     FROM goods g
     LEFT JOIN stock_balances b ON b.goods_id = g.id AND b.warehouse_id = ?
+    LEFT JOIN stock_batch_locations l
+      ON l.goods_id = b.goods_id AND l.color_code = b.color_code AND l.warehouse_id = b.warehouse_id
     WHERE g.code LIKE ?
     ORDER BY g.code, (b.qty IS NULL), b.qty DESC
     LIMIT 60
@@ -532,6 +679,7 @@ export function searchSalesGoods(
       unit: String(row.unit ?? ''),
       colorCode: String(row.color_code ?? '') || normalizeColorCode(''),
       availableQty: roundQty(Number(row.qty ?? 0)),
+      location: String(row.location ?? ''),
       priceCents: price.priceCents,
       priceSource: price.source,
       priceSourceNote: price.note,
@@ -541,7 +689,7 @@ export function searchSalesGoods(
 
 /* ── 内部 ─────────────────────────────────────────────────── */
 
-function requireDraft(db: AppDatabase, orderId: number, action: string) {
+export function requireDraft(db: AppDatabase, orderId: number, action: string) {
   const row = db.prepare('SELECT * FROM sales_orders WHERE id = ?')
     .get(orderId) as Record<string, unknown> | undefined
   if (!row) throw createValidationError(`销售单不存在（ID:${orderId}）`)
@@ -722,45 +870,23 @@ function buildSalesNo(db: AppDatabase, date: string, docPrefix = SALES_OUT_PREFI
 }
 
 /**
- * 退货单过账前再校验一次分摊。
+ * 退货单过账前按地址再核一次可退量。
  *
- * 建草稿时算的「可退量」只看**已过账**的退货——两张草稿同时开，可能占用同一批
- * 可退量；草稿放着的这段时间里，原单也可能被红冲了。任何一种情况下过账，
- * 都会退出比卖出去的还多的货。所以过账这一刻按最新数据重算，不信草稿当时的结果。
+ * 建草稿时算的可退量只看**已过账**的退货——两张草稿同时开，可能占用同一批
+ * 可退量；草稿放着的这段时间里，原出库单也可能被红冲了。任何一种情况下过账，
+ * 都会退出比卖出去还多的货。所以过账这一刻按最新数据重算，不信草稿当时的结果。
  */
-function assertReturnAllocationsValid(db: AppDatabase, returnOrderId: number) {
-  const rows = db.prepare(`
-    SELECT a.source_item_id, a.qty,
-           si.qty AS sold_qty, si.code, si.color_code,
-           so.order_no AS source_no, so.status AS source_status, so.reversed_by_id,
-           COALESCE((
-             SELECT SUM(a2.qty)
-             FROM sales_return_allocations a2
-             JOIN sales_order_items ri2 ON ri2.id = a2.return_item_id
-             JOIN sales_orders r2 ON r2.id = ri2.order_id
-             WHERE a2.source_item_id = a.source_item_id
-               AND r2.doc_type = 'RETURN' AND r2.status = 'POSTED'
-           ), 0) AS posted_returned
-    FROM sales_return_allocations a
-    JOIN sales_order_items ri ON ri.id = a.return_item_id
-    JOIN sales_order_items si ON si.id = a.source_item_id
-    JOIN sales_orders so ON so.id = si.order_id
-    WHERE ri.order_id = ?
-  `).all(returnOrderId) as Record<string, unknown>[]
-  if (rows.length === 0) throw createValidationError('退货单没有分摊到任何原单，无法过账')
-
-  for (const row of rows) {
-    const label = `${String(row.code ?? '')}（色号 ${String(row.color_code ?? '')}）`
-    if (Number(row.reversed_by_id ?? 0) > 0) {
+function assertReturnWithinLedger(db: AppDatabase, row: Record<string, unknown>, items: Record<string, unknown>[]) {
+  const qtyMap = getLedgerLineQty(db, Number(row.ledger_id ?? 0), Number(row.id))
+  for (const item of items) {
+    const colorCode = String(item.color_code ?? 'DF')
+    const line = qtyMap.get(`${Number(item.goods_id)}|${colorCode}`) ?? { sold: 0, returned: 0 }
+    const left = roundQty(line.sold - line.returned)
+    const qty = roundQty(Number(item.qty ?? 0))
+    if (qty > left) {
       throw createValidationError(
-        `${label} 分摊到的原单 ${String(row.source_no ?? '')} 已被红冲，整张单已作废。请删除这张退货草稿后重开`,
-      )
-    }
-    const left = roundQty(Number(row.sold_qty ?? 0) - Number(row.posted_returned ?? 0))
-    if (Number(row.qty ?? 0) > left) {
-      throw createValidationError(
-        `${label} 在原单 ${String(row.source_no ?? '')} 上只剩 ${left} 可退，这张草稿要退 ${Number(row.qty)}——`
-        + '开这张草稿之后，已经有别的退货单过账退过了。请删除这张退货草稿后重开',
+        `${String(item.code ?? '')}（色号 ${colorCode}）这个地址现在最多还能退 ${left}，这张草稿要退 ${qty}——`
+        + '开草稿之后，有别的退货单过账了，或者原出库单被红冲了。请修改这张退货草稿',
       )
     }
   }
@@ -784,6 +910,8 @@ export function rowToOrder(row: Record<string, unknown>): SalesOrder {
     reason: String(row.reason ?? ''),
     returnSourceNos: String(row.return_source_nos ?? '')
       .split(',').map(no => no.trim()).filter(Boolean).sort(),
+    debtState: String(row.debt_state ?? 'na') as SalesDebtState,
+    debtCents: Number(row.debt_cents ?? 0),
     customerId: Number(row.customer_id ?? 0),
     customerName: String(row.customer_name ?? ''),
     ledgerId: Number(row.ledger_id ?? 0),
@@ -821,5 +949,6 @@ export function rowToItem(row: Record<string, unknown>): SalesOrderItem {
     priceSource: String(row.price_source ?? 'MANUAL') as PriceSource,
     priceSourceNote: String(row.price_source_note ?? ''),
     remark: String(row.remark ?? ''),
+    location: String(row.location ?? ''),
   }
 }

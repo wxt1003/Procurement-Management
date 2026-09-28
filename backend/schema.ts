@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20260929
+export const CURRENT_SCHEMA_VERSION = 20260930
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -657,14 +657,12 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       UNIQUE (order_id, goods_id, color_code)
     );
 
-    -- 退货分摊：一行退货（编号 × 色号）拆到哪几张原出库单的哪几行、各退多少、按什么价。
+    -- 退货分摊（**2026-09-30 起停止写入，只读保留**）。
     --
-    -- 退货按**地址**开，一次退回的货往往跨很多张销售单（完工后一起退余料）。
-    -- 退货员只填「这个编号退多少」，系统按「最近的销售单先退」自动分摊到原单行上，
-    -- 每一片按它当初卖的价退款。这张表是「已退量」与「原单是否退过货」的唯一依据。
-    --
-    -- 不能把一行退货直接挂到一个原单行上：同一编号可能要从 3 张单里各退一点，
-    -- 而一张单据里同一 (编号, 色号) 只能有一行（上面那条 UNIQUE）。
+    -- 旧口径：一行退货按「最近的销售单先退」拆到原出库单行上，各按原价退款。
+    -- 现在退货不再分摊到出库单：可退量按「地址 × 编号 × 色号」汇总，单价由退货员
+    -- 核对（默认取上次出货价）。已有的分摊记录启动时转成 sales_return_sources 快照，
+    -- 这张表留着备查，不再参与任何计算。
     CREATE TABLE IF NOT EXISTS sales_return_allocations (
       id             INTEGER PRIMARY KEY AUTOINCREMENT,
       -- 退货单的明细行
@@ -681,6 +679,20 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       CHECK (typeof(price_cents) = 'integer' AND price_cents >= 0),
       CHECK (typeof(amount_cents) = 'integer'),
       UNIQUE (return_item_id, source_item_id)
+    );
+
+    -- 退货行的来源原单快照：建退货单那一刻，这个地址卖出过该「编号 × 色号」的出库单，
+    -- seq 越小越近（0 = 最近一张，默认单价就取它）。
+    --
+    -- **只用于追溯**（退货单上列出来源、出库单上反查「引用本单的退货单」），
+    -- 不参与可退量计算——可退量按地址汇总，不落到具体原单。
+    CREATE TABLE IF NOT EXISTS sales_return_sources (
+      return_item_id  INTEGER NOT NULL,
+      source_order_id INTEGER NOT NULL,
+      seq             INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (return_item_id, source_order_id),
+      FOREIGN KEY (return_item_id) REFERENCES sales_order_items(id) ON DELETE CASCADE,
+      FOREIGN KEY (source_order_id) REFERENCES sales_orders(id)
     );
 
     -- 盘点单：**期初库存的唯一来源**（本项目不迁移外部进销存数据），
@@ -922,6 +934,9 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'sales_orders', column: 'reversed_by_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'sales_orders', column: 'reason', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'sales_order_items', column: 'source_item_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  // 出库行过账时的批次库位快照。批次之后挪了位置，这张单打印出来的配货位置也不该变；
+  // 草稿不落库，查看时现取批次当前库位
+  { table: 'sales_order_items', column: 'location', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'stock_inbound_orders', column: 'doc_type', definition: "TEXT NOT NULL DEFAULT 'IN'" },
   { table: 'stock_inbound_orders', column: 'source_order_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'stock_inbound_orders', column: 'reversed_by_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
@@ -1042,8 +1057,11 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE INDEX IF NOT EXISTS idx_sales_orders_doc_type ON sales_orders(doc_type);
     CREATE INDEX IF NOT EXISTS idx_sales_orders_source ON sales_orders(source_order_id) WHERE source_order_id <> 0;
     CREATE INDEX IF NOT EXISTS idx_sales_items_source ON sales_order_items(source_item_id) WHERE source_item_id <> 0;
-    -- 已退量按原单行汇总；原单是否退过货按原单行反查，两处都走这条
     CREATE INDEX IF NOT EXISTS idx_return_alloc_source ON sales_return_allocations(source_item_id);
+    -- 出库单反查「引用本单的退货单」
+    CREATE INDEX IF NOT EXISTS idx_return_sources_order ON sales_return_sources(source_order_id);
+    -- 列表逐行算欠款状态，按 (单号, 地址) 找欠款流水
+    CREATE INDEX IF NOT EXISTS idx_debt_transactions_order_no ON debt_transactions(order_no);
     CREATE INDEX IF NOT EXISTS idx_inbound_orders_doc_type ON stock_inbound_orders(doc_type);
     CREATE INDEX IF NOT EXISTS idx_inbound_orders_source ON stock_inbound_orders(source_order_id) WHERE source_order_id <> 0;
     CREATE INDEX IF NOT EXISTS idx_inbound_items_source ON stock_inbound_items(source_item_id) WHERE source_item_id <> 0;
