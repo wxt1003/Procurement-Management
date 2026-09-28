@@ -10,8 +10,12 @@
  * · 卡片头只有折叠箭头，不放全选框（单行、多行卡片样式一致）
  * · 库位选填，选项来自设置里的库位字典；不选就沿用所并入批次现在的库位。
  *   一车货多半放一处，卡片头有「全部放到…」一次设好
+ *
+ * 2026-09-28 按重做后的原型换版式：每车自带表头（不再全页共用一条），
+ * 卡片头灰底，差异原因是整行的黄色通栏，每行末尾「到进货记录修改」。
  */
 import { computed, nextTick, reactive } from 'vue'
+import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import { formatMoney } from '../../utils/money'
 import {
@@ -47,7 +51,11 @@ const emit = defineEmits<{
   toggle: []
   approve: []
   openOrder: [orderId: number]
+  /** 录错了到进货管理改 */
+  editRecord: [recordId: number]
 }>()
+
+const router = useRouter()
 
 const lines = computed(() => props.group.lines)
 const check = computed(() => checkGroup(lines.value, props.draftOf, props.canViewCost))
@@ -67,8 +75,9 @@ const showCost = computed(() =>
 )
 const approveLabel = computed(() => {
   const count = check.value.selected.length
-  const scope = count === lines.value.length && count > 1 ? '整车' : `${count} 行`
-  return check.value.blocker ? `入库 ${scope}` : `入库 ${scope} · ${check.value.qty.toLocaleString()}${unit.value}`
+  return check.value.blocker
+    ? `审核入库（${count} 行）`
+    : `审核入库（${count} 行 · ${check.value.qty.toLocaleString()}${unit.value}）`
 })
 
 /* 折起来也要看得到的要紧信息 */
@@ -247,38 +256,42 @@ function onKeydown(event: KeyboardEvent) {
     <div v-if="receipt" class="receipt">
       <span class="receipt-ok"><FluentIcon name="checkmark" :size="11" /></span>
       <span>
-        已入库
+        已生成采购入库单
         <button type="button" class="receipt-link tnum" @click="emit('openOrder', receipt.orderId)">{{ receipt.orderNo }}</button>
         · <b class="tnum">{{ receipt.lineCount }}</b> 行 <b class="tnum">{{ receipt.qty.toLocaleString() }}</b>{{ receipt.unit }}
         <template v-if="canViewCost && receipt.cost != null"> · 入库成本 <b class="tnum">¥{{ formatMoney(receipt.cost) }}</b></template>
         <span v-if="receipt.diff !== 0" class="tnum">（差异 {{ diffLabel(receipt.diff) }}）</span>
       </span>
-      <span v-if="receipt.left > 0" class="muted">· 另外 {{ receipt.left }} 行留在队列</span>
+      <span v-if="receipt.left > 0" class="muted">· 剩余 {{ receipt.left }} 行待审</span>
     </div>
 
     <header class="truck-head">
-      <button
-        v-if="lines.length > 0" type="button" class="fold"
-        :title="collapsed ? '展开' : '折叠'" @click="emit('toggle')"
-      >
-        <FluentIcon name="chevron-down" :size="14" />
-      </button>
-      <span v-else class="fold-gap" />
-      <button type="button" class="supplier" :disabled="lines.length === 0" @click="emit('toggle')">
-        {{ group.supplierName || '未填供应商' }}
-      </button>
-      <span v-if="lines.length === 0" class="meta">这一车已全部入库</span>
-      <template v-else>
-        <span class="meta">
-          {{ lines.length }} 行<i />
-          <span class="tnum">{{ totalQty.toLocaleString() }}{{ unit }}</span>
-          <template v-if="canViewCost"><i /><span class="tnum">进货 ¥{{ formatMoney(buyAmount) }}</span></template>
-          <template v-if="showCost"><i /><span class="tnum is-brand">入库成本 ¥{{ formatMoney(check.cost) }}</span></template>
-        </span>
-        <span v-if="badges.length" class="badges">
-          <span v-for="badge in badges" :key="badge.text" class="tag" :class="`tag--${badge.tone}`">{{ badge.text }}</span>
-        </span>
-        <span class="spacer" />
+      <div class="truck-head-left">
+        <button
+          v-if="lines.length > 0" type="button" class="fold"
+          :title="collapsed ? '展开' : '折叠'" @click="emit('toggle')"
+        >
+          <FluentIcon name="chevron-down" :size="14" />
+        </button>
+        <span v-else class="fold-gap" />
+        <button type="button" class="supplier" :disabled="lines.length === 0" @click="emit('toggle')">
+          {{ group.supplierName || '未填供应商' }}
+        </button>
+        <span v-if="lines.length === 0" class="meta">这一车已全部审核入库</span>
+        <template v-else>
+          <span class="meta">
+            {{ lines.length }} 行明细<i />
+            <span class="tnum">{{ totalQty.toLocaleString() }}{{ unit }}</span>
+            <template v-if="canViewCost"><i /><span class="tnum">发货总计 ¥{{ formatMoney(buyAmount) }}</span></template>
+            <template v-if="showCost"><i /><span class="tnum is-brand">入库成本 ¥{{ formatMoney(check.cost) }}</span></template>
+          </span>
+          <span v-if="badges.length" class="badges">
+            <span v-for="badge in badges" :key="badge.text" class="tag" :class="`tag--${badge.tone}`">{{ badge.text }}</span>
+          </span>
+        </template>
+      </div>
+
+      <div v-if="lines.length > 0" class="truck-head-right">
         <select
           v-if="canApprove && locations.length > 0 && lines.length > 1"
           class="head-loc" title="把这一车的每一行都放到同一个库位"
@@ -301,10 +314,26 @@ function onKeydown(event: KeyboardEvent) {
             <span>{{ approveLabel }}</span>
           </Button>
         </template>
-      </template>
+      </div>
     </header>
 
-    <template v-if="!collapsed">
+    <template v-if="!collapsed && lines.length > 0">
+      <div class="thead">
+        <span />
+        <span>商品编号 / 规格</span>
+        <span class="pad">色号 → 入库批次</span>
+        <span class="pad" :title="locations.length ? '选填；不选沿用这批货现在的库位' : '还没有库位，到 设置 → 系统字段管理 添加'">
+          库位<template v-if="canApprove && !locations.length"> <button type="button" class="col-link" @click="router.push('/settings')">去添加</button></template>
+        </span>
+        <span class="r">应收量</span>
+        <span class="r">实收数量</span>
+        <span class="pad-l">收货差异</span>
+        <template v-if="canViewCost">
+          <span class="r">入库成本单价</span>
+          <span class="r">入库金额</span>
+        </template>
+        <span v-if="canApprove" />
+      </div>
       <div
         v-for="line in lines" :key="line.recordId"
         class="line-wrap"
@@ -431,13 +460,20 @@ function onKeydown(event: KeyboardEvent) {
             </span>
           </template>
 
+          <button
+            v-if="canApprove" type="button" class="edit-btn"
+            title="录错了？到进货管理修改这条记录，改完这里自动更新"
+            @click="emit('editRecord', line.recordId)"
+          >
+            <FluentIcon name="edit" :size="14" />
+          </button>
+
         </div>
 
         <!-- 差异原因：有差异才展开 -->
-        <div v-if="canApprove" class="reason">
-          <span />
-          <div class="reason-box" :class="{ 'is-done': !!draftOf(line).diffReason }">
-            <span class="reason-label">{{ draftOf(line).diffReason ? '差异原因' : '选差异原因' }}</span>
+        <div v-if="canApprove" class="reason" :class="{ 'is-done': !!draftOf(line).diffReason }">
+          <div class="reason-box">
+            <span class="reason-label">{{ draftOf(line).diffReason ? '差异原因：' : '差异原因必选：' }}</span>
             <button
               v-for="reason in DIFF_REASONS" :key="reason" type="button"
               class="chip" :class="{ on: draftOf(line).diffReason === reason }"
@@ -487,24 +523,35 @@ function onKeydown(event: KeyboardEvent) {
 .truck {
   background: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg, 8px);
-  box-shadow: var(--fui-shadow-subtle);
+  border-radius: var(--fui-radius-md, 6px);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
   overflow: hidden;
   transition: border-color .12s ease, box-shadow .12s ease;
 }
 .truck:focus-within { border-color: var(--fui-brand-border); box-shadow: var(--fui-shadow-card); }
 .truck.is-blocked { border-color: var(--fui-warning-stroke); }
+.truck.is-done { border-color: var(--fui-success-stroke); }
 .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .muted { color: var(--fui-text-3); }
 .is-brand { color: var(--fui-brand); font-weight: 600; }
 
-/* ── 卡片头 ── */
+/* ── 卡片头：通透白底、左右刚性锚定（绝不折行乱跳） ── */
 .truck-head {
-  display: flex; align-items: center; gap: 10px;
-  padding: 8px 14px 8px 8px;
-  border-bottom: 1px solid var(--fui-stroke-subtle);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 16px 8px 12px;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
 }
 .truck.is-collapsed .truck-head, .truck.is-done .truck-head { border-bottom: none; }
+.truck-head-left {
+  display: flex; align-items: center; gap: 10px;
+  min-width: 0; flex: 1 1 auto;
+}
+.truck-head-right {
+  display: flex; align-items: center; gap: 10px;
+  flex-shrink: 0; margin-left: 16px;
+}
+
 .fold {
   width: 24px; height: 24px; flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
@@ -517,27 +564,28 @@ function onKeydown(event: KeyboardEvent) {
 .fold-gap { width: 24px; flex-shrink: 0; }
 .supplier {
   border: none; background: transparent; padding: 0; cursor: pointer;
-  font-family: inherit; font-size: 14px; font-weight: 600; color: var(--fui-text-1);
+  font-family: inherit; font-size: 13.5px; font-weight: 600; color: var(--fui-text-1);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px;
 }
 .supplier:disabled { cursor: default; }
 .meta { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fui-text-3); white-space: nowrap; }
 .meta i { width: 3px; height: 3px; border-radius: 50%; background: var(--fui-text-3); opacity: .6; }
 .badges { display: inline-flex; gap: 5px; }
 .tag {
-  display: inline-flex; align-items: center; height: 20px; padding: 0 7px;
-  border-radius: var(--fui-radius-md, 4px); border: 1px solid transparent;
-  font-size: 11px; font-weight: 600; white-space: nowrap;
+  display: inline-flex; align-items: center; height: 19px; padding: 0 7px;
+  border-radius: var(--fui-radius-sm, 3px); border: 1px solid transparent;
+  font-size: 11px; font-weight: 500; white-space: nowrap;
 }
 .tag--warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
 .tag--brand { background: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
 .spacer { flex: 1; }
-.why { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--fui-warning-fg); white-space: nowrap; }
+.why { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 500; color: var(--fui-danger-fg); white-space: nowrap; }
 .approve-btn { height: 28px; gap: 6px; white-space: nowrap; }
 
 /* ── 回执 ── */
 .receipt {
   display: flex; align-items: center; gap: 10px;
-  padding: 8px 14px;
+  padding: 9px 16px;
   background: var(--fui-success-bg); border-bottom: 1px solid var(--fui-success-stroke);
   font-size: 12.5px; color: var(--fui-text-2);
 }
@@ -556,7 +604,30 @@ function onKeydown(event: KeyboardEvent) {
 }
 .receipt-link:hover { text-decoration: underline; }
 
-/* ── 明细行：列宽由父级的 --ir-cols 统一，表头和各卡片对齐 ── */
+/* ── 明细：极简微表头，避免多卡片视觉沉重 ── */
+.thead {
+  display: grid; grid-template-columns: var(--ir-cols); align-items: center; column-gap: 10px;
+  height: 26px; padding: 0 14px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  font-size: 11px; font-weight: 500; color: var(--fui-text-3); white-space: nowrap;
+}
+.thead .r { text-align: right; }
+.thead .pad { padding-left: 8px; }
+.thead .pad-l { padding-left: 10px; }
+.col-link {
+  border: none; background: transparent; padding: 0; cursor: pointer;
+  font-family: inherit; font-size: 11px; font-weight: 600; color: var(--fui-brand);
+}
+.col-link:hover { text-decoration: underline; }
+.edit-btn {
+  width: 26px; height: 26px; justify-self: center;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid transparent; border-radius: var(--fui-radius-md, 4px); background: transparent;
+  color: var(--fui-text-3); cursor: pointer;
+}
+.line:hover .edit-btn { border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-1); }
+.edit-btn:hover { color: var(--fui-brand); border-color: var(--fui-brand-border) !important; }
+
 .line {
   display: grid; grid-template-columns: var(--ir-cols); align-items: center; column-gap: 10px;
   padding: 6px 14px;
@@ -568,7 +639,7 @@ function onKeydown(event: KeyboardEvent) {
 .line-wrap.is-off .line > *:not(:first-child) { opacity: .45; }
 .chk { width: 16px; height: 16px; margin: 0; accent-color: var(--fui-brand); cursor: pointer; }
 .code { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.code b { font-family: var(--fui-font-number); font-size: 13.5px; font-weight: 700; color: var(--fui-text-1); }
+.code b { font-family: var(--fui-font-number); font-size: 13px; font-weight: 600; color: var(--fui-text-1); }
 .code span { font-size: 11px; color: var(--fui-text-3); white-space: nowrap; }
 .num { text-align: right; justify-self: end; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .amt { color: var(--fui-text-1); }
@@ -617,33 +688,38 @@ function onKeydown(event: KeyboardEvent) {
 .fld.is-adj { border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); }
 .fld.is-err { border-color: var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 
-.diff { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: 12px; }
-.diff .d1 { font-weight: 700; color: var(--fui-warning-fg); }
+.diff { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding-left: 10px; font-size: 12px; }
+.diff .d1 { font-weight: 600; color: var(--fui-warning-fg); }
 .diff .d1.is-err { color: var(--fui-danger-fg); font-weight: 600; }
 .diff .d2 { font-size: 11px; color: var(--fui-text-3); }
 
 
-/* ── 差异原因 ── */
-.reason { display: none; grid-template-columns: 34px 1fr; column-gap: 10px; padding: 0 14px 8px; border-bottom: 1px solid var(--fui-stroke-subtle); }
-.line-wrap.has-reason .reason { display: grid; }
+/* ── 差异原因：行内轻量辅助条，告别大黄通栏 ── */
+.reason {
+  display: none;
+  padding: 5px 14px 5px 44px;
+  background: var(--fui-neutral-bg-2);
+  border-top: 1px dashed var(--fui-stroke-2);
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+}
+.reason.is-done {
+  background: var(--fui-neutral-bg-1);
+  border-top: 1px solid var(--fui-stroke-subtle);
+}
+.line-wrap.has-reason .reason { display: block; }
 .line-wrap:last-child .reason { border-bottom: none; }
-.reason-box {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
-  padding: 6px 10px; border-radius: 6px;
-  background: var(--fui-warning-bg); border: 1px dashed var(--fui-warning-stroke);
-  font-size: 12px; color: var(--fui-text-2);
-}
-.reason-box.is-done { background: var(--fui-neutral-bg-2); border-style: solid; border-color: var(--fui-stroke-2); }
+.reason-box { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 11.5px; color: var(--fui-text-2); }
 .reason-label { font-weight: 600; color: var(--fui-warning-fg); margin-right: 2px; }
-.reason-box.is-done .reason-label { color: var(--fui-text-2); }
+.reason.is-done .reason-label { color: var(--fui-text-3); font-weight: 500; }
 .chip {
-  height: 24px; padding: 0 10px; border-radius: 9999px;
-  border: 1px solid var(--fui-stroke-1); background: var(--fui-neutral-bg-1);
-  font-family: inherit; font-size: 12px; color: var(--fui-text-2); cursor: pointer;
+  height: 21px; padding: 0 8px; border-radius: var(--fui-radius-sm, 3px);
+  border: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-1);
+  font-family: inherit; font-size: 11.5px; color: var(--fui-text-2); cursor: pointer;
+  transition: all .1s ease;
 }
-.chip:hover { border-color: var(--fui-brand-border); color: var(--fui-brand); }
-.chip.on { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand, #fff); font-weight: 600; }
-.reason-hint { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--fui-text-3); }
+.chip:hover { border-color: var(--fui-stroke-1); color: var(--fui-text-1); }
+.chip.on { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand, #fff); font-weight: 500; }
+.reason-hint { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--fui-text-3); }
 
 .spin { animation: truck-spin 1s linear infinite; }
 @keyframes truck-spin { to { transform: rotate(360deg); } }

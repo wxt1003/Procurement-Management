@@ -18,6 +18,10 @@
  * 2026-09-23 原独立的「入库单台账」页并入，页面改名「采购入库」：
  * 「待审核」是入库前的队列，「已入库」是过账后的台账（入库 / 退货 / 红冲三种单据），
  * 退货与红冲都从已入库里发起。旧地址 /inbound-orders 重定向到这里的 ?tab=orders。
+ *
+ * 2026-09-28 按重做后的原型（卡片流）换版式：页头和过滤栏连成一张，
+ * 「待审核车次 / 已入库」是过滤栏里的分段按钮（用户选的，不用标题下的 PageTabs）；
+ * 每车卡片自带表头；每行加回「到进货记录修改」。只改界面，业务不变。
  */
 import { computed, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -26,8 +30,6 @@ import Select from 'primevue/select'
 import SearchBox from '../components/common/SearchBox.vue'
 import InboundTruckCard from '../components/stock/InboundTruckCard.vue'
 import InboundOrderLedger from '../components/stock/InboundOrderLedger.vue'
-import InboundOrderDrawer from '../components/stock/InboundOrderDrawer.vue'
-import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
 import {
   approveInbound,
   getInboundOrders,
@@ -92,9 +94,6 @@ const ledgerSearch = ref('')
 const ledgerQuery = ref('')
 watch(tab, value => { if (value === 'orders') ledgerMounted.value = true })
 
-/** 明细抽屉，待审核的入库回执和已入库台账共用 */
-const drawerOrderId = ref<number | null>(null)
-
 /** 行内编辑态按 recordId 存，不挂在 groups 上：刷新队列不会把用户录的值冲掉 */
 const drafts = reactive<Record<number, InboundLineDraft>>({})
 function draftOf(line: PendingInboundLine): InboundLineDraft {
@@ -147,11 +146,6 @@ const sections = computed(() => {
 /* ── 概览 ── */
 const allLines = computed(() => groups.value.flatMap(group => group.lines))
 
-/** 「待审核」标待审行数；「已入库」是历史单据，不标数 */
-const tabs = computed<PageTab<'pending' | 'orders'>[]>(() => [
-  { value: 'pending', label: '待审核', count: allLines.value.length },
-  { value: 'orders', label: '已入库' },
-])
 const oldestAge = computed(() =>
   groups.value.reduce((max, group) => Math.max(max, describeQueueDay(group.date, today.value).age), 0),
 )
@@ -164,10 +158,13 @@ const newBatchLines = computed(() =>
 const todayQty = computed(() => todayOrders.value.reduce((sum, order) => sum + order.totalQty, 0))
 const allCollapsed = computed(() => groups.value.length > 0 && groups.value.every(group => collapsed.has(group.key)))
 
-/** 表头和各卡片共用一套列宽；看不到成本时少两列 */
-const columns = computed(() => canViewCost.value
-  ? '34px minmax(130px, 1fr) 168px 112px 60px 96px minmax(118px, .8fr) 128px 104px'
-  : '34px minmax(130px, 1fr) 168px 112px 60px 96px minmax(118px, 1fr)')
+/** 各车卡片共用一套列宽，上下对齐；看不到成本时少两列，不能审核时没有末尾的修改列 */
+const columns = computed(() => {
+  const base = canViewCost.value
+    ? '34px minmax(130px, 1fr) 168px 112px 64px 96px minmax(118px, .8fr) 128px 104px'
+    : '34px minmax(130px, 1fr) 168px 112px 64px 96px minmax(118px, 1fr)'
+  return canApproveInbound.value ? `${base} 32px` : base
+})
 
 async function load(silent = false) {
   if (!silent) loading.value = true
@@ -243,7 +240,12 @@ function toggleAll() {
 }
 
 function openOrder(orderId: number) {
-  drawerOrderId.value = orderId
+  void router.push(`/stock-inbound/orders/${orderId}`)
+}
+
+/** 录错了到进货管理改（直发打开录入区，备货型打开所属采购单），改完这里自动刷新 */
+function editRecord(recordId: number) {
+  void router.push({ path: '/purchase', query: { edit: String(recordId) } })
 }
 
 function showLedger(docType: InboundDocType = 'IN') {
@@ -266,7 +268,11 @@ function consumeQuery() {
     nextTab = 'orders'
   }
   const id = Number(open)
-  if (id > 0) openOrder(id)
+  if (id > 0) {
+    void router.replace({ query: { ...route.query, tab: nextTab, doc: undefined, open: undefined } })
+    openOrder(id)
+    return
+  }
   void router.replace({ query: { ...route.query, tab: nextTab, doc: undefined, open: undefined } })
 }
 watch(() => route.query, consumeQuery)
@@ -294,96 +300,126 @@ onMounted(async () => {
  */
 onDeactivated(() => {
   for (const key of Object.keys(receipts)) delete receipts[key]
-  drawerOrderId.value = null
 })
 
 useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(true) })
 </script>
 
+
 <template>
-  <div class="fui-inbound-review" :style="{ '--ir-cols': columns }">
-    <header class="page-bar">
-      <div class="page-bar-row">
-        <div class="page-heading">
-          <h1>采购入库</h1>
-          <p v-if="tab === 'pending'" class="heading-desc">核对实收、批次{{ canViewCost ? '和成本' : '' }}，入库即计入库存</p>
-          <p v-else class="heading-desc">已过账的入库单 · 采购退货与红冲从这里发起</p>
-        </div>
-      </div>
-      <PageTabs v-model="tab" :tabs="tabs" aria-label="采购入库页签" />
-    </header>
+  <div class="fui-inbound-review" :class="{ 'is-ledger': tab === 'orders' }" :style="{ '--ir-cols': columns }">
+    <div class="ir-page">
+      <!-- 页头 + 过滤栏连成一张：面包屑、标题、待核数、仓库、动作；下面是分段页签与搜索 -->
+      <section class="ir-sheet">
+        <header class="ir-head">
+          <div class="ir-heading">
+            <div class="ir-crumb"><span>进销存</span><span>/</span><span>采购入库</span></div>
+            <div class="ir-title">
+              <h1>采购入库</h1>
+              <template v-if="tab === 'pending'">
+                <span v-if="allLines.length" class="count-badge tnum">{{ allLines.length }} 行待核</span>
+                <label v-if="warehouses.length > 1" class="wh-label">
+                  入库到
+                  <Select
+                    v-model="warehouseId" :options="warehouses" option-label="name" option-value="id"
+                    size="small" class="wh-select"
+                  />
+                </label>
+                <span v-else-if="warehouses.length === 1" class="wh-badge" title="只有一个仓库，不用选">
+                  <FluentIcon name="box" :size="12" />入库到 {{ warehouses[0].name }}
+                </span>
+              </template>
+            </div>
+          </div>
+          <span class="spacer" />
+          <div v-if="tab === 'pending'" class="ir-actions">
+            <Button v-if="groups.length > 0" size="small" severity="secondary" outlined @click="toggleAll">
+              <FluentIcon :name="allCollapsed ? 'chevron-down' : 'chevron-up'" :size="14" />
+              <span>{{ allCollapsed ? '全部展开' : '全部折叠' }}</span>
+            </Button>
+            <Button size="small" severity="secondary" outlined @click="showLedger('IN')">
+              <FluentIcon name="receipt" :size="14" />
+              <span>今日入库单（{{ todayOrders.length }}）</span>
+            </Button>
+          </div>
+        </header>
 
-    <div class="review-body">
-      <!-- 没有审核权时说明白，而不是给一堆点不动的按钮 -->
-      <div v-if="tab === 'pending' && !canApproveInbound" class="notice">
-        <FluentIcon name="shield" :size="14" />
-        <span>
-          你没有「<strong>审核采购入库</strong>」权限，只能查看；单价和金额也不显示。
-          需要权限请让管理员在<strong>用户管理</strong>里授予。
-        </span>
-      </div>
-
-      <section class="kpis">
-        <div class="kpi is-brand">
-          <span class="kpi-t">待审</span>
-          <span class="kpi-v"><b>{{ groups.length }}</b><span>车 · {{ allLines.length }} 行</span></span>
-          <span class="kpi-s">
-            <template v-if="groups.length === 0">队列是空的</template>
-            <template v-else-if="oldestAge > 0">最早一车 <span class="warn">{{ oldestAge }} 天前</span></template>
-            <template v-else>都是今天到的</template>
+        <div class="ir-fbar">
+          <div class="seg" role="tablist" aria-label="采购入库">
+            <button
+              type="button" role="tab" class="seg-btn" :class="{ on: tab === 'pending' }"
+              :aria-selected="tab === 'pending'" @click="tab = 'pending'"
+            >
+              <span>待审核车次</span>
+              <span v-if="groups.length" class="seg-count tnum">{{ groups.length }}</span>
+            </button>
+            <button
+              type="button" role="tab" class="seg-btn" :class="{ on: tab === 'orders' }"
+              :aria-selected="tab === 'orders'" @click="tab = 'orders'"
+            >
+              <span>已入库</span>
+            </button>
+          </div>
+          <span class="fbar-desc">
+            {{ tab === 'pending'
+              ? `核对实收、批次${canViewCost ? '和成本' : ''}，入库即计入库存`
+              : '已过账的入库单 · 采购退货与红冲从这里发起' }}
           </span>
+          <span class="spacer" />
+          <!-- 两个页签的搜索各管各的，切过去不串 -->
+          <SearchBox
+            v-if="tab === 'pending'" key="pending"
+            v-model="search" placeholder="搜索编号、供应商..." :debounce="300" @search="load()"
+          />
+          <SearchBox
+            v-else key="orders"
+            v-model="ledgerSearch" placeholder="搜索单号、供应商..." :debounce="300"
+            @search="ledgerQuery = ledgerSearch"
+          />
         </div>
-        <div class="kpi">
-          <span class="kpi-t">待入库</span>
-          <span class="kpi-v"><b>{{ pendingQty.toLocaleString() }}</b><span>片</span></span>
-          <span v-if="canViewCost" class="kpi-s tnum">入库成本 ¥{{ formatMoney(pendingCost) }}</span>
-          <span v-else class="kpi-s">{{ codeCount }} 个编号</span>
-        </div>
-        <button type="button" class="kpi" :class="{ 'is-warn': newBatchLines > 0 }" @click="focusFirstNewBatch">
-          <span class="kpi-t">会新建批次</span>
-          <span class="kpi-v"><b>{{ newBatchLines }}</b><span>行</span></span>
-          <span class="kpi-s">{{ newBatchLines ? '色号在库存里没有，入库前确认一下' : '全部并入已有批次' }}</span>
-        </button>
-        <button type="button" class="kpi is-ok" @click="showLedger('IN')">
-          <span class="kpi-t">今日已入库</span>
-          <span class="kpi-v"><b>{{ todayOrders.length }}</b><span>单 · {{ todayQty.toLocaleString() }} 片</span></span>
-          <span class="kpi-s">点这里查看入库单</span>
-        </button>
       </section>
 
-      <div class="review-toolbar">
-        <!-- 两个页签的搜索各管各的，切过去不串 -->
-        <SearchBox
-          v-if="tab === 'pending'" key="pending"
-          v-model="search" placeholder="搜索编号、供应商..." :debounce="300" @search="load()"
-        />
-        <SearchBox
-          v-else key="orders"
-          v-model="ledgerSearch" placeholder="搜索单号、供应商..." :debounce="300"
-          @search="ledgerQuery = ledgerSearch"
-        />
-        <!-- 仓库只影响「入库到哪」，只属于待审核页签 -->
-        <template v-if="tab === 'pending'">
-          <label v-if="warehouses.length > 1" class="wh-label">
-            入库到
-            <Select
-              v-model="warehouseId" :options="warehouses" option-label="name" option-value="id"
-              class="wh-select"
-            />
-          </label>
-          <span v-else-if="warehouses.length === 1" class="wh-tag" title="只有一个仓库，不用选">
-            <FluentIcon name="box" :size="12" />入库到 {{ warehouses[0].name }}
-          </span>
-        </template>
-        <span class="spacer" />
-        <Button v-if="tab === 'pending' && groups.length > 0" text size="small" class="ghost-btn" @click="toggleAll">
-          <FluentIcon name="chevron-down" :size="13" />
-          <span>{{ allCollapsed ? '全部展开' : '全部折叠' }}</span>
-        </Button>
-      </div>
-
       <!-- ── 待审核 ── -->
-      <div v-show="tab === 'pending'" class="scroll">
+      <div v-show="tab === 'pending'" class="ir-body">
+        <!-- 没有审核权时说明白，而不是给一堆点不动的按钮 -->
+        <div v-if="!canApproveInbound" class="notice">
+          <FluentIcon name="shield" :size="14" />
+          <span>
+            你没有「<strong>审核采购入库</strong>」权限，只能查看；单价和金额也不显示。
+            需要权限请让管理员在<strong>用户管理</strong>里授予。
+          </span>
+        </div>
+
+        <!-- 轻量单行指标条：告别花哨大屏仪表盘，回归工作台精密秩序 -->
+        <section class="kpi-strip">
+          <div class="kpi-unit">
+            <span class="lbl">待审车次</span>
+            <span class="val"><b class="tnum">{{ groups.length }}</b><small>车</small></span>
+            <span class="sub tnum">({{ allLines.length }} 行)</span>
+            <span v-if="oldestAge > 0" class="sub warn">积压 {{ oldestAge }} 天</span>
+            <span v-else-if="groups.length > 0" class="sub ok">今日到货</span>
+          </div>
+          <div class="kpi-sep" />
+          <div class="kpi-unit">
+            <span class="lbl">待验收入库总量</span>
+            <span class="val"><b class="tnum">{{ pendingQty.toLocaleString() }}</b><small>片</small></span>
+            <span v-if="canViewCost" class="sub tnum">入库成本 ¥{{ formatMoney(pendingCost) }}</span>
+            <span v-else class="sub">共 {{ codeCount }} 个编号</span>
+          </div>
+          <div class="kpi-sep" />
+          <button type="button" class="kpi-unit is-btn" title="点击快速定位到新批次输入框" @click="focusFirstNewBatch">
+            <span class="lbl">新批次待确认</span>
+            <span class="val"><b class="tnum" :class="{ warn: newBatchLines > 0 }">{{ newBatchLines }}</b><small>行</small></span>
+            <span class="sub action-hint">{{ newBatchLines ? '点击定位确认' : '已全部对齐' }}</span>
+          </button>
+          <div class="kpi-sep" />
+          <button type="button" class="kpi-unit is-btn" title="点击查看今日已过账入库单台账" @click="showLedger('IN')">
+            <span class="lbl">今日已过账</span>
+            <span class="val"><b class="tnum">{{ todayOrders.length }}</b><small>单</small></span>
+            <span class="sub action-hint">{{ todayQty.toLocaleString() }} 片 · 查看台账 →</span>
+          </button>
+        </section>
+
         <div v-if="loading" class="empty">
           <FluentIcon name="sync" :size="22" class="spin" />
           <span>正在加载待审队列...</span>
@@ -391,25 +427,23 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
 
         <!-- 空队列要把「为什么空」说清楚，不解释的话用户只会以为功能坏了 -->
         <div v-else-if="entries.length === 0" class="empty">
-          <FluentIcon name="checkmark-circle" :size="30" class="empty-ok" />
-          <strong>{{ search ? '没有匹配的记录' : '货都入完了' }}</strong>
-          <span v-if="!search && todayOrders.length">今天已入库 <b class="tnum">{{ todayOrders.length }}</b> 单</span>
-          <template v-if="!search">
-            <div class="flow">
-              <div class="flow-step">
-                <b><span class="flow-no">1</span>录进货 / 登记提货</b>
-                <span>在进货管理录入或采购单登记提货的商品，在这里等待审核入库。</span>
-              </div>
-              <FluentIcon name="arrow-right" :size="14" class="flow-arrow" />
-              <div class="flow-step">
-                <b><span class="flow-no">2</span>核对后入库</b>
-                <span>在本页面审核实收数量和批次信息以及入库单价，完成入库操作。</span>
-              </div>
-            </div>
+          <template v-if="search">
+            <FluentIcon name="search" :size="26" />
+            <strong>没有匹配的记录</strong>
+          </template>
+          <template v-else>
+            <FluentIcon name="checkmark-circle" :size="32" class="empty-ok" />
+            <strong>货都已全部审核入库</strong>
+            <span>
+              暂无积压的待验货车次<template v-if="todayOrders.length">，今天已累计完成入库 <b class="tnum">{{ todayOrders.length }}</b> 笔</template>。
+            </span>
             <!-- 备货型没提货就不会进队列——货还在供应商那儿。这是队列空的最常见原因 -->
             <div v-if="stats.awaitingPickupLines > 0" class="pickup">
-              <FluentIcon name="vehicle-truck" :size="14" />
-              <span>备货型采购单里还有 <b class="tnum">{{ stats.awaitingPickupLines }}</b> 个编号等提货，登记提货后会出现在这里</span>
+              <FluentIcon name="vehicle-truck" :size="18" />
+              <div>
+                <b>备货型采购单待提货</b>
+                <span>还有 <b class="tnum">{{ stats.awaitingPickupLines }}</b> 个编号等提货，登记提货后会自动排进这里</span>
+              </div>
               <Button size="small" class="fui-btn-primary" @click="$router.push('/purchase')">去看采购单</Button>
             </div>
             <div class="legacy">
@@ -423,26 +457,10 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
         </div>
 
         <template v-else>
-          <div class="cols">
-            <span />
-            <span>编号 / 规格</span>
-            <span class="pad">色号 → 入库批次</span>
-            <span class="pad" :title="locations.length ? '选填；不选沿用这批货现在的库位' : '还没有库位，到 设置 → 系统字段管理 添加'">
-              库位<template v-if="!locations.length"> <button type="button" class="col-link" @click="$router.push('/settings')">去添加</button></template>
-            </span>
-            <span class="r">应收</span>
-            <span class="r">实收</span>
-            <span>差异</span>
-            <template v-if="canViewCost">
-              <span class="r">入库单价</span>
-              <span class="r">入库金额</span>
-            </template>
-          </div>
-
           <div v-for="section in sections" :key="section.date" class="section">
             <div class="day">
               <b>{{ section.label }}</b>
-              <span v-if="section.age >= 2" class="age">积压 {{ section.age }} 天</span>
+              <span v-if="section.age >= 2" class="age">已积压 {{ section.age }} 天</span>
             </div>
             <InboundTruckCard
               v-for="entry in section.entries" :key="entry.key"
@@ -457,9 +475,16 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
               @toggle="toggle(entry.key)"
               @approve="approve(entry.group)"
               @open-order="openOrder"
+              @edit-record="editRecord"
             />
           </div>
         </template>
+
+        <p v-if="canApproveInbound && groups.length > 0" class="footnote">
+          <span>实收、批次、单价都已预填，常态下扫一眼直接入库</span>
+          <span><kbd>Enter</kbd> 下一行</span>
+          <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 入库这一车</span>
+        </p>
       </div>
 
       <!-- ── 已入库 ── -->
@@ -470,116 +495,129 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
         @open-order="openOrder"
         @go-pending="tab = 'pending'"
       />
-
-      <p v-if="tab === 'pending' && canApproveInbound && groups.length > 0" class="footnote">
-        <span>实收、批次、单价都已预填，常态下扫一眼直接入库</span>
-        <span><kbd>Enter</kbd> 下一行</span>
-        <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 入库这一车</span>
-      </p>
     </div>
-
-    <InboundOrderDrawer :order-id="drawerOrderId" @close="drawerOrderId = null" />
   </div>
 </template>
 
 <style scoped>
+/* 待审核整页滚动（指标卡随队列一起滚走）；已入库是固定高度，台账在自己的表格里滚 */
 .fui-inbound-review {
   flex: 1; min-height: 0;
-  display: flex; flex-direction: column;
+  overflow-y: auto;
   background-color: var(--bg-app, #F8F8F8);
   color: var(--fui-text-2);
   font-family: var(--fui-font-base);
   -webkit-font-smoothing: antialiased;
 }
+.fui-inbound-review.is-ledger { overflow: hidden; display: flex; flex-direction: column; }
+.ir-page {
+  max-width: 1280px; margin: 0 auto; padding: 16px 20px 20px;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.is-ledger .ir-page { flex: 1; min-height: 0; width: 100%; }
 .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
-.muted { color: var(--fui-text-3); }
 .spacer { flex: 1; }
 
-/* 页头：第一行标题，第二行页签（PageTabs），页签下划线压在页头底边上 */
-.page-bar {
-  padding: 6px 20px 0; flex-shrink: 0;
-  display: flex; flex-direction: column;
-  background-color: var(--fui-neutral-bg-1);
-  border-bottom: 1px solid var(--fui-stroke-2);
-}
-.page-bar-row { display: flex; align-items: center; gap: 16px; min-height: 46px; }
-.page-heading h1 { margin: 0; font-size: 16px; font-weight: 600; color: var(--fui-text-1); letter-spacing: -0.2px; }
-.heading-desc { margin: 2px 0 0; font-size: 11.5px; color: var(--fui-text-3); }
-.wh-tag {
-  display: inline-flex; align-items: center; gap: 5px;
-  height: 26px; padding: 0 10px; border-radius: var(--fui-radius-circular, 9999px);
-  background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2);
-  font-size: 12px; color: var(--fui-text-2);
-}
-.wh-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fui-text-3); white-space: nowrap; }
-.wh-select { width: 160px; }
-
-.review-body {
-  flex: 1; min-height: 0;
-  display: flex; flex-direction: column; gap: 12px;
-  padding: 14px 20px 16px;
-}
-
-.notice {
-  display: flex; align-items: flex-start; gap: 8px; flex-shrink: 0;
-  padding: 9px 14px; border-radius: var(--fui-radius-lg, 8px);
-  border: 1px solid var(--fui-warning-stroke); background: var(--fui-warning-bg); color: var(--fui-warning-fg);
-  font-size: 12.5px; line-height: 1.6;
-}
-
-/* ── 概览 ── */
-.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; flex-shrink: 0; }
-.kpi {
-  position: relative; overflow: hidden;
-  display: flex; flex-direction: column; gap: 3px;
-  padding: 10px 14px 10px 16px;
+/* ── 页头 + 过滤栏：一张，只有最外层圆角 ── */
+.ir-sheet {
+  flex-shrink: 0;
   background: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg, 8px);
   box-shadow: var(--fui-shadow-subtle);
-  font-family: inherit; color: inherit; text-align: left;
 }
-.kpi::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--fui-stroke-1); }
-.kpi.is-brand::before { background: var(--fui-brand); }
-.kpi.is-warn::before { background: var(--fui-warning-fg); }
-.kpi.is-ok::before { background: var(--fui-success-fg); }
-button.kpi { cursor: pointer; transition: border-color .12s ease; }
-button.kpi:hover { border-color: var(--fui-brand-border); }
-.kpi-t { font-size: 11.5px; font-weight: 500; color: var(--fui-text-3); }
-.kpi-v { display: flex; align-items: baseline; gap: 5px; }
-.kpi-v b {
-  font-family: var(--fui-font-number); font-variant-numeric: tabular-nums;
-  font-size: 20px; font-weight: 700; color: var(--fui-text-1); letter-spacing: -.3px;
+.ir-head { display: flex; align-items: center; gap: 16px; padding: 12px 18px; flex-wrap: wrap; }
+.ir-heading { min-width: 0; }
+.ir-crumb { display: flex; gap: 6px; font-size: 11.5px; color: var(--fui-text-3); margin-bottom: 2px; }
+.ir-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ir-title h1 { margin: 0; font-size: 17px; font-weight: 700; color: var(--fui-text-1); letter-spacing: -.2px; }
+.count-badge {
+  padding: 1px 8px; border-radius: 9999px;
+  background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2);
+  font-size: 11.5px; font-weight: 600; color: var(--fui-text-3);
 }
-.kpi-v span { font-size: 11.5px; color: var(--fui-text-3); }
-.kpi-s { font-size: 11px; color: var(--fui-text-3); }
-.kpi-s .warn { color: var(--fui-warning-fg); font-weight: 600; }
+.wh-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 8px; border-radius: var(--fui-radius-md, 4px);
+  background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2);
+  font-size: 11.5px; font-weight: 500; color: var(--fui-text-2);
+}
+.wh-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fui-text-3); white-space: nowrap; }
+.wh-select { width: 160px; }
+.ir-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 
-/* ── 工具栏 ── */
-.review-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
-.ghost-btn { gap: 6px; color: var(--fui-text-2); }
+.ir-fbar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 8px 18px; border-top: 1px solid var(--fui-stroke-2);
+}
+.fbar-desc { font-size: 11.5px; color: var(--fui-text-3); white-space: nowrap; }
+/* 分段页签：待审核车次 / 已入库 */
+.seg {
+  display: inline-flex; gap: 2px; padding: 2px;
+  background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2); border-radius: 6px;
+}
+.seg-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 26px; padding: 0 11px; border: none; border-radius: 4px;
+  background: transparent; color: var(--fui-text-3);
+  font-family: inherit; font-size: 12.5px; cursor: pointer;
+  transition: background-color .12s ease, color .12s ease;
+}
+.seg-btn:hover { color: var(--fui-text-1); }
+.seg-btn.on { background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-weight: 600; box-shadow: var(--fui-shadow-subtle); cursor: default; }
+.seg-btn:focus-visible { outline: 2px solid var(--fui-stroke-focus-2, var(--fui-brand)); outline-offset: -2px; }
+.seg-count {
+  min-width: 18px; padding: 0 5px; border-radius: 9999px;
+  background: var(--fui-neutral-bg-3); color: var(--fui-text-3);
+  font-size: 11px; text-align: center;
+}
+.seg-btn.on .seg-count { background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
 
-/* ── 队列 ── */
-.scroll { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
-.cols {
-  position: sticky; top: 0; z-index: 3;
-  display: grid; grid-template-columns: var(--ir-cols); align-items: center; column-gap: 10px;
-  height: 26px; padding: 0 15px; flex-shrink: 0;
-  background: var(--bg-app, #F8F8F8);
-  font-size: 11px; font-weight: 600; color: var(--fui-text-3);
+/* ── 待审核 ── */
+.ir-body { display: flex; flex-direction: column; gap: 12px; }
+.notice {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 9px 14px; border-radius: var(--fui-radius-lg, 8px);
+  border: 1px solid var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg);
+  font-size: 12.5px; line-height: 1.6;
 }
-.cols .r { text-align: right; }
-.cols .pad { padding-left: 8px; }
-.col-link {
-  border: none; background: transparent; padding: 0; cursor: pointer;
-  font-family: inherit; font-size: 11px; font-weight: 600; color: var(--fui-brand);
+
+/* 指标条：单行紧凑轻量，告别大屏方块，回归工作台精密秩序 */
+.kpi-strip {
+  display: flex; align-items: center; gap: 18px;
+  padding: 8px 16px; flex-wrap: wrap;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md, 6px);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
 }
-.col-link:hover { text-decoration: underline; }
+.kpi-unit {
+  display: flex; align-items: baseline; gap: 6px;
+  font-size: 12px; color: var(--fui-text-2);
+}
+.kpi-unit.is-btn {
+  border: none; background: transparent; padding: 2px 6px; margin: -2px -6px;
+  border-radius: var(--fui-radius-sm, 4px); font-family: inherit; cursor: pointer;
+  transition: background-color .12s ease;
+}
+.kpi-unit.is-btn:hover { background-color: var(--fui-neutral-hover); }
+.kpi-unit .lbl { font-size: 11.5px; color: var(--fui-text-3); }
+.kpi-unit .val { font-size: 13.5px; font-weight: 600; color: var(--fui-text-1); display: inline-flex; align-items: baseline; gap: 2px; }
+.kpi-unit .val b { font-family: var(--fui-font-number); font-weight: 600; font-size: 14px; }
+.kpi-unit .val small { font-size: 11px; font-weight: 400; color: var(--fui-text-3); margin-left: 1px; }
+.kpi-unit .val .warn { color: var(--fui-warning-fg); }
+.kpi-unit .sub { font-size: 11px; color: var(--fui-text-3); }
+.kpi-unit .sub.warn { color: var(--fui-warning-fg); font-weight: 500; }
+.kpi-unit .sub.ok { color: var(--fui-success-fg); }
+.kpi-unit .action-hint { color: var(--fui-brand); }
+.kpi-sep { width: 1px; height: 16px; background-color: var(--fui-stroke-2); flex-shrink: 0; }
+
+/* 按到货日期分段 */
 .section { display: flex; flex-direction: column; gap: 10px; }
-.day { display: flex; align-items: center; gap: 10px; margin-top: 2px; font-size: 12px; color: var(--fui-text-3); }
+.day { display: flex; align-items: center; gap: 10px; margin-top: 4px; font-size: 12px; color: var(--fui-text-3); }
 .day b { color: var(--fui-text-1); font-weight: 600; }
 .day::after { content: ''; flex: 1; height: 1px; background: var(--fui-stroke-2); }
 .age {
-  padding: 0 6px; border-radius: 3px;
+  padding: 1px 6px; border-radius: 3px;
   background: var(--fui-warning-bg); color: var(--fui-warning-fg);
   font-size: 11px; font-weight: 600;
 }
@@ -587,35 +625,25 @@ button.kpi:hover { border-color: var(--fui-brand-border); }
 /* ── 空状态 ── */
 .empty {
   display: flex; flex-direction: column; align-items: center; gap: 6px;
-  padding: 40px 20px 34px;
+  padding: 44px 24px 36px;
   background: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg, 8px);
   color: var(--fui-text-3); font-size: 12.5px; text-align: center;
 }
 .empty strong { margin-top: 4px; font-size: 15px; font-weight: 600; color: var(--fui-text-1); }
+.empty b { color: var(--fui-text-1); }
 .empty-ok { color: var(--fui-success-fg); }
-.flow { display: flex; align-items: stretch; gap: 8px; margin-top: 14px; }
-.flow-step {
-  width: 240px; padding: 10px 12px; text-align: left;
-  border: 1px solid var(--fui-stroke-2); border-radius: 6px; background: var(--fui-neutral-bg-2);
-  font-size: 11.5px; line-height: 1.55;
-}
-.flow-step b { display: block; margin-bottom: 3px; font-size: 12.5px; color: var(--fui-text-1); }
-.flow-no {
-  display: inline-flex; width: 18px; height: 18px; margin-right: 6px; vertical-align: -3px;
-  align-items: center; justify-content: center; border-radius: 50%;
-  background: var(--fui-brand-subtle); color: var(--fui-brand); font-size: 11px; font-weight: 700;
-}
-.flow-arrow { align-self: center; color: var(--fui-text-3); }
 .pickup {
-  display: flex; align-items: center; gap: 10px; margin-top: 14px;
-  padding: 7px 10px 7px 14px; border-radius: 6px;
-  background: var(--fui-brand-subtle); border: 1px solid var(--fui-brand-border); color: var(--fui-brand);
+  display: inline-flex; align-items: center; gap: 12px; margin-top: 16px;
+  padding: 10px 14px; border-radius: 6px; text-align: left;
+  background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2); color: var(--fui-text-3);
 }
-.legacy { max-width: 560px; margin-top: 10px; font-size: 11.5px; line-height: 1.7; }
+.pickup > div { display: flex; flex-direction: column; gap: 1px; font-size: 11.5px; }
+.pickup > div > b { font-size: 12.5px; }
+.legacy { max-width: 560px; margin-top: 12px; font-size: 11.5px; line-height: 1.7; }
 
 .footnote {
-  display: flex; align-items: center; gap: 14px; flex-wrap: wrap; flex-shrink: 0;
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
   margin: 0; font-size: 11.5px; color: var(--fui-text-3);
 }
 kbd {

@@ -112,9 +112,19 @@ const routes = [
     meta: { title: '采购入库', navKey: 'stock-inbound', keepAlive: true },
   },
   {
+    // 采购单据详情页面（采购入库单 / 采购退货单 / 红冲单，替换抽屉展示）
+    path: '/stock-inbound/orders/:id',
+    component: () => import('../views/StockInboundOrderDetailView.vue'),
+    meta: { title: '采购单据详情', navKey: 'stock-inbound' },
+  },
+  {
     path: '/sales-orders',
     component: SalesOrderView,
     meta: { title: '销售业务', navKey: 'sales-orders', keepAlive: true },
+  },
+  {
+    path: '/inbound-orders/:id',
+    redirect: (to: RouteLocation) => ({ path: `/stock-inbound/orders/${to.params.id}` }),
   },
   {
     path: '/inbound-orders',

@@ -1,0 +1,1607 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M3 · 销售业务 · 原型 v2</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   M3 销售业务 · 原型 v2（2026-09-28）
+   从 sales-workbench.html（ERPNext 风格）里挑出能落地的交互，业务一律按现有实现：
+   · 草稿不占单号，过账时分配 XSCKD / XSTHD
+   · 退货按地址开，只填退多少，系统按「最近的先退」分摊到原单
+   · 红冲只管库存，关联欠款仍需人工到地址账本处理
+   · 记欠款 / 冲减欠款是「预填 + 人工确认」，不自动写账
+   · 颜色全部引用 fluent-tokens，不另起一套变量
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.app-page { display: flex; flex-direction: column; gap: 12px; }
+details.pt-note > summary { cursor: pointer; font-weight: 600; color: var(--fui-text-1); }
+details.pt-note:not([open]) { padding-bottom: 10px; }
+
+/* ── 列表页页头：标题行 + 页签（方案 A）── */
+/* 列表页：页头、过滤栏、表格、分页连成一整张，只用分隔线，只有最外层圆角 */
+.list-sheet { display: flex; flex-direction: column; background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: 8px; box-shadow: var(--fui-shadow-subtle); overflow: hidden; }
+.hd { padding: 0 16px; flex: 0 0 auto; border-bottom: 1px solid var(--fui-stroke-2); }
+.hd-title .crumb { margin-bottom: 0; }
+.list-sheet .hd-title h2 { font-size: 17px; font-weight: 700; }
+.list-sheet table.dt th:first-child, .list-sheet table.dt td:first-child { padding-left: 16px; }
+.list-sheet table.dt th:last-child, .list-sheet table.dt td:last-child { padding-right: 16px; }
+
+/* 过滤栏（参照 sales-workbench 的 Frappe Filter Bar）：左边「字段 = 值」标签，右边搜索与排序 */
+.fbar { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--fui-stroke-2); }
+.fgroup { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fbar .inp, .fbar .sel { height: 28px; font-size: 12px; }
+.fbar .inp { width: 220px; }
+.tag-filter { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 3px 0 9px; background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2); border-radius: 4px; font-size: 12px; color: var(--fui-text-1); cursor: pointer; }
+.tag-filter:hover { border-color: var(--fui-stroke-1); }
+.tag-filter .fn, .tag-filter .op { color: var(--fui-text-3); }
+.tag-filter b { font-weight: 600; }
+.tag-filter .x { width: 20px; height: 20px; border: none; border-radius: 3px; background: transparent; color: var(--fui-text-3); font-size: 13px; line-height: 1; cursor: pointer; }
+.tag-filter .x:hover { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.fp-anchor { position: relative; display: inline-flex; }
+.fpop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; width: 220px; padding: 4px; background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-1); border-radius: 6px; box-shadow: var(--fui-shadow-flyout); }
+.fp-title { display: flex; align-items: center; gap: 4px; padding: 5px 8px 6px; font-size: 11px; font-weight: 600; color: var(--fui-text-3); }
+.fp-back { width: 20px; height: 20px; border: none; border-radius: 3px; background: transparent; color: var(--fui-text-3); cursor: pointer; font-size: 14px; }
+.fp-back:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.fp-opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 4px; font-size: 12.5px; cursor: pointer; }
+.fp-opt:hover { background: var(--fui-neutral-hover); }
+.fp-opt .n { font-family: var(--fui-font-number); font-size: 11.5px; color: var(--fui-text-3); }
+.fp-opt.is-on { color: var(--fui-brand); font-weight: 600; }
+.fp-opt.is-zero { color: var(--fui-text-disabled); }
+.hd-row { display: flex; align-items: center; gap: 16px; min-height: 56px; padding-top: 8px; }
+.hd-title h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.2px; white-space: nowrap; }
+.hd-title p { margin: 1px 0 0; font-size: 11.5px; color: var(--fui-text-3); white-space: nowrap; }
+.hd .stat-chips { flex: 1 1 auto; min-width: 0; overflow: hidden; border-left: none; padding-left: 8px; gap: 16px; }
+.hd .stat-value { font-weight: 600; }
+.hd-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.tabs { display: flex; align-items: flex-end; gap: 4px; margin-top: 2px; }
+.tab {
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  height: 36px; padding: 0 12px; border: none; background: transparent;
+  font: inherit; font-size: 13px; color: var(--fui-text-2); cursor: pointer; border-radius: 4px 4px 0 0;
+}
+.tab:hover { color: var(--fui-text-1); background: var(--fui-neutral-hover); }
+.tab.on { color: var(--fui-text-1); font-weight: 600; }
+.tab.on::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--fui-brand); }
+.tab .cnt {
+  min-width: 18px; height: 18px; padding: 0 6px; border-radius: 9999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 600; font-family: var(--fui-font-number);
+}
+.tab .cnt.is-warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.stat-chip.is-link { cursor: pointer; border-bottom: 1px dashed var(--fui-stroke-1); }
+.stat-chip.is-link:hover .stat-label { color: var(--fui-brand); }
+
+/* ── 工具栏 ── */
+.tb { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 0 0 auto; }
+.tb .inp, .tb .sel { height: 30px; font-size: 12.5px; }
+.tb .sp { flex: 1; }
+.chk-sm { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fui-text-2); cursor: pointer; white-space: nowrap; }
+.chk-sm input { width: 14px; height: 14px; accent-color: var(--fui-brand); margin: 0; }
+.clear-btn { border: none; background: transparent; color: var(--fui-brand); font: inherit; font-size: 12px; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+.clear-btn:hover { background: var(--fui-brand-subtle); }
+
+/* ── 列表卡片 ── */
+.lc-scroll { overflow: auto; }
+.lc-foot { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--fui-stroke-2); font-size: 12px; color: var(--fui-text-3); }
+/* 每页条数：ERPNext 式的三个小按钮 */
+.psize { display: inline-flex; border: 1px solid var(--fui-stroke-2); border-radius: 4px; overflow: hidden; }
+.psize button { height: 24px; padding: 0 10px; border: none; border-left: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-1); color: var(--fui-text-3); font: inherit; font-size: 12px; font-family: var(--fui-font-number); cursor: pointer; }
+.psize button:first-child { border-left: none; }
+.psize button.on { background: var(--fui-neutral-bg-3); color: var(--fui-text-1); font-weight: 600; }
+.pager { display: flex; align-items: center; gap: 6px; }
+.pager button { min-width: 28px; height: 26px; padding: 0 8px; border: 1px solid var(--fui-stroke-1); border-radius: 4px; background: var(--fui-neutral-bg-1); color: var(--fui-text-2); font: inherit; font-size: 12px; }
+.pager button.on { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand); font-weight: 600; }
+.pager button:disabled { opacity: .4; }
+
+/* ── 表格补充 ── */
+table.dt tbody tr.is-row { cursor: pointer; }
+table.dt tbody tr.is-row:focus-visible { outline: 1px solid var(--fui-stroke-focus-1); outline-offset: -1px; }
+table.dt tbody tr.is-dim td { color: var(--fui-text-3); }
+table.dt tbody tr.is-over td { background: var(--fui-warning-bg); }
+table.dt tbody tr.is-err td { background: var(--fui-danger-bg); }
+table.dt tbody tr.is-sub td { background: var(--fui-neutral-bg-2); padding-top: 4px; padding-bottom: 8px; }
+table.dt tfoot td { position: sticky; bottom: 0; padding: 7px 10px; background: var(--fui-neutral-bg-2); border-top: 1px solid var(--fui-stroke-2); font-size: 12px; font-weight: 600; }
+table.dt td.tnum, table.dt td .tnum { white-space: nowrap; }
+.cell-main { font-weight: 500; }
+.list-sheet table.dt tbody td { padding-top: 10px; padding-bottom: 10px; }
+.who { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.who .addr { font-size: 12px; color: var(--fui-text-3); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.no { font-weight: 500; color: var(--fui-text-1); }
+/* 欠款：普通文字，只有要处理的前面加小圆点 */
+.ind { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--fui-text-3); white-space: nowrap; }
+.ind i { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.ind.warn { color: var(--fui-text-1); }
+.ind.warn i { background: var(--fui-warning-fg); }
+.ind.danger { color: var(--fui-danger-fg); }
+.ind.danger i { background: var(--fui-danger-fg); }
+/* 过滤栏左侧的常用筛选：欠款待处理 */
+.qf { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--fui-stroke-2); border-radius: 4px; background: var(--fui-neutral-bg-1); color: var(--fui-text-2); font: inherit; font-size: 12px; cursor: pointer; }
+.qf:hover { border-color: var(--fui-stroke-1); }
+.qf b { font-family: var(--fui-font-number); color: var(--fui-warning-fg); }
+.qf.on { border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+.cell-sub { font-size: 11.5px; color: var(--fui-text-3); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.no-draft { color: var(--fui-text-3); font-style: italic; }
+.strike { text-decoration: line-through; color: var(--fui-text-3); }
+.is-danger { color: var(--fui-danger-fg) !important; }
+.is-warn-fg { color: var(--fui-warning-fg); }
+.is-pos { color: var(--fui-success-fg); }
+.muted { color: var(--fui-text-3); }
+.lnk { border: none; background: none; padding: 0; font: inherit; color: var(--fui-brand); cursor: pointer; }
+.lnk:hover { text-decoration: underline; }
+.lnk.num { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.caret { width: 18px; height: 18px; margin: 0 2px 0 -4px; padding: 0; border: none; border-radius: 3px; background: transparent; color: var(--fui-text-3); cursor: pointer; font-size: 10px; vertical-align: middle; transition: transform .12s ease; }
+.caret:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.caret.is-open { transform: rotate(90deg); }
+.pill--void { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); border-color: var(--fui-stroke-2); }
+.demo-tag { font-size: 10.5px; padding: 0 5px; border-radius: 3px; border: 1px dashed var(--fui-stroke-1); color: var(--fui-text-3); margin-left: 6px; white-space: nowrap; }
+
+/* ── 单据页：左侧信息栏 + 一整张单（页头、字段、明细、合计连成一体），限宽居中 ──
+   参照 sales-workbench S2 的布局：各段之间只有一条分隔线，没有间距，只有最外层圆角 */
+.doc-layout { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 24px; max-width: 1200px; margin: 0 auto; align-items: start; }
+.doc-side { font-size: 12px; color: var(--fui-text-3); position: sticky; top: 52px; }
+.side-group { padding: 12px 0; border-bottom: 1px solid var(--fui-stroke-subtle); display: flex; flex-direction: column; gap: 6px; line-height: 1.5; }
+.side-group:first-child { padding-top: 4px; }
+.side-group:last-child { border-bottom: none; }
+.side-group .lbl { font-size: 11px; color: var(--fui-text-3); margin-top: 4px; }
+.side-group .lbl:first-child { margin-top: 0; }
+.side-group b { color: var(--fui-text-1); font-weight: 500; }
+.side-no { font-family: var(--fui-font-number); color: var(--fui-text-1); font-weight: 600; font-size: 12.5px; word-break: break-all; }
+.side-kbd { display: flex; justify-content: space-between; gap: 6px; }
+
+.sheet { background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: 8px; box-shadow: var(--fui-shadow-subtle); overflow: hidden; min-width: 0; }
+.sheet > * + * { border-top: 1px solid var(--fui-stroke-2); }
+.sheet-head { display: flex; align-items: center; gap: 16px; padding: 14px 20px; }
+.sheet-head .sp { flex: 1; }
+.ph-main { min-width: 0; }
+.ph-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.crumb { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--fui-text-3); margin-bottom: 2px; }
+.crumb a { color: var(--fui-text-3); text-decoration: none; cursor: pointer; }
+.crumb a:hover { color: var(--fui-brand); text-decoration: underline; }
+.ph-title { display: flex; align-items: center; gap: 10px; }
+.ph-title h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.2px; white-space: nowrap; }
+.ph-title h2.is-no { font-family: var(--fui-font-number); }
+.kbd { font-family: var(--fui-font-number); font-size: 10.5px; color: var(--fui-text-3); border: 1px solid var(--fui-stroke-2); border-radius: 3px; padding: 0 4px; margin-left: 2px; }
+
+/* 页头下方的通栏提示：属于单据本身，不是浮在页面上的卡片 */
+.band { padding: 10px 20px; font-size: 12.5px; line-height: 1.6; display: flex; align-items: center; gap: 12px; background: var(--fui-neutral-bg-2); color: var(--fui-text-2); }
+.band > .txt { flex: 1; min-width: 0; }
+.band > .acts { display: flex; gap: 8px; flex-shrink: 0; }
+.band.is-warn { background: var(--fui-warning-bg); }
+.band.is-danger { background: var(--fui-danger-bg); }
+.band.is-done { background: var(--fui-success-bg); }
+.band strong { color: var(--fui-text-1); }
+.band ul { margin: 2px 0 0; padding-left: 18px; }
+
+.sheet-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px 10px; font-size: 13px; font-weight: 600; color: var(--fui-text-1); }
+.sheet-sec-head .hint { font-size: 11px; font-weight: 400; color: var(--fui-text-3); }
+.sheet-body { padding: 20px; }
+.sheet-sec-head + .sheet-body { padding-top: 2px; }
+
+/* 表头字段：三栏，标签在上、说明在下 */
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 32px; }
+.col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.ctl { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ctl > label { font-size: 12px; color: var(--fui-text-3); }
+.ctl .req { color: var(--fui-danger-fg); }
+.ctl .sel, .ctl .inp { width: 100%; height: 32px; font-size: 13px; }
+.ctl .inp[readonly] { background: var(--fui-neutral-bg-2); color: var(--fui-text-3); }
+.ctl .desc { font-size: 11px; color: var(--fui-text-3); line-height: 1.4; }
+.ctl .desc.is-warn { color: var(--fui-warning-fg); }
+.ctl .val { font-size: 13px; color: var(--fui-text-1); font-weight: 500; min-height: 20px; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.fetched { font-size: 11.5px; color: var(--fui-text-3); display: flex; gap: 10px; flex-wrap: wrap; }
+.fetched .is-tier { color: var(--fui-brand); font-weight: 600; }
+.chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 9999px; font-size: 11.5px; border: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); color: var(--fui-text-3); }
+.chip.is-brand { border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+
+/* 单据里的表格贴边，左右留白与字段区对齐 */
+.sheet table.dt th:first-child, .sheet table.dt td:first-child { padding-left: 20px; }
+.sheet table.dt th:last-child, .sheet table.dt td:last-child { padding-right: 20px; }
+.sheet table.dt tbody tr:last-child td { border-bottom: none; }
+.grid-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 20px; border-top: 1px solid var(--fui-stroke-subtle); font-size: 11px; color: var(--fui-text-3); }
+
+/* 合计：左右两栏键值，应收加粗 + 金额大写 */
+.totals { display: flex; justify-content: flex-end; padding: 14px 20px 20px; }
+.totals-box { width: 320px; }
+.t-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 12.5px; }
+.t-row > span:first-child { color: var(--fui-text-3); }
+.t-row .v { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; color: var(--fui-text-1); }
+.t-row.grand { border-top: 1px solid var(--fui-stroke-2); margin-top: 4px; padding-top: 8px; font-weight: 700; font-size: 14px; }
+.t-row.grand > span:first-child { color: var(--fui-text-1); }
+.t-row.grand:first-child { border-top: none; margin-top: 0; padding-top: 4px; }
+.in-words { font-size: 11.5px; color: var(--fui-text-3); text-align: right; margin-top: 6px; }
+
+/* 录入行：编号回车 → 选色号 → 数量 → 单价 → 回车加入 */
+.entry { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; padding: 4px 20px 14px; border-bottom: 1px solid var(--fui-stroke-2); position: relative; }
+.entry .picked { height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid transparent; border-radius: 4px; background: var(--fui-neutral-bg-3); font-size: 12.5px; min-width: 240px; }
+.entry .picked.is-empty { color: var(--fui-text-disabled); }
+.src-note { font-size: 11px; color: var(--fui-text-3); white-space: nowrap; }
+.src-note.is-tier { color: var(--fui-brand); font-weight: 600; }
+.src-note.is-manual { color: var(--fui-warning-fg); }
+.opt-pop { position: absolute; left: 20px; top: 58px; z-index: 30; width: 460px; border: 1px solid var(--fui-stroke-1); border-radius: 6px; background: var(--fui-neutral-bg-1); box-shadow: var(--fui-shadow-flyout); overflow: hidden; }
+.opt-pop .dd-group { display: flex; justify-content: space-between; }
+/* 表格内输入框：平时无边框像文字，悬停出现边框，聚焦高亮 */
+.cell-inp { width: 76px; height: 28px; padding: 0 6px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--fui-text-1); font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-size: 12.5px; text-align: right; outline: none; transition: border-color .12s ease; }
+.cell-inp:hover { border-color: var(--fui-stroke-2); }
+.cell-inp:focus { border-color: var(--fui-stroke-focus-1); background: var(--fui-neutral-bg-1); box-shadow: 0 0 0 1px var(--fui-stroke-focus-1); }
+.cell-inp.is-err { border-color: var(--fui-danger-fg); }
+.cell-inp.is-box { background: var(--fui-neutral-bg-3); }
+.cell-inp.is-box:focus { background: var(--fui-neutral-bg-1); }
+.del-btn { width: 24px; height: 24px; border: none; border-radius: 4px; background: transparent; color: var(--fui-text-3); cursor: pointer; font-size: 14px; }
+.del-btn:hover { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+
+/* 分摊明细（退货行展开） */
+.alloc { display: flex; flex-direction: column; gap: 3px; padding-left: 26px; font-size: 12px; }
+.alloc .t { font-size: 11px; color: var(--fui-text-3); font-weight: 600; }
+.alloc-row { display: grid; grid-template-columns: 190px 90px 110px 110px 1fr; gap: 10px; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.alloc-row .r { text-align: right; }
+
+/* 关联单据 */
+.conn { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.conn-col h4 { margin: 0 0 6px; font-size: 11.5px; font-weight: 600; color: var(--fui-text-3); display: flex; gap: 6px; align-items: center; }
+.conn-col h4 .n { font-family: var(--fui-font-number); background: var(--fui-neutral-bg-3); border-radius: 9999px; padding: 0 6px; font-size: 10.5px; }
+.conn-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border: 1px solid var(--fui-stroke-2); border-radius: 6px; margin-bottom: 6px; font-size: 12px; }
+.conn-item .l { min-width: 0; }
+.conn-item .l div:last-child { font-size: 11px; color: var(--fui-text-3); }
+.conn-empty { font-size: 12px; color: var(--fui-text-disabled); padding: 6px 0; }
+.net-strip { display: flex; gap: 24px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--fui-stroke-2); font-size: 12px; color: var(--fui-text-3); }
+.net-strip b { font-family: var(--fui-font-number); color: var(--fui-text-1); margin-left: 4px; }
+
+.reasons { display: flex; flex-wrap: wrap; gap: 6px; }
+.reason { height: 28px; padding: 0 12px; border: 1px solid var(--fui-stroke-2); border-radius: 9999px; background: var(--fui-neutral-bg-1); color: var(--fui-text-2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.reason:hover { background: var(--fui-neutral-hover); }
+.reason.on { border-color: var(--fui-brand); background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+
+/* 输入框：浅灰底、无边框，聚焦时变白底加描边（ERPNext 的控件风格） */
+.sheet .ctl .inp, .sheet .ctl .sel, .entry .inp, .fbar .inp, .fbar .sel {
+  background: var(--fui-neutral-bg-3); border-color: transparent;
+  transition: background-color .12s ease, border-color .12s ease, box-shadow .12s ease;
+}
+.sheet .ctl .inp:focus, .sheet .ctl .sel:focus, .entry .inp:focus, .fbar .inp:focus, .fbar .sel:focus {
+  background: var(--fui-neutral-bg-1); border-color: var(--fui-stroke-focus-1); box-shadow: 0 0 0 2px var(--fui-brand-subtle);
+}
+.sheet .ctl .inp[readonly] { color: var(--fui-text-3); }
+.sheet .ctl .sel:disabled, .entry .inp:disabled { color: var(--fui-text-disabled); opacity: 1; }
+.sheet .ctl.has-err .sel, .sheet .ctl.has-err .inp { border-color: var(--fui-danger-fg); background: var(--fui-danger-bg); }
+
+/* 页头动作：一个主按钮 + 「创建 ▾」「···」菜单 */
+.dd-anchor { position: relative; display: inline-flex; }
+.btn-primary .kbd { color: inherit; border-color: currentColor; opacity: .7; }
+.btn-icon { width: 32px; padding: 0; justify-content: center; font-size: 15px; letter-spacing: 1px; }
+.menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 40; min-width: 168px; padding: 4px; background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-1); border-radius: 6px; box-shadow: var(--fui-shadow-flyout); }
+.menu button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 7px 10px; border: none; border-radius: 4px; background: transparent; color: var(--fui-text-1); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; white-space: nowrap; }
+.menu button:hover { background: var(--fui-neutral-hover); }
+.menu button.danger { color: var(--fui-danger-fg); }
+.menu button span { color: var(--fui-text-3); font-size: 11.5px; }
+.band .btn { height: 28px; }
+
+/* 弹窗 / 提示 */
+.mask { position: fixed; inset: 0; z-index: 100; display: none; align-items: center; justify-content: center; background: var(--fui-dialog-overlay, rgba(0,0,0,.32)); }
+.mask.on { display: flex; }
+.mask .modal-demo p { margin: 0 0 8px; font-size: 13px; line-height: 1.6; color: var(--fui-text-2); }
+.mask .modal-body > .field { margin-top: 12px; }
+.toast { position: fixed; right: 20px; bottom: 20px; z-index: 120; padding: 10px 14px; border-radius: 6px; background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); box-shadow: var(--fui-shadow-flyout); font-size: 12.5px; max-width: 400px; opacity: 0; transform: translateY(6px); transition: opacity .15s ease, transform .15s ease; pointer-events: none; }
+.toast.on { opacity: 1; transform: none; }
+.toast b { display: block; margin-bottom: 2px; }
+.toast.is-err { border-color: var(--fui-danger-stroke); }
+.toast.is-err b { color: var(--fui-danger-fg); }
+.toast.is-warn b { color: var(--fui-warning-fg); }
+
+/* 说明页 */
+.notes-page { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.sheet > .sheet-sec-head + * { border-top: none; }
+.notes .sheet-sec-head h3 { font-size: 12.5px; }
+.notes .sheet-sec-head p { margin: 0; font-size: 11px; font-weight: 400; color: var(--fui-text-3); }
+.notes table.dt td { vertical-align: top; line-height: 1.6; font-size: 12.5px; }
+.notes h3 { margin: 0; }
+.tag-keep { color: var(--fui-success-fg); font-weight: 600; white-space: nowrap; }
+.tag-adapt { color: var(--fui-warning-fg); font-weight: 600; white-space: nowrap; }
+.tag-drop { color: var(--fui-text-3); font-weight: 600; white-space: nowrap; }
+.tag-tbd { color: var(--fui-brand); font-weight: 600; white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>M3 · 销售业务</h1>
+  <span class="pt-milestone">原型 v2 · 按现有业务落地</span>
+  <span class="pt-spacer"></span>
+  <a href="#" id="policyToggle" onclick="togglePolicy();return false"></a>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换明暗</a>
+  <a href="index.html">← 返回原型目录</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab" data-entry="list">① 销售单列表</button>
+  <button class="pt-tab" data-entry="new">② 新建出库单</button>
+  <button class="pt-tab" data-entry="posted">③ 已过账出库单</button>
+  <button class="pt-tab" data-entry="reversed">④ 已红冲出库单</button>
+  <button class="pt-tab" data-entry="return">⑤ 按地址退货</button>
+  <button class="pt-tab" data-entry="notes">⑥ 本轮调整说明</button>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     列表  /sales-orders?tab=out|return
+     ══════════════════════════════════════════════════════════════════ -->
+<div class="pt-screen" id="s-list">
+  <details class="pt-note">
+    <summary>销售单列表 · <code>/sales-orders</code>（页签写进 <code>?tab=</code>）</summary>
+    <ul>
+      <li><strong>两个页签：出库单、退货单。</strong>去掉「红冲记录」页签：红冲单不单独列，原单上标「已红冲」，点进原单能看到红冲单。退货单仍单独列，出库和退货混在一张表里，本月统计的口径会乱。</li>
+      <li>出库单加 <strong>已退 / 净额</strong> 两列（按退货分摊表汇总，只算已过账的退货），<strong>欠款</strong>列显示这张单记没记欠款。页头「欠款待处理」可点，等于加一个「欠款 = 待处理」筛选。</li>
+      <li><strong>页头、过滤栏、列表、分页连成一整张</strong>。过滤栏参照 sales-workbench：左边是「字段 = 值」标签，点标签换值、点 × 去掉，「＋ 添加筛选」先选字段再选值（每个值后面是筛完剩几张）；右边是搜索和排序。每个页签的筛选各自保留。</li>
+      <li>草稿不显示单号，号在过账那一刻分配。<strong>点整行进入单据页</strong>，新建、编辑、查看都在同一个页面，替换现在的两个弹窗。</li>
+      <li>欠款列的判断：出库单按 <code>order_no</code> + 地址账本匹配未删除的欠款流水；标记过「现结」的不算待处理（这需要后端加一个字段，见说明页）。</li>
+    </ul>
+  </details>
+
+  <div class="app-page">
+    <section class="list-sheet">
+      <header class="hd">
+        <div class="hd-row">
+          <div class="hd-title"><h2>销售业务</h2></div>
+          <div class="stat-chips" id="ls-chips"></div>
+          <div class="hd-actions" id="ls-actions"></div>
+        </div>
+        <div class="tabs" role="tablist" id="ls-tabs"></div>
+      </header>
+
+      <div class="fbar">
+        <div class="fgroup" id="ls-fgroup"></div>
+        <div class="fgroup">
+          <input class="inp" id="ls-q" placeholder="搜单号 / 客户 / 地址 / 编号" oninput="listState[listTab].q=this.value;renderList()">
+          <select class="sel" id="ls-sort" onchange="listState[listTab].sort=this.value;renderList()">
+            <option value="recent">草稿在前 · 日期新→旧</option>
+            <option value="date-asc">日期旧→新</option>
+            <option value="amount">金额高→低</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="lc-scroll">
+        <table class="dt">
+          <thead id="ls-head"></thead>
+          <tbody id="ls-body"></tbody>
+        </table>
+      </div>
+      <div class="lc-foot">
+        <span id="ls-count"></span>
+        <div class="psize" title="每页条数"><button class="on">25</button><button>100</button><button>500</button></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     单据页  /sales-orders/new · /sales-orders/:id
+     ══════════════════════════════════════════════════════════════════ -->
+<div class="pt-screen" id="s-doc">
+  <details class="pt-note" id="doc-note">
+    <summary>单据页 · 新建、编辑、查看是同一个页面，状态不同显示不同</summary>
+    <ul>
+      <li><strong>草稿</strong>：可以改，按钮是「保存草稿」「过账」（Ctrl+S 保存）。必填项在点保存 / 过账时<strong>一次列全</strong>，不在录入过程中逐格报错。</li>
+      <li><strong>录入明细沿用现有流程</strong>：编号回车 → 有多个色号就列出来选（带可用库存）→ 数量 → 单价（旁边写来源）→ 回车加入。同一编号 + 色号再录一次是<strong>覆盖</strong>那一行，不是累加（后端有唯一约束）。</li>
+      <li><strong>过账</strong>后原地变只读并分配单号。欠款提示从确认弹窗改成<strong>页顶横条</strong>：不打断操作，不处理就一直在，列表里也标着「未记」。</li>
+      <li><strong>已过账</strong>的单下方有「关联单据」：退货（从分摊表反查）、红冲单、欠款流水，并算出净额。</li>
+    </ul>
+  </details>
+  <div id="doc-root"></div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     按地址退货  /sales-returns/new?ledgerId=
+     ══════════════════════════════════════════════════════════════════ -->
+<div class="pt-screen" id="s-ret">
+  <details class="pt-note">
+    <summary>按地址退货 · 业务按 2026-09-23 定的规则，只把弹窗改成单据页</summary>
+    <ul>
+      <li>选客户 → 地址，列出这个地址<strong>卖出过、还能退</strong>的「编号 × 色号」（跨所有已过账、没被红冲的出库单汇总）。只填「本次退」。</li>
+      <li>出自哪几张原单由系统按<strong>最近的先退</strong>分摊，每一片按原单价退款。点行首箭头看分摊；没填数量时看到的是各原单还能退多少。</li>
+      <li>和 sales-workbench 的区别：<strong>不让人去勾原单</strong>。一次退货只出一张 XSTHD 单；原单信息在单据页和打印件上按分摊结果显示。</li>
+      <li>试试：段女士 18563 / A2 填 20 片——最近的 XSCKD-20260923-0003 只剩 10 片可退，另外 10 片会落到 XSCKD-20260923-0001。</li>
+    </ul>
+  </details>
+  <div id="ret-root"></div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     ⑥ 本轮调整说明
+     ══════════════════════════════════════════════════════════════════ -->
+<div class="pt-screen notes" id="s-notes">
+  <div class="notes-page">
+    <section class="sheet">
+      <div class="sheet-sec-head"><h3>sales-workbench 原型逐项处理</h3><p>保留 = 直接做 · 改造 = 换成符合现有业务的做法 · 不做 = 本业务不存在 · 待定 = 新功能，需要你定</p></div>
+      <table class="dt">
+        <thead><tr><th style="width:190px">原型内容</th><th style="width:60px">处理</th><th>v2 的做法 / 原因</th></tr></thead>
+        <tbody>
+          <tr><td>新建 = 空表单，Save / Submit 两段式</td><td class="tag-keep">保留</td><td>现有就是 草稿 → 过账 / 作废，只是从弹窗改成单据页（<code>/sales-orders/new</code>、<code>/sales-orders/:id</code>），和盘点单页同一套布局。</td></tr>
+          <tr><td>保存时一次列出缺失字段</td><td class="tag-keep">保留</td><td>纯前端。</td></tr>
+          <tr><td>行上显示可用库存、扫码</td><td class="tag-keep">保留</td><td>现有已有（<code>searchSalesGoods</code> 带可用量）。重复录入沿用<strong>覆盖</strong>，不改成 +1。</td></tr>
+          <tr><td>Connections 关联看板</td><td class="tag-keep">保留</td><td>退货从 <code>sales_return_allocations</code> 反查，红冲看 <code>reversed_by_id</code>，欠款按 <code>order_no</code> 匹配。没有销售订单、发票、Stock Entry，这几格去掉。</td></tr>
+          <tr><td>列表「净留存 / 净额」</td><td class="tag-keep">保留</td><td>出库单加「已退」「净额」列。</td></tr>
+          <tr><td>出库 + 退货统一一张列表</td><td class="tag-adapt">改造</td><td>退货仍单独一个页签（本月出库口径不能被退货的负数冲乱）；去掉「红冲记录」页签，红冲改成原单上的状态。</td></tr>
+          <tr><td>Save 时分配单号</td><td class="tag-adapt">改造</td><td>保持过账时分配，废弃的草稿不在号段里留坑。单号沿用 XSCKD / XSTHD，不用 MAT-DN。</td></tr>
+          <tr><td>跨单退货：勾选来源出库单</td><td class="tag-adapt">改造</td><td>保持按地址退、只填数量、系统分摊（2026-09-23 已定）。原型的展示方式留下：展开看分摊到哪几张原单。表结构也不支持一个编号按原单拆多行（<code>UNIQUE(order_id, goods_id, color_code)</code>）。</td></tr>
+          <tr><td>Cancel 自动冲平欠款</td><td class="tag-adapt">改造</td><td>红冲仍只管库存；有关联欠款时，红冲弹窗和原单页顶都明确提示去地址账本处理。自动冲账属于业务变更，这版不做。</td></tr>
+          <tr><td>数字卡「待开票 / To Bill」</td><td class="tag-adapt">改造</td><td>换成「欠款待处理」：过账后没记欠款、退货没冲减、红冲后欠款还挂着的单。</td></tr>
+          <tr><td>Amend（撤销后复制成新草稿）</td><td class="tag-tbd">待定</td><td>红冲弹窗里画了一个勾选项「红冲后按原单复制一张新草稿」。后端改动小：红冲后复制明细 + 记 <code>amended_from_id</code>。</td></tr>
+          <tr><td>销售订单拉取、开票</td><td class="tag-drop">不做</td><td>没有销售订单和开票，应收就是地址账本。</td></tr>
+          <tr><td>表头设仓库、行上改仓库</td><td class="tag-drop">不做</td><td>只有一个仓库（渝北仓库），界面上不显示仓库；以后有第二个仓库再显示单头仓库。</td></tr>
+          <tr><td>承运 / 司机 / 车牌 / 卸货 / 业务员 / 抬头 / 分配 / 标签 / 共享 / 附件</td><td class="tag-drop">不做</td><td>没有对应字段，实际开单也不填。</td></tr>
+          <tr><td>「净发货数量 片/块/包」指标</td><td class="tag-drop">不做</td><td>不同单位的数量不能相加；页头只放金额和单数。</td></tr>
+          <tr><td>打印</td><td class="tag-drop">不在本轮</td><td>打印格式沿用 M5 原型；退货单打印时「来源出库单」一列按分摊结果显示（一行可能对应多张原单）。</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="sheet">
+      <div class="sheet-sec-head"><h3>视觉精简（2026-09-28，向 ERPNext 的「少而从容」靠）</h3></div>
+      <div class="sheet-body" style="font-size:12.5px;line-height:1.8">
+        <ol style="margin:0;padding-left:18px">
+          <li><strong>字少</strong>：去掉字段下、区块标题右侧、表格底部的常驻说明，只留出问题时才出现的提示（如账本已归档、超库存）。</li>
+          <li><strong>输入框浅灰底、无边框</strong>，聚焦才变白底加描边；区块标题不再用灰底横条，只是一行加粗小字。</li>
+          <li><strong>同一时刻一个主按钮</strong>：新建或改过没保存 →「保存」；已保存的草稿 →「过账」；已过账 →「创建 ▾」（开退货）。作废、红冲收进「···」。改了字段标题旁立刻显示「未保存」。</li>
+          <li><strong>列表</strong>：一行只有状态一个彩色标记，欠款改成文字加小圆点；客户和地址并成一行，去掉行数列；页头去掉面包屑和说明，汇总数字变安静；「欠款待处理」挪到过滤栏做常用筛选；列表高度跟着内容走，分页紧贴最后一行。</li>
+          <li><strong>单据页</strong>：侧栏只留经手记录和快捷键；合计收到右侧一小块；行数、总数量放在表格底部；关联单据挪到合计下面，没有的不显示。</li>
+          <li>下一轮待做：过滤栏左侧常驻单号 / 客户 / 状态筛选框；扫码后直接在表格里加一行（不再用单独的录入条）。</li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="sheet">
+      <div class="sheet-sec-head"><h3>正式实现需要的后端改动</h3></div>
+      <div class="sheet-body" style="font-size:12.5px;line-height:1.8">
+        <ol style="margin:0;padding-left:18px">
+          <li><strong>列表接口</strong>每行加 <code>returnedQty / returnedCents</code>（分摊表按原单汇总，只算已过账退货）和 <code>debtState</code>（按 <code>order_no</code> + 账本匹配 <code>deleted_at = ''</code> 的欠款流水）。只读查询。</li>
+          <li><strong>统计接口</strong>加本月退货金额、欠款待处理数。只读查询。</li>
+          <li><strong>单据详情</strong>加关联：退货单列表（分摊表反查）、红冲单号、欠款流水。只读查询。</li>
+          <li><span class="tag-tbd">待定</span> <code>sales_orders.settle_mode</code>（'' / <code>CASH</code>）：记下「现结，不记欠款」。不加的话，现结的单会一直算作「欠款待处理」，这个指标就没法用。</li>
+          <li><span class="tag-tbd">待定</span> Amend：红冲接口加 <code>amend</code> 选项，新列 <code>amended_from_id</code>。</li>
+        </ol>
+        <p style="margin:10px 0 0">前端：<code>SalesOrderFormModal</code>、<code>SalesReturnModal</code> 改成页面；<code>ReversalConfirmModal</code> 保留，换样式。</p>
+      </div>
+    </section>
+
+    <section class="sheet">
+      <div class="sheet-sec-head"><h3>需要你拍板</h3></div>
+      <div class="sheet-body" style="font-size:12.5px;line-height:1.8">
+        <ol style="margin:0;padding-left:18px">
+          <li>去掉「红冲记录」页签，改成原单上的状态？</li>
+          <li>加「现结」标记（上面第 4 项）？</li>
+          <li>做 Amend（上面第 5 项）？</li>
+        </ol>
+        <p style="margin:10px 0 0" class="muted">样本数据：来自 procurement.db 的 11 张真实销售单与退货分摊。演示补充的记录（何老师的草稿、何老师第二个地址）在界面上标了「演示」。真实数据里有一笔退货欠款记成了正数（欠款流水 #447，XSTHD-20260922-0001），demo 照实显示为「方向记反」。</p>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="mask" id="mask" onclick="if(event.target===this)closeModal()"><div class="modal-demo" id="modal"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════
+   数据：procurement.db 只读导出（2026-09-28），演示补充的记录带 demo: true
+   ═══════════════════════════════════════════════════════════════════ */
+const TODAY = '2026-09-28';
+const MONTH = TODAY.slice(0, 7);
+const USERS = { 1: '系统管理员', 2: '蔡蔡' };
+const ME = 1;
+const TIERS = { A: '零售价', B: '批发价' };
+let POLICY = 'FORBID'; // 库存校验策略，现库里是 FORBID
+
+const CUSTOMERS = [
+  { id: 90, name: '段女士', phone: '13883475759', tier: null },
+  { id: 91, name: '何老师', phone: '13364025044', tier: null },
+  { id: 104, name: '测试零售客户', phone: '15845455652', tier: null },
+  { id: 105, name: '测试新客户A', phone: '13752941154', tier: 'A' },
+];
+const LEDGERS = [
+  { id: 94, customerId: 90, address: '御景悦来4期栖鹭4栋2单元7-3', recipient: '段女士', phone: '13883475759', status: 'ACTIVE' },
+  { id: 95, customerId: 91, address: '人和凤麟苑1-15-5', recipient: '何老师', phone: '13364025044', status: 'ACTIVE' },
+  { id: 196, customerId: 91, address: '龙湖花千树2期1栋2单元702', recipient: '何老师', phone: '13364025044', status: 'ACTIVE', demo: true },
+  { id: 108, customerId: 104, address: '测试地址ABCD', recipient: '测试零售客户', phone: '15845455652', status: 'ARCHIVED' },
+  { id: 109, customerId: 105, address: '测试地址ABC', recipient: '测试新客户A', phone: '13752941154', status: 'ACTIVE' },
+];
+const GOODS = [
+  { id: 3161, code: '18563', brand: '', spec: '800*800', unit: '片', tiers: { A: 3800, B: 3200 } },
+  { id: 3158, code: '48006', brand: '路易多拉', spec: '400*800', unit: '片', tiers: { A: 1050, B: 850 } },
+  { id: 3157, code: '84300', brand: '路易多拉', spec: '400*800', unit: '片', tiers: {} },
+  { id: 3156, code: '48200', brand: '路易多拉', spec: '400*800', unit: '片', tiers: {} },
+  { id: 3155, code: '21568', brand: '', spec: '600*1200', unit: '片', tiers: {} },
+  { id: 3060, code: 'NT612D01', brand: '', spec: '600*1200', unit: '片', tiers: {} },
+  { id: 3062, code: 'NT612Y03', brand: '', spec: '600*1200', unit: '片', tiers: {} },
+  { id: 3150, code: 'SG1533', brand: '', spec: '150*150', unit: '片', tiers: {} },
+  { id: 3162, code: '126M05', brand: '陶壹馬', spec: '600*1200', unit: '片', tiers: {} },
+];
+const GD = Object.fromEntries(GOODS.map(g => [g.id, g]));
+/* 当前结存（已含下面所有已过账单据的影响） */
+const STOCK = {
+  '3161|DF': 82, '3161|A2': 91, '3158|A2': 218, '3158|1': 120, '3157|X2': 60, '3156|2': 420,
+  '3155|A5': 120, '3060|11': 48, '3062|12': 80, '3150|DF': 120, '3162|DF': 17,
+};
+
+const it = (id, goodsId, color, qty, price, source = 'MANUAL', note = '') => ({ id, goodsId, color, qty, price, source, note });
+const ORDERS = [
+  { id: 1, no: 'XSCKD-20260922-0001', date: '2026-09-22', status: 'POSTED', type: 'OUT', ledgerId: 108, remark: '订单号1852', createdBy: 2, postedBy: 2, postedAt: '2026-09-22 11:18:00', items: [it(1, 3161, 'A2', 100, 450)] },
+  { id: 2, no: 'XSCKD-20260922-0002', date: '2026-09-22', status: 'POSTED', type: 'OUT', ledgerId: 108, createdBy: 2, postedBy: 2, postedAt: '2026-09-22 11:20:54', items: [it(2, 3161, 'DF', 45, 4500)] },
+  { id: 3, no: 'XSCKD-20260922-0003', date: '2026-09-22', status: 'POSTED', type: 'OUT', ledgerId: 95, reversedById: 6, createdBy: 1, postedBy: 1, postedAt: '2026-09-22 11:53:08', items: [it(4, 3161, 'A2', 100, 4500, 'LAST_GLOBAL', '最近 ¥45.00 · 09-22 · 测试零售客户')] },
+  { id: 4, no: 'XSCKD-20260922-0004', date: '2026-09-22', status: 'POSTED', type: 'OUT', ledgerId: 109, createdBy: 1, postedBy: 1, postedAt: '2026-09-22 11:58:18', items: [it(5, 3158, 'A2', 100, 1050, 'TIER', '零售价')] },
+  { id: 5, no: 'XSTHD-20260922-0001', date: '2026-09-22', status: 'POSTED', type: 'RETURN', ledgerId: 109, reason: '多发', createdBy: 1, postedBy: 1, postedAt: '2026-09-22 18:20:46', items: [it(6, 3158, 'A2', 10, 1050)] },
+  { id: 6, no: 'XSCKD-20260922-0003-R', date: '2026-09-22', status: 'POSTED', type: 'REVERSAL', ledgerId: 95, sourceOrderId: 3, reason: '重复开单', createdBy: 1, postedBy: 1, postedAt: '2026-09-22 18:22:09', items: [it(7, 3161, 'A2', 100, 4500)] },
+  { id: 7, no: 'XSTHD-20260923-0001', date: '2026-09-23', status: 'POSTED', type: 'RETURN', ledgerId: 108, reason: '完工退货', createdBy: 1, postedBy: 1, postedAt: '2026-09-23 12:48:17', items: [it(8, 3161, 'A2', 1, 450), it(9, 3161, 'DF', 2, 4500)] },
+  { id: 8, no: 'XSCKD-20260923-0001', date: '2026-09-23', status: 'POSTED', type: 'OUT', ledgerId: 94, createdBy: 1, postedBy: 1, postedAt: '2026-09-23 12:51:10', items: [it(10, 3161, 'A2', 50, 4500, 'LAST_GLOBAL', '最近 ¥45.00 · 09-23 · 测试零售客户'), it(11, 3157, 'X2', 150, 1050), it(12, 3158, 'A2', 50, 1050)] },
+  { id: 9, no: 'XSCKD-20260923-0002', date: '2026-09-23', status: 'POSTED', type: 'OUT', ledgerId: 94, createdBy: 1, postedBy: 1, postedAt: '2026-09-23 12:52:35', items: [it(13, 3161, 'DF', 22, 4500, 'LAST_CUSTOMER', '上次 ¥45.00 · 09-23 · 段女士')] },
+  { id: 10, no: 'XSCKD-20260923-0003', date: '2026-09-23', status: 'POSTED', type: 'OUT', ledgerId: 94, createdBy: 1, postedBy: 1, postedAt: '2026-09-23 12:53:18', items: [it(14, 3161, 'A2', 11, 4500, 'LAST_CUSTOMER', '上次 ¥45.00 · 09-23 · 段女士')] },
+  { id: 11, no: 'XSTHD-20260923-0002', date: '2026-09-23', status: 'POSTED', type: 'RETURN', ledgerId: 94, reason: '完工退货', createdBy: 1, postedBy: 1, postedAt: '2026-09-23 12:54:07', items: [it(15, 3161, 'A2', 1, 4500), it(16, 3161, 'DF', 2, 4500)] },
+  { id: 12, no: '', date: '2026-09-28', status: 'DRAFT', type: 'OUT', ledgerId: 196, createdBy: 2, demo: true, remark: '送货上楼', items: [it(17, 3156, '2', 40, 1250)] },
+];
+/* 退货分摊：退货行 ← 原出库单行 */
+const ALLOC = [
+  { ret: 6, src: 5, qty: 10, price: 1050 },
+  { ret: 8, src: 1, qty: 1, price: 450 },
+  { ret: 9, src: 2, qty: 2, price: 4500 },
+  { ret: 15, src: 14, qty: 1, price: 4500 },
+  { ret: 16, src: 13, qty: 2, price: 4500 },
+];
+/* 欠款流水（只列与上面单据有关的） */
+const DEBTS = [
+  { id: 445, ledgerId: 95, amount: 450000, date: '2026-09-22', orderNo: 'XSCKD-20260922-0003' },
+  { id: 446, ledgerId: 109, amount: 105000, date: '2026-09-22', orderNo: 'XSCKD-20260922-0004' },
+  { id: 447, ledgerId: 109, amount: 10500, date: '2026-09-22', orderNo: 'XSTHD-20260922-0001' },
+];
+let seq = { order: 100, item: 100, debt: 900 };
+
+/* ═══════════════════════════════════════════════════════════════════
+   工具
+   ═══════════════════════════════════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = c => (c / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const yuan = c => '¥' + money(c);
+const qtyFmt = q => Number.isInteger(q) ? String(q) : String(Math.round(q * 10000) / 10000);
+const nowStr = () => `${TODAY} ${new Date().toTimeString().slice(0, 8)}`;
+const orderById = id => ORDERS.find(o => o.id === id);
+const ledgerById = id => LEDGERS.find(l => l.id === id);
+const custOfLedger = l => CUSTOMERS.find(c => c.id === l?.customerId);
+const itemIndex = () => { const m = new Map(); ORDERS.forEach(o => o.items.forEach(i => m.set(i.id, { item: i, order: o }))); return m; };
+const amountOf = o => o.items.reduce((s, i) => s + Math.round(i.qty * i.price), 0);
+const qtyOf = o => o.items.reduce((s, i) => s + i.qty, 0);
+const TYPE_NAME = { OUT: '销售出库单', RETURN: '销售退货单', REVERSAL: '红冲单' };
+const SOURCE_LABEL = { TIER: '客户价位', LAST_CUSTOMER: '该客户最近成交', LAST_GLOBAL: '最近成交', MANUAL: '手工填写' };
+
+/* 退货单金额 = 分摊金额合计（每片按原单价） */
+function returnAmount(o) {
+  const ids = new Set(o.items.map(i => i.id));
+  return ALLOC.filter(a => ids.has(a.ret)).reduce((s, a) => s + Math.round(a.qty * a.price), 0);
+}
+function totalOf(o) { return o.type === 'RETURN' ? returnAmount(o) : amountOf(o); }
+
+/* 某张出库单被已过账退货退掉的量 / 金额，以及涉及的退货单 */
+function returnsOf(o) {
+  const idx = itemIndex();
+  const srcIds = new Set(o.items.map(i => i.id));
+  const byReturn = new Map();
+  let qty = 0, cents = 0;
+  for (const a of ALLOC) {
+    if (!srcIds.has(a.src)) continue;
+    const r = idx.get(a.ret).order;
+    if (r.status === 'VOID') continue;
+    const g = byReturn.get(r.id) || { order: r, qty: 0, cents: 0 };
+    g.qty += a.qty; g.cents += Math.round(a.qty * a.price);
+    byReturn.set(r.id, g);
+    if (r.status === 'POSTED') { qty += a.qty; cents += Math.round(a.qty * a.price); }
+  }
+  return { qty, cents, list: [...byReturn.values()] };
+}
+function returnedOfItem(itemId) {
+  const idx = itemIndex();
+  return ALLOC.filter(a => a.src === itemId && idx.get(a.ret).order.status === 'POSTED').reduce((s, a) => s + a.qty, 0);
+}
+function debtsOf(o) { return o.no ? DEBTS.filter(d => d.orderNo === o.no && d.ledgerId === o.ledgerId) : []; }
+
+/* 欠款状态：列表「欠款」列与页顶横条共用 */
+function debtState(o) {
+  if (o.status !== 'POSTED' || o.type === 'REVERSAL') return { key: 'na' };
+  const ds = debtsOf(o);
+  const sum = ds.reduce((s, d) => s + d.amount, 0);
+  if (o.type === 'OUT') {
+    if (o.reversedById) return ds.length ? { key: 'hanging', sum, ds } : { key: 'na' };
+    if (ds.length) return { key: 'done', sum, ds };
+    if (o.settle === 'CASH') return { key: 'cash' };
+    // 已经全部退回的单没有可记的欠款
+    if (returnsOf(o).cents >= amountOf(o)) return { key: 'na' };
+    return { key: 'todo' };
+  }
+  if (ds.length) return sum < 0 ? { key: 'done', sum, ds } : { key: 'wrong', sum, ds };
+  if (o.settle === 'CASH') return { key: 'cash' };
+  return { key: 'todo' };
+}
+const isDebtTodo = o => ['todo', 'hanging', 'wrong'].includes(debtState(o).key);
+
+function statusPill(o) {
+  if (o.status === 'DRAFT') return '<span class="pill pill--draft">草稿</span>';
+  if (o.status === 'VOID') return '<span class="pill pill--void">已作废</span>';
+  if (o.reversedById) return '<span class="pill pill--reject">已红冲</span>';
+  if (o.type === 'REVERSAL') return '<span class="pill pill--info">红冲单</span>';
+  return '<span class="pill pill--done">已过账</span>';
+}
+
+/* 取价：客户价位 → 该客户最近成交 → 全局最近成交 → 取不到（留空手填，不兜底成 0） */
+function lookupPrice(goodsId, customerId) {
+  const cust = CUSTOMERS.find(c => c.id === customerId);
+  const g = GD[goodsId];
+  if (cust?.tier && g.tiers[cust.tier] != null) return { price: g.tiers[cust.tier], source: 'TIER', note: TIERS[cust.tier] };
+  const sold = ORDERS.filter(o => o.type === 'OUT' && o.status === 'POSTED' && !o.reversedById)
+    .flatMap(o => o.items.filter(i => i.goodsId === goodsId).map(i => ({ o, i })))
+    .sort((a, b) => (b.o.postedAt || '').localeCompare(a.o.postedAt || ''));
+  const mine = sold.find(x => custOfLedger(ledgerById(x.o.ledgerId))?.id === customerId);
+  if (mine) return { price: mine.i.price, source: 'LAST_CUSTOMER', note: `上次 ${yuan(mine.i.price)} · ${mine.o.date.slice(5)} · ${cust.name}` };
+  if (sold[0]) return { price: sold[0].i.price, source: 'LAST_GLOBAL', note: `最近 ${yuan(sold[0].i.price)} · ${sold[0].o.date.slice(5)} · ${custOfLedger(ledgerById(sold[0].o.ledgerId)).name}` };
+  return { price: null, source: 'MANUAL', note: '' };
+}
+
+function nextNo(prefix, date) {
+  const head = `${prefix}-${date.replace(/-/g, '')}-`;
+  const n = ORDERS.filter(o => o.no.startsWith(head)).length + 1;
+  return head + String(n).padStart(4, '0');
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   ① 列表
+   ═══════════════════════════════════════════════════════════════════ */
+let listTab = 'out';
+/* 每个页签各自的筛选、搜索、排序，切页签互不影响 */
+const listState = { out: { filters: [], q: '', sort: 'recent' }, return: { filters: [], q: '', sort: 'recent' } };
+let fpop = null; // 添加筛选浮层：{ step: 'field' | 'value', key }
+
+const inRange = (date, v) => {
+  if (v === 'today') return date === TODAY;
+  if (v === '7d') return date > '2026-09-21' && date <= TODAY;
+  if (v === 'month') return date.startsWith(MONTH);
+  if (v === 'lastmonth') return date.startsWith('2026-08');
+  return true;
+};
+const DATE_OPTS = [['today', '今天'], ['7d', '最近 7 天'], ['month', '本月'], ['lastmonth', '上月']];
+const customerOpts = type => {
+  const ids = new Set(ORDERS.filter(o => o.type === type).map(o => custOfLedger(ledgerById(o.ledgerId))?.id));
+  return CUSTOMERS.filter(c => ids.has(c.id)).map(c => [String(c.id), c.name]);
+};
+const custTest = (o, v) => custOfLedger(ledgerById(o.ledgerId))?.id === +v;
+
+const FILTER_FIELDS = {
+  out: [
+    { key: 'status', label: '状态', options: () => [['DRAFT', '草稿'], ['POSTED', '已过账'], ['REVERSED', '已红冲'], ['VOID', '已作废']],
+      test: (o, v) => v === 'REVERSED' ? !!o.reversedById : v === 'POSTED' ? o.status === 'POSTED' && !o.reversedById : o.status === v },
+    { key: 'customer', label: '客户', options: () => customerOpts('OUT'), test: custTest },
+    { key: 'debt', label: '欠款', options: () => [['todo', '待处理'], ['done', '已记'], ['cash', '现结']],
+      test: (o, v) => v === 'todo' ? isDebtTodo(o) : debtState(o).key === v },
+    { key: 'returned', label: '退货', options: () => [['yes', '有退货'], ['no', '没有退货']],
+      test: (o, v) => (returnsOf(o).qty > 0) === (v === 'yes') },
+    { key: 'date', label: '日期', options: () => DATE_OPTS, test: (o, v) => inRange(o.date, v) },
+  ],
+  return: [
+    { key: 'status', label: '状态', options: () => [['DRAFT', '草稿'], ['POSTED', '已过账'], ['VOID', '已作废']], test: (o, v) => o.status === v },
+    { key: 'customer', label: '客户', options: () => customerOpts('RETURN'), test: custTest },
+    { key: 'reason', label: '原因', options: () => RET_REASONS.map(r => [r, r]), test: (o, v) => o.reason === v },
+    { key: 'debt', label: '欠款', options: () => [['todo', '待处理'], ['done', '已冲减'], ['cash', '已退现金']],
+      test: (o, v) => v === 'todo' ? isDebtTodo(o) : debtState(o).key === v },
+    { key: 'date', label: '日期', options: () => DATE_OPTS, test: (o, v) => inRange(o.date, v) },
+  ],
+};
+const fieldOf = key => FILTER_FIELDS[listTab].find(f => f.key === key);
+const docTypeOf = tab => tab === 'out' ? 'OUT' : 'RETURN';
+
+/* 按当前页签的筛选 + 搜索过滤；except 用来算「换成这个值会剩几张」 */
+function filteredRows(except) {
+  const st = listState[listTab];
+  let rows = ORDERS.filter(o => o.type === docTypeOf(listTab));
+  for (const f of st.filters) {
+    if (f.key === except) continue;
+    rows = rows.filter(o => fieldOf(f.key).test(o, f.value));
+  }
+  const q = st.q.trim().toLowerCase();
+  if (q) rows = rows.filter(o => {
+    const l = ledgerById(o.ledgerId);
+    return [o.no, custOfLedger(l)?.name, l?.address, ...o.items.map(i => GD[i.goodsId].code)].some(s => String(s || '').toLowerCase().includes(q));
+  });
+  return rows;
+}
+
+function setFilter(key, value) {
+  const st = listState[listTab];
+  st.filters = st.filters.filter(f => f.key !== key).concat({ key, value });
+  fpop = null;
+  renderList();
+}
+function removeFilter(key) {
+  listState[listTab].filters = listState[listTab].filters.filter(f => f.key !== key);
+  fpop = null;
+  renderList();
+}
+function clearFilters() { const st = listState[listTab]; st.filters = []; st.q = ''; $('ls-q').value = ''; fpop = null; renderList(); }
+function openFpop(step, key) { fpop = { step, key }; renderFilterBar(); }
+
+function toggleDebtFilter() {
+  const on = listState[listTab].filters.some(f => f.key === 'debt' && f.value === 'todo');
+  if (on) removeFilter('debt'); else setFilter('debt', 'todo');
+}
+
+function renderFilterBar() {
+  const st = listState[listTab];
+  const todo = ORDERS.filter(o => o.type === docTypeOf(listTab) && isDebtTodo(o)).length;
+  const debtOn = st.filters.some(f => f.key === 'debt' && f.value === 'todo');
+  const qf = `<button type="button" class="qf ${debtOn ? 'on' : ''}" onclick="event.stopPropagation();toggleDebtFilter()" title="${listTab === 'out' ? '过账后没记欠款、红冲后欠款还挂着' : '退货没冲减、欠款方向记反'}">欠款待处理${todo ? ` <b>${todo}</b>` : ''}</button>`;
+  const chips = st.filters.filter(f => !(f.key === 'debt' && f.value === 'todo')).map(f => {
+    const field = fieldOf(f.key);
+    const label = (field.options().find(([v]) => v === f.value) || [, f.value])[1];
+    return `<span class="tag-filter" onclick="event.stopPropagation();openFpop('value','${f.key}')" title="点击换一个值">
+      <span class="fn">${field.label}</span><span class="op">=</span><b>${esc(label)}</b>
+      <button class="x" title="去掉这个筛选" onclick="event.stopPropagation();removeFilter('${f.key}')">×</button></span>`;
+  }).join('');
+  const unused = FILTER_FIELDS[listTab].filter(f => !st.filters.some(x => x.key === f.key));
+  let pop = '';
+  if (fpop?.step === 'field') {
+    pop = `<div class="fpop" onclick="event.stopPropagation()"><div class="fp-title">按什么筛选</div>${unused.map(f => `<div class="fp-opt" onclick="openFpop('value','${f.key}')"><span>${f.label}</span><span class="n">›</span></div>`).join('') || '<div class="fp-title">已经全部加上了</div>'}</div>`;
+  } else if (fpop?.step === 'value') {
+    const field = fieldOf(fpop.key);
+    const base = filteredRows(fpop.key);
+    const picked = st.filters.find(f => f.key === fpop.key)?.value;
+    pop = `<div class="fpop" onclick="event.stopPropagation()"><div class="fp-title"><button class="fp-back" onclick="openFpop('field')">‹</button>${field.label} =</div>${field.options().map(([v, l]) => {
+      const n = base.filter(o => field.test(o, v)).length;
+      return `<div class="fp-opt ${v === picked ? 'is-on' : ''} ${n ? '' : 'is-zero'}" onclick="setFilter('${field.key}','${v}')"><span>${esc(l)}</span><span class="n">${n}</span></div>`;
+    }).join('')}</div>`;
+  }
+  $('ls-fgroup').innerHTML = qf + chips
+    + `<span class="fp-anchor"><button class="btn btn-sm" ${unused.length ? '' : 'disabled'} onclick="event.stopPropagation();openFpop('field')">＋ 添加筛选</button>${pop}</span>`
+    + (st.filters.length || st.q ? '<button class="clear-btn" onclick="clearFilters()">清除</button>' : '');
+}
+
+function renderList() {
+  const st = listState[listTab];
+  const monthOut = ORDERS.filter(o => o.type === 'OUT' && o.status === 'POSTED' && !o.reversedById && o.date.startsWith(MONTH));
+  const monthRet = ORDERS.filter(o => o.type === 'RETURN' && o.status === 'POSTED' && o.date.startsWith(MONTH));
+  const outC = monthOut.reduce((s, o) => s + amountOf(o), 0);
+  const retC = monthRet.reduce((s, o) => s + returnAmount(o), 0);
+  $('ls-chips').innerHTML = `
+    <span class="stat-chip"><span class="stat-label">本月出库</span><span class="stat-value">${yuan(outC)}</span></span>
+    <span class="stat-chip"><span class="stat-label">退货</span><span class="stat-value">−${yuan(retC)}</span></span>
+    <span class="stat-chip"><span class="stat-label">净额</span><span class="stat-value">${yuan(outC - retC)}</span></span>`;
+  $('ls-actions').innerHTML = listTab === 'out'
+    ? `<button class="btn btn-primary" onclick="openNew()">＋ 新建出库单</button>`
+    : `<button class="btn btn-primary" onclick="openReturnNew()">＋ 新建退货单</button>`;
+  const drafts = t => ORDERS.filter(o => o.type === t && o.status === 'DRAFT').length;
+  $('ls-tabs').innerHTML = [['out', '销售出库单', drafts('OUT')], ['return', '销售退货单', drafts('RETURN')]]
+    .map(([k, label, n]) => `<button class="tab ${k === listTab ? 'on' : ''}" role="tab" aria-selected="${k === listTab}" onclick="switchTab('${k}')">${label}${n ? `<span class="cnt is-warn">${n}</span>` : ''}</button>`).join('');
+  if ($('ls-q').value !== st.q) $('ls-q').value = st.q;
+  $('ls-sort').value = st.sort;
+  renderFilterBar();
+
+  const rows = filteredRows();
+  const draftFirst = (a, b) => (a.status === 'DRAFT' ? 0 : 1) - (b.status === 'DRAFT' ? 0 : 1);
+  if (st.sort === 'date-asc') rows.sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  else if (st.sort === 'amount') rows.sort((a, b) => totalOf(b) - totalOf(a));
+  else rows.sort((a, b) => draftFirst(a, b) || b.date.localeCompare(a.date) || b.id - a.id);
+
+  if (listTab === 'out') {
+    $('ls-head').innerHTML = `<tr><th style="width:190px">单号</th><th style="width:100px">日期</th><th>客户</th><th class="num" style="width:120px">金额</th><th class="num" style="width:110px">已退</th><th class="num" style="width:120px">净额</th><th style="width:110px">欠款</th><th style="width:96px">状态</th></tr>`;
+  } else {
+    $('ls-head').innerHTML = `<tr><th style="width:190px">单号</th><th style="width:100px">日期</th><th>客户</th><th style="width:90px">原因</th><th style="width:90px">涉及原单</th><th class="num" style="width:120px">退款</th><th style="width:110px">欠款</th><th style="width:96px">状态</th></tr>`;
+  }
+  $('ls-body').innerHTML = rows.map(o => {
+    const l = ledgerById(o.ledgerId), c = custOfLedger(l);
+    const no = o.no ? `<span class="tnum no ${o.reversedById ? 'strike' : ''}">${esc(o.no)}</span>` : '<span class="no-draft">未分配单号</span>';
+    const who = `<div class="who"><span class="cell-main">${esc(c?.name)}</span><span class="addr">${esc(l?.address)}</span>${o.demo ? '<span class="demo-tag">演示</span>' : ''}</div>`;
+    const debt = debtCell(o);
+    if (listTab === 'out') {
+      const total = amountOf(o);
+      const r = returnsOf(o);
+      const net = o.reversedById || o.status !== 'POSTED' ? '<span class="muted">—</span>' : yuan(total - r.cents);
+      const ret = r.qty ? `<span class="muted" title="退回 ${qtyFmt(r.qty)}">−${yuan(r.cents)}</span>` : '<span class="muted">—</span>';
+      return `<tr class="is-row ${o.reversedById || o.status === 'VOID' ? 'is-dim' : ''}" tabindex="0" onclick="openDoc(${o.id})" onkeydown="if(event.key==='Enter')openDoc(${o.id})">
+        <td>${no}</td><td class="tnum muted">${o.date}</td><td>${who}</td>
+        <td class="num ${o.reversedById ? 'strike' : ''}">${yuan(total)}</td><td class="num">${ret}</td><td class="num strong">${net}</td><td>${debt}</td><td>${statusPill(o)}</td></tr>`;
+    }
+    const srcOrders = new Set(o.items.flatMap(i => ALLOC.filter(a => a.ret === i.id).map(a => itemIndex().get(a.src).order.id)));
+    return `<tr class="is-row" tabindex="0" onclick="openDoc(${o.id})" onkeydown="if(event.key==='Enter')openDoc(${o.id})">
+      <td>${no}</td><td class="tnum muted">${o.date}</td><td>${who}</td><td class="muted">${esc(o.reason || '—')}</td><td class="muted">${srcOrders.size} 张</td>
+      <td class="num strong">−${yuan(returnAmount(o))}</td><td>${debt}</td><td>${statusPill(o)}</td></tr>`;
+  }).join('') || `<tr><td colspan="8"><div class="empty">没有符合条件的单据${st.filters.length || st.q ? ' · <button class="lnk" onclick="clearFilters()">清除筛选</button>' : ''}</div></td></tr>`;
+  const all = ORDERS.filter(o => o.type === docTypeOf(listTab)).length;
+  $('ls-count').innerHTML = rows.length === all ? `共 <b class="tnum">${all}</b> 张` : `筛出 <b class="tnum">${rows.length}</b> 张 · 共 ${all} 张`;
+}
+
+function debtCell(o) {
+  const s = debtState(o);
+  switch (s.key) {
+    case 'done': return `<span class="ind" title="${yuan(Math.abs(s.sum))}">${o.type === 'OUT' ? '已记' : '已冲减'}</span>`;
+    case 'cash': return `<span class="ind">${o.type === 'OUT' ? '现结' : '已退现金'}</span>`;
+    case 'todo': return `<span class="ind warn"><i></i>${o.type === 'OUT' ? '未记' : '未冲减'}</span>`;
+    case 'hanging': return `<span class="ind danger" title="单已红冲，但欠款流水还在"><i></i>欠款未撤</span>`;
+    case 'wrong': return `<span class="ind danger" title="退货应记负数，这笔记成了正数"><i></i>方向记反</span>`;
+    default: return '<span class="muted">—</span>';
+  }
+}
+
+function switchTab(k) { listTab = k; fpop = null; renderList(); }
+document.addEventListener('click', () => { if (menuOpen) { menuOpen = null; if (cur && $('s-doc').classList.contains('active')) renderHeadState(); } });
+document.addEventListener('click', () => { if (fpop) { fpop = null; renderFilterBar(); } });
+
+/* ═══════════════════════════════════════════════════════════════════
+   ②③④ 单据页
+   ═══════════════════════════════════════════════════════════════════ */
+let cur = null;   // { order, isNew, errors, entry, openRows }
+
+function blankEntry() { return { code: '', options: [], picked: null, qty: '', price: '', touched: false, miss: false }; }
+
+function openNew(ledgerId = 0) {
+  const l = ledgerById(ledgerId);
+  cur = {
+    isNew: true, dirty: true, errors: [], entry: blankEntry(), openRows: new Set(),
+    order: { id: 0, no: '', date: TODAY, status: 'DRAFT', type: 'OUT', ledgerId: l?.id || 0, customerId: l?.customerId || 0, recipient: l?.recipient || '', phone: l?.phone || '', remark: '', createdBy: ME, items: [] },
+  };
+  showScreen('s-doc', 'new');
+  renderDoc();
+  setTimeout(() => $('f-cust')?.focus(), 0);
+}
+
+function openDoc(id) {
+  const o = orderById(id);
+  if (!o) return;
+  const l = ledgerById(o.ledgerId);
+  cur = {
+    isNew: false, dirty: false, errors: [], entry: blankEntry(), openRows: new Set(),
+    order: o.status === 'DRAFT'
+      ? { ...o, customerId: l?.customerId || 0, recipient: o.recipient ?? l?.recipient ?? '', phone: o.phone ?? l?.phone ?? '', items: o.items.map(i => ({ ...i })) }
+      : o,
+  };
+  showScreen('s-doc', o.id === 10 ? 'posted' : o.id === 3 ? 'reversed' : null);
+  renderDoc();
+}
+
+/* 页头：同一时刻只有一个主按钮（ERPNext 的做法）。
+   新建 / 改过没保存 → 「保存」；已保存的草稿 → 「过账」；已过账 → 「创建 ▾」。
+   作废、红冲这类少用又危险的动作收进「···」。 */
+let menuOpen = null;
+function titleOf(o) { return o.no || (cur.isNew ? `新${TYPE_NAME[o.type]}` : `${TYPE_NAME[o.type]}草稿`); }
+function headPill(o) { return cur.isNew || cur.dirty ? '<span class="pill pill--pending">未保存</span>' : statusPill(o); }
+function actionsHtml(o) {
+  const editable = o.status === 'DRAFT' && o.type === 'OUT';
+  const menu = (name, label, items, cls = 'btn') => `<span class="dd-anchor"><button class="${cls}" onclick="event.stopPropagation();toggleMenu('${name}')">${label}</button>${menuOpen === name ? `<div class="menu" onclick="event.stopPropagation()">${items}</div>` : ''}</span>`;
+  if (o.status === 'DRAFT') {
+    const more = cur.isNew ? '' : menu('more', '···', `<button class="danger" onclick="menuOpen=null;confirmVoid()">作废草稿</button>`, 'btn btn-icon');
+    const primary = editable && cur.dirty
+      ? `<button class="btn btn-primary" onclick="saveDraft()">保存<span class="kbd">Ctrl+S</span></button>`
+      : `<button class="btn btn-primary" onclick="confirmPost()">过账</button>`;
+    return more + primary;
+  }
+  if (o.type === 'OUT' && o.status === 'POSTED' && !o.reversedById) {
+    return menu('create', '创建 ▾', `<button onclick="menuOpen=null;openReturnNew(${o.ledgerId})">销售退货单<span>按地址退</span></button>`)
+      + menu('more', '···', `<button class="danger" onclick="menuOpen=null;openReverse()">红冲<span>整单作废</span></button>`, 'btn btn-icon');
+  }
+  return '';
+}
+function toggleMenu(name) { menuOpen = menuOpen === name ? null : name; renderHeadState(); }
+function renderHeadState() {
+  if ($('doc-actions')) $('doc-actions').innerHTML = actionsHtml(cur.order);
+  if ($('doc-pill')) $('doc-pill').innerHTML = headPill(cur.order);
+}
+/* 表头字段一改就标「未保存」，主按钮随之变回「保存」；只刷新页头，不打断录入 */
+function markDirty() { if (!cur.dirty) { cur.dirty = true; renderHeadState(); } }
+
+function renderDoc() {
+  const o = cur.order;
+  const editable = o.status === 'DRAFT' && o.type === 'OUT';
+  const l = ledgerById(o.ledgerId);
+  const listTabKey = o.type === 'RETURN' ? 'return' : 'out';
+  menuOpen = null;
+
+  const head = `<header class="sheet-head">
+      <div class="ph-main">
+        <div class="crumb"><a onclick="backToList('out')">销售业务</a><span>/</span><a onclick="backToList('${listTabKey}')">${TYPE_NAME[o.type === 'REVERSAL' ? 'OUT' : o.type]}</a></div>
+        <div class="ph-title"><h2 class="${o.no ? 'is-no' : ''}">${esc(titleOf(o))}</h2><span id="doc-pill">${headPill(o)}</span>${o.demo ? '<span class="demo-tag">演示补充</span>' : ''}</div>
+      </div>
+      <span class="sp"></span>
+      <div class="ph-actions" id="doc-actions">${actionsHtml(o)}</div>
+    </header>`;
+
+  const body = editable
+    ? editFields(o) + editItems(o) + editTotals(o)
+    : viewFields(o, l) + viewItems(o) + (o.status === 'POSTED' ? connections(o) : '');
+  $('doc-root').innerHTML = `<div class="doc-layout">${docSide(o)}<main class="sheet">${head}${docBanners(o)}${body}</main></div>`;
+}
+
+/* 左侧只放经手记录和快捷键；状态、单号已经在标题上，不再重复 */
+function docSide(o) {
+  const log = [];
+  if (cur.isNew) log.push('<div>尚未保存</div>');
+  else {
+    log.push(`<div><b>${esc(USERS[o.createdBy] || '')}</b> 创建</div>`);
+    if (o.amendedFrom) log.push(`<div>修订自 <button class="lnk num" onclick="openDoc(${o.amendedFrom})">${esc(orderById(o.amendedFrom).no)}</button></div>`);
+    if (o.status === 'POSTED') log.push(`<div><b>${esc(USERS[o.postedBy])}</b> 过账<br><span class="tnum">${esc(o.postedAt)}</span></div>`);
+    if (o.status === 'VOID') log.push(`<div>已作废<br><span class="tnum">${esc(o.voidAt || '')}</span></div>`);
+    if (o.reversedById) { const r = orderById(o.reversedById); log.push(`<div><b>${esc(USERS[r.postedBy])}</b> 红冲<br><span class="tnum">${esc(r.postedAt)}</span></div>`); }
+  }
+  const groups = [`<div class="side-group">${log.join('')}</div>`];
+  if (o.status === 'DRAFT' && o.type === 'OUT') {
+    groups.push(`<div class="side-group"><div class="side-kbd"><b>Ctrl+S</b><span>保存</span></div><div class="side-kbd"><b>Enter</b><span>识别 / 加入</span></div></div>`);
+  }
+  return `<aside class="doc-side">${groups.join('')}</aside>`;
+}
+
+/* 页头下方的通栏：错误、库存、欠款、红冲 */
+function docBanners(o) {
+  let html = '';
+  if (cur.errors.length) {
+    html += `<div class="band is-danger"><div class="txt"><strong>还有 ${cur.errors.length} 处要补：</strong><ul>${cur.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul></div></div>`;
+  }
+  if (o.status === 'DRAFT' && o.type === 'OUT') {
+    const over = o.items.filter(i => i.qty > (STOCK[`${i.goodsId}|${i.color}`] || 0));
+    if (over.length) {
+      html += POLICY === 'FORBID'
+        ? `<div class="band is-warn"><div class="txt"><strong>${over.length} 行超出可用库存。</strong>当前禁止负库存，这张单过账会被拒绝。</div></div>`
+        : `<div class="band is-warn"><div class="txt"><strong>${over.length} 行超出可用库存。</strong>可以过账，但这些格子的库存会变成负数。</div></div>`;
+    }
+  }
+  if (o.type === 'REVERSAL') {
+    const src = orderById(o.sourceOrderId);
+    html += `<div class="band"><div class="txt">这是 <button class="lnk num" onclick="openDoc(${src.id})">${esc(src.no)}</button> 的红冲单（${esc(o.reason)}），不计入销售统计。</div></div>`;
+  }
+  if (o.reversedById) {
+    const r = orderById(o.reversedById);
+    html += `<div class="band"><div class="txt">已被 <button class="lnk num" onclick="openDoc(${r.id})">${esc(r.no)}</button> 红冲（${esc(r.reason)}），库存已回补。</div></div>`;
+  }
+  const s = debtState(o);
+  const l = ledgerById(o.ledgerId);
+  const archived = l?.status === 'ARCHIVED';
+  const total = totalOf(o);
+  if (s.key === 'hanging') {
+    html += `<div class="band is-danger"><div class="txt"><strong>欠款还没撤：</strong>这张单记过 ${yuan(s.sum)}（流水 #${s.ds.map(d => d.id).join('、#')}），红冲不会自动处理，需要到地址账本删除或冲减。</div><div class="acts"><button class="btn" onclick="toast('跳转地址账本', '打开 ${esc(l.address)} 的账本并定位到这笔流水')">去地址账本</button></div></div>`;
+  } else if (s.key === 'wrong') {
+    html += `<div class="band is-danger"><div class="txt"><strong>欠款方向记反了：</strong>退货应记负数，这笔记成了 +${yuan(s.sum)}（流水 #${s.ds.map(d => d.id).join('、#')}），需要到地址账本更正。</div><div class="acts"><button class="btn" onclick="toast('跳转地址账本', '定位到流水 #${s.ds[0].id}')">去地址账本</button></div></div>`;
+  } else if (s.key === 'todo' && o.type === 'OUT') {
+    html += archived
+      ? `<div class="band is-warn"><div class="txt"><strong>还没记欠款</strong>，但这个地址的账本已归档，记不了。</div><div class="acts"><button class="btn" onclick="markCash()">现结，不记</button></div></div>`
+      : `<div class="band is-warn"><div class="txt"><strong>还没记欠款。</strong>赊销就把 ${yuan(total)} 记到这个地址的账本。</div><div class="acts"><button class="btn" onclick="markCash()">现结，不记</button><button class="btn btn-primary" onclick="recordDebt()">记入欠款</button></div></div>`;
+  } else if (s.key === 'todo' && o.type === 'RETURN') {
+    html += archived
+      ? `<div class="band is-warn"><div class="txt"><strong>还没冲减欠款</strong>，但这个地址的账本已归档，冲减不了。</div><div class="acts"><button class="btn" onclick="markCash()">已退现金</button></div></div>`
+      : `<div class="band is-warn"><div class="txt"><strong>还没冲减欠款。</strong>冲减后这个地址的欠款减少 ${yuan(total)}。</div><div class="acts"><button class="btn" onclick="markCash()">已退现金</button><button class="btn btn-primary" onclick="recordDebt()">冲减欠款</button></div></div>`;
+  }
+  return html;
+}
+
+/* ── 表头字段：三栏，只在出问题时才写提示 ── */
+function editFields(o) {
+  const c = CUSTOMERS.find(x => x.id === o.customerId);
+  const ledgers = LEDGERS.filter(l => l.customerId === o.customerId);
+  const usable = ledgers.filter(l => l.status === 'ACTIVE');
+  const errOf = k => cur.errors.some(e => e.startsWith(k)) ? 'has-err' : '';
+  const ledgerDesc = o.customerId && ledgers.length && !usable.length
+    ? '<span class="desc is-warn">该客户的地址账本全部已归档，不能开单。请先到地址账本恢复或新建地址。</span>' : '';
+  const fetched = c ? `<div class="fetched">${c.tier ? `<span class="is-tier">价位 · ${TIERS[c.tier]}</span>` : '<span>未指定价位，取最近成交价</span>'}</div>` : '';
+  return `<section><div class="sheet-body"><div class="grid-3">
+    <div class="col">
+      <div class="ctl ${errOf('客户')}"><label>客户 <span class="req">*</span></label>
+        <select class="sel" id="f-cust" onchange="setCustomer(+this.value)"><option value="0">选择客户…</option>${CUSTOMERS.map(x => `<option value="${x.id}" ${x.id === o.customerId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>${fetched}</div>
+      <div class="ctl ${errOf('日期')}"><label>日期 <span class="req">*</span></label><input class="inp tnum" style="text-align:left" type="date" value="${o.date}" onchange="cur.order.date=this.value;markDirty()"></div>
+    </div>
+    <div class="col">
+      <div class="ctl ${errOf('送货地址')}"><label>送货地址 <span class="req">*</span></label>
+        <select class="sel" ${o.customerId ? '' : 'disabled'} onchange="setLedger(+this.value)"><option value="0">${o.customerId ? '选择地址…' : '先选客户'}</option>${ledgers.map(l => `<option value="${l.id}" ${l.id === o.ledgerId ? 'selected' : ''} ${l.status !== 'ACTIVE' ? 'disabled' : ''}>${esc(l.address)}${l.status !== 'ACTIVE' ? '（已归档）' : ''}${l.demo ? '（演示）' : ''}</option>`).join('')}</select>${ledgerDesc}</div>
+      <div class="pair">
+        <div class="ctl"><label>收货人</label><input class="inp" value="${esc(o.recipient)}" oninput="cur.order.recipient=this.value;markDirty()"></div>
+        <div class="ctl"><label>电话</label><input class="inp tnum" style="text-align:left" value="${esc(o.phone)}" oninput="cur.order.phone=this.value;markDirty()"></div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="ctl"><label>发货仓库</label><input class="inp" value="渝北仓库" readonly></div>
+      <div class="ctl"><label>备注</label><input class="inp" value="${esc(o.remark || '')}" oninput="cur.order.remark=this.value;markDirty()"></div>
+    </div>
+  </div></div></section>`;
+}
+
+function viewFields(o, l) {
+  const c = custOfLedger(l);
+  const v = (label, val, cls = '') => `<div class="ctl"><label>${label}</label><div class="val ${cls}">${val || '<span class="muted">—</span>'}</div></div>`;
+  const third = o.type === 'OUT'
+    ? v('发货仓库', '渝北仓库') + v('备注', esc(o.remark))
+    : v(o.type === 'RETURN' ? '退货原因' : '红冲原因', esc(o.reason)) + v('备注', esc(o.remark));
+  return `<section><div class="sheet-body"><div class="grid-3">
+    <div class="col">${v('客户', esc(c?.name))}${v('日期', o.date, 'tnum')}</div>
+    <div class="col">${v('送货地址', esc(l?.address) + (l?.status === 'ARCHIVED' ? ' <span class="chip">账本已归档</span>' : ''))}<div class="pair">${v('收货人', esc(o.recipient ?? l?.recipient))}${v('电话', esc(o.phone ?? l?.phone), 'tnum')}</div></div>
+    <div class="col">${third}</div>
+  </div></div></section>`;
+}
+
+/* 单价下面的来源只写要紧的：价位名 / 上次成交 / 手填 */
+function srcShort(i) {
+  if (i.source === 'TIER') return `价位 · ${esc(i.note)}`;
+  if (i.source === 'MANUAL') return i.note ? esc(i.note) : '手填';
+  return esc(i.note.split(' · ').slice(0, 2).join(' · '));
+}
+function unitSummary(o) {
+  const units = new Set(o.items.map(i => GD[i.goodsId].unit));
+  return `${o.items.length} 行${units.size === 1 ? ` · 共 ${qtyFmt(qtyOf(o))} ${esc([...units][0])}` : ''}`;
+}
+
+/* ── 草稿明细：录入行 + 表格 ── */
+function editItems(o) {
+  const e = cur.entry;
+  const p = e.picked;
+  const avail = p ? (STOCK[`${p.goodsId}|${p.color}`] || 0) : 0;
+  const srcCls = e.touched ? 'is-manual' : p?.source === 'TIER' ? 'is-tier' : '';
+  const srcTxt = !p ? '' : e.touched ? '手填' : p.price == null ? '没查到价，需要手填' : (p.source === 'TIER' ? `价位 · ${esc(p.note)}` : esc(p.note.split(' · ').slice(0, 2).join(' · ')));
+  const pop = e.options.length ? `<div class="opt-pop"><div class="dd-group"><span>「${esc(e.code)}」有 ${e.options.length} 个色号，选一个</span><span>可用</span></div><div class="dd-list">${e.options.map((op, i) => `
+      <div class="dd-opt" onclick="pickOption(${i})"><span class="batch ${op.color === 'DF' ? 'batch--df' : ''}">${esc(op.color)}</span>
+        <div class="main"><div class="t1">${esc(GD[op.goodsId].code)} <span class="muted">${esc(GD[op.goodsId].brand)} ${esc(GD[op.goodsId].spec)}</span></div><div class="t2">${op.price == null ? '没查到价' : `${yuan(op.price)} · ${SOURCE_LABEL[op.source]}`}</div></div>
+        <span class="qty">${op.avail} ${GD[op.goodsId].unit}</span></div>`).join('')}</div></div>` : '';
+
+  const rows = o.items.map((i, idx) => {
+    const g = GD[i.goodsId];
+    const av = STOCK[`${i.goodsId}|${i.color}`] || 0;
+    const over = i.qty > av;
+    const bad = cur.errors.length && (!(i.qty > 0) || i.price == null);
+    return `<tr class="${bad ? 'is-err' : over ? 'is-over' : ''}">
+      <td class="num muted">${idx + 1}</td>
+      <td class="strong tnum">${esc(g.code)}</td>
+      <td>${esc([g.brand, g.spec].filter(Boolean).join(' '))}</td>
+      <td><span class="batch ${i.color === 'DF' ? 'batch--df' : ''}">${esc(i.color)}</span></td>
+      <td class="num"><input class="cell-inp ${!(i.qty > 0) && cur.errors.length ? 'is-err' : ''}" value="${qtyFmt(i.qty)}" onchange="setItem(${idx},'qty',this.value)"> <span class="muted">${esc(g.unit)}</span></td>
+      <td class="num"><input class="cell-inp ${i.price == null && cur.errors.length ? 'is-err' : ''} ${i.price == null ? 'is-box' : ''}" value="${i.price == null ? '' : money(i.price).replace(/,/g, '')}" onchange="setItem(${idx},'price',this.value)">
+        <div class="src-note ${i.source === 'TIER' ? 'is-tier' : i.source === 'MANUAL' ? 'is-manual' : ''}" style="text-align:right;padding-right:7px">${srcShort(i)}</div></td>
+      <td class="num strong">${i.price == null ? '<span class="muted">—</span>' : yuan(Math.round(i.qty * i.price))}</td>
+      <td class="num ${over ? 'is-warn-fg strong' : 'muted'}">${av}</td>
+      <td class="ctr"><button class="del-btn" title="删除这一行" onclick="removeItem(${idx})">×</button></td>
+    </tr>`;
+  }).join('');
+
+  return `<section>
+    <div class="sheet-sec-head"><span>明细</span></div>
+    <div class="entry">
+      <div class="ctl"><label>编号</label><input class="inp tnum" style="width:160px;text-align:left" id="e-code" value="${esc(e.code)}" placeholder="扫码或输入编号回车" onkeydown="if(event.key==='Enter'){event.preventDefault();recognize(this.value)}"></div>
+      <div class="ctl"><label>商品 / 色号</label><div class="picked ${p ? '' : 'is-empty'}">${p
+        ? `<span class="strong">${esc(GD[p.goodsId].code)}</span><span class="batch ${p.color === 'DF' ? 'batch--df' : ''}">${esc(p.color)}</span><span class="muted">可用 ${avail} ${esc(GD[p.goodsId].unit)}</span>`
+        : e.miss ? '<span class="is-danger">没有这个编号，或它没有库存记录</span>' : '—'}</div></div>
+      <div class="ctl"><label>数量</label><input class="inp tnum" style="width:90px" id="e-qty" value="${esc(e.qty)}" ${p ? '' : 'disabled'} onchange="cur.entry.qty=this.value" onkeydown="if(event.key==='Enter'){cur.entry.qty=this.value;addEntry()}"></div>
+      <div class="ctl"><label>单价</label><input class="inp tnum" style="width:100px" id="e-price" value="${esc(e.price)}" ${p ? '' : 'disabled'} oninput="cur.entry.touched=true;cur.entry.price=this.value" onkeydown="if(event.key==='Enter'){cur.entry.price=this.value;addEntry()}"></div>
+      <div class="ctl" style="min-width:0"><label>&nbsp;</label><div style="height:32px;display:flex;align-items:center;gap:10px"><button class="btn" ${p ? '' : 'disabled'} onclick="cur.entry.qty=$('e-qty').value;cur.entry.price=$('e-price').value;addEntry()">加入</button><span class="src-note ${srcCls}">${srcTxt}</span></div></div>
+      ${pop}
+    </div>
+    <table class="dt">
+      <thead><tr><th class="num" style="width:44px">#</th><th style="width:110px">编号</th><th>品牌 / 规格</th><th style="width:70px">色号</th><th class="num" style="width:120px">数量</th><th class="num" style="width:200px">单价</th><th class="num" style="width:110px">金额</th><th class="num" style="width:70px">可用</th><th style="width:44px"></th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="9"><div class="empty" style="padding:28px 0">还没有明细，在上面输入编号回车</div></td></tr>`}</tbody>
+    </table>
+    ${o.items.length ? `<div class="grid-foot"><span>${unitSummary(o)}</span></div>` : ''}
+  </section>`;
+}
+
+/* 合计只放右边一小块：应收加粗 + 大写 */
+function totalsBox(rows, label, grand) {
+  return `<section class="totals"><div class="totals-box">${rows}<div class="t-row grand"><span>${label}</span><span class="v">${yuan(grand)}</span></div><div class="in-words">${rmbUpper(grand)}</div></div></section>`;
+}
+function editTotals(o) {
+  const total = o.items.reduce((s, i) => s + (i.price == null ? 0 : Math.round(i.qty * i.price)), 0);
+  return totalsBox('', '金额合计', total);
+}
+
+/* ── 只读明细 + 合计 ── */
+function viewItems(o) {
+  if (o.type === 'RETURN') return viewReturnItems(o);
+  const showRet = o.type === 'OUT' && o.status === 'POSTED' && !o.reversedById;
+  const r = showRet ? returnsOf(o) : { qty: 0, cents: 0 };
+  const withRet = showRet && r.qty > 0;
+  const rows = o.items.map((i, idx) => {
+    const g = GD[i.goodsId];
+    const rq = withRet ? returnedOfItem(i.id) : 0;
+    return `<tr><td class="num muted">${idx + 1}</td><td class="strong tnum">${esc(g.code)}</td><td>${esc([g.brand, g.spec].filter(Boolean).join(' '))}</td>
+      <td><span class="batch ${i.color === 'DF' ? 'batch--df' : ''}">${esc(i.color)}</span></td>
+      <td class="num">${qtyFmt(i.qty)} <span class="muted">${esc(g.unit)}</span></td>
+      <td class="num">${yuan(i.price)}${o.type === 'OUT' ? `<div class="src-note" style="text-align:right">${srcShort(i)}</div>` : ''}</td>
+      <td class="num strong">${yuan(Math.round(i.qty * i.price))}</td>
+      ${withRet ? `<td class="num muted">${rq ? '−' + qtyFmt(rq) : '—'}</td>` : ''}</tr>`;
+  }).join('');
+  const total = amountOf(o);
+  let extra = '', grand = total, label = '金额合计';
+  if (o.reversedById) { extra = `<div class="t-row"><span>金额</span><span class="v">${yuan(total)}</span></div><div class="t-row"><span>红冲</span><span class="v">−${yuan(total)}</span></div>`; grand = 0; label = '净额'; }
+  else if (r.cents) { extra = `<div class="t-row"><span>金额</span><span class="v">${yuan(total)}</span></div><div class="t-row"><span>已退</span><span class="v">−${yuan(r.cents)}</span></div>`; grand = total - r.cents; label = '净额'; }
+  return `<section>
+    <div class="sheet-sec-head"><span>明细</span></div>
+    <table class="dt"><thead><tr><th class="num" style="width:44px">#</th><th style="width:110px">编号</th><th>品牌 / 规格</th><th style="width:70px">色号</th><th class="num" style="width:110px">数量</th><th class="num" style="width:200px">单价</th><th class="num" style="width:110px">金额</th>${withRet ? '<th class="num" style="width:70px">已退</th>' : ''}</tr></thead>
+    <tbody>${rows}</tbody></table>
+    <div class="grid-foot"><span>${unitSummary(o)}${r.qty ? ` · 已退 ${qtyFmt(r.qty)}` : ''}</span></div>
+  </section>
+  ${totalsBox(extra, label, grand)}`;
+}
+
+function viewReturnItems(o) {
+  const idx = itemIndex();
+  const rows = o.items.map((i, n) => {
+    const g = GD[i.goodsId];
+    const al = ALLOC.filter(a => a.ret === i.id);
+    const cents = al.reduce((s, a) => s + Math.round(a.qty * a.price), 0);
+    const open = cur.openRows.has(i.id);
+    const sub = open ? `<tr class="is-sub"><td></td><td colspan="6"><div class="alloc"><div class="t">分摊到的原单（最近的先退，每片按原单价）</div>${al.map(a => {
+      const src = idx.get(a.src);
+      return `<div class="alloc-row"><button class="lnk num" style="text-align:left" onclick="openDoc(${src.order.id})">${esc(src.order.no)}</button><span class="muted">${src.order.date}</span><span class="r">退 ${qtyFmt(a.qty)} ${esc(g.unit)}</span><span class="r">${yuan(a.price)}</span><span class="r">${yuan(Math.round(a.qty * a.price))}</span></div>`;
+    }).join('')}</div></td></tr>` : '';
+    const prices = new Set(al.map(a => a.price));
+    return `<tr><td class="num muted"><button class="caret ${open ? 'is-open' : ''}" onclick="toggleRow(${i.id})" title="看分摊到了哪几张原单">▶</button>${n + 1}</td><td class="strong tnum">${esc(g.code)}</td><td>${esc([g.brand, g.spec].filter(Boolean).join(' '))}</td>
+      <td><span class="batch ${i.color === 'DF' ? 'batch--df' : ''}">${esc(i.color)}</span></td>
+      <td class="num">${qtyFmt(i.qty)} <span class="muted">${esc(g.unit)}</span></td>
+      <td class="num">${prices.size === 1 ? yuan([...prices][0]) : '<span class="muted">多个价</span>'}</td>
+      <td class="num strong">${yuan(cents)}</td></tr>${sub}`;
+  }).join('');
+  const srcOrders = new Set(o.items.flatMap(i => ALLOC.filter(a => a.ret === i.id).map(a => idx.get(a.src).order.id)));
+  return `<section>
+    <div class="sheet-sec-head"><span>退货明细</span></div>
+    <table class="dt"><thead><tr><th class="num" style="width:64px">#</th><th style="width:110px">编号</th><th>品牌 / 规格</th><th style="width:70px">色号</th><th class="num" style="width:110px">退货数</th><th class="num" style="width:120px">原单价</th><th class="num" style="width:120px">退款</th></tr></thead>
+    <tbody>${rows}</tbody></table>
+    <div class="grid-foot"><span>${unitSummary(o)} · 涉及 ${srcOrders.size} 张原单</span></div>
+  </section>
+  ${totalsBox('', '退款合计', returnAmount(o))}`;
+}
+
+/* ── 关联单据：放在合计下面，只显示有内容的格子 ── */
+function connections(o) {
+  const idx = itemIndex();
+  const cols = [];
+  const col = (title, items) => { if (items.length) cols.push(`<div class="conn-col"><h4>${title}<span class="n">${items.length}</span></h4>${items.join('')}</div>`); };
+  const debtItems = debtsOf(o).map(d => `<div class="conn-item"><div class="l"><div class="tnum">流水 #${d.id}</div><div>${d.date} · 地址账本</div></div><span class="tnum strong ${d.amount < 0 ? 'is-pos' : ''}">${d.amount < 0 ? '−' : '+'}${yuan(Math.abs(d.amount))}</span></div>`);
+  if (o.type === 'OUT') {
+    const r = returnsOf(o);
+    col('退货单', r.list.map(g => `<div class="conn-item"><div class="l"><div><button class="lnk num" onclick="openDoc(${g.order.id})">${esc(g.order.no || '退货草稿')}</button> ${g.order.status === 'DRAFT' ? '<span class="pill pill--draft">草稿</span>' : ''}</div><div>${g.order.date} · 从本单退 ${qtyFmt(g.qty)}</div></div><span class="tnum strong">−${yuan(g.cents)}</span></div>`));
+    const rev = o.reversedById ? [orderById(o.reversedById)].map(x => `<div class="conn-item"><div class="l"><div><button class="lnk num" onclick="openDoc(${x.id})">${esc(x.no)}</button></div><div>${x.date} · ${esc(x.reason)}</div></div><span class="tnum">整单</span></div>`) : [];
+    const amended = ORDERS.filter(x => x.amendedFrom === o.id).map(x => `<div class="conn-item"><div class="l"><div><button class="lnk num" onclick="openDoc(${x.id})">${esc(x.no || '修订草稿')}</button></div><div>按本单复制的修订单</div></div>${statusPill(x)}</div>`);
+    col('红冲 / 修订', rev.concat(amended));
+    col('欠款流水', debtItems);
+  } else if (o.type === 'RETURN') {
+    const bySrc = new Map();
+    o.items.forEach(i => ALLOC.filter(a => a.ret === i.id).forEach(a => {
+      const s = idx.get(a.src).order;
+      const g = bySrc.get(s.id) || { order: s, qty: 0, cents: 0 };
+      g.qty += a.qty; g.cents += Math.round(a.qty * a.price); bySrc.set(s.id, g);
+    }));
+    col('原出库单', [...bySrc.values()].map(g => `<div class="conn-item"><div class="l"><div><button class="lnk num" onclick="openDoc(${g.order.id})">${esc(g.order.no)}</button></div><div>${g.order.date} · 本次退 ${qtyFmt(g.qty)}</div></div><span class="tnum strong">−${yuan(g.cents)}</span></div>`));
+    col('欠款流水', debtItems);
+  } else {
+    const s = orderById(o.sourceOrderId);
+    col('被红冲的原单', [`<div class="conn-item"><div class="l"><div><button class="lnk num" onclick="openDoc(${s.id})">${esc(s.no)}</button></div><div>${s.date}</div></div><span class="tnum">${yuan(amountOf(s))}</span></div>`]);
+  }
+  if (!cols.length) return '';
+  return `<section><div class="sheet-sec-head"><span>关联单据</span></div><div class="sheet-body"><div class="conn">${cols.join('')}</div></div></section>`;
+}
+
+/* 金额大写（打印件上也要用） */
+function rmbUpper(cents) {
+  const D = '零壹贰叁肆伍陆柒捌玖', U = ['', '拾', '佰', '仟'], B = ['', '万', '亿'];
+  const neg = cents < 0;
+  cents = Math.abs(Math.round(cents));
+  const n = Math.floor(cents / 100), jiao = Math.floor(cents % 100 / 10), fen = cents % 10;
+  const str = String(n);
+  let s = '', zero = false;
+  for (let i = 0; i < str.length; i++) {
+    const d = +str[i], p = str.length - 1 - i, q = p % 4;
+    if (d === 0) zero = true;
+    else { if (zero && s) s += '零'; zero = false; s += D[d] + U[q]; }
+    if (q === 0 && p > 0 && +str.slice(Math.max(0, i - 3), i + 1) > 0) { s += B[p / 4]; zero = false; }
+  }
+  if (!s) s = '零';
+  s += '元';
+  if (!jiao && !fen) s += '整';
+  else { s += jiao ? D[jiao] + '角' : '零'; s += fen ? D[fen] + '分' : '整'; }
+  return (neg ? '负' : '') + s;
+}
+
+/* ── 草稿编辑动作 ── */
+function setCustomer(id) {
+  const o = cur.order;
+  cur.dirty = true;
+  const changed = o.customerId !== id;
+  o.customerId = id; o.ledgerId = 0;
+  const usable = LEDGERS.filter(l => l.customerId === id && l.status === 'ACTIVE');
+  if (usable.length === 1) { o.ledgerId = usable[0].id; o.recipient = usable[0].recipient; o.phone = usable[0].phone; }
+  cur.entry = blankEntry();
+  if (changed && o.items.length) toast('客户已切换', '已录入的明细单价不会自动重算，如需按新客户取价请删行重录');
+  renderDoc();
+}
+function setLedger(id) {
+  const l = ledgerById(id);
+  cur.dirty = true;
+  cur.order.ledgerId = id;
+  if (l) { cur.order.recipient = l.recipient; cur.order.phone = l.phone; }
+  renderDoc();
+}
+
+function recognize(code) {
+  const e = cur.entry;
+  e.code = code.trim(); e.options = []; e.picked = null; e.miss = false; e.touched = false; e.price = ''; e.qty = '';
+  if (!e.code) return renderDoc();
+  if (!cur.order.customerId) { toast('请先选择客户', '取价要按客户算，先选客户再录商品', 'warn'); return renderDoc(); }
+  const q = e.code.toLowerCase();
+  const goods = GOODS.filter(g => g.code.toLowerCase() === q);
+  const list = (goods.length ? goods : GOODS.filter(g => g.code.toLowerCase().startsWith(q)));
+  e.options = list.flatMap(g => Object.keys(STOCK).filter(k => k.startsWith(g.id + '|')).map(k => {
+    const color = k.split('|')[1];
+    return { goodsId: g.id, color, avail: STOCK[k], ...lookupPrice(g.id, cur.order.customerId) };
+  }));
+  if (e.options.length === 1) return pickOption(0);
+  if (!e.options.length) e.miss = true;
+  renderDoc();
+}
+function pickOption(i) {
+  const e = cur.entry;
+  e.picked = e.options[i]; e.options = []; e.code = GD[e.picked.goodsId].code;
+  e.price = e.picked.price == null ? '' : String(e.picked.price / 100);
+  e.touched = false;
+  renderDoc();
+  setTimeout(() => $('e-qty')?.focus(), 0);
+}
+function addEntry() {
+  const e = cur.entry, p = e.picked;
+  if (!p) return;
+  const qty = Number(e.qty);
+  if (!(qty > 0)) { toast('数量无效', '需要是大于 0 的数字', 'warn'); return $('e-qty')?.focus(); }
+  if (String(e.price).trim() === '') { toast('请填写单价', '系统没查到这个编号对该客户的价，需要手填', 'warn'); return $('e-price')?.focus(); }
+  const price = Math.round(Number(e.price) * 100);
+  if (!(price >= 0)) { toast('单价无效', '不能为负数', 'warn'); return; }
+  const source = e.touched ? 'MANUAL' : p.source;
+  const note = e.touched ? '' : p.note;
+  const items = cur.order.items;
+  const ex = items.find(x => x.goodsId === p.goodsId && x.color === p.color);
+  if (ex) { Object.assign(ex, { qty, price, source, note }); toast('已更新该行', `${GD[p.goodsId].code} / 色号 ${p.color} · 同一编号色号只能有一行`); }
+  else items.push({ id: ++seq.item, goodsId: p.goodsId, color: p.color, qty, price, source, note });
+  cur.dirty = true;
+  cur.entry = blankEntry();
+  if (cur.errors.length) cur.errors = validate(cur.order);
+  renderDoc();
+  setTimeout(() => $('e-code')?.focus(), 0);
+}
+function setItem(idx, key, val) {
+  const i = cur.order.items[idx];
+  cur.dirty = true;
+  if (key === 'qty') i.qty = Number(val);
+  else { i.price = val.trim() === '' ? null : Math.round(Number(val) * 100); i.source = 'MANUAL'; i.note = ''; }
+  if (cur.errors.length) cur.errors = validate(cur.order);
+  renderDoc();
+}
+function removeItem(idx) { cur.order.items.splice(idx, 1); cur.dirty = true; renderDoc(); }
+
+function validate(o) {
+  const errs = [];
+  if (!o.customerId) errs.push('客户：没选');
+  else if (!o.ledgerId) errs.push('送货地址：没选（欠款要记到具体地址）');
+  if (!o.date) errs.push('日期：没填');
+  if (!o.items.length) errs.push('明细：至少录一行');
+  o.items.forEach((i, n) => {
+    if (!(i.qty > 0)) errs.push(`明细第 ${n + 1} 行（${GD[i.goodsId].code}）：数量要大于 0`);
+    if (i.price == null || !(i.price >= 0)) errs.push(`明细第 ${n + 1} 行（${GD[i.goodsId].code}）：单价没填`);
+  });
+  return errs;
+}
+
+function persistDraft() {
+  const o = cur.order;
+  const data = { ...o, items: o.items.map(i => ({ ...i })) };
+  delete data.customerId;
+  if (cur.isNew) { data.id = ++seq.order; ORDERS.push(data); cur.isNew = false; cur.order.id = data.id; }
+  else Object.assign(orderById(o.id), data);
+  return orderById(cur.order.id);
+}
+function saveDraft() {
+  if (cur.order.status !== 'DRAFT' || cur.order.type !== 'OUT') return;
+  cur.errors = validate(cur.order);
+  if (cur.errors.length) { renderDoc(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  persistDraft();
+  cur.dirty = false;
+  toast('已保存', '草稿不占单号、不动库存；确认无误后点「过账」');
+  renderDoc();
+}
+
+function confirmPost() {
+  const o = cur.order;
+  if (o.type === 'OUT') {
+    cur.errors = validate(o);
+    if (cur.errors.length) { renderDoc(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  }
+  const l = ledgerById(o.ledgerId), c = custOfLedger(l);
+  const isRet = o.type === 'RETURN';
+  showModal(`<div class="modal-head">${isRet ? '过账退货单' : '过账出库单'}</div>
+    <div class="modal-body">
+      <p><strong>${esc(c.name)}</strong> · ${esc(l.address)}</p>
+      <p>${o.items.length} 行明细，数量 ${qtyFmt(qtyOf(o))}，${isRet ? '退款' : '金额'} <strong class="tnum">${yuan(totalOf(o))}</strong>。</p>
+      <p>${isRet ? '过账后库存回补，分配正式单号（XSTHD），不可撤销。' : '过账后直接扣减库存，分配正式单号（XSCKD），不可撤销——如需更正只能开退货单或红冲。'}</p>
+    </div>
+    <div class="modal-foot"><button class="btn" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="doPost()">确认过账</button></div>`);
+}
+function doPost() {
+  closeModal();
+  const o = cur.order;
+  if (o.type === 'OUT') {
+    const over = o.items.filter(i => i.qty > (STOCK[`${i.goodsId}|${i.color}`] || 0));
+    if (over.length && POLICY === 'FORBID') {
+      if (cur.isNew || orderById(o.id)) persistDraft();
+      toast('过账失败 · 库存不足', over.map(i => `${GD[i.goodsId].code}/${i.color} 可用 ${STOCK[`${i.goodsId}|${i.color}`] || 0}，本单 ${qtyFmt(i.qty)}`).join('；') + '。草稿已保存。', 'err');
+      return renderDoc();
+    }
+    const saved = persistDraft();
+    saved.no = nextNo('XSCKD', saved.date);
+    saved.status = 'POSTED'; saved.postedBy = ME; saved.postedAt = nowStr();
+    saved.items.forEach(i => { const k = `${i.goodsId}|${i.color}`; STOCK[k] = (STOCK[k] || 0) - i.qty; });
+    if (over.length) toast(`已过账 ${saved.no}，但库存转负`, over.map(i => `${GD[i.goodsId].code}/${i.color} 结存 ${STOCK[`${i.goodsId}|${i.color}`]}`).join('；'), 'warn');
+    else toast('已过账出库', `${saved.no} · ${saved.items.length} 行 · 库存已扣减`);
+    openDoc(saved.id);
+  } else {
+    const saved = orderById(o.id);
+    /* 过账时再校验一次可退量：两张草稿不能一起超退 */
+    for (const i of saved.items) {
+      for (const a of ALLOC.filter(x => x.ret === i.id)) {
+        const src = itemIndex().get(a.src).item;
+        if (returnedOfItem(src.id) + a.qty > src.qty) { toast('过账失败', `${GD[i.goodsId].code}/${i.color} 已被别的退货单退过，可退量不够了`, 'err'); return; }
+      }
+    }
+    saved.no = nextNo('XSTHD', saved.date);
+    saved.status = 'POSTED'; saved.postedBy = ME; saved.postedAt = nowStr();
+    saved.items.forEach(i => { const k = `${i.goodsId}|${i.color}`; STOCK[k] = (STOCK[k] || 0) + i.qty; });
+    toast('退货已过账', `${saved.no} · 库存已回补`);
+    openDoc(saved.id);
+  }
+}
+
+function confirmVoid() {
+  const o = cur.order;
+  showModal(`<div class="modal-head">作废草稿</div><div class="modal-body"><p>确认作废这张草稿？作废后不能再过账。草稿没占单号，也没动过库存。</p></div>
+    <div class="modal-foot"><button class="btn" onclick="closeModal()">取消</button><button class="btn btn-danger" onclick="doVoid()">作废</button></div>`);
+}
+function doVoid() {
+  closeModal();
+  const o = orderById(cur.order.id);
+  o.status = 'VOID'; o.voidAt = nowStr();
+  toast('已作废', '');
+  openDoc(o.id);
+}
+
+function recordDebt() {
+  const o = cur.order;
+  const total = totalOf(o);
+  const amount = o.type === 'RETURN' ? -total : total;
+  DEBTS.push({ id: ++seq.debt, ledgerId: o.ledgerId, amount, date: o.date, orderNo: o.no });
+  toast(o.type === 'RETURN' ? '已冲减欠款' : '已记入欠款', `${ledgerById(o.ledgerId).address} ${amount < 0 ? '−' : '+'}${yuan(Math.abs(amount))}`);
+  renderDoc();
+}
+function markCash() {
+  orderById(cur.order.id).settle = 'CASH';
+  toast(cur.order.type === 'RETURN' ? '已标记为当场退现金' : '已标记为现结', '列表里不再算作欠款待处理');
+  renderDoc();
+}
+
+function toggleRow(id) { cur.openRows.has(id) ? cur.openRows.delete(id) : cur.openRows.add(id); renderDoc(); }
+
+/* ── 红冲 ── */
+const REV_REASONS = ['开错客户', '开错编号或色号', '数量错误', '重复开单', '客户取消', '其他'];
+let rev = null;
+function openReverse() {
+  const o = cur.order;
+  const r = returnsOf(o);
+  if (r.qty > 0) {
+    const nos = r.list.filter(g => g.order.status === 'POSTED').map(g => g.order.no).join('、');
+    showModal(`<div class="modal-head">这张单不能整单红冲</div><div class="modal-body">
+      <p>这张单已有 <strong>${qtyFmt(r.qty)}</strong> 被退货单 ${esc(nos)} 退回。退货已经把那部分货加回库里，再整单红冲会重复入账，库存凭空多出来。</p>
+      <p>没退的部分如果也要退回，请开退货单。</p></div>
+      <div class="modal-foot"><button class="btn" onclick="closeModal()">知道了</button><button class="btn btn-primary" onclick="closeModal();openReturnNew(${o.ledgerId})">开退货单</button></div>`);
+    return;
+  }
+  rev = { reason: '', remark: '', amend: false };
+  renderReverse();
+}
+function renderReverse() {
+  const o = cur.order;
+  const ds = debtsOf(o);
+  $('modal').className = 'modal-demo is-wide';
+  showModal(`<div class="modal-head">红冲 ${esc(o.no)}</div><div class="modal-body">
+    <p>红冲用于<strong>这张单本身就是个错误</strong>（开错客户、开错编号、重复开单）。货真的出去过又退回来，请开退货单。</p>
+    <p>会生成冲销单 <span class="tnum strong">${esc(o.no)}-R</span> 并立即过账，库存按下表加回；原单永久只读。只能整单冲。</p>
+    <table class="dt" style="border:1px solid var(--fui-stroke-2);margin-bottom:10px"><thead><tr><th>编号</th><th>色号</th><th class="num">回补</th><th class="num">金额</th></tr></thead><tbody>
+      ${o.items.map(i => `<tr><td class="tnum strong">${esc(GD[i.goodsId].code)}</td><td><span class="batch ${i.color === 'DF' ? 'batch--df' : ''}">${esc(i.color)}</span></td><td class="num is-pos">+${qtyFmt(i.qty)}</td><td class="num">${yuan(Math.round(i.qty * i.price))}</td></tr>`).join('')}
+    </tbody></table>
+    ${ds.length ? `<div class="band is-warn" style="border-radius:6px;margin-bottom:10px"><div class="txt"><strong>这张单记过 ${ds.length} 笔欠款</strong>（${ds.map(d => `#${d.id} ${yuan(d.amount)}`).join('、')}）。红冲<strong>不会</strong>自动处理欠款，红冲后需要到地址账本手工删除或冲减。</div></div>` : ''}
+    <div class="field"><label>红冲原因 <span class="req">*</span></label><div class="reasons">${REV_REASONS.map(x => `<button class="reason ${rev.reason === x ? 'on' : ''}" onclick="rev.reason='${x}';renderReverse()">${x}</button>`).join('')}</div></div>
+    <div class="field"><label>补充说明</label><input class="inp" value="${esc(rev.remark)}" onchange="rev.remark=this.value" placeholder="选填"></div>
+    <div class="field"><label class="chk" style="font-size:12.5px;color:var(--fui-text-2)"><input type="checkbox" ${rev.amend ? 'checked' : ''} onchange="rev.amend=this.checked">红冲后按原单复制一张新草稿，改好再过账 <span class="chip is-brand">待定 · 新功能</span></label></div>
+  </div>
+  <div class="modal-foot"><button class="btn" onclick="closeModal()">取消</button><button class="btn btn-danger" ${rev.reason ? '' : 'disabled'} onclick="doReverse()">确认红冲</button></div>`, true);
+}
+function doReverse() {
+  closeModal();
+  const o = orderById(cur.order.id);
+  const r = { id: ++seq.order, no: `${o.no}-R`, date: TODAY, status: 'POSTED', type: 'REVERSAL', ledgerId: o.ledgerId, sourceOrderId: o.id, reason: rev.reason, remark: rev.remark, createdBy: ME, postedBy: ME, postedAt: nowStr(), items: o.items.map(i => ({ ...i, id: ++seq.item })) };
+  ORDERS.push(r);
+  o.reversedById = r.id;
+  o.items.forEach(i => { const k = `${i.goodsId}|${i.color}`; STOCK[k] = (STOCK[k] || 0) + i.qty; });
+  const ds = debtsOf(o);
+  toast('已红冲', `${o.no} → ${r.no}，库存已回补${ds.length ? `。关联的 ${ds.length} 笔欠款需要到地址账本手工处理` : ''}`, ds.length ? 'warn' : '');
+  if (rev.amend) {
+    const d = { id: ++seq.order, no: '', date: TODAY, status: 'DRAFT', type: 'OUT', ledgerId: o.ledgerId, remark: o.remark, amendedFrom: o.id, createdBy: ME, items: o.items.map(i => ({ ...i, id: ++seq.item })) };
+    ORDERS.push(d);
+    openDoc(d.id);
+  } else openDoc(o.id);
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   ⑤ 按地址退货
+   ═══════════════════════════════════════════════════════════════════ */
+const RET_REASONS = ['完工退货', '色差', '破损', '多发', '客户取消', '规格不符'];
+let ret = null;
+
+function openReturnNew(ledgerId = 0) {
+  const l = ledgerById(ledgerId);
+  ret = { customerId: l?.customerId || 0, ledgerId: l?.id || 0, date: TODAY, reason: '完工退货', qty: {}, open: new Set(), errors: [] };
+  showScreen('s-ret', 'return');
+  renderReturn();
+}
+
+/* 这个地址卖出过、还能退的「编号 × 色号」。只算已过账、没被红冲的出库单，已退量只认已过账退货 */
+function returnable(ledgerId) {
+  const groups = new Map();
+  ORDERS.filter(o => o.ledgerId === ledgerId && o.type === 'OUT' && o.status === 'POSTED' && !o.reversedById)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+    .forEach(o => [...o.items].reverse().forEach(i => {
+      const key = `${i.goodsId}|${i.color}`;
+      const g = groups.get(key) || { key, goodsId: i.goodsId, color: i.color, sold: 0, returned: 0, returnable: 0, sources: [] };
+      const r = returnedOfItem(i.id);
+      g.sources.push({ itemId: i.id, order: o, sold: i.qty, returned: r, returnable: i.qty - r, price: i.price });
+      g.sold += i.qty; g.returned += r; g.returnable += i.qty - r;
+      groups.set(key, g);
+    }));
+  return [...groups.values()].sort((a, b) => GD[a.goodsId].code.localeCompare(GD[b.goodsId].code) || a.color.localeCompare(b.color));
+}
+/* 最近的单先退 */
+function allocateLifo(sources, qty) {
+  const out = []; let left = qty;
+  for (const s of sources) {
+    if (left <= 0) break;
+    const take = Math.min(left, s.returnable);
+    if (take > 0) { out.push({ ...s, take }); left -= take; }
+  }
+  return out;
+}
+
+function renderReturn() {
+  const lines = ret.ledgerId ? returnable(ret.ledgerId) : [];
+  const ledgers = LEDGERS.filter(l => l.customerId === ret.customerId);
+  let totQty = 0, totCents = 0, rowsN = 0;
+  const srcSet = new Set();
+  const rows = lines.map(g => {
+    const q = Number(ret.qty[g.key] || 0);
+    const over = q > g.returnable;
+    const al = q > 0 && !over ? allocateLifo(g.sources, q) : [];
+    const cents = al.reduce((s, a) => s + Math.round(a.take * a.price), 0);
+    if (q > 0 && !over) { totQty += q; totCents += cents; rowsN++; al.forEach(a => srcSet.add(a.order.id)); }
+    const prices = new Set((al.length ? al : g.sources.filter(s => s.returnable > 0)).map(s => s.price));
+    const open = ret.open.has(g.key);
+    const u = GD[g.goodsId].unit;
+    const sub = open ? `<tr class="is-sub"><td></td><td colspan="9"><div class="alloc">${al.length
+      ? `<div class="t">本次分摊（最近的单先退，每片按原单价）</div>${al.map(a => `<div class="alloc-row"><button class="lnk num" style="text-align:left" onclick="openDoc(${a.order.id})">${esc(a.order.no)}</button><span class="muted">${a.order.date}</span><span class="r">退 ${qtyFmt(a.take)} ${esc(u)}</span><span class="r">${yuan(a.price)}</span><span class="r">${yuan(Math.round(a.take * a.price))}</span></div>`).join('')}`
+      : `<div class="t">出自这些原单（还没填退货量）</div>${g.sources.map(s => `<div class="alloc-row"><button class="lnk num" style="text-align:left" onclick="openDoc(${s.order.id})">${esc(s.order.no)}</button><span class="muted">${s.order.date}</span><span class="r">发 ${qtyFmt(s.sold)}${s.returned ? `，已退 ${qtyFmt(s.returned)}` : ''}</span><span class="r">可退 ${qtyFmt(s.returnable)}</span><span class="r">${yuan(s.price)}</span></div>`).join('')}`}</div></td></tr>` : '';
+    const dis = g.returnable <= 0;
+    return `<tr class="${over ? 'is-err' : dis ? 'is-dim' : ''}">
+      <td class="num muted"><button class="caret ${open ? 'is-open' : ''}" onclick="toggleRet('${g.key}')" title="看出自哪几张原单">▶</button></td>
+      <td class="strong tnum">${esc(GD[g.goodsId].code)}</td><td>${esc([GD[g.goodsId].brand, GD[g.goodsId].spec].filter(Boolean).join(' '))}</td>
+      <td><span class="batch ${g.color === 'DF' ? 'batch--df' : ''}">${esc(g.color)}</span></td>
+      <td class="num">${qtyFmt(g.sold)}</td><td class="num ${g.returned ? 'is-warn-fg' : 'muted'}">${g.returned ? qtyFmt(g.returned) : '—'}</td><td class="num strong">${qtyFmt(g.returnable)}</td>
+      <td class="num"><input class="cell-inp is-box ${over ? 'is-err' : ''}" ${dis ? 'disabled' : ''} value="${ret.qty[g.key] ?? ''}" placeholder="0" onchange="setRetQty('${g.key}',this.value)" onkeydown="if(event.key==='Enter')this.blur()"> <span class="muted">${esc(u)}</span>${over ? `<div class="src-note is-danger" style="text-align:right">最多退 ${qtyFmt(g.returnable)}</div>` : ''}</td>
+      <td class="num">${prices.size === 1 ? yuan([...prices][0]) : prices.size ? '<span class="muted">多个价</span>' : '—'}</td>
+      <td class="num strong">${cents ? yuan(cents) : '<span class="muted">—</span>'}</td></tr>${sub}`;
+  }).join('');
+
+  const l = ledgerById(ret.ledgerId);
+  const side = `<aside class="doc-side"><div class="side-group"><div>尚未保存</div></div></aside>`;
+  const sheet = `<main class="sheet">
+    <header class="sheet-head"><div class="ph-main">
+      <div class="crumb"><a onclick="backToList('out')">销售业务</a><span>/</span><a onclick="backToList('return')">销售退货单</a></div>
+      <div class="ph-title"><h2>新销售退货单</h2><span class="pill pill--pending">未保存</span></div></div>
+      <span class="sp"></span>
+      <div class="ph-actions"><button class="btn btn-primary" onclick="saveReturn()">保存</button></div>
+    </header>
+    ${ret.errors.length ? `<div class="band is-danger"><div class="txt"><strong>还有 ${ret.errors.length} 处要补：</strong><ul>${ret.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul></div></div>` : ''}
+    <section><div class="sheet-body"><div class="grid-3">
+      <div class="col"><div class="ctl"><label>客户 <span class="req">*</span></label><select class="sel" onchange="ret.customerId=+this.value;const u=LEDGERS.filter(l=>l.customerId===ret.customerId);ret.ledgerId=u.length===1?u[0].id:0;ret.qty={};ret.open=new Set();renderReturn()"><option value="0">选择客户…</option>${CUSTOMERS.map(c => `<option value="${c.id}" ${c.id === ret.customerId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div></div>
+      <div class="col"><div class="ctl"><label>送货地址 <span class="req">*</span></label><select class="sel" ${ret.customerId ? '' : 'disabled'} onchange="ret.ledgerId=+this.value;ret.qty={};ret.open=new Set();renderReturn()"><option value="0">${ret.customerId ? '选择地址…' : '先选客户'}</option>${ledgers.map(x => `<option value="${x.id}" ${x.id === ret.ledgerId ? 'selected' : ''}>${esc(x.address)}${x.status !== 'ACTIVE' ? '（已归档）' : ''}${x.demo ? '（演示）' : ''}</option>`).join('')}</select>${l?.status === 'ARCHIVED' ? '<span class="desc is-warn">账本已归档：可以退货，但冲减不了欠款</span>' : ''}</div></div>
+      <div class="col"><div class="ctl"><label>日期 <span class="req">*</span></label><input class="inp tnum" style="text-align:left" type="date" value="${ret.date}" onchange="ret.date=this.value"></div></div>
+      <div class="ctl" style="grid-column:1 / -1"><label>退货原因</label><div class="reasons">${RET_REASONS.map(x => `<button class="reason ${ret.reason === x ? 'on' : ''}" onclick="ret.reason=ret.reason==='${x}'?'':'${x}';renderReturn()">${x}</button>`).join('')}</div></div>
+    </div></div></section>
+    <section>
+      <div class="sheet-sec-head"><span>这个地址卖出过的货</span></div>
+      ${ret.ledgerId ? `<table class="dt"><thead><tr><th style="width:44px"></th><th style="width:110px">编号</th><th>品牌 / 规格</th><th style="width:70px">色号</th><th class="num" style="width:80px">累计卖出</th><th class="num" style="width:70px">已退</th><th class="num" style="width:70px">可退</th><th class="num" style="width:140px">本次退</th><th class="num" style="width:100px">原单价</th><th class="num" style="width:110px">退款</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="10"><div class="empty">这个地址没有已过账的出库单，没有可退的货</div></td></tr>'}</tbody></table>
+        <div class="grid-foot"><span>${rowsN ? `退 ${rowsN} 行 · 共 ${qtyFmt(totQty)} · 涉及 ${srcSet.size} 张原单` : '只填「本次退」，出自哪几张原单按最近的先退分摊，每片按原单价退款'}</span></div>`
+      : '<div class="empty">先选客户和地址</div>'}
+    </section>
+    ${totalsBox('', '退款合计', totCents)}
+  </main>`;
+  $('ret-root').innerHTML = `<div class="doc-layout">${side}${sheet}</div>`;
+}
+function setRetQty(key, v) { const n = v.trim() === '' ? '' : Number(v); if (n === '' || n === 0) delete ret.qty[key]; else ret.qty[key] = n; if (Number(n) > 0) ret.open.add(key); renderReturn(); }
+function toggleRet(key) { ret.open.has(key) ? ret.open.delete(key) : ret.open.add(key); renderReturn(); }
+
+function saveReturn() {
+  const errs = [];
+  if (!ret.customerId) errs.push('客户：没选');
+  else if (!ret.ledgerId) errs.push('送货地址：没选');
+  const lines = ret.ledgerId ? returnable(ret.ledgerId) : [];
+  const picked = lines.filter(g => Number(ret.qty[g.key]) > 0);
+  picked.filter(g => ret.qty[g.key] > g.returnable).forEach(g => errs.push(`${GD[g.goodsId].code}（色号 ${g.color}）：最多还能退 ${qtyFmt(g.returnable)}，填了 ${qtyFmt(ret.qty[g.key])}`));
+  if (ret.ledgerId && !picked.length) errs.push('本次退：没有填任何退货量');
+  ret.errors = errs;
+  if (errs.length) return renderReturn();
+  const o = { id: ++seq.order, no: '', date: ret.date, status: 'DRAFT', type: 'RETURN', ledgerId: ret.ledgerId, reason: ret.reason, createdBy: ME, items: [] };
+  picked.forEach(g => {
+    const q = ret.qty[g.key];
+    const al = allocateLifo(g.sources, q);
+    const itemId = ++seq.item;
+    const cents = al.reduce((s, a) => s + Math.round(a.take * a.price), 0);
+    o.items.push({ id: itemId, goodsId: g.goodsId, color: g.color, qty: q, price: Math.round(cents / q), source: 'MANUAL', note: '原单价' });
+    al.forEach(a => ALLOC.push({ ret: itemId, src: a.itemId, qty: a.take, price: a.price }));
+  });
+  ORDERS.push(o);
+  toast('退货草稿已保存', '确认无误后在单据页点「过账」，库存才会回补');
+  openDoc(o.id);
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   框架
+   ═══════════════════════════════════════════════════════════════════ */
+function showScreen(id, entry) {
+  document.querySelectorAll('.pt-screen').forEach(s => s.classList.toggle('active', s.id === id));
+  const map = { 's-list': 'list', 's-ret': 'return', 's-notes': 'notes' };
+  const key = entry || map[id];
+  document.querySelectorAll('.pt-tab').forEach(t => t.classList.toggle('active', key != null && t.dataset.entry === key));
+  window.scrollTo(0, 0);
+}
+function backToList(tab) { listTab = tab; showScreen('s-list'); renderList(); }
+function go(entry) {
+  if (entry === 'list') return backToList(listTab);
+  if (entry === 'new') return openNew();
+  if (entry === 'posted') return openDoc(10);
+  if (entry === 'reversed') return openDoc(3);
+  if (entry === 'return') return openReturnNew(94);
+  if (entry === 'notes') return showScreen('s-notes', 'notes');
+  if (entry === 'reverse') { openDoc(8); return openReverse(); }
+  if (entry === 'reverse-blocked') { openDoc(10); return openReverse(); }
+  if (entry === 'draft') return openDoc(12);
+}
+document.querySelectorAll('.pt-tab').forEach(t => t.addEventListener('click', () => go(t.dataset.entry)));
+
+function showModal(html, keepClass) {
+  if (!keepClass) $('modal').className = 'modal-demo';
+  $('modal').innerHTML = html;
+  $('mask').classList.add('on');
+}
+function closeModal() { $('mask').classList.remove('on'); }
+let toastTimer;
+function toast(title, msg = '', kind = '') {
+  const el = $('toast');
+  el.className = `toast on ${kind ? 'is-' + kind : ''}`;
+  el.innerHTML = `<b>${esc(title)}</b>${esc(msg)}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), kind === 'err' ? 5000 : 3000);
+}
+function togglePolicy() {
+  POLICY = POLICY === 'FORBID' ? 'WARN' : 'FORBID';
+  $('policyToggle').textContent = `库存校验：${POLICY === 'FORBID' ? '禁止负库存' : '警告后放行'}`;
+  if ($('s-doc').classList.contains('active')) renderDoc();
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeModal();
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && $('s-doc').classList.contains('active') && cur?.order.status === 'DRAFT') { e.preventDefault(); saveDraft(); }
+});
+
+$('policyToggle').textContent = '库存校验：禁止负库存';
+go(new URLSearchParams(location.search).get('s') || 'list');
+</script>
+</body>
+</html>
