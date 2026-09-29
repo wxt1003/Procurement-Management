@@ -243,11 +243,12 @@ export function updateSalesReturn(db: AppDatabase, id: number, input: SalesRetur
     }
 
     db.prepare(`
-      UPDATE sales_orders SET date = ?, reason = ?, remark = ?, updated_at = ? WHERE id = ?
+      UPDATE sales_orders SET date = ?, reason = ?, remark = ?, warehouse_id = ?, updated_at = ? WHERE id = ?
     `).run(
       normalizeIsoDate(data.date ?? before.date),
       data.reason === undefined ? String(before.reason ?? '') : String(data.reason ?? '').trim(),
       data.remark === undefined ? String(before.remark ?? '') : String(data.remark ?? '').trim(),
+      readPositiveNumber(data.warehouseId) ?? Number(before.warehouse_id ?? 0),
       nowLocal(), orderId,
     )
     if (data.lines !== undefined) {

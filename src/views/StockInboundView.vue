@@ -26,7 +26,6 @@
 import { computed, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
-import Select from 'primevue/select'
 import SearchBox from '../components/common/SearchBox.vue'
 import InboundTruckCard from '../components/stock/InboundTruckCard.vue'
 import InboundOrderLedger from '../components/stock/InboundOrderLedger.vue'
@@ -55,7 +54,6 @@ import {
   type InboundReceipt,
 } from '../domain/inboundReview'
 import type {
-  InboundDocType,
   PendingInboundGroup,
   PendingInboundLine,
   PendingInboundStats,
@@ -87,7 +85,6 @@ const today = ref(todayIso())
 
 /* ── 已入库（台账）：第一次切过去才挂载、才请求，之后 v-show 保住分页和筛选 ── */
 const ledgerMounted = ref(tab.value === 'orders')
-const ledgerDocType = ref<InboundDocType>('IN')
 /** 输入框里的字 */
 const ledgerSearch = ref('')
 /** 真正提交给台账的搜索词，只在 SearchBox 发出 search 时更新 */
@@ -248,13 +245,13 @@ function editRecord(recordId: number) {
   void router.push({ path: '/purchase', query: { edit: String(recordId) } })
 }
 
-function showLedger(docType: InboundDocType = 'IN') {
-  ledgerDocType.value = docType
+function showLedger() {
   tab.value = 'orders'
 }
 
 /**
- * 带参数过来时切到已入库并打开明细：?doc=RETURN|REVERSAL、?open=<入库单 id>（?tab= 由 useRouteTab 管）。
+ * 带参数过来时切到已入库并打开明细：?open=<入库单 id>（?tab= 由 useRouteTab 管）。
+ * 旧链接里的 ?doc=（原来按单据类型分页签）只当「去已入库」用，列表现在不分类了。
  * 本页 keepAlive，第二次带参数过来不会再走 onMounted，所以要盯着 query 变化。
  * 只 replace 一次：doc / open 用完就删，同时把 tab 定成 orders——分两次 replace 会互相覆盖。
  */
@@ -263,10 +260,7 @@ function consumeQuery() {
   const { doc, open } = route.query
   if (doc === undefined && open === undefined) return
   let nextTab = route.query.tab
-  if (doc === 'IN' || doc === 'RETURN' || doc === 'REVERSAL') {
-    ledgerDocType.value = doc
-    nextTab = 'orders'
-  }
+  if (doc === 'IN' || doc === 'RETURN' || doc === 'REVERSAL') nextTab = 'orders'
   const id = Number(open)
   if (id > 0) {
     void router.replace({ query: { ...route.query, tab: nextTab, doc: undefined, open: undefined } })
@@ -318,16 +312,6 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
               <h1>采购入库</h1>
               <template v-if="tab === 'pending'">
                 <span v-if="allLines.length" class="count-badge tnum">{{ allLines.length }} 行待核</span>
-                <label v-if="warehouses.length > 1" class="wh-label">
-                  入库到
-                  <Select
-                    v-model="warehouseId" :options="warehouses" option-label="name" option-value="id"
-                    size="small" class="wh-select"
-                  />
-                </label>
-                <span v-else-if="warehouses.length === 1" class="wh-badge" title="只有一个仓库，不用选">
-                  <FluentIcon name="box" :size="12" />入库到 {{ warehouses[0].name }}
-                </span>
               </template>
             </div>
           </div>
@@ -337,7 +321,7 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
               <FluentIcon :name="allCollapsed ? 'chevron-down' : 'chevron-up'" :size="14" />
               <span>{{ allCollapsed ? '全部展开' : '全部折叠' }}</span>
             </Button>
-            <Button size="small" severity="secondary" outlined @click="showLedger('IN')">
+            <Button size="small" severity="secondary" outlined @click="showLedger()">
               <FluentIcon name="receipt" :size="14" />
               <span>今日入库单（{{ todayOrders.length }}）</span>
             </Button>
@@ -413,7 +397,7 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
             <span class="sub action-hint">{{ newBatchLines ? '点击定位确认' : '已全部对齐' }}</span>
           </button>
           <div class="kpi-sep" />
-          <button type="button" class="kpi-unit is-btn" title="点击查看今日已过账入库单台账" @click="showLedger('IN')">
+          <button type="button" class="kpi-unit is-btn" title="点击查看今日已过账入库单台账" @click="showLedger()">
             <span class="lbl">今日已过账</span>
             <span class="val"><b class="tnum">{{ todayOrders.length }}</b><small>单</small></span>
             <span class="sub action-hint">{{ todayQty.toLocaleString() }} 片 · 查看台账 →</span>
@@ -490,7 +474,6 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
       <!-- ── 已入库 ── -->
       <InboundOrderLedger
         v-if="ledgerMounted" v-show="tab === 'orders'"
-        v-model:doc-type="ledgerDocType"
         :search="ledgerQuery"
         @open-order="openOrder"
         @go-pending="tab = 'pending'"
@@ -535,14 +518,6 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
   background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2);
   font-size: 11.5px; font-weight: 600; color: var(--fui-text-3);
 }
-.wh-badge {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 2px 8px; border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2);
-  font-size: 11.5px; font-weight: 500; color: var(--fui-text-2);
-}
-.wh-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fui-text-3); white-space: nowrap; }
-.wh-select { width: 160px; }
 .ir-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 
 .ir-fbar {

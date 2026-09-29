@@ -41,13 +41,12 @@ import { getStockNegativePolicy, getWarehouses } from '../services/stockService'
 import { usePermissions } from '../composables/usePermissions'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
-import { priceChip, SALES_DOC_LABEL } from '../domain/salesPresentation'
+import { SALES_DOC_LABEL } from '../domain/salesPresentation'
 import { formatMoney, rmbUpper } from '../utils/money'
 import { todayIso } from '../utils/date'
 import type {
   Customer,
   SalesOrder,
-  SalesOrderItem,
   SalesLedgerOption,
   SalesReversalPreview,
   StockNegativePolicy,
@@ -537,10 +536,6 @@ function yuan(cents: number) {
   return `${cents < 0 ? '−' : ''}¥${formatMoney(Math.abs(cents) / 100)}`
 }
 
-function chipOf(item: SalesOrderItem) {
-  return priceChip(item, docType.value)
-}
-
 function onKeydown(event: KeyboardEvent) {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && editable.value) {
     event.preventDefault()
@@ -590,7 +585,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <SalesDebtBadge :order="order" />
           </div>
         </div>
-        <!-- 退货单的关联信息放在侧栏（出库单的关联区在单据正文里）；单据履历一直在最下面 -->
+        <!-- 已过账单据的关联信息放在侧栏；单据履历一直在最下面 -->
         <template v-if="order && posted && order.docType === 'RETURN'">
           <div class="sd-conn-card is-side">
             <h4><span>关联单据</span><span class="sd-count">{{ returnSources.length }}</span></h4>
@@ -601,6 +596,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <div v-if="!returnSources.length" class="sd-conn-empty">无</div>
           </div>
           <SalesDebtCard class="is-side" :order="order" @act="askOffsetDebt(order)" />
+        </template>
+        <!-- 出库单的关联信息：两张折叠卡片，放在单据履历上面 -->
+        <template v-else-if="order && posted && order.docType === 'OUT'">
+          <details class="sd-conn-card is-side">
+            <summary>
+              <h4>
+                <span title="退货按地址开、不分摊到单；这里列的是把本单记为来源原单的退货单">引用本单的退货单</span>
+                <span class="sd-count">{{ order.referencingReturns?.length ?? 0 }}</span>
+              </h4>
+            </summary>
+            <div v-for="ret in order.referencingReturns ?? []" :key="ret.id" class="sd-conn-row">
+              <router-link :to="`/sales-orders/${ret.id}`" class="sd-link tnum">{{ ret.orderNo }}</router-link>
+              <span class="tnum muted">{{ ret.date }}</span>
+            </div>
+            <div v-if="!order.referencingReturns?.length" class="sd-conn-empty">没有引用的退货单</div>
+          </details>
+          <SalesDebtCard class="is-side" :order="order" @act="askRecordDebt(order)" />
         </template>
 
         <div class="sd-side-card">
@@ -839,36 +851,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </div>
           </section>
 
-          <!-- 关联单据（仅出库单）：三张卡片默认折叠，用原生 details，点标题展开。退货单的在侧栏 -->
-          <section v-if="posted && order.docType === 'OUT'">
-            <div class="sd-conn-grid">
-              <details class="sd-conn-card">
-                <summary>
-                  <h4>
-                    <span title="退货按地址开、不分摊到单；这里列的是把本单记为来源原单的退货单">引用本单的退货单</span>
-                    <span class="sd-count">{{ order.referencingReturns?.length ?? 0 }}</span>
-                  </h4>
-                </summary>
-                <div v-for="ret in order.referencingReturns ?? []" :key="ret.id" class="sd-conn-row">
-                  <router-link :to="`/sales-orders/${ret.id}`" class="sd-link tnum">{{ ret.orderNo }}</router-link>
-                  <span class="tnum muted">{{ ret.date }}</span>
-                </div>
-                <div v-if="!order.referencingReturns?.length" class="sd-conn-empty">没有</div>
-              </details>
-              <details class="sd-conn-card">
-                <summary>
-                  <h4><span>红冲</span><span class="sd-count">{{ order.reversedById ? 1 : 0 }}</span></h4>
-                </summary>
-                <div v-if="order.reversedById" class="sd-conn-row">
-                  <router-link :to="`/sales-orders/${order.reversedById}`" class="sd-link tnum">{{ order.reversedByNo }}</router-link>
-                  <span class="muted">已冲销</span>
-                </div>
-                <div v-else class="sd-conn-empty">未红冲</div>
-              </details>
-              <SalesDebtCard :order="order" @act="askRecordDebt(order)" />
-            </div>
-          </section>
-
           <!-- 出库明细 -->
           <section v-if="order.docType === 'OUT'">
             <div class="sd-sec-head">
@@ -894,14 +876,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                     <span v-else class="sd-loc-none">未记库位</span>
                   </td>
                   <td class="num">{{ item.qty }} <span class="muted">{{ item.unit }}</span></td>
-                  <td class="num">
-                    <span class="sd-price">
-                      ¥{{ formatMoney(item.priceCents / 100) }}
-                      <span v-if="chipOf(item)" class="sd-chip" :class="`is-${chipOf(item)!.tone}`" :title="chipOf(item)!.title || undefined">{{ chipOf(item)!.label }}</span>
-                    </span>
-                  </td>
+                  <td class="num">¥{{ formatMoney(item.priceCents / 100) }}</td>
                   <td class="num strong">¥{{ formatMoney(item.amountCents / 100) }}</td>
-                  <td class="ellipsis muted" :title="item.remark">{{ item.remark || '—' }}</td>
+                  <td class="ellipsis muted" :title="item.remark">{{ item.remark || '' }}</td>
                 </tr>
               </tbody>
             </table></div>

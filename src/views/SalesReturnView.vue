@@ -14,6 +14,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
+import Select from 'primevue/select'
 import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
 import SalesLedgerSelect from '../components/sales/SalesLedgerSelect.vue'
 import {
@@ -25,12 +26,13 @@ import {
   updateSalesReturn,
 } from '../services/salesService'
 import { getCustomers } from '../services/debtService'
+import { getWarehouses } from '../services/stockService'
 import { usePermissions } from '../composables/usePermissions'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { formatMoney, rmbUpper } from '../utils/money'
 import { todayIso } from '../utils/date'
-import type { Customer, LedgerReturnable, LedgerReturnableLine, SalesLedgerOption, SalesOrder } from '../types'
+import type { Customer, LedgerReturnable, LedgerReturnableLine, SalesLedgerOption, SalesOrder, Warehouse } from '../types'
 
 /** 「完工退货」覆盖 95% 的场景，默认选中；原因整体选填，再点一次可取消 */
 const REASONS = ['完工退货', '色差', '破损', '多发', '客户取消', '规格不符']
@@ -45,6 +47,10 @@ const editing = ref<SalesOrder | null>(null)
 const isEdit = computed(() => route.path.endsWith('/edit'))
 
 const customers = ref<Customer[]>([])
+const warehouses = ref<Warehouse[]>([])
+const warehouseId = ref(0)
+const warehouseOptions = computed(() => warehouses.value.map(w => ({ label: w.name, value: w.id })))
+const defaultWarehouseId = () => warehouses.value.find(w => w.isDefault)?.id ?? warehouses.value[0]?.id ?? 0
 /** 选中的送货地址。地址账本有几百上千个，不整表加载：下拉里边搜边取，这里只留选中的这一个 */
 const selectedLedger = ref<SalesLedgerOption | null>(null)
 const ledgerSelectRef = ref<InstanceType<typeof SalesLedgerSelect> | null>(null)
@@ -71,7 +77,10 @@ const keyOf = (line: LedgerReturnableLine) => `${line.goodsId}|${line.colorCode}
 /* ── 脏检查 ── */
 const snapshot = ref('')
 function serialize() {
-  return JSON.stringify({ ledgerId: ledgerId.value, date: date.value, reason: reason.value, remark: remark.value, qty: qtyMap.value, price: priceMap.value })
+  return JSON.stringify({
+    ledgerId: ledgerId.value, warehouseId: warehouseId.value, date: date.value, reason: reason.value,
+    remark: remark.value, qty: qtyMap.value, price: priceMap.value,
+  })
 }
 const dirty = computed(() => snapshot.value !== '' && serialize() !== snapshot.value)
 function markClean() {
@@ -101,6 +110,9 @@ const customerOptions = computed(() => customers.value.map(c => ({ label: c.name
  * 归档的账本只是不能再记账，退货本身没问题（冲减欠款那一步会失败并说明）。
  */
 const selectedCustomerName = computed(() => customers.value.find(c => c.id === customerId.value)?.name ?? '')
+/** 收货人 / 电话只读：新建时取地址账本（后端建单也是从账本带）；编辑草稿时取单上已存的那份，改账本不会回写 */
+const recipient = computed(() => (editing.value ? editing.value.recipient : selectedLedger.value?.recipient) || '—')
+const recipientPhone = computed(() => (editing.value ? editing.value.recipientPhone : selectedLedger.value?.recipientPhone) || '—')
 
 async function onCustomerChange() {
   const id = customerId.value
@@ -252,6 +264,7 @@ async function save(post: boolean) {
     const payload = {
       date: date.value,
       reason: reason.value || undefined,
+      warehouseId: warehouseId.value || undefined,
       remark: remark.value.trim(),
       lines: lines.value
         .filter(line => qtyOf(line) > 0)
@@ -282,7 +295,9 @@ async function load() {
   loading.value = true
   let opened = false
   try {
-    customers.value = await getCustomers()
+    const [customerList, warehouseList] = await Promise.all([getCustomers(), getWarehouses()])
+    customers.value = customerList
+    warehouses.value = warehouseList
     resetLines()
     if (isEdit.value) {
       const order = await getSalesOrder(Number(route.params.id))
@@ -296,6 +311,7 @@ async function load() {
       ledgerId.value = order.ledgerId
       selectedLedger.value = await getSalesLedger(order.ledgerId)
       date.value = order.date
+      warehouseId.value = order.warehouseId || defaultWarehouseId()
       reason.value = order.reason
       remark.value = order.remark
       await loadLines()
@@ -303,6 +319,7 @@ async function load() {
     } else {
       editing.value = null
       date.value = todayIso()
+      warehouseId.value = defaultWarehouseId()
       reason.value = '完工退货'
       remark.value = ''
       customerId.value = 0
@@ -472,6 +489,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <label>日期 <span class="sd-req">*</span></label>
               <input v-model="date" type="date" class="sd-input tnum">
             </div>
+            <div class="sd-field"><label>收货人</label><div class="sd-val">{{ recipient }}</div></div>
+            <div class="sd-field"><label>收货电话</label><div class="sd-val tnum">{{ recipientPhone }}</div></div>
+            <div class="sd-field">
+              <label>收货仓库</label>
+              <Select v-model="warehouseId" :options="warehouseOptions" option-label="label" option-value="value" class="sd-select" />
+              <span class="sd-desc">过账后退回的货回补到这个仓库</span>
+            </div>
             <div class="sd-field sd-span-3">
               <label>退货原因</label>
               <div class="reasons">
@@ -490,7 +514,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
         <section>
           <div class="sd-sec-head">
-            <span>这个地址卖出过的货</span>
             <div class="lines-tools">
               <input
                 v-model="search" class="sd-input tnum lines-search" placeholder="编号 / 色号，回车跳到该行"
@@ -504,12 +527,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <div class="sd-table-scroll"><table class="sd-table">
             <colgroup>
               <col style="width: 44px"><col style="width: 92px"><col><col style="width: 56px"><col style="width: 76px">
-              <col style="width: 56px"><col style="width: 64px"><col style="width: 176px"><col style="width: 150px"><col style="width: 100px">
+              <col style="width: 56px"><col style="width: 64px"><col style="width: 150px"><col style="width: 176px"><col style="width: 100px">
             </colgroup>
             <thead>
               <tr>
                 <th /><th>编号</th><th>规格</th><th>色号</th><th class="num">累计已售</th><th class="num">已退</th>
-                <th class="num">可退</th><th class="num">单价</th><th class="num">本次退货</th><th class="num">退款</th>
+                <th class="num">可退</th><th class="num">本次退货</th><th class="num">单价</th><th class="num">退款</th>
               </tr>
             </thead>
             <tbody>
@@ -533,16 +556,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   <td class="num muted">{{ line.returnedQty || '—' }}</td>
                   <td class="num strong">{{ line.returnableQty }}</td>
                   <td class="num">
-                    <span class="sd-price">
-                      <input
-                        class="sd-cell-input" :class="{ 'is-err': qtyOf(line) > 0 && !Number.isFinite(priceCentsOf(line)) }"
-                        :value="priceInputValue(line)" :disabled="line.returnableQty <= 0"
-                        title="清空恢复为上次出货价"
-                        @change="setPrice(line, ($event.target as HTMLInputElement).value)"
-                      >
-                    </span>
-                  </td>
-                  <td class="num">
                     <input
                       :ref="el => { qtyInputs[keyOf(line)] = el as HTMLInputElement | null }"
                       class="sd-cell-input" :class="{ 'is-err': qtyOf(line) > line.returnableQty }"
@@ -551,6 +564,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                       @input="setQty(line, ($event.target as HTMLInputElement).value)"
                     >
                     <span class="muted unit">{{ line.unit }}</span>
+                  </td>
+                  <td class="num">
+                    <span class="sd-price">
+                      <input
+                        class="sd-cell-input" :class="{ 'is-err': qtyOf(line) > 0 && !Number.isFinite(priceCentsOf(line)) }"
+                        :value="priceInputValue(line)" :disabled="line.returnableQty <= 0"
+                        title="清空恢复为上次出货价"
+                        @change="setPrice(line, ($event.target as HTMLInputElement).value)"
+                      >
+                    </span>
                   </td>
                   <td class="num strong">{{ amountOf(line) ? `−¥${formatMoney(amountOf(line) / 100)}` : '—' }}</td>
                 </tr>

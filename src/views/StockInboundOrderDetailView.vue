@@ -73,8 +73,7 @@ async function fetchOrder() {
 }
 
 function goBack() {
-  const doc = order.value?.docType ?? 'IN'
-  void router.push({ path: '/stock-inbound', query: { tab: 'orders', doc } })
+  void router.push({ path: '/stock-inbound', query: { tab: 'orders' } })
 }
 
 function copyOrderNo() {

@@ -4,10 +4,11 @@
  * 挂在「采购入库」页的「已入库」页签下（原独立的入库单台账页 2026-09-23 并入）。
  *
  * 采购退货必须引用原入库单，所以这里同时也是 M4 采购侧的入口。
- * 三种单据分二级页签，理由同销售侧：混在一张表里会让「本月入库」这类口径失真。
+ * 入库单、退货单、红冲单**放在同一个列表里**按日期倒序排，每行用「类型」标出是哪一种；
+ * 数量的正负和颜色、「原单 / 原因」、退货 / 红冲按钮都按行自己的单据类型判断。
+ * 台账没有汇总指标，所以混排不会让「本月入库」这类口径失真。
  *
- * 搜索框在父页工具栏上，`search` 只在真正提交搜索时变化；单据类型是 v-model，
- * 父页要能从 URL（?doc=）指定，退货过账后这里也要切到退货页签。
+ * 搜索框在父页工具栏上，`search` 只在真正提交搜索时变化。
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import Button from 'primevue/button'
@@ -32,7 +33,6 @@ import type {
 } from '../../types'
 
 const props = defineProps<{ search: string }>()
-const docType = defineModel<InboundDocType>('docType', { default: 'IN' })
 const emit = defineEmits<{
   'open-order': [id: number]
   'go-pending': []
@@ -63,24 +63,18 @@ const {
   onPageChange,
   onPageSizeChange,
 } = usePagedList<StockInboundOrder, StockInboundFilters>({
-  defaultFilters: () => ({ search: props.search, docType: docType.value }),
+  defaultFilters: () => ({ search: props.search, docType: 'ALL' }),
   defaultPageSize: 25,
   load: params => getInboundOrdersPaged(params),
 })
 
-const DOC_TABS: Array<{ value: InboundDocType; label: string; icon: string; desc: string }> = [
-  { value: 'IN', label: '采购入库单', icon: 'box', desc: '审核通过后产生 · 库存已增加' },
-  { value: 'RETURN', label: '采购退货单', icon: 'arrow-undo', desc: '退回给供应商 · 库存扣减' },
-  { value: 'REVERSAL', label: '红冲记录', icon: 'dismiss-circle', desc: '整单作废的更正 · 库存反向扣回' },
-]
+/** 类型列的标签与说明；入库增加库存，退货和红冲都是扣减 */
+const DOC_LABEL: Record<InboundDocType, { label: string; title: string }> = {
+  IN: { label: '入库', title: '采购入库单 · 审核通过后产生，库存已增加' },
+  RETURN: { label: '退货', title: '采购退货单 · 退回给供应商，库存扣减' },
+  REVERSAL: { label: '红冲', title: '红冲记录 · 整单作废的更正，库存反向扣回' },
+}
 
-const activeTab = computed(() => DOC_TABS.find(tab => tab.value === docType.value) ?? DOC_TABS[0])
-
-watch(docType, value => {
-  if (filters.value.docType === value) return
-  filters.value.docType = value
-  void applyFilters()
-})
 watch(() => props.search, value => {
   filters.value.search = value
   void applyFilters()
@@ -99,9 +93,8 @@ function openReturn(order: StockInboundOrder) {
 
 async function onReturnSaved() {
   returnVisible.value = false
-  // 退货单已经过账了，切到退货页签让人看见结果
-  if (docType.value === 'RETURN') await reload()
-  else docType.value = 'RETURN'
+  // 退货单已经过账了，新单按日期排在最前面，刷新就能看见
+  await reload()
 }
 
 /* ── 红冲 ───────────────────────────────────────────────────── */
@@ -155,18 +148,7 @@ defineExpose({ reload })
   <div class="inbound-ledger">
     <section class="ledger-card">
       <header class="ledger-head">
-        <nav class="doc-tabs">
-          <button
-            v-for="tab in DOC_TABS" :key="tab.value"
-            type="button" class="doc-tab"
-            :class="{ active: docType === tab.value }"
-            @click="docType = tab.value"
-          >
-            <FluentIcon :name="tab.icon" :size="13" />
-            <span>{{ tab.label }}</span>
-          </button>
-          <span class="doc-tab-desc">{{ activeTab.desc }}</span>
-        </nav>
+        <span class="ledger-desc">入库单、采购退货单、红冲记录 · 按日期倒序</span>
         <span class="count tnum">
           显示 <strong>{{ resultFrom }} - {{ resultTo }}</strong> / {{ total }} 张
         </span>
@@ -179,47 +161,42 @@ defineExpose({ reload })
         </div>
 
         <div v-else-if="orders.length === 0" class="ledger-empty">
-          <FluentIcon :name="activeTab.icon" :size="32" />
+          <FluentIcon name="box" :size="32" />
           <template v-if="search">
             <strong>没有匹配的单据</strong>
           </template>
-          <template v-else-if="docType === 'IN'">
+          <template v-else>
             <strong>暂无入库单</strong>
-            <span>入库单在「待审核」页签审核通过后自动产生</span>
+            <span>入库单在「待审核」页签审核通过后自动产生；退货、红冲都从入库单那一行发起</span>
             <Button size="small" class="fui-btn-primary mt-2" @click="emit('go-pending')">
               <FluentIcon name="clipboard-list" :size="14" />
               <span>去待审核</span>
             </Button>
-          </template>
-          <template v-else-if="docType === 'RETURN'">
-            <strong>还没有采购退货单</strong>
-            <span>退货不能凭空开——到「采购入库单」里找到原单，点那一行的「退货」</span>
-          </template>
-          <template v-else>
-            <strong>还没有红冲记录</strong>
-            <span>红冲用于整单作废审错的入库单</span>
           </template>
         </div>
 
         <table v-else class="ledger-table">
           <thead>
             <tr>
-              <th style="width: 210px">单号</th>
-              <th style="width: 116px">日期</th>
+              <th style="width: 232px">单号</th>
+              <th style="width: 104px">日期</th>
               <th>供应商</th>
-              <th v-if="docType !== 'IN'" style="width: 170px">原单 / 原因</th>
-              <th class="num" style="width: 64px">行数</th>
-              <th class="num" style="width: 92px">数量</th>
-              <th class="num" style="width: 72px">差异</th>
-              <th v-if="canViewCost" class="num" style="width: 112px">入库成本</th>
-              <th style="width: 150px">审核</th>
-              <!-- 只有入库单有「退货 / 红冲」，另外两种只有「查看」，不用留那么宽 -->
-              <th class="ctr" :style="{ width: docType === 'IN' ? '216px' : '100px' }">操作</th>
+              <th style="width: 150px">原单 / 原因</th>
+              <th class="num" style="width: 52px">行数</th>
+              <th class="num" style="width: 84px">数量</th>
+              <th class="num" style="width: 60px">差异</th>
+              <th v-if="canViewCost" class="num" style="width: 104px">入库成本</th>
+              <th style="width: 128px">审核</th>
+              <!-- 只有入库单那几行有「退货 / 红冲」，其余行只有「查看」，按钮居中，列宽按最全的一行留 -->
+              <th class="ctr" style="width: 184px">操作</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="order in orders" :key="order.id" @dblclick="emit('open-order', order.id)">
               <td class="strong tnum nowrap">
+                <span class="pill pill--type" :class="`pill--${order.docType.toLowerCase()}`" :title="DOC_LABEL[order.docType].title">
+                  {{ DOC_LABEL[order.docType].label }}
+                </span>
                 <button type="button" class="order-no" @click.stop="emit('open-order', order.id)">{{ order.orderNo }}</button>
                 <span v-if="order.reversedById > 0" class="pill pill--reject" :title="`被 ${order.reversedByNo} 红冲`">
                   已红冲
@@ -227,13 +204,16 @@ defineExpose({ reload })
               </td>
               <td class="tnum muted nowrap">{{ order.date }}</td>
               <td class="ellipsis" :title="order.supplierName">{{ order.supplierName || '—' }}</td>
-              <td v-if="docType !== 'IN'" class="ellipsis">
-                <span class="tnum src-no">{{ order.sourceOrderNo || '—' }}</span>
-                <span v-if="order.reason" class="src-reason">{{ order.reason }}</span>
+              <td class="ellipsis">
+                <span v-if="order.docType === 'IN'" class="muted">—</span>
+                <template v-else>
+                  <span class="tnum src-no">{{ order.sourceOrderNo || '—' }}</span>
+                  <span v-if="order.reason" class="src-reason">{{ order.reason }}</span>
+                </template>
               </td>
               <td class="num">{{ order.itemCount }}</td>
-              <td class="num" :class="docType === 'IN' ? 'is-in' : 'is-out'">
-                {{ docType === 'IN' ? '+' : '−' }}{{ order.totalQty.toLocaleString() }}
+              <td class="num" :class="order.docType === 'IN' ? 'is-in' : 'is-out'">
+                {{ order.docType === 'IN' ? '+' : '−' }}{{ order.totalQty.toLocaleString() }}
               </td>
               <td class="num" :class="{ 'is-diff': order.diffQty !== 0, muted: order.diffQty === 0 }">
                 {{ order.diffQty === 0 ? '—' : order.diffQty }}
@@ -252,7 +232,7 @@ defineExpose({ reload })
                     <span>查看</span>
                   </Button>
                   <Button
-                    v-if="docType === 'IN' && order.reversedById === 0"
+                    v-if="order.docType === 'IN' && order.reversedById === 0"
                     text size="small"
                     :disabled="!canCreateOutbound"
                     :title="canCreateOutbound
@@ -264,7 +244,7 @@ defineExpose({ reload })
                     <span>退货</span>
                   </Button>
                   <Button
-                    v-if="docType === 'IN' && order.reversedById === 0"
+                    v-if="order.docType === 'IN' && order.reversedById === 0"
                     text size="small" severity="danger"
                     :disabled="!canReverse"
                     :title="canReverse
@@ -338,30 +318,15 @@ defineExpose({ reload })
 .count { color: var(--fui-text-3); font-size: 12px; white-space: nowrap; }
 .count strong { color: var(--fui-text-1); font-weight: 600; }
 
-.doc-tabs { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.doc-tab {
-  display: inline-flex; align-items: center; gap: 6px;
-  height: 28px; padding: 0 12px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-neutral-bg-1); color: var(--fui-text-3);
-  font-family: inherit; font-size: 12.5px; cursor: pointer;
-  transition: all 0.12s ease; white-space: nowrap;
-}
-.doc-tab:hover { background: var(--fui-neutral-hover); }
-.doc-tab.active {
-  background: var(--fui-brand-subtle);
-  border-color: var(--fui-brand-border);
-  color: var(--fui-brand); font-weight: 600;
-}
-.doc-tab-desc {
-  margin-left: 6px; font-size: 11.5px; color: var(--fui-text-3);
+.ledger-desc {
+  font-size: 11.5px; color: var(--fui-text-3);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
 .ledger-scroll { flex: 1; min-height: 0; overflow: auto; }
 
-.ledger-table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+/* 列宽是定死的：窗口再窄也不能把「供应商」挤没，宁可横向滚动 */
+.ledger-table { width: 100%; min-width: 1180px; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
 .ledger-table thead th {
   position: sticky; top: 0; z-index: 2; padding: 7px 12px;
   background-color: var(--fui-neutral-bg-2);
@@ -412,6 +377,11 @@ defineExpose({ reload })
   border: 1px solid transparent;
 }
 .pill--reject { background: var(--fui-danger-bg); color: var(--fui-danger-fg); border-color: var(--fui-danger-stroke); }
+/* 类型标签放在单号前面：入库蓝、退货橙、红冲红 */
+.pill--type { margin: 0 8px 0 0; }
+.pill--in { background: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
+.pill--return { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
+.pill--reversal { background: var(--fui-danger-bg); color: var(--fui-danger-fg); border-color: var(--fui-danger-stroke); }
 
 .ledger-empty {
   min-height: 260px; display: flex; flex-direction: column;

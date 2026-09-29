@@ -95,6 +95,11 @@ const specErr = ref('')
 // 和「没维护」混在一起就再也分不开。
 const priceTiers = ref<PriceTier[]>([])
 const salePrices = reactive<Record<string, string>>({})
+/** 这一区默认折叠：售价不是建档的必填项，每次都摊开只会把弹窗撑高 */
+const tiersOpen = ref(false)
+/** 折叠时靠这个数字看出里面有没有东西：填 0 也算已维护，只有留空才算没维护 */
+const tierFilledCount = computed(() =>
+  priceTiers.value.filter(tier => String(salePrices[tier.code] ?? '').trim() !== '').length)
 
 function toSalePricePayload() {
   return priceTiers.value.map(tier => ({
@@ -349,6 +354,7 @@ watch(() => props.visible, (v) => {
   autoUnitAppliedFor.value = ''
   managingUnits.value = false
   pendingDeleteUnit.value = ''
+  tiersOpen.value = false
 })
 
 // 换了尺寸、录入单位或换算规则变动时，校验当前绑定的规格：
@@ -510,29 +516,6 @@ function onUpdateVisible(v: boolean) {
             />
             <small v-if="priceErr" class="g-err">请输入有效单价</small>
           </div>
-        </div>
-
-        <!-- 各价位售价。与上面的「参考单价」是两回事：那是进价，这是售价。
-             档数跟着 price_tiers 走，不是写死两个框 -->
-        <div v-if="priceTiers.length > 0" class="g-field">
-          <label class="g-label g-label-line">
-            <span>各价位售价</span>
-            <span class="g-label-note">开销售单时按客户指定的价位取</span>
-          </label>
-          <div class="g-tier-grid">
-            <div v-for="tier in priceTiers" :key="tier.code" class="g-tier-item">
-              <span class="g-tier-name" :title="`${tier.label}（${tier.code}）`">{{ tier.label }}</span>
-              <input
-                v-model="salePrices[tier.code]"
-                class="g-tier-input tnum"
-                inputmode="decimal"
-                placeholder="未维护"
-              />
-            </div>
-          </div>
-          <small class="g-tier-hint">
-            留空 = 该档未维护，开单时会落回最近成交价；填 0 表示这一档确实是 0 元（赠品、样品）。
-          </small>
         </div>
 
         <div class="g-row-2col">
@@ -718,7 +701,48 @@ function onUpdateVisible(v: boolean) {
       <!-- 分割线 2 -->
       <div class="g-divider" role="separator"></div>
 
-      <!-- ── Section 3: 备注说明 ── -->
+      <!-- ── Section 3: 各价位售价（默认折叠）──
+           与上面的「参考单价」是两回事：那是进价，这是售价。档数跟着 price_tiers 走，不是写死两个框。
+           折叠只是收起输入框，已填的价仍会随保存一起提交 -->
+      <template v-if="priceTiers.length > 0">
+        <div class="g-section">
+          <button
+            type="button"
+            class="g-fold-head"
+            :aria-expanded="tiersOpen"
+            aria-controls="g-tier-panel"
+            @click="tiersOpen = !tiersOpen"
+          >
+            <FluentIcon :name="tiersOpen ? 'chevron-down' : 'chevron-right'" :size="12" class="g-fold-chevron" />
+            <span class="g-fold-title">各价位售价</span>
+            <span class="g-label-note">开销售单时按客户指定的价位取</span>
+            <span class="g-fold-count tnum" :class="{ 'is-empty': tierFilledCount === 0 }">
+              已维护 {{ tierFilledCount }}/{{ priceTiers.length }}
+            </span>
+          </button>
+          <div v-show="tiersOpen" id="g-tier-panel" class="g-field">
+            <div class="g-tier-grid">
+              <div v-for="tier in priceTiers" :key="tier.code" class="g-tier-item">
+                <span class="g-tier-name" :title="`${tier.label}（${tier.code}）`">{{ tier.label }}</span>
+                <input
+                  v-model="salePrices[tier.code]"
+                  class="g-tier-input tnum"
+                  inputmode="decimal"
+                  placeholder="未维护"
+                />
+              </div>
+            </div>
+            <small class="g-tier-hint">
+              留空 = 该档未维护，开单时会落回最近成交价；填 0 表示这一档确实是 0 元（赠品、样品）。
+            </small>
+          </div>
+        </div>
+
+        <!-- 分割线 3 -->
+        <div class="g-divider" role="separator"></div>
+      </template>
+
+      <!-- ── Section 4: 备注说明 ── -->
       <div class="g-section">
         <div class="g-field g-remark-field">
           <label class="g-label">备注说明</label>
@@ -884,6 +908,33 @@ function onUpdateVisible(v: boolean) {
   font-size: 10.5px;
   font-weight: 400;
 }
+
+/* 各价位售价折叠头：整行可点，右侧挂已维护档数 */
+.g-fold-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fui-text-2, #424242);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.g-fold-head:hover .g-fold-title,
+.g-fold-head:hover .g-fold-chevron { color: var(--fui-brand, #0F6CBD); }
+.g-fold-chevron { flex-shrink: 0; color: var(--fui-text-3, #616161); }
+.g-fold-title { font-size: 12px; font-weight: 550; line-height: 1; }
+.g-fold-count {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--fui-text-2, #424242);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+.g-fold-count.is-empty { color: var(--fui-text-3, #616161); font-weight: 400; }
 
 /* 各价位售价：按档数自适应铺开，加一档不用改这里 */
 .g-tier-grid {
