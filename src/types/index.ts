@@ -1188,10 +1188,25 @@ export interface SalesStats {
 }
 
 /** 开单时按编号搜到的 (编号 × 色号)。零结存也返回，但界面要标出来 */
+/** 开单 / 退货选送货地址时搜出来的一条（GET /api/sales-orders/ledgers），比 Ledger 轻：没有欠款汇总 */
+export interface SalesLedgerOption {
+  id: number
+  customerId: number
+  customer: string
+  /** 客户电话；地址自己的电话是 recipientPhone */
+  phone: string
+  address: string
+  recipient: string
+  recipientPhone: string
+  status: LedgerStatus
+}
+
 export interface SalesGoodsOption {
   goodsId: number
   code: string
   brand: string
+  /** 商品档案上的供货商名，没关联供货商为空串 */
+  supplierName: string
   spec: string
   unit: string
   colorCode: string

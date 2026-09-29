@@ -204,8 +204,8 @@ defineExpose({ reload })
         <table v-else class="ledger-table">
           <thead>
             <tr>
-              <th style="width: 170px">单号</th>
-              <th style="width: 96px">日期</th>
+              <th style="width: 210px">单号</th>
+              <th style="width: 116px">日期</th>
               <th>供应商</th>
               <th v-if="docType !== 'IN'" style="width: 170px">原单 / 原因</th>
               <th class="num" style="width: 64px">行数</th>
@@ -213,18 +213,19 @@ defineExpose({ reload })
               <th class="num" style="width: 72px">差异</th>
               <th v-if="canViewCost" class="num" style="width: 112px">入库成本</th>
               <th style="width: 150px">审核</th>
-              <th class="ctr" style="width: 190px">操作</th>
+              <!-- 只有入库单有「退货 / 红冲」，另外两种只有「查看」，不用留那么宽 -->
+              <th class="ctr" :style="{ width: docType === 'IN' ? '216px' : '100px' }">操作</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="order in orders" :key="order.id" @dblclick="emit('open-order', order.id)">
-              <td class="strong tnum">
+              <td class="strong tnum nowrap">
                 <button type="button" class="order-no" @click.stop="emit('open-order', order.id)">{{ order.orderNo }}</button>
                 <span v-if="order.reversedById > 0" class="pill pill--reject" :title="`被 ${order.reversedByNo} 红冲`">
                   已红冲
                 </span>
               </td>
-              <td class="tnum muted">{{ order.date }}</td>
+              <td class="tnum muted nowrap">{{ order.date }}</td>
               <td class="ellipsis" :title="order.supplierName">{{ order.supplierName || '—' }}</td>
               <td v-if="docType !== 'IN'" class="ellipsis">
                 <span class="tnum src-no">{{ order.sourceOrderNo || '—' }}</span>
@@ -381,6 +382,7 @@ defineExpose({ reload })
 .ledger-table .is-out { color: var(--fui-danger-fg); }
 .ledger-table .is-diff { color: var(--fui-warning-fg); font-weight: 600; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nowrap { white-space: nowrap; }
 .approved-at { margin-left: 6px; font-size: 11.5px; }
 
 .order-no {
@@ -398,7 +400,9 @@ defineExpose({ reload })
 }
 
 .row-actions { display: flex; align-items: center; justify-content: center; gap: 2px; }
-.row-actions :deep(.p-button) { height: 26px; padding: 0 7px; font-size: 11px; }
+/* 按钮文字不折行：列一窄，「查看 / 退货 / 红冲」会被挤成一字一行 */
+.row-actions :deep(.p-button) { height: 26px; padding: 0 7px; font-size: 11px; white-space: nowrap; }
+.row-actions :deep(.p-button-label), .row-actions :deep(.p-button) span { white-space: nowrap; }
 
 .pill {
   display: inline-flex; align-items: center; height: 18px; padding: 0 7px;

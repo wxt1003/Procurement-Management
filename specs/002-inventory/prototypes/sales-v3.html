@@ -671,6 +671,31 @@ table.dt .ctr, table.dt th.ctr { text-align: center; }
 .conn-empty { font-size: 12px; color: var(--fui-text-3); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .conn-empty.is-wrong { color: var(--fui-danger-fg); }
 
+/* 关联单据卡片默认折叠（原生 details）：展开一张不拉伸同排的另外两张；标题当点击区，自带三角换成自绘的 */
+.conn-grid { align-items: start; }
+details.conn-card > summary { list-style: none; cursor: pointer; }
+details.conn-card > summary::-webkit-details-marker { display: none; }
+details.conn-card > summary h4 { margin: 0; }
+details.conn-card[open] > summary h4 { margin-bottom: 10px; }
+details.conn-card > summary h4::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform .15s;
+}
+details.conn-card[open] > summary h4::before { transform: rotate(45deg); }
+details.conn-card > summary h4 > :first-child { margin-right: auto; }
+
+/* 送货地址选择器：候选项两行，主行地址，副行客户 · 收货人 · 电话 */
+.picker-note { padding: 7px 12px; font-size: 11.5px; color: var(--fui-text-3); background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-subtle); }
+.opt-item.is-two { align-items: flex-start; flex-direction: column; gap: 2px; }
+.opt-item.is-two .sub { font-size: 11.5px; color: var(--fui-text-3); }
+
 .alloc-box { padding: 8px 14px; background: var(--fui-neutral-bg-2); border-radius: var(--fui-radius-md); }
 .alloc-title { font-size: 11px; font-weight: 600; color: var(--fui-text-3); margin-bottom: 4px; }
 .alloc-line {
@@ -855,6 +880,33 @@ table.dt .ctr, table.dt th.ctr { text-align: center; }
 <!-- ⑦ 修订说明 -->
 <div class="pt-screen" id="s-notes">
   <div class="notes-page">
+    <section class="sheet">
+      <div class="sheet-sec-head"><h3>v3.3 第三轮修订（2026-09-29）</h3><span class="hint">开单以地址为入口 · 关联单据折叠</span></div>
+      <table class="dt">
+        <thead><tr><th style="width:150px">改动</th><th>原型里怎么落</th></tr></thead>
+        <tbody>
+          <tr><td class="strong">新建出库单：地址是主入口</td><td>
+            现实里是拿地址或电话找人，不是先想到客户名，所以<strong>不再强制先选客户</strong>。「送货地址」改成可搜索的选择器，范围是全部未归档地址，每项两行：地址 / 客户 · 收货人 · 电话。<br>
+            搜索同时匹配地址、收货人、地址电话、客户名、客户电话，空格分隔的多个词要同时命中（比如「龙湖 702」）。<br>
+            <strong>选中地址 → 客户、收货人、电话自动带出</strong>（地址只属于一个客户），客户下方照常显示价位提示。字段顺序不变，仍是 客户 → 送货地址 → 日期…；新建时光标先放在地址框，<strong>不自动弹出候选</strong>，点它或直接输入才出来。
+          </td></tr>
+          <tr><td class="strong">客户仍可先选</td><td>
+            先选了客户，地址候选默认只列他名下的（和以前一样；只有一个地址时自动选中）；候选顶部有「显示全部客户的地址」可以放开范围，这时选别的客户的地址会一并切换客户。<br>
+            已录明细后客户被切换：提示「已录入的明细单价不会自动重算」，识别到一半的编号作废（价格跟客户走）。<br>
+            已归档的地址不列出（后端本来就拦，选中也开不了单）。
+          </td></tr>
+          <tr><td class="strong">查看态：客户信息</td><td>
+            字段区上方加「客户信息」标题。「引用本单的退货单」「红冲」「地址账本欠款」三张卡片<strong>移到字段区下面，默认折叠</strong>，标题行保留数量或欠款状态角标，点标题展开；退货单里的「来源原单」卡片不折叠。原先的「关联单据」标题去掉。
+          </td></tr>
+          <tr><td class="strong">退货页同样改</td><td>
+            退货页（⑤）的「送货地址」用同一个选择器：搜地址 / 电话 / 收货人，选中后带出客户，并列出这个地址卖出过的货。和出库单的区别只有一条：<strong>已归档的地址也列出来，标「已归档」</strong>（可以退货，只是不能冲减欠款）。<br>
+            另一处顺手对齐：先选客户时，<strong>只有一个地址才自动选中</strong>；多个地址不再替人挑第一个——挑错了，下面「可退的货」就是别的工地的。换地址会清空已填的退货量和单价。
+          </td></tr>
+          <tr><td class="strong">不整表加载</td><td>地址会有几百上千个。正式实现里下拉<strong>边搜边取</strong>：展开或输入关键字时才请求后端，每次只回前 30 条，输入停 250ms 后才发请求；取满 30 条时下拉顶上提示「只显示前 30 个，继续输入缩小范围」。已选的地址只在页面上留一份，不靠列表回显。演示数据只有 5 个地址，是前端直接过滤的，看不出这层。</td></tr>
+        </tbody>
+      </table>
+    </section>
+
     <section class="sheet">
       <div class="sheet-sec-head"><h3>v3.2 第二轮修订（2026-09-28）</h3><span class="hint">退货不分摊 · 开单明细加库位和备注</span></div>
       <table class="dt">
@@ -1373,6 +1425,8 @@ function openNew(ledgerId = 0) {
   };
   showScreen('s-doc', 'new');
   renderDoc();
+  // 焦点先落在地址框：业务上是拿地址或电话找人，不是先想到客户名
+  if (!l) focusLedger('out');
 }
 
 function openDoc(id) {
@@ -1436,9 +1490,9 @@ function renderDoc() {
 
   let body;
   if (editable) body = editFields(o) + editItems(o) + editTotals(o);
-  else if (o.type === 'RETURN') body = (o.status === 'POSTED' ? connectionsReturn(o) : '') + viewFields(o, l) + viewReturnItems(o);
+  else if (o.type === 'RETURN') body = viewFields(o, l) + (o.status === 'POSTED' ? connectionsReturn(o) : '') + viewReturnItems(o);
   else if (o.type === 'REVERSAL') body = viewFields(o, l) + viewReversalItems(o);
-  else body = (o.status === 'POSTED' ? connectionsOut(o) : '') + viewFields(o, l) + viewOutItems(o);
+  else body = viewFields(o, l) + (o.status === 'POSTED' ? connectionsOut(o) : '') + viewOutItems(o);
 
   $('doc-root').innerHTML = `
     <div class="doc-layout">
@@ -1521,7 +1575,6 @@ function renderCallouts(o) {
 
 function editFields(o) {
   const c = custById(o.customerId);
-  const ledgers = LEDGERS.filter(l => l.customerId === o.customerId);
   return `
     <section><div class="sheet-body"><div class="grid-3">
       <div class="ctl">
@@ -1531,11 +1584,8 @@ function editFields(o) {
       </div>
       <div class="ctl">
         <label>送货地址 <span class="req">*</span></label>
-        <select class="sel" ${o.customerId ? '' : 'disabled'} onchange="setLedger(+this.value)">
-          <option value="0">${o.customerId ? '选择送货地址…' : '先选客户'}</option>
-          ${ledgers.map(l => `<option value="${l.id}" ${l.id === o.ledgerId ? 'selected' : ''} ${l.status === 'ARCHIVED' ? 'disabled' : ''}>${esc(l.address)}${l.status === 'ARCHIVED' ? '（已归档，不能开单）' : ''}</option>`).join('')}
-        </select>
-        <span class="desc">欠款按地址记账、对账</span>
+        ${ledgerPicker('out')}
+        <span class="desc">${o.customerId ? '欠款按地址记账、对账' : '可直接搜地址、电话、收货人，客户自动带出'}</span>
       </div>
       <div class="ctl">
         <label>日期 <span class="req">*</span></label>
@@ -1571,6 +1621,7 @@ function viewFields(o, l) {
       ? v('原单', `<a class="lnk num" onclick="openDoc(${o.sourceOrderId})">${esc(orderById(o.sourceOrderId)?.no)}</a>`) + v('红冲原因', esc(o.reason))
       : '';
   return `
+    <div class="sheet-sec-head"><span>客户信息</span></div>
     <section><div class="sheet-body"><div class="grid-3">
       ${v('客户', esc(c?.name))}
       ${v('送货地址', esc(l?.address) + (l?.status === 'ARCHIVED' ? ' <span class="batch batch--df">已归档</span>' : ''))}
@@ -1827,23 +1878,22 @@ function debtCard(o) {
   } else if (s.key === 'hanging' || s.key === 'wrong') {
     empty = `<div class="conn-empty is-wrong" style="margin-top:6px">${s.key === 'hanging' ? '原单已红冲，这些流水需要到地址账本手工处理' : '退货应记负数，这里记成了正数'}</div>`;
   }
-  return `<div class="conn-card"><h4><span>地址账本欠款</span><span class="count">${debtsOf(stored).length}</span></h4>${rows}${empty}</div>`;
+  return `<details class="conn-card"><summary><h4><span>地址账本欠款</span><span class="count">${debtsOf(stored).length}</span></h4></summary>${rows}${empty}</details>`;
 }
 
 function connectionsOut(o) {
   const rs = returnsCiting(orderById(o.id));
   return `
     <section>
-      <div class="sheet-sec-head"><span>关联单据</span><span class="hint">退货、红冲、欠款流水</span></div>
       <div class="conn-grid">
-        <div class="conn-card">
-          <h4><span title="退货按地址开、不分摊到单；这里列的是把本单记为来源原单的退货单">引用本单的退货单</span><span class="count">${rs.length}</span></h4>
+        <details class="conn-card">
+          <summary><h4><span title="退货按地址开、不分摊到单；这里列的是把本单记为来源原单的退货单">引用本单的退货单</span><span class="count">${rs.length}</span></h4></summary>
           ${rs.map(r => `<div class="conn-row"><a class="lnk num" onclick="openDoc(${r.id})">${esc(r.no)}</a><span class="tnum muted">${r.date}</span></div>`).join('') || '<div class="conn-empty">没有</div>'}
-        </div>
-        <div class="conn-card">
-          <h4><span>红冲</span><span class="count">${o.reversedById ? 1 : 0}</span></h4>
+        </details>
+        <details class="conn-card">
+          <summary><h4><span>红冲</span><span class="count">${o.reversedById ? 1 : 0}</span></h4></summary>
           ${o.reversedById ? `<div class="conn-row"><a class="lnk num" onclick="openDoc(${o.reversedById})">${esc(orderById(o.reversedById)?.no)}</a><span class="muted">${esc(orderById(o.reversedById)?.reason)}</span></div>` : '<div class="conn-empty">未红冲</div>'}
-        </div>
+        </details>
         ${debtCard(o)}
       </div>
     </section>`;
@@ -1853,7 +1903,6 @@ function connectionsReturn(o) {
   const srcs = [...new Set(o.items.flatMap(i => i.sources || []))].map(orderById).filter(Boolean);
   return `
     <section>
-      <div class="sheet-sec-head"><span>关联单据</span><span class="hint">来源原单只用于追溯，退货不分摊到具体出库单</span></div>
       <div class="conn-grid">
         <div class="conn-card" style="grid-column:span 2">
           <h4><span>来源原单</span><span class="count">${srcs.length}</span></h4>
@@ -1867,6 +1916,7 @@ function connectionsReturn(o) {
 /* ── 开单交互 ── */
 function setCustomer(id) {
   cur.order.customerId = id;
+  cur.scopeAll = false;
   const usable = LEDGERS.filter(l => l.customerId === id && l.status === 'ACTIVE');
   const l = usable.length === 1 ? usable[0] : null;
   cur.order.ledgerId = l?.id || 0;
@@ -1876,12 +1926,76 @@ function setCustomer(id) {
   cur.entry = blankEntry();
   renderDoc();
 }
-function setLedger(id) {
-  cur.order.ledgerId = id;
-  const l = ledgerById(id);
-  cur.order.recipient = l?.recipient || '';
-  cur.order.phone = l?.phone || '';
+/* 选地址 = 同时定客户：地址只属于一个客户，客户、收货人、电话都从地址账本带出 */
+function setLedgerPick(id) {
+  const o = cur.order, l = ledgerById(id);
+  if (!l) return;
+  const changed = o.customerId !== l.customerId;
+  const hadCustomer = !!o.customerId;
+  o.customerId = l.customerId;
+  o.ledgerId = l.id;
+  o.recipient = l.recipient || '';
+  o.phone = l.phone || '';
+  cur.scopeAll = false;
+  if (changed) {
+    // 价格跟客户走，换了客户，识别到一半的编号作废
+    cur.entry = blankEntry();
+    if (hadCustomer && o.items.length) toast('客户已切换', '已录入的明细单价不会自动重算，如需按新客户取价请删行重录', 'warn', 3500);
+  }
   renderDoc();
+}
+
+/* 新建时把光标放到地址框，但不自动弹出候选（弹层要等人点它或输入才出来） */
+function focusLedger(key) {
+  const el = $(`lp-${key}`);
+  if (el) { el.dataset.skip = '1'; el.focus(); }
+}
+
+/* ═══ 送货地址选择器（出库单 key=out、退货单 key=ret 共用）
+ * 范围 = 全部地址；已选客户时默认只看他名下的，可切到全部。出库单不列已归档的（记不了欠款）；
+ * 退货单列出并标注「已归档」（可以退货，只是不能冲减欠款）。═══ */
+const pickState = key => (key === 'ret' ? ret : cur.order);
+const pickScope = key => (key === 'ret' ? ret : cur);
+function ledgerPicker(key) {
+  const st = pickState(key);
+  return `
+    <input class="inp" id="lp-${key}" value="${esc(ledgerById(st.ledgerId)?.address || '')}" placeholder="输入地址、电话、收货人或客户名搜索" autocomplete="off"
+      onfocus="if(this.dataset.skip){delete this.dataset.skip;return}this.select();ledgerFilter('${key}','')"
+      oninput="ledgerFilter('${key}',this.value)"
+      onblur="setTimeout(()=>{$('lp-pop-${key}')?.classList.remove('on');const el=$('lp-${key}');if(el)el.value=ledgerById(pickState('${key}').ledgerId)?.address||''},150)">
+    <div class="picker-pop" id="lp-pop-${key}"></div>`;
+}
+function ledgerScopeAll(key) {
+  pickScope(key).scopeAll = true;
+  const v = $(`lp-${key}`).value;
+  // 框里还是已选地址的原文（没在搜）就当没输入，列全部
+  ledgerFilter(key, v === (ledgerById(pickState(key).ledgerId)?.address || '') ? '' : v);
+}
+function ledgerFilter(key, raw) {
+  const st = pickState(key);
+  const pick = key === 'ret' ? 'setRetLedgerPick' : 'setLedgerPick';
+  const tokens = raw.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const c = custById(st.customerId);
+  const scoped = !!c && !pickScope(key).scopeAll;
+  const hit = LEDGERS.filter(l => (key === 'ret' || l.status === 'ACTIVE') && (!scoped || l.customerId === st.customerId)).filter(l => {
+    const lc = custOfLedger(l);
+    const hay = [l.address, l.recipient, l.phone, lc?.name, lc?.phone].join(' ').toLowerCase();
+    return tokens.every(t => hay.includes(t));
+  });
+  const note = scoped
+    ? `<div class="picker-note">只显示「${esc(c.name)}」名下的地址 · <a class="lnk" onmousedown="event.preventDefault();ledgerScopeAll('${key}')">显示全部客户的地址</a></div>`
+    : (c ? '<div class="picker-note">已显示全部客户的地址；选别的客户的地址会一并切换客户</div>' : '');
+  const rows = hit.slice(0, 20).map(l => {
+    const lc = custOfLedger(l);
+    const sub = [lc?.name, l.recipient && l.recipient !== lc?.name ? l.recipient : '', l.phone].filter(Boolean).join(' · ');
+    return `<div class="opt-item is-two" onmousedown="event.preventDefault();${pick}(${l.id})">
+      <span class="strong">${esc(l.address)}${l.status === 'ARCHIVED' ? ' <span class="batch batch--df">已归档</span>' : ''}</span><span class="sub tnum">${esc(sub)}</span></div>`;
+  }).join('');
+  const more = hit.length > 20 ? `<div class="picker-empty">还有 ${hit.length - 20} 个，继续输入缩小范围</div>` : '';
+  const empty = hit.length ? '' : `<div class="picker-empty">没有匹配的地址${key === 'ret' ? '' : '（已归档的地址不列出）'}</div>`;
+  const pop = $(`lp-pop-${key}`);
+  pop.innerHTML = note + rows + more + empty;
+  pop.classList.add('on');
 }
 
 function recognize(code) {
@@ -2169,16 +2283,28 @@ function openReturnNew(ledgerId = 0) {
   ret = { customerId: l?.customerId || 0, ledgerId: l?.id || 0, date: TODAY, reason: '完工退货', remark: '', qty: {}, price: {}, open: new Set() };
   showScreen('s-ret', 'return');
   renderReturn();
+  if (!l) focusLedger('ret');
 }
 function resetRetLines() { ret.qty = {}; ret.price = {}; ret.open.clear(); }
 function setRetCustomer(id) {
+  // 只有一个地址才自动选中：多个地址时替人挑一个，列出来的「可退货」就可能是别的工地的
   const ledgers = LEDGERS.filter(l => l.customerId === id);
   ret.customerId = id;
-  ret.ledgerId = (ledgers.find(l => l.status === 'ACTIVE') || ledgers[0])?.id || 0;
+  ret.scopeAll = false;
+  ret.ledgerId = ledgers.length === 1 ? ledgers[0].id : 0;
   resetRetLines();
   renderReturn();
 }
-function setRetLedger(id) { ret.ledgerId = id; resetRetLines(); renderReturn(); }
+/* 选地址 = 同时定客户，和出库单一致 */
+function setRetLedgerPick(id) {
+  const l = ledgerById(id);
+  if (!l) return;
+  ret.customerId = l.customerId;
+  ret.ledgerId = l.id;
+  ret.scopeAll = false;
+  resetRetLines();
+  renderReturn();
+}
 
 /*
  * 这个地址卖出过的「编号 × 色号」。可退量按地址汇总（累计已售 − 已退），不落到具体原单；
@@ -2215,7 +2341,6 @@ function returnErrors(lines) {
 
 function renderReturn() {
   const lines = ret.ledgerId ? returnable(ret.ledgerId) : [];
-  const ledgers = LEDGERS.filter(l => l.customerId === ret.customerId);
   const ledger = ledgerById(ret.ledgerId);
   const errs = returnErrors(lines);
   let totQty = 0, totCents = 0, rowsN = 0;
@@ -2303,11 +2428,8 @@ function renderReturn() {
           </div>
           <div class="ctl">
             <label>送货地址 <span class="req">*</span></label>
-            <select class="sel" ${ret.customerId ? '' : 'disabled'} onchange="setRetLedger(+this.value)">
-              ${ret.customerId ? '' : '<option value="0">先选客户</option>'}
-              ${ledgers.map(l => `<option value="${l.id}" ${l.id === ret.ledgerId ? 'selected' : ''}>${esc(l.address)}${l.status === 'ARCHIVED' ? '（已归档）' : ''}</option>`).join('')}
-            </select>
-            ${ledger?.status === 'ARCHIVED' ? '<span class="desc is-warn">已归档：可以退货，但不能冲减这个地址的欠款</span>' : '<span class="desc">退货按地址开，一个工地的余料一次退完</span>'}
+            ${ledgerPicker('ret')}
+            ${ledger?.status === 'ARCHIVED' ? '<span class="desc is-warn">已归档：可以退货，但不能冲减这个地址的欠款</span>' : `<span class="desc">${ret.customerId ? '退货按地址开，一个工地的余料一次退完' : '可直接搜地址、电话、收货人，客户自动带出'}</span>`}
           </div>
           <div class="ctl">
             <label>日期 <span class="req">*</span></label>
@@ -2329,7 +2451,7 @@ function renderReturn() {
             <thead>
               <tr><th></th><th>编号</th><th>规格</th><th>色号</th><th class="num">累计已售</th><th class="num">已退</th><th class="num">可退</th><th class="num">单价</th><th class="num">本次退货</th><th class="num">退款</th></tr>
             </thead>
-            <tbody>${rows || `<tr class="empty-row"><td colspan="10">${ret.ledgerId ? '这个地址没有可退的货' : '先选客户和地址'}</td></tr>`}</tbody>
+            <tbody>${rows || `<tr class="empty-row"><td colspan="10">${ret.ledgerId ? '这个地址没有可退的货' : '先选送货地址（可直接搜地址或电话）'}</td></tr>`}</tbody>
           </table>
         </section>
         <section class="totals-section">

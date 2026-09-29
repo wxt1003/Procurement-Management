@@ -122,6 +122,19 @@ async function main() {
     }), '新增地址账本')
     const ledgerId = ledger.data.id
 
+    // 送货地址搜索：地址 / 收货人 / 电话 / 客户名都能搜，多个词同时命中，只回前 N 条；
+    // 路由不能被 /api/sales-orders/:id 吃掉
+    const searchLedgers = async (query: string) => (await readOk(
+      await fetch(`${base}/api/sales-orders/ledgers${query}`, { headers: adminHeaders }), `搜地址 ${query}`,
+    )).data as Array<{ id: number, customer: string, address: string, status: string }>
+    assert.equal((await searchLedgers('?keyword=西环'))[0]?.id, ledgerId, '按地址搜')
+    assert.equal((await searchLedgers('?keyword=0002'))[0]?.id, ledgerId, '按收货电话搜')
+    assert.equal((await searchLedgers(`?keyword=${encodeURIComponent('李工 西环')}`))[0]?.id, ledgerId, '多个词同时命中')
+    assert.equal((await searchLedgers(`?keyword=${encodeURIComponent('李工 不存在')}`)).length, 0, '有一个词没命中就不算')
+    assert.equal((await searchLedgers('?keyword=%25')).length, 0, '% 按字面找，不当通配符')
+    assert.equal((await searchLedgers(`?ledgerId=${ledgerId}`))[0]?.customer, '李工', '按 id 取一个')
+    assert.equal((await searchLedgers('?limit=1')).length, 1, 'limit 生效')
+
     const resolved = await readOk(
       await fetch(`${base}/api/sales-orders/resolve-price?goodsId=${goodsId}&customerId=${customerId}`, { headers: adminHeaders }),
       '取价',

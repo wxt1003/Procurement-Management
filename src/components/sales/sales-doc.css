@@ -314,7 +314,34 @@
 /* ── 关联单据 ── */
 .sd-conn-grid { padding: 16px 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .sd-conn-card { padding: 12px; border: 1px solid var(--fui-stroke-subtle); border-radius: var(--fui-radius-md); }
-.sd-conn-card.is-wide { grid-column: span 2; }
+/* 退货单：关联卡片放在侧栏，长得和侧栏卡片一样；单号 + 日期一行放不下就折行 */
+.sd-conn-card.is-side {
+  padding: 16px;
+  background: var(--fui-neutral-bg-1);
+  border-color: var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  box-shadow: var(--fui-shadow-subtle);
+}
+.sd-conn-card.is-side .sd-conn-row { flex-wrap: wrap; gap: 2px 8px; }
+/* 折叠卡片：展开一张不拉伸同排的另外两张；标题当点击区，自带三角换成自绘的 */
+.sd-conn-grid { align-items: start; }
+details.sd-conn-card > summary { list-style: none; cursor: pointer; }
+details.sd-conn-card > summary::-webkit-details-marker { display: none; }
+details.sd-conn-card > summary h4 { margin: 0; }
+details.sd-conn-card[open] > summary h4 { margin-bottom: 10px; }
+details.sd-conn-card > summary h4::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+details.sd-conn-card[open] > summary h4::before { transform: rotate(45deg); }
+details.sd-conn-card > summary h4 > :first-child { margin-right: auto; }
 .sd-conn-card h4 {
   margin: 0 0 10px;
   display: flex;
@@ -365,5 +392,4 @@
   .sd-side-card { flex: 1; }
   .sd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sd-conn-grid { grid-template-columns: 1fr; }
-  .sd-conn-card.is-wide { grid-column: auto; }
 }

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 
-export type SearchSelectOption = string | { label: string; value: any; subtext?: string }
+/** keywords：只参与搜索、不显示的文字（比如另一个电话） */
+export type SearchSelectOption = string | { label: string; value: any; subtext?: string; keywords?: string }
 
 const props = withDefaults(defineProps<{
   modelValue: string | number | null | undefined
@@ -13,6 +14,17 @@ const props = withDefaults(defineProps<{
   allowCustom?: boolean
   searchPlaceholder?: string
   clearable?: boolean
+  /** 候选项两行显示：主行 label，副行 subtext（默认是同一行、副文字靠右） */
+  stacked?: boolean
+  /**
+   * 远程搜索：候选项由父组件按关键字去后端取（数据量大，不能整表下发），这里不再本地过滤。
+   * 打开下拉和输入关键字时发 search 事件；父组件自己防抖、丢弃过期的响应。
+   */
+  remote?: boolean
+  /** 远程搜索进行中，空列表时显示「正在搜索…」而不是「未找到」 */
+  loading?: boolean
+  /** 触发器上显示的文字。远程搜索时选中项不一定在当前候选里，只能由父组件告诉我们它叫什么 */
+  selectedLabel?: string
 }>(), {
   modelValue: '',
   id: undefined,
@@ -22,12 +34,17 @@ const props = withDefaults(defineProps<{
   allowCustom: true,
   searchPlaceholder: '输入关键字快速过滤...',
   clearable: true,
+  stacked: false,
+  remote: false,
+  loading: false,
+  selectedLabel: '',
 })
 
 const emit = defineEmits<{
   'update:modelValue': [value: any]
   'change': [value: any]
   'select': [option: SearchSelectOption]
+  'search': [query: string]
 }>()
 
 const isOpen = ref(false)
@@ -40,30 +57,33 @@ const highlightedIndex = ref(0)
 const normalizedOptions = computed(() => {
   return props.options.map(opt => {
     if (typeof opt === 'string' || typeof opt === 'number') {
-      return { label: String(opt), value: opt, subtext: '' }
+      return { label: String(opt), value: opt, subtext: '', keywords: '' }
     }
     return {
       label: opt.label,
       value: opt.value,
       subtext: opt.subtext || '',
+      keywords: opt.keywords || '',
     }
   })
 })
 
+/** 空格分隔的多个词要同时命中（label / value / subtext / keywords 拼在一起找），比如「龙湖 702」 */
 const filteredOptions = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return normalizedOptions.value
-  return normalizedOptions.value.filter(opt =>
-    opt.label.toLowerCase().includes(q) ||
-    String(opt.value).toLowerCase().includes(q) ||
-    (opt.subtext && opt.subtext.toLowerCase().includes(q))
-  )
+  if (props.remote) return normalizedOptions.value
+  const tokens = searchQuery.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!tokens.length) return normalizedOptions.value
+  return normalizedOptions.value.filter(opt => {
+    const haystack = `${opt.label} ${opt.value} ${opt.subtext} ${opt.keywords}`.toLowerCase()
+    return tokens.every(token => haystack.includes(token))
+  })
 })
 
 const displayLabel = computed(() => {
   if (props.modelValue === null || props.modelValue === undefined || props.modelValue === '') {
     return ''
   }
+  if (props.selectedLabel) return props.selectedLabel
   const match = normalizedOptions.value.find(opt => opt.value === props.modelValue)
   if (match) return match.label
   return String(props.modelValue)
@@ -127,6 +147,7 @@ function toggleDropdown() {
 function openDropdown() {
   isOpen.value = true
   searchQuery.value = ''
+  if (props.remote) emit('search', '')
   // 高亮落在当前选中项上。原来固定写 0：选中第 5 家再打开，视觉上「活跃」的是第 1 行，
   // 而且此时直接回车会把选择改成第 1 家。
   highlightedIndex.value = Math.max(0, selectedIndexIn(filteredOptions.value))
@@ -221,6 +242,17 @@ watch(filteredOptions, list => {
   highlightedIndex.value = Math.max(0, selectedIndexIn(list))
 })
 
+// 远程搜索：关键字一变就通知父组件（打开时的空关键字在 openDropdown 里发）
+watch(searchQuery, query => {
+  if (props.remote && isOpen.value) emit('search', query.trim())
+})
+
+/** 页面打开时把光标放到触发器上（不展开下拉），回车 / 方向键再展开 */
+function focus() {
+  containerRef.value?.querySelector<HTMLElement>('.fb-search-select-trigger')?.focus()
+}
+defineExpose({ open: openDropdown, focus })
+
 onMounted(() => {
   document.addEventListener('click', handleClickOutside)
   window.addEventListener('resize', handleWindowChange)
@@ -303,6 +335,8 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
+        <slot name="dropdown-header" />
+
         <!-- Options List -->
         <div ref="listRef" class="fb-search-select-list">
           <div
@@ -314,6 +348,7 @@ onBeforeUnmount(() => {
             :class="{
               'is-selected': opt.value === modelValue,
               'is-highlighted': idx === highlightedIndex,
+              'is-stacked': stacked,
             }"
             @click="selectOption(opt)"
             @mouseenter="highlightedIndex = idx"
@@ -330,7 +365,7 @@ onBeforeUnmount(() => {
             </template>
             <template v-else>
               <FluentIcon name="search" :size="16" />
-              <span>未找到匹配的选项</span>
+              <span>{{ loading ? '正在搜索…' : '未找到匹配的选项' }}</span>
             </template>
           </div>
         </div>
@@ -536,6 +571,24 @@ onBeforeUnmount(() => {
   font-size: 11px;
   color: var(--text-faint, #999999);
 }
+
+/* 两行：主行 label、副行 subtext，对勾占右侧两行居中 */
+.fb-search-select-option.is-stacked {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  row-gap: 2px;
+  align-items: center;
+}
+.fb-search-select-option.is-stacked .fb-search-select-opt-sub {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fb-search-select-option.is-stacked .fb-search-select-check { grid-column: 2; grid-row: 1 / span 2; }
 
 .fb-search-select-check {
   font-size: 12px;

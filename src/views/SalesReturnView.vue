@@ -15,14 +15,22 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
-import { createSalesReturn, getSalesOrder, prepareLedgerReturn, updateSalesReturn } from '../services/salesService'
-import { getCustomers, getLedgers, getLedgersByCustomer } from '../services/debtService'
+import SalesLedgerSelect from '../components/sales/SalesLedgerSelect.vue'
+import {
+  createSalesReturn,
+  getSalesLedger,
+  getSalesOrder,
+  prepareLedgerReturn,
+  searchSalesLedgers,
+  updateSalesReturn,
+} from '../services/salesService'
+import { getCustomers } from '../services/debtService'
 import { usePermissions } from '../composables/usePermissions'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { formatMoney, rmbUpper } from '../utils/money'
 import { todayIso } from '../utils/date'
-import type { Customer, Ledger, LedgerReturnable, LedgerReturnableLine, SalesOrder } from '../types'
+import type { Customer, LedgerReturnable, LedgerReturnableLine, SalesLedgerOption, SalesOrder } from '../types'
 
 /** 「完工退货」覆盖 95% 的场景，默认选中；原因整体选填，再点一次可取消 */
 const REASONS = ['完工退货', '色差', '破损', '多发', '客户取消', '规格不符']
@@ -37,7 +45,9 @@ const editing = ref<SalesOrder | null>(null)
 const isEdit = computed(() => route.path.endsWith('/edit'))
 
 const customers = ref<Customer[]>([])
-const ledgers = ref<Ledger[]>([])
+/** 选中的送货地址。地址账本有几百上千个，不整表加载：下拉里边搜边取，这里只留选中的这一个 */
+const selectedLedger = ref<SalesLedgerOption | null>(null)
+const ledgerSelectRef = ref<InstanceType<typeof SalesLedgerSelect> | null>(null)
 const customerId = ref(0)
 const ledgerId = ref(0)
 const prepared = ref<LedgerReturnable | null>(null)
@@ -87,29 +97,31 @@ onBeforeRouteLeave(() => {
 /* ── 客户 / 地址 ── */
 const customerOptions = computed(() => customers.value.map(c => ({ label: c.name, value: c.id, subtext: c.phone })))
 /**
- * 已归档的地址**也列出来**：工地完工 → 退余料 → 归档，顺序不一定。
+ * 已归档的地址**也列出来**（SalesLedgerSelect 的 include-archived）：工地完工 → 退余料 → 归档，顺序不一定。
  * 归档的账本只是不能再记账，退货本身没问题（冲减欠款那一步会失败并说明）。
  */
-const ledgerOptions = computed(() => ledgers.value.map(l => ({
-  label: l.address,
-  value: l.id,
-  subtext: [l.status === 'ARCHIVED' ? '已归档' : '', l.recipient].filter(Boolean).join(' · '),
-})))
-const selectedLedger = computed(() => ledgers.value.find(l => l.id === ledgerId.value) ?? null)
+const selectedCustomerName = computed(() => customers.value.find(c => c.id === customerId.value)?.name ?? '')
 
 async function onCustomerChange() {
+  const id = customerId.value
+  selectedLedger.value = null
   ledgerId.value = 0
   prepared.value = null
   resetLines()
-  ledgers.value = customerId.value ? await getLedgersByCustomer(customerId.value) : []
-  // 只有一个地址、或只有一个没归档的，就直接选上——多点一次没有信息量
-  const active = ledgers.value.filter(l => l.status !== 'ARCHIVED')
-  const only = ledgers.value.length === 1 ? ledgers.value[0] : active.length === 1 ? active[0] : null
-  if (only) await pickLedger(only.id)
+  if (!id) return
+  // 一个客户名下的地址不多，一次取完；只有一个地址、或只有一个没归档的，就直接选上——多点一次没有信息量
+  const own = await searchSalesLedgers({ customerId: id, includeArchived: true, limit: 100 })
+  if (customerId.value !== id) return
+  const active = own.filter(l => l.status !== 'ARCHIVED')
+  const only = own.length === 1 ? own[0] : active.length === 1 ? active[0] : null
+  if (only) await pickLedger(only)
 }
 
-async function pickLedger(id: number) {
-  ledgerId.value = id
+/** 选地址 = 同时定客户：地址只属于一个客户 */
+async function pickLedger(ledger: SalesLedgerOption | null) {
+  if (ledger) customerId.value = ledger.customerId
+  selectedLedger.value = ledger
+  ledgerId.value = ledger?.id ?? 0
   resetLines()
   await loadLines()
 }
@@ -150,7 +162,6 @@ function priceCentsOf(line: LedgerReturnableLine): number {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : Number.NaN
 }
 
-const priceEdited = (line: LedgerReturnableLine) => priceCentsOf(line) !== line.lastPriceCents
 const amountOf = (line: LedgerReturnableLine) => {
   const cents = priceCentsOf(line)
   return Number.isFinite(cents) ? Math.round(qtyOf(line) * cents) : 0
@@ -171,10 +182,6 @@ function setPrice(line: LedgerReturnableLine, raw: string) {
 
 function setQty(line: LedgerReturnableLine, raw: string) {
   qtyMap.value = { ...qtyMap.value, [keyOf(line)]: raw.trim() }
-}
-
-function fillLine(line: LedgerReturnableLine) {
-  setQty(line, String(line.returnableQty))
 }
 
 function toggleExpand(line: LedgerReturnableLine) {
@@ -273,6 +280,7 @@ function cancel() {
 /* ── 加载 ── */
 async function load() {
   loading.value = true
+  let opened = false
   try {
     customers.value = await getCustomers()
     resetLines()
@@ -285,8 +293,8 @@ async function load() {
       }
       editing.value = order
       customerId.value = order.customerId
-      ledgers.value = await getLedgersByCustomer(order.customerId)
       ledgerId.value = order.ledgerId
+      selectedLedger.value = await getSalesLedger(order.ledgerId)
       date.value = order.date
       reason.value = order.reason
       remark.value = order.remark
@@ -299,25 +307,22 @@ async function load() {
       remark.value = ''
       customerId.value = 0
       ledgerId.value = 0
-      ledgers.value = []
+      selectedLedger.value = null
       prepared.value = null
       const prefill = Number(route.query.ledgerId) || 0
-      if (prefill) {
-        const hit = (await getLedgers()).find(l => l.id === prefill)
-        if (hit) {
-          customerId.value = hit.customerId
-          ledgers.value = await getLedgersByCustomer(hit.customerId)
-          await pickLedger(prefill)
-        }
-      }
+      const hit = prefill ? await getSalesLedger(prefill) : null
+      if (hit) await pickLedger(hit)
     }
     markClean()
+    opened = true
   } catch (err) {
     appToast.error('打开退货单失败', err)
     void router.replace({ path: '/sales-orders', query: { tab: 'return' } })
   } finally {
     loading.value = false
   }
+  // 新建：业务上是拿地址或电话找人，光标先放在地址上（不自动展开下拉）
+  if (opened && !isEdit.value && !ledgerId.value) void nextTick(() => ledgerSelectRef.value?.focus())
 }
 
 /** 草稿里的数量和单价回填到可退清单上；单价与现在的上次出货价不同的，按手填显示 */
@@ -453,15 +458,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </div>
             <div class="sd-field">
               <label>送货地址 <span class="sd-req">*</span></label>
-              <FbSearchSelect
-                :model-value="ledgerId || null" :options="ledgerOptions" :allow-custom="false"
-                :disabled="Boolean(editing) || !customerId"
-                :placeholder="customerId ? '选择送货地址…' : '先选客户'" search-placeholder="输入地址关键字…"
-                @update:model-value="value => pickLedger(Number(value) || 0)"
+              <SalesLedgerSelect
+                ref="ledgerSelectRef" :selected="selectedLedger" :customer-id="customerId" :customer-name="selectedCustomerName"
+                include-archived :disabled="Boolean(editing)"
+                @pick="pickLedger"
               />
               <span v-if="selectedLedger?.status === 'ARCHIVED'" class="sd-desc is-warn">已归档：可以退货，但不能冲减这个地址的欠款</span>
               <span v-else-if="editing" class="sd-desc">退货单的地址不能改；要换地址请作废后重开</span>
-              <span v-else class="sd-desc">退货按地址开，一个工地的余料一次退完</span>
+              <span v-else-if="customerId" class="sd-desc">退货按地址开，一个工地的余料一次退完</span>
+              <span v-else class="sd-desc">可直接搜地址、电话、收货人，客户自动带出</span>
             </div>
             <div class="sd-field">
               <label>日期 <span class="sd-req">*</span></label>
@@ -509,7 +514,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </thead>
             <tbody>
               <tr v-if="loadingLines" class="empty"><td colspan="10">正在读取可退清单…</td></tr>
-              <tr v-else-if="!ledgerId" class="empty"><td colspan="10">先选客户和地址</td></tr>
+              <tr v-else-if="!ledgerId" class="empty"><td colspan="10">先选送货地址（可直接搜地址或电话）</td></tr>
               <tr v-else-if="!visibleLines.length" class="empty">
                 <td colspan="10">{{ lines.length ? '没有匹配的行' : '这个地址没有卖出过货，或者出库单都被红冲了' }}</td>
               </tr>
@@ -535,10 +540,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                         title="清空恢复为上次出货价"
                         @change="setPrice(line, ($event.target as HTMLInputElement).value)"
                       >
-                      <span
-                        class="sd-chip" :class="{ 'is-manual': priceEdited(line) }"
-                        :title="priceEdited(line) ? `上次出货价 ¥${formatMoney(line.lastPriceCents / 100)}，清空可恢复` : `${line.lastOrderNo}`"
-                      >{{ priceEdited(line) ? '手填' : '上次出货价' }}</span>
                     </span>
                   </td>
                   <td class="num">
@@ -550,7 +551,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                       @input="setQty(line, ($event.target as HTMLInputElement).value)"
                     >
                     <span class="muted unit">{{ line.unit }}</span>
-                    <button v-if="line.returnableQty > 0" type="button" class="fill-all" title="全部退回" @click="fillLine(line)">全退</button>
                   </td>
                   <td class="num strong">{{ amountOf(line) ? `−¥${formatMoney(amountOf(line) / 100)}` : '—' }}</td>
                 </tr>
@@ -558,7 +558,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   <td />
                   <td colspan="9">
                     <div class="sd-alloc">
-                      <div class="sd-alloc-title">来源原单（最近的在前 · 只用于追溯，不分摊；单价默认取第一张）</div>
+                      <div class="sd-alloc-title">来源原单</div>
                       <div v-for="(source, index) in line.sources" :key="source.sourceItemId" class="sd-alloc-line">
                         <span class="strong">{{ source.orderNo }}</span>
                         <span class="muted">{{ source.date }}</span>
@@ -637,15 +637,4 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .expand:hover { background: var(--fui-neutral-hover); }
 tr.is-done td { color: var(--fui-text-disabled); }
 .unit { margin-left: 4px; }
-.fill-all {
-  margin-left: 6px;
-  padding: 0 4px;
-  border: none;
-  background: transparent;
-  color: var(--fui-brand);
-  font: inherit;
-  font-size: 11.5px;
-  cursor: pointer;
-}
-.fill-all:hover { text-decoration: underline; }
 </style>

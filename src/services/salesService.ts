@@ -10,6 +10,7 @@ import type {
   LedgerReturnable,
   ReversalDto,
   SalesGoodsOption,
+  SalesLedgerOption,
   SalesOrder,
   SalesOrderDto,
   SalesOrderFilters,
@@ -62,6 +63,34 @@ export async function searchSalesGoods(
       `/api/sales-orders/goods${toQueryString({ code, customerId, warehouseId })}`,
     )
   } catch { return [] }
+}
+
+/**
+ * 搜送货地址（开单、退货用）。**只回前 limit 条**，地址账本会有几百上千个，不整表下发。
+ * 地址 / 收货人 / 电话 / 客户名都能搜；已归档的默认不回。
+ */
+export async function searchSalesLedgers(query: {
+  keyword?: string
+  customerId?: number
+  includeArchived?: boolean
+  limit?: number
+}): Promise<SalesLedgerOption[]> {
+  try {
+    return await apiGet<SalesLedgerOption[]>(`/api/sales-orders/ledgers${toQueryString({
+      keyword: query.keyword?.trim(),
+      customerId: query.customerId,
+      includeArchived: query.includeArchived ? 1 : undefined,
+      limit: query.limit,
+    })}`)
+  } catch { return [] }
+}
+
+/** 按 id 取一个地址（不受归档过滤影响），回显草稿已经挂着的地址、或 ?ledgerId= 预填 */
+export async function getSalesLedger(ledgerId: number): Promise<SalesLedgerOption | null> {
+  try {
+    const rows = await apiGet<SalesLedgerOption[]>(`/api/sales-orders/ledgers${toQueryString({ ledgerId })}`)
+    return rows[0] ?? null
+  } catch { return null }
 }
 
 export async function createSalesOrder(data: SalesOrderDto): Promise<SalesOrder> {

@@ -15,23 +15,28 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
+import SplitButton from 'primevue/splitbutton'
 import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
 import SalesStatusDot from '../components/sales/SalesStatusDot.vue'
 import SalesDebtBadge from '../components/sales/SalesDebtBadge.vue'
+import SalesDebtCard from '../components/sales/SalesDebtCard.vue'
+import SalesLedgerSelect from '../components/sales/SalesLedgerSelect.vue'
 import SalesOrderItemsEditor from '../components/sales/SalesOrderItemsEditor.vue'
 import ReversalConfirmModal from '../components/common/ReversalConfirmModal.vue'
 import { draftFromItem, lineCents, toItemDto, type SalesDraftItem } from '../components/sales/salesDraft'
 import {
   createSalesOrder,
   deleteSalesOrder,
+  getSalesLedger,
   getSalesOrder,
   postSalesOrder,
   previewSalesReversal,
   reverseSalesOrder,
+  searchSalesLedgers,
   updateSalesOrder,
   voidSalesOrder,
 } from '../services/salesService'
-import { createDebtTransaction, getCustomers, getLedgers, getLedgersByCustomer } from '../services/debtService'
+import { createDebtTransaction, getCustomers } from '../services/debtService'
 import { getStockNegativePolicy, getWarehouses } from '../services/stockService'
 import { usePermissions } from '../composables/usePermissions'
 import { useAppToast } from '../composables/useAppToast'
@@ -41,9 +46,9 @@ import { formatMoney, rmbUpper } from '../utils/money'
 import { todayIso } from '../utils/date'
 import type {
   Customer,
-  Ledger,
   SalesOrder,
   SalesOrderItem,
+  SalesLedgerOption,
   SalesReversalPreview,
   StockNegativePolicy,
   Warehouse,
@@ -62,7 +67,9 @@ const saving = ref(false)
 const busy = ref(false)
 
 const customers = ref<Customer[]>([])
-const ledgers = ref<Ledger[]>([])
+/** 选中的送货地址。地址账本有几百上千个，不整表加载：下拉里边搜边取，这里只留选中的这一个 */
+const selectedLedger = ref<SalesLedgerOption | null>(null)
+const ledgerSelectRef = ref<InstanceType<typeof SalesLedgerSelect> | null>(null)
 const warehouses = ref<Warehouse[]>([])
 const policy = ref<StockNegativePolicy>('WARN')
 
@@ -121,17 +128,6 @@ onBeforeRouteUpdate(() => confirmDiscard())
 
 /* ── 加载 ── */
 
-/**
- * 可开单的送货地址：**已归档的滤掉**——归档账本记不了欠款，库存却照扣，选中它就是
- * 「货发出去了、账记不上」的死局（后端建单时也会拦）。例外是这张单自己挂的那个账本：
- * 它后来可能被归档了，滤掉的话送货地址会整个显示不出来。
- */
-async function loadLedgers(customerId: number, keepLedgerId = 0) {
-  const all = customerId ? await getLedgersByCustomer(customerId) : []
-  ledgers.value = all.filter(l => l.status !== 'ARCHIVED' || l.id === keepLedgerId)
-  return all.length > 0 && ledgers.value.length === 0
-}
-
 function resetForm() {
   form.date = todayIso()
   form.customerId = 0
@@ -141,7 +137,8 @@ function resetForm() {
   form.recipientPhone = ''
   form.remark = ''
   items.value = []
-  ledgers.value = []
+  selectedLedger.value = null
+  allLedgersArchived.value = false
 }
 
 function fillForm(source: SalesOrder) {
@@ -176,7 +173,9 @@ async function load() {
       order.value = await getSalesOrder(Number(route.params.id))
       if (editable.value) {
         fillForm(order.value)
-        await loadLedgers(order.value.customerId, order.value.ledgerId)
+        // 草稿挂着的地址后来可能被归档了：不受「归档不能选」限制，照样显示，并提示换地址
+        selectedLedger.value = await getSalesLedger(order.value.ledgerId)
+        allLedgersArchived.value = false
       }
     }
     markClean()
@@ -192,21 +191,20 @@ async function load() {
     void router.replace({ query: { ...route.query, post: undefined } })
     confirmPost()
   }
-  if (isNew.value) void nextTick(() => editorRef.value?.focusCode())
+  // 新建：业务上是拿地址或电话找人，光标先放在地址上（不自动展开下拉）；带了地址进来的直接录明细
+  if (isNew.value) void nextTick(() => (form.ledgerId ? editorRef.value?.focusCode() : ledgerSelectRef.value?.focus()))
 }
 
-/** 带 ?ledgerId= 进来（比如从别处「给这个地址开单」）：先定客户再定地址，顺序不能反 */
+/** 带 ?ledgerId= 进来（比如从别处「给这个地址开单」） */
 async function applyPrefillLedger(ledgerId: number) {
   if (!ledgerId) return
-  const hit = (await getLedgers()).find(l => l.id === ledgerId)
+  const hit = await getSalesLedger(ledgerId)
   if (!hit) return
   if (hit.status === 'ARCHIVED') {
     appToast.warn('这个送货地址已归档', `「${hit.address}」已归档，不能开单。请另选地址，或先到「地址账本」恢复它。`, 6000)
     return
   }
-  form.customerId = hit.customerId
-  await loadLedgers(hit.customerId)
-  pickLedger(ledgerId)
+  pickLedger(hit)
 }
 
 /* ── 单头 ── */
@@ -215,33 +213,47 @@ const customerOptions = computed(() => customers.value.map(c => ({
   value: c.id,
   subtext: [c.phone, c.priceTier ? `价位 ${c.priceTier}` : ''].filter(Boolean).join(' · '),
 })))
-const ledgerOptions = computed(() => ledgers.value.map(l => ({
-  label: l.address,
-  value: l.id,
-  subtext: [l.status === 'ARCHIVED' ? '已归档' : '', l.recipient, l.recipientPhone].filter(Boolean).join(' · '),
-})))
 const selectedCustomer = computed(() => customers.value.find(c => c.id === form.customerId) ?? null)
-const selectedLedger = computed(() => ledgers.value.find(l => l.id === form.ledgerId) ?? null)
+/** 选了客户、但他名下的地址全都归档了：提示去地址账本恢复 */
 const allLedgersArchived = ref(false)
 
-/** 换客户：地址清空重选；已录的明细单价不会自动重算（同一编号对不同客户是不同的价） */
-async function onCustomerChange() {
-  form.ledgerId = 0
-  form.recipient = ''
-  form.recipientPhone = ''
-  allLedgersArchived.value = await loadLedgers(form.customerId)
-  if (ledgers.value.length === 1) pickLedger(ledgers.value[0].id)
+function notifyCustomerSwitched() {
   if (items.value.length > 0) {
     appToast.info('客户已切换', '已录入的明细单价不会自动重算，如需按新客户取价请删行重录', 3500)
   }
 }
 
-function pickLedger(ledgerId: number) {
-  form.ledgerId = ledgerId
-  const ledger = ledgers.value.find(l => l.id === ledgerId)
+/** 换客户：地址清空重选；已录的明细单价不会自动重算（同一编号对不同客户是不同的价） */
+async function onCustomerChange() {
+  const customerId = form.customerId
+  selectedLedger.value = null
+  form.ledgerId = 0
+  form.recipient = ''
+  form.recipientPhone = ''
+  allLedgersArchived.value = false
+  notifyCustomerSwitched()
+  if (!customerId) return
+  // 一个客户名下的地址不多，一次取完；只有一个能开单的就直接选上——多点一次没有信息量
+  const own = await searchSalesLedgers({ customerId, includeArchived: true, limit: 100 })
+  if (form.customerId !== customerId) return
+  const usable = own.filter(l => l.status !== 'ARCHIVED')
+  if (usable.length === 1) pickLedger(usable[0])
+  else allLedgersArchived.value = own.length > 0 && usable.length === 0
+}
+
+/** 选地址 = 同时定客户：地址只属于一个客户，客户、收货人、电话都从地址账本带出 */
+function pickLedger(ledger: SalesLedgerOption | null) {
+  if (ledger && ledger.customerId !== form.customerId) {
+    const hadCustomer = form.customerId !== 0
+    form.customerId = ledger.customerId
+    if (hadCustomer) notifyCustomerSwitched()
+  }
+  selectedLedger.value = ledger
+  form.ledgerId = ledger?.id ?? 0
+  allLedgersArchived.value = false
   // 收货人和电话默认取地址账本，这张单可以单独改
   form.recipient = ledger?.recipient ?? ''
-  form.recipientPhone = ledger?.recipientPhone ?? ledger?.phone ?? ''
+  form.recipientPhone = ledger?.recipientPhone || ledger?.phone || ''
 }
 
 const warehouseOptions = computed(() => warehouses.value.map(w => ({ label: w.name, value: w.id })))
@@ -296,6 +308,10 @@ async function save(silent = false): Promise<boolean> {
 }
 
 /* ── 过账 ── */
+const postMenuItems = [
+  { label: '仅过账不打印', command: () => { void confirmPost() } },
+]
+
 async function confirmPost() {
   if (!canCreateOutbound.value) return
   const isReturn = docType.value === 'RETURN'
@@ -507,6 +523,15 @@ const returnSources = computed(() => {
   return [...seen.values()]
 })
 
+/** 退货明细每行的「来源原单」默认折叠，点行首的箭头展开。key = 明细行 id；换一张单就全部收起 */
+const expandedSources = ref<Set<number>>(new Set())
+function toggleSources(itemId: number) {
+  const next = new Set(expandedSources.value)
+  if (!next.delete(itemId)) next.add(itemId)
+  expandedSources.value = next
+}
+watch(() => order.value?.id, () => { expandedSources.value = new Set() })
+
 /** 金额（分）→「¥1,234.00」/「−¥80.00」：负号放在 ¥ 前面，冲减欠款是负数 */
 function yuan(cents: number) {
   return `${cents < 0 ? '−' : ''}¥${formatMoney(Math.abs(cents) / 100)}`
@@ -565,6 +590,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <SalesDebtBadge :order="order" />
           </div>
         </div>
+        <!-- 退货单的关联信息放在侧栏（出库单的关联区在单据正文里）；单据履历一直在最下面 -->
+        <template v-if="order && posted && order.docType === 'RETURN'">
+          <div class="sd-conn-card is-side">
+            <h4><span>关联单据</span><span class="sd-count">{{ returnSources.length }}</span></h4>
+            <div v-for="source in returnSources" :key="source.orderId" class="sd-conn-row">
+              <router-link :to="`/sales-orders/${source.orderId}`" class="sd-link tnum">{{ source.orderNo }}</router-link>
+              <span class="tnum muted">{{ source.date }}</span>
+            </div>
+            <div v-if="!returnSources.length" class="sd-conn-empty">无</div>
+          </div>
+          <SalesDebtCard class="is-side" :order="order" @act="askOffsetDebt(order)" />
+        </template>
+
         <div class="sd-side-card">
           <div class="sd-side-item">
             <span class="sd-lbl">单据履历</span>
@@ -611,14 +649,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <span>保存草稿</span>
                 <span class="sd-kbd">Ctrl+S</span>
               </Button>
-              <Button
-                size="small" :disabled="!canCreateOutbound || busy || saving"
-                :title="canCreateOutbound ? '过账后直接扣减库存' : '需要「开销售出库单」权限'"
+              <!-- 主按钮「保存并打印」、菜单「仅过账不打印」。打印还没做：目前两个入口都只走过账，打印接在主按钮上 -->
+              <SplitButton
+                size="small" :model="postMenuItems"
+                :disabled="!canCreateOutbound || busy || saving"
+                :button-props="{ title: canCreateOutbound ? '保存、过账扣减库存后打印' : '需要「开销售出库单」权限' }"
+                :menu-button-props="{ 'aria-label': '更多过账方式', title: '更多过账方式' }"
                 @click="confirmPost"
               >
-                <FluentIcon name="checkmark" :size="13" />
-                <span>过账扣减库存</span>
-              </Button>
+                <FluentIcon name="print" :size="13" />
+                <span>保存并打印</span>
+              </SplitButton>
             </template>
 
             <!-- 退货单草稿 -->
@@ -724,16 +765,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </div>
               <div class="sd-field">
                 <label>送货地址 <span class="sd-req">*</span></label>
-                <FbSearchSelect
-                  :model-value="form.ledgerId || null" :options="ledgerOptions" :allow-custom="false"
-                  :disabled="!form.customerId"
-                  :placeholder="form.customerId ? (allLedgersArchived ? '地址全部已归档' : '选择送货地址…') : '先选客户'"
-                  search-placeholder="输入地址关键字…"
-                  @update:model-value="value => pickLedger(Number(value) || 0)"
+                <SalesLedgerSelect
+                  ref="ledgerSelectRef" :selected="selectedLedger" :customer-id="form.customerId"
+                  :customer-name="selectedCustomer?.name"
+                  @pick="pickLedger"
                 />
                 <span v-if="allLedgersArchived" class="sd-desc is-err">这个客户的地址全部已归档，不能开单。请先到「地址账本」恢复，或新建地址。</span>
                 <span v-else-if="selectedLedger?.status === 'ARCHIVED'" class="sd-desc is-err">这个地址已归档，保存会被拒绝，请换一个地址。</span>
-                <span v-else class="sd-desc">欠款按地址记账、对账</span>
+                <span v-else-if="form.customerId" class="sd-desc">欠款按地址记账、对账</span>
+                <span v-else class="sd-desc">可直接搜地址、电话、收货人，客户自动带出</span>
               </div>
               <div class="sd-field">
                 <label>日期 <span class="sd-req">*</span></label>
@@ -774,63 +814,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
         <!-- ══ 查看态 ══ -->
         <template v-else-if="order">
-          <!-- 关联单据 -->
-          <section v-if="posted && order.docType !== 'REVERSAL'">
-            <div class="sd-sec-head">
-              <span>关联单据</span>
-              <span class="sd-hint">{{ order.docType === 'RETURN' ? '来源原单只用于追溯，退货不分摊到具体出库单' : '退货、红冲、欠款流水' }}</span>
-            </div>
-            <div class="sd-conn-grid">
-              <template v-if="order.docType === 'OUT'">
-                <div class="sd-conn-card">
-                  <h4>
-                    <span title="退货按地址开、不分摊到单；这里列的是把本单记为来源原单的退货单">引用本单的退货单</span>
-                    <span class="sd-count">{{ order.referencingReturns?.length ?? 0 }}</span>
-                  </h4>
-                  <div v-for="ret in order.referencingReturns ?? []" :key="ret.id" class="sd-conn-row">
-                    <router-link :to="`/sales-orders/${ret.id}`" class="sd-link tnum">{{ ret.orderNo }}</router-link>
-                    <span class="tnum muted">{{ ret.date }}</span>
-                  </div>
-                  <div v-if="!order.referencingReturns?.length" class="sd-conn-empty">没有</div>
-                </div>
-                <div class="sd-conn-card">
-                  <h4><span>红冲</span><span class="sd-count">{{ order.reversedById ? 1 : 0 }}</span></h4>
-                  <div v-if="order.reversedById" class="sd-conn-row">
-                    <router-link :to="`/sales-orders/${order.reversedById}`" class="sd-link tnum">{{ order.reversedByNo }}</router-link>
-                    <span class="muted">已冲销</span>
-                  </div>
-                  <div v-else class="sd-conn-empty">未红冲</div>
-                </div>
-              </template>
-              <div v-else class="sd-conn-card is-wide">
-                <h4><span>来源原单</span><span class="sd-count">{{ returnSources.length }}</span></h4>
-                <div v-for="source in returnSources" :key="source.orderId" class="sd-conn-row">
-                  <router-link :to="`/sales-orders/${source.orderId}`" class="sd-link tnum">{{ source.orderNo }}</router-link>
-                  <span class="tnum muted">{{ source.date }}</span>
-                </div>
-                <div v-if="!returnSources.length" class="sd-conn-empty">无</div>
-              </div>
-
-              <div class="sd-conn-card">
-                <h4><span>地址账本欠款</span><SalesDebtBadge :order="order" /></h4>
-                <div v-if="order.debtState === 'done' || order.debtState === 'hanging' || order.debtState === 'wrong'" class="sd-conn-row">
-                  <span class="muted">关联流水合计</span>
-                  <span class="tnum strong" :class="{ 'is-err-text': order.debtState !== 'done' }">{{ yuan(order.debtCents) }}</span>
-                </div>
-                <div v-if="order.debtState === 'none'" class="sd-conn-empty">
-                  <span>{{ order.docType === 'RETURN' ? '没有冲减欠款。当场退了现金的不用冲减。' : '没有记入欠款。现结的单不用记。' }}</span>
-                  <Button size="small" severity="secondary" outlined @click="order.docType === 'RETURN' ? askOffsetDebt(order) : askRecordDebt(order)">
-                    {{ order.docType === 'RETURN' ? '冲减欠款' : '记入欠款' }}
-                  </Button>
-                </div>
-                <div v-else-if="order.debtState === 'hanging'" class="sd-conn-empty is-wrong">原单已红冲，这些流水要到地址账本手工处理</div>
-                <div v-else-if="order.debtState === 'wrong'" class="sd-conn-empty is-wrong">退货应记负数，这里记成了正数</div>
-                <div v-else-if="order.debtState === 'na'" class="sd-conn-empty">不涉及欠款</div>
-              </div>
-            </div>
-          </section>
-
           <!-- 单头 -->
+          <div class="sd-sec-head"><span>客户信息</span></div>
           <section class="sd-body">
             <div class="sd-grid">
               <div class="sd-field"><label>客户</label><div class="sd-val">{{ order.customerName || '—' }}</div></div>
@@ -851,6 +836,36 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <div class="sd-field"><label>红冲原因</label><div class="sd-val">{{ order.reason || '—' }}</div></div>
               </template>
               <div v-if="order.remark" class="sd-field sd-span-3"><label>备注</label><div class="sd-val">{{ order.remark }}</div></div>
+            </div>
+          </section>
+
+          <!-- 关联单据（仅出库单）：三张卡片默认折叠，用原生 details，点标题展开。退货单的在侧栏 -->
+          <section v-if="posted && order.docType === 'OUT'">
+            <div class="sd-conn-grid">
+              <details class="sd-conn-card">
+                <summary>
+                  <h4>
+                    <span title="退货按地址开、不分摊到单；这里列的是把本单记为来源原单的退货单">引用本单的退货单</span>
+                    <span class="sd-count">{{ order.referencingReturns?.length ?? 0 }}</span>
+                  </h4>
+                </summary>
+                <div v-for="ret in order.referencingReturns ?? []" :key="ret.id" class="sd-conn-row">
+                  <router-link :to="`/sales-orders/${ret.id}`" class="sd-link tnum">{{ ret.orderNo }}</router-link>
+                  <span class="tnum muted">{{ ret.date }}</span>
+                </div>
+                <div v-if="!order.referencingReturns?.length" class="sd-conn-empty">没有</div>
+              </details>
+              <details class="sd-conn-card">
+                <summary>
+                  <h4><span>红冲</span><span class="sd-count">{{ order.reversedById ? 1 : 0 }}</span></h4>
+                </summary>
+                <div v-if="order.reversedById" class="sd-conn-row">
+                  <router-link :to="`/sales-orders/${order.reversedById}`" class="sd-link tnum">{{ order.reversedByNo }}</router-link>
+                  <span class="muted">已冲销</span>
+                </div>
+                <div v-else class="sd-conn-empty">未红冲</div>
+              </details>
+              <SalesDebtCard :order="order" @act="askRecordDebt(order)" />
             </div>
           </section>
 
@@ -900,33 +915,33 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </div>
             <div class="sd-table-scroll"><table class="sd-table">
               <colgroup>
-                <col style="width: 48px"><col style="width: 100px"><col><col style="width: 64px">
+                <col style="width: 40px"><col style="width: 44px"><col style="width: 100px"><col><col style="width: 64px">
                 <col style="width: 110px"><col style="width: 180px"><col style="width: 120px">
               </colgroup>
               <thead>
-                <tr><th class="num">#</th><th>编号</th><th>品牌 / 规格</th><th>色号</th><th class="num">退货量</th><th class="num">单价</th><th class="num">退款</th></tr>
+                <tr><th /><th class="num">#</th><th>编号</th><th>品牌 / 规格</th><th>色号</th><th class="num">退货量</th><th class="num">单价</th><th class="num">退款</th></tr>
               </thead>
               <tbody>
                 <template v-for="(item, index) in order.items ?? []" :key="item.id">
                   <tr>
+                    <td>
+                      <button type="button" class="expand" :title="expandedSources.has(item.id) ? '收起来源原单' : '展开来源原单'" @click="toggleSources(item.id)">
+                        <FluentIcon :name="expandedSources.has(item.id) ? 'chevron-down' : 'chevron-right'" :size="12" />
+                      </button>
+                    </td>
                     <td class="num muted">{{ index + 1 }}</td>
                     <td class="strong tnum">{{ item.code }}</td>
                     <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
                     <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ item.colorCode }}</span></td>
                     <td class="num is-back">+{{ item.qty }} <span class="muted">{{ item.unit }}</span></td>
-                    <td class="num">
-                      <span class="sd-price">
-                        ¥{{ formatMoney(item.priceCents / 100) }}
-                        <span v-if="chipOf(item)" class="sd-chip" :class="`is-${chipOf(item)!.tone}`" :title="chipOf(item)!.title || undefined">{{ chipOf(item)!.label }}</span>
-                      </span>
-                    </td>
+                    <td class="num">¥{{ formatMoney(item.priceCents / 100) }}</td>
                     <td class="num strong">−¥{{ formatMoney(item.amountCents / 100) }}</td>
                   </tr>
-                  <tr class="is-sub">
+                  <tr v-if="expandedSources.has(item.id)" class="is-sub">
                     <td />
-                    <td colspan="6">
+                    <td colspan="7">
                       <div class="sd-alloc">
-                        <div class="sd-alloc-title">来源原单（这个地址卖出过该编号色号的出库单，最近的在前 · 只用于追溯，不分摊）</div>
+                        <div class="sd-alloc-title">来源原单</div>
                         <div v-for="source in item.sources ?? []" :key="source.orderId" class="sd-alloc-line">
                           <router-link :to="`/sales-orders/${source.orderId}`" class="sd-link tnum">{{ source.orderNo }}</router-link>
                           <span class="muted">{{ source.date }}</span>
@@ -1011,4 +1026,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .sd-select { width: 100%; }
 .sd-actions :deep(.p-button) { gap: 6px; }
 .sd-actions .sd-kbd { margin-left: 2px; }
+
+.expand {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-3);
+  cursor: pointer;
+}
+.expand:hover { background: var(--fui-neutral-hover); }
 </style>

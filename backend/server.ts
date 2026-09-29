@@ -44,6 +44,7 @@ import {
   getSalesStats,
   postSalesOrder,
   searchSalesGoods,
+  searchSalesLedgers,
   updateSalesOrder,
   voidSalesOrder,
   addGoodsSpec,
@@ -1011,6 +1012,22 @@ async function routeProtectedRequest(
         readOptionalNumber(url.searchParams.get('customerId')),
         readOptionalNumber(url.searchParams.get('warehouseId')),
       ),
+    })
+    return
+  }
+
+  // 送货地址搜索：只回前 N 条，不整表下发（排在 /api/sales-orders/:id 之前，否则被那条前缀路由吃掉）
+  if (req.method === 'GET' && pathname === '/api/sales-orders/ledgers') {
+    requireAuth(req)
+    sendJson(res, 200, {
+      ok: true,
+      data: searchSalesLedgers(context.db, {
+        keyword: url.searchParams.get('keyword'),
+        customerId: readOptionalNumber(url.searchParams.get('customerId')),
+        ledgerId: readOptionalNumber(url.searchParams.get('ledgerId')),
+        includeArchived: url.searchParams.get('includeArchived') === '1',
+        limit: readOptionalNumber(url.searchParams.get('limit')),
+      }),
     })
     return
   }

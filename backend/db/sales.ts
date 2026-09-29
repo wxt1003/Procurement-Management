@@ -624,6 +624,8 @@ export interface SalesGoodsOption {
   goodsId: number
   code: string
   brand: string
+  /** 商品档案上的供货商名，没关联供货商为空串 */
+  supplierName: string
   spec: string
   unit: string
   colorCode: string
@@ -633,6 +635,87 @@ export interface SalesGoodsOption {
   priceCents: number | null
   priceSource: PriceSource
   priceSourceNote: string
+}
+
+export interface SalesLedgerOption {
+  id: number
+  customerId: number
+  customer: string
+  /** 客户电话（debt_customers.phone）；地址自己的电话是 recipientPhone */
+  phone: string
+  address: string
+  recipient: string
+  recipientPhone: string
+  status: 'ACTIVE' | 'ARCHIVED'
+}
+
+export interface SalesLedgerSearch {
+  keyword?: unknown
+  customerId?: number
+  /** 按 id 精确取一个（不受归档过滤影响），用来回显草稿已经挂着的地址 */
+  ledgerId?: number
+  includeArchived?: boolean
+  limit?: number
+}
+
+const LEDGER_SEARCH_DEFAULT_LIMIT = 30
+const LEDGER_SEARCH_MAX_LIMIT = 100
+
+/** LIKE 里的 % _ \ 按字面找，别让用户输入的下划线变成通配符 */
+const likeLiteral = (text: string) => `%${text.replace(/[\\%_]/g, ch => `\\${ch}`)}%`
+
+/**
+ * 开单 / 退货时搜送货地址。地址是主入口：业务上是拿地址或电话找人，不是先想到客户名。
+ *
+ * 地址、收货人、地址电话、客户名、客户电话都能搜；空格分隔的多个词要同时命中（每个词各自在这五项里找）。
+ * **只回前 N 条**——地址账本会有几百上千个，不能整表下发给下拉。没有关键词时回最近建的。
+ * 已归档的默认不回（归档账本记不了欠款，库存却照扣）；退货单传 includeArchived。
+ */
+export function searchSalesLedgers(db: AppDatabase, search: SalesLedgerSearch = {}): SalesLedgerOption[] {
+  const ledgerId = readPositiveNumber(search.ledgerId) ?? 0
+  const customerId = readPositiveNumber(search.customerId) ?? 0
+  const limit = Math.min(LEDGER_SEARCH_MAX_LIMIT, Math.max(1, Math.floor(Number(search.limit)) || LEDGER_SEARCH_DEFAULT_LIMIT))
+  const tokens = String(search.keyword ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 6)
+
+  const where: string[] = []
+  const params: unknown[] = []
+  if (ledgerId) {
+    where.push('l.id = ?')
+    params.push(ledgerId)
+  } else {
+    if (customerId) {
+      where.push('l.customer_id = ?')
+      params.push(customerId)
+    }
+    if (!search.includeArchived) where.push("UPPER(COALESCE(l.status, 'ACTIVE')) <> 'ARCHIVED'")
+    for (const token of tokens) {
+      const like = likeLiteral(token)
+      where.push(`(l.address LIKE ? ESCAPE '\\' OR l.recipient LIKE ? ESCAPE '\\' OR l.recipient_phone LIKE ? ESCAPE '\\'
+        OR c.name LIKE ? ESCAPE '\\' OR c.phone LIKE ? ESCAPE '\\')`)
+      params.push(like, like, like, like, like)
+    }
+  }
+
+  const rows = db.prepare(`
+    SELECT l.id, l.customer_id, l.address, l.recipient, l.recipient_phone, l.status,
+           c.name AS customer, c.phone
+    FROM debt_ledgers l
+    JOIN debt_customers c ON c.id = l.customer_id
+    ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+    ORDER BY l.id DESC
+    LIMIT ?
+  `).all(...params, limit) as Record<string, unknown>[]
+
+  return rows.map(row => ({
+    id: Number(row.id),
+    customerId: Number(row.customer_id),
+    customer: String(row.customer ?? ''),
+    phone: String(row.phone ?? ''),
+    address: String(row.address ?? ''),
+    recipient: String(row.recipient ?? ''),
+    recipientPhone: String(row.recipient_phone ?? ''),
+    status: String(row.status ?? 'ACTIVE').toUpperCase() === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
+  }))
 }
 
 /**
@@ -652,9 +735,10 @@ export function searchSalesGoods(
   const wh = readPositiveNumber(warehouseId) ?? getDefaultWarehouseId(db)
 
   const rows = db.prepare(`
-    SELECT g.id AS goods_id, g.code, g.brand, g.spec, g.unit,
+    SELECT g.id AS goods_id, g.code, g.brand, g.spec, g.unit, COALESCE(s.name, '') AS supplier_name,
            b.color_code, b.qty, COALESCE(l.location, '') AS location
     FROM goods g
+    LEFT JOIN suppliers s ON s.id = g.supplier_id
     LEFT JOIN stock_balances b ON b.goods_id = g.id AND b.warehouse_id = ?
     LEFT JOIN stock_batch_locations l
       ON l.goods_id = b.goods_id AND l.color_code = b.color_code AND l.warehouse_id = b.warehouse_id
@@ -675,6 +759,7 @@ export function searchSalesGoods(
       goodsId,
       code: String(row.code ?? ''),
       brand: String(row.brand ?? ''),
+      supplierName: String(row.supplier_name ?? ''),
       spec: String(row.spec ?? ''),
       unit: String(row.unit ?? ''),
       colorCode: String(row.color_code ?? '') || normalizeColorCode(''),

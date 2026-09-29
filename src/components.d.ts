@@ -92,6 +92,8 @@ declare module 'vue' {
     RouterView: typeof import('vue-router')['RouterView']
     SalarySummaryPrintSheet: typeof import('./components/attendance/SalarySummaryPrintSheet.vue')['default']
     SalesDebtBadge: typeof import('./components/sales/SalesDebtBadge.vue')['default']
+    SalesDebtCard: typeof import('./components/sales/SalesDebtCard.vue')['default']
+    SalesLedgerSelect: typeof import('./components/sales/SalesLedgerSelect.vue')['default']
     SalesOrderItemsEditor: typeof import('./components/sales/SalesOrderItemsEditor.vue')['default']
     SalesStatusDot: typeof import('./components/sales/SalesStatusDot.vue')['default']
     SearchBox: typeof import('./components/common/SearchBox.vue')['default']

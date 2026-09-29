@@ -12,7 +12,7 @@
  *   一车货多半放一处，卡片头有「全部放到…」一次设好
  *
  * 2026-09-28 按重做后的原型换版式：每车自带表头（不再全页共用一条），
- * 卡片头灰底，差异原因是整行的黄色通栏，每行末尾「到进货记录修改」。
+ * 卡片头灰底，差异原因是整行的黄色通栏（选项是胶囊），收货差异右对齐，每行末尾「到进货记录修改」。
  */
 import { computed, nextTick, reactive } from 'vue'
 import { useRouter } from 'vue-router'
@@ -327,7 +327,7 @@ function onKeydown(event: KeyboardEvent) {
         </span>
         <span class="r">应收量</span>
         <span class="r">实收数量</span>
-        <span class="pad-l">收货差异</span>
+        <span class="r pad-r">收货差异</span>
         <template v-if="canViewCost">
           <span class="r">入库成本单价</span>
           <span class="r">入库金额</span>
@@ -471,7 +471,7 @@ function onKeydown(event: KeyboardEvent) {
         </div>
 
         <!-- 差异原因：有差异才展开 -->
-        <div v-if="canApprove" class="reason" :class="{ 'is-done': !!draftOf(line).diffReason }">
+        <div v-if="canApprove" class="reason">
           <div class="reason-box">
             <span class="reason-label">{{ draftOf(line).diffReason ? '差异原因：' : '差异原因必选：' }}</span>
             <button
@@ -535,11 +535,11 @@ function onKeydown(event: KeyboardEvent) {
 .muted { color: var(--fui-text-3); }
 .is-brand { color: var(--fui-brand); font-weight: 600; }
 
-/* ── 卡片头：通透白底、左右刚性锚定（绝不折行乱跳） ── */
+/* ── 卡片头：灰底（原型 surface-subtle）、左右刚性锚定（绝不折行乱跳） ── */
 .truck-head {
   display: flex; align-items: center; justify-content: space-between;
   padding: 8px 16px 8px 12px;
-  background: var(--fui-neutral-bg-1);
+  background: var(--fui-neutral-bg-2);
   border-bottom: 1px solid var(--fui-stroke-2);
 }
 .truck.is-collapsed .truck-head, .truck.is-done .truck-head { border-bottom: none; }
@@ -613,7 +613,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 .thead .r { text-align: right; }
 .thead .pad { padding-left: 8px; }
-.thead .pad-l { padding-left: 10px; }
+.thead .pad-r { padding-right: 8px; }
 .col-link {
   border: none; background: transparent; padding: 0; cursor: pointer;
   font-family: inherit; font-size: 11px; font-weight: 600; color: var(--fui-brand);
@@ -636,6 +636,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 .line:hover { background: var(--fui-neutral-hover); }
 .line-wrap:last-child .line, .line-wrap.has-reason .line { border-bottom: none; }
+.line-wrap.has-reason:last-child .reason { border-bottom: none; }
 .line-wrap.is-off .line > *:not(:first-child) { opacity: .45; }
 .chk { width: 16px; height: 16px; margin: 0; accent-color: var(--fui-brand); cursor: pointer; }
 .code { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -688,37 +689,31 @@ function onKeydown(event: KeyboardEvent) {
 .fld.is-adj { border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); }
 .fld.is-err { border-color: var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 
-.diff { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding-left: 10px; font-size: 12px; }
+/* 收货差异右对齐（原型 .r），紧挨着实收数量 */
+.diff { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 0; padding-right: 8px; font-size: 12px; text-align: right; }
 .diff .d1 { font-weight: 600; color: var(--fui-warning-fg); }
 .diff .d1.is-err { color: var(--fui-danger-fg); font-weight: 600; }
 .diff .d2 { font-size: 11px; color: var(--fui-text-3); }
 
 
-/* ── 差异原因：行内轻量辅助条，告别大黄通栏 ── */
+/* ── 差异原因：整行黄色通栏（原型 reason-subrow），有差异才显示；选完原因后通栏还在，标签改成「差异原因：」 ── */
 .reason {
   display: none;
-  padding: 5px 14px 5px 44px;
-  background: var(--fui-neutral-bg-2);
-  border-top: 1px dashed var(--fui-stroke-2);
-  border-bottom: 1px solid var(--fui-stroke-subtle);
-}
-.reason.is-done {
-  background: var(--fui-neutral-bg-1);
-  border-top: 1px solid var(--fui-stroke-subtle);
+  padding: 6px 14px 6px 44px;
+  background: var(--fui-warning-bg);
+  border-bottom: 1px solid var(--fui-warning-stroke);
 }
 .line-wrap.has-reason .reason { display: block; }
-.line-wrap:last-child .reason { border-bottom: none; }
-.reason-box { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 11.5px; color: var(--fui-text-2); }
-.reason-label { font-weight: 600; color: var(--fui-warning-fg); margin-right: 2px; }
-.reason.is-done .reason-label { color: var(--fui-text-3); font-weight: 500; }
+.reason-box { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 11.5px; color: var(--fui-text-2); }
+.reason-label { font-weight: 600; color: var(--fui-warning-fg); }
 .chip {
-  height: 21px; padding: 0 8px; border-radius: var(--fui-radius-sm, 3px);
+  height: 22px; padding: 0 9px; border-radius: 9999px;
   border: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-1);
-  font-family: inherit; font-size: 11.5px; color: var(--fui-text-2); cursor: pointer;
+  font-family: inherit; font-size: 11.5px; color: var(--fui-text-1); cursor: pointer;
   transition: all .1s ease;
 }
-.chip:hover { border-color: var(--fui-stroke-1); color: var(--fui-text-1); }
-.chip.on { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand, #fff); font-weight: 500; }
+.chip:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
+.chip.on { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand, #fff); font-weight: 600; }
 .reason-hint { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--fui-text-3); }
 
 .spin { animation: truck-spin 1s linear infinite; }
