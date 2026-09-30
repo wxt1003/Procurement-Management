@@ -66,7 +66,7 @@ const props = withDefaults(defineProps<{
   background: var(--fui-neutral-bg-1, #FFFFFF);
   box-shadow: var(--fui-shadow-card, 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04));
   transition: box-shadow 0.15s ease, border-color 0.15s ease;
-  font-family: var(--fui-font-base, "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif);
+  font-family: var(--fui-font-base, "Segoe UI", -apple-system, BlinkMacSystemFont, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif);
 }
 
 .pm-kpi-card:hover {

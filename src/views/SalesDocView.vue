@@ -845,11 +845,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </div>
               <div class="sd-field">
                 <label>收货人</label>
-                <input v-model="form.recipient" class="sd-input" placeholder="默认取地址账本">
+                <input v-model="form.recipient" class="sd-input" placeholder="">
               </div>
               <div class="sd-field">
                 <label>收货电话</label>
-                <input v-model="form.recipientPhone" class="sd-input tnum" placeholder="默认取地址账本">
+                <input v-model="form.recipientPhone" class="sd-input tnum" placeholder="">
               </div>
               <div class="sd-field">
                 <label>出库仓库</label>

@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>界面字体对比 · 原型</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<!-- MiSans、思源黑体走 CDN（按字符范围分块，只下载用到的字）；需要联网 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/misans@5.0.0/lib/Normal/MiSans-Regular.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/misans@5.0.0/lib/Normal/MiSans-Medium.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/misans@5.0.0/lib/Normal/MiSans-Demibold.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-sc@5.3.0/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-sc@5.3.0/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-sc@5.3.0/600.css">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   界面字体对比：同一块「采购入库」指标条 + 明细表 + 字号阶梯，换 6 种字体并排看。
+   · 指标条的字号、颜色、间距照抄 src/views/StockInboundView.vue 的 .kpi-* 样式；
+   · 顶部两个开关只改「小字字号」和「标签颜色」，用来区分是字体的问题还是字号的问题；
+   · 每张卡片右上角检测字体是否真的加载上，没加载上的会退回系统字体，对比就不作数。
+   颜色全部引用 fluent-tokens。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* 2026-09-30 已选定 HarmonyOS Sans SC 并替换全局字体：这里直接用项目打包的 woff2（官方 v2.400，带真正的半粗）。
+   苹方的字体文件已从项目移除（macOS 系统字体，不应随软件分发），苹方卡片在 Windows 上会显示「未加载」 */
+@font-face { font-family: 'Cmp HarmonyOS'; src: url('../../../src/assets/fonts/HarmonyOSSansSC-Regular.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'Cmp HarmonyOS'; src: url('../../../src/assets/fonts/HarmonyOSSansSC-Medium.woff2') format('woff2'); font-weight: 500; }
+@font-face { font-family: 'Cmp HarmonyOS'; src: url('../../../src/assets/fonts/HarmonyOSSansSC-Semibold.woff2') format('woff2'); font-weight: 600; }
+@font-face { font-family: 'Cmp HarmonyOS'; src: url('../../../src/assets/fonts/HarmonyOSSansSC-Bold.woff2') format('woff2'); font-weight: 700; }
+
+:root {
+  /* 两个开关改的就是这三个变量 */
+  --fc-lbl-size: 11.5px;
+  --fc-sub-size: 11px;
+  --fc-lbl-color: var(--fui-text-3);
+}
+:root.size-12 { --fc-lbl-size: 12px; --fc-sub-size: 12px; }
+:root.lbl-dark { --fc-lbl-color: var(--fui-text-2); }
+
+.fc-wrap { max-width: 1280px; margin: 0 auto; padding: 16px; }
+.fc-toolbar {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+  margin-bottom: 14px; padding: 10px 14px;
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: 8px;
+  box-shadow: var(--fui-shadow-subtle);
+  font-family: "Microsoft YaHei UI", sans-serif; font-size: 13px;
+}
+.fc-toolbar b { font-weight: 600; color: var(--fui-text-1); }
+.fc-seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2); border-radius: 6px; }
+.fc-seg button { height: 26px; padding: 0 12px; border: none; border-radius: 4px; background: transparent; color: var(--fui-text-3); font: inherit; font-size: 12.5px; cursor: pointer; }
+.fc-seg button.on { background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-weight: 600; box-shadow: var(--fui-shadow-subtle); }
+.fc-hint { font-size: 12px; color: var(--fui-text-3); }
+
+.fc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.fc-card { padding: 14px 16px 16px; background: var(--fui-neutral-bg-3); border: 1px solid var(--fui-stroke-2); border-radius: 8px; }
+.fc-card-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; font-family: "Microsoft YaHei UI", sans-serif; }
+.fc-card-head h3 { margin: 0; font-size: 14px; font-weight: 700; color: var(--fui-text-1); }
+.fc-card-head .meta { font-size: 11.5px; color: var(--fui-text-3); }
+.fc-card-head .state { margin-left: auto; padding: 1px 8px; border-radius: 9999px; font-size: 11px; font-weight: 600; }
+.state.is-ok { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.state.is-bad { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.state.is-wait { background: var(--fui-neutral-bg-1); color: var(--fui-text-3); }
+.fc-sample { display: flex; flex-direction: column; gap: 10px; -webkit-font-smoothing: antialiased; }
+
+/* ── 指标条：照抄 StockInboundView.vue 的 .kpi-*，只把小字字号 / 标签颜色换成变量 ── */
+.kpi-strip {
+  display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+  padding: 8px 16px;
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md, 6px); box-shadow: 0 1px 2px rgba(0, 0, 0, .02);
+}
+.kpi-unit { display: flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--fui-text-2); }
+.kpi-unit .lbl { font-size: var(--fc-lbl-size); color: var(--fc-lbl-color); }
+.kpi-unit .val { font-size: 13.5px; font-weight: 600; color: var(--fui-text-1); display: inline-flex; align-items: baseline; gap: 2px; }
+.kpi-unit .val b { font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
+.kpi-unit .val small { font-size: var(--fc-sub-size); font-weight: 400; color: var(--fui-text-3); margin-left: 1px; }
+.kpi-unit .val .warn { color: var(--fui-warning-fg); }
+.kpi-unit .sub { font-size: var(--fc-sub-size); color: var(--fui-text-3); }
+.kpi-unit .sub.warn { color: var(--fui-warning-fg); font-weight: 500; }
+.kpi-unit .action-hint { color: var(--fui-brand); }
+.kpi-sep { width: 1px; height: 16px; background-color: var(--fui-stroke-2); flex-shrink: 0; }
+
+/* ── 明细表：入库卡片里的一段 ── */
+.fc-table { width: 100%; border-collapse: collapse; background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: 6px; overflow: hidden; font-size: 13px; }
+.fc-table th { height: 30px; padding: 0 10px; border-bottom: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); color: var(--fui-text-3); font-size: var(--fc-lbl-size); font-weight: 500; text-align: left; }
+.fc-table td { height: 34px; padding: 0 10px; border-bottom: 1px solid var(--fui-stroke-subtle); color: var(--fui-text-2); }
+.fc-table tr:last-child td { border-bottom: none; }
+.fc-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.fc-table .strong { color: var(--fui-text-1); font-weight: 600; }
+.fc-table .muted { color: var(--fui-text-3); font-size: var(--fc-sub-size); }
+.fc-batch { display: inline-block; padding: 0 6px; border: 1px solid var(--fui-brand-border); border-radius: 3px; background: var(--fui-brand-subtle); color: var(--fui-brand); font-size: var(--fc-sub-size); font-weight: 600; }
+.fc-batch.is-df { border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-2); color: var(--fui-text-3); }
+
+/* ── 字号阶梯 ── */
+.fc-ladder { display: grid; grid-template-columns: 52px repeat(3, minmax(0, 1fr)); gap: 4px 12px; padding: 10px 12px; background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: 6px; color: var(--fui-text-1); }
+.fc-ladder .h { font-family: "Microsoft YaHei UI", sans-serif; font-size: 11px; color: var(--fui-text-3); }
+.fc-ladder .px { font-family: "Microsoft YaHei UI", sans-serif; font-size: 11px; color: var(--fui-text-3); align-self: center; }
+.fc-ladder .cell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+
+.fc-notes { margin-top: 18px; }
+.fc-notes table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.fc-notes th, .fc-notes td { padding: 7px 10px; border-bottom: 1px solid var(--fui-stroke-subtle); text-align: left; vertical-align: top; }
+.fc-notes th { color: var(--fui-text-3); font-weight: 500; }
+
+@media (max-width: 1100px) { .fc-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="pt-bar">
+  <h1>进销存 · 界面字体对比</h1>
+  <span class="pt-milestone">小字发虚：是字号还是字体</span>
+  <span class="pt-spacer"></span>
+  <a href="index.html">← 返回原型目录</a>
+</div>
+
+<div class="fc-wrap">
+  <div class="pt-note">
+    <p><strong>怎么看：</strong>在这台电脑上用 <b>100% 缩放</b>打开（浏览器 Ctrl+0），重点看每张卡片指标条里的浅灰小字——「待审车次」「(5 行)」「入库成本 ¥…」「查看台账 →」。
+    先用上面两个开关把字号调成 12px、标签加深，看看光改字号够不够；不够再比字体。</p>
+    <p>每张卡片右上角写着字体是否加载成功。<b>MiSans、思源黑体需要联网</b>（从 jsDelivr 取）；HarmonyOS Sans 用的是项目打包的字体文件。</p>
+    <p><b>结论（2026-09-30）：选定 HarmonyOS Sans SC</b>，已替换全局字体；600 用官方新版自带的半粗，打包完整字库，苹方与未使用的 MiSans 文件已删除。</p>
+  </div>
+
+  <div class="fc-toolbar">
+    <span><b>小字字号</b></span>
+    <div class="fc-seg" data-toggle="size-12">
+      <button type="button" class="on" data-value="off">现状 11～11.5px</button>
+      <button type="button" data-value="on">建议 12px</button>
+    </div>
+    <span><b>标签颜色</b></span>
+    <div class="fc-seg" data-toggle="lbl-dark">
+      <button type="button" class="on" data-value="off">现状（text-3 浅灰）</button>
+      <button type="button" data-value="on">加深一档（text-2）</button>
+    </div>
+    <span class="fc-hint">只影响小字；数字、正文字号不变</span>
+  </div>
+
+  <div id="grid" class="fc-grid"></div>
+
+  <div class="pt-note fc-notes">
+    <p><strong>设计说明 · 候选字体</strong></p>
+    <table>
+      <thead><tr><th style="width: 150px">字体</th><th style="width: 90px">来源</th><th style="width: 190px">授权</th><th>要点</th></tr></thead>
+      <tbody>
+        <tr><td>苹方（现状）</td><td>项目打包</td><td>苹果系统字体，单独分发有授权风险</td><td>macOS 字体，没有针对 Windows 做小字号微调；11～12px 容易发虚</td></tr>
+        <tr><td>微软雅黑 UI</td><td>Windows 自带</td><td>系统字体，不打包就没有问题</td><td>专门为 Windows 屏幕做过微调，小字最清楚；造型偏老，只有常规 / 粗体</td></tr>
+        <tr><td>Segoe UI + 微软雅黑 UI</td><td>Windows 自带</td><td>同上</td><td>英文和数字走 Segoe UI，中文落到微软雅黑；数字观感更现代</td></tr>
+        <tr><td>HarmonyOS Sans SC ✔</td><td>已打包</td><td>华为提供，可免费商用（遵守许可协议）</td><td>风格接近苹方；官方 v2.400 简体版带半粗；完整字库转 woff2 后每个字重约 4.3MB</td></tr>
+        <tr><td>MiSans</td><td>需打包</td><td>小米提供，可免费商用（遵守许可协议）</td><td>为屏幕设计，字重齐全</td></tr>
+        <tr><td>思源黑体 / Noto Sans SC</td><td>需打包</td><td>SIL OFL，最宽松</td><td>字形规范、字重齐全；完整字库很大，需要裁剪</td></tr>
+      </tbody>
+    </table>
+    <p style="margin-top: 8px">HarmonyOS Sans 已改用华为开发者网站的官方包；MiSans 仍取自第三方 npm 包（misans@5.0.0），只用于本地对比。</p>
+  </div>
+</div>
+
+<script>
+/* 候选字体。stack 就是这张卡片整块的 font-family；probe 用来检测字体是否真的加载上 */
+const FONTS = [
+  { name: '苹方（已移除）', meta: '字体文件已从项目移除 · 仅 macOS 自带', stack: "'PingFang SC', sans-serif", probe: 'PingFang SC' },
+  { name: '微软雅黑 UI', meta: 'Windows 自带', stack: "'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif", probe: 'Microsoft YaHei UI' },
+  { name: 'Segoe UI + 微软雅黑 UI', meta: 'Windows 自带 · 英文数字走 Segoe UI', stack: "'Segoe UI', 'Microsoft YaHei UI', sans-serif", probe: 'Segoe UI' },
+  { name: 'HarmonyOS Sans SC', meta: '✔ 已选定 · 项目打包 v2.400', stack: "'Cmp HarmonyOS', sans-serif", probe: 'Cmp HarmonyOS' },
+  { name: 'MiSans', meta: '需打包 · CDN', stack: "MiSans, sans-serif", probe: 'MiSans' },
+  { name: '思源黑体 / Noto Sans SC', meta: '需打包 · CDN', stack: "'Noto Sans SC', sans-serif", probe: 'Noto Sans SC' },
+]
+
+/* 样本数据取自采购入库页的真实形态 */
+const KPI = `
+  <section class="kpi-strip">
+    <div class="kpi-unit">
+      <span class="lbl">待审车次</span>
+      <span class="val"><b>3</b><small>车</small></span>
+      <span class="sub">(5 行)</span>
+      <span class="sub warn">积压 2 天</span>
+    </div>
+    <div class="kpi-sep"></div>
+    <div class="kpi-unit">
+      <span class="lbl">待验收入库总量</span>
+      <span class="val"><b>1,280</b><small>片</small></span>
+      <span class="sub">入库成本 ¥5,888.00</span>
+    </div>
+    <div class="kpi-sep"></div>
+    <div class="kpi-unit">
+      <span class="lbl">新批次待确认</span>
+      <span class="val"><b class="warn">2</b><small>行</small></span>
+      <span class="sub action-hint">点击定位确认</span>
+    </div>
+    <div class="kpi-sep"></div>
+    <div class="kpi-unit">
+      <span class="lbl">今日已过账</span>
+      <span class="val"><b>4</b><small>单</small></span>
+      <span class="sub action-hint">1,025 片 · 查看台账 →</span>
+    </div>
+  </section>`
+
+const TABLE = `
+  <table class="fc-table">
+    <thead><tr><th>编号</th><th>规格</th><th>批次</th><th class="num">实收</th><th class="num">入库单价</th><th class="num">金额</th></tr></thead>
+    <tbody>
+      <tr><td class="strong">84301</td><td>400*800 <span class="muted">路易多拉</span></td><td><span class="fc-batch">2605</span></td><td class="num">285 <span class="muted">片</span></td><td class="num">¥4.60</td><td class="num strong">¥1,311.00</td></tr>
+      <tr><td class="strong">48006</td><td>400*800 <span class="muted">路易多拉</span></td><td><span class="fc-batch is-df">DF</span></td><td class="num">240 <span class="muted">片</span></td><td class="num">¥4.60</td><td class="num strong">¥1,104.00</td></tr>
+      <tr><td class="strong">126M05</td><td>600*1200 <span class="muted">大竹华亿陶</span></td><td><span class="fc-batch">A2</span></td><td class="num">60 <span class="muted">片</span></td><td class="num">¥12.00</td><td class="num strong">¥720.00</td></tr>
+    </tbody>
+  </table>`
+
+const LADDER_TEXT = '待审车次 1,280 片'
+const LADDER = `
+  <div class="fc-ladder">
+    <span class="h"></span><span class="h">常规 400</span><span class="h">中等 500</span><span class="h">半粗 600</span>
+    ${[11, 11.5, 12, 13, 14].map(px => `
+      <span class="px">${px}px</span>
+      ${[400, 500, 600].map(w => `<span class="cell" style="font-size:${px}px;font-weight:${w}">${LADDER_TEXT}</span>`).join('')}
+    `).join('')}
+  </div>`
+
+const grid = document.getElementById('grid')
+grid.innerHTML = FONTS.map((font, i) => `
+  <section class="fc-card">
+    <div class="fc-card-head">
+      <h3>${font.name}</h3><span class="meta">${font.meta}</span>
+      <span class="state is-wait" id="state-${i}">检测中…</span>
+    </div>
+    <div class="fc-sample" style="font-family:${font.stack}">${KPI}${TABLE}${LADDER}</div>
+  </section>`).join('')
+
+/* 字体是否真的在用：先等页面里用到的字加载完（CDN 慢时最多等 8 秒），再逐个查。系统字体查的是本机有没有装 */
+Promise.race([document.fonts.ready, new Promise(resolve => setTimeout(resolve, 8000))]).then(async () => {
+  for (const [i, font] of FONTS.entries()) {
+    const el = document.getElementById(`state-${i}`)
+    let ok = false
+    try {
+      await document.fonts.load(`400 14px "${font.probe}"`, '待审车次1280')
+      ok = document.fonts.check(`400 14px "${font.probe}"`, '待审车次') && isInstalled(font.probe)
+    } catch { ok = false }
+    el.className = `state ${ok ? 'is-ok' : 'is-bad'}`
+    el.textContent = ok ? '已加载' : '未加载（在用系统替代字体）'
+  }
+})
+
+/* document.fonts.check 对没装的本机字体也会返回 true，所以再量一次宽度：和兜底字体一样宽就是没装 */
+function isInstalled(family) {
+  const canvas = isInstalled.canvas ||= document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  const sample = '待审车次 1,280 片 ¥4,386.50 WMwi'
+  return ['monospace', 'serif'].some(base => {
+    ctx.font = `20px ${base}`
+    const a = ctx.measureText(sample).width
+    ctx.font = `20px "${family}", ${base}`
+    return ctx.measureText(sample).width !== a
+  })
+}
+
+/* 顶部两个开关 */
+for (const seg of document.querySelectorAll('.fc-seg')) {
+  seg.addEventListener('click', event => {
+    const button = event.target.closest('button')
+    if (!button) return
+    for (const b of seg.querySelectorAll('button')) b.classList.toggle('on', b === button)
+    document.documentElement.classList.toggle(seg.dataset.toggle, button.dataset.value === 'on')
+  })
+}
+</script>
+</body>
+</html>

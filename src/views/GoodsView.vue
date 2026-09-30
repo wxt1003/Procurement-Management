@@ -1279,7 +1279,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 .fb-goods-form-dialog,
 .goods-action-menu {
   --fui-shadow-card: 0 0 2px rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .14);
-  --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif);
+  --fui-font-base: var(--font-ui, "HarmonyOS Sans SC", "Microsoft YaHei UI", sans-serif);
 }
 
 .fb-goods-form-dialog .fb-btn {

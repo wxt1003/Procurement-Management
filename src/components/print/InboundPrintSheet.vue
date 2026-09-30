@@ -18,7 +18,7 @@ const props = defineProps<{ order: StockInboundOrder }>()
 const { companyInfo, settings } = useDocPrint()
 
 const isIn = computed(() => props.order.docType === 'IN')
-const title = computed(() => ({ IN: '采 购 入 库 单', RETURN: '采 购 退 货 单', REVERSAL: '入 库 红 冲 单' }[props.order.docType] ?? '采 购 入 库 单'))
+const title = computed(() => ({ IN: '采购入库单', RETURN: '采购退货单', REVERSAL: '入库红冲单' }[props.order.docType] ?? '采购入库单'))
 const copies = computed(() => copyLabels('inbound', settings.value.copies))
 const items = computed(() => props.order.items ?? [])
 /** 后端脱敏后 price 是 null（类型上写的是 number） */
@@ -46,10 +46,17 @@ const diffText = (qty: number) => (qty === 0 ? '—' : qty > 0 ? `+${qty}` : Str
         v-for="copy in copies" :key="copy" class="dp-page"
         :class="{ 'is-a5': settings.paper === 'A5' }"
       >
+        <!-- 抬头照报价单：左公司、右单据名，下压一条深色线 -->
         <header class="dp-head">
-          <h1 class="dp-title">{{ title }}</h1>
-          <div class="dp-company">{{ companyInfo.name }} · {{ order.warehouseName }}</div>
-          <span v-if="copy" class="dp-copy">{{ copy }}</span>
+          <div class="dp-brand">
+            <h1 class="dp-company-name">{{ companyInfo.name }}</h1>
+            <p v-if="companyInfo.contact" class="dp-company">{{ companyInfo.contact }}</p>
+            <p class="dp-company is-sub">{{ order.warehouseName }}</p>
+          </div>
+          <div class="dp-head-right">
+            <strong class="dp-title">{{ title }}</strong>
+            <span v-if="copy" class="dp-copy">{{ copy }}</span>
+          </div>
         </header>
 
         <div class="dp-info">

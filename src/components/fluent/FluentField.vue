@@ -92,7 +92,7 @@ const stateClass = computed(() => {
   gap: 4px;
   width: 100%;
   box-sizing: border-box;
-  font-family: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  font-family: var(--font-ui, "HarmonyOS Sans SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
 }
 
 /* ── Sizes ── */

@@ -1,29 +1,33 @@
-/* ─── Local PingFang SC Font Declarations ─── */
+/* ─── 界面字体：HarmonyOS Sans SC（鸿蒙黑体，v2.400）──────────────────────────
+   2026-09-30 替换原来打包的苹方（PingFang SC）：苹方是 macOS 系统字体，不应随软件分发；
+   在字体对比页（specs/002-inventory/prototypes/font-compare.html）里选定。
+   打包完整字库（不裁字），客户名、地址里的生僻字也能显示。来源与授权见 assets/fonts/HarmonyOS-Sans-NOTICE.md。
+   只打包 400 / 500 / 600 / 700 四个字重；300（全项目 1 处）会就近落到 400。 */
 @font-face {
-  font-family: 'PingFang SC';
-  src: url('../assets/fonts/PingFangSC-Light.woff2') format('woff2');
-  font-weight: 300;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'PingFang SC';
-  src: url('../assets/fonts/PingFangSC-Regular.woff2') format('woff2');
+  font-family: 'HarmonyOS Sans SC';
+  src: url('../assets/fonts/HarmonyOSSansSC-Regular.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
-  font-family: 'PingFang SC';
-  src: url('../assets/fonts/PingFangSC-Medium.woff2') format('woff2');
+  font-family: 'HarmonyOS Sans SC';
+  src: url('../assets/fonts/HarmonyOSSansSC-Medium.woff2') format('woff2');
   font-weight: 500;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
-  font-family: 'PingFang SC';
-  src: url('../assets/fonts/PingFangSC-Semibold.woff2') format('woff2');
-  font-weight: 600 700;
+  font-family: 'HarmonyOS Sans SC';
+  src: url('../assets/fonts/HarmonyOSSansSC-Semibold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'HarmonyOS Sans SC';
+  src: url('../assets/fonts/HarmonyOSSansSC-Bold.woff2') format('woff2');
+  font-weight: 700 900;
   font-style: normal;
   font-display: swap;
 }
@@ -32,7 +36,7 @@
 :root {
   /* Font Family (§1.1, §33) */
   --font-ui:
-    "PingFang SC",
+    "HarmonyOS Sans SC",
     "Microsoft YaHei UI",
     "Microsoft YaHei",
     -apple-system,
@@ -42,7 +46,7 @@
     sans-serif;
 
   --font-number:
-    "PingFang SC",
+    "HarmonyOS Sans SC",
     "Microsoft YaHei UI",
     "Microsoft YaHei",
     sans-serif;

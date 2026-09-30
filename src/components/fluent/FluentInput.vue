@@ -214,7 +214,7 @@ defineExpose({
   align-items: center;
   box-sizing: border-box;
   width: 100%;
-  font-family: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  font-family: var(--font-ui, "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
   font-size: var(--fui-fontSizeBase300, 13px);
   line-height: var(--fui-lineHeightBase300, 20px);
   color: var(--fui-text-1, #242424);
@@ -390,7 +390,7 @@ defineExpose({
 
 .fui-input__native.tnum,
 .fui-input.is-tabular .fui-input__native {
-  font-family: var(--font-number, "PingFang SC", "Microsoft YaHei UI", sans-serif);
+  font-family: var(--font-number, "HarmonyOS Sans SC", "Microsoft YaHei UI", sans-serif);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
 }
@@ -402,7 +402,7 @@ defineExpose({
   min-width: 0;
   width: 100%;
   height: 100%;
-  font-family: var(--font-number, "PingFang SC", "Microsoft YaHei UI", sans-serif);
+  font-family: var(--font-number, "HarmonyOS Sans SC", "Microsoft YaHei UI", sans-serif);
   font-variant-numeric: tabular-nums;
   font-size: 12.5px;
   font-weight: 500;

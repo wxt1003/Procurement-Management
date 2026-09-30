@@ -21,8 +21,8 @@ export function buildTableImageBlob({ headers, rows, minWidths = [] }: TableImag
   const tablePadding = 18
   const headerHeight = 38
   const rowHeight = 36
-  const font = '14px Microsoft YaHei, PingFang SC, Arial, sans-serif'
-  const headerFont = '700 14px Microsoft YaHei, PingFang SC, Arial, sans-serif'
+  const font = "14px 'HarmonyOS Sans SC', 'Microsoft YaHei', Arial, sans-serif"
+  const headerFont = "700 14px 'HarmonyOS Sans SC', 'Microsoft YaHei', Arial, sans-serif"
 
   ctx.font = font
   const colWidths = headers.map((header, index) => {

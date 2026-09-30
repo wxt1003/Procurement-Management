@@ -24,36 +24,50 @@
   html.is-doc-printing .doc-print-root * { visibility: visible !important; }
 }
 
+/* 配色、字号、线宽照报价单打印（QuotePrintSheet）：
+   表格不画竖线，行间只有一道浅灰细线，表头蓝底白字；抬头下压一条 2px 深色线，其余都是 1px 浅线。 */
 .dp-page {
-  --dp-ink: #1f2329;
-  --dp-ink-2: #4b5260;
+  --dp-ink: #272835;
+  --dp-ink-2: #525866;
   --dp-ink-3: #868c98;
-  --dp-rule: #1f2329;
-  --dp-rule-light: #c9ced6;
+  --dp-rule: #ededed;
+  --dp-rule-strong: #272835;
+  --dp-accent: #0f6cbd;
   box-sizing: border-box;
   width: 100%;
   color: var(--dp-ink);
   background: #fff;
-  font-family: var(--font-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif);
-  font-size: 10pt;
-  line-height: 1.45;
+  font-family: var(--font-ui, 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif);
+  font-size: 9.5pt;
+  line-height: 1.5;
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
 /* 每一联单独一页 */
 .dp-page + .dp-page { break-before: page; page-break-before: always; }
+.dp-num { font-family: var(--font-number, 'Segoe UI', sans-serif); font-variant-numeric: tabular-nums; }
 
-/* ── 抬头 ── */
-.dp-head { position: relative; padding-bottom: 3mm; text-align: center; }
-.dp-title { margin: 0; font-size: 18pt; font-weight: 700; letter-spacing: 0.35em; }
-.dp-company { margin-top: 1mm; font-size: 9pt; color: var(--dp-ink-2); }
+/* ── 抬头：左公司、右单据名 ── */
+.dp-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 6mm;
+  padding-bottom: 3.5mm;
+  border-bottom: 2px solid var(--dp-rule-strong);
+}
+.dp-brand { min-width: 0; }
+.dp-company-name { margin: 0; font-size: 17pt; font-weight: 600; line-height: 1.25; }
+.dp-company { margin: 1mm 0 0; font-size: 8.5pt; color: var(--dp-ink-2); }
+.dp-company.is-sub { margin-top: 0.3mm; font-size: 7.5pt; color: var(--dp-ink-3); }
+.dp-head-right { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 1.5mm; }
+.dp-title { font-size: 22pt; font-weight: 600; line-height: 1.1; letter-spacing: 0.08em; }
 .dp-copy {
-  position: absolute;
-  top: 0;
-  right: 0;
-  padding: 0.6mm 2mm;
-  border: 1px solid var(--dp-rule);
-  font-size: 8.5pt;
+  padding: 0.3mm 2mm;
+  border: 1px solid var(--dp-ink-3);
+  border-radius: 1mm;
+  color: var(--dp-ink-2);
+  font-size: 8pt;
   letter-spacing: 0.1em;
 }
 
@@ -62,10 +76,10 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: 8mm;
-  row-gap: 1.2mm;
-  padding: 2.5mm 0;
-  border-top: 1.5px solid var(--dp-rule);
-  font-size: 9.5pt;
+  row-gap: 1mm;
+  padding: 3mm 0;
+  border-bottom: 1px solid var(--dp-rule);
+  font-size: 9pt;
 }
 .dp-info .dp-kv { display: flex; gap: 4mm; min-width: 0; }
 .dp-info .dp-kv span { min-width: 0; overflow-wrap: anywhere; }
@@ -73,28 +87,35 @@
 .dp-info .dp-right { justify-content: flex-end; text-align: right; }
 /* 单号、日期、收货人这类短值不许折行：「XSCKD-20260930-」换行接「0001」没法看 */
 .dp-info .dp-right span { white-space: nowrap; }
-.dp-num { font-family: var(--font-number, 'Segoe UI', sans-serif); font-variant-numeric: tabular-nums; }
 
-/* ── 明细 ── */
-.dp-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9pt; }
+/* ── 明细：不画竖线，行间一道浅线 ── */
+.dp-table { width: 100%; margin-top: 2mm; border-collapse: collapse; table-layout: fixed; font-size: 8.5pt; }
 .dp-table th,
 .dp-table td {
   height: 7mm;
-  padding: 0 1.6mm;
-  border: 1px solid var(--dp-rule-light);
+  padding: 0 2mm;
+  border: none;
+  border-bottom: 1px solid var(--dp-rule);
   text-align: left;
   vertical-align: middle;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.dp-table thead th { border-top: 1.5px solid var(--dp-rule); border-bottom: 1.5px solid var(--dp-rule); font-weight: 600; }
+.dp-table thead th {
+  height: 6.5mm;
+  border-bottom: none;
+  background: var(--dp-accent);
+  color: #fff;
+  font-size: 8pt;
+  font-weight: 500;
+}
 .dp-table thead { display: table-header-group; }
 .dp-table tr { break-inside: avoid; page-break-inside: avoid; }
 .dp-table .c { text-align: center; }
 .dp-table .r { text-align: right; font-family: var(--font-number, 'Segoe UI', sans-serif); font-variant-numeric: tabular-nums; }
-.dp-table .wrap { white-space: normal; }
-.dp-table tfoot td { border-top: 1.5px solid var(--dp-rule); border-bottom: 1.5px solid var(--dp-rule); font-weight: 600; }
+.dp-table .wrap { white-space: normal; line-height: 1.35; padding-top: 1mm; padding-bottom: 1mm; }
+.dp-table tfoot td { border-bottom: 1px solid var(--dp-rule-strong); font-weight: 600; }
 .dp-table .muted { color: var(--dp-ink-3); }
 
 /* ── 合计：左边金额大写，右边费用与合计 ── */
@@ -103,30 +124,39 @@
   justify-content: space-between;
   align-items: flex-end;
   gap: 8mm;
-  padding: 2.5mm 0;
-  border-bottom: 1px solid var(--dp-rule-light);
-  font-size: 9.5pt;
+  padding: 3mm 0;
+  border-bottom: 1px solid var(--dp-rule);
+  font-size: 9pt;
 }
-.dp-words b { font-weight: 600; letter-spacing: 0.05em; }
-.dp-sum { min-width: 55mm; }
-.dp-sum-row { display: flex; justify-content: space-between; gap: 6mm; }
-.dp-sum-row.is-grand { margin-top: 0.8mm; padding-top: 0.8mm; border-top: 1px solid var(--dp-rule); font-size: 12pt; font-weight: 700; }
+.dp-words { color: var(--dp-ink-2); }
+.dp-words b { color: var(--dp-ink); font-weight: 600; letter-spacing: 0.05em; }
+.dp-sum { min-width: 55mm; font-family: var(--font-number, 'Segoe UI', sans-serif); font-variant-numeric: tabular-nums; }
+.dp-sum-row { display: flex; justify-content: space-between; gap: 6mm; padding: 0.4mm 0; }
+.dp-sum-row.is-grand {
+  margin-top: 1mm;
+  padding-top: 1.5mm;
+  border-top: 1px solid var(--dp-rule);
+  color: var(--dp-accent);
+  font-size: 12.5pt;
+  font-weight: 600;
+}
 
 /* ── 签字栏 ── */
-.dp-signs { display: flex; justify-content: space-between; gap: 6mm; padding: 4mm 0 2mm; font-size: 9.5pt; }
+.dp-signs { display: flex; justify-content: space-between; gap: 6mm; padding: 5mm 0 2mm; font-size: 9pt; color: var(--dp-ink-2); }
 .dp-signs span { white-space: nowrap; }
-.dp-line { display: inline-block; min-width: 26mm; border-bottom: 1px solid var(--dp-ink); }
+.dp-line { display: inline-block; min-width: 26mm; border-bottom: 1px solid var(--dp-ink-3); }
 
 /* ── 备注 / 注意事项 ── */
-.dp-notes { margin-top: 1.5mm; font-size: 8.5pt; line-height: 1.6; color: var(--dp-ink-2); }
+.dp-notes { margin-top: 2mm; padding-top: 2mm; border-top: 1px solid var(--dp-rule); font-size: 8pt; line-height: 1.7; color: var(--dp-ink-3); }
 .dp-notes p { margin: 0; }
 
 /* A5：纸小一半，字号和行高跟着收 */
-.dp-page.is-a5 { font-size: 8.5pt; }
-.dp-page.is-a5 .dp-title { font-size: 14pt; }
+.dp-page.is-a5 { font-size: 8pt; }
+.dp-page.is-a5 .dp-company-name { font-size: 12pt; }
+.dp-page.is-a5 .dp-title { font-size: 15pt; }
 .dp-page.is-a5 .dp-table { font-size: 7.5pt; }
 .dp-page.is-a5 .dp-table th,
-.dp-page.is-a5 .dp-table td { height: 5.5mm; padding: 0 1mm; }
+.dp-page.is-a5 .dp-table td { height: 5.5mm; padding: 0 1.2mm; }
 .dp-page.is-a5 .dp-info,
 .dp-page.is-a5 .dp-totals,
 .dp-page.is-a5 .dp-signs { font-size: 8pt; }

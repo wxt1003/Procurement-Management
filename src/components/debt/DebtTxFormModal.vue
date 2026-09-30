@@ -673,7 +673,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   box-shadow: var(--fui-shadow-dialog, 0 0 8px rgba(0, 0, 0, 0.12), 0 16px 32px rgba(0, 0, 0, 0.16));
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   background-color: var(--fui-neutral-bg-1, #FFFFFF);
-  font-family: var(--fui-font-base, "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif);
+  font-family: var(--fui-font-base, "Segoe UI", -apple-system, BlinkMacSystemFont, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif);
 }
 
 :global(.dtx-hd) {

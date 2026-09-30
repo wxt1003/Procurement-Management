@@ -22,7 +22,7 @@ const { companyInfo, settings } = useDocPrint()
 const { describeRow } = useSpecProfiles()
 
 const isReturn = computed(() => props.order.docType === 'RETURN')
-const title = computed(() => (isReturn.value ? '销 售 退 货 单' : '销 售 出 库 单'))
+const title = computed(() => (isReturn.value ? '销售退货单' : '销售出库单'))
 const copies = computed(() => copyLabels('sales', settings.value.copies))
 const items = computed(() => props.order.items ?? [])
 const fees = computed(() => props.order.fees ?? [])
@@ -53,10 +53,17 @@ const notes = computed(() => {
         v-for="copy in copies" :key="copy" class="dp-page"
         :class="{ 'is-a5': settings.paper === 'A5' }"
       >
+        <!-- 抬头照报价单：左公司、右单据名，下压一条深色线 -->
         <header class="dp-head">
-          <h1 class="dp-title">{{ title }}</h1>
-          <div class="dp-company">{{ companyInfo.name }}<template v-if="companyInfo.contact"> · {{ companyInfo.contact }}</template></div>
-          <span v-if="copy" class="dp-copy">{{ copy }}</span>
+          <div class="dp-brand">
+            <h1 class="dp-company-name">{{ companyInfo.name }}</h1>
+            <p v-if="companyInfo.contact" class="dp-company">{{ companyInfo.contact }}</p>
+            <p v-if="companyInfo.address" class="dp-company is-sub">{{ companyInfo.address }}</p>
+          </div>
+          <div class="dp-head-right">
+            <strong class="dp-title">{{ title }}</strong>
+            <span v-if="copy" class="dp-copy">{{ copy }}</span>
+          </div>
         </header>
 
         <div class="dp-info">

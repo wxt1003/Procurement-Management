@@ -521,22 +521,22 @@ async function exportSalarySummaryImage() {
     context.fillStyle = '#ffffff'
     context.fillRect(0, 0, logicalWidth, logicalHeight)
     context.textBaseline = 'middle'
-    context.font = "600 12px 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    context.font = "600 12px 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif"
     context.fillStyle = '#64748b'
     context.fillText('MONTHLY PAYROLL SUMMARY', padding, padding + 5)
     const [year, monthNumber] = month.value.split('-')
-    context.font = "600 24px 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    context.font = "600 24px 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif"
     context.fillStyle = '#172554'
     context.fillText(`${year}年${Number(monthNumber)}月员工工资汇总`, padding, padding + 42)
-    context.font = "400 13px 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    context.font = "400 13px 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif"
     context.fillStyle = '#64748b'
     context.fillText('依据本月考勤及工资配置计算 · 半天按 0.5 个休息日统计', padding, padding + 77)
     drawRoundedRect(context, logicalWidth - padding - 168, padding, 168, 70, 9, '#fff7f7', '#fecaca')
     context.textAlign = 'center'
-    context.font = "600 14px 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    context.font = "600 14px 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif"
     context.fillStyle = '#b91c1c'
     context.fillText('内部工资资料', logicalWidth - padding - 84, padding + 25)
-    context.font = "400 11px 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    context.font = "400 11px 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif"
     context.fillStyle = '#ef4444'
     context.fillText('请妥善保管', logicalWidth - padding - 84, padding + 49)
     context.textAlign = 'left'
@@ -559,13 +559,13 @@ async function exportSalarySummaryImage() {
     overviewItems.forEach((item, index) => {
       const x = padding + index * (overviewWidth + overviewGap)
       drawRoundedRect(context, x, overviewY, overviewWidth, 82, 8, item.fill, item.stroke)
-      context.font = "500 12px 'PingFang SC', 'Microsoft YaHei', sans-serif"
+      context.font = "500 12px 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif"
       context.fillStyle = '#64748b'
       context.fillText(item.label, x + 14, overviewY + 19)
-      context.font = "600 18px 'JetBrains Mono', 'PingFang SC', sans-serif"
+      context.font = "600 18px 'JetBrains Mono', 'HarmonyOS Sans SC', sans-serif"
       context.fillStyle = item.color
       context.fillText(fitCanvasText(context, item.value, overviewWidth - 28), x + 14, overviewY + 45)
-      context.font = "400 10px 'PingFang SC', 'Microsoft YaHei', sans-serif"
+      context.font = "400 10px 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif"
       context.fillStyle = '#94a3b8'
       context.fillText(item.note, x + 14, overviewY + 67)
     })
@@ -587,7 +587,7 @@ async function exportSalarySummaryImage() {
       context.strokeStyle = '#46678f'
       context.strokeRect(x, tableY, widths[index], tableHeadHeight)
       context.textAlign = 'center'
-      context.font = "500 12px 'PingFang SC', 'Microsoft YaHei', sans-serif"
+      context.font = "500 12px 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif"
       context.fillStyle = '#ffffff'
       context.fillText(column.label, x + widths[index] / 2, tableY + tableHeadHeight / 2)
       x += widths[index]
@@ -609,7 +609,7 @@ async function exportSalarySummaryImage() {
         context.strokeStyle = '#dbe3ec'
         context.strokeRect(x, y, widths[columnIndex], rowHeight)
         context.textAlign = columnIndex === 1 ? 'left' : 'center'
-        context.font = `${columnIndex === 1 || columnIndex === values.length - 1 ? '600' : '400'} 12px 'PingFang SC', 'Microsoft YaHei', sans-serif`
+        context.font = `${columnIndex === 1 || columnIndex === values.length - 1 ? '600' : '400'} 12px 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif`
         context.fillStyle = columnIndex === values.length - 1
           ? '#1d4ed8'
           : columnIndex === values.length - 2
@@ -630,7 +630,7 @@ async function exportSalarySummaryImage() {
       context.strokeStyle = '#cbd5e1'
       context.strokeRect(x, totalY, widths[columnIndex], rowHeight)
       context.textAlign = 'center'
-      context.font = "600 12px 'PingFang SC', 'Microsoft YaHei', sans-serif"
+      context.font = "600 12px 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif"
       context.fillStyle = columnIndex === totalValues.length - 1 ? '#1d4ed8' : '#1e3a5f'
       context.fillText(fitCanvasText(context, value, widths[columnIndex] - 16), x + widths[columnIndex] / 2, totalY + rowHeight / 2)
       x += widths[columnIndex]
@@ -638,13 +638,13 @@ async function exportSalarySummaryImage() {
 
     const footerY = totalY + rowHeight + 34
     context.textAlign = 'left'
-    context.font = "400 11px 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    context.font = "400 11px 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif"
     context.fillStyle = '#94a3b8'
     context.fillText(`生成时间：${salaryExportGeneratedAt.value}`, padding, footerY)
     context.textAlign = 'center'
     context.fillText('计算公式：月工资 + 日工资 ×（应休天数 - 实际休息天数）', logicalWidth / 2, footerY)
     context.textAlign = 'right'
-    context.font = "600 11px 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    context.font = "600 11px 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif"
     context.fillStyle = '#b91c1c'
     context.fillText('内部资料 · 请勿外传', logicalWidth - padding, footerY)
 
@@ -2545,7 +2545,7 @@ thead .employee-col {
 <style>
 /* Global Dialog token injection for Teleported modals */
 .fui-attendance-dialog {
-  --fui-font-base: var(--font-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif);
+  --fui-font-base: var(--font-ui, "HarmonyOS Sans SC", "Microsoft YaHei UI", sans-serif);
 }
 
 .fui-attendance-dialog.p-dialog {

@@ -571,8 +571,8 @@ onMounted(load)
   --fui-radius-none: 0px;
 
   /* Fonts */
-  --fui-font-base: var(--font-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif);
-  --fui-font-number: var(--font-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
+  --fui-font-base: var(--font-ui, "Segoe UI", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif);
+  --fui-font-number: var(--font-ui, "Segoe UI", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
 
   height: 100%;
   min-height: 0;
