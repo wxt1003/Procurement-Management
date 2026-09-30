@@ -40,6 +40,7 @@ import {
 import {
   getLedgerLineQty,
   getSalesOrder,
+  normalizePaymentMethod,
   postSalesOrder,
   recalcTotals,
   requireDraft,
@@ -207,8 +208,8 @@ export function createSalesReturn(db: AppDatabase, input: SalesReturnInput): Sal
       INSERT INTO sales_orders
         (order_no, date, status, doc_type, source_order_id, reason,
          customer_id, customer_name, ledger_id, address, recipient, recipient_phone,
-         warehouse_id, total_cents, total_qty, remark, created_by, created_at, updated_at)
-      VALUES ('', ?, 'DRAFT', 'RETURN', 0, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)
+         warehouse_id, total_cents, total_qty, remark, payment_method, created_by, created_at, updated_at)
+      VALUES ('', ?, 'DRAFT', 'RETURN', 0, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?)
     `).run(
       normalizeIsoDate(data.date),
       reason,
@@ -216,6 +217,7 @@ export function createSalesReturn(db: AppDatabase, input: SalesReturnInput): Sal
       String(ledger.address ?? ''), String(ledger.recipient ?? ''), String(ledger.recipient_phone ?? ''),
       readPositiveNumber(data.warehouseId) || getDefaultWarehouseId(db),
       String(data.remark ?? '').trim(),
+      normalizePaymentMethod(db, data.paymentMethod),
       readPositiveNumber(data.operatorId) ?? 0, now, now,
     )
     const orderId = Number(result.lastInsertRowid)
@@ -250,12 +252,13 @@ export function updateSalesReturn(db: AppDatabase, id: number, input: SalesRetur
     }
 
     db.prepare(`
-      UPDATE sales_orders SET date = ?, reason = ?, remark = ?, warehouse_id = ?, updated_at = ? WHERE id = ?
+      UPDATE sales_orders SET date = ?, reason = ?, remark = ?, warehouse_id = ?, payment_method = ?, updated_at = ? WHERE id = ?
     `).run(
       normalizeIsoDate(data.date ?? before.date),
       data.reason === undefined ? String(before.reason ?? '') : String(data.reason ?? '').trim(),
       data.remark === undefined ? String(before.remark ?? '') : String(data.remark ?? '').trim(),
       readPositiveNumber(data.warehouseId) ?? Number(before.warehouse_id ?? 0),
+      normalizePaymentMethod(db, data.paymentMethod, before),
       nowLocal(), orderId,
     )
     if (data.lines !== undefined) {

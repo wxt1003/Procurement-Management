@@ -24,6 +24,7 @@ import SalesDebtCard from '../components/sales/SalesDebtCard.vue'
 import SalesLedgerSelect from '../components/sales/SalesLedgerSelect.vue'
 import SalesOrderItemsEditor from '../components/sales/SalesOrderItemsEditor.vue'
 import SalesFeeEditor from '../components/sales/SalesFeeEditor.vue'
+import SalesCashierCard from '../components/sales/SalesCashierCard.vue'
 import ReversalConfirmModal from '../components/common/ReversalConfirmModal.vue'
 import SalesPrintSheet from '../components/print/SalesPrintSheet.vue'
 import { useDocPrint } from '../composables/useDocPrint'
@@ -45,6 +46,7 @@ import {
 } from '../services/salesService'
 import { createDebtTransaction, getCustomers, getLedgersByCustomer } from '../services/debtService'
 import { getStockNegativePolicy, getWarehouses } from '../services/stockService'
+import { getPaymentMethods } from '../services/settingsService'
 import { usePermissions } from '../composables/usePermissions'
 import { useAppToast } from '../composables/useAppToast'
 import { useSalesConfirm } from '../composables/useSalesConfirm'
@@ -78,6 +80,8 @@ const selectedLedger = ref<SalesLedgerOption | null>(null)
 const ledgerSelectRef = ref<InstanceType<typeof SalesLedgerSelect> | null>(null)
 const warehouses = ref<Warehouse[]>([])
 const policy = ref<StockNegativePolicy>('WARN')
+/** 系统设置里的付款方式，收银台用 */
+const paymentMethods = ref<string[]>([])
 
 const form = reactive({
   date: todayIso(),
@@ -87,6 +91,8 @@ const form = reactive({
   recipient: '',
   recipientPhone: '',
   remark: '',
+  /** 收银台：空串 = 未付款（赊销），过账后问记欠款；有值 = 已付清，不问 */
+  paymentMethod: '',
 })
 const items = ref<SalesDraftItem[]>([])
 const fees = ref<SalesFeeDraft[]>([])
@@ -130,6 +136,7 @@ function resetForm() {
   form.recipient = ''
   form.recipientPhone = ''
   form.remark = ''
+  form.paymentMethod = ''
   items.value = []
   fees.value = []
   selectedLedger.value = null
@@ -144,6 +151,7 @@ function fillForm(source: SalesOrder) {
   form.recipient = source.recipient
   form.recipientPhone = source.recipientPhone
   form.remark = source.remark
+  form.paymentMethod = source.paymentMethod ?? ''
   items.value = (source.items ?? []).map(draftFromItem)
   fees.value = (source.fees ?? []).map(feeDraftFrom)
 }
@@ -154,12 +162,13 @@ async function load() {
   loading.value = true
   try {
     if (!warehouses.value.length) {
-      const [warehouseList, customerList, currentPolicy] = await Promise.all([
-        getWarehouses(), getCustomers(), getStockNegativePolicy(),
+      const [warehouseList, customerList, currentPolicy, methodList] = await Promise.all([
+        getWarehouses(), getCustomers(), getStockNegativePolicy(), getPaymentMethods(),
       ])
       warehouses.value = warehouseList
       customers.value = customerList
       policy.value = currentPolicy
+      paymentMethods.value = methodList
     }
     if (isNew.value) {
       order.value = null
@@ -304,6 +313,7 @@ async function save(silent = false): Promise<boolean> {
       recipient: form.recipient.trim(),
       recipientPhone: form.recipientPhone.trim(),
       remark: form.remark.trim(),
+      paymentMethod: form.paymentMethod,
       items: items.value.map(toItemDto),
       fees: toFeeDtos(fees.value),
     }
@@ -384,6 +394,8 @@ async function doPost(target: SalesOrder, print = false) {
     void refreshLedgerBalance()
     // 打印对话框关掉之前 window.print() 不会返回，所以欠款的问题一定在打印之后才弹出来
     if (print) await printOrder()
+    // 收银台选了付款方式 = 当场结清（出库已收款 / 退货已退款），不用再问记不记、冲不冲欠款
+    if (order.value.paymentMethod) return
     if (target.docType === 'RETURN') askOffsetDebt(order.value)
     else askRecordDebt(order.value)
   } catch (err) {
@@ -398,10 +410,10 @@ function askRecordDebt(target: SalesOrder) {
   if (!target.ledgerId || target.totalCents <= 0) return
   const amount = target.totalCents / 100
   ask({
-    header: '同时记一笔欠款？',
+    header: '确认记一笔欠款？',
     tone: 'info',
-    body: `这个地址的欠款会增加 ${yuan(target.totalCents)}。赊销选「记入欠款」；客户当场结清的选「不记」，库存不受影响。`,
-    acceptLabel: '记入欠款',
+    body: `该操作将把本单金额记入对应地址账本，这个地址的欠款会增加 ${yuan(target.totalCents)}。请确认是否继续。`,
+    acceptLabel: '记入地址账本',
     rejectLabel: '不记',
     onAccept: () => writeDebt(target, amount, ''),
   })
@@ -415,11 +427,11 @@ function askOffsetDebt(target: SalesOrder) {
   if (!target.ledgerId || target.totalCents <= 0) return
   const amount = target.totalCents / 100
   ask({
-    header: '同时冲减这个地址的欠款？',
+    header: '确认冲减欠款？',
     tone: 'info',
-    body: `这个地址的欠款会减少 ${yuan(target.totalCents)}（记一笔负数欠款）。如果已经当场退了现金，选「不冲减」。`,
-    acceptLabel: '冲减欠款',
-    rejectLabel: '不冲减',
+    body: `该操作将把本单金额记入对应地址账本，这个地址的欠款会减少 ${yuan(target.totalCents)}。请确认是否继续。`,
+    acceptLabel: '记入地址账本',
+    rejectLabel: '取消',
     onAccept: () => writeDebt(target, -amount, target.reason ? `退货：${target.reason}` : '退货'),
   })
 }
@@ -628,6 +640,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <SalesDebtBadge :order="order" />
           </div>
         </div>
+        <SalesCashierCard
+          v-if="editable"
+          v-model="form.paymentMethod" :methods="paymentMethods" :total-cents="draftTotals.cents"
+        />
         <!-- 已过账单据的关联信息放在侧栏；单据履历一直在最下面 -->
         <template v-if="order && posted && order.docType === 'RETURN'">
           <div class="sd-conn-card is-side">

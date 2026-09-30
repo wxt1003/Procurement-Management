@@ -19,6 +19,7 @@ import SplitButton from 'primevue/splitbutton'
 import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
 import SalesLedgerSelect from '../components/sales/SalesLedgerSelect.vue'
 import SalesFeeEditor from '../components/sales/SalesFeeEditor.vue'
+import SalesCashierCard from '../components/sales/SalesCashierCard.vue'
 import { feeDraftFrom, feeErrors, feeTotalCents, toFeeDtos, type SalesFeeDraft } from '../components/sales/salesDraft'
 import {
   createSalesReturn,
@@ -30,6 +31,7 @@ import {
 } from '../services/salesService'
 import { getCustomers } from '../services/debtService'
 import { getWarehouses } from '../services/stockService'
+import { getPaymentMethods } from '../services/settingsService'
 import { usePermissions } from '../composables/usePermissions'
 import { useAppToast } from '../composables/useAppToast'
 import { useSalesConfirm } from '../composables/useSalesConfirm'
@@ -67,6 +69,9 @@ const saving = ref(false)
 const date = ref(todayIso())
 const reason = ref('完工退货')
 const remark = ref('')
+/** 收银台：空串 = 未退款，过账后问冲减欠款；有值 = 已当场退款，不问 */
+const paymentMethod = ref('')
+const paymentMethods = ref<string[]>([])
 /** 本次退货量 / 单价（元，原样保存输入）。key = `${goodsId}|${colorCode}` */
 const qtyMap = ref<Record<string, string>>({})
 const priceMap = ref<Record<string, string>>({})
@@ -83,7 +88,7 @@ const snapshot = ref('')
 function serialize() {
   return JSON.stringify({
     ledgerId: ledgerId.value, warehouseId: warehouseId.value, date: date.value, reason: reason.value,
-    remark: remark.value, qty: qtyMap.value, price: priceMap.value, fees: fees.value,
+    remark: remark.value, paymentMethod: paymentMethod.value, qty: qtyMap.value, price: priceMap.value, fees: fees.value,
   })
 }
 const dirty = computed(() => snapshot.value !== '' && serialize() !== snapshot.value)
@@ -265,6 +270,7 @@ async function save(post: boolean, print = false) {
       reason: reason.value || undefined,
       warehouseId: warehouseId.value || undefined,
       remark: remark.value.trim(),
+      paymentMethod: paymentMethod.value,
       lines: lines.value
         .filter(line => qtyOf(line) > 0)
         .map(line => ({ goodsId: line.goodsId, colorCode: line.colorCode, qty: qtyOf(line), priceCents: priceCentsOf(line) })),
@@ -300,9 +306,10 @@ async function load() {
   loading.value = true
   let opened = false
   try {
-    const [customerList, warehouseList] = await Promise.all([getCustomers(), getWarehouses()])
+    const [customerList, warehouseList, methodList] = await Promise.all([getCustomers(), getWarehouses(), getPaymentMethods()])
     customers.value = customerList
     warehouses.value = warehouseList
+    paymentMethods.value = methodList
     resetLines()
     if (isEdit.value) {
       const order = await getSalesOrder(Number(route.params.id))
@@ -319,6 +326,7 @@ async function load() {
       warehouseId.value = order.warehouseId || defaultWarehouseId()
       reason.value = order.reason
       remark.value = order.remark
+      paymentMethod.value = order.paymentMethod ?? ''
       fees.value = (order.fees ?? []).map(feeDraftFrom)
       await loadLines()
       applyDraftItems(order)
@@ -328,6 +336,7 @@ async function load() {
       warehouseId.value = defaultWarehouseId()
       reason.value = '完工退货'
       remark.value = ''
+      paymentMethod.value = ''
       fees.value = []
       customerId.value = 0
       ledgerId.value = 0
@@ -424,6 +433,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <div class="sd-side-val">过账后回补</div>
           </div>
         </div>
+        <SalesCashierCard v-model="paymentMethod" doc-type="RETURN" :methods="paymentMethods" :total-cents="totals.cents" />
         <div class="sd-side-card">
           <div class="sd-side-item">
             <span class="sd-lbl">快捷键</span>

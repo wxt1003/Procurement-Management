@@ -962,6 +962,9 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   // 出库行过账时的批次库位快照。批次之后挪了位置，这张单打印出来的配货位置也不该变；
   // 草稿不落库，查看时现取批次当前库位
   { table: 'sales_order_items', column: 'location', definition: "TEXT NOT NULL DEFAULT ''" },
+  // 收银台：出库单 = 当场收款的方式，退货单 = 当场退款的方式（payment_methods.name）。
+  // 空串 = 未付 / 未退，过账后问要不要记 / 冲减欠款；有值 = 已结清，不再问。只是记录，不写每日流水
+  { table: 'sales_orders', column: 'payment_method', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'stock_inbound_orders', column: 'doc_type', definition: "TEXT NOT NULL DEFAULT 'IN'" },
   { table: 'stock_inbound_orders', column: 'source_order_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'stock_inbound_orders', column: 'reversed_by_id', definition: 'INTEGER NOT NULL DEFAULT 0' },

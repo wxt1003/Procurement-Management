@@ -1073,11 +1073,12 @@ export interface SalesReturnSource {
 }
 
 /**
- * 欠款状态只陈述事实（没有「现结」字段，不猜是赊销还是现结）：
- * done 已记账 / 已冲减 · none 未记账 / 未冲减（现结的单就是这样，不算待办）
+ * 欠款状态只陈述事实，后端算好：
+ * done 已记账 / 已冲减 · none 未记账 / 未冲减（不算待办）
+ * · paid 没有欠款流水、开单时在收银台结清了 = 已付清 / 已退款
  * · hanging 原单已红冲、欠款流水还在 · wrong 退货单关联了正数欠款 · na 不适用
  */
-export type SalesDebtState = 'done' | 'none' | 'hanging' | 'wrong' | 'na'
+export type SalesDebtState = 'done' | 'none' | 'paid' | 'hanging' | 'wrong' | 'na'
 
 export interface SalesOrder {
   id: number
@@ -1115,6 +1116,8 @@ export interface SalesOrder {
   feeCents: number
   totalQty: number
   remark: string
+  /** 收银台选的付款方式（系统设置里的付款方式名）：出库单 = 收款方式，退货单 = 退款方式。空串 = 未付 / 未退 */
+  paymentMethod: string
   createdBy: number
   createdByName: string
   postedBy: number
@@ -1156,7 +1159,7 @@ export interface SalesOrderFilters {
 /** 列表状态筛选按界面上看到的状态：「已过账」不含已红冲的原单和红冲单 */
 export type SalesListStatus = 'DRAFT' | 'POSTED' | 'REVERSED' | 'REVERSAL' | 'VOID'
 /** attention = 红冲后欠款还挂着 + 退货欠款记反 */
-export type SalesDebtFilter = 'done' | 'none' | 'attention'
+export type SalesDebtFilter = 'done' | 'none' | 'paid' | 'attention'
 /** recent = 草稿置顶、日期新到旧 */
 export type SalesListSort = 'recent' | 'date-desc' | 'date-asc' | 'amount'
 
@@ -1181,6 +1184,8 @@ export interface SalesOrderDto {
   recipientPhone?: string
   warehouseId?: number
   remark?: string
+  /** 收银台付款方式，空串 = 未付款 */
+  paymentMethod?: string
   items?: SalesOrderItemDto[]
   fees?: SalesOrderFee[]
 }
@@ -1305,6 +1310,8 @@ export interface SalesReturnDto {
   reason?: string
   warehouseId?: number
   remark?: string
+  /** 收银台退款方式，空串 = 未退款 */
+  paymentMethod?: string
   lines: SalesReturnLineDto[]
   fees?: SalesOrderFee[]
 }

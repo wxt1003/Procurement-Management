@@ -19,6 +19,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
+  addPaymentMethod,
   approveInbound,
   auditStockBalanceConsistency,
   createDebtCustomer,
@@ -142,12 +143,17 @@ try {
   deleteSalesOrder(database, unposted.id)
 
   /* ── 4. 部分退货 ────────────────────────────────────────── */
+  addPaymentMethod(database, '现金')
   const returnDraft = createSalesReturn(database, {
     date: '2026-09-20',
     ledgerId: ledger.id,
     reason: '色差',
+    paymentMethod: '现金',
     lines: [{ goodsId: tileA.id, colorCode: '2605', qty: 26 }],
   })
+  assert.equal(returnDraft.paymentMethod, '现金', '收银台退款方式随退货单保存')
+  assert.equal(updateSalesReturn(database, returnDraft.id, { remark: '只改备注' }).paymentMethod, '现金', '不传不该清掉')
+  expectError(() => updateSalesReturn(database, returnDraft.id, { paymentMethod: '花呗' }), '不存在')
   assert.equal(returnDraft.docType, 'RETURN')
   assert.equal(returnDraft.orderNo, '', '退货草稿同样不占单号')
   assert.equal(returnDraft.reason, '色差')
@@ -417,8 +423,13 @@ try {
   assert.equal(getSalesOrder(database, locSale.id).debtCents, 500)
   createDebtTransaction(database, { ledgerId: ledger.id, type: 'DEBT', amount: 200, date: '2026-09-22', orderNo: sale2.orderNo })
   assert.equal(getSalesOrder(database, sale2.id).debtState, 'hanging', '原单已红冲、欠款流水还在 → 要人工处理')
+  // 这张退货单开单时在收银台选了「现金」：没有欠款流水 = 已退款，单独一个筛选项，不混进「未冲减」
+  assert.equal(getSalesOrder(database, returned.order.id).debtState, 'paid', '收银台已退款 = paid')
+  const returnTab = (debt: string) => (getSalesOrders(database, { docType: 'RETURN', debt }) as Array<{ id: number }>).map(o => o.id)
+  assert.equal(returnTab('paid').includes(returned.order.id), true, '「已退款」筛选要列出它')
+  assert.equal(returnTab('none').includes(returned.order.id), false, '「未冲减」筛选不该再列出已退款的单')
   createDebtTransaction(database, { ledgerId: ledger.id, type: 'DEBT', amount: 234, date: '2026-09-20', orderNo: returned.order.orderNo })
-  assert.equal(getSalesOrder(database, returned.order.id).debtState, 'wrong', '退货单关联了正数欠款 = 记反了')
+  assert.equal(getSalesOrder(database, returned.order.id).debtState, 'wrong', '有欠款流水就按流水算：退货单关联了正数欠款 = 记反了')
   createDebtTransaction(database, { ledgerId: ledger.id, type: 'DEBT', amount: -666, date: '2026-09-21', orderNo: getSalesOrder(database, rest.id).orderNo })
   assert.equal(getSalesOrder(database, rest.id).debtState, 'done', '退货冲减欠款记负数 = 已冲减')
   assert.equal(getSalesOrder(database, getSalesOrder(database, s4.id).reversedById).debtState, 'na', '红冲单不涉及欠款')

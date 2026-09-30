@@ -34,11 +34,19 @@ function yuan(cents: number) {
       <span class="muted">当前地址欠款</span>
       <span class="tnum strong">{{ yuan(Math.round(ledgerBalance * 100)) }}</span>
     </div>
-    <div v-if="order.debtState === 'none'" class="sd-conn-empty">
-      <span>{{ order.docType === 'RETURN' ? '该单据还没有记入欠款账本，如果已退款则不用记。' : '该单据还没有记入欠款账本，如果已付清则不用记。' }}</span>
-      <Button size="small" severity="secondary" outlined @click="emit('act')">
-        {{ order.docType === 'RETURN' ? '记入欠款账本' : '记入欠款账本' }}
-      </Button>
+    <!-- 收银台选了付款方式 = 开单时已整单结清，没有欠款可记，不给补记入口 -->
+    <div v-if="order.debtState === 'paid'" class="sd-conn-empty">
+      {{ order.docType === 'RETURN'
+        ? `开单时已用${order.paymentMethod}退款，不用冲减欠款。`
+        : `开单时已用${order.paymentMethod}付清，不用记欠款。` }}
+    </div>
+    <div v-else-if="order.debtState === 'none'" class="sd-conn-empty">
+      <span>
+        {{ order.docType === 'RETURN'
+          ? '该单据还没有记入欠款账本，如果已退款则不用记。'
+          : '该单据还没有记入欠款账本，如果已付清则不用记。' }}
+      </span>
+      <Button size="small" severity="secondary" outlined @click="emit('act')">记入欠款账本</Button>
     </div>
     <div v-else-if="order.debtState === 'hanging'" class="sd-conn-empty is-wrong">原单已红冲，这些流水要到地址账本手工处理</div>
     <div v-else-if="order.debtState === 'wrong'" class="sd-conn-empty is-wrong">退货应记负数，这里记成了正数</div>

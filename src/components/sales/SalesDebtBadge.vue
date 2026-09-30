@@ -7,7 +7,7 @@ import { computed } from 'vue'
 import { salesDebtView } from '../../domain/salesPresentation'
 import type { SalesOrder } from '../../types'
 
-const props = defineProps<{ order: Pick<SalesOrder, 'debtState' | 'docType'> }>()
+const props = defineProps<{ order: Pick<SalesOrder, 'debtState' | 'docType'> & Partial<Pick<SalesOrder, 'paymentMethod'>> }>()
 const view = computed(() => salesDebtView(props.order))
 </script>
 

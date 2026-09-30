@@ -25,11 +25,20 @@ export function salesStatusView(order: Pick<SalesOrder, 'status' | 'docType' | '
 
 export type SalesDebtTone = 'done' | 'none' | 'wrong' | 'na'
 
-export function salesDebtView(order: Pick<SalesOrder, 'debtState' | 'docType'>) {
+export function salesDebtView(order: Pick<SalesOrder, 'debtState' | 'docType'> & Partial<Pick<SalesOrder, 'paymentMethod'>>) {
   const isReturn = order.docType === 'RETURN'
   switch (order.debtState) {
     case 'done':
       return { label: isReturn ? '已冲减' : '已记账', tone: 'done' as SalesDebtTone, title: '' }
+    case 'paid':
+      // 开单时在收银台整单结清，本来就不该记欠款，别说成「未记账」
+      return {
+        label: isReturn ? '已退款' : '已付清',
+        tone: 'done' as SalesDebtTone,
+        title: order.paymentMethod
+          ? `开单时已用${order.paymentMethod}${isReturn ? '退款' : '付清'}，不涉及欠款`
+          : `开单时已${isReturn ? '退款' : '付清'}，不涉及欠款`,
+      }
     case 'none':
       return {
         label: isReturn ? '未冲减' : '未记账',

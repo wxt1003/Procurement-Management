@@ -441,14 +441,9 @@ function askPost() {
     appToast.warn('盘点单没有明细', '至少录入一行才能过账', 2500)
     return
   }
-  const s = lineStats.value
-  const written = s.gainLines + s.lossLines
   confirmDanger({
     header: '过账盘点单',
-    message:
-      `过账后将写入 ${written} 条${form.countType === 'OPENING' ? '「期初建账」' : '「盘点调整」'}流水：\n`
-      + `盘盈 ${s.gainLines} 行（+${s.gain}），盘亏 ${s.lossLines} 行（${s.loss}）；无差异 ${s.sameLines} 行不写流水。\n\n`
-      + '过账后不能修改，也不能作废；有错只能再开一张盘点单调整。',
+    message: `过账后将按差异写入${form.countType === 'OPENING' ? '「期初建账」' : '「盘点调整」'}库存流水，且不能修改或作废。`,
     acceptLabel: '确认过账',
     onAccept: async () => {
       if (dirty.value || isNew.value) {
@@ -623,7 +618,7 @@ watch(() => route.params.id, (id) => {
       <section class="sk-sec">
         <div class="sk-sec-head"><h2 class="sk-card-title">基本信息</h2></div>
         <div class="sk-sec-body">
-          <div class="sk-form">
+          <div class="sk-form" :class="{ 'is-readonly': !editable }">
             <div class="sk-field">
               <label>类型 <span class="req">*</span></label>
               <Select
@@ -645,7 +640,7 @@ watch(() => route.params.id, (id) => {
             </div>
             <div class="sk-field">
               <label>备注</label>
-              <input v-model="form.remark" class="sk-input" :disabled="!editable" placeholder="选填，例如「9 月 A 区轮盘」" />
+              <input v-model="form.remark" class="sk-input" :disabled="!editable" :placeholder="editable ? '选填，例如「9 月 A 区轮盘」' : '—'" />
             </div>
           </div>
 
@@ -788,7 +783,7 @@ watch(() => route.params.id, (id) => {
             <span class="tnum is-danger">({{ signed(lineStats.loss) }})</span> ·
             无差异 <b>{{ lineStats.sameLines }}</b> 行<template v-if="editable">（过账时跳过）</template>
           </span>
-          <label class="sk-check"><input v-model="onlyDiff" type="checkbox" />只看有差异</label>
+          <label class="sk-check"><input v-model="onlyDiff" type="checkbox" />只看有差异项</label>
         </div>
 
         <div ref="linesRef" class="sk-lines-scroll">
@@ -849,7 +844,7 @@ watch(() => route.params.id, (id) => {
                   <template v-else>{{ signed(diffOf(item)) }}</template>
                 </td>
                 <td>
-                  <input v-if="editable" v-model="item.remark" class="sk-cell-input sk-cell-text" placeholder="选填" />
+                  <input v-if="editable" v-model="item.remark" class="sk-cell-input sk-cell-text" placeholder="" />
                   <span v-else class="muted">{{ item.remark || '—' }}</span>
                 </td>
                 <td v-if="editable" class="ctr">
@@ -909,6 +904,28 @@ watch(() => route.params.id, (id) => {
 .sk-field > label { font-size: 12px; color: var(--fui-text-3); font-weight: 500; }
 .sk-field .req { color: var(--fui-danger-fg); }
 .sk-full { width: 100%; }
+
+/*
+ * 只读（已过账 / 已作废）：控件不再画成「灰掉的输入框」，改成 标签 + 文字值 的样子，
+ * 只留一条底部细线对齐表单节奏；去掉下拉箭头和日期图标，看着就不像能点的东西。
+ */
+.sk-form.is-readonly .sk-input:disabled {
+  padding-left: 0;
+  border-color: transparent; border-bottom-color: var(--fui-stroke-subtle); border-radius: 0;
+  background: transparent;
+  color: var(--fui-text-1); -webkit-text-fill-color: var(--fui-text-1);
+  cursor: default;
+}
+.sk-form.is-readonly .sk-input:disabled::placeholder { color: var(--fui-text-3); -webkit-text-fill-color: var(--fui-text-3); }
+.sk-form.is-readonly .sk-input::-webkit-calendar-picker-indicator { display: none; }
+.sk-form.is-readonly :deep(.p-select) {
+  --p-select-disabled-background: transparent;
+  --p-select-disabled-color: var(--fui-text-1);
+  border-color: transparent; border-bottom-color: var(--fui-stroke-subtle); border-radius: 0;
+  background: transparent; opacity: 1; cursor: default;
+}
+.sk-form.is-readonly :deep(.p-select-label) { padding-left: 0; color: var(--fui-text-1); }
+.sk-form.is-readonly :deep(.p-select-dropdown) { display: none; }
 
 .sk-banner {
   margin-top: 12px; padding: 8px 12px; border-radius: var(--fui-radius-md);

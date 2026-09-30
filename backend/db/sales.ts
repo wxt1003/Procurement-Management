@@ -37,6 +37,7 @@ import {
 } from './pricing'
 import { canViewCost } from './permission'
 import { snapshotOrderItemCosts } from './salesCost'
+import { getPaymentMethods } from './settings'
 import {
   getOrderFees,
   replaceOrderFees,
@@ -115,12 +116,15 @@ export interface SalesReturnSource {
 }
 
 /**
- * 欠款状态只陈述事实，不猜现结还是赊销（没有「现结」字段）：
- * done 已记账（出库）/ 已冲减（退货）· none 未记账 / 未冲减——现结的单就是这样，不算待办
+ * 欠款状态只陈述事实：
+ * done 已记账（出库）/ 已冲减（退货）· none 未记账 / 未冲减，也没在收银台结清——不算待办
+ * · paid 没有欠款流水，开单时在收银台选了付款方式 = 已付清（出库）/ 已退款（退货）
  * · hanging 原单已红冲，但欠款流水还在，要人工处理 · wrong 退货单关联的欠款是正数（方向记反）
  * · na 不适用（草稿、作废、红冲单、金额为 0）
+ *
+ * 有欠款流水时一律按流水算（done / wrong），收银台的选择只在没有流水时起作用。
  */
-export type SalesDebtState = 'done' | 'none' | 'hanging' | 'wrong' | 'na'
+export type SalesDebtState = 'done' | 'none' | 'paid' | 'hanging' | 'wrong' | 'na'
 
 export interface SalesOrder {
   id: number
@@ -157,6 +161,8 @@ export interface SalesOrder {
   feeCents: number
   totalQty: number
   remark: string
+  /** 收银台选的付款方式：出库单 = 收款方式，退货单 = 退款方式。空串 = 未付 / 未退 */
+  paymentMethod: string
   createdBy: number
   createdByName: string
   postedBy: number
@@ -191,6 +197,7 @@ const DEBT_STATE_SQL = `
     WHEN doc_type = 'OUT' AND reversed_by_id > 0 THEN CASE WHEN debt_count > 0 THEN 'hanging' ELSE 'na' END
     WHEN debt_count > 0 THEN CASE WHEN doc_type = 'RETURN' AND debt_cents >= 0 THEN 'wrong' ELSE 'done' END
     WHEN total_cents <= 0 THEN 'na'
+    WHEN COALESCE(payment_method, '') <> '' THEN 'paid'
     ELSE 'none'
   END`
 
@@ -242,6 +249,7 @@ const STATUS_FILTER_SQL: Record<string, string> = {
 const DEBT_FILTER_SQL: Record<string, string> = {
   done: "debt_state = 'done'",
   none: "debt_state = 'none'",
+  paid: "debt_state = 'paid'",
   attention: "debt_state IN ('hanging', 'wrong')",
 }
 
@@ -553,12 +561,12 @@ export function createSalesOrder(db: AppDatabase, input: SalesOrderInput): Sales
       INSERT INTO sales_orders
         (order_no, date, status, customer_id, customer_name, ledger_id, address,
          recipient, recipient_phone, warehouse_id, total_cents, total_qty,
-         remark, created_by, created_at, updated_at)
-      VALUES ('', ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)
+         remark, payment_method, created_by, created_at, updated_at)
+      VALUES ('', ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?)
     `).run(
       head.date, head.customerId, head.customerName, head.ledgerId, head.address,
       head.recipient, head.recipientPhone, head.warehouseId,
-      head.remark, readPositiveNumber(data.operatorId) ?? 0, now, now,
+      head.remark, head.paymentMethod, readPositiveNumber(data.operatorId) ?? 0, now, now,
     )
     const orderId = Number(result.lastInsertRowid)
     replaceItems(db, orderId, data.items)
@@ -580,11 +588,11 @@ export function updateSalesOrder(db: AppDatabase, id: number, input: SalesOrderI
     db.prepare(`
       UPDATE sales_orders
       SET date = ?, customer_id = ?, customer_name = ?, ledger_id = ?, address = ?,
-          recipient = ?, recipient_phone = ?, warehouse_id = ?, remark = ?, updated_at = ?
+          recipient = ?, recipient_phone = ?, warehouse_id = ?, remark = ?, payment_method = ?, updated_at = ?
       WHERE id = ?
     `).run(
       head.date, head.customerId, head.customerName, head.ledgerId, head.address,
-      head.recipient, head.recipientPhone, head.warehouseId, head.remark, nowLocal(), orderId,
+      head.recipient, head.recipientPhone, head.warehouseId, head.remark, head.paymentMethod, nowLocal(), orderId,
     )
     if (data.items !== undefined) replaceItems(db, orderId, data.items)
     replaceOrderFees(db, orderId, data.fees)
@@ -930,7 +938,21 @@ function normalizeHead(db: AppDatabase, data: SalesOrderInput, before?: Record<s
       || readPositiveNumber(before?.warehouse_id)
       || getDefaultWarehouseId(db),
     remark: data.remark === undefined ? String(before?.remark ?? '') : String(data.remark ?? '').trim(),
+    paymentMethod: normalizePaymentMethod(db, data.paymentMethod, before),
   }
+}
+
+/**
+ * 收银台付款方式（出库 = 收款方式，退货 = 退款方式）：空串 = 未付 / 未退。
+ * 只收系统设置里配置过的，免得出现对不上账户的野方式
+ */
+export function normalizePaymentMethod(db: AppDatabase, value: unknown, before?: Record<string, unknown>) {
+  if (value === undefined) return String(before?.payment_method ?? '')
+  const clean = String(value ?? '').trim()
+  if (clean && !getPaymentMethods(db).includes(clean)) {
+    throw createValidationError(`付款方式「${clean}」不存在，请到系统设置里添加，或重新选择`)
+  }
+  return clean
 }
 
 /** 整体替换明细。草稿一次一个人改，不需要 account 那种行级 patch */
@@ -1107,6 +1129,7 @@ export function rowToOrder(row: Record<string, unknown>): SalesOrder {
     feeCents: Number(row.fee_cents ?? 0),
     totalQty: Number(row.total_qty ?? 0),
     remark: String(row.remark ?? ''),
+    paymentMethod: String(row.payment_method ?? ''),
     createdBy: Number(row.created_by ?? 0),
     createdByName: String(row.created_by_name ?? ''),
     postedBy: Number(row.posted_by ?? 0),

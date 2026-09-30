@@ -193,6 +193,8 @@ export interface SalesOrderInput {
   recipientPhone?: unknown
   warehouseId?: unknown
   remark?: unknown
+  /** 收银台选的付款方式，空串 = 未付款；不传 = 不改 */
+  paymentMethod?: unknown
   operatorId?: unknown
   items?: unknown
   /** 单据费用 [{ name, amountCents }]，整体替换；不传 = 不改 */
@@ -219,6 +221,8 @@ export interface SalesReturnInput {
   reason?: unknown
   warehouseId?: unknown
   remark?: unknown
+  /** 收银台退款方式，空串 = 未退款；不传 = 不改 */
+  paymentMethod?: unknown
   operatorId?: unknown
   lines?: unknown
   /** 单据费用 [{ name, amountCents }]，整体替换；不传 = 不改 */

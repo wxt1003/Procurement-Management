@@ -12,7 +12,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
+  addPaymentMethod,
   archiveDebtLedger,
+  deletePaymentMethod,
   createDebtCustomer,
   createDebtLedger,
   createGoods,
@@ -167,6 +169,21 @@ try {
     ledgerId: tangLedger.id,
     items: [{ goodsId: tileA.id, colorCode: '2605', qty: 1 }, { goodsId: tileA.id, colorCode: '2605', qty: 2 }],
   }), '重复出现', '同编号同色号在一张单里重复应拒绝')
+
+  /* ── 4b. 收银台付款方式：只收系统设置里有的；不传 = 不改，空串 = 改回未付款 ── */
+  assert.equal(draft.paymentMethod, '', '没选付款方式 = 未付款')
+  addPaymentMethod(database, '微信')
+  const paidDraft = createSalesOrder(database, {
+    ledgerId: tangLedger.id, paymentMethod: '微信', items: [{ goodsId: tileA.id, colorCode: '2605', qty: 1, priceCents: 500 }],
+  })
+  assert.equal(paidDraft.paymentMethod, '微信')
+  assert.equal(updateSalesOrder(database, paidDraft.id, { remark: '只改备注' }).paymentMethod, '微信', '不传付款方式不该清掉')
+  assert.equal(updateSalesOrder(database, paidDraft.id, { paymentMethod: '' }).paymentMethod, '', '传空串 = 改回未付款')
+  expectError(() => updateSalesOrder(database, paidDraft.id, { paymentMethod: '花呗' }), '不存在',
+    '系统设置里没有的付款方式必须拒绝')
+  updateSalesOrder(database, paidDraft.id, { paymentMethod: '微信' })
+  expectError(() => deletePaymentMethod(database, '微信'), '销售单收退款', '销售单还在用的付款方式不能删')
+  deleteSalesOrder(database, paidDraft.id)
 
   /* ── 5. 改单：整体替换明细，汇总现算 ─────────────────────── */
   const edited = updateSalesOrder(database, draft.id, {
