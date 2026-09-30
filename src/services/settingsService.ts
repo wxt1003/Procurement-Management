@@ -1,5 +1,5 @@
 import { apiDelete, apiGet, apiPost, apiPut } from './api'
-import type { QuoteCompanyInfo } from '../types'
+import type { DocPrintSettings, QuoteCompanyInfo } from '../types'
 
 export const defaultQuoteCompanyInfo: QuoteCompanyInfo = {
   name: '1+1 瓷砖仓库集合店',
@@ -15,6 +15,24 @@ export async function getQuoteCompanyInfo(): Promise<QuoteCompanyInfo> {
 
 export async function setQuoteCompanyInfo(companyInfo: QuoteCompanyInfo): Promise<QuoteCompanyInfo> {
   return apiPut<QuoteCompanyInfo>('/api/settings/quote-company-info', companyInfo)
+}
+
+/* ── 单据打印设置：与后端 DEFAULT_DOC_PRINT_SETTINGS 一致，读不到时照这个打 ── */
+export const defaultDocPrintSettings: DocPrintSettings = {
+  paper: 'A4',
+  minRows: 5,
+  copies: 2,
+  showAmountInWords: true,
+  salesNotes: '请当场核对编号、色号与数量，签收后视为验收合格。\n同一编号不同色号存在色差属正常现象，请一次性备足用量。',
+}
+
+export async function getDocPrintSettings(): Promise<DocPrintSettings> {
+  try { return await apiGet<DocPrintSettings>('/api/settings/doc-print') }
+  catch { return { ...defaultDocPrintSettings } }
+}
+
+export async function setDocPrintSettings(settings: Partial<DocPrintSettings>): Promise<DocPrintSettings> {
+  return apiPut<DocPrintSettings>('/api/settings/doc-print', settings)
 }
 
 export async function getPaymentMethods(): Promise<string[]> {
@@ -99,6 +117,40 @@ export interface StorageLocationUsage {
 export async function getStorageLocationUsage(): Promise<Record<string, StorageLocationUsage> | null> {
   try { return await apiGet<Record<string, StorageLocationUsage>>('/api/settings/storage-locations/usage') }
   catch (e) { console.error('[settings:getStorageLocationUsage] failed:', e); return null }
+}
+
+/* ── 单据费用名称：销售出库单 / 退货单的「单据费用」从这里选 ── */
+
+export async function getSalesFeeNames(): Promise<string[]> {
+  try { return await apiGet<string[]>('/api/settings/sales-fee-names') }
+  catch (e) { console.error('[settings:getSalesFeeNames] failed:', e); return [] }
+}
+
+export async function addSalesFeeName(name: string): Promise<string> {
+  return apiPost<string>('/api/settings/sales-fee-names', { name })
+}
+
+export async function reorderSalesFeeNames(names: string[]): Promise<string[]> {
+  return apiPut<string[]>('/api/settings/sales-fee-names/order', { names })
+}
+
+export async function deleteSalesFeeName(name: string): Promise<void> {
+  return apiDelete<void>(`/api/settings/sales-fee-names/${encodeURIComponent(name)}`)
+}
+
+export interface SalesFeeNameUsage {
+  name: string
+  feeLines: number
+  /** 单据费用里用过就为 true，此时不允许删除 */
+  inUse: boolean
+  /** 服务端拼好的说明，如「单据费用 12 行」 */
+  summary: string
+}
+
+/** 读不到时返回 null = 使用情况未知，不假装可以删 */
+export async function getSalesFeeNameUsage(): Promise<Record<string, SalesFeeNameUsage> | null> {
+  try { return await apiGet<Record<string, SalesFeeNameUsage>>('/api/settings/sales-fee-names/usage') }
+  catch (e) { console.error('[settings:getSalesFeeNameUsage] failed:', e); return null }
 }
 
 export async function getPaymentInitialBalances(): Promise<Record<string, number>> {

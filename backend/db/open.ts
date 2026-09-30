@@ -44,6 +44,7 @@ import {
 import {
   seedDefaultLookupData,
 } from './seed'
+import { backfillSalesItemCosts } from './salesCost'
 
 export function openAppDatabase(dbPath: string) {
   const existingSchemaVersion = readSchemaVersionFromFile(dbPath)
@@ -136,6 +137,7 @@ export function runApiMigrations(
   autoQueuePurchaseDrafts(db)
   backfillSalesReturnAllocations(db)
   backfillSalesReturnSources(db)
+  backfillSalesItemCosts(db)
   releaseRejectedPurchaseRecords(db)
   migrateSpecProfileUnits(db)
   assertDebtDepositUniqueness(db)

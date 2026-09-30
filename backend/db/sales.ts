@@ -35,6 +35,13 @@ import {
   resolvePrice,
   type PriceSource,
 } from './pricing'
+import { canViewCost } from './permission'
+import { snapshotOrderItemCosts } from './salesCost'
+import {
+  getOrderFees,
+  replaceOrderFees,
+  type SalesOrderFee,
+} from './salesFee'
 import {
   getDefaultWarehouseId,
   getStockBalanceQty,
@@ -95,6 +102,8 @@ export interface SalesOrderItem {
   location: string
   /** 旧版（按单退货）遗留的原单行 id；按地址退货后恒为 0 */
   sourceItemId: number
+  /** 商品当前绑定的规格 id（0 = 跟随尺寸默认），打印折合用；只有详情带 */
+  specId?: number
   /** 退货行才有：来源原单快照（最近的在前），只用于追溯，不参与可退量 */
   sources?: SalesReturnSource[]
 }
@@ -142,7 +151,10 @@ export interface SalesOrder {
   recipientPhone: string
   warehouseId: number
   warehouseName: string
+  /** 合计 = 明细货款 + feeCents */
   totalCents: number
+  /** 单据费用合计，可正可负 */
+  feeCents: number
   totalQty: number
   remark: string
   createdBy: number
@@ -154,6 +166,8 @@ export interface SalesOrder {
   updatedAt: string
   itemCount: number
   items?: SalesOrderItem[]
+  /** 详情才带 */
+  fees?: SalesOrderFee[]
 }
 
 /* ── 查询 ─────────────────────────────────────────────────── */
@@ -310,8 +324,12 @@ export function getSalesOrder(db: AppDatabase, id: number): SalesOrder {
   if (!row) throw createValidationError(`销售单不存在（ID:${id}）`)
 
   const order = rowToOrder(row)
-  const items = (db.prepare('SELECT * FROM sales_order_items WHERE order_id = ? ORDER BY id')
-    .all(id) as Record<string, unknown>[]).map(rowToItem)
+  // 带出商品当前绑定的规格 id：打印单上的「折合」按它换算，和库存台账同一口径
+  const items = (db.prepare(`
+    SELECT i.*, COALESCE(g.spec_id, 0) AS spec_id
+    FROM sales_order_items i LEFT JOIN goods g ON g.id = i.goods_id
+    WHERE i.order_id = ? ORDER BY i.id
+  `).all(id) as Record<string, unknown>[]).map(rowToItem)
 
   // 草稿要带出当前可用库存和批次库位；已过账的单是历史事实，库位看过账时的快照
   if (order.status === 'DRAFT') {
@@ -353,6 +371,7 @@ export function getSalesOrder(db: AppDatabase, id: number): SalesOrder {
 
   order.items = items
   order.itemCount = items.length
+  order.fees = getOrderFees(db, id)
   return order
 }
 
@@ -360,6 +379,19 @@ export interface SalesStats {
   monthOrders: number
   monthQty: number
   monthAmountCents: number
+  /** 本月已过账的单据张数，按类型分开（出库单含已被红冲的） */
+  monthOutCount: number
+  monthOutReversedCount: number
+  monthReturnCount: number
+  monthReversalCount: number
+  /** 本月销售金额：未被红冲的出库单合计（含单据费用） */
+  monthSalesCents: number
+  /** 本月退款金额：退货单合计（含单据费用），正数 */
+  monthRefundCents: number
+  /** 本月毛利。没有「看成本」权限时为 null——后端脱敏，不只是前端隐藏 */
+  monthGrossProfitCents: number | null
+  /** 找不到入库成本、没算进毛利的明细行数 */
+  monthCostMissingLines: number
   /** 全部待过账草稿（出库 + 退货） */
   draftCount: number
   outDraftCount: number
@@ -417,6 +449,59 @@ export function getSalesStats(db: AppDatabase): SalesStats {
     debtAttentionOutCount: Number(attention.outCount ?? 0),
     debtAttentionReturnCount: Number(attention.returnCount ?? 0),
     debtAttentionCount: Number(attention.outCount ?? 0) + Number(attention.returnCount ?? 0),
+    ...getMonthBreakdown(db, month),
+  }
+}
+
+/**
+ * 顶部统计条用的本月分项。
+ *
+ * 单量按单据类型数张数——出库单含已被红冲的（它确实开过），红冲单单独数。
+ * 金额和毛利的口径与 monthAmountCents 一致：红冲单和被红冲的原单都不计。
+ *
+ * 毛利 = (出库货款 − 退货货款) − (出库成本 − 退回货的成本)，**按明细行算，单据费用不计**
+ * （2026-09-30 用户决定）。成本是过账时的快照（salesCost.ts）；快照为 NULL 的行
+ * 整行不进毛利（收入也不算），单独数出来提示，不当成 0 让毛利虚高。
+ */
+function getMonthBreakdown(db: AppDatabase, month: string) {
+  const like = `${month}%`
+  const docs = db.prepare(`
+    SELECT
+      COALESCE(SUM(doc_type = 'OUT'), 0) AS outCount,
+      COALESCE(SUM(doc_type = 'OUT' AND reversed_by_id > 0), 0) AS outReversed,
+      COALESCE(SUM(doc_type = 'RETURN'), 0) AS returnCount,
+      COALESCE(SUM(doc_type = 'REVERSAL'), 0) AS reversalCount,
+      COALESCE(SUM(CASE WHEN doc_type = 'OUT' AND reversed_by_id = 0 THEN total_cents ELSE 0 END), 0) AS sales,
+      COALESCE(SUM(CASE WHEN doc_type = 'RETURN' THEN total_cents ELSE 0 END), 0) AS refund
+    FROM sales_orders
+    WHERE status = 'POSTED' AND date LIKE ?
+  `).get(like) as Record<string, number>
+
+  let profit: number | null = null
+  let missing = 0
+  if (canViewCost(db)) {
+    const row = db.prepare(`
+      SELECT
+        COALESCE(SUM(CASE WHEN i.cost_amount_cents IS NULL THEN 0
+          ELSE (CASE WHEN o.doc_type = 'RETURN' THEN -1 ELSE 1 END) * (i.amount_cents - i.cost_amount_cents) END), 0) AS profit,
+        COALESCE(SUM(i.cost_amount_cents IS NULL), 0) AS missing
+      FROM sales_order_items i
+      JOIN sales_orders o ON o.id = i.order_id
+      WHERE o.status = 'POSTED' AND o.date LIKE ? AND o.doc_type IN ('OUT', 'RETURN') AND o.reversed_by_id = 0
+    `).get(like) as { profit: number; missing: number }
+    profit = Number(row.profit ?? 0)
+    missing = Number(row.missing ?? 0)
+  }
+
+  return {
+    monthOutCount: Number(docs.outCount ?? 0),
+    monthOutReversedCount: Number(docs.outReversed ?? 0),
+    monthReturnCount: Number(docs.returnCount ?? 0),
+    monthReversalCount: Number(docs.reversalCount ?? 0),
+    monthSalesCents: Number(docs.sales ?? 0),
+    monthRefundCents: Number(docs.refund ?? 0),
+    monthGrossProfitCents: profit,
+    monthCostMissingLines: missing,
   }
 }
 
@@ -477,6 +562,7 @@ export function createSalesOrder(db: AppDatabase, input: SalesOrderInput): Sales
     )
     const orderId = Number(result.lastInsertRowid)
     replaceItems(db, orderId, data.items)
+    replaceOrderFees(db, orderId, data.fees)
     recalcTotals(db, orderId)
     return getSalesOrder(db, orderId)
   })
@@ -501,6 +587,7 @@ export function updateSalesOrder(db: AppDatabase, id: number, input: SalesOrderI
       head.recipient, head.recipientPhone, head.warehouseId, head.remark, nowLocal(), orderId,
     )
     if (data.items !== undefined) replaceItems(db, orderId, data.items)
+    replaceOrderFees(db, orderId, data.fees)
     recalcTotals(db, orderId)
     return getSalesOrder(db, orderId)
   })
@@ -584,6 +671,9 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
         })
       }
     }
+
+    // 出库、退货记下这一刻的成本快照（毛利用）；红冲单建单时已照抄原单的快照
+    if (docType !== 'REVERSAL') snapshotOrderItemCosts(db, orderId)
 
     const now = nowLocal()
     // 红冲单的号在建单时就定死（原单号 + -R），不再重新分配
@@ -898,14 +988,22 @@ function replaceItems(db: AppDatabase, orderId: number, items: unknown) {
   }
 }
 
-/** 汇总从明细现算并回写，不做增量——增量一旦漂了就再也对不齐 */
-function recalcTotals(db: AppDatabase, orderId: number) {
+/**
+ * 汇总从明细和费用现算并回写，不做增量——增量一旦漂了就再也对不齐。
+ * 出库、退货共用：合计 = 货款 + 费用。费用可以是负数，但合计不能被扣成负数。
+ */
+export function recalcTotals(db: AppDatabase, orderId: number) {
   const row = db.prepare(`
     SELECT COALESCE(SUM(amount_cents), 0) AS amount, COALESCE(SUM(qty), 0) AS qty
     FROM sales_order_items WHERE order_id = ?
   `).get(orderId) as { amount: number; qty: number }
-  db.prepare('UPDATE sales_orders SET total_cents = ?, total_qty = ?, updated_at = ? WHERE id = ?')
-    .run(Math.trunc(Number(row.amount ?? 0)), roundQty(Number(row.qty ?? 0)), nowLocal(), orderId)
+  const fee = db.prepare('SELECT COALESCE(SUM(amount_cents), 0) AS cents FROM sales_order_fees WHERE order_id = ?')
+    .get(orderId) as { cents: number }
+  const feeCents = Math.trunc(Number(fee.cents ?? 0))
+  const totalCents = Math.trunc(Number(row.amount ?? 0)) + feeCents
+  if (totalCents < 0) throw createValidationError('加上单据费用后金额合计成了负数，请检查费用金额')
+  db.prepare('UPDATE sales_orders SET total_cents = ?, fee_cents = ?, total_qty = ?, updated_at = ? WHERE id = ?')
+    .run(totalCents, feeCents, roundQty(Number(row.qty ?? 0)), nowLocal(), orderId)
 }
 
 /**
@@ -1006,6 +1104,7 @@ export function rowToOrder(row: Record<string, unknown>): SalesOrder {
     warehouseId: Number(row.warehouse_id ?? 0),
     warehouseName: String(row.warehouse_name ?? ''),
     totalCents: Number(row.total_cents ?? 0),
+    feeCents: Number(row.fee_cents ?? 0),
     totalQty: Number(row.total_qty ?? 0),
     remark: String(row.remark ?? ''),
     createdBy: Number(row.created_by ?? 0),
@@ -1035,5 +1134,6 @@ export function rowToItem(row: Record<string, unknown>): SalesOrderItem {
     priceSourceNote: String(row.price_source_note ?? ''),
     remark: String(row.remark ?? ''),
     location: String(row.location ?? ''),
+    ...(row.spec_id !== undefined ? { specId: Number(row.spec_id ?? 0) } : {}),
   }
 }

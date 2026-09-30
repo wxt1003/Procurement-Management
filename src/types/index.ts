@@ -1060,6 +1060,8 @@ export interface SalesOrderItem {
   location: string
   /** 旧版（按单退货）遗留字段；按地址退货后恒为 0 */
   sourceItemId: number
+  /** 商品当前绑定的规格 id（0 = 跟随尺寸默认），打印折合用；只有详情带 */
+  specId?: number
   /** 退货行才有：来源原单快照（最近的在前），只用于追溯，不参与可退量 */
   sources?: SalesReturnSource[]
 }
@@ -1107,7 +1109,10 @@ export interface SalesOrder {
   recipientPhone: string
   warehouseId: number
   warehouseName: string
+  /** 合计 = 明细货款 + feeCents */
   totalCents: number
+  /** 单据费用合计，可正可负；老单据为 0 */
+  feeCents: number
   totalQty: number
   remark: string
   createdBy: number
@@ -1119,6 +1124,17 @@ export interface SalesOrder {
   updatedAt: string
   itemCount: number
   items?: SalesOrderItem[]
+  /** 详情才带 */
+  fees?: SalesOrderFee[]
+}
+
+/**
+ * 单据费用行。金额按单据自己的方向计入合计，可正可负：
+ * 出库单正数 = 多收（运费），负数 = 优惠；退货单正数 = 多退，负数 = 从退款里扣。
+ */
+export interface SalesOrderFee {
+  name: string
+  amountCents: number
 }
 
 export interface SalesOrderFilters {
@@ -1166,6 +1182,7 @@ export interface SalesOrderDto {
   warehouseId?: number
   remark?: string
   items?: SalesOrderItemDto[]
+  fees?: SalesOrderFee[]
 }
 
 export interface SalesPostResult {
@@ -1178,6 +1195,19 @@ export interface SalesStats {
   monthOrders: number
   monthQty: number
   monthAmountCents: number
+  /** 本月已过账的单据张数，按类型分开（出库单含已被红冲的） */
+  monthOutCount: number
+  monthOutReversedCount: number
+  monthReturnCount: number
+  monthReversalCount: number
+  /** 本月销售金额：未被红冲的出库单合计（含单据费用） */
+  monthSalesCents: number
+  /** 本月退款金额：退货单合计（含单据费用），正数 */
+  monthRefundCents: number
+  /** 本月毛利（货款 − 成本，单据费用不计）。没有「看成本」权限时后端给 null */
+  monthGrossProfitCents: number | null
+  /** 找不到入库成本、没算进毛利的明细行数 */
+  monthCostMissingLines: number
   draftCount: number
   outDraftCount: number
   returnDraftCount: number
@@ -1276,6 +1306,7 @@ export interface SalesReturnDto {
   warehouseId?: number
   remark?: string
   lines: SalesReturnLineDto[]
+  fees?: SalesOrderFee[]
 }
 
 /** 采购退货仍按单张入库单退，逐行引用原单行 */
@@ -1551,6 +1582,19 @@ export interface QuoteStats {
   sent: number
   confirmed: number
   voided: number
+}
+
+/** 单据打印设置（销售出库 / 退货、采购入库共用）。抬头复用 QuoteCompanyInfo */
+export type DocPrintPaper = 'A4' | 'A4_LANDSCAPE' | 'A5'
+export interface DocPrintSettings {
+  paper: DocPrintPaper
+  /** 明细不满这么多行时补空行，签名区位置固定。0 = 不补 */
+  minRows: number
+  /** 一式几联 */
+  copies: 1 | 2 | 3
+  showAmountInWords: boolean
+  /** 销售出库单页脚的注意事项，一行一条 */
+  salesNotes: string
 }
 
 export interface QuoteCompanyInfo {

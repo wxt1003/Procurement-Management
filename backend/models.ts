@@ -195,6 +195,8 @@ export interface SalesOrderInput {
   remark?: unknown
   operatorId?: unknown
   items?: unknown
+  /** 单据费用 [{ name, amountCents }]，整体替换；不传 = 不改 */
+  fees?: unknown
 }
 
 export interface SalesReturnLineInput {
@@ -219,6 +221,8 @@ export interface SalesReturnInput {
   remark?: unknown
   operatorId?: unknown
   lines?: unknown
+  /** 单据费用 [{ name, amountCents }]，整体替换；不传 = 不改 */
+  fees?: unknown
 }
 
 export interface PurchaseReturnInput {

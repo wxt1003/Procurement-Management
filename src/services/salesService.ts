@@ -42,6 +42,8 @@ export async function getSalesStats(): Promise<SalesStats> {
   catch {
     return {
       monthOrders: 0, monthQty: 0, monthAmountCents: 0,
+      monthOutCount: 0, monthOutReversedCount: 0, monthReturnCount: 0, monthReversalCount: 0,
+      monthSalesCents: 0, monthRefundCents: 0, monthGrossProfitCents: null, monthCostMissingLines: 0,
       draftCount: 0, outDraftCount: 0, returnDraftCount: 0,
       debtAttentionCount: 0, debtAttentionOutCount: 0, debtAttentionReturnCount: 0,
     }

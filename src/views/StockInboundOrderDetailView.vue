@@ -11,12 +11,15 @@
  * · 全幅通透单据纸张，7px 状态指示圆点
  * · 自动呈现关联单据（原单跳转、红冲冲销关系）
  * · 支持原单一键发起退货或红冲
+ * · 「打印」出纸质单据（M5，版式见 InboundPrintSheet），给存档和供应商对账用
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import PurchaseReturnModal from '../components/stock/PurchaseReturnModal.vue'
 import ReversalConfirmModal, { type ReversalStockLine } from '../components/common/ReversalConfirmModal.vue'
+import InboundPrintSheet from '../components/print/InboundPrintSheet.vue'
+import { useDocPrint } from '../composables/useDocPrint'
 import {
   getInboundOrder,
   previewInboundReversal,
@@ -47,6 +50,15 @@ const reversalPreview = ref<InboundReversalPreview | null>(null)
 const reversalBusy = ref(false)
 
 const orderId = computed(() => Number(route.params.id) || 0)
+
+/* ── 打印 ── */
+const { printDocument } = useDocPrint()
+const PRINT_LABEL = { IN: '采购入库单', RETURN: '采购退货单', REVERSAL: '入库红冲单' } as const
+async function printOrder() {
+  const target = order.value
+  if (!target) return
+  await printDocument(`${PRINT_LABEL[target.docType] ?? '采购入库单'}-${target.orderNo}`, () => nextTick())
+}
 
 const DOC_CONFIG: Record<InboundDocType, { label: string; icon: string }> = {
   IN: { label: '采购入库单', icon: 'box' },
@@ -195,6 +207,10 @@ onMounted(() => { void fetchOrder() })
               <Button size="small" severity="secondary" outlined @click="copyOrderNo">
                 <FluentIcon name="copy" :size="13" />
                 <span>复制单号</span>
+              </Button>
+              <Button size="small" severity="secondary" outlined title="打印这张单据" @click="printOrder">
+                <FluentIcon name="print" :size="13" />
+                <span>打印</span>
               </Button>
               <template v-if="order.docType === 'IN' && !order.reversedById">
                 <Button
@@ -381,6 +397,9 @@ onMounted(() => { void fetchOrder() })
       @confirm="doReverse"
       @close="reversalVisible = false"
     />
+
+    <!-- 打印版式：屏幕上不显示，打印时才露出来 -->
+    <InboundPrintSheet v-if="order" :order="order" />
   </div>
 </template>
 

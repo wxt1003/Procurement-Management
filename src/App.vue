@@ -5,6 +5,7 @@ import AppSidebar from './components/layout/AppSidebar.vue'
 import AppTopBar from './components/layout/AppTopBar.vue'
 import Toast from 'primevue/toast'
 import ConfirmDialog from 'primevue/confirmdialog'
+import SalesConfirmDialog from './components/sales/SalesConfirmDialog.vue'
 import { FbCommandPalette } from './components/frappe'
 import { useCommandPalette } from './composables/useCommandPalette'
 
@@ -137,6 +138,8 @@ onBeforeUnmount(() => {
     </template>
   </Toast>
   <ConfirmDialog />
+  <!-- 销售业务的确认框（group = sales），样式与内容结构见组件 -->
+  <SalesConfirmDialog />
   <FbCommandPalette v-model:visible="isPaletteOpen" />
 </template>
 

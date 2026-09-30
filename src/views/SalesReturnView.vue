@@ -9,14 +9,17 @@
  * 3. 填「本次退货」，核对单价——默认取这个地址**最近一次出货**的单价，可以改。
  *
  * 来源原单只用于追溯（展开行可看），不参与可退量计算。一次退货出一张 XSTHD 单。
- * 保存出来是草稿；「保存并过账」跳到单据页带 ?post=1，过账确认和冲减欠款都在那里走同一套流程。
+ * 保存出来是草稿；「保存并打印 / 仅过账不打印」跳到单据页带 ?post=1，过账确认和冲减欠款都在那里走同一套流程。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
+import SplitButton from 'primevue/splitbutton'
 import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
 import SalesLedgerSelect from '../components/sales/SalesLedgerSelect.vue'
+import SalesFeeEditor from '../components/sales/SalesFeeEditor.vue'
+import { feeDraftFrom, feeErrors, feeTotalCents, toFeeDtos, type SalesFeeDraft } from '../components/sales/salesDraft'
 import {
   createSalesReturn,
   getSalesLedger,
@@ -29,7 +32,7 @@ import { getCustomers } from '../services/debtService'
 import { getWarehouses } from '../services/stockService'
 import { usePermissions } from '../composables/usePermissions'
 import { useAppToast } from '../composables/useAppToast'
-import { useConfirmDialog } from '../composables/useConfirmDialog'
+import { useSalesConfirm } from '../composables/useSalesConfirm'
 import { formatMoney, rmbUpper } from '../utils/money'
 import { todayIso } from '../utils/date'
 import type { Customer, LedgerReturnable, LedgerReturnableLine, SalesLedgerOption, SalesOrder, Warehouse } from '../types'
@@ -40,7 +43,7 @@ const REASONS = ['完工退货', '色差', '破损', '多发', '客户取消', '
 const route = useRoute()
 const router = useRouter()
 const appToast = useAppToast()
-const { confirm } = useConfirmDialog()
+const { askDiscard } = useSalesConfirm()
 const { canApproveInbound } = usePermissions()
 
 const editing = ref<SalesOrder | null>(null)
@@ -67,6 +70,7 @@ const remark = ref('')
 /** 本次退货量 / 单价（元，原样保存输入）。key = `${goodsId}|${colorCode}` */
 const qtyMap = ref<Record<string, string>>({})
 const priceMap = ref<Record<string, string>>({})
+const fees = ref<SalesFeeDraft[]>([])
 const expanded = ref<Set<string>>(new Set())
 const search = ref('')
 const hideDone = ref(true)
@@ -79,29 +83,14 @@ const snapshot = ref('')
 function serialize() {
   return JSON.stringify({
     ledgerId: ledgerId.value, warehouseId: warehouseId.value, date: date.value, reason: reason.value,
-    remark: remark.value, qty: qtyMap.value, price: priceMap.value,
+    remark: remark.value, qty: qtyMap.value, price: priceMap.value, fees: fees.value,
   })
 }
 const dirty = computed(() => snapshot.value !== '' && serialize() !== snapshot.value)
 function markClean() {
   snapshot.value = serialize()
 }
-onBeforeRouteLeave(() => {
-  if (!dirty.value) return true
-  return new Promise<boolean>(resolve => {
-    confirm.require({
-      header: '有未保存的修改',
-      message: '离开后这些修改会丢失。',
-      icon: 'pi pi-exclamation-triangle',
-      rejectLabel: '继续编辑',
-      acceptLabel: '不保存离开',
-      acceptClass: 'p-button-danger',
-      accept: () => resolve(true),
-      reject: () => resolve(false),
-      onHide: () => resolve(false),
-    })
-  })
-})
+onBeforeRouteLeave(() => (dirty.value ? askDiscard() : true))
 
 /* ── 客户 / 地址 ── */
 const customerOptions = computed(() => customers.value.map(c => ({ label: c.name, value: c.id, subtext: c.phone })))
@@ -239,11 +228,20 @@ const totals = computed(() => {
     qty += q
     cents += amountOf(line)
   }
-  return { qty: Math.round(qty * 10000) / 10000, cents, count }
+  const feeCents = feeTotalCents(fees.value)
+  return { qty: Math.round(qty * 10000) / 10000, goodsCents: cents, feeCents, cents: cents + feeCents, count }
+})
+
+/** 费用行的问题单独算：不混进明细的 errors，那边是逐行标在表格里的 */
+const feeProblems = computed(() => {
+  const list = feeErrors(fees.value)
+  if (totals.value.cents < 0) list.push('费用扣减后超过了退款，退款合计不能为负')
+  return list
 })
 
 const canSave = computed(() =>
-  canApproveInbound.value && Boolean(ledgerId.value) && totals.value.count > 0 && errors.value.length === 0 && !saving.value)
+  canApproveInbound.value && Boolean(ledgerId.value) && totals.value.count > 0 && errors.value.length === 0
+  && feeProblems.value.length === 0 && !saving.value)
 
 /** 编号框回车：跳到第一条匹配行的「本次退货」框，手不用离开键盘 */
 async function focusFirstMatch() {
@@ -257,7 +255,8 @@ async function focusFirstMatch() {
 }
 
 /* ── 保存 ── */
-async function save(post: boolean) {
+/** post：保存后去单据页过账；print：过账成功后打印 */
+async function save(post: boolean, print = false) {
   if (!canSave.value) return
   saving.value = true
   try {
@@ -269,6 +268,7 @@ async function save(post: boolean) {
       lines: lines.value
         .filter(line => qtyOf(line) > 0)
         .map(line => ({ goodsId: line.goodsId, colorCode: line.colorCode, qty: qtyOf(line), priceCents: priceCentsOf(line) })),
+      fees: toFeeDtos(fees.value),
     }
     const saved = editing.value
       ? await updateSalesReturn(editing.value.id, payload)
@@ -277,13 +277,18 @@ async function save(post: boolean) {
     if (!post) {
       appToast.success('退货草稿已保存', `${totals.value.count} 行 · 退款 ¥${formatMoney(saved.totalCents / 100)}，过账后回补库存`, 3500)
     }
-    await router.replace({ path: `/sales-orders/${saved.id}`, query: post ? { post: '1' } : {} })
+    await router.replace({ path: `/sales-orders/${saved.id}`, query: post ? { post: '1', ...(print ? { print: '1' } : {}) } : {} })
   } catch (err) {
     appToast.error('保存失败', err)
   } finally {
     saving.value = false
   }
 }
+
+/* 主按钮「保存并打印」、菜单「仅过账不打印」，和出库单一致。过账和打印都在单据页做 */
+const postMenuItems = [
+  { label: '仅过账不打印', command: () => { void save(true) } },
+]
 
 function cancel() {
   if (editing.value) void router.push(`/sales-orders/${editing.value.id}`)
@@ -314,6 +319,7 @@ async function load() {
       warehouseId.value = order.warehouseId || defaultWarehouseId()
       reason.value = order.reason
       remark.value = order.remark
+      fees.value = (order.fees ?? []).map(feeDraftFrom)
       await loadLines()
       applyDraftItems(order)
     } else {
@@ -322,6 +328,7 @@ async function load() {
       warehouseId.value = defaultWarehouseId()
       reason.value = '完工退货'
       remark.value = ''
+      fees.value = []
       customerId.value = 0
       ledgerId.value = 0
       selectedLedger.value = null
@@ -445,10 +452,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <FluentIcon name="save" :size="13" />
               <span>保存草稿</span>
             </Button>
-            <Button size="small" :disabled="!canSave" @click="save(true)">
-              <FluentIcon name="checkmark" :size="13" />
-              <span>保存并过账</span>
-            </Button>
+            <SplitButton
+              size="small" :model="postMenuItems" :disabled="!canSave"
+              :button-props="{ title: '保存、过账回补库存后打印' }"
+              :menu-button-props="{ 'aria-label': '更多过账方式', title: '更多过账方式' }"
+              @click="save(true, true)"
+            >
+              <FluentIcon name="print" :size="13" />
+              <span>保存并打印</span>
+            </SplitButton>
           </div>
         </header>
 
@@ -604,8 +616,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <div class="sd-t-row"><span>退货数量</span><span class="val is-back">+{{ totals.qty }}</span></div>
           </div>
           <div>
-            <div class="sd-t-row is-grand"><span>退款合计</span><span class="val">−¥{{ formatMoney(totals.cents / 100) }}</span></div>
-            <div class="sd-in-words">大写：{{ rmbUpper(totals.cents) }}</div>
+            <div class="sd-t-row"><span>货款退款</span><span class="val">−¥{{ formatMoney(totals.goodsCents / 100) }}</span></div>
+            <SalesFeeEditor v-model="fees" doc-type="RETURN" />
+            <div class="sd-t-row is-grand">
+              <span>退款合计</span>
+              <span class="val" :class="{ 'is-err-text': totals.cents < 0 }">−¥{{ formatMoney(Math.abs(totals.cents) / 100) }}</span>
+            </div>
+            <!-- 费用没填完时「保存」是灰的，原因就写在大写金额这一行，不另起提示条 -->
+            <div v-if="feeProblems.length" class="sd-in-words is-warn-text">{{ feeProblems[0] }}</div>
+            <div v-else class="sd-in-words">大写：{{ rmbUpper(totals.cents) }}</div>
           </div>
         </section>
       </main>
@@ -645,19 +664,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .lines-search { width: 200px; height: 28px; font-size: 12px; }
 .hide-done { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--fui-text-3); cursor: pointer; }
 
-.expand {
-  width: 22px;
-  height: 22px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-3);
-  cursor: pointer;
-}
-.expand:hover { background: var(--fui-neutral-hover); }
 tr.is-done td { color: var(--fui-text-disabled); }
+/* 压过 .sd-in-words 的灰字：保存按钮为什么是灰的，要看得出来 */
+.sd-in-words.is-warn-text { color: var(--fui-warning-fg); }
 .unit { margin-left: 4px; }
 </style>

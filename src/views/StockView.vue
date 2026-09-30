@@ -3,7 +3,7 @@
  * 库存管理：「库存台账」+「盘点单」两个页签。原型见 specs/002-inventory/prototypes/m1-stock.html（v3）。
  *
  * 库存台账：结存按 (编号 × 色号 × 仓库) 一格，**按编号分组、按编号分页**——
- * 有多个格子的编号显示一行汇总（可折叠），同一编号的格子不会被切到两页。
+ * 有多个格子的编号显示一行汇总，**默认收起**、点箭头展开各格子；同一编号的格子不会被切到两页。
  * 点编号 / 结存数（或双击行、回车）进出入库流水页 /stock/ledger。
  *
  * 几个刻意的默认值：
@@ -13,12 +13,17 @@
  * · **没有表尾合计**：不同单位的数量不能相加，金额 M6 前不可信。
  *
  * 本页进了 keepAlive：从流水页 / 盘点单页返回时，筛选、页码、滚动位置都还在。
+ *
+ * 筛选栏与销售业务列表同一套：左边已生效的标签 +「＋ 添加筛选」（仓库 / 色号 / 结存），右边搜索。
+ * 「结存」把原来的两个复选框合成一项：全部（默认）/ 仅负库存；默认值不出标签。
+ * 没有「含零结存」：结存归零时后端直接删掉那一格（stock.ts 的 refreshBalance），零结存的格子本来就不存在。
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
-import Select from 'primevue/select'
 import SearchBox from '../components/common/SearchBox.vue'
+import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
+import FilterTag from '../components/common/FilterTag.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import StockCountPanel from '../components/stock/StockCountPanel.vue'
 import StockLocationCell from '../components/stock/StockLocationCell.vue'
@@ -104,16 +109,49 @@ const hasFilters = computed(() => {
   return Boolean(f.search || f.warehouseId || f.colorScope || !f.onlyNonZero || f.onlyNegative)
 })
 
-const warehouseOptions = computed(() => [
-  { label: '全部仓库', value: undefined as number | undefined },
-  ...warehouses.value.map(w => ({ label: w.name, value: w.id })),
-])
-
-const colorScopeOptions = [
-  { label: '全部色号', value: undefined as 'df' | 'batch' | undefined },
-  { label: '仅 DF 混池', value: 'df' as const },
-  { label: '仅实际色号', value: 'batch' as const },
+/* ── 筛选：「＋ 添加筛选」的三个字段 ── */
+const COLOR_SCOPE_OPTIONS = [
+  { label: '仅 DF 混池', value: 'df' },
+  { label: '仅实际色号', value: 'batch' },
 ]
+type StockScope = 'nonzero' | 'negative'
+const STOCK_SCOPE_OPTIONS: Array<{ label: string; value: StockScope }> = [
+  { label: '全部', value: 'nonzero' },
+  { label: '仅负库存', value: 'negative' },
+]
+const stockScope = computed<StockScope>(() => (filters.value.onlyNegative ? 'negative' : 'nonzero'))
+
+const filterFields = computed<FilterMenuField[]>(() => [
+  {
+    key: 'warehouse', label: '仓库',
+    options: warehouses.value.map(w => ({ label: w.name, value: String(w.id) })),
+    value: filters.value.warehouseId ? String(filters.value.warehouseId) : undefined,
+  },
+  { key: 'color', label: '色号', options: COLOR_SCOPE_OPTIONS, value: filters.value.colorScope },
+  { key: 'stock', label: '结存', options: STOCK_SCOPE_OPTIONS, value: stockScope.value },
+])
+const warehouseLabel = computed(() => warehouses.value.find(w => w.id === filters.value.warehouseId)?.name ?? '')
+const colorScopeLabel = computed(() => COLOR_SCOPE_OPTIONS.find(o => o.value === filters.value.colorScope)?.label ?? '')
+const stockScopeLabel = computed(() => STOCK_SCOPE_OPTIONS.find(o => o.value === stockScope.value)?.label ?? '')
+
+function setWarehouse(id?: number) {
+  filters.value.warehouseId = id
+  onFilterChange()
+}
+function setColorScope(scope?: 'df' | 'batch') {
+  filters.value.colorScope = scope
+  onFilterChange()
+}
+function setStockScope(scope: StockScope) {
+  filters.value.onlyNegative = scope === 'negative'
+  filters.value.onlyNonZero = true
+  onFilterChange()
+}
+function onPickFilter(key: string, value: string) {
+  if (key === 'warehouse') setWarehouse(Number(value) || undefined)
+  else if (key === 'color') setColorScope(value as 'df' | 'batch')
+  else setStockScope(value as StockScope)
+}
 
 /* ── 按编号分组 ── */
 interface BalanceGroup {
@@ -146,12 +184,13 @@ const groups = computed<BalanceGroup[]>(() => {
   }))
 })
 
-const collapsed = ref(new Set<number>())
+/** 展开了的编号。默认全部收起：先看每个编号的合计，要看色号 / 仓库明细再点开 */
+const expanded = ref(new Set<number>())
 function toggleGroup(goodsId: number) {
-  const next = new Set(collapsed.value)
+  const next = new Set(expanded.value)
   if (next.has(goodsId)) next.delete(goodsId)
   else next.add(goodsId)
-  collapsed.value = next
+  expanded.value = next
 }
 
 function roundQty(value: number) {
@@ -197,9 +236,7 @@ const dfLevel = computed(() => {
 })
 
 function showNegative() {
-  filters.value.onlyNegative = true
-  filters.value.onlyNonZero = false
-  onFilterChange()
+  setStockScope('negative')
 }
 
 async function loadStats() {
@@ -337,43 +374,26 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 
     <!-- ── 库存台账 ── -->
     <div v-show="tab === 'balances'" class="sk-pane">
-      <div class="sk-toolbar" aria-label="搜索与筛选">
-        <SearchBox
-          v-model="filters.search"
-          placeholder="编号 / 供货商 / 品牌 / 规格 / 色号"
-          :debounce="300"
-          @search="onFilterChange"
-        />
-        <Select
-          v-model="filters.warehouseId"
-          :options="warehouseOptions"
-          option-label="label"
-          option-value="value"
-          placeholder="全部仓库"
-          class="sk-narrow-select"
-          @change="onFilterChange"
-        />
-        <Select
-          v-model="filters.colorScope"
-          :options="colorScopeOptions"
-          option-label="label"
-          option-value="value"
-          placeholder="全部色号"
-          class="sk-narrow-select"
-          @change="onFilterChange"
-        />
-        <label class="sk-check">
-          <input type="checkbox" v-model="filters.onlyNonZero" @change="onFilterChange" />
-          <span>仅显示有结存</span>
-        </label>
-        <label class="sk-check">
-          <input type="checkbox" v-model="filters.onlyNegative" @change="onFilterChange" />
-          <span>仅看负库存</span>
-        </label>
-        <button v-if="hasFilters" type="button" class="sk-clear" title="重置所有筛选条件" @click="onResetFilters">
-          <FluentIcon name="filter-dismiss" :size="13" />
-          <span>重置筛选</span>
-        </button>
+      <div class="sk-toolbar sk-fbar" aria-label="搜索与筛选">
+        <div class="sk-fgroup">
+          <FilterTag v-if="filters.warehouseId" label="仓库" :value="warehouseLabel" @clear="setWarehouse(undefined)" />
+          <FilterTag v-if="filters.colorScope" label="色号" :value="colorScopeLabel" @clear="setColorScope(undefined)" />
+          <!-- 「全部」是默认值，不出标签；清掉「仅负库存」就回到全部 -->
+          <FilterTag v-if="stockScope !== 'nonzero'" label="结存" :value="stockScopeLabel" @clear="setStockScope('nonzero')" />
+          <FilterMenu :fields="filterFields" @pick="onPickFilter" />
+          <button v-if="hasFilters" type="button" class="sk-clear" title="重置所有筛选条件" @click="onResetFilters">
+            <FluentIcon name="filter-dismiss" :size="13" />
+            <span>清除筛选</span>
+          </button>
+        </div>
+        <div class="sk-fgroup sk-fgroup-search">
+          <SearchBox
+            v-model="filters.search"
+            placeholder="编号 / 供货商 / 品牌 / 规格 / 色号"
+            :debounce="300"
+            @search="onFilterChange"
+          />
+        </div>
       </div>
 
       <section class="sk-card" aria-label="库存结存列表">
@@ -484,8 +504,8 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                       <button
                         type="button"
                         class="sk-caret"
-                        :class="{ 'is-open': !collapsed.has(group.goodsId) }"
-                        :aria-label="collapsed.has(group.goodsId) ? '展开' : '折叠'"
+                        :class="{ 'is-open': expanded.has(group.goodsId) }"
+                        :aria-label="expanded.has(group.goodsId) ? '收起' : '展开'"
                         @click.stop="toggleGroup(group.goodsId)"
                         @dblclick.stop
                       >
@@ -520,7 +540,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                     <td v-if="canViewCost"></td>
                     <td class="muted tnum">{{ group.updatedAt }}</td>
                   </tr>
-                  <template v-if="!collapsed.has(group.goodsId)">
+                  <template v-if="expanded.has(group.goodsId)">
                     <tr
                       v-for="cell in group.cells"
                       :key="`${cell.colorCode}-${cell.warehouseId}`"
@@ -565,7 +585,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
         </div>
 
         <footer class="sk-foot">
-          <span>结存来自出入库流水汇总 · 多个格子的编号可点左侧箭头折叠</span>
+          <span>结存来自出入库流水汇总 · 多个格子的编号点左侧箭头展开</span>
           <Pagination
             :total="total"
             :page="page"

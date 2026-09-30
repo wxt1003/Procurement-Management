@@ -4,7 +4,8 @@
  *
  * 一个页面看三种单据：出库单（草稿可编辑）、退货单、红冲单。
  * **过账和「记 / 冲减欠款」只在这里发生**——列表不放快捷过账：过账前人得先看一眼单据内容。
- * 退货页「保存并过账」也是跳到这里带 ?post=1，由这里走同一套过账确认。
+ * 退货页「保存并打印 / 仅过账不打印」也是跳到这里带 ?post=1（要打印再带 &print=1），由这里走同一套过账确认。
+ * 打印（M5）：过账成功后先打印、再问记 / 冲减欠款；已过账的单页头有「打印」可补打。版式见 SalesPrintSheet。
  *
  * 欠款**预填 + 人工确认，不自动写账**：出库和欠款是两件事，赊销要记、现结不记，只有人知道
  * 是哪种。出库问「记欠款」（正数），退货问「冲减欠款」（负数）——方向相反，不能共用一个弹窗，
@@ -22,8 +23,14 @@ import SalesDebtBadge from '../components/sales/SalesDebtBadge.vue'
 import SalesDebtCard from '../components/sales/SalesDebtCard.vue'
 import SalesLedgerSelect from '../components/sales/SalesLedgerSelect.vue'
 import SalesOrderItemsEditor from '../components/sales/SalesOrderItemsEditor.vue'
+import SalesFeeEditor from '../components/sales/SalesFeeEditor.vue'
 import ReversalConfirmModal from '../components/common/ReversalConfirmModal.vue'
-import { draftFromItem, lineCents, toItemDto, type SalesDraftItem } from '../components/sales/salesDraft'
+import SalesPrintSheet from '../components/print/SalesPrintSheet.vue'
+import { useDocPrint } from '../composables/useDocPrint'
+import {
+  draftFromItem, feeDraftFrom, feeErrors, feeTotalCents, lineCents, toFeeDtos, toItemDto,
+  type SalesDraftItem, type SalesFeeDraft,
+} from '../components/sales/salesDraft'
 import {
   createSalesOrder,
   deleteSalesOrder,
@@ -36,11 +43,11 @@ import {
   updateSalesOrder,
   voidSalesOrder,
 } from '../services/salesService'
-import { createDebtTransaction, getCustomers } from '../services/debtService'
+import { createDebtTransaction, getCustomers, getLedgersByCustomer } from '../services/debtService'
 import { getStockNegativePolicy, getWarehouses } from '../services/stockService'
 import { usePermissions } from '../composables/usePermissions'
 import { useAppToast } from '../composables/useAppToast'
-import { useConfirmDialog } from '../composables/useConfirmDialog'
+import { useSalesConfirm } from '../composables/useSalesConfirm'
 import { SALES_DOC_LABEL } from '../domain/salesPresentation'
 import { formatMoney, rmbUpper } from '../utils/money'
 import { todayIso } from '../utils/date'
@@ -56,7 +63,7 @@ import type {
 const route = useRoute()
 const router = useRouter()
 const appToast = useAppToast()
-const { confirm, confirmDanger } = useConfirmDialog()
+const { ask, askDiscard } = useSalesConfirm()
 const { canCreateOutbound, canApproveInbound, has } = usePermissions()
 const canReverse = computed(() => has('stock.reverse'))
 
@@ -82,6 +89,7 @@ const form = reactive({
   remark: '',
 })
 const items = ref<SalesDraftItem[]>([])
+const fees = ref<SalesFeeDraft[]>([])
 const editorRef = ref<InstanceType<typeof SalesOrderItemsEditor> | null>(null)
 
 const isNew = computed(() => String(route.params.id) === 'new')
@@ -99,7 +107,7 @@ const title = computed(() => {
 /* ── 脏检查：离开或切到别的单据前提醒 ── */
 const snapshot = ref('')
 function serialize() {
-  return JSON.stringify({ form, items: items.value })
+  return JSON.stringify({ form, items: items.value, fees: fees.value })
 }
 const dirty = computed(() => editable.value && snapshot.value !== '' && serialize() !== snapshot.value)
 function markClean() {
@@ -107,20 +115,7 @@ function markClean() {
 }
 
 function confirmDiscard() {
-  if (!dirty.value) return Promise.resolve(true)
-  return new Promise<boolean>(resolve => {
-    confirm.require({
-      header: '有未保存的修改',
-      message: '离开后这些修改会丢失。',
-      icon: 'pi pi-exclamation-triangle',
-      rejectLabel: '继续编辑',
-      acceptLabel: '不保存离开',
-      acceptClass: 'p-button-danger',
-      accept: () => resolve(true),
-      reject: () => resolve(false),
-      onHide: () => resolve(false),
-    })
-  })
+  return dirty.value ? askDiscard() : Promise.resolve(true)
 }
 onBeforeRouteLeave(() => confirmDiscard())
 onBeforeRouteUpdate(() => confirmDiscard())
@@ -136,6 +131,7 @@ function resetForm() {
   form.recipientPhone = ''
   form.remark = ''
   items.value = []
+  fees.value = []
   selectedLedger.value = null
   allLedgersArchived.value = false
 }
@@ -149,6 +145,7 @@ function fillForm(source: SalesOrder) {
   form.recipientPhone = source.recipientPhone
   form.remark = source.remark
   items.value = (source.items ?? []).map(draftFromItem)
+  fees.value = (source.fees ?? []).map(feeDraftFrom)
 }
 
 async function load() {
@@ -170,6 +167,7 @@ async function load() {
       await applyPrefillLedger(Number(route.query.ledgerId) || 0)
     } else {
       order.value = await getSalesOrder(Number(route.params.id))
+      void refreshLedgerBalance()
       if (editable.value) {
         fillForm(order.value)
         // 草稿挂着的地址后来可能被归档了：不受「归档不能选」限制，照样显示，并提示换地址
@@ -185,10 +183,12 @@ async function load() {
   } finally {
     loading.value = false
   }
-  // 退货页「保存并过账」跳过来时带 ?post=1：直接进过账确认，用完把参数清掉，刷新不会再弹
+  // 退货页「保存并打印 / 仅过账不打印」跳过来时带 ?post=1（打印再带 print=1）：直接进过账确认，
+  // 用完把参数清掉，刷新不会再弹
   if (route.query.post === '1' && order.value?.status === 'DRAFT') {
-    void router.replace({ query: { ...route.query, post: undefined } })
-    confirmPost()
+    const print = route.query.print === '1'
+    void router.replace({ query: { ...route.query, post: undefined, print: undefined } })
+    void confirmPost(print)
   }
   // 新建：业务上是拿地址或电话找人，光标先放在地址上（不自动展开下拉）；带了地址进来的直接录明细
   if (isNew.value) void nextTick(() => (form.ledgerId ? editorRef.value?.focusCode() : ledgerSelectRef.value?.focus()))
@@ -258,10 +258,16 @@ function pickLedger(ledger: SalesLedgerOption | null) {
 const warehouseOptions = computed(() => warehouses.value.map(w => ({ label: w.name, value: w.id })))
 
 /* ── 合计与提示 ── */
-const draftTotals = computed(() => ({
-  qty: Math.round(items.value.reduce((sum, item) => sum + (Number(item.qty) || 0), 0) * 10000) / 10000,
-  cents: items.value.reduce((sum, item) => sum + lineCents(item), 0),
-}))
+const draftTotals = computed(() => {
+  const goodsCents = items.value.reduce((sum, item) => sum + lineCents(item), 0)
+  const feeCents = feeTotalCents(fees.value)
+  return {
+    qty: Math.round(items.value.reduce((sum, item) => sum + (Number(item.qty) || 0), 0) * 10000) / 10000,
+    goodsCents,
+    feeCents,
+    cents: goodsCents + feeCents,
+  }
+})
 
 /** 超出可用库存的行。拦不拦由负库存策略决定：禁止 → 不能过账；警告 → 过账后转负；关闭 → 不管 */
 const overLines = computed(() => (editable.value && policy.value !== 'OFF')
@@ -279,6 +285,15 @@ async function save(silent = false): Promise<boolean> {
     appToast.warn('请选择送货地址', '单据挂的是地址账本，欠款按地址记', 3000)
     return false
   }
+  const feeProblems = feeErrors(fees.value)
+  if (feeProblems.length) {
+    appToast.warn('单据费用没填完整', feeProblems.join('；'), 4000)
+    return false
+  }
+  if (draftTotals.value.cents < 0) {
+    appToast.warn('金额合计不能为负', '费用扣减后超过了货款，请检查费用金额', 3500)
+    return false
+  }
   saving.value = true
   try {
     const dto = {
@@ -290,6 +305,7 @@ async function save(silent = false): Promise<boolean> {
       recipientPhone: form.recipientPhone.trim(),
       remark: form.remark.trim(),
       items: items.value.map(toItemDto),
+      fees: toFeeDtos(fees.value),
     }
     const saved = order.value ? await updateSalesOrder(order.value.id, dto) : await createSalesOrder(dto)
     order.value = saved
@@ -308,10 +324,11 @@ async function save(silent = false): Promise<boolean> {
 
 /* ── 过账 ── */
 const postMenuItems = [
-  { label: '仅过账不打印', command: () => { void confirmPost() } },
+  { label: '仅过账不打印', command: () => { void confirmPost(false) } },
 ]
 
-async function confirmPost() {
+/** print：过账成功后先打印这张单，再问欠款 */
+async function confirmPost(print = false) {
   if (!canCreateOutbound.value) return
   const isReturn = docType.value === 'RETURN'
   if (editable.value) {
@@ -331,24 +348,21 @@ async function confirmPost() {
   }
   const target = order.value
   if (!target) return
-  const warn = !isReturn && overLines.value.length
-    ? `\n\n注意：${overLines.value.length} 行超出可用库存，过账后结存会变成负数。`
-    : ''
-  confirmDanger({
+  ask({
     header: isReturn ? '过账退货单' : '过账销售单',
-    message:
-      `${target.customerName} · ${target.address}\n`
-      + `${target.itemCount} 行明细，数量 ${target.totalQty}，${isReturn ? '退款' : '金额'} ¥${formatMoney(target.totalCents / 100)}。\n\n`
-      + (isReturn
-        ? '过账后库存回补，并分配正式单号（XSTHD），不可撤销。过账时会按地址再核一次可退量。'
-        : `过账后直接扣减「${target.warehouseName || '默认仓库'}」的库存，并分配正式单号（XSCKD），不可撤销——开错了只能开退货单或红冲。`)
-      + warn,
+    tone: 'primary',
+    body: isReturn
+      ? `退回的货会回补到「${target.warehouseName || '默认仓库'}」，并分配正式单号（XSTHD）。过账不可撤销，过账时会按地址再核一次可退量。`
+      : `会直接扣减「${target.warehouseName || '默认仓库'}」的库存，并分配正式单号（XSCKD）。过账不可撤销，开错了只能开退货单或红冲。`,
+    note: !isReturn && overLines.value.length
+      ? `${overLines.value.length} 行超出可用库存，过账后这些编号的结存会变成负数。`
+      : undefined,
     acceptLabel: '确认过账',
-    onAccept: () => doPost(target),
+    onAccept: () => doPost(target, print),
   })
 }
 
-async function doPost(target: SalesOrder) {
+async function doPost(target: SalesOrder, print = false) {
   busy.value = true
   try {
     const result = await postSalesOrder(target.id)
@@ -367,6 +381,9 @@ async function doPost(target: SalesOrder) {
     }
     order.value = await getSalesOrder(target.id)
     markClean()
+    void refreshLedgerBalance()
+    // 打印对话框关掉之前 window.print() 不会返回，所以欠款的问题一定在打印之后才弹出来
+    if (print) await printOrder()
     if (target.docType === 'RETURN') askOffsetDebt(order.value)
     else askRecordDebt(order.value)
   } catch (err) {
@@ -380,16 +397,13 @@ async function doPost(target: SalesOrder) {
 function askRecordDebt(target: SalesOrder) {
   if (!target.ledgerId || target.totalCents <= 0) return
   const amount = target.totalCents / 100
-  confirm.require({
+  ask({
     header: '同时记一笔欠款？',
-    message:
-      `${target.customerName} · ${target.address}\n\n`
-      + `单号 ${target.orderNo}，金额 ¥${formatMoney(amount)}。\n\n`
-      + '赊销选「记入欠款」；客户当场结清的选「不记」。出库单已经过账，库存不受影响。',
-    icon: 'pi pi-question-circle',
+    tone: 'info',
+    body: `这个地址的欠款会增加 ${yuan(target.totalCents)}。赊销选「记入欠款」；客户当场结清的选「不记」，库存不受影响。`,
     acceptLabel: '记入欠款',
     rejectLabel: '不记',
-    accept: () => writeDebt(target, amount, ''),
+    onAccept: () => writeDebt(target, amount, ''),
   })
 }
 
@@ -400,16 +414,13 @@ function askRecordDebt(target: SalesOrder) {
 function askOffsetDebt(target: SalesOrder) {
   if (!target.ledgerId || target.totalCents <= 0) return
   const amount = target.totalCents / 100
-  confirm.require({
+  ask({
     header: '同时冲减这个地址的欠款？',
-    message:
-      `${target.customerName} · ${target.address}\n\n`
-      + `退货单 ${target.orderNo}，退款 ¥${formatMoney(amount)}。\n\n`
-      + `冲减后这个地址的欠款减少 ¥${formatMoney(amount)}（记一笔负数欠款）。如果已经当场退了现金，选「不冲减」。`,
-    icon: 'pi pi-question-circle',
+    tone: 'info',
+    body: `这个地址的欠款会减少 ${yuan(target.totalCents)}（记一笔负数欠款）。如果已经当场退了现金，选「不冲减」。`,
     acceptLabel: '冲减欠款',
     rejectLabel: '不冲减',
-    accept: () => writeDebt(target, -amount, target.reason ? `退货：${target.reason}` : '退货'),
+    onAccept: () => writeDebt(target, -amount, target.reason ? `退货：${target.reason}` : '退货'),
   })
 }
 
@@ -420,19 +431,35 @@ async function writeDebt(target: SalesOrder, amount: number, remark: string) {
     })
     appToast.success(amount > 0 ? '已记入欠款' : '已冲减欠款', `${target.customerName} ${yuan(Math.round(amount * 100))}`, 3000)
     if (order.value?.id === target.id) order.value = await getSalesOrder(target.id)
+    void refreshLedgerBalance()
   } catch (err) {
     // 记账失败不影响已经过账的单据，说清楚就行，别让人以为库存也回滚了；已归档的账本会走到这里
     appToast.error(amount > 0 ? '欠款未记入（单据已过账，不受影响）' : '欠款未冲减（单据已过账，库存不受影响）', err)
   }
 }
 
+/**
+ * 这张单所挂地址当前的欠款余额（元），只在查看态的欠款卡片里用。
+ * 地址账本接口按客户取，一个客户名下的地址不多；取不到就不显示，不影响单据本身。
+ */
+const ledgerBalance = ref<number | null>(null)
+async function refreshLedgerBalance() {
+  const target = order.value
+  ledgerBalance.value = null
+  if (!target?.ledgerId || target.status !== 'POSTED' || target.docType === 'REVERSAL') return
+  const ledgers = await getLedgersByCustomer(target.customerId)
+  if (order.value?.id !== target.id) return
+  ledgerBalance.value = ledgers.find(l => l.id === target.ledgerId)?.total ?? null
+}
+
 /* ── 作废 / 删除 / 放弃 ── */
 function confirmVoid() {
   const target = order.value
   if (!target) return
-  confirmDanger({
-    header: '作废草稿',
-    message: `确认作废这张草稿（${target.customerName} · ${target.address}）？作废后不能再过账。`,
+  ask({
+    header: '作废这张草稿？',
+    tone: 'danger',
+    body: '作废后这张草稿不能再修改或过账，只保留记录备查。库存和欠款都不受影响。',
     acceptLabel: '作废',
     onAccept: async () => {
       try {
@@ -449,9 +476,11 @@ function confirmVoid() {
 function confirmDelete() {
   const target = order.value
   if (!target) return
-  confirmDanger({
-    header: '删除空草稿',
-    message: `这张草稿没有明细（${target.customerName || '未选客户'}），直接删除？`,
+  ask({
+    header: '删除这张空草稿？',
+    tone: 'danger',
+    body: '这张草稿还没有明细，删除后不留记录。',
+    acceptLabel: '删除',
     onAccept: async () => {
       try {
         await deleteSalesOrder(target.id)
@@ -501,6 +530,16 @@ async function doReverse(payload: { reason: string; remark: string }) {
   }
 }
 
+/* ── 打印 ── */
+const { printDocument } = useDocPrint()
+/** 只有已过账的出库 / 退货单能打：草稿没有单号，红冲单不给客户 */
+const printable = computed(() => Boolean(order.value && posted.value && order.value.docType !== 'REVERSAL'))
+async function printOrder() {
+  const target = order.value
+  if (!target || !printable.value) return
+  await printDocument(`${SALES_DOC_LABEL[target.docType]}-${target.orderNo}`, () => nextTick())
+}
+
 /* ── 跳转 ── */
 function backToList() {
   void router.push({ path: '/sales-orders', query: docType.value === 'RETURN' ? { tab: 'return' } : {} })
@@ -534,6 +573,10 @@ watch(() => order.value?.id, () => { expandedSources.value = new Set() })
 /** 金额（分）→「¥1,234.00」/「−¥80.00」：负号放在 ¥ 前面，冲减欠款是负数 */
 function yuan(cents: number) {
   return `${cents < 0 ? '−' : ''}¥${formatMoney(Math.abs(cents) / 100)}`
+}
+/** 费用带正负号：「+¥50.00」/「−¥20.00」 */
+function signedYuan(cents: number) {
+  return cents > 0 ? `+${yuan(cents)}` : yuan(cents)
 }
 
 function onKeydown(event: KeyboardEvent) {
@@ -595,7 +638,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </div>
             <div v-if="!returnSources.length" class="sd-conn-empty">无</div>
           </div>
-          <SalesDebtCard class="is-side" :order="order" @act="askOffsetDebt(order)" />
+          <SalesDebtCard class="is-side" :order="order" :ledger-balance="ledgerBalance" @act="askOffsetDebt(order)" />
         </template>
         <!-- 出库单的关联信息：两张折叠卡片，放在单据履历上面 -->
         <template v-else-if="order && posted && order.docType === 'OUT'">
@@ -612,7 +655,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </div>
             <div v-if="!order.referencingReturns?.length" class="sd-conn-empty">没有引用的退货单</div>
           </details>
-          <SalesDebtCard class="is-side" :order="order" @act="askRecordDebt(order)" />
+          <SalesDebtCard class="is-side" :order="order" :ledger-balance="ledgerBalance" @act="askRecordDebt(order)" />
         </template>
 
         <div class="sd-side-card">
@@ -661,13 +704,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <span>保存草稿</span>
                 <span class="sd-kbd">Ctrl+S</span>
               </Button>
-              <!-- 主按钮「保存并打印」、菜单「仅过账不打印」。打印还没做：目前两个入口都只走过账，打印接在主按钮上 -->
+              <!-- 主按钮「保存并打印」：保存、过账后打印；菜单「仅过账不打印」 -->
               <SplitButton
                 size="small" :model="postMenuItems"
                 :disabled="!canCreateOutbound || busy || saving"
                 :button-props="{ title: canCreateOutbound ? '保存、过账扣减库存后打印' : '需要「开销售出库单」权限' }"
                 :menu-button-props="{ 'aria-label': '更多过账方式', title: '更多过账方式' }"
-                @click="confirmPost"
+                @click="confirmPost(true)"
               >
                 <FluentIcon name="print" :size="13" />
                 <span>保存并打印</span>
@@ -685,18 +728,27 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <FluentIcon name="edit" :size="13" />
                 <span>编辑</span>
               </Button>
-              <Button
-                size="small" :disabled="!canCreateOutbound || busy"
-                :title="canCreateOutbound ? '过账后库存回补' : '需要「开销售出库单」权限'"
-                @click="confirmPost"
+              <!-- 和出库单草稿同一个按钮：主按钮过账后打印，菜单只过账 -->
+              <SplitButton
+                size="small" :model="postMenuItems"
+                :disabled="!canCreateOutbound || busy"
+                :button-props="{ title: canCreateOutbound ? '过账回补库存后打印' : '需要「开销售出库单」权限' }"
+                :menu-button-props="{ 'aria-label': '更多过账方式', title: '更多过账方式' }"
+                @click="confirmPost(true)"
               >
-                <FluentIcon name="checkmark" :size="13" />
-                <span>过账回补库存</span>
-              </Button>
+                <FluentIcon name="print" :size="13" />
+                <span>保存并打印</span>
+              </SplitButton>
             </template>
 
+            <!-- 已过账的出库 / 退货单：补打。放在最前，其余动作按钮跟在后面 -->
+            <Button v-if="printable" size="small" severity="secondary" outlined title="打印这张单据" @click="printOrder">
+              <FluentIcon name="print" :size="13" />
+              <span>打印</span>
+            </Button>
+
             <!-- 已过账、未红冲的出库单 -->
-            <template v-else-if="order && posted && order.docType === 'OUT' && !order.reversedById">
+            <template v-if="order && posted && order.docType === 'OUT' && !order.reversedById">
               <Button
                 size="small" severity="secondary" outlined :disabled="!canApproveInbound"
                 :title="canApproveInbound
@@ -818,8 +870,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <div class="sd-t-row"><span>数量合计</span><span class="val">{{ draftTotals.qty }}</span></div>
             </div>
             <div>
-              <div class="sd-t-row is-grand"><span>金额合计</span><span class="val">¥{{ formatMoney(draftTotals.cents / 100) }}</span></div>
-              <div class="sd-in-words">大写：{{ rmbUpper(draftTotals.cents) }}</div>
+              <div class="sd-t-row"><span>货款</span><span class="val">{{ yuan(draftTotals.goodsCents) }}</span></div>
+              <SalesFeeEditor v-model="fees" doc-type="OUT" />
+              <div class="sd-t-row is-grand">
+                <span>金额合计</span>
+                <span class="val" :class="{ 'is-err-text': draftTotals.cents < 0 }">{{ yuan(draftTotals.cents) }}</span>
+              </div>
+              <div class="sd-in-words">{{ draftTotals.cents < 0 ? '费用扣减后超过了货款' : `大写：${rmbUpper(draftTotals.cents)}` }}</div>
             </div>
           </section>
         </template>
@@ -967,6 +1024,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </div>
             </div>
             <div>
+              <!-- 货款一直显示；费用逐条列在货款下面，和编辑态同一个位置 -->
+              <div class="sd-t-row">
+                <span>{{ order.docType === 'RETURN' ? '货款退款' : '货款' }}</span>
+                <span class="val">{{ order.docType === 'RETURN' ? '−' : '' }}{{ yuan(order.totalCents - order.feeCents) }}</span>
+              </div>
+              <div v-for="(fee, index) in order.fees ?? []" :key="index" class="sd-t-row">
+                <span>{{ fee.name }}</span><span class="val">{{ signedYuan(fee.amountCents) }}</span>
+              </div>
               <div class="sd-t-row is-grand">
                 <span>{{ order.docType === 'OUT' ? (order.reversedById ? '金额合计（已红冲）' : '金额合计') : order.docType === 'RETURN' ? '退款合计' : '冲销金额' }}</span>
                 <span class="val">
@@ -982,6 +1047,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </template>
       </main>
     </div>
+
+    <!-- 打印版式：屏幕上不显示，打印时才露出来 -->
+    <SalesPrintSheet v-if="printable && order" :order="order" />
 
     <ReversalConfirmModal
       v-if="reversalPreview"
@@ -1003,18 +1071,4 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .sd-select { width: 100%; }
 .sd-actions :deep(.p-button) { gap: 6px; }
 .sd-actions .sd-kbd { margin-left: 2px; }
-
-.expand {
-  width: 22px;
-  height: 22px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-3);
-  cursor: pointer;
-}
-.expand:hover { background: var(--fui-neutral-hover); }
 </style>

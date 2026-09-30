@@ -1,0 +1,133 @@
+/* ═══════════════════════════════════════════════════════════════
+   进销存单据打印版式（销售出库 / 退货单、采购入库单共用）。原型 m5-print.html。
+
+   · 这张纸就是最终打印 / PDF 的样子：纸底、油墨全部钉死，不跟随暗色模式——
+     否则暗色下会打出白纸白字（报价单踩过同一个坑，见 QuotePrintSheet 的注释）。
+   · 屏幕上不显示；只有 useDocPrint 打印时给 <html> 加了 is-doc-printing，
+     才把页面其他内容藏掉、把这张纸露出来。不影响报价单、账本自己的打印。
+   · 数量、金额用等宽数字右对齐，客户核对时小数点上下对齐。
+   ═══════════════════════════════════════════════════════════════ */
+.doc-print-root { display: none; }
+
+@media print {
+  html.is-doc-printing,
+  html.is-doc-printing body {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  html.is-doc-printing body > *:not(.doc-print-root) { display: none !important; }
+  html.is-doc-printing .doc-print-root { display: block !important; }
+  /* 报价单、账本的打印样式里有 body * { visibility: hidden }，这里压回来 */
+  html.is-doc-printing .doc-print-root,
+  html.is-doc-printing .doc-print-root * { visibility: visible !important; }
+}
+
+.dp-page {
+  --dp-ink: #1f2329;
+  --dp-ink-2: #4b5260;
+  --dp-ink-3: #868c98;
+  --dp-rule: #1f2329;
+  --dp-rule-light: #c9ced6;
+  box-sizing: border-box;
+  width: 100%;
+  color: var(--dp-ink);
+  background: #fff;
+  font-family: var(--font-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif);
+  font-size: 10pt;
+  line-height: 1.45;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+/* 每一联单独一页 */
+.dp-page + .dp-page { break-before: page; page-break-before: always; }
+
+/* ── 抬头 ── */
+.dp-head { position: relative; padding-bottom: 3mm; text-align: center; }
+.dp-title { margin: 0; font-size: 18pt; font-weight: 700; letter-spacing: 0.35em; }
+.dp-company { margin-top: 1mm; font-size: 9pt; color: var(--dp-ink-2); }
+.dp-copy {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0.6mm 2mm;
+  border: 1px solid var(--dp-rule);
+  font-size: 8.5pt;
+  letter-spacing: 0.1em;
+}
+
+/* ── 单头：左右两栏键值 ── */
+.dp-info {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8mm;
+  row-gap: 1.2mm;
+  padding: 2.5mm 0;
+  border-top: 1.5px solid var(--dp-rule);
+  font-size: 9.5pt;
+}
+.dp-info .dp-kv { display: flex; gap: 4mm; min-width: 0; }
+.dp-info .dp-kv span { min-width: 0; overflow-wrap: anywhere; }
+.dp-info b { font-weight: 600; }
+.dp-info .dp-right { justify-content: flex-end; text-align: right; }
+/* 单号、日期、收货人这类短值不许折行：「XSCKD-20260930-」换行接「0001」没法看 */
+.dp-info .dp-right span { white-space: nowrap; }
+.dp-num { font-family: var(--font-number, 'Segoe UI', sans-serif); font-variant-numeric: tabular-nums; }
+
+/* ── 明细 ── */
+.dp-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9pt; }
+.dp-table th,
+.dp-table td {
+  height: 7mm;
+  padding: 0 1.6mm;
+  border: 1px solid var(--dp-rule-light);
+  text-align: left;
+  vertical-align: middle;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dp-table thead th { border-top: 1.5px solid var(--dp-rule); border-bottom: 1.5px solid var(--dp-rule); font-weight: 600; }
+.dp-table thead { display: table-header-group; }
+.dp-table tr { break-inside: avoid; page-break-inside: avoid; }
+.dp-table .c { text-align: center; }
+.dp-table .r { text-align: right; font-family: var(--font-number, 'Segoe UI', sans-serif); font-variant-numeric: tabular-nums; }
+.dp-table .wrap { white-space: normal; }
+.dp-table tfoot td { border-top: 1.5px solid var(--dp-rule); border-bottom: 1.5px solid var(--dp-rule); font-weight: 600; }
+.dp-table .muted { color: var(--dp-ink-3); }
+
+/* ── 合计：左边金额大写，右边费用与合计 ── */
+.dp-totals {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 8mm;
+  padding: 2.5mm 0;
+  border-bottom: 1px solid var(--dp-rule-light);
+  font-size: 9.5pt;
+}
+.dp-words b { font-weight: 600; letter-spacing: 0.05em; }
+.dp-sum { min-width: 55mm; }
+.dp-sum-row { display: flex; justify-content: space-between; gap: 6mm; }
+.dp-sum-row.is-grand { margin-top: 0.8mm; padding-top: 0.8mm; border-top: 1px solid var(--dp-rule); font-size: 12pt; font-weight: 700; }
+
+/* ── 签字栏 ── */
+.dp-signs { display: flex; justify-content: space-between; gap: 6mm; padding: 4mm 0 2mm; font-size: 9.5pt; }
+.dp-signs span { white-space: nowrap; }
+.dp-line { display: inline-block; min-width: 26mm; border-bottom: 1px solid var(--dp-ink); }
+
+/* ── 备注 / 注意事项 ── */
+.dp-notes { margin-top: 1.5mm; font-size: 8.5pt; line-height: 1.6; color: var(--dp-ink-2); }
+.dp-notes p { margin: 0; }
+
+/* A5：纸小一半，字号和行高跟着收 */
+.dp-page.is-a5 { font-size: 8.5pt; }
+.dp-page.is-a5 .dp-title { font-size: 14pt; }
+.dp-page.is-a5 .dp-table { font-size: 7.5pt; }
+.dp-page.is-a5 .dp-table th,
+.dp-page.is-a5 .dp-table td { height: 5.5mm; padding: 0 1mm; }
+.dp-page.is-a5 .dp-info,
+.dp-page.is-a5 .dp-totals,
+.dp-page.is-a5 .dp-signs { font-size: 8pt; }
+.dp-page.is-a5 .dp-line { min-width: 16mm; }

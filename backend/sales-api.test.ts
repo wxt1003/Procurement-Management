@@ -279,6 +279,13 @@ async function main() {
     const finalStats = await readOk(await fetch(`${base}/api/sales-orders/stats`, { headers: adminHeaders }), '最终指标')
     assert.equal(finalStats.data.monthOrders, 2)
     assert.equal(finalStats.data.monthQty, 125)
+    assert.equal(typeof finalStats.data.monthGrossProfitCents, 'number', '管理员能看到毛利')
+
+    // 毛利按「看成本」（= 审核采购入库）权限在后端脱敏：只有出库权限的普通用户拿到 null
+    const staffStats = await readOk(await fetch(`${base}/api/sales-orders/stats`, { headers: staffHeaders }), '普通用户指标')
+    assert.equal(staffStats.data.monthGrossProfitCents, null, '没有看成本权限不该拿到毛利')
+    assert.equal(staffStats.data.monthCostMissingLines, 0)
+    assert.equal(staffStats.data.monthSalesCents, finalStats.data.monthSalesCents, '销售金额不受成本权限影响')
 
     /* ── 10. 按地址退货 + 冲减欠款 ───────────────────────────── */
     // 路由不能被 /api/sales-orders/:id 吃掉；可退清单跨这个地址的两张出库单汇总

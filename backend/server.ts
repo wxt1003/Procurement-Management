@@ -148,7 +148,14 @@ import {
   addStorageLocation,
   reorderStorageLocations,
   deleteStorageLocation,
+  getSalesFeeNames,
+  getSalesFeeNameUsageMap,
+  addSalesFeeName,
+  reorderSalesFeeNames,
+  deleteSalesFeeName,
   getQuoteCompanyInfo,
+  getDocPrintSettings,
+  setDocPrintSettings,
   getPaymentInitialBalances,
   getPurchase,
   getPurchaseAddresses,
@@ -1179,6 +1186,16 @@ async function routeProtectedRequest(
     return
   }
 
+  if (req.method === 'GET' && pathname === '/api/settings/sales-fee-names') {
+    sendJson(res, 200, { ok: true, data: getSalesFeeNames(context.db) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/settings/sales-fee-names/usage') {
+    sendJson(res, 200, { ok: true, data: getSalesFeeNameUsageMap(context.db) })
+    return
+  }
+
   if (req.method === 'GET' && pathname === '/api/settings/payment-initial-balances') {
     sendJson(res, 200, { ok: true, data: getPaymentInitialBalances(context.db) })
     return
@@ -1220,6 +1237,17 @@ async function routeProtectedRequest(
   if (req.method === 'PUT' && pathname === '/api/settings/quote-company-info') {
     const body = await readJsonBody(req)
     sendJson(res, 200, { ok: true, data: setQuoteCompanyInfo(context.db, body) })
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/api/settings/doc-print') {
+    sendJson(res, 200, { ok: true, data: getDocPrintSettings(context.db) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname === '/api/settings/doc-print') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: setDocPrintSettings(context.db, body) })
     return
   }
 
@@ -2035,6 +2063,24 @@ async function routeProtectedRequest(
     return
   }
 
+  if (req.method === 'POST' && pathname === '/api/settings/sales-fee-names') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: addSalesFeeName(context.db, body?.name) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname === '/api/settings/sales-fee-names/order') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: reorderSalesFeeNames(context.db, body?.names) })
+    return
+  }
+
+  if (req.method === 'DELETE' && pathname.startsWith('/api/settings/sales-fee-names/')) {
+    deleteSalesFeeName(context.db, pathname.slice('/api/settings/sales-fee-names/'.length))
+    sendJson(res, 200, { ok: true, data: null })
+    return
+  }
+
   if (req.method === 'GET' && pathname === '/api/settings/database-rebuild/status') {
     sendJson(res, 200, { ok: true, data: getDatabaseRebuildStatus(context.db) })
     return
@@ -2371,6 +2417,7 @@ function getMutationTopics(req: IncomingMessage) {
     topics.add('stock')
   }
   if (pathname === '/api/settings/quote-company-info') topics.add('quotes')
+  if (pathname === '/api/settings/doc-print') topics.add('stock')
   if (pathname === '/api/logs') topics.add('logs')
   if (pathname === '/api/settings/database-rebuild') topics.add('all')
 

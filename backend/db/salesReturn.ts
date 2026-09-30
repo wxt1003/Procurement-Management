@@ -41,10 +41,15 @@ import {
   getLedgerLineQty,
   getSalesOrder,
   postSalesOrder,
+  recalcTotals,
   requireDraft,
   roundQty,
   type SalesOrder,
 } from './sales'
+import {
+  replaceOrderFees,
+  writeOrderFees,
+} from './salesFee'
 import {
   getDefaultWarehouseId,
   normalizeColorCode,
@@ -215,6 +220,8 @@ export function createSalesReturn(db: AppDatabase, input: SalesReturnInput): Sal
     )
     const orderId = Number(result.lastInsertRowid)
     writeReturnItems(db, orderId, rows)
+    replaceOrderFees(db, orderId, data.fees)
+    recalcTotals(db, orderId)
 
     writeLog(
       db,
@@ -257,6 +264,8 @@ export function updateSalesReturn(db: AppDatabase, id: number, input: SalesRetur
       db.prepare('DELETE FROM sales_order_items WHERE order_id = ?').run(orderId)
       writeReturnItems(db, orderId, rows)
     }
+    replaceOrderFees(db, orderId, data.fees)
+    recalcTotals(db, orderId)
     return getSalesOrder(db, orderId)
   })
   return update(id, input)
@@ -312,7 +321,7 @@ function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): 
 }
 
 /**
- * 落明细与来源快照，回写单头合计。
+ * 落明细与来源快照。单头合计由调用方随后 recalcTotals（要连同费用一起算）。
  *
  * 单价来源：没改过的记 LAST_CUSTOMER（「这个地址上次出货价」，备注写出是哪张单），
  * 改过的记 MANUAL。不新增来源值——price_source 有 CHECK 约束，SQLite 改不了。
@@ -328,8 +337,6 @@ function writeReturnItems(db: AppDatabase, orderId: number, rows: ResolvedReturn
     INSERT OR IGNORE INTO sales_return_sources (return_item_id, source_order_id, seq) VALUES (?, ?, ?)
   `)
 
-  let totalQty = 0
-  let totalCents = 0
   for (const { line, qty, priceCents, priceEdited } of rows) {
     const amountCents = Math.round(priceCents * qty)
     const itemId = Number(insertItem.run(
@@ -340,11 +347,7 @@ function writeReturnItems(db: AppDatabase, orderId: number, rows: ResolvedReturn
     ).lastInsertRowid)
     const orderIds = [...new Set(line.sources.map(source => source.orderId))]
     orderIds.forEach((sourceOrderId, seq) => insertSource.run(itemId, sourceOrderId, seq))
-    totalQty += qty
-    totalCents += amountCents
   }
-  db.prepare('UPDATE sales_orders SET total_cents = ?, total_qty = ?, updated_at = ? WHERE id = ?')
-    .run(totalCents, roundQty(totalQty), nowLocal(), orderId)
 }
 
 /* ── 红冲 ─────────────────────────────────────────────────── */
@@ -426,13 +429,13 @@ export function reverseSalesOrder(
       INSERT INTO sales_orders
         (order_no, date, status, doc_type, source_order_id, reason,
          customer_id, customer_name, ledger_id, address, recipient, recipient_phone,
-         warehouse_id, total_cents, total_qty, remark, created_by, created_at, updated_at)
-      VALUES (?, ?, 'DRAFT', 'REVERSAL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         warehouse_id, total_cents, fee_cents, total_qty, remark, created_by, created_at, updated_at)
+      VALUES (?, ?, 'DRAFT', 'REVERSAL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       `${order.orderNo}-R`, date, id, reason,
       order.customerId, order.customerName, order.ledgerId, order.address,
       order.recipient, order.recipientPhone, order.warehouseId,
-      order.totalCents, order.totalQty,
+      order.totalCents, order.feeCents, order.totalQty,
       String(data?.remark ?? '').trim(),
       operator, now, now,
     )
@@ -452,6 +455,15 @@ export function reverseSalesOrder(
         item.location,
       )
     }
+
+    // 费用也整单照抄，冲销单的合计才和原单对得上
+    writeOrderFees(db, reversalId, order.fees ?? [])
+    // 成本快照照抄原单（source_item_id 指向原单明细行）；红冲单不计入毛利，留着对账用
+    db.prepare(`
+      UPDATE sales_order_items
+      SET cost_amount_cents = (SELECT src.cost_amount_cents FROM sales_order_items src WHERE src.id = sales_order_items.source_item_id)
+      WHERE order_id = ?
+    `).run(reversalId)
 
     // 先把原单标记为已红冲再过账：过账失败（比如负库存被拒）时整个事务回滚，
     // 不会留下「标记了但没冲」的中间态

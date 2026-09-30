@@ -214,6 +214,13 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       CHECK (TRIM(name) <> '')
     );
 
+    -- 销售单据费用名称（运费、搬运费……），在「设置 → 系统字段管理」维护。与库位同构
+    CREATE TABLE IF NOT EXISTS sales_fee_names (
+      name       TEXT PRIMARY KEY,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      CHECK (TRIM(name) <> '')
+    );
+
     CREATE TABLE IF NOT EXISTS app_settings (
       key   TEXT PRIMARY KEY,
       value TEXT NOT NULL DEFAULT ''
@@ -657,6 +664,20 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       UNIQUE (order_id, goods_id, color_code)
     );
 
+    -- 单据费用行（出库单 / 退货单；红冲单照抄原单）。金额可正可负，按单据自己的方向
+    -- 计入合计：sales_orders.total_cents = 明细货款 + fee_cents。
+    -- name 存名字本身而不是字典 id：字典里用过的名字不允许删，这里也就不会悬空
+    CREATE TABLE IF NOT EXISTS sales_order_fees (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id     INTEGER NOT NULL,
+      name         TEXT    NOT NULL,
+      amount_cents INTEGER NOT NULL,
+      sort_order   INTEGER NOT NULL DEFAULT 0,
+      FOREIGN KEY (order_id) REFERENCES sales_orders(id) ON DELETE CASCADE,
+      CHECK (TRIM(name) <> ''),
+      CHECK (typeof(amount_cents) = 'integer' AND amount_cents <> 0)
+    );
+
     -- 退货分摊（**2026-09-30 起停止写入，只读保留**）。
     --
     -- 旧口径：一行退货按「最近的销售单先退」拆到原出库单行上，各按原价退款。
@@ -934,6 +955,10 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'sales_orders', column: 'reversed_by_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'sales_orders', column: 'reason', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'sales_order_items', column: 'source_item_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  // 过账时的整行成本快照（整数分）= 数量 × 批次加权平均入库成本，给毛利用；NULL = 找不到入库成本
+  { table: 'sales_order_items', column: 'cost_amount_cents', definition: 'INTEGER' },
+  // 单据费用合计（sales_order_fees 汇总），total_cents 已包含它；老单据没有费用，默认 0
+  { table: 'sales_orders', column: 'fee_cents', definition: 'INTEGER NOT NULL DEFAULT 0' },
   // 出库行过账时的批次库位快照。批次之后挪了位置，这张单打印出来的配货位置也不该变；
   // 草稿不落库，查看时现取批次当前库位
   { table: 'sales_order_items', column: 'location', definition: "TEXT NOT NULL DEFAULT ''" },
@@ -1066,6 +1091,8 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE INDEX IF NOT EXISTS idx_inbound_orders_source ON stock_inbound_orders(source_order_id) WHERE source_order_id <> 0;
     CREATE INDEX IF NOT EXISTS idx_inbound_items_source ON stock_inbound_items(source_item_id) WHERE source_item_id <> 0;
     CREATE INDEX IF NOT EXISTS idx_sales_items_order ON sales_order_items(order_id, id);
+    CREATE INDEX IF NOT EXISTS idx_sales_fees_order ON sales_order_fees(order_id, sort_order);
+    CREATE INDEX IF NOT EXISTS idx_sales_fees_name ON sales_order_fees(name);
     -- 「最近成交价」按 (客户, 编号) 取，这个索引是取价链的支点
     CREATE INDEX IF NOT EXISTS idx_sales_items_goods ON sales_order_items(goods_id, id DESC);
     CREATE INDEX IF NOT EXISTS idx_stock_count_orders_date_id ON stock_count_orders(date DESC, id DESC);

@@ -11,12 +11,15 @@ import {
   reorderPaymentMethods,
   getStorageLocations, addStorageLocation, deleteStorageLocation, reorderStorageLocations,
   getStorageLocationUsage, type StorageLocationUsage,
+  getSalesFeeNames, addSalesFeeName, deleteSalesFeeName, reorderSalesFeeNames,
+  getSalesFeeNameUsage, type SalesFeeNameUsage,
   getDatabaseRebuildStatus, setDatabaseRebuildPassword, rebuildDatabase,
   backupDatabase, getDatabaseBackupConfig, saveDatabaseBackupConfig,
   type DatabaseBackupConfig, type PaymentMethodUsage,
 } from '../services/settingsService'
 import draggable from 'vuedraggable'
 import InventorySettingsPanel from '../components/stock/InventorySettingsPanel.vue'
+import DocPrintSettingsPanel from '../components/print/DocPrintSettingsPanel.vue'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import {
   isDesktopRuntime, getRemoteConfig, saveRemoteConfig, relaunchApp,
@@ -291,6 +294,91 @@ async function doDeleteLocation(name: string) {
     toast.add({ severity: 'error', summary: '删除失败', detail: errMsg(error), life: 5000 })
   } finally {
     locationUsage.value = await getStorageLocationUsage()
+  }
+}
+
+// ─── 单据费用名称 ──────────────────────────────────────────────────────────
+// 销售出库单 / 退货单上「单据费用」的名称。结构同库位：拖动排序、被单据用过的锁住
+const feeNames = ref<string[]>([])
+const feeNameUsage = ref<Record<string, SalesFeeNameUsage> | null>(null)
+const newFeeName = ref('')
+const addingFeeName = ref(false)
+const feeNameErr = ref('')
+const feeNameOrderSaving = ref(false)
+
+function isFeeNameLocked(name: string) {
+  return feeNameUsage.value?.[name]?.inUse === true
+}
+
+function feeNameTitle(name: string) {
+  const usage = feeNameUsage.value?.[name]
+  if (!usage) return `${name}（使用情况读取中…）`
+  if (usage.inUse) return `${name}：已有 ${usage.summary}，不能删除`
+  return `${name}：还没用过，可以删除`
+}
+
+async function loadFeeNames() {
+  feeNames.value = await getSalesFeeNames()
+  feeNameUsage.value = await getSalesFeeNameUsage()
+}
+
+async function persistFeeNameOrder() {
+  feeNameOrderSaving.value = true
+  try {
+    feeNames.value = await reorderSalesFeeNames([...feeNames.value])
+    toast.add({ severity: 'success', summary: '已保存费用名称顺序', life: 1800 })
+  } catch (error) {
+    toast.add({ severity: 'error', summary: '保存顺序失败', detail: errMsg(error), life: 4000 })
+    feeNames.value = await getSalesFeeNames()
+  } finally {
+    feeNameOrderSaving.value = false
+  }
+}
+
+function cancelAddFeeName() {
+  addingFeeName.value = false
+  newFeeName.value = ''
+  feeNameErr.value = ''
+}
+
+async function doAddFeeName() {
+  const clean = newFeeName.value.trim()
+  if (!clean) { feeNameErr.value = '费用名称不能为空'; return }
+  if (feeNames.value.includes(clean)) { feeNameErr.value = '该费用名称已存在'; return }
+  try {
+    const saved = await addSalesFeeName(clean)
+    feeNames.value.push(saved)
+    newFeeName.value = ''
+    feeNameErr.value = ''
+    feeNameUsage.value = await getSalesFeeNameUsage()
+    toast.add({ severity: 'success', summary: '已添加费用名称', detail: saved, life: 2000 })
+  } catch (error) {
+    feeNameErr.value = errMsg(error, '添加失败')
+  }
+}
+
+function askDeleteFeeName(name: string) {
+  const usage = feeNameUsage.value?.[name]
+  if (usage?.inUse) {
+    toast.add({ severity: 'warn', summary: '该费用名称不能删除', detail: `「${name}」已有 ${usage.summary}`, life: 4000 })
+    return
+  }
+  confirmDanger({
+    header: '删除费用名称',
+    message: `确定删除「${name}」吗？删除后开单时不能再选择它。`,
+    onAccept: () => doDeleteFeeName(name),
+  })
+}
+
+async function doDeleteFeeName(name: string) {
+  try {
+    await deleteSalesFeeName(name)
+    feeNames.value = feeNames.value.filter(item => item !== name)
+    toast.add({ severity: 'info', summary: '已删除费用名称', detail: name, life: 2000 })
+  } catch (error) {
+    toast.add({ severity: 'error', summary: '删除失败', detail: errMsg(error), life: 5000 })
+  } finally {
+    feeNameUsage.value = await getSalesFeeNameUsage()
   }
 }
 
@@ -573,6 +661,7 @@ async function doRestartApp() {
 onMounted(() => {
   loadPaymentMethods()
   loadStorageLocations()
+  loadFeeNames()
   loadRebuildStatus()
   loadRemoteConfig()
   loadBackupConfig()
@@ -949,8 +1038,96 @@ onMounted(() => {
         </div>
       </section>
 
+      <!-- 单据费用名称：销售出库单 / 退货单的「单据费用」从这里选 -->
+      <section class="settings-section narrow-card">
+        <div class="section-header">
+          <div class="section-icon"><FluentIcon name="money" :size="20" /></div>
+          <div class="section-info">
+            <h2 class="section-title">单据费用名称</h2>
+            <p class="section-desc">销售出库单、退货单上可添加的费用（运费、搬运费等）；拖动可调整下拉里的顺序，已被单据用过的不能删除</p>
+          </div>
+        </div>
+
+        <draggable
+          v-model="feeNames"
+          :item-key="(name: string) => name"
+          class="method-list"
+          handle=".method-drag"
+          ghost-class="method-ghost"
+          drag-class="method-dragging"
+          :animation="150"
+          :disabled="feeNameOrderSaving"
+          @end="persistFeeNameOrder"
+        >
+          <template #item="{ element: name }">
+            <div
+              class="method-item"
+              :class="{ 'is-locked': isFeeNameLocked(name) }"
+              :title="feeNameTitle(name)"
+            >
+              <button
+                type="button"
+                class="method-drag"
+                title="拖动调整顺序"
+                :aria-label="`拖动调整「${name}」的顺序`"
+              >
+                <FluentIcon name="arrow-sort" :size="14" />
+              </button>
+              <span class="method-name">{{ name }}</span>
+              <span v-if="isFeeNameLocked(name)" class="method-lock">
+                <FluentIcon name="lock" :size="12" />
+              </span>
+              <button
+                v-else
+                type="button"
+                class="method-remove"
+                title="删除"
+                @click="askDeleteFeeName(name)"
+              >
+                <FluentIcon name="dismiss" :size="12" />
+              </button>
+            </div>
+          </template>
+
+          <template #footer>
+            <div v-if="!addingFeeName" class="method-add" @click="addingFeeName = true">
+              <FluentIcon name="add" :size="14" class="method-icon" />
+              <span class="method-name">添加费用名称</span>
+            </div>
+            <div v-else class="method-add-row">
+              <InputText
+                v-model="newFeeName"
+                placeholder="如 运费、搬运费、上楼费"
+                size="small"
+                class="method-add-input"
+                :class="{ 'p-invalid': !!feeNameErr }"
+                autofocus
+                @keyup.enter="doAddFeeName"
+                @keyup.esc="cancelAddFeeName"
+              />
+              <Button label="添加" size="small" @click="doAddFeeName" />
+              <Button text rounded size="small" severity="secondary" @click="cancelAddFeeName">
+                <FluentIcon name="dismiss" :size="14" />
+              </Button>
+            </div>
+            <small v-if="feeNameErr" class="method-err">{{ feeNameErr }}</small>
+          </template>
+        </draggable>
+
+        <div class="method-hint">
+          <FluentIcon name="info" :size="14" />
+          <span>
+            费用金额可正可负，按单据方向计入金额合计：出库单上正数是向客户多收、负数是优惠；
+            退货单上正数是多退给客户、负数是从退款里扣。
+          </span>
+        </div>
+      </section>
+
       <!-- 进销存参数：负库存策略 + 销售价位 -->
       <InventorySettingsPanel />
+
+      <!-- 单据打印：抬头（与报价单共用）、纸张、联数等 -->
+      <DocPrintSettingsPanel />
     </div>
 
     <!-- Tab 3: 数据库管理 -->

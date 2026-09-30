@@ -2,7 +2,8 @@
  * 出库单草稿明细：界面里用元，提交前换成整数分——整张单只在 toItemDto 一处换算，
  * 避免多点换算各自舍入。
  */
-import type { PriceSource, SalesOrderItem, SalesOrderItemDto } from '../../types'
+import { moneyToCents } from '../../utils/money'
+import type { PriceSource, SalesOrderFee, SalesOrderItem, SalesOrderItemDto } from '../../types'
 
 export interface SalesDraftItem {
   goodsId: number
@@ -58,4 +59,48 @@ export function toItemDto(item: SalesDraftItem): SalesOrderItemDto {
 /** 行金额（分） */
 export function lineCents(item: Pick<SalesDraftItem, 'qty' | 'price'>) {
   return Math.round((Number(item.qty) || 0) * (Number(item.price) || 0) * 100)
+}
+
+/* ── 单据费用 ── */
+
+/** 费用行草稿。金额原样保存输入（元），这样才能先敲一个负号；提交前换成整数分 */
+export interface SalesFeeDraft {
+  name: string
+  amount: string
+}
+
+export function feeDraftFrom(fee: SalesOrderFee): SalesFeeDraft {
+  return { name: fee.name, amount: (fee.amountCents / 100).toFixed(2) }
+}
+
+/** 金额（分）。空、格式不对、为 0 都返回 NaN——都不能提交 */
+export function feeCentsOf(fee: SalesFeeDraft): number {
+  try {
+    const cents = moneyToCents(fee.amount)
+    return cents === 0 ? Number.NaN : cents
+  } catch {
+    return Number.NaN
+  }
+}
+
+/** 可以计入合计的费用（分）。有问题的行不算，另由 feeErrors 报出来 */
+export function feeTotalCents(fees: SalesFeeDraft[]) {
+  return fees.reduce((sum, fee) => {
+    const cents = feeCentsOf(fee)
+    return Number.isFinite(cents) ? sum + cents : sum
+  }, 0)
+}
+
+export function feeErrors(fees: SalesFeeDraft[]): string[] {
+  const list: string[] = []
+  fees.forEach((fee, index) => {
+    const label = fee.name || `第 ${index + 1} 行费用`
+    if (!fee.name) list.push(`第 ${index + 1} 行费用没有选名称`)
+    if (!Number.isFinite(feeCentsOf(fee))) list.push(`「${label}」的金额要填一个不为 0 的数`)
+  })
+  return list
+}
+
+export function toFeeDtos(fees: SalesFeeDraft[]): SalesOrderFee[] {
+  return fees.map(fee => ({ name: fee.name, amountCents: feeCentsOf(fee) }))
 }

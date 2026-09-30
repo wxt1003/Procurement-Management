@@ -7,13 +7,15 @@
  * 错了只能再开一张反向盘点单——已影响库存的单据一律不物理删除。
  *
  * 页头、页签、「新建盘点单」按钮归父页面（StockView），这里只管筛选行 + 列表。
+ * 筛选栏与库存台账、销售业务列表同一套：左边标签 +「＋ 添加筛选」（单据状态 / 盘点类型），右边搜索。
  * 单据的新建 / 编辑 / 查看都进盘点单页面 /stock/counts/:id（2026-09-25 替换原来的弹窗）。
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
-import Select from 'primevue/select'
 import SearchBox from '../common/SearchBox.vue'
+import FilterMenu, { type FilterMenuField } from '../common/FilterMenu.vue'
+import FilterTag from '../common/FilterTag.vue'
 import Pagination from '../layout/Pagination.vue'
 import {
   deleteStockCountOrder,
@@ -27,7 +29,7 @@ import { usePermissions } from '../../composables/usePermissions'
 import { useAppToast } from '../../composables/useAppToast'
 import { useConfirmDialog } from '../../composables/useConfirmDialog'
 import { STOCK_COUNT_STATUS_LABEL, STOCK_COUNT_STATUS_TONE, STOCK_COUNT_TYPE_LABEL } from './stockCountLabels'
-import type { StockCountFilters, StockCountOrder, StockCountStatus } from '../../types'
+import type { StockCountFilters, StockCountOrder, StockCountStatus, StockCountType } from '../../types'
 
 const router = useRouter()
 const appToast = useAppToast()
@@ -57,18 +59,35 @@ const {
   load: params => getStockCountOrdersPaged(params),
 })
 
-const statusOptions = [
-  { label: '全部状态', value: undefined as StockCountStatus | undefined },
-  { label: '草稿', value: 'DRAFT' as const },
-  { label: '已过账', value: 'POSTED' as const },
-  { label: '已作废', value: 'VOID' as const },
+/* ── 筛选：「＋ 添加筛选」的两个字段 ── */
+const STATUS_OPTIONS: Array<{ label: string; value: StockCountStatus }> = [
+  { label: '草稿', value: 'DRAFT' },
+  { label: '已过账', value: 'POSTED' },
+  { label: '已作废', value: 'VOID' },
 ]
+const TYPE_OPTIONS: Array<{ label: string; value: StockCountType }> = [
+  { label: '期初建账', value: 'OPENING' },
+  { label: '日常盘点', value: 'ROUTINE' },
+]
+const filterFields = computed<FilterMenuField[]>(() => [
+  { key: 'status', label: '单据状态', options: STATUS_OPTIONS, value: filters.value.status },
+  { key: 'type', label: '盘点类型', options: TYPE_OPTIONS, value: filters.value.countType },
+])
+const statusLabel = computed(() => STATUS_OPTIONS.find(o => o.value === filters.value.status)?.label ?? '')
+const typeLabel = computed(() => TYPE_OPTIONS.find(o => o.value === filters.value.countType)?.label ?? '')
 
-const typeOptions = [
-  { label: '全部类型', value: undefined },
-  { label: '期初建账', value: 'OPENING' as const },
-  { label: '日常盘点', value: 'ROUTINE' as const },
-]
+function setStatus(status?: StockCountStatus) {
+  filters.value.status = status
+  void applyFilters()
+}
+function setCountType(countType?: StockCountType) {
+  filters.value.countType = countType
+  void applyFilters()
+}
+function onPickFilter(key: string, value: string) {
+  if (key === 'status') setStatus(value as StockCountStatus)
+  else setCountType(value as StockCountType)
+}
 
 const pageLoss = computed(
   () => orders.value.filter(o => o.status === 'POSTED').reduce((sum, o) => sum + o.lossQty, 0),
@@ -153,22 +172,19 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
 
 <template>
   <div class="sk-pane">
-    <div class="sk-toolbar">
-      <SearchBox v-model="filters.search" placeholder="单号 / 备注" :debounce="300" @search="applyFilters" />
-      <Select
-        v-model="filters.status" :options="statusOptions"
-        option-label="label" option-value="value"
-        placeholder="全部状态" class="sk-narrow-select" @change="applyFilters"
-      />
-      <Select
-        v-model="filters.countType" :options="typeOptions"
-        option-label="label" option-value="value"
-        placeholder="全部类型" class="sk-narrow-select" @change="applyFilters"
-      />
-      <button v-if="hasFilters" type="button" class="sk-clear" @click="resetFilters">
-        <FluentIcon name="filter-dismiss" :size="13" />
-        <span>重置筛选</span>
-      </button>
+    <div class="sk-toolbar sk-fbar" aria-label="搜索与筛选">
+      <div class="sk-fgroup">
+        <FilterTag v-if="filters.status" label="状态" :value="statusLabel" @clear="setStatus(undefined)" />
+        <FilterTag v-if="filters.countType" label="类型" :value="typeLabel" @clear="setCountType(undefined)" />
+        <FilterMenu :fields="filterFields" @pick="onPickFilter" />
+        <button v-if="hasFilters" type="button" class="sk-clear" title="重置所有筛选条件" @click="resetFilters">
+          <FluentIcon name="filter-dismiss" :size="13" />
+          <span>清除筛选</span>
+        </button>
+      </div>
+      <div class="sk-fgroup sk-fgroup-search">
+        <SearchBox v-model="filters.search" placeholder="单号 / 备注" :debounce="300" @search="applyFilters" />
+      </div>
     </div>
 
     <section class="sk-card">

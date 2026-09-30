@@ -7,13 +7,19 @@
  * · 列表只看、不操作：过账、作废、退货、红冲都进单据页做——过账前人至少要看一眼单据内容。
  * · 欠款列只陈述事实（已记账 / 未记账）。没有「现结」字段，所以「未记账」不是待办；
  *   只有「红冲后欠款还挂着」「退货欠款记反」两种才算需要人工处理。
- * · 统计口径同后端 getSalesStats：退货记负数，红冲单和被红冲的原单都不计。
+ * · 顶部统计同后端 getSalesStats：单量按类型分开数（悬停看明细）；销售、退款金额不计红冲单和被红冲的原单；
+ *   毛利只给有「看成本」权限的人（后端就脱敏成 null），按过账时的成本快照算，单据费用不计。
+ * · 单据日期用 DateRangeFilter（快捷范围 + 自定义起止），按单据日期筛。
+ * · 其余筛选只有一个「＋ 添加筛选」入口（FilterMenu）：同一块弹层里先选字段（单据状态 / 欠款状态）再选值；选中的显示成标签。
+ *   不提供排序切换，固定「草稿置顶 · 日期新→旧」——待办的草稿总在最上面。
  */
 import { computed, onActivated, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
-import Select from 'primevue/select'
 import SearchBox from '../components/common/SearchBox.vue'
+import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
+import FilterTag from '../components/common/FilterTag.vue'
+import DateRangeFilter from '../components/common/DateRangeFilter.vue'
 import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import SalesStatusDot from '../components/sales/SalesStatusDot.vue'
@@ -26,7 +32,6 @@ import { useRouteTab } from '../composables/useRouteTab'
 import { formatMoney } from '../utils/money'
 import type {
   SalesDebtFilter,
-  SalesListSort,
   SalesListStatus,
   SalesOrder,
   SalesOrderFilters,
@@ -34,14 +39,15 @@ import type {
 } from '../types'
 
 const router = useRouter()
-const { canApproveInbound } = usePermissions()
+const { canApproveInbound, canViewCost } = usePermissions()
 
 type TabKey = 'out' | 'return'
 interface TabFilters {
   search: string
   status?: SalesListStatus
   debt?: SalesDebtFilter
-  sort: SalesListSort
+  dateFrom?: string
+  dateTo?: string
 }
 
 const DOC_TYPES: Record<TabKey, string> = { out: 'OUT,REVERSAL', return: 'RETURN' }
@@ -76,17 +82,12 @@ const DEBT_OPTIONS: Record<TabKey, Array<{ label: string; value: SalesDebtFilter
     { label: '异常', value: 'attention' },
   ],
 }
-const SORT_OPTIONS: Array<{ label: string; value: SalesListSort }> = [
-  { label: '草稿置顶 · 日期新→旧', value: 'recent' },
-  { label: '日期新→旧', value: 'date-desc' },
-  { label: '日期旧→新', value: 'date-asc' },
-  { label: '金额高→低', value: 'amount' },
-]
-
-const blankFilters = (): TabFilters => ({ search: '', status: undefined, debt: undefined, sort: 'recent' })
+const blankFilters = (): TabFilters => ({ search: '', status: undefined, debt: undefined, dateFrom: undefined, dateTo: undefined })
 
 const stats = ref<SalesStats>({
   monthOrders: 0, monthQty: 0, monthAmountCents: 0,
+      monthOutCount: 0, monthOutReversedCount: 0, monthReturnCount: 0, monthReversalCount: 0,
+      monthSalesCents: 0, monthRefundCents: 0, monthGrossProfitCents: null, monthCostMissingLines: 0,
   draftCount: 0, outDraftCount: 0, returnDraftCount: 0,
   debtAttentionCount: 0, debtAttentionOutCount: 0, debtAttentionReturnCount: 0,
 })
@@ -105,7 +106,8 @@ const {
   onPageChange,
   onPageSizeChange,
 } = usePagedList<SalesOrder, SalesOrderFilters>({
-  defaultFilters: () => ({ ...blankFilters(), docType: DOC_TYPES.out }),
+  // 排序固定：草稿置顶、日期新→旧
+  defaultFilters: () => ({ ...blankFilters(), sort: 'recent', docType: DOC_TYPES.out }),
   defaultPageSize: 25,
   load: params => getSalesOrdersPaged(params),
 })
@@ -120,9 +122,9 @@ let currentTab: TabKey = 'out'
 let tabReady = false
 watch(tab, (next) => {
   if (next !== currentTab) {
-    const { search = '', status, debt, sort = 'recent' } = filters.value
-    tabFilters[currentTab] = { search, status: status as SalesListStatus | undefined, debt, sort }
-    filters.value = { ...tabFilters[next], docType: DOC_TYPES[next] }
+    const { search = '', status, debt, dateFrom, dateTo } = filters.value
+    tabFilters[currentTab] = { search, status: status as SalesListStatus | undefined, debt, dateFrom, dateTo }
+    filters.value = { ...tabFilters[next], sort: 'recent', docType: DOC_TYPES[next] }
     currentTab = next
     if (tabReady) void applyFilters()
   }
@@ -137,7 +139,9 @@ const docTabs = computed<PageTab<TabKey>[]>(() => [
 /* ── 筛选 ── */
 const statusLabel = computed(() => STATUS_OPTIONS[tab.value].find(o => o.value === filters.value.status)?.label)
 const debtLabel = computed(() => DEBT_OPTIONS[tab.value].find(o => o.value === filters.value.debt)?.label)
-const hasFilters = computed(() => Boolean(filters.value.search || filters.value.status || filters.value.debt))
+const hasFilters = computed(() => Boolean(
+  filters.value.search || filters.value.status || filters.value.debt || filters.value.dateFrom || filters.value.dateTo,
+))
 
 function setStatus(value?: SalesListStatus) {
   filters.value.status = value
@@ -147,9 +151,24 @@ function setDebt(value?: SalesDebtFilter) {
   filters.value.debt = value
   void applyFilters()
 }
-function clearFilters() {
-  filters.value = { ...blankFilters(), sort: filters.value.sort, docType: DOC_TYPES[tab.value] }
+function setDateRange(range: { from?: string; to?: string }) {
+  filters.value.dateFrom = range.from
+  filters.value.dateTo = range.to
   void applyFilters()
+}
+function clearFilters() {
+  filters.value = { ...blankFilters(), sort: 'recent', docType: DOC_TYPES[tab.value] }
+  void applyFilters()
+}
+
+/* 「＋ 添加筛选」：一级选字段（单据状态 / 欠款状态），二级选值；选项随页签变 */
+const filterFields = computed<FilterMenuField[]>(() => [
+  { key: 'status', label: '单据状态', options: STATUS_OPTIONS[tab.value], value: filters.value.status as string | undefined },
+  { key: 'debt', label: '欠款状态', options: DEBT_OPTIONS[tab.value], value: filters.value.debt },
+])
+function onPickFilter(key: string, value: string) {
+  if (key === 'status') setStatus(value as SalesListStatus)
+  else setDebt(value as SalesDebtFilter)
 }
 
 /** 「欠款需人工处理」：跳到有问题单据的那个页签并筛出来 */
@@ -173,7 +192,30 @@ function openOrder(order: SalesOrder) {
   void router.push(`/sales-orders/${order.id}`)
 }
 
-const monthAmount = computed(() => stats.value.monthAmountCents / 100)
+/* ── 顶部统计 ── */
+const monthOrderTotal = computed(() => stats.value.monthOutCount + stats.value.monthReturnCount + stats.value.monthReversalCount)
+/** 「本月单量」悬浮明细：按单据类型拆开；出库单里被红冲的单独注明 */
+const orderTooltip = computed(() => {
+  const s = stats.value
+  const rows = [
+    { label: '销售出库单', count: s.monthOutCount, note: s.monthOutReversedCount ? `其中已红冲 ${s.monthOutReversedCount}` : '' },
+    { label: '销售退货单', count: s.monthReturnCount, note: '' },
+    { label: '红冲单', count: s.monthReversalCount, note: '' },
+  ].map(row => `<div class="stat-tt-row"><span class="stat-tt-label">${row.label}${row.note ? `<span class="stat-tt-empty">（${row.note}）</span>` : ''}</span><span class="stat-tt-count">${row.count}</span></div>`)
+    .join('')
+  return {
+    value: `<div class="stat-tt-card"><div class="stat-tt-title">本月已过账</div>${rows}</div>`,
+    escape: false,
+    class: 'stat-detail-tooltip',
+    showDelay: 120,
+  }
+})
+const showProfit = computed(() => canViewCost.value && stats.value.monthGrossProfitCents !== null)
+const profitTitle = computed(() => [
+  '（货款 − 退货货款）−（出库成本 − 退回货的成本）。成本按过账时的批次加权平均入库成本，单据费用不计；红冲单不计。',
+  stats.value.monthCostMissingLines ? `有 ${stats.value.monthCostMissingLines} 行找不到入库成本，没算进毛利。` : '',
+].filter(Boolean).join('\n'))
+const yuan = (cents: number) => `${cents < 0 ? '−' : ''}¥${formatMoney(Math.abs(cents) / 100)}`
 
 onMounted(() => { void refreshAll() })
 // keepAlive：从单据页回来（可能刚过账、作废、红冲过）静默刷新一次
@@ -195,14 +237,19 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
             <p>{{ TAB_DESC[tab] }}</p>
           </div>
           <div class="stat-chips">
-            <div class="stat-chip" title="含退货单；红冲单与被红冲的原单不计">
-              <span class="stat-label">本月出库</span><span class="stat-val">{{ stats.monthOrders }}</span><span class="stat-label">单</span>
+            <div v-tooltip.bottom="orderTooltip" class="stat-chip is-hoverable">
+              <span class="stat-label">本月单量</span><span class="stat-val">{{ monthOrderTotal }}</span>
             </div>
-            <div class="stat-chip" title="退货记负数">
-              <span class="stat-label">本月数量</span><span class="stat-val">{{ stats.monthQty }}</span>
+            <div class="stat-chip" title="未被红冲的出库单合计，含单据费用">
+              <span class="stat-label">本月销售金额</span><span class="stat-val">{{ yuan(stats.monthSalesCents) }}</span>
             </div>
-            <div class="stat-chip" title="退货记负数">
-              <span class="stat-label">本月金额</span><span class="stat-val">¥{{ formatMoney(monthAmount) }}</span>
+            <div class="stat-chip" title="退货单合计，含单据费用">
+              <span class="stat-label">本月退款金额</span><span class="stat-val">{{ yuan(stats.monthRefundCents) }}</span>
+            </div>
+            <div v-if="showProfit" class="stat-chip" :title="profitTitle">
+              <span class="stat-label">本月毛利</span>
+              <span class="stat-val" :class="{ 'is-loss': (stats.monthGrossProfitCents ?? 0) < 0 }">{{ yuan(stats.monthGrossProfitCents ?? 0) }}</span>
+              <FluentIcon v-if="stats.monthCostMissingLines" name="alert-circle" :size="13" class="stat-warn-icon" />
             </div>
             <button
               v-if="stats.debtAttentionCount > 0" type="button" class="stat-chip is-warn"
@@ -231,35 +278,19 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
 
       <div class="fbar">
         <div class="fgroup">
-          <span v-if="filters.status" class="tag-filter">
-            <span class="fn">状态</span><b>{{ statusLabel }}</b>
-            <button type="button" class="x" title="清除" @click="setStatus(undefined)">×</button>
-          </span>
-          <Select
-            v-else :model-value="null" :options="STATUS_OPTIONS[tab]" option-label="label" option-value="value"
-            placeholder="＋ 状态" class="add-filter" @update:model-value="setStatus"
-          />
-          <span v-if="filters.debt" class="tag-filter">
-            <span class="fn">欠款</span><b>{{ debtLabel }}</b>
-            <button type="button" class="x" title="清除" @click="setDebt(undefined)">×</button>
-          </span>
-          <Select
-            v-else :model-value="null" :options="DEBT_OPTIONS[tab]" option-label="label" option-value="value"
-            placeholder="＋ 欠款" class="add-filter" @update:model-value="setDebt"
-          />
+          <DateRangeFilter :from="filters.dateFrom" :to="filters.dateTo" @change="setDateRange" />
+          <FilterTag v-if="filters.status" label="状态" :value="statusLabel ?? ''" @clear="setStatus(undefined)" />
+          <FilterTag v-if="filters.debt" label="欠款" :value="debtLabel ?? ''" @clear="setDebt(undefined)" />
+          <FilterMenu :fields="filterFields" @pick="onPickFilter" />
           <button v-if="hasFilters" type="button" class="clear-filter" @click="clearFilters">
             <FluentIcon name="filter-dismiss" :size="13" />
             <span>清除筛选</span>
           </button>
         </div>
-        <div class="fgroup">
+        <div class="fgroup fgroup-search">
           <SearchBox
             v-model="filters.search" placeholder="搜索单号 / 客户 / 地址 / 商品编号"
             :debounce="300" @search="applyFilters"
-          />
-          <Select
-            v-model="filters.sort" :options="SORT_OPTIONS" option-label="label" option-value="value"
-            class="sort-select" @change="applyFilters"
           />
         </div>
       </div>
@@ -449,6 +480,11 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
   color: var(--fui-text-1);
 }
 button.stat-chip { cursor: pointer; }
+.stat-chip.is-hoverable { cursor: default; }
+.stat-chip.is-hoverable .stat-label { text-decoration: underline dotted var(--fui-stroke-2); text-underline-offset: 3px; }
+.stat-val.is-loss { color: var(--fui-danger-fg); }
+/* 有明细行找不到成本：毛利偏高，提示一下，悬停看原因 */
+.stat-warn-icon { align-self: center; color: var(--fui-warning-fg); }
 .stat-chip.is-warn .stat-val { color: var(--fui-danger-fg); }
 .stat-chip.is-warn:hover .stat-label { color: var(--fui-brand); text-decoration: underline; }
 
@@ -463,37 +499,9 @@ button.stat-chip { cursor: pointer; }
   border-bottom: 1px solid var(--fui-stroke-subtle);
 }
 .fgroup { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.tag-filter {
-  height: 28px;
-  padding: 0 4px 0 9px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--fui-brand-border);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-brand-subtle);
-  color: var(--fui-text-1);
-  font-size: 12px;
-}
-.tag-filter .fn { color: var(--fui-text-3); }
-.tag-filter b { font-weight: 600; }
-.tag-filter .x {
-  width: 18px;
-  height: 18px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  border-radius: var(--fui-radius-sm);
-  background: transparent;
-  color: var(--fui-text-3);
-  font-size: 13px;
-  cursor: pointer;
-}
-.tag-filter .x:hover { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
-.add-filter { width: 108px; }
-.add-filter:not(:hover) { border-style: dashed; }
-.sort-select { width: 170px; }
+/* 搜索框 390px（原来内容撑出的 195px 的两倍）；筛选标签多、窗口窄时可以收，最少留 220px 看得全提示字 */
+.fgroup-search { flex: 0 1 390px; min-width: 220px; justify-content: flex-end; }
+.fgroup-search :deep(.pm-search-box) { flex: 1 1 390px; max-width: 390px; }
 .clear-filter {
   padding: 4px 8px;
   display: inline-flex;

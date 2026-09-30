@@ -202,8 +202,26 @@
 .sd-table th:first-child, .sd-table td:first-child { padding-left: 24px; }
 .sd-table th:last-child, .sd-table td:last-child { padding-right: 24px; }
 .sd-table tbody tr:hover td { background: var(--fui-neutral-hover); }
-.sd-table tr.is-sub td { height: auto; padding-top: 0; padding-bottom: 8px; }
+.sd-table tr.is-sub td { height: auto; padding-top: 0; padding-bottom: 10px; }
 .sd-table tr.is-sub:hover td { background: transparent; }
+/* 展开的行和它的来源原单算一块：中间不画分隔线 */
+.sd-table tr:has(+ tr.is-sub) td { border-bottom-color: transparent; }
+
+/* 明细行首的展开箭头：只有箭头，没有边框和底色 */
+.expand {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--fui-text-3);
+  cursor: pointer;
+  transition: color 0.12s;
+}
+.expand:hover { color: var(--fui-text-1); }
 .sd-table .num { text-align: right; white-space: nowrap; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .sd-table .ctr { text-align: center; }
 .sd-table .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -277,7 +295,8 @@
 .sd-cell-input.is-err { border-color: var(--fui-danger-fg); color: var(--fui-danger-fg); }
 .sd-cell-input.is-text { width: 100%; text-align: left; font-family: var(--fui-font-base); }
 
-.sd-alloc { padding: 8px 14px; border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-2); }
+/* 来源原单：不铺底色，左边一道细线表示「属于上面那一行」 */
+.sd-alloc { padding: 2px 0 2px 12px; border-left: 2px solid var(--fui-stroke-2); }
 .sd-alloc-title { margin-bottom: 4px; font-size: 11px; font-weight: 600; color: var(--fui-text-3); }
 .sd-alloc-line {
   display: grid;
