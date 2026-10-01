@@ -28,6 +28,7 @@ export function readStockBalanceFilters(url: URL): StockBalanceFilters {
     // 原样透传字符串，由 db 层的 readBoolean 归一——'false' 直接 Boolean() 会是 true
     onlyNonZero: url.searchParams.get('onlyNonZero') ?? undefined,
     onlyNegative: url.searchParams.get('onlyNegative') ?? undefined,
+    onlyStale: url.searchParams.get('onlyStale') ?? undefined,
     groupBy: url.searchParams.get('groupBy') || undefined,
     page: readOptionalNumber(url.searchParams.get('page')),
     pageSize: readOptionalNumber(url.searchParams.get('pageSize')),

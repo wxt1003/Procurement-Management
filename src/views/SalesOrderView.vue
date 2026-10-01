@@ -10,8 +10,13 @@
  * · 顶部统计同后端 getSalesStats：单量按类型分开数（悬停看明细）；销售、退款金额不计红冲单和被红冲的原单；
  *   毛利只给有「看成本」权限的人（后端就脱敏成 null），按过账时的成本快照算，单据费用不计。
  * · 单据日期用 DateRangeFilter（快捷范围 + 自定义起止），按单据日期筛。
+ * · 版式与库存管理同一套（2026-10-01 用户要求统一）：通栏页头（标题 + 副标题、指标、动作，下面是下划线页签）→ 分割线 →
+ *   画布上的过滤栏 → 表格卡片（卡片头、表格、分页脚）。样式复用 components/stock/stock-page.css。
  * · 其余筛选只有一个「＋ 添加筛选」入口（FilterMenu）：同一块弹层里先选字段（单据状态 / 欠款状态）再选值；选中的显示成标签。
  *   不提供排序切换，固定「草稿置顶 · 日期新→旧」——待办的草稿总在最上面。
+ * · 首列「序号」按分页连续编号（第 2 页接着第 1 页），只是方便数行、对口头说「第几张」，不是单据属性。
+ * · 单号：草稿不占正式号段，显示「草稿 · 未分配」；作废的草稿在作废时分配独立号段的号（XSZF / XSTZF，不占 XSCKD / XSTHD），
+ *   整行降灰——否则作废单也显示「草稿 · 未分配」，会被当成还没处理的草稿。
  */
 import { computed, onActivated, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -50,6 +55,7 @@ interface TabFilters {
   dateTo?: string
 }
 
+const TAB_TITLE: Record<TabKey, string> = { out: '销售出库单', return: '销售退货单' }
 const DOC_TYPES: Record<TabKey, string> = { out: 'OUT,REVERSAL', return: 'RETURN' }
 const TAB_DESC: Record<TabKey, string> = {
   out: '开单 → 过账扣库存 · 红冲单也列在这里（不计入统计）',
@@ -92,6 +98,7 @@ const stats = ref<SalesStats>({
       monthSalesCents: 0, monthRefundCents: 0, monthGrossProfitCents: null, monthCostMissingLines: 0,
   draftCount: 0, outDraftCount: 0, returnDraftCount: 0,
   debtAttentionCount: 0, debtAttentionOutCount: 0, debtAttentionReturnCount: 0,
+  debtPendingCount: 0, debtPendingOutCount: 0, debtPendingReturnCount: 0,
 })
 
 const {
@@ -182,6 +189,13 @@ function jumpAttention() {
   else tab.value = target
 }
 
+/** 页头「未记账 N 张」（退货页签「未冲减」）：当前页签里已过账、没选付款方式、也没记过欠款的单——点一下筛出来 */
+const pendingCount = computed(() => tab.value === 'return' ? stats.value.debtPendingReturnCount : stats.value.debtPendingOutCount)
+const pendingLabel = computed(() => tab.value === 'return' ? '未冲减' : '未记账')
+const pendingTitle = computed(() => tab.value === 'return'
+  ? '已过账、没选「已退款」、也没冲减过欠款的退货单——点一下筛出来，逐张确认要不要冲'
+  : '已过账、没选「已付款」、也没记过欠款的出库单——点一下筛出来，逐张确认要不要记')
+
 /* ── 数据 ── */
 async function refreshStats() {
   stats.value = await getSalesStats()
@@ -230,83 +244,104 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
 </script>
 
 <template>
-  <div class="sales-page">
-    <section class="list-sheet">
-      <header class="hd">
-        <div class="hd-row">
-          <div class="hd-title">
-            <h2>销售业务</h2>
-            <p>{{ TAB_DESC[tab] }}</p>
-          </div>
-          <div class="stat-chips">
-            <div v-tooltip.bottom="orderTooltip" class="stat-chip is-hoverable">
-              <span class="stat-label">本月单量</span><span class="stat-val">{{ monthOrderTotal }}</span>
-            </div>
-            <div class="stat-chip" title="未被红冲的出库单合计，含单据费用">
-              <span class="stat-label">本月销售金额</span><span class="stat-val">{{ yuan(stats.monthSalesCents) }}</span>
-            </div>
-            <div class="stat-chip" title="退货单合计，含单据费用">
-              <span class="stat-label">本月退款金额</span><span class="stat-val">{{ yuan(stats.monthRefundCents) }}</span>
-            </div>
-            <div v-if="showProfit" class="stat-chip" :title="profitTitle">
-              <span class="stat-label">本月毛利</span>
-              <span class="stat-val" :class="{ 'is-loss': (stats.monthGrossProfitCents ?? 0) < 0 }">{{ yuan(stats.monthGrossProfitCents ?? 0) }}</span>
-              <FluentIcon v-if="stats.monthCostMissingLines" name="alert-circle" :size="13" class="stat-warn-icon" />
-            </div>
-            <button
-              v-if="stats.debtAttentionCount > 0" type="button" class="stat-chip is-warn"
-              title="红冲后欠款流水还挂着、退货欠款记成了正数——点一下筛出来" @click="jumpAttention"
-            >
-              <span class="stat-label">欠款需人工处理</span><span class="stat-val">{{ stats.debtAttentionCount }}</span>
-            </button>
-          </div>
-          <div class="hd-actions">
-            <Button v-if="tab === 'out'" size="small" @click="router.push('/sales-orders/new')">
-              <FluentIcon name="add" :size="14" />
-              <span>新建销售单</span>
-            </Button>
-            <Button
-              v-else size="small" :disabled="!canApproveInbound"
-              :title="canApproveInbound ? '选地址，列出这个工地卖出过的货，填退多少即可' : '需要「审核采购入库」权限——退货会让库存回补'"
-              @click="router.push('/sales-orders/returns/new')"
-            >
-              <FluentIcon name="add" :size="14" />
-              <span>新建退货单</span>
-            </Button>
-          </div>
+  <div class="sk-page">
+    <!-- ── 1. 标题、指标、动作，下面是页签 ── -->
+    <header class="sk-bar has-tabs" role="region" aria-label="销售业务">
+      <div class="sk-bar-row">
+        <div class="sk-heading">
+          <div class="sk-title"><h1>销售业务</h1></div>
+          <p class="sk-desc">{{ TAB_DESC[tab] }}</p>
         </div>
-        <PageTabs v-model="tab" :tabs="docTabs" aria-label="销售单据类型" />
-      </header>
 
-      <div class="fbar">
-        <div class="fgroup">
-          <DateRangeFilter :from="filters.dateFrom" :to="filters.dateTo" @change="setDateRange" />
-          <FilterTag v-if="filters.status" label="状态" :value="statusLabel ?? ''" @clear="setStatus(undefined)" />
-          <FilterTag v-if="filters.debt" label="欠款" :value="debtLabel ?? ''" @clear="setDebt(undefined)" />
-          <FilterMenu :fields="filterFields" @pick="onPickFilter" />
-          <button v-if="hasFilters" type="button" class="clear-filter" @click="clearFilters">
-            <FluentIcon name="filter-dismiss" :size="13" />
-            <span>清除筛选</span>
+        <div class="sk-chips">
+          <div v-tooltip.bottom="orderTooltip" class="sk-chip is-hoverable">
+            <span class="sk-chip-label">本月单量</span><span class="sk-chip-value">{{ monthOrderTotal }}</span>
+          </div>
+          <div class="sk-chip" title="未被红冲的出库单合计，含单据费用">
+            <span class="sk-chip-label">本月销售金额</span><span class="sk-chip-value">{{ yuan(stats.monthSalesCents) }}</span>
+          </div>
+          <div class="sk-chip" title="退货单合计，含单据费用">
+            <span class="sk-chip-label">本月退款金额</span><span class="sk-chip-value">{{ yuan(stats.monthRefundCents) }}</span>
+          </div>
+          <div v-if="showProfit" class="sk-chip" :title="profitTitle">
+            <span class="sk-chip-label">本月毛利</span>
+            <span class="sk-chip-value" :class="{ 'is-danger': (stats.monthGrossProfitCents ?? 0) < 0 }">{{ yuan(stats.monthGrossProfitCents ?? 0) }}</span>
+            <FluentIcon v-if="stats.monthCostMissingLines" name="alert-circle" :size="13" class="sk-chip-icon" />
+          </div>
+          <button
+            v-if="pendingCount > 0" type="button" class="sk-chip is-link"
+            :title="pendingTitle" @click="setDebt('none')"
+          >
+            <span class="sk-chip-label">{{ pendingLabel }}</span><span class="sk-chip-value is-warn">{{ pendingCount }} 张</span>
+          </button>
+          <button
+            v-if="stats.debtAttentionCount > 0" type="button" class="sk-chip is-link"
+            title="红冲后欠款流水还挂着、退货欠款记成了正数——点一下筛出来" @click="jumpAttention"
+          >
+            <span class="sk-chip-label">欠款需人工处理</span><span class="sk-chip-value is-danger">{{ stats.debtAttentionCount }}</span>
           </button>
         </div>
-        <div class="fgroup fgroup-search">
-          <SearchBox
-            v-model="filters.search" placeholder="搜索单号 / 客户 / 地址 / 商品编号"
-            :debounce="300" @search="applyFilters"
-          />
+
+        <div class="sk-actions">
+          <Button v-if="tab === 'out'" size="small" class="fui-btn-primary" @click="router.push('/sales-orders/new')">
+            <FluentIcon name="add" :size="14" />
+            <span>新建销售单</span>
+          </Button>
+          <Button
+            v-else size="small" class="fui-btn-primary" :disabled="!canApproveInbound"
+            :title="canApproveInbound ? '选地址，列出这个工地卖出过的货，填退多少即可' : '需要「审核采购入库」权限——退货会让库存回补'"
+            @click="router.push('/sales-orders/returns/new')"
+          >
+            <FluentIcon name="add" :size="14" />
+            <span>新建退货单</span>
+          </Button>
         </div>
       </div>
+      <PageTabs v-model="tab" :tabs="docTabs" aria-label="销售单据类型" />
+    </header>
 
-      <div class="lc-scroll">
-        <div v-if="loading" class="empty-state">
+    <!-- ── 2. 过滤栏 ── -->
+    <div class="sk-toolbar sk-fbar" aria-label="搜索与筛选">
+      <div class="sk-fgroup">
+        <DateRangeFilter :from="filters.dateFrom" :to="filters.dateTo" @change="setDateRange" />
+        <FilterTag v-if="filters.status" label="状态" :value="statusLabel ?? ''" @clear="setStatus(undefined)" />
+        <FilterTag v-if="filters.debt" label="欠款" :value="debtLabel ?? ''" @clear="setDebt(undefined)" />
+        <FilterMenu :fields="filterFields" @pick="onPickFilter" />
+        <button v-if="hasFilters" type="button" class="sk-clear" title="重置所有筛选条件" @click="clearFilters">
+          <FluentIcon name="filter-dismiss" :size="13" />
+          <span>清除筛选</span>
+        </button>
+      </div>
+      <div class="sk-fgroup sk-fgroup-search">
+        <SearchBox
+          v-model="filters.search" placeholder="搜索单号 / 客户 / 地址 / 商品编号"
+          :debounce="300" @search="applyFilters"
+        />
+      </div>
+    </div>
+
+    <!-- ── 3. 表格 ── -->
+    <section class="sk-card" :aria-label="TAB_TITLE[tab]">
+      <header class="sk-card-head">
+        <div>
+          <h2 class="sk-card-title">{{ TAB_TITLE[tab] }}</h2>
+          <p class="sk-card-sub">固定「草稿置顶 · 日期新→旧」 · 点一行打开单据</p>
+        </div>
+        <span class="sk-count">
+          第 <strong>{{ resultFrom }}–{{ resultTo }}</strong> 张 / 共 {{ total }} 张
+        </span>
+      </header>
+
+      <div class="sk-scroll">
+        <div v-if="loading" class="sk-empty">
           <FluentIcon name="sync" :size="24" class="spin" />
           <span>正在加载…</span>
         </div>
 
-        <div v-else-if="orders.length === 0" class="empty-state">
+        <div v-else-if="orders.length === 0" class="sk-empty">
           <template v-if="hasFilters">
             <strong>没有符合条件的单据</strong>
-            <button type="button" class="clear-filter" @click="clearFilters">清除筛选</button>
+            <button type="button" class="sk-clear" @click="clearFilters">清除筛选</button>
           </template>
           <template v-else-if="tab === 'out'">
             <strong>暂无销售单</strong>
@@ -323,27 +358,29 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
         </div>
 
         <!-- 销售出库单（含红冲单） -->
-        <table v-else-if="tab === 'out'" class="dt">
+        <table v-else-if="tab === 'out'" class="sk-table sd-table">
           <colgroup>
-            <col style="width: 224px"><col style="width: 108px"><col><col style="width: 56px"><col style="width: 90px">
+            <col style="width: 56px"><col style="width: 224px"><col style="width: 108px"><col><col style="width: 56px"><col style="width: 90px">
             <col style="width: 120px"><col style="width: 112px"><col style="width: 96px"><col style="width: 100px">
           </colgroup>
           <thead>
             <tr>
-              <th>单号</th><th>日期</th><th>客户 / 送货地址</th><th class="num">行数</th><th class="num">出库量</th>
-              <th class="num">金额</th><th>欠款</th><th>状态</th><th>经手人</th>
+              <th class="num">序号</th><th>单号</th><th>日期</th><th>客户 / 送货地址</th><th class="num">行数</th><th class="num">出库量</th>
+              <th class="num">金额</th><th>付款状态</th><th>单据状态</th><th>经手人</th>
             </tr>
           </thead>
           <tbody>
             <tr
-              v-for="order in orders" :key="order.id"
-              :class="{ 'is-muted': order.docType === 'REVERSAL' }"
+              v-for="(order, index) in orders" :key="order.id"
+              class="is-row" :class="{ 'is-muted': order.docType === 'REVERSAL' || order.status === 'VOID' }"
               :title="order.docType === 'REVERSAL' ? `冲销 ${order.sourceOrderNo} · ${order.reason}` : undefined"
               @click="openOrder(order)"
             >
+              <td class="num muted">{{ resultFrom + index }}</td>
               <td class="tnum strong ellipsis">
                 <span v-if="order.orderNo">{{ order.orderNo }}</span>
-                <span v-else class="no-number" title="草稿不占单号，过账时才分配">草稿 · 未分配</span>
+                <span v-else-if="order.status === 'DRAFT'" class="no-number" title="草稿不占单号，过账时才分配">草稿 · 未分配</span>
+                <span v-else class="no-number">—</span>
               </td>
               <td class="tnum muted">{{ order.date }}</td>
               <td class="ellipsis" :title="order.address">
@@ -370,23 +407,25 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
         </table>
 
         <!-- 销售退货单 -->
-        <table v-else class="dt">
+        <table v-else class="sk-table sd-table">
           <colgroup>
-            <col style="width: 190px"><col style="width: 108px"><col><col style="width: 90px"><col style="width: 190px">
+            <col style="width: 56px"><col style="width: 190px"><col style="width: 108px"><col><col style="width: 90px"><col style="width: 190px">
             <col style="width: 56px"><col style="width: 80px"><col style="width: 116px"><col style="width: 132px">
             <col style="width: 84px"><col style="width: 100px">
           </colgroup>
           <thead>
             <tr>
-              <th>单号</th><th>日期</th><th>客户 / 送货地址</th><th>原因</th><th>来源原单</th><th class="num">行数</th>
+              <th class="num">序号</th><th>单号</th><th>日期</th><th>客户 / 送货地址</th><th>原因</th><th>来源原单</th><th class="num">行数</th>
               <th class="num">退货数</th><th class="num">退款金额</th><th>欠款</th><th>状态</th><th>制单人</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="order in orders" :key="order.id" @click="openOrder(order)">
+            <tr v-for="(order, index) in orders" :key="order.id" class="is-row" :class="{ 'is-muted': order.status === 'VOID' }" @click="openOrder(order)">
+              <td class="num muted">{{ resultFrom + index }}</td>
               <td class="tnum strong ellipsis">
                 <span v-if="order.orderNo">{{ order.orderNo }}</span>
-                <span v-else class="no-number" title="草稿不占单号，过账时才分配">草稿 · 未分配</span>
+                <span v-else-if="order.status === 'DRAFT'" class="no-number" title="草稿不占单号，过账时才分配">草稿 · 未分配</span>
+                <span v-else class="no-number">—</span>
               </td>
               <td class="tnum muted">{{ order.date }}</td>
               <td class="ellipsis" :title="order.address">
@@ -408,8 +447,8 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
         </table>
       </div>
 
-      <footer class="lc-foot">
-        <span>显示 <strong>{{ resultFrom }} - {{ resultTo }}</strong> / {{ total }} 张</span>
+      <footer class="sk-foot">
+        <span>列表只看不改：过账、作废、退货、红冲都进单据页做</span>
         <Pagination
           :total="total" :page="page" :page-size="pageSize"
           @change="onPageChange" @update:page-size="onPageSizeChange"
@@ -419,177 +458,19 @@ useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
   </div>
 </template>
 
+<style scoped src="../components/stock/stock-page.css"></style>
 <style scoped>
-.sales-page {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 14px 20px 20px;
-  overflow: hidden;
-  background-color: var(--bg-app, #F8F8F8);
-  color: var(--fui-text-2);
-  font-family: var(--fui-font-base);
-  -webkit-font-smoothing: antialiased;
-}
+/* 本页独有的几处：指标条上的悬停提示 / 警告图标，列表行的固定列宽、省略、已红冲降灰 */
+.sk-chip.is-hoverable { cursor: default; }
+.sk-chip.is-hoverable .sk-chip-label { text-decoration: underline dotted var(--fui-stroke-2); text-underline-offset: 3px; }
+.sk-chip-icon { align-self: center; color: var(--fui-warning-fg); }
 
-.list-sheet {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-card);
-}
-
-/* ── 页头：标题 / 指标 / 动作，下面一行页签 ── */
-.hd { flex: 0 0 auto; padding: 0 20px; border-bottom: 1px solid var(--fui-stroke-2); }
-.hd-row { min-height: 54px; padding-top: 4px; display: flex; align-items: center; gap: 20px; }
-.hd-title h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--fui-text-1); white-space: nowrap; }
-.hd-title p { margin: 1px 0 0; font-size: 11.5px; color: var(--fui-text-3); white-space: nowrap; }
-.hd-actions { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
-.hd-actions :deep(.p-button) { gap: 6px; }
-
-.stat-chips {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding-left: 20px;
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  overflow: hidden;
-  border-left: 1px solid var(--fui-stroke-2);
-}
-.stat-chip {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  padding: 0;
-  border: none;
-  background: none;
-  font: inherit;
-  white-space: nowrap;
-}
-.stat-label { font-size: 11.5px; color: var(--fui-text-3); }
-.stat-val {
-  font-family: var(--fui-font-number);
-  font-variant-numeric: tabular-nums;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--fui-text-1);
-}
-button.stat-chip { cursor: pointer; }
-.stat-chip.is-hoverable { cursor: default; }
-.stat-chip.is-hoverable .stat-label { text-decoration: underline dotted var(--fui-stroke-2); text-underline-offset: 3px; }
-.stat-val.is-loss { color: var(--fui-danger-fg); }
-/* 有明细行找不到成本：毛利偏高，提示一下，悬停看原因 */
-.stat-warn-icon { align-self: center; color: var(--fui-warning-fg); }
-.stat-chip.is-warn .stat-val { color: var(--fui-danger-fg); }
-.stat-chip.is-warn:hover .stat-label { color: var(--fui-brand); text-decoration: underline; }
-
-/* ── 筛选条 ── */
-.fbar {
-  flex: 0 0 auto;
-  padding: 8px 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border-bottom: 1px solid var(--fui-stroke-subtle);
-}
-.fgroup { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-/* 搜索框 390px（原来内容撑出的 195px 的两倍）；筛选标签多、窗口窄时可以收，最少留 220px 看得全提示字 */
-.fgroup-search { flex: 0 1 390px; min-width: 220px; justify-content: flex-end; }
-.fgroup-search :deep(.pm-search-box) { flex: 1 1 390px; max-width: 390px; }
-.clear-filter {
-  padding: 4px 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: none;
-  border-radius: var(--fui-radius-md);
-  background: transparent;
-  color: var(--fui-brand);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.clear-filter:hover { background: var(--fui-brand-subtle); }
-
-/* ── 表格 ── */
-.lc-scroll { flex: 1; min-height: 0; overflow: auto; }
-.dt { width: 100%; min-width: 1100px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 13px; }
-.dt th {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  height: 36px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--fui-stroke-2);
-  background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-3);
-  font-size: 11.5px;
-  font-weight: 500;
-  text-align: left;
-  white-space: nowrap;
-}
-.dt td {
-  height: 40px;
-  padding: 0 12px;
-  overflow: hidden;
-  border-bottom: 1px solid var(--fui-stroke-subtle);
-  color: var(--fui-text-2);
-  white-space: nowrap;
-  vertical-align: middle;
-}
-.dt th:first-child, .dt td:first-child { padding-left: 20px; }
-.dt th:last-child, .dt td:last-child { padding-right: 20px; }
-.dt tbody tr { cursor: pointer; }
-.dt tbody tr:hover td { background: var(--fui-neutral-hover); }
-.dt tbody tr.is-muted td { color: var(--fui-text-3); }
-.dt tbody tr.is-muted .strong { color: var(--fui-text-2); font-weight: 500; }
-.dt .num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
-.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.sd-table { min-width: 1160px; table-layout: fixed; }
+.sd-table tbody td { height: 40px; overflow: hidden; white-space: nowrap; }
+.sd-table tbody tr.is-muted td { color: var(--fui-text-3); }
+.sd-table tbody tr.is-muted .strong { color: var(--fui-text-2); font-weight: 500; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; }
-.strong { font-weight: 600; color: var(--fui-text-1); }
-.muted { color: var(--fui-text-3); }
 .is-back { color: var(--fui-success-fg); }
 .addr { margin-left: 6px; font-size: 12px; color: var(--fui-text-3); }
 .no-number { color: var(--fui-text-3); font-weight: 400; font-style: italic; }
-
-.empty-state {
-  min-height: 260px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: var(--fui-text-3);
-}
-.empty-state strong { color: var(--fui-text-1); font-size: 14px; }
-.empty-state :deep(.p-button) { gap: 6px; }
-
-.lc-foot {
-  flex: 0 0 auto;
-  padding: 6px 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-top: 1px solid var(--fui-stroke-2);
-  color: var(--fui-text-3);
-  font-size: 12px;
-  font-family: var(--fui-font-number);
-}
-.lc-foot strong { color: var(--fui-text-1); font-weight: 600; }
-
-.spin { animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-
-@media (max-width: 1050px) {
-  .stat-chips { display: none; }
-}
 </style>

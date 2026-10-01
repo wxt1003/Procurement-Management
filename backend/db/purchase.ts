@@ -28,6 +28,7 @@ import {
 import {
   writeLog,
 } from './log'
+import { storedColorCode } from './stockAlertRules'
 
 /**
  * 已入库后**不能再改**的字段：编号（商品身份）、色号、数量、供应商。
@@ -268,6 +269,7 @@ export function getDashboardStats(db: AppDatabase, filters: PurchaseFilters = {}
 export function createPurchase(db: AppDatabase, data: PurchaseInput) {
   const createTx = db.transaction((input: PurchaseInput) => {
     const clean = normalizePurchaseInput(input, true)
+    clean.colorCode = storedColorCode(db, clean.colorCode)
     const subtotal = clean.qty * clean.price
     const result = db.prepare(`
       INSERT INTO purchase_records
@@ -304,7 +306,7 @@ export function updatePurchase(db: AppDatabase, id: number, data: PurchaseInput)
       ['goodsId', 'goods_id', value => readPositiveNumber(value) ?? 0],
       ['code', 'code', value => String(value ?? '').trim()],
       ['spec', 'spec', value => String(value ?? '').trim()],
-      ['colorCode', 'color_code', value => String(value ?? '').trim()],
+      ['colorCode', 'color_code', value => storedColorCode(db, value)],
       ['unit', 'unit', value => String(value ?? '').trim()],
       ['qty', 'qty', readNumber],
       ['supplierId', 'supplier_id', value => readPositiveNumber(value) ?? 0],

@@ -19,6 +19,10 @@ import type {
   StockMovementPage,
   StockNegativePolicy,
   StockStats,
+  StockAlertRules,
+  StockAlerts,
+  StockSummaryFilters,
+  StockSummaryReport,
   Warehouse,
 } from '../types'
 
@@ -29,6 +33,12 @@ const EMPTY_STATS: StockStats = {
   dfQty: 0,
   dfRatio: 0,
   negativeRows: 0,
+  staleEnabled: true,
+  staleDays: 90,
+  staleRows: 0,
+  staleQty: 0,
+  staleValueCents: null,
+  staleCostMissingRows: 0,
 }
 
 /* ── 仓库 ─────────────────────────────────────────────────── */
@@ -79,6 +89,30 @@ export async function getStockMovementsPaged(
 ): Promise<StockMovementPage> {
   try { return await apiGet<StockMovementPage>(`/api/stock/movements${toQueryString(filters)}`) }
   catch { return { rows: [], total: 0, page: filters.page, pageSize: filters.pageSize } }
+}
+
+/* ── 进销存汇总（M6） ─────────────────────────────────────── */
+
+/** 报表不兜底：日期范围非法等错误要原样告诉用户，而不是显示一张空表 */
+export async function getStockSummaryReport(filters: StockSummaryFilters): Promise<StockSummaryReport> {
+  return apiGet<StockSummaryReport>(`/api/stock/report/summary${toQueryString(filters)}`)
+}
+
+/* ── 库存预警（M6） ───────────────────────────────────────── */
+
+/** 不兜底：取不到就让页签显示错误，比显示「没有负库存」的假象安全 */
+export async function getStockAlerts(): Promise<StockAlerts> {
+  return apiGet<StockAlerts>('/api/stock/alerts')
+}
+
+/** 预警规则（含 DF 的显示名称）。不兜底，由调用方决定取不到时怎么办 */
+export async function getStockAlertRules(): Promise<StockAlertRules> {
+  return apiGet<StockAlertRules>('/api/stock/alert-rules')
+}
+
+/** 只有管理员能改；只传要改的字段，其余沿用原值 */
+export async function saveStockAlertRules(rules: Partial<StockAlertRules>): Promise<StockAlertRules> {
+  return apiPut<StockAlertRules>('/api/stock/alert-rules', rules)
 }
 
 /* ── 负库存策略 ───────────────────────────────────────────── */

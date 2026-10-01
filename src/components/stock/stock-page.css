@@ -66,6 +66,7 @@
 }
 .sk-chip-value.is-warn { color: var(--fui-warning-fg); }
 .sk-chip-value.is-danger { color: var(--fui-danger-fg); }
+.sk-chip-value.is-success { color: var(--fui-success-fg); }
 .sk-bar-mini {
   display: inline-block; width: 56px; height: 5px; margin-left: 2px; align-self: center;
   border-radius: 3px; background-color: var(--fui-neutral-bg-4); overflow: hidden;
@@ -209,7 +210,7 @@
 
 /* 色号徽标：DF 用中性色，真实批次用品牌色——一眼区分混池与实批次 */
 .batch {
-  display: inline-flex; align-items: center;
+  display: inline-flex; align-items: center; white-space: nowrap;
   height: 19px; padding: 0 7px;
   border-radius: var(--fui-radius-md);
   font-family: var(--fui-font-number);

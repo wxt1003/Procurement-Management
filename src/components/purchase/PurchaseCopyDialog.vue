@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import Dialog from 'primevue/dialog'
 import type { PurchaseRecord } from '../../types'
+import { useColorLabel } from '../../composables/useColorLabel'
+
+const { colorLabel } = useColorLabel()
 
 defineProps<{
   visible: boolean
@@ -56,7 +59,7 @@ const emit = defineEmits<{
                 class="tnum"
                 :style="{ color: row.colorCode ? 'var(--fui-text-1)' : 'var(--fui-text-disabled)' }"
               >
-                {{ row.colorCode || '—' }}
+                {{ colorLabel(row.colorCode) || '—' }}
               </td>
               <td
                 class="num-cell"

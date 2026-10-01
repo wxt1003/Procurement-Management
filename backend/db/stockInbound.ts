@@ -77,6 +77,8 @@ export interface PendingInboundLine {
   date: string
   goodsId: number
   code: string
+  /** 商品档案上的品牌，空串 = 没填 */
+  brand: string
   spec: string
   specUnit: string
   colorCode: string
@@ -129,8 +131,11 @@ export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters 
     params.push(String(filters.dateTo).trim())
   }
 
+  // 品牌取商品档案现在的值（进货记录上没存）：审核时一眼认出是哪个牌子的哪个编号，编号会重名
   const rows = db.prepare(`
-    SELECT r.* FROM purchase_records r
+    SELECT r.*, COALESCE(g.brand, '') AS brand
+    FROM purchase_records r
+    LEFT JOIN goods g ON g.id = r.goods_id
     WHERE ${where.join(' AND ')}
     ORDER BY r.date DESC, r.supplier_id, r.id
   `).all(...params) as Record<string, unknown>[]
@@ -648,6 +653,7 @@ function rowToPendingLine(row: Record<string, unknown>, batches: StockBatch[]): 
     date: String(row.date ?? ''),
     goodsId: Number(row.goods_id ?? 0),
     code: String(row.code ?? ''),
+    brand: String(row.brand ?? ''),
     spec: String(row.spec ?? ''),
     specUnit: String(row.spec_unit ?? ''),
     colorCode: String(row.color_code ?? ''),

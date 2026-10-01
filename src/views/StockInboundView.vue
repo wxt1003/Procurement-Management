@@ -19,14 +19,25 @@
  * 「待审核」是入库前的队列，「已入库」是过账后的台账（入库 / 退货 / 红冲三种单据），
  * 退货与红冲都从已入库里发起。旧地址 /inbound-orders 重定向到这里的 ?tab=orders。
  *
- * 2026-09-28 按重做后的原型（卡片流）换版式：页头和过滤栏连成一张，
- * 「待审核车次 / 已入库」是过滤栏里的分段按钮（用户选的，不用标题下的 PageTabs）；
- * 每车卡片自带表头；每行加回「到进货记录修改」。只改界面，业务不变。
+ * 2026-09-28 按重做后的原型（卡片流）换版式：每车卡片自带表头；每行加回「到进货记录修改」。只改界面，业务不变。
+ *
+ * 2026-10-01 页面外壳与库存管理、销售业务统一（用户要求）：通栏页头（标题 + 副标题、指标、动作）→ 下划线页签 →
+ * 分割线 → 过滤栏（目前只有搜索）→ 内容。样式复用 components/stock/stock-page.css。
+ * 原来单独一条的指标条并进了页头；「待审核车次 / 已入库」从过滤栏里的分段按钮改成标题下的 PageTabs。
+ * 待审核页签的内容仍是卡片流（原型选定的），已入库页签是表格。
+ *
+ * 2026-10-01 已入库页签的过滤栏照销售业务做：单据日期用 DateRangeFilter（快捷范围 + 自定义起止），
+ * 「＋ 添加筛选」里选字段（单据类型：入库单 / 采购退货单 / 红冲单），选中的显示成标签，另有「清除筛选」。
+ * 筛选状态放在本页（和搜索框一样），通过 props 交给台账；待审核页签只有搜索。
  */
 import { computed, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import SearchBox from '../components/common/SearchBox.vue'
+import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
+import FilterTag from '../components/common/FilterTag.vue'
+import DateRangeFilter from '../components/common/DateRangeFilter.vue'
+import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
 import InboundTruckCard from '../components/stock/InboundTruckCard.vue'
 import InboundOrderLedger from '../components/stock/InboundOrderLedger.vue'
 import {
@@ -56,6 +67,7 @@ import {
 import type {
   PendingInboundGroup,
   PendingInboundLine,
+  InboundDocType,
   PendingInboundStats,
   StockInboundOrder,
   Warehouse,
@@ -90,6 +102,41 @@ const ledgerSearch = ref('')
 /** 真正提交给台账的搜索词，只在 SearchBox 发出 search 时更新 */
 const ledgerQuery = ref('')
 watch(tab, value => { if (value === 'orders') ledgerMounted.value = true })
+
+/* 台账的筛选：单据类型（不选 = 三种单据都看）、单据日期范围 */
+const ledgerDocType = ref<InboundDocType | undefined>(undefined)
+const ledgerDateFrom = ref<string | undefined>(undefined)
+const ledgerDateTo = ref<string | undefined>(undefined)
+const DOC_TYPE_OPTIONS: Array<{ label: string; value: InboundDocType }> = [
+  { label: '入库单', value: 'IN' },
+  { label: '采购退货单', value: 'RETURN' },
+  { label: '红冲单', value: 'REVERSAL' },
+]
+const ledgerFilterFields = computed<FilterMenuField[]>(() => [
+  { key: 'docType', label: '单据类型', options: DOC_TYPE_OPTIONS, value: ledgerDocType.value },
+])
+const docTypeLabel = computed(() => DOC_TYPE_OPTIONS.find(o => o.value === ledgerDocType.value)?.label ?? '')
+const ledgerHasFilters = computed(() => Boolean(
+  ledgerQuery.value || ledgerDocType.value || ledgerDateFrom.value || ledgerDateTo.value,
+))
+function onPickLedgerFilter(_key: string, value: string) {
+  ledgerDocType.value = value as InboundDocType
+}
+function setLedgerDateRange(range: { from?: string; to?: string }) {
+  ledgerDateFrom.value = range.from
+  ledgerDateTo.value = range.to
+}
+function clearLedgerFilters() {
+  ledgerDocType.value = undefined
+  ledgerDateFrom.value = undefined
+  ledgerDateTo.value = undefined
+  ledgerSearch.value = ''
+  ledgerQuery.value = ''
+}
+const tabs = computed<PageTab<'pending' | 'orders'>[]>(() => [
+  { value: 'pending', label: '待审核单', count: groups.value.length, tone: 'warn' },
+  { value: 'orders', label: '入库单历史' },
+])
 
 /** 行内编辑态按 recordId 存，不挂在 groups 上：刷新队列不会把用户录的值冲掉 */
 const drafts = reactive<Record<number, InboundLineDraft>>({})
@@ -301,290 +348,193 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
 
 
 <template>
-  <div class="fui-inbound-review" :class="{ 'is-ledger': tab === 'orders' }" :style="{ '--ir-cols': columns }">
-    <div class="ir-page">
-      <!-- 页头 + 过滤栏连成一张：面包屑、标题、待核数、仓库、动作；下面是分段页签与搜索 -->
-      <section class="ir-sheet">
-        <header class="ir-head">
-          <div class="ir-heading">
-            <div class="ir-crumb"><span>进销存</span><span>/</span><span>采购入库</span></div>
-            <div class="ir-title">
-              <h1>采购入库</h1>
-              <template v-if="tab === 'pending'">
-                <span v-if="allLines.length" class="count-badge tnum">{{ allLines.length }} 行待核</span>
-              </template>
-            </div>
-          </div>
-          <span class="spacer" />
-          <div v-if="tab === 'pending'" class="ir-actions">
-            <Button v-if="groups.length > 0" size="small" severity="secondary" outlined @click="toggleAll">
-              <FluentIcon :name="allCollapsed ? 'chevron-down' : 'chevron-up'" :size="14" />
-              <span>{{ allCollapsed ? '全部展开' : '全部折叠' }}</span>
-            </Button>
-            <Button size="small" severity="secondary" outlined @click="showLedger()">
-              <FluentIcon name="receipt" :size="14" />
-              <span>今日入库单（{{ todayOrders.length }}）</span>
-            </Button>
-          </div>
-        </header>
-
-        <div class="ir-fbar">
-          <div class="seg" role="tablist" aria-label="采购入库">
-            <button
-              type="button" role="tab" class="seg-btn" :class="{ on: tab === 'pending' }"
-              :aria-selected="tab === 'pending'" @click="tab = 'pending'"
-            >
-              <span>待审核车次</span>
-              <span v-if="groups.length" class="seg-count tnum">{{ groups.length }}</span>
-            </button>
-            <button
-              type="button" role="tab" class="seg-btn" :class="{ on: tab === 'orders' }"
-              :aria-selected="tab === 'orders'" @click="tab = 'orders'"
-            >
-              <span>已入库</span>
-            </button>
-          </div>
-          <span class="fbar-desc">
+  <div class="sk-page fui-inbound-review" :style="{ '--ir-cols': columns }">
+    <!-- ── 1. 标题、指标、动作，下面是页签 ── -->
+    <header class="sk-bar has-tabs" role="region" aria-label="采购入库">
+      <div class="sk-bar-row">
+        <div class="sk-heading">
+          <div class="sk-title"><h1>采购入库</h1></div>
+          <p class="sk-desc">
             {{ tab === 'pending'
               ? `核对实收、批次${canViewCost ? '和成本' : ''}，入库即计入库存`
               : '已过账的入库单 · 采购退货与红冲从这里发起' }}
-          </span>
-          <span class="spacer" />
-          <!-- 两个页签的搜索各管各的，切过去不串 -->
-          <SearchBox
-            v-if="tab === 'pending'" key="pending"
-            v-model="search" placeholder="搜索编号、供应商..." :debounce="300" @search="load()"
-          />
-          <SearchBox
-            v-else key="orders"
-            v-model="ledgerSearch" placeholder="搜索单号、供应商..." :debounce="300"
-            @search="ledgerQuery = ledgerSearch"
-          />
-        </div>
-      </section>
-
-      <!-- ── 待审核 ── -->
-      <div v-show="tab === 'pending'" class="ir-body">
-        <!-- 没有审核权时说明白，而不是给一堆点不动的按钮 -->
-        <div v-if="!canApproveInbound" class="notice">
-          <FluentIcon name="shield" :size="14" />
-          <span>
-            你没有「<strong>审核采购入库</strong>」权限，只能查看；单价和金额也不显示。
-            需要权限请让管理员在<strong>用户管理</strong>里授予。
-          </span>
+          </p>
         </div>
 
-        <!-- 轻量单行指标条：告别花哨大屏仪表盘，回归工作台精密秩序 -->
-        <section class="kpi-strip">
-          <div class="kpi-unit">
-            <span class="lbl">待审车次</span>
-            <span class="val"><b class="tnum">{{ groups.length }}</b><small>车</small></span>
-            <span class="sub tnum">({{ allLines.length }} 行)</span>
-            <span v-if="oldestAge > 0" class="sub warn">积压 {{ oldestAge }} 天</span>
-            <span v-else-if="groups.length > 0" class="sub ok">今日到货</span>
+        <div v-if="tab === 'pending'" class="sk-chips">
+          <div class="sk-chip">
+            <span class="sk-chip-label">待审核</span>
+            <span class="sk-chip-value">{{ groups.length }}</span>
+            <span class="sk-chip-label">单 ({{ allLines.length }} 行)</span>
+            <span v-if="oldestAge > 0" class="sk-chip-note is-warn">积压 {{ oldestAge }} 天</span>
+            <span v-else-if="groups.length > 0" class="sk-chip-note is-ok">今日到货</span>
           </div>
-          <div class="kpi-sep" />
-          <div class="kpi-unit">
-            <span class="lbl">待验收入库总量</span>
-            <span class="val"><b class="tnum">{{ pendingQty.toLocaleString() }}</b><small>片</small></span>
-            <span v-if="canViewCost" class="sub tnum">入库成本 ¥{{ formatMoney(pendingCost) }}</span>
-            <span v-else class="sub">共 {{ codeCount }} 个编号</span>
+          <div class="sk-chip">
+            <span class="sk-chip-label">待入库量</span>
+            <span class="sk-chip-value">{{ pendingQty.toLocaleString() }}</span>
+            <span class="sk-chip-label">片<template v-if="canViewCost"> · 入库成本 ¥{{ formatMoney(pendingCost) }}</template><template v-else> · {{ codeCount }} 个编号</template></span>
           </div>
-          <div class="kpi-sep" />
-          <button type="button" class="kpi-unit is-btn" title="点击快速定位到新批次输入框" @click="focusFirstNewBatch">
-            <span class="lbl">新批次待确认</span>
-            <span class="val"><b class="tnum" :class="{ warn: newBatchLines > 0 }">{{ newBatchLines }}</b><small>行</small></span>
-            <span class="sub action-hint">{{ newBatchLines ? '点击定位确认' : '已全部对齐' }}</span>
+          <button type="button" class="sk-chip is-link" title="点击快速定位到新批次输入框" @click="focusFirstNewBatch">
+            <span class="sk-chip-label">新批次待确认</span>
+            <span class="sk-chip-value" :class="{ 'is-warn': newBatchLines > 0 }">{{ newBatchLines }}</span>
+            <span class="sk-chip-label">行{{ newBatchLines ? '' : ' · 已全部对齐' }}</span>
           </button>
-          <div class="kpi-sep" />
-          <button type="button" class="kpi-unit is-btn" title="点击查看今日已过账入库单台账" @click="showLedger()">
-            <span class="lbl">今日已过账</span>
-            <span class="val"><b class="tnum">{{ todayOrders.length }}</b><small>单</small></span>
-            <span class="sub action-hint">{{ todayQty.toLocaleString() }} 片 · 查看台账 →</span>
+          <button type="button" class="sk-chip is-link" title="点击查看今日已过账入库单台账" @click="showLedger()">
+            <span class="sk-chip-label">今日已过账</span>
+            <span class="sk-chip-value">{{ todayOrders.length }}</span>
+            <span class="sk-chip-label">单 · {{ todayQty.toLocaleString() }} 片</span>
           </button>
-        </section>
-
-        <div v-if="loading" class="empty">
-          <FluentIcon name="sync" :size="22" class="spin" />
-          <span>正在加载待审队列...</span>
         </div>
+        <div v-else class="sk-chips" />
 
-        <!-- 空队列要把「为什么空」说清楚，不解释的话用户只会以为功能坏了 -->
-        <div v-else-if="entries.length === 0" class="empty">
-          <template v-if="search">
-            <FluentIcon name="search" :size="26" />
-            <strong>没有匹配的记录</strong>
-          </template>
-          <template v-else>
-            <FluentIcon name="checkmark-circle" :size="32" class="empty-ok" />
-            <strong>货都已全部审核入库</strong>
-            <span>
-              暂无积压的待验货车次<template v-if="todayOrders.length">，今天已累计完成入库 <b class="tnum">{{ todayOrders.length }}</b> 笔</template>。
-            </span>
-            <!-- 备货型没提货就不会进队列——货还在供应商那儿。这是队列空的最常见原因 -->
-            <div v-if="stats.awaitingPickupLines > 0" class="pickup">
-              <FluentIcon name="vehicle-truck" :size="18" />
-              <div>
-                <b>备货型采购单待提货</b>
-                <span>还有 <b class="tnum">{{ stats.awaitingPickupLines }}</b> 个编号等提货，登记提货后会自动排进这里</span>
-              </div>
-              <Button size="small" class="fui-btn-primary" @click="$router.push('/purchase')">去看采购单</Button>
-            </div>
-            <div class="legacy">
-              <template v-if="stats.cutoverDate">
-                进销存上线前（{{ stats.cutoverDate }} 之前）的 {{ stats.legacyLines }} 条进货记录是「历史」，不进入库流程。
-              </template>
-              <template v-else>进销存上线前的存量进货记录是「历史」，不进入库流程。</template>
-              库存的起点是盘点建账。
-            </div>
-          </template>
+        <div v-if="tab === 'pending'" class="sk-actions">
+          <Button v-if="groups.length > 0" size="small" severity="secondary" outlined @click="toggleAll">
+            <FluentIcon :name="allCollapsed ? 'chevron-down' : 'chevron-up'" :size="14" />
+            <span>{{ allCollapsed ? '全部展开' : '全部折叠' }}</span>
+          </Button>
+          <Button size="small" severity="secondary" outlined @click="showLedger()">
+            <FluentIcon name="receipt" :size="14" />
+            <span>今日入库单（{{ todayOrders.length }}）</span>
+          </Button>
         </div>
+      </div>
+      <PageTabs v-model="tab" :tabs="tabs" aria-label="采购入库页签" />
+    </header>
 
-        <template v-else>
-          <div v-for="section in sections" :key="section.date" class="section">
-            <div class="day">
-              <b>{{ section.label }}</b>
-              <span v-if="section.age >= 2" class="age">已积压 {{ section.age }} 天</span>
-            </div>
-            <InboundTruckCard
-              v-for="entry in section.entries" :key="entry.key"
-              :group="entry.group"
-              :draft-of="draftOf"
-              :can-approve="canApproveInbound"
-              :can-view-cost="canViewCost"
-              :collapsed="collapsed.has(entry.key)"
-              :busy="busyKey === entry.key"
-              :receipt="receipts[entry.key] ?? null"
-              :locations="locations"
-              @toggle="toggle(entry.key)"
-              @approve="approve(entry.group)"
-              @open-order="openOrder"
-              @edit-record="editRecord"
-            />
-          </div>
+    <!-- ── 2. 过滤栏：待审核只有搜索；已入库另有单据日期、单据类型。两个页签各管各的 ── -->
+    <div class="sk-toolbar sk-fbar" aria-label="搜索与筛选">
+      <div class="sk-fgroup">
+        <template v-if="tab === 'orders'">
+          <DateRangeFilter :from="ledgerDateFrom" :to="ledgerDateTo" @change="setLedgerDateRange" />
+          <FilterTag v-if="ledgerDocType" label="类型" :value="docTypeLabel" @clear="ledgerDocType = undefined" />
+          <FilterMenu :fields="ledgerFilterFields" @pick="onPickLedgerFilter" />
+          <button v-if="ledgerHasFilters" type="button" class="sk-clear" title="重置所有筛选条件" @click="clearLedgerFilters">
+            <FluentIcon name="filter-dismiss" :size="13" />
+            <span>清除筛选</span>
+          </button>
         </template>
+      </div>
+      <div class="sk-fgroup sk-fgroup-search">
+        <SearchBox
+          v-if="tab === 'pending'" key="pending"
+          v-model="search" placeholder="搜索编号、供应商..." :debounce="300" @search="load()"
+        />
+        <SearchBox
+          v-else key="orders"
+          v-model="ledgerSearch" placeholder="搜索单号、供应商..." :debounce="300"
+          @search="ledgerQuery = ledgerSearch"
+        />
+      </div>
+    </div>
 
-        <p v-if="canApproveInbound && groups.length > 0" class="footnote">
-          <span>实收、批次、单价都已预填，常态下扫一眼直接入库</span>
-          <span><kbd>Enter</kbd> 下一行</span>
-          <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 入库这一车</span>
-        </p>
+    <!-- ── 待审核 ── -->
+    <div v-show="tab === 'pending'" class="ir-body">
+      <!-- 没有审核权时说明白，而不是给一堆点不动的按钮 -->
+      <div v-if="!canApproveInbound" class="notice">
+        <FluentIcon name="shield" :size="14" />
+        <span>
+          你没有「<strong>审核采购入库</strong>」权限，只能查看；单价和金额也不显示。
+          需要权限请让管理员在<strong>用户管理</strong>里授予。
+        </span>
       </div>
 
-      <!-- ── 已入库 ── -->
-      <InboundOrderLedger
-        v-if="ledgerMounted" v-show="tab === 'orders'"
-        :search="ledgerQuery"
-        @open-order="openOrder"
-        @go-pending="tab = 'pending'"
-      />
+      <div v-if="loading" class="empty">
+        <FluentIcon name="sync" :size="22" class="spin" />
+        <span>正在加载待审队列...</span>
+      </div>
+
+      <!-- 空队列要把「为什么空」说清楚，不解释的话用户只会以为功能坏了 -->
+      <div v-else-if="entries.length === 0" class="empty">
+        <template v-if="search">
+          <FluentIcon name="search" :size="26" />
+          <strong>没有匹配的记录</strong>
+        </template>
+        <template v-else>
+          <FluentIcon name="checkmark-circle" :size="32" class="empty-ok" />
+          <strong>货都已全部审核入库</strong>
+          <span>
+            暂无积压的待审核单<template v-if="todayOrders.length">，今天已累计完成入库 <b class="tnum">{{ todayOrders.length }}</b> 笔</template>。
+          </span>
+          <!-- 备货型没提货就不会进队列——货还在供应商那儿。这是队列空的最常见原因 -->
+          <div v-if="stats.awaitingPickupLines > 0" class="pickup">
+            <FluentIcon name="vehicle-truck" :size="18" />
+            <div>
+              <b>备货型采购单待提货</b>
+              <span>还有 <b class="tnum">{{ stats.awaitingPickupLines }}</b> 个编号等提货，登记提货后会自动排进这里</span>
+            </div>
+            <Button size="small" class="fui-btn-primary" @click="$router.push('/purchase')">去看采购单</Button>
+          </div>
+          <div class="legacy">
+            <template v-if="stats.cutoverDate">
+              进销存上线前（{{ stats.cutoverDate }} 之前）的 {{ stats.legacyLines }} 条进货记录是「历史」，不进入库流程。
+            </template>
+            <template v-else>进销存上线前的存量进货记录是「历史」，不进入库流程。</template>
+            库存的起点是盘点建账。
+          </div>
+        </template>
+      </div>
+
+      <template v-else>
+        <div v-for="section in sections" :key="section.date" class="section">
+          <div class="day">
+            <b>{{ section.label }}</b>
+            <span v-if="section.age >= 2" class="age">已积压 {{ section.age }} 天</span>
+          </div>
+          <InboundTruckCard
+            v-for="entry in section.entries" :key="entry.key"
+            :group="entry.group"
+            :draft-of="draftOf"
+            :can-approve="canApproveInbound"
+            :can-view-cost="canViewCost"
+            :collapsed="collapsed.has(entry.key)"
+            :busy="busyKey === entry.key"
+            :receipt="receipts[entry.key] ?? null"
+            :locations="locations"
+            @toggle="toggle(entry.key)"
+            @approve="approve(entry.group)"
+            @open-order="openOrder"
+            @edit-record="editRecord"
+          />
+        </div>
+      </template>
+
+      <p v-if="canApproveInbound && groups.length > 0" class="footnote">
+        <span>实收、批次、单价都已预填，常态下扫一眼直接入库</span>
+        <span><kbd>Enter</kbd> 下一行</span>
+        <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 入库这一车</span>
+      </p>
     </div>
+
+    <!-- ── 已入库 ── -->
+    <InboundOrderLedger
+      v-if="ledgerMounted" v-show="tab === 'orders'"
+      :search="ledgerQuery"
+      :doc-type="ledgerDocType"
+      :date-from="ledgerDateFrom"
+      :date-to="ledgerDateTo"
+      @open-order="openOrder"
+      @go-pending="tab = 'pending'"
+    />
   </div>
 </template>
 
+<style scoped src="../components/stock/stock-page.css"></style>
 <style scoped>
-/* 待审核整页滚动（指标卡随队列一起滚走）；已入库是固定高度，台账在自己的表格里滚 */
-.fui-inbound-review {
-  flex: 1; min-height: 0;
-  overflow-y: auto;
-  background-color: var(--bg-app, #F8F8F8);
-  color: var(--fui-text-2);
-  font-family: var(--fui-font-base);
-  -webkit-font-smoothing: antialiased;
-}
-.fui-inbound-review.is-ledger { overflow: hidden; display: flex; flex-direction: column; }
-.ir-page {
-  max-width: 1280px; margin: 0 auto; padding: 16px 20px 20px;
-  display: flex; flex-direction: column; gap: 14px;
-}
-.is-ledger .ir-page { flex: 1; min-height: 0; width: 100%; }
+/* 指标条上的补充说明（积压天数 / 今日到货） */
+.sk-chip-note { font-size: 11px; font-weight: 500; }
+.sk-chip-note.is-warn { color: var(--fui-warning-fg); }
+.sk-chip-note.is-ok { color: var(--fui-success-fg); }
+.sk-chip-value.is-warn { color: var(--fui-warning-fg); }
+
+/* 待审核：卡片流自己滚动（页头和过滤栏不动），已入库的表格在自己的卡片里滚 */
+.ir-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 4px; }
 .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
-.spacer { flex: 1; }
-
-/* ── 页头 + 过滤栏：一张，只有最外层圆角 ── */
-.ir-sheet {
-  flex-shrink: 0;
-  background: var(--fui-neutral-bg-1);
-  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg, 8px);
-  box-shadow: var(--fui-shadow-subtle);
-}
-.ir-head { display: flex; align-items: center; gap: 16px; padding: 12px 18px; flex-wrap: wrap; }
-.ir-heading { min-width: 0; }
-.ir-crumb { display: flex; gap: 6px; font-size: 11.5px; color: var(--fui-text-3); margin-bottom: 2px; }
-.ir-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.ir-title h1 { margin: 0; font-size: 17px; font-weight: 700; color: var(--fui-text-1); letter-spacing: -.2px; }
-.count-badge {
-  padding: 1px 8px; border-radius: 9999px;
-  background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2);
-  font-size: 11.5px; font-weight: 600; color: var(--fui-text-3);
-}
-.ir-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-
-.ir-fbar {
-  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-  padding: 8px 18px; border-top: 1px solid var(--fui-stroke-2);
-}
-.fbar-desc { font-size: 11.5px; color: var(--fui-text-3); white-space: nowrap; }
-/* 分段页签：待审核车次 / 已入库 */
-.seg {
-  display: inline-flex; gap: 2px; padding: 2px;
-  background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2); border-radius: 6px;
-}
-.seg-btn {
-  display: inline-flex; align-items: center; gap: 6px;
-  height: 26px; padding: 0 11px; border: none; border-radius: 4px;
-  background: transparent; color: var(--fui-text-3);
-  font-family: inherit; font-size: 12.5px; cursor: pointer;
-  transition: background-color .12s ease, color .12s ease;
-}
-.seg-btn:hover { color: var(--fui-text-1); }
-.seg-btn.on { background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-weight: 600; box-shadow: var(--fui-shadow-subtle); cursor: default; }
-.seg-btn:focus-visible { outline: 2px solid var(--fui-stroke-focus-2, var(--fui-brand)); outline-offset: -2px; }
-.seg-count {
-  min-width: 18px; padding: 0 5px; border-radius: 9999px;
-  background: var(--fui-neutral-bg-3); color: var(--fui-text-3);
-  font-size: 11px; text-align: center;
-}
-.seg-btn.on .seg-count { background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
-
-/* ── 待审核 ── */
-.ir-body { display: flex; flex-direction: column; gap: 12px; }
 .notice {
   display: flex; align-items: flex-start; gap: 8px;
   padding: 9px 14px; border-radius: var(--fui-radius-lg, 8px);
   border: 1px solid var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg);
   font-size: 12.5px; line-height: 1.6;
 }
-
-/* 指标条：单行紧凑轻量，告别大屏方块，回归工作台精密秩序 */
-.kpi-strip {
-  display: flex; align-items: center; gap: 18px;
-  padding: 8px 16px; flex-wrap: wrap;
-  background: var(--fui-neutral-bg-1);
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md, 6px);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
-}
-.kpi-unit {
-  display: flex; align-items: baseline; gap: 6px;
-  font-size: 12px; color: var(--fui-text-2);
-}
-.kpi-unit.is-btn {
-  border: none; background: transparent; padding: 2px 6px; margin: -2px -6px;
-  border-radius: var(--fui-radius-sm, 4px); font-family: inherit; cursor: pointer;
-  transition: background-color .12s ease;
-}
-.kpi-unit.is-btn:hover { background-color: var(--fui-neutral-hover); }
-.kpi-unit .lbl { font-size: 11.5px; color: var(--fui-text-3); }
-.kpi-unit .val { font-size: 13.5px; font-weight: 600; color: var(--fui-text-1); display: inline-flex; align-items: baseline; gap: 2px; }
-.kpi-unit .val b { font-family: var(--fui-font-number); font-weight: 600; font-size: 14px; }
-.kpi-unit .val small { font-size: 11px; font-weight: 400; color: var(--fui-text-3); margin-left: 1px; }
-.kpi-unit .val .warn { color: var(--fui-warning-fg); }
-.kpi-unit .sub { font-size: 11px; color: var(--fui-text-3); }
-.kpi-unit .sub.warn { color: var(--fui-warning-fg); font-weight: 500; }
-.kpi-unit .sub.ok { color: var(--fui-success-fg); }
-.kpi-unit .action-hint { color: var(--fui-brand); }
-.kpi-sep { width: 1px; height: 16px; background-color: var(--fui-stroke-2); flex-shrink: 0; }
 
 /* 按到货日期分段 */
 .section { display: flex; flex-direction: column; gap: 10px; }
@@ -630,8 +580,4 @@ kbd {
 
 .spin { animation: review-spin 1s linear infinite; }
 @keyframes review-spin { to { transform: rotate(360deg); } }
-
-@media (max-width: 1100px) {
-  .kpis { grid-template-columns: repeat(2, 1fr); }
-}
 </style>

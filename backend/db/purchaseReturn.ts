@@ -33,6 +33,7 @@ import {
   getStockBalanceQty,
   postStockMovement,
 } from './stock'
+import { displayColorCode } from './stockAlertRules'
 import {
   STOCK_INBOUND_SOURCE_TYPE,
   getInboundOrder,
@@ -134,7 +135,7 @@ export function createPurchaseReturn(
       const line = lineMap.get(sourceItemId)
       if (!line) throw createValidationError(`退货明细引用的原单行不存在（行 ID:${sourceItemId}）`)
       if (seen.has(sourceItemId)) {
-        throw createValidationError(`原单行「${line.code} / 色号 ${line.colorCode}」重复出现`)
+        throw createValidationError(`原单行「${line.code} / 色号 ${displayColorCode(db, line.colorCode)}」重复出现`)
       }
       seen.add(sourceItemId)
 
@@ -142,7 +143,7 @@ export function createPurchaseReturn(
       if (!(qty > 0)) continue
       if (qty > line.returnableQty) {
         throw createValidationError(
-          `${line.code}（色号 ${line.colorCode}）最多还能退 ${line.returnableQty}，`
+          `${line.code}（色号 ${displayColorCode(db, line.colorCode)}）最多还能退 ${line.returnableQty}，`
           + `本次填了 ${qty}。入库量 ${line.receivedQty}，已退 ${line.returnedQty}。`,
         )
       }

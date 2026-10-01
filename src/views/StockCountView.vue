@@ -43,6 +43,9 @@ import type {
   StockCountType,
   Warehouse,
 } from '../types'
+import { useColorLabel } from '../composables/useColorLabel'
+
+const { colorLabel, dfLabel } = useColorLabel()
 
 const route = useRoute()
 const router = useRouter()
@@ -760,7 +763,7 @@ watch(() => route.params.id, (id) => {
                 </td>
               </tr>
               <tr>
-                <td>色号留空 → 归入 DF 混池</td>
+                <td>色号留空 → 归入 {{ dfLabel }}（未指定色号）</td>
                 <td class="num strong">{{ preview.defaultedColorCount }}</td>
                 <td class="ctr"><span class="pill pill--info">提示</span></td>
               </tr>
@@ -819,7 +822,7 @@ watch(() => route.params.id, (id) => {
                 <td class="sc-supplier" :class="{ muted: !item.supplierName }" :title="item.supplierName">{{ item.supplierName || '—' }}</td>
                 <td class="muted">{{ item.spec }}</td>
                 <td class="ctr">
-                  <span class="batch" :class="{ 'batch--df': item.colorCode === 'DF' }">{{ item.colorCode }}</span>
+                  <span class="batch" :class="{ 'batch--df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span>
                 </td>
                 <td class="muted">{{ item.unit }}</td>
                 <td class="num muted">{{ item.bookQty }}</td>

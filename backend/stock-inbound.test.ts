@@ -142,6 +142,7 @@ try {
   assert.equal(group1.lineCount, 2, '同一天同一供应商的两行应归到一组')
   assert.equal(group1.supplierName, '大竹华亿陶')
   assert.equal(group1.totalQty, 150)
+  assert.ok(group1.lines.every(l => l.brand === '路易多拉'), '待审行带出商品档案上的品牌')
 
   const stats = getPendingInboundStats(database)
   assert.equal(stats.groupCount, 2)

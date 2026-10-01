@@ -19,6 +19,9 @@ import { previewStockCountImport } from '../../services/stockCountService'
 import { searchByCode } from '../../services/goodsService'
 import { useAppToast } from '../../composables/useAppToast'
 import type { Goods, PickedCountLine, StockBalance } from '../../types'
+import { DF_CODE, useColorLabel } from '../../composables/useColorLabel'
+
+const { colorLabel, toColorCode, dfLabel } = useColorLabel()
 
 const props = defineProps<{
   visible: boolean
@@ -131,9 +134,9 @@ function addCell(cell: StockBalance) {
 }
 
 async function addGoods(goods: Goods) {
-  const colorCode = (colorDraft.value[goods.id] ?? '').trim() || 'DF'
+  const colorCode = toColorCode(colorDraft.value[goods.id]) || DF_CODE
   if (existing.value.has(keyOf(goods.id, colorCode))) {
-    appToast.info('已在单里', `${goods.code} / 色号 ${colorCode}`, 2000)
+    appToast.info('已在单里', `${goods.code} / 色号 ${colorLabel(colorCode)}`, 2000)
     return
   }
   addingId.value = String(goods.id)
@@ -221,7 +224,7 @@ function onUpdateVisible(value: boolean) {
               <td class="gp-supplier" :class="{ muted: !cell.supplierName }" :title="cell.supplierName">{{ cell.supplierName || '—' }}</td>
               <td class="muted nowrap">{{ [cell.spec, cell.brand].filter(Boolean).join(' · ') || '—' }}</td>
               <td class="ctr">
-                <span class="batch" :class="{ 'batch--df': cell.colorCode === 'DF' }">{{ cell.colorCode }}</span>
+                <span class="batch" :class="{ 'batch--df': cell.colorCode === 'DF' }">{{ colorLabel(cell.colorCode) }}</span>
               </td>
               <td class="muted">{{ cell.location || '—' }}</td>
               <td class="num" :class="{ 'is-danger': cell.qty < 0, muted: cell.qty === 0 }">
@@ -246,7 +249,7 @@ function onUpdateVisible(value: boolean) {
 
         <div class="gp-group">
           从商品档案添加
-          <span class="gp-group-sub">这个仓库还没有的编号或色号从这里加；色号留空 = DF</span>
+          <span class="gp-group-sub">这个仓库还没有的编号或色号从这里加；色号留空 = {{ dfLabel }}</span>
         </div>
         <div v-if="!keyword.trim()" class="gp-empty">输入编号后显示匹配的商品档案</div>
         <div v-else-if="!loading && goodsHits.length === 0" class="gp-empty">
@@ -264,7 +267,7 @@ function onUpdateVisible(value: boolean) {
                 <input
                   v-model="colorDraft[goods.id]"
                   class="gp-color-input"
-                  placeholder="色号（空 = DF）"
+                  :placeholder="`色号（空 = ${dfLabel}）`"
                   @keydown.enter.prevent="addGoods(goods)"
                 />
               </td>

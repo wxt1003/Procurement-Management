@@ -1,13 +1,18 @@
 <script setup lang="ts">
 /**
- * 销售单据侧栏的「收银台」：出库单记客户当场付没付、用什么付；退货单记当场退没退款、用什么退。
+ * 销售单据侧栏的「收银台」：出库单记客户当场付没付、付了多少、用什么付；退货单记当场退没退、退了多少。
  *
- * 付款方式取系统设置里的「付款方式」，顺序也跟那里一致。选了某个方式 = 已结清（整单），
- * 过账后不再问要不要记 / 冲减欠款；「未付款 / 未退款」= 走欠款，过账后照常问。
- * 只是随单记一笔，不写每日流水。再点一次已选中的方式也会回到未付 / 未退。
+ * 只有两种状态：未付款（退货 = 未退款）/ 已付款（已退款）。点「已付款」弹出登记浮层（SalesPayPopover）——
+ * 照进货记录的「登记付款」：本次实收金额 + 付款方式 + 确认。
+ *
+ * **实收少于应收的差额算优惠 / 抹零**，不记欠款；客户真的还欠着，就选「未付款」整单走欠款。
+ *
+ * 过账后**不再询问、也不自动记 / 冲欠款**：未付款的单到查看页的「地址账本欠款」卡片里再记，
+ * 或者晚点收到钱时在那里点「已付款」补登。只是随单记一笔，不写每日流水。
  */
-import { computed } from 'vue'
-import { paymentMethodIcon } from '../../domain/accountPresentation'
+import { computed, ref, watch } from 'vue'
+import SalesPayPopover from './SalesPayPopover.vue'
+import { payDiff } from '../../domain/salesPresentation'
 import { formatMoney } from '../../utils/money'
 
 const props = withDefaults(defineProps<{
@@ -15,109 +20,213 @@ const props = withDefaults(defineProps<{
   /** 本单金额合计（分）；退货单传退款合计，显示时不带负号 */
   totalCents: number
   docType?: 'OUT' | 'RETURN'
-}>(), { docType: 'OUT' })
-const model = defineModel<string>({ required: true })
+  /** 浮层摘要里的单据名，如「新建销售出库单」 */
+  title?: string
+  /** 浮层摘要里的客户 · 地址 */
+  party?: string
+}>(), { docType: 'OUT', title: '', party: '' })
 
-/** 出库和退货只差在说法上：收 ↔ 退，记欠款 ↔ 冲减欠款 */
-const text = computed(() => props.docType === 'RETURN'
+/** 付款方式名，空串 = 未付款（退货 = 未退款） */
+const method = defineModel<string>('method', { required: true })
+/** 实收 / 实退金额（分，正数）。未付款时是 0 */
+const paidCents = defineModel<number>('paidCents', { required: true })
+
+const isReturn = computed(() => props.docType === 'RETURN')
+const text = computed(() => isReturn.value
   ? {
-      due: '应退', paid: '已退款', unpaid: '未退款',
-      pickTitle: (m: string) => `已用${m}退给客户`,
-      paidHint: (m: string) => `已用${m}退款，过账后不再询问冲减欠款。`,
-      unpaidHint: '没有当场退钱：过账后会询问是否冲减这个地址的欠款。',
+      due: '应退', paid: '已退款', unpaid: '未退款', pay: '退款', paidWord: '已退', verbDebt: '冲减',
+      noAuto: '不会自动冲减欠款', keep: '未退款',
     }
   : {
-      due: '应收', paid: '已付款', unpaid: '未付款',
-      pickTitle: (m: string) => `客户已用${m}付清`,
-      paidHint: (m: string) => `已用${m}付清，过账后不再询问记欠款。`,
-      unpaidHint: '赊销：过账后会询问是否记入这个地址的欠款。',
+      due: '应收', paid: '已付款', unpaid: '未付款', pay: '收款', paidWord: '已收', verbDebt: '记入',
+      noAuto: '不会自动记账', keep: '未付款',
     })
 
-function pick(method: string) {
-  model.value = model.value === method ? '' : method
+/** 没有明细（合计 0）时先别选：没有金额可收 */
+const idle = computed(() => props.totalCents <= 0)
+const state = computed(() => idle.value ? 'idle' : method.value ? 'paid' : 'unpaid')
+const noMethods = computed(() => !props.methods.length)
+
+function yuanCents(value: number) {
+  return `¥${formatMoney(Math.abs(value) / 100)}`
 }
 
-function yuan(cents: number) {
-  return `${cents < 0 ? '−' : ''}¥${formatMoney(Math.abs(cents) / 100)}`
+/* ── 合计变了：原来「整单结清」的，实收跟着变 ──
+ * 否则录完付款再改明细，会凭空出现一笔「差额」，变成不是用户本意的抹零。
+ * 后端改单时同样处理，这里只是让界面立刻显示一致。
+ * 合计从 0 起（载入草稿、清空明细）不算「改明细」，别把已存的实收 0（整单抹零）顶成合计。 */
+watch(() => props.totalCents, (next, prev) => {
+  if (method.value && prev > 0 && next > 0 && paidCents.value === prev) paidCents.value = next
+})
+
+/* ── 登记浮层 ── */
+const payPopover = ref<InstanceType<typeof SalesPayPopover> | null>(null)
+
+function openPopover(event: Event) {
+  if (idle.value || noMethods.value) return
+  payPopover.value?.show(event, event.currentTarget as HTMLElement, { method: method.value, paidCents: paidCents.value })
 }
+
+function onPay(payload: { method: string; paidCents: number }) {
+  method.value = payload.method
+  paidCents.value = payload.paidCents
+}
+
+function markUnpaid() {
+  method.value = ''
+  paidCents.value = 0
+}
+
+const paidDiff = computed(() => payDiff(paidCents.value, props.totalCents))
 </script>
 
 <template>
-  <div class="sd-side-card sc-card">
-    <div class="sc-head">
-      <span class="sd-lbl">收银台</span>
-      <span class="sc-state" :class="model ? 'is-paid' : 'is-unpaid'">{{ model ? text.paid : text.unpaid }}</span>
-    </div>
+  <div class="sd-side-card sc-card" :class="`is-${state}`">
+    <div class="sc-head"><span class="sd-lbl">收银台</span></div>
 
     <div class="sc-due">
-      <span class="muted">{{ text.due }}</span>
-      <span class="sc-amount tnum">{{ yuan(props.totalCents) }}</span>
+      <span class="sc-due-lbl">{{ text.due }}</span>
+      <span class="sc-amount tnum">{{ idle ? '—' : yuanCents(props.totalCents) }}</span>
     </div>
 
-    <div class="sc-methods" role="radiogroup" aria-label="付款方式">
+    <div class="sc-seg" role="radiogroup" aria-label="收款状态">
       <button
-        type="button" role="radio" class="sc-method" :class="{ 'is-on': !model }" :aria-checked="!model"
-        @click="model = ''"
+        type="button" role="radio" class="k-unpaid" :class="{ on: state === 'unpaid' }"
+        :aria-checked="state === 'unpaid'" :disabled="idle" @click="markUnpaid"
       >
         <FluentIcon name="clock" :size="14" />
         <span>{{ text.unpaid }}</span>
       </button>
       <button
-        v-for="method in props.methods" :key="method"
-        type="button" role="radio" class="sc-method" :class="{ 'is-on': model === method }" :aria-checked="model === method"
-        :title="model === method ? `再点一次取消，改回${text.unpaid}` : text.pickTitle(method)"
-        @click="pick(method)"
+        type="button" role="radio" class="k-paid" :class="{ on: state === 'paid' }"
+        :aria-checked="state === 'paid'" aria-haspopup="dialog" :disabled="idle || noMethods"
+        @click="openPopover"
       >
-        <FluentIcon :name="paymentMethodIcon(method)" :size="14" />
-        <span>{{ method }}</span>
+        <FluentIcon name="checkmark" :size="14" />
+        <span>{{ text.paid }}</span>
       </button>
     </div>
-    <span v-if="!props.methods.length" class="sd-desc">还没有配置付款方式，请到「系统设置 › 系统字段管理」添加。</span>
 
-    <span class="sd-desc">{{ model ? text.paidHint(model) : text.unpaidHint }}</span>
+    <div v-if="noMethods && !idle" class="sc-note is-warn">
+      还没有配置付款方式，请到「系统设置 › 系统字段管理」添加后再选「{{ text.paid }}」。
+    </div>
+    <div v-else-if="idle" class="sc-note">录入明细后再选择{{ text.pay }}方式。</div>
+    <div v-else-if="state === 'paid'" class="sc-note sc-paid">
+      <div class="r1">
+        <span class="k">{{ text.paidWord }}</span>
+        <span class="v tnum">{{ yuanCents(paidCents) }}</span>
+      </div>
+      <div class="r2">
+        <span>{{ method }}</span>
+        <button type="button" class="sc-link" @click="openPopover">修改</button>
+      </div>
+      <div v-if="paidDiff.overCents" class="r3 is-warn">多{{ isReturn ? '退' : '收' }} {{ yuanCents(paidDiff.overCents) }}，按实际金额记录</div>
+      <div v-else-if="paidDiff.shortCents" class="r3">
+        {{ text.due }} {{ yuanCents(props.totalCents) }}，差额 {{ yuanCents(paidDiff.shortCents) }} 按<b>优惠 / 抹零</b>处理，不涉及欠款
+      </div>
+      <div v-else class="r3">单据已结清，无需登记欠款</div>
+    </div>
+    <div v-else class="sc-note">
+      过账后<b>{{ text.noAuto }}</b>。这张单保持「{{ text.keep }}」，之后可以到单据页<b>收银台</b>进行管理。
+    </div>
+
+    <SalesPayPopover
+      ref="payPopover" :methods="props.methods" :total-cents="props.totalCents" :doc-type="props.docType"
+      :title="props.title || (isReturn ? '销售退货单' : '销售出库单')" :party="props.party"
+      @confirm="onPay"
+    />
   </div>
 </template>
 
 <style scoped src="./sales-doc.css"></style>
 <style scoped>
-.sc-card { gap: 10px; }
-.sc-head { display: flex; align-items: center; justify-content: space-between; }
-.sc-state {
-  padding: 1px 8px;
-  border-radius: var(--fui-radius-full);
-  font-size: 11px;
-  font-weight: 600;
+.sc-card { position: relative; gap: 12px; padding: 14px; border-left-width: 4px; transition: border-color 0.15s; }
+.sc-card.is-unpaid { border-left-color: var(--fui-warning-fg); }
+.sc-card.is-paid { border-left-color: var(--fui-success-fg); }
+.sc-card.is-idle { border-left-color: var(--fui-stroke-2); }
+
+.sc-head { display: flex; align-items: baseline; justify-content: space-between; }
+.sc-due { display: flex; align-items: baseline; justify-content: space-between; }
+.sc-due-lbl { font-size: 12px; color: var(--fui-text-3); }
+.sc-amount {
+  font-family: var(--fui-font-number);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  color: var(--fui-text-1);
 }
-.sc-state.is-paid { background: var(--fui-success-bg); color: var(--fui-success-fg); }
-.sc-state.is-unpaid { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
+.is-idle .sc-amount { color: var(--fui-text-disabled); }
 
-.sc-due { display: flex; align-items: baseline; justify-content: space-between; font-size: 12px; }
-.sc-amount { font-size: 18px; font-weight: 600; color: var(--fui-text-1); }
-
-.sc-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.sc-method {
-  min-width: 0;
-  height: 32px;
-  padding: 0 8px;
+.sc-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: 8px;
+  background: var(--fui-neutral-bg-1);
+}
+.sc-seg button {
+  height: 40px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1);
+  border: none;
+  background: transparent;
   color: var(--fui-text-2);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
-  transition: background-color 0.12s, border-color 0.12s;
+  transition: background-color 0.12s, color 0.12s;
 }
-.sc-method span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sc-method:hover { background: var(--fui-neutral-hover); }
-.sc-method:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: 1px; }
-.sc-method.is-on {
-  border-color: var(--fui-brand);
-  background: var(--fui-brand-subtle);
+.sc-seg button + button { border-left: 1px solid var(--fui-stroke-1); }
+.sc-seg button:hover:not(.on):not(:disabled) { background: var(--fui-neutral-hover); }
+.sc-seg button:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: -2px; }
+.sc-seg button.on { font-weight: 700; }
+.sc-seg button.on.k-unpaid { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.sc-seg button.on.k-paid { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.sc-seg button:disabled { color: var(--fui-text-disabled); cursor: not-allowed; }
+
+.sc-note {
+  padding: 9px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--fui-text-1);
+}
+.is-unpaid .sc-note { background: var(--fui-warning-bg); border: 1px solid var(--fui-warning-stroke); }
+.is-paid .sc-note { background: var(--fui-success-bg); border: 1px solid var(--fui-success-stroke); }
+.is-idle .sc-note { background: var(--fui-neutral-bg-2); border: 1px dashed var(--fui-stroke-2); color: var(--fui-text-3); }
+.sc-note.is-warn { background: var(--fui-warning-bg); border: 1px solid var(--fui-warning-stroke); }
+.sc-note :deep(b) { font-weight: 700; }
+
+.sc-paid .r1 { display: flex; align-items: baseline; justify-content: space-between; }
+.sc-paid .r1 .k { font-size: 12px; color: var(--fui-text-2); }
+.sc-paid .r1 .v {
+  font-family: var(--fui-font-number);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--fui-success-fg);
+}
+.sc-paid .r2 { display: flex; align-items: center; justify-content: space-between; margin-top: 2px; color: var(--fui-text-2); }
+.sc-paid .r3 {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--fui-success-stroke);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+.sc-paid .r3.is-warn { color: var(--fui-warning-fg); border-top-color: var(--fui-warning-stroke); }
+
+.sc-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
   color: var(--fui-brand);
-  font-weight: 600;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
 }
+.sc-link:hover { text-decoration: underline; }
 </style>

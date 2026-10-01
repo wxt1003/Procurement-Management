@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20260930
+export const CURRENT_SCHEMA_VERSION = 20261002
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -965,6 +965,14 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   // 收银台：出库单 = 当场收款的方式，退货单 = 当场退款的方式（payment_methods.name）。
   // 空串 = 未付 / 未退，过账后问要不要记 / 冲减欠款；有值 = 已结清，不再问。只是记录，不写每日流水
   { table: 'sales_orders', column: 'payment_method', definition: "TEXT NOT NULL DEFAULT ''" },
+  // 收银台的实收 / 实退金额（整数分，正数）。有付款方式时必有金额；少于合计的差额按优惠 / 抹零处理，
+  // 不涉及欠款（2026-10-01 用户定）。没有付款方式时恒为 0。老单据启动时回填为单据合计，见 backfillSalesPaidCents
+  { table: 'sales_orders', column: 'paid_cents', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  // 付款时间：paid_date = 客户实际付款的日期（补登时可选，过账时默认当天），paid_at / paid_by = 系统登记的时间和人。
+  // 草稿期间不填，过账或补登「已付款」时才写；老单据留空（当时没记）
+  { table: 'sales_orders', column: 'paid_date', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'sales_orders', column: 'paid_at', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'sales_orders', column: 'paid_by', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'stock_inbound_orders', column: 'doc_type', definition: "TEXT NOT NULL DEFAULT 'IN'" },
   { table: 'stock_inbound_orders', column: 'source_order_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'stock_inbound_orders', column: 'reversed_by_id', definition: 'INTEGER NOT NULL DEFAULT 0' },

@@ -5,11 +5,12 @@
  * 一个页面看三种单据：出库单（草稿可编辑）、退货单、红冲单。
  * **过账和「记 / 冲减欠款」只在这里发生**——列表不放快捷过账：过账前人得先看一眼单据内容。
  * 退货页「保存并打印 / 仅过账不打印」也是跳到这里带 ?post=1（要打印再带 &print=1），由这里走同一套过账确认。
- * 打印（M5）：过账成功后先打印、再问记 / 冲减欠款；已过账的单页头有「打印」可补打。版式见 SalesPrintSheet。
+ * 打印（M5）：过账成功后打印；已过账的单页头有「打印」可补打。版式见 SalesPrintSheet。
  *
- * 欠款**预填 + 人工确认，不自动写账**：出库和欠款是两件事，赊销要记、现结不记，只有人知道
- * 是哪种。出库问「记欠款」（正数），退货问「冲减欠款」（负数）——方向相反，不能共用一个弹窗，
- * 共用过一次的结果是退货反而给客户加了欠款（生产库 debt_transactions #447）。
+ * 欠款**人工确认，不自动写账**：出库和欠款是两件事，赊销要记、现结不记，只有人知道是哪种。
+ * 收银台只分「已付款 / 未付款」；过账后不再弹「记欠款」，未付款的单由用户到本页查看态的
+ * 「地址账本欠款」卡片里自己记（出库记正数、退货冲减记负数——方向相反，不能共用一个弹窗，
+ * 共用过一次的结果是退货反而给客户加了欠款，生产库 debt_transactions #447）。
  * 走地址账本的常规接口，不碰每日流水。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
@@ -37,6 +38,7 @@ import {
   deleteSalesOrder,
   getSalesLedger,
   getSalesOrder,
+  markSalesOrderPaid,
   postSalesOrder,
   previewSalesReversal,
   reverseSalesOrder,
@@ -50,7 +52,7 @@ import { getPaymentMethods } from '../services/settingsService'
 import { usePermissions } from '../composables/usePermissions'
 import { useAppToast } from '../composables/useAppToast'
 import { useSalesConfirm } from '../composables/useSalesConfirm'
-import { SALES_DOC_LABEL } from '../domain/salesPresentation'
+import { SALES_DOC_LABEL, payStatusView } from '../domain/salesPresentation'
 import { formatMoney, rmbUpper } from '../utils/money'
 import { todayIso } from '../utils/date'
 import type {
@@ -61,6 +63,9 @@ import type {
   StockNegativePolicy,
   Warehouse,
 } from '../types'
+import { useColorLabel } from '../composables/useColorLabel'
+
+const { colorLabel } = useColorLabel()
 
 const route = useRoute()
 const router = useRouter()
@@ -91,8 +96,9 @@ const form = reactive({
   recipient: '',
   recipientPhone: '',
   remark: '',
-  /** 收银台：空串 = 未付款（赊销），过账后问记欠款；有值 = 已付清，不问 */
+  /** 收银台：空串 = 未付款；有值 = 已付款，paidCents 是实收（分），少于合计的差额按优惠 / 抹零 */
   paymentMethod: '',
+  paidCents: 0,
 })
 const items = ref<SalesDraftItem[]>([])
 const fees = ref<SalesFeeDraft[]>([])
@@ -106,7 +112,7 @@ const posted = computed(() => order.value?.status === 'POSTED')
 
 const title = computed(() => {
   if (order.value?.orderNo) return order.value.orderNo
-  if (isNew.value) return '新建销售出库单'
+  if (isNew.value) return '销售出库单'
   return `${SALES_DOC_LABEL[docType.value]}草稿`
 })
 
@@ -137,6 +143,7 @@ function resetForm() {
   form.recipientPhone = ''
   form.remark = ''
   form.paymentMethod = ''
+  form.paidCents = 0
   items.value = []
   fees.value = []
   selectedLedger.value = null
@@ -152,6 +159,7 @@ function fillForm(source: SalesOrder) {
   form.recipientPhone = source.recipientPhone
   form.remark = source.remark
   form.paymentMethod = source.paymentMethod ?? ''
+  form.paidCents = source.paidCents ?? 0
   items.value = (source.items ?? []).map(draftFromItem)
   fees.value = (source.fees ?? []).map(feeDraftFrom)
 }
@@ -314,6 +322,7 @@ async function save(silent = false): Promise<boolean> {
       recipientPhone: form.recipientPhone.trim(),
       remark: form.remark.trim(),
       paymentMethod: form.paymentMethod,
+      paidCents: form.paymentMethod ? form.paidCents : 0,
       items: items.value.map(toItemDto),
       fees: toFeeDtos(fees.value),
     }
@@ -332,12 +341,19 @@ async function save(silent = false): Promise<boolean> {
   }
 }
 
+/** 页头胶囊、「金额合计」下一行用的收银台状态；还没有金额时不显示 */
+const draftPay = computed(() => draftTotals.value.cents > 0
+  ? payStatusView('OUT', form.paymentMethod, form.paidCents, draftTotals.value.cents)
+  : null)
+/** 收银台浮层摘要：客户 · 地址 */
+const cashierParty = computed(() => [selectedLedger.value?.customer, selectedLedger.value?.address].filter(Boolean).join(' · '))
+
 /* ── 过账 ── */
 const postMenuItems = [
   { label: '仅过账不打印', command: () => { void confirmPost(false) } },
 ]
 
-/** print：过账成功后先打印这张单，再问欠款 */
+/** print：过账成功后打印这张单。过账只确认这一次，不再追问欠款 */
 async function confirmPost(print = false) {
   if (!canCreateOutbound.value) return
   const isReturn = docType.value === 'RETURN'
@@ -349,7 +365,7 @@ async function confirmPost(print = false) {
     if (overLines.value.length && policy.value === 'FORBID') {
       appToast.error(
         '库存不足，不能过账',
-        `当前禁止负库存：${overLines.value.map(i => `${i.code}/${i.colorCode} 本单 ${i.qty}，可用 ${i.availableQty}`).join('；')}`,
+        `当前禁止负库存：${overLines.value.map(i => `${i.code}/${colorLabel(i.colorCode)} 本单 ${i.qty}，可用 ${i.availableQty}`).join('；')}`,
       )
       return
     }
@@ -358,13 +374,20 @@ async function confirmPost(print = false) {
   }
   const target = order.value
   if (!target) return
+  // 已付款（已退款）直接过账，不弹确认；只有库存会转负时仍要先提醒一次
+  const unpaid = !target.paymentMethod
+  const overStock = !isReturn && overLines.value.length > 0
+  if (!unpaid && !overStock) {
+    await doPost(target, print)
+    return
+  }
   ask({
     header: isReturn ? '过账退货单' : '过账销售单',
     tone: 'primary',
-    body: isReturn
-      ? `退回的货会回补到「${target.warehouseName || '默认仓库'}」，并分配正式单号（XSTHD）。过账不可撤销，过账时会按地址再核一次可退量。`
-      : `会直接扣减「${target.warehouseName || '默认仓库'}」的库存，并分配正式单号（XSCKD）。过账不可撤销，开错了只能开退货单或红冲。`,
-    note: !isReturn && overLines.value.length
+    body: unpaid
+      ? `这张单据还未${isReturn ? '退款' : '付款'}，是否继续过账！`
+      : '是否继续过账？',
+    note: overStock
       ? `${overLines.value.length} 行超出可用库存，过账后这些编号的结存会变成负数。`
       : undefined,
     acceptLabel: '确认过账',
@@ -380,7 +403,7 @@ async function doPost(target: SalesOrder, print = false) {
       // 「警告放行」策略下会走到这里。不能静默——库存已经是负的了
       appToast.warn(
         `已过账 ${result.order.orderNo}，但库存转负`,
-        result.negativeLines.map(line => `${line.code}/${line.colorCode} 结存 ${line.balanceQty}`).join('；'),
+        result.negativeLines.map(line => `${line.code}/${colorLabel(line.colorCode)} 结存 ${line.balanceQty}`).join('；'),
         6000,
       )
     } else {
@@ -392,12 +415,7 @@ async function doPost(target: SalesOrder, print = false) {
     order.value = await getSalesOrder(target.id)
     markClean()
     void refreshLedgerBalance()
-    // 打印对话框关掉之前 window.print() 不会返回，所以欠款的问题一定在打印之后才弹出来
     if (print) await printOrder()
-    // 收银台选了付款方式 = 当场结清（出库已收款 / 退货已退款），不用再问记不记、冲不冲欠款
-    if (order.value.paymentMethod) return
-    if (target.docType === 'RETURN') askOffsetDebt(order.value)
-    else askRecordDebt(order.value)
   } catch (err) {
     appToast.error('过账失败', err)
   } finally {
@@ -405,7 +423,7 @@ async function doPost(target: SalesOrder, print = false) {
   }
 }
 
-/* ── 欠款：预填 + 人工确认 ── */
+/* ── 欠款：用户在查看态的「地址账本欠款」卡片里手动记，一次确认 ── */
 function askRecordDebt(target: SalesOrder) {
   if (!target.ledgerId || target.totalCents <= 0) return
   const amount = target.totalCents / 100
@@ -414,7 +432,7 @@ function askRecordDebt(target: SalesOrder) {
     tone: 'info',
     body: `该操作将把本单金额记入对应地址账本，这个地址的欠款会增加 ${yuan(target.totalCents)}。请确认是否继续。`,
     acceptLabel: '记入地址账本',
-    rejectLabel: '不记',
+    rejectLabel: '取消',
     onAccept: () => writeDebt(target, amount, ''),
   })
 }
@@ -434,6 +452,19 @@ function askOffsetDebt(target: SalesOrder) {
     rejectLabel: '取消',
     onAccept: () => writeDebt(target, -amount, target.reason ? `退货：${target.reason}` : '退货'),
   })
+}
+
+/** 已过账的未付款单补登「已付款（已退款）」：客户晚点才付款，不用到地址账本记欠款 */
+async function markPaid(target: SalesOrder, payload: { method: string; paidCents: number; paidDate?: string }) {
+  const isReturn = target.docType === 'RETURN'
+  try {
+    order.value = await markSalesOrderPaid(target.id, {
+      paymentMethod: payload.method, paidCents: payload.paidCents, paidDate: payload.paidDate,
+    })
+    appToast.success(isReturn ? '已登记退款' : '已登记付款', `${target.orderNo} · ${payload.method} ${yuan(payload.paidCents)}`, 3000)
+  } catch (err) {
+    appToast.error(isReturn ? '登记退款失败' : '登记付款失败', err)
+  }
 }
 
 async function writeDebt(target: SalesOrder, amount: number, remark: string) {
@@ -642,7 +673,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </div>
         <SalesCashierCard
           v-if="editable"
-          v-model="form.paymentMethod" :methods="paymentMethods" :total-cents="draftTotals.cents"
+          v-model:method="form.paymentMethod" v-model:paid-cents="form.paidCents"
+          :methods="paymentMethods" :total-cents="draftTotals.cents"
+          :title="title" :party="cashierParty"
         />
         <!-- 已过账单据的关联信息放在侧栏；单据履历一直在最下面 -->
         <template v-if="order && posted && order.docType === 'RETURN'">
@@ -654,7 +687,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </div>
             <div v-if="!returnSources.length" class="sd-conn-empty">无</div>
           </div>
-          <SalesDebtCard class="is-side" :order="order" :ledger-balance="ledgerBalance" @act="askOffsetDebt(order)" />
+          <SalesDebtCard
+            class="is-side" :order="order" :ledger-balance="ledgerBalance" :methods="paymentMethods"
+            @act="askOffsetDebt(order)" @paid="markPaid(order, $event)"
+          />
         </template>
         <!-- 出库单的关联信息：两张折叠卡片，放在单据履历上面 -->
         <template v-else-if="order && posted && order.docType === 'OUT'">
@@ -671,7 +707,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </div>
             <div v-if="!order.referencingReturns?.length" class="sd-conn-empty">没有引用的退货单</div>
           </details>
-          <SalesDebtCard class="is-side" :order="order" :ledger-balance="ledgerBalance" @act="askRecordDebt(order)" />
+          <SalesDebtCard
+            class="is-side" :order="order" :ledger-balance="ledgerBalance" :methods="paymentMethods"
+            @act="askRecordDebt(order)" @paid="markPaid(order, $event)"
+          />
         </template>
 
         <div class="sd-side-card">
@@ -706,6 +745,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <div class="sd-title">
               <h1 :class="{ 'is-no': order?.orderNo }">{{ title }}</h1>
               <SalesStatusDot v-if="order" :order="order" />
+              <span v-if="editable && draftPay" class="sd-pay-chip" :class="draftPay.paid ? 'is-paid' : 'is-unpaid'">{{ draftPay.chip }}</span>
             </div>
           </div>
 
@@ -794,7 +834,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             {{ policy === 'FORBID' ? '当前禁止负库存，改好之前不能过账。' : '当前是警告后放行，过账后这些编号的结存会变成负数。' }}
             <ul>
               <li v-for="item in overLines" :key="`${item.goodsId}|${item.colorCode}`" class="tnum">
-                {{ item.code }} / {{ item.colorCode }}：本单 {{ item.qty }}，可用 {{ item.availableQty }} {{ item.unit }}
+                {{ item.code }} / {{ colorLabel(item.colorCode) }}：本单 {{ item.qty }}，可用 {{ item.availableQty }} {{ item.unit }}
               </li>
             </ul>
           </div>
@@ -893,6 +933,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <span class="val" :class="{ 'is-err-text': draftTotals.cents < 0 }">{{ yuan(draftTotals.cents) }}</span>
               </div>
               <div class="sd-in-words">{{ draftTotals.cents < 0 ? '费用扣减后超过了货款' : `大写：${rmbUpper(draftTotals.cents)}` }}</div>
+              <div v-if="draftPay" class="sd-pay-line" :class="draftPay.paid ? 'is-paid' : 'is-unpaid'">
+                <span>{{ draftPay.line }}</span>
+                <span v-if="draftPay.paid" class="t tnum">{{ yuan(form.paidCents) }}</span>
+              </div>
             </div>
           </section>
         </template>
@@ -943,7 +987,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   <td class="num muted">{{ index + 1 }}</td>
                   <td class="strong tnum">{{ item.code }}</td>
                   <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
-                  <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ item.colorCode }}</span></td>
+                  <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
                   <td>
                     <span v-if="item.location" class="sd-loc">{{ item.location }}</span>
                     <span v-else class="sd-loc-none">未记库位</span>
@@ -982,7 +1026,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                     <td class="num muted">{{ index + 1 }}</td>
                     <td class="strong tnum">{{ item.code }}</td>
                     <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
-                    <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ item.colorCode }}</span></td>
+                    <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
                     <td class="num is-back">+{{ item.qty }} <span class="muted">{{ item.unit }}</span></td>
                     <td class="num">¥{{ formatMoney(item.priceCents / 100) }}</td>
                     <td class="num strong">−¥{{ formatMoney(item.amountCents / 100) }}</td>
@@ -1021,7 +1065,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   <td class="num muted">{{ index + 1 }}</td>
                   <td class="strong tnum">{{ item.code }}</td>
                   <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
-                  <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ item.colorCode }}</span></td>
+                  <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
                   <td class="num is-back">+{{ item.qty }} <span class="muted">{{ item.unit }}</span></td>
                   <td class="num">¥{{ formatMoney(item.priceCents / 100) }}</td>
                   <td class="num">¥{{ formatMoney(item.amountCents / 100) }}</td>

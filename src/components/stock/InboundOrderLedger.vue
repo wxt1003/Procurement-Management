@@ -8,7 +8,9 @@
  * 数量的正负和颜色、「原单 / 原因」、退货 / 红冲按钮都按行自己的单据类型判断。
  * 台账没有汇总指标，所以混排不会让「本月入库」这类口径失真。
  *
- * 搜索框在父页工具栏上，`search` 只在真正提交搜索时变化。
+ * 搜索框和筛选（单据日期、单据类型）都在父页工具栏上，这里只通过 props 接收：
+ * `search` 只在真正提交搜索时变化；`docType` 不传 = 三种单据都看。
+ * 卡片、表格、分页脚的样式与库存管理同一套（components/stock/stock-page.css，2026-10-01 统一）。
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import Button from 'primevue/button'
@@ -32,7 +34,12 @@ import type {
   StockInboundOrder,
 } from '../../types'
 
-const props = defineProps<{ search: string }>()
+const props = defineProps<{
+  search: string
+  docType?: InboundDocType
+  dateFrom?: string
+  dateTo?: string
+}>()
 const emit = defineEmits<{
   'open-order': [id: number]
   'go-pending': []
@@ -63,7 +70,7 @@ const {
   onPageChange,
   onPageSizeChange,
 } = usePagedList<StockInboundOrder, StockInboundFilters>({
-  defaultFilters: () => ({ search: props.search, docType: 'ALL' }),
+  defaultFilters: () => ({ search: props.search, docType: props.docType ?? 'ALL', dateFrom: props.dateFrom, dateTo: props.dateTo }),
   defaultPageSize: 25,
   load: params => getInboundOrdersPaged(params),
 })
@@ -75,8 +82,15 @@ const DOC_LABEL: Record<InboundDocType, { label: string; title: string }> = {
   REVERSAL: { label: '红冲', title: '红冲记录 · 整单作废的更正，库存反向扣回' },
 }
 
-watch(() => props.search, value => {
-  filters.value.search = value
+/** 有没有生效的筛选：空状态据此说「没有匹配」还是「暂无入库单」 */
+const hasFilters = computed(() => Boolean(props.search || props.docType || props.dateFrom || props.dateTo))
+
+// 搜索词和三个筛选任一变化都重新查，回到第一页
+watch(() => [props.search, props.docType, props.dateFrom, props.dateTo] as const, ([search, docType, dateFrom, dateTo]) => {
+  filters.value.search = search
+  filters.value.docType = docType ?? 'ALL'
+  filters.value.dateFrom = dateFrom
+  filters.value.dateTo = dateTo
   void applyFilters()
 })
 
@@ -146,24 +160,28 @@ defineExpose({ reload })
 
 <template>
   <div class="inbound-ledger">
-    <section class="ledger-card">
-      <header class="ledger-head">
-        <span class="ledger-desc">入库单、采购退货单、红冲记录 · 按日期倒序</span>
-        <span class="count tnum">
-          显示 <strong>{{ resultFrom }} - {{ resultTo }}</strong> / {{ total }} 张
+    <section class="sk-card" aria-label="入库单台账">
+      <header class="sk-card-head">
+        <div>
+          <h2 class="sk-card-title">入库单台账</h2>
+          <p class="sk-card-sub">入库单、采购退货单、红冲记录 · 按日期倒序 · 双击一行打开单据</p>
+        </div>
+        <span class="sk-count">
+          第 <strong>{{ resultFrom }}–{{ resultTo }}</strong> 张 / 共 {{ total }} 张
         </span>
       </header>
 
-      <div class="ledger-scroll">
-        <div v-if="loading" class="ledger-empty">
+      <div class="sk-scroll">
+        <div v-if="loading" class="sk-empty">
           <FluentIcon name="sync" :size="24" class="spin" />
           <span>正在加载...</span>
         </div>
 
-        <div v-else-if="orders.length === 0" class="ledger-empty">
+        <div v-else-if="orders.length === 0" class="sk-empty">
           <FluentIcon name="box" :size="32" />
-          <template v-if="search">
+          <template v-if="hasFilters">
             <strong>没有匹配的单据</strong>
+            <span>调整筛选条件，或清除筛选后重试</span>
           </template>
           <template v-else>
             <strong>暂无入库单</strong>
@@ -175,7 +193,7 @@ defineExpose({ reload })
           </template>
         </div>
 
-        <table v-else class="ledger-table">
+        <table v-else class="sk-table ledger-table">
           <thead>
             <tr>
               <th style="width: 232px">单号</th>
@@ -192,13 +210,13 @@ defineExpose({ reload })
             </tr>
           </thead>
           <tbody>
-            <tr v-for="order in orders" :key="order.id" @dblclick="emit('open-order', order.id)">
+            <tr v-for="order in orders" :key="order.id" class="is-row" @dblclick="emit('open-order', order.id)">
               <td class="strong tnum nowrap">
-                <span class="pill pill--type" :class="`pill--${order.docType.toLowerCase()}`" :title="DOC_LABEL[order.docType].title">
+                <span class="pill pill--plain pill--type" :class="`pill--${order.docType.toLowerCase()}`" :title="DOC_LABEL[order.docType].title">
                   {{ DOC_LABEL[order.docType].label }}
                 </span>
                 <button type="button" class="order-no" @click.stop="emit('open-order', order.id)">{{ order.orderNo }}</button>
-                <span v-if="order.reversedById > 0" class="pill pill--reject" :title="`被 ${order.reversedByNo} 红冲`">
+                <span v-if="order.reversedById > 0" class="pill pill--plain pill--reject" :title="`被 ${order.reversedByNo} 红冲`">
                   已红冲
                 </span>
               </td>
@@ -262,20 +280,16 @@ defineExpose({ reload })
         </table>
       </div>
 
-      <footer class="ledger-foot">
+      <footer class="sk-foot">
+        <span>
+          退货：货进过库又退回去，可部分退 · 红冲：整张单就是错误，整单反向冲销、原单永久只读。用错不会算错库存，但会让采购统计失真
+        </span>
         <Pagination
           :total="total" :page="page" :page-size="pageSize"
           @change="onPageChange" @update:page-size="onPageSizeChange"
         />
       </footer>
     </section>
-
-    <p class="ledger-note">
-      <strong>退货还是红冲？</strong>
-      「货真的进过库又退回去了」→ 退货，产生新流水、可部分退；
-      「这张单从头到尾就是个错误」→ 红冲，整单反向冲销、原单永久只读。
-      用错不会算错库存，但会让采购统计失真。
-    </p>
 
     <PurchaseReturnModal
       :visible="returnVisible"
@@ -299,50 +313,13 @@ defineExpose({ reload })
   </div>
 </template>
 
+<style scoped src="./stock-page.css"></style>
 <style scoped>
-.inbound-ledger { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
-.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
-
-.ledger-card {
-  flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg, 8px);
-  background-color: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-subtle);
-}
-.ledger-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-2);
-  background-color: var(--fui-neutral-bg-2); flex-shrink: 0;
-}
-.count { color: var(--fui-text-3); font-size: 12px; white-space: nowrap; }
-.count strong { color: var(--fui-text-1); font-weight: 600; }
-
-.ledger-desc {
-  font-size: 11.5px; color: var(--fui-text-3);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-
-.ledger-scroll { flex: 1; min-height: 0; overflow: auto; }
+.inbound-ledger { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 /* 列宽是定死的：窗口再窄也不能把「供应商」挤没，宁可横向滚动 */
-.ledger-table { width: 100%; min-width: 1180px; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
-.ledger-table thead th {
-  position: sticky; top: 0; z-index: 2; padding: 7px 12px;
-  background-color: var(--fui-neutral-bg-2);
-  border-bottom: 1px solid var(--fui-stroke-2);
-  color: var(--fui-text-3); font-size: 11px; font-weight: 600;
-  text-align: left; white-space: nowrap;
-}
-.ledger-table tbody td { padding: 6px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); color: var(--fui-text-2); }
-.ledger-table tbody tr { cursor: pointer; transition: background-color 0.12s ease; }
-.ledger-table tbody tr:hover { background-color: var(--fui-neutral-hover); }
-.ledger-table .num, .ledger-table th.num {
-  text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums;
-}
-.ledger-table .ctr, .ledger-table th.ctr { text-align: center; }
-.ledger-table .muted { color: var(--fui-text-3); }
-.ledger-table .strong { font-weight: 600; color: var(--fui-text-1); }
+.ledger-table { min-width: 1180px; table-layout: fixed; }
+.ledger-table td { white-space: nowrap; }
 .ledger-table .is-in { color: var(--fui-success-fg); }
 .ledger-table .is-out { color: var(--fui-danger-fg); }
 .ledger-table .is-diff { color: var(--fui-warning-fg); font-weight: 600; }
@@ -382,24 +359,6 @@ defineExpose({ reload })
 .pill--in { background: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
 .pill--return { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
 .pill--reversal { background: var(--fui-danger-bg); color: var(--fui-danger-fg); border-color: var(--fui-danger-stroke); }
-
-.ledger-empty {
-  min-height: 260px; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 8px;
-  color: var(--fui-text-3); font-size: 13px;
-}
-.ledger-empty strong { color: var(--fui-text-1); font-size: 14px; }
-
-.ledger-foot {
-  border-top: 1px solid var(--fui-stroke-2);
-  background-color: var(--fui-neutral-bg-2);
-  padding: 6px 12px; display: flex; justify-content: flex-end; flex-shrink: 0;
-}
-
-.ledger-note {
-  flex-shrink: 0; margin: 0; font-size: 11.5px; line-height: 1.7; color: var(--fui-text-3);
-}
-.ledger-note strong { color: var(--fui-text-2); }
 
 .spin { animation: ledger-spin 1s linear infinite; }
 @keyframes ledger-spin { to { transform: rotate(360deg); } }

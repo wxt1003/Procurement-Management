@@ -214,6 +214,19 @@ export function backfillSalesReturnAllocations(db: AppDatabase) {
  * 靠 NOT EXISTS 按退货行幂等；必须排在 backfillSalesReturnAllocations 之后，
  * 那一步先把更早的按单退货迁进分摊表。
  */
+/**
+ * 收银台加了「实收 / 实退金额」（paid_cents）之前，选了付款方式就是整单结清，
+ * 所以老单据的实收按单据合计回填。**只跑一次**（app_settings 标记）：
+ * 以后实收可以合法地是 0（全部抹零），不能每次启动都把它再改回合计。
+ */
+export function backfillSalesPaidCents(db: AppDatabase) {
+  const KEY = 'sales_paid_cents_backfilled'
+  if (getSetting(db, KEY)) return
+  db.prepare("UPDATE sales_orders SET paid_cents = total_cents WHERE COALESCE(payment_method, '') <> '' AND paid_cents = 0")
+    .run()
+  setSetting(db, KEY, '1')
+}
+
 export function backfillSalesReturnSources(db: AppDatabase) {
   if (!tableExists(db, 'sales_return_allocations') || !tableExists(db, 'sales_return_sources')) return
   db.prepare(`

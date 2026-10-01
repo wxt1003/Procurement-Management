@@ -16,6 +16,9 @@ import { createPurchaseReturn, preparePurchaseReturn } from '../../services/stoc
 import { useAppToast } from '../../composables/useAppToast'
 import { formatMoney } from '../../utils/money'
 import type { InboundReturnablePrepared, PurchaseReturnResult, StockInboundOrder } from '../../types'
+import { useColorLabel } from '../../composables/useColorLabel'
+
+const { colorLabel } = useColorLabel()
 
 const props = defineProps<{
   visible: boolean
@@ -120,7 +123,7 @@ async function save() {
       appToast.warn(
         `已退货 ${result.order.orderNo}，但库存转负`,
         result.negativeLines
-          .map(line => `${line.code}/${line.colorCode} 结存 ${line.balanceQty}`)
+          .map(line => `${line.code}/${colorLabel(line.colorCode)} 结存 ${line.balanceQty}`)
           .join('；'),
         7000,
       )
@@ -242,7 +245,7 @@ function onUpdateVisible(v: boolean) {
                 <td class="muted">{{ line.spec }}</td>
                 <td class="ctr">
                   <span class="batch" :class="{ 'batch--df': line.colorCode === 'DF' }">
-                    {{ line.colorCode }}
+                    {{ colorLabel(line.colorCode) }}
                   </span>
                 </td>
                 <td class="num muted">{{ line.receivedQty }}</td>
@@ -284,7 +287,7 @@ function onUpdateVisible(v: boolean) {
             <FluentIcon name="warning" :size="13" />
             <span>
               {{ negativeLines.length }} 行的退货量超过了当前结存——这批货有一部分已经卖出去了。
-              过账后库存会变成负数；系统设置为「不允许负库存」时这次退货会被拒绝。
+              过账后库存会变成负数；负库存策略为「严格禁止」时这次退货会被拒绝。
             </span>
           </div>
           <div v-else class="pr-items-note">

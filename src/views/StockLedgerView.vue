@@ -23,6 +23,9 @@ import { getStockBalances, getStockMovementsPaged, getWarehouses } from '../serv
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { useSpecProfiles } from '../composables/useSpecProfiles'
 import type { Goods, StockBalance, StockMovement, StockMovementSummary, StockMovementType, Warehouse } from '../types'
+import { useColorLabel } from '../composables/useColorLabel'
+
+const { colorLabel } = useColorLabel()
 
 const route = useRoute()
 const router = useRouter()
@@ -143,7 +146,7 @@ const warehouseOptions = computed(() => [
 
 const colorOptions = computed(() => [
   { label: '全部色号', value: '' },
-  ...[...new Set(goodsCells.value.map(c => c.colorCode))].sort().map(value => ({ label: value, value })),
+  ...[...new Set(goodsCells.value.map(c => c.colorCode))].sort().map(value => ({ label: colorLabel(value), value })),
 ])
 
 /** 刚在编号框选中的商品。这件商品还没有结存格子时，供货商 / 规格靠它显示 */
@@ -343,7 +346,7 @@ function goBack() {
         <span v-if="titleSupplier">供货商<b>{{ titleSupplier }}</b></span>
         <span v-if="titleSpec">规格<b>{{ titleSpec }}</b></span>
         <span v-if="state.colorCode">
-          色号<span class="batch" :class="{ 'batch--df': state.colorCode === 'DF' }">{{ state.colorCode }}</span>
+          色号<span class="batch" :class="{ 'batch--df': state.colorCode === 'DF' }">{{ colorLabel(state.colorCode) }}</span>
         </span>
         <span v-if="titleWarehouse">仓库<b>{{ titleWarehouse }}</b></span>
       </div>
@@ -403,7 +406,7 @@ function goBack() {
               <td class="tnum nowrap">{{ state.dateFrom }} 前</td>
               <td><span class="pill pill--draft pill--plain">期初</span></td>
               <td>—</td>
-              <td>{{ titleCode }}<template v-if="state.colorCode"> · {{ state.colorCode }}</template></td>
+              <td>{{ titleCode }}<template v-if="state.colorCode"> · {{ colorLabel(state.colorCode) }}</template></td>
               <td>{{ titleWarehouse || '—' }}</td>
               <td class="num">—</td>
               <td class="num">—</td>
@@ -428,7 +431,7 @@ function goBack() {
               </td>
               <td class="nowrap">
                 {{ row.code }} ·
-                <span class="batch" :class="{ 'batch--df': row.colorCode === 'DF' }">{{ row.colorCode }}</span>
+                <span class="batch" :class="{ 'batch--df': row.colorCode === 'DF' }">{{ colorLabel(row.colorCode) }}</span>
               </td>
               <td class="muted">{{ row.warehouseName }}</td>
               <td class="num" :class="row.qty > 0 ? 'is-in strong' : 'muted'">{{ row.qty > 0 ? signed(row.qty) : '—' }}</td>

@@ -12,6 +12,9 @@ import { computed } from 'vue'
 import { copyLabels, useDocPrint } from '../../composables/useDocPrint'
 import { formatMoney } from '../../utils/money'
 import type { StockInboundOrder } from '../../types'
+import { useColorLabel } from '../../composables/useColorLabel'
+
+const { colorLabel } = useColorLabel()
 
 const props = defineProps<{ order: StockInboundOrder }>()
 
@@ -102,7 +105,7 @@ const diffText = (qty: number) => (qty === 0 ? '—' : qty > 0 ? `+${qty}` : Str
               <td class="c">{{ index + 1 }}</td>
               <td class="dp-num">{{ item.code }}</td>
               <td>{{ item.spec }}</td>
-              <td class="c dp-num">{{ item.colorCode }}</td>
+              <td class="c dp-num">{{ colorLabel(item.colorCode) }}</td>
               <td class="c">{{ item.unit }}</td>
               <template v-if="isIn">
                 <td class="r">{{ item.orderedQty.toLocaleString() }}</td>

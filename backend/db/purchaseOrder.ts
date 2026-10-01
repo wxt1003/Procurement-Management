@@ -36,6 +36,7 @@ import {
 import {
   writeLog,
 } from './log'
+import { storedColorCode } from './stockAlertRules'
 import {
   rowToPurchase,
 } from './purchase'
@@ -343,6 +344,7 @@ export function insertPurchaseOrderItem(db: AppDatabase, orderId: number, order:
 export function createPurchaseOrder(db: AppDatabase, data: PurchaseOrderInput) {
   const createTx = db.transaction((input: PurchaseOrderInput) => {
     const draft = normalizePurchaseOrderInput(input)
+    for (const item of draft.items) item.colorCode = storedColorCode(db, item.colorCode)
     const orderNo = buildPurchaseOrderNo(db, String(input.orderNo ?? ''))
     const now = nowLocal()
     const result = db.prepare(`
@@ -370,6 +372,7 @@ export function updatePurchaseOrder(db: AppDatabase, id: number, data: PurchaseO
     const current = db.prepare('SELECT order_no FROM purchase_orders WHERE id = ?').get(orderId) as { order_no?: string } | undefined
     if (!current) throw new Error(`采购单不存在（ID:${orderId}）`)
     const draft = normalizePurchaseOrderInput(input)
+    for (const item of draft.items) item.colorCode = storedColorCode(db, item.colorCode)
 
     const existing = db.prepare(`
       SELECT id, goods_id, code, color_code, unit, qty, picked_qty, received_qty, supplier_id, submit_status

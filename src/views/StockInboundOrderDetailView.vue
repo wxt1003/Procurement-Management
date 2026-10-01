@@ -33,6 +33,9 @@ import type {
   InboundReversalPreview,
   StockInboundOrder,
 } from '../types'
+import { useColorLabel } from '../composables/useColorLabel'
+
+const { colorLabel } = useColorLabel()
 
 const route = useRoute()
 const router = useRouter()
@@ -128,7 +131,7 @@ async function doReverse(payload: { reason: string; remark: string }) {
     if (result.negativeLines.length > 0) {
       appToast.warn(
         `已红冲 ${result.reversal.orderNo}，但库存转负`,
-        result.negativeLines.map(l => `${l.code}/${l.colorCode} 结存 ${l.balanceQty}`).join('；'),
+        result.negativeLines.map(l => `${l.code}/${colorLabel(l.colorCode)} 结存 ${l.balanceQty}`).join('；'),
         8000,
       )
     } else {
@@ -326,7 +329,7 @@ onMounted(() => { void fetchOrder() })
                     <td>{{ item.spec || '—' }}</td>
                     <td>
                       <span class="batch-badge" :class="{ 'is-df': item.colorCode === 'DF' }">
-                        {{ item.colorCode }}
+                        {{ colorLabel(item.colorCode) }}
                       </span>
                     </td>
                     <td :class="{ muted: !item.location }">{{ item.location || '—' }}</td>
@@ -670,6 +673,7 @@ onMounted(() => { void fetchOrder() })
 
 .batch-badge {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   height: 19px;
   padding: 0 6px;

@@ -4,6 +4,7 @@ import { downloadExcel } from '../../utils/excel'
 import { buildTableImageBlob } from '../../utils/tableImage'
 import { errMsg } from '../../utils/errors'
 import type { PurchaseOrderDetail, PurchaseOrderItem } from '../../types'
+import { colorLabel } from '../useColorLabel'
 
 /**
  * 跨采购单选中的一个编号。
@@ -137,7 +138,7 @@ export function usePurchaseOrderItemExport({ expandedDetail, showToast, formatSp
         row.supplierName,
         row.code,
         row.spec,
-        row.colorCode,
+        colorLabel(row.colorCode),
         row.unit,
         row.qty,
         row.pickedQty,
@@ -167,7 +168,7 @@ export function usePurchaseOrderItemExport({ expandedDetail, showToast, formatSp
           row.supplierName,
           row.code,
           row.spec,
-          row.colorCode,
+          colorLabel(row.colorCode),
           row.unit,
           formatQty(row.qty),
           formatQty(row.pickedQty),

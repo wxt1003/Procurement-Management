@@ -17,6 +17,9 @@ import { computed, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
 import { formatMoney } from '../../utils/money'
+import { useColorLabel } from '../../composables/useColorLabel'
+
+const { colorLabel } = useColorLabel()
 
 export interface ReversalStockLine {
   code: string
@@ -144,7 +147,7 @@ function onUpdateVisible(v: boolean) {
         <span>
           有 <strong>{{ negativeLineCount }}</strong> 行冲销后库存会变成负数——
           这批货已经卖出去了，再冲销当初的入库单，账面就会出现负库存。
-          系统设置为「不允许负库存」时这次红冲会被拒绝。
+          负库存策略为「严格禁止」时这次红冲会被拒绝。
         </span>
       </div>
 
@@ -169,7 +172,7 @@ function onUpdateVisible(v: boolean) {
             >
               <td class="strong tnum">{{ line.code }}</td>
               <td class="ctr">
-                <span class="batch" :class="{ 'batch--df': line.colorCode === 'DF' }">{{ line.colorCode }}</span>
+                <span class="batch" :class="{ 'batch--df': line.colorCode === 'DF' }">{{ colorLabel(line.colorCode) }}</span>
               </td>
               <td class="num strong" :class="sign > 0 ? 'is-in' : 'is-out'">
                 {{ sign > 0 ? '+' : '−' }}{{ line.qty }}
@@ -353,7 +356,7 @@ function onUpdateVisible(v: boolean) {
 
 .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .batch {
-  display: inline-flex; align-items: center; height: 18px; padding: 0 6px;
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; white-space: nowrap;
   border-radius: var(--fui-radius-md, 4px);
   font-family: var(--fui-font-number); font-size: 10.5px; font-weight: 600;
   border: 1px solid var(--fui-brand-border);

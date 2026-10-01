@@ -15,6 +15,9 @@ import { copyLabels, useDocPrint } from '../../composables/useDocPrint'
 import { useSpecProfiles } from '../../composables/useSpecProfiles'
 import { formatMoney, rmbUpper } from '../../utils/money'
 import type { SalesOrder, SalesOrderItem } from '../../types'
+import { useColorLabel } from '../../composables/useColorLabel'
+
+const { colorLabel } = useColorLabel()
 
 const props = defineProps<{ order: SalesOrder }>()
 
@@ -105,7 +108,7 @@ const notes = computed(() => {
               <td class="c">{{ index + 1 }}</td>
               <td class="dp-num">{{ item.code }}</td>
               <td>{{ item.spec }}</td>
-              <td class="c dp-num">{{ item.colorCode }}</td>
+              <td class="c dp-num">{{ colorLabel(item.colorCode) }}</td>
               <td class="c">{{ item.unit }}</td>
               <td class="r">{{ item.qty.toLocaleString() }}</td>
               <td class="r">{{ packText(item) }}</td>

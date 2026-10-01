@@ -16,9 +16,13 @@ import {
   getStockCountOrder,
   getStockCountOrders,
   getStockNegativePolicy,
+  getStockAlerts,
+  getStockAlertRules,
+  getStockSummaryReport,
   postStockCountOrder,
   previewStockCountImport,
   setStockNegativePolicy,
+  setStockAlertRules,
   updateStockCountOrder,
   voidStockCountOrder,
   createPriceTier,
@@ -42,6 +46,7 @@ import {
   getSalesOrder,
   getSalesOrders,
   getSalesStats,
+  markSalesOrderPaid,
   postSalesOrder,
   searchSalesGoods,
   searchSalesLedgers,
@@ -779,6 +784,23 @@ async function routeProtectedRequest(
     return
   }
 
+  // 进销存汇总表（M6）。毛利、盘盈亏金额按「看成本」权限在 db 层脱敏
+  if (req.method === 'GET' && pathname === '/api/stock/report/summary') {
+    requireAuth(req)
+    sendJson(res, 200, {
+      ok: true,
+      data: getStockSummaryReport(context.db, {
+        dateFrom: url.searchParams.get('dateFrom') || undefined,
+        dateTo: url.searchParams.get('dateTo') || undefined,
+        groupBy: url.searchParams.get('groupBy') || undefined,
+        warehouseId: readOptionalNumber(url.searchParams.get('warehouseId')),
+        search: url.searchParams.get('search') || undefined,
+        hideIdle: url.searchParams.get('hideIdle') ?? undefined,
+      }),
+    })
+    return
+  }
+
   if (req.method === 'GET' && pathname === '/api/stock/movements') {
     requireAuth(req)
     sendJson(res, 200, { ok: true, data: getStockMovements(context.db, readStockMovementFilters(url)) })
@@ -797,6 +819,28 @@ async function routeProtectedRequest(
     requireAdmin(req)
     const body = await readJsonBody(req)
     sendJson(res, 200, { ok: true, data: setStockNegativePolicy(context.db, body?.policy) })
+    return
+  }
+
+  // 库存预警页签（M6）：负库存 / 呆滞 / DF 混池 / 低库存 + 规则，一次取齐。呆滞占用资金按看成本权限脱敏
+  if (req.method === 'GET' && pathname === '/api/stock/alerts') {
+    requireAuth(req)
+    sendJson(res, 200, { ok: true, data: getStockAlerts(context.db) })
+    return
+  }
+
+  // 预警规则（含 DF 的显示名称）。所有显示色号的页面都要读显示名称，所以读给所有登录用户
+  if (req.method === 'GET' && pathname === '/api/stock/alert-rules') {
+    requireAuth(req)
+    sendJson(res, 200, { ok: true, data: getStockAlertRules(context.db) })
+    return
+  }
+
+  // 预警规则全局生效，和负库存策略一样只给管理员改
+  if (req.method === 'PUT' && pathname === '/api/stock/alert-rules') {
+    requireAdmin(req)
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: setStockAlertRules(context.db, body) })
     return
   }
 
@@ -1005,7 +1049,7 @@ async function routeProtectedRequest(
 
   if (req.method === 'GET' && pathname === '/api/sales-orders/stats') {
     requireAuth(req)
-    sendJson(res, 200, { ok: true, data: getSalesStats(context.db) })
+    sendJson(res, 200, { ok: true, data: getSalesStats(context.db, url.searchParams.get('month')) })
     return
   }
 
@@ -1118,6 +1162,15 @@ async function routeProtectedRequest(
     assertPermission(context.db, user.id, PERMISSION_KEYS.STOCK_OUTBOUND_CREATE)
     const id = readRouteId(pathname.slice(0, -'/post'.length), '/api/sales-orders/')
     sendJson(res, 200, { ok: true, data: postSalesOrder(context.db, id, user.id) })
+    return
+  }
+
+  // 已过账的未付款单补登「已付款」：只改收款登记，不动库存、不写欠款
+  if (req.method === 'POST' && /^\/api\/sales-orders\/\d+\/payment$/.test(pathname)) {
+    const user = requireAuth(req)
+    const id = readRouteId(pathname.slice(0, -'/payment'.length), '/api/sales-orders/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: markSalesOrderPaid(context.db, id, body, user.id) })
     return
   }
 

@@ -33,10 +33,13 @@ import {
   setSetting,
 } from './core'
 import {
+  canViewCost,
   maskCostFieldsAll,
 } from './permission'
 import { writeLog } from './log'
 import { getStorageLocations } from './storageLocation'
+import { batchAverageCostSql } from './salesCost'
+import { displayColorCode, getDfLabel, getStockAlertRules, getStockStaleDays } from './stockAlertRules'
 
 /* ── 仓库 ─────────────────────────────────────────────────── */
 
@@ -105,7 +108,26 @@ export interface StockBalance {
    * 并且明确它只是参考，不参与任何计算。
    */
   lastCostCents: number | null
+  /**
+   * 停滞天数：距最近一次销售出库多少天；从没卖过的从这一格第一笔流水算。
+   * 只对结存为正的格子有意义（负库存、零库存谈不上占压），其余为 null
+   */
+  idleDays: number | null
 }
+
+/*
+ * 「呆滞」的起算日（M6）：这一格最近一次销售出库的日期；从没卖过就取第一笔流水的日期。
+ * 只看销售出库——采购退货、盘亏也会让货变少，但都不是「卖得动」。
+ * 色号就是批次，同一批补货的情况很少，所以不另算「最近一次从零补到正」。
+ */
+export const IDLE_SINCE_SQL = `COALESCE(
+  (SELECT MAX(idle_m.date) FROM stock_movements idle_m
+   WHERE idle_m.goods_id = b.goods_id AND idle_m.color_code = b.color_code
+     AND idle_m.warehouse_id = b.warehouse_id AND idle_m.type = 'SALES_OUT'),
+  (SELECT MIN(idle_m.date) FROM stock_movements idle_m
+   WHERE idle_m.goods_id = b.goods_id AND idle_m.color_code = b.color_code
+     AND idle_m.warehouse_id = b.warehouse_id)
+)`
 
 export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters = {}) {
   const where: string[] = ['1=1']
@@ -150,7 +172,10 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
     where.push('b.color_code <> ?')
     params.push(DEFAULT_COLOR_CODE)
   }
-  if (readBoolean(filters.onlyNegative)) {
+  if (readBoolean(filters.onlyStale)) {
+    where.push(`b.qty > 0 AND ${IDLE_SINCE_SQL} <= ?`)
+    params.push(staleCutoffDate(db))
+  } else if (readBoolean(filters.onlyNegative)) {
     where.push('b.qty < 0')
   } else if (readBoolean(filters.onlyNonZero, true)) {
     // 默认只看有结存的：全量展示会把 2800 多条零结存档案倒出来，真正在库的反而被淹掉
@@ -172,7 +197,8 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
         WHERE m.goods_id = b.goods_id AND m.color_code = b.color_code
           AND m.warehouse_id = b.warehouse_id AND m.qty > 0 AND m.cost_cents > 0
         ORDER BY m.date DESC, m.id DESC LIMIT 1
-      ) AS last_cost_cents
+      ) AS last_cost_cents,
+      ${IDLE_SINCE_SQL} AS idle_since
     FROM stock_balances b
     JOIN goods g ON g.id = b.goods_id
     LEFT JOIN suppliers s ON s.id = g.supplier_id
@@ -227,6 +253,13 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
   return maskCostFieldsAll(db, rows, BALANCE_COST_FIELDS)
 }
 
+/** 从起算日到今天的天数。起算日为空（理论上不会：有结存就有流水）时为 null */
+function idleDaysSince(since: unknown, qty: number): number | null {
+  const text = String(since ?? '')
+  if (!(qty > 0) || !text) return null
+  return daysBetween(text, todayLocal())
+}
+
 /** 结存行上属于「成本」的字段。脱敏走 permission.ts 的统一出口，不在这里手写 null。 */
 const BALANCE_COST_FIELDS = ['lastCostCents'] as const
 
@@ -247,6 +280,7 @@ function rowToStockBalance(row: Record<string, unknown>): StockBalance {
     updatedAt: String(row.updated_at ?? ''),
     location: String(row.location ?? ''),
     lastCostCents: row.last_cost_cents == null ? null : Number(row.last_cost_cents),
+    idleDays: idleDaysSince(row.idle_since, Number(row.qty ?? 0)),
   }
 }
 
@@ -466,6 +500,19 @@ export interface StockStats {
   dfRatio: number
   /** 负库存行数。不隐藏——藏起来只会让账实差异沉底 */
   negativeRows: number
+  /** 呆滞预警是否开启（预警规则里可关）。关了以后台账顶部不再提示，「仅呆滞」筛选照常可用 */
+  staleEnabled: boolean
+  /** 呆滞判定天数（预警规则，默认 90） */
+  staleDays: number
+  /** 呆滞的格子数与结存量：结存为正、超过 staleDays 天没有销售出库 */
+  staleRows: number
+  staleQty: number
+  /**
+   * 呆滞库存占用资金（整数分）= 结存 × 批次加权平均入库成本。没有「看成本」权限时为 null；
+   * 找不到入库成本的格子不计入，个数见 staleCostMissingRows
+   */
+  staleValueCents: number | null
+  staleCostMissingRows: number
 }
 
 /**
@@ -495,6 +542,20 @@ export function getStockStats(db: AppDatabase, warehouseId?: number): StockStats
 
   const absQty = Number(row.absQty ?? 0)
   const dfAbsQty = Number(row.dfAbsQty ?? 0)
+
+  const stale = db.prepare(`
+    SELECT
+      COUNT(*) AS rows_count,
+      COALESCE(SUM(qty), 0) AS qty,
+      COALESCE(SUM(CASE WHEN unit_cost IS NULL THEN 0 ELSE qty * unit_cost END), 0) AS value,
+      COALESCE(SUM(unit_cost IS NULL), 0) AS missing
+    FROM (
+      SELECT b.qty, ${batchAverageCostSql('b.goods_id', 'b.color_code')} AS unit_cost
+      FROM stock_balances b
+      WHERE b.qty > 0 AND ${IDLE_SINCE_SQL} <= ?${warehouseId ? ' AND b.warehouse_id = ?' : ''}
+    )
+  `).get(staleCutoffDate(db), ...params) as Record<string, number | null>
+
   return {
     activeGoodsCount: Number(row.activeGoodsCount ?? 0),
     activeBalanceRows: Number(row.activeBalanceRows ?? 0),
@@ -502,6 +563,12 @@ export function getStockStats(db: AppDatabase, warehouseId?: number): StockStats
     dfQty: Number(row.dfQty ?? 0),
     dfRatio: absQty > 0 ? dfAbsQty / absQty : 0,
     negativeRows: Number(row.negativeRows ?? 0),
+    staleEnabled: getStockAlertRules(db).staleEnabled,
+    staleDays: getStockStaleDays(db),
+    staleRows: Number(stale.rows_count ?? 0),
+    staleQty: roundQty(Number(stale.qty ?? 0)),
+    staleValueCents: canViewCost(db) ? Math.round(Number(stale.value ?? 0)) : null,
+    staleCostMissingRows: Number(stale.missing ?? 0),
   }
 }
 
@@ -595,6 +662,16 @@ export function setStockNegativePolicy(db: AppDatabase, value: unknown): StockNe
   return raw as StockNegativePolicy
 }
 
+/* ── 呆滞 ─────────────────────────────────────────────────── */
+
+/**
+ * 呆滞的截止日：起算日不晚于它，就是已经停了 staleDays 天以上。
+ * 天数在「库存预警」页签的预警规则里改（stockAlertRules.ts）
+ */
+export function staleCutoffDate(db: AppDatabase): string {
+  return shiftIsoDate(todayLocal(), -getStockStaleDays(db))
+}
+
 /* ── 过账统一入口 ─────────────────────────────────────────── */
 
 export interface StockMovementInput {
@@ -608,7 +685,10 @@ export interface StockMovementInput {
   warehouseId?: unknown
   /** 入为正、出为负。0 无意义，会被拒绝 */
   qty: number
-  /** 整数分。出库方向本期不参与成本计算，但字段照样落库，M6 算毛利时不必回填 */
+  /**
+   * 单位成本，整数分。采购入库 / 退货 / 红冲记入库单上的成本；销售出库、退货、红冲记明细行的成本快照；
+   * 盘点记批次加权平均成本（M6）。0 = 找不到成本，报表把这类行单独数出来
+   */
   costCents?: unknown
   sourceType?: unknown
   /** 指向来源单据的**明细行**。与 sourceType 组成幂等键 */
@@ -643,7 +723,7 @@ export function postStockMovement(db: AppDatabase, input: StockMovementInput): S
     const goodsId = readPositiveNumber(data.goodsId)
     if (!goodsId) throw createValidationError('库存流水必须关联商品')
 
-    const colorCode = normalizeColorCode(data.colorCode)
+    const colorCode = normalizeColorCode(data.colorCode, db)
     const warehouseId = readPositiveNumber(data.warehouseId) ?? getDefaultWarehouseId(db)
     const sourceType = String(data.sourceType ?? '').trim()
     const sourceLineId = readPositiveNumber(data.sourceLineId) ?? 0
@@ -662,8 +742,8 @@ export function postStockMovement(db: AppDatabase, input: StockMovementInput): S
     if (wentNegative && qty < 0 && getStockNegativePolicy(db) === 'FORBID') {
       const code = String(goods.code ?? goodsId)
       throw createValidationError(
-        `库存不足：${code}（色号 ${colorCode}）当前 ${before}，本次出库 ${Math.abs(qty)}，将变为 ${after}。`
-        + '系统设置为「不允许负库存」，请先入库或调整数量。',
+        `库存不足：${code}（色号 ${displayColorCode(db, colorCode)}）当前 ${before}，本次出库 ${Math.abs(qty)}，将变为 ${after}。`
+        + '负库存策略为「严格禁止」（库存管理 › 库存预警 › 预警规则），请先入库或调整数量。',
       )
     }
 
@@ -759,6 +839,20 @@ function roundQty(value: number): number {
 
 /* ── 工具 ─────────────────────────────────────────────────── */
 
+export function todayLocal(): string {
+  return nowLocal().slice(0, 10)
+}
+
+/** 'YYYY-MM-DD' 加减天数。按 UTC 算，避开夏令时与本地时区换算 */
+export function shiftIsoDate(date: string, days: number): string {
+  const time = Date.parse(`${date}T00:00:00Z`) + days * 86400000
+  return new Date(time).toISOString().slice(0, 10)
+}
+
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from.slice(0, 10)}T00:00:00Z`)) / 86400000)
+}
+
 /** 查询参数从 URL 来，'false' / '0' 都是字符串，不能直接 Boolean() */
 function readBoolean(value: unknown, fallback = false): boolean {
   if (value === undefined || value === null || value === '') return fallback
@@ -769,10 +863,18 @@ function readBoolean(value: unknown, fallback = false): boolean {
   return fallback
 }
 
-/** 色号归一：空值落到哨兵批次 DF（见 schema.ts DEFAULT_COLOR_CODE 的说明） */
-export function normalizeColorCode(value: unknown): string {
+/**
+ * 色号归一：空值落到哨兵批次 DF（见 schema.ts DEFAULT_COLOR_CODE 的说明）。
+ *
+ * 传了 db 时，填的是 DF 的**显示名称**（预警规则里配的，不分大小写）也归到 DF——
+ * 界面上 DF 显示成别的名字，录单的人照着界面填，不能因此多出一个新批次。
+ * 所有把录入的色号写进库的地方都要传 db；只做比较、不落库的地方可以不传。
+ */
+export function normalizeColorCode(value: unknown, db?: AppDatabase): string {
   const text = String(value ?? '').trim()
-  return text || DEFAULT_COLOR_CODE
+  if (!text) return DEFAULT_COLOR_CODE
+  if (db && text.toLowerCase() === getDfLabel(db).toLowerCase()) return DEFAULT_COLOR_CODE
+  return text
 }
 
 /**
@@ -783,7 +885,7 @@ export function normalizeColorCode(value: unknown): string {
  * 那种要人拍板，由审核界面提示、审核人自己选。
  */
 export function resolveBatchColorCode(db: AppDatabase, goodsId: number, warehouseId: number, colorCode: unknown): string {
-  const code = normalizeColorCode(colorCode)
+  const code = normalizeColorCode(colorCode, db)
   if (!(goodsId > 0)) return code
   const hit = db.prepare(`
     SELECT color_code FROM stock_balances

@@ -40,9 +40,11 @@ import {
 import {
   getLedgerLineQty,
   getSalesOrder,
+  normalizePaidCents,
   normalizePaymentMethod,
   postSalesOrder,
   recalcTotals,
+  syncPaidCents,
   requireDraft,
   roundQty,
   type SalesOrder,
@@ -55,6 +57,7 @@ import {
   getDefaultWarehouseId,
   normalizeColorCode,
 } from './stock'
+import { displayColorCode } from './stockAlertRules'
 
 /* ── 按地址准备退货 ───────────────────────────────────────── */
 
@@ -204,6 +207,8 @@ export function createSalesReturn(db: AppDatabase, input: SalesReturnInput): Sal
 
     const reason = String(data.reason ?? '').trim()
     const now = nowLocal()
+    const paymentMethod = normalizePaymentMethod(db, data.paymentMethod)
+    const paid = normalizePaidCents(data, paymentMethod)
     const result = db.prepare(`
       INSERT INTO sales_orders
         (order_no, date, status, doc_type, source_order_id, reason,
@@ -217,13 +222,14 @@ export function createSalesReturn(db: AppDatabase, input: SalesReturnInput): Sal
       String(ledger.address ?? ''), String(ledger.recipient ?? ''), String(ledger.recipient_phone ?? ''),
       readPositiveNumber(data.warehouseId) || getDefaultWarehouseId(db),
       String(data.remark ?? '').trim(),
-      normalizePaymentMethod(db, data.paymentMethod),
+      paymentMethod,
       readPositiveNumber(data.operatorId) ?? 0, now, now,
     )
     const orderId = Number(result.lastInsertRowid)
     writeReturnItems(db, orderId, rows)
     replaceOrderFees(db, orderId, data.fees)
     recalcTotals(db, orderId)
+    syncPaidCents(db, orderId, paid)
 
     writeLog(
       db,
@@ -251,6 +257,8 @@ export function updateSalesReturn(db: AppDatabase, id: number, input: SalesRetur
       throw createValidationError('退货单的地址不能修改，请删除这张草稿后重新开')
     }
 
+    const paymentMethod = normalizePaymentMethod(db, data.paymentMethod, before)
+    const paid = normalizePaidCents(data, paymentMethod, before)
     db.prepare(`
       UPDATE sales_orders SET date = ?, reason = ?, remark = ?, warehouse_id = ?, payment_method = ?, updated_at = ? WHERE id = ?
     `).run(
@@ -258,7 +266,7 @@ export function updateSalesReturn(db: AppDatabase, id: number, input: SalesRetur
       data.reason === undefined ? String(before.reason ?? '') : String(data.reason ?? '').trim(),
       data.remark === undefined ? String(before.remark ?? '') : String(data.remark ?? '').trim(),
       readPositiveNumber(data.warehouseId) ?? Number(before.warehouse_id ?? 0),
-      normalizePaymentMethod(db, data.paymentMethod, before),
+      paymentMethod,
       nowLocal(), orderId,
     )
     if (data.lines !== undefined) {
@@ -269,6 +277,7 @@ export function updateSalesReturn(db: AppDatabase, id: number, input: SalesRetur
     }
     replaceOrderFees(db, orderId, data.fees)
     recalcTotals(db, orderId)
+    syncPaidCents(db, orderId, paid)
     return getSalesOrder(db, orderId)
   })
   return update(id, input)
@@ -294,20 +303,20 @@ function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): 
     if (!(qty > 0)) continue
 
     const goodsId = readPositiveNumber(raw?.goodsId) ?? 0
-    const colorCode = normalizeColorCode(raw?.colorCode)
+    const colorCode = normalizeColorCode(raw?.colorCode, db)
     const key = `${goodsId}|${colorCode}`
     const line = lineMap.get(key)
     if (!line) {
       throw createValidationError(
-        `这个地址没有卖出过该编号的色号 ${colorCode}。退回的货必须是当初发出去的那一批`,
+        `这个地址没有卖出过该编号的色号 ${displayColorCode(db, colorCode)}。退回的货必须是当初发出去的那一批`,
       )
     }
-    if (seen.has(key)) throw createValidationError(`${line.code}（色号 ${colorCode}）重复出现`)
+    if (seen.has(key)) throw createValidationError(`${line.code}（色号 ${displayColorCode(db, colorCode)}）重复出现`)
     seen.add(key)
 
     if (qty > line.returnableQty) {
       throw createValidationError(
-        `${line.code}（色号 ${colorCode}）最多还能退 ${line.returnableQty}，本次填了 ${qty}。`
+        `${line.code}（色号 ${displayColorCode(db, colorCode)}）最多还能退 ${line.returnableQty}，本次填了 ${qty}。`
         + `这个地址累计卖出 ${line.soldQty}，已退 ${line.returnedQty}。`,
       )
     }
@@ -315,7 +324,7 @@ function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): 
     const hasPrice = raw?.priceCents !== undefined && raw?.priceCents !== null && raw?.priceCents !== ''
     const priceCents = hasPrice ? Math.trunc(readNumber(raw.priceCents)) : line.lastPriceCents
     if (!Number.isFinite(priceCents) || priceCents < 0) {
-      throw createValidationError(`${line.code}（色号 ${colorCode}）的退货单价不能为负`)
+      throw createValidationError(`${line.code}（色号 ${displayColorCode(db, colorCode)}）的退货单价不能为负`)
     }
     rows.push({ line, qty, priceCents, priceEdited: priceCents !== line.lastPriceCents })
   }
@@ -514,7 +523,7 @@ function assertReversableOrder(db: AppDatabase, order: SalesOrder) {
     const line = qtyMap.get(`${item.goodsId}|${item.colorCode}`) ?? { sold: 0, returned: 0 }
     const after = roundQty(line.sold - item.qty)
     if (line.returned > after) {
-      blockers.push(`${item.code}（色号 ${item.colorCode}）已退 ${line.returned}，红冲后出库只剩 ${after}`)
+      blockers.push(`${item.code}（色号 ${displayColorCode(db, item.colorCode)}）已退 ${line.returned}，红冲后出库只剩 ${after}`)
     }
   }
   if (blockers.length > 0) {

@@ -34,6 +34,9 @@ import {
   type InboundReceipt,
 } from '../../domain/inboundReview'
 import type { PendingInboundGroup, PendingInboundLine } from '../../types'
+import { DF_CODE, useColorLabel } from '../../composables/useColorLabel'
+
+const { colorLabel, toColorCode, dfLabel } = useColorLabel()
 
 const props = defineProps<{
   group: PendingInboundGroup
@@ -73,12 +76,6 @@ const showCost = computed(() =>
   && check.value.selected.length === lines.value.length
   && Math.abs(check.value.cost - buyAmount.value) > 0.004,
 )
-const approveLabel = computed(() => {
-  const count = check.value.selected.length
-  return check.value.blocker
-    ? `审核入库（${count} 行）`
-    : `审核入库（${count} 行 · ${check.value.qty.toLocaleString()}${unit.value}）`
-})
 
 /* 折起来也要看得到的要紧信息 */
 const badges = computed(() => {
@@ -91,7 +88,7 @@ const badges = computed(() => {
   const adjusted = props.canViewCost && lines.value.some(line => isCostAdjusted(line, props.draftOf(line)))
   if (diffCount) list.push({ text: `${diffCount} 行有差异`, tone: 'warn' })
   if (newCount) list.push({ text: `${newCount} 个新批次`, tone: 'warn' })
-  if (adjusted) list.push({ text: '单价已调整', tone: 'brand' })
+  if (adjusted) list.push({ text: '单价有调整', tone: 'brand' })
   return list
 })
 
@@ -99,11 +96,16 @@ function lineCheck(line: PendingInboundLine) {
   return checkLine(line, props.draftOf(line), props.canViewCost)
 }
 
+/** 编号下面那行小字：品牌 · 规格（没填品牌就只有规格） */
+function codeNote(line: PendingInboundLine) {
+  return [line.brand, line.spec].filter(Boolean).join(' · ')
+}
+
 /** 批次格子下面那行小字要的全部信息 */
 function batchInfo(line: PendingInboundLine) {
   const draft = props.draftOf(line)
   const state = batchStateOf(line.batches, draft.batch)
-  const entered = line.colorCode.trim() || 'DF'
+  const entered = toColorCode(line.colorCode) || DF_CODE
   return {
     merge: state.kind === 'merge' ? state : null,
     suggest: state.kind === 'new' ? state.suggest : '',
@@ -188,6 +190,14 @@ function placePop(input: HTMLElement, line: PendingInboundLine) {
   pop.visible = true
 }
 
+/** 输入框显示的是显示名称，存的是色号：填显示名称就是 DF */
+function onBatchInput(el: HTMLInputElement, line: PendingInboundLine) {
+  // 只在整个值等于显示名称时换成 DF；其余原样保留（不在打字途中去空格，免得光标乱跳）
+  const raw = el.value
+  props.draftOf(line).batch = raw.trim() && toColorCode(raw) === DF_CODE ? DF_CODE : raw
+  placePop(el, line)
+}
+
 function closeBatchPop(line: PendingInboundLine) {
   // 离开时把写法上是同一批的对齐成库存里的写法（a2 → A2）
   const draft = props.draftOf(line)
@@ -200,8 +210,8 @@ const popOptions = computed(() => {
   if (!line) return { batches: [], selected: '', create: '', restore: '' }
   const draft = props.draftOf(line)
   const state = batchStateOf(line.batches, draft.batch)
-  const typed = draft.batch.trim() || 'DF'
-  const entered = line.colorCode.trim() || 'DF'
+  const typed = draft.batch.trim() || DF_CODE
+  const entered = toColorCode(line.colorCode) || DF_CODE
   return {
     batches: line.batches,
     selected: state.kind === 'merge' ? state.colorCode : '',
@@ -277,7 +287,7 @@ function onKeydown(event: KeyboardEvent) {
         <button type="button" class="supplier" :disabled="lines.length === 0" @click="emit('toggle')">
           {{ group.supplierName || '未填供应商' }}
         </button>
-        <span v-if="lines.length === 0" class="meta">这一车已全部审核入库</span>
+        <span v-if="lines.length === 0" class="meta">已全部审核入库</span>
         <template v-else>
           <span class="meta">
             {{ lines.length }} 行明细<i />
@@ -305,13 +315,15 @@ function onKeydown(event: KeyboardEvent) {
           <span v-if="check.blocker" class="why">
             <FluentIcon name="warning" :size="12" />{{ check.blocker }}
           </span>
+          <!-- 这一车将入库多少：放在按钮外面，按钮本身固定宽度，各卡片的按钮才一样宽 -->
+          <span v-else class="approve-sum tnum">{{ check.selected.length }} 行 · {{ check.qty.toLocaleString() }}{{ unit }}</span>
           <Button
             size="small" class="fui-btn-primary approve-btn"
             :disabled="!!check.blocker || busy" title="Ctrl+Enter"
             @click="emit('approve')"
           >
             <FluentIcon :name="busy ? 'sync' : 'checkmark'" :size="13" :class="{ spin: busy }" />
-            <span>{{ approveLabel }}</span>
+            <span>审核入库</span>
           </Button>
         </template>
       </div>
@@ -320,7 +332,7 @@ function onKeydown(event: KeyboardEvent) {
     <template v-if="!collapsed && lines.length > 0">
       <div class="thead">
         <span />
-        <span>商品编号 / 规格</span>
+        <span>商品编号 / 品牌 · 规格</span>
         <span class="pad">色号 → 入库批次</span>
         <span class="pad" :title="locations.length ? '选填；不选沿用这批货现在的库位' : '还没有库位，到 设置 → 系统字段管理 添加'">
           库位<template v-if="canApprove && !locations.length"> <button type="button" class="col-link" @click="router.push('/settings')">去添加</button></template>
@@ -343,42 +355,42 @@ function onKeydown(event: KeyboardEvent) {
         }"
       >
         <div class="line">
-          <span>
+          <span class="cell-chk">
             <input
               v-if="canApprove" v-model="draftOf(line).on" type="checkbox" class="chk"
               title="取消勾选 = 这一行先不入库，留在队列"
             >
           </span>
 
-          <div class="code">
-            <b>{{ line.code }}</b>
-            <span>{{ line.spec }}</span>
+          <div class="stack">
+            <b class="code">{{ line.code }}</b>
+            <span class="sub sub--flush" :title="codeNote(line)">{{ codeNote(line) }}</span>
           </div>
 
           <!-- 色号 = 入库批次 -->
           <div class="stack">
             <input
               v-if="canApprove"
-              v-model="draftOf(line).batch"
-              class="fld fld--batch" data-field="batch" placeholder="DF" autocomplete="off"
+              :value="colorLabel(draftOf(line).batch)"
+              class="fld fld--batch" data-field="batch" :placeholder="dfLabel" autocomplete="off"
               :data-new-batch="batchInfo(line).merge ? undefined : ''"
               @focus="openBatchPop($event, line)"
-              @input="placePop($event.target as HTMLElement, line)"
+              @input="onBatchInput($event.target as HTMLInputElement, line)"
               @blur="closeBatchPop(line)"
             >
-            <span v-else class="ro tnum">{{ draftOf(line).batch }}</span>
-            <span class="sub" :title="batchInfo(line).changedFrom ? `录入时填的是 ${batchInfo(line).changedFrom}` : ''">
-              <template v-if="batchInfo(line).changedFrom"><s>{{ batchInfo(line).changedFrom }}</s> →</template>
+            <span v-else class="ro tnum">{{ colorLabel(draftOf(line).batch) }}</span>
+            <span class="sub" :title="batchInfo(line).changedFrom ? `录入时填的是 ${colorLabel(batchInfo(line).changedFrom)}` : ''">
+              <template v-if="batchInfo(line).changedFrom"><s>{{ colorLabel(batchInfo(line).changedFrom) }}</s> →</template>
               <template v-if="batchInfo(line).merge">
                 <FluentIcon name="arrow-right" :size="10" class="ok" />
-                并入 {{ batchInfo(line).merge!.colorCode }} · 现有 {{ batchInfo(line).merge!.qty }}
+                并入 {{ colorLabel(batchInfo(line).merge!.colorCode) }} · 现有 {{ batchInfo(line).merge!.qty }}
               </template>
               <template v-else>
                 <span class="new">新批次</span>
                 <template v-if="canApprove && batchInfo(line).suggest">
                   ·
                   <button type="button" class="linkbtn" @click="adoptSuggestion(line, batchInfo(line).suggest)">
-                    库存有 {{ batchInfo(line).suggest }}？
+                    库存有 {{ colorLabel(batchInfo(line).suggest) }}？
                   </button>
                 </template>
                 <template v-else>
@@ -433,7 +445,7 @@ function onKeydown(event: KeyboardEvent) {
                 <template v-else>{{ lineCheck(line).diff < 0 ? '少收' : '多收' }}</template>
               </span>
             </template>
-            <span v-else class="muted">—</span>
+            <span v-else class="muted dash">—</span>
           </div>
 
           <template v-if="canViewCost">
@@ -462,7 +474,7 @@ function onKeydown(event: KeyboardEvent) {
 
           <button
             v-if="canApprove" type="button" class="edit-btn"
-            title="录错了？到进货管理修改这条记录，改完这里自动更新"
+            title="返回到进货管理修改，改完这里自动更新"
             @click="emit('editRecord', line.recordId)"
           >
             <FluentIcon name="edit" :size="14" />
@@ -498,20 +510,20 @@ function onKeydown(event: KeyboardEvent) {
             class="ir-batch-pop__opt" :class="{ 'is-sel': batch.colorCode === popOptions.selected }"
             @click="pickBatch(batch.colorCode)"
           >
-            <b>{{ batch.colorCode }}</b><span>并入这批</span><span class="qty">{{ batch.qty }}</span>
+            <b>{{ colorLabel(batch.colorCode) }}</b><span>并入这批</span><span class="qty">{{ batch.qty }}</span>
           </button>
         </template>
         <div v-else class="ir-batch-pop__empty">这个编号在库存里还没有任何批次</div>
         <template v-if="popOptions.create">
           <div class="ir-batch-pop__sep" />
           <button type="button" class="ir-batch-pop__opt" @click="pickBatch(popOptions.create)">
-            <b>{{ popOptions.create }}</b><span>新建批次</span>
+            <b>{{ colorLabel(popOptions.create) }}</b><span>新建批次</span>
           </button>
         </template>
         <template v-if="popOptions.restore">
           <div class="ir-batch-pop__sep" />
           <button type="button" class="ir-batch-pop__opt" @click="pickBatch(popOptions.restore)">
-            <b>{{ popOptions.restore }}</b><span>改回录入时的色号</span>
+            <b>{{ colorLabel(popOptions.restore) }}</b><span>改回录入时的色号</span>
           </button>
         </template>
       </div>
@@ -580,7 +592,9 @@ function onKeydown(event: KeyboardEvent) {
 .tag--brand { background: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
 .spacer { flex: 1; }
 .why { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 500; color: var(--fui-danger-fg); white-space: nowrap; }
-.approve-btn { height: 28px; gap: 6px; white-space: nowrap; }
+/* 固定宽度：文字恒为「审核入库」，数量放在按钮左边的 .approve-sum，所以每张卡片的按钮一样宽 */
+.approve-btn { width: 96px; height: 28px; gap: 6px; justify-content: center; white-space: nowrap; flex-shrink: 0; }
+.approve-sum { min-width: 96px; text-align: right; font-size: 12px; color: var(--fui-text-2); white-space: nowrap; }
 
 /* ── 回执 ── */
 .receipt {
@@ -620,7 +634,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 .col-link:hover { text-decoration: underline; }
 .edit-btn {
-  width: 26px; height: 26px; justify-self: center;
+  width: 28px; height: 28px; justify-self: center;
   display: inline-flex; align-items: center; justify-content: center;
   border: 1px solid transparent; border-radius: var(--fui-radius-md, 4px); background: transparent;
   color: var(--fui-text-3); cursor: pointer;
@@ -628,8 +642,10 @@ function onKeydown(event: KeyboardEvent) {
 .line:hover .edit-btn { border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-1); }
 .edit-btn:hover { color: var(--fui-brand); border-color: var(--fui-brand-border) !important; }
 
+/* 各列顶部对齐：每一列的「主行」（输入框 / 编号 / 数字 / 按钮）统一 28px，补充小字都在主行下面。
+   原来 align-items: center 会让「输入框 + 小字」的列和只有输入框的列上下错开 */
 .line {
-  display: grid; grid-template-columns: var(--ir-cols); align-items: center; column-gap: 10px;
+  display: grid; grid-template-columns: var(--ir-cols); align-items: start; column-gap: 10px;
   padding: 6px 14px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
   font-size: 13px;
@@ -638,14 +654,16 @@ function onKeydown(event: KeyboardEvent) {
 .line-wrap:last-child .line, .line-wrap.has-reason .line { border-bottom: none; }
 .line-wrap.has-reason:last-child .reason { border-bottom: none; }
 .line-wrap.is-off .line > *:not(:first-child) { opacity: .45; }
+.cell-chk { height: 28px; display: flex; align-items: center; }
 .chk { width: 16px; height: 16px; margin: 0; accent-color: var(--fui-brand); cursor: pointer; }
-.code { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.code b { font-family: var(--fui-font-number); font-size: 13px; font-weight: 600; color: var(--fui-text-1); }
-.code span { font-size: 11px; color: var(--fui-text-3); white-space: nowrap; }
-.num { text-align: right; justify-self: end; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.code {
+  height: 28px; line-height: 28px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--fui-font-number); font-size: 13px; font-weight: 600; color: var(--fui-text-1);
+}
+.num { height: 28px; line-height: 28px; text-align: right; justify-self: end; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .amt { color: var(--fui-text-1); }
 .stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.ro { display: block; padding: 0 8px; font-weight: 600; color: var(--fui-text-1); }
+.ro { display: block; height: 28px; line-height: 28px; padding: 0 8px; font-weight: 600; color: var(--fui-text-1); }
 .ro.num { text-align: right; }
 .sub {
   display: flex; align-items: center; gap: 4px; min-height: 16px;
@@ -653,6 +671,7 @@ function onKeydown(event: KeyboardEvent) {
   font-size: 11px; color: var(--fui-text-3); white-space: nowrap; overflow: hidden;
 }
 .sub--r { justify-content: flex-end; padding: 0 8px 0 1px; }
+.sub--flush { padding: 0; display: block; text-overflow: ellipsis; }
 .sub .ok { color: var(--fui-success-fg); }
 .sub .new { color: var(--fui-warning-fg); font-weight: 600; }
 .linkbtn {
@@ -690,7 +709,8 @@ function onKeydown(event: KeyboardEvent) {
 .fld.is-err { border-color: var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 
 /* 收货差异右对齐（原型 .r），紧挨着实收数量 */
-.diff { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 0; padding-right: 8px; font-size: 12px; text-align: right; }
+.diff { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; padding-right: 8px; font-size: 12px; text-align: right; }
+.diff .d1, .diff .dash { min-height: 28px; display: flex; align-items: center; justify-content: flex-end; }
 .diff .d1 { font-weight: 600; color: var(--fui-warning-fg); }
 .diff .d1.is-err { color: var(--fui-danger-fg); font-weight: 600; }
 .diff .d2 { font-size: 11px; color: var(--fui-text-3); }

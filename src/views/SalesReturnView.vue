@@ -9,7 +9,7 @@
  * 3. 填「本次退货」，核对单价——默认取这个地址**最近一次出货**的单价，可以改。
  *
  * 来源原单只用于追溯（展开行可看），不参与可退量计算。一次退货出一张 XSTHD 单。
- * 保存出来是草稿；「保存并打印 / 仅过账不打印」跳到单据页带 ?post=1，过账确认和冲减欠款都在那里走同一套流程。
+ * 保存出来是草稿；「保存并打印 / 仅过账不打印」跳到单据页带 ?post=1，过账确认在那里走同一套流程（过账后不再追问冲减欠款，要冲的到查看页「地址账本欠款」里自己冲）。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -20,6 +20,7 @@ import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
 import SalesLedgerSelect from '../components/sales/SalesLedgerSelect.vue'
 import SalesFeeEditor from '../components/sales/SalesFeeEditor.vue'
 import SalesCashierCard from '../components/sales/SalesCashierCard.vue'
+import { payStatusView } from '../domain/salesPresentation'
 import { feeDraftFrom, feeErrors, feeTotalCents, toFeeDtos, type SalesFeeDraft } from '../components/sales/salesDraft'
 import {
   createSalesReturn,
@@ -38,6 +39,9 @@ import { useSalesConfirm } from '../composables/useSalesConfirm'
 import { formatMoney, rmbUpper } from '../utils/money'
 import { todayIso } from '../utils/date'
 import type { Customer, LedgerReturnable, LedgerReturnableLine, SalesLedgerOption, SalesOrder, Warehouse } from '../types'
+import { useColorLabel } from '../composables/useColorLabel'
+
+const { colorLabel } = useColorLabel()
 
 /** 「完工退货」覆盖 95% 的场景，默认选中；原因整体选填，再点一次可取消 */
 const REASONS = ['完工退货', '色差', '破损', '多发', '客户取消', '规格不符']
@@ -69,8 +73,9 @@ const saving = ref(false)
 const date = ref(todayIso())
 const reason = ref('完工退货')
 const remark = ref('')
-/** 收银台：空串 = 未退款，过账后问冲减欠款；有值 = 已当场退款，不问 */
+/** 收银台：空串 = 未退款；有值 = 已退款，paidCents 是实退（分，正数），少于合计的差额按优惠 / 抹零 */
 const paymentMethod = ref('')
+const paidCents = ref(0)
 const paymentMethods = ref<string[]>([])
 /** 本次退货量 / 单价（元，原样保存输入）。key = `${goodsId}|${colorCode}` */
 const qtyMap = ref<Record<string, string>>({})
@@ -88,7 +93,7 @@ const snapshot = ref('')
 function serialize() {
   return JSON.stringify({
     ledgerId: ledgerId.value, warehouseId: warehouseId.value, date: date.value, reason: reason.value,
-    remark: remark.value, paymentMethod: paymentMethod.value, qty: qtyMap.value, price: priceMap.value, fees: fees.value,
+    remark: remark.value, paymentMethod: paymentMethod.value, paidCents: paidCents.value, qty: qtyMap.value, price: priceMap.value, fees: fees.value,
   })
 }
 const dirty = computed(() => snapshot.value !== '' && serialize() !== snapshot.value)
@@ -204,7 +209,7 @@ const visibleLines = computed(() => {
   return lines.value.filter(line => {
     if (hideDone.value && line.returnableQty <= 0 && !qtyOf(line)) return false
     if (!keyword) return true
-    return line.code.toLowerCase().includes(keyword) || line.colorCode.toLowerCase().includes(keyword)
+    return line.code.toLowerCase().includes(keyword) || colorLabel(line.colorCode).toLowerCase().includes(keyword)
   })
 })
 const doneCount = computed(() => lines.value.filter(line => line.returnableQty <= 0).length)
@@ -214,13 +219,19 @@ const errors = computed(() => {
   for (const line of lines.value) {
     const q = qtyOf(line)
     const raw = qtyMap.value[keyOf(line)]
-    const name = `${line.code}/${line.colorCode}`
+    const name = `${line.code}/${colorLabel(line.colorCode)}`
     if (raw && raw.trim() && !(Number(raw) >= 0)) list.push(`${name} 退货量不是有效数字`)
     else if (q > line.returnableQty) list.push(`${name} 最多还能退 ${line.returnableQty}，填了 ${q}`)
     if (q > 0 && !Number.isFinite(priceCentsOf(line))) list.push(`${name} 单价无效`)
   }
   return list
 })
+
+/** 页头胶囊、「退款合计」下一行用的收银台状态；还没有金额时不显示 */
+const draftPay = computed(() => totals.value.cents > 0
+  ? payStatusView('RETURN', paymentMethod.value, paidCents.value, totals.value.cents)
+  : null)
+const cashierParty = computed(() => [selectedLedger.value?.customer, selectedLedger.value?.address].filter(Boolean).join(' · '))
 
 const totals = computed(() => {
   let qty = 0
@@ -271,6 +282,7 @@ async function save(post: boolean, print = false) {
       warehouseId: warehouseId.value || undefined,
       remark: remark.value.trim(),
       paymentMethod: paymentMethod.value,
+      paidCents: paymentMethod.value ? paidCents.value : 0,
       lines: lines.value
         .filter(line => qtyOf(line) > 0)
         .map(line => ({ goodsId: line.goodsId, colorCode: line.colorCode, qty: qtyOf(line), priceCents: priceCentsOf(line) })),
@@ -327,6 +339,7 @@ async function load() {
       reason.value = order.reason
       remark.value = order.remark
       paymentMethod.value = order.paymentMethod ?? ''
+      paidCents.value = order.paidCents ?? 0
       fees.value = (order.fees ?? []).map(feeDraftFrom)
       await loadLines()
       applyDraftItems(order)
@@ -337,6 +350,7 @@ async function load() {
       reason.value = '完工退货'
       remark.value = ''
       paymentMethod.value = ''
+      paidCents.value = 0
       fees.value = []
       customerId.value = 0
       ledgerId.value = 0
@@ -368,7 +382,7 @@ function applyDraftItems(order: SalesOrder) {
     const key = `${item.goodsId}|${item.colorCode}`
     const line = byKey.get(key)
     if (!line) {
-      missing.push(`${item.code}/${item.colorCode}`)
+      missing.push(`${item.code}/${colorLabel(item.colorCode)}`)
       continue
     }
     qty[key] = String(item.qty)
@@ -433,7 +447,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <div class="sd-side-val">过账后回补</div>
           </div>
         </div>
-        <SalesCashierCard v-model="paymentMethod" doc-type="RETURN" :methods="paymentMethods" :total-cents="totals.cents" />
+        <SalesCashierCard
+          v-model:method="paymentMethod" v-model:paid-cents="paidCents" doc-type="RETURN"
+          :methods="paymentMethods" :total-cents="totals.cents"
+          :title="editing ? '编辑退货单草稿' : '新建销售退货单'" :party="cashierParty"
+        />
         <div class="sd-side-card">
           <div class="sd-side-item">
             <span class="sd-lbl">快捷键</span>
@@ -448,8 +466,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <div>
             <div class="sd-crumb"><span>进销存</span><span>/</span><span>销售业务</span><span>/</span><span>销售退货单</span></div>
             <div class="sd-title">
-              <h1>{{ editing ? '编辑退货单草稿' : '新建销售退货单' }}</h1>
+              <h1>{{ editing ? '编辑退货单草稿' : '销售退货单' }}</h1>
               <span class="draft-dot">草稿</span>
+              <span v-if="draftPay" class="sd-pay-chip" :class="draftPay.paid ? 'is-paid' : 'is-unpaid'">{{ draftPay.chip }}</span>
             </div>
           </div>
           <div class="sd-actions">
@@ -573,7 +592,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   </td>
                   <td class="strong tnum">{{ line.code }}</td>
                   <td class="ellipsis" :title="line.spec">{{ line.spec || '—' }}</td>
-                  <td><span class="sd-batch" :class="{ 'is-df': line.colorCode === 'DF' }">{{ line.colorCode }}</span></td>
+                  <td><span class="sd-batch" :class="{ 'is-df': line.colorCode === 'DF' }">{{ colorLabel(line.colorCode) }}</span></td>
                   <td class="num">{{ line.soldQty }}</td>
                   <td class="num muted">{{ line.returnedQty || '—' }}</td>
                   <td class="num strong">{{ line.returnableQty }}</td>
@@ -635,6 +654,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <!-- 费用没填完时「保存」是灰的，原因就写在大写金额这一行，不另起提示条 -->
             <div v-if="feeProblems.length" class="sd-in-words is-warn-text">{{ feeProblems[0] }}</div>
             <div v-else class="sd-in-words">大写：{{ rmbUpper(totals.cents) }}</div>
+            <div v-if="draftPay" class="sd-pay-line" :class="draftPay.paid ? 'is-paid' : 'is-unpaid'">
+              <span>{{ draftPay.line }}</span>
+              <span v-if="draftPay.paid" class="t tnum">¥{{ formatMoney(paidCents / 100) }}</span>
+            </div>
           </div>
         </section>
       </main>

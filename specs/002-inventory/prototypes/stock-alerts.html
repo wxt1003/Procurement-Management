@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>库存预警页签 · demo v1</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   库存预警 · demo v1（2026-10-01）
+   「库存管理」新增第四个页签。外观照现在上线的 StockView（通栏页头 + 下划线页签 +
+   卡片），不是 m1-stock.html v3 的旧外壳。颜色全部引用 fluent-tokens。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.app {
+  height: calc(100vh - 92px);
+  min-height: 680px;
+  display: flex; flex-direction: column;
+  background: var(--bg-app, var(--fui-neutral-bg-2));
+  color: var(--fui-text-2);
+  overflow: hidden;
+}
+
+/* ── 通栏页头（同 stock-page.css 的 .sk-bar）── */
+.bar {
+  padding: 6px 20px 0;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  flex: 0 0 auto;
+}
+.bar-row { display: flex; align-items: center; gap: 16px; min-height: 46px; }
+.bar h1 { margin: 0; font-size: 16px; font-weight: 600; color: var(--fui-text-1); letter-spacing: -.2px; }
+.bar .desc { margin: 2px 0 0; font-size: 11.5px; color: var(--fui-text-3); white-space: nowrap; }
+.chips {
+  flex: 1; display: flex; align-items: center; gap: 18px; min-width: 0; overflow: hidden;
+  padding-left: 20px; margin-left: 4px; border-left: 1px solid var(--fui-stroke-2); font-size: 12.5px;
+}
+.chip { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.chip-l { font-size: 11.5px; font-weight: 500; color: var(--fui-text-3); }
+.chip-v { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 700; color: var(--fui-text-1); }
+.chip-v.is-danger { color: var(--fui-danger-fg); }
+.chip-v.is-warn { color: var(--fui-warning-fg); }
+.chip-v.is-ok { color: var(--fui-success-fg); }
+.actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+/* 页签（同 PageTabs.vue） */
+.tabs { display: flex; align-items: flex-end; gap: 4px; }
+.tab {
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  height: 36px; padding: 0 12px; border: none; border-radius: 4px 4px 0 0; background: transparent;
+  font: inherit; font-size: 13px; color: var(--fui-text-2); cursor: pointer; white-space: nowrap;
+}
+.tab:hover { color: var(--fui-text-1); background: var(--fui-neutral-hover); }
+.tab.on { color: var(--fui-text-1); font-weight: 600; }
+.tab.on::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--fui-brand); }
+.tab-count {
+  min-width: 18px; height: 18px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 9999px; font-family: var(--fui-font-number); font-size: 11px; font-weight: 600;
+  background: var(--fui-warning-bg); color: var(--fui-warning-fg);
+}
+
+/* ── 内容区：卡片网格，整页滚动 ── */
+.body { flex: 1; min-height: 0; overflow: auto; padding: 14px 20px 20px; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.grid > .wide { grid-column: 1 / -1; }
+
+.card {
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg, 8px);
+  box-shadow: var(--fui-shadow-subtle); overflow: hidden; display: flex; flex-direction: column;
+}
+.card.is-alert { border-color: var(--fui-warning-stroke); }
+.card.is-danger { border-color: var(--fui-danger-stroke); }
+.card-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 9px 16px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
+}
+.card-head h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--fui-text-1); }
+.card-head p { margin: 1px 0 0; font-size: 11px; color: var(--fui-text-3); }
+.card-head .right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.card-scroll { max-height: 296px; overflow: auto; }
+.card-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 7px 16px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2);
+  font-size: 11.5px; color: var(--fui-text-3);
+}
+.card-body { padding: 14px 16px; }
+
+/* 表格（同 .sk-table） */
+table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.t th {
+  position: sticky; top: 0; z-index: 1; padding: 7px 12px; text-align: left; white-space: nowrap;
+  background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-3); font-size: 11px; font-weight: 600;
+}
+table.t td { padding: 7px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); white-space: nowrap; }
+table.t tbody tr { cursor: pointer; }
+table.t tbody tr:hover { background: var(--fui-neutral-hover); }
+table.t .num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+table.t .ctr { text-align: center; }
+table.t .muted { color: var(--fui-text-3); }
+table.t .strong { font-weight: 600; color: var(--fui-text-1); }
+.c-danger { color: var(--fui-danger-fg) !important; }
+.c-warn { color: var(--fui-warning-fg) !important; }
+.lnk { color: var(--fui-brand); }
+.batch {
+  display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 4px;
+  font-family: var(--fui-font-number); font-size: 11px; font-weight: 600;
+  border: 1px solid var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand);
+}
+.batch--df { border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
+th.sortable { cursor: pointer; }
+th.sortable:hover { color: var(--fui-text-1); }
+th.sortable.on { color: var(--fui-brand); }
+
+.empty {
+  min-height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; color: var(--fui-text-3); font-size: 12.5px; padding: 16px; text-align: center;
+}
+.empty strong { color: var(--fui-text-1); font-size: 13.5px; }
+.empty .ok { font-size: 20px; color: var(--fui-success-fg); line-height: 1; }
+.off-mask { min-height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--fui-text-3); font-size: 12.5px; }
+
+/* DF 卡片 */
+.ratio-line { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.ratio-big { font-family: var(--fui-font-number); font-size: 26px; font-weight: 700; color: var(--fui-text-1); letter-spacing: -.5px; }
+.ratio-big.c-warn { color: var(--fui-warning-fg); }
+.ratio-sub { font-size: 12px; color: var(--fui-text-3); }
+.meter { position: relative; height: 8px; border-radius: 4px; background: var(--fui-neutral-bg-4, var(--fui-neutral-bg-3)); margin: 4px 0 18px; }
+.meter > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--fui-brand); }
+.meter > i.is-warn { background: var(--fui-warning-fg); }
+.meter .mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--fui-text-2); }
+.meter .mark span { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); font-size: 10.5px; color: var(--fui-text-3); white-space: nowrap; }
+table.t.plain tbody tr { cursor: default; }
+table.t.plain tbody tr:hover { background: none; }
+.card-body table.t { border: 1px solid var(--fui-stroke-2); border-radius: 4px; }
+
+/* 规则卡片 */
+.rules { display: flex; flex-direction: column; }
+.rule {
+  display: grid; grid-template-columns: 40px 1fr; gap: 4px 12px; align-items: start;
+  padding: 12px 16px; border-bottom: 1px solid var(--fui-stroke-subtle);
+}
+.rule:last-child { border-bottom: none; }
+.rule-title { font-size: 13px; font-weight: 600; color: var(--fui-text-1); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; line-height: 26px; }
+.rule-title .inp { width: 64px; height: 26px; font-size: 12.5px; }
+.rule-title .unit { font-weight: 400; color: var(--fui-text-2); }
+.rule-desc { grid-column: 2; font-size: 11.5px; line-height: 1.6; color: var(--fui-text-3); }
+.rule.is-off .rule-title { color: var(--fui-text-3); }
+.switch { position: relative; width: 34px; height: 18px; margin-top: 4px; border-radius: 9999px; border: 1px solid var(--fui-stroke-1); background: var(--fui-neutral-bg-1); cursor: pointer; padding: 0; }
+.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--fui-text-3); transition: transform .12s ease; }
+.switch.on { background: var(--fui-brand); border-color: var(--fui-brand); }
+.switch.on::after { transform: translateX(16px); background: var(--fui-on-brand, #fff); }
+.switch:disabled { opacity: .55; cursor: not-allowed; }
+.lock { font-size: 10.5px; font-weight: 500; color: var(--fui-text-3); background: var(--fui-neutral-bg-3); border-radius: 3px; padding: 0 5px; line-height: 17px; }
+.rules-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); }
+.rules-foot .hint { flex: 1; font-size: 11.5px; color: var(--fui-text-3); }
+.dirty { color: var(--fui-warning-fg); font-weight: 600; }
+
+.demo-flag {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 3px;
+  font-size: 10.5px; font-weight: 600; background: var(--fui-warning-bg); color: var(--fui-warning-fg); border: 1px dashed var(--fui-warning-stroke);
+}
+.toast {
+  position: fixed; right: 20px; bottom: 20px; z-index: 120; padding: 10px 14px; border-radius: 6px;
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); box-shadow: var(--fui-shadow-flyout, 0 8px 16px rgba(0,0,0,.14));
+  font-size: 12.5px; max-width: 420px; opacity: 0; transform: translateY(6px); transition: opacity .15s, transform .15s; pointer-events: none;
+}
+.toast.on { opacity: 1; transform: none; }
+.toast b { display: block; margin-bottom: 2px; color: var(--fui-text-1); }
+.pt-bar select { height: 24px; font-size: 12px; border: 1px solid var(--fui-stroke-1); border-radius: 4px; background: var(--fui-neutral-bg-1); color: var(--fui-text-1); }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>库存预警页签</h1>
+  <span class="pt-milestone">demo v1 · 2026-10-01</span>
+  <span class="pt-spacer"></span>
+  <label style="font-size:12px;color:var(--fui-text-3)">样本
+    <select id="sampleSel" onchange="state.sample=this.value;render()">
+      <option value="demo">演示数据（含负库存、呆滞）</option>
+      <option value="prod">生产库现状（10-01）</option>
+    </select>
+  </label>
+  <label style="font-size:12px;color:var(--fui-text-3)">账号
+    <select id="roleSel" onchange="state.role=this.value;render()">
+      <option value="admin">管理员</option>
+      <option value="approver">能看成本、非管理员</option>
+      <option value="staff">普通账号（不能看成本）</option>
+    </select>
+  </label>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换明暗</a>
+  <a href="index.html">← 返回原型目录</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab active" data-screen="s-page">① 库存预警页签</button>
+  <button class="pt-tab" data-screen="s-notes">② 设计说明 / 待定</button>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     ① 库存预警页签  /stock?tab=alerts
+     ══════════════════════════════════════════════════════════════════ -->
+<div class="pt-screen active" id="s-page" style="padding:0">
+  <div class="app">
+    <header class="bar">
+      <div class="bar-row">
+        <div>
+          <h1>库存管理</h1>
+          <p class="desc">负库存、呆滞、DF 混池、低库存 · 规则在本页最下方</p>
+        </div>
+        <div class="chips" id="chips"></div>
+        <div class="actions">
+          <button class="btn" onclick="toast('导出 Excel', '负库存、呆滞、低库存各一个工作表')">导出 Excel</button>
+        </div>
+      </div>
+      <nav class="tabs" role="tablist">
+        <button class="tab" onclick="toast('切到库存台账', '/stock')">库存台账</button>
+        <button class="tab" onclick="toast('切到盘点单', '/stock?tab=counts')">盘点单</button>
+        <button class="tab" onclick="toast('切到进销存汇总', '/stock?tab=report')">进销存汇总</button>
+        <button class="tab on" id="alertTab">库存预警</button>
+      </nav>
+    </header>
+
+    <div class="body">
+      <div class="grid" id="grid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     ② 设计说明
+     ══════════════════════════════════════════════════════════════════ -->
+<div class="pt-screen" id="s-notes">
+  <div class="pt-note">
+    <strong>来源</strong>：M6 原型 <code>m6-reports.html</code> 的「预警看板」四块（负库存、DF 混池占比、呆滞库存、预警规则）。
+    原型备注说「不单独做看板、挂在台账顶部」，<strong>用户 2026-10-01 改为单独做成页签，规则也放进这一页</strong>。
+  </div>
+
+  <div class="pt-note">
+    <strong>这一版的做法</strong>
+    <ul>
+      <li>「库存管理」第四个页签「库存预警」（<code>/stock?tab=alerts</code>）。页签角标 = <strong>负库存 + 呆滞 + 低库存（开启时）的项数</strong>；DF 占比不是「项」，不计入角标，超阈值时卡片转警告色、页头标黄。</li>
+      <li>四张卡片按原型 2 × 2 排：负库存｜DF 混池；呆滞｜预警规则。打开低库存后多一张「低库存」卡片，规则卡片移到最下方通栏。</li>
+      <li>每一行点进去都是出入库流水页（带编号 / 色号 / 仓库）；呆滞卡片底部「在台账中查看」= 台账筛「仅呆滞」。</li>
+      <li><strong>负库存</strong>：列出结存 &lt; 0 的格子 + 最近一次出库（日期、单号）。原型说成因只会是「超卖放行」或「入库漏审」，看流水就能判断。规则<strong>始终开启、不能关</strong>——负数说明账实已经对不上，不该被静音。</li>
+      <li><strong>DF 混池</strong>：结存数量占比（按绝对值）+ 阈值刻度；下面按三种口径对比 DF 与实批次：结存数量、编号数、本月入库。</li>
+      <li><strong>呆滞</strong>：口径与 M6 已实现的一致——结存大于 0、超过 N 天没有销售出库，从没卖过的从第一笔流水算。可按停滞天数或占用资金排序。占用资金按看成本权限隐藏。</li>
+      <li><strong>预警规则</strong>：改完点「保存规则」才生效（一次改几个阈值不会每改一格就刷一次列表）；非管理员只能看不能改，沿用负库存策略的权限。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note pt-note--warn">
+    <strong>需要你定的</strong>
+    <ol style="margin:6px 0 0;padding-left:18px;line-height:1.8">
+      <li><strong>台账顶部现在的「负库存 N 项」「呆滞 N 项」提示</strong>：A. 保留，点了还是在台账里筛（推荐，日常看库存顺带看到）；B. 改成点了跳到「库存预警」页签；C. 去掉，只留页签角标。</li>
+      <li><strong>设置页里 M6 加的「呆滞库存」卡片</strong>：规则搬到这一页后，设置页那张<strong>删掉</strong>，避免两处都能改（推荐）。负库存策略、价位不动。</li>
+      <li><strong>DF 占比超阈值时，采购入库页顶部要不要常驻一行提示？</strong> 原型的建议是要——DF 多是因为入库时没选批次，提示放在入库审核那里才管用。</li>
+      <li><strong>低库存的口径</strong>：这一版按<strong>编号合计</strong>（不分色号）、只看<strong>近 N 天卖过</strong>的编号（N 可设，默认 90），含已经卖空的（结存 0）。阈值按各编号自己的单位（片 / 平方 / 件），一个阈值通用。原型说默认关闭，这里也默认关。</li>
+      <li><strong>导出 Excel</strong> 要不要？演示里放了一个，导出三张表。</li>
+    </ol>
+  </div>
+
+  <div class="pt-note pt-note--alt">
+    <strong>正式实现要动的</strong>
+    <ul>
+      <li>后端：<code>app_settings.stock_alert_rules</code>（DF 开关 + 阈值、呆滞开关、低库存开关 + 阈值 + 近 N 天）；呆滞天数沿用已有的 <code>stock_stale_days</code>。
+        新接口 <code>GET /api/stock/alerts</code> 一次返回四块数据 + 规则（成本字段统一脱敏），<code>PUT /api/stock/alert-rules</code> 只给管理员。</li>
+      <li>负库存行的「最近出库」：按格子取最近一笔出库流水（销售出库 / 采购退货 / 盘亏），带来源单号。</li>
+      <li>前端：<code>StockView</code> 加页签 + 新组件 <code>StockAlertPanel.vue</code>；角标数从同一个接口来。</li>
+      <li>测试：规则读写与校验、非管理员 403、低库存口径（含卖空的、排除很久没卖的）、关闭的规则不计入角标、成本脱敏。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note pt-note--alt">
+    <strong>样本说明</strong>：编号、规格、品牌、平均成本取自 <code>procurement.db</code>（只读）。
+    「演示数据」里的<strong>负库存两行、呆滞的日期、停滞天数是改过的</strong>——生产库 10-01 没有负库存，数据都在 9 月，按 90 天算也没有呆滞。
+    切到「生产库现状」可以看空状态。
+  </div>
+</div>
+
+<div class="toast" id="toast"><b></b><span></span></div>
+
+<script>
+const TODAY = '2026-10-01'
+const dayDiff = d => Math.round((Date.parse(TODAY) - Date.parse(d)) / 86400000)
+const shift = n => new Date(Date.parse(TODAY) + n * 86400000).toISOString().slice(0, 10)
+
+/* 结存格子：生产库 10-01 的真实结存。cost = 批次加权平均入库成本（分），null = 找不到 */
+const PROD = [
+  { code: '126M05', brand: '陶壹馬', spec: '600*1200', unit: '片', color: 'DF', qty: 2,   lastSale: '2026-09-29', firstMv: '2026-09-24', cost: 4200 },
+  { code: '18563',  brand: '',       spec: '800*800',  unit: '片', color: 'DF', qty: 84,  lastSale: '2026-09-23', firstMv: '2026-09-21', cost: null },
+  { code: '18563',  brand: '',       spec: '800*800',  unit: '片', color: 'A2', qty: 46,  lastSale: '2026-09-29', firstMv: '2026-09-21', cost: 2000 },
+  { code: '21568',  brand: '',       spec: '600*1200', unit: '片', color: 'A5', qty: 120, lastSale: null,         firstMv: '2026-09-23', cost: 2560 },
+  { code: '48006',  brand: '路易多拉', spec: '400*800', unit: '片', color: 'A2', qty: 123, lastSale: '2026-09-29', firstMv: '2026-09-22', cost: 460 },
+  { code: '48006',  brand: '路易多拉', spec: '400*800', unit: '片', color: '1',  qty: 97,  lastSale: '2026-09-29', firstMv: '2026-09-21', cost: 460 },
+  { code: '48200',  brand: '路易多拉', spec: '400*800', unit: '片', color: '2',  qty: 200, lastSale: '2026-09-30', firstMv: '2026-09-21', cost: 460 },
+  { code: '84300',  brand: '路易多拉', spec: '400*800', unit: '片', color: 'X2', qty: 63,  lastSale: '2026-09-23', firstMv: '2026-09-22', cost: 460 },
+  { code: 'NT612Y03', brand: '',     spec: '600*1200', unit: '片', color: '12', qty: 80,  lastSale: null,         firstMv: '2026-09-23', cost: 3250 },
+  { code: 'SG1533', brand: '',       spec: '150*150',  unit: '片', color: 'DF', qty: 120, lastSale: null,         firstMv: '2026-09-23', cost: 200 },
+]
+/* 生产库：最近一次出库 */
+const PROD_LAST_OUT = {
+  '18563|DF': ['2026-09-23', 'XSCKD-20260923-0002'], '84300|X2': ['2026-09-23', 'XSCKD-20260923-0001'],
+}
+/* 卖过的编号（低库存口径：编号合计、近 N 天卖过）。NT612D01 已经卖空 */
+const PROD_SOLD = [
+  { code: 'NT612D01', spec: '600*1200', unit: '片', qty: 0,   lastSale: '2026-09-30' },
+  { code: '126M05',   spec: '600*1200', unit: '片', qty: 2,   lastSale: '2026-09-29' },
+  { code: '84300',    spec: '400*800',  unit: '片', qty: 63,  lastSale: '2026-09-23' },
+  { code: '18563',    spec: '800*800',  unit: '片', qty: 130, lastSale: '2026-09-29' },
+  { code: '48200',    spec: '400*800',  unit: '片', qty: 200, lastSale: '2026-09-30' },
+  { code: '48006',    spec: '400*800',  unit: '片', qty: 220, lastSale: '2026-09-29' },
+]
+const PROD_MONTH_IN = { df: 192, batch: 1524 } // 9 月采购入库
+
+/* 演示数据：同样的编号，改了日期和两行结存（见设计说明） */
+function demoCells() {
+  const cells = PROD.map(c => ({ ...c }))
+  const set = (code, color, patch) => Object.assign(cells.find(c => c.code === code && c.color === color), patch)
+  set('18563', 'DF', { qty: -12, lastSale: '2026-09-29' })
+  set('84300', 'X2', { qty: -4 })
+  set('21568', 'A5', { firstMv: shift(-186) })
+  set('NT612Y03', '12', { firstMv: shift(-152) })
+  set('SG1533', 'DF', { firstMv: shift(-118) })
+  set('48200', '2', { lastSale: shift(-97) })
+  return cells
+}
+const DEMO_LAST_OUT = {
+  '18563|DF': ['2026-09-29', 'XSCKD-20260929-0001'], '84300|X2': ['2026-09-23', 'XSCKD-20260923-0001'],
+}
+
+const state = {
+  sample: 'demo', role: 'admin', staleSort: 'days',
+  rules: { dfOn: true, dfPct: 40, staleOn: true, staleDays: 90, lowOn: false, lowQty: 20, lowDays: 90 },
+  draft: null,
+}
+state.draft = { ...state.rules }
+
+const fmtQty = v => (v < 0 ? '−' : '') + Math.abs(v).toLocaleString('zh-CN')
+const fmtYuan = c => '¥' + (c / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const canCost = () => state.role !== 'staff'
+const isAdmin = () => state.role === 'admin'
+const batch = c => `<span class="batch${c === 'DF' ? ' batch--df' : ''}">${c}</span>`
+
+function data() {
+  const cells = state.sample === 'demo' ? demoCells() : PROD
+  const lastOut = state.sample === 'demo' ? DEMO_LAST_OUT : PROD_LAST_OUT
+  const r = state.rules
+  const negative = cells.filter(c => c.qty < 0).map(c => ({ ...c, out: lastOut[`${c.code}|${c.color}`] }))
+  const stale = cells.filter(c => c.qty > 0).map(c => {
+    const since = c.lastSale || c.firstMv
+    return { ...c, idle: dayDiff(since), value: c.cost == null ? null : Math.round(c.qty * c.cost) }
+  }).filter(c => c.idle >= r.staleDays)
+  stale.sort(state.staleSort === 'days' ? (a, b) => b.idle - a.idle : (a, b) => (b.value ?? -1) - (a.value ?? -1))
+  const abs = cells.reduce((s, c) => s + Math.abs(c.qty), 0)
+  const dfAbs = cells.filter(c => c.color === 'DF').reduce((s, c) => s + Math.abs(c.qty), 0)
+  const pos = cells.filter(c => c.qty > 0)
+  const df = {
+    ratio: abs ? dfAbs / abs : 0,
+    qty: [cells.filter(c => c.color === 'DF').reduce((s, c) => s + c.qty, 0), cells.filter(c => c.color !== 'DF').reduce((s, c) => s + c.qty, 0)],
+    goods: [new Set(pos.filter(c => c.color === 'DF').map(c => c.code)).size, new Set(pos.filter(c => c.color !== 'DF').map(c => c.code)).size],
+    monthIn: [PROD_MONTH_IN.df, PROD_MONTH_IN.batch],
+  }
+  // 低库存：演示数据里结存按格子改过，编号合计重新算
+  const sold = PROD_SOLD.map(g => ({ ...g, qty: cells.filter(c => c.code === g.code).reduce((s, c) => s + c.qty, 0) }))
+  const low = sold.filter(g => dayDiff(g.lastSale) <= r.lowDays && g.qty < r.lowQty).sort((a, b) => a.qty - b.qty)
+  return { negative, stale, df, low }
+}
+
+function render() {
+  const d = data()
+  const r = state.rules
+  const dfOver = r.dfOn && d.df.ratio * 100 > r.dfPct
+  const staleCount = r.staleOn ? d.stale.length : 0
+  const lowCount = r.lowOn ? d.low.length : 0
+  const badge = d.negative.length + staleCount + lowCount
+  const staleValue = d.stale.reduce((s, c) => s + (c.value ?? 0), 0)
+
+  document.getElementById('alertTab').innerHTML = `<span>库存预警</span>${badge ? `<span class="tab-count">${badge}</span>` : ''}`
+
+  document.getElementById('chips').innerHTML = [
+    `<div class="chip"><span class="chip-l">负库存</span><span class="chip-v ${d.negative.length ? 'is-danger' : 'is-ok'}">${d.negative.length}</span><span class="chip-l">项</span></div>`,
+    r.staleOn ? `<div class="chip"><span class="chip-l">呆滞</span><span class="chip-v ${staleCount ? 'is-warn' : 'is-ok'}">${staleCount}</span><span class="chip-l">项${canCost() && staleCount ? ' · ' + fmtYuan(staleValue).replace(/\.\d+$/, '') : ''}</span></div>` : '',
+    r.dfOn ? `<div class="chip"><span class="chip-l">DF 占比</span><span class="chip-v ${dfOver ? 'is-warn' : ''}">${(d.df.ratio * 100).toFixed(1)}%</span><span class="chip-l">阈值 ${r.dfPct}%</span></div>` : '',
+    r.lowOn ? `<div class="chip"><span class="chip-l">低库存</span><span class="chip-v ${lowCount ? 'is-warn' : 'is-ok'}">${lowCount}</span><span class="chip-l">个编号</span></div>` : '',
+  ].join('')
+
+  const demoFlag = state.sample === 'demo' ? ' <span class="demo-flag">演示数据</span>' : ''
+
+  /* 1. 负库存 */
+  const negCard = `
+    <section class="card${d.negative.length ? ' is-danger' : ''}">
+      <div class="card-head">
+        <div><h3>负库存${demoFlag}</h3><p>账上是负数，实物一定对不上 · 始终开启</p></div>
+        <div class="right"><span class="pill ${d.negative.length ? 'pill--pending' : 'pill--done'}" style="${d.negative.length ? 'background:var(--fui-danger-bg);color:var(--fui-danger-fg);border-color:var(--fui-danger-stroke)' : ''}">${d.negative.length} 项</span></div>
+      </div>
+      ${d.negative.length ? `
+      <div class="card-scroll"><table class="t">
+        <thead><tr><th>编号</th><th class="ctr">色号</th><th>仓库</th><th class="num">结存</th><th>最近出库</th></tr></thead>
+        <tbody>${d.negative.map(c => `
+          <tr onclick="toast('出入库流水', '/stock/ledger?code=${c.code}&colorCode=${c.color}')">
+            <td class="strong">${c.code}</td><td class="ctr">${batch(c.color)}</td><td class="muted">渝北仓库</td>
+            <td class="num strong c-danger">${fmtQty(c.qty)}</td>
+            <td class="muted">${c.out ? `${c.out[0].slice(5)} <span class="lnk">${c.out[1]}</span>` : '—'}</td>
+          </tr>`).join('')}
+        </tbody></table></div>
+      <div class="card-foot"><span>成因只会是两种：超卖放行，或入库漏审。点一行看完整流水判断是哪一种</span></div>`
+      : `<div class="empty"><span class="ok">✓</span><strong>没有负库存</strong><span>当前负库存策略：严格禁止</span></div>`}
+    </section>`
+
+  /* 2. DF */
+  const pct = d.df.ratio * 100
+  const dfCard = `
+    <section class="card${dfOver ? ' is-alert' : ''}">
+      <div class="card-head">
+        <div><h3>DF 混池占比</h3><p>过高说明入库时没选批次，批次管理名存实亡</p></div>
+        <div class="right">${r.dfOn ? `<span class="pill ${dfOver ? 'pill--pending' : 'pill--done'}">${dfOver ? '超过阈值' : '正常'}</span>` : '<span class="pill pill--draft pill--plain">已关闭</span>'}</div>
+      </div>
+      <div class="card-body">
+        <div class="ratio-line">
+          <span class="ratio-big ${dfOver ? 'c-warn' : ''}">${pct.toFixed(1)}%</span>
+          <span class="ratio-sub">结存数量里 DF 的占比（按绝对值）${r.dfOn ? ` · 阈值 ${r.dfPct}%` : ''}</span>
+        </div>
+        <div class="meter"><i class="${dfOver ? 'is-warn' : ''}" style="width:${Math.min(100, pct)}%"></i>${r.dfOn ? `<span class="mark" style="left:${r.dfPct}%"><span>${r.dfPct}%</span></span>` : ''}</div>
+        <table class="t plain">
+          <thead><tr><th>口径</th><th class="num">DF</th><th class="num">实批次</th><th class="num">DF 占比</th></tr></thead>
+          <tbody>
+            ${[['结存数量', d.df.qty], ['在库编号数', d.df.goods], ['本月采购入库', d.df.monthIn]].map(([label, v]) => `
+              <tr><td>${label}</td><td class="num">${fmtQty(v[0])}</td><td class="num">${fmtQty(v[1])}</td>
+              <td class="num muted">${v[0] + v[1] ? (v[0] / (v[0] + v[1]) * 100).toFixed(1) + '%' : '—'}</td></tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div class="card-foot"><span>DF 是给「确实没有色号」的货兜底的，不是为了省事。这是运营纪律问题，系统只能让它可见</span></div>
+    </section>`
+
+  /* 3. 呆滞 */
+  const sortTh = (key, label, extra = '') => `<th class="num sortable${state.staleSort === key ? ' on' : ''}" onclick="state.staleSort='${key}';render()" ${extra}>${label}${state.staleSort === key ? ' ↓' : ''}</th>`
+  const staleCard = `
+    <section class="card${r.staleOn && staleCount ? ' is-alert' : ''}">
+      <div class="card-head">
+        <div><h3>呆滞库存${demoFlag}</h3><p>结存大于 0、超过 ${r.staleDays} 天没有销售出库</p></div>
+        <div class="right">${r.staleOn ? `<span class="pill ${staleCount ? 'pill--pending' : 'pill--done'}">${staleCount} 项${canCost() && staleCount ? ' · ' + fmtYuan(staleValue) : ''}</span>` : '<span class="pill pill--draft pill--plain">已关闭</span>'}</div>
+      </div>
+      ${!r.staleOn ? `<div class="off-mask"><strong style="color:var(--fui-text-2)">呆滞预警已关闭</strong><span>在「预警规则」里打开</span></div>`
+      : staleCount ? `
+      <div class="card-scroll"><table class="t">
+        <thead><tr><th>编号</th><th class="ctr">色号</th><th>规格</th><th class="num">结存</th>
+          ${canCost() ? sortTh('value', '占用资金') : ''}${sortTh('days', '停滞天数')}<th>起算</th></tr></thead>
+        <tbody>${d.stale.map(c => `
+          <tr onclick="toast('出入库流水', '/stock/ledger?code=${c.code}&colorCode=${c.color}')">
+            <td class="strong">${c.code}</td><td class="ctr">${batch(c.color)}</td><td>${c.spec}</td>
+            <td class="num">${fmtQty(c.qty)}</td>
+            ${canCost() ? `<td class="num ${c.value == null ? 'muted' : ''}" ${c.value == null ? 'title="找不到入库成本（多为期初建账的货）"' : ''}>${c.value == null ? '—' : fmtYuan(c.value)}</td>` : ''}
+            <td class="num ${c.idle >= r.staleDays * 1.5 ? 'c-danger' : 'c-warn'}">${c.idle} 天</td>
+            <td class="muted">${c.lastSale ? `最近卖出 ${c.lastSale.slice(5)}` : `从没卖过 · 入库 ${c.firstMv.slice(5)}`}</td>
+          </tr>`).join('')}
+        </tbody></table></div>
+      <div class="card-foot"><span>${canCost() ? '占用资金 = 结存 × 批次加权平均入库成本' : '占用资金需要「审核采购入库」权限才能看'}</span><a class="lnk" style="cursor:pointer" onclick="toast('库存台账 · 仅呆滞', '/stock?scope=stale')">在台账中查看 →</a></div>`
+      : `<div class="empty"><span class="ok">✓</span><strong>没有呆滞库存</strong><span>所有有结存的批次在 ${r.staleDays} 天内都卖出过，或入库还不到 ${r.staleDays} 天</span></div>`}
+    </section>`
+
+  /* 4. 低库存（开启时才有） */
+  const lowCard = r.lowOn ? `
+    <section class="card${lowCount ? ' is-alert' : ''}">
+      <div class="card-head">
+        <div><h3>低库存${demoFlag}</h3><p>近 ${r.lowDays} 天卖过、编号合计结存低于 ${r.lowQty}（按各自单位）</p></div>
+        <div class="right"><span class="pill ${lowCount ? 'pill--pending' : 'pill--done'}">${lowCount} 个编号</span></div>
+      </div>
+      ${lowCount ? `
+      <div class="card-scroll"><table class="t">
+        <thead><tr><th>编号</th><th>规格</th><th class="num">结存</th><th>单位</th><th>最近卖出</th></tr></thead>
+        <tbody>${d.low.map(g => `
+          <tr onclick="toast('库存台账', '/stock?search=${g.code}')">
+            <td class="strong">${g.code}</td><td>${g.spec}</td>
+            <td class="num strong ${g.qty <= 0 ? 'c-danger' : 'c-warn'}">${fmtQty(g.qty)}</td><td class="muted">${g.unit}</td>
+            <td class="muted">${g.lastSale.slice(5)}（${dayDiff(g.lastSale)} 天前）</td>
+          </tr>`).join('')}
+        </tbody></table></div>
+      <div class="card-foot"><span>结存 0 的是已经卖空的；很久没卖的编号不列，免得一堆不会再进货的老款把真正要补的淹掉</span></div>`
+      : `<div class="empty"><span class="ok">✓</span><strong>没有低库存的编号</strong></div>`}
+    </section>` : ''
+
+  /* 5. 规则 */
+  const dr = state.draft
+  const dis = isAdmin() ? '' : 'disabled'
+  const dirty = JSON.stringify(dr) !== JSON.stringify(state.rules)
+  const rulesCard = `
+    <section class="card${r.lowOn ? ' wide' : ''}" id="rulesCard">
+      <div class="card-head">
+        <div><h3>预警规则</h3><p>全局生效，不分仓库、不分客户</p></div>
+        <div class="right">${isAdmin() ? '' : '<span class="lock">只有管理员能改</span>'}</div>
+      </div>
+      <div class="rules" style="${r.lowOn ? 'display:grid;grid-template-columns:1fr 1fr' : ''}">
+        <div class="rule">
+          <button class="switch on" disabled title="始终开启"></button>
+          <div class="rule-title">负库存：出现即提醒 <span class="lock">始终开启</span></div>
+          <div class="rule-desc">不设阈值。负数说明账实已经对不上，不能关掉。拦不拦出库由「负库存策略」决定（参数设置）。</div>
+        </div>
+        <div class="rule${dr.dfOn ? '' : ' is-off'}">
+          <button class="switch${dr.dfOn ? ' on' : ''}" ${dis} onclick="state.draft.dfOn=!state.draft.dfOn;render()"></button>
+          <div class="rule-title">DF 混池占比超过 <input class="inp tnum" ${dis} value="${dr.dfPct}" onchange="setDraft('dfPct', this.value, 1, 100)"> <span class="unit">%</span></div>
+          <div class="rule-desc">按结存数量算。超过时卡片和页头标黄（不计入页签角标）。</div>
+        </div>
+        <div class="rule${dr.staleOn ? '' : ' is-off'}">
+          <button class="switch${dr.staleOn ? ' on' : ''}" ${dis} onclick="state.draft.staleOn=!state.draft.staleOn;render()"></button>
+          <div class="rule-title">呆滞：超过 <input class="inp tnum" ${dis} value="${dr.staleDays}" onchange="setDraft('staleDays', this.value, 1, 3650)"> <span class="unit">天没有销售出库</span></div>
+          <div class="rule-desc">从最近一次销售出库算起；从没卖过的，从这批货第一次入库算起。采购退货、盘亏不算「卖得动」。</div>
+        </div>
+        <div class="rule${dr.lowOn ? '' : ' is-off'}">
+          <button class="switch${dr.lowOn ? ' on' : ''}" ${dis} onclick="state.draft.lowOn=!state.draft.lowOn;render()"></button>
+          <div class="rule-title">低库存：近 <input class="inp tnum" ${dis} value="${dr.lowDays}" onchange="setDraft('lowDays', this.value, 1, 3650)"> <span class="unit">天卖过、结存低于</span> <input class="inp tnum" ${dis} value="${dr.lowQty}" onchange="setDraft('lowQty', this.value, 0, 1e6)"></div>
+          <div class="rule-desc">按编号合计、各自的单位。默认关闭：几千个档案里只有几百个动过，全开会被无意义的提醒淹掉。</div>
+        </div>
+      </div>
+      ${isAdmin() ? `<div class="rules-foot">
+        <span class="hint">${dirty ? '<span class="dirty">有未保存的修改</span>' : '改完点保存才生效'}</span>
+        <button class="btn" ${dirty ? '' : 'disabled'} onclick="state.draft={...state.rules};render()">撤销</button>
+        <button class="btn btn-primary" ${dirty ? '' : 'disabled'} onclick="saveRules()">保存规则</button>
+      </div>` : ''}
+    </section>`
+
+  document.getElementById('grid').innerHTML = negCard + dfCard + staleCard + lowCard + rulesCard
+}
+
+function setDraft(key, value, min, max) {
+  const n = Number(value)
+  if (!Number.isFinite(n) || n < min || n > max || (key !== 'lowQty' && !Number.isInteger(n))) {
+    toast('数值无效', `应在 ${min} ~ ${max} 之间`)
+  } else {
+    state.draft[key] = n
+  }
+  render()
+}
+function saveRules() {
+  state.rules = { ...state.draft }
+  render()
+  toast('已保存', '预警规则立即生效，列表与角标已刷新')
+}
+
+let toastTimer
+function toast(title, text) {
+  const el = document.getElementById('toast')
+  el.querySelector('b').textContent = title
+  el.querySelector('span').textContent = text || ''
+  el.classList.add('on')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => el.classList.remove('on'), 2200)
+}
+
+document.querySelectorAll('.pt-tab').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.pt-tab').forEach(x => x.classList.toggle('active', x === b))
+  document.querySelectorAll('.pt-screen').forEach(s => s.classList.toggle('active', s.id === b.dataset.screen))
+})
+/* 无头截图用：?s=s-notes 直达说明页，?sample=prod / ?role=staff / ?low=1 */
+const qs = new URLSearchParams(location.search)
+if (qs.get('sample')) { state.sample = qs.get('sample'); document.getElementById('sampleSel').value = state.sample }
+if (qs.get('role')) { state.role = qs.get('role'); document.getElementById('roleSel').value = state.role }
+if (qs.get('low')) { state.rules.lowOn = true; state.draft = { ...state.rules } }
+if (qs.get('s')) document.querySelector(`.pt-tab[data-screen="${qs.get('s')}"]`)?.click()
+render()
+</script>
+</body>
+</html>

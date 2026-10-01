@@ -11,6 +11,9 @@ import type {
 } from '../../types'
 import type { PurchaseOrderFilterState } from '../../composables/purchase/usePurchaseOrders'
 import type { ConversionDisplay, ConvertibleRow } from '../../domain/specConversion'
+import { useColorLabel } from '../../composables/useColorLabel'
+
+const { colorLabel } = useColorLabel()
 
 const props = defineProps<{
   orders: PurchaseOrder[]
@@ -546,7 +549,7 @@ const pageTotals = computed(() => ({
                             {{ item.spec || '—' }}<template v-if="item.unit"> · {{ item.unit }}</template>
                           </td>
                           <!-- 色号（批次号）：同编号不同色号有色差，提货时要对得上 -->
-                          <td class="po-item-color tnum" :title="item.colorCode || ''">{{ item.colorCode || '—' }}</td>
+                          <td class="po-item-color tnum" :title="colorLabel(item.colorCode)">{{ colorLabel(item.colorCode) || '—' }}</td>
                           <td>
                             <div class="po-item-progress">
                               <div class="po-progress-track" :class="`is-${itemState(item)}`">

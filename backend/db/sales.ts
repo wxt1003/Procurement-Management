@@ -17,6 +17,7 @@
 import {
   type SalesOrderFilters,
   type SalesOrderInput,
+  type SalesPaymentInput,
 } from '../models'
 import {
   type AppDatabase,
@@ -49,6 +50,7 @@ import {
   normalizeColorCode,
   postStockMovement,
 } from './stock'
+import { displayColorCode } from './stockAlertRules'
 
 export const SALES_SOURCE_TYPE = 'sales_order_item'
 
@@ -56,6 +58,14 @@ export const SALES_SOURCE_TYPE = 'sales_order_item'
 const SALES_OUT_PREFIX = 'XSCKD'
 /** 销售退货。`getDebtSalesOrders` 已经在认这个前缀，欠款那边不用改 */
 export const SALES_RETURN_PREFIX = 'XSTHD'
+
+/**
+ * 作废单号段（2026-10-01 用户提出）。草稿不占正式号段，所以作废的草稿原来没有单号，
+ * 列表里显示成「草稿 · 未分配」，看着像还是草稿。现在作废那一刻给它一个**独立号段**的号：
+ * 出库 XSZF-日期-序号，退货 XSTZF-日期-序号。
+ * 不能占 XSCKD / XSTHD：那两个号段「过账才分配、连续无空洞」，作废单混进去已过账的单号中间就断号了。
+ */
+const VOID_PREFIX: Record<string, string> = { OUT: 'XSZF', RETURN: 'XSTZF' }
 
 export type SalesOrderStatus = 'DRAFT' | 'POSTED' | 'VOID'
 
@@ -163,6 +173,13 @@ export interface SalesOrder {
   remark: string
   /** 收银台选的付款方式：出库单 = 收款方式，退货单 = 退款方式。空串 = 未付 / 未退 */
   paymentMethod: string
+  /** 实收 / 实退金额（整数分，正数）。少于合计的差额算优惠 / 抹零；没有付款方式时为 0 */
+  paidCents: number
+  /** 付款日期（客户实际付款的日子）、系统登记时间和登记人。草稿、未付款、老单据为空串 */
+  paidDate: string
+  paidAt: string
+  paidBy: number
+  paidByName: string
   createdBy: number
   createdByName: string
   postedBy: number
@@ -210,6 +227,7 @@ function salesOrderRowsSql(whereSql: string, light = false) {
       w.name AS warehouse_name,
       cu.display_name AS created_by_name,
       pu.display_name AS posted_by_name,
+      pbu.display_name AS paid_by_name,
       src.order_no AS source_order_no,
       rev.order_no AS reversed_by_no,
       (SELECT GROUP_CONCAT(DISTINCT so.order_no)
@@ -222,6 +240,7 @@ function salesOrderRowsSql(whereSql: string, light = false) {
     LEFT JOIN warehouses w ON w.id = o.warehouse_id
     LEFT JOIN users cu ON cu.id = o.created_by
     LEFT JOIN users pu ON pu.id = o.posted_by
+    LEFT JOIN users pbu ON pbu.id = o.paid_by
     LEFT JOIN sales_orders src ON src.id = o.source_order_id
     LEFT JOIN sales_orders rev ON rev.id = o.reversed_by_id`
   return `
@@ -408,6 +427,13 @@ export interface SalesStats {
   debtAttentionCount: number
   debtAttentionOutCount: number
   debtAttentionReturnCount: number
+  /**
+   * 未记账：已过账、没选付款方式、也没有关联欠款流水的单（欠款状态 none）。
+   * 过账后不再弹「记欠款」确认、也不自动记账，这个数提醒用户别漏了。出库单叫「未记账」，退货单叫「未冲减」
+   */
+  debtPendingCount: number
+  debtPendingOutCount: number
+  debtPendingReturnCount: number
 }
 
 /**
@@ -419,8 +445,10 @@ export interface SalesStats {
  *
  * 已被红冲的原单（`reversed_by_id > 0`）同样排除，否则红冲就只抵消了一半。
  */
-export function getSalesStats(db: AppDatabase): SalesStats {
-  const month = nowLocal().slice(0, 7)
+export function getSalesStats(db: AppDatabase, monthParam?: unknown): SalesStats {
+  // 统计哪个月，'YYYY-MM'；不传或格式不对就是本月。测试靠它把结果钉在固定月份，不随运行日期漂
+  const text = String(monthParam ?? '').trim()
+  const month = /^\d{4}-\d{2}$/.test(text) ? text : nowLocal().slice(0, 7)
   const row = db.prepare(`
     SELECT
       COALESCE(SUM(CASE WHEN counted THEN 1 ELSE 0 END), 0) AS monthOrders,
@@ -447,6 +475,13 @@ export function getSalesStats(db: AppDatabase): SalesStats {
     FROM (${salesOrderRowsSql("o.status = 'POSTED'", true)})
     WHERE ${DEBT_FILTER_SQL.attention}
   `).get() as { outCount: number; returnCount: number }
+  const pending = db.prepare(`
+    SELECT
+      COALESCE(SUM(CASE WHEN doc_type = 'RETURN' THEN 0 ELSE 1 END), 0) AS outCount,
+      COALESCE(SUM(CASE WHEN doc_type = 'RETURN' THEN 1 ELSE 0 END), 0) AS returnCount
+    FROM (${salesOrderRowsSql("o.status = 'POSTED'", true)})
+    WHERE ${DEBT_FILTER_SQL.none}
+  `).get() as { outCount: number; returnCount: number }
   return {
     monthOrders: Number(row.monthOrders ?? 0),
     monthQty: roundQty(Number(row.monthQty ?? 0)),
@@ -457,6 +492,9 @@ export function getSalesStats(db: AppDatabase): SalesStats {
     debtAttentionOutCount: Number(attention.outCount ?? 0),
     debtAttentionReturnCount: Number(attention.returnCount ?? 0),
     debtAttentionCount: Number(attention.outCount ?? 0) + Number(attention.returnCount ?? 0),
+    debtPendingOutCount: Number(pending.outCount ?? 0),
+    debtPendingReturnCount: Number(pending.returnCount ?? 0),
+    debtPendingCount: Number(pending.outCount ?? 0) + Number(pending.returnCount ?? 0),
     ...getMonthBreakdown(db, month),
   }
 }
@@ -556,6 +594,7 @@ export function getBatchLocation(db: AppDatabase, goodsId: number, colorCode: st
 export function createSalesOrder(db: AppDatabase, input: SalesOrderInput): SalesOrder {
   const create = db.transaction((data: SalesOrderInput) => {
     const head = normalizeHead(db, data)
+    const paid = normalizePaidCents(data, head.paymentMethod)
     const now = nowLocal()
     const result = db.prepare(`
       INSERT INTO sales_orders
@@ -572,6 +611,7 @@ export function createSalesOrder(db: AppDatabase, input: SalesOrderInput): Sales
     replaceItems(db, orderId, data.items)
     replaceOrderFees(db, orderId, data.fees)
     recalcTotals(db, orderId)
+    syncPaidCents(db, orderId, paid)
     return getSalesOrder(db, orderId)
   })
   return create(input)
@@ -585,6 +625,7 @@ export function updateSalesOrder(db: AppDatabase, id: number, input: SalesOrderI
       throw createValidationError('退货单草稿请在退货单里修改')
     }
     const head = normalizeHead(db, data, before)
+    const paid = normalizePaidCents(data, head.paymentMethod, before)
     db.prepare(`
       UPDATE sales_orders
       SET date = ?, customer_id = ?, customer_name = ?, ledger_id = ?, address = ?,
@@ -597,6 +638,7 @@ export function updateSalesOrder(db: AppDatabase, id: number, input: SalesOrderI
     if (data.items !== undefined) replaceItems(db, orderId, data.items)
     replaceOrderFees(db, orderId, data.fees)
     recalcTotals(db, orderId)
+    syncPaidCents(db, orderId, paid)
     return getSalesOrder(db, orderId)
   })
   return update(id, input)
@@ -632,13 +674,16 @@ export interface SalesPostResult {
 export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number): SalesPostResult {
   const post = db.transaction((orderId: number) => {
     const row = requireDraft(db, orderId, '过账')
-    const items = db.prepare('SELECT * FROM sales_order_items WHERE order_id = ? ORDER BY id')
-      .all(orderId) as Record<string, unknown>[]
-    if (items.length === 0) throw createValidationError('单据没有明细，无法过账')
-
     const docType = String(row.doc_type ?? 'OUT') as SalesDocType
     const plan = SALES_POST_PLAN[docType]
     if (!plan) throw createValidationError(`未知的单据类型：${docType}`)
+    // 出库、退货先记下这一刻的成本快照（毛利用），流水的单位成本从它来；
+    // 红冲单建单时已照抄原单的快照。快照只读采购入库流水，先记后记结果一样
+    if (docType !== 'REVERSAL') snapshotOrderItemCosts(db, orderId)
+
+    const items = db.prepare('SELECT * FROM sales_order_items WHERE order_id = ? ORDER BY id')
+      .all(orderId) as Record<string, unknown>[]
+    if (items.length === 0) throw createValidationError('单据没有明细，无法过账')
     if (docType === 'RETURN') assertReturnWithinLedger(db, row, items)
 
     const warehouseId = Number(row.warehouse_id)
@@ -666,6 +711,7 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
         warehouseId,
         // 出库为负、退货与红冲为正（货回到库里）
         qty: plan.sign * roundQty(Number(item.qty ?? 0)),
+        costCents: lineUnitCostCents(item),
         sourceType: SALES_SOURCE_TYPE,
         sourceLineId: Number(item.id),
         operatorId: operator,
@@ -680,9 +726,6 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
       }
     }
 
-    // 出库、退货记下这一刻的成本快照（毛利用）；红冲单建单时已照抄原单的快照
-    if (docType !== 'REVERSAL') snapshotOrderItemCosts(db, orderId)
-
     const now = nowLocal()
     // 红冲单的号在建单时就定死（原单号 + -R），不再重新分配
     const orderNo = String(row.order_no ?? '') || buildSalesNo(db, date, plan.prefix)
@@ -691,6 +734,11 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
       SET order_no = ?, status = 'POSTED', posted_by = ?, posted_at = ?, updated_at = ?
       WHERE id = ?
     `).run(orderNo, operator, now, now, orderId)
+    // 开单时就选了已付款：付款日期记过账当天，登记时间 / 人就是过账这一刻
+    if (String(row.payment_method ?? '') && docType !== 'REVERSAL') {
+      db.prepare('UPDATE sales_orders SET paid_date = ?, paid_at = ?, paid_by = ? WHERE id = ?')
+        .run(now.slice(0, 10), now, operator, orderId)
+    }
 
     writeLog(
       db,
@@ -704,16 +752,100 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
   return post(id)
 }
 
+/**
+ * 流水上的单位成本（整数分），由明细行的整行成本快照折算。
+ * 快照为 NULL（找不到入库成本）时记 0——与流水上「没有成本」的一贯写法一致，
+ * 报表据此单独数出缺成本的行，不当成零成本。
+ */
+function lineUnitCostCents(item: Record<string, unknown>): number {
+  const amount = item.cost_amount_cents
+  const qty = Number(item.qty ?? 0)
+  if (amount == null || !(qty > 0)) return 0
+  return Math.round(Number(amount) / qty)
+}
+
+/** 付款日期：不传 = 今天；必须是真实存在的日期，且不能晚于今天（付款是已经发生的事） */
+function normalizePaidDate(value: unknown, today: string): string {
+  if (value === undefined || value === null || value === '') return today
+  const text = String(value).trim()
+  const parsed = new Date(`${text}T00:00:00Z`)
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === text
+  if (!valid) throw createValidationError('付款日期格式不对，应为 YYYY-MM-DD')
+  if (text > today) throw createValidationError('付款日期不能晚于今天')
+  return text
+}
+
+/**
+ * 已过账的出库单 / 退货单补登「已付款（已退款）」。
+ * 场景：客户开单时没付钱，晚点才付，这笔不用再到地址账本记欠款。
+ * 只改收款登记（付款方式 + 实收 + 付款日期），不动库存，也不写欠款流水；
+ * 只给「还没付款、也没记过欠款」的单——已经记了欠款的，收款要在地址账本里冲，不能在这里重复登记。
+ */
+export function markSalesOrderPaid(
+  db: AppDatabase,
+  id: number,
+  input: SalesPaymentInput,
+  operatorId?: number,
+): SalesOrder {
+  const mark = db.transaction((orderId: number, data: SalesPaymentInput) => {
+    const order = getSalesOrder(db, orderId)
+    if (order.status !== 'POSTED' || (order.docType !== 'OUT' && order.docType !== 'RETURN')) {
+      throw createValidationError('只有已过账的出库单、退货单才能登记付款')
+    }
+    if (order.reversedById > 0) throw createValidationError('这张单已被红冲，不能再登记付款')
+    const isReturn = order.docType === 'RETURN'
+    if (order.paymentMethod) throw createValidationError(`这张单已经登记过${isReturn ? '退款' : '付款'}`)
+    if (order.debtState !== 'none') {
+      throw createValidationError(`这张单已经记过欠款，${isReturn ? '退款' : '收款'}请到地址账本里处理`)
+    }
+    const method = normalizePaymentMethod(db, data.paymentMethod)
+    if (!method) throw createValidationError(`请选择${isReturn ? '退款' : '付款'}方式`)
+    const paid = normalizePaidCents(data, method) ?? order.totalCents
+    const now = nowLocal()
+    const paidDate = normalizePaidDate(data.paidDate, now.slice(0, 10))
+    db.prepare(`
+      UPDATE sales_orders
+      SET payment_method = ?, paid_cents = ?, paid_date = ?, paid_at = ?, paid_by = ?, updated_at = ?
+      WHERE id = ?
+    `).run(method, paid, paidDate, now, readPositiveNumber(operatorId) ?? 0, now, orderId)
+    writeLog(
+      db,
+      `${isReturn ? '退货单' : '出库单'}补登${isReturn ? '退款' : '收款'}：<strong>${escapeHtml(order.orderNo)}</strong>`
+      + `（${escapeHtml(order.customerName)}）${escapeHtml(method)} ¥${(paid / 100).toFixed(2)}，付款日期 ${paidDate}`,
+      'other',
+    )
+    return getSalesOrder(db, orderId)
+  })
+  return mark(id, input)
+}
+
 /** 作废草稿。已过账的动了库存，只能走销售退货 / 红冲（M4） */
 export function voidSalesOrder(db: AppDatabase, id: number): SalesOrder {
   const voidTx = db.transaction((orderId: number) => {
     const row = requireDraft(db, orderId, '作废')
-    db.prepare("UPDATE sales_orders SET status = 'VOID', updated_at = ? WHERE id = ?")
-      .run(nowLocal(), orderId)
-    writeLog(db, `作废销售单：<strong>${escapeHtml(String(row.order_no ?? `#${orderId}`))}</strong>`, 'other')
+    const orderNo = String(row.order_no ?? '') || buildVoidNo(db, row)
+    db.prepare("UPDATE sales_orders SET status = 'VOID', order_no = ?, updated_at = ? WHERE id = ?")
+      .run(orderNo, nowLocal(), orderId)
+    writeLog(db, `作废销售单：<strong>${escapeHtml(orderNo)}</strong>`, 'other')
     return getSalesOrder(db, orderId)
   })
   return voidTx(id)
+}
+
+function buildVoidNo(db: AppDatabase, row: Record<string, unknown>) {
+  const prefix = VOID_PREFIX[String(row.doc_type ?? 'OUT')] ?? VOID_PREFIX.OUT
+  return buildSalesNo(db, String(row.date ?? ''), prefix)
+}
+
+/** 启动时给改动之前就已作废、还没有单号的草稿补号。只补空号，重复执行无害 */
+export function backfillVoidOrderNos(db: AppDatabase) {
+  const rows = db.prepare("SELECT * FROM sales_orders WHERE status = 'VOID' AND TRIM(order_no) = '' ORDER BY id")
+    .all() as Record<string, unknown>[]
+  if (rows.length === 0) return
+  const update = db.prepare('UPDATE sales_orders SET order_no = ? WHERE id = ?')
+  db.transaction(() => {
+    for (const row of rows) update.run(buildVoidNo(db, row), Number(row.id))
+  })()
 }
 
 /* ── 开单辅助 ─────────────────────────────────────────────── */
@@ -946,6 +1078,40 @@ function normalizeHead(db: AppDatabase, data: SalesOrderInput, before?: Record<s
  * 收银台付款方式（出库 = 收款方式，退货 = 退款方式）：空串 = 未付 / 未退。
  * 只收系统设置里配置过的，免得出现对不上账户的野方式
  */
+/**
+ * 实收 / 实退金额。返回 null = 「按单据合计」，由 syncPaidCents 在合计算好之后填。
+ *
+ * · 没有付款方式 → 恒为 0（金额没有意义）
+ * · 传了金额 → 必须是 ≥ 0 的整数分；0 合法（整单抹零），多于合计也合法（按实收记录）
+ * · 没传金额：新选了付款方式 → 按合计；改单时沿用——但原来就是「整单结清」（实收 = 合计）的，
+ *   明细变了合计跟着变，实收也要跟着变，否则明细一改就凭空多出一笔差额
+ */
+export function normalizePaidCents(
+  data: { paidCents?: unknown },
+  method: string,
+  before?: Record<string, unknown>,
+): number | null {
+  if (!method) return 0
+  if (data.paidCents !== undefined && data.paidCents !== null && data.paidCents !== '') {
+    const value = Number(data.paidCents)
+    if (!Number.isFinite(value) || value < 0) throw createValidationError('实收金额不能为负数')
+    return Math.round(value)
+  }
+  if (!before || !String(before.payment_method ?? '')) return null
+  const paid = Number(before.paid_cents ?? 0)
+  return paid === Number(before.total_cents ?? 0) ? null : paid
+}
+
+/** 合计算好之后，把「按合计」的实收填上。红冲单、没有付款方式的单不动 */
+export function syncPaidCents(db: AppDatabase, orderId: number, paid: number | null) {
+  if (paid !== null) {
+    db.prepare('UPDATE sales_orders SET paid_cents = ? WHERE id = ?').run(paid, orderId)
+    return
+  }
+  db.prepare("UPDATE sales_orders SET paid_cents = total_cents WHERE id = ? AND COALESCE(payment_method, '') <> ''")
+    .run(orderId)
+}
+
 export function normalizePaymentMethod(db: AppDatabase, value: unknown, before?: Record<string, unknown>) {
   if (value === undefined) return String(before?.payment_method ?? '')
   const clean = String(value ?? '').trim()
@@ -976,10 +1142,10 @@ function replaceItems(db: AppDatabase, orderId: number, items: unknown) {
     const goods = findGoods.get(goodsId) as { code: string; spec: string; unit: string } | undefined
     if (!goods) throw createValidationError(`商品不存在（ID:${goodsId}）`)
 
-    const colorCode = normalizeColorCode(raw?.colorCode)
+    const colorCode = normalizeColorCode(raw?.colorCode, db)
     const key = `${goodsId}|${colorCode}`
     if (seen.has(key)) {
-      throw createValidationError(`同一张销售单里「${goods.code} / 色号 ${colorCode}」重复出现`)
+      throw createValidationError(`同一张销售单里「${goods.code} / 色号 ${displayColorCode(db, colorCode)}」重复出现`)
     }
     seen.add(key)
 
@@ -1090,7 +1256,7 @@ function assertReturnWithinLedger(db: AppDatabase, row: Record<string, unknown>,
     const qty = roundQty(Number(item.qty ?? 0))
     if (qty > left) {
       throw createValidationError(
-        `${String(item.code ?? '')}（色号 ${colorCode}）这个地址现在最多还能退 ${left}，这张草稿要退 ${qty}——`
+        `${String(item.code ?? '')}（色号 ${displayColorCode(db, colorCode)}）这个地址现在最多还能退 ${left}，这张草稿要退 ${qty}——`
         + '开草稿之后，有别的退货单过账了，或者原出库单被红冲了。请修改这张退货草稿',
       )
     }
@@ -1130,6 +1296,11 @@ export function rowToOrder(row: Record<string, unknown>): SalesOrder {
     totalQty: Number(row.total_qty ?? 0),
     remark: String(row.remark ?? ''),
     paymentMethod: String(row.payment_method ?? ''),
+    paidCents: Number(row.paid_cents ?? 0),
+    paidDate: String(row.paid_date ?? ''),
+    paidAt: String(row.paid_at ?? ''),
+    paidBy: Number(row.paid_by ?? 0),
+    paidByName: String(row.paid_by_name ?? ''),
     createdBy: Number(row.created_by ?? 0),
     createdByName: String(row.created_by_name ?? ''),
     postedBy: Number(row.posted_by ?? 0),

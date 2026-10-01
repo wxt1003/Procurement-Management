@@ -11,6 +11,7 @@ import {
   formatPurchasePayStatus,
 } from '../../domain/purchasePresentation'
 import type { PurchaseFilters, PurchaseRecord } from '../../types'
+import { colorLabel } from '../useColorLabel'
 
 type Options = {
   showToast: (message: ToastMessageOptions) => void
@@ -47,7 +48,7 @@ export function usePurchaseCopyExport({ showToast, buildRecordFilters, total, pa
         row.date,
         row.code,
         row.spec,
-        row.colorCode ?? '',
+        colorLabel(row.colorCode),
         row.qty,
         row.unit,
         row.supplierName,
@@ -95,7 +96,7 @@ export function usePurchaseCopyExport({ showToast, buildRecordFilters, total, pa
       row.supplierName || '',
       row.code,
       formatPurchaseCopySpec(row),
-      row.colorCode || '',
+      colorLabel(row.colorCode),
       formatSignedNumber(row.qty),
       row.unit || '',
       Number(row.price || 0).toFixed(2),
@@ -129,7 +130,7 @@ export function usePurchaseCopyExport({ showToast, buildRecordFilters, total, pa
         row.supplierName || '',
         row.code,
         formatPurchaseCopySpec(row),
-        row.colorCode || '',
+        colorLabel(row.colorCode),
         formatSignedNumber(row.qty),
         row.unit || '',
         Number(row.price || 0).toFixed(2),

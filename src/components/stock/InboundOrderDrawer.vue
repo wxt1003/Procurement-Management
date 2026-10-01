@@ -7,6 +7,9 @@ import { ref, watch } from 'vue'
 import { getInboundOrder } from '../../services/stockInboundService'
 import { useAppToast } from '../../composables/useAppToast'
 import type { StockInboundOrder } from '../../types'
+import { useColorLabel } from '../../composables/useColorLabel'
+
+const { colorLabel } = useColorLabel()
 
 const props = defineProps<{
   /** 要看的单据 id；null = 关闭 */
@@ -77,7 +80,7 @@ watch(() => props.orderId, async id => {
                 <td class="strong tnum">{{ item.code }}</td>
                 <td class="muted">{{ item.spec }}</td>
                 <td class="ctr">
-                  <span class="batch" :class="{ 'batch--df': item.colorCode === 'DF' }">{{ item.colorCode }}</span>
+                  <span class="batch" :class="{ 'batch--df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span>
                 </td>
                 <td :class="{ muted: !item.location }">{{ item.location || '—' }}</td>
                 <td class="num muted">{{ item.orderedQty }}</td>
@@ -165,7 +168,7 @@ watch(() => props.orderId, async id => {
 
 .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .batch {
-  display: inline-flex; align-items: center; height: 18px; padding: 0 6px;
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; white-space: nowrap;
   border-radius: var(--fui-radius-md, 4px);
   font-family: var(--fui-font-number); font-size: 10.5px; font-weight: 600;
   border: 1px solid var(--fui-brand-border);

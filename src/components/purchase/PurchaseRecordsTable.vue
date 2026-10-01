@@ -15,6 +15,9 @@ import {
 } from '../../domain/purchasePresentation'
 import type { PurchaseRecord, QtyDirection, StockStatus } from '../../types'
 import type { ConversionDisplay, ConvertibleRow } from '../../domain/specConversion'
+import { useColorLabel } from '../../composables/useColorLabel'
+
+const { colorLabel } = useColorLabel()
 
 const props = defineProps<{
   records: PurchaseRecord[]
@@ -308,7 +311,7 @@ function getCodeTooltipConfig(r: PurchaseRecord) {
     `<div class="tt-title">商品编号</div>`,
     ttRow('编号', r.code, true),
     spec ? ttRow('规格', spec) : '',
-    r.colorCode ? ttRow('色号 (批次)', r.colorCode, true) : '',
+    r.colorCode ? ttRow('色号 (批次)', colorLabel(r.colorCode), true) : '',
     r.unit ? ttRow('单位', r.unit) : '',
     `<div class="tt-hint">点击复制按钮可复制商品编号</div>`,
   ].join('')
@@ -670,19 +673,19 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
               </div>
             </td>
             <!-- 色号（批次号）：没录的显示占位符，不留空白——空着分不清「没色号」和「漏录了」 -->
-            <td v-if="optionalColumns.colorCode" class="cell-color" :title="r.colorCode || ''">
+            <td v-if="optionalColumns.colorCode" class="cell-color" :title="colorLabel(r.colorCode)">
               <div class="copyable-cell">
                 <span
                   class="cell-truncate-text tnum"
                   :style="{ color: r.colorCode ? 'var(--fui-text-1)' : 'var(--fui-text-disabled)' }"
-                >{{ r.colorCode || '—' }}</span>
+                >{{ colorLabel(r.colorCode) || '—' }}</span>
                 <button
                   v-if="r.colorCode"
                   type="button"
                   class="cell-copy-btn"
                   title="复制色号"
                   :aria-label="`复制 ${r.code} 的色号`"
-                  @click.stop="copyPurchaseCell(r.colorCode ?? '', '色号')"
+                  @click.stop="copyPurchaseCell(colorLabel(r.colorCode), '色号')"
                 >
                   <FluentIcon name="copy" :size="12" />
                 </button>

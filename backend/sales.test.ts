@@ -13,6 +13,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   addPaymentMethod,
+  backfillVoidOrderNos,
   archiveDebtLedger,
   deletePaymentMethod,
   createDebtCustomer,
@@ -286,8 +287,44 @@ try {
     date: '2026-09-25', ledgerId: zhaoLedger.id,
     items: [{ goodsId: tileB.id, qty: 1, priceCents: 100 }],
   })
-  assert.equal(voidSalesOrder(database, toVoid.id).status, 'VOID')
+  const voided = voidSalesOrder(database, toVoid.id)
+  assert.equal(voided.status, 'VOID')
   expectError(() => voidSalesOrder(database, toVoid.id), '已作废')
+
+  /* 作废的草稿有独立号段的单号（不再是空的「草稿 · 未分配」），且不占正式号段 */
+  assert.equal(voided.orderNo, 'XSZF-20260925-0001', '出库单作废号：XSZF-日期-序号')
+  // 以下放在 8 月：多过账一张单，不能影响后面「9 月已过账 N 单」的统计断言
+  const earlyVoid = createSalesOrder(database, {
+    date: '2026-08-20', ledgerId: zhaoLedger.id,
+    items: [{ goodsId: tileB.id, qty: 1, priceCents: 100 }],
+  })
+  assert.equal(voidSalesOrder(database, earlyVoid.id).orderNo, 'XSZF-20260820-0001')
+  const toVoid2 = createSalesOrder(database, {
+    date: '2026-08-20', ledgerId: zhaoLedger.id,
+    items: [{ goodsId: tileB.id, qty: 1, priceCents: 100 }],
+  })
+  assert.equal(voidSalesOrder(database, toVoid2.id).orderNo, 'XSZF-20260820-0002', '同一天作废序号递增')
+  // 退货草稿用退货的作废号段（这里直接把草稿改成退货类型，只验证前缀映射）
+  const toVoid3 = createSalesOrder(database, {
+    date: '2026-08-20', ledgerId: zhaoLedger.id,
+    items: [{ goodsId: tileB.id, qty: 1, priceCents: 100 }],
+  })
+  database.prepare("UPDATE sales_orders SET doc_type = 'RETURN' WHERE id = ?").run(toVoid3.id)
+  assert.equal(voidSalesOrder(database, toVoid3.id).orderNo, 'XSTZF-20260820-0001', '退货单作废号：XSTZF-日期-序号')
+  const afterVoid = createSalesOrder(database, {
+    date: '2026-08-20', ledgerId: zhaoLedger.id,
+    items: [{ goodsId: tileB.id, qty: 1, priceCents: 100 }],
+  })
+  assert.equal(postSalesOrder(database, afterVoid.id, 7).order.orderNo, 'XSCKD-20260820-0001',
+    '作废单不占正式号段：当天（8 月，不干扰后面 9 月的统计）第一张过账的单仍是 0001，不会断号')
+
+  // 老数据：改动之前作废的草稿没有单号，启动时补；只补空号，重复执行无害
+  database.prepare("UPDATE sales_orders SET order_no = '' WHERE id = ?").run(toVoid.id)
+  backfillVoidOrderNos(database)
+  const backfilled = getSalesOrder(database, toVoid.id).orderNo
+  assert.match(backfilled, /^XSZF-20260925-\d{4}$/, '补上了作废号')
+  backfillVoidOrderNos(database)
+  assert.equal(getSalesOrder(database, toVoid.id).orderNo, backfilled, '重复执行不再改动')
 
   /* ── 14. 列表与统计 ──────────────────────────────────────── */
   const byCustomer = getSalesOrders(database, { customerId: tangCustomer.id }) as unknown[]
@@ -302,7 +339,7 @@ try {
   assert.equal(paged.rows.length, 2)
   assert.equal(paged.total >= 4, true)
 
-  const stats = getSalesStats(database)
+  const stats = getSalesStats(database, '2026-09') // 单据日期写死在 9 月，统计也钉在 9 月，不随运行日期漂
   assert.equal(stats.monthOrders, 4, '9 月已过账 4 单')
   assert.equal(stats.draftCount, 0)
 

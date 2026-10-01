@@ -306,7 +306,7 @@ try {
   //   XSCKD-0922-xxxx  出库  40 件 / ¥200    ← 已被红冲，不计入
   //   XSCKD-0922-xxxx-R 冲销 40 件           ← 红冲单，不计入
   //   XSCKD-0923-xxxx  出库   2 件 / ¥10     ← 计入
-  const stats = getSalesStats(database)
+  const stats = getSalesStats(database, '2026-09')
   assert.equal(stats.monthQty, 130 - 26 - 74 + 2, '退货按负数计入，红冲及被冲的原单都不计入')
   assert.equal(
     stats.monthAmountCents,

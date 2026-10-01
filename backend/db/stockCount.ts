@@ -28,6 +28,8 @@ import {
   normalizeColorCode,
   postStockMovement,
 } from './stock'
+import { displayColorCode } from './stockAlertRules'
+import { getBatchAverageCostCents } from './salesCost'
 
 export type StockCountType = 'OPENING' | 'ROUTINE'
 export type StockCountStatus = 'DRAFT' | 'POSTED' | 'VOID'
@@ -301,6 +303,9 @@ export function postStockCountOrder(db: AppDatabase, id: number, operatorId?: nu
         unit: item.unit,
         warehouseId,
         qty: diff,
+        // 盘盈亏按批次当前的加权平均入库成本计价，报表据此算盘亏损失。
+        // 期初建账的货多半没走过入库审核，找不到成本就记 0
+        costCents: Math.round(getBatchAverageCostCents(db, Number(item.goods_id), String(item.color_code ?? 'DF')) ?? 0),
         sourceType: STOCK_COUNT_SOURCE_TYPE,
         sourceLineId: Number(item.id),
         operatorId: operator,
@@ -418,7 +423,7 @@ export function previewStockCountImport(
 
     const rawColor = String(raw?.colorCode ?? '').trim()
     if (!rawColor) preview.defaultedColorCount += 1
-    const colorCode = normalizeColorCode(rawColor)
+    const colorCode = normalizeColorCode(rawColor, db)
 
     const rawQty = String(raw?.actualQty ?? '').trim()
     const actualQty = Number(rawQty)
@@ -521,10 +526,10 @@ function replaceItems(db: AppDatabase, orderId: number, warehouseId: number, ite
     const goods = findGoods.get(goodsId) as { code: string; spec: string; unit: string } | undefined
     if (!goods) throw createValidationError(`商品不存在（ID:${goodsId}）`)
 
-    const colorCode = normalizeColorCode(raw?.colorCode)
+    const colorCode = normalizeColorCode(raw?.colorCode, db)
     const key = `${goodsId}|${colorCode}`
     if (seen.has(key)) {
-      throw createValidationError(`同一张盘点单里「${goods.code} / 色号 ${colorCode}」重复出现`)
+      throw createValidationError(`同一张盘点单里「${goods.code} / 色号 ${displayColorCode(db, colorCode)}」重复出现`)
     }
     seen.add(key)
 

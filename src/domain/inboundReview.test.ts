@@ -19,7 +19,7 @@ import type { PendingInboundLine } from '../types'
 function line(patch: Partial<PendingInboundLine> = {}): PendingInboundLine {
   return {
     recordId: 1, orderId: null, pickedQty: 0, date: '2026-09-23', goodsId: 10,
-    code: '48006', spec: '400*800', specUnit: 'mm', colorCode: 'A2', unit: '片',
+    code: '48006', brand: '路易多拉', spec: '400*800', specUnit: 'mm', colorCode: 'A2', unit: '片',
     orderedQty: 160, receivedQty: 0, remainingQty: 160, price: 4.6, feeRate: 0,
     batches: [{ colorCode: 'A2', qty: 218, location: 'A-01' }, { colorCode: '1', qty: 120, location: '' }],
     submitStatus: 1,

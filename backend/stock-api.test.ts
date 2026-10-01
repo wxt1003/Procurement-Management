@@ -214,6 +214,57 @@ async function main() {
       '结存行上的最近进价同样要脱敏',
     )
 
+    // 进销存汇总（M6）：毛利、盘盈亏金额是成本信息，数量与销售额不是
+    const adminReport = await readOk(
+      await fetch(`${base}/api/stock/report/summary?dateFrom=2026-09-01&dateTo=2026-09-30`, { headers: adminHeaders }),
+      '管理员看进销存汇总',
+    )
+    assert.ok(adminReport.data.rows.length > 0, '盘点建账的货应出现在汇总里')
+    assert.equal(typeof adminReport.data.totals.grossProfitCents, 'number')
+    assert.equal(typeof adminReport.data.totals.adjustValueCents, 'number')
+    const staffReport = await readOk(
+      await fetch(`${base}/api/stock/report/summary?dateFrom=2026-09-01&dateTo=2026-09-30&groupBy=batch`, { headers: staffHeaders }),
+      '普通用户看进销存汇总',
+    )
+    assert.equal(staffReport.data.groupBy, 'batch')
+    assert.ok(
+      staffReport.data.rows.every((row: { grossProfitCents: unknown; adjustValueCents: unknown }) =>
+        row.grossProfitCents === null && row.adjustValueCents === null),
+      '没有看成本权限时，汇总表的毛利与盘盈亏金额必须在接口出口置 null',
+    )
+    assert.equal(staffReport.data.totals.grossProfitCents, null, '合计行同样脱敏')
+    assert.equal(typeof staffReport.data.totals.closingQty, 'number', '数量照常返回')
+    const badRange = await readResponse(await fetch(
+      `${base}/api/stock/report/summary?dateFrom=2026-09-30&dateTo=2026-09-01`, { headers: adminHeaders },
+    ))
+    assert.equal(badRange.ok, false, '起始日期晚于结束日期应被拒绝')
+
+    const staffStats = await readOk(await fetch(`${base}/api/stock/stats`, { headers: staffHeaders }), '普通用户看指标')
+    assert.equal(staffStats.data.staleValueCents, null, '呆滞库存的占用资金是成本，要脱敏')
+    assert.equal(typeof staffStats.data.staleRows, 'number')
+
+    // 库存预警（M6）：读给所有人，规则只给管理员改；呆滞占用资金按看成本权限脱敏
+    const staffAlerts = await readOk(await fetch(`${base}/api/stock/alerts`, { headers: staffHeaders }), '普通用户看预警')
+    assert.equal(staffAlerts.data.rules.staleDays, 90, '默认 90 天')
+    assert.equal(staffAlerts.data.stale.valueCents, null, '呆滞占用资金是成本，要脱敏')
+    assert.ok(Array.isArray(staffAlerts.data.negative))
+    const staffSetRules = await readResponse(await fetch(`${base}/api/stock/alert-rules`, {
+      method: 'PUT', headers: staffHeaders, body: JSON.stringify({ staleDays: 30 }),
+    }))
+    assert.equal(staffSetRules.ok, false, '普通用户不能改预警规则')
+    const savedRules = await readOk(await fetch(`${base}/api/stock/alert-rules`, {
+      method: 'PUT', headers: adminHeaders, body: JSON.stringify({ staleDays: 60, lowStockEnabled: true }),
+    }), '改预警规则')
+    assert.equal(savedRules.data.staleDays, 60)
+    assert.equal(savedRules.data.lowStockEnabled, true)
+    assert.equal(savedRules.data.dfThresholdPct, 40, '没传的字段沿用原值')
+    const badRules = await readResponse(await fetch(`${base}/api/stock/alert-rules`, {
+      method: 'PUT', headers: adminHeaders, body: JSON.stringify({ staleDays: 0 }),
+    }))
+    assert.equal(badRules.ok, false, '呆滞天数至少 1 天')
+    const adminAlerts = await readOk(await fetch(`${base}/api/stock/alerts`, { headers: adminHeaders }), '管理员看预警')
+    assert.equal(typeof adminAlerts.data.stale.valueCents, 'number', '管理员能看占用资金')
+
     // 待审队列里的进价、上车费同样要脱敏
     await readOk(await fetch(`${base}/api/purchases`, {
       method: 'POST',

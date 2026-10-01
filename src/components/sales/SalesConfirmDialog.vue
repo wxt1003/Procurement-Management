@@ -28,6 +28,10 @@ const ICONS: Record<SalesConfirmTone, string> = {
           <div class="sc-main">
             <h3 class="sc-title">{{ (message as SalesConfirmation).sales.header }}</h3>
             <p v-if="(message as SalesConfirmation).sales.body" class="sc-text">{{ (message as SalesConfirmation).sales.body }}</p>
+            <div v-if="(message as SalesConfirmation).sales.pay" class="sc-pay" :class="(message as SalesConfirmation).sales.pay!.paid ? 'is-paid' : 'is-unpaid'">
+              <span v-if="(message as SalesConfirmation).sales.pay!.chip" class="sc-pay-chip">{{ (message as SalesConfirmation).sales.pay!.chip }}</span>
+              <span>{{ (message as SalesConfirmation).sales.pay!.text }}</span>
+            </div>
             <p v-if="(message as SalesConfirmation).sales.note" class="sc-note">
               <FluentIcon name="alert-circle" :size="14" />
               <span>{{ (message as SalesConfirmation).sales.note }}</span>
@@ -89,6 +93,36 @@ const ICONS: Record<SalesConfirmTone, string> = {
 
 /* 标题行高 36px 已经留了下方空白，说明文字紧跟着就好 */
 .sales-confirm .sc-text { margin: 2px 0 0; font-size: 13px; line-height: 1.7; color: var(--fui-text-2); }
+.sales-confirm .sc-pay {
+  margin: 10px 0 0;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-text-1);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+.sales-confirm .sc-pay.is-paid { background: var(--fui-success-bg); border-color: var(--fui-success-stroke); }
+.sales-confirm .sc-pay.is-unpaid { background: var(--fui-warning-bg); border-color: var(--fui-warning-stroke); }
+.sales-confirm .sc-pay-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-1);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sales-confirm .sc-pay-chip::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.sales-confirm .sc-pay.is-paid .sc-pay-chip { color: var(--fui-success-fg); }
+.sales-confirm .sc-pay.is-unpaid .sc-pay-chip { color: var(--fui-warning-fg); }
 .sales-confirm .sc-note {
   margin: 12px 0 0;
   padding: 8px 10px;

@@ -12,6 +12,9 @@ import {
 import { copyTextToClipboard } from '../../utils/clipboard'
 import type { PurchaseRecord } from '../../types'
 import type { ConversionDisplay, ConvertibleRow } from '../../domain/specConversion'
+import { useColorLabel } from '../../composables/useColorLabel'
+
+const { colorLabel } = useColorLabel()
 
 const props = defineProps<{
   visible: boolean
@@ -102,7 +105,7 @@ async function copyAllDetails() {
     `商品编号：${r.code || '—'}`,
     `供货商：${r.supplierName || '—'}`,
     `规格型号：${formattedSpec}`,
-    `色号：${r.colorCode || '—'}`,
+    `色号：${colorLabel(r.colorCode) || '—'}`,
     `单位：${r.unit || '—'}`,
     `数量：${props.formatSignedNumber(r.qty)}`,
     `单价：¥${Number(r.price).toFixed(2)}`,
@@ -362,7 +365,7 @@ onBeforeUnmount(() => {
 
               <div class="fui-field-item">
                 <span class="fui-field-label" title="色号（批次号）：同一编号色号不同会有色差">色号 (批次)</span>
-                <span class="fui-field-value">{{ record.colorCode || '—' }}</span>
+                <span class="fui-field-value">{{ colorLabel(record.colorCode) || '—' }}</span>
               </div>
 
               <div class="fui-field-item">

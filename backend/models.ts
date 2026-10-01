@@ -55,6 +55,8 @@ export interface StockBalanceFilters {
   onlyNonZero?: boolean | string
   /** 只看负库存 */
   onlyNegative?: boolean | string
+  /** 只看呆滞库存：结存为正、超过「呆滞天数」没有销售出库（M6） */
+  onlyStale?: boolean | string
   /**
    * 'goods' = 按编号分页：total 是编号数，一页取若干个编号的**全部**格子，
    * 同一编号的色号不会被切到两页（台账按编号分组显示）
@@ -184,6 +186,15 @@ export interface SalesOrderItemInput {
   remark?: unknown
 }
 
+/** 已过账的单据补登「已付款」：客户开单后晚点才付款，不必到地址账本记一笔欠款 */
+export interface SalesPaymentInput {
+  paymentMethod?: unknown
+  /** 实收 / 实退金额（分）；不传按合计 */
+  paidCents?: unknown
+  /** 实际付款日期 YYYY-MM-DD；不传 = 今天，不能晚于今天 */
+  paidDate?: unknown
+}
+
 export interface SalesOrderInput {
   date?: unknown
   /** 送货地址账本。客户由它反查，传 customerId 只作校验 */
@@ -195,6 +206,8 @@ export interface SalesOrderInput {
   remark?: unknown
   /** 收银台选的付款方式，空串 = 未付款；不传 = 不改 */
   paymentMethod?: unknown
+  /** 实收金额（整数分，≥ 0）。有付款方式时才有意义；不传 = 沿用 / 按合计 */
+  paidCents?: unknown
   operatorId?: unknown
   items?: unknown
   /** 单据费用 [{ name, amountCents }]，整体替换；不传 = 不改 */
@@ -223,6 +236,8 @@ export interface SalesReturnInput {
   remark?: unknown
   /** 收银台退款方式，空串 = 未退款；不传 = 不改 */
   paymentMethod?: unknown
+  /** 实退金额（整数分，≥ 0）。有退款方式时才有意义；不传 = 沿用 / 按合计 */
+  paidCents?: unknown
   operatorId?: unknown
   lines?: unknown
   /** 单据费用 [{ name, amountCents }]，整体替换；不传 = 不改 */

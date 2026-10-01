@@ -18,6 +18,8 @@ export interface SalesConfirmPayload {
   tone: SalesConfirmTone
   /** 说明这一步会发生什么 */
   body?: string
+  /** 过账确认里的收款一行：已付款（绿）/ 未付款（黄），写明过账后欠款会怎样 */
+  pay?: { paid: boolean; chip: string; text: string }
   /** 需要特别当心的情况（如库存会转负），黄色提示条 */
   note?: string
   acceptLabel: string
@@ -44,6 +46,7 @@ export function useSalesConfirm() {
       header: options.header,
       tone: options.tone ?? 'primary',
       body: options.body,
+      pay: options.pay,
       note: options.note,
       acceptLabel: options.acceptLabel,
       rejectLabel: options.rejectLabel ?? '取消',

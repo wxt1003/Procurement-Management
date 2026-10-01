@@ -647,6 +647,8 @@ export interface StockBalance {
   location: string
   /** 最近一笔入库的成本（整数分）。无 `view.cost` 权限时后端置 null */
   lastCostCents: number | null
+  /** 停滞天数：距最近一次销售出库多少天，从没卖过的从第一笔流水算。结存不为正时为 null */
+  idleDays: number | null
 }
 
 export interface StockMovement {
@@ -700,6 +702,148 @@ export interface StockStats {
   /** DF 混池占比，0~1。运营纪律指标：过高意味着批次管理名存实亡 */
   dfRatio: number
   negativeRows: number
+  /** 呆滞预警是否开启（预警规则里可关）。关了以后台账顶部不再提示呆滞 */
+  staleEnabled: boolean
+  /** 呆滞判定天数（预警规则，默认 90） */
+  staleDays: number
+  /** 呆滞：结存为正、超过 staleDays 天没有销售出库 */
+  staleRows: number
+  staleQty: number
+  /** 呆滞库存占用资金（整数分）。没有看成本权限时为 null */
+  staleValueCents: number | null
+  /** 找不到入库成本、没算进占用资金的呆滞格子数 */
+  staleCostMissingRows: number
+}
+
+/** 库存预警规则（「库存预警」页签最下方维护，只有管理员能改） */
+export interface StockAlertRules {
+  dfEnabled: boolean
+  /** DF 占比阈值，百分数 1~100 */
+  dfThresholdPct: number
+  staleEnabled: boolean
+  staleDays: number
+  lowStockEnabled: boolean
+  /** 编号合计结存低于它算低库存（各编号自己的单位） */
+  lowStockQty: number
+  /** 只看近多少天卖过的编号 */
+  lowStockSalesDays: number
+  /** DF（没有色号的混池批次）在界面上显示成什么。只改显示，库里仍存 DF */
+  dfLabel: string
+}
+
+export interface StockAlertCell {
+  goodsId: number
+  code: string
+  spec: string
+  unit: string
+  colorCode: string
+  warehouseId: number
+  warehouseName: string
+  qty: number
+}
+
+export interface NegativeStockAlert extends StockAlertCell {
+  /** 最近一次让结存减少的流水；没有时为空串 */
+  lastOutDate: string
+  lastOutOrderNo: string
+}
+
+export interface StaleStockAlert extends StockAlertCell {
+  idleDays: number
+  /** 最近一次销售出库；从没卖过为空串 */
+  lastSaleDate: string
+  firstDate: string
+  /** 占用资金（整数分）。找不到成本或没有看成本权限时为 null */
+  valueCents: number | null
+}
+
+export interface LowStockAlert {
+  goodsId: number
+  code: string
+  spec: string
+  unit: string
+  /** 编号合计结存 */
+  qty: number
+  lastSaleDate: string
+}
+
+export interface StockAlerts {
+  rules: StockAlertRules
+  negativePolicy: StockNegativePolicy
+  negative: NegativeStockAlert[]
+  stale: {
+    rows: StaleStockAlert[]
+    /** 没有看成本权限时为 null */
+    valueCents: number | null
+    costMissingRows: number
+  }
+  df: {
+    ratio: number
+    over: boolean
+    qty: { df: number; batch: number }
+    goods: { df: number; batch: number }
+    monthIn: { df: number; batch: number }
+  }
+  lowStock: LowStockAlert[]
+  /** 页签角标：负库存 + 呆滞 + 低库存的项数 */
+  badgeCount: number
+}
+
+export type StockSummaryGroupBy = 'goods' | 'batch'
+
+export interface StockSummaryFilters {
+  dateFrom?: string
+  dateTo?: string
+  groupBy?: StockSummaryGroupBy
+  warehouseId?: number
+  search?: string
+  hideIdle?: boolean
+}
+
+/** 进销存汇总的一行数量与金额。合计行也是这个形状 */
+export interface StockSummaryFigures {
+  openingQty: number
+  /** 期初建账（OPENING） */
+  buildQty: number
+  purchaseInQty: number
+  /** 采购退货出库，正数 */
+  purchaseReturnQty: number
+  /** 销售出库，正数 */
+  salesOutQty: number
+  salesReturnQty: number
+  /** 盘盈为正、盘亏为负 */
+  adjustQty: number
+  /** 红冲，带符号 */
+  reversalQty: number
+  closingQty: number
+  /** 销售净额（出库 − 退货，不含单据费用），整数分 */
+  salesCents: number
+  /** 毛利，整数分；没有看成本权限时为 null */
+  grossProfitCents: number | null
+  costMissingLines: number
+  /** 盘盈亏金额，整数分；没有看成本权限时为 null */
+  adjustValueCents: number | null
+  adjustCostMissing: number
+}
+
+export interface StockSummaryRow extends StockSummaryFigures {
+  goodsId: number
+  code: string
+  supplierName: string
+  brand: string
+  spec: string
+  unit: string
+  specId: number
+  /** 按批次汇总时是色号；按编号汇总时为空串 */
+  colorCode: string
+}
+
+export interface StockSummaryReport {
+  dateFrom: string
+  dateTo: string
+  groupBy: StockSummaryGroupBy
+  rows: StockSummaryRow[]
+  totals: StockSummaryFigures
 }
 
 export interface StockBalanceFilters {
@@ -715,6 +859,8 @@ export interface StockBalanceFilters {
   /** 默认 true：3161 个商品档案里仅 344 个有过进货记录 */
   onlyNonZero?: boolean
   onlyNegative?: boolean
+  /** 只看呆滞库存（M6） */
+  onlyStale?: boolean
   /** 'goods' = 按编号分页，同一编号的格子不会被切到两页 */
   groupBy?: 'goods'
   page?: number
@@ -870,6 +1016,8 @@ export interface PendingInboundLine {
   date: string
   goodsId: number
   code: string
+  /** 商品档案上的品牌，空串 = 没填 */
+  brand: string
   spec: string
   specUnit: string
   colorCode: string
@@ -1118,6 +1266,12 @@ export interface SalesOrder {
   remark: string
   /** 收银台选的付款方式（系统设置里的付款方式名）：出库单 = 收款方式，退货单 = 退款方式。空串 = 未付 / 未退 */
   paymentMethod: string
+  /** 实收 / 实退金额（分，正数）。没选付款方式时恒为 0；少于合计的差额按优惠 / 抹零处理，不算欠款 */
+  paidCents: number
+  /** 付款日期（客户实际付款的日子）、系统登记时间和登记人；草稿、未付款、老单据为空串 */
+  paidDate: string
+  paidAt: string
+  paidByName: string
   createdBy: number
   createdByName: string
   postedBy: number
@@ -1186,6 +1340,8 @@ export interface SalesOrderDto {
   remark?: string
   /** 收银台付款方式，空串 = 未付款 */
   paymentMethod?: string
+  /** 实收金额（分）；没填时后端按合计 */
+  paidCents?: number
   items?: SalesOrderItemDto[]
   fees?: SalesOrderFee[]
 }
@@ -1220,6 +1376,10 @@ export interface SalesStats {
   debtAttentionCount: number
   debtAttentionOutCount: number
   debtAttentionReturnCount: number
+  /** 已过账、没选付款方式、也没记过欠款的单据张数（出库页签「未记账」、退货页签「未冲减」） */
+  debtPendingCount: number
+  debtPendingOutCount: number
+  debtPendingReturnCount: number
 }
 
 /** 开单时按编号搜到的 (编号 × 色号)。零结存也返回，但界面要标出来 */
@@ -1312,6 +1472,8 @@ export interface SalesReturnDto {
   remark?: string
   /** 收银台退款方式，空串 = 未退款 */
   paymentMethod?: string
+  /** 实退金额（分，正数）；没填时后端按合计 */
+  paidCents?: number
   lines: SalesReturnLineDto[]
   fees?: SalesOrderFee[]
 }

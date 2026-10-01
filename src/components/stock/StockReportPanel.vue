@@ -1,0 +1,408 @@
+<script setup lang="ts">
+/**
+ * 进销存汇总（「库存管理」的「进销存汇总」页签，M6 · T6.1）。原型见 specs/002-inventory/prototypes/m6-reports.html。
+ *
+ * 唯一恒等式：期初 + 本期入 − 本期出 = 期末。数量全部由后端从出入库流水现算，不读结存冗余；
+ * 本期按来源分列，**红冲单独一列**（冲销单记在红冲那天，可能和原单不在一期）。
+ * 「建账」「红冲」两列在当前结果全为 0 时整列不显示——日常期间多半用不到，常驻只占宽度。
+ *
+ * 金额与销售业务页同一口径：被红冲的原单和冲销单都不计；单据费用分不到编号，不含。
+ * 毛利、盘盈亏金额是成本信息，没有看成本权限时后端给 null，这里整列隐藏。
+ * 盘亏的金额单列出来、并计进页头的「毛利（含盘盈亏）」——库存损耗不落到毛利上就会永远藏在账外。
+ *
+ * 页头、页签归父页面（StockView），这里只管筛选行 + 表格，合计通过 totals 事件报给页头。
+ * 点一行进出入库流水页，带上同一期间。
+ */
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import Button from 'primevue/button'
+import SearchBox from '../common/SearchBox.vue'
+import FilterMenu, { type FilterMenuField } from '../common/FilterMenu.vue'
+import FilterTag from '../common/FilterTag.vue'
+import DateRangeFilter from '../common/DateRangeFilter.vue'
+import { getStockSummaryReport } from '../../services/stockService'
+import { useDataSyncRefresh } from '../../composables/useDataSyncRefresh'
+import { usePermissions } from '../../composables/usePermissions'
+import { useAppToast } from '../../composables/useAppToast'
+import { downloadExcel } from '../../utils/excel'
+import { dateToIso } from '../../utils/date'
+import type {
+  StockSummaryFigures,
+  StockSummaryGroupBy,
+  StockSummaryReport,
+  StockSummaryRow,
+  Warehouse,
+} from '../../types'
+import { useColorLabel } from '../../composables/useColorLabel'
+
+const { colorLabel, toColorCode } = useColorLabel()
+
+const props = defineProps<{ warehouses: Warehouse[] }>()
+const emit = defineEmits<{ totals: [totals: StockSummaryFigures | null] }>()
+
+const router = useRouter()
+const appToast = useAppToast()
+const { canViewCost } = usePermissions()
+
+function thisMonth() {
+  const now = new Date()
+  return { from: dateToIso(new Date(now.getFullYear(), now.getMonth(), 1)), to: dateToIso(now) }
+}
+
+const dateFrom = ref(thisMonth().from)
+const dateTo = ref(thisMonth().to)
+const groupBy = ref<StockSummaryGroupBy>('goods')
+const warehouseId = ref<number | undefined>(undefined)
+const search = ref('')
+const hideIdle = ref(false)
+
+const report = ref<StockSummaryReport | null>(null)
+const loading = ref(false)
+const errorText = ref('')
+let requestSeq = 0
+
+async function load(silent = false) {
+  const seq = ++requestSeq
+  if (!silent) loading.value = true
+  errorText.value = ''
+  try {
+    const result = await getStockSummaryReport({
+      dateFrom: dateFrom.value,
+      dateTo: dateTo.value,
+      groupBy: groupBy.value,
+      warehouseId: warehouseId.value,
+      search: toColorCode(search.value) || undefined,
+      hideIdle: hideIdle.value || undefined,
+    })
+    if (seq !== requestSeq) return
+    report.value = result
+    emit('totals', result.totals)
+  } catch (err) {
+    if (seq !== requestSeq) return
+    report.value = null
+    errorText.value = err instanceof Error ? err.message : String(err)
+    emit('totals', null)
+  } finally {
+    if (seq === requestSeq) loading.value = false
+  }
+}
+
+watch([dateFrom, dateTo, groupBy, warehouseId, hideIdle], () => { void load() })
+
+/* ── 筛选 ── */
+const GROUP_OPTIONS: Array<{ label: string; value: StockSummaryGroupBy }> = [
+  { label: '按编号', value: 'goods' },
+  { label: '按编号 × 色号', value: 'batch' },
+]
+const filterFields = computed<FilterMenuField[]>(() => [
+  { key: 'group', label: '汇总方式', options: GROUP_OPTIONS, value: groupBy.value },
+  {
+    key: 'warehouse', label: '仓库',
+    options: props.warehouses.map(w => ({ label: w.name, value: String(w.id) })),
+    value: warehouseId.value ? String(warehouseId.value) : undefined,
+  },
+])
+const groupLabel = computed(() => GROUP_OPTIONS.find(o => o.value === groupBy.value)?.label ?? '')
+const warehouseLabel = computed(() => props.warehouses.find(w => w.id === warehouseId.value)?.name ?? '')
+const byBatch = computed(() => groupBy.value === 'batch')
+
+function onPickFilter(key: string, value: string) {
+  if (key === 'group') groupBy.value = value as StockSummaryGroupBy
+  else warehouseId.value = Number(value) || undefined
+}
+
+/**
+ * 报表必须有完整的期间：清掉日期回到本月；只填了截止日，从那个月 1 号起；
+ * 只填了起始日，截止到今天（起始日在今天之后就只看那一天）
+ */
+function setDateRange(range: { from?: string; to?: string }) {
+  const month = thisMonth()
+  if (!range.from && !range.to) {
+    dateFrom.value = month.from
+    dateTo.value = month.to
+    return
+  }
+  const to = range.to ?? (range.from && range.from > month.to ? range.from : month.to)
+  dateFrom.value = range.from ?? `${to.slice(0, 8)}01`
+  dateTo.value = to
+}
+
+const hasFilters = computed(() => Boolean(
+  search.value || warehouseId.value || byBatch.value || hideIdle.value
+  || dateFrom.value !== thisMonth().from || dateTo.value !== thisMonth().to,
+))
+function resetFilters() {
+  const month = thisMonth()
+  dateFrom.value = month.from
+  dateTo.value = month.to
+  groupBy.value = 'goods'
+  warehouseId.value = undefined
+  hideIdle.value = false
+  search.value = ''
+  void load()
+}
+
+/* ── 表格 ── */
+const rows = computed(() => report.value?.rows ?? [])
+const totals = computed(() => report.value?.totals ?? null)
+/** 建账 / 红冲两列：当前结果里全为 0 就不显示 */
+const showBuild = computed(() => rows.value.some(row => row.buildQty !== 0))
+const showReversal = computed(() => rows.value.some(row => row.reversalQty !== 0))
+const showCost = computed(() => canViewCost.value && totals.value?.grossProfitCents != null)
+
+function qty(value: number) {
+  if (value === 0) return '0'
+  const text = (Math.round(Math.abs(value) * 10000) / 10000).toLocaleString('zh-CN')
+  return value < 0 ? `−${text}` : text
+}
+function signedQty(value: number) {
+  return value > 0 ? `+${qty(value)}` : qty(value)
+}
+function yuan(cents: number | null) {
+  if (cents == null) return '—'
+  const text = (Math.abs(cents) / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return cents < 0 ? `−${text}` : text
+}
+function signedYuan(cents: number | null) {
+  if (cents == null) return '—'
+  return cents > 0 ? `+${yuan(cents)}` : yuan(cents)
+}
+/** 数量格的颜色：0 置灰，入为绿、出为红，带符号的列按符号 */
+function tone(value: number, kind: 'in' | 'out' | 'signed' = 'signed') {
+  if (value === 0) return 'muted'
+  if (kind === 'in') return 'is-in'
+  if (kind === 'out') return 'is-out'
+  return value > 0 ? 'is-in' : 'is-out'
+}
+
+function openLedger(row: StockSummaryRow) {
+  void router.push({
+    path: '/stock/ledger',
+    query: {
+      goodsId: String(row.goodsId),
+      code: row.code,
+      ...(row.colorCode ? { colorCode: row.colorCode } : {}),
+      ...(warehouseId.value ? { warehouseId: String(warehouseId.value) } : {}),
+      dateFrom: dateFrom.value,
+      dateTo: dateTo.value,
+    },
+  })
+}
+
+const periodText = computed(() => {
+  if (!report.value) return ''
+  return report.value.dateFrom === report.value.dateTo
+    ? report.value.dateFrom
+    : `${report.value.dateFrom} ~ ${report.value.dateTo}`
+})
+
+/* ── 导出 ── */
+function exportExcel() {
+  const data = report.value
+  if (!data || data.rows.length === 0) {
+    appToast.warn('没有可导出的数据', undefined, 2000)
+    return
+  }
+  const headers = [
+    '编号', ...(byBatch.value ? ['色号'] : []), '供货商', '品牌', '规格', '单位',
+    '期初', ...(showBuild.value ? ['建账'] : []), '采购入', '采购退', '销售出', '销售退', '盘盈亏',
+    ...(showReversal.value ? ['红冲'] : []), '期末', '销售额',
+    ...(showCost.value ? ['毛利', '盘盈亏金额'] : []),
+  ]
+  const figures = (f: StockSummaryFigures) => [
+    String(f.openingQty), ...(showBuild.value ? [String(f.buildQty)] : []),
+    String(f.purchaseInQty), String(f.purchaseReturnQty), String(f.salesOutQty), String(f.salesReturnQty),
+    String(f.adjustQty), ...(showReversal.value ? [String(f.reversalQty)] : []), String(f.closingQty),
+    (f.salesCents / 100).toFixed(2),
+    ...(showCost.value ? [((f.grossProfitCents ?? 0) / 100).toFixed(2), ((f.adjustValueCents ?? 0) / 100).toFixed(2)] : []),
+  ]
+  const totalRow = { ...data.totals, code: '合计', colorCode: '', supplierName: '', brand: '', spec: '', unit: '' }
+  downloadExcel({
+    filename: `进销存汇总-${data.dateFrom}~${data.dateTo}.xls`,
+    headers,
+    rows: [...data.rows, totalRow],
+    mapRow: row => [
+      row.code, ...(byBatch.value ? [colorLabel(row.colorCode)] : []), row.supplierName, row.brand, row.spec, row.unit,
+      ...figures(row),
+    ],
+  })
+  appToast.success('导出成功', `${data.rows.length} 行`, 2000)
+}
+
+onMounted(() => { void load() })
+// 任何单据过账都会动库存；销售单过账也走 stock 主题
+useDataSyncRefresh(['stock', 'goods'], () => load(true))
+</script>
+
+<template>
+  <div class="sk-pane">
+    <div class="sk-toolbar sk-fbar" aria-label="期间与筛选">
+      <div class="sk-fgroup">
+        <DateRangeFilter :from="dateFrom" :to="dateTo" @change="setDateRange" />
+        <FilterTag v-if="byBatch" label="汇总方式" :value="groupLabel" @clear="groupBy = 'goods'" />
+        <FilterTag v-if="warehouseId" label="仓库" :value="warehouseLabel" @clear="warehouseId = undefined" />
+        <FilterMenu :fields="filterFields" @pick="onPickFilter" />
+        <label class="sk-check" title="只有期初结存、本期一笔都没动过的不显示">
+          <input v-model="hideIdle" type="checkbox" />
+          <span>隐藏无变动</span>
+        </label>
+        <button v-if="hasFilters" type="button" class="sk-clear" title="回到本月、按编号、全部仓库" @click="resetFilters">
+          <FluentIcon name="filter-dismiss" :size="13" />
+          <span>清除筛选</span>
+        </button>
+      </div>
+      <div class="sk-fgroup sk-fgroup-search">
+        <SearchBox
+          v-model="search"
+          :placeholder="byBatch ? '编号 / 供货商 / 品牌 / 规格 / 色号' : '编号 / 供货商 / 品牌 / 规格'"
+          :debounce="300"
+          @search="load()"
+        />
+        <Button size="small" severity="secondary" outlined :disabled="rows.length === 0" @click="exportExcel">
+          <FluentIcon name="arrow-upload" :size="14" />
+          <span>导出 Excel</span>
+        </Button>
+      </div>
+    </div>
+
+    <section class="sk-card" aria-label="进销存汇总表">
+      <header class="sk-card-head">
+        <div>
+          <h2 class="sk-card-title">进销存汇总</h2>
+          <p class="sk-card-sub">{{ periodText }} · {{ warehouseLabel || '全部仓库' }} · 点一行查看这期间的出入库流水</p>
+        </div>
+        <span class="sk-count">共 <strong>{{ rows.length }}</strong> {{ byBatch ? '个色号' : '个编号' }}</span>
+      </header>
+
+      <div class="sk-scroll">
+        <div v-if="loading" class="sk-empty">
+          <FluentIcon name="sync" :size="24" class="spin" />
+          <span>正在汇总...</span>
+        </div>
+
+        <div v-else-if="errorText" class="sk-empty">
+          <FluentIcon name="warning" :size="28" />
+          <strong>汇总失败</strong>
+          <span>{{ errorText }}</span>
+          <Button size="small" severity="secondary" outlined class="mt-2" @click="load()">重试</Button>
+        </div>
+
+        <div v-else-if="rows.length === 0" class="sk-empty">
+          <FluentIcon name="chart-bar" :size="32" />
+          <strong>这个期间没有库存数据</strong>
+          <span v-if="hasFilters">调整期间或筛选条件后重试</span>
+          <span v-else>库存来自盘点建账与采购入库</span>
+        </div>
+
+        <table v-else class="sk-table sr-table">
+          <thead>
+            <tr>
+              <th style="width: 120px">编号</th>
+              <th v-if="byBatch" style="width: 76px" class="ctr">色号</th>
+              <th style="width: 100px">品牌</th>
+              <th style="width: 90px">规格</th>
+              <th style="width: 44px">单位</th>
+              <th class="num sr-sep" title="起始日之前的流水合计">期初</th>
+              <th v-if="showBuild" class="num" title="期初建账盘点单">建账</th>
+              <th class="num">采购入</th>
+              <th class="num">采购退</th>
+              <th class="num">销售出</th>
+              <th class="num">销售退</th>
+              <th class="num" title="日常盘点：盘盈为正、盘亏为负">盘盈亏</th>
+              <th v-if="showReversal" class="num" title="本期发生的红冲。冲掉出库单为正（货回库），冲掉入库单为负">红冲</th>
+              <th class="num sr-sep" title="截止日的流水合计">期末</th>
+              <th class="num sr-sep" title="出库货款 − 退货货款，不含单据费用；被红冲的单不计">销售额</th>
+              <th v-if="showCost" class="num" title="按过账时的成本快照；缺成本的行不计入（带 * 的行）">毛利</th>
+              <th v-if="showCost" class="num" title="盘点流水的数量 × 单位成本，盘亏为负">盘盈亏额</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="row in rows"
+              :key="`${row.goodsId}-${row.colorCode}`"
+              class="is-row"
+              :class="{ 'is-negative': row.closingQty < 0 }"
+              tabindex="0"
+              @click="openLedger(row)"
+              @keydown.enter="openLedger(row)"
+            >
+              <td class="strong" :title="row.supplierName ? `供货商：${row.supplierName}` : undefined">{{ row.code }}</td>
+              <td v-if="byBatch" class="ctr">
+                <span class="batch" :class="{ 'batch--df': row.colorCode === 'DF' }">{{ colorLabel(row.colorCode) }}</span>
+              </td>
+              <td :class="{ muted: !row.brand }">{{ row.brand || '—' }}</td>
+              <td>{{ row.spec }}</td>
+              <td class="muted">{{ row.unit }}</td>
+              <td class="num sr-sep" :class="{ muted: row.openingQty === 0, 'is-out': row.openingQty < 0 }">{{ qty(row.openingQty) }}</td>
+              <td v-if="showBuild" class="num" :class="tone(row.buildQty, 'in')">{{ qty(row.buildQty) }}</td>
+              <td class="num" :class="tone(row.purchaseInQty, 'in')">{{ qty(row.purchaseInQty) }}</td>
+              <td class="num" :class="tone(row.purchaseReturnQty, 'out')">{{ qty(row.purchaseReturnQty) }}</td>
+              <td class="num" :class="tone(row.salesOutQty, 'out')">{{ qty(row.salesOutQty) }}</td>
+              <td class="num" :class="tone(row.salesReturnQty, 'in')">{{ qty(row.salesReturnQty) }}</td>
+              <td class="num" :class="tone(row.adjustQty)">{{ signedQty(row.adjustQty) }}</td>
+              <td v-if="showReversal" class="num" :class="tone(row.reversalQty)">{{ signedQty(row.reversalQty) }}</td>
+              <td class="num strong sr-sep" :class="{ 'is-out': row.closingQty < 0 }">{{ qty(row.closingQty) }}</td>
+              <td class="num sr-sep" :class="{ muted: row.salesCents === 0 }">{{ row.salesCents === 0 ? '—' : yuan(row.salesCents) }}</td>
+              <td
+                v-if="showCost"
+                class="num"
+                :class="row.grossProfitCents ? tone(row.grossProfitCents) : 'muted'"
+                :title="row.costMissingLines > 0 ? `${row.costMissingLines} 行销售找不到入库成本，没算进毛利` : undefined"
+              >
+                {{ row.grossProfitCents ? signedYuan(row.grossProfitCents) : '—' }}<span v-if="row.costMissingLines > 0" class="sr-star">*</span>
+              </td>
+              <td
+                v-if="showCost"
+                class="num"
+                :class="row.adjustValueCents ? tone(row.adjustValueCents) : 'muted'"
+                :title="row.adjustCostMissing > 0 ? `${row.adjustCostMissing} 笔盘点找不到入库成本，没算进金额` : undefined"
+              >
+                {{ row.adjustValueCents ? signedYuan(row.adjustValueCents) : '—' }}<span v-if="row.adjustCostMissing > 0" class="sr-star">*</span>
+              </td>
+            </tr>
+          </tbody>
+          <tfoot v-if="totals">
+            <tr>
+              <td :colspan="byBatch ? 5 : 4">合计</td>
+              <td class="num sr-sep">{{ qty(totals.openingQty) }}</td>
+              <td v-if="showBuild" class="num">{{ qty(totals.buildQty) }}</td>
+              <td class="num">{{ qty(totals.purchaseInQty) }}</td>
+              <td class="num">{{ qty(totals.purchaseReturnQty) }}</td>
+              <td class="num">{{ qty(totals.salesOutQty) }}</td>
+              <td class="num">{{ qty(totals.salesReturnQty) }}</td>
+              <td class="num">{{ signedQty(totals.adjustQty) }}</td>
+              <td v-if="showReversal" class="num">{{ signedQty(totals.reversalQty) }}</td>
+              <td class="num sr-sep">{{ qty(totals.closingQty) }}</td>
+              <td class="num sr-sep">{{ yuan(totals.salesCents) }}</td>
+              <td v-if="showCost" class="num" :class="{ 'is-out': (totals.grossProfitCents ?? 0) < 0 }">{{ signedYuan(totals.grossProfitCents) }}</td>
+              <td v-if="showCost" class="num" :class="{ 'is-out': (totals.adjustValueCents ?? 0) < 0 }">{{ signedYuan(totals.adjustValueCents) }}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <footer class="sk-foot">
+        <span>
+          期初 + 本期入 − 本期出 = 期末，全部从出入库流水现算 · 数量合计跨规格相加，只是个体量感
+          <template v-if="showCost && totals && (totals.costMissingLines > 0 || totals.adjustCostMissing > 0)">
+            · <span class="sr-star">*</span> 有 {{ totals.costMissingLines + totals.adjustCostMissing }} 行找不到入库成本（多为期初建账的货），没算进金额
+          </template>
+        </span>
+      </footer>
+    </section>
+  </div>
+</template>
+
+<style scoped src="./stock-page.css"></style>
+<style scoped>
+.sk-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.sk-fgroup-search { gap: 8px; flex-wrap: nowrap; }
+.sk-fgroup-search > :deep(.p-button) { flex-shrink: 0; white-space: nowrap; }
+/* 列多，数量列不设固定宽度，让表格按内容分配；首尾分组之间用竖线隔开 */
+.sr-table td.num, .sr-table th.num { min-width: 64px; }
+.sr-table .sr-sep { border-left: 1px solid var(--fui-stroke-2); }
+.sr-table .is-in { color: var(--fui-success-fg); }
+.sr-table .is-out { color: var(--fui-danger-fg); }
+.sr-star { margin-left: 2px; color: var(--fui-warning-fg); font-weight: 700; }
+.sr-table tfoot td { color: var(--fui-text-1); }
+</style>

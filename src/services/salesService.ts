@@ -46,6 +46,7 @@ export async function getSalesStats(): Promise<SalesStats> {
       monthSalesCents: 0, monthRefundCents: 0, monthGrossProfitCents: null, monthCostMissingLines: 0,
       draftCount: 0, outDraftCount: 0, returnDraftCount: 0,
       debtAttentionCount: 0, debtAttentionOutCount: 0, debtAttentionReturnCount: 0,
+      debtPendingCount: 0, debtPendingOutCount: 0, debtPendingReturnCount: 0,
     }
   }
 }
@@ -110,6 +111,14 @@ export async function deleteSalesOrder(id: number): Promise<void> {
 /** 过账出库。需要 stock.outbound.create 权限，无权限后端返 403 */
 export async function postSalesOrder(id: number): Promise<SalesPostResult> {
   return apiPost<SalesPostResult>(`/api/sales-orders/${id}/post`)
+}
+
+/** 已过账的未付款单补登「已付款（已退款）」：只改收款登记，不动库存、不写欠款流水 */
+export async function markSalesOrderPaid(
+  id: number,
+  payload: { paymentMethod: string; paidCents: number; paidDate?: string },
+): Promise<SalesOrder> {
+  return apiPost<SalesOrder>(`/api/sales-orders/${id}/payment`, payload)
 }
 
 export async function voidSalesOrder(id: number): Promise<SalesOrder> {

@@ -15,6 +15,9 @@ import { useAppToast } from '../../composables/useAppToast'
 import { formatMoney } from '../../utils/money'
 import { lineCents, type SalesDraftItem } from './salesDraft'
 import type { PriceSource, SalesGoodsOption } from '../../types'
+import { useColorLabel } from '../../composables/useColorLabel'
+
+const { colorLabel } = useColorLabel()
 
 const props = defineProps<{
   customerId: number
@@ -156,7 +159,7 @@ function add() {
   if (existing) {
     // 同一 (编号, 色号) 覆盖而不是新增：后端有唯一约束
     Object.assign(existing, { qty, price, priceSource: source, priceSourceNote: note })
-    appToast.info('已更新该行', `${option.code} / 色号 ${option.colorCode}`, 2000)
+    appToast.info('已更新该行', `${option.code} / 色号 ${colorLabel(option.colorCode)}`, 2000)
   } else {
     items.value.push({
       goodsId: option.goodsId,
@@ -240,7 +243,7 @@ defineExpose({ focusCode })
             type="button" class="entry-opt" @click="pick(option)"
           >
             <span class="entry-opt-main">
-              <span class="sd-batch" :class="{ 'is-df': option.colorCode === 'DF' }">{{ option.colorCode }}</span>
+              <span class="sd-batch" :class="{ 'is-df': option.colorCode === 'DF' }">{{ colorLabel(option.colorCode) }}</span>
               <span class="strong tnum">{{ option.code }}</span>
               <span class="muted">{{ option.spec }}</span>
             </span>
@@ -259,7 +262,7 @@ defineExpose({ focusCode })
         <div class="entry-picked" :class="{ 'is-empty': !picked }">
           <template v-if="picked">
             <span class="strong tnum">{{ picked.code }}</span>
-            <span class="sd-batch" :class="{ 'is-df': picked.colorCode === 'DF' }">{{ picked.colorCode }}</span>
+            <span class="sd-batch" :class="{ 'is-df': picked.colorCode === 'DF' }">{{ colorLabel(picked.colorCode) }}</span>
             <span v-if="picked.location" class="sd-loc">{{ picked.location }}</span>
             <span :class="picked.availableQty > 0 ? 'muted' : 'is-err-text'">可用 {{ picked.availableQty }} {{ picked.unit }}</span>
             <span v-if="picked.priceSourceNote && picked.priceSource !== 'LAST_GLOBAL'" class="sd-chip" :class="{ 'is-tier': picked.priceSource === 'TIER' }">
@@ -310,7 +313,7 @@ defineExpose({ focusCode })
           <td class="num muted">{{ index + 1 }}</td>
           <td class="strong tnum">{{ item.code }}</td>
           <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
-          <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ item.colorCode }}</span></td>
+          <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
           <td>
             <span v-if="item.location" class="sd-loc">{{ item.location }}</span>
             <span v-else class="sd-loc-none">未记库位</span>

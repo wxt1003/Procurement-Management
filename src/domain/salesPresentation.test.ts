@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { priceChip, salesDebtView, salesStatusView } from './salesPresentation'
+import { payDiff, payStatusView, priceChip, salesDebtView, salesStatusView } from './salesPresentation'
 
 /* ── 状态：已红冲的原单和红冲单都算「红」，与列表状态筛选同口径 ── */
 assert.equal(salesStatusView({ status: 'DRAFT', docType: 'OUT', reversedById: 0 }).label, '草稿')
@@ -20,6 +20,20 @@ assert.equal(salesDebtView({ debtState: 'paid', docType: 'OUT' }).tone, 'done')
 assert.equal(salesDebtView({ debtState: 'hanging', docType: 'OUT' }).tone, 'wrong')
 assert.equal(salesDebtView({ debtState: 'wrong', docType: 'RETURN' }).tone, 'wrong')
 assert.equal(salesDebtView({ debtState: 'na', docType: 'REVERSAL' }).label, '—')
+
+/* ── 收银台：差额算优惠、超额按实收记；说法几处共用 ── */
+assert.deepEqual(payDiff(59600, 60000), { shortCents: 400, overCents: 0 })
+assert.deepEqual(payDiff(65000, 60000), { shortCents: 0, overCents: 5000 })
+assert.deepEqual(payDiff(60000, 60000), { shortCents: 0, overCents: 0 })
+assert.equal(payStatusView('OUT', '', 0, 60000).chip, '未付款')
+assert.equal(payStatusView('RETURN', '', 0, 60000).chip, '未退款')
+assert.ok(payStatusView('OUT', '', 0, 60000).note.includes('不会自动记账'))
+assert.ok(payStatusView('RETURN', '', 0, 60000).note.includes('不会自动冲减'))
+assert.equal(payStatusView('OUT', '微信', 60000, 60000).chip, '已付款 · 微信')
+assert.ok(payStatusView('OUT', '微信', 60000, 60000).note.endsWith('不涉及欠款。'))
+assert.ok(payStatusView('OUT', '微信', 59600, 60000).note.includes('差额 ¥4.00 按优惠 / 抹零处理'))
+assert.ok(payStatusView('OUT', '微信', 65000, 60000).note.includes('多收 ¥50.00'))
+assert.ok(payStatusView('RETURN', '现金', 5000, 6000).note.includes('已用现金退款 ¥50.00'))
 
 /* ── 单价来源标签：全局最近价不标；退货的 LAST_CUSTOMER 说成「上次出货价」 ── */
 assert.equal(priceChip({ priceSource: 'LAST_GLOBAL', priceSourceNote: '最近 ¥45.00' }, 'OUT'), null)

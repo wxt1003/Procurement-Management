@@ -1,0 +1,53 @@
+import Database from 'better-sqlite3'
+import fs from 'node:fs'
+import path from 'node:path'
+import {
+  buildStockConsistencyReport,
+  formatStockConsistencyReportMarkdown,
+} from './stock-consistency-report'
+import { openAppDatabase } from './db'
+
+async function main() {
+  const sourcePath = path.resolve(process.argv[2] || 'procurement.db')
+  const copyPath = path.resolve(process.argv[3] || '')
+  const reportJsonPath = path.resolve(process.argv[4] || 'stock-consistency-audit-report.json')
+  const reportMarkdownPath = reportJsonPath.replace(/\.json$/i, '') + '.md'
+  if (!fs.existsSync(sourcePath)) throw new Error(`数据库不存在：${sourcePath}`)
+  if (!copyPath) throw new Error('缺少临时数据库路径')
+
+  const source = new Database(sourcePath, { readonly: true, fileMustExist: true })
+  try {
+    await source.backup(copyPath)
+  } finally {
+    source.close()
+  }
+
+  const copy = openAppDatabase(copyPath)
+  try {
+    const report = buildStockConsistencyReport(copy, { sourceDatabase: sourcePath })
+    fs.mkdirSync(path.dirname(reportJsonPath), { recursive: true })
+    fs.writeFileSync(reportJsonPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8')
+    fs.writeFileSync(reportMarkdownPath, formatStockConsistencyReportMarkdown(report), 'utf8')
+    console.log(JSON.stringify({
+      sourcePath,
+      reportJsonPath,
+      reportMarkdownPath,
+      negativePolicy: report.negativePolicy,
+      summary: report.summary,
+      checks: report.checks.map(check => ({
+        title: check.title,
+        severity: check.severity,
+        checked: check.checked,
+        issueCount: check.issueCount,
+      })),
+    }, null, 2))
+    if (report.summary.failureCount > 0) process.exitCode = 2
+  } finally {
+    copy.close()
+  }
+}
+
+main().catch(error => {
+  console.error(error instanceof Error ? error.stack || error.message : String(error))
+  process.exitCode = 1
+})

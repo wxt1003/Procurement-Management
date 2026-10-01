@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * 库存管理：「库存台账」+「盘点单」两个页签。原型见 specs/002-inventory/prototypes/m1-stock.html（v3）。
+ * 库存管理：「库存台账」+「盘点单」+「进销存汇总」+「库存预警」四个页签。原型见 specs/002-inventory/prototypes/m1-stock.html（v3），
+ * 进销存汇总见 m6-reports.html，库存预警见 stock-alerts.html。
  *
  * 库存台账：结存按 (编号 × 色号 × 仓库) 一格，**按编号分组、按编号分页**——
  * 有多个格子的编号显示一行汇总，**默认收起**、点箭头展开各格子；同一编号的格子不会被切到两页。
@@ -15,7 +16,12 @@
  * 本页进了 keepAlive：从流水页 / 盘点单页返回时，筛选、页码、滚动位置都还在。
  *
  * 筛选栏与销售业务列表同一套：左边已生效的标签 +「＋ 添加筛选」（仓库 / 色号 / 结存），右边搜索。
- * 「结存」把原来的两个复选框合成一项：全部（默认）/ 仅负库存；默认值不出标签。
+ * 「结存」把原来的两个复选框合成一项：全部（默认）/ 仅负库存 / 仅呆滞；默认值不出标签。
+ *
+ * 预警（M6）：「库存预警」页签集中看负库存、呆滞、DF 混池、低库存，规则也在那里改（2026-10-01 用户定）；
+ * 台账顶部的「负库存」「呆滞」两项提示保留，点一下在台账里筛——日常看库存顺带就看到。
+ * 呆滞 = 结存为正、超过设定天数（预警规则，默认 90）没有销售出库；筛呆滞时多一列「停滞」天数。
+ * 预警数据由本页统一取（页签角标在没切过去时也要有数），StockAlertPanel 只负责展示和改规则。
  * 没有「含零结存」：结存归零时后端直接删掉那一格（stock.ts 的 refreshBalance），零结存的格子本来就不存在。
  */
 import { computed, onMounted, ref, watch } from 'vue'
@@ -26,9 +32,11 @@ import FilterMenu, { type FilterMenuField } from '../components/common/FilterMen
 import FilterTag from '../components/common/FilterTag.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import StockCountPanel from '../components/stock/StockCountPanel.vue'
+import StockReportPanel from '../components/stock/StockReportPanel.vue'
+import StockAlertPanel from '../components/stock/StockAlertPanel.vue'
 import StockLocationCell from '../components/stock/StockLocationCell.vue'
 import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
-import { getStockBalances, getStockBalancesPaged, getStockStats, getWarehouses } from '../services/stockService'
+import { getStockAlerts, getStockBalances, getStockBalancesPaged, getStockStats, getWarehouses } from '../services/stockService'
 import { getStockCountOrdersPaged } from '../services/stockCountService'
 import { getStorageLocations } from '../services/settingsService'
 import { usePagedList } from '../composables/usePagedList'
@@ -38,7 +46,10 @@ import { useSpecProfiles } from '../composables/useSpecProfiles'
 import { useRouteTab } from '../composables/useRouteTab'
 import { downloadExcel as downloadExcelFile } from '../utils/excel'
 import { useAppToast } from '../composables/useAppToast'
-import type { StockBalance, StockBalanceFilters, StockStats, Warehouse } from '../types'
+import type { StockAlerts, StockBalance, StockBalanceFilters, StockStats, StockSummaryFigures, Warehouse } from '../types'
+import { useColorLabel } from '../composables/useColorLabel'
+
+const { colorLabel, toColorCode, dfLabel } = useColorLabel()
 
 const appToast = useAppToast()
 const router = useRouter()
@@ -50,20 +61,84 @@ const { describeRow } = useSpecProfiles()
  * 盘点单页的「返回列表」都靠它回到盘点单页签。
  * 盘点单第一次切过去才挂载、才请求，之后 v-show 保住分页和筛选。
  */
-const tab = useRouteTab('/stock', ['balances', 'counts'] as const, 'balances')
+const tab = useRouteTab('/stock', ['balances', 'counts', 'report', 'alerts'] as const, 'balances')
 const countsMounted = ref(tab.value === 'counts')
-watch(tab, value => { if (value === 'counts') countsMounted.value = true })
+const reportMounted = ref(tab.value === 'report')
+watch(tab, value => {
+  if (value === 'counts') countsMounted.value = true
+  if (value === 'report') reportMounted.value = true
+})
 const countLoss = ref(0)
 /** 全部草稿数（不是本页）：页签徽标与盘点单页签的指标都用它 */
 const draftCount = ref(0)
 
-const tabs = computed<PageTab<'balances' | 'counts'>[]>(() => [
+const tabs = computed<PageTab<'balances' | 'counts' | 'report' | 'alerts'>[]>(() => [
   { value: 'balances', label: '库存台账' },
   { value: 'counts', label: '盘点单', count: draftCount.value, tone: 'warn' },
+  { value: 'report', label: '进销存汇总' },
+  { value: 'alerts', label: '库存预警', count: alerts.value?.badgeCount ?? 0, tone: 'warn' },
 ])
+
+/* ── 库存预警：数据在这里取，页签角标和页头指标都用它 ── */
+const alerts = ref<StockAlerts | null>(null)
+const alertsLoading = ref(false)
+const alertsError = ref('')
+const alertPanel = ref<InstanceType<typeof StockAlertPanel> | null>(null)
+
+async function loadAlerts() {
+  alertsLoading.value = true
+  try {
+    alerts.value = await getStockAlerts()
+    alertsError.value = ''
+  } catch (err) {
+    alertsError.value = err instanceof Error ? err.message : String(err)
+  } finally {
+    alertsLoading.value = false
+  }
+}
+
+function onAlertRulesSaved() {
+  void loadAlerts()
+  void loadStats()
+}
+
+/** 呆滞卡片的「在台账中查看」：回到台账页签，筛「仅呆滞」 */
+function showStaleInLedger() {
+  tab.value = 'balances'
+  showStale()
+}
+
+const alertStaleValueText = computed(() => {
+  const cents = alerts.value?.stale.valueCents
+  return cents == null ? '' : `¥${(cents / 100).toLocaleString('zh-CN', { maximumFractionDigits: 0 })}`
+})
 
 function newCount() {
   void router.push('/stock/counts/new')
+}
+
+/* ── 进销存汇总页签的页头指标：数据归 StockReportPanel，这里只显示它报上来的合计 ── */
+const reportTotals = ref<StockSummaryFigures | null>(null)
+const reportInQty = computed(() => {
+  const t = reportTotals.value
+  if (!t) return 0
+  return t.buildQty + t.purchaseInQty + t.salesReturnQty + Math.max(0, t.adjustQty) + Math.max(0, t.reversalQty)
+})
+const reportOutQty = computed(() => {
+  const t = reportTotals.value
+  if (!t) return 0
+  return t.purchaseReturnQty + t.salesOutQty + Math.max(0, -t.adjustQty) + Math.max(0, -t.reversalQty)
+})
+/** 毛利（含盘盈亏）：盘亏必须落到毛利上，否则库存损耗会永远藏在账外 */
+const netProfitCents = computed(() =>
+  (reportTotals.value?.grossProfitCents ?? 0) + (reportTotals.value?.adjustValueCents ?? 0))
+
+function formatQty(value: number) {
+  return roundQty(value).toLocaleString('zh-CN')
+}
+function formatYuan(cents: number) {
+  const text = (Math.abs(cents) / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return `${cents < 0 ? '−' : ''}¥${text}`
 }
 
 const warehouses = ref<Warehouse[]>([])
@@ -71,11 +146,14 @@ const warehouses = ref<Warehouse[]>([])
 const locations = ref<string[]>([])
 const stats = ref<StockStats>({
   activeGoodsCount: 0, activeBalanceRows: 0, totalQty: 0, dfQty: 0, dfRatio: 0, negativeRows: 0,
+  staleEnabled: true, staleDays: 90, staleRows: 0, staleQty: 0, staleValueCents: null, staleCostMissingRows: 0,
 })
 const exporting = ref(false)
 const cellTotal = ref(0)
 
-type BalanceFilters = StockBalanceFilters & { search: string; onlyNonZero: boolean; onlyNegative: boolean }
+type BalanceFilters = StockBalanceFilters & {
+  search: string; onlyNonZero: boolean; onlyNegative: boolean; onlyStale: boolean
+}
 
 const {
   rows: balances,
@@ -93,11 +171,11 @@ const {
   onPageSizeChange,
 } = usePagedList<StockBalance, BalanceFilters>({
   defaultFilters: () => ({
-    search: '', colorScope: undefined, warehouseId: undefined, onlyNonZero: true, onlyNegative: false,
+    search: '', colorScope: undefined, warehouseId: undefined, onlyNonZero: true, onlyNegative: false, onlyStale: false,
   }),
   defaultPageSize: 25,
   load: async params => {
-    const result = await getStockBalancesPaged({ ...params, groupBy: 'goods' })
+    const result = await getStockBalancesPaged({ ...params, search: toColorCode(params.search), groupBy: 'goods' })
     cellTotal.value = result.cellTotal ?? result.rows.length
     return result
   },
@@ -106,20 +184,26 @@ const {
 /** 「仅显示有结存」默认勾着，不算用户加的筛选 */
 const hasFilters = computed(() => {
   const f = filters.value
-  return Boolean(f.search || f.warehouseId || f.colorScope || !f.onlyNonZero || f.onlyNegative)
+  return Boolean(f.search || f.warehouseId || f.colorScope || !f.onlyNonZero || f.onlyNegative || f.onlyStale)
 })
 
 /* ── 筛选：「＋ 添加筛选」的三个字段 ── */
-const COLOR_SCOPE_OPTIONS = [
-  { label: '仅 DF 混池', value: 'df' },
+const colorScopeOptions = computed(() => [
+  { label: `仅 ${dfLabel.value}（未指定色号）`, value: 'df' },
   { label: '仅实际色号', value: 'batch' },
-]
-type StockScope = 'nonzero' | 'negative'
+])
+type StockScope = 'nonzero' | 'negative' | 'stale'
 const STOCK_SCOPE_OPTIONS: Array<{ label: string; value: StockScope }> = [
   { label: '全部', value: 'nonzero' },
   { label: '仅负库存', value: 'negative' },
+  { label: '仅呆滞', value: 'stale' },
 ]
-const stockScope = computed<StockScope>(() => (filters.value.onlyNegative ? 'negative' : 'nonzero'))
+const stockScope = computed<StockScope>(() => {
+  if (filters.value.onlyStale) return 'stale'
+  return filters.value.onlyNegative ? 'negative' : 'nonzero'
+})
+/** 筛呆滞时才显示「停滞」天数列；平时它只是噪音 */
+const showIdle = computed(() => stockScope.value === 'stale')
 
 const filterFields = computed<FilterMenuField[]>(() => [
   {
@@ -127,11 +211,11 @@ const filterFields = computed<FilterMenuField[]>(() => [
     options: warehouses.value.map(w => ({ label: w.name, value: String(w.id) })),
     value: filters.value.warehouseId ? String(filters.value.warehouseId) : undefined,
   },
-  { key: 'color', label: '色号', options: COLOR_SCOPE_OPTIONS, value: filters.value.colorScope },
+  { key: 'color', label: '色号', options: colorScopeOptions.value, value: filters.value.colorScope },
   { key: 'stock', label: '结存', options: STOCK_SCOPE_OPTIONS, value: stockScope.value },
 ])
 const warehouseLabel = computed(() => warehouses.value.find(w => w.id === filters.value.warehouseId)?.name ?? '')
-const colorScopeLabel = computed(() => COLOR_SCOPE_OPTIONS.find(o => o.value === filters.value.colorScope)?.label ?? '')
+const colorScopeLabel = computed(() => colorScopeOptions.value.find(o => o.value === filters.value.colorScope)?.label ?? '')
 const stockScopeLabel = computed(() => STOCK_SCOPE_OPTIONS.find(o => o.value === stockScope.value)?.label ?? '')
 
 function setWarehouse(id?: number) {
@@ -144,6 +228,7 @@ function setColorScope(scope?: 'df' | 'batch') {
 }
 function setStockScope(scope: StockScope) {
   filters.value.onlyNegative = scope === 'negative'
+  filters.value.onlyStale = scope === 'stale'
   filters.value.onlyNonZero = true
   onFilterChange()
 }
@@ -162,6 +247,8 @@ interface BalanceGroup {
   colorCount: number
   warehouseCount: number
   hasNegative: boolean
+  /** 各格子里停得最久的天数 */
+  idleDays: number | null
   updatedAt: string
 }
 
@@ -180,6 +267,10 @@ const groups = computed<BalanceGroup[]>(() => {
     colorCount: new Set(cells.map(c => c.colorCode)).size,
     warehouseCount: new Set(cells.map(c => c.warehouseId)).size,
     hasNegative: cells.some(c => c.qty < 0),
+    idleDays: cells.reduce<number | null>(
+      (max, c) => (c.idleDays != null && (max == null || c.idleDays > max) ? c.idleDays : max),
+      null,
+    ),
     updatedAt: cells.reduce((max, c) => (c.updatedAt > max ? c.updatedAt : max), ''),
   }))
 })
@@ -239,6 +330,30 @@ function showNegative() {
   setStockScope('negative')
 }
 
+function showStale() {
+  setStockScope('stale')
+}
+
+/** 呆滞占用资金。没有看成本权限时后端给 null，整段不显示 */
+const staleValueText = computed(() => {
+  const cents = stats.value.staleValueCents
+  if (cents == null) return ''
+  return `¥${(cents / 100).toLocaleString('zh-CN', { maximumFractionDigits: 0 })}`
+})
+const staleTooltip = computed(() => {
+  const s = stats.value
+  let text = `结存大于 0、超过 ${s.staleDays} 天没有销售出库的批次（天数在「库存预警」页签的预警规则里改）`
+  if (s.staleValueCents != null) {
+    text += `。占用资金按批次加权平均入库成本算`
+    if (s.staleCostMissingRows > 0) text += `，其中 ${s.staleCostMissingRows} 项找不到入库成本、没算进去`
+  }
+  return text
+})
+
+function idleText(days: number | null) {
+  return days == null ? '—' : `${days} 天`
+}
+
 async function loadStats() {
   stats.value = await getStockStats(filters.value.warehouseId)
 }
@@ -248,7 +363,7 @@ async function loadDraftCount() {
 }
 
 async function loadAll(silent = false) {
-  await Promise.all([reload({ silent }), loadStats(), loadDraftCount()])
+  await Promise.all([reload({ silent }), loadStats(), loadDraftCount(), loadAlerts()])
 }
 
 function onFilterChange() {
@@ -266,19 +381,23 @@ async function exportExcel() {
   exporting.value = true
   try {
     // 导出走「当前筛选的全量」而不是当前页——用户要的是这批数据，不是这一屏
-    const { search, warehouseId, colorScope, onlyNonZero, onlyNegative } = filters.value
-    const rows = await getStockBalances({ search, warehouseId, colorScope, onlyNonZero, onlyNegative })
+    const { search, warehouseId, colorScope, onlyNonZero, onlyNegative, onlyStale } = filters.value
+    const rows = await getStockBalances({ search: toColorCode(search), warehouseId, colorScope, onlyNonZero, onlyNegative, onlyStale })
     if (rows.length === 0) {
       appToast.warn('没有可导出的库存数据', undefined, 2000)
       return
     }
     downloadExcelFile({
       filename: `stock-${new Date().toISOString().slice(0, 10)}.xls`,
-      headers: ['编号', '供货商', '品牌', '规格', '色号', '仓库', '库位', '结存', '单位', '折合', '最后变动'],
+      headers: [
+        '编号', '供货商', '品牌', '规格', '色号', '仓库', '库位', '结存', '单位', '折合', '最后变动',
+        ...(onlyStale ? ['停滞天数'] : []),
+      ],
       rows,
       mapRow: row => [
-        row.code, row.supplierName, row.brand, row.spec, row.colorCode, row.warehouseName, row.location,
+        row.code, row.supplierName, row.brand, row.spec, colorLabel(row.colorCode), row.warehouseName, row.location,
         String(row.qty), row.unit, packText(row, row.qty), row.updatedAt,
+        ...(onlyStale ? [row.idleDays == null ? '' : String(row.idleDays)] : []),
       ],
     })
     appToast.success('导出成功', `${rows.length} 条`, 2000)
@@ -306,7 +425,9 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
         <div class="sk-heading">
           <div class="sk-title"><h1>库存管理</h1></div>
           <p v-if="tab === 'balances'" class="sk-desc">点编号或结存数查看出入库流水</p>
-          <p v-else class="sk-desc">期初建账与日常盘盈盘亏 · 过账后直接影响库存</p>
+          <p v-else-if="tab === 'counts'" class="sk-desc">期初建账与日常盘盈盘亏 · 过账后直接影响库存</p>
+          <p v-else-if="tab === 'report'" class="sk-desc">期初 + 本期入 − 本期出 = 期末 · 全部从出入库流水现算</p>
+          <p v-else class="sk-desc">负库存、呆滞、{{ dfLabel }} 占比、低库存 · 规则在本页最下方</p>
         </div>
 
         <div v-if="tab === 'counts'" class="sk-chips">
@@ -320,6 +441,62 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
             <span class="sk-chip-value" :class="{ 'is-danger': countLoss < 0 }">{{ countLoss }}</span>
           </div>
         </div>
+        <div v-else-if="tab === 'alerts'" class="sk-chips">
+          <template v-if="alerts">
+            <div class="sk-chip">
+              <span class="sk-chip-label">负库存</span>
+              <span class="sk-chip-value" :class="alerts.negative.length ? 'is-danger' : 'is-success'">{{ alerts.negative.length }}</span>
+              <span class="sk-chip-label">项</span>
+            </div>
+            <div v-if="alerts.rules.staleEnabled" class="sk-chip">
+              <span class="sk-chip-label">呆滞</span>
+              <span class="sk-chip-value" :class="alerts.stale.rows.length ? 'is-warn' : 'is-success'">{{ alerts.stale.rows.length }}</span>
+              <span class="sk-chip-label">项<template v-if="alertStaleValueText && alerts.stale.rows.length"> · {{ alertStaleValueText }}</template></span>
+            </div>
+            <div v-if="alerts.rules.dfEnabled" class="sk-chip">
+              <span class="sk-chip-label">{{ dfLabel }} 占比</span>
+              <span class="sk-chip-value" :class="{ 'is-warn': alerts.df.over }">{{ (alerts.df.ratio * 100).toFixed(1) }}%</span>
+              <span class="sk-chip-label">阈值 {{ alerts.rules.dfThresholdPct }}%</span>
+            </div>
+            <div v-if="alerts.rules.lowStockEnabled" class="sk-chip">
+              <span class="sk-chip-label">低库存</span>
+              <span class="sk-chip-value" :class="alerts.lowStock.length ? 'is-warn' : 'is-success'">{{ alerts.lowStock.length }}</span>
+              <span class="sk-chip-label">个编号</span>
+            </div>
+          </template>
+        </div>
+        <div v-else-if="tab === 'report'" class="sk-chips">
+          <template v-if="reportTotals">
+            <div class="sk-chip" v-tooltip.bottom="'跨编号相加只是个体量感：不同规格的「片」大小不同'">
+              <span class="sk-chip-label">期初</span>
+              <span class="sk-chip-value">{{ formatQty(reportTotals.openingQty) }}</span>
+            </div>
+            <div class="sk-chip">
+              <span class="sk-chip-label">入</span>
+              <span class="sk-chip-value is-success">+{{ formatQty(reportInQty) }}</span>
+            </div>
+            <div class="sk-chip">
+              <span class="sk-chip-label">出</span>
+              <span class="sk-chip-value is-danger">−{{ formatQty(reportOutQty) }}</span>
+            </div>
+            <div class="sk-chip">
+              <span class="sk-chip-label">期末</span>
+              <span class="sk-chip-value">{{ formatQty(reportTotals.closingQty) }}</span>
+            </div>
+            <div class="sk-chip" v-tooltip.bottom="'出库货款 − 退货货款，不含单据费用；被红冲的单不计'">
+              <span class="sk-chip-label">销售额</span>
+              <span class="sk-chip-value">{{ formatYuan(reportTotals.salesCents) }}</span>
+            </div>
+            <div
+              v-if="reportTotals.grossProfitCents != null"
+              v-tooltip.bottom="'销售毛利 + 盘盈亏金额。盘亏的损耗计进来，否则会永远藏在账外'"
+              class="sk-chip"
+            >
+              <span class="sk-chip-label">毛利（含盘盈亏）</span>
+              <span class="sk-chip-value" :class="{ 'is-danger': netProfitCents < 0 }">{{ formatYuan(netProfitCents) }}</span>
+            </div>
+          </template>
+        </div>
         <div v-else class="sk-chips">
           <div class="sk-chip">
             <span class="sk-chip-label">在库编号</span>
@@ -331,9 +508,9 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
           </div>
           <div
             class="sk-chip"
-            v-tooltip.bottom="'DF 是「未指定色号」的混池。占比持续走高意味着入库时在图快，批次管理会名存实亡——这是运营纪律问题，系统只能提供可见性'"
+            v-tooltip.bottom="`${dfLabel} 是「未指定色号」的混池。占比持续走高意味着入库时在图快，批次管理会名存实亡——这是运营纪律问题，系统只能提供可见性`"
           >
-            <span class="sk-chip-label">DF 占比</span>
+            <span class="sk-chip-label">{{ dfLabel }} 占比</span>
             <span class="sk-chip-value" :class="dfLevel">{{ dfPercent }}%</span>
             <span class="sk-bar-mini" aria-hidden="true">
               <i :class="dfLevel" :style="{ width: `${Math.min(100, stats.dfRatio * 100)}%` }"></i>
@@ -350,6 +527,17 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
             <span class="sk-chip-value is-danger">{{ stats.negativeRows }}</span>
             <span class="sk-chip-label">项</span>
           </button>
+          <button
+            v-if="stats.staleEnabled && stats.staleRows > 0"
+            v-tooltip.bottom="staleTooltip"
+            type="button"
+            class="sk-chip is-link"
+            @click="showStale"
+          >
+            <span class="sk-chip-label">呆滞</span>
+            <span class="sk-chip-value is-warn">{{ stats.staleRows }}</span>
+            <span class="sk-chip-label">项<template v-if="staleValueText"> · {{ staleValueText }}</template></span>
+          </button>
         </div>
 
         <div class="sk-actions">
@@ -363,7 +551,14 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
               <span>全部流水</span>
             </Button>
           </template>
-          <Button size="small" class="fui-btn-primary" @click="newCount">
+          <Button
+            v-if="tab === 'alerts'" size="small" severity="secondary" outlined
+            :disabled="!alerts" @click="alertPanel?.exportExcel()"
+          >
+            <FluentIcon name="arrow-upload" :size="14" />
+            <span>导出 Excel</span>
+          </Button>
+          <Button v-if="tab === 'balances' || tab === 'counts'" size="small" class="fui-btn-primary" @click="newCount">
             <FluentIcon name="add" :size="14" />
             <span>新建盘点单</span>
           </Button>
@@ -442,6 +637,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                 <th style="width: 100px" class="num">结存</th>
                 <th style="width: 56px">单位</th>
                 <th style="width: 100px" class="num" title="按规格换算规则折成包装单位">折合</th>
+                <th v-if="showIdle" style="width: 80px" class="num" title="距最近一次销售出库；从没卖过的从第一次入库算">停滞</th>
                 <!-- 无 view.cost 权限时整列隐藏。后端已把成本字段置 null，这里同步藏掉 -->
                 <th v-if="canViewCost" style="width: 110px" class="num" title="最近一笔入库成本，仅供参考，不参与计算">
                   最近进价<span class="hint">参考</span>
@@ -469,7 +665,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                   <td :class="{ muted: !group.first.brand }">{{ group.first.brand || '—' }}</td>
                   <td>{{ group.first.spec }}</td>
                   <td class="ctr">
-                    <span class="batch" :class="{ 'batch--df': group.first.colorCode === 'DF' }">{{ group.first.colorCode }}</span>
+                    <span class="batch" :class="{ 'batch--df': group.first.colorCode === 'DF' }">{{ colorLabel(group.first.colorCode) }}</span>
                   </td>
                   <td class="muted">{{ group.first.warehouseName }}</td>
                   <td>
@@ -488,6 +684,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                   </td>
                   <td class="muted">{{ group.first.unit }}</td>
                   <td class="num muted">{{ packText(group.first, group.first.qty) }}</td>
+                  <td v-if="showIdle" class="num tnum sk-idle">{{ idleText(group.first.idleDays) }}</td>
                   <td v-if="canViewCost" class="num" :class="{ muted: group.first.lastCostCents == null }">{{ costText(group.first) }}</td>
                   <td class="muted tnum">{{ group.first.updatedAt }}</td>
                 </tr>
@@ -521,7 +718,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                         v-if="group.colorCount === 1"
                         class="batch"
                         :class="{ 'batch--df': group.first.colorCode === 'DF' }"
-                      >{{ group.first.colorCode }}</span>
+                      >{{ colorLabel(group.first.colorCode) }}</span>
                       <span v-else class="muted" style="font-size: 12px">{{ group.colorCount }} 个色号</span>
                     </td>
                     <td class="muted">{{ group.warehouseCount === 1 ? group.first.warehouseName : `${group.warehouseCount} 个仓库` }}</td>
@@ -537,6 +734,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                     </td>
                     <td class="muted">{{ group.first.unit }}</td>
                     <td class="num muted">{{ packText(group.first, group.qty) }}</td>
+                    <td v-if="showIdle" class="num tnum sk-idle">{{ idleText(group.idleDays) }}</td>
                     <td v-if="canViewCost"></td>
                     <td class="muted tnum">{{ group.updatedAt }}</td>
                   </tr>
@@ -555,7 +753,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                       <td></td>
                       <td></td>
                       <td class="ctr">
-                        <span class="batch" :class="{ 'batch--df': cell.colorCode === 'DF' }">{{ cell.colorCode }}</span>
+                        <span class="batch" :class="{ 'batch--df': cell.colorCode === 'DF' }">{{ colorLabel(cell.colorCode) }}</span>
                       </td>
                       <td class="muted">{{ cell.warehouseName }}</td>
                       <td>
@@ -574,6 +772,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                       </td>
                       <td class="muted">{{ cell.unit }}</td>
                       <td class="num muted">{{ packText(cell, cell.qty) }}</td>
+                      <td v-if="showIdle" class="num tnum sk-idle">{{ idleText(cell.idleDays) }}</td>
                       <td v-if="canViewCost" class="num" :class="{ muted: cell.lastCostCents == null }">{{ costText(cell) }}</td>
                       <td class="muted tnum">{{ cell.updatedAt }}</td>
                     </tr>
@@ -602,6 +801,25 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
       v-if="countsMounted" v-show="tab === 'counts'"
       @loss="countLoss = $event"
     />
+
+    <!-- ── 进销存汇总 ── -->
+    <StockReportPanel
+      v-if="reportMounted" v-show="tab === 'report'"
+      :warehouses="warehouses"
+      @totals="reportTotals = $event"
+    />
+
+    <!-- ── 库存预警 ── -->
+    <StockAlertPanel
+      v-if="tab === 'alerts'"
+      ref="alertPanel"
+      :alerts="alerts"
+      :loading="alertsLoading"
+      :error-text="alertsError"
+      @saved="onAlertRulesSaved"
+      @show-stale="showStaleInLedger"
+      @retry="loadAlerts"
+    />
   </div>
 </template>
 
@@ -609,6 +827,8 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 <style scoped>
 /* 一个页签的内容：工具栏 + 列表，高度撑满 */
 .sk-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+/* 呆滞的停滞天数 */
+.sk-idle { color: var(--fui-warning-fg); }
 /* 供货商名可能很长，截断后悬停看全称 */
 .sk-supplier { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
