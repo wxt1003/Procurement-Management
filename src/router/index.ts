@@ -21,6 +21,7 @@ import QuoteEditorView from '../views/QuoteEditorView.vue'
 import DebtLedgerView from '../views/debt/LedgerView.vue'
 import DebtCustomerView from '../views/debt/CustomerView.vue'
 import DebtCustomerLedgersView from '../views/debt/CustomerLedgersView.vue'
+import DebtCustomerProfileView from '../views/debt/CustomerProfileView.vue'
 
 const LoginView = () => import('../views/LoginView.vue')
 const SetupView = () => import('../views/SetupView.vue')
@@ -173,6 +174,12 @@ const routes = [
     path: '/debt/customer',
     component: DebtCustomerView,
     meta: { title: '客户档案', navKey: 'debt-customer', keepAlive: true },
+  },
+  {
+    // 详细建档页：新建客户 / 编辑老客户资料 / 给老客户新增送货地址
+    path: '/debt/customer-profile/:id?',
+    component: DebtCustomerProfileView,
+    meta: { title: '详细建档', navKey: 'debt-customer' },
   },
   {
     path: '/debt/customer/:id',

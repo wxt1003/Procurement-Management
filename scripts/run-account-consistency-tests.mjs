@@ -29,6 +29,8 @@ const tests = [
   'backend/sales-api.test.ts',
   'backend/sales-fee.test.ts',
   'backend/sales-payment.test.ts',
+  'backend/sales-walk-in.test.ts',
+  'backend/debt-customer.test.ts',
   'backend/sales-stats.test.ts',
   'backend/doc-print.test.ts',
   'backend/stock-return.test.ts',

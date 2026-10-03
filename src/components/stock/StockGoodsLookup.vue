@@ -176,7 +176,7 @@ function onUpdateVisible(value: boolean) {
     <input
       v-model="text"
       class="gl-input"
-      placeholder="编号（回车）"
+      placeholder="输入编号查询"
       @keydown.enter.prevent="onEnter"
       @blur="onBlur"
     />
@@ -279,7 +279,7 @@ function onUpdateVisible(value: boolean) {
 <style scoped>
 /* 定宽：选定商品后框里会多出供货商和 ×，不定宽的话整排筛选控件会跟着挪 */
 .gl-box {
-  display: inline-flex; align-items: center; gap: 2px; width: 280px; height: 32px; padding: 0 4px 0 0;
+  display: inline-flex; align-items: center; gap: 2px; width: 400px; max-width: 100%; height: 32px; padding: 0 4px 0 0;
   border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1);
 }
 .gl-box:focus-within { border-color: var(--fui-stroke-focus-1); }

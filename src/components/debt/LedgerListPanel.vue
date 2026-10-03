@@ -10,7 +10,7 @@ const {
   ledgers,
   filtered,
   inlineLedger,
-  newLedgerVisible,
+  quickLedgerVisible,
   hideSettledActiveLedgers,
   sortMode,
   reminderCountByLedger,
@@ -67,9 +67,9 @@ function cycleSort() {
       <div v-else-if="filtered.length === 0" class="pv-empty">
         <FluentIcon name="book" :size="32" />
         <p>暂无账本</p>
-        <Button size="small" @click="newLedgerVisible = true">
-          <FluentIcon name="add" :size="14" />
-          <span>新建账本</span>
+        <Button size="small" @click="quickLedgerVisible = true">
+          <FluentIcon name="flash" :size="14" />
+          <span>快速建档</span>
         </Button>
       </div>
       <div v-else class="ledger-card-list">

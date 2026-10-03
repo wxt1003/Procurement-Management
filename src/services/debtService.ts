@@ -1,7 +1,7 @@
 import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import type {
   Customer, Ledger, DebtTransaction,
-  CreateCustomerDto, CreateLedgerDto, CreateDebtTxDto, DebtSalesOrder, AccountPaymentReminder,
+  CreateCustomerDto, CreateLedgerDto, CustomerProfileDto, CustomerProfileResult, CreateDebtTxDto, DebtSalesOrder, AccountPaymentReminder,
   AccountPaymentReminderIgnoreResult, DebtDashboardStats, UnlinkedLedgerPayment,
 } from '../types'
 
@@ -64,6 +64,14 @@ export async function getUnlinkedLedgerPayments(date: string): Promise<UnlinkedL
 
 export async function createCustomer(dto: CreateCustomerDto): Promise<Customer> {
   return apiPost<Customer>('/api/debt/customers', dto)
+}
+
+/**
+ * 一次建档：客户 + 首个送货地址，后端一个事务。电话必填，与已有客户重复时抛 409
+ * CUSTOMER_PHONE_DUPLICATE（details.customerId / customerName 是已有的那位）。写接口不兜底。
+ */
+export async function createCustomerWithLedger(dto: CustomerProfileDto): Promise<CustomerProfileResult> {
+  return apiPost<CustomerProfileResult>('/api/debt/customers/with-ledger', dto)
 }
 
 export async function updateCustomer(customerId: number, dto: CreateCustomerDto): Promise<Customer> {

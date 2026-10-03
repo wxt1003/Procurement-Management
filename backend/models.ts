@@ -598,6 +598,18 @@ export interface DebtCustomerInput {
   priceTier?: unknown
 }
 
+/**
+ * 一次建档：客户 + 首个送货地址（address 为空 = 只建客户）。
+ * 快速建档弹窗、详细建档页、开单现场建档都走它。
+ */
+export interface DebtCustomerProfileInput extends DebtCustomerInput {
+  address?: unknown
+  recipient?: unknown
+  recipientPhone?: unknown
+  /** 地址账本备注（账期约定、送货时间等）；客户自己的备注是 remark */
+  ledgerRemark?: unknown
+}
+
 export interface DebtLedgerInput {
   customerId?: unknown
   address?: unknown

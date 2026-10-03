@@ -58,6 +58,7 @@ import {
   normalizeColorCode,
 } from './stock'
 import { displayColorCode } from './stockAlertRules'
+import { isWalkInLedgerId } from './money/debt'
 
 /* ── 按地址准备退货 ───────────────────────────────────────── */
 
@@ -112,8 +113,14 @@ export interface LedgerReturnable {
   totalReturnableQty: number
 }
 
-export function prepareLedgerReturn(db: AppDatabase, ledgerId: number): LedgerReturnable {
+/**
+ * 列出这个地址卖出过、还能退的「编号 × 色号」。
+ * `code`：只列编号含这段文字的（不区分大小写）。散客地址上是所有散客的出库记录，量大又没有「这位顾客」的概念，
+ * 界面不整表载入，开单员输入编号再按编号查；建单 / 改单的校验仍然按整个地址算，不受这个过滤影响。
+ */
+export function prepareLedgerReturn(db: AppDatabase, ledgerId: number, code?: unknown): LedgerReturnable {
   const id = readPositiveNumber(ledgerId) ?? 0
+  const codeFilter = String(code ?? '').trim()
   if (!id) throw createValidationError('请先选择送货地址')
   const ledger = db.prepare(`
     SELECT l.id, l.customer_id, l.address, l.status, c.name AS customer_name
@@ -129,8 +136,9 @@ export function prepareLedgerReturn(db: AppDatabase, ledgerId: number): LedgerRe
     FROM sales_order_items i
     JOIN sales_orders o ON o.id = i.order_id
     WHERE o.ledger_id = ? AND o.doc_type = 'OUT' AND o.status = 'POSTED' AND o.reversed_by_id = 0
+      ${codeFilter ? "AND i.code LIKE ? ESCAPE '\\'" : ''}
     ORDER BY o.date DESC, o.id DESC, i.id DESC
-  `).all(id) as Record<string, unknown>[]
+  `).all(...(codeFilter ? [id, `%${codeFilter.replace(/[\\%_]/g, ch => `\\${ch}`)}%`] : [id])) as Record<string, unknown>[]
   const qtyMap = getLedgerLineQty(db, id)
 
   const groups = new Map<string, LedgerReturnableLine>()
@@ -294,6 +302,10 @@ type ResolvedReturnLine = {
 function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): ResolvedReturnLine[] {
   const prepared = prepareLedgerReturn(db, ledgerId)
   const lineMap = new Map(prepared.lines.map(line => [`${line.goodsId}|${line.colorCode}`, line]))
+  // 散客退货不要求当初卖给过「这个地址」：散客是零散顾客，没有可追溯的购买记录，
+  // 商品库里的任何一件货都能退，也不限数量（核对靠开单员认实物）
+  const walkIn = isWalkInLedgerId(db, ledgerId)
+  const findGoods = db.prepare('SELECT id, code, spec, unit FROM goods WHERE id = ?')
   const requested = Array.isArray(lines) ? lines as Array<Record<string, unknown>> : []
 
   const seen = new Set<string>()
@@ -305,7 +317,17 @@ function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): 
     const goodsId = readPositiveNumber(raw?.goodsId) ?? 0
     const colorCode = normalizeColorCode(raw?.colorCode, db)
     const key = `${goodsId}|${colorCode}`
-    const line = lineMap.get(key)
+    let line = lineMap.get(key)
+    let synthetic = false
+    if (!line && walkIn) {
+      const goods = findGoods.get(goodsId) as { id: number; code: string; spec: string; unit: string } | undefined
+      if (!goods) throw createValidationError(`商品不存在（ID:${goodsId}）`)
+      line = {
+        goodsId, code: String(goods.code ?? ''), spec: String(goods.spec ?? ''), unit: String(goods.unit ?? ''), colorCode,
+        soldQty: 0, returnedQty: 0, returnableQty: 0, lastPriceCents: 0, lastOrderNo: '', sources: [],
+      }
+      synthetic = true
+    }
     if (!line) {
       throw createValidationError(
         `这个地址没有卖出过该编号的色号 ${displayColorCode(db, colorCode)}。退回的货必须是当初发出去的那一批`,
@@ -314,7 +336,7 @@ function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): 
     if (seen.has(key)) throw createValidationError(`${line.code}（色号 ${displayColorCode(db, colorCode)}）重复出现`)
     seen.add(key)
 
-    if (qty > line.returnableQty) {
+    if (!walkIn && qty > line.returnableQty) {
       throw createValidationError(
         `${line.code}（色号 ${displayColorCode(db, colorCode)}）最多还能退 ${line.returnableQty}，本次填了 ${qty}。`
         + `这个地址累计卖出 ${line.soldQty}，已退 ${line.returnedQty}。`,
@@ -326,7 +348,8 @@ function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): 
     if (!Number.isFinite(priceCents) || priceCents < 0) {
       throw createValidationError(`${line.code}（色号 ${displayColorCode(db, colorCode)}）的退货单价不能为负`)
     }
-    rows.push({ line, qty, priceCents, priceEdited: priceCents !== line.lastPriceCents })
+    // 没有出货记录的散客退货行没有「上次出货价」可比，单价一律算手填
+    rows.push({ line, qty, priceCents, priceEdited: synthetic || priceCents !== line.lastPriceCents })
   }
   if (rows.length === 0) throw createValidationError('没有填任何退货量')
   return rows

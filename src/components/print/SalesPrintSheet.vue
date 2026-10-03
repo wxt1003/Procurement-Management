@@ -78,7 +78,8 @@ const notes = computed(() => {
             <span>单号：<b class="dp-num">{{ order.orderNo }}</b></span>
             <span>日期：<span class="dp-num">{{ order.date }}</span></span>
           </div>
-          <div class="dp-kv"><span>送货地址：{{ order.address || '—' }}</span></div>
+          <!-- 散客是系统内置的共用地址，没有真实地址可印；空一格保持两列对齐 -->
+          <div class="dp-kv"><span v-if="!order.isWalkIn">送货地址：{{ order.address || '—' }}</span></div>
           <div class="dp-kv dp-right">
             <span>收货人：{{ order.recipient || '—' }}</span>
             <span>经手人：{{ order.createdByName || '—' }}</span>

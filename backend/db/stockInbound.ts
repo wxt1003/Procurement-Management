@@ -233,6 +233,8 @@ export interface StockInboundOrder {
   reason: string
   supplierId: number
   supplierName: string
+  /** 供应商类型；没关联供应商为 null */
+  supplierType?: string | null
   warehouseId: number
   warehouseName: string
   submittedBy: number
@@ -546,8 +548,10 @@ export function getInboundOrders(db: AppDatabase, filters: StockInboundFilters =
            COALESCE(agg.item_count, 0) AS item_count,
            COALESCE(agg.total_qty, 0)  AS total_qty,
            COALESCE(agg.diff_qty, 0)   AS diff_qty,
-           COALESCE(agg.total_cost, 0) AS total_cost
+           COALESCE(agg.total_cost, 0) AS total_cost,
+           sup.type AS supplier_type
     FROM stock_inbound_orders o
+    LEFT JOIN suppliers sup ON sup.id = o.supplier_id
     LEFT JOIN warehouses w ON w.id = o.warehouse_id
     LEFT JOIN users su ON su.id = o.submitted_by
     LEFT JOIN users au ON au.id = o.approved_by
@@ -586,8 +590,10 @@ export function getInboundOrder(db: AppDatabase, id: number): StockInboundOrder 
            su.display_name AS submitted_by_name,
            au.display_name AS approved_by_name,
            src.order_no AS source_order_no,
-           rev.order_no AS reversed_by_no
+           rev.order_no AS reversed_by_no,
+           sup.type AS supplier_type
     FROM stock_inbound_orders o
+    LEFT JOIN suppliers sup ON sup.id = o.supplier_id
     LEFT JOIN warehouses w ON w.id = o.warehouse_id
     LEFT JOIN users su ON su.id = o.submitted_by
     LEFT JOIN users au ON au.id = o.approved_by
@@ -682,6 +688,7 @@ export function rowToInboundOrder(row: Record<string, unknown>): StockInboundOrd
     reason: String(row.reason ?? ''),
     supplierId: Number(row.supplier_id ?? 0),
     supplierName: String(row.supplier_name ?? ''),
+    supplierType: row.supplier_type == null ? null : String(row.supplier_type),
     warehouseId: Number(row.warehouse_id ?? 0),
     warehouseName: String(row.warehouse_name ?? ''),
     submittedBy: Number(row.submitted_by ?? 0),

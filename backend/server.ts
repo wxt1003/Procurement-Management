@@ -46,6 +46,7 @@ import {
   getSalesOrder,
   getSalesOrders,
   getSalesStats,
+  getWalkInLedger,
   markSalesOrderPaid,
   postSalesOrder,
   searchSalesGoods,
@@ -74,6 +75,7 @@ import {
   createPurchaseOrder,
   createPurchasePickup,
   createDebtCustomer,
+  createDebtCustomerWithLedger,
   createDebtLedger,
   createDebtTransaction,
   createDepositRecord,
@@ -1077,9 +1079,17 @@ async function routeProtectedRequest(
         customerId: readOptionalNumber(url.searchParams.get('customerId')),
         ledgerId: readOptionalNumber(url.searchParams.get('ledgerId')),
         includeArchived: url.searchParams.get('includeArchived') === '1',
+        excludeWalkIn: url.searchParams.get('excludeWalkIn') === '1',
         limit: readOptionalNumber(url.searchParams.get('limit')),
       }),
     })
+    return
+  }
+
+  // 系统内置的「散客」地址（首次访问时建档）
+  if (req.method === 'GET' && pathname === '/api/sales-orders/walk-in') {
+    requireAuth(req)
+    sendJson(res, 200, { ok: true, data: getWalkInLedger(context.db) })
     return
   }
 
@@ -1096,7 +1106,7 @@ async function routeProtectedRequest(
   if (req.method === 'GET' && pathname === '/api/sales-returns/returnable') {
     requireAuth(req)
     const ledgerId = readOptionalNumber(url.searchParams.get('ledgerId')) ?? 0
-    sendJson(res, 200, { ok: true, data: prepareLedgerReturn(context.db, ledgerId) })
+    sendJson(res, 200, { ok: true, data: prepareLedgerReturn(context.db, ledgerId, url.searchParams.get('code')) })
     return
   }
 
@@ -1800,6 +1810,13 @@ async function routeProtectedRequest(
     return
   }
 
+  // 一次建档：客户 + 首个送货地址，一个事务（快速建档、详细建档页、开单现场建档共用）
+  if (req.method === 'POST' && pathname === '/api/debt/customers/with-ledger') {
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: createDebtCustomerWithLedger(context.db, body ?? {}) })
+    return
+  }
+
   if (req.method === 'PUT' && pathname.startsWith('/api/debt/customers/') && pathname.endsWith('/active')) {
     const id = readRouteId(pathname.slice(0, -'/active'.length), '/api/debt/customers/')
     const body = await readJsonBody(req)
@@ -2435,6 +2452,8 @@ function getMutationTopics(req: IncomingMessage) {
     if (((req as MutationRequest).mutationMetadata?.affectedDates?.length ?? 0) > 0) topics.add('account')
   }
   if (pathname.startsWith('/api/debt/customers')) topics.add('debt-customers')
+  // 一次建档同时建了地址账本，别的客户端的账本列表也要刷
+  if (pathname === '/api/debt/customers/with-ledger') topics.add('debt-ledgers')
   // 忽略/关联会动 account_entries 的标记和 debt_transactions 的来源，两头都要刷
   if (pathname.startsWith('/api/debt/payment-reminders')) {
     topics.add('debt-ledgers')

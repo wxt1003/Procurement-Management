@@ -135,6 +135,28 @@ async function main() {
     assert.equal((await searchLedgers(`?ledgerId=${ledgerId}`))[0]?.customer, '李工', '按 id 取一个')
     assert.equal((await searchLedgers('?limit=1')).length, 1, 'limit 生效')
 
+    // 散客：内置地址（首次访问时建档）与开单现场建档，路由同样不能被 :id 吃掉
+    const walkIn = (await readOk(await fetch(`${base}/api/sales-orders/walk-in`, { headers: adminHeaders }), '散客地址')).data
+    assert.equal(walkIn.customer, '散客', 'walk-in 必须排在 /api/sales-orders/:id 之前')
+    assert.equal((await readOk(await fetch(`${base}/api/sales-orders/walk-in`, { headers: adminHeaders }), '散客地址')).data.id, walkIn.id)
+    assert.ok(!(await searchLedgers('?excludeWalkIn=1')).some(l => l.id === walkIn.id), 'excludeWalkIn 生效')
+    assert.ok((await searchLedgers('')).some(l => l.id === walkIn.id), '默认仍能搜到散客地址（退货用）')
+    const created = (await readOk(await fetch(`${base}/api/debt/customers/with-ledger`, {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ name: '常客王', phone: '13900000009', address: '南湖路 8 号', ledgerRemark: '月结' }),
+    }), '一次建档')).data
+    assert.equal(created.customer.name, '常客王')
+    assert.equal(created.ledger.address, '南湖路 8 号')
+    assert.equal(created.ledger.remark, '月结')
+    const dupResponse = await fetch(`${base}/api/debt/customers/with-ledger`, {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ name: '另一个王', phone: '13900000009', address: '别处' }),
+    })
+    const dup = await readResponse(dupResponse)
+    assert.equal(dupResponse.status, 409, '电话重复必须是 409')
+    assert.equal(dup.error?.code, 'CUSTOMER_PHONE_DUPLICATE')
+    assert.equal((dup.error as any).details.customerId, created.customer.id, '报错带上已有客户，界面据此引导加地址')
+
     const resolved = await readOk(
       await fetch(`${base}/api/sales-orders/resolve-price?goodsId=${goodsId}&customerId=${customerId}`, { headers: adminHeaders }),
       '取价',

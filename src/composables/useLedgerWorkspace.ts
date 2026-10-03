@@ -5,20 +5,19 @@ import { useToast } from 'primevue/usetoast'
 import type { ToastMessageOptions } from 'primevue/toast'
 import { useConfirm } from 'primevue/useconfirm'
 import {
-  getLedgers, getLedgerTransactions, createCustomer, createLedger, createDebtTransaction, updateDebtTransaction,
+  getLedgers, getLedgerTransactions, createDebtTransaction, updateDebtTransaction,
   deleteDebtTransaction, archiveLedger, debtOrderNoExists, getAccountPaymentReminders, getDebtStats,
   ignoreAccountPaymentReminder, restoreAccountPaymentReminder,
 } from '../services/debtService'
 import { ApiError } from '../services/api'
 import { getDeposits } from '../services/depositService'
-import type { QuickLedgerDraft } from '../components/debt/QuickLedgerDialog.vue'
 import { errMsg } from '../utils/errors'
 import { moneyToCents, sumMoney } from '../utils/money'
 import { copyTextToClipboard } from '../utils/clipboard'
 import { useLedgerFilters } from './useLedgerFilters'
 import { useLedgerPrint } from './useLedgerPrint'
 import { useLedgerDepositPicker } from './useLedgerDepositPicker'
-import type { Ledger, DebtTransaction, DebtTxType, CreateLedgerDto, CreateDebtTxDto, DepositRecord, AccountPaymentReminder, DebtDashboardStats, DebtCustomerRank } from '../types'
+import type { Ledger, DebtTransaction, DebtTxType, CreateDebtTxDto, DepositRecord, AccountPaymentReminder, DebtDashboardStats, DebtCustomerRank } from '../types'
 import { useDataSyncRefresh } from './useDataSyncRefresh'
 
 interface MonthGroup { month: string; items: DebtTransaction[] }
@@ -221,7 +220,6 @@ function createLedgerWorkspaceController() {
   })
 
   // ── Modals ──────────────────────────────────────────────────────────────
-  const newLedgerVisible = ref(false)
   const quickLedgerVisible = ref(false)
 
   function exportCurrentLedgerStatement() {
@@ -245,40 +243,11 @@ function createLedgerWorkspaceController() {
   function openQuickLedger() {
     quickLedgerVisible.value = true
   }
-  async function onSaveLedger(data: CreateLedgerDto & { remark?: string }) {
-    try {
-      const created = await createLedger(data)
-      showToast({ severity: 'success', summary: '已创建账本', detail: created.address, life: 2000 })
-      newLedgerVisible.value = false
-      await load()
-      openInline(created)
-    } catch (error) {
-      showToast({ severity: 'error', summary: '保存失败', detail: errMsg(error), life: 3500 })
-    }
-  }
-
-  async function onSaveQuickLedger(draft: QuickLedgerDraft) {
-    try {
-      const createdCustomer = await createCustomer({
-        type: 'RETAIL',
-        name: draft.name,
-        phone: draft.phone,
-        remark: draft.remark,
-      })
-      const created = await createLedger({
-        customerId: createdCustomer.id,
-        address: draft.address,
-        recipient: draft.name,
-        recipientPhone: draft.phone,
-        remark: draft.remark,
-      })
-      showToast({ severity: 'success', summary: '已快速建账', detail: created.address, life: 2000 })
-      quickLedgerVisible.value = false
-      await load()
-      openInline(created)
-    } catch (error) {
-      showToast({ severity: 'error', summary: '保存失败', detail: errMsg(error), life: 3500 })
-    }
+  /** 快速建档弹窗建完（新客户或老客户新增地址）：刷新列表并定位到这个账本 */
+  async function onQuickLedgerCreated(created: Ledger) {
+    quickLedgerVisible.value = false
+    await load()
+    openInline(created)
   }
 
   const txModalVisible = ref(false)
@@ -699,12 +668,10 @@ function createLedgerWorkspaceController() {
     // Grouped transactions
     inlineGroupedTx,
     // Modals
-    newLedgerVisible,
     quickLedgerVisible,
     moreActionItems,
     openQuickLedger,
-    onSaveLedger,
-    onSaveQuickLedger,
+    onQuickLedgerCreated,
     // Tx modal
     txModalVisible,
     txModalMode,

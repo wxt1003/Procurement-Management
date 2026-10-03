@@ -36,6 +36,10 @@ import {
   resolvePrice,
   type PriceSource,
 } from './pricing'
+import {
+  ensureWalkInCustomer,
+  isWalkInCustomerId,
+} from './money/debt'
 import { canViewCost } from './permission'
 import { snapshotOrderItemCosts } from './salesCost'
 import { getPaymentMethods } from './settings'
@@ -159,6 +163,8 @@ export interface SalesOrder {
   referencingReturns?: Array<{ id: number; orderNo: string; date: string }>
   customerId: number
   customerName: string
+  /** 挂的是系统内置的「散客」档案：现场结清、不记欠款，打印不带地址 */
+  isWalkIn: boolean
   ledgerId: number
   address: string
   recipient: string
@@ -225,6 +231,7 @@ const DEBT_STATE_SQL = `
 function salesOrderRowsSql(whereSql: string, light = false) {
   const display = light ? '' : `
       w.name AS warehouse_name,
+      (SELECT COALESCE(c.is_walk_in, 0) FROM debt_customers c WHERE c.id = o.customer_id) AS is_walk_in,
       cu.display_name AS created_by_name,
       pu.display_name AS posted_by_name,
       pbu.display_name AS paid_by_name,
@@ -677,6 +684,18 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
     const docType = String(row.doc_type ?? 'OUT') as SalesDocType
     const plan = SALES_POST_PLAN[docType]
     if (!plan) throw createValidationError(`未知的单据类型：${docType}`)
+    // 散客不建档、记不了欠款，必须当场结清：没选付款方式的散客单一旦过账就成了没人跟进的「未付款」
+    if (
+      docType !== 'REVERSAL'
+      && Number(row.total_cents ?? 0) > 0
+      && !String(row.payment_method ?? '')
+      && isWalkInCustomerId(db, Number(row.customer_id ?? 0))
+    ) {
+      throw createValidationError(
+        `散客单需要当场${docType === 'RETURN' ? '退款' : '结清'}，请在收银台选择「${docType === 'RETURN' ? '已退款' : '已付款'}」后再过账。`
+        + '客户要赊账的话，请先给他建档',
+      )
+    }
     // 出库、退货先记下这一刻的成本快照（毛利用），流水的单位成本从它来；
     // 红冲单建单时已照抄原单的快照。快照只读采购入库流水，先记后记结果一样
     if (docType !== 'REVERSAL') snapshotOrderItemCosts(db, orderId)
@@ -885,6 +904,8 @@ export interface SalesLedgerSearch {
   /** 按 id 精确取一个（不受归档过滤影响），用来回显草稿已经挂着的地址 */
   ledgerId?: number
   includeArchived?: boolean
+  /** 不列系统内置的「散客」地址：出库单的地址下拉另有散客入口；退货单要列出来，不传 */
+  excludeWalkIn?: boolean
   limit?: number
 }
 
@@ -918,6 +939,7 @@ export function searchSalesLedgers(db: AppDatabase, search: SalesLedgerSearch = 
       params.push(customerId)
     }
     if (!search.includeArchived) where.push("UPPER(COALESCE(l.status, 'ACTIVE')) <> 'ARCHIVED'")
+    if (search.excludeWalkIn) where.push('c.is_walk_in = 0')
     for (const token of tokens) {
       const like = likeLiteral(token)
       where.push(`(l.address LIKE ? ESCAPE '\\' OR l.recipient LIKE ? ESCAPE '\\' OR l.recipient_phone LIKE ? ESCAPE '\\'
@@ -946,6 +968,12 @@ export function searchSalesLedgers(db: AppDatabase, search: SalesLedgerSearch = 
     recipientPhone: String(row.recipient_phone ?? ''),
     status: String(row.status ?? 'ACTIVE').toUpperCase() === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
   }))
+}
+
+/** 系统内置的「散客」地址账本（首次调用时建）。散客单挂它，客户由它反查 */
+export function getWalkInLedger(db: AppDatabase): SalesLedgerOption {
+  const { ledgerId } = ensureWalkInCustomer(db)
+  return searchSalesLedgers(db, { ledgerId })[0]
 }
 
 /**
@@ -1248,6 +1276,8 @@ function buildSalesNo(db: AppDatabase, date: string, docPrefix = SALES_OUT_PREFI
  * 都会退出比卖出去还多的货。所以过账这一刻按最新数据重算，不信草稿当时的结果。
  */
 function assertReturnWithinLedger(db: AppDatabase, row: Record<string, unknown>, items: Record<string, unknown>[]) {
+  // 散客退货不限制是否买过、不限数量（见 salesReturn.ts 的 resolveReturnLines）
+  if (isWalkInCustomerId(db, Number(row.customer_id ?? 0))) return
   const qtyMap = getLedgerLineQty(db, Number(row.ledger_id ?? 0), Number(row.id))
   for (const item of items) {
     const colorCode = String(item.color_code ?? 'DF')
@@ -1285,6 +1315,7 @@ export function rowToOrder(row: Record<string, unknown>): SalesOrder {
     debtCents: Number(row.debt_cents ?? 0),
     customerId: Number(row.customer_id ?? 0),
     customerName: String(row.customer_name ?? ''),
+    isWalkIn: Number(row.is_walk_in ?? 0) === 1,
     ledgerId: Number(row.ledger_id ?? 0),
     address: String(row.address ?? ''),
     recipient: String(row.recipient ?? ''),

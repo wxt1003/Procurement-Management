@@ -105,10 +105,11 @@ export function assertDatabaseGeneration(db: AppDatabase, expectedGeneration: st
 }
 
 /* ── 错误构造（statusCode 会被 HTTP 层直接取用） ──────────── */
-export function createConflictError(message: string, code = 'EDIT_CONFLICT') {
+export function createConflictError(message: string, code = 'EDIT_CONFLICT', details?: unknown) {
   const error = new Error(message) as Error & { statusCode: number, code: string, details?: unknown }
   error.statusCode = 409
   error.code = code
+  if (details !== undefined) error.details = details
   return error
 }
 

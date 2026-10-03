@@ -3,17 +3,18 @@ import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Menu from 'primevue/menu'
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import LedgerPaymentReminderPanel from './LedgerPaymentReminderPanel.vue'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
 import { TYPE_OPTIONS } from '../../composables/useLedgerFilters'
 
 const {
   filters,
-  newLedgerVisible,
   quickLedgerVisible,
   moreActionItems,
 } = useLedgerWorkspace()
 
+const router = useRouter()
 const moreActionMenu = ref()
 function toggleMoreMenu(event: Event) {
   moreActionMenu.value.toggle(event)
@@ -72,11 +73,11 @@ function openQuickLedger() {
         </Button>
         <Button size="small" class="quick-ledger-btn" @click="openQuickLedger">
           <FluentIcon name="flash" :size="14" />
-          <span>零售客户快速建档</span>
+          <span>快速建档</span>
         </Button>
-        <Button size="small" @click="newLedgerVisible = true">
+        <Button size="small" severity="secondary" outlined @click="router.push('/debt/customer-profile')">
           <FluentIcon name="add" :size="14" />
-          <span>已有客户建档</span>
+          <span>详细建档</span>
         </Button>
       </div>
     </section>

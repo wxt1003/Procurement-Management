@@ -220,7 +220,6 @@ function onMethodKeydown(event: KeyboardEvent, current: string) {
         >
           <FluentIcon :name="paymentMethodIcon(item)" :size="14" />
           <span>{{ item }}</span>
-          <span v-if="item === lastMethod" class="pp-last">上次</span>
         </button>
       </div>
 
@@ -335,15 +334,6 @@ function onMethodKeydown(event: KeyboardEvent, current: string) {
 .pp-hint.is-clear { color: var(--fui-success-fg); }
 .pp-hint.is-short { color: var(--fui-text-2); }
 .pp-error { margin: 0; color: var(--fui-danger-fg); font-size: 11.5px; }
-
-.pp-last {
-  padding: 0 3px;
-  border-radius: 3px;
-  background: var(--fui-neutral-bg-3);
-  color: var(--fui-text-3);
-  font-size: 9.5px;
-  font-weight: 500;
-}
 
 .pp-foot {
   display: flex;

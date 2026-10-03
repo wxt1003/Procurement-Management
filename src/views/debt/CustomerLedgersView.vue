@@ -5,12 +5,11 @@ import { useToast } from 'primevue/usetoast'
 import DataTable, { type DataTableRowClickEvent } from 'primevue/datatable'
 import Column from 'primevue/column'
 import Button from 'primevue/button'
-import { createLedger, getCustomers, getLedgersByCustomer, updateLedger } from '../../services/debtService'
-import LedgerFormModal from '../../components/debt/LedgerFormModal.vue'
+import { getCustomers, getLedgersByCustomer } from '../../services/debtService'
 import SearchBox from '../../components/common/SearchBox.vue'
 import { errMsg } from '../../utils/errors'
 import { copyTextToClipboard } from '../../utils/clipboard'
-import type { CreateLedgerDto, Customer, CustomerType, Ledger, LedgerStatus } from '../../types'
+import type { Customer, CustomerType, Ledger, LedgerStatus } from '../../types'
 
 const router = useRouter()
 const route = useRoute()
@@ -118,38 +117,13 @@ function rowClass(ledger: Ledger) {
   }
 }
 
-const modalVisible = ref(false)
-const editingLedger = ref<Ledger | null>(null)
-
+// 新增 / 修改送货地址统一到详细建档页（客户资料、活跃状态、地址都在那里管）
 function openAdd() {
-  editingLedger.value = null
-  modalVisible.value = true
+  void router.push(`/debt/customer-profile/${customerId.value}?add=1`)
 }
 
 function openEditLedger(ledger: Ledger) {
-  editingLedger.value = ledger
-  modalVisible.value = true
-}
-
-async function onSave(data: CreateLedgerDto & { remark?: string }) {
-  try {
-    if (editingLedger.value) {
-      const updated = await updateLedger(editingLedger.value.id, data)
-      toast.add({ severity: 'success', summary: '送货地址已更新', detail: updated.address, life: 2000 })
-      modalVisible.value = false
-      editingLedger.value = null
-      await load()
-      return
-    }
-
-    const created = await createLedger(data)
-    toast.add({ severity: 'success', summary: '已创建账本', detail: created.address, life: 2000 })
-    modalVisible.value = false
-    editingLedger.value = null
-    await load()
-  } catch (error) {
-    toast.add({ severity: 'error', summary: '保存失败', detail: errMsg(error), life: 3500 })
-  }
+  void router.push(`/debt/customer-profile/${customerId.value}?edit=${ledger.id}`)
 }
 
 function statusLabel(status: LedgerStatus) {
@@ -534,14 +508,6 @@ onMounted(load)
       </Button>
     </div>
   </div>
-
-  <LedgerFormModal
-    :visible="modalVisible"
-    :locked-customer="customer"
-    :editing-ledger="editingLedger"
-    @save="onSave"
-    @close="modalVisible = false; editingLedger = null"
-  />
 </template>
 
 <style scoped>

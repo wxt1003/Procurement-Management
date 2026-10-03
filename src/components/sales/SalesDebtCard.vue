@@ -31,7 +31,7 @@ function yuan(cents: number) {
 </script>
 
 <template>
-  <details class="sd-conn-card" :class="{ 'is-todo': order.debtState === 'none' }" :open="order.debtState === 'none'">
+  <details class="sd-conn-card" :open="order.debtState === 'none'">
     <summary>
       <h4><span>收银台</span><SalesDebtBadge :order="order" /></h4>
     </summary>

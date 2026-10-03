@@ -947,6 +947,8 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   // ── M3 售价体系 ──────────────────────────────────────────────────────
   // 指向 price_tiers.code；NULL = 未指定价位，取价走「最近成交价」链
   { table: 'debt_customers', column: 'price_tier', definition: 'TEXT' },
+  // 系统内置的「散客」档案（零散现结客户共用），全库只有一条；不进客户 / 地址账本列表，不记欠款
+  { table: 'debt_customers', column: 'is_walk_in', definition: 'INTEGER NOT NULL DEFAULT 0' },
 
   /* M4 退货 + 红冲。销售与采购两条链复用各自已有的单头/明细表，用 doc_type 区分，
      不另建四张形状雷同的表——退货单和出库单的字段是一样的，分表只会让查询处处 UNION。 */

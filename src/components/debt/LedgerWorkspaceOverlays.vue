@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import LedgerPrintSheets from './LedgerPrintSheets.vue'
-import LedgerFormModal from './LedgerFormModal.vue'
-import QuickLedgerDialog from './QuickLedgerDialog.vue'
+import QuickCustomerDialog from '../customer/QuickCustomerDialog.vue'
 import DebtTxFormModal from './DebtTxFormModal.vue'
 import LedgerDepositPickerDialog from './LedgerDepositPickerDialog.vue'
 import LedgerReminderIgnoreDialog from './LedgerReminderIgnoreDialog.vue'
@@ -19,10 +18,8 @@ const {
   inlineAccDebt,
   inlineAccPaid,
   printGeneratedAt,
-  newLedgerVisible,
-  onSaveLedger,
   quickLedgerVisible,
-  onSaveQuickLedger,
+  onQuickLedgerCreated,
   txModalVisible,
   txModalMode,
   txModalLedger,
@@ -62,11 +59,10 @@ const {
     :inline-acc-paid="inlineAccPaid"
     :generated-at="printGeneratedAt"
   />
-  <LedgerFormModal :visible="newLedgerVisible" @save="onSaveLedger" @close="newLedgerVisible = false" />
-  <QuickLedgerDialog
+  <QuickCustomerDialog
     :visible="quickLedgerVisible"
     @close="quickLedgerVisible = false"
-    @save="onSaveQuickLedger"
+    @created="onQuickLedgerCreated"
   />
   <DebtTxFormModal :visible="txModalVisible" :mode="txModalMode" :ledger="txModalLedger"
                    :editing-tx="editingTx" :reset-key="txModalResetKey"

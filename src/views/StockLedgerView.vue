@@ -12,11 +12,17 @@
  * · 选定了编号（goodsId）才汇总数量：不同编号单位不同，加起来没有意义。
  *   选定编号且没按类型筛时，首行是起始日之前的结存，汇总条校验「期初 + 入 − 出 = 期末」
  *   与台账当前结存是否一致——结存只是流水的冗余，冗余就会漂，把校验摆在用户眼前。
+ *
+ * 2026-10-03 筛选栏照销售业务列表重做：左边日期范围（DateRangeFilter，默认本月）+ 已生效的标签 +「＋ 添加筛选」
+ * （仓库 / 类型，选定编号后多一项色号）+「清除筛选」；右边是编号框（选定一件商品，不做模糊查询，原因见上）。
+ * 日期清掉 = 不限（地址栏里写成空串）；「清除筛选」回到默认（本月、不限编号）。
  */
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import Button from 'primevue/button'
-import Select from 'primevue/select'
+import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
+import FilterTag from '../components/common/FilterTag.vue'
+import DateRangeFilter from '../components/common/DateRangeFilter.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import StockGoodsLookup from '../components/stock/StockGoodsLookup.vue'
 import { getStockBalances, getStockMovementsPaged, getWarehouses } from '../services/stockService'
@@ -53,10 +59,7 @@ const MOVEMENT_TONE: Record<StockMovementType, string> = {
 
 const COUNT_SOURCE_TYPE = 'stock_count_item'
 
-const typeOptions = [
-  { label: '全部类型', value: '' },
-  ...(Object.keys(MOVEMENT_LABELS) as StockMovementType[]).map(value => ({ label: MOVEMENT_LABELS[value], value })),
-]
+const typeOptions = (Object.keys(MOVEMENT_LABELS) as StockMovementType[]).map(value => ({ label: MOVEMENT_LABELS[value], value: String(value) }))
 
 function localDate(date = new Date()) {
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -139,15 +142,26 @@ const loading = ref(false)
 const goodsCells = ref<StockBalance[]>([])
 let cellsGoodsId: number | undefined
 
-const warehouseOptions = computed(() => [
-  { label: '全部仓库', value: undefined as number | undefined },
-  ...warehouses.value.map(w => ({ label: w.name, value: w.id })),
-])
+const warehouseOptions = computed(() => warehouses.value.map(w => ({ label: w.name, value: String(w.id) })))
 
-const colorOptions = computed(() => [
-  { label: '全部色号', value: '' },
-  ...[...new Set(goodsCells.value.map(c => c.colorCode))].sort().map(value => ({ label: colorLabel(value), value })),
+const colorOptions = computed(() =>
+  [...new Set(goodsCells.value.map(c => c.colorCode))].sort().map(value => ({ label: colorLabel(value), value })))
+
+/* 「＋ 添加筛选」：仓库 / 类型；色号跟着编号，选定了商品才有这一项 */
+const filterFields = computed<FilterMenuField[]>(() => [
+  ...(state.goodsId ? [{ key: 'color', label: '色号', options: colorOptions.value, value: state.colorCode || undefined }] : []),
+  { key: 'warehouse', label: '仓库', options: warehouseOptions.value, value: state.warehouseId ? String(state.warehouseId) : undefined },
+  { key: 'type', label: '类型', options: typeOptions, value: state.type || undefined },
 ])
+function onPickFilter(key: string, value: string) {
+  if (key === 'color') applyQuery({ colorCode: value })
+  else if (key === 'warehouse') applyQuery({ warehouseId: Number(value) || undefined })
+  else applyQuery({ type: value as StockMovementType })
+}
+function setDateRange(range: { from?: string; to?: string }) {
+  // 清掉 = 不限：地址栏里要显式写成空串，不然读回来又是默认的本月
+  applyQuery({ dateFrom: range.from ?? '', dateTo: range.to ?? '' })
+}
 
 /** 刚在编号框选中的商品。这件商品还没有结存格子时，供货商 / 规格靠它显示 */
 const pickedGoods = ref<Goods | null>(null)
@@ -249,6 +263,7 @@ const titleSpec = computed(() => {
   return source.specUnit ? `${source.spec} ${source.specUnit}` : source.spec
 })
 const titleWarehouse = computed(() => warehouses.value.find(w => w.id === state.warehouseId)?.name ?? '')
+const typeLabel = computed(() => (state.type ? MOVEMENT_LABELS[state.type] ?? state.type : ''))
 const hasFilters = computed(() => Boolean(
   state.goodsId || state.code || state.colorCode || state.warehouseId || state.type
   || state.dateFrom !== monthStart || state.dateTo !== today,
@@ -293,50 +308,27 @@ function goBack() {
       </div>
     </header>
 
-    <div class="sk-toolbar" aria-label="筛选">
-      <!-- 先定看哪件商品，色号跟着编号（选定编号后才可用），再按仓库、类型缩小，最后是时间范围 -->
-      <StockGoodsLookup
-        :code="state.code"
-        :supplier-name="titleSupplier"
-        @select="onGoodsSelect"
-        @clear="onGoodsClear"
-      />
-      <Select
-        :model-value="state.colorCode"
-        :options="colorOptions" option-label="label" option-value="value"
-        :disabled="!state.goodsId"
-        :title="state.goodsId ? '' : '先在编号框选定商品，才能按色号筛选'"
-        placeholder="全部色号" class="sk-narrow-select"
-        @update:model-value="applyQuery({ colorCode: $event })"
-      />
-      <Select
-        :model-value="state.warehouseId"
-        :options="warehouseOptions" option-label="label" option-value="value"
-        placeholder="全部仓库" class="sk-narrow-select"
-        @update:model-value="applyQuery({ warehouseId: $event })"
-      />
-      <Select
-        :model-value="state.type"
-        :options="typeOptions" option-label="label" option-value="value"
-        placeholder="全部类型" class="sk-narrow-select"
-        @update:model-value="applyQuery({ type: $event })"
-      />
-      <label class="sk-label">
-        日期
-        <input
-          class="sk-input" type="date" :value="state.dateFrom"
-          @change="applyQuery({ dateFrom: ($event.target as HTMLInputElement).value })"
+    <div class="sk-toolbar sk-fbar" aria-label="搜索与筛选">
+      <div class="sk-fgroup">
+        <DateRangeFilter label="流水日期" :from="state.dateFrom || undefined" :to="state.dateTo || undefined" @change="setDateRange" />
+        <FilterTag v-if="state.colorCode" label="色号" :value="colorLabel(state.colorCode)" @clear="applyQuery({ colorCode: '' })" />
+        <FilterTag v-if="state.warehouseId" label="仓库" :value="titleWarehouse" @clear="applyQuery({ warehouseId: undefined })" />
+        <FilterTag v-if="state.type" label="类型" :value="typeLabel" @clear="applyQuery({ type: '' })" />
+        <FilterMenu :fields="filterFields" @pick="onPickFilter" />
+        <button v-if="hasFilters" type="button" class="sk-clear" title="重置所有筛选条件" @click="resetFilters">
+          <FluentIcon name="filter-dismiss" :size="13" />
+          <span>清除筛选</span>
+        </button>
+      </div>
+      <!-- 编号框：选定一件商品（编号会跨供货商重名，不做模糊查询），色号跟着它 -->
+      <div class="sk-fgroup sk-fgroup-search">
+        <StockGoodsLookup
+          :code="state.code"
+          :supplier-name="titleSupplier"
+          @select="onGoodsSelect"
+          @clear="onGoodsClear"
         />
-        –
-        <input
-          class="sk-input" type="date" :value="state.dateTo"
-          @change="applyQuery({ dateTo: ($event.target as HTMLInputElement).value })"
-        />
-      </label>
-      <button v-if="hasFilters" type="button" class="sk-clear" @click="resetFilters">
-        <FluentIcon name="filter-dismiss" :size="13" />
-        <span>重置筛选</span>
-      </button>
+      </div>
     </div>
 
     <div class="sk-summary" aria-label="汇总">
@@ -479,6 +471,8 @@ function goBack() {
 
 <style scoped src="../components/stock/stock-page.css"></style>
 <style scoped>
+/* 编号框比普通搜索框宽：选定商品后里面还要放供货商名和 × */
+.sk-fgroup-search { flex-basis: 440px; }
 .sk-scope {
   display: inline-flex; align-items: center; gap: 18px; white-space: nowrap;
   padding-right: 22px; margin-right: 18px;

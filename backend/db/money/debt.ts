@@ -7,6 +7,7 @@
  */
 import {
   type DebtCustomerInput,
+  type DebtCustomerProfileInput,
   type DebtLedgerInput,
   type DebtTransactionInput,
 } from '../../models'
@@ -48,6 +49,7 @@ export const DEBT_LEDGER_TOTALS_SQL = `
     c.status AS customer_status,
     c.type AS type,
     c.phone AS phone,
+    c.is_walk_in AS is_walk_in,
     COALESCE(SUM(CASE WHEN t.type = 'DEBT' THEN t.amount_cents ELSE -t.amount_cents END), 0) AS total_cents,
     COUNT(t.id) AS tx_count,
     COALESCE(MAX(t.date), l.created_at) AS last_tx
@@ -73,17 +75,79 @@ export function getDebtCustomers(db: AppDatabase, options: { includeInactive?: b
         FROM debt_ledgers l
         JOIN debt_transactions t ON t.ledger_id = l.id
         WHERE l.customer_id = c.id AND t.type = 'DEBT' AND COALESCE(t.deleted_at, '') = ''
-      ) AS debt_since
+      ) AS debt_since,
+      (
+        SELECT MAX(t.date)
+        FROM debt_ledgers l
+        JOIN debt_transactions t ON t.ledger_id = l.id
+        WHERE l.customer_id = c.id AND t.type = 'DEBT' AND COALESCE(t.deleted_at, '') = ''
+      ) AS last_debt_date
     FROM debt_customers c
-    WHERE (? = 1 OR c.status = 'ACTIVE')
+    WHERE (? = 1 OR c.status = 'ACTIVE') AND c.is_walk_in = 0
     ORDER BY c.id DESC
   `).all(includeInactive) as Record<string, unknown>[]
   return rows.map(rowToDebtCustomer)
 }
 
 export function getDebtLedgers(db: AppDatabase) {
-  return (db.prepare(`SELECT * FROM (${DEBT_LEDGER_TOTALS_SQL}) ORDER BY last_tx DESC, id DESC`).all() as Record<string, unknown>[])
+  return (db.prepare(`SELECT * FROM (${DEBT_LEDGER_TOTALS_SQL}) WHERE is_walk_in = 0 ORDER BY last_tx DESC, id DESC`).all() as Record<string, unknown>[])
     .map(rowToDebtLedger)
+}
+
+/* ── 散客 ──────────────────────────────────────────────────────
+ * 销售单必须挂地址账本，而「散客」（零散购买、现场结清）没必要各建档案。
+ * 做法：系统内置一个「散客」客户 + 一个固定地址，所有散客单共用。它不进客户 / 地址账本列表，
+ * 不能编辑、归档，也不能往它的账本里记欠款——散客现结，记欠款说明这个人该建档了。 */
+
+export const WALK_IN_CUSTOMER_NAME = '散客'
+export const WALK_IN_LEDGER_ADDRESS = '零售（散客）'
+
+/** 取（没有就建）散客客户及其地址账本。幂等，首次开散客单时才真正落库 */
+export function ensureWalkInCustomer(db: AppDatabase): { customerId: number; ledgerId: number } {
+  const run = db.transaction(() => {
+    const today = nowLocal().slice(0, 10)
+    let customer = db.prepare('SELECT id FROM debt_customers WHERE is_walk_in = 1 ORDER BY id LIMIT 1')
+      .get() as { id: number } | undefined
+    if (!customer) {
+      const result = db.prepare(`
+        INSERT INTO debt_customers (type, name, phone, remark, price_tier, is_walk_in, created_at)
+        VALUES ('INDIVIDUAL', ?, '', '系统内置：零散现结客户共用，不建档、不记欠款', '', 1, ?)
+      `).run(WALK_IN_CUSTOMER_NAME, today)
+      customer = { id: Number(result.lastInsertRowid) }
+    }
+    let ledger = db.prepare('SELECT id FROM debt_ledgers WHERE customer_id = ? ORDER BY id LIMIT 1')
+      .get(customer.id) as { id: number } | undefined
+    if (!ledger) {
+      const result = db.prepare(`
+        INSERT INTO debt_ledgers (customer_id, address, recipient, recipient_phone, status, created_at, remark)
+        VALUES (?, ?, '', '', 'ACTIVE', ?, '')
+      `).run(customer.id, WALK_IN_LEDGER_ADDRESS, today)
+      ledger = { id: Number(result.lastInsertRowid) }
+    }
+    return { customerId: customer.id, ledgerId: ledger.id }
+  })
+  return run()
+}
+
+export function isWalkInCustomerId(db: AppDatabase, customerId: number) {
+  return !!db.prepare('SELECT 1 FROM debt_customers WHERE id = ? AND is_walk_in = 1').get(customerId)
+}
+
+export function isWalkInLedgerId(db: AppDatabase, ledgerId: number) {
+  return !!db.prepare(`
+    SELECT 1 FROM debt_ledgers l JOIN debt_customers c ON c.id = l.customer_id
+    WHERE l.id = ? AND c.is_walk_in = 1
+  `).get(ledgerId)
+}
+
+function assertNotWalkInCustomer(db: AppDatabase, customerId: number) {
+  if (isWalkInCustomerId(db, customerId)) throw createValidationError('「散客」是系统内置档案，不能修改')
+}
+
+function assertNotWalkInLedger(db: AppDatabase, ledgerId: number) {
+  if (isWalkInLedgerId(db, ledgerId)) {
+    throw createValidationError('「散客」现场结清，不记欠款。常来的客户请先建档，再用他的地址账本开单')
+  }
 }
 
 export function getDebtLedgersByCustomer(db: AppDatabase, customerId: number) {
@@ -270,8 +334,70 @@ export function debtOrderNoExists(db: AppDatabase, orderNo: unknown, excludeTxId
   return !!row
 }
 
+/**
+ * 同一个电话只能对应一个客户档案：重复建档会把同一个人的欠款拆在几个档案里，
+ * 以后查欠款总额、做对账都对不上。报错带上已有客户，界面据此引导「给他新增送货地址」。
+ * 只比客户电话，不比收货电话（收货电话是地址上的，同一个工地换人收货很常见）。
+ */
+function assertCustomerPhoneUnique(db: AppDatabase, phone: string, excludeCustomerId = 0) {
+  if (!phone) return
+  const row = db.prepare(`
+    SELECT id, name FROM debt_customers
+    WHERE TRIM(phone) = ? AND id <> ? AND is_walk_in = 0
+    ORDER BY id LIMIT 1
+  `).get(phone, excludeCustomerId) as { id: number; name: string } | undefined
+  if (row) {
+    throw createConflictError(
+      `电话 ${phone} 已属于客户「${row.name}」，请直接给他新增送货地址，不要重复建档`,
+      'CUSTOMER_PHONE_DUPLICATE',
+      { customerId: row.id, customerName: row.name, phone },
+    )
+  }
+}
+
+/** 同一个客户名下不能有两个一样的送货地址（归档的也算，恢复比重建省事） */
+function assertLedgerAddressUnique(db: AppDatabase, customerId: number, address: string, excludeLedgerId = 0) {
+  const row = db.prepare(`
+    SELECT id FROM debt_ledgers
+    WHERE customer_id = ? AND TRIM(address) = ? AND id <> ?
+    LIMIT 1
+  `).get(customerId, address, excludeLedgerId)
+  if (row) {
+    throw createConflictError('该客户名下已有相同地址的账本，请更换或补充区分后缀', 'LEDGER_ADDRESS_DUPLICATE')
+  }
+}
+
+const CUSTOMER_TYPES = ['COMPANY', 'INDIVIDUAL', 'RETAIL']
+
+/**
+ * 一次建档：客户 + 首个送货地址，一个事务（不留「有客户没地址」的半截档案）。
+ * 电话必填且不能与已有客户重复。没传 address 就只建客户（详细建档页允许先建客户再慢慢加地址）。
+ * 类型缺省「个人」；零售客户 = 短期不会结清欠款的客户，要显式选。
+ */
+export function createDebtCustomerWithLedger(db: AppDatabase, data: DebtCustomerProfileInput) {
+  const create = db.transaction((input: DebtCustomerProfileInput) => {
+    const clean = normalizeDebtCustomerInput(input)
+    if (!clean.phone) throw createValidationError('请填写客户电话（用来避免同一个客户重复建档）')
+    if (!CUSTOMER_TYPES.includes(clean.type)) throw createValidationError(`未知的客户类型：${clean.type}`)
+    const address = String(input.address ?? '').trim()
+    const customer = createDebtCustomer(db, { ...input, type: clean.type })
+    const ledger = address
+      ? createDebtLedger(db, {
+        customerId: customer.id,
+        address,
+        recipient: input.recipient,
+        recipientPhone: input.recipientPhone,
+        remark: input.ledgerRemark,
+      })
+      : null
+    return { customer: ledger ? getDebtCustomer(db, customer.id) : customer, ledger }
+  })
+  return create(data)
+}
+
 export function createDebtCustomer(db: AppDatabase, data: DebtCustomerInput) {
   const clean = normalizeDebtCustomerInput(data)
+  assertCustomerPhoneUnique(db, clean.phone)
   const priceTier = clean.priceTier ?? ''
   assertPriceTierExists(db, priceTier)
   const result = db.prepare(`
@@ -285,7 +411,12 @@ export function createDebtCustomer(db: AppDatabase, data: DebtCustomerInput) {
 export function updateDebtCustomer(db: AppDatabase, id: number, data: DebtCustomerInput) {
   const before = db.prepare('SELECT * FROM debt_customers WHERE id = ?').get(id)
   if (!before) throw new Error('客户不存在')
+  assertNotWalkInCustomer(db, id)
   const clean = normalizeDebtCustomerInput(data)
+  // 只在电话真的改了时查重：存量里可能已有重复的老档案，不能让人改个备注都被拦
+  if (clean.phone !== String((before as { phone?: string }).phone ?? '').trim()) {
+    assertCustomerPhoneUnique(db, clean.phone, id)
+  }
   // 没传 priceTier 就保留原值——别的编辑入口不传这个字段，抹掉就是数据损失。
   // 校验只对「这次真的传了的值」做：老值可能指向一个后来被停用的档位，
   // 拿它去校验会让改个手机号都失败。
@@ -304,6 +435,7 @@ export function updateDebtCustomer(db: AppDatabase, id: number, data: DebtCustom
 export function setDebtCustomerActive(db: AppDatabase, id: number, active: boolean) {
   const before = db.prepare('SELECT * FROM debt_customers WHERE id = ?').get(id) as { name: string } | undefined
   if (!before) throw new Error('客户不存在')
+  assertNotWalkInCustomer(db, id)
   const status = active ? 'ACTIVE' : 'INACTIVE'
   db.prepare('UPDATE debt_customers SET status = ? WHERE id = ?').run(status, id)
   writeLog(db, `${active ? '恢复活跃客户' : '设为不活跃客户'}：<strong>${escapeHtml(before.name)}</strong>`, 'other')
@@ -314,6 +446,8 @@ export function createDebtLedger(db: AppDatabase, data: DebtLedgerInput) {
   const clean = normalizeDebtLedgerInput(data)
   const customer = db.prepare('SELECT id FROM debt_customers WHERE id = ?').get(clean.customerId)
   if (!customer) throw new Error('客户不存在')
+  assertNotWalkInCustomer(db, clean.customerId)
+  assertLedgerAddressUnique(db, clean.customerId, clean.address)
   const result = db.prepare(`
     INSERT INTO debt_ledgers (customer_id, address, recipient, recipient_phone, status, created_at, remark)
     VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?)
@@ -325,9 +459,15 @@ export function createDebtLedger(db: AppDatabase, data: DebtLedgerInput) {
 export function updateDebtLedger(db: AppDatabase, id: number, data: DebtLedgerInput) {
   const before = db.prepare('SELECT * FROM debt_ledgers WHERE id = ?').get(id)
   if (!before) throw new Error('账本不存在')
+  assertNotWalkInLedger(db, id)
   const clean = normalizeDebtLedgerInput(data)
   const customer = db.prepare('SELECT id FROM debt_customers WHERE id = ?').get(clean.customerId)
   if (!customer) throw new Error('客户不存在')
+  assertNotWalkInCustomer(db, clean.customerId)
+  const beforeLedger = before as { customer_id?: number; address?: string }
+  if (clean.customerId !== Number(beforeLedger.customer_id) || clean.address !== String(beforeLedger.address ?? '').trim()) {
+    assertLedgerAddressUnique(db, clean.customerId, clean.address, id)
+  }
   db.prepare(`
     UPDATE debt_ledgers
     SET customer_id = ?, address = ?, recipient = ?, recipient_phone = ?, remark = ?
@@ -343,6 +483,7 @@ export function createDebtTransaction(db: AppDatabase, data: DebtTransactionInpu
     const ledger = db.prepare('SELECT id, status FROM debt_ledgers WHERE id = ?').get(clean.ledgerId) as { status: string } | undefined
     if (!ledger) throw new Error('账本不存在')
     if (ledger.status === 'ARCHIVED') throw new Error('已归档账本不可记账')
+    assertNotWalkInLedger(db, clean.ledgerId)
     if (clean.type === 'DEBT') assertUniqueDebtOrderNo(db, clean.orderNo)
     const autoClaimedKey = clean.type === 'PAYMENT' && !clean.sourceType && !clean.depositId
       ? findClaimableAccountPaymentReminderKey(db, clean.ledgerId, clean.amountCents, clean.date)
@@ -575,6 +716,7 @@ export function releaseDepositFromDebtTransaction(db: AppDatabase, depositId: nu
 
 
 export function archiveDebtLedger(db: AppDatabase, ledgerId: number) {
+  assertNotWalkInLedger(db, ledgerId)
   const ledger = getDebtLedger(db, ledgerId)
   if (moneyToCents(ledger.total) !== 0) throw new Error('仅欠款为 0 的账本可归档')
   db.prepare("UPDATE debt_ledgers SET status = 'ARCHIVED' WHERE id = ?").run(ledgerId)
@@ -597,7 +739,13 @@ export function getDebtCustomer(db: AppDatabase, id: number) {
         FROM debt_ledgers l
         JOIN debt_transactions t ON t.ledger_id = l.id
         WHERE l.customer_id = c.id AND t.type = 'DEBT' AND COALESCE(t.deleted_at, '') = ''
-      ) AS debt_since
+      ) AS debt_since,
+      (
+        SELECT MAX(t.date)
+        FROM debt_ledgers l
+        JOIN debt_transactions t ON t.ledger_id = l.id
+        WHERE l.customer_id = c.id AND t.type = 'DEBT' AND COALESCE(t.deleted_at, '') = ''
+      ) AS last_debt_date
     FROM debt_customers c
     WHERE c.id = ?
   `).get(id) as Record<string, unknown> | undefined
@@ -625,6 +773,7 @@ export function rowToDebtCustomer(row: Record<string, unknown>) {
     priceTier: String(row.price_tier ?? ''),
     createdAt: String(row.created_at ?? ''),
     debtSince: row.debt_since == null ? undefined : String(row.debt_since),
+    lastDebtDate: row.last_debt_date == null ? undefined : String(row.last_debt_date),
   }
 }
 

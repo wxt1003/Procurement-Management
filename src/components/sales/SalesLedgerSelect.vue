@@ -32,10 +32,13 @@ const props = withDefaults(defineProps<{
   customerName?: string
   /** 是否列出已归档的地址（退货单 true，出库单 false） */
   includeArchived?: boolean
+  /** 不列系统内置的「散客」地址（出库单有专门的散客入口，退货单要列出来） */
+  excludeWalkIn?: boolean
   disabled?: boolean
 }>(), {
   customerName: '',
   includeArchived: false,
+  excludeWalkIn: false,
   disabled: false,
 })
 
@@ -72,6 +75,7 @@ async function fetchNow() {
     keyword: query,
     customerId: scoped.value ? props.customerId : undefined,
     includeArchived: props.includeArchived,
+    excludeWalkIn: props.excludeWalkIn,
     limit: PAGE_SIZE,
   })
   if (seq !== requestSeq) return

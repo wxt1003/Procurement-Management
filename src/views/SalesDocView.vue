@@ -12,6 +12,11 @@
  * 「地址账本欠款」卡片里自己记（出库记正数、退货冲减记负数——方向相反，不能共用一个弹窗，
  * 共用过一次的结果是退货反而给客户加了欠款，生产库 debt_transactions #447）。
  * 走地址账本的常规接口，不碰每日流水。
+ *
+ * 散客（零散购买、现场结清）：新建单据时客户行上方有「客户开单 | 散客」开关。散客不建档，
+ * 单据挂系统内置的「散客」地址账本；收银台和普通单一样默认「未付款」，但散客必须收款：
+ * 保存时还是未付款会被拦下并提示，由用户自己到收银台点「已付款」、选付款方式和实收金额（后端过账时也拦）。
+ * 发现是常客时点「转为正式客户」现场建档（客户 + 地址一个事务），单据改挂新地址。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
@@ -26,6 +31,7 @@ import SalesLedgerSelect from '../components/sales/SalesLedgerSelect.vue'
 import SalesOrderItemsEditor from '../components/sales/SalesOrderItemsEditor.vue'
 import SalesFeeEditor from '../components/sales/SalesFeeEditor.vue'
 import SalesCashierCard from '../components/sales/SalesCashierCard.vue'
+import QuickCustomerDialog, { type LockedCustomer, type QuickCustomerSeed } from '../components/customer/QuickCustomerDialog.vue'
 import ReversalConfirmModal from '../components/common/ReversalConfirmModal.vue'
 import SalesPrintSheet from '../components/print/SalesPrintSheet.vue'
 import { useDocPrint } from '../composables/useDocPrint'
@@ -38,6 +44,7 @@ import {
   deleteSalesOrder,
   getSalesLedger,
   getSalesOrder,
+  getWalkInLedger,
   markSalesOrderPaid,
   postSalesOrder,
   previewSalesReversal,
@@ -57,6 +64,7 @@ import { formatMoney, rmbUpper } from '../utils/money'
 import { todayIso } from '../utils/date'
 import type {
   Customer,
+  Ledger,
   SalesOrder,
   SalesLedgerOption,
   SalesReversalPreview,
@@ -84,6 +92,8 @@ const customers = ref<Customer[]>([])
 const selectedLedger = ref<SalesLedgerOption | null>(null)
 const ledgerSelectRef = ref<InstanceType<typeof SalesLedgerSelect> | null>(null)
 const warehouses = ref<Warehouse[]>([])
+/** 系统内置的「散客」地址账本。取不到（接口失败）就不显示散客开关 */
+const walkInLedger = ref<SalesLedgerOption | null>(null)
 const policy = ref<StockNegativePolicy>('WARN')
 /** 系统设置里的付款方式，收银台用 */
 const paymentMethods = ref<string[]>([])
@@ -178,6 +188,8 @@ async function load() {
       policy.value = currentPolicy
       paymentMethods.value = methodList
     }
+    // 每次进页面都补一次：上次没取到（后端刚重启、网络抖动）不该让散客开关一直不可用
+    if (!walkInLedger.value) walkInLedger.value = await fetchWalkInLedger(false)
     if (isNew.value) {
       order.value = null
       resetForm()
@@ -274,6 +286,86 @@ function pickLedger(ledger: SalesLedgerOption | null) {
 
 const warehouseOptions = computed(() => warehouses.value.map(w => ({ label: w.name, value: w.id })))
 
+/* ── 散客 ── */
+/** 当前单据挂的是内置的散客档案（编辑态用；查看态看 order.isWalkIn） */
+const isWalkIn = computed(() => walkInLedger.value != null && form.customerId === walkInLedger.value.customerId)
+/** 取散客地址。载入页面时静默（取不到就先不显示散客状态），用户点「散客」时失败要说清楚 */
+async function fetchWalkInLedger(notify: boolean): Promise<SalesLedgerOption | null> {
+  try {
+    return await getWalkInLedger()
+  } catch (err) {
+    if (notify) appToast.error('没取到散客档案', err)
+    return null
+  }
+}
+
+async function switchToWalkIn() {
+  if (isWalkIn.value) return
+  const ledger = walkInLedger.value ?? (walkInLedger.value = await fetchWalkInLedger(true))
+  if (!ledger) return
+  if (form.customerId) notifyCustomerSwitched()
+  selectedLedger.value = ledger
+  form.customerId = ledger.customerId
+  form.ledgerId = ledger.id
+  // 收货人、电话是每张散客单自己填的，不沿用上一个客户的
+  form.recipient = ''
+  form.recipientPhone = ''
+  allLedgersArchived.value = false
+  // 收银台回到「未付款」：散客必须收款，但付款方式和金额由用户自己在收银台确认，不替他默认
+  form.paymentMethod = ''
+  form.paidCents = 0
+}
+
+function switchToCustomer() {
+  if (!isWalkIn.value) return
+  selectedLedger.value = null
+  form.customerId = 0
+  form.ledgerId = 0
+  form.recipient = ''
+  form.recipientPhone = ''
+  // 收银台回到「未付款」，由开单员按新客户的情况自己决定
+  form.paymentMethod = ''
+  form.paidCents = 0
+  void nextTick(() => ledgerSelectRef.value?.focus())
+}
+
+/* ── 现场建档：共用「快速建档」弹窗（新建客户 / 散客转正式客户 / 老客户新增地址） ── */
+const quickVisible = ref(false)
+const quickFromWalkIn = ref(false)
+const quickSeed = ref<QuickCustomerSeed>({})
+const quickLocked = ref<LockedCustomer | null>(null)
+
+function openQuickCustomer(mode: 'new' | 'walk-in' | 'address') {
+  quickFromWalkIn.value = mode === 'walk-in'
+  quickSeed.value = mode === 'walk-in' ? { recipient: form.recipient, recipientPhone: form.recipientPhone } : {}
+  quickLocked.value = mode === 'address' && form.customerId
+    ? {
+        id: form.customerId,
+        name: selectedCustomer.value?.name ?? selectedLedger.value?.customer ?? '',
+        phone: selectedCustomer.value?.phone ?? selectedLedger.value?.phone ?? '',
+      }
+    : null
+  quickVisible.value = true
+}
+
+async function onQuickCreated(ledger: Ledger) {
+  quickVisible.value = false
+  // 建好的地址直接选上（换客户时 pickLedger 会同步客户、收货人、电话）
+  pickLedger({
+    id: ledger.id,
+    customerId: ledger.customerId,
+    customer: ledger.customer,
+    phone: ledger.phone,
+    address: ledger.address,
+    recipient: ledger.recipient ?? '',
+    recipientPhone: ledger.recipientPhone ?? '',
+    status: ledger.status,
+  })
+  // 客户下拉要认得新客户（价位提示等），失败返回空表时不覆盖现有的
+  const list = await getCustomers()
+  if (list.length) customers.value = list
+}
+
 /* ── 合计与提示 ── */
 const draftTotals = computed(() => {
   const goodsCents = items.value.reduce((sum, item) => sum + lineCents(item), 0)
@@ -311,6 +403,15 @@ async function save(silent = false): Promise<boolean> {
     appToast.warn('金额合计不能为负', '费用扣减后超过了货款，请检查费用金额', 3500)
     return false
   }
+  // 散客不建档、记不了欠款，必须当场收款。不替用户默认：收银台点「已付款」，选付款方式、确认实收金额
+  if (isWalkIn.value && draftTotals.value.cents > 0 && !form.paymentMethod) {
+    appToast.warn(
+      '散客单无法记录欠款',
+      '请在左侧收银台点「已付款」，选择付款方式并确认实收金额后再保存。客户要赊账的话，请先转为正式客户。',
+      5000,
+    )
+    return false
+  }
   saving.value = true
   try {
     const dto = {
@@ -345,8 +446,10 @@ async function save(silent = false): Promise<boolean> {
 const draftPay = computed(() => draftTotals.value.cents > 0
   ? payStatusView('OUT', form.paymentMethod, form.paidCents, draftTotals.value.cents)
   : null)
-/** 收银台浮层摘要：客户 · 地址 */
-const cashierParty = computed(() => [selectedLedger.value?.customer, selectedLedger.value?.address].filter(Boolean).join(' · '))
+/** 收银台浮层摘要：客户 · 地址（散客没有真实地址，只写「散客」） */
+const cashierParty = computed(() => isWalkIn.value
+  ? '散客'
+  : [selectedLedger.value?.customer, selectedLedger.value?.address].filter(Boolean).join(' · '))
 
 /* ── 过账 ── */
 const postMenuItems = [
@@ -489,7 +592,8 @@ const ledgerBalance = ref<number | null>(null)
 async function refreshLedgerBalance() {
   const target = order.value
   ledgerBalance.value = null
-  if (!target?.ledgerId || target.status !== 'POSTED' || target.docType === 'REVERSAL') return
+  // 散客不记欠款，没有地址欠款余额可看
+  if (!target?.ledgerId || target.status !== 'POSTED' || target.docType === 'REVERSAL' || target.isWalkIn) return
   const ledgers = await getLedgersByCustomer(target.customerId)
   if (order.value?.id !== target.id) return
   ledgerBalance.value = ledgers.find(l => l.id === target.ledgerId)?.total ?? null
@@ -588,7 +692,7 @@ function backToList() {
   void router.push({ path: '/sales-orders', query: docType.value === 'RETURN' ? { tab: 'return' } : {} })
 }
 function openReturn() {
-  if (order.value) void router.push({ path: '/sales-orders/returns/new', query: { ledgerId: String(order.value.ledgerId) } })
+  if (order.value) void router.push({ path: '/sales-orders/returns/new', query: { ledgerId: String(order.value.ledgerId), orderId: String(order.value.id) } })
 }
 function editReturn() {
   if (order.value) void router.push(`/sales-orders/returns/${order.value.id}/edit`)
@@ -666,7 +770,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <SalesStatusDot v-if="order" :order="order" />
             <span v-else class="muted">新建中</span>
           </div>
-          <div v-if="order && posted && order.docType !== 'REVERSAL'" class="sd-side-item">
+          <div v-if="order && posted && order.docType !== 'REVERSAL' && !order.isWalkIn" class="sd-side-item">
             <span class="sd-lbl">地址账本欠款</span>
             <SalesDebtBadge :order="order" />
           </div>
@@ -675,7 +779,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           v-if="editable"
           v-model:method="form.paymentMethod" v-model:paid-cents="form.paidCents"
           :methods="paymentMethods" :total-cents="draftTotals.cents"
-          :title="title" :party="cashierParty"
+          :title="title" :party="cashierParty" :must-pay="isWalkIn"
         />
         <!-- 已过账单据的关联信息放在侧栏；单据履历一直在最下面 -->
         <template v-if="order && posted && order.docType === 'RETURN'">
@@ -870,8 +974,32 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <!-- ══ 编辑态：出库单草稿 ══ -->
         <template v-if="editable">
           <section class="sd-body">
+            <!-- 散客：零散购买、现场结清，不建档。发现是常客再「转为正式客户」 -->
+            <div class="sd-party-bar">
+              <div class="sd-party-seg" role="radiogroup" aria-label="客户类型">
+                <button type="button" role="radio" :class="{ on: !isWalkIn }" :aria-checked="!isWalkIn" @click="switchToCustomer">客户开单</button>
+                <button
+                  type="button" role="radio" :class="{ on: isWalkIn }" :aria-checked="isWalkIn"
+                  title="零散购买、现场结清，不用建客户档案"
+                  @click="switchToWalkIn"
+                >散客</button>
+              </div>
+              <span v-if="isWalkIn" class="sd-desc">零散购买、现场结清：不建档、不记欠款</span>
+              <button v-else type="button" class="sd-link-btn" @click="openQuickCustomer('new')">
+                <FluentIcon name="add" :size="12" />
+                <span>新建客户</span>
+              </button>
+            </div>
             <div class="sd-grid">
-              <div class="sd-field">
+              <div v-if="isWalkIn" class="sd-field sd-span-2">
+                <label>客户</label>
+                <div class="sd-walkin">
+                  <b>散客</b>
+                  <span class="sd-desc">常来的客户建个档，下次开单直接选，还能记欠款、对账。</span>
+                  <button type="button" class="sd-link-btn" @click="openQuickCustomer('walk-in')">转为正式客户</button>
+                </div>
+              </div>
+              <div v-if="!isWalkIn" class="sd-field">
                 <!-- 0 = 未选。下拉只把 null / 空串当「没选」，直接传 0 会显示成「0」 -->
                 <label>客户 <span class="sd-req">*</span></label>
                 <FbSearchSelect
@@ -883,16 +1011,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   {{ selectedCustomer.priceTier ? `价位 ${selectedCustomer.priceTier} · 按价位取价` : '无价位 · 按最近成交价取价' }}
                 </span>
               </div>
-              <div class="sd-field">
+              <div v-if="!isWalkIn" class="sd-field">
                 <label>送货地址 <span class="sd-req">*</span></label>
                 <SalesLedgerSelect
                   ref="ledgerSelectRef" :selected="selectedLedger" :customer-id="form.customerId"
-                  :customer-name="selectedCustomer?.name"
+                  :customer-name="selectedCustomer?.name" exclude-walk-in
                   @pick="pickLedger"
                 />
                 <span v-if="allLedgersArchived" class="sd-desc is-err">这个客户的地址全部已归档，不能开单。请先到「地址账本」恢复，或新建地址。</span>
                 <span v-else-if="selectedLedger?.status === 'ARCHIVED'" class="sd-desc is-err">这个地址已归档，保存会被拒绝，请换一个地址。</span>
-                <span v-else-if="form.customerId" class="sd-desc">欠款按地址记账、对账</span>
+                <span v-else-if="form.customerId" class="sd-desc">
+                  欠款按地址记账、对账 ·
+                  <button type="button" class="sd-link-btn" @click="openQuickCustomer('address')">新增送货地址</button>
+                </span>
                 <span v-else class="sd-desc">可直接搜地址、电话、收货人，客户自动带出</span>
               </div>
               <div class="sd-field">
@@ -900,12 +1031,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <input v-model="form.date" type="date" class="sd-input tnum">
               </div>
               <div class="sd-field">
-                <label>收货人</label>
-                <input v-model="form.recipient" class="sd-input" placeholder="">
+                <label>{{ isWalkIn ? '收货人 / 称呼' : '收货人' }}</label>
+                <input v-model="form.recipient" class="sd-input" :placeholder="isWalkIn ? '选填' : ''">
               </div>
               <div class="sd-field">
                 <label>收货电话</label>
-                <input v-model="form.recipientPhone" class="sd-input tnum" placeholder="">
+                <input v-model="form.recipientPhone" class="sd-input tnum" :placeholder="isWalkIn ? '选填' : ''">
               </div>
               <div class="sd-field">
                 <label>出库仓库</label>
@@ -948,7 +1079,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <section class="sd-body">
             <div class="sd-grid">
               <div class="sd-field"><label>客户</label><div class="sd-val">{{ order.customerName || '—' }}</div></div>
-              <div class="sd-field"><label>送货地址</label><div class="sd-val">{{ order.address || '—' }}</div></div>
+              <div class="sd-field"><label>送货地址</label><div class="sd-val">{{ order.isWalkIn ? '—' : order.address || '—' }}</div></div>
               <div class="sd-field"><label>日期</label><div class="sd-val tnum">{{ order.date }}</div></div>
               <div class="sd-field"><label>收货人</label><div class="sd-val">{{ order.recipient || '—' }}</div></div>
               <div class="sd-field"><label>联系电话</label><div class="sd-val tnum">{{ order.recipientPhone || '—' }}</div></div>
@@ -1107,6 +1238,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </template>
       </main>
     </div>
+
+    <QuickCustomerDialog
+      :visible="quickVisible" :from-walk-in="quickFromWalkIn" :initial="quickSeed" :locked-customer="quickLocked"
+      @created="onQuickCreated" @close="quickVisible = false"
+    />
 
     <!-- 打印版式：屏幕上不显示，打印时才露出来 -->
     <SalesPrintSheet v-if="printable && order" :order="order" />

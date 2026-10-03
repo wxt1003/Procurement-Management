@@ -1104,6 +1104,8 @@ export interface StockInboundOrder {
   reason: string
   supplierId: number
   supplierName: string
+  /** 供应商类型（生产厂家 / 代理商 / 经销商或自定义），没关联供应商为 null */
+  supplierType?: string | null
   warehouseId: number
   warehouseName: string
   submittedBy: number
@@ -1251,6 +1253,8 @@ export interface SalesOrder {
   referencingReturns?: Array<{ id: number; orderNo: string; date: string }>
   customerId: number
   customerName: string
+  /** 挂的是系统内置的「散客」：现场结清、不记欠款，打印不带地址 */
+  isWalkIn: boolean
   /** 地址账本。客户由它反查，不由前端指定 */
   ledgerId: number
   address: string
@@ -1585,7 +1589,10 @@ export interface Customer {
   /** 指定价位（price_tiers.code）。空串 = 未指定，开单时落到最近成交价 */
   priceTier: string
   createdAt: string
+  /** 首次欠款日（账龄的起点） */
   debtSince?: string
+  /** 最近一笔欠款流水的日期（只算「欠款」类型，收款不算） */
+  lastDebtDate?: string
 }
 
 export interface Ledger {
@@ -1644,6 +1651,19 @@ export interface DebtSalesOrder {
 export type CreateCustomerDto =
   Omit<Customer, 'id' | 'status' | 'activeLedgers' | 'totalDebt' | 'createdAt' | 'priceTier'>
   & { priceTier?: string }
+/** 一次建档：客户 + 首个送货地址（没填 address 就只建客户）。备注：remark 是客户的，ledgerRemark 是地址账本的 */
+export interface CustomerProfileDto {
+  type?: CustomerType
+  name: string
+  phone: string
+  remark?: string
+  priceTier?: string
+  address?: string
+  recipient?: string
+  recipientPhone?: string
+  ledgerRemark?: string
+}
+export interface CustomerProfileResult { customer: Customer; ledger: Ledger | null }
 export type CreateLedgerDto   = Omit<Ledger,  'id' | 'total' | 'txCount' | 'status' | 'lastTx' | 'createdAt' | 'customer' | 'customerStatus' | 'type' | 'phone'> & { customerId: number }
 export type CreateDebtTxDto   = Omit<DebtTransaction, 'id' | 'balance' | 'createdAt'>
 

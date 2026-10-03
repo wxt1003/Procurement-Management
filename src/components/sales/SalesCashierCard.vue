@@ -24,7 +24,9 @@ const props = withDefaults(defineProps<{
   title?: string
   /** 浮层摘要里的客户 · 地址 */
   party?: string
-}>(), { docType: 'OUT', title: '', party: '' })
+  /** 散客：必须当场收款（不建档就记不了欠款）。仍可停在「未付款」，但会有提示，保存 / 过账会被拦 */
+  mustPay?: boolean
+}>(), { docType: 'OUT', title: '', party: '', mustPay: false })
 
 /** 付款方式名，空串 = 未付款（退货 = 未退款） */
 const method = defineModel<string>('method', { required: true })
@@ -107,7 +109,10 @@ const paidDiff = computed(() => payDiff(paidCents.value, props.totalCents))
       </button>
     </div>
 
-    <div v-if="noMethods && !idle" class="sc-note is-warn">
+    <div v-if="mustPay && !idle && !method && !noMethods" class="sc-note is-warn">
+      散客单无法记录欠款：请点「{{ text.paid }}」选择付款方式并确认实收金额。客户要赊账的话，请先转为正式客户。
+    </div>
+    <div v-else-if="noMethods && !idle" class="sc-note is-warn">
       还没有配置付款方式，请到「系统设置 › 系统字段管理」添加后再选「{{ text.paid }}」。
     </div>
     <div v-else-if="idle" class="sc-note">录入明细后再选择{{ text.pay }}方式。</div>
@@ -127,7 +132,7 @@ const paidDiff = computed(() => payDiff(paidCents.value, props.totalCents))
       <div v-else class="r3">单据已结清，无需登记欠款</div>
     </div>
     <div v-else class="sc-note">
-      过账后<b>{{ text.noAuto }}</b>。这张单保持「{{ text.keep }}」，之后可以到单据页<b>收银台</b>进行管理。
+      过账后<b>{{ text.noAuto }}</b>。这张单将保持「{{ text.keep }}」状态，之后可以到单据页<b>收银台</b>进行管理。
     </div>
 
     <SalesPayPopover

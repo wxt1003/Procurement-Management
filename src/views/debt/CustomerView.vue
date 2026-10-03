@@ -17,15 +17,11 @@ import Menu from 'primevue/menu'
 import ToggleSwitch from 'primevue/toggleswitch'
 import {
   getCustomers,
-  createCustomer,
-  updateCustomer,
-  createLedger,
   setCustomerActive,
   getLedgersByCustomer,
   getLedgerTransactions,
 } from '../../services/debtService'
-import CustomerFormModal from '../../components/debt/CustomerFormModal.vue'
-import LedgerFormModal from '../../components/debt/LedgerFormModal.vue'
+import QuickCustomerDialog from '../../components/customer/QuickCustomerDialog.vue'
 import CustomerDetailDrawer from '../../components/debt/CustomerDetailDrawer.vue'
 import SearchBox from '../../components/common/SearchBox.vue'
 import Pagination from '../../components/layout/Pagination.vue'
@@ -43,11 +39,9 @@ import {
 } from '../../utils/debtAging'
 import type {
   Customer,
-  CreateCustomerDto,
   CustomerType,
   Ledger,
   DebtTransaction,
-  CreateLedgerDto,
 } from '../../types'
 
 const router = useRouter()
@@ -286,98 +280,26 @@ function reloadCurrentCustomerDetails() {
   if (selectedCustomer.value) loadCustomerDetails(selectedCustomer.value, true)
 }
 
-// ── 客户表单弹窗 ─────────────────────────────────────────────────────────────
-const modalVisible = ref(false)
-const editingCustomer = ref<Customer | null>(null)
+// ── 新建 / 编辑客户：只有两个入口（快速建档弹窗、详细建档页） ──────────────────────
+const quickVisible = ref(false)
 const actionMenu = ref()
 const actionCustomer = ref<Customer | null>(null)
 
-function openAdd() {
-  editingCustomer.value = null
-  modalVisible.value = true
+function openQuickCreate() {
+  quickVisible.value = true
 }
 
-function openEdit(c: Customer) {
-  editingCustomer.value = c
-  modalVisible.value = true
+async function onQuickCreated(ledger: Ledger) {
+  quickVisible.value = false
+  await load(true)
+  const created = customers.value.find((c) => c.id === ledger.customerId)
+  if (created) openCustomer(created)
 }
 
-async function onSave(
-  data: CreateCustomerDto & {
-    withLedger: boolean
-    address?: string
-    recipient?: string
-    recipientPhone?: string
-  },
-) {
-  try {
-    if (editingCustomer.value) {
-      const updated = await updateCustomer(editingCustomer.value.id, {
-        type: data.type,
-        name: data.name,
-        phone: data.phone,
-        remark: data.remark,
-        priceTier: data.priceTier,
-      })
-      toast.add({ severity: 'success', summary: '已更新客户资料', detail: updated.name, life: 2000 })
-      modalVisible.value = false
-      editingCustomer.value = null
-      await load()
-      const refreshed = customers.value.find((c) => c.id === updated.id)
-      if (refreshed) openCustomer(refreshed)
-      return
-    }
-
-    const created = await createCustomer({
-      type: data.type,
-      name: data.name,
-      phone: data.phone,
-      remark: data.remark,
-      priceTier: data.priceTier,
-    })
-    if (data.withLedger && data.address) {
-      await createLedger({
-        customerId: created.id,
-        address: data.address,
-        recipient: data.recipient,
-        recipientPhone: data.recipientPhone,
-      })
-      toast.add({ severity: 'success', summary: '已新增客户与首个账本', detail: created.name, life: 2000 })
-    } else {
-      toast.add({ severity: 'success', summary: '已新增客户档案', detail: created.name, life: 2000 })
-    }
-    modalVisible.value = false
-    editingCustomer.value = null
-    await load()
-    const newCust = customers.value.find((c) => c.id === created.id)
-    if (newCust) openCustomer(newCust)
-  } catch (error) {
-    toast.add({ severity: 'error', summary: '保存失败', detail: errMsg(error), life: 3500 })
-  }
-}
-
-// ── 新增账本弹窗 ─────────────────────────────────────────────────────────────
-const ledgerModalVisible = ref(false)
-const targetCustomerForLedger = ref<Customer | null>(null)
-
-function openAddLedgerForCustomer(customer: Customer) {
-  targetCustomerForLedger.value = customer
-  ledgerModalVisible.value = true
-}
-
-async function onSaveLedger(data: CreateLedgerDto & { remark?: string }) {
-  try {
-    const created = await createLedger({
-      ...data,
-      customerId: targetCustomerForLedger.value?.id || data.customerId,
-    })
-    toast.add({ severity: 'success', summary: '已创建送货地址账本', detail: created.address, life: 2000 })
-    ledgerModalVisible.value = false
-    await load(true)
-    if (selectedCustomer.value) await loadCustomerDetails(selectedCustomer.value, true)
-  } catch (error) {
-    toast.add({ severity: 'error', summary: '创建账本失败', detail: errMsg(error), life: 3500 })
-  }
+function openProfilePage(customer?: Customer, query = '') {
+  // 本页是 keep-alive 的：不先关抽屉，从详细建档页返回时它还开着
+  closeDrawer()
+  router.push(`/debt/customer-profile${customer ? `/${customer.id}` : ''}${query}`)
 }
 
 // ── 路由跳转 ─────────────────────────────────────────────────────────────────
@@ -436,7 +358,7 @@ const customerActionItems = computed(() => [
     label: '编辑资料',
     icon: 'edit',
     command: () => {
-      if (actionCustomer.value) openEdit(actionCustomer.value)
+      if (actionCustomer.value) openProfilePage(actionCustomer.value)
     },
   },
   {
@@ -558,10 +480,16 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
         </div>
       </div>
 
-      <Button class="fui-btn-primary add-btn" @click="openAdd">
-        <FluentIcon name="person-add" :size="14" />
-        <span>添加客户</span>
-      </Button>
+      <div class="create-actions">
+        <Button class="fui-btn-primary add-btn" @click="openQuickCreate">
+          <FluentIcon name="flash" :size="14" />
+          <span>快速建档</span>
+        </Button>
+        <Button severity="secondary" outlined class="add-btn" @click="openProfilePage()">
+          <FluentIcon name="person-add" :size="14" />
+          <span>详细建档</span>
+        </Button>
+      </div>
     </header>
 
     <!-- ── 2. 账龄分档看板（既是看板，也是筛选器） ── -->
@@ -646,8 +574,8 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                   待收欠款 <span class="sort-arrow">{{ sortArrow('debt') }}</span>
                 </button>
               </th>
-              <th class="col-since">首次欠款</th>
-              <th class="col-actions"></th>
+              <th class="col-since">最近欠款</th>
+              <th class="col-actions">操作</th>
             </tr>
           </thead>
 
@@ -705,11 +633,19 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                 </div>
               </td>
 
-              <td class="col-since tnum">{{ row.customer.debtSince || '—' }}</td>
+              <td class="col-since tnum">{{ row.customer.lastDebtDate || '—' }}</td>
 
               <td class="col-actions">
                 <span class="row-actions">
-                  <span class="view-link">查看 →</span>
+                  <button
+                    type="button"
+                    class="more-btn view-btn"
+                    aria-label="查看客户详情"
+                    title="查看客户详情"
+                    @click.stop="openCustomer(row.customer)"
+                  >
+                    <FluentIcon name="eye" :size="14" />
+                  </button>
                   <button
                     type="button"
                     class="more-btn"
@@ -768,7 +704,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
     @close="closeDrawer"
     @refresh="reloadCurrentCustomerDetails"
     @open-ledger="openLedgerDetail"
-    @add-ledger="openAddLedgerForCustomer"
+    @add-ledger="openProfilePage($event, '?add=1')"
   />
 
   <!-- 行更多操作菜单 -->
@@ -781,21 +717,8 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
     </template>
   </Menu>
 
-  <!-- 新增 / 编辑客户档案弹窗 -->
-  <CustomerFormModal
-    :visible="modalVisible"
-    :editing-customer="editingCustomer"
-    @save="onSave"
-    @close="modalVisible = false; editingCustomer = null"
-  />
-
-  <!-- 为客户新建送货地址账本弹窗 -->
-  <LedgerFormModal
-    :visible="ledgerModalVisible"
-    :locked-customer="targetCustomerForLedger"
-    @save="onSaveLedger"
-    @close="ledgerModalVisible = false; targetCustomerForLedger = null"
-  />
+  <!-- 快速建档（唯一的弹窗式新建客户入口） -->
+  <QuickCustomerDialog :visible="quickVisible" @created="onQuickCreated" @close="quickVisible = false" />
 </template>
 
 <style scoped>
@@ -1225,13 +1148,13 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   vertical-align: top;
 }
 .col-name {
-  width: 21%;
+  width: 19%;
 }
 .col-type {
   width: 15%;
 }
 .col-age {
-  width: 22%;
+  width: 21%;
 }
 .col-debt {
   width: 20%;
@@ -1242,8 +1165,9 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   color: var(--fui-text-3);
 }
 .col-actions {
-  width: 8%;
-  text-align: right;
+  /* 定宽：两个图标按钮 + 间距 + 单元格内边距要 76px，按百分比在窄窗口下会被挤出列外，和表头对不齐 */
+  width: 88px;
+  text-align: center;
 }
 
 .customer-row {
@@ -1340,15 +1264,11 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  justify-content: flex-end;
+  justify-content: center;
 }
 
-.view-link {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--fui-brand);
-  white-space: nowrap;
-}
+/* 「查看」图标：和更多操作按钮同尺寸，默认就用品牌色，和灰色的更多按钮区分开 */
+.view-btn { color: var(--fui-brand); }
 
 .more-btn {
   width: 24px;
@@ -1586,4 +1506,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
     padding-right: 10px;
   }
 }
+
+.create-actions { display: flex; align-items: center; gap: 8px; }
 </style>

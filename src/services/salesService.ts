@@ -76,6 +76,8 @@ export async function searchSalesLedgers(query: {
   keyword?: string
   customerId?: number
   includeArchived?: boolean
+  /** 不列系统内置的「散客」地址（出库单的地址下拉另有散客入口） */
+  excludeWalkIn?: boolean
   limit?: number
 }): Promise<SalesLedgerOption[]> {
   try {
@@ -83,6 +85,7 @@ export async function searchSalesLedgers(query: {
       keyword: query.keyword?.trim(),
       customerId: query.customerId,
       includeArchived: query.includeArchived ? 1 : undefined,
+      excludeWalkIn: query.excludeWalkIn ? 1 : undefined,
       limit: query.limit,
     })}`)
   } catch { return [] }
@@ -94,6 +97,11 @@ export async function getSalesLedger(ledgerId: number): Promise<SalesLedgerOptio
     const rows = await apiGet<SalesLedgerOption[]>(`/api/sales-orders/ledgers${toQueryString({ ledgerId })}`)
     return rows[0] ?? null
   } catch { return null }
+}
+
+/** 系统内置的「散客」地址账本（首次调用时后端建档）。不兜底：取不到要让用户看到原因，而不是悄悄没有散客入口 */
+export async function getWalkInLedger(): Promise<SalesLedgerOption> {
+  return apiGet<SalesLedgerOption>('/api/sales-orders/walk-in')
 }
 
 export async function createSalesOrder(data: SalesOrderDto): Promise<SalesOrder> {
@@ -131,8 +139,9 @@ export async function voidSalesOrder(id: number): Promise<SalesOrder> {
  * 取一个地址的可退清单：这个地址卖出过、还能退的「编号 × 色号」，附来源原单。
  * **不兜底**——拿不到可退量就不该让人在一张空单上填退货量，填出来的数没有任何校验依据。
  */
-export async function prepareLedgerReturn(ledgerId: number): Promise<LedgerReturnable> {
-  return apiGet<LedgerReturnable>(`/api/sales-returns/returnable${toQueryString({ ledgerId })}`)
+/** code：只列编号含这段文字的（散客地址上的出库记录量大，按编号查，不整表载入） */
+export async function prepareLedgerReturn(ledgerId: number, code?: string): Promise<LedgerReturnable> {
+  return apiGet<LedgerReturnable>(`/api/sales-returns/returnable${toQueryString({ ledgerId, code: code?.trim() || undefined })}`)
 }
 
 /** 建退货草稿。需要 stock.inbound.approve（货回到库里，和入库审核同一类权力） */
