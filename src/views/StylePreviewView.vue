@@ -1,8 +1,4 @@
 <script setup lang="ts">
-// ─── /style-preview · PrimeVue Aura vs Fluent 2 观感对比页 ─────────────────
-// 进入页面时把全局 PrimeVue 预设临时替换为“纯净 Aura（仅换 Fluent Blue 主色，
-// 不加任何密度/颜色覆盖）”，离开时恢复原预设。页面本身为 public 全屏路由，
-// 不经过应用侧栏/顶栏，避免应用级 CSS 干扰对比。
 import { onMounted, onBeforeUnmount } from 'vue'
 import Aura from '@primevue/themes/aura'
 import { definePreset, usePreset } from '@primevue/themes'
