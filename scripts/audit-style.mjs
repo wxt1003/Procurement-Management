@@ -25,7 +25,7 @@ const EXCLUDED_FILES = new Set([
 const FONT_SIZES_PX = new Set([11, 12, 13, 14, 16, 18, 24])
 const FONT_WEIGHTS = new Set(['400', '500', '600', 'normal', 'inherit'])
 const RADII_PX = new Set([0, 2, 4, 8])
-const SPACING_PX = new Set([0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 48])
+const SPACING_PX = new Set([0, 2, 4, 6, 8, 10, 12, 16, 20, 24, 32, 48])
 const RADIUS_TOKENS = new Set(['--fui-radius-none', '--fui-radius-sm', '--fui-radius-md', '--fui-radius-lg', '--fui-radius-full', '--fui-radius-circular'])
 const NAMED_COLORS = /\b(white|black|red|green|blue|gray|grey|orange|yellow|purple|pink|silver)\b/i
 const COLOR_PROPS = /^(color|background(-color)?|border(-(top|right|bottom|left))?(-color)?|outline(-color)?|fill|stroke|box-shadow|text-shadow|caret-color|text-decoration-color|accent-color)$/
@@ -35,7 +35,7 @@ const RULES = {
   'font-size': '字号不在 7 档内（11/12/13/14/16/18/24 或 --fui-fs-*）',
   'font-weight': '字重不在 400/500/600 内',
   radius: '圆角不在 2/4/8/全圆 内',
-  spacing: '间距不在 2/4/6/8/12/16/20/24/32/48 内',
+  spacing: '间距不在 2/4/6/8/10/12/16/20/24/32/48 内',
   'legacy-token': '使用了旧 token（--pm-* / --p-* / --fui-status-* / variables.css 等）',
 }
 

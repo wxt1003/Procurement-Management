@@ -855,7 +855,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .reasons { display: flex; flex-wrap: wrap; gap: 6px; }
 .reason {
   height: 28px;
-  padding: 0 11px;
+  padding: 0 12px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-full);
   background: var(--fui-neutral-bg-1);
