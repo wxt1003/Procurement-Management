@@ -25,8 +25,8 @@
  *
  * 已出完的色号（结存归零）也要列出来，否则回查它的流水就没了入口（2026-10-04 用户定）：
  * · 结存表不留零行（stock.ts 的 refreshStockBalance），零结存格子由后端按流水补出来（soldOut 参数）；
- * · 默认「在库」：有结存的编号连同它们已出完的色号（灰显、排在后面）；
- * · 整个编号都出完的默认不显示，「结存：含已出完」才出来——台账仍以在库的货为主。
+ * · 默认「在库」只列结存不为 0 的格子，编号下已出完的色号不跟着出来（2026-10-04 改：之前会连带显示，被当成 BUG）；
+ * · 「结存：含已出完」才列出已出完的色号和整个编号都出完的（灰显）——台账仍以在库的货为主。
  *
  * 禁用批次（2026-10-04 用户定）：「这批不会再到货了」。按 编号 × 色号 × 仓库 一格，只有结存为 0 才能禁用；
  * 台账照常显示、标「已禁用」，采购入库时不再列出，撞上了拦下。和改库位一样归「审核采购入库」权限。
@@ -43,7 +43,8 @@ import StockReportPanel from '../components/stock/StockReportPanel.vue'
 import StockAlertPanel from '../components/stock/StockAlertPanel.vue'
 import StockLocationCell from '../components/stock/StockLocationCell.vue'
 import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
-import { getStockAlerts, getStockBalances, getStockBalancesPaged, getStockStats, getWarehouses, setBatchDisabled } from '../services/stockService'
+import { getStockAlerts, getStockBalances, getStockBalancesPaged, getStockStats, setBatchDisabled } from '../services/stockService'
+import { useCurrentWarehouse } from '../composables/useCurrentWarehouse'
 import { getStockCountOrdersPaged } from '../services/stockCountService'
 import { getStorageLocations } from '../services/settingsService'
 import { usePagedList } from '../composables/usePagedList'
@@ -54,10 +55,12 @@ import { useRouteTab } from '../composables/useRouteTab'
 import { downloadExcel as downloadExcelFile } from '../utils/excel'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
-import type { StockAlerts, StockBalance, StockBalanceFilters, StockStats, StockSummaryFigures, Warehouse } from '../types'
+import type { StockAlerts, StockBalance, StockBalanceFilters, StockStats, StockSummaryFigures } from '../types'
 import { useColorLabel } from '../composables/useColorLabel'
 
 const { colorLabel, toColorCode, dfLabel } = useColorLabel()
+/** 本页所有页签只看顶栏选定的「当前仓库」，不再有仓库筛选 */
+const { currentWarehouseId, ensureCurrentWarehouse } = useCurrentWarehouse()
 
 const appToast = useAppToast()
 const { confirmDanger } = useConfirmDialog()
@@ -97,7 +100,7 @@ const alertPanel = ref<InstanceType<typeof StockAlertPanel> | null>(null)
 async function loadAlerts() {
   alertsLoading.value = true
   try {
-    alerts.value = await getStockAlerts()
+    alerts.value = await getStockAlerts(currentWarehouseId.value || undefined)
     alertsError.value = ''
   } catch (err) {
     alertsError.value = err instanceof Error ? err.message : String(err)
@@ -150,7 +153,6 @@ function formatYuan(cents: number) {
   return `${cents < 0 ? '−' : ''}¥${text}`
 }
 
-const warehouses = ref<Warehouse[]>([])
 /** 库位字典：台账上改库位的下拉用 */
 const locations = ref<string[]>([])
 const stats = ref<StockStats>({
@@ -166,10 +168,10 @@ type BalanceFilters = StockBalanceFilters & {
   includeSoldOut: boolean
 }
 
-/** 负库存 / 呆滞是按格子筛的，零结存本来就不在里面；其余口径都要带上已出完的色号 */
+/** 只有「含已出完」才补零结存的格子；「在库」/ 负库存 / 呆滞都只看结存不为 0 的格子 */
 function soldOutParam(f: BalanceFilters): StockBalanceFilters['soldOut'] {
   if (f.onlyNegative || f.onlyStale) return undefined
-  return f.includeSoldOut ? 'all' : 'cells'
+  return f.includeSoldOut ? 'all' : undefined
 }
 
 const {
@@ -188,7 +190,8 @@ const {
   onPageSizeChange,
 } = usePagedList<StockBalance, BalanceFilters>({
   defaultFilters: () => ({
-    search: '', colorScope: undefined, warehouseId: undefined, onlyNonZero: true, onlyNegative: false, onlyStale: false,
+    search: '', colorScope: undefined, warehouseId: currentWarehouseId.value || undefined,
+    onlyNonZero: true, onlyNegative: false, onlyStale: false,
     includeSoldOut: false,
   }),
   defaultPageSize: 25,
@@ -202,21 +205,21 @@ const {
   },
 })
 
-/** 「仅显示有结存」默认勾着，不算用户加的筛选 */
+/** 「仅显示有结存」默认勾着、仓库固定为当前仓库，都不算用户加的筛选 */
 const hasFilters = computed(() => {
   const f = filters.value
-  return Boolean(f.search || f.warehouseId || f.colorScope || !f.onlyNonZero || f.onlyNegative || f.onlyStale || f.includeSoldOut)
+  return Boolean(f.search || f.colorScope || !f.onlyNonZero || f.onlyNegative || f.onlyStale || f.includeSoldOut)
 })
 
-/* ── 筛选：「＋ 添加筛选」的三个字段 ── */
+/* ── 筛选：「＋ 添加筛选」的两个字段（仓库在顶栏固定选择，不在这里） ── */
 const colorScopeOptions = computed(() => [
   { label: `仅 ${dfLabel.value}（未指定色号）`, value: 'df' },
   { label: '仅实际色号', value: 'batch' },
 ])
 type StockScope = 'nonzero' | 'all' | 'negative' | 'stale'
 const STOCK_SCOPE_OPTIONS: Array<{ label: string; value: StockScope }> = [
-  { label: '在库', value: 'nonzero' },
-  { label: '含已出完', value: 'all' },
+  { label: '在库（结存>0）', value: 'nonzero' },
+  { label: '含已出完（结存=0）', value: 'all' },
   { label: '仅负库存', value: 'negative' },
   { label: '仅呆滞', value: 'stale' },
 ]
@@ -229,22 +232,12 @@ const stockScope = computed<StockScope>(() => {
 const showIdle = computed(() => stockScope.value === 'stale')
 
 const filterFields = computed<FilterMenuField[]>(() => [
-  {
-    key: 'warehouse', label: '仓库',
-    options: warehouses.value.map(w => ({ label: w.name, value: String(w.id) })),
-    value: filters.value.warehouseId ? String(filters.value.warehouseId) : undefined,
-  },
   { key: 'color', label: '色号', options: colorScopeOptions.value, value: filters.value.colorScope },
   { key: 'stock', label: '结存', options: STOCK_SCOPE_OPTIONS, value: stockScope.value },
 ])
-const warehouseLabel = computed(() => warehouses.value.find(w => w.id === filters.value.warehouseId)?.name ?? '')
 const colorScopeLabel = computed(() => colorScopeOptions.value.find(o => o.value === filters.value.colorScope)?.label ?? '')
 const stockScopeLabel = computed(() => STOCK_SCOPE_OPTIONS.find(o => o.value === stockScope.value)?.label ?? '')
 
-function setWarehouse(id?: number) {
-  filters.value.warehouseId = id
-  onFilterChange()
-}
 function setColorScope(scope?: 'df' | 'batch') {
   filters.value.colorScope = scope
   onFilterChange()
@@ -257,8 +250,7 @@ function setStockScope(scope: StockScope) {
   onFilterChange()
 }
 function onPickFilter(key: string, value: string) {
-  if (key === 'warehouse') setWarehouse(Number(value) || undefined)
-  else if (key === 'color') setColorScope(value as 'df' | 'batch')
+  if (key === 'color') setColorScope(value as 'df' | 'batch')
   else setStockScope(value as StockScope)
 }
 
@@ -357,8 +349,7 @@ function toggleDisabled(row: StockBalance) {
   }
   confirmDanger({
     header: '禁用批次',
-    message: `禁用 ${row.code} 的色号 ${colorLabel(row.colorCode)}（${row.warehouseName}）？`
-      + '禁用表示这批不会再到货：采购入库时不再列出它，录入的色号撞上它会被拦下。台账照常显示，随时可以在这里启用。',
+    message: `禁用 ${row.code} 的色号 ${colorLabel(row.colorCode)} 以后，该色号无法接收新的入库，除非你再次启用，是否禁用？`,
     acceptLabel: '禁用',
     onAccept: () => saveDisabled(row, true),
   })
@@ -474,8 +465,15 @@ async function exportExcel() {
 }
 
 onMounted(async () => {
-  ;[warehouses.value, locations.value] = await Promise.all([getWarehouses(), getStorageLocations()])
+  ;[locations.value] = await Promise.all([getStorageLocations(), ensureCurrentWarehouse()])
+  filters.value.warehouseId = currentWarehouseId.value || undefined
   await loadAll()
+})
+
+// 顶栏切换了当前仓库：台账、指标、预警都重取，回到第一页
+watch(currentWarehouseId, id => {
+  filters.value.warehouseId = id || undefined
+  void Promise.all([applyFilters(), loadStats(), loadAlerts()])
 })
 
 // 改库位的接口会触发 stock 同步刷新；库位字典改动也归在 stock 下
@@ -638,7 +636,6 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
     <div v-show="tab === 'balances'" class="sk-pane">
       <div class="sk-toolbar sk-fbar" aria-label="搜索与筛选">
         <div class="sk-fgroup">
-          <FilterTag v-if="filters.warehouseId" label="仓库" :value="warehouseLabel" @clear="setWarehouse(undefined)" />
           <FilterTag v-if="filters.colorScope" label="色号" :value="colorScopeLabel" @clear="setColorScope(undefined)" />
           <!-- 「在库」是默认值，不出标签；清掉其他结存范围就回到在库 -->
           <FilterTag v-if="stockScope !== 'nonzero'" label="结存" :value="stockScopeLabel" @clear="setStockScope('nonzero')" />
@@ -678,9 +675,9 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
           <div v-else-if="groups.length === 0" class="sk-empty">
             <FluentIcon name="box" :size="32" />
             <strong>没有符合条件的库存</strong>
-            <!-- 整个编号都出完的默认不显示：搜不到时先提醒这一点，最常见的原因就是它 -->
+            <!-- 已出完的色号 / 整个编号默认不显示：搜不到时先提醒这一点，最常见的原因就是它 -->
             <template v-if="stockScope === 'nonzero' && filters.search">
-              <span>整个编号都已出完的默认不显示</span>
+              <span>已出完（结存为 0）的色号默认不显示</span>
               <Button size="small" severity="secondary" outlined class="mt-2" @click="setStockScope('all')">在「含已出完」里找</Button>
             </template>
             <template v-else-if="hasFilters">
@@ -906,7 +903,6 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
     <!-- ── 进销存汇总 ── -->
     <StockReportPanel
       v-if="reportMounted" v-show="tab === 'report'"
-      :warehouses="warehouses"
       @totals="reportTotals = $event"
     />
 

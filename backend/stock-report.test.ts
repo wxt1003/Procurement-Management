@@ -139,7 +139,7 @@ try {
   `).get(ret.id) as { cost_cents: number }
   assert.equal(returnMovement.cost_cents, 433, '销售退货流水同样记成本')
   assert.equal(movementCost(database, 'COUNT_ADJUST', slab.id)?.cost_cents, 3000, '盘点流水记批次加权平均成本')
-  assert.equal(movementCost(database, 'OPENING', slab.id)?.cost_cents, 0, '期初建账时还没有入库成本，记 0')
+  assert.equal(movementCost(database, 'OPENING', slab.id)?.cost_cents, 900, '期初建账时还没有入库成本，退而取档案进价（price = 9）')
   assert.ok(
     Math.abs((getBatchAverageCostCents(database, tile.id, '2605') ?? 0) - 130000 / 300) < 1e-9,
     '退货回库的流水虽带成本，也不该进加权平均——只认采购入库',

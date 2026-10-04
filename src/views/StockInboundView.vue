@@ -46,7 +46,8 @@ import {
   getPendingInbound,
   getPendingInboundStats,
 } from '../services/stockInboundService'
-import { getWarehouses, setBatchDisabled } from '../services/stockService'
+import { setBatchDisabled } from '../services/stockService'
+import { useCurrentWarehouse } from '../composables/useCurrentWarehouse'
 import { getStorageLocations } from '../services/settingsService'
 import { useAppToast } from '../composables/useAppToast'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
@@ -70,7 +71,6 @@ import type {
   InboundDocType,
   PendingInboundStats,
   StockInboundOrder,
-  Warehouse,
 } from '../types'
 
 const appToast = useAppToast()
@@ -80,8 +80,8 @@ const { canApproveInbound, canViewCost } = usePermissions()
 
 const groups = ref<PendingInboundGroup[]>([])
 const todayOrders = ref<StockInboundOrder[]>([])
-const warehouses = ref<Warehouse[]>([])
-const warehouseId = ref(0)
+/** 入哪个仓库不在本页选，用顶栏的「当前仓库」 */
+const { currentWarehouseId: warehouseId, ensureCurrentWarehouse } = useCurrentWarehouse()
 /** 库位字典（设置 → 系统字段管理） */
 const locations = ref<string[]>([])
 const stats = ref<PendingInboundStats>({
@@ -215,7 +215,7 @@ async function load(silent = false) {
   today.value = todayIso()
   try {
     const [list, nextStats, orders, nextLocations] = await Promise.all([
-      getPendingInbound({ search: search.value || undefined }),
+      getPendingInbound({ search: search.value || undefined, warehouseId: warehouseId.value || undefined }),
       getPendingInboundStats(),
       getInboundOrders({ docType: 'IN', approvedDate: today.value }).catch(() => []),
       getStorageLocations(),
@@ -289,7 +289,7 @@ function openOrder(orderId: number) {
 
 /**
  * 录入的色号撞上了已禁用的批次，审核人在弹窗里点「启用」：启用后这一行就并入它。
- * 批次列表按默认仓库取（同 getPendingInbound），所以启用的也是默认仓库那一格
+ * 批次列表按当前仓库取（同 getPendingInbound），所以启用的也是当前仓库那一格
  */
 async function enableBatch(line: PendingInboundLine, colorCode: string) {
   try {
@@ -342,8 +342,7 @@ function focusFirstNewBatch() {
 
 onMounted(async () => {
   consumeQuery()
-  warehouses.value = await getWarehouses()
-  warehouseId.value = warehouses.value.find(w => w.isDefault)?.id ?? warehouses.value[0]?.id ?? 0
+  await ensureCurrentWarehouse()
   await load()
 })
 
@@ -358,6 +357,9 @@ onDeactivated(() => {
 })
 
 useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(true) })
+
+// 顶栏切换了当前仓库：每行可选的批次是按仓库取的，要重取
+watch(warehouseId, () => { void load(true) })
 </script>
 
 

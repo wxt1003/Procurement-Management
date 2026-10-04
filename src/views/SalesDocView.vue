@@ -21,7 +21,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
-import Select from 'primevue/select'
 import SplitButton from 'primevue/splitbutton'
 import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
 import SalesStatusDot from '../components/sales/SalesStatusDot.vue'
@@ -54,9 +53,10 @@ import {
   voidSalesOrder,
 } from '../services/salesService'
 import { createDebtTransaction, getCustomers, getLedgersByCustomer } from '../services/debtService'
-import { getStockNegativePolicy, getWarehouses } from '../services/stockService'
+import { getStockNegativePolicy } from '../services/stockService'
 import { getPaymentMethods } from '../services/settingsService'
 import { usePermissions } from '../composables/usePermissions'
+import { useCurrentWarehouse, useWarehouseSwitchGuard } from '../composables/useCurrentWarehouse'
 import { useAppToast } from '../composables/useAppToast'
 import { useSalesConfirm } from '../composables/useSalesConfirm'
 import { SALES_DOC_LABEL, payStatusView } from '../domain/salesPresentation'
@@ -69,7 +69,6 @@ import type {
   SalesLedgerOption,
   SalesReversalPreview,
   StockNegativePolicy,
-  Warehouse,
 } from '../types'
 import { useColorLabel } from '../composables/useColorLabel'
 
@@ -81,6 +80,7 @@ const appToast = useAppToast()
 const { ask, askDiscard } = useSalesConfirm()
 const { canCreateOutbound, canApproveInbound, has } = usePermissions()
 const canReverse = computed(() => has('stock.reverse'))
+const { warehouses, currentWarehouseId, ensureCurrentWarehouse } = useCurrentWarehouse()
 
 const order = ref<SalesOrder | null>(null)
 const loading = ref(false)
@@ -91,7 +91,8 @@ const customers = ref<Customer[]>([])
 /** 选中的送货地址。地址账本有几百上千个，不整表加载：下拉里边搜边取，这里只留选中的这一个 */
 const selectedLedger = ref<SalesLedgerOption | null>(null)
 const ledgerSelectRef = ref<InstanceType<typeof SalesLedgerSelect> | null>(null)
-const warehouses = ref<Warehouse[]>([])
+/** 客户、负库存策略、付款方式这些只在进页面时取一次 */
+let bootstrapped = false
 /** 系统内置的「散客」地址账本。取不到（接口失败）就不显示散客开关 */
 const walkInLedger = ref<SalesLedgerOption | null>(null)
 const policy = ref<StockNegativePolicy>('WARN')
@@ -148,7 +149,7 @@ function resetForm() {
   form.date = todayIso()
   form.customerId = 0
   form.ledgerId = 0
-  form.warehouseId = warehouses.value.find(w => w.isDefault)?.id ?? warehouses.value[0]?.id ?? 0
+  form.warehouseId = currentWarehouseId.value
   form.recipient = ''
   form.recipientPhone = ''
   form.remark = ''
@@ -179,15 +180,16 @@ async function load() {
   if (!/^\/sales-orders\/(new|\d+)$/.test(route.path)) return
   loading.value = true
   try {
-    if (!warehouses.value.length) {
-      const [warehouseList, customerList, currentPolicy, methodList] = await Promise.all([
-        getWarehouses(), getCustomers(), getStockNegativePolicy(), getPaymentMethods(),
+    if (!bootstrapped) {
+      const [customerList, currentPolicy, methodList] = await Promise.all([
+        getCustomers(), getStockNegativePolicy(), getPaymentMethods(),
       ])
-      warehouses.value = warehouseList
       customers.value = customerList
       policy.value = currentPolicy
       paymentMethods.value = methodList
+      bootstrapped = true
     }
+    await ensureCurrentWarehouse()
     // 每次进页面都补一次：上次没取到（后端刚重启、网络抖动）不该让散客开关一直不可用
     if (!walkInLedger.value) walkInLedger.value = await fetchWalkInLedger(false)
     if (isNew.value) {
@@ -284,7 +286,24 @@ function pickLedger(ledger: SalesLedgerOption | null) {
   form.recipientPhone = ledger?.recipientPhone || ledger?.phone || ''
 }
 
-const warehouseOptions = computed(() => warehouses.value.map(w => ({ label: w.name, value: w.id })))
+/*
+ * 出库仓库不在本页选，跟着顶栏的「当前仓库」走。新建单还没有明细时，切换当前仓库就跟着换；
+ * 录了明细 / 有未保存修改时可用库存是按旧仓库查的，顶栏会拒绝切换。已保存的草稿以单据上存的仓库为准。
+ */
+useWarehouseSwitchGuard(() =>
+  editable.value && (items.value.length > 0) && (isNew.value || dirty.value)
+    ? '出库单里已有未保存的商品明细，库存是按当前仓库查的。请先保存草稿或清空明细后再切换。'
+    : false)
+
+watch(currentWarehouseId, id => {
+  if (!isNew.value || items.value.length > 0 || form.warehouseId === id) return
+  const wasDirty = dirty.value
+  form.warehouseId = id
+  if (!wasDirty) markClean()
+})
+
+const warehouseName = computed(() => warehouses.value.find(w => w.id === form.warehouseId)?.name ?? '')
+const warehouseMismatch = computed(() => Boolean(form.warehouseId) && form.warehouseId !== currentWarehouseId.value)
 
 /* ── 散客 ── */
 /** 当前单据挂的是内置的散客档案（编辑态用；查看态看 order.isWalkIn） */
@@ -1040,7 +1059,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </div>
               <div class="sd-field">
                 <label>出库仓库</label>
-                <Select v-model="form.warehouseId" :options="warehouseOptions" option-label="label" option-value="value" class="sd-select" />
+                <input
+                  class="sd-input" disabled :value="warehouseName + (warehouseMismatch ? '（非当前仓库）' : '')"
+                  :title="warehouseMismatch ? '这张单属于别的仓库；当前仓库在顶栏切换' : '仓库在顶栏固定选择，这里不能改'"
+                >
               </div>
               <div class="sd-field sd-span-3">
                 <label>备注</label>

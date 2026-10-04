@@ -282,6 +282,11 @@ try {
   const openingMv = getStockMovements(database, { goodsId: tileC.id, colorCode: 'A1' })
   assert.ok(Array.isArray(openingMv))
   assert.equal(openingMv[0].type, 'OPENING', '期初建账应写 OPENING 而不是 COUNT_ADJUST')
+  // 没走过采购入库的批次没有入库均价，盘点流水的成本退而用商品档案进价（tileC.price = 70），
+  // 否则台账的「最近进价」是空的
+  assert.equal(openingMv[0].costCents, 7000, '无入库成本的批次，盘点流水成本应取档案进价')
+  const openingCell = (getStockBalances(database, { goodsId: tileC.id, colorCode: 'A1' }) as Array<{ lastCostCents: number | null }>)[0]
+  assert.equal(openingCell.lastCostCents, 7000, '台账最近进价不应为空')
 
   /* ── 12. 列表筛选 ────────────────────────────────────────── */
   const postedOnly = getStockCountOrders(database, { status: 'POSTED' })

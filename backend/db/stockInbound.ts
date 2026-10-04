@@ -142,8 +142,10 @@ export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters 
     ORDER BY r.date DESC, r.supplier_id, r.id
   `).all(...params) as Record<string, unknown>[]
 
-  // 单仓经营，批次按默认仓库取；以后多仓了再按审核时选的仓库取
-  const batches = getBatchesByGoods(db, rows.map(row => Number(row.goods_id ?? 0)), getDefaultWarehouseId(db))
+  // 批次按前端传来的当前仓库取；没传（旧调用）退回默认仓库
+  const batches = getBatchesByGoods(
+    db, rows.map(row => Number(row.goods_id ?? 0)), readPositiveNumber(filters.warehouseId) ?? getDefaultWarehouseId(db),
+  )
   const allowCost = canViewCost(db)
 
   const groups = new Map<string, PendingInboundGroup>()

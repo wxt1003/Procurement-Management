@@ -25,10 +25,11 @@ import FilterTag from '../components/common/FilterTag.vue'
 import DateRangeFilter from '../components/common/DateRangeFilter.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import StockGoodsLookup from '../components/stock/StockGoodsLookup.vue'
-import { getStockBalances, getStockMovementsPaged, getWarehouses } from '../services/stockService'
+import { getStockBalances, getStockMovementsPaged } from '../services/stockService'
+import { useCurrentWarehouse } from '../composables/useCurrentWarehouse'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { useSpecProfiles } from '../composables/useSpecProfiles'
-import type { Goods, StockBalance, StockMovement, StockMovementSummary, StockMovementType, Warehouse } from '../types'
+import type { Goods, StockBalance, StockMovement, StockMovementSummary, StockMovementType } from '../types'
 import { useColorLabel } from '../composables/useColorLabel'
 
 const { colorLabel } = useColorLabel()
@@ -100,7 +101,8 @@ function readQuery(): LedgerState {
     // code 只是选定商品的编号回显；没有 goodsId 时不再拿它做模糊查询（旧链接带着也忽略）
     code: goodsId ? readString('code') : '',
     colorCode: readString('colorCode'),
-    warehouseId: readId('warehouseId'),
+    // 仓库固定为顶栏的当前仓库，地址栏里的 warehouseId（旧链接带着）一律忽略
+    warehouseId: currentWarehouseId.value || undefined,
     type: readString('type') as StockMovementType | '',
     dateFrom: readString('dateFrom', monthStart),
     dateTo: readString('dateTo', today),
@@ -109,6 +111,7 @@ function readQuery(): LedgerState {
   }
 }
 
+const { warehouses, currentWarehouseId, ensureCurrentWarehouse } = useCurrentWarehouse()
 const state = reactive<LedgerState>(readQuery())
 
 function applyQuery(patch: Partial<LedgerState>, keepPage = false) {
@@ -118,7 +121,6 @@ function applyQuery(patch: Partial<LedgerState>, keepPage = false) {
     goodsId: next.goodsId ? String(next.goodsId) : undefined,
     code: next.code || undefined,
     colorCode: next.colorCode || undefined,
-    warehouseId: next.warehouseId ? String(next.warehouseId) : undefined,
     type: next.type || undefined,
     dateFrom: next.dateFrom,
     dateTo: next.dateTo,
@@ -133,7 +135,6 @@ function resetFilters() {
 }
 
 /* ── 数据 ── */
-const warehouses = ref<Warehouse[]>([])
 const rows = ref<StockMovement[]>([])
 const total = ref(0)
 const summary = ref<StockMovementSummary | null>(null)
@@ -142,20 +143,16 @@ const loading = ref(false)
 const goodsCells = ref<StockBalance[]>([])
 let cellsGoodsId: number | undefined
 
-const warehouseOptions = computed(() => warehouses.value.map(w => ({ label: w.name, value: String(w.id) })))
-
 const colorOptions = computed(() =>
   [...new Set(goodsCells.value.map(c => c.colorCode))].sort().map(value => ({ label: colorLabel(value), value })))
 
-/* 「＋ 添加筛选」：仓库 / 类型；色号跟着编号，选定了商品才有这一项 */
+/* 「＋ 添加筛选」：类型；色号跟着编号，选定了商品才有这一项。仓库在顶栏固定选择，不在这里 */
 const filterFields = computed<FilterMenuField[]>(() => [
   ...(state.goodsId ? [{ key: 'color', label: '色号', options: colorOptions.value, value: state.colorCode || undefined }] : []),
-  { key: 'warehouse', label: '仓库', options: warehouseOptions.value, value: state.warehouseId ? String(state.warehouseId) : undefined },
   { key: 'type', label: '类型', options: typeOptions, value: state.type || undefined },
 ])
 function onPickFilter(key: string, value: string) {
   if (key === 'color') applyQuery({ colorCode: value })
-  else if (key === 'warehouse') applyQuery({ warehouseId: Number(value) || undefined })
   else applyQuery({ type: value as StockMovementType })
 }
 function setDateRange(range: { from?: string; to?: string }) {
@@ -169,7 +166,8 @@ const pickedGoods = ref<Goods | null>(null)
 async function load() {
   loading.value = true
   try {
-    if (!warehouses.value.length) warehouses.value = await getWarehouses()
+    await ensureCurrentWarehouse()
+    state.warehouseId = currentWarehouseId.value || undefined
     if (state.goodsId !== cellsGoodsId) {
       cellsGoodsId = state.goodsId
       // soldOut: 'all'：已出完的色号也要进色号下拉——从台账点已出完的那一格进来，下拉里得有它
@@ -204,6 +202,13 @@ watch(
   },
   { immediate: true },
 )
+
+// 顶栏切换了当前仓库：回到第一页重取
+watch(currentWarehouseId, () => {
+  if (route.path !== '/stock/ledger') return
+  state.page = 1
+  void load()
+})
 
 useDataSyncRefresh(['stock'], async () => {
   cellsGoodsId = -1
@@ -266,7 +271,7 @@ const titleSpec = computed(() => {
 const titleWarehouse = computed(() => warehouses.value.find(w => w.id === state.warehouseId)?.name ?? '')
 const typeLabel = computed(() => (state.type ? MOVEMENT_LABELS[state.type] ?? state.type : ''))
 const hasFilters = computed(() => Boolean(
-  state.goodsId || state.code || state.colorCode || state.warehouseId || state.type
+  state.goodsId || state.code || state.colorCode || state.type
   || state.dateFrom !== monthStart || state.dateTo !== today,
 ))
 
@@ -313,7 +318,6 @@ function goBack() {
       <div class="sk-fgroup">
         <DateRangeFilter label="流水日期" :from="state.dateFrom || undefined" :to="state.dateTo || undefined" @change="setDateRange" />
         <FilterTag v-if="state.colorCode" label="色号" :value="colorLabel(state.colorCode)" @clear="applyQuery({ colorCode: '' })" />
-        <FilterTag v-if="state.warehouseId" label="仓库" :value="titleWarehouse" @clear="applyQuery({ warehouseId: undefined })" />
         <FilterTag v-if="state.type" label="类型" :value="typeLabel" @clear="applyQuery({ type: '' })" />
         <FilterMenu :fields="filterFields" @pick="onPickFilter" />
         <button v-if="hasFilters" type="button" class="sk-clear" title="重置所有筛选条件" @click="resetFilters">

@@ -25,11 +25,12 @@ import {
   updateStockCountOrder,
   voidStockCountOrder,
 } from '../services/stockCountService'
-import { getStockBalances, getWarehouses } from '../services/stockService'
+import { getStockBalances } from '../services/stockService'
 import { readDelimitedRows } from '../utils/excel'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { usePermissions } from '../composables/usePermissions'
+import { useCurrentWarehouse, useWarehouseSwitchGuard } from '../composables/useCurrentWarehouse'
 import {
   STOCK_COUNT_STATUS_LABEL,
   STOCK_COUNT_STATUS_TONE,
@@ -41,7 +42,6 @@ import type {
   StockCountItemDto,
   StockCountOrder,
   StockCountType,
-  Warehouse,
 } from '../types'
 import { useColorLabel } from '../composables/useColorLabel'
 
@@ -52,6 +52,7 @@ const router = useRouter()
 const appToast = useAppToast()
 const { confirm, confirmDanger } = useConfirmDialog()
 const { canApproveCount } = usePermissions()
+const { warehouses, currentWarehouseId, ensureCurrentWarehouse } = useCurrentWarehouse()
 
 interface DraftItem {
   goodsId: number
@@ -74,7 +75,6 @@ const form = reactive({
   remark: '',
 })
 const items = ref<DraftItem[]>([])
-const warehouses = ref<Warehouse[]>([])
 const loading = ref(false)
 const saving = ref(false)
 const snapshot = ref('')
@@ -143,12 +143,12 @@ async function load() {
   pickerVisible.value = false
   onlyDiff.value = false
   try {
-    if (!warehouses.value.length) warehouses.value = await getWarehouses()
+    await ensureCurrentWarehouse()
     if (param === 'new') {
       order.value = null
       form.date = localDate()
       form.countType = 'ROUTINE'
-      form.warehouseId = warehouses.value.find(w => w.isDefault)?.id ?? warehouses.value[0]?.id ?? 0
+      form.warehouseId = currentWarehouseId.value
       form.remark = ''
       items.value = []
     } else {
@@ -549,7 +549,25 @@ const banner = computed(() => {
   }
 })
 
-const warehouseLocked = computed(() => items.value.length > 0)
+/*
+ * 仓库不在本页选，跟着顶栏的「当前仓库」走（useCurrentWarehouse）。
+ * 新建单还没有明细时，切换当前仓库就跟着换；已经录了明细 / 有未保存修改时账面数是按旧仓库取的，
+ * 顶栏会拒绝切换。已保存的单据（含草稿）以单据上存的仓库为准。
+ */
+useWarehouseSwitchGuard(() =>
+  editable.value && items.value.length > 0 && (isNew.value || dirty.value)
+    ? '盘点单里已有未保存的明细，账面数是按当前仓库取的。请先保存草稿或删除明细后再切换。'
+    : false)
+
+watch(currentWarehouseId, id => {
+  if (!isNew.value || items.value.length > 0 || form.warehouseId === id) return
+  const wasDirty = dirty.value
+  form.warehouseId = id
+  if (!wasDirty) markClean()
+})
+
+/** 单据上的仓库和当前仓库不一致（打开了别的仓库的历史单据 / 草稿） */
+const warehouseMismatch = computed(() => Boolean(form.warehouseId) && form.warehouseId !== currentWarehouseId.value)
 
 // 放在最后：load() 用到上面声明的各个 ref。
 // 新建保存后本页自己把地址换成 /stock/counts/:id，那时数据已是最新的，不再重取——
@@ -635,10 +653,10 @@ watch(() => route.params.id, (id) => {
             </div>
             <div class="sk-field">
               <label>仓库 <span class="req">*</span></label>
-              <Select
-                v-model="form.warehouseId" :options="warehouses" option-label="name" option-value="id"
-                :disabled="!editable || warehouseLocked" class="sk-full"
-                :title="editable && warehouseLocked ? '已有明细时不能改仓库：账面数是按这个仓库取的' : ''"
+              <!-- 仓库在顶栏固定选择，这里只读显示 -->
+              <input
+                class="sk-input" disabled :value="warehouseName + (warehouseMismatch ? '（非当前仓库）' : '')"
+                :title="warehouseMismatch ? '这张单属于别的仓库；当前仓库在顶栏切换' : '仓库在顶栏固定选择，这里不能改'"
               />
             </div>
             <div class="sk-field">
@@ -866,6 +884,7 @@ watch(() => route.params.id, (id) => {
       :visible="pickerVisible"
       :warehouse-id="form.warehouseId"
       :warehouse-name="warehouseName"
+      :count-type="form.countType"
       :existing-keys="existingKeys"
       @add="onPicked"
       @close="onPickerClose"

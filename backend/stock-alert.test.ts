@@ -209,6 +209,23 @@ try {
     '库里没有以显示名称为色号的流水',
   )
 
+  // 按仓库看：前端固定为顶栏的当前仓库。所有库存都在默认仓库，换一个空仓库四块都应是空的
+  const emptyWarehouseId = Number(database.prepare(
+    "INSERT INTO warehouses (name, is_default, is_active, created_at) VALUES ('测试二仓', 0, 1, '2026-10-04 00:00:00')",
+  ).run().lastInsertRowid)
+  const all = getStockAlerts(database)
+  const scoped = getStockAlerts(database, warehouseId)
+  assert.deepEqual(
+    [scoped.negative.length, scoped.stale.rows.length, scoped.lowStock.length, scoped.df.qty.df],
+    [all.negative.length, all.stale.rows.length, all.lowStock.length, all.df.qty.df],
+    '只有一个有库存的仓库时，按它过滤和不过滤结果一样',
+  )
+  const empty = getStockAlerts(database, emptyWarehouseId)
+  assert.equal(empty.negative.length + empty.stale.rows.length + empty.lowStock.length, 0, '空仓库没有负库存 / 呆滞 / 低库存')
+  assert.equal(empty.badgeCount, 0)
+  assert.deepEqual([empty.df.qty.df, empty.df.qty.batch, empty.df.goods.df, empty.df.goods.batch], [0, 0, 0, 0], '空仓库没有 DF 库存')
+  assert.equal(empty.df.monthIn.df + empty.df.monthIn.batch, 0, '本月入库也限定在这个仓库')
+
   // 提示文字里的 DF 换成显示名称
   setStockNegativePolicy(database, 'FORBID')
   const tooMuch = createSalesOrder(database, {

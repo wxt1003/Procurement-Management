@@ -93,10 +93,16 @@ export interface StockAlerts {
   badgeCount: number
 }
 
-export function getStockAlerts(db: AppDatabase): StockAlerts {
+/**
+ * warehouseId：只看这个仓库（前端固定为「当前仓库」）；不传 = 全部仓库。
+ * 低库存按编号合计，合计的是这个仓库里的结存；DF 占比、本月入库同样限定在这个仓库。
+ */
+export function getStockAlerts(db: AppDatabase, warehouseId?: number): StockAlerts {
   const rules = getStockAlertRules(db)
   const showCost = canViewCost(db)
   const today = todayLocal()
+  const wh = warehouseId && warehouseId > 0 ? Math.trunc(warehouseId) : undefined
+  const whParams = wh ? [wh] : []
 
   /* ── 负库存 + 最近一次出库 ── */
   const negative = (db.prepare(`
@@ -118,9 +124,9 @@ export function getStockAlerts(db: AppDatabase): StockAlerts {
     LEFT JOIN stock_inbound_orders io ON io.id = ii.order_id
     LEFT JOIN stock_count_items ci ON lm.source_type = 'stock_count_item' AND ci.id = lm.source_line_id
     LEFT JOIN stock_count_orders co ON co.id = ci.order_id
-    WHERE b.qty < 0
+    WHERE b.qty < 0${wh ? ' AND b.warehouse_id = ?' : ''}
     ORDER BY b.qty, g.code, b.color_code
-  `).all() as Record<string, unknown>[]).map(row => ({
+  `).all(...whParams) as Record<string, unknown>[]).map(row => ({
     ...cellOf(row),
     lastOutDate: String(row.out_date ?? ''),
     lastOutOrderNo: String(row.out_no ?? ''),
@@ -141,8 +147,8 @@ export function getStockAlerts(db: AppDatabase): StockAlerts {
       FROM stock_balances b
       JOIN goods g ON g.id = b.goods_id
       LEFT JOIN warehouses w ON w.id = b.warehouse_id
-      WHERE b.qty > 0 AND ${IDLE_SINCE_SQL} <= ?
-    `).all(staleCutoffDate(db)) as Record<string, unknown>[]).map(row => {
+      WHERE b.qty > 0 AND ${IDLE_SINCE_SQL} <= ?${wh ? ' AND b.warehouse_id = ?' : ''}
+    `).all(staleCutoffDate(db), ...whParams) as Record<string, unknown>[]).map(row => {
       const lastSale = String(row.last_sale ?? '')
       const firstDate = String(row.first_date ?? '')
       const value = row.unit_cost == null ? null : Math.round(Number(row.qty) * Number(row.unit_cost))
@@ -161,34 +167,38 @@ export function getStockAlerts(db: AppDatabase): StockAlerts {
   }
 
   /* ── DF 混池 ── */
-  const stats = getStockStats(db)
+  const stats = getStockStats(db, wh)
   const goods = db.prepare(`
     SELECT
       COUNT(DISTINCT CASE WHEN color_code = 'DF' THEN goods_id END) AS df,
       COUNT(DISTINCT CASE WHEN color_code <> 'DF' THEN goods_id END) AS batch
-    FROM stock_balances WHERE qty > 0
-  `).get() as { df: number; batch: number }
+    FROM stock_balances WHERE qty > 0${wh ? ' AND warehouse_id = ?' : ''}
+  `).get(...whParams) as { df: number; batch: number }
   const monthIn = db.prepare(`
     SELECT
       COALESCE(SUM(CASE WHEN color_code = 'DF' THEN qty ELSE 0 END), 0) AS df,
       COALESCE(SUM(CASE WHEN color_code <> 'DF' THEN qty ELSE 0 END), 0) AS batch
-    FROM stock_movements WHERE type = 'PURCHASE_IN' AND date LIKE ?
-  `).get(`${today.slice(0, 7)}%`) as { df: number; batch: number }
+    FROM stock_movements WHERE type = 'PURCHASE_IN' AND date LIKE ?${wh ? ' AND warehouse_id = ?' : ''}
+  `).get(`${today.slice(0, 7)}%`, ...whParams) as { df: number; batch: number }
 
   /* ── 低库存 ── */
+  const whBalance = wh ? ' AND b.warehouse_id = ?' : ''
+  const whMovement = wh ? ' AND warehouse_id = ?' : ''
   const lowStock: LowStockAlert[] = rules.lowStockEnabled
     ? (db.prepare(`
       SELECT g.id, g.code, g.spec, g.unit, s.last_sale,
-        COALESCE((SELECT SUM(b.qty) FROM stock_balances b WHERE b.goods_id = g.id), 0) AS qty
+        COALESCE((SELECT SUM(b.qty) FROM stock_balances b WHERE b.goods_id = g.id${whBalance}), 0) AS qty
       FROM (
         SELECT goods_id, MAX(date) AS last_sale FROM stock_movements
-        WHERE type = 'SALES_OUT' GROUP BY goods_id
+        WHERE type = 'SALES_OUT'${whMovement} GROUP BY goods_id
       ) s
       JOIN goods g ON g.id = s.goods_id
       WHERE s.last_sale >= ?
-        AND COALESCE((SELECT SUM(b.qty) FROM stock_balances b WHERE b.goods_id = g.id), 0) < ?
+        AND COALESCE((SELECT SUM(b.qty) FROM stock_balances b WHERE b.goods_id = g.id${whBalance}), 0) < ?
       ORDER BY qty, g.code
-    `).all(shiftIsoDate(today, -rules.lowStockSalesDays), rules.lowStockQty) as Record<string, unknown>[]).map(row => ({
+    `).all(
+      ...whParams, ...whParams, shiftIsoDate(today, -rules.lowStockSalesDays), ...whParams, rules.lowStockQty,
+    ) as Record<string, unknown>[]).map(row => ({
       goodsId: Number(row.id),
       code: String(row.code ?? ''),
       spec: String(row.spec ?? ''),

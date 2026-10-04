@@ -31,13 +31,14 @@ import type {
   StockSummaryGroupBy,
   StockSummaryReport,
   StockSummaryRow,
-  Warehouse,
 } from '../../types'
 import { useColorLabel } from '../../composables/useColorLabel'
+import { useCurrentWarehouse } from '../../composables/useCurrentWarehouse'
 
 const { colorLabel, toColorCode } = useColorLabel()
 
-const props = defineProps<{ warehouses: Warehouse[] }>()
+/** 只汇总顶栏选定的「当前仓库」，没有仓库筛选 */
+const { currentWarehouseId: warehouseId, currentWarehouseName: warehouseLabel, ensureCurrentWarehouse } = useCurrentWarehouse()
 const emit = defineEmits<{ totals: [totals: StockSummaryFigures | null] }>()
 
 const router = useRouter()
@@ -52,7 +53,6 @@ function thisMonth() {
 const dateFrom = ref(thisMonth().from)
 const dateTo = ref(thisMonth().to)
 const groupBy = ref<StockSummaryGroupBy>('goods')
-const warehouseId = ref<number | undefined>(undefined)
 const search = ref('')
 const hideIdle = ref(false)
 
@@ -70,7 +70,7 @@ async function load(silent = false) {
       dateFrom: dateFrom.value,
       dateTo: dateTo.value,
       groupBy: groupBy.value,
-      warehouseId: warehouseId.value,
+      warehouseId: warehouseId.value || undefined,
       search: toColorCode(search.value) || undefined,
       hideIdle: hideIdle.value || undefined,
     })
@@ -96,19 +96,12 @@ const GROUP_OPTIONS: Array<{ label: string; value: StockSummaryGroupBy }> = [
 ]
 const filterFields = computed<FilterMenuField[]>(() => [
   { key: 'group', label: '汇总方式', options: GROUP_OPTIONS, value: groupBy.value },
-  {
-    key: 'warehouse', label: '仓库',
-    options: props.warehouses.map(w => ({ label: w.name, value: String(w.id) })),
-    value: warehouseId.value ? String(warehouseId.value) : undefined,
-  },
 ])
 const groupLabel = computed(() => GROUP_OPTIONS.find(o => o.value === groupBy.value)?.label ?? '')
-const warehouseLabel = computed(() => props.warehouses.find(w => w.id === warehouseId.value)?.name ?? '')
 const byBatch = computed(() => groupBy.value === 'batch')
 
 function onPickFilter(key: string, value: string) {
   if (key === 'group') groupBy.value = value as StockSummaryGroupBy
-  else warehouseId.value = Number(value) || undefined
 }
 
 /**
@@ -128,7 +121,7 @@ function setDateRange(range: { from?: string; to?: string }) {
 }
 
 const hasFilters = computed(() => Boolean(
-  search.value || warehouseId.value || byBatch.value || hideIdle.value
+  search.value || byBatch.value || hideIdle.value
   || dateFrom.value !== thisMonth().from || dateTo.value !== thisMonth().to,
 ))
 function resetFilters() {
@@ -136,7 +129,6 @@ function resetFilters() {
   dateFrom.value = month.from
   dateTo.value = month.to
   groupBy.value = 'goods'
-  warehouseId.value = undefined
   hideIdle.value = false
   search.value = ''
   void load()
@@ -229,7 +221,10 @@ function exportExcel() {
   appToast.success('导出成功', `${data.rows.length} 行`, 2000)
 }
 
-onMounted(() => { void load() })
+onMounted(async () => {
+  await ensureCurrentWarehouse()
+  void load()
+})
 // 任何单据过账都会动库存；销售单过账也走 stock 主题
 useDataSyncRefresh(['stock', 'goods'], () => load(true))
 </script>
@@ -240,13 +235,12 @@ useDataSyncRefresh(['stock', 'goods'], () => load(true))
       <div class="sk-fgroup">
         <DateRangeFilter :from="dateFrom" :to="dateTo" @change="setDateRange" />
         <FilterTag v-if="byBatch" label="汇总方式" :value="groupLabel" @clear="groupBy = 'goods'" />
-        <FilterTag v-if="warehouseId" label="仓库" :value="warehouseLabel" @clear="warehouseId = undefined" />
         <FilterMenu :fields="filterFields" @pick="onPickFilter" />
         <label class="sk-check" title="只有期初结存、本期一笔都没动过的不显示">
           <input v-model="hideIdle" type="checkbox" />
           <span>隐藏无变动</span>
         </label>
-        <button v-if="hasFilters" type="button" class="sk-clear" title="回到本月、按编号、全部仓库" @click="resetFilters">
+        <button v-if="hasFilters" type="button" class="sk-clear" title="回到本月、按编号" @click="resetFilters">
           <FluentIcon name="filter-dismiss" :size="13" />
           <span>清除筛选</span>
         </button>
@@ -269,7 +263,7 @@ useDataSyncRefresh(['stock', 'goods'], () => load(true))
       <header class="sk-card-head">
         <div>
           <h2 class="sk-card-title">进销存汇总</h2>
-          <p class="sk-card-sub">{{ periodText }} · {{ warehouseLabel || '全部仓库' }} · 点一行查看这期间的出入库流水</p>
+          <p class="sk-card-sub">{{ periodText }} · {{ warehouseLabel }} · 点一行查看这期间的出入库流水</p>
         </div>
         <span class="sk-count">共 <strong>{{ rows.length }}</strong> {{ byBatch ? '个色号' : '个编号' }}</span>
       </header>

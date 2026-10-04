@@ -57,6 +57,7 @@ export function readStockInboundFilters(url: URL): StockInboundFilters {
     search: url.searchParams.get('search') || undefined,
     docType: url.searchParams.get('docType') || undefined,
     supplierId: readOptionalNumber(url.searchParams.get('supplierId')),
+    warehouseId: readOptionalNumber(url.searchParams.get('warehouseId')),
     dateFrom: url.searchParams.get('dateFrom') || undefined,
     dateTo: url.searchParams.get('dateTo') || undefined,
     approvedDate: url.searchParams.get('approvedDate') || undefined,

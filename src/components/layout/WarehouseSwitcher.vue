@@ -1,0 +1,129 @@
+<script setup lang="ts">
+/**
+ * 顶栏的「当前仓库」切换器。只有一个仓库时是不可点的标签；多个仓库时点开选。
+ * 单据里有未保存内容时 switchCurrentWarehouse 会拦下并给原因，这里用提示告诉用户。
+ */
+import { onBeforeUnmount, ref, watch } from 'vue'
+import { useAppToast } from '../../composables/useAppToast'
+import { useCurrentWarehouse } from '../../composables/useCurrentWarehouse'
+
+const appToast = useAppToast()
+const { warehouses, currentWarehouseId, currentWarehouseName, switchCurrentWarehouse } = useCurrentWarehouse()
+
+const open = ref(false)
+const rootRef = ref<HTMLElement | null>(null)
+
+function pick(id: number) {
+  open.value = false
+  const reason = switchCurrentWarehouse(id)
+  if (reason) appToast.warn('现在不能切换仓库', reason, 4000)
+}
+
+function onDocumentPointer(event: PointerEvent) {
+  if (rootRef.value && !rootRef.value.contains(event.target as Node)) open.value = false
+}
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') open.value = false
+}
+watch(open, value => {
+  if (value) {
+    document.addEventListener('pointerdown', onDocumentPointer)
+    document.addEventListener('keydown', onKeydown)
+  } else {
+    document.removeEventListener('pointerdown', onDocumentPointer)
+    document.removeEventListener('keydown', onKeydown)
+  }
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onDocumentPointer)
+  document.removeEventListener('keydown', onKeydown)
+})
+</script>
+
+<template>
+  <div v-if="currentWarehouseName" ref="rootRef" class="ws-root">
+    <button
+      type="button" class="ws-trigger" :class="{ 'is-open': open }"
+      :disabled="warehouses.length < 2"
+      :title="warehouses.length < 2 ? '当前作业仓库' : '切换当前作业仓库：盘点、开单、入库审核和库存查看都按它走'"
+      aria-haspopup="listbox" :aria-expanded="open"
+      @click="open = !open"
+    >
+      <FluentIcon name="box" :size="13" />
+      <span class="ws-name">{{ currentWarehouseName }}</span>
+      <FluentIcon v-if="warehouses.length > 1" name="chevron-down" :size="11" class="ws-caret" />
+    </button>
+
+    <div v-if="open" class="ws-menu" role="listbox" aria-label="选择当前仓库">
+      <button
+        v-for="w in warehouses" :key="w.id" type="button" class="ws-item" role="option"
+        :class="{ 'is-selected': w.id === currentWarehouseId }" :aria-selected="w.id === currentWarehouseId"
+        @click="pick(w.id)"
+      >
+        <span class="ws-label">{{ w.name }}</span>
+        <span v-if="!w.isActive" class="ws-off">已停用</span>
+        <FluentIcon v-if="w.id === currentWarehouseId" name="checkmark" :size="13" class="ws-check" />
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.ws-root { position: relative; display: inline-flex; -webkit-app-region: no-drag; }
+
+.ws-trigger {
+  height: 26px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--fui-brand-border);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ws-trigger:disabled { cursor: default; }
+.ws-trigger:not(:disabled):hover,
+.ws-trigger.is-open { border-color: var(--fui-brand); }
+.ws-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.ws-caret { opacity: .7; }
+
+.ws-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  min-width: 160px;
+  padding: 4px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-flyout);
+}
+.ws-item {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-text-1);
+  font: inherit;
+  font-size: var(--fui-fs-base);
+  text-align: left;
+  cursor: pointer;
+}
+.ws-item:hover { background: var(--fui-neutral-hover); }
+.ws-item.is-selected { color: var(--fui-brand); font-weight: 600; }
+.ws-label { flex: 1; white-space: nowrap; }
+.ws-off { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.ws-check { color: var(--fui-brand); }
+</style>

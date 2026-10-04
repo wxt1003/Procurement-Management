@@ -840,7 +840,7 @@ async function routeProtectedRequest(
   // 库存预警页签（M6）：负库存 / 呆滞 / DF 混池 / 低库存 + 规则，一次取齐。呆滞占用资金按看成本权限脱敏
   if (req.method === 'GET' && pathname === '/api/stock/alerts') {
     requireAuth(req)
-    sendJson(res, 200, { ok: true, data: getStockAlerts(context.db) })
+    sendJson(res, 200, { ok: true, data: getStockAlerts(context.db, Number(url.searchParams.get('warehouseId')) || undefined) })
     return
   }
 

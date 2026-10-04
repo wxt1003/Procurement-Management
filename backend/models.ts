@@ -122,6 +122,8 @@ export interface StockInboundFilters {
   /** 缺省只看入库单；'ALL' = 三种单据一起看 */
   docType?: 'IN' | 'RETURN' | 'REVERSAL' | 'ALL' | string
   supplierId?: number | string
+  /** 待审队列里每行可选的批次按这个仓库取；不传 = 默认仓库 */
+  warehouseId?: number | string
   dateFrom?: string
   dateTo?: string
   /** 按审核（过账）日期筛，YYYY-MM-DD。单据日期是进货日期，「今天审了哪些」要按这个 */

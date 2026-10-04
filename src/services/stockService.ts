@@ -111,8 +111,8 @@ export async function getStockSummaryReport(filters: StockSummaryFilters): Promi
 /* ── 库存预警（M6） ───────────────────────────────────────── */
 
 /** 不兜底：取不到就让页签显示错误，比显示「没有负库存」的假象安全 */
-export async function getStockAlerts(): Promise<StockAlerts> {
-  return apiGet<StockAlerts>('/api/stock/alerts')
+export async function getStockAlerts(warehouseId?: number): Promise<StockAlerts> {
+  return apiGet<StockAlerts>(`/api/stock/alerts${toQueryString(warehouseId ? { warehouseId } : undefined)}`)
 }
 
 /** 预警规则（含 DF 的显示名称）。不兜底，由调用方决定取不到时怎么办 */

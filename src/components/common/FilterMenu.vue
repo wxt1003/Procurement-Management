@@ -83,7 +83,7 @@ onBeforeUnmount(() => {
         <div class="fm-head">按什么筛选</div>
         <button v-for="item in fields" :key="item.key" type="button" class="fm-item" @click="fieldKey = item.key">
           <span class="fm-label">{{ item.label }}</span>
-          <span v-if="currentLabel(item)" class="fm-current">{{ currentLabel(item) }}</span>
+          <span v-if="currentLabel(item)" class="fm-current" :title="currentLabel(item)">{{ currentLabel(item) }}</span>
           <FluentIcon name="chevron-right" :size="12" class="fm-arrow" />
         </button>
       </template>
@@ -133,7 +133,7 @@ onBeforeUnmount(() => {
   top: calc(100% + 6px);
   left: 0;
   z-index: 30;
-  width: 172px;
+  width: 220px;
   padding: 4px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
@@ -183,7 +183,7 @@ onBeforeUnmount(() => {
 .fm-item:hover { background: var(--fui-neutral-hover); }
 .fm-item.is-selected { color: var(--fui-brand); font-weight: 600; }
 .fm-label { flex: 1; white-space: nowrap; }
-.fm-current { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fui-brand); }
+.fm-current { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fui-brand); }
 .fm-check { color: var(--fui-brand); }
 .fm-arrow { color: var(--fui-text-3); }
 </style>

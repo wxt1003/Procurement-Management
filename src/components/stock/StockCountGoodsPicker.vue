@@ -3,10 +3,13 @@
  * 盘点单「添加商品」弹窗（原型 m1-stock.html v3 场景④，2026-09-25 加了搜索）。
  *
  * 两段列表：
- * · **本仓库的格子**：结存表里这个仓库的 (编号 × 色号)，含零结存。日常盘点基本都从这里挑。
+ * · **本仓库的格子**：这个仓库的 (编号 × 色号)，含已出完的零结存（soldOut: 'all'：结存表不留零行，
+ *   零结存格子要靠流水补）。日常盘点基本都从这里挑。
  *   后端分页，一次 CELL_PAGE 格，「再显示」往下接——编号上千时打开弹窗不能先把整仓拉下来。
- * · **商品档案**：输入关键字后按编号搜档案，填色号（留空 = DF）加入。给「这个仓库还没有记录」
- *   的编号 / 色号用——期初建账时仓库是空的，只能从这里加。同样只取前 GOODS_LIMIT 条。
+ * · **商品档案**：按编号搜档案，填色号（留空 = DF）加入。给「这个仓库还没有记录」
+ *   的编号 / 色号用。**期初建账**时仓库没有任何流水，格子段必然是空的，档案是唯一来源，
+ *   所以不输关键字也直接分页列出（一次 GOODS_LIMIT 条，「再显示」往下接）；
+ *   日常盘点必须输关键字，只取前 GOODS_LIMIT 条。
  *
  * 账面数：格子直接用当前结存；档案行走 import-preview 取，与导入、带出在库同一口径。
  * 已在单里的 (编号, 色号) 不能重复加入（后端有唯一约束）。
@@ -16,9 +19,9 @@ import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
 import { getStockBalancesPaged } from '../../services/stockService'
 import { previewStockCountImport } from '../../services/stockCountService'
-import { searchByCode } from '../../services/goodsService'
+import { getGoodsPaged, searchByCode } from '../../services/goodsService'
 import { useAppToast } from '../../composables/useAppToast'
-import type { Goods, PickedCountLine, StockBalance } from '../../types'
+import type { Goods, PickedCountLine, StockBalance, StockCountType } from '../../types'
 import { DF_CODE, useColorLabel } from '../../composables/useColorLabel'
 
 const { colorLabel, toColorCode, dfLabel } = useColorLabel()
@@ -27,6 +30,7 @@ const props = defineProps<{
   visible: boolean
   warehouseId: number
   warehouseName: string
+  countType: StockCountType
   /** 单里已有的 `${goodsId}|${colorCode}` */
   existingKeys: string[]
 }>()
@@ -46,6 +50,9 @@ const cellTotal = ref(0)
 const cellPage = ref(1)
 const loadingMore = ref(false)
 const goodsHits = ref<Goods[]>([])
+const goodsTotal = ref(0)
+const goodsPage = ref(1)
+const loadingMoreGoods = ref(false)
 const loading = ref(false)
 const addingId = ref('')
 const addedCount = ref(0)
@@ -53,6 +60,9 @@ const colorDraft = ref<Record<number, string>>({})
 
 const existing = computed(() => new Set(props.existingKeys))
 const hasMoreCells = computed(() => cells.value.length < cellTotal.value)
+/** 期初建账：仓库没有流水，不输关键字也直接浏览商品档案 */
+const browseGoods = computed(() => props.countType === 'OPENING' && !keyword.value.trim())
+const hasMoreGoods = computed(() => browseGoods.value && goodsHits.value.length < goodsTotal.value)
 
 let searchSeq = 0
 let debounceTimer: ReturnType<typeof setTimeout> | undefined
@@ -63,24 +73,50 @@ async function search() {
   const text = keyword.value.trim()
   loading.value = true
   try {
-    const [cellResult, goodsRows] = await Promise.all([
-      fetchCells(text, 1),
-      text ? searchByCode(text, GOODS_LIMIT) : Promise.resolve([] as Goods[]),
-    ])
+    const [cellResult, goodsResult] = await Promise.all([fetchCells(text, 1), fetchGoods(text, 1)])
     if (seq !== searchSeq) return // 输入快时，丢掉过期的结果
     cells.value = cellResult.rows
     cellTotal.value = cellResult.total
     cellPage.value = 1
-    goodsHits.value = goodsRows
+    goodsHits.value = goodsResult.rows
+    goodsTotal.value = goodsResult.total
+    goodsPage.value = 1
   } finally {
     if (seq === searchSeq) loading.value = false
   }
 }
 
 function fetchCells(text: string, page: number) {
+  // soldOut: 'all'：结存表不留零行，已出完的格子要靠流水补，否则盘不到「账上 0、实物有」的色号
   return getStockBalancesPaged({
-    warehouseId: props.warehouseId, search: text || undefined, onlyNonZero: false, page, pageSize: CELL_PAGE,
+    warehouseId: props.warehouseId, search: text || undefined, soldOut: 'all', page, pageSize: CELL_PAGE,
   })
+}
+
+async function fetchGoods(text: string, page: number): Promise<{ rows: Goods[]; total: number }> {
+  if (text) {
+    const rows = await searchByCode(text, GOODS_LIMIT)
+    return { rows, total: rows.length }
+  }
+  if (props.countType !== 'OPENING') return { rows: [], total: 0 }
+  const result = await getGoodsPaged({ page, pageSize: GOODS_LIMIT })
+  return { rows: result.rows, total: result.total }
+}
+
+async function loadMoreGoods() {
+  if (loadingMoreGoods.value || !hasMoreGoods.value) return
+  const seq = searchSeq
+  loadingMoreGoods.value = true
+  try {
+    const next = goodsPage.value + 1
+    const result = await fetchGoods('', next)
+    if (seq !== searchSeq) return
+    goodsHits.value = [...goodsHits.value, ...result.rows]
+    goodsTotal.value = result.total
+    goodsPage.value = next
+  } finally {
+    loadingMoreGoods.value = false
+  }
 }
 
 async function loadMoreCells() {
@@ -209,12 +245,12 @@ function onUpdateVisible(value: boolean) {
         <table v-if="cells.length" class="gp-table">
           <thead>
             <tr>
-              <th style="width: 100px">编号</th>
+              <th style="width: 160px">编号</th>
               <th style="width: 130px">供货商</th>
               <th>规格 · 品牌</th>
               <th class="ctr" style="width: 86px">色号</th>
-              <th style="width: 80px">库位</th>
-              <th class="num" style="width: 110px">当前结存</th>
+              <th style="width: 50px">库位</th>
+              <th class="num" style="width: 80px">当前结存</th>
               <th class="ctr" style="width: 90px"></th>
             </tr>
           </thead>
@@ -244,19 +280,20 @@ function onUpdateVisible(value: boolean) {
           </Button>
         </div>
         <div v-else-if="!cells.length && !loading" class="gp-empty">
-          {{ keyword.trim() ? '这个仓库没有匹配的格子' : '这个仓库还没有任何库存记录（期初建账从下面的商品档案加）' }}
+          {{ keyword.trim() ? '这个仓库没有匹配的格子' : '这个仓库还没有任何出入库记录（从下面的商品档案加）' }}
         </div>
 
         <div class="gp-group">
           从商品档案添加
           <span class="gp-group-sub">这个仓库还没有的编号或色号从这里加；色号留空 = {{ dfLabel }}</span>
         </div>
-        <div v-if="!keyword.trim()" class="gp-empty">输入编号后显示匹配的商品档案</div>
+        <div v-if="!keyword.trim() && !browseGoods" class="gp-empty">输入编号后显示匹配的商品档案</div>
         <div v-else-if="!loading && goodsHits.length === 0" class="gp-empty">
-          商品档案里没有匹配「{{ keyword.trim() }}」的编号。盘点只能盘已建档的商品，请先到商品资料库建档
+          {{ keyword.trim() ? `商品档案里没有匹配「${keyword.trim()}」的编号。盘点只能盘已建档的商品，请先到商品资料库建档` : '商品档案里还没有商品，请先到商品资料库建档' }}
         </div>
-        <div v-else-if="goodsHits.length >= GOODS_LIMIT" class="gp-hint">只列出前 {{ GOODS_LIMIT }} 条，输入更完整的编号可以找得更准</div>
-        <table v-if="keyword.trim() && goodsHits.length" class="gp-table">
+        <div v-else-if="!browseGoods && goodsHits.length >= GOODS_LIMIT" class="gp-hint">只列出前 {{ GOODS_LIMIT }} 条，输入更完整的编号可以找得更准</div>
+        <div v-else-if="hasMoreGoods" class="gp-hint">共 {{ goodsTotal }} 条，已显示 {{ goodsHits.length }} 条，输入编号缩小范围</div>
+        <table v-if="(keyword.trim() || browseGoods) && goodsHits.length" class="gp-table">
           <tbody>
             <tr v-for="goods in goodsHits" :key="goods.id">
               <td class="strong" style="width: 100px">{{ goods.code }}</td>
@@ -267,7 +304,7 @@ function onUpdateVisible(value: boolean) {
                 <input
                   v-model="colorDraft[goods.id]"
                   class="gp-color-input"
-                  :placeholder="`色号（空 = ${dfLabel}）`"
+                  :placeholder="`默认${dfLabel}`"
                   @keydown.enter.prevent="addGoods(goods)"
                 />
               </td>
@@ -281,6 +318,12 @@ function onUpdateVisible(value: boolean) {
             </tr>
           </tbody>
         </table>
+        <div v-if="hasMoreGoods" class="gp-more">
+          <Button size="small" severity="secondary" text :disabled="loadingMoreGoods" @click="loadMoreGoods">
+            <FluentIcon :name="loadingMoreGoods ? 'sync' : 'chevron-down'" :size="13" :class="{ spin: loadingMoreGoods }" />
+            <span>再显示 {{ Math.min(GOODS_LIMIT, goodsTotal - goodsHits.length) }} 条</span>
+          </Button>
+        </div>
       </div>
     </div>
 

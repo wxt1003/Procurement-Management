@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { dataSyncState } from '../../services/dataSync'
 import { resolveNavLocation } from '../../config/navigation'
 import { useCommandPalette } from '../../composables/useCommandPalette'
+import WarehouseSwitcher from './WarehouseSwitcher.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -120,6 +121,11 @@ const currentDateDisplay = computed(() => {
 
     <!-- Right: Utilities & Window Controls -->
     <div class="topbar-right">
+      <!-- 当前作业仓库：盘点、开单、入库审核和库存查看都按它走 -->
+      <WarehouseSwitcher />
+
+      <span class="topbar-sep" />
+
       <!-- Date -->
       <div class="topbar-pill" :title="`系统时间: ${currentDateDisplay}`">
         <FluentIcon name="calendar" :size="13" class="pill-icon" />

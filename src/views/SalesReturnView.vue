@@ -21,7 +21,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
-import Select from 'primevue/select'
 import SplitButton from 'primevue/splitbutton'
 import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
 import SalesLedgerSelect from '../components/sales/SalesLedgerSelect.vue'
@@ -40,14 +39,14 @@ import {
   updateSalesReturn,
 } from '../services/salesService'
 import { getCustomers } from '../services/debtService'
-import { getWarehouses } from '../services/stockService'
 import { getPaymentMethods } from '../services/settingsService'
 import { usePermissions } from '../composables/usePermissions'
+import { useCurrentWarehouse, useWarehouseSwitchGuard } from '../composables/useCurrentWarehouse'
 import { useAppToast } from '../composables/useAppToast'
 import { useSalesConfirm } from '../composables/useSalesConfirm'
 import { formatMoney, rmbUpper } from '../utils/money'
 import { todayIso } from '../utils/date'
-import type { Customer, LedgerReturnable, LedgerReturnableLine, SalesLedgerOption, SalesOrder, Warehouse } from '../types'
+import type { Customer, LedgerReturnable, LedgerReturnableLine, SalesLedgerOption, SalesOrder } from '../types'
 import { useColorLabel } from '../composables/useColorLabel'
 
 const { colorLabel } = useColorLabel()
@@ -65,10 +64,11 @@ const editing = ref<SalesOrder | null>(null)
 const isEdit = computed(() => route.path.endsWith('/edit'))
 
 const customers = ref<Customer[]>([])
-const warehouses = ref<Warehouse[]>([])
+/** 退回的仓库不在本页选，跟着顶栏的「当前仓库」走；编辑已保存的草稿以单据上存的仓库为准 */
+const { warehouses, currentWarehouseId, ensureCurrentWarehouse } = useCurrentWarehouse()
 const warehouseId = ref(0)
-const warehouseOptions = computed(() => warehouses.value.map(w => ({ label: w.name, value: w.id })))
-const defaultWarehouseId = () => warehouses.value.find(w => w.isDefault)?.id ?? warehouses.value[0]?.id ?? 0
+const warehouseName = computed(() => warehouses.value.find(w => w.id === warehouseId.value)?.name ?? '')
+const warehouseMismatch = computed(() => Boolean(warehouseId.value) && warehouseId.value !== currentWarehouseId.value)
 /** 选中的送货地址。地址账本有几百上千个，不整表加载：下拉里边搜边取，这里只留选中的这一个 */
 const selectedLedger = ref<SalesLedgerOption | null>(null)
 const ledgerSelectRef = ref<InstanceType<typeof SalesLedgerSelect> | null>(null)
@@ -116,6 +116,13 @@ const dirty = computed(() => snapshot.value !== '' && serialize() !== snapshot.v
 function markClean() {
   snapshot.value = serialize()
 }
+useWarehouseSwitchGuard(() => (dirty.value ? '退货单里有未保存的修改。请先保存草稿或取消后再切换仓库。' : false))
+watch(currentWarehouseId, id => {
+  if (editing.value || warehouseId.value === id) return
+  const wasDirty = dirty.value
+  warehouseId.value = id
+  if (!wasDirty) markClean()
+})
 onBeforeRouteLeave(() => (dirty.value ? askDiscard() : true))
 
 /* ── 客户 / 地址 ── */
@@ -463,9 +470,8 @@ async function load() {
   loading.value = true
   let opened = false
   try {
-    const [customerList, warehouseList, methodList] = await Promise.all([getCustomers(), getWarehouses(), getPaymentMethods()])
+    const [customerList, methodList] = await Promise.all([getCustomers(), getPaymentMethods(), ensureCurrentWarehouse()])
     customers.value = customerList
-    warehouses.value = warehouseList
     paymentMethods.value = methodList
     // 每次进页面都补一次：上次没取到不该让散客开关一直不可用；放在预填地址之前，预填的是散客地址时才认得出来
     if (!walkInLedger.value) walkInLedger.value = await fetchWalkInLedger(false)
@@ -482,7 +488,7 @@ async function load() {
       ledgerId.value = order.ledgerId
       selectedLedger.value = await getSalesLedger(order.ledgerId)
       date.value = order.date
-      warehouseId.value = order.warehouseId || defaultWarehouseId()
+      warehouseId.value = order.warehouseId || currentWarehouseId.value
       reason.value = order.reason
       remark.value = order.remark
       paymentMethod.value = order.paymentMethod ?? ''
@@ -494,7 +500,7 @@ async function load() {
     } else {
       editing.value = null
       date.value = todayIso()
-      warehouseId.value = defaultWarehouseId()
+      warehouseId.value = currentWarehouseId.value
       reason.value = '完工退货'
       remark.value = ''
       paymentMethod.value = ''
@@ -703,7 +709,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <div class="sd-field"><label>收货电话</label><div class="sd-val tnum">{{ recipientPhone }}</div></div>
             <div class="sd-field">
               <label>收货仓库</label>
-              <Select v-model="warehouseId" :options="warehouseOptions" option-label="label" option-value="value" class="sd-select" />
+              <input
+                class="sd-input" disabled :value="warehouseName + (warehouseMismatch ? '（非当前仓库）' : '')"
+                :title="warehouseMismatch ? '这张单属于别的仓库；当前仓库在顶栏切换' : '仓库在顶栏固定选择，这里不能改'"
+              >
               <span class="sd-desc">过账后退回的货回补到这个仓库</span>
             </div>
             <div class="sd-field sd-span-3">

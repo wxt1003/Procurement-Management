@@ -266,6 +266,12 @@ export interface StockCountPostResult {
   skippedLines: number
 }
 
+/** 商品档案上的进价（分）；没填或找不到商品为 0 */
+function goodsPriceCents(db: AppDatabase, goodsId: number): number {
+  const row = db.prepare('SELECT price FROM goods WHERE id = ?').get(goodsId) as { price: number } | undefined
+  return Math.round(Number(row?.price ?? 0) * 100)
+}
+
 /**
  * 盘点过账：把「实盘 − 账面」的差额写成库存流水。
  *
@@ -304,8 +310,13 @@ export function postStockCountOrder(db: AppDatabase, id: number, operatorId?: nu
         warehouseId,
         qty: diff,
         // 盘盈亏按批次当前的加权平均入库成本计价，报表据此算盘亏损失。
-        // 期初建账的货多半没走过入库审核，找不到成本就记 0
-        costCents: Math.round(getBatchAverageCostCents(db, Number(item.goods_id), String(item.color_code ?? 'DF')) ?? 0),
+        // 没走过入库审核的批次（期初建账、没有流水的编号盘盈）找不到入库成本，
+        // 退而用商品档案上的进价；档案也没填才记 0。
+        // 这个成本只记在盘点流水上，加权平均只认 PURCHASE_IN，不会反过来污染它。
+        costCents: Math.round(
+          getBatchAverageCostCents(db, Number(item.goods_id), String(item.color_code ?? 'DF'))
+            ?? goodsPriceCents(db, Number(item.goods_id)),
+        ),
         sourceType: STOCK_COUNT_SOURCE_TYPE,
         sourceLineId: Number(item.id),
         operatorId: operator,
