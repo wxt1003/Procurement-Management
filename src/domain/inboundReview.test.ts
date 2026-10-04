@@ -14,14 +14,17 @@ import {
   lineAmount,
   type InboundLineDraft,
 } from './inboundReview'
-import type { PendingInboundLine } from '../types'
+import type { PendingInboundLine, StockBatch } from '../types'
+
+const bt = (colorCode: string, qty: number, location = '', extra: Partial<StockBatch> = {}): StockBatch =>
+  ({ colorCode, qty, location, lastInDate: '', disabled: false, ...extra })
 
 function line(patch: Partial<PendingInboundLine> = {}): PendingInboundLine {
   return {
     recordId: 1, orderId: null, pickedQty: 0, date: '2026-09-23', goodsId: 10,
     code: '48006', brand: '路易多拉', spec: '400*800', specUnit: 'mm', colorCode: 'A2', unit: '片',
     orderedQty: 160, receivedQty: 0, remainingQty: 160, price: 4.6, feeRate: 0,
-    batches: [{ colorCode: 'A2', qty: 218, location: 'A-01' }, { colorCode: '1', qty: 120, location: '' }],
+    batches: [bt('A2', 218, 'A-01'), bt('1', 120)],
     submitStatus: 1,
     ...patch,
   }
@@ -37,7 +40,7 @@ assert.equal(createDraft(line({ colorCode: '' })).batch, 'DF', '没填色号就�
 assert.equal(createDraft(line({ price: null })).costPrice, '', '不能看成本时单价留空')
 
 /* ── 批次 ── */
-const batches = [{ colorCode: 'AM2', qty: 420, location: '' }, { colorCode: 'X2', qty: 60, location: '' }, { colorCode: 'DF', qty: 82, location: '' }]
+const batches = [bt('AM2', 420), bt('X2', 60), bt('DF', 82)]
 assert.deepEqual(batchStateOf(batches, 'am-2'), { kind: 'merge', colorCode: 'AM2', qty: 420 }, '大小写、横线不同也是同一批')
 assert.deepEqual(batchStateOf(batches, ''), { kind: 'merge', colorCode: 'DF', qty: 82 }, '留空并入 DF')
 const similar = batchStateOf(batches, '2')
@@ -45,9 +48,16 @@ assert.equal(similar.kind, 'new', '「2」和「AM2」不自动合并')
 assert.equal(similar.kind === 'new' && similar.suggest, 'AM2', '但要提示可能是同一批')
 assert.deepEqual(batchStateOf(batches, 'MX11'), { kind: 'new', suggest: '', existing: 3 })
 assert.deepEqual(batchStateOf([], 'A1'), { kind: 'new', suggest: '', existing: 0 })
-assert.equal(batchStateOf([{ colorCode: 'DF', qty: 1, location: '' }], 'X').kind, 'new', 'DF 不参与相似提示')
+assert.equal(batchStateOf([bt('DF', 1)], 'X').kind, 'new', 'DF 不参与相似提示')
 assert.equal(alignBatch(batches, ' am2 '), 'AM2', '提交时对齐成库存里的写法')
 assert.equal(alignBatch(batches, ' 2 '), '2', '不是同一批就原样提交')
+
+// 已禁用的批次：不并入、不当相似提示；撞上了单独报出来
+const withOff = [bt('AM2', 420), bt('A1', 0, '', { disabled: true }), bt('X2', 0, '', { disabled: true })]
+assert.deepEqual(batchStateOf(withOff, 'a-1'), { kind: 'disabled', colorCode: 'A1' }, '撞上禁用批次（写法不同也算）')
+assert.equal(alignBatch(withOff, 'a1'), 'A1', '撞上禁用批次时也对齐写法，提示里才对得上')
+assert.deepEqual(batchStateOf(withOff, '2'), { kind: 'new', suggest: 'AM2', existing: 1 }, '禁用的 X2 不参与相似提示，也不计入已有批次')
+assert.equal(batchStateOf([bt('X2', 0, '', { disabled: true })], 'X-2').kind, 'disabled')
 
 /* ── 单行校验 ── */
 const l = line()
@@ -95,6 +105,12 @@ drafts.get(1)!.on = true
 drafts.get(1)!.costPrice = 'abc'
 assert.equal(checkGroup([a, b], of, true).blocker, '1 行入库单价有误')
 assert.equal(checkGroup([a, b], of, false).blocker, '', '不能看成本时单价不影响入库')
+drafts.get(1)!.costPrice = '4.8491'
+const off = line({ recordId: 3, batches: [bt('A2', 0, '', { disabled: true })] })
+drafts.set(3, createDraft(off))
+assert.equal(checkGroup([a, off], of, true).blocker, '1 行的批次已禁用，改成别的批次或先启用', '撞上禁用批次不能入库')
+drafts.get(3)!.on = false
+assert.equal(checkGroup([a, off], of, true).blocker, '', '没勾的行不管')
 
 /* ── 过账数据 ── */
 drafts.get(1)!.costPrice = '4.8491'

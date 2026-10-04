@@ -77,6 +77,16 @@ export async function updateBatchLocation(input: {
   return apiPut<string>('/api/stock/batch-location', input)
 }
 
+/** 禁用 / 启用批次（编号 × 色号 × 仓库）。只有结存为 0 才能禁用。返回落库后的状态 */
+export async function setBatchDisabled(input: {
+  goodsId: number
+  colorCode: string
+  warehouseId: number
+  disabled: boolean
+}): Promise<boolean> {
+  return apiPut<boolean>('/api/stock/batch-disabled', input)
+}
+
 /* ── 流水 ─────────────────────────────────────────────────── */
 
 export async function getStockMovements(filters?: StockMovementFilters): Promise<StockMovement[]> {

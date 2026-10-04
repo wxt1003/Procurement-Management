@@ -76,8 +76,22 @@ export function batchKey(value: string): string {
 
 const digitsOf = (value: string) => value.replace(/\D/g, '')
 
+/**
+ * 「2」和「AM2」这种**可能**是同一批的写法：一个是另一个的结尾，或数字部分相同。
+ * 写法相同的（a2 / A2）不算——那是同一批；DF 不参与。
+ */
+export function isSimilarBatch(a: string, b: string): boolean {
+  const x = batchKey(a)
+  const y = batchKey(b)
+  if (x === y || x === DEFAULT_BATCH || y === DEFAULT_BATCH) return false
+  const digits = digitsOf(x)
+  return x.endsWith(y) || y.endsWith(x) || (digits !== '' && digits === digitsOf(y))
+}
+
 export type BatchState =
   | { kind: 'merge'; colorCode: string; qty: number }
+  /** 撞上了已禁用的批次：同一色号新建不了（会并进禁用那一格），只能改批次或先启用 */
+  | { kind: 'disabled'; colorCode: string }
   | { kind: 'new'; suggest: string; existing: number }
 
 /**
@@ -89,22 +103,21 @@ export type BatchState =
  */
 export function batchStateOf(batches: StockBatch[], batch: string): BatchState {
   const key = batchKey(batch)
-  const hit = batches.find(item => batchKey(item.colorCode) === key)
+  // 已禁用的批次不参与并入、不参与「相似」提示——它们不会再到货
+  const active = batches.filter(item => !item.disabled)
+  const hit = active.find(item => batchKey(item.colorCode) === key)
   if (hit) return { kind: 'merge', colorCode: hit.colorCode, qty: hit.qty }
-  if (key === DEFAULT_BATCH) return { kind: 'new', suggest: '', existing: batches.length }
-  const similar = batches.find(item => {
-    const other = batchKey(item.colorCode)
-    if (other === DEFAULT_BATCH) return false
-    const digits = digitsOf(other)
-    return other.endsWith(key) || key.endsWith(other) || (digits !== '' && digits === digitsOf(key))
-  })
-  return { kind: 'new', suggest: similar?.colorCode ?? '', existing: batches.length }
+  const off = batches.find(item => item.disabled && batchKey(item.colorCode) === key)
+  if (off) return { kind: 'disabled', colorCode: off.colorCode }
+  if (key === DEFAULT_BATCH) return { kind: 'new', suggest: '', existing: active.length }
+  const similar = active.find(item => isSimilarBatch(item.colorCode, batch))
+  return { kind: 'new', suggest: similar?.colorCode ?? '', existing: active.length }
 }
 
 /** 写法上是同一批的，对齐成库存里的写法；否则原样（去首尾空格，空 = DF） */
 export function alignBatch(batches: StockBatch[], batch: string): string {
   const state = batchStateOf(batches, batch)
-  return state.kind === 'merge' ? state.colorCode : (batch.trim() || DEFAULT_BATCH)
+  return state.kind === 'new' ? (batch.trim() || DEFAULT_BATCH) : state.colorCode
 }
 
 /* ── 库位 ─────────────────────────────────────────────────── */
@@ -188,6 +201,7 @@ export function checkGroup(
   let badQty = 0
   let badCost = 0
   let noReason = 0
+  let disabledBatch = 0
   let qty = 0
   let diff = 0
   let cost: number | null = withCost ? 0 : null
@@ -197,6 +211,7 @@ export function checkGroup(
     if (check.costError) badCost += 1
     if (check.error) { badQty += 1; continue }
     if (check.needReason) noReason += 1
+    if (batchStateOf(line.batches, draft.batch).kind === 'disabled') disabledBatch += 1
     qty = round4(qty + Number(draft.receivedQty))
     diff = round4(diff + check.diff)
     if (cost != null) {
@@ -207,6 +222,7 @@ export function checkGroup(
   let blocker = ''
   if (selected.length === 0) blocker = '没有勾选要入库的行'
   else if (badQty) blocker = `${badQty} 行实收数量有误`
+  else if (disabledBatch) blocker = `${disabledBatch} 行的批次已禁用，改成别的批次或先启用`
   else if (badCost) blocker = `${badCost} 行入库单价有误`
   else if (noReason) blocker = `还有 ${noReason} 行没选差异原因`
   return { selected, qty, diff, cost, blocker }

@@ -58,6 +58,13 @@ export interface StockBalanceFilters {
   /** 只看呆滞库存：结存为正、超过「呆滞天数」没有销售出库（M6） */
   onlyStale?: boolean | string
   /**
+   * 带上已出完（结存 0）的格子，给台账回查流水留入口。不传 = 只看结存表里的格子（零结存不留行）。
+   * · 'cells' = 有结存的编号，连同它们已出完的色号；
+   * · 'all'   = 凡有过流水的格子都要，含整个编号都出完的。
+   * 传了它 onlyNonZero 不再生效；onlyNegative / onlyStale 照常按格子筛。
+   */
+  soldOut?: 'cells' | 'all' | string
+  /**
    * 'goods' = 按编号分页：total 是编号数，一页取若干个编号的**全部**格子，
    * 同一编号的色号不会被切到两页（台账按编号分组显示）
    */

@@ -51,12 +51,14 @@ import {
 import {
   type StockBatch,
   getBatchesByGoods,
+  isBatchDisabled,
   getDefaultWarehouseId,
   postStockMovement,
   resolveBatchColorCode,
   setBatchLocation,
 } from './stock'
 import { resolveStorageLocation } from './storageLocation'
+import { displayColorCode } from './stockAlertRules'
 
 export { SUBMIT_STATUS } from './inboundStatus'
 
@@ -379,15 +381,23 @@ export function approveInbound(
         throw createValidationError(`编号 ${code} 的入库单价无效`)
       }
 
+      const colorCode = resolveBatchColorCode(
+        db, Number(record.goods_id ?? 0), warehouseId, line?.colorCode ?? record.color_code,
+      )
+      // 禁用的批次不再进货：撞上了拒绝，免得货并进一个「不会再来」的批次。界面上已经拦了，这里兜底
+      if (isBatchDisabled(db, Number(record.goods_id ?? 0), colorCode, warehouseId)) {
+        throw createValidationError(
+          `编号 ${code} 的批次「${displayColorCode(db, colorCode)}」已禁用：先到库存台账启用，或改成别的批次`,
+        )
+      }
+
       prepared.push({
         record,
         receivedQty,
         // 本次应入量，写进入库单明细。备货型的差异是「这批提的货少收了多少」，
         // 不是「相对整张采购单少了多少」——后者跨多次提货，没有意义
         orderedQty,
-        colorCode: resolveBatchColorCode(
-          db, Number(record.goods_id ?? 0), warehouseId, line?.colorCode ?? record.color_code,
-        ),
+        colorCode,
         costPrice,
         location: resolveStorageLocation(db, line?.location, code),
         diffReason,

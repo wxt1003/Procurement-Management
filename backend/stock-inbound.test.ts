@@ -22,6 +22,10 @@ import {
   auditStockBalanceConsistency,
   deleteStorageLocation,
   getStockBalances,
+  postStockMovement,
+  isBatchDisabled,
+  setBatchDisabled,
+  updateBatchLocation,
   getStorageLocationUsageMap,
   getStorageLocations,
   reorderStorageLocations,
@@ -564,6 +568,58 @@ try {
   addStorageLocation(database, 'C-03')
   deleteStorageLocation(database, 'C-03')
   assert.deepEqual(getStorageLocations(database), ['B-02', 'A-01'])
+
+  /* ── 17. 已出完的批次：审核时仍可选，补货回到原批次 ──────────
+     结存归零时结存表会删掉那一格，但它在流水里有过账，批次选择里要有它。 */
+  const l1Qty = getStockBalanceQty(database, tile.id, 'L1', warehouseId)
+  postStockMovement(database, { date: locDate, type: 'SALES_OUT', goodsId: tile.id, colorCode: 'L1', qty: -l1Qty, warehouseId })
+  assert.equal(getStockBalanceQty(database, tile.id, 'L1', warehouseId), 0, '前置：L1 已出完')
+
+  const refill = mkRecord({ date: locDate, supplierId: 8, supplierName: '库位测试', qty: 6 })
+  const refillLine = getPendingInbound(database).flatMap(g => g.lines).find(l => l.recordId === refill.id)
+  const soldOutBatch = refillLine?.batches.find(b => b.colorCode === 'L1')
+  assert.ok(soldOutBatch, '已出完的批次也要出现在审核的批次选择里')
+  assert.equal(soldOutBatch?.qty, 0, '已出完的批次数量显示 0')
+  assert.equal(soldOutBatch?.location, 'B-02', '已出完的批次带出它原来的库位，补货默认放回老地方')
+  const l1Index = refillLine!.batches.findIndex(b => b.colorCode === 'L1')
+  assert.ok(refillLine!.batches.slice(l1Index + 1).every(b => b.qty <= 0), '数量为 0 的批次排在有库存的后面')
+
+  // 录入写成小写也要对齐到原批次的写法，而不是新建一个 l1
+  const refillOrder = approveInbound(database, {
+    warehouseId, lines: [{ recordId: refill.id, receivedQty: 6, colorCode: 'l1' }],
+  }, bob.id)
+  assert.equal(refillOrder.items![0].colorCode, 'L1', '补货对齐到已出完批次原来的写法')
+  assert.equal(getStockBalanceQty(database, tile.id, 'L1', warehouseId), 6, '补货回到原批次')
+  assert.ok(soldOutBatch?.lastInDate, '批次带出最近入库日期，批次选择按它排')
+
+  /* ── 18. 禁用批次：这批不会再到货 ────────────────────────────
+     只能禁用结存为 0 的；禁用后审核时标出来、撞上了拒绝过账；启用后恢复。 */
+  expectError(() => setBatchDisabled(database, tile.id, 'L1', warehouseId, true, bob.id), '结存为 0 才能禁用')
+  postStockMovement(database, { date: locDate, type: 'SALES_OUT', goodsId: tile.id, colorCode: 'L1', qty: -6, warehouseId })
+  assert.equal(setBatchDisabled(database, tile.id, 'L1', warehouseId, true, bob.id), true)
+  assert.equal(isBatchDisabled(database, tile.id, 'L1', warehouseId), true)
+  expectError(() => setBatchDisabled(database, tile.id, 'NOPE', warehouseId, true), '没有出入库记录')
+
+  const disabledCell = (getStockBalances(database, { code: tile.code, colorCode: 'L1', soldOut: 'all' }) as Array<{ disabled: boolean; qty: number }>)[0]
+  assert.equal(disabledCell.disabled, true, '台账照常显示，带「已禁用」标记')
+  assert.equal(disabledCell.qty, 0)
+
+  const blocked = mkRecord({ date: locDate, supplierId: 8, supplierName: '库位测试', qty: 4 })
+  const blockedLine = getPendingInbound(database).flatMap(g => g.lines).find(l => l.recordId === blocked.id)
+  assert.equal(blockedLine?.batches.find(b => b.colorCode === 'L1')?.disabled, true,
+    '审核行里仍带出禁用的批次（标为禁用），界面才能说清楚「撞上了禁用批次」')
+  expectError(
+    () => approveInbound(database, { warehouseId, lines: [{ recordId: blocked.id, receivedQty: 4, colorCode: 'l1' }] }, bob.id),
+    '已禁用',
+  )
+  assert.equal(getStockBalanceQty(database, tile.id, 'L1', warehouseId), 0, '被拒后结存不变')
+
+  // 已出完的格子台账上也能改库位（以前只认结存表，零结存的格子会报「没有库存记录」）
+  assert.equal(updateBatchLocation(database, tile.id, 'L1', warehouseId, 'A-01'), 'A-01')
+
+  assert.equal(setBatchDisabled(database, tile.id, 'L1', warehouseId, false, bob.id), false, '启用不限结存')
+  approveInbound(database, { warehouseId, lines: [{ recordId: blocked.id, receivedQty: 4, colorCode: 'L1' }] }, bob.id)
+  assert.equal(getStockBalanceQty(database, tile.id, 'L1', warehouseId), 4, '启用后照常入库')
 
   console.log('M2 采购入库审核流测试通过')
 } finally {

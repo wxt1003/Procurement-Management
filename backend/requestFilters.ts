@@ -29,6 +29,7 @@ export function readStockBalanceFilters(url: URL): StockBalanceFilters {
     onlyNonZero: url.searchParams.get('onlyNonZero') ?? undefined,
     onlyNegative: url.searchParams.get('onlyNegative') ?? undefined,
     onlyStale: url.searchParams.get('onlyStale') ?? undefined,
+    soldOut: url.searchParams.get('soldOut') || undefined,
     groupBy: url.searchParams.get('groupBy') || undefined,
     page: readOptionalNumber(url.searchParams.get('page')),
     pageSize: readOptionalNumber(url.searchParams.get('pageSize')),

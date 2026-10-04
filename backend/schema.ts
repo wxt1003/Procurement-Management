@@ -555,6 +555,20 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       CHECK (TRIM(location) <> '')
     );
 
+    -- 禁用的批次：「这批不会再到货了」。有一行 = 禁用，删掉 = 启用。
+    -- 按 (编号, 色号, 仓库) 一格：A 仓库禁用不影响 B 仓库的同一色号（2026-10-04 用户定）。
+    -- 只拦入库（审核时不再列出、撞上了拒绝过账）；剩余库存的销售、退货、盘点照常。
+    -- 和库位一样单独成表：结存归零时 stock_balances 那一行会被删，禁用状态不能跟着丢。
+    CREATE TABLE IF NOT EXISTS stock_batch_disabled (
+      goods_id     INTEGER NOT NULL,
+      color_code   TEXT    NOT NULL,
+      warehouse_id INTEGER NOT NULL,
+      operator_id  INTEGER NOT NULL DEFAULT 0,
+      disabled_at  TEXT    NOT NULL,
+      PRIMARY KEY (goods_id, color_code, warehouse_id),
+      FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
+    );
+
     -- ── 售价体系 ────────────────────────────────────────────────────────
     -- 价位字典。档数可增，加一档 = 插一行，不动表结构。
     --

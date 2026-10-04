@@ -172,7 +172,8 @@ async function load() {
     if (!warehouses.value.length) warehouses.value = await getWarehouses()
     if (state.goodsId !== cellsGoodsId) {
       cellsGoodsId = state.goodsId
-      goodsCells.value = state.goodsId ? await getStockBalances({ goodsId: state.goodsId, onlyNonZero: false }) : []
+      // soldOut: 'all'：已出完的色号也要进色号下拉——从台账点已出完的那一格进来，下拉里得有它
+      goodsCells.value = state.goodsId ? await getStockBalances({ goodsId: state.goodsId, soldOut: 'all' }) : []
     }
     const result = await getStockMovementsPaged({
       goodsId: state.goodsId,

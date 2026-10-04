@@ -317,9 +317,8 @@
   },
   "src/components/stock/InboundTruckCard.vue": {
     "color": 1,
-    "font-size": 8,
-    "spacing": 14,
-    "radius": 1
+    "font-size": 6,
+    "spacing": 13
   },
   "src/components/stock/InventorySettingsPanel.vue": {
     "legacy-token": 10,

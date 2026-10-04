@@ -393,6 +393,46 @@ try {
   const byColor = getStockBalances(database, { search: 'X2' }) as Array<{ colorCode: string }>
   assert.deepEqual(byColor.map(r => r.colorCode), ['X2'], '综合搜索应能按色号命中')
 
+  /* ── 16. 已出完的色号：台账要留回查流水的入口 ─────────────── */
+  // SO100：S1 在库 10，S2 进 5 出 5 已出完；SO200：唯一的色号 S3 也出完了
+  const tileE = createGoods(database, { code: 'SO100', spec: '600*600', unit: '片', price: 30 })
+  const tileF = createGoods(database, { code: 'SO200', spec: '600*600', unit: '片', price: 30 })
+  postStockMovement(database, { date: '2026-09-12', type: 'MANUAL_ADJUST', goodsId: tileE.id, colorCode: 'S1', qty: 10, warehouseId })
+  postStockMovement(database, { date: '2026-09-12', type: 'MANUAL_ADJUST', goodsId: tileE.id, colorCode: 'S2', qty: 5, warehouseId })
+  postStockMovement(database, { date: '2026-09-13', type: 'SALES_OUT', goodsId: tileE.id, colorCode: 'S2', qty: -5, warehouseId })
+  postStockMovement(database, { date: '2026-09-12', type: 'MANUAL_ADJUST', goodsId: tileF.id, colorCode: 'S3', qty: 3, warehouseId })
+  postStockMovement(database, { date: '2026-09-13', type: 'SALES_OUT', goodsId: tileF.id, colorCode: 'S3', qty: -3, warehouseId })
+
+  type Cell = { goodsId: number; colorCode: string; qty: number; idleDays: number | null; updatedAt: string }
+  const cellsOf = (filters: Record<string, unknown>) =>
+    (getStockBalances(database, { search: 'SO', ...filters }) as Cell[]).map(c => `${c.colorCode}:${c.qty}`)
+
+  assert.deepEqual(cellsOf({}), ['S1:10'], '不传 soldOut 时口径不变：只有结存表里的格子')
+  assert.deepEqual(cellsOf({ soldOut: 'cells' }), ['S1:10', 'S2:0'],
+    '有结存的编号要带出已出完的色号，且排在有结存的后面；整个编号都出完的不出现')
+  assert.deepEqual(cellsOf({ soldOut: 'all' }), ['S1:10', 'S2:0', 'S3:0'], "'all' 连整个编号都出完的也要")
+  assert.deepEqual(cellsOf({ soldOut: 'cells', onlyNonZero: true }), ['S1:10', 'S2:0'], '传了 soldOut 时 onlyNonZero 不再生效')
+  assert.deepEqual(cellsOf({ soldOut: 'cells', colorScope: 'df' }), [],
+    '「有结存」也按色号范围算：SO100 的 DF 没有结存，不能因为别的色号有货就把它带出来')
+  assert.deepEqual(
+    (getStockBalances(database, { search: 'S2', soldOut: 'cells' }) as Cell[]).map(c => `${c.colorCode}:${c.qty}`),
+    ['S2:0'], '按色号搜能直接搜到已出完的那一格——这就是回查入口')
+  assert.deepEqual(cellsOf({ soldOut: 'all', onlyNegative: true }), [], '仅负库存照常按格子筛，零结存不算')
+
+  const soldOutCell = (getStockBalances(database, { search: 'SO200', soldOut: 'all' }) as Cell[])[0]
+  assert.equal(soldOutCell.idleDays, null, '零结存谈不上呆滞')
+  assert.ok(soldOutCell.updatedAt, '已出完的格子最后变动取最后一笔流水的时间')
+
+  const pagedSoldOut = getStockBalances(database, { search: 'SO', soldOut: 'all', groupBy: 'goods', page: 1, pageSize: 10 }) as {
+    rows: Cell[]; total: number; cellTotal: number
+  }
+  assert.equal(pagedSoldOut.total, 2, '按编号分页的编号数要算上整个出完的编号')
+  assert.equal(pagedSoldOut.cellTotal, 3)
+
+  const zeroLeft = database.prepare('SELECT COUNT(*) AS c FROM stock_balances WHERE qty = 0').get() as { c: number }
+  assert.equal(zeroLeft.c, 0, '只是查询多带零结存格子，结存表本身仍不留零行')
+  assert.deepEqual(auditStockBalanceConsistency(database), [], '结存仍应等于流水合计')
+
   console.log('M1 过账入口与盘点单测试通过')
 } finally {
   db?.close()

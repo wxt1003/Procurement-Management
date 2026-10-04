@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>入库批次选择 · demo v1</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   采购入库 · 批次选择 demo v1（2026-10-04）
+   现在的批次下拉只是把该编号的批次全列出来：不随输入筛选、不能用键盘选、
+   只显示色号和数量。一个编号以后会有十几、二十个批次，要重做。
+   背景卡片照上线的 InboundTruckCard 画，颜色、字号全部引用 fluent-tokens。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.stage { max-width: 1180px; margin: 0 auto; padding: 16px 20px 360px; }
+.ctrl {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  margin-bottom: 12px; font-size: var(--fui-fs-sm); color: var(--fui-text-3);
+}
+.ctrl label { display: inline-flex; align-items: center; gap: 6px; }
+.ctrl select {
+  height: 28px; padding: 0 8px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit;
+}
+.ctrl .hint { margin-left: auto; }
+.ctrl kbd, .notes kbd {
+  display: inline-block; min-width: 18px; height: 18px; padding: 0 4px; line-height: 16px;
+  border: 1px solid var(--fui-stroke-1); border-bottom-width: 2px; border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-2);
+  font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); text-align: center;
+}
+
+/* ── 审核卡片（同 InboundTruckCard） ── */
+.truck { background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); overflow: hidden; }
+.truck-head {
+  display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 12px;
+  background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
+}
+.truck-head b { font-size: var(--fui-fs-base); color: var(--fui-text-1); }
+.truck-head .meta { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.truck-head .sp { flex: 1; }
+.cols { --cols: 34px minmax(130px, 1fr) 168px 112px 64px 96px minmax(118px, 1fr); }
+.thead, .line { display: grid; grid-template-columns: var(--cols); column-gap: 10px; padding: 0 14px; }
+.thead {
+  height: 26px; align-items: center; border-bottom: 1px solid var(--fui-stroke-subtle);
+  font-size: var(--fui-fs-xs); font-weight: 500; color: var(--fui-text-3); white-space: nowrap;
+}
+.thead .r { text-align: right; }
+.thead .pad { padding-left: 8px; }
+.line { align-items: start; padding-top: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--fui-stroke-subtle); font-size: var(--fui-fs-base); }
+.line:last-child { border-bottom: none; }
+.line:hover { background: var(--fui-neutral-hover); }
+.cell-chk { height: 28px; display: flex; align-items: center; }
+.cell-chk input { width: 16px; height: 16px; margin: 0; accent-color: var(--fui-brand); }
+.stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.code { height: 28px; line-height: 28px; font-family: var(--fui-font-number); font-weight: 600; color: var(--fui-text-1); }
+.sub {
+  display: flex; align-items: center; gap: 4px; min-height: 16px; padding: 0 1px 0 8px;
+  font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; overflow: hidden;
+}
+.sub--flush { padding: 0; }
+.sub .ok { color: var(--fui-success-fg); }
+.sub .new { color: var(--fui-warning-fg); font-weight: 600; }
+.sub s { color: var(--fui-text-disabled); }
+.num { height: 28px; line-height: 28px; text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.fld {
+  width: 100%; height: 28px; padding: 0 8px;
+  border: 1px solid transparent; border-radius: var(--fui-radius-md);
+  background: transparent; color: var(--fui-text-1); font: inherit; font-family: var(--fui-font-number); outline: none;
+}
+.line:hover .fld, .fld:focus { border-color: var(--fui-stroke-1); background: var(--fui-neutral-bg-1); }
+.fld:focus { border-color: var(--fui-stroke-focus-1); }
+.fld.is-new { color: var(--fui-warning-fg); }
+.loc { height: 28px; line-height: 28px; padding-left: 8px; color: var(--fui-text-3); }
+
+/* ── 弹层通用 ── */
+.pop {
+  position: fixed; z-index: 1200;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg);
+  box-shadow: var(--fui-shadow-flyout);
+  font-size: var(--fui-fs-base); color: var(--fui-text-2);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.pop-head {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-3); white-space: nowrap;
+}
+.pop-head b { color: var(--fui-text-1); font-family: var(--fui-font-number); }
+.pop-head .sp { flex: 1; }
+.pop-head .filter { color: var(--fui-brand); }
+.pop-foot {
+  display: flex; gap: 12px; padding: 6px 12px; border-top: 1px solid var(--fui-stroke-subtle);
+  background: var(--fui-neutral-bg-2); font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap;
+}
+.pop-scroll { overflow-y: auto; max-height: 320px; padding: 4px; }
+mark { background: none; color: var(--fui-brand); font-weight: 700; }
+
+.grp {
+  display: flex; align-items: center; gap: 6px; padding: 8px 8px 4px;
+  font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-text-3);
+}
+.grp .n { font-weight: 400; }
+
+/* ── 方案 A：列表 ── */
+.pop-a { width: 440px; }
+.pop-a .pop-scroll { max-height: 360px; }
+.opt {
+  display: grid; grid-template-columns: 1fr 56px 72px 64px; align-items: center; column-gap: 12px;
+  width: 100%; height: 32px; padding: 0 8px; border: none; border-radius: var(--fui-radius-md);
+  background: transparent; color: var(--fui-text-2); font: inherit; text-align: left; cursor: pointer;
+}
+.opt.is-hl { background: var(--fui-neutral-hover); }
+.opt .c { display: flex; align-items: center; gap: 6px; min-width: 0; font-family: var(--fui-font-number); font-weight: 600; color: var(--fui-text-1); }
+.opt .q { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; color: var(--fui-text-1); }
+.opt .l, .opt .d { color: var(--fui-text-3); font-size: var(--fui-fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.opt .d { text-align: right; font-family: var(--fui-font-number); }
+.opt.is-zero .c, .opt.is-zero .q { color: var(--fui-text-3); }
+.opt.is-sel .c { color: var(--fui-brand); }
+.opt-head {
+  display: grid; grid-template-columns: 1fr 56px 72px 64px; column-gap: 12px; padding: 4px 12px 2px;
+  font-size: var(--fui-fs-xs); color: var(--fui-text-disabled);
+}
+.opt-head .r { text-align: right; }
+.badge {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--fui-radius-sm);
+  font-family: var(--fui-font-base); font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap;
+}
+.badge--cur { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.badge--sim { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.act {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px;
+  border: none; border-radius: var(--fui-radius-md); background: transparent; font: inherit; text-align: left; cursor: pointer;
+  color: var(--fui-text-2);
+}
+.act.is-hl { background: var(--fui-neutral-hover); }
+.act b { font-family: var(--fui-font-number); color: var(--fui-text-1); }
+.act .ico { width: 18px; color: var(--fui-text-3); text-align: center; }
+.act--new .ico, .act--new b { color: var(--fui-warning-fg); }
+.act--more { color: var(--fui-brand); font-size: var(--fui-fs-sm); height: 28px; }
+.sep { height: 1px; margin: 4px; background: var(--fui-stroke-subtle); }
+.empty-row { padding: 12px 8px; color: var(--fui-text-3); font-size: var(--fui-fs-sm); }
+
+/* ── 方案 B：网格 ── */
+.pop-b { width: 452px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0 8px 4px; }
+.tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  height: 48px; padding: 6px 8px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); font: inherit; text-align: left; cursor: pointer; min-width: 0;
+}
+.tile b { font-family: var(--fui-font-number); font-size: var(--fui-fs-md); color: var(--fui-text-1); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile span { font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; }
+.tile:hover { border-color: var(--fui-stroke-1); }
+.tile.is-hl { border-color: var(--fui-stroke-focus-1); box-shadow: 0 0 0 1px var(--fui-stroke-focus-1); }
+.tile.is-sel { background: var(--fui-brand-subtle); border-color: var(--fui-brand-border); }
+.tile.is-sel b { color: var(--fui-brand); }
+.tile.is-sim { border-style: dashed; border-color: var(--fui-warning-stroke); }
+.tile.is-zero { border-style: dashed; background: var(--fui-neutral-bg-2); }
+.tile.is-zero b { color: var(--fui-text-3); }
+.tile.is-zero.is-hl { border-style: solid; }
+
+/* ── 设计说明 ── */
+.notes { max-width: 980px; margin: 0 auto; padding: 8px 20px 48px; }
+.notes h3 { margin: 20px 0 8px; font-size: var(--fui-fs-md); color: var(--fui-text-1); }
+.notes table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-sm); background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); }
+.notes th, .notes td { padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); text-align: left; vertical-align: top; }
+.notes th { background: var(--fui-neutral-bg-2); color: var(--fui-text-3); font-weight: 500; }
+.notes ol, .notes ul { margin: 6px 0; padding-left: 20px; line-height: 1.8; font-size: var(--fui-fs-base); }
+.notes code { font-family: var(--fui-font-number); font-size: var(--fui-fs-sm); background: var(--fui-neutral-bg-3); padding: 0 4px; border-radius: var(--fui-radius-sm); }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>入库批次选择</h1>
+  <span class="pt-milestone">demo v1 · 已定方案 A</span>
+  <span class="pt-spacer"></span>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换明暗</a>
+  <a href="index.html">← 返回原型目录</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab active" data-screen="s-a" data-mode="a">① 方案 A · 列表式（推荐）</button>
+  <button class="pt-tab" data-screen="s-a" data-mode="b">② 方案 B · 网格式</button>
+  <button class="pt-tab" data-screen="s-old" data-mode="old">③ 现在的样子</button>
+  <button class="pt-tab" data-screen="s-notes">④ 设计说明 / 待定</button>
+</div>
+
+<div class="pt-screen active" id="s-a" style="padding:0">
+  <div class="stage">
+    <div class="ctrl">
+      <label>场景
+        <select id="scene">
+          <option value="exact">录入色号与已有批次一致（A5）</option>
+          <option value="case">写法不同（录入 a-5，库存是 A5）</option>
+          <option value="similar">新色号，有相似批次（录入 5）</option>
+          <option value="fresh">全新色号（录入 C7）</option>
+          <option value="none">新编号，库存里没有任何批次</option>
+        </select>
+      </label>
+      <label>48006 的批次数
+        <select id="size">
+          <option value="20">20 个（演示数据）</option>
+          <option value="2">2 个（生产库现状）</option>
+        </select>
+      </label>
+      <span class="hint">点「色号 → 入库批次」那一格 · <kbd>↑</kbd><kbd>↓</kbd> 选 · <kbd>Enter</kbd> 确定并跳下一行 · <kbd>Esc</kbd> 关闭</span>
+    </div>
+    <div id="card"></div>
+    <div class="pt-note" style="margin-top:16px" id="mode-note"></div>
+  </div>
+</div>
+
+<div class="pt-screen" id="s-old" style="padding:0">
+  <div class="stage">
+    <div class="pt-note pt-note--warn" style="margin-bottom:12px">
+      <strong>现在上线的样子</strong>（数据同上，场景、批次数用 ① 页签上的选择）：弹窗把该编号的批次全部列出，不随输入筛选，不能用键盘选，只有色号和数量。20 个批次时要一路往下找。
+    </div>
+    <div id="card-old"></div>
+  </div>
+</div>
+
+<div class="pt-screen" id="s-notes">
+  <div class="notes">
+    <h3>要解决的问题</h3>
+    <ul>
+      <li>一个编号以后会有十几、二十个批次（色号 = 批次，每补一次货多半是一个新色号）。现在的弹窗把它们<strong>全部平铺</strong>，而且<strong>不随输入筛选</strong>。</li>
+      <li><strong>不能用键盘选</strong>。审核页本来是「<kbd>Enter</kbd> 一路往下」的流程，到了批次这一格就得换鼠标。</li>
+      <li>每个批次只有<strong>色号 + 数量</strong>，批次多了分不清该并到哪一批。</li>
+    </ul>
+
+    <h3>方案 A · 列表式（推荐）</h3>
+    <ol>
+      <li><strong>输入框就是搜索框</strong>：打开时不筛选（输入框里是录入时的色号，全选状态）；一打字就按写法筛（不分大小写，忽略空格 / 横线），命中的字高亮。</li>
+      <li><strong>分组</strong>：不打字时「在库」在上、「已出完」在下；已出完超过 5 个时默认折叠成一行「展开已出完 N 个」。录入的是新色号、库存里有写法相似的（如 5 ↔ A5、C5、15），最上面多一组「写法相似，可能是同一批」——审核要回答的就是这个问题。打字时只有一组「匹配」，写法相同的排第一，包含所打字的其次，「相似」带标记排最后；已出完的也搜得到。</li>
+      <li><strong>四列</strong>：色号、结存、库位、最近入库。在库批次按<strong>最近入库</strong>排——补货多半补的是最近进过的那几批。</li>
+      <li><strong>动作行</strong>：没有写法相同的批次时，最上面是「新建批次 C7」并默认高亮——<kbd>Enter</kbd> =「就按我打的」，<kbd>↓</kbd> 进入列表改选。审核人改过色号时，最下面出现「改回录入时的 X」。</li>
+      <li><strong>键盘</strong>：<kbd>↑</kbd><kbd>↓</kbd> 移动，<kbd>Enter</kbd> 选中并跳到下一行的批次格（和现在 <kbd>Enter</kbd> 下一行一致），<kbd>Esc</kbd> 关闭不改。默认高亮：写法相同的批次 → 否则「新建」。所以常态下（录入和库存一致）还是直接 <kbd>Enter</kbd>。</li>
+      <li>列表最高 320px，超出滚动；页头写明「共 20 个 · 在库 8」。</li>
+    </ol>
+
+    <h3>方案 B · 网格式</h3>
+    <ul>
+      <li>批次做成方块平铺，一行 4 个，20 个批次一屏看全，适合「扫一眼找到那一批」。已出完的虚线框、灰底；相似的虚线橙框。</li>
+      <li>代价：方块里只放得下色号和数量，库位、最近入库放到悬停提示里；键盘在网格里上下左右移动，不如列表直观。</li>
+    </ul>
+
+    <h3>已定（2026-10-04 用户确认，已在 InboundTruckCard 实现）</h3>
+    <p>1 用 A；2 已出完超过 5 个才折叠；3 在库按最近入库排；4 库位、最近入库两列都要。另加「禁用批次」：按 编号 × 色号 × 仓库，只有结存为 0 才能禁用，台账照常显示标「已禁用」，入库时不列出、撞上了拦下并可一键启用。</p>
+    <table>
+      <tr><th style="width:36%">问题</th><th>当时的推荐</th></tr>
+      <tr><td>1. 用 A 还是 B</td><td>A。审核时要判断的是「并到哪一批」，库位和最近入库是关键线索，网格放不下。</td></tr>
+      <tr><td>2. 已出完的批次默认折叠吗</td><td>超过 5 个才折叠；打字搜索时不折叠。</td></tr>
+      <tr><td>3. 在库批次怎么排</td><td>按最近入库日期倒序。备选：按结存数量从多到少（现在的排法）。</td></tr>
+      <tr><td>4. 要不要「库位」「最近入库」两列</td><td>都要。弹窗因此从 240px 加宽到 420px。</td></tr>
+    </table>
+
+    <h3>正式实现要动的地方</h3>
+    <ul>
+      <li>后端 <code>getBatchesByGoods</code> 每个批次多返回 <code>lastInDate</code>（这一格最近一笔入库流水的日期）。已出完的批次在本分支已经带出（库存为 0）。</li>
+      <li>前端只改 <code>InboundTruckCard.vue</code> 的批次弹层；批次匹配规则（<code>domain/inboundReview.ts</code> 的 <code>batchKey</code> / <code>batchStateOf</code>）不变，筛选复用 <code>batchKey</code>。</li>
+    </ul>
+
+    <h3>数据说明</h3>
+    <ul>
+      <li>编号、规格、供应商、48006 的两个批次 A2 / 1、18563 的 DF / A2 取自 <code>procurement.db</code>。</li>
+      <li>「20 个批次」是<strong>演示数据</strong>：生产库里每个编号目前最多 2 个批次；色号写法照生产库里出现过的样子编（<code>2</code>、<code>A2</code>、<code>X2</code>、<code>MX11</code>、<code>MXX1</code>…），结存、库位、日期都是编的。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const TODAY = '2026-10-04'
+const DF = 'DF'
+const DF_LABEL = 'DF'
+
+/* ── 批次数据 ── */
+const REAL_48006 = [
+  { c: 'A2', q: 123, loc: 'A-01', last: '2026-09-22' },
+  { c: '1', q: 97, loc: '', last: '2026-09-21' },
+]
+// 演示数据：20 个批次，8 个在库、12 个已出完
+const DEMO_48006 = [
+  { c: 'A5', q: 120, loc: 'A-02', last: '2026-09-30' },
+  { c: 'A2', q: 123, loc: 'A-01', last: '2026-09-22' },
+  { c: 'X2', q: 63, loc: 'B-01', last: '2026-09-18' },
+  { c: 'MX11', q: 40, loc: 'B-02', last: '2026-09-12' },
+  { c: '1', q: 97, loc: '', last: '2026-09-21' },
+  { c: '12', q: 16, loc: 'C-01', last: '2026-08-30' },
+  { c: 'B3', q: 210, loc: 'A-03', last: '2026-09-27' },
+  { c: DF, q: 8, loc: '', last: '2026-07-15' },
+  { c: 'A1', q: 0, loc: 'A-01', last: '2026-08-02' },
+  { c: 'A3', q: 0, loc: 'A-02', last: '2026-08-11' },
+  { c: 'A4', q: 0, loc: 'A-02', last: '2026-08-20' },
+  { c: 'X1', q: 0, loc: 'B-01', last: '2026-07-28' },
+  { c: 'MXX1', q: 0, loc: '', last: '2026-07-09' },
+  { c: '2', q: 0, loc: '', last: '2026-06-30' },
+  { c: '11', q: 0, loc: 'C-01', last: '2026-06-18' },
+  { c: 'B1', q: 0, loc: 'A-03', last: '2026-06-02' },
+  { c: 'B2', q: 0, loc: 'A-03', last: '2026-05-21' },
+  { c: 'C5', q: 0, loc: '', last: '2026-05-10' },
+  { c: 'A6', q: 0, loc: 'A-02', last: '2026-04-28' },
+  { c: '15', q: 0, loc: '', last: '2026-04-11' },
+]
+const SCENES = {
+  exact: { entered: 'A5' },
+  case: { entered: 'a-5' },
+  similar: { entered: '5' },
+  fresh: { entered: 'C7' },
+  none: { entered: 'A5', noBatches: true },
+}
+
+function makeLines() {
+  const scene = SCENES[document.getElementById('scene').value]
+  const size = document.getElementById('size').value
+  const batches48006 = scene.noBatches ? [] : (size === '20' ? DEMO_48006 : REAL_48006)
+  return [
+    { id: 1, code: scene.noBatches ? 'NT612D08' : '48006', note: scene.noBatches ? '600*1200' : '路易多拉 · 400*800',
+      entered: scene.entered, batches: batches48006, due: 200, got: 200 },
+    { id: 2, code: '18563', note: '800*800', entered: 'A2',
+      batches: [{ c: 'A2', q: 46, loc: 'A-04', last: '2026-09-21' }, { c: DF, q: 84, loc: '', last: '2026-09-21' }], due: 60, got: 60 },
+    { id: 3, code: '84300', note: '路易多拉 · 400*800', entered: 'X2',
+      batches: [{ c: 'X2', q: 63, loc: 'B-01', last: '2026-09-22' }], due: 120, got: 120 },
+  ]
+}
+
+/* ── 批次匹配：照 src/domain/inboundReview.ts ── */
+const batchKey = v => (v.trim() || DF).toUpperCase().replace(/[\s\-_]/g, '') || DF
+const digitsOf = v => v.replace(/\D/g, '')
+const label = c => (c === DF ? DF_LABEL : c)
+function isSimilar(a, b) {
+  const x = batchKey(a), y = batchKey(b)
+  if (x === y || x === DF || y === DF) return false
+  const dx = digitsOf(x)
+  return x.endsWith(y) || y.endsWith(x) || (dx !== '' && dx === digitsOf(y))
+}
+function stateOf(batches, batch) {
+  const key = batchKey(batch)
+  const hit = batches.find(b => batchKey(b.c) === key)
+  if (hit) return { kind: 'merge', batch: hit }
+  const sim = key === DF ? null : batches.find(b => isSimilar(b.c, batch))
+  return { kind: 'new', suggest: sim ? sim.c : '' }
+}
+const align = (batches, batch) => {
+  const s = stateOf(batches, batch)
+  return s.kind === 'merge' ? s.batch.c : (batch.trim() || DF)
+}
+
+/* ── 状态 ── */
+let mode = 'a'
+let lines = []
+const drafts = {}
+const pop = { lineId: 0, typed: '', dirty: false, hl: 0, showZero: false, anchor: null }
+
+function reset() {
+  lines = makeLines()
+  for (const l of lines) drafts[l.id] = align(l.batches, l.entered)
+  closePop()
+  render()
+}
+
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]))
+const short = d => d ? d.slice(5) : '—'
+
+/* ── 卡片 ── */
+function subOf(line) {
+  const draft = drafts[line.id]
+  const s = stateOf(line.batches, draft)
+  const changed = align(line.batches, line.entered) !== align(line.batches, draft)
+  let html = changed ? `<s>${esc(label(line.entered))}</s> → ` : ''
+  if (s.kind === 'merge') html += `<span class="ok">→</span> 并入 ${esc(label(s.batch.c))} · 现有 ${s.batch.q}`
+  else {
+    html += '<span class="new">新批次</span> · '
+    html += s.suggest ? `库存有 ${esc(label(s.suggest))}？` : (line.batches.length ? `已有 ${line.batches.length} 个批次` : '库存里还没有这个编号')
+  }
+  return html
+}
+
+function cardHtml(old) {
+  return `
+  <div class="truck cols">
+    <div class="truck-head">
+      <b>佛山路易多拉陶瓷</b><span class="meta">10-04 · 3 行 · 380 片</span><span class="sp"></span>
+      <button class="btn btn-primary btn-sm">审核入库</button>
+    </div>
+    <div class="thead">
+      <span></span><span>商品编号 / 品牌 · 规格</span><span class="pad">色号 → 入库批次</span><span class="pad">库位</span>
+      <span class="r">应收量</span><span class="r">实收数量</span><span class="pad">收货差异</span>
+    </div>
+    ${lines.map(line => {
+      const merge = stateOf(line.batches, drafts[line.id]).kind === 'merge'
+      return `
+      <div class="line">
+        <span class="cell-chk"><input type="checkbox" checked></span>
+        <div class="stack"><b class="code">${esc(line.code)}</b><span class="sub sub--flush">${esc(line.note)}</span></div>
+        <div class="stack">
+          <input class="fld ${merge ? '' : 'is-new'}" data-line="${line.id}" data-old="${old ? 1 : ''}" value="${esc(label(drafts[line.id]))}" autocomplete="off">
+          <span class="sub">${subOf(line)}</span>
+        </div>
+        <span class="loc">${esc(locOf(line) || '不指定')}</span>
+        <span class="num">${line.due}</span><span class="num">${line.got}</span><span class="loc">—</span>
+      </div>`
+    }).join('')}
+  </div>`
+}
+function locOf(line) {
+  const s = stateOf(line.batches, drafts[line.id])
+  return s.kind === 'merge' && s.batch.loc ? `沿用 ${s.batch.loc}` : ''
+}
+
+function render() {
+  const target = mode === 'old' ? 'card-old' : 'card'
+  document.getElementById(target).innerHTML = cardHtml(mode === 'old')
+  document.getElementById('mode-note').innerHTML = mode === 'a'
+    ? '<strong>方案 A · 列表式</strong>：输入框即搜索框，打字才筛选；不打字时「在库 / 已出完」两组，已出完超过 5 个折叠。四列：色号 · 结存 · 库位 · 最近入库。'
+    : '<strong>方案 B · 网格式</strong>：批次平铺成方块，一行 4 个；已出完虚线灰底、相似虚线橙框；库位和最近入库在悬停提示里。'
+  for (const input of document.querySelectorAll(`#${target} .fld`)) {
+    input.addEventListener('focus', () => openPop(input))
+    input.addEventListener('input', () => { pop.typed = input.value; pop.dirty = true; pop.hl = defaultHl(); renderPop() })
+    input.addEventListener('keydown', onKey)
+    input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) commitTyped(input) }, 120))
+  }
+}
+
+/* ── 弹层 ── */
+function lineOfPop() { return lines.find(l => l.id === pop.lineId) }
+
+function openPop(input) {
+  pop.lineId = Number(input.dataset.line)
+  pop.typed = input.value
+  pop.dirty = false
+  pop.showZero = false
+  pop.anchor = input
+  input.select()
+  pop.hl = defaultHl()
+  renderPop()
+}
+function closePop() {
+  pop.lineId = 0
+  document.getElementById('pop')?.remove()
+}
+function commitTyped(input) {
+  if (!pop.lineId || Number(input.dataset.line) !== pop.lineId) return
+  const line = lineOfPop()
+  // 离开时把写法上是同一批的对齐成库存里的写法（a2 → A2），同上线逻辑
+  drafts[line.id] = align(line.batches, pop.typed === DF_LABEL ? DF : pop.typed)
+  closePop()
+  render()
+}
+
+/* 方案 A / B 共用：可选项（扁平，键盘按这个顺序走） */
+function buildItems() {
+  const line = lineOfPop()
+  const typed = pop.typed
+  const key = batchKey(typed)
+  const current = stateOf(line.batches, drafts[line.id])
+  const curCode = current.kind === 'merge' ? current.batch.c : ''
+  const groups = []
+  const byRecent = (a, b) => (b.q !== 0) - (a.q !== 0) || b.last.localeCompare(a.last)
+  if (pop.dirty && typed.trim()) {
+    const exact = line.batches.filter(b => batchKey(b.c) === key)
+    const contains = line.batches.filter(b => !exact.includes(b) && batchKey(b.c).includes(key))
+    const similar = line.batches.filter(b => !exact.includes(b) && !contains.includes(b) && isSimilar(b.c, typed))
+    const hits = [...exact, ...[...contains].sort(byRecent), ...[...similar].sort(byRecent)]
+    groups.push({ title: '匹配', count: hits.length, items: hits.map(b => ({ type: 'batch', b, sim: similar.includes(b), exact: exact.includes(b) })) })
+  } else {
+    // 录入的是新色号、库存里有写法相似的：单独一组放最上面，回答「是不是同一批」
+    const sims = current.kind === 'new' ? line.batches.filter(b => isSimilar(b.c, drafts[line.id])).sort(byRecent) : []
+    if (sims.length) groups.push({ title: '写法相似，可能是同一批', count: sims.length, items: sims.map(b => ({ type: 'batch', b, sim: true })) })
+    const rest = line.batches.filter(b => !sims.includes(b))
+    const active = rest.filter(b => b.q !== 0).sort(byRecent)
+    const zero = rest.filter(b => b.q === 0).sort(byRecent)
+    if (active.length) groups.push({ title: '在库', count: active.length, items: active.map(b => ({ type: 'batch', b })) })
+    if (zero.length) {
+      const fold = mode === 'a' && zero.length > 5 && !pop.showZero && !zero.some(b => b.c === curCode)
+      groups.push({
+        title: '已出完', count: zero.length,
+        items: fold ? [{ type: 'more', n: zero.length }] : zero.map(b => ({ type: 'batch', b })),
+      })
+    }
+  }
+  for (const g of groups) for (const it of g.items) if (it.type === 'batch') it.cur = it.b.c === curCode
+  const actions = []
+  const typedCode = typed.trim() === DF_LABEL ? DF : (typed.trim() || DF)
+  if (!line.batches.some(b => batchKey(b.c) === batchKey(typedCode))) actions.push({ type: 'new', code: typedCode })
+  const entered = line.entered
+  if (align(line.batches, entered) !== align(line.batches, typedCode)) actions.push({ type: 'restore', code: entered })
+  const create = actions.filter(a => a.type === 'new')
+  const restore = actions.filter(a => a.type === 'restore')
+  const flat = [...create, ...groups.flatMap(g => g.items), ...restore]
+  return { groups, create, restore, flat, line }
+}
+function defaultHl() {
+  const { flat } = buildItems()
+  const exact = flat.findIndex(it => it.type === 'batch' && (it.exact || (!pop.dirty && it.cur)))
+  if (exact >= 0) return exact
+  const create = flat.findIndex(it => it.type === 'new')
+  return create >= 0 ? create : 0
+}
+
+function hlText(code) {
+  const text = label(code)
+  if (!pop.dirty || !pop.typed.trim()) return esc(text)
+  const key = batchKey(pop.typed)
+  const norm = text.toUpperCase()
+  const at = norm.indexOf(key)
+  if (at < 0) return esc(text)
+  return esc(text.slice(0, at)) + '<mark>' + esc(text.slice(at, at + key.length)) + '</mark>' + esc(text.slice(at + key.length))
+}
+
+function renderPop() {
+  document.getElementById('pop')?.remove()
+  if (!pop.lineId || !pop.anchor) return
+  const el = document.createElement('div')
+  el.id = 'pop'
+  el.addEventListener('mousedown', e => e.preventDefault())
+  if (pop.anchor.dataset.old) { el.className = 'pop'; el.style.width = '240px'; el.innerHTML = oldHtml() }
+  else if (mode === 'a') { el.className = 'pop pop-a'; el.innerHTML = popAHtml() }
+  else { el.className = 'pop pop-b'; el.innerHTML = popBHtml() }
+  const r = pop.anchor.getBoundingClientRect()
+  el.style.top = `${r.bottom + 4}px`
+  el.style.left = `${r.left}px`
+  document.body.appendChild(el)
+  el.querySelectorAll('[data-i]').forEach(node => node.addEventListener('click', () => choose(Number(node.dataset.i))))
+  el.querySelector('.is-hl')?.scrollIntoView({ block: 'nearest' })
+}
+
+function headHtml(line) {
+  const active = line.batches.filter(b => b.q !== 0).length
+  const filter = pop.dirty && pop.typed.trim() ? `<span class="filter">筛选「${esc(pop.typed.trim())}」</span>` : ''
+  return `<div class="pop-head"><b>${esc(line.code)}</b><span>的批次 · 共 ${line.batches.length} 个 · 在库 ${active}</span><span class="sp"></span>${filter}</div>`
+}
+const KEYS = '<div class="pop-foot"><span>↑↓ 选择</span><span>Enter 确定并跳下一行</span><span>Esc 关闭</span><span style="margin-left:auto">打字筛选</span></div>'
+
+function actionsHtml(actions, flat, top) {
+  if (!actions.length) return ''
+  const html = actions.map(a => {
+    const i = flat.indexOf(a)
+    const hl = i === pop.hl ? ' is-hl' : ''
+    return a.type === 'new'
+      ? `<button class="act act--new${hl}" data-i="${i}"><span class="ico">＋</span>新建批次 <b>${esc(label(a.code))}</b></button>`
+      : `<button class="act${hl}" data-i="${i}"><span class="ico">↺</span>改回录入时的 <b>${esc(label(a.code))}</b></button>`
+  }).join('')
+  return top ? html + '<div class="sep"></div>' : '<div class="sep"></div>' + html
+}
+
+function popAHtml() {
+  const { groups, create, restore, flat, line } = buildItems()
+  if (!line.batches.length) {
+    return headHtml(line) + `<div class="pop-scroll">${actionsHtml(create, flat, true)}<div class="empty-row">这个编号在库存里还没有任何批次，入库后会新建。</div>${actionsHtml(restore, flat)}</div>` + KEYS
+  }
+  let body = '<div class="opt-head"><span>色号</span><span class="r">结存</span><span>库位</span><span class="r">最近入库</span></div>'
+  for (const g of groups) {
+    body += `<div class="grp">${g.title}<span class="n">${g.count}</span></div>`
+    if (!g.items.length) body += '<div class="empty-row">没有写法相近的批次</div>'
+    for (const it of g.items) {
+      const i = flat.indexOf(it)
+      const hl = i === pop.hl ? ' is-hl' : ''
+      if (it.type === 'more') { body += `<button class="act act--more${hl}" data-i="${i}"><span class="ico">▸</span>展开已出完的 ${it.n} 个批次</button>`; continue }
+      const b = it.b
+      const tag = it.cur ? '<span class="badge badge--cur">当前</span>' : it.sim ? '<span class="badge badge--sim">相似</span>' : ''
+      body += `<button class="opt${hl}${b.q === 0 ? ' is-zero' : ''}${it.cur ? ' is-sel' : ''}" data-i="${i}">
+        <span class="c"><span>${hlText(b.c)}</span>${tag}</span><span class="q">${b.q}</span><span class="l">${esc(b.loc || '—')}</span><span class="d">${short(b.last)}</span>
+      </button>`
+    }
+  }
+  return headHtml(line) + `<div class="pop-scroll">${actionsHtml(create, flat, true)}${body}${actionsHtml(restore, flat)}</div>` + KEYS
+}
+
+function popBHtml() {
+  const { groups, create, restore, flat, line } = buildItems()
+  if (!line.batches.length) {
+    return headHtml(line) + `<div class="pop-scroll">${actionsHtml(create, flat, true)}<div class="empty-row">这个编号在库存里还没有任何批次，入库后会新建。</div>${actionsHtml(restore, flat)}</div>` + KEYS.replace('↑↓ 选择', '方向键 选择')
+  }
+  let body = ''
+  for (const g of groups) {
+    body += `<div class="grp">${g.title}<span class="n">${g.count}</span></div>`
+    if (!g.items.length) { body += '<div class="empty-row">没有写法相近的批次</div>'; continue }
+    body += '<div class="tiles">' + g.items.map(it => {
+      const i = flat.indexOf(it)
+      const b = it.b
+      const cls = `tile${i === pop.hl ? ' is-hl' : ''}${b.q === 0 ? ' is-zero' : ''}${it.cur ? ' is-sel' : ''}${it.sim ? ' is-sim' : ''}`
+      const tip = `${label(b.c)} · 结存 ${b.q} · 库位 ${b.loc || '—'} · 最近入库 ${b.last}${it.sim ? ' · 写法相似' : ''}`
+      return `<button class="${cls}" data-i="${i}" title="${esc(tip)}"><b>${hlText(b.c)}</b><span>${b.q}${b.loc ? ' · ' + esc(b.loc) : ''}</span></button>`
+    }).join('') + '</div>'
+  }
+  return headHtml(line) + `<div class="pop-scroll" style="max-height:360px">${actionsHtml(create, flat, true)}${body}${actionsHtml(restore, flat)}</div>` + KEYS.replace('↑↓ 选择', '方向键 选择')
+}
+
+/* 现在上线的样子：全部批次（按结存降序），不筛选 */
+function oldHtml() {
+  const line = lineOfPop()
+  const typed = pop.typed.trim() === DF_LABEL ? DF : (pop.typed.trim() || DF)
+  const s = stateOf(line.batches, typed)
+  const list = [...line.batches].sort((a, b) => b.q - a.q)
+  let html = `<div class="grp" style="padding:6px 8px">${esc(line.code)} 在库存里的批次</div><div class="pop-scroll" style="max-height:none">`
+  html += list.length
+    ? list.map((b, i) => `<button class="opt${s.kind === 'merge' && s.batch.c === b.c ? ' is-sel' : ''}" style="grid-template-columns:44px 1fr 48px" data-i="${i}"><span class="c">${esc(label(b.c))}</span><span class="l">并入这批</span><span class="q">${b.q}</span></button>`).join('')
+    : '<div class="empty-row">这个编号在库存里还没有任何批次</div>'
+  if (s.kind === 'new') html += `<div class="sep"></div><button class="opt" style="grid-template-columns:44px 1fr" data-new="1"><span class="c">${esc(label(typed))}</span><span class="l">新建批次</span></button>`
+  return html + '</div>'
+}
+
+function choose(i) {
+  const line = lineOfPop()
+  if (pop.anchor.dataset.old) {
+    const list = [...line.batches].sort((a, b) => b.q - a.q)
+    if (list[i]) drafts[line.id] = list[i].c
+    closePop(); render(); return
+  }
+  const { flat } = buildItems()
+  const it = flat[i]
+  if (!it) return
+  if (it.type === 'more') { pop.showZero = true; pop.hl = i; renderPop(); return }
+  drafts[line.id] = it.type === 'batch' ? it.b.c : it.code
+  const id = line.id
+  closePop()
+  render()
+  // 选完跳到下一行的批次格，同 Enter 下一行
+  const next = document.querySelector(`.fld[data-line="${id + 1}"]`)
+  if (next) next.focus()
+}
+
+function onKey(e) {
+  if (!pop.lineId || pop.anchor?.dataset.old) {
+    if (e.key === 'Escape') closePop()
+    return
+  }
+  const { flat } = buildItems()
+  const cols = mode === 'b' ? 4 : 1
+  const move = d => { e.preventDefault(); pop.hl = Math.max(0, Math.min(flat.length - 1, pop.hl + d)); renderPop() }
+  const vstep = dir => {
+    if (cols === 1) return dir
+    const from = flat[pop.hl], to = flat[pop.hl + dir * cols]
+    return from?.type === 'batch' && to?.type === 'batch' ? dir * cols : dir
+  }
+  if (e.key === 'ArrowDown') move(vstep(1))
+  else if (e.key === 'ArrowUp') move(vstep(-1))
+  else if (mode === 'b' && e.key === 'ArrowRight' && flat[pop.hl]?.type === 'batch') move(1)
+  else if (mode === 'b' && e.key === 'ArrowLeft' && flat[pop.hl]?.type === 'batch') move(-1)
+  else if (e.key === 'Enter') { e.preventDefault(); choose(pop.hl) }
+  else if (e.key === 'Escape') { e.preventDefault(); pop.lineId = 0; document.getElementById('pop')?.remove(); render() }
+}
+
+/* ── 页签 ── */
+document.querySelectorAll('.pt-tab').forEach(tab => tab.addEventListener('click', () => {
+  document.querySelectorAll('.pt-tab').forEach(t => t.classList.toggle('active', t === tab))
+  document.querySelectorAll('.pt-screen').forEach(s => s.classList.toggle('active', s.id === tab.dataset.screen))
+  if (tab.dataset.mode) { mode = tab.dataset.mode; reset() } else closePop()
+}))
+document.getElementById('scene').addEventListener('change', reset)
+document.getElementById('size').addEventListener('change', reset)
+window.addEventListener('scroll', () => { if (pop.lineId) renderPop() })
+
+// ?mode=b&scene=similar&size=2&open=1 直达，方便截图
+const qs = new URLSearchParams(location.search)
+if (qs.get('scene')) document.getElementById('scene').value = qs.get('scene')
+if (qs.get('size')) document.getElementById('size').value = qs.get('size')
+if (qs.get('mode')) document.querySelector(`.pt-tab[data-mode="${qs.get('mode')}"]`)?.click()
+else reset()
+if (qs.get('open')) {
+  const input = document.querySelector(`#${mode === 'old' ? 'card-old' : 'card'} .fld[data-line="1"]`)
+  input.focus()
+  if (!pop.lineId) openPop(input) // 无头截图时页面没焦点，focus 事件不触发
+  if (qs.get('type') != null) { input.value = qs.get('type'); input.dispatchEvent(new Event('input')) }
+  if (qs.get('more')) choose(buildItems().flat.findIndex(it => it.type === 'more'))
+}
+</script>
+</body>
+</html>

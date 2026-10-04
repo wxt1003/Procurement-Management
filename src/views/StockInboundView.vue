@@ -46,7 +46,7 @@ import {
   getPendingInbound,
   getPendingInboundStats,
 } from '../services/stockInboundService'
-import { getWarehouses } from '../services/stockService'
+import { getWarehouses, setBatchDisabled } from '../services/stockService'
 import { getStorageLocations } from '../services/settingsService'
 import { useAppToast } from '../composables/useAppToast'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
@@ -287,6 +287,20 @@ function openOrder(orderId: number) {
   void router.push(`/stock-inbound/orders/${orderId}`)
 }
 
+/**
+ * 录入的色号撞上了已禁用的批次，审核人在弹窗里点「启用」：启用后这一行就并入它。
+ * 批次列表按默认仓库取（同 getPendingInbound），所以启用的也是默认仓库那一格
+ */
+async function enableBatch(line: PendingInboundLine, colorCode: string) {
+  try {
+    await setBatchDisabled({ goodsId: line.goodsId, colorCode, warehouseId: warehouseId.value, disabled: false })
+    appToast.success('批次已启用', `${line.code} · ${colorCode}`, 2000)
+    await load(true)
+  } catch (err) {
+    appToast.error('启用失败', err)
+  }
+}
+
 /** 录错了到进货管理改（直发打开录入区，备货型打开所属采购单），改完这里自动刷新 */
 function editRecord(recordId: number) {
   void router.push({ path: '/purchase', query: { edit: String(recordId) } })
@@ -494,6 +508,7 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
             @approve="approve(entry.group)"
             @open-order="openOrder"
             @edit-record="editRecord"
+            @enable-batch="enableBatch"
           />
         </div>
       </template>

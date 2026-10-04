@@ -16,13 +16,20 @@
  * 本页进了 keepAlive：从流水页 / 盘点单页返回时，筛选、页码、滚动位置都还在。
  *
  * 筛选栏与销售业务列表同一套：左边已生效的标签 +「＋ 添加筛选」（仓库 / 色号 / 结存），右边搜索。
- * 「结存」把原来的两个复选框合成一项：全部（默认）/ 仅负库存 / 仅呆滞；默认值不出标签。
+ * 「结存」一项：在库（默认）/ 含已出完 / 仅负库存 / 仅呆滞；默认值不出标签。
  *
  * 预警（M6）：「库存预警」页签集中看负库存、呆滞、DF 混池、低库存，规则也在那里改（2026-10-01 用户定）；
  * 台账顶部的「负库存」「呆滞」两项提示保留，点一下在台账里筛——日常看库存顺带就看到。
  * 呆滞 = 结存为正、超过设定天数（预警规则，默认 90）没有销售出库；筛呆滞时多一列「停滞」天数。
  * 预警数据由本页统一取（页签角标在没切过去时也要有数），StockAlertPanel 只负责展示和改规则。
- * 没有「含零结存」：结存归零时后端直接删掉那一格（stock.ts 的 refreshBalance），零结存的格子本来就不存在。
+ *
+ * 已出完的色号（结存归零）也要列出来，否则回查它的流水就没了入口（2026-10-04 用户定）：
+ * · 结存表不留零行（stock.ts 的 refreshStockBalance），零结存格子由后端按流水补出来（soldOut 参数）；
+ * · 默认「在库」：有结存的编号连同它们已出完的色号（灰显、排在后面）；
+ * · 整个编号都出完的默认不显示，「结存：含已出完」才出来——台账仍以在库的货为主。
+ *
+ * 禁用批次（2026-10-04 用户定）：「这批不会再到货了」。按 编号 × 色号 × 仓库 一格，只有结存为 0 才能禁用；
+ * 台账照常显示、标「已禁用」，采购入库时不再列出，撞上了拦下。和改库位一样归「审核采购入库」权限。
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -36,7 +43,7 @@ import StockReportPanel from '../components/stock/StockReportPanel.vue'
 import StockAlertPanel from '../components/stock/StockAlertPanel.vue'
 import StockLocationCell from '../components/stock/StockLocationCell.vue'
 import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
-import { getStockAlerts, getStockBalances, getStockBalancesPaged, getStockStats, getWarehouses } from '../services/stockService'
+import { getStockAlerts, getStockBalances, getStockBalancesPaged, getStockStats, getWarehouses, setBatchDisabled } from '../services/stockService'
 import { getStockCountOrdersPaged } from '../services/stockCountService'
 import { getStorageLocations } from '../services/settingsService'
 import { usePagedList } from '../composables/usePagedList'
@@ -46,12 +53,14 @@ import { useSpecProfiles } from '../composables/useSpecProfiles'
 import { useRouteTab } from '../composables/useRouteTab'
 import { downloadExcel as downloadExcelFile } from '../utils/excel'
 import { useAppToast } from '../composables/useAppToast'
+import { useConfirmDialog } from '../composables/useConfirmDialog'
 import type { StockAlerts, StockBalance, StockBalanceFilters, StockStats, StockSummaryFigures, Warehouse } from '../types'
 import { useColorLabel } from '../composables/useColorLabel'
 
 const { colorLabel, toColorCode, dfLabel } = useColorLabel()
 
 const appToast = useAppToast()
+const { confirmDanger } = useConfirmDialog()
 const router = useRouter()
 const { canViewCost, canApproveInbound } = usePermissions()
 const { describeRow } = useSpecProfiles()
@@ -153,6 +162,14 @@ const cellTotal = ref(0)
 
 type BalanceFilters = StockBalanceFilters & {
   search: string; onlyNonZero: boolean; onlyNegative: boolean; onlyStale: boolean
+  /** 「结存：含已出完」：整个编号都出完的也显示 */
+  includeSoldOut: boolean
+}
+
+/** 负库存 / 呆滞是按格子筛的，零结存本来就不在里面；其余口径都要带上已出完的色号 */
+function soldOutParam(f: BalanceFilters): StockBalanceFilters['soldOut'] {
+  if (f.onlyNegative || f.onlyStale) return undefined
+  return f.includeSoldOut ? 'all' : 'cells'
 }
 
 const {
@@ -172,10 +189,14 @@ const {
 } = usePagedList<StockBalance, BalanceFilters>({
   defaultFilters: () => ({
     search: '', colorScope: undefined, warehouseId: undefined, onlyNonZero: true, onlyNegative: false, onlyStale: false,
+    includeSoldOut: false,
   }),
   defaultPageSize: 25,
   load: async params => {
-    const result = await getStockBalancesPaged({ ...params, search: toColorCode(params.search), groupBy: 'goods' })
+    const { includeSoldOut: _, ...query } = params
+    const result = await getStockBalancesPaged({
+      ...query, search: toColorCode(params.search), groupBy: 'goods', soldOut: soldOutParam(params),
+    })
     cellTotal.value = result.cellTotal ?? result.rows.length
     return result
   },
@@ -184,7 +205,7 @@ const {
 /** 「仅显示有结存」默认勾着，不算用户加的筛选 */
 const hasFilters = computed(() => {
   const f = filters.value
-  return Boolean(f.search || f.warehouseId || f.colorScope || !f.onlyNonZero || f.onlyNegative || f.onlyStale)
+  return Boolean(f.search || f.warehouseId || f.colorScope || !f.onlyNonZero || f.onlyNegative || f.onlyStale || f.includeSoldOut)
 })
 
 /* ── 筛选：「＋ 添加筛选」的三个字段 ── */
@@ -192,15 +213,17 @@ const colorScopeOptions = computed(() => [
   { label: `仅 ${dfLabel.value}（未指定色号）`, value: 'df' },
   { label: '仅实际色号', value: 'batch' },
 ])
-type StockScope = 'nonzero' | 'negative' | 'stale'
+type StockScope = 'nonzero' | 'all' | 'negative' | 'stale'
 const STOCK_SCOPE_OPTIONS: Array<{ label: string; value: StockScope }> = [
-  { label: '全部', value: 'nonzero' },
+  { label: '在库', value: 'nonzero' },
+  { label: '含已出完', value: 'all' },
   { label: '仅负库存', value: 'negative' },
   { label: '仅呆滞', value: 'stale' },
 ]
 const stockScope = computed<StockScope>(() => {
   if (filters.value.onlyStale) return 'stale'
-  return filters.value.onlyNegative ? 'negative' : 'nonzero'
+  if (filters.value.onlyNegative) return 'negative'
+  return filters.value.includeSoldOut ? 'all' : 'nonzero'
 })
 /** 筛呆滞时才显示「停滞」天数列；平时它只是噪音 */
 const showIdle = computed(() => stockScope.value === 'stale')
@@ -229,6 +252,7 @@ function setColorScope(scope?: 'df' | 'batch') {
 function setStockScope(scope: StockScope) {
   filters.value.onlyNegative = scope === 'negative'
   filters.value.onlyStale = scope === 'stale'
+  filters.value.includeSoldOut = scope === 'all'
   filters.value.onlyNonZero = true
   onFilterChange()
 }
@@ -245,6 +269,10 @@ interface BalanceGroup {
   cells: StockBalance[]
   qty: number
   colorCount: number
+  /** 还有结存的色号；只有一个时汇总行直接显示它，已出完的折成「+N」 */
+  activeColors: string[]
+  /** 各仓库都出完了的色号数 */
+  soldOutColorCount: number
   warehouseCount: number
   hasNegative: boolean
   /** 各格子里停得最久的天数 */
@@ -259,20 +287,26 @@ const groups = computed<BalanceGroup[]>(() => {
     if (list) list.push(row)
     else map.set(row.goodsId, [row])
   }
-  return [...map.entries()].map(([goodsId, cells]) => ({
-    goodsId,
-    first: cells[0],
-    cells,
-    qty: roundQty(cells.reduce((sum, c) => sum + c.qty, 0)),
-    colorCount: new Set(cells.map(c => c.colorCode)).size,
-    warehouseCount: new Set(cells.map(c => c.warehouseId)).size,
-    hasNegative: cells.some(c => c.qty < 0),
-    idleDays: cells.reduce<number | null>(
-      (max, c) => (c.idleDays != null && (max == null || c.idleDays > max) ? c.idleDays : max),
-      null,
-    ),
-    updatedAt: cells.reduce((max, c) => (c.updatedAt > max ? c.updatedAt : max), ''),
-  }))
+  return [...map.entries()].map(([goodsId, cells]) => {
+    const colorCount = new Set(cells.map(c => c.colorCode)).size
+    const activeColors = [...new Set(cells.filter(c => c.qty !== 0).map(c => c.colorCode))]
+    return {
+      goodsId,
+      first: cells[0],
+      cells,
+      qty: roundQty(cells.reduce((sum, c) => sum + c.qty, 0)),
+      colorCount,
+      activeColors,
+      soldOutColorCount: colorCount - activeColors.length,
+      warehouseCount: new Set(cells.map(c => c.warehouseId)).size,
+      hasNegative: cells.some(c => c.qty < 0),
+      idleDays: cells.reduce<number | null>(
+        (max, c) => (c.idleDays != null && (max == null || c.idleDays > max) ? c.idleDays : max),
+        null,
+      ),
+      updatedAt: cells.reduce((max, c) => (c.updatedAt > max ? c.updatedAt : max), ''),
+    }
+  })
 })
 
 /** 展开了的编号。默认全部收起：先看每个编号的合计，要看色号 / 仓库明细再点开 */
@@ -298,6 +332,36 @@ function packText(row: StockBalance, qty: number) {
 
 function costText(row: StockBalance) {
   return row.lastCostCents == null ? '—' : `¥${(row.lastCostCents / 100).toFixed(2)}`
+}
+
+/* ── 禁用 / 启用批次 ── */
+const togglingKey = ref('')
+const cellKey = (row: StockBalance) => `${row.goodsId}|${row.colorCode}|${row.warehouseId}`
+
+async function saveDisabled(row: StockBalance, disabled: boolean) {
+  togglingKey.value = cellKey(row)
+  try {
+    row.disabled = await setBatchDisabled({ goodsId: row.goodsId, colorCode: row.colorCode, warehouseId: row.warehouseId, disabled })
+    appToast.success(disabled ? '批次已禁用' : '批次已启用', `${row.code} · ${colorLabel(row.colorCode)} · ${row.warehouseName}`, 2000)
+  } catch (err) {
+    appToast.error(disabled ? '禁用失败' : '启用失败', err)
+  } finally {
+    togglingKey.value = ''
+  }
+}
+
+function toggleDisabled(row: StockBalance) {
+  if (row.disabled) {
+    void saveDisabled(row, false)
+    return
+  }
+  confirmDanger({
+    header: '禁用批次',
+    message: `禁用 ${row.code} 的色号 ${colorLabel(row.colorCode)}（${row.warehouseName}）？`
+      + '禁用表示这批不会再到货：采购入库时不再列出它，录入的色号撞上它会被拦下。台账照常显示，随时可以在这里启用。',
+    acceptLabel: '禁用',
+    onAccept: () => saveDisabled(row, true),
+  })
 }
 
 /* ── 下钻到出入库流水 ── */
@@ -382,7 +446,10 @@ async function exportExcel() {
   try {
     // 导出走「当前筛选的全量」而不是当前页——用户要的是这批数据，不是这一屏
     const { search, warehouseId, colorScope, onlyNonZero, onlyNegative, onlyStale } = filters.value
-    const rows = await getStockBalances({ search: toColorCode(search), warehouseId, colorScope, onlyNonZero, onlyNegative, onlyStale })
+    const rows = await getStockBalances({
+      search: toColorCode(search), warehouseId, colorScope, onlyNonZero, onlyNegative, onlyStale,
+      soldOut: soldOutParam(filters.value),
+    })
     if (rows.length === 0) {
       appToast.warn('没有可导出的库存数据', undefined, 2000)
       return
@@ -573,7 +640,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
         <div class="sk-fgroup">
           <FilterTag v-if="filters.warehouseId" label="仓库" :value="warehouseLabel" @clear="setWarehouse(undefined)" />
           <FilterTag v-if="filters.colorScope" label="色号" :value="colorScopeLabel" @clear="setColorScope(undefined)" />
-          <!-- 「全部」是默认值，不出标签；清掉「仅负库存」就回到全部 -->
+          <!-- 「在库」是默认值，不出标签；清掉其他结存范围就回到在库 -->
           <FilterTag v-if="stockScope !== 'nonzero'" label="结存" :value="stockScopeLabel" @clear="setStockScope('nonzero')" />
           <FilterMenu :fields="filterFields" @pick="onPickFilter" />
           <button v-if="hasFilters" type="button" class="sk-clear" title="重置所有筛选条件" @click="onResetFilters">
@@ -611,7 +678,12 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
           <div v-else-if="groups.length === 0" class="sk-empty">
             <FluentIcon name="box" :size="32" />
             <strong>没有符合条件的库存</strong>
-            <template v-if="hasFilters">
+            <!-- 整个编号都出完的默认不显示：搜不到时先提醒这一点，最常见的原因就是它 -->
+            <template v-if="stockScope === 'nonzero' && filters.search">
+              <span>整个编号都已出完的默认不显示</span>
+              <Button size="small" severity="secondary" outlined class="mt-2" @click="setStockScope('all')">在「含已出完」里找</Button>
+            </template>
+            <template v-else-if="hasFilters">
               <span>调整筛选条件，或重置后重试</span>
               <Button size="small" severity="secondary" outlined class="mt-2" @click="onResetFilters">重置筛选</Button>
             </template>
@@ -643,6 +715,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                   最近进价<span class="hint">参考</span>
                 </th>
                 <th style="width: 150px">最后变动</th>
+                <th v-if="canApproveInbound" style="width: 64px" title="结存为 0 的批次可以禁用（不会再到货）"></th>
               </tr>
             </thead>
             <tbody>
@@ -651,7 +724,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                 <tr
                   v-if="group.cells.length === 1"
                   class="is-row"
-                  :class="{ 'is-negative': group.first.qty < 0 }"
+                  :class="{ 'is-negative': group.first.qty < 0, 'is-soldout': group.first.qty === 0 }"
                   tabindex="0"
                   @dblclick="openLedger(group.first)"
                   @keydown.enter="openLedger(group.first)"
@@ -666,6 +739,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                   <td>{{ group.first.spec }}</td>
                   <td class="ctr">
                     <span class="batch" :class="{ 'batch--df': group.first.colorCode === 'DF' }">{{ colorLabel(group.first.colorCode) }}</span>
+                    <span v-if="group.first.disabled" class="sk-off-tag" title="这批不会再到货，采购入库时不再列出">已禁用</span>
                   </td>
                   <td class="muted">{{ group.first.warehouseName }}</td>
                   <td>
@@ -687,12 +761,20 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                   <td v-if="showIdle" class="num tnum sk-idle">{{ idleText(group.first.idleDays) }}</td>
                   <td v-if="canViewCost" class="num" :class="{ muted: group.first.lastCostCents == null }">{{ costText(group.first) }}</td>
                   <td class="muted tnum">{{ group.first.updatedAt }}</td>
+                  <td v-if="canApproveInbound" class="ctr">
+                    <button
+                      v-if="group.first.disabled || group.first.qty === 0"
+                      type="button" class="sk-link sk-row-act" :disabled="togglingKey === cellKey(group.first)"
+                      @click.stop="toggleDisabled(group.first)" @dblclick.stop
+                    >{{ group.first.disabled ? '启用' : '禁用' }}</button>
+                  </td>
                 </tr>
 
                 <!-- 多格子的编号：汇总行 + 可折叠的格子行 -->
                 <template v-else>
                   <tr
                     class="is-row is-group"
+                    :class="{ 'is-soldout': group.activeColors.length === 0 }"
                     tabindex="0"
                     @dblclick="openLedger(group.first, false)"
                     @keydown.enter="openLedger(group.first, false)"
@@ -713,13 +795,23 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                     <td class="sk-supplier" :class="{ muted: !group.first.supplierName }" :title="group.first.supplierName">{{ group.first.supplierName || '—' }}</td>
                     <td :class="{ muted: !group.first.brand }">{{ group.first.brand || '—' }}</td>
                     <td>{{ group.first.spec }}</td>
-                    <td class="ctr">
+                    <td class="ctr nowrap">
                       <span
                         v-if="group.colorCount === 1"
                         class="batch"
                         :class="{ 'batch--df': group.first.colorCode === 'DF' }"
                       >{{ colorLabel(group.first.colorCode) }}</span>
-                      <span v-else class="muted" style="font-size: 12px">{{ group.colorCount }} 个色号</span>
+                      <!-- 在库只剩一个色号：照样直接显示它，已出完的折成 +N，展开再看 -->
+                      <template v-else-if="group.activeColors.length === 1">
+                        <span
+                          class="batch"
+                          :class="{ 'batch--df': group.activeColors[0] === 'DF' }"
+                        >{{ colorLabel(group.activeColors[0]) }}</span>
+                        <span class="sk-soldout-more" :title="`另有 ${group.soldOutColorCount} 个色号已出完，展开可查`">+{{ group.soldOutColorCount }}</span>
+                      </template>
+                      <span v-else class="sk-color-count">
+                        {{ group.colorCount }} 个色号<template v-if="group.soldOutColorCount"> · {{ group.soldOutColorCount }} 已出完</template>
+                      </span>
                     </td>
                     <td class="muted">{{ group.warehouseCount === 1 ? group.first.warehouseName : `${group.warehouseCount} 个仓库` }}</td>
                     <td></td>
@@ -737,13 +829,14 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                     <td v-if="showIdle" class="num tnum sk-idle">{{ idleText(group.idleDays) }}</td>
                     <td v-if="canViewCost"></td>
                     <td class="muted tnum">{{ group.updatedAt }}</td>
+                    <td v-if="canApproveInbound"></td>
                   </tr>
                   <template v-if="expanded.has(group.goodsId)">
                     <tr
                       v-for="cell in group.cells"
                       :key="`${cell.colorCode}-${cell.warehouseId}`"
                       class="is-row is-child"
-                      :class="{ 'is-negative': cell.qty < 0 }"
+                      :class="{ 'is-negative': cell.qty < 0, 'is-soldout': cell.qty === 0 }"
                       tabindex="0"
                       @dblclick="openLedger(cell)"
                       @keydown.enter="openLedger(cell)"
@@ -754,6 +847,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                       <td></td>
                       <td class="ctr">
                         <span class="batch" :class="{ 'batch--df': cell.colorCode === 'DF' }">{{ colorLabel(cell.colorCode) }}</span>
+                        <span v-if="cell.disabled" class="sk-off-tag" title="这批不会再到货，采购入库时不再列出">已禁用</span>
                       </td>
                       <td class="muted">{{ cell.warehouseName }}</td>
                       <td>
@@ -775,6 +869,13 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                       <td v-if="showIdle" class="num tnum sk-idle">{{ idleText(cell.idleDays) }}</td>
                       <td v-if="canViewCost" class="num" :class="{ muted: cell.lastCostCents == null }">{{ costText(cell) }}</td>
                       <td class="muted tnum">{{ cell.updatedAt }}</td>
+                      <td v-if="canApproveInbound" class="ctr">
+                        <button
+                          v-if="cell.disabled || cell.qty === 0"
+                          type="button" class="sk-link sk-row-act" :disabled="togglingKey === cellKey(cell)"
+                          @click.stop="toggleDisabled(cell)" @dblclick.stop
+                        >{{ cell.disabled ? '启用' : '禁用' }}</button>
+                      </td>
                     </tr>
                   </template>
                 </template>
@@ -784,7 +885,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
         </div>
 
         <footer class="sk-foot">
-          <span>结存来自出入库流水汇总 · 多个格子的编号点左侧箭头展开</span>
+          <span>结存来自出入库流水汇总 · 多个格子的编号点左侧箭头展开 · 已出完的色号灰显，点结存数仍可查流水</span>
           <Pagination
             :total="total"
             :page="page"
@@ -831,4 +932,19 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 .sk-idle { color: var(--fui-warning-fg); }
 /* 供货商名可能很长，截断后悬停看全称 */
 .sk-supplier { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 已出完（结存 0）：整行灰显，色号徽标淡化；结存数仍是品牌色链接——它就是回查流水的入口 */
+.sk-table tbody tr.is-soldout td { color: var(--fui-text-3); }
+.sk-table tbody tr.is-soldout .batch { opacity: .6; }
+.sk-color-count { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.sk-soldout-more { margin-left: 4px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); cursor: default; }
+/* 已禁用：这批不会再到货。灰底小标签，跟在色号徽标后面 */
+.sk-off-tag {
+  display: inline-flex; align-items: center; height: 18px; margin-left: 4px; padding: 0 6px;
+  border-radius: var(--fui-radius-sm); background: var(--fui-neutral-bg-3); color: var(--fui-text-3);
+  font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap; vertical-align: middle;
+}
+/* 行尾的禁用 / 启用：平时淡，悬停行时才显眼 */
+.sk-row-act { font-size: var(--fui-fs-sm); opacity: .7; }
+.sk-table tbody tr:hover .sk-row-act { opacity: 1; }
+.sk-row-act:disabled { opacity: .4; cursor: default; }
 </style>

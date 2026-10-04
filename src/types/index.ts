@@ -649,6 +649,8 @@ export interface StockBalance {
   lastCostCents: number | null
   /** 停滞天数：距最近一次销售出库多少天，从没卖过的从第一笔流水算。结存不为正时为 null */
   idleDays: number | null
+  /** 已禁用：这批不会再到货，采购入库时不再列出。只有结存为 0 才能禁用 */
+  disabled: boolean
 }
 
 export interface StockMovement {
@@ -861,6 +863,11 @@ export interface StockBalanceFilters {
   onlyNegative?: boolean
   /** 只看呆滞库存（M6） */
   onlyStale?: boolean
+  /**
+   * 带上已出完（结存 0）的格子，回查流水用。'cells' = 有结存的编号连同它们已出完的色号；
+   * 'all' = 凡有过流水的格子都要。传了它 onlyNonZero 不再生效
+   */
+  soldOut?: 'cells' | 'all'
   /** 'goods' = 按编号分页，同一编号的格子不会被切到两页 */
   groupBy?: 'goods'
   page?: number
@@ -1039,6 +1046,10 @@ export interface StockBatch {
   qty: number
   /** 这批货现在放在哪个库位，空串 = 没记过 */
   location: string
+  /** 最近一次采购入库 / 盘点建账的日期，没有为空串。批次选择按它排 */
+  lastInDate: string
+  /** 已禁用（这批不会再到货）：批次选择里不列出；录入的色号撞上它时拦下，提示先启用 */
+  disabled: boolean
 }
 
 export interface PendingInboundGroup {

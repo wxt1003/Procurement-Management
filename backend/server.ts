@@ -64,6 +64,7 @@ import {
   countUsersWithPermission,
   getStockBalances,
   updateBatchLocation,
+  setBatchDisabled,
   getStockMovements,
   getStockStats,
   getUserPermissions,
@@ -782,6 +783,18 @@ async function routeProtectedRequest(
     sendJson(res, 200, {
       ok: true,
       data: updateBatchLocation(context.db, body?.goodsId, body?.colorCode, body?.warehouseId, body?.location),
+    })
+    return
+  }
+
+  // 台账上禁用 / 启用批次（这批不会再到货）。只拦入库，所以和改库位一样归「审核采购入库」
+  if (req.method === 'PUT' && pathname === '/api/stock/batch-disabled') {
+    const user = requireAuth(req)
+    assertPermission(context.db, user.id, PERMISSION_KEYS.STOCK_INBOUND_APPROVE)
+    const body = await readJsonBody(req)
+    sendJson(res, 200, {
+      ok: true,
+      data: setBatchDisabled(context.db, body?.goodsId, body?.colorCode, body?.warehouseId, body?.disabled, user.id),
     })
     return
   }

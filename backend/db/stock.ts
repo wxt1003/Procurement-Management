@@ -113,6 +113,8 @@ export interface StockBalance {
    * 只对结存为正的格子有意义（负库存、零库存谈不上占压），其余为 null
    */
   idleDays: number | null
+  /** 已禁用：这批不会再到货，入库时不再列出（见 schema.ts 的 stock_batch_disabled） */
+  disabled: boolean
 }
 
 /*
@@ -129,9 +131,30 @@ export const IDLE_SINCE_SQL = `COALESCE(
      AND idle_m.warehouse_id = b.warehouse_id)
 )`
 
+/*
+ * 带上已出完格子时的格子来源：结存表原样 + 「有流水、结存表里没有行」的格子（结存归零时
+ * refreshStockBalance 会删行，见那里的注释）。补上的格子 qty = 0，最后变动取最后一笔流水的时间。
+ * 只从流水补，不从商品档案补——从没进过货的档案不该冒出来。
+ */
+const CELLS_WITH_SOLD_OUT_SQL = `
+  SELECT goods_id, color_code, warehouse_id, qty, updated_at FROM stock_balances
+  UNION ALL
+  SELECT m.goods_id, m.color_code, m.warehouse_id, 0, MAX(m.created_at)
+  FROM stock_movements m
+  WHERE NOT EXISTS (
+    SELECT 1 FROM stock_balances x
+    WHERE x.goods_id = m.goods_id AND x.color_code = m.color_code AND x.warehouse_id = m.warehouse_id
+  )
+  GROUP BY m.goods_id, m.color_code, m.warehouse_id`
+
 export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters = {}) {
   const where: string[] = ['1=1']
   const params: unknown[] = []
+  const soldOut = filters.soldOut === 'cells' || filters.soldOut === 'all' ? filters.soldOut : undefined
+  const fromSql = soldOut ? `(${CELLS_WITH_SOLD_OUT_SQL}) b` : 'stock_balances b'
+  /** 仓库 / 色号范围：既筛格子，也决定 soldOut='cells' 下哪些编号算「有结存」 */
+  const scopeSql: string[] = []
+  const scopeParams: unknown[] = []
 
   if (filters.code) {
     where.push('g.code LIKE ?')
@@ -162,22 +185,30 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
   }
   const warehouseId = readPositiveNumber(filters.warehouseId)
   if (warehouseId) {
-    where.push('b.warehouse_id = ?')
-    params.push(warehouseId)
+    scopeSql.push('{t}.warehouse_id = ?')
+    scopeParams.push(warehouseId)
   }
   if (filters.colorScope === 'df') {
-    where.push('b.color_code = ?')
-    params.push(DEFAULT_COLOR_CODE)
+    scopeSql.push('{t}.color_code = ?')
+    scopeParams.push(DEFAULT_COLOR_CODE)
   } else if (filters.colorScope === 'batch') {
-    where.push('b.color_code <> ?')
-    params.push(DEFAULT_COLOR_CODE)
+    scopeSql.push('{t}.color_code <> ?')
+    scopeParams.push(DEFAULT_COLOR_CODE)
   }
+  const scopeOn = (alias: string) => scopeSql.map(s => s.split('{t}').join(alias))
+  where.push(...scopeOn('b'))
+  params.push(...scopeParams)
+
   if (readBoolean(filters.onlyStale)) {
     where.push(`b.qty > 0 AND ${IDLE_SINCE_SQL} <= ?`)
     params.push(staleCutoffDate(db))
   } else if (readBoolean(filters.onlyNegative)) {
     where.push('b.qty < 0')
-  } else if (readBoolean(filters.onlyNonZero, true)) {
+  } else if (soldOut === 'cells') {
+    // 在同一仓库 / 色号范围内有结存的编号才出现；它名下已出完的色号跟着出来
+    where.push(`b.goods_id IN (SELECT nz.goods_id FROM stock_balances nz WHERE ${['nz.qty <> 0', ...scopeOn('nz')].join(' AND ')})`)
+    params.push(...scopeParams)
+  } else if (!soldOut && readBoolean(filters.onlyNonZero, true)) {
     // 默认只看有结存的：全量展示会把 2800 多条零结存档案倒出来，真正在库的反而被淹掉
     where.push('b.qty <> 0')
   }
@@ -192,6 +223,7 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
       w.name AS warehouse_name,
       COALESCE(s.name, '') AS supplier_name,
       COALESCE(l.location, '') AS location,
+      (dis.goods_id IS NOT NULL) AS disabled,
       (
         SELECT m.cost_cents FROM stock_movements m
         WHERE m.goods_id = b.goods_id AND m.color_code = b.color_code
@@ -199,17 +231,19 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
         ORDER BY m.date DESC, m.id DESC LIMIT 1
       ) AS last_cost_cents,
       ${IDLE_SINCE_SQL} AS idle_since
-    FROM stock_balances b
+    FROM ${fromSql}
     JOIN goods g ON g.id = b.goods_id
     LEFT JOIN suppliers s ON s.id = g.supplier_id
     LEFT JOIN warehouses w ON w.id = b.warehouse_id
     LEFT JOIN stock_batch_locations l
       ON l.goods_id = b.goods_id AND l.color_code = b.color_code AND l.warehouse_id = b.warehouse_id
+    LEFT JOIN stock_batch_disabled dis
+      ON dis.goods_id = b.goods_id AND dis.color_code = b.color_code AND dis.warehouse_id = b.warehouse_id
     WHERE ${whereSql}${extraWhere}
-    ORDER BY g.code, b.goods_id, b.warehouse_id, b.color_code`
+    ORDER BY g.code, b.goods_id, (b.qty = 0), b.warehouse_id, b.color_code`
   const countSql = `
     SELECT COUNT(*) AS total, COUNT(DISTINCT b.goods_id) AS goods_total
-    FROM stock_balances b
+    FROM ${fromSql}
     JOIN goods g ON g.id = b.goods_id
     LEFT JOIN suppliers s ON s.id = g.supplier_id
     WHERE ${whereSql}`
@@ -222,7 +256,7 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
     if (filters.groupBy === 'goods') {
       // 先按编号分页，再取这些编号的全部格子：同一编号的色号不会被切到两页
       const ids = (db.prepare(`
-        SELECT b.goods_id FROM stock_balances b
+        SELECT b.goods_id FROM ${fromSql}
         JOIN goods g ON g.id = b.goods_id
         LEFT JOIN suppliers s ON s.id = g.supplier_id
         WHERE ${whereSql}
@@ -281,6 +315,7 @@ function rowToStockBalance(row: Record<string, unknown>): StockBalance {
     location: String(row.location ?? ''),
     lastCostCents: row.last_cost_cents == null ? null : Number(row.last_cost_cents),
     idleDays: idleDaysSince(row.idle_since, Number(row.qty ?? 0)),
+    disabled: Number(row.disabled ?? 0) === 1,
   }
 }
 
@@ -883,12 +918,13 @@ export function normalizeColorCode(value: unknown, db?: AppDatabase): string {
  * 结存的主键区分大小写，录入时写 a2、库存里是 A2，不对齐就会多出一个
  * 实际上是同一批的格子。只忽略大小写，不做「2 ≈ AM2」这类模糊合并——
  * 那种要人拍板，由审核界面提示、审核人自己选。
+ * 已出完的批次也算：补货回到原批次时要沿用它原来的写法，否则流水里会出现两种写法。
  */
 export function resolveBatchColorCode(db: AppDatabase, goodsId: number, warehouseId: number, colorCode: unknown): string {
   const code = normalizeColorCode(colorCode, db)
   if (!(goodsId > 0)) return code
   const hit = db.prepare(`
-    SELECT color_code FROM stock_balances
+    SELECT color_code FROM (${CELLS_WITH_SOLD_OUT_SQL})
     WHERE goods_id = ? AND warehouse_id = ? AND color_code = ? COLLATE NOCASE
     ORDER BY (color_code = ?) DESC, qty DESC
     LIMIT 1
@@ -901,24 +937,51 @@ export interface StockBatch {
   qty: number
   /** 这批货现在放在哪个库位，空串 = 没记过 */
   location: string
+  /** 最近一次采购入库 / 盘点建账的日期；补货多半补最近进过的那几批，批次选择按它排。没有为空串 */
+  lastInDate: string
+  /**
+   * 已禁用。仍然返回（而不是直接滤掉），界面才能在录入的色号撞上它时说清楚
+   * 「这批已禁用」，而不是悄悄当成新批次——同一个色号新建不了，会并进禁用的那一格
+   */
+  disabled: boolean
 }
 
-/** 一次取出多个商品在某仓库的全部批次，给入库审核的批次选择用 */
+/**
+ * 一次取出多个商品在某仓库的全部批次，给入库审核的批次选择用。
+ * 含已出完（结存 0）的批次：补货回到原批次是常事，弹窗里没有它，审核人就只能新建一个（2026-10-04 用户定）。
+ */
 export function getBatchesByGoods(db: AppDatabase, goodsIds: number[], warehouseId: number): Map<number, StockBatch[]> {
   const result = new Map<number, StockBatch[]>()
   const ids = [...new Set(goodsIds.filter(id => id > 0))]
   if (ids.length === 0) return result
   const rows = db.prepare(`
-    SELECT b.goods_id, b.color_code, b.qty, COALESCE(l.location, '') AS location
-    FROM stock_balances b
+    SELECT
+      b.goods_id, b.color_code, b.qty, COALESCE(l.location, '') AS location,
+      (dis.goods_id IS NOT NULL) AS disabled,
+      (
+        SELECT MAX(m.date) FROM stock_movements m
+        WHERE m.goods_id = b.goods_id AND m.color_code = b.color_code AND m.warehouse_id = b.warehouse_id
+          AND m.type IN ('PURCHASE_IN', 'OPENING')
+      ) AS last_in_date
+    FROM (${CELLS_WITH_SOLD_OUT_SQL}) b
     LEFT JOIN stock_batch_locations l
       ON l.goods_id = b.goods_id AND l.color_code = b.color_code AND l.warehouse_id = b.warehouse_id
+    LEFT JOIN stock_batch_disabled dis
+      ON dis.goods_id = b.goods_id AND dis.color_code = b.color_code AND dis.warehouse_id = b.warehouse_id
     WHERE b.warehouse_id = ? AND b.goods_id IN (SELECT value FROM json_each(?))
-    ORDER BY b.goods_id, b.qty DESC, b.color_code
-  `).all(warehouseId, JSON.stringify(ids)) as Array<{ goods_id: number; color_code: string; qty: number; location: string }>
+    ORDER BY b.goods_id, (b.qty = 0), last_in_date DESC, b.color_code
+  `).all(warehouseId, JSON.stringify(ids)) as Array<{
+    goods_id: number; color_code: string; qty: number; location: string; disabled: number; last_in_date: string | null
+  }>
   for (const row of rows) {
     const list = result.get(row.goods_id) ?? []
-    list.push({ colorCode: row.color_code, qty: roundQty(Number(row.qty)), location: String(row.location ?? '') })
+    list.push({
+      colorCode: row.color_code,
+      qty: roundQty(Number(row.qty)),
+      location: String(row.location ?? ''),
+      lastInDate: String(row.last_in_date ?? ''),
+      disabled: Number(row.disabled) === 1,
+    })
     result.set(row.goods_id, list)
   }
   return result
@@ -960,7 +1023,7 @@ export function updateBatchLocation(
   if (!gid || !wid || !color) throw createValidationError('请指定要调整库位的批次')
   const batch = db.prepare(`
     SELECT g.code, COALESCE(l.location, '') AS location
-    FROM stock_balances b
+    FROM (${CELLS_WITH_SOLD_OUT_SQL}) b
     JOIN goods g ON g.id = b.goods_id
     LEFT JOIN stock_batch_locations l
       ON l.goods_id = b.goods_id AND l.color_code = b.color_code AND l.warehouse_id = b.warehouse_id
@@ -987,4 +1050,62 @@ export function updateBatchLocation(
     'goods',
   )
   return clean
+}
+
+/* ── 禁用批次 ─────────────────────────────────────────────── */
+
+export function isBatchDisabled(db: AppDatabase, goodsId: number, colorCode: string, warehouseId: number): boolean {
+  return Boolean(db.prepare(`
+    SELECT 1 FROM stock_batch_disabled WHERE goods_id = ? AND color_code = ? AND warehouse_id = ?
+  `).get(goodsId, colorCode, warehouseId))
+}
+
+/**
+ * 禁用 / 启用一个批次（编号 × 色号 × 仓库一格）。禁用 =「这批不会再到货了」：
+ * 采购入库审核时不再列出它，撞上了拒绝过账；剩余库存的销售、退货、盘点照常。
+ * **只能禁用结存为 0 的**（2026-10-04 用户定）——还有货就说明这批还在用。
+ * 启用不限。只改状态、不动数量，所以不写流水，只记操作日志。
+ */
+export function setBatchDisabled(
+  db: AppDatabase,
+  goodsId: unknown,
+  colorCode: unknown,
+  warehouseId: unknown,
+  disabled: unknown,
+  operatorId = 0,
+): boolean {
+  const gid = readPositiveNumber(goodsId)
+  const wid = readPositiveNumber(warehouseId)
+  const color = String(colorCode ?? '').trim()
+  if (!gid || !wid || !color) throw createValidationError('请指定要禁用的批次')
+  const batch = db.prepare(`
+    SELECT g.code, b.qty, w.name AS warehouse_name
+    FROM (${CELLS_WITH_SOLD_OUT_SQL}) b
+    JOIN goods g ON g.id = b.goods_id
+    LEFT JOIN warehouses w ON w.id = b.warehouse_id
+    WHERE b.goods_id = ? AND b.color_code = ? AND b.warehouse_id = ?
+  `).get(gid, color, wid) as { code: string; qty: number; warehouse_name: string | null } | undefined
+  if (!batch) throw createValidationError('这个批次没有出入库记录')
+
+  const want = readBoolean(disabled)
+  if (want === isBatchDisabled(db, gid, color, wid)) return want
+  const label = displayColorCode(db, color)
+  if (want) {
+    const qty = roundQty(Number(batch.qty))
+    if (qty !== 0) throw createValidationError(`批次「${label}」还有结存 ${qty}，结存为 0 才能禁用`)
+    db.prepare(`
+      INSERT INTO stock_batch_disabled (goods_id, color_code, warehouse_id, operator_id, disabled_at)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(gid, color, wid, operatorId, nowLocal())
+  } else {
+    db.prepare('DELETE FROM stock_batch_disabled WHERE goods_id = ? AND color_code = ? AND warehouse_id = ?')
+      .run(gid, color, wid)
+  }
+  writeLog(
+    db,
+    `${want ? '禁用' : '启用'}批次：<strong>${escapeHtml(batch.code)}</strong> 色号 ${escapeHtml(label)}`
+      + `（${escapeHtml(batch.warehouse_name ?? '')}）`,
+    'goods',
+  )
+  return want
 }

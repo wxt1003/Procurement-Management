@@ -10,17 +10,22 @@
  * · 卡片头只有折叠箭头，不放全选框（单行、多行卡片样式一致）
  * · 库位选填，选项来自设置里的库位字典；不选就沿用所并入批次现在的库位。
  *   一车货多半放一处，卡片头有「全部放到…」一次设好
+ * · 批次选择（2026-10-04 重做，原型 batch-picker.html 方案 A）：一个编号会有十几、二十个批次，
+ *   输入框即搜索框、键盘可选；分「写法相似 / 在库 / 已出完」三组，已出完超过 5 个折叠；
+ *   每个批次带结存、库位、最近入库，在库的按最近入库排。已禁用的批次不列出，
+ *   录入的色号撞上它时拦下，弹窗里可一键启用
  *
  * 2026-09-28 按重做后的原型换版式：每车自带表头（不再全页共用一条），
  * 卡片头灰底，差异原因是整行的黄色通栏（选项是胶囊），收货差异右对齐，每行末尾「到进货记录修改」。
  */
-import { computed, nextTick, reactive } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import { formatMoney } from '../../utils/money'
 import {
   DIFF_REASONS,
   alignBatch,
+  batchKey,
   batchStateOf,
   checkGroup,
   checkLine,
@@ -29,11 +34,12 @@ import {
   formatCost,
   inheritedLocation,
   isCostAdjusted,
+  isSimilarBatch,
   lineAmount,
   type InboundLineDraft,
   type InboundReceipt,
 } from '../../domain/inboundReview'
-import type { PendingInboundGroup, PendingInboundLine } from '../../types'
+import type { PendingInboundGroup, PendingInboundLine, StockBatch } from '../../types'
 import { DF_CODE, useColorLabel } from '../../composables/useColorLabel'
 
 const { colorLabel, toColorCode, dfLabel } = useColorLabel()
@@ -56,6 +62,8 @@ const emit = defineEmits<{
   openOrder: [orderId: number]
   /** 录错了到进货管理改 */
   editRecord: [recordId: number]
+  /** 录入的色号撞上了已禁用的批次，审核人在弹窗里点了「启用」 */
+  enableBatch: [line: PendingInboundLine, colorCode: string]
 }>()
 
 const router = useRouter()
@@ -84,9 +92,12 @@ const badges = computed(() => {
     const state = checkLine(line, props.draftOf(line), props.canViewCost)
     return state.error || state.diff !== 0
   }).length
-  const newCount = lines.value.filter(line => batchStateOf(line.batches, props.draftOf(line).batch).kind === 'new').length
+  const kinds = lines.value.map(line => batchStateOf(line.batches, props.draftOf(line).batch).kind)
+  const newCount = kinds.filter(kind => kind === 'new').length
+  const offCount = kinds.filter(kind => kind === 'disabled').length
   const adjusted = props.canViewCost && lines.value.some(line => isCostAdjusted(line, props.draftOf(line)))
   if (diffCount) list.push({ text: `${diffCount} 行有差异`, tone: 'warn' })
+  if (offCount) list.push({ text: `${offCount} 行批次已禁用`, tone: 'warn' })
   if (newCount) list.push({ text: `${newCount} 个新批次`, tone: 'warn' })
   if (adjusted) list.push({ text: '单价有调整', tone: 'brand' })
   return list
@@ -108,7 +119,10 @@ function batchInfo(line: PendingInboundLine) {
   const entered = toColorCode(line.colorCode) || DF_CODE
   return {
     merge: state.kind === 'merge' ? state : null,
+    disabled: state.kind === 'disabled' ? state.colorCode : '',
     suggest: state.kind === 'new' ? state.suggest : '',
+    /** 不含已禁用的 */
+    activeCount: line.batches.filter(batch => !batch.disabled).length,
     /** 审核人改过批次时，显示录入时填的是什么 */
     changedFrom: alignBatch(line.batches, entered) !== alignBatch(line.batches, draft.batch) ? entered : '',
   }
@@ -170,22 +184,160 @@ function onCostBlur(line: PendingInboundLine) {
   if (draft.costPrice.trim() !== '' && Number.isFinite(value) && value >= 0) draft.costPrice = formatCost(value)
 }
 
-/* ── 批次下拉 ───────────────────────────────────────────────
-   fixed 定位 + Teleport 到 body，不然会被卡片的 overflow 裁掉 */
-const pop = reactive({ visible: false, top: 0, left: 0, line: null as PendingInboundLine | null })
+/* ── 批次选择 ───────────────────────────────────────────────
+   fixed 定位 + Teleport 到 body，不然会被卡片的 overflow 裁掉。
+   打开时不筛选（输入框里是录入时的色号，全选状态）；一打字才按写法筛（不分大小写，忽略空格 / 横线）。 */
+const pop = reactive({
+  visible: false,
+  top: 0,
+  left: 0,
+  /** 下面放不下时往上翻，此时用 bottom 定位 */
+  bottom: null as number | null,
+  /** 列表区最高多少 px：按弹层这一侧剩下的空间算，往上翻时也不会顶出窗口 */
+  listMax: 360,
+  line: null as PendingInboundLine | null,
+  /** 用户打过字才筛选 */
+  dirty: false,
+  /** 键盘高亮的是 popModel.flat 里的第几项 */
+  hl: 0,
+  /** 已出完的批次折叠时，点了「展开」 */
+  showZero: false,
+})
+const popEl = ref<HTMLElement | null>(null)
 let hideTimer: ReturnType<typeof setTimeout> | undefined
+
+/** 已出完超过这么多个才折叠（2026-10-04 用户定） */
+const ZERO_FOLD_AT = 5
+const POP_WIDTH = 440
+/** 列表区最高 360px；页头 + 页脚约 80px */
+const POP_LIST_MAX = 360
+const POP_CHROME = 80
+const POP_MIN_LIST = 160
+
+type PopItem =
+  | { type: 'batch'; batch: StockBatch; current: boolean; similar: boolean; exact: boolean }
+  | { type: 'more'; count: number }
+  | { type: 'new'; code: string }
+  | { type: 'enable'; code: string }
+  | { type: 'restore'; code: string }
+interface PopGroup { title: string; count: number; items: PopItem[] }
+
+/** 在库的在前，再按最近入库倒序——补货多半补的是最近进过的那几批（2026-10-04 用户定） */
+function byRecent(a: StockBatch, b: StockBatch) {
+  return Number(b.qty !== 0) - Number(a.qty !== 0)
+    || b.lastInDate.localeCompare(a.lastInDate)
+    || a.colorCode.localeCompare(b.colorCode)
+}
+
+const popModel = computed(() => {
+  const line = pop.line
+  if (!line) return { top: [] as PopItem[], groups: [] as PopGroup[], bottom: [] as PopItem[], flat: [] as PopItem[], total: 0, active: 0, filter: '' }
+  const draft = props.draftOf(line)
+  const state = batchStateOf(line.batches, draft.batch)
+  const current = state.kind === 'merge' ? state.colorCode : ''
+  // 已禁用的不列出；撞上了由顶上的「启用」一项说明
+  const visible = line.batches.filter(batch => !batch.disabled)
+  const typed = draft.batch.trim()
+  const filter = pop.dirty && typed ? typed : ''
+  const toItem = (batch: StockBatch, flags: { similar?: boolean; exact?: boolean } = {}): PopItem => ({
+    type: 'batch', batch, current: batch.colorCode === current, similar: Boolean(flags.similar), exact: Boolean(flags.exact),
+  })
+  const groups: PopGroup[] = []
+
+  if (filter) {
+    // 打字时只有一组：写法相同的第一，包含所打字的其次，写法相似的最后；已出完的也搜得到
+    const key = batchKey(filter)
+    const exact = visible.filter(batch => batchKey(batch.colorCode) === key)
+    const contains = visible
+      .filter(batch => !exact.includes(batch) && batchKey(batch.colorCode).includes(key))
+      .sort(byRecent)
+    const similar = visible
+      .filter(batch => !exact.includes(batch) && !contains.includes(batch) && isSimilarBatch(batch.colorCode, filter))
+      .sort(byRecent)
+    groups.push({
+      title: '匹配',
+      count: exact.length + contains.length + similar.length,
+      items: [
+        ...exact.map(batch => toItem(batch, { exact: true })),
+        ...contains.map(batch => toItem(batch)),
+        ...similar.map(batch => toItem(batch, { similar: true })),
+      ],
+    })
+  } else {
+    // 录入的是新色号、库存里有写法相似的：单独一组放最上面，回答「是不是同一批」
+    const similar = state.kind === 'new'
+      ? visible.filter(batch => isSimilarBatch(batch.colorCode, draft.batch)).sort(byRecent)
+      : []
+    if (similar.length) {
+      groups.push({ title: '写法相似，可能是同一批', count: similar.length, items: similar.map(batch => toItem(batch, { similar: true })) })
+    }
+    const rest = visible.filter(batch => !similar.includes(batch))
+    const active = rest.filter(batch => batch.qty !== 0).sort(byRecent)
+    const zero = rest.filter(batch => batch.qty === 0).sort(byRecent)
+    if (active.length) groups.push({ title: '在库', count: active.length, items: active.map(batch => toItem(batch)) })
+    if (zero.length) {
+      const fold = zero.length > ZERO_FOLD_AT && !pop.showZero && !zero.some(batch => batch.colorCode === current)
+      groups.push({
+        title: '已出完',
+        count: zero.length,
+        items: fold ? [{ type: 'more', count: zero.length }] : zero.map(batch => toItem(batch)),
+      })
+    }
+  }
+
+  const top: PopItem[] = []
+  if (state.kind === 'disabled') top.push({ type: 'enable', code: state.colorCode })
+  else if (state.kind === 'new') top.push({ type: 'new', code: typed || DF_CODE })
+  const entered = toColorCode(line.colorCode) || DF_CODE
+  const bottom: PopItem[] = alignBatch(line.batches, entered) !== alignBatch(line.batches, draft.batch)
+    ? [{ type: 'restore', code: entered }]
+    : []
+  return {
+    top,
+    groups,
+    bottom,
+    flat: [...top, ...groups.flatMap(group => group.items), ...bottom],
+    total: visible.length,
+    active: visible.filter(batch => batch.qty !== 0).length,
+    filter,
+  }
+})
+
+/** 默认高亮：写法相同的批次；没有就是顶上的「新建 / 启用」——所以 Enter 永远是「就按我打的」，↓ 才进列表改选 */
+function defaultHighlight() {
+  const flat = popModel.value.flat
+  const hit = flat.findIndex(item => item.type === 'batch' && (item.exact || (!pop.dirty && item.current)))
+  if (hit >= 0) return hit
+  return Math.max(0, flat.findIndex(item => item.type === 'new' || item.type === 'enable'))
+}
 
 function openBatchPop(event: FocusEvent, line: PendingInboundLine) {
   clearTimeout(hideTimer)
   const input = event.target as HTMLInputElement
   input.select()
+  pop.dirty = false
+  pop.showZero = false
   placePop(input, line)
+  pop.hl = defaultHighlight()
+  scrollHighlightIntoView()
 }
 
 function placePop(input: HTMLElement, line: PendingInboundLine) {
   const rect = input.getBoundingClientRect()
-  pop.top = rect.bottom + 4
-  pop.left = rect.left
+  const below = window.innerHeight - rect.bottom
+  // 下面放不下、而上面更宽裕时才往上翻
+  const above = rect.top
+  // 下面连最小高度都放不下、而上面更宽裕时才往上翻；两边都按剩下的空间限高
+  const flip = below - POP_CHROME - 12 < POP_MIN_LIST && above > below
+  const room = (flip ? above : below) - POP_CHROME - 12
+  pop.listMax = Math.max(POP_MIN_LIST, Math.min(POP_LIST_MAX, room))
+  if (flip) {
+    pop.bottom = window.innerHeight - rect.top + 4
+  } else {
+    pop.bottom = null
+    pop.top = rect.bottom + 4
+  }
+  pop.left = Math.max(8, Math.min(rect.left, window.innerWidth - POP_WIDTH - 12))
   pop.line = line
   pop.visible = true
 }
@@ -195,7 +347,10 @@ function onBatchInput(el: HTMLInputElement, line: PendingInboundLine) {
   // 只在整个值等于显示名称时换成 DF；其余原样保留（不在打字途中去空格，免得光标乱跳）
   const raw = el.value
   props.draftOf(line).batch = raw.trim() && toColorCode(raw) === DF_CODE ? DF_CODE : raw
+  pop.dirty = true
   placePop(el, line)
+  pop.hl = defaultHighlight()
+  scrollHighlightIntoView()
 }
 
 function closeBatchPop(line: PendingInboundLine) {
@@ -205,46 +360,76 @@ function closeBatchPop(line: PendingInboundLine) {
   hideTimer = setTimeout(() => { pop.visible = false }, 120)
 }
 
-const popOptions = computed(() => {
+/** 选中一项。返回 false = 只是展开了已出完，弹层还开着 */
+function chooseItem(index: number): boolean {
   const line = pop.line
-  if (!line) return { batches: [], selected: '', create: '', restore: '' }
-  const draft = props.draftOf(line)
-  const state = batchStateOf(line.batches, draft.batch)
-  const typed = draft.batch.trim() || DF_CODE
-  const entered = toColorCode(line.colorCode) || DF_CODE
-  return {
-    batches: line.batches,
-    selected: state.kind === 'merge' ? state.colorCode : '',
-    create: state.kind === 'new' ? typed : '',
-    restore: alignBatch(line.batches, entered) !== alignBatch(line.batches, draft.batch) ? entered : '',
+  const item = popModel.value.flat[index]
+  if (!line || !item) return false
+  if (item.type === 'more') {
+    pop.showZero = true
+    scrollHighlightIntoView()
+    return false
   }
-})
-
-function pickBatch(value: string) {
-  if (!pop.line) return
-  props.draftOf(pop.line).batch = value
+  if (item.type === 'enable') emit('enableBatch', line, item.code)
+  else props.draftOf(line).batch = item.type === 'batch' ? item.batch.colorCode : item.code
   pop.visible = false
-  ;(document.activeElement as HTMLElement | null)?.blur()
+  return true
 }
 
+/** 鼠标点选：选完离开输入框（键盘 Enter 则跳到下一行，见 onKeydown） */
+function pickBatch(index: number) {
+  if (chooseItem(index)) (document.activeElement as HTMLElement | null)?.blur()
+}
+
+/** 行内小字「库存有 A5？」：直接采纳建议的批次 */
 function adoptSuggestion(line: PendingInboundLine, value: string) {
   props.draftOf(line).batch = value
 }
+
+function scrollHighlightIntoView() {
+  void nextTick(() => popEl.value?.querySelector('.is-hl')?.scrollIntoView({ block: 'nearest' }))
+}
+
+function moveHighlight(step: number) {
+  const last = popModel.value.flat.length - 1
+  pop.hl = Math.max(0, Math.min(last, pop.hl + step))
+  scrollHighlightIntoView()
+}
+
+/** 色号里和输入相同的那一段加粗；忽略了空格横线、对不上原文时不标 */
+function highlightParts(code: string) {
+  const text = colorLabel(code)
+  const filter = popModel.value.filter
+  const at = filter ? text.toUpperCase().indexOf(batchKey(filter)) : -1
+  if (at < 0) return { before: text, hit: '', after: '' }
+  const end = at + batchKey(filter).length
+  return { before: text.slice(0, at), hit: text.slice(at, end), after: text.slice(end) }
+}
+
+const shortDate = (date: string) => (date ? date.slice(5) : '—')
 
 /* ── 键盘 ───────────────────────────────────────────────────
    Enter 跳到下一行同一列，Ctrl+Enter 入库这一车 */
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') { pop.visible = false; return }
+  const target = event.target as HTMLElement
+  const inBatch = target.dataset.field === 'batch' && pop.visible
+  if (inBatch && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+    event.preventDefault()
+    moveHighlight(event.key === 'ArrowDown' ? 1 : -1)
+    return
+  }
   if (event.key !== 'Enter') return
   if (event.ctrlKey || event.metaKey) {
     event.preventDefault()
     if (props.canApprove && !check.value.blocker && !props.busy) emit('approve')
     return
   }
-  const target = event.target as HTMLElement
   const field = target.dataset.field
   if (!field) return
   event.preventDefault()
+  // 批次格：先选中高亮的那一项；只是展开了已出完时停在这里
+  if (inBatch && !chooseItem(pop.hl)) return
   const all = [...document.querySelectorAll<HTMLInputElement>(`[data-field="${field}"]`)]
   const next = all[all.indexOf(target as HTMLInputElement) + 1]
   if (next) void nextTick(() => next.focus())
@@ -385,6 +570,14 @@ function onKeydown(event: KeyboardEvent) {
                 <FluentIcon name="arrow-right" :size="10" class="ok" />
                 并入 {{ colorLabel(batchInfo(line).merge!.colorCode) }} · 现有 {{ batchInfo(line).merge!.qty }}
               </template>
+              <template v-else-if="batchInfo(line).disabled">
+                <span class="off">批次 {{ colorLabel(batchInfo(line).disabled) }} 已禁用</span>
+                <template v-if="canApprove">
+                  ·
+                  <button type="button" class="linkbtn" @click="emit('enableBatch', line, batchInfo(line).disabled)">启用</button>
+                  或改批次
+                </template>
+              </template>
               <template v-else>
                 <span class="new">新批次</span>
                 <template v-if="canApprove && batchInfo(line).suggest">
@@ -394,7 +587,7 @@ function onKeydown(event: KeyboardEvent) {
                   </button>
                 </template>
                 <template v-else>
-                  · {{ line.batches.length ? `已有 ${line.batches.length} 个批次` : '库存里还没有这个编号' }}
+                  · {{ batchInfo(line).activeCount ? `已有 ${batchInfo(line).activeCount} 个批次` : '库存里还没有这个编号' }}
                 </template>
               </template>
             </span>
@@ -499,33 +692,89 @@ function onKeydown(event: KeyboardEvent) {
 
     <Teleport to="body">
       <div
-        v-if="pop.visible && pop.line" class="ir-batch-pop"
-        :style="{ top: `${pop.top}px`, left: `${pop.left}px` }"
+        v-if="pop.visible && pop.line" ref="popEl" class="ir-batch-pop"
+        :style="pop.bottom == null ? { top: `${pop.top}px`, left: `${pop.left}px` } : { bottom: `${pop.bottom}px`, left: `${pop.left}px` }"
         @mousedown.prevent
       >
-        <div class="ir-batch-pop__head">{{ pop.line.code }} 在库存里的批次</div>
-        <template v-if="popOptions.batches.length">
-          <button
-            v-for="batch in popOptions.batches" :key="batch.colorCode" type="button"
-            class="ir-batch-pop__opt" :class="{ 'is-sel': batch.colorCode === popOptions.selected }"
-            @click="pickBatch(batch.colorCode)"
-          >
-            <b>{{ colorLabel(batch.colorCode) }}</b><span>并入这批</span><span class="qty">{{ batch.qty }}</span>
-          </button>
-        </template>
-        <div v-else class="ir-batch-pop__empty">这个编号在库存里还没有任何批次</div>
-        <template v-if="popOptions.create">
-          <div class="ir-batch-pop__sep" />
-          <button type="button" class="ir-batch-pop__opt" @click="pickBatch(popOptions.create)">
-            <b>{{ colorLabel(popOptions.create) }}</b><span>新建批次</span>
-          </button>
-        </template>
-        <template v-if="popOptions.restore">
-          <div class="ir-batch-pop__sep" />
-          <button type="button" class="ir-batch-pop__opt" @click="pickBatch(popOptions.restore)">
-            <b>{{ colorLabel(popOptions.restore) }}</b><span>改回录入时的色号</span>
-          </button>
-        </template>
+        <div class="ir-batch-pop__head">
+          <b>{{ pop.line.code }}</b>
+          <span>的批次 · 共 {{ popModel.total }} 个 · 在库 {{ popModel.active }}</span>
+          <span v-if="popModel.filter" class="ir-batch-pop__filter">筛选「{{ colorLabel(popModel.filter) }}」</span>
+        </div>
+
+        <div class="ir-batch-pop__scroll" :style="{ maxHeight: `${pop.listMax}px` }">
+          <!-- 顶上：撞上了禁用批次 → 启用；没有写法相同的批次 → 新建。默认高亮，Enter =「就按我打的」 -->
+          <template v-for="item in popModel.top" :key="item.type">
+            <button
+              type="button" class="ir-batch-pop__act"
+              :class="[`is-${item.type}`, { 'is-hl': popModel.flat.indexOf(item) === pop.hl }]"
+              @click="pickBatch(popModel.flat.indexOf(item))"
+            >
+              <template v-if="item.type === 'enable'">
+                <span class="ico">⊘</span>
+                <span>批次 <b>{{ colorLabel(item.code) }}</b> 已禁用（不会再到货）</span>
+                <span class="go">启用并入这批</span>
+              </template>
+              <template v-else-if="item.type === 'new'">
+                <span class="ico">＋</span><span>新建批次 <b>{{ colorLabel(item.code) }}</b></span>
+              </template>
+            </button>
+          </template>
+          <div v-if="popModel.top.length" class="ir-batch-pop__sep" />
+
+          <div v-if="popModel.total === 0" class="ir-batch-pop__empty">这个编号在库存里还没有任何批次，入库后会新建</div>
+          <template v-else>
+            <div class="ir-batch-pop__cols">
+              <span>色号</span><span class="r">结存</span><span>库位</span><span class="r">最近入库</span>
+            </div>
+            <template v-for="group in popModel.groups" :key="group.title">
+              <div class="ir-batch-pop__grp">{{ group.title }}<span>{{ group.count }}</span></div>
+              <div v-if="group.items.length === 0" class="ir-batch-pop__empty">没有写法相近的批次</div>
+              <template v-for="item in group.items" :key="item.type === 'batch' ? item.batch.colorCode : item.type">
+                <button
+                  v-if="item.type === 'more'" type="button"
+                  class="ir-batch-pop__act is-more" :class="{ 'is-hl': popModel.flat.indexOf(item) === pop.hl }"
+                  @click="pickBatch(popModel.flat.indexOf(item))"
+                >
+                  <span class="ico">▸</span><span>展开已出完的 {{ item.count }} 个批次</span>
+                </button>
+                <button
+                  v-else-if="item.type === 'batch'" type="button" class="ir-batch-pop__opt"
+                  :class="{
+                    'is-hl': popModel.flat.indexOf(item) === pop.hl,
+                    'is-sel': item.current,
+                    'is-zero': item.batch.qty === 0,
+                  }"
+                  @click="pickBatch(popModel.flat.indexOf(item))"
+                >
+                  <span class="c">
+                    <span>{{ highlightParts(item.batch.colorCode).before }}<mark>{{ highlightParts(item.batch.colorCode).hit }}</mark>{{ highlightParts(item.batch.colorCode).after }}</span>
+                    <span v-if="item.current" class="badge is-cur">当前</span>
+                    <span v-else-if="item.similar" class="badge is-sim">相似</span>
+                  </span>
+                  <span class="q">{{ item.batch.qty }}</span>
+                  <span class="l">{{ item.batch.location || '—' }}</span>
+                  <span class="d">{{ shortDate(item.batch.lastInDate) }}</span>
+                </button>
+              </template>
+            </template>
+          </template>
+
+          <template v-for="item in popModel.bottom" :key="item.type">
+            <div class="ir-batch-pop__sep" />
+            <button
+              v-if="item.type === 'restore'" type="button"
+              class="ir-batch-pop__act" :class="{ 'is-hl': popModel.flat.indexOf(item) === pop.hl }"
+              @click="pickBatch(popModel.flat.indexOf(item))"
+            >
+              <span class="ico">↺</span><span>改回录入时的 <b>{{ colorLabel(item.code) }}</b></span>
+            </button>
+          </template>
+        </div>
+
+        <div class="ir-batch-pop__foot">
+          <span>↑↓ 选择</span><span>Enter 确定并跳下一行</span><span>Esc 关闭</span><span class="sp">打字筛选</span>
+        </div>
       </div>
     </Teleport>
   </section>
@@ -674,6 +923,7 @@ function onKeydown(event: KeyboardEvent) {
 .sub--flush { padding: 0; display: block; text-overflow: ellipsis; }
 .sub .ok { color: var(--fui-success-fg); }
 .sub .new { color: var(--fui-warning-fg); font-weight: 600; }
+.sub .off { color: var(--fui-danger-fg); font-weight: 600; }
 .linkbtn {
   border: none; background: transparent; padding: 0; cursor: pointer;
   font-family: inherit; font-size: 11px; font-weight: 600; color: var(--fui-brand);
@@ -742,23 +992,74 @@ function onKeydown(event: KeyboardEvent) {
 
 <!-- 批次下拉 Teleport 到 body，scoped 样式够不着，单独一段 -->
 <style>
+/* 原型 specs/002-inventory/prototypes/batch-picker.html 方案 A。四列：色号 · 结存 · 库位 · 最近入库 */
 .ir-batch-pop {
-  position: fixed; z-index: 1200; width: 240px; padding: 4px;
+  position: fixed; z-index: 1200; width: 440px;
+  display: flex; flex-direction: column; overflow: hidden;
   background: var(--fui-neutral-bg-1);
-  border: 1px solid var(--fui-stroke-2); border-radius: 6px;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg);
   box-shadow: var(--fui-shadow-flyout);
-  font-size: 12.5px;
+  font-size: var(--fui-fs-base); color: var(--fui-text-2);
 }
-.ir-batch-pop__head { padding: 5px 8px 4px; font-size: 11px; font-weight: 600; color: var(--fui-text-3); }
+.ir-batch-pop__head {
+  display: flex; align-items: center; gap: 4px; padding: 8px 12px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-3); white-space: nowrap;
+}
+.ir-batch-pop__head b { font-family: var(--fui-font-number); color: var(--fui-text-1); }
+.ir-batch-pop__filter { margin-left: auto; color: var(--fui-brand); }
+.ir-batch-pop__scroll { overflow-y: auto; padding: 4px; }
+.ir-batch-pop__foot {
+  display: flex; gap: 12px; padding: 6px 12px;
+  border-top: 1px solid var(--fui-stroke-subtle); background: var(--fui-neutral-bg-2);
+  font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap;
+}
+.ir-batch-pop__foot .sp { margin-left: auto; }
+
+.ir-batch-pop__cols,
+.ir-batch-pop__opt { display: grid; grid-template-columns: 1fr 56px 72px 64px; align-items: center; column-gap: 12px; }
+.ir-batch-pop__cols { padding: 4px 8px 2px; font-size: var(--fui-fs-xs); color: var(--fui-text-disabled); }
+.ir-batch-pop__cols .r { text-align: right; }
+.ir-batch-pop__grp { display: flex; gap: 6px; padding: 8px 8px 4px; font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-text-3); }
+.ir-batch-pop__grp span { font-weight: 400; }
+
 .ir-batch-pop__opt {
-  display: flex; align-items: center; gap: 8px; width: 100%;
-  padding: 6px 8px; border: none; border-radius: 4px; background: transparent;
-  font-family: inherit; font-size: 12.5px; color: var(--fui-text-2); text-align: left; cursor: pointer;
+  width: 100%; height: 32px; padding: 0 8px;
+  border: none; border-radius: var(--fui-radius-md); background: transparent;
+  font: inherit; color: var(--fui-text-2); text-align: left; cursor: pointer;
 }
-.ir-batch-pop__opt:hover { background: var(--fui-neutral-hover); }
-.ir-batch-pop__opt b { min-width: 44px; font-family: var(--fui-font-number); color: var(--fui-text-1); }
-.ir-batch-pop__opt.is-sel b { color: var(--fui-brand); }
-.ir-batch-pop__opt .qty { margin-left: auto; font-family: var(--fui-font-number); color: var(--fui-text-3); }
-.ir-batch-pop__sep { height: 1px; margin: 4px 2px; background: var(--fui-stroke-subtle); }
-.ir-batch-pop__empty { padding: 6px 8px; font-size: 12px; color: var(--fui-text-3); }
+.ir-batch-pop__opt:hover, .ir-batch-pop__opt.is-hl { background: var(--fui-neutral-hover); }
+.ir-batch-pop__opt .c { display: flex; align-items: center; gap: 6px; min-width: 0; font-family: var(--fui-font-number); font-weight: 600; color: var(--fui-text-1); }
+.ir-batch-pop__opt .c mark { background: none; color: var(--fui-brand); font-weight: 600; }
+.ir-batch-pop__opt .q { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; color: var(--fui-text-1); }
+.ir-batch-pop__opt .l,
+.ir-batch-pop__opt .d { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.ir-batch-pop__opt .d { text-align: right; font-family: var(--fui-font-number); }
+.ir-batch-pop__opt.is-zero .c,
+.ir-batch-pop__opt.is-zero .q { color: var(--fui-text-3); }
+.ir-batch-pop__opt.is-sel .c { color: var(--fui-brand); }
+.ir-batch-pop__opt .badge {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--fui-radius-sm);
+  font-family: var(--fui-font-base); font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap;
+}
+.ir-batch-pop__opt .badge.is-cur { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.ir-batch-pop__opt .badge.is-sim { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+
+/* 动作行：新建 / 启用（顶上）、展开已出完、改回录入时的（底下） */
+.ir-batch-pop__act {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px;
+  border: none; border-radius: var(--fui-radius-md); background: transparent;
+  font: inherit; color: var(--fui-text-2); text-align: left; cursor: pointer; white-space: nowrap;
+}
+.ir-batch-pop__act:hover, .ir-batch-pop__act.is-hl { background: var(--fui-neutral-hover); }
+.ir-batch-pop__act b { font-family: var(--fui-font-number); color: var(--fui-text-1); }
+.ir-batch-pop__act .ico { width: 16px; text-align: center; color: var(--fui-text-3); }
+.ir-batch-pop__act.is-new .ico,
+.ir-batch-pop__act.is-new b { color: var(--fui-warning-fg); }
+.ir-batch-pop__act.is-enable .ico,
+.ir-batch-pop__act.is-enable b { color: var(--fui-danger-fg); }
+.ir-batch-pop__act.is-enable .go { margin-left: auto; font-weight: 600; color: var(--fui-brand); }
+.ir-batch-pop__act.is-more { height: 28px; font-size: var(--fui-fs-sm); color: var(--fui-brand); }
+.ir-batch-pop__sep { height: 1px; margin: 4px; background: var(--fui-stroke-subtle); }
+.ir-batch-pop__empty { padding: 12px 8px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 </style>
