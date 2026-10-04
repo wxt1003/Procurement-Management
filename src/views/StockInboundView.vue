@@ -521,7 +521,7 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
 <style scoped src="../components/stock/stock-page.css"></style>
 <style scoped>
 /* 指标条上的补充说明（积压天数 / 今日到货） */
-.sk-chip-note { font-size: 11px; font-weight: 500; }
+.sk-chip-note { font-size: var(--fui-fs-xs); font-weight: 500; }
 .sk-chip-note.is-warn { color: var(--fui-warning-fg); }
 .sk-chip-note.is-ok { color: var(--fui-success-fg); }
 .sk-chip-value.is-warn { color: var(--fui-warning-fg); }
@@ -531,51 +531,51 @@ useDataSyncRefresh(['purchases', 'stock', 'settings'], async () => { await load(
 .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .notice {
   display: flex; align-items: flex-start; gap: 8px;
-  padding: 9px 14px; border-radius: var(--fui-radius-lg, 8px);
+  padding: 10px 12px; border-radius: var(--fui-radius-lg, 8px);
   border: 1px solid var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg);
-  font-size: 12.5px; line-height: 1.6;
+  font-size: var(--fui-fs-sm); line-height: 1.6;
 }
 
 /* 按到货日期分段 */
 .section { display: flex; flex-direction: column; gap: 10px; }
-.day { display: flex; align-items: center; gap: 10px; margin-top: 4px; font-size: 12px; color: var(--fui-text-3); }
+.day { display: flex; align-items: center; gap: 10px; margin-top: 4px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .day b { color: var(--fui-text-1); font-weight: 600; }
 .day::after { content: ''; flex: 1; height: 1px; background: var(--fui-stroke-2); }
 .age {
-  padding: 1px 6px; border-radius: 3px;
+  padding: 0 6px; border-radius: var(--fui-radius-sm);
   background: var(--fui-warning-bg); color: var(--fui-warning-fg);
-  font-size: 11px; font-weight: 600;
+  font-size: var(--fui-fs-xs); font-weight: 600;
 }
 
 /* ── 空状态 ── */
 .empty {
   display: flex; flex-direction: column; align-items: center; gap: 6px;
-  padding: 44px 24px 36px;
+  padding: 48px 24px 32px;
   background: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg, 8px);
-  color: var(--fui-text-3); font-size: 12.5px; text-align: center;
+  color: var(--fui-text-3); font-size: var(--fui-fs-sm); text-align: center;
 }
-.empty strong { margin-top: 4px; font-size: 15px; font-weight: 600; color: var(--fui-text-1); }
+.empty strong { margin-top: 4px; font-size: var(--fui-fs-lg); font-weight: 600; color: var(--fui-text-1); }
 .empty b { color: var(--fui-text-1); }
 .empty-ok { color: var(--fui-success-fg); }
 .pickup {
   display: inline-flex; align-items: center; gap: 12px; margin-top: 16px;
-  padding: 10px 14px; border-radius: 6px; text-align: left;
+  padding: 10px 12px; border-radius: var(--fui-radius-md); text-align: left;
   background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2); color: var(--fui-text-3);
 }
-.pickup > div { display: flex; flex-direction: column; gap: 1px; font-size: 11.5px; }
-.pickup > div > b { font-size: 12.5px; }
-.legacy { max-width: 560px; margin-top: 12px; font-size: 11.5px; line-height: 1.7; }
+.pickup > div { display: flex; flex-direction: column; gap: 2px; font-size: var(--fui-fs-sm); }
+.pickup > div > b { font-size: var(--fui-fs-base); }
+.legacy { max-width: 560px; margin-top: 12px; font-size: var(--fui-fs-sm); line-height: 1.7; }
 
 .footnote {
-  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-  margin: 0; font-size: 11.5px; color: var(--fui-text-3);
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin: 0; font-size: var(--fui-fs-sm); color: var(--fui-text-3);
 }
 kbd {
-  display: inline-block; min-width: 18px; height: 18px; padding: 0 5px; line-height: 16px;
-  border: 1px solid var(--fui-stroke-1); border-bottom-width: 2px; border-radius: 4px;
+  display: inline-block; min-width: 18px; height: 18px; padding: 0 4px; line-height: 16px;
+  border: 1px solid var(--fui-stroke-1); border-bottom-width: 2px; border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-1); color: var(--fui-text-2);
-  font-family: var(--fui-font-number); font-size: 10.5px; text-align: center;
+  font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); text-align: center;
 }
 
 .spin { animation: review-spin 1s linear infinite; }

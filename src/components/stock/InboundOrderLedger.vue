@@ -208,11 +208,11 @@ defineExpose({ reload })
 .ledger-table .is-diff { color: var(--fui-warning-fg); font-weight: 600; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nowrap { white-space: nowrap; }
-.approved-at { margin-left: 6px; font-size: 11.5px; }
+.approved-at { margin-left: 6px; font-size: var(--fui-fs-sm); }
 
 .order-no {
   border: none; background: transparent; padding: 0; cursor: pointer;
-  font-family: var(--fui-font-number); font-size: 13px; font-weight: 600; color: var(--fui-brand);
+  font-family: var(--fui-font-number); font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-brand);
 }
 .order-no:hover { text-decoration: underline; }
 
@@ -223,33 +223,33 @@ defineExpose({ reload })
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   height: 20px; padding: 0 6px; box-sizing: border-box;
   border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-full, 9999px);
-  font-size: 11px; font-weight: 600; line-height: 1; white-space: nowrap;
+  font-size: var(--fui-fs-xs); font-weight: 600; line-height: 1; white-space: nowrap;
 }
 .supplier-type-default { background: var(--fui-neutral-bg-4); color: var(--fui-text-3); }
-.supplier-type-0 { background: var(--fui-status-info-bg); color: var(--fui-status-info-fg); }
-.supplier-type-1 { background: var(--fui-status-warning-bg); color: var(--fui-status-warning-fg); }
-.supplier-type-2 { background: var(--fui-status-success-bg); color: var(--fui-status-success-fg); }
-.supplier-type-3 { background: var(--fui-status-danger-bg); color: var(--fui-status-danger-fg); }
+.supplier-type-0 { background: var(--fui-info-bg); color: var(--fui-info-fg); }
+.supplier-type-1 { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.supplier-type-2 { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.supplier-type-3 { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 .supplier-type-4 { background: var(--fui-brand-subtle); color: var(--fui-brand-foreground); }
-.supplier-type-5 { background: var(--fui-status-success-bg); color: var(--fui-status-success-fg); }
-.supplier-type-6 { background: var(--fui-status-danger-bg); color: var(--fui-status-danger-fg); }
+.supplier-type-5 { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.supplier-type-6 { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 .supplier-type-7 { background: var(--fui-brand-subtle); color: var(--fui-brand); }
-.supplier-type-8 { background: var(--fui-status-success-bg); color: var(--fui-status-success-fg); }
-.supplier-type-9 { background: var(--fui-status-warning-bg); color: var(--fui-status-warning-fg); }
+.supplier-type-8 { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.supplier-type-9 { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
 
-.src-no { font-size: 12px; color: var(--fui-text-2); }
+.src-no { font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
 .src-reason {
-  margin-left: 6px; padding: 1px 6px;
+  margin-left: 6px; padding: 0 6px;
   border-radius: var(--fui-radius-circular, 9999px);
   background: var(--fui-neutral-bg-3); color: var(--fui-text-3);
-  font-size: 10.5px; white-space: nowrap;
+  font-size: var(--fui-fs-xs); white-space: nowrap;
 }
 
 .pill {
-  display: inline-flex; align-items: center; height: 18px; padding: 0 7px;
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px;
   margin-left: 6px;
   border-radius: var(--fui-radius-circular, 9999px);
-  font-size: 10.5px; font-weight: 600; white-space: nowrap;
+  font-size: var(--fui-fs-xs); font-weight: 600; white-space: nowrap;
   border: 1px solid transparent;
 }
 .pill--reject { background: var(--fui-danger-bg); color: var(--fui-danger-fg); border-color: var(--fui-danger-stroke); }

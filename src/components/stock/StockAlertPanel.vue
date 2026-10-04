@@ -500,34 +500,34 @@ defineExpose({ exportExcel })
 .sa-card {
   display: flex; flex-direction: column; overflow: hidden;
   background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg); box-shadow: var(--fui-shadow-subtle);
+  border-radius: var(--fui-radius-lg);
 }
 .sa-card.is-wide { grid-column: 1 / -1; }
 .sa-card.is-danger { border-color: var(--fui-danger-stroke); }
 .sa-card.is-warn { border-color: var(--fui-warning-stroke); }
 .sa-head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 9px 16px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
+  padding: 8px 16px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
 }
-.sa-head h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--fui-text-1); line-height: 18px; }
-.sa-head p { margin: 1px 0 0; font-size: 11px; color: var(--fui-text-3); line-height: 14px; }
+.sa-head h3 { margin: 0; font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); line-height: 18px; }
+.sa-head p { margin: 2px 0 0; font-size: var(--fui-fs-xs); color: var(--fui-text-3); line-height: 14px; }
 .sa-scroll { max-height: 300px; overflow: auto; }
-.sa-body { padding: 14px 16px; }
+.sa-body { padding: 16px; }
 .sa-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 7px 16px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2);
-  font-size: 11.5px; color: var(--fui-text-3);
+  padding: 8px 16px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-3);
 }
-.sa-foot .sk-link { font-size: 12px; white-space: nowrap; }
+.sa-foot .sk-link { font-size: var(--fui-fs-sm); white-space: nowrap; }
 .sa-empty {
   min-height: 150px; padding: 16px; text-align: center;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-  color: var(--fui-text-3); font-size: 12.5px;
+  color: var(--fui-text-3); font-size: var(--fui-fs-sm);
 }
-.sa-empty strong { color: var(--fui-text-1); font-size: 13.5px; }
+.sa-empty strong { color: var(--fui-text-1); font-size: var(--fui-fs-base); }
 .sa-ok { color: var(--fui-success-fg); }
 .pill--danger { background: var(--fui-danger-bg); color: var(--fui-danger-fg); border-color: var(--fui-danger-stroke); }
-.sa-unit { font-size: 11px; font-weight: 400; }
+.sa-unit { font-size: var(--fui-fs-xs); font-weight: 400; }
 .sa-no { color: var(--fui-text-2); }
 .sa-warn { color: var(--fui-warning-fg); }
 .sa-sort { cursor: pointer; user-select: none; }
@@ -537,15 +537,15 @@ defineExpose({ exportExcel })
 .sa-ratio { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
 .sa-ratio-big {
   font-family: var(--fui-font-number); font-variant-numeric: tabular-nums;
-  font-size: 26px; font-weight: 700; color: var(--fui-text-1); letter-spacing: -.5px;
+  font-size: var(--fui-fs-display); font-weight: 600; color: var(--fui-text-1); letter-spacing: -.5px;
 }
 .sa-ratio-big.is-warn { color: var(--fui-warning-fg); }
-.sa-ratio-sub { font-size: 12px; color: var(--fui-text-3); }
+.sa-ratio-sub { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .sa-meter { position: relative; height: 8px; margin: 4px 0 20px; border-radius: 4px; background: var(--fui-neutral-bg-4); }
 .sa-meter > i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--fui-brand); }
 .sa-meter > i.is-warn { background: var(--fui-warning-fg); }
 .sa-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--fui-text-2); }
-.sa-mark span { position: absolute; top: 15px; left: 50%; transform: translateX(-50%); font-size: 10.5px; color: var(--fui-text-3); white-space: nowrap; }
+.sa-mark span { position: absolute; top: 15px; left: 50%; transform: translateX(-50%); font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; }
 .sa-plain { border: 1px solid var(--fui-stroke-2); }
 .sa-plain tbody tr:hover { background: none; }
 
@@ -558,20 +558,20 @@ defineExpose({ exportExcel })
 .sa-rules:not(.is-two-col) .sa-rule:last-child { border-bottom: none; }
 .sa-rule-title {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: 28px;
-  font-size: 13px; font-weight: 600; color: var(--fui-text-1);
+  font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1);
 }
 .sa-rule.is-off .sa-rule-title { color: var(--fui-text-3); }
-.sa-rule-desc { grid-column: 2; font-size: 11.5px; line-height: 1.6; color: var(--fui-text-3); }
+.sa-rule-desc { grid-column: 2; font-size: var(--fui-fs-sm); line-height: 1.6; color: var(--fui-text-3); }
 /* 负库存策略：三选一的分段按钮 */
 .sa-policy { grid-column: 2; display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-.sa-policy-label { font-size: 12px; color: var(--fui-text-2); white-space: nowrap; }
+.sa-policy-label { font-size: var(--fui-fs-sm); color: var(--fui-text-2); white-space: nowrap; }
 .sa-seg {
   display: inline-flex; gap: 2px; padding: 2px;
   border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-2);
 }
 .sa-seg button {
-  height: 24px; padding: 0 10px; border: none; border-radius: 3px; background: transparent;
-  font: inherit; font-size: 12px; color: var(--fui-text-2); cursor: pointer; white-space: nowrap;
+  height: 24px; padding: 0 10px; border: none; border-radius: var(--fui-radius-sm); background: transparent;
+  font: inherit; font-size: var(--fui-fs-sm); color: var(--fui-text-2); cursor: pointer; white-space: nowrap;
 }
 .sa-seg button:hover:not(:disabled):not(.on) { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
 .sa-seg button.on { background: var(--fui-neutral-bg-1); color: var(--fui-brand); font-weight: 600; box-shadow: var(--fui-shadow-subtle); }
@@ -579,11 +579,11 @@ defineExpose({ exportExcel })
 .sa-seg button:disabled:not(.on) { opacity: .6; }
 .sa-seg button:focus-visible { outline: 2px solid var(--fui-stroke-focus-2, var(--fui-brand)); outline-offset: -2px; }
 .sa-text { width: 120px; height: 28px; font-weight: 400; }
-.sa-rule-icon { display: inline-flex; justify-content: center; margin-top: 5px; width: 34px; color: var(--fui-text-3); }
+.sa-rule-icon { display: inline-flex; justify-content: center; margin-top: 4px; width: 34px; color: var(--fui-text-3); }
 .sa-num { width: 64px; height: 28px; text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-weight: 400; }
 .sa-unit-text { font-weight: 400; color: var(--fui-text-2); }
 .sa-switch {
-  position: relative; width: 34px; height: 18px; margin-top: 5px; padding: 0;
+  position: relative; width: 34px; height: 18px; margin-top: 4px; padding: 0;
   border-radius: 9999px; border: 1px solid var(--fui-stroke-1); background: var(--fui-neutral-bg-1); cursor: pointer;
 }
 .sa-switch::after {
@@ -595,14 +595,14 @@ defineExpose({ exportExcel })
 .sa-switch:disabled { opacity: .55; cursor: not-allowed; }
 .sa-switch:focus-visible { outline: 2px solid var(--fui-stroke-focus-2, var(--fui-brand)); outline-offset: 2px; }
 .sa-lock {
-  font-size: 10.5px; font-weight: 500; line-height: 17px; padding: 0 6px; border-radius: 3px;
+  font-size: var(--fui-fs-xs); font-weight: 500; line-height: 17px; padding: 0 6px; border-radius: var(--fui-radius-sm);
   color: var(--fui-text-3); background: var(--fui-neutral-bg-3); white-space: nowrap;
 }
 .sa-rules-foot {
   display: flex; align-items: center; justify-content: flex-end; gap: 8px;
-  padding: 9px 16px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2);
+  padding: 8px 16px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2);
 }
-.sa-hint { flex: 1; font-size: 11.5px; color: var(--fui-text-3); }
+.sa-hint { flex: 1; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .sa-dirty { color: var(--fui-warning-fg); font-weight: 600; }
 
 @media (max-width: 1100px) {

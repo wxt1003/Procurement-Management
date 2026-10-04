@@ -297,5 +297,5 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
 .sk-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .sk-remark { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-row-actions { display: flex; align-items: center; gap: 2px; }
-.sk-row-actions :deep(.p-button) { height: 26px; padding: 0 7px; font-size: 12px; }
+.sk-row-actions :deep(.p-button) { height: 26px; padding: 0 6px; font-size: var(--fui-fs-sm); }
 </style>

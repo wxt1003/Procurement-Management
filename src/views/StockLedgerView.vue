@@ -474,8 +474,8 @@ function goBack() {
 /* 编号框比普通搜索框宽：选定商品后里面还要放供货商名和 × */
 .sk-fgroup-search { flex-basis: 440px; }
 .sk-scope {
-  display: inline-flex; align-items: center; gap: 18px; white-space: nowrap;
-  padding-right: 22px; margin-right: 18px;
+  display: inline-flex; align-items: center; gap: 16px; white-space: nowrap;
+  padding-right: 20px; margin-right: 16px;
   border-right: 1px solid var(--fui-stroke-2);
 }
 .sk-scope b:not(.tnum) { font-family: inherit; }
@@ -483,15 +483,15 @@ function goBack() {
 
 .sk-summary {
   flex-shrink: 0;
-  display: flex; align-items: center; gap: 22px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
   padding: 8px 16px;
   background: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
-  font-size: 12px; color: var(--fui-text-3);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-3);
 }
 .sk-summary b {
-  margin-left: 4px; color: var(--fui-text-1); font-size: 13px;
+  margin-left: 4px; color: var(--fui-text-1); font-size: var(--fui-fs-base);
   font-family: var(--fui-font-number); font-variant-numeric: tabular-nums;
 }
 .sk-summary b.is-in { color: var(--fui-success-fg); }

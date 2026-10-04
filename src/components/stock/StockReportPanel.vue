@@ -403,6 +403,6 @@ useDataSyncRefresh(['stock', 'goods'], () => load(true))
 .sr-table .sr-sep { border-left: 1px solid var(--fui-stroke-2); }
 .sr-table .is-in { color: var(--fui-success-fg); }
 .sr-table .is-out { color: var(--fui-danger-fg); }
-.sr-star { margin-left: 2px; color: var(--fui-warning-fg); font-weight: 700; }
+.sr-star { margin-left: 2px; color: var(--fui-warning-fg); font-weight: 600; }
 .sr-table tfoot td { color: var(--fui-text-1); }
 </style>

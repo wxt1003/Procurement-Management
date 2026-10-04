@@ -884,27 +884,26 @@ watch(() => route.params.id, (id) => {
 /* 供货商名可能很长，截断后悬停看全称 */
 .sc-supplier { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-doc-inner { display: flex; align-items: center; gap: 16px; }
-.sk-dirty { font-size: 11.5px; color: var(--fui-warning-fg); font-weight: 500; }
+.sk-dirty { font-size: var(--fui-fs-sm); color: var(--fui-warning-fg); font-weight: 500; }
 
 .sk-sec {
   flex-shrink: 0;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-subtle);
   overflow: hidden;
 }
 .sk-sec-head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   padding: 8px 16px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
 }
-.sk-sec-body { padding: 14px 16px; }
+.sk-sec-body { padding: 16px; }
 .sk-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* 控件按内容定宽，不为撑满容器而拉长；右侧留白是正常的 */
 .sk-form { display: grid; grid-template-columns: 180px 180px 200px minmax(200px, 400px); gap: 12px 16px; }
 .sk-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.sk-field > label { font-size: 12px; color: var(--fui-text-3); font-weight: 500; }
+.sk-field > label { font-size: var(--fui-fs-sm); color: var(--fui-text-3); font-weight: 500; }
 .sk-field .req { color: var(--fui-danger-fg); }
 .sk-full { width: 100%; }
 
@@ -932,7 +931,7 @@ watch(() => route.params.id, (id) => {
 
 .sk-banner {
   margin-top: 12px; padding: 8px 12px; border-radius: var(--fui-radius-md);
-  font-size: 12px; line-height: 1.6; color: var(--fui-text-2);
+  font-size: var(--fui-fs-sm); line-height: 1.6; color: var(--fui-text-2);
   background: var(--fui-info-bg); border: 1px solid var(--fui-info-stroke);
 }
 .sk-banner strong { color: var(--fui-text-1); }
@@ -940,20 +939,20 @@ watch(() => route.params.id, (id) => {
 .sk-banner.is-done { background: var(--fui-success-bg); border-color: var(--fui-success-stroke); }
 .sk-banner.is-mute { background: var(--fui-neutral-bg-2); border-color: var(--fui-stroke-2); }
 
-.sk-meta { display: flex; flex-wrap: wrap; gap: 22px; margin-top: 12px; font-size: 12px; color: var(--fui-text-3); }
+.sk-meta { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 12px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .sk-meta b { margin-left: 4px; color: var(--fui-text-1); font-weight: 500; }
 
 /* 导入预检 */
 .sk-precheck { padding: 12px 16px; border-bottom: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); }
-.sk-precheck-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; font-size: 12.5px; }
-.sk-precheck-head .muted { color: var(--fui-text-3); font-size: 12px; }
-.sk-precheck-table { background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); font-size: 12px; }
-.sk-precheck-detail { margin-top: 2px; font-size: 11px; color: var(--fui-text-3); }
+.sk-precheck-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; font-size: var(--fui-fs-sm); }
+.sk-precheck-head .muted { color: var(--fui-text-3); font-size: var(--fui-fs-sm); }
+.sk-precheck-table { background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); font-size: var(--fui-fs-sm); }
+.sk-precheck-detail { margin-top: 2px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 .sk-precheck-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 
 /* 明细 */
 .sk-lines-bar { display: flex; align-items: center; gap: 20px; padding: 8px 16px; border-bottom: 1px solid var(--fui-stroke-subtle); flex-wrap: wrap; }
-.sk-line-sum { font-size: 12px; color: var(--fui-text-3); }
+.sk-line-sum { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .sk-line-sum b { font-family: var(--fui-font-number); color: var(--fui-text-1); }
 .sk-line-sum b.is-in { color: var(--fui-success-fg); }
 .sk-lines-scroll { max-height: 520px; overflow: auto; }
@@ -963,7 +962,7 @@ watch(() => route.params.id, (id) => {
   width: 96px; height: 26px; padding: 0 6px;
   border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-1); color: var(--fui-text-1);
-  font-size: 12.5px; text-align: right; outline: none;
+  font-size: var(--fui-fs-base); text-align: right; outline: none;
 }
 .sk-cell-input:focus { border-color: var(--fui-stroke-focus-1); box-shadow: 0 0 0 1px var(--fui-stroke-focus-1); }
 .sk-cell-text { width: 100%; min-width: 120px; text-align: left; font-family: inherit; }
