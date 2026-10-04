@@ -110,6 +110,18 @@
   /* ── 字体 ── */
   --fui-font-base:   var(--font-ui, "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
   --fui-font-number: var(--font-ui, "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
+
+  /* ── 字号：只有这 7 档（DESIGN/DESIGN.md §3），不随亮暗变化 ── */
+  --fui-fs-xs:      11px;
+  --fui-fs-sm:      12px;
+  --fui-fs-base:    13px;
+  --fui-fs-md:      14px;
+  --fui-fs-lg:      16px;
+  --fui-fs-xl:      18px;
+  --fui-fs-display: 24px;
+
+  /* ── 页面底色：工作区底，亮色白 / 暗色 gray-900，跟 variables.css 的 --bg-app 走 ── */
+  --fui-page-bg: var(--bg-app, #FFFFFF);
 }
 
 /* 暗色：命中 <html class="dark">，与 primevue.ts 的 darkModeSelector 一致。

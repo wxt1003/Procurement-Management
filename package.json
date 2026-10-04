@@ -8,6 +8,7 @@
     "test": "node scripts/run-account-consistency-tests.mjs",
     "audit:account-consistency": "node scripts/audit-account-consistency.mjs",
     "audit:stock-consistency": "node scripts/audit-stock-consistency.mjs",
+    "audit:style": "node scripts/audit-style.mjs",
     "build": "vue-tsc && vite build && electron-builder",
     "postinstall": "electron-builder install-app-deps",
     "preview": "vite preview"
