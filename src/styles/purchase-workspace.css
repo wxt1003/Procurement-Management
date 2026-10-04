@@ -4,49 +4,6 @@
    Standards: https://fluent2.microsoft.design
    ========================================================================== */
 
-:root {
-  /* ── Fluent 2 Brand Tokens (Communication Blue #0F6CBD) ── */
-
-  /* ── Fluent 2 Neutral Backgrounds (Light) ── */
-
-  /* ── Fluent 2 Neutral Text (Light) ── */
-
-  /* ── Fluent 2 Neutral Strokes (Light) ── */
-
-  /* ── Fluent 2 Semantic Status Colors (Light) ── */
-
-
-
-
-  /* ── Fluent 2 Elevation & Shadows (参照 LogView.vue) ── */
-  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08);
-
-  /* ── Fluent 2 Radii Ramp ── */
-
-  /* ── Fluent 2 Focus Stroke ── */
-
-  /* ── Fluent 2 Semantic Aliases ── */
-  --fui-return-row-bg: rgba(253, 231, 233, 0.4);
-  --fui-dialog-overlay: rgba(0, 0, 0, 0.16);
-
-  /* ── Font Stacks ── */
-}
-
-/* ── Dark Mode Token Mappings ── */
-.dark {
-
-
-
-
-
-
-
-
-
-  --fui-return-row-bg: rgba(56, 19, 22, 0.5);
-  --fui-dialog-overlay: rgba(0, 0, 0, 0.48);
-}
-
 /* ==========================================================================
    1. WORKSPACE CANVAS & PAGE STRUCTURE
    ========================================================================== */
@@ -112,11 +69,10 @@
   background-color: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
-  padding: 12px 14px;
+  padding: 12px 12px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  box-shadow: var(--fui-shadow-card);
   height: 124px;
   min-height: 124px;
   box-sizing: border-box;
@@ -129,7 +85,7 @@
 }
 
 .fb-kpi-card.is-chart {
-  padding: 10px 14px;
+  padding: 10px 12px;
   height: 124px;
   min-height: 124px;
 }
@@ -138,7 +94,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-3);
 }
@@ -152,7 +108,7 @@
 }
 
 .fb-kpi-value {
-  font-size: 20px;
+  font-size: var(--fui-fs-display);
   font-weight: 600;
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
@@ -164,28 +120,28 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
-  padding: 1px 6px;
+  padding: 0 6px;
   border-radius: var(--fui-radius-full);
   line-height: 16px;
 }
 
 .fb-kpi-trend.info {
-  background-color: var(--fui-status-info-bg);
-  color: var(--fui-status-info-fg);
+  background-color: var(--fui-info-bg);
+  color: var(--fui-info-fg);
 }
 .fb-kpi-trend.warning {
-  background-color: var(--fui-status-warning-bg);
-  color: var(--fui-status-warning-fg);
+  background-color: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
 }
 .fb-kpi-trend.danger {
-  background-color: var(--fui-status-danger-bg);
-  color: var(--fui-status-danger-fg);
+  background-color: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
 }
 .fb-kpi-trend.up, .fb-kpi-trend.success {
-  background-color: var(--fui-status-success-bg);
-  color: var(--fui-status-success-fg);
+  background-color: var(--fui-success-bg);
+  color: var(--fui-success-fg);
 }
 
 .fb-kpi-progress {
@@ -206,7 +162,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
@@ -230,7 +186,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.2;
   gap: 6px;
 }
@@ -241,7 +197,7 @@
   border-radius: var(--fui-radius-full);
   background: var(--fui-neutral-bg-4);
   color: var(--fui-text-3);
-  font-size: 9px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -267,7 +223,7 @@
 .fb-rank-val {
   font-weight: 600;
   color: var(--fui-text-1);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   flex-shrink: 0;
   font-family: var(--fui-font-number);
 }
@@ -298,7 +254,6 @@
   background-color: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
-  box-shadow: var(--fui-shadow-card);
   display: flex;
   flex-direction: column;
   position: relative;
@@ -307,8 +262,8 @@
 }
 
 .fb-entry-panel.is-editing {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2), 0 4px 16px rgba(37, 99, 235, 0.08);
+  border-color: var(--fui-brand);
+  box-shadow: 0 0 0 2px var(--fui-brand-border);
 }
 
 .fb-panel-hd {
@@ -324,15 +279,15 @@
 }
 
 .fb-entry-panel.is-editing .fb-panel-hd {
-  background: linear-gradient(90deg, #eff6ff 0%, #f8fafc 100%);
-  border-bottom-color: #bfdbfe;
+  background: linear-gradient(90deg, var(--fui-info-bg) 0%, var(--fui-neutral-bg-2) 100%);
+  border-bottom-color: var(--fui-info-stroke);
 }
 
 .fb-panel-title {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1);
 }
@@ -342,7 +297,7 @@
 }
 
 .fb-entry-panel.is-editing .fb-panel-icon {
-  color: #2563eb !important;
+  color: var(--fui-brand) !important;
 }
 
 .edit-title-text {
@@ -353,21 +308,21 @@
 
 .edit-record-id {
   font-family: var(--fui-font-number);
-  color: #1d4ed8;
-  font-weight: 700;
+  color: var(--fui-brand);
+  font-weight: 600;
 }
 
 .edit-mode-badge {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   padding: 2px 8px;
-  border-radius: 12px;
-  font-size: 11px;
+  border-radius: var(--fui-radius-full);
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
-  background: #dbeafe;
-  color: #1e40af;
-  border: 1px solid #bfdbfe;
+  background: var(--fui-info-bg);
+  color: var(--fui-info-fg);
+  border: 1px solid var(--fui-info-stroke);
   margin-left: 6px;
   user-select: none;
 }
@@ -377,11 +332,11 @@
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 7px 16px;
-  background: #eff6ff;
-  border-bottom: 1px solid #bfdbfe;
-  font-size: 12px;
-  color: #1e40af;
+  padding: 6px 16px;
+  background: var(--fui-info-bg);
+  border-bottom: 1px solid var(--fui-info-stroke);
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-info-fg);
 }
 
 .fb-editing-banner-left {
@@ -391,7 +346,7 @@
 }
 
 .fb-editing-banner-left .editing-banner-icon {
-  color: #2563eb;
+  color: var(--fui-brand);
   flex-shrink: 0;
 }
 
@@ -404,8 +359,8 @@
 .fb-editing-banner-cancel {
   background: transparent;
   border: none;
-  color: #2563eb;
-  font-size: 12px;
+  color: var(--fui-brand);
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   cursor: pointer;
   text-decoration: underline;
@@ -413,28 +368,28 @@
 }
 
 .fb-editing-banner-cancel:hover {
-  color: #b91c1c;
+  color: var(--fui-danger-fg);
 }
 
 .fb-btn.edit-cancel-btn {
-  border-color: #cbd5e1;
-  color: #475569;
+  border-color: var(--fui-stroke-1);
+  color: var(--fui-text-2);
 }
 
 .fb-btn.edit-cancel-btn:hover {
-  background: #fee2e2;
-  border-color: #fca5a5;
-  color: #b91c1c;
+  background: var(--fui-danger-bg);
+  border-color: var(--fui-danger-stroke);
+  color: var(--fui-danger-fg);
 }
 
 .fb-btn.primary.edit-save-btn {
-  background-color: #2563eb;
-  border-color: #1d4ed8;
+  background-color: var(--fui-brand);
+  border-color: var(--fui-brand-hover);
 }
 
 .fb-btn.primary.edit-save-btn:hover {
-  background-color: #1d4ed8;
-  border-color: #1e40af;
+  background-color: var(--fui-brand-hover);
+  border-color: var(--fui-brand-pressed);
 }
 
 /* 编辑模式的蓝色强调在亮色下是一组硬编码浅蓝（#eff6ff / #dbeafe / #bfdbfe），
@@ -508,7 +463,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
@@ -516,15 +471,15 @@
   background: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-1);
   border-radius: var(--fui-radius-sm);
-  padding: 1px 5px;
-  font-size: 10.5px;
+  padding: 0 4px;
+  font-size: var(--fui-fs-xs);
   font-family: var(--fui-font-number);
   font-weight: 600;
   color: var(--fui-text-2);
 }
 
 .fb-entry-body {
-  padding: 14px 16px;
+  padding: 12px 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -546,7 +501,7 @@
 }
 
 .fb-form-label {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-2);
   white-space: nowrap;
@@ -554,7 +509,7 @@
 
 .fb-form-label.required::after {
   content: ' *';
-  color: var(--fui-status-danger-fg);
+  color: var(--fui-danger-fg);
 }
 
 .purchase-page input,
@@ -580,7 +535,7 @@
   border-radius: var(--fui-radius-md);
   background-color: var(--fui-neutral-bg-1);
   color: var(--fui-text-1);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   line-height: 20px;
   outline: none;
   width: 100%;
@@ -639,7 +594,7 @@ input[type="date"].fb-input {
 }
 
 .fb-code-input-box.is-invalid {
-  border-color: var(--fui-status-danger-fg) !important;
+  border-color: var(--fui-danger-fg) !important;
   box-shadow: none !important;
 }
 
@@ -649,7 +604,7 @@ input[type="date"].fb-input {
   padding: 0 8px;
   height: 30px;
   flex: 1;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--fui-text-1);
   min-width: 0;
   background: transparent;
@@ -669,13 +624,13 @@ input[type="date"].fb-input {
   background: var(--fui-neutral-bg-2);
   border-left: 1px solid var(--fui-stroke-subtle);
   padding: 0 8px;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-2);
   cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   transition: background-color 100ms ease, color 100ms ease;
   white-space: nowrap;
   user-select: none;
@@ -715,7 +670,7 @@ input[type="date"].fb-input {
 /* Subtotal Display Box */
 .fb-subtotal-val {
   font-family: var(--fui-font-number);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1);
   text-align: right;
@@ -752,7 +707,7 @@ input[type="date"].fb-input {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-brand);
   white-space: nowrap;
@@ -771,7 +726,7 @@ input[type="date"].fb-input {
   gap: 4px;
   padding: 2px 8px;
   border-radius: var(--fui-radius-full);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 18px;
   font-weight: 500;
   background-color: var(--fui-brand-subtle);
@@ -786,25 +741,25 @@ input[type="date"].fb-input {
 }
 
 .fb-chip .chip-label {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   opacity: 0.8;
 }
 
 .fb-chip.is-invalid {
-  background-color: var(--fui-status-danger-bg) !important;
-  border-color: var(--fui-status-danger-stroke) !important;
-  color: var(--fui-status-danger-fg) !important;
+  background-color: var(--fui-danger-bg) !important;
+  border-color: var(--fui-danger-stroke) !important;
+  color: var(--fui-danger-fg) !important;
 }
 
 .fb-recognition-miss {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 12px;
+  gap: 4px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
-  color: var(--fui-status-warning-fg);
-  background-color: var(--fui-status-warning-bg);
-  border: 1px solid var(--fui-status-warning-stroke);
+  color: var(--fui-warning-fg);
+  background-color: var(--fui-warning-bg);
+  border: 1px solid var(--fui-warning-stroke);
   padding: 2px 8px;
   border-radius: var(--fui-radius-full);
 }
@@ -812,8 +767,8 @@ input[type="date"].fb-input {
 .fb-recognition-idle {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 12px;
+  gap: 4px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
@@ -840,7 +795,7 @@ input[type="date"].fb-input {
   justify-content: center;
   gap: 6px;
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   white-space: nowrap;
   user-select: none;
@@ -873,15 +828,15 @@ input[type="date"].fb-input {
 }
 
 .fb-btn.danger {
-  background-color: var(--fui-status-danger-fg);
-  border-color: var(--fui-status-danger-fg);
+  background-color: var(--fui-danger-fg);
+  border-color: var(--fui-danger-fg);
   color: var(--fui-on-brand);
   font-weight: 600;
 }
 
 .fb-btn.danger:hover {
-  background-color: var(--fui-status-danger-fg);
-  border-color: var(--fui-status-danger-fg);
+  background-color: var(--fui-danger-fg);
+  border-color: var(--fui-danger-fg);
   filter: brightness(0.92);
 }
 
@@ -892,7 +847,7 @@ input[type="date"].fb-input {
 .fb-btn.sm {
   height: 28px;
   padding: 0 10px;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
 }
 
 .fb-btn:disabled {
@@ -908,7 +863,7 @@ input[type="date"].fb-input {
   background-color: var(--fui-neutral-bg-1);
   border: 0;
   border-bottom: 1px solid var(--fui-stroke-2);
-  padding: 6px 14px;
+  padding: 6px 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -917,33 +872,33 @@ input[type="date"].fb-input {
 .fb-filter-panel .fb-input {
   height: 28px;
   padding: 0 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 26px;
 }
 
 .fb-filter-panel input[type="date"].fb-input {
   height: 28px;
   line-height: 26px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   padding: 0 4px;
 }
 
 .fb-filter-panel .fb-search-select-trigger {
   height: 28px;
   padding: 0 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   border-radius: var(--fui-radius-md);
 }
 
 .fb-filter-panel .fb-search-select-value,
 .fb-filter-panel .fb-search-select-placeholder {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 .fb-filter-panel .fb-btn {
   height: 28px;
   padding: 0 10px;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
 }
 
 .fb-filter-row {
@@ -960,7 +915,7 @@ input[type="date"].fb-input {
 }
 
 .fb-filter-label {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   white-space: nowrap;
   font-weight: 400;
@@ -993,7 +948,7 @@ input[type="date"].fb-input {
   border: 0;
   background: transparent;
   border-radius: var(--fui-radius-sm);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   line-height: 22px;
   font-weight: 500;
   color: var(--fui-text-2);
@@ -1022,7 +977,7 @@ input[type="date"].fb-input {
 }
 
 .fb-segment-badge {
-  font-size: 9.5px;
+  font-size: var(--fui-fs-xs);
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
   padding: 0 4px;
@@ -1085,12 +1040,12 @@ input[type="date"].fb-input {
 }
 
 .fb-grid-toolbar {
-  padding: 8px 14px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--fui-stroke-2);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   background-color: var(--fui-neutral-bg-1);
   gap: 12px;
   min-height: 44px;
@@ -1115,7 +1070,7 @@ input[type="date"].fb-input {
 }
 
 .fb-grid-title {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1);
   white-space: nowrap;
@@ -1135,7 +1090,7 @@ input[type="date"].fb-input {
 .fb-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   text-align: left;
 }
 
@@ -1143,7 +1098,7 @@ input[type="date"].fb-input {
   background-color: var(--fui-neutral-bg-2);
   color: var(--fui-text-3);
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   padding: 8px 12px;
   height: 38px;
   border-bottom: 1px solid var(--fui-stroke-1);
@@ -1173,7 +1128,7 @@ input[type="date"].fb-input {
 }
 
 .fb-table tbody tr.is-return-row {
-  background-color: var(--fui-return-row-bg);
+  background-color: var(--fui-danger-bg);
 }
 
 /* ─── Supplier Cell & Type Tag Capsule ─── */
@@ -1192,7 +1147,7 @@ input[type="date"].fb-input {
   height: 20px;
   padding: 0 6px;
   border-radius: var(--fui-radius-full, 9999px);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -1202,7 +1157,7 @@ input[type="date"].fb-input {
 }
 
 .supplier-name {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 500;
   color: var(--fui-text-1, #242424);
   white-space: nowrap;
@@ -1215,11 +1170,11 @@ input[type="date"].fb-input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   height: 22px;
   padding: 0 8px;
   border-radius: var(--fui-radius-full);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
@@ -1239,23 +1194,23 @@ input[type="date"].fb-input {
 
 .fb-status-pill.complete,
 .fb-status-pill.success {
-  background-color: var(--fui-status-success-bg);
-  color: var(--fui-status-success-fg);
-  border-color: var(--fui-status-success-stroke);
+  background-color: var(--fui-success-bg);
+  color: var(--fui-success-fg);
+  border-color: var(--fui-success-stroke);
 }
 
 .fb-status-pill.processing,
 .fb-status-pill.info {
-  background-color: var(--fui-status-info-bg);
-  color: var(--fui-status-info-fg);
-  border-color: var(--fui-status-info-stroke);
+  background-color: var(--fui-info-bg);
+  color: var(--fui-info-fg);
+  border-color: var(--fui-info-stroke);
 }
 
 .fb-status-pill.attention,
 .fb-status-pill.warning {
-  background-color: var(--fui-status-warning-bg);
-  color: var(--fui-status-warning-fg);
-  border-color: var(--fui-status-warning-stroke);
+  background-color: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+  border-color: var(--fui-warning-stroke);
 }
 
 .fb-status-pill.pending {
@@ -1265,9 +1220,9 @@ input[type="date"].fb-input {
 }
 
 .fb-status-pill.danger {
-  background-color: var(--fui-status-danger-bg);
-  color: var(--fui-status-danger-fg);
-  border-color: var(--fui-status-danger-stroke);
+  background-color: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+  border-color: var(--fui-danger-stroke);
 }
 
 .fb-status-pill:hover {
@@ -1293,7 +1248,7 @@ input[type="date"].fb-input {
 .stock-dot--amber,
 .stock-dot--warning,
 .stock-dot--yellow {
-  background-color: #bc4b09;
+  background-color: var(--fui-warning-fg);
 }
 
 .stock-dot--blue {
@@ -1301,7 +1256,7 @@ input[type="date"].fb-input {
 }
 
 .stock-dot--green {
-  background-color: var(--fui-status-success-fg, #0E700E);
+  background-color: var(--fui-success-fg);
 }
 
 /* ─── Copyable Cell (Hidden until cell hover) ─── */
@@ -1434,7 +1389,7 @@ input[type="date"].fb-input {
   display: block;
   padding: 4px 6px;
   color: var(--fui-text-3, #616161);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
 }
 
@@ -1451,7 +1406,7 @@ input[type="date"].fb-input {
   background: transparent;
   color: var(--fui-text-1, #242424);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   text-align: left;
   cursor: pointer;
   transition: background-color 80ms ease;
@@ -1463,7 +1418,7 @@ input[type="date"].fb-input {
 }
 
 .purchase-action-menu button.danger {
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg);
 }
 
 .purchase-action-menu button:disabled {
@@ -1477,7 +1432,7 @@ input[type="date"].fb-input {
 .purchase-page input[aria-invalid="true"]:focus,
 .purchase-page .fb-input.is-invalid:focus,
 .purchase-page .fb-code-input-box.is-invalid:focus-within {
-  border-color: var(--fui-status-danger-fg) !important;
+  border-color: var(--fui-danger-fg) !important;
   box-shadow: none !important;
   outline: none !important;
 }
@@ -1511,16 +1466,16 @@ input[type="date"].fb-input {
    10. SUPPLIER TYPE COLOR CLASSES (DARK-MODE SAFE)
    ========================================================================== */
 .supplier-type-default { background: var(--fui-neutral-bg-4); color: var(--fui-text-3); }
-.supplier-type-0 { background: var(--fui-status-info-bg); color: var(--fui-status-info-fg); }
-.supplier-type-1 { background: var(--fui-status-warning-bg); color: var(--fui-status-warning-fg); }
-.supplier-type-2 { background: var(--fui-status-success-bg); color: var(--fui-status-success-fg); }
-.supplier-type-3 { background: var(--fui-status-danger-bg); color: var(--fui-status-danger-fg); }
+.supplier-type-0 { background: var(--fui-info-bg); color: var(--fui-info-fg); }
+.supplier-type-1 { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.supplier-type-2 { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.supplier-type-3 { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 .supplier-type-4 { background: var(--fui-brand-subtle); color: var(--fui-brand-foreground); }
-.supplier-type-5 { background: var(--fui-status-success-bg); color: var(--fui-status-success-fg); }
-.supplier-type-6 { background: var(--fui-status-danger-bg); color: var(--fui-status-danger-fg); }
+.supplier-type-5 { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.supplier-type-6 { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 .supplier-type-7 { background: var(--fui-brand-subtle); color: var(--fui-brand); }
-.supplier-type-8 { background: var(--fui-status-success-bg); color: var(--fui-status-success-fg); }
-.supplier-type-9 { background: var(--fui-status-warning-bg); color: var(--fui-status-warning-fg); }
+.supplier-type-8 { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.supplier-type-9 { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
 
 /* ==========================================================================
    11. RESPONSIVE BREAKPOINTS
@@ -1564,14 +1519,14 @@ input[type="date"].fb-input {
 .purchase-tab {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 9px 14px;
+  gap: 6px;
+  padding: 8px 12px;
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--fui-text-3);
   font-family: var(--fui-font-base);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   cursor: pointer;
   transition: color 100ms ease, border-color 100ms ease, background-color 100ms ease;
@@ -1601,12 +1556,12 @@ input[type="date"].fb-input {
 }
 
 .fb-filter-sep {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
 .fb-filter-count {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   white-space: nowrap;
 }
@@ -1657,19 +1612,19 @@ input[type="date"].fb-input {
   height: 7px;
   border-radius: var(--fui-radius-full);
   background-color: var(--fui-neutral-bg-4);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .05);
+  box-shadow: inset 0 0 0 1px var(--fui-stroke-subtle);
   overflow: hidden;
 }
 
 /* 未提货：整条槽是浅琥珀空槽 */
 .po-progress-track.is-none {
-  background-color: var(--fui-status-warning-bg);
-  box-shadow: inset 0 0 0 1px var(--fui-status-warning-stroke);
+  background-color: var(--fui-warning-bg);
+  box-shadow: inset 0 0 0 1px var(--fui-warning-stroke);
 }
 
 /* 已提完：槽被 100% 的绿条盖住，只留描边收边 */
 .po-progress-track.is-done {
-  box-shadow: inset 0 0 0 1px var(--fui-status-success-stroke);
+  box-shadow: inset 0 0 0 1px var(--fui-success-stroke);
 }
 
 .po-progress-bar {
@@ -1677,7 +1632,7 @@ input[type="date"].fb-input {
   /* 只提了一两件时百分比会四舍五入成 0，条子缩没了会被误读成「未提货」 */
   min-width: 4px;
   border-radius: var(--fui-radius-full);
-  background-color: var(--fui-status-success-fg);
+  background-color: var(--fui-success-fg);
   transition: width 200ms cubic-bezier(.4, 0, .2, 1);
 }
 
@@ -1686,7 +1641,7 @@ input[type="date"].fb-input {
 }
 
 .po-progress-bar.is-none {
-  background-color: var(--fui-status-warning-fg);
+  background-color: var(--fui-warning-fg);
 }
 
 .po-progress-bar.is-partial {
@@ -1697,7 +1652,7 @@ input[type="date"].fb-input {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
   white-space: nowrap;
 }
@@ -1709,29 +1664,29 @@ input[type="date"].fb-input {
 }
 
 .po-pick-badge {
-  padding: 1px 6px;
+  padding: 0 6px;
   border-radius: var(--fui-radius-sm);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   border: 1px solid transparent;
 }
 
 .po-pick-badge.is-none {
-  background-color: var(--fui-status-warning-bg);
-  color: var(--fui-status-warning-fg);
-  border-color: var(--fui-status-warning-stroke);
+  background-color: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+  border-color: var(--fui-warning-stroke);
 }
 
 .po-pick-badge.is-partial {
-  background-color: var(--fui-status-info-bg);
-  color: var(--fui-status-info-fg);
-  border-color: var(--fui-status-info-stroke);
+  background-color: var(--fui-info-bg);
+  color: var(--fui-info-fg);
+  border-color: var(--fui-info-stroke);
 }
 
 .po-pick-badge.is-done {
-  background-color: var(--fui-status-success-bg);
-  color: var(--fui-status-success-fg);
-  border-color: var(--fui-status-success-stroke);
+  background-color: var(--fui-success-bg);
+  color: var(--fui-success-fg);
+  border-color: var(--fui-success-stroke);
 }
 
 /* 「已提完」也是入口：点开看流水、撤销提货 */
@@ -1739,7 +1694,7 @@ input[type="date"].fb-input {
   cursor: pointer;
   font-family: inherit;
   line-height: inherit;
-  transition: filter var(--fui-duration-fast, 0.1s) ease;
+  transition: filter 0.1s ease;
 }
 
 .po-pick-badge.is-link:hover {
@@ -1756,7 +1711,7 @@ input[type="date"].fb-input {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 1px;
+  gap: 0;
 }
 
 .po-amount-main {
@@ -1765,7 +1720,7 @@ input[type="date"].fb-input {
 }
 
 .po-amount-sub {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
@@ -1783,8 +1738,8 @@ input[type="date"].fb-input {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 5px;
-  font-size: 11px;
+  gap: 4px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   color: var(--fui-text-3);
   margin-bottom: 6px;
@@ -1796,7 +1751,7 @@ input[type="date"].fb-input {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .po-detail-fee-list li {
@@ -1804,7 +1759,7 @@ input[type="date"].fb-input {
   align-items: baseline;
   justify-content: flex-end;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-2);
 }
 
@@ -1815,7 +1770,7 @@ input[type="date"].fb-input {
 
 .po-detail-fee-remark {
   color: var(--fui-text-3);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
 }
 
 .po-detail-fee-total {
@@ -1823,7 +1778,7 @@ input[type="date"].fb-input {
   padding-top: 6px;
   text-align: right;
   border-top: 1px dashed var(--fui-stroke-2);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
@@ -1833,7 +1788,7 @@ input[type="date"].fb-input {
 
 /* 未提货数量是这个模块的核心数字，单独给强调色 */
 .po-remaining {
-  color: var(--fui-status-warning-fg);
+  color: var(--fui-warning-fg);
   font-weight: 600;
 }
 
@@ -1844,7 +1799,7 @@ input[type="date"].fb-input {
   align-items: flex-start;
   gap: 2px;
   width: 100%;
-  padding: 3px 6px;
+  padding: 2px 6px;
   border: 1px solid transparent;
   border-radius: var(--fui-radius-sm);
   background: transparent;
@@ -1859,17 +1814,17 @@ input[type="date"].fb-input {
 }
 
 .po-pay-status {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
-  color: var(--fui-status-danger-fg);
+  color: var(--fui-danger-fg);
 }
 
 .po-pay-cell.is-paid .po-pay-status {
-  color: var(--fui-status-success-fg);
+  color: var(--fui-success-fg);
 }
 
 .po-pay-amount {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
@@ -1884,9 +1839,7 @@ input[type="date"].fb-input {
   background-color: var(--fui-neutral-bg-3);
   border-bottom: 1px solid var(--fui-stroke-1);
   box-shadow:
-    inset 3px 0 0 0 var(--fui-brand),
-    inset 0 2px 3px -2px rgba(0, 0, 0, .16),
-    inset 0 -2px 3px -2px rgba(0, 0, 0, .1);
+    inset 3px 0 0 0 var(--fui-brand);
 }
 
 /*
@@ -1907,7 +1860,7 @@ input[type="date"].fb-input {
 }
 
 .po-detail-panel {
-  padding: 8px 16px 12px 42px;
+  padding: 8px 16px 12px 48px;
 }
 
 .po-detail-hd {
@@ -1915,7 +1868,7 @@ input[type="date"].fb-input {
   align-items: center;
   gap: 6px;
   margin-bottom: 6px;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   color: var(--fui-text-3);
 }
@@ -1957,7 +1910,7 @@ input[type="date"].fb-input {
   justify-content: center;
   gap: 8px;
   padding: 24px;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--fui-text-3);
 }
 
@@ -1979,7 +1932,7 @@ input[type="date"].fb-input {
   border-bottom: 0;
   box-shadow: inset 0 -1px 0 0 var(--fui-stroke-2);
   color: var(--fui-text-3);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
   text-align: left;
   white-space: nowrap;
@@ -1988,7 +1941,7 @@ input[type="date"].fb-input {
 .po-item-table tbody td {
   padding: 6px 12px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-1);
   vertical-align: middle;
 }
@@ -2025,22 +1978,22 @@ input[type="date"].fb-input {
    除不尽用警示色，因为它多半意味着换算资料录错了。 */
 .spec-conversion {
   display: block;
-  font-size: 10.5px;
+  font-size: var(--fui-fs-xs);
   font-weight: 400;
   color: var(--fui-text-3);
   line-height: 1.4;
-  margin-top: 1px;
+  margin-top: 0;
   white-space: nowrap;
 }
 
 .po-item-table .spec-conversion {
   margin-top: 0;
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   line-height: 1.25;
 }
 
 .spec-conversion.is-inexact {
-  color: var(--fui-status-warning-fg, #b45309);
+  color: var(--fui-warning-fg);
 }
 
 /*
@@ -2056,8 +2009,8 @@ input[type="date"].fb-input {
 
 /* 录入面板的换算 chip，跟供货商/规格/单位那几个识别 chip 并排 */
 .fb-chip.conversion.is-inexact {
-  background: var(--fui-status-warning-bg, #fffbeb);
-  color: var(--fui-status-warning-fg, #b45309);
+  background: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
 }
 
 .fb-chip.conversion .chip-weight {
@@ -2099,7 +2052,7 @@ input[type="date"].fb-input {
   flex-shrink: 0;
   width: 34px;
   text-align: right;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
@@ -2108,13 +2061,13 @@ input[type="date"].fb-input {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
+  padding: 2px 8px;
   border: 1px solid transparent;
   border-radius: var(--fui-radius-sm);
   background: transparent;
   color: var(--fui-brand);
   font-family: var(--fui-font-base);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   cursor: pointer;
   transition: background-color 100ms ease, border-color 100ms ease;
@@ -2139,13 +2092,13 @@ input[type="date"].fb-input {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
+  padding: 2px 8px;
   border: 1px solid transparent;
   border-radius: var(--fui-radius-sm);
   background: transparent;
   color: var(--fui-brand);
   font-family: var(--fui-font-base);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -2168,10 +2121,10 @@ input[type="date"].fb-input {
   display: inline-flex;
   align-items: center;
   height: 19px;
-  padding: 0 7px;
+  padding: 0 6px;
   border-radius: var(--fui-radius-circular, 9999px);
   border: 1px solid transparent;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   white-space: nowrap;
   cursor: help;
@@ -2185,26 +2138,26 @@ input[type="date"].fb-input {
 }
 
 .po-inbound-pill.is-partial {
-  background-color: var(--fui-status-warning-bg, #FFF4CE);
-  border-color: var(--fui-status-warning-stroke, #F2C661);
-  color: var(--fui-status-warning-fg, #BC4B09);
+  background-color: var(--fui-warning-bg);
+  border-color: var(--fui-warning-stroke);
+  color: var(--fui-warning-fg);
 }
 
 .po-inbound-pill.is-done {
-  background-color: var(--fui-status-success-bg, #DFF6DD);
-  border-color: var(--fui-status-success-stroke, #9FD89F);
-  color: var(--fui-status-success-fg, #0E700E);
+  background-color: var(--fui-success-bg);
+  border-color: var(--fui-success-stroke);
+  color: var(--fui-success-fg);
 }
 
 .po-inbound-pill.is-danger {
-  background-color: var(--fui-status-danger-bg, #FDE7E9);
-  border-color: var(--fui-status-danger-stroke, #EEACB2);
-  color: var(--fui-status-danger-fg, #BC1010);
+  background-color: var(--fui-danger-bg);
+  border-color: var(--fui-danger-stroke);
+  color: var(--fui-danger-fg);
 }
 
 .po-inbound-sub {
-  margin-top: 1px;
-  font-size: 10.5px;
+  margin-top: 0;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
@@ -2213,13 +2166,13 @@ input[type="date"].fb-input {
   align-items: center;
   gap: 4px;
   margin-left: auto;
-  padding: 3px 9px;
+  padding: 2px 8px;
   border: 1px solid var(--fui-brand-border);
   border-radius: var(--fui-radius-sm);
   background-color: var(--fui-brand-subtle);
   color: var(--fui-brand);
   font-family: var(--fui-font-base);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -2233,12 +2186,12 @@ input[type="date"].fb-input {
   align-items: center;
   gap: 6px;
   margin-top: 8px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
 .po-page-summary {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
@@ -2258,21 +2211,21 @@ input[type="date"].fb-input {
 }
 
 .po-field-label {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-2);
 }
 
 .po-field-error {
   margin: 8px 0 0;
-  font-size: 12px;
-  color: var(--fui-status-danger-fg);
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-danger-fg);
 }
 
 .po-field-hint {
   margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--fui-status-warning-fg);
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-warning-fg);
 }
 
 /* 提示条里的行内动作，做成链接而不是按钮，别把提示条压重 */
@@ -2309,7 +2262,7 @@ input[type="date"].fb-input {
 }
 
 .fb-input.is-warn {
-  border-color: var(--fui-status-warning-stroke);
+  border-color: var(--fui-warning-stroke);
 }
 
 /* ==========================================================================
@@ -2324,13 +2277,13 @@ input[type="date"].fb-input {
 }
 
 .fui-payment-dialog .p-dialog-header {
-  padding: 14px 20px 12px;
+  padding: 12px 20px 12px;
   background: var(--fui-neutral-bg-1);
   border-bottom: none;
 }
 
 .fui-payment-dialog .p-dialog-content {
-  padding: 0 20px 14px;
+  padding: 0 20px 12px;
   background: var(--fui-neutral-bg-1);
   overflow-x: hidden;
 }
@@ -2349,10 +2302,10 @@ input[type="date"].fb-input {
   margin-right: auto;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
+  gap: 4px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
-  color: var(--fui-status-warning-fg);
+  color: var(--fui-warning-fg);
   text-align: left;
 }
 
@@ -2377,8 +2330,8 @@ input[type="date"].fb-input {
 
 /* 退款场景把徽标换成危险色，和「登记退款」标题呼应 */
 .fui-payment-dialog .fui-header-badge.is-return {
-  background: var(--fui-status-danger-bg);
-  color: var(--fui-status-danger-fg);
+  background: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
 }
 
 .fui-payment-dialog .fui-header-text {
@@ -2387,15 +2340,15 @@ input[type="date"].fb-input {
 }
 
 .fui-payment-dialog .fui-title {
-  font-size: 15px;
-  font-weight: 650;
+  font-size: var(--fui-fs-lg);
+  font-weight: 600;
   color: var(--fui-text-1);
   line-height: 22px;
 }
 
 .fui-payment-dialog .fui-desc {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 17px;
   color: var(--fui-text-3);
 }
@@ -2419,12 +2372,12 @@ input[type="date"].fb-input {
 .pickup-body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 /* ① 主视觉块：一眼看到这个编号还剩多少 */
 .pickup-hero {
-  padding: 14px 16px;
+  padding: 12px 16px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background: linear-gradient(180deg, var(--fui-neutral-bg-2), var(--fui-neutral-bg-1));
@@ -2441,19 +2394,19 @@ input[type="date"].fb-input {
 .pickup-ident {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
 .pickup-code {
-  font-size: 17px;
+  font-size: var(--fui-fs-xl);
   font-weight: 600;
   color: var(--fui-text-1);
   letter-spacing: -0.2px;
 }
 
 .pickup-spec {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
@@ -2461,20 +2414,20 @@ input[type="date"].fb-input {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 1px;
+  gap: 0;
   flex-shrink: 0;
 }
 
 .pickup-remaining-num {
-  font-size: 30px;
+  font-size: var(--fui-fs-display);
   font-weight: 600;
   line-height: 1;
-  color: var(--fui-status-warning-fg);
+  color: var(--fui-warning-fg);
   letter-spacing: -0.6px;
 }
 
 .pickup-remaining-label {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
@@ -2488,7 +2441,7 @@ input[type="date"].fb-input {
 }
 
 .pickup-track-picked {
-  background-color: var(--fui-status-success-fg);
+  background-color: var(--fui-success-fg);
   transition: width 160ms ease;
 }
 
@@ -2501,9 +2454,9 @@ input[type="date"].fb-input {
 .pickup-legend {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   margin-top: 8px;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
@@ -2520,12 +2473,12 @@ input[type="date"].fb-input {
   display: inline-block;
   width: 6px;
   height: 6px;
-  margin-right: 5px;
+  margin-right: 4px;
   border-radius: 50%;
 }
 
 .pickup-legend .dot.is-picked {
-  background-color: var(--fui-status-success-fg);
+  background-color: var(--fui-success-fg);
 }
 
 .pickup-legend .dot.is-pending {
@@ -2578,14 +2531,14 @@ input[type="date"].fb-input {
 }
 
 .pickup-qty-box.is-invalid {
-  border-color: var(--fui-status-danger-fg);
+  border-color: var(--fui-danger-fg);
 }
 
 .pickup-qty-prefix {
   margin-right: 6px;
   color: var(--fui-text-3);
   font-family: var(--fui-font-number);
-  font-size: 18px;
+  font-size: var(--fui-fs-xl);
   font-weight: 600;
 }
 
@@ -2597,7 +2550,7 @@ input[type="date"].fb-input {
   background: transparent;
   color: var(--fui-text-1);
   font-family: var(--fui-font-number);
-  font-size: 22px;
+  font-size: var(--fui-fs-display);
   font-weight: 600;
 }
 
@@ -2617,13 +2570,13 @@ input[type="date"].fb-input {
   background: transparent !important;
   color: var(--fui-text-1);
   font-family: var(--fui-font-number);
-  font-size: 22px;
+  font-size: var(--fui-fs-display);
   font-weight: 600;
 }
 
 .pickup-qty-unit {
   margin-left: 8px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
@@ -2633,10 +2586,10 @@ input[type="date"].fb-input {
   align-items: flex-start;
   gap: 8px;
   padding: 10px 12px;
-  border: 1px solid var(--fui-status-success-stroke, var(--fui-stroke-2));
+  border: 1px solid var(--fui-success-stroke);
   border-radius: var(--fui-radius-md);
-  background-color: var(--fui-status-success-bg, var(--fui-neutral-bg-2));
-  color: var(--fui-status-success-fg);
+  background-color: var(--fui-success-bg);
+  color: var(--fui-success-fg);
 }
 
 .pickup-settled-box .po-inline-link {
@@ -2651,10 +2604,10 @@ input[type="date"].fb-input {
   align-items: flex-start;
   gap: 8px;
   padding: 10px 12px;
-  border: 1px solid var(--fui-status-warning-stroke, var(--fui-stroke-2));
+  border: 1px solid var(--fui-warning-stroke);
   border-radius: var(--fui-radius-md);
-  background-color: var(--fui-status-warning-bg, var(--fui-neutral-bg-2));
-  color: var(--fui-status-warning-fg);
+  background-color: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
 }
 
 .pickup-settled-text {
@@ -2665,39 +2618,39 @@ input[type="date"].fb-input {
 }
 
 .pickup-settled-text strong {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
 }
 
 .pickup-settled-text span {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
 .pickup-correct-warn .pickup-settled-text strong {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .pickup-result {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
 .pickup-result strong {
-  color: var(--fui-status-warning-fg);
+  color: var(--fui-warning-fg);
 }
 
 .pickup-result.is-clear {
   display: flex;
   align-items: center;
-  gap: 5px;
-  color: var(--fui-status-success-fg);
+  gap: 4px;
+  color: var(--fui-success-fg);
   font-weight: 600;
 }
 
 .pickup-result.is-over {
-  color: var(--fui-status-warning-fg);
+  color: var(--fui-warning-fg);
   font-weight: 600;
 }
 
@@ -2722,7 +2675,7 @@ input[type="date"].fb-input {
   align-items: center;
   gap: 6px;
   margin-bottom: 8px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-2);
 }
@@ -2733,7 +2686,7 @@ input[type="date"].fb-input {
   background-color: var(--fui-neutral-bg-4);
   color: var(--fui-text-3);
   font-family: var(--fui-font-number);
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
 }
 
 .pickup-timeline {
@@ -2752,8 +2705,8 @@ input[type="date"].fb-input {
   grid-template-columns: 92px 84px 1fr 26px;
   align-items: center;
   gap: 10px;
-  padding: 7px 0 7px 16px;
-  font-size: 12px;
+  padding: 6px 0 6px 16px;
+  font-size: var(--fui-fs-sm);
   /* 用左侧竖线把多次提货串成一条时间线 */
   border-left: 1px solid var(--fui-stroke-2);
 }
@@ -2769,7 +2722,7 @@ input[type="date"].fb-input {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background-color: var(--fui-status-success-fg);
+  background-color: var(--fui-success-fg);
 }
 
 .pickup-timeline-date {
@@ -2803,9 +2756,9 @@ input[type="date"].fb-input {
 }
 
 .pickup-timeline-undo:hover:not(:disabled) {
-  background-color: var(--fui-status-danger-bg);
-  border-color: var(--fui-status-danger-stroke);
-  color: var(--fui-status-danger-fg);
+  background-color: var(--fui-danger-bg);
+  border-color: var(--fui-danger-stroke);
+  color: var(--fui-danger-fg);
 }
 
 .pickup-timeline-undo:disabled {
@@ -2825,7 +2778,7 @@ input[type="date"].fb-input {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   height: 34px;
   padding: 0 8px;
   border: 1px solid var(--fui-stroke-1);
@@ -2833,7 +2786,7 @@ input[type="date"].fb-input {
   background-color: var(--fui-neutral-bg-1);
   color: var(--fui-text-2);
   font-family: var(--fui-font-base);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   cursor: pointer;
   transition: border-color 100ms ease, background-color 100ms ease, color 100ms ease;
@@ -2881,7 +2834,7 @@ input[type="date"].fb-input {
   align-items: center;
   gap: 6px;
   margin-bottom: 10px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-2);
 }
@@ -2893,12 +2846,12 @@ input[type="date"].fb-input {
 
 .po-section-count {
   margin-left: auto;
-  padding: 1px 7px;
+  padding: 0 6px;
   border-radius: var(--fui-radius-full);
   background-color: var(--fui-brand-subtle);
   color: var(--fui-brand);
   font-family: var(--fui-font-number);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
 }
 
 .po-form-head {
@@ -2932,7 +2885,7 @@ input[type="date"].fb-input {
   background-color: var(--fui-neutral-bg-3);
   color: var(--fui-text-1);
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .po-add-btn {
@@ -2950,16 +2903,16 @@ input[type="date"].fb-input {
 
 .po-field-label.required::after {
   content: ' *';
-  color: var(--fui-status-danger-fg);
+  color: var(--fui-danger-fg);
 }
 
 /* 编号框命中/未命中的状态描边，沿用直发录入的语义 */
 .po-entry-code .fb-code-input-box.is-matched {
-  border-color: var(--fui-status-success-stroke);
+  border-color: var(--fui-success-stroke);
 }
 
 .po-entry-code .fb-code-input-box.is-miss {
-  border-color: var(--fui-status-warning-stroke);
+  border-color: var(--fui-warning-stroke);
 }
 
 .po-items-empty {
@@ -2975,11 +2928,11 @@ input[type="date"].fb-input {
   border: 1px dashed var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
   color: var(--fui-text-3);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .po-items-empty-hint {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-disabled);
 }
 
@@ -3001,12 +2954,12 @@ input[type="date"].fb-input {
 
 .po-locked-tag {
   margin-left: 6px;
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: var(--fui-radius-sm);
-  background-color: var(--fui-status-info-bg);
-  color: var(--fui-status-info-fg);
+  background-color: var(--fui-info-bg);
+  color: var(--fui-info-fg);
   font-family: var(--fui-font-number);
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
 }
 
@@ -3036,12 +2989,12 @@ input[type="date"].fb-input {
 .po-total-item {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0;
   min-width: 0;
 }
 
 .po-total-label {
-  font-size: 10.5px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
   line-height: 13px;
   letter-spacing: 0.02em;
@@ -3051,7 +3004,7 @@ input[type="date"].fb-input {
 
 .po-total-value {
   font-family: var(--fui-font-number);
-  font-size: 13.5px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   line-height: 18px;
   color: var(--fui-text-1);
@@ -3070,7 +3023,7 @@ input[type="date"].fb-input {
 /* 贴着数字那一行对齐，不要浮在两行中间 */
 .po-total-op {
   align-self: flex-end;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 18px;
   color: var(--fui-text-disabled);
@@ -3083,7 +3036,7 @@ input[type="date"].fb-input {
 }
 
 .po-total-item.is-payable .po-total-value {
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   line-height: 18px;
   letter-spacing: -0.01em;
   color: var(--fui-brand);
@@ -3121,7 +3074,7 @@ input[type="date"].fb-input {
 }
 
 .po-fee-prefix {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 

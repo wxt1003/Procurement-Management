@@ -118,6 +118,7 @@ function stripVars(value, names) {
 const pxValues = value => [...value.matchAll(/(-?\d*\.?\d+)px\b/g)].map(m => Math.abs(Number(m[1])))
 
 function checkDeclaration(prop, rawValue, report) {
+  rawValue = rawValue.replace(/\s*!important\s*$/i, '')
   const names = []
   const value = stripVars(rawValue, names)
   const tokens = names.filter(n => n !== 'var')
@@ -150,7 +151,9 @@ function checkDeclaration(prop, rawValue, report) {
     for (const name of tokens) {
       if (name.startsWith('--fui-radius-') && !RADIUS_TOKENS.has(name)) report('radius', name)
     }
-    const badPx = pxValues(value).filter(px => !RADII_PX.has(px) && px < 999)
+    // calc(var(--fui-radius-*) - 1px)：嵌套元素的内圆角 = 外圆角减边框，属于派生值
+    const derived = /calc\(/.test(value) && tokens.some(n => RADIUS_TOKENS.has(n))
+    const badPx = derived ? [] : pxValues(value).filter(px => !RADII_PX.has(px) && px < 999)
     const badPct = [...value.matchAll(/(\d+)%/g)].filter(m => m[1] !== '50')
     if (badPx.length || badPct.length) report('radius', rawValue.trim())
   }
