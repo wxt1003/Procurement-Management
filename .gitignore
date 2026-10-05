@@ -63,3 +63,8 @@ new.txt
 脚本执行命令.txt
 src/views/debt/LedgerView.html
 src/views/debt/LedgerView-design-language.md
+
+# lk361 抓取工具：登录 cookie、导出的销售/库存数据、Python 缓存都不入库
+lk361/*.json
+__pycache__/
+*.pyc
