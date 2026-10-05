@@ -300,10 +300,10 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], async () => {
       <header class="cp-bar">
         <button type="button" class="cp-back" :title="`返回${originTitle}`" :aria-label="`返回${originTitle}`" @click="back">
           <FluentIcon name="chevron-left" :size="16" />
+          <span>返回<span class="cp-back-to">{{ originTitle }}</span></span>
         </button>
         <div class="cp-heading">
           <h1>
-            {{ originTitle }}
             <span v-if="customer" class="cp-badge" :class="customer.status === 'ACTIVE' ? 'is-on' : 'is-off'">
               {{ customer.status === 'ACTIVE' ? '活跃' : '不活跃' }}
             </span>
@@ -513,10 +513,12 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], async () => {
 /* 页头 */
 .cp-bar { display: flex; align-items: center; gap: 10px; padding-top: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--fui-stroke-2); }
 .cp-back {
-  width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; flex: none;
-  border: none; border-radius: var(--fui-radius-md); background: transparent; color: var(--fui-text-2); cursor: pointer;
+  height: 28px; padding: 0 10px 0 6px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none;
+  border: none; border-radius: var(--fui-radius-md); background: transparent; color: var(--fui-text-2);
+  font: inherit; font-size: var(--fui-fs-sm); white-space: nowrap; cursor: pointer;
 }
 .cp-back:hover { background: var(--fui-neutral-hover); }
+.cp-back-to { color: var(--fui-brand); }
 .cp-heading { min-width: 0; flex: 1; }
 .cp-heading h1 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 20px; font-weight: 700; line-height: 28px; }
 .cp-picker { display: flex; flex-direction: column; gap: 5px; padding-top: 16px; padding-bottom: 18px; }

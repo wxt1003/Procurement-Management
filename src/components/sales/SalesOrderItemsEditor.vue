@@ -235,7 +235,7 @@ defineExpose({ focusCode })
           @mousedown.prevent @focusout="closeOptionsUnlessInside(($event as FocusEvent).relatedTarget)"
         >
           <div class="entry-pop-head">
-            <span>匹配到 {{ shownOptions.length }} 个编号，点选填充到行。</span>
+            <span>只显示前 {{ shownOptions.length }} 个编号，更多结果请使用高级搜索。</span>
             <span class="entry-opt-side">库位 · 单价 · 可用量</span>
             <span>品牌 · 供货商</span>
           </div>
@@ -273,12 +273,12 @@ defineExpose({ focusCode })
 
     <div ref="tableRef" class="sd-table-scroll"><table class="sd-table">
       <colgroup>
-        <col style="width: 40px"><col style="width: 132px"><col><col style="width: 56px"><col style="width: 76px">
+        <col style="width: 40px"><col style="width: 132px"><col><col style="width: 56px"><col style="width: 160px">
         <col style="width: 124px"><col style="width: 170px"><col style="width: 100px"><col style="width: 240px"><col style="width: 40px">
       </colgroup>
       <thead>
         <tr>
-          <th class="num">#</th><th>编号</th><th>规格 / 品牌</th><th>色号</th><th>库位</th>
+          <th class="num">#</th><th>编号</th><th>规格 / 品牌</th><th>色号</th><th>库位 / 可用量</th>
           <th class="num">数量</th><th class="num">单价</th><th class="num">金额</th><th>备注</th><th />
         </tr>
       </thead>
@@ -288,9 +288,10 @@ defineExpose({ focusCode })
           <td class="strong tnum">{{ item.code }}</td>
           <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
           <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
-          <td>
+          <td class="loc-qty">
             <span v-if="item.location" class="sd-loc">{{ item.location }}</span>
             <span v-else class="sd-loc-none">未记库位</span>
+            <span class="tnum avail" :class="{ 'is-err-text': item.availableQty <= 0 }" :title="`可用量 ${item.availableQty} ${item.unit}`">{{ item.availableQty }}</span>
           </td>
           <td class="num">
             <input
@@ -422,6 +423,9 @@ defineExpose({ focusCode })
 .entry-opt-side { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 
 .unit { margin-left: 4px; }
+.loc-qty { white-space: nowrap; }
+.loc-qty .avail { margin-left: 6px; color: var(--fui-text-2); }
+.loc-qty .avail.is-err-text { color: var(--fui-danger-fg); }
 .row-remove {
   width: 24px;
   height: 24px;

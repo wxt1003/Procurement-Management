@@ -1,11 +1,13 @@
 <script setup lang="ts">
 /**
  * 出库明细的「高级搜索」：编号框弹出的候选列表尾部点进来。
- * 按编号 / 品牌 / 供货商 / 规格 / 色号过滤（都是「含这段文字」，取交集），可只看有库存的批次；
+ * 先按编号（含这段文字）搜，可只看有库存的批次；品牌 / 供货商 / 规格 / 色号四个下拉的候选项
+ * 就是这次搜索结果去重后的值，选了之后在结果里继续收窄（取交集）。
  * 点结果行就加到明细并关闭弹窗。取价、库位、可用量和候选列表是同一套。
  */
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
+import FbSearchSelect from '../frappe/FbSearchSelect.vue'
 import { searchSalesGoodsAdvanced } from '../../services/salesService'
 import { useAppToast } from '../../composables/useAppToast'
 import { formatMoney } from '../../utils/money'
@@ -26,24 +28,38 @@ const { colorLabel } = useColorLabel()
 
 const emptyFilters = () => ({ code: '', brand: '', supplier: '', spec: '', colorCode: '', inStock: false })
 const filters = ref(emptyFilters())
-const results = ref<SalesGoodsOption[]>([])
+/** 编号 / 只看有库存 搜出来的全部结果；四个下拉的候选项从这里取，选中的值再在它上面过滤成 results */
+const found = ref<SalesGoodsOption[]>([])
+const results = computed(() => {
+  const f = filters.value
+  return found.value.filter(option =>
+    (!f.brand || option.brand === f.brand)
+    && (!f.supplier || option.supplierName === f.supplier)
+    && (!f.spec || option.spec === f.spec)
+    && (!f.colorCode || option.colorCode === f.colorCode))
+})
+const distinct = (values: Array<string | undefined>) =>
+  [...new Set(values.filter((v): v is string => Boolean(v)))].sort((a, b) => a.localeCompare(b))
+const brandOptions = computed(() => distinct(found.value.map(o => o.brand)))
+const supplierOptions = computed(() => distinct(found.value.map(o => o.supplierName)))
+const specOptions = computed(() => distinct(found.value.map(o => o.spec)))
+const colorOptions = computed(() =>
+  distinct(found.value.map(o => o.colorCode)).map(code => ({ label: colorLabel(code), value: code })))
 const searched = ref(false)
 const loading = ref(false)
 const codeInput = ref<HTMLInputElement | null>(null)
 
-const hasFilter = () => {
-  const f = filters.value
-  return Boolean(f.code.trim() || f.brand.trim() || f.supplier.trim() || f.spec.trim() || f.colorCode.trim() || f.inStock)
-}
-
 async function search() {
-  if (!hasFilter()) {
-    appToast.warn('请至少填一个过滤条件', '', 2000)
+  const { code, inStock } = filters.value
+  if (!code.trim() && !inStock) {
+    appToast.warn('请先输入编号', '品牌、供货商、规格、色号的候选项来自编号的搜索结果', 2000)
     return
   }
   loading.value = true
   try {
-    results.value = await searchSalesGoodsAdvanced(filters.value, props.customerId || undefined, props.warehouseId || undefined)
+    found.value = await searchSalesGoodsAdvanced({ code, inStock }, props.customerId || undefined, props.warehouseId || undefined)
+    // 新结果里没有的值不能留着，否则下拉显示选中、结果却是空的
+    filters.value = { ...filters.value, brand: '', supplier: '', spec: '', colorCode: '' }
     searched.value = true
   } catch (err) {
     appToast.error('搜索失败', err)
@@ -52,9 +68,14 @@ async function search() {
   }
 }
 
+/** 勾选 / 取消后立刻按新条件重搜（已经搜过，或编号已填时）；否则看上去像没起作用 */
+function onToggleInStock() {
+  if (searched.value || filters.value.code.trim()) void search()
+}
+
 function reset() {
   filters.value = emptyFilters()
-  results.value = []
+  found.value = []
   searched.value = false
 }
 
@@ -80,54 +101,62 @@ function onUpdateVisible(value: boolean) {
     <template #header>
       <div class="as-header">
         <div class="as-title">高级搜索</div>
-        <p class="as-desc">按编号、品牌、供货商、规格、色号过滤（都是「含这段文字」，同时满足），点结果行加入明细</p>
+        <p class="as-desc">先按编号搜索（含这段文字），再用品牌、供货商、规格、色号下拉收窄结果，点结果行加入明细</p>
       </div>
     </template>
 
     <div class="as-body" @keydown.enter.prevent="search">
-      <div class="as-filters">
-        <div class="as-field">
+      <div class="as-divider" role="separator"></div>
+
+      <div class="as-search-row">
+        <div class="as-field as-field-code">
           <label>编号</label>
           <input ref="codeInput" v-model="filters.code" class="as-input tnum">
         </div>
+        <button type="button" class="as-clear" title="重置所有筛选条件" @click="reset">
+          <FluentIcon name="filter-dismiss" :size="13" />
+          <span>清除筛选</span>
+        </button>
+      </div>
+      <div class="as-filters">
         <div class="as-field">
           <label>品牌</label>
-          <input v-model="filters.brand" class="as-input">
+          <FbSearchSelect v-model="filters.brand" :options="brandOptions" :allow-custom="false" placeholder="全部" search-placeholder="搜索品牌…" />
         </div>
         <div class="as-field">
           <label>供货商</label>
-          <input v-model="filters.supplier" class="as-input">
+          <FbSearchSelect v-model="filters.supplier" :options="supplierOptions" :allow-custom="false" placeholder="全部" search-placeholder="搜索供货商…" />
         </div>
         <div class="as-field">
           <label>规格</label>
-          <input v-model="filters.spec" class="as-input">
+          <FbSearchSelect v-model="filters.spec" :options="specOptions" :allow-custom="false" placeholder="全部" search-placeholder="搜索规格…" />
         </div>
         <div class="as-field">
           <label>色号</label>
-          <input v-model="filters.colorCode" class="as-input tnum">
+          <FbSearchSelect v-model="filters.colorCode" :options="colorOptions" :allow-custom="false" placeholder="全部" search-placeholder="搜索色号…" />
         </div>
-        <label class="as-check">
-          <input v-model="filters.inStock" type="checkbox"> 只看有库存的
-        </label>
       </div>
 
       <div class="as-divider" role="separator"></div>
+
+      <div class="as-count">{{ searched ? `共 ${results.length} 条` : '尚未搜索' }}</div>
 
       <div class="as-table-scroll">
         <table class="as-table">
           <thead>
             <tr>
-              <th>色号</th><th>编号</th><th>规格</th><th>库位</th><th class="num">单价</th><th class="num">可用量</th><th>品牌 · 供货商</th>
+              <th class="num">#</th><th>色号</th><th>编号</th><th>规格</th><th>库位</th><th class="num">单价</th><th class="num">可用量</th><th>品牌 · 供货商</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-if="loading" class="empty"><td colspan="7">正在搜索…</td></tr>
-            <tr v-else-if="!searched" class="empty"><td colspan="7">填好条件，回车或点「搜索」</td></tr>
-            <tr v-else-if="!results.length" class="empty"><td colspan="7">没有符合条件的商品</td></tr>
+            <tr v-if="loading" class="empty"><td colspan="8">正在搜索…</td></tr>
+            <tr v-else-if="!searched" class="empty"><td colspan="8">填好条件，回车或点「搜索」</td></tr>
+            <tr v-else-if="!results.length" class="empty"><td colspan="8">没有符合条件的商品</td></tr>
             <tr
-              v-for="option in results" v-else :key="`${option.goodsId}|${option.colorCode}`"
+              v-for="(option, index) in results" v-else :key="`${option.goodsId}|${option.colorCode}`"
               class="as-row" tabindex="0" @click="emit('pick', option)" @keydown.enter.stop.prevent="emit('pick', option)"
             >
+              <td class="num muted">{{ index + 1 }}</td>
               <td><span class="as-batch" :class="{ 'is-df': option.colorCode === 'DF' }">{{ colorLabel(option.colorCode) }}</span></td>
               <td class="strong tnum">{{ option.code }}</td>
               <td class="ellipsis" :title="option.spec">{{ option.spec || '—' }}</td>
@@ -141,12 +170,14 @@ function onUpdateVisible(value: boolean) {
           </tbody>
         </table>
       </div>
-      <div v-if="searched && results.length >= 200" class="as-more">只显示前 200 条，请加条件缩小范围</div>
+      <div v-if="searched && found.length >= 200" class="as-more">只显示前 200 条，请输入更完整的编号缩小范围</div>
     </div>
 
     <template #footer>
       <div class="as-footer">
-        <button type="button" class="as-btn as-btn-ghost" @click="reset">清空条件</button>
+        <label class="as-check">
+          <input v-model="filters.inStock" type="checkbox" @change="onToggleInStock"> 只看有库存的
+        </label>
         <span class="as-footer-gap"></span>
         <button type="button" class="as-btn as-btn-sec" @click="emit('close')">关闭</button>
         <button type="button" class="as-btn as-btn-pri" :disabled="loading" @click="search">
@@ -164,7 +195,17 @@ function onUpdateVisible(value: boolean) {
 .as-desc { margin: 2px 0 0; font-size: var(--fui-fs-sm); line-height: 17px; color: var(--fui-text-3); }
 
 .as-body { display: flex; flex-direction: column; gap: 12px; }
-.as-filters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.as-search-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; }
+/* 编号框占前三列：右边框和「规格」下拉对齐，「清除筛选」落在第四列 */
+.as-field-code { grid-column: 1 / 4; }
+.as-clear {
+  justify-self: start;
+  display: inline-flex; align-items: center; gap: 4px; height: 32px;
+  border: none; background: transparent; padding: 4px 8px; border-radius: var(--fui-radius-md);
+  font-family: inherit; font-size: var(--fui-fs-sm); color: var(--fui-brand); cursor: pointer; white-space: nowrap;
+}
+.as-clear:hover { background-color: var(--fui-brand-subtle); }
+.as-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; }
 .as-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .as-field > label { font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-3); }
 .as-input {
@@ -182,7 +223,7 @@ function onUpdateVisible(value: boolean) {
 .as-input:focus { border-color: var(--fui-stroke-focus-1); }
 .as-input.tnum { font-family: var(--fui-font-number); }
 .as-check {
-  grid-column: 1 / -1;
+  height: 32px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -192,7 +233,7 @@ function onUpdateVisible(value: boolean) {
 }
 .as-divider { height: 1px; margin: 0 -16px; background: var(--fui-stroke-2); }
 
-.as-table-scroll { max-height: 360px; overflow-y: auto; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); }
+.as-table-scroll { height: 360px; overflow-y: auto; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); }
 .as-table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-sm); table-layout: fixed; }
 .as-table th {
   position: sticky;
@@ -205,12 +246,13 @@ function onUpdateVisible(value: boolean) {
   border-bottom: 1px solid var(--fui-stroke-2);
   white-space: nowrap;
 }
-.as-table th:nth-child(1) { width: 70px; }
-.as-table th:nth-child(2) { width: 130px; }
-.as-table th:nth-child(4) { width: 90px; }
+.as-table th:nth-child(1) { width: 44px; }
+.as-table th:nth-child(2) { width: 70px; }
+.as-table th:nth-child(3) { width: 130px; }
 .as-table th:nth-child(5) { width: 90px; }
 .as-table th:nth-child(6) { width: 90px; }
-.as-table th:nth-child(7) { width: 160px; }
+.as-table th:nth-child(7) { width: 90px; }
+.as-table th:nth-child(8) { width: 160px; }
 .as-table td { padding: 8px 10px; border-bottom: 1px solid var(--fui-stroke-subtle); color: var(--fui-text-2); }
 .as-table .num { text-align: right; }
 .as-table .strong { font-weight: 600; color: var(--fui-text-1); }
@@ -230,6 +272,8 @@ function onUpdateVisible(value: boolean) {
   font-weight: 500;
 }
 .as-batch.is-df { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.as-count { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.as-table .muted { color: var(--fui-text-3); }
 .as-more { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 
 .as-footer { display: flex; align-items: center; gap: 8px; width: 100%; }

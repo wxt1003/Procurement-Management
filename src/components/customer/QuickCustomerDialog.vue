@@ -8,7 +8,7 @@
  * 电话撞上老客户时给出「给 TA 新增送货地址」，点了跳到详细建档页（该客户的页面，直接打开新增地址）。
  *
  * 备注写到**地址账本备注**（账期约定、送货时间之类），客户自己的备注到详细建档页里维护。
- * 类型缺省「个人」；零售客户（短期不会结清欠款）、公司客户到详细页里改。
+ * 客户类型用顶部的滑块选，缺省「个人」；价位、活跃状态等到详细页里改。
  * 建完 emit created(ledger)，调用方决定后续（刷新列表、选中地址、跳转……）。
  */
 import { computed, nextTick, ref, watch } from 'vue'
@@ -17,7 +17,7 @@ import Dialog from 'primevue/dialog'
 import { ApiError } from '../../services/api'
 import { createCustomerWithLedger, getCustomers } from '../../services/debtService'
 import { useAppToast } from '../../composables/useAppToast'
-import type { Customer, Ledger } from '../../types'
+import type { Customer, CustomerType, Ledger } from '../../types'
 
 const props = defineProps<{ visible: boolean }>()
 
@@ -26,7 +26,14 @@ const emit = defineEmits<{ close: []; created: [ledger: Ledger] }>()
 const appToast = useAppToast()
 const router = useRouter()
 
-const form = ref({ name: '', phone: '', recipient: '', recipientPhone: '', address: '', remark: '' })
+const TYPES: Array<{ value: CustomerType; label: string; icon: string; hint: string }> = [
+  { value: 'INDIVIDUAL', label: '个人客户', icon: 'person', hint: '包工头/项目经理等个体复购客户' },
+  { value: 'RETAIL', label: '零售客户', icon: 'bag', hint: '零售客户，涉及补退货短期无法结清欠款的客户' },
+  { value: 'COMPANY', label: '公司客户', icon: 'building', hint: '装饰公司客户' },
+]
+const emptyForm = () => ({ type: 'INDIVIDUAL' as CustomerType, name: '', phone: '', recipient: '', recipientPhone: '', address: '', remark: '' })
+const form = ref(emptyForm())
+const typeHint = computed(() => TYPES.find(t => t.value === form.value.type)?.hint ?? '')
 /** 判断电话是否重复要拿现有客户比对：弹窗打开时取一次 */
 const customers = ref<Customer[]>([])
 const serverDup = ref<{ customerId: number; customerName: string; phone: string } | null>(null)
@@ -36,7 +43,7 @@ const nameInput = ref<HTMLInputElement | null>(null)
 
 watch(() => props.visible, async (open) => {
   if (!open) return
-  form.value = { name: '', phone: '', recipient: '', recipientPhone: '', address: '', remark: '' }
+  form.value = emptyForm()
   serverDup.value = null
   showErrors.value = false
   busy.value = false
@@ -60,7 +67,7 @@ const phoneMissing = computed(() => !form.value.phone.trim())
 const addressMissing = computed(() => !form.value.address.trim())
 const canSubmit = computed(() => !busy.value && !dup.value && !nameMissing.value && !phoneMissing.value && !addressMissing.value)
 
-const tip = '同时建好客户档案和第一个送货地址。客户类型、价位等更多资料，点击左下角「编辑完整信息」补充。'
+const tip = '同时建好客户档案和第一个送货地址。价位等更多资料，点击左下角「编辑完整信息」补充。'
 
 /** 电话属于老客户：到详细建档页给 TA 新增送货地址 */
 function addAddressForExisting() {
@@ -79,7 +86,7 @@ async function submit() {
     const name = f.name.trim()
     const phone = f.phone.trim()
     const result = await createCustomerWithLedger({
-      type: 'INDIVIDUAL',
+      type: f.type,
       name,
       phone,
       address: f.address.trim(),
@@ -144,6 +151,20 @@ function onUpdateVisible(value: boolean) {
       <div class="qc-divider" role="separator"></div>
 
       <div class="qc-section">
+        <div class="qc-field qc-span">
+          <label>客户类型</label>
+          <div class="qc-seg" role="radiogroup" aria-label="客户类型">
+            <button
+              v-for="t in TYPES" :key="t.value" type="button" role="radio"
+              :class="{ on: form.type === t.value }" :aria-checked="form.type === t.value"
+              @click="form.type = t.value"
+            >
+              <FluentIcon :name="t.icon" :size="14" />
+              <span>{{ t.label }}</span>
+            </button>
+          </div>
+          <span class="qc-hint">{{ typeHint }}</span>
+        </div>
         <div class="qc-field">
           <label>客户姓名（称呼） <span class="qc-req">*</span></label>
           <input ref="nameInput" v-model="form.name" class="qc-input" :class="{ 'is-err': showErrors && nameMissing }" maxlength="50">
@@ -238,6 +259,18 @@ function onUpdateVisible(value: boolean) {
 .qc-btn-ghost { padding: 0 8px; background: transparent; color: var(--fui-brand); }
 .qc-btn-ghost:hover { background: var(--fui-neutral-hover); }
 .qc-span { grid-column: 1 / -1; }
+.qc-seg {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 3px;
+  border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-3);
+}
+.qc-seg button {
+  height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: none; border-radius: var(--fui-radius-sm); background: transparent;
+  color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-sm); cursor: pointer;
+}
+.qc-seg button:hover:not(.on) { background: var(--fui-neutral-hover); }
+.qc-seg button.on { background: var(--fui-neutral-bg-1); color: var(--fui-brand); font-weight: 600; }
+.qc-hint { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 .qc-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .qc-field > label { font-size: 11.5px; font-weight: 500; color: var(--fui-text-3); }
 .qc-req { color: var(--fui-danger-fg); }

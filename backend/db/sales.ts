@@ -1039,7 +1039,7 @@ export function searchSalesGoods(
     LEFT JOIN stock_batch_locations l
       ON l.goods_id = b.goods_id AND l.color_code = b.color_code AND l.warehouse_id = b.warehouse_id
     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-    ORDER BY g.code, (b.qty IS NULL), b.qty DESC
+    ORDER BY (COALESCE(b.qty, 0) <= 0), g.code, (b.qty IS NULL), b.qty DESC
     LIMIT ${advanced ? 200 : 60}
   `).all(...params) as Record<string, unknown>[]
 

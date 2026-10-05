@@ -47,7 +47,8 @@ import { useAppToast } from '../composables/useAppToast'
 import { useSalesConfirm } from '../composables/useSalesConfirm'
 import { formatMoney, rmbUpper } from '../utils/money'
 import { todayIso } from '../utils/date'
-import type { Customer, LedgerReturnable, LedgerReturnableLine, SalesLedgerOption, SalesOrder } from '../types'
+import type { Customer, LedgerReturnable, LedgerReturnableLine, SalesGoodsOption, SalesLedgerOption, SalesOrder } from '../types'
+import SalesGoodsAdvancedSearch from '../components/sales/SalesGoodsAdvancedSearch.vue'
 import { useColorLabel } from '../composables/useColorLabel'
 
 const { colorLabel } = useColorLabel()
@@ -98,10 +99,25 @@ const expanded = ref<Set<string>>(new Set())
 const search = ref('')
 /** 编号框查到的候选（弹窗里挑一个加进退货列表）；空 = 弹窗关着 */
 const candidates = ref<LedgerReturnableLine[]>([])
+/** 散客在商品库里搜到的候选（候选浮层）与「高级搜索」弹窗；和 candidates 不会同时开着 */
+const goodsOptions = ref<SalesGoodsOption[]>([])
+const advancedVisible = ref(false)
+const advancedCode = ref('')
 const searchRef = ref<HTMLInputElement | null>(null)
 const popRef = ref<HTMLElement | null>(null)
 const popStyle = ref<Record<string, string>>({})
 const qtyInputs = ref<Record<string, HTMLInputElement | null>>({})
+const priceInputs = ref<Record<string, HTMLInputElement | null>>({})
+
+/** 回车链：本次退货 → 单价 → 编号搜索框 */
+function focusPrice(line: LedgerReturnableLine) {
+  const input = priceInputs.value[keyOf(line)]
+  input?.focus()
+  input?.select()
+}
+function focusSearch() {
+  searchRef.value?.focus()
+}
 
 /** 散客从商品库添加的行没有出货记录（free）：累计已售 / 已退 / 可退不适用 */
 type ReturnLine = LedgerReturnableLine & { free?: boolean }
@@ -202,7 +218,7 @@ function resetLines() {
   priceMap.value = {}
   expanded.value = new Set()
   search.value = ''
-  candidates.value = []
+  closeCandidates()
 }
 
 /** 明细不预载出库记录：先给一个空清单 */
@@ -240,9 +256,13 @@ function freeLine(
   }
 }
 
-/** 散客：输入编号回车，从商品库里找（和开销售单一样在所有商品里找，不限于卖出过的） */
+/**
+ * 散客：输入编号回车，从商品库里找（和开销售单一样在所有商品里找，不限于卖出过的）。
+ * 唯一命中直接加一行，多个就列在候选浮层里挑（和出库单一样），浮层底部「高级搜索」复用出库单的弹窗。
+ */
 async function addWalkInGoods() {
   const code = search.value.trim()
+  goodsOptions.value = []
   if (!code || !ledgerId.value) return
   loadingLines.value = true
   try {
@@ -251,21 +271,42 @@ async function addWalkInGoods() {
       appToast.warn('商品库里没有这个编号', code, 2500)
       return
     }
-    // 编号完全相同的优先（可能有几个色号、几个供货商重名）；没有完全相同的就列模糊匹配的
-    const exact = options.filter(option => option.code.toLowerCase() === code.toLowerCase())
-    const picked = (exact.length ? exact : options).slice(0, 30)
-    const added = mergeLines(picked.map(option => freeLine(option, option.priceCents ?? 0)))
-    search.value = ''
-    await nextTick()
-    const target = added[0] ?? picked.map(option => lines.value.find(line => keyOf(line) === `${option.goodsId}|${option.colorCode}`)).find(Boolean)
-    if (target) qtyInputs.value[keyOf(target)]?.focus()
-    else appToast.info('这个编号已经在表里了', code, 2000)
+    if (options.length === 1) await pickGoods(options[0])
+    // 等结果回来的这会儿人已经点到别处去了：不再弹一个没人要的列表（回车可以重新查）
+    else goodsOptions.value = document.activeElement === searchRef.value ? options : []
   } catch (err) {
     appToast.error('查找商品失败', err)
   } finally {
     loadingLines.value = false
   }
 }
+
+/** 选中一个商品 = 加一行并把光标放到它的「本次退货」框；已经在表里就直接定位过去 */
+async function pickGoods(option: SalesGoodsOption) {
+  goodsOptions.value = []
+  search.value = ''
+  const added = mergeLines([freeLine(option, option.priceCents ?? 0)])
+  await nextTick()
+  const key = `${option.goodsId}|${option.colorCode}`
+  const target = added[0] ?? lines.value.find(line => keyOf(line) === key)
+  if (target) qtyInputs.value[keyOf(target)]?.focus()
+  if (!added.length) appToast.info('这个商品已经在表里了', `${option.code} / 色号 ${colorLabel(option.colorCode)}`, 2000)
+}
+
+/** 候选浮层底部的「高级搜索」：把已输入的编号带进去 */
+function openAdvanced() {
+  advancedCode.value = search.value
+  goodsOptions.value = []
+  advancedVisible.value = true
+}
+
+function pickFromAdvanced(option: SalesGoodsOption) {
+  advancedVisible.value = false
+  void pickGoods(option)
+}
+
+/** 品牌、供货商合成一列：「品牌 · 供货商」，缺哪个就只显示另一个，都没有显示「—」 */
+const brandSupplier = (option: SalesGoodsOption) => [option.brand, option.supplierName].filter(Boolean).join(' · ') || '—'
 
 /** 把这几个「编号 × 色号」从这个地址的出货记录里查出来并进清单（累计已售 / 已退 / 可退按地址汇总） */
 async function loadLinesFor(wanted: Array<{ goodsId: number; code: string; colorCode: string }>) {
@@ -327,24 +368,30 @@ async function pickCandidate(line: LedgerReturnableLine) {
  */
 function placePop() {
   const input = searchRef.value
-  if (!input || !candidates.value.length) return
+  if (!input || !(candidates.value.length || goodsOptions.value.length)) return
+  const width = goodsOptions.value.length ? 690 : 640
   const rect = input.getBoundingClientRect()
   const below = window.innerHeight - rect.bottom - 12
   const above = rect.top - 12
   const flip = below < 160 && above > below
   const maxHeight = Math.max(120, Math.min(360, flip ? above : below))
   popStyle.value = {
-    left: `${Math.round(Math.max(8, Math.min(rect.left, window.innerWidth - 640 - 12)))}px`,
+    left: `${Math.round(Math.max(8, Math.min(rect.left, window.innerWidth - width - 12)))}px`,
     maxHeight: `${Math.round(maxHeight)}px`,
     ...(flip ? { bottom: `${Math.round(window.innerHeight - rect.top + 2)}px` } : { top: `${Math.round(rect.bottom + 2)}px` }),
   }
 }
-watch(() => candidates.value.length, count => { if (count) void nextTick(placePop) })
+watch(() => candidates.value.length + goodsOptions.value.length, count => { if (count) void nextTick(placePop) })
 
 /** 候选只在编号框（或弹窗自己）有焦点时开着：焦点去了别处就收起 */
 function closeCandidatesUnlessInside(next: EventTarget | null) {
   if (next instanceof Node && (popRef.value?.contains(next) || next === searchRef.value)) return
+  closeCandidates()
+}
+
+function closeCandidates() {
   candidates.value = []
+  goodsOptions.value = []
 }
 
 /** 删掉选错的行：连同填的数量、单价一起清掉 */
@@ -474,6 +521,10 @@ const canSave = computed(() =>
 
 /** 编号框回车：散客从商品库添加，其他客户在这个地址的出货记录里查 */
 async function onSearchEnter() {
+  if (!ledgerId.value) {
+    appToast.warn('请先选择客户和送货地址', '选好地址后再输入编号查找要退的货', 2500)
+    return
+  }
   if (isWalkIn.value) await addWalkInGoods()
   else await addLedgerGoods()
 }
@@ -810,7 +861,7 @@ onBeforeUnmount(() => {
               <label>编号</label>
               <input
                 v-model="search" class="sd-input tnum"
-                ref="searchRef" :disabled="!prepared" @keydown.enter.prevent="onSearchEnter" @keydown.esc="candidates = []"
+                ref="searchRef" @keydown.enter.prevent="onSearchEnter" @keydown.esc="closeCandidates"
                 @blur="closeCandidatesUnlessInside(($event as FocusEvent).relatedTarget)"
               >
               <!-- fixed 定位（见 placePop）；点列表时别让输入框失焦，否则 blur 先把列表收了，点击落空 -->
@@ -837,7 +888,41 @@ onBeforeUnmount(() => {
                   <span class="num tnum">¥{{ formatMoney(line.lastPriceCents / 100) }}</span>
                 </button>
               </div>
+              <!-- 散客：商品库候选，样式和出库单一致；底部「高级搜索」复用出库单的弹窗 -->
+              <div
+                v-if="goodsOptions.length" ref="popRef" class="entry-pop" :style="popStyle" tabindex="-1"
+                @mousedown.prevent @focusout="closeCandidatesUnlessInside(($event as FocusEvent).relatedTarget)"
+              >
+                <div class="entry-pop-head">
+                  <span>匹配到 {{ goodsOptions.length }} 个编号，点选加入退货。</span>
+                  <span class="entry-opt-side">库位 · 单价</span>
+                  <span>品牌 · 供货商</span>
+                </div>
+                <button
+                  v-for="option in goodsOptions" :key="`${option.goodsId}|${option.colorCode}`"
+                  type="button" class="entry-opt" @click="pickGoods(option)"
+                >
+                  <span class="entry-opt-main">
+                    <span class="sd-batch" :class="{ 'is-df': option.colorCode === 'DF' }">{{ colorLabel(option.colorCode) }}</span>
+                    <span class="strong tnum">{{ option.code }}</span>
+                    <span class="muted">{{ option.spec }}</span>
+                  </span>
+                  <span class="entry-opt-side">
+                    <span v-if="option.location" class="sd-loc">{{ option.location }}</span>
+                    <span v-else class="sd-loc-none">未记库位</span>
+                    <span class="tnum">{{ option.priceCents == null ? '无参考价' : `¥${formatMoney(option.priceCents / 100)}` }}</span>
+                  </span>
+                  <span class="entry-opt-cell" :title="brandSupplier(option)">{{ brandSupplier(option) }}</span>
+                </button>
+                <div class="entry-pop-foot">
+                  <button type="button" class="entry-adv" @click="openAdvanced">
+                    <FluentIcon name="search" :size="13" />
+                    <span>高级搜索</span>
+                  </button>
+                </div>
+              </div>
             </div>
+            <span class="sd-hint">退货商品仅在该地址出货记录里面查询；数量、单价在行里修改</span>
           </div>
           <div class="sd-table-scroll"><table class="sd-table">
             <colgroup>
@@ -883,16 +968,19 @@ onBeforeUnmount(() => {
                       :value="qtyMap[keyOf(line)] ?? ''" :disabled="isDoneLine(line)"
                       :placeholder="isDoneLine(line) ? '已退完' : '0'"
                       @input="setQty(line, ($event.target as HTMLInputElement).value)"
+                      @keydown.enter.prevent="focusPrice(line)"
                     >
                     <span class="muted unit">{{ line.unit }}</span>
                   </td>
                   <td class="num">
                     <span class="sd-price">
                       <input
+                        :ref="el => { priceInputs[keyOf(line)] = el as HTMLInputElement | null }"
                         class="sd-cell-input" :class="{ 'is-err': qtyOf(line) > 0 && !Number.isFinite(priceCentsOf(line)) }"
                         :value="priceInputValue(line)" :disabled="isDoneLine(line)"
                         title="清空恢复为上次出货价"
                         @change="setPrice(line, ($event.target as HTMLInputElement).value)"
+                        @keydown.enter.prevent="($event.target as HTMLInputElement).blur(); focusSearch()"
                       >
                     </span>
                   </td>
@@ -923,6 +1011,11 @@ onBeforeUnmount(() => {
             </tbody>
           </table></div>
         </section>
+
+        <SalesGoodsAdvancedSearch
+          :visible="advancedVisible" :customer-id="customerId" :warehouse-id="warehouseId" :initial-code="advancedCode"
+          @close="advancedVisible = false" @pick="pickFromAdvanced"
+        />
 
         <section class="sd-totals">
           <div>
@@ -983,6 +1076,7 @@ onBeforeUnmount(() => {
 .entry-strip { padding: 4px 24px 12px; display: flex; align-items: flex-end; gap: 10px; }
 .entry-code { width: 300px; max-width: 100%; }
 .entry-code .sd-input { width: 100%; }
+.entry-strip .sd-hint { margin-left: auto; line-height: 32px; }
 .rp-pop {
   position: fixed;
   z-index: 20;
@@ -994,6 +1088,75 @@ onBeforeUnmount(() => {
   box-shadow: var(--fui-shadow-flyout);
   font-weight: 400;
 }
+/* 散客候选浮层：和出库单 SalesOrderItemsEditor 的 .entry-pop 一致（少一列可用量） */
+.entry-pop {
+  position: fixed;
+  z-index: 20;
+  width: 690px;
+  overflow-y: auto;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-flyout);
+  font-weight: 400;
+}
+.entry-pop-head, .entry-opt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px 150px;
+  align-items: center;
+  column-gap: 10px;
+}
+.entry-pop-head {
+  position: sticky;
+  top: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-3);
+  font-size: var(--fui-fs-xs);
+  font-weight: 600;
+}
+.entry-opt {
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  background: transparent;
+  color: var(--fui-text-2);
+  font: inherit;
+  font-size: var(--fui-fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.entry-opt:hover, .entry-opt:focus-visible { background: var(--fui-neutral-hover); outline: none; }
+.entry-opt-main { min-width: 0; display: flex; align-items: center; gap: 10px; }
+.entry-opt-side { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.entry-opt-cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry-pop-foot {
+  position: sticky;
+  bottom: 0;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  border-top: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+}
+.entry-adv {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-brand);
+  font: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.entry-adv:hover { background: var(--fui-neutral-hover); }
 .rp-head, .rp-opt {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 72px 56px 64px 96px;
