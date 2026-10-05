@@ -1,0 +1,151 @@
+/*
+ * 设置页各区块共用的样式（卡片、标题、表单字段、弹窗表单）。
+ * 每个区块组件以 <style scoped src> 引入，作用域仍限定在各自组件内。
+ */
+
+/* Section */
+
+.settings-section {
+  background: var(--color-canvas-card, #fff);
+  border: 1px solid var(--color-mute, #d8d3c5);
+  border-radius: var(--radius-lg, 12px);
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-card, 0 1px 3px rgba(32, 21, 21, .06));
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.settings-section:hover {
+  box-shadow: 0 4px 14px rgba(32, 21, 21, 0.08);
+  border-color: var(--color-primary, #ff4f00);
+}
+
+.settings-section.narrow-card {
+  max-width: 580px;
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-border-subtle, #eae5d9);
+}
+
+.section-icon {
+  width: 34px;
+  height: 34px;
+  background: var(--color-primary-soft, #fff3ec);
+  border-radius: var(--radius-md, 8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.section-icon i {
+  font-size: 17px;
+  color: var(--color-primary, #ff4f00);
+}
+
+.section-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.section-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-ink, #201515);
+  margin: 0;
+}
+
+.section-desc {
+  font-size: 12px;
+  color: var(--color-body-mid, #525252);
+  margin: 0;
+}
+
+.password-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dialog-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-body-mid, #525252);
+  line-height: 1.6;
+}
+
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.field-row {
+  display: flex;
+  gap: 12px;
+}
+
+.field-row .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-body, #383838);
+}
+
+.full {
+  width: 100%;
+}
+
+.form-err {
+  color: var(--status-danger-solid, #dc2626);
+  font-size: 12px;
+}
+
+.req {
+  color: var(--status-danger-solid, #dc2626);
+  font-weight: 700;
+}
+
+.dark .password-form {
+  /* 1) --color-primary 在暗色下被映射成近白（--primary-bg: #EDEDED，那是全局暗色
+        主按钮底色）。标签页下划线、区块图标、卡片与胶囊的 hover 描边都用它，
+        在深色面板上会刷出一道道白线。换成站内暗色品牌蓝，取值对齐 fluent-tokens。 */
+  --color-primary: var(--fui-brand, #479EF5);
+  --color-primary-hover: var(--fui-brand-hover, #62ABF5);
+  --color-primary-soft: var(--fui-brand-subtle, #0E2942);
+
+  /* 2) --status-*-text 在 variables.css 的 .dark 里没有重定义，仍是浅色模式的深色
+        文字（如 --red-600 #C72525）；而 --status-*-bg 靠 --red-50 等已经被调暗，
+        深红字压在深红底上基本看不清（数据库维护卡片、连接测试结果、重建警告）。 */
+  --status-danger-text: var(--fui-danger-fg, #F8727E);
+  --status-success-text: var(--fui-success-fg, #54B054);
+  --status-warning-text: var(--fui-warning-fg, #FCE183);
+  --status-info-text: var(--fui-info-fg, #6EB3F7);
+}
+
+/* 卡片 hover 的投影是按浅色底调的（rgba(32,21,21,.08)），暗底上等于没有；
+   描边变亮已经给了反馈，这里把投影补深一档，保持"浮起来"的手感。 */
+
+.dark .settings-section:hover {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
