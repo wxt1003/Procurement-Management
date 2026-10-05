@@ -127,23 +127,23 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
         const topics = getMutationTopics(req)
         if (topics.length > 0) publishDataChangeSafely(context, topics, req, requestId, startedAt)
       })
-      .catch(error => {
-        const statusCode = Number(error?.statusCode) || 500
+      .catch(rawError => {
+        const error = toClientError(rawError, requestId)
         if (isMutationRequest(req)) {
           safelyRecordRequestEvent(contextOf(), req, requestId, startedAt, {
-            outcome: classifyRequestFailure(statusCode),
-            statusCode,
-            errorCode: error?.code || 'INTERNAL_ERROR',
-            details: error?.details,
+            outcome: classifyRequestFailure(error.statusCode),
+            statusCode: error.statusCode,
+            errorCode: error.code,
+            details: error.internalDetails ?? error.details,
           })
         }
         if (!res.headersSent) {
-          sendJson(res, statusCode, {
+          sendJson(res, error.statusCode, {
             ok: false,
             error: {
-              code: error?.code || 'INTERNAL_ERROR',
-              message: error?.message ?? String(error),
-              details: withRequestId(error?.details, requestId),
+              code: error.code,
+              message: error.message,
+              details: withRequestId(error.details, requestId),
             },
           })
         } else {
@@ -657,6 +657,52 @@ function safelyRecordRequestEvent(
     })
   } catch (error) {
     console.error('[observability] request event failed:', error)
+  }
+}
+
+/**
+ * 把抛出来的错误变成给客户端的响应。
+ *
+ * · 带 statusCode 的是业务代码有意抛的（校验 422、权限 403、冲突 409……），原样返回
+ * · SQLite 约束冲突（唯一键、外键）→ 409，给一句人话，不把表名、列名丢到界面上
+ * · 金额格式错误（MoneyValueError）→ 422
+ * · 其余都是没预料到的服务端故障 → 500，只给通用提示 + 请求编号，
+ *   原始信息写进服务端日志和请求记录，不回传（可能带 SQL 片段、文件路径）
+ */
+export function toClientError(error: any, requestId: string): {
+  statusCode: number
+  code: string
+  message: string
+  details?: unknown
+  internalDetails?: unknown
+} {
+  const statusCode = Number(error?.statusCode)
+  if (Number.isInteger(statusCode) && statusCode >= 400 && statusCode < 600) {
+    return {
+      statusCode,
+      code: String(error?.code || (statusCode >= 500 ? 'INTERNAL_ERROR' : 'REQUEST_ERROR')),
+      message: String(error?.message ?? ''),
+      details: error?.details,
+    }
+  }
+  const sqliteCode = String(error?.code ?? '')
+  if (sqliteCode.startsWith('SQLITE_CONSTRAINT')) {
+    return {
+      statusCode: 409,
+      code: 'CONSTRAINT_CONFLICT',
+      message: '保存失败：数据与已有记录冲突（重复或仍被引用），请刷新后重试',
+      internalDetails: { sqliteCode, message: String(error?.message ?? '') },
+    }
+  }
+  if (error?.name === 'MoneyValueError') {
+    return { statusCode: 422, code: 'VALIDATION_ERROR', message: String(error.message) }
+  }
+  console.error(`[api] unexpected error (request ${requestId}):`, error)
+  return {
+    statusCode: 500,
+    code: 'INTERNAL_ERROR',
+    message: `服务器内部错误，请稍后重试（请求编号 ${requestId.slice(0, 8)}）`,
+    internalDetails: { message: error instanceof Error ? error.message : String(error) },
   }
 }
 

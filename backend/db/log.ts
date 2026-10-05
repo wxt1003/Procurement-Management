@@ -5,7 +5,7 @@
  */
 import { requestContextStore } from '../requestContext'
 import type { LogFilters } from '../models'
-import { escapeHtml, nowLocal, type AppDatabase } from './core'
+import { escapeHtml, nowLocal, type AppDatabase, createValidationError } from './core'
 import { requireAttendanceSalaryPassword } from './security'
 
 export function resolveOperatorName(category: string, explicitOperator?: string): string {
@@ -111,7 +111,7 @@ export function appendLogActionFilter(
 export function addLog(db: AppDatabase, content: unknown, category: unknown = 'other', operatorName?: string) {
   const cleanContent = escapeHtml(String(content ?? '').trim())
   const cleanCategory = String(category ?? 'other').trim() || 'other'
-  if (!cleanContent) throw new Error('日志内容不能为空')
+  if (!cleanContent) throw createValidationError('日志内容不能为空')
   const datetime = nowLocal()
   const resolvedOperator = resolveOperatorName(cleanCategory, operatorName)
 

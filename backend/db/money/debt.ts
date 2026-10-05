@@ -410,7 +410,7 @@ export function createDebtCustomer(db: AppDatabase, data: DebtCustomerInput) {
 
 export function updateDebtCustomer(db: AppDatabase, id: number, data: DebtCustomerInput) {
   const before = db.prepare('SELECT * FROM debt_customers WHERE id = ?').get(id)
-  if (!before) throw new Error('客户不存在')
+  if (!before) throw createValidationError('客户不存在')
   assertNotWalkInCustomer(db, id)
   const clean = normalizeDebtCustomerInput(data)
   // 只在电话真的改了时查重：存量里可能已有重复的老档案，不能让人改个备注都被拦
@@ -434,7 +434,7 @@ export function updateDebtCustomer(db: AppDatabase, id: number, data: DebtCustom
 
 export function setDebtCustomerActive(db: AppDatabase, id: number, active: boolean) {
   const before = db.prepare('SELECT * FROM debt_customers WHERE id = ?').get(id) as { name: string } | undefined
-  if (!before) throw new Error('客户不存在')
+  if (!before) throw createValidationError('客户不存在')
   assertNotWalkInCustomer(db, id)
   const status = active ? 'ACTIVE' : 'INACTIVE'
   db.prepare('UPDATE debt_customers SET status = ? WHERE id = ?').run(status, id)
@@ -445,7 +445,7 @@ export function setDebtCustomerActive(db: AppDatabase, id: number, active: boole
 export function createDebtLedger(db: AppDatabase, data: DebtLedgerInput) {
   const clean = normalizeDebtLedgerInput(data)
   const customer = db.prepare('SELECT id FROM debt_customers WHERE id = ?').get(clean.customerId)
-  if (!customer) throw new Error('客户不存在')
+  if (!customer) throw createValidationError('客户不存在')
   assertNotWalkInCustomer(db, clean.customerId)
   assertLedgerAddressUnique(db, clean.customerId, clean.address)
   const result = db.prepare(`
@@ -458,11 +458,11 @@ export function createDebtLedger(db: AppDatabase, data: DebtLedgerInput) {
 
 export function updateDebtLedger(db: AppDatabase, id: number, data: DebtLedgerInput) {
   const before = db.prepare('SELECT * FROM debt_ledgers WHERE id = ?').get(id)
-  if (!before) throw new Error('账本不存在')
+  if (!before) throw createValidationError('账本不存在')
   assertNotWalkInLedger(db, id)
   const clean = normalizeDebtLedgerInput(data)
   const customer = db.prepare('SELECT id FROM debt_customers WHERE id = ?').get(clean.customerId)
-  if (!customer) throw new Error('客户不存在')
+  if (!customer) throw createValidationError('客户不存在')
   assertNotWalkInCustomer(db, clean.customerId)
   const beforeLedger = before as { customer_id?: number; address?: string }
   if (clean.customerId !== Number(beforeLedger.customer_id) || clean.address !== String(beforeLedger.address ?? '').trim()) {
@@ -481,8 +481,8 @@ export function createDebtTransaction(db: AppDatabase, data: DebtTransactionInpu
   const createTx = db.transaction((input: DebtTransactionInput) => {
     const clean = normalizeDebtTransactionInput(input)
     const ledger = db.prepare('SELECT id, status FROM debt_ledgers WHERE id = ?').get(clean.ledgerId) as { status: string } | undefined
-    if (!ledger) throw new Error('账本不存在')
-    if (ledger.status === 'ARCHIVED') throw new Error('已归档账本不可记账')
+    if (!ledger) throw createValidationError('账本不存在')
+    if (ledger.status === 'ARCHIVED') throw createValidationError('已归档账本不可记账')
     assertNotWalkInLedger(db, clean.ledgerId)
     if (clean.type === 'DEBT') assertUniqueDebtOrderNo(db, clean.orderNo)
     const autoClaimedKey = clean.type === 'PAYMENT' && !clean.sourceType && !clean.depositId
@@ -569,9 +569,9 @@ export function updateDebtTransaction(db: AppDatabase, txId: number | string, da
   const updateTx = db.transaction((rawTxId: number | string, input: DebtTransactionInput) => {
     const id = Number(rawTxId)
     const before = db.prepare("SELECT * FROM debt_transactions WHERE id = ? AND COALESCE(deleted_at, '') = ''").get(id) as Record<string, unknown> | undefined
-    if (!before) throw new Error('流水不存在')
+    if (!before) throw createValidationError('流水不存在')
     if (String(before.source_type ?? '') === ACCOUNT_ENTRY_DEBT_SOURCE) {
-      throw new Error('该收款由资金流水自动同步，请在资金流水中修改')
+      throw createValidationError('该收款由资金流水自动同步，请在资金流水中修改')
     }
     const clean = normalizeDebtTransactionInput({
       ...input,
@@ -579,8 +579,8 @@ export function updateDebtTransaction(db: AppDatabase, txId: number | string, da
       sourceKey: input.sourceKey ?? before.source_key,
     })
     const ledger = db.prepare('SELECT id, status FROM debt_ledgers WHERE id = ?').get(clean.ledgerId) as { status: string } | undefined
-    if (!ledger) throw new Error('账本不存在')
-    if (ledger.status === 'ARCHIVED') throw new Error('已归档账本不可编辑')
+    if (!ledger) throw createValidationError('账本不存在')
+    if (ledger.status === 'ARCHIVED') throw createValidationError('已归档账本不可编辑')
     if (clean.type === 'DEBT') assertUniqueDebtOrderNo(db, clean.orderNo, id)
     if (String(before.source_type ?? '') !== ACCOUNT_PAYMENT_REMINDER_SOURCE && clean.sourceType) {
       throw createValidationError('普通账本流水不能伪造资金流水待办来源')
@@ -634,12 +634,12 @@ export function deleteDebtTransaction(db: AppDatabase, ledgerId: number, txId: n
   const deleteTx = db.transaction((rawLedgerId: number, rawTxId: number | string) => {
     const id = Number(rawTxId)
     const before = db.prepare("SELECT * FROM debt_transactions WHERE id = ? AND ledger_id = ? AND COALESCE(deleted_at, '') = ''").get(id, rawLedgerId) as Record<string, unknown> | undefined
-    if (!before) throw new Error('流水不存在')
+    if (!before) throw createValidationError('流水不存在')
     if (String(before.source_type ?? '') === ACCOUNT_ENTRY_DEBT_SOURCE) {
-      throw new Error('该收款由资金流水自动同步，请在资金流水中删除')
+      throw createValidationError('该收款由资金流水自动同步，请在资金流水中删除')
     }
     const ledger = db.prepare('SELECT status FROM debt_ledgers WHERE id = ?').get(rawLedgerId) as { status?: string } | undefined
-    if (ledger?.status === 'ARCHIVED') throw new Error('已归档账本不可删除流水')
+    if (ledger?.status === 'ARCHIVED') throw createValidationError('已归档账本不可删除流水')
     const depositId = readPositiveInteger(before.deposit_id)
     if (depositId) releaseDepositFromDebtTransaction(db, depositId)
     db.prepare("UPDATE debt_transactions SET deleted_at = ? WHERE id = ? AND COALESCE(deleted_at, '') = ''").run(nowLocal(), id)
@@ -718,7 +718,7 @@ export function releaseDepositFromDebtTransaction(db: AppDatabase, depositId: nu
 export function archiveDebtLedger(db: AppDatabase, ledgerId: number) {
   assertNotWalkInLedger(db, ledgerId)
   const ledger = getDebtLedger(db, ledgerId)
-  if (moneyToCents(ledger.total) !== 0) throw new Error('仅欠款为 0 的账本可归档')
+  if (moneyToCents(ledger.total) !== 0) throw createValidationError('仅欠款为 0 的账本可归档')
   db.prepare("UPDATE debt_ledgers SET status = 'ARCHIVED' WHERE id = ?").run(ledgerId)
   writeLog(db, `归档欠款账本：<strong>${escapeHtml(ledger.address)}</strong>`, 'other')
   return getDebtLedger(db, ledgerId)
@@ -749,13 +749,13 @@ export function getDebtCustomer(db: AppDatabase, id: number) {
     FROM debt_customers c
     WHERE c.id = ?
   `).get(id) as Record<string, unknown> | undefined
-  if (!row) throw new Error('客户不存在')
+  if (!row) throw createValidationError('客户不存在')
   return rowToDebtCustomer(row)
 }
 
 export function getDebtLedger(db: AppDatabase, id: number) {
   const row = db.prepare(`SELECT * FROM (${DEBT_LEDGER_TOTALS_SQL}) WHERE id = ?`).get(id) as Record<string, unknown> | undefined
-  if (!row) throw new Error('账本不存在')
+  if (!row) throw createValidationError('账本不存在')
   return rowToDebtLedger(row)
 }
 
@@ -787,8 +787,8 @@ function assertPriceTierExists(db: AppDatabase, code: string) {
   if (!code) return
   const row = db.prepare('SELECT is_active FROM price_tiers WHERE code = ?')
     .get(code) as { is_active: number } | undefined
-  if (!row) throw new Error(`价位「${code}」不存在`)
-  if (row.is_active !== 1) throw new Error(`价位「${code}」已停用，不能再指定给客户`)
+  if (!row) throw createValidationError(`价位「${code}」不存在`)
+  if (row.is_active !== 1) throw createValidationError(`价位「${code}」已停用，不能再指定给客户`)
 }
 
 export function rowToDebtLedger(row: Record<string, unknown>) {
@@ -852,7 +852,7 @@ export function recomputeDebtLedger(db: AppDatabase, ledgerId: number) {
 
 export function normalizeDebtCustomerInput(data: DebtCustomerInput) {
   const name = String(data.name ?? '').trim()
-  if (!name) throw new Error('客户名称不能为空')
+  if (!name) throw createValidationError('客户名称不能为空')
   return {
     type: String(data.type ?? 'INDIVIDUAL').trim() || 'INDIVIDUAL',
     name,
@@ -873,8 +873,8 @@ export function normalizeDebtCustomerInput(data: DebtCustomerInput) {
 export function normalizeDebtLedgerInput(data: DebtLedgerInput) {
   const customerId = readPositiveNumber(data.customerId) ?? 0
   const address = String(data.address ?? '').trim()
-  if (!customerId) throw new Error('客户不能为空')
-  if (!address) throw new Error('账本地址不能为空')
+  if (!customerId) throw createValidationError('客户不能为空')
+  if (!address) throw createValidationError('账本地址不能为空')
   return {
     customerId,
     address,
@@ -888,9 +888,9 @@ export function normalizeDebtTransactionInput(data: DebtTransactionInput) {
   const ledgerId = readPositiveNumber(data.ledgerId) ?? 0
   const type = String(data.type ?? 'DEBT').trim() || 'DEBT'
   const date = String(data.date ?? '').trim()
-  if (!ledgerId) throw new Error('账本不能为空')
-  if (!date) throw new Error('流水日期不能为空')
-  if (type !== 'DEBT' && type !== 'PAYMENT') throw new Error('流水类型无效')
+  if (!ledgerId) throw createValidationError('账本不能为空')
+  if (!date) throw createValidationError('流水日期不能为空')
+  if (type !== 'DEBT' && type !== 'PAYMENT') throw createValidationError('流水类型无效')
   const amountCents = moneyToCents(data.amount)
   if (type === 'PAYMENT' && amountCents <= 0) throw createValidationError('收款金额必须大于 0')
   const depositId = type === 'PAYMENT' ? readPositiveInteger(data.depositId) ?? null : null
@@ -1126,6 +1126,6 @@ export function isSalesOrderNo(orderNo: unknown) {
 export function assertUniqueDebtOrderNo(db: AppDatabase, orderNo: unknown, excludeTxId?: number | string) {
   const value = String(orderNo ?? '').trim()
   if (debtOrderNoExists(db, value, excludeTxId)) {
-    throw new Error(`销售单号 ${value} 已经录入过，不能重复记欠款`)
+    throw createValidationError(`销售单号 ${value} 已经录入过，不能重复记欠款`)
   }
 }

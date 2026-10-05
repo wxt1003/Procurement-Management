@@ -148,7 +148,14 @@ export function matchRoute(routes: CompiledRoute[], method: string, rawPathname:
     if (!match) continue
     const params: Record<string, string> = {}
     route.paramNames.forEach((name, index) => {
-      params[name] = decodeURIComponent(match[index + 1])
+      try {
+        params[name] = decodeURIComponent(match[index + 1])
+      } catch {
+        const error = new Error('路径参数编码无效') as Error & { statusCode: number; code: string }
+        error.statusCode = 400
+        error.code = 'INVALID_PATH'
+        throw error
+      }
     })
     return { def: route.def, params }
   }
@@ -157,7 +164,12 @@ export function matchRoute(routes: CompiledRoute[], method: string, rawPathname:
 
 export function readPositiveIdParam(params: Record<string, string>, name = 'id') {
   const id = Number(params[name])
-  if (!Number.isInteger(id) || id <= 0) throw new Error('无效的 ID')
+  if (!Number.isInteger(id) || id <= 0) {
+    const error = new Error('无效的 ID') as Error & { statusCode: number; code: string }
+    error.statusCode = 400
+    error.code = 'INVALID_ID'
+    throw error
+  }
   return id
 }
 

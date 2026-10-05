@@ -57,7 +57,7 @@ export function getPaymentInitialBalanceStatus(db: AppDatabase) {
 
 export function setPaymentInitialBalances(db: AppDatabase, balances: unknown) {
   if (hasPaymentInitialBalances(db)) {
-    throw new Error('初始金额已设置，开账后不能再次修改')
+    throw createValidationError('初始金额已设置，开账后不能再次修改')
   }
   const input = balances && typeof balances === 'object' && !Array.isArray(balances)
     ? balances as Record<string, unknown>
@@ -119,7 +119,7 @@ export function setQuoteCompanyInfo(db: AppDatabase, input: unknown) {
 
 export function addPaymentMethod(db: AppDatabase, name: unknown) {
   const clean = String(name ?? '').trim()
-  if (!clean) throw new Error('付款方式不能为空')
+  if (!clean) throw createValidationError('付款方式不能为空')
   // 新增的排在最后，不去打扰已经排好的顺序；重名时 OR IGNORE 会保留原有位置
   const nextRow = db.prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 AS next_sort FROM payment_methods')
     .get() as { next_sort: number } | undefined

@@ -13,6 +13,7 @@ import {
   nowLocal,
   readNumber,
   readPositiveNumber,
+  createValidationError,
 } from './core'
 import {
   writeLog,
@@ -128,7 +129,7 @@ export function reorderTodoTasks(db: AppDatabase, items: unknown) {
   const cleanRows = rows.map(item => {
     const row = item && typeof item === 'object' ? item as TodoReorderInput : {}
     const id = readPositiveNumber(row.id) ?? 0
-    if (!id) throw new Error('无效的待办任务 ID')
+    if (!id) throw createValidationError('无效的待办任务 ID')
     return {
       id,
       status: normalizeTodoStatus(row.status),
@@ -160,7 +161,7 @@ export function getTodoTask(db: AppDatabase, id: number) {
     SELECT * FROM todo_tasks
     WHERE id = ? AND COALESCE(deleted_at, '') = ''
   `).get(id) as Record<string, unknown> | undefined
-  if (!row) throw new Error('待办任务不存在')
+  if (!row) throw createValidationError('待办任务不存在')
   return rowToTodoTask(row)
 }
 
@@ -182,7 +183,7 @@ export function rowToTodoTask(row: Record<string, unknown>) {
 
 export function normalizeTodoTaskInput(data: TodoTaskInput, requireTitle: boolean) {
   const title = String(data.title ?? '').trim()
-  if (requireTitle && !title) throw new Error('任务标题不能为空')
+  if (requireTitle && !title) throw createValidationError('任务标题不能为空')
   return {
     title,
     description: String(data.description ?? '').trim(),

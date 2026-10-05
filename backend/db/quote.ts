@@ -14,6 +14,7 @@ import {
   readNumber,
   readPositiveNumber,
   roundMoney,
+  createValidationError,
 } from './core'
 import {
   getGoodsRow,
@@ -57,7 +58,7 @@ export function getQuotes(db: AppDatabase, filters: QuoteFilters = {}) {
 
 export function getQuote(db: AppDatabase, id: number) {
   const row = db.prepare('SELECT * FROM quotes WHERE id = ?').get(id) as Record<string, unknown> | undefined
-  if (!row) throw new Error('报价单不存在')
+  if (!row) throw createValidationError('报价单不存在')
   const quote = rowToQuote(row)
   const items = db.prepare('SELECT * FROM quote_items WHERE quote_id = ? ORDER BY sort_order, id').all(id) as Record<string, unknown>[]
   return { ...quote, items: items.map(rowToQuoteItem) }
@@ -82,7 +83,7 @@ export function createQuote(db: AppDatabase, data: QuoteInput) {
 export function updateQuote(db: AppDatabase, id: number, data: QuoteInput) {
   const updateTx = db.transaction((quoteId: number, input: QuoteInput) => {
     const current = db.prepare('SELECT quote_no, updated_at FROM quotes WHERE id = ?').get(quoteId) as { quote_no?: string, updated_at?: string } | undefined
-    if (!current) throw new Error('报价单不存在')
+    if (!current) throw createValidationError('报价单不存在')
     const expectedUpdatedAt = String(input.expectedUpdatedAt ?? '').trim()
     if (expectedUpdatedAt && expectedUpdatedAt !== String(current.updated_at ?? '')) {
       throw createConflictError('该报价单已被其他客户端更新，请重新打开后再编辑')
@@ -102,9 +103,9 @@ export function updateQuote(db: AppDatabase, id: number, data: QuoteInput) {
 
 export function updateQuoteStatus(db: AppDatabase, id: number, status: unknown) {
   const nextStatus = QUOTE_STATUSES.includes(status as QuoteStatus) ? status as QuoteStatus : null
-  if (!nextStatus) throw new Error('无效的报价单状态')
+  if (!nextStatus) throw createValidationError('无效的报价单状态')
   const row = db.prepare('SELECT quote_no FROM quotes WHERE id = ?').get(id) as { quote_no?: string } | undefined
-  if (!row) throw new Error('报价单不存在')
+  if (!row) throw createValidationError('报价单不存在')
   db.prepare('UPDATE quotes SET status = ?, updated_at = ? WHERE id = ?').run(nextStatus, nowLocal(), id)
   writeLog(db, '更新报价单状态：<strong>' + escapeHtml(String(row.quote_no ?? '')) + '</strong> → ' + nextStatus, 'other')
   return getQuote(db, id)
@@ -112,7 +113,7 @@ export function updateQuoteStatus(db: AppDatabase, id: number, status: unknown) 
 
 export function deleteQuote(db: AppDatabase, id: number) {
   const row = db.prepare('SELECT quote_no FROM quotes WHERE id = ?').get(id) as { quote_no?: string } | undefined
-  if (!row) throw new Error('报价单不存在')
+  if (!row) throw createValidationError('报价单不存在')
   const deleteTx = db.transaction((quoteId: number) => {
     db.prepare('DELETE FROM quote_items WHERE quote_id = ?').run(quoteId)
     db.prepare('DELETE FROM quotes WHERE id = ?').run(quoteId)
@@ -167,9 +168,9 @@ export function getAvailableQuoteNo(db: AppDatabase, requestedQuoteNo = '') {
 
 export function normalizeQuoteInput(db: AppDatabase, data: QuoteInput) {
   const customerName = String(data.customerName ?? '').trim()
-  if (!customerName) throw new Error('客户名称不能为空')
+  if (!customerName) throw createValidationError('客户名称不能为空')
   const itemsRaw = Array.isArray(data.items) ? data.items : []
-  if (itemsRaw.length === 0) throw new Error('请至少添加一条报价明细')
+  if (itemsRaw.length === 0) throw createValidationError('请至少添加一条报价明细')
   const items = itemsRaw.map((item, index) => normalizeQuoteItem(db, item as QuoteItemInput, index))
   const itemSubtotal = roundMoney(items.reduce((sum, item) => sum + item.amount, 0))
   const feeItems = normalizeQuoteFeeItems(data)
@@ -221,12 +222,12 @@ export function normalizeQuoteFeeItems(data: QuoteInput) {
 
 export function normalizeQuoteItem(db: AppDatabase, data: QuoteItemInput, sortOrder: number) {
   const goodsId = readPositiveNumber(data.goodsId)
-  if (!goodsId) throw new Error('报价明细缺少型号')
+  if (!goodsId) throw createValidationError('报价明细缺少型号')
   const goods = getGoodsRow(db, goodsId)
   const qty = readNumber(data.qty)
-  if (qty <= 0) throw new Error('报价数量必须大于 0')
+  if (qty <= 0) throw createValidationError('报价数量必须大于 0')
   const unitPrice = data.unitPrice === undefined ? Number(goods.price ?? 0) : readNumber(data.unitPrice)
-  if (unitPrice < 0) throw new Error('报价单价不能小于 0')
+  if (unitPrice < 0) throw createValidationError('报价单价不能小于 0')
   return {
     sortOrder,
     area: String(data.area ?? '').trim(),

@@ -28,7 +28,7 @@ export function getDepositRecord(db: AppDatabase, id: number) {
     SELECT * FROM deposit_records
     WHERE id = ? AND COALESCE(deleted_at, '') = ''
   `).get(id) as Record<string, unknown> | undefined
-  if (!row) throw new Error('定金记录不存在')
+  if (!row) throw createValidationError('定金记录不存在')
   return attachDepositStatusChangeReasons(db, [rowToDepositRecord(row)])[0]
 }
 

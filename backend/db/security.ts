@@ -30,8 +30,8 @@ export function verifySecretWithLimit(purpose: string, password: string, stored:
 
 export function requireAttendanceSalaryPassword(db: AppDatabase, password: unknown) {
   const stored = getSetting(db, ATTENDANCE_SALARY_PASSWORD_SETTING)
-  if (!stored) throw new Error('请先设置工资访问密码')
-  if (!verifySecretWithLimit('security-code', String(password ?? ''), stored)) throw new Error('工资访问密码错误')
+  if (!stored) throw createValidationError('请先设置工资访问密码')
+  if (!verifySecretWithLimit('security-code', String(password ?? ''), stored)) throw createValidationError('工资访问密码错误')
 }
 
 /** 系统安全码有没有设过。UI 拿它决定是提示「请先去设置」还是直接要求输入。 */

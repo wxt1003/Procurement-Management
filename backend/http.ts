@@ -22,13 +22,38 @@ export function readRouteId(pathname: string, prefix: string) {
   return id
 }
 
+/**
+ * 请求体上限。最大的正常请求是整天的流水 / 盘点导入预检，远小于这个值；
+ * 不设上限时一个超大请求就能把服务进程（店里某台电脑）的内存撑爆，所有客户端一起停
+ */
+export const MAX_JSON_BODY_BYTES = 10 * 1024 * 1024
+
+function requestError(statusCode: number, code: string, message: string) {
+  const error = new Error(message) as Error & { statusCode: number; code: string }
+  error.statusCode = statusCode
+  error.code = code
+  return error
+}
+
 export async function readJsonBody(req: IncomingMessage) {
+  const declared = Number(req.headers['content-length'] ?? 0)
+  if (declared > MAX_JSON_BODY_BYTES) throw requestError(413, 'PAYLOAD_TOO_LARGE', '请求内容过大')
   const chunks: Buffer[] = []
-  for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+  let size = 0
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    size += buffer.length
+    if (size > MAX_JSON_BODY_BYTES) throw requestError(413, 'PAYLOAD_TOO_LARGE', '请求内容过大')
+    chunks.push(buffer)
+  }
   if (chunks.length === 0) return {}
   const raw = Buffer.concat(chunks).toString('utf8')
   if (!raw.trim()) return {}
-  return JSON.parse(raw)
+  try {
+    return JSON.parse(raw)
+  } catch {
+    throw requestError(400, 'INVALID_JSON', '请求内容不是合法的 JSON')
+  }
 }
 
 export function sendJson(res: ServerResponse, statusCode: number, payload: unknown) {

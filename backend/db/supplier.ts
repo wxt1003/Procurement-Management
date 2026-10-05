@@ -6,6 +6,7 @@ import {
 import {
   type AppDatabase,
   escapeHtml,
+  createValidationError,
 } from './core'
 import {
   writeLog,
@@ -18,7 +19,7 @@ export function getSupplierTypes(db: AppDatabase) {
 
 export function addSupplierType(db: AppDatabase, name: unknown) {
   const clean = String(name ?? '').trim()
-  if (!clean) throw new Error('供应商类型不能为空')
+  if (!clean) throw createValidationError('供应商类型不能为空')
   db.prepare('INSERT OR IGNORE INTO supplier_types (name) VALUES (?)').run(clean)
   writeLog(db, `新增供应商类型：<strong>${escapeHtml(clean)}</strong>`, 'supplier')
   return clean
@@ -26,7 +27,7 @@ export function addSupplierType(db: AppDatabase, name: unknown) {
 
 export function deleteSupplierType(db: AppDatabase, name: unknown) {
   const clean = String(name ?? '').trim()
-  if (!clean) throw new Error('供应商类型不能为空')
+  if (!clean) throw createValidationError('供应商类型不能为空')
   db.prepare('DELETE FROM supplier_types WHERE name = ?').run(clean)
   writeLog(db, `删除供应商类型：<strong>${escapeHtml(clean)}</strong>`, 'supplier')
 }
@@ -34,8 +35,8 @@ export function deleteSupplierType(db: AppDatabase, name: unknown) {
 export function updateSupplierType(db: AppDatabase, oldName: unknown, newName: unknown) {
   const cleanOld = String(oldName ?? '').trim()
   const cleanNew = String(newName ?? '').trim()
-  if (!cleanOld) throw new Error('原分类不能为空')
-  if (!cleanNew) throw new Error('新分类不能为空')
+  if (!cleanOld) throw createValidationError('原分类不能为空')
+  if (!cleanNew) throw createValidationError('新分类不能为空')
   if (cleanOld === cleanNew) return cleanNew
 
   const updateTx = db.transaction(() => {
@@ -129,7 +130,7 @@ export function updateSupplier(db: AppDatabase, id: number, data: SupplierInput)
       if (input[key] !== undefined) {
         const value = String(input[key] ?? '').trim()
         if (key === 'name') {
-          if (!value) throw new Error('供应商名称不能为空')
+          if (!value) throw createValidationError('供应商名称不能为空')
           const existing = db.prepare('SELECT id FROM suppliers WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND id != ?').get(value, supplierId) as { id: number } | undefined
           if (existing) {
             const err = new Error(`供应商「${value}」已存在，不允许重复名称`)
@@ -138,7 +139,7 @@ export function updateSupplier(db: AppDatabase, id: number, data: SupplierInput)
             throw err
           }
         }
-        if (key === 'type' && !value) throw new Error('供应商类型不能为空')
+        if (key === 'type' && !value) throw createValidationError('供应商类型不能为空')
         fields.push(`${column} = ?`)
         params.push(value)
       }
@@ -165,7 +166,7 @@ export function updateSupplier(db: AppDatabase, id: number, data: SupplierInput)
 export function deleteSupplier(db: AppDatabase, id: number) {
   const deleteTx = db.transaction((supplierId: number) => {
     const row = db.prepare('SELECT name FROM suppliers WHERE id = ?').get(supplierId) as { name: string } | undefined
-    if (!row) throw new Error(`供应商不存在（ID:${supplierId}）`)
+    if (!row) throw createValidationError(`供应商不存在（ID:${supplierId}）`)
     db.prepare('DELETE FROM suppliers WHERE id = ?').run(supplierId)
     writeLog(db, `删除供应商：<strong>${escapeHtml(row.name)}</strong>`, 'supplier')
   })
@@ -184,8 +185,8 @@ export function normalizeSupplierBrands(value: unknown) {
 export function normalizeSupplierInput(data: SupplierInput, requireName: boolean) {
   const name = String(data.name ?? '').trim()
   const type = String(data.type ?? '').trim()
-  if (requireName && !name) throw new Error('供应商名称不能为空')
-  if (!type) throw new Error('供应商类型不能为空')
+  if (requireName && !name) throw createValidationError('供应商名称不能为空')
+  if (!type) throw createValidationError('供应商类型不能为空')
   return {
     name,
     type,
@@ -205,7 +206,7 @@ export function getSupplierRow(db: AppDatabase, id: number) {
     WHERE s.id = ?
     GROUP BY s.id
   `).get(id) as Record<string, unknown> | undefined
-  if (!row) throw new Error(`供应商不存在（ID:${id}）`)
+  if (!row) throw createValidationError(`供应商不存在（ID:${id}）`)
   return row
 }
 

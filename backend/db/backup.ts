@@ -14,6 +14,7 @@ import {
   nowLocal,
   rotateDatabaseGeneration,
   setSetting,
+  createValidationError,
 } from './core'
 import {
   writeLog,
@@ -60,8 +61,8 @@ export function getDatabaseRebuildStatus(db: AppDatabase) {
 
 export function setDatabaseRebuildPassword(db: AppDatabase, password: unknown) {
   const clean = String(password ?? '')
-  if (getSetting(db, 'database_rebuild_password')) throw new Error('数据库重建密码已设置')
-  if (clean.length < 6) throw new Error('密码至少需要 6 位')
+  if (getSetting(db, 'database_rebuild_password')) throw createValidationError('数据库重建密码已设置')
+  if (clean.length < 6) throw createValidationError('密码至少需要 6 位')
   setSetting(db, 'database_rebuild_password', hashPassword(clean))
   writeLog(db, '首次设置数据库重建密码', 'system')
 }
@@ -101,8 +102,8 @@ export function listRebuildTables(db: AppDatabase) {
 export function rebuildDatabase(db: AppDatabase, password: unknown) {
   const rebuildTx = db.transaction((rawPassword: unknown) => {
     const stored = getSetting(db, 'database_rebuild_password')
-    if (!stored) throw new Error('请先设置数据库重建密码')
-    if (!verifySecretWithLimit('database-rebuild', String(rawPassword ?? ''), stored)) throw new Error('密码错误，不能重建数据库')
+    if (!stored) throw createValidationError('请先设置数据库重建密码')
+    if (!verifySecretWithLimit('database-rebuild', String(rawPassword ?? ''), stored)) throw createValidationError('密码错误，不能重建数据库')
 
     // 外键检查推迟到提交时：表之间互相引用，按什么顺序删都会有中间态违反约束，
     // 全部删完之后引用关系是空的，提交时检查自然通过
@@ -243,7 +244,7 @@ export function setDatabaseBackupConfig(
   if (input.dir !== undefined) {
     const dir = String(input.dir ?? '').trim()
     if (dir) {
-      if (!path.isAbsolute(dir)) throw new Error('备份目录必须是绝对路径')
+      if (!path.isAbsolute(dir)) throw createValidationError('备份目录必须是绝对路径')
       // 先建目录再试写：路径不存在或没有写权限要当场报出来，不能等到关软件时才失败
       try {
         fs.mkdirSync(dir, { recursive: true })
@@ -251,7 +252,7 @@ export function setDatabaseBackupConfig(
         fs.writeFileSync(probePath, '')
         fs.rmSync(probePath, { force: true })
       } catch (error) {
-        throw new Error(`备份目录不可写：${error instanceof Error ? error.message : String(error)}`)
+        throw createValidationError(`备份目录不可写：${error instanceof Error ? error.message : String(error)}`)
       }
     }
     setSetting(db, BACKUP_CUSTOM_DIR_SETTING, dir)
@@ -260,7 +261,7 @@ export function setDatabaseBackupConfig(
   if (input.keep !== undefined) {
     const keep = Math.trunc(Number(input.keep))
     if (!Number.isFinite(keep) || keep < MIN_BACKUP_KEEP || keep > MAX_BACKUP_KEEP) {
-      throw new Error(`保留份数需在 ${MIN_BACKUP_KEEP}~${MAX_BACKUP_KEEP} 之间`)
+      throw createValidationError(`保留份数需在 ${MIN_BACKUP_KEEP}~${MAX_BACKUP_KEEP} 之间`)
     }
     setSetting(db, BACKUP_KEEP_SETTING, String(keep))
   }

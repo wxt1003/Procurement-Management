@@ -302,7 +302,7 @@ export function reconcileAccountDebtPayments(
   for (const row of rows) {
     const owner = db.prepare('SELECT date FROM account_entries WHERE sync_key = ? AND date <> ? LIMIT 1')
       .get(row.syncKey, date) as { date?: string } | undefined
-    if (owner) throw new Error(`流水同步标识已用于 ${owner.date || '其他日期'}，请刷新后重试`)
+    if (owner) throw createValidationError(`流水同步标识已用于 ${owner.date || '其他日期'}，请刷新后重试`)
   }
 
   // 每条欠款入账最多产生 3 条 debt_transactions：
@@ -350,7 +350,7 @@ export function reconcileAccountDebtPayments(
       const ledger = db.prepare('SELECT status FROM debt_ledgers WHERE id = ?')
         .get(Number(existing.ledger_id)) as { status?: string } | undefined
       if (ledger?.status === 'ARCHIVED') {
-        throw new Error('已归档地址包含资金流水同步收款，不能撤销；请保留原流水记录')
+        throw createValidationError('已归档地址包含资金流水同步收款，不能撤销；请保留原流水记录')
       }
       softDeleteSourceTx.run(now, Number(existing.id))
       affectedLedgers.add(Number(existing.ledger_id))
@@ -377,8 +377,8 @@ export function reconcileAccountDebtPayments(
     if (!existing) {
       const ledger = db.prepare('SELECT id, status FROM debt_ledgers WHERE id = ?')
         .get(debtLedgerId) as { id: number, status: string } | undefined
-      if (!ledger) throw new Error('欠款入账关联的地址账本不存在，请重新选择地址')
-      if (ledger.status !== 'ACTIVE') throw new Error('欠款入账关联的地址账本已归档，请重新选择地址')
+      if (!ledger) throw createValidationError('欠款入账关联的地址账本不存在，请重新选择地址')
+      if (ledger.status !== 'ACTIVE') throw createValidationError('欠款入账关联的地址账本已归档，请重新选择地址')
       insertPayment.run(debtLedgerId, amountCents, date, method, ACCOUNT_ENTRY_DEBT_SOURCE, sourceKey, remark, now)
       affectedLedgers.add(debtLedgerId)
       created += 1
@@ -398,11 +398,11 @@ export function reconcileAccountDebtPayments(
 
     const targetLedger = db.prepare('SELECT id, status FROM debt_ledgers WHERE id = ?')
       .get(debtLedgerId) as { id: number, status: string } | undefined
-    if (!targetLedger) throw new Error('欠款入账关联的地址账本不存在，请重新选择地址')
+    if (!targetLedger) throw createValidationError('欠款入账关联的地址账本不存在，请重新选择地址')
     const existingLedger = db.prepare('SELECT status FROM debt_ledgers WHERE id = ?')
       .get(existingLedgerId) as { status?: string } | undefined
     if (targetLedger.status !== 'ACTIVE' || existingLedger?.status === 'ARCHIVED') {
-      throw new Error('已归档地址的资金流水同步收款不可修改')
+      throw createValidationError('已归档地址的资金流水同步收款不可修改')
     }
 
     updatePayment.run(debtLedgerId, amountCents, date, method, remark, Number(existing.id))

@@ -16,6 +16,7 @@ import {
   type AppDatabase,
   escapeHtml,
   nowLocal,
+  createValidationError,
 } from './core'
 import {
   writeLog,
@@ -65,7 +66,7 @@ export function getOrganizations(db: AppDatabase): Organization[] {
 export function createOrganization(db: AppDatabase, input: { name?: unknown; code?: unknown }): Organization {
   const name = typeof input.name === 'string' ? input.name.trim() : ''
   const code = typeof input.code === 'string' ? input.code.trim() : ''
-  if (!name) throw new Error('组织名称不能为空')
+  if (!name) throw createValidationError('组织名称不能为空')
 
   const existing = db.prepare('SELECT id, name, code, is_active as isActive, created_at as createdAt, updated_at as updatedAt FROM organizations WHERE LOWER(name) = LOWER(?)').get(name) as any
   if (existing) {
@@ -97,15 +98,15 @@ export function createOrganization(db: AppDatabase, input: { name?: unknown; cod
 
 export function updateOrganization(db: AppDatabase, id: unknown, input: { name?: unknown; code?: unknown }): Organization {
   const orgId = Number(id)
-  if (!orgId) throw new Error('无效的组织 ID')
+  if (!orgId) throw createValidationError('无效的组织 ID')
   const name = typeof input.name === 'string' ? input.name.trim() : ''
-  if (!name) throw new Error('组织名称不能为空')
+  if (!name) throw createValidationError('组织名称不能为空')
   const existing = db.prepare('SELECT id FROM organizations WHERE LOWER(name) = LOWER(?) AND id != ?').get(name, orgId)
-  if (existing) throw new Error('已存在同名组织')
+  if (existing) throw createValidationError('已存在同名组织')
   const now = nowLocal()
   db.prepare('UPDATE organizations SET name = ?, updated_at = ? WHERE id = ?').run(name, now, orgId)
   const row = db.prepare('SELECT id, name, code, is_active as isActive, created_at as createdAt, updated_at as updatedAt FROM organizations WHERE id = ?').get(orgId) as any
-  if (!row) throw new Error('组织不存在')
+  if (!row) throw createValidationError('组织不存在')
   return {
     id: row.id,
     name: row.name,
@@ -118,14 +119,14 @@ export function updateOrganization(db: AppDatabase, id: unknown, input: { name?:
 
 export function deleteOrganization(db: AppDatabase, id: unknown): { success: boolean } {
   const orgId = Number(id)
-  if (!orgId) throw new Error('无效的组织 ID')
+  if (!orgId) throw createValidationError('无效的组织 ID')
   const userCountRow = db.prepare('SELECT COUNT(*) as count FROM users WHERE organization_id = ?').get(orgId) as { count: number }
   if (userCountRow && userCountRow.count > 0) {
-    throw new Error(`该组织下仍有 ${userCountRow.count} 名用户，无法删除`)
+    throw createValidationError(`该组织下仍有 ${userCountRow.count} 名用户，无法删除`)
   }
   const totalOrgs = db.prepare('SELECT COUNT(*) as count FROM organizations').get() as { count: number }
   if (totalOrgs && totalOrgs.count <= 1) {
-    throw new Error('系统至少需要保留一个组织')
+    throw createValidationError('系统至少需要保留一个组织')
   }
   db.prepare('DELETE FROM organizations WHERE id = ?').run(orgId)
   return { success: true }
@@ -210,8 +211,8 @@ export function setupInitialAdmin(
   const displayName = typeof input.displayName === 'string' ? input.displayName.trim() : ''
   const orgName = typeof input.organizationName === 'string' ? input.organizationName.trim() : ''
 
-  if (!username) throw new Error('用户名不能为空')
-  if (!displayName) throw new Error('显示名称不能为空')
+  if (!username) throw createValidationError('用户名不能为空')
+  if (!displayName) throw createValidationError('显示名称不能为空')
 
   const now = nowLocal()
 
@@ -240,16 +241,11 @@ export function createUser(
   const orgIdInput = Number(input.organizationId)
   const isSystemAdmin = input.isSystemAdmin === true || input.isSystemAdmin === 1 ? 1 : 0
 
-  if (!username) throw new Error('用户名不能为空')
-  if (!displayName) throw new Error('显示名称不能为空')
+  if (!username) throw createValidationError('用户名不能为空')
+  if (!displayName) throw createValidationError('显示名称不能为空')
 
   const existing = getUserByUsername(db, username)
-  if (existing) {
-    const err = new Error('用户名已存在')
-    ;(err as any).statusCode = 422
-    ;(err as any).errorCode = 'VALIDATION_ERROR'
-    throw err
-  }
+  if (existing) throw createValidationError('用户名已存在')
 
   const org = orgIdInput > 0 ? { id: orgIdInput } : ensureDefaultOrganization(db)
   const now = nowLocal()
@@ -271,7 +267,7 @@ export function updateUser(
   input: UpdateUserInput,
 ): User {
   const user = getUserById(db, id)
-  if (!user) throw new Error(`用户 ID ${id} 不存在`)
+  if (!user) throw createValidationError(`用户 ID ${id} 不存在`)
 
   const displayName = typeof input.displayName === 'string' && input.displayName.trim() ? input.displayName.trim() : user.displayName
   const avatar = typeof input.avatar === 'string' ? input.avatar : user.avatar || ''
@@ -281,7 +277,7 @@ export function updateUser(
   if (user.isSystemAdmin && isSystemAdmin === 0) {
     const adminCount = db.prepare('SELECT COUNT(*) as count FROM users WHERE is_system_admin = 1 AND is_active = 1 AND id <> ?').get(id) as { count: number }
     if (adminCount.count < 1) {
-      throw new Error('无法取消管理员权限，至少需保留一个启用的系统管理员')
+      throw createValidationError('无法取消管理员权限，至少需保留一个启用的系统管理员')
     }
   }
 
@@ -303,16 +299,16 @@ export function setUserStatus(
   operatorUserId: number,
 ): User {
   const targetUser = getUserById(db, targetUserId)
-  if (!targetUser) throw new Error(`用户 ID ${targetUserId} 不存在`)
+  if (!targetUser) throw createValidationError(`用户 ID ${targetUserId} 不存在`)
 
   if (!isActive) {
     if (targetUserId === operatorUserId) {
-      throw new Error('不能禁用自己')
+      throw createValidationError('不能禁用自己')
     }
     if (targetUser.isSystemAdmin) {
       const activeAdminCount = db.prepare('SELECT COUNT(*) as count FROM users WHERE is_system_admin = 1 AND is_active = 1 AND id <> ?').get(targetUserId) as { count: number }
       if (activeAdminCount.count < 1) {
-        throw new Error('不能禁用最后一个启用的系统管理员')
+        throw createValidationError('不能禁用最后一个启用的系统管理员')
       }
     }
   }
@@ -337,7 +333,7 @@ export function setUserPassword(
   passwordHash: string,
 ): void {
   const user = getUserById(db, userId)
-  if (!user) throw new Error(`用户 ID ${userId} 不存在`)
+  if (!user) throw createValidationError(`用户 ID ${userId} 不存在`)
 
   const now = nowLocal()
   db.prepare(`

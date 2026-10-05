@@ -17,6 +17,7 @@ import {
   readNumber,
   readPositiveNumber,
   setSetting,
+  createValidationError,
 } from './core'
 import {
   writeLog,
@@ -91,7 +92,7 @@ export function saveAttendanceRecord(db: AppDatabase, data: AttendanceRecordInpu
     SELECT id FROM attendance_employees
     WHERE id = ? AND COALESCE(deleted_at, '') = ''
   `).get(clean.employeeId)
-  if (!employee) throw new Error('员工不存在')
+  if (!employee) throw createValidationError('员工不存在')
 
   db.prepare(`
     INSERT INTO attendance_records (employee_id, date, status, updated_at)
@@ -110,8 +111,8 @@ export function getAttendanceSalaryAccessStatus(db: AppDatabase) {
 
 export function setAttendanceSalaryPassword(db: AppDatabase, password: unknown) {
   const clean = String(password ?? '')
-  if (getSetting(db, ATTENDANCE_SALARY_PASSWORD_SETTING)) throw new Error('管理访问密码已设置')
-  if (clean.length < 6) throw new Error('密码至少需要 6 位')
+  if (getSetting(db, ATTENDANCE_SALARY_PASSWORD_SETTING)) throw createValidationError('管理访问密码已设置')
+  if (clean.length < 6) throw createValidationError('密码至少需要 6 位')
   setSetting(db, ATTENDANCE_SALARY_PASSWORD_SETTING, hashPassword(clean))
   writeLog(db, '首次设置清空日志与工资管理密码', 'system')
 }
@@ -122,7 +123,7 @@ export function changeAttendanceSalaryPassword(db: AppDatabase, oldPassword: unk
     requireAttendanceSalaryPassword(db, oldPassword)
   }
   const cleanNew = String(newPassword ?? '')
-  if (cleanNew.length < 6) throw new Error('新密码至少需要 6 位')
+  if (cleanNew.length < 6) throw createValidationError('新密码至少需要 6 位')
   setSetting(db, ATTENDANCE_SALARY_PASSWORD_SETTING, hashPassword(cleanNew))
   writeLog(db, isSet ? '修改清空日志与工资管理密码' : '首次设置清空日志与工资管理密码', 'system')
 }
@@ -192,7 +193,7 @@ export function getAttendanceEmployee(db: AppDatabase, id: number) {
     FROM attendance_employees
     WHERE id = ? AND COALESCE(deleted_at, '') = ''
   `).get(id) as Record<string, unknown> | undefined
-  if (!row) throw new Error('员工不存在')
+  if (!row) throw createValidationError('员工不存在')
   return rowToAttendanceEmployee(row)
 }
 
@@ -202,7 +203,7 @@ export function getAttendanceRecord(db: AppDatabase, employeeId: number, date: s
     FROM attendance_records
     WHERE employee_id = ? AND date = ?
   `).get(employeeId, date) as Record<string, unknown> | undefined
-  if (!row) throw new Error('考勤记录不存在')
+  if (!row) throw createValidationError('考勤记录不存在')
   return rowToAttendanceRecord(row)
 }
 
@@ -212,7 +213,7 @@ export function getAttendanceSalaryConfig(db: AppDatabase, employeeId: number, m
     FROM attendance_salary_configs
     WHERE employee_id = ? AND month = ?
   `).get(employeeId, month) as Record<string, unknown> | undefined
-  if (!row) throw new Error('工资配置不存在')
+  if (!row) throw createValidationError('工资配置不存在')
   return rowToAttendanceSalaryConfig(row)
 }
 
@@ -249,7 +250,7 @@ export function rowToAttendanceSalaryConfig(row: Record<string, unknown>) {
 
 export function normalizeAttendanceEmployeeInput(data: AttendanceEmployeeInput) {
   const name = String(data.name ?? '').trim()
-  if (!name) throw new Error('员工姓名不能为空')
+  if (!name) throw createValidationError('员工姓名不能为空')
   return {
     employeeNo: String(data.employeeNo ?? '').trim(),
     name,
@@ -259,7 +260,7 @@ export function normalizeAttendanceEmployeeInput(data: AttendanceEmployeeInput) 
 export function normalizeAttendanceRecordInput(data: AttendanceRecordInput) {
   const employeeId = readPositiveNumber(data.employeeId) ?? 0
   const date = normalizeIsoDate(data.date)
-  if (!employeeId) throw new Error('员工不能为空')
+  if (!employeeId) throw createValidationError('员工不能为空')
   return {
     employeeId,
     date,
@@ -272,9 +273,9 @@ export function normalizeAttendanceSalaryConfigInput(data: AttendanceSalaryConfi
   const month = normalizeAttendanceMonth(data.month)
   const monthlySalary = Math.round(readNumber(data.monthlySalary) * 100) / 100
   const entitledRestDays = Math.round(readNumber(data.entitledRestDays) * 2) / 2
-  if (!employeeId) throw new Error('员工不能为空')
-  if (monthlySalary < 0) throw new Error('月工资不能小于 0')
-  if (entitledRestDays < 0 || entitledRestDays > 31) throw new Error('应休天数必须在 0 到 31 天之间')
+  if (!employeeId) throw createValidationError('员工不能为空')
+  if (monthlySalary < 0) throw createValidationError('月工资不能小于 0')
+  if (entitledRestDays < 0 || entitledRestDays > 31) throw createValidationError('应休天数必须在 0 到 31 天之间')
   return { employeeId, month, monthlySalary, entitledRestDays }
 }
 

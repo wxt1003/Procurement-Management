@@ -400,7 +400,7 @@ export function deletePurchase(db: AppDatabase, id: number) {
       date: string; supplier_name: string; code: string; spec?: string
       received_qty?: number; submit_status?: number
     } | undefined
-    if (!row) throw new Error(`进货记录不存在（ID:${purchaseId}）`)
+    if (!row) throw createValidationError(`进货记录不存在（ID:${purchaseId}）`)
     // 已入库的记录删掉，库存里那批货就没了来源——流水还在，单据却找不到了
     if (hasReceivedStock(row)) {
       throw createValidationError(
@@ -425,7 +425,7 @@ export function getPurchaseRow(db: AppDatabase, id: number) {
     LEFT JOIN goods g ON g.id = pr.goods_id
     WHERE pr.id = ?
   `).get(id) as Record<string, unknown> | undefined
-  if (!row) throw new Error(`进货记录不存在（ID:${id}）`)
+  if (!row) throw createValidationError(`进货记录不存在（ID:${id}）`)
   return row
 }
 
@@ -483,8 +483,8 @@ export function rowToPurchase(row: Record<string, unknown>) {
 export function normalizePurchaseInput(data: PurchaseInput, requireDate: boolean) {
   const date = String(data.date ?? '').trim()
   const code = String(data.code ?? '').trim()
-  if (requireDate && !date) throw new Error('进货日期不能为空')
-  if (!code) throw new Error('商品编号不能为空')
+  if (requireDate && !date) throw createValidationError('进货日期不能为空')
+  if (!code) throw createValidationError('商品编号不能为空')
   return {
     date,
     goodsId: readPositiveNumber(data.goodsId) ?? 0,

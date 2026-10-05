@@ -201,7 +201,7 @@ export function getPurchaseOrder(db: AppDatabase, id: number) {
 ${PURCHASE_ORDER_AMOUNT_COLUMNS_SQL}
 ${PURCHASE_ORDER_JOIN_SQL}
     WHERE o.id = ?`).get(id) as Record<string, unknown> | undefined
-  if (!row) throw new Error(`采购单不存在（ID:${id}）`)
+  if (!row) throw createValidationError(`采购单不存在（ID:${id}）`)
 
   const items = db.prepare(`
     SELECT pr.*, g.spec_id AS goods_spec_id
@@ -385,7 +385,7 @@ export function updatePurchaseOrder(db: AppDatabase, id: number, data: PurchaseO
   const updateTx = db.transaction((orderId: number, input: PurchaseOrderInput) => {
     const current = db.prepare('SELECT order_no, warehouse_id FROM purchase_orders WHERE id = ?')
       .get(orderId) as { order_no?: string; warehouse_id?: number } | undefined
-    if (!current) throw new Error(`采购单不存在（ID:${orderId}）`)
+    if (!current) throw createValidationError(`采购单不存在（ID:${orderId}）`)
     // 仓库开单时定了就不改；新加的明细行照抄单头
     const warehouseId = Number(current.warehouse_id ?? 0) || resolveWarehouseId(db, undefined)
     const draft = normalizePurchaseOrderInput(input)
@@ -480,7 +480,7 @@ export function deletePurchaseOrder(db: AppDatabase, id: number) {
   const deleteTx = db.transaction((orderId: number) => {
     const row = db.prepare('SELECT order_no, supplier_name FROM purchase_orders WHERE id = ?')
       .get(orderId) as { order_no?: string; supplier_name?: string } | undefined
-    if (!row) throw new Error(`采购单不存在（ID:${orderId}）`)
+    if (!row) throw createValidationError(`采购单不存在（ID:${orderId}）`)
     // 有货已经入了库就不能删：删掉的是明细，库存里那批货就没了来源
     const received = db.prepare(`
       SELECT COUNT(*) AS c FROM purchase_records WHERE order_id = ? AND received_qty > 0
@@ -525,7 +525,7 @@ export function createPurchasePickup(db: AppDatabase, data: PurchasePickupInput)
     if (!recordId) throw createValidationError('提货登记缺少明细行')
     const record = db.prepare('SELECT id, order_id, code, qty, picked_qty FROM purchase_records WHERE id = ?')
       .get(recordId) as { id: number; order_id: number | null; code: string; qty: number; picked_qty: number } | undefined
-    if (!record) throw new Error(`进货明细不存在（ID:${recordId}）`)
+    if (!record) throw createValidationError(`进货明细不存在（ID:${recordId}）`)
     if (record.order_id == null) throw createValidationError('直发型进货记录不需要登记提货')
 
     const qty = readNumber(input.qty)
@@ -560,7 +560,7 @@ export function deletePurchasePickup(db: AppDatabase, id: number) {
         record_id: number; qty: number; date: string; order_id: number | null; code: string
         picked_qty: number; received_qty: number
       } | undefined
-    if (!row) throw new Error(`提货记录不存在（ID:${pickupId}）`)
+    if (!row) throw createValidationError(`提货记录不存在（ID:${pickupId}）`)
     // 撤销后已提量不能低于已入库量：入了库的货一定是提到手的，否则账上多出一批没来源的货
     const pickedAfter = Math.round((Number(row.picked_qty) - Number(row.qty)) * 10000) / 10000
     if (pickedAfter < Number(row.received_qty ?? 0)) {
@@ -604,7 +604,7 @@ export function payPurchaseOrder(db: AppDatabase, id: number, data: PurchaseOrde
           + COALESCE((SELECT SUM(amount) FROM purchase_order_fees WHERE order_id = o.id), 0) AS payable_amount
       FROM purchase_orders o WHERE o.id = ?`)
       .get(orderId) as { order_no: string; pay_amount: number; payable_amount: number } | undefined
-    if (!order) throw new Error(`采购单不存在（ID:${orderId}）`)
+    if (!order) throw createValidationError(`采购单不存在（ID:${orderId}）`)
 
     // 金额 0 = 只改付款方式/日期。已结清的单子还要能纠正结算信息，
     // 不能被「付款金额不能为 0」堵死。
@@ -647,7 +647,7 @@ export function correctPurchaseOrderPayAmount(
   const correctTx = db.transaction((orderId: number, input: PurchaseOrderPayCorrectionInput) => {
     const order = db.prepare('SELECT order_no, pay_amount FROM purchase_orders WHERE id = ?')
       .get(orderId) as { order_no: string; pay_amount: number } | undefined
-    if (!order) throw new Error(`采购单不存在（ID:${orderId}）`)
+    if (!order) throw createValidationError(`采购单不存在（ID:${orderId}）`)
 
     const paidBefore = roundMoney(Number(order.pay_amount ?? 0))
     const paid = roundMoney(readNumber(input.paidAmount))

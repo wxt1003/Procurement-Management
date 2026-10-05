@@ -8,6 +8,7 @@ import {
   escapeHtml,
   readNumber,
   readPositiveNumber,
+  createValidationError,
 } from './core'
 import {
   writeLog,
@@ -20,7 +21,7 @@ export function getGoodsUnits(db: AppDatabase) {
 
 export function addGoodsUnit(db: AppDatabase, name: unknown) {
   const clean = String(name ?? '').trim()
-  if (!clean) throw new Error('商品单位不能为空')
+  if (!clean) throw createValidationError('商品单位不能为空')
   db.prepare('INSERT OR IGNORE INTO goods_units (name) VALUES (?)').run(clean)
   writeLog(db, `新增商品单位：<strong>${escapeHtml(clean)}</strong>`, 'goods')
   return clean
@@ -28,7 +29,7 @@ export function addGoodsUnit(db: AppDatabase, name: unknown) {
 
 export function deleteGoodsUnit(db: AppDatabase, name: unknown) {
   const clean = String(name ?? '').trim()
-  if (!clean) throw new Error('商品单位不能为空')
+  if (!clean) throw createValidationError('商品单位不能为空')
   db.prepare('DELETE FROM goods_units WHERE name = ?').run(clean)
   writeLog(db, `删除商品单位：<strong>${escapeHtml(clean)}</strong>`, 'goods')
 }
@@ -40,7 +41,7 @@ export function getGoodsSpecs(db: AppDatabase) {
 
 export function addGoodsSpec(db: AppDatabase, name: unknown) {
   const clean = String(name ?? '').trim()
-  if (!clean) throw new Error('商品规格不能为空')
+  if (!clean) throw createValidationError('商品规格不能为空')
   db.prepare('INSERT OR IGNORE INTO goods_specs (name) VALUES (?)').run(clean)
   writeLog(db, `新增商品规格：<strong>${escapeHtml(clean)}</strong>`, 'goods')
   return clean
@@ -48,7 +49,7 @@ export function addGoodsSpec(db: AppDatabase, name: unknown) {
 
 export function deleteGoodsSpec(db: AppDatabase, name: unknown) {
   const clean = String(name ?? '').trim()
-  if (!clean) throw new Error('商品规格不能为空')
+  if (!clean) throw createValidationError('商品规格不能为空')
   db.prepare('DELETE FROM goods_specs WHERE name = ?').run(clean)
   writeLog(db, `删除商品规格：<strong>${escapeHtml(clean)}</strong>`, 'goods')
 }
@@ -157,7 +158,7 @@ export function updateGoods(db: AppDatabase, id: number, data: GoodsInput) {
 
     if (input.code !== undefined) {
       const code = String(input.code ?? '').trim()
-      if (!code) throw new Error('商品编号不能为空')
+      if (!code) throw createValidationError('商品编号不能为空')
       fields.push('code = ?')
       params.push(code)
     }
@@ -212,7 +213,7 @@ export function updateGoods(db: AppDatabase, id: number, data: GoodsInput) {
 export function deleteGoods(db: AppDatabase, id: number) {
   const deleteTx = db.transaction((goodsId: number) => {
     const row = db.prepare('SELECT code, spec FROM goods WHERE id = ?').get(goodsId) as { code: string; spec?: string } | undefined
-    if (!row) throw new Error(`商品不存在（ID:${goodsId}）`)
+    if (!row) throw createValidationError(`商品不存在（ID:${goodsId}）`)
     db.prepare('DELETE FROM goods WHERE id = ?').run(goodsId)
     writeLog(db, `删除商品：<strong>${escapeHtml(row.code)}</strong> ${escapeHtml(row.spec ?? '')}`, 'goods')
   })
@@ -221,7 +222,7 @@ export function deleteGoods(db: AppDatabase, id: number) {
 
 export function normalizeGoodsInput(data: GoodsInput, requireCode: boolean) {
   const code = String(data.code ?? '').trim()
-  if (requireCode && !code) throw new Error('商品编号不能为空')
+  if (requireCode && !code) throw createValidationError('商品编号不能为空')
   return {
     code,
     brand: String(data.brand ?? '').trim(),
@@ -242,7 +243,7 @@ export function getGoodsRow(db: AppDatabase, id: number) {
     LEFT JOIN suppliers s ON s.id = g.supplier_id
     WHERE g.id = ?
   `).get(id) as Record<string, unknown> | undefined
-  if (!row) throw new Error(`商品不存在（ID:${id}）`)
+  if (!row) throw createValidationError(`商品不存在（ID:${id}）`)
   return row
 }
 
