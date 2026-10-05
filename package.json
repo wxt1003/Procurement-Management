@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "test": "node scripts/run-account-consistency-tests.mjs",
+    "test": "node scripts/run-tests.mjs",
+    "typecheck": "vue-tsc --noEmit",
     "audit:account-consistency": "node scripts/audit-account-consistency.mjs",
     "audit:stock-consistency": "node scripts/audit-stock-consistency.mjs",
     "audit:style": "node scripts/audit-style.mjs",
@@ -32,6 +33,7 @@
     "electron": "^30.0.1",
     "electron-builder": "^24.13.3",
     "electron-rebuild": "^3.2.9",
+    "esbuild": "^0.21.5",
     "typescript": "^5.2.2",
     "unplugin-icons": "^23.0.1",
     "unplugin-vue-components": "^32.1.0",

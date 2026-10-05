@@ -1,0 +1,40 @@
+# 每次推送和 PR：类型检查 + 全部测试 + 样式规范棘轮
+#
+# 测试用 Node 跑（TEST_RUNTIME=node）：CI 里不下载 Electron 本体，
+# better-sqlite3 也按 Node 的 ABI 编译，而不是 postinstall 默认的 Electron ABI。
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 安装依赖（跳过 Electron 下载与 postinstall 重编译）
+        run: npm ci --ignore-scripts
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
+      - name: 按 Node 编译 better-sqlite3
+        run: npm rebuild better-sqlite3
+
+      - name: 类型检查
+        run: npm run typecheck
+
+      - name: 测试
+        run: npm test
+        env:
+          TEST_RUNTIME: node
+
+      - name: 样式规范棘轮
+        run: npm run audit:style

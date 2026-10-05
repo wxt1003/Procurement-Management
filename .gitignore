@@ -68,3 +68,9 @@ src/views/debt/LedgerView-design-language.md
 lk361/*.json
 __pycache__/
 *.pyc
+
+# 临时文件、调试快照、审计脚本输出（npm run audit:* 生成，按时间戳命名）
+.tmp/
+.playwright-mcp/
+reports/
+dist-before/

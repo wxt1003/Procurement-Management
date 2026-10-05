@@ -260,6 +260,19 @@ export function safeParseJson(value: string) {
 }
 
 /* ── 杂项 ─────────────────────────────────────────────────── */
+
+/**
+ * 时间戳约定（两种格式并存，各管一摊，不要混着比较）：
+ *
+ * · 业务时间用 nowLocal()：本地时间「YYYY-MM-DD HH:mm:ss」，不带时区。
+ *   单据、流水、日志、created_at / updated_at / last_seen_at 等。店铺只在一个时区，
+ *   按本地日期切日、显示都直接可用。
+ * · 系统时间用 new Date().toISOString()：UTC，带 Z。会话过期时间 user_sessions.expires_at、
+ *   请求记录与客户端观测（api_request_events / api_client_observations）、同步事件。
+ *   这些只和同类字段或 new Date().toISOString() 比较。
+ *
+ * 两者相差 8 小时：把本地时间字段和 ISO 字段直接做字符串比较会得出错误结果。
+ */
 export function nowLocal() {
   const d = new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
