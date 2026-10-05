@@ -238,6 +238,34 @@ async function checkHttp() {
     assert.equal(renamed.ok, true, JSON.stringify(renamed.error))
     const removed = await fetch(`${base}/api/supplier-types/${encodeURIComponent('100%麻')}`, { method: 'DELETE', headers: clerk })
     assert.equal(removed.status, 200)
+
+    // 系统安全码：错 5 次之后第 6 次直接 429，正确密码也要等窗口过去
+    const setCode = await fetch(`${base}/api/attendance/salary/password`, {
+      method: 'POST', headers: admin, body: JSON.stringify({ password: 'Code123456' }),
+    })
+    assert.equal(setCode.status, 200)
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const wrong = await fetch(`${base}/api/logs`, { method: 'DELETE', headers: admin, body: JSON.stringify({ password: 'wrong' }) })
+      assert.notEqual(wrong.status, 200)
+      assert.notEqual(wrong.status, 429, `第 ${attempt + 1} 次还不该被限流`)
+    }
+    const locked = await fetch(`${base}/api/logs`, { method: 'DELETE', headers: admin, body: JSON.stringify({ password: 'Code123456' }) })
+    assert.equal(locked.status, 429, '安全码连续错 5 次后应限流')
+
+    // 登录限流不能靠伪造 X-Forwarded-For 绕过（放在最后：会把本机地址锁 1 分钟）
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await fetch(`${base}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `10.0.0.${attempt + 1}` },
+        body: JSON.stringify({ username: 'clerk', password: 'wrong-password' }),
+      })
+    }
+    const blocked = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '10.0.0.99' },
+      body: JSON.stringify({ username: 'clerk', password: 'ClerkPassword123' }),
+    })
+    assert.equal(blocked.status, 429, '换 X-Forwarded-For 不能绕过登录限流')
   } finally {
     await server?.close()
     fs.rmSync(tempDir, { recursive: true, force: true })

@@ -23,7 +23,7 @@ import {
 } from './observability'
 import {
   hashPassword,
-  verifyPassword,
+  verifySecretWithLimit,
 } from './security'
 import {
   seedDefaultLookupData,
@@ -70,7 +70,7 @@ export function rebuildDatabase(db: AppDatabase, password: unknown) {
   const rebuildTx = db.transaction((rawPassword: unknown) => {
     const stored = getSetting(db, 'database_rebuild_password')
     if (!stored) throw new Error('请先设置数据库重建密码')
-    if (!verifyPassword(String(rawPassword ?? ''), stored)) throw new Error('密码错误，不能重建数据库')
+    if (!verifySecretWithLimit('database-rebuild', String(rawPassword ?? ''), stored)) throw new Error('密码错误，不能重建数据库')
 
     db.exec(`
       DELETE FROM account_entries;

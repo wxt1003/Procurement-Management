@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { URL } from 'node:url'
+import { createAttemptLimiter } from './rateLimit'
 
 const SCRYPT_N = 16384
 const SCRYPT_R = 8
@@ -90,46 +91,17 @@ export function extractBearerToken(req: IncomingMessage, url?: URL): string | nu
   return null
 }
 
-// In-memory rate limiting for login failures (5 failures / minute per client address)
-interface RateLimitRecord {
-  failures: number
-  resetAt: number
-}
-
-const loginRateLimits = new Map<string, RateLimitRecord>()
+// 登录失败限流：同一客户端地址 1 分钟内失败 5 次即锁到窗口结束
+const loginLimiter = createAttemptLimiter(5, 60 * 1000)
 
 export function checkLoginRateLimit(clientAddress: string): { allowed: boolean; remainingSeconds?: number } {
-  const now = Date.now()
-  const record = loginRateLimits.get(clientAddress)
-  if (!record) return { allowed: true }
-
-  if (now > record.resetAt) {
-    loginRateLimits.delete(clientAddress)
-    return { allowed: true }
-  }
-
-  if (record.failures >= 5) {
-    const remainingSeconds = Math.ceil((record.resetAt - now) / 1000)
-    return { allowed: false, remainingSeconds }
-  }
-
-  return { allowed: true }
+  return loginLimiter.check(clientAddress)
 }
 
 export function recordFailedLoginAttempt(clientAddress: string): void {
-  const now = Date.now()
-  const record = loginRateLimits.get(clientAddress)
-
-  if (!record || now > record.resetAt) {
-    loginRateLimits.set(clientAddress, {
-      failures: 1,
-      resetAt: now + 60 * 1000,
-    })
-  } else {
-    record.failures += 1
-  }
+  loginLimiter.fail(clientAddress)
 }
 
 export function resetFailedLoginAttempt(clientAddress: string): void {
-  loginRateLimits.delete(clientAddress)
+  loginLimiter.reset(clientAddress)
 }

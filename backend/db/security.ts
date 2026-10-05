@@ -7,13 +7,31 @@
  */
 import crypto from 'node:crypto'
 import { createValidationError, getSetting, type AppDatabase } from './core'
+import { requestContextStore } from '../requestContext'
+import { createAttemptLimiter, tooManyAttemptsError } from '../rateLimit'
 
 export const ATTENDANCE_SALARY_PASSWORD_SETTING = 'attendance_salary_password'
+
+/**
+ * 系统安全码、数据库重建密码最短只要 6 位，校验又对所有登录用户开放，
+ * 必须限流：同一用户同一用途 1 分钟内错 5 次，锁到窗口结束（429）。
+ */
+const secretLimiter = createAttemptLimiter(5, 60_000)
+
+export function verifySecretWithLimit(purpose: string, password: string, stored: string) {
+  const key = `${purpose}:${requestContextStore.getStore()?.currentUser?.id ?? 'local'}`
+  const state = secretLimiter.check(key)
+  if (!state.allowed) throw tooManyAttemptsError(state.remainingSeconds)
+  const ok = verifyPassword(password, stored)
+  if (ok) secretLimiter.reset(key)
+  else secretLimiter.fail(key)
+  return ok
+}
 
 export function requireAttendanceSalaryPassword(db: AppDatabase, password: unknown) {
   const stored = getSetting(db, ATTENDANCE_SALARY_PASSWORD_SETTING)
   if (!stored) throw new Error('请先设置工资访问密码')
-  if (!verifyPassword(String(password ?? ''), stored)) throw new Error('工资访问密码错误')
+  if (!verifySecretWithLimit('security-code', String(password ?? ''), stored)) throw new Error('工资访问密码错误')
 }
 
 /** 系统安全码有没有设过。UI 拿它决定是提示「请先去设置」还是直接要求输入。 */
@@ -29,7 +47,7 @@ export function isSecurityCodeSet(db: AppDatabase) {
 export function requireSecurityCode(db: AppDatabase, code: unknown) {
   const stored = getSetting(db, ATTENDANCE_SALARY_PASSWORD_SETTING)
   if (!stored) throw createValidationError('尚未设置系统安全码，请先到「设置 → 系统安全码管理」设置')
-  if (!verifyPassword(String(code ?? ''), stored)) throw createValidationError('系统安全码不正确')
+  if (!verifySecretWithLimit('security-code', String(code ?? ''), stored)) throw createValidationError('系统安全码不正确')
 }
 
 export function hashPassword(password: string, salt = crypto.randomBytes(16).toString('hex')) {
