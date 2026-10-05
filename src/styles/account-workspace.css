@@ -1546,7 +1546,7 @@
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   box-shadow: var(--fui-shadow-flyout);
   background: var(--fui-neutral-bg-1, #FFFFFF);
-  z-index: 1200;
+  z-index: var(--fui-z-overlay);
 }
 
 .entry-type-menu .p-menu-item-content {
@@ -1601,7 +1601,7 @@
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   box-shadow: var(--fui-shadow-flyout);
   background: var(--fui-neutral-bg-1, #FFFFFF);
-  z-index: 1200;
+  z-index: var(--fui-z-overlay);
 }
 
 .payment-method-menu .p-menu-item-content {
@@ -1724,7 +1724,7 @@
 }
 
 .deposit-card-item.has-open-menu {
-  z-index: 50 !important;
+  z-index: var(--fui-z-raised) !important;
 }
 
 /* Status Indicator on Left Border (Subtle 3.5px bar) */
@@ -2173,7 +2173,7 @@
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   border-radius: var(--fui-radius-md, 4px);
   box-shadow: var(--fui-shadow-flyout);
-  z-index: 100;
+  z-index: var(--fui-z-popover);
   min-width: 146px;
   padding: 4px;
   display: flex;

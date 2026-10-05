@@ -128,6 +128,19 @@
 
   /* ── 页面底色：工作区底，亮色白 / 暗色 gray-900，跟 variables.css 的 --bg-app 走 ── */
   --fui-page-bg: var(--bg-app, #FFFFFF);
+
+  /* ── 全局层级（z-index）。组件内部的局部叠放（1~40）照常写数字；
+        跨组件、会和别的浮层比高低的，一律用这里的档位，加新档先在这里排好位置。
+        PrimeVue 自己的弹窗 / 下拉由它的 zIndex 配置管理（Toast 基数 10000，见 App.vue） ── */
+  --fui-z-raised:      50;    /* 卡片展开菜单时抬到同级卡片之上 */
+  --fui-z-topbar-menu: 60;    /* 顶栏门店 / 仓库切换下拉 */
+  --fui-z-popover:     100;   /* 侧栏、行内小浮层 */
+  --fui-z-modal-legacy: 999;  /* 旧版 .modal-overlay（style.css） */
+  --fui-z-drawer:      1000;  /* 抽屉、frappe 下拉面板 */
+  --fui-z-overlay:     1200;  /* 抽屉之上的浮层：菜单、批次选择、Toast 容器 */
+  --fui-z-palette:     2000;  /* 命令面板 Ctrl+K */
+  --fui-z-auth:        9999;  /* 登录 / 初始化整页 */
+  --fui-z-lock:        10000; /* 锁屏，盖住一切 */
 }
 
 /* 暗色：命中 <html class="dark">，与 primevue.ts 的 darkModeSelector 一致。

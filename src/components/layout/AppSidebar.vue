@@ -539,7 +539,7 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   box-shadow: var(--sb-popover-shadow);
   padding: 4px;
-  z-index: 100;
+  z-index: var(--fui-z-popover);
   display: flex;
   flex-direction: column;
   gap: 1px;

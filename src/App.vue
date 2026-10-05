@@ -169,7 +169,7 @@ onBeforeUnmount(() => {
   max-width: 440px !important;
   right: 20px !important;
   bottom: 20px !important;
-  z-index: 1200 !important;
+  z-index: var(--fui-z-overlay) !important;
 }
 
 :global(.p-toast-message) {

@@ -99,7 +99,7 @@ onBeforeUnmount(() => {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  z-index: 60;
+  z-index: var(--fui-z-topbar-menu);
   min-width: 160px;
   padding: 4px;
   border: 1px solid var(--fui-stroke-2);

@@ -217,7 +217,7 @@ async function handleSetup() {
 .auth-page {
   position: fixed;
   inset: 0;
-  z-index: 9999;
+  z-index: var(--fui-z-auth);
   display: flex;
   width: 100vw;
   height: 100vh;

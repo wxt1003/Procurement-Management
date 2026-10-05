@@ -100,7 +100,7 @@ watch(() => props.orderId, async id => {
 
 <style scoped>
 .fui-drawer-mask {
-  position: fixed; inset: 0; z-index: 1200;
+  position: fixed; inset: 0; z-index: var(--fui-z-overlay);
   background: rgba(0, 0, 0, 0.32);
   display: flex; justify-content: flex-end;
   font-family: var(--fui-font-base);

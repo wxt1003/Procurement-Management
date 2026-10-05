@@ -238,7 +238,7 @@ html, body {
 .log-text strong { color: var(--text-primary, #272835); font-weight: 600; }
 
 /* ── MODAL ── */
-.modal-overlay { display: none; position: fixed; inset: 0; background: rgba(32,21,21,.45); z-index: 999; align-items: center; justify-content: center; }
+.modal-overlay { display: none; position: fixed; inset: 0; background: rgba(32,21,21,.45); z-index: var(--fui-z-modal-legacy); align-items: center; justify-content: center; }
 .modal-overlay.open { display: flex; }
 .modal-box { background: #fff; border: 1px solid var(--color-mute, #d8d3c5); box-shadow: var(--shadow-popover); width: 440px; border-radius: var(--radius-xl, 12px); overflow: hidden; }
 .modal-head { background: var(--color-canvas-soft, #f4efe9); color: var(--text-primary, #272835); border-bottom: 1px solid var(--color-mute, #d8d3c5); padding: 10px 14px; font-size: 14px; line-height: 22px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; }

@@ -175,7 +175,7 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   background-color: rgba(0, 0, 0, 0.45);
-  z-index: 2000;
+  z-index: var(--fui-z-palette);
   display: flex;
   align-items: flex-start;
   justify-content: center;

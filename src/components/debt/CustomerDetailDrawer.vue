@@ -581,7 +581,7 @@ onBeforeUnmount(() => {
   inset: 0;
   background-color: var(--fui-dialog-overlay);
   backdrop-filter: blur(2px);
-  z-index: 1000;
+  z-index: var(--fui-z-drawer);
   display: flex;
   justify-content: flex-end;
   opacity: 0;

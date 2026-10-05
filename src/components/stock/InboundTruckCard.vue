@@ -994,7 +994,7 @@ function onKeydown(event: KeyboardEvent) {
 <style>
 /* 原型 specs/002-inventory/prototypes/batch-picker.html 方案 A。四列：色号 · 结存 · 库位 · 最近入库 */
 .ir-batch-pop {
-  position: fixed; z-index: 1200; width: 440px;
+  position: fixed; z-index: var(--fui-z-overlay); width: 440px;
   display: flex; flex-direction: column; overflow: hidden;
   background: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg);

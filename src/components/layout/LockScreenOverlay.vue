@@ -311,7 +311,7 @@ async function handleLogout() {
 .lock-screen-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 10000;
+  z-index: var(--fui-z-lock);
   background: #040711;
   display: flex;
   align-items: center;

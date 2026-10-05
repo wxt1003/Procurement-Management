@@ -469,7 +469,7 @@ onBeforeUnmount(() => {
   top: calc(100% + 4px);
   left: 0;
   right: 0;
-  z-index: 1000;
+  z-index: var(--fui-z-drawer);
   /* 面板 Teleport 到 body，拿不到触发器那边的字体，这里得自己声明一次 */
   font-family: var(--fui-font-base, var(--font-base));
   font-size: 12px;
