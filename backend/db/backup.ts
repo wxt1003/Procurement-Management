@@ -66,41 +66,53 @@ export function setDatabaseRebuildPassword(db: AppDatabase, password: unknown) {
   writeLog(db, '首次设置数据库重建密码', 'system')
 }
 
+/**
+ * 重建时保留的表：系统设置（含各种口令、备份目录、单据打印等配置）、门店仓库、
+ * 账号四张表（单店合一库 / 测试库里和业务表在同一个文件）、请求与同步的观测记录。
+ * 以 legacy_ 开头的是多门店改造时留底的老账号表，也不动。
+ *
+ * **其余所有表一律清空。** 以前是手写的 20 张表清单，进销存模块上线后没跟着更新，
+ * 漏了销售、库存、采购单、报价等 20 多张表：有报价单时 quote_items 外键挡住
+ * DELETE FROM goods，整个重建失败；没有报价单时又会留下引用已删商品的库存和销售单。
+ * 改成从 sqlite_master 动态取，以后加表不用再记得来改这里。
+ */
+export const REBUILD_KEEP_TABLES = new Set([
+  'app_settings',
+  'warehouses',
+  'users',
+  'user_sessions',
+  'user_permissions',
+  'organizations',
+  'api_request_events',
+  'api_client_observations',
+  'data_change_events',
+])
+
+export function listRebuildTables(db: AppDatabase) {
+  return (db.prepare(`
+    SELECT name FROM main.sqlite_master
+    WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'legacy_%'
+    ORDER BY name
+  `).all() as Array<{ name: string }>)
+    .map(row => row.name)
+    .filter(name => !REBUILD_KEEP_TABLES.has(name))
+}
+
 export function rebuildDatabase(db: AppDatabase, password: unknown) {
   const rebuildTx = db.transaction((rawPassword: unknown) => {
     const stored = getSetting(db, 'database_rebuild_password')
     if (!stored) throw new Error('请先设置数据库重建密码')
     if (!verifySecretWithLimit('database-rebuild', String(rawPassword ?? ''), stored)) throw new Error('密码错误，不能重建数据库')
 
-    db.exec(`
-      DELETE FROM account_entries;
-      DELETE FROM debt_transactions;
-      DELETE FROM deposit_records;
-      DELETE FROM account_day_revisions;
-      DELETE FROM command_receipts;
-      DELETE FROM debt_ledgers;
-      DELETE FROM debt_customers;
-      DELETE FROM attendance_salary_configs;
-      DELETE FROM attendance_records;
-      DELETE FROM attendance_employees;
-      DELETE FROM todo_tasks;
-      DELETE FROM purchase_records;
-      DELETE FROM goods;
-      DELETE FROM suppliers;
-      DELETE FROM goods_specs;
-      DELETE FROM goods_spec_profiles;
-      DELETE FROM goods_units;
-      DELETE FROM supplier_types;
-      DELETE FROM payment_methods;
-      DELETE FROM operation_logs;
-      DELETE FROM sqlite_sequence
-        WHERE name IN (
-          'debt_transactions', 'debt_ledgers', 'debt_customers', 'todo_tasks',
-          'attendance_salary_configs', 'attendance_records', 'attendance_employees',
-          'account_entries', 'deposit_records', 'purchase_records', 'goods', 'goods_spec_profiles',
-          'suppliers', 'operation_logs'
-        );
-    `)
+    // 外键检查推迟到提交时：表之间互相引用，按什么顺序删都会有中间态违反约束，
+    // 全部删完之后引用关系是空的，提交时检查自然通过
+    db.pragma('defer_foreign_keys = ON')
+    const tables = listRebuildTables(db)
+    for (const table of tables) db.prepare(`DELETE FROM main."${table.replace(/"/g, '""')}"`).run()
+    const placeholders = tables.map(() => '?').join(', ')
+    if (tables.length > 0) {
+      db.prepare(`DELETE FROM main.sqlite_sequence WHERE name IN (${placeholders})`).run(...tables)
+    }
     rotateDatabaseGeneration(db)
     seedDefaultLookupData(db, true)
     writeLog(db, '数据库已重建', 'system')
