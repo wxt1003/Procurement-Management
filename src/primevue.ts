@@ -11,9 +11,6 @@ import ToastService from 'primevue/toastservice'
 import ConfirmationService from 'primevue/confirmationservice'
 import Tooltip from 'primevue/tooltip'
 import Aura from '@primevue/themes/aura'
-import Lara from '@primevue/themes/lara'
-import Material from '@primevue/themes/material'
-import Nora from '@primevue/themes/nora'
 import { definePreset, usePreset } from '@primevue/themes'
 
 import 'primeicons/primeicons.css'
@@ -21,12 +18,17 @@ import 'primeicons/primeicons.css'
 // ── Available presets (运行时切换器) ───────────────────────────────────────
 export type PresetName = 'aura' | 'material' | 'lara' | 'nora'
 
-const BASE_PRESETS = {
-  aura: Aura,
-  material: Material,
-  lara: Lara,
-  nora: Nora,
-} as const
+/*
+ * 只有默认的 Aura 打进首包；其余三套只在切换（或上次选过）时才加载。
+ * 以前四套预设全部静态导入，业务里绝大多数时候只用 Aura。
+ */
+type BasePreset = typeof Aura
+const PRESET_LOADERS: Record<PresetName, () => Promise<BasePreset>> = {
+  aura: async () => Aura,
+  material: () => import('@primevue/themes/material').then(module => module.default as BasePreset),
+  lara: () => import('@primevue/themes/lara').then(module => module.default as BasePreset),
+  nora: () => import('@primevue/themes/nora').then(module => module.default as BasePreset),
+}
 
 /* Fluent 2 Communication Blue 主色 ramp —— 供 /style-preview 等场景复用 */
 export const FLUENT_PRIMARY_RAMP = {
@@ -110,8 +112,8 @@ const THEME_OVERRIDES = {
   },
 } as const
 
-function buildPreset(name: PresetName) {
-  return definePreset(BASE_PRESETS[name], THEME_OVERRIDES)
+async function buildPreset(name: PresetName) {
+  return definePreset(await PRESET_LOADERS[name](), THEME_OVERRIDES)
 }
 
 // ── Reactive state (read by the switcher UI) ─────────────────────────────
@@ -129,18 +131,31 @@ function loadSavedPreset(): PresetName {
 export const currentPreset = ref<PresetName>(loadSavedPreset())
 
 // Runtime preset switch — call from anywhere in the app.
-export function setPreset(name: PresetName) {
-  if (name === currentPreset.value) return
-  usePreset(buildPreset(name))
-  currentPreset.value = name
-  try { localStorage.setItem(STORAGE_KEY, name) } catch { /* ignore */ }
+export function setPreset(name: PresetName): Promise<void> {
+  if (name === currentPreset.value) return Promise.resolve()
+  return buildPreset(name).then(preset => {
+    usePreset(preset)
+    currentPreset.value = name
+    try { localStorage.setItem(STORAGE_KEY, name) } catch { /* ignore */ }
+  }).catch(error => {
+    console.error('[theme] preset load failed:', error)
+  })
 }
 
 // ── Plugin install (once, from main.ts) ──────────────────────────────────
-export function installPrimeVue(app: App) {
+/** 上次选过非默认预设时要先加载它，再装 PrimeVue，避免先闪一下 Aura */
+export async function installPrimeVue(app: App) {
+  let preset
+  try {
+    preset = await buildPreset(currentPreset.value)
+  } catch (error) {
+    console.error('[theme] saved preset load failed, falling back to aura:', error)
+    currentPreset.value = DEFAULT_PRESET
+    preset = await buildPreset(DEFAULT_PRESET)
+  }
   app.use(PrimeVue, {
     theme: {
-      preset: buildPreset(currentPreset.value),
+      preset,
       options: {
         darkModeSelector: '.dark',
         cssLayer: false,

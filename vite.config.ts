@@ -17,6 +17,13 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(packageJson.version),
   },
+  build: {
+    // 页面 JS 按需加载，CSS 仍合成一个文件随首屏加载。
+    // PrimeVue 的组件样式是运行时插进 <head> 末尾的；CSS 若也按页面分块，页面样式和
+    // PrimeVue 样式谁在后取决于先打开过哪个页面，同一页面的外观会随浏览顺序变化。
+    // 合成一个文件后层叠顺序固定：应用 CSS 在前、PrimeVue 运行时样式在后（与改造前一致）。
+    cssCodeSplit: false,
+  },
   plugins: [
     vue(),
     Components({

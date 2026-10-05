@@ -2,26 +2,30 @@ import { createRouter, createWebHashHistory, type RouteLocation } from 'vue-rout
 import { getAuthStatus } from '../services/authService'
 import { isAuthenticated, isSystemAdmin } from '../services/authSession'
 
-import SupplierView from '../views/SupplierView.vue'
-import GoodsView from '../views/GoodsView.vue'
-import SpecProfileView from '../views/SpecProfileView.vue'
-import StockView from '../views/StockView.vue'
-import StockLedgerView from '../views/StockLedgerView.vue'
-import StockCountView from '../views/StockCountView.vue'
-import StockInboundView from '../views/StockInboundView.vue'
-import SalesOrderView from '../views/SalesOrderView.vue'
-import PurchaseView from '../views/PurchaseView.vue'
-import AccountView from '../views/AccountView.vue'
-import LogView from '../views/LogView.vue'
-import SettingsView from '../views/SettingsView.vue'
-import TodoView from '../views/TodoView.vue'
-import AttendanceView from '../views/AttendanceView.vue'
-import QuoteView from '../views/QuoteView.vue'
-import QuoteEditorView from '../views/QuoteEditorView.vue'
-import DebtLedgerView from '../views/debt/LedgerView.vue'
-import DebtCustomerView from '../views/debt/CustomerView.vue'
-import DebtCustomerLedgersView from '../views/debt/CustomerLedgersView.vue'
-import DebtCustomerProfileView from '../views/debt/CustomerProfileView.vue'
+/*
+ * 页面全部按需加载：以前 20 多个页面（含 2000+ 行的考勤、设置、报价编辑）同步打进首包。
+ * 只拆 JS；CSS 仍合成一个文件随首屏加载（vite.config.ts 的 cssCodeSplit: false 说明了原因）。
+ */
+const SupplierView = () => import('../views/SupplierView.vue')
+const GoodsView = () => import('../views/GoodsView.vue')
+const SpecProfileView = () => import('../views/SpecProfileView.vue')
+const StockView = () => import('../views/StockView.vue')
+const StockLedgerView = () => import('../views/StockLedgerView.vue')
+const StockCountView = () => import('../views/StockCountView.vue')
+const StockInboundView = () => import('../views/StockInboundView.vue')
+const SalesOrderView = () => import('../views/SalesOrderView.vue')
+const PurchaseView = () => import('../views/PurchaseView.vue')
+const AccountView = () => import('../views/AccountView.vue')
+const LogView = () => import('../views/LogView.vue')
+const SettingsView = () => import('../views/SettingsView.vue')
+const TodoView = () => import('../views/TodoView.vue')
+const AttendanceView = () => import('../views/AttendanceView.vue')
+const QuoteView = () => import('../views/QuoteView.vue')
+const QuoteEditorView = () => import('../views/QuoteEditorView.vue')
+const DebtLedgerView = () => import('../views/debt/LedgerView.vue')
+const DebtCustomerView = () => import('../views/debt/CustomerView.vue')
+const DebtCustomerLedgersView = () => import('../views/debt/CustomerLedgersView.vue')
+const DebtCustomerProfileView = () => import('../views/debt/CustomerProfileView.vue')
 
 const LoginView = () => import('../views/LoginView.vue')
 const SetupView = () => import('../views/SetupView.vue')
@@ -40,11 +44,10 @@ const routes = [
     component: SetupView,
     meta: { title: '系统初始化', navKey: 'setup', public: true },
   },
-  {
-    path: '/style-preview',
-    component: StylePreviewView,
-    meta: { title: '视觉对比预览', public: true },
-  },
+  // 视觉对比预览是开发用的页面，正式包里不注册（以前不登录也能打开）
+  ...(import.meta.env.DEV
+    ? [{ path: '/style-preview', component: StylePreviewView, meta: { title: '视觉对比预览', public: true } }]
+    : []),
   {
     path: '/users',
     component: UserManagementView,
@@ -196,6 +199,8 @@ const routes = [
     component: SettingsView,
     meta: { title: '系统设置', navKey: 'settings' },
   },
+  // 不认识的地址（含正式包里已不注册的 /style-preview）回首页，不再显示空白页
+  { path: '/:pathMatch(.*)*', redirect: '/purchase' },
 ]
 
 const router = createRouter({

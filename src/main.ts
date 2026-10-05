@@ -25,5 +25,5 @@ try {
 const app = createApp(App)
 app.component('FluentIcon', FluentIcon)
 app.use(router)
-installPrimeVue(app)
-app.mount('#app')
+// 主题预设可能要异步加载（上次选过非默认预设时），装好再挂载
+installPrimeVue(app).then(() => app.mount('#app'))
