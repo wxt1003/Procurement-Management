@@ -1,0 +1,256 @@
+/**
+ * 路由权限审查。
+ *
+ * 1. 静态：所有「普通登录用户就能写」的接口锁成下面这份清单。新加一条写接口时，
+ *    要么给它声明权限（admin / 业务权限点），要么有意识地把它加进清单——
+ *    不能再像以前那样，忘了写权限检查就默认谁都能调。
+ * 2. 动态：起一个真服务，用没有任何权限的普通账号逐个调管理员接口，确认后端真的拦了。
+ */
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import packageJson from '../package.json'
+import { ROUTE_DEFINITIONS, startApiServer, type ApiServerHandle } from './server'
+import { isWriteMethod } from './router'
+
+/** 普通登录用户可调的写接口（草稿级操作、日常记账、档案与字典维护） */
+const USER_WRITE_ROUTES = [
+  'DELETE /api/account-entries/*syncKey',
+  'DELETE /api/attendance/employees/:id',
+  'DELETE /api/debt/ledgers/:id/transactions/:txId',
+  'DELETE /api/deposits/:id',
+  'DELETE /api/goods-specs/*name',
+  'DELETE /api/goods-units/*name',
+  'DELETE /api/goods/:id',
+  'DELETE /api/price-tiers/*code',
+  'DELETE /api/purchase-orders/:id',
+  'DELETE /api/purchase-pickups/:id',
+  'DELETE /api/purchases/:id',
+  'DELETE /api/quotes/:id',
+  'DELETE /api/sales-orders/:id',
+  'DELETE /api/settings/payment-methods/*name',
+  'DELETE /api/settings/sales-fee-names/*name',
+  'DELETE /api/settings/storage-locations/*name',
+  'DELETE /api/spec-profiles/:id',
+  'DELETE /api/stock-counts/:id',
+  'DELETE /api/supplier-types/*name',
+  'DELETE /api/suppliers/:id',
+  'DELETE /api/todos/:id',
+  'PATCH /api/account-entries/*syncKey',
+  'POST /api/attendance/employees',
+  'POST /api/attendance/salary/access',
+  'POST /api/auth/logout',
+  'POST /api/debt/customers',
+  'POST /api/debt/customers/with-ledger',
+  'POST /api/debt/ledgers',
+  'POST /api/debt/ledgers/:id/archive',
+  'POST /api/debt/payment-reminders/ignore',
+  'POST /api/debt/payment-reminders/restore',
+  'POST /api/debt/transactions',
+  'POST /api/deposits',
+  'POST /api/goods',
+  'POST /api/goods-specs',
+  'POST /api/goods-units',
+  'POST /api/price-tiers',
+  'POST /api/purchase-orders',
+  'POST /api/purchase-pickups',
+  'POST /api/purchases',
+  'POST /api/quotes',
+  'POST /api/sales-orders',
+  'POST /api/sales-orders/:id/void',
+  'POST /api/settings/payment-methods',
+  'POST /api/settings/sales-fee-names',
+  'POST /api/settings/storage-locations',
+  'POST /api/spec-profiles',
+  'POST /api/spec-profiles/:id/default',
+  'POST /api/spec-profiles/rename',
+  'POST /api/stock-counts',
+  'POST /api/stock-counts/:id/void',
+  'POST /api/stock-counts/import-preview',
+  'POST /api/supplier-types',
+  'POST /api/suppliers',
+  'POST /api/todos',
+  'PUT /api/account-entries/day',
+  'PUT /api/account-entries/reorder',
+  'PUT /api/attendance/employees/:id',
+  'PUT /api/attendance/records',
+  'PUT /api/attendance/salary',
+  'PUT /api/auth/password',
+  'PUT /api/debt/customers/:id',
+  'PUT /api/debt/customers/:id/active',
+  'PUT /api/debt/ledgers/:id',
+  'PUT /api/debt/transactions/:id',
+  'PUT /api/deposits/:id',
+  'PUT /api/goods/:id',
+  'PUT /api/goods/:id/prices',
+  'PUT /api/price-tiers/*code',
+  'PUT /api/purchase-orders/:id',
+  'PUT /api/purchase-orders/:id/payment',
+  'PUT /api/purchase-orders/:id/payment-correction',
+  'PUT /api/purchases/:id',
+  'PUT /api/quotes/:id',
+  'PUT /api/quotes/:id/status',
+  'PUT /api/sales-orders/:id',
+  'PUT /api/settings/doc-print',
+  'PUT /api/settings/payment-methods/order',
+  'PUT /api/settings/quote-company-info',
+  'PUT /api/settings/sales-fee-names/order',
+  'PUT /api/settings/storage-locations/order',
+  'PUT /api/spec-profiles/:id',
+  'PUT /api/stock-counts/:id',
+  'PUT /api/supplier-types/*name',
+  'PUT /api/suppliers/:id',
+  'PUT /api/todos/:id',
+  'PUT /api/todos/reorder',
+]
+
+/** 必须只给系统管理员的接口：系统配置、备份、重建、账号、安全码、诊断 */
+const ADMIN_ROUTES = [
+  'GET /api/diagnostics/observability',
+  'POST /api/logs',
+  'DELETE /api/logs',
+  'PUT /api/settings/payment-initial-balances',
+  'POST /api/attendance/salary/password',
+  'PUT /api/attendance/salary/password',
+  'POST /api/settings/database-rebuild/password',
+  'POST /api/settings/database-rebuild',
+  'POST /api/settings/database-backup',
+  'GET /api/settings/database-backup/config',
+  'POST /api/settings/database-backup/config',
+  'GET /api/users',
+  'POST /api/users',
+  'PUT /api/users/:id',
+  'PUT /api/users/:id/status',
+  'POST /api/users/:id/password',
+  'PUT /api/users/:id/permissions',
+]
+
+const PUBLIC_ROUTES = ['GET /api/health', 'GET /api/auth/status', 'POST /api/auth/setup', 'POST /api/auth/login']
+
+function checkDeclarations() {
+  const keyOf = (route: { method: string, path: string }) => `${route.method} ${route.path}`
+
+  const publicRoutes = ROUTE_DEFINITIONS.filter(route => route.auth === 'public').map(keyOf).sort()
+  assert.deepEqual(publicRoutes, [...PUBLIC_ROUTES].sort(), '不需要登录的接口只能是这几个')
+
+  const userWrites = ROUTE_DEFINITIONS
+    .filter(route => route.auth === 'user' && isWriteMethod(route.method))
+    .map(keyOf)
+    .sort()
+  const expected = [...USER_WRITE_ROUTES].sort()
+  const added = userWrites.filter(key => !expected.includes(key))
+  const removed = expected.filter(key => !userWrites.includes(key))
+  assert.deepEqual(
+    { added, removed },
+    { added: [], removed: [] },
+    '普通用户可写的接口有变化：新增的请先确认是否需要权限，确认后再更新 USER_WRITE_ROUTES',
+  )
+
+  for (const key of ADMIN_ROUTES) {
+    const route = ROUTE_DEFINITIONS.find(item => keyOf(item) === key)
+    assert.ok(route, `路由不存在：${key}`)
+    assert.equal(route.auth, 'admin', `${key} 必须只给系统管理员`)
+  }
+
+  const payment = ROUTE_DEFINITIONS.find(item => keyOf(item) === 'POST /api/sales-orders/:id/payment')
+  assert.ok(payment && typeof payment.auth === 'object', '补登收款必须要业务权限')
+}
+
+async function readBody(response: Response) {
+  return await response.json() as { ok?: boolean, data?: any, error?: { code?: string, message?: string } }
+}
+
+async function checkHttp() {
+  fs.mkdirSync(path.join(process.cwd(), '.tmp'), { recursive: true })
+  const tempDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp', 'procurement-route-auth-'))
+  let server: ApiServerHandle | null = null
+  try {
+    server = await startApiServer({ dbPath: path.join(tempDir, 'api.db'), host: '127.0.0.1', port: 0 })
+    const base = server.baseUrl
+    const setup = await readBody(await fetch(`${base}/api/auth/setup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', displayName: '管理员', password: 'AdminPassword123' }),
+    }))
+    const generation = String((await readBody(await fetch(`${base}/api/health`))).data?.databaseGeneration ?? '')
+    const headersFor = (token: string) => ({
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      'X-Client-Version': packageJson.version,
+      'X-Database-Generation': generation,
+    })
+    const admin = headersFor(String(setup.data?.token ?? ''))
+
+    const created = await readBody(await fetch(`${base}/api/users`, {
+      method: 'POST',
+      headers: admin,
+      body: JSON.stringify({ username: 'clerk', displayName: '店员', password: 'ClerkPassword123' }),
+    }))
+    assert.equal(created.ok, true, JSON.stringify(created.error))
+    const login = await readBody(await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'clerk', password: 'ClerkPassword123' }),
+    }))
+    const clerk = headersFor(String(login.data?.token ?? ''))
+
+    const forbidden: Array<[string, string, unknown?]> = [
+      ['GET', '/api/diagnostics/observability'],
+      ['POST', '/api/logs', { content: 'x' }],
+      ['DELETE', '/api/logs', { password: 'whatever' }],
+      ['PUT', '/api/settings/payment-initial-balances', { balances: { 现金: 100 } }],
+      ['POST', '/api/attendance/salary/password', { password: '123456' }],
+      ['POST', '/api/settings/database-rebuild/password', { password: '123456' }],
+      ['POST', '/api/settings/database-rebuild', { password: '123456' }],
+      ['POST', '/api/settings/database-backup'],
+      ['GET', '/api/settings/database-backup/config'],
+      ['POST', '/api/settings/database-backup/config', { dir: tempDir }],
+    ]
+    for (const [method, url, body] of forbidden) {
+      const response = await fetch(`${base}${url}`, {
+        method,
+        headers: clerk,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+      assert.equal(response.status, 403, `普通用户调 ${method} ${url} 应被拒绝`)
+      assert.equal((await readBody(response)).error?.code, 'FORBIDDEN')
+    }
+
+    // 普通用户的日常读写照常
+    assert.equal((await fetch(`${base}/api/logs`, { headers: clerk })).status, 200)
+    assert.equal((await fetch(`${base}/api/settings/payment-methods`, { headers: clerk })).status, 200)
+
+    // 未登录 → 401；登录后不存在的接口 → 404
+    assert.equal((await fetch(`${base}/api/goods`)).status, 401)
+    assert.equal((await fetch(`${base}/api/not-exists`, { headers: clerk })).status, 404)
+    // :id 只认数字
+    assert.equal((await fetch(`${base}/api/goods/abc`, { method: 'PUT', headers: clerk, body: '{}' })).status, 404)
+
+    // 名称里带 % 的字典项：路径参数只解码一次（以前解两次，直接 500）
+    const typeName = '100%棉'
+    const added = await readBody(await fetch(`${base}/api/supplier-types`, {
+      method: 'POST', headers: clerk, body: JSON.stringify({ name: typeName }),
+    }))
+    assert.equal(added.ok, true, JSON.stringify(added.error))
+    const renamed = await readBody(await fetch(`${base}/api/supplier-types/${encodeURIComponent(typeName)}`, {
+      method: 'PUT', headers: clerk, body: JSON.stringify({ name: '100%麻' }),
+    }))
+    assert.equal(renamed.ok, true, JSON.stringify(renamed.error))
+    const removed = await fetch(`${base}/api/supplier-types/${encodeURIComponent('100%麻')}`, { method: 'DELETE', headers: clerk })
+    assert.equal(removed.status, 200)
+  } finally {
+    await server?.close()
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+}
+
+async function main() {
+  checkDeclarations()
+  await checkHttp()
+  console.log('✅ route-auth tests passed')
+}
+
+main().catch(error => {
+  console.error('❌ route-auth tests failed:', error)
+  process.exit(1)
+})

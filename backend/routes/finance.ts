@@ -1,0 +1,350 @@
+/** 资金：每日流水、定金、客户档案 / 地址账本 / 欠款流水、付款提醒、期初余额 */
+import {
+  archiveDebtLedger,
+  createDebtCustomer,
+  createDebtCustomerWithLedger,
+  createDebtLedger,
+  createDebtTransaction,
+  createDepositRecord,
+  debtOrderNoExists,
+  deleteAccountEntry,
+  deleteDebtTransaction,
+  deleteDepositRecord,
+  getAccountEntriesByDate,
+  getAccountEntriesSnapshot,
+  getAccountEntrySummary,
+  getAccountPaymentReminders,
+  getDebtCustomers,
+  getDebtDashboardStats,
+  getDebtLedgerTransactions,
+  getDebtLedgers,
+  getDebtLedgersByCustomer,
+  getDebtSalesOrders,
+  getDepositRecord,
+  getDepositRecords,
+  getDepositSourceDates,
+  getLinkedDebtOrderRefs,
+  getPaymentBalancesBeforeDate,
+  getPaymentInitialBalanceStatus,
+  getPaymentInitialBalances,
+  getUnlinkedLedgerPayments,
+  ignoreAccountPaymentReminder,
+  patchAccountEntry,
+  reorderAccountEntries,
+  restoreAccountPaymentReminder,
+  saveAccountEntriesForDate,
+  setDebtCustomerActive,
+  setPaymentInitialBalances,
+  updateDebtCustomer,
+  updateDebtLedger,
+  updateDebtTransaction,
+  updateDepositRecord,
+} from '../db'
+import { readOptionalNumber } from '../http'
+import { readDepositFilters } from '../requestFilters'
+import { createRequestValidationError, setMutationMetadata, type ApiContext } from '../apiContext'
+import type { RouteDef } from '../router'
+
+function accountSaveHooks(context: ApiContext, commandId: unknown, date: unknown) {
+  return context.testHooks?.beforeAccountSaveCommit
+    ? {
+        afterReconcile: () => context.testHooks?.beforeAccountSaveCommit?.({
+          commandId: String(commandId ?? '').trim(),
+          date: String(date ?? '').trim(),
+        }),
+      }
+    : undefined
+}
+
+/**
+ * 记账、欠款、定金是店员每天的日常工作，目前没有单独的财务权限点，登录即可操作。
+ * 期初余额是开账时一次性设置、之后锁定的数字，只给系统管理员。
+ */
+export const financeRoutes: RouteDef[] = [
+  /* ── 期初余额 ── */
+  { method: 'GET', path: '/api/settings/payment-initial-balances', auth: 'user', handler: ({ db }) => getPaymentInitialBalances(db) },
+  {
+    method: 'GET', path: '/api/settings/payment-initial-balances/status', auth: 'user',
+    handler: ({ db }) => getPaymentInitialBalanceStatus(db),
+  },
+  {
+    method: 'PUT', path: '/api/settings/payment-initial-balances', auth: 'admin',
+    handler: async ({ body, db }) => setPaymentInitialBalances(db, (await body())?.balances),
+  },
+
+  /* ── 每日流水 ── */
+  {
+    method: 'GET', path: '/api/account-entries', auth: 'user',
+    handler: ({ db, query }) => (query('snapshot') === '1'
+      ? getAccountEntriesSnapshot(db, query('date'))
+      : getAccountEntriesByDate(db, query('date'))),
+  },
+  {
+    method: 'GET', path: '/api/account-entries/summary', auth: 'user',
+    handler: ({ db, query }) => getAccountEntrySummary(db, query('date')),
+  },
+  {
+    method: 'GET', path: '/api/account-entries/linked-debt-orders', auth: 'user',
+    handler: ({ db }) => getLinkedDebtOrderRefs(db),
+  },
+  {
+    method: 'GET', path: '/api/account-entries/payment-balances-before', auth: 'user',
+    handler: ({ db, query }) => getPaymentBalancesBeforeDate(db, query('date')),
+  },
+  {
+    method: 'PUT', path: '/api/account-entries/day', auth: 'user',
+    handler: async ({ body, context, db, req }) => {
+      const data = await body()
+      setMutationMetadata(req, { commandId: String(data?.commandId ?? '').trim() })
+      const saved = saveAccountEntriesForDate(
+        db,
+        data?.date,
+        data?.entries,
+        data?.expectedDayRevision,
+        data?.commandId,
+        data?.expectedDatabaseGeneration,
+        accountSaveHooks(context, data?.commandId, data?.date),
+      )
+      setMutationMetadata(req, {
+        suppressChangeEvent: saved.idempotentReplay === true,
+        affectedDates: [String(data?.date ?? '')].filter(Boolean),
+        accountSyncKeys: Array.isArray(data?.entries)
+          ? data.entries.map((entry: { syncKey?: unknown }) => String(entry?.syncKey ?? '')).filter(Boolean)
+          : [],
+        depositIds: saved.rows.flatMap((entry: { depositId?: number | null, settlementDepositId?: number | null }) =>
+          [entry.depositId, entry.settlementDepositId].filter((id): id is number => Number.isSafeInteger(id) && Number(id) > 0)),
+      })
+      return saved
+    },
+  },
+  {
+    method: 'PUT', path: '/api/account-entries/reorder', auth: 'user',
+    handler: async ({ body, db, req }) => {
+      const data = await body()
+      setMutationMetadata(req, { commandId: String(data?.commandId ?? '').trim() })
+      const saved = reorderAccountEntries(db, data?.date, data?.items, data?.commandId, data?.expectedDatabaseGeneration)
+      setMutationMetadata(req, {
+        suppressChangeEvent: saved.idempotentReplay === true || saved.changed === false,
+        affectedDates: [String(data?.date ?? '')].filter(Boolean),
+        accountSyncKeys: Array.isArray(data?.items)
+          ? data.items.map((item: { syncKey?: unknown }) => String(item?.syncKey ?? '')).filter(Boolean)
+          : [],
+      })
+      return saved
+    },
+  },
+  {
+    method: 'PATCH', path: '/api/account-entries/*syncKey', auth: 'user',
+    handler: async ({ body, context, db, params, req }) => {
+      const data = await body()
+      const syncKey = params.syncKey
+      setMutationMetadata(req, { commandId: String(data?.commandId ?? '').trim() })
+      const saved = patchAccountEntry(
+        db,
+        syncKey,
+        data?.date,
+        data?.entry,
+        data?.expectedVersion,
+        data?.commandId,
+        data?.expectedDatabaseGeneration,
+        accountSaveHooks(context, data?.commandId, data?.date),
+      )
+      setMutationMetadata(req, {
+        suppressChangeEvent: saved.idempotentReplay === true,
+        affectedDates: [String(data?.date ?? '')].filter(Boolean),
+        accountSyncKeys: [syncKey].filter(Boolean),
+        depositIds: saved.affectedDeposits.map((deposit: { id: number }) => deposit.id),
+      })
+      return saved
+    },
+  },
+  {
+    method: 'DELETE', path: '/api/account-entries/*syncKey', auth: 'user',
+    handler: async ({ body, context, db, params, req }) => {
+      const data = await body()
+      const syncKey = params.syncKey
+      setMutationMetadata(req, { commandId: String(data?.commandId ?? '').trim() })
+      const saved = deleteAccountEntry(
+        db,
+        syncKey,
+        data?.expectedVersion,
+        data?.commandId,
+        data?.expectedDatabaseGeneration,
+        accountSaveHooks(context, data?.commandId, ''),
+      )
+      setMutationMetadata(req, {
+        suppressChangeEvent: saved.idempotentReplay === true,
+        affectedDates: [saved.date],
+        accountSyncKeys: [syncKey].filter(Boolean),
+        depositIds: saved.affectedDeposits.map((deposit: { id: number }) => deposit.id),
+      })
+      return saved
+    },
+  },
+
+  /* ── 付款提醒 ── */
+  { method: 'GET', path: '/api/debt/payment-reminders', auth: 'user', handler: ({ db }) => getAccountPaymentReminders(db) },
+  {
+    method: 'GET', path: '/api/debt/unlinked-payments', auth: 'user',
+    handler: ({ db, query }) => getUnlinkedLedgerPayments(db, query('date')),
+  },
+  {
+    method: 'POST', path: '/api/debt/payment-reminders/ignore', auth: 'user',
+    handler: async ({ body, db }) => {
+      const data = await body() as { syncKey?: unknown, force?: unknown }
+      return ignoreAccountPaymentReminder(db, data?.syncKey, data?.force)
+    },
+  },
+  {
+    method: 'POST', path: '/api/debt/payment-reminders/restore', auth: 'user',
+    handler: async ({ body, db }) => restoreAccountPaymentReminder(db, (await body() as { syncKey?: unknown })?.syncKey),
+  },
+
+  /* ── 定金 ── */
+  { method: 'GET', path: '/api/deposits', auth: 'user', handler: ({ db, url }) => getDepositRecords(db, readDepositFilters(url)) },
+  {
+    method: 'POST', path: '/api/deposits', auth: 'user',
+    handler: async ({ body, db, req }) => {
+      const data = await body()
+      const requestedStatus = String(data?.status ?? 'PENDING_DEDUCTION').trim()
+      const statusChangeReason = String(data?.statusChangeReason ?? '').trim()
+      if (requestedStatus !== 'PENDING_DEDUCTION' && !statusChangeReason) {
+        throw createRequestValidationError('手工设置定金状态时必须填写原因', { field: 'statusChangeReason' })
+      }
+      const saved = createDepositRecord(db, data)
+      setMutationMetadata(req, {
+        depositIds: [saved.id],
+        auditDetails: requestedStatus === 'PENDING_DEDUCTION' ? undefined : {
+          entity: 'deposit',
+          entityId: saved.id,
+          action: 'STATUS_CHANGE',
+          beforeStatus: null,
+          afterStatus: saved.status,
+          reason: statusChangeReason,
+        },
+      })
+      return saved
+    },
+  },
+  { method: 'GET', path: '/api/deposits/:id', auth: 'user', handler: ({ db, id }) => getDepositRecord(db, id()) },
+  {
+    method: 'PUT', path: '/api/deposits/:id', auth: 'user',
+    handler: async ({ body, db, id, req }) => {
+      const depositId = id()
+      const data = await body()
+      const before = getDepositRecord(db, depositId)
+      const requestedStatus = String(data?.status ?? before.status).trim()
+      const statusChangeReason = String(data?.statusChangeReason ?? '').trim()
+      if (requestedStatus !== before.status && !statusChangeReason) {
+        throw createRequestValidationError('手工修改定金状态时必须填写原因', { field: 'statusChangeReason' })
+      }
+      const beforeDates = getDepositSourceDates(db, depositId)
+      const saved = updateDepositRecord(db, depositId, data)
+      setMutationMetadata(req, {
+        affectedDates: Array.from(new Set([...beforeDates, ...getDepositSourceDates(db, depositId)])),
+        depositIds: [saved.id],
+        auditDetails: requestedStatus === before.status ? undefined : {
+          entity: 'deposit',
+          entityId: saved.id,
+          action: 'STATUS_CHANGE',
+          beforeStatus: before.status,
+          afterStatus: saved.status,
+          reason: statusChangeReason,
+        },
+      })
+      return saved
+    },
+  },
+  {
+    method: 'DELETE', path: '/api/deposits/:id', auth: 'user',
+    handler: ({ db, id, query, req }) => {
+      const depositId = id()
+      const affectedDates = getDepositSourceDates(db, depositId)
+      const deleted = deleteDepositRecord(db, depositId, query('expectedVersion'))
+      setMutationMetadata(req, { affectedDates, depositIds: [depositId] })
+      return deleted
+    },
+  },
+
+  /* ── 客户档案 ── */
+  {
+    method: 'GET', path: '/api/debt/customers', auth: 'user',
+    handler: ({ db, query }) => getDebtCustomers(db, { includeInactive: query('includeInactive') === 'true' }),
+  },
+  { method: 'POST', path: '/api/debt/customers', auth: 'user', handler: async ({ body, db }) => createDebtCustomer(db, await body()) },
+  // 一次建档：客户 + 首个送货地址，一个事务（快速建档、详细建档页、开单现场建档共用）
+  {
+    method: 'POST', path: '/api/debt/customers/with-ledger', auth: 'user',
+    handler: async ({ body, db }) => createDebtCustomerWithLedger(db, (await body()) ?? {}),
+  },
+  {
+    method: 'PUT', path: '/api/debt/customers/:id/active', auth: 'user',
+    handler: async ({ body, db, id }) => {
+      const customerId = id()
+      return setDebtCustomerActive(db, customerId, !!(await body())?.active)
+    },
+  },
+  {
+    method: 'PUT', path: '/api/debt/customers/:id', auth: 'user',
+    handler: async ({ body, db, id }) => {
+      const customerId = id()
+      return updateDebtCustomer(db, customerId, await body())
+    },
+  },
+  {
+    method: 'GET', path: '/api/debt/stats', auth: 'user',
+    handler: ({ db, query }) => getDebtDashboardStats(db, query('month') || undefined),
+  },
+
+  /* ── 地址账本与欠款流水 ── */
+  {
+    method: 'GET', path: '/api/debt/ledgers', auth: 'user',
+    handler: ({ db, query }) => {
+      const customerId = readOptionalNumber(query('customerId'))
+      return customerId ? getDebtLedgersByCustomer(db, customerId) : getDebtLedgers(db)
+    },
+  },
+  { method: 'POST', path: '/api/debt/ledgers', auth: 'user', handler: async ({ body, db }) => createDebtLedger(db, await body()) },
+  { method: 'POST', path: '/api/debt/ledgers/:id/archive', auth: 'user', handler: ({ db, id }) => archiveDebtLedger(db, id()) },
+  {
+    method: 'PUT', path: '/api/debt/ledgers/:id', auth: 'user',
+    handler: async ({ body, db, id }) => {
+      const ledgerId = id()
+      return updateDebtLedger(db, ledgerId, await body())
+    },
+  },
+  {
+    method: 'GET', path: '/api/debt/ledgers/:id/transactions', auth: 'user',
+    handler: ({ db, id }) => getDebtLedgerTransactions(db, id()),
+  },
+  {
+    method: 'GET', path: '/api/debt/order-no-exists', auth: 'user',
+    handler: ({ db, query }) => debtOrderNoExists(db, query('orderNo') || '', query('excludeTxId') || undefined),
+  },
+  { method: 'GET', path: '/api/debt/sales-orders', auth: 'user', handler: ({ db, query }) => getDebtSalesOrders(db, query('query') || '') },
+  {
+    method: 'POST', path: '/api/debt/transactions', auth: 'user',
+    handler: async ({ body, db, req }) => {
+      const saved = createDebtTransaction(db, await body())
+      setMutationMetadata(req, { depositIds: saved.depositId ? [saved.depositId] : [] })
+      return saved
+    },
+  },
+  {
+    method: 'PUT', path: '/api/debt/transactions/:id', auth: 'user',
+    handler: async ({ body, db, id, req }) => {
+      const txId = id()
+      const saved = updateDebtTransaction(db, txId, await body())
+      setMutationMetadata(req, { depositIds: saved.depositId ? [saved.depositId] : [] })
+      return saved
+    },
+  },
+  {
+    method: 'DELETE', path: '/api/debt/ledgers/:id/transactions/:txId', auth: 'user',
+    handler: ({ db, id, req }) => {
+      const deleted = deleteDebtTransaction(db, id(), id('txId'))
+      setMutationMetadata(req, { depositIds: deleted.depositId ? [deleted.depositId] : [] })
+      return null
+    },
+  },
+]

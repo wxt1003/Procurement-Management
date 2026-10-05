@@ -1,0 +1,168 @@
+/** 进销存 · 销售出库单、销售退货、红冲 */
+import {
+  PERMISSION_KEYS,
+  assertPermission,
+  createSalesOrder,
+  createSalesReturn,
+  deleteSalesOrder,
+  getSalesOrder,
+  getSalesOrders,
+  getSalesStats,
+  getWalkInLedger,
+  markSalesOrderPaid,
+  postSalesOrder,
+  prepareLedgerReturn,
+  previewSalesReversal,
+  resolvePrice,
+  reverseSalesOrder,
+  searchSalesGoods,
+  searchSalesLedgers,
+  updateSalesOrder,
+  updateSalesReturn,
+  voidSalesOrder,
+} from '../db'
+import { readOptionalNumber } from '../http'
+import { readSalesOrderFilters } from '../requestFilters'
+import type { RouteAuth, RouteDef } from '../router'
+
+const INBOUND_APPROVE = { permission: PERMISSION_KEYS.STOCK_INBOUND_APPROVE }
+const OUTBOUND_CREATE = { permission: PERMISSION_KEYS.STOCK_OUTBOUND_CREATE }
+const REVERSE = { permission: PERMISSION_KEYS.STOCK_REVERSE }
+/** 补登收款：出库单或退货单的开单权限之一，具体哪一个在处理函数里按单据类型再核一次 */
+const PAYMENT: RouteAuth = { permission: [PERMISSION_KEYS.STOCK_OUTBOUND_CREATE, PERMISSION_KEYS.STOCK_INBOUND_APPROVE] }
+
+/**
+ * versionCheck: false —— 改造前排在客户端版本校验之前，保留原行为。
+ *
+ * 草稿级操作（建单、改草稿、作废 / 删除草稿）不动库存，和建草稿一样只要登录；
+ * 过账、红冲、退货、补登收款才要业务权限。
+ */
+export const salesRoutes: RouteDef[] = [
+  // 开单时按 (客户, 商品) 取价。客户没指定价位就落到最近成交价，由 resolvePrice 决定
+  {
+    method: 'GET', path: '/api/sales-orders/resolve-price', auth: 'user', versionCheck: false,
+    handler: ({ db, query }) => resolvePrice(
+      db,
+      readOptionalNumber(query('customerId')) ?? 0,
+      readOptionalNumber(query('goodsId')) ?? 0,
+    ),
+  },
+  {
+    method: 'GET', path: '/api/sales-orders/stats', auth: 'user', versionCheck: false,
+    handler: ({ db, query }) => getSalesStats(db, query('month'), query('warehouseId')),
+  },
+  {
+    method: 'GET', path: '/api/sales-orders/goods', auth: 'user', versionCheck: false,
+    handler: ({ db, query }) => searchSalesGoods(
+      db,
+      query('code'),
+      readOptionalNumber(query('customerId')),
+      readOptionalNumber(query('warehouseId')),
+      {
+        brand: query('brand'),
+        supplier: query('supplier'),
+        spec: query('spec'),
+        colorCode: query('colorCode'),
+        inStock: query('inStock'),
+      },
+    ),
+  },
+  // 送货地址搜索：只回前 N 条，不整表下发
+  {
+    method: 'GET', path: '/api/sales-orders/ledgers', auth: 'user', versionCheck: false,
+    handler: ({ db, query }) => searchSalesLedgers(db, {
+      keyword: query('keyword'),
+      customerId: readOptionalNumber(query('customerId')),
+      ledgerId: readOptionalNumber(query('ledgerId')),
+      includeArchived: query('includeArchived') === '1',
+      excludeWalkIn: query('excludeWalkIn') === '1',
+      limit: readOptionalNumber(query('limit')),
+    }),
+  },
+  // 系统内置的「散客」地址（首次访问时建档）
+  { method: 'GET', path: '/api/sales-orders/walk-in', auth: 'user', versionCheck: false, handler: ({ db }) => getWalkInLedger(db) },
+  {
+    method: 'GET', path: '/api/sales-orders', auth: 'user', versionCheck: false,
+    handler: ({ db, url }) => getSalesOrders(db, readSalesOrderFilters(url)),
+  },
+
+  /* ── 销售退货与红冲 ── */
+  // 退货按地址开：列出这个地址卖出过、还能退的「编号 × 色号」，附各自的来源原单
+  {
+    method: 'GET', path: '/api/sales-returns/returnable', auth: 'user', versionCheck: false,
+    handler: ({ db, query }) => prepareLedgerReturn(
+      db,
+      readOptionalNumber(query('ledgerId')) ?? 0,
+      query('code'),
+      readOptionalNumber(query('warehouseId')),
+    ),
+  },
+  // 退货让库存回补，和入库审核同一类权力
+  {
+    method: 'POST', path: '/api/sales-returns', auth: INBOUND_APPROVE, versionCheck: false,
+    handler: async ({ body, db, user }) => createSalesReturn(db, { ...(await body()), operatorId: user.id }),
+  },
+  // 改退货草稿（数量、单价、原因、备注）。和建单同一个权限
+  {
+    method: 'PUT', path: '/api/sales-returns/:id', auth: INBOUND_APPROVE, versionCheck: false,
+    handler: async ({ body, db, id }) => {
+      const orderId = id()
+      return updateSalesReturn(db, orderId, (await body()) ?? {})
+    },
+  },
+  {
+    method: 'GET', path: '/api/sales-orders/:id/reversal-preview', auth: 'user', versionCheck: false,
+    handler: ({ db, id }) => previewSalesReversal(db, id()),
+  },
+  // 红冲影响面最大：整单反转 + 原单永久只读 + 不计入销售统计
+  {
+    method: 'POST', path: '/api/sales-orders/:id/reverse', auth: REVERSE, versionCheck: false,
+    handler: async ({ body, db, id, user }) => {
+      const orderId = id()
+      return reverseSalesOrder(db, orderId, (await body()) ?? {}, user.id)
+    },
+  },
+  { method: 'GET', path: '/api/sales-orders/:id', auth: 'user', versionCheck: false, handler: ({ db, id }) => getSalesOrder(db, id()) },
+  {
+    method: 'POST', path: '/api/sales-orders', auth: 'user', versionCheck: false,
+    handler: async ({ body, db, user }) => createSalesOrder(db, { ...(await body()), operatorId: user.id }),
+  },
+  // 过账扣库存，要 stock.outbound.create；建单/改草稿不需要
+  {
+    method: 'POST', path: '/api/sales-orders/:id/post', auth: OUTBOUND_CREATE, versionCheck: false,
+    handler: ({ db, id, user }) => postSalesOrder(db, id(), user.id),
+  },
+  /*
+   * 已过账的未付款单补登「已付款」：只改收款登记，不动库存、不写欠款。
+   * 收款登记直接进财务口径，和过账同一级别：出库单要「开销售出库单」，
+   * 退货单要「审核采购入库」（退货单本来就是这个权限开的）。
+   */
+  {
+    method: 'POST', path: '/api/sales-orders/:id/payment', auth: PAYMENT, versionCheck: false,
+    handler: async ({ body, db, id, user }) => {
+      const orderId = id()
+      const order = getSalesOrder(db, orderId)
+      assertPermission(
+        db,
+        user.id,
+        order.docType === 'RETURN' ? PERMISSION_KEYS.STOCK_INBOUND_APPROVE : PERMISSION_KEYS.STOCK_OUTBOUND_CREATE,
+      )
+      return markSalesOrderPaid(db, orderId, await body(), user.id)
+    },
+  },
+  {
+    method: 'POST', path: '/api/sales-orders/:id/void', auth: 'user', versionCheck: false,
+    handler: ({ db, id }) => voidSalesOrder(db, id()),
+  },
+  {
+    method: 'PUT', path: '/api/sales-orders/:id', auth: 'user', versionCheck: false,
+    handler: async ({ body, db, id }) => {
+      const orderId = id()
+      return updateSalesOrder(db, orderId, await body())
+    },
+  },
+  {
+    method: 'DELETE', path: '/api/sales-orders/:id', auth: 'user', versionCheck: false,
+    handler: ({ db, id }) => { deleteSalesOrder(db, id()) },
+  },
+]

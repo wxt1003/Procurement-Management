@@ -34,11 +34,15 @@ import {
 } from '../services/attendanceService'
 import type { ConnectionTestResult, RemoteConfigState } from '../services/remoteConfigService'
 import { errMsg } from '../utils/errors'
+import { isSystemAdmin } from '../services/authSession'
 
 const toast = useToast()
 const { confirmDanger } = useConfirmDialog()
 
 const activeTab = ref<'general' | 'fields' | 'database'>('general')
+/* 系统安全码、数据库备份 / 重建只给系统管理员（后端同样拦截）。
+   远程连接是每台电脑自己的设置，字典是日常维护，所有人都能用 */
+const isAdmin = isSystemAdmin()
 
 const logPwdStatus = ref({ passwordSet: false })
 const logPwdForm = reactive({
@@ -664,7 +668,7 @@ onMounted(() => {
   loadFeeNames()
   loadRebuildStatus()
   loadRemoteConfig()
-  loadBackupConfig()
+  if (isAdmin) loadBackupConfig()
   checkLogPwdStatus()
 })
 </script>
@@ -694,6 +698,7 @@ onMounted(() => {
       </button>
 
       <button
+        v-if="isAdmin"
         type="button"
         class="tab-btn"
         :class="{ active: activeTab === 'database' }"
@@ -819,7 +824,7 @@ onMounted(() => {
       </section>
 
       <!-- 修改清空日志密码 Section -->
-      <section class="settings-section">
+      <section v-if="isAdmin" class="settings-section">
         <div class="section-header">
           <div class="section-icon"><FluentIcon name="shield" :size="20" /></div>
           <div class="section-info">
@@ -1131,7 +1136,7 @@ onMounted(() => {
     </div>
 
     <!-- Tab 3: 数据库管理 -->
-    <div v-else-if="activeTab === 'database'" class="settings-content settings-content--natural-height">
+    <div v-else-if="activeTab === 'database' && isAdmin" class="settings-content settings-content--natural-height">
       <!-- 数据库备份 Section -->
       <section class="settings-section">
         <div class="section-header">

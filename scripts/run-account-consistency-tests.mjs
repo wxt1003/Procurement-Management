@@ -39,6 +39,7 @@ const tests = [
   'backend/supplier-contact.test.ts',
   'backend/payment-method-guard.test.ts',
   'backend/payment-method-order.test.ts',
+  'backend/route-auth.test.ts',
   'src/services/dataSync.test.ts',
   'src/utils/asyncCoordination.test.ts',
   'src/utils/accountRowPersistence.test.ts',

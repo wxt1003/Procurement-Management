@@ -13,6 +13,7 @@ import { dateToIso } from '../utils/date'
 import { clearLogs, getLogs } from '../services/logService'
 import { getAttendanceSalaryAccessStatus, setAttendanceSalaryPassword } from '../services/attendanceService'
 import { errMsg } from '../utils/errors'
+import { isSystemAdmin } from '../services/authSession'
 import type { LogAction, LogCategory, LogEntry, LogFilters } from '../types'
 
 type ActionType = LogAction
@@ -123,6 +124,9 @@ const ACTION_META: Record<ActionType, ActionMeta> = {
 function catMeta(cat: string): CatMeta {
   return CAT_META[(cat as LogCategory)] ?? CAT_META.other
 }
+
+/** 清空日志只给系统管理员 */
+const isAdmin = isSystemAdmin()
 
 function stripHtml(content: string) {
   const el = document.createElement('div')
@@ -439,7 +443,9 @@ onMounted(load)
       </div>
 
       <div class="filter-actions">
+        <!-- 清空日志只给系统管理员（后端同样拦截） -->
         <Button
+          v-if="isAdmin"
           size="small"
           severity="danger"
           outlined

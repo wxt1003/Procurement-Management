@@ -18,8 +18,14 @@ import SalesPayPopover from './SalesPayPopover.vue'
 import { formatMoney } from '../../utils/money'
 import type { SalesOrder } from '../../types'
 
-/** ledgerBalance：地址当前欠款余额（元），null = 没取到，不显示 */
-defineProps<{ order: SalesOrder; ledgerBalance?: number | null; methods?: string[] }>()
+/**
+ * ledgerBalance：地址当前欠款余额（元），null = 没取到，不显示
+ * canPay：能否补登收款 / 退款。出库单要「开销售出库单」、退货单要「审核采购入库」权限（后端同样拦截）
+ */
+withDefaults(
+  defineProps<{ order: SalesOrder; ledgerBalance?: number | null; methods?: string[]; canPay?: boolean }>(),
+  { ledgerBalance: null, methods: () => [], canPay: true },
+)
 const emit = defineEmits<{ act: []; paid: [payload: { method: string; paidCents: number; paidDate?: string }] }>()
 
 const payPopover = ref<InstanceType<typeof SalesPayPopover> | null>(null)
@@ -67,8 +73,10 @@ function yuan(cents: number) {
         </Button>
         <!-- 客户晚点才付款、不用记欠款：补登收款，不写地址账本 -->
         <Button
-          v-if="methods?.length" size="small" severity="secondary" outlined :disabled="order.totalCents <= 0"
-          :title="order.docType === 'RETURN' ? '已经把钱退给客户了，不用冲减欠款' : '客户已经付了钱，不用记欠款'"
+          v-if="methods?.length" size="small" severity="secondary" outlined :disabled="order.totalCents <= 0 || !canPay"
+          :title="!canPay
+            ? (order.docType === 'RETURN' ? '需要「审核采购入库」权限才能登记退款' : '需要「开销售出库单」权限才能登记收款')
+            : order.docType === 'RETURN' ? '已经把钱退给客户了，不用冲减欠款' : '客户已经付了钱，不用记欠款'"
           aria-haspopup="dialog"
           @click="payPopover?.show($event, $event.currentTarget as HTMLElement)"
         >

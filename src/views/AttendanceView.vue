@@ -17,6 +17,7 @@ import {
   setAttendanceSalaryPassword,
   updateAttendanceEmployee,
 } from '../services/attendanceService'
+import { isSystemAdmin } from '../services/authSession'
 import { todayIso } from '../utils/date'
 import { errMsg } from '../utils/errors'
 import type { AttendanceEmployee, AttendanceRecord, AttendanceStatus } from '../types'
@@ -314,6 +315,11 @@ async function submitSalaryAccess() {
   }
   if (!salaryPasswordSet.value && password !== salaryPasswordConfirm.value) {
     salaryAccessError.value = '两次输入的密码不一致'
+    return
+  }
+
+  if (!salaryPasswordSet.value && !isSystemAdmin()) {
+    salaryAccessError.value = '还没有设置系统安全码，请让系统管理员在「系统设置 › 系统安全码管理」里设置'
     return
   }
 

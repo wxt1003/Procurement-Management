@@ -1,4 +1,5 @@
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { isSystemAdmin } from '../services/authSession'
 import type { InjectionKey } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useAppToast } from './useAppToast'
@@ -2080,6 +2081,11 @@ async function removeRow(row: EntryRow) {
 }
 
 function openBalanceDialog() {
+  // 期初余额是开账时一次性设置的财务基数，只给系统管理员（后端同样拦截）
+  if (!isSystemAdmin()) {
+    toast.add({ severity: 'warn', summary: '没有权限', detail: '初始金额只能由系统管理员设置', life: 2600 })
+    return
+  }
   if (initialBalanceLocked.value) {
     toast.add({ severity: 'warn', summary: '初始金额已设置', detail: '开账后不能再次修改初始金额', life: 2600 })
     return

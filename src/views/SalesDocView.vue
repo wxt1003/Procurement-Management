@@ -885,7 +885,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           </div>
           <SalesDebtCard
             class="is-side" :order="order" :ledger-balance="ledgerBalance" :methods="paymentMethods"
-            @act="askOffsetDebt(order)" @paid="markPaid(order, $event)"
+            :can-pay="canApproveInbound" @act="askOffsetDebt(order)" @paid="markPaid(order, $event)"
           />
         </template>
         <!-- 出库单的关联信息：两张折叠卡片，放在单据履历上面 -->
@@ -905,7 +905,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           </details>
           <SalesDebtCard
             class="is-side" :order="order" :ledger-balance="ledgerBalance" :methods="paymentMethods"
-            @act="askRecordDebt(order)" @paid="markPaid(order, $event)"
+            :can-pay="canCreateOutbound" @act="askRecordDebt(order)" @paid="markPaid(order, $event)"
           />
         </template>
 

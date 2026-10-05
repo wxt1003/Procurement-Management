@@ -38,28 +38,57 @@ export interface ApiRequestEventInput {
   details?: unknown
 }
 
+/**
+ * 记一次（或一批）客户端访问。服务端在内存里按客户端聚合后定时批量调用，
+ * 不再每个请求写一次库（见 server.ts flushClientObservations）。
+ * 过期清理在 pruneApiObservability 里做，不在这里。
+ */
 export function recordApiClientObservation(
   db: AppDatabase,
-  input: { clientId?: string, clientVersion?: string, clientAddress?: string },
+  input: {
+    clientId?: string
+    clientVersion?: string
+    clientAddress?: string
+    /** 这批合并了几次请求，默认 1 */
+    requestCount?: number
+    /** 最后一次请求的时间（ISO），默认现在 */
+    observedAt?: string
+  },
 ) {
   const clientId = String(input.clientId ?? '').trim().slice(0, 160)
   const clientVersion = String(input.clientVersion ?? '').trim().slice(0, 80)
   const clientAddress = String(input.clientAddress ?? '').trim().slice(0, 160)
   if (!clientId && !clientAddress) return
   const clientKey = clientId ? `id:${clientId}` : `address:${clientAddress}`
-  const observedAt = new Date().toISOString()
+  const observedAt = input.observedAt || new Date().toISOString()
+  const requestCount = Math.max(1, Math.trunc(Number(input.requestCount) || 1))
   db.prepare(`
     INSERT INTO api_client_observations(
       client_key, client_id, client_version, client_address, first_seen_at, last_seen_at, request_count
-    ) VALUES (?, ?, ?, ?, ?, ?, 1)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(client_key) DO UPDATE SET
       client_id = excluded.client_id,
       client_version = excluded.client_version,
       client_address = excluded.client_address,
       last_seen_at = excluded.last_seen_at,
-      request_count = api_client_observations.request_count + 1
-  `).run(clientKey, clientId, clientVersion, clientAddress, observedAt, observedAt)
-  db.prepare("DELETE FROM api_client_observations WHERE datetime(last_seen_at) < datetime('now', '-90 days')").run()
+      request_count = api_client_observations.request_count + excluded.request_count
+  `).run(clientKey, clientId, clientVersion, clientAddress, observedAt, observedAt, requestCount)
+}
+
+/**
+ * 滚动清理：客户端记录与请求记录各留 90 天，请求记录最多 10000 条。
+ * 时间列存的是 toISOString()，直接按字符串比较就能用上 created_at 索引——
+ * 以前写成 datetime(created_at) < datetime('now', ...)，列被函数包住，每次都整表扫描，
+ * 而且是每个请求都扫一遍。现在由服务端定时调用。
+ */
+export function pruneApiObservability(db: AppDatabase, now = Date.now()) {
+  const cutoff = new Date(now - 90 * 24 * 3600 * 1000).toISOString()
+  db.prepare('DELETE FROM api_client_observations WHERE last_seen_at < ?').run(cutoff)
+  db.prepare('DELETE FROM api_request_events WHERE created_at < ?').run(cutoff)
+  db.prepare(`
+    DELETE FROM api_request_events
+    WHERE id <= (SELECT COALESCE(MAX(id), 0) - 10000 FROM api_request_events)
+  `).run()
 }
 
 export function recordApiRequestEvent(db: AppDatabase, input: ApiRequestEventInput) {
@@ -86,11 +115,6 @@ export function recordApiRequestEvent(db: AppDatabase, input: ApiRequestEventInp
     JSON.stringify(input.details ?? {}),
     createdAt,
   )
-  db.prepare("DELETE FROM api_request_events WHERE datetime(created_at) < datetime('now', '-90 days')").run()
-  db.prepare(`
-    DELETE FROM api_request_events
-    WHERE id <= (SELECT COALESCE(MAX(id), 0) - 10000 FROM api_request_events)
-  `).run()
 }
 
 export function getApiObservabilitySummary(db: AppDatabase, recentFailureLimit = 50) {
