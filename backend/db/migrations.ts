@@ -285,6 +285,22 @@ export function migrateSpecProfileUnits(db: AppDatabase) {
   })()
 }
 
+/**
+ * 进货记录 / 采购单的仓库：这一列上线前的数据（warehouse_id = 0）全部补成默认仓库——
+ * 那时单仓经营，入库审核也一直按默认仓库走。只填 0，幂等，每次启动跑一遍无害。
+ */
+export function backfillPurchaseWarehouse(db: AppDatabase) {
+  if (!tableExists(db, 'warehouses')) return
+  const row = db.prepare('SELECT id FROM warehouses WHERE is_default = 1 ORDER BY id LIMIT 1').get() as { id: number } | undefined
+  const fallback = row?.id
+    ?? (db.prepare('SELECT id FROM warehouses ORDER BY id LIMIT 1').get() as { id: number } | undefined)?.id
+  if (!fallback) return
+  for (const table of ['purchase_records', 'purchase_orders']) {
+    if (!tableExists(db, table) || !tableColumns(db, table).has('warehouse_id')) continue
+    db.prepare(`UPDATE ${table} SET warehouse_id = ? WHERE warehouse_id = 0`).run(fallback)
+  }
+}
+
 // purchase_records.spec_unit 是下单当时的规格单位快照。这一列上线前，显示靠 JOIN goods 现取，
 // 所以历史行没有值。回填把「今天」的商品档案值冻上去——这是能拿到的最好近似，系统里没有
 // 任何地方记录了下单当时的值。WHERE spec_unit = '' 是硬要求：回填只填空值，永不覆盖已有快照。

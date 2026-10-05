@@ -8,8 +8,11 @@ import ConfirmDialog from 'primevue/confirmdialog'
 import SalesConfirmDialog from './components/sales/SalesConfirmDialog.vue'
 import { FbCommandPalette } from './components/frappe'
 import { useCommandPalette } from './composables/useCommandPalette'
+import { useCurrentWarehouse } from './composables/useCurrentWarehouse'
 
 const { paletteOpen: isPaletteOpen } = useCommandPalette()
+/** 组织没分配仓库：库存、进货、销售的接口都会被后端拒绝，页面只会显示空表，所以在顶栏下统一说清楚 */
+const { noWarehouse } = useCurrentWarehouse()
 const route = useRoute()
 const isAuthView = computed(() => Boolean(route.meta?.public || route.path === '/login' || route.path === '/setup'))
 
@@ -109,6 +112,10 @@ onBeforeUnmount(() => {
       <AppSidebar />
       <div class="main">
         <AppTopBar />
+        <div v-if="noWarehouse" class="app-no-warehouse" role="alert">
+          <FluentIcon name="warning" :size="14" />
+          <span>你所在的组织还没有分配仓库，库存、进货、销售的数据都看不到也不能操作。请联系管理员在「操作员管理 › 仓库管理」里分配。</span>
+        </div>
         <div class="main-viewport">
           <router-view v-slot="{ Component }">
             <KeepAlive :include="cachedViews">
@@ -144,6 +151,18 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.app-no-warehouse {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--fui-warning-stroke);
+  background: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+}
 /* ─── PrimeVue Toast Wrapper Global Resets ─── */
 :global(.p-toast.p-toast-bottom-right) {
   width: auto !important;

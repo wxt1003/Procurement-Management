@@ -56,6 +56,7 @@ import {
   postStockMovement,
   resolveBatchColorCode,
   setBatchLocation,
+  warehouseNameOf,
 } from './stock'
 import { resolveStorageLocation } from './storageLocation'
 import { displayColorCode } from './stockAlertRules'
@@ -119,6 +120,12 @@ export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters 
     where.push('r.supplier_id = ?')
     params.push(supplierId)
   }
+  // 进货记录属于哪个仓库就只在那个仓库的队列里出现（前端固定传顶栏的当前仓库）；不传 = 全部仓库
+  const warehouseId = readPositiveNumber(filters.warehouseId)
+  if (warehouseId) {
+    where.push('r.warehouse_id = ?')
+    params.push(warehouseId)
+  }
   if (filters.search) {
     where.push('(r.code LIKE ? OR r.supplier_name LIKE ?)')
     const like = `%${String(filters.search).trim()}%`
@@ -144,7 +151,7 @@ export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters 
 
   // 批次按前端传来的当前仓库取；没传（旧调用）退回默认仓库
   const batches = getBatchesByGoods(
-    db, rows.map(row => Number(row.goods_id ?? 0)), readPositiveNumber(filters.warehouseId) ?? getDefaultWarehouseId(db),
+    db, rows.map(row => Number(row.goods_id ?? 0)), warehouseId ?? getDefaultWarehouseId(db),
   )
   const allowCost = canViewCost(db)
 
@@ -189,7 +196,9 @@ export interface PendingInboundStats {
   cutoverDate: string
 }
 
-export function getPendingInboundStats(db: AppDatabase): PendingInboundStats {
+/** warehouseId：只统计这个仓库的进货记录（前端固定传当前仓库）；不传 = 全部仓库 */
+export function getPendingInboundStats(db: AppDatabase, warehouseId?: number): PendingInboundStats {
+  const wh = readPositiveNumber(warehouseId)
   const row = db.prepare(`
     SELECT
       COALESCE(SUM(CASE WHEN submit_status = ? THEN 1 ELSE 0 END), 0) AS lineCount,
@@ -202,10 +211,10 @@ export function getPendingInboundStats(db: AppDatabase): PendingInboundStats {
       COALESCE(SUM(CASE WHEN submit_status = ? AND order_id IS NOT NULL AND picked_qty < qty
         THEN 1 ELSE 0 END), 0) AS awaitingPickupLines,
       COALESCE(SUM(CASE WHEN submit_status = ? THEN 1 ELSE 0 END), 0) AS legacyLines
-    FROM purchase_records
+    FROM purchase_records${wh ? ' WHERE warehouse_id = ?' : ''}
   `).get(
     SUBMIT_STATUS.PENDING, SUBMIT_STATUS.PENDING, SUBMIT_STATUS.PENDING,
-    SUBMIT_STATUS.DRAFT, SUBMIT_STATUS.LEGACY,
+    SUBMIT_STATUS.DRAFT, SUBMIT_STATUS.LEGACY, ...(wh ? [wh] : []),
   ) as Record<string, number>
   return {
     groupCount: Number(row.groupCount ?? 0),
@@ -306,13 +315,16 @@ export function approveInbound(
   if (!lines || lines.length === 0) throw createValidationError('没有要入库的明细')
 
   const approve = db.transaction(() => {
-    const warehouseId = readPositiveNumber(input?.warehouseId) ?? getDefaultWarehouseId(db)
     const selectRecord = db.prepare(`
       SELECT r.*, s.name AS supplier_name_ref
       FROM purchase_records r
       LEFT JOIN suppliers s ON s.id = r.supplier_id
       WHERE r.id = ?
     `)
+    // 入到哪个仓库：前端传顶栏的当前仓库；没传（老调用）就按进货记录自己的仓库
+    const firstRecord = selectRecord.get(readPositiveNumber(lines[0]?.recordId) ?? 0) as Record<string, unknown> | undefined
+    const warehouseId = readPositiveNumber(input?.warehouseId)
+      ?? (Number(firstRecord?.warehouse_id ?? 0) || getDefaultWarehouseId(db))
 
     // 先全量校验再落任何一笔：一行不合格整单都不过账，避免半截入库
     type Prepared = {
@@ -339,6 +351,14 @@ export function approveInbound(
 
       const status = Number(record.submit_status ?? 0)
       const code = String(record.code ?? recordId)
+      // 进货记录录入时就定了仓库，只能入到那个仓库（2026-10-05 用户定）
+      const recordWarehouseId = Number(record.warehouse_id ?? 0)
+      if (recordWarehouseId && recordWarehouseId !== warehouseId) {
+        const own = warehouseNameOf(db, recordWarehouseId)
+        throw createValidationError(
+          `编号 ${code} 的进货属于「${own}」，不能入到「${warehouseNameOf(db, warehouseId)}」。请在顶栏切换到「${own}」再审核`,
+        )
+      }
       if (status === SUBMIT_STATUS.RECEIVED) throw createValidationError(`编号 ${code} 已入库，不能重复过账`)
       if (status === SUBMIT_STATUS.LEGACY) throw createValidationError(`编号 ${code} 是历史冻结记录，不进入库流程`)
       if (status !== SUBMIT_STATUS.PENDING) throw createValidationError(`编号 ${code} 当前没有可入库的数量`)
@@ -533,6 +553,12 @@ export function getInboundOrders(db: AppDatabase, filters: StockInboundFilters =
   if (supplierId) {
     where.push('o.supplier_id = ?')
     params.push(supplierId)
+  }
+  // 前端固定传顶栏的当前仓库；不传 = 全部仓库
+  const warehouseId = readPositiveNumber(filters.warehouseId)
+  if (warehouseId) {
+    where.push('o.warehouse_id = ?')
+    params.push(warehouseId)
   }
   if (filters.dateFrom) {
     where.push('o.date >= ?')

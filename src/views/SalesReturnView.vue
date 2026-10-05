@@ -396,7 +396,9 @@ const feeProblems = computed(() => {
 
 const canSave = computed(() =>
   canApproveInbound.value && Boolean(ledgerId.value) && totals.value.count > 0 && errors.value.length === 0
-  && feeProblems.value.length === 0 && !saving.value)
+  && feeProblems.value.length === 0 && !saving.value
+  // 所有作业只针对当前仓库：别的仓库的退货草稿要先在顶栏切过去
+  && !warehouseMismatch.value)
 
 /** 编号框回车：跳到第一条匹配行的「本次退货」框，手不用离开键盘 */
 async function focusFirstMatch() {
@@ -652,6 +654,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
         <div v-if="!canApproveInbound" class="sd-callout is-warn">
           <div>你没有「审核采购入库」权限，可以查看可退清单，但不能保存退货单——退货会让库存回补，和入库审核是同一类权力。</div>
+        </div>
+        <div v-if="warehouseMismatch" class="sd-callout is-warn">
+          <div>这张退货草稿属于「{{ warehouseName }}」，不是当前仓库。保存、过账前先在顶栏把当前仓库切换到「{{ warehouseName }}」。</div>
         </div>
         <div v-if="errors.length" class="sd-callout is-danger">
           <div>

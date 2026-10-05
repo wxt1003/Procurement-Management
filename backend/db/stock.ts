@@ -72,6 +72,24 @@ export function getDefaultWarehouseId(db: AppDatabase): number {
   return Number(row?.id ?? 1)
 }
 
+/**
+ * 单据上的仓库：前端传的是顶栏的「当前仓库」；没传（老客户端、测试、脚本）退回默认仓库。
+ * 传了但不存在的直接拒绝——静默落到默认仓库会让货进错仓。
+ */
+export function resolveWarehouseId(db: AppDatabase, value: unknown): number {
+  const id = readPositiveNumber(value)
+  if (!id) return getDefaultWarehouseId(db)
+  const row = db.prepare('SELECT id FROM warehouses WHERE id = ?').get(id) as { id: number } | undefined
+  if (!row) throw createValidationError('仓库不存在')
+  return id
+}
+
+/** 仓库名，日志与报错提示用 */
+export function warehouseNameOf(db: AppDatabase, id: number): string {
+  const row = db.prepare('SELECT name FROM warehouses WHERE id = ?').get(id) as { name: string } | undefined
+  return row?.name ?? `仓库 ${id}`
+}
+
 function rowToWarehouse(row: Record<string, unknown>): Warehouse {
   return {
     id: Number(row.id),

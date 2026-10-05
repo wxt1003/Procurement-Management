@@ -342,6 +342,15 @@ try {
   const stats = getSalesStats(database, '2026-09') // 单据日期写死在 9 月，统计也钉在 9 月，不随运行日期漂
   assert.equal(stats.monthOrders, 4, '9 月已过账 4 单')
   assert.equal(stats.draftCount, 0)
+  // 按仓库看（前端固定传顶栏的当前仓库）：单据都在默认仓库，换一个空仓库就什么都没有
+  const emptyWh = Number(database.prepare(
+    "INSERT INTO warehouses (name, is_default, is_active, created_at) VALUES ('测试二仓', 0, 1, '2026-10-05 00:00:00')",
+  ).run().lastInsertRowid)
+  assert.equal(getSalesStats(database, '2026-09', warehouseId).monthOrders, 4, '按本仓库统计不变')
+  const emptyStats = getSalesStats(database, '2026-09', emptyWh)
+  assert.deepEqual([emptyStats.monthOrders, emptyStats.monthSalesCents, emptyStats.draftCount], [0, 0, 0], '别的仓库统计为空')
+  assert.equal((getSalesOrders(database, { docType: 'ALL', warehouseId: emptyWh }) as unknown[]).length, 0, '销售列表按仓库筛')
+  assert.ok((getSalesOrders(database, { docType: 'ALL', warehouseId }) as unknown[]).length >= 4)
 
   /* ── 15. 开单商品搜索：零结存也返回，但标出来 ─────────────── */
   const options = searchSalesGoods(database, '84301', liCustomer.id, warehouseId)

@@ -28,6 +28,7 @@ import { useDataSyncRefresh } from '../../composables/useDataSyncRefresh'
 import { usePermissions } from '../../composables/usePermissions'
 import { useAppToast } from '../../composables/useAppToast'
 import { useConfirmDialog } from '../../composables/useConfirmDialog'
+import { useCurrentWarehouse } from '../../composables/useCurrentWarehouse'
 import { STOCK_COUNT_STATUS_LABEL, STOCK_COUNT_STATUS_TONE, STOCK_COUNT_TYPE_LABEL } from './stockCountLabels'
 import type { StockCountFilters, StockCountOrder, StockCountStatus, StockCountType } from '../../types'
 
@@ -37,6 +38,8 @@ const { confirmDanger } = useConfirmDialog()
 const { canApproveCount } = usePermissions()
 
 const busyId = ref(0)
+/** 只列顶栏「当前仓库」的盘点单；仓库不放进 filters，免得被算成用户加的筛选 */
+const { currentWarehouseId, ensureCurrentWarehouse } = useCurrentWarehouse()
 
 const {
   rows: orders,
@@ -56,7 +59,7 @@ const {
 } = usePagedList<StockCountOrder, StockCountFilters>({
   defaultFilters: () => ({ search: '', status: undefined, countType: undefined }),
   defaultPageSize: 25,
-  load: params => getStockCountOrdersPaged(params),
+  load: params => getStockCountOrdersPaged({ ...params, warehouseId: currentWarehouseId.value || undefined }),
 })
 
 /* ── 筛选：「＋ 添加筛选」的两个字段 ── */
@@ -166,7 +169,11 @@ function confirmDelete(order: StockCountOrder) {
   })
 }
 
-onMounted(() => reload())
+onMounted(async () => {
+  await ensureCurrentWarehouse()
+  await reload()
+})
+watch(currentWarehouseId, () => { void applyFilters() })
 useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
 </script>
 

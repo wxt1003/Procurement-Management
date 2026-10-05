@@ -45,6 +45,8 @@ import {
   getPendingInbound,
   getPendingInboundStats,
   getPurchaseOrder,
+  getPurchaseOrders,
+  getPurchases,
   getStockBalanceQty,
   openAppDatabase,
   reverseInboundOrder,
@@ -53,6 +55,7 @@ import {
   updatePurchaseOrder,
   type AppDatabase,
 } from './db'
+import { backfillPurchaseWarehouse } from './db/migrations'
 
 const tempDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp', 'procurement-stock-inbound-'))
 const dbPath = path.join(tempDir, 'inbound.db')
@@ -72,7 +75,7 @@ function expectError(action: () => unknown, fragment: string, message?: string) 
 function recordById(database: AppDatabase, id: number) {
   const row = database.prepare(`
     SELECT id, qty, picked_qty, received_qty, order_id, submit_status,
-           reject_reason, color_code, stock_status, intended_ledger_id, pay_status
+           reject_reason, color_code, stock_status, intended_ledger_id, pay_status, warehouse_id
     FROM purchase_records WHERE id = ?
   `).get(id) as Record<string, unknown> | undefined
   assert.ok(row, `进货记录 ${id} 不存在`)
@@ -88,6 +91,7 @@ function recordById(database: AppDatabase, id: number) {
     stockStatus: Number(row.stock_status ?? 0),
     intendedLedgerId: row.intended_ledger_id == null ? null : Number(row.intended_ledger_id),
     payStatus: Number(row.pay_status ?? 0),
+    warehouseId: Number(row.warehouse_id ?? 0),
   }
 }
 
@@ -305,6 +309,12 @@ try {
   assert.equal(diffItem?.costPrice, 4.6)
   const diffOnly = getInboundOrders(database, { onlyDiff: true })
   assert.ok(Array.isArray(diffOnly) && diffOnly.length === 1, '有差异的单应能被筛出来')
+  // 按仓库筛：前端固定传顶栏的当前仓库。入库单都在默认仓库，换一个空仓库就一张都没有
+  const otherWarehouseId = Number(database.prepare(
+    "INSERT INTO warehouses (name, is_default, is_active, created_at) VALUES ('测试二仓', 0, 1, '2026-10-05 00:00:00')",
+  ).run().lastInsertRowid)
+  assert.equal((getInboundOrders(database, { warehouseId }) as unknown[]).length, 2, '本仓库的入库单都在')
+  assert.equal((getInboundOrders(database, { warehouseId: otherWarehouseId }) as unknown[]).length, 0, '别的仓库看不到')
 
   /* ── 11. 无效入参 ────────────────────────────────────────── */
   expectError(() => approveInbound(database, { warehouseId, lines: [] }, bob.id), '没有要入库的明细')
@@ -620,6 +630,49 @@ try {
   assert.equal(setBatchDisabled(database, tile.id, 'L1', warehouseId, false, bob.id), false, '启用不限结存')
   approveInbound(database, { warehouseId, lines: [{ recordId: blocked.id, receivedQty: 4, colorCode: 'L1' }] }, bob.id)
   assert.equal(getStockBalanceQty(database, tile.id, 'L1', warehouseId), 4, '启用后照常入库')
+
+  /* ── 19. 进货按仓库分（2026-10-05）───────────────────────────
+     录入时记下仓库（前端传顶栏的当前仓库），只在那个仓库的待审队列里出现、只能入到那个仓库。 */
+  const defaultRecord = mkRecord({ date: '2026-10-05', supplierId: 9, supplierName: '仓库测试', qty: 3 })
+  assert.equal(recordById(database, defaultRecord.id).warehouseId, warehouseId, '不传仓库落到默认仓库')
+  const otherRecord = mkRecord({ date: '2026-10-05', supplierId: 9, supplierName: '仓库测试', qty: 10, warehouseId: otherWarehouseId })
+  assert.equal(recordById(database, otherRecord.id).warehouseId, otherWarehouseId)
+  expectError(() => mkRecord({ warehouseId: 99999 }), '仓库不存在')
+
+  const queueIds = (wh?: number) => getPendingInbound(database, { warehouseId: wh }).flatMap(g => g.lines).map(l => l.recordId)
+  assert.ok(!queueIds(warehouseId).includes(otherRecord.id), '别的仓库的进货不在本仓库的待审队列里')
+  assert.ok(queueIds(otherWarehouseId).includes(otherRecord.id))
+  assert.ok(!queueIds(otherWarehouseId).includes(defaultRecord.id))
+  assert.equal(getPendingInboundStats(database, otherWarehouseId).lineCount, 1, '待审统计同样按仓库')
+  assert.equal((getPurchases(database, { warehouseId: otherWarehouseId }).rows as Array<{ id: number }>).map(r => r.id).join(),
+    String(otherRecord.id), '进货列表按仓库筛')
+
+  expectError(
+    () => approveInbound(database, { warehouseId, lines: [{ recordId: otherRecord.id, receivedQty: 10 }] }, bob.id),
+    '不能入到',
+  )
+  approveInbound(database, { warehouseId: otherWarehouseId, lines: [{ recordId: otherRecord.id, receivedQty: 10 }] }, bob.id)
+  assert.equal(getStockBalanceQty(database, tile.id, 'DF', otherWarehouseId), 10, '入到进货记录所属的仓库')
+  // 老调用不传仓库：按进货记录自己的仓库入
+  const otherRecord2 = mkRecord({ date: '2026-10-05', supplierId: 9, supplierName: '仓库测试', qty: 2, warehouseId: otherWarehouseId })
+  approveInbound(database, { lines: [{ recordId: otherRecord2.id, receivedQty: 2 }] }, bob.id)
+  assert.equal(getStockBalanceQty(database, tile.id, 'DF', otherWarehouseId), 12, '不传仓库时按记录的仓库入')
+
+  // 备货型：仓库记在采购单上，明细行照抄，改单新加的行也照抄
+  const whOrder = createPurchaseOrder(database, {
+    date: '2026-10-05', supplierId: 3, supplierName: '豪仁', warehouseId: otherWarehouseId,
+    items: [{ goodsId: tile.id, code: tile.code, spec: tile.spec, unit: '片', qty: 5, price: 4.6 }],
+  })
+  const whOrderDetail = getPurchaseOrder(database, whOrder.id)
+  assert.equal(whOrderDetail.warehouseId, otherWarehouseId)
+  assert.equal(recordById(database, whOrderDetail.items[0].id).warehouseId, otherWarehouseId, '明细行照抄采购单的仓库')
+  assert.ok(getPurchaseOrders(database, { warehouseId: otherWarehouseId }).rows.some(o => o.id === whOrder.id))
+  assert.ok(!getPurchaseOrders(database, { warehouseId }).rows.some(o => o.id === whOrder.id), '采购单列表按仓库筛')
+
+  // 老数据（仓库为 0）启动时回填成默认仓库
+  database.prepare('UPDATE purchase_records SET warehouse_id = 0 WHERE id = ?').run(defaultRecord.id)
+  backfillPurchaseWarehouse(database)
+  assert.equal(recordById(database, defaultRecord.id).warehouseId, warehouseId, '老数据补成默认仓库')
 
   console.log('M2 采购入库审核流测试通过')
 } finally {

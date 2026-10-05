@@ -163,6 +163,8 @@ export interface StockCountOrderInput {
 export interface SalesOrderFilters {
   /** 单号 / 客户 / 地址 / 明细编号，一个框搜四处 */
   search?: string
+  /** 只看这个仓库的单据（前端固定传顶栏的当前仓库）；不传 = 全部仓库 */
+  warehouseId?: number | string
   /** 缺省只看出库单；'ALL' = 三种单据一起看；可逗号多选，如 'OUT,REVERSAL' */
   docType?: 'OUT' | 'RETURN' | 'REVERSAL' | 'ALL' | string
   /** DRAFT / POSTED（不含已红冲）/ REVERSED（已红冲的原单）/ REVERSAL（红冲单）/ VOID */
@@ -371,6 +373,8 @@ export interface LogFilters {
 }
 
 export interface PurchaseFilters {
+  /** 只看这个仓库的进货（前端固定传顶栏的当前仓库）；不传 = 全部仓库 */
+  warehouseId?: number | string
   dateFrom?: string
   dateTo?: string
   supplierId?: number | string
@@ -511,6 +515,8 @@ export interface AttendanceSalaryConfigInput {
 }
 
 export interface PurchaseInput {
+  /** 进哪个仓库：新增时取顶栏的当前仓库，不传 = 默认仓库；修改时忽略（仓库定了不改） */
+  warehouseId?: unknown
   date?: unknown
   goodsId?: unknown
   code?: unknown
@@ -533,6 +539,8 @@ export interface PurchaseInput {
 }
 
 export interface PurchaseOrderFilters {
+  /** 只看这个仓库的采购单；不传 = 全部仓库 */
+  warehouseId?: number | string
   dateFrom?: string
   dateTo?: string
   supplierId?: number | string
@@ -569,6 +577,8 @@ export interface PurchaseOrderFeeInput {
 }
 
 export interface PurchaseOrderInput {
+  /** 进哪个仓库：开单时取顶栏的当前仓库，不传 = 默认仓库；修改时忽略。明细行照抄 */
+  warehouseId?: unknown
   orderNo?: unknown
   date?: unknown
   supplierId?: unknown

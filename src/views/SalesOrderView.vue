@@ -30,6 +30,7 @@ import Pagination from '../components/layout/Pagination.vue'
 import SalesStatusDot from '../components/sales/SalesStatusDot.vue'
 import SalesDebtBadge from '../components/sales/SalesDebtBadge.vue'
 import { getSalesOrdersPaged, getSalesStats } from '../services/salesService'
+import { useCurrentWarehouse } from '../composables/useCurrentWarehouse'
 import { usePagedList } from '../composables/usePagedList'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { usePermissions } from '../composables/usePermissions'
@@ -241,6 +242,9 @@ onActivated(() => {
   mounted = true
 })
 useDataSyncRefresh(['stock'], async () => { await refreshAll(true) })
+// 列表和统计只看顶栏的当前仓库（仓库参数在 salesService 里统一带）；切换后回到第一页重取
+const { currentWarehouseId } = useCurrentWarehouse()
+watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats()]) })
 </script>
 
 <template>

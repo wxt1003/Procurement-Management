@@ -429,6 +429,14 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       CHECK (is_active IN (0, 1))
     );
 
+    -- 组织能用哪些仓库（2026-10-05 用户定：组织当「门店」用）。普通用户只能用自己组织绑定的仓库，
+    -- 顶栏也只列这些；系统管理员不受限。上线时一次性把每个组织绑上当时的每个仓库
+    CREATE TABLE IF NOT EXISTS organization_warehouses (
+      organization_id INTEGER NOT NULL,
+      warehouse_id    INTEGER NOT NULL,
+      PRIMARY KEY (organization_id, warehouse_id)
+    );
+
     -- 库存流水：**唯一真相**。结存表 stock_balances 只是它的汇总冗余，
     -- 报表一律从这里现算，拿冗余做报表等于自欺。
     --
@@ -958,6 +966,10 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'purchase_records', column: 'reject_reason', definition: "TEXT NOT NULL DEFAULT ''" },
   // 「这批货是哪个客户要的」。address 是字符串线索，绑定后以这个外键为准
   { table: 'purchase_records', column: 'intended_ledger_id', definition: 'INTEGER' },
+  // 进货属于哪个仓库（2026-10-05）：录入时取顶栏的当前仓库，只在这个仓库的待审队列里出现、只能入到这个仓库。
+  // 备货型记在采购单头上，明细行照抄单头。0 = 这一列上线前的老数据，启动时回填成默认仓库
+  { table: 'purchase_records', column: 'warehouse_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'purchase_orders', column: 'warehouse_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
   // ── M3 售价体系 ──────────────────────────────────────────────────────
   // 指向 price_tiers.code；NULL = 未指定价位，取价走「最近成交价」链
   { table: 'debt_customers', column: 'price_tier', definition: 'TEXT' },
@@ -1092,6 +1104,7 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
       ON stock_movements(source_type, source_line_id) WHERE source_type <> '';
     CREATE INDEX IF NOT EXISTS idx_stock_balances_goods ON stock_balances(goods_id);
     CREATE INDEX IF NOT EXISTS idx_purchase_submit_status ON purchase_records(submit_status);
+    CREATE INDEX IF NOT EXISTS idx_purchase_warehouse ON purchase_records(warehouse_id, submit_status);
     CREATE INDEX IF NOT EXISTS idx_purchase_intended_ledger ON purchase_records(intended_ledger_id);
     CREATE INDEX IF NOT EXISTS idx_stock_inbound_orders_date_id ON stock_inbound_orders(date DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_stock_inbound_orders_supplier ON stock_inbound_orders(supplier_id);

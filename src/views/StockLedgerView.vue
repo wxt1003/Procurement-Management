@@ -170,8 +170,11 @@ async function load() {
     state.warehouseId = currentWarehouseId.value || undefined
     if (state.goodsId !== cellsGoodsId) {
       cellsGoodsId = state.goodsId
-      // soldOut: 'all'：已出完的色号也要进色号下拉——从台账点已出完的那一格进来，下拉里得有它
-      goodsCells.value = state.goodsId ? await getStockBalances({ goodsId: state.goodsId, soldOut: 'all' }) : []
+      // soldOut: 'all'：已出完的色号也要进色号下拉——从台账点已出完的那一格进来，下拉里得有它。
+      // 只取当前仓库的格子：色号下拉、对账都只看这个仓库
+      goodsCells.value = state.goodsId
+        ? await getStockBalances({ goodsId: state.goodsId, warehouseId: state.warehouseId, soldOut: 'all' })
+        : []
     }
     const result = await getStockMovementsPaged({
       goodsId: state.goodsId,
@@ -207,6 +210,7 @@ watch(
 watch(currentWarehouseId, () => {
   if (route.path !== '/stock/ledger') return
   state.page = 1
+  cellsGoodsId = -1 // 格子按仓库取的，要重取
   void load()
 })
 

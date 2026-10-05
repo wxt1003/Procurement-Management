@@ -7,6 +7,8 @@ import Select from 'primevue/select'
 import Checkbox from 'primevue/checkbox'
 import OrganizationModal from './OrganizationModal.vue'
 import { getOrganizations } from '../../services/authService'
+import { getManagedWarehouses } from '../../services/stockService'
+import type { ManagedWarehouse } from '../../types'
 import type { User, Organization } from '../../../backend/models'
 
 const props = defineProps<{
@@ -41,6 +43,20 @@ const organizations = ref<Organization[]>([])
 const loadingOrgs = ref(false)
 const showOrgModal = ref(false)
 
+/*
+ * 组织决定能用哪些仓库（2026-10-05）：选组织时把它能用的仓库写在下面，让人知道这一选会影响什么。
+ * 系统管理员不受组织限制，能用全部仓库
+ */
+const managedWarehouses = ref<ManagedWarehouse[]>([])
+const orgWarehouseHint = computed(() => {
+  if (form.isSystemAdmin) return '系统管理员能用全部仓库，不受组织限制'
+  const names = managedWarehouses.value
+    .filter(w => w.isActive && w.organizationIds.includes(form.organizationId))
+    .map(w => w.name)
+  return names.length ? `能用的仓库：${names.join('、')}` : ''
+})
+const orgHasNoWarehouse = computed(() => !form.isSystemAdmin && managedWarehouses.value.length > 0 && !orgWarehouseHint.value)
+
 const PRESET_AVATARS = [
   { name: '蓝色商务', svg: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" rx="50" fill="%232563eb"/><circle cx="50" cy="38" r="18" fill="%23ffffff"/><path d="M22 82c0-15.5 12.5-28 28-28s28 12.5 28 28" fill="%23ffffff"/></svg>' },
   { name: '翡翠绿', svg: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" rx="50" fill="%23059669"/><circle cx="50" cy="38" r="18" fill="%23ffffff"/><path d="M22 82c0-15.5 12.5-28 28-28s28 12.5 28 28" fill="%23ffffff"/></svg>' },
@@ -73,6 +89,8 @@ function onOrganizationsUpdated(newOrgs: Organization[], newlyCreatedId?: number
 watch(() => props.visible, async (v) => {
   if (!v) return
   await fetchOrganizations()
+  // 只是提示用，取不到不影响编辑用户
+  getManagedWarehouses().then(list => { managedWarehouses.value = list }).catch(() => { managedWarehouses.value = [] })
   if (props.editing) {
     form.username = props.editing.username
     form.displayName = props.editing.displayName
@@ -244,6 +262,10 @@ function onUpdateVisible(v: boolean) {
             option-value="id"
             class="f-select"
           />
+          <small v-if="orgWarehouseHint" class="f-org-hint">{{ orgWarehouseHint }}</small>
+          <small v-else-if="orgHasNoWarehouse" class="f-org-hint is-warn">
+            这个组织还没有分配仓库，用户登录后库存、进货、销售都用不了（在「仓库管理」里分配）
+          </small>
         </div>
 
         <!-- 初始密码 (仅新增模式) -->
@@ -371,6 +393,8 @@ function onUpdateVisible(v: boolean) {
 </template>
 
 <style scoped>
+.f-org-hint { display: block; margin-top: 4px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.f-org-hint.is-warn { color: var(--fui-warning-fg); }
 /* ═══════════════════════════════════════════════════════════════════════════
    Fluent 2 — User Form Modal (Cardless Flat + Edge-to-Edge Dividers)
    ═══════════════════════════════════════════════════════════════════════════ */

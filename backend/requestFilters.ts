@@ -42,6 +42,7 @@ export function readSalesOrderFilters(url: URL): SalesOrderFilters {
     docType: url.searchParams.get('docType') || undefined,
     status: url.searchParams.get('status') || undefined,
     debt: url.searchParams.get('debt') || undefined,
+    warehouseId: readOptionalNumber(url.searchParams.get('warehouseId')),
     sort: url.searchParams.get('sort') || undefined,
     customerId: readOptionalNumber(url.searchParams.get('customerId')),
     ledgerId: readOptionalNumber(url.searchParams.get('ledgerId')),
@@ -142,6 +143,7 @@ export function readTodoFilters(url: URL): TodoFilters {
 
 export function readPurchaseFilters(url: URL): PurchaseFilters {
   return {
+    warehouseId: readOptionalNumber(url.searchParams.get('warehouseId')),
     dateFrom: url.searchParams.get('dateFrom') || undefined,
     dateTo: url.searchParams.get('dateTo') || undefined,
     supplierId: readOptionalNumber(url.searchParams.get('supplierId')),
@@ -156,6 +158,7 @@ export function readPurchaseFilters(url: URL): PurchaseFilters {
 
 export function readPurchaseOrderFilters(url: URL): PurchaseOrderFilters {
   return {
+    warehouseId: readOptionalNumber(url.searchParams.get('warehouseId')),
     dateFrom: url.searchParams.get('dateFrom') || undefined,
     dateTo: url.searchParams.get('dateTo') || undefined,
     supplierId: readOptionalNumber(url.searchParams.get('supplierId')),

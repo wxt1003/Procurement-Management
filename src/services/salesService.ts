@@ -5,6 +5,7 @@
  * 静默吞掉一次过账失败，库存就开始漂了。
  */
 import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
+import { currentWarehouseParam } from '../composables/useCurrentWarehouse'
 import type {
   PagedResult,
   LedgerReturnable,
@@ -20,15 +21,18 @@ import type {
   SalesStats,
 } from '../types'
 
+/* 销售单据按仓库分（2026-10-05 用户定）：列表、统计只看顶栏的当前仓库，仓库参数统一在这里带 */
 export async function getSalesOrders(filters?: SalesOrderFilters): Promise<SalesOrder[]> {
-  try { return await apiGet<SalesOrder[]>(`/api/sales-orders${toQueryString(filters)}`) }
+  const query = { ...filters, warehouseId: await currentWarehouseParam() }
+  try { return await apiGet<SalesOrder[]>(`/api/sales-orders${toQueryString(query)}`) }
   catch { return [] }
 }
 
 export async function getSalesOrdersPaged(
   filters: SalesOrderFilters & { page: number; pageSize: number },
 ): Promise<PagedResult<SalesOrder>> {
-  try { return await apiGet<PagedResult<SalesOrder>>(`/api/sales-orders${toQueryString(filters)}`) }
+  const query = { ...filters, warehouseId: await currentWarehouseParam() }
+  try { return await apiGet<PagedResult<SalesOrder>>(`/api/sales-orders${toQueryString(query)}`) }
   catch { return { rows: [], total: 0, page: filters.page, pageSize: filters.pageSize } }
 }
 
@@ -38,7 +42,8 @@ export async function getSalesOrder(id: number): Promise<SalesOrder> {
 }
 
 export async function getSalesStats(): Promise<SalesStats> {
-  try { return await apiGet<SalesStats>('/api/sales-orders/stats') }
+  const warehouseId = await currentWarehouseParam()
+  try { return await apiGet<SalesStats>(`/api/sales-orders/stats${toQueryString({ warehouseId })}`) }
   catch {
     return {
       monthOrders: 0, monthQty: 0, monthAmountCents: 0,

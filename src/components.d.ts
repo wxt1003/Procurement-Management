@@ -117,6 +117,7 @@ declare module 'vue' {
     ThemeSwitcher: typeof import('./components/layout/ThemeSwitcher.vue')['default']
     UserFormModal: typeof import('./components/user/UserFormModal.vue')['default']
     UserPermissionsModal: typeof import('./components/user/UserPermissionsModal.vue')['default']
+    WarehouseManageModal: typeof import('./components/user/WarehouseManageModal.vue')['default']
     WarehouseSwitcher: typeof import('./components/layout/WarehouseSwitcher.vue')['default']
     WinBar: typeof import('./components/layout/WinBar.vue')['default']
   }

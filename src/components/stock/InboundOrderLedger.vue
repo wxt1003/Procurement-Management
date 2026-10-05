@@ -19,6 +19,7 @@ import { getInboundOrdersPaged } from '../../services/stockInboundService'
 import { usePagedList } from '../../composables/usePagedList'
 import { useDataSyncRefresh } from '../../composables/useDataSyncRefresh'
 import { usePermissions } from '../../composables/usePermissions'
+import { useCurrentWarehouse } from '../../composables/useCurrentWarehouse'
 import { formatMoney } from '../../utils/money'
 import { supplierTypeClass, supplierTypeLabel } from '../../domain/purchasePresentation'
 import type {
@@ -39,6 +40,8 @@ const emit = defineEmits<{
 }>()
 
 const { canViewCost } = usePermissions()
+/** 只列顶栏「当前仓库」的单据 */
+const { currentWarehouseId, ensureCurrentWarehouse } = useCurrentWarehouse()
 
 const {
   rows: orders,
@@ -56,7 +59,7 @@ const {
 } = usePagedList<StockInboundOrder, StockInboundFilters>({
   defaultFilters: () => ({ search: props.search, docType: props.docType ?? 'ALL', dateFrom: props.dateFrom, dateTo: props.dateTo }),
   defaultPageSize: 25,
-  load: params => getInboundOrdersPaged(params),
+  load: params => getInboundOrdersPaged({ ...params, warehouseId: currentWarehouseId.value || undefined }),
 })
 
 /** 类型列的标签与说明；入库增加库存，退货和红冲都是扣减 */
@@ -82,7 +85,11 @@ function approvedTime(order: StockInboundOrder) {
   return order.approvedAt ? order.approvedAt.slice(5, 16) : ''
 }
 
-onMounted(() => { void reload() })
+onMounted(async () => {
+  await ensureCurrentWarehouse()
+  void reload()
+})
+watch(currentWarehouseId, () => { void applyFilters() })
 useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
 
 defineExpose({ reload })

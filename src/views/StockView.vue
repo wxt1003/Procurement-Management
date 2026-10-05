@@ -414,7 +414,9 @@ async function loadStats() {
 }
 
 async function loadDraftCount() {
-  draftCount.value = (await getStockCountOrdersPaged({ status: 'DRAFT', page: 1, pageSize: 1 })).total
+  draftCount.value = (await getStockCountOrdersPaged({
+    status: 'DRAFT', warehouseId: currentWarehouseId.value || undefined, page: 1, pageSize: 1,
+  })).total
 }
 
 async function loadAll(silent = false) {
@@ -473,7 +475,7 @@ onMounted(async () => {
 // 顶栏切换了当前仓库：台账、指标、预警都重取，回到第一页
 watch(currentWarehouseId, id => {
   filters.value.warehouseId = id || undefined
-  void Promise.all([applyFilters(), loadStats(), loadAlerts()])
+  void Promise.all([applyFilters(), loadStats(), loadAlerts(), loadDraftCount()])
 })
 
 // 改库位的接口会触发 stock 同步刷新；库位字典改动也归在 stock 下

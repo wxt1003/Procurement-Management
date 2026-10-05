@@ -303,7 +303,19 @@ watch(currentWarehouseId, id => {
 })
 
 const warehouseName = computed(() => warehouses.value.find(w => w.id === form.warehouseId)?.name ?? '')
-const warehouseMismatch = computed(() => Boolean(form.warehouseId) && form.warehouseId !== currentWarehouseId.value)
+/**
+ * 已保存的单据属于别的仓库。所有作业只针对当前仓库：这时保存、过账、编辑退货草稿、红冲都不允许，
+ * 要先在顶栏切到那个仓库。新建单的仓库就是当前仓库，不会不一致。
+ */
+const warehouseMismatch = computed(() =>
+  Boolean(order.value?.warehouseId) && order.value!.warehouseId !== currentWarehouseId.value)
+const orderWarehouseName = computed(() =>
+  order.value?.warehouseName || warehouses.value.find(w => w.id === order.value?.warehouseId)?.name || '')
+function blockedByWarehouse() {
+  if (!warehouseMismatch.value) return false
+  appToast.warn('不是当前仓库的单据', `这张单属于「${orderWarehouseName.value}」，先在顶栏切换到该仓库再操作`, 3500)
+  return true
+}
 
 /* ── 散客 ── */
 /** 当前单据挂的是内置的散客档案（编辑态用；查看态看 order.isWalkIn） */
@@ -405,6 +417,7 @@ const overLines = computed(() => (editable.value && policy.value !== 'OFF')
 /* ── 保存 ── */
 async function save(silent = false): Promise<boolean> {
   if (saving.value || !editable.value) return false
+  if (blockedByWarehouse()) return false
   if (!form.customerId) {
     appToast.warn('请选择客户', '', 2500)
     return false
@@ -478,6 +491,7 @@ const postMenuItems = [
 /** print：过账成功后打印这张单。过账只确认这一次，不再追问欠款 */
 async function confirmPost(print = false) {
   if (!canCreateOutbound.value) return
+  if (blockedByWarehouse()) return
   const isReturn = docType.value === 'RETURN'
   if (editable.value) {
     if (!items.value.length) {
@@ -667,6 +681,7 @@ const reversalBusy = ref(false)
 
 async function openReversal() {
   if (!order.value) return
+  if (blockedByWarehouse()) return
   try {
     reversalPreview.value = await previewSalesReversal(order.value.id)
     reversalVisible.value = true
@@ -714,6 +729,7 @@ function openReturn() {
   if (order.value) void router.push({ path: '/sales-orders/returns/new', query: { ledgerId: String(order.value.ledgerId), orderId: String(order.value.id) } })
 }
 function editReturn() {
+  if (blockedByWarehouse()) return
   if (order.value) void router.push(`/sales-orders/returns/${order.value.id}/edit`)
 }
 
@@ -878,7 +894,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <Button v-if="!order" size="small" severity="secondary" outlined @click="backToList">放弃</Button>
               <Button v-else-if="order.itemCount > 0" size="small" severity="danger" outlined @click="confirmVoid">作废草稿</Button>
               <Button v-else size="small" severity="danger" outlined @click="confirmDelete">删除草稿</Button>
-              <Button size="small" severity="secondary" outlined :loading="saving" @click="save()">
+              <Button size="small" severity="secondary" outlined :loading="saving" :disabled="warehouseMismatch" @click="save()">
                 <FluentIcon name="save" :size="13" />
                 <span>保存草稿</span>
                 <span class="sd-kbd">Ctrl+S</span>
@@ -886,7 +902,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <!-- 主按钮「保存并打印」：保存、过账后打印；菜单「仅过账不打印」 -->
               <SplitButton
                 size="small" :model="postMenuItems"
-                :disabled="!canCreateOutbound || busy || saving"
+                :disabled="!canCreateOutbound || busy || saving || warehouseMismatch"
                 :button-props="{ title: canCreateOutbound ? '保存、过账扣减库存后打印' : '需要「开销售出库单」权限' }"
                 :menu-button-props="{ 'aria-label': '更多过账方式', title: '更多过账方式' }"
                 @click="confirmPost(true)"
@@ -900,7 +916,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <template v-else-if="order?.status === 'DRAFT' && order.docType === 'RETURN'">
               <Button size="small" severity="danger" outlined @click="confirmVoid">作废草稿</Button>
               <Button
-                size="small" severity="secondary" outlined :disabled="!canApproveInbound"
+                size="small" severity="secondary" outlined :disabled="!canApproveInbound || warehouseMismatch"
                 :title="canApproveInbound ? '改数量、单价、原因' : '需要「审核采购入库」权限——退货会让库存回补'"
                 @click="editReturn"
               >
@@ -910,7 +926,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <!-- 和出库单草稿同一个按钮：主按钮过账后打印，菜单只过账 -->
               <SplitButton
                 size="small" :model="postMenuItems"
-                :disabled="!canCreateOutbound || busy"
+                :disabled="!canCreateOutbound || busy || warehouseMismatch"
                 :button-props="{ title: canCreateOutbound ? '过账回补库存后打印' : '需要「开销售出库单」权限' }"
                 :menu-button-props="{ 'aria-label': '更多过账方式', title: '更多过账方式' }"
                 @click="confirmPost(true)"
@@ -939,7 +955,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <span>开销售退货</span>
               </Button>
               <Button
-                size="small" severity="danger" outlined :disabled="!canReverse"
+                size="small" severity="danger" outlined :disabled="!canReverse || warehouseMismatch"
                 :title="canReverse ? '这张单从头到尾就是个错误 → 红冲。只能整单冲，原单从此只读' : '需要「红冲单据」权限'"
                 @click="openReversal"
               >
@@ -951,6 +967,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </header>
 
         <!-- ── 提示条 ── -->
+        <div v-if="warehouseMismatch && order && (order.status === 'DRAFT' || (posted && !order.reversedById))" class="sd-callout is-warn">
+          <div>
+            这张单属于「{{ orderWarehouseName }}」，不是当前仓库。保存、过账、红冲前先在顶栏把当前仓库切换到「{{ orderWarehouseName }}」。
+          </div>
+        </div>
         <div v-if="overLines.length" class="sd-callout" :class="policy === 'FORBID' ? 'is-danger' : 'is-warn'">
           <div>
             <strong>{{ overLines.length }} 行超出可用库存。</strong>

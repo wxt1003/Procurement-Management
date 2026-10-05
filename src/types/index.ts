@@ -42,6 +42,8 @@ export interface PurchaseRecord {
   id: number
   /** 非空表示这是备货型采购单的明细行；直发型进货记录为 null */
   orderId?: number | null
+  /** 进哪个仓库：录入时的当前仓库，备货型照抄采购单。只在这个仓库的待审队列里出现 */
+  warehouseId?: number
   date: string
   goodsId: number
   code: string
@@ -425,6 +427,8 @@ export interface PurchaseFilters {
 export interface PurchaseOrder {
   id: number
   orderNo: string
+  /** 开单时的当前仓库，整张单的提货都进这个仓库 */
+  warehouseId?: number
   date: string
   supplierId: number
   supplierName: string
@@ -625,6 +629,11 @@ export interface Warehouse {
   isDefault: boolean
   isActive: boolean
   createdAt: string
+}
+
+/** 仓库管理用：含停用的仓库，以及能用它的组织（组织当「门店」，普通用户只能用自己组织绑定的仓库） */
+export interface ManagedWarehouse extends Warehouse {
+  organizationIds: number[]
 }
 
 export interface StockBalance {

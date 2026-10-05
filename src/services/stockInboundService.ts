@@ -4,6 +4,7 @@
  * 读接口兜底成空值（队列抖一下不该白屏），**写接口一律不兜底**——
  * 过账失败必须让调用方看见，静默吞掉一次入库，账就开始漂了。
  */
+import { currentWarehouseParam } from '../composables/useCurrentWarehouse'
 import { apiGet, apiPost, toQueryString } from './api'
 import type {
   InboundReturnablePrepared,
@@ -34,7 +35,9 @@ export async function getPendingInbound(filters?: StockInboundFilters): Promise<
 }
 
 export async function getPendingInboundStats(): Promise<PendingInboundStats> {
-  try { return await apiGet<PendingInboundStats>('/api/stock-inbound/pending/stats') }
+  // 待审统计只算当前仓库的进货记录（和待审队列同口径）
+  const warehouseId = await currentWarehouseParam()
+  try { return await apiGet<PendingInboundStats>(`/api/stock-inbound/pending/stats${toQueryString({ warehouseId })}`) }
   catch { return { ...EMPTY_STATS } }
 }
 

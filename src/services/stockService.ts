@@ -7,7 +7,7 @@
  * 读接口一律 try/catch 兜底成空值：库存面板是信息展示，接口抖一下不该让整页白屏。
  * 但**写接口不兜底**，失败必须抛给调用方——静默吞掉一次过账失败，账就开始漂了。
  */
-import { apiGet, apiPut, toQueryString } from './api'
+import { apiGet, apiPost, apiPut, toQueryString } from './api'
 import type {
   PermissionDefinition,
   PermissionKey,
@@ -24,6 +24,7 @@ import type {
   StockSummaryFilters,
   StockSummaryReport,
   Warehouse,
+  ManagedWarehouse,
 } from '../types'
 
 const EMPTY_STATS: StockStats = {
@@ -46,6 +47,23 @@ const EMPTY_STATS: StockStats = {
 export async function getWarehouses(): Promise<Warehouse[]> {
   try { return await apiGet<Warehouse[]>('/api/warehouses') }
   catch (e) { console.error('[stock:getWarehouses] failed:', e); return [] }
+}
+
+/* 仓库管理（只给系统管理员）。不兜底：管理页要把失败原因（重名、还有结存不能停用……）原样告诉用户 */
+
+export async function getManagedWarehouses(): Promise<ManagedWarehouse[]> {
+  return apiGet<ManagedWarehouse[]>('/api/admin/warehouses')
+}
+
+export async function createWarehouse(input: { name: string; organizationIds: number[] }): Promise<ManagedWarehouse> {
+  return apiPost<ManagedWarehouse>('/api/admin/warehouses', input)
+}
+
+export async function updateWarehouse(
+  id: number,
+  input: Partial<{ name: string; isActive: boolean; isDefault: boolean; organizationIds: number[] }>,
+): Promise<ManagedWarehouse> {
+  return apiPut<ManagedWarehouse>(`/api/admin/warehouses/${id}`, input)
 }
 
 /* ── 结存 ─────────────────────────────────────────────────── */

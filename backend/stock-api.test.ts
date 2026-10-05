@@ -388,6 +388,70 @@ async function main() {
     await readOk(await move(staffHeaders, ''), '清空库位')
     assert.equal(await readLocation(), '', '传空串就是清掉库位')
 
+    /* ── 组织 → 仓库授权（2026-10-05）───────────────────────────
+       普通用户只能用自己组织绑定的仓库；带了别的仓库一律 403；列表没带仓库时自动限定。 */
+    const managed = await readOk(await fetch(`${base}/api/admin/warehouses`, { headers: adminHeaders }), '仓库管理列表')
+    assert.equal(managed.data.length, 1)
+    const orgId = managed.data[0].organizationIds[0]
+    assert.ok(orgId, '初始化时第一个组织自动绑上默认仓库')
+    const staffAdminList = await readResponse(await fetch(`${base}/api/admin/warehouses`, { headers: staffHeaders }))
+    assert.equal(staffAdminList.error?.code, 'FORBIDDEN', '仓库管理只给系统管理员')
+
+    const second = await readOk(await fetch(`${base}/api/admin/warehouses`, {
+      method: 'POST', headers: adminHeaders, body: JSON.stringify({ name: '江北仓库', organizationIds: [] }),
+    }), '新增仓库')
+    const secondId = second.data.id
+    const dupName = await readResponse(await fetch(`${base}/api/admin/warehouses`, {
+      method: 'POST', headers: adminHeaders, body: JSON.stringify({ name: '江北仓库', organizationIds: [] }),
+    }))
+    assert.equal(dupName.ok, false, '仓库不能重名')
+
+    assert.equal((await readOk(await fetch(`${base}/api/warehouses`, { headers: adminHeaders }), '管理员仓库')).data.length, 2,
+      '管理员能用全部仓库')
+    const staffWarehouses = await readOk(await fetch(`${base}/api/warehouses`, { headers: staffHeaders }), '普通用户仓库')
+    assert.deepEqual(staffWarehouses.data.map((w: { id: number }) => w.id), [warehouseId], '普通用户只看到自己组织的仓库')
+
+    const peek = await readResponse(await fetch(`${base}/api/stock/balances?warehouseId=${secondId}`, { headers: staffHeaders }))
+    assert.equal(peek.error?.code, 'FORBIDDEN', '查询别的仓库被拒')
+    const write = await readResponse(await fetch(`${base}/api/stock-counts`, {
+      method: 'POST', headers: staffHeaders,
+      body: JSON.stringify({ date: '2026-09-22', warehouseId: secondId, items: [{ goodsId, actualQty: 1 }] }),
+    }))
+    assert.equal(write.error?.code, 'FORBIDDEN', '往别的仓库写单据被拒')
+    await readOk(await fetch(`${base}/api/stock/balances`, { headers: staffHeaders }), '不带仓库的列表自动限定')
+
+    const otherDraft = await readOk(await fetch(`${base}/api/stock-counts`, {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ date: '2026-09-22', warehouseId: secondId, items: [{ goodsId, actualQty: 1 }] }),
+    }), '管理员在二仓建盘点草稿')
+    const voidOther = await readResponse(await fetch(`${base}/api/stock-counts/${otherDraft.data.id}/void`, {
+      method: 'POST', headers: staffHeaders,
+    }))
+    assert.equal(voidOther.error?.code, 'FORBIDDEN', '按 id 动别的仓库的单据被拒')
+
+    await readOk(await fetch(`${base}/api/admin/warehouses/${secondId}`, {
+      method: 'PUT', headers: adminHeaders, body: JSON.stringify({ organizationIds: [orgId] }),
+    }), '把二仓授权给组织')
+    assert.equal((await readOk(await fetch(`${base}/api/warehouses`, { headers: staffHeaders }), '授权后')).data.length, 2,
+      '授权即时生效')
+    await readOk(await fetch(`${base}/api/stock/balances?warehouseId=${secondId}`, { headers: staffHeaders }), '授权后可查')
+
+    const stopDefault = await readResponse(await fetch(`${base}/api/admin/warehouses/${warehouseId}`, {
+      method: 'PUT', headers: adminHeaders, body: JSON.stringify({ isActive: false }),
+    }))
+    assert.match(String(stopDefault.error?.message), /默认仓库不能停用/)
+    const stopBusy = await readResponse(await fetch(`${base}/api/admin/warehouses/${secondId}`, {
+      method: 'PUT', headers: adminHeaders, body: JSON.stringify({ isActive: false }),
+    }))
+    assert.match(String(stopBusy.error?.message), /盘点草稿/, '还有草稿的仓库不能停用')
+    await readOk(await fetch(`${base}/api/stock-counts/${otherDraft.data.id}/void`, { method: 'POST', headers: adminHeaders }), '作废草稿')
+    const stopped = await readOk(await fetch(`${base}/api/admin/warehouses/${secondId}`, {
+      method: 'PUT', headers: adminHeaders, body: JSON.stringify({ isActive: false }),
+    }), '停用二仓')
+    assert.equal(stopped.data.isActive, false)
+    assert.equal((await readOk(await fetch(`${base}/api/warehouses`, { headers: staffHeaders }), '停用后')).data.length, 1,
+      '停用的仓库不再出现在顶栏')
+
     console.log('库存与盘点 API 路由、权限与脱敏测试通过')
   } finally {
     await server?.close()

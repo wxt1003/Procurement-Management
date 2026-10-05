@@ -22,6 +22,7 @@ import GoodsPickerModal from './purchase/GoodsPickerModal.vue'
 import PurchasePaymentPopover from './purchase/PurchasePaymentPopover.vue'
 import GoodsFormModal from './goods/GoodsFormModal.vue'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
+import { useCurrentWarehouse } from '../composables/useCurrentWarehouse'
 import { useSpecProfiles } from '../composables/useSpecProfiles'
 import { usePurchaseList } from '../composables/purchase/usePurchaseList'
 import { usePurchasePayment } from '../composables/purchase/usePurchasePayment'
@@ -429,6 +430,18 @@ useDataSyncRefresh(['purchases', 'goods', 'suppliers', 'settings'], async () => 
     loadPaymentMethodOptions(),
     ordersLoadedOnce.value ? loadOrders(true) : loadOrderStats(),
   ])
+})
+
+/*
+ * 进货按仓库分（2026-10-05 用户定）：直发列表、指标、采购单都只看顶栏的当前仓库，
+ * 新录入的进货 / 新开的采购单记在当前仓库（仓库参数在 purchaseService / purchaseOrderService 里统一带）。
+ * 切换仓库后回到第一页重取
+ */
+const { currentWarehouseId } = useCurrentWarehouse()
+watch(currentWarehouseId, () => {
+  applyFilters()
+  if (ordersLoadedOnce.value) applyOrderFilters()
+  else void loadOrderStats()
 })
 
 onDeactivated(disablePurchaseShortcut)

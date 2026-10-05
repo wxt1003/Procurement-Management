@@ -52,7 +52,7 @@ const router = useRouter()
 const appToast = useAppToast()
 const { confirm, confirmDanger } = useConfirmDialog()
 const { canApproveCount } = usePermissions()
-const { warehouses, currentWarehouseId, ensureCurrentWarehouse } = useCurrentWarehouse()
+const { warehouses, currentWarehouseId, currentWarehouseName, ensureCurrentWarehouse } = useCurrentWarehouse()
 
 interface DraftItem {
   goodsId: number
@@ -85,7 +85,10 @@ const typeOptions = [
 ]
 
 const status = computed(() => order.value?.status ?? 'DRAFT')
-const editable = computed(() => status.value === 'DRAFT')
+/** 单据上的仓库和当前仓库不一致（打开了别的仓库的历史单据 / 草稿） */
+const warehouseMismatch = computed(() => Boolean(form.warehouseId) && form.warehouseId !== currentWarehouseId.value)
+/** 所有作业只针对当前仓库：别的仓库的草稿只读，切到那个仓库才能改、才能过账 */
+const editable = computed(() => status.value === 'DRAFT' && !warehouseMismatch.value)
 const isNew = computed(() => !order.value)
 
 function localDate(date = new Date()) {
@@ -535,6 +538,13 @@ const banner = computed(() => {
   if (status.value === 'VOID') {
     return { tone: 'is-mute', title: '已作废', text: '这张单没有过账，没有影响库存。' }
   }
+  if (warehouseMismatch.value) {
+    return {
+      tone: 'is-warn',
+      title: '非当前仓库',
+      text: `这张草稿属于「${warehouseName.value}」，当前仓库是「${currentWarehouseName.value}」。要编辑或过账，先在顶栏切换到「${warehouseName.value}」。`,
+    }
+  }
   if (form.countType === 'OPENING') {
     return {
       tone: 'is-warn',
@@ -565,9 +575,6 @@ watch(currentWarehouseId, id => {
   form.warehouseId = id
   if (!wasDirty) markClean()
 })
-
-/** 单据上的仓库和当前仓库不一致（打开了别的仓库的历史单据 / 草稿） */
-const warehouseMismatch = computed(() => Boolean(form.warehouseId) && form.warehouseId !== currentWarehouseId.value)
 
 // 放在最后：load() 用到上面声明的各个 ref。
 // 新建保存后本页自己把地址换成 /stock/counts/:id，那时数据已是最新的，不再重取——

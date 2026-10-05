@@ -1,13 +1,20 @@
 import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
+import { currentWarehouseParam } from '../composables/useCurrentWarehouse'
 import type { PurchaseRecord, CreatePurchaseDto, UpdatePurchaseDto, PurchaseFilters, DashboardStats, PagedResult } from '../types'
 
+/*
+ * 进货按仓库分（2026-10-05 用户定）：列表、指标只看顶栏的当前仓库，新录入的记录记在当前仓库。
+ * 仓库参数统一在这里带，调用方不用管
+ */
 export async function getPurchaseRecords(filters?: PurchaseFilters): Promise<PagedResult<PurchaseRecord>> {
-  try { return await apiGet<PagedResult<PurchaseRecord>>(`/api/purchases${toQueryString(filters)}`) }
+  const query = { ...filters, warehouseId: await currentWarehouseParam() }
+  try { return await apiGet<PagedResult<PurchaseRecord>>(`/api/purchases${toQueryString(query)}`) }
   catch { return { rows: [], total: 0, page: 1, pageSize: 50 } }
 }
 
 export async function getDashboardStats(filters?: PurchaseFilters): Promise<DashboardStats | null> {
-  try { return await apiGet<DashboardStats>(`/api/purchases/dashboard-stats${toQueryString(filters)}`) }
+  const query = { ...filters, warehouseId: await currentWarehouseParam() }
+  try { return await apiGet<DashboardStats>(`/api/purchases/dashboard-stats${toQueryString(query)}`) }
   catch { return null }
 }
 
@@ -17,7 +24,7 @@ export async function getPurchaseRecord(id: number): Promise<PurchaseRecord> {
 }
 
 export async function createPurchaseRecord(data: CreatePurchaseDto): Promise<PurchaseRecord> {
-  return apiPost<PurchaseRecord>('/api/purchases', data)
+  return apiPost<PurchaseRecord>('/api/purchases', { ...data, warehouseId: await currentWarehouseParam() })
 }
 
 export async function updatePurchaseRecord(id: number, data: UpdatePurchaseDto): Promise<PurchaseRecord> {

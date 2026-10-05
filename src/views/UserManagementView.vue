@@ -14,6 +14,7 @@ import { useConfirmDialog } from '../composables/useConfirmDialog'
 import UserFormModal from '../components/user/UserFormModal.vue'
 import ResetPasswordModal from '../components/user/ResetPasswordModal.vue'
 import UserPermissionsModal from '../components/user/UserPermissionsModal.vue'
+import WarehouseManageModal from '../components/user/WarehouseManageModal.vue'
 import { getPermissionDefinitions, getUserPermissions } from '../services/stockService'
 import type { PermissionDefinition, PermissionKey } from '../types'
 import type { User } from '../../backend/models'
@@ -23,6 +24,8 @@ const loading = ref(false)
 const currentUser = computed(() => getAuthUser())
 const appToast = useAppToast()
 const { confirmDanger } = useConfirmDialog()
+/** 仓库管理：哪些组织能用哪个仓库（组织当「门店」，2026-10-05） */
+const showWarehouseModal = ref(false)
 
 // ── 进销存业务权限 ──────────────────────────────────────────────────────
 const permissionDefs = ref<PermissionDefinition[]>([])
@@ -195,6 +198,10 @@ onMounted(() => fetchUsers())
       </div>
 
       <div class="fui-header-actions">
+        <Button severity="secondary" outlined title="新增仓库、设默认、停用，以及每个仓库给哪些组织用" @click="showWarehouseModal = true">
+          <FluentIcon name="box" :size="14" />
+          <span>仓库管理</span>
+        </Button>
         <Button class="fui-btn-primary" @click="openCreateModal">
           <FluentIcon name="add" :size="14" />
           <span>新建用户</span>
@@ -352,6 +359,8 @@ onMounted(() => fetchUsers())
     @saved="fetchUsers"
     @close="showPermissionsModal = false"
   />
+
+  <WarehouseManageModal :visible="showWarehouseModal" @close="showWarehouseModal = false" />
 </template>
 
 <style scoped>

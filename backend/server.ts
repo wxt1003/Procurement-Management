@@ -68,7 +68,6 @@ import {
   getStockMovements,
   getStockStats,
   getUserPermissions,
-  getWarehouses,
   setUserPermissions,
   createAttendanceEmployee,
   createGoods,
@@ -217,6 +216,13 @@ import {
   getUserByUsername,
   getUsers,
   getOrganizations,
+  assertWarehouseAccess,
+  createWarehouse,
+  getAccessibleWarehouseIds,
+  getAccessibleWarehouses,
+  getManagedWarehouses,
+  seedOrganizationWarehouses,
+  updateWarehouse,
   revokeSession,
   setUserPassword,
   setUserStatus,
@@ -240,7 +246,7 @@ import {
 } from './auth'
 import type { User } from './models'
 import { requestContextStore } from './requestContext'
-import { readJsonBody, readOptionalNumber, readRouteId, sendJson, setCorsHeaders } from './http'
+import { readJsonBody as readRawJsonBody, readOptionalNumber, readRouteId, sendJson, setCorsHeaders } from './http'
 import {
   readDepositFilters,
   readGoodsFilters,
@@ -401,6 +407,84 @@ function getClientAddress(req: IncomingMessage): string {
   return req.socket?.remoteAddress || '127.0.0.1'
 }
 
+/*
+ * 组织 → 仓库授权（2026-10-05）。普通用户只能用自己组织绑定的仓库，这里集中拦，不靠各路由自己记得：
+ * · 查询参数或请求体里带了 warehouseId → 必须在授权里；
+ * · 按仓库分的列表 / 统计没带 warehouseId → 自动限定到他能用的第一个仓库，不让他看到全部；
+ * · 按 id 改已有单据（保存、过账、作废、红冲、付款……）→ 单据所属的仓库必须在授权里。看详情不拦。
+ * 系统管理员不受限。
+ */
+const WAREHOUSE_SCOPED_LISTS = new Set([
+  '/api/stock/balances', '/api/stock/movements', '/api/stock/stats', '/api/stock/alerts', '/api/stock/report/summary',
+  '/api/stock-counts', '/api/stock-inbound/pending', '/api/stock-inbound/pending/stats', '/api/stock-inbound/orders',
+  '/api/purchases', '/api/purchases/dashboard-stats', '/api/purchase-orders', '/api/purchase-orders/stats',
+  '/api/sales-orders', '/api/sales-orders/stats', '/api/sales-orders/goods',
+])
+
+const DOC_WAREHOUSE_ROUTES: Array<{ pattern: RegExp; sql: string }> = [
+  { pattern: /^\/api\/sales-orders\/(\d+)(\/|$)/, sql: 'SELECT warehouse_id AS w FROM sales_orders WHERE id = ?' },
+  { pattern: /^\/api\/sales-returns\/(\d+)(\/|$)/, sql: 'SELECT warehouse_id AS w FROM sales_orders WHERE id = ?' },
+  { pattern: /^\/api\/stock-counts\/(\d+)(\/|$)/, sql: 'SELECT warehouse_id AS w FROM stock_count_orders WHERE id = ?' },
+  { pattern: /^\/api\/stock-inbound\/orders\/(\d+)(\/|$)/, sql: 'SELECT warehouse_id AS w FROM stock_inbound_orders WHERE id = ?' },
+  { pattern: /^\/api\/purchases\/(\d+)(\/|$)/, sql: 'SELECT warehouse_id AS w FROM purchase_records WHERE id = ?' },
+  { pattern: /^\/api\/purchase-orders\/(\d+)(\/|$)/, sql: 'SELECT warehouse_id AS w FROM purchase_orders WHERE id = ?' },
+  {
+    pattern: /^\/api\/purchase-pickups\/(\d+)(\/|$)/,
+    sql: 'SELECT r.warehouse_id AS w FROM purchase_pickups p JOIN purchase_records r ON r.id = p.record_id WHERE p.id = ?',
+  },
+]
+
+/** 请求体里引用的单据（而不是直接给 warehouseId）：按引用的单据查仓库 */
+const BODY_DOC_REFS: Array<{ path: string; field: string; sql: string }> = [
+  { path: '/api/purchase-returns', field: 'sourceOrderId', sql: 'SELECT warehouse_id AS w FROM stock_inbound_orders WHERE id = ?' },
+  { path: '/api/purchase-pickups', field: 'recordId', sql: 'SELECT warehouse_id AS w FROM purchase_records WHERE id = ?' },
+]
+
+function warehouseOf(db: AppDatabase, sql: string, id: unknown): number {
+  const row = db.prepare(sql).get(Number(id) || 0) as { w?: number } | undefined
+  return Number(row?.w ?? 0)
+}
+
+function enforceWarehouseScope(db: AppDatabase, req: IncomingMessage, url: URL, pathname: string) {
+  const user = (req as any).currentUser as User | undefined
+  if (!user || user.isSystemAdmin) return
+  const requested = url.searchParams.get('warehouseId')
+  if (requested) {
+    assertWarehouseAccess(db, user, requested)
+  } else if (req.method === 'GET' && WAREHOUSE_SCOPED_LISTS.has(pathname)) {
+    const allowed = getAccessibleWarehouseIds(db, user) ?? []
+    if (allowed.length === 0) {
+      const err = new Error('你所在的组织还没有分配仓库，请联系管理员') as Error & { statusCode: number; code: string }
+      err.statusCode = 403
+      err.code = 'FORBIDDEN'
+      throw err
+    }
+    url.searchParams.set('warehouseId', String(allowed[0]))
+  }
+  if (req.method !== 'GET') {
+    for (const route of DOC_WAREHOUSE_ROUTES) {
+      const match = route.pattern.exec(pathname)
+      if (match) assertWarehouseAccess(db, user, warehouseOf(db, route.sql, match[1]))
+    }
+  }
+}
+
+/** 所有请求体都从这里读：顺带校验体里的 warehouseId / 引用的单据 */
+async function readJsonBody(req: IncomingMessage) {
+  const body = await readRawJsonBody(req)
+  const user = (req as any).currentUser as User | undefined
+  const db = (req as any).appDb as AppDatabase | undefined
+  if (user && db && !user.isSystemAdmin && body && typeof body === 'object') {
+    if ('warehouseId' in body) assertWarehouseAccess(db, user, (body as Record<string, unknown>).warehouseId)
+    const pathname = new URL(req.url ?? '/', 'http://localhost').pathname
+    for (const ref of BODY_DOC_REFS) {
+      const value = (body as Record<string, unknown>)[ref.field]
+      if (pathname === ref.path && value != null) assertWarehouseAccess(db, user, warehouseOf(db, ref.sql, value))
+    }
+  }
+  return body
+}
+
 function requireAuth(req: IncomingMessage): User {
   const user = (req as any).currentUser as User | undefined
   if (!user) {
@@ -469,6 +553,8 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
     }
     const pwdHash = hashPassword(String(body.password))
     const admin = setupInitialAdmin(context.db, body, pwdHash)
+    // 新库的第一个组织：绑上所有仓库（库存表建表时已经有默认仓库）
+    seedOrganizationWarehouses(context.db)
     const token = generateToken()
     const tokenHash = hashToken(token)
     const expiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString()
@@ -567,6 +653,8 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
   touchUserSession(context.db, validSession.id)
   ;(req as any).currentUser = validSession.user
   ;(req as any).currentTokenHash = tokenHash
+  ;(req as any).appDb = context.db
+  enforceWarehouseScope(context.db, req, url, pathname)
 
   // Track authenticated user activity
   trackClient(context, req)
@@ -754,9 +842,32 @@ async function routeProtectedRequest(
 
   /* ── 进销存 · 库存（M0 只读；写入口随 M1 的过账统一入口一起开） ── */
 
+  // 顶栏能切的仓库：普通用户只有自己组织绑定的，管理员是全部启用中的
   if (req.method === 'GET' && pathname === '/api/warehouses') {
-    requireAuth(req)
-    sendJson(res, 200, { ok: true, data: getWarehouses(context.db) })
+    const user = requireAuth(req)
+    sendJson(res, 200, { ok: true, data: getAccessibleWarehouses(context.db, user) })
+    return
+  }
+
+  // 仓库管理（含停用的、各仓库授权给哪些组织），只给系统管理员
+  if (req.method === 'GET' && pathname === '/api/admin/warehouses') {
+    requireAdmin(req)
+    sendJson(res, 200, { ok: true, data: getManagedWarehouses(context.db) })
+    return
+  }
+
+  if (req.method === 'POST' && pathname === '/api/admin/warehouses') {
+    requireAdmin(req)
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: createWarehouse(context.db, body ?? {}) })
+    return
+  }
+
+  if (req.method === 'PUT' && pathname.startsWith('/api/admin/warehouses/')) {
+    requireAdmin(req)
+    const id = readRouteId(pathname, '/api/admin/warehouses/')
+    const body = await readJsonBody(req)
+    sendJson(res, 200, { ok: true, data: updateWarehouse(context.db, id, body ?? {}) })
     return
   }
 
@@ -870,7 +981,7 @@ async function routeProtectedRequest(
 
   if (req.method === 'GET' && pathname === '/api/stock-inbound/pending/stats') {
     requireAuth(req)
-    sendJson(res, 200, { ok: true, data: getPendingInboundStats(context.db) })
+    sendJson(res, 200, { ok: true, data: getPendingInboundStats(context.db, Number(url.searchParams.get('warehouseId')) || undefined) })
     return
   }
 
@@ -1064,7 +1175,7 @@ async function routeProtectedRequest(
 
   if (req.method === 'GET' && pathname === '/api/sales-orders/stats') {
     requireAuth(req)
-    sendJson(res, 200, { ok: true, data: getSalesStats(context.db, url.searchParams.get('month')) })
+    sendJson(res, 200, { ok: true, data: getSalesStats(context.db, url.searchParams.get('month'), url.searchParams.get('warehouseId')) })
     return
   }
 
@@ -2478,7 +2589,7 @@ function getMutationTopics(req: IncomingMessage) {
     topics.add('debt-customers')
     if (pathname.startsWith('/api/debt/transactions')) topics.add('deposits')
   }
-  if (pathname.startsWith('/api/stock') || pathname.startsWith('/api/warehouses')) topics.add('stock')
+  if (pathname.startsWith('/api/stock') || pathname.startsWith('/api/warehouses') || pathname.startsWith('/api/admin/warehouses')) topics.add('stock')
   // 入库过账会改进货记录的 received_qty / submit_status / stock_status，
   // 进货工作台要跟着刷，所以两个 topic 都发
   if (pathname.startsWith('/api/stock-inbound')) topics.add('purchases')

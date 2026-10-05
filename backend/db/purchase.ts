@@ -29,6 +29,7 @@ import {
   writeLog,
 } from './log'
 import { storedColorCode } from './stockAlertRules'
+import { resolveWarehouseId } from './stock'
 
 /**
  * 已入库后**不能再改**的字段：编号（商品身份）、色号、数量、供应商。
@@ -91,7 +92,13 @@ export function getPurchases(db: AppDatabase, filters: PurchaseFilters = {}) {
   const supplierId = readPositiveNumber(filters.supplierId)
   const stockStatus = readOptionalStatus(filters.stockStatus)
   const payStatus = readOptionalStatus(filters.payStatus)
+  const warehouseId = readPositiveNumber(filters.warehouseId)
 
+  if (warehouseId) {
+    sql += ' AND pr.warehouse_id = ?'
+    countSql += ' AND pr.warehouse_id = ?'
+    params.push(warehouseId)
+  }
   if (filters.dateFrom) {
     sql += ' AND pr.date >= ?'
     countSql += ' AND pr.date >= ?'
@@ -170,7 +177,12 @@ export function getDashboardStats(db: AppDatabase, filters: PurchaseFilters = {}
   const supplierId = readPositiveNumber(filters.supplierId)
   const stockStatus = readOptionalStatus(filters.stockStatus)
   const payStatus = readOptionalStatus(filters.payStatus)
+  const warehouseId = readPositiveNumber(filters.warehouseId)
 
+  if (warehouseId) {
+    where += ' AND pr.warehouse_id = ?'
+    params.push(warehouseId)
+  }
   if (filters.dateFrom) {
     where += ' AND pr.date >= ?'
     params.push(filters.dateFrom)
@@ -271,16 +283,17 @@ export function createPurchase(db: AppDatabase, data: PurchaseInput) {
     const clean = normalizePurchaseInput(input, true)
     clean.colorCode = storedColorCode(db, clean.colorCode)
     const subtotal = clean.qty * clean.price
+    const warehouseId = resolveWarehouseId(db, input.warehouseId)
     const result = db.prepare(`
       INSERT INTO purchase_records
         (date, goods_id, code, spec, spec_unit, color_code, unit, qty, supplier_id, supplier_name, price, subtotal,
-         stock_status, pay_status, pay_amount, pay_date, pay_method, address, remark)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+         stock_status, pay_status, pay_amount, pay_date, pay_method, address, remark, warehouse_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       clean.date, clean.goodsId, clean.code, clean.spec, lookupGoodsSpecUnit(db, clean.goodsId),
       clean.colorCode, clean.unit,
       clean.qty, clean.supplierId, clean.supplierName, clean.price, subtotal,
       clean.stockStatus, clean.payStatus, clean.payAmount, clean.payDate, clean.payMethod,
-      clean.address, clean.remark,
+      clean.address, clean.remark, warehouseId,
     )
     const newId = Number(result.lastInsertRowid)
     // 没有「提交」这一步：有可入库量就直接进待入库审核队列
@@ -456,6 +469,8 @@ export function rowToPurchase(row: Record<string, unknown>) {
     rejectReason: String(row.reject_reason ?? ''),
     /** 「这批货是哪个客户要的」——address 是线索，绑定后以这个外键为准 */
     intendedLedgerId: row.intended_ledger_id == null ? null : Number(row.intended_ledger_id),
+    /** 进哪个仓库（录入时的当前仓库；备货型照抄采购单） */
+    warehouseId: Number(row.warehouse_id ?? 0),
     payStatus: Number(row.pay_status ?? 0),
     payAmount: row.pay_amount == null ? null : Number(row.pay_amount),
     payDate: row.pay_date == null ? null : String(row.pay_date),

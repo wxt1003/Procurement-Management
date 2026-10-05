@@ -37,6 +37,7 @@ import {
   writeLog,
 } from './log'
 import { storedColorCode } from './stockAlertRules'
+import { resolveWarehouseId } from './stock'
 import {
   rowToPurchase,
 } from './purchase'
@@ -84,7 +85,12 @@ export function buildPurchaseOrderWhere(filters: PurchaseOrderFilters) {
   const supplierId = readPositiveNumber(filters.supplierId)
   const payStatus = readOptionalStatus(filters.payStatus)
   const search = String(filters.search ?? '').trim()
+  const warehouseId = readPositiveNumber(filters.warehouseId)
 
+  if (warehouseId) {
+    where += ' AND o.warehouse_id = ?'
+    params.push(warehouseId)
+  }
   if (filters.dateFrom) {
     where += ' AND o.date >= ?'
     params.push(String(filters.dateFrom))
@@ -327,17 +333,23 @@ export function replacePurchaseOrderFees(
 
 export type NormalizedOrderItem = ReturnType<typeof normalizePurchaseOrderItem>
 
-export function insertPurchaseOrderItem(db: AppDatabase, orderId: number, order: { date: string; supplierId: number; supplierName: string }, item: NormalizedOrderItem) {
+/** 明细行的仓库照抄采购单头：整张单的提货都进同一个仓库（2026-10-05 用户定） */
+export function insertPurchaseOrderItem(
+  db: AppDatabase,
+  orderId: number,
+  order: { date: string; supplierId: number; supplierName: string; warehouseId: number },
+  item: NormalizedOrderItem,
+) {
   db.prepare(`
     INSERT INTO purchase_records
       (order_id, date, goods_id, code, spec, spec_unit, color_code, unit, qty, picked_qty, supplier_id, supplier_name,
        price, subtotal, fee_rate, fee_unit, fee_amount,
-       stock_status, pay_status, pay_amount, pay_date, pay_method, address, remark)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, 0, 0, NULL, NULL, NULL, '', ?)`).run(
+       stock_status, pay_status, pay_amount, pay_date, pay_method, address, remark, warehouse_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, 0, 0, NULL, NULL, NULL, '', ?, ?)`).run(
     orderId, order.date, item.goodsId, item.code, item.spec,
     lookupGoodsSpecUnit(db, item.goodsId), item.colorCode, item.unit, item.qty,
     order.supplierId, order.supplierName, item.price, roundMoney(item.qty * item.price),
-    item.feeRate, item.feeUnit, item.feeAmount, item.remark,
+    item.feeRate, item.feeUnit, item.feeAmount, item.remark, order.warehouseId,
   )
 }
 
@@ -346,15 +358,17 @@ export function createPurchaseOrder(db: AppDatabase, data: PurchaseOrderInput) {
     const draft = normalizePurchaseOrderInput(input)
     for (const item of draft.items) item.colorCode = storedColorCode(db, item.colorCode)
     const orderNo = buildPurchaseOrderNo(db, String(input.orderNo ?? ''))
+    const warehouseId = resolveWarehouseId(db, input.warehouseId)
     const now = nowLocal()
     const result = db.prepare(`
       INSERT INTO purchase_orders
-        (order_no, date, supplier_id, supplier_name, pay_status, pay_amount, pay_date, pay_method, remark, created_at, updated_at)
-      VALUES (?, ?, ?, ?, 0, 0, NULL, NULL, ?, ?, ?)`).run(
-      orderNo, draft.date, draft.supplierId, draft.supplierName, draft.remark, now, now,
+        (order_no, date, supplier_id, supplier_name, pay_status, pay_amount, pay_date, pay_method, remark, created_at, updated_at,
+         warehouse_id)
+      VALUES (?, ?, ?, ?, 0, 0, NULL, NULL, ?, ?, ?, ?)`).run(
+      orderNo, draft.date, draft.supplierId, draft.supplierName, draft.remark, now, now, warehouseId,
     )
     const orderId = Number(result.lastInsertRowid)
-    for (const item of draft.items) insertPurchaseOrderItem(db, orderId, draft, item)
+    for (const item of draft.items) insertPurchaseOrderItem(db, orderId, { ...draft, warehouseId }, item)
     replacePurchaseOrderFees(db, orderId, draft.fees ?? [])
     const totalQty = draft.items.reduce((sum, item) => sum + item.qty, 0)
     writeLog(
@@ -369,8 +383,11 @@ export function createPurchaseOrder(db: AppDatabase, data: PurchaseOrderInput) {
 
 export function updatePurchaseOrder(db: AppDatabase, id: number, data: PurchaseOrderInput) {
   const updateTx = db.transaction((orderId: number, input: PurchaseOrderInput) => {
-    const current = db.prepare('SELECT order_no FROM purchase_orders WHERE id = ?').get(orderId) as { order_no?: string } | undefined
+    const current = db.prepare('SELECT order_no, warehouse_id FROM purchase_orders WHERE id = ?')
+      .get(orderId) as { order_no?: string; warehouse_id?: number } | undefined
     if (!current) throw new Error(`采购单不存在（ID:${orderId}）`)
+    // 仓库开单时定了就不改；新加的明细行照抄单头
+    const warehouseId = Number(current.warehouse_id ?? 0) || resolveWarehouseId(db, undefined)
     const draft = normalizePurchaseOrderInput(input)
     for (const item of draft.items) item.colorCode = storedColorCode(db, item.colorCode)
 
@@ -398,7 +415,7 @@ export function updatePurchaseOrder(db: AppDatabase, id: number, data: PurchaseO
     for (const item of draft.items) {
       const prior = item.id ? existingById.get(item.id) : undefined
       if (!prior) {
-        insertPurchaseOrderItem(db, orderId, draft, item)
+        insertPurchaseOrderItem(db, orderId, { ...draft, warehouseId }, item)
         continue
       }
       // 已经提过货的编号不能把开单量改到低于已提量，否则剩余量会变成负数。
@@ -663,6 +680,7 @@ export function rowToPurchaseOrder(row: Record<string, unknown>) {
     date: String(row.date ?? ''),
     supplierId: Number(row.supplier_id ?? 0),
     supplierName: String(row.supplier_name ?? ''),
+    warehouseId: Number(row.warehouse_id ?? 0),
     // 未建档的供货商（supplier_id = 0）没有类型，前端不显示胶囊
     supplierType: row.supplier_type == null ? null : String(row.supplier_type),
     itemCount: Number(row.item_count ?? 0),

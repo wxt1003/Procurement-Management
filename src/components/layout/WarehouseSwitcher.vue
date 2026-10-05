@@ -2,13 +2,19 @@
 /**
  * 顶栏的「当前仓库」切换器。只有一个仓库时是不可点的标签；多个仓库时点开选。
  * 单据里有未保存内容时 switchCurrentWarehouse 会拦下并给原因，这里用提示告诉用户。
+ * 只列这个账号能用的仓库（组织绑定的；管理员是全部）；一个都没有时显示「未分配仓库」。
+ * 管理员改了仓库或授权会触发 stock 同步，这里跟着重取列表。
  */
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useAppToast } from '../../composables/useAppToast'
 import { useCurrentWarehouse } from '../../composables/useCurrentWarehouse'
+import { useDataSyncRefresh } from '../../composables/useDataSyncRefresh'
 
 const appToast = useAppToast()
-const { warehouses, currentWarehouseId, currentWarehouseName, switchCurrentWarehouse } = useCurrentWarehouse()
+const {
+  warehouses, currentWarehouseId, currentWarehouseName, noWarehouse, switchCurrentWarehouse, refreshWarehouses,
+} = useCurrentWarehouse()
+useDataSyncRefresh(['stock'], refreshWarehouses)
 
 const open = ref(false)
 const rootRef = ref<HTMLElement | null>(null)
@@ -41,7 +47,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="currentWarehouseName" ref="rootRef" class="ws-root">
+  <span
+    v-if="noWarehouse" class="ws-none"
+    title="你所在的组织还没有分配仓库，库存、进货、销售都用不了。请联系管理员在「操作员管理 › 仓库管理」里分配"
+  >
+    <FluentIcon name="warning" :size="13" />
+    <span>未分配仓库</span>
+  </span>
+  <div v-else-if="currentWarehouseName" ref="rootRef" class="ws-root">
     <button
       type="button" class="ws-trigger" :class="{ 'is-open': open }"
       :disabled="warehouses.length < 2"
@@ -69,6 +82,21 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.ws-none {
+  height: 26px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--fui-warning-stroke);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: default;
+}
 .ws-root { position: relative; display: inline-flex; -webkit-app-region: no-drag; }
 
 .ws-trigger {

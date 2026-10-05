@@ -27,6 +27,7 @@ import {
   backfillDepositOrigins,
   backfillPaymentMethodSortOrder,
   backfillPurchaseSpecUnit,
+  backfillPurchaseWarehouse,
   freezeLegacyPurchaseRecords,
   backfillPurchaseShortQty,
   autoQueuePurchaseDrafts,
@@ -46,6 +47,7 @@ import {
   seedDefaultLookupData,
 } from './seed'
 import { backfillSalesItemCosts } from './salesCost'
+import { seedOrganizationWarehouses } from './warehouseAccess'
 import { backfillVoidOrderNos } from './sales'
 
 export function openAppDatabase(dbPath: string) {
@@ -134,6 +136,8 @@ export function runApiMigrations(
   backfillDebtTransactionDepositOrderNo(db)
   backfillDebtTransactionDepositIds(db)
   backfillPurchaseSpecUnit(db)
+  backfillPurchaseWarehouse(db)
+  seedOrganizationWarehouses(db)
   freezeLegacyPurchaseRecords(db)
   backfillPurchaseShortQty(db)
   autoQueuePurchaseDrafts(db)

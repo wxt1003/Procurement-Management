@@ -217,7 +217,7 @@ async function load(silent = false) {
     const [list, nextStats, orders, nextLocations] = await Promise.all([
       getPendingInbound({ search: search.value || undefined, warehouseId: warehouseId.value || undefined }),
       getPendingInboundStats(),
-      getInboundOrders({ docType: 'IN', approvedDate: today.value }).catch(() => []),
+      getInboundOrders({ docType: 'IN', approvedDate: today.value, warehouseId: warehouseId.value || undefined }).catch(() => []),
       getStorageLocations(),
     ])
     groups.value = list

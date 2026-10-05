@@ -27,6 +27,7 @@ import {
 } from '../services/stockInboundService'
 import { usePermissions } from '../composables/usePermissions'
 import { useAppToast } from '../composables/useAppToast'
+import { useCurrentWarehouse } from '../composables/useCurrentWarehouse'
 import { formatMoney, rmbUpper } from '../utils/money'
 import type {
   InboundDocType,
@@ -43,6 +44,11 @@ const appToast = useAppToast()
 const { canCreateOutbound, canViewCost, has } = usePermissions()
 
 const canReverse = computed(() => has('stock.reverse'))
+/** 所有作业只针对顶栏的当前仓库：别的仓库的入库单不能在这里退货 / 红冲（都会扣那个仓库的库存） */
+const { currentWarehouseId, ensureCurrentWarehouse } = useCurrentWarehouse()
+const warehouseMismatch = computed(() =>
+  Boolean(order.value?.warehouseId) && order.value!.warehouseId !== currentWarehouseId.value)
+const mismatchTitle = computed(() => `这张单属于「${order.value?.warehouseName ?? ''}」，先在顶栏把当前仓库切换过去`)
 
 const order = ref<StockInboundOrder | null>(null)
 const loading = ref(false)
@@ -100,7 +106,7 @@ function copyOrderNo() {
 
 /* ── 快捷退货 ── */
 function openReturn() {
-  if (!order.value) return
+  if (!order.value || warehouseMismatch.value) return
   returnVisible.value = true
 }
 
@@ -112,7 +118,7 @@ async function onReturnSaved() {
 
 /* ── 快捷红冲 ── */
 async function openReversal() {
-  if (!order.value) return
+  if (!order.value || warehouseMismatch.value) return
   try {
     reversalPreview.value = await previewInboundReversal(order.value.id)
     reversalVisible.value = true
@@ -150,7 +156,7 @@ const reversalStockLines = computed<ReversalStockLine[]>(() => {
 })
 
 watch(orderId, () => { void fetchOrder() })
-onMounted(() => { void fetchOrder() })
+onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
 </script>
 
 <template>
@@ -218,8 +224,8 @@ onMounted(() => { void fetchOrder() })
               <template v-if="order.docType === 'IN' && !order.reversedById">
                 <Button
                   size="small" severity="secondary" outlined
-                  :disabled="!canCreateOutbound"
-                  :title="canCreateOutbound ? '把货退回给供应商' : '需要「创建出库单」权限'"
+                  :disabled="!canCreateOutbound || warehouseMismatch"
+                  :title="warehouseMismatch ? mismatchTitle : canCreateOutbound ? '把货退回给供应商' : '需要「创建出库单」权限'"
                   @click="openReturn"
                 >
                   <FluentIcon name="arrow-undo" :size="13" />
@@ -227,8 +233,8 @@ onMounted(() => { void fetchOrder() })
                 </Button>
                 <Button
                   size="small" severity="danger" outlined
-                  :disabled="!canReverse"
-                  :title="canReverse ? '整单作废冲销这张入库单' : '需要「红冲单据」权限'"
+                  :disabled="!canReverse || warehouseMismatch"
+                  :title="warehouseMismatch ? mismatchTitle : canReverse ? '整单作废冲销这张入库单' : '需要「红冲单据」权限'"
                   @click="openReversal"
                 >
                   <FluentIcon name="dismiss-circle" :size="13" />

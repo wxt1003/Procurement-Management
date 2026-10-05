@@ -320,6 +320,12 @@ export function getSalesOrders(db: AppDatabase, filters: SalesOrderFilters = {})
     where.push('o.ledger_id = ?')
     params.push(ledgerId)
   }
+  // 只看这个仓库的单据（前端固定传顶栏的当前仓库，2026-10-05 用户定）；不传 = 全部仓库
+  const warehouseId = readPositiveNumber(filters.warehouseId)
+  if (warehouseId) {
+    where.push('o.warehouse_id = ?')
+    params.push(warehouseId)
+  }
   if (filters.dateFrom) {
     where.push('o.date >= ?')
     params.push(String(filters.dateFrom).trim())
@@ -452,10 +458,14 @@ export interface SalesStats {
  *
  * 已被红冲的原单（`reversed_by_id > 0`）同样排除，否则红冲就只抵消了一半。
  */
-export function getSalesStats(db: AppDatabase, monthParam?: unknown): SalesStats {
+export function getSalesStats(db: AppDatabase, monthParam?: unknown, warehouseParam?: unknown): SalesStats {
   // 统计哪个月，'YYYY-MM'；不传或格式不对就是本月。测试靠它把结果钉在固定月份，不随运行日期漂
   const text = String(monthParam ?? '').trim()
   const month = /^\d{4}-\d{2}$/.test(text) ? text : nowLocal().slice(0, 7)
+  // 只统计这个仓库的单据（前端固定传当前仓库）；不传 = 全部仓库
+  const wh = readPositiveNumber(warehouseParam)
+  const whAnd = wh ? ` AND warehouse_id = ${wh}` : ''
+  const whAndO = wh ? ` AND o.warehouse_id = ${wh}` : ''
   const row = db.prepare(`
     SELECT
       COALESCE(SUM(CASE WHEN counted THEN 1 ELSE 0 END), 0) AS monthOrders,
@@ -471,6 +481,7 @@ export function getSalesStats(db: AppDatabase, monthParam?: unknown): SalesStats
              CASE WHEN doc_type = 'RETURN' THEN -total_qty ELSE total_qty END AS signed_qty,
              CASE WHEN doc_type = 'RETURN' THEN -total_cents ELSE total_cents END AS signed_cents
       FROM sales_orders
+      WHERE 1=1${whAnd}
     )
   `).get(`${month}%`) as Record<string, number>
   // 只有已过账的单才可能要人工处理，先按状态收窄再逐行算欠款。
@@ -479,14 +490,14 @@ export function getSalesStats(db: AppDatabase, monthParam?: unknown): SalesStats
     SELECT
       COALESCE(SUM(CASE WHEN doc_type = 'RETURN' THEN 0 ELSE 1 END), 0) AS outCount,
       COALESCE(SUM(CASE WHEN doc_type = 'RETURN' THEN 1 ELSE 0 END), 0) AS returnCount
-    FROM (${salesOrderRowsSql("o.status = 'POSTED'", true)})
+    FROM (${salesOrderRowsSql(`o.status = 'POSTED'${whAndO}`, true)})
     WHERE ${DEBT_FILTER_SQL.attention}
   `).get() as { outCount: number; returnCount: number }
   const pending = db.prepare(`
     SELECT
       COALESCE(SUM(CASE WHEN doc_type = 'RETURN' THEN 0 ELSE 1 END), 0) AS outCount,
       COALESCE(SUM(CASE WHEN doc_type = 'RETURN' THEN 1 ELSE 0 END), 0) AS returnCount
-    FROM (${salesOrderRowsSql("o.status = 'POSTED'", true)})
+    FROM (${salesOrderRowsSql(`o.status = 'POSTED'${whAndO}`, true)})
     WHERE ${DEBT_FILTER_SQL.none}
   `).get() as { outCount: number; returnCount: number }
   return {
@@ -502,7 +513,7 @@ export function getSalesStats(db: AppDatabase, monthParam?: unknown): SalesStats
     debtPendingOutCount: Number(pending.outCount ?? 0),
     debtPendingReturnCount: Number(pending.returnCount ?? 0),
     debtPendingCount: Number(pending.outCount ?? 0) + Number(pending.returnCount ?? 0),
-    ...getMonthBreakdown(db, month),
+    ...getMonthBreakdown(db, month, whAnd, whAndO),
   }
 }
 
@@ -516,7 +527,7 @@ export function getSalesStats(db: AppDatabase, monthParam?: unknown): SalesStats
  * （2026-09-30 用户决定）。成本是过账时的快照（salesCost.ts）；快照为 NULL 的行
  * 整行不进毛利（收入也不算），单独数出来提示，不当成 0 让毛利虚高。
  */
-function getMonthBreakdown(db: AppDatabase, month: string) {
+function getMonthBreakdown(db: AppDatabase, month: string, whAnd = '', whAndO = '') {
   const like = `${month}%`
   const docs = db.prepare(`
     SELECT
@@ -527,7 +538,7 @@ function getMonthBreakdown(db: AppDatabase, month: string) {
       COALESCE(SUM(CASE WHEN doc_type = 'OUT' AND reversed_by_id = 0 THEN total_cents ELSE 0 END), 0) AS sales,
       COALESCE(SUM(CASE WHEN doc_type = 'RETURN' THEN total_cents ELSE 0 END), 0) AS refund
     FROM sales_orders
-    WHERE status = 'POSTED' AND date LIKE ?
+    WHERE status = 'POSTED' AND date LIKE ?${whAnd}
   `).get(like) as Record<string, number>
 
   let profit: number | null = null
@@ -540,7 +551,7 @@ function getMonthBreakdown(db: AppDatabase, month: string) {
         COALESCE(SUM(i.cost_amount_cents IS NULL), 0) AS missing
       FROM sales_order_items i
       JOIN sales_orders o ON o.id = i.order_id
-      WHERE o.status = 'POSTED' AND o.date LIKE ? AND o.doc_type IN ('OUT', 'RETURN') AND o.reversed_by_id = 0
+      WHERE o.status = 'POSTED' AND o.date LIKE ? AND o.doc_type IN ('OUT', 'RETURN') AND o.reversed_by_id = 0${whAndO}
     `).get(like) as { profit: number; missing: number }
     profit = Number(row.profit ?? 0)
     missing = Number(row.missing ?? 0)
