@@ -2,6 +2,7 @@ import { reactive } from 'vue'
 import { API_CLIENT_ID, getApiBaseUrl } from './api'
 import { getAuthToken } from './authSession'
 import { getCurrentStoreId, storeScopedKey } from './storeSession'
+import { readStorage, writeStorage } from '../utils/safeStorage'
 
 export type DataSyncTopic =
   | 'all'
@@ -73,7 +74,7 @@ export function startDataSync() {
     const requiresFullRefresh = payload?.requiresFullRefresh === true
     if (generationChanged || requiresFullRefresh) {
       dataSyncState.revision = serverRevision
-      localStorage.setItem(sequenceKey(), String(serverRevision))
+      writeStorage(sequenceKey(), String(serverRevision))
       notifyListeners({
         revision: serverRevision,
         topics: ['all'],
@@ -91,7 +92,7 @@ export function startDataSync() {
     const revision = Number(payload.revision) || 0
     const previousRevision = readStoredSequence()
     dataSyncState.revision = revision
-    localStorage.setItem(sequenceKey(), String(revision))
+    writeStorage(sequenceKey(), String(revision))
     if (observeDatabaseGeneration(payload.databaseGeneration)) {
       notifyListeners({
         revision: dataSyncState.revision,
@@ -168,18 +169,18 @@ function parseEvent(event: Event) {
 }
 
 function readStoredSequence() {
-  const value = Number(localStorage.getItem(sequenceKey()) ?? 0)
+  const value = Number(readStorage(sequenceKey()) ?? 0)
   return Number.isSafeInteger(value) && value > 0 ? value : 0
 }
 
 function observeDatabaseGeneration(value: unknown) {
   const generation = String(value ?? '').trim()
   if (!generation) return false
-  const previous = localStorage.getItem(generationKey()) ?? ''
+  const previous = readStorage(generationKey()) ?? ''
   dataSyncState.databaseGeneration = generation
-  localStorage.setItem(generationKey(), generation)
+  writeStorage(generationKey(), generation)
   if (!previous || previous === generation) return false
-  localStorage.setItem(sequenceKey(), '0')
+  writeStorage(sequenceKey(), '0')
   dataSyncState.revision = 0
   return true
 }

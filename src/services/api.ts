@@ -1,6 +1,7 @@
 import packageJson from '../../package.json'
 import { getAuthToken, clearAuthSession } from './authSession'
 import { getCurrentStoreId, storeScopedKey } from './storeSession'
+import { readStorage, writeStorage } from '../utils/safeStorage'
 
 type ApiSuccess<T> = {
   ok: true
@@ -73,12 +74,23 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiGet<T>(path: string): Promise<T> {
-  return apiRequest<T>(path)
+/**
+ * 请求超时。以前没有超时，局域网断线时请求可能一直挂着，按钮一直转圈。
+ * 默认给足 60 秒，只切掉真正卡死的连接；备份、重建这类慢操作单独放宽。
+ */
+export const DEFAULT_REQUEST_TIMEOUT_MS = 60_000
+export const LONG_REQUEST_TIMEOUT_MS = 10 * 60_000
+
+export interface ApiRequestOptions {
+  timeoutMs?: number
 }
 
-export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
-  return apiRequest<T>(path, { method: 'POST', body })
+export async function apiGet<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  return apiRequest<T>(path, { ...options })
+}
+
+export async function apiPost<T>(path: string, body?: unknown, options: ApiRequestOptions = {}): Promise<T> {
+  return apiRequest<T>(path, { ...options, method: 'POST', body })
 }
 
 export async function apiPut<T>(path: string, body?: unknown): Promise<T> {
@@ -108,7 +120,7 @@ export async function getApiHealthStatus(): Promise<ApiHealthStatus> {
 
 async function apiRequest<T>(
   path: string,
-  options: { method?: string; body?: unknown } = {},
+  options: { method?: string; body?: unknown; timeoutMs?: number } = {},
 ): Promise<T> {
   const method = options.method ?? 'GET'
   const requestId = createRequestId()
@@ -135,9 +147,11 @@ async function apiRequest<T>(
       method,
       headers: Object.keys(headers).length > 0 ? headers : undefined,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS),
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
+    const timedOut = error instanceof DOMException && error.name === 'TimeoutError'
     recordApiClientDiagnostic({
       type: 'NETWORK_ERROR',
       requestId,
@@ -149,10 +163,13 @@ async function apiRequest<T>(
       occurredAt: new Date().toISOString(),
     })
     throw new ApiError(
-      '网络请求失败，请检查服务端或局域网连接',
+      timedOut
+        // 写操作超时不代表服务端没执行，提醒先刷新确认，免得重复提交
+        ? (method === 'GET' ? '请求超时，请检查服务端或局域网连接' : '请求超时，结果未知，请刷新确认后再操作')
+        : '网络请求失败，请检查服务端或局域网连接',
       0,
       'NETWORK_ERROR',
-      { requestId, method, path, cause: message },
+      { requestId, method, path, cause: message, timedOut },
     )
   }
   const payload = await response.json().catch(() => null) as ApiResponse<T> | null
@@ -166,7 +183,7 @@ async function apiRequest<T>(
     }
     if (error.code === 'DATABASE_GENERATION_CHANGED' || error.code === 'DATABASE_GENERATION_REQUIRED') {
       const generation = String((error.details as { currentGeneration?: unknown } | undefined)?.currentGeneration ?? '').trim()
-      if (generation) window.localStorage.setItem(storeScopedKey(DATABASE_GENERATION_KEY), generation)
+      if (generation) writeStorage(storeScopedKey(DATABASE_GENERATION_KEY), generation)
     }
     throw new ApiError(error.message || `API request failed: ${response.status}`, response.status, error.code, error.details)
   }
@@ -203,7 +220,7 @@ function recordApiClientDiagnostic(event: ApiClientDiagnostic) {
 
 async function getMutationDatabaseGeneration() {
   const key = storeScopedKey(DATABASE_GENERATION_KEY)
-  const stored = window.localStorage.getItem(key)?.trim()
+  const stored = readStorage(key)?.trim()
   if (stored) return stored
   if (!databaseGenerationRequest) {
     // 带上会话和门店：健康检查返回的是当前门店那个库的版本
@@ -216,7 +233,7 @@ async function getMutationDatabaseGeneration() {
       .then(response => response.json())
       .then((payload: ApiResponse<ApiHealthStatus>) => {
         const generation = payload.ok ? String(payload.data.databaseGeneration ?? '').trim() : ''
-        if (generation) window.localStorage.setItem(key, generation)
+        if (generation) writeStorage(key, generation)
         return generation
       })
       .finally(() => { databaseGenerationRequest = null })

@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPost, apiPut } from './api'
+import { LONG_REQUEST_TIMEOUT_MS, apiDelete, apiGet, apiPost, apiPut } from './api'
 import type { DocPrintSettings, QuoteCompanyInfo } from '../types'
 
 export const defaultQuoteCompanyInfo: QuoteCompanyInfo = {
@@ -176,7 +176,7 @@ export async function setDatabaseRebuildPassword(password: string): Promise<void
 }
 
 export async function rebuildDatabase(password: string): Promise<boolean> {
-  return apiPost<boolean>('/api/settings/database-rebuild', { password })
+  return apiPost<boolean>('/api/settings/database-rebuild', { password }, { timeoutMs: LONG_REQUEST_TIMEOUT_MS })
 }
 
 export interface DatabaseBackupResult {
@@ -191,7 +191,7 @@ export interface DatabaseBackupResult {
 }
 
 export async function backupDatabase(): Promise<DatabaseBackupResult> {
-  return apiPost<DatabaseBackupResult>('/api/settings/database-backup')
+  return apiPost<DatabaseBackupResult>('/api/settings/database-backup', undefined, { timeoutMs: LONG_REQUEST_TIMEOUT_MS })
 }
 
 export interface DatabaseBackupConfig {
