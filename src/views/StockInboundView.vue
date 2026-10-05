@@ -202,11 +202,15 @@ const newBatchLines = computed(() =>
 const todayQty = computed(() => todayOrders.value.reduce((sum, order) => sum + order.totalQty, 0))
 const allCollapsed = computed(() => groups.value.length > 0 && groups.value.every(group => collapsed.has(group.key)))
 
-/** 各车卡片共用一套列宽，上下对齐；看不到成本时少两列，不能审核时没有末尾的修改列 */
+/**
+ * 各车卡片共用一套列宽，上下对齐；看不到成本时少两列，不能审核时没有末尾的修改列。
+ * 看不到成本时「收货差异」用固定宽度：以前是 minmax(118px, 1fr)，把成本两列空出来的宽度全吃掉，
+ * 差异数字被推到最右边，和实收数量之间空出一大段（无审核权限的用户看到的就是这样）
+ */
 const columns = computed(() => {
   const base = canViewCost.value
     ? '34px minmax(130px, 1fr) 168px 112px 64px 96px minmax(118px, .8fr) 128px 104px'
-    : '34px minmax(130px, 1fr) 168px 112px 64px 96px minmax(118px, 1fr)'
+    : '34px minmax(130px, 1fr) 168px 112px 64px 96px 118px'
   return canApproveInbound.value ? `${base} 32px` : base
 })
 
@@ -549,9 +553,12 @@ watch(warehouseId, () => { void load(true) })
 .notice {
   display: flex; align-items: flex-start; gap: 8px;
   padding: 10px 12px; border-radius: var(--fui-radius-lg, 8px);
-  border: 1px solid var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg);
+  /* 只读提示不是错误：用信息色，不用红色警告（无审核权限的用户每次打开都会看到） */
+  border: 1px solid var(--fui-info-stroke); background: var(--fui-info-bg); color: var(--fui-text-2);
   font-size: var(--fui-fs-sm); line-height: 1.6;
 }
+.notice > :first-child { flex-shrink: 0; margin-top: 3px; color: var(--fui-info-fg); }
+.notice strong { color: var(--fui-text-1); }
 
 /* 按到货日期分段 */
 .section { display: flex; flex-direction: column; gap: 10px; }

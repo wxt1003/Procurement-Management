@@ -18,6 +18,7 @@ import {
   updateAttendanceEmployee,
 } from '../services/attendanceService'
 import { isSystemAdmin } from '../services/authSession'
+import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { todayIso } from '../utils/date'
 import { errMsg } from '../utils/errors'
 import type { AttendanceEmployee, AttendanceRecord, AttendanceStatus } from '../types'
@@ -28,6 +29,7 @@ type SalaryDraft = {
 }
 
 const toast = useToast()
+const { askConfirm } = useConfirmDialog()
 const loading = ref(false)
 const savingCell = ref('')
 const employees = ref<AttendanceEmployee[]>([])
@@ -188,7 +190,12 @@ async function loadRecords() {
 
 async function handleMonthChange() {
   // 切换月份会重新拉取该月的工资配置，未保存的改动会丢失
-  if (dirtyRows.value.length > 0 && !window.confirm(`有 ${dirtyRows.value.length} 名员工的工资修改尚未保存，切换月份将丢失这些改动，确认继续？`)) {
+  if (dirtyRows.value.length > 0 && !(await askConfirm({
+    header: '切换月份',
+    message: `有 ${dirtyRows.value.length} 名员工的工资修改尚未保存，切换月份将丢失这些改动，确认继续？`,
+    acceptLabel: '放弃修改并切换',
+    danger: true,
+  }))) {
     month.value = loadedMonth.value
     return
   }
@@ -197,8 +204,13 @@ async function handleMonthChange() {
   loadedMonth.value = month.value
 }
 
-function confirmLockSalary() {
-  if (dirtyRows.value.length > 0 && !window.confirm(`有 ${dirtyRows.value.length} 名员工的工资修改尚未保存，锁定后将丢失这些改动，确认继续？`)) return
+async function confirmLockSalary() {
+  if (dirtyRows.value.length > 0 && !(await askConfirm({
+    header: '锁定工资',
+    message: `有 ${dirtyRows.value.length} 名员工的工资修改尚未保存，锁定后将丢失这些改动，确认继续？`,
+    acceptLabel: '放弃修改并锁定',
+    danger: true,
+  }))) return
   lockSalaryAccess()
 }
 
@@ -241,7 +253,12 @@ async function saveEmployee() {
 }
 
 async function removeEmployee(employee: AttendanceEmployee) {
-  if (!window.confirm(`确认删除员工「${employee.name}」？`)) return
+  if (!(await askConfirm({
+    header: '删除员工',
+    message: `确认删除员工「${employee.name}」？`,
+    acceptLabel: '删除',
+    danger: true,
+  }))) return
   try {
     await deleteAttendanceEmployee(employee.id)
     employees.value = employees.value.filter(row => row.id !== employee.id)
