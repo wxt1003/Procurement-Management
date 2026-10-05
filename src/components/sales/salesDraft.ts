@@ -2,7 +2,7 @@
  * 出库单草稿明细：界面里用元，提交前换成整数分——整张单只在 toItemDto 一处换算，
  * 避免多点换算各自舍入。
  */
-import { moneyToCents } from '../../utils/money'
+import { moneyToCents, tryMoneyToCents } from '../../utils/money'
 import type { PriceSource, SalesOrderFee, SalesOrderItem, SalesOrderItemDto } from '../../types'
 
 export interface SalesDraftItem {
@@ -49,16 +49,19 @@ export function toItemDto(item: SalesDraftItem): SalesOrderItemDto {
     colorCode: item.colorCode,
     unit: item.unit,
     qty: Number(item.qty),
-    priceCents: Math.round(Number(item.price) * 100),
+    priceCents: tryMoneyToCents(item.price) ?? 0,
     priceSource: item.priceSource,
     priceSourceNote: item.priceSourceNote,
     remark: item.remark.trim(),
   }
 }
 
-/** 行金额（分） */
+/**
+ * 行金额（分）。口径和后端 replaceItems 完全一致：先把单价换成整数分，再乘数量取整。
+ * 以前是 round(数量 × 单价 × 100)：数量 3、单价 1.115 时预览 335 分，后端存 336 分
+ */
 export function lineCents(item: Pick<SalesDraftItem, 'qty' | 'price'>) {
-  return Math.round((Number(item.qty) || 0) * (Number(item.price) || 0) * 100)
+  return Math.round((tryMoneyToCents(item.price) ?? 0) * (Number(item.qty) || 0))
 }
 
 /* ── 单据费用 ── */

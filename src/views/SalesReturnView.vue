@@ -45,7 +45,7 @@ import { usePermissions } from '../composables/usePermissions'
 import { useCurrentWarehouse, useWarehouseSwitchGuard } from '../composables/useCurrentWarehouse'
 import { useAppToast } from '../composables/useAppToast'
 import { useSalesConfirm } from '../composables/useSalesConfirm'
-import { formatMoney, rmbUpper } from '../utils/money'
+import { formatMoney, rmbUpper, tryMoneyToCents } from '../utils/money'
 import { todayIso } from '../utils/date'
 import type { Customer, LedgerReturnable, LedgerReturnableLine, SalesGoodsOption, SalesLedgerOption, SalesOrder } from '../types'
 import SalesGoodsAdvancedSearch from '../components/sales/SalesGoodsAdvancedSearch.vue'
@@ -432,8 +432,8 @@ function qtyOf(line: LedgerReturnableLine): number {
 function priceCentsOf(line: LedgerReturnableLine): number {
   const raw = priceMap.value[keyOf(line)]
   if (raw === undefined || raw.trim() === '') return line.lastPriceCents
-  const n = Number(raw)
-  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : Number.NaN
+  const cents = tryMoneyToCents(raw)
+  return cents !== null && cents >= 0 ? cents : Number.NaN
 }
 
 const amountOf = (line: LedgerReturnableLine) => {
@@ -449,7 +449,7 @@ function priceInputValue(line: LedgerReturnableLine) {
 function setPrice(line: LedgerReturnableLine, raw: string) {
   const next = { ...priceMap.value }
   // 清空或改回原价 = 恢复默认，不算手填
-  if (raw.trim() === '' || Math.round(Number(raw) * 100) === line.lastPriceCents) delete next[keyOf(line)]
+  if (raw.trim() === '' || tryMoneyToCents(raw) === line.lastPriceCents) delete next[keyOf(line)]
   else next[keyOf(line)] = raw.trim()
   priceMap.value = next
 }

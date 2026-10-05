@@ -54,6 +54,7 @@ const tests = [
   'src/domain/salesPresentation.test.ts',
   'src/utils/money.test.ts',
   'src/utils/logHtml.test.ts',
+  'src/components/sales/salesDraft.test.ts',
 ]
 
 try {

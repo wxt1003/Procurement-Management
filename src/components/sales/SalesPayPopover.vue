@@ -13,7 +13,7 @@ import { paymentMethodIcon } from '../../domain/accountPresentation'
 import { payDiff } from '../../domain/salesPresentation'
 import { getAuthUser } from '../../services/authSession'
 import { storeScopedKey } from '../../services/storeSession'
-import { formatMoney } from '../../utils/money'
+import { formatMoney, tryMoneyToCents } from '../../utils/money'
 import { todayIso } from '../../utils/date'
 
 const props = withDefaults(defineProps<{
@@ -75,7 +75,7 @@ const today = todayIso()
 const draftDate = ref(today)
 
 const dueYuan = computed(() => props.totalCents / 100)
-const draftCents = computed(() => Math.round((draftAmount.value ?? 0) * 100))
+const draftCents = computed(() => tryMoneyToCents(draftAmount.value ?? 0) ?? 0)
 const draftDiff = computed(() => payDiff(draftCents.value, props.totalCents))
 const isExact = computed(() => draftCents.value > 0 && !draftDiff.value.shortCents && !draftDiff.value.overCents)
 const exceeds = computed(() => draftDiff.value.overCents > 0)

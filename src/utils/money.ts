@@ -57,6 +57,19 @@ export function moneyToCents(value: unknown) {
   return cents
 }
 
+/**
+ * 和 moneyToCents 一样按十进制换算，但非法输入（空串除外）返回 null 而不是抛错，
+ * 给输入框这类「先算预览、提交时再校验」的场景用。
+ * 不要用 Math.round(Number(x) * 100)：1.005 * 100 = 100.49999…，会少 1 分。
+ */
+export function tryMoneyToCents(value: unknown): number | null {
+  try {
+    return moneyToCents(value)
+  } catch {
+    return null
+  }
+}
+
 export function centsToMoney(cents: number) {
   if (!Number.isSafeInteger(cents)) throw new MoneyValueError('分值必须是安全整数')
   return cents / 100

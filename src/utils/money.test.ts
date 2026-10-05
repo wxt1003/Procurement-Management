@@ -9,6 +9,7 @@ import {
   rmbUpper,
   roundMoney,
   sumMoney,
+  tryMoneyToCents,
 } from './money'
 
 assert.equal(moneyToCents(0.01), 1)
@@ -19,6 +20,9 @@ assert.equal(moneyToCents('1e-2'), 1)
 assert.equal(moneyToCents('90071992547409.91'), Number.MAX_SAFE_INTEGER)
 assert.throws(() => moneyToCents('90071992547409.92'), MoneyValueError)
 assert.throws(() => moneyToCents('不是金额'), MoneyValueError)
+assert.equal(tryMoneyToCents('1.005'), 101)
+assert.equal(tryMoneyToCents('不是金额'), null)
+assert.equal(tryMoneyToCents(''), 0)
 assert.equal(centsToMoney(-101), -1.01)
 assert.equal(roundMoney(10.126), 10.13)
 assert.equal(sumMoney([0.1, 0.2, 1.005]), 1.31)
