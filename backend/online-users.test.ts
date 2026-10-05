@@ -13,6 +13,7 @@ async function readResponse(response: Response) {
 
 async function main() {
   console.log('--- 运行在线用户统计测试 ---')
+  fs.mkdirSync(path.join(process.cwd(), '.tmp'), { recursive: true })
   const tempDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp', 'online-users-test-'))
   const dbPath = path.join(tempDir, 'online_users.db')
   let server: ApiServerHandle | null = null
@@ -32,7 +33,7 @@ async function main() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         username: 'admin',
-        password: 'admin123',
+        password: 'AdminPassword123',
         displayName: '管理员',
       }),
     })
@@ -41,10 +42,11 @@ async function main() {
     const adminToken = setupData.data?.token
     assert.ok(adminToken, '应返回认证令牌')
 
-    // 2. 未登录时检查健康状态 - 应显示 0 个在线用户
+    // 2. 未登录时检查健康状态 - 只给版本信息，不暴露在线用户名单
     const healthRes1 = await fetch(`${baseUrl}/api/health`)
     const healthData1 = await readResponse(healthRes1)
-    assert.equal(healthData1.data?.onlineUserCount, 0, '未登录时应显示 0 个在线用户')
+    assert.equal(healthData1.data?.onlineUserCount, undefined, '未登录时不返回在线用户信息')
+    assert.equal(healthData1.data?.onlineUsers, undefined, '未登录时不返回在线用户名单')
 
     // 3. 管理员登录后检查健康状态 - 应显示 1 个在线用户
     const healthRes2 = await fetch(`${baseUrl}/api/health`, {
@@ -66,7 +68,7 @@ async function main() {
       },
       body: JSON.stringify({
         username: 'user1',
-        password: 'user123',
+        password: 'UserPassword123',
         displayName: '普通用户',
         organizationId: 1,
       }),
@@ -79,7 +81,7 @@ async function main() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         username: 'user1',
-        password: 'user123',
+        password: 'UserPassword123',
       }),
     })
     assert.equal(loginRes.status, 200)

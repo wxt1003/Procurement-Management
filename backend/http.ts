@@ -1,7 +1,25 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
-export function setCorsHeaders(res: ServerResponse) {
-  res.setHeader('Access-Control-Allow-Origin', '*')
+/**
+ * 允许跨域访问 API 的页面来源：
+ * · null      —— Electron 从 file:// 加载页面（本机和局域网客户端都是这样）
+ * · 本机回环 —— 开发时的 Vite（localhost / 127.0.0.1 任意端口）
+ * · PROCUREMENT_CORS_ORIGINS 环境变量里逗号分隔的额外来源
+ * 以前是 *：局域网里任何网页都能读到不需要登录的接口
+ */
+function isAllowedOrigin(origin: string) {
+  if (origin === 'null') return true
+  if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)) return true
+  const extra = String(process.env.PROCUREMENT_CORS_ORIGINS ?? '').split(',').map(item => item.trim()).filter(Boolean)
+  return extra.includes(origin)
+}
+
+export function setCorsHeaders(res: ServerResponse, req?: IncomingMessage) {
+  const origin = String(req?.headers.origin ?? '')
+  if (origin && isAllowedOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin)
+    res.setHeader('Vary', 'Origin')
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS')
   res.setHeader(
     'Access-Control-Allow-Headers',

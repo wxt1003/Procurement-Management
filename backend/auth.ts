@@ -78,13 +78,18 @@ export function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex')
 }
 
+/**
+ * 取会话 token：只认 Authorization 请求头。
+ * 唯一例外是 SSE（/api/events）——EventSource 不能带请求头，只能把 token 放在查询参数里。
+ * 以前所有接口都接受 ?token=，7 天有效的会话会出现在各种 URL 日志里。
+ */
 export function extractBearerToken(req: IncomingMessage, url?: URL): string | null {
   const authHeader = req.headers.authorization
   if (authHeader && authHeader.startsWith('Bearer ')) {
     const token = authHeader.slice(7).trim()
     if (token) return token
   }
-  if (url) {
+  if (url && url.pathname === '/api/events') {
     const queryToken = url.searchParams.get('token')
     if (queryToken && queryToken.trim()) return queryToken.trim()
   }

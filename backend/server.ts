@@ -256,7 +256,7 @@ const publicRoutes: RouteDef[] = [
     method: 'GET', path: '/api/health', auth: 'public',
     handler: ({ context, req, url }) => {
       // 带了有效会话：返回这个人当前门店的库版本（前端按门店存），并记为在线
-      const token = extractBearerToken(req, url)
+      const token = extractBearerToken(req)
       let healthContext = context
       let user: User | undefined
       if (token) {
@@ -269,6 +269,9 @@ const publicRoutes: RouteDef[] = [
           try { healthContext = resolveRequestStore(context.shared, req, url, user) } catch { /* 门店不对就按主库答 */ }
         }
       }
+      // 没登录只给版本号和库版本（客户端版本校验、测试连接要用），
+      // 在线用户名单、局域网各客户端 IP 只给登录用户
+      if (!user) return getPublicHealthStatus(healthContext)
       return getHealthStatus(healthContext, req)
     },
   },
@@ -363,7 +366,7 @@ function respond(res: ServerResponse, result: unknown) {
 
 async function routeRequest(shared: ServerShared, req: IncomingMessage, res: ServerResponse) {
   const primary = openStoreContext(shared, shared.primaryDbPath)
-  setCorsHeaders(res)
+  setCorsHeaders(res, req)
   trackClient(primary, req)
   if (req.method === 'OPTIONS') {
     res.writeHead(204)
@@ -785,6 +788,14 @@ function getMutationTopics(req: IncomingMessage) {
   if (pathname === '/api/settings/database-rebuild') topics.add('all')
 
   return Array.from(topics)
+}
+
+function getPublicHealthStatus(context: ApiContext) {
+  return {
+    status: 'ok',
+    version: packageJson.version,
+    databaseGeneration: getDatabaseGeneration(context.db),
+  }
 }
 
 function getHealthStatus(context: ApiContext, req: IncomingMessage) {

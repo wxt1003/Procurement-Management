@@ -42,6 +42,7 @@ const tests = [
   'backend/route-auth.test.ts',
   'backend/database-rebuild.test.ts',
   'backend/http-errors.test.ts',
+  'backend/online-users.test.ts',
   'src/services/dataSync.test.ts',
   'src/utils/asyncCoordination.test.ts',
   'src/utils/accountRowPersistence.test.ts',

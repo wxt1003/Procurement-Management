@@ -220,6 +220,23 @@ async function checkHttp() {
     assert.equal((await fetch(`${base}/api/logs`, { headers: clerk })).status, 200)
     assert.equal((await fetch(`${base}/api/settings/payment-methods`, { headers: clerk })).status, 200)
 
+    // 未登录的健康检查只给版本信息，不给在线用户名单和客户端 IP
+    const publicHealth = await readBody(await fetch(`${base}/api/health`))
+    assert.deepEqual(Object.keys(publicHealth.data).sort(), ['databaseGeneration', 'status', 'version'])
+    const privateHealth = await readBody(await fetch(`${base}/api/health`, { headers: clerk }))
+    assert.ok(Array.isArray(privateHealth.data.onlineUsers), '登录后照常返回在线用户')
+
+    // ?token= 只在 SSE 接口上认，其他接口一律 401
+    const clerkToken = String(login.data?.token ?? '')
+    assert.equal((await fetch(`${base}/api/goods?token=${clerkToken}`)).status, 401)
+
+    // CORS 白名单：Electron 的 file:// 页面（Origin: null）和本机开发服务器可以，其他网站不行
+    const corsOf = async (origin: string) => (await fetch(`${base}/api/health`, { headers: { Origin: origin } }))
+      .headers.get('access-control-allow-origin')
+    assert.equal(await corsOf('null'), 'null')
+    assert.equal(await corsOf('http://127.0.0.1:5173'), 'http://127.0.0.1:5173')
+    assert.equal(await corsOf('http://evil.example'), null)
+
     // 未登录 → 401；登录后不存在的接口 → 404
     assert.equal((await fetch(`${base}/api/goods`)).status, 401)
     assert.equal((await fetch(`${base}/api/not-exists`, { headers: clerk })).status, 404)
