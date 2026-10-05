@@ -663,7 +663,7 @@ watch(() => route.params.id, (id) => {
               <!-- 仓库在顶栏固定选择，这里只读显示 -->
               <input
                 class="sk-input" disabled :value="warehouseName + (warehouseMismatch ? '（非当前仓库）' : '')"
-                :title="warehouseMismatch ? '这张单属于别的仓库；当前仓库在顶栏切换' : '仓库在顶栏固定选择，这里不能改'"
+                :title="warehouseMismatch ? '这张单属于别的仓库；当前仓库在顶栏切换' : '一个门店对应一个仓库，这里不能改'"
               />
             </div>
             <div class="sk-field">

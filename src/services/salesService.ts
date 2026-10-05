@@ -60,6 +60,33 @@ export async function getSalesStats(): Promise<SalesStats> {
  * 开单时按编号搜可售的 (编号 × 色号)。
  * 带 `customerId` 才能算出该客户的价——不传就只有全局最近成交价。
  */
+export interface SalesGoodsFilters {
+  code?: string
+  brand?: string
+  supplier?: string
+  spec?: string
+  colorCode?: string
+  inStock?: boolean
+}
+
+/** 高级搜索：按编号 / 品牌 / 供货商 / 规格 / 色号过滤，至少填一项。失败要让弹窗说清楚，不吞掉 */
+export async function searchSalesGoodsAdvanced(
+  filters: SalesGoodsFilters,
+  customerId?: number,
+  warehouseId?: number,
+): Promise<SalesGoodsOption[]> {
+  return apiGet<SalesGoodsOption[]>(`/api/sales-orders/goods${toQueryString({
+    code: filters.code?.trim() || undefined,
+    brand: filters.brand?.trim() || undefined,
+    supplier: filters.supplier?.trim() || undefined,
+    spec: filters.spec?.trim() || undefined,
+    colorCode: filters.colorCode?.trim() || undefined,
+    inStock: filters.inStock ? '1' : undefined,
+    customerId,
+    warehouseId,
+  })}`)
+}
+
 export async function searchSalesGoods(
   code: string,
   customerId?: number,
@@ -145,8 +172,8 @@ export async function voidSalesOrder(id: number): Promise<SalesOrder> {
  * **不兜底**——拿不到可退量就不该让人在一张空单上填退货量，填出来的数没有任何校验依据。
  */
 /** code：只列编号含这段文字的（散客地址上的出库记录量大，按编号查，不整表载入） */
-export async function prepareLedgerReturn(ledgerId: number, code?: string): Promise<LedgerReturnable> {
-  return apiGet<LedgerReturnable>(`/api/sales-returns/returnable${toQueryString({ ledgerId, code: code?.trim() || undefined })}`)
+export async function prepareLedgerReturn(ledgerId: number, code?: string, warehouseId?: number): Promise<LedgerReturnable> {
+  return apiGet<LedgerReturnable>(`/api/sales-returns/returnable${toQueryString({ ledgerId, code: code?.trim() || undefined, warehouseId })}`)
 }
 
 /** 建退货草稿。需要 stock.inbound.approve（货回到库里，和入库审核同一类权力） */

@@ -260,8 +260,22 @@ function yuan(value: number) {
   return `${value < 0 ? '−' : ''}¥${formatMoney(Math.abs(value))}`
 }
 
+/**
+ * 从哪个页面跳进来就回哪个页面（客户档案、销售单、地址账本……），页头文字也用来源页的标题。
+ * 进来时记一次：页内换客户 / 建档后换地址不会改掉它；来源是本页自己或没有来源（直接打开）就回客户档案。
+ */
+const FALLBACK_ORIGIN = '/debt/customer'
+const origin = (() => {
+  const from = router.options.history.state.back
+  if (typeof from !== 'string' || from.startsWith('/debt/customer-profile')) return null
+  const resolved = router.resolve(from)
+  const title = resolved.meta.title
+  return resolved.matched.length && typeof title === 'string' ? { path: from, title } : null
+})()
+const originTitle = origin?.title ?? '客户档案'
+
 function back() {
-  void router.push('/debt/customer')
+  void router.push(origin?.path ?? FALLBACK_ORIGIN)
 }
 
 watch(customerId, async () => {
@@ -284,12 +298,12 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], async () => {
     <div class="cp-wrap">
       <!-- ── 页头：标题 + 选客户 + 保存（ERPNext 风格：保存在页头右上） ── -->
       <header class="cp-bar">
-        <button type="button" class="cp-back" title="返回客户档案" aria-label="返回客户档案" @click="back">
+        <button type="button" class="cp-back" :title="`返回${originTitle}`" :aria-label="`返回${originTitle}`" @click="back">
           <FluentIcon name="chevron-left" :size="16" />
         </button>
         <div class="cp-heading">
           <h1>
-            {{ isNew ? '新建客户' : customer?.name || '客户资料' }}
+            {{ originTitle }}
             <span v-if="customer" class="cp-badge" :class="customer.status === 'ACTIVE' ? 'is-on' : 'is-off'">
               {{ customer.status === 'ACTIVE' ? '活跃' : '不活跃' }}
             </span>
@@ -316,7 +330,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], async () => {
       <div v-if="loading" class="cp-state"><FluentIcon name="sync" :size="22" class="cp-spin" /><span>正在载入…</span></div>
       <div v-else-if="notFound" class="cp-state">
         <strong>没有找到这个客户</strong>
-        <Button size="small" severity="secondary" outlined @click="back">返回客户档案</Button>
+        <Button size="small" severity="secondary" outlined @click="back">返回{{ originTitle }}</Button>
       </div>
 
       <template v-else>

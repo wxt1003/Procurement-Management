@@ -215,7 +215,6 @@ import {
   getUserByUsername,
   getUsers,
   getOrganizations,
-  createWarehouse,
   getManagedWarehouses,
   getWarehouses,
   updateWarehouse,
@@ -916,17 +915,10 @@ async function routeProtectedRequest(
     return
   }
 
-  // 当前门店的仓库管理（含停用的），只给系统管理员
+  // 当前门店的仓库（含停用的），只给系统管理员：门店仓库改名、停用以前多建的仓库；不能新增（一店一仓）
   if (req.method === 'GET' && pathname === '/api/admin/warehouses') {
     requireAdmin(req)
     sendJson(res, 200, { ok: true, data: getManagedWarehouses(context.db) })
-    return
-  }
-
-  if (req.method === 'POST' && pathname === '/api/admin/warehouses') {
-    requireAdmin(req)
-    const body = await readJsonBody(req)
-    sendJson(res, 200, { ok: true, data: createWarehouse(context.db, body ?? {}) })
     return
   }
 
@@ -1255,6 +1247,13 @@ async function routeProtectedRequest(
         url.searchParams.get('code'),
         readOptionalNumber(url.searchParams.get('customerId')),
         readOptionalNumber(url.searchParams.get('warehouseId')),
+        {
+          brand: url.searchParams.get('brand'),
+          supplier: url.searchParams.get('supplier'),
+          spec: url.searchParams.get('spec'),
+          colorCode: url.searchParams.get('colorCode'),
+          inStock: url.searchParams.get('inStock'),
+        },
       ),
     })
     return
@@ -1297,7 +1296,12 @@ async function routeProtectedRequest(
   if (req.method === 'GET' && pathname === '/api/sales-returns/returnable') {
     requireAuth(req)
     const ledgerId = readOptionalNumber(url.searchParams.get('ledgerId')) ?? 0
-    sendJson(res, 200, { ok: true, data: prepareLedgerReturn(context.db, ledgerId, url.searchParams.get('code')) })
+    sendJson(res, 200, {
+      ok: true,
+      data: prepareLedgerReturn(
+        context.db, ledgerId, url.searchParams.get('code'), readOptionalNumber(url.searchParams.get('warehouseId')),
+      ),
+    })
     return
   }
 

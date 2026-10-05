@@ -1452,6 +1452,10 @@ export interface LedgerReturnableLine {
   goodsId: number
   code: string
   spec: string
+  /** 商品档案的品牌 */
+  brand: string
+  /** 退回仓库里该批次的库位，没记过是空串 */
+  location: string
   unit: string
   /** 只能退回卖出过的批次 */
   colorCode: string

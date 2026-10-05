@@ -1,14 +1,16 @@
 <script setup lang="ts">
 /**
- * 顶栏的「当前门店」（2026-10-05 多门店独立核算）。放在仓库切换器左边：先选门店，再选门店里的仓库。
- * 普通用户只有自己的门店，是不可点的标签；系统管理员门店多于一个时点开选，选了会整页刷新。
+ * 顶栏的「当前门店」（2026-10-05 多门店独立核算）。一个门店对应一个仓库，切门店就是切仓库，
+ * 仓库名放在提示里。普通用户只有自己的门店，是不可点的标签；系统管理员门店多于一个时点开选，选了会整页刷新。
  */
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useAppToast } from '../../composables/useAppToast'
 import { useCurrentStore } from '../../composables/useCurrentStore'
+import { useCurrentWarehouse } from '../../composables/useCurrentWarehouse'
 
 const appToast = useAppToast()
 const { stores, currentStoreId, currentStoreName, canSwitchStore, switchCurrentStore } = useCurrentStore()
+const { currentWarehouseName } = useCurrentWarehouse()
 
 const open = ref(false)
 const rootRef = ref<HTMLElement | null>(null)
@@ -45,7 +47,7 @@ onBeforeUnmount(() => {
     <button
       type="button" class="ss-trigger" :class="{ 'is-open': open }"
       :disabled="!canSwitchStore"
-      :title="canSwitchStore ? '切换门店：各门店独立核算，切换后整页刷新' : '当前门店：各门店的数据互相独立'"
+      :title="`${currentWarehouseName ? `仓库：${currentWarehouseName}。` : ''}${canSwitchStore ? '切换门店（连同仓库）后整页刷新' : '各门店的数据互相独立'}`"
       aria-haspopup="listbox" :aria-expanded="open"
       @click="open = !open"
     >

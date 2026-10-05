@@ -1,25 +1,24 @@
 /**
- * 当前仓库（2026-10-04 用户定）：仓库在顶栏**固定选定一次**，之后所有作业（盘点、销售出库 / 退货、
- * 采购入库审核）和查看（库存台账、进销存汇总、库存预警）都针对它，不再各页各选一个。
+ * 当前仓库。2026-10-05 用户定：**一个门店对应一个仓库**（渝北店 = 渝北仓库），切门店就是切仓库，
+ * 当前仓库永远是门店仓库（门店库里的默认仓库），不用也不能另选。所有作业（盘点、销售出库 / 退货、
+ * 采购入库审核）和查看（库存台账、进销存汇总、库存预警）都针对它。
  *
- * · 选择记在本机、按登录用户分开（localStorage）；没记过 / 记的仓库已停用 → 默认仓库 → 第一个。
- * · 模块级单例：所有组件共用同一份，顶栏切换后各页 watch `currentWarehouseId` 自己重载。
- * · 单据页的仓库只读显示。单据上已存的仓库（打开历史单据）以单据为准，不跟着当前仓库变。
- * · 切换保护：新建单据里已经录了明细时账面数 / 可用库存是按旧仓库取的，切过去就对不上了。
- *   这类页面用 `useWarehouseSwitchGuard` 登记，有未保存内容时顶栏拒绝切换并说明原因。
- * · 能切哪些仓库由后端决定（2026-10-05）：普通用户只有自己组织绑定的仓库，管理员是全部。
- *   一个都没有时 `noWarehouse` 为真，顶栏提示「未分配仓库」。管理员改了授权 / 停用了仓库，
- *   顶栏收到 stock 同步后调 `refreshWarehouses()`：当前仓库还能用就不动，不能用了才换。
+ * · 模块级单例：所有组件共用同一份。单据页的仓库只读显示；打开历史单据以单据上的仓库为准。
+ * · 过渡：门店库里还留着以前多建、没停用的仓库时，**只有系统管理员**能在顶栏临时切过去处理
+ *   （红冲、清结存），处理完到「仓库管理」停用；不记本机，刷新后回到门店仓库。
+ * · 切换保护：新建单据里已经录了明细时，`useWarehouseSwitchGuard` 登记的页面会拦下切换。
+ *   切门店（整页刷新）也走同一套保护。
+ * · 一个可用仓库都没有时 `noWarehouse` 为真，顶栏提示。仓库改名 / 停用后顶栏收到 stock 同步，
+ *   调 `refreshWarehouses()`：当前仓库还能用就不动，不能用了回到门店仓库。
  */
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { apiGet } from '../services/api'
 import { getAuthUser } from '../services/authSession'
-import { storeScopedKey } from '../services/storeSession'
 import type { Warehouse } from '../types'
 
 const warehouses = ref<Warehouse[]>([])
 const currentWarehouseId = ref(0)
-/** 已经成功问过后端（列表可能为空：组织没分配仓库） */
+/** 已经成功问过后端（列表可能为空） */
 const loaded = ref(false)
 let loadedForUserId: number | null = null
 let inflight: Promise<void> | null = null
@@ -28,25 +27,9 @@ let inflight: Promise<void> | null = null
 type SwitchGuard = () => string | false
 const guards = new Set<SwitchGuard>()
 
-// 仓库 id 各门店各一套（每个门店一个库），按「用户 + 门店」记
-const storageKey = (userId: number) => storeScopedKey(`pm.currentWarehouse.${userId}`)
-
-function readStored(userId: number): number {
-  try { return Number(localStorage.getItem(storageKey(userId))) || 0 } catch { return 0 }
-}
-
-function writeStored(userId: number, id: number) {
-  try { localStorage.setItem(storageKey(userId), String(id)) } catch { /* 存不下就下次回到默认仓库 */ }
-}
-
-function pickInitial(list: Warehouse[], userId: number): number {
-  const usable = list.filter(w => w.isActive)
-  const pool = usable.length ? usable : list
-  const stored = readStored(userId)
-  return pool.find(w => w.id === stored)?.id
-    ?? pool.find(w => w.isDefault)?.id
-    ?? pool[0]?.id
-    ?? 0
+/** 门店仓库：默认仓库，没有就第一个 */
+function storeWarehouseId(list: Warehouse[]): number {
+  return list.find(w => w.isDefault)?.id ?? list[0]?.id ?? 0
 }
 
 async function load(force = false) {
@@ -57,9 +40,9 @@ async function load(force = false) {
     inflight = apiGet<Warehouse[]>('/api/warehouses')
       .then(list => {
         warehouses.value = list
-        // 刷新时当前仓库还能用就不动；换了用户、或当前仓库被停用 / 取消授权才重新挑
+        // 刷新时当前仓库还能用就不动（管理员正在处理多余仓库）；换了用户、或它被停用了才回到门店仓库
         const keep = loadedForUserId === userId && list.some(w => w.id === currentWarehouseId.value)
-        if (!keep) currentWarehouseId.value = pickInitial(list, userId)
+        if (!keep) currentWarehouseId.value = storeWarehouseId(list)
         loadedForUserId = userId
         loaded.value = true
       })
@@ -83,7 +66,7 @@ export async function currentWarehouseParam(): Promise<number | undefined> {
   return (await ensureCurrentWarehouse()) || undefined
 }
 
-/** 重新问后端能用哪些仓库（管理员改了仓库 / 授权之后） */
+/** 重新问后端能用哪些仓库（管理员改名 / 停用仓库之后） */
 export async function refreshWarehouses() {
   await load(true)
 }
@@ -97,15 +80,14 @@ export function findSwitchBlocker(): string | null {
   return null
 }
 
-/** 切换当前仓库。被拦下时返回原因，成功返回 null */
+/** 管理员临时切到多余仓库处理（见文件头）。被拦下时返回原因，成功返回 null */
 export function switchCurrentWarehouse(id: number): string | null {
   if (id === currentWarehouseId.value) return null
+  if (!getAuthUser()?.isSystemAdmin) return '一个门店对应一个仓库，不能切换'
   if (!warehouses.value.some(w => w.id === id)) return '没有这个仓库'
   const blocked = findSwitchBlocker()
   if (blocked) return blocked
   currentWarehouseId.value = id
-  const userId = getAuthUser()?.id
-  if (userId != null) writeStored(userId, id)
   return null
 }
 
@@ -130,7 +112,9 @@ export function useCurrentWarehouse() {
     currentWarehouseId,
     currentWarehouse,
     currentWarehouseName: computed(() => currentWarehouse.value?.name ?? ''),
-    /** 后端答复过了，但这个账号一个仓库都不能用（组织没分配仓库） */
+    /** 门店里还留着多余的启用仓库，管理员可以临时切过去处理 */
+    canSwitchWarehouse: computed(() => Boolean(getAuthUser()?.isSystemAdmin) && warehouses.value.length > 1),
+    /** 后端答复过了，但当前门店一个可用仓库都没有 */
     noWarehouse: computed(() => loaded.value && warehouses.value.length === 0),
     refreshWarehouses,
     ensureCurrentWarehouse,

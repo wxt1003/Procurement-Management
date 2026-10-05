@@ -14,6 +14,7 @@ import { computed, ref, watch } from 'vue'
 import SalesPayPopover from './SalesPayPopover.vue'
 import { payDiff } from '../../domain/salesPresentation'
 import { formatMoney } from '../../utils/money'
+import { launchFireworks } from '../../utils/fireworks'
 
 const props = withDefaults(defineProps<{
   methods: string[]
@@ -69,9 +70,17 @@ function openPopover(event: Event) {
   payPopover.value?.show(event, event.currentTarget as HTMLElement, { method: method.value, paidCents: paidCents.value })
 }
 
+const cardRef = ref<HTMLElement | null>(null)
+
 function onPay(payload: { method: string; paidCents: number }) {
+  const firstTime = !method.value
   method.value = payload.method
   paidCents.value = payload.paidCents
+  // 从「未付款」确认成「已付款」才庆祝一下（改付款方式 / 金额不放），烟花从「已付款」按钮那里升起
+  if (firstTime && payload.method) {
+    const rect = cardRef.value?.querySelector('.k-paid')?.getBoundingClientRect()
+    launchFireworks(rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : undefined)
+  }
 }
 
 function markUnpaid() {
@@ -83,7 +92,7 @@ const paidDiff = computed(() => payDiff(paidCents.value, props.totalCents))
 </script>
 
 <template>
-  <div class="sd-side-card sc-card" :class="`is-${state}`">
+  <div ref="cardRef" class="sd-side-card sc-card" :class="`is-${state}`">
     <div class="sc-head"><span class="sd-lbl">收银台</span></div>
 
     <div class="sc-due">
@@ -110,7 +119,7 @@ const paidDiff = computed(() => payDiff(paidCents.value, props.totalCents))
     </div>
 
     <div v-if="mustPay && !idle && !method && !noMethods" class="sc-note is-warn">
-      散客单无法记录欠款：请点「{{ text.paid }}」选择付款方式并确认实收金额。客户要赊账的话，请先转为正式客户。
+      散客单无法记录欠款：请点「{{ text.paid }}」选择付款方式并确认实收金额。客户要赊账的话，请切到「客户开单」选客户。
     </div>
     <div v-else-if="noMethods && !idle" class="sc-note is-warn">
       还没有配置付款方式，请到「系统设置 › 系统字段管理」添加后再选「{{ text.paid }}」。

@@ -114,7 +114,7 @@ onBeforeUnmount(() => {
         <AppTopBar />
         <div v-if="noWarehouse" class="app-no-warehouse" role="alert">
           <FluentIcon name="warning" :size="14" />
-          <span>当前门店没有启用的仓库，库存、进货、销售的数据都看不到也不能操作。请联系管理员在「操作员管理 › 仓库管理」里启用。</span>
+          <span>当前门店没有可用的仓库，库存、进货、销售的数据都看不到也不能操作。请联系管理员。</span>
         </div>
         <div class="main-viewport">
           <router-view v-slot="{ Component }">

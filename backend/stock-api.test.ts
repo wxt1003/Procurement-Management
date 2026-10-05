@@ -447,19 +447,22 @@ async function main() {
     assert.ok(!(await readOk(await fetch(`${base}/api/goods`, { headers: adminHeaders }), '渝北店商品')).data
       .some((g: { code: string }) => g.code === 'YD-001'), '渝北店看不到鱼洞店的商品')
 
-    // 仓库管理作用于当前门店
-    await readOk(await fetch(`${base}/api/admin/warehouses`, {
+    // 一店一仓：每个门店只有自己的仓库，不能新增；改名只改当前门店的
+    const addWarehouse = await fetch(`${base}/api/admin/warehouses`, {
       method: 'POST', headers: branchHeaders, body: JSON.stringify({ name: '鱼洞二仓' }),
-    }), '鱼洞店新增仓库')
-    assert.equal((await readOk(await fetch(`${base}/api/warehouses`, { headers: branchStaffHeaders }), '鱼洞店仓库')).data.length, 2)
-    assert.equal((await readOk(await fetch(`${base}/api/warehouses`, { headers: adminHeaders }), '渝北店仓库')).data.length, 1,
-      '渝北店的仓库不受影响')
+    })
+    assert.equal(addWarehouse.status, 404, '不能新增仓库')
+    await readOk(await fetch(`${base}/api/admin/warehouses/${branchWarehouses.data[0].id}`, {
+      method: 'PUT', headers: branchHeaders, body: JSON.stringify({ name: '鱼洞总仓' }),
+    }), '鱼洞店仓库改名')
+    assert.deepEqual((await readOk(await fetch(`${base}/api/warehouses`, { headers: adminHeaders }), '渝北店仓库')).data
+      .map((w: { id: number }) => w.id), [warehouseId], '渝北店的仓库不受影响')
     const staffAdminList = await readResponse(await fetch(`${base}/api/admin/warehouses`, { headers: branchStaffHeaders }))
     assert.equal(staffAdminList.error?.code, 'FORBIDDEN', '仓库管理只给系统管理员')
     const stopDefault = await readResponse(await fetch(`${base}/api/admin/warehouses/${warehouseId}`, {
       method: 'PUT', headers: adminHeaders, body: JSON.stringify({ isActive: false }),
     }))
-    assert.match(String(stopDefault.error?.message), /默认仓库不能停用/)
+    assert.match(String(stopDefault.error?.message), /门店仓库不能停用/)
 
     const dropBranch = await readResponse(await fetch(`${base}/api/organizations/${branchId}`, {
       method: 'DELETE', headers: adminHeaders,

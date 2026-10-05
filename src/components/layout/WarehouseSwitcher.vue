@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * 顶栏的「当前仓库」切换器。只有一个仓库时是不可点的标签；多个仓库时点开选。
- * 单据里有未保存内容时 switchCurrentWarehouse 会拦下并给原因，这里用提示告诉用户。
- * 只列当前门店启用中的仓库（每个门店一个库，仓库属于门店）；一个都没有时显示「没有可用仓库」。
- * 管理员改了仓库会触发 stock 同步，这里跟着重取列表。
+ * 顶栏的仓库提示。一个门店对应一个仓库（2026-10-05），门店名就代表仓库，平时这里什么都不显示。
+ * · 门店一个可用仓库都没有：显示「没有可用仓库」。
+ * · 过渡：门店库里还留着以前多建的仓库时，只给系统管理员显示切换器，临时切过去红冲 / 清结存，
+ *   处理完到「仓库管理」停用，切换器随之消失。单据有未保存内容时 switchCurrentWarehouse 会拦下。
+ * 管理员改名 / 停用仓库会触发 stock 同步，这里跟着重取列表。
  */
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useAppToast } from '../../composables/useAppToast'
@@ -12,7 +13,8 @@ import { useDataSyncRefresh } from '../../composables/useDataSyncRefresh'
 
 const appToast = useAppToast()
 const {
-  warehouses, currentWarehouseId, currentWarehouseName, noWarehouse, switchCurrentWarehouse, refreshWarehouses,
+  warehouses, currentWarehouseId, currentWarehouseName, canSwitchWarehouse, noWarehouse,
+  switchCurrentWarehouse, refreshWarehouses,
 } = useCurrentWarehouse()
 useDataSyncRefresh(['stock'], refreshWarehouses)
 
@@ -49,32 +51,32 @@ onBeforeUnmount(() => {
 <template>
   <span
     v-if="noWarehouse" class="ws-none"
-    title="当前门店没有启用的仓库，库存、进货、销售都用不了。请联系管理员在「操作员管理 › 仓库管理」里启用"
+    title="当前门店没有可用的仓库，库存、进货、销售都用不了。请联系管理员"
   >
     <FluentIcon name="warning" :size="13" />
     <span>没有可用仓库</span>
   </span>
-  <div v-else-if="currentWarehouseName" ref="rootRef" class="ws-root">
+  <div v-else-if="canSwitchWarehouse && currentWarehouseName" ref="rootRef" class="ws-root">
     <button
       type="button" class="ws-trigger" :class="{ 'is-open': open }"
-      :disabled="warehouses.length < 2"
-      :title="warehouses.length < 2 ? '当前作业仓库' : '切换当前作业仓库：盘点、开单、入库审核和库存查看都按它走'"
+      title="门店里还有以前多建的仓库：切过去处理完结存后，到「操作员管理 › 仓库管理」停用"
       aria-haspopup="listbox" :aria-expanded="open"
       @click="open = !open"
     >
       <FluentIcon name="box" :size="13" />
       <span class="ws-name">{{ currentWarehouseName }}</span>
-      <FluentIcon v-if="warehouses.length > 1" name="chevron-down" :size="11" class="ws-caret" />
+      <FluentIcon name="chevron-down" :size="11" class="ws-caret" />
     </button>
 
     <div v-if="open" class="ws-menu" role="listbox" aria-label="选择当前仓库">
+      <div class="ws-head">一个门店只能有一个仓库。多出来的仓库处理完结存后请停用</div>
       <button
         v-for="w in warehouses" :key="w.id" type="button" class="ws-item" role="option"
         :class="{ 'is-selected': w.id === currentWarehouseId }" :aria-selected="w.id === currentWarehouseId"
         @click="pick(w.id)"
       >
         <span class="ws-label">{{ w.name }}</span>
-        <span v-if="!w.isActive" class="ws-off">已停用</span>
+        <span v-if="w.isDefault" class="ws-tag">门店仓库</span>
         <FluentIcon v-if="w.id === currentWarehouseId" name="checkmark" :size="13" class="ws-check" />
       </button>
     </div>
@@ -115,8 +117,7 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   cursor: pointer;
 }
-.ws-trigger:disabled { cursor: default; }
-.ws-trigger:not(:disabled):hover,
+.ws-trigger:hover,
 .ws-trigger.is-open { border-color: var(--fui-brand); }
 .ws-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 .ws-caret { opacity: .7; }
@@ -126,13 +127,14 @@ onBeforeUnmount(() => {
   top: calc(100% + 6px);
   right: 0;
   z-index: 60;
-  min-width: 160px;
+  width: 240px;
   padding: 4px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-1);
   box-shadow: var(--fui-shadow-flyout);
 }
+.ws-head { padding: 6px 10px 4px; font-size: var(--fui-fs-xs); line-height: 1.5; color: var(--fui-text-3); }
 .ws-item {
   width: 100%;
   height: 32px;
@@ -152,6 +154,6 @@ onBeforeUnmount(() => {
 .ws-item:hover { background: var(--fui-neutral-hover); }
 .ws-item.is-selected { color: var(--fui-brand); font-weight: 600; }
 .ws-label { flex: 1; white-space: nowrap; }
-.ws-off { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.ws-tag { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 .ws-check { color: var(--fui-brand); }
 </style>

@@ -53,6 +53,7 @@ import {
   setUserPermissions,
   updatePurchase,
   updatePurchaseOrder,
+  updateWarehouse,
   type AppDatabase,
 } from './db'
 import { backfillPurchaseWarehouse } from './db/migrations'
@@ -673,6 +674,15 @@ try {
   database.prepare('UPDATE purchase_records SET warehouse_id = 0 WHERE id = ?').run(defaultRecord.id)
   backfillPurchaseWarehouse(database)
   assert.equal(recordById(database, defaultRecord.id).warehouseId, warehouseId, '老数据补成默认仓库')
+
+  // 一店一仓（2026-10-05）：门店仓库不能停用；以前多建的仓库清空后停用，停用后不能再启用
+  expectError(() => updateWarehouse(database, warehouseId, { isActive: false }), '门店仓库不能停用')
+  expectError(() => updateWarehouse(database, otherWarehouseId, { isActive: false }), '批次还有结存')
+  const spareId = Number(database.prepare(
+    "INSERT INTO warehouses (name, is_default, is_active, created_at) VALUES ('测试三仓', 0, 1, '2026-10-05 00:00:00')",
+  ).run().lastInsertRowid)
+  assert.equal(updateWarehouse(database, spareId, { isActive: false }).isActive, false, '空的多余仓库可以停用')
+  expectError(() => updateWarehouse(database, spareId, { isActive: true }), '停用的仓库不能再启用')
 
   console.log('M2 采购入库审核流测试通过')
 } finally {

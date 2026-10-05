@@ -358,6 +358,12 @@ try {
   assert.equal(options[0].code, '84301')
   assert.equal(options[0].priceSource, 'TIER', '搜索结果应带上取价来源')
   assert.equal(searchSalesGoods(database, '', liCustomer.id).length, 0, '空关键字不该返回全表')
+  // 高级搜索：不填编号也能按别的条件查；条件取交集；一个条件都没填仍不返回全表
+  const bySpec = searchSalesGoods(database, '', liCustomer.id, warehouseId, { spec: options[0].spec })
+  assert.ok(bySpec.some(o => o.code === '84301'), '只按规格也能查到')
+  assert.equal(searchSalesGoods(database, '84301', liCustomer.id, warehouseId, { brand: '不存在的品牌' }).length, 0, '条件取交集')
+  assert.ok(searchSalesGoods(database, '', liCustomer.id, warehouseId, { inStock: '1' }).every(o => o.availableQty > 0), '只看有库存')
+  assert.equal(searchSalesGoods(database, '', liCustomer.id, warehouseId, {}).length, 0, '没填条件不返回全表')
 
   console.log('M3 销售出库单与取价测试通过')
 } finally {

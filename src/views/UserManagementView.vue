@@ -198,7 +198,7 @@ onMounted(() => fetchUsers())
       </div>
 
       <div class="fui-header-actions">
-        <Button severity="secondary" outlined title="当前门店的仓库：新增、改名、设默认、停用" @click="showWarehouseModal = true">
+        <Button severity="secondary" outlined title="当前门店的仓库：一个门店对应一个仓库，可以改名" @click="showWarehouseModal = true">
           <FluentIcon name="box" :size="14" />
           <span>仓库管理</span>
         </Button>

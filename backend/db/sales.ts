@@ -993,15 +993,42 @@ export function getWalkInLedger(db: AppDatabase): SalesLedgerOption {
  * **零结存也返回，但标出来**——开单员需要知道「这个色号有过但卖完了」，
  * 隐藏会让他以为从来没进过货。
  */
+/** 高级搜索的过滤条件：都是「含这段文字」，彼此取交集；至少填一项才会查 */
+export interface SalesGoodsFilters {
+  brand?: unknown
+  supplier?: unknown
+  spec?: unknown
+  colorCode?: unknown
+  /** 只看当前仓库有结存的批次 */
+  inStock?: unknown
+}
+
 export function searchSalesGoods(
   db: AppDatabase,
   code: unknown,
   customerId?: number,
   warehouseId?: number,
+  filters: SalesGoodsFilters = {},
 ): SalesGoodsOption[] {
-  const keyword = String(code ?? '').trim()
-  if (!keyword) return []
+  const text = (value: unknown) => String(value ?? '').trim()
+  const keyword = text(code)
+  const brand = text(filters.brand)
+  const supplier = text(filters.supplier)
+  const spec = text(filters.spec)
+  const color = text(filters.colorCode)
+  const inStock = filters.inStock === true || filters.inStock === '1'
+  const advanced = Boolean(brand || supplier || spec || color || inStock)
+  if (!keyword && !advanced) return []
   const wh = readPositiveNumber(warehouseId) ?? getDefaultWarehouseId(db)
+
+  const where: string[] = []
+  const params: unknown[] = [wh]
+  if (keyword) { where.push('g.code LIKE ?'); params.push(`%${keyword}%`) }
+  if (brand) { where.push('g.brand LIKE ?'); params.push(`%${brand}%`) }
+  if (supplier) { where.push('s.name LIKE ?'); params.push(`%${supplier}%`) }
+  if (spec) { where.push('g.spec LIKE ?'); params.push(`%${spec}%`) }
+  if (color) { where.push('b.color_code LIKE ?'); params.push(`%${color}%`) }
+  if (inStock) where.push('b.qty > 0')
 
   const rows = db.prepare(`
     SELECT g.id AS goods_id, g.code, g.brand, g.spec, g.unit, COALESCE(s.name, '') AS supplier_name,
@@ -1011,10 +1038,10 @@ export function searchSalesGoods(
     LEFT JOIN stock_balances b ON b.goods_id = g.id AND b.warehouse_id = ?
     LEFT JOIN stock_batch_locations l
       ON l.goods_id = b.goods_id AND l.color_code = b.color_code AND l.warehouse_id = b.warehouse_id
-    WHERE g.code LIKE ?
+    ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
     ORDER BY g.code, (b.qty IS NULL), b.qty DESC
-    LIMIT 60
-  `).all(wh, `%${keyword}%`) as Record<string, unknown>[]
+    LIMIT ${advanced ? 200 : 60}
+  `).all(...params) as Record<string, unknown>[]
 
   // 取价按 (客户, 编号) 一次算好，同一编号的多个色号共用——色号不影响定价
   const priceCache = new Map<number, ReturnType<typeof resolvePrice>>()

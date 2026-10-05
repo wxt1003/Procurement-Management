@@ -17,7 +17,7 @@
 }
 
 .sd-nav {
-  max-width: 1240px;
+  max-width: 1440px;
   margin: 0 auto 12px;
   display: flex;
   align-items: center;
@@ -53,7 +53,7 @@
 }
 
 .sd-layout {
-  max-width: 1240px;
+  max-width: 1440px;
   margin: 0 auto;
   display: grid;
   grid-template-columns: 230px minmax(0, 1fr);
@@ -231,7 +231,7 @@
 .sd-input:disabled { background: var(--fui-neutral-bg-3); color: var(--fui-text-disabled); }
 .sd-input.tnum { font-family: var(--fui-font-number); }
 
-/* ── 表格：窗口窄时横向滚动，不把「品牌 / 规格」列挤没 ── */
+/* ── 表格：窗口窄时横向滚动，不把「规格 / 品牌」列挤没 ── */
 .sd-table-scroll { overflow-x: auto; }
 .sd-table { width: 100%; min-width: 860px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--fui-fs-base); }
 .sd-table th {

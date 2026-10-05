@@ -1,20 +1,22 @@
 <script setup lang="ts">
 /**
- * 出库单明细录入：顶部录入条 + 可编辑明细表。
+ * 出库单明细录入：顶部一个编号搜索框 + 可编辑明细表。
  *
+ * · 输入编号回车：唯一命中直接加一行（数量默认 1，光标落在这一行的数量框上），多个色号列出来挑一个。
+ *   数量、单价都在明细行里直接改，不再有单独的数量 / 单价 / 加入明细。
  * · **色号即批次**。库存维度是 (编号, 色号, 仓库)，选商品时连色号一起选，
  *   候选里直接显示每个色号的库位、单价和可用量，录单员不用另开库存页。
- * · **取价来源只在录入条的「识别结果」里显示**（客户价位、该客最近价；全局最近价不标，只是兜底，
- *   标出来反而让人以为有依据）。明细表的单价列不放来源标签。手改单价只影响本单，来源仍转「手填」并落库。
+ * · 系统没查到价的商品，单价先放 0 并提示去行里填；取价来源（客户价位、该客最近价）放在单价框的悬停提示里。
+ *   手改单价只影响本单，来源转「手填」并落库。
  * · 明细表不单列「可用」：超量时数量框标红、悬停看可用量，页头提示条统一列出。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import Button from 'primevue/button'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { searchSalesGoods } from '../../services/salesService'
 import { useAppToast } from '../../composables/useAppToast'
 import { formatMoney } from '../../utils/money'
 import { lineCents, type SalesDraftItem } from './salesDraft'
-import type { PriceSource, SalesGoodsOption } from '../../types'
+import type { SalesGoodsOption } from '../../types'
+import SalesGoodsAdvancedSearch from './SalesGoodsAdvancedSearch.vue'
 import { useColorLabel } from '../../composables/useColorLabel'
 
 const { colorLabel } = useColorLabel()
@@ -28,53 +30,47 @@ const items = defineModel<SalesDraftItem[]>({ required: true })
 
 const appToast = useAppToast()
 
-const entry = reactive({ code: '', qty: '', price: '' })
+const code = ref('')
+/** 搜到的全部候选；页面上显示的见 shownOptions（可能隐藏了可用量为 0 的） */
 const options = ref<SalesGoodsOption[]>([])
-const picked = ref<SalesGoodsOption | null>(null)
-const miss = ref(false)
-const searching = ref(false)
-/** 手改过单价：不再被取价覆盖，来源转 MANUAL */
-const priceTouched = ref(false)
 const codeRef = ref<HTMLInputElement | null>(null)
 const popRef = ref<HTMLElement | null>(null)
-const qtyRef = ref<HTMLInputElement | null>(null)
-
-const canAdd = computed(() => Boolean(picked.value) && Number(entry.qty) > 0)
-
-function resetPick() {
-  picked.value = null
-  options.value = []
-  miss.value = false
-  priceTouched.value = false
+const tableRef = ref<HTMLElement | null>(null)
+const advancedVisible = ref(false)
+/**
+ * 候选里隐藏可用量为 0 的批次。开单时一直生效：记在本机，换单、刷新都保留；
+ * 模块级共用一份，同时开着几个编辑器也一致。
+ */
+const HIDE_ZERO_KEY = 'pm.sales.hideZeroStock'
+const hideZeroStock = ref(readHideZero())
+function readHideZero() {
+  try { return localStorage.getItem(HIDE_ZERO_KEY) === '1' } catch { return false }
 }
+const shownOptions = computed(() => hideZeroStock.value ? options.value.filter(option => option.availableQty > 0) : options.value)
+watch(hideZeroStock, on => {
+  try { localStorage.setItem(HIDE_ZERO_KEY, on ? '1' : '0') } catch { /* 存不下下次回到默认 */ }
+})
+const advancedCode = ref('')
 
-function clearEntry() {
-  entry.code = ''
-  entry.qty = ''
-  entry.price = ''
-  resetPick()
-}
-
-/** 回车识别编号：唯一命中直接选中，多个色号列出来挑，一个都没有就地提示 */
+/** 回车识别编号：唯一命中直接加行，多个色号列出来挑，一个都没有就地提示 */
 async function recognize() {
-  const code = entry.code.trim()
-  resetPick()
-  if (!code) return
+  const keyword = code.value.trim()
+  options.value = []
+  if (!keyword) return
   if (!props.customerId) {
     appToast.warn('请先选择客户', '单价要按客户取，先选客户再录商品', 2500)
     return
   }
-  searching.value = true
   try {
-    const results = await searchSalesGoods(code, props.customerId, props.warehouseId)
-    if (results.length === 1) pick(results[0])
-    // 等结果回来的这会儿人已经点到别处去了：不再弹一个没人要的列表（回车可以重新识别）
-    else if (results.length > 1) options.value = document.activeElement === codeRef.value ? results : []
-    else miss.value = true
+    const results = await searchSalesGoods(keyword, props.customerId, props.warehouseId)
+    const shown = hideZeroStock.value ? results.filter(option => option.availableQty > 0) : results
+    if (shown.length === 1) pick(shown[0])
+    // 等结果回来的这会儿人已经点到别处去了：不再弹一个没人要的列表（回车可以重新识别）。
+    // 过滤后一个都不剩也弹出来（列表里说明原因，底部能取消隐藏）
+    else if (results.length) options.value = document.activeElement === codeRef.value ? results : []
+    else appToast.warn('没有匹配的编号', keyword, 2500)
   } catch (err) {
     appToast.error('搜索失败', err)
-  } finally {
-    searching.value = false
   }
 }
 
@@ -92,8 +88,8 @@ function placePop() {
   const flip = below < 160 && above > below
   const maxHeight = Math.max(120, Math.min(360, flip ? above : below))
   popStyle.value = {
-    // 窄屏放不下 620px 就往左靠，不伸出窗口右边
-    left: `${Math.round(Math.max(8, Math.min(rect.left, window.innerWidth - 620 - 12)))}px`,
+    // 窄屏放不下 692px 就往左靠，不伸出窗口右边
+    left: `${Math.round(Math.max(8, Math.min(rect.left, window.innerWidth - 692 - 12)))}px`,
     maxHeight: `${Math.round(maxHeight)}px`,
     ...(flip ? { bottom: `${Math.round(window.innerHeight - rect.top + 2)}px` } : { top: `${Math.round(rect.bottom + 2)}px` }),
   }
@@ -119,65 +115,47 @@ function brandSupplier(option: SalesGoodsOption) {
   return [option.brand, option.supplierName].filter(Boolean).join(' · ') || '—'
 }
 
-function pick(option: SalesGoodsOption) {
-  picked.value = option
-  options.value = []
-  entry.code = option.code
-  miss.value = false
-  priceTouched.value = false
-  // 取不到价就留空手填——**不兜底成 0**，0 是合法价格（赠品），得和「没查到价」分开
-  entry.price = option.priceCents == null ? '' : (option.priceCents / 100).toFixed(2)
-  void nextTick(() => qtyRef.value?.focus())
+const rowKey = (goodsId: number, colorCode: string) => `${goodsId}|${colorCode}`
+
+/** 把光标放到某一行的数量 / 单价框上（并选中里面的内容，直接打字就是覆盖） */
+async function focusRow(goodsId: number, colorCode: string, field: 'qty' | 'price') {
+  await nextTick()
+  const row = [...(tableRef.value?.querySelectorAll<HTMLElement>('tr[data-row]') ?? [])]
+    .find(el => el.dataset.row === rowKey(goodsId, colorCode))
+  const input = row?.querySelector<HTMLInputElement>(`.${field}-input`)
+  input?.focus()
+  input?.select()
 }
 
-function add() {
-  const option = picked.value
-  if (!option) {
-    void recognize()
-    return
-  }
-  const qty = Number(entry.qty)
-  if (!Number.isFinite(qty) || qty <= 0) {
-    appToast.warn('数量无效', '需要是大于 0 的数字', 2500)
-    void nextTick(() => qtyRef.value?.focus())
-    return
-  }
-  if (entry.price.trim() === '') {
-    appToast.warn('请填写单价', '系统没查到这个编号对该客户的价，需要手填', 3000)
-    return
-  }
-  const price = Number(entry.price)
-  if (!Number.isFinite(price) || price < 0) {
-    appToast.warn('单价无效', '不能为负数', 2500)
-    return
-  }
-
-  const manual = priceTouched.value || option.priceCents == null
-  const source: PriceSource = manual ? 'MANUAL' : option.priceSource
-  const note = manual ? '' : option.priceSourceNote
+/** 选中一个商品 = 直接加一行（数量默认 1，由用户在行里改） */
+function pick(option: SalesGoodsOption) {
+  options.value = []
+  code.value = ''
   const existing = items.value.find(item => item.goodsId === option.goodsId && item.colorCode === option.colorCode)
   if (existing) {
-    // 同一 (编号, 色号) 覆盖而不是新增：后端有唯一约束
-    Object.assign(existing, { qty, price, priceSource: source, priceSourceNote: note })
-    appToast.info('已更新该行', `${option.code} / 色号 ${colorLabel(option.colorCode)}`, 2000)
-  } else {
-    items.value.push({
-      goodsId: option.goodsId,
-      code: option.code,
-      spec: [option.brand, option.spec].filter(Boolean).join(' '),
-      colorCode: option.colorCode,
-      unit: option.unit,
-      qty,
-      price,
-      priceSource: source,
-      priceSourceNote: note,
-      remark: '',
-      availableQty: option.availableQty,
-      location: option.location,
-    })
+    // 同一 (编号, 色号) 只留一行：后端有唯一约束
+    appToast.info('这个商品已经在明细里', `${option.code} / 色号 ${colorLabel(option.colorCode)}，直接改数量`, 2000)
+    void focusRow(existing.goodsId, existing.colorCode, 'qty')
+    return
   }
-  clearEntry()
-  void nextTick(() => codeRef.value?.focus())
+  // 取不到价就先放 0、来源转手填，并提示去行里填——0 是合法价格（赠品），所以要明确提醒
+  const noPrice = option.priceCents == null
+  items.value.push({
+    goodsId: option.goodsId,
+    code: option.code,
+    spec: [option.spec, option.brand].filter(Boolean).join(' '),
+    colorCode: option.colorCode,
+    unit: option.unit,
+    qty: 1,
+    price: noPrice ? 0 : option.priceCents! / 100,
+    priceSource: noPrice ? 'MANUAL' : option.priceSource,
+    priceSourceNote: noPrice ? '' : option.priceSourceNote,
+    remark: '',
+    availableQty: option.availableQty,
+    location: option.location,
+  })
+  if (noPrice) appToast.warn('没有这个编号对该客户的价', `${option.code}：请在明细行里填写单价`, 3500)
+  void focusRow(option.goodsId, option.colorCode, 'qty')
 }
 
 function setQty(item: SalesDraftItem, raw: string) {
@@ -206,6 +184,30 @@ function remove(index: number) {
   items.value.splice(index, 1)
 }
 
+/** 候选列表尾部的「高级搜索」：把已输入的编号带进去 */
+function openAdvanced() {
+  advancedCode.value = code.value
+  options.value = []
+  advancedVisible.value = true
+}
+
+function pickFromAdvanced(option: SalesGoodsOption) {
+  advancedVisible.value = false
+  pick(option)
+}
+
+/** 回车链：数量 → 单价 → 备注 → 回到编号框继续录下一个。在当前行里找下一个框 */
+function enterTo(event: KeyboardEvent, next: 'price' | 'remark' | 'code') {
+  event.preventDefault()
+  if (next === 'code') {
+    codeRef.value?.focus()
+    return
+  }
+  const input = (event.target as HTMLElement).closest('tr')?.querySelector<HTMLInputElement>(`.${next}-input`)
+  input?.focus()
+  input?.select()
+}
+
 function focusCode() {
   codeRef.value?.focus()
 }
@@ -214,17 +216,16 @@ defineExpose({ focusCode })
 </script>
 
 <template>
-  <section>
+  <section class="items-section">
     <div class="sd-sec-head">
       <span>出库明细</span>
-      <span class="sd-hint">扫码或输入编号回车 → 填数量回车，连续录入</span>
     </div>
 
     <div class="entry-strip">
       <div class="sd-field entry-code">
-        <label>商品编号</label>
+        <label>编号</label>
         <input
-          ref="codeRef" v-model="entry.code" class="sd-input tnum" placeholder="扫码 / 输入编号回车"
+          ref="codeRef" v-model="code" class="sd-input tnum" placeholder=""
           @keydown.enter.prevent="recognize" @keydown.esc="options = []"
           @blur="closeOptionsUnlessInside(($event as FocusEvent).relatedTarget)"
         >
@@ -234,12 +235,13 @@ defineExpose({ focusCode })
           @mousedown.prevent @focusout="closeOptionsUnlessInside(($event as FocusEvent).relatedTarget)"
         >
           <div class="entry-pop-head">
-            <span>编号匹配到 {{ options.length }} 个色号，点选一个</span>
-            <span>品牌 · 供货商</span>
+            <span>匹配到 {{ shownOptions.length }} 个编号，点选填充到行。</span>
             <span class="entry-opt-side">库位 · 单价 · 可用量</span>
+            <span>品牌 · 供货商</span>
           </div>
+          <div v-if="!shownOptions.length" class="entry-pop-empty">匹配到的商品可用量都是 0，已隐藏；取消下面的勾选可以看到它们</div>
           <button
-            v-for="option in options" :key="`${option.goodsId}|${option.colorCode}`"
+            v-for="option in shownOptions" :key="`${option.goodsId}|${option.colorCode}`"
             type="button" class="entry-opt" @click="pick(option)"
           >
             <span class="entry-opt-main">
@@ -247,69 +249,41 @@ defineExpose({ focusCode })
               <span class="strong tnum">{{ option.code }}</span>
               <span class="muted">{{ option.spec }}</span>
             </span>
-            <span class="entry-opt-cell" :title="brandSupplier(option)">{{ brandSupplier(option) }}</span>
             <span class="entry-opt-side">
               <span v-if="option.location" class="sd-loc">{{ option.location }}</span>
               <span v-else class="sd-loc-none">未记库位</span>
-              <span class="tnum strong">{{ option.priceCents == null ? '无参考价' : `¥${formatMoney(option.priceCents / 100)}` }}</span>
-              <span class="tnum" :class="option.availableQty > 0 ? 'muted' : 'is-err-text'">{{ option.availableQty }} {{ option.unit }}</span>
+              <span class="tnum">{{ option.priceCents == null ? '无参考价' : `¥${formatMoney(option.priceCents / 100)}` }}</span>
+              <span class="tnum entry-opt-qty" :class="option.availableQty > 0 ? 'strong' : 'is-err-text'">{{ option.availableQty }} {{ option.unit }}</span>
             </span>
+            <span class="entry-opt-cell" :title="brandSupplier(option)">{{ brandSupplier(option) }}</span>
           </button>
+          <div class="entry-pop-foot">
+            <label class="entry-hide-zero">
+              <input v-model="hideZeroStock" type="checkbox"> 隐藏可用量为 0 的商品
+            </label>
+            <button type="button" class="entry-adv" @click="openAdvanced">
+              <FluentIcon name="search" :size="13" />
+              <span>高级搜索</span>
+            </button>
+          </div>
         </div>
       </div>
-      <div class="sd-field entry-result">
-        <label>识别结果</label>
-        <div class="entry-picked" :class="{ 'is-empty': !picked }">
-          <template v-if="picked">
-            <span class="strong tnum">{{ picked.code }}</span>
-            <span class="sd-batch" :class="{ 'is-df': picked.colorCode === 'DF' }">{{ colorLabel(picked.colorCode) }}</span>
-            <span v-if="picked.location" class="sd-loc">{{ picked.location }}</span>
-            <span :class="picked.availableQty > 0 ? 'muted' : 'is-err-text'">可用 {{ picked.availableQty }} {{ picked.unit }}</span>
-            <span v-if="picked.priceSourceNote && picked.priceSource !== 'LAST_GLOBAL'" class="sd-chip" :class="{ 'is-tier': picked.priceSource === 'TIER' }">
-              {{ picked.priceSourceNote }}
-            </span>
-          </template>
-          <span v-else-if="searching"><FluentIcon name="sync" :size="12" class="spin" /> 查找中…</span>
-          <span v-else-if="miss" class="is-err-text">没有匹配的编号</span>
-          <span v-else>回车识别编号</span>
-        </div>
-      </div>
-      <div class="sd-field entry-qty">
-        <label>数量</label>
-        <input
-          ref="qtyRef" v-model="entry.qty" class="sd-input tnum" :disabled="!picked" placeholder="0"
-          @keydown.enter.prevent="add"
-        >
-      </div>
-      <div class="sd-field entry-price">
-        <label>单价（元）</label>
-        <input
-          v-model="entry.price" class="sd-input tnum" :disabled="!picked" placeholder="0.00"
-          @input="priceTouched = true" @keydown.enter.prevent="add"
-        >
-      </div>
-      <div class="sd-field">
-        <label>&nbsp;</label>
-        <Button size="small" class="entry-add" :disabled="!canAdd" @click="add">
-          <FluentIcon name="add" :size="13" />
-          <span>加入明细</span>
-        </Button>
-      </div>
+      <span class="sd-hint">输入编号回车，选择相应商品；数量、单价在行里修改</span>
     </div>
 
-    <div class="sd-table-scroll"><table class="sd-table">
+    <div ref="tableRef" class="sd-table-scroll"><table class="sd-table">
       <colgroup>
-        <col style="width: 40px"><col style="width: 92px"><col><col style="width: 56px"><col style="width: 76px">
-        <col style="width: 124px"><col style="width: 170px"><col style="width: 100px"><col style="width: 120px"><col style="width: 40px">
+        <col style="width: 40px"><col style="width: 132px"><col><col style="width: 56px"><col style="width: 76px">
+        <col style="width: 124px"><col style="width: 170px"><col style="width: 100px"><col style="width: 240px"><col style="width: 40px">
       </colgroup>
       <thead>
         <tr>
-          <th class="num">#</th><th>编号</th><th>品牌 / 规格</th><th>色号</th><th>库位</th>
+          <th class="num">#</th><th>编号</th><th>规格 / 品牌</th><th>色号</th><th>库位</th>
           <th class="num">数量</th><th class="num">单价</th><th class="num">金额</th><th>备注</th><th />
         </tr>
       </thead>
       <tbody>
-        <tr v-for="(item, index) in items" :key="`${item.goodsId}|${item.colorCode}`">
+        <tr v-for="(item, index) in items" :key="rowKey(item.goodsId, item.colorCode)" :data-row="rowKey(item.goodsId, item.colorCode)">
           <td class="num muted">{{ index + 1 }}</td>
           <td class="strong tnum">{{ item.code }}</td>
           <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
@@ -320,7 +294,8 @@ defineExpose({ focusCode })
           </td>
           <td class="num">
             <input
-              class="sd-cell-input" :class="{ 'is-err': item.qty > item.availableQty }"
+              class="sd-cell-input qty-input" :class="{ 'is-err': item.qty > item.availableQty }"
+              @keydown.enter="enterTo($event, 'price')"
               :value="item.qty" :title="item.qty > item.availableQty ? `超出可用库存（可用 ${item.availableQty}）` : undefined"
               @change="setQty(item, ($event.target as HTMLInputElement).value); ($event.target as HTMLInputElement).value = String(item.qty)"
             >
@@ -329,14 +304,16 @@ defineExpose({ focusCode })
           <td class="num">
             <span class="sd-price">
               <input
-                class="sd-cell-input" :value="item.price.toFixed(2)"
+                class="sd-cell-input price-input" :value="item.price.toFixed(2)"
+                @keydown.enter="enterTo($event, 'remark')"
+                :title="item.priceSourceNote && item.priceSource !== 'LAST_GLOBAL' ? item.priceSourceNote : undefined"
                 @change="setPrice(item, ($event.target as HTMLInputElement).value); ($event.target as HTMLInputElement).value = item.price.toFixed(2)"
               >
             </span>
           </td>
           <td class="num strong">¥{{ formatMoney(lineCents(item) / 100) }}</td>
           <td>
-            <input v-model.trim="item.remark" class="sd-cell-input is-text" placeholder="—" maxlength="100">
+            <input v-model.trim="item.remark" class="sd-cell-input is-text remark-input" @keydown.enter="enterTo($event, 'code')" placeholder="" maxlength="100">
           </td>
           <td class="ctr">
             <button type="button" class="row-remove" title="删除这一行" @click="remove(index)">
@@ -349,44 +326,32 @@ defineExpose({ focusCode })
         </tr>
       </tbody>
     </table></div>
+
+    <SalesGoodsAdvancedSearch
+      :visible="advancedVisible" :customer-id="customerId" :warehouse-id="warehouseId" :initial-code="advancedCode"
+      @close="advancedVisible = false" @pick="pickFromAdvanced"
+    />
   </section>
 </template>
 
 <style scoped src="./sales-doc.css"></style>
 <style scoped>
+.items-section { border-top: 1px solid var(--fui-stroke-subtle); }
+.items-section .sd-sec-head { border-bottom: none; }
 .entry-strip {
   position: relative;
   padding: 12px 24px;
   display: flex;
   align-items: flex-end;
   gap: 10px;
-  border-bottom: 1px solid var(--fui-stroke-subtle);
 }
-.entry-code { width: 170px; }
-.entry-result { flex: 1; }
-.entry-qty { width: 100px; }
-.entry-price { width: 110px; }
-.entry-add { height: 32px; }
-.entry-picked {
-  height: 32px;
-  min-width: 240px;
-  padding: 0 10px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow: hidden;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-2);
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-.entry-picked.is-empty { border-style: dashed; color: var(--fui-text-disabled); }
-
+.entry-code { position: relative; width: 300px; max-width: 100%; }
+.entry-code .sd-input { width: 100%; }
+.entry-strip .sd-hint { margin-left: auto; line-height: 32px; }
 .entry-pop {
   position: fixed;
   z-index: 20;
-  width: 620px;
+  width: 690px;
   overflow-y: auto;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
@@ -396,7 +361,7 @@ defineExpose({ focusCode })
 /* 表头和每一项共用同一套列：编号 | 品牌 · 供货商 | 库位 · 单价 · 可用量（后两组各自合在一起） */
 .entry-pop-head, .entry-opt {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 120px 230px;
+  grid-template-columns: minmax(0, 1fr) 230px 150px;
   align-items: center;
   column-gap: 10px;
 }
@@ -425,7 +390,35 @@ defineExpose({ focusCode })
 .entry-opt:last-child { border-bottom: none; }
 .entry-opt:hover, .entry-opt:focus-visible { background: var(--fui-neutral-hover); outline: none; }
 .entry-opt-main { min-width: 0; display: flex; align-items: center; gap: 10px; }
+.entry-pop-empty { padding: 16px 12px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.entry-pop-foot {
+  position: sticky;
+  bottom: 0;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+}
+.entry-hide-zero { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); cursor: pointer; }
+.entry-adv {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-brand);
+  font: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.entry-adv:hover { background: var(--fui-neutral-hover); }
 .entry-opt-cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry-opt-qty { font-weight: 600; }
 .entry-opt-side { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 
 .unit { margin-left: 4px; }

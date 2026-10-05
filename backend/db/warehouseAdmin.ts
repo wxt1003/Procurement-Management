@@ -1,15 +1,15 @@
 /**
- * 仓库管理（只给系统管理员）。2026-10-05 起每个门店一个库：仓库就在门店库里，天然属于这个门店，
- * 门店里的人都能用这个门店启用中的仓库（顶栏只列这些）。
+ * 仓库管理（只给系统管理员）。2026-10-05 用户定：**一个门店对应一个仓库**（渝北店 = 渝北仓库），
+ * 切门店就是切仓库。门店仓库就是门店库里的默认仓库，建门店库时自动建好，不能新增。
  *
+ * · 这里只能给门店仓库改名，以及停用以前多建的仓库（停用后不能再启用，免得又成了一店多仓）。
  * · 仓库不删除，只停用：流水、单据都挂着仓库 id，删了就对不上。
- *   默认仓库不能停用；还有结存、待审进货、草稿单据的仓库也不能停用。
+ *   门店仓库（默认仓库）不能停用；还有结存、待审进货、草稿单据的仓库也不能停用。
  */
 import {
   type AppDatabase,
   createValidationError,
   escapeHtml,
-  nowLocal,
   readPositiveNumber,
 } from './core'
 import { writeLog } from './log'
@@ -38,18 +38,6 @@ function getManagedWarehouse(db: AppDatabase, id: number): Warehouse {
   return hit
 }
 
-export function createWarehouse(db: AppDatabase, input: { name?: unknown }): Warehouse {
-  const tx = db.transaction(() => {
-    const name = readName(input?.name)
-    assertNameFree(db, name)
-    const id = Number(db.prepare('INSERT INTO warehouses (name, is_default, is_active, created_at) VALUES (?, 0, 1, ?)')
-      .run(name, nowLocal()).lastInsertRowid)
-    writeLog(db, `新增仓库：<strong>${escapeHtml(name)}</strong>`, 'goods')
-    return getManagedWarehouse(db, id)
-  })
-  return tx()
-}
-
 /** 还有东西挂在这个仓库上，停用后就再也处理不了 */
 function blockersOf(db: AppDatabase, warehouseId: number): string[] {
   const count = (sql: string) => (db.prepare(sql).get(warehouseId) as { n: number }).n
@@ -68,7 +56,7 @@ function blockersOf(db: AppDatabase, warehouseId: number): string[] {
 export function updateWarehouse(
   db: AppDatabase,
   id: unknown,
-  input: { name?: unknown; isActive?: unknown; isDefault?: unknown },
+  input: { name?: unknown; isActive?: unknown },
 ): Warehouse {
   const warehouseId = readPositiveNumber(id)
   if (!warehouseId) throw createValidationError('无效的仓库 ID')
@@ -86,22 +74,14 @@ export function updateWarehouse(
 
     if (input?.isActive !== undefined) {
       const active = Boolean(input.isActive)
+      if (active && !before.isActive) throw createValidationError('一个门店只能有一个仓库，停用的仓库不能再启用')
       if (!active && before.isActive) {
-        if (before.isDefault) throw createValidationError('默认仓库不能停用，请先把别的仓库设为默认')
+        if (before.isDefault) throw createValidationError('门店仓库不能停用：一个门店对应一个仓库')
         const reasons = blockersOf(db, warehouseId)
         if (reasons.length) throw createValidationError(`「${before.name}」还不能停用：${reasons.join('、')}`)
+        db.prepare('UPDATE warehouses SET is_active = 0 WHERE id = ?').run(warehouseId)
+        writeLog(db, `停用仓库：<strong>${escapeHtml(before.name)}</strong>`, 'goods')
       }
-      if (active !== before.isActive) {
-        db.prepare('UPDATE warehouses SET is_active = ? WHERE id = ?').run(active ? 1 : 0, warehouseId)
-        writeLog(db, `${active ? '启用' : '停用'}仓库：<strong>${escapeHtml(before.name)}</strong>`, 'goods')
-      }
-    }
-
-    if (input?.isDefault === true && !before.isDefault) {
-      const active = db.prepare('SELECT is_active FROM warehouses WHERE id = ?').get(warehouseId) as { is_active: number }
-      if (!active.is_active) throw createValidationError('停用的仓库不能设为默认')
-      db.prepare('UPDATE warehouses SET is_default = CASE WHEN id = ? THEN 1 ELSE 0 END').run(warehouseId)
-      writeLog(db, `默认仓库改为：<strong>${escapeHtml(before.name)}</strong>`, 'goods')
     }
 
     return getManagedWarehouse(db, warehouseId)

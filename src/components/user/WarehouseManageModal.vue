@@ -1,17 +1,18 @@
 <script setup lang="ts">
 /**
- * 仓库管理（只给系统管理员，挂在「操作员管理」页头）。2026-10-05 起每个门店一个库：
- * 这里管的是**顶栏当前门店**的仓库，门店里的人都能用这个门店启用中的仓库。
+ * 仓库管理（只给系统管理员，挂在「操作员管理」页头）。2026-10-05 用户定：**一个门店对应一个仓库**，
+ * 切门店就是切仓库；门店仓库在建门店库时自动建好，这里不能新增。
  *
- * · 仓库不删除，只停用：流水、单据都挂着仓库。默认仓库、还有结存 / 待审进货 / 草稿单据的仓库不能停用，
- *   原因由后端给出，这里原样提示。
+ * · 门店仓库只能改名，不能停用。
+ * · 以前多建的仓库（一店多仓时期留下的）在这里停用：还有结存 / 待审进货 / 草稿单据时不能停用，
+ *   原因由后端给出，这里原样提示；管理员先在顶栏临时切过去处理。停用后不能再启用。
  * · 要管别的门店的仓库，先在顶栏切到那个门店。
  */
 import { computed, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Button from 'primevue/button'
-import { createWarehouse, getManagedWarehouses, updateWarehouse } from '../../services/stockService'
+import { getManagedWarehouses, updateWarehouse } from '../../services/stockService'
 import { useAppToast } from '../../composables/useAppToast'
 import { refreshWarehouses } from '../../composables/useCurrentWarehouse'
 import { useCurrentStore } from '../../composables/useCurrentStore'
@@ -28,12 +29,11 @@ const loading = ref(false)
 /** 正在保存的仓库 id，那一行的按钮先禁用 */
 const busyId = ref(0)
 
-const newName = ref('')
-const adding = ref(false)
 const editingId = ref(0)
 const editingName = ref('')
 
-const activeCount = computed(() => warehouses.value.filter(w => w.isActive).length)
+/** 以前多建、还没停用的仓库 */
+const extraActive = computed(() => warehouses.value.filter(w => w.isActive && !w.isDefault).length)
 
 async function fetchAll() {
   loading.value = true
@@ -48,44 +48,24 @@ async function fetchAll() {
 
 watch(() => props.visible, open => {
   if (!open) return
-  newName.value = ''
   editingId.value = 0
   void fetchAll()
 })
 
-/** 改动成功后：替换这一行、刷新顶栏能切的仓库、通知父页面 */
-function applied(next: Warehouse) {
-  const index = warehouses.value.findIndex(w => w.id === next.id)
-  if (index >= 0) warehouses.value.splice(index, 1, next)
-  else warehouses.value.push(next)
-  void refreshWarehouses()
-  emit('changed')
-}
-
+/** 改动成功后：替换这一行、刷新顶栏的仓库、通知父页面 */
 async function run(id: number, action: () => Promise<Warehouse>, failTitle: string, after?: () => void) {
   busyId.value = id
   try {
-    applied(await action())
+    const next = await action()
+    const index = warehouses.value.findIndex(w => w.id === next.id)
+    if (index >= 0) warehouses.value.splice(index, 1, next)
+    void refreshWarehouses()
+    emit('changed')
     after?.()
   } catch (err) {
     appToast.error(failTitle, errMsg(err, '操作失败'), 4000)
   } finally {
     busyId.value = 0
-  }
-}
-
-async function add() {
-  const name = newName.value.trim()
-  if (!name || adding.value) return
-  adding.value = true
-  try {
-    applied(await createWarehouse({ name }))
-    newName.value = ''
-    appToast.success('仓库已新增', `「${currentStoreName.value}」的人都能在顶栏切到「${name}」`, 3000)
-  } catch (err) {
-    appToast.error('新增失败', errMsg(err, '操作失败'), 4000)
-  } finally {
-    adding.value = false
   }
 }
 
@@ -103,17 +83,8 @@ function confirmRename(w: Warehouse) {
   void run(w.id, () => updateWarehouse(w.id, { name }), '改名失败', () => { editingId.value = 0 })
 }
 
-function setDefault(w: Warehouse) {
-  void run(w.id, async () => {
-    const next = await updateWarehouse(w.id, { isDefault: true })
-    // 原来的默认仓库也变了，整表重取最省事
-    await fetchAll()
-    return next
-  }, '设为默认失败')
-}
-
-function toggleActive(w: Warehouse) {
-  void run(w.id, () => updateWarehouse(w.id, { isActive: !w.isActive }), w.isActive ? '停用失败' : '启用失败')
+function deactivate(w: Warehouse) {
+  void run(w.id, () => updateWarehouse(w.id, { isActive: false }), '停用失败')
 }
 
 function onUpdateVisible(value: boolean) {
@@ -133,20 +104,14 @@ function onUpdateVisible(value: boolean) {
     <template #header>
       <div class="fb-dialog-header-text">
         <div class="fb-dialog-title">仓库管理 · {{ currentStoreName }}</div>
-        <div class="fb-dialog-desc">这个门店的人都能用它启用中的仓库；要管别的门店的仓库，先在顶栏切到那个门店</div>
+        <div class="fb-dialog-desc">一个门店对应一个仓库，切门店就是切仓库；要管别的门店的仓库，先在顶栏切到那个门店</div>
       </div>
     </template>
 
     <div class="wm-body">
-      <div class="wm-add">
-        <InputText
-          v-model="newName" class="wm-add-input" placeholder="新仓库名称，例如「江北仓库」" maxlength="30"
-          @keydown.enter="add"
-        />
-        <Button size="small" class="fui-btn-primary" :disabled="!newName.trim() || adding" @click="add">
-          <FluentIcon :name="adding ? 'sync' : 'add'" :size="13" :class="{ spin: adding }" />
-          <span>新增仓库</span>
-        </Button>
+      <div v-if="extraActive" class="wm-notice" role="status">
+        <FluentIcon name="warning" :size="14" />
+        <span>这个门店还有 {{ extraActive }} 个以前多建的仓库。在顶栏切过去把结存处理完（红冲或调整），再回来停用。</span>
       </div>
 
       <div v-if="loading && !warehouses.length" class="wm-empty">
@@ -158,7 +123,7 @@ function onUpdateVisible(value: boolean) {
         <thead>
           <tr>
             <th>仓库</th>
-            <th style="width: 220px" class="wm-right"></th>
+            <th style="width: 160px" class="wm-right"></th>
           </tr>
         </thead>
         <tbody>
@@ -178,24 +143,21 @@ function onUpdateVisible(value: boolean) {
               </div>
               <div v-else class="wm-name">
                 <span class="wm-name-text">{{ w.name }}</span>
-                <span v-if="w.isDefault" class="wm-tag is-brand">默认</span>
-                <span v-if="!w.isActive" class="wm-tag">已停用</span>
+                <span v-if="w.isDefault" class="wm-tag is-brand">门店仓库</span>
+                <span v-else-if="w.isActive" class="wm-tag is-warn">多余，待停用</span>
+                <span v-else class="wm-tag">已停用</span>
               </div>
             </td>
             <td class="wm-right">
               <div class="wm-actions">
-                <button type="button" class="wm-link" :disabled="busyId === w.id" @click="beginRename(w)">改名</button>
                 <button
-                  v-if="w.isActive && !w.isDefault" type="button" class="wm-link" :disabled="busyId === w.id"
-                  title="新用户、没选过仓库的账号，顶栏默认落在这个仓库"
-                  @click="setDefault(w)"
-                >设为默认</button>
+                  v-if="w.isActive" type="button" class="wm-link" :disabled="busyId === w.id" @click="beginRename(w)"
+                >改名</button>
                 <button
-                  v-if="!w.isDefault" type="button" class="wm-link" :class="{ 'is-danger': w.isActive }"
-                  :disabled="busyId === w.id || (w.isActive && activeCount <= 1)"
-                  :title="w.isActive ? '停用后谁都不能再选它；还有结存、待审进货或草稿单据时不能停用' : '重新启用'"
-                  @click="toggleActive(w)"
-                >{{ w.isActive ? '停用' : '启用' }}</button>
+                  v-if="w.isActive && !w.isDefault" type="button" class="wm-link is-danger" :disabled="busyId === w.id"
+                  title="还有结存、待审进货或草稿单据时不能停用；停用后不能再启用"
+                  @click="deactivate(w)"
+                >停用</button>
               </div>
             </td>
           </tr>
@@ -205,7 +167,7 @@ function onUpdateVisible(value: boolean) {
 
     <template #footer>
       <div class="wm-foot">
-        <span class="wm-foot-hint">仓库不能删除，只能停用——流水和单据都记着它</span>
+        <span class="wm-foot-hint">仓库不能新增或删除——流水和单据都记着它</span>
         <Button size="small" class="fui-btn-primary" @click="emit('close')">完成</Button>
       </div>
     </template>
@@ -214,8 +176,12 @@ function onUpdateVisible(value: boolean) {
 
 <style scoped>
 .wm-body { display: flex; flex-direction: column; gap: 12px; }
-.wm-add { display: flex; align-items: center; gap: 8px; }
-.wm-add-input { flex: 1; min-width: 0; }
+.wm-notice {
+  display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px;
+  border: 1px solid var(--fui-warning-stroke); border-radius: var(--fui-radius-md);
+  background: var(--fui-warning-bg); color: var(--fui-warning-fg); font-size: var(--fui-fs-sm); line-height: 1.5;
+}
+.wm-notice > :first-child { flex-shrink: 0; margin-top: 2px; }
 .wm-empty {
   display: flex; align-items: center; justify-content: center; gap: 8px;
   padding: 24px 0; color: var(--fui-text-3); font-size: var(--fui-fs-sm);
@@ -238,6 +204,7 @@ tr.is-off .wm-name-text { color: var(--fui-text-3); }
   background: var(--fui-neutral-bg-3); color: var(--fui-text-3); font-size: var(--fui-fs-xs); font-weight: 500;
 }
 .wm-tag.is-brand { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.wm-tag.is-warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
 
 .wm-rename { display: flex; align-items: center; gap: 4px; }
 .wm-rename-input { flex: 1; min-width: 0; height: 28px; }
@@ -246,7 +213,6 @@ tr.is-off .wm-name-text { color: var(--fui-text-3); }
   border: none; border-radius: var(--fui-radius-md); background: transparent; color: var(--fui-text-3); cursor: pointer;
 }
 .wm-icon:hover:not(:disabled) { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
-
 
 .wm-actions { display: inline-flex; align-items: center; gap: 12px; min-height: 24px; }
 .wm-link {
