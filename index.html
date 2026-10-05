@@ -2,13 +2,20 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
+    <!--
+      内容安全策略：脚本只允许来自本应用自身，页面里即使被注入了 HTML 也执行不了脚本。
+      · style-src 'unsafe-inline'：Vue / PrimeVue 运行时注入 <style>，模板里也有 style 属性
+      · connect-src http: https: ws: wss:：服务端地址可在设置里改成局域网任意主机；开发时还有 Vite 热更新
+      · img / font 的 data:、blob:：CSS 里的内联 SVG、导出 Excel / CSV 时生成的下载链接
+      字体、图标全部打包在本地（src/assets/fonts、unplugin-icons），不依赖外网。
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http: https: ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self' blob:"
+    />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AIO DataCenter</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.0.0/dist/tabler-icons.min.css">
   </head>
   <body>
     <div id="app"></div>
