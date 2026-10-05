@@ -44,6 +44,7 @@ const tests = [
   'backend/http-errors.test.ts',
   'backend/online-users.test.ts',
   'backend/item-master-data.test.ts',
+  'backend/stock-count-drift.test.ts',
   'src/services/dataSync.test.ts',
   'src/utils/asyncCoordination.test.ts',
   'src/utils/accountRowPersistence.test.ts',

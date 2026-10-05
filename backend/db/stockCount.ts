@@ -273,16 +273,41 @@ function goodsPriceCents(db: AppDatabase, goodsId: number): number {
 }
 
 /**
+ * 过账时账面怎么取：
+ * · 不传 —— 先检查：若有行的当前结存与录入时的 book_qty 不同，拒绝过账（409），
+ *   把这些行交给界面让人选，不替人做决定
+ * · 'current'  —— 按当前结存重算差额，过账后结存 = 实盘数（推荐）
+ * · 'snapshot' —— 仍按录入时的账面算差额（旧行为）
+ */
+export type StockCountBookMode = 'current' | 'snapshot'
+
+export interface StockCountBookDrift {
+  itemId: number
+  code: string
+  colorCode: string
+  bookQty: number
+  currentQty: number
+  actualQty: number
+}
+
+/**
  * 盘点过账：把「实盘 − 账面」的差额写成库存流水。
  *
- * 两个要点：
- * · **差额取的是录入当时的 book_qty 快照，不是过账时现取的结存。**
- *   盘点员核对过的差异必须就是最终落账的差异；若中途有别的单据动了库存，
- *   现取会让结果和他看到的对不上。代价是并发改动会被这张单覆盖——
- *   但盘点本来就是「以实物为准」，这正是想要的语义。
+ * · **录入后账面变了要先问人。** 以前固定按录入时的 book_qty 快照算差额，注释说这是
+ *   「以实物为准」，其实不是：录入时账面 10，之后卖出 3（结存 7、货架剩 5），
+ *   盘点员数到 5 并过账，差额 5 − 10 = −5，结存变成 2，和货架对不上。
+ *   现在发现账面变化就拒绝过账，由界面让人选按当前结存重算（结存 = 实盘数）还是照旧。
  * · 差额为 0 的行**跳过不写流水**：没有变动就没有事实可记，写进去只是噪音。
  */
-export function postStockCountOrder(db: AppDatabase, id: number, operatorId?: number): StockCountPostResult {
+export function postStockCountOrder(
+  db: AppDatabase,
+  id: number,
+  operatorId?: number,
+  options: { bookMode?: unknown } = {},
+): StockCountPostResult {
+  const bookMode = options.bookMode === 'current' || options.bookMode === 'snapshot'
+    ? options.bookMode as StockCountBookMode
+    : undefined
   const post = db.transaction((orderId: number) => {
     const row = requireDraft(db, orderId, '过账')
     const items = db.prepare('SELECT * FROM stock_count_items WHERE order_id = ? ORDER BY id')
@@ -294,6 +319,26 @@ export function postStockCountOrder(db: AppDatabase, id: number, operatorId?: nu
     const warehouseId = Number(row.warehouse_id)
     const date = String(row.date)
     const operator = readPositiveNumber(operatorId) ?? 0
+
+    const drift = findBookDrift(db, items, warehouseId)
+    if (drift.length > 0 && !bookMode) {
+      const error = createValidationError(
+        `录入后有 ${drift.length} 行的账面库存发生了变化（期间有出入库），请确认按哪个账面过账`,
+        { drift },
+      ) as Error & { statusCode: number; code: string }
+      error.statusCode = 409
+      error.code = 'STOCK_COUNT_BOOK_CHANGED'
+      throw error
+    }
+    if (bookMode === 'current' && drift.length > 0) {
+      // 账面改记成当前结存，盘盈亏统计也按重算后的差额
+      const updateBook = db.prepare('UPDATE stock_count_items SET book_qty = ? WHERE id = ?')
+      for (const line of drift) updateBook.run(line.currentQty, line.itemId)
+      for (const item of items) {
+        const hit = drift.find(line => line.itemId === Number(item.id))
+        if (hit) item.book_qty = hit.currentQty
+      }
+    }
 
     let postedLines = 0
     for (const item of items) {
@@ -335,7 +380,10 @@ export function postStockCountOrder(db: AppDatabase, id: number, operatorId?: nu
     writeLog(
       db,
       `盘点单过账：<strong>${escapeHtml(String(row.order_no ?? ''))}</strong>，`
-      + `${postedLines} 行产生库存变动，${items.length - postedLines} 行无差异`,
+      + `${postedLines} 行产生库存变动，${items.length - postedLines} 行无差异`
+      + (drift.length > 0
+        ? `；${drift.length} 行录入后账面有变化，${bookMode === 'current' ? '按当前结存重算' : '仍按录入时账面'}`
+        : ''),
       'goods',
     )
 
@@ -349,6 +397,25 @@ export function postStockCountOrder(db: AppDatabase, id: number, operatorId?: nu
 }
 
 /** 作废草稿。已过账的单不能作废——它已经影响了库存，只能再开一张反向盘点单。 */
+/** 录入后账面（当前结存）变了的行 */
+function findBookDrift(db: AppDatabase, items: Record<string, unknown>[], warehouseId: number): StockCountBookDrift[] {
+  const drift: StockCountBookDrift[] = []
+  for (const item of items) {
+    const bookQty = roundQty(Number(item.book_qty ?? 0))
+    const currentQty = roundQty(getStockBalanceQty(db, Number(item.goods_id), String(item.color_code ?? 'DF'), warehouseId))
+    if (bookQty === currentQty) continue
+    drift.push({
+      itemId: Number(item.id),
+      code: String(item.code ?? ''),
+      colorCode: String(item.color_code ?? ''),
+      bookQty,
+      currentQty,
+      actualQty: roundQty(Number(item.actual_qty ?? 0)),
+    })
+  }
+  return drift
+}
+
 export function voidStockCountOrder(db: AppDatabase, id: number): StockCountOrder {
   const voidTx = db.transaction((orderId: number) => {
     const row = requireDraft(db, orderId, '作废')

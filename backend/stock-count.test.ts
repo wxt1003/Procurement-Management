@@ -5,7 +5,7 @@
  * · 结存永远等于流水 SUM（结存只是冗余）
  * · 同一来源明细行只能过账一次（幂等）
  * · 负库存策略只拦「让结存变负的出库」，不拦改善性入库
- * · 盘点差异取录入时的账面数快照，不是过账时现取
+ * · 录入后账面变了，过账先拒绝（409）由人选：按当前结存重算，或仍按录入时的快照
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -237,13 +237,22 @@ try {
     '必须关联商品',
   )
 
-  // 关键：录入后、过账前，别的单据动了库存。差异仍按快照算，不按现值
+  // 关键：录入后、过账前，别的单据动了库存。不再默默按快照落账，而是先拒绝、列出变化的行
   postStockMovement(database, {
     date: '2026-09-20', type: 'PURCHASE_IN', goodsId: tileA.id, colorCode: '2605', qty: 100, warehouseId,
   })
   assert.equal(getStockBalanceQty(database, tileA.id, '2605', warehouseId), 800)
 
-  const posted = postStockCountOrder(database, order.id, 0)
+  assert.throws(() => postStockCountOrder(database, order.id, 0), (error: any) => {
+    assert.equal(error.statusCode, 409)
+    assert.equal(error.code, 'STOCK_COUNT_BOOK_CHANGED')
+    assert.deepEqual(error.details.drift.map((line: any) => [line.colorCode, line.bookQty, line.currentQty]), [['2605', 700, 800]])
+    return true
+  })
+  assert.equal(getStockBalanceQty(database, tileA.id, '2605', warehouseId), 800, '被拒绝的过账不能动库存')
+
+  // 人选「仍按录入时账面」：差异按快照算（旧行为）
+  const posted = postStockCountOrder(database, order.id, 0, { bookMode: 'snapshot' })
   assert.equal(posted.order.status, 'POSTED')
   assert.equal(posted.postedLines, 2, '差异为 0 的行不写流水')
   assert.equal(posted.skippedLines, 1)

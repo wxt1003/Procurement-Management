@@ -185,7 +185,11 @@ export const stockRoutes: RouteDef[] = [
   },
   {
     method: 'POST', path: '/api/stock-counts/:id/post', auth: COUNT_APPROVE, versionCheck: false,
-    handler: ({ db, id, user }) => postStockCountOrder(db, id(), user.id),
+    handler: async ({ body, db, id, user }) => {
+      const orderId = id()
+      // bookMode：录入后账面变了时，界面让人选 current（按当前结存重算）或 snapshot（照旧）
+      return postStockCountOrder(db, orderId, user.id, { bookMode: (await body())?.bookMode })
+    },
   },
   {
     method: 'POST', path: '/api/stock-counts/:id/void', auth: 'user', versionCheck: false,

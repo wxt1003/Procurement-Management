@@ -4,8 +4,8 @@
  * 2026-09-25 替换原来的新建 / 编辑弹窗，业务口径不变：
  *
  * · 状态 DRAFT → POSTED / VOID。只有草稿能改、能过账、能作废；已过账只读，错了再开一张反向盘点单。
- * · **账面数在加入明细时定格**写进明细行，过账时不再现取。盘点员核对过的差异必须就是
- *   最终落账的差异，否则中途别的单据动了库存，结果会和他看到的对不上。
+ * · **账面数在加入明细时定格**写进明细行。过账时若中途有出入库、账面变了，后端返回 409，
+ *   这里让人选按当前账面重算（过账后结存 = 实盘数）还是仍按录入时账面（见 askBookMode）。
  * · 加明细三条路：「添加商品」弹窗里搜索挑选（日常十几行）、从仓库带出在库（全盘）、CSV 导入（期初几百行）。
  *   档案行与导入共用后端 import-preview 取账面数——「导入认为的账面数」和「手工看到的账面数」
  *   必须是同一处实现；带出在库直接用结存表的当前结存，与 import-preview 同一口径。
@@ -29,6 +29,8 @@ import { getStockBalances } from '../services/stockService'
 import { readDelimitedRows } from '../utils/excel'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
+import { ApiError } from '../services/api'
+import type { StockCountBookDrift, StockCountBookMode } from '../services/stockCountService'
 import { usePermissions } from '../composables/usePermissions'
 import { useCurrentWarehouse, useWarehouseSwitchGuard } from '../composables/useCurrentWarehouse'
 import {
@@ -457,19 +459,48 @@ function askPost() {
         if (!ok) return
       }
       if (!order.value) return
-      try {
-        const result = await postStockCountOrder(order.value.id)
-        fillFrom(result.order.items ? result.order : await getStockCountOrder(order.value.id))
-        markClean()
-        appToast.success(
-          '盘点已过账',
-          `${result.postedLines} 行产生库存变动${result.skippedLines > 0 ? `，${result.skippedLines} 行无差异已跳过` : ''}`,
-          3000,
-        )
-      } catch (err) {
-        appToast.error('过账失败', err)
-      }
+      await doPost(order.value.id)
     },
+  })
+}
+
+async function doPost(orderId: number, bookMode?: StockCountBookMode) {
+  try {
+    const result = await postStockCountOrder(orderId, bookMode)
+    fillFrom(result.order.items ? result.order : await getStockCountOrder(orderId))
+    markClean()
+    appToast.success(
+      '盘点已过账',
+      `${result.postedLines} 行产生库存变动${result.skippedLines > 0 ? `，${result.skippedLines} 行无差异已跳过` : ''}`,
+      3000,
+    )
+  } catch (err) {
+    if (err instanceof ApiError && err.code === 'STOCK_COUNT_BOOK_CHANGED') {
+      askBookMode(orderId, ((err.details as { drift?: StockCountBookDrift[] } | undefined)?.drift) ?? [])
+      return
+    }
+    appToast.error('过账失败', err)
+  }
+}
+
+/**
+ * 录入后有出入库，账面变了：让人选按哪个账面过账。
+ * 按当前账面重算 → 过账后结存 = 实盘数（推荐）；仍按录入时账面 → 差额照录入时算。
+ * 关掉对话框 = 不过账。
+ */
+function askBookMode(orderId: number, drift: StockCountBookDrift[]) {
+  const sample = drift.slice(0, 3)
+    .map(line => `${line.code}（${colorLabel(line.colorCode)}）录入时 ${line.bookQty} → 现在 ${line.currentQty}，实盘 ${line.actualQty}`)
+    .join('；')
+  confirm.require({
+    header: '录入后账面有变化',
+    icon: 'pi pi-exclamation-triangle',
+    message: `录入后有 ${drift.length} 行发生了出入库：${sample}${drift.length > 3 ? ' 等' : ''}。`
+      + '按当前账面重算，过账后结存等于实盘数；仍按录入时账面，差额照录入时计算。关闭对话框则不过账。',
+    acceptLabel: '按当前账面过账（推荐）',
+    rejectLabel: '仍按录入时账面',
+    accept: () => { void doPost(orderId, 'current') },
+    reject: () => { void doPost(orderId, 'snapshot') },
   })
 }
 
@@ -602,7 +633,7 @@ watch(() => route.params.id, (id) => {
             </span>
             <span v-if="dirty" class="sk-dirty">有未保存的修改</span>
           </div>
-          <p class="sk-desc">{{ editable ? '账面数在加入明细时定格，过账时不再现取' : '只读' }}</p>
+          <p class="sk-desc">{{ editable ? '账面数在加入明细时定格；过账时账面若有变化会先提示' : '只读' }}</p>
         </div>
         <span class="sk-spacer"></span>
         <div class="sk-actions">

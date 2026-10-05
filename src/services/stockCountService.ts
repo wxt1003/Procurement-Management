@@ -49,8 +49,20 @@ export async function deleteStockCountOrder(id: number): Promise<void> {
 }
 
 /** 过账。需要 stock.count.approve 权限，无权限后端返 403 */
-export async function postStockCountOrder(id: number): Promise<StockCountPostResult> {
-  return apiPost<StockCountPostResult>(`/api/stock-counts/${id}/post`)
+/** 录入后账面变了时服务端返回 409 STOCK_COUNT_BOOK_CHANGED，由界面选 bookMode 后重新过账 */
+export type StockCountBookMode = 'current' | 'snapshot'
+
+export interface StockCountBookDrift {
+  itemId: number
+  code: string
+  colorCode: string
+  bookQty: number
+  currentQty: number
+  actualQty: number
+}
+
+export async function postStockCountOrder(id: number, bookMode?: StockCountBookMode): Promise<StockCountPostResult> {
+  return apiPost<StockCountPostResult>(`/api/stock-counts/${id}/post`, bookMode ? { bookMode } : undefined)
 }
 
 export async function voidStockCountOrder(id: number): Promise<StockCountOrder> {
