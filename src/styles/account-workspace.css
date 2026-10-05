@@ -2244,12 +2244,12 @@
   font-size: var(--fui-fs-base);
 }
 
-.deposit-date {
+:where(.account-page) .deposit-date {
   font-size: var(--fui-fs-base);
   font-weight: 400;
 }
 
-.deposit-order-no {
+:where(.account-page) .deposit-order-no {
   display: block;
   min-width: 0;
   overflow: hidden;
@@ -2260,8 +2260,8 @@
   white-space: nowrap;
 }
 
-.deposit-text-cell,
-.deposit-phone {
+:where(.account-page) .deposit-text-cell,
+:where(.account-page) .deposit-phone {
   display: block;
   min-width: 0;
   overflow: hidden;
@@ -2282,7 +2282,7 @@
   white-space: nowrap;
 }
 
-.deposit-amount {
+:where(.account-page) .deposit-amount {
   display: block;
   font-size: var(--fui-fs-base);
   text-align: right;
@@ -2358,7 +2358,7 @@
   pointer-events: auto;
 }
 
-.empty-state {
+:where(.account-page) .empty-state {
   min-height: 200px;
   display: flex;
   flex-direction: column;
@@ -2367,19 +2367,19 @@
   gap: 6px;
 }
 
-.empty-state-icon {
+:where(.account-page) .empty-state-icon {
   font-size: var(--fui-icon-xl);
   margin-bottom: 4px;
 }
 
-.empty-state p {
+:where(.account-page) .empty-state p {
   margin: 0;
   color: var(--fui-text-1);
   font-size: var(--fui-fs-base);
   font-weight: 600;
 }
 
-.empty-state span {
+:where(.account-page) .empty-state span {
   color: var(--fui-text-3);
   font-size: var(--fui-fs-sm);
 }
@@ -3476,7 +3476,7 @@
     justify-content: flex-start;
   }
 
-  .pm-search-box {
+  :where(.account-page) .pm-search-box {
     width: 100%;
     flex-basis: 100%;
   }
@@ -3731,7 +3731,6 @@
    one coherent Fluent 2 visual language without changing business behaviour.
    ========================================================================== */
 .account-page,
-.f-dialog,
 .debt-order-dialog,
 .account-balance-dialog {
   --color-primary: var(--fui-brand);
@@ -4064,11 +4063,11 @@
   color: var(--fui-brand-foreground);
 }
 
-.empty-state {
+:where(.account-page) .empty-state {
   color: var(--fui-text-3);
 }
 
-.empty-state-icon {
+:where(.account-page) .empty-state-icon {
   color: var(--fui-stroke-1);
 }
 
@@ -4098,9 +4097,6 @@
   color: var(--fui-brand);
 }
 
-.f-dialog .p-inputtext,
-.f-dialog .p-inputnumber-input,
-.f-dialog .p-select,
 .debt-order-dialog .p-inputtext,
 .debt-order-dialog .p-inputnumber-input,
 .debt-order-dialog .p-select,
@@ -4116,9 +4112,6 @@
 .account-page .p-select,
 .account-page .p-select .p-select-label,
 .account-page .p-select-option,
-.p-select-overlay .p-select-option,
-.f-dialog .p-select,
-.f-dialog .p-select .p-select-label,
 .debt-order-dialog .p-select,
 .debt-order-dialog .p-select .p-select-label,
 .sales-settlement-popover .p-select,
@@ -4129,18 +4122,12 @@
 
 .account-page .p-select .p-placeholder,
 .account-page .p-select .p-select-label.p-placeholder,
-.f-dialog .p-select .p-placeholder,
 .debt-order-dialog .p-select .p-placeholder,
 .sales-settlement-popover .p-select .p-placeholder {
   font-weight: 400 !important;
   color: var(--fui-text-3, #616161) !important;
 }
 
-.f-dialog .p-inputtext:focus,
-.f-dialog .p-inputnumber-input:focus,
-.f-dialog .p-select:focus,
-.f-dialog .p-select:focus-within,
-.f-dialog .p-select.p-focus,
 .debt-order-dialog .p-inputtext:focus,
 .debt-order-dialog .p-inputnumber-input:focus,
 .debt-order-dialog .p-select:focus,
@@ -4202,7 +4189,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .account-page *,
-  .f-dialog *,
   .debt-order-dialog *,
   .account-balance-dialog * {
     scroll-behavior: auto !important;
@@ -4325,25 +4311,25 @@
   color: var(--fui-danger-fg) !important;
 }
 
-.deposit-date,
-.deposit-order-no,
-.deposit-text-cell,
-.deposit-phone,
-.deposit-amount {
+:where(.account-page) .deposit-date,
+:where(.account-page) .deposit-order-no,
+:where(.account-page) .deposit-text-cell,
+:where(.account-page) .deposit-phone,
+:where(.account-page) .deposit-amount {
   font-family: var(--fui-font-number) !important;
   font-variant-numeric: tabular-nums !important;
 }
 
-.deposit-date {
+:where(.account-page) .deposit-date {
   color: var(--fui-text-3) !important;
 }
 
-.deposit-order-no {
+:where(.account-page) .deposit-order-no {
   color: var(--fui-text-1) !important;
 }
 
-.deposit-text-cell,
-.deposit-phone {
+:where(.account-page) .deposit-text-cell,
+:where(.account-page) .deposit-phone {
   color: var(--fui-text-2) !important;
 }
 
@@ -4351,7 +4337,7 @@
   color: var(--fui-text-3) !important;
 }
 
-.deposit-amount {
+:where(.account-page) .deposit-amount {
   color: var(--fui-text-1) !important;
   font-weight: 600 !important;
 }
