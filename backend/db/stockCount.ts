@@ -554,10 +554,11 @@ function replaceItems(db: AppDatabase, orderId: number, warehouseId: number, ite
 
     insert.run(
       orderId, goodsId,
-      String(raw?.code ?? goods.code ?? ''),
-      String(raw?.spec ?? goods.spec ?? ''),
+      // 编号、规格、单位取商品档案，不用客户端传的（与销售单同一原则）
+      String(goods.code ?? ''),
+      String(goods.spec ?? ''),
       colorCode,
-      String(raw?.unit ?? goods.unit ?? ''),
+      String(goods.unit ?? ''),
       bookQty, actualQty,
       String(raw?.remark ?? '').trim(),
     )

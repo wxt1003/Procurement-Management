@@ -1199,13 +1199,13 @@ function replaceItems(db: AppDatabase, orderId: number, items: unknown) {
        price_cents, amount_cents, price_source, price_source_note, remark, source_item_id)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `)
-  const findGoods = db.prepare('SELECT id, code, spec, unit FROM goods WHERE id = ?')
+  const findGoods = db.prepare('SELECT id, code, spec, unit, brand FROM goods WHERE id = ?')
 
   const seen = new Set<string>()
   for (const raw of items as Array<Record<string, unknown>>) {
     const goodsId = readPositiveNumber(raw?.goodsId)
     if (!goodsId) throw createValidationError('销售明细必须关联商品')
-    const goods = findGoods.get(goodsId) as { code: string; spec: string; unit: string } | undefined
+    const goods = findGoods.get(goodsId) as { code: string; spec: string; unit: string; brand: string } | undefined
     if (!goods) throw createValidationError(`商品不存在（ID:${goodsId}）`)
 
     const colorCode = normalizeColorCode(raw?.colorCode, db)
@@ -1228,18 +1228,25 @@ function replaceItems(db: AppDatabase, orderId: number, items: unknown) {
     const priceSource: PriceSource =
       source === 'TIER' || source === 'LAST_CUSTOMER' || source === 'LAST_GLOBAL' ? source : 'MANUAL'
 
+    // 编号、规格、单位一律取商品档案，不用客户端传的——传错了单据上印的编号
+    // 就和实际扣库存的商品对不上，而且事后从流水上看不出来（客户也是按这个原则从账本反查）
     insert.run(
       orderId, goodsId,
-      String(raw?.code ?? goods.code ?? ''),
-      String(raw?.spec ?? goods.spec ?? ''),
+      String(goods.code ?? ''),
+      salesItemSpec(goods),
       colorCode,
-      String(raw?.unit ?? goods.unit ?? ''),
+      String(goods.unit ?? ''),
       qty, priceCents, Math.round(priceCents * qty),
       priceSource, String(raw?.priceSourceNote ?? '').trim(),
       String(raw?.remark ?? '').trim(),
       readPositiveNumber(raw?.sourceItemId) ?? 0,
     )
   }
+}
+
+/** 单据上的规格栏：「规格 品牌」，与开单界面（SalesOrderItemsEditor）的显示一致 */
+export function salesItemSpec(goods: { spec?: unknown; brand?: unknown }) {
+  return [String(goods.spec ?? '').trim(), String(goods.brand ?? '').trim()].filter(Boolean).join(' ')
 }
 
 /**
