@@ -557,7 +557,7 @@ watch(warehouseId, () => { void load(true) })
   border: 1px solid var(--fui-info-stroke); background: var(--fui-info-bg); color: var(--fui-text-2);
   font-size: var(--fui-fs-sm); line-height: 1.6;
 }
-.notice > :first-child { flex-shrink: 0; margin-top: 3px; color: var(--fui-info-fg); }
+.notice > :first-child { flex-shrink: 0; margin-top: 2px; color: var(--fui-info-fg); }
 .notice strong { color: var(--fui-text-1); }
 
 /* 按到货日期分段 */
