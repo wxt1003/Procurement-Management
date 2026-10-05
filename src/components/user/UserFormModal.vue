@@ -7,8 +7,6 @@ import Select from 'primevue/select'
 import Checkbox from 'primevue/checkbox'
 import OrganizationModal from './OrganizationModal.vue'
 import { getOrganizations } from '../../services/authService'
-import { getManagedWarehouses } from '../../services/stockService'
-import type { ManagedWarehouse } from '../../types'
 import type { User, Organization } from '../../../backend/models'
 
 const props = defineProps<{
@@ -44,18 +42,12 @@ const loadingOrgs = ref(false)
 const showOrgModal = ref(false)
 
 /*
- * 组织决定能用哪些仓库（2026-10-05）：选组织时把它能用的仓库写在下面，让人知道这一选会影响什么。
- * 系统管理员不受组织限制，能用全部仓库
+ * 组织就是门店（2026-10-05 多门店独立核算：每个门店一个库）：所属门店决定这个账号看到和操作哪个门店的数据。
+ * 系统管理员可以在顶栏切换门店
  */
-const managedWarehouses = ref<ManagedWarehouse[]>([])
-const orgWarehouseHint = computed(() => {
-  if (form.isSystemAdmin) return '系统管理员能用全部仓库，不受组织限制'
-  const names = managedWarehouses.value
-    .filter(w => w.isActive && w.organizationIds.includes(form.organizationId))
-    .map(w => w.name)
-  return names.length ? `能用的仓库：${names.join('、')}` : ''
-})
-const orgHasNoWarehouse = computed(() => !form.isSystemAdmin && managedWarehouses.value.length > 0 && !orgWarehouseHint.value)
+const orgWarehouseHint = computed(() => (form.isSystemAdmin
+  ? '系统管理员可以在顶栏切换到任何门店'
+  : '只能看到和操作这个门店的数据（商品、客户、账本、库存……各门店互相独立）'))
 
 const PRESET_AVATARS = [
   { name: '蓝色商务', svg: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" rx="50" fill="%232563eb"/><circle cx="50" cy="38" r="18" fill="%23ffffff"/><path d="M22 82c0-15.5 12.5-28 28-28s28 12.5 28 28" fill="%23ffffff"/></svg>' },
@@ -89,8 +81,6 @@ function onOrganizationsUpdated(newOrgs: Organization[], newlyCreatedId?: number
 watch(() => props.visible, async (v) => {
   if (!v) return
   await fetchOrganizations()
-  // 只是提示用，取不到不影响编辑用户
-  getManagedWarehouses().then(list => { managedWarehouses.value = list }).catch(() => { managedWarehouses.value = [] })
   if (props.editing) {
     form.username = props.editing.username
     form.displayName = props.editing.displayName
@@ -241,7 +231,7 @@ function onUpdateVisible(v: boolean) {
         <div class="f-field">
           <div class="f-field-header">
             <label class="f-label" for="uf-org">
-              <span>所属组织 <span class="f-req">*</span></span>
+              <span>所属门店 <span class="f-req">*</span></span>
             </label>
             <button
               type="button"
@@ -249,7 +239,7 @@ function onUpdateVisible(v: boolean) {
               @click="showOrgModal = true"
             >
               <FluentIcon name="add" :size="12" />
-              <span>管理组织</span>
+              <span>管理门店</span>
             </button>
           </div>
 
@@ -262,10 +252,7 @@ function onUpdateVisible(v: boolean) {
             option-value="id"
             class="f-select"
           />
-          <small v-if="orgWarehouseHint" class="f-org-hint">{{ orgWarehouseHint }}</small>
-          <small v-else-if="orgHasNoWarehouse" class="f-org-hint is-warn">
-            这个组织还没有分配仓库，用户登录后库存、进货、销售都用不了（在「仓库管理」里分配）
-          </small>
+          <small class="f-org-hint">{{ orgWarehouseHint }}</small>
         </div>
 
         <!-- 初始密码 (仅新增模式) -->
@@ -394,7 +381,6 @@ function onUpdateVisible(v: boolean) {
 
 <style scoped>
 .f-org-hint { display: block; margin-top: 4px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
-.f-org-hint.is-warn { color: var(--fui-warning-fg); }
 /* ═══════════════════════════════════════════════════════════════════════════
    Fluent 2 — User Form Modal (Cardless Flat + Edge-to-Edge Dividers)
    ═══════════════════════════════════════════════════════════════════════════ */

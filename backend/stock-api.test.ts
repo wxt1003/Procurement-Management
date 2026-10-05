@@ -388,69 +388,91 @@ async function main() {
     await readOk(await move(staffHeaders, ''), '清空库位')
     assert.equal(await readLocation(), '', '传空串就是清掉库位')
 
-    /* ── 组织 → 仓库授权（2026-10-05）───────────────────────────
-       普通用户只能用自己组织绑定的仓库；带了别的仓库一律 403；列表没带仓库时自动限定。 */
-    const managed = await readOk(await fetch(`${base}/api/admin/warehouses`, { headers: adminHeaders }), '仓库管理列表')
-    assert.equal(managed.data.length, 1)
-    const orgId = managed.data[0].organizationIds[0]
-    assert.ok(orgId, '初始化时第一个组织自动绑上默认仓库')
-    const staffAdminList = await readResponse(await fetch(`${base}/api/admin/warehouses`, { headers: staffHeaders }))
-    assert.equal(staffAdminList.error?.code, 'FORBIDDEN', '仓库管理只给系统管理员')
+    /* ── 多门店（2026-10-05）：每个门店一个库，独立核算 ─────────────
+       普通用户只能用自己门店的数据；伪造 X-Store-Id 一律 403；管理员按请求头切门店。 */
+    const stores = await readOk(await fetch(`${base}/api/stores`, { headers: adminHeaders }), '门店列表')
+    assert.equal(stores.data.length, 1, '初始化只有一个门店')
+    const homeStoreId = stores.data[0].id
 
-    const second = await readOk(await fetch(`${base}/api/admin/warehouses`, {
-      method: 'POST', headers: adminHeaders, body: JSON.stringify({ name: '江北仓库', organizationIds: [] }),
-    }), '新增仓库')
-    const secondId = second.data.id
-    const dupName = await readResponse(await fetch(`${base}/api/admin/warehouses`, {
-      method: 'POST', headers: adminHeaders, body: JSON.stringify({ name: '江北仓库', organizationIds: [] }),
+    const branch = await readOk(await fetch(`${base}/api/organizations`, {
+      method: 'POST', headers: adminHeaders, body: JSON.stringify({ name: '鱼洞店' }),
+    }), '新建门店')
+    const branchId = branch.data.id
+    // 库版本按门店各一份：写入要带这个门店自己的版本号（健康检查带上会话和门店头就返回它）
+    const branchHealth = await readResponse(await fetch(`${base}/api/health`, {
+      headers: { Authorization: adminHeaders.Authorization, 'X-Store-Id': String(branchId) },
     }))
-    assert.equal(dupName.ok, false, '仓库不能重名')
+    const branchHeaders = {
+      ...adminHeaders, 'X-Store-Id': String(branchId),
+      'X-Database-Generation': String(branchHealth.data?.databaseGeneration ?? ''),
+    }
+    assert.notEqual(branchHeaders['X-Database-Generation'], generation, '每个门店的库版本各自独立')
 
-    assert.equal((await readOk(await fetch(`${base}/api/warehouses`, { headers: adminHeaders }), '管理员仓库')).data.length, 2,
-      '管理员能用全部仓库')
-    const staffWarehouses = await readOk(await fetch(`${base}/api/warehouses`, { headers: staffHeaders }), '普通用户仓库')
-    assert.deepEqual(staffWarehouses.data.map((w: { id: number }) => w.id), [warehouseId], '普通用户只看到自己组织的仓库')
-
-    const peek = await readResponse(await fetch(`${base}/api/stock/balances?warehouseId=${secondId}`, { headers: staffHeaders }))
-    assert.equal(peek.error?.code, 'FORBIDDEN', '查询别的仓库被拒')
-    const write = await readResponse(await fetch(`${base}/api/stock-counts`, {
-      method: 'POST', headers: staffHeaders,
-      body: JSON.stringify({ date: '2026-09-22', warehouseId: secondId, items: [{ goodsId, actualQty: 1 }] }),
-    }))
-    assert.equal(write.error?.code, 'FORBIDDEN', '往别的仓库写单据被拒')
-    await readOk(await fetch(`${base}/api/stock/balances`, { headers: staffHeaders }), '不带仓库的列表自动限定')
-
-    const otherDraft = await readOk(await fetch(`${base}/api/stock-counts`, {
+    await readOk(await fetch(`${base}/api/users`, {
       method: 'POST', headers: adminHeaders,
-      body: JSON.stringify({ date: '2026-09-22', warehouseId: secondId, items: [{ goodsId, actualQty: 1 }] }),
-    }), '管理员在二仓建盘点草稿')
-    const voidOther = await readResponse(await fetch(`${base}/api/stock-counts/${otherDraft.data.id}/void`, {
-      method: 'POST', headers: staffHeaders,
+      body: JSON.stringify({
+        username: 'yudong', displayName: '鱼洞店员', password: 'StaffPassword123', isSystemAdmin: false, organizationId: branchId,
+      }),
+    }), '新建鱼洞店员工')
+    const branchLogin = await readOk(await fetch(`${base}/api/auth/login`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'yudong', password: 'StaffPassword123' }),
+    }), '鱼洞店员工登录')
+    const branchStaffHeaders = { ...staffHeaders, Authorization: `Bearer ${String(branchLogin.data?.token ?? '')}` }
+
+    // 新门店是空库：默认仓库按门店命名，商品、结存都没有
+    const branchWarehouses = await readOk(await fetch(`${base}/api/warehouses`, { headers: branchStaffHeaders }), '鱼洞店仓库')
+    assert.deepEqual(branchWarehouses.data.map((w: { name: string }) => w.name), ['鱼洞仓库'], '新门店的默认仓库按门店命名')
+    assert.deepEqual((await readOk(await fetch(`${base}/api/goods`, { headers: branchStaffHeaders }), '鱼洞店商品')).data, [],
+      '别的门店的商品看不到')
+    assert.deepEqual((await readOk(await fetch(`${base}/api/stock/balances`, { headers: branchStaffHeaders }), '鱼洞店结存')).data, [])
+    assert.ok((await readOk(await fetch(`${base}/api/goods`, { headers: adminHeaders }), '渝北店商品')).data.length > 0,
+      '本门店的商品照常在')
+
+    const myStores = await readOk(await fetch(`${base}/api/stores`, { headers: branchStaffHeaders }), '普通用户门店列表')
+    assert.deepEqual(myStores.data.map((s: { id: number }) => s.id), [branchId], '普通用户只看到自己的门店')
+
+    const spoof = await readResponse(await fetch(`${base}/api/goods`, {
+      headers: { ...branchStaffHeaders, 'X-Store-Id': String(homeStoreId) },
     }))
-    assert.equal(voidOther.error?.code, 'FORBIDDEN', '按 id 动别的仓库的单据被拒')
+    assert.equal(spoof.error?.code, 'FORBIDDEN', '伪造门店请求头被拒')
 
-    await readOk(await fetch(`${base}/api/admin/warehouses/${secondId}`, {
-      method: 'PUT', headers: adminHeaders, body: JSON.stringify({ organizationIds: [orgId] }),
-    }), '把二仓授权给组织')
-    assert.equal((await readOk(await fetch(`${base}/api/warehouses`, { headers: staffHeaders }), '授权后')).data.length, 2,
-      '授权即时生效')
-    await readOk(await fetch(`${base}/api/stock/balances?warehouseId=${secondId}`, { headers: staffHeaders }), '授权后可查')
+    // 管理员带请求头进鱼洞店建档，鱼洞店员工看得到，渝北店看不到
+    await readOk(await fetch(`${base}/api/goods`, {
+      method: 'POST', headers: branchHeaders,
+      body: JSON.stringify({ code: 'YD-001', spec: '600*600', unit: '片', price: 3 }),
+    }), '管理员在鱼洞店建商品')
+    assert.deepEqual((await readOk(await fetch(`${base}/api/goods`, { headers: branchStaffHeaders }), '鱼洞店商品')).data
+      .map((g: { code: string }) => g.code), ['YD-001'])
+    assert.ok(!(await readOk(await fetch(`${base}/api/goods`, { headers: adminHeaders }), '渝北店商品')).data
+      .some((g: { code: string }) => g.code === 'YD-001'), '渝北店看不到鱼洞店的商品')
 
+    // 仓库管理作用于当前门店
+    await readOk(await fetch(`${base}/api/admin/warehouses`, {
+      method: 'POST', headers: branchHeaders, body: JSON.stringify({ name: '鱼洞二仓' }),
+    }), '鱼洞店新增仓库')
+    assert.equal((await readOk(await fetch(`${base}/api/warehouses`, { headers: branchStaffHeaders }), '鱼洞店仓库')).data.length, 2)
+    assert.equal((await readOk(await fetch(`${base}/api/warehouses`, { headers: adminHeaders }), '渝北店仓库')).data.length, 1,
+      '渝北店的仓库不受影响')
+    const staffAdminList = await readResponse(await fetch(`${base}/api/admin/warehouses`, { headers: branchStaffHeaders }))
+    assert.equal(staffAdminList.error?.code, 'FORBIDDEN', '仓库管理只给系统管理员')
     const stopDefault = await readResponse(await fetch(`${base}/api/admin/warehouses/${warehouseId}`, {
       method: 'PUT', headers: adminHeaders, body: JSON.stringify({ isActive: false }),
     }))
     assert.match(String(stopDefault.error?.message), /默认仓库不能停用/)
-    const stopBusy = await readResponse(await fetch(`${base}/api/admin/warehouses/${secondId}`, {
-      method: 'PUT', headers: adminHeaders, body: JSON.stringify({ isActive: false }),
+
+    const dropBranch = await readResponse(await fetch(`${base}/api/organizations/${branchId}`, {
+      method: 'DELETE', headers: adminHeaders,
     }))
-    assert.match(String(stopBusy.error?.message), /盘点草稿/, '还有草稿的仓库不能停用')
-    await readOk(await fetch(`${base}/api/stock-counts/${otherDraft.data.id}/void`, { method: 'POST', headers: adminHeaders }), '作废草稿')
-    const stopped = await readOk(await fetch(`${base}/api/admin/warehouses/${secondId}`, {
-      method: 'PUT', headers: adminHeaders, body: JSON.stringify({ isActive: false }),
-    }), '停用二仓')
-    assert.equal(stopped.data.isActive, false)
-    assert.equal((await readOk(await fetch(`${base}/api/warehouses`, { headers: staffHeaders }), '停用后')).data.length, 1,
-      '停用的仓库不再出现在顶栏')
+    assert.match(String(dropBranch.error?.message), /已经有业务数据/, '有库的门店不能删')
+
+    // 手动备份覆盖每个门店和账号库
+    await readOk(await fetch(`${base}/api/settings/database-backup`, { method: 'POST', headers: adminHeaders }), '手动备份')
+    const backupDir = path.join(tempDir, 'backups')
+    assert.ok(fs.readdirSync(backupDir).some(name => name.startsWith('procurement-backup-manual-')), '主库备份')
+    assert.ok(fs.readdirSync(path.join(backupDir, `store-${branchId}`)).length > 0, '鱼洞店备份')
+    assert.ok(fs.readdirSync(path.join(backupDir, 'accounts')).length > 0, '账号库备份')
+    assert.ok(fs.existsSync(path.join(tempDir, 'accounts.db')), '账号库在主库旁边')
 
     console.log('库存与盘点 API 路由、权限与脱敏测试通过')
   } finally {

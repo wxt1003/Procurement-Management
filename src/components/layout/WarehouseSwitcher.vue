@@ -2,8 +2,8 @@
 /**
  * 顶栏的「当前仓库」切换器。只有一个仓库时是不可点的标签；多个仓库时点开选。
  * 单据里有未保存内容时 switchCurrentWarehouse 会拦下并给原因，这里用提示告诉用户。
- * 只列这个账号能用的仓库（组织绑定的；管理员是全部）；一个都没有时显示「未分配仓库」。
- * 管理员改了仓库或授权会触发 stock 同步，这里跟着重取列表。
+ * 只列当前门店启用中的仓库（每个门店一个库，仓库属于门店）；一个都没有时显示「没有可用仓库」。
+ * 管理员改了仓库会触发 stock 同步，这里跟着重取列表。
  */
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useAppToast } from '../../composables/useAppToast'
@@ -49,10 +49,10 @@ onBeforeUnmount(() => {
 <template>
   <span
     v-if="noWarehouse" class="ws-none"
-    title="你所在的组织还没有分配仓库，库存、进货、销售都用不了。请联系管理员在「操作员管理 › 仓库管理」里分配"
+    title="当前门店没有启用的仓库，库存、进货、销售都用不了。请联系管理员在「操作员管理 › 仓库管理」里启用"
   >
     <FluentIcon name="warning" :size="13" />
-    <span>未分配仓库</span>
+    <span>没有可用仓库</span>
   </span>
   <div v-else-if="currentWarehouseName" ref="rootRef" class="ws-root">
     <button

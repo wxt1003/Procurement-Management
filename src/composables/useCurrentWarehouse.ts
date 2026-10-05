@@ -14,6 +14,7 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { apiGet } from '../services/api'
 import { getAuthUser } from '../services/authSession'
+import { storeScopedKey } from '../services/storeSession'
 import type { Warehouse } from '../types'
 
 const warehouses = ref<Warehouse[]>([])
@@ -27,7 +28,8 @@ let inflight: Promise<void> | null = null
 type SwitchGuard = () => string | false
 const guards = new Set<SwitchGuard>()
 
-const storageKey = (userId: number) => `pm.currentWarehouse.${userId}`
+// 仓库 id 各门店各一套（每个门店一个库），按「用户 + 门店」记
+const storageKey = (userId: number) => storeScopedKey(`pm.currentWarehouse.${userId}`)
 
 function readStored(userId: number): number {
   try { return Number(localStorage.getItem(storageKey(userId))) || 0 } catch { return 0 }
@@ -86,14 +88,21 @@ export async function refreshWarehouses() {
   await load(true)
 }
 
-/** 切换当前仓库。被拦下时返回原因，成功返回 null */
-export function switchCurrentWarehouse(id: number): string | null {
-  if (id === currentWarehouseId.value) return null
-  if (!warehouses.value.some(w => w.id === id)) return '没有这个仓库'
+/** 有页面登记了「现在不能切」（单据里有未保存内容）时返回原因。切门店也用它 */
+export function findSwitchBlocker(): string | null {
   for (const guard of guards) {
     const reason = guard()
     if (reason) return reason
   }
+  return null
+}
+
+/** 切换当前仓库。被拦下时返回原因，成功返回 null */
+export function switchCurrentWarehouse(id: number): string | null {
+  if (id === currentWarehouseId.value) return null
+  if (!warehouses.value.some(w => w.id === id)) return '没有这个仓库'
+  const blocked = findSwitchBlocker()
+  if (blocked) return blocked
   currentWarehouseId.value = id
   const userId = getAuthUser()?.id
   if (userId != null) writeStored(userId, id)

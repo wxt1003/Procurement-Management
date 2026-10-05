@@ -1,5 +1,6 @@
 import packageJson from '../../package.json'
 import { getAuthToken, clearAuthSession } from './authSession'
+import { getCurrentStoreId, storeScopedKey } from './storeSession'
 
 type ApiSuccess<T> = {
   ok: true
@@ -19,6 +20,7 @@ type ApiResponse<T> = ApiSuccess<T> | ApiFailure
 
 const API_BASE_URL = resolveApiBaseUrl()
 export const API_CLIENT_ID = createApiClientId()
+/** 库版本按门店各一份（每个门店一个库），实际存的键见 storeScopedKey */
 const DATABASE_GENERATION_KEY = 'procurement:database-generation'
 const CLIENT_DIAGNOSTICS_KEY = 'procurement:api-client-diagnostics'
 let databaseGenerationRequest: Promise<string> | null = null
@@ -119,6 +121,9 @@ async function apiRequest<T>(
   if (token) {
     headers['Authorization'] = `Bearer ${token}`
   }
+  // 多门店：每个请求都说明是哪个门店的（普通用户只能是自己的门店，后端会校验）
+  const storeId = getCurrentStoreId()
+  if (storeId) headers['X-Store-Id'] = String(storeId)
   let response: Response
   try {
     if (options.body !== undefined) headers['Content-Type'] = 'application/json'
@@ -161,7 +166,7 @@ async function apiRequest<T>(
     }
     if (error.code === 'DATABASE_GENERATION_CHANGED' || error.code === 'DATABASE_GENERATION_REQUIRED') {
       const generation = String((error.details as { currentGeneration?: unknown } | undefined)?.currentGeneration ?? '').trim()
-      if (generation) window.localStorage.setItem(DATABASE_GENERATION_KEY, generation)
+      if (generation) window.localStorage.setItem(storeScopedKey(DATABASE_GENERATION_KEY), generation)
     }
     throw new ApiError(error.message || `API request failed: ${response.status}`, response.status, error.code, error.details)
   }
@@ -197,14 +202,21 @@ function recordApiClientDiagnostic(event: ApiClientDiagnostic) {
 }
 
 async function getMutationDatabaseGeneration() {
-  const stored = window.localStorage.getItem(DATABASE_GENERATION_KEY)?.trim()
+  const key = storeScopedKey(DATABASE_GENERATION_KEY)
+  const stored = window.localStorage.getItem(key)?.trim()
   if (stored) return stored
   if (!databaseGenerationRequest) {
-    databaseGenerationRequest = fetch(`${API_BASE_URL}/api/health`)
+    // 带上会话和门店：健康检查返回的是当前门店那个库的版本
+    const token = getAuthToken()
+    const storeId = getCurrentStoreId()
+    const headers: Record<string, string> = {}
+    if (token) headers['Authorization'] = `Bearer ${token}`
+    if (storeId) headers['X-Store-Id'] = String(storeId)
+    databaseGenerationRequest = fetch(`${API_BASE_URL}/api/health`, { headers })
       .then(response => response.json())
       .then((payload: ApiResponse<ApiHealthStatus>) => {
         const generation = payload.ok ? String(payload.data.databaseGeneration ?? '').trim() : ''
-        if (generation) window.localStorage.setItem(DATABASE_GENERATION_KEY, generation)
+        if (generation) window.localStorage.setItem(key, generation)
         return generation
       })
       .finally(() => { databaseGenerationRequest = null })

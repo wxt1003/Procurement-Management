@@ -126,8 +126,6 @@ export function deleteOrganization(db: AppDatabase, id: unknown): { success: boo
   if (totalOrgs && totalOrgs.count <= 1) {
     throw new Error('系统至少需要保留一个组织')
   }
-  // 仓库授权跟着组织走，组织没了授权也一起清掉
-  db.prepare('DELETE FROM organization_warehouses WHERE organization_id = ?').run(orgId)
   db.prepare('DELETE FROM organizations WHERE id = ?').run(orgId)
   return { success: true }
 }

@@ -24,7 +24,7 @@ const loading = ref(false)
 const currentUser = computed(() => getAuthUser())
 const appToast = useAppToast()
 const { confirmDanger } = useConfirmDialog()
-/** 仓库管理：哪些组织能用哪个仓库（组织当「门店」，2026-10-05） */
+/** 仓库管理：顶栏当前门店的仓库（每个门店一个库，2026-10-05） */
 const showWarehouseModal = ref(false)
 
 // ── 进销存业务权限 ──────────────────────────────────────────────────────
@@ -198,7 +198,7 @@ onMounted(() => fetchUsers())
       </div>
 
       <div class="fui-header-actions">
-        <Button severity="secondary" outlined title="新增仓库、设默认、停用，以及每个仓库给哪些组织用" @click="showWarehouseModal = true">
+        <Button severity="secondary" outlined title="当前门店的仓库：新增、改名、设默认、停用" @click="showWarehouseModal = true">
           <FluentIcon name="box" :size="14" />
           <span>仓库管理</span>
         </Button>
@@ -238,7 +238,7 @@ onMounted(() => fetchUsers())
               <th class="col-id">ID</th>
               <th class="col-username">用户名</th>
               <th class="col-displayname">显示名称</th>
-              <th class="col-org">所属组织</th>
+              <th class="col-org">所属门店</th>
               <th class="col-role center">身份角色</th>
               <th class="col-perms">进销存权限</th>
               <th class="col-status center">账号状态</th>
@@ -259,7 +259,7 @@ onMounted(() => fetchUsers())
                 </div>
               </td>
               <td class="col-displayname font-medium">{{ user.displayName }}</td>
-              <td class="col-org">{{ user.organizationName || '默认组织' }}</td>
+              <td class="col-org">{{ user.organizationName || '—' }}</td>
               <td class="col-role center">
                 <span class="role-pill" :class="{ admin: user.isSystemAdmin }">
                   <FluentIcon v-if="user.isSystemAdmin" name="shield" :size="12" />

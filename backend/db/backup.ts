@@ -261,10 +261,19 @@ export function setDatabaseBackupConfig(
  * 自动备份还会先判断「当天是否已备过且这之后数据没变过」——软件一天开关好几次时，
  * 后面那些次复制的是完全相同的内容，白占几十 MB。
  */
-export async function backupDatabase(db: AppDatabase, dbPath: string, mode: 'manual' | 'auto' = 'manual'): Promise<DatabaseBackupResult> {
+export async function backupDatabase(
+  db: AppDatabase,
+  dbPath: string,
+  mode: 'manual' | 'auto' = 'manual',
+  /**
+   * 多门店（2026-10-05）：备份目录和保留份数统一取主库的设置，其他门店备份到它下面的子目录。
+   * 不传就用这个库自己的设置（单店 / 主库）。
+   */
+  target?: { dir: string; keep: number },
+): Promise<DatabaseBackupResult> {
   if (!dbPath) throw new Error('数据库路径不存在，无法备份')
 
-  const config = getDatabaseBackupConfig(db, dbPath)
+  const config = target ?? getDatabaseBackupConfig(db, dbPath)
   const backupDir = config.dir
   fs.mkdirSync(backupDir, { recursive: true })
 
@@ -326,4 +335,27 @@ export async function backupDatabase(db: AppDatabase, dbPath: string, mode: 'man
     skipped: false,
     removed,
   }
+}
+
+/**
+ * 账号库备份：库里没有 app_settings / 操作日志 / 同步序号，不做「当天已备且没变就跳过」，
+ * 每次都备，按同样的文件名规则放在自己的子目录里、按份数清理。
+ */
+export async function backupPlainDatabase(db: AppDatabase, dir: string, mode: 'manual' | 'auto', keep: number) {
+  fs.mkdirSync(dir, { recursive: true })
+  const timestamp = nowLocal().replace(/[-:]/g, '').replace(' ', '-')
+  const fileName = `procurement-backup-${mode}-${timestamp}.db.gz`
+  const targetPath = path.join(dir, fileName)
+  const stagingPath = path.join(dir, `.${fileName}.tmp`)
+  await db.backup(stagingPath)
+  try {
+    await gzipFile(stagingPath, targetPath)
+  } catch (error) {
+    fs.rmSync(targetPath, { force: true })
+    throw error
+  } finally {
+    fs.rmSync(stagingPath, { force: true })
+  }
+  pruneBackups(dir, mode, keep)
+  return targetPath
 }

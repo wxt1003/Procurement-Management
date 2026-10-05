@@ -4,6 +4,7 @@ import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import { getOrganizations, createOrganization, updateOrganization, deleteOrganization } from '../../services/authService'
 import { useAppToast } from '../../composables/useAppToast'
+import { useCurrentStore } from '../../composables/useCurrentStore'
 import { errMsg } from '../../utils/errors'
 import type { Organization } from '../../../backend/models'
 
@@ -17,6 +18,8 @@ const emit = defineEmits<{
 }>()
 
 const appToast = useAppToast()
+/** 组织就是门店：新建、改名、删除后顶栏的门店列表跟着刷新 */
+const { refreshStores } = useCurrentStore()
 const organizations = ref<Organization[]>([])
 const loading = ref(false)
 const newName = ref('')
@@ -52,7 +55,7 @@ watch(() => props.visible, async (v) => {
 async function handleAdd() {
   const name = newName.value.trim()
   if (!name) {
-    addError.value = '请输入组织名称'
+    addError.value = '请输入门店名称'
     return
   }
   adding.value = true
@@ -61,8 +64,9 @@ async function handleAdd() {
     const created = await createOrganization({ name })
     newName.value = ''
     await fetchList()
+    void refreshStores()
     emit('updated', organizations.value, created.id)
-    appToast.success('添加成功', `组织「${created.name}」已创建`, 2000)
+    appToast.success('添加成功', `门店「${created.name}」已创建，第一次进入时新建它的空账套`, 2000)
   } catch (err) {
     addError.value = errMsg(err, '添加失败')
   } finally {
@@ -85,7 +89,7 @@ function cancelEdit() {
 async function confirmEdit(id: number) {
   const name = editingName.value.trim()
   if (!name) {
-    editError.value = '组织名称不能为空'
+    editError.value = '门店名称不能为空'
     return
   }
   savingEdit.value = true
@@ -94,8 +98,9 @@ async function confirmEdit(id: number) {
     const updated = await updateOrganization(id, { name })
     editingId.value = null
     await fetchList()
+    void refreshStores()
     emit('updated', organizations.value)
-    appToast.success('修改成功', `组织已更名为「${updated.name}」`, 2000)
+    appToast.success('修改成功', `门店已更名为「${updated.name}」`, 2000)
   } catch (err) {
     editError.value = errMsg(err, '修改失败')
   } finally {
@@ -105,16 +110,17 @@ async function confirmEdit(id: number) {
 
 async function handleDelete(org: Organization) {
   if (organizations.value.length <= 1) {
-    appToast.warn('无法删除', '系统至少需要保留一个组织', 2500)
+    appToast.warn('无法删除', '系统至少需要保留一个门店', 2500)
     return
   }
   try {
     await deleteOrganization(org.id)
     await fetchList()
+    void refreshStores()
     emit('updated', organizations.value)
-    appToast.info('已删除', `组织「${org.name}」已移除`, 2000)
+    appToast.info('已删除', `门店「${org.name}」已移除`, 2000)
   } catch (err) {
-    appToast.error('删除失败', errMsg(err, '无法删除该组织'), 3000)
+    appToast.error('删除失败', errMsg(err, '无法删除该门店'), 3000)
   }
 }
 
@@ -141,8 +147,8 @@ function onUpdateVisible(v: boolean) {
           <FluentIcon name="building" :size="18" />
         </div>
         <div class="f-header-text">
-          <div class="f-title">组织与门店管理</div>
-          <p class="f-desc">新增、编辑或管理系统组织与门店名称</p>
+          <div class="f-title">门店管理</div>
+          <p class="f-desc">各门店独立核算、数据互相独立；已有业务数据的门店不能删除，只能改名</p>
         </div>
       </div>
     </template>
@@ -156,13 +162,13 @@ function onUpdateVisible(v: boolean) {
       <div class="f-section">
         <div class="f-field">
           <label class="f-label" for="org-add-input">
-            <span>新增组织 <span class="f-req">*</span></span>
+            <span>新增门店 <span class="f-req">*</span></span>
           </label>
           <div class="f-add-row">
             <InputText
               id="org-add-input"
               v-model="newName"
-              placeholder="组织 / 门店名称"
+              placeholder="门店名称，例如「鱼洞店」"
               class="f-input"
               :class="{ 'is-invalid': !!addError }"
               autofocus
@@ -190,7 +196,7 @@ function onUpdateVisible(v: boolean) {
       <div class="f-section">
         <div class="f-field">
           <div class="f-field-header">
-            <label class="f-label">现有组织列表</label>
+            <label class="f-label">现有门店</label>
             <span class="f-count-badge tnum">{{ organizations.length }} 个</span>
           </div>
 
@@ -255,7 +261,7 @@ function onUpdateVisible(v: boolean) {
                   <button
                     type="button"
                     class="f-icon-btn delete"
-                    title="删除组织"
+                    title="删除门店"
                     :disabled="organizations.length <= 1"
                     @click="handleDelete(org)"
                   >

@@ -12,6 +12,7 @@ import InputNumber, { type InputNumberInputEvent } from 'primevue/inputnumber'
 import { paymentMethodIcon } from '../../domain/accountPresentation'
 import { payDiff } from '../../domain/salesPresentation'
 import { getAuthUser } from '../../services/authSession'
+import { storeScopedKey } from '../../services/storeSession'
 import { formatMoney } from '../../utils/money'
 import { todayIso } from '../../utils/date'
 
@@ -44,7 +45,8 @@ function yuanCents(value: number) {
 
 /* ── 上次用的付款方式（按账号记在本机浏览器） ── */
 function lastMethodKey() {
-  return `sales.lastPayMethod.${getAuthUser()?.id ?? 0}`
+  // 付款方式各门店一套：按门店分开记
+  return storeScopedKey(`sales.lastPayMethod.${getAuthUser()?.id ?? 0}`)
 }
 function readLastMethod() {
   try {

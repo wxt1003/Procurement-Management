@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import { API_CLIENT_ID, getApiBaseUrl } from './api'
 import { getAuthToken } from './authSession'
+import { getCurrentStoreId, storeScopedKey } from './storeSession'
 
 export type DataSyncTopic =
   | 'all'
@@ -41,8 +42,12 @@ export const dataSyncState = reactive({
 
 const listeners = new Map<DataSyncTopic, Set<DataChangeListener>>()
 let eventSource: EventSource | null = null
-const DATA_SYNC_SEQUENCE_KEY = 'procurement:data-sync-sequence'
-const DATABASE_GENERATION_KEY = 'procurement:database-generation'
+/*
+ * 同步序号、库版本都是「某个库」的状态：多门店后每个门店一个库，本地键按门店分开（storeScopedKey），
+ * 否则在两个门店之间切换会互相覆盖，造成多余的全量刷新或漏刷新。
+ */
+const sequenceKey = () => storeScopedKey('procurement:data-sync-sequence')
+const generationKey = () => storeScopedKey('procurement:database-generation')
 
 export function startDataSync() {
   if (eventSource || typeof EventSource === 'undefined') return
@@ -54,7 +59,9 @@ export function startDataSync() {
   }
   dataSyncState.started = true
   const lastSequence = readStoredSequence()
-  const url = `${getApiBaseUrl()}/api/events?clientId=${encodeURIComponent(API_CLIENT_ID)}&lastSequence=${lastSequence}&token=${encodeURIComponent(token)}`
+  // EventSource 不能带请求头，门店走查询参数
+  const storeId = getCurrentStoreId()
+  const url = `${getApiBaseUrl()}/api/events?clientId=${encodeURIComponent(API_CLIENT_ID)}&lastSequence=${lastSequence}&token=${encodeURIComponent(token)}${storeId ? `&storeId=${storeId}` : ''}`
   const source = new EventSource(url)
   eventSource = source
 
@@ -66,7 +73,7 @@ export function startDataSync() {
     const requiresFullRefresh = payload?.requiresFullRefresh === true
     if (generationChanged || requiresFullRefresh) {
       dataSyncState.revision = serverRevision
-      localStorage.setItem(DATA_SYNC_SEQUENCE_KEY, String(serverRevision))
+      localStorage.setItem(sequenceKey(), String(serverRevision))
       notifyListeners({
         revision: serverRevision,
         topics: ['all'],
@@ -84,7 +91,7 @@ export function startDataSync() {
     const revision = Number(payload.revision) || 0
     const previousRevision = readStoredSequence()
     dataSyncState.revision = revision
-    localStorage.setItem(DATA_SYNC_SEQUENCE_KEY, String(revision))
+    localStorage.setItem(sequenceKey(), String(revision))
     if (observeDatabaseGeneration(payload.databaseGeneration)) {
       notifyListeners({
         revision: dataSyncState.revision,
@@ -161,18 +168,18 @@ function parseEvent(event: Event) {
 }
 
 function readStoredSequence() {
-  const value = Number(localStorage.getItem(DATA_SYNC_SEQUENCE_KEY) ?? 0)
+  const value = Number(localStorage.getItem(sequenceKey()) ?? 0)
   return Number.isSafeInteger(value) && value > 0 ? value : 0
 }
 
 function observeDatabaseGeneration(value: unknown) {
   const generation = String(value ?? '').trim()
   if (!generation) return false
-  const previous = localStorage.getItem(DATABASE_GENERATION_KEY) ?? ''
+  const previous = localStorage.getItem(generationKey()) ?? ''
   dataSyncState.databaseGeneration = generation
-  localStorage.setItem(DATABASE_GENERATION_KEY, generation)
+  localStorage.setItem(generationKey(), generation)
   if (!previous || previous === generation) return false
-  localStorage.setItem(DATA_SYNC_SEQUENCE_KEY, '0')
+  localStorage.setItem(sequenceKey(), '0')
   dataSyncState.revision = 0
   return true
 }

@@ -5,6 +5,7 @@ import { dataSyncState } from '../../services/dataSync'
 import { resolveNavLocation } from '../../config/navigation'
 import { useCommandPalette } from '../../composables/useCommandPalette'
 import WarehouseSwitcher from './WarehouseSwitcher.vue'
+import StoreSwitcher from './StoreSwitcher.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -121,7 +122,8 @@ const currentDateDisplay = computed(() => {
 
     <!-- Right: Utilities & Window Controls -->
     <div class="topbar-right">
-      <!-- 当前作业仓库：盘点、开单、入库审核和库存查看都按它走 -->
+      <!-- 当前门店（各店独立核算）+ 门店里的当前仓库：所有数据都按它们走 -->
+      <StoreSwitcher />
       <WarehouseSwitcher />
 
       <span class="topbar-sep" />

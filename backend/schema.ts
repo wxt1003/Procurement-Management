@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20261002
+export const CURRENT_SCHEMA_VERSION = 20261005
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -190,14 +190,24 @@ export const CREATE_USER_PERMISSIONS_TABLE_SQL = `
     );
 `
 
-export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
+/*
+ * 多门店（2026-10-05）：账号表（组织 = 门店、用户、会话、权限）放共用的账号库 accounts.db，
+ * 其余全部是业务表，每个门店一个库文件。单元测试仍把两部分建在同一个文件里（CREATE_API_TABLES_SQL）。
+ * 门店库 ATTACH 账号库：业务代码里没写库名的 users / user_permissions 会落到账号库。
+ */
+export const CREATE_AUTH_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
 
     ${CREATE_USERS_TABLE_SQL}
 
     ${CREATE_USER_SESSIONS_TABLE_SQL}
 
     ${CREATE_USER_PERMISSIONS_TABLE_SQL}
+`
 
+/** 账号库里的表名。门店库里出现同名表（老的合一库）要先挪开，否则会遮住账号库 */
+export const AUTH_TABLE_NAMES = ['organizations', 'users', 'user_sessions', 'user_permissions'] as const
+
+export const CREATE_BUSINESS_TABLES_SQL = `
     -- sort_order 决定全系统各处下拉/胶囊的显示顺序，也决定新记录的默认付款方式。
     -- 从 1 开始；0 表示「还没排过序」（加列迁移的默认值），
     -- backfillPaymentMethodSortOrder 会按原有顺序补齐。
@@ -427,14 +437,6 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
       CHECK (TRIM(name) <> ''),
       CHECK (is_default IN (0, 1)),
       CHECK (is_active IN (0, 1))
-    );
-
-    -- 组织能用哪些仓库（2026-10-05 用户定：组织当「门店」用）。普通用户只能用自己组织绑定的仓库，
-    -- 顶栏也只列这些；系统管理员不受限。上线时一次性把每个组织绑上当时的每个仓库
-    CREATE TABLE IF NOT EXISTS organization_warehouses (
-      organization_id INTEGER NOT NULL,
-      warehouse_id    INTEGER NOT NULL,
-      PRIMARY KEY (organization_id, warehouse_id)
     );
 
     -- 库存流水：**唯一真相**。结存表 stock_balances 只是它的汇总冗余，
@@ -903,7 +905,17 @@ export const CREATE_API_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
   
 `
 
-export const COLUMN_MIGRATIONS: ColumnMigration[] = [
+/** 账号 + 业务建在同一个文件里：单元测试和老的合一库用 */
+export const CREATE_API_TABLES_SQL = `${CREATE_AUTH_TABLES_SQL}
+${CREATE_BUSINESS_TABLES_SQL}`
+
+/** 账号库的加列迁移。organizations.db_file：这个门店的库文件（相对数据目录），空 = 默认 stores/store-<id>.db */
+export const AUTH_COLUMN_MIGRATIONS: ColumnMigration[] = [
+  { table: 'users', column: 'avatar', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'organizations', column: 'db_file', definition: "TEXT NOT NULL DEFAULT ''" },
+]
+
+export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'operation_logs', column: 'category', definition: "TEXT NOT NULL DEFAULT 'other'" },
   { table: 'operation_logs', column: 'operator_name', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'purchase_records', column: 'pay_method', definition: 'TEXT DEFAULT NULL' },
@@ -950,7 +962,6 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'purchase_records', column: 'spec_unit', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'purchase_records', column: 'color_code', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'goods', column: 'brand', definition: "TEXT NOT NULL DEFAULT ''" },
-  { table: 'users', column: 'avatar', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'payment_methods', column: 'sort_order', definition: 'INTEGER NOT NULL DEFAULT 0' },
   // ── M2 采购入库审核流 ────────────────────────────────────────────────
   // 已入库汇总，回写模式与 picked_qty 一致（purchaseOrder.ts 已在生产验证）
@@ -1012,7 +1023,19 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'stock_inbound_items', column: 'location', definition: "TEXT NOT NULL DEFAULT ''" },
 ]
 
-export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_datetime ON operation_logs(datetime);
+export const COLUMN_MIGRATIONS: ColumnMigration[] = [...AUTH_COLUMN_MIGRATIONS, ...BUSINESS_COLUMN_MIGRATIONS]
+
+export const CREATE_AUTH_INDEXES_SQL = `
+    CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
+    CREATE INDEX IF NOT EXISTS idx_users_active ON users(is_active);
+    CREATE INDEX IF NOT EXISTS idx_users_organization ON users(organization_id);
+    CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_user_sessions_expiry ON user_sessions(expires_at);
+    CREATE INDEX IF NOT EXISTS idx_user_sessions_revoked ON user_sessions(revoked_at);
+    CREATE INDEX IF NOT EXISTS idx_user_permissions_key ON user_permissions(permission_key);
+`
+
+export const CREATE_BUSINESS_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_datetime ON operation_logs(datetime);
     CREATE INDEX IF NOT EXISTS idx_logs_category ON operation_logs(category);
     CREATE INDEX IF NOT EXISTS idx_logs_datetime_id ON operation_logs(datetime DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_logs_category_datetime_id ON operation_logs(category, datetime DESC, id DESC);
@@ -1086,13 +1109,6 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     DROP INDEX IF EXISTS idx_quotes_customer_id;
     CREATE INDEX IF NOT EXISTS idx_quotes_customer_name ON quotes(customer_name);
     CREATE INDEX IF NOT EXISTS idx_quote_items_quote_sort ON quote_items(quote_id, sort_order, id);
-    CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
-    CREATE INDEX IF NOT EXISTS idx_users_active ON users(is_active);
-    CREATE INDEX IF NOT EXISTS idx_users_organization ON users(organization_id);
-    CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
-    CREATE INDEX IF NOT EXISTS idx_user_sessions_expiry ON user_sessions(expires_at);
-    CREATE INDEX IF NOT EXISTS idx_user_sessions_revoked ON user_sessions(revoked_at);
-    CREATE INDEX IF NOT EXISTS idx_user_permissions_key ON user_permissions(permission_key);
     -- 每个仓库最多一条默认（部分唯一索引）
     CREATE UNIQUE INDEX IF NOT EXISTS idx_warehouses_default ON warehouses(is_default) WHERE is_default = 1;
     CREATE INDEX IF NOT EXISTS idx_stock_mv_goods ON stock_movements(goods_id, color_code, warehouse_id);
@@ -1143,3 +1159,6 @@ export const CREATE_API_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_logs_d
     CREATE INDEX IF NOT EXISTS idx_stock_balances_nonzero ON stock_balances(goods_id) WHERE qty <> 0;
 
 `
+
+export const CREATE_API_INDEXES_SQL = `${CREATE_AUTH_INDEXES_SQL}
+${CREATE_BUSINESS_INDEXES_SQL}`

@@ -24,6 +24,7 @@ import {
 } from '../utils/accountRowPersistence'
 import { readAccountRecoveryDraft, removeAccountRecoveryDraft, writeAccountRecoveryDraft } from '../utils/accountRecoveryDraft'
 import type { AccountRecoveryDraft } from '../utils/accountRecoveryDraft'
+import { storeScopedKey, storeScopedStorage } from '../services/storeSession'
 import { centsToMoney, moneyToCents, sumMoney } from '../utils/money'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import type { DataChangeEvent } from '../services/dataSync'
@@ -1247,7 +1248,7 @@ function expenseFlowClass(row: EntryRow) {
 }
 
 function loadVisibleBalanceMethods(methods: string[]) {
-  const saved = window.localStorage.getItem('account.visibleBalanceMethods')
+  const saved = window.localStorage.getItem(storeScopedKey('account.visibleBalanceMethods'))
   const parsed = saved ? safeParseStringArray(saved) : []
   const allowed = new Set(methods)
   const next = parsed.filter(method => allowed.has(method))
@@ -1255,7 +1256,7 @@ function loadVisibleBalanceMethods(methods: string[]) {
 }
 
 function saveVisibleBalanceMethods() {
-  window.localStorage.setItem('account.visibleBalanceMethods', JSON.stringify(visibleBalanceMethods.value))
+  window.localStorage.setItem(storeScopedKey('account.visibleBalanceMethods'), JSON.stringify(visibleBalanceMethods.value))
 }
 
 function safeParseStringArray(value: string) {
@@ -1427,8 +1428,13 @@ function scheduleAutoSave() {
   }, AUTO_SAVE_DELAY)
 }
 
+/** 每日流水是门店的账：本机恢复草稿按门店分开存，切门店后不会把别的店的草稿当成这个店的 */
+function recoveryStorage() {
+  return storeScopedStorage(window.localStorage)
+}
+
 function refreshAccountRecoveryDraft(date = activeDate.value) {
-  recoveryDraft.value = readAccountRecoveryDraft(window.localStorage, date)
+  recoveryDraft.value = readAccountRecoveryDraft(recoveryStorage(), date)
 }
 
 function preserveAccountRecoveryDraft(reason: string) {
@@ -1439,7 +1445,7 @@ function preserveAccountRecoveryDraft(reason: string) {
     reason,
   }
   try {
-    writeAccountRecoveryDraft(window.localStorage, draft)
+    writeAccountRecoveryDraft(recoveryStorage(), draft)
     recoveryDraft.value = draft
     return true
   } catch (error) {
@@ -1449,7 +1455,7 @@ function preserveAccountRecoveryDraft(reason: string) {
 }
 
 function clearAccountRecoveryDraft(date = activeDate.value) {
-  removeAccountRecoveryDraft(window.localStorage, date)
+  removeAccountRecoveryDraft(recoveryStorage(), date)
   if (recoveryDraft.value?.date === date) recoveryDraft.value = null
 }
 

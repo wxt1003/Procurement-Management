@@ -631,11 +631,6 @@ export interface Warehouse {
   createdAt: string
 }
 
-/** 仓库管理用：含停用的仓库，以及能用它的组织（组织当「门店」，普通用户只能用自己组织绑定的仓库） */
-export interface ManagedWarehouse extends Warehouse {
-  organizationIds: number[]
-}
-
 export interface StockBalance {
   goodsId: number
   code: string

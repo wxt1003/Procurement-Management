@@ -11,7 +11,7 @@ import { useCommandPalette } from './composables/useCommandPalette'
 import { useCurrentWarehouse } from './composables/useCurrentWarehouse'
 
 const { paletteOpen: isPaletteOpen } = useCommandPalette()
-/** 组织没分配仓库：库存、进货、销售的接口都会被后端拒绝，页面只会显示空表，所以在顶栏下统一说清楚 */
+/** 当前门店没有启用的仓库：页面只会显示空表，所以在顶栏下统一说清楚 */
 const { noWarehouse } = useCurrentWarehouse()
 const route = useRoute()
 const isAuthView = computed(() => Boolean(route.meta?.public || route.path === '/login' || route.path === '/setup'))
@@ -114,7 +114,7 @@ onBeforeUnmount(() => {
         <AppTopBar />
         <div v-if="noWarehouse" class="app-no-warehouse" role="alert">
           <FluentIcon name="warning" :size="14" />
-          <span>你所在的组织还没有分配仓库，库存、进货、销售的数据都看不到也不能操作。请联系管理员在「操作员管理 › 仓库管理」里分配。</span>
+          <span>当前门店没有启用的仓库，库存、进货、销售的数据都看不到也不能操作。请联系管理员在「操作员管理 › 仓库管理」里启用。</span>
         </div>
         <div class="main-viewport">
           <router-view v-slot="{ Component }">

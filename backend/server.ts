@@ -174,7 +174,6 @@ import {
   getSupplierTypes,
   getSuppliers,
   getTodoTasks,
-  openAppDatabase,
   recordApiClientObservation,
   recordApiRequestEvent,
   rebuildDatabase,
@@ -216,12 +215,9 @@ import {
   getUserByUsername,
   getUsers,
   getOrganizations,
-  assertWarehouseAccess,
   createWarehouse,
-  getAccessibleWarehouseIds,
-  getAccessibleWarehouses,
   getManagedWarehouses,
-  seedOrganizationWarehouses,
+  getWarehouses,
   updateWarehouse,
   revokeSession,
   setUserPassword,
@@ -246,7 +242,22 @@ import {
 } from './auth'
 import type { User } from './models'
 import { requestContextStore } from './requestContext'
-import { readJsonBody as readRawJsonBody, readOptionalNumber, readRouteId, sendJson, setCorsHeaders } from './http'
+import { readJsonBody, readOptionalNumber, readRouteId, sendJson, setCorsHeaders } from './http'
+import fs from 'node:fs'
+import path from 'node:path'
+import { openAccountsDatabase, openStoreDatabase } from './db/open'
+import { backupPlainDatabase } from './db/backup'
+import {
+  STORES_DIR_NAME,
+  accountsPathFor,
+  ensurePrimaryStore,
+  getStore,
+  listStores,
+  migrateAccountsFromLegacyStore,
+  storeDbExists,
+  storeDbPath,
+  storeIdOfUser,
+} from './db/stores'
 import {
   readDepositFilters,
   readGoodsFilters,
@@ -277,9 +288,28 @@ export interface ApiServerHandle {
   close: () => Promise<void>
 }
 
+/*
+ * 多门店（2026-10-05）：每个门店一个业务库，账号放共用的 accounts.db（见 db/stores.ts）。
+ * ApiContext 是「一个门店」的上下文：业务库连接、同步序号、SSE 订阅、同步异常标记都按门店各一份；
+ * 账号库、在线客户端 / 用户是全服务共用的（ServerShared）。门店库懒打开，按库文件路径缓存，
+ * 所以首次初始化前后（主库还没归属门店 → 归属第一个门店）用的是同一个连接。
+ */
+interface ServerShared {
+  accountsDb: AppDatabase
+  accountsPath: string
+  /** 主库（procurement.db）：第一个门店的业务库，也是备份设置所在的库 */
+  primaryDbPath: string
+  clients: Map<string, number>
+  onlineUsers: Map<number, { userId: number, username: string, displayName: string, lastSeenAt: number }>
+  /** 按库文件绝对路径缓存的门店上下文 */
+  contexts: Map<string, ApiContext>
+  testHooks?: ApiServerOptions['testHooks']
+}
+
 interface ApiContext {
   db: AppDatabase
   dbPath: string
+  shared: ServerShared
   clients: Map<string, number>
   onlineUsers: Map<number, { userId: number, username: string, displayName: string, lastSeenAt: number }>
   changeStreams: Map<ServerResponse, string>
@@ -293,29 +323,111 @@ interface ApiContext {
 const DEFAULT_HOST = '0.0.0.0'
 const DEFAULT_PORT = 31230
 
-export async function startApiServer(options: ApiServerOptions): Promise<ApiServerHandle> {
-  const host = options.host ?? DEFAULT_HOST
-  const port = options.port ?? Number(process.env.PROCUREMENT_API_PORT || DEFAULT_PORT)
-  const db = openAppDatabase(options.dbPath)
+function openStoreContext(shared: ServerShared, dbPath: string, newStoreName?: string): ApiContext {
+  const key = path.resolve(dbPath)
+  const existing = shared.contexts.get(key)
+  if (existing) return existing
+  const db = openStoreDatabase(key, shared.accountsPath, { newStoreName })
   const context: ApiContext = {
     db,
-    dbPath: options.dbPath,
-    clients: new Map(),
-    onlineUsers: new Map(),
+    dbPath: key,
+    shared,
+    clients: shared.clients,
+    onlineUsers: shared.onlineUsers,
     changeStreams: new Map(),
     changeRevision: getLatestDataChangeSequence(db),
     syncRecoveryRequired: false,
     syncRecoveryReason: '',
     syncRecoverySince: '',
+    testHooks: shared.testHooks,
+  }
+  shared.contexts.set(key, context)
+  return context
+}
+
+function httpError(statusCode: number, code: string, message: string) {
+  const err = new Error(message) as Error & { statusCode: number; code: string }
+  err.statusCode = statusCode
+  err.code = code
+  return err
+}
+
+/** 某个门店的上下文；库文件第一次用到时新建，并把文件名记回 organizations.db_file */
+function storeContextFor(shared: ServerShared, storeId: number): ApiContext {
+  const store = getStore(shared.accountsDb, storeId)
+  if (!store) throw httpError(404, 'STORE_NOT_FOUND', '门店不存在')
+  const dbPath = storeDbPath(shared.primaryDbPath, store)
+  const isNew = !fs.existsSync(dbPath)
+  const context = openStoreContext(shared, dbPath, isNew ? store.name : undefined)
+  if (!store.dbFile) {
+    shared.accountsDb.prepare('UPDATE organizations SET db_file = ? WHERE id = ?')
+      .run(`${STORES_DIR_NAME}/store-${store.id}.db`, store.id)
+  }
+  return context
+}
+
+/**
+ * 这次请求用哪个门店：普通用户永远是自己的门店，请求头 X-Store-Id（SSE 用查询参数 storeId）
+ * 指向别的门店 → 403；系统管理员按请求头选，没带就用自己所在的门店。
+ */
+function resolveRequestStore(shared: ServerShared, req: IncomingMessage, url: URL, user: User): ApiContext {
+  const raw = String(req.headers['x-store-id'] ?? url.searchParams.get('storeId') ?? '').trim()
+  const requested = Number(raw) || 0
+  const own = storeIdOfUser(user)
+  if (requested && requested !== own && !user.isSystemAdmin) {
+    throw httpError(403, 'FORBIDDEN', '只能使用自己所在门店的数据')
+  }
+  return storeContextFor(shared, user.isSystemAdmin ? (requested || own) : own)
+}
+
+/** 备份：主库按自己的设置；其他门店和账号库放到同一个备份目录下的子目录，保留份数相同 */
+async function backupAllStores(shared: ServerShared, mode: 'manual' | 'auto', includeUnopened: boolean) {
+  const primary = openStoreContext(shared, shared.primaryDbPath)
+  const config = getDatabaseBackupConfig(primary.db, shared.primaryDbPath)
+  if (includeUnopened) {
+    for (const store of listStores(shared.accountsDb)) {
+      if (storeDbExists(shared.primaryDbPath, store)) storeContextFor(shared, store.id)
+    }
+  }
+  const result = await backupDatabase(primary.db, shared.primaryDbPath, mode)
+  for (const context of shared.contexts.values()) {
+    if (context === primary) continue
+    const sub = path.basename(context.dbPath, '.db')
+    await backupDatabase(context.db, context.dbPath, mode, { dir: path.join(config.dir, sub), keep: config.keep })
+  }
+  await backupPlainDatabase(shared.accountsDb, path.join(config.dir, 'accounts'), mode, config.keep)
+  return result
+}
+
+export async function startApiServer(options: ApiServerOptions): Promise<ApiServerHandle> {
+  const host = options.host ?? DEFAULT_HOST
+  const port = options.port ?? Number(process.env.PROCUREMENT_API_PORT || DEFAULT_PORT)
+  const primaryDbPath = path.resolve(options.dbPath)
+  const accountsPath = accountsPathFor(primaryDbPath)
+  // 顺序要紧：先把老库里的账号复制到账号库，再打开主库（打开时会把老库里的账号表改名留底）
+  const accountsDb = openAccountsDatabase(accountsPath)
+  migrateAccountsFromLegacyStore(accountsDb, primaryDbPath)
+  ensurePrimaryStore(accountsDb, primaryDbPath)
+  const shared: ServerShared = {
+    accountsDb,
+    accountsPath,
+    primaryDbPath,
+    clients: new Map(),
+    onlineUsers: new Map(),
+    contexts: new Map(),
     testHooks: options.testHooks,
   }
+  const primary = openStoreContext(shared, primaryDbPath)
 
   const server = http.createServer((req, res) => {
     const startedAt = Date.now()
     const requestId = String(req.headers['x-request-id'] ?? '').trim() || crypto.randomUUID()
     res.setHeader('X-Request-Id', requestId)
-    routeRequest(context, req, res)
+    // 请求记录、变更推送都落到这次请求所在的门店；还没解析出门店（登录前、失败）就记在主库
+    const contextOf = () => ((req as any).storeContext as ApiContext | undefined) ?? primary
+    routeRequest(shared, req, res)
       .then(() => {
+        const context = contextOf()
         if (isMutationRequest(req)) {
           if (res.statusCode >= 400) {
             safelyRecordRequestEvent(context, req, requestId, startedAt, {
@@ -336,7 +448,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       .catch(error => {
         const statusCode = Number(error?.statusCode) || 500
         if (isMutationRequest(req)) {
-          safelyRecordRequestEvent(context, req, requestId, startedAt, {
+          safelyRecordRequestEvent(contextOf(), req, requestId, startedAt, {
             outcome: classifyRequestFailure(statusCode),
             statusCode,
             errorCode: error?.code || 'INTERNAL_ERROR',
@@ -359,12 +471,14 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   })
 
   const heartbeatTimer = setInterval(() => {
-    for (const response of context.changeStreams.keys()) {
-      if (response.destroyed) {
-        context.changeStreams.delete(response)
-        continue
+    for (const context of shared.contexts.values()) {
+      for (const response of context.changeStreams.keys()) {
+        if (response.destroyed) {
+          context.changeStreams.delete(response)
+          continue
+        }
+        response.write(': heartbeat\n\n')
       }
-      response.write(': heartbeat\n\n')
     }
   }, 20_000)
   heartbeatTimer.unref()
@@ -383,15 +497,20 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     baseUrl: `http://127.0.0.1:${actualPort}`,
     close: () => new Promise(resolve => {
       clearInterval(heartbeatTimer)
-      for (const response of context.changeStreams.keys()) response.end()
-      context.changeStreams.clear()
+      for (const context of shared.contexts.values()) {
+        for (const response of context.changeStreams.keys()) response.end()
+        context.changeStreams.clear()
+      }
       server.close(async () => {
         try {
-          await backupDatabase(db, options.dbPath, 'auto')
+          // 关服自动备份：只备这次打开过的门店（没打开的门店这次没变）
+          await backupAllStores(shared, 'auto', false)
         } catch (error) {
           console.error('[db] auto backup failed:', error)
         } finally {
-          db.close()
+          for (const context of shared.contexts.values()) context.db.close()
+          shared.contexts.clear()
+          accountsDb.close()
         }
         resolve()
       })
@@ -405,84 +524,6 @@ function getClientAddress(req: IncomingMessage): string {
     return forwarded.split(',')[0].trim()
   }
   return req.socket?.remoteAddress || '127.0.0.1'
-}
-
-/*
- * 组织 → 仓库授权（2026-10-05）。普通用户只能用自己组织绑定的仓库，这里集中拦，不靠各路由自己记得：
- * · 查询参数或请求体里带了 warehouseId → 必须在授权里；
- * · 按仓库分的列表 / 统计没带 warehouseId → 自动限定到他能用的第一个仓库，不让他看到全部；
- * · 按 id 改已有单据（保存、过账、作废、红冲、付款……）→ 单据所属的仓库必须在授权里。看详情不拦。
- * 系统管理员不受限。
- */
-const WAREHOUSE_SCOPED_LISTS = new Set([
-  '/api/stock/balances', '/api/stock/movements', '/api/stock/stats', '/api/stock/alerts', '/api/stock/report/summary',
-  '/api/stock-counts', '/api/stock-inbound/pending', '/api/stock-inbound/pending/stats', '/api/stock-inbound/orders',
-  '/api/purchases', '/api/purchases/dashboard-stats', '/api/purchase-orders', '/api/purchase-orders/stats',
-  '/api/sales-orders', '/api/sales-orders/stats', '/api/sales-orders/goods',
-])
-
-const DOC_WAREHOUSE_ROUTES: Array<{ pattern: RegExp; sql: string }> = [
-  { pattern: /^\/api\/sales-orders\/(\d+)(\/|$)/, sql: 'SELECT warehouse_id AS w FROM sales_orders WHERE id = ?' },
-  { pattern: /^\/api\/sales-returns\/(\d+)(\/|$)/, sql: 'SELECT warehouse_id AS w FROM sales_orders WHERE id = ?' },
-  { pattern: /^\/api\/stock-counts\/(\d+)(\/|$)/, sql: 'SELECT warehouse_id AS w FROM stock_count_orders WHERE id = ?' },
-  { pattern: /^\/api\/stock-inbound\/orders\/(\d+)(\/|$)/, sql: 'SELECT warehouse_id AS w FROM stock_inbound_orders WHERE id = ?' },
-  { pattern: /^\/api\/purchases\/(\d+)(\/|$)/, sql: 'SELECT warehouse_id AS w FROM purchase_records WHERE id = ?' },
-  { pattern: /^\/api\/purchase-orders\/(\d+)(\/|$)/, sql: 'SELECT warehouse_id AS w FROM purchase_orders WHERE id = ?' },
-  {
-    pattern: /^\/api\/purchase-pickups\/(\d+)(\/|$)/,
-    sql: 'SELECT r.warehouse_id AS w FROM purchase_pickups p JOIN purchase_records r ON r.id = p.record_id WHERE p.id = ?',
-  },
-]
-
-/** 请求体里引用的单据（而不是直接给 warehouseId）：按引用的单据查仓库 */
-const BODY_DOC_REFS: Array<{ path: string; field: string; sql: string }> = [
-  { path: '/api/purchase-returns', field: 'sourceOrderId', sql: 'SELECT warehouse_id AS w FROM stock_inbound_orders WHERE id = ?' },
-  { path: '/api/purchase-pickups', field: 'recordId', sql: 'SELECT warehouse_id AS w FROM purchase_records WHERE id = ?' },
-]
-
-function warehouseOf(db: AppDatabase, sql: string, id: unknown): number {
-  const row = db.prepare(sql).get(Number(id) || 0) as { w?: number } | undefined
-  return Number(row?.w ?? 0)
-}
-
-function enforceWarehouseScope(db: AppDatabase, req: IncomingMessage, url: URL, pathname: string) {
-  const user = (req as any).currentUser as User | undefined
-  if (!user || user.isSystemAdmin) return
-  const requested = url.searchParams.get('warehouseId')
-  if (requested) {
-    assertWarehouseAccess(db, user, requested)
-  } else if (req.method === 'GET' && WAREHOUSE_SCOPED_LISTS.has(pathname)) {
-    const allowed = getAccessibleWarehouseIds(db, user) ?? []
-    if (allowed.length === 0) {
-      const err = new Error('你所在的组织还没有分配仓库，请联系管理员') as Error & { statusCode: number; code: string }
-      err.statusCode = 403
-      err.code = 'FORBIDDEN'
-      throw err
-    }
-    url.searchParams.set('warehouseId', String(allowed[0]))
-  }
-  if (req.method !== 'GET') {
-    for (const route of DOC_WAREHOUSE_ROUTES) {
-      const match = route.pattern.exec(pathname)
-      if (match) assertWarehouseAccess(db, user, warehouseOf(db, route.sql, match[1]))
-    }
-  }
-}
-
-/** 所有请求体都从这里读：顺带校验体里的 warehouseId / 引用的单据 */
-async function readJsonBody(req: IncomingMessage) {
-  const body = await readRawJsonBody(req)
-  const user = (req as any).currentUser as User | undefined
-  const db = (req as any).appDb as AppDatabase | undefined
-  if (user && db && !user.isSystemAdmin && body && typeof body === 'object') {
-    if ('warehouseId' in body) assertWarehouseAccess(db, user, (body as Record<string, unknown>).warehouseId)
-    const pathname = new URL(req.url ?? '/', 'http://localhost').pathname
-    for (const ref of BODY_DOC_REFS) {
-      const value = (body as Record<string, unknown>)[ref.field]
-      if (pathname === ref.path && value != null) assertWarehouseAccess(db, user, warehouseOf(db, ref.sql, value))
-    }
-  }
-  return body
 }
 
 function requireAuth(req: IncomingMessage): User {
@@ -507,7 +548,9 @@ function requireAdmin(req: IncomingMessage): User {
   return user
 }
 
-async function routeRequest(context: ApiContext, req: IncomingMessage, res: ServerResponse) {
+async function routeRequest(shared: ServerShared, req: IncomingMessage, res: ServerResponse) {
+  // 登录前的入口（健康检查、初始化、登录、会话校验）用主库连接：它 ATTACH 了账号库，读写账号表都落到账号库
+  const context = openStoreContext(shared, shared.primaryDbPath)
   setCorsHeaders(res)
   trackClient(context, req)
   if (req.method === 'OPTIONS') {
@@ -531,7 +574,13 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
         trackClient(context, req)
       }
     }
-    sendJson(res, 200, { ok: true, data: getHealthStatus(context, req) })
+    // 带了有效会话：返回这个人当前门店的库版本（前端按门店存）
+    let healthContext = context
+    const healthUser = (req as any).currentUser as User | undefined
+    if (healthUser) {
+      try { healthContext = resolveRequestStore(shared, req, url, healthUser) } catch { /* 门店不对就按主库答 */ }
+    }
+    sendJson(res, 200, { ok: true, data: getHealthStatus(healthContext, req) })
     return
   }
 
@@ -553,8 +602,8 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
     }
     const pwdHash = hashPassword(String(body.password))
     const admin = setupInitialAdmin(context.db, body, pwdHash)
-    // 新库的第一个组织：绑上所有仓库（库存表建表时已经有默认仓库）
-    seedOrganizationWarehouses(context.db)
+    // 第一个组织（门店）认领主库
+    ensurePrimaryStore(shared.accountsDb, shared.primaryDbPath)
     const token = generateToken()
     const tokenHash = hashToken(token)
     const expiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString()
@@ -653,14 +702,16 @@ async function routeRequest(context: ApiContext, req: IncomingMessage, res: Serv
   touchUserSession(context.db, validSession.id)
   ;(req as any).currentUser = validSession.user
   ;(req as any).currentTokenHash = tokenHash
-  ;(req as any).appDb = context.db
-  enforceWarehouseScope(context.db, req, url, pathname)
+
+  // 登录后的一切都在这个人当前门店的库里做
+  const storeContext = resolveRequestStore(shared, req, url, validSession.user)
+  ;(req as any).storeContext = storeContext
 
   // Track authenticated user activity
-  trackClient(context, req)
+  trackClient(storeContext, req)
 
   return requestContextStore.run({ currentUser: validSession.user }, () =>
-    routeProtectedRequest(context, req, res, url, pathname),
+    routeProtectedRequest(storeContext, req, res, url, pathname),
   )
 }
 
@@ -733,6 +784,11 @@ async function routeProtectedRequest(
   if (req.method === 'DELETE' && pathname.startsWith('/api/organizations/')) {
     requireAdmin(req)
     const id = readRouteId(pathname, '/api/organizations/')
+    // 组织就是门店：已经有业务库（开过单、建过档）的门店不能删，删了那个库就成了孤儿
+    const store = getStore(context.shared.accountsDb, id)
+    if (store && storeDbExists(context.shared.primaryDbPath, store)) {
+      throw httpError(422, 'VALIDATION_ERROR', `「${store.name}」已经有业务数据，不能删除，只能改名`)
+    }
     sendJson(res, 200, { ok: true, data: deleteOrganization(context.db, id) })
     return
   }
@@ -842,14 +898,25 @@ async function routeProtectedRequest(
 
   /* ── 进销存 · 库存（M0 只读；写入口随 M1 的过账统一入口一起开） ── */
 
-  // 顶栏能切的仓库：普通用户只有自己组织绑定的，管理员是全部启用中的
+  // 顶栏能切的仓库：当前门店启用中的仓库
   if (req.method === 'GET' && pathname === '/api/warehouses') {
-    const user = requireAuth(req)
-    sendJson(res, 200, { ok: true, data: getAccessibleWarehouses(context.db, user) })
+    requireAuth(req)
+    sendJson(res, 200, { ok: true, data: getWarehouses(context.db) })
     return
   }
 
-  // 仓库管理（含停用的、各仓库授权给哪些组织），只给系统管理员
+  // 门店列表（顶栏门店切换）：管理员是全部启用中的门店，普通用户只有自己的门店
+  if (req.method === 'GET' && pathname === '/api/stores') {
+    const user = requireAuth(req)
+    const own = storeIdOfUser(user)
+    const stores = listStores(context.shared.accountsDb)
+      .filter(store => (user.isSystemAdmin ? store.isActive : store.id === own))
+      .map(store => ({ id: store.id, name: store.name }))
+    sendJson(res, 200, { ok: true, data: stores })
+    return
+  }
+
+  // 当前门店的仓库管理（含停用的），只给系统管理员
   if (req.method === 'GET' && pathname === '/api/admin/warehouses') {
     requireAdmin(req)
     sendJson(res, 200, { ok: true, data: getManagedWarehouses(context.db) })
@@ -2294,18 +2361,22 @@ async function routeProtectedRequest(
   }
 
   if (req.method === 'POST' && pathname === '/api/settings/database-backup') {
-    sendJson(res, 200, { ok: true, data: await backupDatabase(context.db, context.dbPath, 'manual') })
+    // 手动备份：所有门店 + 账号库（返回主库那一份的信息，界面照旧显示）
+    sendJson(res, 200, { ok: true, data: await backupAllStores(context.shared, 'manual', true) })
     return
   }
 
   if (req.method === 'GET' && pathname === '/api/settings/database-backup/config') {
-    sendJson(res, 200, { ok: true, data: getDatabaseBackupConfig(context.db, context.dbPath) })
+    // 备份目录、保留份数全服务一套，存在主库里
+    const primary = openStoreContext(context.shared, context.shared.primaryDbPath)
+    sendJson(res, 200, { ok: true, data: getDatabaseBackupConfig(primary.db, primary.dbPath) })
     return
   }
 
   if (req.method === 'POST' && pathname === '/api/settings/database-backup/config') {
     const body = await readJsonBody(req)
-    sendJson(res, 200, { ok: true, data: setDatabaseBackupConfig(context.db, context.dbPath, body ?? {}) })
+    const primary = openStoreContext(context.shared, context.shared.primaryDbPath)
+    sendJson(res, 200, { ok: true, data: setDatabaseBackupConfig(primary.db, primary.dbPath, body ?? {}) })
     return
   }
 
