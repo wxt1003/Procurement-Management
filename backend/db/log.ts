@@ -5,7 +5,7 @@
  */
 import { requestContextStore } from '../requestContext'
 import type { LogFilters } from '../models'
-import { nowLocal, type AppDatabase } from './core'
+import { escapeHtml, nowLocal, type AppDatabase } from './core'
 import { requireAttendanceSalaryPassword } from './security'
 
 export function resolveOperatorName(category: string, explicitOperator?: string): string {
@@ -104,8 +104,12 @@ export function appendLogActionFilter(
   target.addClause(` AND (${actionPatterns.map(() => 'content LIKE ?').join(' OR ')})`, actionPatterns)
 }
 
+/**
+ * 手工写一条日志（管理员接口）。日志页会把内容当 HTML 渲染（服务端日志里有 <strong>），
+ * 所以外部传进来的内容一律转义——以前原样入库，任何账号都能往日志页里塞脚本。
+ */
 export function addLog(db: AppDatabase, content: unknown, category: unknown = 'other', operatorName?: string) {
-  const cleanContent = String(content ?? '').trim()
+  const cleanContent = escapeHtml(String(content ?? '').trim())
   const cleanCategory = String(category ?? 'other').trim() || 'other'
   if (!cleanContent) throw new Error('日志内容不能为空')
   const datetime = nowLocal()

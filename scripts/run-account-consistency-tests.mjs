@@ -53,6 +53,7 @@ const tests = [
   'src/domain/inboundReview.test.ts',
   'src/domain/salesPresentation.test.ts',
   'src/utils/money.test.ts',
+  'src/utils/logHtml.test.ts',
 ]
 
 try {

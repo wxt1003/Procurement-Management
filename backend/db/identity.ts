@@ -14,6 +14,7 @@ import {
 } from '../models'
 import {
   type AppDatabase,
+  escapeHtml,
   nowLocal,
 } from './core'
 import {
@@ -223,7 +224,7 @@ export function setupInitialAdmin(
     `).run(username, displayName, passwordHash, org.id, now, now, now)
 
     const userId = Number(result.lastInsertRowid)
-    writeLog(db, `初始化系统管理员用户: ${username} (${displayName})`, 'auth')
+    writeLog(db, `初始化系统管理员用户: ${escapeHtml(username)} (${escapeHtml(displayName)})`, 'auth')
     return getUserById(db, userId)!
   })()
 }
@@ -260,7 +261,7 @@ export function createUser(
   `).run(username, displayName, avatar, passwordHash, org.id, isSystemAdmin, now, now)
 
   const userId = Number(result.lastInsertRowid)
-  writeLog(db, `创建新用户: ${username} (${displayName})`, 'auth')
+  writeLog(db, `创建新用户: ${escapeHtml(username)} (${escapeHtml(displayName)})`, 'auth')
   return getUserById(db, userId)!
 }
 
@@ -291,7 +292,7 @@ export function updateUser(
     WHERE id = ?
   `).run(displayName, avatar, orgId, isSystemAdmin, now, id)
 
-  writeLog(db, `更新用户信息: ID ${id} (${displayName})`, 'auth')
+  writeLog(db, `更新用户信息: ID ${id} (${escapeHtml(displayName)})`, 'auth')
   return getUserById(db, id)!
 }
 
@@ -326,7 +327,7 @@ export function setUserStatus(
     revokeAllUserSessions(db, targetUserId)
   }
 
-  writeLog(db, `${isActive ? '启用' : '禁用'}用户: ${targetUser.username} (ID ${targetUserId})`, 'auth')
+  writeLog(db, `${isActive ? '启用' : '禁用'}用户: ${escapeHtml(targetUser.username)} (ID ${targetUserId})`, 'auth')
   return getUserById(db, targetUserId)!
 }
 
@@ -344,7 +345,7 @@ export function setUserPassword(
   `).run(passwordHash, now, userId)
 
   revokeAllUserSessions(db, userId)
-  writeLog(db, `重置/修改用户密码: ${user.username} (ID ${userId})`, 'auth')
+  writeLog(db, `重置/修改用户密码: ${escapeHtml(user.username)} (ID ${userId})`, 'auth')
 }
 
 export function updateUserLastLogin(db: AppDatabase, userId: number): void {

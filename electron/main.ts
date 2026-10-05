@@ -217,11 +217,17 @@ function registerBackupDirIpc() {
     return result.filePaths[0]
   })
 
+  // 只打开目录。shell.openPath 对文件会用系统默认程序直接运行（.exe、.bat 都会跑），
+  // 而路径来自渲染进程——页面一旦被注入脚本，就能借这个口子在本机执行程序
   ipcMain.handle(BACKUP_DIR_CHANNELS.reveal, async (_event, rawDir: unknown) => {
     const dir = String(rawDir ?? '').trim()
-    if (!dir) return
+    if (!dir || !path.isAbsolute(dir)) return
     try {
-      fs.mkdirSync(dir, { recursive: true })
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
+      if (!fs.statSync(dir).isDirectory()) {
+        console.warn('[backup] refused to open non-directory path:', dir)
+        return
+      }
       await shell.openPath(dir)
     } catch (error) {
       console.error('[backup] open dir failed:', error)

@@ -14,6 +14,7 @@ import { clearLogs, getLogs } from '../services/logService'
 import { getAttendanceSalaryAccessStatus, setAttendanceSalaryPassword } from '../services/attendanceService'
 import { errMsg } from '../utils/errors'
 import { isSystemAdmin } from '../services/authSession'
+import { logHtmlToText, sanitizeLogHtml } from '../utils/logHtml'
 import type { LogAction, LogCategory, LogEntry, LogFilters } from '../types'
 
 type ActionType = LogAction
@@ -128,10 +129,9 @@ function catMeta(cat: string): CatMeta {
 /** 清空日志只给系统管理员 */
 const isAdmin = isSystemAdmin()
 
+/** 日志纯文本。不能用 innerHTML 解析：<img onerror> 这类内容在游离元素上也会执行 */
 function stripHtml(content: string) {
-  const el = document.createElement('div')
-  el.innerHTML = content
-  return el.textContent || el.innerText || ''
+  return logHtmlToText(content)
 }
 
 function detectAction(content: string, category: LogCategory): ActionType {
@@ -523,7 +523,7 @@ onMounted(load)
                 </span>
               </td>
               <td class="col-detail detail-cell">
-                <span class="detail-html" v-html="row.content"></span>
+                <span class="detail-html" v-html="sanitizeLogHtml(row.content)"></span>
               </td>
               <td class="col-client client-cell">
                 <span>{{ row.client }}</span>
