@@ -83,56 +83,46 @@
     "legacy-token": 16
   },
   "src/components/customer/QuickCustomerDialog.vue": {
-    "spacing": 2,
-    "font-size": 1
+    "spacing": 2
   },
   "src/components/debt/CustomerDetailDrawer.vue": {
     "spacing": 15,
-    "font-size": 12,
     "font-weight": 4
   },
   "src/components/debt/CustomerDossierPane.vue": {
     "color": 10,
     "spacing": 17,
-    "font-size": 15,
     "font-weight": 6,
     "legacy-token": 1
   },
   "src/components/debt/DebtTxFormModal.vue": {
     "spacing": 10,
-    "font-size": 6,
     "color": 14,
     "font-weight": 2
   },
   "src/components/debt/LedgerDepositPickerDialog.vue": {
     "spacing": 9,
-    "font-size": 6,
     "color": 2
   },
   "src/components/debt/LedgerDetailOverview.vue": {
     "spacing": 19,
-    "font-size": 7,
     "legacy-token": 42,
+    "font-size": 1,
     "color": 8
-  },
-  "src/components/debt/LedgerDetailPane.vue": {
-    "font-size": 1
   },
   "src/components/debt/LedgerKpiRow.vue": {
     "spacing": 3,
     "legacy-token": 11,
-    "font-size": 3,
+    "font-size": 1,
     "color": 8
   },
   "src/components/debt/LedgerListPanel.vue": {
     "spacing": 14,
-    "legacy-token": 29,
-    "font-size": 7
+    "legacy-token": 29
   },
   "src/components/debt/LedgerPaymentReminderPanel.vue": {
     "color": 8,
     "legacy-token": 2,
-    "font-size": 2,
     "spacing": 2,
     "font-weight": 1
   },
@@ -142,7 +132,6 @@
     "font-weight": 3
   },
   "src/components/debt/LedgerReminderBar.vue": {
-    "font-size": 1,
     "color": 4
   },
   "src/components/debt/LedgerReminderIgnoreDialog.vue": {
@@ -154,8 +143,7 @@
     "spacing": 1
   },
   "src/components/debt/LedgerTransactionPanel.vue": {
-    "spacing": 6,
-    "font-size": 4
+    "spacing": 6
   },
   "src/components/fluent/FluentField.vue": {
     "legacy-token": 12,
@@ -439,8 +427,7 @@
   },
   "src/styles/ledger-shared.css": {
     "legacy-token": 4,
-    "spacing": 1,
-    "font-size": 1
+    "spacing": 1
   },
   "src/styles/purchase-workspace.css": {
     "color": 6
@@ -544,17 +531,15 @@
     "color": 2,
     "legacy-token": 39,
     "spacing": 19,
-    "font-size": 9,
+    "font-size": 4,
     "font-weight": 2
   },
   "src/views/debt/CustomerProfileView.vue": {
     "spacing": 14,
-    "font-size": 6,
     "font-weight": 3
   },
   "src/views/debt/CustomerView.vue": {
     "legacy-token": 2,
-    "font-size": 12,
     "font-weight": 5,
     "spacing": 13
   }

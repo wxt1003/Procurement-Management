@@ -86,7 +86,7 @@ const summary = computed(() => {
   background: var(--fui-warning-bg, #FFF4CE);
   color: var(--fui-warning-fg, #835B00);
   font-family: var(--fui-font-base);
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
 }
 
 /* 有「已删除的资金流水」要清理时升级成红色：这类是数据对不上，比漏登记更急 */
@@ -116,7 +116,7 @@ const summary = computed(() => {
   background: var(--fui-brand, #0F6CBD);
   color: #FFFFFF;
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -155,7 +155,7 @@ const summary = computed(() => {
   background: transparent;
   color: inherit;
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;

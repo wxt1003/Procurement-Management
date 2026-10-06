@@ -611,7 +611,7 @@ onBeforeUnmount(() => {
   -webkit-font-smoothing: auto;
   -moz-osx-font-smoothing: auto;
   color: var(--fui-text-1);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .fui-drawer-overlay.is-active .fui-drawer-panel {
@@ -661,7 +661,7 @@ onBeforeUnmount(() => {
 
 .drawer-name {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   letter-spacing: -0.2px;
   overflow: hidden;
@@ -677,7 +677,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-3);
   white-space: nowrap;
@@ -693,7 +693,7 @@ onBeforeUnmount(() => {
 
 .meta-divider {
   color: var(--fui-stroke-1);
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   flex: none;
 }
 
@@ -789,7 +789,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-3);
   letter-spacing: 0.02em;
@@ -799,7 +799,7 @@ onBeforeUnmount(() => {
    在抽屉顶部权重过高，把旁边两个按钮压得看不见 */
 .summary-value {
   font-family: var(--fui-font-number);
-  font-size: 24px;
+  font-size: var(--fui-fs-display);
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.4px;
@@ -827,7 +827,7 @@ onBeforeUnmount(() => {
   height: 32px;
   padding: 0 14px;
   border-radius: var(--fui-radius-md);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -913,14 +913,14 @@ onBeforeUnmount(() => {
 
 .section-head h6 {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--fui-text-2);
 }
 
 .count-chip {
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   padding: 2px 8px;
   border-radius: var(--fui-radius-full);
@@ -930,7 +930,7 @@ onBeforeUnmount(() => {
 
 .section-hint,
 .section-scope {
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-3);
 }
@@ -941,7 +941,7 @@ onBeforeUnmount(() => {
 }
 
 .section-total {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-2);
 }
@@ -950,7 +950,7 @@ onBeforeUnmount(() => {
   border: none;
   background: transparent;
   padding: 2px 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-brand);
   cursor: pointer;
   border-radius: var(--fui-radius-sm);
@@ -972,7 +972,7 @@ onBeforeUnmount(() => {
   margin-bottom: 9px;
   padding: 0 10px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-1);
   background-color: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-1);
@@ -1035,7 +1035,7 @@ onBeforeUnmount(() => {
 
 .addr-text {
   display: block;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -1045,7 +1045,7 @@ onBeforeUnmount(() => {
 .addr-meta {
   display: block;
   margin-top: 2px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-2);
 }
@@ -1054,14 +1054,14 @@ onBeforeUnmount(() => {
   flex: none;
   width: 94px;
   text-align: right;
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 700;
 }
 
 .address-empty {
   padding: 24px 12px;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 500;
   color: var(--fui-text-2);
 }
@@ -1075,13 +1075,13 @@ onBeforeUnmount(() => {
 .tx-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
 }
 
 .tx-table th {
   padding: 7px 8px;
   text-align: left;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--fui-text-2);
@@ -1107,7 +1107,7 @@ onBeforeUnmount(() => {
 
 .tx-addr {
   margin-top: 2px;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-2);
   overflow: hidden;
@@ -1129,14 +1129,14 @@ onBeforeUnmount(() => {
 .tx-empty {
   padding: 32px 8px;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 500;
   color: var(--fui-text-2);
 }
 
 .kind-tag {
   display: inline-block;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   padding: 2px 8px;
   border-radius: var(--fui-radius-sm);
@@ -1155,7 +1155,7 @@ onBeforeUnmount(() => {
 .age-chip {
   flex: none;
   display: inline-block;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   padding: 2px 8px;
   border-radius: var(--fui-radius-sm);
@@ -1189,7 +1189,7 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 1px 8px;
   border-radius: var(--fui-radius-full);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   line-height: 16px;
   font-weight: 600;
   white-space: nowrap;
@@ -1217,7 +1217,7 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 1px 7px;
   border-radius: var(--fui-radius-sm);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   line-height: 16px;
   font-weight: 600;
   background-color: var(--fui-neutral-bg-4);
@@ -1265,13 +1265,13 @@ onBeforeUnmount(() => {
 
 .sheet-header h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--fui-brand);
 }
 
 .sheet-date {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
@@ -1283,7 +1283,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--fui-stroke-2);
   padding: 10px 14px;
   border-radius: var(--fui-radius-md);
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   margin-bottom: 16px;
 }
 
@@ -1297,7 +1297,7 @@ onBeforeUnmount(() => {
 }
 
 .sheet-section-title {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   margin: 12px 0 6px;
   color: var(--fui-text-1);
@@ -1306,7 +1306,7 @@ onBeforeUnmount(() => {
 .sheet-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   margin-bottom: 12px;
 }
 

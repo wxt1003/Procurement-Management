@@ -303,7 +303,7 @@ onBeforeUnmount(() => {
      一个状态只用一种编码，扫视时不会把两处当成两件事 */
   color: var(--fui-warning-fg, #835B00);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -360,7 +360,7 @@ onBeforeUnmount(() => {
   color: #FFFFFF;
   font-family: var(--fui-font-number, inherit);
   font-variant-numeric: tabular-nums;
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 1;
   pointer-events: none;
@@ -409,7 +409,7 @@ onBeforeUnmount(() => {
 
 .lrt-title {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1, #242424);
   line-height: 1.3;
@@ -419,7 +419,7 @@ onBeforeUnmount(() => {
   margin: 2px 0 0;
   font-family: var(--fui-font-number, inherit);
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
   line-height: 1.3;
 }
@@ -442,7 +442,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 20px 12px;
   color: var(--fui-text-3, #616161);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .lrt-group { display: flex; flex-direction: column; gap: 6px; }
@@ -453,7 +453,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 400;
 }
 
@@ -463,7 +463,7 @@ onBeforeUnmount(() => {
   height: 18px;
   padding: 0 6px;
   border-radius: var(--fui-radius-sm, 2px);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 1;
 }
@@ -525,7 +525,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1, #242424);
 }
@@ -534,7 +534,7 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   font-family: var(--fui-font-number, inherit);
   font-variant-numeric: tabular-nums;
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 700;
   color: var(--fui-text-1, #242424);
 }
@@ -547,7 +547,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
 }
 
@@ -560,7 +560,7 @@ onBeforeUnmount(() => {
   background: var(--fui-brand, #0F6CBD);
   color: #FFFFFF;
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -595,7 +595,7 @@ onBeforeUnmount(() => {
   gap: 5px;
   margin: 0;
   color: var(--fui-text-3, #616161);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.4;
 }
 
@@ -618,7 +618,7 @@ onBeforeUnmount(() => {
 .lrt-ignored-head {
   cursor: pointer;
   list-style: none;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   color: var(--fui-text-3, #616161);
 }

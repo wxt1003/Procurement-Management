@@ -772,7 +772,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .page-heading h1 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--fui-text-1);
   line-height: 1.25;
@@ -782,7 +782,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .heading-desc {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   line-height: 1.2;
   white-space: nowrap;
@@ -797,7 +797,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   margin-left: 4px;
   border-left: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-2);
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   overflow: hidden;
   min-width: 0;
 }
@@ -810,7 +810,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 
 .stat-label {
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-3);
   white-space: nowrap;
@@ -818,7 +818,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .stat-value {
   font-family: var(--fui-font-number);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 700;
   color: var(--fui-text-1);
   white-space: nowrap;
@@ -826,7 +826,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 /* 待收总额仍是本页第一指标，但只靠语义色和一档字号拉开，不再做成 28px 巨幅数字 */
 .stat-value.is-amount {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   color: var(--fui-danger-fg);
 }
 
@@ -897,13 +897,13 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 
 .aging-label {
-  font-size: 13.5px;
+  font-size: var(--fui-fs-base);
   font-weight: 700;
   white-space: nowrap;
 }
 
 .aging-name {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
   white-space: nowrap;
 }
@@ -916,7 +916,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 
 .aging-amount {
-  font-size: 21px;
+  font-size: var(--fui-fs-display);
   font-weight: 700;
   line-height: 1;
   color: var(--bk-amount, var(--fui-text-1));
@@ -926,7 +926,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 
 .aging-count {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
   white-space: nowrap;
 }
@@ -990,7 +990,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   background: transparent;
   color: var(--fui-text-3);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -1012,7 +1012,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 
 .seg-count {
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
   color: var(--fui-text-disabled);
 }
@@ -1024,7 +1024,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   cursor: pointer;
   flex: none;
@@ -1043,7 +1043,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   background: transparent;
   padding: 4px 8px;
   border-radius: var(--fui-radius-md);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-brand);
   cursor: pointer;
   white-space: nowrap;
@@ -1057,7 +1057,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .customer-filters-summary {
   margin-left: auto;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   white-space: nowrap;
 }
@@ -1091,7 +1091,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .customer-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   /* 定宽布局：否则唯一没写 width 的「客户」列会吃掉全部剩余宽度（实测 590px，
      其余列 52–236px）。改成按比例分配，各列宽度只由下面的百分比决定。 */
   table-layout: fixed;
@@ -1106,7 +1106,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   background-color: var(--fui-neutral-bg-1);
   padding: 8px 12px;
   text-align: left;
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   letter-spacing: 0.08em;
   color: var(--fui-text-3);
@@ -1142,7 +1142,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
    因为它们各自要容纳 chip + 条形。 */
 .col-rank {
   width: 4%;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 700;
   color: var(--fui-text-disabled);
   vertical-align: top;
@@ -1200,7 +1200,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
   color: var(--fui-text-1);
   min-width: 0;
@@ -1217,7 +1217,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .row-phone,
 .row-addr {
   margin-top: 3px;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1255,7 +1255,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .row-amount {
   flex: none;
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -1302,7 +1302,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   padding: 64px 20px;
   text-align: center;
   color: var(--fui-text-3);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .state-icon {
@@ -1310,7 +1310,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 
 .state-sub {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-disabled);
 }
 
@@ -1359,7 +1359,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .age-chip {
   flex: none;
   display: inline-block;
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   padding: 2px 7px;
   border-radius: var(--fui-radius-sm);
@@ -1393,7 +1393,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   align-items: center;
   padding: 1px 8px;
   border-radius: var(--fui-radius-full);
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   line-height: 16px;
   font-weight: 500;
   white-space: nowrap;
@@ -1420,7 +1420,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   align-items: center;
   padding: 1px 6px;
   border-radius: var(--fui-radius-sm);
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   line-height: 15px;
   font-weight: 500;
   background-color: var(--fui-neutral-bg-4);

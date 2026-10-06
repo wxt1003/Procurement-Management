@@ -186,7 +186,7 @@ function handleArchive() {
   overflow: hidden;
   margin: 0;
   font-family: inherit;
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   line-height: 1.3;
   color: var(--color-ink, #201515);
@@ -208,7 +208,7 @@ function handleArchive() {
   font: 600 11.5px inherit;
   cursor: pointer;
 }
-.profile-cust i { font-size: 12px; color: var(--color-body-mid, #525252); }
+.profile-cust i { font-size: var(--fui-fs-sm); color: var(--color-body-mid, #525252); }
 .profile-cust span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-cust-copy { flex: 0 0 auto; opacity: 0; transition: opacity .15s ease; }
 .profile-cust:hover { color: var(--fui-brand, #0F6CBD); }
@@ -221,12 +221,12 @@ function handleArchive() {
   align-self: center;
   padding: 3px 6px;
   border-radius: var(--radius-pill, 9999px);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
 }
-.profile-status-pill i { font-size: 12px; }
+.profile-status-pill i { font-size: var(--fui-fs-sm); }
 .profile-status-pill.active { background: var(--status-success-bg, #f0fdf4); color: var(--status-success-solid, #16a34a); border: 1px solid var(--status-success-border, #bbf7d0); }
 .profile-status-pill.archived { background: var(--color-canvas-soft, #f4efe9); color: var(--color-body-mid, #525252); border: 1px solid var(--color-border-subtle, #eae5d9); }
 
@@ -262,20 +262,20 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   align-items: center;
   gap: 5px;
   color: var(--text-secondary, #525866);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   white-space: nowrap;
 }
-.profile-info-row .info-label i { font-size: 12px; color: var(--text-tertiary, #868C98); }
+.profile-info-row .info-label i { font-size: var(--fui-fs-sm); color: var(--text-tertiary, #868C98); }
 .profile-info-row .info-value {
   flex: 1 1 0;
   min-width: 0;
   color: var(--text-primary, #272835);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.profile-info-row .copy-icon { font-size: 12px; opacity: 0; transition: opacity .15s ease; }
+.profile-info-row .copy-icon { font-size: var(--fui-fs-sm); opacity: 0; transition: opacity .15s ease; }
 .profile-info-row:hover .copy-icon { opacity: .65; }
 .profile-info-row.muted .info-value { color: var(--text-tertiary, #868C98); }
 
@@ -304,7 +304,7 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
 }
 .profile-balance-card .balance-label {
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--text-secondary, #525866);
   font-weight: 500;
   text-transform: uppercase;
@@ -318,7 +318,7 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   margin: 3px 0 1px;
   color: var(--text-primary, #272835);
   font-family: var(--font-number);
-  font-size: 20px;
+  font-size: var(--fui-fs-display);
   font-weight: 600;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
@@ -329,7 +329,7 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
 
 .profile-balance-card .balance-sub {
   color: var(--text-secondary, #525866);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
 }
 
 .balance-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -338,11 +338,11 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   align-items: center;
   gap: 4px;
   color: var(--color-body-mid, #525252);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   white-space: nowrap;
 }
-.balance-records i { font-size: 12px; }
-.balance-last-tx { margin-top: 2px; color: var(--text-secondary, #525866); font-size: 11.5px; font-family: var(--font-number); font-variant-numeric: tabular-nums; }
+.balance-records i { font-size: var(--fui-fs-sm); }
+.balance-last-tx { margin-top: 2px; color: var(--text-secondary, #525866); font-size: var(--fui-fs-sm); font-family: var(--font-number); font-variant-numeric: tabular-nums; }
 .balance-stats-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -357,11 +357,11 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
-.balance-stat-item .label { display: inline-flex; align-items: center; gap: 3px; color: var(--text-secondary, #525866); font-size: 11.5px; }
-.balance-stat-item .label i { font-size: 12px; }
-.balance-stat-item .value { max-width: 100%; overflow: hidden; font-family: var(--font-number); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.balance-stat-item .label { display: inline-flex; align-items: center; gap: 3px; color: var(--text-secondary, #525866); font-size: var(--fui-fs-sm); }
+.balance-stat-item .label i { font-size: var(--fui-fs-sm); }
+.balance-stat-item .value { max-width: 100%; overflow: hidden; font-family: var(--font-number); font-size: var(--fui-fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Action card */
 /*
@@ -391,13 +391,13 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
 }
 .profile-action-title {
   color: var(--text-primary, #272835);
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 1.2;
 }
 .profile-action-sub {
   color: var(--text-secondary, #525866);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
@@ -469,10 +469,10 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   padding: 0 10px;
   border-radius: var(--fui-radius-md, 4px);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
 }
-.profile-actions :deep(.p-button-icon) { font-size: 12px; }
+.profile-actions :deep(.p-button-icon) { font-size: var(--fui-fs-sm); }
 .profile-actions :deep(.p-button.btn-debt) {
   border-color: var(--status-danger-solid, #dc2626) !important;
   background: var(--status-danger-solid, #dc2626) !important;
@@ -505,7 +505,7 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   border-radius: var(--fui-radius-md, 4px);
   color: var(--fui-text-3, #616161);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   background: var(--fui-neutral-bg-2, #FAFAFA);
 }

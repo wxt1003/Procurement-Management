@@ -98,7 +98,7 @@ const {
   text-align: center;
   color: var(--fui-text-3, #616161);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -140,7 +140,7 @@ const {
 .ledger-header h3 {
   margin: 0;
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
   color: var(--fui-text-1, #242424);
   line-height: 20px;
@@ -149,7 +149,7 @@ const {
 .ledger-header p {
   margin: 1px 0 0;
   color: var(--fui-text-3, #616161);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 16px;
 }
 
@@ -157,7 +157,7 @@ const {
   padding: 2px 8px;
   font-family: var(--fui-font-number, "Segoe UI", sans-serif);
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-brand, #0F6CBD);
   font-weight: 600;
   background: var(--fui-brand-subtle, #EBF3FC);
@@ -170,7 +170,7 @@ const {
   padding: 0 12px;
   border-radius: var(--fui-radius-md, 4px);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
 }
 
@@ -246,7 +246,7 @@ const {
   border: 0;
   background: transparent;
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-2, #424242);
   letter-spacing: 0;
@@ -284,7 +284,7 @@ const {
   display: block;
   width: 40px;
   font-family: var(--fui-font-number, "Segoe UI", sans-serif);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 400;
   color: var(--fui-text-3, #616161);
   font-variant-numeric: tabular-nums;
@@ -396,7 +396,7 @@ const {
 
 .tx-meta {
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1, #242424);
   white-space: nowrap;
@@ -415,7 +415,7 @@ const {
   padding: 0 6px;
   border-radius: var(--fui-radius-full, 9999px);
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -444,7 +444,7 @@ const {
   border-radius: var(--fui-radius-full, 9999px);
   background: var(--fui-info-bg, #EFF6FC);
   color: var(--fui-info-fg, #0F6CBD);
-  font-size: 10.5px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
@@ -460,7 +460,7 @@ const {
 
 .tx-remark {
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.4;
   color: var(--fui-text-3, #616161);
   min-width: 0;
@@ -472,7 +472,7 @@ const {
 
 .tx-empty {
   color: var(--fui-text-disabled, #A6A6A6);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 .tx-right {
@@ -498,7 +498,7 @@ const {
 
 .tx-amount {
   font-family: var(--fui-font-number, "Segoe UI", sans-serif);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   line-height: 1.2;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -507,7 +507,7 @@ const {
 
 .tx-balance {
   font-family: var(--fui-font-number, "Segoe UI", sans-serif);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -568,7 +568,7 @@ const {
 }
 
 .tx-action i {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .ip-timeline-end {
@@ -580,7 +580,7 @@ const {
   padding-top: 10px;
   color: var(--fui-text-3, #616161);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 .ip-timeline-end span {

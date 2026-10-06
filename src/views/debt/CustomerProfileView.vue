@@ -520,12 +520,12 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], async () => {
 .cp-back:hover { background: var(--fui-neutral-hover); }
 .cp-back-to { color: var(--fui-brand); }
 .cp-heading { min-width: 0; flex: 1; }
-.cp-heading h1 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 20px; font-weight: 700; line-height: 28px; }
+.cp-heading h1 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fui-fs-xl); font-weight: 700; line-height: 28px; }
 .cp-picker { display: flex; flex-direction: column; gap: 5px; padding-top: 16px; padding-bottom: 18px; }
-.cp-picker > label { font-size: 11.5px; font-weight: 500; color: var(--fui-text-3); }
+.cp-picker > label { font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-3); }
 .cp-badge {
   padding: 1px 8px; border-radius: 9999px; background: var(--fui-neutral-bg-3);
-  font-size: 11px; font-weight: 500; line-height: 18px; color: var(--fui-text-2);
+  font-size: var(--fui-fs-xs); font-weight: 500; line-height: 18px; color: var(--fui-text-2);
 }
 .cp-badge.is-on { background: var(--fui-success-bg); color: var(--fui-success-fg); }
 .cp-badge.is-off { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
@@ -537,21 +537,21 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], async () => {
 
 /* 分组：用分割线，不用卡片 */
 .cp-section { display: flex; flex-direction: column; gap: 14px; padding-top: 22px; padding-bottom: 22px; border-top: 1px solid var(--fui-stroke-2); }
-.cp-section h2 { margin: 0; font-size: 14px; font-weight: 700; }
+.cp-section h2 { margin: 0; font-size: var(--fui-fs-md); font-weight: 700; }
 .cp-section-head { display: flex; align-items: center; justify-content: space-between; }
-.cp-count { margin-left: 4px; font-size: 12px; font-weight: 500; color: var(--fui-text-3); }
+.cp-count { margin-left: 4px; font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-3); }
 
 /* 控件两列栅格 */
 .cp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px; }
 .cp-span { grid-column: 1 / -1; }
 .cp-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.cp-field > label { font-size: 11.5px; font-weight: 500; color: var(--fui-text-3); }
+.cp-field > label { font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-3); }
 .cp-req { color: var(--fui-danger-fg); }
-.cp-hint { font-size: 11.5px; line-height: 1.5; color: var(--fui-text-3); }
+.cp-hint { font-size: var(--fui-fs-sm); line-height: 1.5; color: var(--fui-text-3); }
 .cp-input {
   height: 32px; padding: 0 10px; width: 100%; box-sizing: border-box;
   border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: 13px; outline: none;
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-base); outline: none;
 }
 .cp-input:focus { border-color: var(--fui-stroke-focus-1); }
 .cp-input.is-err { border-color: var(--fui-danger-fg); }
@@ -562,41 +562,41 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], async () => {
 .cp-seg button {
   height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   border: none; border-radius: var(--fui-radius-sm); background: transparent;
-  color: var(--fui-text-2); font: inherit; font-size: 12.5px; cursor: pointer;
+  color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-sm); cursor: pointer;
 }
 .cp-seg button:hover:not(.on) { background: var(--fui-neutral-hover); }
 .cp-seg button.on { background: var(--fui-neutral-bg-1); color: var(--fui-brand); font-weight: 600; box-shadow: var(--fui-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.08)); }
 
 .cp-warn {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 10px;
-  border-radius: var(--fui-radius-md); background: var(--fui-warning-bg); color: var(--fui-warning-fg); font-size: 12px; line-height: 1.6;
+  border-radius: var(--fui-radius-md); background: var(--fui-warning-bg); color: var(--fui-warning-fg); font-size: var(--fui-fs-sm); line-height: 1.6;
 }
-.cp-link { padding: 0; border: none; background: transparent; color: var(--fui-brand); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
+.cp-link { padding: 0; border: none; background: transparent; color: var(--fui-brand); font: inherit; font-size: var(--fui-fs-sm); font-weight: 500; cursor: pointer; }
 .cp-link:hover:not(:disabled) { text-decoration: underline; }
 .cp-link:disabled { color: var(--fui-text-disabled); cursor: not-allowed; }
 
-.cp-check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
-.cp-active { display: flex; align-items: flex-start; gap: 12px; font-size: 13px; }
+.cp-check { display: flex; align-items: center; gap: 8px; font-size: var(--fui-fs-base); cursor: pointer; }
+.cp-active { display: flex; align-items: flex-start; gap: 12px; font-size: var(--fui-fs-base); }
 .cp-active > div { display: flex; flex-direction: column; gap: 2px; }
 
 /* 地址列表：行与行之间一条细线 */
-.cp-empty { padding: 8px 0; font-size: 13px; color: var(--fui-text-3); }
+.cp-empty { padding: 8px 0; font-size: var(--fui-fs-base); color: var(--fui-text-3); }
 .cp-ledgers { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
 .cp-ledgers > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--fui-stroke-subtle); }
 .cp-ledgers > li:first-child { border-top: none; }
 .cp-ledgers > li.is-archived .cp-ledger-addr { color: var(--fui-text-3); }
 .cp-ledger-main { min-width: 0; flex: 1; }
-.cp-ledger-addr { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
-.cp-ledger-sub { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; font-size: 12px; color: var(--fui-text-3); }
+.cp-ledger-addr { display: flex; align-items: center; gap: 8px; font-size: var(--fui-fs-base); font-weight: 600; }
+.cp-ledger-sub { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .cp-ledger-remark { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp-ledger-side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
-.cp-ledger-debt { font-size: 13px; font-weight: 600; color: var(--fui-text-2); }
+.cp-ledger-debt { font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-2); }
 .cp-ledger-debt.is-debt { color: var(--fui-danger-fg); }
 .cp-ledger-actions { display: flex; gap: 12px; }
 
 /* 行内编辑器：同样不加底色，用上下分割线与列表隔开 */
 .cp-editor { display: flex; flex-direction: column; gap: 14px; width: 100%; padding: 14px 0; border-top: 1px dashed var(--fui-stroke-2); border-bottom: 1px dashed var(--fui-stroke-2); }
-.cp-editor-title { font-size: 12.5px; font-weight: 700; }
+.cp-editor-title { font-size: var(--fui-fs-sm); font-weight: 700; }
 .cp-editor-foot { display: flex; justify-content: flex-end; gap: 8px; }
 .tnum { font-variant-numeric: tabular-nums; }
 

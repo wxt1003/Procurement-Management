@@ -603,7 +603,7 @@ onMounted(load)
 }
 
 .back-button i {
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
 }
 
 .heading-copy {
@@ -615,7 +615,7 @@ onMounted(load)
   align-items: center;
   gap: 5px;
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.3;
 }
 
@@ -649,7 +649,7 @@ onMounted(load)
 .heading-copy h1 {
   margin: 1px 0 0;
   color: var(--fui-text-1);
-  font-size: 17px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   line-height: 1.25;
   letter-spacing: -0.2px;
@@ -732,7 +732,7 @@ onMounted(load)
 
 .identity-eyebrow {
   color: var(--fui-text-3);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   letter-spacing: 0.5px;
 }
@@ -750,7 +750,7 @@ onMounted(load)
   overflow: hidden;
   margin: 0;
   color: var(--fui-text-1);
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   line-height: 22px;
   font-weight: 600;
   text-overflow: ellipsis;
@@ -761,7 +761,7 @@ onMounted(load)
   flex: 0 0 auto;
   padding: 1px 7px;
   border-radius: var(--fui-radius-full);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 1.35;
 }
@@ -790,7 +790,7 @@ onMounted(load)
   gap: 4px;
   flex: 0 0 auto;
   color: var(--fui-status-success-fg);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
 }
 
@@ -820,14 +820,14 @@ onMounted(load)
   align-items: center;
   gap: 4px;
   color: var(--fui-text-2);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.35;
   white-space: nowrap;
 }
 
 .detail-item > i:first-child {
   color: var(--fui-text-3);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .detail-item.muted {
@@ -851,7 +851,7 @@ onMounted(load)
 
 .copy-icon {
   color: var(--fui-text-3);
-  font-size: 12px !important;
+  font-size: var(--fui-fs-sm) !important;
   opacity: 0;
   transition: opacity 0.12s ease;
 }
@@ -904,7 +904,7 @@ onMounted(load)
   justify-content: space-between;
   gap: 8px;
   color: var(--fui-text-2);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
 }
 
@@ -916,13 +916,13 @@ onMounted(load)
 
 .balance-heading i {
   color: currentColor;
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
 }
 
 .balance-summary > strong {
   margin-top: 3px;
   color: currentColor;
-  font-size: 19px;
+  font-size: var(--fui-fs-xl);
   font-weight: 700;
   line-height: 1.2;
 }
@@ -930,7 +930,7 @@ onMounted(load)
 .balance-summary p {
   margin: 3px 0 0;
   color: var(--fui-text-3);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
 }
 
 /* ── KPI Metric Grid ── */
@@ -965,7 +965,7 @@ onMounted(load)
 }
 
 .metric-icon i {
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
 }
 
 .metric-icon.primary {
@@ -997,14 +997,14 @@ onMounted(load)
 
 .metric-label {
   color: var(--fui-text-3);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
 }
 
 .metric-val {
   overflow: hidden;
   color: var(--fui-text-1);
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   line-height: 1.2;
   text-overflow: ellipsis;
@@ -1012,13 +1012,13 @@ onMounted(load)
 }
 
 .metric-val.metric-date {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .metric-sub {
   overflow: hidden;
   color: var(--fui-text-3);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1058,7 +1058,7 @@ onMounted(load)
 .panel-title-text h2 {
   margin: 0;
   color: var(--fui-text-1);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
   line-height: 1.35;
 }
@@ -1066,7 +1066,7 @@ onMounted(load)
 .panel-title-text p {
   margin: 1px 0 0;
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   white-space: nowrap;
 }
 
@@ -1105,7 +1105,7 @@ onMounted(load)
   border-radius: var(--fui-radius-sm);
   background: transparent;
   color: var(--fui-text-2);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
@@ -1118,7 +1118,7 @@ onMounted(load)
   border-radius: var(--fui-radius-full);
   background-color: var(--fui-neutral-bg-1);
   color: var(--fui-text-3);
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 1;
 }
@@ -1217,7 +1217,7 @@ onMounted(load)
 }
 
 .address-pin i {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
 }
 
 .address-content {
@@ -1229,7 +1229,7 @@ onMounted(load)
   display: block;
   overflow: hidden;
   color: var(--fui-text-1);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   line-height: 1.4;
   text-overflow: ellipsis;
@@ -1256,7 +1256,7 @@ onMounted(load)
   border: 0;
   background: transparent;
   color: var(--fui-text-2);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1273,7 +1273,7 @@ onMounted(load)
 .address-meta > span i,
 .address-phone-btn i:first-child {
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 .address-meta .muted {
@@ -1288,7 +1288,7 @@ onMounted(load)
   height: 22px;
   padding: 0 8px;
   border-radius: var(--fui-radius-full);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -1322,12 +1322,12 @@ onMounted(load)
 
 .transaction-cell strong {
   color: var(--fui-text-1);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
 }
 
 .transaction-cell span {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 .activity-cell {
@@ -1335,13 +1335,13 @@ onMounted(load)
   align-items: center;
   gap: 5px;
   color: var(--fui-text-2);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   white-space: nowrap;
 }
 
 .activity-cell i {
   color: var(--fui-text-3);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .amount-cell {
@@ -1352,7 +1352,7 @@ onMounted(load)
 }
 
 .amount-cell strong {
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 700;
   line-height: 1.2;
 }
@@ -1360,7 +1360,7 @@ onMounted(load)
 .amount-cell small {
   margin-top: 2px;
   color: var(--fui-text-3);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
 }
 
@@ -1417,13 +1417,13 @@ onMounted(load)
 
 .empty-state > strong {
   color: var(--fui-text-1);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
 }
 
 .empty-state > p {
   margin: 0 0 4px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 .route-state {
@@ -1456,13 +1456,13 @@ onMounted(load)
 
 .route-state strong {
   color: var(--fui-text-1);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
 }
 
 .route-state p {
   margin: 0 0 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 .spin {

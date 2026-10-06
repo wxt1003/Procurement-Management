@@ -174,7 +174,7 @@ function openQuickLedger() {
   background: transparent;
   color: var(--fui-text-3, #616161);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -204,7 +204,7 @@ function openQuickLedger() {
   transform: translateY(-50%);
   z-index: 1;
   color: var(--fui-text-3, #616161);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   pointer-events: none;
   transition: color 0.12s ease;
 }

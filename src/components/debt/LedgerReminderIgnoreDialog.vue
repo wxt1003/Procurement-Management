@@ -113,7 +113,7 @@ const windowText = computed(() => {
 .rig-header { min-width: 0; }
 
 .rig-title {
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--fui-text-1, #242424);
   line-height: 1.4;
@@ -121,7 +121,7 @@ const windowText = computed(() => {
 
 .rig-desc {
   margin: 4px 0 0;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
   line-height: 1.5;
 }
@@ -131,7 +131,7 @@ const windowText = computed(() => {
   flex-direction: column;
   gap: 14px;
   font-family: var(--fui-font-base);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--fui-text-2, #424242);
 }
 
@@ -159,7 +159,7 @@ const windowText = computed(() => {
   align-items: center;
   gap: 6px;
   margin: 0 0 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-1, #242424);
 }
@@ -180,7 +180,7 @@ const windowText = computed(() => {
 
 .rig-tip {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
   line-height: 1.6;
 }
@@ -198,7 +198,7 @@ const windowText = computed(() => {
   border-radius: var(--fui-radius-md, 4px);
   border: 1px solid transparent;
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   line-height: 1;
   cursor: pointer;

@@ -244,7 +244,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   border-radius: var(--fui-radius-md, 4px);
   background-color: var(--fui-brand-subtle, #EBF3FC);
   color: var(--fui-brand, #0F6CBD);
-  font-size: 18px;
+  font-size: var(--fui-fs-xl);
 }
 
 .deposit-picker-title-group {
@@ -255,7 +255,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 
 .deposit-picker-title {
   color: var(--fui-text-1, #242424);
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   line-height: 22px;
   display: flex;
@@ -264,7 +264,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 }
 
 .deposit-picker-count-badge {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   padding: 2px 8px;
   border-radius: var(--fui-radius-full, 9999px);
@@ -276,7 +276,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 
 .deposit-picker-sub {
   color: var(--fui-text-3, #616161);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 16px;
 }
 
@@ -307,7 +307,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   transform: translateY(-50%);
   z-index: 1;
   color: var(--fui-text-3, #616161);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   pointer-events: none;
 }
 
@@ -320,7 +320,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   border-radius: var(--fui-radius-md, 4px) !important;
   background-color: var(--fui-neutral-bg-1, #FFFFFF) !important;
   color: var(--fui-text-1, #242424) !important;
-  font-size: 13px !important;
+  font-size: var(--fui-fs-base) !important;
   font-weight: 400 !important;
   box-shadow: none !important;
   transition: border-color 0.12s ease;
@@ -375,25 +375,25 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   border-radius: var(--fui-radius-lg, 8px);
   background-color: var(--fui-neutral-bg-1, #FFFFFF);
   color: var(--fui-text-3, #616161);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   text-align: center;
 }
 
 .pv-empty i {
-  font-size: 32px;
+  font-size: var(--fui-icon-lg);
   color: var(--fui-text-3, #616161);
 }
 
 .pv-empty p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1, #242424);
 }
 
 .pv-empty small {
   color: var(--fui-text-3, #616161);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 .spin {
@@ -470,7 +470,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 
 .deposit-order-no {
   color: var(--fui-text-1, #242424);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -493,7 +493,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   background-color: var(--fui-brand-subtle, #EBF3FC);
   color: var(--fui-brand, #0F6CBD);
   border: 1px solid var(--fui-brand-border, #B4D6FA);
-  font-size: 10.5px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 1.2;
   transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
@@ -514,7 +514,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 
 .deposit-address {
   color: var(--fui-text-1, #242424);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -527,14 +527,14 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   align-items: center;
   gap: 4px;
   color: var(--fui-text-3, #616161);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .deposit-contact i {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--fui-text-3, #616161);
 }
 
@@ -549,7 +549,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 
 .deposit-method-pill {
   color: var(--fui-text-2, #424242);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
@@ -558,7 +558,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 
 .deposit-date {
   color: var(--fui-text-3, #616161);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-family: var(--fui-font-number, "Segoe UI", sans-serif);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -573,7 +573,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 
 .deposit-picker-amount {
   color: var(--fui-text-1, #242424);
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   font-family: var(--fui-font-number, "Segoe UI", sans-serif);
   font-variant-numeric: tabular-nums;
@@ -585,7 +585,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 }
 
 .deposit-select-indicator {
-  font-size: 18px;
+  font-size: var(--fui-fs-xl);
   color: var(--fui-stroke-1, #D1D1D1);
   display: flex;
   align-items: center;
@@ -598,7 +598,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 
 /* ── Footer ── */
 .deposit-ft-left {
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-2, #424242);
 }
 
@@ -611,7 +611,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 }
 
 .deposit-selected-info i {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
 }
 
 .deposit-selected-info strong {
@@ -634,7 +634,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   border: 1px solid var(--fui-stroke-1, #D1D1D1);
   color: var(--fui-text-1, #242424);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   height: 32px;
   padding: 0 16px;
@@ -659,7 +659,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   border-radius: var(--fui-radius-md, 4px);
   color: #FFFFFF;
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   cursor: pointer;
   box-shadow: none;
@@ -684,7 +684,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 }
 
 .deposit-btn-apply i {
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
 }
 
 @media (max-width: 680px) {

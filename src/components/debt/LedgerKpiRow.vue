@@ -240,7 +240,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
 }
 
 .kpi-label {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
   font-weight: 600;
   white-space: nowrap;
@@ -253,7 +253,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 .kpi-icon-wrap.tone-success {
   background: var(--fui-status-success-bg, #DFF6DD);
@@ -278,7 +278,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
 
 .kpi-value {
   font-family: var(--fui-font-number, "Segoe UI", sans-serif);
-  font-size: 20px;
+  font-size: var(--fui-fs-display);
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.3px;
@@ -295,7 +295,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   padding: 1px 5px;
   border-radius: var(--fui-radius-full, 9999px);
@@ -331,7 +331,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
   white-space: nowrap;
   overflow: hidden;
@@ -342,7 +342,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
 .kpi-sub-hint {
   color: var(--fui-text-3, #616161);
   font-family: var(--fui-font-number, sans-serif);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   letter-spacing: -0.2px;
 }
 
@@ -373,7 +373,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   gap: 6px;
 }
 
@@ -415,13 +415,13 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
 
 .fb-rank-count {
   color: var(--fui-text-3, #616161);
-  font-size: 9.5px;
+  font-size: var(--fui-fs-xs);
 }
 
 .fb-rank-val {
   font-weight: 600;
   color: var(--fui-text-1, #242424);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-family: var(--fui-font-number, sans-serif);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.2px;
@@ -429,7 +429,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
 
 .fb-rank-val-placeholder {
   color: var(--fui-text-3, #8D8D8D);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
 }
 
 .fb-rank-track {

@@ -52,10 +52,10 @@ const { inlineLedger } = useLedgerWorkspace()
   gap: 12px;
   color: var(--fui-text-3, #616161);
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   background: transparent;
 }
-.inline-placeholder i { font-size: 40px; color: var(--fui-stroke-1, #D1D1D1); }
+.inline-placeholder i { font-size: var(--fui-icon-xl); color: var(--fui-stroke-1, #D1D1D1); }
 
 @media (max-width: 1180px) {
   .inline-pane { min-height: 620px; }

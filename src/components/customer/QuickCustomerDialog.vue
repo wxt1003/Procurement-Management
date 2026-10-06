@@ -226,7 +226,7 @@ function onUpdateVisible(value: boolean) {
 <style scoped>
 .qc-header { min-width: 0; }
 .qc-title { font-size: var(--fui-fs-lg); font-weight: 600; line-height: 22px; color: var(--fui-text-1); }
-.qc-desc { margin: 2px 0 0; font-size: 12px; line-height: 17px; color: var(--fui-text-3); }
+.qc-desc { margin: 2px 0 0; font-size: var(--fui-fs-sm); line-height: 17px; color: var(--fui-text-3); }
 .qc-body { display: flex; flex-direction: column; gap: 12px; }
 .qc-section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
 .qc-divider {
@@ -247,7 +247,7 @@ function onUpdateVisible(value: boolean) {
   border: 1px solid transparent;
   border-radius: var(--fui-radius-md);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   cursor: pointer;
 }
@@ -272,7 +272,7 @@ function onUpdateVisible(value: boolean) {
 .qc-seg button.on { background: var(--fui-neutral-bg-1); color: var(--fui-brand); font-weight: 600; }
 .qc-hint { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 .qc-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.qc-field > label { font-size: 11.5px; font-weight: 500; color: var(--fui-text-3); }
+.qc-field > label { font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-3); }
 .qc-req { color: var(--fui-danger-fg); }
 .qc-input {
   height: 32px;
@@ -282,7 +282,7 @@ function onUpdateVisible(value: boolean) {
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-1);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   outline: none;
 }
 .qc-input:focus { border-color: var(--fui-stroke-focus-1); }
@@ -300,7 +300,7 @@ function onUpdateVisible(value: boolean) {
   border-radius: var(--fui-radius-md);
   background: var(--fui-warning-bg);
   color: var(--fui-warning-fg);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.6;
 }
 .qc-link {

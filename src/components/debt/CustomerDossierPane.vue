@@ -595,19 +595,19 @@ function txDescription(tx: DebtTransaction): string {
   padding: 32px;
   text-align: center;
   color: var(--fui-text-3);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 .state-icon {
   opacity: 0.35;
   color: var(--fui-text-3);
 }
 .state-title {
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
   color: var(--fui-text-2);
 }
 .state-desc {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   max-width: 320px;
 }
@@ -641,7 +641,7 @@ function txDescription(tx: DebtTransaction): string {
 
 .banner-customer-name {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--fui-fs-lg);
   font-weight: 700;
   color: var(--fui-text-1);
   line-height: 1.3;
@@ -654,7 +654,7 @@ function txDescription(tx: DebtTransaction): string {
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-2);
   flex-wrap: wrap;
 }
@@ -697,7 +697,7 @@ function txDescription(tx: DebtTransaction): string {
   padding: 1px 4px;
   color: var(--fui-brand);
   cursor: pointer;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   border-radius: var(--fui-radius-sm);
   display: inline-flex;
   align-items: center;
@@ -715,7 +715,7 @@ function txDescription(tx: DebtTransaction): string {
   gap: 6px;
   padding: 2px 10px;
   border-radius: var(--fui-radius-full);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 18px;
   transition: all 0.15s ease;
 }
@@ -755,14 +755,14 @@ function txDescription(tx: DebtTransaction): string {
 }
 
 .debt-badge-label {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
   opacity: 0.85;
 }
 
 .debt-badge-val {
   font-family: var(--fui-font-number);
-  font-size: 13.5px;
+  font-size: var(--fui-fs-base);
   font-weight: 700;
 }
 
@@ -779,7 +779,7 @@ function txDescription(tx: DebtTransaction): string {
   background-color: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-2);
   cursor: pointer;
@@ -806,7 +806,7 @@ function txDescription(tx: DebtTransaction): string {
   background-color: var(--fui-brand);
   border: 1px solid transparent;
   border-radius: var(--fui-radius-md);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-on-brand, #ffffff);
   cursor: pointer;
@@ -827,7 +827,7 @@ function txDescription(tx: DebtTransaction): string {
   align-items: center;
   padding: 1px 7px;
   border-radius: var(--fui-radius-full);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   line-height: 16px;
   font-weight: 500;
   white-space: nowrap;
@@ -842,7 +842,7 @@ function txDescription(tx: DebtTransaction): string {
   align-items: center;
   padding: 1px 6px;
   border-radius: var(--fui-radius-sm);
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   line-height: 15px;
   font-weight: 500;
   background-color: var(--fui-neutral-bg-4);
@@ -884,7 +884,7 @@ function txDescription(tx: DebtTransaction): string {
 }
 
 .section-title {
-  font-size: 13.5px;
+  font-size: var(--fui-fs-base);
   font-weight: 700;
   color: var(--fui-text-1);
   display: flex;
@@ -893,7 +893,7 @@ function txDescription(tx: DebtTransaction): string {
 }
 
 .section-badge {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   padding: 1px 6px;
   border-radius: var(--fui-radius-circular);
   background-color: var(--fui-neutral-bg-3);
@@ -902,7 +902,7 @@ function txDescription(tx: DebtTransaction): string {
 }
 
 .section-hint {
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
@@ -911,7 +911,7 @@ function txDescription(tx: DebtTransaction): string {
   border: none;
   color: var(--fui-brand);
   cursor: pointer;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -961,12 +961,12 @@ function txDescription(tx: DebtTransaction): string {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 .address-empty-card .empty-text strong {
   color: var(--fui-text-2);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .address-card {
@@ -1020,7 +1020,7 @@ function txDescription(tx: DebtTransaction): string {
 
 .addr-name {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--fui-fs-base);
   font-weight: 700;
   color: var(--fui-text-1);
   line-height: 1.35;
@@ -1036,12 +1036,12 @@ function txDescription(tx: DebtTransaction): string {
 }
 
 .addr-bal-label {
-  font-size: 10.5px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
 .addr-bal-val {
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -1050,7 +1050,7 @@ function txDescription(tx: DebtTransaction): string {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-2);
   background-color: var(--fui-neutral-bg-2);
   padding: 4px 8px;
@@ -1096,7 +1096,7 @@ function txDescription(tx: DebtTransaction): string {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   border-top: 1px dashed var(--fui-stroke-2);
   padding-top: 6px;
@@ -1132,7 +1132,7 @@ function txDescription(tx: DebtTransaction): string {
   border: none;
   padding: 2px 4px;
   color: var(--fui-brand);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
@@ -1153,7 +1153,7 @@ function txDescription(tx: DebtTransaction): string {
   border: 1px solid var(--fui-stroke-2);
   padding: 2px 6px;
   color: var(--fui-text-2);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -1174,7 +1174,7 @@ function txDescription(tx: DebtTransaction): string {
   border: 1px solid var(--fui-brand-border);
   padding: 3px 8px;
   border-radius: var(--fui-radius-md);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-brand);
 }
 
@@ -1183,14 +1183,14 @@ function txDescription(tx: DebtTransaction): string {
   border: none;
   padding: 0;
   color: var(--fui-brand);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   cursor: pointer;
   text-decoration: underline;
 }
 
 .all-ledgers-hint {
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
@@ -1204,7 +1204,7 @@ function txDescription(tx: DebtTransaction): string {
 .txn-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   text-align: left;
 }
 
@@ -1214,7 +1214,7 @@ function txDescription(tx: DebtTransaction): string {
   font-weight: 600;
   padding: 8px 10px;
   border: none !important;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   white-space: nowrap;
 }
 
@@ -1240,7 +1240,7 @@ function txDescription(tx: DebtTransaction): string {
   gap: 3px;
   padding: 1px 6px;
   border-radius: var(--fui-radius-circular);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 16px;
 }
@@ -1302,7 +1302,7 @@ function txDescription(tx: DebtTransaction): string {
   border-radius: var(--fui-radius-sm);
   background-color: var(--fui-neutral-bg-1);
   color: var(--fui-text-2);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   cursor: pointer;
 }
 .btn-row-open:hover {
@@ -1318,7 +1318,7 @@ function txDescription(tx: DebtTransaction): string {
   gap: 6px;
   padding: 24px;
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -1348,13 +1348,13 @@ function txDescription(tx: DebtTransaction): string {
 
 .sheet-header h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--fui-brand);
 }
 
 .sheet-date {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
@@ -1366,7 +1366,7 @@ function txDescription(tx: DebtTransaction): string {
   border: 1px solid var(--fui-stroke-2);
   padding: 10px 14px;
   border-radius: var(--fui-radius-md);
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   margin-bottom: 16px;
 }
 
@@ -1380,7 +1380,7 @@ function txDescription(tx: DebtTransaction): string {
 }
 
 .sheet-section-title {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   margin: 12px 0 6px;
   color: var(--fui-text-1);
@@ -1389,7 +1389,7 @@ function txDescription(tx: DebtTransaction): string {
 .sheet-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   margin-bottom: 12px;
 }
 

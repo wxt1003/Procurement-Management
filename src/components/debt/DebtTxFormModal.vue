@@ -730,7 +730,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-title {
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   line-height: 22px;
   font-weight: 600;
   color: var(--fui-text-1, #242424);
@@ -740,7 +740,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-subtitle {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 16px;
   color: var(--fui-text-3, #616161);
 }
@@ -785,14 +785,14 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-ctx-cap {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
   color: var(--fui-text-3, #616161);
   line-height: 1.2;
 }
 
 .dtx-ctx-name {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--fui-text-1, #242424);
   white-space: nowrap;
@@ -802,7 +802,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-ctx-debt {
-  font-size: 18px;
+  font-size: var(--fui-fs-xl);
   font-weight: 600;
   color: var(--fui-danger-fg, #BC1010);
   font-family: var(--fui-font-number, "Segoe UI", sans-serif);
@@ -831,7 +831,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--fui-text-1, #242424);
   flex: 1;
   min-width: 0;
@@ -839,7 +839,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-ctx-left-bottom i {
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   color: var(--fui-text-3, #616161);
   flex-shrink: 0;
 }
@@ -852,7 +852,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-ctx-addr-val {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1, #242424);
   line-height: 1.3;
@@ -881,7 +881,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-calc-row {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   line-height: 14px;
   font-family: var(--fui-font-number, "Segoe UI", sans-serif);
   font-variant-numeric: tabular-nums;
@@ -892,7 +892,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-calc-sign {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
 }
 
@@ -904,7 +904,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   align-items: center;
   gap: 4px;
   margin-top: 1px;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   line-height: 18px;
   font-weight: 600;
   font-family: var(--fui-font-number, "Segoe UI", sans-serif);
@@ -912,7 +912,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-calc-lbl {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3, #616161);
   font-weight: 400;
 }
@@ -989,7 +989,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   height: 32px;
   padding: 0 12px;
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 500;
   color: var(--fui-text-2, #424242);
   cursor: pointer;
@@ -1001,7 +1001,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-tab-icon {
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
 }
 
 .dtx-seg-btn:disabled {
@@ -1084,7 +1084,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   display: flex;
   align-items: center;
   padding-left: 14px;
-  font-size: 20px;
+  font-size: var(--fui-fs-xl);
   font-weight: 600;
   color: var(--fui-text-3, #616161);
   pointer-events: none;
@@ -1112,7 +1112,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   box-shadow: none !important;
   outline: none !important;
   background: transparent !important;
-  font-size: 22px !important;
+  font-size: var(--fui-fs-display) !important;
   font-weight: 600 !important;
   font-family: var(--fui-font-number, "Segoe UI", sans-serif) !important;
   color: var(--fui-text-1, #242424) !important;
@@ -1124,7 +1124,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 :deep(.dtx-amount-num .p-inputtext::placeholder) {
   color: var(--fui-text-disabled, #A6A6A6) !important;
-  font-size: 15px !important;
+  font-size: var(--fui-fs-lg) !important;
   font-weight: 400 !important;
 }
 
@@ -1146,7 +1146,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border-left: 1px solid var(--fui-stroke-2, #E0E0E0);
   color: var(--fui-brand, #0F6CBD);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -1158,7 +1158,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-type-toggle i {
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
 }
 
 .dtx-deposit-btn {
@@ -1174,7 +1174,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border-left: 1px solid var(--fui-success-stroke, #B1E5AF);
   color: var(--fui-success-fg, #0E700E);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -1186,7 +1186,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-deposit-btn i {
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
 }
 
 /* ── 7. Fields ── */
@@ -1204,7 +1204,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-lbl {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 16px;
   font-weight: 600;
   color: var(--fui-text-2, #424242);
@@ -1214,13 +1214,13 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 16px;
 }
 
 .dtx-amount-hint i {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .dtx-req {
@@ -1232,7 +1232,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-lbl-hint {
   color: var(--fui-text-3, #616161);
   font-weight: 400;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
 }
 
 .dtx-full {
@@ -1274,7 +1274,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   align-items: center;
   justify-content: center;
   color: #FFFFFF;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 700;
   font-family: var(--fui-font-number, "Segoe UI", sans-serif);
   letter-spacing: 0.5px;
@@ -1315,7 +1315,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 :deep(.dtx-order-date .p-inputtext) {
-  font-size: 13px !important;
+  font-size: var(--fui-fs-base) !important;
   font-weight: 400 !important;
   font-family: var(--fui-font-number, "Segoe UI", sans-serif) !important;
   font-variant-numeric: tabular-nums !important;
@@ -1350,7 +1350,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   padding-left: 10px !important;
   padding-right: 6px !important;
   font-weight: 600 !important;
-  font-size: 13px !important;
+  font-size: var(--fui-fs-base) !important;
   font-family: var(--fui-font-number, "Segoe UI", sans-serif) !important;
   font-variant-numeric: tabular-nums !important;
   color: var(--fui-text-1, #242424) !important;
@@ -1371,7 +1371,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   background-color: var(--fui-neutral-bg-2, #FAFAFA);
   color: var(--fui-text-3, #616161);
   cursor: pointer;
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 
@@ -1400,13 +1400,13 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-order-preview-lbl {
   color: var(--fui-text-3, #616161);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
 }
 
 .dtx-order-preview-val {
   color: var(--fui-text-1, #242424);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 700;
   letter-spacing: 0.3px;
 }
@@ -1417,7 +1417,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   gap: 4px;
   padding: 4px 12px;
   color: var(--fui-danger-fg, #BC1010);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   background-color: var(--fui-danger-bg, #FDF3F4);
   border-top: 1px solid var(--fui-danger-stroke, #F8B6BC);
 }
@@ -1437,7 +1437,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   background-color: var(--fui-neutral-bg-1, #FFFFFF);
   color: var(--fui-text-1, #242424);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 500;
   cursor: pointer;
   text-align: center;
@@ -1477,7 +1477,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   align-items: center;
   justify-content: center;
   color: var(--fui-text-3, #616161);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.12s ease;
@@ -1527,7 +1527,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   min-width: 0;
   height: 32px !important;
   padding: 0 10px !important;
-  font-size: 13px !important;
+  font-size: var(--fui-fs-base) !important;
   border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
   border-radius: var(--fui-radius-md, 4px) !important;
 }
@@ -1559,7 +1559,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-pill-empty {
   grid-column: 1 / -1;
   color: var(--fui-text-3, #616161);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   padding: 8px 0;
 }
@@ -1570,7 +1570,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border-radius: var(--fui-radius-md, 4px) !important;
   color: var(--fui-text-1, #242424) !important;
   background-color: var(--fui-neutral-bg-1, #FFFFFF) !important;
-  font-size: 13px !important;
+  font-size: var(--fui-fs-base) !important;
   font-weight: 400 !important;
   padding: 8px 12px !important;
   min-height: 72px;
@@ -1617,7 +1617,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border: 1px solid transparent;
   color: var(--fui-text-2, #424242);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   cursor: pointer;
   transition: background-color 0.12s ease, border-color 0.12s ease;
@@ -1630,7 +1630,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-ft-date i {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   color: var(--fui-text-3, #616161);
 }
 
@@ -1666,7 +1666,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border: 1px solid var(--fui-stroke-1, #D1D1D1);
   color: var(--fui-text-1, #242424);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   height: 32px;
   padding: 0 16px;
@@ -1685,7 +1685,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   background-color: var(--fui-neutral-bg-1, #FFFFFF) !important;
   color: var(--fui-brand, #0F6CBD) !important;
   font-weight: 600 !important;
-  font-size: 13px !important;
+  font-size: var(--fui-fs-base) !important;
   height: 32px !important;
   border-radius: var(--fui-radius-md, 4px) !important;
   padding: 0 14px !important;
@@ -1715,7 +1715,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border: 1px solid var(--fui-brand, #0F6CBD);
   border-radius: var(--fui-radius-md, 4px);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   cursor: pointer;
   box-shadow: none;
@@ -1740,7 +1740,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-btn-save i {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
 }
 
 /* ── 13. Responsive ── */
