@@ -4,6 +4,8 @@
 //   npm run audit:style -- --update     重写基线（迁移减少违规后执行，把成果锁定）
 //   npm run audit:style -- --detail <路径片段>   逐条列出匹配文件的违规（迁移时用）
 //
+// 规则见下方 RULES；!important 也计入，同样按文件只许减不许增。
+//
 // 扫描 src 下 .css 与 .vue 的 <style> 块、模板里的静态 style="..."。
 // token 定义文件本身不扫（见 EXCLUDED_FILES）。
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs'
@@ -37,6 +39,7 @@ const RULES = {
   radius: '圆角不在 2/4/8/全圆 内',
   spacing: '间距不在 2/4/6/8/10/12/16/20/24/32/48 内',
   'legacy-token': '使用了旧 token（--pm-* / --p-* / --fui-status-* / variables.css 等）',
+  important: '使用了 !important（新样式不要再加；覆盖 PrimeVue 用组件 token 或提高选择器）',
 }
 
 // ── 合法 / 旧 token 名单 ─────────────────────────────────────────────
@@ -118,7 +121,8 @@ function stripVars(value, names) {
 const pxValues = value => [...value.matchAll(/(-?\d*\.?\d+)px\b/g)].map(m => Math.abs(Number(m[1])))
 
 function checkDeclaration(prop, rawValue, report) {
-  rawValue = rawValue.replace(/\s*!important\s*$/i, '')
+  if (/!\s*important\s*$/i.test(rawValue)) report('important', `${prop}: ${rawValue.trim()}`)
+  rawValue = rawValue.replace(/\s*!\s*important\s*$/i, '')
   const names = []
   const value = stripVars(rawValue, names)
   const tokens = names.filter(n => n !== 'var')
