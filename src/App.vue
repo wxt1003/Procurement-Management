@@ -197,7 +197,7 @@ onBeforeUnmount(() => {
   background: #171717;
   color: #FFFFFF;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
   border: 1px solid rgba(255, 255, 255, 0.08);
   min-width: 200px;
@@ -214,7 +214,7 @@ onBeforeUnmount(() => {
 .fb-toast-info .fb-toast-icon { color: #33A1FF; }
 
 .fb-toast-icon {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   flex-shrink: 0;
 }
 
@@ -229,12 +229,12 @@ onBeforeUnmount(() => {
 
 .fb-toast-summary {
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   white-space: nowrap;
 }
 
 .fb-toast-detail {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: #BDBDBD;
   white-space: nowrap;
   overflow: hidden;

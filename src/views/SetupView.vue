@@ -301,12 +301,12 @@ async function handleSetup() {
   align-items: center;
   justify-content: center;
   color: #ffffff;
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   box-shadow: 0 0 12px rgba(255, 79, 0, 0.5);
 }
 
 .brand-name {
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
   color: #e2e8f0;
   letter-spacing: 0.03em;
@@ -329,7 +329,7 @@ async function handleSetup() {
 }
 
 .hero-description {
-  font-size: 15.5px;
+  font-size: var(--fui-fs-lg);
   line-height: 1.6;
   color: #94a3b8;
   margin: 0;
@@ -367,14 +367,14 @@ async function handleSetup() {
 
 .feature-info h4 {
   margin: 0 0 4px;
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
   color: #f1f5f9;
 }
 
 .feature-info p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: #94a3b8;
   line-height: 1.4;
 }
@@ -383,7 +383,7 @@ async function handleSetup() {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: #64748b;
   font-weight: 400;
 }
@@ -415,7 +415,7 @@ async function handleSetup() {
 .form-header h2 {
   font-family: var(--font-ui), sans-serif;
   margin: 0 0 6px;
-  font-size: 24px;
+  font-size: var(--fui-fs-display);
   font-weight: 600;
   color: var(--text-primary, #272835);
   letter-spacing: -0.01em;
@@ -423,7 +423,7 @@ async function handleSetup() {
 
 .form-subtitle {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--text-secondary, #525866);
 }
 
@@ -440,7 +440,7 @@ async function handleSetup() {
 }
 
 .input-group label {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: #334155;
 }
@@ -454,7 +454,7 @@ async function handleSetup() {
 .input-icon {
   position: absolute;
   left: 14px;
-  font-size: 17px;
+  font-size: var(--fui-fs-lg);
   color: #94a3b8;
   pointer-events: none;
 }
@@ -464,7 +464,7 @@ async function handleSetup() {
   padding: 11px 14px 11px 40px;
   border: 1.5px solid #e2e8f0;
   border-radius: 9px;
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   color: #0f172a;
   background-color: #f8fafc;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
@@ -487,11 +487,11 @@ async function handleSetup() {
   border: 1px solid #fecaca;
   border-radius: 9px;
   color: #991b1b;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .error-icon {
-  font-size: 17px;
+  font-size: var(--fui-fs-lg);
   color: #dc2626;
   flex-shrink: 0;
 }
@@ -504,7 +504,7 @@ async function handleSetup() {
   color: #ffffff;
   border: none;
   border-radius: 9px;
-  font-size: 15.5px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   cursor: pointer;
   display: flex;
@@ -526,7 +526,7 @@ async function handleSetup() {
 }
 
 .button-arrow {
-  font-size: 18px;
+  font-size: var(--fui-fs-xl);
 }
 
 .spinner {

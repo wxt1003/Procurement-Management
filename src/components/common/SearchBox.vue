@@ -84,7 +84,7 @@ onBeforeUnmount(() => {
   z-index: 1;
   left: 10px;
   color: var(--fui-text-3, #616161);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   pointer-events: none;
   transition: color 0.12s ease;
 }
@@ -121,7 +121,7 @@ onBeforeUnmount(() => {
   border-radius: var(--fui-radius-full, 9999px);
   background: transparent;
   color: var(--fui-text-3, #616161);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 1;
   cursor: pointer;
   outline: none;
@@ -132,7 +132,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 1;
   pointer-events: none;
 }

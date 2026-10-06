@@ -317,12 +317,12 @@ async function handleLogin() {
   align-items: center;
   justify-content: center;
   color: #ffffff;
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   box-shadow: 0 0 12px rgba(255, 79, 0, 0.5);
 }
 
 .brand-name {
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
   color: #e2e8f0;
   letter-spacing: 0.03em;
@@ -345,7 +345,7 @@ async function handleLogin() {
 }
 
 .hero-description {
-  font-size: 15.5px;
+  font-size: var(--fui-fs-lg);
   line-height: 1.6;
   color: #cbd5e1;
   margin: 0;
@@ -390,14 +390,14 @@ async function handleLogin() {
 
 .feature-info h4 {
   margin: 0 0 4px;
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
   color: #f1f5f9;
 }
 
 .feature-info p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: #94a3b8;
   line-height: 1.4;
 }
@@ -406,7 +406,7 @@ async function handleLogin() {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: #64748b;
   font-weight: 400;
 }
@@ -437,7 +437,7 @@ async function handleLogin() {
 .login-header h2 {
   font-family: var(--font-ui), sans-serif;
   margin: 0 0 8px;
-  font-size: 24px;
+  font-size: var(--fui-fs-display);
   font-weight: 600;
   color: var(--text-primary, #272835);
   letter-spacing: -0.01em;
@@ -445,7 +445,7 @@ async function handleLogin() {
 
 .form-subtitle {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--text-secondary, #525866);
 }
 
@@ -458,7 +458,7 @@ async function handleLogin() {
   color: #fff;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
+  font-size: var(--fui-fs-display);
   margin-bottom: 16px;
 }
 
@@ -481,7 +481,7 @@ async function handleLogin() {
 }
 
 .input-group label {
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
   color: #334155;
 }
@@ -495,7 +495,7 @@ async function handleLogin() {
 .input-icon {
   position: absolute;
   left: 14px;
-  font-size: 18px;
+  font-size: var(--fui-fs-xl);
   color: #94a3b8;
   transition: color 0.2s ease;
   pointer-events: none;
@@ -506,7 +506,7 @@ async function handleLogin() {
   padding: 13px 40px 13px 42px;
   border: 1.5px solid #e2e8f0;
   border-radius: 10px;
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   color: #0f172a;
   background-color: #f8fafc;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
@@ -535,7 +535,7 @@ async function handleLogin() {
   background: transparent;
   border: none;
   color: #94a3b8;
-  font-size: 18px;
+  font-size: var(--fui-fs-xl);
   cursor: pointer;
   padding: 4px;
   display: flex;
@@ -560,7 +560,7 @@ async function handleLogin() {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   color: #475569;
   user-select: none;
 }
@@ -582,12 +582,12 @@ async function handleLogin() {
   border: 1px solid #fecaca;
   border-radius: 10px;
   color: #991b1b;
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   animation: shake 0.3s ease-in-out;
 }
 
 .error-icon {
-  font-size: 18px;
+  font-size: var(--fui-fs-xl);
   color: #dc2626;
   flex-shrink: 0;
 }
@@ -601,7 +601,7 @@ async function handleLogin() {
   border: none;
   border-radius: 10px;
   font-family: var(--font-sans), sans-serif;
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   cursor: pointer;
   display: flex;
@@ -629,7 +629,7 @@ async function handleLogin() {
 }
 
 .button-arrow {
-  font-size: 18px;
+  font-size: var(--fui-fs-xl);
   transition: transform 0.2s ease;
 }
 
@@ -652,7 +652,7 @@ async function handleLogin() {
 
 .form-footer p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: #94a3b8;
   line-height: 1.5;
 }

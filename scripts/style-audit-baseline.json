@@ -2,8 +2,7 @@
   "src/App.vue": {
     "spacing": 1,
     "color": 17,
-    "radius": 1,
-    "font-size": 1
+    "radius": 1
   },
   "src/components/LedgerWorkspace.vue": {
     "color": 70,
@@ -51,25 +50,21 @@
     "color": 1
   },
   "src/components/common/DateRangeFilter.vue": {
-    "spacing": 3,
-    "font-size": 2
+    "spacing": 3
   },
   "src/components/common/FilterMenu.vue": {
-    "spacing": 1,
-    "font-size": 1
+    "spacing": 1
   },
   "src/components/common/FilterTag.vue": {
     "spacing": 1
   },
   "src/components/common/KpiCard.vue": {
-    "legacy-token": 12,
-    "font-size": 1
+    "legacy-token": 12
   },
   "src/components/common/ReversalConfirmModal.vue": {
     "radius": 2,
     "color": 1,
-    "spacing": 10,
-    "font-size": 5
+    "spacing": 10
   },
   "src/components/common/SearchBox.vue": {
     "spacing": 1,
@@ -147,7 +142,6 @@
   },
   "src/components/fluent/FluentInput.vue": {
     "legacy-token": 31,
-    "font-size": 1,
     "spacing": 2
   },
   "src/components/frappe/FbComboboxInput.vue": {
@@ -162,13 +156,11 @@
   "src/components/frappe/FbDrawer.vue": {
     "color": 1,
     "legacy-token": 19,
-    "spacing": 1,
-    "font-size": 1
+    "spacing": 1
   },
   "src/components/frappe/FbMetricCard.vue": {
     "legacy-token": 18,
     "spacing": 1,
-    "font-size": 2,
     "color": 5
   },
   "src/components/frappe/FbSearchSelect.vue": {
@@ -191,38 +183,33 @@
     "spacing": 7,
     "radius": 5,
     "font-weight": 1,
-    "legacy-token": 13,
-    "font-size": 1
+    "legacy-token": 13
   },
   "src/components/layout/AppTopBar.vue": {
     "legacy-token": 24,
     "spacing": 6,
     "radius": 1,
-    "font-size": 2,
     "color": 8
   },
   "src/components/layout/DebtTopNav.vue": {
     "spacing": 4,
     "legacy-token": 14,
-    "color": 3,
-    "font-size": 1
+    "color": 3
   },
   "src/components/layout/LockScreenOverlay.vue": {
     "color": 39,
     "legacy-token": 2,
     "radius": 5,
     "spacing": 6,
-    "font-size": 5
+    "font-size": 2
   },
   "src/components/layout/Pagination.vue": {
-    "legacy-token": 24,
-    "font-size": 1
+    "legacy-token": 24
   },
   "src/components/layout/ProcurementTopNav.vue": {
     "spacing": 5,
     "legacy-token": 14,
-    "color": 3,
-    "font-size": 1
+    "color": 3
   },
   "src/components/layout/ThemeSwitcher.vue": {
     "color": 14,
@@ -374,7 +361,7 @@
   },
   "src/style.css": {
     "legacy-token": 230,
-    "font-size": 4,
+    "font-size": 2,
     "color": 43,
     "spacing": 19,
     "radius": 4
@@ -426,7 +413,7 @@
     "color": 54,
     "legacy-token": 13,
     "spacing": 9,
-    "font-size": 4,
+    "font-size": 2,
     "radius": 7
   },
   "src/views/QuoteEditorView.vue": {
@@ -449,7 +436,7 @@
     "color": 40,
     "legacy-token": 6,
     "spacing": 7,
-    "font-size": 7,
+    "font-size": 2,
     "radius": 5
   },
   "src/views/SpecProfileView.vue": {

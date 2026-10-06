@@ -55,8 +55,8 @@ const links = [
 }
 .debt-nav-brand { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
 .debt-brand-icon { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--color-primary, #ff4f00); color: #fff; box-shadow: 0 2px 8px rgba(255, 79, 0, .25); }
-.debt-brand-icon i { font-size: 16px; }
-.debt-nav-brand strong { color: var(--text-primary, #272835); font-size: 14px; font-weight: 600; }
+.debt-brand-icon i { font-size: var(--fui-fs-lg); }
+.debt-nav-brand strong { color: var(--text-primary, #272835); font-size: var(--fui-fs-md); font-weight: 600; }
 .debt-nav-links { min-width: 0; height: 100%; display: flex; align-items: stretch; gap: 2px; overflow-x: auto; }
 .debt-nav-links::-webkit-scrollbar { display: none; }
 .debt-nav-links button {
@@ -73,7 +73,7 @@ const links = [
   background: transparent;
   color: var(--text-secondary, #525866);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 400;
   cursor: pointer;
   transition: color .16s ease, background .16s ease;
@@ -82,9 +82,9 @@ const links = [
 .debt-nav-links button:hover { color: var(--text-primary, #272835); background: var(--color-canvas-soft, #f4efe9); }
 .debt-nav-links button.active { color: var(--color-primary, #ff4f00); background: var(--color-primary-soft, #fff3ec); font-weight: 600; }
 .debt-nav-links button.active::after { background: var(--color-primary, #ff4f00); }
-.debt-nav-links i { font-size: 15px; }
+.debt-nav-links i { font-size: var(--fui-fs-lg); }
 .debt-nav-actions { margin-left: auto; display: flex; align-items: center; gap: 5px; }
-.nav-icon-btn { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--color-body-mid, #525252); font-family: inherit; font-size: 16px; cursor: pointer; transition: all .15s ease; }
+.nav-icon-btn { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--color-body-mid, #525252); font-family: inherit; font-size: var(--fui-fs-lg); cursor: pointer; transition: all .15s ease; }
 .nav-icon-btn:hover { color: var(--color-primary, #ff4f00); background: var(--color-primary-soft, #fff3ec); }
 .nav-divider { width: 1px; height: 24px; margin: 0 4px; background: var(--color-mute, #d8d3c5); }
 

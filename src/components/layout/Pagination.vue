@@ -131,7 +131,7 @@ function onSizeChange(e: Event) {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--text-secondary, #525866);
   flex-wrap: wrap;
 }
@@ -144,7 +144,7 @@ function onSizeChange(e: Event) {
 }
 
 .pg-info {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--text-secondary, #6B7280);
   margin-right: 6px;
   white-space: nowrap;
@@ -159,7 +159,7 @@ function onSizeChange(e: Event) {
   border: 1px solid var(--border, #D1D5DB);
   border-radius: var(--radius-md, 6px);
   background: var(--surface, #FFFFFF);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
   color: var(--text-primary, #272835);
@@ -202,7 +202,7 @@ function onSizeChange(e: Event) {
   margin-left: 8px;
   border: 1px solid var(--border, #D1D5DB);
   border-radius: var(--radius-md, 6px);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-family: var(--font-number);
   padding: 0 6px;
   background: var(--surface, #FFFFFF);
@@ -237,12 +237,12 @@ function onSizeChange(e: Event) {
 .pg-size-compact {
   height: 24px;
   padding: 0 4px;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   margin-left: 2px;
 }
 
 .pg-info.compact {
   margin-right: 0;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
 }
 </style>

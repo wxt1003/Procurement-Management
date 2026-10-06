@@ -91,7 +91,7 @@ const props = withDefaults(defineProps<{
 
 .pm-kpi-title {
   color: var(--fui-text-2, #424242);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 16px;
   white-space: nowrap;
@@ -101,7 +101,7 @@ const props = withDefaults(defineProps<{
 
 .pm-kpi-subtitle {
   color: var(--fui-text-3, #616161);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
@@ -117,7 +117,7 @@ const props = withDefaults(defineProps<{
   flex-shrink: 0;
   border-radius: var(--fui-radius-md, 4px);
   border: 1px solid transparent;
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
 }
 
 .icon-tone-primary {
@@ -168,7 +168,7 @@ const props = withDefaults(defineProps<{
   overflow: hidden;
   color: var(--fui-text-1, #242424);
   font-family: var(--fui-font-number, "Segoe UI Variable Display", -apple-system, "SF Pro Text", tabular-nums, sans-serif);
-  font-size: 22px;
+  font-size: var(--fui-fs-display);
   font-weight: 600;
   line-height: 28px;
   letter-spacing: -0.01em;
@@ -201,7 +201,7 @@ const props = withDefaults(defineProps<{
   margin: 0;
   overflow: hidden;
   color: var(--fui-text-3, #616161);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 16px;
   font-weight: 400;
   text-overflow: ellipsis;

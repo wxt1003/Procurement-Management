@@ -63,14 +63,14 @@ function pick(name: PresetName) {
   border: none; border-radius: 8px;
   background: transparent; color: #414755;
   display: flex; align-items: center; justify-content: center;
-  cursor: pointer; font-size: 16px;
+  cursor: pointer; font-size: var(--fui-fs-lg);
   transition: background .12s, color .12s;
 }
 .theme-trigger:hover { background: #ecedf9; color: #0057c2; }
 
 .theme-list { display: flex; flex-direction: column; gap: 2px; min-width: 200px; }
 .theme-list-title {
-  font-size: 12px; color: #888; font-weight: 600;
+  font-size: var(--fui-fs-sm); color: #888; font-weight: 600;
   padding: 2px 8px 8px; text-transform: uppercase; letter-spacing: .06em;
 }
 .theme-item {
@@ -84,7 +84,7 @@ function pick(name: PresetName) {
 .theme-item.active { background: #e8efff; }
 
 .theme-item-icon {
-  font-size: 18px; color: #6b8bbf;
+  font-size: var(--fui-fs-xl); color: #6b8bbf;
   width: 28px; height: 28px;
   display: flex; align-items: center; justify-content: center;
   background: #f5f8fc; border-radius: 6px;
@@ -93,8 +93,8 @@ function pick(name: PresetName) {
 .theme-item.active .theme-item-icon { background: #d9e6ff; color: #2b5797; }
 
 .theme-item-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-.theme-item-name { font-size: 13px; font-weight: 600; color: #1a2745; }
-.theme-item-hint { font-size: 12px; color: #888; }
+.theme-item-name { font-size: var(--fui-fs-base); font-weight: 600; color: #1a2745; }
+.theme-item-hint { font-size: var(--fui-fs-sm); color: #888; }
 
-.theme-item-check { font-size: 14px; color: #2b5797; flex-shrink: 0; }
+.theme-item-check { font-size: var(--fui-fs-md); color: #2b5797; flex-shrink: 0; }
 </style>

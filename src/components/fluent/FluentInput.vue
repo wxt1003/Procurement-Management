@@ -404,7 +404,7 @@ defineExpose({
   height: 100%;
   font-family: var(--font-number, "HarmonyOS Sans SC", "Microsoft YaHei UI", sans-serif);
   font-variant-numeric: tabular-nums;
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-1, #242424);
   cursor: pointer;
@@ -435,7 +435,7 @@ defineExpose({
   margin: 0 1px 0 0;
   cursor: pointer;
   opacity: 0.65;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .fui-input__native[type="date"]::-webkit-calendar-picker-indicator:hover {
@@ -448,7 +448,7 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   color: var(--fui-text-3, #616161);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   flex-shrink: 0;
   user-select: none;
 }
@@ -466,7 +466,7 @@ defineExpose({
   color: var(--fui-text-3, #616161);
   border-radius: var(--fui-radius-sm, 2px);
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   transition: all var(--fui-durationFaster, 100ms) ease;
   flex-shrink: 0;
 }

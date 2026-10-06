@@ -237,7 +237,7 @@ const currentDateDisplay = computed(() => {
   display: inline-flex;
   align-items: center;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   white-space: nowrap;
 }
 
@@ -300,7 +300,7 @@ const currentDateDisplay = computed(() => {
   background: var(--surface-subtle, #F7F7F8);
   color: var(--text-tertiary, #8B8F96);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   text-align: left;
   cursor: pointer;
   transition: border-color 100ms ease, background 100ms ease;
@@ -331,7 +331,7 @@ const currentDateDisplay = computed(() => {
   background: var(--surface, #FFFFFF);
   color: var(--text-secondary, #5F6368);
   font-family: inherit;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   line-height: 16px;
 }
 
@@ -352,7 +352,7 @@ const currentDateDisplay = computed(() => {
   gap: 5px;
   padding: 3px 8px;
   border-radius: 4px;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 400;
   white-space: nowrap;
   color: var(--text-secondary, #5F6368);

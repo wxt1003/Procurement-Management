@@ -121,7 +121,7 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--fui-text-2);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   cursor: pointer;
 }
 .fm-trigger:hover,
@@ -141,7 +141,7 @@ onBeforeUnmount(() => {
   box-shadow: var(--fui-shadow-flyout);
 }
 
-.fm-head { padding: 6px 10px 4px; font-size: 11.5px; color: var(--fui-text-3); }
+.fm-head { padding: 6px 10px 4px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 
 .fm-back {
   width: 100%;
@@ -157,7 +157,7 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--fui-text-3);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   text-align: left;
   cursor: pointer;
@@ -176,14 +176,14 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--fui-text-1);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   text-align: left;
   cursor: pointer;
 }
 .fm-item:hover { background: var(--fui-neutral-hover); }
 .fm-item.is-selected { color: var(--fui-brand); font-weight: 600; }
 .fm-label { flex: 1; white-space: nowrap; }
-.fm-current { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fui-brand); }
+.fm-current { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fui-fs-sm); color: var(--fui-brand); }
 .fm-check { color: var(--fui-brand); }
 .fm-arrow { color: var(--fui-text-3); }
 </style>

@@ -427,7 +427,7 @@ async function handleLogout() {
 .display-name {
   font-family: var(--font-ui), sans-serif;
   margin: 0;
-  font-size: 20px;
+  font-size: var(--fui-fs-xl);
   font-weight: 600;
   color: #ffffff;
   letter-spacing: -0.01em;
@@ -435,7 +435,7 @@ async function handleLogout() {
 
 .user-meta {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: #94a3b8;
   display: flex;
   align-items: center;
@@ -467,7 +467,7 @@ async function handleLogout() {
 .input-icon {
   position: absolute;
   left: 14px;
-  font-size: 18px;
+  font-size: var(--fui-fs-xl);
   color: #64748b;
   pointer-events: none;
   transition: color 0.2s ease;
@@ -479,7 +479,7 @@ async function handleLogout() {
   background: rgba(255, 255, 255, 0.05);
   border: 1.5px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   color: #ffffff;
   transition: all 0.2s ease;
   box-sizing: border-box;
@@ -506,7 +506,7 @@ async function handleLogout() {
   border: 1px solid rgba(239, 68, 68, 0.35);
   border-radius: 10px;
   color: #fca5a5;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   animation: shake 0.3s ease;
 }
 
@@ -517,7 +517,7 @@ async function handleLogout() {
   color: #ffffff;
   border: none;
   border-radius: 12px;
-  font-size: 15.5px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   cursor: pointer;
   display: flex;
@@ -562,7 +562,7 @@ async function handleLogout() {
   background: transparent;
   border: none;
   color: #94a3b8;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 400;
   cursor: pointer;
   display: flex;

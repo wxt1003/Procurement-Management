@@ -284,7 +284,7 @@ onBeforeUnmount(() => {
 }
 
 .brand-title {
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
   color: var(--fui-text-1, #242424);
   letter-spacing: -0.3px;
@@ -323,7 +323,7 @@ onBeforeUnmount(() => {
 
 .section-title {
   display: block;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   line-height: 16px;
   font-weight: 500;
   color: var(--sb-section-title);
@@ -347,7 +347,7 @@ onBeforeUnmount(() => {
   gap: 10px;
   color: var(--sb-item-text);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   line-height: 20px;
   font-weight: 400;
   font-family: inherit;
@@ -495,7 +495,7 @@ onBeforeUnmount(() => {
 }
 
 .user-name {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--sb-text-strong);
   white-space: nowrap;
@@ -504,7 +504,7 @@ onBeforeUnmount(() => {
 }
 
 .user-role {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--sb-text-muted);
   white-space: nowrap;
   flex-shrink: 0;
@@ -553,7 +553,7 @@ onBeforeUnmount(() => {
   border: none;
   background: transparent;
   color: var(--sb-popover-text);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-family: inherit;
   border-radius: 5px;
   cursor: pointer;
@@ -583,7 +583,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
   padding: 3px 8px;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--sb-text-muted);
 }
 
@@ -615,7 +615,7 @@ onBeforeUnmount(() => {
 
 .status-version {
   font-family: var(--font-mono, monospace);
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   color: var(--sb-version);
   margin-left: auto;
   flex-shrink: 0;

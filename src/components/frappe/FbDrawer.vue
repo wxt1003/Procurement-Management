@@ -187,13 +187,13 @@ onBeforeUnmount(() => {
 }
 
 .fb-drawer-subtitle {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--text-faint, #999999);
 }
 
 .fb-drawer-title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--text, #282828);
   white-space: nowrap;
@@ -211,7 +211,7 @@ onBeforeUnmount(() => {
   display: inline-grid;
   place-items: center;
   cursor: pointer;
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   transition: background-color var(--transition-fast, 100ms ease), color var(--transition-fast, 100ms ease);
 }
 

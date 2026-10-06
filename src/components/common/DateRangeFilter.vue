@@ -157,7 +157,7 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--fui-text-2);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   cursor: pointer;
 }
 .dr-trigger:hover,
@@ -173,7 +173,7 @@ onBeforeUnmount(() => {
   border-radius: var(--fui-radius-md);
   background: var(--fui-brand-subtle);
   color: var(--fui-text-1);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 .dr-tag-body {
   height: 100%;
@@ -199,7 +199,7 @@ onBeforeUnmount(() => {
   border-radius: var(--fui-radius-sm);
   background: transparent;
   color: var(--fui-text-3);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   cursor: pointer;
 }
 .dr-x:hover { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
@@ -216,7 +216,7 @@ onBeforeUnmount(() => {
   background: var(--fui-neutral-bg-1);
   box-shadow: var(--fui-shadow-flyout);
 }
-.dr-head { padding: 6px 10px 4px; font-size: 11.5px; color: var(--fui-text-3); }
+.dr-head { padding: 6px 10px 4px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 
 .dr-item {
   width: 100%;
@@ -230,7 +230,7 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--fui-text-1);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   text-align: left;
   cursor: pointer;
 }
@@ -247,7 +247,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   border-top: 1px solid var(--fui-stroke-subtle);
 }
-.dr-custom-head { font-size: 11.5px; color: var(--fui-text-3); }
+.dr-custom-head { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .dr-custom-row { display: flex; align-items: center; gap: 6px; }
 .dr-input {
   min-width: 0;
@@ -260,7 +260,7 @@ onBeforeUnmount(() => {
   color: var(--fui-text-1);
   font: inherit;
   font-family: var(--fui-font-number);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   outline: none;
 }
 .dr-input:focus { border-color: var(--fui-stroke-focus-1); }
@@ -274,7 +274,7 @@ onBeforeUnmount(() => {
   background: var(--fui-brand);
   color: var(--fui-on-brand);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   cursor: pointer;
 }
 .dr-apply:disabled { background: var(--fui-neutral-bg-3); color: var(--fui-text-disabled); cursor: not-allowed; }

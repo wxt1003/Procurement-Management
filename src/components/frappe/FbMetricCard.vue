@@ -61,18 +61,18 @@ defineProps<{
 }
 
 .fb-metric-title {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 400;
   color: var(--text-muted, #7C7C7C);
 }
 
 .fb-metric-icon {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   color: var(--text-faint, #999999);
 }
 
 .fb-metric-value {
-  font-size: 20px;
+  font-size: var(--fui-fs-display);
   font-weight: 600;
   color: var(--text, #282828);
   font-family: var(--font-mono);
@@ -97,7 +97,7 @@ defineProps<{
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--text-faint, #999999);
   margin-top: 2px;
 }

@@ -166,7 +166,7 @@ const stateClass = computed(() => {
 }
 
 .fui-field__validation-icon {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   flex-shrink: 0;
 }
 </style>

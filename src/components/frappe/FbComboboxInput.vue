@@ -318,7 +318,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   transition: all var(--transition-fast, 100ms ease);
 }
 
@@ -364,7 +364,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-sm, 4px);
   cursor: pointer;
   color: var(--text, #171717);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 400;
   transition: background-color var(--transition-fast, 100ms ease);
 }
@@ -380,7 +380,7 @@ onBeforeUnmount(() => {
 }
 
 .fb-combobox-opt-icon {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--text-faint, #999999);
   flex-shrink: 0;
 }
@@ -393,7 +393,7 @@ onBeforeUnmount(() => {
 }
 
 .fb-combobox-check {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--primary-bg, #171717);
 }
 </style>

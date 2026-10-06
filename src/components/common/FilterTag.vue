@@ -25,7 +25,7 @@ const emit = defineEmits<{ clear: [] }>()
   border-radius: var(--fui-radius-md);
   background: var(--fui-brand-subtle);
   color: var(--fui-text-1);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   white-space: nowrap;
 }
 .ft-fn { color: var(--fui-text-3); }
@@ -40,7 +40,7 @@ const emit = defineEmits<{ clear: [] }>()
   border-radius: var(--fui-radius-sm);
   background: transparent;
   color: var(--fui-text-3);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   cursor: pointer;
 }
 .ft-x:hover { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }

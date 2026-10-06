@@ -74,7 +74,7 @@ function onKeydown(event: KeyboardEvent) {
   display: inline-flex; align-items: center; gap: 6px;
   height: 36px; padding: 0 12px;
   border: none; border-radius: 4px 4px 0 0; background: transparent;
-  font-family: inherit; font-size: 13px; color: var(--fui-text-2);
+  font-family: inherit; font-size: var(--fui-fs-base); color: var(--fui-text-2);
   cursor: pointer; white-space: nowrap;
   transition: background-color .12s ease, color .12s ease;
 }
@@ -90,7 +90,7 @@ function onKeydown(event: KeyboardEvent) {
   min-width: 18px; height: 18px; padding: 0 6px;
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 9999px;
-  font-family: var(--fui-font-number); font-size: 11px; font-weight: 600;
+  font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); font-weight: 600;
   background: var(--fui-neutral-bg-3); color: var(--fui-text-2);
 }
 .page-tab.on .page-tab-count { background: var(--fui-brand-subtle); color: var(--fui-brand); }

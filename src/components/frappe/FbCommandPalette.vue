@@ -216,7 +216,7 @@ onBeforeUnmount(() => {
 }
 
 .fb-palette-search-icon {
-  font-size: 18px;
+  font-size: var(--fui-fs-xl);
   color: var(--text-faint, #999999);
 }
 
@@ -225,7 +225,7 @@ onBeforeUnmount(() => {
   border: 0;
   outline: none;
   background: transparent;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--text, #282828);
 }
 
@@ -234,7 +234,7 @@ onBeforeUnmount(() => {
 }
 
 .fb-kbd {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-family: var(--font-base);
   background-color: var(--surface-subtle, #FBFBFB);
   border: 1px solid var(--border-strong, #E2E2E2);
@@ -260,7 +260,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--text, #282828);
   transition: background-color var(--transition-fast, 100ms ease);
 }
@@ -276,12 +276,12 @@ onBeforeUnmount(() => {
 }
 
 .fb-palette-item-left i {
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   color: var(--text-muted, #7C7C7C);
 }
 
 .fb-palette-badge {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-family: var(--font-base);
   padding: 1px 6px;
   border-radius: var(--radius-sm, 4px);
@@ -293,7 +293,7 @@ onBeforeUnmount(() => {
 .fb-palette-empty {
   padding: 24px;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--text-faint, #999999);
 }
 </style>
