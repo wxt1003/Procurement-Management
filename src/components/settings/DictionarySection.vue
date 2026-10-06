@@ -252,7 +252,7 @@ onMounted(load)
   border: 1px solid var(--color-mute, #d8d3c5);
   border-radius: var(--radius-md, 8px);
   background: var(--color-canvas-card, #fff);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--color-ink, #201515);
   transition: all .15s;
 }
@@ -284,7 +284,7 @@ onMounted(load)
 
 .method-drag:active { cursor: grabbing; }
 
-.method-drag i { font-size: 14px; }
+.method-drag i { font-size: var(--fui-fs-md); }
 
 /* 拖动中：原位留一个淡色占位，跟随鼠标的那个略微抬起 */
 
@@ -300,7 +300,7 @@ onMounted(load)
 }
 
 .method-icon {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   color: var(--color-primary, #ff4f00);
   flex-shrink: 0;
 }
@@ -330,7 +330,7 @@ onMounted(load)
 
 .method-remove:hover { background: var(--status-danger-bg, #fef2f2); color: var(--status-danger-solid, #dc2626); }
 
-.method-remove i { font-size: 12px; }
+.method-remove i { font-size: var(--fui-fs-sm); }
 
 /* 已被往来记录引用：不再有删除入口，样式上也要一眼看出来是锁定的 */
 
@@ -360,7 +360,7 @@ onMounted(load)
   flex-shrink: 0;
 }
 
-.method-lock i { font-size: 12px; }
+.method-lock i { font-size: var(--fui-fs-sm); }
 
 .method-hint {
   display: flex;
@@ -369,7 +369,7 @@ onMounted(load)
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid var(--color-border-subtle, #eae5d9);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.6;
   color: var(--color-body-mid, #525252);
 }
@@ -390,7 +390,7 @@ onMounted(load)
   border: 1px dashed var(--color-mute, #d8d3c5);
   border-radius: var(--radius-md, 8px);
   background: var(--color-canvas-card, #fff);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--color-primary, #ff4f00);
   cursor: pointer;
   transition: all .15s;
@@ -419,6 +419,6 @@ onMounted(load)
   width: 100%;
   margin-top: 4px;
   color: var(--status-danger-solid, #dc2626);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 </style>

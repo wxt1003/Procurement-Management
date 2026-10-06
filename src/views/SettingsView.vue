@@ -177,7 +177,7 @@ const feeNameApi: DictionaryApi = {
   background: transparent;
   border-bottom: 2px solid transparent;
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
   color: var(--color-body-mid, #525252);
   cursor: pointer;
@@ -186,7 +186,7 @@ const feeNameApi: DictionaryApi = {
 }
 
 .tab-btn i {
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   color: var(--color-ink-faint, #64748B);
   transition: color 0.18s ease;
 }

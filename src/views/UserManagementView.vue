@@ -427,7 +427,7 @@ onMounted(() => fetchUsers())
 
 .page-heading h1 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--fui-text-1);
   line-height: 1.25;
@@ -437,7 +437,7 @@ onMounted(() => fetchUsers())
 
 .heading-desc {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   line-height: 1.2;
   white-space: nowrap;
@@ -452,7 +452,7 @@ onMounted(() => fetchUsers())
   margin-left: 4px;
   border-left: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-2);
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   overflow: hidden;
   min-width: 0;
 }
@@ -465,7 +465,7 @@ onMounted(() => fetchUsers())
 }
 
 .stat-label {
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-3);
   white-space: nowrap;
@@ -473,7 +473,7 @@ onMounted(() => fetchUsers())
 
 .stat-value {
   font-family: var(--fui-font-number);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 700;
   color: var(--fui-text-1);
   white-space: nowrap;
@@ -499,7 +499,7 @@ onMounted(() => fetchUsers())
   background: var(--fui-brand) !important;
   border: 1px solid var(--fui-brand) !important;
   color: #ffffff !important;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -540,19 +540,19 @@ onMounted(() => fetchUsers())
   justify-content: center;
   gap: 8px;
   color: var(--fui-text-3);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   text-align: center;
 }
 
 .fui-table-state.empty strong {
   color: var(--fui-text-1);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   margin-top: 4px;
 }
 
 .fui-table-state.empty small {
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 /* ── 3. Data Table ── */
@@ -560,7 +560,7 @@ onMounted(() => fetchUsers())
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   min-width: 860px;
 }
 
@@ -572,7 +572,7 @@ onMounted(() => fetchUsers())
   background-color: var(--fui-neutral-bg-2);
   color: var(--fui-text-2);
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   border-bottom: 1px solid var(--fui-stroke-2);
   white-space: nowrap;
 }
@@ -618,14 +618,14 @@ onMounted(() => fetchUsers())
   background: var(--fui-brand-subtle);
   border: 1px solid var(--fui-brand-border);
   color: var(--fui-brand);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   white-space: nowrap;
 }
 
 .perm-all,
 .perm-none {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
@@ -640,7 +640,7 @@ onMounted(() => fetchUsers())
   border-radius: var(--fui-radius-lg, 8px);
   background: var(--fui-warning-bg);
   color: var(--fui-warning-fg);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.6;
   flex-shrink: 0;
 }
@@ -678,7 +678,7 @@ onMounted(() => fetchUsers())
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   flex-shrink: 0;
   overflow: hidden;
 }
@@ -704,7 +704,7 @@ onMounted(() => fetchUsers())
   height: 22px;
   padding: 0 8px;
   border-radius: var(--fui-radius-circular);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   white-space: nowrap;
   background-color: var(--fui-neutral-bg-4);
@@ -727,7 +727,7 @@ onMounted(() => fetchUsers())
   height: 22px;
   padding: 0 8px;
   border-radius: var(--fui-radius-circular);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   white-space: nowrap;
   border: 1px solid transparent;
@@ -761,7 +761,7 @@ onMounted(() => fetchUsers())
 
 .time-text {
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 /* Actions */
@@ -776,7 +776,7 @@ onMounted(() => fetchUsers())
   height: 26px !important;
   padding: 0 7px !important;
   border-radius: var(--fui-radius-sm) !important;
-  font-size: 12px !important;
+  font-size: var(--fui-fs-sm) !important;
   font-weight: 500 !important;
   display: inline-flex !important;
   align-items: center !important;

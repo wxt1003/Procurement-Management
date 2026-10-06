@@ -283,14 +283,14 @@ onMounted(loadBackupConfig)
 }
 
 .backup-title {
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
   color: var(--status-success-text, #166534);
 }
 
 .backup-text {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--status-success-text, #166534);
   word-break: break-all;
 }
@@ -309,7 +309,7 @@ onMounted(loadBackupConfig)
   background: transparent;
   color: var(--color-body-mid, #525252);
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   text-align: left;
   cursor: pointer;
   transition: background-color .12s ease;
@@ -320,7 +320,7 @@ onMounted(loadBackupConfig)
 }
 
 .backup-settings-toggle-label {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--color-ink, #201515);
   flex-shrink: 0;
@@ -360,14 +360,14 @@ onMounted(loadBackupConfig)
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--color-ink, #201515);
 }
 
 .backup-setting-desc {
   margin-top: 3px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.5;
   color: var(--color-body-mid, #525252);
 }
@@ -383,7 +383,7 @@ onMounted(loadBackupConfig)
   border-radius: var(--radius-sm, 4px);
   background: var(--fui-brand-subtle, #EBF3FC);
   color: var(--fui-brand, #0F6CBD);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
 }
 
@@ -406,7 +406,7 @@ onMounted(loadBackupConfig)
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--color-body-mid, #525252);
 }
 </style>

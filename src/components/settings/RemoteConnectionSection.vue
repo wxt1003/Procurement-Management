@@ -274,7 +274,7 @@ onMounted(loadRemoteConfig)
   border-radius: var(--radius-md, 8px);
   background: var(--color-canvas-soft, #f4efe9);
   color: var(--color-body-mid, #525252);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .remote-panel {
@@ -298,14 +298,14 @@ onMounted(loadRemoteConfig)
 }
 
 .remote-status-label {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--color-body, #383838);
   flex-shrink: 0;
 }
 
 .remote-status-value {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--status-info-text, #1d4ed8);
   word-break: break-all;
@@ -314,7 +314,7 @@ onMounted(loadRemoteConfig)
 
 .remote-status-hint {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--color-body-mid, #525252);
   word-break: break-all;
 }
@@ -329,7 +329,7 @@ onMounted(loadRemoteConfig)
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--color-ink, #201515);
   cursor: pointer;
@@ -337,7 +337,7 @@ onMounted(loadRemoteConfig)
 
 .remote-toggle-label small {
   font-weight: 400;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--color-body-mid, #525252);
 }
 
@@ -358,7 +358,7 @@ onMounted(loadRemoteConfig)
 }
 
 .remote-preview {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--color-body-mid, #525252);
 }
 
@@ -367,7 +367,7 @@ onMounted(loadRemoteConfig)
   border-radius: var(--radius-sm, 4px);
   background: var(--color-canvas-soft, #f4efe9);
   color: var(--color-ink, #201515);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-family: var(--font-mono);
 }
 
@@ -378,13 +378,13 @@ onMounted(loadRemoteConfig)
   padding: 10px 12px;
   border-radius: var(--radius-md, 8px);
   border: 1px solid;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   line-height: 1.5;
 }
 
 .remote-test-result i {
   margin-top: 2px;
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   flex-shrink: 0;
 }
 
@@ -415,11 +415,11 @@ onMounted(loadRemoteConfig)
   border-radius: var(--radius-md, 8px);
   background: var(--status-warning-bg, #fffbeb);
   color: var(--status-warning-text, #b45309);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .remote-restart-banner i {
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   flex-shrink: 0;
 }
 
@@ -456,14 +456,14 @@ onMounted(loadRemoteConfig)
 }
 
 .restart-target-label {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--color-body, #383838);
   flex-shrink: 0;
 }
 
 .restart-target code {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--color-ink, #201515);
   word-break: break-all;
   font-family: var(--font-mono);

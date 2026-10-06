@@ -185,14 +185,14 @@ onMounted(loadRebuildStatus)
 }
 
 .danger-title {
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
   color: var(--status-danger-text, #991b1b);
 }
 
 .danger-text {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--status-danger-text, #7f1d1d);
 }
 
@@ -205,13 +205,13 @@ onMounted(loadRebuildStatus)
   border-radius: var(--radius-md, 8px);
   background: var(--status-danger-bg, #fef2f2);
   color: var(--status-danger-text, #991b1b);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   line-height: 1.5;
 }
 
 .rebuild-warning i {
   margin-top: 2px;
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   flex-shrink: 0;
 }
 </style>

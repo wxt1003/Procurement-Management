@@ -1492,7 +1492,7 @@ onMounted(() => {
 
 .page-heading h1 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--fui-text-1);
   line-height: 1.25;
@@ -1502,7 +1502,7 @@ onMounted(() => {
 
 .heading-desc {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   line-height: 1.2;
   white-space: nowrap;
@@ -1535,7 +1535,7 @@ onMounted(() => {
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-1);
   font-family: var(--fui-font-base);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   outline: none;
   transition: border-color 0.12s ease;
@@ -1557,7 +1557,7 @@ onMounted(() => {
   border-color: var(--fui-brand) !important;
   background: var(--fui-brand) !important;
   color: #FFFFFF !important;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -1577,7 +1577,7 @@ onMounted(() => {
   border-color: var(--fui-stroke-1) !important;
   background: var(--fui-neutral-bg-1) !important;
   color: var(--fui-text-1) !important;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -1626,7 +1626,7 @@ onMounted(() => {
   border-radius: var(--fui-radius-circular);
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-2);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -1696,7 +1696,7 @@ onMounted(() => {
 .legend-count {
   color: var(--fui-text-3);
   font-family: var(--fui-font-number);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -1724,7 +1724,7 @@ onMounted(() => {
   min-width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   table-layout: fixed;
 }
 
@@ -1745,7 +1745,7 @@ onMounted(() => {
   height: 38px;
   background: var(--fui-neutral-bg-2);
   color: var(--fui-text-2);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
 }
 
@@ -1790,7 +1790,7 @@ thead .employee-col {
 .employee-name {
   overflow: hidden;
   color: var(--fui-text-1);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1811,7 +1811,7 @@ thead .employee-col {
   width: 22px;
   height: 22px;
   border-radius: var(--fui-radius-sm);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   margin: 0 auto;
 }
@@ -1899,7 +1899,7 @@ thead .employee-col {
 }
 
 .status-half-symbol {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 700;
   line-height: 1;
   display: inline-block;
@@ -1911,7 +1911,7 @@ thead .employee-col {
   max-width: 44px;
   background: var(--fui-neutral-bg-2);
   color: var(--fui-text-2);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
 }
 
@@ -1971,7 +1971,7 @@ thead .employee-col {
   justify-content: center;
   gap: 8px;
   color: var(--fui-text-3);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 /* ── 4. Salary Calculator Section ── */
@@ -2012,14 +2012,14 @@ thead .employee-col {
 
 .salary-title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--fui-text-1);
 }
 
 .salary-subtitle {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
@@ -2032,7 +2032,7 @@ thead .employee-col {
 .salary-dirty-summary {
   margin-right: 2px;
   color: var(--fui-text-3);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   white-space: nowrap;
 }
 
@@ -2068,14 +2068,14 @@ thead .employee-col {
 
 .salary-locked-text strong {
   display: block;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1);
 }
 
 .salary-locked-text p {
   margin: 3px 0 0;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   line-height: 1.5;
 }
@@ -2090,7 +2090,7 @@ thead .employee-col {
   border-radius: var(--fui-radius-md);
   background: var(--fui-info-bg);
   color: var(--fui-info-fg);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 .formula-text {
@@ -2100,7 +2100,7 @@ thead .employee-col {
 .formula-tip {
   margin-left: auto;
   color: var(--fui-text-3);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
 }
 
 .salary-kpi-grid {
@@ -2120,19 +2120,19 @@ thead .employee-col {
 }
 
 .kpi-label {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
 .kpi-value {
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--fui-text-1);
   font-family: var(--fui-font-number);
 }
 
 .kpi-value small {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 400;
   color: var(--fui-text-3);
 }
@@ -2195,12 +2195,12 @@ thead .employee-col {
 }
 
 .salary-card-id strong {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--fui-text-1);
 }
 
 .salary-card-id small {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
@@ -2215,7 +2215,7 @@ thead .employee-col {
   border-radius: var(--fui-radius-circular);
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-2);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -2253,7 +2253,7 @@ thead .employee-col {
 }
 
 .salary-field label {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
   color: var(--fui-text-3);
 }
@@ -2268,7 +2268,7 @@ thead .employee-col {
   position: absolute;
   left: 8px;
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   pointer-events: none;
 }
 
@@ -2276,7 +2276,7 @@ thead .employee-col {
   position: absolute;
   right: 8px;
   color: var(--fui-text-3);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   pointer-events: none;
 }
 
@@ -2289,7 +2289,7 @@ thead .employee-col {
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-1);
   font-family: var(--fui-font-number);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   outline: none;
   transition: border-color 0.12s ease;
@@ -2329,19 +2329,19 @@ thead .employee-col {
 }
 
 .detail-label {
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
 .detail-val {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-1);
   font-family: var(--fui-font-number);
 }
 
 .detail-tip {
-  font-size: 9.5px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-disabled);
 }
 
@@ -2365,12 +2365,12 @@ thead .employee-col {
 }
 
 .payable-label {
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
 .payable-val {
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 700;
   color: var(--fui-brand);
   font-family: var(--fui-font-number);
@@ -2387,7 +2387,7 @@ thead .employee-col {
   border-radius: var(--fui-radius-circular, 999px);
   background: var(--fui-warning-bg, var(--fui-neutral-bg-4));
   color: var(--fui-warning-fg);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -2397,7 +2397,7 @@ thead .employee-col {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--fui-text-1);
 }
@@ -2417,7 +2417,7 @@ thead .employee-col {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-1);
 }
@@ -2431,12 +2431,12 @@ thead .employee-col {
   height: 34px;
   border: 1px solid var(--fui-stroke-1);
   border-radius: var(--fui-radius-md);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .salary-password-form .salary-access-desc {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   line-height: 1.5;
 }
@@ -2446,7 +2446,7 @@ thead .employee-col {
   align-items: center;
   gap: 6px;
   color: var(--fui-danger-fg);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 .salary-export-header-wrap {
@@ -2456,13 +2456,13 @@ thead .employee-col {
 }
 
 .export-header-title {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--fui-text-1);
 }
 
 .export-header-sub {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
@@ -2477,7 +2477,7 @@ thead .employee-col {
   gap: 4px;
   margin-right: auto;
   color: var(--fui-warning-fg);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
 }
 
@@ -2490,7 +2490,7 @@ thead .employee-col {
 
 .export-guide-p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--fui-text-2);
 }
 
@@ -2524,14 +2524,14 @@ thead .employee-col {
 
 .format-card strong {
   display: block;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--fui-text-1);
 }
 
 .format-card small {
   display: block;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 

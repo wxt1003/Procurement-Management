@@ -717,7 +717,7 @@ onMounted(load)
 
 .page-heading h1 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--fui-text-1);
   line-height: 1.25;
@@ -727,7 +727,7 @@ onMounted(load)
 
 .heading-desc {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   line-height: 1.2;
   white-space: nowrap;
@@ -746,7 +746,7 @@ onMounted(load)
   border-color: var(--fui-stroke-1) !important;
   background: var(--fui-neutral-bg-1) !important;
   color: var(--fui-text-1) !important;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -769,7 +769,7 @@ onMounted(load)
   margin-left: 4px;
   border-left: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-2);
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   overflow: hidden;
   min-width: 0;
 }
@@ -794,7 +794,7 @@ onMounted(load)
 }
 
 .stat-label {
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-3);
   white-space: nowrap;
@@ -802,7 +802,7 @@ onMounted(load)
 
 .stat-value {
   font-family: var(--fui-font-number);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 700;
   color: var(--fui-text-1);
   white-space: nowrap;
@@ -845,7 +845,7 @@ onMounted(load)
 
 .range-separator {
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   user-select: none;
 }
@@ -914,7 +914,7 @@ onMounted(load)
   padding: 4px 8px;
   border-radius: var(--fui-radius-md);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-brand);
   cursor: pointer;
   white-space: nowrap;
@@ -939,7 +939,7 @@ onMounted(load)
   height: 32px;
   padding: 0 10px;
   border-radius: var(--fui-radius-md);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -970,7 +970,7 @@ onMounted(load)
   border-collapse: collapse;
   text-align: left;
   min-width: 960px;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .fui-audit-table th {
@@ -982,7 +982,7 @@ onMounted(load)
   background: var(--fui-neutral-bg-2);
   border-bottom: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-2);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
 }
 
@@ -1023,7 +1023,7 @@ onMounted(load)
 .time-cell span {
   display: block;
   color: var(--fui-text-1);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   font-family: var(--fui-font-number);
 }
@@ -1034,7 +1034,7 @@ onMounted(load)
   display: block;
   margin-top: 2px;
   color: var(--fui-text-3);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
 }
 
 .user-cell {
@@ -1052,7 +1052,7 @@ onMounted(load)
   justify-content: center;
   background: var(--fui-brand-subtle);
   color: var(--fui-brand);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   flex-shrink: 0;
 }
@@ -1060,7 +1060,7 @@ onMounted(load)
 .user-meta strong {
   display: block;
   color: var(--fui-text-1);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
 }
 
@@ -1072,7 +1072,7 @@ onMounted(load)
   gap: 4px;
   height: 22px;
   padding: 0 8px;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   white-space: nowrap;
   border-radius: var(--fui-radius-circular);
@@ -1128,7 +1128,7 @@ onMounted(load)
 .client-cell span {
   display: block;
   color: var(--fui-text-1);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 .result-badge {
@@ -1136,7 +1136,7 @@ onMounted(load)
   align-items: center;
   gap: 4px;
   color: var(--fui-success-fg);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
 }
 
@@ -1154,7 +1154,7 @@ onMounted(load)
 
 .fui-table-empty strong {
   color: var(--fui-text-1);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
 }
 
 .fui-audit-footer {
@@ -1167,7 +1167,7 @@ onMounted(load)
   background: var(--fui-neutral-bg-2);
   border-top: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   flex-shrink: 0;
 }
 
@@ -1259,14 +1259,14 @@ onMounted(load)
 }
 
 .f-title {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 650;
   color: var(--fui-text-1, #242424);
   line-height: 22px;
 }
 
 .f-desc {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
   margin: 2px 0 0;
   line-height: 17px;
@@ -1306,7 +1306,7 @@ onMounted(load)
   align-items: center;
   gap: 3px;
   color: var(--fui-text-2, #424242);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 16px;
 }
@@ -1326,7 +1326,7 @@ onMounted(load)
   border-radius: var(--fui-radius-md, 4px);
   background: #FEF2F2;
   color: var(--fui-status-danger-fg, #BC1010);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 17px;
 }
 
@@ -1343,7 +1343,7 @@ onMounted(load)
 .f-err-text {
   display: block;
   color: var(--fui-status-danger-fg, #BC1010);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
 }
 
 .f-footer-layout {
@@ -1358,7 +1358,7 @@ onMounted(load)
   align-items: center;
   gap: 5px;
   color: var(--fui-text-3, #616161);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
 }
 
@@ -1373,7 +1373,7 @@ onMounted(load)
   padding: 0 16px;
   border-radius: var(--fui-radius-md, 4px);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;

@@ -327,14 +327,14 @@ function onUpdateVisible(v: boolean) {
 }
 
 .f-title {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 650;
   color: var(--fui-text-1, #242424);
   line-height: 22px;
 }
 
 .f-desc {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
   margin: 2px 0 0;
   line-height: 17px;
@@ -382,7 +382,7 @@ function onUpdateVisible(v: boolean) {
   align-items: center;
   gap: 3px;
   color: var(--fui-text-2, #424242);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 16px;
 }
@@ -394,7 +394,7 @@ function onUpdateVisible(v: boolean) {
 }
 
 .f-count-badge {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3, #616161);
   background: var(--fui-neutral-bg-3, #F5F5F5);
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
@@ -424,7 +424,7 @@ function onUpdateVisible(v: boolean) {
 .f-err-text {
   display: block;
   color: var(--fui-status-danger-fg, #BC1010);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
 }
 .f-err-text.inline-err {
   margin-top: 4px;
@@ -474,7 +474,7 @@ function onUpdateVisible(v: boolean) {
 }
 
 .f-org-name {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 500;
   color: var(--fui-text-1, #242424);
   white-space: nowrap;
@@ -533,7 +533,7 @@ function onUpdateVisible(v: boolean) {
 
 .f-input-edit {
   height: 28px !important;
-  font-size: 12.5px !important;
+  font-size: var(--fui-fs-sm) !important;
 }
 
 .f-org-edit-actions {
@@ -555,7 +555,7 @@ function onUpdateVisible(v: boolean) {
   align-items: center;
   gap: 5px;
   color: var(--fui-text-3, #616161);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
 }
 
@@ -570,7 +570,7 @@ function onUpdateVisible(v: boolean) {
   padding: 0 16px;
   border-radius: var(--fui-radius-md, 4px);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;

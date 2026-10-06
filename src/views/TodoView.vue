@@ -684,7 +684,7 @@ onMounted(() => {
 .page-heading h1 {
   margin: 0;
   color: var(--fui-text-1);
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   line-height: 1.25;
   letter-spacing: -0.2px;
@@ -694,7 +694,7 @@ onMounted(() => {
 .heading-desc {
   margin: 0;
   color: var(--fui-text-3);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -715,7 +715,7 @@ onMounted(() => {
   margin-left: 4px;
   border-left: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-2);
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   overflow: hidden;
   min-width: 0;
 }
@@ -728,7 +728,7 @@ onMounted(() => {
 }
 
 .stat-label {
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-3);
   white-space: nowrap;
@@ -736,7 +736,7 @@ onMounted(() => {
 
 .stat-value {
   font-family: var(--fui-font-number);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 700;
   color: var(--fui-text-1);
   white-space: nowrap;
@@ -804,7 +804,7 @@ onMounted(() => {
   padding: 4px 8px;
   border-radius: var(--fui-radius-md);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-brand);
   cursor: pointer;
   white-space: nowrap;
@@ -841,14 +841,14 @@ onMounted(() => {
 .board-heading h2 {
   margin: 0;
   color: var(--fui-text-1);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
 }
 
 .board-heading p {
   margin: 2px 0 0;
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 400;
 }
 
@@ -857,13 +857,13 @@ onMounted(() => {
   align-items: center;
   gap: 5px;
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
 }
 
 .board-heading > span i {
   color: var(--fui-brand);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .todo-board {
@@ -905,7 +905,7 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   color: var(--fui-text-1);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
 }
 
@@ -916,7 +916,7 @@ onMounted(() => {
   width: 22px;
   height: 22px;
   border-radius: var(--fui-radius-md);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .is-todo .column-header i {
@@ -943,7 +943,7 @@ onMounted(() => {
   color: var(--fui-text-2);
   line-height: 18px;
   text-align: center;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
 }
@@ -1075,7 +1075,7 @@ onMounted(() => {
   height: 20px;
   padding: 0 6px;
   border-radius: var(--fui-radius-full);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   border: 1px solid transparent;
   line-height: 18px;
@@ -1102,7 +1102,7 @@ onMounted(() => {
 .task-card h3 {
   margin: 0;
   color: var(--fui-text-1);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   line-height: 1.4;
   font-weight: 600;
 }
@@ -1117,7 +1117,7 @@ onMounted(() => {
   margin: 4px 0 0;
   overflow: hidden;
   color: var(--fui-text-2);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.45;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -1130,7 +1130,7 @@ onMounted(() => {
   gap: 8px;
   margin-top: 8px;
   color: var(--fui-text-3);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
 }
 
 .task-meta span {
@@ -1160,7 +1160,7 @@ onMounted(() => {
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-3);
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   transition: all 120ms ease;
 }
@@ -1210,14 +1210,14 @@ onMounted(() => {
 }
 
 .f-title {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 650;
   color: var(--fui-text-1, #242424);
   line-height: 22px;
 }
 
 .f-desc {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
   margin: 2px 0 0;
   line-height: 17px;
@@ -1266,7 +1266,7 @@ onMounted(() => {
   align-items: center;
   gap: 3px;
   color: var(--fui-text-2, #424242);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 16px;
 }
@@ -1293,7 +1293,7 @@ onMounted(() => {
   align-items: center;
   gap: 5px;
   color: var(--fui-text-3, #616161);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
 }
 
@@ -1309,7 +1309,7 @@ onMounted(() => {
   padding: 0 16px;
   border-radius: var(--fui-radius-md, 4px);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;

@@ -185,21 +185,21 @@ function onUpdateVisible(v: boolean) {
   color: #fff;
 }
 .up-hd-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.up-hd-title { font-size: 16px; font-weight: 600; color: var(--fui-text-1); line-height: 24px; }
-.up-hd-sub { font-size: 12px; color: var(--fui-text-3); line-height: 18px; }
+.up-hd-title { font-size: var(--fui-fs-lg); font-weight: 600; color: var(--fui-text-1); line-height: 24px; }
+.up-hd-sub { font-size: var(--fui-fs-sm); color: var(--fui-text-3); line-height: 18px; }
 
 .up-body { display: flex; flex-direction: column; gap: 12px; padding: 4px 0; }
 
 .up-state {
   display: flex; align-items: center; justify-content: center; gap: 8px;
   padding: 36px 0;
-  color: var(--fui-text-3); font-size: 13px;
+  color: var(--fui-text-3); font-size: var(--fui-fs-base);
 }
 
 .up-note {
   padding: 9px 12px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.65;
 }
 .up-note--info {
@@ -216,7 +216,7 @@ function onUpdateVisible(v: boolean) {
 .up-group { display: flex; flex-direction: column; gap: 2px; }
 .up-group-title {
   margin: 0 0 4px;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   color: var(--fui-text-3);
 }
@@ -234,11 +234,11 @@ function onUpdateVisible(v: boolean) {
 .up-item.is-disabled { cursor: not-allowed; opacity: 0.6; }
 
 .up-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.up-item-label { font-size: 13px; font-weight: 500; color: var(--fui-text-1); }
-.up-item-desc { font-size: 11px; color: var(--fui-text-3); line-height: 1.5; }
+.up-item-label { font-size: var(--fui-fs-base); font-weight: 500; color: var(--fui-text-1); }
+.up-item-desc { font-size: var(--fui-fs-xs); color: var(--fui-text-3); line-height: 1.5; }
 .up-item-desc code {
   font-family: ui-monospace, Consolas, monospace;
-  font-size: 10.5px;
+  font-size: var(--fui-fs-xs);
   padding: 0 4px;
   border-radius: 3px;
   background: var(--fui-neutral-bg-3);
@@ -248,7 +248,7 @@ function onUpdateVisible(v: boolean) {
   flex-shrink: 0;
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
   padding-top: 2px;
 }

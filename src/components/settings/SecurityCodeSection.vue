@@ -119,7 +119,7 @@ onMounted(checkLogPwdStatus)
   background: var(--fui-brand-subtle, #EBF3FC);
   border: 1px solid var(--fui-brand-border, #B4D6FA);
   color: var(--fui-brand, #0F6CBD);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.5;
   margin-bottom: 4px;
 }

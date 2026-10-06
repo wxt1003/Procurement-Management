@@ -416,14 +416,14 @@ function onUpdateVisible(v: boolean) {
 }
 
 .f-title {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 650;
   color: var(--fui-text-1, #242424);
   line-height: 22px;
 }
 
 .f-desc {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
   margin: 2px 0 0;
   line-height: 17px;
@@ -481,7 +481,7 @@ function onUpdateVisible(v: boolean) {
   background: transparent;
   border: none;
   color: var(--fui-brand, #0F6CBD);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   cursor: pointer;
   padding: 0;
@@ -497,7 +497,7 @@ function onUpdateVisible(v: boolean) {
   align-items: center;
   gap: 3px;
   color: var(--fui-text-2, #424242);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 16px;
 }
@@ -514,7 +514,7 @@ function onUpdateVisible(v: boolean) {
 .f-err-text {
   display: block;
   color: var(--fui-status-danger-fg, #BC1010);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
 }
 
 /* ── 4. Avatar Section ── */
@@ -569,7 +569,7 @@ function onUpdateVisible(v: boolean) {
   height: 26px;
   padding: 0 8px;
   border-radius: var(--fui-radius-sm, 3px);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   cursor: pointer;
   border: 1px solid var(--fui-stroke-1, #D1D1D1);
@@ -600,7 +600,7 @@ function onUpdateVisible(v: boolean) {
 }
 
 .f-presets-label {
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
 }
 
@@ -659,13 +659,13 @@ function onUpdateVisible(v: boolean) {
 }
 
 .f-admin-title {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1, #242424);
 }
 
 .f-admin-desc {
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
 }
 
@@ -690,7 +690,7 @@ function onUpdateVisible(v: boolean) {
   align-items: center;
   gap: 5px;
   color: var(--fui-text-3, #616161);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
 }
 
@@ -706,7 +706,7 @@ function onUpdateVisible(v: boolean) {
   padding: 0 16px;
   border-radius: var(--fui-radius-md, 4px);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
