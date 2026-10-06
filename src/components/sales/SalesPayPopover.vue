@@ -260,17 +260,17 @@ function onMethodKeydown(event: KeyboardEvent, current: string) {
   border-bottom: 1px solid var(--fui-stroke-2);
 }
 .pp-ident { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.pp-code { color: var(--fui-text-1); font-size: 13px; font-weight: 600; }
+.pp-code { color: var(--fui-text-1); font-size: var(--fui-fs-base); font-weight: 600; }
 .pp-spec {
   overflow: hidden;
   color: var(--fui-text-3);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .pp-due { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; }
-.pp-due-num { color: var(--fui-text-1); font-family: var(--fui-font-number); font-size: 15px; font-weight: 700; }
-.pp-due-label { color: var(--fui-text-3); font-size: 11px; }
+.pp-due-num { color: var(--fui-text-1); font-family: var(--fui-font-number); font-size: var(--fui-fs-lg); font-weight: 700; }
+.pp-due-label { color: var(--fui-text-3); font-size: var(--fui-fs-xs); }
 
 .pp-field { display: flex; flex-direction: column; gap: 5px; }
 .pp-label {
@@ -280,7 +280,7 @@ function onMethodKeydown(event: KeyboardEvent, current: string) {
   gap: 8px;
   min-height: 16px;
   color: var(--fui-text-2);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
 }
 .pp-quick { display: inline-flex; gap: 8px; }
@@ -290,7 +290,7 @@ function onMethodKeydown(event: KeyboardEvent, current: string) {
   background: transparent;
   color: var(--fui-brand);
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   cursor: pointer;
 }
@@ -307,7 +307,7 @@ function onMethodKeydown(event: KeyboardEvent, current: string) {
 }
 .pp-amount:focus-within { border-color: var(--fui-brand); }
 .pp-amount.is-over { border-color: var(--fui-warning-fg); }
-.pp-amount-prefix { color: var(--fui-text-3); font-size: 13px; }
+.pp-amount-prefix { color: var(--fui-text-3); font-size: var(--fui-fs-base); }
 .pp-amount-control { flex: 1; min-width: 0; }
 .pp-amount-control :deep(.p-inputtext) {
   width: 100%;
@@ -318,7 +318,7 @@ function onMethodKeydown(event: KeyboardEvent, current: string) {
   box-shadow: none;
   color: var(--fui-text-1);
   font-family: var(--fui-font-number);
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
 }
 .pp-amount-control :deep(.p-inputtext:focus) { outline: 0; box-shadow: none; }
@@ -329,13 +329,13 @@ function onMethodKeydown(event: KeyboardEvent, current: string) {
   margin: 0;
   min-height: 17px;
   color: var(--fui-text-3);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.5;
 }
 .pp-hint.is-over { color: var(--fui-warning-fg); }
 .pp-hint.is-clear { color: var(--fui-success-fg); }
 .pp-hint.is-short { color: var(--fui-text-2); }
-.pp-error { margin: 0; color: var(--fui-danger-fg); font-size: 11.5px; }
+.pp-error { margin: 0; color: var(--fui-danger-fg); font-size: var(--fui-fs-sm); }
 
 .pp-foot {
   display: flex;
@@ -350,7 +350,7 @@ function onMethodKeydown(event: KeyboardEvent, current: string) {
   align-items: center;
   gap: 4px;
   color: var(--fui-text-3);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
 }
 .pp-date input {
   width: 98px;
@@ -362,7 +362,7 @@ function onMethodKeydown(event: KeyboardEvent, current: string) {
   background: transparent;
   color: var(--fui-text-2);
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   cursor: pointer;
 }
 .pp-date input:hover,
@@ -380,7 +380,7 @@ function onMethodKeydown(event: KeyboardEvent, current: string) {
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-2);
   font-family: var(--fui-font-base);
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   cursor: pointer;
 }

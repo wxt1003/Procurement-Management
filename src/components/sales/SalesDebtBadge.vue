@@ -22,7 +22,7 @@ const view = computed(() => salesDebtView(props.order))
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   white-space: nowrap;
 }
 .debt-badge::before {

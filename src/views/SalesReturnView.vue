@@ -1049,7 +1049,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-3);
 }
@@ -1065,7 +1065,7 @@ onBeforeUnmount(() => {
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-2);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   cursor: pointer;
 }
 .reason:hover { background: var(--fui-neutral-hover); }

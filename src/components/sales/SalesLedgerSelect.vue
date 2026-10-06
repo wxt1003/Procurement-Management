@@ -150,7 +150,7 @@ defineExpose({ focus: () => selectRef.value?.focus() })
   padding: 6px 10px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
   background: var(--fui-neutral-bg-2);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 .sls-link {

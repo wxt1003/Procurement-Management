@@ -373,7 +373,7 @@ defineExpose({ focusCode })
   border-bottom: 1px solid var(--fui-stroke-2);
   background: var(--fui-neutral-bg-2);
   color: var(--fui-text-3);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
 }
 .entry-opt {
@@ -384,7 +384,7 @@ defineExpose({ focusCode })
   background: transparent;
   color: var(--fui-text-2);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   text-align: left;
   cursor: pointer;
 }

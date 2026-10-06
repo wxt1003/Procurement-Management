@@ -89,10 +89,10 @@ const ICONS: Record<SalesConfirmTone, string> = {
 
 .sales-confirm .sc-main { min-width: 0; flex: 1; }
 /* 标题行高 = 图标高度，文字和图标中线对齐 */
-.sales-confirm .sc-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 36px; color: var(--fui-text-1); }
+.sales-confirm .sc-title { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; line-height: 36px; color: var(--fui-text-1); }
 
 /* 标题行高 36px 已经留了下方空白，说明文字紧跟着就好 */
-.sales-confirm .sc-text { margin: 2px 0 0; font-size: 13px; line-height: 1.7; color: var(--fui-text-2); }
+.sales-confirm .sc-text { margin: 2px 0 0; font-size: var(--fui-fs-base); line-height: 1.7; color: var(--fui-text-2); }
 .sales-confirm .sc-pay {
   margin: 10px 0 0;
   padding: 9px 11px;
@@ -103,7 +103,7 @@ const ICONS: Record<SalesConfirmTone, string> = {
   border: 1px solid transparent;
   border-radius: var(--fui-radius-md);
   color: var(--fui-text-1);
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.7;
 }
 .sales-confirm .sc-pay.is-paid { background: var(--fui-success-bg); border-color: var(--fui-success-stroke); }
@@ -116,7 +116,7 @@ const ICONS: Record<SalesConfirmTone, string> = {
   padding: 0 9px;
   border-radius: var(--fui-radius-full);
   background: var(--fui-neutral-bg-1);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -132,7 +132,7 @@ const ICONS: Record<SalesConfirmTone, string> = {
   border-radius: var(--fui-radius-md);
   background: var(--fui-warning-bg);
   color: var(--fui-warning-fg);
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.6;
 }
 .sales-confirm .sc-note svg { flex: none; margin-top: 3px; }

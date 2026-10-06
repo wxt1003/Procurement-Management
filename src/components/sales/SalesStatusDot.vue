@@ -17,7 +17,7 @@ const view = computed(() => salesStatusView(props.order))
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   white-space: nowrap;
 }

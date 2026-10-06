@@ -160,7 +160,7 @@ onMounted(async () => {
   box-shadow: none;
   transition: border-color 0.12s, background 0.12s;
 }
-.fee-name :deep(.p-select-label) { padding: 0 4px; font-size: 13px; line-height: 24px; color: var(--fui-text-3); }
+.fee-name :deep(.p-select-label) { padding: 0 4px; font-size: var(--fui-fs-base); line-height: 24px; color: var(--fui-text-3); }
 .fee-name :deep(.p-select-dropdown) { width: 22px; color: var(--fui-text-3); opacity: 0; transition: opacity 0.12s; }
 .fee-name.p-select:hover { background: var(--fui-neutral-hover); }
 .fee-name.p-select:hover :deep(.p-select-dropdown),
@@ -183,7 +183,7 @@ onMounted(async () => {
   font: inherit;
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   text-align: right;
   outline: none;
   transition: border-color 0.12s, background 0.12s;
@@ -208,7 +208,7 @@ onMounted(async () => {
   background: transparent;
   color: var(--fui-brand);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   cursor: pointer;
 }
 .fee-add:hover:not(:disabled) { background: var(--fui-brand-subtle); }

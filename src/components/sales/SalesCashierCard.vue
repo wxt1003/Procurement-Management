@@ -161,10 +161,10 @@ const paidDiff = computed(() => payDiff(paidCents.value, props.totalCents))
 
 .sc-head { display: flex; align-items: baseline; justify-content: space-between; }
 .sc-due { display: flex; align-items: baseline; justify-content: space-between; }
-.sc-due-lbl { font-size: 12px; color: var(--fui-text-3); }
+.sc-due-lbl { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .sc-amount {
   font-family: var(--fui-font-number);
-  font-size: 22px;
+  font-size: var(--fui-fs-display);
   font-weight: 700;
   letter-spacing: -0.3px;
   color: var(--fui-text-1);
@@ -189,7 +189,7 @@ const paidDiff = computed(() => payDiff(paidCents.value, props.totalCents))
   background: transparent;
   color: var(--fui-text-2);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   cursor: pointer;
   transition: background-color 0.12s, color 0.12s;
 }
@@ -204,7 +204,7 @@ const paidDiff = computed(() => payDiff(paidCents.value, props.totalCents))
 .sc-note {
   padding: 9px 10px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.6;
   color: var(--fui-text-1);
 }
@@ -215,10 +215,10 @@ const paidDiff = computed(() => payDiff(paidCents.value, props.totalCents))
 .sc-note :deep(b) { font-weight: 700; }
 
 .sc-paid .r1 { display: flex; align-items: baseline; justify-content: space-between; }
-.sc-paid .r1 .k { font-size: 12px; color: var(--fui-text-2); }
+.sc-paid .r1 .k { font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
 .sc-paid .r1 .v {
   font-family: var(--fui-font-number);
-  font-size: 17px;
+  font-size: var(--fui-fs-lg);
   font-weight: 700;
   color: var(--fui-success-fg);
 }
@@ -227,7 +227,7 @@ const paidDiff = computed(() => payDiff(paidCents.value, props.totalCents))
   margin-top: 6px;
   padding-top: 6px;
   border-top: 1px dashed var(--fui-success-stroke);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.6;
 }
 .sc-paid .r3.is-warn { color: var(--fui-warning-fg); border-top-color: var(--fui-warning-stroke); }
@@ -238,7 +238,7 @@ const paidDiff = computed(() => payDiff(paidCents.value, props.totalCents))
   background: transparent;
   color: var(--fui-brand);
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   cursor: pointer;
 }

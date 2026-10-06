@@ -475,6 +475,6 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 .sd-table tbody tr.is-muted .strong { color: var(--fui-text-2); font-weight: 500; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; }
 .is-back { color: var(--fui-success-fg); }
-.addr { margin-left: 6px; font-size: 12px; color: var(--fui-text-3); }
+.addr { margin-left: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .no-number { color: var(--fui-text-3); font-weight: 400; font-style: italic; }
 </style>
