@@ -988,13 +988,13 @@ function onUpdateVisible(v: boolean) {
 }
 
 .g-req {
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
   font-weight: 700;
 }
 
 .g-err {
   font-size: var(--fui-fs-xs);
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
   margin-top: 1px;
 }
 
@@ -1104,7 +1104,7 @@ function onUpdateVisible(v: boolean) {
   flex-shrink: 0;
 }
 .g-spec-opt:hover .g-spec-opt-del { opacity: 1; }
-.g-spec-opt-del:hover { background: var(--fui-status-danger-bg); color: var(--fui-status-danger-fg); }
+.g-spec-opt-del:hover { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 
 .g-spec-empty {
   display: flex; flex-direction: column; align-items: center;
@@ -1174,9 +1174,9 @@ function onUpdateVisible(v: boolean) {
   border-style: dashed;
 }
 .g-unit-tags.is-managing .g-unit-chip:hover {
-  border-color: var(--fui-status-danger-fg, #BC1010);
-  background: var(--fui-status-danger-bg, #FDF3F4);
-  color: var(--fui-status-danger-fg, #BC1010);
+  border-color: var(--fui-danger-fg, #BC1010);
+  background: var(--fui-danger-bg, #FDF3F4);
+  color: var(--fui-danger-fg, #BC1010);
 }
 .g-unit-tags.is-managing .g-unit-chip:hover .g-chip-del {
   color: inherit;
@@ -1195,9 +1195,9 @@ function onUpdateVisible(v: boolean) {
   gap: 6px;
   cursor: default;
   padding: 0 6px 0 9px;
-  border-color: var(--fui-status-danger-fg, #BC1010);
-  background: var(--fui-status-danger-bg, #FDF3F4);
-  color: var(--fui-status-danger-fg, #BC1010);
+  border-color: var(--fui-danger-fg, #BC1010);
+  background: var(--fui-danger-bg, #FDF3F4);
+  color: var(--fui-danger-fg, #BC1010);
 }
 .g-confirm-text { font-weight: 600; }
 .g-confirm-yes,
@@ -1210,7 +1210,7 @@ function onUpdateVisible(v: boolean) {
   cursor: pointer;
 }
 .g-confirm-yes {
-  background: var(--fui-status-danger-fg, #BC1010);
+  background: var(--fui-danger-fg, #BC1010);
   color: #fff;
 }
 .g-confirm-no {

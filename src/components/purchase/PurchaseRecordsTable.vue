@@ -352,7 +352,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
             :class="{ active: filters?.qtyDirection === 'in' }"
             @click="emit('filterQtyDirection', 'in')"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-success-fg, #0E700E)"></span>
             <span>进货</span>
             <span class="fb-segment-badge">{{ purchaseCount }}</span>
           </button>
@@ -362,7 +362,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
             :class="{ active: filters?.qtyDirection === 'out' }"
             @click="emit('filterQtyDirection', 'out')"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-danger-fg, #BC1010)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-danger-fg, #BC1010)"></span>
             <span>退货</span>
             <span class="fb-segment-badge">{{ returnCount }}</span>
           </button>
@@ -387,7 +387,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
             :class="{ active: filters?.stockStatus === 1 }"
             @click="emit('filterStock', 1)"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-success-fg, #0E700E)"></span>
             <span>已入库</span>
             <span class="fb-segment-badge">{{ inStockCount }}</span>
           </button>
@@ -454,7 +454,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
               :class="{ active: filters?.payStatus === 0 }"
               @click="emit('filterPay', 0)"
             >
-              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-warning-fg, #835B00)"></span>
+              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-warning-fg, #835B00)"></span>
               <span>待退款</span>
               <span class="fb-segment-badge">{{ unpaidCount }}</span>
             </button>
@@ -464,7 +464,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
               :class="{ active: filters?.payStatus === 1 }"
               @click="emit('filterPay', 1)"
             >
-              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
+              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-success-fg, #0E700E)"></span>
               <span>已退款</span>
               <span class="fb-segment-badge">{{ paidCount }}</span>
             </button>
@@ -478,7 +478,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
               :class="{ active: filters?.payStatus === 1 }"
               @click="emit('filterPay', 1)"
             >
-              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
+              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-success-fg, #0E700E)"></span>
               <span>已付款</span>
               <span class="fb-segment-badge">{{ paidCount }}</span>
             </button>
@@ -488,7 +488,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
               :class="{ active: filters?.payStatus === 0 }"
               @click="emit('filterPay', 0)"
             >
-              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-warning-fg, #835B00)"></span>
+              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-warning-fg, #835B00)"></span>
               <span>待付款</span>
               <span class="fb-segment-badge">{{ unpaidCount }}</span>
             </button>
@@ -696,7 +696,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
             <!-- Qty -->
             <td
               class="num-cell"
-              :style="{ fontWeight: 500, color: r.qty < 0 ? 'var(--fui-status-danger-fg)' : 'var(--fui-text-1)' }"
+              :style="{ fontWeight: 500, color: r.qty < 0 ? 'var(--fui-danger-fg)' : 'var(--fui-text-1)' }"
             >
               <div class="copyable-cell" style="justify-content: flex-end; width: 100%">
                 <span>{{ formatSignedNumber(r.qty) }}</span>
@@ -736,7 +736,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
             <!-- Subtotal -->
             <td
               class="num-cell"
-              :style="{ fontWeight: 600, color: r.qty < 0 ? 'var(--fui-status-danger-fg)' : 'var(--fui-text-1)' }"
+              :style="{ fontWeight: 600, color: r.qty < 0 ? 'var(--fui-danger-fg)' : 'var(--fui-text-1)' }"
             >
               <div class="copyable-cell" style="justify-content: flex-end; width: 100%">
                 <span>{{ formatSignedCurrency(r.subtotal) }}</span>

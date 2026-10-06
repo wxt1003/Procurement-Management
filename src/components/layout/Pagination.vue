@@ -120,8 +120,8 @@ function onSizeChange(e: Event) {
   justify-content: space-between;
   gap: 8px;
   padding: 6px 12px;
-  background: var(--color-canvas-soft, #F8FAFC);
-  border-top: 1px solid var(--border, #E5E7EB);
+  background: var(--fui-neutral-bg-2);
+  border-top: 1px solid var(--fui-stroke-2);
   flex-shrink: 0;
   min-height: 38px;
   box-sizing: border-box;
@@ -132,7 +132,7 @@ function onSizeChange(e: Event) {
   align-items: center;
   gap: 8px;
   font-size: var(--fui-fs-sm);
-  color: var(--text-secondary, #525866);
+  color: var(--fui-text-2);
   flex-wrap: wrap;
 }
 
@@ -145,10 +145,10 @@ function onSizeChange(e: Event) {
 
 .pg-info {
   font-size: var(--fui-fs-sm);
-  color: var(--text-secondary, #6B7280);
+  color: var(--fui-text-2);
   margin-right: 6px;
   white-space: nowrap;
-  font-family: var(--font-number);
+  font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
 }
 
@@ -156,13 +156,13 @@ function onSizeChange(e: Event) {
   min-width: 26px;
   height: 26px;
   padding: 0 6px;
-  border: 1px solid var(--border, #D1D5DB);
-  border-radius: var(--radius-md, 6px);
-  background: var(--surface, #FFFFFF);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
   font-size: var(--fui-fs-sm);
-  font-family: var(--font-number);
+  font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
-  color: var(--text-primary, #272835);
+  color: var(--fui-text-1);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -171,23 +171,23 @@ function onSizeChange(e: Event) {
 }
 
 .pg-btn:hover:not(:disabled) {
-  background: var(--surface-hover, #F3F4F6);
-  border-color: var(--border-strong, #9CA3AF);
-  color: var(--text-primary, #111827);
+  background: var(--fui-neutral-bg-3);
+  border-color: var(--fui-stroke-1);
+  color: var(--fui-text-1);
 }
 
 .pg-btn:disabled {
-  color: var(--text-disabled, #D1D5DB);
+  color: var(--fui-text-disabled);
   cursor: default;
-  background: var(--surface-subtle, #F9FAFB);
-  border-color: var(--border, #E5E7EB);
+  background: var(--fui-neutral-bg-2);
+  border-color: var(--fui-stroke-2);
 }
 
 /* 前景色要跟主色成对取：暗色下主色是近白底，写死白字会让当前页码直接看不见 */
 .pg-btn.active {
-  background: var(--primary-bg, #111827);
-  color: var(--primary-fg, #FFFFFF);
-  border-color: var(--primary-bg, #111827);
+  background: var(--fui-brand);
+  color: var(--fui-on-brand);
+  border-color: var(--fui-brand);
   font-weight: 600;
 }
 
@@ -200,13 +200,13 @@ function onSizeChange(e: Event) {
 .pg-size {
   height: 26px;
   margin-left: 8px;
-  border: 1px solid var(--border, #D1D5DB);
-  border-radius: var(--radius-md, 6px);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
   font-size: var(--fui-fs-sm);
-  font-family: var(--font-number);
+  font-family: var(--fui-font-number);
   padding: 0 6px;
-  background: var(--surface, #FFFFFF);
-  color: var(--text-primary, #272835);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
   cursor: pointer;
 }
 

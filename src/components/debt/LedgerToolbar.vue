@@ -130,7 +130,7 @@ function openQuickLedger() {
   color: var(--fui-brand-hover, #115EA3) !important;
 }
 .ledger-page-actions :deep(.quick-ledger-btn.p-button:active) {
-  background: var(--fui-brand-subtle-pressed, #B4D6FA) !important;
+  background: var(--fui-brand-border) !important;
   border-color: var(--fui-brand-pressed, #0F548C) !important;
 }
 .pv-filter {
@@ -156,7 +156,7 @@ function openQuickLedger() {
   padding: 2px;
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-segmented-bg, var(--bg-app, #F8F8F8));
+  background: var(--fui-segmented-bg, var(--fui-page-bg));
 }
 
 .filter-segments {

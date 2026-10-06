@@ -63,7 +63,7 @@ const emit = defineEmits<{
               </td>
               <td
                 class="num-cell"
-                :style="{ fontWeight: 600, color: row.qty < 0 ? 'var(--fui-status-danger-fg)' : 'var(--fui-text-1)' }"
+                :style="{ fontWeight: 600, color: row.qty < 0 ? 'var(--fui-danger-fg)' : 'var(--fui-text-1)' }"
               >
                 {{ formatQuantity(row.qty) }}
               </td>

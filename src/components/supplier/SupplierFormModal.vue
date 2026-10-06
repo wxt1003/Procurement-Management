@@ -876,7 +876,7 @@ function onUpdateVisible(v: boolean) {
 }
 
 .f-req {
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
   font-weight: 700;
   margin-left: 1px;
 }
@@ -888,11 +888,11 @@ function onUpdateVisible(v: boolean) {
 
 :deep(.fui-supplier-dialog .f-input.p-inputtext.is-invalid),
 :global(.fui-supplier-dialog .f-input.p-inputtext.is-invalid) {
-  border-color: var(--fui-status-danger-fg, #BC1010) !important;
+  border-color: var(--fui-danger-fg, #BC1010) !important;
 }
 .f-err-text {
   display: block;
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
   font-size: var(--fui-fs-sm);
 }
 
@@ -950,8 +950,8 @@ function onUpdateVisible(v: boolean) {
 }
 
 .f-type-remove:hover {
-  background-color: var(--fui-status-danger-bg, #FDF3F4);
-  color: var(--fui-status-danger-fg, #BC1010);
+  background-color: var(--fui-danger-bg, #FDF3F4);
+  color: var(--fui-danger-fg, #BC1010);
 }
 
 /* 管理态样式与二次确认 */
@@ -970,9 +970,9 @@ function onUpdateVisible(v: boolean) {
   gap: 6px;
   cursor: default;
   padding: 0 6px 0 9px;
-  border-color: var(--fui-status-danger-fg, #BC1010) !important;
-  background: var(--fui-status-danger-bg, #FDF3F4) !important;
-  color: var(--fui-status-danger-fg, #BC1010) !important;
+  border-color: var(--fui-danger-fg, #BC1010) !important;
+  background: var(--fui-danger-bg, #FDF3F4) !important;
+  color: var(--fui-danger-fg, #BC1010) !important;
 }
 
 .f-confirm-text {
@@ -997,7 +997,7 @@ function onUpdateVisible(v: boolean) {
 }
 
 .f-confirm-yes {
-  background: var(--fui-status-danger-fg, #BC1010);
+  background: var(--fui-danger-fg, #BC1010);
   color: #fff;
 }
 .f-confirm-yes:hover {
@@ -1115,12 +1115,12 @@ function onUpdateVisible(v: boolean) {
 }
 
 .f-chip-btn.remove:hover {
-  background-color: var(--fui-status-danger-bg, #FDF3F4);
-  color: var(--fui-status-danger-fg, #BC1010);
+  background-color: var(--fui-danger-bg, #FDF3F4);
+  color: var(--fui-danger-fg, #BC1010);
 }
 
 .f-chip-btn.check {
-  color: var(--fui-status-success-fg, #0E700E);
+  color: var(--fui-success-fg, #0E700E);
 }
 
 .f-input-chip-edit {

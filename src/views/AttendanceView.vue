@@ -1456,7 +1456,7 @@ onMounted(() => {
   gap: 14px;
   padding: 0 20px 28px;
   overflow-y: auto;
-  background: var(--bg-app, #F8F8F8);
+  background: var(--fui-page-bg);
   color: var(--fui-text-2);
   font-family: var(--fui-font-base);
   -webkit-font-smoothing: antialiased;
@@ -2383,7 +2383,7 @@ thead .employee-col {
   gap: 4px;
   height: 22px;
   padding: 0 8px;
-  border: 1px solid var(--fui-warning-border, var(--fui-stroke-1));
+  border: 1px solid var(--fui-warning-stroke);
   border-radius: var(--fui-radius-circular, 999px);
   background: var(--fui-warning-bg, var(--fui-neutral-bg-4));
   color: var(--fui-warning-fg);
@@ -2566,11 +2566,7 @@ thead .employee-col {
 </style>
 
 <style>
-/* Global Dialog token injection for Teleported modals */
-.fui-attendance-dialog {
-  --fui-font-base: var(--font-ui, "HarmonyOS Sans SC", "Microsoft YaHei UI", sans-serif);
-}
-
+/* 弹窗 / 菜单被 Teleport 到 body，不在本页作用域里，这些规则不能 scoped */
 .fui-attendance-dialog.p-dialog {
   overflow: hidden;
   border: 1px solid var(--fui-stroke-2);
@@ -2609,6 +2605,4 @@ thead .employee-col {
   overflow-y: auto;
 }
 
-.dark .fui-attendance-dialog {
-}
 </style>

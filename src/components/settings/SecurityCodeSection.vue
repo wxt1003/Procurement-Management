@@ -115,7 +115,7 @@ onMounted(checkLogPwdStatus)
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  border-radius: var(--radius-md, 6px);
+  border-radius: var(--fui-radius-lg);
   background: var(--fui-brand-subtle, #EBF3FC);
   border: 1px solid var(--fui-brand-border, #B4D6FA);
   color: var(--fui-brand, #0F6CBD);
@@ -130,6 +130,6 @@ onMounted(checkLogPwdStatus)
   justify-content: flex-end;
   margin-top: auto;
   padding-top: 10px;
-  border-top: 1px solid var(--color-border-subtle, #eae5d9);
+  border-top: 1px solid var(--fui-stroke-2);
 }
 </style>

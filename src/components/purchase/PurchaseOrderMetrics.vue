@@ -40,10 +40,10 @@ const paidPercent = computed(() => {
     <div class="fb-kpi-card">
       <div class="fb-kpi-head">
         <span>未提货量</span>
-        <FluentIcon name="box" :size="16" style="color: var(--fui-status-warning-fg)" />
+        <FluentIcon name="box" :size="16" style="color: var(--fui-warning-fg)" />
       </div>
       <div class="fb-kpi-val-row">
-        <div class="fb-kpi-value" style="color: var(--fui-status-warning-fg)">
+        <div class="fb-kpi-value" style="color: var(--fui-warning-fg)">
           {{ formatQty(stats?.pendingQty) }}
         </div>
         <span class="fb-kpi-trend info">已提 {{ pickedPercent }}%</span>
@@ -56,11 +56,11 @@ const paidPercent = computed(() => {
           aria-valuemin="0"
           aria-valuemax="100"
           aria-label="已提货比例"
-          :style="{ width: `${pickedPercent}%`, backgroundColor: 'var(--fui-status-success-fg)' }"
+          :style="{ width: `${pickedPercent}%`, backgroundColor: 'var(--fui-success-fg)' }"
         ></div>
       </div>
       <div class="fb-kpi-footer">
-        <span style="color: var(--fui-status-warning-fg); font-weight: 600">
+        <span style="color: var(--fui-warning-fg); font-weight: 600">
           存 {{ stats?.pendingSupplierCount ?? 0 }} 家供货商处
         </span>
         <span>开单 {{ formatQty(stats?.totalQty) }} · 已提 {{ formatQty(stats?.pickedQty) }}</span>
@@ -98,7 +98,7 @@ const paidPercent = computed(() => {
     <div class="fb-kpi-card">
       <div class="fb-kpi-head">
         <span>待提完单据</span>
-        <FluentIcon name="clock" :size="16" style="color: var(--fui-status-warning-fg)" />
+        <FluentIcon name="clock" :size="16" style="color: var(--fui-warning-fg)" />
       </div>
       <div class="fb-kpi-val-row">
         <div class="fb-kpi-value">{{ stats?.pendingOrders ?? 0 }}</div>
@@ -112,11 +112,11 @@ const paidPercent = computed(() => {
           aria-valuemin="0"
           aria-valuemax="100"
           aria-label="待提完单据比例"
-          :style="{ width: `${pendingOrderPercent}%`, backgroundColor: 'var(--fui-status-warning-fg)' }"
+          :style="{ width: `${pendingOrderPercent}%`, backgroundColor: 'var(--fui-warning-fg)' }"
         ></div>
       </div>
       <div class="fb-kpi-footer">
-        <span style="color: var(--fui-status-warning-fg); font-weight: 600">共 {{ stats?.totalOrders ?? 0 }} 张采购单</span>
+        <span style="color: var(--fui-warning-fg); font-weight: 600">共 {{ stats?.totalOrders ?? 0 }} 张采购单</span>
         <span style="color: var(--fui-text-3)">当前筛选范围</span>
       </div>
     </div>
@@ -125,10 +125,10 @@ const paidPercent = computed(() => {
     <div class="fb-kpi-card">
       <div class="fb-kpi-head">
         <span>未结清金额</span>
-        <FluentIcon name="payment" :size="16" style="color: var(--fui-status-danger-fg)" />
+        <FluentIcon name="payment" :size="16" style="color: var(--fui-danger-fg)" />
       </div>
       <div class="fb-kpi-val-row">
-        <div class="fb-kpi-value" style="color: var(--fui-status-danger-fg)">
+        <div class="fb-kpi-value" style="color: var(--fui-danger-fg)">
           ¥{{ formatCurrency(stats?.unpaidAmount) }}
         </div>
         <span class="fb-kpi-trend danger">已付 {{ paidPercent }}%</span>
@@ -141,11 +141,11 @@ const paidPercent = computed(() => {
           aria-valuemin="0"
           aria-valuemax="100"
           aria-label="已付款比例"
-          :style="{ width: `${paidPercent}%`, backgroundColor: 'var(--fui-status-success-fg)' }"
+          :style="{ width: `${paidPercent}%`, backgroundColor: 'var(--fui-success-fg)' }"
         ></div>
       </div>
       <div class="fb-kpi-footer">
-        <span style="color: var(--fui-status-danger-fg); font-weight: 600">累计已付 ¥{{ formatCurrency(stats?.paidAmount) }}</span>
+        <span style="color: var(--fui-danger-fg); font-weight: 600">累计已付 ¥{{ formatCurrency(stats?.paidAmount) }}</span>
         <span style="color: var(--fui-text-3)" :title="`货款 ¥${formatCurrency(stats?.totalAmount)} + 费用 ¥${formatCurrency(stats?.feeAmount)}`">
           应付 ¥{{ formatCurrency(stats?.payableAmount) }}
         </span>

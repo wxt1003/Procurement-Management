@@ -95,7 +95,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
       <div class="fb-kpi-progress">
         <div
           class="fb-kpi-progress-bar"
-          :style="{ width: `${debtLedgerRatio}%`, backgroundColor: 'var(--fui-status-danger-fg, #BC1010)' }"
+          :style="{ width: `${debtLedgerRatio}%`, backgroundColor: 'var(--fui-danger-fg, #BC1010)' }"
         ></div>
       </div>
       <div class="kpi-footer">
@@ -122,7 +122,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
       <div class="fb-kpi-progress">
         <div
           class="fb-kpi-progress-bar"
-          :style="{ width: props.monthDebt > 0 ? '100%' : '0%', backgroundColor: 'var(--fui-status-danger-fg, #BC1010)' }"
+          :style="{ width: props.monthDebt > 0 ? '100%' : '0%', backgroundColor: 'var(--fui-danger-fg, #BC1010)' }"
         ></div>
       </div>
       <div class="kpi-footer">
@@ -148,7 +148,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
       <div class="fb-kpi-progress">
         <div
           class="fb-kpi-progress-bar"
-          :style="{ width: `${paymentRate}%`, backgroundColor: 'var(--fui-status-success-fg, #0E700E)' }"
+          :style="{ width: `${paymentRate}%`, backgroundColor: 'var(--fui-success-fg, #0E700E)' }"
         ></div>
       </div>
       <div class="kpi-footer">
@@ -187,7 +187,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
           <div class="fb-rank-track">
             <div
               class="fb-rank-bar"
-              :style="{ width: `${item.percent}%`, backgroundColor: idx === 0 ? 'var(--fui-status-danger-fg, #BC1010)' : 'var(--fui-brand, #0F6CBD)' }"
+              :style="{ width: `${item.percent}%`, backgroundColor: idx === 0 ? 'var(--fui-danger-fg, #BC1010)' : 'var(--fui-brand, #0F6CBD)' }"
             ></div>
           </div>
         </div>
@@ -256,12 +256,12 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
   font-size: var(--fui-fs-base);
 }
 .kpi-icon-wrap.tone-success {
-  background: var(--fui-status-success-bg, #DFF6DD);
-  color: var(--fui-status-success-fg, #0E700E);
+  background: var(--fui-success-bg, #DFF6DD);
+  color: var(--fui-success-fg, #0E700E);
 }
 .kpi-icon-wrap.tone-danger {
-  background: var(--fui-status-danger-bg, #FDF3F4);
-  color: var(--fui-status-danger-fg, #BC1010);
+  background: var(--fui-danger-bg, #FDF3F4);
+  color: var(--fui-danger-fg, #BC1010);
 }
 .kpi-icon-wrap.tone-neutral {
   background: var(--fui-brand-subtle, #EBF3FC);
@@ -288,8 +288,8 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
   text-overflow: ellipsis;
 }
 
-.text-success { color: var(--fui-status-success-fg, #0E700E); }
-.text-danger { color: var(--fui-status-danger-fg, #BC1010); }
+.text-success { color: var(--fui-success-fg, #0E700E); }
+.text-danger { color: var(--fui-danger-fg, #BC1010); }
 
 .fb-kpi-trend {
   display: inline-flex;
@@ -305,12 +305,12 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
   letter-spacing: -0.3px;
 }
 .fb-kpi-trend.up {
-  background-color: var(--fui-status-success-bg, #DFF6DD);
-  color: var(--fui-status-success-fg, #0E700E);
+  background-color: var(--fui-success-bg, #DFF6DD);
+  color: var(--fui-success-fg, #0E700E);
 }
 .fb-kpi-trend.danger {
-  background-color: var(--fui-status-danger-bg, #FDF3F4);
-  color: var(--fui-status-danger-fg, #BC1010);
+  background-color: var(--fui-danger-bg, #FDF3F4);
+  color: var(--fui-danger-fg, #BC1010);
 }
 
 .fb-kpi-progress {
@@ -393,7 +393,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
 }
 
 .fb-rank-row:first-child:not(.is-empty) .fb-rank-badge {
-  background: var(--fui-status-danger-fg, #BC1010);
+  background: var(--fui-danger-fg, #BC1010);
   color: #FFFFFF;
 }
 

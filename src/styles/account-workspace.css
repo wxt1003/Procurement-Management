@@ -3733,41 +3733,9 @@
 .account-page,
 .debt-order-dialog,
 .account-balance-dialog {
-  --color-primary: var(--fui-brand);
-  --color-primary-soft: var(--fui-brand-subtle);
-  --color-canvas: var(--fui-neutral-bg-3);
-  --color-canvas-soft: var(--fui-neutral-bg-2);
-  --color-ink: var(--fui-text-1);
-  --color-ink-faint: var(--fui-text-3);
-  --color-body: var(--fui-text-2);
-  --color-body-mid: var(--fui-text-3);
-  --color-mute: var(--fui-stroke-1);
-  --color-border-subtle: var(--fui-stroke-2);
-  --text-primary: var(--fui-text-1);
-  --text-secondary: var(--fui-text-2);
-  --text-tertiary: var(--fui-text-3);
-  --status-info-bg: var(--fui-info-bg);
-  --status-info-text: var(--fui-info-fg);
-  --status-info-border: var(--fui-info-stroke);
-  --status-success-bg: var(--fui-success-bg);
-  --status-success-text: var(--fui-success-fg);
-  --status-success-solid: var(--fui-success-fg);
-  --status-success-border: var(--fui-success-stroke);
-  --status-warning-bg: var(--fui-warning-bg);
-  --status-warning-text: var(--fui-warning-fg);
-  --status-warning-border: var(--fui-warning-stroke);
-  --status-danger-bg: var(--fui-danger-bg);
-  --status-danger-text: var(--fui-danger-fg);
-  --status-danger-solid: var(--fui-danger-fg);
-  --status-danger-border: var(--fui-danger-stroke);
-  --radius-sm: var(--fui-radius-md);
-  --radius-md: var(--fui-radius-lg);
-  --radius-lg: var(--fui-radius-lg);
   --radius-pill: var(--fui-radius-full);
   --shadow-card: var(--fui-shadow-card);
   --shadow-modal: var(--fui-shadow-dialog);
-  --font-number: var(--fui-font-number);
-  --font-mono: var(--fui-font-number);
 }
 
 .summary-bar {

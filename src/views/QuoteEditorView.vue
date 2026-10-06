@@ -893,49 +893,9 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   line-height: 1.4;
   margin-top: 1px;
 }
-.quote-conversion.is-inexact { color: var(--fui-status-warning-fg, #b45309); }
-
-/* ═══════════════════════════════════════════════════
-   FLUENT 2 DESIGN SYSTEM TOKENS (LIGHT & DARK)
-═══════════════════════════════════════════════════ */
-:root {
-  /* Brand Ramp */
-
-  /* Neutral Backgrounds */
-
-  /* Text & Foreground */
-
-  /* Strokes & Borders */
-  --fui-dialog-overlay: rgba(0, 0, 0, 0.32);
-
-  /* Status Colors */
+.quote-conversion.is-inexact { color: var(--fui-warning-fg, #b45309); }
 
 
-
-
-  /* Radii */
-  --fui-radius-none: 0px;
-
-  /* Elevation */
-  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14);
-  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14);
-
-  /* Fonts */
-}
-
-.dark {
-
-
-
-  --fui-dialog-overlay: rgba(0, 0, 0, 0.54);
-
-
-
-
-
-  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.32);
-  --fui-shadow-flyout: 0 0 2px rgba(0, 0, 0, 0.28), 0 4px 8px rgba(0, 0, 0, 0.32);
-}
 
 /* ═══════════════════════════════════════════════════
    PAGE LAYOUT & HOST
@@ -944,7 +904,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   height: 100%;
   min-height: 0;
   display: flex;
-  background: var(--bg-app, #F8F8F8);
+  background: var(--fui-page-bg);
   font-family: var(--fui-font-base);
   color: var(--fui-text-1);
 }
@@ -972,7 +932,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   z-index: 8;
   top: -16px;
   padding: 10px 0;
-  background: var(--bg-app, #F8F8F8);
+  background: var(--fui-page-bg);
 }
 
 .title-line {
@@ -1019,21 +979,21 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 
 .status-pill.sent {
-  background: var(--fui-status-info-bg);
-  color: var(--fui-status-info-fg);
-  border-color: var(--fui-status-info-stroke);
+  background: var(--fui-info-bg);
+  color: var(--fui-info-fg);
+  border-color: var(--fui-info-stroke);
 }
 
 .status-pill.confirmed {
-  background: var(--fui-status-success-bg);
-  color: var(--fui-status-success-fg);
-  border-color: var(--fui-status-success-stroke);
+  background: var(--fui-success-bg);
+  color: var(--fui-success-fg);
+  border-color: var(--fui-success-stroke);
 }
 
 .status-pill.void {
-  background: var(--fui-status-danger-bg);
-  color: var(--fui-status-danger-fg);
-  border-color: var(--fui-status-danger-stroke);
+  background: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+  border-color: var(--fui-danger-stroke);
 }
 
 /* ── Auto-save indicator (Fluent 2 Semantic Tint) ── */
@@ -1062,9 +1022,9 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 
 .auto-save-status.saved {
-  background: var(--fui-status-success-bg);
-  color: var(--fui-status-success-fg);
-  border: 1px solid var(--fui-status-success-stroke);
+  background: var(--fui-success-bg);
+  color: var(--fui-success-fg);
+  border: 1px solid var(--fui-success-stroke);
 }
 
 .auto-save-status.saving,
@@ -1080,15 +1040,15 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 
 .auto-save-status.waiting {
-  background: var(--fui-status-warning-bg);
-  color: var(--fui-status-warning-fg);
-  border: 1px solid var(--fui-status-warning-stroke);
+  background: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+  border: 1px solid var(--fui-warning-stroke);
 }
 
 .auto-save-status.error {
-  background: var(--fui-status-danger-bg);
-  color: var(--fui-status-danger-fg);
-  border: 1px solid var(--fui-status-danger-stroke);
+  background: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+  border: 1px solid var(--fui-danger-stroke);
 }
 
 .header-actions {
@@ -1175,7 +1135,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 
 .req {
-  color: var(--fui-status-danger-fg);
+  color: var(--fui-danger-fg);
   font-style: normal;
 }
 
@@ -1532,8 +1492,8 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 
 :deep(.quote-item-delete-btn.p-button:hover) {
-  background: var(--fui-status-danger-bg) !important;
-  color: var(--fui-status-danger-fg) !important;
+  background: var(--fui-danger-bg) !important;
+  color: var(--fui-danger-fg) !important;
 }
 
 .add-line {
@@ -1625,9 +1585,9 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 
 :deep(.fee-delete-btn.p-button:hover) {
-  background: var(--fui-status-danger-bg) !important;
-  color: var(--fui-status-danger-fg) !important;
-  border-color: var(--fui-status-danger-stroke) !important;
+  background: var(--fui-danger-bg) !important;
+  color: var(--fui-danger-fg) !important;
+  border-color: var(--fui-danger-stroke) !important;
 }
 
 .summary-header {

@@ -736,7 +736,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   flex-direction: column;
   overflow: hidden;
   padding: 0 20px 16px;
-  background-color: var(--bg-app, #F8F8F8);
+  background-color: var(--fui-page-bg);
   color: var(--fui-text-1);
   -webkit-font-smoothing: antialiased;
   user-select: none;
@@ -975,7 +975,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   padding: 2px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
-  background: var(--fui-segmented-bg, var(--bg-app, var(--fui-neutral-bg-1)));
+  background: var(--fui-segmented-bg, var(--fui-page-bg));
 }
 
 .type-segment button {

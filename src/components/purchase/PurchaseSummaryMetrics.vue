@@ -137,10 +137,10 @@ const monthlyRecordShare = computed(() => {
     <div class="fb-kpi-card">
       <div class="fb-kpi-head">
         <span>未付款金额 (待付)</span>
-        <FluentIcon name="clock" :size="16" style="color: var(--fui-status-warning-fg)" />
+        <FluentIcon name="clock" :size="16" style="color: var(--fui-warning-fg)" />
       </div>
       <div class="fb-kpi-val-row">
-        <div class="fb-kpi-value" style="color: var(--fui-status-warning-fg)">
+        <div class="fb-kpi-value" style="color: var(--fui-warning-fg)">
           ¥{{ formatCurrency(stats?.unpaidAmount) }}
         </div>
         <span class="fb-kpi-trend warning">占比 {{ unpaidPercent }}%</span>
@@ -153,11 +153,11 @@ const monthlyRecordShare = computed(() => {
           aria-valuemin="0"
           aria-valuemax="100"
           aria-label="未付款比例"
-          :style="{ width: `${Math.max(15, unpaidPercent)}%`, backgroundColor: 'var(--fui-status-warning-fg)' }"
+          :style="{ width: `${Math.max(15, unpaidPercent)}%`, backgroundColor: 'var(--fui-warning-fg)' }"
         ></div>
       </div>
       <div class="fb-kpi-footer">
-        <span style="color: var(--fui-status-warning-fg); font-weight: 600">共 {{ stats?.unpaidSupplierCount ?? 0 }} 家供货商待结清</span>
+        <span style="color: var(--fui-warning-fg); font-weight: 600">共 {{ stats?.unpaidSupplierCount ?? 0 }} 家供货商待结清</span>
         <span style="color: var(--fui-text-3)">对公结款</span>
       </div>
     </div>
@@ -166,10 +166,10 @@ const monthlyRecordShare = computed(() => {
     <div class="fb-kpi-card">
       <div class="fb-kpi-head">
         <span>{{ isDateFiltered ? '所选区间待退款' : '退货待退款金额' }}</span>
-        <FluentIcon name="arrow-undo" :size="16" style="color: var(--fui-status-danger-fg)" />
+        <FluentIcon name="arrow-undo" :size="16" style="color: var(--fui-danger-fg)" />
       </div>
       <div class="fb-kpi-val-row">
-        <div class="fb-kpi-value" style="color: var(--fui-status-danger-fg)">
+        <div class="fb-kpi-value" style="color: var(--fui-danger-fg)">
           ¥{{ formatCurrency(unrefundedStats.amount) }}
         </div>
         <span class="fb-kpi-trend danger">待退款 {{ unrefundedStats.count }} 笔</span>
@@ -182,11 +182,11 @@ const monthlyRecordShare = computed(() => {
           aria-valuemin="0"
           aria-valuemax="100"
           aria-label="退货待退款比例"
-          :style="{ width: `${unrefundedStats.percent}%`, backgroundColor: 'var(--fui-status-danger-fg)' }"
+          :style="{ width: `${unrefundedStats.percent}%`, backgroundColor: 'var(--fui-danger-fg)' }"
         ></div>
       </div>
       <div class="fb-kpi-footer">
-        <span style="color: var(--fui-status-danger-fg); font-weight: 600">待退款 {{ unrefundedStats.count }} 笔</span>
+        <span style="color: var(--fui-danger-fg); font-weight: 600">待退款 {{ unrefundedStats.count }} 笔</span>
         <span style="color: var(--fui-text-3)">{{ isDateFiltered ? '当前区间统计' : '全部记录统计' }}</span>
       </div>
     </div>

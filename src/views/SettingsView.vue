@@ -151,9 +151,9 @@ const feeNameApi: DictionaryApi = {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--color-canvas, #f8f6f0);
+  background: var(--fui-page-bg);
   overflow-y: auto;
-  font-family: var(--font-sans);
+  font-family: var(--fui-font-base);
 }
 
 /* Tabs Bar */
@@ -163,8 +163,8 @@ const feeNameApi: DictionaryApi = {
   align-items: center;
   gap: 6px;
   padding: 0 24px;
-  background: var(--color-canvas-card, #ffffff);
-  border-bottom: 1px solid var(--color-mute, #d8d3c5);
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
   flex-shrink: 0;
 }
 
@@ -176,10 +176,10 @@ const feeNameApi: DictionaryApi = {
   border: none;
   background: transparent;
   border-bottom: 2px solid transparent;
-  font-family: var(--font-sans);
+  font-family: var(--fui-font-base);
   font-size: var(--fui-fs-md);
   font-weight: 600;
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
   cursor: pointer;
   transition: all 0.18s ease;
   margin-bottom: -1px;
@@ -187,26 +187,26 @@ const feeNameApi: DictionaryApi = {
 
 .tab-btn i {
   font-size: var(--fui-fs-lg);
-  color: var(--color-ink-faint, #64748B);
+  color: var(--fui-text-3);
   transition: color 0.18s ease;
 }
 
 .tab-btn:hover {
-  color: var(--color-ink, #201515);
+  color: var(--fui-text-1);
 }
 
 .tab-btn:hover i {
-  color: var(--color-body, #383838);
+  color: var(--fui-text-2);
 }
 
 .tab-btn.active {
-  color: var(--color-primary, #ff4f00);
-  border-bottom-color: var(--color-primary, #ff4f00);
+  color: var(--fui-brand);
+  border-bottom-color: var(--fui-brand);
   font-weight: 600;
 }
 
 .tab-btn.active i {
-  color: var(--color-primary, #ff4f00);
+  color: var(--fui-brand);
 }
 
 .settings-content {
@@ -230,30 +230,4 @@ const feeNameApi: DictionaryApi = {
   align-items: start;
 }
 
-/* ═══════════════════════════════════════════════════
-   DARK THEME
-   这一屏的配色全部走 variables.css 的 --color-* / --status-* 兼容层，表面色和
-   文字色在 .dark 下已有暗色取值（上面几处写死的 #fff 已换成 --color-canvas-card），
-   剩下两类得单独收拾。都只在暗色下覆盖，浅色外观一行不动。
-
-   .password-form 一起列出来：三个 Dialog 被 teleport 到 body，跑到 .settings-page
-   外面去了，只挂在 .settings-page 上的变量够不着它们。
-═══════════════════════════════════════════════════ */
-
-.dark .settings-page {
-  /* 1) --color-primary 在暗色下被映射成近白（--primary-bg: #EDEDED，那是全局暗色
-        主按钮底色）。标签页下划线、区块图标、卡片与胶囊的 hover 描边都用它，
-        在深色面板上会刷出一道道白线。换成站内暗色品牌蓝，取值对齐 fluent-tokens。 */
-  --color-primary: var(--fui-brand, #479EF5);
-  --color-primary-hover: var(--fui-brand-hover, #62ABF5);
-  --color-primary-soft: var(--fui-brand-subtle, #0E2942);
-
-  /* 2) --status-*-text 在 variables.css 的 .dark 里没有重定义，仍是浅色模式的深色
-        文字（如 --red-600 #C72525）；而 --status-*-bg 靠 --red-50 等已经被调暗，
-        深红字压在深红底上基本看不清（数据库维护卡片、连接测试结果、重建警告）。 */
-  --status-danger-text: var(--fui-danger-fg, #F8727E);
-  --status-success-text: var(--fui-success-fg, #54B054);
-  --status-warning-text: var(--fui-warning-fg, #FCE183);
-  --status-info-text: var(--fui-info-fg, #6EB3F7);
-}
 </style>

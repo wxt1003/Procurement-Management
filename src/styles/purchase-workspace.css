@@ -622,7 +622,7 @@
    5. FILTER PANEL & SEGMENTED TABS (FLUENT 2 TABLIST)
    ========================================================================== */
 .fb-filter-panel {
-  --control-height: 28px;
+  --fb-select-height: 28px;
   background-color: var(--fui-neutral-bg-1);
   border: 0;
   border-bottom: 1px solid var(--fui-stroke-2);

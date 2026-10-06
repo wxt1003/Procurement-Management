@@ -222,7 +222,7 @@ async function handleSetup() {
   width: 100vw;
   height: 100vh;
   background-color: #0b0f19;
-  font-family: var(--font-sans), sans-serif;
+  font-family: var(--fui-font-base), sans-serif;
   overflow: hidden;
 }
 
@@ -313,7 +313,7 @@ async function handleSetup() {
 }
 
 .hero-title {
-  font-family: var(--font-ui), sans-serif;
+  font-family: var(--fui-font-base), sans-serif;
   font-size: 38px;
   font-weight: 600;
   line-height: 1.25;
@@ -413,18 +413,18 @@ async function handleSetup() {
 }
 
 .form-header h2 {
-  font-family: var(--font-ui), sans-serif;
+  font-family: var(--fui-font-base), sans-serif;
   margin: 0 0 6px;
   font-size: var(--fui-fs-display);
   font-weight: 600;
-  color: var(--text-primary, #272835);
+  color: var(--fui-text-1);
   letter-spacing: -0.01em;
 }
 
 .form-subtitle {
   margin: 0;
   font-size: var(--fui-fs-base);
-  color: var(--text-secondary, #525866);
+  color: var(--fui-text-2);
 }
 
 .setup-form {
@@ -473,7 +473,7 @@ async function handleSetup() {
 
 .input-inner input:focus {
   outline: none;
-  border-color: var(--color-primary, #ff4f00);
+  border-color: var(--fui-brand);
   background-color: #ffffff;
   box-shadow: 0 0 0 4px rgba(255, 79, 0, 0.12);
 }

@@ -354,7 +354,7 @@ onBeforeUnmount(() => {
   height: 16px;
   padding: 0 4px;
   box-sizing: border-box;
-  border: 2px solid var(--bg-app, #F8F8F8);
+  border: 2px solid var(--fui-page-bg);
   border-radius: 9999px;
   background: var(--fui-warning-fg, #835B00);
   color: #FFFFFF;
@@ -667,7 +667,7 @@ onBeforeUnmount(() => {
 
 .dark .lrt-head { border-color: #383838; }
 /* 角标描边跟着深色画布走，否则白圈会在按钮上留一道亮边 */
-.dark .lrt-badge { border-color: var(--bg-app, #1F1F1F); }
+.dark .lrt-badge { border-color: var(--fui-page-bg); }
 
 @media (prefers-reduced-motion: reduce) {
   .lrt-trigger.is-popping .lrt-badge,

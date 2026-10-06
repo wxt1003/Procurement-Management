@@ -260,11 +260,11 @@ onMounted(loadBackupConfig)
 <style scoped src="./settings-section.css"></style>
 <style scoped>
 .backup-icon {
-  background: var(--status-success-bg, #f0fdf4);
+  background: var(--fui-success-bg);
 }
 
 .backup-icon i {
-  color: var(--status-success-solid, #16a34a);
+  color: var(--fui-success-fg);
 }
 
 .backup-panel {
@@ -273,9 +273,9 @@ onMounted(loadBackupConfig)
   justify-content: space-between;
   gap: 16px;
   padding: 14px 16px;
-  border: 1px solid var(--status-success-border, #bbf7d0);
-  border-radius: var(--radius-md, 8px);
-  background: var(--status-success-bg, #f0fdf4);
+  border: 1px solid var(--fui-success-stroke);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-success-bg);
 }
 
 .backup-copy {
@@ -285,13 +285,13 @@ onMounted(loadBackupConfig)
 .backup-title {
   font-size: var(--fui-fs-md);
   font-weight: 600;
-  color: var(--status-success-text, #166534);
+  color: var(--fui-success-fg);
 }
 
 .backup-text {
   margin-top: 4px;
   font-size: var(--fui-fs-sm);
-  color: var(--status-success-text, #166534);
+  color: var(--fui-success-fg);
   word-break: break-all;
 }
 
@@ -305,10 +305,10 @@ onMounted(loadBackupConfig)
   margin-top: 12px;
   padding: 6px 8px;
   border: none;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--fui-radius-md);
   background: transparent;
-  color: var(--color-body-mid, #525252);
-  font-family: var(--font-sans);
+  color: var(--fui-text-3);
+  font-family: var(--fui-font-base);
   font-size: var(--fui-fs-sm);
   text-align: left;
   cursor: pointer;
@@ -316,13 +316,13 @@ onMounted(loadBackupConfig)
 }
 
 .backup-settings-toggle:hover {
-  background: var(--color-canvas-soft, #f4efe9);
+  background: var(--fui-neutral-bg-2);
 }
 
 .backup-settings-toggle-label {
   font-size: var(--fui-fs-base);
   font-weight: 600;
-  color: var(--color-ink, #201515);
+  color: var(--fui-text-1);
   flex-shrink: 0;
 }
 
@@ -331,7 +331,7 @@ onMounted(loadBackupConfig)
 .backup-settings-toggle-summary {
   margin-left: auto;
   text-align: right;
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
 }
 
 .backup-settings {
@@ -347,9 +347,9 @@ onMounted(loadBackupConfig)
   justify-content: space-between;
   gap: 16px;
   padding: 12px 14px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 8px);
-  background: var(--color-canvas-soft, #f8f6f0);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-2);
 }
 
 .backup-setting-copy {
@@ -362,25 +362,25 @@ onMounted(loadBackupConfig)
   gap: 6px;
   font-size: var(--fui-fs-base);
   font-weight: 600;
-  color: var(--color-ink, #201515);
+  color: var(--fui-text-1);
 }
 
 .backup-setting-desc {
   margin-top: 3px;
   font-size: var(--fui-fs-sm);
   line-height: 1.5;
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
 }
 
 .backup-dir-path {
   word-break: break-all;
-  font-family: var(--font-mono);
-  color: var(--color-ink, #201515);
+  font-family: var(--fui-font-number);
+  color: var(--fui-text-1);
 }
 
 .backup-dir-tag {
   padding: 1px 6px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--fui-radius-md);
   background: var(--fui-brand-subtle, #EBF3FC);
   color: var(--fui-brand, #0F6CBD);
   font-size: var(--fui-fs-xs);
@@ -407,6 +407,6 @@ onMounted(loadBackupConfig)
   align-items: center;
   gap: 6px;
   font-size: var(--fui-fs-sm);
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
 }
 </style>

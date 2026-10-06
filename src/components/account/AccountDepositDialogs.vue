@@ -434,7 +434,7 @@ function applyQuickReason(text: string) {
 }
 
 .f-req {
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
   font-weight: 700;
   margin-left: 1px;
 }

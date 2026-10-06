@@ -312,23 +312,23 @@ onBeforeUnmount(() => {
   height: 22px;
   border: none;
   background: transparent;
-  color: var(--text-muted, #7C7C7C);
-  border-radius: var(--radius-sm, 4px);
+  color: var(--fui-text-2);
+  border-radius: var(--fui-radius-md);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: var(--fui-fs-base);
-  transition: all var(--transition-fast, 100ms ease);
+  transition: all 100ms ease;
 }
 
 .fb-combobox-toggle:hover {
-  background: var(--surface-hover, #F3F3F3);
-  color: var(--text, #171717);
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-1);
 }
 
 .fb-combobox-toggle i {
-  transition: transform var(--transition-fast, 100ms ease);
+  transition: transform 100ms ease;
 }
 .fb-combobox-toggle i.is-reversed {
   transform: rotate(180deg);
@@ -340,10 +340,10 @@ onBeforeUnmount(() => {
   left: 0;
   right: 0;
   min-width: 180px;
-  background: var(--surface, #FFFFFF);
-  border: 1px solid var(--border-strong, #E2E2E2);
-  border-radius: var(--radius-md, 6px);
-  box-shadow: var(--shadow-lg, 0 12px 28px rgba(0, 0, 0, 0.12));
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-lg);
+  box-shadow: var(--fui-shadow-flyout);
   z-index: var(--fui-z-drawer);
   max-height: 220px;
   overflow-y: auto;
@@ -361,27 +361,27 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   padding: 6px 8px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--fui-radius-md);
   cursor: pointer;
-  color: var(--text, #171717);
+  color: var(--fui-text-1);
   font-size: var(--fui-fs-sm);
   font-weight: 400;
-  transition: background-color var(--transition-fast, 100ms ease);
+  transition: background-color 100ms ease;
 }
 
 .fb-combobox-option:hover,
 .fb-combobox-option.is-highlighted {
-  background-color: var(--surface-hover, #F3F3F3);
+  background-color: var(--fui-neutral-bg-3);
 }
 
 .fb-combobox-option.is-selected {
-  background-color: var(--surface-active, #EDEDED);
+  background-color: var(--fui-neutral-bg-4);
   font-weight: 600;
 }
 
 .fb-combobox-opt-icon {
   font-size: var(--fui-fs-base);
-  color: var(--text-faint, #999999);
+  color: var(--fui-text-3);
   flex-shrink: 0;
 }
 
@@ -394,6 +394,6 @@ onBeforeUnmount(() => {
 
 .fb-combobox-check {
   font-size: var(--fui-fs-sm);
-  color: var(--primary-bg, #171717);
+  color: var(--fui-brand);
 }
 </style>

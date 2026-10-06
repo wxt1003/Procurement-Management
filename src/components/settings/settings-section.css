@@ -6,19 +6,19 @@
 /* Section */
 
 .settings-section {
-  background: var(--color-canvas-card, #fff);
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-lg, 12px);
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
   padding: 16px 20px;
   display: flex;
   flex-direction: column;
-  box-shadow: var(--shadow-card, 0 1px 3px rgba(32, 21, 21, .06));
+  box-shadow: var(--fui-shadow-card);
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .settings-section:hover {
   box-shadow: 0 4px 14px rgba(32, 21, 21, 0.08);
-  border-color: var(--color-primary, #ff4f00);
+  border-color: var(--fui-brand);
 }
 
 .settings-section.narrow-card {
@@ -31,14 +31,14 @@
   gap: 12px;
   margin-bottom: 12px;
   padding-bottom: 10px;
-  border-bottom: 1px solid var(--color-border-subtle, #eae5d9);
+  border-bottom: 1px solid var(--fui-stroke-2);
 }
 
 .section-icon {
   width: 34px;
   height: 34px;
-  background: var(--color-primary-soft, #fff3ec);
-  border-radius: var(--radius-md, 8px);
+  background: var(--fui-brand-subtle);
+  border-radius: var(--fui-radius-lg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -47,7 +47,7 @@
 
 .section-icon i {
   font-size: var(--fui-fs-lg);
-  color: var(--color-primary, #ff4f00);
+  color: var(--fui-brand);
 }
 
 .section-info {
@@ -59,13 +59,13 @@
 .section-title {
   font-size: var(--fui-fs-lg);
   font-weight: 600;
-  color: var(--color-ink, #201515);
+  color: var(--fui-text-1);
   margin: 0;
 }
 
 .section-desc {
   font-size: var(--fui-fs-sm);
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
   margin: 0;
 }
 
@@ -78,7 +78,7 @@
 .dialog-desc {
   margin: 0;
   font-size: var(--fui-fs-base);
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
   line-height: 1.6;
 }
 
@@ -109,7 +109,7 @@
 .field-label {
   font-size: var(--fui-fs-sm);
   font-weight: 600;
-  color: var(--color-body, #383838);
+  color: var(--fui-text-2);
 }
 
 .full {
@@ -117,31 +117,15 @@
 }
 
 .form-err {
-  color: var(--status-danger-solid, #dc2626);
+  color: var(--fui-danger-fg);
   font-size: var(--fui-fs-sm);
 }
 
 .req {
-  color: var(--status-danger-solid, #dc2626);
+  color: var(--fui-danger-fg);
   font-weight: 700;
 }
 
-.dark .password-form {
-  /* 1) --color-primary 在暗色下被映射成近白（--primary-bg: #EDEDED，那是全局暗色
-        主按钮底色）。标签页下划线、区块图标、卡片与胶囊的 hover 描边都用它，
-        在深色面板上会刷出一道道白线。换成站内暗色品牌蓝，取值对齐 fluent-tokens。 */
-  --color-primary: var(--fui-brand, #479EF5);
-  --color-primary-hover: var(--fui-brand-hover, #62ABF5);
-  --color-primary-soft: var(--fui-brand-subtle, #0E2942);
-
-  /* 2) --status-*-text 在 variables.css 的 .dark 里没有重定义，仍是浅色模式的深色
-        文字（如 --red-600 #C72525）；而 --status-*-bg 靠 --red-50 等已经被调暗，
-        深红字压在深红底上基本看不清（数据库维护卡片、连接测试结果、重建警告）。 */
-  --status-danger-text: var(--fui-danger-fg, #F8727E);
-  --status-success-text: var(--fui-success-fg, #54B054);
-  --status-warning-text: var(--fui-warning-fg, #FCE183);
-  --status-info-text: var(--fui-info-fg, #6EB3F7);
-}
 
 /* 卡片 hover 的投影是按浅色底调的（rgba(32,21,21,.08)），暗底上等于没有；
    描边变亮已经给了反馈，这里把投影补深一档，保持"浮起来"的手感。 */

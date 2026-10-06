@@ -417,7 +417,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
 .inbound-order-detail-page {
   flex: 1; min-height: 0;
   overflow-y: auto;
-  background-color: var(--bg-app, #F8F8F8);
+  background-color: var(--fui-page-bg);
   font-family: var(--fui-font-base);
   color: var(--fui-text-2);
   padding: 16px 20px 48px;

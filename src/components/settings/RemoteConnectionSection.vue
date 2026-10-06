@@ -258,11 +258,11 @@ onMounted(loadRemoteConfig)
 <style scoped src="./settings-section.css"></style>
 <style scoped>
 .remote-icon {
-  background: var(--color-primary-soft, #fff3ec);
+  background: var(--fui-brand-subtle);
 }
 
 .remote-icon i {
-  color: var(--color-primary, #ff4f00);
+  color: var(--fui-brand);
 }
 
 .remote-unsupported {
@@ -270,10 +270,10 @@ onMounted(loadRemoteConfig)
   align-items: center;
   gap: 8px;
   padding: 12px 14px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 8px);
-  background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-body-mid, #525252);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-3);
   font-size: var(--fui-fs-base);
 }
 
@@ -286,9 +286,9 @@ onMounted(loadRemoteConfig)
 
 .remote-status {
   padding: 8px 12px;
-  border: 1px solid var(--status-info-border, #bfdbfe);
-  border-radius: var(--radius-md, 8px);
-  background: var(--status-info-bg, #f0f7ff);
+  border: 1px solid var(--fui-info-stroke);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-info-bg);
 }
 
 .remote-status-row {
@@ -300,22 +300,22 @@ onMounted(loadRemoteConfig)
 .remote-status-label {
   font-size: var(--fui-fs-sm);
   font-weight: 600;
-  color: var(--color-body, #383838);
+  color: var(--fui-text-2);
   flex-shrink: 0;
 }
 
 .remote-status-value {
   font-size: var(--fui-fs-base);
   font-weight: 600;
-  color: var(--status-info-text, #1d4ed8);
+  color: var(--fui-info-fg);
   word-break: break-all;
-  font-family: var(--font-mono);
+  font-family: var(--fui-font-number);
 }
 
 .remote-status-hint {
   margin-top: 6px;
   font-size: var(--fui-fs-sm);
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
   word-break: break-all;
 }
 
@@ -331,14 +331,14 @@ onMounted(loadRemoteConfig)
   gap: 2px;
   font-size: var(--fui-fs-base);
   font-weight: 600;
-  color: var(--color-ink, #201515);
+  color: var(--fui-text-1);
   cursor: pointer;
 }
 
 .remote-toggle-label small {
   font-weight: 400;
   font-size: var(--fui-fs-sm);
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
 }
 
 .remote-form {
@@ -359,16 +359,16 @@ onMounted(loadRemoteConfig)
 
 .remote-preview {
   font-size: var(--fui-fs-sm);
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
 }
 
 .remote-preview code {
   padding: 2px 6px;
-  border-radius: var(--radius-sm, 4px);
-  background: var(--color-canvas-soft, #f4efe9);
-  color: var(--color-ink, #201515);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-1);
   font-size: var(--fui-fs-sm);
-  font-family: var(--font-mono);
+  font-family: var(--fui-font-number);
 }
 
 .remote-test-result {
@@ -376,7 +376,7 @@ onMounted(loadRemoteConfig)
   align-items: flex-start;
   gap: 8px;
   padding: 10px 12px;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--fui-radius-lg);
   border: 1px solid;
   font-size: var(--fui-fs-base);
   line-height: 1.5;
@@ -389,21 +389,21 @@ onMounted(loadRemoteConfig)
 }
 
 .remote-test-result.is-ok {
-  border-color: var(--status-success-border, #bbf7d0);
-  background: var(--status-success-bg, #f0fdf4);
-  color: var(--status-success-text, #15803d);
+  border-color: var(--fui-success-stroke);
+  background: var(--fui-success-bg);
+  color: var(--fui-success-fg);
 }
 
 .remote-test-result.is-warn {
-  border-color: var(--status-warning-border, #fde68a);
-  background: var(--status-warning-bg, #fffbeb);
-  color: var(--status-warning-text, #b45309);
+  border-color: var(--fui-warning-stroke);
+  background: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
 }
 
 .remote-test-result.is-error {
-  border-color: var(--status-danger-border, #fecaca);
-  background: var(--status-danger-bg, #fef2f2);
-  color: var(--status-danger-text, #b91c1c);
+  border-color: var(--fui-danger-stroke);
+  background: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
 }
 
 .remote-restart-banner {
@@ -411,10 +411,10 @@ onMounted(loadRemoteConfig)
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid var(--status-warning-border, #fde68a);
-  border-radius: var(--radius-md, 8px);
-  background: var(--status-warning-bg, #fffbeb);
-  color: var(--status-warning-text, #b45309);
+  border: 1px solid var(--fui-warning-stroke);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
   font-size: var(--fui-fs-base);
 }
 
@@ -430,7 +430,7 @@ onMounted(loadRemoteConfig)
 .remote-bottom-bar {
   margin-top: auto;
   padding-top: 10px;
-  border-top: 1px solid var(--color-border-subtle, #eae5d9);
+  border-top: 1px solid var(--fui-stroke-2);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -450,22 +450,22 @@ onMounted(loadRemoteConfig)
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 8px);
-  background: var(--color-canvas-soft, #f4efe9);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-2);
 }
 
 .restart-target-label {
   font-size: var(--fui-fs-sm);
   font-weight: 600;
-  color: var(--color-body, #383838);
+  color: var(--fui-text-2);
   flex-shrink: 0;
 }
 
 .restart-target code {
   font-size: var(--fui-fs-sm);
-  color: var(--color-ink, #201515);
+  color: var(--fui-text-1);
   word-break: break-all;
-  font-family: var(--font-mono);
+  font-family: var(--fui-font-number);
 }
 </style>

@@ -18,8 +18,6 @@ const BASELINE_PATH = path.join(ROOT, 'scripts', 'style-audit-baseline.json')
 // token / 基础层：在这里写字面值是本职工作，不算违规
 const EXCLUDED_FILES = new Set([
   'src/styles/fluent-tokens.css',
-  'src/styles/variables.css',
-  'src/styles/tokens.css',
   'src/styles/app-typography.css',
   'src/styles/status-colors.css',
 ])
@@ -38,7 +36,7 @@ const RULES = {
   'font-weight': '字重不在 400/500/600 内',
   radius: '圆角不在 2/4/8/全圆 内',
   spacing: '间距不在 2/4/6/8/10/12/16/20/24/32/48 内',
-  'legacy-token': '使用了旧 token（--pm-* / --p-* / --fui-status-* / variables.css 等）',
+  'legacy-token': '使用了旧 token（已删除的旧名、--p-*、驼峰 --fui-* 等）',
   important: '使用了 !important（新样式不要再加；覆盖 PrimeVue 用组件 token 或提高选择器）',
 }
 
@@ -46,9 +44,36 @@ const RULES = {
 const definedIn = file =>
   new Set([...readFileSync(path.join(ROOT, file), 'utf8').matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1]))
 const FUI_DEFINED = definedIn('src/styles/fluent-tokens.css')
+// 已删除的旧 token（原 variables.css / tokens.css）。文件删了，名字留在这里：
+// 再写 var(--text-primary) 之类会被标出来，而不是悄悄变成未定义变量
+const RETIRED_TOKENS = new Set([
+  '--bg-app', '--blue-50', '--blue-500', '--blue-600', '--border', '--border-focus', '--border-strong',
+  '--color-body', '--color-body-mid', '--color-border-strong', '--color-border-subtle', '--color-canvas',
+  '--color-canvas-card', '--color-canvas-inset', '--color-canvas-soft', '--color-ink', '--color-ink-faint',
+  '--color-ink-soft', '--color-mute', '--color-primary', '--color-primary-active', '--color-primary-hover',
+  '--color-primary-soft', '--control-height', '--control-height-lg', '--control-height-sm', '--focus-ring',
+  '--gray-100', '--gray-200', '--gray-25', '--gray-300', '--gray-400', '--gray-50', '--gray-500',
+  '--gray-600', '--gray-700', '--gray-800', '--gray-850', '--gray-875', '--gray-890', '--gray-900',
+  '--green-50', '--green-500', '--green-600', '--ink', '--nav-height', '--orange-50', '--orange-500',
+  '--orange-600', '--pm-color-body', '--pm-color-border', '--pm-color-border-strong', '--pm-color-danger',
+  '--pm-color-heading', '--pm-color-info', '--pm-color-muted', '--pm-color-page', '--pm-color-primary',
+  '--pm-color-primary-active', '--pm-color-primary-hover', '--pm-color-primary-soft', '--pm-color-subtle',
+  '--pm-color-success', '--pm-color-surface', '--pm-color-surface-subtle', '--pm-color-warning',
+  '--pm-font-display', '--pm-radius-lg', '--pm-radius-md', '--pm-radius-sm', '--pm-shadow-lg',
+  '--pm-shadow-md', '--pm-shadow-sm', '--pm-transition-card', '--pm-transition-fast', '--primary-active',
+  '--primary-bg', '--primary-border', '--primary-fg', '--primary-hover', '--primary-subtle',
+  '--radius-default', '--radius-full', '--radius-lg', '--radius-md', '--radius-sm', '--radius-xl',
+  '--red-50', '--red-500', '--red-600', '--shadow-default', '--shadow-focus', '--shadow-lg', '--shadow-md',
+  '--shadow-sm', '--status-danger-bg', '--status-danger-border', '--status-danger-solid',
+  '--status-danger-text', '--status-info-bg', '--status-info-border', '--status-info-solid',
+  '--status-info-text', '--status-success-bg', '--status-success-border', '--status-success-solid',
+  '--status-success-text', '--status-warning-bg', '--status-warning-border', '--status-warning-solid',
+  '--status-warning-text', '--surface', '--surface-active', '--surface-hover', '--surface-subtle', '--text',
+  '--text-disabled', '--text-faint', '--text-muted', '--text-primary', '--text-secondary', '--text-tertiary',
+  '--transition-fast', '--transition-normal', '--yellow-50', '--yellow-500', '--yellow-600',
+])
 const LEGACY_DEFINED = new Set([
-  ...definedIn('src/styles/variables.css'),
-  ...definedIn('src/styles/tokens.css'),
+  ...RETIRED_TOKENS,
   ...definedIn('src/styles/app-typography.css'),
 ])
 
@@ -61,7 +86,8 @@ function legacyTokenReason(name) {
   }
   if (name.startsWith('--pm-')) return '--pm-* 兼容层'
   if (name.startsWith('--p-')) return 'PrimeVue 内部 token'
-  if (LEGACY_DEFINED.has(name)) return 'variables.css / tokens.css 旧 token'
+  if (RETIRED_TOKENS.has(name)) return '已删除的旧 token，用 --fui-*'
+  if (LEGACY_DEFINED.has(name)) return 'app-typography.css 内部 token，用 --fui-*'
   return null
 }
 

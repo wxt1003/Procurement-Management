@@ -238,7 +238,7 @@ async function handleLogin() {
   width: 100vw;
   height: 100vh;
   background-color: #0b0f19;
-  font-family: var(--font-sans), sans-serif;
+  font-family: var(--fui-font-base), sans-serif;
   overflow: hidden;
 }
 
@@ -329,7 +329,7 @@ async function handleLogin() {
 }
 
 .hero-title {
-  font-family: var(--font-ui), sans-serif;
+  font-family: var(--fui-font-base), sans-serif;
   font-size: 38px;
   font-weight: 600;
   line-height: 1.25;
@@ -435,18 +435,18 @@ async function handleLogin() {
 }
 
 .login-header h2 {
-  font-family: var(--font-ui), sans-serif;
+  font-family: var(--fui-font-base), sans-serif;
   margin: 0 0 8px;
   font-size: var(--fui-fs-display);
   font-weight: 600;
-  color: var(--text-primary, #272835);
+  color: var(--fui-text-1);
   letter-spacing: -0.01em;
 }
 
 .form-subtitle {
   margin: 0;
   font-size: var(--fui-fs-base);
-  color: var(--text-secondary, #525866);
+  color: var(--fui-text-2);
 }
 
 .mobile-logo {
@@ -454,7 +454,7 @@ async function handleLogin() {
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: var(--color-primary, #ff4f00);
+  background: var(--fui-brand);
   color: #fff;
   align-items: center;
   justify-content: center;
@@ -520,13 +520,13 @@ async function handleLogin() {
 
 .input-inner input:focus {
   outline: none;
-  border-color: var(--color-primary, #ff4f00);
+  border-color: var(--fui-brand);
   background-color: #ffffff;
   box-shadow: 0 0 0 4px rgba(255, 79, 0, 0.12);
 }
 
 .input-group.has-focus .input-icon {
-  color: var(--color-primary, #ff4f00);
+  color: var(--fui-brand);
 }
 
 .password-toggle {
@@ -568,7 +568,7 @@ async function handleLogin() {
 .remember-checkbox {
   width: 15px;
   height: 15px;
-  accent-color: var(--color-primary, #ff4f00);
+  accent-color: var(--fui-brand);
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -600,7 +600,7 @@ async function handleLogin() {
   color: #ffffff;
   border: none;
   border-radius: 10px;
-  font-family: var(--font-sans), sans-serif;
+  font-family: var(--fui-font-base), sans-serif;
   font-size: var(--fui-fs-lg);
   font-weight: 600;
   cursor: pointer;
@@ -674,7 +674,7 @@ async function handleLogin() {
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: var(--text-secondary, #525866);
+  color: var(--fui-text-2);
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
   -webkit-app-region: no-drag;
@@ -691,7 +691,7 @@ async function handleLogin() {
 }
 
 .close-button:focus-visible {
-  outline: 2px solid var(--color-primary, #ff4f00);
+  outline: 2px solid var(--fui-brand);
   outline-offset: 2px;
 }
 
@@ -702,7 +702,7 @@ async function handleLogin() {
 
 /* ── 暗色模式：右侧表单面板 ───────────────────────────────────
    左侧 hero 本身就是深色，无需覆盖；右侧原本硬编码 #ffffff 白底，
-   而文字走 var(--text-primary)（暗色下翻成近白），会出现白底白字。
+   而文字走 var(--fui-text-1)（暗色下翻成近白），会出现白底白字。
    取值对齐 fluent-tokens 的暗色阶。 */
 .dark .form-panel {
   background: var(--fui-neutral-bg-2, #1f1f1f);
@@ -740,7 +740,7 @@ async function handleLogin() {
 }
 
 .dark .input-inner input:focus {
-  border-color: var(--color-primary, #ff4f00);
+  border-color: var(--fui-brand);
   background-color: var(--fui-neutral-bg-4, #0c0c0c);
   box-shadow: 0 0 0 4px rgba(255, 79, 0, 0.22);
 }

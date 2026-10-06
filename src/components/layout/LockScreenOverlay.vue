@@ -318,7 +318,7 @@ async function handleLogout() {
   justify-content: center;
   padding: 24px;
   overflow: hidden;
-  font-family: var(--font-ui), sans-serif;
+  font-family: var(--fui-font-base), sans-serif;
 }
 
 .cyber-canvas {
@@ -425,7 +425,7 @@ async function handleLogout() {
 }
 
 .display-name {
-  font-family: var(--font-ui), sans-serif;
+  font-family: var(--fui-font-base), sans-serif;
   margin: 0;
   font-size: var(--fui-fs-xl);
   font-weight: 600;

@@ -390,17 +390,14 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 
 
 
-  --fui-dialog-overlay: rgba(0, 0, 0, 0.32);
 
 
 
 
 
   /* Radii */
-  --fui-radius-none: 0px;
 
   /* Clean feather-light elevation (参照 LogView.vue) */
-  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08);
 
   /* Fonts */
 
@@ -411,15 +408,12 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   /* 画布左右留白 20px：全局惯例，决定了卡片左边缘与首列文字的起点
      （20px 画布 + 1px 描边 + 12px 单元格内边距 = 33px） */
   padding: 0 20px 20px;
-  background: var(--bg-app, #F8F8F8);
+  background: var(--fui-page-bg);
   font-family: var(--fui-font-base);
   color: var(--fui-text-1);
   -webkit-font-smoothing: antialiased;
 }
 
-.dark .quote-workspace {
-  --fui-dialog-overlay: rgba(0, 0, 0, 0.54);
-}
 
 .quote-workspace :deep(.p-component) {
   font-family: var(--fui-font-base);
@@ -698,15 +692,15 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 }
 
 .status-pill.sent {
-  background: var(--fui-status-info-bg);
-  color: var(--fui-status-info-fg);
-  border-color: var(--fui-status-info-stroke);
+  background: var(--fui-info-bg);
+  color: var(--fui-info-fg);
+  border-color: var(--fui-info-stroke);
 }
 
 .status-pill.confirmed {
-  background: var(--fui-status-success-bg);
-  color: var(--fui-status-success-fg);
-  border-color: var(--fui-status-success-stroke);
+  background: var(--fui-success-bg);
+  color: var(--fui-success-fg);
+  border-color: var(--fui-success-stroke);
 }
 
 .status-pill.expired {
@@ -716,9 +710,9 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 }
 
 .status-pill.void {
-  background: var(--fui-status-danger-bg);
-  color: var(--fui-status-danger-fg);
-  border-color: var(--fui-status-danger-stroke);
+  background: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+  border-color: var(--fui-danger-stroke);
 }
 
 /* ── 状态 SplitButton：主按钮推进到下一状态，右侧菜单可直接指定状态 ── */

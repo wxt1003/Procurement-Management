@@ -702,7 +702,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   gap: 12px;
   padding: 0 20px 16px;
   overflow: hidden;
-  background: var(--bg-app, #F8F8F8);
+  background: var(--fui-page-bg);
   color: var(--fui-text-2);
   font-family: var(--fui-font-base);
   -webkit-font-smoothing: antialiased;
@@ -1276,13 +1276,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 </style>
 
 <style>
-/* Goods overlays are teleported and need their own Fluent token scope. */
-.fb-goods-form-dialog,
-.goods-action-menu {
-  --fui-shadow-card: 0 0 2px rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .14);
-  --fui-font-base: var(--font-ui, "HarmonyOS Sans SC", "Microsoft YaHei UI", sans-serif);
-}
-
+/* 弹窗 / 菜单被 Teleport 到 body，不在本页作用域里，这些规则不能 scoped */
 .fb-goods-form-dialog .fb-btn {
   height: 32px;
   padding: 0 12px;
@@ -1310,9 +1304,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   background: var(--fui-brand-hover);
 }
 
-.dark .fb-goods-form-dialog,
-.dark .goods-action-menu {
-}
 
 @media (prefers-reduced-motion: reduce) {
   .fui-goods-workspace *,

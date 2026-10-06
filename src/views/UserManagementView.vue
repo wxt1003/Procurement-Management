@@ -379,8 +379,6 @@ onMounted(() => fetchUsers())
 
   /* Clean feather-light elevation */
 
-  --fui-radius-sm: 4px;
-  --fui-radius-md: 6px;
 
 
   flex: 1;
@@ -391,7 +389,7 @@ onMounted(() => fetchUsers())
   /* 画布左右留白 20px：全局惯例，决定了卡片左边缘与首列文字的起点 */
   padding: 0 20px 32px;
   overflow-y: auto;
-  background: var(--bg-app, #F8F8F8);
+  background: var(--fui-page-bg);
   color: var(--fui-text-2);
   font-family: var(--fui-font-base);
   -webkit-font-smoothing: antialiased;

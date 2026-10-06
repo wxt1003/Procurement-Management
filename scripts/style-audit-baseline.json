@@ -6,20 +6,16 @@
     "radius": 1
   },
   "src/components/LedgerWorkspace.vue": {
-    "important": 9,
-    "color": 70,
-    "legacy-token": 2
+    "important": 8
   },
   "src/components/account/AccountDebtPickerDialog.vue": {
     "font-weight": 7,
     "spacing": 18,
-    "important": 1,
-    "legacy-token": 2
+    "important": 1
   },
   "src/components/account/AccountDepositDialogs.vue": {
     "font-weight": 2,
     "spacing": 3,
-    "legacy-token": 1,
     "important": 9
   },
   "src/components/account/AccountSubnav.vue": {
@@ -27,7 +23,6 @@
   },
   "src/components/account/AccountSummaryMetrics.vue": {
     "spacing": 3,
-    "legacy-token": 14,
     "font-size": 1,
     "color": 1
   },
@@ -45,14 +40,13 @@
   "src/components/attendance/SalarySummaryPrintSheet.vue": {
     "spacing": 13,
     "color": 42,
-    "legacy-token": 6,
+    "legacy-token": 1,
     "font-size": 12,
     "radius": 2,
     "important": 21
   },
   "src/components/common/BaseEntityDialog.vue": {
     "spacing": 2,
-    "legacy-token": 4,
     "color": 1
   },
   "src/components/common/DateRangeFilter.vue": {
@@ -64,9 +58,6 @@
   "src/components/common/FilterTag.vue": {
     "spacing": 1
   },
-  "src/components/common/KpiCard.vue": {
-    "legacy-token": 12
-  },
   "src/components/common/ReversalConfirmModal.vue": {
     "radius": 2,
     "color": 1,
@@ -75,9 +66,6 @@
   "src/components/common/SearchBox.vue": {
     "spacing": 1,
     "color": 3
-  },
-  "src/components/common/StatusPill.vue": {
-    "legacy-token": 16
   },
   "src/components/customer/QuickCustomerDialog.vue": {
     "spacing": 2
@@ -90,7 +78,6 @@
     "color": 10,
     "spacing": 17,
     "font-weight": 6,
-    "legacy-token": 1,
     "important": 2
   },
   "src/components/debt/DebtTxFormModal.vue": {
@@ -106,24 +93,20 @@
   },
   "src/components/debt/LedgerDetailOverview.vue": {
     "spacing": 19,
-    "legacy-token": 42,
     "color": 8,
     "important": 4
   },
   "src/components/debt/LedgerKpiRow.vue": {
     "spacing": 3,
-    "legacy-token": 11,
     "font-size": 1,
     "color": 8
   },
   "src/components/debt/LedgerListPanel.vue": {
     "spacing": 14,
-    "legacy-token": 29,
     "important": 1
   },
   "src/components/debt/LedgerPaymentReminderPanel.vue": {
     "color": 8,
-    "legacy-token": 2,
     "spacing": 2,
     "font-weight": 1
   },
@@ -142,7 +125,6 @@
   },
   "src/components/debt/LedgerToolbar.vue": {
     "important": 5,
-    "legacy-token": 2,
     "spacing": 1
   },
   "src/components/debt/LedgerTransactionPanel.vue": {
@@ -151,21 +133,15 @@
   },
   "src/components/frappe/FbComboboxInput.vue": {
     "spacing": 1,
-    "important": 6,
-    "legacy-token": 17
+    "important": 6
   },
   "src/components/frappe/FbCommandPalette.vue": {
     "color": 1,
-    "legacy-token": 25,
     "spacing": 1
-  },
-  "src/components/frappe/FbSearchSelect.vue": {
-    "legacy-token": 33
   },
   "src/components/goods/GoodsFormModal.vue": {
     "spacing": 12,
     "font-weight": 5,
-    "legacy-token": 11,
     "color": 4,
     "radius": 2
   },
@@ -174,11 +150,9 @@
     "spacing": 7,
     "radius": 5,
     "font-weight": 1,
-    "legacy-token": 13,
     "important": 1
   },
   "src/components/layout/AppTopBar.vue": {
-    "legacy-token": 24,
     "spacing": 6,
     "radius": 1,
     "color": 8,
@@ -186,22 +160,16 @@
   },
   "src/components/layout/DebtTopNav.vue": {
     "spacing": 4,
-    "legacy-token": 14,
     "color": 3
   },
   "src/components/layout/LockScreenOverlay.vue": {
     "color": 39,
-    "legacy-token": 2,
     "radius": 5,
     "spacing": 6,
     "font-size": 2
   },
-  "src/components/layout/Pagination.vue": {
-    "legacy-token": 24
-  },
   "src/components/layout/ProcurementTopNav.vue": {
     "spacing": 5,
-    "legacy-token": 14,
     "color": 3
   },
   "src/components/layout/ThemeSwitcher.vue": {
@@ -209,20 +177,18 @@
     "radius": 2
   },
   "src/components/print/DocPrintSettingsPanel.vue": {
-    "legacy-token": 10,
     "color": 1,
     "spacing": 1
   },
   "src/components/print/doc-print.css": {
     "important": 7,
     "color": 9,
-    "legacy-token": 4
+    "legacy-token": 1
   },
   "src/components/purchase/GoodsPickerModal.vue": {
     "spacing": 1
   },
   "src/components/purchase/PurchaseDetailDrawer.vue": {
-    "legacy-token": 27,
     "spacing": 10,
     "font-size": 1,
     "font-weight": 1,
@@ -235,7 +201,7 @@
   },
   "src/components/quote/QuotePrintSheet.vue": {
     "color": 9,
-    "legacy-token": 3,
+    "legacy-token": 1,
     "font-size": 17,
     "spacing": 14,
     "important": 14
@@ -261,27 +227,19 @@
     "color": 1
   },
   "src/components/settings/DatabaseBackupSection.vue": {
-    "legacy-token": 22,
     "spacing": 4
   },
   "src/components/settings/DatabaseMaintenanceSection.vue": {
-    "legacy-token": 13,
     "spacing": 1
   },
   "src/components/settings/DictionarySection.vue": {
-    "legacy-token": 33,
     "color": 1,
     "spacing": 1
   },
   "src/components/settings/RemoteConnectionSection.vue": {
-    "legacy-token": 41,
     "spacing": 1
   },
-  "src/components/settings/SecurityCodeSection.vue": {
-    "legacy-token": 2
-  },
   "src/components/settings/settings-section.css": {
-    "legacy-token": 14,
     "color": 2,
     "font-weight": 1
   },
@@ -295,7 +253,6 @@
     "important": 1
   },
   "src/components/stock/InventorySettingsPanel.vue": {
-    "legacy-token": 10,
     "color": 1,
     "spacing": 4
   },
@@ -334,7 +291,6 @@
   "src/components/supplier/SupplierFormModal.vue": {
     "font-weight": 2,
     "spacing": 9,
-    "legacy-token": 12,
     "important": 20,
     "radius": 2,
     "color": 5
@@ -342,7 +298,6 @@
   "src/components/user/OrganizationModal.vue": {
     "font-weight": 2,
     "spacing": 4,
-    "legacy-token": 4,
     "color": 2,
     "important": 2
   },
@@ -350,14 +305,12 @@
     "radius": 3,
     "color": 6,
     "font-size": 1,
-    "legacy-token": 3,
     "spacing": 3
   },
   "src/components/user/UserFormModal.vue": {
     "color": 5,
     "font-weight": 2,
-    "spacing": 4,
-    "legacy-token": 4
+    "spacing": 4
   },
   "src/components/user/UserPermissionsModal.vue": {
     "radius": 4,
@@ -365,7 +318,6 @@
     "spacing": 3
   },
   "src/style.css": {
-    "legacy-token": 230,
     "font-size": 2,
     "color": 43,
     "spacing": 19,
@@ -376,19 +328,12 @@
     "important": 151,
     "color": 7
   },
-  "src/styles/app-layout.css": {
-    "legacy-token": 18,
-    "color": 1
-  },
   "src/styles/app-override.css": {
-    "legacy-token": 42,
     "spacing": 2,
-    "color": 19,
     "radius": 1,
     "important": 8
   },
   "src/styles/ledger-shared.css": {
-    "legacy-token": 4,
     "spacing": 1,
     "important": 4
   },
@@ -407,65 +352,53 @@
     "color": 19,
     "font-weight": 6,
     "spacing": 12,
-    "legacy-token": 3,
     "important": 7
   },
   "src/views/GoodsView.vue": {
-    "legacy-token": 2,
     "spacing": 6,
     "font-weight": 1,
     "radius": 1,
-    "color": 2,
+    "color": 1,
     "important": 3
   },
   "src/views/LogView.vue": {
     "spacing": 9,
-    "legacy-token": 7,
     "important": 4,
     "font-weight": 3,
     "color": 6
   },
   "src/views/LoginView.vue": {
     "color": 54,
-    "legacy-token": 13,
     "spacing": 9,
     "font-size": 2,
     "radius": 7
   },
   "src/views/QuoteEditorView.vue": {
     "spacing": 13,
-    "legacy-token": 27,
-    "color": 6,
     "important": 22,
     "font-size": 1
   },
   "src/views/QuoteView.vue": {
-    "color": 3,
-    "legacy-token": 10,
     "spacing": 5,
     "font-weight": 1,
     "important": 5
   },
   "src/views/SettingsView.vue": {
-    "legacy-token": 12,
     "spacing": 2
   },
   "src/views/SetupView.vue": {
     "color": 40,
-    "legacy-token": 6,
     "spacing": 7,
     "font-size": 2,
     "radius": 5
   },
   "src/views/SpecProfileView.vue": {
     "spacing": 8,
-    "legacy-token": 1,
     "font-weight": 4,
     "important": 1,
     "color": 1
   },
   "src/views/StockInboundOrderDetailView.vue": {
-    "legacy-token": 1,
     "spacing": 15,
     "color": 1
   },
@@ -476,38 +409,33 @@
   },
   "src/views/SupplierView.vue": {
     "spacing": 8,
-    "legacy-token": 1,
     "font-weight": 2,
     "color": 3
   },
   "src/views/TodoView.vue": {
-    "color": 3,
-    "legacy-token": 23,
     "font-weight": 3,
     "spacing": 10,
-    "important": 5
+    "important": 5,
+    "color": 2
   },
   "src/views/UserManagementView.vue": {
-    "legacy-token": 1,
     "font-weight": 1,
     "spacing": 7,
     "important": 18,
     "color": 1
   },
   "src/views/debt/CustomerLedgersView.vue": {
-    "color": 2,
-    "legacy-token": 39,
     "spacing": 19,
     "font-size": 4,
     "important": 3,
-    "font-weight": 2
+    "font-weight": 2,
+    "color": 1
   },
   "src/views/debt/CustomerProfileView.vue": {
     "spacing": 14,
     "font-weight": 3
   },
   "src/views/debt/CustomerView.vue": {
-    "legacy-token": 2,
     "font-weight": 5,
     "spacing": 13
   }

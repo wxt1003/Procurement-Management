@@ -3,8 +3,9 @@
    在自己的 .vue 里复制一整套 --fui-* 定义（曾有 13 份），改一个品牌色要改
    13 遍、暗色再改 13 遍，且亮色常漏定义、靠 var() 的内联 fallback 兜底。
 
-   本文件把 --fui-* 收敛成唯一来源，定位与 tokens.css（--pm-* 兼容层）一致：
-   --fui-* 不再是"另一套设计系统"，而是 Aura 的语义别名。
+   本文件是全站唯一的设计 token 来源（DESIGN/DESIGN.md §1）。旧的 variables.css /
+   tokens.css（--color-* / --text-* / --gray-* / --pm-* …）已删除，业务代码一律用 --fui-*；
+   组件里不再重新定义这些名字。--fui-* 是 Aura 的语义别名。
 
    分两层：
    · 品牌色 / 焦点环 / 圆角  → 引用 Aura 的 --p-*，跟着 preset 走；
@@ -13,8 +14,7 @@
    每处 var() 都带字面 fallback：即使 PrimeVue 主题尚未注入或 token 改名，
    也退化到当前观感，不会出现无色元素。
 
-   局部仍自带 --fui-* 定义的组件（CustomerView / TodoView / account-workspace
-   等）优先级更高，不受影响 —— 可逐个 workspace 摘除，迁移是增量的。 */
+   想调整全站中性色（例如改成 Frappe 的纯中性灰），只改本文件的中性色几行即可。 */
 
 :root {
   /* ── 品牌色：映射 Aura primary ramp ──────────────────────────────────
@@ -42,7 +42,7 @@
   --fui-neutral-selected: #EBF3FC;
 
   /* ── 分段控制器 / 滑块底槽背景：工作区已改为白底，凹槽保持浅灰，否则白底上看不出槽 ── */
-  --fui-segmented-bg: var(--gray-50, #F8F8F8);
+  --fui-segmented-bg: #F8F8F8;
 
   /* ── 文本：Aura 只有 text.color / text.mutedColor 两档，--fui-text-2
      没有直接对应，用相邻的 surface.600 插值 ── */
@@ -74,19 +74,6 @@
   --fui-info-bg:        var(--p-blue-50, #eff6ff);
   --fui-info-stroke:    var(--p-blue-200, #bfdbfe);
 
-  /* --fui-status-* 是同一套状态色的历史别名（两种写法在业务里各用了一半） */
-  --fui-status-danger-fg:      var(--fui-danger-fg);
-  --fui-status-danger-bg:      var(--fui-danger-bg);
-  --fui-status-danger-stroke:  var(--fui-danger-stroke);
-  --fui-status-success-fg:     var(--fui-success-fg);
-  --fui-status-success-bg:     var(--fui-success-bg);
-  --fui-status-success-stroke: var(--fui-success-stroke);
-  --fui-status-warning-fg:     var(--fui-warning-fg);
-  --fui-status-warning-bg:     var(--fui-warning-bg);
-  --fui-status-warning-stroke: var(--fui-warning-stroke);
-  --fui-status-info-fg:        var(--fui-info-fg);
-  --fui-status-info-bg:        var(--fui-info-bg);
-  --fui-status-info-stroke:    var(--fui-info-stroke);
 
   /* ── 圆角：按"值相等"映射到 Aura 刻度，不按名字对应 ──────────────────
      Fluent sm/md/lg = 2/4/8px；Aura xs/sm/md/lg = 2/4/6/8px。
@@ -110,8 +97,9 @@
   --fui-dialog-overlay: rgba(0, 0, 0, .32);
 
   /* ── 字体 ── */
-  --fui-font-base:   var(--font-ui, "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
-  --fui-font-number: var(--font-ui, "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
+  --fui-font-base:   "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  /* 数字列：不带西文系统字体，数字和中文同一字族，列宽更稳 */
+  --fui-font-number: "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
 
   /* ── 字号：只有这 7 档（DESIGN/DESIGN.md §3），不随亮暗变化 ── */
   --fui-fs-xs:      11px;
@@ -126,8 +114,8 @@
   --fui-icon-lg: 32px;
   --fui-icon-xl: 40px;
 
-  /* ── 页面底色：工作区底，亮色白 / 暗色 gray-900，跟 variables.css 的 --bg-app 走 ── */
-  --fui-page-bg: var(--bg-app, #FFFFFF);
+  /* ── 页面底色：工作区底 ── */
+  --fui-page-bg: #FFFFFF;
 
   /* ── 全局层级（z-index）。组件内部的局部叠放（1~40）照常写数字；
         跨组件、会和别的浮层比高低的，一律用这里的档位，加新档先在这里排好位置。
@@ -165,6 +153,7 @@
   --fui-stroke-focus-1:   #FFFFFF;
   --fui-info-fg:          #6EB3F7;
 
+  --fui-page-bg: #171717;
   --fui-neutral-bg-1: #242424;
   --fui-neutral-bg-2: #1F1F1F;
   --fui-neutral-bg-3: #141414;

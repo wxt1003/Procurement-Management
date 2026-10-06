@@ -1,5 +1,4 @@
 import { createApp } from 'vue'
-import './styles/tokens.css'
 import './styles/status-colors.css'
 import './styles/fluent-tokens.css'
 import './style.css'

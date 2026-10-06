@@ -157,7 +157,7 @@ const typeRanking = computed(() => {
       <div class="fb-kpi-progress">
         <div
           class="fb-kpi-progress-bar"
-          :style="{ width: `${incomeProgress}%`, backgroundColor: 'var(--fui-status-success-fg, #0E700E)' }"
+          :style="{ width: `${incomeProgress}%`, backgroundColor: 'var(--fui-success-fg, #0E700E)' }"
         ></div>
       </div>
       <div class="kpi-footer">
@@ -184,7 +184,7 @@ const typeRanking = computed(() => {
       <div class="fb-kpi-progress">
         <div
           class="fb-kpi-progress-bar"
-          :style="{ width: `${expenseProgress}%`, backgroundColor: 'var(--fui-status-danger-fg, #BC1010)' }"
+          :style="{ width: `${expenseProgress}%`, backgroundColor: 'var(--fui-danger-fg, #BC1010)' }"
         ></div>
       </div>
       <div class="kpi-footer">
@@ -216,7 +216,7 @@ const typeRanking = computed(() => {
       <div class="fb-kpi-progress">
         <div
           class="fb-kpi-progress-bar"
-          :style="{ width: `${balanceProgress}%`, backgroundColor: props.balance >= 0 ? 'var(--fui-brand, #0F6CBD)' : 'var(--fui-status-danger-fg, #BC1010)' }"
+          :style="{ width: `${balanceProgress}%`, backgroundColor: props.balance >= 0 ? 'var(--fui-brand, #0F6CBD)' : 'var(--fui-danger-fg, #BC1010)' }"
         ></div>
       </div>
       <div class="kpi-footer">
@@ -320,12 +320,12 @@ const typeRanking = computed(() => {
   font-size: var(--fui-fs-base);
 }
 .kpi-icon-wrap.tone-success {
-  background: var(--fui-status-success-bg, #DFF6DD);
-  color: var(--fui-status-success-fg, #0E700E);
+  background: var(--fui-success-bg, #DFF6DD);
+  color: var(--fui-success-fg, #0E700E);
 }
 .kpi-icon-wrap.tone-danger {
-  background: var(--fui-status-danger-bg, #FDF3F4);
-  color: var(--fui-status-danger-fg, #BC1010);
+  background: var(--fui-danger-bg, #FDF3F4);
+  color: var(--fui-danger-fg, #BC1010);
 }
 .kpi-icon-wrap.tone-neutral {
   background: var(--fui-brand-subtle, #EBF3FC);
@@ -352,10 +352,10 @@ const typeRanking = computed(() => {
   text-overflow: ellipsis;
 }
 
-.text-success { color: var(--fui-status-success-fg, #0E700E); }
-.text-danger { color: var(--fui-status-danger-fg, #BC1010); }
+.text-success { color: var(--fui-success-fg, #0E700E); }
+.text-danger { color: var(--fui-danger-fg, #BC1010); }
 .text-primary { color: var(--fui-text-1, #242424); }
-.text-warning { color: var(--fui-status-warning-fg, #835B00); }
+.text-warning { color: var(--fui-warning-fg, #835B00); }
 
 .fb-kpi-trend {
   display: inline-flex;
@@ -371,16 +371,16 @@ const typeRanking = computed(() => {
   letter-spacing: -0.3px;
 }
 .fb-kpi-trend.up {
-  background-color: var(--fui-status-success-bg, #DFF6DD);
-  color: var(--fui-status-success-fg, #0E700E);
+  background-color: var(--fui-success-bg, #DFF6DD);
+  color: var(--fui-success-fg, #0E700E);
 }
 .fb-kpi-trend.down {
-  background-color: var(--fui-status-warning-bg, #FFF4CE);
-  color: var(--fui-status-warning-fg, #835B00);
+  background-color: var(--fui-warning-bg, #FFF4CE);
+  color: var(--fui-warning-fg, #835B00);
 }
 .fb-kpi-trend.danger {
-  background-color: var(--fui-status-danger-bg, #FDF3F4);
-  color: var(--fui-status-danger-fg, #BC1010);
+  background-color: var(--fui-danger-bg, #FDF3F4);
+  color: var(--fui-danger-fg, #BC1010);
 }
 .fb-kpi-trend.neutral {
   background-color: var(--fui-neutral-bg-4, #F0F0F0);
@@ -463,7 +463,7 @@ const typeRanking = computed(() => {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  font-family: var(--font-number);
+  font-family: var(--fui-font-number);
 }
 
 .fb-rank-row:first-child .fb-rank-badge {

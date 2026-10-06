@@ -682,7 +682,7 @@ onMounted(load)
   gap: 14px;
   padding: 0 20px 28px;
   overflow-y: auto;
-  background: var(--bg-app, #F8F8F8);
+  background: var(--fui-page-bg);
   color: var(--fui-text-2);
   font-family: var(--fui-font-base);
   -webkit-font-smoothing: antialiased;
@@ -1250,7 +1250,7 @@ onMounted(load)
 
 .f-header-badge.is-danger {
   background: #FEF2F2;
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
   border: 1px solid #FECACA;
 }
 
@@ -1313,7 +1313,7 @@ onMounted(load)
 }
 
 .f-req {
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
   font-weight: 700;
   margin-left: 1px;
 }
@@ -1326,14 +1326,14 @@ onMounted(load)
   border: 1px solid #FECACA;
   border-radius: var(--fui-radius-md, 4px);
   background: #FEF2F2;
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
   font-size: var(--fui-fs-sm);
   line-height: 17px;
 }
 
 .f-warn-icon {
   flex-shrink: 0;
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
 }
 
 .f-warn-text {
@@ -1343,7 +1343,7 @@ onMounted(load)
 
 .f-err-text {
   display: block;
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
   font-size: var(--fui-fs-sm);
 }
 
@@ -1397,7 +1397,7 @@ onMounted(load)
 
 .f-btn-danger {
   border: 1px solid transparent;
-  background: var(--fui-status-danger-fg, #BC1010);
+  background: var(--fui-danger-fg, #BC1010);
   color: #FFFFFF;
 }
 .f-btn-danger:hover:not(:disabled) {

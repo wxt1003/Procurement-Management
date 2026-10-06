@@ -20,9 +20,9 @@
 | 禁用 | 说明 |
 |---|---|
 | 写死的颜色值 `#xxx` / `rgb()` | 一律用语义 token |
-| `--pm-*`，以及 `variables.css` / `tokens.css` 定义的一切（`--gray-*`、`--color-*`、`--text-primary`、`--radius-md`、`--bg-app`…） | 旧兼容层，仅 token 文件内部引用 |
+| `--pm-*`、`--gray-*`、`--color-*`、`--text-primary`、`--radius-md`、`--bg-app`… | 旧兼容层（原 `variables.css` / `tokens.css`），已删除；`audit:style` 仍认得这些名字，写了会报 |
 | `--p-*`（PrimeVue） | 仅 `fluent-tokens.css` / `primevue.ts` 内部引用 |
-| `--fui-status-*-*` | 与 `--fui-danger-fg` 等重复的别名，统一用短名 |
+| `--fui-status-*-*` | 与 `--fui-danger-fg` 等重复的别名，已删除，统一用短名 |
 | `--fui-colorNeutral…`、`--fui-fontSizeBase…` 等驼峰名，及 `fluent-tokens.css` 未定义的 `--fui-*` | 早期 Fluent 原始名或靠 fallback 兜底，替换为已定义的 kebab 名 |
 
 例外：`status-colors.css` 的单据流程状态色（`--status-pending-*` / `-processing-*` / `-attention-*` 等）暂时允许使用，后续再并入 `--fui-*`。
@@ -136,12 +136,13 @@
 - `npm run audit:style` 按文件、按规则统计违规数，与 `scripts/style-audit-baseline.json` 比较，**任一文件的任一规则数量只许下降**（棘轮）；新文件必须为 0。
   - `npm run audit:style -- --detail <路径片段>`：逐行列出某文件的违规，迁移时照着改。
   - `npm run audit:style -- --update`：迁移减少违规后重写基线，锁定成果。
-  - 不扫描 token 定义文件：`fluent-tokens.css`、`variables.css`、`tokens.css`、`app-typography.css`、`status-colors.css`。
+  - 不扫描 token 定义文件：`fluent-tokens.css`、`app-typography.css`、`status-colors.css`。
+  - 组件 / 页面里不重新定义全局 token；只在本组件内用的私有变量（如 `--fb-select-height`）可以，起个不会和全局撞名的名字。
 - 标准组件 / 模板的活样例放在 `/style-preview`。
 
 ## 待定
 
-- 文字 / 边框 / 次级底色目前取 Aura 的 slate（偏蓝灰），而侧栏等 chrome 用的是 `variables.css` 的中性灰，二者略有色偏。Frappe 原版全中性灰。是否统一为中性灰，需另出 demo 对比后再定。
+- 文字 / 边框 / 次级底色取 Aura 的 slate（偏蓝灰）。2026-10 起全站都走 `fluent-tokens.css`，原先侧栏等 chrome 用的中性灰已一并统一到 slate。Frappe 原版全中性灰；若要改回中性灰，只需改 `fluent-tokens.css` 里中性色、文字、描边那几行，需另出 demo 对比后再定。
 - 暗色模式暂不在本规范范围内。
 
 🆕 = 本规范新增的 token，需要在 `fluent-tokens.css` 中补定义。

@@ -388,7 +388,7 @@ function onUpdateVisible(v: boolean) {
 }
 
 .f-req {
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
   font-weight: 700;
   margin-left: 1px;
 }
@@ -423,7 +423,7 @@ function onUpdateVisible(v: boolean) {
 
 .f-err-text {
   display: block;
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
   font-size: var(--fui-fs-sm);
 }
 .f-err-text.inline-err {
@@ -508,10 +508,10 @@ function onUpdateVisible(v: boolean) {
 }
 .f-icon-btn.delete:hover:not(:disabled) {
   background: #FEF2F2;
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
 }
 .f-icon-btn.check {
-  color: var(--fui-status-success-fg, #0E700E);
+  color: var(--fui-success-fg, #0E700E);
 }
 .f-icon-btn.check:hover:not(:disabled) {
   background: #EDF7ED;

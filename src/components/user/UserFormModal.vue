@@ -503,7 +503,7 @@ function onUpdateVisible(v: boolean) {
 }
 
 .f-req {
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
   font-weight: 700;
   margin-left: 1px;
 }
@@ -513,7 +513,7 @@ function onUpdateVisible(v: boolean) {
 /* Focus States */
 .f-err-text {
   display: block;
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
   font-size: var(--fui-fs-sm);
 }
 
@@ -585,12 +585,12 @@ function onUpdateVisible(v: boolean) {
   border-color: var(--fui-text-3, #616161);
 }
 .f-avatar-btn.remove {
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
   border-color: #FECACA;
 }
 .f-avatar-btn.remove:hover {
   background: #FEF2F2;
-  border-color: var(--fui-status-danger-fg, #BC1010);
+  border-color: var(--fui-danger-fg, #BC1010);
 }
 
 .f-presets-row {

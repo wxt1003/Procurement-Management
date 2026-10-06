@@ -39,21 +39,21 @@ const props = withDefaults(defineProps<{
   --kpi-brand-subtle: var(--fui-brand-subtle, #EBF3FC);
   --kpi-brand-border: var(--fui-brand-border, #B4D6FA);
 
-  --kpi-success-fg: var(--fui-status-success-fg, #0E700E);
-  --kpi-success-bg: var(--fui-status-success-bg, #DFF6DD);
-  --kpi-success-stroke: var(--fui-status-success-stroke, #A8E5A4);
+  --kpi-success-fg: var(--fui-success-fg, #0E700E);
+  --kpi-success-bg: var(--fui-success-bg, #DFF6DD);
+  --kpi-success-stroke: var(--fui-success-stroke, #A8E5A4);
 
-  --kpi-warning-fg: var(--fui-status-warning-fg, #8A6600);
-  --kpi-warning-bg: var(--fui-status-warning-bg, #FFF4CE);
-  --kpi-warning-stroke: var(--fui-status-warning-stroke, #FCE183);
+  --kpi-warning-fg: var(--fui-warning-fg, #8A6600);
+  --kpi-warning-bg: var(--fui-warning-bg, #FFF4CE);
+  --kpi-warning-stroke: var(--fui-warning-stroke, #FCE183);
 
-  --kpi-danger-fg: var(--fui-status-danger-fg, #C42B1C);
-  --kpi-danger-bg: var(--fui-status-danger-bg, #FDF3F4);
-  --kpi-danger-stroke: var(--fui-status-danger-stroke, #F1B2B8);
+  --kpi-danger-fg: var(--fui-danger-fg, #C42B1C);
+  --kpi-danger-bg: var(--fui-danger-bg, #FDF3F4);
+  --kpi-danger-stroke: var(--fui-danger-stroke, #F1B2B8);
 
-  --kpi-info-fg: var(--fui-status-info-fg, #0F6CBD);
-  --kpi-info-bg: var(--fui-status-info-bg, #EBF3FC);
-  --kpi-info-stroke: var(--fui-status-info-stroke, #B4D6FA);
+  --kpi-info-fg: var(--fui-info-fg, #0F6CBD);
+  --kpi-info-bg: var(--fui-info-bg, #EBF3FC);
+  --kpi-info-stroke: var(--fui-info-stroke, #B4D6FA);
 
   min-width: 0;
   box-sizing: border-box;

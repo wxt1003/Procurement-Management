@@ -154,19 +154,19 @@ onMounted(loadRebuildStatus)
 <style scoped src="./settings-section.css"></style>
 <style scoped>
 .danger-section {
-  border-color: var(--status-danger-border, #fecaca);
+  border-color: var(--fui-danger-stroke);
 }
 
 .danger-section:hover {
-  border-color: var(--status-danger-solid, #dc2626);
+  border-color: var(--fui-danger-fg);
 }
 
 .danger-icon {
-  background: var(--status-danger-bg, #fef2f2);
+  background: var(--fui-danger-bg);
 }
 
 .danger-icon i {
-  color: var(--status-danger-solid, #dc2626);
+  color: var(--fui-danger-fg);
 }
 
 .danger-panel {
@@ -175,9 +175,9 @@ onMounted(loadRebuildStatus)
   justify-content: space-between;
   gap: 16px;
   padding: 14px 16px;
-  border: 1px solid var(--status-danger-border, #fecaca);
-  border-radius: var(--radius-md, 8px);
-  background: var(--status-danger-bg, #fff7f7);
+  border: 1px solid var(--fui-danger-stroke);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-danger-bg);
 }
 
 .danger-copy {
@@ -187,13 +187,13 @@ onMounted(loadRebuildStatus)
 .danger-title {
   font-size: var(--fui-fs-md);
   font-weight: 600;
-  color: var(--status-danger-text, #991b1b);
+  color: var(--fui-danger-fg);
 }
 
 .danger-text {
   margin-top: 4px;
   font-size: var(--fui-fs-sm);
-  color: var(--status-danger-text, #7f1d1d);
+  color: var(--fui-danger-fg);
 }
 
 .rebuild-warning {
@@ -201,10 +201,10 @@ onMounted(loadRebuildStatus)
   align-items: flex-start;
   gap: 8px;
   padding: 10px 12px;
-  border: 1px solid var(--status-danger-border, #fecaca);
-  border-radius: var(--radius-md, 8px);
-  background: var(--status-danger-bg, #fef2f2);
-  color: var(--status-danger-text, #991b1b);
+  border: 1px solid var(--fui-danger-stroke);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
   font-size: var(--fui-fs-base);
   line-height: 1.5;
 }

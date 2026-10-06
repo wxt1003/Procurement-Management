@@ -552,8 +552,8 @@ onBeforeUnmount(() => {
   padding: 0 6px;
   border-radius: 999px;
   font-size: var(--fui-fs-xs);
-  background: var(--fui-status-warning-bg, #fffbeb);
-  color: var(--fui-status-warning-fg, #b45309);
+  background: var(--fui-warning-bg, #fffbeb);
+  color: var(--fui-warning-fg, #b45309);
 }
 
 /* ==========================================================================
@@ -632,9 +632,9 @@ onBeforeUnmount(() => {
 }
 
 .fui-header-badge-icon.is-return {
-  background-color: var(--fui-status-danger-bg);
-  color: var(--fui-status-danger-fg);
-  border-color: var(--fui-status-danger-stroke);
+  background-color: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+  border-color: var(--fui-danger-stroke);
 }
 
 .fui-drawer-header-title-block {
@@ -783,7 +783,7 @@ onBeforeUnmount(() => {
 }
 
 .fui-hero-card:has(.is-return-text) {
-  border-left-color: var(--fui-status-danger-fg);
+  border-left-color: var(--fui-danger-fg);
 }
 
 .fui-hero-pills-row {
@@ -812,27 +812,27 @@ onBeforeUnmount(() => {
 }
 
 .fui-status-pill--success {
-  background-color: var(--fui-status-success-bg);
-  color: var(--fui-status-success-fg);
-  border: 1px solid var(--fui-status-success-stroke);
+  background-color: var(--fui-success-bg);
+  color: var(--fui-success-fg);
+  border: 1px solid var(--fui-success-stroke);
 }
 
 .fui-status-pill--warning {
-  background-color: var(--fui-status-warning-bg);
-  color: var(--fui-status-warning-fg);
-  border: 1px solid var(--fui-status-warning-stroke);
+  background-color: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+  border: 1px solid var(--fui-warning-stroke);
 }
 
 .fui-status-pill--danger {
-  background-color: var(--fui-status-danger-bg);
-  color: var(--fui-status-danger-fg);
-  border: 1px solid var(--fui-status-danger-stroke);
+  background-color: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+  border: 1px solid var(--fui-danger-stroke);
 }
 
 .fui-status-pill--info {
-  background-color: var(--fui-status-info-bg);
-  color: var(--fui-status-info-fg);
-  border: 1px solid var(--fui-status-info-stroke);
+  background-color: var(--fui-info-bg);
+  color: var(--fui-info-fg);
+  border: 1px solid var(--fui-info-stroke);
 }
 
 .fui-hero-metrics-grid {
@@ -894,7 +894,7 @@ onBeforeUnmount(() => {
 }
 
 .is-return-text {
-  color: var(--fui-status-danger-fg) !important;
+  color: var(--fui-danger-fg) !important;
 }
 
 /* ── Property Grids ── */
@@ -974,11 +974,11 @@ onBeforeUnmount(() => {
 }
 
 .fui-status-dot--success {
-  background-color: var(--fui-status-success-fg);
+  background-color: var(--fui-success-fg);
 }
 
 .fui-status-dot--warning {
-  background-color: var(--fui-status-warning-fg);
+  background-color: var(--fui-warning-fg);
 }
 
 .fui-method-badge {
@@ -999,9 +999,9 @@ onBeforeUnmount(() => {
 }
 
 .fui-callout--warning {
-  background-color: var(--fui-status-warning-bg);
-  border: 1px solid var(--fui-status-warning-stroke);
-  color: var(--fui-status-warning-fg);
+  background-color: var(--fui-warning-bg);
+  border: 1px solid var(--fui-warning-stroke);
+  color: var(--fui-warning-fg);
 }
 
 .fui-callout-icon {
@@ -1060,7 +1060,7 @@ onBeforeUnmount(() => {
 }
 
 .fui-sys-val--green {
-  color: var(--fui-status-success-fg);
+  color: var(--fui-success-fg);
 }
 
 .fui-sys-val--muted {
@@ -1089,7 +1089,7 @@ onBeforeUnmount(() => {
 }
 
 .fui-btn-link.is-copied {
-  color: var(--fui-status-success-fg);
+  color: var(--fui-success-fg);
 }
 
 .fui-btn-link--primary {
@@ -1179,7 +1179,7 @@ onBeforeUnmount(() => {
 }
 
 .fui-btn-subtle.is-active {
-  color: var(--fui-status-success-fg);
+  color: var(--fui-success-fg);
 }
 
 .fui-btn:disabled {

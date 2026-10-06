@@ -150,10 +150,10 @@ function cycleSort() {
 </template>
 
 <style scoped>
-.pv-empty { padding: 40px; text-align: center; color: var(--text-secondary, #525866); font-family: inherit; font-size: var(--fui-fs-base); display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.pv-empty i { font-size: var(--fui-icon-lg); color: var(--text-tertiary, #868C98); }
-.pv-empty p { margin: 0; font-size: var(--fui-fs-base); font-weight: 600; color: var(--text-primary, #272835); }
-.pv-muted { color: var(--text-tertiary, #868C98); }
+.pv-empty { padding: 40px; text-align: center; color: var(--fui-text-2); font-family: inherit; font-size: var(--fui-fs-base); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pv-empty i { font-size: var(--fui-icon-lg); color: var(--fui-text-3); }
+.pv-empty p { margin: 0; font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
+.pv-muted { color: var(--fui-text-3); }
 
 .ledger-list {
   width: 42%;
@@ -324,20 +324,20 @@ function cycleSort() {
 .ledger-card-customer .ledger-reminder-dot { flex: 0 0 auto; }
 
 .ledger-card-amount { position: absolute; right: 0; bottom: 1px; width: 120px; min-width: 120px; margin-left: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 2px; flex-shrink: 0; text-align: right; }
-.ledger-card-amount-value { width: 100%; font-family: var(--fui-font-number, var(--font-mono)); font-size: var(--fui-fs-xl); line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fui-text-1, #242424); letter-spacing: -.02em; text-align: right; }
+.ledger-card-amount-value { width: 100%; font-family: var(--fui-font-number, var(--fui-font-number)); font-size: var(--fui-fs-xl); line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fui-text-1, #242424); letter-spacing: -.02em; text-align: right; }
 
 .ledger-type-pill {
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--fui-radius-md);
   font-family: inherit;
   font-size: var(--fui-fs-xs);
   font-weight: 500;
 }
-.ledger-type-pill.type-company { color: var(--status-info-text, #1e40af); background: var(--status-info-bg, #eff6ff); }
-.ledger-type-pill.type-individual { color: var(--status-success-solid, #16a34a); background: var(--status-success-bg, #f0fdf4); }
-.ledger-type-pill.type-retail { color: var(--status-warning-text, #b06000); background: var(--status-warning-bg, #fef8eb); }
+.ledger-type-pill.type-company { color: var(--fui-info-fg); background: var(--fui-info-bg); }
+.ledger-type-pill.type-individual { color: var(--fui-success-fg); background: var(--fui-success-bg); }
+.ledger-type-pill.type-retail { color: var(--fui-warning-fg); background: var(--fui-warning-bg); }
 
 .ledger-meta-chip {
   display: inline-flex;
@@ -350,14 +350,14 @@ function cycleSort() {
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--text-secondary, #525866);
+  color: var(--fui-text-2);
   font-family: inherit;
   font-size: var(--fui-fs-sm);
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ledger-meta-chip i { flex: 0 0 auto; font-size: var(--fui-fs-sm); color: var(--text-tertiary, #868C98); }
+.ledger-meta-chip i { flex: 0 0 auto; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 button.ledger-meta-chip { cursor: pointer; transition: all .15s ease; }
 button.ledger-meta-chip:hover { border-color: transparent; background: transparent; color: var(--fui-brand, #0F6CBD); }
 button.ledger-meta-chip .ledger-copy-icon { margin-left: 2px; font-size: var(--fui-fs-sm); opacity: .55; }
@@ -369,15 +369,15 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--fui-brand, #0F6CB
   gap: 5px;
   margin-left: auto;
   padding: 3px 10px;
-  border-radius: var(--radius-pill, 9999px);
+  border-radius: var(--fui-radius-full);
   font-family: inherit;
   font-size: var(--fui-fs-xs);
   font-weight: 500;
   white-space: nowrap;
 }
 .ledger-status-pill span { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
-.ledger-status-pill.active { background: var(--status-warning-bg, #fef8eb); color: var(--status-warning-text, #b06000); border: 1px solid var(--status-warning-border, #f9e2af); }
-.ledger-status-pill.muted { background: var(--color-canvas-soft, #f4efe9); color: var(--color-body-mid, #525252); border: 1px solid var(--color-border-subtle, #eae5d9); }
+.ledger-status-pill.active { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border: 1px solid var(--fui-warning-stroke); }
+.ledger-status-pill.muted { background: var(--fui-neutral-bg-2); color: var(--fui-text-3); border: 1px solid var(--fui-stroke-2); }
 
 /* 待办角标 —— 让用户在列表里就能看出哪个地址欠一笔同步，不用去翻工具栏浮层 */
 .ledger-reminder-pill {
@@ -387,7 +387,7 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--fui-brand, #0F6CB
   flex: 0 0 auto;
   padding: 2px 7px;
   border: 1px solid var(--fui-danger-stroke, #F8B6BC);
-  border-radius: var(--radius-pill, 9999px);
+  border-radius: var(--fui-radius-full);
   background: var(--fui-danger-bg, #FDF3F4);
   color: var(--fui-danger-fg, #BC1010);
   font-size: var(--fui-fs-xs);
@@ -401,9 +401,9 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--fui-brand, #0F6CB
   background: currentColor;
 }
 
-.ledger-customer-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--radius-pill, 9999px);
+.ledger-customer-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--fui-radius-full);
                         font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap; }
-.ledger-customer-pill.inactive { background: var(--status-danger-bg, #fef2f2); color: var(--status-danger-solid, #dc2626); }
+.ledger-customer-pill.inactive { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 .ledger-customer-pill i { font-size: var(--fui-fs-sm); }
 
 .ledger-card-contact {
@@ -414,14 +414,14 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--fui-brand, #0F6CB
   min-width: 0;
   margin-top: 8px;
   padding-top: 7px;
-  border-top: 1px solid var(--color-border-subtle, #eae5d9);
+  border-top: 1px solid var(--fui-stroke-2);
 }
 .ledger-contact-source {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 3px 7px;
-  border-radius: var(--radius-sm, 5px);
+  border-radius: var(--fui-radius-md);
   background: var(--fui-brand-subtle, #EBF3FC);
   color: var(--fui-brand, #0F6CBD);
   font-size: var(--fui-fs-sm);
@@ -429,13 +429,13 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--fui-brand, #0F6CB
   white-space: nowrap;
 }
 .ledger-contact-source i { font-size: var(--fui-fs-sm); }
-.ledger-card-contact.inherited .ledger-contact-source { background: var(--color-canvas-soft, #f4efe9); color: var(--color-body-mid, #525252); }
+.ledger-card-contact.inherited .ledger-contact-source { background: var(--fui-neutral-bg-2); color: var(--fui-text-3); }
 .ledger-contact-values { min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; overflow: hidden; }
-.ledger-contact-empty { color: var(--color-ink-faint, #64748B); font-size: var(--fui-fs-sm); white-space: nowrap; }
+.ledger-contact-empty { color: var(--fui-text-3); font-size: var(--fui-fs-sm); white-space: nowrap; }
 
 /* Number utilities (scoped) */
-.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; }
-.num-debt { color: var(--status-danger-solid, #dc2626); }
+.num { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-weight: 600; }
+.num-debt { color: var(--fui-danger-fg); }
 .num-credit { color: var(--fui-brand, #0F6CBD); }
 
 @media (max-width: 1180px) {

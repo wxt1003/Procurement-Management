@@ -638,7 +638,6 @@ onMounted(() => {
 
 
   /* ── Fluent 2 Elevation & Shadows (参照 LogView.vue) ── */
-  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08);
 
   /* ── Fluent 2 Radii Ramp ── */
 
@@ -647,7 +646,7 @@ onMounted(() => {
   height: 100%;
   overflow: auto;
   padding: 0 20px 24px;
-  background: var(--bg-app, #F8F8F8);
+  background: var(--fui-page-bg);
   color: var(--fui-text-1);
   font-family: var(--fui-font-base);
   box-sizing: border-box;
@@ -744,7 +743,7 @@ onMounted(() => {
 }
 
 .stat-value.danger {
-  color: var(--fui-status-danger-fg);
+  color: var(--fui-danger-fg);
 }
 
 .stat-divider {
@@ -931,8 +930,8 @@ onMounted(() => {
 }
 
 .is-done .column-header i {
-  background: var(--fui-status-success-bg);
-  color: var(--fui-status-success-fg);
+  background: var(--fui-success-bg);
+  color: var(--fui-success-fg);
 }
 
 .column-header b {
@@ -955,8 +954,8 @@ onMounted(() => {
 }
 
 .is-done .column-header b {
-  background: var(--fui-status-success-bg);
-  color: var(--fui-status-success-fg);
+  background: var(--fui-success-bg);
+  color: var(--fui-success-fg);
 }
 
 .column-add,
@@ -1035,15 +1034,15 @@ onMounted(() => {
 }
 
 .task-card.priority-high::before {
-  background: var(--fui-status-danger-fg);
+  background: var(--fui-danger-fg);
 }
 
 .task-card.priority-medium::before {
-  background: var(--fui-status-warning-fg);
+  background: var(--fui-warning-fg);
 }
 
 .task-card.priority-low::before {
-  background: var(--fui-status-success-fg);
+  background: var(--fui-success-fg);
 }
 
 .task-card:hover {
@@ -1058,8 +1057,8 @@ onMounted(() => {
 }
 
 .task-card.overdue {
-  border-color: var(--fui-status-danger-stroke);
-  background: var(--fui-status-danger-bg);
+  border-color: var(--fui-danger-stroke);
+  background: var(--fui-danger-bg);
 }
 
 .task-card-top {
@@ -1083,21 +1082,21 @@ onMounted(() => {
 }
 
 .priority-high {
-  background: var(--fui-status-danger-bg);
-  color: var(--fui-status-danger-fg);
-  border-color: var(--fui-status-danger-stroke);
+  background: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+  border-color: var(--fui-danger-stroke);
 }
 
 .priority-medium {
-  background: var(--fui-status-warning-bg);
-  color: var(--fui-status-warning-fg);
-  border-color: var(--fui-status-warning-stroke);
+  background: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+  border-color: var(--fui-warning-stroke);
 }
 
 .priority-low {
-  background: var(--fui-status-success-bg);
-  color: var(--fui-status-success-fg);
-  border-color: var(--fui-status-success-stroke);
+  background: var(--fui-success-bg);
+  color: var(--fui-success-fg);
+  border-color: var(--fui-success-stroke);
 }
 
 .task-card h3 {
@@ -1146,7 +1145,7 @@ onMounted(() => {
 }
 
 .task-meta .danger {
-  color: var(--fui-status-danger-fg);
+  color: var(--fui-danger-fg);
   font-weight: 600;
 }
 
@@ -1273,7 +1272,7 @@ onMounted(() => {
 }
 
 .f-req {
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
   font-weight: 700;
   margin-left: 1px;
 }
@@ -1343,7 +1342,7 @@ onMounted(() => {
 .f-btn-danger {
   border: 1px solid transparent;
   background: transparent;
-  color: var(--fui-status-danger-fg, #BC1010);
+  color: var(--fui-danger-fg, #BC1010);
   padding: 0 10px;
 }
 .f-btn-danger:hover:not(:disabled) {

@@ -175,7 +175,7 @@ function adjustmentText(value: number) {
 .report-overview { display: grid; grid-template-columns: .8fr 1.15fr 1.35fr 1.2fr; gap: 9px; margin: 14px 0; }
 .report-overview article { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid #dbe4f0; border-radius: 6px; background: #f8fafc; }
 .report-overview span { color: #64748b; font-size: 8px; font-weight: 500; }
-.report-overview strong { color: #1e293b; font-size: 13px; font-weight: 600; font-family: var(--font-number); font-variant-numeric: tabular-nums; }
+.report-overview strong { color: #1e293b; font-size: 13px; font-weight: 600; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .report-overview small { color: #94a3b8; font-size: 7px; }
 .report-overview .overview-adjustment { border-color: #fde68a; background: #fffbeb; }
 .report-overview .overview-adjustment strong { color: #a16207; font-size: 11px; }
@@ -188,18 +188,18 @@ function adjustmentText(value: number) {
 .salary-report-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
 .salary-report-table thead { display: table-header-group; }
 .salary-report-table tfoot { display: table-footer-group; }
-.salary-report-table tfoot td { padding: 8px 4px; background: #eef3f8; color: #1e3a5f; font-weight: 600; font-family: var(--font-number); }
+.salary-report-table tfoot td { padding: 8px 4px; background: #eef3f8; color: #1e3a5f; font-weight: 600; font-family: var(--fui-font-number); }
 .salary-report-table .col-index { width: 34px; }
 .salary-report-table .col-name { width: 72px; }
 .salary-report-table .col-payable { width: 88px; }
 .cell-index { color: #94a3b8 !important; }
 .cell-name { color: #1e293b !important; text-align: left !important; }
 .cell-name strong { font-size: 8.5px; font-weight: 600; }
-.cell-money { color: #334155 !important; font-family: var(--font-number); font-variant-numeric: tabular-nums; }
-.cell-adjustment { font-weight: 600; font-family: var(--font-number); font-variant-numeric: tabular-nums; }
+.cell-money { color: #334155 !important; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.cell-adjustment { font-weight: 600; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .cell-adjustment.plus { color: #15803d; }
 .cell-adjustment.minus { color: #dc2626; }
-.cell-payable { background: #eff6ff !important; color: #1d4ed8 !important; font-weight: 600; font-family: var(--font-number); font-variant-numeric: tabular-nums; }
+.cell-payable { background: #eff6ff !important; color: #1d4ed8 !important; font-weight: 600; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .empty-row { height: 90px; color: #94a3b8 !important; }
 .report-footer { display: flex; align-items: center; gap: 18px; margin-top: 13px; padding-top: 9px; border-top: 1px solid #dbe3ec; color: #94a3b8; font-size: 7px; }
 .report-footer span:nth-child(2) { flex: 1; text-align: center; }

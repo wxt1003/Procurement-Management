@@ -46,8 +46,8 @@ export const FLUENT_PRIMARY_RAMP = {
 
 /* 中性 surface ramp 说明：
    · light：保留 Aura 默认 slate（文字/边框/选中语义都由 Aura 原样提供，对比度正确）；
-   · dark：覆盖为业务灰阶，让 PrimeVue 浮层/输入/表格在暗色下与页面 chrome（variables.css
-     的 .dark 表面）同色系，避免出现“深蓝黑面板镶在暖灰壳里”的割裂。
+   · dark：覆盖为业务灰阶，让 PrimeVue 浮层/输入/表格在暗色下与页面 chrome（fluent-tokens.css
+     的暗色中性色）同色系，避免出现“深蓝黑面板镶在暖灰壳里”的割裂。
 
    ⚠ ramp 方向：surface.0 最浅、surface.950 最深，**亮暗两个 colorScheme 一致**。
    Aura 不是靠反转 ramp 来做暗色的，而是靠在暗色里取不同的档位，例如：

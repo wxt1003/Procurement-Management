@@ -614,7 +614,7 @@ onBeforeUnmount(() => {
 }
 
 .status-version {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--fui-font-number);
   font-size: var(--fui-fs-xs);
   color: var(--sb-version);
   margin-left: auto;
@@ -623,20 +623,20 @@ onBeforeUnmount(() => {
 
 /* ── 暗色模式：与标题栏/工作区同一套灰阶（--surface / --border / --text-*） ── */
 .dark .sidebar {
-  --sb-bg: var(--surface, #1C1C1C);
-  --sb-border: var(--border, #282828);
+  --sb-bg: var(--fui-neutral-bg-1);
+  --sb-border: var(--fui-stroke-2);
   --sb-scrollbar: #383838;
-  --sb-section-title: var(--text-tertiary, #8E8E8E);
-  --sb-item-text: var(--text-secondary, #BDBDBD);
-  --sb-item-hover-bg: var(--surface-hover, #282828);
-  --sb-item-hover-text: var(--text-primary, #F3F3F3);
-  --sb-icon: var(--text-tertiary, #8E8E8E);
-  --sb-row-hover-bg: var(--surface-hover, #282828);
+  --sb-section-title: var(--fui-text-3);
+  --sb-item-text: var(--fui-text-2);
+  --sb-item-hover-bg: var(--fui-neutral-bg-3);
+  --sb-item-hover-text: var(--fui-text-1);
+  --sb-icon: var(--fui-text-3);
+  --sb-row-hover-bg: var(--fui-neutral-bg-3);
   --sb-avatar-bg: #2E2E2E;
-  --sb-avatar-text: var(--text-secondary, #BDBDBD);
-  --sb-text-strong: var(--text-primary, #F3F3F3);
-  --sb-text-muted: var(--text-tertiary, #8E8E8E);
-  --sb-trigger-hover-bg: var(--surface-active, #383838);
+  --sb-avatar-text: var(--fui-text-2);
+  --sb-text-strong: var(--fui-text-1);
+  --sb-text-muted: var(--fui-text-3);
+  --sb-trigger-hover-bg: var(--fui-neutral-bg-4);
   --sb-popover-bg: #242424;
   --sb-popover-border: #383838;
   --sb-popover-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);

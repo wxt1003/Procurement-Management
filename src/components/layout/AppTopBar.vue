@@ -189,8 +189,8 @@ const currentDateDisplay = computed(() => {
 <style scoped>
 .topbar {
   height: 42px;
-  background: var(--surface, #FFFFFF);
-  border-bottom: 1px solid var(--border, #ECEEF1);
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -220,7 +220,7 @@ const currentDateDisplay = computed(() => {
 }
 
 .page-icon {
-  color: var(--text-tertiary, #8B8F96);
+  color: var(--fui-text-3);
   flex-shrink: 0;
 }
 
@@ -247,7 +247,7 @@ const currentDateDisplay = computed(() => {
 
 .crumb-sep {
   margin: 0 5px;
-  color: var(--text-tertiary, #B0B4BA);
+  color: var(--fui-text-3);
   flex-shrink: 0;
 }
 
@@ -255,7 +255,7 @@ const currentDateDisplay = computed(() => {
 .crumb-link {
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--text-secondary, #5F6368);
+  color: var(--fui-text-2);
   font-weight: 400;
 }
 
@@ -271,12 +271,12 @@ const currentDateDisplay = computed(() => {
 }
 
 .crumb-link:hover {
-  background: var(--surface-hover, #F0F0F0);
-  color: var(--text-primary, #1A1A1A);
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-1);
 }
 
 .crumb.is-current .crumb-text {
-  color: var(--text-primary, #1A1A1A);
+  color: var(--fui-text-1);
   font-weight: 500;
 }
 
@@ -295,10 +295,10 @@ const currentDateDisplay = computed(() => {
   width: 100%;
   height: 28px;
   padding: 0 6px 0 10px;
-  border: 1px solid var(--border, #E5E7EB);
+  border: 1px solid var(--fui-stroke-2);
   border-radius: 6px;
-  background: var(--surface-subtle, #F7F7F8);
-  color: var(--text-tertiary, #8B8F96);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-3);
   font: inherit;
   font-size: var(--fui-fs-sm);
   text-align: left;
@@ -307,8 +307,8 @@ const currentDateDisplay = computed(() => {
 }
 
 .topbar-search:hover {
-  border-color: var(--border-strong, #D0D3D8);
-  background: var(--surface, #FFFFFF);
+  border-color: var(--fui-stroke-1);
+  background: var(--fui-neutral-bg-1);
 }
 
 .search-icon {
@@ -326,10 +326,10 @@ const currentDateDisplay = computed(() => {
 .search-kbd {
   flex-shrink: 0;
   padding: 1px 5px;
-  border: 1px solid var(--border, #E5E7EB);
+  border: 1px solid var(--fui-stroke-2);
   border-radius: 4px;
-  background: var(--surface, #FFFFFF);
-  color: var(--text-secondary, #5F6368);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
   font-family: inherit;
   font-size: var(--fui-fs-xs);
   line-height: 16px;
@@ -355,15 +355,15 @@ const currentDateDisplay = computed(() => {
   font-size: var(--fui-fs-sm);
   font-weight: 400;
   white-space: nowrap;
-  color: var(--text-secondary, #5F6368);
+  color: var(--fui-text-2);
 }
 
 .pill-icon {
-  color: var(--text-tertiary, #9CA0A7);
+  color: var(--fui-text-3);
 }
 
 .topbar-pill.is-connected {
-  color: var(--text-secondary, #5F6368);
+  color: var(--fui-text-2);
 }
 
 .live-dot {
@@ -389,7 +389,7 @@ const currentDateDisplay = computed(() => {
 .topbar-sep {
   width: 1px;
   height: 14px;
-  background: var(--border, #E5E7EB);
+  background: var(--fui-stroke-2);
 }
 
 /* ── Window Controls ── */
@@ -409,7 +409,7 @@ const currentDateDisplay = computed(() => {
   justify-content: center;
   border: none;
   background: transparent;
-  color: var(--text-secondary, #5F6368);
+  color: var(--fui-text-2);
   cursor: pointer;
   outline: none;
   transition: background 100ms ease, color 100ms ease;
@@ -417,12 +417,12 @@ const currentDateDisplay = computed(() => {
 }
 
 .win-btn:hover {
-  background: var(--surface-hover, #F0F0F0);
-  color: var(--text-primary, #1A1A1A);
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-1);
 }
 
 .win-btn:active {
-  background: var(--surface-active, #E5E5E5);
+  background: var(--fui-neutral-bg-4);
 }
 
 .win-btn--close:hover {

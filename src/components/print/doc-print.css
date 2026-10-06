@@ -45,7 +45,7 @@
 }
 /* 每一联单独一页 */
 .dp-page + .dp-page { break-before: page; page-break-before: always; }
-.dp-num { font-family: var(--font-number, 'Segoe UI', sans-serif); font-variant-numeric: tabular-nums; }
+.dp-num { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 
 /* ── 抬头：左公司、右单据名 ── */
 .dp-head {
@@ -113,7 +113,7 @@
 .dp-table thead { display: table-header-group; }
 .dp-table tr { break-inside: avoid; page-break-inside: avoid; }
 .dp-table .c { text-align: center; }
-.dp-table .r { text-align: right; font-family: var(--font-number, 'Segoe UI', sans-serif); font-variant-numeric: tabular-nums; }
+.dp-table .r { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .dp-table .wrap { white-space: normal; line-height: 1.35; padding-top: 1mm; padding-bottom: 1mm; }
 .dp-table tfoot td { border-bottom: 1px solid var(--dp-rule-strong); font-weight: 600; }
 .dp-table .muted { color: var(--dp-ink-3); }
@@ -130,7 +130,7 @@
 }
 .dp-words { color: var(--dp-ink-2); }
 .dp-words b { color: var(--dp-ink); font-weight: 600; letter-spacing: 0.05em; }
-.dp-sum { min-width: 55mm; font-family: var(--font-number, 'Segoe UI', sans-serif); font-variant-numeric: tabular-nums; }
+.dp-sum { min-width: 55mm; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .dp-sum-row { display: flex; justify-content: space-between; gap: 6mm; padding: 0.4mm 0; }
 .dp-sum-row.is-grand {
   margin-top: 1mm;

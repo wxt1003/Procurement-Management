@@ -192,10 +192,10 @@ onBeforeUnmount(() => {
 .fb-palette-modal {
   width: 560px;
   max-width: 92vw;
-  background-color: var(--surface, #FFFFFF);
-  border: 1px solid var(--border-strong, #E2E2E2);
-  border-radius: var(--radius-lg, 8px);
-  box-shadow: var(--shadow-lg, 0 12px 28px rgba(0, 0, 0, 0.15));
+  background-color: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-lg);
+  box-shadow: var(--fui-shadow-flyout);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -211,14 +211,14 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--border, #EDEDED);
+  border-bottom: 1px solid var(--fui-stroke-2);
   gap: 10px;
-  background-color: var(--surface, #FFFFFF);
+  background-color: var(--fui-neutral-bg-1);
 }
 
 .fb-palette-search-icon {
   font-size: var(--fui-fs-xl);
-  color: var(--text-faint, #999999);
+  color: var(--fui-text-3);
 }
 
 .fb-palette-input {
@@ -227,21 +227,21 @@ onBeforeUnmount(() => {
   outline: none;
   background: transparent;
   font-size: var(--fui-fs-base);
-  color: var(--text, #282828);
+  color: var(--fui-text-1);
 }
 
 .fb-palette-input::placeholder {
-  color: var(--text-faint, #999999);
+  color: var(--fui-text-3);
 }
 
 .fb-kbd {
   font-size: var(--fui-fs-sm);
-  font-family: var(--font-base);
-  background-color: var(--surface-subtle, #FBFBFB);
-  border: 1px solid var(--border-strong, #E2E2E2);
-  border-radius: var(--radius-sm, 4px);
+  font-family: var(--fui-font-base);
+  background-color: var(--fui-neutral-bg-2);
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
   padding: 2px 6px;
-  color: var(--text-faint, #999999);
+  color: var(--fui-text-3);
   line-height: 14px;
 }
 
@@ -256,18 +256,18 @@ onBeforeUnmount(() => {
 
 .fb-palette-item {
   padding: 8px 12px;
-  border-radius: var(--radius-md, 6px);
+  border-radius: var(--fui-radius-md);
   display: flex;
   align-items: center;
   justify-content: space-between;
   cursor: pointer;
   font-size: var(--fui-fs-base);
-  color: var(--text, #282828);
-  transition: background-color var(--transition-fast, 100ms ease);
+  color: var(--fui-text-1);
+  transition: background-color 100ms ease;
 }
 
 .fb-palette-item.is-selected {
-  background-color: var(--surface-hover, #F3F3F3);
+  background-color: var(--fui-neutral-bg-3);
 }
 
 .fb-palette-item-left {
@@ -278,23 +278,23 @@ onBeforeUnmount(() => {
 
 .fb-palette-item-left i {
   font-size: var(--fui-fs-lg);
-  color: var(--text-muted, #7C7C7C);
+  color: var(--fui-text-2);
 }
 
 .fb-palette-badge {
   font-size: var(--fui-fs-sm);
-  font-family: var(--font-base);
+  font-family: var(--fui-font-base);
   padding: 1px 6px;
-  border-radius: var(--radius-sm, 4px);
-  background-color: var(--surface-subtle, #FBFBFB);
-  border: 1px solid var(--border, #EDEDED);
-  color: var(--text-faint, #999999);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-2);
+  border: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-3);
 }
 
 .fb-palette-empty {
   padding: 24px;
   text-align: center;
   font-size: var(--fui-fs-sm);
-  color: var(--text-faint, #999999);
+  color: var(--fui-text-3);
 }
 </style>

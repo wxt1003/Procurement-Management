@@ -734,8 +734,6 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 
   /* Feather-light clean elevation */
 
-  --fui-radius-sm: 4px;
-  --fui-radius-md: 6px;
 
 
   flex: 1;
@@ -745,7 +743,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   gap: 14px;
   padding: 0 20px 24px;
   overflow: hidden;
-  background-color: var(--bg-app, #F8F8F8);
+  background-color: var(--fui-page-bg);
   color: var(--fui-text-2);
   font-family: var(--fui-font-base);
   -webkit-font-smoothing: antialiased;

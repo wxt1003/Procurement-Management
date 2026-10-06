@@ -986,7 +986,7 @@ function txDescription(tx: DebtTransaction): string {
 }
 .address-card:hover {
   border-color: var(--fui-brand-border);
-  box-shadow: var(--fui-shadow-hover, 0 3px 8px rgba(0, 0, 0, 0.05));
+  box-shadow: var(--fui-shadow-flyout);
   transform: translateY(-1px);
 }
 .address-card.is-active {

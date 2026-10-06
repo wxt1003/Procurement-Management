@@ -378,33 +378,34 @@ onBeforeUnmount(() => {
 .fb-search-select {
   position: relative;
   width: 100%;
-  font-family: var(--font-base);
+  font-family: var(--fui-font-base);
   font-size: var(--fui-fs-sm);
   user-select: none;
 }
 
 .fb-search-select-trigger {
-  height: var(--control-height, 32px);
+  /* 默认 32px；放在紧凑的筛选栏里时由外层设 --fb-select-height（如进货页筛选栏 28px） */
+  height: var(--fb-select-height, 32px);
   padding: 0 8px;
-  border: 1px solid var(--border-strong, #E2E2E2);
-  border-radius: var(--radius-md, 4px);
-  background-color: var(--surface, #FFFFFF);
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-1);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   cursor: pointer;
   box-sizing: border-box;
-  transition: border-color var(--transition-fast, 100ms ease);
+  transition: border-color 100ms ease;
 }
 
 .fb-search-select:hover:not(.is-disabled) .fb-search-select-trigger {
-  border-color: var(--border-focus, #525252);
+  border-color: var(--fui-stroke-focus-1);
 }
 
 .fb-search-select.is-open .fb-search-select-trigger,
 .fb-search-select-trigger:focus-visible {
-  border-color: var(--primary-bg, #0F6CBD);
+  border-color: var(--fui-brand);
   box-shadow: none;
   outline: none;
 }
@@ -415,7 +416,7 @@ onBeforeUnmount(() => {
 }
 
 .fb-search-select-value {
-  color: var(--text, #171717);
+  color: var(--fui-text-1);
   font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
@@ -423,7 +424,7 @@ onBeforeUnmount(() => {
 }
 
 .fb-search-select-placeholder {
-  color: var(--text-faint, #999999);
+  color: var(--fui-text-3);
   font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
@@ -442,22 +443,22 @@ onBeforeUnmount(() => {
   background: transparent;
   padding: 2px;
   font-size: var(--fui-fs-sm);
-  color: var(--text-faint, #999999);
+  color: var(--fui-text-3);
   cursor: pointer;
   display: flex;
   align-items: center;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--fui-radius-md);
 }
 
 .fb-search-select-clear:hover {
-  color: var(--text, #171717);
-  background: var(--surface-hover, #F3F3F3);
+  color: var(--fui-text-1);
+  background: var(--fui-neutral-bg-3);
 }
 
 .fb-search-select-arrow {
   font-size: var(--fui-fs-sm);
-  color: var(--text-muted, #7C7C7C);
-  transition: transform var(--transition-fast, 100ms ease);
+  color: var(--fui-text-2);
+  transition: transform 100ms ease;
 }
 
 .fb-search-select-arrow.is-reversed {
@@ -471,12 +472,12 @@ onBeforeUnmount(() => {
   right: 0;
   z-index: var(--fui-z-drawer);
   /* 面板 Teleport 到 body，拿不到触发器那边的字体，这里得自己声明一次 */
-  font-family: var(--fui-font-base, var(--font-base));
+  font-family: var(--fui-font-base, var(--fui-font-base));
   font-size: var(--fui-fs-sm);
-  background-color: var(--surface, #FFFFFF);
-  border: 1px solid var(--border-strong, #E2E2E2);
-  border-radius: var(--radius-md, 6px);
-  box-shadow: var(--shadow-lg, 0 8px 24px rgba(0,0,0,0.12));
+  background-color: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-lg);
+  box-shadow: var(--fui-shadow-flyout);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -487,13 +488,13 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   padding: 6px 8px;
-  border-bottom: 1px solid var(--border, #F0F0F0);
-  background-color: var(--surface-subtle, #FAFAFA);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  background-color: var(--fui-neutral-bg-2);
 }
 
 .fb-search-select-filter-icon {
   font-size: var(--fui-fs-base);
-  color: var(--text-faint, #999999);
+  color: var(--fui-text-3);
 }
 
 .fb-search-select-filter-input {
@@ -503,7 +504,7 @@ onBeforeUnmount(() => {
   background: transparent;
   font-size: var(--fui-fs-sm);
   font-weight: 400;
-  color: var(--text, #171717);
+  color: var(--fui-text-1);
   padding: 0;
 }
 
@@ -512,7 +513,7 @@ onBeforeUnmount(() => {
   background: transparent;
   padding: 2px;
   font-size: var(--fui-fs-xs);
-  color: var(--text-faint, #999999);
+  color: var(--fui-text-3);
   cursor: pointer;
 }
 
@@ -531,13 +532,13 @@ onBeforeUnmount(() => {
   cursor: pointer;
   font-size: var(--fui-fs-sm);
   font-weight: 400;
-  color: var(--text, #171717);
-  transition: background-color var(--transition-fast, 80ms ease);
+  color: var(--fui-text-1);
+  transition: background-color 100ms ease;
 }
 
 .fb-search-select-option.is-highlighted,
 .fb-search-select-option:hover {
-  background-color: var(--surface-hover, #F5F5F5);
+  background-color: var(--fui-neutral-bg-3);
 }
 
 /*
@@ -569,7 +570,7 @@ onBeforeUnmount(() => {
 
 .fb-search-select-opt-sub {
   font-size: var(--fui-fs-xs);
-  color: var(--text-faint, #999999);
+  color: var(--fui-text-3);
 }
 
 /* 两行：主行 label、副行 subtext，对勾占右侧两行居中 */
@@ -600,7 +601,7 @@ onBeforeUnmount(() => {
   padding: 16px 12px;
   text-align: center;
   font-size: var(--fui-fs-sm);
-  color: var(--text-faint, #999999);
+  color: var(--fui-text-3);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -609,11 +610,11 @@ onBeforeUnmount(() => {
 
 .fb-search-select-custom-hint {
   font-size: var(--fui-fs-xs);
-  color: var(--text-muted, #7C7C7C);
+  color: var(--fui-text-2);
 }
 
 .fb-search-select-custom-val {
   font-size: var(--fui-fs-sm);
-  color: var(--primary-bg, #0F6CBD);
+  color: var(--fui-brand);
 }
 </style>

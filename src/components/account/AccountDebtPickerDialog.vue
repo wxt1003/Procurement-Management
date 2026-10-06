@@ -719,7 +719,7 @@ async function moveSelection(delta: number) {
 }
 
 .dbp-amount {
-  font-family: var(--fui-font-number, var(--font-number));
+  font-family: var(--fui-font-number, var(--fui-font-number));
   font-size: var(--fui-fs-md);
   font-weight: 700;
   line-height: 19px;
@@ -944,7 +944,7 @@ async function moveSelection(delta: number) {
 }
 
 .dbp-footer-amount strong {
-  font-family: var(--fui-font-number, var(--font-number));
+  font-family: var(--fui-font-number, var(--fui-font-number));
   font-variant-numeric: tabular-nums;
   font-weight: 650;
   color: var(--fui-text-1, #334155);

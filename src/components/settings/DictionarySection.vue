@@ -250,17 +250,17 @@ onMounted(load)
   gap: 6px;
   height: 34px;
   padding: 0 6px 0 4px;
-  border: 1px solid var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 8px);
-  background: var(--color-canvas-card, #fff);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
   font-size: var(--fui-fs-base);
-  color: var(--color-ink, #201515);
+  color: var(--fui-text-1);
   transition: all .15s;
 }
 
 .method-item:hover {
-  border-color: var(--color-primary, #ff4f00);
-  background: var(--color-primary-soft, #fff3ec);
+  border-color: var(--fui-brand);
+  background: var(--fui-brand-subtle);
 }
 
 /* 拖动手柄：默认淡一点，hover 到胶囊上才明显，避免一排胶囊显得很吵 */
@@ -269,9 +269,9 @@ onMounted(load)
   width: 20px;
   height: 22px;
   border: none;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--fui-radius-md);
   background: transparent;
-  color: var(--color-ink-faint, #64748B);
+  color: var(--fui-text-3);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -281,7 +281,7 @@ onMounted(load)
   flex-shrink: 0;
 }
 
-.method-item:hover .method-drag { opacity: 1; color: var(--color-primary, #ff4f00); }
+.method-item:hover .method-drag { opacity: 1; color: var(--fui-brand); }
 
 .method-drag:active { cursor: grabbing; }
 
@@ -292,8 +292,8 @@ onMounted(load)
 .method-ghost {
   opacity: .4;
   border-style: dashed;
-  border-color: var(--color-primary, #ff4f00);
-  background: var(--color-primary-soft, #fff3ec);
+  border-color: var(--fui-brand);
+  background: var(--fui-brand-subtle);
 }
 
 .method-dragging {
@@ -302,7 +302,7 @@ onMounted(load)
 
 .method-icon {
   font-size: var(--fui-fs-lg);
-  color: var(--color-primary, #ff4f00);
+  color: var(--fui-brand);
   flex-shrink: 0;
 }
 
@@ -315,9 +315,9 @@ onMounted(load)
   width: 22px;
   height: 22px;
   border: none;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--fui-radius-md);
   background: transparent;
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -329,26 +329,26 @@ onMounted(load)
 
 .method-item:hover .method-remove { opacity: 1; }
 
-.method-remove:hover { background: var(--status-danger-bg, #fef2f2); color: var(--status-danger-solid, #dc2626); }
+.method-remove:hover { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 
 .method-remove i { font-size: var(--fui-fs-sm); }
 
 /* 已被往来记录引用：不再有删除入口，样式上也要一眼看出来是锁定的 */
 
 .method-item.is-locked {
-  background: var(--color-canvas-soft, #f4efe9);
+  background: var(--fui-neutral-bg-2);
   border-style: dashed;
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
   cursor: not-allowed;
 }
 
 .method-item.is-locked:hover {
-  border-color: var(--color-mute, #d8d3c5);
-  background: var(--color-canvas-soft, #f4efe9);
+  border-color: var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
 }
 
 .method-item.is-locked .method-icon {
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
 }
 
 .method-lock {
@@ -357,7 +357,7 @@ onMounted(load)
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-ink-faint, #64748B);
+  color: var(--fui-text-3);
   flex-shrink: 0;
 }
 
@@ -369,10 +369,10 @@ onMounted(load)
   gap: 6px;
   margin-top: 12px;
   padding-top: 10px;
-  border-top: 1px solid var(--color-border-subtle, #eae5d9);
+  border-top: 1px solid var(--fui-stroke-2);
   font-size: var(--fui-fs-sm);
   line-height: 1.6;
-  color: var(--color-body-mid, #525252);
+  color: var(--fui-text-3);
 }
 
 .method-hint i {
@@ -388,23 +388,23 @@ onMounted(load)
   gap: 6px;
   height: 34px;
   padding: 0 14px;
-  border: 1px dashed var(--color-mute, #d8d3c5);
-  border-radius: var(--radius-md, 8px);
-  background: var(--color-canvas-card, #fff);
+  border: 1px dashed var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
   font-size: var(--fui-fs-base);
-  color: var(--color-primary, #ff4f00);
+  color: var(--fui-brand);
   cursor: pointer;
   transition: all .15s;
 }
 
 .method-add:hover {
-  border-color: var(--color-primary, #ff4f00);
-  background: var(--color-primary-soft, #fff3ec);
+  border-color: var(--fui-brand);
+  background: var(--fui-brand-subtle);
 }
 
-.method-add .method-icon { color: var(--color-primary, #ff4f00); }
+.method-add .method-icon { color: var(--fui-brand); }
 
-.method-add .method-name { color: var(--color-primary, #ff4f00); font-weight: 600; }
+.method-add .method-name { color: var(--fui-brand); font-weight: 600; }
 
 .method-add-row {
   display: flex;
@@ -419,7 +419,7 @@ onMounted(load)
   display: block;
   width: 100%;
   margin-top: 4px;
-  color: var(--status-danger-solid, #dc2626);
+  color: var(--fui-danger-fg);
   font-size: var(--fui-fs-sm);
 }
 </style>

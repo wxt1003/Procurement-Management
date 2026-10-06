@@ -61,40 +61,8 @@ const {
   /* --fui-* 由 src/styles/fluent-tokens.css 统一提供；此处只保留
      业务别名与布局。 */
 
-  --color-primary: var(--fui-brand);
-  --color-primary-hover: var(--fui-brand-hover);
-  --color-primary-soft: var(--fui-brand-subtle);
-  --color-canvas: var(--fui-neutral-bg-1);
-  --color-canvas-soft: var(--fui-neutral-bg-2);
-  --color-ink: var(--fui-text-1);
-  --color-ink-faint: var(--fui-text-3);
-  --color-body: var(--fui-text-2);
-  --color-body-mid: var(--fui-text-3);
-  --color-mute: var(--fui-stroke-1);
-  --color-border-subtle: var(--fui-stroke-2);
-  --text-primary: var(--fui-text-1);
-  --text-secondary: var(--fui-text-2);
-  --text-tertiary: var(--fui-text-3);
-  --status-danger-solid: var(--fui-danger-fg);
-  --status-danger-bg: var(--fui-danger-bg);
-  --status-danger-border: var(--fui-danger-stroke);
-  --status-success-solid: var(--fui-success-fg);
-  --status-success-bg: var(--fui-success-bg);
-  --status-success-border: var(--fui-success-stroke);
-  --status-warning-text: var(--fui-warning-fg);
-  --status-warning-bg: var(--fui-warning-bg);
-  --status-warning-border: var(--fui-warning-stroke);
-  --status-info-solid: var(--fui-info-fg);
-  --status-info-text: var(--fui-info-fg);
-  --status-info-bg: var(--fui-info-bg);
-  --status-info-border: var(--fui-info-stroke);
-  --radius-sm: var(--fui-radius-md);
-  --radius-md: var(--fui-radius-md);
-  --radius-lg: var(--fui-radius-lg);
   --radius-pill: var(--fui-radius-full);
   --shadow-card: var(--fui-shadow-card);
-  --font-mono: var(--fui-font-number);
-  --font-number: var(--fui-font-number);
   --ledger-primary: var(--fui-brand);
   --ledger-debt: var(--fui-danger-fg);
   --ledger-credit: var(--fui-brand);
@@ -206,128 +174,38 @@ const {
    Teleported ledger surfaces
    ═══════════════════════════════════════════════════════════════ */
 
-/* Teleported ledger surfaces do not inherit from .ledger-workspace. */
-.lf-dialog,
-.ql-dialog,
-.tx-dialog,
-.deposit-picker-dialog {
-  --color-primary: #0F6CBD;
-  --color-primary-hover: #115EA3;
-  --color-primary-soft: #EBF3FC;
-  --color-canvas: #F5F5F5;
-  --color-canvas-soft: #FAFAFA;
-  --color-ink: #242424;
-  --color-ink-faint: #616161;
-  --color-body: #424242;
-  --color-body-mid: #616161;
-  --color-mute: #D1D1D1;
-  --color-border-subtle: #E0E0E0;
-  --text-primary: #242424;
-  --text-secondary: #424242;
-  --text-tertiary: #616161;
-  --status-danger-solid: #BC1010;
-  --status-danger-bg: #FDF3F4;
-  --status-danger-border: #F8B6BC;
-  --status-success-solid: #0E700E;
-  --status-success-bg: #DFF6DD;
-  --status-success-border: #B1E5AF;
-  --status-warning-text: #835B00;
-  --status-warning-bg: #FFF4CE;
-  --status-warning-border: #FFE17B;
-  --status-info-solid: #0F6CBD;
-  --status-info-text: #0F6CBD;
-  --status-info-bg: #EFF6FC;
-  --status-info-border: #B8D9F8;
-  --radius-sm: 4px;
-  --radius-md: 4px;
-  --radius-lg: 8px;
-  --radius-pill: 9999px;
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
-  --shadow-modal: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08);
-  --font-number: var(--font-ui, "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
-  --font-mono: var(--font-ui, "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
-  --color-primary-glow: rgba(15, 108, 189, .14);
-  --color-primary-shadow: rgba(15, 108, 189, .2);
-}
-
+/* 弹窗被 Teleport 到 body，不在 .ledger-workspace 里面；--fui-* 定义在 :root 上，直接可用。
+   以前这里抄了一份浅色字面值，暗色再单独打补丁（白边问题），现在跟 token 走。 */
 .lf-dialog.p-dialog,
 .ql-dialog.p-dialog,
 .tx-dialog.p-dialog,
 .deposit-picker-dialog.p-dialog {
-  border-color: #E5E5E5;
-  border-radius: 8px;
-  background: #FFFFFF;
-  box-shadow: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08);
-}
-
-/* 上面那组值写死了浅色：近白描边还带 !important，压过弹窗自己的
-   var(--fui-stroke-2)，暗色下就在深色面板四周刷出一圈白边；根面板的白底
-   同样压过弹窗的 background-color（0,2,0 > 0,1,0），只是被 header/content/
-   footer 盖住，只剩描边露出来。浅色外观保持不动，这里只在 .dark 下覆盖。
-   阴影不动：黑色投影在暗底上本就看不出来。 */
-.dark .lf-dialog.p-dialog,
-.dark .ql-dialog.p-dialog,
-.dark .tx-dialog.p-dialog,
-.dark .deposit-picker-dialog.p-dialog {
-  border-color: var(--fui-stroke-2, #383838) !important;
-  background: var(--fui-neutral-bg-1, #242424);
+  border-color: var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-dialog);
 }
 
 .lf-input-wrap:focus-within,
 .lf-autocomplete-wrap:focus-within,
 .ql-input-wrap:focus-within,
 .dtx-input-wrap:focus-within {
-  border-color: #0F6CBD !important;
-  box-shadow: 0 0 0 1px #0F6CBD !important;
+  border-color: var(--fui-brand) !important;
+  box-shadow: 0 0 0 1px var(--fui-brand) !important;
 }
 
 .lf-dialog .p-button:not(.p-button-outlined):not(.p-button-text),
 .ql-dialog .p-button:not(.p-button-outlined):not(.p-button-text),
 .deposit-picker-dialog .p-button:not(.p-button-outlined):not(.p-button-text) {
-  border-color: #0F6CBD;
-  background: #0F6CBD;
-  color: #FFFFFF;
+  border-color: var(--fui-brand);
+  background: var(--fui-brand);
+  color: var(--fui-on-brand);
 }
 
 .lf-dialog .p-button:not(.p-button-outlined):not(.p-button-text):hover,
 .ql-dialog .p-button:not(.p-button-outlined):not(.p-button-text):hover,
 .deposit-picker-dialog .p-button:not(.p-button-outlined):not(.p-button-text):hover {
-  border-color: #115EA3;
-  background: #115EA3;
-}
-
-.dark .lf-dialog,
-.dark .ql-dialog,
-.dark .tx-dialog,
-.dark .deposit-picker-dialog {
-  --color-primary: #479EF5;
-  --color-primary-hover: #62ABF5;
-  --color-primary-soft: #0E2942;
-  --color-canvas: #141414;
-  --color-canvas-soft: #1F1F1F;
-  --color-ink: #FFFFFF;
-  --color-ink-faint: #ADADAD;
-  --color-body: #D6D6D6;
-  --color-body-mid: #ADADAD;
-  --color-mute: #525252;
-  --color-border-subtle: #383838;
-  --text-primary: #FFFFFF;
-  --text-secondary: #D6D6D6;
-  --text-tertiary: #ADADAD;
-  --status-danger-solid: #F8727E;
-  --status-danger-bg: #381316;
-  --status-danger-border: #782229;
-  --status-success-solid: #54B054;
-  --status-success-bg: #0B2912;
-  --status-success-border: #1B5E28;
-  --status-warning-text: #FCE183;
-  --status-warning-bg: #2B2004;
-  --status-warning-border: #6B531D;
-  --status-info-solid: #6EB3F7;
-  --status-info-text: #6EB3F7;
-  --status-info-bg: #0A243D;
-  --status-info-border: #164877;
-  --color-primary-glow: rgba(71, 158, 245, .2);
-  --color-primary-shadow: rgba(71, 158, 245, .28);
+  border-color: var(--fui-brand-hover);
+  background: var(--fui-brand-hover);
 }
 </style>

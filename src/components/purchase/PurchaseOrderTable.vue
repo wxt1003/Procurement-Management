@@ -255,7 +255,7 @@ const pageTotals = computed(() => ({
             :class="{ active: filters.pickState === 'pending' }"
             @click="emit('filterPick', 'pending')"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-warning-fg, #BC4B09)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-warning-fg, #BC4B09)"></span>
             <span>未提完</span>
           </button>
           <button
@@ -264,7 +264,7 @@ const pageTotals = computed(() => ({
             :class="{ active: filters.pickState === 'done' }"
             @click="emit('filterPick', 'done')"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-success-fg, #0E700E)"></span>
             <span>已提完</span>
           </button>
           <button
@@ -294,7 +294,7 @@ const pageTotals = computed(() => ({
             :class="{ active: filters.payStatus === 0 }"
             @click="emit('filterPay', 0)"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-danger-fg, #BC1010)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-danger-fg, #BC1010)"></span>
             <span>未结清</span>
           </button>
           <button
@@ -303,7 +303,7 @@ const pageTotals = computed(() => ({
             :class="{ active: filters.payStatus === 1 }"
             @click="emit('filterPay', 1)"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-status-success-fg, #0E700E)"></span>
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-success-fg, #0E700E)"></span>
             <span>已结清</span>
           </button>
         </div>

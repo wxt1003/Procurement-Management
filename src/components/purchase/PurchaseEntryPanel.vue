@@ -265,7 +265,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
         <!-- 6. 小计金额 -->
         <div class="fb-form-field">
           <span class="fb-form-label">小计金额</span>
-          <div class="fb-subtotal-val" :style="{ color: isReturn ? 'var(--fui-status-danger-fg)' : 'var(--fui-text-1)' }">
+          <div class="fb-subtotal-val" :style="{ color: isReturn ? 'var(--fui-danger-fg)' : 'var(--fui-text-1)' }">
             {{ displaySubtotal }}
           </div>
         </div>

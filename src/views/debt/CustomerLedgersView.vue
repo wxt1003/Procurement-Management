@@ -531,21 +531,17 @@ onMounted(load)
 
 
   /* Feather-light clean elevation */
-  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08);
 
   /* Corner Radii */
-  --fui-radius-none: 0px;
 
   /* Fonts */
-  --fui-font-base: var(--font-ui, "Segoe UI", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif);
-  --fui-font-number: var(--font-ui, "Segoe UI", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
 
   height: 100%;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background-color: var(--bg-app, #F8F8F8);
+  background-color: var(--fui-page-bg);
   font-family: var(--fui-font-base);
   color: var(--fui-text-1);
   -webkit-font-smoothing: antialiased;
@@ -708,21 +704,21 @@ onMounted(load)
 }
 
 .customer-avatar.type-company {
-  border-color: var(--fui-status-info-stroke);
-  background-color: var(--fui-status-info-bg);
-  color: var(--fui-status-info-fg);
+  border-color: var(--fui-info-stroke);
+  background-color: var(--fui-info-bg);
+  color: var(--fui-info-fg);
 }
 
 .customer-avatar.type-individual {
-  border-color: var(--fui-status-success-stroke);
-  background-color: var(--fui-status-success-bg);
-  color: var(--fui-status-success-fg);
+  border-color: var(--fui-success-stroke);
+  background-color: var(--fui-success-bg);
+  color: var(--fui-success-fg);
 }
 
 .customer-avatar.type-retail {
-  border-color: var(--fui-status-warning-stroke);
-  background-color: var(--fui-status-warning-bg);
-  color: var(--fui-status-warning-fg);
+  border-color: var(--fui-warning-stroke);
+  background-color: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
 }
 
 .identity-content {
@@ -767,21 +763,21 @@ onMounted(load)
 }
 
 .type-pill.type-company {
-  color: var(--fui-status-info-fg);
-  background-color: var(--fui-status-info-bg);
-  border: 1px solid var(--fui-status-info-stroke);
+  color: var(--fui-info-fg);
+  background-color: var(--fui-info-bg);
+  border: 1px solid var(--fui-info-stroke);
 }
 
 .type-pill.type-individual {
-  color: var(--fui-status-success-fg);
-  background-color: var(--fui-status-success-bg);
-  border: 1px solid var(--fui-status-success-stroke);
+  color: var(--fui-success-fg);
+  background-color: var(--fui-success-bg);
+  border: 1px solid var(--fui-success-stroke);
 }
 
 .type-pill.type-retail {
-  color: var(--fui-status-warning-fg);
-  background-color: var(--fui-status-warning-bg);
-  border: 1px solid var(--fui-status-warning-stroke);
+  color: var(--fui-warning-fg);
+  background-color: var(--fui-warning-bg);
+  border: 1px solid var(--fui-warning-stroke);
 }
 
 .customer-status {
@@ -789,7 +785,7 @@ onMounted(load)
   align-items: center;
   gap: 4px;
   flex: 0 0 auto;
-  color: var(--fui-status-success-fg);
+  color: var(--fui-success-fg);
   font-size: var(--fui-fs-xs);
   font-weight: 500;
 }
@@ -881,9 +877,9 @@ onMounted(load)
 }
 
 .balance-summary.debt {
-  border-color: var(--fui-status-danger-stroke);
-  background-color: var(--fui-status-danger-bg);
-  color: var(--fui-status-danger-fg);
+  border-color: var(--fui-danger-stroke);
+  background-color: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
 }
 
 .balance-summary.credit {
@@ -893,9 +889,9 @@ onMounted(load)
 }
 
 .balance-summary.clear {
-  border-color: var(--fui-status-success-stroke);
-  background-color: var(--fui-status-success-bg);
-  color: var(--fui-status-success-fg);
+  border-color: var(--fui-success-stroke);
+  background-color: var(--fui-success-bg);
+  color: var(--fui-success-fg);
 }
 
 .balance-heading {
@@ -974,18 +970,18 @@ onMounted(load)
 }
 
 .metric-icon.success {
-  background-color: var(--fui-status-success-bg);
-  color: var(--fui-status-success-fg);
+  background-color: var(--fui-success-bg);
+  color: var(--fui-success-fg);
 }
 
 .metric-icon.info {
-  background-color: var(--fui-status-info-bg);
-  color: var(--fui-status-info-fg);
+  background-color: var(--fui-info-bg);
+  color: var(--fui-info-fg);
 }
 
 .metric-icon.warning {
-  background-color: var(--fui-status-warning-bg);
-  color: var(--fui-status-warning-fg);
+  background-color: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
 }
 
 .metric-text-wrap {
@@ -1172,7 +1168,7 @@ onMounted(load)
   padding: 8px 14px;
 }
 .ledger-table :deep(.p-datatable-tbody > tr.row-has-debt > td:first-child) {
-  box-shadow: inset 3px 0 0 var(--fui-status-danger-fg);
+  box-shadow: inset 3px 0 0 var(--fui-danger-fg);
 }
 
 .ledger-table :deep(.p-datatable-tbody > tr.row-has-credit > td:first-child) {
@@ -1302,9 +1298,9 @@ onMounted(load)
 }
 
 .fui-status-pill--success {
-  background-color: var(--fui-status-success-bg);
-  color: var(--fui-status-success-fg);
-  border: 1px solid var(--fui-status-success-stroke);
+  background-color: var(--fui-success-bg);
+  color: var(--fui-success-fg);
+  border: 1px solid var(--fui-success-stroke);
 }
 
 .fui-status-pill--neutral {
@@ -1365,7 +1361,7 @@ onMounted(load)
 }
 
 .amount-cell.debt {
-  color: var(--fui-status-danger-fg);
+  color: var(--fui-danger-fg);
 }
 
 .amount-cell.credit {
