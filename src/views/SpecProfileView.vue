@@ -975,7 +975,7 @@ function conversionText(profile: SpecProfile) {
 
 .page-heading h1 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--fui-text-1);
   line-height: 1.25;
@@ -985,7 +985,7 @@ function conversionText(profile: SpecProfile) {
 
 .heading-desc {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   line-height: 1.2;
   white-space: nowrap;
@@ -1000,7 +1000,7 @@ function conversionText(profile: SpecProfile) {
   margin-left: 4px;
   border-left: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-2);
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   overflow: hidden;
   min-width: 0;
 }
@@ -1013,7 +1013,7 @@ function conversionText(profile: SpecProfile) {
 }
 
 .stat-label {
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-3);
   white-space: nowrap;
@@ -1021,7 +1021,7 @@ function conversionText(profile: SpecProfile) {
 
 .stat-value {
   font-family: var(--fui-font-number);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 700;
   color: var(--fui-text-1);
   white-space: nowrap;
@@ -1048,7 +1048,7 @@ function conversionText(profile: SpecProfile) {
   border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-1);
   cursor: pointer;
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-1);
   flex-shrink: 0;
   white-space: nowrap;
@@ -1060,7 +1060,7 @@ function conversionText(profile: SpecProfile) {
   color: var(--fui-brand);
 }
 .sp-filter-count {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   padding: 0 6px;
   border-radius: 999px;
   background: var(--fui-warning-bg);
@@ -1116,28 +1116,28 @@ function conversionText(profile: SpecProfile) {
 .fui-spec-table :deep(.p-datatable-tbody > tr > td) {
   height: 48px;
   padding: 10px 14px;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--fui-text-1);
 }
 .fui-spec-table :deep(.p-datatable-thead > tr > th) {
   height: 40px;
   padding: 10px 14px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-2);
 }
 
 .sp-size-cell { display: flex; align-items: center; gap: 8px; }
 .sp-size-name {
-  font-size: 13.5px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1);
   letter-spacing: -0.1px;
 }
-.sp-size-unit { font-size: 11px; color: var(--fui-text-3); font-weight: 500; }
+.sp-size-unit { font-size: var(--fui-fs-xs); color: var(--fui-text-3); font-weight: 500; }
 
 .sp-goods-count {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1);
 }
@@ -1148,13 +1148,13 @@ function conversionText(profile: SpecProfile) {
 
 .sp-conv-cell { display: flex; align-items: center; gap: 8px; }
 .sp-conv-text {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 500;
   color: var(--fui-text-1);
 }
 
 .sp-remark-text {
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-2);
 }
 .sp-remark-text.fui-muted {
@@ -1197,14 +1197,14 @@ function conversionText(profile: SpecProfile) {
   align-items: center;
   gap: 8px;
   padding: 4px 12px 4px 0;
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-1);
 }
 .sp-expansion-conv { min-width: 190px; font-weight: 500; }
-.sp-expansion-remark { font-size: 11.5px; color: var(--fui-text-3); }
+.sp-expansion-remark { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .sp-expansion-gap { flex: 1; }
 .sp-ambiguous {
-  font-size: 10.5px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
   padding: 1px 6px;
   border-radius: 999px;
@@ -1212,7 +1212,7 @@ function conversionText(profile: SpecProfile) {
   color: var(--fui-warning-fg);
 }
 .sp-default-badge {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   padding: 1px 8px;
   border-radius: 999px;
@@ -1223,7 +1223,7 @@ function conversionText(profile: SpecProfile) {
   border: 0;
   background: transparent;
   cursor: pointer;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   padding: 2px 6px;
   border-radius: 4px;
@@ -1276,11 +1276,11 @@ function conversionText(profile: SpecProfile) {
   padding: 32px 16px;
   text-align: center;
   color: var(--fui-text-3);
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.8;
 }
 .fui-muted { color: var(--fui-text-3); }
-.sp-foot { margin: 0; font-size: 11.5px; color: var(--fui-text-3); }
+.sp-foot { margin: 0; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 
 /* ── 弹窗 ── */
 .sp-form { display: flex; flex-direction: column; gap: 12px; }
@@ -1319,7 +1319,7 @@ function conversionText(profile: SpecProfile) {
   background: transparent;
   color: var(--fui-text-2, #424242);
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   cursor: pointer;
   display: inline-flex;
@@ -1337,9 +1337,9 @@ function conversionText(profile: SpecProfile) {
   font-weight: 650;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
-.sp-label { font-size: 12px; font-weight: 600; color: var(--fui-text-1); }
+.sp-label { font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-1); }
 .sp-req { color: var(--fui-danger-fg); }
-.sp-hint { font-size: 11px; color: var(--fui-text-3); line-height: 1.6; }
+.sp-hint { font-size: var(--fui-fs-xs); color: var(--fui-text-3); line-height: 1.6; }
 /* 规则预览：把四个输入框拼成一句人话，录完一眼就能核对是不是「7支=1盒」 */
 .sp-rule-preview {
   padding: 6px 10px;
@@ -1347,19 +1347,19 @@ function conversionText(profile: SpecProfile) {
   background: var(--fui-neutral-bg-3);
 }
 .sp-rule-preview strong { color: var(--fui-text-1); }
-.sp-err { font-size: 11.5px; color: var(--fui-danger-fg); }
+.sp-err { font-size: var(--fui-fs-sm); color: var(--fui-danger-fg); }
 
 /* 改名弹窗的标题 + 副标题 */
 .sp-dialog-head { min-width: 0; }
 .sp-dialog-title {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 650;
   line-height: 22px;
   color: var(--fui-text-1);
 }
 .sp-dialog-desc {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 17px;
   color: var(--fui-text-3);
 }
@@ -1376,14 +1376,14 @@ function conversionText(profile: SpecProfile) {
 }
 .sp-rename-warn-icon { color: var(--fui-danger-fg); flex-shrink: 0; margin-top: 1px; }
 .sp-rename-warn-title {
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 650;
   color: var(--fui-danger-fg);
   line-height: 18px;
 }
 .sp-rename-warn-text {
   margin: 3px 0 0;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.6;
   color: var(--fui-text-2);
 }
@@ -1409,7 +1409,7 @@ function conversionText(profile: SpecProfile) {
   display: flex;
   gap: 6px;
   align-items: flex-start;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.6;
   color: var(--fui-text-2);
 }

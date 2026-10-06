@@ -505,7 +505,6 @@
   "src/views/SpecProfileView.vue": {
     "spacing": 8,
     "legacy-token": 1,
-    "font-size": 18,
     "font-weight": 4,
     "color": 1
   },
