@@ -3,7 +3,8 @@
 //   node scripts/normalize-font-sizes.mjs <文件...>          直接改写
 //   node scripts/normalize-font-sizes.mjs --dry <文件...>    只打印将要做的改动
 //
-// 只处理 .vue 的 <style> 块和 .css 文件里的 `font-size: Npx`（保留 !important）。
+// 只处理 .vue 的 <style> 块和 .css 文件里的 `font-size: Npx`（保留 !important），
+// 跳过 @media print 块。整份都是打印版式的组件（*PrintSheet.vue、print/doc-print.css）不要传进来。
 // 归并规则照抄 DESIGN.md：10 / 10.5 → 11；11.5 / 12.5 → 12；13.5 → 13；15 / 15.5 / 17 → 16。
 // 20 / 22 要看是不是数字展示（→ 24）还是标题（→ 18），以及表外的值（8、9.5、26…），
 // 脚本不替人决定，只列出来，需要逐个看。
@@ -30,8 +31,26 @@ if (files.length === 0) {
 
 const DECL = /font-size:\s*(\d+(?:\.\d+)?)px(\s*!important)?/g
 
+/** @media print { … } 的范围：打印样式按纸张排版，不套屏幕字号规范 */
+function printRanges(css) {
+  const ranges = []
+  for (const match of css.matchAll(/@media[^{]*\bprint\b[^{]*\{/g)) {
+    let depth = 1
+    let index = match.index + match[0].length
+    while (index < css.length && depth > 0) {
+      if (css[index] === '{') depth += 1
+      else if (css[index] === '}') depth -= 1
+      index += 1
+    }
+    ranges.push([match.index, index])
+  }
+  return ranges
+}
+
 function rewriteCss(css, file, lineOffset, report) {
+  const skip = printRanges(css)
   return css.replace(DECL, (whole, raw, important = '', offset) => {
+    if (skip.some(([start, end]) => offset >= start && offset < end)) return whole
     const px = Number(raw)
     const line = lineOffset + css.slice(0, offset).split('\n').length
     const token = TOKEN_BY_PX.get(px)
