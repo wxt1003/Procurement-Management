@@ -200,7 +200,7 @@ const tooltipText = computed(() => {
   background: transparent;
   color: var(--method-pill-text, var(--fui-text-1, #242424));
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -219,7 +219,7 @@ const tooltipText = computed(() => {
 }
 
 .entry-type-split-main .entry-type-icon {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--method-pill-icon, var(--fui-text-2, #4B5563)) !important;
   flex-shrink: 0;
 }
@@ -256,7 +256,7 @@ const tooltipText = computed(() => {
 }
 
 .entry-type-split-trigger .fui-icon {
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   color: var(--method-pill-icon, var(--fui-text-3, #616161));
 }
 </style>

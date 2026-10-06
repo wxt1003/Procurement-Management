@@ -364,14 +364,14 @@ function applyQuickReason(text: string) {
 }
 
 .f-title {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 650;
   color: var(--fui-text-1, #242424);
   line-height: 22px;
 }
 
 .f-desc {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
   margin: 2px 0 0;
   line-height: 17px;
@@ -428,7 +428,7 @@ function applyQuickReason(text: string) {
   align-items: center;
   gap: 3px;
   color: var(--fui-text-2, #424242);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 16px;
 }
@@ -455,7 +455,7 @@ function applyQuickReason(text: string) {
   background: var(--fui-neutral-bg-2, #FAFAFA);
   color: var(--fui-text-3, #616161);
   font-family: inherit;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
   cursor: pointer;
   transition: all 80ms ease;
@@ -502,7 +502,7 @@ function applyQuickReason(text: string) {
   background: var(--fui-neutral-bg-2, #FAFAFA);
   color: var(--fui-text-2, #424242);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 400;
   cursor: pointer;
   transition: all 80ms ease;
@@ -551,7 +551,7 @@ function applyQuickReason(text: string) {
   gap: 4px;
   height: 28px;
   color: var(--fui-text-3, #616161);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   cursor: pointer;
   border-radius: var(--fui-radius-md, 4px);
   padding: 0 4px;
@@ -593,7 +593,7 @@ function applyQuickReason(text: string) {
   height: 28px !important;
   line-height: 28px !important;
   padding: 0 2px !important;
-  font-size: 12px !important;
+  font-size: var(--fui-fs-sm) !important;
   font-weight: 500 !important;
   font-family: var(--fui-font-number, inherit) !important;
   font-variant-numeric: tabular-nums !important;
@@ -635,7 +635,7 @@ function applyQuickReason(text: string) {
   padding: 0 16px;
   border-radius: var(--fui-radius-md, 4px);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;

@@ -301,7 +301,7 @@ const typeRanking = computed(() => {
 }
 
 .kpi-label {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
   font-weight: 600;
   white-space: nowrap;
@@ -314,7 +314,7 @@ const typeRanking = computed(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 .kpi-icon-wrap.tone-success {
   background: var(--fui-status-success-bg, #DFF6DD);
@@ -339,7 +339,7 @@ const typeRanking = computed(() => {
 
 .kpi-value {
   font-family: var(--fui-font-number);
-  font-size: 20px;
+  font-size: var(--fui-fs-display);
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.3px;
@@ -358,7 +358,7 @@ const typeRanking = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   padding: 1px 5px;
   border-radius: var(--fui-radius-full, 9999px);
@@ -402,7 +402,7 @@ const typeRanking = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
   white-space: nowrap;
   overflow: hidden;
@@ -413,7 +413,7 @@ const typeRanking = computed(() => {
 .kpi-prev-text {
   color: var(--fui-text-3, #616161);
   font-family: var(--fui-font-number);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   letter-spacing: -0.2px;
 }
 
@@ -444,7 +444,7 @@ const typeRanking = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   gap: 6px;
 }
 
@@ -481,20 +481,20 @@ const typeRanking = computed(() => {
 }
 
 .fb-rank-type-icon {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
   flex-shrink: 0;
 }
 
 .fb-rank-count {
   color: var(--fui-text-3, #616161);
-  font-size: 9.5px;
+  font-size: var(--fui-fs-xs);
 }
 
 .fb-rank-val {
   font-weight: 600;
   color: var(--fui-text-1, #242424);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.2px;
@@ -521,12 +521,12 @@ const typeRanking = computed(() => {
   justify-content: center;
   gap: 4px;
   color: var(--fui-text-3, #616161);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   padding: 10px 0;
 }
 
 .fb-rank-empty i {
-  font-size: 18px;
+  font-size: var(--fui-fs-xl);
   color: var(--fui-stroke-1, #D1D1D1);
 }
 

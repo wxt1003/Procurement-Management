@@ -65,7 +65,7 @@ function select(value: AccountSubView) {
   background: transparent;
   color: var(--fui-text-3);
   font-family: var(--fui-font-base);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   cursor: pointer;
   user-select: none;

@@ -386,7 +386,7 @@ async function moveSelection(delta: number) {
 
 .dbp-title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 650;
   line-height: 21px;
   color: var(--fui-text-1, #334155);
@@ -394,7 +394,7 @@ async function moveSelection(delta: number) {
 
 .dbp-sub {
   margin: 1px 0 0;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 17px;
   color: var(--fui-text-3, #64748b);
 }
@@ -410,7 +410,7 @@ async function moveSelection(delta: number) {
   border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-brand-subtle, #ebf3fc);
   color: var(--fui-brand, #0f6cbd);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
@@ -474,7 +474,7 @@ async function moveSelection(delta: number) {
   background: transparent !important;
   box-shadow: none !important;
   color: var(--fui-text-1, #334155) !important;
-  font-size: 12.5px !important;
+  font-size: var(--fui-fs-sm) !important;
 }
 
 .dbp-search-input:focus {
@@ -535,7 +535,7 @@ async function moveSelection(delta: number) {
   justify-content: space-between;
   gap: 10px;
   padding: 0 18px 8px;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #64748b);
 }
 
@@ -554,7 +554,7 @@ async function moveSelection(delta: number) {
   border-radius: var(--fui-radius-full, 9999px);
   background: var(--fui-neutral-bg-1, #ffffff);
   color: var(--fui-text-3, #64748b);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   cursor: pointer;
   transition: all 100ms ease;
 }
@@ -655,7 +655,7 @@ async function moveSelection(delta: number) {
 }
 
 .dbp-address {
-  font-size: 13.5px;
+  font-size: var(--fui-fs-base);
   font-weight: 650;
   line-height: 19px;
   color: var(--fui-text-1, #334155);
@@ -667,7 +667,7 @@ async function moveSelection(delta: number) {
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 17px;
   color: var(--fui-text-3, #64748b);
 }
@@ -683,7 +683,7 @@ async function moveSelection(delta: number) {
   padding: 1px 6px;
   border: 1px solid transparent;
   border-radius: var(--fui-radius-md, 4px);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 15px;
   white-space: nowrap;
@@ -719,7 +719,7 @@ async function moveSelection(delta: number) {
 
 .dbp-amount {
   font-family: var(--fui-font-number, var(--font-number));
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 700;
   line-height: 19px;
   font-variant-numeric: tabular-nums;
@@ -740,7 +740,7 @@ async function moveSelection(delta: number) {
 }
 
 .dbp-amount-label {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   line-height: 15px;
   color: var(--fui-text-3, #64748b);
   white-space: nowrap;
@@ -756,7 +756,7 @@ async function moveSelection(delta: number) {
   margin-top: 0;
   padding: 6px 10px;
   border-radius: var(--fui-radius-md, 4px);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   line-height: 16px;
 }
 
@@ -881,14 +881,14 @@ async function moveSelection(delta: number) {
 
 .dbp-empty-title {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-2, #475569);
 }
 
 .dbp-empty-desc {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 17px;
 }
 
@@ -908,7 +908,7 @@ async function moveSelection(delta: number) {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-2, #475569);
 }
 

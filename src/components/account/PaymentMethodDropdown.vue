@@ -183,7 +183,7 @@ const menuItems = computed<MenuItem[]>(() => {
   background: transparent;
   color: var(--method-pill-text, var(--fui-text-1, #242424));
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 400;
   cursor: pointer;
   white-space: nowrap;
@@ -201,7 +201,7 @@ const menuItems = computed<MenuItem[]>(() => {
 :deep(svg) {
   color: var(--method-pill-icon) !important;
   fill: currentColor !important;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   flex-shrink: 0;
 }
 
@@ -214,7 +214,7 @@ const menuItems = computed<MenuItem[]>(() => {
 }
 
 .payment-dropdown-chevron {
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3, #616161) !important;
   fill: currentColor !important;
   margin-left: 2px;
