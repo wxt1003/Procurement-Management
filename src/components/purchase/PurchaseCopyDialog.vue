@@ -113,14 +113,14 @@ const emit = defineEmits<{
 }
 
 .fb-dialog-title {
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   line-height: 24px;
   color: var(--fui-text-1);
 }
 
 .fb-dialog-desc {
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 400;
   line-height: 18px;
   color: var(--fui-text-3);

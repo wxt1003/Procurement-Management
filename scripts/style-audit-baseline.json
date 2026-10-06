@@ -243,21 +243,16 @@
     "legacy-token": 4
   },
   "src/components/purchase/GoodsPickerModal.vue": {
-    "font-size": 2,
     "spacing": 1
   },
-  "src/components/purchase/PurchaseCopyDialog.vue": {
-    "font-size": 1
-  },
   "src/components/purchase/PurchaseDetailDrawer.vue": {
-    "font-size": 5,
     "legacy-token": 27,
     "spacing": 10,
+    "font-size": 1,
     "font-weight": 1
   },
   "src/components/purchase/PurchasePaymentPopover.vue": {
     "spacing": 4,
-    "font-size": 6,
     "font-weight": 1,
     "color": 1
   },

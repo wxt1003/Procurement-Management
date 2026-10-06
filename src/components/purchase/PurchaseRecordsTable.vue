@@ -495,7 +495,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
           </template>
         </div>
 
-        <span style="color: var(--fui-text-3, #616161); font-size: 12px">共 {{ total }} 笔</span>
+        <span style="color: var(--fui-text-3, #616161); font-size: var(--fui-fs-sm)">共 {{ total }} 笔</span>
         <span v-if="selected.length > 0" class="fb-chip" style="color: var(--fui-brand, #0F6CBD)">
           已选 {{ selected.length }} 项
         </span>
@@ -589,8 +589,8 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
             <td :colspan="tableColumnCount" style="text-align: center; padding: 48px 16px; color: var(--fui-text-disabled)">
               <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px">
                 <FluentIcon name="box" :size="28" style="opacity: 0.5" />
-                <span style="font-size: 14px; color: var(--fui-text-3)">暂无匹配进货明细记录</span>
-                <span style="font-size: 12px; color: var(--fui-text-disabled)">尝试切换筛选条件或录入新进货单</span>
+                <span style="font-size: var(--fui-fs-md); color: var(--fui-text-3)">暂无匹配进货明细记录</span>
+                <span style="font-size: var(--fui-fs-sm); color: var(--fui-text-disabled)">尝试切换筛选条件或录入新进货单</span>
               </div>
             </td>
           </tr>

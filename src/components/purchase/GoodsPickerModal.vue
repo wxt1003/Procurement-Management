@@ -119,7 +119,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
             id="goods-picker-supplier-filter"
             v-model="supplierFilter"
             class="fb-input"
-            style="height: 32px; font-size: 12px"
+            style="height: 32px; font-size: var(--fui-fs-sm)"
           >
             <option
               v-for="opt in supplierOptions"
@@ -137,7 +137,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
             id="goods-picker-spec-filter"
             v-model="specFilter"
             class="fb-input"
-            style="height: 32px; font-size: 12px"
+            style="height: 32px; font-size: var(--fui-fs-sm)"
           >
             <option
               v-for="opt in specOptions"
@@ -243,14 +243,14 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
 }
 
 .fb-dialog-title {
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   line-height: 24px;
   color: var(--fui-text-1);
 }
 
 .fb-dialog-desc {
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 400;
   line-height: 18px;
   color: var(--fui-text-3);
@@ -283,7 +283,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
 }
 
 .picker-filter-label {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 400;
   color: var(--fui-text-2);
 }
@@ -294,7 +294,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
 }
 
 .picker-status-line {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 .picker-status-line strong {
@@ -349,7 +349,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   flex-shrink: 0;
 }
 
@@ -367,7 +367,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
 }
 
 .picker-opt-title {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -375,7 +375,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
 }
 
 .picker-opt-meta {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   display: flex;
   align-items: center;
@@ -390,7 +390,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: transparent;
   flex-shrink: 0;
 }
@@ -410,7 +410,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
   padding: 30px;
   color: var(--fui-text-3);
 }
-.picker-empty span { font-size: 12px; }
+.picker-empty span { font-size: var(--fui-fs-sm); }
 
 .fb-dialog-actions {
   display: flex;

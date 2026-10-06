@@ -262,14 +262,14 @@ const canSubmit = computed(() => !props.saving && props.amount != null && !!prop
 
 .pp-code {
   color: var(--fui-text-1);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
 }
 
 .pp-spec {
   overflow: hidden;
   color: var(--fui-text-3);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -284,13 +284,13 @@ const canSubmit = computed(() => !props.saving && props.amount != null && !!prop
 .pp-due-num {
   color: var(--fui-text-1);
   font-family: var(--fui-font-number);
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 700;
 }
 
 .pp-due-label {
   color: var(--fui-text-3);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
 }
 
 /* ── 金额 ── */
@@ -306,7 +306,7 @@ const canSubmit = computed(() => !props.saving && props.amount != null && !!prop
   justify-content: space-between;
   gap: 8px;
   color: var(--fui-text-2);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
 }
 
@@ -320,7 +320,7 @@ const canSubmit = computed(() => !props.saving && props.amount != null && !!prop
   padding: 0;
   background: transparent;
   color: var(--fui-brand);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   cursor: pointer;
 }
@@ -344,7 +344,7 @@ const canSubmit = computed(() => !props.saving && props.amount != null && !!prop
 
 .pp-amount-prefix {
   color: var(--fui-text-3);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .pp-amount-control {
@@ -361,7 +361,7 @@ const canSubmit = computed(() => !props.saving && props.amount != null && !!prop
   box-shadow: none;
   color: var(--fui-text-1);
   font-family: var(--fui-font-number);
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
 }
 
@@ -377,7 +377,7 @@ const canSubmit = computed(() => !props.saving && props.amount != null && !!prop
   gap: 4px;
   margin: 0;
   color: var(--fui-text-3);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.4;
 }
 
@@ -387,7 +387,7 @@ const canSubmit = computed(() => !props.saving && props.amount != null && !!prop
 .pp-error {
   margin: 0;
   color: var(--fui-danger-fg);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
 }
 
 /* ── 底部 ── */
@@ -410,7 +410,7 @@ const canSubmit = computed(() => !props.saving && props.amount != null && !!prop
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-2);
   font-family: var(--fui-font-base);
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   cursor: pointer;
 }

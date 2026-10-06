@@ -559,7 +559,7 @@ onBeforeUnmount(() => {
   margin-left: 6px;
   padding: 0 6px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: var(--fui-fs-xs);
   background: var(--fui-status-warning-bg, #fffbeb);
   color: var(--fui-status-warning-fg, #b45309);
 }
@@ -660,7 +660,7 @@ onBeforeUnmount(() => {
 
 .fui-drawer-title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--fui-text-1);
   letter-spacing: -0.2px;
@@ -670,7 +670,7 @@ onBeforeUnmount(() => {
 }
 
 .fui-drawer-id-tag {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   padding: 1px 6px;
   border-radius: var(--fui-radius-full);
@@ -683,7 +683,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
@@ -695,7 +695,7 @@ onBeforeUnmount(() => {
 
 .fui-meta-divider {
   color: var(--fui-stroke-1);
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
 }
 
 .fui-drawer-header-actions {
@@ -715,7 +715,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: var(--fui-fs-xl);
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
@@ -771,13 +771,13 @@ onBeforeUnmount(() => {
 }
 
 .fui-card-icon {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   color: var(--fui-brand-foreground);
 }
 
 .fui-card-title {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1);
 }
@@ -808,7 +808,7 @@ onBeforeUnmount(() => {
   height: 22px;
   padding: 0 9px;
   border-radius: var(--fui-radius-full);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 1;
 }
@@ -872,7 +872,7 @@ onBeforeUnmount(() => {
 }
 
 .fui-metric-label {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
   font-weight: 500;
 }
@@ -884,20 +884,20 @@ onBeforeUnmount(() => {
 }
 
 .fui-metric-val {
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--fui-text-1);
   letter-spacing: -0.2px;
 }
 
 .fui-metric-val--hero {
-  font-size: 18px;
+  font-size: var(--fui-fs-xl);
   color: var(--fui-brand);
   font-weight: 700;
 }
 
 .fui-metric-unit {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
@@ -924,13 +924,13 @@ onBeforeUnmount(() => {
 }
 
 .fui-field-label {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
   font-weight: 500;
 }
 
 .fui-field-value {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--fui-text-1);
   font-weight: 500;
   word-break: break-all;
@@ -948,7 +948,7 @@ onBeforeUnmount(() => {
 }
 
 .fui-supplier-pill {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   padding: 1px 6px;
   border-radius: var(--fui-radius-sm);
@@ -964,7 +964,7 @@ onBeforeUnmount(() => {
 
 .fui-inline-icon {
   color: var(--fui-text-3);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   flex-shrink: 0;
 }
 
@@ -1002,7 +1002,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 8px 12px;
   border-radius: var(--fui-radius-md);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.5;
 }
 
@@ -1013,7 +1013,7 @@ onBeforeUnmount(() => {
 }
 
 .fui-callout-icon {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   margin-top: 1px;
   flex-shrink: 0;
 }
@@ -1029,7 +1029,7 @@ onBeforeUnmount(() => {
 
 .fui-remark-text {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--fui-text-1);
   line-height: 1.6;
   white-space: pre-wrap;
@@ -1038,7 +1038,7 @@ onBeforeUnmount(() => {
 
 .fui-remark-empty {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-disabled);
   font-style: italic;
 }
@@ -1053,7 +1053,7 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 .fui-sys-label {
@@ -1079,7 +1079,7 @@ onBeforeUnmount(() => {
 .fui-btn-link {
   border: none;
   background: transparent;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-3);
   cursor: pointer;
@@ -1132,7 +1132,7 @@ onBeforeUnmount(() => {
   height: 32px;
   padding: 0 14px;
   border-radius: var(--fui-radius-md);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   display: inline-flex;
   align-items: center;

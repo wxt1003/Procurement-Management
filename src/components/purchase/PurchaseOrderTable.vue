@@ -371,8 +371,8 @@ const pageTotals = computed(() => ({
             <td :colspan="COLUMN_COUNT" style="text-align: center; padding: 48px 16px; color: var(--fui-text-disabled)">
               <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
                 <FluentIcon name="receipt" :size="28" style="opacity: 0.5" />
-                <span style="font-size: 14px; color: var(--fui-text-3)">暂无匹配的采购单</span>
-                <span style="font-size: 12px; color: var(--fui-text-disabled)">
+                <span style="font-size: var(--fui-fs-md); color: var(--fui-text-3)">暂无匹配的采购单</span>
+                <span style="font-size: var(--fui-fs-sm); color: var(--fui-text-disabled)">
                   一次向供货商开单多个编号时，在这里建单跟踪未提货量
                 </span>
               </div>
