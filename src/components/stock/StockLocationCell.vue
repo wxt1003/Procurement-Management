@@ -113,6 +113,6 @@ async function onChange(event: Event) {
   width: 100%; height: 24px; padding: 0 4px;
   border: 1px solid var(--fui-stroke-focus-1); border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-neutral-bg-1); color: var(--fui-text-1);
-  font-family: inherit; font-size: 12px; cursor: pointer; outline: none;
+  font-family: inherit; font-size: var(--fui-fs-sm); cursor: pointer; outline: none;
 }
 </style>

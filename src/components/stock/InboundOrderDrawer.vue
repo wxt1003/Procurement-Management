@@ -119,9 +119,9 @@ watch(() => props.orderId, async id => {
   background: var(--fui-neutral-bg-2); flex-shrink: 0;
 }
 .fui-drawer-title {
-  font-family: var(--fui-font-number); font-size: 15px; font-weight: 600; color: var(--fui-text-1);
+  font-family: var(--fui-font-number); font-size: var(--fui-fs-lg); font-weight: 600; color: var(--fui-text-1);
 }
-.fui-drawer-sub { margin-top: 2px; font-size: 11.5px; color: var(--fui-text-3); }
+.fui-drawer-sub { margin-top: 2px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .fui-drawer-close {
   width: 30px; height: 30px; flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
@@ -140,7 +140,7 @@ watch(() => props.orderId, async id => {
   border-radius: var(--fui-radius-circular, 9999px);
   background: var(--fui-neutral-bg-2);
   border: 1px solid var(--fui-stroke-2);
-  font-size: 11px; color: var(--fui-text-2); white-space: nowrap;
+  font-size: var(--fui-fs-xs); color: var(--fui-text-2); white-space: nowrap;
 }
 .link-chip.is-danger {
   background: var(--fui-danger-bg); border-color: var(--fui-danger-stroke); color: var(--fui-danger-fg);
@@ -148,12 +148,12 @@ watch(() => props.orderId, async id => {
 }
 .fui-drawer-body { flex: 1; min-height: 0; overflow: auto; }
 
-.detail-table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+.detail-table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-base); table-layout: fixed; }
 .detail-table thead th {
   position: sticky; top: 0; z-index: 2; padding: 7px 12px;
   background-color: var(--fui-neutral-bg-2);
   border-bottom: 1px solid var(--fui-stroke-2);
-  color: var(--fui-text-3); font-size: 11px; font-weight: 600;
+  color: var(--fui-text-3); font-size: var(--fui-fs-xs); font-weight: 600;
   text-align: left; white-space: nowrap;
 }
 .detail-table tbody td { padding: 6px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); }
@@ -170,7 +170,7 @@ watch(() => props.orderId, async id => {
 .batch {
   display: inline-flex; align-items: center; height: 18px; padding: 0 6px; white-space: nowrap;
   border-radius: var(--fui-radius-md, 4px);
-  font-family: var(--fui-font-number); font-size: 10.5px; font-weight: 600;
+  font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); font-weight: 600;
   border: 1px solid var(--fui-brand-border);
   background: var(--fui-brand-subtle); color: var(--fui-brand);
 }

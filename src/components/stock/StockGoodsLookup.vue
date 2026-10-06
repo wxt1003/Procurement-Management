@@ -285,9 +285,9 @@ function onUpdateVisible(value: boolean) {
 .gl-box:focus-within { border-color: var(--fui-stroke-focus-1); }
 .gl-input {
   flex: 1; min-width: 0; height: 100%; padding: 0 9px; border: none; outline: none; background: transparent;
-  color: var(--fui-text-1); font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-size: 13px;
+  color: var(--fui-text-1); font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-size: var(--fui-fs-base);
 }
-.gl-supplier { flex: none; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fui-text-3); margin-right: 2px; }
+.gl-supplier { flex: none; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fui-fs-sm); color: var(--fui-text-3); margin-right: 2px; }
 .gl-icon {
   width: 24px; height: 24px; flex: none; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;
@@ -302,14 +302,14 @@ function onUpdateVisible(value: boolean) {
   border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1);
 }
 .gd-search:focus-within { border-color: var(--fui-stroke-focus-1); }
-.gd-search-input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--fui-text-1); font: inherit; font-size: 13px; }
+.gd-search-input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-base); }
 .gd-supplier-select { width: 190px; }
 
 .gd-scroll { height: 420px; overflow: auto; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); }
-.gd-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+.gd-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--fui-fs-base); }
 .gd-table thead th {
   position: sticky; top: 0; z-index: 1;
-  padding: 6px 12px; text-align: left; font-size: 11px; font-weight: 600; color: var(--fui-text-3);
+  padding: 6px 12px; text-align: left; font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-text-3);
   background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
 }
 .gd-table tbody td { padding: 7px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); cursor: pointer; }
@@ -317,6 +317,6 @@ function onUpdateVisible(value: boolean) {
 .gd-code { font-weight: 600; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .gd-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gd-muted { color: var(--fui-text-3); }
-.gd-empty { padding: 40px 12px; text-align: center; font-size: 12px; color: var(--fui-text-3); }
-.gd-footer { display: flex; align-items: center; justify-content: space-between; width: 100%; font-size: 12px; }
+.gd-empty { padding: 40px 12px; text-align: center; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.gd-footer { display: flex; align-items: center; justify-content: space-between; width: 100%; font-size: var(--fui-fs-sm); }
 </style>

@@ -253,13 +253,13 @@ onMounted(async () => {
 }
 .section-info { display: flex; flex-direction: column; gap: 2px; }
 .section-title {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--color-ink, #201515);
   margin: 0;
 }
 .section-desc {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--color-body-mid, #525252);
   margin: 0;
 }
@@ -268,7 +268,7 @@ onMounted(async () => {
 /* 价位 */
 .tier-loading {
   display: flex; align-items: center; gap: 6px;
-  padding: 16px; color: var(--fui-text-3); font-size: 12.5px;
+  padding: 16px; color: var(--fui-text-3); font-size: var(--fui-fs-sm);
 }
 .tier-list { display: flex; flex-direction: column; gap: 6px; }
 .tier-item {
@@ -286,26 +286,26 @@ onMounted(async () => {
   height: 20px; border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-brand-subtle); color: var(--fui-brand);
   border: 1px solid var(--fui-brand-border);
-  font-size: 11px; font-weight: 600;
+  font-size: var(--fui-fs-xs); font-weight: 600;
 }
 .tier-label {
   flex: 1; min-width: 0; height: 28px; padding: 0 8px;
   border: 1px solid transparent; border-radius: var(--fui-radius-md, 4px);
   background: transparent; color: var(--fui-text-1);
-  font-family: inherit; font-size: 13px; outline: none;
+  font-family: inherit; font-size: var(--fui-fs-base); outline: none;
   transition: all 0.12s ease;
 }
 .tier-label:hover:not(:disabled) { background: var(--fui-neutral-bg-2); }
 .tier-label:focus { border-color: var(--fui-stroke-focus-1); background: var(--fui-neutral-bg-1); }
 
-.tier-usage { flex-shrink: 0; font-size: 11px; color: var(--fui-text-3); white-space: nowrap; }
+.tier-usage { flex-shrink: 0; font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; }
 .tier-off-pill {
   flex-shrink: 0;
   display: inline-flex; align-items: center; height: 18px; padding: 0 7px;
   border-radius: var(--fui-radius-circular, 9999px);
   background: var(--fui-neutral-bg-3); color: var(--fui-text-3);
   border: 1px solid var(--fui-stroke-2);
-  font-size: 10.5px; font-weight: 600;
+  font-size: var(--fui-fs-xs); font-weight: 600;
 }
 
 .tier-btn {
@@ -314,7 +314,7 @@ onMounted(async () => {
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-neutral-bg-1); color: var(--fui-text-2);
-  font-family: inherit; font-size: 11px; cursor: pointer;
+  font-family: inherit; font-size: var(--fui-fs-xs); cursor: pointer;
   transition: all 0.12s ease;
 }
 .tier-btn:hover:not(:disabled) { background: var(--fui-neutral-hover); color: var(--fui-brand); }
@@ -326,7 +326,7 @@ onMounted(async () => {
   padding: 7px 10px; width: fit-content;
   border: 1px dashed var(--fui-stroke-1);
   border-radius: var(--fui-radius-md, 6px);
-  color: var(--fui-text-3); font-size: 12.5px; cursor: pointer;
+  color: var(--fui-text-3); font-size: var(--fui-fs-sm); cursor: pointer;
   transition: all 0.12s ease;
 }
 .tier-add:hover { color: var(--fui-brand); border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); }
@@ -339,7 +339,7 @@ onMounted(async () => {
   margin-top: 12px; padding: 9px 11px;
   border-radius: var(--fui-radius-md, 6px);
   background: var(--fui-neutral-bg-2);
-  color: var(--fui-text-3); font-size: 11.5px; line-height: 1.7;
+  color: var(--fui-text-3); font-size: var(--fui-fs-sm); line-height: 1.7;
 }
 .tier-hint :deep(svg) { flex-shrink: 0; margin-top: 2px; }
 

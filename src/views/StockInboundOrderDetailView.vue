@@ -436,7 +436,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   padding: 2px 4px;
 }
@@ -448,7 +448,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
   background: transparent;
   color: var(--fui-brand);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   cursor: pointer;
   padding: 4px 8px;
@@ -469,7 +469,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
   justify-content: center;
   gap: 10px;
   color: var(--fui-text-3);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 /* ── 单据纸张主体（Paper Canvas） ── */
@@ -499,7 +499,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-3);
 }
@@ -510,7 +510,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
 }
 .order-no {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--fui-fs-xl);
   font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--fui-text-1);
@@ -523,7 +523,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -551,7 +551,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 .banner-item {
   display: flex;
@@ -572,9 +572,9 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
   border-radius: var(--fui-radius-sm, 3px);
   background: var(--fui-neutral-bg-3);
   color: var(--fui-text-3);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
 }
-.reversal-tip { color: var(--fui-danger-fg); font-size: 11.5px; }
+.reversal-tip { color: var(--fui-danger-fg); font-size: var(--fui-fs-sm); }
 
 /* 单头元数据区 */
 .doc-meta-section {
@@ -597,11 +597,11 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
   gap: 4px;
 }
 .field-lbl {
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 .field-val {
-  font-size: 13.5px;
+  font-size: var(--fui-fs-base);
   color: var(--fui-text-1);
 }
 .field-val.strong { font-weight: 600; }
@@ -619,12 +619,12 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
   border-bottom: 1px solid var(--fui-stroke-subtle);
 }
 .section-title-bar .title {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1);
 }
 .section-title-bar .hint {
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
@@ -635,14 +635,14 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
 .doc-items-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 .doc-items-table th {
   height: 34px;
   padding: 0 14px;
   background: var(--fui-neutral-bg-2);
   border-bottom: 1px solid var(--fui-stroke-2);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
   color: var(--fui-text-3);
   text-align: left;
@@ -685,7 +685,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
   padding: 0 6px;
   border-radius: var(--fui-radius-sm, 3px);
   font-family: var(--fui-font-number);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   background: var(--fui-brand-subtle);
   color: var(--fui-brand);
@@ -710,12 +710,12 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
   display: flex;
   align-items: center;
   gap: 24px;
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 .summary-line strong {
   color: var(--fui-text-1);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-family: var(--fui-font-number);
 }
 .totals-right {
@@ -730,17 +730,17 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
   gap: 12px;
 }
 .grand-total-row .label {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   color: var(--fui-text-3);
 }
 .grand-total-row .amount {
-  font-size: 18px;
+  font-size: var(--fui-fs-xl);
   font-weight: 600;
   color: var(--fui-text-1);
   font-family: var(--fui-font-number);
 }
 .in-words-row {
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 

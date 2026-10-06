@@ -322,28 +322,23 @@
   },
   "src/components/stock/InboundOrderDrawer.vue": {
     "color": 2,
-    "spacing": 3,
-    "font-size": 3
+    "spacing": 3
   },
   "src/components/stock/InboundTruckCard.vue": {
     "color": 1,
-    "font-size": 6,
     "spacing": 13
   },
   "src/components/stock/InventorySettingsPanel.vue": {
     "legacy-token": 10,
     "color": 1,
-    "font-size": 5,
     "spacing": 4
   },
   "src/components/stock/PurchaseReturnModal.vue": {
     "radius": 1,
     "color": 1,
-    "spacing": 16,
-    "font-size": 6
+    "spacing": 16
   },
   "src/components/stock/StockCountGoodsPicker.vue": {
-    "font-size": 1,
     "spacing": 6
   },
   "src/components/stock/StockGoodsLookup.vue": {
@@ -490,7 +485,6 @@
   "src/views/StockInboundOrderDetailView.vue": {
     "legacy-token": 1,
     "spacing": 15,
-    "font-size": 9,
     "color": 1
   },
   "src/views/StylePreviewView.vue": {

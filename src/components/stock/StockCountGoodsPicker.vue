@@ -344,20 +344,20 @@ function onUpdateVisible(value: boolean) {
 }
 .gp-search:focus-within { border-color: var(--fui-stroke-focus-1); }
 .gp-search-icon { color: var(--fui-text-3); flex-shrink: 0; }
-.gp-search-input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--fui-text-1); font: inherit; font-size: 13px; }
+.gp-search-input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-base); }
 
 .gp-scroll { max-height: 440px; overflow: auto; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); }
 .gp-group {
   position: sticky; top: 0; z-index: 2;
   display: flex; align-items: baseline; gap: 8px;
   padding: 6px 12px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
-  font-size: 12px; font-weight: 600; color: var(--fui-text-2);
+  font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-2);
 }
-.gp-group-sub { font-size: 11px; font-weight: 400; color: var(--fui-text-3); }
+.gp-group-sub { font-size: var(--fui-fs-xs); font-weight: 400; color: var(--fui-text-3); }
 
-.gp-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.gp-table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-sm); }
 .gp-table thead th {
-  padding: 5px 10px; text-align: left; font-size: 11px; font-weight: 600; color: var(--fui-text-3);
+  padding: 5px 10px; text-align: left; font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-text-3);
   border-bottom: 1px solid var(--fui-stroke-subtle); white-space: nowrap;
 }
 .gp-table tbody td { padding: 5px 10px; border-bottom: 1px solid var(--fui-stroke-subtle); vertical-align: middle; }
@@ -371,25 +371,25 @@ function onUpdateVisible(value: boolean) {
 .gp-supplier { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fui-text-1); }
 .is-danger { color: var(--fui-danger-fg) !important; }
 
-.gp-add { height: 26px; padding: 0 10px; font-size: 12px; }
-.gp-done { font-size: 12px; color: var(--fui-text-3); }
+.gp-add { height: 26px; padding: 0 10px; font-size: var(--fui-fs-sm); }
+.gp-done { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .gp-more { display: flex; justify-content: center; padding: 4px 0; border-bottom: 1px solid var(--fui-stroke-subtle); }
-.gp-hint { padding: 5px 12px; font-size: 11px; color: var(--fui-text-3); border-bottom: 1px solid var(--fui-stroke-subtle); }
-.gp-empty { padding: 18px 12px; text-align: center; font-size: 12px; color: var(--fui-text-3); }
+.gp-hint { padding: 5px 12px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); border-bottom: 1px solid var(--fui-stroke-subtle); }
+.gp-empty { padding: 18px 12px; text-align: center; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .gp-color-input {
   width: 100%; height: 26px; padding: 0 7px;
   border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: 12px; outline: none;
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-sm); outline: none;
 }
 .gp-color-input:focus { border-color: var(--fui-stroke-focus-1); }
 
 .batch {
   display: inline-flex; align-items: center; height: 19px; padding: 0 7px;
-  border-radius: var(--fui-radius-md); font-family: var(--fui-font-number); font-size: 11px; font-weight: 600;
+  border-radius: var(--fui-radius-md); font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); font-weight: 600;
   border: 1px solid var(--fui-brand-border); background-color: var(--fui-brand-subtle); color: var(--fui-brand);
 }
 .batch--df { border-color: var(--fui-stroke-2); background-color: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
 
 .gp-footer { display: flex; align-items: center; justify-content: space-between; width: 100%; }
-.gp-added { font-size: 12px; color: var(--fui-success-fg); }
+.gp-added { font-size: var(--fui-fs-sm); color: var(--fui-success-fg); }
 </style>

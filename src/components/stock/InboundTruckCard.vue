@@ -825,32 +825,32 @@ function onKeydown(event: KeyboardEvent) {
 .fold-gap { width: 24px; flex-shrink: 0; }
 .supplier {
   border: none; background: transparent; padding: 0; cursor: pointer;
-  font-family: inherit; font-size: 13.5px; font-weight: 600; color: var(--fui-text-1);
+  font-family: inherit; font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px;
 }
 .supplier:disabled { cursor: default; }
-.meta { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fui-text-3); white-space: nowrap; }
+.meta { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); white-space: nowrap; }
 .meta i { width: 3px; height: 3px; border-radius: 50%; background: var(--fui-text-3); opacity: .6; }
 .badges { display: inline-flex; gap: 5px; }
 .tag {
   display: inline-flex; align-items: center; height: 19px; padding: 0 7px;
   border-radius: var(--fui-radius-sm, 3px); border: 1px solid transparent;
-  font-size: 11px; font-weight: 500; white-space: nowrap;
+  font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap;
 }
 .tag--warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
 .tag--brand { background: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
 .spacer { flex: 1; }
-.why { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 500; color: var(--fui-danger-fg); white-space: nowrap; }
+.why { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-danger-fg); white-space: nowrap; }
 /* 固定宽度：文字恒为「审核入库」，数量放在按钮左边的 .approve-sum，所以每张卡片的按钮一样宽 */
 .approve-btn { width: 96px; height: 28px; gap: 6px; justify-content: center; white-space: nowrap; flex-shrink: 0; }
-.approve-sum { min-width: 96px; text-align: right; font-size: 12px; color: var(--fui-text-2); white-space: nowrap; }
+.approve-sum { min-width: 96px; text-align: right; font-size: var(--fui-fs-sm); color: var(--fui-text-2); white-space: nowrap; }
 
 /* ── 回执 ── */
 .receipt {
   display: flex; align-items: center; gap: 10px;
   padding: 9px 16px;
   background: var(--fui-success-bg); border-bottom: 1px solid var(--fui-success-stroke);
-  font-size: 12.5px; color: var(--fui-text-2);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-2);
 }
 /* 整车入完只剩回执时，先供应商名、再回执；部分入库时回执在卡片最上面 */
 .truck.is-done { display: flex; flex-direction: column; }
@@ -863,7 +863,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 .receipt-link {
   border: none; background: transparent; padding: 0; cursor: pointer;
-  font-size: 12.5px; font-weight: 600; color: var(--fui-brand);
+  font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-brand);
 }
 .receipt-link:hover { text-decoration: underline; }
 
@@ -872,14 +872,14 @@ function onKeydown(event: KeyboardEvent) {
   display: grid; grid-template-columns: var(--ir-cols); align-items: center; column-gap: 10px;
   height: 26px; padding: 0 14px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
-  font-size: 11px; font-weight: 500; color: var(--fui-text-3); white-space: nowrap;
+  font-size: var(--fui-fs-xs); font-weight: 500; color: var(--fui-text-3); white-space: nowrap;
 }
 .thead .r { text-align: right; }
 .thead .pad { padding-left: 8px; }
 .thead .pad-r { padding-right: 8px; }
 .col-link {
   border: none; background: transparent; padding: 0; cursor: pointer;
-  font-family: inherit; font-size: 11px; font-weight: 600; color: var(--fui-brand);
+  font-family: inherit; font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-brand);
 }
 .col-link:hover { text-decoration: underline; }
 .edit-btn {
@@ -897,7 +897,7 @@ function onKeydown(event: KeyboardEvent) {
   display: grid; grid-template-columns: var(--ir-cols); align-items: start; column-gap: 10px;
   padding: 6px 14px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 .line:hover { background: var(--fui-neutral-hover); }
 .line-wrap:last-child .line, .line-wrap.has-reason .line { border-bottom: none; }
@@ -907,7 +907,7 @@ function onKeydown(event: KeyboardEvent) {
 .chk { width: 16px; height: 16px; margin: 0; accent-color: var(--fui-brand); cursor: pointer; }
 .code {
   height: 28px; line-height: 28px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-family: var(--fui-font-number); font-size: 13px; font-weight: 600; color: var(--fui-text-1);
+  font-family: var(--fui-font-number); font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1);
 }
 .num { height: 28px; line-height: 28px; text-align: right; justify-self: end; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .amt { color: var(--fui-text-1); }
@@ -917,7 +917,7 @@ function onKeydown(event: KeyboardEvent) {
 .sub {
   display: flex; align-items: center; gap: 4px; min-height: 16px;
   padding: 0 1px 0 8px;
-  font-size: 11px; color: var(--fui-text-3); white-space: nowrap; overflow: hidden;
+  font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; overflow: hidden;
 }
 .sub--r { justify-content: flex-end; padding: 0 8px 0 1px; }
 .sub--flush { padding: 0; display: block; text-overflow: ellipsis; }
@@ -926,7 +926,7 @@ function onKeydown(event: KeyboardEvent) {
 .sub .off { color: var(--fui-danger-fg); font-weight: 600; }
 .linkbtn {
   border: none; background: transparent; padding: 0; cursor: pointer;
-  font-family: inherit; font-size: 11px; font-weight: 600; color: var(--fui-brand);
+  font-family: inherit; font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-brand);
 }
 .linkbtn:hover { text-decoration: underline; }
 
@@ -935,7 +935,7 @@ function onKeydown(event: KeyboardEvent) {
   width: 100%; height: 28px; padding: 0 7px;
   border: 1px solid transparent; border-radius: var(--fui-radius-md, 4px);
   background: transparent; color: var(--fui-text-1);
-  font-family: inherit; font-size: 13px; outline: none;
+  font-family: inherit; font-size: var(--fui-fs-base); outline: none;
   transition: border-color .1s ease, background-color .1s ease;
 }
 .line:hover .fld, .fld:focus { border-color: var(--fui-stroke-1); background: var(--fui-neutral-bg-1); }
@@ -951,7 +951,7 @@ function onKeydown(event: KeyboardEvent) {
   width: 104px; height: 26px; padding: 0 6px;
   border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-neutral-bg-1); color: var(--fui-text-2);
-  font-family: inherit; font-size: 12px; cursor: pointer; outline: none;
+  font-family: inherit; font-size: var(--fui-fs-sm); cursor: pointer; outline: none;
 }
 .head-loc:focus { border-color: var(--fui-stroke-focus-1); }
 .fld.is-diff { border-color: var(--fui-warning-stroke); background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
@@ -959,11 +959,11 @@ function onKeydown(event: KeyboardEvent) {
 .fld.is-err { border-color: var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 
 /* 收货差异右对齐（原型 .r），紧挨着实收数量 */
-.diff { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; padding-right: 8px; font-size: 12px; text-align: right; }
+.diff { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; padding-right: 8px; font-size: var(--fui-fs-sm); text-align: right; }
 .diff .d1, .diff .dash { min-height: 28px; display: flex; align-items: center; justify-content: flex-end; }
 .diff .d1 { font-weight: 600; color: var(--fui-warning-fg); }
 .diff .d1.is-err { color: var(--fui-danger-fg); font-weight: 600; }
-.diff .d2 { font-size: 11px; color: var(--fui-text-3); }
+.diff .d2 { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 
 
 /* ── 差异原因：整行黄色通栏（原型 reason-subrow），有差异才显示；选完原因后通栏还在，标签改成「差异原因：」 ── */
@@ -974,17 +974,17 @@ function onKeydown(event: KeyboardEvent) {
   border-bottom: 1px solid var(--fui-warning-stroke);
 }
 .line-wrap.has-reason .reason { display: block; }
-.reason-box { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 11.5px; color: var(--fui-text-2); }
+.reason-box { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
 .reason-label { font-weight: 600; color: var(--fui-warning-fg); }
 .chip {
   height: 22px; padding: 0 9px; border-radius: 9999px;
   border: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-1);
-  font-family: inherit; font-size: 11.5px; color: var(--fui-text-1); cursor: pointer;
+  font-family: inherit; font-size: var(--fui-fs-sm); color: var(--fui-text-1); cursor: pointer;
   transition: all .1s ease;
 }
 .chip:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
 .chip.on { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand, #fff); font-weight: 600; }
-.reason-hint { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--fui-text-3); }
+.reason-hint { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 
 .spin { animation: truck-spin 1s linear infinite; }
 @keyframes truck-spin { to { transform: rotate(360deg); } }
