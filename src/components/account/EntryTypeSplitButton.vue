@@ -220,7 +220,7 @@ const tooltipText = computed(() => {
 
 .entry-type-split-main .entry-type-icon {
   font-size: var(--fui-fs-base);
-  color: var(--method-pill-icon, var(--fui-text-2, #4B5563)) !important;
+  color: var(--method-pill-icon, var(--fui-text-2, #4B5563));
   flex-shrink: 0;
 }
 

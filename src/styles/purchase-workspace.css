@@ -352,8 +352,8 @@
 }
 
 .fb-code-input-box:focus-within {
-  border-color: var(--fui-brand) !important;
-  box-shadow: none !important;
+  border-color: var(--fui-brand);
+  box-shadow: none;
 }
 
 .fb-code-input-box.is-invalid {
@@ -401,8 +401,8 @@
 
 .fb-code-btn:focus,
 .fb-code-btn:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
+  outline: none;
+  box-shadow: none;
 }
 
 .fb-code-btn:hover {
@@ -1160,7 +1160,7 @@
 .purchase-column-option:focus-visible {
   outline: 1px solid var(--fui-stroke-focus-1, #0F6CBD);
   outline-offset: -1px;
-  box-shadow: none !important;
+  box-shadow: none;
   z-index: 1;
 }
 

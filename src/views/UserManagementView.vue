@@ -496,15 +496,15 @@ onMounted(() => fetchUsers())
   height: 32px;
   padding: 0 14px;
   border-radius: var(--fui-radius-sm);
-  background: var(--fui-brand) !important;
-  border: 1px solid var(--fui-brand) !important;
+  background: var(--fui-brand);
+  border: 1px solid var(--fui-brand);
   color: #ffffff !important;
   font-size: var(--fui-fs-sm);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  box-shadow: none !important;
+  box-shadow: none;
   transition: all 0.12s ease;
 }
 
@@ -773,17 +773,17 @@ onMounted(() => fetchUsers())
 }
 
 .fui-action-btn {
-  height: 26px !important;
-  padding: 0 7px !important;
-  border-radius: var(--fui-radius-sm) !important;
-  font-size: var(--fui-fs-sm) !important;
-  font-weight: 500 !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 4px !important;
-  color: var(--fui-text-2) !important;
-  background: transparent !important;
-  box-shadow: none !important;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: var(--fui-radius-sm);
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--fui-text-2);
+  background: transparent;
+  box-shadow: none;
   transition: all 0.1s ease !important;
 }
 
@@ -813,8 +813,8 @@ onMounted(() => fetchUsers())
 }
 
 .fui-action-btn:disabled {
-  opacity: 0.45 !important;
-  cursor: not-allowed !important;
+  opacity: 0.45;
+  cursor: not-allowed;
   background: transparent !important;
   color: var(--fui-text-disabled) !important;
 }

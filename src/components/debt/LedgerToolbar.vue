@@ -116,11 +116,11 @@ function openQuickLedger() {
   padding: 0 16px;
 }
 .ledger-page-actions :deep(.quick-ledger-btn.p-button) {
-  background: var(--fui-brand-subtle, #EBF3FC) !important;
-  border: 1px solid var(--fui-brand-border, #B4D6FA) !important;
-  color: var(--fui-brand, #0F6CBD) !important;
+  background: var(--fui-brand-subtle, #EBF3FC);
+  border: 1px solid var(--fui-brand-border, #B4D6FA);
+  color: var(--fui-brand, #0F6CBD);
   font-weight: 600;
-  box-shadow: none !important;
+  box-shadow: none;
   transition: all 0.12s ease;
 }
 .ledger-page-actions :deep(.quick-ledger-btn.p-button:hover) {

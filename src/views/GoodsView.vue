@@ -1187,7 +1187,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 }
 
 .fui-muted {
-  color: var(--fui-text-disabled) !important;
+  color: var(--fui-text-disabled);
 }
 
 .tnum {

@@ -1321,8 +1321,8 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 .items-card th:nth-child(10) { width: 12.5%; }
 .items-card th:nth-child(11) { width: 5%; }
 
-.text-center { text-align: center !important; }
-.text-right { text-align: right !important; }
+.text-center { text-align: center; }
+.text-right { text-align: right; }
 
 .input-cell { padding: 2px 4px !important; }
 .cell-input { width: 100%; }
@@ -1331,14 +1331,14 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 .items-card .items-table :deep(.p-inputnumber-input) {
   width: 100%;
   height: 28px;
-  font-size: var(--fui-fs-base) !important;
-  font-weight: 400 !important;
-  padding: 0 6px !important;
-  border: 1px solid transparent !important;
-  background-color: transparent !important;
-  color: var(--fui-text-1) !important;
-  box-shadow: none !important;
-  border-radius: var(--fui-radius-sm) !important;
+  font-size: var(--fui-fs-base);
+  font-weight: 400;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--fui-text-1);
+  box-shadow: none;
+  border-radius: var(--fui-radius-sm);
   transition: all 0.12s ease;
 }
 
@@ -1352,8 +1352,8 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 .items-card .items-table :deep(.p-inputnumber-input:focus) {
   border-color: var(--fui-brand) !important;
   background-color: var(--fui-neutral-bg-1) !important;
-  outline: none !important;
-  box-shadow: none !important;
+  outline: none;
+  box-shadow: none;
 }
 
 .quote-item-cell-view {
@@ -1382,7 +1382,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 
 .items-card .items-table :deep(.quote-model-control.p-inputtext) {
   font-weight: 600 !important;
-  color: var(--fui-text-1) !important;
+  color: var(--fui-text-1);
 }
 
 .items-card .items-table :deep(.quote-model-control.p-inputtext::placeholder) {
@@ -1524,10 +1524,10 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 
 :deep(.quote-item-delete-btn.p-button) {
-  width: 28px !important;
-  height: 28px !important;
-  border-radius: var(--fui-radius-md) !important;
-  color: var(--fui-text-3) !important;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-text-3);
 }
 
 :deep(.quote-item-delete-btn.p-button:hover) {
@@ -1536,23 +1536,23 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 
 .add-line {
-  display: flex !important;
+  display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  width: calc(100% - 24px) !important;
-  margin: 10px auto !important;
-  height: 32px !important;
-  border: 1px dashed var(--fui-stroke-1) !important;
-  border-radius: var(--fui-radius-md) !important;
-  background: var(--fui-neutral-bg-1) !important;
-  color: var(--fui-brand) !important;
-  font-size: var(--fui-fs-base) !important;
-  font-weight: 600 !important;
+  width: calc(100% - 24px);
+  margin: 10px auto;
+  height: 32px;
+  border: 1px dashed var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-brand);
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease !important;
-  box-shadow: none !important;
-  padding: 0 !important;
+  box-shadow: none;
+  padding: 0;
 }
 
 .add-line:hover {
@@ -1607,19 +1607,19 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 
 :deep(.fee-delete-btn.p-button) {
-  opacity: 1 !important;
-  transform: none !important;
-  width: 32px !important;
-  height: 32px !important;
-  padding: 0 !important;
-  border-radius: var(--fui-radius-md) !important;
-  color: var(--fui-text-3) !important;
-  background: transparent !important;
-  border: 1px solid transparent !important;
-  box-shadow: none !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
+  opacity: 1;
+  transform: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-text-3);
+  background: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   transition: all 0.12s ease !important;
 }
 

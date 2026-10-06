@@ -1554,15 +1554,15 @@ onMounted(() => {
   height: 34px;
   padding: 0 14px;
   border-radius: var(--fui-radius-md);
-  border-color: var(--fui-brand) !important;
-  background: var(--fui-brand) !important;
-  color: #FFFFFF !important;
+  border-color: var(--fui-brand);
+  background: var(--fui-brand);
+  color: #FFFFFF;
   font-size: var(--fui-fs-base);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  box-shadow: none !important;
+  box-shadow: none;
 }
 
 .fui-btn-primary:hover {
@@ -1575,14 +1575,14 @@ onMounted(() => {
   padding: 0 12px;
   border-radius: var(--fui-radius-md);
   border-color: var(--fui-stroke-1) !important;
-  background: var(--fui-neutral-bg-1) !important;
+  background: var(--fui-neutral-bg-1);
   color: var(--fui-text-1) !important;
   font-size: var(--fui-fs-base);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  box-shadow: none !important;
+  box-shadow: none;
 }
 
 .fui-btn-secondary:hover {
@@ -1764,7 +1764,7 @@ onMounted(() => {
 thead .employee-col {
   z-index: 5;
   background: var(--fui-neutral-bg-2);
-  padding-left: 12px !important;
+  padding-left: 12px;
 }
 
 .employee-name-btn {
@@ -1801,7 +1801,7 @@ thead .employee-col {
   min-width: 32px;
   max-width: 32px;
   height: 38px;
-  padding: 0 !important;
+  padding: 0;
 }
 
 .day-num {
@@ -1831,7 +1831,7 @@ thead .employee-col {
   min-width: 32px;
   max-width: 32px;
   height: 40px;
-  padding: 0 !important;
+  padding: 0;
   text-align: center;
   vertical-align: middle;
 }

@@ -744,14 +744,14 @@ onMounted(load)
   padding: 0 12px;
   border-radius: var(--fui-radius-md);
   border-color: var(--fui-stroke-1) !important;
-  background: var(--fui-neutral-bg-1) !important;
+  background: var(--fui-neutral-bg-1);
   color: var(--fui-text-1) !important;
   font-size: var(--fui-fs-base);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  box-shadow: none !important;
+  box-shadow: none;
 }
 
 .fui-btn-secondary:hover {

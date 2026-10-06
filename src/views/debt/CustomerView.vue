@@ -964,7 +964,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 .customer-filters-search :deep(.pm-search-box),
 .customer-filters-search :deep(.p-inputtext) {
-  width: 100% !important;
+  width: 100%;
 }
 
 /* 类型分段控件：与 LedgerToolbar 的 .type-segment 保持同一视觉规格，

@@ -470,15 +470,15 @@ async function moveSelection(delta: number) {
   height: 100%;
   padding: 0;
   border: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: var(--fui-text-1, #334155) !important;
-  font-size: var(--fui-fs-sm) !important;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--fui-text-1, #334155);
+  font-size: var(--fui-fs-sm);
 }
 
 .dbp-search-input:focus {
-  box-shadow: none !important;
+  box-shadow: none;
 }
 
 .dbp-search-clear {

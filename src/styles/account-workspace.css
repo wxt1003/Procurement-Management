@@ -110,8 +110,8 @@
 .save-status-chip .fui-icon {
   flex-shrink: 0;
   font-size: var(--fui-fs-base);
-  color: var(--fui-success-fg) !important;
-  fill: currentColor !important;
+  color: var(--fui-success-fg);
+  fill: currentColor;
 }
 
 .save-status-chip--pending {
@@ -287,8 +287,8 @@
 .balance-pill svg,
 .balance-pill .fui-icon {
   flex-shrink: 0;
-  color: var(--method-pill-icon, #64748B) !important;
-  fill: currentColor !important;
+  color: var(--method-pill-icon, #64748B);
+  fill: currentColor;
   font-size: var(--fui-fs-base);
 }
 
@@ -497,36 +497,36 @@
 
 .group-mode-select.p-select,
 .group-mode-select {
-  height: 32px !important;
-  width: 136px !important;
-  flex-shrink: 0 !important;
-  border: 1px solid var(--fui-stroke-2) !important;
-  display: inline-flex !important;
-  align-items: center !important;
+  height: 32px;
+  width: 136px;
+  flex-shrink: 0;
+  border: 1px solid var(--fui-stroke-2);
+  display: inline-flex;
+  align-items: center;
   transition: all .12s ease !important;
 }
 
 .group-mode-select.p-select:hover {
-  background: var(--fui-neutral-hover) !important;
+  background: var(--fui-neutral-hover);
 }
 
 
 .group-mode-select .p-select-label {
-  height: 32px !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: flex-start !important;
-  padding: 0 6px 0 10px !important;
-  border: 0 !important;
-  border-radius: var(--fui-radius-md) !important;
-  background: transparent !important;
-  font-size: var(--fui-fs-sm) !important;
-  font-weight: 400 !important;
-  color: var(--fui-text-1) !important;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0 6px 0 10px;
+  border: 0;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  font-size: var(--fui-fs-sm);
+  font-weight: 400;
+  color: var(--fui-text-1);
 }
 
 .group-mode-select .p-select-dropdown {
-  width: 24px !important;
+  width: 24px;
 }
 
 .subject-search-wrap {
@@ -933,27 +933,27 @@
 .ledger-cell-view {
   width: 100%;
   min-width: 0;
-  height: 28px !important;
-  min-height: 28px !important;
-  max-height: 28px !important;
-  display: flex !important;
-  align-items: center !important;
+  height: 28px;
+  min-height: 28px;
+  max-height: 28px;
+  display: flex;
+  align-items: center;
   justify-content: flex-start;
   gap: 6px;
-  padding: 0 6px !important;
+  padding: 0 6px;
   border: 1px solid transparent;
   background: transparent;
   font: inherit;
-  font-size: var(--fui-fs-base) !important;
-  line-height: 26px !important;
+  font-size: var(--fui-fs-base);
+  line-height: 26px;
   text-align: left;
   cursor: default;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  box-sizing: border-box !important;
-  vertical-align: middle !important;
-  margin: 0 !important;
+  box-sizing: border-box;
+  vertical-align: middle;
+  margin: 0;
   transition: all .12s ease;
 }
 
@@ -1064,7 +1064,7 @@
   box-shadow: none;
   text-align: left;
   font-size: var(--fui-fs-base);
-  font-weight: 600 !important;
+  font-weight: 600;
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
   box-sizing: border-box;
@@ -1138,19 +1138,19 @@
 .cell-control .p-inputtext,
 .cell-control.remark-control,
 .cell-control.subject-control {
-  height: 28px !important;
-  padding: 0 8px !important;
-  line-height: 26px !important;
+  height: 28px;
+  padding: 0 8px;
+  line-height: 26px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-neutral-bg-1);
   box-shadow: none;
-  font-size: var(--fui-fs-base) !important;
+  font-size: var(--fui-fs-base);
   color: var(--fui-text-1);
-  display: block !important;
-  vertical-align: middle !important;
-  box-sizing: border-box !important;
-  margin: 0 !important;
+  display: block;
+  vertical-align: middle;
+  box-sizing: border-box;
+  margin: 0;
 }
 
 .cell-control.p-select,
@@ -1403,7 +1403,7 @@
   box-shadow: none;
   text-align: left;
   font-size: var(--fui-fs-md);
-  font-weight: 600 !important;
+  font-weight: 600;
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
   transition: background .1s ease, border-color .1s ease;
@@ -1473,8 +1473,8 @@
 .payment-method-pill svg,
 .payment-method-pill .fui-icon {
   flex-shrink: 0;
-  color: var(--method-pill-icon, var(--fui-text-3, #616161)) !important;
-  fill: currentColor !important;
+  color: var(--method-pill-icon, var(--fui-text-3, #616161));
+  fill: currentColor;
   font-size: var(--fui-fs-base);
 }
 
@@ -3813,10 +3813,10 @@
 .account-page .p-inputtext,
 .account-page .p-inputnumber-input {
   border-color: var(--fui-stroke-1) !important;
-  border-radius: var(--fui-radius-md) !important;
+  border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-1) !important;
   color: var(--fui-text-1) !important;
-  box-shadow: none !important;
+  box-shadow: none;
 }
 
 .grid-date-picker .p-inputtext:hover,
@@ -3841,13 +3841,13 @@
 .account-page .p-inputtext:focus,
 .account-page .p-inputnumber-input:focus {
   border-color: var(--fui-brand) !important;
-  box-shadow: none !important;
+  box-shadow: none;
   outline: none !important;
 }
 
 .subject-search-wrap .subject-search-input,
 .deposit-actionbar .p-inputtext {
-  font-weight: 600 !important;
+  font-weight: 600;
 }
 
 .subject-search-wrap .subject-search-input::placeholder,
@@ -3857,7 +3857,7 @@
 
 .subject-search-wrap .subject-search-icon,
 .group-mode-select .p-select-dropdown {
-  color: var(--fui-text-3) !important;
+  color: var(--fui-text-3);
 }
 
 .action-btn,
@@ -4028,8 +4028,8 @@
 
 .ledger-cell-view:focus-visible {
   outline: 0 !important;
-  border-color: var(--fui-brand) !important;
-  box-shadow: none !important;
+  border-color: var(--fui-brand);
+  box-shadow: none;
 }
 
 .account-table .cell-control.p-inputtext:focus,
@@ -4041,9 +4041,9 @@
 .account-table .debt-link-control:focus,
 .account-table .deposit-link-control:focus,
 .account-table .amount-control .p-inputnumber-input:focus {
-  border-color: var(--fui-brand) !important;
-  box-shadow: none !important;
-  outline: none !important;
+  border-color: var(--fui-brand);
+  box-shadow: none;
+  outline: none;
 }
 
 .add-row-btn,
@@ -4116,8 +4116,8 @@
 .debt-order-dialog .p-select .p-select-label,
 .sales-settlement-popover .p-select,
 .sales-settlement-popover .p-select .p-select-label {
-  font-family: var(--fui-font-base) !important;
-  font-weight: 400 !important;
+  font-family: var(--fui-font-base);
+  font-weight: 400;
 }
 
 .account-page .p-select .p-placeholder,
@@ -4202,14 +4202,14 @@
 .account-table .cell-control .p-inputtext,
 .account-table .remark-control,
 .account-table .bill-number-input {
-  height: 28px !important;
-  padding: 0 8px !important;
-  line-height: 26px !important;
-  font-size: var(--fui-fs-base) !important;
-  box-sizing: border-box !important;
-  display: block !important;
-  vertical-align: middle !important;
-  margin: 0 !important;
+  height: 28px;
+  padding: 0 8px;
+  line-height: 26px;
+  font-size: var(--fui-fs-base);
+  box-sizing: border-box;
+  display: block;
+  vertical-align: middle;
+  margin: 0;
 }
 
 
@@ -4538,28 +4538,28 @@
    组件内部全部用 scoped 的 .dbp-* 类，外壳在这里统一收口，
    与 .debt-order-dialog 之前的做法一致。 */
 .fui-dp-dialog.p-dialog {
-  border: 1px solid var(--fui-stroke-2, #e2e8f0) !important;
-  border-radius: var(--fui-radius-lg, 8px) !important;
-  box-shadow: var(--fui-shadow-dialog) !important;
-  overflow: hidden !important;
+  border: 1px solid var(--fui-stroke-2, #e2e8f0);
+  border-radius: var(--fui-radius-lg, 8px);
+  box-shadow: var(--fui-shadow-dialog);
+  overflow: hidden;
 }
 
 .fui-dp-dialog.p-dialog .p-dialog-header {
-  padding: 12px 16px !important;
-  border-bottom: 1px solid var(--fui-stroke-2, #e2e8f0) !important;
-  background: var(--fui-neutral-bg-1, #ffffff) !important;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--fui-stroke-2, #e2e8f0);
+  background: var(--fui-neutral-bg-1, #ffffff);
 }
 
 .fui-dp-dialog.p-dialog .p-dialog-content {
-  padding: 0 !important;
-  background: var(--fui-neutral-bg-1, #ffffff) !important;
-  overflow: hidden !important;
+  padding: 0;
+  background: var(--fui-neutral-bg-1, #ffffff);
+  overflow: hidden;
 }
 
 .fui-dp-dialog.p-dialog .p-dialog-footer {
-  padding: 12px 16px !important;
-  border-top: 1px solid var(--fui-stroke-2, #e2e8f0) !important;
-  background: var(--fui-neutral-bg-1, #ffffff) !important;
+  padding: 12px 16px;
+  border-top: 1px solid var(--fui-stroke-2, #e2e8f0);
+  background: var(--fui-neutral-bg-1, #ffffff);
 }
 
 /* ===========================================================================

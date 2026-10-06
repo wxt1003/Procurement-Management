@@ -152,9 +152,9 @@
 .entry-commit-btn,
 .action-btn--primary,
 .deposit-add-btn {
-  border-color: var(--primary-bg) !important;
-  background: var(--primary-bg) !important;
-  color: var(--primary-fg) !important;
+  border-color: var(--primary-bg);
+  background: var(--primary-bg);
+  color: var(--primary-fg);
   box-shadow: var(--shadow-sm) !important;
 }
 

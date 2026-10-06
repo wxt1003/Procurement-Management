@@ -283,7 +283,7 @@ function cycleSort() {
 }
 .ledger-card:focus-visible {
   outline: 1px solid var(--fui-stroke-focus-1, #0F6CBD) !important;
-  outline-offset: 2px !important;
+  outline-offset: 2px;
 }
 .ledger-card.archived { opacity: .55; filter: grayscale(.15); }
 

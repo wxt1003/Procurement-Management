@@ -254,10 +254,10 @@ const {
 .ql-dialog.p-dialog,
 .tx-dialog.p-dialog,
 .deposit-picker-dialog.p-dialog {
-  border-color: #E5E5E5 !important;
-  border-radius: 8px !important;
+  border-color: #E5E5E5;
+  border-radius: 8px;
   background: #FFFFFF;
-  box-shadow: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08) !important;
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.08);
 }
 
 /* 上面那组值写死了浅色：近白描边还带 !important，压过弹窗自己的

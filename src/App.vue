@@ -165,10 +165,10 @@ onBeforeUnmount(() => {
 }
 /* ─── PrimeVue Toast Wrapper Global Resets ─── */
 :global(.p-toast.p-toast-bottom-right) {
-  width: auto !important;
-  max-width: 440px !important;
-  right: 20px !important;
-  bottom: 20px !important;
+  width: auto;
+  max-width: 440px;
+  right: 20px;
+  bottom: 20px;
   z-index: var(--fui-z-overlay) !important;
 }
 

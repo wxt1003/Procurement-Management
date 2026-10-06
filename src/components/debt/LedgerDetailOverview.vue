@@ -478,26 +478,26 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
 }
 .profile-actions :deep(.p-button-icon) { font-size: var(--fui-fs-sm); }
 .profile-actions :deep(.p-button.btn-debt) {
-  border-color: var(--status-danger-solid, #dc2626) !important;
-  background: var(--status-danger-solid, #dc2626) !important;
-  color: #fff !important;
-  box-shadow: none !important;
+  border-color: var(--status-danger-solid, #dc2626);
+  background: var(--status-danger-solid, #dc2626);
+  color: #fff;
+  box-shadow: none;
 }
 .profile-actions :deep(.p-button.btn-debt:hover) {
   border-color: #A20D1A !important;
   background: #A20D1A !important;
-  color: #fff !important;
+  color: #fff;
 }
 .profile-actions :deep(.p-button.btn-paid) {
-  border-color: var(--status-success-solid, #16a34a) !important;
-  background: var(--status-success-solid, #16a34a) !important;
-  color: #fff !important;
-  box-shadow: none !important;
+  border-color: var(--status-success-solid, #16a34a);
+  background: var(--status-success-solid, #16a34a);
+  color: #fff;
+  box-shadow: none;
 }
 .profile-actions :deep(.p-button.btn-paid:hover) {
   border-color: #0B5A0B !important;
   background: #0B5A0B !important;
-  color: #fff !important;
+  color: #fff;
 }
 .profile-archived-banner {
   display: flex;

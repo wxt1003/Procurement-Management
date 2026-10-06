@@ -567,11 +567,11 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 .filter-select {
   width: 130px;
   height: 32px;
-  border: 1px solid var(--fui-stroke-1) !important;
-  border-radius: var(--fui-radius-md) !important;
-  background: var(--fui-neutral-bg-1) !important;
-  box-shadow: none !important;
-  outline: none !important;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  box-shadow: none;
+  outline: none;
   transition: border-color 0.12s ease;
 }
 

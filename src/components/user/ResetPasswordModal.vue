@@ -152,10 +152,10 @@ function onUpdateVisible(v: boolean) {
 .entity-footer { display: flex; justify-content: flex-end; gap: 8px; width: 100%; }
 
 .sf-foot-btn {
-  height: 32px !important;
-  padding: 0 14px !important;
-  font-size: var(--fui-fs-sm) !important;
-  font-weight: 600 !important;
-  border-radius: 6px !important;
+  height: 32px;
+  padding: 0 14px;
+  font-size: var(--fui-fs-sm);
+  font-weight: 600;
+  border-radius: 6px;
 }
 </style>

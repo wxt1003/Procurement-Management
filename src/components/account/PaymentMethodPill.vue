@@ -32,7 +32,7 @@ const style = computed(() => paymentMethodPillStyle(props.method || label.value 
 .payment-method-icon,
 :deep(.fui-icon),
 :deep(svg) {
-  color: var(--method-pill-icon) !important;
-  fill: currentColor !important;
+  color: var(--method-pill-icon);
+  fill: currentColor;
 }
 </style>

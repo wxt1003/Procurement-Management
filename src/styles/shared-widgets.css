@@ -256,8 +256,8 @@ input[type="date"].fb-input {
 
 .fb-input:focus {
   border-color: var(--fui-brand) !important;
-  box-shadow: none !important;
-  outline: none !important;
+  box-shadow: none;
+  outline: none;
 }
 
 .fb-status-pill {
@@ -324,7 +324,7 @@ input[type="date"].fb-input {
 .fb-status-pill:focus-visible {
   outline: 1px solid var(--fui-stroke-focus-1, #0F6CBD);
   outline-offset: -1px;
-  box-shadow: none !important;
+  box-shadow: none;
   z-index: 1;
 }
 
@@ -433,10 +433,10 @@ input[type="date"].fb-input {
 .f-dialog .p-inputnumber-input,
 .f-dialog .p-select {
   border-color: var(--fui-stroke-1) !important;
-  border-radius: var(--fui-radius-md) !important;
-  background: var(--fui-neutral-bg-1) !important;
-  color: var(--fui-text-1) !important;
-  box-shadow: none !important;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  box-shadow: none;
 }
 
 .f-dialog .p-select,
@@ -456,8 +456,8 @@ input[type="date"].fb-input {
 .f-dialog .p-select:focus-within,
 .f-dialog .p-select.p-focus {
   border-color: var(--fui-brand) !important;
-  box-shadow: none !important;
-  outline: none !important;
+  box-shadow: none;
+  outline: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

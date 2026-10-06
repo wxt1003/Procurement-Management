@@ -426,13 +426,13 @@ const currentDateDisplay = computed(() => {
 }
 
 .win-btn--close:hover {
-  background: #E81123 !important;
-  color: #FFFFFF !important;
+  background: #E81123;
+  color: #FFFFFF;
 }
 
 .win-btn--close:active {
   background: #C4101F !important;
-  color: #FFFFFF !important;
+  color: #FFFFFF;
 }
 
 @keyframes spin {

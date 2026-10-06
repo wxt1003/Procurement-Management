@@ -582,32 +582,32 @@ function applyQuickReason(text: string) {
 /* ── 去掉日历控件底色和边框，使其与弹窗 footer 融为一体 ── */
 :deep(.f-footer-datepicker),
 :deep(.f-footer-datepicker .p-inputtext) {
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  outline: none !important;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  outline: none;
 }
 
 :deep(.f-footer-datepicker .p-inputtext) {
-  width: 88px !important;
-  height: 28px !important;
-  line-height: 28px !important;
-  padding: 0 2px !important;
-  font-size: var(--fui-fs-sm) !important;
-  font-weight: 500 !important;
-  font-family: var(--fui-font-number, inherit) !important;
-  font-variant-numeric: tabular-nums !important;
-  color: var(--fui-text-2, #424242) !important;
-  cursor: pointer !important;
+  width: 88px;
+  height: 28px;
+  line-height: 28px;
+  padding: 0 2px;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  font-family: var(--fui-font-number, inherit);
+  font-variant-numeric: tabular-nums;
+  color: var(--fui-text-2, #424242);
+  cursor: pointer;
 }
 
 :deep(.f-footer-datepicker .p-inputtext:hover),
 :deep(.f-footer-datepicker .p-inputtext:focus),
 :deep(.f-footer-datepicker .p-inputtext:focus-visible) {
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  outline: none !important;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  outline: none;
   color: var(--fui-text-1, #242424) !important;
 }
 

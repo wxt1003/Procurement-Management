@@ -668,7 +668,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 /* ── 1. Dialog Container Overrides (portal-rendered) ── */
 :global(.tx-dialog) {
-  border-radius: var(--fui-radius-lg, 8px) !important;
+  border-radius: var(--fui-radius-lg, 8px);
   overflow: hidden;
   box-shadow: var(--fui-shadow-dialog, 0 0 8px rgba(0, 0, 0, 0.12), 0 16px 32px rgba(0, 0, 0, 0.16));
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
@@ -678,7 +678,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 :global(.dtx-hd) {
   padding: 16px 24px 12px !important;
-  border-bottom: none !important;
+  border-bottom: none;
   background-color: var(--fui-neutral-bg-1, #FFFFFF);
 }
 
@@ -691,12 +691,12 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 :global(.dtx-hd .p-dialog-header-actions .p-button) {
   width: 32px;
   height: 32px;
-  border: 1px solid transparent !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  background: transparent !important;
-  color: var(--fui-text-3, #616161) !important;
-  box-shadow: none !important;
-  outline: none !important;
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-md, 4px);
+  background: transparent;
+  color: var(--fui-text-3, #616161);
+  box-shadow: none;
+  outline: none;
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 
@@ -707,10 +707,10 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 :global(.tx-dialog .p-dialog-content),
 :global(.dtx-ct) {
-  padding: 0 !important;
-  margin: 0 !important;
-  width: 100% !important;
-  overflow-x: hidden !important;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  overflow-x: hidden;
   background-color: var(--fui-neutral-bg-1, #FFFFFF);
 }
 
@@ -1018,16 +1018,16 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-seg-btn[data-mode="DEBT"].active,
 .dtx-seg-btn.tab-debt.active {
-  background-color: var(--fui-danger-fg, #BC1010) !important;
-  color: #FFFFFF !important;
-  border-color: var(--fui-danger-fg, #BC1010) !important;
+  background-color: var(--fui-danger-fg, #BC1010);
+  color: #FFFFFF;
+  border-color: var(--fui-danger-fg, #BC1010);
   box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
   font-weight: 600;
 }
 
 .dtx-seg-btn[data-mode="DEBT"].active .dtx-tab-icon,
 .dtx-seg-btn.tab-debt.active .dtx-tab-icon {
-  color: #FFFFFF !important;
+  color: #FFFFFF;
 }
 
 /* ── 记收款 (PAYMENT / PAID - Fluent 2 Success Green Theme) ── */
@@ -1041,9 +1041,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-seg-btn[data-mode="PAYMENT"].active,
 .dtx-seg-btn[data-mode="PAID"].active,
 .dtx-seg-btn.tab-payment.active {
-  background-color: var(--fui-success-fg, #0E700E) !important;
-  color: #FFFFFF !important;
-  border-color: var(--fui-success-fg, #0E700E) !important;
+  background-color: var(--fui-success-fg, #0E700E);
+  color: #FFFFFF;
+  border-color: var(--fui-success-fg, #0E700E);
   box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
   font-weight: 600;
 }
@@ -1051,7 +1051,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-seg-btn[data-mode="PAYMENT"].active .dtx-tab-icon,
 .dtx-seg-btn[data-mode="PAID"].active .dtx-tab-icon,
 .dtx-seg-btn.tab-payment.active .dtx-tab-icon {
-  color: #FFFFFF !important;
+  color: #FFFFFF;
 }
 
 /* ── 6. Big Amount Input (Taller Height & Clear Prominence) ── */
@@ -1071,9 +1071,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-amount-wrap:focus-within {
-  border-color: var(--fui-brand, #0F6CBD) !important;
+  border-color: var(--fui-brand, #0F6CBD);
   box-shadow: 0 0 0 1px var(--fui-brand, #0F6CBD) !important;
-  outline: none !important;
+  outline: none;
 }
 
 .dtx-amount-wrap.is-invalid {
@@ -1106,20 +1106,20 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 :deep(.dtx-amount-num .p-inputtext:hover),
 :deep(.dtx-amount-num .p-inputtext:focus),
 :deep(.dtx-amount-num .p-inputtext:focus-visible) {
-  width: 100% !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  outline: none !important;
-  background: transparent !important;
-  font-size: var(--fui-fs-display) !important;
-  font-weight: 600 !important;
-  font-family: var(--fui-font-number, "Segoe UI", sans-serif) !important;
-  color: var(--fui-text-1, #242424) !important;
-  padding: 0 10px !important;
-  height: 100% !important;
-  line-height: 48px !important;
-  font-variant-numeric: tabular-nums !important;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  background: transparent;
+  font-size: var(--fui-fs-display);
+  font-weight: 600;
+  font-family: var(--fui-font-number, "Segoe UI", sans-serif);
+  color: var(--fui-text-1, #242424);
+  padding: 0 10px;
+  height: 100%;
+  line-height: 48px;
+  font-variant-numeric: tabular-nums;
 }
 
 :deep(.dtx-amount-num .p-inputtext::placeholder) {
@@ -1255,9 +1255,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-order-builder:focus-within {
-  border-color: var(--fui-brand, #0F6CBD) !important;
+  border-color: var(--fui-brand, #0F6CBD);
   box-shadow: 0 0 0 1px var(--fui-brand, #0F6CBD) !important;
-  outline: none !important;
+  outline: none;
 }
 
 .dtx-order-row {
@@ -1306,25 +1306,25 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 :deep(.dtx-order-seq:hover),
 :deep(.dtx-order-seq:focus),
 :deep(.dtx-order-seq:focus-visible) {
-  height: 100% !important;
+  height: 100%;
   border: 0 !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  outline: none !important;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
   background: transparent !important;
 }
 
 :deep(.dtx-order-date .p-inputtext) {
-  font-size: var(--fui-fs-base) !important;
-  font-weight: 400 !important;
-  font-family: var(--fui-font-number, "Segoe UI", sans-serif) !important;
-  font-variant-numeric: tabular-nums !important;
-  color: var(--fui-text-1, #242424) !important;
-  padding: 0 8px !important;
+  font-size: var(--fui-fs-base);
+  font-weight: 400;
+  font-family: var(--fui-font-number, "Segoe UI", sans-serif);
+  font-variant-numeric: tabular-nums;
+  color: var(--fui-text-1, #242424);
+  padding: 0 8px;
 }
 
 :deep(.dtx-order-date .p-datepicker-dropdown) {
-  width: 32px !important;
+  width: 32px;
   border-right: 1px solid var(--fui-stroke-2, #E0E0E0) !important;
   color: var(--fui-text-3, #616161) !important;
 }
@@ -1347,13 +1347,13 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-order-seq {
   min-width: 0;
-  padding-left: 10px !important;
-  padding-right: 6px !important;
-  font-weight: 600 !important;
-  font-size: var(--fui-fs-base) !important;
-  font-family: var(--fui-font-number, "Segoe UI", sans-serif) !important;
-  font-variant-numeric: tabular-nums !important;
-  color: var(--fui-text-1, #242424) !important;
+  padding-left: 10px;
+  padding-right: 6px;
+  font-weight: 600;
+  font-size: var(--fui-fs-base);
+  font-family: var(--fui-font-number, "Segoe UI", sans-serif);
+  font-variant-numeric: tabular-nums;
+  color: var(--fui-text-1, #242424);
 }
 
 .dtx-order-seq.p-invalid {
@@ -1455,9 +1455,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-pill.active {
-  border-color: var(--fui-brand, #0F6CBD) !important;
-  background-color: var(--fui-brand, #0F6CBD) !important;
-  color: #FFFFFF !important;
+  border-color: var(--fui-brand, #0F6CBD);
+  background-color: var(--fui-brand, #0F6CBD);
+  color: #FFFFFF;
   box-shadow: none;
   font-weight: 600;
 }
@@ -1595,7 +1595,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .tip-success { color: var(--fui-success-fg, #0E700E) !important; }
 .tip-info { color: var(--fui-brand, #0F6CBD) !important; }
 .clr-credit { color: var(--fui-brand, #0F6CBD) !important; }
-.clr-clear { color: var(--fui-success-fg, #0E700E) !important; }
+.clr-clear { color: var(--fui-success-fg, #0E700E); }
 
 /* ── 12. Footer Actions ── */
 .dtx-ft-left {
@@ -1650,9 +1650,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 :deep(.dtx-ft-datepicker .p-inputtext) {
-  width: 100% !important;
-  height: 100% !important;
-  cursor: pointer !important;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
 }
 
 .dtx-ft-actions {
@@ -1682,14 +1682,14 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 :deep(.dtx-btn-continue.p-button) {
   border-color: var(--fui-brand, #0F6CBD) !important;
-  background-color: var(--fui-neutral-bg-1, #FFFFFF) !important;
+  background-color: var(--fui-neutral-bg-1, #FFFFFF);
   color: var(--fui-brand, #0F6CBD) !important;
-  font-weight: 600 !important;
-  font-size: var(--fui-fs-base) !important;
-  height: 32px !important;
-  border-radius: var(--fui-radius-md, 4px) !important;
-  padding: 0 14px !important;
-  box-shadow: none !important;
+  font-weight: 600;
+  font-size: var(--fui-fs-base);
+  height: 32px;
+  border-radius: var(--fui-radius-md, 4px);
+  padding: 0 14px;
+  box-shadow: none;
   transition: background-color 0.12s ease;
 }
 

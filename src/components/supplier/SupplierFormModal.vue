@@ -1042,7 +1042,7 @@ function onUpdateVisible(v: boolean) {
 .f-input-inline {
   flex: 1;
   min-width: 0;
-  height: 30px !important;
+  height: 30px;
 }
 
 .f-btn-mini {
