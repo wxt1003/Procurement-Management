@@ -1289,7 +1289,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-1);
-  font: 600 12px var(--fui-font-base);
+  font: 600 var(--fui-fs-sm) var(--fui-font-base);
   cursor: pointer;
 }
 

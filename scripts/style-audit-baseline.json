@@ -98,7 +98,6 @@
   "src/components/debt/LedgerDetailOverview.vue": {
     "spacing": 19,
     "legacy-token": 42,
-    "font-size": 1,
     "color": 8
   },
   "src/components/debt/LedgerKpiRow.vue": {

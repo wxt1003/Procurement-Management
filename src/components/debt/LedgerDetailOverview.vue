@@ -205,7 +205,9 @@ function handleArchive() {
   border: 0;
   background: transparent;
   color: var(--color-body-mid, #525252);
-  font: 600 11.5px inherit;
+  font-family: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 600;
   cursor: pointer;
 }
 .profile-cust i { font-size: var(--fui-fs-sm); color: var(--color-body-mid, #525252); }
@@ -248,7 +250,9 @@ function handleArchive() {
   border-radius: 0;
   background: transparent;
   color: var(--text-primary, #272835);
-  font: 500 12px inherit;
+  font-family: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
   text-align: left;
 }
 button.profile-info-row {
