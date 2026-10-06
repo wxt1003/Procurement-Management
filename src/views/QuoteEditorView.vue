@@ -887,7 +887,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 /* 换算只读展示（阶段 4a）：只在编辑器里出现，不进打印稿 */
 .quote-conversion {
   display: block;
-  font-size: 10.5px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3, #8a8378);
   line-height: 1.4;
   margin-top: 1px;
@@ -983,7 +983,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 .title-line h1 {
   margin: 0;
   color: var(--fui-text-1);
-  font-size: 20px;
+  font-size: var(--fui-fs-xl);
   font-weight: 600;
   line-height: 26px;
 }
@@ -996,7 +996,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   padding: 0 8px;
   height: 22px;
   border-radius: var(--fui-radius-full);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 1;
   border: 1px solid transparent;
@@ -1043,7 +1043,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   padding: 4px 10px;
   height: 26px;
   border-radius: var(--fui-radius-full);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   line-height: 1;
   transition: all 0.15s ease;
@@ -1051,7 +1051,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 
 .auto-save-status i {
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
 }
 
 .auto-save-status.idle {
@@ -1135,7 +1135,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   gap: 8px;
   margin: 0;
   color: var(--fui-text-1);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
 }
 
@@ -1148,7 +1148,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   border-radius: 50%;
   color: var(--fui-brand);
   background: var(--fui-brand-subtle);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
 }
 
@@ -1168,7 +1168,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 
 .f-field label {
   color: var(--fui-text-2);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 16px;
 }
@@ -1226,7 +1226,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-1);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   cursor: pointer;
   list-style: none;
@@ -1262,7 +1262,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-1);
   cursor: pointer;
 }
@@ -1280,7 +1280,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   border-bottom: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-2);
   background: var(--fui-neutral-bg-4);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   letter-spacing: 0;
 }
@@ -1290,7 +1290,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   height: 36px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
   vertical-align: middle;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   background: var(--fui-neutral-bg-1);
   transition: background-color 0.1s ease;
 }
@@ -1331,7 +1331,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 .items-card .items-table :deep(.p-inputnumber-input) {
   width: 100%;
   height: 28px;
-  font-size: 13px !important;
+  font-size: var(--fui-fs-base) !important;
   font-weight: 400 !important;
   padding: 0 6px !important;
   border: 1px solid transparent !important;
@@ -1344,7 +1344,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 
 .items-card .items-table :deep(.p-inputtext::placeholder),
 .items-card .items-table :deep(.p-inputnumber-input::placeholder) {
-  font-size: 13px !important;
+  font-size: var(--fui-fs-base) !important;
   color: var(--fui-text-3) !important;
 }
 
@@ -1366,7 +1366,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   border-radius: var(--fui-radius-sm);
   background: transparent;
   color: var(--fui-text-1);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   text-align: left;
   cursor: pointer;
   overflow: hidden;
@@ -1405,7 +1405,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 .readonly-cell {
   background-color: transparent;
   color: var(--fui-text-2);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .cell-text {
@@ -1427,7 +1427,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   border-radius: var(--fui-radius-sm);
   background: var(--fui-neutral-bg-5);
   color: var(--fui-text-2);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
 }
 
@@ -1444,7 +1444,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 
 .amount-cell {
   color: var(--fui-text-1);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   white-space: nowrap;
   font-family: var(--fui-font-number);
@@ -1453,7 +1453,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 
 .row-seq {
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
@@ -1547,7 +1547,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   border-radius: var(--fui-radius-md) !important;
   background: var(--fui-neutral-bg-1) !important;
   color: var(--fui-brand) !important;
-  font-size: 13px !important;
+  font-size: var(--fui-fs-base) !important;
   font-weight: 600 !important;
   cursor: pointer;
   transition: all 0.15s ease !important;
@@ -1561,7 +1561,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 
 .add-line i {
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
 }
 
 /* ═══════════════════════════════════════════════════
@@ -1588,14 +1588,14 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 .fee-card header h2 {
   margin: 0;
   color: var(--fui-text-1);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
 }
 
 .fee-empty {
   margin: 10px 0 4px;
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 .fee-row {
@@ -1636,7 +1636,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 
 .summary-header h2 {
   color: var(--fui-text-1);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
 }
 
@@ -1652,7 +1652,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   min-height: 26px;
   padding: 3px 0;
   color: var(--fui-text-2);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 .summary-content b {
@@ -1674,7 +1674,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   display: block;
   margin: 0;
   color: var(--fui-brand);
-  font-size: 22px;
+  font-size: var(--fui-fs-display);
   line-height: 1.1;
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
@@ -1698,14 +1698,14 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   justify-content: space-between;
   margin-bottom: 10px;
   color: var(--fui-text-1);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
 }
 
 .preview-panel > p {
   margin: 10px 0 0;
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.5;
 }
 
@@ -1726,19 +1726,19 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   color: var(--fui-brand);
   display: grid;
   place-items: center;
-  font-size: 18px;
+  font-size: var(--fui-fs-xl);
 }
 
 .model-match-dialog-header strong {
   display: block;
   color: var(--fui-text-1);
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
 }
 
 .model-match-dialog-header small {
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 .model-match-query-bar {
@@ -1750,13 +1750,13 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   background: var(--fui-neutral-bg-2);
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-2);
 }
 
 .model-match-query-bar strong {
   color: var(--fui-brand);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .model-match-query-bar em {
@@ -1809,7 +1809,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 
 .model-match-code {
   color: var(--fui-text-1);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
 }
 
 .model-match-meta {
@@ -1817,7 +1817,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   align-items: center;
   gap: 12px;
   margin-top: 3px;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
@@ -1826,7 +1826,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   align-items: center;
   gap: 4px;
   color: var(--fui-brand);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
 }
 
@@ -1836,7 +1836,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 
 .model-match-empty-icon {
-  font-size: 40px;
+  font-size: var(--fui-icon-xl);
   color: var(--fui-text-disabled);
 }
 
@@ -1844,13 +1844,13 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   display: block;
   margin: 8px 0 4px;
   color: var(--fui-text-1);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
 }
 
 .model-match-empty p {
   margin: 0;
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 .model-match-footer,
@@ -1865,7 +1865,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 .model-match-footer small {
   margin-right: auto;
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   display: flex;
   align-items: center;
   gap: 4px;

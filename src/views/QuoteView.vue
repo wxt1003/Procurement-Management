@@ -450,7 +450,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 .page-heading h1 {
   margin: 0;
   color: var(--fui-text-1);
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   line-height: 1.25;
   letter-spacing: -0.2px;
@@ -460,7 +460,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 .heading-desc {
   margin: 0;
   color: var(--fui-text-3);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -474,7 +474,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   margin-left: 4px;
   border-left: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-2);
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   overflow: hidden;
   min-width: 0;
 }
@@ -499,7 +499,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 }
 
 .stat-label {
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-3);
   white-space: nowrap;
@@ -507,7 +507,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 
 .stat-value {
   font-family: var(--fui-font-number);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 700;
   color: var(--fui-text-1);
   white-space: nowrap;
@@ -554,7 +554,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   transform: translateY(-50%);
   left: 10px;
   color: var(--fui-text-3);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   pointer-events: none;
 }
 
@@ -591,7 +591,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   padding: 4px 8px;
   border-radius: var(--fui-radius-md);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-brand);
   cursor: pointer;
   white-space: nowrap;
@@ -610,7 +610,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 
 .toolbar-note {
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 16px;
 }
 
@@ -638,7 +638,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   color: var(--fui-brand-foreground);
   font-family: var(--fui-font-number);
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-variant-numeric: tabular-nums;
 }
 
@@ -646,14 +646,14 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   display: block;
   color: var(--fui-text-1);
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .subtext {
   display: block;
   margin-top: 2px;
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 14px;
 }
 
@@ -662,7 +662,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   color: var(--fui-text-1);
   font-family: var(--fui-font-number);
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-variant-numeric: tabular-nums;
 }
 
@@ -675,7 +675,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   padding: 0 8px;
   height: 22px;
   border-radius: var(--fui-radius-full);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 1;
   border: 1px solid transparent;
@@ -778,17 +778,17 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   justify-content: center;
   gap: 8px;
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 .empty-state i {
-  font-size: 36px;
+  font-size: var(--fui-icon-xl);
   color: var(--fui-text-disabled);
 }
 
 .empty-state strong {
   color: var(--fui-text-1);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
 }
 
@@ -797,7 +797,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 }
 
 .empty-spinner {
-  font-size: 24px;
+  font-size: var(--fui-fs-display);
   color: var(--fui-brand);
   animation: f-spin 0.8s linear infinite;
 }
@@ -813,7 +813,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 .company-settings-tip {
   margin: 0 0 14px;
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.6;
 }
 
@@ -835,7 +835,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 
 .f-field label {
   color: var(--fui-text-2);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 16px;
 }

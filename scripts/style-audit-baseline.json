@@ -430,15 +430,14 @@
     "radius": 7
   },
   "src/views/QuoteEditorView.vue": {
-    "font-size": 6,
     "spacing": 13,
     "legacy-token": 27,
-    "color": 6
+    "color": 6,
+    "font-size": 1
   },
   "src/views/QuoteView.vue": {
     "color": 3,
     "legacy-token": 10,
-    "font-size": 4,
     "spacing": 5,
     "font-weight": 1
   },
