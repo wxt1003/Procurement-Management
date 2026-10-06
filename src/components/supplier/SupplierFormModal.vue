@@ -748,14 +748,14 @@ function onUpdateVisible(v: boolean) {
 }
 
 .f-title {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 650;
   color: var(--fui-text-1, #242424);
   line-height: 22px;
 }
 
 .f-desc {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
   margin: 2px 0 0;
   line-height: 17px;
@@ -821,7 +821,7 @@ function onUpdateVisible(v: boolean) {
   background: none;
   color: var(--fui-text-3, #616161);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
   line-height: 1;
   cursor: pointer;
@@ -839,7 +839,7 @@ function onUpdateVisible(v: boolean) {
 }
 
 .f-count-badge {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   padding: 1px 6px;
   border-radius: 9999px;
   background: var(--fui-neutral-bg-4, #F0F0F0);
@@ -854,7 +854,7 @@ function onUpdateVisible(v: boolean) {
   background: transparent;
   border: none;
   color: var(--fui-brand, #0F6CBD);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   cursor: pointer;
   padding: 0;
@@ -870,7 +870,7 @@ function onUpdateVisible(v: boolean) {
   align-items: center;
   gap: 3px;
   color: var(--fui-text-2, #424242);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 16px;
 }
@@ -893,7 +893,7 @@ function onUpdateVisible(v: boolean) {
 .f-err-text {
   display: block;
   color: var(--fui-status-danger-fg, #BC1010);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
 }
 
 /* ── 4. Supplier Type Pills ── */
@@ -911,7 +911,7 @@ function onUpdateVisible(v: boolean) {
   border-radius: var(--fui-radius-full, 9999px);
   background: var(--fui-neutral-bg-2, #FAFAFA);
   color: var(--fui-text-1, #242424);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 400;
   cursor: pointer;
   display: inline-flex;
@@ -945,7 +945,7 @@ function onUpdateVisible(v: boolean) {
   align-items: center;
   justify-content: center;
   color: var(--fui-text-3, #616161);
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   margin-left: 2px;
 }
 
@@ -977,7 +977,7 @@ function onUpdateVisible(v: boolean) {
 
 .f-confirm-text {
   font-weight: 600;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
 }
 
 .f-confirm-yes,
@@ -987,7 +987,7 @@ function onUpdateVisible(v: boolean) {
   border: 1px solid transparent;
   border-radius: 3px;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   cursor: pointer;
   line-height: 1;
@@ -1023,7 +1023,7 @@ function onUpdateVisible(v: boolean) {
 .f-input-pill-edit {
   height: 22px !important;
   padding: 0 6px !important;
-  font-size: 12px !important;
+  font-size: var(--fui-fs-sm) !important;
   font-weight: 400 !important;
   width: 80px !important;
   border: 1px solid var(--fui-brand, #0F6CBD) !important;
@@ -1049,7 +1049,7 @@ function onUpdateVisible(v: boolean) {
   height: 30px;
   padding: 0 10px;
   border-radius: var(--fui-radius-md, 4px);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
@@ -1075,7 +1075,7 @@ function onUpdateVisible(v: boolean) {
   border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-neutral-bg-2, #FAFAFA);
   color: var(--fui-text-1, #242424);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 400;
   display: inline-flex;
   align-items: center;
@@ -1126,7 +1126,7 @@ function onUpdateVisible(v: boolean) {
 .f-input-chip-edit {
   height: 22px !important;
   padding: 0 6px !important;
-  font-size: 12px !important;
+  font-size: var(--fui-fs-sm) !important;
   font-weight: 400 !important;
   width: 90px !important;
   border: 1px solid var(--fui-brand, #0F6CBD) !important;
@@ -1137,7 +1137,7 @@ function onUpdateVisible(v: boolean) {
 .f-empty-hint {
   margin: 0;
   color: var(--fui-text-3, #616161);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 /* ── 7. Footer 布局 ── */
@@ -1153,7 +1153,7 @@ function onUpdateVisible(v: boolean) {
   align-items: center;
   gap: 5px;
   color: var(--fui-text-3, #616161);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
 }
 
@@ -1169,7 +1169,7 @@ function onUpdateVisible(v: boolean) {
   padding: 0 16px;
   border-radius: var(--fui-radius-md, 4px);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;

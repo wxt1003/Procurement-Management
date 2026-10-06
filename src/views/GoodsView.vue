@@ -733,7 +733,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 
 .page-heading h1 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--fui-text-1);
   line-height: 1.25;
@@ -743,7 +743,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 
 .heading-desc {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   line-height: 1.2;
   white-space: nowrap;
@@ -758,7 +758,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   margin-left: 4px;
   border-left: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-2);
-  font-size: 12.5px;
+  font-size: var(--fui-fs-sm);
   overflow: hidden;
   min-width: 0;
 }
@@ -783,7 +783,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 }
 
 .stat-label {
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-3);
   white-space: nowrap;
@@ -791,7 +791,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 
 .stat-value {
   font-family: var(--fui-font-number);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 700;
   color: var(--fui-text-1);
   white-space: nowrap;
@@ -854,7 +854,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   padding: 4px 8px;
   border-radius: var(--fui-radius-md);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-brand);
   cursor: pointer;
   white-space: nowrap;
@@ -911,7 +911,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 .fui-header-title {
   margin: 0;
   color: var(--fui-text-1);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
   font-weight: 600;
   line-height: 1.3;
 }
@@ -919,7 +919,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 .fui-header-subtitle {
   margin: 0;
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 1.2;
 }
 
@@ -939,7 +939,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   border-radius: var(--fui-radius-md);
   background: var(--fui-brand-subtle);
   color: var(--fui-brand);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
 }
 
@@ -948,7 +948,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   border: none;
   background: none;
   color: var(--fui-brand);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   text-decoration: underline;
   cursor: pointer;
 }
@@ -960,7 +960,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 .fui-count-display {
   color: var(--fui-text-3);
   font-family: var(--fui-font-number);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -1038,7 +1038,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   overflow: hidden;
   color: var(--fui-text-1);
   font-family: var(--fui-font-base);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1064,7 +1064,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   overflow: hidden;
   color: var(--fui-text-3);
   font-family: var(--fui-font-number);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1087,7 +1087,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   background: var(--fui-brand-subtle);
   color: var(--fui-brand);
   font-family: var(--fui-font-base);
-  font-size: 10px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
 }
 
@@ -1096,7 +1096,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   overflow: hidden;
   color: var(--fui-text-2);
   font-family: var(--fui-font-number);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1112,13 +1112,13 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-4);
   color: var(--fui-text-2);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
 }
 
 .goods-brand {
   color: var(--fui-text-1);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 500;
 }
 
@@ -1128,7 +1128,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   align-items: center;
   gap: 6px;
   color: var(--fui-text-1);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 400;
 }
 
@@ -1136,7 +1136,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 .supplier-cell i {
   flex-shrink: 0;
   color: var(--fui-text-3);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
 }
 
 .supplier-cell span {
@@ -1155,14 +1155,14 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 .price-val {
   color: var(--fui-text-1);
   font-family: var(--fui-font-number);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .price-unit {
   color: var(--fui-text-3);
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
 }
 
 .remark-cell {
@@ -1170,7 +1170,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   max-width: 100%;
   overflow: hidden;
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1202,7 +1202,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   justify-content: center;
   gap: 8px;
   color: var(--fui-text-3);
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
 }
 
 .fui-empty-state .fluent-icon {
@@ -1211,7 +1211,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 
 .fui-empty-state strong {
   color: var(--fui-text-1);
-  font-size: 14px;
+  font-size: var(--fui-fs-md);
 }
 
 .goods-action-menu {

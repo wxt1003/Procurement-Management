@@ -184,7 +184,6 @@
     "color": 15
   },
   "src/components/goods/GoodsFormModal.vue": {
-    "font-size": 10,
     "spacing": 12,
     "font-weight": 5,
     "legacy-token": 11,
@@ -371,7 +370,6 @@
     "font-weight": 1
   },
   "src/components/supplier/SupplierFormModal.vue": {
-    "font-size": 3,
     "font-weight": 2,
     "spacing": 9,
     "legacy-token": 12,
@@ -445,7 +443,6 @@
   },
   "src/views/GoodsView.vue": {
     "legacy-token": 2,
-    "font-size": 4,
     "spacing": 6,
     "font-weight": 1,
     "radius": 1,
@@ -509,7 +506,6 @@
   "src/views/SupplierView.vue": {
     "spacing": 8,
     "legacy-token": 1,
-    "font-size": 4,
     "font-weight": 2,
     "color": 3
   },

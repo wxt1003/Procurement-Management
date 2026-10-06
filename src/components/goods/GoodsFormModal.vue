@@ -784,7 +784,7 @@ function onUpdateVisible(v: boolean) {
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-neutral-bg-2, #FAFAFA);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #616161);
 }
 .g-spec-profile-icon { flex-shrink: 0; }
@@ -794,7 +794,7 @@ function onUpdateVisible(v: boolean) {
   border-radius: 999px;
   background: var(--fui-neutral-bg-5, #F0F0F0);
   color: var(--fui-text-2, #424242);
-  font-size: 10.5px;
+  font-size: var(--fui-fs-xs);
 }
 .g-spec-profile-empty { line-height: 1.6; }
 .g-spec-bind { margin-left: auto; min-width: 150px; }
@@ -813,7 +813,7 @@ function onUpdateVisible(v: boolean) {
 .g-header-text { flex: 1; min-width: 0; }
 
 .g-title {
-  font-size: 15px;
+  font-size: var(--fui-fs-lg);
   font-weight: 650;
   line-height: 22px;
   color: var(--fui-text-1, #242424);
@@ -821,7 +821,7 @@ function onUpdateVisible(v: boolean) {
 
 .g-desc {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   line-height: 17px;
   color: var(--fui-text-3, #616161);
 }
@@ -859,7 +859,7 @@ function onUpdateVisible(v: boolean) {
 }
 
 .g-label {
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
   font-weight: 550;
   color: var(--fui-text-2, #424242);
   line-height: 1;
@@ -885,7 +885,7 @@ function onUpdateVisible(v: boolean) {
   background: none;
   color: var(--fui-text-3, #616161);
   font: inherit;
-  font-size: 10.5px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
   line-height: 1;
   cursor: pointer;
@@ -898,14 +898,14 @@ function onUpdateVisible(v: boolean) {
   align-items: center;
   gap: 3px;
   color: var(--fui-text-3, #616161);
-  font-size: 10.5px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
   line-height: 1;
 }
 
 .g-label-note {
   color: var(--fui-text-3, #616161);
-  font-size: 10.5px;
+  font-size: var(--fui-fs-xs);
   font-weight: 400;
 }
 
@@ -926,12 +926,12 @@ function onUpdateVisible(v: boolean) {
 .g-fold-head:hover .g-fold-title,
 .g-fold-head:hover .g-fold-chevron { color: var(--fui-brand, #0F6CBD); }
 .g-fold-chevron { flex-shrink: 0; color: var(--fui-text-3, #616161); }
-.g-fold-title { font-size: 12px; font-weight: 550; line-height: 1; }
+.g-fold-title { font-size: var(--fui-fs-sm); font-weight: 550; line-height: 1; }
 .g-fold-count {
   margin-left: auto;
   flex-shrink: 0;
   color: var(--fui-text-2, #424242);
-  font-size: 10.5px;
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
 }
 .g-fold-count.is-empty { color: var(--fui-text-3, #616161); font-weight: 400; }
@@ -958,7 +958,7 @@ function onUpdateVisible(v: boolean) {
   max-width: 82px;
   padding: 0 8px;
   color: var(--fui-text-3, #616161);
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -975,14 +975,14 @@ function onUpdateVisible(v: boolean) {
   color: var(--fui-text-1);
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   text-align: right;
   outline: none;
 }
 .g-tier-hint {
   display: block;
   margin-top: 5px;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   line-height: 1.6;
   color: var(--fui-text-3, #616161);
 }
@@ -993,13 +993,13 @@ function onUpdateVisible(v: boolean) {
 }
 
 .g-err {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-status-danger-fg, #BC1010);
   margin-top: 1px;
 }
 
 .g-hint {
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3, #616161);
   margin-top: 1px;
 }
@@ -1047,7 +1047,7 @@ function onUpdateVisible(v: boolean) {
   background: transparent;
   color: var(--fui-text-2, #424242);
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   cursor: pointer;
   display: inline-flex;
@@ -1091,7 +1091,7 @@ function onUpdateVisible(v: boolean) {
 .g-spec-opt-ico { color: var(--fui-text-3); flex-shrink: 0; }
 .g-spec-opt-name {
   flex: 1; min-width: 0;
-  font-size: 13px; color: var(--fui-text-1, #242424);
+  font-size: var(--fui-fs-base); color: var(--fui-text-1, #242424);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .g-spec-opt-del {
@@ -1110,7 +1110,7 @@ function onUpdateVisible(v: boolean) {
   display: flex; flex-direction: column; align-items: center;
   gap: 6px; padding: 10px;
   color: var(--fui-text-3);
-  font-size: 12px;
+  font-size: var(--fui-fs-sm);
 }
 
 /* ── Unit Chips ── */
@@ -1127,7 +1127,7 @@ function onUpdateVisible(v: boolean) {
   border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-neutral-bg-2, #FAFAFA);
   color: var(--fui-text-2, #424242);
-  font: inherit; font-size: 12px;
+  font: inherit; font-size: var(--fui-fs-sm);
   cursor: pointer;
   display: inline-flex; align-items: center; gap: 4px;
   transition: all 80ms ease;
@@ -1147,7 +1147,7 @@ function onUpdateVisible(v: boolean) {
 .g-chip-check {
   flex-shrink: 0;
   visibility: hidden;
-  font-size: 11px;
+  font-size: var(--fui-fs-xs);
 }
 .g-unit-chip.active .g-chip-check {
   visibility: visible;
@@ -1206,7 +1206,7 @@ function onUpdateVisible(v: boolean) {
   padding: 0 7px;
   border: 1px solid transparent;
   border-radius: 3px;
-  font: inherit; font-size: 11px; font-weight: 600;
+  font: inherit; font-size: var(--fui-fs-xs); font-weight: 600;
   cursor: pointer;
 }
 .g-confirm-yes {
@@ -1233,7 +1233,7 @@ function onUpdateVisible(v: boolean) {
   border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-neutral-bg-2, #FAFAFA);
   color: var(--fui-text-1, #242424);
-  font: inherit; font-size: 12px;
+  font: inherit; font-size: var(--fui-fs-sm);
   flex: 1; min-width: 0;
   outline: none;
   transition: all 80ms ease;
@@ -1251,7 +1251,7 @@ function onUpdateVisible(v: boolean) {
   border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-neutral-bg-2, #FAFAFA);
   color: var(--fui-text-2, #424242);
-  font: inherit; font-size: 12px; font-weight: 500;
+  font: inherit; font-size: var(--fui-fs-sm); font-weight: 500;
   display: inline-flex; align-items: center; gap: 4px;
   cursor: pointer;
   transition: all 80ms ease;
@@ -1281,7 +1281,7 @@ function onUpdateVisible(v: boolean) {
   padding: 2px 0;
 }
 .g-supplier-opt-name {
-  font-size: 13px;
+  font-size: var(--fui-fs-base);
   font-weight: 400;
   color: var(--fui-text-1, #242424);
   flex: 1;
@@ -1291,7 +1291,7 @@ function onUpdateVisible(v: boolean) {
   white-space: nowrap;
 }
 .g-supplier-opt-tag {
-  font-size: 10.5px;
+  font-size: var(--fui-fs-xs);
   padding: 0 6px;
   height: 18px;
   border-radius: var(--fui-radius-sm, 2px);
@@ -1310,8 +1310,8 @@ function onUpdateVisible(v: boolean) {
   color: var(--fui-text-3);
 }
 .g-supplier-empty i { color: var(--fui-stroke-1); }
-.g-supplier-empty span { font-size: 12px; }
-.g-supplier-empty small { font-size: 11px; color: var(--fui-text-disabled, #A6A6A6); }
+.g-supplier-empty span { font-size: var(--fui-fs-sm); }
+.g-supplier-empty small { font-size: var(--fui-fs-xs); color: var(--fui-text-disabled, #A6A6A6); }
 
 /* ── Footer ── */
 .g-footer {
@@ -1326,7 +1326,7 @@ function onUpdateVisible(v: boolean) {
   height: 32px;
   padding: 0 16px;
   border-radius: var(--fui-radius-md, 4px);
-  font: inherit; font-size: 13px; font-weight: 600;
+  font: inherit; font-size: var(--fui-fs-base); font-weight: 600;
   display: inline-flex; align-items: center; gap: 6px;
   cursor: pointer;
   transition: all 80ms ease;
