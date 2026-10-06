@@ -28,9 +28,9 @@ const appToast = useAppToast()
 const router = useRouter()
 
 const TYPES: Array<{ value: CustomerType; label: string; icon: IconName; hint: string }> = [
-  { value: 'INDIVIDUAL', label: '个人客户', icon: 'person', hint: '包工头/项目经理等个体复购客户' },
-  { value: 'RETAIL', label: '零售客户', icon: 'bag', hint: '零售客户，涉及补退货短期无法结清欠款的客户' },
-  { value: 'COMPANY', label: '公司客户', icon: 'building', hint: '装饰公司客户' },
+  { value: 'INDIVIDUAL', label: '个人客户', icon: 'person', hint: '包工头、项目经理等个体，且名下会有多个送货地址' },
+  { value: 'RETAIL', label: '零售客户', icon: 'bag', hint: '零售客户，有补退货情况，通常只有一个送货地址' },
+  { value: 'COMPANY', label: '公司客户', icon: 'building', hint: '装饰公司等，名下有多名项目经理，不同送货地址' },
 ]
 const emptyForm = () => ({ type: 'INDIVIDUAL' as CustomerType, name: '', phone: '', recipient: '', recipientPhone: '', address: '', remark: '' })
 const form = ref(emptyForm())
@@ -68,7 +68,7 @@ const phoneMissing = computed(() => !form.value.phone.trim())
 const addressMissing = computed(() => !form.value.address.trim())
 const canSubmit = computed(() => !busy.value && !dup.value && !nameMissing.value && !phoneMissing.value && !addressMissing.value)
 
-const tip = '同时建好客户档案和第一个送货地址。价位等更多资料，点击左下角「编辑完整信息」补充。'
+const tip = '点击左下角「编辑完整信息」可以补充更多信息。'
 
 /** 电话属于老客户：到详细建档页给 TA 新增送货地址 */
 function addAddressForExisting() {

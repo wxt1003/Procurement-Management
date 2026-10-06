@@ -1092,7 +1092,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <label>客户</label>
                 <div class="sd-walkin">
                   <b>散客单</b>
-                  <span class="sd-desc">散客查询出货记录只能通过联系人、电话等信息查询，请完善相关信息。</span>
+                  <span class="sd-desc">散客查询出货记录只能通过联系人、电话等信息查询，注意请完善相关信息。</span>
                 </div>
               </div>
               <div v-if="!isWalkIn" class="sd-field">

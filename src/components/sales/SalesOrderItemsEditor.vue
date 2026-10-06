@@ -235,7 +235,7 @@ defineExpose({ focusCode })
           @mousedown.prevent @focusout="closeOptionsUnlessInside(($event as FocusEvent).relatedTarget)"
         >
           <div class="entry-pop-head">
-            <span>只显示前 {{ shownOptions.length }} 个编号，更多结果请使用高级搜索。</span>
+            <span>显示了 {{ shownOptions.length }} 个编号，完整结果请使用高级搜索。</span>
             <span class="entry-opt-side">库位 · 单价 · 可用量</span>
             <span>品牌 · 供货商</span>
           </div>
