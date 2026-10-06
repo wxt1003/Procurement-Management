@@ -55,6 +55,7 @@ import {
 } from './salesFee'
 import {
   getDefaultWarehouseId,
+  getStockBalanceQty,
   normalizeColorCode,
 } from './stock'
 import { displayColorCode } from './stockAlertRules'
@@ -410,8 +411,13 @@ function writeReturnItems(db: AppDatabase, orderId: number, rows: ResolvedReturn
 
 export interface SalesReversalPreview {
   order: SalesOrder
-  /** 红冲后各行的库存变动 */
-  stockLines: Array<{ code: string; colorCode: string; qty: number }>
+  /**
+   * 红冲后各行的库存变动。冲退货单是把货再扣出去，附当前结存——
+   * 退回来的货可能已经又卖掉了，**结存不足的行会把库存打负**
+   */
+  stockLines: Array<{ code: string; colorCode: string; qty: number; balanceQty?: number; willGoNegative?: boolean }>
+  /** 冲销后会转负的行数（只有冲退货单才可能 > 0） */
+  negativeLineCount: number
   /**
    * 原单关联到的欠款流水。**不会被自动撤销**——欠款可能已经被部分收款核销过，
    * 自动撤销会破坏已完成的收款记录。这里只负责列出来让人工处理。
@@ -439,19 +445,26 @@ export function previewSalesReversal(db: AppDatabase, orderId: number): SalesRev
     date: String(row.date ?? ''),
   }))
 
+  const deducts = order.docType === 'RETURN'
+  const stockLines = (order.items ?? []).map(item => {
+    const qty = roundQty(item.qty)
+    if (!deducts) return { code: item.code, colorCode: item.colorCode, qty }
+    const balanceQty = getStockBalanceQty(db, item.goodsId, item.colorCode, order.warehouseId)
+    return { code: item.code, colorCode: item.colorCode, qty, balanceQty, willGoNegative: roundQty(balanceQty - qty) < 0 }
+  })
+
   return {
     order,
-    stockLines: (order.items ?? []).map(item => ({
-      code: item.code,
-      colorCode: item.colorCode,
-      qty: roundQty(item.qty),
-    })),
+    stockLines,
+    negativeLineCount: stockLines.filter(line => line.willGoNegative).length,
     linkedDebts,
   }
 }
 
 /**
  * 整单红冲：生成一张反向冲销单并立即过账，原单标记为「已红冲」后永久只读。
+ * 出库单、退货单都能冲：冲出库单库存回补，冲退货单库存扣回（方向见 sales.ts 的 postPlanFor）；
+ * 被冲的退货单不再算进地址的「已退」，那部分又可以重新退。
  *
  * **不物理删除已过账的单据**——这是审计底线。两张单互相指向
  * （冲销单的 `source_order_id` → 原单，原单的 `reversed_by_id` → 冲销单）。
@@ -521,20 +534,24 @@ export function reverseSalesOrder(
       WHERE order_id = ?
     `).run(reversalId)
 
-    // 先把原单标记为已红冲再过账：过账失败（比如负库存被拒）时整个事务回滚，
-    // 不会留下「标记了但没冲」的中间态
+    // 先把原单标记为已红冲再过账：过账失败（比如负库存被拒）时外层事务整个回滚，
+    // 不会留下「标记了但没冲」的中间态（见下方 reverseSalesOrder 的外层事务）
     db.prepare('UPDATE sales_orders SET reversed_by_id = ?, updated_at = ? WHERE id = ?')
       .run(reversalId, now, id)
 
-    return { reversalId, orderNo: order.orderNo, customerName: order.customerName, reason }
+    return { reversalId, orderNo: order.orderNo, docType: order.docType, customerName: order.customerName, reason }
   })
 
-  const staged = reverse(orderId, input)
-  // 过账走 sales.ts 的统一入口：负库存策略在那里，红冲时的拦截靠它
-  const posted = postSalesOrder(db, staged.reversalId, operatorId).order
+  // 建冲销单与过账放在同一个事务里：冲退货单是扣库存，严格禁止负库存时过账会被拒，
+  // 这时原单的「已红冲」标记和那张冲销草稿都要一起回滚
+  const { staged, posted } = db.transaction(() => {
+    const staged = reverse(orderId, input)
+    // 过账走 sales.ts 的统一入口：负库存策略在那里，红冲时的拦截靠它
+    return { staged, posted: postSalesOrder(db, staged.reversalId, operatorId).order }
+  })()
   writeLog(
     db,
-    `红冲销售单：<strong>${escapeHtml(staged.orderNo)}</strong> → `
+    `红冲${staged.docType === 'RETURN' ? '销售退货单' : '销售单'}：<strong>${escapeHtml(staged.orderNo)}</strong> → `
     + `<strong>${escapeHtml(posted.orderNo)}</strong>`
     + `（${escapeHtml(staged.customerName)}），原因：${escapeHtml(staged.reason)}`,
     'other',
@@ -545,8 +562,8 @@ export function reverseSalesOrder(
 /* ── 内部 ─────────────────────────────────────────────────── */
 
 function assertReversableOrder(db: AppDatabase, order: SalesOrder) {
-  if (order.docType !== 'OUT') {
-    throw createValidationError('只能红冲销售出库单')
+  if (order.docType !== 'OUT' && order.docType !== 'RETURN') {
+    throw createValidationError('只能红冲销售出库单和销售退货单')
   }
   if (order.status !== 'POSTED') {
     throw createValidationError('只有已过账的单才需要红冲。草稿直接改或删即可')
@@ -559,7 +576,9 @@ function assertReversableOrder(db: AppDatabase, order: SalesOrder) {
      退货已经把那部分货加回库里了，红冲又是整单加回——两者叠加会把同一批货
      重复入账，库存凭空多出来。退货不分摊到具体出库单，所以按地址算：
      红冲之后，该地址每个「编号 × 色号」的累计出库量仍要 ≥ 已退量。
-     退货草稿不算在内，它们过账时会按最新数据再核一次。 */
+     退货草稿不算在内，它们过账时会按最新数据再核一次。
+     冲退货单只会让「已退」变少，不会超退，不用核。 */
+  if (order.docType !== 'OUT') return
   const qtyMap = getLedgerLineQty(db, order.ledgerId)
   const blockers: string[] = []
   // 一张单里同一「编号 × 色号」只有一行（表上的 UNIQUE），逐行算即可

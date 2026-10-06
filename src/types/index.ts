@@ -1257,6 +1257,8 @@ export interface SalesOrder {
   /** 退货/红冲引用的原单，0 = 本单就是原单 */
   sourceOrderId: number
   sourceOrderNo: string
+  /** 原单的类型：红冲单靠它分辨冲的是出库单还是退货单；没有原单为空串 */
+  sourceDocType: SalesDocType | ''
   /** 本单被哪张冲销单红冲了。> 0 = 已红冲，永久只读 */
   reversedById: number
   reversedByNo: string
@@ -1318,7 +1320,10 @@ export interface SalesOrderFee {
 export interface SalesOrderFilters {
   /** 单号 / 客户 / 地址 / 明细编号，一个框搜四处 */
   search?: string
-  /** 缺省只看出库单；'ALL' = 三种单据一起看；可逗号多选，如 'OUT,REVERSAL' */
+  /**
+   * 缺省只看出库单；'ALL' = 三种单据一起看；可逗号多选，如 'OUT,REVERSAL'。
+   * 'REVERSAL_OUT' / 'REVERSAL_RETURN' 只取冲出库单 / 冲退货单的红冲单
+   */
   docType?: SalesDocType | 'ALL' | string
   status?: SalesListStatus
   debt?: SalesDebtFilter
@@ -1511,7 +1516,10 @@ export interface PurchaseReturnLineDto {
 
 export interface SalesReversalPreview {
   order: SalesOrder
-  stockLines: Array<{ code: string; colorCode: string; qty: number }>
+  /** 冲退货单是把货再扣出去，才带当前结存与「会不会转负」 */
+  stockLines: Array<{ code: string; colorCode: string; qty: number; balanceQty?: number; willGoNegative?: boolean }>
+  /** 冲销后会转负的行数（只有冲退货单才可能 > 0） */
+  negativeLineCount: number
   /**
    * 原单关联到的欠款流水。**不会被自动撤销**——欠款可能已被部分收款核销过，
    * 自动撤销会破坏已完成的收款记录。界面只负责列出来让人工处理。

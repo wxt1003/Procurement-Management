@@ -294,13 +294,23 @@ function onUpdateVisible(value: boolean) {
         <div v-else-if="!browseGoods && goodsHits.length >= GOODS_LIMIT" class="gp-hint">只列出前 {{ GOODS_LIMIT }} 条，输入更完整的编号可以找得更准</div>
         <div v-else-if="hasMoreGoods" class="gp-hint">共 {{ goodsTotal }} 条，已显示 {{ goodsHits.length }} 条，输入编号缩小范围</div>
         <table v-if="(keyword.trim() || browseGoods) && goodsHits.length" class="gp-table">
+          <thead>
+            <tr>
+              <th style="width: 160px">编号</th>
+              <th style="width: 130px">供货商</th>
+              <th>规格 · 品牌</th>
+              <th style="width: 56px">单位</th>
+              <th style="width: 130px">色号</th>
+              <th class="ctr" style="width: 90px"></th>
+            </tr>
+          </thead>
           <tbody>
             <tr v-for="goods in goodsHits" :key="goods.id">
-              <td class="strong" style="width: 100px">{{ goods.code }}</td>
-              <td class="gp-supplier" style="width: 130px" :class="{ muted: !goods.supplierName }" :title="goods.supplierName">{{ goods.supplierName || '—' }}</td>
-              <td class="muted nowrap">{{ [goods.brand, goods.spec].filter(Boolean).join(' · ') || '—' }}</td>
-              <td style="width: 56px" class="muted">{{ goods.unit }}</td>
-              <td style="width: 130px">
+              <td class="strong">{{ goods.code }}</td>
+              <td class="gp-supplier" :class="{ muted: !goods.supplierName }" :title="goods.supplierName">{{ goods.supplierName || '—' }}</td>
+              <td class="muted nowrap">{{ [goods.spec, goods.brand].filter(Boolean).join(' · ') || '—' }}</td>
+              <td class="muted">{{ goods.unit }}</td>
+              <td>
                 <input
                   v-model="colorDraft[goods.id]"
                   class="gp-color-input"
@@ -308,7 +318,7 @@ function onUpdateVisible(value: boolean) {
                   @keydown.enter.prevent="addGoods(goods)"
                 />
               </td>
-              <td class="ctr" style="width: 90px">
+              <td class="ctr">
                 <Button
                   size="small" severity="secondary" outlined class="gp-add"
                   :disabled="addingId === String(goods.id)"
@@ -346,7 +356,8 @@ function onUpdateVisible(value: boolean) {
 .gp-search-icon { color: var(--fui-text-3); flex-shrink: 0; }
 .gp-search-input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-base); }
 
-.gp-scroll { max-height: 440px; overflow: auto; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); }
+/* 固定高度：搜索结果多少不一，弹窗不能跟着忽高忽低；矮屏上让出标题、搜索框和底栏 */
+.gp-scroll { height: min(440px, calc(100vh - 260px)); overflow: auto; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); }
 .gp-group {
   position: sticky; top: 0; z-index: 2;
   display: flex; align-items: baseline; gap: 8px;

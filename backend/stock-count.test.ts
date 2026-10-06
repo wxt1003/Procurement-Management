@@ -297,6 +297,16 @@ try {
   const openingCell = (getStockBalances(database, { goodsId: tileC.id, colorCode: 'A1' }) as Array<{ lastCostCents: number | null }>)[0]
   assert.equal(openingCell.lastCostCents, 7000, '台账最近进价不应为空')
 
+  // 档案单价小于 1 元、小数位很多，编号从没有过流水，日常盘点盘盈：成本按分四舍五入，台账最近进价照样有值
+  const tinyPrice = createGoods(database, { code: 'LM520-E43', spec: '50*200', unit: '平方', price: 0.8163333333 })
+  const tinyCount = createStockCountOrder(database, {
+    date: '2026-09-21', warehouseId, items: [{ goodsId: tinyPrice.id, actualQty: 4 }],
+  })
+  postStockCountOrder(database, tinyCount.id, 0)
+  const tinyCell = (getStockBalances(database, { goodsId: tinyPrice.id }) as Array<{ qty: number; lastCostCents: number | null }>)[0]
+  assert.equal(tinyCell.qty, 4)
+  assert.equal(tinyCell.lastCostCents, 82, '单价 0.8163… 元 → 82 分，台账最近进价不应为空')
+
   /* ── 12. 列表筛选 ────────────────────────────────────────── */
   const postedOnly = getStockCountOrders(database, { status: 'POSTED' })
   assert.ok(Array.isArray(postedOnly))

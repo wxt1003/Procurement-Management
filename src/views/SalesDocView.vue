@@ -756,7 +756,7 @@ async function doReverse(payload: { reason: string; remark: string }) {
     reversalVisible.value = false
     appToast.success(
       '已红冲',
-      `${preview.order.orderNo} → ${result.reversal.orderNo}，库存已回补`
+      `${preview.order.orderNo} → ${result.reversal.orderNo}，库存已${preview.order.docType === 'RETURN' ? '扣回' : '回补'}`
       + (preview.linkedDebts.length ? `。关联的 ${preview.linkedDebts.length} 笔欠款需要你到「地址账本」手工处理` : ''),
       preview.linkedDebts.length ? 8000 : 4000,
     )
@@ -767,6 +767,9 @@ async function doReverse(payload: { reason: string; remark: string }) {
     reversalBusy.value = false
   }
 }
+
+/** 红冲单冲的是退货单：明细是从库存扣回，不是回补 */
+const reversesReturn = computed(() => order.value?.docType === 'REVERSAL' && order.value.sourceDocType === 'RETURN')
 
 /* ── 打印 ── */
 const { printDocument } = useDocPrint()
@@ -780,7 +783,9 @@ async function printOrder() {
 
 /* ── 跳转 ── */
 function backToList() {
-  void router.push({ path: '/sales-orders', query: docType.value === 'RETURN' ? { tab: 'return' } : {} })
+  // 冲退货单的红冲单列在退货页签
+  const returnTab = docType.value === 'RETURN' || reversesReturn.value
+  void router.push({ path: '/sales-orders', query: returnTab ? { tab: 'return' } : {} })
 }
 function openReturn() {
   if (order.value) void router.push({ path: '/sales-orders/returns/new', query: { ledgerId: String(order.value.ledgerId), orderId: String(order.value.id) } })
@@ -993,7 +998,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </SplitButton>
             </template>
 
-            <!-- 已过账的出库 / 退货单：补打。放在最前，其余动作按钮跟在后面 -->
+            <!-- 已过账、未红冲的退货单：红冲放在打印左边 -->
+            <Button
+              v-if="order && posted && order.docType === 'RETURN' && !order.reversedById"
+              size="small" severity="danger" outlined :disabled="!canReverse || warehouseMismatch"
+              :title="canReverse ? '这张退货单开错了 → 红冲。只能整单冲，退回的货从库存扣回，原单从此只读' : '需要「红冲单据」权限'"
+              @click="openReversal"
+            >
+              <FluentIcon name="dismiss-circle" :size="13" />
+              <span>整单红冲</span>
+            </Button>
+
+            <!-- 已过账的出库 / 退货单：补打。出库单的其余动作按钮跟在后面 -->
             <Button v-if="printable" size="small" severity="secondary" outlined title="打印这张单据" @click="printOrder">
               <FluentIcon name="print" :size="13" />
               <span>打印</span>
@@ -1047,7 +1063,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <div>
             这张单已被
             <router-link :to="`/sales-orders/${order.reversedById}`" class="sd-link tnum">{{ order.reversedByNo }}</router-link>
-            红冲，库存已全部回补，原单从此只读。
+            红冲，库存已全部{{ order.docType === 'RETURN' ? '扣回' : '回补' }}，原单从此只读。
             <template v-if="order.debtState === 'hanging'">
               <br><strong>关联的欠款流水（合计 {{ yuan(order.debtCents) }}）还在地址账本上。</strong>
               红冲不会自动撤销欠款，请到「地址账本」手工处理。
@@ -1282,16 +1298,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </table></div>
           </section>
 
-          <!-- 红冲回补明细 -->
+          <!-- 红冲明细：冲出库单回补库存，冲退货单扣回库存 -->
           <section v-else>
-            <div class="sd-sec-head"><span>红冲明细</span><span class="sd-hint">与原单逐行相同，库存已全部退回</span></div>
+            <div class="sd-sec-head">
+              <span>红冲明细</span>
+              <span class="sd-hint">与原单逐行相同，{{ reversesReturn ? '退回的货已全部从库存扣回' : '库存已全部退回' }}</span>
+            </div>
             <div class="sd-table-scroll"><table class="sd-table">
               <colgroup>
                 <col style="width: 48px"><col style="width: 100px"><col><col style="width: 64px">
                 <col style="width: 110px"><col style="width: 120px"><col style="width: 120px">
               </colgroup>
               <thead>
-                <tr><th class="num">#</th><th>编号</th><th>规格 / 品牌</th><th>色号</th><th class="num">回补量</th><th class="num">单价</th><th class="num">金额</th></tr>
+                <tr><th class="num">#</th><th>编号</th><th>规格 / 品牌</th><th>色号</th><th class="num">{{ reversesReturn ? '扣回量' : '回补量' }}</th><th class="num">单价</th><th class="num">金额</th></tr>
               </thead>
               <tbody>
                 <tr v-for="(item, index) in order.items ?? []" :key="item.id">
@@ -1299,7 +1318,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   <td class="strong tnum">{{ item.code }}</td>
                   <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
                   <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
-                  <td class="num is-back">+{{ item.qty }} <span class="muted">{{ item.unit }}</span></td>
+                  <td v-if="reversesReturn" class="num">−{{ item.qty }} <span class="muted">{{ item.unit }}</span></td>
+                  <td v-else class="num is-back">+{{ item.qty }} <span class="muted">{{ item.unit }}</span></td>
                   <td class="num">¥{{ formatMoney(item.priceCents / 100) }}</td>
                   <td class="num">¥{{ formatMoney(item.amountCents / 100) }}</td>
                 </tr>
@@ -1351,11 +1371,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     <ReversalConfirmModal
       v-if="reversalPreview"
       :visible="reversalVisible"
-      kind="sales"
+      :kind="reversalPreview.order.docType === 'RETURN' ? 'salesReturn' : 'sales'"
       :order-no="reversalPreview.order.orderNo"
       :party-name="reversalPreview.order.customerName"
       :stock-lines="reversalPreview.stockLines"
       :linked-debts="reversalPreview.linkedDebts"
+      :negative-line-count="reversalPreview.negativeLineCount"
       :busy="reversalBusy"
       @confirm="doReverse"
       @close="reversalVisible = false"

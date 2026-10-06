@@ -135,7 +135,7 @@ defineExpose({ reload })
             <tr>
               <th style="width: 280px">单号</th>
               <th style="width: 104px">日期</th>
-              <th style="width: 190px">供应商</th>
+              <th style="width: 270px">供应商</th>
               <th>原单 / 原因</th>
               <th class="num" style="width: 52px">行数</th>
               <th class="num" style="width: 84px">数量</th>

@@ -165,7 +165,10 @@ export interface SalesOrderFilters {
   search?: string
   /** 只看这个仓库的单据（前端固定传顶栏的当前仓库）；不传 = 全部仓库 */
   warehouseId?: number | string
-  /** 缺省只看出库单；'ALL' = 三种单据一起看；可逗号多选，如 'OUT,REVERSAL' */
+  /**
+   * 缺省只看出库单；'ALL' = 三种单据一起看；可逗号多选，如 'OUT,REVERSAL'。
+   * 'REVERSAL_OUT' / 'REVERSAL_RETURN' 只取冲出库单 / 冲退货单的红冲单
+   */
   docType?: 'OUT' | 'RETURN' | 'REVERSAL' | 'ALL' | string
   /** DRAFT / POSTED（不含已红冲）/ REVERSED（已红冲的原单）/ REVERSAL（红冲单）/ VOID */
   status?: string

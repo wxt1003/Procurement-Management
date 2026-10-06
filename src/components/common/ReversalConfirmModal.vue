@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * 红冲确认。销售出库单与采购入库单共用——两者的确认要素完全一样，
- * 只是库存方向相反，靠 props 区分。
+ * 红冲确认。销售出库单、销售退货单与采购入库单共用——确认要素完全一样，
+ * 只是库存方向不同，靠 props 区分。
  *
  * **把后果摆出来再让人确认**，而不是点完才发现库存被改了。原型里定的三条
  * 必须写在弹窗里：
@@ -41,8 +41,8 @@ export interface ReversalLinkedDebt {
 
 const props = withDefaults(defineProps<{
   visible: boolean
-  /** 'sales' = 库存回补（+），'inbound' = 库存扣减（−） */
-  kind: 'sales' | 'inbound'
+  /** 'sales' = 销售出库单，库存回补（+）；'salesReturn' = 销售退货单、'inbound' = 采购入库单，库存扣减（−） */
+  kind: 'sales' | 'salesReturn' | 'inbound'
   orderNo: string
   /** 客户名 / 供应商名 */
   partyName?: string
@@ -62,14 +62,16 @@ const emit = defineEmits<{ confirm: [payload: { reason: string; remark: string }
 
 /** 原型里定的六个原因。自由填会让事后按原因归类变成不可能 */
 const SALES_REASONS = ['开错客户', '开错编号或色号', '数量错误', '重复开单', '客户取消', '其他']
+const SALES_RETURN_REASONS = ['开错地址', '开错编号或色号', '数量错误', '重复开单', '货没退回来', '其他']
 const INBOUND_REASONS = ['审核错误', '开错编号或色号', '数量错误', '重复入库', '供应商取消', '其他']
+const DOC_LABEL = { sales: '销售出库单', salesReturn: '销售退货单', inbound: '采购入库单' }
 
 const reason = ref('')
 const remark = ref('')
 
-const reasons = computed(() => (props.kind === 'sales' ? SALES_REASONS : INBOUND_REASONS))
+const reasons = computed(() => ({ sales: SALES_REASONS, salesReturn: SALES_RETURN_REASONS, inbound: INBOUND_REASONS }[props.kind]))
 const reversalNo = computed(() => `${props.orderNo}-R`)
-/** 销售红冲把货加回来，采购红冲把货扣回去 */
+/** 冲出库单把货加回来；冲退货单、冲采购入库单把货扣回去 */
 const sign = computed(() => (props.kind === 'sales' ? 1 : -1))
 const totalQty = computed(
   () => Math.round(props.stockLines.reduce((sum, line) => sum + line.qty, 0) * 10000) / 10000,
@@ -108,7 +110,7 @@ function onUpdateVisible(v: boolean) {
         <span class="rv-head-icon"><FluentIcon name="arrow-undo" :size="20" /></span>
         <div>
           <div class="rv-head-title">
-            红冲{{ kind === 'sales' ? '销售出库单' : '采购入库单' }}
+            红冲{{ DOC_LABEL[kind] }}
             <span class="rv-head-no">{{ orderNo }}</span>
           </div>
           <div class="rv-head-sub">整单反向冲销 · 不能部分冲 · 原单不会被删除</div>
@@ -126,11 +128,15 @@ function onUpdateVisible(v: boolean) {
             原单 <code>{{ orderNo }}</code> 标记为「已红冲」且<strong>永久只读</strong>。
           </li>
           <li>
-            {{ kind === 'sales' ? '回补' : '扣减' }}库存
+            {{ sign > 0 ? '回补' : '扣减' }}库存
             <strong class="tnum">{{ sign > 0 ? '+' : '−' }}{{ totalQty }}</strong>
             （共 {{ stockLines.length }} 行，见下表）。
           </li>
-          <li>
+          <li v-if="kind === 'salesReturn'">
+            原退货单<strong>不再计入销售统计</strong>，也不再算进这个地址的「已退」——那部分可以重新退。
+            如果货退回来后又重新发给了客户，该开的是<strong>出库单</strong>而不是红冲。
+          </li>
+          <li v-else>
             <strong>不计入销售统计</strong>——原单与冲销单在报表里互相抵消。
             如果货真的出去过又回来了，该用的是<strong>退货</strong>而不是红冲。
           </li>
@@ -146,7 +152,9 @@ function onUpdateVisible(v: boolean) {
         <FluentIcon name="warning" :size="14" />
         <span>
           有 <strong>{{ negativeLineCount }}</strong> 行冲销后库存会变成负数——
-          这批货已经卖出去了，再冲销当初的入库单，账面就会出现负库存。
+          {{ kind === 'inbound'
+            ? '这批货已经卖出去了，再冲销当初的入库单，账面就会出现负库存。'
+            : '退回来的货已经又卖出去了，再冲销这张退货单，账面就会出现负库存。' }}
           负库存策略为「严格禁止」时这次红冲会被拒绝。
         </span>
       </div>
@@ -160,8 +168,8 @@ function onUpdateVisible(v: boolean) {
               <th style="width: 110px">编号</th>
               <th class="ctr" style="width: 76px">色号</th>
               <th class="num" style="width: 90px">变动</th>
-              <th v-if="kind === 'inbound'" class="num" style="width: 90px">当前结存</th>
-              <th v-if="kind === 'inbound'" class="num" style="width: 90px">冲销后</th>
+              <th v-if="sign < 0" class="num" style="width: 90px">当前结存</th>
+              <th v-if="sign < 0" class="num" style="width: 90px">冲销后</th>
             </tr>
           </thead>
           <tbody>
@@ -177,8 +185,8 @@ function onUpdateVisible(v: boolean) {
               <td class="num strong" :class="sign > 0 ? 'is-in' : 'is-out'">
                 {{ sign > 0 ? '+' : '−' }}{{ line.qty }}
               </td>
-              <td v-if="kind === 'inbound'" class="num muted">{{ line.balanceQty }}</td>
-              <td v-if="kind === 'inbound'" class="num strong" :class="{ 'is-out': line.willGoNegative }">
+              <td v-if="sign < 0" class="num muted">{{ line.balanceQty }}</td>
+              <td v-if="sign < 0" class="num strong" :class="{ 'is-out': line.willGoNegative }">
                 {{ Math.round(((line.balanceQty ?? 0) - line.qty) * 10000) / 10000 }}
               </td>
             </tr>

@@ -617,6 +617,70 @@ try {
   assert.equal((getInboundOrders(database, { docType: 'REVERSAL' }) as unknown[]).length, 1)
   assert.equal((getInboundOrders(database, { docType: 'ALL' }) as unknown[]).length, 4)
 
+  /* ── 18b. 红冲退货单：退回的货扣回库存，地址的「已退」跟着撤销 ── */
+  const rvLedger = createDebtLedger(database, { customerId: customer.id, address: '红冲退货测试地址' })
+  const otherSite = createDebtLedger(database, { customerId: customer.id, address: '红冲退货测试-别处' })
+  postStockMovement(database, {
+    date: '2026-09-01', type: 'PURCHASE_IN', goodsId: tileA.id,
+    colorCode: '5501', qty: 100, costCents: 400, warehouseId,
+    sourceType: 'inbound_item', sourceLineId: 7200,
+  })
+  const rvSale = postSalesOrder(database, createSalesOrder(database, {
+    date: '2026-09-28', ledgerId: rvLedger.id, items: [{ goodsId: tileA.id, colorCode: '5501', qty: 60, priceCents: 900 }],
+  }).id, 7).order
+  const rvReturn = postSalesOrder(database, createSalesReturn(database, {
+    date: '2026-09-28', ledgerId: rvLedger.id, lines: [{ goodsId: tileA.id, colorCode: '5501', qty: 20 }],
+  }).id, 7).order
+  assert.equal(getStockBalanceQty(database, tileA.id, '5501', warehouseId), 60)
+  expectError(() => previewSalesReversal(database, rvSale.id), '退的比卖的多', '（前置）退过货的出库单整单红冲会重复入账')
+
+  const rvPreview = previewSalesReversal(database, rvReturn.id)
+  assert.equal(rvPreview.stockLines[0].qty, 20)
+  assert.equal(rvPreview.stockLines[0].balanceQty, 60, '冲退货单是扣库存，预检要带出当前结存')
+  assert.equal(rvPreview.stockLines[0].willGoNegative, false)
+  assert.equal(rvPreview.negativeLineCount, 0)
+
+  createDebtTransaction(database, { ledgerId: rvLedger.id, type: 'DEBT', amount: -180, date: '2026-09-28', orderNo: rvReturn.orderNo })
+  const statsBeforeRv = getSalesStats(database, '2026-09')
+  const rvReversed = reverseSalesOrder(database, rvReturn.id, { reason: '重复开单' }, 9)
+  assert.equal(rvReversed.reversal.orderNo, `${rvReturn.orderNo}-R`)
+  assert.equal(rvReversed.reversal.sourceDocType, 'RETURN', '红冲单要看得出冲的是退货单')
+  assert.equal(rvReversed.original.reversedById, rvReversed.reversal.id)
+  assert.equal(getStockBalanceQty(database, tileA.id, '5501', warehouseId), 40, '冲退货单要把退回的货扣回去')
+  const rvMoves = getStockMovements(database, { goodsId: tileA.id, colorCode: '5501', type: 'SALES_OUT' }) as Array<{ qty: number }>
+  assert.deepEqual(rvMoves.map(m => m.qty).sort((a, b) => a - b), [-60, -20], '冲退货单记一笔出库流水')
+  assert.equal(getSalesStats(database, '2026-09').monthQty, statsBeforeRv.monthQty + 20, '被冲的退货单不再计入销售统计')
+  assert.equal(getSalesOrder(database, rvReturn.id).debtState, 'hanging', '退货单红冲后冲减欠款的流水还在 → 要人工处理')
+  assert.equal(getSalesOrder(database, rvReversed.reversal.id).debtState, 'na')
+
+  const rvLine = prepareLedgerReturn(database, rvLedger.id).lines.find(l => l.colorCode === '5501')!
+  assert.equal(rvLine.returnedQty, 0, '被冲的退货单不算「已退」')
+  assert.equal(rvLine.returnableQty, 60)
+  assert.deepEqual(getSalesOrder(database, rvSale.id).referencingReturns, [], '被冲的退货单不再列为引用了出库单')
+  expectError(() => reverseSalesOrder(database, rvReturn.id, { reason: '重复开单' }, 9), '已经被', '不能重复红冲')
+  const listIds = (docType: string) => (getSalesOrders(database, { docType }) as Array<{ id: number }>).map(o => o.id)
+  assert.equal(listIds('RETURN,REVERSAL_RETURN').includes(rvReversed.reversal.id), true, '冲退货单的红冲单列在退货页签')
+  assert.equal(listIds('OUT,REVERSAL_OUT').includes(rvReversed.reversal.id), false, '不该出现在出库页签')
+  assert.equal(listIds('OUT,REVERSAL_OUT').includes(getSalesOrder(database, sale2.id).reversedById), true, '冲出库单的红冲单仍在出库页签')
+  assert.equal(listIds('RETURN,REVERSAL_RETURN').includes(getSalesOrder(database, sale2.id).reversedById), false)
+  assert.equal(listIds('REVERSAL').includes(rvReversed.reversal.id), true, 'REVERSAL 仍是全部红冲单')
+  assert.equal(previewSalesReversal(database, rvSale.id).order.id, rvSale.id, '退货被冲掉后，出库单又可以整单红冲')
+
+  // 退回的货又卖掉了：冲退货单会打负，预检要摆出来；严格禁止时整单回滚
+  const rvReturn2 = postSalesOrder(database, createSalesReturn(database, {
+    date: '2026-09-29', ledgerId: rvLedger.id, lines: [{ goodsId: tileA.id, colorCode: '5501', qty: 10 }],
+  }).id, 7).order
+  postSalesOrder(database, createSalesOrder(database, {
+    date: '2026-09-29', ledgerId: otherSite.id, items: [{ goodsId: tileA.id, colorCode: '5501', qty: 50, priceCents: 900 }],
+  }).id, 7)
+  assert.equal(getStockBalanceQty(database, tileA.id, '5501', warehouseId), 0)
+  const rvPreview2 = previewSalesReversal(database, rvReturn2.id)
+  assert.equal(rvPreview2.stockLines[0].willGoNegative, true)
+  assert.equal(rvPreview2.negativeLineCount, 1)
+  expectError(() => reverseSalesOrder(database, rvReturn2.id, { reason: '重复开单' }, 9), '库存不足')
+  assert.equal(getSalesOrder(database, rvReturn2.id).reversedById, 0, '被拒的红冲整单回滚')
+  assert.equal(getStockBalanceQty(database, tileA.id, '5501', warehouseId), 0)
+
   /* ── 19. 结存恒等于流水 SUM（退货与红冲都不例外）─────────── */
   assert.deepEqual(
     auditStockBalanceConsistency(database), [],

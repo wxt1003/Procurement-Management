@@ -83,16 +83,34 @@ export type SalesDocType = 'OUT' | 'RETURN' | 'REVERSAL'
  * 业务语义（退货计入销售额、红冲不计入）由单据的 `doc_type` 表达。
  * 报表要区分两者时去 join 单据，而不是看流水——单据才是业务事实的载体。
  */
-const SALES_POST_PLAN: Record<SalesDocType, {
+type SalesPostPlan = {
   movementType: 'SALES_OUT' | 'SALES_RETURN_IN'
   /** 库存方向：出库为 -1，回补为 +1 */
   sign: 1 | -1
   prefix: string
   label: string
-}> = {
+}
+
+const SALES_POST_PLAN: Record<SalesDocType, SalesPostPlan> = {
   OUT: { movementType: 'SALES_OUT', sign: -1, prefix: SALES_OUT_PREFIX, label: '销售出库' },
   RETURN: { movementType: 'SALES_RETURN_IN', sign: 1, prefix: SALES_RETURN_PREFIX, label: '销售退货' },
   REVERSAL: { movementType: 'SALES_RETURN_IN', sign: 1, prefix: SALES_OUT_PREFIX, label: '销售单红冲' },
+}
+
+/** 红冲的是退货单：退回来的货再扣出去，方向与出库相同 */
+const RETURN_REVERSAL_PLAN: SalesPostPlan = {
+  movementType: 'SALES_OUT', sign: -1, prefix: SALES_RETURN_PREFIX, label: '销售退货单红冲',
+}
+
+/** 红冲单的方向跟着原单走：冲出库单回补库存，冲退货单扣减库存 */
+function postPlanFor(db: AppDatabase, row: Record<string, unknown>): SalesPostPlan | undefined {
+  const docType = String(row.doc_type ?? 'OUT') as SalesDocType
+  if (docType === 'REVERSAL') {
+    const source = db.prepare('SELECT doc_type FROM sales_orders WHERE id = ?')
+      .get(Number(row.source_order_id ?? 0)) as { doc_type?: string } | undefined
+    if (source?.doc_type === 'RETURN') return RETURN_REVERSAL_PLAN
+  }
+  return SALES_POST_PLAN[docType]
 }
 
 export interface SalesOrderItem {
@@ -149,6 +167,8 @@ export interface SalesOrder {
   /** 退货/红冲引用的原单 id，0 = 本单就是原单 */
   sourceOrderId: number
   sourceOrderNo: string
+  /** 原单的类型：红冲单靠它分辨冲的是出库单还是退货单；没有原单为空串 */
+  sourceDocType: SalesDocType | ''
   /** 本单被哪张冲销单红冲了。> 0 = 已红冲，永久只读 */
   reversedById: number
   reversedByNo: string
@@ -217,7 +237,7 @@ const DEBT_COLUMNS_SQL = `
 const DEBT_STATE_SQL = `
   CASE
     WHEN status <> 'POSTED' OR doc_type = 'REVERSAL' THEN 'na'
-    WHEN doc_type = 'OUT' AND reversed_by_id > 0 THEN CASE WHEN debt_count > 0 THEN 'hanging' ELSE 'na' END
+    WHEN reversed_by_id > 0 THEN CASE WHEN debt_count > 0 THEN 'hanging' ELSE 'na' END
     WHEN debt_count > 0 THEN CASE WHEN doc_type = 'RETURN' AND debt_cents >= 0 THEN 'wrong' ELSE 'done' END
     WHEN total_cents <= 0 THEN 'na'
     WHEN COALESCE(payment_method, '') <> '' THEN 'paid'
@@ -236,6 +256,7 @@ function salesOrderRowsSql(whereSql: string, light = false) {
       pu.display_name AS posted_by_name,
       pbu.display_name AS paid_by_name,
       src.order_no AS source_order_no,
+      src.doc_type AS source_doc_type,
       rev.order_no AS reversed_by_no,
       (SELECT GROUP_CONCAT(DISTINCT so.order_no)
          FROM sales_return_sources s
@@ -302,13 +323,23 @@ export function getSalesOrders(db: AppDatabase, filters: SalesOrderFilters = {})
     if (!statusSql) throw createValidationError(`未知的状态筛选：${String(filters.status)}`)
     where.push(`(${statusSql})`)
   }
-  /* 缺省只看出库单。可以逗号分隔多选：出库页签传 OUT,REVERSAL——红冲单很少，
-     放进出库列表里一起看；统计口径不受影响（统计不走这里）。 */
+  /* 缺省只看出库单。可以逗号分隔多选。红冲单很少，跟着原单放进同一个列表里一起看：
+     REVERSAL_OUT = 冲出库单的红冲单（出库页签传 OUT,REVERSAL_OUT），
+     REVERSAL_RETURN = 冲退货单的红冲单（退货页签传 RETURN,REVERSAL_RETURN），REVERSAL = 全部红冲单。
+     统计口径不受影响（统计不走这里）。 */
   const docTypes = String(filters.docType ?? 'OUT').split(',')
     .map(type => type.trim().toUpperCase()).filter(Boolean)
   if (!docTypes.includes('ALL')) {
-    where.push(`o.doc_type IN (${docTypes.map(() => '?').join(', ')})`)
-    params.push(...docTypes)
+    const sourceDocType = "(SELECT s.doc_type FROM sales_orders s WHERE s.id = o.source_order_id)"
+    const plain = docTypes.filter(type => type !== 'REVERSAL_OUT' && type !== 'REVERSAL_RETURN')
+    const parts: string[] = []
+    if (plain.length) {
+      parts.push(`o.doc_type IN (${plain.map(() => '?').join(', ')})`)
+      params.push(...plain)
+    }
+    if (docTypes.includes('REVERSAL_OUT')) parts.push(`(o.doc_type = 'REVERSAL' AND COALESCE(${sourceDocType}, 'OUT') <> 'RETURN')`)
+    if (docTypes.includes('REVERSAL_RETURN')) parts.push(`(o.doc_type = 'REVERSAL' AND ${sourceDocType} = 'RETURN')`)
+    where.push(parts.length ? `(${parts.join(' OR ')})` : '0')
   }
   const customerId = readPositiveNumber(filters.customerId)
   if (customerId) {
@@ -403,7 +434,7 @@ export function getSalesOrder(db: AppDatabase, id: number): SalesOrder {
       FROM sales_return_sources s
       JOIN sales_order_items ri ON ri.id = s.return_item_id
       JOIN sales_orders r ON r.id = ri.order_id
-      WHERE s.source_order_id = ? AND r.status = 'POSTED'
+      WHERE s.source_order_id = ? AND r.status = 'POSTED' AND r.reversed_by_id = 0
       ORDER BY r.date DESC, r.id DESC
     `).all(id) as Record<string, unknown>[])
       .map(row => ({ id: Number(row.id), orderNo: String(row.order_no ?? ''), date: String(row.date ?? '') }))
@@ -573,7 +604,7 @@ function getMonthBreakdown(db: AppDatabase, month: string, whAnd = '', whAndO = 
  * 某地址各「编号 × 色号」的累计已售与已退，退货可退量的唯一依据。
  *
  * · 已售：已过账、未被红冲的出库单——草稿的货没出去过，红冲的单等于没发生
- * · 已退：已过账的退货单。草稿退货不算：算进去会让同时开的两张草稿互相卡住，
+ * · 已退：已过账、未被红冲的退货单。草稿退货不算：算进去会让同时开的两张草稿互相卡住，
  *   过账时会按最新数据再核一次（assertReturnWithinLedger），两张草稿不会一起超退
  *
  * 退货不分摊到具体出库单，所以只按地址汇总。`excludeOrderId` 用于过账校验时排除本单。
@@ -582,7 +613,7 @@ export function getLedgerLineQty(db: AppDatabase, ledgerId: number, excludeOrder
   const rows = db.prepare(`
     SELECT i.goods_id, i.color_code,
            COALESCE(SUM(CASE WHEN o.doc_type = 'OUT' AND o.reversed_by_id = 0 THEN i.qty ELSE 0 END), 0) AS sold,
-           COALESCE(SUM(CASE WHEN o.doc_type = 'RETURN' THEN i.qty ELSE 0 END), 0) AS returned
+           COALESCE(SUM(CASE WHEN o.doc_type = 'RETURN' AND o.reversed_by_id = 0 THEN i.qty ELSE 0 END), 0) AS returned
     FROM sales_order_items i
     JOIN sales_orders o ON o.id = i.order_id
     WHERE o.ledger_id = ? AND o.status = 'POSTED' AND o.id <> ?
@@ -693,7 +724,7 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
   const post = db.transaction((orderId: number) => {
     const row = requireDraft(db, orderId, '过账')
     const docType = String(row.doc_type ?? 'OUT') as SalesDocType
-    const plan = SALES_POST_PLAN[docType]
+    const plan = postPlanFor(db, row)
     if (!plan) throw createValidationError(`未知的单据类型：${docType}`)
     // 散客不建档、记不了欠款，必须当场结清：没选付款方式的散客单一旦过账就成了没人跟进的「未付款」
     if (
@@ -739,7 +770,7 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
         colorCode: item.color_code,
         unit: item.unit,
         warehouseId,
-        // 出库为负、退货与红冲为正（货回到库里）
+        // 出库为负、退货为正（货回到库里）；红冲与原单相反
         qty: plan.sign * roundQty(Number(item.qty ?? 0)),
         costCents: lineUnitCostCents(item),
         sourceType: SALES_SOURCE_TYPE,
@@ -1351,6 +1382,7 @@ export function rowToOrder(row: Record<string, unknown>): SalesOrder {
     docType: String(row.doc_type ?? 'OUT') as SalesDocType,
     sourceOrderId: Number(row.source_order_id ?? 0),
     sourceOrderNo: String(row.source_order_no ?? ''),
+    sourceDocType: String(row.source_doc_type ?? '') as SalesDocType | '',
     reversedById: Number(row.reversed_by_id ?? 0),
     reversedByNo: String(row.reversed_by_no ?? ''),
     reason: String(row.reason ?? ''),

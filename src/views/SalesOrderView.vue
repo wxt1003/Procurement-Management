@@ -57,10 +57,11 @@ interface TabFilters {
 }
 
 const TAB_TITLE: Record<TabKey, string> = { out: '销售出库单', return: '销售退货单' }
-const DOC_TYPES: Record<TabKey, string> = { out: 'OUT,REVERSAL', return: 'RETURN' }
+/** 红冲单跟着原单走：冲出库单的列在出库页签，冲退货单的列在退货页签 */
+const DOC_TYPES: Record<TabKey, string> = { out: 'OUT,REVERSAL_OUT', return: 'RETURN,REVERSAL_RETURN' }
 const TAB_DESC: Record<TabKey, string> = {
   out: '开单 → 过账扣库存 · 红冲单也列在这里（不计入统计）',
-  return: '按地址退货 · 计入销售统计（负数）',
+  return: '按地址退货 · 计入销售统计（负数）· 红冲单也列在这里（不计入统计）',
 }
 
 const STATUS_OPTIONS: Record<TabKey, Array<{ label: string; value: SalesListStatus }>> = {
@@ -74,6 +75,8 @@ const STATUS_OPTIONS: Record<TabKey, Array<{ label: string; value: SalesListStat
   return: [
     { label: '草稿', value: 'DRAFT' },
     { label: '已过账', value: 'POSTED' },
+    { label: '已红冲', value: 'REVERSED' },
+    { label: '红冲单', value: 'REVERSAL' },
     { label: '已作废', value: 'VOID' },
   ],
 }
@@ -410,7 +413,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
           </tbody>
         </table>
 
-        <!-- 销售退货单 -->
+        <!-- 销售退货单（含冲退货单的红冲单） -->
         <table v-else class="sk-table sd-table">
           <colgroup>
             <col style="width: 56px"><col style="width: 190px"><col style="width: 108px"><col><col style="width: 90px"><col style="width: 190px">
@@ -424,7 +427,12 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(order, index) in orders" :key="order.id" class="is-row" :class="{ 'is-muted': order.status === 'VOID' }" @click="openOrder(order)">
+            <tr
+              v-for="(order, index) in orders" :key="order.id"
+              class="is-row" :class="{ 'is-muted': order.docType === 'REVERSAL' || order.status === 'VOID' }"
+              :title="order.docType === 'REVERSAL' ? `冲销 ${order.sourceOrderNo} · ${order.reason}` : undefined"
+              @click="openOrder(order)"
+            >
               <td class="num muted">{{ resultFrom + index }}</td>
               <td class="tnum strong ellipsis">
                 <span v-if="order.orderNo">{{ order.orderNo }}</span>
@@ -437,12 +445,24 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
               </td>
               <td class="ellipsis">{{ order.reason || '—' }}</td>
               <!-- 来源原单跨多张时只列第一张，其余折成「等 N 张」，悬停看全部 -->
-              <td class="tnum ellipsis" :title="order.returnSourceNos.join('、')">
+              <!-- 红冲单的来源原单就是被冲的那张退货单 -->
+              <td v-if="order.docType === 'REVERSAL'" class="tnum ellipsis">{{ order.sourceOrderNo || '—' }}</td>
+              <td v-else class="tnum ellipsis" :title="order.returnSourceNos.join('、')">
                 {{ order.returnSourceNos[0] || '—' }}<span v-if="order.returnSourceNos.length > 1" class="muted"> 等 {{ order.returnSourceNos.length }} 张</span>
               </td>
               <td class="num">{{ order.itemCount }}</td>
-              <td class="num is-back">+{{ order.totalQty }}</td>
-              <td class="num strong">−¥{{ formatMoney(order.totalCents / 100) }}</td>
+              <template v-if="order.docType === 'REVERSAL'">
+                <td class="num" title="红冲把退回的货从库存扣回">−{{ order.totalQty }}</td>
+                <td class="num" title="红冲单不计入销售统计">(¥{{ formatMoney(order.totalCents / 100) }})</td>
+              </template>
+              <template v-else-if="order.reversedById > 0">
+                <td class="num muted" title="已整单红冲，退回的货已从库存扣回"><s>{{ order.totalQty }}</s></td>
+                <td class="num muted"><s>−¥{{ formatMoney(order.totalCents / 100) }}</s></td>
+              </template>
+              <template v-else>
+                <td class="num is-back">+{{ order.totalQty }}</td>
+                <td class="num strong">−¥{{ formatMoney(order.totalCents / 100) }}</td>
+              </template>
               <td><SalesDebtBadge :order="order" /></td>
               <td><SalesStatusDot :order="order" /></td>
               <td class="muted ellipsis">{{ order.createdByName || '—' }}</td>
