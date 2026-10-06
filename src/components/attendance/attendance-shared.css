@@ -1,0 +1,85 @@
+/* 考勤页和工资面板共用：页面按钮、弹窗表单、等宽数字。两边各自 <style scoped src> 引入 */
+.fui-btn-primary {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--fui-radius-md);
+  border-color: var(--fui-brand);
+  background: var(--fui-brand);
+  color: #FFFFFF;
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: none;
+}
+
+.fui-btn-primary:hover {
+  border-color: var(--fui-brand-hover) !important;
+  background: var(--fui-brand-hover) !important;
+}
+
+.fui-btn-secondary {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--fui-radius-md);
+  border-color: var(--fui-stroke-1) !important;
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1) !important;
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: none;
+}
+
+.fui-btn-secondary:hover {
+  border-color: var(--fui-text-3) !important;
+  background: var(--fui-neutral-hover) !important;
+}
+
+.fui-dialog-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fui-fs-lg);
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.fui-dialog-icon {
+  color: var(--fui-brand);
+}
+
+.fui-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.fui-form-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--fui-fs-sm);
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.fui-form-label .req {
+  color: var(--fui-danger-fg);
+}
+
+.fui-input-full {
+  width: 100%;
+  height: 34px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  font-size: var(--fui-fs-base);
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}

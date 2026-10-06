@@ -22,6 +22,7 @@ declare module 'vue' {
     AccountWorkspace: typeof import('./components/AccountWorkspace.vue')['default']
     AppSidebar: typeof import('./components/layout/AppSidebar.vue')['default']
     AppTopBar: typeof import('./components/layout/AppTopBar.vue')['default']
+    AttendanceSalaryPanel: typeof import('./components/attendance/AttendanceSalaryPanel.vue')['default']
     BaseEntityDialog: typeof import('./components/common/BaseEntityDialog.vue')['default']
     CustomerDetailDrawer: typeof import('./components/debt/CustomerDetailDrawer.vue')['default']
     CustomerDossierPane: typeof import('./components/debt/CustomerDossierPane.vue')['default']

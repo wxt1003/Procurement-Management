@@ -37,6 +37,10 @@
     "radius": 1,
     "important": 1
   },
+  "src/components/attendance/AttendanceSalaryPanel.vue": {
+    "spacing": 3,
+    "font-weight": 1
+  },
   "src/components/attendance/SalarySummaryPrintSheet.vue": {
     "spacing": 13,
     "color": 42,
@@ -44,6 +48,11 @@
     "font-size": 12,
     "radius": 2,
     "important": 21
+  },
+  "src/components/attendance/attendance-shared.css": {
+    "spacing": 1,
+    "color": 1,
+    "important": 6
   },
   "src/components/common/BaseEntityDialog.vue": {
     "spacing": 2,
@@ -349,10 +358,10 @@
     "spacing": 1
   },
   "src/views/AttendanceView.vue": {
-    "color": 19,
-    "font-weight": 6,
-    "spacing": 12,
-    "important": 7
+    "spacing": 8,
+    "important": 1,
+    "color": 3,
+    "font-weight": 2
   },
   "src/views/GoodsView.vue": {
     "spacing": 6,
