@@ -39,7 +39,6 @@ export function usePurchasePayment({ reloadRecords, formatDate, showToast }: Pur
           ? `确认将「${record.code} ${record.spec}」的退款状态撤销为待退款？`
           : `确认将「${record.code} ${record.spec}」的付款状态撤销为未付款？`,
         header: isReturn ? '撤销退款确认' : '撤销付款确认',
-        icon: 'pi pi-exclamation-triangle',
         rejectLabel: '取消',
         acceptLabel: isReturn ? '确认撤销退款' : '确认撤销',
         acceptClass: 'p-button-danger',

@@ -149,14 +149,6 @@
     "spacing": 6,
     "important": 2
   },
-  "src/components/fluent/FluentField.vue": {
-    "legacy-token": 12,
-    "font-weight": 1
-  },
-  "src/components/fluent/FluentInput.vue": {
-    "legacy-token": 31,
-    "spacing": 2
-  },
   "src/components/frappe/FbComboboxInput.vue": {
     "spacing": 1,
     "important": 6,
@@ -167,23 +159,8 @@
     "legacy-token": 25,
     "spacing": 1
   },
-  "src/components/frappe/FbDrawer.vue": {
-    "color": 1,
-    "legacy-token": 19,
-    "spacing": 1
-  },
-  "src/components/frappe/FbMetricCard.vue": {
-    "legacy-token": 18,
-    "spacing": 1,
-    "color": 5
-  },
   "src/components/frappe/FbSearchSelect.vue": {
     "legacy-token": 33
-  },
-  "src/components/frappe/FbStatusPill.vue": {
-    "spacing": 1,
-    "legacy-token": 16,
-    "color": 15
   },
   "src/components/goods/GoodsFormModal.vue": {
     "spacing": 12,

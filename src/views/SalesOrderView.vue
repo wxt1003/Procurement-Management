@@ -270,7 +270,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
           <div v-if="showProfit" class="sk-chip" :title="profitTitle">
             <span class="sk-chip-label">本月毛利</span>
             <span class="sk-chip-value" :class="{ 'is-danger': (stats.monthGrossProfitCents ?? 0) < 0 }">{{ yuan(stats.monthGrossProfitCents ?? 0) }}</span>
-            <FluentIcon v-if="stats.monthCostMissingLines" name="alert-circle" :size="13" class="sk-chip-icon" />
+            <FluentIcon v-if="stats.monthCostMissingLines" name="error-circle" :size="13" class="sk-chip-icon" />
           </div>
           <button
             v-if="pendingCount > 0" type="button" class="sk-chip is-link"

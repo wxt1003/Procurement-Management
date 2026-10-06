@@ -125,7 +125,7 @@ const paidPercent = computed(() => {
     <div class="fb-kpi-card">
       <div class="fb-kpi-head">
         <span>未结清金额</span>
-        <FluentIcon name="credit-card" :size="16" style="color: var(--fui-status-danger-fg)" />
+        <FluentIcon name="payment" :size="16" style="color: var(--fui-status-danger-fg)" />
       </div>
       <div class="fb-kpi-val-row">
         <div class="fb-kpi-value" style="color: var(--fui-status-danger-fg)">

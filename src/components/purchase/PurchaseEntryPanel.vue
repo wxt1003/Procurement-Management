@@ -304,7 +304,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
         <!-- Material Recognition Feedback Bar -->
         <div class="fb-recognition-bar" role="status" aria-live="polite">
           <div class="fb-recognition-tag">
-            <FluentIcon name="sparkles" :size="14" />
+            <FluentIcon name="sparkle" :size="14" />
             <span>匹配信息</span>
           </div>
 
@@ -312,7 +312,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
           <template v-if="hasAutofill && form.supplierName">
             <div class="fb-recognition-chips">
               <span class="fb-chip supplier" :class="{ 'is-invalid': supplierError }" title="识别供货商">
-                <FluentIcon name="building-store" :size="14" />
+                <FluentIcon name="building-shop" :size="14" />
                 <span class="chip-label">供货商:</span>
                 <strong>{{ form.supplierName }}</strong>
               </span>
@@ -368,7 +368,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
             :title="editingRecord ? '取消编辑并恢复新增 (快捷键 F2 或 Esc)' : '清空录入表单 (快捷键 F2)'"
             @click="emit('reset')"
           >
-            <FluentIcon :name="editingRecord ? 'dismiss' : 'refresh'" :size="14" />
+            <FluentIcon :name="editingRecord ? 'dismiss' : 'sync'" :size="14" />
             {{ editingRecord ? '取消编辑 (F2)' : '清空 (F2)' }}
           </button>
           <button

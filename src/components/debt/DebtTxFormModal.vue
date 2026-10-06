@@ -499,7 +499,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                   :class="{ active: currentMode === 'PAYMENT' }"
                   @keydown="onModeTabKeydown"
                   @click="switchMode('PAYMENT')">
-            <FluentIcon name="cash" :size="16" class="dtx-tab-icon" />
+            <FluentIcon name="money" :size="16" class="dtx-tab-icon" />
             <span>记收款</span>
           </button>
         </div>
@@ -597,7 +597,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                            @keydown.enter.prevent="saveExpenseCategory"
                            @keydown.esc.prevent="addingExpenseCategory = false" />
                 <button type="button" class="dtx-add-confirm" @click="saveExpenseCategory">
-                  <FluentIcon name="check" :size="12" />
+                  <FluentIcon name="checkmark" :size="12" />
                 </button>
               </span>
               <button v-else type="button" class="dtx-pill dtx-pill-add" @click="startAddExpenseCategory">

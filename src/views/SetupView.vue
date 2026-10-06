@@ -61,7 +61,7 @@
           <div class="input-group">
             <label for="organizationName">组织 / 门店名称</label>
             <div class="input-inner">
-              <FluentIcon name="building-store" :size="16" class="input-icon" />
+              <FluentIcon name="building-shop" :size="16" class="input-icon" />
               <input
                 id="organizationName"
                 v-model="form.organizationName"

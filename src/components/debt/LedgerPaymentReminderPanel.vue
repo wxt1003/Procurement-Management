@@ -158,7 +158,7 @@ onBeforeUnmount(() => {
       aria-haspopup="dialog"
       @click="toggle"
     >
-      <FluentIcon :name="hasDelete ? 'warning' : 'alert'" :size="20" />
+      <FluentIcon :name="hasDelete ? 'warning' : 'warning'" :size="20" />
       <span v-if="reminders.length" class="lrt-badge">{{ badgeText }}</span>
     </button>
 

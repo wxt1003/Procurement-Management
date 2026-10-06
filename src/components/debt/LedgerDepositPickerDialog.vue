@@ -158,7 +158,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
           :disabled="!props.selected"
           @click="emit('apply')"
         >
-          <FluentIcon name="check" :size="14" aria-hidden="true" />
+          <FluentIcon name="checkmark" :size="14" aria-hidden="true" />
           <span>填入收款</span>
         </button>
       </div>

@@ -251,7 +251,7 @@ onMounted(load)
           <aside class="balance-summary" :class="balanceTone">
             <div class="balance-heading">
               <span>{{ balanceLabel }}</span>
-              <FluentIcon :name="balanceTone === 'clear' ? 'circle-check' : 'wallet'" :size="16" aria-hidden="true" />
+              <FluentIcon :name="balanceTone === 'clear' ? 'checkmark-circle' : 'wallet'" :size="16" aria-hidden="true" />
             </div>
             <strong class="tnum">{{ fmtAmount(customer.totalDebt) }}</strong>
             <p>{{ balanceDescription }}</p>
@@ -342,7 +342,7 @@ onMounted(load)
             <template #empty>
               <div class="empty-state">
                 <span class="empty-icon">
-                  <FluentIcon :name="search || statusFilter ? 'filter-off' : 'book'" :size="36" aria-hidden="true" />
+                  <FluentIcon :name="search || statusFilter ? 'filter-dismiss' : 'book'" :size="36" aria-hidden="true" />
                 </span>
                 <strong>{{ search || statusFilter ? '没有符合条件的账本' : '还没有创建送货账本' }}</strong>
                 <p>{{ search || statusFilter ? '换个关键词或清除筛选后再试' : '创建第一本账本，开始记录该地址的往来款项' }}</p>
@@ -353,7 +353,7 @@ onMounted(load)
                   class="fui-btn-secondary"
                   @click="clearFilters"
                 >
-                  <FluentIcon name="refresh" :size="14" />
+                  <FluentIcon name="sync" :size="14" />
                   <span>清除筛选</span>
                 </Button>
                 <Button

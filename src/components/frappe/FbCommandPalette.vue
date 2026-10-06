@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
+import type { IconName } from '../common/icons'
 
 const props = withDefaults(defineProps<{
   visible: boolean
@@ -22,7 +23,7 @@ export interface CommandItem {
   id: string
   title: string
   category: 'Navigation' | 'Action' | 'Theme'
-  icon: string
+  icon: IconName
   iconColor?: string
   badge?: string
   path?: string
@@ -33,11 +34,11 @@ const DEFAULT_COMMANDS: CommandItem[] = [
   { id: 'nav-purchase', title: '跳转至：进货采购记录', category: 'Navigation', icon: 'receipt', badge: 'Nav', path: '/purchase' },
   { id: 'nav-account', title: '跳转至：流水与定金对账', category: 'Navigation', icon: 'wallet', badge: 'Nav', path: '/account' },
   { id: 'nav-todo', title: '跳转至：待办事项 (To-Do)', category: 'Navigation', icon: 'checklist', badge: 'Nav', path: '/todo' },
-  { id: 'nav-quote', title: '跳转至：报价管理系统', category: 'Navigation', icon: 'pdf', badge: 'Nav', path: '/quote' },
+  { id: 'nav-quote', title: '跳转至：报价管理系统', category: 'Navigation', icon: 'document-pdf', badge: 'Nav', path: '/quote' },
   { id: 'nav-debt', title: '跳转至：往来欠款账本', category: 'Navigation', icon: 'book', badge: 'Nav', path: '/debt/ledger' },
   { id: 'nav-customer', title: '跳转至：客户档案管理', category: 'Navigation', icon: 'people', badge: 'Nav', path: '/debt/customer' },
-  { id: 'nav-supplier', title: '跳转至：供货商管理', category: 'Navigation', icon: 'building-store', badge: 'Nav', path: '/supplier' },
-  { id: 'nav-goods', title: '跳转至：商品与物料管理', category: 'Navigation', icon: 'package', badge: 'Nav', path: '/goods' },
+  { id: 'nav-supplier', title: '跳转至：供货商管理', category: 'Navigation', icon: 'building-shop', badge: 'Nav', path: '/supplier' },
+  { id: 'nav-goods', title: '跳转至：商品与物料管理', category: 'Navigation', icon: 'box', badge: 'Nav', path: '/goods' },
   { 
     id: 'theme-toggle', 
     title: '切换深色 / 浅色界面外观', 

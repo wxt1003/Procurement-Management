@@ -19,6 +19,7 @@ import { useLedgerPrint } from './useLedgerPrint'
 import { useLedgerDepositPicker } from './useLedgerDepositPicker'
 import type { Ledger, DebtTransaction, DebtTxType, CreateDebtTxDto, DepositRecord, AccountPaymentReminder, DebtDashboardStats, DebtCustomerRank } from '../types'
 import { useDataSyncRefresh } from './useDataSyncRefresh'
+import type { IconMenuItem } from '../components/common/icons'
 
 interface MonthGroup { month: string; items: DebtTransaction[] }
 
@@ -230,10 +231,10 @@ function createLedgerWorkspaceController() {
     return exportDebtSummaryPdf(showToast)
   }
 
-  const moreActionItems = computed(() => [
+  const moreActionItems = computed<IconMenuItem[]>(() => [
     {
       label: '打印所有欠款',
-      icon: 'pdf',
+      icon: 'document-pdf',
       command: () => {
         exportAllDebtSummary()
       }
@@ -492,7 +493,6 @@ function createLedgerWorkspaceController() {
           confirm.require({
             message: `销售单号 ${data.orderNo} 已经录入过，不能重复录入。`,
             header: '销售单号重复',
-            icon: 'pi pi-exclamation-triangle',
             acceptLabel: '知道了',
             rejectLabel: '取消',
             acceptClass: 'p-button-danger',
@@ -554,7 +554,6 @@ function createLedgerWorkspaceController() {
         ? `流水记录已删除或变更，即将删除"${ledgerAddress}"的付款记录并重新计算欠款金额。`
         : '确认删除这条流水记录？删除后将重新计算账本余额。',
       header: options.orphanedAccountSource ? '删除失去来源的收款' : '删除确认',
-      icon: 'pi pi-exclamation-triangle',
       rejectLabel: '取消',
       acceptLabel: '删除',
       acceptClass: 'p-button-danger',
@@ -581,7 +580,6 @@ function createLedgerWorkspaceController() {
     confirm.require({
       message: '账本归档后将只能查看，无法记账，是否归档。',
       header: '归档确认',
-      icon: 'pi pi-exclamation-triangle',
       rejectLabel: '取消',
       acceptLabel: '归档',
       acceptClass: 'p-button-danger',

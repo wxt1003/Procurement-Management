@@ -207,7 +207,7 @@ onBeforeUnmount(() => {
               </strong>
             </article>
             <button v-if="!displayedMethodBalances.length" type="button" class="balance-empty-hint" @click="balanceDisplayDialogVisible = true">
-              <FluentIcon name="eye-hide" :size="14" />
+              <FluentIcon name="eye-off" :size="14" />
               <span>点击配置余额显示</span>
             </button>
           </div>

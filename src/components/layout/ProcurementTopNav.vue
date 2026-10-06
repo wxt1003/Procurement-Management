@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
 import ThemeSwitcher from './ThemeSwitcher.vue'
+import type { IconName } from '../common/icons'
 
 const route = useRoute()
 const router = useRouter()
 
-const links = [
+const links: Array<{ path: string; label: string; icon: IconName; navKey: string }> = [
   { path: '/purchase', label: '进货记录', icon: 'receipt', navKey: 'purchase' },
   { path: '/account', label: '每日流水', icon: 'wallet', navKey: 'account' },
   { path: '/todo', label: '待办事项', icon: 'checklist', navKey: 'todo' },
-  { path: '/supplier', label: '供货商管理', icon: 'building-store', navKey: 'supplier' },
-  { path: '/goods', label: '商品管理', icon: 'package', navKey: 'goods' },
+  { path: '/supplier', label: '供货商管理', icon: 'building-shop', navKey: 'supplier' },
+  { path: '/goods', label: '商品管理', icon: 'box', navKey: 'goods' },
   { path: '/spec-profiles', label: '规格换算', icon: 'ruler', navKey: 'spec-profiles' },
-  { path: '/quote', label: '客户报价', icon: 'pdf', navKey: 'quote' },
+  { path: '/quote', label: '客户报价', icon: 'document-pdf', navKey: 'quote' },
   { path: '/settings', label: '系统设置', icon: 'settings', navKey: 'settings' },
 ]
 </script>

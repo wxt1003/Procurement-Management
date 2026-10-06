@@ -176,7 +176,7 @@ function handleResetAll() {
       <div class="fb-filter-actions">
         <span class="fb-filter-count">共 {{ total }} 张单</span>
         <button type="button" class="fb-btn" title="重置所有筛选条件" @click="handleResetAll">
-          <FluentIcon name="filter-off" :size="14" /> 清除筛选
+          <FluentIcon name="filter-dismiss" :size="14" /> 清除筛选
         </button>
         <button
           type="button"

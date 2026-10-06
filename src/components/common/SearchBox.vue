@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
 import InputText from 'primevue/inputtext'
+import type { IconName } from './icons'
 
 const model = defineModel<string | undefined>()
 const emit = defineEmits<{ search: [value?: string] }>()
 
 const props = withDefaults(defineProps<{
   placeholder?: string
-  icon?: string
+  icon?: IconName
   debounce?: number
 }>(), {
   placeholder: '搜索...',

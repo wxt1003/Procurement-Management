@@ -15,7 +15,6 @@ export function useConfirmDialog() {
     confirm.require({
       message: options.message,
       header: options.header ?? '删除确认',
-      icon: 'pi pi-exclamation-triangle',
       rejectLabel: options.rejectLabel ?? '取消',
       acceptLabel: options.acceptLabel ?? '删除',
       acceptClass: 'p-button-danger',
@@ -39,7 +38,6 @@ export function useConfirmDialog() {
       confirm.require({
         message: options.message,
         header: options.header ?? '请确认',
-        icon: 'pi pi-exclamation-triangle',
         rejectLabel: options.rejectLabel ?? '取消',
         acceptLabel: options.acceptLabel ?? '确定',
         acceptClass: options.danger ? 'p-button-danger' : undefined,

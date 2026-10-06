@@ -310,7 +310,6 @@ function confirmRemoveOrder(order: PurchaseOrder) {
     confirm.require({
       message: `确认删除采购单「${order.orderNo}」？${order.pickedQty > 0 ? `该单已提货 ${order.pickedQty}，提货流水会一并删除。` : ''}`,
       header: '删除采购单',
-      icon: 'pi pi-exclamation-triangle',
       rejectLabel: '取消',
       acceptLabel: '删除',
       acceptClass: 'p-button-danger',

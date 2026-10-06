@@ -282,7 +282,7 @@ useDataSyncRefresh(['stock', 'goods'], () => load(true))
         </div>
 
         <div v-else-if="rows.length === 0" class="sk-empty">
-          <FluentIcon name="chart-bar" :size="32" />
+          <FluentIcon name="chart" :size="32" />
           <strong>这个期间没有库存数据</strong>
           <span v-if="hasFilters">调整期间或筛选条件后重试</span>
           <span v-else>库存来自盘点建账与采购入库</span>

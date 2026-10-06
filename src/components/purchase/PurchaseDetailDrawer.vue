@@ -13,6 +13,7 @@ import { copyTextToClipboard } from '../../utils/clipboard'
 import type { PurchaseRecord } from '../../types'
 import type { ConversionDisplay, ConvertibleRow } from '../../domain/specConversion'
 import { useColorLabel } from '../../composables/useColorLabel'
+import { paymentMethodIcon } from '../../domain/accountPresentation'
 
 const { colorLabel } = useColorLabel()
 
@@ -67,15 +68,6 @@ const isEditable = computed(() => {
 const lockReason = computed(() => {
   return props.record ? purchaseRecordLockReason(props.record) : ''
 })
-
-function getPayMethodIcon(methodName?: string | null) {
-  const name = String(methodName ?? '').toLowerCase()
-  if (name.includes('现金') || name.includes('备用金')) return 'cash'
-  if (name.includes('银行') || name.includes('转账') || name.includes('对公') || name.includes('公户')) return 'building'
-  if (name.includes('挂账') || name.includes('赊账') || name.includes('未付')) return 'receipt'
-  if (name.includes('卡') || name.includes('刷卡')) return 'credit-card'
-  return 'payment'
-}
 
 function close() {
   emit('update:visible', false)
@@ -259,7 +251,7 @@ onBeforeUnmount(() => {
                 }"
               >
                 <FluentIcon
-                  :name="record.stockStatus === 1 ? 'circle-check' : (record.stockStatus === 0 ? 'clock' : 'document-text')"
+                  :name="record.stockStatus === 1 ? 'checkmark-circle' : (record.stockStatus === 0 ? 'clock' : 'document-text')"
                   :size="14"
                   aria-hidden="true"
                 />
@@ -275,7 +267,7 @@ onBeforeUnmount(() => {
                 }"
               >
                 <FluentIcon
-                  :name="record.payStatus === 1 ? 'credit-card-check' : 'wallet'"
+                  :name="record.payStatus === 1 ? 'payment' : 'wallet'"
                   :size="14"
                   aria-hidden="true"
                 />
@@ -333,7 +325,7 @@ onBeforeUnmount(() => {
                 title="复制商品编号"
                 @click="copyCode"
               >
-                <FluentIcon :name="copiedCodeToast ? 'check' : 'copy'" :size="14" aria-hidden="true" />
+                <FluentIcon :name="copiedCodeToast ? 'checkmark' : 'copy'" :size="14" aria-hidden="true" />
                 {{ copiedCodeToast ? '已复制编号' : '复制编号' }}
               </button>
             </div>
@@ -400,7 +392,7 @@ onBeforeUnmount(() => {
           <section class="fui-card" aria-labelledby="fui-card-pay-title">
             <div class="fui-card-header">
               <div class="fui-card-title-group">
-                <FluentIcon name="credit-card" :size="16" class="fui-card-icon" aria-hidden="true" />
+                <FluentIcon name="payment" :size="16" class="fui-card-icon" aria-hidden="true" />
                 <h4 id="fui-card-pay-title" class="fui-card-title">资金结算与收付款记录</h4>
               </div>
               <button
@@ -436,7 +428,7 @@ onBeforeUnmount(() => {
               <div class="fui-field-item">
                 <span class="fui-field-label">{{ isReturn ? '退款方式' : '结算方式' }}</span>
                 <span class="fui-field-value fui-method-badge">
-                  <FluentIcon :name="getPayMethodIcon(record.payMethod)" :size="14" aria-hidden="true" />
+                  <FluentIcon :name="paymentMethodIcon(record.payMethod)" :size="14" aria-hidden="true" />
                   {{ record.payMethod || '—' }}
                 </span>
               </div>
@@ -513,7 +505,7 @@ onBeforeUnmount(() => {
               :class="{ 'is-active': copiedAllToast }"
               @click="copyAllDetails"
             >
-              <FluentIcon :name="copiedAllToast ? 'check' : 'copy'" :size="14" aria-hidden="true" />
+              <FluentIcon :name="copiedAllToast ? 'checkmark' : 'copy'" :size="14" aria-hidden="true" />
               {{ copiedAllToast ? '已复制明细' : '复制单据明细' }}
             </button>
           </div>

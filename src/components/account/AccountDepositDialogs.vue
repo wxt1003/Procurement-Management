@@ -156,7 +156,7 @@ function applyQuickReason(text: string) {
                 style="color: var(--method-pill-icon) !important;"
               />
               <span class="f-payment-name">{{ opt.label }}</span>
-              <FluentIcon v-if="depositForm.paymentMethod === opt.value" name="check" :size="12" class="f-payment-check" />
+              <FluentIcon v-if="depositForm.paymentMethod === opt.value" name="checkmark" :size="12" class="f-payment-check" />
             </button>
           </div>
         </div>

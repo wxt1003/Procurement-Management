@@ -669,13 +669,13 @@ function formatSpec(spec: string, specUnit?: string) {
         <!-- 匹配信息反馈条 -->
         <div class="fb-recognition-bar po-recognition" role="status" aria-live="polite">
           <div class="fb-recognition-tag">
-            <FluentIcon name="sparkles" :size="14" />
+            <FluentIcon name="sparkle" :size="14" />
             <span>匹配信息</span>
           </div>
           <template v-if="matched">
             <div class="fb-recognition-chips">
               <span v-if="matchedSupplier" class="fb-chip supplier" title="识别供货商">
-                <FluentIcon name="building-store" :size="14" />
+                <FluentIcon name="building-shop" :size="14" />
                 <span class="chip-label">供货商:</span>
                 <strong>{{ matchedSupplier }}</strong>
               </span>

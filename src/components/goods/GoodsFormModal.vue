@@ -578,7 +578,7 @@ function onUpdateVisible(v: boolean) {
             />
           </template>
           <template v-else>
-            <FluentIcon name="info-circle" :size="13" class="g-spec-profile-icon" />
+            <FluentIcon name="info" :size="13" class="g-spec-profile-icon" />
             <span class="g-spec-profile-empty">
               「{{ form.unit || '—' }}」还没有换算规则，
               可到「基础档案 → 规格换算」里添加。
@@ -680,7 +680,7 @@ function onUpdateVisible(v: boolean) {
                 class="g-label-lock"
                 title="该供货商未维护品牌，请通过供货商管理新增"
               >
-                <FluentIcon name="info-circle" :size="10" />
+                <FluentIcon name="info" :size="10" />
                 <span>未维护品牌</span>
               </span>
             </label>

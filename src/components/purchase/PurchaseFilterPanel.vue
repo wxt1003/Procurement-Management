@@ -251,7 +251,7 @@ function handleResetAll() {
           title="重置所有筛选条件"
           @click="handleResetAll"
         >
-          <FluentIcon name="filter-off" :size="14" /> 清除筛选
+          <FluentIcon name="filter-dismiss" :size="14" /> 清除筛选
         </button>
         <button
           type="button"

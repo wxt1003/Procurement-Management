@@ -144,7 +144,13 @@ onBeforeUnmount(() => {
       </div>
     </template>
   </Toast>
-  <ConfirmDialog />
+  <!-- 全站确认框都是警示类，统一用 Fluent 的 warning 图标（以前是 primeicons 字体图标）。
+       不传 size：宽高由 PrimeVue 的 .p-confirmdialog-icon 决定 -->
+  <ConfirmDialog>
+    <template #icon>
+      <FluentIcon name="warning" size="" class="p-confirmdialog-icon" />
+    </template>
+  </ConfirmDialog>
   <!-- 销售业务的确认框（group = sales），样式与内容结构见组件 -->
   <SalesConfirmDialog />
   <FbCommandPalette v-model:visible="isPaletteOpen" />

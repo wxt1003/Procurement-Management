@@ -516,7 +516,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
             aria-label="设置列表字段"
             @click="showColumnSettings = !showColumnSettings; openActionMenuId = null"
           >
-            <FluentIcon name="layout-grid" :size="14" aria-hidden="true" />
+            <FluentIcon name="grid" :size="14" aria-hidden="true" />
             字段
           </button>
           <div v-if="showColumnSettings" class="purchase-column-menu" role="menu" aria-label="列表字段设置">
@@ -542,7 +542,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
           title="刷新最新数据"
           @click="emit('refresh')"
         >
-          <FluentIcon name="refresh" :size="14" /> 刷新
+          <FluentIcon name="sync" :size="14" /> 刷新
         </button>
       </div>
     </div>

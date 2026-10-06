@@ -5,6 +5,7 @@ import InputText from 'primevue/inputtext'
 import Dialog from 'primevue/dialog'
 import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
 import type { Ledger } from '../../types'
+import type { IconName } from '../common/icons'
 
 const {
   debtOrderDialogVisible,
@@ -103,7 +104,7 @@ function noteTone(ledger: Ledger): string {
   return matchChip(ledger)?.tone ?? 'is-info'
 }
 
-function noteIcon(ledger: Ledger): string {
+function noteIcon(ledger: Ledger): IconName {
   const tone = matchChip(ledger)?.tone
   if (tone === 'is-success') return 'checkmark-circle'
   if (tone === 'is-warning') return 'warning'
@@ -252,7 +253,7 @@ async function moveSelection(delta: number) {
 
         <!-- 空态：区分「没搜到」和「确实没有欠款地址」 -->
         <div v-else-if="!displayLedgers.length" class="dbp-empty">
-          <FluentIcon :name="debtOrderSearch ? 'filter-off' : 'receipt'" :size="26" class="dbp-empty-icon" />
+          <FluentIcon :name="debtOrderSearch ? 'filter-dismiss' : 'receipt'" :size="26" class="dbp-empty-icon" />
           <p class="dbp-empty-title">
             {{ debtOrderSearch ? `没有找到与「${debtOrderSearch}」匹配的地址` : '暂无欠款地址' }}
           </p>
@@ -274,7 +275,7 @@ async function moveSelection(delta: number) {
             @click="selectDebtLedger(ledger)"
           >
             <span class="dbp-radio" aria-hidden="true">
-              <FluentIcon name="check" :size="11" />
+              <FluentIcon name="checkmark" :size="11" />
             </span>
 
             <span class="dbp-row-main">
@@ -354,7 +355,7 @@ async function moveSelection(delta: number) {
             :disabled="!debtOrderTargetRow || !selectedDebtLedger"
             @click="applyDebtOrderSelection"
           >
-            <FluentIcon name="check" :size="14" />
+            <FluentIcon name="checkmark" :size="14" />
             <span>确认关联</span>
           </Button>
         </div>

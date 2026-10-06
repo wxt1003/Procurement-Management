@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { formatMoney } from '../../utils/money'
 import { entryTypeIcon } from '../../domain/accountPresentation'
 import type { EntryRow } from '../../composables/useAccountWorkspace'
+import type { IconName } from '../common/icons'
 
 const props = withDefaults(defineProps<{
   incomeTotal?: number
@@ -31,7 +32,9 @@ const props = withDefaults(defineProps<{
 })
 
 // ── Card 1: 收入与前日对比 ──
-const incomeTrend = computed(() => {
+type Trend = { type: string; icon: IconName | ''; text: string }
+
+const incomeTrend = computed<Trend>(() => {
   const cur = props.incomeTotal ?? 0
   const prev = props.prevIncomeTotal ?? 0
   const diff = cur - prev
@@ -53,7 +56,7 @@ const incomeProgress = computed(() => {
 })
 
 // ── Card 2: 支出与前日对比 ──
-const expenseTrend = computed(() => {
+const expenseTrend = computed<Trend>(() => {
   const cur = props.expenseTotal ?? 0
   const prev = props.prevExpenseTotal ?? 0
   const diff = cur - prev
@@ -77,7 +80,7 @@ const expenseProgress = computed(() => {
 // ── Card 3: 净结余与前日对比 ──
 const balanceDiff = computed(() => (props.balance ?? 0) - (props.prevBalance ?? 0))
 
-const balanceTrend = computed(() => {
+const balanceTrend = computed<Trend>(() => {
   const diff = balanceDiff.value
   if (diff > 0) return { type: 'up', icon: 'trending-up', text: `+¥${formatMoney(diff)}` }
   if (diff < 0) return { type: 'danger', icon: 'trending-down', text: `-¥${formatMoney(Math.abs(diff))}` }
@@ -195,7 +198,7 @@ const typeRanking = computed(() => {
       <div class="kpi-head">
         <span class="kpi-label">当日净结余</span>
         <span class="kpi-icon-wrap tone-neutral">
-          <FluentIcon name="scale" :size="14" />
+          <FluentIcon name="scales" :size="14" />
         </span>
       </div>
       <div class="kpi-val-row">
@@ -229,7 +232,7 @@ const typeRanking = computed(() => {
       <div class="kpi-head">
         <span class="kpi-label">当日类型金额排行</span>
         <span class="kpi-icon-wrap tone-neutral">
-          <FluentIcon name="chart-bar" :size="14" />
+          <FluentIcon name="chart" :size="14" />
         </span>
       </div>
 

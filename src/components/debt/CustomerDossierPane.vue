@@ -241,7 +241,7 @@ function txDescription(tx: DebtTransaction): string {
             :disabled="refreshing"
             @click="emit('refresh')"
           >
-            <FluentIcon name="refresh" :size="12" :class="{ spin: refreshing }" />
+            <FluentIcon name="sync" :size="12" :class="{ spin: refreshing }" />
             <span>刷新</span>
           </button>
 
@@ -551,7 +551,9 @@ function txDescription(tx: DebtTransaction): string {
       <template #footer>
         <div class="dialog-actions-footer">
           <Button label="关闭" severity="secondary" text size="small" @click="printModalVisible = false" />
-          <Button label="调用打印机打印" icon="pi pi-print" size="small" class="fui-btn-primary" @click="triggerBrowserPrint" />
+          <Button label="调用打印机打印" size="small" class="fui-btn-primary" @click="triggerBrowserPrint">
+            <template #icon><FluentIcon name="print" :size="14" /></template>
+          </Button>
         </div>
       </template>
     </Dialog>

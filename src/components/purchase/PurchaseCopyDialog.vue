@@ -90,7 +90,7 @@ const emit = defineEmits<{
           title="快捷键 F3"
           @click="emit('copyText')"
         >
-          <FluentIcon name="file-text" :size="14" />
+          <FluentIcon name="document-text" :size="14" />
           <span>复制为文本 (F3)</span>
         </button>
         <button

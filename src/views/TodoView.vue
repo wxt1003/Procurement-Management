@@ -20,11 +20,12 @@ import { getAttendanceEmployees } from '../services/attendanceService'
 import { dateToIso, todayIso } from '../utils/date'
 import { errMsg } from '../utils/errors'
 import type { AttendanceEmployee, TodoPriority, TodoStatus, TodoTask, TodoTaskDraft } from '../types'
+import type { IconName } from '../components/common/icons'
 
 type TodoColumn = {
   status: TodoStatus
   title: string
-  icon: string
+  icon: IconName
   tone: string
 }
 

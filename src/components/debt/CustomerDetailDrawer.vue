@@ -555,11 +555,14 @@ onBeforeUnmount(() => {
         <Button label="关闭" severity="secondary" text size="small" @click="printModalVisible = false" />
         <Button
           label="调用打印机打印"
-          icon="pi pi-print"
           size="small"
           class="fui-btn-primary"
           @click="triggerBrowserPrint"
-        />
+        >
+          <template #icon>
+            <FluentIcon name="print" :size="14" />
+          </template>
+        </Button>
       </div>
     </template>
   </Dialog>

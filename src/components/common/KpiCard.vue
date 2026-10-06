@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import type { IconName } from './icons'
 const props = withDefaults(defineProps<{
   title: string
   subtitle?: string
   value: string | number
   description?: string
-  icon?: string
+  icon?: IconName | ''
   tone?: 'primary' | 'info' | 'warning' | 'success' | 'danger' | 'neutral'
 }>(), {
   subtitle: '',

@@ -11,6 +11,7 @@ import Button from 'primevue/button'
 import draggable from 'vuedraggable'
 import { useConfirmDialog } from '../../composables/useConfirmDialog'
 import { errMsg } from '../../utils/errors'
+import type { IconName } from '../common/icons'
 
 export interface DictionaryUsage {
   inUse: boolean
@@ -32,7 +33,7 @@ const props = withDefaults(defineProps<{
   noun: string
   title: string
   desc: string
-  icon: string
+  icon: IconName
   placeholder: string
   api: DictionaryApi
   /** 没被引用时 title 提示的说法 */

@@ -2,19 +2,20 @@
 import { ref } from 'vue'
 import Popover from 'primevue/popover'
 import { currentPreset, setPreset, type PresetName } from '../../primevue'
+import type { IconName } from '../common/icons'
 
 interface PresetOption {
   name: PresetName
   label: string
   hint: string
-  icon: string
+  icon: IconName
 }
 
 const PRESETS: PresetOption[] = [
-  { name: 'aura', label: 'Aura', hint: '现代圆润',  icon: 'ti-sparkles' },
-  { name: 'material', label: 'Material', hint: '谷歌质感', icon: 'ti-layers-intersect' },
-  { name: 'lara', label: 'Lara', hint: '平衡通用',  icon: 'ti-layout-grid' },
-  { name: 'nora', label: 'Nora', hint: '紧凑数据', icon: 'ti-table' },
+  { name: 'aura', label: 'Aura', hint: '现代圆润',  icon: 'sparkle' },
+  { name: 'material', label: 'Material', hint: '谷歌质感', icon: 'square-multiple' },
+  { name: 'lara', label: 'Lara', hint: '平衡通用',  icon: 'grid' },
+  { name: 'nora', label: 'Nora', hint: '紧凑数据', icon: 'table' },
 ]
 
 const popover = ref()
@@ -51,7 +52,7 @@ function pick(name: PresetName) {
           <span class="theme-item-name">{{ p.label }}</span>
           <span class="theme-item-hint">{{ p.hint }}</span>
         </div>
-        <FluentIcon v-if="currentPreset === p.name" name="check" :size="14" class="theme-item-check" />
+        <FluentIcon v-if="currentPreset === p.name" name="checkmark" :size="14" class="theme-item-check" />
       </button>
     </div>
   </Popover>

@@ -18,6 +18,7 @@ import { ApiError } from '../../services/api'
 import { createCustomerWithLedger, getCustomers } from '../../services/debtService'
 import { useAppToast } from '../../composables/useAppToast'
 import type { Customer, CustomerType, Ledger } from '../../types'
+import type { IconName } from '../common/icons'
 
 const props = defineProps<{ visible: boolean }>()
 
@@ -26,7 +27,7 @@ const emit = defineEmits<{ close: []; created: [ledger: Ledger] }>()
 const appToast = useAppToast()
 const router = useRouter()
 
-const TYPES: Array<{ value: CustomerType; label: string; icon: string; hint: string }> = [
+const TYPES: Array<{ value: CustomerType; label: string; icon: IconName; hint: string }> = [
   { value: 'INDIVIDUAL', label: '个人客户', icon: 'person', hint: '包工头/项目经理等个体复购客户' },
   { value: 'RETAIL', label: '零售客户', icon: 'bag', hint: '零售客户，涉及补退货短期无法结清欠款的客户' },
   { value: 'COMPANY', label: '公司客户', icon: 'building', hint: '装饰公司客户' },

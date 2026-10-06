@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import type { PurchaseOrder } from '../../types'
+import { paymentMethodIcon } from '../../domain/accountPresentation'
 
 const props = defineProps<{
   target: PurchaseOrder | null
@@ -126,14 +127,6 @@ function formatCurrency(value: number) {
   return Number(value ?? 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
-function getMethodIcon(name: string) {
-  const lower = name.toLowerCase()
-  if (lower.includes('现金') || lower.includes('备用金')) return 'cash'
-  if (lower.includes('银行') || lower.includes('转账') || lower.includes('对公') || lower.includes('公户')) return 'building'
-  if (lower.includes('挂账') || lower.includes('赊账') || lower.includes('未付')) return 'receipt'
-  if (lower.includes('卡') || lower.includes('刷卡')) return 'credit-card'
-  return 'payment'
-}
 </script>
 
 <template>
@@ -150,7 +143,7 @@ function getMethodIcon(name: string) {
     <template #header>
       <div class="fui-dialog-header">
         <div class="fui-header-badge">
-          <FluentIcon name="credit-card" :size="18" />
+          <FluentIcon name="payment" :size="18" />
         </div>
         <div class="fui-header-text">
           <div class="fui-title">采购单结算</div>
@@ -324,7 +317,7 @@ function getMethodIcon(name: string) {
               :disabled="props.saving"
               @click="method = name"
             >
-              <FluentIcon :name="getMethodIcon(name)" :size="14" />
+              <FluentIcon :name="paymentMethodIcon(name)" :size="14" />
               <span>{{ name }}</span>
             </button>
           </div>

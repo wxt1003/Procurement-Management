@@ -150,7 +150,7 @@ const {
           <span></span>
           <Button label="取消" severity="secondary" outlined @click="salesSettlementPopover?.hide()" />
           <Button label="保存结算" :loading="salesSettlementSaving" @click="saveSalesSettlement">
-            <FluentIcon name="check" :size="14" />
+            <FluentIcon name="checkmark" :size="14" />
             <span>保存结算</span>
           </Button>
         </div>

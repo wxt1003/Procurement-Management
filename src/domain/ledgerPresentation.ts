@@ -1,10 +1,11 @@
 import type { Ledger, LedgerStatus, CustomerType, DebtTransaction } from '../types'
+import type { IconName } from '../components/common/icons'
 
 export function ledgerStatusLabel(s: LedgerStatus): string {
   return s === 'ACTIVE' ? '记账中' : '已归档'
 }
 
-export function customerTypeIcon(t: CustomerType): string {
+export function customerTypeIcon(t: CustomerType): IconName {
   if (t === 'COMPANY') return 'building'
   if (t === 'RETAIL') return 'cart'
   return 'person'

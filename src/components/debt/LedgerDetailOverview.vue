@@ -111,7 +111,7 @@ function handleArchive() {
             <span>记欠款</span>
           </Button>
           <Button label="记收款" class="btn-paid" @click="openTxForm('PAYMENT')">
-            <FluentIcon name="cash" :size="14" />
+            <FluentIcon name="money" :size="14" />
             <span>记收款</span>
           </Button>
         </template>

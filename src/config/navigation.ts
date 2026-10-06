@@ -1,3 +1,4 @@
+import type { IconName } from '../components/common/icons'
 /**
  * 左侧导航的分组与页面，同时也是顶部标题栏路径（面包屑）的数据来源。
  * 两处共用一份，页面名和分组调整后侧边栏与标题栏的「分组 > 页面」一起变。
@@ -5,7 +6,7 @@
 export interface NavItem {
   path: string
   label: string
-  icon: string
+  icon: IconName
   adminOnly?: boolean
 }
 
@@ -21,7 +22,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { path: '/purchase', label: '进货管理', icon: 'receipt' },
       { path: '/account', label: '每日流水', icon: 'table' },
       { path: '/todo', label: '待办事项', icon: 'checklist' },
-      { path: '/quote', label: '客户报价', icon: 'pdf' },
+      { path: '/quote', label: '客户报价', icon: 'document-pdf' },
     ],
   },
   {
@@ -44,8 +45,8 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: '基础档案',
     items: [
-      { path: '/supplier', label: '供货商档案', icon: 'building-store' },
-      { path: '/goods', label: '商品资料库', icon: 'package' },
+      { path: '/supplier', label: '供货商档案', icon: 'building-shop' },
+      { path: '/goods', label: '商品资料库', icon: 'box' },
       { path: '/spec-profiles', label: '规格换算', icon: 'ruler' },
       { path: '/attendance', label: '考勤打卡', icon: 'calendar-check' },
     ],
@@ -79,7 +80,7 @@ export interface Breadcrumb {
 
 export interface NavLocation {
   crumbs: Breadcrumb[]
-  icon: string
+  icon: IconName
 }
 
 /**

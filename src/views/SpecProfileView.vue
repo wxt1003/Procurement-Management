@@ -22,7 +22,6 @@ import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import Menu from 'primevue/menu'
-import type { MenuItem } from 'primevue/menuitem'
 import FbComboboxInput from '../components/frappe/FbComboboxInput.vue'
 import SearchBox from '../components/common/SearchBox.vue'
 import {
@@ -44,6 +43,7 @@ import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { errMsg } from '../utils/errors'
 import type { SpecProfile, SpecSizeCoverage, SpecSizeRenamePlan } from '../types'
+import type { IconName, IconMenuItem } from '../components/common/icons'
 
 const appToast = useAppToast()
 const { confirmDanger } = useConfirmDialog()
@@ -467,10 +467,10 @@ function openActionMenu(event: MouseEvent, row: SizeRow) {
 }
 
 /** 每行的「更多」菜单：改名/合并、删除放进二级菜单 */
-const actionItems = computed<MenuItem[]>(() => {
+const actionItems = computed<IconMenuItem[]>(() => {
   const row = actionRow.value
   if (!row) return []
-  const items: MenuItem[] = []
+  const items: IconMenuItem[] = []
   items.push({ label: '修改/合并尺寸', icon: 'arrow-swap', command: () => openRename(row) })
   if (row.defaultProfile || isDictionaryOrphan(row)) items.push({ separator: true })
   if (row.defaultProfile) {
@@ -695,7 +695,7 @@ function conversionText(profile: SpecProfile) {
           class="p-menu-item-link spec-action-menu-link"
           :class="{ 'is-danger': item.icon === 'delete' }"
         >
-          <FluentIcon v-if="item.icon" :name="item.icon" :size="14" class="p-menu-item-icon" />
+          <FluentIcon v-if="item.icon" :name="(item.icon as IconName)" :size="14" class="p-menu-item-icon" />
           <span class="p-menu-item-label">{{ item.label }}</span>
         </a>
       </template>
@@ -884,7 +884,7 @@ function conversionText(profile: SpecProfile) {
             </span>
           </div>
           <div v-if="renamePlan.documentCount > 0" class="sp-rename-row is-note">
-            <FluentIcon name="info-circle" :size="13" />
+            <FluentIcon name="info" :size="13" />
             <span>
               有 <strong>{{ renamePlan.documentCount }}</strong> 条进货记录用到这个尺寸，
               <strong>不会被改动</strong>

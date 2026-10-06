@@ -520,7 +520,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
             class="fui-btn-select-all"
             @click="toggleSelectAll"
           >
-            <FluentIcon :name="isAllSelected ? 'checkbox' : 'square'" :size="14" />
+            <FluentIcon :name="isAllSelected ? 'checkbox-checked' : 'square'" :size="14" />
             <span>{{ isAllSelected ? '取消本页全选' : '全选本页' }}</span>
           </Button>
 

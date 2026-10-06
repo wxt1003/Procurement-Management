@@ -17,6 +17,7 @@ import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { deleteQuote, getQuote, getQuotes, getQuoteStats, updateQuoteStatus } from '../services/quoteService'
 import { defaultQuoteCompanyInfo, getQuoteCompanyInfo, setQuoteCompanyInfo } from '../services/settingsService'
 import type { Quote, QuoteStats, QuoteStatus } from '../types'
+import type { IconName, IconMenuItem } from '../components/common/icons'
 
 const router = useRouter(); const toast = useToast(); const confirm = useConfirm()
 const rows = ref<Quote[]>([]); const total = ref(0); const page = ref(1); const pageSize = ref(25); const loading = ref(false)
@@ -63,7 +64,7 @@ watch(search, (_, __, onCleanup) => {
 function money(value:number) { return '¥ ' + Number(value || 0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}) }
 async function print(quote:Quote) { printQuote.value = await getQuote(quote.id); await nextTick(); const oldTitle = document.title; document.title = '报价单-' + quote.quoteNo; window.print(); setTimeout(() => { document.title = oldTitle; printQuote.value = null }, 600) }
 async function remove(quote:Quote) { await deleteQuote(quote.id); toast.add({severity:'success',summary:'报价单已删除',detail:quote.quoteNo,life:1800}); await Promise.all([load(), loadStats()]) }
-function confirmRemove(quote: Quote) { confirm.require({ message: `确认删除报价单「${quote.quoteNo}」？删除后不可恢复。`, header: '删除报价单', icon: 'pi pi-exclamation-triangle', rejectLabel: '取消', acceptLabel: '删除', acceptClass: 'p-button-danger', accept: () => remove(quote) }) }
+function confirmRemove(quote: Quote) { confirm.require({ message: `确认删除报价单「${quote.quoteNo}」？删除后不可恢复。`, header: '删除报价单', rejectLabel: '取消', acceptLabel: '删除', acceptClass: 'p-button-danger', accept: () => remove(quote) }) }
 async function changeStatus(quote: Quote, nextStatus: QuoteStatus) { if (nextStatus === quote.status) return; updatingStatusId.value = quote.id; try { const saved = await updateQuoteStatus(quote.id, nextStatus); quote.status = saved.status; quote.updatedAt = saved.updatedAt; void loadStats(); toast.add({severity:'success',summary:'报价单状态已更新',detail:saved.quoteNo + ' · ' + quoteStatusOptions.find(option => option.value === saved.status)?.label,life:1800}) } catch (error) { toast.add({severity:'error',summary:'状态更新失败',detail:error instanceof Error ? error.message : String(error),life:3000}); await load() } finally { updatingStatusId.value = null } }
 function statusLabel(value: QuoteStatus) { return quoteStatusOptions.find(option => option.value === value)?.label || value }
 function statusTone(value: QuoteStatus) { return value.toLowerCase() }
@@ -82,7 +83,7 @@ async function loadCompanyInfo() { companyInfo.value = await getQuoteCompanyInfo
 function openCompanyInfoDialog() { companyInfoDraft.value = { ...companyInfo.value }; companyInfoDialogVisible.value = true }
 async function saveCompanyInfo() { savingCompanyInfo.value = true; try { companyInfo.value = await setQuoteCompanyInfo(companyInfoDraft.value); companyInfoDialogVisible.value = false; toast.add({severity:'success',summary:'公司信息已保存',life:1800}) } catch (error) { toast.add({severity:'error',summary:'保存失败',detail:error instanceof Error ? error.message : String(error),life:3000}) } finally { savingCompanyInfo.value = false } }
 function openActionMenu(event: Event, quote: Quote) { actionQuote.value = quote; actionMenu.value?.toggle(event) }
-const moreActionItems = [{ label:'删除报价单', icon:'delete', command: () => { if (actionQuote.value) confirmRemove(actionQuote.value) } }]
+const moreActionItems: IconMenuItem[] = [{ label:'删除报价单', icon:'delete', command: () => { if (actionQuote.value) confirmRemove(actionQuote.value) } }]
 onMounted(() => { void Promise.all([load(), loadCompanyInfo(), loadStats()]) })
 useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), loadCompanyInfo(), loadStats()]) })
 </script>
@@ -323,7 +324,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   <Menu ref="actionMenu" :model="moreActionItems" popup>
     <template #item="{ item, props }">
       <a v-bind="props.action" class="p-menu-item-link">
-        <FluentIcon v-if="item.icon" :name="item.icon" :size="14" class="p-menu-item-icon" />
+        <FluentIcon v-if="item.icon" :name="(item.icon as IconName)" :size="14" class="p-menu-item-icon" />
         <span class="p-menu-item-label">{{ item.label }}</span>
       </a>
     </template>

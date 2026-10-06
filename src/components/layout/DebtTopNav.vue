@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
 import ThemeSwitcher from './ThemeSwitcher.vue'
+import type { IconName } from '../common/icons'
 
 const route = useRoute()
 const router = useRouter()
 
-const links = [
+const links: Array<{ path: string; label: string; icon: IconName; navKey: string }> = [
   { path: '/purchase', label: '进货记录', icon: 'receipt', navKey: 'purchase' },
   { path: '/debt/ledger', label: '地址账本', icon: 'book', navKey: 'debt-ledger' },
   { path: '/debt/customer', label: '客户档案', icon: 'people', navKey: 'debt-customer' },

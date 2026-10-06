@@ -16,6 +16,7 @@ import { computed, nextTick, ref } from 'vue'
 import Popover from 'primevue/popover'
 import InputNumber from 'primevue/inputnumber'
 import type { PurchaseRecord } from '../../types'
+import { paymentMethodIcon } from '../../domain/accountPresentation'
 
 const props = defineProps<{
   target: PurchaseRecord | null
@@ -75,15 +76,6 @@ function formatCurrency(value: number) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })
-}
-
-function getMethodIcon(methodName: string) {
-  const name = methodName.toLowerCase()
-  if (name.includes('现金') || name.includes('备用金')) return 'cash'
-  if (name.includes('银行') || name.includes('转账') || name.includes('对公') || name.includes('公户')) return 'building'
-  if (name.includes('挂账') || name.includes('赊账') || name.includes('未付')) return 'receipt'
-  if (name.includes('卡') || name.includes('刷卡')) return 'credit-card'
-  return 'payment'
 }
 
 /** 退款单的金额是负数，数字一律按绝对值展示，方向交给文案 */
@@ -207,7 +199,7 @@ const canSubmit = computed(() => !props.saving && props.amount != null && !!prop
           @click="emit('selectMethod', item)"
           @keydown="emit('methodKeydown', $event, item)"
         >
-          <FluentIcon :name="getMethodIcon(item)" :size="14" />
+          <FluentIcon :name="paymentMethodIcon(item)" :size="14" />
           <span>{{ item }}</span>
         </button>
       </div>

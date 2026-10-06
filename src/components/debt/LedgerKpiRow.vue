@@ -136,7 +136,7 @@ const customerRanking = computed<DebtCustomerRank[]>(() => {
       <div class="kpi-head">
         <span class="kpi-label">本月已收货款</span>
         <span class="kpi-icon-wrap tone-success">
-          <FluentIcon name="cash" :size="16" />
+          <FluentIcon name="money" :size="16" />
         </span>
       </div>
       <div class="kpi-val-row">

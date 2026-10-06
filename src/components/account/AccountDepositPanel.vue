@@ -123,7 +123,7 @@ async function copyText(text: string | null | undefined, label: string) {
     <div class="deposit-list-wrap">
       <!-- Loading State -->
       <div v-if="depositLoading" class="deposit-loading-state">
-        <FluentIcon name="spinner" :size="24" class="deposit-loading-spin" />
+        <FluentIcon name="sync" :size="24" class="deposit-loading-spin" />
         <span>正在加载定金记录...</span>
       </div>
 
@@ -314,7 +314,7 @@ async function copyText(text: string | null | undefined, label: string) {
                   <button type="button" class="deposit-menu-item is-current" disabled>
                     <span class="deposit-status-dot status-dot--pending"></span>
                     <span>待抵扣（当前）</span>
-                    <FluentIcon name="check" :size="12" class="deposit-menu-check" />
+                    <FluentIcon name="checkmark" :size="12" class="deposit-menu-check" />
                   </button>
                   <button
                     type="button"

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import Menu from 'primevue/menu'
-import type { MenuItem } from 'primevue/menuitem'
 import { ACCOUNT_ENTRY_TYPE_OPTIONS, entryTypeIcon, entryTypePillStyle } from '../../domain/accountPresentation'
 import type { AccountEntryType } from '../../types'
+import type { IconName, IconMenuItem } from '../common/icons'
 
 const props = withDefaults(defineProps<{
   type: AccountEntryType | string
-  flowIcon?: string
+  flowIcon?: IconName | ''
   flowClass?: string | Record<string, boolean>
   selected?: boolean
   disabled?: boolean
@@ -86,7 +86,7 @@ function handleMenuShow() {
 
 const style = computed(() => entryTypePillStyle(props.type))
 
-const menuItems = computed<MenuItem[]>(() => {
+const menuItems = computed<IconMenuItem[]>(() => {
   return ACCOUNT_ENTRY_TYPE_OPTIONS.map(entryType => ({
     label: entryType,
     value: entryType,
@@ -153,7 +153,7 @@ const tooltipText = computed(() => {
           class="entry-type-menu-link"
           :class="{ 'is-current': type === item.value }"
         >
-          <FluentIcon v-if="item.icon" :name="item.icon" :size="13" class="entry-type-menu-icon" />
+          <FluentIcon v-if="item.icon" :name="(item.icon as IconName)" :size="13" class="entry-type-menu-icon" />
           <span class="entry-type-menu-label">{{ item.label }}</span>
           <FluentIcon v-if="type === item.value" name="checkmark" :size="12" class="entry-type-menu-check" />
         </a>

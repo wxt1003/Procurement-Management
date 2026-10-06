@@ -1,6 +1,7 @@
 import type { AccountEntryType, DepositStatus } from '../types'
 
 import type { DepositRecord } from '../types'
+import type { IconName } from '../components/common/icons'
 
 export const ACCOUNT_ENTRY_TYPE_OPTIONS: AccountEntryType[] = ['费用', '销售单', '定金', '欠款入账', '其他']
 
@@ -15,11 +16,18 @@ export const DEPOSIT_STATUS_FILTER_OPTIONS: { label: string, value: DepositStatu
   ...DEPOSIT_STATUS_OPTIONS,
 ]
 
-export function paymentMethodIcon(method: string) {
-  if (/微信|wechat/i.test(method)) return 'chat'
-  if (/支付宝|alipay/i.test(method)) return 'scan'
-  if (/现金|cash/i.test(method)) return 'cash'
-  if (/银行|银行卡|bank/i.test(method)) return 'credit-card'
+/**
+ * 付款方式图标：账户流水、采购付款、销售收款共用这一份。
+ * 以前采购那边各自抄了一份，同一个「银行转账」在两边是不同的图标。
+ */
+export function paymentMethodIcon(method?: string | null): IconName {
+  const name = String(method ?? '')
+  if (/微信|wechat/i.test(name)) return 'chat'
+  if (/支付宝|alipay/i.test(name)) return 'scan'
+  if (/现金|备用金|cash/i.test(name)) return 'money'
+  if (/挂账|赊账|未付/.test(name)) return 'receipt'
+  if (/银行|转账|对公|公户|公账|bank/i.test(name)) return 'building-bank'
+  if (/卡/.test(name)) return 'payment'
   return 'wallet'
 }
 
@@ -42,10 +50,10 @@ export function paymentMethodPillStyle(method: string) {
   }
 }
 
-export function entryTypeIcon(type: AccountEntryType | string) {
+export function entryTypeIcon(type: AccountEntryType | string): IconName {
   if (type === '费用') return 'receipt'
   if (type === '销售单') return 'vehicle-truck'
-  if (type === '定金') return 'coins'
+  if (type === '定金') return 'coin-multiple'
   if (type === '欠款入账') return 'book-coins'
   return 'more-horizontal'
 }
@@ -92,7 +100,7 @@ export function depositStatusTooltip(
   return `${label}｜退款原因：${reason || '未记录'}`
 }
 
-export function depositStatusIcon(status: unknown) {
+export function depositStatusIcon(status: unknown): IconName {
   const clean = normalizeDepositStatus(status)
   if (clean === 'DEDUCTED') return 'checkmark-circle'
   if (clean === 'REFUNDED') return 'arrow-undo'

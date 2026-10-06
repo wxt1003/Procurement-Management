@@ -696,7 +696,6 @@ async function handleEntryTypeChange(row: EntryRow, entryType: AccountEntryType)
     confirm.require({
       message: '改为其他类型将同步删除这条流水对应的待抵扣定金，确认继续？',
       header: '更改定金类型',
-      icon: 'pi pi-exclamation-triangle',
       rejectLabel: '取消',
       acceptLabel: '确认更改',
       accept: () => {
@@ -1164,7 +1163,6 @@ function removeDepositRecord(record: DepositRecord) {
   confirm.require({
     message: `确认删除定金记录「${record.orderNo}」？删除后不可恢复。`,
     header: '删除定金确认',
-    icon: 'pi pi-exclamation-triangle',
     rejectLabel: '取消',
     acceptLabel: '删除',
     acceptClass: 'p-button-danger',
@@ -1744,7 +1742,6 @@ async function persistDay(date: string, includeEditingRow = false): Promise<void
         confirm.require({
           message: '目标流水已被其他客户端修改。本地草稿仍保留；可以继续保留草稿人工处理，或保存一份本机恢复副本后重新加载服务端数据。',
           header: '行级流水保存冲突',
-          icon: 'pi pi-exclamation-triangle',
           rejectLabel: '保留草稿',
           acceptLabel: '备份并重新加载',
           accept: backupAndReloadAccount,
@@ -2045,7 +2042,6 @@ async function removeRow(row: EntryRow) {
   confirm.require({
     message: `删除流水明细中的定金「${record.orderNo}」时，将同步删除定金管理中的对应记录。删除后不可恢复，确认继续？`,
     header: '删除定金确认',
-    icon: 'pi pi-exclamation-triangle',
     rejectLabel: '取消',
     acceptLabel: '同步删除',
     acceptClass: 'p-button-danger',

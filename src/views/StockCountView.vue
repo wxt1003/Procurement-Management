@@ -174,7 +174,6 @@ onBeforeRouteLeave(() => {
     confirm.require({
       header: '有未保存的修改',
       message: '离开后这些修改会丢失。',
-      icon: 'pi pi-exclamation-triangle',
       rejectLabel: '继续编辑',
       acceptLabel: '不保存离开',
       acceptClass: 'p-button-danger',
@@ -494,7 +493,6 @@ function askBookMode(orderId: number, drift: StockCountBookDrift[]) {
     .join('；')
   confirm.require({
     header: '录入后账面有变化',
-    icon: 'pi pi-exclamation-triangle',
     message: `录入后有 ${drift.length} 行发生了出入库：${sample}${drift.length > 3 ? ' 等' : ''}。`
       + '按当前账面重算，过账后结存等于实盘数；仍按录入时账面，差额照录入时计算。关闭对话框则不过账。',
     acceptLabel: '按当前账面过账（推荐）',
@@ -732,7 +730,7 @@ watch(() => route.params.id, (id) => {
               <span>从仓库带出在库</span>
             </Button>
             <Button size="small" severity="secondary" outlined :disabled="importing" @click="pickFile">
-              <FluentIcon :name="importing ? 'sync' : 'file-import'" :size="13" :class="{ spin: importing }" />
+              <FluentIcon :name="importing ? 'sync' : 'arrow-import'" :size="13" :class="{ spin: importing }" />
               <span>导入 CSV</span>
             </Button>
             <Button size="small" severity="secondary" text @click="downloadTemplate">

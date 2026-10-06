@@ -229,7 +229,7 @@ onMounted(loadBackupConfig)
             :disabled="backupConfigBusy"
             @click="doOpenBackupDir"
           >
-            <FluentIcon name="open" :size="14" />
+            <FluentIcon name="folder-open" :size="14" />
           </Button>
           <Button
             v-if="backupDirIsCustom"

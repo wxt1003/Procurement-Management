@@ -9,11 +9,12 @@
 import ConfirmDialog from 'primevue/confirmdialog'
 import Button from 'primevue/button'
 import { SALES_CONFIRM_GROUP, type SalesConfirmation, type SalesConfirmTone } from '../../composables/useSalesConfirm'
+import type { IconName } from '../common/icons'
 
-const ICONS: Record<SalesConfirmTone, string> = {
+const ICONS: Record<SalesConfirmTone, IconName> = {
   primary: 'checkmark-circle',
-  danger: 'alert-triangle',
-  info: 'info-circle',
+  danger: 'warning',
+  info: 'info',
 }
 </script>
 
@@ -33,7 +34,7 @@ const ICONS: Record<SalesConfirmTone, string> = {
               <span>{{ (message as SalesConfirmation).sales.pay!.text }}</span>
             </div>
             <p v-if="(message as SalesConfirmation).sales.note" class="sc-note">
-              <FluentIcon name="alert-circle" :size="14" />
+              <FluentIcon name="error-circle" :size="14" />
               <span>{{ (message as SalesConfirmation).sales.note }}</span>
             </p>
           </div>

@@ -16,12 +16,13 @@ import { errMsg } from '../utils/errors'
 import { isSystemAdmin } from '../services/authSession'
 import { logHtmlToText, sanitizeLogHtml } from '../utils/logHtml'
 import type { LogAction, LogCategory, LogEntry, LogFilters } from '../types'
+import type { IconName } from '../components/common/icons'
 
 type ActionType = LogAction
 type ActionMeta = {
   label: string
   tone: 'green' | 'blue' | 'red' | 'amber' | 'gray'
-  icon: string
+  icon: IconName
 }
 type CatMeta = {
   label: string

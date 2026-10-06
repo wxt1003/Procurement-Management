@@ -338,7 +338,7 @@ const pageTotals = computed(() => ({
           <div class="fb-toolbar-divider"></div>
         </template>
         <button type="button" class="fb-btn sm" title="刷新最新数据" @click="emit('refresh')">
-          <FluentIcon name="refresh" :size="14" /> 刷新
+          <FluentIcon name="sync" :size="14" /> 刷新
         </button>
       </div>
     </div>

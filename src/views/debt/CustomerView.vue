@@ -37,6 +37,7 @@ import {
   daysSince,
   type AgingBucketKey,
 } from '../../utils/debtAging'
+import type { IconName, IconMenuItem } from '../../components/common/icons'
 import type {
   Customer,
   CustomerType,
@@ -345,7 +346,6 @@ function confirmSetCustomerInactive(c: Customer) {
   confirm.require({
     message: `确认将客户「${c.name}」设为不活跃账户？`,
     header: '设为不活跃账户',
-    icon: 'pi pi-exclamation-triangle',
     rejectLabel: '取消',
     acceptLabel: '确认',
     acceptClass: 'p-button-warning',
@@ -353,7 +353,7 @@ function confirmSetCustomerInactive(c: Customer) {
   })
 }
 
-const customerActionItems = computed(() => [
+const customerActionItems = computed<IconMenuItem[]>(() => [
   {
     label: '编辑资料',
     icon: 'edit',
@@ -371,7 +371,7 @@ const customerActionItems = computed(() => [
   { separator: true },
   {
     label: actionCustomer.value?.status === 'INACTIVE' ? '恢复活跃客户' : '设为不活跃客户',
-    icon: actionCustomer.value?.status === 'INACTIVE' ? 'user-check' : 'user-off',
+    icon: actionCustomer.value?.status === 'INACTIVE' ? 'person-available' : 'person-delete',
     command: () => {
       if (!actionCustomer.value) return
       if (actionCustomer.value.status === 'INACTIVE') {
@@ -711,7 +711,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   <Menu ref="actionMenu" :model="customerActionItems" popup class="customer-action-menu">
     <template #item="{ item, props }">
       <a v-bind="props.action" class="p-menu-item-link">
-        <FluentIcon v-if="item.icon" :name="item.icon" :size="13" class="p-menu-item-icon" />
+        <FluentIcon v-if="item.icon" :name="(item.icon as IconName)" :size="13" class="p-menu-item-icon" />
         <span class="p-menu-item-label">{{ item.label }}</span>
       </a>
     </template>

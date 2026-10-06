@@ -20,7 +20,6 @@ export function usePurchaseRecordActions({ selected, editingRecord, resetForm, l
     confirm.require({
       message: `确认删除进货记录「${record.code} ${record.spec}」？`,
       header: '删除确认',
-      icon: 'pi pi-exclamation-triangle',
       rejectLabel: '取消',
       acceptLabel: '删除',
       acceptClass: 'p-button-danger',

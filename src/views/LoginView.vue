@@ -19,7 +19,7 @@
       <div class="hero-content">
         <div class="brand-badge">
           <div class="brand-icon-wrapper">
-            <FluentIcon name="package" :size="20" class="brand-icon" />
+            <FluentIcon name="box" :size="20" class="brand-icon" />
           </div>
           <span class="brand-name">AIO Procurement & Finance</span>
         </div>
@@ -71,7 +71,7 @@
       <div class="form-wrapper">
         <div class="login-header">
           <div class="mobile-logo">
-            <FluentIcon name="package" :size="28" />
+            <FluentIcon name="box" :size="28" />
           </div>
           <h2>欢迎回来</h2>
           <p class="form-subtitle">请输入您的账号与密码以登录系统</p>

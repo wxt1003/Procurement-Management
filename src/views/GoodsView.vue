@@ -21,6 +21,7 @@ import { usePagedList } from '../composables/usePagedList'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { downloadExcel as downloadExcelFile, readDelimitedRows } from '../utils/excel'
 import type { Goods, Supplier, GoodsFilters, GoodsStats, CreateGoodsDto, SpecProfile } from '../types'
+import type { IconName, IconMenuItem } from '../components/common/icons'
 
 // Translate legacy English supplier type values to Chinese labels
 const SUPPLIER_TYPE_LABEL: Record<string, string> = {
@@ -134,7 +135,7 @@ const specOptionsList = computed(() => {
   return Array.from(new Set(goodsSpecs.value.filter(Boolean)))
 })
 
-const actionItems = computed(() => [
+const actionItems = computed<IconMenuItem[]>(() => [
   {
     label: '编辑商品',
     icon: 'edit',
@@ -566,7 +567,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
             <template #body="{ data }">
               <div class="goods-identity">
                 <span class="goods-icon">
-                  <FluentIcon name="package" :size="15" />
+                  <FluentIcon name="box" :size="15" />
                 </span>
                 <div class="goods-identity-text">
                   <strong class="goods-code">{{ data.code }}</strong>
@@ -608,7 +609,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
           <Column field="supplierName" header="供应商" style="min-width:210px">
             <template #body="{ data }">
               <div class="supplier-cell" :class="{ 'fui-muted': !data.supplierName }">
-                <FluentIcon name="building-store" :size="14" />
+                <FluentIcon name="building-shop" :size="14" />
                 <span>{{ data.supplierName || '未关联供应商' }}</span>
               </div>
             </template>
@@ -656,7 +657,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   <Menu ref="actionMenu" :model="actionItems" popup class="goods-action-menu">
     <template #item="{ item, props }">
       <a v-bind="props.action" class="p-menu-item-link">
-        <FluentIcon v-if="item.icon" :name="item.icon" :size="14" class="p-menu-item-icon" />
+        <FluentIcon v-if="item.icon" :name="(item.icon as IconName)" :size="14" class="p-menu-item-icon" />
         <span class="p-menu-item-label">{{ item.label }}</span>
       </a>
     </template>

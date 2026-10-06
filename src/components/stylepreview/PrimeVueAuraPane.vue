@@ -40,17 +40,20 @@ const TAG_SEVERITY: Record<string, 'secondary' | 'success' | 'info' | 'warn' | '
         <Button
           severity="secondary"
           variant="outlined"
-          icon="pi pi-upload"
           label="导入"
-        />
-        <Button icon="pi pi-plus" label="新建采购单" />
+        >
+          <template #icon><FluentIcon name="arrow-upload" :size="14" /></template>
+        </Button>
+        <Button label="新建采购单">
+          <template #icon><FluentIcon name="add" :size="14" /></template>
+        </Button>
       </div>
     </div>
 
     <!-- 筛选行 -->
     <div class="pv-filterbar">
       <div class="pv-search">
-        <i class="pi pi-search pv-search-icon" />
+        <FluentIcon name="search" :size="14" class="pv-search-icon" />
         <InputText placeholder="搜索单号 / 供应商" class="pv-search-input" />
       </div>
       <Select
@@ -92,9 +95,15 @@ const TAG_SEVERITY: Record<string, 'secondary' | 'success' | 'info' | 'warn' | '
         <Column header="操作" :style="{ width: '8%' }" header-class="pv-center" body-class="pv-center">
           <template #body>
             <div class="pv-row-actions">
-              <Button icon="pi pi-eye" variant="text" size="small" aria-label="查看" />
-              <Button icon="pi pi-pencil" variant="text" size="small" aria-label="编辑" />
-              <Button icon="pi pi-trash" variant="text" size="small" class="pv-act-danger" aria-label="删除" />
+              <Button variant="text" size="small" aria-label="查看">
+                <template #icon><FluentIcon name="eye" :size="14" /></template>
+              </Button>
+              <Button variant="text" size="small" aria-label="编辑">
+                <template #icon><FluentIcon name="edit" :size="14" /></template>
+              </Button>
+              <Button variant="text" size="small" class="pv-act-danger" aria-label="删除">
+                <template #icon><FluentIcon name="delete" :size="14" /></template>
+              </Button>
             </div>
           </template>
         </Column>

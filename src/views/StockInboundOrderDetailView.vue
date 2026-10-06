@@ -35,6 +35,7 @@ import type {
   StockInboundOrder,
 } from '../types'
 import { useColorLabel } from '../composables/useColorLabel'
+import type { IconName } from '../components/common/icons'
 
 const { colorLabel } = useColorLabel()
 
@@ -69,13 +70,13 @@ async function printOrder() {
   await printDocument(`${PRINT_LABEL[target.docType] ?? '采购入库单'}-${target.orderNo}`, () => nextTick())
 }
 
-const DOC_CONFIG: Record<InboundDocType, { label: string; icon: string }> = {
+const DOC_CONFIG: Record<InboundDocType, { label: string; icon: IconName }> = {
   IN: { label: '采购入库单', icon: 'box' },
   RETURN: { label: '采购退货单', icon: 'arrow-undo' },
   REVERSAL: { label: '采购红冲单', icon: 'dismiss-circle' },
 }
 
-const docMeta = computed(() => {
+const docMeta = computed<{ label: string; icon: IconName }>(() => {
   if (!order.value) return { label: '单据详情', icon: 'receipt' }
   return DOC_CONFIG[order.value.docType] || { label: '单据详情', icon: 'receipt' }
 })

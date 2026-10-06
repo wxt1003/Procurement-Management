@@ -18,6 +18,7 @@ import QuotePrintSheet from '../components/quote/QuotePrintSheet.vue'
 import GoodsFormModal from '../components/goods/GoodsFormModal.vue'
 import { useSpecProfiles } from '../composables/useSpecProfiles'
 import type { AttendanceEmployee, CreateGoodsDto, Goods, Quote, QuoteDraft, QuoteFee, QuotePdfColumn, QuoteStatus, Supplier } from '../types'
+import type { IconName } from '../components/common/icons'
 
 type EditorItem = { area: string; product: Goods | null; qty: number | null; unitPrice: number | null; remark: string; searchQuery: string }
 type EditorFee = { description: string; amount: number | null }
@@ -56,13 +57,13 @@ const subtotal = computed(() => form.items.reduce((sum, item) => sum + (Number(i
 const totalAmount = computed(() => subtotal.value + form.feeItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0))
 const autoSaveLabel = computed(() => ({ idle:'自动保存已开启', pending:'等待自动保存', waiting:'待补全必填项', saving:'正在自动保存…', saved:lastSavedAt.value ? `已自动保存 ${lastSavedAt.value}` : '已自动保存', error:'自动保存失败' }[autoSaveState.value]))
 const autoSaveIcon = computed(() => ({
-  idle: 'cloud-arrow-up',
+  idle: 'cloud-upload',
   pending: 'clock',
   waiting: 'warning',
   saving: 'sync',
   saved: 'checkmark-circle',
   error: 'warning',
-}[autoSaveState.value]))
+} satisfies Record<typeof autoSaveState.value, IconName>)[autoSaveState.value])
 const previewQuote = computed<Quote>(() => ({ id: quoteId.value || 0, quoteNo: quoteNo.value || '报价单编号', status: form.status, customerName: form.customerName || '未填写客户', contact: form.contact, contactPhone: form.contactPhone, address: form.address, customerRemark: form.customerRemark, quoteDate: form.quoteDate, validUntil: form.validUntil, preparedBy: form.preparedBy, remark: form.remark, freightDesc: form.feeItems[0]?.description || '', freightAmount: Number(form.feeItems[0]?.amount) || 0, otherDesc: form.feeItems[1]?.description || '', otherAmount: Number(form.feeItems[1]?.amount) || 0, feeItems: form.feeItems.map(item => ({ description: item.description, amount: Number(item.amount) || 0 })), itemSubtotal: subtotal.value, totalAmount: totalAmount.value, pdfColumns: form.pdfColumns, createdAt: '', updatedAt: '', items: form.items.filter(item => item.product).map((item, index) => ({ goodsId: item.product!.id, area: item.area, brand: item.product!.brand, model: item.product!.code, specification: item.product!.spec, specUnit: item.product!.specUnit, unit: item.product!.unit, qty: Number(item.qty) || 0, unitPrice: Number(item.unitPrice) || 0, remark: item.remark, amount: (Number(item.qty) || 0) * (Number(item.unitPrice) || 0), sortOrder: index })) }))
 function money(value: number) { return '¥' + Number(value || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
 function rowNo(index: number) { return '#' + String(index + 1).padStart(3, '0') }
@@ -302,7 +303,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
             class="fui-btn-primary"
             @click="save(true)"
           >
-            <FluentIcon name="pdf" :size="14" />
+            <FluentIcon name="document-pdf" :size="14" />
             <span>预览 / 生成 PDF</span>
           </Button>
         </div>
@@ -781,16 +782,16 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
           :aria-label="`选择型号 ${product.code}`"
           @click="chooseModelMatch(product)"
         >
-          <span class="model-match-product-icon"><FluentIcon name="package" :size="14" /></span>
+          <span class="model-match-product-icon"><FluentIcon name="box" :size="14" /></span>
           <span class="model-match-main">
             <span class="model-match-title-row">
               <strong class="model-match-code">{{ product.code }}</strong>
               <em v-if="product.brand">{{ product.brand }}</em>
             </span>
             <span class="model-match-meta">
-              <span><FluentIcon name="ruler-measure" :size="12" />{{ product.spec || '未设置规格' }}<template v-if="product.specUnit"> {{ product.specUnit }}</template></span>
-              <span><FluentIcon name="package" :size="12" />{{ product.unit || '未设置单位' }}</span>
-              <span><FluentIcon name="building-store" :size="12" />{{ product.supplierName || '未关联供货商' }}</span>
+              <span><FluentIcon name="ruler" :size="12" />{{ product.spec || '未设置规格' }}<template v-if="product.specUnit"> {{ product.specUnit }}</template></span>
+              <span><FluentIcon name="box" :size="12" />{{ product.unit || '未设置单位' }}</span>
+              <span><FluentIcon name="building-shop" :size="12" />{{ product.supplierName || '未关联供货商' }}</span>
             </span>
           </span>
           <span class="model-match-select">选择<FluentIcon name="chevron-right" :size="12" /></span>
@@ -868,7 +869,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
           class="fui-btn-primary"
           @click="generatePdf"
         >
-          <FluentIcon name="pdf" :size="14" />
+          <FluentIcon name="document-pdf" :size="14" />
           <span>{{ '生成' + pdfDocumentTitle + ' PDF' }}</span>
         </Button>
       </div>

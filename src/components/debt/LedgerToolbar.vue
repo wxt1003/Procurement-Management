@@ -7,6 +7,7 @@ import { useRouter } from 'vue-router'
 import LedgerPaymentReminderPanel from './LedgerPaymentReminderPanel.vue'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
 import { TYPE_OPTIONS } from '../../composables/useLedgerFilters'
+import type { IconName } from '../common/icons'
 
 const {
   filters,
@@ -85,7 +86,7 @@ function openQuickLedger() {
   <Menu id="more_actions_menu" ref="moreActionMenu" :model="moreActionItems" popup>
     <template #item="{ item, props }">
       <a v-bind="props.action" class="p-menu-item-link">
-        <FluentIcon v-if="item.icon" :name="item.icon" :size="14" class="p-menu-item-icon" />
+        <FluentIcon v-if="item.icon" :name="(item.icon as IconName)" :size="14" class="p-menu-item-icon" />
         <span class="p-menu-item-label">{{ item.label }}</span>
       </a>
     </template>

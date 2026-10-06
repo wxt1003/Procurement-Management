@@ -37,7 +37,7 @@ const {
         >
           <FluentIcon :name="paymentMethodIcon(method)" :size="14" />
           <span>{{ method }}</span>
-          <FluentIcon name="check" :size="14" />
+          <FluentIcon name="checkmark" :size="14" />
         </button>
       </div>
       <template #footer>

@@ -1133,7 +1133,7 @@ onMounted(() => {
         </div>
 
         <div v-if="employees.length === 0" class="salary-empty">
-          <FluentIcon name="users-group" :size="32" />
+          <FluentIcon name="people-community" :size="32" />
           <span>暂无员工，请先在上方新增员工</span>
         </div>
 
@@ -1377,7 +1377,7 @@ onMounted(() => {
           <span>导出图片</span>
         </Button>
         <Button class="fui-btn-primary" @click="printSalarySummaryPdf">
-          <FluentIcon name="pdf" :size="14" />
+          <FluentIcon name="document-pdf" :size="14" />
           <span>生成 PDF / 打印</span>
         </Button>
       </template>

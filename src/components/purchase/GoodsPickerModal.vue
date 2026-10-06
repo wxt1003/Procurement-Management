@@ -157,7 +157,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
           aria-label="清除所有筛选"
           @click="clearFilters"
         >
-          <FluentIcon name="filter-off" :size="14" />
+          <FluentIcon name="filter-dismiss" :size="14" />
         </button>
       </div>
 
@@ -196,19 +196,19 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
               <span style="font-weight: 500">{{ item.spec }}</span>
             </div>
             <div class="picker-opt-meta">
-              <span><FluentIcon name="building-store" :size="12" /> {{ item.supplierName || '未指定供货商' }}</span>
+              <span><FluentIcon name="building-shop" :size="12" /> {{ item.supplierName || '未指定供货商' }}</span>
               <span style="margin-left: auto; font-family: var(--fui-font-number); font-weight: 600; color: var(--fui-text-1)">
                 ¥{{ Number(item.price || 0).toFixed(2) }} / {{ item.unit }}
               </span>
             </div>
           </div>
           <div class="picker-opt-check" :class="{ 'is-selected': selectedIndex === i }">
-            <FluentIcon name="check" :size="14" />
+            <FluentIcon name="checkmark" :size="14" />
           </div>
         </li>
       </ul>
       <div v-else class="picker-empty">
-        <FluentIcon name="search-off" :size="24" />
+        <FluentIcon name="filter-dismiss" :size="24" />
         <span>当前筛选条件下没有匹配的商品</span>
       </div>
     </div>
@@ -228,7 +228,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
           :disabled="selectedIndex < 0"
           @click="confirmSelection"
         >
-          <FluentIcon name="check" :size="14" />
+          <FluentIcon name="checkmark" :size="14" />
           <span>确认选择</span>
         </button>
       </div>

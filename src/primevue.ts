@@ -13,7 +13,6 @@ import Tooltip from 'primevue/tooltip'
 import Aura from '@primevue/themes/aura'
 import { definePreset, usePreset } from '@primevue/themes'
 
-import 'primeicons/primeicons.css'
 
 // ── Available presets (运行时切换器) ───────────────────────────────────────
 export type PresetName = 'aura' | 'material' | 'lara' | 'nora'
