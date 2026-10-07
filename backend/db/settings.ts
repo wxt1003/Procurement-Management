@@ -186,7 +186,8 @@ const PAYMENT_METHOD_USAGE_SOURCES: PaymentMethodUsageSource[] = [
   { label: '欠款流水', table: 'debt_transactions', column: 'method', softDelete: true },
   { label: '进货付款', table: 'purchase_records', column: 'pay_method', softDelete: false },
   { label: '备货单付款', table: 'purchase_orders', column: 'pay_method', softDelete: false },
-  { label: '销售单收退款', table: 'sales_orders', column: 'payment_method', softDelete: false },
+  // 组合支付时单头只记「组合」，用到了哪些方式要看收款明细（老单据启动时已补明细）
+  { label: '销售单收退款', table: 'sales_order_payments', column: 'method', softDelete: false },
 ]
 
 export interface PaymentMethodUsageItem {

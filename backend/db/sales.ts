@@ -17,6 +17,7 @@
 import {
   type SalesOrderFilters,
   type SalesOrderInput,
+  type SalesOrderPayment,
   type SalesPaymentInput,
 } from '../models'
 import {
@@ -42,7 +43,7 @@ import {
 } from './money/debt'
 import { canViewCost } from './permission'
 import { snapshotOrderItemCosts } from './salesCost'
-import { getPaymentMethods } from './settings'
+import { applyOrderPayments, describePayments, getOrderPayments } from './salesPayment'
 import {
   getOrderFees,
   replaceOrderFees,
@@ -197,10 +198,16 @@ export interface SalesOrder {
   feeCents: number
   totalQty: number
   remark: string
-  /** 收银台选的付款方式：出库单 = 收款方式，退货单 = 退款方式。空串 = 未付 / 未退 */
+  /** 收银台：出库单 = 收款方式，退货单 = 退款方式。空串 = 未付 / 未退；组合支付时是「组合」 */
   paymentMethod: string
-  /** 实收 / 实退金额（整数分，正数）。少于合计的差额算优惠 / 抹零；没有付款方式时为 0 */
+  /** 用到的付款方式，按收款明细的顺序（列表也带，显示「组合 · 微信 + 现金」用） */
+  paymentMethods: string[]
+  /** 实收 / 实退金额（整数分）= 收款明细之和；没有付款方式时为 0 */
   paidCents: number
+  /** 抹零（整数分，≥ 0）：收款明细之和 + 抹零 = 合计 */
+  roundOffCents: number
+  /** 逐笔收款明细，详情才带 */
+  payments?: SalesOrderPayment[]
   /** 付款日期（客户实际付款的日子）、系统登记时间和登记人。草稿、未付款、老单据为空串 */
   paidDate: string
   paidAt: string
@@ -263,7 +270,9 @@ function salesOrderRowsSql(whereSql: string, light = false) {
          JOIN sales_order_items ri ON ri.id = s.return_item_id
          JOIN sales_orders so ON so.id = s.source_order_id
         WHERE ri.order_id = o.id) AS return_source_nos,
-      (SELECT COUNT(*) FROM sales_order_items i WHERE i.order_id = o.id) AS item_count,`
+      (SELECT COUNT(*) FROM sales_order_items i WHERE i.order_id = o.id) AS item_count,
+      (SELECT GROUP_CONCAT(method, char(31)) FROM
+         (SELECT p.method FROM sales_order_payments p WHERE p.order_id = o.id ORDER BY p.seq, p.id)) AS payment_methods_text,`
   const joins = light ? '' : `
     LEFT JOIN warehouses w ON w.id = o.warehouse_id
     LEFT JOIN users cu ON cu.id = o.created_by
@@ -443,6 +452,7 @@ export function getSalesOrder(db: AppDatabase, id: number): SalesOrder {
   order.items = items
   order.itemCount = items.length
   order.fees = getOrderFees(db, id)
+  order.payments = getOrderPayments(db, id)
   return order
 }
 
@@ -643,24 +653,23 @@ export function getBatchLocation(db: AppDatabase, goodsId: number, colorCode: st
 export function createSalesOrder(db: AppDatabase, input: SalesOrderInput): SalesOrder {
   const create = db.transaction((data: SalesOrderInput) => {
     const head = normalizeHead(db, data)
-    const paid = normalizePaidCents(data, head.paymentMethod)
     const now = nowLocal()
     const result = db.prepare(`
       INSERT INTO sales_orders
         (order_no, date, status, customer_id, customer_name, ledger_id, address,
          recipient, recipient_phone, warehouse_id, total_cents, total_qty,
-         remark, payment_method, created_by, created_at, updated_at)
-      VALUES ('', ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?)
+         remark, created_by, created_at, updated_at)
+      VALUES ('', ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)
     `).run(
       head.date, head.customerId, head.customerName, head.ledgerId, head.address,
       head.recipient, head.recipientPhone, head.warehouseId,
-      head.remark, head.paymentMethod, readPositiveNumber(data.operatorId) ?? 0, now, now,
+      head.remark, readPositiveNumber(data.operatorId) ?? 0, now, now,
     )
     const orderId = Number(result.lastInsertRowid)
     replaceItems(db, orderId, data.items)
     replaceOrderFees(db, orderId, data.fees)
     recalcTotals(db, orderId)
-    syncPaidCents(db, orderId, paid)
+    applyOrderPayments(db, orderId, data, { isReturn: false })
     return getSalesOrder(db, orderId)
   })
   return create(input)
@@ -674,20 +683,19 @@ export function updateSalesOrder(db: AppDatabase, id: number, input: SalesOrderI
       throw createValidationError('退货单草稿请在退货单里修改')
     }
     const head = normalizeHead(db, data, before)
-    const paid = normalizePaidCents(data, head.paymentMethod, before)
     db.prepare(`
       UPDATE sales_orders
       SET date = ?, customer_id = ?, customer_name = ?, ledger_id = ?, address = ?,
-          recipient = ?, recipient_phone = ?, warehouse_id = ?, remark = ?, payment_method = ?, updated_at = ?
+          recipient = ?, recipient_phone = ?, warehouse_id = ?, remark = ?, updated_at = ?
       WHERE id = ?
     `).run(
       head.date, head.customerId, head.customerName, head.ledgerId, head.address,
-      head.recipient, head.recipientPhone, head.warehouseId, head.remark, head.paymentMethod, nowLocal(), orderId,
+      head.recipient, head.recipientPhone, head.warehouseId, head.remark, nowLocal(), orderId,
     )
     if (data.items !== undefined) replaceItems(db, orderId, data.items)
     replaceOrderFees(db, orderId, data.fees)
     recalcTotals(db, orderId)
-    syncPaidCents(db, orderId, paid)
+    applyOrderPayments(db, orderId, data, { isReturn: false })
     return getSalesOrder(db, orderId)
   })
   return update(id, input)
@@ -859,23 +867,20 @@ export function markSalesOrderPaid(
     if (order.debtState !== 'none') {
       throw createValidationError(`这张单已经记过欠款，${isReturn ? '退款' : '收款'}请到地址账本里处理`)
     }
-    const method = normalizePaymentMethod(db, data.paymentMethod)
-    if (!method) throw createValidationError(`请选择${isReturn ? '退款' : '付款'}方式`)
-    const paid = normalizePaidCents(data, method) ?? order.totalCents
     const now = nowLocal()
     const paidDate = normalizePaidDate(data.paidDate, now.slice(0, 10))
-    db.prepare(`
-      UPDATE sales_orders
-      SET payment_method = ?, paid_cents = ?, paid_date = ?, paid_at = ?, paid_by = ?, updated_at = ?
-      WHERE id = ?
-    `).run(method, paid, paidDate, now, readPositiveNumber(operatorId) ?? 0, now, orderId)
+    applyOrderPayments(db, orderId, data, { isReturn, required: true })
+    db.prepare('UPDATE sales_orders SET paid_date = ?, paid_at = ?, paid_by = ?, updated_at = ? WHERE id = ?')
+      .run(paidDate, now, readPositiveNumber(operatorId) ?? 0, now, orderId)
+    const saved = getSalesOrder(db, orderId)
     writeLog(
       db,
       `${isReturn ? '退货单' : '出库单'}补登${isReturn ? '退款' : '收款'}：<strong>${escapeHtml(order.orderNo)}</strong>`
-      + `（${escapeHtml(order.customerName)}）${escapeHtml(method)} ¥${(paid / 100).toFixed(2)}，付款日期 ${paidDate}`,
+      + `（${escapeHtml(order.customerName)}）${escapeHtml(describePayments(saved.payments ?? [], saved.roundOffCents))}`
+      + `，付款日期 ${paidDate}`,
       'other',
     )
-    return getSalesOrder(db, orderId)
+    return saved
   })
   return mark(id, input)
 }
@@ -1167,55 +1172,7 @@ function normalizeHead(db: AppDatabase, data: SalesOrderInput, before?: Record<s
       || readPositiveNumber(before?.warehouse_id)
       || getDefaultWarehouseId(db),
     remark: data.remark === undefined ? String(before?.remark ?? '') : String(data.remark ?? '').trim(),
-    paymentMethod: normalizePaymentMethod(db, data.paymentMethod, before),
   }
-}
-
-/**
- * 收银台付款方式（出库 = 收款方式，退货 = 退款方式）：空串 = 未付 / 未退。
- * 只收系统设置里配置过的，免得出现对不上账户的野方式
- */
-/**
- * 实收 / 实退金额。返回 null = 「按单据合计」，由 syncPaidCents 在合计算好之后填。
- *
- * · 没有付款方式 → 恒为 0（金额没有意义）
- * · 传了金额 → 必须是 ≥ 0 的整数分；0 合法（整单抹零），多于合计也合法（按实收记录）
- * · 没传金额：新选了付款方式 → 按合计；改单时沿用——但原来就是「整单结清」（实收 = 合计）的，
- *   明细变了合计跟着变，实收也要跟着变，否则明细一改就凭空多出一笔差额
- */
-export function normalizePaidCents(
-  data: { paidCents?: unknown },
-  method: string,
-  before?: Record<string, unknown>,
-): number | null {
-  if (!method) return 0
-  if (data.paidCents !== undefined && data.paidCents !== null && data.paidCents !== '') {
-    const value = Number(data.paidCents)
-    if (!Number.isFinite(value) || value < 0) throw createValidationError('实收金额不能为负数')
-    return Math.round(value)
-  }
-  if (!before || !String(before.payment_method ?? '')) return null
-  const paid = Number(before.paid_cents ?? 0)
-  return paid === Number(before.total_cents ?? 0) ? null : paid
-}
-
-/** 合计算好之后，把「按合计」的实收填上。红冲单、没有付款方式的单不动 */
-export function syncPaidCents(db: AppDatabase, orderId: number, paid: number | null) {
-  if (paid !== null) {
-    db.prepare('UPDATE sales_orders SET paid_cents = ? WHERE id = ?').run(paid, orderId)
-    return
-  }
-  db.prepare("UPDATE sales_orders SET paid_cents = total_cents WHERE id = ? AND COALESCE(payment_method, '') <> ''")
-    .run(orderId)
-}
-
-export function normalizePaymentMethod(db: AppDatabase, value: unknown, before?: Record<string, unknown>) {
-  if (value === undefined) return String(before?.payment_method ?? '')
-  const clean = String(value ?? '').trim()
-  if (clean && !getPaymentMethods(db).includes(clean)) {
-    throw createValidationError(`付款方式「${clean}」不存在，请到系统设置里添加，或重新选择`)
-  }
-  return clean
 }
 
 /** 整体替换明细。草稿一次一个人改，不需要 account 那种行级 patch */
@@ -1404,7 +1361,9 @@ export function rowToOrder(row: Record<string, unknown>): SalesOrder {
     totalQty: Number(row.total_qty ?? 0),
     remark: String(row.remark ?? ''),
     paymentMethod: String(row.payment_method ?? ''),
+    paymentMethods: String(row.payment_methods_text ?? '').split('\u001f').filter(Boolean),
     paidCents: Number(row.paid_cents ?? 0),
+    roundOffCents: Number(row.round_off_cents ?? 0),
     paidDate: String(row.paid_date ?? ''),
     paidAt: String(row.paid_at ?? ''),
     paidBy: Number(row.paid_by ?? 0),

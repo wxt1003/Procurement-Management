@@ -138,7 +138,7 @@
 
           <button type="submit" class="submit-button" :disabled="loading">
             <span v-if="loading" class="spinner"></span>
-            <span>{{ loading ? '登录中...' : '立 即 登 录' }}</span>
+            <span>{{ loading ? '正在准备中···' : '立 即 登 录' }}</span>
             <FluentIcon v-if="!loading" name="arrow-right" :size="16" class="button-arrow" />
           </button>
         </form>
@@ -179,6 +179,9 @@ onMounted(() => {
     form.username = saved
     rememberMe.value = true
   }
+  // 进货页（登录后默认落地页）是懒加载的，等登录成功再拉要多等几百毫秒；
+  // 趁用户输入账号密码时先拉下来，失败也无妨，跳转时会再拉
+  import('./PurchaseView.vue').catch(() => {})
 })
 
 function handleClose() {
@@ -209,7 +212,8 @@ async function handleLogin() {
       localStorage.removeItem(REMEMBER_KEY)
     }
     const redirectPath = (route.query.redirect as string) || '/purchase'
-    router.push(redirectPath)
+    // 等主界面加载完再结束 loading，免得按钮先恢复、登录页又停一会儿才跳走，像卡住了
+    await router.push(redirectPath)
   } catch (err: any) {
     console.error('登录失败:', err)
     if (err?.code === 'TOO_MANY_REQUESTS') {

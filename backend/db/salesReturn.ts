@@ -40,11 +40,8 @@ import {
 import {
   getLedgerLineQty,
   getSalesOrder,
-  normalizePaidCents,
-  normalizePaymentMethod,
   postSalesOrder,
   recalcTotals,
-  syncPaidCents,
   requireDraft,
   roundQty,
   type SalesOrder,
@@ -53,6 +50,7 @@ import {
   replaceOrderFees,
   writeOrderFees,
 } from './salesFee'
+import { applyOrderPayments } from './salesPayment'
 import {
   getDefaultWarehouseId,
   getStockBalanceQty,
@@ -237,14 +235,12 @@ export function createSalesReturn(db: AppDatabase, input: SalesReturnInput): Sal
 
     const reason = String(data.reason ?? '').trim()
     const now = nowLocal()
-    const paymentMethod = normalizePaymentMethod(db, data.paymentMethod)
-    const paid = normalizePaidCents(data, paymentMethod)
     const result = db.prepare(`
       INSERT INTO sales_orders
         (order_no, date, status, doc_type, source_order_id, reason,
          customer_id, customer_name, ledger_id, address, recipient, recipient_phone,
-         warehouse_id, total_cents, total_qty, remark, payment_method, created_by, created_at, updated_at)
-      VALUES ('', ?, 'DRAFT', 'RETURN', 0, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?)
+         warehouse_id, total_cents, total_qty, remark, created_by, created_at, updated_at)
+      VALUES ('', ?, 'DRAFT', 'RETURN', 0, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)
     `).run(
       normalizeIsoDate(data.date),
       reason,
@@ -252,14 +248,13 @@ export function createSalesReturn(db: AppDatabase, input: SalesReturnInput): Sal
       String(ledger.address ?? ''), String(ledger.recipient ?? ''), String(ledger.recipient_phone ?? ''),
       readPositiveNumber(data.warehouseId) || getDefaultWarehouseId(db),
       String(data.remark ?? '').trim(),
-      paymentMethod,
       readPositiveNumber(data.operatorId) ?? 0, now, now,
     )
     const orderId = Number(result.lastInsertRowid)
     writeReturnItems(db, orderId, rows)
     replaceOrderFees(db, orderId, data.fees)
     recalcTotals(db, orderId)
-    syncPaidCents(db, orderId, paid)
+    applyOrderPayments(db, orderId, data, { isReturn: true })
 
     writeLog(
       db,
@@ -287,16 +282,13 @@ export function updateSalesReturn(db: AppDatabase, id: number, input: SalesRetur
       throw createValidationError('退货单的地址不能修改，请删除这张草稿后重新开')
     }
 
-    const paymentMethod = normalizePaymentMethod(db, data.paymentMethod, before)
-    const paid = normalizePaidCents(data, paymentMethod, before)
     db.prepare(`
-      UPDATE sales_orders SET date = ?, reason = ?, remark = ?, warehouse_id = ?, payment_method = ?, updated_at = ? WHERE id = ?
+      UPDATE sales_orders SET date = ?, reason = ?, remark = ?, warehouse_id = ?, updated_at = ? WHERE id = ?
     `).run(
       normalizeIsoDate(data.date ?? before.date),
       data.reason === undefined ? String(before.reason ?? '') : String(data.reason ?? '').trim(),
       data.remark === undefined ? String(before.remark ?? '') : String(data.remark ?? '').trim(),
       readPositiveNumber(data.warehouseId) ?? Number(before.warehouse_id ?? 0),
-      paymentMethod,
       nowLocal(), orderId,
     )
     if (data.lines !== undefined) {
@@ -307,7 +299,7 @@ export function updateSalesReturn(db: AppDatabase, id: number, input: SalesRetur
     }
     replaceOrderFees(db, orderId, data.fees)
     recalcTotals(db, orderId)
-    syncPaidCents(db, orderId, paid)
+    applyOrderPayments(db, orderId, data, { isReturn: true })
     return getSalesOrder(db, orderId)
   })
   return update(id, input)

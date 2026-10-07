@@ -200,16 +200,34 @@ export interface SalesOrderItemInput {
   remark?: unknown
 }
 
-/** 已过账的单据补登「已付款」：客户开单后晚点才付款，不必到地址账本记一笔欠款 */
-export interface SalesPaymentInput {
+/** 收银台的一笔收款（退货单是一笔退款）：一种付款方式 + 金额（整数分，> 0） */
+export interface SalesOrderPayment {
+  method: string
+  amountCents: number
+}
+
+/**
+ * 收银台收款字段（建单、改单、补登共用）。
+ * payments + roundOffCents 是现在的接口：各笔之和 + 抹零必须正好等于单据合计。
+ * paymentMethod + paidCents 是老接口（一种方式 + 实收，差额按抹零），保留兼容。
+ * 两种都不传 = 不改。
+ */
+export interface SalesCashierInput {
+  /** [{ method, amountCents }]，空数组 = 未付款 / 未退款 */
+  payments?: unknown
+  /** 抹零金额（整数分，≥ 0），不设上限 */
+  roundOffCents?: unknown
   paymentMethod?: unknown
-  /** 实收 / 实退金额（分）；不传按合计 */
   paidCents?: unknown
+}
+
+/** 已过账的单据补登「已付款」：客户开单后晚点才付款，不必到地址账本记一笔欠款 */
+export interface SalesPaymentInput extends SalesCashierInput {
   /** 实际付款日期 YYYY-MM-DD；不传 = 今天，不能晚于今天 */
   paidDate?: unknown
 }
 
-export interface SalesOrderInput {
+export interface SalesOrderInput extends SalesCashierInput {
   date?: unknown
   /** 送货地址账本。客户由它反查，传 customerId 只作校验 */
   ledgerId?: unknown
@@ -218,10 +236,6 @@ export interface SalesOrderInput {
   recipientPhone?: unknown
   warehouseId?: unknown
   remark?: unknown
-  /** 收银台选的付款方式，空串 = 未付款；不传 = 不改 */
-  paymentMethod?: unknown
-  /** 实收金额（整数分，≥ 0）。有付款方式时才有意义；不传 = 沿用 / 按合计 */
-  paidCents?: unknown
   operatorId?: unknown
   items?: unknown
   /** 单据费用 [{ name, amountCents }]，整体替换；不传 = 不改 */
@@ -240,7 +254,7 @@ export interface SalesReturnLineInput {
  * 销售退货按**地址**开：一个工地完工后一次退回，货往往跨很多张销售单。
  * 退货员只填「哪个编号、哪个色号、退多少」，不用管出自哪张原单。
  */
-export interface SalesReturnInput {
+export interface SalesReturnInput extends SalesCashierInput {
   /** 地址账本 id，必填。客户由账本反查 */
   ledgerId?: unknown
   date?: unknown
@@ -248,10 +262,6 @@ export interface SalesReturnInput {
   reason?: unknown
   warehouseId?: unknown
   remark?: unknown
-  /** 收银台退款方式，空串 = 未退款；不传 = 不改 */
-  paymentMethod?: unknown
-  /** 实退金额（整数分，≥ 0）。有退款方式时才有意义；不传 = 沿用 / 按合计 */
-  paidCents?: unknown
   operatorId?: unknown
   lines?: unknown
   /** 单据费用 [{ name, amountCents }]，整体替换；不传 = 不改 */

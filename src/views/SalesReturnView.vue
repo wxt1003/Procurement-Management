@@ -27,7 +27,7 @@ import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
 import SalesLedgerSelect from '../components/sales/SalesLedgerSelect.vue'
 import SalesFeeEditor from '../components/sales/SalesFeeEditor.vue'
 import SalesCashierCard from '../components/sales/SalesCashierCard.vue'
-import { payStatusView } from '../domain/salesPresentation'
+import { paidSum, payStatusView } from '../domain/salesPresentation'
 import { feeDraftFrom, feeErrors, feeTotalCents, toFeeDtos, type SalesFeeDraft } from '../components/sales/salesDraft'
 import {
   createSalesReturn,
@@ -47,7 +47,15 @@ import { useAppToast } from '../composables/useAppToast'
 import { useSalesConfirm } from '../composables/useSalesConfirm'
 import { formatMoney, rmbUpper, tryMoneyToCents } from '../utils/money'
 import { todayIso } from '../utils/date'
-import type { Customer, LedgerReturnable, LedgerReturnableLine, SalesGoodsOption, SalesLedgerOption, SalesOrder } from '../types'
+import type {
+  Customer,
+  LedgerReturnable,
+  LedgerReturnableLine,
+  SalesCashierValue,
+  SalesGoodsOption,
+  SalesLedgerOption,
+  SalesOrder,
+} from '../types'
 import SalesGoodsAdvancedSearch from '../components/sales/SalesGoodsAdvancedSearch.vue'
 import { useColorLabel } from '../composables/useColorLabel'
 
@@ -87,9 +95,9 @@ const saving = ref(false)
 const date = ref(todayIso())
 const reason = ref('完工退货')
 const remark = ref('')
-/** 收银台：空串 = 未退款；有值 = 已退款，paidCents 是实退（分，正数），少于合计的差额按优惠 / 抹零 */
-const paymentMethod = ref('')
-const paidCents = ref(0)
+/** 收银台：payments 为空 = 未退款；各笔之和 + 抹零 = 退款合计（组合退款 + 抹零，见 SalesPayPopover） */
+const emptyCashier = (): SalesCashierValue => ({ payments: [], roundOffCents: 0 })
+const cashier = ref<SalesCashierValue>(emptyCashier())
 const paymentMethods = ref<string[]>([])
 /** 本次退货量 / 单价（元，原样保存输入）。key = `${goodsId}|${colorCode}` */
 const qtyMap = ref<Record<string, string>>({})
@@ -130,7 +138,7 @@ const snapshot = ref('')
 function serialize() {
   return JSON.stringify({
     ledgerId: ledgerId.value, warehouseId: warehouseId.value, date: date.value, reason: reason.value,
-    remark: remark.value, paymentMethod: paymentMethod.value, paidCents: paidCents.value, qty: qtyMap.value, price: priceMap.value, fees: fees.value,
+    remark: remark.value, cashier: cashier.value, qty: qtyMap.value, price: priceMap.value, fees: fees.value,
   })
 }
 const dirty = computed(() => snapshot.value !== '' && serialize() !== snapshot.value)
@@ -172,8 +180,7 @@ async function switchToWalkIn() {
   const ledger = walkInLedger.value ?? (walkInLedger.value = await fetchWalkInLedger(true))
   if (!ledger) return
   // 收银台回到「未退款」：散客必须当场退款，但方式和金额由用户自己在收银台确认
-  paymentMethod.value = ''
-  paidCents.value = 0
+  cashier.value = emptyCashier()
   await pickLedger(ledger)
 }
 
@@ -183,8 +190,7 @@ function switchToCustomer() {
   ledgerId.value = 0
   selectedLedger.value = null
   prepared.value = null
-  paymentMethod.value = ''
-  paidCents.value = 0
+  cashier.value = emptyCashier()
   resetLines()
   void nextTick(() => ledgerSelectRef.value?.focus())
 }
@@ -485,7 +491,7 @@ const errors = computed(() => {
 
 /** 页头胶囊、「退款合计」下一行用的收银台状态；还没有金额时不显示 */
 const draftPay = computed(() => totals.value.cents > 0
-  ? payStatusView('RETURN', paymentMethod.value, paidCents.value, totals.value.cents)
+  ? payStatusView('RETURN', cashier.value, totals.value.cents)
   : null)
 const cashierParty = computed(() => isWalkIn.value
   ? '散客'
@@ -534,7 +540,7 @@ async function onSearchEnter() {
 async function save(post: boolean, print = false) {
   if (!canSave.value) return
   // 散客没有欠款可冲，必须当场退款。不替用户默认：收银台点「已退款」，选方式、确认实退金额
-  if (isWalkIn.value && totals.value.cents > 0 && !paymentMethod.value) {
+  if (isWalkIn.value && totals.value.cents > 0 && !cashier.value.payments.length) {
     appToast.warn(
       '散客退货必须退款',
       '请在左侧收银台点「已退款」，选择退款方式并确认实退金额后再保存。散客不建档，冲减不了欠款。',
@@ -549,8 +555,8 @@ async function save(post: boolean, print = false) {
       reason: reason.value || undefined,
       warehouseId: warehouseId.value || undefined,
       remark: remark.value.trim(),
-      paymentMethod: paymentMethod.value,
-      paidCents: paymentMethod.value ? paidCents.value : 0,
+      payments: cashier.value.payments,
+      roundOffCents: cashier.value.payments.length ? cashier.value.roundOffCents : 0,
       lines: lines.value
         .filter(line => qtyOf(line) > 0)
         .map(line => ({ goodsId: line.goodsId, colorCode: line.colorCode, qty: qtyOf(line), priceCents: priceCentsOf(line) })),
@@ -607,8 +613,7 @@ async function load() {
       warehouseId.value = order.warehouseId || currentWarehouseId.value
       reason.value = order.reason
       remark.value = order.remark
-      paymentMethod.value = order.paymentMethod ?? ''
-      paidCents.value = order.paidCents ?? 0
+      cashier.value = { payments: (order.payments ?? []).map(payment => ({ ...payment })), roundOffCents: order.roundOffCents ?? 0 }
       fees.value = (order.fees ?? []).map(feeDraftFrom)
       if (isWalkIn.value) loadWalkInDraftLines(order)
       else await loadLinesFor(order.items ?? [])
@@ -619,8 +624,7 @@ async function load() {
       warehouseId.value = currentWarehouseId.value
       reason.value = '完工退货'
       remark.value = ''
-      paymentMethod.value = ''
-      paidCents.value = 0
+      cashier.value = emptyCashier()
       fees.value = []
       customerId.value = 0
       ledgerId.value = 0
@@ -727,7 +731,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <SalesCashierCard
-          v-model:method="paymentMethod" v-model:paid-cents="paidCents" doc-type="RETURN"
+          v-model="cashier" doc-type="RETURN"
           :methods="paymentMethods" :total-cents="totals.cents"
           :title="editing ? '编辑退货单草稿' : '新建销售退货单'" :party="cashierParty" :must-pay="isWalkIn"
         />
@@ -1034,7 +1038,7 @@ onBeforeUnmount(() => {
             <div v-else class="sd-in-words">大写：{{ rmbUpper(totals.cents) }}</div>
             <div v-if="draftPay" class="sd-pay-line" :class="draftPay.paid ? 'is-paid' : 'is-unpaid'">
               <span>{{ draftPay.line }}</span>
-              <span v-if="draftPay.paid" class="t tnum">¥{{ formatMoney(paidCents / 100) }}</span>
+              <span v-if="draftPay.paid" class="t tnum">¥{{ formatMoney(paidSum(cashier.payments) / 100) }}</span>
             </div>
           </div>
         </section>

@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>收银台 · 组合支付与抹零</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<!-- 直接引用线上真实的单据页样式：侧栏、纸张、合计区和线上一模一样，只有收银台是新设计 -->
+<link rel="stylesheet" href="../../../src/components/sales/sales-doc.css">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   收银台 · demo v3（2026-10-07）：组合支付 + 抹零 + 付款情景留档
+   在 v2（已上线：已付款 / 未付款二选一 + 登记浮层）的基础上：
+   ① 「已付款」浮层改成收款面板：一笔或多笔付款（每笔一种方式，第一笔自动补足），
+      没收齐时下方出现「¥差额 抹零」，必须收齐、不许超出（10-07 用户定）；
+   ② 现金那笔可记「客户给多少 · 找零多少」；
+   ③ 过账时把这些整个存下来，查看态逐笔列出，能回查是谁、什么时候、怎么收的。
+   颜色全部引用 fluent-tokens。
+   ═══════════════════════════════════════════════════════════════════════ */
+.stage .sd-page { overflow: visible; padding-bottom: 24px; }
+.num, .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.demo-tools {
+  max-width: 1240px; margin: 0 auto 12px; padding: 8px 12px;
+  display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+  background: var(--fui-neutral-bg-1); border: 1px dashed var(--fui-stroke-1); border-radius: var(--fui-radius-lg);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-3);
+}
+.demo-tools b { color: var(--fui-text-1); font-weight: 600; }
+.demo-tools .grp { display: inline-flex; align-items: center; gap: 6px; }
+.demo-tools .opt {
+  height: 24px; padding: 0 10px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-sm); cursor: pointer;
+}
+.demo-tools .opt.on { border-color: var(--fui-brand); background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+
+/* ── 收银台卡片（沿用线上 SalesCashierCard 的外观）──────────────────── */
+.cx { position: relative; gap: 12px; padding: 14px; border-left-width: 4px; }
+.cx.is-unpaid { border-left-color: var(--fui-warning-fg); }
+.cx.is-paid { border-left-color: var(--fui-success-fg); }
+.cx.is-idle { border-left-color: var(--fui-stroke-2); }
+.cx-due { display: flex; align-items: baseline; justify-content: space-between; }
+.cx-due .lbl { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.cx-amount { font-family: var(--fui-font-number); font-size: var(--fui-fs-display); font-weight: 700; color: var(--fui-text-1); letter-spacing: -.3px; }
+.cx.is-idle .cx-amount { color: var(--fui-text-disabled); }
+.cx-seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-lg); overflow: hidden; background: var(--fui-neutral-bg-1); }
+.cx-seg button { height: 40px; border: none; background: transparent; color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-base); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.cx-seg button + button { border-left: 1px solid var(--fui-stroke-1); }
+.cx-seg button:hover:not(.on):not(:disabled) { background: var(--fui-neutral-hover); }
+.cx-seg button.on { font-weight: 600; }
+.cx-seg button.on.k-unpaid { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.cx-seg button.on.k-paid { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.cx-seg button:disabled { cursor: not-allowed; color: var(--fui-text-disabled); }
+.cx-note { padding: 10px; border-radius: 6px; font-size: var(--fui-fs-sm); line-height: 1.6; color: var(--fui-text-1); }
+.cx.is-unpaid .cx-note { background: var(--fui-warning-bg); border: 1px solid var(--fui-warning-stroke); }
+.cx.is-paid .cx-note { background: var(--fui-success-bg); border: 1px solid var(--fui-success-stroke); }
+.cx.is-idle .cx-note { background: var(--fui-neutral-bg-2); border: 1px dashed var(--fui-stroke-2); color: var(--fui-text-3); }
+.cx-note b { font-weight: 600; }
+
+/* 已付款：卡片里的收款小票（逐笔） */
+.rc { display: flex; flex-direction: column; gap: 4px; }
+.rc-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
+.rc-row .v { font-family: var(--fui-font-number); color: var(--fui-text-1); white-space: nowrap; }
+.rc-row.is-sub { padding-left: 16px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.rc-row.is-sub .v { color: var(--fui-text-3); }
+.rc-row.is-off .v { color: var(--fui-warning-fg); }
+.rc-row.is-sum { margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--fui-success-stroke); font-weight: 600; color: var(--fui-text-1); }
+.rc-row.is-sum .v { font-size: var(--fui-fs-lg); font-weight: 700; color: var(--fui-success-fg); }
+.rc-m { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.rc-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--fui-success-fg); flex: none; }
+.rc-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.pp-link { border: 0; padding: 0; background: transparent; color: var(--fui-brand); font: inherit; font-size: var(--fui-fs-sm); font-weight: 500; cursor: pointer; }
+.pp-link:hover { text-decoration: underline; }
+.pp-link:disabled { color: var(--fui-text-disabled); cursor: not-allowed; text-decoration: none; }
+
+/* ── 收款面板（替换 v2 的登记浮层）────────────────────────────────── */
+.pp { position: absolute; z-index: 30; left: calc(100% + 16px); top: 64px; width: 420px; display: flex; flex-direction: column;
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); box-shadow: var(--fui-shadow-flyout); }
+.pp::before { content: ''; position: absolute; left: -6px; top: 24px; width: 10px; height: 10px; background: var(--fui-neutral-bg-1); border-left: 1px solid var(--fui-stroke-2); border-bottom: 1px solid var(--fui-stroke-2); transform: rotate(45deg); }
+.pp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 16px 10px; border-bottom: 1px solid var(--fui-stroke-2); }
+.pp-ident { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pp-code { color: var(--fui-text-1); font-size: var(--fui-fs-base); font-weight: 600; }
+.pp-spec { color: var(--fui-text-3); font-size: var(--fui-fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-due { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; }
+.pp-due-num { font-family: var(--fui-font-number); font-size: var(--fui-fs-md); font-weight: 600; color: var(--fui-text-2); }
+.pp-due-num.is-struck { text-decoration: line-through; color: var(--fui-text-3); font-weight: 500; font-size: var(--fui-fs-sm); }
+.pp-due-label { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.pp-sec { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.pp-sec + .pp-sec { border-top: 1px solid var(--fui-stroke-subtle); }
+.pp-sec-h { display: flex; align-items: baseline; justify-content: space-between; font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-2); }
+.pp-sec-h .aside { font-weight: 400; color: var(--fui-text-3); font-size: var(--fui-fs-xs); }
+
+/* 第一笔旁的「自动」标记、记了抹零后的那一行 */
+.pm-auto { font-size: var(--fui-fs-xs); padding: 0 6px; border-radius: var(--fui-radius-sm); background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
+.pm-row.is-ro { padding-top: 6px; border-top: 1px dashed var(--fui-stroke-2); }
+.pm-row.is-ro .pm-name::before { background: var(--fui-warning-fg); }
+.pm-row.is-ro .ro-v { padding-right: 8px; text-align: right; font-family: var(--fui-font-number); font-size: var(--fui-fs-md); font-weight: 600; color: var(--fui-warning-fg); }
+.pp-status .acts .pp-link { font-weight: 600; }
+
+/* 金额输入框 */
+.amt { display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); }
+.amt:focus-within { border-color: var(--fui-brand); }
+.amt.is-err { border-color: var(--fui-danger-fg); }
+.amt span { color: var(--fui-text-3); font-size: var(--fui-fs-sm); }
+.amt input { flex: 1; min-width: 0; height: 28px; border: 0; outline: 0; background: transparent; color: var(--fui-text-1); font-family: var(--fui-font-number); font-size: var(--fui-fs-md); font-weight: 600; text-align: right; }
+.amt.is-sm { height: 28px; }
+.amt.is-sm input { height: 24px; font-size: var(--fui-fs-base); font-weight: 500; }
+
+/* 付款方式：点一下加一笔，再点一下去掉 */
+.pm-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.pm-chip { height: 28px; padding: 0 10px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-full); background: var(--fui-neutral-bg-1); color: var(--fui-text-2);
+  font: inherit; font-size: var(--fui-fs-sm); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.pm-chip:hover:not(.on) { background: var(--fui-neutral-hover); }
+.pm-chip.on { border-color: var(--fui-brand); background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+.pm-chip .last { font-size: var(--fui-fs-xs); font-weight: 400; padding: 0 4px; border-radius: var(--fui-radius-sm); background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
+.pm-chip.on .last { background: var(--fui-neutral-bg-1); }
+.pm-rows { display: flex; flex-direction: column; gap: 6px; }
+.pm-row { display: grid; grid-template-columns: 84px 1fr auto; align-items: center; gap: 8px; }
+.pm-name { font-size: var(--fui-fs-base); font-weight: 500; color: var(--fui-text-1); display: inline-flex; align-items: center; gap: 6px; }
+.pm-name::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--fui-brand); }
+.pm-ops { display: inline-flex; align-items: center; gap: 8px; min-width: 64px; justify-content: flex-end; }
+.pm-x { width: 24px; height: 24px; border: 0; border-radius: var(--fui-radius-md); background: transparent; color: var(--fui-text-3); cursor: pointer; font-size: var(--fui-fs-md); line-height: 1; }
+.pm-x:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.pm-cash { display: grid; grid-template-columns: 84px 1fr auto; align-items: center; gap: 8px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.pm-cash .chg { min-width: 64px; text-align: right; font-family: var(--fui-font-number); color: var(--fui-text-2); }
+.pm-cash .chg.is-err { color: var(--fui-danger-fg); }
+.pm-empty { padding: 10px; border: 1px dashed var(--fui-stroke-2); border-radius: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); text-align: center; }
+
+/* 底部：收齐状态 + 确认 */
+.pp-status { margin: 0 16px; padding: 8px 10px; border-radius: 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--fui-fs-sm); }
+.pp-status.is-ok { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.pp-status.is-short { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.pp-status.is-over { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.pp-status .v { font-family: var(--fui-font-number); font-weight: 600; }
+.pp-status .acts { display: inline-flex; gap: 10px; }
+.pp-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; margin-top: 12px; border-top: 1px solid var(--fui-stroke-2); }
+.pp-btn { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-base); font-weight: 600; cursor: pointer; }
+.pp-btn.is-primary { border-color: transparent; background: var(--fui-brand); color: var(--fui-on-brand); }
+.pp-btn:disabled { opacity: .5; cursor: not-allowed; }
+.pp-date { display: flex; align-items: center; justify-content: space-between; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
+.pp-date .stub { height: 28px; padding: 0 10px; display: inline-flex; align-items: center; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); font-family: var(--fui-font-number); color: var(--fui-text-1); }
+
+/* ── 页头胶囊 + 合计下一行 ── */
+.pay-chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 10px; border-radius: var(--fui-radius-full); font-size: var(--fui-fs-sm); font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+.pay-chip::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pay-chip.is-unpaid { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
+.pay-chip.is-paid { background: var(--fui-success-bg); color: var(--fui-success-fg); border-color: var(--fui-success-stroke); }
+.pay-line { margin-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; font-size: var(--fui-fs-sm); }
+.pay-line.is-unpaid { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.pay-line.is-paid { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.pay-line .t { color: var(--fui-text-1); font-family: var(--fui-font-number); }
+.sd-table td.num, .sd-table th.num { white-space: nowrap; }
+.sd-select-stub { height: 32px; padding: 0 10px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); display: flex; align-items: center; color: var(--fui-text-1); background: var(--fui-neutral-bg-1); }
+.sd-add-fee { color: var(--fui-brand); font-size: var(--fui-fs-sm); padding: 6px 0; }
+
+/* ── 查看态：收款记录卡片 ── */
+.pr { padding: 14px; border: 1px solid var(--fui-stroke-2); border-left: 4px solid var(--fui-success-fg); border-radius: var(--fui-radius-lg); background: var(--fui-neutral-bg-1); display: flex; flex-direction: column; gap: 10px; }
+.pr.is-todo { border-left-color: var(--fui-warning-fg); }
+.pr h4 { margin: 0; display: flex; align-items: center; justify-content: space-between; font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-3); }
+.pr-badge { font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-success-fg); display: inline-flex; align-items: center; gap: 6px; }
+.pr-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pr.is-todo .pr-badge { color: var(--fui-warning-fg); }
+.pr-tbl { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-sm); }
+.pr-tbl td { padding: 4px 0; color: var(--fui-text-2); vertical-align: baseline; }
+.pr-tbl td.v { text-align: right; font-family: var(--fui-font-number); color: var(--fui-text-1); white-space: nowrap; }
+.pr-tbl tr.is-sub td { padding-top: 0; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.pr-tbl tr.is-sub td.v { color: var(--fui-text-3); }
+.pr-tbl tr.is-off td.v { color: var(--fui-warning-fg); }
+.pr-tbl tr.is-line td { border-top: 1px dashed var(--fui-stroke-2); padding-top: 6px; }
+.pr-tbl tr.is-sum td { font-weight: 600; color: var(--fui-text-1); }
+.pr-tbl tr.is-sum td.v { font-size: var(--fui-fs-lg); font-weight: 700; color: var(--fui-success-fg); }
+.pr-tbl .tag { margin-left: 6px; font-size: var(--fui-fs-xs); padding: 0 6px; border-radius: var(--fui-radius-sm); background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
+.pr-meta { padding-top: 8px; border-top: 1px solid var(--fui-stroke-subtle); display: flex; flex-direction: column; gap: 4px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); line-height: 1.6; }
+.pr-meta b { color: var(--fui-text-2); font-weight: 500; }
+.pr-msg { font-size: var(--fui-fs-sm); line-height: 1.6; color: var(--fui-text-2); }
+.pr-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.pr .pp-btn { height: 30px; font-size: var(--fui-fs-sm); }
+.pr-wrap { position: relative; }
+
+/* 第 ④ 屏：列表 */
+.mk { max-width: 1240px; margin: 0 auto; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); background: var(--fui-neutral-bg-1); overflow: hidden; }
+.mk table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-base); }
+.mk th { padding: 8px 12px; text-align: left; font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-text-3); background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2); }
+.mk td { padding: 10px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); color: var(--fui-text-2); vertical-align: top; }
+.mk .num { text-align: right; }
+.mk .strong { font-weight: 600; color: var(--fui-text-1); }
+.mk .pay { color: var(--fui-success-fg); }
+.mk .pay small { display: block; margin-top: 2px; color: var(--fui-text-3); font-size: var(--fui-fs-xs); }
+.mk .todo { color: var(--fui-warning-fg); }
+
+.toast { position: fixed; right: 20px; bottom: 20px; z-index: 120; padding: 10px 14px; border-radius: 6px; background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); box-shadow: var(--fui-shadow-flyout); font-size: var(--fui-fs-sm); max-width: 420px; opacity: 0; transform: translateY(6px); transition: opacity .15s, transform .15s; pointer-events: none; }
+.toast.on { opacity: 1; transform: none; }
+.toast b { display: block; margin-bottom: 2px; color: var(--fui-text-1); }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>收银台 · 组合支付与抹零</h1>
+  <span class="pt-milestone">demo v3 · 2026-10-07</span>
+  <span class="pt-spacer"></span>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换明暗</a>
+  <a href="index.html">← 返回原型目录</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab active" data-screen="s1">① 出库单 · 新建（收款面板）</button>
+  <button class="pt-tab" data-screen="s2">② 退货单 · 新建（组合退款）</button>
+  <button class="pt-tab" data-screen="s3">③ 过账后 · 查看态（付款情景）</button>
+  <button class="pt-tab" data-screen="s4">④ 销售业务列表</button>
+  <button class="pt-tab" data-screen="s5">⑤ 设计说明 / 待定</button>
+</div>
+
+<div class="pt-screen active stage" id="s1" style="padding:0"></div>
+<div class="pt-screen stage" id="s2" style="padding:0"></div>
+<div class="pt-screen stage" id="s3" style="padding:0"></div>
+<div class="pt-screen stage" id="s4"></div>
+
+<div class="pt-screen" id="s5">
+  <div class="pt-note">
+    <strong>已定规则（2026-10-07）</strong>
+    <ol style="margin:6px 0 0;padding-left:18px;line-height:1.8">
+      <li><strong>出库单必须收齐</strong>：各笔收款 + 抹零 = 单据合计，才能点「确认收款」。线上「实收少于应收，差额自动算优惠 / 抹零」的旧规则（10-01）作废。</li>
+      <li><strong>金额联动</strong>：打开面板时不预选方式，「上次」只做标记。点第一种方式，金额默认 = 本单应收；再加的方式金额由用户自己输入，<b>第一笔自动 = 应收 − 其余各笔</b>（旁边标「自动」）。直接改第一笔不联动别的。去掉一笔后第一笔重新计算。同一种方式只能出现一次。</li>
+      <li><strong>抹零</strong>：不再有「抹掉角分 / 抹到整十」这些选项。各笔之和小于应收时，面板下方状态条右侧出现「¥差额 <span style="color:var(--fui-brand);font-weight:600">抹零</span>」，点了就把差额记成抹零（明细里多一行「抹零 ¥x」，带「撤销」）。<b>不设上限</b>。典型用法：客户付 6,368，把第一笔改成 6368，点「抹零」记 ¥0.50。</li>
+      <li><strong>不允许超过应收</strong>：超出时状态条标红、不能确认。现金多给的钱用「客户给 / 找零」来记，所以实收永远等于应收。</li>
+      <li><strong>新增收款明细表</strong>：见下方「正式实现」。</li>
+      <li><strong>每日流水</strong>：暂不实现，收银台只随单记录。以后要做，逐笔明细可以直接用。</li>
+      <li><strong>打印版式</strong>：暂时不动。</li>
+    </ol>
+  </div>
+
+  <div class="pt-note">
+    <strong>保留的部分</strong>
+    <ul>
+      <li><strong>现金找零</strong>：现金那笔下面一行「客户给 ¥__ → 找零 ¥__」，选填。记的是这笔<b>实收</b>；客户给的钱少于这笔金额时标红、不能确认。</li>
+      <li><strong>付款情景留档</strong>：过账时把抹零金额、每一笔的方式和金额、现金客户给 / 找零、付款日期、登记人和登记时间一起存下来。第 ③ 屏是查看态的「收款记录」卡片；过账后才收到钱的，用同一个面板补登，多一个「付款日期」，查看态标明「补登」。</li>
+      <li><strong>列表</strong>：第 ④ 屏。收款列组合支付显示「组合 · 微信 + 现金」，有抹零的另起一行小字。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note pt-note--warn">
+    <strong>还需要你确认</strong>
+    <ol style="margin:6px 0 0;padding-left:18px;line-height:1.8">
+      <li><strong>退货单</strong>：按「同样必须退齐、不提供抹零」处理（沿用 v2 退货不抹零），只支持组合退款；没退齐时状态条只提示「退货单要退齐」。</li>
+      <li><strong>「抹零/优惠」这个付款方式</strong>：系统里把它配成了一种付款方式（本地库里还没有单据用过）。建议正式实现时<b>从收银台隐藏</b>，避免出现两种记抹零的办法；演示里已经拿掉了。</li>
+    </ol>
+  </div>
+
+  <div class="pt-note pt-note--alt">
+    <strong>正式实现要动的（确认 demo 之后）</strong>
+    <ul>
+      <li><strong>数据库</strong>：新表 <code>sales_order_payments</code>（order_id、seq、method、amount_cents 本笔实收、tendered_cents 现金客户给的，0 表示没填、change_cents 找零）。<code>sales_orders</code> 新增 <code>round_off_cents</code>（抹零金额）。<code>paid_cents</code> 保留，= 各笔之和；<code>payment_method</code> 保留作「已付款」标记：一种方式就写方式名，多种写「组合」，所以现有的 <code>debtState</code>、未记账统计都不用改。</li>
+      <li><strong>老单据迁移</strong>：每张已付款的老单补一笔明细（payment_method, paid_cents）；实收少于合计的，差额回填到 <code>round_off_cents</code>（老规则下它本来就是优惠 / 抹零）。迁移幂等，schema 版本升一位。本地库 14 张已付款单的差额都是 0。</li>
+      <li><strong>后端校验</strong>：Σ 各笔 + 抹零 = 合计（不允许多收）；每笔金额 &gt; 0；同一方式不重复；方式要在付款方式表里；现金 tendered ≥ amount，change = tendered − amount 由后端算；抹零 ≥ 0 且 &lt; 合计、不设上限；退货单抹零必须为 0。建单、改草稿、过账、补登收款四个入口都走同一个校验。</li>
+      <li><strong>付款方式改名 / 删除</strong>：<code>backend/db/settings.ts</code> 的引用检查要把 <code>sales_order_payments.method</code> 也算进去。</li>
+      <li><strong>红冲</strong>：红冲单是否也复制一份负的收款明细（代表退钱）？建议不复制，红冲只冲库存和金额，钱怎么退走退货单。</li>
+      <li><strong>前端</strong>：<code>SalesPayPopover</code> 改成收款面板（多笔 + 第一笔自动 + 差额抹零 + 现金找零）；<code>SalesCashierCard</code> 已付款态显示逐笔；<code>SalesDebtCard</code> 已付款态换成第 ③ 屏的收款记录；<code>SalesDocView</code> / <code>SalesReturnView</code> 提交时带 <code>payments[]</code> 和 <code>roundOff</code>；销售业务列表收款列按第 ④ 屏显示。</li>
+      <li><strong>测试</strong>：校验规则、迁移回填、改明细后合计变化（见下）、补登、改名级联。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note pt-note--alt">
+    <strong>边界情况（原型里没画，按这个处理）</strong>
+    <ul>
+      <li><strong>录完收款又改了明细，合计变了</strong>：线上现在是「原来收清的，实收跟着变」。组合支付下没法知道该改哪一笔，建议<b>收款登记作废、退回未付款</b>，卡片上提示「合计变了，请重新登记收款」。抹零也一起作废。</li>
+      <li><strong>记了抹零之后又改了其他笔</strong>：抹零保留，第一笔照常按「应收 − 抹零 − 其余各笔」重算；不想要就点「撤销」。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note pt-note--alt">
+    <strong>样本说明</strong>：付款方式（微信、农业银行、现金、支付宝）取自本地库真实配置；客户、地址、明细是示意，合计故意带 5 角，好演示抹零。
+  </div>
+</div>
+
+<div class="toast" id="toast"><b></b><span></span></div>
+
+<script>
+/* 本地库真实配置（抹零/优惠 这个方式已从收银台隐藏，见说明页第 4 条） */
+const METHODS = ['微信', '农业银行', '现金', '支付宝']
+const LAST = '微信'
+const DOCS = {
+  OUT: { name: '销售出库单', due: '应收', unpaid: '未付款', paid: '已付款', pay: '收款', got: '已收', total: 636850, qty: 121 },
+  RETURN: { name: '销售退货单', due: '应退', unpaid: '未退款', paid: '已退款', pay: '退款', got: '已退', total: 80500, qty: 15 },
+}
+const S = {
+  hasLines: true,
+  pay: { OUT: null, RETURN: null },  // 已确认的收款：{ ro: {mode, cents}, rows: [{m, c, tendered}] }
+  pop: null,                 // 打开面板的单据 OUT / RETURN / VIEW
+  d: null,                   // 面板草稿
+  view: 'combo',             // 查看态样本：combo / single / later / unpaid
+}
+
+const yuan = c => '¥' + (Math.abs(c) / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const toCents = v => { const n = Number(v); return Number.isFinite(n) ? Math.round(n * 100) : 0 }
+const fromCents = c => (c / 100).toFixed(2).replace(/\.00$/, '')
+const svgClock = '<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="7.5"/><path d="M10 5.5V10l3 2"/></svg>'
+const svgCheck = '<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="7.5"/><path d="M6.5 10.3l2.4 2.4 4.6-5"/></svg>'
+
+const totalOf = doc => S.hasLines ? DOCS[doc].total : 0
+
+/* ── 面板 ──
+ * 规则（2026-10-07 用户定）：
+ * · 第一次点付款方式：这笔默认 = 应收（合计 − 抹零）；
+ * · 再加的方式金额由用户自己填，第一笔自动 = 应收 − 其余各笔；
+ * · 各笔之和小于应收：面板下方出现「¥差额 抹零」，点了才记抹零，不设上限；
+ * · 不允许超过应收；出库单必须收齐（各笔 + 抹零 = 合计）才能确认。 */
+function openPop(doc, withDate) {
+  const base = doc === 'VIEW' ? 'OUT' : doc
+  const cur = doc === 'VIEW' ? null : S.pay[doc]
+  S.pop = doc
+  S.d = cur
+    ? { doc: base, withDate, ro: cur.ro.cents, rows: cur.rows.map(r => ({ ...r })) }
+    : { doc: base, withDate, ro: 0, rows: [] }
+  render()
+  focusLastAmt()
+}
+function focusLastAmt() {
+  requestAnimationFrame(() => { const all = document.querySelectorAll('#pp [data-row-amt]'); const i = all[all.length - 1]; i?.focus(); i?.select() })
+}
+function due(d) { return totalOf(d.doc) - d.ro }
+function sumRows(d) { return d.rows.reduce((s, r) => s + (r.c || 0), 0) }
+function othersSum(d) { return d.rows.slice(1).reduce((s, r) => s + (r.c || 0), 0) }
+function cashErr(r) { return r.m === '现金' && r.tendered !== '' && toCents(r.tendered) < r.c }
+function diff(d) { return due(d) - sumRows(d) } // >0 还差，<0 超出
+/** 第一笔 = 应收 − 其余各笔（不够扣时为 0，此时显示超出） */
+function rebalance(d) {
+  if (!d.rows.length) return
+  d.rows[0].c = Math.max(0, due(d) - othersSum(d))
+  d.rows[0].txt = undefined
+}
+function canOk(d) {
+  if (!d.rows.length || d.rows.some(r => !(r.c > 0) || cashErr(r))) return false
+  return diff(d) === 0
+}
+function toggleMethod(m) {
+  const d = S.d, i = d.rows.findIndex(r => r.m === m)
+  if (i >= 0) { d.rows.splice(i, 1); rebalance(d) }
+  else if (!d.rows.length) d.rows.push({ m, c: due(d), tendered: '' })
+  else d.rows.push({ m, c: 0, tendered: '' })
+}
+
+function popHtml() {
+  const d = S.d, t = DOCS[d.doc], total = totalOf(d.doc), isRet = d.doc === 'RETURN'
+  const x = diff(d), multi = d.rows.length > 1
+  const rows = d.rows.length ? d.rows.map((r, i) => `
+      <div class="pm-row">
+        <span class="pm-name">${r.m}</span>
+        <div class="amt ${x < 0 && i > 0 ? 'is-err' : ''}"><span>¥</span><input data-row-amt="${i}" type="text" inputmode="decimal" autocomplete="off" value="${r.txt ?? (r.c ? fromCents(r.c) : '')}" placeholder="${i > 0 ? '输入金额' : '0.00'}"></div>
+        <span class="pm-ops">${multi && i === 0 ? '<span class="pm-auto">自动</span>' : ''}<button class="pm-x" data-act="rm" data-i="${i}" title="去掉这笔">×</button></span>
+      </div>
+      ${r.m === '现金' && !isRet ? `<div class="pm-cash"><span>　客户给</span>
+        <div class="amt is-sm ${cashErr(r) ? 'is-err' : ''}"><span>¥</span><input data-row-tend="${i}" type="text" inputmode="decimal" autocomplete="off" value="${r.tendered}" placeholder="选填，用来算找零"></div>
+        <span class="chg ${cashErr(r) ? 'is-err' : ''}">${r.tendered === '' ? '' : cashErr(r) ? '不够' : '找零 ' + yuan(toCents(r.tendered) - r.c)}</span></div>` : ''}`).join('')
+    : `<div class="pm-empty">点上面的${isRet ? '退款' : '付款'}方式，金额默认是${t.due}全额</div>`
+  const roRow = d.ro ? `<div class="pm-row is-ro"><span class="pm-name">抹零</span><span class="ro-v">${yuan(d.ro)}</span>
+      <span class="pm-ops"><button class="pp-link" data-act="ro-undo">撤销</button></span></div>` : ''
+  const paySec = `<div class="pp-sec">
+    <div class="pp-sec-h"><span>${isRet ? '退款方式' : '付款方式'}</span><span class="aside">${multi ? `第一笔自动 = ${t.due} − 其余各笔` : '可以多选，再加的方式自己填金额'}</span></div>
+    <div class="pm-pick">${METHODS.map(m => `<button class="pm-chip ${d.rows.some(r => r.m === m) ? 'on' : ''}" data-act="pm" data-v="${m}">${m}${m === LAST ? '<span class="last">上次</span>' : ''}</button>`).join('')}</div>
+    <div class="pm-rows">${rows}${roRow}</div>
+  </div>`
+  let status = ''
+  if (!d.rows.length) status = ''
+  else if (x === 0) status = `<div class="pp-status is-ok"><span>✓ ${isRet ? '退款' : '收款'}已齐 · ${multi ? `${d.rows.length} 种方式` : d.rows[0].m}${d.ro ? ' · 含抹零' : ''}</span><span class="v">${yuan(sumRows(d))}</span></div>`
+  else if (x > 0) status = isRet
+    ? `<div class="pp-status is-short"><span>还差 <span class="v">${yuan(x)}</span>，退货单要退齐</span></div>`
+    : `<div class="pp-status is-short"><span>还差 <span class="v">${yuan(x)}</span></span>
+        <span class="acts"><span class="v">${yuan(x)}</span><button class="pp-link" data-act="ro-apply">抹零</button></span></div>`
+  else status = `<div class="pp-status is-over"><span>超出${t.due} <span class="v">${yuan(-x)}</span>，不能超过单据金额${d.rows.some(r => r.m === '现金') ? '；现金多给的请填「客户给」' : ''}</span></div>`
+  const dateSec = d.withDate ? `<div class="pp-sec"><div class="pp-date"><span>付款日期</span><span class="stub">2026-10-07 ▾</span></div></div>` : ''
+  const title = S.pop === 'VIEW' ? 'XS20261005-003' : `新建${t.name}`
+  return `<div class="pp" id="pp" role="dialog" aria-label="${t.pay}">
+    <header class="pp-head">
+      <div class="pp-ident"><span class="pp-code">${title}</span><span class="pp-spec">邓宏 · 中国摩2期12-24-6</span></div>
+      <div class="pp-due"><span class="pp-due-num">${yuan(total)}</span><span class="pp-due-label">${t.due}</span></div>
+    </header>
+    ${paySec}${dateSec}
+    ${status}
+    <div class="pp-foot"><button class="pp-btn" data-act="pp-cancel">取消</button>
+      <button class="pp-btn is-primary" data-act="pp-ok" ${canOk(d) ? '' : 'disabled'}>确认${t.pay}${d.rows.length ? ' ' + yuan(sumRows(d)) : ''}</button></div>
+  </div>`
+}
+function confirmPop() {
+  const d = S.d
+  if (!canOk(d)) return
+  const rec = { ro: { cents: d.ro }, rows: d.rows.map(({ m, c, tendered }) => ({ m, c, tendered })) }
+  const fromView = S.pop === 'VIEW'
+  const summary = rec.rows.map(r => `${r.m} ${yuan(r.c)}`).join(' + ') + (rec.ro.cents ? ` · 抹零 ${yuan(rec.ro.cents)}` : '')
+  if (fromView) { S.view = 'later'; S.laterRec = rec }
+  else S.pay[d.doc] = rec
+  S.pop = null; S.d = null
+  render()
+  toast(fromView ? '已补登收款' : '已登记' + DOCS[d.doc].pay, summary)
+}
+
+/* ── 收银台卡片 ── */
+function receiptRows(rec, doc, compact) {
+  const t = DOCS[doc]
+  const lines = rec.rows.map(r => {
+    const cash = r.m === '现金' && r.tendered !== '' && toCents(r.tendered) > r.c
+    return `<div class="rc-row"><span class="rc-m"><span class="rc-dot"></span>${r.m}</span><span class="v">${yuan(r.c)}</span></div>
+      ${cash ? `<div class="rc-row is-sub"><span>客户给 ${yuan(toCents(r.tendered))}</span><span class="v">找零 ${yuan(toCents(r.tendered) - r.c)}</span></div>` : ''}`
+  }).join('')
+  const ro = rec.ro.cents ? `<div class="rc-row is-off"><span>抹零</span><span class="v">${yuan(rec.ro.cents)}</span></div>` : ''
+  const sum = rec.rows.reduce((s, r) => s + r.c, 0)
+  return `<div class="rc">${lines}${ro}<div class="rc-row is-sum"><span>${t.got}</span><span class="v">${yuan(sum)}</span></div></div>`
+}
+function cashier(doc) {
+  const t = DOCS[doc], total = totalOf(doc), rec = S.pay[doc]
+  const st = !S.hasLines ? 'idle' : rec ? 'paid' : 'unpaid'
+  let body
+  if (st === 'idle') body = `<div class="cx-note">录入明细后再选择${t.pay}方式。</div>`
+  else if (st === 'paid') body = `<div class="cx-note">${receiptRows(rec, doc)}
+      <div class="rc-foot"><span>${rec.rows.length > 1 ? '组合' + t.pay : '单一方式'}${rec.ro.cents ? ' · 含抹零' : ''}</span><button class="pp-link" data-act="edit" data-doc="${doc}">修改</button></div></div>`
+  else body = `<div class="cx-note">过账后<b>${doc === 'OUT' ? '不会自动记账' : '不会自动冲减欠款'}</b>。这张单保持「${t.unpaid}」，之后可以到单据页<b>收银台</b>补登或记欠款。</div>`
+  return `<div class="sd-side-card cx is-${st}">
+    <div><span class="sd-lbl">收银台</span></div>
+    <div class="cx-due"><span class="lbl">合计</span><span class="cx-amount">${st === 'idle' ? '—' : yuan(total)}</span></div>
+    <div class="cx-seg" role="radiogroup" aria-label="收款状态">
+      <button class="k-unpaid ${st === 'unpaid' ? 'on' : ''}" ${st === 'idle' ? 'disabled' : ''} data-act="unpaid" data-doc="${doc}">${svgClock}<span>${t.unpaid}</span></button>
+      <button class="k-paid ${st === 'paid' ? 'on' : ''}" ${st === 'idle' ? 'disabled' : ''} data-act="edit" data-doc="${doc}" aria-haspopup="dialog">${svgCheck}<span>${t.paid}</span></button>
+    </div>
+    ${body}
+    ${S.pop === doc ? popHtml() : ''}
+  </div>`
+}
+function headChip(doc) {
+  if (!S.hasLines) return ''
+  const rec = S.pay[doc], t = DOCS[doc]
+  if (!rec) return `<span class="pay-chip is-unpaid">${t.unpaid}</span>`
+  return `<span class="pay-chip is-paid">${t.paid} · ${rec.rows.length > 1 ? '组合' : rec.rows[0].m}</span>`
+}
+function payLine(doc) {
+  if (!S.hasLines) return ''
+  const rec = S.pay[doc], t = DOCS[doc]
+  if (!rec) return `<div class="pay-line is-unpaid"><span>${t.unpaid} · 过账后不自动${doc === 'OUT' ? '记账' : '冲减'}</span><span></span></div>`
+  const sum = rec.rows.reduce((s, r) => s + r.c, 0)
+  return `<div class="pay-line is-paid"><span>${t.paid} · ${rec.rows.map(r => r.m).join(' + ')}${rec.ro.cents ? ` · 抹零 ${yuan(rec.ro.cents)}` : ''}</span><span class="t">${yuan(sum)}</span></div>`
+}
+
+function lines(doc) {
+  if (!S.hasLines) return `<tr class="empty"><td colspan="8">还没有明细，在上方输入编号回车添加</td></tr>`
+  const rows = doc === 'OUT'
+    ? [['126M05', '陶壹馬 600*1200', '无色号', 71, 5800, 411800], ['18563', '800*800', 'A2', 50, 4501, 225050]]
+    : [['126M05', '陶壹馬 600*1200', '无色号', 10, 5800, 58000], ['18563', '800*800', 'A2', 5, 4500, 22500]]
+  return rows.map((r, i) => `<tr><td class="num muted">${i + 1}</td><td class="strong tnum">${r[0]}</td><td>${r[1]}</td>
+    <td><span class="sd-batch ${r[2] === '无色号' ? 'is-df' : ''}">${r[2]}</span></td><td class="num">${r[3]} 片</td><td class="num">${yuan(r[4])}</td><td class="num strong">${doc === 'OUT' ? '' : '−'}${yuan(r[5])}</td><td></td></tr>`).join('')
+}
+function demoTools(extra) {
+  return `<div class="demo-tools"><b>演示控制</b>
+    <span class="grp">明细：<button class="opt ${S.hasLines ? 'on' : ''}" data-act="lines" data-v="1">有明细</button><button class="opt ${!S.hasLines ? 'on' : ''}" data-act="lines" data-v="0">还没录（¥0）</button></span>    ${extra || ''}</div>`
+}
+function newPage(doc) {
+  const t = DOCS[doc], total = totalOf(doc)
+  return `<div class="sd-page">
+    ${demoTools(`<span class="grp">样本：<button class="opt" data-act="sample" data-doc="${doc}" data-v="combo">${doc === 'OUT' ? '微信 + 现金 · 抹零' : '微信 + 现金'}</button><button class="opt" data-act="sample" data-doc="${doc}" data-v="clear">清空</button></span>`)}
+    <nav class="sd-nav"><span class="sd-back" style="color:var(--fui-brand)">‹ 返回销售业务</span></nav>
+    <div class="sd-layout">
+      <aside class="sd-side">
+        <div class="sd-side-card"><div class="sd-side-item"><span class="sd-lbl">单据编号</span><span class="muted">过账时自动分配</span></div>
+          <div class="sd-side-item"><span class="sd-lbl">状态</span><span class="muted">新建中</span></div></div>
+        ${cashier(doc)}
+        <div class="sd-side-card"><div class="sd-side-item"><span class="sd-lbl">单据履历</span><div class="sd-timeline"><div>录入中，还没保存</div></div></div></div>
+      </aside>
+      <main class="sd-sheet">
+        <header class="sd-head"><div>
+          <div class="sd-crumb"><span>进销存</span><span>/</span><span>销售业务</span><span>/</span><span>${t.name}</span></div>
+          <div class="sd-title"><h1>新建${t.name}</h1>${headChip(doc)}</div></div>
+          <div class="sd-actions"><button class="btn">放弃</button><button class="btn">保存草稿</button><button class="btn btn-primary" data-act="post" data-doc="${doc}">保存并过账</button></div></header>
+        <section class="sd-body"><div class="sd-grid">
+          <div class="sd-field"><label>客户 <span class="sd-req">*</span></label><div class="sd-select-stub">邓宏</div></div>
+          <div class="sd-field"><label>送货地址 <span class="sd-req">*</span></label><div class="sd-select-stub">中国摩2期12-24-6</div></div>
+          <div class="sd-field"><label>日期 <span class="sd-req">*</span></label><div class="sd-select-stub tnum">2026/10/07</div></div></div></section>
+        <div class="sd-sec-head"><span>${doc === 'OUT' ? '出库明细' : '退货明细'}</span></div>
+        <div class="sd-table-scroll"><table class="sd-table"><colgroup><col style="width:40px"><col style="width:92px"><col><col style="width:76px"><col style="width:96px"><col style="width:100px"><col style="width:120px"><col style="width:20px"></colgroup>
+          <thead><tr><th class="num">#</th><th>编号</th><th>品牌 / 规格</th><th>色号</th><th class="num">${doc === 'OUT' ? '出库量' : '本次退'}</th><th class="num">单价</th><th class="num">${doc === 'OUT' ? '金额' : '退款'}</th><th></th></tr></thead>
+          <tbody>${lines(doc)}</tbody></table></div>
+        <section class="sd-totals"><div><div class="sd-t-row"><span>行数</span><span class="val">${S.hasLines ? 2 : 0}</span></div><div class="sd-t-row"><span>数量合计</span><span class="val">${S.hasLines ? t.qty : 0}</span></div></div>
+          <div><div class="sd-t-row"><span>${doc === 'OUT' ? '货款' : '货款退款'}</span><span class="val">${doc === 'OUT' ? '' : '−'}${yuan(total)}</span></div><div class="sd-add-fee">＋ 添加费用</div>
+            <div class="sd-t-row is-grand"><span>${doc === 'OUT' ? '金额合计' : '退款合计'}</span><span class="val">${doc === 'OUT' ? '' : '−'}${yuan(total)}</span></div>
+            ${payLine(doc)}</div></section>
+      </main>
+    </div>
+  </div>`
+}
+
+/* ── 第 ③ 屏：查看态 ── */
+const VIEW_SAMPLES = {
+  combo: { ro: { mode: 'ten', cents: 850 }, rows: [{ m: '微信', c: 300000, tendered: '' }, { m: '现金', c: 336000, tendered: '3400' }],
+    meta: '<b>王会计</b> 在过账时登记 · 2026-10-07 14:32', date: '2026-10-07' },
+  single: { ro: { mode: 'none', cents: 0 }, rows: [{ m: '农业银行', c: 636850, tendered: '' }],
+    meta: '<b>王会计</b> 在过账时登记 · 2026-10-07 14:32', date: '2026-10-07' },
+}
+function recordCard() {
+  const total = DOCS.OUT.total
+  if (S.view === 'unpaid') {
+    return `<div class="pr is-todo"><h4><span>收银台</span><span class="pr-badge">未付款 · 未记账</span></h4>
+      <div class="pr-msg">这张单是「未付款」，还没有记入这个地址的欠款。客户后来付了钱，点「已付款」补登收款（同一个收款面板，多一个付款日期），就不用记欠款。</div>
+      <div class="pr-acts"><button class="pp-btn is-primary">记入欠款账本 +${yuan(total)}</button><button class="pp-btn" data-act="later">已付款</button></div>
+      ${S.pop === 'VIEW' ? popHtml() : ''}</div>`
+  }
+  const s = S.view === 'later'
+    ? { ...(S.laterRec || VIEW_SAMPLES.combo), meta: '<b>李店长</b> 补登 · 2026-10-07 16:05（过账时是未付款）', date: '2026-10-07', later: true }
+    : VIEW_SAMPLES[S.view]
+  const sum = s.rows.reduce((a, r) => a + r.c, 0)
+  const rows = s.rows.map(r => {
+    const cash = r.m === '现金' && r.tendered !== '' && toCents(r.tendered) > r.c
+    return `<tr><td>${r.m}</td><td class="v">${yuan(r.c)}</td></tr>
+      ${cash ? `<tr class="is-sub"><td>　客户给 ${yuan(toCents(r.tendered))}</td><td class="v">找零 ${yuan(toCents(r.tendered) - r.c)}</td></tr>` : ''}`
+  }).join('')
+  return `<div class="pr"><h4><span>收银台</span><span class="pr-badge">已付款${s.rows.length > 1 ? ' · 组合' : ''}${s.later ? ' · 补登' : ''}</span></h4>
+    <table class="pr-tbl">
+      <tr><td>单据合计</td><td class="v">${yuan(total)}</td></tr>
+      ${s.ro.cents ? `<tr class="is-off"><td>抹零</td><td class="v">−${yuan(s.ro.cents)}</td></tr>
+      <tr><td>应收</td><td class="v">${yuan(total - s.ro.cents)}</td></tr>` : ''}
+      <tr class="is-line"><td colspan="2" style="font-size:var(--fui-fs-xs);color:var(--fui-text-3)">收款明细 · ${s.rows.length} 笔</td></tr>
+      ${rows}
+      <tr class="is-sum is-line"><td>实收</td><td class="v">${yuan(sum)}</td></tr>
+    </table>
+    <div class="pr-meta"><span>付款日期 <b class="tnum">${s.date}</b></span><span>${s.meta}</span><span>不涉及欠款：已付款的单不记地址账本</span></div>
+  </div>`
+}
+function viewPage() {
+  return `<div class="sd-page">
+    <div class="demo-tools"><b>样本</b>
+      ${[['combo', '组合 + 抹零 + 找零'], ['single', '单一方式'], ['unpaid', '未付款（可补登）'], ['later', '补登后']].map(([k, l]) =>
+        `<button class="opt ${S.view === k ? 'on' : ''}" data-act="view" data-v="${k}">${l}</button>`).join('')}</div>
+    <nav class="sd-nav"><span class="sd-back" style="color:var(--fui-brand)">‹ 返回销售业务</span></nav>
+    <div class="sd-layout">
+      <aside class="sd-side">
+        <div class="sd-side-card"><div class="sd-side-item"><span class="sd-lbl">单据编号</span><span class="sd-side-no">XS20261005-003</span></div>
+          <div class="sd-side-item"><span class="sd-lbl">状态</span><span style="color:var(--fui-success-fg)">● 已过账</span></div></div>
+        <div class="pr-wrap">${recordCard()}</div>
+        <div class="sd-side-card"><div class="sd-side-item"><span class="sd-lbl">单据履历</span><div class="sd-timeline">
+          <div><b>王会计</b> 制单<br><span class="tnum">2026-10-07 14:20</span></div>
+          <div><b>王会计</b> 过账<br><span class="tnum">2026-10-07 14:32</span></div>
+          ${S.view === 'later' ? '<div><b>李店长</b> 补登收款<br><span class="tnum">2026-10-07 16:05</span></div>' : ''}</div></div></div>
+      </aside>
+      <main class="sd-sheet">
+        <header class="sd-head"><div>
+          <div class="sd-crumb"><span>进销存</span><span>/</span><span>销售业务</span><span>/</span><span>销售出库单</span></div>
+          <div class="sd-title"><h1>销售出库单 XS20261005-003</h1>${S.view === 'unpaid' ? '<span class="pay-chip is-unpaid">未付款</span>' : `<span class="pay-chip is-paid">已付款 · ${S.view === 'single' ? '农业银行' : '组合'}</span>`}</div></div>
+          <div class="sd-actions"><button class="btn">打印</button><button class="btn">红冲</button></div></header>
+        <section class="sd-body"><div class="sd-grid">
+          <div class="sd-field"><label>客户</label><div class="sd-select-stub">邓宏</div></div>
+          <div class="sd-field"><label>送货地址</label><div class="sd-select-stub">中国摩2期12-24-6</div></div>
+          <div class="sd-field"><label>日期</label><div class="sd-select-stub tnum">2026/10/07</div></div></div></section>
+        <div class="sd-table-scroll"><table class="sd-table"><colgroup><col style="width:40px"><col style="width:92px"><col><col style="width:76px"><col style="width:96px"><col style="width:100px"><col style="width:120px"><col style="width:20px"></colgroup>
+          <thead><tr><th class="num">#</th><th>编号</th><th>品牌 / 规格</th><th>色号</th><th class="num">出库量</th><th class="num">单价</th><th class="num">金额</th><th></th></tr></thead>
+          <tbody>${(() => { const h = S.hasLines; S.hasLines = true; const r = lines('OUT'); S.hasLines = h; return r })()}</tbody></table></div>
+        <section class="sd-totals"><div></div><div>
+          <div class="sd-t-row is-grand"><span>金额合计</span><span class="val">${yuan(DOCS.OUT.total)}</span></div></div></section>
+      </main>
+    </div>
+  </div>`
+}
+
+/* ── 第 ④ 屏：列表 ── */
+function listPage() {
+  const rows = [
+    ['XS20261007-002', '10-07', '邓宏', '中国摩2期12-24-6', 636850, '<span class="pay">组合 · 微信 + 现金<small>抹零 ¥8.50</small></span>'],
+    ['XS20261007-001', '10-07', '散客', '散客', 25800, '<span class="pay">现金</span>'],
+    ['XS20261006-004', '10-06', '刘建', '金科天籁城 3-2-501', 1288000, '<span class="pay">组合 · 农业银行 + 支付宝</span>'],
+    ['XS20261006-002', '10-06', '张晓', '龙湖舜山府 8-1702', 412050, '<span class="pay">微信<small>抹零 ¥0.50</small></span>'],
+    ['XS20261005-003', '10-05', '邓宏', '中国摩2期12-24-6', 98000, '<span class="todo">未付款 · 未记账</span>'],
+  ]
+  return `<div class="mk"><table>
+    <thead><tr><th>单号</th><th>日期</th><th>客户</th><th>送货地址</th><th class="num">金额合计</th><th>收款</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><td class="strong tnum">${r[0]}</td><td class="tnum">${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td class="num strong tnum">${yuan(r[4])}</td><td>${r[5]}</td></tr>`).join('')}</tbody>
+  </table></div>
+  <div class="pt-note" style="max-width:1240px;margin:12px auto 0">收款列：一种方式写方式名；多种写「组合 · A + B」；有抹零的另起一行小字。悬停可以显示逐笔金额（正式实现时加 title）。按付款方式筛选时，组合支付的单只要含有这个方式就算。</div>`
+}
+
+/* ── 渲染与事件 ── */
+function render() {
+  document.getElementById('s1').innerHTML = newPage('OUT')
+  document.getElementById('s2').innerHTML = newPage('RETURN')
+  document.getElementById('s3').innerHTML = viewPage()
+  document.getElementById('s4').innerHTML = listPage()
+}
+function rerenderPop() {
+  // 输入时只重画面板，保留光标位置
+  const a = document.activeElement, key = a && [...a.attributes].find(x => x.name.startsWith('data-row-') || x.name === 'data-ro-custom')
+  const sel = key ? `[${key.name}="${key.value}"]` : null, pos = a?.selectionStart
+  render()
+  if (sel) { const el = document.querySelector('#pp ' + sel); if (el) { el.focus(); try { el.setSelectionRange(pos, pos) } catch {} } }
+}
+let toastTimer
+function toast(title, msg) {
+  const el = document.getElementById('toast')
+  el.querySelector('b').textContent = title; el.querySelector('span').textContent = msg
+  el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 2600)
+}
+
+document.addEventListener('input', e => {
+  const t = e.target, d = S.d
+  if (!d) return
+  if (t.dataset.rowAmt !== undefined) {
+    const i = +t.dataset.rowAmt, r = d.rows[i]
+    r.c = toCents(t.value); r.txt = t.value
+    // 改的是第二笔及以后：第一笔自动 = 应收 − 其余各笔；改第一笔本身不联动（少了就出「抹零」）
+    if (i > 0) rebalance(d)
+  }
+  else if (t.dataset.rowTend !== undefined) d.rows[+t.dataset.rowTend].tendered = t.value
+  else return
+  rerenderPop()
+})
+document.addEventListener('keydown', e => {
+  if (!S.d) return
+  if (e.key === 'Escape') { S.pop = null; S.d = null; render() }
+  if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); confirmPop() }
+})
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return
+  const act = b.dataset.act, v = b.dataset.v, doc = b.dataset.doc
+  if (act === 'edit') { if (S.hasLines) openPop(doc); return }
+  if (act === 'unpaid') { S.pay[doc] = null; S.pop = null }
+  else if (act === 'pm') { toggleMethod(v); render(); focusLastAmt(); return }
+  else if (act === 'rm') { S.d.rows.splice(+b.dataset.i, 1); rebalance(S.d) }
+  else if (act === 'ro-apply') S.d.ro += Math.max(0, diff(S.d))
+  else if (act === 'ro-undo') { S.d.ro = 0; rebalance(S.d) }
+  else if (act === 'pp-cancel') { S.pop = null; S.d = null }
+  else if (act === 'pp-ok') { confirmPop(); return }
+  else if (act === 'lines') { S.hasLines = v === '1'; S.pay = { OUT: null, RETURN: null }; S.pop = null }
+  else if (act === 'view') { S.view = v; S.pop = null }
+  else if (act === 'later') { openPop('VIEW', true); return }
+  else if (act === 'sample') {
+    S.pop = null
+    S.pay[doc] = v === 'clear' ? null : doc === 'OUT'
+      ? { ro: { cents: 850 }, rows: [{ m: '微信', c: 300000, tendered: '' }, { m: '现金', c: 336000, tendered: '3400' }] }
+      : { ro: { cents: 0 }, rows: [{ m: '微信', c: 50000, tendered: '' }, { m: '现金', c: 30500, tendered: '' }] }
+  }
+  else if (act === 'post') { toast('已过账（演示）', S.pay[doc] ? '收款明细随单存下，查看态见第 ③ 屏' : '未付款，过账后到查看态补登或记欠款'); return }
+  render()
+})
+document.addEventListener('mousedown', e => {
+  // 点面板外面关掉（照 Popover 的行为）
+  if (S.d && !e.target.closest('#pp') && !e.target.closest('[data-act="edit"]') && !e.target.closest('[data-act="later"]')) { S.pop = null; S.d = null; render() }
+})
+
+document.querySelectorAll('.pt-tab').forEach(b => b.onclick = () => {
+  S.pop = null; S.d = null
+  document.querySelectorAll('.pt-tab').forEach(x => x.classList.toggle('active', x === b))
+  document.querySelectorAll('.pt-screen').forEach(s => s.classList.toggle('active', s.id === b.dataset.screen))
+  render()
+})
+/* 无头截图用：?s=s3 ?view=combo|single|unpaid|later ?pop=OUT|RETURN ?sample=1 ?dark=1 */
+const q = new URLSearchParams(location.search)
+if (q.get('dark') === '1') document.documentElement.classList.add('dark')
+if (q.get('view')) S.view = q.get('view')
+if (q.get('sample') === '1') {
+  S.pay.OUT = { ro: { mode: 'ten', cents: 850 }, rows: [{ m: '微信', c: 300000, tendered: '' }, { m: '现金', c: 336000, tendered: '3400' }] }
+}
+if (q.get('s')) document.querySelector(`.pt-tab[data-screen="${q.get('s')}"]`)?.click()
+else render()
+if (q.get('pop')) openPop(q.get('pop'), q.get('pop') === 'VIEW')
+</script>
+</body>
+</html>

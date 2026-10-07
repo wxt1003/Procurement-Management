@@ -7,7 +7,9 @@ import { computed } from 'vue'
 import { salesDebtView } from '../../domain/salesPresentation'
 import type { SalesOrder } from '../../types'
 
-const props = defineProps<{ order: Pick<SalesOrder, 'debtState' | 'docType'> & Partial<Pick<SalesOrder, 'paymentMethod'>> }>()
+const props = defineProps<{
+  order: Pick<SalesOrder, 'debtState' | 'docType'> & Partial<Pick<SalesOrder, 'paymentMethod' | 'paymentMethods'>>
+}>()
 const view = computed(() => salesDebtView(props.order))
 </script>
 
@@ -21,7 +23,7 @@ const view = computed(() => salesDebtView(props.order))
 .debt-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   font-size: var(--fui-fs-sm);
   white-space: nowrap;
 }

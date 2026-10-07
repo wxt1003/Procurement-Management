@@ -484,13 +484,7 @@ watch(warehouseId, () => { void load(true) })
             </div>
             <Button size="small" class="fui-btn-primary" @click="$router.push('/purchase')">去看采购单</Button>
           </div>
-          <div class="legacy">
-            <template v-if="stats.cutoverDate">
-              进销存上线前（{{ stats.cutoverDate }} 之前）的 {{ stats.legacyLines }} 条进货记录是「历史」，不进入库流程。
-            </template>
-            <template v-else>进销存上线前的存量进货记录是「历史」，不进入库流程。</template>
-            库存的起点是盘点建账。
-          </div>
+          <!-- 旧系统录的货没迁过来，队列里没有它们 --> 
         </template>
       </div>
 

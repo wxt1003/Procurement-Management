@@ -437,7 +437,15 @@ useDataSyncRefresh(['purchases', 'goods', 'suppliers', 'settings'], async () => 
  * 切换仓库后回到第一页重取
  */
 const { currentWarehouseId } = useCurrentWarehouse()
-watch(currentWarehouseId, () => {
+/*
+ * 刚登录时仓库还没取到（id 为 0），onMounted 的那批请求会先等仓库就绪再发（currentWarehouseParam），
+ * 所以仓库从 0 变成门店仓库的这第一下不用再取一遍，否则列表、指标每个接口都请求两次
+ */
+let skipInitialWarehouse = currentWarehouseId.value === 0
+watch(currentWarehouseId, (_id, oldId) => {
+  const initial = skipInitialWarehouse && !oldId
+  skipInitialWarehouse = false
+  if (initial) return
   applyFilters()
   if (ordersLoadedOnce.value) applyOrderFilters()
   else void loadOrderStats()

@@ -1287,10 +1287,16 @@ export interface SalesOrder {
   feeCents: number
   totalQty: number
   remark: string
-  /** 收银台选的付款方式（系统设置里的付款方式名）：出库单 = 收款方式，退货单 = 退款方式。空串 = 未付 / 未退 */
+  /** 收银台：出库单 = 收款方式，退货单 = 退款方式。空串 = 未付 / 未退；多种方式组合时是「组合」 */
   paymentMethod: string
-  /** 实收 / 实退金额（分，正数）。没选付款方式时恒为 0；少于合计的差额按优惠 / 抹零处理，不算欠款 */
+  /** 用到的付款方式，按收款明细的顺序（列表也带） */
+  paymentMethods: string[]
+  /** 实收 / 实退金额（分）= 收款明细之和；没付款时为 0 */
   paidCents: number
+  /** 抹零（分，≥ 0）：收款明细之和 + 抹零 = 合计。抹零不算欠款 */
+  roundOffCents: number
+  /** 逐笔收款明细，详情才带 */
+  payments?: SalesPayment[]
   /** 付款日期（客户实际付款的日子）、系统登记时间和登记人；草稿、未付款、老单据为空串 */
   paidDate: string
   paidAt: string
@@ -1356,6 +1362,21 @@ export interface SalesOrderItemDto {
   remark?: string
 }
 
+/** 收银台的一笔收款（退货单是一笔退款）：一种付款方式 + 金额（分，> 0） */
+export interface SalesPayment {
+  method: string
+  amountCents: number
+}
+
+/**
+ * 收银台的登记结果：payments 为空 = 未付款（未退款）。
+ * 各笔之和 + 抹零必须正好等于单据合计（后端同样校验）
+ */
+export interface SalesCashierValue {
+  payments: SalesPayment[]
+  roundOffCents: number
+}
+
 export interface SalesOrderDto {
   date?: string
   ledgerId?: number
@@ -1364,10 +1385,10 @@ export interface SalesOrderDto {
   recipientPhone?: string
   warehouseId?: number
   remark?: string
-  /** 收银台付款方式，空串 = 未付款 */
-  paymentMethod?: string
-  /** 实收金额（分）；没填时后端按合计 */
-  paidCents?: number
+  /** 收银台收款明细，空数组 = 未付款 */
+  payments?: SalesPayment[]
+  /** 抹零（分） */
+  roundOffCents?: number
   items?: SalesOrderItemDto[]
   fees?: SalesOrderFee[]
 }
@@ -1500,10 +1521,10 @@ export interface SalesReturnDto {
   reason?: string
   warehouseId?: number
   remark?: string
-  /** 收银台退款方式，空串 = 未退款 */
-  paymentMethod?: string
-  /** 实退金额（分，正数）；没填时后端按合计 */
-  paidCents?: number
+  /** 收银台退款明细，空数组 = 未退款 */
+  payments?: SalesPayment[]
+  /** 抹零（分） */
+  roundOffCents?: number
   lines: SalesReturnLineDto[]
   fees?: SalesOrderFee[]
 }

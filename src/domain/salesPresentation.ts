@@ -4,7 +4,7 @@
  * 欠款状态由后端按 (单号, 地址) 匹配欠款流水算好（debtState），这里只负责说成人话；
  * 出库单和退货单同一个状态说法不同（记账 / 冲减），方向相反，不能共用一套文案。
  */
-import type { PriceSource, SalesDocType, SalesOrder, SalesOrderItem } from '../types'
+import type { PriceSource, SalesCashierValue, SalesDocType, SalesOrder, SalesOrderItem, SalesPayment } from '../types'
 import { formatMoney } from '../utils/money'
 
 export const SALES_DOC_LABEL: Record<SalesDocType, string> = {
@@ -26,20 +26,24 @@ export function salesStatusView(order: Pick<SalesOrder, 'status' | 'docType' | '
 
 export type SalesDebtTone = 'done' | 'none' | 'wrong' | 'na'
 
-export function salesDebtView(order: Pick<SalesOrder, 'debtState' | 'docType'> & Partial<Pick<SalesOrder, 'paymentMethod'>>) {
+export function salesDebtView(
+  order: Pick<SalesOrder, 'debtState' | 'docType'> & Partial<Pick<SalesOrder, 'paymentMethod' | 'paymentMethods'>>,
+) {
   const isReturn = order.docType === 'RETURN'
   switch (order.debtState) {
     case 'done':
       return { label: isReturn ? '已冲减' : '已记账', tone: 'done' as SalesDebtTone, title: '' }
-    case 'paid':
-      // 开单时在收银台选了「已付款」，不涉及欠款（差额按优惠 / 抹零处理），别说成「未记账」
+    case 'paid': {
+      // 在收银台登记了「已付款」，不涉及欠款（抹零也不算欠款），别说成「未记账」
+      const methods = paymentLabel(order.paymentMethods?.length ? order.paymentMethods : [order.paymentMethod ?? ''])
       return {
         label: isReturn ? '已退款' : '已付清',
         tone: 'done' as SalesDebtTone,
-        title: order.paymentMethod
-          ? `开单时已用${order.paymentMethod}${isReturn ? '退款' : '付清'}，不涉及欠款`
-          : `开单时已${isReturn ? '退款' : '付清'}，不涉及欠款`,
+        title: methods
+          ? `已用${methods}${isReturn ? '退款' : '付清'}，不涉及欠款`
+          : `已${isReturn ? '退款' : '付清'}，不涉及欠款`,
       }
+    }
     case 'none':
       return {
         label: isReturn ? '未冲减' : '未记账',
@@ -63,25 +67,47 @@ export function salesDebtView(order: Pick<SalesOrder, 'debtState' | 'docType'> &
   }
 }
 
-/* ── 收银台：已付款 / 未付款 ──────────────────────────────────────── */
+/* ── 收银台：已付款 / 未付款，组合支付 + 抹零 ─────────────────────── */
 
 function cents(value: number) {
   return `¥${formatMoney(Math.abs(value) / 100)}`
 }
 
-/** 实收与应收的差：少收的差额算优惠 / 抹零（不记欠款），多收按实收金额记录 */
-export function payDiff(paidCents: number, totalCents: number) {
-  const diff = totalCents - paidCents
-  return { shortCents: Math.max(0, diff), overCents: Math.max(0, -diff) }
+/** 各笔收款之和（分） */
+export function paidSum(payments: SalesPayment[]) {
+  return payments.reduce((sum, payment) => sum + payment.amountCents, 0)
+}
+
+/** 付款方式的说法：一种 =「微信」，多种 =「组合 · 微信 + 现金」，没有 = 空串 */
+export function paymentLabel(methods: string[]) {
+  const list = methods.filter(Boolean)
+  if (list.length <= 1) return list[0] ?? ''
+  return `组合 · ${list.join(' + ')}`
+}
+
+/**
+ * 登记完收款又改了明细、合计变了：只有一笔的跟着合计走（这一笔 = 合计 − 抹零），
+ * 多笔的不知道该改哪一笔，退回未付款。和后端 applyOrderPayments 同一个规则
+ */
+export function cashierAfterTotalChange(value: SalesCashierValue, totalCents: number): SalesCashierValue {
+  if (!value.payments.length) return value
+  if (paidSum(value.payments) + value.roundOffCents === totalCents) return value
+  if (value.payments.length === 1 && totalCents - value.roundOffCents > 0) {
+    return {
+      payments: [{ method: value.payments[0].method, amountCents: totalCents - value.roundOffCents }],
+      roundOffCents: value.roundOffCents,
+    }
+  }
+  return { payments: [], roundOffCents: 0 }
 }
 
 /**
  * 收银台状态的说法：页头胶囊、「金额合计」下一行、过账确认框、卡片共用，保证几处写的一样。
- * method 为空 = 未付款（退货单 = 未退款）；这时 paidCents 不起作用。
+ * payments 为空 = 未付款（退货单 = 未退款）。
  */
-export function payStatusView(docType: SalesDocType, method: string, paidCents: number, totalCents: number) {
+export function payStatusView(docType: SalesDocType, value: SalesCashierValue, totalCents: number) {
   const isReturn = docType === 'RETURN'
-  if (!method) {
+  if (!value.payments.length) {
     return {
       paid: false,
       chip: isReturn ? '未退款' : '未付款',
@@ -91,18 +117,15 @@ export function payStatusView(docType: SalesDocType, method: string, paidCents: 
         : '过账后不会自动记账。需要时到这张单的查看页，在「地址账本欠款」里再记入。',
     }
   }
-  const { shortCents, overCents } = payDiff(paidCents, totalCents)
-  const verb = isReturn ? '退款' : '收款'
-  const tail = overCents > 0
-    ? `多${isReturn ? '退' : '收'} ${cents(overCents)}，按实际金额记录。`
-    : shortCents > 0
-      ? `${isReturn ? '应退' : '应收'} ${cents(totalCents)}，差额 ${cents(shortCents)} 按优惠 / 抹零处理，不涉及欠款。`
-      : '不涉及欠款。'
+  const methods = paymentLabel(value.payments.map(payment => payment.method))
+  const roundOff = value.roundOffCents > 0 ? `，抹零 ${cents(value.roundOffCents)}` : ''
+  const head = isReturn ? '已退款' : '已付款'
   return {
     paid: true,
-    chip: `${isReturn ? '已退款' : '已付款'} · ${method}`,
-    line: `${isReturn ? '已退款' : '已付款'} · ${method}`,
-    note: `已用${method}${verb} ${cents(paidCents)}。${tail}`,
+    chip: `${head} · ${value.payments.length > 1 ? '组合' : methods}`,
+    line: `${head} · ${methods}${roundOff}`,
+    note: `${value.payments.map(payment => `${payment.method} ${cents(payment.amountCents)}`).join(' + ')}${roundOff}`
+      + `，合计 ${cents(totalCents)}。不涉及欠款。`,
   }
 }
 

@@ -43,6 +43,7 @@ import {
   backfillSalesReturnAllocations,
   backfillSalesReturnSources,
   backfillSalesPaidCents,
+  backfillSalesOrderPayments,
   releaseRejectedPurchaseRecords,
   migrateAccountEntryLineMetadata,
   migrateAccountMoneyToCents,
@@ -238,6 +239,7 @@ export function runApiMigrations(
   backfillSalesReturnAllocations(db)
   backfillSalesReturnSources(db)
   backfillSalesPaidCents(db)
+  backfillSalesOrderPayments(db)
   backfillSalesItemCosts(db)
   backfillVoidOrderNos(db)
   releaseRejectedPurchaseRecords(db)

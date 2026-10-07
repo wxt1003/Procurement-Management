@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20261005
+export const CURRENT_SCHEMA_VERSION = 20261007
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -702,6 +702,21 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       CHECK (typeof(amount_cents) = 'integer' AND amount_cents <> 0)
     );
 
+    -- 收银台收款明细（出库单 = 收款，退货单 = 退款）：组合支付时一种方式一行，按 seq 排。
+    -- 各笔之和 + sales_orders.round_off_cents（抹零）= 单据合计，由 salesPayment.ts 校验。
+    -- method 存付款方式名本身（payment_methods.name），用过的方式不允许删
+    CREATE TABLE IF NOT EXISTS sales_order_payments (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id     INTEGER NOT NULL,
+      seq          INTEGER NOT NULL DEFAULT 0,
+      method       TEXT    NOT NULL,
+      amount_cents INTEGER NOT NULL,
+      FOREIGN KEY (order_id) REFERENCES sales_orders(id) ON DELETE CASCADE,
+      CHECK (TRIM(method) <> ''),
+      CHECK (typeof(amount_cents) = 'integer' AND amount_cents > 0),
+      UNIQUE (order_id, method)
+    );
+
     -- 退货分摊（**2026-09-30 起停止写入，只读保留**）。
     --
     -- 旧口径：一行退货按「最近的销售单先退」拆到原出库单行上，各按原价退款。
@@ -1002,13 +1017,16 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   // 草稿不落库，查看时现取批次当前库位
   { table: 'sales_order_items', column: 'location', definition: "TEXT NOT NULL DEFAULT ''" },
   // 收银台：出库单 = 当场收款的方式，退货单 = 当场退款的方式（payment_methods.name）。
-  // 空串 = 未付 / 未退，过账后问要不要记 / 冲减欠款；有值 = 已结清，不再问。只是记录，不写每日流水
+  // 空串 = 未付 / 未退；有值 = 已结清。组合支付时记「组合」，逐笔明细在 sales_order_payments。只是记录，不写每日流水
   { table: 'sales_orders', column: 'payment_method', definition: "TEXT NOT NULL DEFAULT ''" },
-  // 收银台的实收 / 实退金额（整数分，正数）。有付款方式时必有金额；少于合计的差额按优惠 / 抹零处理，
-  // 不涉及欠款（2026-10-01 用户定）。没有付款方式时恒为 0。老单据启动时回填为单据合计，见 backfillSalesPaidCents
+  // 收银台的实收 / 实退金额（整数分）= 收款明细之和。没收齐的差额只能显式记成抹零（round_off_cents），
+  // 不涉及欠款。没有付款方式时恒为 0。老单据启动时回填为单据合计，见 backfillSalesPaidCents
   { table: 'sales_orders', column: 'paid_cents', definition: 'INTEGER NOT NULL DEFAULT 0' },
   // 付款时间：paid_date = 客户实际付款的日期（补登时可选，过账时默认当天），paid_at / paid_by = 系统登记的时间和人。
   // 草稿期间不填，过账或补登「已付款」时才写；老单据留空（当时没记）
+  // 抹零金额（整数分，≥ 0，不设上限，2026-10-07 用户定）：收款明细之和 + 抹零 = 单据合计。
+  // 未付款时恒为 0。老单据实收少于合计的差额（当时就算优惠 / 抹零）启动时回填，见 backfillSalesOrderPayments
+  { table: 'sales_orders', column: 'round_off_cents', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'sales_orders', column: 'paid_date', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'sales_orders', column: 'paid_at', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'sales_orders', column: 'paid_by', definition: 'INTEGER NOT NULL DEFAULT 0' },
@@ -1149,6 +1167,8 @@ export const CREATE_BUSINESS_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_l
     CREATE INDEX IF NOT EXISTS idx_sales_items_order ON sales_order_items(order_id, id);
     CREATE INDEX IF NOT EXISTS idx_sales_fees_order ON sales_order_fees(order_id, sort_order);
     CREATE INDEX IF NOT EXISTS idx_sales_fees_name ON sales_order_fees(name);
+    CREATE INDEX IF NOT EXISTS idx_sales_payments_order ON sales_order_payments(order_id, seq);
+    CREATE INDEX IF NOT EXISTS idx_sales_payments_method ON sales_order_payments(method);
     -- 「最近成交价」按 (客户, 编号) 取，这个索引是取价链的支点
     CREATE INDEX IF NOT EXISTS idx_sales_items_goods ON sales_order_items(goods_id, id DESC);
     CREATE INDEX IF NOT EXISTS idx_stock_count_orders_date_id ON stock_count_orders(date DESC, id DESC);

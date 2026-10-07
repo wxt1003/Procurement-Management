@@ -227,6 +227,32 @@ export function backfillSalesPaidCents(db: AppDatabase) {
   setSetting(db, KEY, '1')
 }
 
+/**
+ * 收银台改成逐笔收款明细（sales_order_payments）+ 抹零（2026-10-07）之前，一张已付款的单只有
+ * 一种方式和一个实收金额。老单据补一笔明细（方式, 实收）；实收少于合计的差额，老规则下本来就算
+ * 优惠 / 抹零，回填到 round_off_cents。
+ *
+ * **只跑一次**（app_settings 标记），且按单据幂等（已有明细的不动）。必须排在 backfillSalesPaidCents 之后。
+ */
+export function backfillSalesOrderPayments(db: AppDatabase) {
+  const KEY = 'sales_order_payments_backfilled'
+  if (getSetting(db, KEY)) return
+  db.transaction(() => {
+    db.prepare(`
+      INSERT INTO sales_order_payments (order_id, seq, method, amount_cents)
+      SELECT o.id, 0, o.payment_method, o.paid_cents
+      FROM sales_orders o
+      WHERE COALESCE(o.payment_method, '') <> '' AND o.paid_cents > 0
+        AND NOT EXISTS (SELECT 1 FROM sales_order_payments p WHERE p.order_id = o.id)
+    `).run()
+    db.prepare(`
+      UPDATE sales_orders SET round_off_cents = total_cents - paid_cents
+      WHERE COALESCE(payment_method, '') <> '' AND paid_cents < total_cents AND round_off_cents = 0
+    `).run()
+    setSetting(db, KEY, '1')
+  })()
+}
+
 export function backfillSalesReturnSources(db: AppDatabase) {
   if (!tableExists(db, 'sales_return_allocations') || !tableExists(db, 'sales_return_sources')) return
   db.prepare(`

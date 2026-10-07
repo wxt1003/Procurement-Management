@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict'
-import { payDiff, payStatusView, priceChip, salesDebtView, salesStatusView } from './salesPresentation'
+import {
+  cashierAfterTotalChange,
+  paidSum,
+  paymentLabel,
+  payStatusView,
+  priceChip,
+  salesDebtView,
+  salesStatusView,
+} from './salesPresentation'
 
 /* ── 状态：已红冲的原单和红冲单都算「红」，与列表状态筛选同口径 ── */
 assert.equal(salesStatusView({ status: 'DRAFT', docType: 'OUT', reversedById: 0 }).label, '草稿')
@@ -21,19 +29,41 @@ assert.equal(salesDebtView({ debtState: 'hanging', docType: 'OUT' }).tone, 'wron
 assert.equal(salesDebtView({ debtState: 'wrong', docType: 'RETURN' }).tone, 'wrong')
 assert.equal(salesDebtView({ debtState: 'na', docType: 'REVERSAL' }).label, '—')
 
-/* ── 收银台：差额算优惠、超额按实收记；说法几处共用 ── */
-assert.deepEqual(payDiff(59600, 60000), { shortCents: 400, overCents: 0 })
-assert.deepEqual(payDiff(65000, 60000), { shortCents: 0, overCents: 5000 })
-assert.deepEqual(payDiff(60000, 60000), { shortCents: 0, overCents: 0 })
-assert.equal(payStatusView('OUT', '', 0, 60000).chip, '未付款')
-assert.equal(payStatusView('RETURN', '', 0, 60000).chip, '未退款')
-assert.ok(payStatusView('OUT', '', 0, 60000).note.includes('不会自动记账'))
-assert.ok(payStatusView('RETURN', '', 0, 60000).note.includes('不会自动冲减'))
-assert.equal(payStatusView('OUT', '微信', 60000, 60000).chip, '已付款 · 微信')
-assert.ok(payStatusView('OUT', '微信', 60000, 60000).note.endsWith('不涉及欠款。'))
-assert.ok(payStatusView('OUT', '微信', 59600, 60000).note.includes('差额 ¥4.00 按优惠 / 抹零处理'))
-assert.ok(payStatusView('OUT', '微信', 65000, 60000).note.includes('多收 ¥50.00'))
-assert.ok(payStatusView('RETURN', '现金', 5000, 6000).note.includes('已用现金退款 ¥50.00'))
+assert.equal(
+  salesDebtView({ debtState: 'paid', docType: 'OUT', paymentMethod: '组合', paymentMethods: ['微信', '现金'] }).title,
+  '已用组合 · 微信 + 现金付清，不涉及欠款',
+  '组合支付说出用了哪些方式',
+)
+
+/* ── 收银台：组合支付 + 抹零；说法几处共用 ── */
+const unpaid = { payments: [], roundOffCents: 0 }
+const combo = { payments: [{ method: '微信', amountCents: 30000 }, { method: '现金', amountCents: 29950 }], roundOffCents: 50 }
+assert.equal(paidSum(combo.payments), 59950)
+assert.equal(paymentLabel(['微信']), '微信')
+assert.equal(paymentLabel(['微信', '现金']), '组合 · 微信 + 现金')
+assert.equal(paymentLabel(['']), '')
+assert.equal(payStatusView('OUT', unpaid, 60000).chip, '未付款')
+assert.equal(payStatusView('RETURN', unpaid, 60000).chip, '未退款')
+assert.ok(payStatusView('OUT', unpaid, 60000).note.includes('不会自动记账'))
+assert.ok(payStatusView('RETURN', unpaid, 60000).note.includes('不会自动冲减'))
+assert.equal(payStatusView('OUT', { payments: [{ method: '微信', amountCents: 60000 }], roundOffCents: 0 }, 60000).chip, '已付款 · 微信')
+assert.equal(payStatusView('OUT', combo, 60000).chip, '已付款 · 组合')
+assert.equal(payStatusView('OUT', combo, 60000).line, '已付款 · 组合 · 微信 + 现金，抹零 ¥0.50')
+assert.ok(payStatusView('RETURN', combo, 60000).chip.startsWith('已退款'))
+
+/* ── 合计变了：一笔的跟着走（抹零保留），多笔的退回未付款，没变不动 ── */
+assert.equal(cashierAfterTotalChange(combo, 60000), combo, '合计没变：原样')
+assert.deepEqual(cashierAfterTotalChange(combo, 90000), unpaid, '多笔：退回未付款')
+assert.deepEqual(
+  cashierAfterTotalChange({ payments: [{ method: '微信', amountCents: 59600 }], roundOffCents: 400 }, 90000),
+  { payments: [{ method: '微信', amountCents: 89600 }], roundOffCents: 400 },
+)
+assert.deepEqual(
+  cashierAfterTotalChange({ payments: [{ method: '微信', amountCents: 100 }], roundOffCents: 400 }, 300),
+  unpaid,
+  '抹零比新合计还大：退回未付款',
+)
+assert.equal(cashierAfterTotalChange(unpaid, 1), unpaid)
 
 /* ── 单价来源标签：全局最近价不标；退货的 LAST_CUSTOMER 说成「上次出货价」 ── */
 assert.equal(priceChip({ priceSource: 'LAST_GLOBAL', priceSourceNote: '最近 ¥45.00' }, 'OUT'), null)

@@ -7,6 +7,7 @@
 import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import { currentWarehouseParam } from '../composables/useCurrentWarehouse'
 import type {
+  SalesCashierValue,
   PagedResult,
   LedgerReturnable,
   ReversalDto,
@@ -156,7 +157,7 @@ export async function postSalesOrder(id: number): Promise<SalesPostResult> {
 /** 已过账的未付款单补登「已付款（已退款）」：只改收款登记，不动库存、不写欠款流水 */
 export async function markSalesOrderPaid(
   id: number,
-  payload: { paymentMethod: string; paidCents: number; paidDate?: string },
+  payload: SalesCashierValue & { paidDate?: string },
 ): Promise<SalesOrder> {
   return apiPost<SalesOrder>(`/api/sales-orders/${id}/payment`, payload)
 }

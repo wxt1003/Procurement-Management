@@ -281,7 +281,7 @@ function reloadCurrentCustomerDetails() {
   if (selectedCustomer.value) loadCustomerDetails(selectedCustomer.value, true)
 }
 
-// ── 新建 / 编辑客户：只有两个入口（快速建档弹窗、详细建档页） ──────────────────────
+// ── 新建客户只走快速建档弹窗；编辑资料、加送货地址才进详细建档页 ──────────────────────
 const quickVisible = ref(false)
 const actionMenu = ref()
 const actionCustomer = ref<Customer | null>(null)
@@ -483,11 +483,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
       <div class="create-actions">
         <Button class="fui-btn-primary add-btn" @click="openQuickCreate">
           <FluentIcon name="flash" :size="14" />
-          <span>快速建档</span>
-        </Button>
-        <Button severity="secondary" outlined class="add-btn" @click="openProfilePage()">
-          <FluentIcon name="person-add" :size="14" />
-          <span>详细建档</span>
+          <span>新建客户档案</span>
         </Button>
       </div>
     </header>

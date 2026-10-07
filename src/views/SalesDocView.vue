@@ -59,13 +59,14 @@ import { usePermissions } from '../composables/usePermissions'
 import { useCurrentWarehouse, useWarehouseSwitchGuard } from '../composables/useCurrentWarehouse'
 import { useAppToast } from '../composables/useAppToast'
 import { useSalesConfirm } from '../composables/useSalesConfirm'
-import { SALES_DOC_LABEL, payStatusView } from '../domain/salesPresentation'
+import { SALES_DOC_LABEL, paidSum, payStatusView } from '../domain/salesPresentation'
 import { launchFireworks } from '../utils/fireworks'
 import { formatMoney, rmbUpper } from '../utils/money'
 import { todayIso } from '../utils/date'
 import type {
   Customer,
   Ledger,
+  SalesCashierValue,
   SalesOrder,
   SalesLedgerOption,
   SalesReversalPreview,
@@ -108,10 +109,13 @@ const form = reactive({
   recipient: '',
   recipientPhone: '',
   remark: '',
-  /** 收银台：空串 = 未付款；有值 = 已付款，paidCents 是实收（分），少于合计的差额按优惠 / 抹零 */
-  paymentMethod: '',
-  paidCents: 0,
+  /** 收银台：payments 为空 = 未付款；各笔之和 + 抹零 = 合计（组合支付 + 抹零，见 SalesPayPopover） */
+  cashier: emptyCashier(),
 })
+
+function emptyCashier(): SalesCashierValue {
+  return { payments: [], roundOffCents: 0 }
+}
 const items = ref<SalesDraftItem[]>([])
 const fees = ref<SalesFeeDraft[]>([])
 const editorRef = ref<InstanceType<typeof SalesOrderItemsEditor> | null>(null)
@@ -156,8 +160,7 @@ function resetForm() {
   form.recipient = ''
   form.recipientPhone = ''
   form.remark = ''
-  form.paymentMethod = ''
-  form.paidCents = 0
+  form.cashier = emptyCashier()
   items.value = []
   fees.value = []
   selectedLedger.value = null
@@ -172,8 +175,7 @@ function fillForm(source: SalesOrder) {
   form.recipient = source.recipient
   form.recipientPhone = source.recipientPhone
   form.remark = source.remark
-  form.paymentMethod = source.paymentMethod ?? ''
-  form.paidCents = source.paidCents ?? 0
+  form.cashier = { payments: (source.payments ?? []).map(payment => ({ ...payment })), roundOffCents: source.roundOffCents ?? 0 }
   items.value = (source.items ?? []).map(draftFromItem)
   fees.value = (source.fees ?? []).map(feeDraftFrom)
 }
@@ -413,8 +415,7 @@ async function switchToWalkIn() {
   form.recipientPhone = ''
   allLedgersArchived.value = false
   // 收银台回到「未付款」：散客必须收款，但付款方式和金额由用户自己在收银台确认，不替他默认
-  form.paymentMethod = ''
-  form.paidCents = 0
+  form.cashier = emptyCashier()
 }
 
 function switchToCustomer() {
@@ -425,8 +426,7 @@ function switchToCustomer() {
   form.recipient = ''
   form.recipientPhone = ''
   // 收银台回到「未付款」，由开单员按新客户的情况自己决定
-  form.paymentMethod = ''
-  form.paidCents = 0
+  form.cashier = emptyCashier()
   void nextTick(() => ledgerSelectRef.value?.focus())
 }
 
@@ -489,11 +489,11 @@ async function save(silent = false): Promise<boolean> {
     appToast.warn('金额合计不能为负', '费用扣减后超过了货款，请检查费用金额', 3500)
     return false
   }
-  // 散客不建档、记不了欠款，必须当场收款。不替用户默认：收银台点「已付款」，选付款方式、确认实收金额
-  if (isWalkIn.value && draftTotals.value.cents > 0 && !form.paymentMethod) {
+  // 散客不建档、记不了欠款，必须当场收款。不替用户默认：收银台点「已付款」登记收款
+  if (isWalkIn.value && draftTotals.value.cents > 0 && !form.cashier.payments.length) {
     appToast.warn(
       '散客单无法记录欠款',
-      '请在左侧收银台点「已付款」，选择付款方式并确认实收金额后再保存。客户要赊账的话，请切到「客户开单」选客户。',
+      '请在左侧收银台点「已付款」登记收款后再保存。客户要赊账的话，请切到「客户开单」选客户。',
       5000,
     )
     return false
@@ -508,8 +508,8 @@ async function save(silent = false): Promise<boolean> {
       recipient: form.recipient.trim(),
       recipientPhone: form.recipientPhone.trim(),
       remark: form.remark.trim(),
-      paymentMethod: form.paymentMethod,
-      paidCents: form.paymentMethod ? form.paidCents : 0,
+      payments: form.cashier.payments,
+      roundOffCents: form.cashier.payments.length ? form.cashier.roundOffCents : 0,
       items: items.value.map(toItemDto),
       fees: toFeeDtos(fees.value),
     }
@@ -530,7 +530,7 @@ async function save(silent = false): Promise<boolean> {
 
 /** 页头胶囊、「金额合计」下一行用的收银台状态；还没有金额时不显示 */
 const draftPay = computed(() => draftTotals.value.cents > 0
-  ? payStatusView('OUT', form.paymentMethod, form.paidCents, draftTotals.value.cents)
+  ? payStatusView('OUT', form.cashier, draftTotals.value.cents)
   : null)
 /** 收银台浮层摘要：客户 · 地址（散客没有真实地址，只写「散客」） */
 const cashierParty = computed(() => isWalkIn.value
@@ -645,15 +645,17 @@ function askOffsetDebt(target: SalesOrder) {
 }
 
 /** 已过账的未付款单补登「已付款（已退款）」：客户晚点才付款，不用到地址账本记欠款 */
-async function markPaid(target: SalesOrder, payload: { method: string; paidCents: number; paidDate?: string }) {
+async function markPaid(target: SalesOrder, payload: SalesCashierValue & { paidDate?: string }) {
   const isReturn = target.docType === 'RETURN'
   // 烟花从「已付款」按钮升起：登记成功后这个按钮会随状态变化消失，所以先记下位置
   const anchor = document.querySelector('.sd-conn-actions button[aria-haspopup="dialog"]')?.getBoundingClientRect()
   try {
-    order.value = await markSalesOrderPaid(target.id, {
-      paymentMethod: payload.method, paidCents: payload.paidCents, paidDate: payload.paidDate,
-    })
-    appToast.success(isReturn ? '已登记退款' : '已登记付款', `${target.orderNo} · ${payload.method} ${yuan(payload.paidCents)}`, 3000)
+    order.value = await markSalesOrderPaid(target.id, payload)
+    appToast.success(
+      isReturn ? '已登记退款' : '已登记付款',
+      `${target.orderNo} · ${payStatusView(isReturn ? 'RETURN' : 'OUT', payload, target.totalCents).line}`,
+      3000,
+    )
     launchFireworks(anchor ? { x: anchor.left + anchor.width / 2, y: anchor.top + anchor.height / 2 } : undefined)
   } catch (err) {
     appToast.error(isReturn ? '登记退款失败' : '登记付款失败', err)
@@ -874,7 +876,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </div>
         <SalesCashierCard
           v-if="editable"
-          v-model:method="form.paymentMethod" v-model:paid-cents="form.paidCents"
+          v-model="form.cashier"
           :methods="paymentMethods" :total-cents="draftTotals.cents"
           :title="title" :party="cashierParty" :must-pay="isWalkIn"
         />
@@ -1184,7 +1186,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <div class="sd-in-words">{{ draftTotals.cents < 0 ? '费用扣减后超过了货款' : `大写：${rmbUpper(draftTotals.cents)}` }}</div>
               <div v-if="draftPay" class="sd-pay-line" :class="draftPay.paid ? 'is-paid' : 'is-unpaid'">
                 <span>{{ draftPay.line }}</span>
-                <span v-if="draftPay.paid" class="t tnum">{{ yuan(form.paidCents) }}</span>
+                <span v-if="draftPay.paid" class="t tnum">{{ yuan(paidSum(form.cashier.payments)) }}</span>
               </div>
             </div>
           </section>

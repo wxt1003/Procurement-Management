@@ -1,17 +1,22 @@
 /**
- * 收银台：实收 / 实退金额（paid_cents）与「未记账」统计。
+ * 收银台：收款明细（组合支付）、抹零、实收金额与「未记账」统计。
  *
  * 守住的约束：
- * · 没有付款方式 → 实收恒为 0；有付款方式 → 实收 ≥ 0 的整数分，0 合法（整单抹零），多于合计也合法
- * · 选了付款方式没传金额 → 按合计；改单时原来是「整单结清」的，合计变了实收跟着变，否则明细一改就凭空多出差额
- * · 实收少于合计的差额算优惠 / 抹零，不涉及欠款：欠款状态仍是 paid，不进「未记账」
- * · 老单据（有付款方式、还没有实收）启动时按合计回填，只跑一次
+ * · 各笔收款之和 + 抹零 = 单据合计：少收要显式记抹零，不能多收（2026-10-07 用户定）
+ * · 每笔 > 0、同一种方式只记一笔、方式必须在系统设置里；抹零 ≥ 0、不设上限；出库、退货同一套
+ * · 单头 payment_method：一种方式 = 方式名，多种 = 「组合」；paid_cents = 各笔之和
+ * · 老接口（paymentMethod + paidCents）仍可用：没传金额按合计，少于合计的差额记成抹零
+ * · 改单没带收款字段而合计变了：只有一笔的跟着合计走（抹零保留），多笔的退回未付款
+ * · 抹零不涉及欠款：欠款状态仍是 paid，不进「未记账」
+ * · 老单据启动时补一笔明细，差额回填为抹零，只跑一次
  * · 「未记账」= 已过账、没选付款方式、没有关联欠款流水；记过欠款、选了付款方式、草稿、已红冲的都不算
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
+  addPaymentMethod,
+  backfillSalesOrderPayments,
   backfillSalesPaidCents,
   createDebtCustomer,
   createDebtLedger,
@@ -19,9 +24,12 @@ import {
   createGoods,
   createSalesOrder,
   createSalesReturn,
+  updateSalesReturn,
   getDefaultWarehouseId,
+  getPaymentMethodUsage,
   getPaymentMethods,
   getSalesOrder,
+  getSalesOrders,
   getSalesStats,
   markSalesOrderPaid,
   openAppDatabase,
@@ -55,8 +63,8 @@ try {
   const database = db
   const warehouseId = getDefaultWarehouseId(database)
   const today = localToday()
-  const method = getPaymentMethods(database)[0]
-  assert.ok(method, '种子数据里应有付款方式')
+  const [method, method2, method3] = getPaymentMethods(database)
+  assert.ok(method && method2 && method3, '种子数据里应有至少三种付款方式')
 
   const tile = createGoods(database, { code: '84301', brand: '路易多拉', spec: '400*800', unit: '片', price: 4.6 })
   postStockMovement(database, {
@@ -76,15 +84,63 @@ try {
   assert.equal(draft({ paidCents: 5000 }).paidCents, 0, '没有付款方式时传了金额也不保存')
   const full = draft({ paymentMethod: method })
   assert.equal(full.paidCents, 60000, '选了付款方式没传金额：按合计')
-  assert.equal(draft({ paymentMethod: method, paidCents: 59600 }).paidCents, 59600, '少收 ¥4：差额算优惠')
-  assert.equal(draft({ paymentMethod: method, paidCents: 0 }).paidCents, 0, '实收 0 合法（整单抹零）')
-  assert.equal(draft({ paymentMethod: method, paidCents: 65000 }).paidCents, 65000, '多收也合法，按实收记录')
+  assert.deepEqual(full.payments, [{ method, amountCents: 60000 }], '老接口也写一笔收款明细')
+  assert.equal(full.roundOffCents, 0)
+  const legacyShort = draft({ paymentMethod: method, paidCents: 59600 })
+  assert.equal(legacyShort.paidCents, 59600, '老接口少收 ¥4')
+  assert.equal(legacyShort.roundOffCents, 400, '老接口的差额记成抹零')
+  expectError(() => draft({ paymentMethod: method, paidCents: 0 }), '要大于 0', '实收 0 不再合法（整单抹零就没有收款了）')
+  expectError(() => draft({ paymentMethod: method, paidCents: 65000 }), '不能多收', '多收被拒')
   assert.equal(draft({ paymentMethod: method, paidCents: 59999.6 }).paidCents, 60000, '金额取整到分')
   expectError(() => draft({ paymentMethod: method, paidCents: -1 }), '不能为负数', '负的实收被拒')
   expectError(() => draft({ paymentMethod: method, paidCents: 'abc' }), '不能为负数', '非数字被拒')
   expectError(() => draft({ paymentMethod: '不存在的方式', paidCents: 100 }), '不存在', '未知付款方式照旧被拒')
 
-  /* ── 2. 改单：整单结清的跟着合计走，抹零过的保持原样 ───────── */
+  /* ── 1b. 组合支付 + 抹零 ─────────────────────────────────── */
+  const combo = draft({
+    payments: [{ method, amountCents: 30000 }, { method: method2, amountCents: 29950 }],
+    roundOffCents: 50,
+  })
+  assert.equal(combo.paymentMethod, '组合', '多种方式：单头记「组合」')
+  assert.deepEqual(combo.paymentMethods, [method, method2], '按录入顺序')
+  assert.deepEqual(combo.payments, [{ method, amountCents: 30000 }, { method: method2, amountCents: 29950 }])
+  assert.equal(combo.paidCents, 59950, '实收 = 各笔之和')
+  assert.equal(combo.roundOffCents, 50)
+  const listed = getSalesOrders(database, { search: '', docType: 'OUT' }) as Array<{ id: number; paymentMethods: string[] }>
+  assert.deepEqual(listed.find(row => row.id === combo.id)?.paymentMethods, [method, method2], '列表也带用到的方式')
+  const single = draft({ payments: [{ method: method2, amountCents: 60000 }] })
+  assert.equal(single.paymentMethod, method2, '一种方式：单头记方式名')
+  assert.equal(draft({ payments: [{ method, amountCents: 10000 }], roundOffCents: 50000 }).roundOffCents, 50000, '抹零不设上限')
+  expectError(() => draft({ payments: [{ method, amountCents: 30000 }, { method: method2, amountCents: 29950 }] }),
+    '还差 ¥0.50', '没收齐、也没记抹零被拒')
+  expectError(() => draft({ payments: [{ method, amountCents: 30000 }, { method: method2, amountCents: 30001 }] }),
+    '不能多收', '超过合计被拒')
+  expectError(() => draft({ payments: [{ method, amountCents: 59000 }], roundOffCents: 1001 }), '不能多收', '抹零记多了也算超出')
+  expectError(() => draft({ payments: [{ method, amountCents: 30000 }, { method, amountCents: 30000 }] }),
+    '只能记一笔', '同一种方式记两笔被拒')
+  expectError(() => draft({ payments: [{ method, amountCents: 60000 }, { method: method2, amountCents: 0 }] }),
+    '要大于 0', '金额为 0 的一笔被拒')
+  expectError(() => draft({ payments: [{ method, amountCents: 60100 }], roundOffCents: -100 }), '不能为负数', '负的抹零被拒')
+  expectError(() => draft({ payments: [{ method: '不存在的方式', amountCents: 60000 }] }), '不存在', '未知方式被拒')
+  expectError(() => draft({ payments: 'x' }), '格式无效', 'payments 不是数组被拒')
+  const unpaidByEmpty = draft({ payments: [], roundOffCents: 300 })
+  assert.equal(unpaidByEmpty.paymentMethod, '', '空数组 = 未付款')
+  assert.equal(unpaidByEmpty.roundOffCents, 0, '未付款时抹零恒为 0')
+  assert.deepEqual(unpaidByEmpty.payments, [])
+
+  // 改单没带收款字段、合计变了：多笔的退回未付款
+  const comboReset = updateSalesOrder(database, combo.id, {
+    items: [{ goodsId: tile.id, colorCode: '2605', qty: 150, priceCents: 600 }],
+  })
+  assert.equal(comboReset.paymentMethod, '', '多笔：不知道改哪一笔，退回未付款')
+  assert.deepEqual(comboReset.payments, [])
+  assert.equal(comboReset.roundOffCents, 0)
+  // 合计没变：原样保留
+  const comboKept = draft({ payments: [{ method, amountCents: 30000 }, { method: method2, amountCents: 30000 }] })
+  const comboSame = updateSalesOrder(database, comboKept.id, { remark: '只改备注' })
+  assert.equal(comboSame.payments?.length, 2, '合计没变，收款明细不动')
+
+  /* ── 2. 改单：只有一笔的跟着合计走 ─────────────────────────── */
   const followed = updateSalesOrder(database, full.id, {
     items: [{ goodsId: tile.id, colorCode: '2605', qty: 150, priceCents: 600 }],
   })
@@ -95,10 +151,12 @@ try {
   const kept = updateSalesOrder(database, rounded.id, {
     items: [{ goodsId: tile.id, colorCode: '2605', qty: 150, priceCents: 600 }],
   })
-  assert.equal(kept.paidCents, 59600, '原来就抹过零：不动它')
+  assert.equal(kept.roundOffCents, 400, '抹零保留')
+  assert.equal(kept.paidCents, 89600, '只有一笔：这一笔 = 新合计 − 抹零')
 
   const edited = updateSalesOrder(database, rounded.id, { paymentMethod: method, paidCents: 88800 })
   assert.equal(edited.paidCents, 88800, '重新登记金额')
+  assert.equal(edited.roundOffCents, 1200)
 
   const cleared = updateSalesOrder(database, rounded.id, { paymentMethod: '' })
   assert.equal(cleared.paymentMethod, '')
@@ -121,6 +179,14 @@ try {
     lines: [{ goodsId: tile.id, colorCode: '2605', qty: 10, priceCents: 600 }],
   })
   assert.equal(retNoAmount.paidCents, 6000, '退货单没传金额：按合计')
+  const retCombo = updateSalesReturn(database, retNoAmount.id, {
+    payments: [{ method, amountCents: 4000 }, { method: method3, amountCents: 1990 }],
+    roundOffCents: 10,
+  })
+  assert.equal(retCombo.paymentMethod, '组合', '退货单也能组合退款')
+  assert.equal(retCombo.roundOffCents, 10, '退货单也能抹零')
+  expectError(() => updateSalesReturn(database, retNoAmount.id, { payments: [{ method, amountCents: 5000 }] }),
+    '没退齐', '退货单同样要退齐')
 
   /* ── 4. 欠款状态：差额不会变成欠款，也不进「未记账」 ──────── */
   const paidOrder = postSalesOrder(database, draft({ paymentMethod: method, paidCents: 59600 }).id).order
@@ -217,6 +283,53 @@ try {
   const refunded = markSalesOrderPaid(database, lateReturn.id, { paymentMethod: method })
   assert.equal(refunded.debtState, 'paid', '退货单也能补登已退款')
   assert.equal(refunded.paidCents, 1800)
+
+  /* ── 8. 补登也能组合支付 + 抹零；不完整的补登不留半截 ─────── */
+  const lateCombo = postSalesOrder(database, draft({}, 20).id).order // ¥120.00
+  expectError(() => markSalesOrderPaid(database, lateCombo.id, { payments: [] }), '请选择付款方式', '补登不能是空的')
+  expectError(() => markSalesOrderPaid(database, lateCombo.id, {
+    payments: [{ method, amountCents: 5000 }, { method: method2, amountCents: 5000 }], paidDate: '2026-09-21',
+  }), '还差 ¥20.00', '补登同样要收齐')
+  const afterFail = getSalesOrder(database, lateCombo.id)
+  assert.equal(afterFail.paymentMethod, '', '校验失败不留半截')
+  assert.equal(afterFail.paidDate, '')
+  const lateSettled = markSalesOrderPaid(database, lateCombo.id, {
+    payments: [{ method, amountCents: 5000 }, { method: method2, amountCents: 6950 }], roundOffCents: 50, paidDate: '2026-09-21',
+  }, 1)
+  assert.equal(lateSettled.paymentMethod, '组合')
+  assert.equal(lateSettled.payments?.length, 2)
+  assert.equal(lateSettled.roundOffCents, 50)
+  assert.equal(lateSettled.paidDate, '2026-09-21')
+  assert.equal(lateSettled.debtState, 'paid')
+
+  /* ── 9. 过账时收款明细随单留下 ─────────────────────────── */
+  const postedCombo = postSalesOrder(database, draft({
+    payments: [{ method: method2, amountCents: 50000 }, { method, amountCents: 9990 }], roundOffCents: 10,
+  }).id).order
+  assert.deepEqual(postedCombo.payments, [{ method: method2, amountCents: 50000 }, { method, amountCents: 9990 }])
+  assert.equal(postedCombo.paidDate, today, '过账时记付款日期')
+  assert.equal(postedCombo.debtState, 'paid', '抹零不涉及欠款')
+
+  /* ── 10. 付款方式被组合支付用到了，就不能删 ───────────────── */
+  addPaymentMethod(database, '只在组合里用')
+  assert.equal(getPaymentMethodUsage(database, '只在组合里用').inUse, false)
+  draft({ payments: [{ method, amountCents: 50000 }, { method: '只在组合里用', amountCents: 10000 }] })
+  assert.equal(getPaymentMethodUsage(database, '只在组合里用').inUse, true, '组合支付里的第二种方式也算在用')
+
+  /* ── 11. 老单据补收款明细：只跑一次，差额记抹零 ─────────────── */
+  const oldStyle = draft({ paymentMethod: method, paidCents: 59000 })
+  database.prepare('DELETE FROM sales_order_payments WHERE order_id = ?').run(oldStyle.id)
+  database.prepare('UPDATE sales_orders SET round_off_cents = 0 WHERE id = ?').run(oldStyle.id)
+  database.prepare("DELETE FROM app_settings WHERE key = 'sales_order_payments_backfilled'").run()
+  backfillSalesOrderPayments(database)
+  const migrated = getSalesOrder(database, oldStyle.id)
+  assert.deepEqual(migrated.payments, [{ method, amountCents: 59000 }], '老单据补一笔明细')
+  assert.equal(migrated.roundOffCents, 1000, '老规则下的差额回填为抹零')
+  assert.equal(getSalesOrder(database, combo.id).payments?.length, 0, '已有明细的单不动（combo 已退回未付款）')
+  assert.equal(getSalesOrder(database, comboKept.id).payments?.length, 2, '已有明细的单不重复插入')
+  database.prepare('DELETE FROM sales_order_payments WHERE order_id = ?').run(oldStyle.id)
+  backfillSalesOrderPayments(database)
+  assert.equal(getSalesOrder(database, oldStyle.id).payments?.length, 0, '标记已置，不再重复回填')
 
   console.log('收银台实收金额与未记账统计测试通过')
 } finally {
