@@ -105,6 +105,7 @@ declare module 'vue' {
     SalesPayPopover: typeof import('./components/sales/SalesPayPopover.vue')['default']
     SalesPrintSheet: typeof import('./components/print/SalesPrintSheet.vue')['default']
     SalesStatusDot: typeof import('./components/sales/SalesStatusDot.vue')['default']
+    SalesWalkInTag: typeof import('./components/sales/SalesWalkInTag.vue')['default']
     SearchBox: typeof import('./components/common/SearchBox.vue')['default']
     SecurityCodeSection: typeof import('./components/settings/SecurityCodeSection.vue')['default']
     StatusPill: typeof import('./components/common/StatusPill.vue')['default']

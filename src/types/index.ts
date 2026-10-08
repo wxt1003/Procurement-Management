@@ -1229,6 +1229,8 @@ export interface SalesOrderItem {
   sourceItemId: number
   /** 商品当前绑定的规格 id（0 = 跟随尺寸默认），打印折合用；只有详情带 */
   specId?: number
+  /** 商品档案上的规格（不含品牌），折合按它匹配尺寸；只有详情带。spec 是「规格 + 品牌」，匹配不上尺寸 */
+  goodsSpec?: string
   /** 退货行才有：来源原单快照（最近的在前），只用于追溯，不参与可退量 */
   sources?: SalesReturnSource[]
 }
@@ -1272,7 +1274,7 @@ export interface SalesOrder {
   referencingReturns?: Array<{ id: number; orderNo: string; date: string }>
   customerId: number
   customerName: string
-  /** 挂的是系统内置的「散客」：现场结清、不记欠款，打印不带地址 */
+  /** 挂的是系统内置的「散客」：现场结清、不记欠款；送货地址开单时现场填（以前的散客单地址是空的） */
   isWalkIn: boolean
   /** 地址账本。客户由它反查，不由前端指定 */
   ledgerId: number
@@ -1381,6 +1383,8 @@ export interface SalesOrderDto {
   date?: string
   ledgerId?: number
   customerId?: number
+  /** 送货地址，只有散客单传（散客挂内置账本，地址现场填）；普通客户的地址后端取地址账本 */
+  address?: string
   recipient?: string
   recipientPhone?: string
   warehouseId?: number
@@ -1455,6 +1459,8 @@ export interface SalesGoodsOption {
   availableQty: number
   /** 批次当前库位，空串 = 没记过 */
   location: string
+  /** 商品绑定的规格 id（0 = 跟随尺寸默认），开单时显示折合用 */
+  specId?: number
   priceCents: number | null
   priceSource: PriceSource
   priceSourceNote: string
@@ -1482,6 +1488,10 @@ export interface LedgerReturnableLine {
   brand: string
   /** 退回仓库里该批次的库位，没记过是空串 */
   location: string
+  /** 商品当前绑定的规格 id（0 = 跟随尺寸默认），显示折合用 */
+  specId?: number
+  /** 商品档案上的规格（不含品牌），折合按它匹配尺寸 */
+  goodsSpec?: string
   unit: string
   /** 只能退回卖出过的批次 */
   colorCode: string
@@ -1516,6 +1526,8 @@ export interface SalesReturnLineDto {
 
 export interface SalesReturnDto {
   ledgerId: number
+  /** 送货地址，只有散客退货单传（散客挂内置账本，地址现场填）；普通客户的地址后端取地址账本 */
+  address?: string
   date?: string
   /** 选填。95% 的情况是「完工退货」 */
   reason?: string

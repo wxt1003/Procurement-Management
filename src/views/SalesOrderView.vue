@@ -29,6 +29,7 @@ import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import SalesStatusDot from '../components/sales/SalesStatusDot.vue'
 import SalesDebtBadge from '../components/sales/SalesDebtBadge.vue'
+import SalesWalkInTag from '../components/sales/SalesWalkInTag.vue'
 import { getSalesOrdersPaged, getSalesStats } from '../services/salesService'
 import { useCurrentWarehouse } from '../composables/useCurrentWarehouse'
 import { usePagedList } from '../composables/usePagedList'
@@ -365,14 +366,15 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
         </div>
 
         <!-- 销售出库单（含红冲单） -->
-        <table v-else-if="tab === 'out'" class="sk-table sd-table">
+        <table v-else-if="tab === 'out'" class="sk-table sd-table is-out">
           <colgroup>
-            <col style="width: 56px"><col style="width: 224px"><col style="width: 108px"><col><col style="width: 56px"><col style="width: 90px">
+            <!-- 全部定宽：「客户 / 送货地址」不再吃掉所有剩余宽度，宽屏时多出来的按比例分给各列 -->
+            <col style="width: 56px"><col style="width: 224px"><col style="width: 108px"><col style="width: 320px"><col style="width: 120px"><col style="width: 56px"><col style="width: 90px">
             <col style="width: 120px"><col style="width: 112px"><col style="width: 96px"><col style="width: 100px">
           </colgroup>
           <thead>
             <tr>
-              <th class="num">序号</th><th>单号</th><th>日期</th><th>客户 / 送货地址</th><th class="num">行数</th><th class="num">出库量</th>
+              <th class="num">序号</th><th>单号</th><th>日期</th><th>客户 / 送货地址</th><th>联系电话</th><th class="num">行数</th><th class="num">出库量</th>
               <th class="num">金额</th><th>付款状态</th><th>单据状态</th><th>经手人</th>
             </tr>
           </thead>
@@ -390,9 +392,19 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
                 <span v-else class="no-number">—</span>
               </td>
               <td class="tnum muted">{{ order.date }}</td>
-              <td class="ellipsis" :title="order.address">
-                <span class="strong">{{ order.customerName || '—' }}</span><span class="addr">{{ order.address }}</span>
+              <!-- 散客是一类客户不是人名：类型标签 + 开单时填的称呼，有地址再跟在后面 -->
+              <td class="ellipsis" :title="order.address || undefined">
+                <template v-if="order.isWalkIn">
+                  <SalesWalkInTag />
+                  <span v-if="order.recipient" class="walkin-name">{{ order.recipient }}</span>
+                  <span v-else class="walkin-name no-number">未留称呼</span>
+                  <span v-if="order.address" class="addr">{{ order.address }}</span>
+                </template>
+                <template v-else>
+                  <span class="strong">{{ order.customerName || '—' }}</span><span class="addr">{{ order.address }}</span>
+                </template>
               </td>
+              <td class="tnum ellipsis" :title="order.recipientPhone || undefined">{{ order.recipientPhone || '—' }}</td>
               <td class="num">{{ order.itemCount }}</td>
               <template v-if="order.docType === 'REVERSAL'">
                 <td class="num is-back" title="红冲回补库存">+{{ order.totalQty }}</td>
@@ -414,15 +426,15 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
         </table>
 
         <!-- 销售退货单（含冲退货单的红冲单） -->
-        <table v-else class="sk-table sd-table">
+        <table v-else class="sk-table sd-table is-return">
           <colgroup>
-            <col style="width: 56px"><col style="width: 190px"><col style="width: 108px"><col><col style="width: 90px"><col style="width: 190px">
+            <col style="width: 56px"><col style="width: 190px"><col style="width: 108px"><col><col style="width: 120px"><col style="width: 90px"><col style="width: 190px">
             <col style="width: 56px"><col style="width: 80px"><col style="width: 116px"><col style="width: 132px">
             <col style="width: 84px"><col style="width: 100px">
           </colgroup>
           <thead>
             <tr>
-              <th class="num">序号</th><th>单号</th><th>日期</th><th>客户 / 送货地址</th><th>原因</th><th>来源原单</th><th class="num">行数</th>
+              <th class="num">序号</th><th>单号</th><th>日期</th><th>客户 / 送货地址</th><th>联系电话</th><th>原因</th><th>来源原单</th><th class="num">行数</th>
               <th class="num">退货数</th><th class="num">退款金额</th><th>欠款</th><th>状态</th><th>制单人</th>
             </tr>
           </thead>
@@ -440,9 +452,19 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
                 <span v-else class="no-number">—</span>
               </td>
               <td class="tnum muted">{{ order.date }}</td>
-              <td class="ellipsis" :title="order.address">
-                <span class="strong">{{ order.customerName || '—' }}</span><span class="addr">{{ order.address }}</span>
+              <!-- 散客是一类客户不是人名：类型标签 + 开单时填的称呼，有地址再跟在后面 -->
+              <td class="ellipsis" :title="order.address || undefined">
+                <template v-if="order.isWalkIn">
+                  <SalesWalkInTag />
+                  <span v-if="order.recipient" class="walkin-name">{{ order.recipient }}</span>
+                  <span v-else class="walkin-name no-number">未留称呼</span>
+                  <span v-if="order.address" class="addr">{{ order.address }}</span>
+                </template>
+                <template v-else>
+                  <span class="strong">{{ order.customerName || '—' }}</span><span class="addr">{{ order.address }}</span>
+                </template>
               </td>
+              <td class="tnum ellipsis" :title="order.recipientPhone || undefined">{{ order.recipientPhone || '—' }}</td>
               <td class="ellipsis">{{ order.reason || '—' }}</td>
               <!-- 来源原单跨多张时只列第一张，其余折成「等 N 张」，悬停看全部 -->
               <!-- 红冲单的来源原单就是被冲的那张退货单 -->
@@ -489,12 +511,17 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 .sk-chip.is-hoverable .sk-chip-label { text-decoration: underline dotted var(--fui-stroke-2); text-underline-offset: 3px; }
 .sk-chip-icon { align-self: center; color: var(--fui-warning-fg); }
 
-.sd-table { min-width: 1160px; table-layout: fixed; }
+.sd-table { min-width: 1280px; table-layout: fixed; }
+/* 出库单列全部定宽，最小宽度 = 各列之和，窄屏时横向滚动而不是挤压某一列 */
+.sd-table.is-out { min-width: 1402px; }
+/* 退货单多「原因」「来源原单」两列，定宽列加起来就有 1300 多，不放宽的话「客户 / 送货地址」会被挤没 */
+.sd-table.is-return { min-width: 1440px; }
 .sd-table tbody td { height: 40px; overflow: hidden; white-space: nowrap; }
 .sd-table tbody tr.is-muted td { color: var(--fui-text-3); }
 .sd-table tbody tr.is-muted .strong { color: var(--fui-text-2); font-weight: 500; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; }
 .is-back { color: var(--fui-success-fg); }
 .addr { margin-left: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.walkin-name { margin-left: 6px; color: var(--fui-text-1); }
 .no-number { color: var(--fui-text-3); font-weight: 400; font-style: italic; }
 </style>

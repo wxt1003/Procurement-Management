@@ -329,6 +329,9 @@
 .sd-chip.is-tier { border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); }
 .sd-chip.is-manual { border-color: var(--fui-warning-stroke); background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
 .sd-price { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; }
+/* 数量后面的换算规则图标：悬停看规则（useSalesConversion 的 tooltip） */
+.sd-conv-icon { margin-left: 4px; vertical-align: middle; color: var(--fui-text-3); cursor: help; }
+.sd-conv-icon:hover { color: var(--fui-brand); }
 
 .sd-cell-input {
   width: 80px;

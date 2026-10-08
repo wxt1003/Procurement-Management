@@ -21,6 +21,15 @@ export interface SalesDraftItem {
   availableQty: number
   /** 批次当前库位，只展示，不提交——过账时后端自己快照 */
   location: string
+  /** 商品绑定的规格 id（0 = 跟随尺寸默认），只用于显示折合，不提交 */
+  specId: number
+  /** 商品档案上的规格（不含品牌），折合按它匹配尺寸；spec 是「规格 + 品牌」。只展示，不提交 */
+  goodsSpec: string
+}
+
+/** 折合换算要用的那几个字段：按档案规格匹配尺寸（老数据没带就退回 spec） */
+export function conversionRowOf(item: { goodsSpec?: string; spec: string; unit: string; qty: unknown; specId?: number }) {
+  return { spec: item.goodsSpec || item.spec, unit: item.unit, qty: item.qty, specId: item.specId ?? 0 }
 }
 
 export function draftFromItem(item: SalesOrderItem): SalesDraftItem {
@@ -38,6 +47,8 @@ export function draftFromItem(item: SalesOrderItem): SalesDraftItem {
     // 后端只给草稿带可用量；拿不到就用开单量兜住，免得整列标红
     availableQty: item.availableQty ?? item.qty,
     location: item.location,
+    specId: item.specId ?? 0,
+    goodsSpec: item.goodsSpec ?? '',
   }
 }
 

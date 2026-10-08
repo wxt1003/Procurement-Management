@@ -232,6 +232,11 @@ export interface SalesOrderInput extends SalesCashierInput {
   /** 送货地址账本。客户由它反查，传 customerId 只作校验 */
   ledgerId?: unknown
   customerId?: unknown
+  /**
+   * 送货地址，**只有散客单认**：散客挂系统内置账本，地址由开单员现场填。
+   * 普通客户的地址一律取地址账本，传了也不用——欠款按账本记，地址不能和账本对不上。
+   */
+  address?: unknown
   recipient?: unknown
   recipientPhone?: unknown
   warehouseId?: unknown
@@ -257,6 +262,8 @@ export interface SalesReturnLineInput {
 export interface SalesReturnInput extends SalesCashierInput {
   /** 地址账本 id，必填。客户由账本反查 */
   ledgerId?: unknown
+  /** 送货地址，**只有散客退货单认**（散客挂内置账本，地址现场填）；普通客户取地址账本，传了也不用 */
+  address?: unknown
   date?: unknown
   /** 退货原因，选填（完工退货 / 色差 / 破损 / 多发 / 客户取消 / 规格不符） */
   reason?: unknown

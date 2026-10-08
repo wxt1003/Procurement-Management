@@ -25,7 +25,7 @@ const props = withDefaults(defineProps<{
   title?: string
   /** 面板摘要里的客户 · 地址 */
   party?: string
-  /** 散客：必须当场收款（不建档就记不了欠款）。仍可停在「未付款」，但会有提示，保存 / 过账会被拦 */
+  /** 散客：必须当场收款（不建档就记不了欠款）。仍可停在「未付款」，但会有提示：可以存草稿，过账时拦 */
   mustPay?: boolean
 }>(), { docType: 'OUT', title: '', party: '', mustPay: false })
 

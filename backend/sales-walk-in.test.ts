@@ -33,6 +33,7 @@ import {
   searchSalesLedgers,
   updateDebtCustomer,
   updateSalesOrder,
+  updateSalesReturn,
   type AppDatabase,
 } from './db'
 
@@ -104,7 +105,15 @@ try {
   assert.equal(posted.recipient, '路过的王师傅', '收货人是每单自己填的，不进档案')
   assert.equal(posted.debtState, 'paid', '现结的散客单：没有欠款流水，状态是已付清')
 
-  const normalUnpaid = createSalesOrder(database, { date: today, ledgerId: normalLedger.id, items })
+  /* ── 3a. 散客的送货地址现场填，记在单据上 ─────────────────── */
+  assert.equal(unpaid.address, '', '没填地址的散客单：内置账本的占位地址不当真，按空处理')
+  const withAddress = createSalesOrder(database, { date: today, ledgerId: walkIn.id, items, address: '  幸福小区 2 栋 301  ' })
+  assert.equal(withAddress.address, '幸福小区 2 栋 301', '散客单的地址取开单时填的')
+  assert.equal(updateSalesOrder(database, withAddress.id, { remark: '改备注' }).address, '幸福小区 2 栋 301', '不传地址 = 沿用原来的')
+  assert.equal(updateSalesOrder(database, withAddress.id, { address: '幸福小区 5 栋' }).address, '幸福小区 5 栋', '可以改')
+
+  const normalUnpaid = createSalesOrder(database, { date: today, ledgerId: normalLedger.id, items, address: '乱填的地址' })
+  assert.equal(normalUnpaid.address, '城东工地 3 号楼', '普通客户的地址只认地址账本，传了也不用')
   assert.equal(normalUnpaid.isWalkIn, false)
   assert.equal(postSalesOrder(database, normalUnpaid.id).order.status, 'POSTED', '普通客户的未付款单照旧能过账')
 
@@ -124,6 +133,12 @@ try {
   const walkInReturnLines = [{ goodsId: tile.id, colorCode: '2605', qty: 3, priceCents: 600 }]
   const unrefunded = createSalesReturn(database, { date: today, ledgerId: walkIn.id, lines: walkInReturnLines })
   assert.equal(unrefunded.isWalkIn, true, '退货单也带 isWalkIn')
+  // 散客退货的送货地址也是现场填；没填的按空处理，不拿内置账本的占位地址充数
+  assert.equal(unrefunded.address, '', '没填地址的散客退货单地址为空')
+  const addressed = createSalesReturn(database, { date: today, ledgerId: walkIn.id, lines: walkInReturnLines, address: ' 幸福小区 2 栋 301 ' })
+  assert.equal(addressed.address, '幸福小区 2 栋 301', '散客退货单的地址取开单时填的')
+  assert.equal(updateSalesReturn(database, addressed.id, { remark: '改备注' }).address, '幸福小区 2 栋 301', '不传地址 = 沿用原来的')
+  assert.equal(updateSalesReturn(database, addressed.id, { address: '幸福小区 5 栋' }).address, '幸福小区 5 栋', '散客退货单的地址可以改')
   expectError(() => postSalesOrder(database, unrefunded.id), '当场退款', '散客退货没选退款方式不能过账')
   const refunded = createSalesReturn(database, { date: today, ledgerId: walkIn.id, lines: walkInReturnLines, paymentMethod: method })
   assert.equal(postSalesOrder(database, refunded.id).order.status, 'POSTED', '选了已退款可以过账')

@@ -17,7 +17,7 @@
  * · 新建：输入编号回车，从商品库里添加（和开销售单一样在所有商品里找），价格默认取开单取价，可改；
  * · 从散客销售单点「开销售退货」进来：载入那张单开过的编号，累计已售 / 已退仅供参考；
  * 散客没有欠款可冲，
- * 必须当场退款：保存时还是未退款会被拦下并提示，由用户自己到收银台点「已退款」（后端过账时也拦）。
+ * 必须当场退款：未退款可以存草稿；过账时还是未退款会被拦下并提示，由用户自己到收银台点「已退款」（后端过账时也拦）。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -28,7 +28,7 @@ import SalesLedgerSelect from '../components/sales/SalesLedgerSelect.vue'
 import SalesFeeEditor from '../components/sales/SalesFeeEditor.vue'
 import SalesCashierCard from '../components/sales/SalesCashierCard.vue'
 import { paidSum, payStatusView } from '../domain/salesPresentation'
-import { feeDraftFrom, feeErrors, feeTotalCents, toFeeDtos, type SalesFeeDraft } from '../components/sales/salesDraft'
+import { conversionRowOf, feeDraftFrom, feeErrors, feeTotalCents, toFeeDtos, type SalesFeeDraft } from '../components/sales/salesDraft'
 import {
   createSalesReturn,
   getSalesLedger,
@@ -57,7 +57,9 @@ import type {
   SalesOrder,
 } from '../types'
 import SalesGoodsAdvancedSearch from '../components/sales/SalesGoodsAdvancedSearch.vue'
+import SalesWalkInTag from '../components/sales/SalesWalkInTag.vue'
 import { useColorLabel } from '../composables/useColorLabel'
+import { useSalesConversion } from '../composables/useSalesConversion'
 
 const { colorLabel } = useColorLabel()
 
@@ -95,6 +97,9 @@ const saving = ref(false)
 const date = ref(todayIso())
 const reason = ref('完工退货')
 const remark = ref('')
+/** 散客退货单的送货地址（现场填）；普通客户的地址跟着所选地址账本走，不用这个 */
+const walkInAddress = ref('')
+const walkInAddressRef = ref<HTMLInputElement | null>(null)
 /** 收银台：payments 为空 = 未退款；各笔之和 + 抹零 = 退款合计（组合退款 + 抹零，见 SalesPayPopover） */
 const emptyCashier = (): SalesCashierValue => ({ payments: [], roundOffCents: 0 })
 const cashier = ref<SalesCashierValue>(emptyCashier())
@@ -138,7 +143,7 @@ const snapshot = ref('')
 function serialize() {
   return JSON.stringify({
     ledgerId: ledgerId.value, warehouseId: warehouseId.value, date: date.value, reason: reason.value,
-    remark: remark.value, cashier: cashier.value, qty: qtyMap.value, price: priceMap.value, fees: fees.value,
+    remark: remark.value, address: walkInAddress.value, cashier: cashier.value, qty: qtyMap.value, price: priceMap.value, fees: fees.value,
   })
 }
 const dirty = computed(() => snapshot.value !== '' && serialize() !== snapshot.value)
@@ -181,11 +186,13 @@ async function switchToWalkIn() {
   if (!ledger) return
   // 收银台回到「未退款」：散客必须当场退款，但方式和金额由用户自己在收银台确认
   cashier.value = emptyCashier()
+  walkInAddress.value = ''
   await pickLedger(ledger)
 }
 
 function switchToCustomer() {
   if (!isWalkIn.value) return
+  walkInAddress.value = ''
   customerId.value = 0
   ledgerId.value = 0
   selectedLedger.value = null
@@ -252,11 +259,15 @@ function mergeLines(found: ReturnLine[]) {
 
 /** 没有出货记录的行（散客从商品库添加 / 编辑草稿时还原）：累计已售等都是 0，界面显示「—」，不限数量 */
 function freeLine(
-  goods: { goodsId: number; code: string; spec: string; unit: string; colorCode: string; brand?: string; location?: string },
+  goods: {
+    goodsId: number; code: string; spec: string; unit: string; colorCode: string; brand?: string; location?: string
+    specId?: number; goodsSpec?: string
+  },
   priceCents: number,
 ): ReturnLine {
   return {
     goodsId: goods.goodsId, code: goods.code, spec: goods.spec, brand: goods.brand ?? '', location: goods.location ?? '',
+    specId: goods.specId ?? 0, goodsSpec: goods.goodsSpec ?? '',
     unit: goods.unit, colorCode: goods.colorCode,
     soldQty: 0, returnedQty: 0, returnableQty: 0, lastPriceCents: priceCents, lastOrderNo: '', sources: [], free: true,
   }
@@ -326,6 +337,8 @@ async function loadLinesFor(wanted: Array<{ goodsId: number; code: string; color
 async function loadOrderLines(orderId: number) {
   try {
     const source = await getSalesOrder(orderId)
+    // 从散客出库单开退货：送货地址照原单带过来，可以改
+    if (source.isWalkIn && !walkInAddress.value) walkInAddress.value = source.address
     await loadLinesFor(source.items ?? [])
   } catch (err) {
     appToast.error('载入原单商品失败', err)
@@ -476,6 +489,15 @@ function toggleExpand(line: LedgerReturnableLine) {
 }
 
 const lines = computed(() => prepared.value?.lines ?? [])
+
+/* 换算（本次退货后面图标的悬停提示）：按本次退货数量算，key = keyOf(line)；没有换算资料的行是 null，不显示图标 */
+const { conversionOf, conversionTip, totalWeightView } = useSalesConversion()
+/** 统计区的总重量：只算填了本次退货数量的行 */
+const returnWeight = computed(() => totalWeightView(lines.value.map(line => conversionRowOf({ ...line, qty: qtyOf(line) }))))
+const lineConversions = computed(() => new Map(lines.value.map(line => [
+  keyOf(line),
+  conversionOf(conversionRowOf({ ...line, qty: qtyOf(line) })),
+])))
 const errors = computed(() => {
   const list: string[] = []
   for (const line of lines.value) {
@@ -539,19 +561,28 @@ async function onSearchEnter() {
 /** post：保存后去单据页过账；print：过账成功后打印 */
 async function save(post: boolean, print = false) {
   if (!canSave.value) return
-  // 散客没有欠款可冲，必须当场退款。不替用户默认：收银台点「已退款」，选方式、确认实退金额
-  if (isWalkIn.value && totals.value.cents > 0 && !cashier.value.payments.length) {
+  // 散客没有欠款可冲，过账前必须当场退款；只存草稿不拦（先存着、回头再退款）。
+  // 不替用户默认：收银台点「已退款」，选方式、确认实退金额
+  if (post && isWalkIn.value && totals.value.cents > 0 && !cashier.value.payments.length) {
     appToast.warn(
       '散客退货必须退款',
-      '请在左侧收银台点「已退款」，选择退款方式并确认实退金额后再保存。散客不建档，冲减不了欠款。',
+      '请在左侧收银台点「已退款」，选择退款方式并确认实退金额后再过账。也可以先保存草稿，退款后再过账；散客不建档，冲减不了欠款。',
       5000,
     )
+    return
+  }
+  // 散客也要填送货地址：取货、以后查退货记录都靠它（散客不建档，地址只记在这张单上）
+  if (isWalkIn.value && !walkInAddress.value.trim()) {
+    appToast.warn('请填写送货地址', '散客退货单也要填送货地址，以后查退货记录要用', 3000)
+    void nextTick(() => walkInAddressRef.value?.focus())
     return
   }
   saving.value = true
   try {
     const payload = {
       date: date.value,
+      // 只有散客单带地址；普通客户的地址后端取地址账本
+      ...(isWalkIn.value ? { address: walkInAddress.value.trim() } : {}),
       reason: reason.value || undefined,
       warehouseId: warehouseId.value || undefined,
       remark: remark.value.trim(),
@@ -613,6 +644,7 @@ async function load() {
       warehouseId.value = order.warehouseId || currentWarehouseId.value
       reason.value = order.reason
       remark.value = order.remark
+      walkInAddress.value = order.isWalkIn ? order.address : ''
       cashier.value = { payments: (order.payments ?? []).map(payment => ({ ...payment })), roundOffCents: order.roundOffCents ?? 0 }
       fees.value = (order.fees ?? []).map(feeDraftFrom)
       if (isWalkIn.value) loadWalkInDraftLines(order)
@@ -624,6 +656,7 @@ async function load() {
       warehouseId.value = currentWarehouseId.value
       reason.value = '完工退货'
       remark.value = ''
+      walkInAddress.value = ''
       cashier.value = emptyCashier()
       fees.value = []
       customerId.value = 0
@@ -802,12 +835,17 @@ onBeforeUnmount(() => {
             <span v-if="isWalkIn" class="sd-desc">零散购买、现场退款：不建档、不冲欠款</span>
           </div>
           <div class="sd-grid">
-            <div v-if="isWalkIn" class="sd-field sd-span-2">
+            <!-- 散客：客户格放类型标签；地址现场填（散客不建档，地址只记在这张单上），排版同客户退货的「客户 | 送货地址」 -->
+            <div v-if="isWalkIn" class="sd-field">
               <label>客户</label>
               <div class="sd-walkin">
-                <b>散客单</b>
-                <span class="sd-desc">散客退货不限制是否买过、不限数量，请核对实物后再填；在下方输入编号，从商品库添加。</span>
+                <SalesWalkInTag />
               </div>
+              <span class="sd-desc">不限是否买过、不限数量，请核对实物；在下方输入编号从商品库添加</span>
+            </div>
+            <div v-if="isWalkIn" class="sd-field">
+              <label>送货地址 <span class="sd-req">*</span></label>
+              <input ref="walkInAddressRef" v-model="walkInAddress" class="sd-input" maxlength="100" placeholder="送货地址">
             </div>
             <div v-if="!isWalkIn" class="sd-field">
               <!-- 0 = 未选。下拉只把 null / 空串当「没选」，直接传 0 会显示成「0」 -->
@@ -931,7 +969,8 @@ onBeforeUnmount(() => {
           <div class="sd-table-scroll"><table class="sd-table">
             <colgroup>
               <col style="width: 44px"><col style="width: 132px"><col><col style="width: 56px"><col style="width: 76px"><col style="width: 76px">
-              <col style="width: 56px"><col style="width: 64px"><col style="width: 150px"><col style="width: 176px"><col style="width: 100px"><col style="width: 44px">
+              <!-- 本次退货列多留一个换算图标的位置 -->
+              <col style="width: 56px"><col style="width: 64px"><col style="width: 168px"><col style="width: 176px"><col style="width: 100px"><col style="width: 44px">
             </colgroup>
             <thead>
               <tr>
@@ -975,6 +1014,10 @@ onBeforeUnmount(() => {
                       @keydown.enter.prevent="focusPrice(line)"
                     >
                     <span class="muted unit">{{ line.unit }}</span>
+                    <FluentIcon
+                      v-if="lineConversions.get(keyOf(line))" v-tooltip.top="conversionTip(lineConversions.get(keyOf(line)) ?? null, qtyOf(line) > 0)"
+                      name="info" :size="14" class="sd-conv-icon"
+                    />
                   </td>
                   <td class="num">
                     <span class="sd-price">
@@ -1025,6 +1068,7 @@ onBeforeUnmount(() => {
           <div>
             <div class="sd-t-row"><span>退货行数</span><span class="val">{{ totals.count }}</span></div>
             <div class="sd-t-row"><span>退货数量</span><span class="val is-back">+{{ totals.qty }}</span></div>
+            <div class="sd-t-row" :title="returnWeight.title || undefined"><span>总重量</span><span class="val">{{ returnWeight.text }}</span></div>
           </div>
           <div>
             <div class="sd-t-row"><span>货款退款</span><span class="val">−¥{{ formatMoney(totals.goodsCents / 100) }}</span></div>

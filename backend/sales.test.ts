@@ -148,6 +148,11 @@ try {
   assert.equal(draft.totalQty, 150)
   assert.equal(draft.items?.[1].colorCode, 'DF', '色号留空应归一到哨兵批次')
   assert.equal(draft.items?.[0].availableQty, 500, '草稿应带出当前可用库存')
+  // 折合按档案规格匹配尺寸：spec 是「规格 + 品牌」，goodsSpec 才是不含品牌的那个
+  const detail = getSalesOrder(database, draft.id)
+  assert.equal(detail.items?.[0].spec, '400*800 路易多拉', '明细 spec 是规格 + 品牌')
+  assert.equal(detail.items?.[0].goodsSpec, '400*800', '详情带出不含品牌的档案规格')
+  assert.equal(detail.items?.[0].specId, 0, '没绑规格 = 跟随尺寸默认')
 
   expectError(() => createSalesOrder(database, {
     ledgerId: tangLedger.id, customerId: liCustomer.id, items: [{ goodsId: tileA.id, qty: 1 }],
@@ -357,6 +362,7 @@ try {
   assert.equal(options.length >= 1, true)
   assert.equal(options[0].code, '84301')
   assert.equal(options[0].priceSource, 'TIER', '搜索结果应带上取价来源')
+  assert.equal(options[0].specId, 0, '搜索结果带上绑定的规格 id（开单时显示折合）')
   assert.equal(searchSalesGoods(database, '', liCustomer.id).length, 0, '空关键字不该返回全表')
   // 高级搜索：不填编号也能按别的条件查；条件取交集；一个条件都没填仍不返回全表
   const bySpec = searchSalesGoods(database, '', liCustomer.id, warehouseId, { spec: options[0].spec })

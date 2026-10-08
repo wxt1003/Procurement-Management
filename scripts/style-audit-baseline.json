@@ -76,9 +76,6 @@
     "spacing": 1,
     "color": 3
   },
-  "src/components/customer/QuickCustomerDialog.vue": {
-    "spacing": 2
-  },
   "src/components/debt/CustomerDetailDrawer.vue": {
     "spacing": 15,
     "font-weight": 4

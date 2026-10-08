@@ -15,7 +15,7 @@
  *
  * 散客（零散购买、现场结清）：新建单据时客户行上方有「客户开单 | 散客」开关。散客不建档，
  * 单据挂系统内置的「散客」地址账本；收银台和普通单一样默认「未付款」，但散客必须收款：
- * 保存时还是未付款会被拦下并提示，由用户自己到收银台点「已付款」、选付款方式和实收金额（后端过账时也拦）。
+ * 未付款可以存草稿；过账时还是未付款会被拦下并提示，由用户自己到收银台点「已付款」、选付款方式和实收金额（后端过账时也拦）。
  * 发现是常客时切回「客户开单」选客户，或点「新建客户」现场建档。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
@@ -30,14 +30,16 @@ import SalesLedgerSelect from '../components/sales/SalesLedgerSelect.vue'
 import SalesOrderItemsEditor from '../components/sales/SalesOrderItemsEditor.vue'
 import SalesFeeEditor from '../components/sales/SalesFeeEditor.vue'
 import SalesCashierCard from '../components/sales/SalesCashierCard.vue'
+import SalesWalkInTag from '../components/sales/SalesWalkInTag.vue'
 import QuickCustomerDialog from '../components/customer/QuickCustomerDialog.vue'
 import ReversalConfirmModal from '../components/common/ReversalConfirmModal.vue'
 import SalesPrintSheet from '../components/print/SalesPrintSheet.vue'
 import { useDocPrint } from '../composables/useDocPrint'
 import {
-  draftFromItem, feeDraftFrom, feeErrors, feeTotalCents, lineCents, toFeeDtos, toItemDto,
+  conversionRowOf, draftFromItem, feeDraftFrom, feeErrors, feeTotalCents, lineCents, toFeeDtos, toItemDto,
   type SalesDraftItem, type SalesFeeDraft,
 } from '../components/sales/salesDraft'
+import { useSalesConversion } from '../composables/useSalesConversion'
 import {
   createSalesOrder,
   deleteSalesOrder,
@@ -76,6 +78,15 @@ import { useColorLabel } from '../composables/useColorLabel'
 
 const { colorLabel } = useColorLabel()
 
+/* 查看态明细的换算（数量后面图标的悬停提示）：key = 明细行 id；没有换算资料的行是 null，不显示图标 */
+const { conversionOf, conversionTip, totalWeightView } = useSalesConversion()
+const itemConversions = computed(() => new Map(
+  (order.value?.items ?? []).map(item => [item.id, conversionOf(conversionRowOf(item))]),
+))
+/** 左下角统计区的总重量：编辑态按界面上的明细算（改数量跟着变），查看态按单据明细算 */
+const draftWeight = computed(() => totalWeightView(items.value.map(conversionRowOf)))
+const orderWeight = computed(() => totalWeightView((order.value?.items ?? []).map(conversionRowOf)))
+
 const route = useRoute()
 const router = useRouter()
 const appToast = useAppToast()
@@ -93,6 +104,7 @@ const customers = ref<Customer[]>([])
 /** 选中的送货地址。地址账本有几百上千个，不整表加载：下拉里边搜边取，这里只留选中的这一个 */
 const selectedLedger = ref<SalesLedgerOption | null>(null)
 const ledgerSelectRef = ref<InstanceType<typeof SalesLedgerSelect> | null>(null)
+const walkInAddressRef = ref<HTMLInputElement | null>(null)
 /** 客户、负库存策略、付款方式这些只在进页面时取一次 */
 let bootstrapped = false
 /** 系统内置的「散客」地址账本。取不到（接口失败）就不显示散客开关 */
@@ -106,6 +118,8 @@ const form = reactive({
   customerId: 0,
   ledgerId: 0,
   warehouseId: 0,
+  /** 散客单的送货地址（现场填）；普通客户的地址跟着所选地址账本走，不用这个 */
+  address: '',
   recipient: '',
   recipientPhone: '',
   remark: '',
@@ -157,6 +171,7 @@ function resetForm() {
   form.customerId = 0
   form.ledgerId = 0
   form.warehouseId = currentWarehouseId.value
+  form.address = ''
   form.recipient = ''
   form.recipientPhone = ''
   form.remark = ''
@@ -172,6 +187,7 @@ function fillForm(source: SalesOrder) {
   form.customerId = source.customerId
   form.ledgerId = source.ledgerId
   form.warehouseId = source.warehouseId
+  form.address = source.isWalkIn ? source.address : ''
   form.recipient = source.recipient
   form.recipientPhone = source.recipientPhone
   form.remark = source.remark
@@ -410,7 +426,8 @@ async function switchToWalkIn() {
   selectedLedger.value = ledger
   form.customerId = ledger.customerId
   form.ledgerId = ledger.id
-  // 收货人、电话是每张散客单自己填的，不沿用上一个客户的
+  // 地址、收货人、电话是每张散客单自己填的，不沿用上一个客户的
+  form.address = ''
   form.recipient = ''
   form.recipientPhone = ''
   allLedgersArchived.value = false
@@ -423,6 +440,7 @@ function switchToCustomer() {
   selectedLedger.value = null
   form.customerId = 0
   form.ledgerId = 0
+  form.address = ''
   form.recipient = ''
   form.recipientPhone = ''
   // 收银台回到「未付款」，由开单员按新客户的情况自己决定
@@ -480,6 +498,12 @@ async function save(silent = false): Promise<boolean> {
     appToast.warn('请选择送货地址', '单据挂的是地址账本，欠款按地址记', 3000)
     return false
   }
+  // 散客也要填送货地址：送货、以后查出货记录都靠它（散客不建档，地址只记在这张单上）
+  if (isWalkIn.value && !form.address.trim()) {
+    appToast.warn('请填写送货地址', '散客单也要填送货地址，送货和以后查出货记录都要用', 3000)
+    void nextTick(() => walkInAddressRef.value?.focus())
+    return false
+  }
   const feeProblems = feeErrors(fees.value)
   if (feeProblems.length) {
     appToast.warn('单据费用没填完整', feeProblems.join('；'), 4000)
@@ -489,21 +513,15 @@ async function save(silent = false): Promise<boolean> {
     appToast.warn('金额合计不能为负', '费用扣减后超过了货款，请检查费用金额', 3500)
     return false
   }
-  // 散客不建档、记不了欠款，必须当场收款。不替用户默认：收银台点「已付款」登记收款
-  if (isWalkIn.value && draftTotals.value.cents > 0 && !form.cashier.payments.length) {
-    appToast.warn(
-      '散客单无法记录欠款',
-      '请在左侧收银台点「已付款」登记收款后再保存。客户要赊账的话，请切到「客户开单」选客户。',
-      5000,
-    )
-    return false
-  }
+  // 散客未付款也能存草稿（先存着、回头再收款）；「必须当场收款」只在过账时拦，见 confirmPost
   saving.value = true
   try {
     const dto = {
       date: form.date,
       customerId: form.customerId,
       ledgerId: form.ledgerId,
+      // 只有散客单带地址；普通客户的地址后端取地址账本
+      ...(isWalkIn.value ? { address: form.address.trim() } : {}),
       warehouseId: form.warehouseId,
       recipient: form.recipient.trim(),
       recipientPhone: form.recipientPhone.trim(),
@@ -559,11 +577,29 @@ async function confirmPost(print = false) {
       )
       return
     }
+    // 散客不建档、记不了欠款，过账前必须当场收款（后端过账时也拦）。不替用户默认：收银台点「已付款」登记收款
+    if (isWalkIn.value && draftTotals.value.cents > 0 && !form.cashier.payments.length) {
+      appToast.warn(
+        '散客单无法记录欠款',
+        '请在左侧收银台点「已付款」登记收款后再过账。也可以先保存草稿，收款后再过账；客户要赊账的话，请切到「客户开单」选客户。',
+        5000,
+      )
+      return
+    }
     // 先存再过账：过账的是库里的那张单，不是界面上还没保存的修改
     if ((dirty.value || !order.value) && !(await save(true))) return
   }
   const target = order.value
   if (!target) return
+  // 散客退货草稿可以未退款存着，但过账前必须退款（后端也拦）。本页不能改收银台，去「编辑」里登记
+  if (isReturn && target.isWalkIn && target.totalCents > 0 && !target.paymentMethod) {
+    appToast.warn(
+      '散客退货必须退款',
+      '这张草稿还未退款：请点「编辑」，在左侧收银台点「已退款」登记退款后再过账。散客不建档，冲减不了欠款。',
+      5000,
+    )
+    return
+  }
   // 已付款（已退款）直接过账，不弹确认；只有库存会转负时仍要先提醒一次
   const unpaid = !target.paymentMethod
   const overStock = !isReturn && overLines.value.length > 0
@@ -662,10 +698,14 @@ async function markPaid(target: SalesOrder, payload: SalesCashierValue & { paidD
   }
 }
 
+/**
+ * 记账日期 = 点「记入欠款账本 / 冲减欠款」的当天，不是单据日期：地址账本时间线按真实发生记账的日子排，
+ * 单据是哪天开的看单号就知道（流水和单据按单号对应，不靠日期）。
+ */
 async function writeDebt(target: SalesOrder, amount: number, remark: string) {
   try {
     await createDebtTransaction({
-      ledgerId: target.ledgerId, type: 'DEBT', amount, date: target.date, orderNo: target.orderNo, remark,
+      ledgerId: target.ledgerId, type: 'DEBT', amount, date: todayIso(), orderNo: target.orderNo, remark,
     })
     appToast.success(amount > 0 ? '已记入欠款' : '已冲减欠款', `${target.customerName} ${yuan(Math.round(amount * 100))}`, 3000)
     if (order.value?.id === target.id) order.value = await getSalesOrder(target.id)
@@ -1106,12 +1146,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </button>
             </div>
             <div class="sd-grid">
-              <div v-if="isWalkIn" class="sd-field sd-span-2">
+              <!-- 散客：客户格放类型标签；地址现场填（散客不建档，地址只记在这张单上），排版同客户开单的「客户 | 送货地址」 -->
+              <div v-if="isWalkIn" class="sd-field">
                 <label>客户</label>
                 <div class="sd-walkin">
-                  <b>散客单</b>
-                  <span class="sd-desc">散客查询出货记录只能通过联系人、电话等信息查询，注意请完善相关信息。</span>
+                  <SalesWalkInTag />
                 </div>
+                <span class="sd-desc">不建档，以后查出货记录靠称呼、电话、地址，请填完整</span>
+              </div>
+              <div v-if="isWalkIn" class="sd-field">
+                <label>送货地址 <span class="sd-req">*</span></label>
+                <input ref="walkInAddressRef" v-model="form.address" class="sd-input" maxlength="100" placeholder="送货地址">
               </div>
               <div v-if="!isWalkIn" class="sd-field">
                 <!-- 0 = 未选。下拉只把 null / 空串当「没选」，直接传 0 会显示成「0」 -->
@@ -1175,6 +1220,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <div>
               <div class="sd-t-row"><span>行数</span><span class="val">{{ items.length }}</span></div>
               <div class="sd-t-row"><span>数量合计</span><span class="val">{{ draftTotals.qty }}</span></div>
+              <div class="sd-t-row" :title="draftWeight.title || undefined"><span>总重量</span><span class="val">{{ draftWeight.text }}</span></div>
             </div>
             <div>
               <div class="sd-t-row"><span>货款</span><span class="val">{{ yuan(draftTotals.goodsCents) }}</span></div>
@@ -1198,10 +1244,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <div class="sd-sec-head"><span>客户信息</span></div>
           <section class="sd-body">
             <div class="sd-grid">
-              <div class="sd-field"><label>客户</label><div class="sd-val">{{ order.customerName || '—' }}</div></div>
-              <div class="sd-field"><label>送货地址</label><div class="sd-val">{{ order.isWalkIn ? '—' : order.address || '—' }}</div></div>
+              <div class="sd-field">
+                <label>客户</label>
+                <div class="sd-val"><SalesWalkInTag v-if="order.isWalkIn" /><template v-else>{{ order.customerName || '—' }}</template></div>
+              </div>
+              <div class="sd-field"><label>送货地址</label><div class="sd-val">{{ order.address || '—' }}</div></div>
               <div class="sd-field"><label>日期</label><div class="sd-val tnum">{{ order.date }}</div></div>
-              <div class="sd-field"><label>收货人</label><div class="sd-val">{{ order.recipient || '—' }}</div></div>
+              <div class="sd-field"><label>{{ order.isWalkIn ? '收货人 / 称呼' : '收货人' }}</label><div class="sd-val">{{ order.recipient || '—' }}</div></div>
               <div class="sd-field"><label>联系电话</label><div class="sd-val tnum">{{ order.recipientPhone || '—' }}</div></div>
               <div class="sd-field">
                 <label>{{ order.docType === 'OUT' ? '出库仓库' : '入库仓库' }}</label>
@@ -1227,8 +1276,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </div>
             <div class="sd-table-scroll"><table class="sd-table">
               <colgroup>
+                <!-- 出库量、单价一般不超过 4 位数，列收窄，省下的给「规格 / 品牌」；出库量多留一个换算图标的位置 -->
                 <col style="width: 40px"><col style="width: 92px"><col><col style="width: 56px"><col style="width: 76px">
-                <col style="width: 96px"><col style="width: 150px"><col style="width: 100px"><col style="width: 140px">
+                <col style="width: 104px"><col style="width: 100px"><col style="width: 100px"><col style="width: 140px">
               </colgroup>
               <thead>
                 <tr><th class="num">#</th><th>编号</th><th>规格 / 品牌</th><th>色号</th><th>库位</th><th class="num">出库量</th><th class="num">单价</th><th class="num">金额</th><th>备注</th></tr>
@@ -1243,7 +1293,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                     <span v-if="item.location" class="sd-loc">{{ item.location }}</span>
                     <span v-else class="sd-loc-none">未记库位</span>
                   </td>
-                  <td class="num">{{ item.qty }} <span class="muted">{{ item.unit }}</span></td>
+                  <td class="num">
+                    {{ item.qty }} <span class="muted">{{ item.unit }}</span>
+                    <FluentIcon
+                      v-if="itemConversions.get(item.id)" v-tooltip.top="conversionTip(itemConversions.get(item.id) ?? null)"
+                      name="info" :size="14" class="sd-conv-icon"
+                    />
+                  </td>
                   <td class="num">¥{{ formatMoney(item.priceCents / 100) }}</td>
                   <td class="num strong">¥{{ formatMoney(item.amountCents / 100) }}</td>
                   <td class="ellipsis muted" :title="item.remark">{{ item.remark || '' }}</td>
@@ -1261,7 +1317,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <div class="sd-table-scroll"><table class="sd-table">
               <colgroup>
                 <col style="width: 40px"><col style="width: 44px"><col style="width: 100px"><col><col style="width: 64px">
-                <col style="width: 110px"><col style="width: 180px"><col style="width: 120px">
+                <col style="width: 120px"><col style="width: 180px"><col style="width: 120px">
               </colgroup>
               <thead>
                 <tr><th /><th class="num">#</th><th>编号</th><th>规格 / 品牌</th><th>色号</th><th class="num">退货量</th><th class="num">单价</th><th class="num">退款</th></tr>
@@ -1278,7 +1334,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                     <td class="strong tnum">{{ item.code }}</td>
                     <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
                     <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
-                    <td class="num is-back">+{{ item.qty }} <span class="muted">{{ item.unit }}</span></td>
+                    <td class="num is-back">
+                      +{{ item.qty }} <span class="muted">{{ item.unit }}</span>
+                      <FluentIcon
+                        v-if="itemConversions.get(item.id)" v-tooltip.top="conversionTip(itemConversions.get(item.id) ?? null)"
+                        name="info" :size="14" class="sd-conv-icon"
+                      />
+                    </td>
                     <td class="num">¥{{ formatMoney(item.priceCents / 100) }}</td>
                     <td class="num strong">−¥{{ formatMoney(item.amountCents / 100) }}</td>
                   </tr>
@@ -1309,7 +1371,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <div class="sd-table-scroll"><table class="sd-table">
               <colgroup>
                 <col style="width: 48px"><col style="width: 100px"><col><col style="width: 64px">
-                <col style="width: 110px"><col style="width: 120px"><col style="width: 120px">
+                <col style="width: 120px"><col style="width: 120px"><col style="width: 120px">
               </colgroup>
               <thead>
                 <tr><th class="num">#</th><th>编号</th><th>规格 / 品牌</th><th>色号</th><th class="num">{{ reversesReturn ? '扣回量' : '回补量' }}</th><th class="num">单价</th><th class="num">金额</th></tr>
@@ -1320,8 +1382,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   <td class="strong tnum">{{ item.code }}</td>
                   <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
                   <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
-                  <td v-if="reversesReturn" class="num">−{{ item.qty }} <span class="muted">{{ item.unit }}</span></td>
-                  <td v-else class="num is-back">+{{ item.qty }} <span class="muted">{{ item.unit }}</span></td>
+                  <td class="num" :class="{ 'is-back': !reversesReturn }">
+                    {{ reversesReturn ? '−' : '+' }}{{ item.qty }} <span class="muted">{{ item.unit }}</span>
+                    <FluentIcon
+                      v-if="itemConversions.get(item.id)" v-tooltip.top="conversionTip(itemConversions.get(item.id) ?? null)"
+                      name="info" :size="14" class="sd-conv-icon"
+                    />
+                  </td>
                   <td class="num">¥{{ formatMoney(item.priceCents / 100) }}</td>
                   <td class="num">¥{{ formatMoney(item.amountCents / 100) }}</td>
                 </tr>
@@ -1337,6 +1404,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <span>{{ order.docType === 'OUT' ? '出库数量' : order.docType === 'RETURN' ? '退货数量' : '回补数量' }}</span>
                 <span class="val" :class="{ 'is-back': order.docType !== 'OUT' }">{{ order.docType === 'OUT' ? '' : '+' }}{{ order.totalQty }}</span>
               </div>
+              <div class="sd-t-row" :title="orderWeight.title || undefined"><span>总重量</span><span class="val">{{ orderWeight.text }}</span></div>
             </div>
             <div>
               <!-- 货款一直显示；费用逐条列在货款下面，和编辑态同一个位置 -->
@@ -1364,7 +1432,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     </div>
 
     <QuickCustomerDialog
-      :visible="quickVisible" @created="onQuickCreated" @close="quickVisible = false"
+      :visible="quickVisible" allow-deposit-fill @created="onQuickCreated" @close="quickVisible = false"
     />
 
     <!-- 打印版式：屏幕上不显示，打印时才露出来 -->

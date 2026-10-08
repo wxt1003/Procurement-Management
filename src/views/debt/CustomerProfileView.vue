@@ -49,21 +49,21 @@ const loading = ref(false)
 const notFound = ref(false)
 
 const TYPES: Array<{ value: CustomerType; label: string; icon: IconName; hint: string }> = [
-  { value: 'INDIVIDUAL', label: '个人客户', icon: 'person', hint: '包工头/项目经理等个体复购客户' },
   { value: 'RETAIL', label: '零售客户', icon: 'bag', hint: '零售客户，涉及补退货短期无法结清欠款的客户' },
+  { value: 'INDIVIDUAL', label: '个人客户', icon: 'person', hint: '包工头/项目经理等个体复购客户' },
   { value: 'COMPANY', label: '公司客户', icon: 'building', hint: '装饰公司客户' },
 ]
 const typeHint = computed(() => TYPES.find(t => t.value === profile.type)?.hint ?? '')
 
 /* ── 客户资料 ── */
-const profile = reactive({ type: 'INDIVIDUAL' as CustomerType, name: '', phone: '', priceTier: '', remark: '' })
+const profile = reactive({ type: 'RETAIL' as CustomerType, name: '', phone: '', priceTier: '', remark: '' })
 /** 新建模式下可选的首个送货地址 */
 const firstAddress = reactive({ enabled: true, address: '', recipient: '', recipientPhone: '', remark: '' })
 const savingProfile = ref(false)
 const showProfileErrors = ref(false)
 
 function fillProfile(source: Customer | null) {
-  profile.type = source?.type ?? 'INDIVIDUAL'
+  profile.type = source?.type ?? 'RETAIL'
   profile.name = source?.name ?? ''
   profile.phone = source?.phone ?? ''
   profile.priceTier = source?.priceTier ?? ''

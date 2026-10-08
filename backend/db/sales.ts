@@ -40,6 +40,7 @@ import {
 import {
   ensureWalkInCustomer,
   isWalkInCustomerId,
+  WALK_IN_LEDGER_ADDRESS,
 } from './money/debt'
 import { canViewCost } from './permission'
 import { snapshotOrderItemCosts } from './salesCost'
@@ -138,6 +139,11 @@ export interface SalesOrderItem {
   sourceItemId: number
   /** 商品当前绑定的规格 id（0 = 跟随尺寸默认），打印折合用；只有详情带 */
   specId?: number
+  /**
+   * 商品档案上的规格（不含品牌），折合按它匹配尺寸；只有详情带。
+   * spec 是「规格 + 品牌」拼好给人看的，拿它去匹配尺寸永远对不上。
+   */
+  goodsSpec?: string
   /** 退货行才有：来源原单快照（最近的在前），只用于追溯，不参与可退量 */
   sources?: SalesReturnSource[]
 }
@@ -184,7 +190,7 @@ export interface SalesOrder {
   referencingReturns?: Array<{ id: number; orderNo: string; date: string }>
   customerId: number
   customerName: string
-  /** 挂的是系统内置的「散客」档案：现场结清、不记欠款，打印不带地址 */
+  /** 挂的是系统内置的「散客」档案：现场结清、不记欠款；送货地址开单时现场填（以前的散客单地址按空处理） */
   isWalkIn: boolean
   ledgerId: number
   address: string
@@ -404,9 +410,9 @@ export function getSalesOrder(db: AppDatabase, id: number): SalesOrder {
   if (!row) throw createValidationError(`销售单不存在（ID:${id}）`)
 
   const order = rowToOrder(row)
-  // 带出商品当前绑定的规格 id：打印单上的「折合」按它换算，和库存台账同一口径
+  // 带出商品当前绑定的规格 id 和档案规格：「折合」按它们换算，和库存台账同一口径
   const items = (db.prepare(`
-    SELECT i.*, COALESCE(g.spec_id, 0) AS spec_id
+    SELECT i.*, COALESCE(g.spec_id, 0) AS spec_id, COALESCE(g.spec, '') AS goods_spec
     FROM sales_order_items i LEFT JOIN goods g ON g.id = i.goods_id
     WHERE i.order_id = ? ORDER BY i.id
   `).all(id) as Record<string, unknown>[]).map(rowToItem)
@@ -928,6 +934,8 @@ export interface SalesGoodsOption {
   availableQty: number
   /** 批次当前库位，空串 = 没记过 */
   location: string
+  /** 商品绑定的规格 id（0 = 跟随尺寸默认），开单时显示折合用 */
+  specId: number
   priceCents: number | null
   priceSource: PriceSource
   priceSourceNote: string
@@ -1067,7 +1075,7 @@ export function searchSalesGoods(
   if (inStock) where.push('b.qty > 0')
 
   const rows = db.prepare(`
-    SELECT g.id AS goods_id, g.code, g.brand, g.spec, g.unit, COALESCE(s.name, '') AS supplier_name,
+    SELECT g.id AS goods_id, g.code, g.brand, g.spec, g.unit, COALESCE(g.spec_id, 0) AS spec_id, COALESCE(s.name, '') AS supplier_name,
            b.color_code, b.qty, COALESCE(l.location, '') AS location
     FROM goods g
     LEFT JOIN suppliers s ON s.id = g.supplier_id
@@ -1097,6 +1105,7 @@ export function searchSalesGoods(
       colorCode: String(row.color_code ?? '') || normalizeColorCode(''),
       availableQty: roundQty(Number(row.qty ?? 0)),
       location: String(row.location ?? ''),
+      specId: Number(row.spec_id ?? 0),
       priceCents: price.priceCents,
       priceSource: price.source,
       priceSourceNote: price.note,
@@ -1155,12 +1164,20 @@ function normalizeHead(db: AppDatabase, data: SalesOrderInput, before?: Record<s
     throw createValidationError('所选地址不属于该客户，请重新选择')
   }
 
+  // 散客共用一个内置账本，账本上的地址只是占位；送货地址由开单员现场填（没传就沿用单据原来的）
+  const walkIn = isWalkInCustomerId(db, customerId)
+  const address = !walkIn
+    ? String(ledger.address ?? '')
+    : data.address === undefined
+      ? String(before?.address ?? '')
+      : String(data.address ?? '').trim()
+
   return {
     date: normalizeIsoDate(data.date ?? before?.date),
     customerId,
     customerName: String(ledger.customer_name ?? ''),
     ledgerId,
-    address: String(ledger.address ?? ''),
+    address,
     recipient: data.recipient === undefined
       ? String(before?.recipient ?? ledger.recipient ?? '')
       : String(data.recipient ?? '').trim(),
@@ -1351,7 +1368,10 @@ export function rowToOrder(row: Record<string, unknown>): SalesOrder {
     customerName: String(row.customer_name ?? ''),
     isWalkIn: Number(row.is_walk_in ?? 0) === 1,
     ledgerId: Number(row.ledger_id ?? 0),
-    address: String(row.address ?? ''),
+    // 以前的散客单（和散客退货单）地址是内置账本的占位「零售（散客）」，不是真的送货地址，按没填处理
+    address: Number(row.is_walk_in ?? 0) === 1 && String(row.address ?? '') === WALK_IN_LEDGER_ADDRESS
+      ? ''
+      : String(row.address ?? ''),
     recipient: String(row.recipient ?? ''),
     recipientPhone: String(row.recipient_phone ?? ''),
     warehouseId: Number(row.warehouse_id ?? 0),
@@ -1396,5 +1416,6 @@ export function rowToItem(row: Record<string, unknown>): SalesOrderItem {
     remark: String(row.remark ?? ''),
     location: String(row.location ?? ''),
     ...(row.spec_id !== undefined ? { specId: Number(row.spec_id ?? 0) } : {}),
+    ...(row.goods_spec !== undefined ? { goodsSpec: String(row.goods_spec ?? '') } : {}),
   }
 }

@@ -15,6 +15,7 @@ import { copyLabels, useDocPrint } from '../../composables/useDocPrint'
 import { useSpecProfiles } from '../../composables/useSpecProfiles'
 import { formatMoney, rmbUpper } from '../../utils/money'
 import type { SalesOrder, SalesOrderItem } from '../../types'
+import { conversionRowOf } from '../sales/salesDraft'
 import { useColorLabel } from '../../composables/useColorLabel'
 
 const { colorLabel } = useColorLabel()
@@ -35,8 +36,9 @@ const goodsCents = computed(() => props.order.totalCents - props.order.feeCents)
 
 const money = (cents: number) => formatMoney(cents / 100)
 const signed = (cents: number) => `${cents > 0 ? '+' : cents < 0 ? '−' : ''}¥${formatMoney(Math.abs(cents) / 100)}`
+/** 按档案规格匹配尺寸：item.spec 是「规格 + 品牌」，拿它去匹配，有品牌的编号永远算不出折合 */
 function packText(item: SalesOrderItem) {
-  return describeRow({ spec: item.spec, unit: item.unit, specId: item.specId, qty: item.qty })?.boxText ?? ''
+  return describeRow(conversionRowOf(item))?.boxText ?? ''
 }
 
 /** 注意事项按行编号；多联时补一句各联内容一致 */
@@ -79,7 +81,7 @@ const notes = computed(() => {
             <span>日期：<span class="dp-num">{{ order.date }}</span></span>
           </div>
           <!-- 散客是系统内置的共用地址，没有真实地址可印；空一格保持两列对齐 -->
-          <div class="dp-kv"><span v-if="!order.isWalkIn">送货地址：{{ order.address || '—' }}</span></div>
+          <div class="dp-kv"><span v-if="!order.isWalkIn || order.address">送货地址：{{ order.address || '—' }}</span></div>
           <div class="dp-kv dp-right">
             <span>收货人：{{ order.recipient || '—' }}</span>
             <span>经手人：{{ order.createdByName || '—' }}</span>

@@ -89,6 +89,10 @@ export interface LedgerReturnableLine {
   brand: string
   /** 该批次在 warehouseId 仓库里的库位，没记过是空串 */
   location: string
+  /** 商品当前绑定的规格 id（0 = 跟随尺寸默认），显示折合用 */
+  specId: number
+  /** 商品档案上的规格（不含品牌），折合按它匹配尺寸；spec 是出库行上「规格 + 品牌」的快照 */
+  goodsSpec: string
   goodsId: number
   code: string
   spec: string
@@ -164,6 +168,8 @@ export function prepareLedgerReturn(
         spec: String(row.spec ?? ''),
         brand: '',
         location: '',
+        specId: 0,
+        goodsSpec: '',
         unit: String(row.unit ?? ''),
         colorCode,
         soldQty: qty.sold,
@@ -187,14 +193,17 @@ export function prepareLedgerReturn(
 
   const lines = [...groups.values()].sort((a, b) =>
     a.code.localeCompare(b.code) || a.colorCode.localeCompare(b.colorCode))
-  // 品牌取商品档案，库位取该批次在退回仓库里的库位（没传仓库就用默认仓库）
+  // 品牌、绑定的规格取商品档案，库位取该批次在退回仓库里的库位（没传仓库就用默认仓库）
   const wh = readPositiveNumber(warehouseId) ?? getDefaultWarehouseId(db)
-  const findBrand = db.prepare('SELECT brand FROM goods WHERE id = ?')
+  const findGoodsInfo = db.prepare('SELECT brand, spec, COALESCE(spec_id, 0) AS spec_id FROM goods WHERE id = ?')
   const findLocation = db.prepare(
     'SELECT location FROM stock_batch_locations WHERE goods_id = ? AND color_code = ? AND warehouse_id = ?',
   )
   for (const line of lines) {
-    line.brand = String((findBrand.get(line.goodsId) as { brand?: string } | undefined)?.brand ?? '')
+    const goods = findGoodsInfo.get(line.goodsId) as { brand?: string; spec?: string; spec_id?: number } | undefined
+    line.brand = String(goods?.brand ?? '')
+    line.goodsSpec = String(goods?.spec ?? '')
+    line.specId = Number(goods?.spec_id ?? 0)
     line.location = String((findLocation.get(line.goodsId, line.colorCode, wh) as { location?: string } | undefined)?.location ?? '')
   }
   return {
@@ -234,6 +243,10 @@ export function createSalesReturn(db: AppDatabase, input: SalesReturnInput): Sal
     `).get(ledgerId) as Record<string, unknown>
 
     const reason = String(data.reason ?? '').trim()
+    // 散客共用一个内置账本，账本上的地址只是占位；送货地址由开单员现场填
+    const address = isWalkInLedgerId(db, ledgerId)
+      ? String(data.address ?? '').trim()
+      : String(ledger.address ?? '')
     const now = nowLocal()
     const result = db.prepare(`
       INSERT INTO sales_orders
@@ -245,7 +258,7 @@ export function createSalesReturn(db: AppDatabase, input: SalesReturnInput): Sal
       normalizeIsoDate(data.date),
       reason,
       Number(ledger.customer_id ?? 0), String(ledger.customer_name ?? ''), ledgerId,
-      String(ledger.address ?? ''), String(ledger.recipient ?? ''), String(ledger.recipient_phone ?? ''),
+      address, String(ledger.recipient ?? ''), String(ledger.recipient_phone ?? ''),
       readPositiveNumber(data.warehouseId) || getDefaultWarehouseId(db),
       String(data.remark ?? '').trim(),
       readPositiveNumber(data.operatorId) ?? 0, now, now,
@@ -259,7 +272,7 @@ export function createSalesReturn(db: AppDatabase, input: SalesReturnInput): Sal
     writeLog(
       db,
       `新建销售退货草稿：<strong>${escapeHtml(String(ledger.customer_name ?? ''))}</strong>`
-      + ` · ${escapeHtml(String(ledger.address ?? ''))}，${rows.length} 行`
+      + ` · ${escapeHtml(address)}，${rows.length} 行`
       + (reason ? `，原因：${escapeHtml(reason)}` : ''),
       'other',
     )
@@ -291,6 +304,10 @@ export function updateSalesReturn(db: AppDatabase, id: number, input: SalesRetur
       readPositiveNumber(data.warehouseId) ?? Number(before.warehouse_id ?? 0),
       nowLocal(), orderId,
     )
+    // 散客退货单的送货地址可以改（账本没变，只是现场填的地址）；普通客户的地址跟着账本，不能改
+    if (data.address !== undefined && isWalkInLedgerId(db, ledgerId)) {
+      db.prepare('UPDATE sales_orders SET address = ? WHERE id = ?').run(String(data.address ?? '').trim(), orderId)
+    }
     if (data.lines !== undefined) {
       const rows = resolveReturnLines(db, ledgerId, data.lines)
       // 来源快照挂在明细行上，ON DELETE CASCADE 一起清掉
@@ -337,7 +354,7 @@ function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): 
       const goods = findGoods.get(goodsId) as { id: number; code: string; spec: string; unit: string } | undefined
       if (!goods) throw createValidationError(`商品不存在（ID:${goodsId}）`)
       line = {
-        goodsId, code: String(goods.code ?? ''), spec: String(goods.spec ?? ''), brand: '', location: '', unit: String(goods.unit ?? ''), colorCode,
+        goodsId, code: String(goods.code ?? ''), spec: String(goods.spec ?? ''), brand: '', location: '', specId: 0, goodsSpec: '', unit: String(goods.unit ?? ''), colorCode,
         soldQty: 0, returnedQty: 0, returnableQty: 0, lastPriceCents: 0, lastOrderNo: '', sources: [],
       }
       synthetic = true

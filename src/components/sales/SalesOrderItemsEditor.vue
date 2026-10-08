@@ -14,12 +14,14 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { searchSalesGoods } from '../../services/salesService'
 import { useAppToast } from '../../composables/useAppToast'
 import { formatMoney } from '../../utils/money'
-import { lineCents, type SalesDraftItem } from './salesDraft'
+import { conversionRowOf, lineCents, type SalesDraftItem } from './salesDraft'
 import type { SalesGoodsOption } from '../../types'
 import SalesGoodsAdvancedSearch from './SalesGoodsAdvancedSearch.vue'
 import { useColorLabel } from '../../composables/useColorLabel'
+import { useSalesConversion } from '../../composables/useSalesConversion'
 
 const { colorLabel } = useColorLabel()
+const { conversionOf, conversionTip } = useSalesConversion()
 
 const props = defineProps<{
   customerId: number
@@ -27,6 +29,9 @@ const props = defineProps<{
 }>()
 
 const items = defineModel<SalesDraftItem[]>({ required: true })
+
+/** 每行的折合（和 items 下标对齐），改数量时跟着变；没有换算资料的行是 null */
+const conversions = computed(() => items.value.map(item => conversionOf(conversionRowOf(item))))
 
 const appToast = useAppToast()
 
@@ -153,6 +158,8 @@ function pick(option: SalesGoodsOption) {
     remark: '',
     availableQty: option.availableQty,
     location: option.location,
+    specId: option.specId ?? 0,
+    goodsSpec: option.spec,
   })
   if (noPrice) appToast.warn('没有这个编号对该客户的价', `${option.code}：请在明细行里填写单价`, 3500)
   void focusRow(option.goodsId, option.colorCode, 'qty')
@@ -273,8 +280,10 @@ defineExpose({ focusCode })
 
     <div ref="tableRef" class="sd-table-scroll"><table class="sd-table">
       <colgroup>
-        <col style="width: 40px"><col style="width: 132px"><col><col style="width: 56px"><col style="width: 160px">
-        <col style="width: 124px"><col style="width: 170px"><col style="width: 100px"><col style="width: 240px"><col style="width: 40px">
+        <!-- 数量、单价、可用量一般不超过 4 位数，列收窄，省下的宽度都给「规格 / 品牌」（不定宽的那列）。
+             数量列多留一个换算规则图标的位置 -->
+        <col style="width: 40px"><col style="width: 132px"><col><col style="width: 56px"><col style="width: 136px">
+        <col style="width: 128px"><col style="width: 100px"><col style="width: 100px"><col style="width: 240px"><col style="width: 40px">
       </colgroup>
       <thead>
         <tr>
@@ -301,6 +310,10 @@ defineExpose({ focusCode })
               @change="setQty(item, ($event.target as HTMLInputElement).value); ($event.target as HTMLInputElement).value = String(item.qty)"
             >
             <span class="muted unit">{{ item.unit }}</span>
+            <FluentIcon
+              v-if="conversions[index]" v-tooltip.top="conversionTip(conversions[index])"
+              name="info" :size="14" class="sd-conv-icon"
+            />
           </td>
           <td class="num">
             <span class="sd-price">
@@ -422,6 +435,9 @@ defineExpose({ focusCode })
 .entry-opt-qty { font-weight: 600; }
 .entry-opt-side { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 
+/* 4 位数 + 小数够用：数量「1234.5」、单价「9999.00」 */
+.qty-input { width: 56px; }
+.price-input { width: 72px; }
 .unit { margin-left: 4px; }
 .loc-qty { white-space: nowrap; }
 .loc-qty .avail { margin-left: 6px; color: var(--fui-text-2); }
