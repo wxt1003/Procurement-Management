@@ -113,7 +113,7 @@ export type { GoodsPrice, PriceSource, PriceTier, ResolvedPrice } from './db/pri
 export { createPurchase, deletePurchase, getDashboardStats, getPurchase, getPurchaseAddresses, getPurchases, updatePurchase } from './db/purchase'
 export { correctPurchaseOrderPayAmount, createPurchaseOrder, createPurchasePickup, deletePurchaseOrder, deletePurchasePickup, getNextPurchaseOrderNo, getPurchaseOrder, getPurchaseOrderStats, getPurchaseOrders, payPurchaseOrder, updatePurchaseOrder } from './db/purchaseOrder'
 export { createQuote, deleteQuote, getNextQuoteNo, getQuote, getQuoteStats, getQuotes, updateQuote, updateQuoteStatus } from './db/quote'
-export { SALES_SOURCE_TYPE, createSalesOrder, deleteSalesOrder, getSalesOrder, getSalesOrders, getSalesStats, getWalkInLedger, markSalesOrderPaid, postSalesOrder, searchSalesGoods, searchSalesLedgers, updateSalesOrder, voidSalesOrder } from './db/sales'
+export { SALES_SOURCE_TYPE, createSalesOrder, deleteSalesOrder, getSalesOrder, getSalesOrders, getSalesStats, getWalkInLedger, markSalesOrderPaid, postSalesOrder, searchSalesGoods, searchSalesLedgers, updateSalesOrder, updateSalesOrderMoreInfo, voidSalesOrder } from './db/sales'
 export { backfillVoidOrderNos } from './db/sales'
 export type { SalesDebtState, SalesDocType, SalesGoodsOption, SalesLedgerOption, SalesOrder, SalesOrderItem, SalesOrderStatus, SalesPostResult, SalesReturnSource, SalesStats } from './db/sales'
 export { createSalesReturn, prepareLedgerReturn, previewSalesReversal, reverseSalesOrder, updateSalesReturn } from './db/salesReturn'

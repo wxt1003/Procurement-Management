@@ -75,6 +75,18 @@ export function lineCents(item: Pick<SalesDraftItem, 'qty' | 'price'>) {
   return Math.round((tryMoneyToCents(item.price) ?? 0) * (Number(item.qty) || 0))
 }
 
+/** 明细行色号下拉（SalesColorSelect）的一项 */
+export interface SalesColorChoice<V> {
+  colorCode: string
+  /** 右侧说明：库位、可用量、可退量等 */
+  side: string
+  /** 右侧说明标红（可用量为 0 之类） */
+  warn?: boolean
+  /** 不能选（比如已退完） */
+  disabled?: boolean
+  value: V
+}
+
 /* ── 单据费用 ── */
 
 /** 费用行草稿。金额原样保存输入（元），这样才能先敲一个负号；提交前换成整数分 */

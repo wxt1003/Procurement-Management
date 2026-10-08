@@ -57,6 +57,7 @@ import {
   postStockMovement,
 } from './stock'
 import { displayColorCode } from './stockAlertRules'
+import { normalizeMoreInfo, rowToMoreInfo, type SalesMoreInfo, writeMoreInfo } from './salesMoreInfo'
 
 export const SALES_SOURCE_TYPE = 'sales_order_item'
 
@@ -165,7 +166,7 @@ export interface SalesReturnSource {
  */
 export type SalesDebtState = 'done' | 'none' | 'paid' | 'hanging' | 'wrong' | 'na'
 
-export interface SalesOrder {
+export interface SalesOrder extends SalesMoreInfo {
   id: number
   orderNo: string
   date: string
@@ -672,6 +673,7 @@ export function createSalesOrder(db: AppDatabase, input: SalesOrderInput): Sales
       head.remark, readPositiveNumber(data.operatorId) ?? 0, now, now,
     )
     const orderId = Number(result.lastInsertRowid)
+    writeMoreInfo(db, orderId, normalizeMoreInfo(db, data))
     replaceItems(db, orderId, data.items)
     replaceOrderFees(db, orderId, data.fees)
     recalcTotals(db, orderId)
@@ -698,10 +700,28 @@ export function updateSalesOrder(db: AppDatabase, id: number, input: SalesOrderI
       head.date, head.customerId, head.customerName, head.ledgerId, head.address,
       head.recipient, head.recipientPhone, head.warehouseId, head.remark, nowLocal(), orderId,
     )
+    writeMoreInfo(db, orderId, normalizeMoreInfo(db, data, before))
     if (data.items !== undefined) replaceItems(db, orderId, data.items)
     replaceOrderFees(db, orderId, data.fees)
     recalcTotals(db, orderId)
     applyOrderPayments(db, orderId, data, { isReturn: false })
+    return getSalesOrder(db, orderId)
+  })
+  return update(id, input)
+}
+
+/**
+ * 只改「更多信息」（业务员、送货）：不动库存和金额，所以草稿、已过账的单都能改（出库单、退货单、红冲单都一样），
+ * 作废的单不能改。没传的字段不改。
+ */
+export function updateSalesOrderMoreInfo(db: AppDatabase, id: number, input: SalesOrderInput): SalesOrder {
+  const update = db.transaction((orderId: number, data: SalesOrderInput) => {
+    const before = db.prepare('SELECT * FROM sales_orders WHERE id = ?')
+      .get(orderId) as Record<string, unknown> | undefined
+    if (!before) throw createValidationError(`销售单不存在（ID:${orderId}）`)
+    if (String(before.status ?? '') === 'VOID') throw createValidationError('单据已作废，不能修改')
+    writeMoreInfo(db, orderId, normalizeMoreInfo(db, data, before))
+    db.prepare('UPDATE sales_orders SET updated_at = ? WHERE id = ?').run(nowLocal(), orderId)
     return getSalesOrder(db, orderId)
   })
   return update(id, input)
@@ -1396,6 +1416,7 @@ export function rowToOrder(row: Record<string, unknown>): SalesOrder {
     createdAt: String(row.created_at ?? ''),
     updatedAt: String(row.updated_at ?? ''),
     itemCount: Number(row.item_count ?? 0),
+    ...rowToMoreInfo(row),
   }
 }
 

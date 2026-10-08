@@ -6,7 +6,7 @@
  * **按地址退货、不分摊到出库单**：一个工地完工后余料一起退回，货天然跨很多张单。
  * 退货明细**不预先载入**，只列用户要退的那几行：
  * · 从某张出库单点「开销售退货」进来（?orderId=）：只载入那张单开过的「编号 × 色号」；
- * · 单独打开：选客户 → 选地址后是空表，输入编号回车，在这个地址的出货记录里查（含这段文字的编号）：
+ * · 单独打开：选客户 → 选地址后表里只有一行空白行（下方「新增行」再加），编号列是带搜索的下拉框，在这个地址的出货记录里查（含这段文字的编号）：
  *   唯一命中直接加一行，多个就在候选弹窗里挑一个（和出库单一样，不会整批加进退货列表）；选错了的行可以删掉；
  * 每行可退量 = 这个地址累计已售 − 已退（按地址汇总）；填「本次退货」，核对单价——默认取这个地址
  * **最近一次出货**的单价，可以改。来源原单只用于追溯（展开行可看），不参与可退量计算。一次退货出一张 XSTHD 单。
@@ -28,7 +28,9 @@ import SalesLedgerSelect from '../components/sales/SalesLedgerSelect.vue'
 import SalesFeeEditor from '../components/sales/SalesFeeEditor.vue'
 import SalesCashierCard from '../components/sales/SalesCashierCard.vue'
 import { paidSum, payStatusView } from '../domain/salesPresentation'
-import { conversionRowOf, feeDraftFrom, feeErrors, feeTotalCents, toFeeDtos, type SalesFeeDraft } from '../components/sales/salesDraft'
+import {
+  conversionRowOf, feeDraftFrom, feeErrors, feeTotalCents, toFeeDtos, type SalesColorChoice, type SalesFeeDraft,
+} from '../components/sales/salesDraft'
 import {
   createSalesReturn,
   getSalesLedger,
@@ -48,6 +50,7 @@ import { useSalesConfirm } from '../composables/useSalesConfirm'
 import { formatMoney, rmbUpper, tryMoneyToCents } from '../utils/money'
 import { todayIso } from '../utils/date'
 import type {
+  AttendanceEmployee,
   Customer,
   LedgerReturnable,
   LedgerReturnableLine,
@@ -58,6 +61,11 @@ import type {
 } from '../types'
 import SalesGoodsAdvancedSearch from '../components/sales/SalesGoodsAdvancedSearch.vue'
 import SalesWalkInTag from '../components/sales/SalesWalkInTag.vue'
+import SalesColorSelect from '../components/sales/SalesColorSelect.vue'
+import SalesMoreInfoForm from '../components/sales/SalesMoreInfoForm.vue'
+import { getAttendanceEmployees } from '../services/attendanceService'
+import { getAuthUser } from '../services/authSession'
+import { emptyMoreInfo, filledMoreInfoCount, moreInfoOf, toMoreInfoDto } from '../domain/salesMoreInfo'
 import { useColorLabel } from '../composables/useColorLabel'
 import { useSalesConversion } from '../composables/useSalesConversion'
 
@@ -91,7 +99,6 @@ const walkInLedger = ref<SalesLedgerOption | null>(null)
 const isWalkIn = computed(() => walkInLedger.value != null && customerId.value === walkInLedger.value.customerId)
 const prepared = ref<LedgerReturnable | null>(null)
 const loading = ref(false)
-const loadingLines = ref(false)
 const saving = ref(false)
 
 const date = ref(todayIso())
@@ -99,6 +106,17 @@ const reason = ref('完工退货')
 const remark = ref('')
 /** 散客退货单的送货地址（现场填）；普通客户的地址跟着所选地址账本走，不用这个 */
 const walkInAddress = ref('')
+/** 「更多信息」页签：业务员、业务备注、送货信息，随退货草稿一起保存 */
+const moreInfo = ref(emptyMoreInfo())
+/** 考勤打卡里的人员，业务员候选 */
+const employees = ref<AttendanceEmployee[]>([])
+const activeTab = ref<'detail' | 'more'>('detail')
+const moreFilled = computed(() => filledMoreInfoCount(moreInfo.value))
+/** 新建退货单默认业务员 = 考勤人员里和当前登录账号同名的那个；没有就空着 */
+function defaultSalespersonId() {
+  const name = getAuthUser()?.displayName?.trim()
+  return (name && employees.value.find(employee => employee.name.trim() === name)?.id) || 0
+}
 const walkInAddressRef = ref<HTMLInputElement | null>(null)
 /** 收银台：payments 为空 = 未退款；各笔之和 + 抹零 = 退款合计（组合退款 + 抹零，见 SalesPayPopover） */
 const emptyCashier = (): SalesCashierValue => ({ payments: [], roundOffCents: 0 })
@@ -116,20 +134,64 @@ const candidates = ref<LedgerReturnableLine[]>([])
 const goodsOptions = ref<SalesGoodsOption[]>([])
 const advancedVisible = ref(false)
 const advancedCode = ref('')
-const searchRef = ref<HTMLInputElement | null>(null)
+const tableRef = ref<HTMLElement | null>(null)
 const popRef = ref<HTMLElement | null>(null)
 const popStyle = ref<Record<string, string>>({})
 const qtyInputs = ref<Record<string, HTMLInputElement | null>>({})
 const priceInputs = ref<Record<string, HTMLInputElement | null>>({})
+/**
+ * 编号列是「带搜索的下拉框」（原型 sales-workbench.html S2 的 Add Row）：哪一行的编号格正在输入。
+ * key = keyOf(line)；BLANK = 末尾的空白行；null = 都没在输入。同一时刻只有一个编号框在搜。
+ */
+const BLANK = 'blank'
+const activeKey = ref<string | null>(null)
+/** 点「新增行」加出来的空白行，选了商品才进退货清单；选好地址、清单还空着时总留一行 */
+const blankRow = ref(false)
+/** 候选里用 ↑↓ 选中的那一项；-1 = 没选，回车按编号查 */
+const highlight = ref(-1)
+watch(() => [candidates.value, goodsOptions.value], () => { highlight.value = -1 })
 
-/** 回车链：本次退货 → 单价 → 编号搜索框 */
+/** 回车链：本次退货 → 单价 → 新增一行 */
 function focusPrice(line: LedgerReturnableLine) {
   const input = priceInputs.value[keyOf(line)]
   input?.focus()
   input?.select()
 }
-function focusSearch() {
-  searchRef.value?.focus()
+
+/** 正在输入的那个编号框 */
+function codeInput() {
+  return tableRef.value?.querySelector<HTMLInputElement>('.code-input.is-active') ?? null
+}
+
+/** 点某一行的编号（或空白行）开始搜：已有的行带出原编号并全选，直接打字就是换一个 */
+async function startEdit(key: string, code = '') {
+  if (activeKey.value !== key) {
+    activeKey.value = key
+    search.value = code
+    closeCandidates()
+  }
+  await nextTick()
+  const input = codeInput()
+  input?.focus()
+  input?.select()
+}
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+function stopEdit() {
+  clearTimeout(searchTimer)
+  activeKey.value = null
+  search.value = ''
+  closeCandidates()
+}
+
+/** 「新增行」：末尾加一行空白行（已经有空白行就不再加），光标落在它的编号框上 */
+function addRow() {
+  if (!ledgerId.value) {
+    appToast.warn('请先选择客户和送货地址', '选好地址后再输入编号查找要退的货', 2500)
+    return
+  }
+  blankRow.value = true
+  void startEdit(BLANK)
 }
 
 /** 散客从商品库添加的行没有出货记录（free）：累计已售 / 已退 / 可退不适用 */
@@ -143,7 +205,7 @@ const snapshot = ref('')
 function serialize() {
   return JSON.stringify({
     ledgerId: ledgerId.value, warehouseId: warehouseId.value, date: date.value, reason: reason.value,
-    remark: remark.value, address: walkInAddress.value, cashier: cashier.value, qty: qtyMap.value, price: priceMap.value, fees: fees.value,
+    remark: remark.value, address: walkInAddress.value, moreInfo: moreInfo.value, cashier: cashier.value, qty: qtyMap.value, price: priceMap.value, fees: fees.value,
   })
 }
 const dirty = computed(() => snapshot.value !== '' && serialize() !== snapshot.value)
@@ -230,8 +292,8 @@ function resetLines() {
   qtyMap.value = {}
   priceMap.value = {}
   expanded.value = new Set()
-  search.value = ''
-  closeCandidates()
+  blankRow.value = false
+  stopEdit()
 }
 
 /** 明细不预载出库记录：先给一个空清单 */
@@ -247,12 +309,21 @@ function emptyPrepared(): LedgerReturnable {
   }
 }
 
-/** 并进现有清单：已经在表里的行保留（填过的退货量跟着 key 走，不会丢）。返回真正新增的行 */
-function mergeLines(found: ReturnLine[]) {
+/**
+ * 并进现有清单：已经在表里的行保留（填过的退货量跟着 key 走，不会丢）。返回真正新增的行。
+ * at：插到第几行（在哪一行选的商品就落在哪一行）；不给就按编号、色号排序（整批载入时用）
+ */
+function mergeLines(found: ReturnLine[], at?: number) {
   const current = prepared.value ?? emptyPrepared()
   const known = new Set(current.lines.map(keyOf))
   const added = found.filter(line => !known.has(keyOf(line)))
-  const next = [...current.lines, ...added].sort((a, b) => a.code.localeCompare(b.code) || a.colorCode.localeCompare(b.colorCode))
+  const next = [...current.lines]
+  if (at === undefined) {
+    next.push(...added)
+    next.sort((a, b) => a.code.localeCompare(b.code) || a.colorCode.localeCompare(b.colorCode))
+  } else {
+    next.splice(Math.min(at, next.length), 0, ...added)
+  }
   prepared.value = { ...current, lines: next }
   return added
 }
@@ -273,44 +344,143 @@ function freeLine(
   }
 }
 
-/**
- * 散客：输入编号回车，从商品库里找（和开销售单一样在所有商品里找，不限于卖出过的）。
- * 唯一命中直接加一行，多个就列在候选浮层里挑（和出库单一样），浮层底部「高级搜索」复用出库单的弹窗。
- */
-async function addWalkInGoods() {
+/** 散客：在商品库里找（和开销售单一样在所有商品里找，不限于卖出过的） */
+function findWalkInGoods(code: string) {
+  return searchSalesGoods(code, customerId.value || undefined, warehouseId.value || undefined)
+}
+
+/** 普通客户：在这个地址的出货记录里找（含这段文字的编号） */
+async function findLedgerLines(code: string) {
+  return (await prepareLedgerReturn(ledgerId.value, code, warehouseId.value || undefined)).lines
+}
+
+/** 边输边搜：停顿一下再查，只把候选列出来，不自动加行 */
+function onCodeInput() {
+  clearTimeout(searchTimer)
   const code = search.value.trim()
-  goodsOptions.value = []
-  if (!code || !ledgerId.value) return
-  loadingLines.value = true
+  if (!code || !ledgerId.value) {
+    closeCandidates()
+    return
+  }
+  const walkIn = isWalkIn.value
+  searchTimer = setTimeout(async () => {
+    try {
+      const found = walkIn ? await findWalkInGoods(code) : await findLedgerLines(code)
+      // 结果回来时人已经改了字或点到别处：作废
+      if (code !== search.value.trim() || document.activeElement !== codeInput()) return
+      if (walkIn) goodsOptions.value = found as SalesGoodsOption[]
+      else candidates.value = found as LedgerReturnableLine[]
+    } catch { /* 边输边搜失败不打扰，回车时会报 */ }
+  }, 300)
+}
+
+/**
+ * 编号框回车：用 ↑↓ 选中了候选就加它；否则散客从商品库添加，其他客户在这个地址的出货记录里查——
+ * 唯一命中直接加一行，多个就列在候选浮层里挑（浮层底部「高级搜索」复用出库单的弹窗）。
+ */
+async function onSearchEnter() {
+  clearTimeout(searchTimer)
+  if (!ledgerId.value) {
+    appToast.warn('请先选择客户和送货地址', '选好地址后再输入编号查找要退的货', 2500)
+    return
+  }
+  const option = goodsOptions.value[highlight.value]
+  if (option) return pickGoods(option)
+  const candidate = candidates.value[highlight.value]
+  if (candidate) return pickCandidate(candidate)
+  const code = search.value.trim()
+  closeCandidates()
+  if (!code) return
   try {
-    const options = await searchSalesGoods(code, customerId.value || undefined, warehouseId.value || undefined)
-    if (!options.length) {
-      appToast.warn('商品库里没有这个编号', code, 2500)
-      return
+    if (isWalkIn.value) {
+      const options = await findWalkInGoods(code)
+      if (!options.length) appToast.warn('商品库里没有这个编号', code, 2500)
+      else if (options.length === 1) await pickGoods(options[0])
+      // 等结果回来的这会儿人已经点到别处去了：不再弹一个没人要的列表（回车可以重新查）
+      else goodsOptions.value = document.activeElement === codeInput() ? options : []
+    } else {
+      const found = await findLedgerLines(code)
+      if (!found.length) appToast.warn('这个地址没有卖出过这个编号', code, 2500)
+      else if (found.length === 1) await pickCandidate(found[0])
+      else candidates.value = document.activeElement === codeInput() ? found : []
     }
-    if (options.length === 1) await pickGoods(options[0])
-    // 等结果回来的这会儿人已经点到别处去了：不再弹一个没人要的列表（回车可以重新查）
-    else goodsOptions.value = document.activeElement === searchRef.value ? options : []
   } catch (err) {
-    appToast.error('查找商品失败', err)
-  } finally {
-    loadingLines.value = false
+    appToast.error(isWalkIn.value ? '查找商品失败' : '查找出货记录失败', err)
   }
 }
 
-/** 选中一个商品 = 加一行并把光标放到它的「本次退货」框；已经在表里就直接定位过去 */
-async function pickGoods(option: SalesGoodsOption) {
-  goodsOptions.value = []
-  search.value = ''
-  const added = mergeLines([freeLine(option, option.priceCents ?? 0)])
-  await nextTick()
-  const key = `${option.goodsId}|${option.colorCode}`
-  const target = added[0] ?? lines.value.find(line => keyOf(line) === key)
-  if (target) qtyInputs.value[keyOf(target)]?.focus()
-  if (!added.length) appToast.info('这个商品已经在表里了', `${option.code} / 色号 ${colorLabel(option.colorCode)}`, 2000)
+/** ↑↓ 在候选里移动 */
+function moveHighlight(step: number) {
+  const count = goodsOptions.value.length || candidates.value.length
+  if (!count) return
+  highlight.value = (highlight.value + step + count) % count
+  void nextTick(() => popRef.value?.querySelector('.is-hl')?.scrollIntoView({ block: 'nearest' }))
 }
 
-/** 候选浮层底部的「高级搜索」：把已输入的编号带进去 */
+function onCodeEsc() {
+  if (candidates.value.length || goodsOptions.value.length) closeCandidates()
+  else stopEdit()
+}
+
+/**
+ * 选中的商品落到正在输入的那一行：空白行 = 加一行；已有的行 = 换成这个商品（本次退货量留着，单价按新商品默认）。
+ * 已经在表里的不重复加，直接定位过去。光标落到「本次退货」框。
+ * 只是换色号（同一编号）时，手填的单价也留着。target 默认是正在输入编号的那一行。
+ */
+async function placeLine(line: ReturnLine, target = activeKey.value) {
+  stopEdit()
+  const key = keyOf(line)
+  const replacing = target && target !== BLANK ? target : null
+  if (replacing !== key && lines.value.some(l => keyOf(l) === key)) {
+    appToast.info('这个商品已经在表里了', `${line.code} / 色号 ${colorLabel(line.colorCode)}`, 2000)
+  } else if (replacing !== key) {
+    const carried = replacing ? qtyMap.value[replacing] : undefined
+    // 在哪一行选的就落在哪一行：换商品留在原位，空白行里选的接在最后
+    const index = replacing ? lines.value.findIndex(l => keyOf(l) === replacing) : -1
+    const at = index >= 0 ? index : lines.value.length
+    const old = index >= 0 ? lines.value[index] : undefined
+    const carriedPrice = old?.goodsId === line.goodsId ? priceMap.value[replacing!] : undefined
+    if (old) removeLine(old)
+    mergeLines([line], at)
+    if (carried !== undefined) qtyMap.value = { ...qtyMap.value, [key]: carried }
+    if (carriedPrice !== undefined) priceMap.value = { ...priceMap.value, [key]: carriedPrice }
+    if (!replacing) blankRow.value = false
+  }
+  await nextTick()
+  qtyInputs.value[key]?.focus()
+}
+
+/**
+ * 色号下拉的候选：同一编号的各色号。散客从商品库取（带库位），其他客户从这个地址的出货记录取（带可退量，已退完的不能选）。
+ */
+async function loadColors(line: LedgerReturnableLine): Promise<SalesColorChoice<ReturnLine>[]> {
+  if (isWalkIn.value) {
+    const options = (await findWalkInGoods(line.code)).filter(option => option.goodsId === line.goodsId)
+    return options.map(option => ({
+      colorCode: option.colorCode,
+      side: option.location || '未记库位',
+      value: freeLine(option, option.priceCents ?? 0),
+    }))
+  }
+  const found = (await findLedgerLines(line.code)).filter(item => item.goodsId === line.goodsId)
+  return found.map(item => ({
+    colorCode: item.colorCode,
+    side: item.returnableQty <= 0 ? '已退完' : `可退 ${item.returnableQty} ${item.unit}`,
+    disabled: item.returnableQty <= 0,
+    value: item,
+  }))
+}
+
+function pickColor(line: LedgerReturnableLine, choice: SalesColorChoice<ReturnLine>) {
+  void placeLine(choice.value, keyOf(line))
+}
+
+/** 散客选中一个商品 */
+function pickGoods(option: SalesGoodsOption) {
+  return placeLine(freeLine(option, option.priceCents ?? 0))
+}
+
+/** 候选浮层底部的「高级搜索」：把已输入的编号带进去，选中的商品还是落到正在输入的那一行 */
 function openAdvanced() {
   advancedCode.value = search.value
   goodsOptions.value = []
@@ -320,6 +490,11 @@ function openAdvanced() {
 function pickFromAdvanced(option: SalesGoodsOption) {
   advancedVisible.value = false
   void pickGoods(option)
+}
+
+function closeAdvanced() {
+  advancedVisible.value = false
+  stopEdit()
 }
 
 /** 品牌、供货商合成一列：「品牌 · 供货商」，缺哪个就只显示另一个，都没有显示「—」 */
@@ -339,54 +514,31 @@ async function loadOrderLines(orderId: number) {
     const source = await getSalesOrder(orderId)
     // 从散客出库单开退货：送货地址照原单带过来，可以改
     if (source.isWalkIn && !walkInAddress.value) walkInAddress.value = source.address
+    // 业务员默认跟原单走（人还在考勤人员里才带）
+    if (source.salespersonId && employees.value.some(employee => employee.id === source.salespersonId)) {
+      moreInfo.value = { ...moreInfo.value, salespersonId: source.salespersonId }
+    }
     await loadLinesFor(source.items ?? [])
   } catch (err) {
     appToast.error('载入原单商品失败', err)
   }
 }
 
-/** 单独打开：输入编号回车，在这个地址的出货记录里查（含这段文字的编号）：唯一命中直接加，多个进候选弹窗 */
-async function addLedgerGoods() {
-  const code = search.value.trim()
-  candidates.value = []
-  if (!code || !ledgerId.value) return
-  loadingLines.value = true
-  try {
-    const found = (await prepareLedgerReturn(ledgerId.value, code, warehouseId.value || undefined)).lines
-    if (!found.length) {
-      appToast.warn('这个地址没有卖出过这个编号', code, 2500)
-      return
-    }
-    if (found.length === 1) pickCandidate(found[0])
-    // 等结果回来的这会儿人已经点到别处去了：不再弹一个没人要的列表（回车可以重新查）
-    else candidates.value = document.activeElement === searchRef.value ? found : []
-  } catch (err) {
-    appToast.error('查找出货记录失败', err)
-  } finally {
-    loadingLines.value = false
-  }
-}
-
-/** 从候选里选一个：加进退货列表并把光标放到它的「本次退货」框。已退完的不能选 */
+/** 从出货记录候选里选一个。已退完的不能选（列表留着，换一个） */
 async function pickCandidate(line: LedgerReturnableLine) {
   if (line.returnableQty <= 0) {
     appToast.warn('这个商品已经退完了', `${line.code} / 色号 ${colorLabel(line.colorCode)}`, 2500)
     return
   }
-  candidates.value = []
-  search.value = ''
-  const added = mergeLines([line])
-  await nextTick()
-  qtyInputs.value[keyOf(line)]?.focus()
-  if (!added.length) appToast.info('这个商品已经在表里了', `${line.code} / 色号 ${colorLabel(line.colorCode)}`, 2000)
+  await placeLine(line)
 }
 
 /**
- * 候选弹窗用 fixed 定位贴在编号框下面（单据外框 overflow:hidden，absolute 会被截）；
+ * 候选弹窗用 fixed 定位贴在正在输入的编号框下面（单据外框 overflow:hidden，absolute 会被截）；
  * 下面放不下就翻到上面。窄屏往左靠，不伸出窗口右边。
  */
 function placePop() {
-  const input = searchRef.value
+  const input = codeInput()
   if (!input || !(candidates.value.length || goodsOptions.value.length)) return
   const width = goodsOptions.value.length ? 690 : 640
   const rect = input.getBoundingClientRect()
@@ -402,10 +554,15 @@ function placePop() {
 }
 watch(() => candidates.value.length + goodsOptions.value.length, count => { if (count) void nextTick(placePop) })
 
-/** 候选只在编号框（或弹窗自己）有焦点时开着：焦点去了别处就收起 */
+/** 候选只在编号框（或弹窗自己）有焦点时开着：焦点去了别处就收起，编号格回到显示状态 */
 function closeCandidatesUnlessInside(next: EventTarget | null) {
-  if (next instanceof Node && (popRef.value?.contains(next) || next === searchRef.value)) return
-  closeCandidates()
+  if (next instanceof Node && (popRef.value?.contains(next) || next === codeInput())) return
+  // 去「高级搜索」时编号框会失焦，但选中的商品还要落到这一行
+  if (advancedVisible.value) {
+    closeCandidates()
+    return
+  }
+  stopEdit()
 }
 
 function closeCandidates() {
@@ -547,16 +704,6 @@ const canSave = computed(() =>
   // 所有作业只针对当前仓库：别的仓库的退货草稿要先在顶栏切过去
   && !warehouseMismatch.value)
 
-/** 编号框回车：散客从商品库添加，其他客户在这个地址的出货记录里查 */
-async function onSearchEnter() {
-  if (!ledgerId.value) {
-    appToast.warn('请先选择客户和送货地址', '选好地址后再输入编号查找要退的货', 2500)
-    return
-  }
-  if (isWalkIn.value) await addWalkInGoods()
-  else await addLedgerGoods()
-}
-
 /* ── 保存 ── */
 /** post：保存后去单据页过账；print：过账成功后打印 */
 async function save(post: boolean, print = false) {
@@ -586,6 +733,7 @@ async function save(post: boolean, print = false) {
       reason: reason.value || undefined,
       warehouseId: warehouseId.value || undefined,
       remark: remark.value.trim(),
+      ...toMoreInfoDto(moreInfo.value),
       payments: cashier.value.payments,
       roundOffCents: cashier.value.payments.length ? cashier.value.roundOffCents : 0,
       lines: lines.value
@@ -623,9 +771,16 @@ async function load() {
   loading.value = true
   let opened = false
   try {
-    const [customerList, methodList] = await Promise.all([getCustomers(), getPaymentMethods(), ensureCurrentWarehouse()])
+    const [customerList, methodList, employeeList] = await Promise.all([
+      getCustomers(), getPaymentMethods(),
+      // 业务员候选（考勤人员）取不到不影响开单，「更多信息」里只是选不了
+      getAttendanceEmployees().catch(() => [] as AttendanceEmployee[]),
+      ensureCurrentWarehouse(),
+    ])
     customers.value = customerList
     paymentMethods.value = methodList
+    employees.value = employeeList
+    activeTab.value = 'detail'
     // 每次进页面都补一次：上次没取到不该让散客开关一直不可用；放在预填地址之前，预填的是散客地址时才认得出来
     if (!walkInLedger.value) walkInLedger.value = await fetchWalkInLedger(false)
     resetLines()
@@ -645,6 +800,7 @@ async function load() {
       reason.value = order.reason
       remark.value = order.remark
       walkInAddress.value = order.isWalkIn ? order.address : ''
+      moreInfo.value = moreInfoOf(order)
       cashier.value = { payments: (order.payments ?? []).map(payment => ({ ...payment })), roundOffCents: order.roundOffCents ?? 0 }
       fees.value = (order.fees ?? []).map(feeDraftFrom)
       if (isWalkIn.value) loadWalkInDraftLines(order)
@@ -657,6 +813,7 @@ async function load() {
       reason.value = '完工退货'
       remark.value = ''
       walkInAddress.value = ''
+      moreInfo.value = { ...emptyMoreInfo(), salespersonId: defaultSalespersonId() }
       cashier.value = emptyCashier()
       fees.value = []
       customerId.value = 0
@@ -722,6 +879,7 @@ onMounted(() => {
   void load()
 })
 onBeforeUnmount(() => {
+  clearTimeout(searchTimer)
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('resize', placePop)
   window.removeEventListener('scroll', placePop, true)
@@ -782,7 +940,8 @@ onBeforeUnmount(() => {
           <div>
             <div class="sd-crumb"><span>进销存</span><span>/</span><span>销售业务</span><span>/</span><span>销售退货单</span></div>
             <div class="sd-title">
-              <h1>{{ editing ? '编辑退货单草稿' : '销售退货单' }}</h1>
+              <!-- 草稿不在标题里写「草稿」：后面的状态点已经标了 -->
+              <h1>销售退货单</h1>
               <span class="draft-dot">草稿</span>
               <span v-if="draftPay" class="sd-pay-chip" :class="draftPay.paid ? 'is-paid' : 'is-unpaid'">{{ draftPay.chip }}</span>
             </div>
@@ -822,181 +981,195 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <section class="sd-body">
-          <!-- 散客：零散购买、现场结清的顾客，不建档。编辑草稿时不能换（地址不能改） -->
-          <div v-if="!editing" class="sd-party-bar">
-            <div class="sd-party-seg" role="radiogroup" aria-label="客户类型">
-              <button type="button" role="radio" :class="{ on: !isWalkIn }" :aria-checked="!isWalkIn" @click="switchToCustomer">客户退货</button>
-              <button
-                type="button" role="radio" :class="{ on: isWalkIn }" :aria-checked="isWalkIn"
-                title="零售散客退货，现场退款，不用建客户档案" @click="switchToWalkIn"
-              >散客</button>
-            </div>
-            <span v-if="isWalkIn" class="sd-desc">零散购买、现场退款：不建档、不冲欠款</span>
-          </div>
-          <div class="sd-grid">
-            <!-- 散客：客户格放类型标签；地址现场填（散客不建档，地址只记在这张单上），排版同客户退货的「客户 | 送货地址」 -->
-            <div v-if="isWalkIn" class="sd-field">
-              <label>客户</label>
-              <div class="sd-walkin">
-                <SalesWalkInTag />
-              </div>
-              <span class="sd-desc">不限是否买过、不限数量，请核对实物；在下方输入编号从商品库添加</span>
-            </div>
-            <div v-if="isWalkIn" class="sd-field">
-              <label>送货地址 <span class="sd-req">*</span></label>
-              <input ref="walkInAddressRef" v-model="walkInAddress" class="sd-input" maxlength="100" placeholder="送货地址">
-            </div>
-            <div v-if="!isWalkIn" class="sd-field">
-              <!-- 0 = 未选。下拉只把 null / 空串当「没选」，直接传 0 会显示成「0」 -->
-              <label>客户 <span class="sd-req">*</span></label>
-              <FbSearchSelect
-                :model-value="customerId || null" :options="customerOptions" :allow-custom="false" :disabled="Boolean(editing)"
-                @update:model-value="value => customerId = Number(value) || 0"
-                placeholder="选择客户…" search-placeholder="输入客户名或电话…" @change="onCustomerChange"
-              />
-            </div>
-            <div v-if="!isWalkIn" class="sd-field">
-              <label>送货地址 <span class="sd-req">*</span></label>
-              <SalesLedgerSelect
-                ref="ledgerSelectRef" :selected="selectedLedger" :customer-id="customerId" :customer-name="selectedCustomerName"
-                include-archived exclude-walk-in :disabled="Boolean(editing)"
-                @pick="pickLedger"
-              />
-              <span v-if="selectedLedger?.status === 'ARCHIVED'" class="sd-desc is-warn">已归档：可以退货，但不能冲减这个地址的欠款</span>
-              <span v-else-if="editing" class="sd-desc">退货单的地址不能改；要换地址请作废后重开</span>
-              <span v-else-if="customerId" class="sd-desc">退货按地址开，一个工地的余料一次退完</span>
-              <span v-else class="sd-desc">可直接搜地址、电话、收货人，客户自动带出</span>
-            </div>
-            <div class="sd-field">
-              <label>日期 <span class="sd-req">*</span></label>
-              <input v-model="date" type="date" class="sd-input tnum">
-            </div>
-            <div class="sd-field"><label>收货人</label><div class="sd-val">{{ recipient }}</div></div>
-            <div class="sd-field"><label>收货电话</label><div class="sd-val tnum">{{ recipientPhone }}</div></div>
-            <div class="sd-field">
-              <label>收货仓库</label>
-              <div class="sd-val" :title="warehouseMismatch ? '这张单属于别的仓库；当前仓库在顶栏切换' : '一个门店对应一个仓库，这里不能改'">{{ warehouseName }}<span v-if="warehouseMismatch">（非当前仓库）</span></div>
-            </div>
-            <div class="sd-field sd-span-3">
-              <label>退货原因</label>
-              <div class="reasons">
-                <button
-                  v-for="item in REASONS" :key="item" type="button" class="reason"
-                  :class="{ 'is-on': reason === item }" @click="reason = reason === item ? '' : item"
-                >{{ item }}</button>
-              </div>
-            </div>
-            <div class="sd-field sd-span-3">
-              <label>备注</label>
-              <input v-model="remark" class="sd-input" maxlength="200">
-            </div>
-          </div>
-        </section>
+        <!-- 页签：明细 | 更多信息（原型 sales-workbench.html S2），和出库单一样 -->
+        <nav class="sd-tabs" role="tablist" aria-label="单据内容">
+          <button
+            type="button" role="tab" class="sd-tab" :class="{ on: activeTab === 'detail' }"
+            :aria-selected="activeTab === 'detail'" @click="activeTab = 'detail'"
+          >明细</button>
+          <button
+            type="button" role="tab" class="sd-tab" :class="{ on: activeTab === 'more' }"
+            :aria-selected="activeTab === 'more'" @click="activeTab = 'more'"
+          >
+            <span>更多信息</span>
+            <span v-if="moreFilled" class="sd-tab-count">{{ moreFilled }}</span>
+          </button>
+        </nav>
 
-        <section class="items-section">
-          <div class="sd-sec-head">
-            <span>退货明细</span>
-          </div>
-          <div class="entry-strip">
-            <div class="sd-field entry-code">
-              <label>编号</label>
-              <input
-                v-model="search" class="sd-input tnum"
-                ref="searchRef" @keydown.enter.prevent="onSearchEnter" @keydown.esc="closeCandidates"
-                @blur="closeCandidatesUnlessInside(($event as FocusEvent).relatedTarget)"
-              >
-              <!-- fixed 定位（见 placePop）；点列表时别让输入框失焦，否则 blur 先把列表收了，点击落空 -->
-              <div
-                v-if="candidates.length" ref="popRef" class="rp-pop" :style="popStyle" tabindex="-1"
-                @mousedown.prevent @focusout="closeCandidatesUnlessInside(($event as FocusEvent).relatedTarget)"
-              >
-                <div class="rp-head">
-                  <span>匹配到 {{ candidates.length }} 个商品，点选加入退货</span>
-                  <span class="num">累计已售</span><span class="num">已退</span><span class="num">可退</span><span class="num">最近出货价</span>
-                </div>
+        <div v-show="activeTab === 'detail'">
+          <section class="sd-body">
+            <!-- 散客：零散购买、现场结清的顾客，不建档。编辑草稿时不能换（地址不能改） -->
+            <div v-if="!editing" class="sd-party-bar">
+              <div class="sd-party-seg" role="radiogroup" aria-label="客户类型">
+                <button type="button" role="radio" :class="{ on: !isWalkIn }" :aria-checked="!isWalkIn" @click="switchToCustomer">客户退货</button>
                 <button
-                  v-for="line in candidates" :key="keyOf(line)" type="button" class="rp-opt"
-                  :class="{ 'is-done': line.returnableQty <= 0 }" @click="pickCandidate(line)"
-                >
-                  <span class="rp-main">
-                    <span class="sd-batch" :class="{ 'is-df': line.colorCode === 'DF' }">{{ colorLabel(line.colorCode) }}</span>
-                    <span class="strong tnum">{{ line.code }}</span>
-                    <span class="muted rp-spec" :title="line.spec">{{ line.spec }}</span>
-                  </span>
-                  <span class="num tnum">{{ line.soldQty }}</span>
-                  <span class="num tnum muted">{{ line.returnedQty || '—' }}</span>
-                  <span class="num tnum strong">{{ line.returnableQty <= 0 ? '已退完' : line.returnableQty }}</span>
-                  <span class="num tnum">¥{{ formatMoney(line.lastPriceCents / 100) }}</span>
-                </button>
+                  type="button" role="radio" :class="{ on: isWalkIn }" :aria-checked="isWalkIn"
+                  title="零售散客退货，现场退款，不用建客户档案" @click="switchToWalkIn"
+                >散客</button>
               </div>
-              <!-- 散客：商品库候选，样式和出库单一致；底部「高级搜索」复用出库单的弹窗 -->
-              <div
-                v-if="goodsOptions.length" ref="popRef" class="entry-pop" :style="popStyle" tabindex="-1"
-                @mousedown.prevent @focusout="closeCandidatesUnlessInside(($event as FocusEvent).relatedTarget)"
-              >
-                <div class="entry-pop-head">
-                  <span>匹配到 {{ goodsOptions.length }} 个编号，点选加入退货。</span>
-                  <span class="entry-opt-side">库位 · 单价</span>
-                  <span>品牌 · 供货商</span>
+              <span v-if="isWalkIn" class="sd-desc">零散购买、现场退款：不建档、不冲欠款</span>
+            </div>
+            <div class="sd-grid">
+              <!-- 散客：客户格放类型标签；地址现场填（散客不建档，地址只记在这张单上），排版同客户退货的「客户 | 送货地址」 -->
+              <div v-if="isWalkIn" class="sd-field">
+                <label>客户</label>
+                <div class="sd-walkin">
+                  <SalesWalkInTag />
                 </div>
-                <button
-                  v-for="option in goodsOptions" :key="`${option.goodsId}|${option.colorCode}`"
-                  type="button" class="entry-opt" @click="pickGoods(option)"
-                >
-                  <span class="entry-opt-main">
-                    <span class="sd-batch" :class="{ 'is-df': option.colorCode === 'DF' }">{{ colorLabel(option.colorCode) }}</span>
-                    <span class="strong tnum">{{ option.code }}</span>
-                    <span class="muted">{{ option.spec }}</span>
-                  </span>
-                  <span class="entry-opt-side">
-                    <span v-if="option.location" class="sd-loc">{{ option.location }}</span>
-                    <span v-else class="sd-loc-none">未记库位</span>
-                    <span class="tnum">{{ option.priceCents == null ? '无参考价' : `¥${formatMoney(option.priceCents / 100)}` }}</span>
-                  </span>
-                  <span class="entry-opt-cell" :title="brandSupplier(option)">{{ brandSupplier(option) }}</span>
-                </button>
-                <div class="entry-pop-foot">
-                  <button type="button" class="entry-adv" @click="openAdvanced">
-                    <FluentIcon name="search" :size="13" />
-                    <span>高级搜索</span>
-                  </button>
+                <span class="sd-desc">不限是否买过、不限数量，请核对实物；在下方输入编号从商品库添加</span>
+              </div>
+              <div v-if="isWalkIn" class="sd-field">
+                <label>送货地址 <span class="sd-req">*</span></label>
+                <input ref="walkInAddressRef" v-model="walkInAddress" class="sd-input" maxlength="100" placeholder="送货地址">
+              </div>
+              <div v-if="!isWalkIn" class="sd-field">
+                <!-- 0 = 未选。下拉只把 null / 空串当「没选」，直接传 0 会显示成「0」 -->
+                <label>客户 <span class="sd-req">*</span></label>
+                <FbSearchSelect
+                  :model-value="customerId || null" :options="customerOptions" :allow-custom="false" :disabled="Boolean(editing)"
+                  @update:model-value="value => customerId = Number(value) || 0"
+                  placeholder="选择客户…" search-placeholder="输入客户名或电话…" @change="onCustomerChange"
+                />
+              </div>
+              <div v-if="!isWalkIn" class="sd-field">
+                <label>送货地址 <span class="sd-req">*</span></label>
+                <SalesLedgerSelect
+                  ref="ledgerSelectRef" :selected="selectedLedger" :customer-id="customerId" :customer-name="selectedCustomerName"
+                  include-archived exclude-walk-in :disabled="Boolean(editing)"
+                  @pick="pickLedger"
+                />
+                <span v-if="selectedLedger?.status === 'ARCHIVED'" class="sd-desc is-warn">已归档：可以退货，但不能冲减这个地址的欠款</span>
+                <span v-else-if="editing" class="sd-desc">退货单的地址不能改；要换地址请作废后重开</span>
+                <span v-else-if="customerId" class="sd-desc">退货按地址开，一个工地的余料一次退完</span>
+                <span v-else class="sd-desc">可直接搜地址、电话、收货人，客户自动带出</span>
+              </div>
+              <div class="sd-field">
+                <label>日期 <span class="sd-req">*</span></label>
+                <input v-model="date" type="date" class="sd-input tnum">
+              </div>
+              <div class="sd-field"><label>收货人</label><div class="sd-val">{{ recipient }}</div></div>
+              <div class="sd-field"><label>收货电话</label><div class="sd-val tnum">{{ recipientPhone }}</div></div>
+              <div class="sd-field">
+                <label>收货仓库</label>
+                <div class="sd-val" :title="warehouseMismatch ? '这张单属于别的仓库；当前仓库在顶栏切换' : '一个门店对应一个仓库，这里不能改'">{{ warehouseName }}<span v-if="warehouseMismatch">（非当前仓库）</span></div>
+              </div>
+              <div class="sd-field sd-span-3">
+                <label>退货原因</label>
+                <div class="reasons">
+                  <button
+                    v-for="item in REASONS" :key="item" type="button" class="reason"
+                    :class="{ 'is-on': reason === item }" @click="reason = reason === item ? '' : item"
+                  >{{ item }}</button>
                 </div>
+              </div>
+              <div class="sd-field sd-span-3">
+                <label>备注</label>
+                <input v-model="remark" class="sd-input" maxlength="200">
               </div>
             </div>
-            <span class="sd-hint">退货商品仅在该地址出货记录里面查询；数量、单价在行里修改</span>
-          </div>
-          <div class="sd-table-scroll"><table class="sd-table">
-            <colgroup>
-              <col style="width: 44px"><col style="width: 132px"><col><col style="width: 56px"><col style="width: 76px"><col style="width: 76px">
-              <!-- 本次退货列多留一个换算图标的位置 -->
-              <col style="width: 56px"><col style="width: 64px"><col style="width: 168px"><col style="width: 176px"><col style="width: 100px"><col style="width: 44px">
-            </colgroup>
-            <thead>
-              <tr>
-                <th /><th>编号</th><th>规格 / 品牌</th><th>色号</th><th>库位</th><th class="num">累计已售</th><th class="num">已退</th>
-                <th class="num">可退</th><th class="num">本次退货</th><th class="num">单价</th><th class="num">退款</th><th />
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-if="loadingLines" class="empty"><td colspan="12">正在读取可退清单…</td></tr>
-              <tr v-else-if="!ledgerId" class="empty"><td colspan="12">先选送货地址（可直接搜地址或电话）</td></tr>
-              <tr v-else-if="!lines.length" class="empty">
-                <td colspan="12">{{ isWalkIn
-                  ? '散客不预先载入出库记录：在上面输入编号，回车从商品库添加要退的货（不限于散客买过的）'
-                  : '在上面输入编号，回车从这个地址的出货记录里添加要退的货' }}</td>
-              </tr>
-              <template v-else>
-                <template v-for="line in lines" :key="keyOf(line)">
+          </section>
+
+          <section class="items-section">
+            <div class="sd-sec-head">
+              <span>退货明细</span>
+            </div>
+            <!-- 编号候选：fixed 定位，贴着正在输入的那个编号框（见 placePop）；点列表时别让输入框失焦，否则 blur 先把列表收了，点击落空 -->
+            <div
+              v-if="candidates.length" ref="popRef" class="rp-pop" :style="popStyle" tabindex="-1"
+              @mousedown.prevent @focusout="closeCandidatesUnlessInside(($event as FocusEvent).relatedTarget)"
+            >
+              <div class="rp-head">
+                <span>匹配到 {{ candidates.length }} 个商品，点选加入退货</span>
+                <span class="num">累计已售</span><span class="num">已退</span><span class="num">可退</span><span class="num">最近出货价</span>
+              </div>
+              <button
+                v-for="(line, i) in candidates" :key="keyOf(line)" type="button" class="rp-opt"
+                :class="{ 'is-done': line.returnableQty <= 0, 'is-hl': i === highlight }" @click="pickCandidate(line)"
+              >
+                <span class="rp-main">
+                  <span class="sd-batch" :class="{ 'is-df': line.colorCode === 'DF' }">{{ colorLabel(line.colorCode) }}</span>
+                  <span class="strong tnum">{{ line.code }}</span>
+                  <span class="muted rp-spec" :title="line.spec">{{ line.spec }}</span>
+                </span>
+                <span class="num tnum">{{ line.soldQty }}</span>
+                <span class="num tnum muted">{{ line.returnedQty || '—' }}</span>
+                <span class="num tnum strong">{{ line.returnableQty <= 0 ? '已退完' : line.returnableQty }}</span>
+                <span class="num tnum">¥{{ formatMoney(line.lastPriceCents / 100) }}</span>
+              </button>
+            </div>
+            <!-- 散客：商品库候选，样式和出库单一致；底部「高级搜索」复用出库单的弹窗 -->
+            <div
+              v-if="goodsOptions.length" ref="popRef" class="entry-pop" :style="popStyle" tabindex="-1"
+              @mousedown.prevent @focusout="closeCandidatesUnlessInside(($event as FocusEvent).relatedTarget)"
+            >
+              <div class="entry-pop-head">
+                <span>匹配到 {{ goodsOptions.length }} 个编号，点选加入退货。</span>
+                <span class="entry-opt-side">库位 · 单价</span>
+                <span>品牌 · 供货商</span>
+              </div>
+              <button
+                v-for="(option, i) in goodsOptions" :key="`${option.goodsId}|${option.colorCode}`"
+                type="button" class="entry-opt" :class="{ 'is-hl': i === highlight }" @click="pickGoods(option)"
+              >
+                <span class="entry-opt-main">
+                  <span class="sd-batch" :class="{ 'is-df': option.colorCode === 'DF' }">{{ colorLabel(option.colorCode) }}</span>
+                  <span class="strong tnum">{{ option.code }}</span>
+                  <span class="muted">{{ option.spec }}</span>
+                </span>
+                <span class="entry-opt-side">
+                  <span v-if="option.location" class="sd-loc">{{ option.location }}</span>
+                  <span v-else class="sd-loc-none">未记库位</span>
+                  <span class="tnum">{{ option.priceCents == null ? '无参考价' : `¥${formatMoney(option.priceCents / 100)}` }}</span>
+                </span>
+                <span class="entry-opt-cell" :title="brandSupplier(option)">{{ brandSupplier(option) }}</span>
+              </button>
+              <div class="entry-pop-foot">
+                <button type="button" class="entry-adv" @click="openAdvanced">
+                  <FluentIcon name="search" :size="13" />
+                  <span>高级搜索</span>
+                </button>
+              </div>
+            </div>
+            <div ref="tableRef" class="sd-table-scroll"><table class="sd-table">
+              <colgroup>
+                <!-- 按内容定宽（单元格左右各留 12px），省下的宽度都给「规格 / 品牌」（不定宽的那列），规格显示不完的悬停看全：
+                     编号 150 ≈ 11 个字符；色号 88 = 徽标 + 下拉箭头；库位 68 = 3–4 个字符的徽标；累计已售 72 / 已退 52 / 可退 56 = 表头字数或 4 位数；
+                     本次退货 128 = 输入框 56 + 单位约 30 + 换算图标 18；单价 96 = 输入框 72（9999.00）；退款 100 =「−¥1,234.00」 -->
+                <col style="width: 40px"><col style="width: 28px"><col style="width: 150px"><col><col style="width: 88px"><col style="width: 68px">
+                <col style="width: 72px"><col style="width: 52px"><col style="width: 56px"><col style="width: 128px"><col style="width: 96px">
+                <col style="width: 100px"><col style="width: 44px">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th class="num">#</th><th class="expand-cell" /><th>编号</th><th>规格 / 品牌</th><th>色号</th><th>库位</th><th class="num">累计已售</th><th class="num">已退</th>
+                  <th class="num">可退</th><th class="num">本次退货</th><th class="num">单价</th><th class="num">小计</th><th />
+                </tr>
+              </thead>
+              <tbody>
+                <template v-for="(line, index) in lines" :key="keyOf(line)">
                 <tr :class="{ 'is-done': isDoneLine(line) }">
-                  <td>
+                  <td class="num muted">{{ index + 1 }}</td>
+                  <td class="expand-cell">
                     <button v-if="line.sources.length" type="button" class="expand" :title="expanded.has(keyOf(line)) ? '收起' : '展开来源原单'" @click="toggleExpand(line)">
                       <FluentIcon :name="expanded.has(keyOf(line)) ? 'chevron-down' : 'chevron-right'" :size="12" />
                     </button>
                   </td>
-                  <td class="strong tnum">{{ line.code }}</td>
+                  <td>
+                    <span class="sd-code-select" :class="{ 'is-open': activeKey === keyOf(line) }">
+                      <input
+                        v-if="activeKey === keyOf(line)" v-model="search" class="code-input is-active tnum" placeholder="输入编号搜索"
+                        @input="onCodeInput" @keydown.enter.prevent="onSearchEnter" @keydown.esc.prevent="onCodeEsc"
+                        @keydown.down.prevent="moveHighlight(1)" @keydown.up.prevent="moveHighlight(-1)"
+                        @blur="closeCandidatesUnlessInside(($event as FocusEvent).relatedTarget)"
+                      >
+                      <button v-else type="button" class="code-trigger strong tnum" :title="`${line.code} · 点击换一个编号`" @click="startEdit(keyOf(line), line.code)">{{ line.code }}</button>
+                      <FluentIcon name="chevron-down" :size="12" class="sd-code-chevron" />
+                    </span>
+                  </td>
                   <td class="ellipsis" :title="specBrand(line)">{{ specBrand(line) || '—' }}</td>
-                  <td><span class="sd-batch" :class="{ 'is-df': line.colorCode === 'DF' }">{{ colorLabel(line.colorCode) }}</span></td>
+                  <td>
+                    <SalesColorSelect :color-code="line.colorCode" :load="() => loadColors(line)" @pick="pickColor(line, $event)" />
+                  </td>
                   <td>
                     <span v-if="line.location" class="sd-loc">{{ line.location }}</span>
                     <span v-else class="sd-loc-none">未记库位</span>
@@ -1007,7 +1180,7 @@ onBeforeUnmount(() => {
                   <td class="num">
                     <input
                       :ref="el => { qtyInputs[keyOf(line)] = el as HTMLInputElement | null }"
-                      class="sd-cell-input" :class="{ 'is-err': !isWalkIn && qtyOf(line) > line.returnableQty }"
+                      class="sd-cell-input qty-input" :class="{ 'is-err': !isWalkIn && qtyOf(line) > line.returnableQty }"
                       :value="qtyMap[keyOf(line)] ?? ''" :disabled="isDoneLine(line)"
                       :placeholder="isDoneLine(line) ? '已退完' : '0'"
                       @input="setQty(line, ($event.target as HTMLInputElement).value)"
@@ -1023,11 +1196,11 @@ onBeforeUnmount(() => {
                     <span class="sd-price">
                       <input
                         :ref="el => { priceInputs[keyOf(line)] = el as HTMLInputElement | null }"
-                        class="sd-cell-input" :class="{ 'is-err': qtyOf(line) > 0 && !Number.isFinite(priceCentsOf(line)) }"
+                        class="sd-cell-input price-input" :class="{ 'is-err': qtyOf(line) > 0 && !Number.isFinite(priceCentsOf(line)) }"
                         :value="priceInputValue(line)" :disabled="isDoneLine(line)"
                         title="清空恢复为上次出货价"
                         @change="setPrice(line, ($event.target as HTMLInputElement).value)"
-                        @keydown.enter.prevent="($event.target as HTMLInputElement).blur(); focusSearch()"
+                        @keydown.enter.prevent="($event.target as HTMLInputElement).blur(); addRow()"
                       >
                     </span>
                   </td>
@@ -1039,7 +1212,7 @@ onBeforeUnmount(() => {
                   </td>
                 </tr>
                 <tr v-if="expanded.has(keyOf(line))" class="is-sub">
-                  <td />
+                  <td /><td />
                   <td colspan="11">
                     <div class="sd-alloc">
                       <div class="sd-alloc-title">来源原单</div>
@@ -1054,38 +1227,71 @@ onBeforeUnmount(() => {
                   </td>
                 </tr>
                 </template>
-              </template>
-            </tbody>
-          </table></div>
-        </section>
+                <!-- 空白行：选了商品才进退货清单，保存时不带它。没选地址也先给一行，输入编号回车时再提示先选地址 -->
+                <tr v-if="blankRow || !lines.length" class="is-blank">
+                  <td class="num muted">{{ lines.length + 1 }}</td>
+                  <td />
+                  <td>
+                    <span class="sd-code-select" :class="{ 'is-open': activeKey === BLANK }">
+                      <input
+                        :value="activeKey === BLANK ? search : ''" class="code-input tnum" :class="{ 'is-active': activeKey === BLANK }"
+                        placeholder="输入编号搜索"
+                        @focus="startEdit(BLANK)" @input="search = ($event.target as HTMLInputElement).value; onCodeInput()"
+                        @keydown.enter.prevent="onSearchEnter" @keydown.esc.prevent="onCodeEsc"
+                        @keydown.down.prevent="moveHighlight(1)" @keydown.up.prevent="moveHighlight(-1)"
+                        @blur="closeCandidatesUnlessInside(($event as FocusEvent).relatedTarget)"
+                      >
+                      <FluentIcon name="chevron-down" :size="12" class="sd-code-chevron" />
+                    </span>
+                  </td>
+                  <td />
+                  <td><SalesColorSelect color-code="" disabled :load="async () => []" /></td>
+                  <td colspan="8" />
+                </tr>
+              </tbody>
+            </table></div>
 
-        <SalesGoodsAdvancedSearch
-          :visible="advancedVisible" :customer-id="customerId" :warehouse-id="warehouseId" :initial-code="advancedCode"
-          @close="advancedVisible = false" @pick="pickFromAdvanced"
+            <div class="sd-grid-foot">
+              <button type="button" class="sd-add-row" :disabled="!ledgerId" :title="ledgerId ? undefined : '先选送货地址'" @click="addRow">
+                <FluentIcon name="add" :size="12" />
+                <span>新增行</span>
+              </button>
+              <span class="sd-hint">{{ isWalkIn ? '' : '退货商品仅在该地址出货记录里面查询；' }}点编号可换商品；数量、单价在行里修改</span>
+            </div>
+          </section>
+
+          <SalesGoodsAdvancedSearch
+            :visible="advancedVisible" :customer-id="customerId" :warehouse-id="warehouseId" :initial-code="advancedCode"
+            @close="closeAdvanced" @pick="pickFromAdvanced"
+          />
+
+          <section class="sd-totals">
+            <div>
+              <div class="sd-t-row"><span>退货行数</span><span class="val">{{ totals.count }}</span></div>
+              <div class="sd-t-row"><span>退货数量</span><span class="val is-back">+{{ totals.qty }}</span></div>
+              <div class="sd-t-row" :title="returnWeight.title || undefined"><span>总重量</span><span class="val">{{ returnWeight.text }}</span></div>
+            </div>
+            <div>
+              <div class="sd-t-row"><span>货款退款</span><span class="val">−¥{{ formatMoney(totals.goodsCents / 100) }}</span></div>
+              <SalesFeeEditor v-model="fees" doc-type="RETURN" />
+              <div class="sd-t-row is-grand">
+                <span>退款合计</span>
+                <span class="val" :class="{ 'is-err-text': totals.cents < 0 }">−¥{{ formatMoney(Math.abs(totals.cents) / 100) }}</span>
+              </div>
+              <!-- 费用没填完时「保存」是灰的，原因就写在大写金额这一行，不另起提示条 -->
+              <div v-if="feeProblems.length" class="sd-in-words is-warn-text">{{ feeProblems[0] }}</div>
+              <div v-else class="sd-in-words">大写：{{ rmbUpper(totals.cents) }}</div>
+              <div v-if="draftPay" class="sd-pay-line" :class="draftPay.paid ? 'is-paid' : 'is-unpaid'">
+                <span>{{ draftPay.line }}</span>
+                <span v-if="draftPay.paid" class="t tnum">¥{{ formatMoney(paidSum(cashier.payments) / 100) }}</span>
+              </div>
+            </div>
+          </section>
+        </div>
+        <SalesMoreInfoForm
+          v-show="activeTab === 'more'" v-model="moreInfo" kind="RETURN" :employees="employees"
+          :salesperson-name="editing?.salespersonName"
         />
-
-        <section class="sd-totals">
-          <div>
-            <div class="sd-t-row"><span>退货行数</span><span class="val">{{ totals.count }}</span></div>
-            <div class="sd-t-row"><span>退货数量</span><span class="val is-back">+{{ totals.qty }}</span></div>
-            <div class="sd-t-row" :title="returnWeight.title || undefined"><span>总重量</span><span class="val">{{ returnWeight.text }}</span></div>
-          </div>
-          <div>
-            <div class="sd-t-row"><span>货款退款</span><span class="val">−¥{{ formatMoney(totals.goodsCents / 100) }}</span></div>
-            <SalesFeeEditor v-model="fees" doc-type="RETURN" />
-            <div class="sd-t-row is-grand">
-              <span>退款合计</span>
-              <span class="val" :class="{ 'is-err-text': totals.cents < 0 }">−¥{{ formatMoney(Math.abs(totals.cents) / 100) }}</span>
-            </div>
-            <!-- 费用没填完时「保存」是灰的，原因就写在大写金额这一行，不另起提示条 -->
-            <div v-if="feeProblems.length" class="sd-in-words is-warn-text">{{ feeProblems[0] }}</div>
-            <div v-else class="sd-in-words">大写：{{ rmbUpper(totals.cents) }}</div>
-            <div v-if="draftPay" class="sd-pay-line" :class="draftPay.paid ? 'is-paid' : 'is-unpaid'">
-              <span>{{ draftPay.line }}</span>
-              <span v-if="draftPay.paid" class="t tnum">¥{{ formatMoney(paidSum(cashier.payments) / 100) }}</span>
-            </div>
-          </div>
-        </section>
       </main>
     </div>
   </div>
@@ -1121,10 +1327,6 @@ onBeforeUnmount(() => {
 
 .items-section { border-top: 1px solid var(--fui-stroke-subtle); }
 .items-section .sd-sec-head { border-bottom: none; }
-.entry-strip { padding: 4px 24px 12px; display: flex; align-items: flex-end; gap: 10px; }
-.entry-code { width: 300px; max-width: 100%; }
-.entry-code .sd-input { width: 100%; }
-.entry-strip .sd-hint { margin-left: auto; line-height: 32px; }
 .rp-pop {
   position: fixed;
   z-index: 20;
@@ -1176,7 +1378,7 @@ onBeforeUnmount(() => {
   text-align: left;
   cursor: pointer;
 }
-.entry-opt:hover, .entry-opt:focus-visible { background: var(--fui-neutral-hover); outline: none; }
+.entry-opt:hover, .entry-opt:focus-visible, .entry-opt.is-hl { background: var(--fui-neutral-hover); outline: none; }
 .entry-opt-main { min-width: 0; display: flex; align-items: center; gap: 10px; }
 .entry-opt-side { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .entry-opt-cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1235,7 +1437,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .rp-opt:last-child { border-bottom: none; }
-.rp-opt:hover, .rp-opt:focus-visible { background: var(--fui-neutral-hover); outline: none; }
+.rp-opt:hover, .rp-opt:focus-visible, .rp-opt.is-hl { background: var(--fui-neutral-hover); outline: none; }
 .rp-opt.is-done { color: var(--fui-text-disabled); cursor: not-allowed; }
 .rp-main { min-width: 0; display: flex; align-items: center; gap: 10px; }
 .rp-spec { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1257,4 +1459,7 @@ tr.is-done td { color: var(--fui-text-disabled); }
 /* 压过 .sd-in-words 的灰字：保存按钮为什么是灰的，要看得出来 */
 .sd-in-words.is-warn-text { color: var(--fui-warning-fg); }
 .unit { margin-left: 4px; }
+/* 和出库单一致：4 位数 + 小数够用，数量「1234.5」、单价「9999.00」 */
+.qty-input { width: 56px; }
+.price-input { width: 72px; }
 </style>

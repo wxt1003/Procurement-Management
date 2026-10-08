@@ -91,6 +91,8 @@ const USER_WRITE_ROUTES = [
   'PUT /api/quotes/:id',
   'PUT /api/quotes/:id/status',
   'PUT /api/sales-orders/:id',
+  // 只改业务员、送货信息，不动库存和金额，和改草稿同级
+  'PUT /api/sales-orders/:id/more-info',
   'PUT /api/settings/doc-print',
   'PUT /api/settings/payment-methods/order',
   'PUT /api/settings/quote-company-info',

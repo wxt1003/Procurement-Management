@@ -61,16 +61,16 @@
   align-items: start;
 }
 
-/* ── 侧栏 ── */
-.sd-side { position: sticky; top: 0; display: flex; flex-direction: column; gap: 16px; }
+/* ── 侧栏 ──
+ * 不做卡片（无边框、底色、圆角），每组信息之间只画一道分割线，线宽 = 侧栏宽（原来卡片的宽度）。
+ * 组内仍留 16px 内边距，文字位置和以前一样。 */
+.sd-side { position: sticky; top: 0; display: flex; flex-direction: column; }
+.sd-side > * + * { border-top: 1px solid var(--fui-stroke-2); }
 .sd-side-card {
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  background: var(--fui-neutral-bg-1);
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
 }
 .sd-side-item { display: flex; flex-direction: column; gap: 4px; }
 .sd-side-item + .sd-side-item.is-split { border-top: 1px solid var(--fui-stroke-subtle); padding-top: 12px; }
@@ -151,6 +151,61 @@
 }
 .sd-hint { font-size: var(--fui-fs-sm); font-weight: 400; color: var(--fui-text-3); }
 .sd-body { padding: 20px 24px; }
+
+/* ── 页签：明细 | 更多信息（原型 sales-workbench.html S2 的 Form Tabs） ── */
+.sd-tabs { padding: 0 24px; display: flex; gap: 24px; border-bottom: 1px solid var(--fui-stroke-2); }
+.sd-tab {
+  position: relative;
+  height: 40px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  color: var(--fui-text-3);
+  font: inherit;
+  font-size: var(--fui-fs-base);
+  font-weight: 500;
+  cursor: pointer;
+}
+.sd-tab:hover { color: var(--fui-text-1); }
+.sd-tab:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: 2px; }
+.sd-tab.on { color: var(--fui-text-1); font-weight: 600; }
+/* 选中页签的下划线用伪元素画：用鼠标操作时全局会把获得焦点元素的 box-shadow 清掉
+   （html[data-pointer] :focus），点完页签焦点还停在它上面，阴影画的线会消失 */
+.sd-tab.on::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--fui-brand);
+}
+/* 「更多信息」填了几项 / 有没保存的修改 */
+.sd-tab-count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-3);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  line-height: 16px;
+  text-align: center;
+}
+.sd-tab-dot { width: 6px; height: 6px; border-radius: var(--fui-radius-full); background: var(--fui-warning-fg); }
+/* 已过账单据「更多信息」的保存条 */
+.sd-more-bar {
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  border-top: 1px solid var(--fui-stroke-subtle);
+}
 
 .sd-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 24px; }
 .sd-span-2 { grid-column: span 2; }
@@ -275,6 +330,8 @@
   transition: color 0.12s;
 }
 .expand:hover { color: var(--fui-text-1); }
+/* 展开箭头那列很窄：不留单元格内边距，20px 的按钮居中（first-child 的 24px 左内边距也压掉） */
+.sd-table th.expand-cell, .sd-table td.expand-cell { padding: 0 4px; text-align: center; }
 .sd-table .num { text-align: right; white-space: nowrap; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .sd-table .ctr { text-align: center; }
 .sd-table .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -333,13 +390,18 @@
 .sd-conv-icon { margin-left: 4px; vertical-align: middle; color: var(--fui-text-3); cursor: help; }
 .sd-conv-icon:hover { color: var(--fui-brand); }
 
+/*
+ * 明细行里的控件（数量、单价、备注、编号 / 色号下拉）：平时不画边框、底色透明，和行的底色一致，
+ * 看起来就是表格里的字；获得焦点（下拉展开）时才出边框，底色仍然透明。
+ * 超量、无效值例外：红框一直留着，不点进去也看得出来。
+ */
 .sd-cell-input {
   width: 80px;
   height: 28px;
   padding: 0 6px;
-  border: 1px solid var(--fui-stroke-2);
+  border: 1px solid transparent;
   border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-2);
+  background: transparent;
   color: var(--fui-text-1);
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
@@ -347,10 +409,74 @@
   text-align: right;
   outline: none;
 }
-.sd-cell-input:focus { border-color: var(--fui-stroke-focus-1); background: var(--fui-neutral-bg-1); }
+/* 悬停给一道浅边框，提示这里能改 */
+.sd-cell-input:hover:not(:focus):not(:disabled) { border-color: var(--fui-stroke-2); }
+.sd-cell-input:focus { border-color: var(--fui-stroke-focus-1); }
 .sd-cell-input:disabled { color: var(--fui-text-disabled); }
-.sd-cell-input.is-err { border-color: var(--fui-danger-fg); color: var(--fui-danger-fg); }
+.sd-cell-input.is-err, .sd-cell-input.is-err:hover { border-color: var(--fui-danger-fg); color: var(--fui-danger-fg); }
 .sd-cell-input.is-text { width: 100%; text-align: left; font-family: var(--fui-font-base); }
+
+/* 明细行的编号 / 色号格：下拉框，编号点开就是搜索框（候选浮层各页自己画） */
+.sd-code-select { position: relative; display: block; }
+.sd-code-select > input,
+.sd-code-select > button {
+  width: 100%;
+  height: 28px;
+  padding: 0 24px 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fui-fs-base);
+  text-align: left;
+  outline: none;
+}
+.sd-code-select > button { display: flex; align-items: center; overflow: hidden; white-space: nowrap; cursor: pointer; }
+.sd-code-select > button:disabled { color: var(--fui-text-disabled); cursor: default; }
+.sd-code-select > input:hover,
+.sd-code-select > button:hover:not(:disabled) { border-color: var(--fui-stroke-2); }
+.sd-code-select > input:focus,
+.sd-code-select > button:focus,
+.sd-code-select.is-open > button { border-color: var(--fui-stroke-focus-1); }
+.sd-code-select > input::placeholder { color: var(--fui-text-disabled); font-family: var(--fui-font-base); }
+.sd-code-chevron {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  color: var(--fui-text-3);
+  pointer-events: none;
+}
+.sd-code-select.is-open .sd-code-chevron { transform: translateY(-50%) rotate(180deg); }
+.sd-table tr.is-blank td { color: var(--fui-text-3); }
+
+/* 明细表下方：「新增行」+ 说明 */
+.sd-grid-foot {
+  padding: 8px 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sd-grid-foot .sd-hint { margin-left: auto; }
+.sd-add-row {
+  height: 28px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+.sd-add-row:hover:not(:disabled) { background: var(--fui-neutral-hover); }
+.sd-add-row:disabled { color: var(--fui-text-disabled); cursor: not-allowed; }
 
 /* 来源原单：不铺底色，左边一道细线表示「属于上面那一行」 */
 .sd-alloc { padding: 2px 0 2px 12px; border-left: 2px solid var(--fui-stroke-2); }
@@ -419,12 +545,13 @@
 
 /* ── 关联单据 ── */
 .sd-conn-card { padding: 12px; border: 1px solid var(--fui-stroke-subtle); border-radius: var(--fui-radius-md); }
-/* 关联卡片放在侧栏，长得和侧栏卡片一样；单号 + 日期一行放不下就折行 */
+/* 关联信息放在侧栏时和其他组一样不做卡片，靠侧栏的分割线分组；单号 + 日期一行放不下就折行 */
 .sd-conn-card.is-side {
   padding: 16px;
-  background: var(--fui-neutral-bg-1);
-  border-color: var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
+  border: none;
+  /* 这条规则比侧栏的「组间分割线」更具体，会把它盖掉，所以在这里补上（关联信息从来不是侧栏第一组） */
+  border-top: 1px solid var(--fui-stroke-2);
+  border-radius: 0;
 }
 .sd-conn-card.is-side .sd-conn-row { flex-wrap: wrap; gap: 2px 8px; }
 /* 折叠卡片：标题当点击区，自带三角换成自绘的 */
@@ -497,5 +624,8 @@ details.sd-conn-card > summary h4 > :first-child { margin-right: auto; }
   .sd-layout { grid-template-columns: 1fr; }
   .sd-side { position: static; flex-direction: row; }
   .sd-side-card { flex: 1; }
+  /* 侧栏横排时分割线改成竖线 */
+  .sd-side > * + * { border-top: none; border-left: 1px solid var(--fui-stroke-2); }
+  .sd-conn-card.is-side { border-top: none; border-left: 1px solid var(--fui-stroke-2); }
   .sd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

@@ -18,6 +18,7 @@ import {
   searchSalesGoods,
   searchSalesLedgers,
   updateSalesOrder,
+  updateSalesOrderMoreInfo,
   updateSalesReturn,
   voidSalesOrder,
 } from '../db'
@@ -149,6 +150,11 @@ export const salesRoutes: RouteDef[] = [
       )
       return markSalesOrderPaid(db, orderId, await body(), user.id)
     },
+  },
+  // 只改「更多信息」（业务员、送货）：不动库存和金额，草稿和已过账的单都能改，权限同改草稿
+  {
+    method: 'PUT', path: '/api/sales-orders/:id/more-info', auth: 'user', versionCheck: false,
+    handler: async ({ body, db, id }) => updateSalesOrderMoreInfo(db, id(), (await body()) ?? {}),
   },
   {
     method: 'POST', path: '/api/sales-orders/:id/void', auth: 'user', versionCheck: false,

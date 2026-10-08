@@ -227,7 +227,23 @@ export interface SalesPaymentInput extends SalesCashierInput {
   paidDate?: unknown
 }
 
-export interface SalesOrderInput extends SalesCashierInput {
+/** 单据的「更多信息」，见 backend/db/salesMoreInfo.ts。不传的字段不改 */
+export interface SalesMoreInfoInput {
+  /** attendance_employees.id；0 = 清空 */
+  salespersonId?: unknown
+  /** OWN_VEHICLE / THIRD_PARTY / CUSTOMER；空串 = 清空 */
+  deliveryMethod?: unknown
+  driver?: unknown
+  vehicleNo?: unknown
+  /** YYYY-MM-DD；空串 = 清空 */
+  deliveryDate?: unknown
+  /** DOWNSTAIRS / ELEVATOR / STAIRS；空串 = 清空 */
+  unloading?: unknown
+  /** 业务备注（不是单头的 remark），最多 200 字 */
+  bizRemark?: unknown
+}
+
+export interface SalesOrderInput extends SalesCashierInput, SalesMoreInfoInput {
   date?: unknown
   /** 送货地址账本。客户由它反查，传 customerId 只作校验 */
   ledgerId?: unknown
@@ -259,7 +275,7 @@ export interface SalesReturnLineInput {
  * 销售退货按**地址**开：一个工地完工后一次退回，货往往跨很多张销售单。
  * 退货员只填「哪个编号、哪个色号、退多少」，不用管出自哪张原单。
  */
-export interface SalesReturnInput extends SalesCashierInput {
+export interface SalesReturnInput extends SalesCashierInput, SalesMoreInfoInput {
   /** 地址账本 id，必填。客户由账本反查 */
   ledgerId?: unknown
   /** 送货地址，**只有散客退货单认**（散客挂内置账本，地址现场填）；普通客户取地址账本，传了也不用 */

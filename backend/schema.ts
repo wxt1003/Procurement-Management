@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20261007
+export const CURRENT_SCHEMA_VERSION = 20261008
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -1030,6 +1030,18 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'sales_orders', column: 'paid_date', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'sales_orders', column: 'paid_at', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'sales_orders', column: 'paid_by', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  // 「更多信息」页签（2026-10-08）：业务员、送货方式、司机、车牌、预计送达、卸货要求，见 db/salesMoreInfo.ts。
+  // 不影响库存和金额，过账后也能改。业务员取考勤人员（attendance_employees.id），名字另存一份快照；
+  // 送货方式、装卸要求存代码，空串 = 没填
+  { table: 'sales_orders', column: 'salesperson_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'sales_orders', column: 'salesperson_name', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'sales_orders', column: 'delivery_method', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'sales_orders', column: 'driver', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'sales_orders', column: 'vehicle_no', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'sales_orders', column: 'delivery_date', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'sales_orders', column: 'unloading', definition: "TEXT NOT NULL DEFAULT ''" },
+  // 「更多信息」里的业务备注：和单头的 remark（打印在单据上）是两回事，只在系统里看
+  { table: 'sales_orders', column: 'biz_remark', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'stock_inbound_orders', column: 'doc_type', definition: "TEXT NOT NULL DEFAULT 'IN'" },
   { table: 'stock_inbound_orders', column: 'source_order_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'stock_inbound_orders', column: 'reversed_by_id', definition: 'INTEGER NOT NULL DEFAULT 0' },

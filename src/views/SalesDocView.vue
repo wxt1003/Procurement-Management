@@ -31,6 +31,7 @@ import SalesOrderItemsEditor from '../components/sales/SalesOrderItemsEditor.vue
 import SalesFeeEditor from '../components/sales/SalesFeeEditor.vue'
 import SalesCashierCard from '../components/sales/SalesCashierCard.vue'
 import SalesWalkInTag from '../components/sales/SalesWalkInTag.vue'
+import SalesMoreInfoForm from '../components/sales/SalesMoreInfoForm.vue'
 import QuickCustomerDialog from '../components/customer/QuickCustomerDialog.vue'
 import ReversalConfirmModal from '../components/common/ReversalConfirmModal.vue'
 import SalesPrintSheet from '../components/print/SalesPrintSheet.vue'
@@ -52,8 +53,12 @@ import {
   reverseSalesOrder,
   searchSalesLedgers,
   updateSalesOrder,
+  updateSalesOrderMoreInfo,
   voidSalesOrder,
 } from '../services/salesService'
+import { getAttendanceEmployees } from '../services/attendanceService'
+import { getAuthUser } from '../services/authSession'
+import { emptyMoreInfo, filledMoreInfoCount, moreInfoOf, sameMoreInfo, toMoreInfoDto, type MoreInfoKind } from '../domain/salesMoreInfo'
 import { createDebtTransaction, getCustomers, getLedgersByCustomer } from '../services/debtService'
 import { getStockNegativePolicy } from '../services/stockService'
 import { getPaymentMethods } from '../services/settingsService'
@@ -66,6 +71,7 @@ import { launchFireworks } from '../utils/fireworks'
 import { formatMoney, rmbUpper } from '../utils/money'
 import { todayIso } from '../utils/date'
 import type {
+  AttendanceEmployee,
   Customer,
   Ledger,
   SalesCashierValue,
@@ -125,6 +131,8 @@ const form = reactive({
   remark: '',
   /** 收银台：payments 为空 = 未付款；各笔之和 + 抹零 = 合计（组合支付 + 抹零，见 SalesPayPopover） */
   cashier: emptyCashier(),
+  /** 「更多信息」页签：业务员、送货信息，随草稿一起保存 */
+  moreInfo: emptyMoreInfo(),
 })
 
 function emptyCashier(): SalesCashierValue {
@@ -135,6 +143,50 @@ const fees = ref<SalesFeeDraft[]>([])
 const editorRef = ref<InstanceType<typeof SalesOrderItemsEditor> | null>(null)
 
 const isNew = computed(() => String(route.params.id) === 'new')
+
+/* ── 页签：明细 | 更多信息（业务员、送货）。换一张单回到「明细」 ── */
+const activeTab = ref<'detail' | 'more'>('detail')
+watch(() => route.params.id, () => { activeTab.value = 'detail' })
+/** 考勤打卡里的人员，「更多信息」的业务员候选 */
+const employees = ref<AttendanceEmployee[]>([])
+/** 新建单默认业务员 = 考勤人员里和当前登录账号同名的那个；没有就空着 */
+function defaultSalespersonId() {
+  const name = getAuthUser()?.displayName?.trim()
+  return (name && employees.value.find(employee => employee.name.trim() === name)?.id) || 0
+}
+/** 「更多信息」的显示文字按单据类型取：退货单（和冲退货单的红冲单）是 RETURN */
+const moreInfoKind = computed<MoreInfoKind>(() =>
+  order.value?.docType === 'RETURN' || order.value?.sourceDocType === 'RETURN' ? 'RETURN' : 'OUT')
+
+/*
+ * 查看态（已过账、退货草稿、红冲单）的「更多信息」不影响库存和金额，可以单独改、单独保存；作废的单只读。
+ * 编辑态（出库单草稿）直接绑在 form.moreInfo 上，随草稿保存。
+ */
+const moreDraft = ref(emptyMoreInfo())
+const moreSaving = ref(false)
+// 换了一张单、或者没有没保存的修改时才跟着单据走：登记付款、记欠款等刷新单据时，不冲掉正在填的内容
+watch(order, (value, old) => {
+  if (!value) return
+  if (value.id !== old?.id || !old || sameMoreInfo(moreDraft.value, moreInfoOf(old))) moreDraft.value = moreInfoOf(value)
+})
+const moreDirty = computed(() => !editable.value && order.value != null && !sameMoreInfo(moreDraft.value, moreInfoOf(order.value)))
+const moreReadonly = computed(() => order.value?.status === 'VOID')
+/** 页签上的数字：填了几项 */
+const moreFilled = computed(() => filledMoreInfoCount(editable.value ? form.moreInfo : moreDraft.value))
+
+async function saveMoreInfo() {
+  const target = order.value
+  if (!target || !moreDirty.value || moreSaving.value) return
+  moreSaving.value = true
+  try {
+    order.value = await updateSalesOrderMoreInfo(target.id, toMoreInfoDto(moreDraft.value))
+    appToast.success('更多信息已保存', '业务员、送货信息不影响库存和金额', 2500)
+  } catch (err) {
+    appToast.error('保存失败', err)
+  } finally {
+    moreSaving.value = false
+  }
+}
 const docType = computed(() => order.value?.docType ?? 'OUT')
 /** 只有出库单草稿在这里编辑；退货草稿去退货页编辑，红冲单没有草稿态 */
 const editable = computed(() => isNew.value || (order.value?.status === 'DRAFT' && order.value.docType === 'OUT'))
@@ -143,7 +195,8 @@ const posted = computed(() => order.value?.status === 'POSTED')
 const title = computed(() => {
   if (order.value?.orderNo) return order.value.orderNo
   if (isNew.value) return '销售出库单'
-  return `${SALES_DOC_LABEL[docType.value]}草稿`
+  // 草稿不再在标题里写「草稿」：标题后面的状态点已经标了
+  return SALES_DOC_LABEL[docType.value]
 })
 
 /* ── 脏检查：离开或切到别的单据前提醒 ── */
@@ -157,7 +210,7 @@ function markClean() {
 }
 
 function confirmDiscard() {
-  return dirty.value ? askDiscard() : Promise.resolve(true)
+  return dirty.value || moreDirty.value ? askDiscard() : Promise.resolve(true)
 }
 /** 去详细建档页新增送货地址：草稿已暂存，离开不用再问「放弃修改」 */
 let leavingForAddress = false
@@ -176,6 +229,7 @@ function resetForm() {
   form.recipientPhone = ''
   form.remark = ''
   form.cashier = emptyCashier()
+  form.moreInfo = { ...emptyMoreInfo(), salespersonId: defaultSalespersonId() }
   items.value = []
   fees.value = []
   selectedLedger.value = null
@@ -192,6 +246,7 @@ function fillForm(source: SalesOrder) {
   form.recipientPhone = source.recipientPhone
   form.remark = source.remark
   form.cashier = { payments: (source.payments ?? []).map(payment => ({ ...payment })), roundOffCents: source.roundOffCents ?? 0 }
+  form.moreInfo = moreInfoOf(source)
   items.value = (source.items ?? []).map(draftFromItem)
   fees.value = (source.fees ?? []).map(feeDraftFrom)
 }
@@ -202,12 +257,15 @@ async function load() {
   loading.value = true
   try {
     if (!bootstrapped) {
-      const [customerList, currentPolicy, methodList] = await Promise.all([
+      const [customerList, currentPolicy, methodList, employeeList] = await Promise.all([
         getCustomers(), getStockNegativePolicy(), getPaymentMethods(),
+        // 业务员候选（考勤人员）取不到不影响开单，「更多信息」里只是选不了
+        getAttendanceEmployees().catch(() => [] as AttendanceEmployee[]),
       ])
       customers.value = customerList
       policy.value = currentPolicy
       paymentMethods.value = methodList
+      employees.value = employeeList
       bootstrapped = true
     }
     await ensureCurrentWarehouse()
@@ -528,6 +586,7 @@ async function save(silent = false): Promise<boolean> {
       remark: form.remark.trim(),
       payments: form.cashier.payments,
       roundOffCents: form.cashier.payments.length ? form.cashier.roundOffCents : 0,
+      ...toMoreInfoDto(form.moreInfo),
       items: items.value.map(toItemDto),
       fees: toFeeDtos(fees.value),
     }
@@ -866,9 +925,14 @@ function signedYuan(cents: number) {
 }
 
 function onKeydown(event: KeyboardEvent) {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && editable.value) {
-    event.preventDefault()
-    void save()
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+    if (editable.value) {
+      event.preventDefault()
+      void save()
+    } else if (moreDirty.value) {
+      event.preventDefault()
+      void saveMoreInfo()
+    }
   }
 }
 
@@ -887,7 +951,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <FluentIcon name="chevron-left" :size="14" />
         <span>返回销售业务</span>
       </button>
-      <span v-if="dirty" class="sd-dirty">有未保存的修改</span>
+      <span v-if="dirty || moreDirty" class="sd-dirty">有未保存的修改</span>
     </nav>
 
     <div v-if="loading" class="sd-loading">
@@ -1126,307 +1190,350 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           </div>
         </div>
 
+        <!-- 页签：明细 | 更多信息（原型 sales-workbench.html S2）。更多信息不影响库存和金额，过账后也能改 -->
+        <nav v-if="editable || order" class="sd-tabs" role="tablist" aria-label="单据内容">
+          <button
+            type="button" role="tab" class="sd-tab" :class="{ on: activeTab === 'detail' }"
+            :aria-selected="activeTab === 'detail'" @click="activeTab = 'detail'"
+          >明细</button>
+          <button
+            type="button" role="tab" class="sd-tab" :class="{ on: activeTab === 'more' }"
+            :aria-selected="activeTab === 'more'" @click="activeTab = 'more'"
+          >
+            <span>更多信息</span>
+            <span v-if="moreDirty" class="sd-tab-dot" title="有没保存的修改" />
+            <span v-else-if="moreFilled" class="sd-tab-count">{{ moreFilled }}</span>
+          </button>
+        </nav>
         <!-- ══ 编辑态：出库单草稿 ══ -->
         <template v-if="editable">
-          <section class="sd-body">
-            <!-- 散客：零散购买、现场结清，不建档。发现是常客就切回「客户开单」 -->
-            <div class="sd-party-bar">
-              <div class="sd-party-seg" role="radiogroup" aria-label="客户类型">
-                <button type="button" role="radio" :class="{ on: !isWalkIn }" :aria-checked="!isWalkIn" @click="switchToCustomer">客户开单</button>
-                <button
-                  type="button" role="radio" :class="{ on: isWalkIn }" :aria-checked="isWalkIn"
-                  title="零散购买、现场结清，不用建客户档案"
-                  @click="switchToWalkIn"
-                >散客</button>
-              </div>
-              <span v-if="isWalkIn" class="sd-desc">零散购买、现场结清：不建档、不记欠款</span>
-              <button v-else type="button" class="sd-link-btn" @click="quickVisible = true">
-                <FluentIcon name="add" :size="12" />
-                <span>新建客户</span>
-              </button>
-            </div>
-            <div class="sd-grid">
-              <!-- 散客：客户格放类型标签；地址现场填（散客不建档，地址只记在这张单上），排版同客户开单的「客户 | 送货地址」 -->
-              <div v-if="isWalkIn" class="sd-field">
-                <label>客户</label>
-                <div class="sd-walkin">
-                  <SalesWalkInTag />
+          <div v-show="activeTab === 'detail'">
+            <section class="sd-body">
+              <!-- 散客：零散购买、现场结清，不建档。发现是常客就切回「客户开单」 -->
+              <div class="sd-party-bar">
+                <div class="sd-party-seg" role="radiogroup" aria-label="客户类型">
+                  <button type="button" role="radio" :class="{ on: !isWalkIn }" :aria-checked="!isWalkIn" @click="switchToCustomer">客户开单</button>
+                  <button
+                    type="button" role="radio" :class="{ on: isWalkIn }" :aria-checked="isWalkIn"
+                    title="零散购买、现场结清，不用建客户档案"
+                    @click="switchToWalkIn"
+                  >散客</button>
                 </div>
-                <span class="sd-desc">不建档，以后查出货记录靠称呼、电话、地址，请填完整</span>
+                <span v-if="isWalkIn" class="sd-desc">零散购买、现场结清：不建档、不记欠款</span>
+                <button v-else type="button" class="sd-link-btn" @click="quickVisible = true">
+                  <FluentIcon name="add" :size="12" />
+                  <span>新建客户</span>
+                </button>
               </div>
-              <div v-if="isWalkIn" class="sd-field">
-                <label>送货地址 <span class="sd-req">*</span></label>
-                <input ref="walkInAddressRef" v-model="form.address" class="sd-input" maxlength="100" placeholder="送货地址">
+              <div class="sd-grid">
+                <!-- 散客：客户格放类型标签；地址现场填（散客不建档，地址只记在这张单上），排版同客户开单的「客户 | 送货地址」 -->
+                <div v-if="isWalkIn" class="sd-field">
+                  <label>客户</label>
+                  <div class="sd-walkin">
+                    <SalesWalkInTag />
+                  </div>
+                  <span class="sd-desc">不建档，以后查出货记录靠称呼、电话、地址，请填完整</span>
+                </div>
+                <div v-if="isWalkIn" class="sd-field">
+                  <label>送货地址 <span class="sd-req">*</span></label>
+                  <input ref="walkInAddressRef" v-model="form.address" class="sd-input" maxlength="100" placeholder="送货地址">
+                </div>
+                <div v-if="!isWalkIn" class="sd-field">
+                  <!-- 0 = 未选。下拉只把 null / 空串当「没选」，直接传 0 会显示成「0」 -->
+                  <label>客户 <span class="sd-req">*</span></label>
+                  <FbSearchSelect
+                    :model-value="form.customerId || null" :options="customerOptions" :allow-custom="false"
+                    @update:model-value="value => form.customerId = Number(value) || 0"
+                    placeholder="选择客户…" search-placeholder="输入客户名或电话…" @change="onCustomerChange"
+                  />
+                  <span v-if="selectedCustomer" class="sd-desc">
+                    {{ selectedCustomer.priceTier ? `价位 ${selectedCustomer.priceTier} · 按价位取价` : '无价位 · 按最近成交价取价' }}
+                  </span>
+                </div>
+                <div v-if="!isWalkIn" class="sd-field">
+                  <label>送货地址 <span class="sd-req">*</span></label>
+                  <SalesLedgerSelect
+                    ref="ledgerSelectRef" :selected="selectedLedger" :customer-id="form.customerId"
+                    :customer-name="selectedCustomer?.name" exclude-walk-in
+                    @pick="pickLedger"
+                  />
+                  <span v-if="allLedgersArchived" class="sd-desc is-err">
+                    这个客户的地址全部已归档，不能开单。请先到「地址账本」恢复，或
+                    <button type="button" class="sd-link-btn" @click="goAddAddress">新增送货地址</button>
+                  </span>
+                  <span v-else-if="selectedLedger?.status === 'ARCHIVED'" class="sd-desc is-err">
+                    这个地址已归档，保存会被拒绝，请换一个地址，或
+                    <button type="button" class="sd-link-btn" @click="goAddAddress">新增送货地址</button>
+                  </span>
+                  <span v-else-if="form.customerId" class="sd-desc">
+                    欠款按地址记账、对账 ·
+                    <button type="button" class="sd-link-btn" @click="goAddAddress">新增送货地址</button>
+                  </span>
+                  <span v-else class="sd-desc">可直接搜地址、电话、收货人，客户自动带出</span>
+                </div>
+                <div class="sd-field">
+                  <label>日期 <span class="sd-req">*</span></label>
+                  <input v-model="form.date" type="date" class="sd-input tnum">
+                </div>
+                <div class="sd-field">
+                  <label>{{ isWalkIn ? '收货人 / 称呼' : '收货人' }}</label>
+                  <input v-model="form.recipient" class="sd-input" :placeholder="isWalkIn ? '' : ''">
+                </div>
+                <div class="sd-field">
+                  <label>收货电话</label>
+                  <input v-model="form.recipientPhone" class="sd-input tnum" :placeholder="isWalkIn ? '' : ''">
+                </div>
+                <div class="sd-field">
+                  <label>出库仓库</label>
+                  <div class="sd-val" :title="warehouseMismatch ? '这张单属于别的仓库；当前仓库在顶栏切换' : '一个门店对应一个仓库，这里不能改'">{{ warehouseName }}<span v-if="warehouseMismatch">（非当前仓库）</span></div>
+                </div>
+                <div class="sd-field sd-span-3">
+                  <label>备注</label>
+                  <input v-model="form.remark" class="sd-input" placeholder="" maxlength="200">
+                </div>
               </div>
-              <div v-if="!isWalkIn" class="sd-field">
-                <!-- 0 = 未选。下拉只把 null / 空串当「没选」，直接传 0 会显示成「0」 -->
-                <label>客户 <span class="sd-req">*</span></label>
-                <FbSearchSelect
-                  :model-value="form.customerId || null" :options="customerOptions" :allow-custom="false"
-                  @update:model-value="value => form.customerId = Number(value) || 0"
-                  placeholder="选择客户…" search-placeholder="输入客户名或电话…" @change="onCustomerChange"
-                />
-                <span v-if="selectedCustomer" class="sd-desc">
-                  {{ selectedCustomer.priceTier ? `价位 ${selectedCustomer.priceTier} · 按价位取价` : '无价位 · 按最近成交价取价' }}
-                </span>
-              </div>
-              <div v-if="!isWalkIn" class="sd-field">
-                <label>送货地址 <span class="sd-req">*</span></label>
-                <SalesLedgerSelect
-                  ref="ledgerSelectRef" :selected="selectedLedger" :customer-id="form.customerId"
-                  :customer-name="selectedCustomer?.name" exclude-walk-in
-                  @pick="pickLedger"
-                />
-                <span v-if="allLedgersArchived" class="sd-desc is-err">
-                  这个客户的地址全部已归档，不能开单。请先到「地址账本」恢复，或
-                  <button type="button" class="sd-link-btn" @click="goAddAddress">新增送货地址</button>
-                </span>
-                <span v-else-if="selectedLedger?.status === 'ARCHIVED'" class="sd-desc is-err">
-                  这个地址已归档，保存会被拒绝，请换一个地址，或
-                  <button type="button" class="sd-link-btn" @click="goAddAddress">新增送货地址</button>
-                </span>
-                <span v-else-if="form.customerId" class="sd-desc">
-                  欠款按地址记账、对账 ·
-                  <button type="button" class="sd-link-btn" @click="goAddAddress">新增送货地址</button>
-                </span>
-                <span v-else class="sd-desc">可直接搜地址、电话、收货人，客户自动带出</span>
-              </div>
-              <div class="sd-field">
-                <label>日期 <span class="sd-req">*</span></label>
-                <input v-model="form.date" type="date" class="sd-input tnum">
-              </div>
-              <div class="sd-field">
-                <label>{{ isWalkIn ? '收货人 / 称呼' : '收货人' }}</label>
-                <input v-model="form.recipient" class="sd-input" :placeholder="isWalkIn ? '' : ''">
-              </div>
-              <div class="sd-field">
-                <label>收货电话</label>
-                <input v-model="form.recipientPhone" class="sd-input tnum" :placeholder="isWalkIn ? '' : ''">
-              </div>
-              <div class="sd-field">
-                <label>出库仓库</label>
-                <div class="sd-val" :title="warehouseMismatch ? '这张单属于别的仓库；当前仓库在顶栏切换' : '一个门店对应一个仓库，这里不能改'">{{ warehouseName }}<span v-if="warehouseMismatch">（非当前仓库）</span></div>
-              </div>
-              <div class="sd-field sd-span-3">
-                <label>备注</label>
-                <input v-model="form.remark" class="sd-input" placeholder="" maxlength="200">
-              </div>
-            </div>
-          </section>
+            </section>
 
-          <SalesOrderItemsEditor ref="editorRef" v-model="items" :customer-id="form.customerId" :warehouse-id="form.warehouseId" />
+            <SalesOrderItemsEditor ref="editorRef" v-model="items" :customer-id="form.customerId" :warehouse-id="form.warehouseId" />
 
-          <section class="sd-totals">
-            <div>
-              <div class="sd-t-row"><span>行数</span><span class="val">{{ items.length }}</span></div>
-              <div class="sd-t-row"><span>数量合计</span><span class="val">{{ draftTotals.qty }}</span></div>
-              <div class="sd-t-row" :title="draftWeight.title || undefined"><span>总重量</span><span class="val">{{ draftWeight.text }}</span></div>
-            </div>
-            <div>
-              <div class="sd-t-row"><span>货款</span><span class="val">{{ yuan(draftTotals.goodsCents) }}</span></div>
-              <SalesFeeEditor v-model="fees" doc-type="OUT" />
-              <div class="sd-t-row is-grand">
-                <span>金额合计</span>
-                <span class="val" :class="{ 'is-err-text': draftTotals.cents < 0 }">{{ yuan(draftTotals.cents) }}</span>
+            <section class="sd-totals">
+              <div>
+                <div class="sd-t-row"><span>行数</span><span class="val">{{ items.length }}</span></div>
+                <div class="sd-t-row"><span>数量合计</span><span class="val">{{ draftTotals.qty }}</span></div>
+                <div class="sd-t-row" :title="draftWeight.title || undefined"><span>总重量</span><span class="val">{{ draftWeight.text }}</span></div>
               </div>
-              <div class="sd-in-words">{{ draftTotals.cents < 0 ? '费用扣减后超过了货款' : `大写：${rmbUpper(draftTotals.cents)}` }}</div>
-              <div v-if="draftPay" class="sd-pay-line" :class="draftPay.paid ? 'is-paid' : 'is-unpaid'">
-                <span>{{ draftPay.line }}</span>
-                <span v-if="draftPay.paid" class="t tnum">{{ yuan(paidSum(form.cashier.payments)) }}</span>
+              <div>
+                <div class="sd-t-row"><span>货款</span><span class="val">{{ yuan(draftTotals.goodsCents) }}</span></div>
+                <SalesFeeEditor v-model="fees" doc-type="OUT" />
+                <div class="sd-t-row is-grand">
+                  <span>金额合计</span>
+                  <span class="val" :class="{ 'is-err-text': draftTotals.cents < 0 }">{{ yuan(draftTotals.cents) }}</span>
+                </div>
+                <div class="sd-in-words">{{ draftTotals.cents < 0 ? '费用扣减后超过了货款' : `大写：${rmbUpper(draftTotals.cents)}` }}</div>
+                <div v-if="draftPay" class="sd-pay-line" :class="draftPay.paid ? 'is-paid' : 'is-unpaid'">
+                  <span>{{ draftPay.line }}</span>
+                  <span v-if="draftPay.paid" class="t tnum">{{ yuan(paidSum(form.cashier.payments)) }}</span>
+                </div>
               </div>
-            </div>
-          </section>
+            </section>
+          </div>
+          <SalesMoreInfoForm
+            v-show="activeTab === 'more'" v-model="form.moreInfo" :kind="moreInfoKind" :employees="employees"
+            :salesperson-name="order?.salespersonName"
+          />
         </template>
 
         <!-- ══ 查看态 ══ -->
         <template v-else-if="order">
-          <!-- 单头 -->
-          <div class="sd-sec-head"><span>客户信息</span></div>
-          <section class="sd-body">
-            <div class="sd-grid">
-              <div class="sd-field">
-                <label>客户</label>
-                <div class="sd-val"><SalesWalkInTag v-if="order.isWalkIn" /><template v-else>{{ order.customerName || '—' }}</template></div>
-              </div>
-              <div class="sd-field"><label>送货地址</label><div class="sd-val">{{ order.address || '—' }}</div></div>
-              <div class="sd-field"><label>日期</label><div class="sd-val tnum">{{ order.date }}</div></div>
-              <div class="sd-field"><label>{{ order.isWalkIn ? '收货人 / 称呼' : '收货人' }}</label><div class="sd-val">{{ order.recipient || '—' }}</div></div>
-              <div class="sd-field"><label>联系电话</label><div class="sd-val tnum">{{ order.recipientPhone || '—' }}</div></div>
-              <div class="sd-field">
-                <label>{{ order.docType === 'OUT' ? '出库仓库' : '入库仓库' }}</label>
-                <div class="sd-val">{{ order.warehouseName || '—' }}</div>
-              </div>
-              <div v-if="order.docType === 'RETURN'" class="sd-field"><label>退货原因</label><div class="sd-val">{{ order.reason || '—' }}</div></div>
-              <template v-if="order.docType === 'REVERSAL'">
+          <div v-show="activeTab === 'detail'">
+            <!-- 单头 -->
+            <div class="sd-sec-head"><span>客户信息</span></div>
+            <section class="sd-body">
+              <div class="sd-grid">
                 <div class="sd-field">
-                  <label>原单</label>
-                  <div class="sd-val"><router-link :to="`/sales-orders/${order.sourceOrderId}`" class="sd-link tnum">{{ order.sourceOrderNo }}</router-link></div>
+                  <label>客户</label>
+                  <div class="sd-val"><SalesWalkInTag v-if="order.isWalkIn" /><template v-else>{{ order.customerName || '—' }}</template></div>
                 </div>
-                <div class="sd-field"><label>红冲原因</label><div class="sd-val">{{ order.reason || '—' }}</div></div>
-              </template>
-              <div v-if="order.remark" class="sd-field sd-span-3"><label>备注</label><div class="sd-val">{{ order.remark }}</div></div>
-            </div>
-          </section>
+                <div class="sd-field"><label>送货地址</label><div class="sd-val">{{ order.address || '—' }}</div></div>
+                <div class="sd-field"><label>日期</label><div class="sd-val tnum">{{ order.date }}</div></div>
+                <div class="sd-field"><label>{{ order.isWalkIn ? '收货人 / 称呼' : '收货人' }}</label><div class="sd-val">{{ order.recipient || '—' }}</div></div>
+                <div class="sd-field"><label>联系电话</label><div class="sd-val tnum">{{ order.recipientPhone || '—' }}</div></div>
+                <div class="sd-field">
+                  <label>{{ order.docType === 'OUT' ? '出库仓库' : '入库仓库' }}</label>
+                  <div class="sd-val">{{ order.warehouseName || '—' }}</div>
+                </div>
+                <div v-if="order.docType === 'RETURN'" class="sd-field"><label>退货原因</label><div class="sd-val">{{ order.reason || '—' }}</div></div>
+                <template v-if="order.docType === 'REVERSAL'">
+                  <div class="sd-field">
+                    <label>原单</label>
+                    <div class="sd-val"><router-link :to="`/sales-orders/${order.sourceOrderId}`" class="sd-link tnum">{{ order.sourceOrderNo }}</router-link></div>
+                  </div>
+                  <div class="sd-field"><label>红冲原因</label><div class="sd-val">{{ order.reason || '—' }}</div></div>
+                </template>
+                <div v-if="order.remark" class="sd-field sd-span-3"><label>备注</label><div class="sd-val">{{ order.remark }}</div></div>
+              </div>
+            </section>
 
-          <!-- 出库明细 -->
-          <section v-if="order.docType === 'OUT'">
-            <div class="sd-sec-head">
-              <span>出库明细</span>
-              <span class="sd-hint">{{ posted ? '已过账，只读 · 库位是过账时的批次库位' : '' }}</span>
-            </div>
-            <div class="sd-table-scroll"><table class="sd-table">
-              <colgroup>
-                <!-- 出库量、单价一般不超过 4 位数，列收窄，省下的给「规格 / 品牌」；出库量多留一个换算图标的位置 -->
-                <col style="width: 40px"><col style="width: 92px"><col><col style="width: 56px"><col style="width: 76px">
-                <col style="width: 104px"><col style="width: 100px"><col style="width: 100px"><col style="width: 140px">
-              </colgroup>
-              <thead>
-                <tr><th class="num">#</th><th>编号</th><th>规格 / 品牌</th><th>色号</th><th>库位</th><th class="num">出库量</th><th class="num">单价</th><th class="num">金额</th><th>备注</th></tr>
-              </thead>
-              <tbody>
-                <tr v-for="(item, index) in order.items ?? []" :key="item.id">
-                  <td class="num muted">{{ index + 1 }}</td>
-                  <td class="strong tnum">{{ item.code }}</td>
-                  <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
-                  <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
-                  <td>
-                    <span v-if="item.location" class="sd-loc">{{ item.location }}</span>
-                    <span v-else class="sd-loc-none">未记库位</span>
-                  </td>
-                  <td class="num">
-                    {{ item.qty }} <span class="muted">{{ item.unit }}</span>
-                    <FluentIcon
-                      v-if="itemConversions.get(item.id)" v-tooltip.top="conversionTip(itemConversions.get(item.id) ?? null)"
-                      name="info" :size="14" class="sd-conv-icon"
-                    />
-                  </td>
-                  <td class="num">¥{{ formatMoney(item.priceCents / 100) }}</td>
-                  <td class="num strong">¥{{ formatMoney(item.amountCents / 100) }}</td>
-                  <td class="ellipsis muted" :title="item.remark">{{ item.remark || '' }}</td>
-                </tr>
-              </tbody>
-            </table></div>
-          </section>
-
-          <!-- 退货明细（来源原单跟在每行下面） -->
-          <section v-else-if="order.docType === 'RETURN'">
-            <div class="sd-sec-head">
-              <span>退货明细</span>
-              <span class="sd-hint">{{ posted ? '已过账，库存已回补' : '过账后库存回补' }}</span>
-            </div>
-            <div class="sd-table-scroll"><table class="sd-table">
-              <colgroup>
-                <col style="width: 40px"><col style="width: 44px"><col style="width: 100px"><col><col style="width: 64px">
-                <col style="width: 120px"><col style="width: 180px"><col style="width: 120px">
-              </colgroup>
-              <thead>
-                <tr><th /><th class="num">#</th><th>编号</th><th>规格 / 品牌</th><th>色号</th><th class="num">退货量</th><th class="num">单价</th><th class="num">退款</th></tr>
-              </thead>
-              <tbody>
-                <template v-for="(item, index) in order.items ?? []" :key="item.id">
-                  <tr>
-                    <td>
-                      <button type="button" class="expand" :title="expandedSources.has(item.id) ? '收起来源原单' : '展开来源原单'" @click="toggleSources(item.id)">
-                        <FluentIcon :name="expandedSources.has(item.id) ? 'chevron-down' : 'chevron-right'" :size="12" />
-                      </button>
-                    </td>
+            <!-- 出库明细 -->
+            <section v-if="order.docType === 'OUT'">
+              <div class="sd-sec-head">
+                <span>出库明细</span>
+                <span class="sd-hint">{{ posted ? '已过账，只读 · 库位是过账时的批次库位' : '' }}</span>
+              </div>
+              <div class="sd-table-scroll"><table class="sd-table">
+                <colgroup>
+                  <!-- 按内容定宽（单元格左右各留 12px），只有最后的「备注」不定宽、吸收剩余宽度：
+                       编号 144 ≈ 14 个字符（13px 粗体约 8.5px/字），更长的省略、悬停看全；规格 / 品牌 180（现有规格最长约 11 个字）；库位 76 =「未记库位」；
+                       出库量 104 = 4 位数 + 单位 + 换算图标；单价 100 =「¥9,999.00」；金额 110 =「¥99,999.00」 -->
+                  <col style="width: 40px"><col style="width: 144px"><col style="width: 180px"><col style="width: 64px"><col style="width: 76px">
+                  <col style="width: 104px"><col style="width: 100px"><col style="width: 110px"><col>
+                </colgroup>
+                <thead>
+                  <tr><th class="num">#</th><th>编号</th><th>规格 / 品牌</th><th>色号</th><th>库位</th><th class="num">出库量</th><th class="num">单价</th><th class="num">金额</th><th>备注</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(item, index) in order.items ?? []" :key="item.id">
                     <td class="num muted">{{ index + 1 }}</td>
-                    <td class="strong tnum">{{ item.code }}</td>
+                    <td class="strong tnum ellipsis" :title="item.code">{{ item.code }}</td>
                     <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
                     <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
-                    <td class="num is-back">
-                      +{{ item.qty }} <span class="muted">{{ item.unit }}</span>
+                    <td>
+                      <span v-if="item.location" class="sd-loc">{{ item.location }}</span>
+                      <span v-else class="sd-loc-none">未记库位</span>
+                    </td>
+                    <td class="num">
+                      {{ item.qty }} <span class="muted">{{ item.unit }}</span>
                       <FluentIcon
                         v-if="itemConversions.get(item.id)" v-tooltip.top="conversionTip(itemConversions.get(item.id) ?? null)"
                         name="info" :size="14" class="sd-conv-icon"
                       />
                     </td>
                     <td class="num">¥{{ formatMoney(item.priceCents / 100) }}</td>
-                    <td class="num strong">−¥{{ formatMoney(item.amountCents / 100) }}</td>
+                    <td class="num strong">¥{{ formatMoney(item.amountCents / 100) }}</td>
+                    <td class="ellipsis muted" :title="item.remark">{{ item.remark || '' }}</td>
                   </tr>
-                  <tr v-if="expandedSources.has(item.id)" class="is-sub">
-                    <td />
-                    <td colspan="7">
-                      <div class="sd-alloc">
-                        <div class="sd-alloc-title">来源原单</div>
-                        <div v-for="source in item.sources ?? []" :key="source.orderId" class="sd-alloc-line">
-                          <router-link :to="`/sales-orders/${source.orderId}`" class="sd-link tnum">{{ source.orderNo }}</router-link>
-                          <span class="muted">{{ source.date }}</span>
+                </tbody>
+              </table></div>
+            </section>
+
+            <!-- 退货明细（来源原单跟在每行下面） -->
+            <section v-else-if="order.docType === 'RETURN'">
+              <div class="sd-sec-head">
+                <span>退货明细</span>
+                <span class="sd-hint">{{ posted ? '已过账，库存已回补' : '过账后库存回补' }}</span>
+              </div>
+              <div class="sd-table-scroll"><table class="sd-table">
+                <colgroup>
+                  <!-- 同出库单：按内容定宽，最后的「备注」吸收剩余宽度。退款 120 =「−¥99,999.00」 -->
+                  <col style="width: 36px"><col style="width: 40px"><col style="width: 144px"><col style="width: 180px"><col style="width: 64px">
+                  <col style="width: 104px"><col style="width: 100px"><col style="width: 120px"><col>
+                </colgroup>
+                <thead>
+                  <tr><th class="expand-cell" /><th class="num">#</th><th>编号</th><th>规格 / 品牌</th><th>色号</th><th class="num">退货量</th><th class="num">单价</th><th class="num">退款</th><th>备注</th></tr>
+                </thead>
+                <tbody>
+                  <template v-for="(item, index) in order.items ?? []" :key="item.id">
+                    <tr>
+                      <td class="expand-cell">
+                        <button type="button" class="expand" :title="expandedSources.has(item.id) ? '收起来源原单' : '展开来源原单'" @click="toggleSources(item.id)">
+                          <FluentIcon :name="expandedSources.has(item.id) ? 'chevron-down' : 'chevron-right'" :size="12" />
+                        </button>
+                      </td>
+                      <td class="num muted">{{ index + 1 }}</td>
+                      <td class="strong tnum ellipsis" :title="item.code">{{ item.code }}</td>
+                      <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
+                      <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
+                      <td class="num is-back">
+                        +{{ item.qty }} <span class="muted">{{ item.unit }}</span>
+                        <FluentIcon
+                          v-if="itemConversions.get(item.id)" v-tooltip.top="conversionTip(itemConversions.get(item.id) ?? null)"
+                          name="info" :size="14" class="sd-conv-icon"
+                        />
+                      </td>
+                      <td class="num">¥{{ formatMoney(item.priceCents / 100) }}</td>
+                      <td class="num strong">−¥{{ formatMoney(item.amountCents / 100) }}</td>
+                      <td class="ellipsis muted" :title="item.remark">{{ item.remark || '' }}</td>
+                    </tr>
+                    <tr v-if="expandedSources.has(item.id)" class="is-sub">
+                      <td />
+                      <td colspan="8">
+                        <div class="sd-alloc">
+                          <div class="sd-alloc-title">来源原单</div>
+                          <div v-for="source in item.sources ?? []" :key="source.orderId" class="sd-alloc-line">
+                            <router-link :to="`/sales-orders/${source.orderId}`" class="sd-link tnum">{{ source.orderNo }}</router-link>
+                            <span class="muted">{{ source.date }}</span>
+                          </div>
+                          <div v-if="!item.sources?.length" class="muted">无</div>
                         </div>
-                        <div v-if="!item.sources?.length" class="muted">无</div>
-                      </div>
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table></div>
+            </section>
+
+            <!-- 红冲明细：冲出库单回补库存，冲退货单扣回库存 -->
+            <section v-else>
+              <div class="sd-sec-head">
+                <span>红冲明细</span>
+                <span class="sd-hint">与原单逐行相同，{{ reversesReturn ? '退回的货已全部从库存扣回' : '库存已全部退回' }}</span>
+              </div>
+              <div class="sd-table-scroll"><table class="sd-table">
+                <colgroup>
+                  <!-- 同出库单：按内容定宽，最后的「备注」吸收剩余宽度 -->
+                  <col style="width: 40px"><col style="width: 144px"><col style="width: 180px"><col style="width: 64px">
+                  <col style="width: 104px"><col style="width: 100px"><col style="width: 110px"><col>
+                </colgroup>
+                <thead>
+                  <tr><th class="num">#</th><th>编号</th><th>规格 / 品牌</th><th>色号</th><th class="num">{{ reversesReturn ? '扣回量' : '回补量' }}</th><th class="num">单价</th><th class="num">金额</th><th>备注</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(item, index) in order.items ?? []" :key="item.id">
+                    <td class="num muted">{{ index + 1 }}</td>
+                    <td class="strong tnum ellipsis" :title="item.code">{{ item.code }}</td>
+                    <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
+                    <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
+                    <td class="num" :class="{ 'is-back': !reversesReturn }">
+                      {{ reversesReturn ? '−' : '+' }}{{ item.qty }} <span class="muted">{{ item.unit }}</span>
+                      <FluentIcon
+                        v-if="itemConversions.get(item.id)" v-tooltip.top="conversionTip(itemConversions.get(item.id) ?? null)"
+                        name="info" :size="14" class="sd-conv-icon"
+                      />
                     </td>
+                    <td class="num">¥{{ formatMoney(item.priceCents / 100) }}</td>
+                    <td class="num">¥{{ formatMoney(item.amountCents / 100) }}</td>
+                    <td class="ellipsis muted" :title="item.remark">{{ item.remark || '' }}</td>
                   </tr>
-                </template>
-              </tbody>
-            </table></div>
-          </section>
+                </tbody>
+              </table></div>
+            </section>
 
-          <!-- 红冲明细：冲出库单回补库存，冲退货单扣回库存 -->
-          <section v-else>
-            <div class="sd-sec-head">
-              <span>红冲明细</span>
-              <span class="sd-hint">与原单逐行相同，{{ reversesReturn ? '退回的货已全部从库存扣回' : '库存已全部退回' }}</span>
+            <!-- 合计 -->
+            <section class="sd-totals">
+              <div>
+                <div class="sd-t-row"><span>行数</span><span class="val">{{ order.itemCount }}</span></div>
+                <div class="sd-t-row">
+                  <span>{{ order.docType === 'OUT' ? '出库数量' : order.docType === 'RETURN' ? '退货数量' : '回补数量' }}</span>
+                  <span class="val" :class="{ 'is-back': order.docType !== 'OUT' }">{{ order.docType === 'OUT' ? '' : '+' }}{{ order.totalQty }}</span>
+                </div>
+                <div class="sd-t-row" :title="orderWeight.title || undefined"><span>总重量</span><span class="val">{{ orderWeight.text }}</span></div>
+              </div>
+              <div>
+                <!-- 货款一直显示；费用逐条列在货款下面，和编辑态同一个位置 -->
+                <div class="sd-t-row">
+                  <span>{{ order.docType === 'RETURN' ? '货款退款' : '货款' }}</span>
+                  <span class="val">{{ order.docType === 'RETURN' ? '−' : '' }}{{ yuan(order.totalCents - order.feeCents) }}</span>
+                </div>
+                <div v-for="(fee, index) in order.fees ?? []" :key="index" class="sd-t-row">
+                  <span>{{ fee.name }}</span><span class="val">{{ signedYuan(fee.amountCents) }}</span>
+                </div>
+                <div class="sd-t-row is-grand">
+                  <span>{{ order.docType === 'OUT' ? (order.reversedById ? '金额合计（已红冲）' : '金额合计') : order.docType === 'RETURN' ? '退款合计' : '冲销金额' }}</span>
+                  <span class="val">
+                    <s v-if="order.reversedById">¥{{ formatMoney(order.totalCents / 100) }}</s>
+                    <template v-else-if="order.docType === 'RETURN'">−¥{{ formatMoney(order.totalCents / 100) }}</template>
+                    <span v-else-if="order.docType === 'REVERSAL'" class="muted">(¥{{ formatMoney(order.totalCents / 100) }})</span>
+                    <template v-else>¥{{ formatMoney(order.totalCents / 100) }}</template>
+                  </span>
+                </div>
+                <div class="sd-in-words">{{ order.docType === 'REVERSAL' ? '不计入销售统计' : `大写：${rmbUpper(order.totalCents)}` }}</div>
+              </div>
+            </section>
+          </div>
+          <div v-show="activeTab === 'more'">
+            <SalesMoreInfoForm
+              v-model="moreDraft" :kind="moreInfoKind" :employees="employees"
+              :salesperson-name="order.salespersonName" :disabled="moreReadonly"
+            />
+            <div v-if="!moreReadonly" class="sd-more-bar">
+              <span class="sd-hint">不影响库存和金额，过账后也能改</span>
+              <Button size="small" :disabled="!moreDirty" :loading="moreSaving" @click="saveMoreInfo">
+                <FluentIcon name="save" :size="13" />
+                <span>保存</span>
+                <span class="sd-kbd">Ctrl+S</span>
+              </Button>
             </div>
-            <div class="sd-table-scroll"><table class="sd-table">
-              <colgroup>
-                <col style="width: 48px"><col style="width: 100px"><col><col style="width: 64px">
-                <col style="width: 120px"><col style="width: 120px"><col style="width: 120px">
-              </colgroup>
-              <thead>
-                <tr><th class="num">#</th><th>编号</th><th>规格 / 品牌</th><th>色号</th><th class="num">{{ reversesReturn ? '扣回量' : '回补量' }}</th><th class="num">单价</th><th class="num">金额</th></tr>
-              </thead>
-              <tbody>
-                <tr v-for="(item, index) in order.items ?? []" :key="item.id">
-                  <td class="num muted">{{ index + 1 }}</td>
-                  <td class="strong tnum">{{ item.code }}</td>
-                  <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
-                  <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
-                  <td class="num" :class="{ 'is-back': !reversesReturn }">
-                    {{ reversesReturn ? '−' : '+' }}{{ item.qty }} <span class="muted">{{ item.unit }}</span>
-                    <FluentIcon
-                      v-if="itemConversions.get(item.id)" v-tooltip.top="conversionTip(itemConversions.get(item.id) ?? null)"
-                      name="info" :size="14" class="sd-conv-icon"
-                    />
-                  </td>
-                  <td class="num">¥{{ formatMoney(item.priceCents / 100) }}</td>
-                  <td class="num">¥{{ formatMoney(item.amountCents / 100) }}</td>
-                </tr>
-              </tbody>
-            </table></div>
-          </section>
-
-          <!-- 合计 -->
-          <section class="sd-totals">
-            <div>
-              <div class="sd-t-row"><span>行数</span><span class="val">{{ order.itemCount }}</span></div>
-              <div class="sd-t-row">
-                <span>{{ order.docType === 'OUT' ? '出库数量' : order.docType === 'RETURN' ? '退货数量' : '回补数量' }}</span>
-                <span class="val" :class="{ 'is-back': order.docType !== 'OUT' }">{{ order.docType === 'OUT' ? '' : '+' }}{{ order.totalQty }}</span>
-              </div>
-              <div class="sd-t-row" :title="orderWeight.title || undefined"><span>总重量</span><span class="val">{{ orderWeight.text }}</span></div>
-            </div>
-            <div>
-              <!-- 货款一直显示；费用逐条列在货款下面，和编辑态同一个位置 -->
-              <div class="sd-t-row">
-                <span>{{ order.docType === 'RETURN' ? '货款退款' : '货款' }}</span>
-                <span class="val">{{ order.docType === 'RETURN' ? '−' : '' }}{{ yuan(order.totalCents - order.feeCents) }}</span>
-              </div>
-              <div v-for="(fee, index) in order.fees ?? []" :key="index" class="sd-t-row">
-                <span>{{ fee.name }}</span><span class="val">{{ signedYuan(fee.amountCents) }}</span>
-              </div>
-              <div class="sd-t-row is-grand">
-                <span>{{ order.docType === 'OUT' ? (order.reversedById ? '金额合计（已红冲）' : '金额合计') : order.docType === 'RETURN' ? '退款合计' : '冲销金额' }}</span>
-                <span class="val">
-                  <s v-if="order.reversedById">¥{{ formatMoney(order.totalCents / 100) }}</s>
-                  <template v-else-if="order.docType === 'RETURN'">−¥{{ formatMoney(order.totalCents / 100) }}</template>
-                  <span v-else-if="order.docType === 'REVERSAL'" class="muted">(¥{{ formatMoney(order.totalCents / 100) }})</span>
-                  <template v-else>¥{{ formatMoney(order.totalCents / 100) }}</template>
-                </span>
-              </div>
-              <div class="sd-in-words">{{ order.docType === 'REVERSAL' ? '不计入销售统计' : `大写：${rmbUpper(order.totalCents)}` }}</div>
-            </div>
-          </section>
+          </div>
         </template>
       </main>
     </div>

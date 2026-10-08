@@ -37,6 +37,7 @@ import {
 import {
   writeLog,
 } from './log'
+import { normalizeMoreInfo, writeMoreInfo } from './salesMoreInfo'
 import {
   getLedgerLineQty,
   getSalesOrder,
@@ -264,6 +265,7 @@ export function createSalesReturn(db: AppDatabase, input: SalesReturnInput): Sal
       readPositiveNumber(data.operatorId) ?? 0, now, now,
     )
     const orderId = Number(result.lastInsertRowid)
+    writeMoreInfo(db, orderId, normalizeMoreInfo(db, data))
     writeReturnItems(db, orderId, rows)
     replaceOrderFees(db, orderId, data.fees)
     recalcTotals(db, orderId)
@@ -304,6 +306,7 @@ export function updateSalesReturn(db: AppDatabase, id: number, input: SalesRetur
       readPositiveNumber(data.warehouseId) ?? Number(before.warehouse_id ?? 0),
       nowLocal(), orderId,
     )
+    writeMoreInfo(db, orderId, normalizeMoreInfo(db, data, before))
     // 散客退货单的送货地址可以改（账本没变，只是现场填的地址）；普通客户的地址跟着账本，不能改
     if (data.address !== undefined && isWalkInLedgerId(db, ledgerId)) {
       db.prepare('UPDATE sales_orders SET address = ? WHERE id = ?').run(String(data.address ?? '').trim(), orderId)
@@ -518,6 +521,8 @@ export function reverseSalesOrder(
       operator, now, now,
     )
     const reversalId = Number(result.lastInsertRowid)
+    // 业务员、送货信息照抄原单：红冲单是原单的更正，两张单对得上
+    writeMoreInfo(db, reversalId, order)
 
     const insert = db.prepare(`
       INSERT INTO sales_order_items

@@ -7,6 +7,7 @@
 import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import { currentWarehouseParam } from '../composables/useCurrentWarehouse'
 import type {
+  SalesMoreInfoDto,
   SalesCashierValue,
   PagedResult,
   LedgerReturnable,
@@ -143,6 +144,11 @@ export async function createSalesOrder(data: SalesOrderDto): Promise<SalesOrder>
 
 export async function updateSalesOrder(id: number, data: SalesOrderDto): Promise<SalesOrder> {
   return apiPut<SalesOrder>(`/api/sales-orders/${id}`, data)
+}
+
+/** 只改「更多信息」（业务员、送货）：草稿、已过账的单都能改，作废的不能。没传的字段不改 */
+export async function updateSalesOrderMoreInfo(id: number, data: Partial<SalesMoreInfoDto>): Promise<SalesOrder> {
+  return apiPut<SalesOrder>(`/api/sales-orders/${id}/more-info`, data)
 }
 
 export async function deleteSalesOrder(id: number): Promise<void> {

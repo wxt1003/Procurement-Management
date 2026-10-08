@@ -90,7 +90,7 @@ function markUnpaid() {
 
     <div class="sc-due">
       <span class="sc-due-lbl">{{ text.due }}</span>
-      <span class="sc-amount tnum">{{ idle ? '—' : yuan(props.totalCents) }}</span>
+      <span class="sc-amount tnum">{{ idle ? '￥0.00' : yuan(props.totalCents) }}</span>
     </div>
 
     <div class="sc-seg" role="radiogroup" aria-label="收款状态">
@@ -151,10 +151,8 @@ function markUnpaid() {
 
 <style scoped src="./sales-doc.css"></style>
 <style scoped>
-.sc-card { position: relative; gap: 12px; padding: 12px; border-left-width: 4px; transition: border-color 0.15s; }
-.sc-card.is-unpaid { border-left-color: var(--fui-warning-fg); }
-.sc-card.is-paid { border-left-color: var(--fui-success-fg); }
-.sc-card.is-idle { border-left-color: var(--fui-stroke-2); }
+/* 侧栏不做卡片：付款状态看「未付款 / 已付款」切换和下面的提示条，不再用左边的色条 */
+.sc-card { position: relative; gap: 12px; }
 
 .sc-head { display: flex; align-items: baseline; justify-content: space-between; }
 .sc-due { display: flex; align-items: baseline; justify-content: space-between; }
@@ -167,34 +165,38 @@ function markUnpaid() {
 }
 .is-idle .sc-amount { color: var(--fui-text-disabled); }
 
+/*
+ * 收款状态切换：轨道式分段控件。浅灰轨道里放两个选项，选中的是白底浮起的「滑块」，
+ * 状态色只给图标（未付款橙、已付款绿），不整块铺色——侧栏是扁平的，大色块太抢眼。
+ */
 .sc-seg {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  overflow: hidden;
-  border: 1px solid var(--fui-stroke-1);
-  border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-3);
 }
 .sc-seg button {
-  height: 40px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border: none;
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-sm);
   background: transparent;
-  color: var(--fui-text-2);
+  color: var(--fui-text-3);
   font: inherit;
-  font-size: var(--fui-fs-base);
+  font-size: var(--fui-fs-sm);
   cursor: pointer;
-  transition: background-color 0.12s, color 0.12s;
+  transition: background-color 0.12s, color 0.12s, border-color 0.12s;
 }
-.sc-seg button + button { border-left: 1px solid var(--fui-stroke-1); }
-.sc-seg button:hover:not(.on):not(:disabled) { background: var(--fui-neutral-hover); }
+.sc-seg button:hover:not(.on):not(:disabled) { color: var(--fui-text-1); }
 .sc-seg button:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: -2px; }
-.sc-seg button.on { font-weight: 600; }
-.sc-seg button.on.k-unpaid { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
-.sc-seg button.on.k-paid { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.sc-seg button.on { border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-weight: 600; }
+.sc-seg button.on.k-unpaid :deep(svg) { color: var(--fui-warning-fg); }
+.sc-seg button.on.k-paid :deep(svg) { color: var(--fui-success-fg); }
 .sc-seg button:disabled { color: var(--fui-text-disabled); cursor: not-allowed; }
 
 .sc-note {
@@ -204,10 +206,11 @@ function markUnpaid() {
   line-height: 1.6;
   color: var(--fui-text-1);
 }
-.is-unpaid .sc-note { background: var(--fui-warning-bg); border: 1px solid var(--fui-warning-stroke); }
-.is-paid .sc-note { background: var(--fui-success-bg); border: 1px solid var(--fui-success-stroke); }
-.is-idle .sc-note { background: var(--fui-neutral-bg-2); border: 1px dashed var(--fui-stroke-2); color: var(--fui-text-3); }
-.sc-note.is-warn { background: var(--fui-warning-bg); border: 1px solid var(--fui-warning-stroke); }
+/* 提示框不画边框，只留淡底色区分状态（侧栏是扁平的） */
+.is-unpaid .sc-note { background: var(--fui-warning-bg); }
+.is-paid .sc-note { background: var(--fui-success-bg); }
+.is-idle .sc-note { background: var(--fui-neutral-bg-2); color: var(--fui-text-3); }
+.sc-note.is-warn { background: var(--fui-warning-bg); }
 .sc-note :deep(b) { font-weight: 600; }
 
 /* 已付款：逐笔小票 */

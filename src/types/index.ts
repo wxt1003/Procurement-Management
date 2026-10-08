@@ -1249,7 +1249,33 @@ export interface SalesReturnSource {
  */
 export type SalesDebtState = 'done' | 'none' | 'paid' | 'hanging' | 'wrong' | 'na'
 
-export interface SalesOrder {
+/**
+ * 单据的「更多信息」（业务员、业务备注、送货），见 backend/db/salesMoreInfo.ts。
+ * 不影响库存和金额，过账后也能改；送货方式、装卸要求存代码，显示文字见 domain/salesMoreInfo.ts
+ */
+export type SalesDeliveryMethod = 'OWN_VEHICLE' | 'THIRD_PARTY' | 'CUSTOMER'
+export type SalesUnloading = 'DOWNSTAIRS' | 'ELEVATOR' | 'STAIRS'
+
+export interface SalesMoreInfoDto {
+  /** 考勤人员 id；0 = 没指定 */
+  salespersonId: number
+  /** 空串 = 没指定 */
+  deliveryMethod: SalesDeliveryMethod | ''
+  driver: string
+  vehicleNo: string
+  /** YYYY-MM-DD；空串 = 没指定 */
+  deliveryDate: string
+  unloading: SalesUnloading | ''
+  /** 业务备注：只在系统里看，不是单头那个打印在单据上的 remark */
+  bizRemark: string
+}
+
+export interface SalesMoreInfo extends SalesMoreInfoDto {
+  /** 选定时的人员名字快照：人员改名或删除后照样显示当时的名字 */
+  salespersonName: string
+}
+
+export interface SalesOrder extends SalesMoreInfo {
   id: number
   /** 草稿恒为空串——单号在过账那一刻才分配 */
   orderNo: string
@@ -1379,7 +1405,7 @@ export interface SalesCashierValue {
   roundOffCents: number
 }
 
-export interface SalesOrderDto {
+export interface SalesOrderDto extends Partial<SalesMoreInfoDto> {
   date?: string
   ledgerId?: number
   customerId?: number
@@ -1524,7 +1550,7 @@ export interface SalesReturnLineDto {
   priceCents?: number
 }
 
-export interface SalesReturnDto {
+export interface SalesReturnDto extends Partial<SalesMoreInfoDto> {
   ledgerId: number
   /** 送货地址，只有散客退货单传（散客挂内置账本，地址现场填）；普通客户的地址后端取地址账本 */
   address?: string
