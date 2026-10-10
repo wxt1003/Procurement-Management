@@ -168,12 +168,6 @@
     "spacing": 4,
     "color": 3
   },
-  "src/components/layout/LockScreenOverlay.vue": {
-    "color": 39,
-    "radius": 5,
-    "spacing": 6,
-    "font-size": 2
-  },
   "src/components/layout/ProcurementTopNav.vue": {
     "spacing": 5,
     "color": 3
@@ -359,12 +353,6 @@
     "important": 4,
     "font-weight": 3,
     "color": 6
-  },
-  "src/views/LoginView.vue": {
-    "color": 54,
-    "spacing": 9,
-    "font-size": 2,
-    "radius": 7
   },
   "src/views/QuoteEditorView.vue": {
     "spacing": 13,
