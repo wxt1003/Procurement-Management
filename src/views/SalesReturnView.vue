@@ -106,6 +106,9 @@ const reason = ref('完工退货')
 const remark = ref('')
 /** 散客退货单的送货地址（现场填）；普通客户的地址跟着所选地址账本走，不用这个 */
 const walkInAddress = ref('')
+/** 散客退货单的退货人 / 联系电话（现场填）；普通客户取地址账本，只读 */
+const walkInRecipient = ref('')
+const walkInRecipientPhone = ref('')
 /** 「更多信息」页签：业务员、业务备注、送货信息，随退货草稿一起保存 */
 const moreInfo = ref(emptyMoreInfo())
 /** 考勤打卡里的人员，业务员候选 */
@@ -205,7 +208,7 @@ const snapshot = ref('')
 function serialize() {
   return JSON.stringify({
     ledgerId: ledgerId.value, warehouseId: warehouseId.value, date: date.value, reason: reason.value,
-    remark: remark.value, address: walkInAddress.value, moreInfo: moreInfo.value, cashier: cashier.value, qty: qtyMap.value, price: priceMap.value, fees: fees.value,
+    remark: remark.value, address: walkInAddress.value, recipient: walkInRecipient.value, recipientPhone: walkInRecipientPhone.value, moreInfo: moreInfo.value, cashier: cashier.value, qty: qtyMap.value, price: priceMap.value, fees: fees.value,
   })
 }
 const dirty = computed(() => snapshot.value !== '' && serialize() !== snapshot.value)
@@ -249,12 +252,16 @@ async function switchToWalkIn() {
   // 收银台回到「未退款」：散客必须当场退款，但方式和金额由用户自己在收银台确认
   cashier.value = emptyCashier()
   walkInAddress.value = ''
+  walkInRecipient.value = ''
+  walkInRecipientPhone.value = ''
   await pickLedger(ledger)
 }
 
 function switchToCustomer() {
   if (!isWalkIn.value) return
   walkInAddress.value = ''
+  walkInRecipient.value = ''
+  walkInRecipientPhone.value = ''
   customerId.value = 0
   ledgerId.value = 0
   selectedLedger.value = null
@@ -514,6 +521,8 @@ async function loadOrderLines(orderId: number) {
     const source = await getSalesOrder(orderId)
     // 从散客出库单开退货：送货地址照原单带过来，可以改
     if (source.isWalkIn && !walkInAddress.value) walkInAddress.value = source.address
+    if (source.isWalkIn && !walkInRecipient.value) walkInRecipient.value = source.recipient
+    if (source.isWalkIn && !walkInRecipientPhone.value) walkInRecipientPhone.value = source.recipientPhone
     // 业务员默认跟原单走（人还在考勤人员里才带）
     if (source.salespersonId && employees.value.some(employee => employee.id === source.salespersonId)) {
       moreInfo.value = { ...moreInfo.value, salespersonId: source.salespersonId }
@@ -735,8 +744,12 @@ async function save(post: boolean, print = false, leaving = false): Promise<bool
   try {
     const payload = {
       date: date.value,
-      // 只有散客单带地址；普通客户的地址后端取地址账本
-      ...(isWalkIn.value ? { address: walkInAddress.value.trim() } : {}),
+      // 只有散客单带地址、退货人、电话；普通客户的后端取地址账本
+      ...(isWalkIn.value ? {
+        address: walkInAddress.value.trim(),
+        recipient: walkInRecipient.value.trim(),
+        recipientPhone: walkInRecipientPhone.value.trim(),
+      } : {}),
       reason: reason.value || undefined,
       warehouseId: warehouseId.value || undefined,
       remark: remark.value.trim(),
@@ -809,6 +822,8 @@ async function load() {
       reason.value = order.reason
       remark.value = order.remark
       walkInAddress.value = order.isWalkIn ? order.address : ''
+      walkInRecipient.value = order.isWalkIn ? order.recipient : ''
+      walkInRecipientPhone.value = order.isWalkIn ? order.recipientPhone : ''
       moreInfo.value = moreInfoOf(order)
       cashier.value = { payments: (order.payments ?? []).map(payment => ({ ...payment })), roundOffCents: order.roundOffCents ?? 0 }
       fees.value = (order.fees ?? []).map(feeDraftFrom)
@@ -822,6 +837,8 @@ async function load() {
       reason.value = '完工退货'
       remark.value = ''
       walkInAddress.value = ''
+      walkInRecipient.value = ''
+      walkInRecipientPhone.value = ''
       moreInfo.value = { ...emptyMoreInfo(), salespersonId: defaultSalespersonId() }
       cashier.value = emptyCashier()
       fees.value = []
@@ -1056,8 +1073,21 @@ onBeforeUnmount(() => {
                 <label>日期 <span class="sd-req">*</span></label>
                 <input v-model="date" type="date" class="sd-input tnum">
               </div>
-              <div class="sd-field"><label>收货人</label><div class="sd-val">{{ recipient }}</div></div>
-              <div class="sd-field"><label>收货电话</label><div class="sd-val tnum">{{ recipientPhone }}</div></div>
+              <!-- 散客：退货人、电话现场填（散客不建档，只记在这张单上）；普通客户取地址账本，只读 -->
+              <template v-if="isWalkIn">
+                <div class="sd-field">
+                  <label>退货人</label>
+                  <input v-model="walkInRecipient" class="sd-input" maxlength="50">
+                </div>
+                <div class="sd-field">
+                  <label>联系电话</label>
+                  <input v-model="walkInRecipientPhone" class="sd-input tnum" maxlength="30">
+                </div>
+              </template>
+              <template v-else>
+                <div class="sd-field"><label>收货人</label><div class="sd-val">{{ recipient }}</div></div>
+                <div class="sd-field"><label>收货电话</label><div class="sd-val tnum">{{ recipientPhone }}</div></div>
+              </template>
               <div class="sd-field">
                 <label>收货仓库</label>
                 <div class="sd-val" :title="warehouseMismatch ? '这张单属于别的仓库；当前仓库在顶栏切换' : '一个门店对应一个仓库，这里不能改'">{{ warehouseName }}<span v-if="warehouseMismatch">（非当前仓库）</span></div>

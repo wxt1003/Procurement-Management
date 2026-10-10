@@ -12,12 +12,14 @@ export interface EntryCellsDeps {
   hasPendingChanges: ComputedRef<boolean>
   openDebtOrderDialog: (row: EntryRow) => Promise<void>
   openDepositDialog: (row: EntryRow) => Promise<void>
+  /** 只读：格子只能选中、不进编辑 */
+  readOnly: Readonly<Ref<boolean>>
   rows: Ref<EntryRow[]>
   scheduleAutoSave: () => void
 }
 
 export function createEntryCells(deps: EntryCellsDeps) {
-  const { addRow, hasPendingChanges, openDebtOrderDialog, openDepositDialog, rows, scheduleAutoSave } = deps
+  const { addRow, hasPendingChanges, openDebtOrderDialog, openDepositDialog, readOnly, rows, scheduleAutoSave } = deps
   const activeEntryCell = ref<{ rowId: EntryRow['id'], field: EntryCellField, editing: boolean } | null>(null)
   function rowNumber(row: EntryRow) {
     const index = rows.value.findIndex(item => item.id === row.id)
@@ -30,6 +32,7 @@ export function createEntryCells(deps: EntryCellsDeps) {
     return isEntryCellSelected(row, field) && activeEntryCell.value?.editing === true
   }
   function shouldShowEntryCellEditor(row: EntryRow, field: EntryCellField) {
+    if (readOnly.value) return false
     if (field === 'remark') {
       return isEntryCellEditing(row, field)
     }
@@ -40,9 +43,14 @@ export function createEntryCells(deps: EntryCellsDeps) {
   }
   // 进入编辑不再取消已排的自动保存：否则连续跨行录入时定时器会被反复清掉，永远等不到 800ms
   function markEntryCellEditing(row: EntryRow, field: EntryCellField) {
+    if (readOnly.value) return
     activeEntryCell.value = { rowId: row.id, field, editing: true }
   }
   function beginEntryCellEdit(row: EntryRow, field: EntryCellField, event?: MouseEvent) {
+    if (readOnly.value) {
+      selectEntryCell(row, field)
+      return
+    }
     activeEntryCell.value = { rowId: row.id, field, editing: true }
     const targetRow = (event?.currentTarget as HTMLElement | null)?.closest('tr') as HTMLTableRowElement | null
     nextTick(() => {

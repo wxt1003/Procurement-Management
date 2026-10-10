@@ -3,6 +3,7 @@ import type { InjectionKey } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useAppToast } from './useAppToast'
 import { useConfirmDialog } from './useConfirmDialog'
+import { usePermissions } from './usePermissions'
 import { getPaymentInitialBalanceStatus, getPaymentMethods } from '../services/settingsService'
 import {
   deleteAccountEntry as deleteAccountEntryCommand,
@@ -55,6 +56,12 @@ const accountSyncHandle = {
 
 const { toast } = useAppToast()
 const { confirm } = useConfirmDialog()
+/**
+ * 没有「编辑每日流水 / 定金」权限 = 只读：格子不进编辑、不加行、不删行、不排序、不开定金 / 欠款弹窗，也不自动保存。
+ * 权限还没取回来时也按只读，免得先让人改、取回来才发现存不进去
+ */
+const { canEditAccount } = usePermissions()
+const readOnly = computed(() => !canEditAccount.value)
 const selectedDate = ref(new Date())
 const accountSubView = ref<AccountSubView>('entries')
 const rows = ref<EntryRow[]>([])
@@ -109,7 +116,7 @@ const {
   selectDebtLedger,
   applyDebtOrderSelection,
   handleDebtOrderDialogHide,
-} = createDebtOrderPicker({ accountSync: accountSyncHandle, activeDate, findRowBySyncKey, scheduleAutoSave, toast })
+} = createDebtOrderPicker({ accountSync: accountSyncHandle, activeDate, findRowBySyncKey, readOnly, scheduleAutoSave, toast })
 const {
   depositDialogVisible,
   depositSaving,
@@ -138,7 +145,7 @@ const {
   handleDepositStatusReasonHide,
   removeDepositRecord,
   handleDepositDialogHide,
-} = createDeposits({ accountSync: accountSyncHandle, activeDate, confirm, destructiveEditSyncKey, findRowBySyncKey, flushAutoSave, focusAndFlashRow, loadDay, paymentMethods, rows, selectedDate, toast })
+} = createDeposits({ accountSync: accountSyncHandle, activeDate, confirm, destructiveEditSyncKey, findRowBySyncKey, flushAutoSave, focusAndFlashRow, loadDay, paymentMethods, readOnly, rows, selectedDate, toast })
 const savedSnapshot = ref('')
 const accountDatabaseGeneration = ref('')
 const recoveryDraft = ref<AccountRecoveryDraft | null>(null)
@@ -182,7 +189,7 @@ const filteredRows = computed(() => {
 })
 const tableRows = computed<TableRow[]>(() => [
   ...(groupMode.value === 'payment' ? buildGroupedRows() : groupMode.value === 'type' ? buildGroupedByTypeRows() : filteredRows.value),
-  newAddRowEntry(),
+  ...(readOnly.value ? [] : [newAddRowEntry()]),
 ])
 
 const incomeTotal = computed(() =>
@@ -236,7 +243,7 @@ const {
   handleSubjectCellDblClick,
   focusRowRemark,
   focusEntryCell,
-} = createEntryCells({ addRow, hasPendingChanges, openDebtOrderDialog, openDepositDialog, rows, scheduleAutoSave })
+} = createEntryCells({ addRow, hasPendingChanges, openDebtOrderDialog, openDepositDialog, readOnly, rows, scheduleAutoSave })
 const hasSaveConflict = computed(() => [
   'ENTRY_EDIT_CONFLICT',
   'ENTRY_DATE_CONFLICT',
@@ -342,7 +349,7 @@ function commitBillSubject(row: EntryRow) {
 }
 
 async function updateEntryPaymentMethod(row: EntryRow, paymentMethod: string) {
-  if (row.paymentMethod === paymentMethod) return
+  if (readOnly.value || row.paymentMethod === paymentMethod) return
   if (row.entryType === '定金') {
     void openDepositDialog(row)
     return
@@ -352,6 +359,7 @@ async function updateEntryPaymentMethod(row: EntryRow, paymentMethod: string) {
 }
 
 async function handleEntryTypeChange(row: EntryRow, entryType: AccountEntryType) {
+  if (readOnly.value) return
   const changed = row.entryType !== entryType
   const previousType = row.entryType
   if (changed && entryType === '定金') {
@@ -511,7 +519,7 @@ function cancelAutoSave() {
 
 function scheduleAutoSave() {
   // 不再因为“有单元格正在编辑”整表停摆：编辑中的那一行会在 persistDay 里单独顺延
-  if (suppressAutoSave || loading.value) return
+  if (suppressAutoSave || loading.value || readOnly.value) return
   saveError.value = ''
   saveErrorCode.value = ''
   retryLineRequests.delete(activeDate.value)
@@ -818,7 +826,7 @@ async function persistDay(date: string, includeEditingRow = false): Promise<void
 
 async function flushAutoSave(force = false) {
   cancelAutoSave()
-  if (loading.value || !hasPendingChanges.value) return
+  if (loading.value || readOnly.value || !hasPendingChanges.value) return
   const date = activeDate.value
   await persistDay(date, force)
   // 强制刷盘时可能搭上了一轮已在跑的、会顺延编辑行的保存循环，补一轮把编辑行写进去
@@ -864,7 +872,7 @@ function newAddRowEntry(): AddRowEntry {
 }
 
 function handleEntryRowReorder(event: { value?: TableRow[] }) {
-  if (groupMode.value !== 'none') return
+  if (readOnly.value || groupMode.value !== 'none') return
   const nextRows = (event.value ?? [])
     .filter((row): row is EntryRow => !isAddRowEntry(row) && !isPaymentGroupEntry(row))
   if (nextRows.length !== rows.value.length) return
@@ -874,6 +882,8 @@ function handleEntryRowReorder(event: { value?: TableRow[] }) {
 }
 
 function ensureBlankRow() {
+  // 只读时不补空白行：补了也填不了，只会多出一行空的
+  if (readOnly.value) return
   if (rows.value.length === 0 || validRows.value.length === rows.value.length) rows.value.push(newRow())
 }
 
@@ -913,6 +923,7 @@ async function loadDay(silent = false) {
 }
 
 function addRow() {
+  if (readOnly.value) return
   const blankRow = rows.value.find(isBlankRow)
   if (blankRow) {
     focusAndFlashRow(blankRow)
@@ -965,6 +976,7 @@ function removeEntryRowOnly(row: EntryRow) {
 }
 
 async function removeRow(row: EntryRow) {
+  if (readOnly.value) return
   if (row.entryType !== '定金') {
     if (isSettlementEntryType(row.entryType) && row.settlementDepositId) releaseSalesSettlementDeposit(row)
     removeEntryRowOnly(row)
@@ -1211,6 +1223,7 @@ watch(accountSubView, (view) => {
   return {
     selectedDate,
     accountSubView,
+    readOnly,
     rows,
     paymentMethods,
     balanceDraft,

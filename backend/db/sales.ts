@@ -338,10 +338,13 @@ export function getSalesOrders(db: AppDatabase, filters: SalesOrderFilters = {})
   const params: unknown[] = []
 
   if (filters.search) {
+    // 收货人 / 收货电话取单上的快照；客户电话取客户档案（单上没存，按主键查一条）
     where.push(`(o.order_no LIKE ? OR o.customer_name LIKE ? OR o.address LIKE ?
+      OR o.recipient LIKE ? OR o.recipient_phone LIKE ?
+      OR EXISTS (SELECT 1 FROM debt_customers c WHERE c.id = o.customer_id AND c.phone LIKE ?)
       OR EXISTS (SELECT 1 FROM sales_order_items i WHERE i.order_id = o.id AND i.code LIKE ?))`)
     const like = `%${String(filters.search).trim()}%`
-    params.push(like, like, like, like)
+    params.push(like, like, like, like, like, like, like)
   }
   if (filters.status) {
     const statusSql = STATUS_FILTER_SQL[String(filters.status).trim().toUpperCase()]

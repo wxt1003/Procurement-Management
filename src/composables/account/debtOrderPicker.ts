@@ -16,12 +16,14 @@ export interface DebtOrderPickerDeps {
   accountSync: AccountSyncHandle
   activeDate: Ref<string, string>
   findRowBySyncKey: (syncKey: string | null) => EntryRow | null
+  /** 只读（没有「编辑每日流水 / 定金」权限）：不打开选择弹窗 */
+  readOnly: Readonly<Ref<boolean>>
   scheduleAutoSave: () => void
   toast: ToastServiceMethods
 }
 
 export function createDebtOrderPicker(deps: DebtOrderPickerDeps) {
-  const { accountSync, activeDate, findRowBySyncKey, scheduleAutoSave, toast } = deps
+  const { accountSync, activeDate, findRowBySyncKey, readOnly, scheduleAutoSave, toast } = deps
   const debtOrderDialogVisible = ref(false)
   const debtOrderLoading = ref(false)
   const debtOrderSearch = ref('')
@@ -110,6 +112,7 @@ export function createDebtOrderPicker(deps: DebtOrderPickerDeps) {
     }
   }
   async function openDebtOrderDialog(row: EntryRow) {
+    if (readOnly.value) return
     debtOrderTargetSyncKey.value = row.syncKey || null
     debtOrderSearch.value = ''
     debtLedgerSelectedId.value = null

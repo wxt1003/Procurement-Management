@@ -1588,6 +1588,9 @@ export interface SalesReturnDto extends Partial<SalesMoreInfoDto> {
   ledgerId: number
   /** 送货地址，只有散客退货单传（散客挂内置账本，地址现场填）；普通客户的地址后端取地址账本 */
   address?: string
+  /** 退货人 / 联系电话，同 address 只有散客退货单传 */
+  recipient?: string
+  recipientPhone?: string
   date?: string
   /** 选填。95% 的情况是「完工退货」 */
   reason?: string
@@ -1683,12 +1686,13 @@ export type PermissionKey =
   | 'stock.count.approve'
   | 'stock.adjust'
   | 'stock.reverse'
+  | 'account.edit'
 
 export interface PermissionDefinition {
   key: PermissionKey
   label: string
   description: string
-  group: '库存操作' | '销售操作' | '数据可见'
+  group: '库存操作' | '销售操作' | '财务' | '数据可见'
   /** 持有该权限的启用账号数（含管理员）。审核权不足 2 人时入库流程会卡死 */
   holderCount: number
 }

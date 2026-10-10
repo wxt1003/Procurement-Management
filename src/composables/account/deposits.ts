@@ -27,13 +27,15 @@ export interface DepositsDeps {
   focusAndFlashRow: (row: EntryRow) => void
   loadDay: (silent?: boolean) => Promise<void>
   paymentMethods: Ref<string[], string[]>
+  /** 只读（没有「编辑每日流水 / 定金」权限）：新增、编辑、改状态、删除都不做 */
+  readOnly: Readonly<Ref<boolean>>
   rows: Ref<EntryRow[]>
   selectedDate: Ref<Date, Date>
   toast: ToastServiceMethods
 }
 
 export function createDeposits(deps: DepositsDeps) {
-  const { accountSync, activeDate, confirm, destructiveEditSyncKey, findRowBySyncKey, flushAutoSave, focusAndFlashRow, loadDay, paymentMethods, rows, selectedDate, toast } = deps
+  const { accountSync, activeDate, confirm, destructiveEditSyncKey, findRowBySyncKey, flushAutoSave, focusAndFlashRow, loadDay, paymentMethods, readOnly, rows, selectedDate, toast } = deps
   const depositDialogVisible = ref(false)
   const depositSaving = ref(false)
   const depositLoading = ref(false)
@@ -71,6 +73,7 @@ export function createDeposits(deps: DepositsDeps) {
   )
   const depositDialogTitle = computed(() => depositEditingId.value ? '编辑定金信息' : '新增定金')
   async function openDepositDialog(row: EntryRow) {
+    if (readOnly.value) return
     const requestId = depositEditorGuard.begin()
     depositTargetSyncKey.value = row.syncKey || null
     const orderNo = extractDepositOrderNo(row.subject)
@@ -226,6 +229,7 @@ export function createDeposits(deps: DepositsDeps) {
     void loadDeposits()
   }
   function newDepositRecord() {
+    if (readOnly.value) return
     depositTargetSyncKey.value = null
     depositEditingId.value = null
     depositEditingVersion.value = null
@@ -244,6 +248,7 @@ export function createDeposits(deps: DepositsDeps) {
     depositDialogVisible.value = true
   }
   function editDepositRecord(record: DepositRecord) {
+    if (readOnly.value) return
     const status = normalizeDepositStatus(record.status)
     if (status !== 'PENDING_DEDUCTION') {
       toast.add({
@@ -272,6 +277,7 @@ export function createDeposits(deps: DepositsDeps) {
     depositDialogVisible.value = true
   }
   function updateDepositStatus(record: DepositRecord, status: DepositStatus) {
+    if (readOnly.value) return
     const previous = normalizeDepositStatus(record.status)
     if (previous === status) return
     if (previous !== 'PENDING_DEDUCTION') {
@@ -341,6 +347,7 @@ export function createDeposits(deps: DepositsDeps) {
     await loadDeposits()
   }
   function removeDepositRecord(record: DepositRecord) {
+    if (readOnly.value) return
     const status = normalizeDepositStatus(record.status)
     if (status !== 'PENDING_DEDUCTION') {
       toast.add({

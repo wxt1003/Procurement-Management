@@ -63,6 +63,8 @@ export function usePermissions() {
     canApproveCount: computed(() => permissions.value.includes('stock.count.approve')),
     canCreateOutbound: computed(() => permissions.value.includes('stock.outbound.create')),
     canAdjustStock: computed(() => permissions.value.includes('stock.adjust')),
+    /** 每日流水 / 定金能否增删改；没有就只读（后端同样拦写接口） */
+    canEditAccount: computed(() => permissions.value.includes('account.edit')),
     refreshPermissions: () => load(true),
   }
 }

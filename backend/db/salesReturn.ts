@@ -244,10 +244,11 @@ export function createSalesReturn(db: AppDatabase, input: SalesReturnInput): Sal
     `).get(ledgerId) as Record<string, unknown>
 
     const reason = String(data.reason ?? '').trim()
-    // 散客共用一个内置账本，账本上的地址只是占位；送货地址由开单员现场填
-    const address = isWalkInLedgerId(db, ledgerId)
-      ? String(data.address ?? '').trim()
-      : String(ledger.address ?? '')
+    // 散客共用一个内置账本，账本上的地址、收货人只是占位；送货地址、退货人、电话由开单员现场填
+    const walkIn = isWalkInLedgerId(db, ledgerId)
+    const address = walkIn ? String(data.address ?? '').trim() : String(ledger.address ?? '')
+    const recipient = walkIn ? String(data.recipient ?? '').trim() : String(ledger.recipient ?? '')
+    const recipientPhone = walkIn ? String(data.recipientPhone ?? '').trim() : String(ledger.recipient_phone ?? '')
     const now = nowLocal()
     const result = db.prepare(`
       INSERT INTO sales_orders
@@ -259,7 +260,7 @@ export function createSalesReturn(db: AppDatabase, input: SalesReturnInput): Sal
       normalizeIsoDate(data.date),
       reason,
       Number(ledger.customer_id ?? 0), String(ledger.customer_name ?? ''), ledgerId,
-      address, String(ledger.recipient ?? ''), String(ledger.recipient_phone ?? ''),
+      address, recipient, recipientPhone,
       readPositiveNumber(data.warehouseId) || getDefaultWarehouseId(db),
       String(data.remark ?? '').trim(),
       readPositiveNumber(data.operatorId) ?? 0, now, now,
@@ -307,9 +308,17 @@ export function updateSalesReturn(db: AppDatabase, id: number, input: SalesRetur
       nowLocal(), orderId,
     )
     writeMoreInfo(db, orderId, normalizeMoreInfo(db, data, before))
-    // 散客退货单的送货地址可以改（账本没变，只是现场填的地址）；普通客户的地址跟着账本，不能改
-    if (data.address !== undefined && isWalkInLedgerId(db, ledgerId)) {
-      db.prepare('UPDATE sales_orders SET address = ? WHERE id = ?').run(String(data.address ?? '').trim(), orderId)
+    // 散客退货单的送货地址、退货人、电话可以改（账本没变，只是现场填的）；普通客户的跟着账本，不能改
+    if (isWalkInLedgerId(db, ledgerId)) {
+      if (data.address !== undefined) {
+        db.prepare('UPDATE sales_orders SET address = ? WHERE id = ?').run(String(data.address ?? '').trim(), orderId)
+      }
+      if (data.recipient !== undefined) {
+        db.prepare('UPDATE sales_orders SET recipient = ? WHERE id = ?').run(String(data.recipient ?? '').trim(), orderId)
+      }
+      if (data.recipientPhone !== undefined) {
+        db.prepare('UPDATE sales_orders SET recipient_phone = ? WHERE id = ?').run(String(data.recipientPhone ?? '').trim(), orderId)
+      }
     }
     if (data.lines !== undefined) {
       const rows = resolveReturnLines(db, ledgerId, data.lines)

@@ -1414,7 +1414,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <span>出库明细</span>
                 <span class="sd-hint">{{ posted ? '已过账，只读 · 库位是过账时的批次库位' : '' }}</span>
               </div>
-              <div class="sd-table-scroll"><table class="sd-table">
+              <div class="sd-table-scroll sd-rows-scroll"><table class="sd-table">
                 <colgroup>
                   <!-- 按内容定宽（单元格左右各留 12px），只有最后的「备注」不定宽、吸收剩余宽度：
                        编号 144 ≈ 14 个字符（13px 粗体约 8.5px/字），更长的省略、悬停看全；规格 / 品牌 180（现有规格最长约 11 个字）；库位 76 =「未记库位」；
@@ -1456,7 +1456,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <span>退货明细</span>
                 <span class="sd-hint">{{ posted ? '已过账，库存已回补' : '过账后库存回补' }}</span>
               </div>
-              <div class="sd-table-scroll"><table class="sd-table">
+              <div class="sd-table-scroll sd-rows-scroll"><table class="sd-table">
                 <colgroup>
                   <!-- 同出库单：按内容定宽，最后的「备注」吸收剩余宽度。退款 120 =「−¥99,999.00」 -->
                   <col style="width: 36px"><col style="width: 40px"><col style="width: 144px"><col style="width: 180px"><col style="width: 64px">
@@ -1512,7 +1512,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <span>红冲明细</span>
                 <span class="sd-hint">与原单逐行相同，{{ reversesReturn ? '退回的货已全部从库存扣回' : '库存已全部退回' }}</span>
               </div>
-              <div class="sd-table-scroll"><table class="sd-table">
+              <div class="sd-table-scroll sd-rows-scroll"><table class="sd-table">
                 <colgroup>
                   <!-- 同出库单：按内容定宽，最后的「备注」吸收剩余宽度 -->
                   <col style="width: 40px"><col style="width: 144px"><col style="width: 180px"><col style="width: 64px">
@@ -1633,4 +1633,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .sd-select { width: 100%; }
 .sd-actions :deep(.p-button) { gap: 6px; }
 .sd-actions .sd-kbd { margin-left: 2px; }
+/*
+ * 查看态明细在表格里滚动，看行不用滚整个页面：高度 = 视口减去上方单头、客户信息大约占的高度，
+ * 至少留 6 行左右（240px）。表头吸顶。只用在查看态——编辑态的行内下拉放进滚动容器会被裁掉
+ */
+.sd-rows-scroll { max-height: max(240px, calc(100vh - 460px)); overflow-y: auto; }
+.sd-rows-scroll .sd-table th { position: sticky; top: 0; z-index: 1; }
 </style>

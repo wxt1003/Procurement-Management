@@ -41,6 +41,7 @@ export const PERMISSION_KEYS = {
   STOCK_COUNT_APPROVE: 'stock.count.approve',
   STOCK_ADJUST: 'stock.adjust',
   STOCK_REVERSE: 'stock.reverse',
+  ACCOUNT_EDIT: 'account.edit',
 } as const
 
 export type PermissionKey = typeof PERMISSION_KEYS[keyof typeof PERMISSION_KEYS]
@@ -49,7 +50,7 @@ export interface PermissionDefinition {
   key: PermissionKey
   label: string
   description: string
-  group: '库存操作' | '销售操作' | '数据可见'
+  group: '库存操作' | '销售操作' | '财务' | '数据可见'
 }
 
 /** 前端权限勾选界面直接渲染这份清单，不在 .vue 里再抄一遍文案 */
@@ -85,6 +86,14 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
       '整单反向冲销已过账的出库单或入库单。红冲的单不计入销售统计，给错人会让报表失真，'
       + '且原单从此永久只读——建议只给 1~2 人',
     group: '库存操作',
+  },
+  {
+    // 每日流水、定金一个权限点（2026-10-10 用户定）：只分「编辑 / 只读」，不分流水和定金。
+    // 没有这个权限 = 只读：页面照常能看，增删改的接口在后端拦
+    key: PERMISSION_KEYS.ACCOUNT_EDIT,
+    label: '编辑每日流水 / 定金',
+    description: '可新增、修改、删除每日流水和定金记录；不勾选只能查看',
+    group: '财务',
   },
 ]
 

@@ -25,6 +25,7 @@ import {
   getDefaultWarehouseId,
   getPaymentMethods,
   getSalesOrder,
+  getSalesOrders,
   getWalkInLedger,
   openAppDatabase,
   postSalesOrder,
@@ -35,6 +36,7 @@ import {
   updateSalesOrder,
   updateSalesReturn,
   type AppDatabase,
+  type SalesOrder,
 } from './db'
 
 fs.mkdirSync(path.join(process.cwd(), '.tmp'), { recursive: true })
@@ -104,6 +106,15 @@ try {
   assert.equal(posted.status, 'POSTED')
   assert.equal(posted.recipient, '路过的王师傅', '收货人是每单自己填的，不进档案')
   assert.equal(posted.debtState, 'paid', '现结的散客单：没有欠款流水，状态是已付清')
+
+  /* ── 3b. 台账搜索框：收货人、收货电话、客户电话都能搜 ─────── */
+  const searchIds = (search: string) => (getSalesOrders(database, { search, docType: 'ALL' }) as SalesOrder[]).map(order => order.id)
+  assert.ok(searchIds('王师傅').includes(paid.id), '按收货人搜')
+  assert.ok(searchIds('00000001').includes(paid.id), '按收货电话搜')
+  const phoneCustomer = createDebtCustomer(database, { name: '电话客户', type: 'INDIVIDUAL', phone: '13877776666' })
+  const phoneLedger = createDebtLedger(database, { customerId: phoneCustomer.id, address: '南湖工地' })
+  const phoneOrder = createSalesOrder(database, { date: today, ledgerId: phoneLedger.id, items })
+  assert.deepEqual(searchIds('7777'), [phoneOrder.id], '按客户档案电话搜')
 
   /* ── 3a. 散客的送货地址现场填，记在单据上 ─────────────────── */
   assert.equal(unpaid.address, '', '没填地址的散客单：内置账本的占位地址不当真，按空处理')

@@ -15,6 +15,7 @@ import { copyTextToClipboard } from '../../utils/clipboard'
 import type { DepositRecord, DepositStatus } from '../../types'
 
 const {
+  readOnly,
   accountSubView,
   depositLoading,
   depositSearch,
@@ -109,7 +110,7 @@ async function copyText(text: string | null | undefined, label: string) {
             {{ option.label }}
           </button>
         </div>
-        <button type="button" class="action-btn action-btn--primary deposit-add-btn" @click="newDepositRecord">
+        <button v-if="!readOnly" type="button" class="action-btn action-btn--primary deposit-add-btn" @click="newDepositRecord">
           <FluentIcon name="add" :size="14" />
           <span>新增定金</span>
         </button>
@@ -131,7 +132,7 @@ async function copyText(text: string | null | undefined, label: string) {
       <div v-else-if="deposits.length === 0" class="empty-state deposit-empty-state">
         <FluentIcon name="money" :size="36" class="empty-state-icon" />
         <p>暂无定金记录</p>
-        <span>点击右上角「新增定金」开始记录</span>
+        <span v-if="!readOnly">点击右上角「新增定金」开始记录</span>
       </div>
 
       <!-- Split Engine Visual Cards -->
@@ -148,7 +149,7 @@ async function copyText(text: string | null | undefined, label: string) {
           @dblclick="canEditDepositRecord(data) && editDepositRecord(data)"
         >
           <!-- 卡片右上角幽灵操作按钮 (编辑 / 删除) -->
-          <div class="deposit-card-top-actions">
+          <div v-if="!readOnly" class="deposit-card-top-actions">
             <button
               type="button"
               class="deposit-ghost-btn"
@@ -283,7 +284,7 @@ async function copyText(text: string | null | undefined, label: string) {
             <div class="deposit-footer-actions">
               <!-- 定金状态 Split Button (仅待抵扣状态可切换，其他状态置灰只读) -->
               <div
-                v-if="normalizeDepositStatus(data.status) === 'PENDING_DEDUCTION'"
+                v-if="normalizeDepositStatus(data.status) === 'PENDING_DEDUCTION' && !readOnly"
                 class="deposit-split-btn-wrap"
                 @click.stop
               >
@@ -333,6 +334,16 @@ async function copyText(text: string | null | undefined, label: string) {
                     <span>转为 已退款</span>
                   </button>
                 </div>
+              </div>
+
+              <!-- 只读账号：待抵扣也只显示静态状态 -->
+              <div
+                v-else-if="normalizeDepositStatus(data.status) === 'PENDING_DEDUCTION'"
+                class="deposit-status-badge"
+                title="待抵扣（没有编辑权限，不能切换状态）"
+              >
+                <span class="deposit-status-dot status-dot--pending"></span>
+                <span>待抵扣</span>
               </div>
 
               <!-- 已抵扣 静态Badge (不可修改) -->

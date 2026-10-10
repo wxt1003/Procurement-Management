@@ -34,7 +34,7 @@ const saving = ref(false)
 const isAdmin = computed(() => Boolean(props.targetUser?.isSystemAdmin))
 
 const groups = computed(() => {
-  const order: PermissionDefinition['group'][] = ['库存操作', '销售操作', '数据可见']
+  const order: PermissionDefinition['group'][] = ['库存操作', '销售操作', '财务', '数据可见']
   return order
     .map(name => ({ name, items: definitions.value.filter(item => item.group === name) }))
     .filter(group => group.items.length > 0)

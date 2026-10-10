@@ -1,5 +1,6 @@
 /** 资金：每日流水、定金、客户档案 / 地址账本 / 欠款流水、付款提醒、期初余额 */
 import {
+  PERMISSION_KEYS,
   archiveDebtLedger,
   createDebtCustomer,
   createDebtCustomerWithLedger,
@@ -57,9 +58,13 @@ function accountSaveHooks(context: ApiContext, commandId: unknown, date: unknown
 }
 
 /**
- * 记账、欠款、定金是店员每天的日常工作，目前没有单独的财务权限点，登录即可操作。
+ * 欠款、客户档案是店员每天的日常工作，登录即可操作。
+ * 每日流水、定金的增删改要「编辑每日流水 / 定金」权限（account.edit），没有的账号只读。
  * 期初余额是开账时一次性设置、之后锁定的数字，只给系统管理员。
  */
+/** 每日流水、定金的增删改。没有这个权限的账号只读 */
+const ACCOUNT_EDIT = { permission: PERMISSION_KEYS.ACCOUNT_EDIT }
+
 export const financeRoutes: RouteDef[] = [
   /* ── 期初余额 ── */
   { method: 'GET', path: '/api/settings/payment-initial-balances', auth: 'user', handler: ({ db }) => getPaymentInitialBalances(db) },
@@ -92,7 +97,7 @@ export const financeRoutes: RouteDef[] = [
     handler: ({ db, query }) => getPaymentBalancesBeforeDate(db, query('date')),
   },
   {
-    method: 'PUT', path: '/api/account-entries/day', auth: 'user',
+    method: 'PUT', path: '/api/account-entries/day', auth: ACCOUNT_EDIT,
     handler: async ({ body, context, db, req }) => {
       const data = await body()
       setMutationMetadata(req, { commandId: String(data?.commandId ?? '').trim() })
@@ -118,7 +123,7 @@ export const financeRoutes: RouteDef[] = [
     },
   },
   {
-    method: 'PUT', path: '/api/account-entries/reorder', auth: 'user',
+    method: 'PUT', path: '/api/account-entries/reorder', auth: ACCOUNT_EDIT,
     handler: async ({ body, db, req }) => {
       const data = await body()
       setMutationMetadata(req, { commandId: String(data?.commandId ?? '').trim() })
@@ -134,7 +139,7 @@ export const financeRoutes: RouteDef[] = [
     },
   },
   {
-    method: 'PATCH', path: '/api/account-entries/*syncKey', auth: 'user',
+    method: 'PATCH', path: '/api/account-entries/*syncKey', auth: ACCOUNT_EDIT,
     handler: async ({ body, context, db, params, req }) => {
       const data = await body()
       const syncKey = params.syncKey
@@ -159,7 +164,7 @@ export const financeRoutes: RouteDef[] = [
     },
   },
   {
-    method: 'DELETE', path: '/api/account-entries/*syncKey', auth: 'user',
+    method: 'DELETE', path: '/api/account-entries/*syncKey', auth: ACCOUNT_EDIT,
     handler: async ({ body, context, db, params, req }) => {
       const data = await body()
       const syncKey = params.syncKey
@@ -203,7 +208,7 @@ export const financeRoutes: RouteDef[] = [
   /* ── 定金 ── */
   { method: 'GET', path: '/api/deposits', auth: 'user', handler: ({ db, url }) => getDepositRecords(db, readDepositFilters(url)) },
   {
-    method: 'POST', path: '/api/deposits', auth: 'user',
+    method: 'POST', path: '/api/deposits', auth: ACCOUNT_EDIT,
     handler: async ({ body, db, req }) => {
       const data = await body()
       const requestedStatus = String(data?.status ?? 'PENDING_DEDUCTION').trim()
@@ -228,7 +233,7 @@ export const financeRoutes: RouteDef[] = [
   },
   { method: 'GET', path: '/api/deposits/:id', auth: 'user', handler: ({ db, id }) => getDepositRecord(db, id()) },
   {
-    method: 'PUT', path: '/api/deposits/:id', auth: 'user',
+    method: 'PUT', path: '/api/deposits/:id', auth: ACCOUNT_EDIT,
     handler: async ({ body, db, id, req }) => {
       const depositId = id()
       const data = await body()
@@ -256,7 +261,7 @@ export const financeRoutes: RouteDef[] = [
     },
   },
   {
-    method: 'DELETE', path: '/api/deposits/:id', auth: 'user',
+    method: 'DELETE', path: '/api/deposits/:id', auth: ACCOUNT_EDIT,
     handler: ({ db, id, query, req }) => {
       const depositId = id()
       const affectedDates = getDepositSourceDates(db, depositId)

@@ -14,6 +14,7 @@ import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
 import type { TableRow, EntryRow } from '../../composables/useAccountWorkspace'
 
 const {
+  readOnly,
   selectedDate,
   accountSubView,
   balanceDisplayDialogVisible,
@@ -186,7 +187,12 @@ onBeforeUnmount(() => {
             <FluentIcon name="dismiss" :size="12" />
           </button>
         </div>
-        <div class="save-status-chip" :class="{ 'save-status-chip--error': saveError, 'save-status-chip--saving': saving && !saveError, 'save-status-chip--pending': hasPendingChanges && !saving && !saveError }">
+        <!-- 没有「编辑每日流水 / 定金」权限：只能看，不显示保存状态 -->
+        <div v-if="readOnly" class="save-status-chip" title="没有「编辑每日流水 / 定金」权限，只能查看；需要修改请找管理员授权">
+          <FluentIcon name="eye" :size="14" />
+          <span>只读</span>
+        </div>
+        <div v-else class="save-status-chip" :class="{ 'save-status-chip--error': saveError, 'save-status-chip--saving': saving && !saveError, 'save-status-chip--pending': hasPendingChanges && !saving && !saveError }">
           <FluentIcon :name="saveError ? 'warning' : saving ? 'sync' : hasPendingChanges ? 'clock' : 'checkmark-circle'" :size="14" :class="{ spin: saving }" />
           <span>{{ saveStatusText }}</span>
         </div>
@@ -269,7 +275,7 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <div v-if="recoveryDraftAvailable" class="account-state-notice account-state-notice--recovery" role="status">
+    <div v-if="recoveryDraftAvailable && !readOnly" class="account-state-notice account-state-notice--recovery" role="status">
       <FluentIcon name="history" :size="16" />
       <div>
         <strong>发现本机恢复副本</strong>
@@ -289,7 +295,7 @@ onBeforeUnmount(() => {
       data-key="id"
       scrollable
       scroll-height="flex"
-      :reorderable-rows="groupMode === 'none'"
+      :reorderable-rows="groupMode === 'none' && !readOnly"
       @row-reorder="handleEntryRowReorder"
       :row-class="(data: TableRow) => {
         if (isAddRowEntry(data)) return 'row-add-entry'
@@ -308,11 +314,12 @@ onBeforeUnmount(() => {
         <div class="empty-state">
           <FluentIcon name="box" :size="32" class="empty-state-icon" />
           <p>暂无流水记录</p>
-          <span>点击下方「+ 点击继续添加」开始记录</span>
+          <span v-if="readOnly">当天没有记账</span>
+          <span v-else>点击下方「+ 点击继续添加」开始记录</span>
         </div>
       </template>
 
-      <Column v-if="groupMode === 'none'" row-reorder style="width:22px" body-style="text-align:center; padding:0 2px;" />
+      <Column v-if="groupMode === 'none' && !readOnly" row-reorder style="width:22px" body-style="text-align:center; padding:0 2px;" />
       <Column header="ID" style="width:68px">
         <template #body="{ data }">
           <div v-if="isPaymentGroupEntry(data)" class="payment-group-strip">
@@ -355,6 +362,7 @@ onBeforeUnmount(() => {
             :flow-icon="expenseFlowIcon(data)"
             :flow-class="expenseFlowClass(data)"
             :selected="isEntryCellSelected(data, 'entryType')"
+            :disabled="readOnly"
             @select="selectEntryCell(data, 'entryType')"
             @click-main="handleTypeMainClick(data)"
             @dblclick-main="handleTypeMainDblClick(data, $event)"
@@ -477,6 +485,7 @@ onBeforeUnmount(() => {
             :method="data.paymentMethod"
             :options="paymentOptions"
             :selected="isEntryCellSelected(data, 'paymentMethod')"
+            :disabled="readOnly"
             @select="selectEntryCell(data, 'paymentMethod')"
             @change="updateEntryPaymentMethod(data, $event)"
           />
@@ -545,7 +554,7 @@ onBeforeUnmount(() => {
           </button>
         </template>
       </Column>
-      <Column style="width:52px" body-style="text-align:center">
+      <Column v-if="!readOnly" style="width:52px" body-style="text-align:center">
         <template #header>
           <span class="col-header-center">操作</span>
         </template>

@@ -15,10 +15,8 @@ import { isWriteMethod } from './router'
 
 /** 普通登录用户可调的写接口（草稿级操作、日常记账、档案与字典维护） */
 const USER_WRITE_ROUTES = [
-  'DELETE /api/account-entries/*syncKey',
   'DELETE /api/attendance/employees/:id',
   'DELETE /api/debt/ledgers/:id/transactions/:txId',
-  'DELETE /api/deposits/:id',
   'DELETE /api/goods-specs/*name',
   'DELETE /api/goods-units/*name',
   'DELETE /api/goods/:id',
@@ -36,7 +34,6 @@ const USER_WRITE_ROUTES = [
   'DELETE /api/supplier-types/*name',
   'DELETE /api/suppliers/:id',
   'DELETE /api/todos/:id',
-  'PATCH /api/account-entries/*syncKey',
   'POST /api/attendance/employees',
   'POST /api/attendance/salary/access',
   'POST /api/auth/logout',
@@ -47,7 +44,6 @@ const USER_WRITE_ROUTES = [
   'POST /api/debt/payment-reminders/ignore',
   'POST /api/debt/payment-reminders/restore',
   'POST /api/debt/transactions',
-  'POST /api/deposits',
   'POST /api/goods',
   'POST /api/goods-specs',
   'POST /api/goods-units',
@@ -70,8 +66,6 @@ const USER_WRITE_ROUTES = [
   'POST /api/supplier-types',
   'POST /api/suppliers',
   'POST /api/todos',
-  'PUT /api/account-entries/day',
-  'PUT /api/account-entries/reorder',
   'PUT /api/attendance/employees/:id',
   'PUT /api/attendance/records',
   'PUT /api/attendance/salary',
@@ -80,7 +74,6 @@ const USER_WRITE_ROUTES = [
   'PUT /api/debt/customers/:id/active',
   'PUT /api/debt/ledgers/:id',
   'PUT /api/debt/transactions/:id',
-  'PUT /api/deposits/:id',
   'PUT /api/goods/:id',
   'PUT /api/goods/:id/prices',
   'PUT /api/price-tiers/*code',
@@ -223,6 +216,30 @@ async function checkHttp() {
     // 普通用户的日常读写照常
     assert.equal((await fetch(`${base}/api/logs`, { headers: clerk })).status, 200)
     assert.equal((await fetch(`${base}/api/settings/payment-methods`, { headers: clerk })).status, 200)
+
+    // 每日流水 / 定金：没有 account.edit 只读——能看，增删改 403；授权后能写
+    const today = new Date().toISOString().slice(0, 10)
+    assert.equal((await fetch(`${base}/api/account-entries?date=${today}`, { headers: clerk })).status, 200, '只读账号能看流水')
+    assert.equal((await fetch(`${base}/api/deposits`, { headers: clerk })).status, 200, '只读账号能看定金')
+    const depositBody = JSON.stringify({ date: today, orderNo: 'QX-001', depositAmount: 100, paymentMethod: '现金', address: '权限测试地址' })
+    for (const [method, url, body] of [
+      ['POST', '/api/deposits', depositBody],
+      ['PUT', '/api/deposits/1', depositBody],
+      ['DELETE', '/api/deposits/1', undefined],
+      ['PUT', '/api/account-entries/day', JSON.stringify({ date: today, entries: [] })],
+      ['PUT', '/api/account-entries/reorder', JSON.stringify({ date: today, items: [] })],
+      ['PATCH', '/api/account-entries/k1', JSON.stringify({ date: today, entry: {} })],
+      ['DELETE', '/api/account-entries/k1', '{}'],
+    ] as const) {
+      const response = await fetch(`${base}${url}`, { method, headers: clerk, body })
+      assert.equal(response.status, 403, `没有 account.edit 调 ${method} ${url} 应被拒绝`)
+    }
+    const granted = await readBody(await fetch(`${base}/api/users/${created.data?.id}/permissions`, {
+      method: 'PUT', headers: admin, body: JSON.stringify({ permissions: ['account.edit'] }),
+    }))
+    assert.equal(granted.ok, true, JSON.stringify(granted.error))
+    const deposit = await readBody(await fetch(`${base}/api/deposits`, { method: 'POST', headers: clerk, body: depositBody }))
+    assert.equal(deposit.ok, true, `授权后能新增定金：${JSON.stringify(deposit.error)}`)
 
     // 未登录的健康检查只给版本信息，不给在线用户名单和客户端 IP
     const publicHealth = await readBody(await fetch(`${base}/api/health`))

@@ -280,6 +280,9 @@ export interface SalesReturnInput extends SalesCashierInput, SalesMoreInfoInput 
   ledgerId?: unknown
   /** 送货地址，**只有散客退货单认**（散客挂内置账本，地址现场填）；普通客户取地址账本，传了也不用 */
   address?: unknown
+  /** 退货人 / 联系电话，同 address 只有散客退货单认；普通客户取地址账本 */
+  recipient?: unknown
+  recipientPhone?: unknown
   date?: unknown
   /** 退货原因，选填（完工退货 / 色差 / 破损 / 多发 / 客户取消 / 规格不符） */
   reason?: unknown

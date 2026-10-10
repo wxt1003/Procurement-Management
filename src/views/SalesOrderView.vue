@@ -9,7 +9,9 @@
  *   没选的也可能是线下现结，所以「未记账」不是待办；只有「红冲后欠款还挂着」「退货欠款记反」两种才算需要人工处理。
  * · 顶部统计同后端 getSalesStats：单量按类型分开数（悬停看明细）；销售、退款金额不计红冲单和被红冲的原单；
  *   毛利只给有「看成本」权限的人（后端就脱敏成 null），按过账时的成本快照算，单据费用不计。
- * · 单据日期用 DateRangeFilter（快捷范围 + 自定义起止），按单据日期筛。
+ * · 单据日期用 DateRangeFilter（快捷范围 + 自定义起止），按单据日期筛。两个页签默认都是「近 7 天」（2026-10-10 用户定），
+ *   点日期标签的 × 看全部日期；「清除筛选」回到默认的近 7 天。页头「未记账」「欠款需人工处理」统计的是全部日期，
+ *   点它们筛选时同时去掉日期范围，否则筛出来的张数对不上。
  * · 版式与库存管理同一套（2026-10-01 用户要求统一）：通栏页头（标题 + 副标题、指标、动作，下面是下划线页签）→ 分割线 →
  *   画布上的过滤栏 → 表格卡片（卡片头、表格、分页脚）。样式复用 components/stock/stock-page.css。
  * · 其余筛选只有一个「＋ 添加筛选」入口（FilterMenu）：同一块弹层里先选字段（单据状态 / 欠款状态）再选值；选中的显示成标签。
@@ -21,6 +23,7 @@
 import { computed, onActivated, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
+import SplitButton from 'primevue/splitbutton'
 import SearchBox from '../components/common/SearchBox.vue'
 import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
 import FilterTag from '../components/common/FilterTag.vue'
@@ -37,6 +40,7 @@ import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { usePermissions } from '../composables/usePermissions'
 import { useRouteTab } from '../composables/useRouteTab'
 import { formatMoney } from '../utils/money'
+import { dateToIso } from '../utils/date'
 import type {
   SalesDebtFilter,
   SalesListStatus,
@@ -95,7 +99,13 @@ const DEBT_OPTIONS: Record<TabKey, Array<{ label: string; value: SalesDebtFilter
     { label: '异常', value: 'attention' },
   ],
 }
-const blankFilters = (): TabFilters => ({ search: '', status: undefined, debt: undefined, dateFrom: undefined, dateTo: undefined })
+/** 默认单据日期：近 7 天（含今天），和 DateRangeFilter 的「近 7 天」快捷项同一算法，标签会显示成「近 7 天」 */
+function recentWeek() {
+  const from = new Date()
+  from.setDate(from.getDate() - 6)
+  return { dateFrom: dateToIso(from), dateTo: dateToIso(new Date()) }
+}
+const blankFilters = (): TabFilters => ({ search: '', status: undefined, debt: undefined, ...recentWeek() })
 
 const stats = ref<SalesStats>({
   monthOrders: 0, monthQty: 0, monthAmountCents: 0,
@@ -153,8 +163,14 @@ const docTabs = computed<PageTab<TabKey>[]>(() => [
 /* ── 筛选 ── */
 const statusLabel = computed(() => STATUS_OPTIONS[tab.value].find(o => o.value === filters.value.status)?.label)
 const debtLabel = computed(() => DEBT_OPTIONS[tab.value].find(o => o.value === filters.value.debt)?.label)
+/** 日期还是默认的近 7 天：不算「用户加了筛选」，不出「清除筛选」 */
+const isDefaultDate = computed(() => {
+  const week = recentWeek()
+  return filters.value.dateFrom === week.dateFrom && filters.value.dateTo === week.dateTo
+})
 const hasFilters = computed(() => Boolean(
-  filters.value.search || filters.value.status || filters.value.debt || filters.value.dateFrom || filters.value.dateTo,
+  filters.value.search || filters.value.status || filters.value.debt
+  || ((filters.value.dateFrom || filters.value.dateTo) && !isDefaultDate.value),
 ))
 
 function setStatus(value?: SalesListStatus) {
@@ -164,6 +180,15 @@ function setStatus(value?: SalesListStatus) {
 function setDebt(value?: SalesDebtFilter) {
   filters.value.debt = value
   void applyFilters()
+}
+/** 页头统计是全部日期的：从那里点进来筛，去掉日期范围，筛出来的张数才和统计一致 */
+function setDebtAllDates(value: SalesDebtFilter) {
+  filters.value.dateFrom = undefined
+  filters.value.dateTo = undefined
+  setDebt(value)
+}
+function showAllDates() {
+  setDateRange({})
 }
 function setDateRange(range: { from?: string; to?: string }) {
   filters.value.dateFrom = range.from
@@ -189,8 +214,8 @@ function onPickFilter(key: string, value: string) {
 function jumpAttention() {
   const here = tab.value === 'out' ? stats.value.debtAttentionOutCount : stats.value.debtAttentionReturnCount
   const target: TabKey = here > 0 ? tab.value : (tab.value === 'out' ? 'return' : 'out')
-  tabFilters[target] = { ...blankFilters(), debt: 'attention' }
-  if (target === tab.value) setDebt('attention')
+  tabFilters[target] = { ...blankFilters(), dateFrom: undefined, dateTo: undefined, debt: 'attention' }
+  if (target === tab.value) setDebtAllDates('attention')
   else tab.value = target
 }
 
@@ -208,6 +233,18 @@ async function refreshStats() {
 async function refreshAll(silent = false) {
   await Promise.all([reload({ silent }), refreshStats()])
 }
+
+/**
+ * 右上角「新建销售单」带下拉：退货单也从这里开，不用先切到退货页签（2026-10-10 用户定）。
+ * 主按钮固定开销售单；没有「审核采购入库」权限时退货项置灰（退货会让库存回补）
+ */
+const createMenuItems = computed(() => [
+  {
+    label: canApproveInbound.value ? '新建销售退货单' : '新建销售退货单（需「审核采购入库」权限）',
+    disabled: !canApproveInbound.value,
+    command: () => { void router.push('/sales-orders/returns/new') },
+  },
+])
 
 function openOrder(order: SalesOrder) {
   void router.push(`/sales-orders/${order.id}`)
@@ -278,7 +315,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
           </div>
           <button
             v-if="pendingCount > 0" type="button" class="sk-chip is-link"
-            :title="pendingTitle" @click="setDebt('none')"
+            :title="pendingTitle" @click="setDebtAllDates('none')"
           >
             <span class="sk-chip-label">{{ pendingLabel }}</span><span class="sk-chip-value is-warn">{{ pendingCount }} 张</span>
           </button>
@@ -291,18 +328,14 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
         </div>
 
         <div class="sk-actions">
-          <Button v-if="tab === 'out'" size="small" class="fui-btn-primary" @click="router.push('/sales-orders/new')">
-            <FluentIcon name="add" :size="14" />
-            <span>新建销售单</span>
-          </Button>
-          <Button
-            v-else size="small" class="fui-btn-primary" :disabled="!canApproveInbound"
-            :title="canApproveInbound ? '选地址，列出这个工地卖出过的货，填退多少即可' : '需要「审核采购入库」权限——退货会让库存回补'"
-            @click="router.push('/sales-orders/returns/new')"
+          <SplitButton
+            size="small" :model="createMenuItems"
+            :menu-button-props="{ 'aria-label': '新建其他单据', title: '新建销售退货单' }"
+            @click="router.push('/sales-orders/new')"
           >
             <FluentIcon name="add" :size="14" />
-            <span>新建退货单</span>
-          </Button>
+            <span>新建销售单</span>
+          </SplitButton>
         </div>
       </div>
       <PageTabs v-model="tab" :tabs="docTabs" aria-label="销售单据类型" />
@@ -322,7 +355,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
       </div>
       <div class="sk-fgroup sk-fgroup-search">
         <SearchBox
-          v-model="filters.search" placeholder="搜索单号 / 客户 / 地址 / 商品编号"
+          v-model="filters.search" placeholder="搜索单号 / 客户 / 地址 / 收货人 / 电话 / 商品编号"
           :debounce="300" @search="applyFilters"
         />
       </div>
@@ -350,6 +383,11 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
           <template v-if="hasFilters">
             <strong>没有符合条件的单据</strong>
             <button type="button" class="sk-clear" @click="clearFilters">清除筛选</button>
+          </template>
+          <!-- 只有默认的近 7 天：这几天没开过单，不代表一张都没有 -->
+          <template v-else-if="filters.dateFrom || filters.dateTo">
+            <strong>近 7 天没有{{ tab === 'out' ? '销售单' : '退货单' }}</strong>
+            <button type="button" class="sk-clear" @click="showAllDates">查看全部日期</button>
           </template>
           <template v-else-if="tab === 'out'">
             <strong>暂无销售单</strong>
@@ -510,6 +548,8 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 .sk-chip.is-hoverable { cursor: default; }
 .sk-chip.is-hoverable .sk-chip-label { text-decoration: underline dotted var(--fui-stroke-2); text-underline-offset: 3px; }
 .sk-chip-icon { align-self: center; color: var(--fui-warning-fg); }
+/* 「新建销售单」下拉按钮：图标和文字的间距同单据页的 SplitButton */
+.sk-actions :deep(.p-button) { gap: 6px; }
 
 .sd-table { min-width: 1280px; table-layout: fixed; }
 /* 出库单列全部定宽，最小宽度 = 各列之和，窄屏时横向滚动而不是挤压某一列 */
