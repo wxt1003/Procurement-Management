@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>lk361 备份数据</title>
+<style>
+  :root {
+    --bg: #f7f7f8; --card: #fff; --line: #e5e7eb; --line-soft: #f0f1f3;
+    --t1: #1f2328; --t2: #4b5563; --t3: #8b9099;
+    --brand: #0f6cbd; --brand-bg: #ebf3fc;
+    --warn: #b45309; --warn-bg: #fff6e8; --danger: #c42b1c; --danger-bg: #fdf0ee; --ok: #107c41; --ok-bg: #edf7f1;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; color: var(--t1); background: var(--bg); }
+  header { display: flex; align-items: center; gap: 24px; padding: 0 20px; height: 48px; background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 14px; font-weight: 600; margin: 0; }
+  nav { display: flex; height: 100%; }
+  nav button { border: 0; background: none; padding: 0 14px; font: inherit; color: var(--t2); cursor: pointer; border-bottom: 2px solid transparent; }
+  nav button.on { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
+  .hint { margin-left: auto; color: var(--t3); font-size: 12px; }
+  main { padding: 16px 20px 32px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .card + .card { margin-top: 12px; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); background: #fafafa; }
+  .card-head h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  .card-head .sub { color: var(--t3); font-size: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  .grid .card + .card { margin-top: 0; }
+  @media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1px; background: var(--line-soft); }
+  .stat { background: var(--card); padding: 12px 16px; }
+  .stat b { display: block; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--t3); font-size: 12px; }
+  .stat.link { cursor: pointer; } .stat.link:hover { background: var(--brand-bg); }
+  .bar { height: 6px; border-radius: 3px; background: var(--line-soft); overflow: hidden; margin-top: 6px; }
+  .bar i { display: block; height: 100%; background: var(--brand); }
+  .banner { padding: 8px 16px; background: var(--warn-bg); color: var(--warn); border: 1px solid #f3d9b1; border-radius: 8px; margin-bottom: 12px; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  input, select { height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; font: inherit; background: var(--card); color: var(--t1); }
+  input[type=search] { width: 280px; }
+  input:focus, select:focus { outline: 2px solid var(--brand-bg); border-color: var(--brand); }
+  .btn { height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); font: inherit; cursor: pointer; }
+  .btn:hover { background: var(--line-soft); }
+  .scroll { overflow: auto; max-height: calc(100vh - 210px); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 6px 10px; border-bottom: 1px solid var(--line-soft); text-align: left; white-space: nowrap; }
+  th { position: sticky; top: 0; background: #fafafa; color: var(--t2); font-weight: 600; font-size: 12px; z-index: 1; border-bottom: 1px solid var(--line); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.wrap { white-space: normal; min-width: 180px; max-width: 320px; }
+  th.sortable { cursor: pointer; user-select: none; } th.sortable:hover { color: var(--brand); }
+  tbody tr.row { cursor: pointer; } tbody tr.row:hover { background: var(--brand-bg); }
+  tr.muted td { color: var(--t3); }
+  .muted { color: var(--t3); }
+  .strong { font-weight: 600; }
+  .tag { display: inline-block; padding: 0 6px; margin: 1px 2px 1px 0; border-radius: 4px; font-size: 11px; line-height: 18px; background: var(--line-soft); color: var(--t2); }
+  .tag.warn { background: var(--warn-bg); color: var(--warn); }
+  .tag.danger { background: var(--danger-bg); color: var(--danger); }
+  .tag.ok { background: var(--ok-bg); color: var(--ok); }
+  .tag.blue { background: var(--brand-bg); color: var(--brand); }
+  .color { display: inline-block; padding: 0 5px; margin: 1px 2px 1px 0; border: 1px solid #cfe4fa; border-radius: 4px; font-size: 11px; line-height: 16px; color: var(--brand); background: var(--brand-bg); }
+  .pager { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; border-top: 1px solid var(--line); background: #fafafa; color: var(--t2); }
+  .pager .btn { height: 26px; }
+  /* 右侧详情抽屉 */
+  .mask { position: fixed; inset: 0; background: rgba(0,0,0,.25); z-index: 10; display: none; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(1100px, 92vw); background: var(--card); z-index: 11; display: none; flex-direction: column; box-shadow: -8px 0 24px rgba(0,0,0,.12); }
+  .open .mask { display: block; } .open .drawer { display: flex; }
+  .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+  .drawer-head h3 { margin: 0; font-size: 14px; }
+  .drawer-body { flex: 1; overflow: auto; padding: 16px 20px; }
+  .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 16px; margin-bottom: 16px; }
+  .kv div { display: flex; gap: 8px; min-width: 0; }
+  .kv dt { color: var(--t3); flex-shrink: 0; width: 72px; }
+  .kv dd { margin: 0; overflow-wrap: anywhere; }
+  h4 { margin: 16px 0 8px; font-size: 13px; }
+  details { margin-top: 16px; } summary { cursor: pointer; color: var(--t2); }
+  pre { background: #fafafa; border: 1px solid var(--line); border-radius: 4px; padding: 10px; font-size: 12px; max-height: 360px; overflow: auto; }
+  .empty { padding: 40px; text-align: center; color: var(--t3); }
+</style>
+</head>
+<body>
+<header>
+  <h1>lk361 备份数据</h1>
+  <nav>
+    <button data-tab="overview">概况</button>
+    <button data-tab="goods">商品</button>
+    <button data-tab="bills">单据</button>
+  </nav>
+  <span class="hint">只读 · lk361_archive.db</span>
+</header>
+<main id="app"></main>
+<div id="drawerWrap">
+  <div class="mask" onclick="closeDrawer()"></div>
+  <aside class="drawer">
+    <div class="drawer-head"><h3 id="drawerTitle"></h3><button class="btn" onclick="closeDrawer()">关闭</button></div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+</div>
+
+<script>
+const ISSUE_LABEL = {
+  dup_code: '编号+规格重复', origin_unparsed: '库位/品牌无法识别', location_conflict: '库位写法不一致',
+  no_spec: '没有规格', unused: '没有单据', brief_differs: '简名与全名不同',
+};
+const RED_LABEL = { 1: '已被红冲', 2: '红冲单' };
+const SOURCE_LABEL = { brand_field: '品牌字段', origin_brand: 'origin 品牌', abbr: '缩写' };
+const state = {
+  tab: 'overview',
+  goods: { q: '', category: '', issue: '', used: '', match: '', scope: '', supplier: '', action: '', brand: '', sort: 'recent', page: 1, size: 50 },
+  bills: { q: '', type: '', from: '', to: '', red: '', page: 1, size: 50 },
+};
+let overviewCache = null;
+
+const $ = (sel) => document.querySelector(sel);
+const esc = (v) => v == null ? '' : String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const num = (v, d = 2) => v == null ? '' : Number(v).toLocaleString('zh-CN', { maximumFractionDigits: d });
+const money = (v) => v == null ? '' : '¥' + Number(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dash = (v) => v == null || v === '' ? '<span class="muted">—</span>' : esc(v);
+
+async function api(path, params) {
+  const qs = params ? '?' + new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)) : '';
+  const res = await fetch(path + qs);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+function setTab(tab) {
+  state.tab = tab;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  ({ overview: renderOverview, goods: renderGoods, bills: renderBills })[tab]();
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+
+/* ───────── 概况 ───────── */
+async function renderOverview() {
+  const o = overviewCache = await api('/api/overview');
+  const pct = o.bills.total ? o.bills.fetched / o.bills.total * 100 : 0;
+  const g = o.goods;
+  $('#app').innerHTML = `
+    ${o.bills.fetched < o.bills.total ? `<div class="banner">明细还没拉完：${num(o.bills.fetched, 0)} / ${num(o.bills.total, 0)} 张。商品的色号、最近进价售价、单据数只按已拉到的明细算，备份跑完后重新执行 <b>python lk361_backup.py --build-goods</b> 才准。</div>` : ''}
+    <div class="card">
+      <div class="card-head"><h2>备份进度</h2><span class="sub">单据头更新于 ${esc(o.listAt || '—')}</span></div>
+      <div class="stats">
+        <div class="stat"><b>${num(o.bills.total, 0)}</b><span>单据总数（含红冲）</span></div>
+        <div class="stat"><b>${num(o.bills.fetched, 0)}</b><span>已拉明细 · ${pct.toFixed(1)}%</span><div class="bar"><i style="width:${pct}%"></i></div></div>
+        <div class="stat"><b>${num(o.bills.errors, 0)}</b><span>拉取失败</span></div>
+        ${o.masters.map(m => `<div class="stat"><b>${num(m.count, 0)}</b><span>档案 · ${({ customer: '客户', supplier: '供应商', goods: '商品', store: '仓库' })[m.kind] || m.kind}</span></div>`).join('')}
+      </div>
+    </div>
+    <div class="grid" style="margin-top:12px">
+      <div class="card">
+        <div class="card-head"><h2>单据类型</h2><span class="sub">点一行到单据页筛出来</span></div>
+        <table><thead><tr><th>类型</th><th class="num">张数</th><th class="num">正常</th><th>起止</th><th class="num">已拉明细</th></tr></thead><tbody>
+        ${o.billTypes.map(t => `<tr class="row" onclick="gotoBills({type:'${t.billtype}'})"><td>${esc(t.billname)}</td><td class="num">${num(t.count, 0)}</td><td class="num">${num(t.normal, 0)}</td><td class="muted">${esc(t.first)} ~ ${esc(t.last)}</td><td class="num">${num(t.fetched, 0)}</td></tr>`).join('')}
+        </tbody></table>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>按年</h2></div>
+        <table><thead><tr><th>年份</th><th class="num">张数</th></tr></thead><tbody>
+        ${o.years.map(y => `<tr class="row" onclick="gotoBills({from:'${y.year}-01-01',to:'${y.year}-12-31'})"><td>${y.year}</td><td class="num">${num(y.count, 0)}</td></tr>`).join('')}
+        </tbody></table>
+      </div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <div class="card-head"><h2>商品数据情况</h2><span class="sub">共 ${num(g.total, 0)} 个 · 点数字到商品页筛出来</span></div>
+      <div class="stats">
+        <div class="stat link" onclick="gotoGoods({used:'1'})"><b>${num(g.used, 0)}</b><span>有单据的</span></div>
+        <div class="stat"><b>${num(g.withLocation, 0)}</b><span>拆出了库位</span></div>
+        <div class="stat"><b>${num(g.withMaker, 0)}</b><span>origin 拆出了品牌</span></div>
+        <div class="stat"><b>${num(g.withBrandCn, 0)}</b><span>品牌字段有中文</span></div>
+        <div class="stat link" onclick="gotoGoods({brand:'differs'})"><b>${num(g.makerDiffers, 0)}</b><span>两边中文不一样</span></div>
+        <div class="stat"><b>${num(g.withPack, 0)}</b><span>有包装换算</span></div>
+        <div class="stat"><b>${num(g.withColors, 0)}</b><span>单据里有色号</span></div>
+        <div class="stat link" onclick="gotoGoods({match:'spec'})"><b>${num(g.newSameSpec, 0)}</b><span>新系统有同编号同规格</span></div>
+        <div class="stat link" onclick="gotoGoods({match:'none'})"><b>${num(g.total - g.newSameCode, 0)}</b><span>新系统没有这个编号</span></div>
+        <div class="stat"><b>${num(g.stopped, 0)}</b><span>lk361 已停用</span></div>
+      </div>
+    </div>
+    <div class="grid" style="margin-top:12px">
+      <div class="card">
+        <div class="card-head"><h2>导入准备 · 建议范围</h2><span class="sub">lk361 有结存，或这段时间内有过业务 · 点数字筛出来</span></div>
+        <table>
+          <thead><tr><th>范围</th><th class="num">商品</th><th class="num">其中有结存</th><th class="num" title="编号+规格在新系统已有，导入时直接对上，不新建">新系统已有</th><th class="num" title="要新建，有候选供货商，确认后挂上">新建 · 有候选</th><th class="num" title="要新建，没有候选，先挂「lk361 待归属」">新建 · 无候选</th></tr></thead>
+          <tbody>${o.scopes.map(sc => {
+            const exact = !o.detailGapTo || o.detailGapTo < sc.cutoff;
+            const cell = (v, f) => `<td class="num"><a href="#" onclick='gotoGoods(${JSON.stringify(Object.assign({ scope: sc.key }, f))});return false'>${num(v || 0, 0)}</a></td>`;
+            return `<tr><td>${sc.label}<span class="muted"> · ${sc.cutoff} 起</span>${exact ? '' : ' <span class="tag warn" title="这段时间的明细还没拉完，数字偏少">偏少</span>'}</td>
+              ${cell(sc.total, {})}${cell(sc.withStock, { scope: '', used: 'stock' })}${cell(sc.existing, { action: 'existing' })}
+              ${cell(sc.newWithSupplier, { action: 'create', supplier: 'single' })}${cell(sc.newNoSupplier, { action: 'create', supplier: 'none' })}</tr>`;
+          }).join('')}</tbody>
+        </table>
+        <div class="pager"><span>明细已覆盖 ${esc(o.detailFrom || '—')} 起的全部单据${o.detailGapTo ? `，更早的还没拉完` : ''}；「有结存」不依赖明细，始终准确</span></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>候选供货商（待确认）</h2><span class="sub">名称完全相同才列为候选 · 品牌字段进货商和品牌混写，导入前要按家确认</span></div>
+        <div class="stats">
+          <div class="stat link" onclick="gotoGoods({supplier:'single'})"><b>${num(o.suggest.single, 0)}</b><span>有候选（唯一一家）</span></div>
+          <div class="stat link" onclick="gotoGoods({supplier:'multi'})"><b>${num(o.suggest.multi, 0)}</b><span>对上多家，要人工选</span></div>
+          <div class="stat link" onclick="gotoGoods({supplier:'none'})"><b>${num(g.total - o.suggest.single - o.suggest.multi, 0)}</b><span>没有候选（待归属）</span></div>
+        </div>
+        <table><thead><tr><th>候选供货商</th><th class="num">商品</th><th class="num">按品牌字段</th><th class="num">按 origin 品牌</th><th class="num">按缩写</th></tr></thead>
+        <tbody>${o.suggest.top.map(t => `<tr class="row" onclick="gotoGoods({supplier:'${esc(t.name)}'})"><td>${esc(t.name)}</td><td class="num">${num(t.count, 0)}</td><td class="num">${num(t.byBrandField || 0, 0)}</td><td class="num">${num(t.byOrigin || 0, 0)}</td><td class="num">${num(t.byAbbr || 0, 0)}</td></tr>`).join('')}</tbody></table>
+      </div>
+    </div>
+    <div class="grid" style="margin-top:12px">
+      <div class="card">
+        <div class="card-head"><h2>待清理</h2><span class="sub">一个商品可能有多个问题</span></div>
+        <table><tbody>
+        ${o.issues.map(i => `<tr class="row" onclick="gotoGoods({issue:'${i.key}'})"><td><span class="tag warn">${esc(i.label)}</span></td><td class="num">${num(i.count, 0)}</td></tr>`).join('')}
+        </tbody></table>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>分类（lk361 第一级）</h2></div>
+        <table><thead><tr><th>分类</th><th class="num">商品</th><th class="num">有单据</th></tr></thead><tbody>
+        ${o.categories.map(c => `<tr class="row" onclick="gotoGoods({category:'${esc(c.name)}'})"><td>${esc(c.name)}</td><td class="num">${num(c.count, 0)}</td><td class="num">${num(c.used, 0)}</td></tr>`).join('')}
+        </tbody></table>
+      </div>
+    </div>`;
+}
+
+function gotoGoods(filter) {
+  Object.assign(state.goods, { q: '', category: '', issue: '', used: '', match: '', scope: '', supplier: '', action: '', brand: '', page: 1 }, filter);
+  setTab('goods');
+}
+function gotoBills(filter) {
+  Object.assign(state.bills, { q: '', type: '', from: '', to: '', red: '', page: 1 }, filter);
+  setTab('bills');
+}
+
+/* ───────── 商品 ───────── */
+async function renderGoods() {
+  if (!overviewCache) overviewCache = await api('/api/overview');
+  const f = state.goods;
+  $('#app').innerHTML = `
+    <div class="toolbar">
+      <input type="search" id="gq" placeholder="编号 / 货号 / 规格 / 品牌 / 库位 / 色号" value="${esc(f.q)}">
+      <select id="gcat"><option value="">全部分类</option>${overviewCache.categories.map(c => `<option ${c.name === f.category ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+      <select id="gissue"><option value="">全部问题</option>${Object.entries(ISSUE_LABEL).map(([k, v]) => `<option value="${k}" ${k === f.issue ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <select id="gused">${[['', '有无单据'], ['1', '有单据'], ['0', '没有单据'], ['stock', 'lk 有结存']].map(([k, v]) => `<option value="${k}" ${k === f.used ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <select id="gmatch">${[['', '新系统对照'], ['spec', '同编号同规格'], ['code', '同编号、规格不同'], ['none', '新系统没有']].map(([k, v]) => `<option value="${k}" ${k === f.match ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <select id="gscope">${[['', '导入范围：全部'], ['1y', '建议范围 · 近 1 年'], ['2y', '建议范围 · 近 2 年'], ['3y', '建议范围 · 近 3 年']].map(([k, v]) => `<option value="${k}" ${k === f.scope ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <select id="gaction">${[['', '导入动作'], ['existing', '新系统已有（对上）'], ['create', '需要新建']].map(([k, v]) => `<option value="${k}" ${k === f.action ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <select id="gsupplier">${[['', '候选供货商'], ['single', '有候选（唯一一家）'], ['brand_field', '有候选 · 按品牌字段'], ['origin_brand', '有候选 · 按 origin 品牌'], ['abbr', '有候选 · 按缩写'], ['multi', '候选多家'], ['none', '没有候选（待归属）'], ...(overviewCache.suggest.top.map(t => [t.name, '· ' + t.name]))].map(([k, v]) => `<option value="${esc(k)}" ${k === f.supplier ? 'selected' : ''}>${esc(v)}</option>`).join('')}${f.supplier && !['single', 'brand_field', 'origin_brand', 'abbr', 'multi', 'none'].includes(f.supplier) && !overviewCache.suggest.top.some(t => t.name === f.supplier) ? `<option selected value="${esc(f.supplier)}">· ${esc(f.supplier)}</option>` : ''}</select>
+      <select id="gbrand">${[['', '品牌'], ['differs', '两边中文不一样']].map(([k, v]) => `<option value="${k}" ${k === f.brand ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <select id="gsort">${[['recent', '最近有业务'], ['bills', '单据最多'], ['code', '按编号'], ['created', '最近建档'], ['stock_desc', 'lk 结存从高到低'], ['stock_asc', 'lk 结存从低到高']].map(([k, v]) => `<option value="${k}" ${k === f.sort ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <button class="btn" onclick="gotoGoods({})">清除筛选</button>
+    </div>
+    <div class="card"><div id="glist"><div class="empty">加载中…</div></div></div>`;
+  const bind = (id, key) => $(id).onchange = (e) => { f[key] = e.target.value; f.page = 1; loadGoods(); };
+  bind('#gcat', 'category'); bind('#gissue', 'issue'); bind('#gused', 'used'); bind('#gmatch', 'match'); bind('#gsort', 'sort');
+  bind('#gbrand', 'brand'); bind('#gscope', 'scope'); bind('#gaction', 'action'); bind('#gsupplier', 'supplier');
+  let timer;
+  $('#gq').oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { f.q = e.target.value; f.page = 1; loadGoods(); }, 300); };
+  loadGoods();
+}
+
+/* 点「lk 结存」表头：高→低、低→高 来回切；下拉框跟着变 */
+function toggleStockSort() {
+  const f = state.goods;
+  f.sort = f.sort === 'stock_desc' ? 'stock_asc' : 'stock_desc';
+  f.page = 1;
+  $('#gsort').value = f.sort;
+  loadGoods();
+}
+
+async function loadGoods() {
+  const d = await api('/api/goods', state.goods);
+  $('#glist').innerHTML = d.rows.length ? `
+    <div class="scroll"><table>
+      <thead><tr>
+        <th>编号</th><th>货号</th><th>规格</th><th>单位</th><th>包装</th><th>库位</th><th title="origin 里的中文">品牌</th><th title="lk361 品牌字段里的中文；和左边不同时标黄">品牌字段</th><th title="名称完全相同才列为候选，导入前要确认">候选供货商</th><th>原 origin / 品牌字段</th>
+        <th>色号（来自单据）</th><th>分类</th><th class="num">最近进价</th><th class="num">最近售价</th><th>最近销售</th>
+        <th class="num">净销量</th><th class="num">单据</th><th class="num sortable" title="点一下按 lk 结存排序，再点切换高低" onclick="toggleStockSort()">lk 结存${({ stock_desc: ' ↓', stock_asc: ' ↑' })[state.goods.sort] || ''}</th><th>新系统</th><th>最近业务</th><th>待清理</th>
+      </tr></thead>
+      <tbody>${d.rows.map(goodsRow).join('')}</tbody>
+    </table></div>
+    ${pager(d, 'goods', loadGoods)}` : '<div class="empty">没有符合条件的商品</div>';
+}
+
+function goodsRow(g) {
+  const colors = (g.colors || '').split(',').filter(Boolean);
+  const colorHtml = colors.slice(0, 6).map(c => `<span class="color">${esc(c)}</span>`).join('') + (colors.length > 6 ? `<span class="muted">+${colors.length - 6}</span>` : '');
+  const match = g.new_same_spec > 0 ? '<span class="tag ok">同编号同规格</span>'
+    : g.new_same_code > 0 ? `<span class="tag blue">同编号 ${g.new_same_code}</span>` : '<span class="tag">没有</span>';
+  const issues = (g.issues || '').split(',').filter(Boolean).map(k => `<span class="tag warn">${ISSUE_LABEL[k] || k}</span>`).join('');
+  const rawOrigin = [g.origin, g.brand && g.brand !== g.maker ? `品牌:${g.brand}` : ''].filter(Boolean).join(' · ');
+  return `<tr class="row ${g.is_stopped ? 'muted' : ''}" onclick="openGoods(${g.gid})">
+    <td class="strong">${esc(g.code)}${g.briefname && g.briefname !== g.fullname ? ` <span class="muted">(${esc(g.briefname)})</span>` : ''}${g.is_stopped ? ' <span class="tag">停用</span>' : ''}</td>
+    <td class="muted">${dash(g.lk_code)}</td><td>${dash(g.spec_norm)}</td><td>${dash(g.base_unit)}</td>
+    <td>${g.pack_qty ? `1${esc(g.pack_unit)}=${num(g.pack_qty)}${esc(g.base_unit)}` : dash()}</td>
+    <td>${dash(g.location)}</td><td>${dash(g.maker)}</td>
+    <td>${g.brand_cn && g.maker && g.brand_cn !== g.maker ? `<span class="tag warn">${esc(g.brand_cn)}</span>` : dash(g.brand_cn)}</td>
+    <td>${g.suggest_supplier_name ? `<span class="tag blue" title="按${SOURCE_LABEL[g.suggest_source] || ''}「${esc(g.suggest_by)}」对上，待确认">${esc(g.suggest_supplier_name)}?</span> <span class="muted">${SOURCE_LABEL[g.suggest_source] || ''}</span>`
+      : g.suggest_candidates ? `<span class="tag warn" title="${esc(g.suggest_candidates)}">多家：${esc(g.suggest_candidates)}</span>` : '<span class="muted">待归属</span>'}</td>
+    <td class="muted">${esc(rawOrigin)}${g.origin_unparsed ? ` <span class="tag danger">${esc(g.origin_unparsed)}</span>` : ''}</td>
+    <td>${colorHtml || dash()}</td><td class="muted">${dash(g.category)}</td>
+    <td class="num">${g.last_in_price != null ? money(g.last_in_price) : dash()}</td>
+    <td class="num">${g.last_sale_price != null ? money(g.last_sale_price) : dash()}</td>
+    <td class="muted">${dash(g.last_sale_date)}</td>
+    <td class="num">${g.sale_qty ? num(g.sale_qty) : dash()}</td>
+    <td class="num">${g.bill_count || dash()}</td>
+    <td class="num" ${g.stock_qty < 0 ? 'style="color:var(--danger)"' : ''}>${g.stock_qty ? num(g.stock_qty) : dash()}</td>
+    <td>${match}</td>
+    <td class="muted">${dash(g.last_bill_date)}</td>
+    <td>${issues}</td>
+  </tr>`;
+}
+
+async function openGoods(gid) {
+  openDrawer('加载中…', '');
+  const d = await api('/api/goods/' + gid);
+  const g = d.goods;
+  $('#drawerTitle').textContent = `${g.code || ''}  ${g.spec_norm || ''}`;
+  $('#drawerBody').innerHTML = `
+    <dl class="kv">
+      ${kv('lk 商品ID', g.gid)}${kv('货号', g.lk_code)}${kv('全名', g.fullname)}${kv('简名', g.briefname)}
+      ${kv('规格', g.spec)}${kv('单位', g.base_unit)}${kv('包装', g.unit_rate_text)}${kv('分类', g.category_path)}
+      ${kv('origin 原值', g.origin)}${kv('品牌字段', g.brand)}${kv('→ 库位', g.location)}${kv('→ 品牌', g.maker)}${kv('→ 品牌字段', g.brand_cn)}
+      ${kv('无法识别', g.origin_unparsed)}${kv('备注', g.memo)}${kv('建档', g.created_at)}${kv('lk 结存', g.stock_qty)}
+      ${kv('候选供货商', g.suggest_supplier_name ? g.suggest_supplier_name + '（待确认）' : (g.suggest_candidates ? '多家：' + g.suggest_candidates : '没有（待归属）'))}${kv('依据', g.suggest_by ? (SOURCE_LABEL[g.suggest_source] || '') + '「' + g.suggest_by + '」' : '')}${kv('最近业务', g.last_bill_date)}
+      ${kv('首次进货', g.first_in_date)}${kv('最近进货', g.last_in_date)}${kv('最近进价', g.last_in_price)}${kv('最近售价', g.last_sale_price)}
+    </dl>
+    <h4>色号（单据明细 pattern，正常单）</h4>
+    ${d.colors.length ? `<table><thead><tr><th>色号</th><th class="num">明细行</th><th class="num">净进货</th><th class="num">净销售</th><th>最近一次</th></tr></thead><tbody>
+      ${d.colors.map(c => `<tr><td>${c.color ? `<span class="color">${esc(c.color)}</span>` : '<span class="muted">（未填）</span>'}</td><td class="num">${c.lines}</td><td class="num">${num(c.in_qty)}</td><td class="num">${num(c.sale_qty)}</td><td class="muted">${esc(c.last)}</td></tr>`).join('')}
+    </tbody></table>` : '<div class="muted">已拉到的明细里没有这个商品</div>'}
+    <h4>单据明细（最近 200 行）</h4>
+    ${d.lines.length ? `<div style="overflow:auto"><table><thead><tr><th>日期</th><th>单号</th><th>类型</th><th>客户</th><th>联系人 / 地址</th><th>色号</th><th>origin</th><th class="num">数量</th><th class="num">单价</th><th class="num">金额</th><th>备注</th></tr></thead><tbody>
+      ${d.lines.map(l => `<tr class="row ${l.ifred ? 'muted' : ''}" onclick="openBill(${l.billid})"><td>${esc(l.billdate)}</td><td>${esc(l.billcode)}${l.ifred ? ` <span class="tag danger">${RED_LABEL[l.ifred]}</span>` : ''}</td><td>${esc(l.billname)}</td><td>${dash(l.partner_name)}</td><td class="wrap">${esc([l.contactor, l.addr].filter(Boolean).join(' · '))}</td><td>${l.pattern ? `<span class="color">${esc(l.pattern)}</span>` : ''}</td><td class="muted">${esc(l.origin)}</td><td class="num">${num(l.qty)} ${esc(l.unit)}</td><td class="num">${money(l.taxed_price)}</td><td class="num">${money(l.taxed_money)}</td><td class="muted">${esc(l.remark)}</td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="muted">没有</div>'}
+    <details><summary>lk361 原始档案字段</summary><pre>${esc(JSON.stringify(d.raw, null, 1))}</pre></details>`;
+}
+
+/* ───────── 单据 ───────── */
+async function renderBills() {
+  if (!overviewCache) overviewCache = await api('/api/overview');
+  const f = state.bills;
+  $('#app').innerHTML = `
+    <div class="toolbar">
+      <input type="search" id="bq" placeholder="单号 / 客户 / 联系人 / 电话 / 地址 / 商品编号 / 货号 / 色号" value="${esc(f.q)}">
+      <select id="btype"><option value="">全部类型</option>${overviewCache.billTypes.map(t => `<option value="${t.billtype}" ${String(t.billtype) === String(f.type) ? 'selected' : ''}>${esc(t.billname)}</option>`).join('')}</select>
+      <input type="date" id="bfrom" value="${esc(f.from)}"> ~ <input type="date" id="bto" value="${esc(f.to)}">
+      <select id="bred">${[['', '含红冲'], ['0', '只看正常单'], ['1', '只看红冲相关']].map(([k, v]) => `<option value="${k}" ${k === f.red ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <button class="btn" onclick="gotoBills({})">清除筛选</button>
+    </div>
+    <div class="card"><div id="blist"><div class="empty">加载中…</div></div></div>`;
+  const bind = (id, key) => $(id).onchange = (e) => { f[key] = e.target.value; f.page = 1; loadBills(); };
+  bind('#btype', 'type'); bind('#bfrom', 'from'); bind('#bto', 'to'); bind('#bred', 'red');
+  let timer;
+  $('#bq').oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { f.q = e.target.value; f.page = 1; loadBills(); }, 400); };
+  loadBills();
+}
+
+async function loadBills() {
+  const d = await api('/api/bills', state.bills);
+  $('#blist').innerHTML = d.rows.length ? `
+    <div class="scroll"><table>
+      <thead><tr><th>日期</th><th>单号</th><th>类型</th><th>客户 / 往来单位</th><th>联系人</th><th>电话</th><th>地址</th><th class="num">行数</th><th class="num">金额</th><th>经手人</th><th>备注</th></tr></thead>
+      <tbody>${d.rows.map(b => `<tr class="row ${b.ifred ? 'muted' : ''}" onclick="openBill(${b.billid})">
+        <td>${esc(b.billdate)}</td>
+        <td class="strong">${esc(b.billcode)}${b.ifred ? ` <span class="tag danger">${RED_LABEL[b.ifred]}</span>` : ''}</td>
+        <td>${esc(b.billname)}</td><td>${dash(b.partner_name)}</td><td>${dash(b.contactor)}</td><td>${dash(b.phone)}</td>
+        <td class="wrap">${dash(b.addr)}</td>
+        <td class="num">${b.fetched ? b.line_count : '<span class="tag">未拉</span>'}</td>
+        <td class="num">${money(b.amount)}</td><td class="muted">${dash(b.employee)}</td>
+        <td class="wrap muted">${esc(b.remark || '')}</td>
+      </tr>`).join('')}</tbody>
+    </table></div>
+    ${pager(d, 'bills', loadBills)}` : '<div class="empty">没有符合条件的单据</div>';
+}
+
+async function openBill(billid) {
+  openDrawer('加载中…', '');
+  const d = await api('/api/bills/' + billid);
+  const b = d.bill;
+  $('#drawerTitle').textContent = `${b.billname}  ${b.billcode}`;
+  const bodies = [...new Set(d.lines.map(l => l.body))];
+  $('#drawerBody').innerHTML = `
+    ${b.ifred ? `<div class="banner">${RED_LABEL[b.ifred]}${d.pair.length ? ' · 对应：' + d.pair.map(p => `<a href="#" onclick="openBill(${p.billid});return false">${RED_LABEL[p.ifred] || '原单'} ${esc(p.billdate)}</a>`).join('、') : ''}</div>` : ''}
+    <dl class="kv">
+      ${kv('单据日期', b.billdate)}${kv('过账时间', b.postdate)}${kv('往来单位', b.partner_name)}${kv('经手人', b.employee)}
+      ${kv('联系人', b.contactor)}${kv('电话', b.phone)}${kv('地址', b.addr)}${kv('制单人', b.creator)}
+      ${kv('出库仓库', b.store_out)}${kv('入库仓库', b.store_in)}${kv('金额', money(b.amount))}${kv('结算', b.settled_text)}
+      ${kv('备注', b.remark)}${kv('摘要', b.summary)}
+    </dl>
+    ${!b.detail_at ? '<div class="banner">这张单的明细还没拉，备份跑完后再看</div>' : ''}
+    ${bodies.map(body => `
+      <h4>${bodies.length > 1 ? (body === 'body0' ? '换出' : '换入') : '明细'}</h4>
+      <div style="overflow:auto"><table><thead><tr><th>#</th><th>编号</th><th>货号</th><th>规格</th><th>品牌</th><th>色号</th><th>origin</th><th>仓库</th><th class="num">数量</th><th class="num">单价</th><th class="num">折扣</th><th class="num">金额</th><th class="num">成本</th><th>备注</th></tr></thead><tbody>
+      ${d.lines.filter(l => l.body === body).map(l => `<tr class="row" onclick="openGoods(${l.gid})"><td class="muted">${l.line_no + 1}</td><td class="strong">${esc(l.goods_name)}</td><td class="muted">${dash(l.gcode)}</td><td>${dash(l.spec)}</td><td>${dash(l.brand)}</td><td>${l.pattern ? `<span class="color">${esc(l.pattern)}</span>` : dash()}</td><td class="muted">${esc(l.origin)}</td><td class="muted">${esc(l.store)}</td><td class="num">${num(l.qty)} ${esc(l.unit)}</td><td class="num">${money(l.taxed_price)}</td><td class="num">${l.discount != null && l.discount !== 100 ? num(l.discount) + '%' : ''}</td><td class="num">${money(l.taxed_money)}</td><td class="num muted">${money(l.cost_money)}</td><td class="muted">${esc(l.remark)}</td></tr>`).join('')}
+      </tbody></table></div>`).join('')}`;
+}
+
+/* ───────── 公共 ───────── */
+function kv(label, value) {
+  return `<div><dt>${label}</dt><dd>${value == null || value === '' ? '<span class="muted">—</span>' : esc(value)}</dd></div>`;
+}
+function pager(d, key, reload) {
+  const pages = Math.max(1, Math.ceil(d.total / d.size));
+  window['_pg_' + key] = (delta) => { state[key].page = Math.min(pages, Math.max(1, state[key].page + delta)); reload(); };
+  return `<div class="pager"><span>共 ${num(d.total, 0)} 条 · 第 ${d.page} / ${pages} 页</span>
+    <span><button class="btn" onclick="_pg_${key}(-1)" ${d.page <= 1 ? 'disabled' : ''}>上一页</button>
+    <button class="btn" onclick="_pg_${key}(1)" ${d.page >= pages ? 'disabled' : ''}>下一页</button></span></div>`;
+}
+function openDrawer(title, html) {
+  $('#drawerTitle').textContent = title;
+  $('#drawerBody').innerHTML = html;
+  $('#drawerWrap').classList.add('open');
+}
+function closeDrawer() { $('#drawerWrap').classList.remove('open'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+window.addEventListener('unhandledrejection', e => { $('#app').insertAdjacentHTML('afterbegin', `<div class="banner">出错了：${esc(e.reason && e.reason.message)}</div>`); });
+
+setTab('overview');
+</script>
+</body>
+</html>
