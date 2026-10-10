@@ -1,5 +1,6 @@
 import { LONG_REQUEST_TIMEOUT_MS, apiDelete, apiGet, apiPost, apiPut } from './api'
 import type { DocPrintSettings, QuoteCompanyInfo } from '../types'
+import { defaultDotMatrixLayout, normalizeDotMatrixLayout, type DotMatrixKind, type DotMatrixLayout } from '../domain/dotMatrixLayout'
 
 export const defaultQuoteCompanyInfo: QuoteCompanyInfo = {
   name: '1+1 瓷砖仓库集合店',
@@ -33,6 +34,16 @@ export async function getDocPrintSettings(): Promise<DocPrintSettings> {
 
 export async function setDocPrintSettings(settings: Partial<DocPrintSettings>): Promise<DocPrintSettings> {
   return apiPut<DocPrintSettings>('/api/settings/doc-print', settings)
+}
+
+/* ── 针式打印四联排版（销售出库单 / 退货单各一套）：读不到时按默认排版打 ── */
+export async function getDotMatrixLayout(kind: DotMatrixKind): Promise<DotMatrixLayout> {
+  try { return normalizeDotMatrixLayout(kind, await apiGet<unknown>(`/api/settings/dot-matrix/${kind}`)) }
+  catch { return defaultDotMatrixLayout(kind) }
+}
+
+export async function setDotMatrixLayout(kind: DotMatrixKind, layout: DotMatrixLayout): Promise<DotMatrixLayout> {
+  return apiPut<DotMatrixLayout>(`/api/settings/dot-matrix/${kind}`, layout)
 }
 
 export async function getPaymentMethods(): Promise<string[]> {

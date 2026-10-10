@@ -22,6 +22,31 @@ export const WINDOW_CONTROL_CHANNELS = {
   setSize: 'window-control:set-size',
 } as const
 
+/**
+ * 打印（2026-10-10）：针式打印四联静默打印、四联版式导出 JPG、现有 A4 / A5 版式导出 PDF。
+ * 四联和 JPG 由渲染进程交来一份自包含的 HTML（内联样式、mm 单位），主进程开隐藏窗口加载后打印 / 截图，
+ * 不受主窗口里别的内容和样式影响。
+ */
+export const PRINT_CHANNELS = {
+  printers: 'print:printers',
+  silent: 'print:silent',
+  saveJpg: 'print:save-jpg',
+  savePdf: 'print:save-pdf',
+} as const
+
+export interface DesktopPrinter {
+  /** 系统里的打印机名，打印时按它找 */
+  name: string
+  displayName: string
+  isDefault: boolean
+}
+
+/** 纸张尺寸 mm */
+export interface PrintPageSize {
+  widthMm: number
+  heightMm: number
+}
+
 export const LOCAL_API_BASE_URL = 'http://127.0.0.1:31230'
 export const DEFAULT_API_PORT = 31230
 
@@ -59,6 +84,14 @@ export interface DesktopBridge {
   isWindowMaximized?(): Promise<boolean>
   onWindowMaximizeChange?(callback: (isMaximized: boolean) => void): () => void
   setWindowSize?(width: number, height: number): Promise<void>
+  /** 本机打印机列表 */
+  listPrinters?(): Promise<DesktopPrinter[]>
+  /** 按纸张尺寸、无边距、不缩放，直接送到指定打印机（不弹系统对话框）。deviceName 为空 = 系统默认打印机 */
+  printSilently?(html: string, deviceName: string, size: PrintPageSize): Promise<void>
+  /** 每页一份 HTML，按 200 dpi 截成 JPG；弹保存框，多页时文件名带 -1、-2。返回保存的路径，取消返回 [] */
+  saveJpgPages?(pages: string[], fileName: string, size: PrintPageSize): Promise<string[]>
+  /** 把当前窗口按打印样式（@page）导出 PDF；弹保存框，取消返回 '' */
+  savePdf?(fileName: string): Promise<string>
 }
 
 /**

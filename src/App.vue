@@ -219,32 +219,31 @@ onBeforeUnmount(() => {
 .fb-toast-error .fb-toast-icon { color: #E03636; }
 .fb-toast-info .fb-toast-icon { color: #33A1FF; }
 
+/* 长提示自动换行，图标和关闭按钮贴在第一行 */
 .fb-toast-icon {
   font-size: var(--fui-fs-lg);
   flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 2px;
 }
 
 .fb-toast-text {
   flex: 1;
   min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  overflow: hidden;
+  line-height: 20px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .fb-toast-summary {
   font-weight: 600;
   font-size: var(--fui-fs-sm);
-  white-space: nowrap;
+  margin-right: 6px;
 }
 
 .fb-toast-detail {
   font-size: var(--fui-fs-sm);
   color: #BDBDBD;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .fb-toast-close {
@@ -259,6 +258,7 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   transition: color 100ms ease;
   margin-left: 4px;
+  align-self: flex-start;
 }
 
 .fb-toast-close:hover {

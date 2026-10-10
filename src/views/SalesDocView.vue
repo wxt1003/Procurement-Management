@@ -25,6 +25,7 @@ import SplitButton from 'primevue/splitbutton'
 import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
 import SalesStatusDot from '../components/sales/SalesStatusDot.vue'
 import SalesDebtBadge from '../components/sales/SalesDebtBadge.vue'
+import SalesDocTimeline from '../components/sales/SalesDocTimeline.vue'
 import SalesDebtCard from '../components/sales/SalesDebtCard.vue'
 import SalesLedgerSelect from '../components/sales/SalesLedgerSelect.vue'
 import SalesOrderItemsEditor from '../components/sales/SalesOrderItemsEditor.vue'
@@ -35,6 +36,10 @@ import SalesMoreInfoForm from '../components/sales/SalesMoreInfoForm.vue'
 import QuickCustomerDialog from '../components/customer/QuickCustomerDialog.vue'
 import ReversalConfirmModal from '../components/common/ReversalConfirmModal.vue'
 import SalesPrintSheet from '../components/print/SalesPrintSheet.vue'
+import DotMatrixSheet from '../components/print/DotMatrixSheet.vue'
+import PrintModeDialog from '../components/print/PrintModeDialog.vue'
+import { canPrintSilently, loadPrintChoice, savePrintChoice, useDotMatrixPrint, type PrintChoice } from '../composables/useDotMatrixPrint'
+import type { DotMatrixKind } from '../domain/dotMatrixLayout'
 import { useDocPrint } from '../composables/useDocPrint'
 import {
   conversionRowOf, draftFromItem, feeDraftFrom, feeErrors, feeTotalCents, lineCents, toFeeDtos, toItemDto,
@@ -174,15 +179,17 @@ const moreReadonly = computed(() => order.value?.status === 'VOID')
 /** 页签上的数字：填了几项 */
 const moreFilled = computed(() => filledMoreInfoCount(editable.value ? form.moreInfo : moreDraft.value))
 
-async function saveMoreInfo() {
+async function saveMoreInfo(): Promise<boolean> {
   const target = order.value
-  if (!target || !moreDirty.value || moreSaving.value) return
+  if (!target || !moreDirty.value || moreSaving.value) return false
   moreSaving.value = true
   try {
     order.value = await updateSalesOrderMoreInfo(target.id, toMoreInfoDto(moreDraft.value))
     appToast.success('更多信息已保存', '业务员、送货信息不影响库存和金额', 2500)
+    return true
   } catch (err) {
     appToast.error('保存失败', err)
+    return false
   } finally {
     moreSaving.value = false
   }
@@ -209,8 +216,10 @@ function markClean() {
   snapshot.value = serialize()
 }
 
+/** 弹窗主按钮「保存并离开」：草稿走保存草稿，已过账的单只有「更多信息」可存 */
 function confirmDiscard() {
-  return dirty.value || moreDirty.value ? askDiscard() : Promise.resolve(true)
+  if (!dirty.value && !moreDirty.value) return Promise.resolve(true)
+  return askDiscard(() => (dirty.value ? save(false, true) : saveMoreInfo()))
 }
 /** 去详细建档页新增送货地址：草稿已暂存，离开不用再问「放弃修改」 */
 let leavingForAddress = false
@@ -545,7 +554,8 @@ const overLines = computed(() => (editable.value && policy.value !== 'OFF')
   : [])
 
 /* ── 保存 ── */
-async function save(silent = false): Promise<boolean> {
+/** leaving：从「有未保存的修改」弹窗保存后离开——正在离开，新单存完不要再跳到它的单据页 */
+async function save(silent = false, leaving = false): Promise<boolean> {
   if (saving.value || !editable.value) return false
   if (blockedByWarehouse()) return false
   if (!form.customerId) {
@@ -595,7 +605,7 @@ async function save(silent = false): Promise<boolean> {
     fillForm(saved)
     markClean()
     if (!silent) appToast.success('草稿已保存', '草稿不占单号，过账时才分配', 2500)
-    if (isNew.value) await router.replace(`/sales-orders/${saved.id}`)
+    if (isNew.value && !leaving) await router.replace(`/sales-orders/${saved.id}`)
     return true
   } catch (err) {
     appToast.error('保存失败', err)
@@ -872,14 +882,64 @@ async function doReverse(payload: { reason: string; remark: string }) {
 /** 红冲单冲的是退货单：明细是从库存扣回，不是回补 */
 const reversesReturn = computed(() => order.value?.docType === 'REVERSAL' && order.value.sourceDocType === 'RETURN')
 
-/* ── 打印 ── */
-const { printDocument } = useDocPrint()
+/* ── 打印 ──
+ * 先弹小窗选方式（四联针式 / PDF / JPG），勾了「不再询问」就直接用上次的方式。
+ * 四联和 JPG 用页面里藏着的 DotMatrixSheet 取每页 HTML 交给桌面端；PDF 用原来的 A4 / A5 版式（SalesPrintSheet）。
+ * 原型 prototypes/print-dotmatrix.html。 */
+const { exportPdf, companyInfo } = useDocPrint()
+const { layouts: dotLayouts, loadLayout: loadDotLayout, printPages, exportJpg } = useDotMatrixPrint()
 /** 只有已过账的出库 / 退货单能打：草稿没有单号，红冲单不给客户 */
 const printable = computed(() => Boolean(order.value && posted.value && order.value.docType !== 'REVERSAL'))
-async function printOrder() {
+const dotKind = computed<DotMatrixKind>(() => (order.value?.docType === 'RETURN' ? 'return' : 'sales'))
+const dotSheet = ref<InstanceType<typeof DotMatrixSheet> | null>(null)
+const printDialogVisible = ref(false)
+const printChoice = ref<PrintChoice>(loadPrintChoice())
+const printing = ref(false)
+const printSummary = computed(() => {
   const target = order.value
-  if (!target || !printable.value) return
-  await printDocument(`${SALES_DOC_LABEL[target.docType]}-${target.orderNo}`, () => nextTick())
+  if (!target) return ''
+  const party = target.isWalkIn ? '散客' : target.customerName
+  return `${SALES_DOC_LABEL[target.docType]} · ${party} · ${target.itemCount} 行 · ¥${formatMoney(target.totalCents / 100)}`
+})
+
+async function printOrder() {
+  if (!order.value || !printable.value) return
+  await loadDotLayout(dotKind.value)
+  printChoice.value = loadPrintChoice()
+  if (printChoice.value.skipDialog) await runPrint(printChoice.value)
+  else printDialogVisible.value = true
+}
+
+async function runPrint(choice: PrintChoice) {
+  const target = order.value
+  if (!target) return
+  savePrintChoice(choice)
+  printChoice.value = choice
+  const name = `${SALES_DOC_LABEL[target.docType]}-${target.orderNo}`
+  printing.value = true
+  try {
+    if (choice.mode === 'pdf') {
+      const saved = await exportPdf(name, () => nextTick())
+      if (saved) appToast.success('PDF 已保存', saved, 4000)
+    } else {
+      await nextTick()
+      const pages = dotSheet.value?.pageHtmls() ?? []
+      if (!pages.length) throw new Error('四联版式还没准备好，请再点一次打印')
+      const layout = dotLayouts.value[dotKind.value]
+      if (choice.mode === 'dot') {
+        await printPages(pages, layout, choice.printer)
+        if (canPrintSilently()) appToast.success('已送到打印机', `${choice.printer || '默认打印机'} · 共 ${pages.length} 页`, 3000)
+      } else {
+        const saved = await exportJpg(pages, layout, name)
+        if (saved.length) appToast.success('JPG 已保存', saved.length > 1 ? `共 ${saved.length} 张：${saved[0]} 等` : saved[0], 4000)
+      }
+    }
+    printDialogVisible.value = false
+  } catch (err) {
+    appToast.error(choice.mode === 'dot' ? '打印失败' : '导出失败', err)
+  } finally {
+    printing.value = false
+  }
 }
 
 /* ── 跳转 ── */
@@ -1020,20 +1080,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           />
         </template>
 
-        <div class="sd-side-card">
+        <!-- 编辑态（新建 / 出库单草稿）才在侧栏写履历；查看态的完整履历在单据合计下面 -->
+        <div v-if="editable" class="sd-side-card">
           <div class="sd-side-item">
             <span class="sd-lbl">单据履历</span>
             <div class="sd-timeline">
               <div v-if="!order">录入中，还没保存</div>
-              <template v-else>
-                <div><b>{{ order.createdByName || '—' }}</b> 制单<br><span class="tnum">{{ order.createdAt }}</span></div>
-                <div v-if="order.postedAt"><b>{{ order.postedByName || '—' }}</b> 过账<br><span class="tnum">{{ order.postedAt }}</span></div>
-                <div v-if="order.reversedById" class="is-err-text">
-                  <b class="is-err-text">已红冲</b><br>
-                  <router-link :to="`/sales-orders/${order.reversedById}`" class="sd-link tnum">{{ order.reversedByNo }}</router-link>
-                </div>
-                <div v-if="order.status === 'VOID'"><b>已作废</b></div>
-              </template>
+              <div v-else><b>{{ order.createdByName || '—' }}</b> 制单<br><span class="tnum">{{ order.createdAt }}</span></div>
             </div>
           </div>
           <div v-if="editable" class="sd-side-item is-split">
@@ -1350,7 +1403,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   </div>
                   <div class="sd-field"><label>红冲原因</label><div class="sd-val">{{ order.reason || '—' }}</div></div>
                 </template>
-                <div v-if="order.remark" class="sd-field sd-span-3"><label>备注</label><div class="sd-val">{{ order.remark }}</div></div>
+                <!-- 整张单的备注：一直显示，没填写「—」（以前没填就整块不出现，像是没有这一项） -->
+                <div class="sd-field sd-span-3"><label>备注</label><div class="sd-val" :class="{ muted: !order.remark }">{{ order.remark || '—' }}</div></div>
               </div>
             </section>
 
@@ -1519,6 +1573,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <div class="sd-in-words">{{ order.docType === 'REVERSAL' ? '不计入销售统计' : `大写：${rmbUpper(order.totalCents)}` }}</div>
               </div>
             </section>
+
+            <SalesDocTimeline v-if="order.timeline?.length" :events="order.timeline" :order-id="order.id" />
           </div>
           <div v-show="activeTab === 'more'">
             <SalesMoreInfoForm
@@ -1544,6 +1600,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
     <!-- 打印版式：屏幕上不显示，打印时才露出来 -->
     <SalesPrintSheet v-if="printable && order" :order="order" />
+    <!-- 四联针式版式：不显示，打印 / 导出 JPG 时取每页 HTML -->
+    <div v-if="printable && order" class="sd-dot-source" aria-hidden="true">
+      <DotMatrixSheet ref="dotSheet" :layout="dotLayouts[dotKind]" :kind="dotKind" :order="order" :company="companyInfo" />
+    </div>
+    <PrintModeDialog
+      v-if="printable && order"
+      v-model:visible="printDialogVisible" :order-no="order.orderNo" :summary="printSummary"
+      :page-count="dotSheet?.pageCount ?? 1" :choice="printChoice" :busy="printing" @confirm="runPrint"
+    />
 
     <ReversalConfirmModal
       v-if="reversalPreview"
@@ -1563,6 +1628,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 <style scoped src="../components/sales/sales-doc.css"></style>
 <style scoped>
+/* 四联针式版式只当打印 / 导出的数据源，屏幕上不显示 */
+.sd-dot-source { display: none; }
 .sd-select { width: 100%; }
 .sd-actions :deep(.p-button) { gap: 6px; }
 .sd-actions .sd-kbd { margin-left: 2px; }

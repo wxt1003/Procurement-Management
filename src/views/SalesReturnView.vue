@@ -219,7 +219,7 @@ watch(currentWarehouseId, id => {
   warehouseId.value = id
   if (!wasDirty) markClean()
 })
-onBeforeRouteLeave(() => (dirty.value ? askDiscard() : true))
+onBeforeRouteLeave(() => (dirty.value ? askDiscard(() => save(false, false, true)) : true))
 
 /* ── 客户 / 地址 ── */
 const customerOptions = computed(() => customers.value.map(c => ({ label: c.name, value: c.id, subtext: c.phone })))
@@ -705,9 +705,16 @@ const canSave = computed(() =>
   && !warehouseMismatch.value)
 
 /* ── 保存 ── */
-/** post：保存后去单据页过账；print：过账成功后打印 */
-async function save(post: boolean, print = false) {
-  if (!canSave.value) return
+/**
+ * post：保存后去单据页过账；print：过账成功后打印。
+ * leaving：从「有未保存的修改」弹窗保存后离开——只存草稿，不再跳到单据页。返回是否存成功
+ */
+async function save(post: boolean, print = false, leaving = false): Promise<boolean> {
+  if (!canSave.value) {
+    // 平时按钮是灰的点不到；离开弹窗里点「保存并离开」得说清楚为什么没走
+    if (leaving) appToast.warn('现在还不能保存', '请先选好地址、填好退货数量，并改掉标红的问题；也可以选「不保存离开」', 4000)
+    return false
+  }
   // 散客没有欠款可冲，过账前必须当场退款；只存草稿不拦（先存着、回头再退款）。
   // 不替用户默认：收银台点「已退款」，选方式、确认实退金额
   if (post && isWalkIn.value && totals.value.cents > 0 && !cashier.value.payments.length) {
@@ -716,13 +723,13 @@ async function save(post: boolean, print = false) {
       '请在左侧收银台点「已退款」，选择退款方式并确认实退金额后再过账。也可以先保存草稿，退款后再过账；散客不建档，冲减不了欠款。',
       5000,
     )
-    return
+    return false
   }
   // 散客也要填送货地址：取货、以后查退货记录都靠它（散客不建档，地址只记在这张单上）
   if (isWalkIn.value && !walkInAddress.value.trim()) {
     appToast.warn('请填写送货地址', '散客退货单也要填送货地址，以后查退货记录要用', 3000)
     void nextTick(() => walkInAddressRef.value?.focus())
-    return
+    return false
   }
   saving.value = true
   try {
@@ -748,9 +755,11 @@ async function save(post: boolean, print = false) {
     if (!post) {
       appToast.success('退货草稿已保存', `${totals.value.count} 行 · 退款 ¥${formatMoney(saved.totalCents / 100)}，过账后回补库存`, 3500)
     }
-    await router.replace({ path: `/sales-orders/${saved.id}`, query: post ? { post: '1', ...(print ? { print: '1' } : {}) } : {} })
+    if (!leaving) await router.replace({ path: `/sales-orders/${saved.id}`, query: post ? { post: '1', ...(print ? { print: '1' } : {}) } : {} })
+    return true
   } catch (err) {
     appToast.error('保存失败', err)
+    return false
   } finally {
     saving.value = false
   }

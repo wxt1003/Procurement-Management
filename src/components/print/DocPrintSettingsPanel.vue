@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 「设置 → 系统字段管理」里的「单据打印」卡片（原型 m5-print.html「打印设置」），全局生效，
+ * 「设置 → 单据打印」页签里的「单据打印」卡片（原型 m5-print.html「打印设置」），全局生效，
  * 不在每次打印时再问一遍。
  *
  * 抬头名称、联系方式就是报价单的公司信息（quote_company_info），这里改了报价单也跟着变——
@@ -22,6 +22,11 @@ import {
 import { invalidateDocPrintSettings } from '../../composables/useDocPrint'
 import { useAppToast } from '../../composables/useAppToast'
 import type { DocPrintPaper, DocPrintSettings, QuoteCompanyInfo } from '../../types'
+
+/** embedded：放进「四联针式排版」右侧设置卡片的「单据打印」页签里，不要自己的卡片外壳和标题，标签放在控件上面 */
+const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
+/** 保存后把新的抬头交出去：四联排版的画布要跟着换抬头 */
+const emit = defineEmits<{ saved: [company: QuoteCompanyInfo] }>()
 
 const appToast = useAppToast()
 
@@ -69,6 +74,7 @@ async function save() {
     form.value = settings
     snapshot.value = serialize()
     invalidateDocPrintSettings()
+    emit('saved', info)
     appToast.success('打印设置已保存', '下次打印即按新设置', 2000)
   } catch (err) {
     appToast.error('保存失败', err)
@@ -79,8 +85,9 @@ async function save() {
 </script>
 
 <template>
-  <section class="settings-section narrow-card">
-    <div class="section-header">
+  <section :class="props.embedded ? 'dps-embedded' : 'settings-section narrow-card'">
+    <p v-if="props.embedded" class="dps-intro">A4 / A5 打印和导出 PDF 用；抬头也用在四联上。销售出库 / 退货单、采购入库单共用，全局生效</p>
+    <div v-else class="section-header">
       <div class="section-icon"><FluentIcon name="print" :size="20" /></div>
       <div class="section-info">
         <h2 class="section-title">单据打印</h2>
@@ -200,6 +207,11 @@ async function save() {
 .section-title { font-size: var(--fui-fs-lg); font-weight: 600; color: var(--fui-text-1); margin: 0; }
 .section-desc { font-size: var(--fui-fs-sm); color: var(--fui-text-3); margin: 0; }
 
+.dps-embedded { display: flex; flex-direction: column; gap: 12px; }
+.dps-intro { margin: 0; font-size: var(--fui-fs-sm); line-height: 1.6; color: var(--fui-text-3); }
+/* 嵌进窄栏：标签放到控件上面 */
+.dps-embedded .dps-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.dps-embedded .dps-row.is-top .dps-label { padding-top: 0; }
 .dps-loading { display: flex; align-items: center; gap: 8px; padding: 12px 0; color: var(--fui-text-3); font-size: var(--fui-fs-sm); }
 .dps-form { display: flex; flex-direction: column; gap: 12px; }
 .dps-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 12px; }

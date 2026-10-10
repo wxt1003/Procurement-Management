@@ -158,7 +158,7 @@ export const salesRoutes: RouteDef[] = [
   },
   {
     method: 'POST', path: '/api/sales-orders/:id/void', auth: 'user', versionCheck: false,
-    handler: ({ db, id }) => voidSalesOrder(db, id()),
+    handler: ({ db, id, user }) => voidSalesOrder(db, id(), user.id),
   },
   {
     method: 'PUT', path: '/api/sales-orders/:id', auth: 'user', versionCheck: false,

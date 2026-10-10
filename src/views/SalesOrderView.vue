@@ -395,7 +395,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
               <!-- 散客是一类客户不是人名：类型标签 + 开单时填的称呼，有地址再跟在后面 -->
               <td class="ellipsis" :title="order.address || undefined">
                 <template v-if="order.isWalkIn">
-                  <SalesWalkInTag />
+                  <SalesWalkInTag compact />
                   <span v-if="order.recipient" class="walkin-name">{{ order.recipient }}</span>
                   <span v-else class="walkin-name no-number">未留称呼</span>
                   <span v-if="order.address" class="addr">{{ order.address }}</span>
@@ -455,7 +455,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
               <!-- 散客是一类客户不是人名：类型标签 + 开单时填的称呼，有地址再跟在后面 -->
               <td class="ellipsis" :title="order.address || undefined">
                 <template v-if="order.isWalkIn">
-                  <SalesWalkInTag />
+                  <SalesWalkInTag compact />
                   <span v-if="order.recipient" class="walkin-name">{{ order.recipient }}</span>
                   <span v-else class="walkin-name no-number">未留称呼</span>
                   <span v-if="order.address" class="addr">{{ order.address }}</span>

@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>销售单据 · 针式打印四联</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   针式打印四联 · demo v2（2026-10-10）
+   纸张更正为 241 × 93 mm（v1 按 241 × 279 做的作废）。
+   用户定：空白四联纸全打；JPG 用四联版式，PDF 保留现有 A4 / A5；放不下自动续页；
+   销售单、退货单各一套排版；联次说明要打；价格露不露靠字段开关；不做半张。
+   颜色全部引用 fluent-tokens；纸面用 --fui-text-1 当墨色。
+   ═══════════════════════════════════════════════════════════════════════ */
+.num, .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.btn-p { height: 30px; padding: 0 12px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-sm); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.btn-p:hover { background: var(--fui-neutral-hover); }
+.btn-p.is-primary { border-color: transparent; background: var(--fui-brand); color: var(--fui-on-brand); font-weight: 600; }
+.seg { display: inline-flex; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); overflow: hidden; }
+.seg button { height: 28px; padding: 0 12px; border: 0; background: var(--fui-neutral-bg-1); color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-sm); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--fui-stroke-1); }
+.seg button.on { background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+.inp { width: 56px; height: 26px; padding: 0 6px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-family: var(--fui-font-number); font-size: var(--fui-fs-sm); text-align: right; }
+.toast { position: fixed; right: 20px; bottom: 20px; z-index: 120; padding: 10px 14px; border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); box-shadow: var(--fui-shadow-flyout); font-size: var(--fui-fs-sm); max-width: 420px; opacity: 0; transform: translateY(6px); transition: opacity .15s, transform .15s; pointer-events: none; }
+.toast.on { opacity: 1; transform: none; }
+.toast b { display: block; margin-bottom: 2px; color: var(--fui-text-1); }
+.hint { font-size: var(--fui-fs-xs); color: var(--fui-text-3); line-height: 1.6; }
+
+/* ── 纸面：1 mm = scale px，墨色 = --fui-text-1 ── */
+.paper { position: relative; flex: none; background: var(--fui-neutral-bg-1); font-family: 'SimSun', '宋体', 'NSimSun', serif; color: var(--fui-text-1); overflow: hidden; }
+.paper.is-design { border: 1px solid var(--fui-stroke-2); box-shadow: var(--fui-shadow-flyout); }
+.paper .tractor { position: absolute; top: 0; bottom: 0; width: 12.7mm; background: repeating-linear-gradient(to bottom, transparent 0 4px, var(--fui-stroke-subtle) 4px 9px, transparent 9px 12.7px); opacity: .6; pointer-events: none; }
+.paper .safe { position: absolute; border: 1px dashed var(--fui-stroke-2); pointer-events: none; }
+.el { position: absolute; white-space: nowrap; overflow: hidden; line-height: 1.2; display: flex; align-items: center; }
+.el.is-vertical { writing-mode: vertical-rl; white-space: normal; align-items: flex-start; letter-spacing: 1px; }
+.el.is-design { cursor: move; outline: 1px dashed transparent; }
+.el.is-design:hover { outline-color: var(--fui-stroke-1); }
+.paper .el.is-sel { outline: 1px solid var(--fui-brand); background: var(--fui-brand-subtle); }
+.el .lbl { margin-right: 2px; }
+.tbl { display: block; }
+.tbl table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.tbl th, .tbl td { border: 1px solid var(--fui-text-1); padding: 0 2px; overflow: hidden; white-space: nowrap; font-weight: 400; line-height: 1; }
+.tbl th { font-weight: 600; }
+.tbl .r { text-align: right; } .tbl .c { text-align: center; }
+
+/* ── 第 ① 屏：排版器 ── */
+.dz { display: grid; grid-template-columns: 200px 1fr 260px; gap: 12px; align-items: start; }
+.dz-panel { background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); padding: 12px; display: flex; flex-direction: column; gap: 10px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
+.dz-panel h4 { margin: 0; font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-1); display: flex; justify-content: space-between; align-items: baseline; }
+.dz-panel h4 span { font-weight: 400; color: var(--fui-text-3); font-size: var(--fui-fs-xs); }
+.dz-fields { display: flex; flex-direction: column; gap: 2px; }
+.dz-fields label { display: flex; align-items: center; gap: 6px; padding: 2px 6px; border-radius: var(--fui-radius-md); cursor: pointer; }
+.dz-fields label:hover { background: var(--fui-neutral-hover); }
+.dz-fields label.on { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.dz-fields .tag { margin-left: auto; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.dz-center { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.dz-stage { overflow: auto; padding: 24px 16px; background: var(--fui-neutral-bg-3); border-radius: var(--fui-radius-lg); display: flex; justify-content: center; }
+.dz-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 12px; background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
+.dz-bar h3 { margin: 0 8px 0 0; font-size: var(--fui-fs-md); font-weight: 600; color: var(--fui-text-1); }
+.dz-bar .sp { flex: 1; }
+.pair { display: inline-flex; gap: 6px; align-items: center; }
+.dz-pages { padding: 10px 12px; background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); font-size: var(--fui-fs-sm); color: var(--fui-text-2); display: flex; flex-direction: column; gap: 6px; }
+.dz-pages b { color: var(--fui-text-1); }
+.prop { display: grid; grid-template-columns: 64px 1fr; gap: 6px 8px; align-items: center; }
+.prop .k { color: var(--fui-text-3); }
+.cols { display: flex; flex-direction: column; gap: 4px; }
+.cols .row { display: grid; grid-template-columns: 20px 1fr 56px; gap: 6px; align-items: center; }
+.cols .sum { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.cols .sum.is-err { color: var(--fui-danger-fg); }
+
+/* ── 第 ② 屏：打印弹窗 ── */
+.mask { position: relative; min-height: 600px; background: var(--fui-neutral-bg-3); border-radius: var(--fui-radius-lg); display: flex; align-items: center; justify-content: center; }
+.dlg { width: 480px; background: var(--fui-neutral-bg-1); border-radius: var(--fui-radius-lg); box-shadow: var(--fui-shadow-dialog); overflow: hidden; }
+.dlg-head { padding: 16px 20px 8px; }
+.dlg-head h3 { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; color: var(--fui-text-1); }
+.dlg-head p { margin: 4px 0 0; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.dlg-body { padding: 8px 20px 16px; display: flex; flex-direction: column; gap: 8px; }
+.opt-card { display: grid; grid-template-columns: 20px 1fr; gap: 10px; padding: 12px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); cursor: pointer; }
+.opt-card:hover { background: var(--fui-neutral-hover); }
+.opt-card.on { border-color: var(--fui-brand); background: var(--fui-brand-subtle); }
+.opt-card .radio { width: 16px; height: 16px; margin-top: 2px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-full); background: var(--fui-neutral-bg-1); }
+.opt-card.on .radio { border: 5px solid var(--fui-brand); }
+.opt-card .t { font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
+.opt-card .d { margin-top: 2px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); line-height: 1.6; }
+.opt-card .x { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
+.opt-card .x .row { display: flex; align-items: center; gap: 8px; }
+.opt-card select { height: 28px; padding: 0 8px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-sm); }
+.dlg-foot { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--fui-stroke-subtle); background: var(--fui-neutral-bg-2); font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
+.dlg-foot .sp { flex: 1; }
+
+/* ── 第 ③ 屏：预览，按连续纸上下相连 ── */
+.pv-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
+.pv-strip { display: flex; justify-content: center; padding: 24px 120px 24px 16px; background: var(--fui-neutral-bg-3); border-radius: var(--fui-radius-lg); }
+.pv-roll { display: flex; flex-direction: column; box-shadow: var(--fui-shadow-flyout); border: 1px solid var(--fui-stroke-2); }
+.pv-cut { position: relative; height: 0; border-top: 1px dashed var(--fui-text-3); }
+.pv-cut span { position: absolute; right: -104px; top: -9px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>销售单据 · 针式打印四联</h1>
+  <span class="pt-milestone">demo v2 · 241 × 93 mm · 2026-10-10</span>
+  <span class="pt-spacer"></span>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换明暗</a>
+  <a href="index.html">← 返回原型目录</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab active" data-screen="s1">① 参数设置 · 四联排版</button>
+  <button class="pt-tab" data-screen="s2">② 单据页 · 打印弹窗</button>
+  <button class="pt-tab" data-screen="s3">③ 四联 / JPG 输出预览</button>
+  <button class="pt-tab" data-screen="s4">④ 设计说明 / 待定</button>
+</div>
+
+<div class="pt-screen active" id="s1"></div>
+<div class="pt-screen" id="s2"></div>
+<div class="pt-screen" id="s3"></div>
+
+<div class="pt-screen" id="s4">
+  <div class="pt-note">
+    <strong>已定（2026-10-10）</strong>
+    <ol style="margin:6px 0 0;padding-left:18px;line-height:1.8">
+      <li><strong>纸张 241 × 93 mm</strong>（四联连续纸；v1 按 241 × 279 做的作废）。Windows 里门店已经有这个纸张规格，正在用。</li>
+      <li><strong>空白纸全打</strong>：抬头、标题、表格线、栏目名和数据都打。复写纸一次出四联。</li>
+      <li><strong>JPG 用四联版式</strong>（一页一张图）；<strong>PDF 保留现在的 A4 / A5 样式</strong>。</li>
+      <li><strong>销售单、退货单各一套排版</strong>；退货单多「退货原因」「来源原单」。</li>
+      <li><strong>联次说明要打</strong>：竖着打在右边，文字可改。</li>
+      <li><strong>价格露不露由用户配</strong>：单价 / 金额列、金额合计、金额大写都能单独关。</li>
+      <li><strong>不做半张。</strong></li>
+    </ol>
+  </div>
+  <div class="pt-note">
+    <strong>93 mm 高怎么排（这一版的重点）</strong>
+    <ul>
+      <li>抬头压成两行：左公司名、中标题、右单号；下一行地址电话和日期。客户信息两行。底部合计 / 大写 / 收款 / 备注 / 注意事项 / 签字压成四行。字号 6 ~ 13 pt，明细行高 5 mm。</li>
+      <li><b>合计、大写、收款状态、备注、注意事项、签字只在最后一页打</b>（字段列表里标「末页」）。不是最后一页时，这块地方让给明细，明细一直排到页码上方，页码那行写「下页续」。所以第 ① 屏画的是<b>最后一页</b>的样子，画布下面写了每页能放几行。</li>
+      <li><b>续页抬头两种</b>（排版页可选）：「完整」每页重打抬头、单据信息和表头；「简化」续页只打一行「标题（续）· 单号 · 客户 · 地址」再接表头，能多放几行明细。</li>
+      <li>两侧灰色是齿孔边（各约 12.7 mm），虚线框是建议的安全区；上下各留约 2 mm，避开撕纸的折痕。</li>
+    </ul>
+  </div>
+  <div class="pt-note">
+    <strong>打印弹窗（第 ② 屏）</strong>
+    <ul>
+      <li>单据页的「打印」、过账时的「保存并打印」都先弹这个小窗：<b>四联（针式）/ PDF / JPG</b> 三选一，默认上次选的。</li>
+      <li>四联：选打印机（记住），显示「共 N 页」。确认后不再弹系统打印对话框，直接按 241 × 93 mm、无边距、不缩放送到打印机。</li>
+      <li>「下次直接用这个方式，不再询问」勾上后，点打印就直接走。</li>
+    </ul>
+  </div>
+  <div class="pt-note pt-note--warn">
+    <strong>需要你确认（已全部确认）</strong>
+    <ol style="margin:6px 0 0;padding-left:18px;line-height:1.8">
+      <li><s>续页抬头默认用哪种</s> → 10-10 用户定：<b>默认简化</b>（「完整」仍可选）。</li>
+      <li><s>字号</s> → 10-10 用户定：7 pt 没问题，保留每个字段可调字号。</li>
+    </ol>
+  </div>
+  <div class="pt-note pt-note--alt">
+    <strong>正式实现要动的（确认 demo 之后）</strong>
+    <ul>
+      <li><strong>后端</strong>：<code>app_settings</code> 存两套排版（<code>dotmatrix_layout_sales</code> / <code>dotmatrix_layout_return</code>），JSON：纸张尺寸、偏移、续页抬头方式、元素列表（字段、x、y、w、h、字号、加粗、对齐、标签、是否打印）、明细表列配置、行高、补空行。读的时候逐项兜底。</li>
+      <li><strong>Electron</strong>：新增 IPC——隐藏窗口加载排好的页面，<code>webContents.print({ silent: true, deviceName, pageSize: { width: 241000, height: 93000 }, margins: { marginType: 'none' } })</code>；<code>getPrintersAsync()</code> 列打印机；JPG 用 <code>capturePage()</code> 按 200 dpi 截图存盘。浏览器版退回系统打印对话框。</li>
+      <li><strong>前端</strong>：<code>DotMatrixLayoutEditor</code>（设置页）、<code>DotMatrixSheet</code>（按排版和单据渲染、分页）、<code>PrintModeDialog</code>（单据页的弹窗）。出库单、退货单的「打印」「保存并打印」都改成先弹它。</li>
+      <li><strong>不改</strong>：现有 A4 / A5 打印（PDF 走它）、报价单和账本打印。</li>
+    </ul>
+  </div>
+  <div class="pt-note pt-note--alt">
+    <strong>样本说明</strong>：抬头取自本地库的公司信息；出库单 XSCKD-20260929-0001、退货单 XSTHD-20260929-0001 的明细是真实的。「26 行（续页）」是在出库单的 4 行后面补了 22 行演示数据。
+  </div>
+</div>
+
+<div class="toast" id="toast"><b></b><span></span></div>
+
+<script>
+/* ═══ 真实样本（procurement.db，只读） ═══ */
+const COMPANY = { name: '1+1瓷砖仓库&集合店', phone: '023-6720 6253', address: '重庆市两江新区金开大道2002号' }
+const OUT_LINES = [
+  ['126M05', '陶壹馬 600*1200', 'DF', '片', 71, 5800, 'TMP', '客厅'],
+  ['18563', '君悦 800*800', 'A2', '片', 50, 4500, 'A3', '厨墙'],
+  ['48006', '路易多拉 400*800', 'A2', '片', 100, 1050, '', '卫墙'],
+  ['48006', '路易多拉 400*800', '1', '片', 28, 1050, '', '卫地'],
+]
+const FILLER = ['44K30|400*400', '48200|路易多拉 400*800', '612611|600*1200', '715LMS01|750*1500', '84300|路易多拉 400*800', '84D03|400*800', 'NT612D01|600*1200', 'TA126135NT|欧倍特 600*1200', 'TF715070|750*1500']
+const LONG_LINES = [...OUT_LINES, ...Array.from({ length: 22 }, (_, i) => {
+  const [code, spec] = FILLER[i % FILLER.length].split('|')
+  return [code, spec, ['A2', 'DF', 'B1', 'X2'][i % 4], '片', 10 + (i * 7) % 60, [1050, 2800, 4500, 5800][i % 4], '', '']
+})]
+const DOCS = {
+  out: { kind: 'sales', no: 'XSCKD-20260929-0001', date: '2026-09-29', cust: '段老师', recipient: '段老师', phone: '15750388059', addr: '华侨城天澜美墅北区39栋-1', remark: '', maker: '系统管理员', pay: '已付款 · 农业银行', lines: OUT_LINES },
+  long: { kind: 'sales', no: 'XSCKD-20260929-0001', date: '2026-09-29', cust: '段老师', recipient: '段老师', phone: '15750388059', addr: '华侨城天澜美墅北区39栋-1', remark: '演示：补到 26 行看续页', maker: '系统管理员', pay: '未付款', lines: LONG_LINES },
+  ret: { kind: 'return', no: 'XSTHD-20260929-0001', date: '2026-09-29', cust: '段老师', recipient: '段老师', phone: '15750388059', addr: '华侨城天澜美墅北区39栋-1', remark: '', maker: '系统管理员', reason: '完工退货', sources: 'XSCKD-20260929-0001', pay: '已退款 · 农业银行',
+    lines: [['126M05', '陶壹馬 600*1200', 'DF', '片', 1, 5800, '', ''], ['18563', '君悦 800*800', 'A2', '片', 2, 4500, '', ''], ['48006', '路易多拉 400*800', '1', '片', 2, 1050, '', ''], ['48006', '路易多拉 400*800', 'A2', '片', 2, 1050, '', '']] },
+}
+
+/* ═══ 默认排版（mm），纸 241 × 93。内容区避开两侧齿孔边：x 14 ~ 221，联次说明 222 ~ 227 ═══ */
+const PAGE = { w: 241, h: 93 }
+/** 页码行的位置；不是最后一页时明细一直排到它上面 */
+const PAGE_LINE_Y = 87
+const COLS = [
+  { key: 'idx', label: '序', w: 7, on: true, align: 'c' },
+  { key: 'code', label: '编号', w: 24, on: true },
+  { key: 'spec', label: '品牌 / 规格', w: 42, on: true },
+  { key: 'color', label: '色号', w: 14, on: true, align: 'c' },
+  { key: 'loc', label: '库位', w: 12, on: false, align: 'c' },
+  { key: 'unit', label: '单位', w: 10, on: true, align: 'c' },
+  { key: 'qty', label: '数量', w: 16, on: true, align: 'r' },
+  { key: 'price', label: '单价', w: 20, on: true, align: 'r' },
+  { key: 'amount', label: '金额', w: 26, on: true, align: 'r' },
+  { key: 'remark', label: '备注', w: 48, on: true },
+]
+/** 只在最后一页打的字段 */
+const LAST_ONLY = ['totalQty', 'total', 'upper', 'pay', 'remark', 'notes', 'maker', 'driver', 'sign']
+function defaultLayout(kind) {
+  const ret = kind === 'return'
+  const t = ret ? 30 : 25 // 表格顶
+  return {
+    offsetX: 0, offsetY: 0, rowH: 5, padRows: 0, cont: 'simple',
+    cols: COLS.map(c => ({ ...c, label: ret && c.key === 'qty' ? '退货数' : ret && c.key === 'amount' ? '退款' : c.label })),
+    els: [
+      { id: 'company', name: '公司名称', x: 14, y: 3, w: 75, h: 6, fs: 11, bold: true },
+      { id: 'title', name: '单据标题', x: 89, y: 3, w: 63, h: 6, fs: 13, bold: true, align: 'center', spaced: true },
+      { id: 'no', name: '单号', x: 152, y: 3, w: 69, h: 6, fs: 9, label: true, align: 'right' },
+      { id: 'contact', name: '地址电话', x: 14, y: 9, w: 138, h: 4, fs: 7 },
+      { id: 'date', name: '日期', x: 152, y: 9, w: 69, h: 4, fs: 8, label: true, align: 'right' },
+      { id: 'cust', name: '客户', x: 14, y: 14, w: 55, h: 5, fs: 9, label: true },
+      { id: 'recipient', name: '收货人', x: 70, y: 14, w: 50, h: 5, fs: 9, label: true },
+      { id: 'phone', name: '电话', x: 152, y: 14, w: 69, h: 5, fs: 9, label: true, align: 'right' },
+      { id: 'addr', name: '送货地址', x: 14, y: 19, w: 207, h: 5, fs: 9, label: true },
+      ...(ret ? [
+        { id: 'reason', name: '退货原因', x: 14, y: 24, w: 55, h: 5, fs: 9, label: true },
+        { id: 'sources', name: '来源原单', x: 70, y: 24, w: 151, h: 5, fs: 9, label: true },
+      ] : []),
+      { id: 'table', name: '明细表', x: 14, y: t, w: 207, h: 63 - t, fs: 8, table: true },
+      { id: 'totalQty', name: '合计数量', x: 14, y: 64, w: 40, h: 5, fs: 9, label: true, bold: true },
+      { id: 'upper', name: '金额大写', x: 56, y: 64, w: 100, h: 5, fs: 9, label: true },
+      { id: 'total', name: ret ? '退款合计' : '金额合计', x: 156, y: 64, w: 65, h: 5, fs: 10, label: true, bold: true, align: 'right' },
+      { id: 'pay', name: ret ? '退款状态' : '收款状态', x: 14, y: 69, w: 60, h: 4, fs: 8, label: true },
+      { id: 'remark', name: '备注', x: 76, y: 69, w: 145, h: 4, fs: 8, label: true },
+      { id: 'notes', name: '注意事项', x: 14, y: 73, w: 207, h: 7, fs: 7, multi: true },
+      { id: 'maker', name: '制单人', x: 14, y: 81, w: 50, h: 5, fs: 9, label: true },
+      { id: 'driver', name: ret ? '经手人' : '送货人', x: 70, y: 81, w: 65, h: 5, fs: 9, label: true, blank: true },
+      { id: 'sign', name: '客户签字', x: 140, y: 81, w: 81, h: 5, fs: 9, label: true, blank: true },
+      { id: 'page', name: '页码', x: 140, y: PAGE_LINE_Y, w: 81, h: 4, fs: 7, align: 'right' },
+      { id: 'copies', name: '联次说明', x: 222, y: 4, w: 5, h: 84, fs: 6, vertical: true },
+    ],
+  }
+}
+const NOTES = {
+  sales: '请当场核对编号、色号与数量，签收后视为验收合格。同一编号不同色号存在色差属正常现象，以收货为准。',
+  return: '退货以实际验收数量为准，破损、已切割或已铺贴的不予退货。',
+}
+
+const S = {
+  tpl: 'sales', layouts: { sales: defaultLayout('sales'), return: defaultLayout('return') },
+  sel: 'table', drag: null,
+  dlg: { mode: 'dot', printer: 'EPSON LQ-630KII', remember: false },
+  pv: 'long',
+}
+const SC = 3.6 // 排版器 1 mm = 3.6 px
+
+const money = c => (c / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+function rmbUpper(cents) {
+  const d = '零壹贰叁肆伍陆柒捌玖', u = ['', '拾', '佰', '仟'], big = ['', '万', '亿']
+  let yuan = Math.floor(cents / 100), s = '', g = 0
+  const jiao = Math.floor(cents / 10) % 10, fen = cents % 10
+  if (yuan === 0) s = '零'
+  while (yuan > 0) {
+    let part = yuan % 10000, ps = '', zero = false
+    for (let i = 0; i < 4 && part > 0; i++) { const n = part % 10; if (n) { ps = d[n] + u[i] + (zero ? '零' : '') + ps; zero = false } else if (ps) zero = true; part = Math.floor(part / 10) }
+    if (ps) s = ps + big[g] + s
+    yuan = Math.floor(yuan / 10000); g++
+  }
+  s += '元'
+  if (!jiao && !fen) return s + '整'
+  return s + (jiao ? d[jiao] + '角' : '零') + (fen ? d[fen] + '分' : '')
+}
+
+/* ═══ 分页 ═══
+ * · 表格顶：第一页 = 排版里的位置；续页「完整」同一位置，「简化」上移到 CONT_TOP（只打一行续页抬头）
+ * · 表格底：最后一页 = 排版里的位置（下面是合计和签字）；不是最后一页 = 页码行上方
+ * · 能放几行 = (表格高 − 表头) / 行高 */
+const CONT_TOP = 9
+function tableOf(L) { return L.els.find(e => e.id === 'table') }
+const cap = (L, top, bottom) => Math.max(1, Math.floor((bottom - top - L.rowH) / L.rowH))
+function pageGeom(L, i, last) {
+  const t = tableOf(L)
+  const top = i === 0 || L.cont === 'full' ? t.y : CONT_TOP
+  const bottom = last ? t.y + t.h : PAGE_LINE_Y - 1
+  return { top, bottom, cap: cap(L, top, bottom) }
+}
+function paginate(L, doc) {
+  const pages = []; let i = 0, rest = doc.lines.map((l, k) => ({ l, idx: k + 1 }))
+  do {
+    const asLast = pageGeom(L, i, true)
+    if (rest.length <= asLast.cap) { pages.push({ ...asLast, rows: rest, last: true }); break }
+    const g = pageGeom(L, i, false)
+    // 至少留一行给最后一页：合计和签字不单独占一页
+    const take = Math.min(g.cap, rest.length - 1)
+    pages.push({ ...g, rows: rest.slice(0, take), last: false }); rest = rest.slice(take); i++
+  } while (rest.length)
+  return pages
+}
+
+function fieldText(id, doc, kind) {
+  const t = doc.lines.reduce((s, l) => s + l[4] * l[5], 0), q = doc.lines.reduce((s, l) => s + l[4], 0)
+  return {
+    company: COMPANY.name, contact: `${COMPANY.address}　电话 ${COMPANY.phone}`,
+    title: kind === 'return' ? '销售退货单' : '销售出库单',
+    date: doc.date, no: doc.no, cust: doc.cust, recipient: doc.recipient, phone: doc.phone, addr: doc.addr,
+    reason: doc.reason || '', sources: doc.sources || '',
+    totalQty: `${q} 片`, total: `¥${money(t)}`, upper: rmbUpper(t), pay: doc.pay, remark: doc.remark, notes: NOTES[kind],
+    maker: doc.maker, driver: '', sign: '',
+    copies: '①存根联（白）　②客户联（红）　③回单联（蓝）　④记账联（黄）',
+  }[id] ?? ''
+}
+
+/* 一页纸。mode = design（可拖，画最后一页）/ print（输出） */
+function paperHtml(L, kind, doc, page, pages, mode, scale) {
+  const px = mm => (mm * scale).toFixed(1) + 'px'
+  const fpx = pt => (pt * 0.3528 * scale).toFixed(1) + 'px'
+  const ox = mode === 'print' ? L.offsetX : 0, oy = mode === 'print' ? L.offsetY : 0
+  const p = pages[page], first = page === 0, n = pages.length
+  const simple = !first && L.cont === 'simple'
+  const out = []
+  for (const el of L.els) {
+    if (el.off) continue
+    if (!p.last && LAST_ONLY.includes(el.id)) continue
+    // 简化续页只打续页抬头、表格、页码、联次；是最后一页的话，合计和签字照样打
+    if (simple && !['table', 'page', 'copies'].includes(el.id) && !(p.last && LAST_ONLY.includes(el.id))) continue
+    const design = mode === 'design' ? ` is-design ${S.sel === el.id ? 'is-sel' : ''}` : ''
+    if (el.table) {
+      const cols = L.cols.filter(c => c.on)
+      const pad = p.last ? Math.max(0, Math.min(L.padRows, p.cap) - p.rows.length) : 0
+      const cell = (c, r) => {
+        const [code, spec, color, unit, qty, price, loc, remark] = r.l
+        return { idx: r.idx, code, spec, color, loc, unit, qty, price: money(price), amount: money(qty * price), remark }[c.key]
+      }
+      const row = inner => `<tr style="height:${px(L.rowH)}">${inner}</tr>`
+      out.push(`<div class="tbl el${design}" data-el="table" style="left:${px(el.x + ox)};top:${px(p.top + oy)};width:${px(el.w)};height:${px(p.bottom - p.top)};display:block">
+        <table style="font-size:${fpx(el.fs)}"><colgroup>${cols.map(c => `<col style="width:${px(c.w)}">`).join('')}</colgroup>
+        <thead>${row(cols.map(c => `<th class="c">${c.label}</th>`).join(''))}</thead>
+        <tbody>${p.rows.map(r => row(cols.map(c => `<td class="${c.align || ''}">${cell(c, r) ?? ''}</td>`).join(''))).join('')}
+        ${Array.from({ length: pad }, () => row(cols.map(() => '<td></td>').join(''))).join('')}</tbody></table>
+        ${mode === 'design' ? `<div style="position:absolute;right:4px;bottom:1px;font-family:var(--fui-font-number);font-size:11px;color:var(--fui-brand)">最后一页 ${p.cap} 行</div>` : ''}</div>`)
+      continue
+    }
+    const val = el.id === 'page' ? `第 ${page + 1} / ${n} 页${p.last ? '' : ' · 下页续'}` : fieldText(el.id, doc, kind)
+    const justify = el.align === 'center' ? 'center' : el.align === 'right' ? 'flex-end' : 'flex-start'
+    const label = el.label ? `<span class="lbl">${el.name}：</span>` : ''
+    const blank = el.blank ? `<span style="flex:1;border-bottom:1px solid var(--fui-text-1);height:60%"></span>` : ''
+    out.push(`<div class="el${el.vertical ? ' is-vertical' : ''}${design}" data-el="${el.id}" style="left:${px(el.x + ox)};top:${px(el.y + oy)};width:${px(el.w)};height:${px(el.h)};font-size:${fpx(el.fs)};${el.bold ? 'font-weight:700;' : ''}justify-content:${justify};${el.multi ? 'white-space:normal;align-items:flex-start;' : ''}${el.spaced ? 'letter-spacing:3px;' : ''}">${label}${val}${blank}</div>`)
+  }
+  if (simple) {
+    out.push(`<div class="el" style="left:${px(14 + ox)};top:${px(3 + oy)};width:${px(207)};height:${px(5)};font-size:${fpx(9)};font-weight:700">${fieldText('title', doc, kind)}（续）　${doc.no}　${doc.cust}　${doc.addr}</div>`)
+  }
+  const extras = mode === 'design'
+    ? `<div class="tractor" style="left:0"></div><div class="tractor" style="right:0"></div><div class="safe" style="left:${px(13)};top:${px(2)};width:${px(215)};height:${px(89)}"></div>`
+    : ''
+  return `<div class="paper ${mode === 'design' ? 'is-design' : ''}" style="width:${px(PAGE.w)};height:${px(PAGE.h)}">${extras}${out.join('')}</div>`
+}
+
+/* ═══ 第 ① 屏 ═══ */
+function designer() {
+  const L = S.layouts[S.tpl], el = L.els.find(e => e.id === S.sel)
+  const sample = S.tpl === 'return' ? DOCS.ret : DOCS.out
+  const t = tableOf(L), colSum = L.cols.filter(c => c.on).reduce((s, c) => s + c.w, 0)
+  const lastCap = pageGeom(L, 0, true).cap, midCap = pageGeom(L, 0, false).cap, contCap = pageGeom(L, 1, false).cap
+  const long = paginate(L, DOCS.long)
+  const fields = L.els.map(e => `<label class="${S.sel === e.id ? 'on' : ''}" data-pick="${e.id}"><input type="checkbox" data-toggle="${e.id}" ${e.off ? '' : 'checked'}> ${e.name}${LAST_ONLY.includes(e.id) ? '<span class="tag">末页</span>' : ''}</label>`).join('')
+  const prop = el ? `<h4>${el.name}<span>${el.table ? '明细表' : LAST_ONLY.includes(el.id) ? '只在最后一页打' : '每页都打'}</span></h4>
+    <div class="prop">
+      <span class="k">位置 mm</span><span class="pair">X <input class="inp" data-p="x" value="${el.x}"> Y <input class="inp" data-p="y" value="${el.y}"></span>
+      <span class="k">大小 mm</span><span class="pair">宽 <input class="inp" data-p="w" value="${el.w}"> 高 <input class="inp" data-p="h" value="${el.h}"></span>
+      <span class="k">字号 pt</span><span class="pair"><input class="inp" data-p="fs" value="${el.fs}"> <label><input type="checkbox" data-pb="bold" ${el.bold ? 'checked' : ''}> 加粗</label></span>
+      ${el.table ? '' : `<span class="k">对齐</span><span class="seg">${[['left', '左'], ['center', '中'], ['right', '右']].map(([v, tx]) => `<button class="${(el.align || 'left') === v ? 'on' : ''}" data-align="${v}">${tx}</button>`).join('')}</span>
+      <span class="k">标签</span><span><label><input type="checkbox" data-pb="label" ${el.label ? 'checked' : ''}> 前面打「${el.name}：」</label></span>`}
+    </div>
+    ${el.table ? `<h4>列<span>宽度 mm</span></h4>
+      <div class="cols">${L.cols.map((c, i) => `<div class="row"><input type="checkbox" data-col="${i}" ${c.on ? 'checked' : ''}><span>${c.label}</span><input class="inp" data-colw="${i}" value="${c.w}" ${c.on ? '' : 'disabled'}></div>`).join('')}
+      <div class="sum ${colSum !== t.w ? 'is-err' : ''}">列宽合计 ${colSum} mm / 表宽 ${t.w} mm${colSum !== t.w ? ' · 对不上，保存前要调平' : ' ✓'}</div></div>
+      <div class="prop"><span class="k">行高 mm</span><span class="pair"><input class="inp" data-l="rowH" value="${L.rowH}"></span>
+      <span class="k">补空行</span><span class="pair">末页不足 <input class="inp" data-l="padRows" value="${L.padRows}"> 行补满</span></div>
+      <div class="hint">价格不想露：关掉「单价」「金额」列，再把左边「金额合计」「金额大写」勾掉。</div>` : ''}`
+    : '<div class="hint">点画布上的字段或左边的列表选中它</div>'
+  const designPage = [{ ...pageGeom(L, 0, true), rows: sample.lines.map((l, k) => ({ l, idx: k + 1 })), last: true }]
+  return `<div class="dz-bar"><h3>四联针式排版</h3>
+      <span class="seg">${[['sales', '销售出库单'], ['return', '销售退货单']].map(([v, tx]) => `<button class="${S.tpl === v ? 'on' : ''}" data-tpl="${v}">${tx}</button>`).join('')}</span>
+      <span>纸张 <b class="tnum">241 × 93 mm</b></span>
+      <span class="pair">续页抬头 <span class="seg">${[['full', '完整'], ['simple', '简化']].map(([v, tx]) => `<button class="${L.cont === v ? 'on' : ''}" data-cont="${v}">${tx}</button>`).join('')}</span></span>
+      <span class="pair">打印偏移 → <input class="inp" data-l="offsetX" value="${L.offsetX}"> ↓ <input class="inp" data-l="offsetY" value="${L.offsetY}"> mm</span>
+      <span class="sp"></span>
+      ${S.tpl === 'return' ? '<button class="btn-p" data-act="copy">从销售单复制</button>' : ''}
+      <button class="btn-p" data-act="test">打测试页</button><button class="btn-p" data-act="reset">恢复默认</button><button class="btn-p is-primary" data-act="save">保存</button></div>
+    <div class="dz">
+      <div class="dz-panel"><h4>字段<span>勾选 = 打印</span></h4><div class="dz-fields">${fields}</div>
+        <div class="hint">样本 ${sample.no}（真实单据）。拖动画布上的字段改位置，1 mm 吸附。</div></div>
+      <div class="dz-center">
+        <div class="dz-stage" id="stage">${paperHtml(L, S.tpl, sample, 0, designPage, 'design', SC)}</div>
+        <div class="dz-pages"><b>分页</b>
+          <span>画布是<b>最后一页</b>（只有一页时就是它）。不是最后一页时，标「末页」的字段不打，明细一直排到页码上方。</span>
+          <span>每页能放：最后一页 <b class="tnum">${lastCap}</b> 行 · 前面的页 <b class="tnum">${midCap}</b> 行 · 续页${L.cont === 'simple' ? '（简化抬头）' : ''} <b class="tnum">${contCap}</b> 行</span>
+          <span>例：26 行的单打 <b class="tnum">${long.length}</b> 页（${long.map(p => p.rows.length).join(' + ')}）</span></div>
+      </div>
+      <div class="dz-panel">${prop}</div>
+    </div>`
+}
+
+/* ═══ 第 ② 屏：打印弹窗 ═══ */
+function dialog() {
+  const pages = paginate(S.layouts.sales, DOCS.out).length
+  const d = S.dlg
+  const card = (mode, title, desc, extra) => `<div class="opt-card ${d.mode === mode ? 'on' : ''}" data-mode="${mode}"><span class="radio"></span><div><div class="t">${title}</div><div class="d">${desc}</div>${d.mode === mode && extra ? `<div class="x">${extra}</div>` : ''}</div></div>`
+  return `<div class="mask"><div class="dlg" role="dialog" aria-label="打印">
+    <div class="dlg-head"><h3>打印 ${DOCS.out.no}</h3><p>销售出库单 · 段老师 · 4 行 · ¥7,712.00</p></div>
+    <div class="dlg-body">
+      ${card('dot', '四联（针式打印机）', `241 × 93 mm 连续纸，按「四联针式排版」打，一次出四联 · 共 ${pages} 页`,
+        `<div class="row">打印机 <select data-printer>${['EPSON LQ-630KII', 'EPSON LQ-730KII', 'Microsoft Print to PDF'].map(p => `<option ${d.printer === p ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
+         <div class="row" style="color:var(--fui-text-3);font-size:var(--fui-fs-xs)">直接送到打印机，不再弹系统打印对话框</div>`)}
+      ${card('pdf', 'PDF', '现在的 A4 / A5 样式（设置 → 单据打印），选保存位置')}
+      ${card('jpg', 'JPG 图片', `四联版式，一页一张${pages > 1 ? `，共 ${pages} 张` : ''}，适合发微信给客户`)}
+    </div>
+    <div class="dlg-foot"><label><input type="checkbox" data-remember ${d.remember ? 'checked' : ''}> 下次直接用这个方式，不再询问</label><span class="sp"></span>
+      <button class="btn-p" data-act="cancel">取消</button><button class="btn-p is-primary" data-act="go">${d.mode === 'dot' ? '打印' : d.mode === 'pdf' ? '导出 PDF' : '导出 JPG'}</button></div>
+  </div></div>
+  <div class="hint" style="text-align:center;margin-top:8px">单据页的「打印」、过账时的「保存并打印」都先弹这个窗；默认选中上次用的方式。</div>`
+}
+
+/* ═══ 第 ③ 屏：输出预览（连续纸） ═══ */
+function preview() {
+  const doc = DOCS[S.pv], kind = doc.kind, L = S.layouts[kind], pages = paginate(L, doc)
+  return `<div class="pv-bar"><b>样本</b>
+      <span class="seg">${[['out', '出库单 4 行'], ['long', '26 行（续页）'], ['ret', '退货单']].map(([v, tx]) => `<button class="${S.pv === v ? 'on' : ''}" data-pv="${v}">${tx}</button>`).join('')}</span>
+      <span class="pair">续页抬头 <span class="seg">${[['full', '完整'], ['simple', '简化']].map(([v, tx]) => `<button class="${L.cont === v ? 'on' : ''}" data-cont="${v}" data-for="${kind}">${tx}</button>`).join('')}</span></span>
+      <span>共 <b class="tnum">${pages.length}</b> 页（${pages.map(p => p.rows.length).join(' + ')} 行）</span>
+      <span class="hint">连续纸上下相连，虚线处撕开；JPG 每页一张，文件名 ${doc.no}${pages.length > 1 ? '-1、-2 …' : ''}.jpg</span></div>
+    <div class="pv-strip"><div class="pv-roll">${pages.map((_, i) => `${i ? `<div class="pv-cut"><span>撕 · 第 ${i + 1} 页</span></div>` : ''}${paperHtml(L, kind, doc, i, pages, 'print', 3.4)}`).join('')}</div></div>`
+}
+
+/* ═══ 渲染与事件 ═══ */
+function render() {
+  document.getElementById('s1').innerHTML = designer()
+  document.getElementById('s2').innerHTML = dialog()
+  document.getElementById('s3').innerHTML = preview()
+}
+let toastTimer
+function toast(t, m) { const el = document.getElementById('toast'); el.querySelector('b').textContent = t; el.querySelector('span').textContent = m; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 2600) }
+const L = () => S.layouts[S.tpl]
+
+document.addEventListener('pointerdown', e => {
+  const node = e.target.closest('#stage [data-el]'); if (!node) return
+  const el = L().els.find(x => x.id === node.dataset.el)
+  S.sel = el.id
+  S.drag = { el, sx: e.clientX, sy: e.clientY, x: el.x, y: el.y }
+  render(); e.preventDefault()
+})
+document.addEventListener('pointermove', e => {
+  const d = S.drag; if (!d) return
+  d.el.x = Math.max(0, Math.min(PAGE.w - d.el.w, Math.round(d.x + (e.clientX - d.sx) / SC)))
+  d.el.y = Math.max(0, Math.min(PAGE.h - d.el.h, Math.round(d.y + (e.clientY - d.sy) / SC)))
+  document.getElementById('s1').innerHTML = designer()
+})
+document.addEventListener('pointerup', () => { if (S.drag) { S.drag = null; render() } })
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-tpl],[data-act],[data-align],[data-mode],[data-pv],[data-pick],[data-cont]'); if (!b) return
+  if (b.dataset.tpl) { S.tpl = b.dataset.tpl; S.sel = 'table' }
+  else if (b.dataset.cont) S.layouts[b.dataset.for || S.tpl].cont = b.dataset.cont
+  else if (b.dataset.align) L().els.find(x => x.id === S.sel).align = b.dataset.align
+  else if (b.dataset.mode) S.dlg.mode = b.dataset.mode
+  else if (b.dataset.pv) S.pv = b.dataset.pv
+  else if (b.dataset.pick && e.target.tagName !== 'INPUT') S.sel = b.dataset.pick
+  else if (b.dataset.act) {
+    const a = b.dataset.act
+    if (a === 'save') return toast('已保存', `${S.tpl === 'return' ? '销售退货单' : '销售出库单'}四联排版，下次打印生效`)
+    if (a === 'test') return toast('测试页已发送（演示）', '打出一张带 10 mm 刻度格的纸，量出偏差填到「打印偏移」')
+    if (a === 'reset') S.layouts[S.tpl] = defaultLayout(S.tpl)
+    if (a === 'copy') { const c = S.layouts.sales; S.layouts.return = { ...defaultLayout('return'), offsetX: c.offsetX, offsetY: c.offsetY, rowH: c.rowH, cont: c.cont }; toast('已从销售单复制', '偏移、行高、续页抬头照搬；退货单特有的字段保留') }
+    if (a === 'cancel') return toast('已取消', '')
+    if (a === 'go') return toast(S.dlg.mode === 'dot' ? `已送到 ${S.dlg.printer}（演示）` : S.dlg.mode === 'pdf' ? '导出 PDF（演示）' : '导出 JPG（演示）', S.dlg.mode === 'dot' ? '241 × 93 mm · 无边距 · 不缩放' : S.dlg.mode === 'pdf' ? '用现在的 A4 / A5 样式' : '四联版式，一页一张')
+  }
+  render()
+})
+document.addEventListener('change', e => {
+  const t = e.target, d = t.dataset
+  const el = L().els.find(x => x.id === S.sel)
+  if (d.toggle) L().els.find(y => y.id === d.toggle).off = !t.checked
+  else if (d.p) el[d.p] = Math.max(0, Number(t.value) || 0)
+  else if (d.pb) el[d.pb] = t.checked
+  else if (d.col) L().cols[+d.col].on = t.checked
+  else if (d.colw) L().cols[+d.colw].w = Math.max(1, Number(t.value) || 0)
+  else if (d.l) L()[d.l] = Number(t.value) || 0
+  else if (t.matches('[data-printer]')) S.dlg.printer = t.value
+  else if (t.matches('[data-remember]')) S.dlg.remember = t.checked
+  else return
+  render()
+})
+document.querySelectorAll('.pt-tab').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.pt-tab').forEach(x => x.classList.toggle('active', x === b))
+  document.querySelectorAll('.pt-screen').forEach(s => s.classList.toggle('active', s.id === b.dataset.screen))
+  render()
+})
+/* 无头截图用：?s=s3 ?tpl=return ?pv=out|long|ret ?cont=simple */
+const q = new URLSearchParams(location.search)
+if (q.get('tpl') === 'return') S.tpl = 'return'
+if (DOCS[q.get('pv')]) S.pv = q.get('pv')
+if (q.get('cont') === 'simple') S.layouts.sales.cont = S.layouts.return.cont = 'simple'
+if (q.get('s')) document.querySelector(`.pt-tab[data-screen="${q.get('s')}"]`)?.click()
+else render()
+</script>
+</body>
+</html>

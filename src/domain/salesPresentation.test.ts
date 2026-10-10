@@ -19,6 +19,10 @@ assert.deepEqual(salesStatusView({ status: 'POSTED', docType: 'REVERSAL', revers
 /* ── 欠款：出库说「记账」，退货说「冲减」；未记账不是待办 ── */
 assert.equal(salesDebtView({ debtState: 'done', docType: 'OUT' }).label, '已记账')
 assert.equal(salesDebtView({ debtState: 'done', docType: 'RETURN' }).label, '已冲减')
+assert.equal(salesDebtView({ debtState: 'done', docType: 'OUT' }).tone, 'booked', '已记账和已付清颜色要分开')
+assert.equal(salesDebtView({ debtState: 'done', docType: 'OUT', ledgerSettled: true }).label, '已结清')
+assert.equal(salesDebtView({ debtState: 'done', docType: 'OUT', ledgerSettled: true }).tone, 'done')
+assert.equal(salesDebtView({ debtState: 'done', docType: 'RETURN', ledgerSettled: true }).label, '已冲减')
 assert.equal(salesDebtView({ debtState: 'none', docType: 'OUT' }).label, '未记账')
 assert.equal(salesDebtView({ debtState: 'none', docType: 'OUT' }).tone, 'none', '现结的单本来就不记，不能标成警告')
 assert.equal(salesDebtView({ debtState: 'none', docType: 'RETURN' }).label, '未冲减')

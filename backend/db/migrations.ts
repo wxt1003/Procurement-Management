@@ -915,3 +915,37 @@ export function migrateAccountPaymentSeparation(db: AppDatabase, existingSchemaV
   // current write paths, while legacy ACCOUNT_ENTRY rows remain read-only
   // compatibility data.
 }
+
+/**
+ * sales_order_events 的第一版（2026-10-09，只在分支上用过）order_id 必填、没有 ledger_id，
+ * 只记挂了销售单号的账本流水。改成按地址账本记全部流水后，order_id 可空、加 ledger_id。
+ * 老表重建一次：已有的行带过去，ledger_id 从销售单补。新库建表时已是新结构，什么都不做
+ */
+export function upgradeSalesOrderEventsTable(db: AppDatabase) {
+  if (!tableExists(db, 'sales_order_events')) return
+  const columns = db.prepare('PRAGMA table_info(sales_order_events)').all() as Array<{ name: string; notnull: number }>
+  const orderId = columns.find(column => column.name === 'order_id')
+  if (columns.some(column => column.name === 'ledger_id') && orderId?.notnull === 0) return
+  db.transaction(() => {
+    db.exec(`
+      CREATE TABLE sales_order_events_v2 (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        ledger_id    INTEGER NOT NULL DEFAULT 0,
+        order_id     INTEGER,
+        kind         TEXT    NOT NULL,
+        operator_id  INTEGER NOT NULL DEFAULT 0,
+        debt_tx_id   INTEGER NOT NULL DEFAULT 0,
+        amount_cents INTEGER NOT NULL DEFAULT 0,
+        created_at   TEXT    NOT NULL,
+        FOREIGN KEY (order_id) REFERENCES sales_orders(id) ON DELETE CASCADE,
+        CHECK (kind IN ('VOID', 'DEBT_ADD', 'DEBT_EDIT', 'DEBT_DELETE')),
+        CHECK (typeof(amount_cents) = 'integer')
+      );
+      INSERT INTO sales_order_events_v2 (id, ledger_id, order_id, kind, operator_id, debt_tx_id, amount_cents, created_at)
+        SELECT e.id, COALESCE(o.ledger_id, 0), e.order_id, e.kind, e.operator_id, e.debt_tx_id, e.amount_cents, e.created_at
+        FROM sales_order_events e LEFT JOIN sales_orders o ON o.id = e.order_id;
+      DROP TABLE sales_order_events;
+      ALTER TABLE sales_order_events_v2 RENAME TO sales_order_events;
+    `)
+  })()
+}

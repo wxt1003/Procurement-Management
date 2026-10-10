@@ -12,6 +12,7 @@ import {
   type RemoteConfigSource,
   type RemoteConfigState,
 } from './remoteConfigContract'
+import { registerPrintIpc } from './printIpc'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -393,6 +394,7 @@ app.whenReady().then(async () => {
     registerRemoteConfigIpc()
     registerWindowControlIpc()
     registerBackupDirIpc()
+    registerPrintIpc()
 
     const stored = readStoredConfig()
     if (stored.apiBaseUrl) {

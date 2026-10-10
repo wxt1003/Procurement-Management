@@ -20,6 +20,7 @@ import {
   getDatabaseBackupConfig,
   getDatabaseRebuildStatus,
   getDocPrintSettings,
+  getDotMatrixLayout,
   getLogs,
   getPaymentMethodUsageMap,
   getPaymentMethods,
@@ -39,7 +40,9 @@ import {
   setAttendanceSalaryPassword,
   setDatabaseBackupConfig,
   setDatabaseRebuildPassword,
+  readDotMatrixKind,
   setDocPrintSettings,
+  setDotMatrixLayout,
   setQuoteCompanyInfo,
   updateAttendanceEmployee,
   updateTodoTask,
@@ -101,6 +104,15 @@ export const systemRoutes: RouteDef[] = [
   },
   { method: 'GET', path: '/api/settings/doc-print', auth: 'user', handler: ({ db }) => getDocPrintSettings(db) },
   { method: 'PUT', path: '/api/settings/doc-print', auth: 'user', handler: async ({ body, db }) => setDocPrintSettings(db, await body()) },
+  // 针式打印四联排版：kind = sales（销售出库单）/ return（销售退货单）
+  {
+    method: 'GET', path: '/api/settings/dot-matrix/:kind', auth: 'user',
+    handler: ({ db, params }) => getDotMatrixLayout(db, readDotMatrixKind(params.kind)),
+  },
+  {
+    method: 'PUT', path: '/api/settings/dot-matrix/:kind', auth: 'user',
+    handler: async ({ body, db, params }) => setDotMatrixLayout(db, readDotMatrixKind(params.kind), await body()),
+  },
 
   /* ── 操作日志 ──
      日志由服务端在各业务操作里写（writeLog），前端不需要写日志。写接口只留给管理员，

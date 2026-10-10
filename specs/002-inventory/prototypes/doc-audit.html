@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>销售单据 · 单据履历（全生命周期）</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<!-- 直接引用线上真实的单据页样式：侧栏、纸张、合计区和线上一致，只有「单据履历」是新设计 -->
+<link rel="stylesheet" href="../../../src/components/sales/sales-doc.css">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   单据履历 · demo v1（2026-10-09）
+   对应 sales-workbench.html S3 的「Activity & Timeline（单据全生命周期审计）」。
+   只用现有数据拼：单据本身的制单 / 过账 / 收款字段、欠款流水（含已删除的）、
+   引用本单的退货单、红冲单。不新增记录表。颜色全部引用 fluent-tokens。
+   ═══════════════════════════════════════════════════════════════════════ */
+.stage .sd-page { overflow: visible; padding-bottom: 24px; }
+.num, .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.demo-tools {
+  max-width: 1240px; margin: 0 auto 12px; padding: 8px 12px;
+  display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+  background: var(--fui-neutral-bg-1); border: 1px dashed var(--fui-stroke-1); border-radius: var(--fui-radius-lg);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-3);
+}
+.demo-tools b { color: var(--fui-text-1); font-weight: 600; }
+.demo-tools .grp { display: inline-flex; align-items: center; gap: 6px; }
+.demo-tools .opt {
+  height: 24px; padding: 0 10px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-sm); cursor: pointer;
+}
+.demo-tools .opt.on { border-color: var(--fui-brand); background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+.sd-select-stub { height: 32px; padding: 0 10px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); display: flex; align-items: center; color: var(--fui-text-1); background: var(--fui-neutral-bg-1); }
+.sd-table td.num, .sd-table th.num { white-space: nowrap; }
+.lnk { color: var(--fui-brand); cursor: pointer; text-decoration: none; }
+.lnk:hover { text-decoration: underline; }
+.muted { color: var(--fui-text-3); }
+.dot-st { display: inline-flex; align-items: center; gap: 6px; }
+.dot-st::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.dot-st.is-posted { color: var(--fui-success-fg); }
+.dot-st.is-danger { color: var(--fui-danger-fg); }
+
+/* ── 侧栏里的小卡片（示意：线上已有的收银台 / 欠款卡、引用本单的退货单） ── */
+.side-mini { display: flex; flex-direction: column; gap: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
+.side-mini .row { flex-wrap: nowrap; align-items: baseline; display: flex; justify-content: space-between; gap: 8px; }
+.side-mini .row .v { font-family: var(--fui-font-number); color: var(--fui-text-1); }
+.side-mini .ok { color: var(--fui-success-fg); }
+.side-mini .info { color: var(--fui-info-fg); }
+
+/* ── 单据履历：明细下方整节（方案 A） ───────────────────────────────── */
+.au { border-top: 1px solid var(--fui-stroke-2); }
+.au-head { padding: 12px 24px; }
+.au-title { display: flex; align-items: baseline; gap: 8px; }
+.au-title h3 { margin: 0; font-size: var(--fui-fs-md); font-weight: 600; color: var(--fui-text-1); }
+.au-title span { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+
+.au-list { position: relative; margin: 0; padding: 4px 24px 20px; list-style: none; }
+.au-item { position: relative; display: grid; grid-template-columns: 24px 1fr; gap: 10px; padding-bottom: 16px; }
+/* 竖线：从本条圆点下方连到下一条，最后一条不画 */
+.au-item:not(:last-child)::before { content: ''; position: absolute; left: 11px; top: 22px; bottom: 0; width: 1px; background: var(--fui-stroke-2); }
+.au-dot {
+  width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-1); color: var(--fui-text-3);
+}
+.au-dot svg { width: 12px; height: 12px; }
+.au-dot.is-stock { border-color: var(--fui-success-stroke); background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.au-dot.is-money { border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.au-dot.is-link { border-color: var(--fui-warning-stroke); background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.au-dot.is-danger { border-color: var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.au-main { min-width: 0; padding-top: 2px; }
+.au-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.au-what { font-size: var(--fui-fs-base); color: var(--fui-text-2); line-height: 1.6; }
+.au-what b { font-weight: 600; color: var(--fui-text-1); }
+.au-who { color: var(--fui-text-1); font-weight: 500; }
+.au-who.is-unknown { color: var(--fui-text-3); font-weight: 400; }
+.au-time { flex: none; font-family: var(--fui-font-number); font-size: var(--fui-fs-sm); color: var(--fui-text-3); white-space: nowrap; }
+.au-amt { font-family: var(--fui-font-number); font-weight: 600; color: var(--fui-text-1); }
+.au-amt.is-neg { color: var(--fui-danger-fg); }
+.au-struck { text-decoration: line-through; color: var(--fui-text-3); }
+.au-gap { margin-left: 6px; padding: 0 6px; border-radius: var(--fui-radius-sm); background: var(--fui-neutral-bg-3); color: var(--fui-text-3); font-size: var(--fui-fs-xs); }
+.au-tag { margin-left: 6px; padding: 0 6px; border-radius: var(--fui-radius-sm); font-size: var(--fui-fs-xs); }
+.au-tag.is-warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.au-tag.is-danger { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.au-note { margin-top: 4px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.au-empty { padding: 4px 24px 20px; color: var(--fui-text-3); font-size: var(--fui-fs-sm); }
+
+/* ── 方案 B：侧栏里的紧凑版（线上「单据履历」卡片扩充） ── */
+.au-side { display: flex; flex-direction: column; gap: 10px; }
+.au-side .au-item { grid-template-columns: 16px 1fr; gap: 8px; padding-bottom: 10px; }
+.au-side .au-item:not(:last-child)::before { left: 7px; top: 16px; }
+.au-side .au-dot { width: 16px; height: 16px; }
+.au-side .au-dot svg { width: 9px; height: 9px; }
+.au-side .au-main { padding-top: 0; }
+.au-side .au-what { font-size: var(--fui-fs-sm); line-height: 1.5; }
+.au-side .au-time { font-size: var(--fui-fs-xs); }
+.au-side .au-note { font-size: var(--fui-fs-xs); }
+.au-side-list { margin: 0; padding: 0; list-style: none; }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>销售单据 · 单据履历</h1>
+  <span class="pt-milestone">demo v1.2 · 2026-10-09</span>
+  <span class="pt-spacer"></span>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换明暗</a>
+  <a href="index.html">← 返回原型目录</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab active" data-screen="s1">① 出库单 · 查看态</button>
+  <button class="pt-tab" data-screen="s2">② 退货单 · 查看态</button>
+  <button class="pt-tab" data-screen="s3">③ 设计说明 / 待定</button>
+</div>
+
+<div class="pt-screen active stage" id="s1" style="padding:0"></div>
+<div class="pt-screen stage" id="s2" style="padding:0"></div>
+
+<div class="pt-screen" id="s3">
+  <div class="pt-note">
+    <strong>这一版做了什么</strong>
+    <ul>
+      <li><strong>位置</strong>：两个方案可在演示控制里切换。<b>A 明细下方整节</b>（同 sales-workbench S3，推荐）：空间大，库存变动、退回的货能逐行列出；侧栏原来的「单据履历」卡片去掉。<b>B 侧栏扩充</b>：保留在左侧窄栏，每条只写一句话，逐行明细收起。</li>
+      <li><strong>顺序</strong>：旧 → 新（和原型一致，读起来像一张单的经历）。</li>
+      <li><strong>圆点颜色</strong>：绿 = 库存变动（过账扣库存 / 退货回补）；蓝 = 钱（收款、退款、记欠款、冲减）；黄 = 别的单据牵涉本单（被退货单引用）；红 = 红冲、删除流水；灰 = 制单。</li>
+      <li><strong>时间差提示</strong>：补登收款、记欠款这种「比过账晚」的，后面小字标「过账后 N 天」——查账时最常问的就是「什么时候才收到 / 记上」。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note">
+    <strong>事件从哪来（全部是现有数据，不新增记录表）</strong>
+    <ul>
+      <li><b>制单</b>：<code>sales_orders.created_at / created_by</code>。</li>
+      <li><b>过账</b>：<code>posted_at / posted_by</code> + 明细行（出库单逐行 −数量，退货单逐行 +数量，带色号）。</li>
+      <li><b>收款 / 退款</b>：<code>paid_at / paid_by / paid_date</code> + <code>sales_order_payments</code> 逐笔 + 抹零。<code>paid_at</code> 和过账时间相差超过 1 分钟算「补登」，否则写「过账时登记」。</li>
+      <li><b>记欠款 / 冲减欠款</b>：<code>debt_transactions</code> 按 (单号, 地址账本) 匹配，取 <code>created_at</code>；<b>已删除的流水也列出来</b>，另起一条「删除」，原条目金额划线。</li>
+      <li><b>被退货单引用</b>（出库单）：<code>sales_return_sources</code> 找到引用本单的已过账退货单，取它的过账时间、操作人、原因；<b>只给单号链接，不列它的明细</b>（10-09 用户定）。</li>
+      <li><b>来源原单</b>（退货单）：同一张表反查，过账那条下面只列来源原单号链接。</li>
+      <li><b>红冲</b>：红冲单的 <code>posted_at / posted_by / reason</code>，只给红冲单链接，不列明细。</li>
+      <li><b>过账</b>只写一句「扣减 / 回补库存 N 行 M 片」，不列逐行明细——明细就在上面的表里（10-09 用户定）。时间线上不再有任何明细表，也不做分类筛选。</li>
+      <li><b>作废</b>：作废后单据只读，<code>updated_at</code> 就是作废时间。</li>
+      <li><b>当前地址账本状态</b>：列表页「已结清」用的同一个口径，作为时间线最后一条「现在」的说明（只在记过欠款时显示）。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note pt-note--warn">
+    <strong>现有数据做不到的（需要你确认能不能接受）</strong>
+    <ol style="margin:6px 0 0;padding-left:18px;line-height:1.8">
+      <li><strong>记欠款、冲减、删流水、作废的操作人</strong>：欠款流水表和作废都没存操作人，时间线显示灰色「未记录操作人」。</li>
+      <li><strong>退货跨单分摊</strong>：库里没存每张原单分到几片。时间线改成只给退货单链接后，这个问题不再出现在时间线上；点进退货单看它自己的明细。</li>
+      <li><strong>草稿期间改了什么、过账后改「更多信息」、打印了几次</strong>：从来没按单记过，补不出来。</li>
+    </ol>
+    <div style="margin-top:6px">要补齐 1、3，需要新加一张「单据事件表」，在各操作点写入——只能从上线那天开始记，老单据补不回来。建议这一版先不做，确认时间线好用后再说。</div>
+  </div>
+
+  <div class="pt-note pt-note--alt">
+    <strong>正式实现要动的（确认 demo 之后）</strong>
+    <ul>
+      <li><strong>后端</strong>：单据详情（<code>getSalesOrder</code>）多带一个 <code>timeline[]</code>，在后端按上面的规则拼好、按时间排序；列表不带。每条：类型、时间、操作人（可空）、金额、明细行、关联单据 id / 号。</li>
+      <li><strong>前端</strong>：新组件 <code>SalesDocTimeline</code>，放在查看态明细 / 合计下面（方案 A）；侧栏的「单据履历」卡片删掉。新建和草稿编辑态不显示（草稿只有「制单」一条，侧栏照旧写「录入中，还没保存」）。</li>
+      <li><strong>测试</strong>：补登判定、已删除流水、红冲、跨单分摊的文案、退货单反查来源。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note pt-note--alt">
+    <strong>样本说明</strong>：三张出库单和一张退货单都取自本地 procurement.db 的真实记录（只读），时间、金额、明细、退货引用、欠款流水都是原样；本地库所有操作都是「系统管理员」做的。
+  </div>
+</div>
+
+<script>
+/* ═══ 真实样本（procurement.db，只读取出） ═══ */
+const ADMIN = '系统管理员'
+const ORDERS = {
+  '13': {
+    no: 'XSCKD-20260929-0001', type: 'OUT', cust: '段老师', addr: '华侨城天澜美墅北区39栋-1', date: '2026-09-29', total: 771200,
+    items: [['126M05', '陶壹馬 600*1200', 'DF', 71, 5800, 411800], ['18563', '800*800', 'A2', 50, 4500, 225000], ['48006', '路易多拉 400*800', 'A2', 100, 1050, 105000], ['48006', '路易多拉 400*800', '1', 28, 1050, 29400]],
+    pay: '已付款 · 农业银行', debt: '已付清', label: '补登收款 · 被 2 张退货单引用',
+    events: [
+      { k: 'create', t: '2026-09-29 16:24:25', who: ADMIN },
+      { k: 'post', t: '2026-09-29 17:21:03', who: ADMIN },
+      { k: 'ret', t: '2026-09-29 17:22:11', who: ADMIN, no: 'XSTHD-20260929-0001', reason: '完工退货', cents: 19000,
+        lines: [['126M05', 'DF', 1, 1], ['18563', 'A2', 2, 1], ['48006', '1', 2, 1], ['48006', 'A2', 2, 1]] },
+      { k: 'ret', t: '2026-09-30 18:18:28', who: ADMIN, no: 'XSTHD-20260930-0001', reason: '完工退货', cents: 16000,
+        lines: [['126M05', 'DF', 1, 1], ['18563', 'A2', 2, 1], ['48006', '1', 3, 1], ['48006', 'A2', 1, 1]] },
+      { k: 'paid', t: '2026-10-01 17:14:43', who: ADMIN, later: true, date: '2026-10-01', rows: [['农业银行', 771200]] },
+    ],
+  },
+  '9': {
+    no: 'XSCKD-20260923-0002', type: 'OUT', cust: '段女士', addr: '御景悦来4期栖鹭4栋2单元7-3', date: '2026-09-23', total: 99000,
+    items: [['18563', '800*800', 'DF', 22, 4500, 99000]],
+    pay: '未付款', debt: '已记账', label: '过账半个月后才记欠款',
+    events: [
+      { k: 'create', t: '2026-09-23 12:52:23', who: ADMIN },
+      { k: 'post', t: '2026-09-23 12:52:35', who: ADMIN },
+      { k: 'ret', t: '2026-09-23 12:54:07', who: ADMIN, no: 'XSTHD-20260923-0002', reason: '完工退货', cents: 13500,
+        lines: [['18563', 'DF', 2, 1]] },
+      { k: 'ret', t: '2026-09-29 17:25:43', who: ADMIN, no: 'XSTHD-20260929-0002', reason: '完工退货', cents: 18750,
+        lines: [['18563', 'DF', 2, 1]] },
+      { k: 'debt', t: '2026-10-08 16:50:22', cents: 99000 },
+      { k: 'ledger', balance: 109000 },
+    ],
+  },
+  '3': {
+    no: 'XSCKD-20260922-0003', type: 'OUT', cust: '何老师', addr: '人和凤麟苑1-15-5', date: '2026-09-22', total: 450000,
+    items: [['18563', '800*800', 'A2', 100, 4500, 450000]],
+    pay: '未付款', debt: '—', label: '已红冲 · 欠款流水已删除', reversed: 'XSCKD-20260922-0003-R',
+    events: [
+      { k: 'create', t: '2026-09-22 11:52:54', who: ADMIN },
+      { k: 'post', t: '2026-09-22 11:53:08', who: ADMIN },
+      { k: 'debt', t: '2026-09-22 11:53:09', cents: 450000, deleted: '2026-09-29 16:06:25' },
+      { k: 'reverse', t: '2026-09-22 18:22:09', who: ADMIN, no: 'XSCKD-20260922-0003-R', reason: '重复开单' },
+      { k: 'debt-del', t: '2026-09-29 16:06:25', cents: 450000 },
+      { k: 'ledger', balance: 0 },
+    ],
+  },
+}
+const RETURN = {
+  no: 'XSTHD-20260929-0002', type: 'RETURN', cust: '段女士', addr: '御景悦来4期栖鹭4栋2单元7-3', date: '2026-09-29', total: 18750, reason: '完工退货',
+  items: [['18563', '800*800', 'A2', 1, 4500, 4500, ['XSCKD-20260923-0001', 'XSCKD-20260923-0003']], ['18563', '800*800', 'DF', 2, 4500, 9000, ['XSCKD-20260923-0002']],
+    ['48006', '400*800', 'A2', 2, 1050, 2100, ['XSCKD-20260923-0001']], ['84300', '400*800', 'X2', 3, 1050, 3150, ['XSCKD-20260923-0001']]],
+  events: [
+    { k: 'create', t: '2026-09-29 17:25:42', who: ADMIN },
+    { k: 'post', t: '2026-09-29 17:25:43', who: ADMIN },
+    { k: 'debt', t: '2026-09-29 17:28:36', cents: -18750, deleted: '2026-09-29 17:47:42' },
+    { k: 'debt-del', t: '2026-09-29 17:47:42', cents: -18750 },
+    { k: 'paid', t: '2026-10-04 10:30:10', who: ADMIN, later: true, date: '2026-10-04', rows: [['农业银行', 18750]] },
+  ],
+}
+
+const S = { sample: '13', place: 'A' }
+
+/* ═══ 工具 ═══ */
+const yuan = c => (c < 0 ? '−' : '') + '¥' + (Math.abs(c) / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const short = t => t.slice(5, 16).replace('-', '-')
+const days = (a, b) => Math.round((new Date(b.slice(0, 10)) - new Date(a.slice(0, 10))) / 86400000)
+const ICON = {
+  create: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>',
+  stock: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2.5 5 8 2.5 13.5 5v6L8 13.5 2.5 11z"/><path d="M2.5 5 8 7.5 13.5 5M8 7.5v6"/></svg>',
+  money: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="12" height="8" rx="1.5"/><circle cx="8" cy="8" r="1.8"/></svg>',
+  link: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6.5 9.5 9.5 6.5"/><path d="M7 4.5 8.2 3.3a2.5 2.5 0 0 1 3.5 3.5L10.5 8M9 11.5 7.8 12.7a2.5 2.5 0 0 1-3.5-3.5L5.5 8"/></svg>',
+  undo: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 4 2.5 6.5 5 9"/><path d="M2.5 6.5H10a3.5 3.5 0 0 1 0 7H7"/></svg>',
+  del: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 9h5.8l.6-9"/></svg>',
+  now: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>',
+}
+const who = w => w ? `<span class="au-who">${w}</span>` : `<span class="au-who is-unknown" title="欠款流水 / 作废没有存操作人">未记录操作人</span>`
+
+/* ═══ 一条事件 → 一行 ═══ */
+function eventHtml(doc, e, i, compact) {
+  const isRet = doc.type === 'RETURN'
+  const postT = doc.events.find(x => x.k === 'post')?.t
+  let dot = '', icon = ICON.create, what = '', note = ''
+  if (e.k === 'create') {
+    what = `${who(e.who)} 制单`
+  } else if (e.k === 'post') {
+    dot = 'is-stock'; icon = ICON.stock
+    const qty = doc.items.reduce((s, r) => s + r[3], 0)
+    what = `${who(e.who)} 过账 · ${isRet ? '回补库存' : '扣减库存'} <b>${doc.items.length} 行 ${qty} 片</b>，分配单号 <b class="tnum">${doc.no}</b>`
+    // 退货单的来源原单：只列单号链接
+    if (isRet) note = `来源原单 ${[...new Set(doc.items.flatMap(r => r[6]))].sort().map(n => `<a class="lnk tnum">${n}</a>`).join('、')}`
+  } else if (e.k === 'ret') {
+    dot = 'is-link'; icon = ICON.link
+    // 别的单据只给链接，明细点进去看
+    what = `${who(e.who)} 过账退货单 <a class="lnk tnum">${e.no}</a> · ${e.reason}，引用了本单`
+  } else if (e.k === 'paid') {
+    dot = 'is-money'; icon = ICON.money
+    const sum = e.rows.reduce((s, r) => s + r[1], 0)
+    const gap = postT ? days(postT, e.t) : 0
+    what = `${who(e.who)} ${e.later ? '补登' : '过账时登记'}${isRet ? '退款' : '收款'} · ${e.rows.map(r => r[0]).join(' + ')} <span class="au-amt">${yuan(sum)}</span>${e.later && gap > 0 ? `<span class="au-gap">过账后 ${gap} 天</span>` : ''}`
+    note = `${isRet ? '退款' : '付款'}日期 ${e.date}${e.later ? ' · 过账时是「' + (isRet ? '未退款' : '未付款') + '」' : ''}`
+  } else if (e.k === 'debt') {
+    dot = 'is-money'; icon = ICON.money
+    const gap = postT ? days(postT, e.t) : 0
+    const label = e.cents < 0 ? '冲减地址账本欠款' : '记入地址账本欠款'
+    what = `${who(null)} ${label} <span class="au-amt ${e.deleted ? 'au-struck' : ''}">${e.cents > 0 ? '+' : ''}${yuan(e.cents)}</span>${gap > 0 ? `<span class="au-gap">过账后 ${gap} 天</span>` : ''}${e.deleted ? '<span class="au-tag is-danger">已删除</span>' : ''}`
+    note = `${doc.addr}`
+  } else if (e.k === 'debt-del') {
+    dot = 'is-danger'; icon = ICON.del
+    what = `${who(null)} 删除了${e.cents < 0 ? '冲减' : '欠款'}流水 <span class="au-amt au-struck">${e.cents > 0 ? '+' : ''}${yuan(e.cents)}</span>`
+    note = doc.type === 'OUT' && doc.reversed ? '原单红冲后，手工把挂着的欠款撤掉了' : '地址账本里删掉的，余额已不含这笔'
+  } else if (e.k === 'reverse') {
+    dot = 'is-danger'; icon = ICON.undo
+    what = `${who(e.who)} 红冲 · 红冲单 <a class="lnk tnum">${e.no}</a> · 原因「${e.reason}」`
+    note = '库存全部回补，本单从此只读；红冲不会自动撤销欠款'
+  } else if (e.k === 'ledger') {
+    icon = ICON.now
+    const settled = e.balance === 0
+    what = `<b>现在</b> · 这个地址账本${settled ? '已结清' : `还欠 <span class="au-amt">${yuan(e.balance)}</span>`}`
+    note = settled ? '余额为 0，列表上本单的付款状态显示「已结清」' : '账本余额含这个地址的其他单据，不只是本单'
+  }
+  if (compact) {
+    // 侧栏窄：一句话说事，第二行「谁 · 何时」，逐行明细和说明都不放
+    const brief = briefOf(doc, e)
+    const meta = [e.k === 'ledger' ? '' : (e.who || (e.t ? '未记录操作人' : '')), e.t ? short(e.t) : ''].filter(Boolean).join(' · ')
+    return `<li class="au-item">
+      <span class="au-dot ${dot}">${icon}</span>
+      <div class="au-main"><div class="au-what">${brief}</div>${meta ? `<div class="au-time">${meta}</div>` : ''}</div></li>`
+  }
+  const time = e.t ? `<span class="au-time" title="${e.t}">${e.t.slice(0, 16)}</span>` : ''
+  return `<li class="au-item">
+    <span class="au-dot ${dot}">${icon}</span>
+    <div class="au-main">
+      <div class="au-line"><span class="au-what">${what}</span>${time}</div>
+      ${note ? `<div class="au-note">${note}</div>` : ''}
+    </div></li>`
+}
+function briefOf(doc, e) {
+  const isRet = doc.type === 'RETURN'
+  const qty = doc.items.reduce((s, r) => s + r[3], 0)
+  switch (e.k) {
+    case 'create': return '制单'
+    case 'post': return `过账 · ${isRet ? '回补' : '扣减'} ${doc.items.length} 行 ${qty} 片`
+    case 'ret': return `退货单 <a class="lnk tnum">${e.no.slice(-13)}</a> 引用了本单`
+    case 'paid': return `${e.later ? '补登' : '登记'}${isRet ? '退款' : '收款'} <span class="au-amt">${yuan(e.rows.reduce((s, r) => s + r[1], 0))}</span>`
+    case 'debt': return `${e.cents < 0 ? '冲减欠款' : '记欠款'} <span class="au-amt ${e.deleted ? 'au-struck' : ''}">${e.cents > 0 ? '+' : ''}${yuan(e.cents)}</span>`
+    case 'debt-del': return `删除${e.cents < 0 ? '冲减' : '欠款'}流水`
+    case 'reverse': return `红冲 · <a class="lnk tnum">${e.no.slice(-15)}</a>`
+    case 'ledger': return e.balance === 0 ? '<b>现在</b> · 地址账本已结清' : `<b>现在</b> · 账本还欠 <span class="au-amt">${yuan(e.balance)}</span>`
+  }
+  return ''
+}
+
+/* ═══ 整条时间线 ═══ */
+function timeline(doc, screen, compact) {
+  const list = doc.events.map((e, i) => ({ e, i }))
+  const body = list.length
+    ? `<ol class="${compact ? 'au-side-list' : 'au-list'}">${list.map(({ e, i }) => eventHtml(doc, e, i, compact)).join('')}</ol>`
+    : `<div class="au-empty">还没有记录</div>`
+  if (compact) return `<div class="au-side">${body}</div>`
+  return `<section class="au" aria-label="单据履历">
+    <header class="au-head"><div class="au-title"><h3>单据履历</h3><span>按时间先后 · 由单据、收款、欠款流水和关联单据自动生成，不能修改</span></div></header>
+    ${body}</section>`
+}
+
+/* ═══ 页面 ═══ */
+function sideCards(doc) {
+  const isRet = doc.type === 'RETURN'
+  const st = doc.reversed ? '<span class="dot-st is-danger">已红冲</span>' : '<span class="dot-st is-posted">已过账</span>'
+  const money = isRet
+    ? `<div class="side-mini"><div class="row"><span>退款</span><span class="ok">已退款 · 农业银行</span></div><div class="row"><span>欠款</span><span class="muted">已退款，不涉及欠款</span></div></div>`
+    : `<div class="side-mini"><div class="row"><span>收款</span><span class="${doc.pay.startsWith('已') ? 'ok' : 'muted'}">${doc.pay}</span></div>
+        <div class="row"><span>欠款</span><span class="${doc.debt === '已记账' ? 'info' : doc.debt === '已付清' ? 'ok' : 'muted'}">${doc.debt}</span></div></div>`
+  const conn = isRet
+    ? `<div class="sd-side-card"><div class="sd-side-item"><span class="sd-lbl">来源原单</span>
+        <div class="side-mini">${['XSCKD-20260923-0001', 'XSCKD-20260923-0002', 'XSCKD-20260923-0003'].map(n => `<a class="lnk tnum">${n}</a>`).join('')}</div></div></div>`
+    : `<div class="sd-side-card"><div class="sd-side-item"><span class="sd-lbl">引用本单的退货单</span>
+        <div class="side-mini">${doc.events.filter(e => e.k === 'ret').map(e => `<div class="row"><a class="lnk tnum">${e.no}</a><span class="muted tnum">${e.t.slice(5, 10)}</span></div>`).join('') || '<span class="muted">没有引用的退货单</span>'}</div></div></div>`
+  const oldTimeline = `<div class="sd-side-card"><div class="sd-side-item"><span class="sd-lbl">单据履历</span>
+      ${S.place === 'A'
+        ? `<div class="sd-timeline"><div><b>${ADMIN}</b> 制单<br><span class="tnum">${doc.events[0].t}</span></div><div><b>${ADMIN}</b> 过账<br><span class="tnum">${doc.events[1].t}</span></div></div>`
+        : timeline(doc, 'side', true)}</div></div>`
+  return `<div class="sd-side-card"><div class="sd-side-item"><span class="sd-lbl">单据编号</span><span class="sd-side-no">${doc.no}</span></div>
+      <div class="sd-side-item"><span class="sd-lbl">状态</span>${st}</div></div>
+    <div class="sd-side-card"><div class="sd-side-item"><span class="sd-lbl">${isRet ? '收银台' : '收银台 / 欠款'}</span>${money}</div></div>
+    ${conn}
+    ${S.place === 'B' ? oldTimeline : ''}`
+}
+function page(doc, screen) {
+  const isRet = doc.type === 'RETURN'
+  const sampleBtns = screen === 's1'
+    ? `<span class="grp">样本：${Object.entries(ORDERS).map(([k, o]) => `<button class="opt ${S.sample === k ? 'on' : ''}" data-act="sample" data-v="${k}">${o.no.slice(-13)} · ${o.label}</button>`).join('')}</span>`
+    : `<span class="grp">样本：<button class="opt on">${doc.no} · 冲减后删除 · 补登退款 · 跨 3 张原单</button></span>`
+  const place = `<span class="grp">位置：<button class="opt ${S.place === 'A' ? 'on' : ''}" data-act="place" data-v="A">A 明细下方（推荐）</button><button class="opt ${S.place === 'B' ? 'on' : ''}" data-act="place" data-v="B">B 侧栏扩充</button></span>`
+  const rows = doc.items.map((r, i) => `<tr><td class="num muted">${i + 1}</td><td class="strong tnum">${r[0]}</td><td>${r[1]}</td>
+    <td><span class="sd-batch ${r[2] === 'DF' ? 'is-df' : ''}">${r[2]}</span></td><td class="num">${r[3]} 片</td><td class="num">${yuan(r[4])}</td><td class="num strong">${isRet ? '−' : ''}${yuan(r[5])}</td><td></td></tr>`).join('')
+  const qty = doc.items.reduce((s, r) => s + r[3], 0)
+  return `<div class="sd-page">
+    <div class="demo-tools"><b>演示控制</b>${sampleBtns}${place}</div>
+    <nav class="sd-nav"><span class="sd-back" style="color:var(--fui-brand)">‹ 返回销售业务</span></nav>
+    <div class="sd-layout">
+      <aside class="sd-side">${sideCards(doc)}</aside>
+      <main class="sd-sheet">
+        <header class="sd-head"><div>
+          <div class="sd-crumb"><span>进销存</span><span>/</span><span>销售业务</span><span>/</span><span>${isRet ? '销售退货单' : '销售出库单'}</span></div>
+          <div class="sd-title"><h1>${doc.no}</h1></div></div>
+          <div class="sd-actions"><button class="btn">打印</button>${doc.reversed ? '' : '<button class="btn">红冲</button>'}</div></header>
+        <section class="sd-body"><div class="sd-grid">
+          <div class="sd-field"><label>客户</label><div class="sd-select-stub">${doc.cust}</div></div>
+          <div class="sd-field"><label>送货地址</label><div class="sd-select-stub">${doc.addr}</div></div>
+          <div class="sd-field"><label>日期</label><div class="sd-select-stub tnum">${doc.date.replace(/-/g, '/')}</div></div></div></section>
+        <div class="sd-table-scroll"><table class="sd-table"><colgroup><col style="width:40px"><col style="width:92px"><col><col style="width:76px"><col style="width:96px"><col style="width:100px"><col style="width:120px"><col style="width:20px"></colgroup>
+          <thead><tr><th class="num">#</th><th>编号</th><th>品牌 / 规格</th><th>色号</th><th class="num">${isRet ? '退货数' : '出库量'}</th><th class="num">单价</th><th class="num">${isRet ? '退款' : '金额'}</th><th></th></tr></thead>
+          <tbody>${rows}</tbody></table></div>
+        <section class="sd-totals"><div><div class="sd-t-row"><span>行数</span><span class="val">${doc.items.length}</span></div><div class="sd-t-row"><span>数量合计</span><span class="val">${qty}</span></div></div>
+          <div><div class="sd-t-row is-grand"><span>${isRet ? '退款合计' : '金额合计'}</span><span class="val">${isRet ? '−' : ''}${yuan(doc.total)}</span></div></div></section>
+        ${S.place === 'A' ? timeline(doc, screen, false) : ''}
+      </main>
+    </div>
+  </div>`
+}
+
+function render() {
+  document.getElementById('s1').innerHTML = page(ORDERS[S.sample], 's1')
+  document.getElementById('s2').innerHTML = page(RETURN, 's2')
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return
+  const act = b.dataset.act, v = b.dataset.v
+  if (act === 'sample') S.sample = v
+  else if (act === 'place') S.place = v
+  render()
+})
+document.querySelectorAll('.pt-tab').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.pt-tab').forEach(x => x.classList.toggle('active', x === b))
+  document.querySelectorAll('.pt-screen').forEach(s => s.classList.toggle('active', s.id === b.dataset.screen))
+  render()
+})
+/* 无头截图用：?s=s2 ?sample=9|13|3 ?place=A|B ?dark=1 */
+const q = new URLSearchParams(location.search)
+if (q.get('dark') === '1') document.documentElement.classList.add('dark')
+if (ORDERS[q.get('sample')]) S.sample = q.get('sample')
+if (q.get('place')) S.place = q.get('place')
+if (q.get('s')) document.querySelector(`.pt-tab[data-screen="${q.get('s')}"]`)?.click()
+else render()
+</script>
+</body>
+</html>

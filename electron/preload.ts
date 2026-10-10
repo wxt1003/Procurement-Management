@@ -1,9 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import {
   BACKUP_DIR_CHANNELS,
+  PRINT_CHANNELS,
   REMOTE_CONFIG_CHANNELS,
   WINDOW_CONTROL_CHANNELS,
   type DesktopBridge,
+  type DesktopPrinter,
+  type PrintPageSize,
   type RemoteConfigState,
 } from './remoteConfigContract'
 
@@ -22,6 +25,12 @@ const bridge: DesktopBridge = {
   isWindowMaximized: () => ipcRenderer.invoke(WINDOW_CONTROL_CHANNELS.isMaximized) as Promise<boolean>,
   setWindowSize: (width: number, height: number) =>
     ipcRenderer.invoke(WINDOW_CONTROL_CHANNELS.setSize, width, height) as Promise<void>,
+  listPrinters: () => ipcRenderer.invoke(PRINT_CHANNELS.printers) as Promise<DesktopPrinter[]>,
+  printSilently: (html: string, deviceName: string, size: PrintPageSize) =>
+    ipcRenderer.invoke(PRINT_CHANNELS.silent, html, deviceName, size) as Promise<void>,
+  saveJpgPages: (pages: string[], fileName: string, size: PrintPageSize) =>
+    ipcRenderer.invoke(PRINT_CHANNELS.saveJpg, pages, fileName, size) as Promise<string[]>,
+  savePdf: (fileName: string) => ipcRenderer.invoke(PRINT_CHANNELS.savePdf, fileName) as Promise<string>,
   onWindowMaximizeChange: (callback: (isMaximized: boolean) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, isMaximized: boolean) => callback(isMaximized)
     ipcRenderer.on(WINDOW_CONTROL_CHANNELS.onMaximizeChange, listener)

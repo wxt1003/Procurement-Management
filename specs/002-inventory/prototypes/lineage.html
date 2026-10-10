@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>销售单据 · 地址时间线</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<link rel="stylesheet" href="../../../src/components/sales/sales-doc.css">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   地址时间线 · demo v2（2026-10-09）
+   用户：不用对账表、上下游图那么细，就做成时间线——这个地址每个时间点发生了什么。
+   每个节点：标题 + 时间一行，下面一行详细描述。放在单据页合计下面，替换「单据履历」；散客单不做。
+   颜色全部引用 fluent-tokens。
+   ═══════════════════════════════════════════════════════════════════════ */
+.stage .sd-page { overflow: visible; padding-bottom: 24px; }
+.num, .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.demo-tools {
+  max-width: 1240px; margin: 0 auto 12px; padding: 8px 12px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+  background: var(--fui-neutral-bg-1); border: 1px dashed var(--fui-stroke-1); border-radius: var(--fui-radius-lg);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-3);
+}
+.demo-tools b { color: var(--fui-text-1); font-weight: 600; }
+.demo-tools .grp { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.demo-tools .opt { height: 24px; padding: 0 10px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-sm); cursor: pointer; }
+.demo-tools .opt.on { border-color: var(--fui-brand); background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+.sd-select-stub { height: 32px; padding: 0 10px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); display: flex; align-items: center; color: var(--fui-text-1); background: var(--fui-neutral-bg-1); }
+.lnk { color: var(--fui-brand); cursor: pointer; text-decoration: none; font-family: var(--fui-font-number); }
+.lnk:hover { text-decoration: underline; }
+.dot-st { display: inline-flex; align-items: center; gap: 6px; color: var(--fui-success-fg); }
+.dot-st::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+/* ── 地址时间线 ── */
+.tl { border-top: 1px solid var(--fui-stroke-2); }
+.tl-head { display: flex; align-items: baseline; gap: 8px; padding: 12px 24px; }
+.tl-head h3 { margin: 0; font-size: var(--fui-fs-md); font-weight: 600; color: var(--fui-text-1); }
+.tl-head span { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.tl-list { margin: 0; padding: 4px 24px 20px; list-style: none; }
+.tl-item { position: relative; display: grid; grid-template-columns: 24px 1fr; gap: 10px; padding-bottom: 16px; }
+.tl-item:last-child { padding-bottom: 0; }
+.tl-item:not(:last-child)::before { content: ''; position: absolute; left: 12px; top: 24px; bottom: 0; width: 1px; background: var(--fui-stroke-2); }
+.tl-dot { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-full); background: var(--fui-neutral-bg-1); color: var(--fui-text-3); }
+.tl-dot svg { width: 12px; height: 12px; }
+.tl-dot.is-stock { border-color: var(--fui-success-stroke); background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.tl-dot.is-money { border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.tl-dot.is-ret { border-color: var(--fui-warning-stroke); background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.tl-dot.is-danger { border-color: var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.tl-main { min-width: 0; padding-top: 2px; }
+.tl-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; }  /* 时间紧跟在标题后面，不右对齐（10-10 用户定） */
+.tl-title { font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); line-height: 1.6; }
+.tl-title .lnk { font-weight: 600; }
+.tl-self { margin-left: 6px; padding: 0 6px; border-radius: var(--fui-radius-sm); background: var(--fui-brand-subtle); color: var(--fui-brand); font-size: var(--fui-fs-xs); font-weight: 500; }
+.tl-time { flex: none; font-family: var(--fui-font-number); font-size: var(--fui-fs-sm); color: var(--fui-text-3); white-space: nowrap; }
+.tl-desc { margin-top: 2px; font-size: var(--fui-fs-sm); line-height: 1.6; color: var(--fui-text-2); }
+.tl-desc .muted { color: var(--fui-text-3); }
+.tl-desc .amt { font-family: var(--fui-font-number); color: var(--fui-text-1); }
+.tl-title s { color: var(--fui-text-3); font-weight: 400; }
+.tl-more { display: block; text-align: left; margin: 0 24px 4px 58px; border: 0; padding: 0; background: transparent; color: var(--fui-brand); font: inherit; font-size: var(--fui-fs-sm); cursor: pointer; }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>销售单据 · 地址时间线</h1>
+  <span class="pt-milestone">demo v2 · 2026-10-09</span>
+  <span class="pt-spacer"></span>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换明暗</a>
+  <a href="index.html">← 返回原型目录</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab active" data-screen="s1">① 单据页 · 地址时间线</button>
+  <button class="pt-tab" data-screen="s2">② 设计说明 / 待定</button>
+</div>
+
+<div class="pt-screen active stage" id="s1" style="padding:0"></div>
+
+<div class="pt-screen" id="s2">
+  <div class="pt-note">
+    <strong>这一版（10-09 用户：不用那么细，做成时间线）</strong>
+    <ul>
+      <li>单据页合计下面一块「地址时间线」，替换现在的「单据履历」；散客单不显示（散客没有地址账本，地址只是随单填的）。</li>
+      <li>列的是<b>这个地址</b>发生过的所有事，不只本单：出库单 / 退货单过账、补登收款 / 退款、红冲、地址账本记欠款 / 冲减 / 收款 / 删除流水、作废。和本单有关的节点标「本单」。</li>
+      <li>每个节点：<b>第一行标题 + 时间</b>，<b>第二行详细描述</b>（货、金额、付款方式、操作人、关联单号）。单号都能点，直接打开那张单。</li>
+      <li>节点多时先显示最近 12 条，「显示更早的 N 条」展开。</li>
+      <li>上一版的对账表、上下游图、退货按出库单分摊都不做了。</li>
+    </ul>
+  </div>
+  <div class="pt-note">
+    <strong>每类节点写什么</strong>
+    <ul>
+      <li><b>出库单过账</b>：谁过账 · 每行「编号 色号 数量」· 金额 · 过账时的收款状态。</li>
+      <li><b>退货单过账</b>：谁过账 · 原因 · 每行「编号 色号 数量」· 退款金额 · 来源原单（链接）。</li>
+      <li><b>补登收款 / 退款</b>：谁登记 · 付款方式和金额 · 付款日期 · 过账后几天。过账时就登记的不单独成节点，写在过账那条里。</li>
+      <li><b>红冲</b>：谁红冲 · 原因 · 冲的是哪张单。<b>作废</b>：谁作废。</li>
+      <li><b>地址账本</b>：记欠款 / 冲减 / 收款 / 删除流水，金额、挂的单号（旧系统单号标出来，不能点）、操作人。</li>
+      <li>最后一条「现在」：地址账本余额。</li>
+    </ul>
+  </div>
+  <div class="pt-note pt-note--warn">
+    <strong>需要你确认</strong>
+    <ol style="margin:6px 0 0;padding-left:18px;line-height:1.8">
+      <li><b>退货按出库单分摊还做不做</b>？这一版时间线不需要它（来源原单照旧列出）。不做就保持 9-30 的「退货不分摊」，不改数据。</li>
+      <li><b>顺序</b>：从早到晚（读起来像这个地址的经历）还是从新到旧（最近的事在最上面）？demo 里可以切换。</li>
+      <li><b>草稿</b>：别的单据还在草稿的不列——没过账的不算发生。</li>
+    </ol>
+  </div>
+  <div class="pt-note pt-note--alt">
+    <strong>正式实现</strong>：沿用已做的后端拼装和事件表（操作人），把范围从「本单」扩到「本地址」：按地址账本查已过账 / 已作废的销售单、红冲单和账本全部流水（含已删除），一次查完。前端 <code>SalesDocTimeline</code> 改成标题 + 时间 / 描述两行的样式。
+  </div>
+  <div class="pt-note pt-note--alt">
+    <strong>样本说明</strong>：段女士 · 御景悦来4期栖鹭4栋2单元7-3（地址账本 94）下的全部单据和账本流水，取自本地 procurement.db（只读）。本地库的操作都是「系统管理员」；账本流水是事件表上线前记的，所以显示「未记录操作人」。
+  </div>
+</div>
+
+<script>
+const DOCS = {
+  O1: 'XSCKD-20260923-0001', O2: 'XSCKD-20260923-0002', O3: 'XSCKD-20260923-0003',
+  R1: 'XSTHD-20260923-0002', R2: 'XSTHD-20260929-0002',
+}
+const UNKNOWN = '<span class="muted">未记录操作人</span>'
+const ICON = {
+  stock: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2.5 5 8 2.5 13.5 5v6L8 13.5 2.5 11z"/><path d="M2.5 5 8 7.5 13.5 5M8 7.5v6"/></svg>',
+  ret: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 4 2.5 6.5 5 9"/><path d="M2.5 6.5H10a3.5 3.5 0 0 1 0 7H7"/></svg>',
+  money: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="12" height="8" rx="1.5"/><circle cx="8" cy="8" r="1.8"/></svg>',
+  del: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 9h5.8l.6-9"/></svg>',
+  now: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>',
+}
+const link = k => `<a class="lnk">${DOCS[k]}</a>`
+/* 地址账本 94 的全部经历（真实数据）。docs[0] = 这件事是哪张单的，用来标「本单」 */
+const EVENTS = [
+  { at: '2026-08-12 12:38', tone: 'money', icon: 'money', title: '记入欠款 +¥3,205.00', desc: `挂单号 XSCKD-20260811-0002 <span class="muted">（旧系统单号）</span> · ${UNKNOWN}` },
+  { at: '2026-08-12 12:40', tone: 'money', icon: 'money', title: '收款 ¥1,000.00', desc: `农业银行 · 定金抵扣 · ${UNKNOWN}` },
+  { at: '2026-08-13 08:21', tone: 'money', icon: 'money', title: '记入欠款 +¥7,924.00', desc: `挂单号 XSCKD-20260812-0001 <span class="muted">（旧系统单号）</span> · ${UNKNOWN} · 08:37 已删除` },
+  { at: '2026-08-13 08:36', tone: 'money', icon: 'money', title: '收款 ¥10,029.00', desc: `农业银行 · ${UNKNOWN}` },
+  { at: '2026-08-13 08:37', tone: 'danger', icon: 'del', title: '删除欠款流水 <s>+¥7,924.00</s>', desc: `XSCKD-20260812-0001 · ${UNKNOWN}` },
+  { at: '2026-08-13 08:37', tone: 'money', icon: 'money', title: '记入欠款 +¥7,924.00', desc: `挂单号 XSCKD-20260812-0011 <span class="muted">（旧系统单号）</span> · ${UNKNOWN}` },
+  { at: '2026-09-23 12:51', tone: 'stock', icon: 'stock', docs: ['O1'], title: `出库单 ${link('O1')} 过账`, desc: '系统管理员 · 18563 A2 50 片、84300 X2 150 片、48006 A2 50 片 · <span class="amt">¥4,350.00</span> · 未付款' },
+  { at: '2026-09-23 12:52', tone: 'stock', icon: 'stock', docs: ['O2'], title: `出库单 ${link('O2')} 过账`, desc: '系统管理员 · 18563 DF 22 片 · <span class="amt">¥990.00</span> · 未付款' },
+  { at: '2026-09-23 12:53', tone: 'stock', icon: 'stock', docs: ['O3'], title: `出库单 ${link('O3')} 过账`, desc: '系统管理员 · 18563 A2 11 片 · <span class="amt">¥495.00</span> · 未付款' },
+  { at: '2026-09-23 12:54', tone: 'ret', icon: 'ret', docs: ['R1', 'O3', 'O2'], title: `退货单 ${link('R1')} 过账`, desc: `系统管理员 · 完工退货 · 18563 A2 1 片、18563 DF 2 片 · 退款 <span class="amt">¥135.00</span> · 来源 ${link('O3')}、${link('O2')}` },
+  { at: '2026-09-29 17:25', tone: 'ret', icon: 'ret', docs: ['R2', 'O1', 'O2', 'O3'], title: `退货单 ${link('R2')} 过账`, desc: `系统管理员 · 完工退货 · 18563 A2 1 片、18563 DF 2 片、48006 A2 2 片、84300 X2 3 片 · 退款 <span class="amt">¥187.50</span> · 来源 ${link('O1')}、${link('O2')}、${link('O3')}` },
+  { at: '2026-09-29 17:28', tone: 'money', icon: 'money', docs: ['R2'], title: '冲减欠款 −¥187.50', desc: `挂 ${link('R2')} · ${UNKNOWN} · 17:47 已删除` },
+  { at: '2026-09-29 17:46', tone: 'money', icon: 'money', docs: ['R1'], title: '冲减欠款 −¥135.00', desc: `挂 ${link('R1')} · ${UNKNOWN} · 17:47 已删除` },
+  { at: '2026-09-29 17:47', tone: 'danger', icon: 'del', docs: ['R2'], title: '删除冲减流水 <s>−¥187.50</s>', desc: `${link('R2')} · ${UNKNOWN}` },
+  { at: '2026-09-29 17:47', tone: 'danger', icon: 'del', docs: ['R1'], title: '删除冲减流水 <s>−¥135.00</s>', desc: `${link('R1')} · ${UNKNOWN}` },
+  { at: '2026-10-04 10:30', tone: 'money', icon: 'money', docs: ['R2'], title: `补登退款 ${link('R2')}`, desc: '系统管理员 · 农业银行 <span class="amt">¥187.50</span> · 退款日期 2026-10-04 · 过账后 5 天' },
+  { at: '2026-10-04 10:30', tone: 'money', icon: 'money', docs: ['R1'], title: `补登退款 ${link('R1')}`, desc: '系统管理员 · 农业银行 <span class="amt">¥135.00</span> · 退款日期 2026-10-04 · 过账后 11 天' },
+  { at: '2026-10-05 18:47', tone: 'money', icon: 'money', docs: ['O3'], title: `补登收款 ${link('O3')}`, desc: '系统管理员 · 现金 <span class="amt">¥495.00</span> · 付款日期 2026-10-05 · 过账后 12 天' },
+  { at: '2026-10-05 18:49', tone: 'money', icon: 'money', docs: ['O1'], title: `补登收款 ${link('O1')}`, desc: '系统管理员 · 农业银行 <span class="amt">¥4,350.00</span> · 付款日期 2026-10-05 · 过账后 12 天' },
+  { at: '2026-10-08 16:50', tone: 'money', icon: 'money', docs: ['O2'], title: '记入欠款 +¥990.00', desc: `挂 ${link('O2')} · ${UNKNOWN} · 过账后 15 天` },
+  { at: '', tone: 'neutral', icon: 'now', title: '现在 · 地址账本还欠 ¥1,090.00', desc: '账本余额含旧系统迁来的单号和收款，不只是上面这几张单' },
+]
+
+const S = { self: 'O2', order: 'asc', all: false }
+const LIMIT = 12
+
+function timeline() {
+  let list = EVENTS.slice(0, -1)
+  const now = EVENTS.at(-1)
+  if (S.order === 'desc') list = list.slice().reverse()
+  const hidden = S.all ? 0 : Math.max(0, list.length - LIMIT)
+  // 藏的都是最早的那几条
+  const shown = S.order === 'asc' ? list.slice(hidden) : list.slice(0, list.length - hidden)
+  const items = S.order === 'asc' ? [...shown, now] : [now, ...shown]
+  const more = hidden ? `<button class="tl-more" data-act="all">显示更早的 ${hidden} 条</button>` : ''
+  return `<section class="tl" aria-label="地址时间线">
+    <header class="tl-head"><h3>地址时间线</h3><span>这个地址发生过的事，按时间${S.order === 'asc' ? '从早到晚' : '从新到旧'}</span></header>
+    ${S.order === 'asc' ? more : ''}
+    <ol class="tl-list">${items.map(e => {
+      const self = e.docs?.[0] === S.self  // 只标这件事本身就是本单的；来源里带到本单的不标
+      return `<li class="tl-item">
+        <span class="tl-dot is-${e.tone}">${ICON[e.icon]}</span>
+        <div class="tl-main">
+          <div class="tl-line"><span class="tl-title">${e.title}${self ? '<span class="tl-self">本单</span>' : ''}</span>${e.at ? `<span class="tl-time">${e.at}</span>` : ''}</div>
+          <div class="tl-desc">${e.desc}</div>
+        </div></li>`
+    }).join('')}</ol>
+    ${S.order === 'desc' ? more : ''}
+  </section>`
+}
+
+const LINES = {
+  O1: [['18563', '800*800', 'A2', 50, 4500], ['84300', '400*800', 'X2', 150, 1050], ['48006', '400*800', 'A2', 50, 1050]],
+  O2: [['18563', '800*800', 'DF', 22, 4500]],
+  O3: [['18563', '800*800', 'A2', 11, 4500]],
+  R1: [['18563', '800*800', 'A2', 1, 4500], ['18563', '800*800', 'DF', 2, 4500]],
+  R2: [['18563', '800*800', 'A2', 1, 4500], ['18563', '800*800', 'DF', 2, 4500], ['48006', '400*800', 'A2', 2, 1050], ['84300', '400*800', 'X2', 3, 1050]],
+}
+const yuan = c => '¥' + (c / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+function page() {
+  const isRet = S.self.startsWith('R'), lines = LINES[S.self]
+  const total = lines.reduce((s, l) => s + l[3] * l[4], 0), qty = lines.reduce((s, l) => s + l[3], 0)
+  return `<div class="sd-page">
+    <div class="demo-tools"><b>演示控制</b>
+      <span class="grp">本单：${Object.entries(DOCS).map(([k, no]) => `<button class="opt ${S.self === k ? 'on' : ''}" data-act="self" data-v="${k}">${no.slice(-13)}</button>`).join('')}</span>
+      <span class="grp">顺序：<button class="opt ${S.order === 'asc' ? 'on' : ''}" data-act="order" data-v="asc">从早到晚</button><button class="opt ${S.order === 'desc' ? 'on' : ''}" data-act="order" data-v="desc">从新到旧</button></span></div>
+    <nav class="sd-nav"><span class="sd-back" style="color:var(--fui-brand)">‹ 返回销售业务</span></nav>
+    <div class="sd-layout">
+      <aside class="sd-side">
+        <div class="sd-side-card"><div class="sd-side-item"><span class="sd-lbl">单据编号</span><span class="sd-side-no">${DOCS[S.self]}</span></div>
+          <div class="sd-side-item"><span class="sd-lbl">状态</span><span class="dot-st">已过账</span></div></div>
+      </aside>
+      <main class="sd-sheet">
+        <header class="sd-head"><div><div class="sd-crumb"><span>进销存</span><span>/</span><span>销售业务</span><span>/</span><span>${isRet ? '销售退货单' : '销售出库单'}</span></div>
+          <div class="sd-title"><h1>${DOCS[S.self]}</h1></div></div><div class="sd-actions"><button class="btn">打印</button></div></header>
+        <section class="sd-body"><div class="sd-grid">
+          <div class="sd-field"><label>客户</label><div class="sd-select-stub">段女士</div></div>
+          <div class="sd-field"><label>送货地址</label><div class="sd-select-stub">御景悦来4期栖鹭4栋2单元7-3</div></div>
+          <div class="sd-field"><label>日期</label><div class="sd-select-stub tnum">${S.self === 'R2' ? '2026/09/29' : '2026/09/23'}</div></div></div></section>
+        <div class="sd-table-scroll"><table class="sd-table"><colgroup><col style="width:40px"><col style="width:92px"><col><col style="width:76px"><col style="width:96px"><col style="width:100px"><col style="width:120px"></colgroup>
+          <thead><tr><th class="num">#</th><th>编号</th><th>规格</th><th>色号</th><th class="num">${isRet ? '退货数' : '出库量'}</th><th class="num">单价</th><th class="num">${isRet ? '退款' : '金额'}</th></tr></thead>
+          <tbody>${lines.map((l, i) => `<tr><td class="num muted">${i + 1}</td><td class="strong tnum">${l[0]}</td><td>${l[1]}</td><td><span class="sd-batch">${l[2]}</span></td><td class="num">${l[3]} 片</td><td class="num">${yuan(l[4])}</td><td class="num strong">${isRet ? '−' : ''}${yuan(l[3] * l[4])}</td></tr>`).join('')}</tbody></table></div>
+        <section class="sd-totals"><div><div class="sd-t-row"><span>行数</span><span class="val">${lines.length}</span></div><div class="sd-t-row"><span>数量合计</span><span class="val">${qty}</span></div></div>
+          <div><div class="sd-t-row is-grand"><span>${isRet ? '退款合计' : '金额合计'}</span><span class="val">${isRet ? '−' : ''}${yuan(total)}</span></div></div></section>
+        ${timeline()}
+      </main>
+    </div></div>`
+}
+
+function render() { document.getElementById('s1').innerHTML = page() }
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return
+  const act = b.dataset.act, v = b.dataset.v
+  if (act === 'self') S.self = v
+  else if (act === 'order') S.order = v
+  else if (act === 'all') S.all = true
+  render()
+})
+document.querySelectorAll('.pt-tab').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.pt-tab').forEach(x => x.classList.toggle('active', x === b))
+  document.querySelectorAll('.pt-screen').forEach(s => s.classList.toggle('active', s.id === b.dataset.screen))
+  render()
+})
+/* 无头截图用：?self=O1 ?order=desc ?all=1 */
+const q = new URLSearchParams(location.search)
+if (DOCS[q.get('self')]) S.self = q.get('self')
+if (q.get('order') === 'desc') S.order = 'desc'
+if (q.get('all') === '1') S.all = true
+render()
+</script>
+</body>
+</html>

@@ -2,8 +2,8 @@
 /**
  * 库存预警（「库存管理」的「库存预警」页签，M6）。原型见 specs/002-inventory/prototypes/stock-alerts.html。
  *
- * 四张卡片按原型 2 × 2 排：负库存｜DF 混池；呆滞｜预警规则。打开低库存后多一张「低库存」，
- * 规则卡片移到最下方通栏。每一行点进去都是出入库流水页。
+ * 两列排（2026-10-09 用户定）：左列是要处理的清单——负库存、呆滞、低库存（开启时才有）；
+ * 右列是 DF 混池和预警规则。规则不再通栏，免得占满整页。每一行点进去都是出入库流水页。
  *
  * 数据归父页面（StockView）：页签角标在没切过来时也要有数，所以由它统一取 /api/stock/alerts，
  * 这里只负责展示和改规则。规则改完点「保存规则」才生效——一次改几个阈值不会每改一格就刷一次列表；
@@ -223,271 +223,277 @@ defineExpose({ exportExcel })
     </div>
 
     <div v-else-if="alerts && rules && draft" class="sa-grid">
-      <!-- ── 负库存 ── -->
-      <section class="sa-card" :class="{ 'is-danger': negative.length > 0 }" aria-label="负库存">
-        <header class="sa-head">
-          <div>
-            <h3>负库存</h3>
-            <p>账上是负数，实物一定对不上 · 始终开启</p>
+      <!-- 左列：要处理的清单（负库存 → 呆滞 → 低库存）；右列：DF 占比 + 预警规则 -->
+      <div class="sa-col">
+        <!-- ── 负库存 ── -->
+        <section class="sa-card" :class="{ 'is-danger': negative.length > 0 }" aria-label="负库存">
+          <header class="sa-head">
+            <div>
+              <h3>负库存</h3>
+              <p>账上是负数，实物一定对不上 · 始终开启</p>
+            </div>
+            <span class="pill" :class="negative.length ? 'pill--danger' : 'pill--done'">{{ negative.length }} 项</span>
+          </header>
+          <template v-if="negative.length">
+            <div class="sa-scroll">
+              <table class="sk-table">
+                <thead>
+                  <tr><th>编号</th><th class="ctr">色号</th><th>仓库</th><th class="num">结存</th><th>最近出库</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in negative" :key="`${row.goodsId}-${row.colorCode}-${row.warehouseId}`" class="is-row" tabindex="0" @click="openCell(row)" @keydown.enter="openCell(row)">
+                    <td class="strong">{{ row.code }}</td>
+                    <td class="ctr"><span class="batch" :class="{ 'batch--df': row.colorCode === 'DF' }">{{ colorLabel(row.colorCode) }}</span></td>
+                    <td class="muted">{{ row.warehouseName }}</td>
+                    <td class="num strong is-danger">{{ qty(row.qty) }} <span class="muted sa-unit">{{ row.unit }}</span></td>
+                    <td class="muted tnum">
+                      <template v-if="row.lastOutDate">{{ shortDate(row.lastOutDate) }} <span class="sa-no">{{ row.lastOutOrderNo }}</span></template>
+                      <template v-else>—</template>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <footer class="sa-foot">成因只会是两种：超卖放行，或入库漏审。点一行看完整流水判断是哪一种</footer>
+          </template>
+          <div v-else class="sa-empty">
+            <FluentIcon name="checkmark-circle" :size="22" class="sa-ok" />
+            <strong>没有负库存</strong>
+            <span>当前负库存策略：{{ POLICY_TEXT[alerts.negativePolicy] }}</span>
           </div>
-          <span class="pill" :class="negative.length ? 'pill--danger' : 'pill--done'">{{ negative.length }} 项</span>
-        </header>
-        <template v-if="negative.length">
-          <div class="sa-scroll">
-            <table class="sk-table">
-              <thead>
-                <tr><th>编号</th><th class="ctr">色号</th><th>仓库</th><th class="num">结存</th><th>最近出库</th></tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in negative" :key="`${row.goodsId}-${row.colorCode}-${row.warehouseId}`" class="is-row" tabindex="0" @click="openCell(row)" @keydown.enter="openCell(row)">
-                  <td class="strong">{{ row.code }}</td>
-                  <td class="ctr"><span class="batch" :class="{ 'batch--df': row.colorCode === 'DF' }">{{ colorLabel(row.colorCode) }}</span></td>
-                  <td class="muted">{{ row.warehouseName }}</td>
-                  <td class="num strong is-danger">{{ qty(row.qty) }} <span class="muted sa-unit">{{ row.unit }}</span></td>
-                  <td class="muted tnum">
-                    <template v-if="row.lastOutDate">{{ shortDate(row.lastOutDate) }} <span class="sa-no">{{ row.lastOutOrderNo }}</span></template>
-                    <template v-else>—</template>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <footer class="sa-foot">成因只会是两种：超卖放行，或入库漏审。点一行看完整流水判断是哪一种</footer>
-        </template>
-        <div v-else class="sa-empty">
-          <FluentIcon name="checkmark-circle" :size="22" class="sa-ok" />
-          <strong>没有负库存</strong>
-          <span>当前负库存策略：{{ POLICY_TEXT[alerts.negativePolicy] }}</span>
-        </div>
-      </section>
+        </section>
 
-      <!-- ── DF 混池 ── -->
-      <section v-if="df" class="sa-card" :class="{ 'is-warn': df.over }" :aria-label="`${dfLabel} 占比`">
-        <header class="sa-head">
-          <div>
-            <h3>{{ dfLabel }} 占比</h3>
-            <p>过高说明入库时没选批次，批次管理名存实亡</p>
-          </div>
-          <span v-if="!rules.dfEnabled" class="pill pill--draft pill--plain">已关闭</span>
-          <span v-else class="pill" :class="df.over ? 'pill--pending' : 'pill--done'">{{ df.over ? '超过阈值' : '正常' }}</span>
-        </header>
-        <div class="sa-body">
-          <div class="sa-ratio">
-            <span class="sa-ratio-big" :class="{ 'is-warn': df.over }">{{ (df.ratio * 100).toFixed(1) }}%</span>
-            <span class="sa-ratio-sub">结存数量里 {{ dfLabel }}（未指定色号）的占比（按绝对值）<template v-if="rules.dfEnabled"> · 阈值 {{ rules.dfThresholdPct }}%</template></span>
-          </div>
-          <div class="sa-meter">
-            <i :class="{ 'is-warn': df.over }" :style="{ width: `${Math.min(100, df.ratio * 100)}%` }"></i>
-            <span v-if="rules.dfEnabled" class="sa-mark" :style="{ left: `${rules.dfThresholdPct}%` }"><span>{{ rules.dfThresholdPct }}%</span></span>
-          </div>
-          <table class="sk-table sa-plain">
-            <thead><tr><th>口径</th><th class="num">{{ dfLabel }}</th><th class="num">实批次</th><th class="num">{{ dfLabel }} 占比</th></tr></thead>
-            <tbody>
-              <tr v-for="row in dfRows" :key="row.label">
-                <td>{{ row.label }}</td>
-                <td class="num">{{ qty(row.df) }}</td>
-                <td class="num">{{ qty(row.batch) }}</td>
-                <td class="num muted">{{ share(row.df, row.batch) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <footer class="sa-foot">{{ dfLabel }} 是给「确实没有色号」的货兜底的，不是为了省事。这是运营纪律问题，系统只能让它可见</footer>
-      </section>
-
-      <!-- ── 呆滞 ── -->
-      <section class="sa-card" :class="{ 'is-warn': rules.staleEnabled && stale.length > 0 }" aria-label="呆滞库存">
-        <header class="sa-head">
-          <div>
-            <h3>呆滞库存</h3>
-            <p>结存大于 0、超过 {{ rules.staleDays }} 天没有销售出库</p>
-          </div>
-          <span v-if="!rules.staleEnabled" class="pill pill--draft pill--plain">已关闭</span>
-          <span v-else class="pill" :class="stale.length ? 'pill--pending' : 'pill--done'">
-            {{ stale.length }} 项<template v-if="showStaleValue && stale.length"> · {{ yuan(alerts.stale.valueCents ?? 0) }}</template>
-          </span>
-        </header>
-        <div v-if="!rules.staleEnabled" class="sa-empty">
-          <strong>呆滞预警已关闭</strong>
-          <span>在下方「预警规则」里打开</span>
-        </div>
-        <template v-else-if="stale.length">
-          <div class="sa-scroll">
-            <table class="sk-table">
-              <thead>
-                <tr>
-                  <th>编号</th><th class="ctr">色号</th><th>规格</th><th class="num">结存</th>
-                  <th
-                    v-if="showStaleValue" class="num sa-sort" :class="{ on: staleSort === 'value' }"
-                    title="按占用资金排序" @click="staleSort = 'value'"
-                  >占用资金<template v-if="staleSort === 'value'"> ↓</template></th>
-                  <th class="num sa-sort" :class="{ on: staleSort === 'days' }" title="按停滞天数排序" @click="staleSort = 'days'">
-                    停滞天数<template v-if="staleSort === 'days'"> ↓</template>
-                  </th>
-                  <th>起算</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in staleRows" :key="`${row.goodsId}-${row.colorCode}-${row.warehouseId}`" class="is-row" tabindex="0" @click="openCell(row)" @keydown.enter="openCell(row)">
-                  <td class="strong">{{ row.code }}</td>
-                  <td class="ctr"><span class="batch" :class="{ 'batch--df': row.colorCode === 'DF' }">{{ colorLabel(row.colorCode) }}</span></td>
-                  <td>{{ row.spec }}</td>
-                  <td class="num">{{ qty(row.qty) }} <span class="muted sa-unit">{{ row.unit }}</span></td>
-                  <td v-if="showStaleValue" class="num" :class="{ muted: row.valueCents == null }" :title="row.valueCents == null ? '找不到入库成本（多为期初建账的货）' : undefined">
-                    {{ row.valueCents == null ? '—' : yuan(row.valueCents) }}
-                  </td>
-                  <td class="num" :class="row.idleDays >= rules.staleDays * 1.5 ? 'is-danger' : 'sa-warn'">{{ row.idleDays }} 天</td>
-                  <td class="muted">{{ row.lastSaleDate ? `最近卖出 ${shortDate(row.lastSaleDate)}` : `从没卖过 · 入库 ${shortDate(row.firstDate)}` }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <footer class="sa-foot">
-            <span>
-              <template v-if="showStaleValue">
-                占用资金 = 结存 × 批次加权平均入库成本<template v-if="alerts.stale.costMissingRows"> · {{ alerts.stale.costMissingRows }} 项找不到成本，没算进去</template>
-              </template>
-              <template v-else>占用资金需要「审核采购入库」权限才能看</template>
+        <!-- ── 呆滞 ── -->
+        <section class="sa-card" :class="{ 'is-warn': rules.staleEnabled && stale.length > 0 }" aria-label="呆滞库存">
+          <header class="sa-head">
+            <div>
+              <h3>呆滞库存</h3>
+              <p>结存大于 0、超过 {{ rules.staleDays }} 天没有销售出库</p>
+            </div>
+            <span v-if="!rules.staleEnabled" class="pill pill--draft pill--plain">已关闭</span>
+            <span v-else class="pill" :class="stale.length ? 'pill--pending' : 'pill--done'">
+              {{ stale.length }} 项<template v-if="showStaleValue && stale.length"> · {{ yuan(alerts.stale.valueCents ?? 0) }}</template>
             </span>
-            <button type="button" class="sk-link" @click="emit('showStale')">在台账中查看 →</button>
-          </footer>
-        </template>
-        <div v-else class="sa-empty">
-          <FluentIcon name="checkmark-circle" :size="22" class="sa-ok" />
-          <strong>没有呆滞库存</strong>
-          <span>有结存的批次在 {{ rules.staleDays }} 天内都卖出过，或入库还不到 {{ rules.staleDays }} 天</span>
-        </div>
-      </section>
-
-      <!-- ── 低库存（开启时才有） ── -->
-      <section v-if="rules.lowStockEnabled" class="sa-card" :class="{ 'is-warn': lowStock.length > 0 }" aria-label="低库存">
-        <header class="sa-head">
-          <div>
-            <h3>低库存</h3>
-            <p>近 {{ rules.lowStockSalesDays }} 天卖过、编号合计结存低于 {{ qty(rules.lowStockQty) }}（按各自单位）</p>
+          </header>
+          <div v-if="!rules.staleEnabled" class="sa-empty">
+            <strong>呆滞预警已关闭</strong>
+            <span>在右侧「预警规则」里打开</span>
           </div>
-          <span class="pill" :class="lowStock.length ? 'pill--pending' : 'pill--done'">{{ lowStock.length }} 个编号</span>
-        </header>
-        <template v-if="lowStock.length">
-          <div class="sa-scroll">
-            <table class="sk-table">
-              <thead><tr><th>编号</th><th>规格</th><th class="num">结存</th><th>单位</th><th>最近卖出</th></tr></thead>
+          <template v-else-if="stale.length">
+            <div class="sa-scroll">
+              <table class="sk-table">
+                <thead>
+                  <tr>
+                    <th>编号</th><th class="ctr">色号</th><th>规格</th><th class="num">结存</th>
+                    <th
+                      v-if="showStaleValue" class="num sa-sort" :class="{ on: staleSort === 'value' }"
+                      title="按占用资金排序" @click="staleSort = 'value'"
+                    >占用资金<template v-if="staleSort === 'value'"> ↓</template></th>
+                    <th class="num sa-sort" :class="{ on: staleSort === 'days' }" title="按停滞天数排序" @click="staleSort = 'days'">
+                      停滞天数<template v-if="staleSort === 'days'"> ↓</template>
+                    </th>
+                    <th>起算</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in staleRows" :key="`${row.goodsId}-${row.colorCode}-${row.warehouseId}`" class="is-row" tabindex="0" @click="openCell(row)" @keydown.enter="openCell(row)">
+                    <td class="strong">{{ row.code }}</td>
+                    <td class="ctr"><span class="batch" :class="{ 'batch--df': row.colorCode === 'DF' }">{{ colorLabel(row.colorCode) }}</span></td>
+                    <td>{{ row.spec }}</td>
+                    <td class="num">{{ qty(row.qty) }} <span class="muted sa-unit">{{ row.unit }}</span></td>
+                    <td v-if="showStaleValue" class="num" :class="{ muted: row.valueCents == null }" :title="row.valueCents == null ? '找不到入库成本（多为期初建账的货）' : undefined">
+                      {{ row.valueCents == null ? '—' : yuan(row.valueCents) }}
+                    </td>
+                    <td class="num" :class="row.idleDays >= rules.staleDays * 1.5 ? 'is-danger' : 'sa-warn'">{{ row.idleDays }} 天</td>
+                    <td class="muted">{{ row.lastSaleDate ? `最近卖出 ${shortDate(row.lastSaleDate)}` : `从没卖过 · 入库 ${shortDate(row.firstDate)}` }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <footer class="sa-foot">
+              <span>
+                <template v-if="showStaleValue">
+                  占用资金 = 结存 × 批次加权平均入库成本<template v-if="alerts.stale.costMissingRows"> · {{ alerts.stale.costMissingRows }} 项找不到成本，没算进去</template>
+                </template>
+                <template v-else>占用资金需要「审核采购入库」权限才能看</template>
+              </span>
+              <button type="button" class="sk-link" @click="emit('showStale')">在台账中查看 →</button>
+            </footer>
+          </template>
+          <div v-else class="sa-empty">
+            <FluentIcon name="checkmark-circle" :size="22" class="sa-ok" />
+            <strong>没有呆滞库存</strong>
+            <span>有结存的批次在 {{ rules.staleDays }} 天内都卖出过，或入库还不到 {{ rules.staleDays }} 天</span>
+          </div>
+        </section>
+
+        <!-- ── 低库存（开启时才有） ── -->
+        <section v-if="rules.lowStockEnabled" class="sa-card" :class="{ 'is-warn': lowStock.length > 0 }" aria-label="低库存">
+          <header class="sa-head">
+            <div>
+              <h3>低库存</h3>
+              <p>近 {{ rules.lowStockSalesDays }} 天卖过、编号合计结存低于 {{ qty(rules.lowStockQty) }}（按各自单位）</p>
+            </div>
+            <span class="pill" :class="lowStock.length ? 'pill--pending' : 'pill--done'">{{ lowStock.length }} 个编号</span>
+          </header>
+          <template v-if="lowStock.length">
+            <div class="sa-scroll">
+              <table class="sk-table">
+                <thead><tr><th>编号</th><th>规格</th><th class="num">结存</th><th>单位</th><th>最近卖出</th></tr></thead>
+                <tbody>
+                  <tr v-for="row in lowStock" :key="row.goodsId" class="is-row" tabindex="0" @click="openGoods(row.goodsId, row.code)" @keydown.enter="openGoods(row.goodsId, row.code)">
+                    <td class="strong">{{ row.code }}</td>
+                    <td>{{ row.spec }}</td>
+                    <td class="num strong" :class="row.qty <= 0 ? 'is-danger' : 'sa-warn'">{{ qty(row.qty) }}</td>
+                    <td class="muted">{{ row.unit }}</td>
+                    <td class="muted tnum">{{ shortDate(row.lastSaleDate) }}（{{ daysAgo(row.lastSaleDate) }}）</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <footer class="sa-foot">结存 0 的是已经卖空的；很久没卖的编号不列，免得不会再进货的老款把真正要补的淹掉</footer>
+          </template>
+          <div v-else class="sa-empty">
+            <FluentIcon name="checkmark-circle" :size="22" class="sa-ok" />
+            <strong>没有低库存的编号</strong>
+          </div>
+        </section>
+
+      </div>
+
+      <div class="sa-col">
+        <!-- ── DF 混池 ── -->
+        <section v-if="df" class="sa-card" :class="{ 'is-warn': df.over }" :aria-label="`${dfLabel} 占比`">
+          <header class="sa-head">
+            <div>
+              <h3>{{ dfLabel }} 占比</h3>
+              <p>过高说明入库时没选批次，批次管理名存实亡</p>
+            </div>
+            <span v-if="!rules.dfEnabled" class="pill pill--draft pill--plain">已关闭</span>
+            <span v-else class="pill" :class="df.over ? 'pill--pending' : 'pill--done'">{{ df.over ? '超过阈值' : '正常' }}</span>
+          </header>
+          <div class="sa-body">
+            <div class="sa-ratio">
+              <span class="sa-ratio-big" :class="{ 'is-warn': df.over }">{{ (df.ratio * 100).toFixed(1) }}%</span>
+              <span class="sa-ratio-sub">结存数量里 {{ dfLabel }}（未指定色号）的占比（按绝对值）<template v-if="rules.dfEnabled"> · 阈值 {{ rules.dfThresholdPct }}%</template></span>
+            </div>
+            <div class="sa-meter">
+              <i :class="{ 'is-warn': df.over }" :style="{ width: `${Math.min(100, df.ratio * 100)}%` }"></i>
+              <span v-if="rules.dfEnabled" class="sa-mark" :style="{ left: `${rules.dfThresholdPct}%` }"><span>{{ rules.dfThresholdPct }}%</span></span>
+            </div>
+            <table class="sk-table sa-plain">
+              <thead><tr><th>口径</th><th class="num">{{ dfLabel }}</th><th class="num">实批次</th><th class="num">{{ dfLabel }} 占比</th></tr></thead>
               <tbody>
-                <tr v-for="row in lowStock" :key="row.goodsId" class="is-row" tabindex="0" @click="openGoods(row.goodsId, row.code)" @keydown.enter="openGoods(row.goodsId, row.code)">
-                  <td class="strong">{{ row.code }}</td>
-                  <td>{{ row.spec }}</td>
-                  <td class="num strong" :class="row.qty <= 0 ? 'is-danger' : 'sa-warn'">{{ qty(row.qty) }}</td>
-                  <td class="muted">{{ row.unit }}</td>
-                  <td class="muted tnum">{{ shortDate(row.lastSaleDate) }}（{{ daysAgo(row.lastSaleDate) }}）</td>
+                <tr v-for="row in dfRows" :key="row.label">
+                  <td>{{ row.label }}</td>
+                  <td class="num">{{ qty(row.df) }}</td>
+                  <td class="num">{{ qty(row.batch) }}</td>
+                  <td class="num muted">{{ share(row.df, row.batch) }}</td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <footer class="sa-foot">结存 0 的是已经卖空的；很久没卖的编号不列，免得不会再进货的老款把真正要补的淹掉</footer>
-        </template>
-        <div v-else class="sa-empty">
-          <FluentIcon name="checkmark-circle" :size="22" class="sa-ok" />
-          <strong>没有低库存的编号</strong>
-        </div>
-      </section>
+          <footer class="sa-foot">{{ dfLabel }} 是给「确实没有色号」的货兜底的，不是为了省事。这是运营纪律问题，系统只能让它可见</footer>
+        </section>
 
-      <!-- ── 预警规则 ── -->
-      <section class="sa-card" :class="{ 'is-wide': rules.lowStockEnabled }" aria-label="预警规则">
-        <header class="sa-head">
-          <div>
-            <h3>预警规则</h3>
-            <p>全局生效，不分仓库、不分客户</p>
-          </div>
-          <span v-if="!isAdmin" class="sa-lock">只有管理员能改</span>
-        </header>
-        <div class="sa-rules" :class="{ 'is-two-col': rules.lowStockEnabled }">
-          <div class="sa-rule">
-            <button type="button" class="sa-switch on" disabled title="始终开启" aria-label="负库存提醒始终开启"></button>
-            <div class="sa-rule-title">负库存：出现即提醒 <span class="sa-lock">始终开启</span></div>
-            <div class="sa-rule-desc">不设阈值。负数说明账实已经对不上，不能关掉。</div>
-            <div class="sa-policy">
-              <span class="sa-policy-label">出库时</span>
-              <div class="sa-seg" role="radiogroup" aria-label="负库存策略">
-                <button
-                  v-for="option in POLICY_OPTIONS" :key="option.value"
-                  type="button" role="radio" :aria-checked="draftPolicy === option.value"
-                  :class="{ on: draftPolicy === option.value }" :disabled="!isAdmin"
-                  @click="draftPolicy = option.value"
-                >{{ POLICY_TEXT[option.value] }}</button>
+        <!-- ── 预警规则 ── -->
+        <section class="sa-card" aria-label="预警规则">
+          <header class="sa-head">
+            <div>
+              <h3>预警规则</h3>
+              <p>全局生效，不分仓库、不分客户</p>
+            </div>
+            <span v-if="!isAdmin" class="sa-lock">只有管理员能改</span>
+          </header>
+          <div class="sa-rules">
+            <div class="sa-rule">
+              <button type="button" class="sa-switch on" disabled title="始终开启" aria-label="负库存提醒始终开启"></button>
+              <div class="sa-rule-title">负库存：出现即提醒 <span class="sa-lock">始终开启</span></div>
+              <div class="sa-rule-desc">不设阈值。负数说明账实已经对不上，不能关掉。</div>
+              <div class="sa-policy">
+                <span class="sa-policy-label">出库时</span>
+                <div class="sa-seg" role="radiogroup" aria-label="负库存策略">
+                  <button
+                    v-for="option in POLICY_OPTIONS" :key="option.value"
+                    type="button" role="radio" :aria-checked="draftPolicy === option.value"
+                    :class="{ on: draftPolicy === option.value }" :disabled="!isAdmin"
+                    @click="draftPolicy = option.value"
+                  >{{ POLICY_TEXT[option.value] }}</button>
+                </div>
+              </div>
+              <div class="sa-rule-desc">
+                {{ policyDesc }}。全局生效，销售出库、采购退货、红冲入库单都受它管；只拦出库，不修正已经为负的结存。
               </div>
             </div>
-            <div class="sa-rule-desc">
-              {{ policyDesc }}。全局生效，销售出库、采购退货、红冲入库单都受它管；只拦出库，不修正已经为负的结存。
+            <div class="sa-rule" :class="{ 'is-off': !draft.dfEnabled }">
+              <button
+                type="button" class="sa-switch" :class="{ on: draft.dfEnabled }" :disabled="!isAdmin"
+                :aria-pressed="draft.dfEnabled" :aria-label="`${dfLabel} 占比提醒`"
+                @click="draft.dfEnabled = !draft.dfEnabled"
+              ></button>
+              <div class="sa-rule-title">
+                {{ dfLabel }} 占比超过
+                <input class="sk-input sa-num" inputmode="numeric" :disabled="!isAdmin" :value="draft.dfThresholdPct" @change="setNumber('dfThresholdPct', ($event.target as HTMLInputElement).value)">
+                <span class="sa-unit-text">%</span>
+              </div>
+              <div class="sa-rule-desc">按结存数量算。超过时卡片和页头标黄（不计入页签角标）。</div>
+            </div>
+            <div class="sa-rule" :class="{ 'is-off': !draft.staleEnabled }">
+              <button
+                type="button" class="sa-switch" :class="{ on: draft.staleEnabled }" :disabled="!isAdmin"
+                :aria-pressed="draft.staleEnabled" aria-label="呆滞提醒"
+                @click="draft.staleEnabled = !draft.staleEnabled"
+              ></button>
+              <div class="sa-rule-title">
+                呆滞：超过
+                <input class="sk-input sa-num" inputmode="numeric" :disabled="!isAdmin" :value="draft.staleDays" @change="setNumber('staleDays', ($event.target as HTMLInputElement).value)">
+                <span class="sa-unit-text">天没有销售出库</span>
+              </div>
+              <div class="sa-rule-desc">从最近一次销售出库算起；从没卖过的，从这批货第一次入库算起。采购退货、盘亏不算「卖得动」。</div>
+            </div>
+            <div class="sa-rule" :class="{ 'is-off': !draft.lowStockEnabled }">
+              <button
+                type="button" class="sa-switch" :class="{ on: draft.lowStockEnabled }" :disabled="!isAdmin"
+                :aria-pressed="draft.lowStockEnabled" aria-label="低库存提醒"
+                @click="draft.lowStockEnabled = !draft.lowStockEnabled"
+              ></button>
+              <div class="sa-rule-title">
+                低库存：近
+                <input class="sk-input sa-num" inputmode="numeric" :disabled="!isAdmin" :value="draft.lowStockSalesDays" @change="setNumber('lowStockSalesDays', ($event.target as HTMLInputElement).value)">
+                <span class="sa-unit-text">天卖过、结存低于</span>
+                <input class="sk-input sa-num" inputmode="decimal" :disabled="!isAdmin" :value="draft.lowStockQty" @change="setNumber('lowStockQty', ($event.target as HTMLInputElement).value)">
+              </div>
+              <div class="sa-rule-desc">按编号合计、各自的单位。默认关闭：几千个档案里只有几百个动过，全开会被无意义的提醒淹掉。</div>
+            </div>
+            <div class="sa-rule">
+              <span class="sa-rule-icon" aria-hidden="true"><FluentIcon name="tag" :size="16" /></span>
+              <div class="sa-rule-title">
+                未指定色号显示为
+                <input
+                  class="sk-input sa-text" maxlength="12" :disabled="!isAdmin" :value="draft.dfLabel"
+                  aria-label="未指定色号的显示名称"
+                  @change="setDfLabel(($event.target as HTMLInputElement).value)"
+                >
+              </div>
+              <div class="sa-rule-desc">
+                库里仍存 DF，只改界面、打印、导出上显示的名字；录入时填这个名字等于不填色号。
+                不能和已有的色号重名，想恢复原样就填 DF。
+              </div>
             </div>
           </div>
-          <div class="sa-rule" :class="{ 'is-off': !draft.dfEnabled }">
-            <button
-              type="button" class="sa-switch" :class="{ on: draft.dfEnabled }" :disabled="!isAdmin"
-              :aria-pressed="draft.dfEnabled" :aria-label="`${dfLabel} 占比提醒`"
-              @click="draft.dfEnabled = !draft.dfEnabled"
-            ></button>
-            <div class="sa-rule-title">
-              {{ dfLabel }} 占比超过
-              <input class="sk-input sa-num" inputmode="numeric" :disabled="!isAdmin" :value="draft.dfThresholdPct" @change="setNumber('dfThresholdPct', ($event.target as HTMLInputElement).value)">
-              <span class="sa-unit-text">%</span>
-            </div>
-            <div class="sa-rule-desc">按结存数量算。超过时卡片和页头标黄（不计入页签角标）。</div>
-          </div>
-          <div class="sa-rule" :class="{ 'is-off': !draft.staleEnabled }">
-            <button
-              type="button" class="sa-switch" :class="{ on: draft.staleEnabled }" :disabled="!isAdmin"
-              :aria-pressed="draft.staleEnabled" aria-label="呆滞提醒"
-              @click="draft.staleEnabled = !draft.staleEnabled"
-            ></button>
-            <div class="sa-rule-title">
-              呆滞：超过
-              <input class="sk-input sa-num" inputmode="numeric" :disabled="!isAdmin" :value="draft.staleDays" @change="setNumber('staleDays', ($event.target as HTMLInputElement).value)">
-              <span class="sa-unit-text">天没有销售出库</span>
-            </div>
-            <div class="sa-rule-desc">从最近一次销售出库算起；从没卖过的，从这批货第一次入库算起。采购退货、盘亏不算「卖得动」。</div>
-          </div>
-          <div class="sa-rule" :class="{ 'is-off': !draft.lowStockEnabled }">
-            <button
-              type="button" class="sa-switch" :class="{ on: draft.lowStockEnabled }" :disabled="!isAdmin"
-              :aria-pressed="draft.lowStockEnabled" aria-label="低库存提醒"
-              @click="draft.lowStockEnabled = !draft.lowStockEnabled"
-            ></button>
-            <div class="sa-rule-title">
-              低库存：近
-              <input class="sk-input sa-num" inputmode="numeric" :disabled="!isAdmin" :value="draft.lowStockSalesDays" @change="setNumber('lowStockSalesDays', ($event.target as HTMLInputElement).value)">
-              <span class="sa-unit-text">天卖过、结存低于</span>
-              <input class="sk-input sa-num" inputmode="decimal" :disabled="!isAdmin" :value="draft.lowStockQty" @change="setNumber('lowStockQty', ($event.target as HTMLInputElement).value)">
-            </div>
-            <div class="sa-rule-desc">按编号合计、各自的单位。默认关闭：几千个档案里只有几百个动过，全开会被无意义的提醒淹掉。</div>
-          </div>
-          <div class="sa-rule">
-            <span class="sa-rule-icon" aria-hidden="true"><FluentIcon name="tag" :size="16" /></span>
-            <div class="sa-rule-title">
-              未指定色号显示为
-              <input
-                class="sk-input sa-text" maxlength="12" :disabled="!isAdmin" :value="draft.dfLabel"
-                aria-label="未指定色号的显示名称"
-                @change="setDfLabel(($event.target as HTMLInputElement).value)"
-              >
-            </div>
-            <div class="sa-rule-desc">
-              库里仍存 DF，只改界面、打印、导出上显示的名字；录入时填这个名字等于不填色号。
-              不能和已有的色号重名，想恢复原样就填 DF。
-            </div>
-          </div>
-        </div>
-        <footer v-if="isAdmin" class="sa-rules-foot">
-          <span class="sa-hint">
-            <span v-if="dirty" class="sa-dirty">有未保存的修改</span>
-            <template v-else>改完点保存才生效</template>
-          </span>
-          <Button size="small" severity="secondary" outlined :disabled="!dirty || saving" @click="undoRules">撤销</Button>
-          <Button size="small" class="fui-btn-primary" :disabled="!dirty || saving" @click="saveRules">
-            <FluentIcon v-if="saving" name="sync" :size="14" class="spin" />
-            <span>保存规则</span>
-          </Button>
-        </footer>
-      </section>
+          <footer v-if="isAdmin" class="sa-rules-foot">
+            <span class="sa-hint">
+              <span v-if="dirty" class="sa-dirty">有未保存的修改</span>
+              <template v-else>改完点保存才生效</template>
+            </span>
+            <Button size="small" severity="secondary" outlined :disabled="!dirty || saving" @click="undoRules">撤销</Button>
+            <Button size="small" class="fui-btn-primary" :disabled="!dirty || saving" @click="saveRules">
+              <FluentIcon v-if="saving" name="sync" :size="14" class="spin" />
+              <span>保存规则</span>
+            </Button>
+          </footer>
+        </section>
+      </div>
     </div>
   </div>
 </template>
@@ -496,13 +502,13 @@ defineExpose({ exportExcel })
 <style scoped>
 .sa-pane { flex: 1; min-height: 0; overflow: auto; margin: 0 -20px -20px; padding: 0 20px 20px; }
 .sa-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.sa-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
 .sa-card {
   display: flex; flex-direction: column; overflow: hidden;
   background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
 }
-.sa-card.is-wide { grid-column: 1 / -1; }
 .sa-card.is-danger { border-color: var(--fui-danger-stroke); }
 .sa-card.is-warn { border-color: var(--fui-warning-stroke); }
 .sa-head {
@@ -550,12 +556,11 @@ defineExpose({ exportExcel })
 .sa-plain tbody tr:hover { background: none; }
 
 /* 规则 */
-.sa-rules.is-two-col { display: grid; grid-template-columns: 1fr 1fr; }
 .sa-rule {
   display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 4px 12px; align-items: start;
   padding: 12px 16px; border-bottom: 1px solid var(--fui-stroke-subtle);
 }
-.sa-rules:not(.is-two-col) .sa-rule:last-child { border-bottom: none; }
+.sa-rule:last-child { border-bottom: none; }
 .sa-rule-title {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: 28px;
   font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1);
@@ -606,6 +611,6 @@ defineExpose({ exportExcel })
 .sa-dirty { color: var(--fui-warning-fg); font-weight: 600; }
 
 @media (max-width: 1100px) {
-  .sa-grid, .sa-rules.is-two-col { grid-template-columns: minmax(0, 1fr); }
+  .sa-grid { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

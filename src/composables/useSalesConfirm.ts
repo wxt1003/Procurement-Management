@@ -24,6 +24,8 @@ export interface SalesConfirmPayload {
   note?: string
   acceptLabel: string
   rejectLabel: string
+  /** 有它时主按钮变成 SplitButton，这里是收进下拉菜单的次要动作（如「不保存离开」） */
+  menuAction?: { label: string; onClick: () => void }
 }
 
 export interface SalesConfirmOptions extends Partial<Omit<SalesConfirmPayload, 'header'>> {
@@ -50,6 +52,7 @@ export function useSalesConfirm() {
       note: options.note,
       acceptLabel: options.acceptLabel,
       rejectLabel: options.rejectLabel ?? '取消',
+      menuAction: options.menuAction,
     }
     confirm.require({
       group: SALES_CONFIRM_GROUP,
@@ -61,9 +64,26 @@ export function useSalesConfirm() {
     } as SalesConfirmation)
   }
 
-  /** 未保存离开：出库单、退货单共用同一套说法 */
-  function askDiscard(): Promise<boolean> {
+  /**
+   * 未保存离开：出库单、退货单共用同一套说法。
+   * 传了 onSave：主按钮「保存并离开」，「不保存离开」收进下拉菜单；保存失败（校验没过等）就留在本页。
+   */
+  function askDiscard(onSave?: () => Promise<boolean>): Promise<boolean> {
     return new Promise(resolve => {
+      if (onSave) {
+        ask({
+          header: '有未保存的修改',
+          tone: 'danger',
+          body: '离开前可以先保存草稿；不保存的话，这张单据上还没保存的修改会丢失。',
+          acceptLabel: '保存并离开',
+          rejectLabel: '继续编辑',
+          menuAction: { label: '不保存离开', onClick: () => resolve(true) },
+          onAccept: () => { onSave().then(resolve, () => resolve(false)) },
+          onReject: () => resolve(false),
+          onHide: () => resolve(false),
+        })
+        return
+      }
       ask({
         header: '有未保存的修改',
         tone: 'danger',

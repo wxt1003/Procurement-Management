@@ -31,6 +31,7 @@ import {
 import {
   normalizeDepositStatus,
 } from './deposit'
+import { recordSalesDebtEvent } from '../salesEvents'
 
 export const ACCOUNT_ENTRY_DEBT_SOURCE = 'ACCOUNT_ENTRY'
 export const ACCOUNT_PAYMENT_REMINDER_SOURCE = 'ACCOUNT_PAYMENT_REMINDER'
@@ -477,7 +478,8 @@ export function updateDebtLedger(db: AppDatabase, id: number, data: DebtLedgerIn
   return getDebtLedger(db, id)
 }
 
-export function createDebtTransaction(db: AppDatabase, data: DebtTransactionInput) {
+/** operatorId：流水单号对得上销售单时记进单据履历（sales_order_events），谁记的欠款 */
+export function createDebtTransaction(db: AppDatabase, data: DebtTransactionInput, operatorId?: number) {
   const createTx = db.transaction((input: DebtTransactionInput) => {
     const clean = normalizeDebtTransactionInput(input)
     const ledger = db.prepare('SELECT id, status FROM debt_ledgers WHERE id = ?').get(clean.ledgerId) as { status: string } | undefined
@@ -558,6 +560,9 @@ export function createDebtTransaction(db: AppDatabase, data: DebtTransactionInpu
       `).run(clean.sourceType, clean.sourceKey, Number(result.lastInsertRowid))
     }
     recomputeDebtLedger(db, clean.ledgerId)
+    recordSalesDebtEvent(db, 'DEBT_ADD', {
+      id: Number(result.lastInsertRowid), orderNo: clean.orderNo, ledgerId: clean.ledgerId, amountCents: clean.amountCents,
+    }, operatorId)
     writeLog(db, `新增欠款流水：账本 ID ${clean.ledgerId}`, 'other')
     const row = getDebtTransactionRow(db, Number(result.lastInsertRowid))
     return rowToDebtTx(row)
@@ -565,7 +570,7 @@ export function createDebtTransaction(db: AppDatabase, data: DebtTransactionInpu
   return createTx(data)
 }
 
-export function updateDebtTransaction(db: AppDatabase, txId: number | string, data: DebtTransactionInput) {
+export function updateDebtTransaction(db: AppDatabase, txId: number | string, data: DebtTransactionInput, operatorId?: number) {
   const updateTx = db.transaction((rawTxId: number | string, input: DebtTransactionInput) => {
     const id = Number(rawTxId)
     const before = db.prepare("SELECT * FROM debt_transactions WHERE id = ? AND COALESCE(deleted_at, '') = ''").get(id) as Record<string, unknown> | undefined
@@ -623,6 +628,15 @@ export function updateDebtTransaction(db: AppDatabase, txId: number | string, da
     const beforeLedgerId = Number(before.ledger_id)
     recomputeDebtLedger(db, beforeLedgerId)
     if (beforeLedgerId !== clean.ledgerId) recomputeDebtLedger(db, clean.ledgerId)
+    // 记在改后的账本上；挪到了别的地址的，原地址也记一条（这笔流水从它那里移走了）
+    recordSalesDebtEvent(db, 'DEBT_EDIT', {
+      id, orderNo: clean.orderNo, ledgerId: clean.ledgerId, amountCents: clean.amountCents,
+    }, operatorId)
+    if (beforeLedgerId !== clean.ledgerId) {
+      recordSalesDebtEvent(db, 'DEBT_EDIT', {
+        id, orderNo: before.order_no, ledgerId: beforeLedgerId, amountCents: clean.amountCents,
+      }, operatorId)
+    }
     writeLog(db, `更新欠款流水：ID ${id}`, 'other')
     const row = getDebtTransactionRow(db, id)
     return rowToDebtTx(row)
@@ -630,7 +644,7 @@ export function updateDebtTransaction(db: AppDatabase, txId: number | string, da
   return updateTx(txId, data)
 }
 
-export function deleteDebtTransaction(db: AppDatabase, ledgerId: number, txId: number | string) {
+export function deleteDebtTransaction(db: AppDatabase, ledgerId: number, txId: number | string, operatorId?: number) {
   const deleteTx = db.transaction((rawLedgerId: number, rawTxId: number | string) => {
     const id = Number(rawTxId)
     const before = db.prepare("SELECT * FROM debt_transactions WHERE id = ? AND ledger_id = ? AND COALESCE(deleted_at, '') = ''").get(id, rawLedgerId) as Record<string, unknown> | undefined
@@ -644,6 +658,9 @@ export function deleteDebtTransaction(db: AppDatabase, ledgerId: number, txId: n
     if (depositId) releaseDepositFromDebtTransaction(db, depositId)
     db.prepare("UPDATE debt_transactions SET deleted_at = ? WHERE id = ? AND COALESCE(deleted_at, '') = ''").run(nowLocal(), id)
     recomputeDebtLedger(db, rawLedgerId)
+    recordSalesDebtEvent(db, 'DEBT_DELETE', {
+      id, orderNo: before.order_no, ledgerId: rawLedgerId, amountCents: Number(before.amount_cents ?? 0),
+    }, operatorId)
     writeLog(db, `删除欠款流水：ID ${id}`, 'other')
     return { depositId: depositId ?? null }
   })

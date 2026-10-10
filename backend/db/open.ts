@@ -52,6 +52,7 @@ import {
   migrateSpecProfileUnits,
   migrateSupplierTypeValues,
   seedAccountDayRevisions,
+  upgradeSalesOrderEventsTable,
 } from './migrations'
 import {
   seedDefaultLookupData,
@@ -242,6 +243,7 @@ export function runApiMigrations(
   backfillSalesOrderPayments(db)
   backfillSalesItemCosts(db)
   backfillVoidOrderNos(db)
+  upgradeSalesOrderEventsTable(db)
   releaseRejectedPurchaseRecords(db)
   migrateSpecProfileUnits(db)
   assertDebtDepositUniqueness(db)

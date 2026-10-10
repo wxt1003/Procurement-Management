@@ -12,14 +12,14 @@ import {
 } from '../services/settingsService'
 import { isSystemAdmin } from '../services/authSession'
 import InventorySettingsPanel from '../components/stock/InventorySettingsPanel.vue'
-import DocPrintSettingsPanel from '../components/print/DocPrintSettingsPanel.vue'
+import DotMatrixLayoutEditor from '../components/print/DotMatrixLayoutEditor.vue'
 import RemoteConnectionSection from '../components/settings/RemoteConnectionSection.vue'
 import SecurityCodeSection from '../components/settings/SecurityCodeSection.vue'
 import DictionarySection, { type DictionaryApi } from '../components/settings/DictionarySection.vue'
 import DatabaseBackupSection from '../components/settings/DatabaseBackupSection.vue'
 import DatabaseMaintenanceSection from '../components/settings/DatabaseMaintenanceSection.vue'
 
-const activeTab = ref<'general' | 'fields' | 'database'>('general')
+const activeTab = ref<'general' | 'fields' | 'print' | 'database'>('general')
 /* 系统安全码、数据库备份 / 重建只给系统管理员（后端同样拦截）。
    远程连接是每台电脑自己的设置，字典是日常维护，所有人都能用 */
 const isAdmin = isSystemAdmin()
@@ -69,6 +69,16 @@ const feeNameApi: DictionaryApi = {
       >
         <FluentIcon name="checklist" :size="16" />
         <span>系统字段管理</span>
+      </button>
+
+      <button
+        type="button"
+        class="tab-btn"
+        :class="{ active: activeTab === 'print' }"
+        @click="activeTab = 'print'"
+      >
+        <FluentIcon name="print" :size="16" />
+        <span>单据打印</span>
       </button>
 
       <button
@@ -133,12 +143,14 @@ const feeNameApi: DictionaryApi = {
 
       <!-- 进销存参数：销售价位（负库存策略在 库存管理 › 库存预警 › 预警规则） -->
       <InventorySettingsPanel />
-
-      <!-- 单据打印：抬头（与报价单共用）、纸张、联数等 -->
-      <DocPrintSettingsPanel />
     </div>
 
-    <!-- Tab 3: 数据库管理 -->
+    <!-- Tab 3: 单据打印：左边四联针式排版，右边设置卡片（字段 / 选中字段 / 单据打印 A4、A5 三个页签） -->
+    <div v-else-if="activeTab === 'print'" class="settings-content settings-content--print">
+      <DotMatrixLayoutEditor />
+    </div>
+
+    <!-- Tab 4: 数据库管理 -->
     <div v-else-if="activeTab === 'database' && isAdmin" class="settings-content settings-content--natural-height">
       <DatabaseBackupSection />
       <DatabaseMaintenanceSection />
@@ -227,6 +239,13 @@ const feeNameApi: DictionaryApi = {
  */
 
 .settings-content--natural-height {
+  align-items: start;
+}
+
+/* 单据打印：左边排版画布要宽（7 pt 的字放大了才看得清），右边设置卡片定宽；这一页放宽到 1600 */
+.settings-content--print {
+  max-width: 1600px;
+  grid-template-columns: minmax(0, 1fr) 360px;
   align-items: start;
 }
 

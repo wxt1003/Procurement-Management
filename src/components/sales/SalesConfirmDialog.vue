@@ -8,6 +8,7 @@
  */
 import ConfirmDialog from 'primevue/confirmdialog'
 import Button from 'primevue/button'
+import SplitButton from 'primevue/splitbutton'
 import { SALES_CONFIRM_GROUP, type SalesConfirmation, type SalesConfirmTone } from '../../composables/useSalesConfirm'
 import type { IconName } from '../common/icons'
 
@@ -20,7 +21,7 @@ const ICONS: Record<SalesConfirmTone, IconName> = {
 
 <template>
   <ConfirmDialog :group="SALES_CONFIRM_GROUP" class="sales-confirm" :draggable="false">
-    <template #container="{ message, acceptCallback, rejectCallback }">
+    <template #container="{ message, acceptCallback, rejectCallback, closeCallback }">
       <template v-if="(message as SalesConfirmation).sales">
         <div class="sc-body">
           <span class="sc-icon" :class="`is-${(message as SalesConfirmation).sales.tone}`">
@@ -48,7 +49,22 @@ const ICONS: Record<SalesConfirmTone, IconName> = {
           >
             {{ (message as SalesConfirmation).sales.rejectLabel }}
           </Button>
+          <!-- 有次要动作时：主按钮做推荐的那一步（如保存并离开），次要动作（如不保存离开）收进下拉菜单 -->
+          <SplitButton
+            v-if="(message as SalesConfirmation).sales.menuAction"
+            size="small" class="sc-split"
+            :model="[{
+              label: (message as SalesConfirmation).sales.menuAction!.label,
+              command: () => { (message as SalesConfirmation).sales.menuAction!.onClick(); closeCallback() },
+            }]"
+            :button-props="{ autofocus: true }"
+            :menu-button-props="{ 'aria-label': '更多离开方式', title: '更多离开方式' }"
+            @click="acceptCallback"
+          >
+            {{ (message as SalesConfirmation).sales.acceptLabel }}
+          </SplitButton>
           <Button
+            v-else
             size="small" class="sc-btn"
             :autofocus="(message as SalesConfirmation).sales.tone !== 'danger'"
             :severity="(message as SalesConfirmation).sales.tone === 'danger' ? 'danger' : undefined"
@@ -147,4 +163,5 @@ const ICONS: Record<SalesConfirmTone, IconName> = {
   background: var(--fui-neutral-bg-2);
 }
 .sales-confirm .sc-btn { min-width: 88px; justify-content: center; }
+.sales-confirm .sc-split .p-splitbutton-button { min-width: 88px; justify-content: center; }
 </style>

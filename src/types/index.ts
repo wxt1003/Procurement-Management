@@ -1275,6 +1275,36 @@ export interface SalesMoreInfo extends SalesMoreInfoDto {
   salespersonName: string
 }
 
+/** 地址时间线的一条。规则见 backend/db/salesTimeline.ts */
+export type SalesTimelineKind = 'POST' | 'PAID' | 'VOID' | 'DEBT' | 'PAYMENT' | 'TX_EDIT' | 'TX_DELETE' | 'LEDGER'
+
+export interface SalesTimelineEvent {
+  kind: SalesTimelineKind
+  /** 本地时间 YYYY-MM-DD HH:MM:SS；LEDGER（「现在」）为空串 */
+  at: string
+  /** 空串 = 没记操作人（事件表上线前的账本流水 / 作废） */
+  operatorName: string
+  /** 这件事是哪张单的；账本流水是它挂的那张，挂不上为空 */
+  doc: { id: number; orderNo: string; docType: SalesDocType } | null
+  amountCents: number
+  lines: Array<{ code: string; colorCode: string; qty: number; unit: string }>
+  lineCount: number
+  paidAtPost: boolean
+  methods: string[]
+  paidDate: string
+  roundOffCents: number
+  daysAfterPost: number
+  reason: string
+  sources: Array<{ id: number; orderNo: string }>
+  /** 账本流水挂的单号在系统里找不到单据（旧系统迁来的） */
+  refNo: string
+  txType: 'DEBT' | 'PAYMENT' | ''
+  method: string
+  deposit: boolean
+  fromAccount: boolean
+  deletedAt: string
+}
+
 export interface SalesOrder extends SalesMoreInfo {
   id: number
   /** 草稿恒为空串——单号在过账那一刻才分配 */
@@ -1296,8 +1326,12 @@ export interface SalesOrder extends SalesMoreInfo {
   returnSourceNos: string[]
   debtState: SalesDebtState
   debtCents: number
+  /** 所属地址账本当前余额为 0（口径同账本页「已结清」） */
+  ledgerSettled: boolean
   /** 出库单详情才带：把本单记为来源原单的已过账退货单 */
   referencingReturns?: Array<{ id: number; orderNo: string; date: string }>
+  /** 详情才带：地址时间线，从新到旧，第一条是账本余额；散客单为空 */
+  timeline?: SalesTimelineEvent[]
   customerId: number
   customerName: string
   /** 挂的是系统内置的「散客」：现场结清、不记欠款；送货地址开单时现场填（以前的散客单地址是空的） */

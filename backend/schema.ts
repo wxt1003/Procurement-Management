@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20261008
+export const CURRENT_SCHEMA_VERSION = 20261009
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -717,6 +717,25 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       UNIQUE (order_id, method)
     );
 
+    -- 地址账本 / 销售单据事件（2026-10-09）：地址时间线里「谁做的」靠单据字段补不出来的那几类，
+    -- 在操作时记下来。制单、过账、收款、红冲在单头 / 红冲单上本来就有操作人，不重复记；这里只记：
+    -- VOID 作废 · DEBT_ADD 新增账本流水（记欠款 / 冲减 / 收款）· DEBT_EDIT 改流水 · DEBT_DELETE 删流水。
+    -- 账本流水几类带 debt_tx_id，时间线按它找操作人；流水单号对得上销售单时顺带记 order_id，否则为空。
+    -- 只能从上线起记，之前的显示「未记录操作人」
+    CREATE TABLE IF NOT EXISTS sales_order_events (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      ledger_id    INTEGER NOT NULL DEFAULT 0,
+      order_id     INTEGER,
+      kind         TEXT    NOT NULL,
+      operator_id  INTEGER NOT NULL DEFAULT 0,
+      debt_tx_id   INTEGER NOT NULL DEFAULT 0,
+      amount_cents INTEGER NOT NULL DEFAULT 0,
+      created_at   TEXT    NOT NULL,
+      FOREIGN KEY (order_id) REFERENCES sales_orders(id) ON DELETE CASCADE,
+      CHECK (kind IN ('VOID', 'DEBT_ADD', 'DEBT_EDIT', 'DEBT_DELETE')),
+      CHECK (typeof(amount_cents) = 'integer')
+    );
+
     -- 退货分摊（**2026-09-30 起停止写入，只读保留**）。
     --
     -- 旧口径：一行退货按「最近的销售单先退」拆到原出库单行上，各按原价退款。
@@ -1181,6 +1200,9 @@ export const CREATE_BUSINESS_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_l
     CREATE INDEX IF NOT EXISTS idx_sales_fees_name ON sales_order_fees(name);
     CREATE INDEX IF NOT EXISTS idx_sales_payments_order ON sales_order_payments(order_id, seq);
     CREATE INDEX IF NOT EXISTS idx_sales_payments_method ON sales_order_payments(method);
+    CREATE INDEX IF NOT EXISTS idx_sales_events_order ON sales_order_events(order_id, id);
+    CREATE INDEX IF NOT EXISTS idx_sales_events_ledger ON sales_order_events(ledger_id, id);
+    CREATE INDEX IF NOT EXISTS idx_sales_events_debt_tx ON sales_order_events(debt_tx_id) WHERE debt_tx_id <> 0;
     -- 「最近成交价」按 (客户, 编号) 取，这个索引是取价链的支点
     CREATE INDEX IF NOT EXISTS idx_sales_items_goods ON sales_order_items(goods_id, id DESC);
     CREATE INDEX IF NOT EXISTS idx_stock_count_orders_date_id ON stock_count_orders(date DESC, id DESC);

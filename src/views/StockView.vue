@@ -494,7 +494,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
           <p v-if="tab === 'balances'" class="sk-desc">点编号或结存数查看出入库流水</p>
           <p v-else-if="tab === 'counts'" class="sk-desc">期初建账与日常盘盈盘亏 · 过账后直接影响库存</p>
           <p v-else-if="tab === 'report'" class="sk-desc">期初 + 本期入 − 本期出 = 期末 · 全部从出入库流水现算</p>
-          <p v-else class="sk-desc">负库存、呆滞、{{ dfLabel }} 占比、低库存 · 规则在本页最下方</p>
+          <p v-else class="sk-desc">负库存、呆滞、{{ dfLabel }} 占比、低库存 · 规则在右侧</p>
         </div>
 
         <div v-if="tab === 'counts'" class="sk-chips">

@@ -5,7 +5,8 @@
  * 抬头不在这里存：直接复用报价单的公司信息（app_settings.quote_company_info），不重复维护两份。
  * 读的时候逐项兜底——存的是 JSON，以后加字段、老数据缺字段都不该让打印失败。
  */
-import { getSetting, safeParseJson, setSetting, type AppDatabase } from './core'
+import { createValidationError, getSetting, safeParseJson, setSetting, type AppDatabase } from './core'
+import { normalizeDotMatrixLayout, type DotMatrixKind, type DotMatrixLayout } from '../../src/domain/dotMatrixLayout'
 import { writeLog } from './log'
 
 export type DocPrintPaper = 'A4' | 'A4_LANDSCAPE' | 'A5'
@@ -61,4 +62,29 @@ export function setDocPrintSettings(db: AppDatabase, input: unknown): DocPrintSe
   setSetting(db, KEY, JSON.stringify(settings))
   writeLog(db, '更新单据打印设置', 'system')
   return settings
+}
+
+/* ── 针式打印四联排版（241 × 93 mm），销售出库单 / 退货单各一套 ──
+ * 结构和兜底规则在 src/domain/dotMatrixLayout.ts，前后端共用一份；这里只管存取。 */
+
+const DOT_MATRIX_KEYS: Record<DotMatrixKind, string> = {
+  sales: 'dotmatrix_layout_sales',
+  return: 'dotmatrix_layout_return',
+}
+
+export function readDotMatrixKind(value: unknown): DotMatrixKind {
+  if (value === 'sales' || value === 'return') return value
+  throw createValidationError('单据类型只能是 sales 或 return')
+}
+
+export function getDotMatrixLayout(db: AppDatabase, kind: DotMatrixKind): DotMatrixLayout {
+  return normalizeDotMatrixLayout(kind, safeParseJson(getSetting(db, DOT_MATRIX_KEYS[kind])))
+}
+
+/** 整体保存；按默认排版兜底，存进去的永远是完整、合法的一份 */
+export function setDotMatrixLayout(db: AppDatabase, kind: DotMatrixKind, input: unknown): DotMatrixLayout {
+  const layout = normalizeDotMatrixLayout(kind, input)
+  setSetting(db, DOT_MATRIX_KEYS[kind], JSON.stringify(layout))
+  writeLog(db, `更新${kind === 'return' ? '销售退货单' : '销售出库单'}四联针式排版`, 'system')
+  return layout
 }

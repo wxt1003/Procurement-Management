@@ -324,25 +324,25 @@ export const financeRoutes: RouteDef[] = [
   { method: 'GET', path: '/api/debt/sales-orders', auth: 'user', handler: ({ db, query }) => getDebtSalesOrders(db, query('query') || '') },
   {
     method: 'POST', path: '/api/debt/transactions', auth: 'user',
-    handler: async ({ body, db, req }) => {
-      const saved = createDebtTransaction(db, await body())
+    handler: async ({ body, db, req, user }) => {
+      const saved = createDebtTransaction(db, await body(), user.id)
       setMutationMetadata(req, { depositIds: saved.depositId ? [saved.depositId] : [] })
       return saved
     },
   },
   {
     method: 'PUT', path: '/api/debt/transactions/:id', auth: 'user',
-    handler: async ({ body, db, id, req }) => {
+    handler: async ({ body, db, id, req, user }) => {
       const txId = id()
-      const saved = updateDebtTransaction(db, txId, await body())
+      const saved = updateDebtTransaction(db, txId, await body(), user.id)
       setMutationMetadata(req, { depositIds: saved.depositId ? [saved.depositId] : [] })
       return saved
     },
   },
   {
     method: 'DELETE', path: '/api/debt/ledgers/:id/transactions/:txId', auth: 'user',
-    handler: ({ db, id, req }) => {
-      const deleted = deleteDebtTransaction(db, id(), id('txId'))
+    handler: ({ db, id, req, user }) => {
+      const deleted = deleteDebtTransaction(db, id(), id('txId'), user.id)
       setMutationMetadata(req, { depositIds: deleted.depositId ? [deleted.depositId] : [] })
       return null
     },

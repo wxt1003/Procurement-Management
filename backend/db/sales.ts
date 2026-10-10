@@ -45,6 +45,8 @@ import {
 import { canViewCost } from './permission'
 import { snapshotOrderItemCosts } from './salesCost'
 import { applyOrderPayments, describePayments, getOrderPayments } from './salesPayment'
+import { recordSalesOrderEvent } from './salesEvents'
+import { buildSalesTimeline, type SalesTimelineEvent } from './salesTimeline'
 import {
   getOrderFees,
   replaceOrderFees,
@@ -187,8 +189,12 @@ export interface SalesOrder extends SalesMoreInfo {
   /** 按 (单号, 地址) 匹配到的未删除欠款流水 */
   debtState: SalesDebtState
   debtCents: number
+  /** 所属地址账本当前余额为 0（口径同账本页「已结清」）。统计用的轻查询不算，恒为 false */
+  ledgerSettled: boolean
   /** 出库单详情才带：把本单记为来源原单的已过账退货单 */
   referencingReturns?: Array<{ id: number; orderNo: string; date: string }>
+  /** 详情才带：地址时间线，从新到旧，第一条是账本余额；散客单为空（见 salesTimeline.ts） */
+  timeline?: SalesTimelineEvent[]
   customerId: number
   customerName: string
   /** 挂的是系统内置的「散客」档案：现场结清、不记欠款；送货地址开单时现场填（以前的散客单地址按空处理） */
@@ -278,6 +284,9 @@ function salesOrderRowsSql(whereSql: string, light = false) {
          JOIN sales_orders so ON so.id = s.source_order_id
         WHERE ri.order_id = o.id) AS return_source_nos,
       (SELECT COUNT(*) FROM sales_order_items i WHERE i.order_id = o.id) AS item_count,
+      (SELECT COALESCE(SUM(CASE WHEN t.type = 'DEBT' THEN t.amount_cents ELSE -t.amount_cents END), 0)
+         FROM debt_transactions t
+        WHERE t.ledger_id = o.ledger_id AND COALESCE(t.deleted_at, '') = '') AS ledger_balance_cents,
       (SELECT GROUP_CONCAT(method, char(31)) FROM
          (SELECT p.method FROM sales_order_payments p WHERE p.order_id = o.id ORDER BY p.seq, p.id)) AS payment_methods_text,`
   const joins = light ? '' : `
@@ -460,6 +469,7 @@ export function getSalesOrder(db: AppDatabase, id: number): SalesOrder {
   order.itemCount = items.length
   order.fees = getOrderFees(db, id)
   order.payments = getOrderPayments(db, id)
+  order.timeline = buildSalesTimeline(db, order)
   return order
 }
 
@@ -911,13 +921,14 @@ export function markSalesOrderPaid(
   return mark(id, input)
 }
 
-/** 作废草稿。已过账的动了库存，只能走销售退货 / 红冲（M4） */
-export function voidSalesOrder(db: AppDatabase, id: number): SalesOrder {
+/** 作废草稿。已过账的动了库存，只能走销售退货 / 红冲（M4）。operatorId 记进单据履历 */
+export function voidSalesOrder(db: AppDatabase, id: number, operatorId?: number): SalesOrder {
   const voidTx = db.transaction((orderId: number) => {
     const row = requireDraft(db, orderId, '作废')
     const orderNo = String(row.order_no ?? '') || buildVoidNo(db, row)
     db.prepare("UPDATE sales_orders SET status = 'VOID', order_no = ?, updated_at = ? WHERE id = ?")
       .run(orderNo, nowLocal(), orderId)
+    recordSalesOrderEvent(db, { ledgerId: Number(row.ledger_id ?? 0), orderId, kind: 'VOID' }, operatorId)
     writeLog(db, `作废销售单：<strong>${escapeHtml(orderNo)}</strong>`, 'other')
     return getSalesOrder(db, orderId)
   })
@@ -1384,6 +1395,7 @@ export function rowToOrder(row: Record<string, unknown>): SalesOrder {
       .split(',').map(no => no.trim()).filter(Boolean).sort(),
     debtState: String(row.debt_state ?? 'na') as SalesDebtState,
     debtCents: Number(row.debt_cents ?? 0),
+    ledgerSettled: row.ledger_balance_cents != null && Number(row.ledger_balance_cents) === 0,
     customerId: Number(row.customer_id ?? 0),
     customerName: String(row.customer_name ?? ''),
     isWalkIn: Number(row.is_walk_in ?? 0) === 1,

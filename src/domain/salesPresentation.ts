@@ -24,15 +24,20 @@ export function salesStatusView(order: Pick<SalesOrder, 'status' | 'docType' | '
   return { label: '已过账', tone: 'posted' as SalesStatusTone }
 }
 
-export type SalesDebtTone = 'done' | 'none' | 'wrong' | 'na'
+/** done 钱已到位（已付清 / 已退款 / 账本已结清），绿 · booked 记进了账本、账本还没结清，蓝 */
+export type SalesDebtTone = 'done' | 'booked' | 'none' | 'wrong' | 'na'
 
 export function salesDebtView(
-  order: Pick<SalesOrder, 'debtState' | 'docType'> & Partial<Pick<SalesOrder, 'paymentMethod' | 'paymentMethods'>>,
+  order: Pick<SalesOrder, 'debtState' | 'docType'> & Partial<Pick<SalesOrder, 'paymentMethod' | 'paymentMethods' | 'ledgerSettled'>>,
 ) {
   const isReturn = order.docType === 'RETURN'
   switch (order.debtState) {
     case 'done':
-      return { label: isReturn ? '已冲减' : '已记账', tone: 'done' as SalesDebtTone, title: '' }
+      // 记了欠款的出库单，地址账本后来收齐了（余额为 0）就说「已结清」，不再停在「已记账」
+      if (!isReturn && order.ledgerSettled) {
+        return { label: '已结清', tone: 'done' as SalesDebtTone, title: '已记入地址账本，账本欠款已结清' }
+      }
+      return { label: isReturn ? '已冲减' : '已记账', tone: 'booked' as SalesDebtTone, title: '' }
     case 'paid': {
       // 在收银台登记了「已付款」，不涉及欠款（抹零也不算欠款），别说成「未记账」
       const methods = paymentLabel(order.paymentMethods?.length ? order.paymentMethods : [order.paymentMethod ?? ''])

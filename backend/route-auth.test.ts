@@ -94,6 +94,8 @@ const USER_WRITE_ROUTES = [
   // 只改业务员、送货信息，不动库存和金额，和改草稿同级
   'PUT /api/sales-orders/:id/more-info',
   'PUT /api/settings/doc-print',
+  // 针式打印四联排版：和单据打印设置同一级别，登录即可改
+  'PUT /api/settings/dot-matrix/:kind',
   'PUT /api/settings/payment-methods/order',
   'PUT /api/settings/quote-company-info',
   'PUT /api/settings/sales-fee-names/order',

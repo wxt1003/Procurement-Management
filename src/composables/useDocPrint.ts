@@ -58,7 +58,8 @@ export function useDocPrint() {
    * 打印当前挂在页面上的那张单据。等抬头和设置取回来、版式渲染完再调起打印；
    * window.print() 在对话框关掉之前不会返回，调用方可以接着做后续动作（比如问记不记欠款）。
    */
-  async function printDocument(title: string, afterRender: () => Promise<void>) {
+  /** 挂好打印样式（@page、只露出打印版式、文件名用标题）跑 action，跑完撤掉 */
+  async function withPrintStyle(title: string, afterRender: () => Promise<void>, action: () => unknown) {
     await load()
     await afterRender()
     const pageStyle = document.createElement('style')
@@ -71,7 +72,7 @@ export function useDocPrint() {
     // 另存为 PDF 时默认文件名取自页面标题
     document.title = title
     try {
-      window.print()
+      return await action()
     } finally {
       document.title = oldTitle
       html.classList.remove('is-doc-printing')
@@ -79,5 +80,22 @@ export function useDocPrint() {
     }
   }
 
-  return { companyInfo, settings, printDocument }
+  async function printDocument(title: string, afterRender: () => Promise<void>) {
+    await withPrintStyle(title, afterRender, () => window.print())
+  }
+
+  /**
+   * 导出 PDF（现有 A4 / A5 版式）：桌面版直接出文件、弹保存框，返回保存路径（取消返回 ''）；
+   * 浏览器里没有这个能力，退回系统打印对话框（在里面选「另存为 PDF」），返回 null。
+   */
+  async function exportPdf(title: string, afterRender: () => Promise<void>): Promise<string | null> {
+    const savePdf = window.desktop?.savePdf
+    if (!savePdf) {
+      await printDocument(title, afterRender)
+      return null
+    }
+    return await withPrintStyle(title, afterRender, () => savePdf(title)) as string
+  }
+
+  return { companyInfo, settings, printDocument, exportPdf }
 }
