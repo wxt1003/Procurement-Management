@@ -19,8 +19,10 @@ import {
   getAttendanceSalaryConfigs,
   getDatabaseBackupConfig,
   getDatabaseRebuildStatus,
+  deleteDotMatrixPreset,
   getDocPrintSettings,
   getDotMatrixLayout,
+  listDotMatrixPresets,
   getLogs,
   getPaymentMethodUsageMap,
   getPaymentMethods,
@@ -41,6 +43,7 @@ import {
   setDatabaseBackupConfig,
   setDatabaseRebuildPassword,
   readDotMatrixKind,
+  saveDotMatrixPreset,
   setDocPrintSettings,
   setDotMatrixLayout,
   setQuoteCompanyInfo,
@@ -112,6 +115,19 @@ export const systemRoutes: RouteDef[] = [
   {
     method: 'PUT', path: '/api/settings/dot-matrix/:kind', auth: 'user',
     handler: async ({ body, db, params }) => setDotMatrixLayout(db, readDotMatrixKind(params.kind), await body()),
+  },
+  // 格式库：另存的多套命名排版，和排版本身同一级别
+  {
+    method: 'GET', path: '/api/settings/dot-matrix/:kind/presets', auth: 'user',
+    handler: ({ db, params }) => listDotMatrixPresets(db, readDotMatrixKind(params.kind)),
+  },
+  {
+    method: 'POST', path: '/api/settings/dot-matrix/:kind/presets', auth: 'user',
+    handler: async ({ body, db, params }) => saveDotMatrixPreset(db, readDotMatrixKind(params.kind), await body()),
+  },
+  {
+    method: 'DELETE', path: '/api/settings/dot-matrix/:kind/presets', auth: 'user',
+    handler: async ({ body, db, params }) => deleteDotMatrixPreset(db, readDotMatrixKind(params.kind), (await body())?.name),
   },
 
   /* ── 操作日志 ──

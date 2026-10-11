@@ -7,7 +7,8 @@
  *   Electron 的隐藏窗口，那边是一份独立的页面（见 dotMatrixDocumentHtml），墨色默认黑、纸默认白。
  * · mode = print：输出用，按分页画所有页，带打印偏移。
  *   mode = design：排版页用，只画一页（最后一页的样子，明细全部放进来），不带偏移，字段可点选拖动。
- * · 「末页」字段只在最后一页打；续页抬头「简化」时续页只打一行续页抬头 + 表格 + 页码 + 联次。
+ * · 续页抬头「简化」：「末页」字段只在最后一页打，续页只打一行续页抬头 + 表格 + 页码 + 联次；
+ *   「完整」：每页都打全部字段（含页尾）。
  */
 import { computed, nextTick, onMounted, onUpdated, ref, type CSSProperties } from 'vue'
 import {
@@ -57,7 +58,9 @@ const customer = computed(() => (props.order.isWalkIn
 const pages = computed<DotMatrixPage[]>(() => {
   if (props.mode === 'design') {
     const geometry = dotMatrixPageGeometry(props.layout, 0, true)
-    return [{ ...geometry, start: 0, end: items.value.length, last: true }]
+    // 填了每页行数：画布只放这么多行（不够的补空行，见 padCount），一眼看出表格画到哪、压没压住下面
+    const end = props.layout.rowsPerPage > 0 ? Math.min(items.value.length, geometry.capacity) : items.value.length
+    return [{ ...geometry, start: 0, end, last: true }]
   }
   return paginateDotMatrix(props.layout, items.value.length)
 })
@@ -101,6 +104,8 @@ function fieldValue(element: DotMatrixElement, pageIndex: number): string {
     case 'pay': return payText.value
     case 'remark': return remarkText.value
     case 'notes': case 'copies': return element.text
+    // 口号默认是空的：排版画布上给个提示，不然框是空的找不到；打印时空着就不打
+    case 'slogan': return element.text || (props.mode === 'design' ? '（口号，在右侧「文字」里填写）' : '')
     case 'maker': return order.createdByName
     case 'page': {
       const page = pages.value[pageIndex]
@@ -186,7 +191,11 @@ const tableElement = (pageIndex: number) => {
   return dotMatrixElementOnPage(props.layout, table, pageIndex, pages.value[pageIndex]) ? table : null
 }
 const pageRows = (page: DotMatrixPage) => items.value.slice(page.start, page.end).map((item, i) => ({ item, index: page.start + i }))
-const padCount = (page: DotMatrixPage) => (page.last ? Math.max(0, Math.min(props.layout.padRows, page.capacity) - (page.end - page.start)) : 0)
+const padCount = (page: DotMatrixPage) => {
+  const rows = page.end - page.start
+  if (props.mode === 'design' && props.layout.rowsPerPage > 0) return Math.max(0, page.capacity - rows)
+  return page.last ? Math.max(0, Math.min(props.layout.padRows, page.capacity) - rows) : 0
+}
 const contHeader = computed(() => `${title.value}（续）　${props.order.orderNo}　${customer.value}　${props.order.address}`)
 
 function onPointerDown(id: DotMatrixFieldId, event: PointerEvent) {

@@ -8,10 +8,14 @@
  * 已定的规则：
  * · 空白四联纸全打：抬头、标题、表格线、栏目名、数据都打；复写纸一次出四联
  * · 销售出库单、销售退货单各一套排版
- * · 「末页」字段（合计、大写、收款、备注、注意事项、签字）只在最后一页打；不是最后一页时
- *   明细一直排到页码行上方，页码写「下页续」
- * · 续页抬头默认「简化」：只打一行「标题（续）单号 客户 地址」再接表头；也可选「完整」每页重打
+ * · 续页抬头默认「简化」：只打一行「标题（续）单号 客户 地址」再接表头；「末页」字段（合计、大写、
+ *   收款、备注、注意事项、签字）只在最后一页打，不是最后一页时明细一直排到页码行上方，页码写「下页续」
+ * · 「完整」：每页都是一张完整的单——抬头、单据信息、页尾全打，每页排版和最后一页一样；
+ *   合计等仍是整张单的数（10-10 用户定：页尾不打时前面的页留白难看）
+ * · 每页行数可配（rowsPerPage）：0 = 按明细表框能放几行就放几行；填了就照填的打，不受框限制，
+ *   超出框会压到下面的字段，由用户调行高（排版页提示超出多少）
  * · 价格露不露由用户配：单价 / 金额列、金额合计、金额大写都能单独关
+ * · 口号是固定文字，和页码同一行、每页都打（续页也打）
  */
 
 export type DotMatrixKind = 'sales' | 'return'
@@ -24,7 +28,7 @@ export type DotMatrixFieldId =
   | 'table'
   | 'totalQty' | 'upper' | 'total' | 'pay' | 'remark' | 'notes'
   | 'maker' | 'driver' | 'sign'
-  | 'page' | 'copies'
+  | 'page' | 'copies' | 'slogan'
 
 export type DotMatrixColumnKey = 'idx' | 'code' | 'spec' | 'color' | 'location' | 'unit' | 'qty' | 'price' | 'amount' | 'remark'
 
@@ -42,7 +46,7 @@ export interface DotMatrixElement {
   /** 前面打「名称：」 */
   label: boolean
   visible: boolean
-  /** 固定文字：注意事项、联次说明（其他字段取单据数据，忽略这个） */
+  /** 固定文字：注意事项、联次说明、口号（其他字段取单据数据，忽略这个） */
   text: string
 }
 
@@ -64,6 +68,8 @@ export interface DotMatrixLayout {
   rowHeight: number
   /** 最后一页明细不足这么多行时补空行，签字位置不随行数变。0 = 不补 */
   padRows: number
+  /** 每页打几行明细。0 = 按明细表框的高度自动；填了就照填的打，超出框也不管（用户自己调行高） */
+  rowsPerPage: number
   continuation: DotMatrixContinuation
   elements: DotMatrixElement[]
   columns: DotMatrixColumn[]
@@ -80,9 +86,9 @@ export const DOT_MATRIX_CONT_HEADER = { x: 14, y: 3, w: 207, h: 5, fontSize: 9 }
 /** 只在最后一页打的字段 */
 export const DOT_MATRIX_LAST_ONLY: readonly DotMatrixFieldId[] = ['totalQty', 'upper', 'total', 'pay', 'remark', 'notes', 'maker', 'driver', 'sign']
 /** 「简化」续页上仍然打的字段（末页字段另看是不是最后一页） */
-const SIMPLE_CONT_KEEP: readonly DotMatrixFieldId[] = ['table', 'page', 'copies']
+const SIMPLE_CONT_KEEP: readonly DotMatrixFieldId[] = ['table', 'page', 'copies', 'slogan']
 
-const LIMITS = { fontSize: [5, 24], rowHeight: [3, 15], padRows: [0, 20], offset: [-20, 20] } as const
+const LIMITS = { fontSize: [5, 24], rowHeight: [3, 15], padRows: [0, 20], rowsPerPage: [0, 50], offset: [-20, 20] } as const
 const MAX_TEXT = 300
 
 export const DEFAULT_SALES_NOTES = '请当场核对编号、色号与数量，签收后视为验收合格。同一编号不同色号存在色差属正常现象，以收货为准。'
@@ -100,7 +106,7 @@ export function dotMatrixFieldName(id: DotMatrixFieldId, kind: DotMatrixKind): s
     // 整张单的备注（客户信息区那个），和明细表里的「备注」列区分开
     pay: ret ? '退款状态' : '收款状态', remark: '单据备注', notes: '注意事项',
     maker: '制单人', driver: ret ? '经手人' : '送货人', sign: '客户签字',
-    page: '页码', copies: '联次说明',
+    page: '页码', copies: '联次说明', slogan: '口号',
   }
   return names[id]
 }
@@ -125,6 +131,7 @@ export function defaultDotMatrixLayout(kind: DotMatrixKind): DotMatrixLayout {
     offsetY: 0,
     rowHeight: 5,
     padRows: 0,
+    rowsPerPage: 0,
     continuation: 'simple',
     elements: [
       el('company', 14, 3, 75, 6, 11, { bold: true }),
@@ -150,6 +157,8 @@ export function defaultDotMatrixLayout(kind: DotMatrixKind): DotMatrixLayout {
       el('sign', 140, 81, 81, 5, 9, { label: true }),
       el('page', 140, DOT_MATRIX_PAGE_LINE_Y, 81, 4, 7, { align: 'right' }),
       el('copies', 222, 4, 5, 84, 6, { text: DEFAULT_COPIES_TEXT }),
+      // 口号：和页码同一行、在左边，每页都打；默认没有文字，不填就什么都不打
+      el('slogan', 14, DOT_MATRIX_PAGE_LINE_Y, 124, 4, 7),
     ],
     columns: [
       { key: 'idx', label: '序', width: 7, visible: true },
@@ -187,6 +196,7 @@ export function normalizeDotMatrixLayout(kind: DotMatrixKind, input: unknown): D
     offsetY: num(source.offsetY, base.offsetY, LIMITS.offset),
     rowHeight: num(source.rowHeight, base.rowHeight, LIMITS.rowHeight),
     padRows: Math.trunc(num(source.padRows, base.padRows, LIMITS.padRows)),
+    rowsPerPage: Math.trunc(num(source.rowsPerPage, base.rowsPerPage, LIMITS.rowsPerPage)),
     continuation: source.continuation === 'full' ? 'full' : 'simple',
     elements: base.elements.map(def => {
       const saved = savedEls.get(def.id)
@@ -238,16 +248,27 @@ export function dotMatrixTable(layout: DotMatrixLayout) {
   return layout.elements.find(item => item.id === 'table')!
 }
 
-function capacityOf(layout: DotMatrixLayout, top: number, bottom: number) {
+/** 表格这块高度按行高放得下几行（扣掉表头），不看「每页行数」 */
+function fitRows(layout: DotMatrixLayout, top: number, bottom: number) {
   return Math.max(1, Math.floor((bottom - top - layout.rowHeight) / layout.rowHeight))
 }
 
-/** 第 index 页（0 起）的表格范围：最后一页底在排版位置（下面是合计和签字），否则排到页码行上方 */
+/**
+ * 第 index 页（0 起）的表格范围：完整模式每页都和最后一页一样（下面有合计和签字）；
+ * 简化模式最后一页底在排版位置，前面的页排到页码行上方。
+ * 填了「每页行数」就按填的行数打，表格底跟着行数走（可能超出明细表框）；fit 是框本来放得下几行，排版页拿来提示
+ */
 export function dotMatrixPageGeometry(layout: DotMatrixLayout, index: number, last: boolean) {
   const table = dotMatrixTable(layout)
-  const top = index === 0 || layout.continuation === 'full' ? table.y : DOT_MATRIX_CONT_TOP
-  const bottom = last ? table.y + table.h : DOT_MATRIX_PAGE_LINE_Y - 1
-  return { top, bottom, capacity: capacityOf(layout, top, bottom) }
+  const full = layout.continuation === 'full'
+  const top = index === 0 || full ? table.y : DOT_MATRIX_CONT_TOP
+  const bottom = last || full ? table.y + table.h : DOT_MATRIX_PAGE_LINE_Y - 1
+  const fit = fitRows(layout, top, bottom)
+  // 填了每页行数就照填的打，不受明细表框限制：表格按行数往下画，压没压住下面的字段由用户调行高（10-10 用户定）
+  if (layout.rowsPerPage > 0) {
+    return { top, bottom: top + (layout.rowsPerPage + 1) * layout.rowHeight, capacity: layout.rowsPerPage, fit }
+  }
+  return { top, bottom, capacity: fit, fit }
 }
 
 /**
@@ -276,9 +297,11 @@ export function paginateDotMatrix(layout: DotMatrixLayout, rowCount: number): Do
 /** 这一页打不打这个元素 */
 export function dotMatrixElementOnPage(layout: DotMatrixLayout, element: DotMatrixElement, pageIndex: number, page: DotMatrixPage) {
   if (!element.visible) return false
+  // 完整模式每页都是整张单，什么都打
+  if (layout.continuation === 'full') return true
   const lastOnly = DOT_MATRIX_LAST_ONLY.includes(element.id)
   if (lastOnly && !page.last) return false
-  const simpleCont = pageIndex > 0 && layout.continuation === 'simple'
+  const simpleCont = pageIndex > 0
   if (simpleCont && !SIMPLE_CONT_KEEP.includes(element.id) && !lastOnly) return false
   return true
 }
@@ -337,4 +360,67 @@ export function dotMatrixTestPageHtml(layout: Pick<DotMatrixLayout, 'pageWidth' 
   parts.push(`<div style="position:absolute;left:${60 + ox}mm;top:${h / 2 + oy}mm;font-size:8pt">十字中心应在距左 / 右、上 / 下各 20 mm 处；当前偏移 → ${ox} mm ↓ ${oy} mm</div>`)
   const page = `<div data-dm-page style="position:relative;width:${w}mm;height:${h}mm;overflow:hidden;font-family:'SimSun','宋体',serif">${parts.join('')}</div>`
   return dotMatrixDocumentHtml([page], layout)
+}
+
+/* ── 格式库：另存的多套命名排版（存在当前门店库，各单据类型一份清单），以及导出 / 导入的文件 ── */
+
+export interface DotMatrixPreset {
+  name: string
+  /** ISO 时间 */
+  savedAt: string
+  layout: DotMatrixLayout
+}
+
+export const DOT_MATRIX_PRESET_MAX = 30
+export const DOT_MATRIX_PRESET_NAME_MAX = 30
+const DOT_MATRIX_FILE_TYPE = 'procurement.dotmatrix-layout'
+
+export const dotMatrixKindName = (kind: DotMatrixKind) => (kind === 'return' ? '销售退货单' : '销售出库单')
+
+export function normalizeDotMatrixPresetName(value: unknown): string {
+  return typeof value === 'string' ? value.trim().slice(0, DOT_MATRIX_PRESET_NAME_MAX) : ''
+}
+
+/** 读出来的清单逐条兜底：没名字的丢掉，同名留第一条，最多 DOT_MATRIX_PRESET_MAX 条 */
+export function normalizeDotMatrixPresets(kind: DotMatrixKind, input: unknown): DotMatrixPreset[] {
+  const seen = new Set<string>()
+  const list: DotMatrixPreset[] = []
+  for (const item of Array.isArray(input) ? input : []) {
+    const source = obj(item)
+    const name = normalizeDotMatrixPresetName(source.name)
+    if (!name || seen.has(name)) continue
+    seen.add(name)
+    list.push({
+      name,
+      savedAt: typeof source.savedAt === 'string' ? source.savedAt : '',
+      layout: normalizeDotMatrixLayout(kind, source.layout),
+    })
+    if (list.length >= DOT_MATRIX_PRESET_MAX) break
+  }
+  return list
+}
+
+/** 导出文件的内容：带类型标记，导入时认得出来；单据类型跟着走 */
+export function dotMatrixFileContent(kind: DotMatrixKind, name: string, layout: DotMatrixLayout, now = new Date()): string {
+  return JSON.stringify({ type: DOT_MATRIX_FILE_TYPE, version: 1, kind, name, exportedAt: now.toISOString(), layout }, null, 2)
+}
+
+/** 文件名里不能有的字符换成「_」 */
+export function dotMatrixFileName(kind: DotMatrixKind, name: string): string {
+  const safe = name.replace(/[\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, '')
+  return `四联排版-${dotMatrixKindName(kind)}${safe ? `-${safe}` : ''}.json`
+}
+
+/** 读导入的文件；不是排版文件就抛错（错误信息直接给用户看） */
+export function parseDotMatrixFile(text: string): { kind: DotMatrixKind; name: string; layout: DotMatrixLayout } {
+  let data: Record<string, unknown>
+  try {
+    data = obj(JSON.parse(text))
+  } catch {
+    throw new Error('文件内容不是排版格式，请选「导出」得到的 .json 文件')
+  }
+  if (data.type !== DOT_MATRIX_FILE_TYPE) throw new Error('这不是四联排版文件，请选「导出」得到的 .json 文件')
+  if (data.kind !== 'sales' && data.kind !== 'return') throw new Error('文件里的单据类型不认识')
+  const kind = data.kind
+  return { kind, name: normalizeDotMatrixPresetName(data.name), layout: normalizeDotMatrixLayout(kind, data.layout) }
 }

@@ -1,6 +1,13 @@
 import { LONG_REQUEST_TIMEOUT_MS, apiDelete, apiGet, apiPost, apiPut } from './api'
 import type { DocPrintSettings, QuoteCompanyInfo } from '../types'
-import { defaultDotMatrixLayout, normalizeDotMatrixLayout, type DotMatrixKind, type DotMatrixLayout } from '../domain/dotMatrixLayout'
+import {
+  defaultDotMatrixLayout,
+  normalizeDotMatrixLayout,
+  normalizeDotMatrixPresets,
+  type DotMatrixKind,
+  type DotMatrixLayout,
+  type DotMatrixPreset,
+} from '../domain/dotMatrixLayout'
 
 export const defaultQuoteCompanyInfo: QuoteCompanyInfo = {
   name: '1+1 瓷砖仓库集合店',
@@ -44,6 +51,19 @@ export async function getDotMatrixLayout(kind: DotMatrixKind): Promise<DotMatrix
 
 export async function setDotMatrixLayout(kind: DotMatrixKind, layout: DotMatrixLayout): Promise<DotMatrixLayout> {
   return apiPut<DotMatrixLayout>(`/api/settings/dot-matrix/${kind}`, layout)
+}
+
+/* 格式库：另存的命名排版。写接口都返回最新清单 */
+export async function listDotMatrixPresets(kind: DotMatrixKind): Promise<DotMatrixPreset[]> {
+  return normalizeDotMatrixPresets(kind, await apiGet<unknown>(`/api/settings/dot-matrix/${kind}/presets`))
+}
+
+export async function saveDotMatrixPreset(kind: DotMatrixKind, name: string, layout: DotMatrixLayout): Promise<DotMatrixPreset[]> {
+  return normalizeDotMatrixPresets(kind, await apiPost<unknown>(`/api/settings/dot-matrix/${kind}/presets`, { name, layout }))
+}
+
+export async function deleteDotMatrixPreset(kind: DotMatrixKind, name: string): Promise<DotMatrixPreset[]> {
+  return normalizeDotMatrixPresets(kind, await apiDelete<unknown>(`/api/settings/dot-matrix/${kind}/presets`, { name }))
 }
 
 export async function getPaymentMethods(): Promise<string[]> {

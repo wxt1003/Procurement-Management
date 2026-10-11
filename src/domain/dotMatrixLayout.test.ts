@@ -6,12 +6,17 @@ import {
   defaultDotMatrixLayout,
   dotMatrixColumnsWidth,
   dotMatrixDocumentHtml,
+  dotMatrixFileContent,
+  dotMatrixFileName,
   dotMatrixElementOnPage,
   dotMatrixHasContHeader,
+  dotMatrixPageGeometry,
   dotMatrixTable,
   dotMatrixTestPageHtml,
   normalizeDotMatrixLayout,
+  normalizeDotMatrixPresets,
   paginateDotMatrix,
+  parseDotMatrixFile,
 } from './dotMatrixLayout'
 
 const rows = (pages: ReturnType<typeof paginateDotMatrix>) => pages.map(page => page.end - page.start)
@@ -64,7 +69,22 @@ assert.deepEqual(rows(paginateDotMatrix(sales, 6)), [6], '最后一页放 6 行'
 assert.deepEqual(rows(paginateDotMatrix(sales, 7)), [6, 1], '比最后一页多一行：前一页留一行给最后一页，合计不单独占一页')
 assert.deepEqual(rows(paginateDotMatrix(sales, 26)), [11, 14, 1], '简化续页：26 行 11 + 14 + 1')
 const full = normalizeDotMatrixLayout('sales', { continuation: 'full' })
-assert.deepEqual(rows(paginateDotMatrix(full, 26)), [11, 11, 4], '完整续页：26 行 11 + 11 + 4')
+assert.deepEqual(rows(paginateDotMatrix(full, 26)), [6, 6, 6, 6, 2], '完整：每页和最后一页一样（下面打页尾），26 行 6 × 4 + 2')
+
+/* ── 每页行数 ── */
+assert.equal(defaultDotMatrixLayout('sales').rowsPerPage, 0, '默认按表格高度自动')
+assert.equal(normalizeDotMatrixLayout('sales', { rowsPerPage: 99 }).rowsPerPage, 50, '每页行数夹到 50')
+assert.equal(normalizeDotMatrixLayout('sales', { rowsPerPage: -1 }).rowsPerPage, 0)
+const capped = normalizeDotMatrixLayout('sales', { rowsPerPage: 4 })
+assert.deepEqual(rows(paginateDotMatrix(capped, 10)), [4, 4, 2], '每页最多 4 行（简化续页本来放得下 14 行也只放 4 行）')
+const cappedFull = normalizeDotMatrixLayout('sales', { continuation: 'full', rowsPerPage: 5 })
+assert.deepEqual(rows(paginateDotMatrix(cappedFull, 11)), [5, 5, 1])
+const tooMany = normalizeDotMatrixLayout('sales', { continuation: 'full', rowsPerPage: 10, rowHeight: 4 })
+assert.deepEqual(rows(paginateDotMatrix(tooMany, 25)), [10, 10, 5], '填的比明细表框放得下的多：照填的打，不封顶（10-10 用户定）')
+const tooManyGeo = dotMatrixPageGeometry(tooMany, 0, true)
+assert.equal(tooManyGeo.fit, 8, 'fit 是框按行高本来放得下的行数（38 mm、4 mm 行高 → 8 行），排版页拿来提示')
+assert.equal(tooManyGeo.bottom, 25 + 11 * 4, '表格底跟着行数走：表头 + 10 行')
+assert.equal(dotMatrixPageGeometry(sales, 0, true).capacity, 6, '不填（0）仍按框自动')
 for (const count of [1, 5, 6, 7, 11, 12, 20, 25, 26, 40, 100]) {
   for (const layout of [sales, full, defaultDotMatrixLayout('return')]) {
     const pages = paginateDotMatrix(layout, count)
@@ -88,11 +108,20 @@ assert.equal(on('company', 1), false, '简化续页不打抬头')
 assert.equal(on('table', 1), true)
 assert.equal(on('page', 1), true)
 assert.equal(on('copies', 1), true, '联次说明每页都打')
+assert.equal(on('slogan', 0), true, '口号第一页打')
+assert.equal(on('slogan', 1), true, '口号简化续页也打')
+const oldSaved = normalizeDotMatrixLayout('sales', { elements: [{ id: 'company', x: 20 }] })
+assert.equal(oldSaved.elements.find(e => e.id === 'slogan')?.text, '', '老排版没有口号：补上默认（空文字）')
+const withSlogan = normalizeDotMatrixLayout('return', { elements: [{ id: 'slogan', text: '诚信经营 品质保证' }] })
+assert.equal(withSlogan.elements.find(e => e.id === 'slogan')?.text, '诚信经营 品质保证', '口号文字保存后原样读回')
 assert.equal(on('total', 2), true, '简化续页如果是最后一页，合计照打')
 assert.equal(dotMatrixHasContHeader(sales, 1), true)
 assert.equal(dotMatrixHasContHeader(sales, 0), false)
 const fullPages = paginateDotMatrix(full, 26)
 assert.equal(on('company', 1, full, fullPages), true, '完整续页重打抬头')
+assert.equal(on('total', 0, full, fullPages), true, '完整模式不是最后一页也打页尾（10-10 用户定）')
+assert.equal(on('sign', 1, full, fullPages), true)
+assert.equal(dotMatrixElementOnPage(full, { ...full.elements.find(e => e.id === 'total')!, visible: false }, 0, fullPages[0]), false, '完整模式关掉的字段照样不打')
 assert.equal(dotMatrixHasContHeader(full, 1), false)
 const hidden = normalizeDotMatrixLayout('sales', { elements: [{ id: 'upper', visible: false }] })
 assert.equal(dotMatrixElementOnPage(hidden, hidden.elements.find(e => e.id === 'upper')!, 0, paginateDotMatrix(hidden, 2)[0]), false, '关掉的字段不打')
@@ -104,5 +133,29 @@ assert.ok(html.includes('@page{size:241mm 93mm;margin:0}'), '纸张 241 × 93、
 assert.ok(html.includes('<div data-dm-page>1</div><div data-dm-page>2</div>'))
 assert.ok(!/#[0-9a-f]{3,6}/i.test(html), '不写颜色，墨色默认黑')
 assert.ok(dotMatrixTestPageHtml({ ...sales, offsetX: 1.5, offsetY: -1 }).includes('当前偏移 → 1.5 mm ↓ -1 mm'), '测试页印出当前偏移')
+
+/* ── 格式库清单、导出 / 导入文件 ── */
+const presetList = normalizeDotMatrixPresets('sales', [
+  { name: '  爱普生  ', savedAt: '2026-10-11T08:00:00.000Z', layout: { offsetX: 2 } },
+  { name: '爱普生', layout: {} },
+  { name: '', layout: {} },
+  'bad',
+])
+assert.equal(presetList.length, 1, '没名字的、同名的丢掉')
+assert.equal(presetList[0].name, '爱普生', '名字去掉首尾空格')
+assert.equal(presetList[0].layout.offsetX, 2)
+assert.equal(presetList[0].layout.elements.length, sales.elements.length, '格式里的排版也兜底')
+assert.deepEqual(normalizeDotMatrixPresets('sales', null), [])
+
+const edited = normalizeDotMatrixLayout('return', { offsetY: -1.5, continuation: 'full' })
+const file = parseDotMatrixFile(dotMatrixFileContent('return', '新纸', edited))
+assert.equal(file.kind, 'return', '单据类型跟着文件走')
+assert.equal(file.name, '新纸')
+assert.deepEqual(file.layout, edited, '导出再导入，排版不变')
+assert.throws(() => parseDotMatrixFile('not json'), /不是排版格式/)
+assert.throws(() => parseDotMatrixFile('{"name":"x"}'), /不是四联排版文件/)
+assert.throws(() => parseDotMatrixFile('{"type":"procurement.dotmatrix-layout","kind":"quote"}'), /单据类型不认识/)
+assert.equal(dotMatrixFileName('sales', 'LQ-630K / 新纸'), '四联排版-销售出库单-LQ-630K_新纸.json', '文件名去掉不能用的字符')
+assert.equal(dotMatrixFileName('return', ''), '四联排版-销售退货单.json')
 
 console.log('针式打印四联排版测试通过')

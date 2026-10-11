@@ -35,6 +35,7 @@ declare module 'vue' {
     DictionarySection: typeof import('./components/settings/DictionarySection.vue')['default']
     DocPrintSettingsPanel: typeof import('./components/print/DocPrintSettingsPanel.vue')['default']
     DotMatrixLayoutEditor: typeof import('./components/print/DotMatrixLayoutEditor.vue')['default']
+    DotMatrixPresetDialog: typeof import('./components/print/DotMatrixPresetDialog.vue')['default']
     DotMatrixSheet: typeof import('./components/print/DotMatrixSheet.vue')['default']
     EntryTypeSplitButton: typeof import('./components/account/EntryTypeSplitButton.vue')['default']
     FbComboboxInput: typeof import('./components/frappe/FbComboboxInput.vue')['default']

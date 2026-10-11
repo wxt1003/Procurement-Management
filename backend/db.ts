@@ -136,7 +136,17 @@ export type { StorageLocationUsage } from './db/storageLocation'
 export { addSalesFeeName, deleteSalesFeeName, getSalesFeeNameUsageMap, getSalesFeeNames, reorderSalesFeeNames } from './db/salesFee'
 export type { SalesFeeNameUsage, SalesOrderFee } from './db/salesFee'
 export { backfillSalesItemCosts, batchAverageCostSql, getBatchAverageCostCents } from './db/salesCost'
-export { DEFAULT_DOC_PRINT_SETTINGS, getDocPrintSettings, getDotMatrixLayout, readDotMatrixKind, setDocPrintSettings, setDotMatrixLayout } from './db/docPrint'
+export {
+  DEFAULT_DOC_PRINT_SETTINGS,
+  deleteDotMatrixPreset,
+  getDocPrintSettings,
+  getDotMatrixLayout,
+  listDotMatrixPresets,
+  readDotMatrixKind,
+  saveDotMatrixPreset,
+  setDocPrintSettings,
+  setDotMatrixLayout,
+} from './db/docPrint'
 export type { DocPrintPaper, DocPrintSettings } from './db/docPrint'
 export { getManagedWarehouses, updateWarehouse } from './db/warehouseAdmin'
 export type { StockBalance, StockConsistencyIssue, StockMovement, StockMovementInput, StockNegativePolicy, StockPostResult, StockStats, Warehouse } from './db/stock'

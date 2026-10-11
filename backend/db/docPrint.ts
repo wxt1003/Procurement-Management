@@ -6,7 +6,16 @@
  * 读的时候逐项兜底——存的是 JSON，以后加字段、老数据缺字段都不该让打印失败。
  */
 import { createValidationError, getSetting, safeParseJson, setSetting, type AppDatabase } from './core'
-import { normalizeDotMatrixLayout, type DotMatrixKind, type DotMatrixLayout } from '../../src/domain/dotMatrixLayout'
+import {
+  DOT_MATRIX_PRESET_MAX,
+  dotMatrixKindName,
+  normalizeDotMatrixLayout,
+  normalizeDotMatrixPresetName,
+  normalizeDotMatrixPresets,
+  type DotMatrixKind,
+  type DotMatrixLayout,
+  type DotMatrixPreset,
+} from '../../src/domain/dotMatrixLayout'
 import { writeLog } from './log'
 
 export type DocPrintPaper = 'A4' | 'A4_LANDSCAPE' | 'A5'
@@ -85,6 +94,47 @@ export function getDotMatrixLayout(db: AppDatabase, kind: DotMatrixKind): DotMat
 export function setDotMatrixLayout(db: AppDatabase, kind: DotMatrixKind, input: unknown): DotMatrixLayout {
   const layout = normalizeDotMatrixLayout(kind, input)
   setSetting(db, DOT_MATRIX_KEYS[kind], JSON.stringify(layout))
-  writeLog(db, `更新${kind === 'return' ? '销售退货单' : '销售出库单'}四联针式排版`, 'system')
+  writeLog(db, `更新${dotMatrixKindName(kind)}四联针式排版`, 'system')
   return layout
+}
+
+/* ── 格式库：另存的命名排版，套用时只换编辑中的排版，点「保存」才用来打印 ── */
+
+const DOT_MATRIX_PRESET_KEYS: Record<DotMatrixKind, string> = {
+  sales: 'dotmatrix_presets_sales',
+  return: 'dotmatrix_presets_return',
+}
+
+export function listDotMatrixPresets(db: AppDatabase, kind: DotMatrixKind): DotMatrixPreset[] {
+  return normalizeDotMatrixPresets(kind, safeParseJson(getSetting(db, DOT_MATRIX_PRESET_KEYS[kind])))
+}
+
+function writePresets(db: AppDatabase, kind: DotMatrixKind, list: DotMatrixPreset[]) {
+  setSetting(db, DOT_MATRIX_PRESET_KEYS[kind], JSON.stringify(list))
+}
+
+/** 另存为：同名覆盖（保留原位置），新名字排最前；返回最新清单 */
+export function saveDotMatrixPreset(db: AppDatabase, kind: DotMatrixKind, input: unknown): DotMatrixPreset[] {
+  const source = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  const name = normalizeDotMatrixPresetName(source.name)
+  if (!name) throw createValidationError('请填格式名称')
+  const list = listDotMatrixPresets(db, kind)
+  const preset: DotMatrixPreset = { name, savedAt: new Date().toISOString(), layout: normalizeDotMatrixLayout(kind, source.layout) }
+  const index = list.findIndex(item => item.name === name)
+  if (index >= 0) list[index] = preset
+  else if (list.length >= DOT_MATRIX_PRESET_MAX) throw createValidationError(`格式最多存 ${DOT_MATRIX_PRESET_MAX} 套，先删掉不用的`)
+  else list.unshift(preset)
+  writePresets(db, kind, list)
+  writeLog(db, `${index >= 0 ? '覆盖' : '另存'}${dotMatrixKindName(kind)}四联排版格式「${name}」`, 'system')
+  return list
+}
+
+export function deleteDotMatrixPreset(db: AppDatabase, kind: DotMatrixKind, name: unknown): DotMatrixPreset[] {
+  const target = normalizeDotMatrixPresetName(name)
+  const list = listDotMatrixPresets(db, kind)
+  const next = list.filter(item => item.name !== target)
+  if (next.length === list.length) throw createValidationError('格式不存在，可能已被删除')
+  writePresets(db, kind, next)
+  writeLog(db, `删除${dotMatrixKindName(kind)}四联排版格式「${target}」`, 'system')
+  return next
 }

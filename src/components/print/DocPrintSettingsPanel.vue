@@ -3,8 +3,8 @@
  * 「设置 → 单据打印」页签里的「单据打印」卡片（原型 m5-print.html「打印设置」），全局生效，
  * 不在每次打印时再问一遍。
  *
- * 抬头名称、联系方式就是报价单的公司信息（quote_company_info），这里改了报价单也跟着变——
- * 一家店一个抬头，不维护两份。报价单另有的地址、页脚联系人这里不动，原样带回去。
+ * 抬头名称、联系方式、公司地址就是报价单的公司信息（quote_company_info），这里改了报价单也跟着变——
+ * 一家店一个抬头，不维护两份。报价单另有的页脚联系人这里不动，原样带回去。
  */
 import { computed, onMounted, ref } from 'vue'
 import Button from 'primevue/button'
@@ -47,7 +47,7 @@ const company = ref<QuoteCompanyInfo>({ ...defaultQuoteCompanyInfo })
 const form = ref<DocPrintSettings>({ ...defaultDocPrintSettings })
 const snapshot = ref('')
 
-const serialize = () => JSON.stringify({ name: company.value.name, contact: company.value.contact, form: form.value })
+const serialize = () => JSON.stringify({ name: company.value.name, contact: company.value.contact, address: company.value.address, form: form.value })
 const dirty = computed(() => !loading.value && serialize() !== snapshot.value)
 const copiesHint = computed(() => ({ 1: '只打一张', 2: '客户联 + 存根联', 3: '客户联 + 存根联 + 送货联' }[form.value.copies]))
 
@@ -67,7 +67,7 @@ async function save() {
   saving.value = true
   try {
     const [info, settings] = await Promise.all([
-      setQuoteCompanyInfo({ ...company.value, name: company.value.name.trim(), contact: company.value.contact.trim() }),
+      setQuoteCompanyInfo({ ...company.value, name: company.value.name.trim(), contact: company.value.contact.trim(), address: company.value.address.trim() }),
       setDocPrintSettings({ ...form.value, minRows: Number(form.value.minRows) || 0 }),
     ])
     company.value = info
@@ -108,6 +108,10 @@ async function save() {
       <div class="dps-row">
         <label class="dps-label" for="dps-contact">联系方式</label>
         <InputText id="dps-contact" v-model="company.contact" size="small" class="dps-input" maxlength="120" />
+      </div>
+      <div class="dps-row">
+        <label class="dps-label" for="dps-address">公司地址</label>
+        <InputText id="dps-address" v-model="company.address" size="small" class="dps-input" maxlength="120" />
       </div>
       <div class="dps-row">
         <span class="dps-label">纸张</span>

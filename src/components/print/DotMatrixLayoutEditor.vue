@@ -5,7 +5,8 @@
  *
  * · 画布画的是「最后一页」的样子（只有一页时就是它），字段直接拖动改位置（1 mm 吸附），
  *   选中后在右侧改位置、大小、字号、加粗、对齐、标签；明细表可以开关列、改列宽和行高。
- * · 标「末页」的字段只在最后一页打；续页抬头可选简化（默认）/ 完整；画布下方写每页能放几行。
+ * · 续页抬头可选简化（默认）/ 完整：简化时标「末页」的字段只在最后一页打，完整时每页什么都打；
+ *   明细表下面可以限定每页行数；画布下方写每页能放几行。
  * · 打印偏移：每台打印机进纸位置差一点，整体挪；「打测试页」出一张刻度纸量偏差。
  * · 打印机和「打印前询问方式」记在本机（和单据页的打印弹窗同一份）。
  * · 画布用一张内置的示例单，不依赖库里有没有单据。
@@ -19,12 +20,14 @@ import Textarea from 'primevue/textarea'
 import ToggleSwitch from 'primevue/toggleswitch'
 import DotMatrixSheet from './DotMatrixSheet.vue'
 import DocPrintSettingsPanel from './DocPrintSettingsPanel.vue'
+import DotMatrixPresetDialog from './DotMatrixPresetDialog.vue'
 import {
   DOT_MATRIX_LAST_ONLY,
   defaultDotMatrixLayout,
   dotMatrixColumnsWidth,
   dotMatrixFieldLabel,
   dotMatrixFieldName,
+  dotMatrixKindName,
   dotMatrixPageGeometry,
   dotMatrixTable,
   paginateDotMatrix,
@@ -98,11 +101,26 @@ const tableWidth = computed(() => dotMatrixTable(layout.value).w)
 const columnsOk = computed(() => Math.abs(columnsWidth.value - tableWidth.value) < 0.05)
 
 /* 分页提示：最后一页 / 前面的页 / 续页各能放几行，26 行的单打几页 */
+const isFull = computed(() => layout.value.continuation === 'full')
 const capacity = computed(() => ({
   last: dotMatrixPageGeometry(layout.value, 0, true).capacity,
   first: dotMatrixPageGeometry(layout.value, 0, false).capacity,
   cont: dotMatrixPageGeometry(layout.value, 1, false).capacity,
 }))
+/*
+ * 「每页行数」不受明细表框限制（10-10 用户定：自己调行高）。这里只提示：框按当前行高放得下几行，
+ * 填的行数画到哪、超出框多少毫米（会压住下面的字段）、出没出纸
+ */
+const lastGeometry = computed(() => dotMatrixPageGeometry(layout.value, 0, true))
+const rowsOverflow = computed(() => {
+  if (layout.value.rowsPerPage <= 0) return 0
+  const table = dotMatrixTable(layout.value)
+  return Math.round((lastGeometry.value.bottom - (table.y + table.h)) * 10) / 10
+})
+const rowsBottom = computed(() => Math.round(lastGeometry.value.bottom * 10) / 10)
+const rowsOffPaper = computed(() => rowsBottom.value > layout.value.pageHeight)
+/** 完整模式每页都打页尾，没有「只在末页」的字段 */
+const lastOnly = (id: DotMatrixFieldId) => !isFull.value && DOT_MATRIX_LAST_ONLY.includes(id)
 const example = computed(() => {
   const pages = paginateDotMatrix(layout.value, 26)
   return `${pages.length} 页（${pages.map(page => page.end - page.start).join(' + ')}）`
@@ -168,10 +186,17 @@ function stopDrag() {
   window.removeEventListener('pointerup', stopDrag)
 }
 
-/* ── 操作 ── */
-function resetLayout() {
-  drafts.value = { ...drafts.value, [kind.value]: defaultDotMatrixLayout(kind.value) }
+/* ── 格式库：套用 / 导入只换编辑中的排版，点「保存」才用来打印 ── */
+const presetOpen = ref(false)
+/** 编辑中的排版最近一次套用 / 另存的格式名 */
+const presetNames = ref<Record<DotMatrixKind, string>>({ sales: '', return: '' })
+function applyPreset(payload: { kind: DotMatrixKind; layout: DotMatrixLayout; name: string; from: string }) {
+  const switched = payload.kind !== kind.value
+  kind.value = payload.kind
+  drafts.value = { ...drafts.value, [payload.kind]: JSON.parse(JSON.stringify(payload.layout)) as DotMatrixLayout }
+  presetNames.value = { ...presetNames.value, [payload.kind]: payload.name }
   selected.value = 'table'
+  appToast.info(`已套用${payload.from}`, `${switched ? `这是${dotMatrixKindName(payload.kind)}的排版，已切过去。` : ''}点「保存」后打印才用它`, 4000)
 }
 
 async function save() {
@@ -227,7 +252,7 @@ const sample = computed(() => {
 function fieldName(id: DotMatrixFieldId) {
   return dotMatrixFieldName(id, kind.value)
 }
-const hasText = (id: DotMatrixFieldId) => id === 'notes' || id === 'copies'
+const hasText = (id: DotMatrixFieldId) => id === 'notes' || id === 'copies' || id === 'slogan'
 </script>
 
 <template>
@@ -269,10 +294,12 @@ const hasText = (id: DotMatrixFieldId) => id === 'notes' || id === 'copies'
           <span>↓</span><InputNumber v-model="layout.offsetY" size="small" :min="-20" :max="20" :max-fraction-digits="1" class="dme-num" />
           <span class="dme-k">mm</span>
         </label>
-        <span class="dme-gap" />
-        <Button size="small" severity="secondary" outlined @click="testPage">打测试页</Button>
-        <Button size="small" severity="secondary" outlined @click="resetLayout">恢复默认</Button>
-        <Button size="small" :disabled="!dirty" :loading="saving" @click="save">保存</Button>
+        <!-- 三个按钮一组：放不下时整组换到下一行，靠右 -->
+        <span class="dme-actions">
+          <Button size="small" severity="secondary" outlined @click="testPage">打测试页</Button>
+          <Button size="small" severity="secondary" outlined title="另存、套用多套排版（含系统默认）；导出成文件或从文件导入" @click="presetOpen = true">格式库</Button>
+          <Button size="small" :disabled="!dirty" :loading="saving" @click="save">保存</Button>
+        </span>
       </div>
 
       <div ref="stage" class="dme-stage">
@@ -290,10 +317,20 @@ const hasText = (id: DotMatrixFieldId) => id === 'notes' || id === 'copies'
           。拉宽 / 拉高它的框，或者调小字号（示例数据，真实单据的内容可能更长）</span>
       </p>
       <p class="dme-pages">
-        画布是<strong>最后一页</strong>的样子（只有一页时就是它），示例数据。标「末页」的字段只在最后一页打，前面的页明细一直排到页码上方。
-        每页能放：最后一页 <strong>{{ capacity.last }}</strong> 行 · 第一页 <strong>{{ capacity.first }}</strong> 行 ·
-        续页 <strong>{{ capacity.cont }}</strong> 行；26 行的单打 {{ example }}。
+        <template v-if="isFull">
+          画布就是<strong>每一页</strong>的样子，示例数据。完整模式每页都打抬头和页尾（合计是整张单的），
+          每页能放 <strong>{{ capacity.last }}</strong> 行；26 行的单打 {{ example }}。
+        </template>
+        <template v-else>
+          画布是<strong>最后一页</strong>的样子（只有一页时就是它），示例数据。标「末页」的字段只在最后一页打，前面的页明细一直排到页码上方。
+          每页能放：最后一页 <strong>{{ capacity.last }}</strong> 行 · 第一页 <strong>{{ capacity.first }}</strong> 行 ·
+          续页 <strong>{{ capacity.cont }}</strong> 行；26 行的单打 {{ example }}。
+        </template>
       </p>
+      <DotMatrixPresetDialog
+        v-model:visible="presetOpen" :kind="kind" :layout="layout" :dirty="dirty" :current-name="presetNames[kind]"
+        @apply="applyPreset" @named="presetNames = { ...presetNames, [kind]: $event }"
+      />
     </template>
   </section>
 
@@ -321,7 +358,7 @@ const hasText = (id: DotMatrixFieldId) => id === 'notes' || id === 'copies'
         >
           <input v-model="item.visible" type="checkbox" @click.stop>
           <span>{{ fieldName(item.id) }}</span>
-          <span v-if="DOT_MATRIX_LAST_ONLY.includes(item.id)" class="dme-tag">末页</span>
+          <span v-if="lastOnly(item.id)" class="dme-tag">末页</span>
         </label>
       </div>
       <div class="dme-local">
@@ -339,7 +376,7 @@ const hasText = (id: DotMatrixFieldId) => id === 'notes' || id === 'copies'
 
     <!-- 选中字段的属性 -->
     <div v-else-if="sideTab === 'props' && element" class="dme-pane">
-      <p class="dme-hint">{{ isTable ? '明细表' : DOT_MATRIX_LAST_ONLY.includes(element.id) ? '只在最后一页打' : '每页都打' }} · 在画布上点别的字段切换</p>
+      <p class="dme-hint">{{ isTable ? '明细表' : lastOnly(element.id) ? '只在最后一页打' : '每页都打' }} · 在画布上点别的字段切换</p>
       <p v-if="overflowIds.includes(element.id)" class="dme-warn">
         <FluentIcon name="warning" :size="14" />
         <span>{{ isTable ? '有的单元格放不下：调宽那一列、调小字号或加大行高' : '框放不下内容，打出来会被截掉：调宽 / 调高，或者调小字号' }}</span>
@@ -383,6 +420,16 @@ const hasText = (id: DotMatrixFieldId) => id === 'notes' || id === 'copies'
         <div class="dme-props">
           <span class="dme-k">行高 mm</span>
           <InputNumber v-model="layout.rowHeight" size="small" :min="3" :max="15" :max-fraction-digits="1" class="dme-num" />
+          <span class="dme-k">每页行数</span>
+          <span class="dme-inline">
+            <InputNumber v-model="layout.rowsPerPage" size="small" :min="0" :max="50" class="dme-num" />
+            <span class="dme-k">{{ layout.rowsPerPage ? `明细表框按当前行高放得下 ${lastGeometry.fit} 行` : `0 = 按明细表框自动（${lastGeometry.fit} 行）` }}</span>
+          </span>
+          <p v-if="rowsOverflow > 0" class="dme-warn dme-span">
+            <FluentIcon name="warning" :size="14" />
+            <span v-if="rowsOffPaper">{{ layout.rowsPerPage }} 行画到 {{ rowsBottom }} mm，超出纸张（{{ layout.pageHeight }} mm），下面几行打不出来：调小行高</span>
+            <span v-else>{{ layout.rowsPerPage }} 行画到 {{ rowsBottom }} mm，比明细表框长 {{ rowsOverflow }} mm，会压住下面的字段：调小行高，或者把下面的字段往下挪</span>
+          </p>
           <span class="dme-k">补空行</span>
           <span class="dme-inline">末页不足 <InputNumber v-model="layout.padRows" size="small" :min="0" :max="20" class="dme-num" /> 行补满</span>
         </div>
@@ -434,7 +481,7 @@ const hasText = (id: DotMatrixFieldId) => id === 'notes' || id === 'copies'
 .dme-loading { display: flex; align-items: center; gap: 8px; padding: 12px 0; color: var(--fui-text-3); font-size: var(--fui-fs-sm); }
 
 .dme-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
-.dme-gap { flex: 1; }
+.dme-actions { display: inline-flex; gap: 8px; margin-left: auto; }
 .dme-inline { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
 .dme-k { color: var(--fui-text-3); }
 .dme-num { width: 72px; }
@@ -512,6 +559,7 @@ const hasText = (id: DotMatrixFieldId) => id === 'notes' || id === 'copies'
 .dme-local { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--fui-stroke-subtle); }
 
 .dme-props { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px 10px; align-items: center; }
+.dme-props .dme-span { grid-column: 1 / -1; }
 .dme-text { width: 100%; font-size: var(--fui-fs-sm); }
 .dme-cols { display: flex; flex-direction: column; gap: 4px; }
 .dme-col { display: grid; grid-template-columns: 20px minmax(0, 1fr) 72px; gap: 8px; align-items: center; }
