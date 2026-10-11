@@ -424,9 +424,14 @@ export interface PurchaseFilters {
 // ── 备货型采购单 ────────────────────────────────────────────────────────
 // 一次向供货商开单多个编号，货暂存供货商处，按需分批提货、整单结算。
 
+/** DRAFT = 草稿（不占单号、不能提货付款），OPEN = 已开单 */
+export type PurchaseOrderStatus = 'DRAFT' | 'OPEN'
+
 export interface PurchaseOrder {
   id: number
+  /** 草稿是空串：单号确认开单时才分配 */
   orderNo: string
+  status: PurchaseOrderStatus
   /** 开单时的当前仓库，整张单的提货都进这个仓库 */
   warehouseId?: number
   date: string
@@ -459,6 +464,8 @@ export interface PurchaseOrder {
   payMethod: string | null
   remark: string
   createdAt: string
+  /** 确认开单的时间；草稿和这一列上线前开的单是空串 */
+  openedAt: string
   updatedAt: string
 }
 
@@ -475,6 +482,8 @@ export interface PurchasePickup {
   date: string
   qty: number
   remark: string
+  /** 同一次提交（一车）的流水同一个值；老流水是 p<id>，自成一批 */
+  batchKey: string
   createdAt: string
 }
 
@@ -519,6 +528,7 @@ export interface PurchaseOrderFilters {
   supplierId?: number
   payStatus?: PayStatus
   pickState?: PickState
+  status?: PurchaseOrderStatus
   search?: string
   page?: number
   pageSize?: number
@@ -547,13 +557,29 @@ export interface PurchaseOrderFeeDraft {
 }
 
 export interface PurchaseOrderDraft {
-  orderNo?: string
+  /** 新建时 true = 存成草稿 */
+  draft?: boolean
   date: string
   supplierId: number
   supplierName: string
   remark: string
   items: PurchaseOrderItemDraft[]
   fees: PurchaseOrderFeeDraft[]
+}
+
+/** 批量提货：一车拉的几个编号一次提交 */
+export interface PurchasePickupBatchDraft {
+  date: string
+  /** 车牌 / 司机等 */
+  remark: string
+  lines: { recordId: number; qty: number }[]
+}
+
+/** 「导出明细」的一行：明细行 + 所属采购单 */
+export interface PurchaseOrderExportRow extends PurchaseRecord {
+  orderNo: string
+  orderDate: string
+  remainingQty: number
 }
 
 export interface PurchasePickupDraft {

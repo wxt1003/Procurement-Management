@@ -15,7 +15,17 @@ import { getSalesFeeNames } from '../../services/settingsService'
 import { formatMoney } from '../../utils/money'
 import { feeCentsOf, type SalesFeeDraft } from './salesDraft'
 
-const props = defineProps<{ docType: 'OUT' | 'RETURN' }>()
+/*
+ * 采购单也用这个组件（2026-10-11）：传 loadNames 换成「采购单费用名称」字典，hint 换成采购的说明。
+ * 不传就是销售单的口径。
+ */
+const props = defineProps<{
+  docType: 'OUT' | 'RETURN'
+  loadNames?: () => Promise<string[]>
+  hint?: string
+  /** 字典为空时按钮上的提示：说清楚去哪一组添加 */
+  emptyTip?: string
+}>()
 const fees = defineModel<SalesFeeDraft[]>({ required: true })
 
 const names = ref<string[]>([])
@@ -30,9 +40,9 @@ const nameOptions = computed(() => {
   return all
 })
 
-const hint = computed(() => props.docType === 'RETURN'
+const hint = computed(() => props.hint ?? (props.docType === 'RETURN'
   ? '正数多退给客户，负数从退款里扣（如退货运费 -15）'
-  : '正数向客户多收（如运费 50），负数是优惠（如 -20）')
+  : '正数向客户多收（如运费 50），负数是优惠（如 -20）'))
 const noNames = computed(() => loaded.value && !names.value.length)
 
 async function addFee() {
@@ -74,7 +84,7 @@ function update(index: number, patch: Partial<SalesFeeDraft>) {
 const isBad = (fee: SalesFeeDraft) => fee.amount !== '' && !Number.isFinite(feeCentsOf(fee))
 
 onMounted(async () => {
-  names.value = await getSalesFeeNames()
+  names.value = await (props.loadNames ?? getSalesFeeNames)()
   loaded.value = true
 })
 </script>
@@ -110,7 +120,7 @@ onMounted(async () => {
     <div class="fee-add-row">
       <button
         type="button" class="fee-add" :disabled="noNames"
-        :title="noNames ? '还没有费用名称，请先到「设置 → 系统字段管理」添加' : hint"
+        :title="noNames ? (emptyTip ?? '还没有费用名称，请先到「设置 → 系统字段管理」添加') : hint"
         @click="addFee"
       >
         <FluentIcon name="add" :size="12" />
@@ -199,7 +209,7 @@ onMounted(async () => {
 .fee-add-row { padding: 2px 0 4px; }
 .fee-add {
   margin-left: -6px;
-  padding: 3px 6px;
+  padding: 4px 6px;
   display: inline-flex;
   align-items: center;
   gap: 11px;

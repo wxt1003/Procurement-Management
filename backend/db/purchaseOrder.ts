@@ -5,6 +5,7 @@
  * 已提量的口径是 recalcPickedQty —— **从流水重算，不做累加**，避免漂移。
  * 应付 = 货款 + 行级费用 + 整单费用，三者都不单独存在单头上，靠子查询聚合。
  */
+import { randomUUID } from 'node:crypto'
 import {
   type PurchaseOrderFeeInput,
   type PurchaseOrderFilters,
@@ -12,6 +13,7 @@ import {
   type PurchaseOrderItemInput,
   type PurchaseOrderPayCorrectionInput,
   type PurchaseOrderPaymentInput,
+  type PurchasePickupBatchInput,
   type PurchasePickupInput,
 } from '../models'
 import {
@@ -36,6 +38,7 @@ import {
 import {
   writeLog,
 } from './log'
+import { assertPurchaseFeeNames } from './purchaseFee'
 import { storedColorCode } from './stockAlertRules'
 import { resolveWarehouseId } from './stock'
 import {
@@ -108,16 +111,23 @@ export function buildPurchaseOrderWhere(filters: PurchaseOrderFilters) {
     params.push(payStatus)
   }
   if (search) {
-    // 按编号搜索要能命中「含该编号的单」，所以走明细表的 EXISTS。
-    where += ` AND (o.order_no LIKE ? OR o.supplier_name LIKE ? OR o.remark LIKE ?
-      OR EXISTS (SELECT 1 FROM purchase_records r WHERE r.order_id = o.id AND (r.code LIKE ? OR r.spec LIKE ?)))`
-    params.push(...Array(5).fill(`%${search}%`))
+    // 按编号搜索要能命中「含该编号的单」，所以走明细表的 EXISTS；草稿的明细在 draft_items（JSON）里，直接 LIKE。
+    // 草稿的占位单号 DRAFT-<id> 对外不显示，不参与单号匹配
+    where += ` AND ((o.status = 'OPEN' AND o.order_no LIKE ?) OR o.supplier_name LIKE ? OR o.remark LIKE ?
+      OR EXISTS (SELECT 1 FROM purchase_records r WHERE r.order_id = o.id AND (r.code LIKE ? OR r.spec LIKE ?))
+      OR (o.status = 'DRAFT' AND o.draft_items LIKE ?))`
+    params.push(...Array(6).fill(`%${search}%`))
   }
+  if (filters.status === 'DRAFT' || filters.status === 'OPEN') {
+    where += ' AND o.status = ?'
+    params.push(filters.status)
+  }
+  // 提货状态只对已开单有意义：草稿没有明细行，开单量是 0，不能算成「已提完」
   if (filters.pickState === 'pending') {
-    where += ' AND COALESCE(agg.total_qty, 0) - COALESCE(agg.picked_qty, 0) > 0'
+    where += " AND o.status = 'OPEN' AND COALESCE(agg.total_qty, 0) - COALESCE(agg.picked_qty, 0) > 0"
   }
   if (filters.pickState === 'done') {
-    where += ' AND COALESCE(agg.total_qty, 0) - COALESCE(agg.picked_qty, 0) <= 0'
+    where += " AND o.status = 'OPEN' AND COALESCE(agg.total_qty, 0) - COALESCE(agg.picked_qty, 0) <= 0"
   }
   return { where, params }
 }
@@ -145,7 +155,8 @@ ${PURCHASE_ORDER_AMOUNT_COLUMNS_SQL}
 
 /** 采购单视图顶部指标。未提货量/金额是这个页面的核心数字。 */
 export function getPurchaseOrderStats(db: AppDatabase, filters: PurchaseOrderFilters = {}) {
-  const { where, params } = buildPurchaseOrderWhere(filters)
+  // 草稿不进指标：还没向供货商开单，既不欠货也不欠钱
+  const { where, params } = buildPurchaseOrderWhere({ ...filters, status: 'OPEN' })
   const row = db.prepare(`
     SELECT
       COUNT(*) AS totalOrders,
@@ -202,6 +213,16 @@ ${PURCHASE_ORDER_AMOUNT_COLUMNS_SQL}
 ${PURCHASE_ORDER_JOIN_SQL}
     WHERE o.id = ?`).get(id) as Record<string, unknown> | undefined
   if (!row) throw createValidationError(`采购单不存在（ID:${id}）`)
+  if (row.status === 'DRAFT') {
+    const fees = db.prepare('SELECT * FROM purchase_order_fees WHERE order_id = ? ORDER BY id')
+      .all(id) as Record<string, unknown>[]
+    return {
+      ...rowToPurchaseOrder(row),
+      fees: fees.map(rowToPurchaseOrderFee),
+      items: readDraftItems(row.draft_items).map(draftItemToOrderItem),
+      pickups: [],
+    }
+  }
 
   const items = db.prepare(`
     SELECT pr.*, g.spec_id AS goods_spec_id
@@ -353,9 +374,184 @@ export function insertPurchaseOrderItem(
   )
 }
 
+/* ─── 草稿 ──────────────────────────────────────────────────────────────
+   草稿（status = DRAFT）不占单号、不能提货付款，也不进指标和待入库审核。
+   明细存在 purchase_orders.draft_items（JSON），确认开单（openPurchaseOrder）时才写进 purchase_records；
+   整单费用照常写 purchase_order_fees，那张表只在采购单自己的汇总里用。
+   草稿只要求选了供货商、编号不为空：数量、单价可以先空着，开单时再按正式规则校验。 */
+
+export interface PurchaseDraftItem {
+  goodsId: number
+  code: string
+  spec: string
+  specUnit: string
+  colorCode: string
+  unit: string
+  qty: number
+  price: number
+  feeRate: number
+  feeUnit: string
+  remark: string
+}
+
+function normalizeDraftItem(item: PurchaseOrderItemInput & { specUnit?: unknown }, index: number): PurchaseDraftItem {
+  const code = String(item.code ?? '').trim()
+  if (!code) throw createValidationError(`第 ${index + 1} 行商品编号不能为空`)
+  const qty = readNumber(item.qty)
+  const price = readNumber(item.price)
+  const feeRate = readNumber(item.feeRate)
+  if (qty < 0) throw createValidationError(`编号 ${code} 的开单数量不能为负数`)
+  if (price < 0) throw createValidationError(`编号 ${code} 的单价不能为负数`)
+  if (feeRate < 0) throw createValidationError(`编号 ${code} 的上车费不能为负数`)
+  const unit = String(item.unit ?? '').trim()
+  return {
+    goodsId: readPositiveNumber(item.goodsId) ?? 0,
+    code,
+    spec: String(item.spec ?? '').trim(),
+    specUnit: String(item.specUnit ?? '').trim(),
+    colorCode: String(item.colorCode ?? '').trim(),
+    unit,
+    qty,
+    price,
+    feeRate,
+    feeUnit: String(item.feeUnit ?? '').trim() || unit,
+    remark: String(item.remark ?? '').trim(),
+  }
+}
+
+/** 读 draft_items：坏数据当空明细，不让一张草稿把整个列表拖垮 */
+export function readDraftItems(raw: unknown): PurchaseDraftItem[] {
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(String(raw))
+    return Array.isArray(parsed) ? parsed.map((item, index) => normalizeDraftItem(item ?? {}, index)) : []
+  } catch {
+    return []
+  }
+}
+
+/** 草稿明细转成和已开单明细同一个形状，前端不用分两套。id = 0：草稿行没有 purchase_records 行 */
+function draftItemToOrderItem(item: PurchaseDraftItem) {
+  return {
+    ...rowToPurchase({
+      id: 0, order_id: null, goods_id: item.goodsId, code: item.code, spec: item.spec, spec_unit: item.specUnit,
+      color_code: item.colorCode, unit: item.unit, qty: item.qty, picked_qty: 0, price: item.price,
+      subtotal: roundMoney(item.qty * item.price), fee_rate: item.feeRate, fee_unit: item.feeUnit,
+      fee_amount: roundMoney(item.qty * item.feeRate), remark: item.remark,
+    }),
+    remainingQty: item.qty,
+    inboundableQty: 0,
+  }
+}
+
+function normalizeDraftInput(data: PurchaseOrderInput) {
+  const supplierId = readPositiveNumber(data.supplierId) ?? 0
+  const supplierName = String(data.supplierName ?? '').trim()
+  if (!supplierId || !supplierName) throw createValidationError('请先选择供货商')
+  const date = String(data.date ?? '').trim()
+  if (!date) throw createValidationError('开单日期不能为空')
+  const rawItems = Array.isArray(data.items) ? data.items as PurchaseOrderItemInput[] : []
+  const fees = Array.isArray(data.fees)
+    ? (data.fees as PurchaseOrderFeeInput[])
+        .filter(fee => String(fee?.name ?? '').trim() !== '' || readNumber(fee?.amount) !== 0)
+        .map(normalizePurchaseOrderFee)
+    : null
+  return {
+    date, supplierId, supplierName, remark: String(data.remark ?? '').trim(),
+    items: rawItems.map(normalizeDraftItem), fees,
+  }
+}
+
+function assertStatus(db: AppDatabase, orderId: number, expected: 'DRAFT' | 'OPEN', action: string) {
+  const row = db.prepare('SELECT status FROM purchase_orders WHERE id = ?').get(orderId) as { status?: string } | undefined
+  if (!row) throw createValidationError(`采购单不存在（ID:${orderId}）`)
+  if (row.status !== expected) {
+    throw createValidationError(expected === 'OPEN' ? `草稿还没开单，不能${action}` : `采购单已开单，不能${action}`)
+  }
+}
+
+export function createPurchaseOrderDraft(db: AppDatabase, data: PurchaseOrderInput) {
+  const createTx = db.transaction((input: PurchaseOrderInput) => {
+    const draft = normalizeDraftInput(input)
+    assertPurchaseFeeNames(db, draft.fees)
+    const warehouseId = resolveWarehouseId(db, input.warehouseId)
+    const now = nowLocal()
+    // order_no 列 NOT NULL UNIQUE：先放一个不会撞的临时值，拿到 id 再换成 DRAFT-<id>
+    const result = db.prepare(`
+      INSERT INTO purchase_orders
+        (order_no, date, supplier_id, supplier_name, pay_status, pay_amount, pay_date, pay_method, remark, created_at, updated_at,
+         warehouse_id, status, draft_items)
+      VALUES (?, ?, ?, ?, 0, 0, NULL, NULL, ?, ?, ?, ?, 'DRAFT', ?)`).run(
+      `DRAFT-${randomUUID()}`, draft.date, draft.supplierId, draft.supplierName, draft.remark, now, now,
+      warehouseId, JSON.stringify(draft.items),
+    )
+    const orderId = Number(result.lastInsertRowid)
+    db.prepare('UPDATE purchase_orders SET order_no = ? WHERE id = ?').run(`DRAFT-${orderId}`, orderId)
+    replacePurchaseOrderFees(db, orderId, draft.fees ?? [])
+    writeLog(db, `新增采购单草稿：供货商 ${escapeHtml(draft.supplierName)}，${draft.items.length} 个编号`, 'purchase')
+    return getPurchaseOrder(db, orderId)
+  })
+  return createTx(data)
+}
+
+function updatePurchaseOrderDraft(db: AppDatabase, orderId: number, input: PurchaseOrderInput) {
+  const draft = normalizeDraftInput(input)
+  assertPurchaseFeeNames(db, draft.fees)
+  db.prepare(`
+    UPDATE purchase_orders
+    SET date = ?, supplier_id = ?, supplier_name = ?, remark = ?, draft_items = ?, updated_at = ?
+    WHERE id = ?`).run(
+    draft.date, draft.supplierId, draft.supplierName, draft.remark, JSON.stringify(draft.items), nowLocal(), orderId,
+  )
+  if (draft.fees) replacePurchaseOrderFees(db, orderId, draft.fees)
+  writeLog(db, `更新采购单草稿：供货商 ${escapeHtml(draft.supplierName)}，${draft.items.length} 个编号`, 'purchase')
+  return getPurchaseOrder(db, orderId)
+}
+
+/**
+ * 确认开单：按正式规则校验草稿 → 分配单号 → 明细写进 purchase_records → status = OPEN。一个事务。
+ * 开单后的修改走 updatePurchaseOrder 原来那套（已提货的行不能删、开单量不能小于已提量）。
+ */
+export function openPurchaseOrder(db: AppDatabase, id: number) {
+  const openTx = db.transaction((orderId: number) => {
+    const row = db.prepare('SELECT * FROM purchase_orders WHERE id = ?').get(orderId) as Record<string, unknown> | undefined
+    if (!row) throw createValidationError(`采购单不存在（ID:${orderId}）`)
+    if (row.status !== 'DRAFT') throw createValidationError('这张采购单已经开过单了')
+    const fees = db.prepare('SELECT name, amount, remark FROM purchase_order_fees WHERE order_id = ? ORDER BY id')
+      .all(orderId) as { name: string; amount: number; remark: string }[]
+    const order = normalizePurchaseOrderInput({
+      date: row.date, supplierId: row.supplier_id, supplierName: row.supplier_name, remark: row.remark,
+      items: readDraftItems(row.draft_items), fees,
+    })
+    if (!order.supplierId) throw createValidationError('请先选择供货商')
+    assertPurchaseFeeNames(db, order.fees)
+    for (const item of order.items) item.colorCode = storedColorCode(db, item.colorCode)
+    const warehouseId = Number(row.warehouse_id ?? 0) || resolveWarehouseId(db, undefined)
+    const orderNo = buildPurchaseOrderNo(db)
+    const now = nowLocal()
+    for (const item of order.items) insertPurchaseOrderItem(db, orderId, { ...order, warehouseId }, item)
+    db.prepare(`
+      UPDATE purchase_orders
+      SET order_no = ?, status = 'OPEN', draft_items = '', opened_at = ?, updated_at = ?
+      WHERE id = ?`).run(orderNo, now, now, orderId)
+    syncPurchaseOrderPayStatus(db, orderId)
+    const totalQty = order.items.reduce((sum, item) => sum + item.qty, 0)
+    writeLog(
+      db,
+      `采购单开单：<strong>${escapeHtml(orderNo)}</strong>，供货商 ${escapeHtml(order.supplierName)}，${order.items.length} 个编号共 ${totalQty}`,
+      'purchase',
+    )
+    return getPurchaseOrder(db, orderId)
+  })
+  return openTx(id)
+}
+
+/** draft = true 存草稿；否则直接开单（老接口口径，测试和别处调用照旧） */
 export function createPurchaseOrder(db: AppDatabase, data: PurchaseOrderInput) {
+  if (data?.draft === true) return createPurchaseOrderDraft(db, data)
   const createTx = db.transaction((input: PurchaseOrderInput) => {
     const draft = normalizePurchaseOrderInput(input)
+    assertPurchaseFeeNames(db, draft.fees)
     for (const item of draft.items) item.colorCode = storedColorCode(db, item.colorCode)
     const orderNo = buildPurchaseOrderNo(db, String(input.orderNo ?? ''))
     const warehouseId = resolveWarehouseId(db, input.warehouseId)
@@ -363,9 +559,9 @@ export function createPurchaseOrder(db: AppDatabase, data: PurchaseOrderInput) {
     const result = db.prepare(`
       INSERT INTO purchase_orders
         (order_no, date, supplier_id, supplier_name, pay_status, pay_amount, pay_date, pay_method, remark, created_at, updated_at,
-         warehouse_id)
-      VALUES (?, ?, ?, ?, 0, 0, NULL, NULL, ?, ?, ?, ?)`).run(
-      orderNo, draft.date, draft.supplierId, draft.supplierName, draft.remark, now, now, warehouseId,
+         warehouse_id, status, opened_at)
+      VALUES (?, ?, ?, ?, 0, 0, NULL, NULL, ?, ?, ?, ?, 'OPEN', ?)`).run(
+      orderNo, draft.date, draft.supplierId, draft.supplierName, draft.remark, now, now, warehouseId, now,
     )
     const orderId = Number(result.lastInsertRowid)
     for (const item of draft.items) insertPurchaseOrderItem(db, orderId, { ...draft, warehouseId }, item)
@@ -383,12 +579,14 @@ export function createPurchaseOrder(db: AppDatabase, data: PurchaseOrderInput) {
 
 export function updatePurchaseOrder(db: AppDatabase, id: number, data: PurchaseOrderInput) {
   const updateTx = db.transaction((orderId: number, input: PurchaseOrderInput) => {
-    const current = db.prepare('SELECT order_no, warehouse_id FROM purchase_orders WHERE id = ?')
-      .get(orderId) as { order_no?: string; warehouse_id?: number } | undefined
+    const current = db.prepare('SELECT order_no, warehouse_id, status FROM purchase_orders WHERE id = ?')
+      .get(orderId) as { order_no?: string; warehouse_id?: number; status?: string } | undefined
     if (!current) throw createValidationError(`采购单不存在（ID:${orderId}）`)
+    if (current.status === 'DRAFT') return updatePurchaseOrderDraft(db, orderId, input)
     // 仓库开单时定了就不改；新加的明细行照抄单头
     const warehouseId = Number(current.warehouse_id ?? 0) || resolveWarehouseId(db, undefined)
     const draft = normalizePurchaseOrderInput(input)
+    assertPurchaseFeeNames(db, draft.fees)
     for (const item of draft.items) item.colorCode = storedColorCode(db, item.colorCode)
 
     const existing = db.prepare(`
@@ -478,8 +676,8 @@ export function updatePurchaseOrder(db: AppDatabase, id: number, data: PurchaseO
 
 export function deletePurchaseOrder(db: AppDatabase, id: number) {
   const deleteTx = db.transaction((orderId: number) => {
-    const row = db.prepare('SELECT order_no, supplier_name FROM purchase_orders WHERE id = ?')
-      .get(orderId) as { order_no?: string; supplier_name?: string } | undefined
+    const row = db.prepare('SELECT order_no, supplier_name, status FROM purchase_orders WHERE id = ?')
+      .get(orderId) as { order_no?: string; supplier_name?: string; status?: string } | undefined
     if (!row) throw createValidationError(`采购单不存在（ID:${orderId}）`)
     // 有货已经入了库就不能删：删掉的是明细，库存里那批货就没了来源
     const received = db.prepare(`
@@ -497,7 +695,9 @@ export function deletePurchaseOrder(db: AppDatabase, id: number) {
     db.prepare('DELETE FROM purchase_orders WHERE id = ?').run(orderId)
     writeLog(
       db,
-      `删除采购单：<strong>${escapeHtml(String(row.order_no ?? ''))}</strong>，供货商 ${escapeHtml(String(row.supplier_name ?? ''))}`,
+      row.status === 'DRAFT'
+        ? `删除采购单草稿：供货商 ${escapeHtml(String(row.supplier_name ?? ''))}`
+        : `删除采购单：<strong>${escapeHtml(String(row.order_no ?? ''))}</strong>，供货商 ${escapeHtml(String(row.supplier_name ?? ''))}`,
       'purchase',
     )
   })
@@ -536,8 +736,8 @@ export function createPurchasePickup(db: AppDatabase, data: PurchasePickupInput)
     }
 
     const date = normalizeIsoDate(input.date)
-    db.prepare('INSERT INTO purchase_pickups (record_id, date, qty, remark, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(recordId, date, qty, String(input.remark ?? '').trim(), nowLocal())
+    db.prepare('INSERT INTO purchase_pickups (record_id, date, qty, remark, created_at, batch_key) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(recordId, date, qty, String(input.remark ?? '').trim(), nowLocal(), randomUUID())
     recalcPickedQty(db, recordId)
     db.prepare('UPDATE purchase_orders SET updated_at = ? WHERE id = ?').run(nowLocal(), record.order_id)
     writeLog(
@@ -581,6 +781,120 @@ export function deletePurchasePickup(db: AppDatabase, id: number) {
   return deleteTx(id)
 }
 
+/**
+ * 批量提货：一车拉回来的几个编号一次提交。一个事务写入，任一行超出未提量整批不保存；
+ * 这一批的流水带同一个 batch_key，提货记录按它分组、可以整批撤销。行内只提一个编号也走这里。
+ */
+export function createPurchasePickupBatch(db: AppDatabase, orderId: number, data: PurchasePickupBatchInput) {
+  const createTx = db.transaction((id: number, input: PurchasePickupBatchInput) => {
+    assertStatus(db, id, 'OPEN', '登记提货')
+    const date = normalizeIsoDate(input.date)
+    const remark = String(input.remark ?? '').trim()
+    const rawLines = Array.isArray(input.lines) ? input.lines as Array<{ recordId?: unknown; qty?: unknown }> : []
+    const lines = rawLines
+      .map(line => ({ recordId: readPositiveNumber(line?.recordId) ?? 0, qty: readNumber(line?.qty) }))
+      .filter(line => line.qty !== 0)
+    if (lines.length === 0) throw createValidationError('还没填本次提货的数量')
+    const seen = new Set<number>()
+    const batchKey = randomUUID()
+    const now = nowLocal()
+    const insert = db.prepare('INSERT INTO purchase_pickups (record_id, date, qty, remark, created_at, batch_key) VALUES (?, ?, ?, ?, ?, ?)')
+    const summary: string[] = []
+    for (const line of lines) {
+      if (!line.recordId) throw createValidationError('提货登记缺少明细行')
+      if (seen.has(line.recordId)) throw createValidationError('同一个编号在一次提货里只能出现一次')
+      seen.add(line.recordId)
+      const record = db.prepare('SELECT id, order_id, code, qty, picked_qty FROM purchase_records WHERE id = ?')
+        .get(line.recordId) as { id: number; order_id: number | null; code: string; qty: number; picked_qty: number } | undefined
+      if (!record || record.order_id !== id) throw createValidationError(`明细行不属于这张采购单（ID:${line.recordId}）`)
+      if (!(line.qty > 0)) throw createValidationError(`编号 ${record.code} 的提货数量必须大于 0`)
+      const remaining = Math.round((record.qty - record.picked_qty) * 10000) / 10000
+      if (line.qty > remaining) {
+        throw createValidationError(`编号 ${record.code} 只剩 ${remaining} 未提，提货数量不能超出`)
+      }
+      insert.run(record.id, date, line.qty, remark, now, batchKey)
+      recalcPickedQty(db, record.id)
+      summary.push(`${escapeHtml(record.code)} ${line.qty}`)
+    }
+    const order = db.prepare('SELECT order_no FROM purchase_orders WHERE id = ?').get(id) as { order_no: string }
+    db.prepare('UPDATE purchase_orders SET updated_at = ? WHERE id = ?').run(now, id)
+    writeLog(
+      db,
+      `采购单提货：<strong>${escapeHtml(order.order_no)}</strong> ${summary.join('、')}${remark ? `（${escapeHtml(remark)}）` : ''}`,
+      'purchase',
+    )
+    return getPurchaseOrder(db, id)
+  })
+  return createTx(orderId, data)
+}
+
+/** 整批撤销：同 deletePurchasePickup 的规则，每个编号撤销后的已提量都不能低于已入库量，否则整批不撤 */
+export function deletePurchasePickupBatch(db: AppDatabase, batchKey: string) {
+  const deleteTx = db.transaction((key: string) => {
+    const clean = String(key ?? '').trim()
+    if (!clean) throw createValidationError('缺少提货批次')
+    const rows = db.prepare(`
+      SELECT p.id, p.record_id, p.qty, p.date, r.order_id, r.code, r.picked_qty, r.received_qty
+      FROM purchase_pickups p
+      JOIN purchase_records r ON r.id = p.record_id
+      WHERE p.batch_key = ?`).all(clean) as Array<{
+        id: number; record_id: number; qty: number; date: string; order_id: number | null; code: string
+        picked_qty: number; received_qty: number
+      }>
+    if (rows.length === 0) throw createValidationError('提货记录不存在，可能已经撤销过了')
+    const undoByRecord = new Map<number, number>()
+    for (const row of rows) undoByRecord.set(row.record_id, (undoByRecord.get(row.record_id) ?? 0) + Number(row.qty))
+    for (const row of rows) {
+      const pickedAfter = Math.round((Number(row.picked_qty) - (undoByRecord.get(row.record_id) ?? 0)) * 10000) / 10000
+      if (pickedAfter < Number(row.received_qty ?? 0)) {
+        throw createValidationError(
+          `编号 ${row.code} 已入库 ${row.received_qty}，整批撤销后已提量只剩 ${pickedAfter}，会少于已入库量。`
+          + '请逐条撤销没入库的部分；已入库的货只能走采购退货或红冲。',
+        )
+      }
+    }
+    db.prepare('DELETE FROM purchase_pickups WHERE batch_key = ?').run(clean)
+    for (const recordId of undoByRecord.keys()) recalcPickedQty(db, recordId)
+    writeLog(
+      db,
+      `撤销整批提货：${rows.map(row => `<strong>${escapeHtml(row.code)}</strong> ${row.qty}`).join('、')}（${escapeHtml(rows[0].date)}）`,
+      'purchase',
+    )
+    const orderId = rows[0].order_id
+    return orderId == null ? null : getPurchaseOrder(db, orderId)
+  })
+  return deleteTx(batchKey)
+}
+
+/**
+ * 「导出明细」：按列表的筛选条件取已开单的明细行（草稿不导出），一行一个编号。
+ * 上限 20000 行；超过说明筛选条件太宽，返回 truncated 让前端提示缩小范围。
+ */
+export const PURCHASE_ORDER_EXPORT_LIMIT = 20000
+export function getPurchaseOrderItemsForExport(db: AppDatabase, filters: PurchaseOrderFilters = {}) {
+  const { where, params } = buildPurchaseOrderWhere({ ...filters, status: 'OPEN' })
+  const rows = db.prepare(`
+    SELECT o.order_no, o.date AS order_date, o.supplier_name AS order_supplier_name, r.*
+    FROM purchase_records r
+    JOIN purchase_orders o ON o.id = r.order_id
+    WHERE r.order_id IN (SELECT o.id ${PURCHASE_ORDER_JOIN_SQL} ${where})
+    ORDER BY o.date DESC, o.id DESC, r.id
+    LIMIT ?`).all(...params, PURCHASE_ORDER_EXPORT_LIMIT + 1) as Record<string, unknown>[]
+  return {
+    truncated: rows.length > PURCHASE_ORDER_EXPORT_LIMIT,
+    rows: rows.slice(0, PURCHASE_ORDER_EXPORT_LIMIT).map(row => {
+      const purchase = rowToPurchase(row)
+      return {
+        ...purchase,
+        orderNo: String(row.order_no ?? ''),
+        orderDate: String(row.order_date ?? ''),
+        supplierName: String(row.order_supplier_name ?? ''),
+        remainingQty: purchase.qty - purchase.pickedQty,
+      }
+    }),
+  }
+}
+
 /** 已付累计 >= 应付即视为结清。应付 = 货款 + 行级费用 + 整单费用，都不单独存在单头上。 */
 export function syncPurchaseOrderPayStatus(db: AppDatabase, orderId: number) {
   const row = db.prepare(`
@@ -597,6 +911,7 @@ export function syncPurchaseOrderPayStatus(db: AppDatabase, orderId: number) {
 
 export function payPurchaseOrder(db: AppDatabase, id: number, data: PurchaseOrderPaymentInput) {
   const payTx = db.transaction((orderId: number, input: PurchaseOrderPaymentInput) => {
+    assertStatus(db, orderId, 'OPEN', '登记付款')
     // 应付按明细现算：pay_status 有可能是改单前留下的旧值，不能拿它判断结清
     const order = db.prepare(`
       SELECT o.order_no, o.pay_amount,
@@ -645,6 +960,7 @@ export function correctPurchaseOrderPayAmount(
   data: PurchaseOrderPayCorrectionInput,
 ) {
   const correctTx = db.transaction((orderId: number, input: PurchaseOrderPayCorrectionInput) => {
+    assertStatus(db, orderId, 'OPEN', '更正已付')
     const order = db.prepare('SELECT order_no, pay_amount FROM purchase_orders WHERE id = ?')
       .get(orderId) as { order_no: string; pay_amount: number } | undefined
     if (!order) throw createValidationError(`采购单不存在（ID:${orderId}）`)
@@ -668,27 +984,38 @@ export function correctPurchaseOrderPayAmount(
 }
 
 export function rowToPurchaseOrder(row: Record<string, unknown>) {
-  const totalQty = Number(row.total_qty ?? 0)
-  const pickedQty = Number(row.picked_qty ?? 0)
-  const totalAmount = roundMoney(Number(row.total_amount ?? 0))
-  const feeAmount = roundMoney(Number(row.item_fee_amount ?? 0) + Number(row.order_fee_amount ?? 0))
+  const isDraft = row.status === 'DRAFT'
+  // 草稿明细不在 purchase_records 里，汇总从 draft_items 现算
+  const draftItems = isDraft ? readDraftItems(row.draft_items) : []
+  const itemCount = isDraft ? draftItems.length : Number(row.item_count ?? 0)
+  const totalQty = isDraft ? draftItems.reduce((sum, item) => sum + item.qty, 0) : Number(row.total_qty ?? 0)
+  const pickedQty = isDraft ? 0 : Number(row.picked_qty ?? 0)
+  const totalAmount = roundMoney(isDraft
+    ? draftItems.reduce((sum, item) => sum + roundMoney(item.qty * item.price), 0)
+    : Number(row.total_amount ?? 0))
+  const itemFeeAmount = roundMoney(isDraft
+    ? draftItems.reduce((sum, item) => sum + roundMoney(item.qty * item.feeRate), 0)
+    : Number(row.item_fee_amount ?? 0))
+  const feeAmount = roundMoney(itemFeeAmount + Number(row.order_fee_amount ?? 0))
   const payableAmount = roundMoney(totalAmount + feeAmount)
   const payAmount = roundMoney(Number(row.pay_amount ?? 0))
   return {
     id: Number(row.id),
-    orderNo: String(row.order_no ?? ''),
+    /** 草稿的 order_no 是占位的 DRAFT-<id>，对外一律空串：单号开单时才分配 */
+    orderNo: isDraft ? '' : String(row.order_no ?? ''),
+    status: isDraft ? 'DRAFT' as const : 'OPEN' as const,
     date: String(row.date ?? ''),
     supplierId: Number(row.supplier_id ?? 0),
     supplierName: String(row.supplier_name ?? ''),
     warehouseId: Number(row.warehouse_id ?? 0),
     // 未建档的供货商（supplier_id = 0）没有类型，前端不显示胶囊
     supplierType: row.supplier_type == null ? null : String(row.supplier_type),
-    itemCount: Number(row.item_count ?? 0),
+    itemCount,
     totalQty,
     pickedQty,
     remainingQty: totalQty - pickedQty,
     totalAmount,
-    itemFeeAmount: roundMoney(Number(row.item_fee_amount ?? 0)),
+    itemFeeAmount,
     orderFeeAmount: roundMoney(Number(row.order_fee_amount ?? 0)),
     feeAmount,
     payableAmount,
@@ -699,6 +1026,8 @@ export function rowToPurchaseOrder(row: Record<string, unknown>) {
     payMethod: row.pay_method == null ? null : String(row.pay_method),
     remark: String(row.remark ?? ''),
     createdAt: String(row.created_at ?? ''),
+    /** 确认开单的时间；草稿和这一列上线前开的单是空串 */
+    openedAt: String(row.opened_at ?? ''),
     updatedAt: String(row.updated_at ?? ''),
   }
 }
@@ -720,6 +1049,8 @@ export function rowToPurchasePickup(row: Record<string, unknown>) {
     date: String(row.date ?? ''),
     qty: Number(row.qty ?? 0),
     remark: String(row.remark ?? ''),
+    /** 同一次提交的流水同一个值；老流水没有，用 p<id> 让它自成一批 */
+    batchKey: String(row.batch_key ?? '') || `p${Number(row.id)}`,
     createdAt: String(row.created_at ?? ''),
   }
 }

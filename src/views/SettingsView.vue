@@ -9,6 +9,7 @@ import {
   getPaymentMethods, addPaymentMethod, deletePaymentMethod, getPaymentMethodUsage, reorderPaymentMethods,
   getStorageLocations, addStorageLocation, deleteStorageLocation, reorderStorageLocations, getStorageLocationUsage,
   getSalesFeeNames, addSalesFeeName, deleteSalesFeeName, reorderSalesFeeNames, getSalesFeeNameUsage,
+  getPurchaseFeeNames, addPurchaseFeeName, deletePurchaseFeeName, reorderPurchaseFeeNames, getPurchaseFeeNameUsage,
 } from '../services/settingsService'
 import { isSystemAdmin } from '../services/authSession'
 import InventorySettingsPanel from '../components/stock/InventorySettingsPanel.vue'
@@ -44,6 +45,13 @@ const feeNameApi: DictionaryApi = {
   add: addSalesFeeName,
   remove: deleteSalesFeeName,
   reorder: reorderSalesFeeNames,
+}
+const purchaseFeeNameApi: DictionaryApi = {
+  list: getPurchaseFeeNames,
+  usage: getPurchaseFeeNameUsage,
+  add: addPurchaseFeeName,
+  remove: deletePurchaseFeeName,
+  reorder: reorderPurchaseFeeNames,
 }
 </script>
 
@@ -141,6 +149,18 @@ const feeNameApi: DictionaryApi = {
         :hints="['费用金额可正可负，按单据方向计入金额合计：出库单上正数是向客户多收、负数是优惠； 退货单上正数是多退给客户、负数是从退款里扣。']"
       />
 
+      <!-- 采购单费用名称：采购单「整单费用」从这里选，和销售的单据费用分开 -->
+      <DictionarySection
+        noun="费用名称"
+        title="采购单费用名称"
+        desc="采购单上整单收取的费用（送货费、卸车费等）；拖动可调整下拉里的顺序，已被采购单用过的不能删除"
+        icon="money"
+        placeholder="如 送货费、卸车费、抹零"
+        delete-effect="删除后开采购单时不能再选择它。"
+        :api="purchaseFeeNameApi"
+        :hints="['金额可正可负：正数计入应付，负数是抹零或优惠。按编号收的上车费不在这里，填在采购单明细里。']"
+      />
+
       <!-- 进销存参数：销售价位（负库存策略在 库存管理 › 库存预警 › 预警规则） -->
       <InventorySettingsPanel />
     </div>
@@ -184,7 +204,7 @@ const feeNameApi: DictionaryApi = {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 13px 18px;
+  padding: 12px 16px;
   border: none;
   background: transparent;
   border-bottom: 2px solid transparent;

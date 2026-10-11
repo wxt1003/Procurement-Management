@@ -584,8 +584,10 @@ export interface PurchaseOrderFilters {
   dateTo?: string
   supplierId?: number | string
   payStatus?: number | string
-  /** pending = 还有未提完的编号，done = 已全部提完 */
+  /** pending = 还有未提完的编号，done = 已全部提完（都只看已开单） */
   pickState?: 'pending' | 'done' | string
+  /** DRAFT = 只看草稿，OPEN = 只看已开单；不传 = 全部 */
+  status?: 'DRAFT' | 'OPEN' | string
   search?: string
   page?: number
   pageSize?: number
@@ -619,6 +621,8 @@ export interface PurchaseOrderInput {
   /** 进哪个仓库：开单时取顶栏的当前仓库，不传 = 默认仓库；修改时忽略。明细行照抄 */
   warehouseId?: unknown
   orderNo?: unknown
+  /** 新建时 true = 存成草稿（不分配单号、明细不进 purchase_records），确认开单走 openPurchaseOrder */
+  draft?: unknown
   date?: unknown
   supplierId?: unknown
   supplierName?: unknown
@@ -632,6 +636,14 @@ export interface PurchasePickupInput {
   date?: unknown
   qty?: unknown
   remark?: unknown
+}
+
+/** 批量提货：一车拉的几个编号一次提交，一个事务写入，流水带同一个 batch_key */
+export interface PurchasePickupBatchInput {
+  date?: unknown
+  /** 车牌 / 司机等，记在这一批的每条流水上 */
+  remark?: unknown
+  lines?: unknown
 }
 
 export interface PurchaseOrderPaymentInput {

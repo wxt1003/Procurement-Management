@@ -425,7 +425,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
         <table v-show="!collapsedCards.items" class="items-table" @keydown.enter="handleDetailEnter">
           <thead>
             <tr>
-              <th>序号</th>
+              <th>#</th>
               <th>区域位置</th>
               <th>品牌</th>
               <th>型号 / 商品</th>

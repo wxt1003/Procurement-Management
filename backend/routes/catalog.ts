@@ -7,6 +7,7 @@ import {
   createGoods,
   createPurchase,
   createPurchaseOrder,
+  createPurchasePickupBatch,
   createPurchasePickup,
   createQuote,
   createSpecProfile,
@@ -16,6 +17,7 @@ import {
   deleteGoodsUnit,
   deletePurchase,
   deletePurchaseOrder,
+  deletePurchasePickupBatch,
   deletePurchasePickup,
   deleteQuote,
   deleteSpecProfile,
@@ -31,6 +33,7 @@ import {
   getPurchase,
   getPurchaseAddresses,
   getPurchaseOrder,
+  getPurchaseOrderItemsForExport,
   getPurchaseOrderStats,
   getPurchaseOrders,
   getPurchases,
@@ -41,6 +44,7 @@ import {
   getSpecSizeCoverage,
   getSupplierTypes,
   getSuppliers,
+  openPurchaseOrder,
   payPurchaseOrder,
   previewRenameSpecSize,
   renameSpecSize,
@@ -97,6 +101,10 @@ export const catalogRoutes: RouteDef[] = [
     handler: ({ db, url }) => getPurchaseOrderStats(db, readPurchaseOrderFilters(url)),
   },
   { method: 'GET', path: '/api/purchase-orders/next-number', auth: 'user', handler: ({ db }) => getNextPurchaseOrderNo(db) },
+  {
+    method: 'GET', path: '/api/purchase-orders/items/export', auth: 'user',
+    handler: ({ db, url }) => getPurchaseOrderItemsForExport(db, readPurchaseOrderFilters(url)),
+  },
   { method: 'GET', path: '/api/purchase-orders/:id', auth: 'user', handler: ({ db, id }) => getPurchaseOrder(db, id()) },
   { method: 'POST', path: '/api/purchase-orders', auth: 'user', handler: async ({ body, db }) => createPurchaseOrder(db, await body()) },
   {
@@ -121,6 +129,18 @@ export const catalogRoutes: RouteDef[] = [
     },
   },
   { method: 'DELETE', path: '/api/purchase-orders/:id', auth: 'user', handler: ({ db, id }) => { deletePurchaseOrder(db, id()) } },
+  { method: 'POST', path: '/api/purchase-orders/:id/open', auth: 'user', handler: ({ db, id }) => openPurchaseOrder(db, id()) },
+  {
+    method: 'POST', path: '/api/purchase-orders/:id/pickups', auth: 'user',
+    handler: async ({ body, db, id }) => {
+      const orderId = id()
+      return createPurchasePickupBatch(db, orderId, await body())
+    },
+  },
+  {
+    method: 'DELETE', path: '/api/purchase-pickup-batches/:key', auth: 'user',
+    handler: ({ db, params }) => deletePurchasePickupBatch(db, params.key),
+  },
   { method: 'POST', path: '/api/purchase-pickups', auth: 'user', handler: async ({ body, db }) => createPurchasePickup(db, await body()) },
   { method: 'DELETE', path: '/api/purchase-pickups/:id', auth: 'user', handler: ({ db, id }) => deletePurchasePickup(db, id()) },
 

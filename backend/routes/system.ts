@@ -2,6 +2,7 @@
 import {
   addLog,
   addPaymentMethod,
+  addPurchaseFeeName,
   addSalesFeeName,
   addStorageLocation,
   changeAttendanceSalaryPassword,
@@ -10,6 +11,7 @@ import {
   createTodoTask,
   deleteAttendanceEmployee,
   deletePaymentMethod,
+  deletePurchaseFeeName,
   deleteSalesFeeName,
   deleteStorageLocation,
   deleteTodoTask,
@@ -27,6 +29,8 @@ import {
   getPaymentMethodUsageMap,
   getPaymentMethods,
   getQuoteCompanyInfo,
+  getPurchaseFeeNameUsageMap,
+  getPurchaseFeeNames,
   getSalesFeeNameUsageMap,
   getSalesFeeNames,
   getStorageLocationUsageMap,
@@ -34,6 +38,7 @@ import {
   getTodoTasks,
   rebuildDatabase,
   reorderPaymentMethods,
+  reorderPurchaseFeeNames,
   reorderSalesFeeNames,
   reorderStorageLocations,
   reorderTodoTasks,
@@ -97,6 +102,21 @@ export const systemRoutes: RouteDef[] = [
   {
     method: 'DELETE', path: '/api/settings/sales-fee-names/*name', auth: 'user',
     handler: ({ db, params }) => { deleteSalesFeeName(db, params.name) },
+  },
+  /* 采购单整单费用名称：和销售的单据费用名称分开一组 */
+  { method: 'GET', path: '/api/settings/purchase-fee-names', auth: 'user', handler: ({ db }) => getPurchaseFeeNames(db) },
+  { method: 'GET', path: '/api/settings/purchase-fee-names/usage', auth: 'user', handler: ({ db }) => getPurchaseFeeNameUsageMap(db) },
+  {
+    method: 'POST', path: '/api/settings/purchase-fee-names', auth: 'user',
+    handler: async ({ body, db }) => addPurchaseFeeName(db, (await body())?.name),
+  },
+  {
+    method: 'PUT', path: '/api/settings/purchase-fee-names/order', auth: 'user',
+    handler: async ({ body, db }) => reorderPurchaseFeeNames(db, (await body())?.names),
+  },
+  {
+    method: 'DELETE', path: '/api/settings/purchase-fee-names/*name', auth: 'user',
+    handler: ({ db, params }) => { deletePurchaseFeeName(db, params.name) },
   },
 
   /* ── 报价单抬头、单据打印 ── */

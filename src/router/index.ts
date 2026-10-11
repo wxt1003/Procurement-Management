@@ -59,6 +59,12 @@ const routes = [
     meta: { title: '进货记录', navKey: 'purchase', keepAlive: true },
   },
   {
+    // 采购单据页：id = new 为新建（2026-10-11 替换新建 / 编辑采购单弹窗和列表展开详情）
+    path: '/purchase/orders/:id',
+    component: () => import('../views/PurchaseOrderDocView.vue'),
+    meta: { title: '采购单', navKey: 'purchase' },
+  },
+  {
     path: '/account',
     component: AccountView,
     meta: { title: '每日流水', navKey: 'account', keepAlive: true },

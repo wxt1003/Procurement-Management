@@ -164,6 +164,7 @@ export function readPurchaseOrderFilters(url: URL): PurchaseOrderFilters {
     supplierId: readOptionalNumber(url.searchParams.get('supplierId')),
     payStatus: readOptionalNumber(url.searchParams.get('payStatus')),
     pickState: url.searchParams.get('pickState') || undefined,
+    status: url.searchParams.get('status') || undefined,
     search: url.searchParams.get('search') || undefined,
     page: readOptionalNumber(url.searchParams.get('page')),
     pageSize: readOptionalNumber(url.searchParams.get('pageSize')),

@@ -54,6 +54,7 @@ import {
   seedAccountDayRevisions,
   upgradeSalesOrderEventsTable,
 } from './migrations'
+import { seedPurchaseFeeNames } from './purchaseFee'
 import {
   seedDefaultLookupData,
 } from './seed'
@@ -254,4 +255,5 @@ export function runApiMigrations(
 
   migrateSupplierTypeValues(db)
   seedDefaultLookupData(db)
+  seedPurchaseFeeNames(db)
 }

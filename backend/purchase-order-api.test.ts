@@ -131,6 +131,48 @@ async function main() {
     assert.equal(removed.status, 200)
     assert.equal((await readResponse(await fetch(`${server.baseUrl}/api/purchase-orders`, { headers }))).data.total, 0)
 
+    // ── 采购单据页（2026-10-11）：草稿 → 确认开单 → 批量提货 → 整批撤销 → 导出明细 ──
+    const supplierId = Number((await readOk(await fetch(`${server.baseUrl}/api/suppliers`, {
+      method: 'POST', headers, body: JSON.stringify({ name: '宏达陶瓷', type: '生产厂家' }),
+    }), '新建供应商')).data.id)
+    const draft = await readOk(await fetch(`${server.baseUrl}/api/purchase-orders`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        draft: true, date: '2026-10-11', supplierId, supplierName: '宏达陶瓷',
+        items: [{ code: 'HD1', unit: '片', qty: 30, price: 10 }, { code: 'HD2', unit: '片', qty: 20, price: 5 }],
+        fees: [{ name: '送货费', amount: 50 }],
+      }),
+    }), '存草稿')
+    assert.equal(draft.data.status, 'DRAFT')
+    assert.equal(draft.data.orderNo, '')
+    const draftList = await readOk(await fetch(`${server.baseUrl}/api/purchase-orders?status=DRAFT`, { headers }), '草稿列表')
+    assert.equal(draftList.data.total, 1)
+    const opened = await readOk(await fetch(`${server.baseUrl}/api/purchase-orders/${draft.data.id}/open`, {
+      method: 'POST', headers, body: '{}',
+    }), '确认开单')
+    assert.equal(opened.data.status, 'OPEN')
+    assert.match(String(opened.data.orderNo), /^CG-\d{8}-\d{2}$/)
+    const truck = await readOk(await fetch(`${server.baseUrl}/api/purchase-orders/${draft.data.id}/pickups`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        date: '2026-10-11', remark: '粤E·3K721',
+        lines: opened.data.items.map((item: any) => ({ recordId: item.id, qty: item.qty })),
+      }),
+    }), '批量提货')
+    assert.equal(truck.data.pickedQty, 50)
+    const batchKey = String(truck.data.pickups[0].batchKey)
+    assert.equal(truck.data.pickups[1].batchKey, batchKey)
+    const exported = await readOk(await fetch(`${server.baseUrl}/api/purchase-orders/items/export?supplierId=${supplierId}`, { headers }), '导出明细')
+    assert.equal(exported.data.rows.length, 2)
+    const undone = await readOk(await fetch(`${server.baseUrl}/api/purchase-pickup-batches/${encodeURIComponent(batchKey)}`, {
+      method: 'DELETE', headers,
+    }), '整批撤销')
+    assert.equal(undone.data.pickedQty, 0)
+    const feeNames = await readOk(await fetch(`${server.baseUrl}/api/settings/purchase-fee-names`, { headers }), '采购单费用名称')
+    assert.ok(feeNames.data.includes('送货费'))
+
     console.log('采购单 API 路由与冒烟测试通过')
   } finally {
     await server?.close()

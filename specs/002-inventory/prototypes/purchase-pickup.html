@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>采购单提货 · 方案对比</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<link rel="stylesheet" href="../../../src/components/sales/sales-doc.css">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   采购单「提货」交互方案对比（接 purchase-doc.html v2 的 ⑤ 登记提货中）
+   v2 的做法是整页切换成「提货模式」，用户觉得要再改。这里并排三种：
+   A 行内快捷提货 · B 侧边抽屉勾选 · C 提货单两步（开单打印 → 回单确认实提）
+   单据页其余部分与 v2 相同，只保留和提货有关的列。颜色一律 --fui-* 令牌。
+   ═══════════════════════════════════════════════════════════════════════ */
+.pt-screen { padding: 0; }
+.sd-page { min-height: calc(100vh - 82px); }
+
+.btn {
+  height: 30px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-2);
+  font: inherit; font-size: var(--fui-fs-sm); font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.btn:disabled { color: var(--fui-text-disabled); cursor: not-allowed; }
+.btn.primary { border-color: var(--fui-brand); background: var(--fui-brand); color: var(--fui-on-brand); }
+.btn.primary:hover:not(:disabled) { background: var(--fui-brand-hover); color: var(--fui-on-brand); }
+.btn.primary:disabled { border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-3); color: var(--fui-text-disabled); }
+.btn.danger { border-color: var(--fui-danger-stroke); color: var(--fui-danger-fg); }
+.btn.block { width: 100%; justify-content: center; }
+.btn.sm { height: 24px; padding: 0 8px; }
+.btn .sd-kbd { margin-left: 2px; }
+.btn.primary .sd-kbd { background: transparent; border-color: currentColor; color: inherit; }
+
+.pk-bar { height: 6px; border-radius: var(--fui-radius-full); background: var(--fui-neutral-bg-3); overflow: hidden; display: flex; }
+.pk-bar > i { display: block; height: 100%; background: var(--fui-brand); }
+.pk-bar > i.plan { background: var(--fui-brand-border); }
+.side-num { display: flex; justify-content: space-between; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.side-num b { font-weight: 600; color: var(--fui-text-1); font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.side-num b.warn { color: var(--fui-warning-fg); }
+.state-dot { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-1); white-space: nowrap; }
+.state-dot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--dot, var(--fui-text-3)); }
+
+/* 方案切换说明条 */
+.variant-note {
+  max-width: 1440px; margin: 0 auto 12px; padding: 10px 12px; display: flex; gap: 12px; align-items: flex-start;
+  border: 1px solid var(--fui-stroke-2); border-left: 3px solid var(--fui-brand); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); font-size: var(--fui-fs-sm); line-height: 1.6; color: var(--fui-text-2);
+}
+.variant-note b { color: var(--fui-text-1); }
+.variant-note .tag { flex: none; padding: 0 8px; border-radius: var(--fui-radius-full); background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+
+/* 明细表里的提货列 */
+.remain { font-weight: 600; color: var(--fui-warning-fg); }
+.done-txt { color: var(--fui-success-fg); font-size: var(--fui-fs-sm); }
+.plan-txt { display: block; font-size: var(--fui-fs-xs); color: var(--fui-brand); }
+.pick-chip {
+  height: 24px; padding: 0 8px; display: inline-flex; align-items: center; gap: 4px;
+  border: 1px solid var(--fui-brand-border); border-radius: var(--fui-radius-md);
+  background: var(--fui-brand-subtle); color: var(--fui-brand); font: inherit; font-size: var(--fui-fs-sm); font-weight: 600; cursor: pointer;
+}
+.pick-chip:hover { border-color: var(--fui-brand); }
+.pick-chip.is-open { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand); }
+
+/* A：行内浮层 */
+.pop {
+  position: fixed; z-index: 30; width: 300px; padding: 12px;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1); box-shadow: var(--fui-shadow-flyout);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.pop-hd { display: flex; justify-content: space-between; align-items: baseline; }
+.pop-hd b { font-size: var(--fui-fs-base); color: var(--fui-text-1); }
+.pop-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.qty-big { display: flex; align-items: center; gap: 6px; }
+.qty-big input { flex: 1; height: 36px; font-size: var(--fui-fs-lg); font-weight: 600; text-align: right; }
+.quick { display: flex; gap: 6px; flex-wrap: wrap; }
+.quick button { height: 22px; padding: 0 8px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-full); background: transparent; color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-xs); cursor: pointer; }
+.quick button:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
+.pop-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.sd-field.tight { gap: 4px; }
+.sd-field.tight > label { font-size: var(--fui-fs-xs); }
+.sd-input.sm { height: 28px; }
+
+/* B / C：抽屉 */
+.mask { position: fixed; inset: 0; z-index: 40; background: var(--fui-dialog-overlay); }
+.drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 41; width: 560px; max-width: 100vw;
+  display: flex; flex-direction: column; background: var(--fui-neutral-bg-1); box-shadow: var(--fui-shadow-dialog);
+}
+.dr-hd { padding: 16px 20px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-bottom: 1px solid var(--fui-stroke-2); }
+.dr-hd h2 { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; color: var(--fui-text-1); }
+.dr-hd p { margin: 4px 0 0; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.dr-x { width: 28px; height: 28px; border: none; border-radius: var(--fui-radius-md); background: transparent; color: var(--fui-text-3); cursor: pointer; font-size: var(--fui-fs-md); }
+.dr-x:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.dr-body { flex: 1; overflow-y: auto; }
+.dr-tools { padding: 10px 20px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--fui-stroke-subtle); font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.dr-tools label { display: inline-flex; align-items: center; gap: 6px; color: var(--fui-text-2); cursor: pointer; }
+.dr-tools .sp { flex: 1; }
+.pick-line {
+  padding: 10px 20px; display: grid; grid-template-columns: 20px minmax(0, 1fr) 80px 132px; align-items: center; gap: 12px;
+  border-bottom: 1px solid var(--fui-stroke-subtle); cursor: pointer;
+}
+.pick-line:hover { background: var(--fui-neutral-hover); }
+.pick-line.on { background: var(--fui-brand-subtle); }
+.pick-line .main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pick-line .main .t { display: flex; align-items: center; gap: 8px; }
+.pick-line .main .s { font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick-line .rem { text-align: right; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.pick-line .rem b { display: block; font-size: var(--fui-fs-base); color: var(--fui-text-1); font-family: var(--fui-font-number); }
+.pick-line .q { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.pick-line .q input { width: 84px; height: 30px; border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-1); }
+.pick-line .q input:disabled { background: transparent; border-color: transparent; }
+.pick-line .short { grid-column: 2 / -1; font-size: var(--fui-fs-xs); color: var(--fui-warning-fg); }
+.dr-folded { padding: 10px 20px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.dr-foot { padding: 14px 20px; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); }
+.dr-foot .row { display: grid; grid-template-columns: 150px 1fr; gap: 12px; }
+.dr-sum { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.dr-sum .nums { font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
+.dr-sum .nums b { font-size: var(--fui-fs-md); color: var(--fui-text-1); font-family: var(--fui-font-number); }
+.dr-sum .acts { display: flex; gap: 8px; }
+
+/* 提货记录：按批次 */
+.batch { margin: 12px 24px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); overflow: hidden; }
+.batch-hd { padding: 10px 14px; display: flex; align-items: center; gap: 12px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-subtle); font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.batch-hd b { color: var(--fui-text-1); font-weight: 600; }
+.batch-hd .sp { flex: 1; }
+.batch.is-plan { border-color: var(--fui-brand-border); }
+.batch.is-plan .batch-hd { background: var(--fui-brand-subtle); }
+.batch table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-base); }
+.batch td { height: 36px; padding: 0 14px; border-bottom: 1px solid var(--fui-stroke-subtle); color: var(--fui-text-2); }
+.batch tr:last-child td { border-bottom: none; }
+.batch td.num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.undo-btn { padding: 0 8px; height: 24px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: transparent; color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-sm); cursor: pointer; }
+.undo-btn:hover:not(:disabled) { border-color: var(--fui-danger-stroke); color: var(--fui-danger-fg); }
+.undo-btn:disabled { color: var(--fui-text-disabled); cursor: not-allowed; }
+
+/* C：提货单打印预览 */
+.slip-wrap { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: var(--fui-dialog-overlay); }
+.slip-dialog { width: 640px; max-width: calc(100vw - 32px); max-height: calc(100vh - 48px); display: flex; flex-direction: column; border-radius: var(--fui-radius-lg); background: var(--fui-neutral-bg-1); box-shadow: var(--fui-shadow-dialog); }
+.slip-dialog .dr-hd { border-radius: var(--fui-radius-lg) var(--fui-radius-lg) 0 0; }
+.slip { margin: 16px 20px; padding: 20px 24px; border: 1px solid var(--fui-stroke-1); overflow-y: auto; color: var(--fui-text-1); font-size: var(--fui-fs-sm); }
+.slip h3 { margin: 0 0 4px; text-align: center; font-size: var(--fui-fs-lg); letter-spacing: 4px; }
+.slip .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin: 12px 0; }
+.slip table { width: 100%; border-collapse: collapse; }
+.slip th, .slip td { padding: 6px 8px; border: 1px solid var(--fui-stroke-1); text-align: left; }
+.slip td.num, .slip th.num { text-align: right; font-family: var(--fui-font-number); }
+.slip .sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 24px; color: var(--fui-text-2); }
+.slip-foot { padding: 12px 20px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--fui-stroke-2); }
+
+.toast {
+  position: fixed; right: 24px; bottom: 24px; z-index: 60; max-width: 380px; padding: 10px 14px;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1); box-shadow: var(--fui-shadow-flyout); font-size: var(--fui-fs-sm); color: var(--fui-text-1);
+  opacity: 0; transform: translateY(8px); transition: opacity .15s, transform .15s; pointer-events: none;
+}
+.toast.show { opacity: 1; transform: none; }
+.toast b { display: block; margin-bottom: 2px; }
+
+.notes { max-width: 1000px; margin: 0 auto; padding: 24px 20px 64px; display: flex; flex-direction: column; gap: 16px; }
+.notes section { padding: 16px 20px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); background: var(--fui-neutral-bg-1); }
+.notes h2 { margin: 0 0 8px; font-size: var(--fui-fs-md); font-weight: 600; color: var(--fui-text-1); }
+.notes p, .notes li { font-size: var(--fui-fs-base); line-height: 1.7; color: var(--fui-text-2); }
+.notes ul, .notes ol { margin: 4px 0; padding-left: 20px; }
+.notes code { padding: 0 4px; border-radius: var(--fui-radius-sm); background: var(--fui-neutral-bg-3); font-size: var(--fui-fs-sm); }
+.notes table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-sm); }
+.notes th, .notes td { padding: 8px; border-bottom: 1px solid var(--fui-stroke-subtle); text-align: left; vertical-align: top; color: var(--fui-text-2); }
+.notes th { color: var(--fui-text-3); font-weight: 500; }
+.rec { padding: 10px 12px; border-left: 3px solid var(--fui-success-fg); background: var(--fui-success-bg); border-radius: var(--fui-radius-md); margin: 8px 0; }
+.q { padding: 10px 12px; border-left: 3px solid var(--fui-warning-fg); background: var(--fui-warning-bg); border-radius: var(--fui-radius-md); margin: 8px 0; }
+.rec b, .q b { color: var(--fui-text-1); }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>采购单 · 提货交互</h1>
+  <span class="pt-milestone">已定 A + B（弹窗）· 已合入 purchase-doc v3</span>
+  <span class="pt-spacer"></span>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换明暗</a>
+  <a href="purchase-doc.html#open">← 采购单据页 v2</a>
+  <a href="index.html">原型目录</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab" data-entry="A">方案 A · 行内快捷提货</button>
+  <button class="pt-tab" data-entry="B">方案 B · 侧边抽屉（勾选）</button>
+  <button class="pt-tab" data-entry="C">方案 C · 提货单两步</button>
+  <button class="pt-tab" data-entry="notes">对比与建议</button>
+</div>
+
+<div class="pt-screen" id="s-doc"><div id="doc-root"></div></div>
+
+<div class="pt-screen" id="s-notes">
+  <div class="notes">
+    <section>
+      <h2>结论（2026-10-11）</h2>
+      <div class="rec"><b>选 A + B，B 改成居中弹窗，不用侧滑抽屉。</b>已合入 <code>purchase-doc.html</code> v3（④ 已开单、⑤ 登记提货）。本页保留作对比记录，B 这里仍是抽屉样式。</div>
+      <div class="rec"><b>后端不建提货批次表。</b>现有 <code>purchase_pickups</code> 本来就支持同一编号分多次提；只缺「哪几条是同一车」，所以加一列 <code>batch_key</code> + 一个批量提货接口（一个事务）就够了。只有方案 C（要打印提货单、分计划 / 已提）才需要批次表。</div>
+    </section>
+
+    <section>
+      <h2>v2 的问题</h2>
+      <ul>
+        <li>点「登记提货」后<b>整页切换成提货模式</b>：明细换了一套列，单头、费用、页签都变灰或消失，用户会觉得自己离开了这张单。</li>
+        <li>只提一个编号（最常见）也要走整套：进模式 → 找行 → 填数 → 确认，步骤太多。</li>
+        <li>批次是「同一天 + 同一备注」凑出来的，没有真正的批次，一车货撤销、对账都对不上。</li>
+        <li>看不到这一车有多重，装不装得下只能心算。</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>三个方案</h2>
+      <table>
+        <tr><th style="width:16%"></th><th style="width:28%">A · 行内快捷提货</th><th style="width:28%">B · 侧边抽屉（勾选）</th><th>C · 提货单两步</th></tr>
+        <tr><td>怎么操作</td><td>明细每行「提 120」按钮 → 行旁浮层，数量默认填满未提，回车确认</td><td>页头「登记提货」→ 右侧抽屉，勾选这车要提的编号（勾上默认提完），只改部分提的；底部日期、车牌司机、合计重量</td><td>先「开提货单」（同 B 的抽屉，填的是<b>计划量</b>）→ 打印给司机 → 回来「确认实提」，少提的改掉，确认后才算已提</td></tr>
+        <tr><td>一个编号</td><td><b>2 次点击 + 回车</b></td><td>4 步</td><td>开单 + 回单，两段</td></tr>
+        <tr><td>一车多个编号</td><td>每个编号点一次；日期、车牌会记住上一次的</td><td><b>一次勾完</b>，最省事</td><td>一次勾完</td></tr>
+        <tr><td>单据页</td><td>不离开、不遮挡</td><td>抽屉盖住右半边，左边单据仍可见</td><td>同 B</td></tr>
+        <tr><td>重量 / 装车</td><td>浮层里显示这一行的重量</td><td>底部实时合计「约 6.9 吨」</td><td>同 B，提货单上也打印</td></tr>
+        <tr><td>给司机的单子</td><td>没有</td><td>没有（可以加「打印本次提货」）</td><td><b>有</b>：提货单号、供货商地址、编号色号数量、签字栏</td></tr>
+        <tr><td>供货商少发</td><td>按实提填，事后撤销重登</td><td>同 A</td><td><b>天然支持</b>：计划 100 实提 80，差额标出来，留在未提</td></tr>
+        <tr><td>后端</td><td>不用改表，现有提货接口就能用</td><td>批量提货接口（一个事务）；要准确按车分组、撤销整批，再给 <code>purchase_pickups</code> 加一列 <code>batch_key</code></td><td>要新建提货批次表（单号、计划 / 已提状态、每行计划量）；计划中的量要从「可提」里扣掉</td></tr>
+      </table>
+    </section>
+
+    <section>
+      <h2>建议</h2>
+      <div class="rec"><b>B 作主入口，A 作单行快捷，两个一起上。</b>一车货多个编号走抽屉，一次勾完；只补提一个编号就点行里的「提 N」。两者写的是同一种批次，提货记录里都按批次显示，撤销按条或整批都行。</div>
+      <div class="q"><b>要不要 C，取决于两个问题：</b>
+        <ol>
+          <li>司机去供货商仓库提货时，现在会不会带一张纸单（或者发微信截图）？</li>
+          <li>供货商少发、缺色号的情况常见吗？</li>
+        </ol>
+        两个都是「是」就选 C，它多一步，但把「计划提多少」和「实际提了多少」分开了。只要「打印给司机」不要两步的话，可以在 B 上加一个「确认并打印」。</div>
+    </section>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const TODAY = '2026-10-11';
+const SUP = { name: '佛山宏达陶瓷', address: '佛山南庄陶瓷城 A3-12', phone: '0757-8566 1203' };
+/* kg：每单位重量（落地时取换算资料，同销售单「总重量」） */
+const ROWS0 = [
+  { id: 1, code: 'HD8801', spec: '800×800 抛釉', color: 'A12', unit: '片', kg: 23, qty: 300, picked: 180, received: 120 },
+  { id: 2, code: 'HD6601', spec: '600×1200 岩板', color: '', unit: '片', kg: 30, qty: 120, picked: 120, received: 60 },
+  { id: 3, code: 'HD3001', spec: '300×600 内墙 · 8片/箱', color: 'B03', unit: '箱', kg: 13, qty: 80, picked: 0, received: 0 },
+  { id: 4, code: 'HD8802', spec: '800×800 柔光', color: '', unit: '片', kg: 23, qty: 200, picked: 0, received: 0 },
+];
+const BATCHES0 = [
+  { id: 1, no: 'TH-20261008-01', date: '2026-10-08', note: '粤E·3K721 老陈', by: '张敏', status: 'done', lines: [{ rid: 1, plan: 100, qty: 100 }] },
+  { id: 2, no: 'TH-20261009-01', date: '2026-10-09', note: '', by: '张敏', status: 'done', lines: [{ rid: 2, plan: 120, qty: 120 }] },
+  { id: 3, no: 'TH-20261010-01', date: '2026-10-10', note: '粤E·3K721 老陈', by: '李强', status: 'done', lines: [{ rid: 1, plan: 80, qty: 80 }] },
+];
+const RECENT_NOTES = ['粤E·3K721 老陈', '粤E·8M302 阿辉', '供货商送货'];
+
+let V = 'B';           // 当前方案
+let S;                 // 单据状态
+let tab = 'detail';
+let drawer = null;     // { mode: 'pick' | 'plan' | 'confirm', batchId?, date, note, sel: {rid: qty|null} }
+let pop = null;        // A：{ rid, qty, date, note }
+let lastPop = { date: TODAY, note: '' };
+let slip = null;       // C：打印预览的批次 id
+
+const n = v => Number(v) || 0;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ton = kg => kg >= 1000 ? `${(kg / 1000).toFixed(2)} 吨` : `${Math.round(kg)} kg`;
+const row = id => S.rows.find(r => r.id === id);
+const colorTag = c => c ? `<span class="sd-batch">${esc(c)}</span>` : '<span class="sd-batch is-df">默认</span>';
+/** 计划中（C：已开提货单、还没回单）的量 */
+const planned = r => S.batches.filter(b => b.status === 'plan').reduce((s, b) => s + b.lines.filter(l => l.rid === r.id).reduce((x, l) => x + l.plan, 0), 0);
+/** 还能提 / 还能开提货单的量 */
+const pickable = r => r.qty - r.picked - planned(r);
+
+function reset() {
+  S = { rows: ROWS0.map(r => ({ ...r })), batches: BATCHES0.map(b => ({ ...b, lines: b.lines.map(l => ({ ...l })) })) };
+  tab = 'detail'; drawer = null; pop = null; slip = null; lastPop = { date: TODAY, note: '' };
+}
+
+const NOTE = {
+  A: '<span class="tag">A</span><span><b>行内快捷提货：</b>明细每行最后一列「提 N」，点开在行旁的浮层里填，数量默认填满未提，<b>回车就确认</b>。日期和车牌司机会记住上一次填的，连提几个编号不用重填。适合一次只提一两个编号。</span>',
+  B: '<span class="tag">B</span><span><b>侧边抽屉勾选：</b>页头「登记提货」从右侧滑出，<b>勾上就是提完</b>，只有部分提的才改数量；底部实时显示这一车的数量和重量。单据页不切换模式，左半边还看得见。</span>',
+  C: '<span class="tag">C</span><span><b>提货单两步：</b>「开提货单」填计划量 → 打印给司机（有提货单号、供货商地址、签字栏）→ 司机回来点「确认实提」，少发的改掉。<b>确认之后才算已提</b>、才进待入库审核。计划中的量会从「可开」里扣掉。</span>',
+};
+
+/* ══ 单据页（只画和提货有关的部分，其余同 v2） ══ */
+function render() {
+  const qty = S.rows.reduce((s, r) => s + r.qty, 0);
+  const picked = S.rows.reduce((s, r) => s + r.picked, 0);
+  const plan = S.rows.reduce((s, r) => s + planned(r), 0);
+  const plans = S.batches.filter(b => b.status === 'plan');
+  document.getElementById('pop')?.remove();
+  const state = picked === 0 ? ['未提货', 'var(--fui-warning-fg)'] : picked >= qty ? ['已提完', 'var(--fui-success-fg)'] : ['部分提货', 'var(--fui-brand)'];
+
+  document.getElementById('doc-root').innerHTML = `
+  <div class="sd-page">
+    <div class="variant-note">${NOTE[V]}</div>
+    <nav class="sd-nav"><button type="button" class="sd-back">‹ <span>返回进货管理</span></button></nav>
+    <div class="sd-layout">
+      <aside class="sd-side">
+        <div class="sd-side-card">
+          <div class="sd-side-item"><span class="sd-lbl">单据编号</span><span class="sd-side-no">CG-20261008-02</span></div>
+          <div class="sd-side-item"><span class="sd-lbl">状态</span><span class="state-dot" style="--dot:${state[1]}">${state[0]}</span></div>
+        </div>
+        <div class="sd-side-card">
+          <div class="sd-side-item">
+            <span class="sd-lbl">提货进度</span>
+            <div class="pk-bar"><i style="width:${picked / qty * 100}%"></i>${plan ? `<i class="plan" style="width:${plan / qty * 100}%"></i>` : ''}</div>
+            <div class="side-num"><span>已提 / 开单</span><b>${picked} / ${qty}</b></div>
+            ${V === 'C' ? `<div class="side-num"><span>提货单计划中</span><b>${plan}</b></div>` : ''}
+            <div class="side-num"><span>${V === 'C' ? '还可开提货单' : '未提货'}</span><b class="warn">${qty - picked - plan}</b></div>
+          </div>
+          ${V === 'C' && plans.length ? plans.map(b => `
+            <div class="sd-side-item is-split">
+              <span class="sd-lbl">待回单 · <span class="tnum">${b.no}</span></span>
+              <div class="side-num"><span>${esc(b.note) || '未填车牌'}</span><b>${b.lines.reduce((s, l) => s + l.plan, 0)}</b></div>
+              <button class="btn block" onclick="openConfirm(${b.id})">确认实提</button>
+            </div>`).join('') : ''}
+        </div>
+        <div class="sd-side-card">
+          <div class="sd-side-item"><span class="sd-lbl">付款</span>
+            <div class="side-num"><span>未结清</span><b class="warn">¥20,150.00</b></div></div>
+          <button class="btn block">登记付款</button>
+        </div>
+      </aside>
+
+      <main class="sd-sheet">
+        <header class="sd-head">
+          <div>
+            <div class="sd-crumb"><span>进销存</span><span>/</span><span>进货管理</span><span>/</span><span>采购单</span></div>
+            <div class="sd-title"><h1 class="is-no">CG-20261008-02</h1><span class="state-dot" style="--dot:${state[1]}">${state[0]}</span><span class="sd-pay-chip is-unpaid">部分付款</span></div>
+          </div>
+          <div class="sd-actions">
+            <button class="btn danger">删除</button>
+            <button class="btn" disabled>保存修改 <span class="sd-kbd">Ctrl+S</span></button>
+            ${V === 'B' ? `<button class="btn primary" ${qty - picked > 0 ? '' : 'disabled'} onclick="openDrawer('pick')">登记提货</button>` : ''}
+            ${V === 'C' ? `<button class="btn primary" ${qty - picked - plan > 0 ? '' : 'disabled'} onclick="openDrawer('plan')">开提货单</button>` : ''}
+          </div>
+        </header>
+
+        <nav class="sd-tabs" role="tablist">
+          <button type="button" class="sd-tab ${tab === 'detail' ? 'on' : ''}" onclick="tab='detail';render()">明细</button>
+          <button type="button" class="sd-tab ${tab === 'pickups' ? 'on' : ''}" onclick="tab='pickups';render()">提货记录 <span class="sd-tab-count">${S.batches.length}</span></button>
+        </nav>
+
+        <div ${tab === 'detail' ? '' : 'hidden'}>
+          <section class="sd-body"><div class="sd-grid">
+            <div class="sd-field"><label>供货商</label><div class="sd-val">${SUP.name}</div></div>
+            <div class="sd-field"><label>开单日期</label><div class="sd-val tnum">2026-10-08</div></div>
+            <div class="sd-field"><label>入库仓库</label><div class="sd-val">南庄门店仓</div></div>
+          </div></section>
+          <section class="items-section" style="border-top:1px solid var(--fui-stroke-subtle)">
+            <div class="sd-sec-head"><span>开单明细</span><span class="sd-hint">单价、上车费、金额等列同 v2，这里省略</span></div>
+            <div class="sd-table-scroll"><table class="sd-table">
+              <colgroup><col style="width:40px"><col style="width:140px"><col><col style="width:80px"><col style="width:100px"><col style="width:100px"><col style="width:110px">${V === 'A' ? '<col style="width:110px">' : ''}</colgroup>
+              <thead><tr><th class="num">#</th><th>编号</th><th>规格</th><th>色号</th><th class="num">开单</th><th class="num">已提</th><th class="num">未提</th>${V === 'A' ? '<th class="ctr">提货</th>' : ''}</tr></thead>
+              <tbody>${S.rows.map((r, i) => {
+                const rem = r.qty - r.picked, pl = planned(r);
+                return `<tr>
+                  <td class="num muted">${i + 1}</td>
+                  <td class="strong tnum">${r.code}</td>
+                  <td class="ellipsis">${esc(r.spec)}</td>
+                  <td>${colorTag(r.color)}</td>
+                  <td class="num">${r.qty} <span class="muted">${r.unit}</span></td>
+                  <td class="num">${r.picked}</td>
+                  <td class="num">${rem > 0 ? `<span class="remain">${rem}</span>${pl ? `<span class="plan-txt">计划中 ${pl}</span>` : ''}` : '<span class="done-txt">已提完</span>'}</td>
+                  ${V === 'A' ? `<td class="ctr">${rem > 0 ? `<button class="pick-chip ${pop?.rid === r.id ? 'is-open' : ''}" data-rid="${r.id}" onclick="openPop(${r.id}, this)">提 ${rem}</button>` : ''}</td>` : ''}
+                </tr>`;
+              }).join('')}</tbody>
+            </table></div>
+          </section>
+          <section class="sd-totals">
+            <div><div class="sd-t-row"><span>开单数量</span><span class="val">${qty}</span></div>
+              <div class="sd-t-row"><span>已提货</span><span class="val">${picked}</span></div>
+              <div class="sd-t-row"><span>未提货</span><span class="val is-warn-text">${qty - picked}</span></div></div>
+            <div><div class="sd-t-row is-grand"><span>应付合计</span><span class="val">¥30,150.00</span></div>
+              <div class="sd-pay-line is-unpaid"><span>已付 ¥10,000.00</span><span class="t">未结清 ¥20,150.00</span></div></div>
+          </section>
+        </div>
+
+        <div ${tab === 'pickups' ? '' : 'hidden'}>
+          <div class="sd-sec-head"><span>提货记录</span><span class="sd-hint">按提货批次列出；撤销后已提量不能低于已入库量</span></div>
+          ${[...S.batches].reverse().map(batchCard).join('') || '<div class="sd-body muted">还没有提货记录</div>'}
+          <div style="height:12px"></div>
+        </div>
+      </main>
+    </div>
+  </div>
+  ${drawer ? drawerHtml() : ''}
+  ${slip ? slipHtml() : ''}`;
+  if (pop) placePop();
+}
+
+function batchCard(b) {
+  const total = b.lines.reduce((s, l) => s + (b.status === 'plan' ? l.plan : l.qty), 0);
+  const kg = b.lines.reduce((s, l) => s + (b.status === 'plan' ? l.plan : l.qty) * row(l.rid).kg, 0);
+  return `<div class="batch ${b.status === 'plan' ? 'is-plan' : ''}">
+    <div class="batch-hd">
+      <b class="tnum">${b.no}</b><span class="tnum">${b.date}</span>
+      ${b.status === 'plan' ? '<span class="state-dot" style="--dot:var(--fui-brand)">待回单</span>' : ''}
+      <span>${esc(b.note) || '—'}</span><span>${b.by}</span>
+      <span class="sp"></span>
+      <span class="tnum">${b.lines.length} 个编号 · ${total} · 约 ${ton(kg)}</span>
+      ${b.status === 'plan'
+        ? `<button class="btn sm" onclick="slip=${b.id};render()">打印</button><button class="btn sm" onclick="voidPlan(${b.id})">作废</button><button class="btn sm primary" onclick="openConfirm(${b.id})">确认实提</button>`
+        : `${V === 'C' ? `<button class="btn sm" onclick="slip=${b.id};render()">补打</button>` : ''}<button class="undo-btn" ${b.lines.some(l => blocked(l)) ? 'disabled title="其中有编号已入库，只能逐条撤销"' : ''} onclick="undoBatch(${b.id})">撤销整批</button>`}
+    </div>
+    <table>${b.lines.map((l, i) => {
+      const r = row(l.rid);
+      const short = b.status === 'done' && l.plan && l.qty < l.plan;
+      return `<tr>
+        <td style="width:140px" class="strong tnum">${r.code}</td>
+        <td class="muted">${esc(r.spec)}</td>
+        <td style="width:80px">${colorTag(r.color)}</td>
+        <td style="width:150px" class="num">${b.status === 'plan' ? `计划 ${l.plan}` : `<b>${l.qty}</b>`} <span class="muted">${r.unit}</span>${short ? `<span class="plan-txt" style="color:var(--fui-warning-fg)">计划 ${l.plan}，少 ${l.plan - l.qty}</span>` : ''}</td>
+        <td style="width:90px" class="ctr">${b.status === 'done' ? `<button class="undo-btn" ${blocked(l) ? `disabled title="${r.code} 已入库 ${r.received}，撤销后已提量只剩 ${r.picked - l.qty}"` : ''} onclick="undoLine(${b.id}, ${i})">撤销</button>` : ''}</td>
+      </tr>`;
+    }).join('')}</table>
+  </div>`;
+}
+const blocked = l => row(l.rid).picked - l.qty < row(l.rid).received;
+
+/* ══ A：行内浮层 ══ */
+function openPop(rid, el) {
+  if (pop?.rid === rid) { pop = null; render(); return; }
+  const r = row(rid);
+  pop = { rid, qty: r.qty - r.picked, date: lastPop.date, note: lastPop.note };
+  render();
+  const input = document.getElementById('pop-qty');
+  input.focus(); input.select();
+}
+function placePop() {
+  const anchor = document.querySelector(`.pick-chip[data-rid="${pop.rid}"]`);
+  if (!anchor) return;
+  const r = row(pop.rid), rem = r.qty - r.picked;
+  const el = document.createElement('div');
+  el.className = 'pop'; el.id = 'pop';
+  el.innerHTML = `
+    <div class="pop-hd"><b>${r.code} ${r.color ? '· ' + esc(r.color) : ''} 提货</b><span class="sd-hint">未提 ${rem} ${r.unit}</span></div>
+    <div class="qty-big"><input id="pop-qty" class="sd-input tnum" value="${pop.qty}" oninput="pop.qty=this.value;popCheck()" onkeydown="popKey(event)"><span class="muted">${r.unit}</span></div>
+    <div class="quick"><button onclick="setPopQty(${rem})">全部 ${rem}</button>${rem >= 100 ? `<button onclick="setPopQty(${Math.round(rem / 2)})">一半 ${Math.round(rem / 2)}</button>` : ''}<span class="sd-hint" id="pop-kg">约 ${ton(n(pop.qty) * r.kg)}</span></div>
+    <div class="pop-row">
+      <div class="sd-field tight"><label>提货日期</label><input type="date" class="sd-input sm tnum" value="${pop.date}" oninput="pop.date=this.value"></div>
+      <div class="sd-field tight"><label>车牌 / 司机</label><input class="sd-input sm" list="notes" value="${esc(pop.note)}" placeholder="选填" oninput="pop.note=this.value" onkeydown="popKey(event)"></div>
+    </div>
+    <div class="pop-foot"><span class="sd-hint" id="pop-err"></span><span style="display:flex;gap:8px"><button class="btn" onclick="pop=null;render()">取消</button><button class="btn primary" onclick="confirmPop()">确认 <span class="sd-kbd">Enter</span></button></span></div>
+    <datalist id="notes">${RECENT_NOTES.map(x => `<option value="${x}">`).join('')}</datalist>`;
+  el.addEventListener('mousedown', e => e.stopPropagation());
+  document.body.appendChild(el);
+  const rect = anchor.getBoundingClientRect();
+  const top = rect.bottom + 6 + el.offsetHeight > innerHeight ? rect.top - el.offsetHeight - 6 : rect.bottom + 6;
+  el.style.top = `${top}px`; el.style.left = `${Math.max(8, rect.right - el.offsetWidth)}px`;
+}
+function setPopQty(v) { pop.qty = v; const i = document.getElementById('pop-qty'); i.value = v; popCheck(); i.focus(); }
+function popCheck() {
+  const r = row(pop.rid), rem = r.qty - r.picked, over = n(pop.qty) > rem;
+  document.getElementById('pop-qty').classList.toggle('is-err', over || !(n(pop.qty) > 0));
+  document.getElementById('pop-err').textContent = over ? `只剩 ${rem} 未提` : '';
+  document.getElementById('pop-kg').textContent = `约 ${ton(n(pop.qty) * r.kg)}`;
+}
+function popKey(e) { if (e.key === 'Enter') { e.preventDefault(); confirmPop(); } if (e.key === 'Escape') { pop = null; render(); } }
+function confirmPop() {
+  const r = row(pop.rid), rem = r.qty - r.picked, q = n(pop.qty);
+  if (!(q > 0) || q > rem) return popCheck();
+  lastPop = { date: pop.date, note: pop.note };
+  addBatch(pop.date, pop.note.trim(), 'done', [{ rid: r.id, plan: q, qty: q }]);
+  pop = null; render();
+  toast(`已提货 ${r.code} ${q}${r.unit}`, '已进入待入库审核；日期、车牌已记住，接着提下一个编号不用重填');
+}
+document.addEventListener('mousedown', e => { if (pop && !e.target.closest?.('.pick-chip')) { pop = null; render(); } });
+window.addEventListener('scroll', () => { if (pop) { document.getElementById('pop')?.remove(); placePop(); } }, true);
+
+/* ══ B / C：抽屉 ══ */
+function openDrawer(mode) {
+  drawer = { mode, date: TODAY, note: '', sel: {} };
+  render();
+}
+function openConfirm(batchId) {
+  const b = S.batches.find(x => x.id === batchId);
+  drawer = { mode: 'confirm', batchId, date: TODAY, note: b.note, sel: Object.fromEntries(b.lines.map(l => [l.rid, l.plan])) };
+  render();
+}
+function drawerLines() {
+  if (drawer.mode === 'confirm') {
+    const b = S.batches.find(x => x.id === drawer.batchId);
+    return b.lines.map(l => ({ r: row(l.rid), max: l.plan, plan: l.plan }));
+  }
+  return S.rows.map(r => ({ r, max: drawer.mode === 'plan' ? pickable(r) : r.qty - r.picked }));
+}
+function drawerHtml() {
+  const lines = drawerLines();
+  const open = lines.filter(x => x.max > 0), done = lines.filter(x => x.max <= 0);
+  const title = { pick: '登记提货', plan: '开提货单', confirm: '确认实提' }[drawer.mode];
+  const desc = {
+    pick: '勾上就按未提量全部提完；只提一部分的改数量。确认后进入待入库审核。',
+    plan: '填这一车计划提多少，确认后生成提货单号并打印给司机。回单前不算已提。',
+    confirm: `${S.batches.find(x => x.id === drawer.batchId)?.no}：按司机带回的实际数量改；少发的部分留在「未提」，以后再提。`,
+  }[drawer.mode];
+  const allOn = open.length && open.every(x => drawer.sel[x.r.id] != null);
+  return `
+  <div class="mask" onclick="closeDrawer()"></div>
+  <aside class="drawer" role="dialog" aria-label="${title}" onkeydown="if(event.key==='Escape')closeDrawer()">
+    <div class="dr-hd"><div><h2>${title}</h2><p>${desc}</p></div><button class="dr-x" onclick="closeDrawer()">✕</button></div>
+    <div class="dr-body">
+      ${drawer.mode === 'confirm' ? '' : `<div class="dr-tools"><label><input type="checkbox" ${allOn ? 'checked' : ''} onchange="selAll(this.checked)"> 全选（全部提完）</label><span class="sp"></span><span>${open.length} 个编号还有未提</span></div>`}
+      ${open.map(({ r, max, plan }) => {
+        const v = drawer.sel[r.id], on = v != null;
+        const short = drawer.mode === 'confirm' && n(v) < plan;
+        return `<div class="pick-line ${on ? 'on' : ''}" onclick="toggleLine(${r.id}, ${max}, event)">
+          <input type="checkbox" ${on ? 'checked' : ''} ${drawer.mode === 'confirm' ? 'disabled' : ''} tabindex="-1">
+          <div class="main"><div class="t"><span class="strong tnum">${r.code}</span>${colorTag(r.color)}</div><span class="s">${esc(r.spec)} · ${r.kg}kg/${r.unit}</span></div>
+          <div class="rem">${drawer.mode === 'confirm' ? '计划' : drawer.mode === 'plan' ? '可开' : '未提'}<b>${max}</b></div>
+          <div class="q"><input class="sd-cell-input tnum ${n(v) > max ? 'is-err' : ''}" data-rid="${r.id}" value="${on ? v : ''}" placeholder="—" ${on ? '' : 'disabled'}
+            onclick="event.stopPropagation()" oninput="setSel(${r.id}, this.value, ${max})" onkeydown="selKey(event)"><span class="muted">${r.unit}</span></div>
+          ${short ? `<div class="short">少 ${plan - n(v)} ${r.unit}，留在未提</div>` : ''}
+        </div>`;
+      }).join('')}
+      ${done.length ? `<div class="dr-folded">已提完 ${done.length} 个编号：${done.map(x => x.r.code).join('、')}</div>` : ''}
+    </div>
+    <div class="dr-foot">
+      <div class="row">
+        <div class="sd-field tight"><label>${drawer.mode === 'plan' ? '提货日期（计划）' : '提货日期'}</label><input type="date" class="sd-input sm tnum" value="${drawer.date}" oninput="drawer.date=this.value"></div>
+        <div class="sd-field tight"><label>车牌 / 司机 / 备注</label><input class="sd-input sm" list="notes2" value="${esc(drawer.note)}" placeholder="选填，打印和提货记录里显示" oninput="drawer.note=this.value"></div>
+      </div>
+      <div class="dr-sum">
+        <span class="nums" id="dr-sum">${sumText()}</span>
+        <span class="acts">
+          <button class="btn" onclick="closeDrawer()">取消</button>
+          ${drawer.mode === 'pick' ? '<button class="btn primary" onclick="confirmDrawer()">确认提货</button>' : ''}
+          ${drawer.mode === 'plan' ? '<button class="btn primary" onclick="confirmDrawer()">生成并打印提货单</button>' : ''}
+          ${drawer.mode === 'confirm' ? '<button class="btn primary" onclick="confirmDrawer()">确认实提</button>' : ''}
+        </span>
+      </div>
+    </div>
+    <datalist id="notes2">${RECENT_NOTES.map(x => `<option value="${x}">`).join('')}</datalist>
+  </aside>`;
+}
+function sumText() {
+  const picked = Object.entries(drawer.sel).filter(([, v]) => n(v) > 0);
+  const q = picked.reduce((s, [, v]) => s + n(v), 0);
+  const kg = picked.reduce((s, [rid, v]) => s + n(v) * row(+rid).kg, 0);
+  return picked.length ? `<b>${picked.length}</b> 个编号 · 共 <b>${q}</b> · 约 <b>${ton(kg)}</b>` : '还没勾选编号';
+}
+function toggleLine(rid, max, e) {
+  if (drawer.mode === 'confirm') return;
+  if (drawer.sel[rid] != null) delete drawer.sel[rid]; else drawer.sel[rid] = max;
+  render();
+  if (drawer.sel[rid] != null) { const i = document.querySelector(`.q input[data-rid="${rid}"]`); i.focus(); i.select(); }
+}
+function selAll(on) { drawerLines().forEach(({ r, max }) => { if (max > 0) { if (on) drawer.sel[r.id] = max; else delete drawer.sel[r.id]; } }); render(); }
+function setSel(rid, v, max) {
+  drawer.sel[rid] = v === '' ? 0 : Number(v);
+  document.querySelector(`.q input[data-rid="${rid}"]`).classList.toggle('is-err', n(v) > max);
+  document.getElementById('dr-sum').innerHTML = sumText();
+}
+function selKey(e) {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const all = [...document.querySelectorAll('.q input:not(:disabled)')];
+  const next = all[all.indexOf(e.target) + 1];
+  if (next) { next.focus(); next.select(); } else confirmDrawer();
+}
+function closeDrawer() { drawer = null; render(); }
+function confirmDrawer() {
+  const lines = drawerLines();
+  const chosen = lines.filter(x => n(drawer.sel[x.r.id]) > 0 || (drawer.mode === 'confirm'));
+  if (drawer.mode !== 'confirm' && !chosen.length) return toast('还没勾选编号', '勾上要提的编号；勾上默认按未提量全部提完');
+  if (!drawer.date) return toast('提货日期不能为空');
+  const over = chosen.find(x => n(drawer.sel[x.r.id]) > x.max);
+  if (over) return toast(`编号 ${over.r.code} 最多 ${over.max}`, '超出了，整批都没有保存');
+  if (drawer.mode === 'pick') {
+    const b = addBatch(drawer.date, drawer.note.trim(), 'done', chosen.map(x => ({ rid: x.r.id, plan: n(drawer.sel[x.r.id]), qty: n(drawer.sel[x.r.id]) })));
+    drawer = null; render();
+    toast(`已登记提货 ${b.no}`, `${b.lines.length} 个编号，已进入待入库审核`);
+  } else if (drawer.mode === 'plan') {
+    const b = addBatch(drawer.date, drawer.note.trim(), 'plan', chosen.map(x => ({ rid: x.r.id, plan: n(drawer.sel[x.r.id]), qty: 0 })));
+    drawer = null; slip = b.id; render();
+  } else {
+    const b = S.batches.find(x => x.id === drawer.batchId);
+    b.lines.forEach(l => { l.qty = n(drawer.sel[l.rid]); row(l.rid).picked += l.qty; });
+    b.lines = b.lines.filter(l => l.qty > 0 || l.plan > 0);
+    b.status = 'done'; b.date = drawer.date; b.note = drawer.note.trim();
+    const shortBy = b.lines.reduce((s, l) => s + (l.plan - l.qty), 0);
+    drawer = null; render();
+    toast(`${b.no} 已确认实提`, shortBy ? `比计划少 ${shortBy}，差额留在未提，以后再开提货单` : '与计划一致，已进入待入库审核');
+  }
+}
+function addBatch(date, note, status, lines) {
+  const seq = S.batches.filter(b => b.date === date).length + 1;
+  const b = { id: Math.max(0, ...S.batches.map(x => x.id)) + 1, no: `TH-${date.replace(/-/g, '')}-${String(seq).padStart(2, '0')}`, date, note, by: '张敏', status, lines };
+  if (status === 'done') lines.forEach(l => { row(l.rid).picked += l.qty; });
+  S.batches.push(b);
+  return b;
+}
+function undoLine(bid, i) {
+  const b = S.batches.find(x => x.id === bid), l = b.lines[i], r = row(l.rid);
+  if (!confirm(`撤销 ${b.no} 里 ${r.code} 的 ${l.qty}${r.unit}？\n撤销后回到「未提」，并从待入库审核撤下。`)) return;
+  r.picked -= l.qty; b.lines.splice(i, 1);
+  if (!b.lines.length) S.batches = S.batches.filter(x => x.id !== bid);
+  render(); toast('已撤销');
+}
+function undoBatch(bid) {
+  const b = S.batches.find(x => x.id === bid);
+  if (!confirm(`撤销整批 ${b.no}（${b.lines.length} 个编号）？`)) return;
+  b.lines.forEach(l => { row(l.rid).picked -= l.qty; });
+  S.batches = S.batches.filter(x => x.id !== bid);
+  render(); toast(`已撤销 ${b.no}`);
+}
+function voidPlan(bid) {
+  const b = S.batches.find(x => x.id === bid);
+  if (!confirm(`作废提货单 ${b.no}？计划量会退回「可开」。`)) return;
+  S.batches = S.batches.filter(x => x.id !== bid); render(); toast(`已作废 ${b.no}`);
+}
+
+/* ══ C：提货单打印预览 ══ */
+function slipHtml() {
+  const b = S.batches.find(x => x.id === slip);
+  if (!b) { slip = null; return ''; }
+  const kg = b.lines.reduce((s, l) => s + (b.status === 'plan' ? l.plan : l.qty) * row(l.rid).kg, 0);
+  return `<div class="slip-wrap" onclick="if(event.target===this){slip=null;render()}">
+    <div class="slip-dialog">
+      <div class="dr-hd"><div><h2>打印提货单</h2><p>给司机带去供货商仓库；落地走现有打印通道（四联针式 / PDF / JPG，同销售单）</p></div><button class="dr-x" onclick="slip=null;render()">✕</button></div>
+      <div class="slip">
+        <h3>提 货 单</h3>
+        <div class="meta">
+          <span>提货单号：<b class="tnum">${b.no}</b></span><span>采购单号：<span class="tnum">CG-20261008-02</span></span>
+          <span>供货商：${SUP.name}</span><span>电话：<span class="tnum">${SUP.phone}</span></span>
+          <span>提货地址：${SUP.address}</span><span>提货日期：<span class="tnum">${b.date}</span></span>
+          <span>车牌 / 司机：${esc(b.note) || '____________'}</span><span>合计重量：约 ${ton(kg)}</span>
+        </div>
+        <table>
+          <tr><th>#</th><th>编号</th><th>规格</th><th>色号</th><th class="num">数量</th><th>单位</th><th>实提</th></tr>
+          ${b.lines.map((l, i) => { const r = row(l.rid); return `<tr><td>${i + 1}</td><td class="tnum">${r.code}</td><td>${esc(r.spec)}</td><td>${r.color || '—'}</td><td class="num">${b.status === 'plan' ? l.plan : l.qty}</td><td>${r.unit}</td><td></td></tr>`; }).join('')}
+        </table>
+        <div class="sign"><span>开单：张敏</span><span>司机签字：</span><span>供货商发货：</span></div>
+      </div>
+      <div class="slip-foot"><button class="btn" onclick="slip=null;render()">关闭</button><button class="btn primary" onclick="slip=null;render();toast('已送到打印机','司机回来后点「确认实提」')">打印</button></div>
+    </div>
+  </div>`;
+}
+
+let toastTimer;
+function toast(title, detail = '') {
+  const el = document.getElementById('toast');
+  el.innerHTML = `<b>${esc(title)}</b>${esc(detail)}`;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+function show(entry) {
+  document.querySelectorAll('.pt-tab').forEach(b => b.classList.toggle('active', b.dataset.entry === entry));
+  document.querySelectorAll('.pt-screen').forEach(s => s.classList.toggle('active', s.id === (entry === 'notes' ? 's-notes' : 's-doc')));
+  document.getElementById('pop')?.remove();
+  if (entry !== 'notes') { V = entry; reset(); render(); }
+  location.hash = entry;
+}
+document.querySelectorAll('.pt-tab').forEach(b => b.addEventListener('click', () => show(b.dataset.entry)));
+show(['A', 'B', 'C', 'notes'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'B');
+</script>
+</body>
+</html>

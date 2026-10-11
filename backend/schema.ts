@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20261009
+export const CURRENT_SCHEMA_VERSION = 20261011
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -411,6 +411,13 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       amount   REAL    NOT NULL DEFAULT 0,
       remark   TEXT    NOT NULL DEFAULT '',
       FOREIGN KEY (order_id) REFERENCES purchase_orders(id) ON DELETE CASCADE
+    );
+
+    -- 采购单整单费用名称（送货费、卸车费……），在「设置 → 系统字段管理」维护。与 sales_fee_names 同构
+    CREATE TABLE IF NOT EXISTS purchase_fee_names (
+      name       TEXT PRIMARY KEY,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      CHECK (TRIM(name) <> '')
     );
 
     -- 提货流水：同一个编号可分多次提货，purchase_records.picked_qty 是这里的汇总冗余。
@@ -1015,6 +1022,15 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   // 备货型记在采购单头上，明细行照抄单头。0 = 这一列上线前的老数据，启动时回填成默认仓库
   { table: 'purchase_records', column: 'warehouse_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'purchase_orders', column: 'warehouse_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  /* 采购单草稿（2026-10-11）：DRAFT = 草稿，OPEN = 已开单。老数据都是已开单。
+     草稿明细存在 draft_items（JSON），确认开单时才写进 purchase_records——那张表直发进货、
+     入库待审、最近进价等十几处都在直接查，草稿行写进去每处都得加过滤。
+     草稿的 order_no 是占位的 DRAFT-<id>（列是 NOT NULL UNIQUE），对外显示为空，开单时换成正式单号 */
+  { table: 'purchase_orders', column: 'status', definition: "TEXT NOT NULL DEFAULT 'OPEN'" },
+  { table: 'purchase_orders', column: 'draft_items', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'purchase_orders', column: 'opened_at', definition: "TEXT NOT NULL DEFAULT ''" },
+  // 同一次提交（一车）的提货流水同一个值，提货记录按它分组、整批撤销。'' = 这一列上线前的老流水，每条自成一批
+  { table: 'purchase_pickups', column: 'batch_key', definition: "TEXT NOT NULL DEFAULT ''" },
   // ── M3 售价体系 ──────────────────────────────────────────────────────
   // 指向 price_tiers.code；NULL = 未指定价位，取价走「最近成交价」链
   { table: 'debt_customers', column: 'price_tier', definition: 'TEXT' },
@@ -1121,6 +1137,8 @@ export const CREATE_BUSINESS_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_l
     CREATE INDEX IF NOT EXISTS idx_purchase_order_fees_order ON purchase_order_fees(order_id);
     CREATE INDEX IF NOT EXISTS idx_purchase_pickups_record ON purchase_pickups(record_id);
     CREATE INDEX IF NOT EXISTS idx_purchase_pickups_date ON purchase_pickups(date DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_purchase_pickups_batch ON purchase_pickups(batch_key) WHERE batch_key <> '';
+    CREATE INDEX IF NOT EXISTS idx_purchase_orders_status ON purchase_orders(status);
     CREATE INDEX IF NOT EXISTS idx_account_entries_date_id ON account_entries(date DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_account_entries_date_sort ON account_entries(date, sort_order, id);
     CREATE INDEX IF NOT EXISTS idx_account_entries_method ON account_entries(payment_method);

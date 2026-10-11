@@ -152,6 +152,30 @@ export async function getStorageLocationUsage(): Promise<Record<string, StorageL
 
 /* ── 单据费用名称：销售出库单 / 退货单的「单据费用」从这里选 ── */
 
+/* ── 采购单费用名称：采购单「整单费用」从这里选，和销售分开一组 ── */
+
+export async function getPurchaseFeeNames(): Promise<string[]> {
+  try { return await apiGet<string[]>('/api/settings/purchase-fee-names') }
+  catch (e) { console.error('[settings:getPurchaseFeeNames] failed:', e); return [] }
+}
+
+export async function addPurchaseFeeName(name: string): Promise<string> {
+  return apiPost<string>('/api/settings/purchase-fee-names', { name })
+}
+
+export async function reorderPurchaseFeeNames(names: string[]): Promise<string[]> {
+  return apiPut<string[]>('/api/settings/purchase-fee-names/order', { names })
+}
+
+export async function deletePurchaseFeeName(name: string): Promise<void> {
+  return apiDelete<void>(`/api/settings/purchase-fee-names/${encodeURIComponent(name)}`)
+}
+
+export async function getPurchaseFeeNameUsage(): Promise<Record<string, SalesFeeNameUsage> | null> {
+  try { return await apiGet<Record<string, SalesFeeNameUsage>>('/api/settings/purchase-fee-names/usage') }
+  catch (e) { console.error('[settings:getPurchaseFeeNameUsage] failed:', e); return null }
+}
+
 export async function getSalesFeeNames(): Promise<string[]> {
   try { return await apiGet<string[]>('/api/settings/sales-fee-names') }
   catch (e) { console.error('[settings:getSalesFeeNames] failed:', e); return [] }

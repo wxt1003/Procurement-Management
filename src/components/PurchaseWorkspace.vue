@@ -1,16 +1,12 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, onActivated, onDeactivated, nextTick, ref, watch } from 'vue'
 import { useToast } from 'primevue/usetoast'
-import { useConfirm } from 'primevue/useconfirm'
 import { useRoute, useRouter } from 'vue-router'
 import type { ToastMessageOptions } from 'primevue/toast'
 import PurchaseSummaryMetrics from './purchase/PurchaseSummaryMetrics.vue'
 import PurchaseOrderMetrics from './purchase/PurchaseOrderMetrics.vue'
 import PurchaseOrderFilterPanel from './purchase/PurchaseOrderFilterPanel.vue'
 import PurchaseOrderTable from './purchase/PurchaseOrderTable.vue'
-import PurchaseOrderFormModal from './purchase/PurchaseOrderFormModal.vue'
-import PurchaseOrderPaymentDialog from './purchase/PurchaseOrderPaymentDialog.vue'
-import PurchasePickupDialog from './purchase/PurchasePickupDialog.vue'
 import PurchaseFilterPanel from './purchase/PurchaseFilterPanel.vue'
 import PurchaseCopyDialog from './purchase/PurchaseCopyDialog.vue'
 import PurchaseEntryPanel from './purchase/PurchaseEntryPanel.vue'
@@ -32,10 +28,9 @@ import { usePurchaseRecordActions } from '../composables/purchase/usePurchaseRec
 import { usePurchaseOrders } from '../composables/purchase/usePurchaseOrders'
 import { usePurchaseOrderItemExport } from '../composables/purchase/usePurchaseOrderItemExport'
 import { formatSignedNumber } from '../domain/purchasePresentation'
-import type { PurchaseOrder, PurchaseOrderDraft, PurchaseOrderItem, PurchaseRecord } from '../types'
+import type { PurchaseOrder, PurchaseRecord } from '../types'
 
 const toast = useToast()
-const confirm = useConfirm()
 const PURCHASE_TOAST_LIFE = 3000
 function showToast(message: ToastMessageOptions) {
   toast.add({ ...message, life: PURCHASE_TOAST_LIFE })
@@ -253,79 +248,35 @@ const {
   pageSize: orderPageSize,
   loading: ordersLoading,
   filters: orderFilters,
-  expandedOrderId,
-  expandedDetail,
-  detailLoading,
-  formVisible: orderFormVisible,
-  formEditing: orderFormEditing,
-  formSaving: orderFormSaving,
-  pickupTarget,
-  pickupSaving,
-  paymentTarget: orderPaymentTarget,
-  paymentSaving: orderPaymentSaving,
+  buildFilters: buildOrderFilters,
   loadOrders,
   loadStats: loadOrderStats,
-  toggleExpand,
   applyFilters: applyOrderFilters,
+  setStateFilter: setOrderStateFilter,
   onPageChange: onOrderPageChange,
   onPageSizeChange: onOrderPageSizeChange,
   resetFilters: resetOrderFilters,
-  openCreateForm,
-  openEditForm,
-  closeForm: closeOrderForm,
-  saveOrder,
-  removeOrder,
-  openPickup,
-  closePickup,
-  confirmPickup,
-  undoPickup,
-  openPayment: openOrderPayment,
-  closePayment: closeOrderPayment,
-  confirmPayment: confirmOrderPayment,
-  confirmPayCorrection: confirmOrderPayCorrection,
 } = usePurchaseOrders({ formatDate: dateToIso, showToast })
 
-// 采购单明细的跨单勾选与导出：选中的行在单据收起后依然留着，所以状态挂在这一层
-const {
-  selectedItemIds: orderExportItemIds,
-  selectedCount: orderExportCount,
-  selectedOrderCount: orderExportOrderCount,
-  toggleItem: toggleOrderExportItem,
-  toggleOrderItems: toggleOrderExportItems,
-  clearSelection: clearOrderExportSelection,
-  exportExcel: exportOrderItemsExcel,
-  exportImage: exportOrderItemsImage,
-} = usePurchaseOrderItemExport({ expandedDetail, showToast, formatSpecDisplay })
+// 「导出明细」：按列表当前的筛选条件导出（不含分页），2026-10-11 替换展开行里的勾选导出
+const { exporting: orderExporting, exportExcel: exportOrderItems } = usePurchaseOrderItemExport({
+  buildFilters: () => buildOrderFilters(),
+  showToast,
+  formatSpecDisplay,
+})
 
-// 「新建采购单」在直发 Tab 下也能点，存成功后切过去看结果。
-async function onOrderSave(draft: PurchaseOrderDraft) {
-  const saved = await saveOrder(draft)
-  if (!saved) return
-  ordersLoadedOnce.value = true
-  activeTab.value = 'orders'
+/* 新建、编辑、提货、付款都在采购单据页（2026-10-11 替换弹窗和行展开） */
+function openOrderDoc(order: PurchaseOrder) {
+  void router.push(`/purchase/orders/${order.id}`)
 }
-
-function confirmRemoveOrder(order: PurchaseOrder) {
-  return new Promise<boolean>(resolve => {
-    confirm.require({
-      message: `确认删除采购单「${order.orderNo}」？${order.pickedQty > 0 ? `该单已提货 ${order.pickedQty}，提货流水会一并删除。` : ''}`,
-      header: '删除采购单',
-      rejectLabel: '取消',
-      acceptLabel: '删除',
-      acceptClass: 'p-button-danger',
-      accept: () => resolve(true),
-      reject: () => resolve(false),
-      onHide: () => resolve(false),
-    })
-  })
+function createOrder() {
+  void router.push('/purchase/orders/new')
 }
 
 async function onPurchaseShortcut(e: KeyboardEvent) {
   // 录入区两个 Tab 下都在，所以 F1/F2 只按弹窗屏蔽，不按 Tab 屏蔽
   // Don't fire while any modal is open (payment / picker / quick-add / copy)
   if (paymentTarget.value || pickerVisible.value || quickAddVisible.value || purchaseCopyDialogVisible.value) return
-  // 采购单相关的弹窗同样要让路
-  if (orderFormVisible.value || pickupTarget.value || orderPaymentTarget.value) return
   if (e.key === 'Escape' && editingRecord.value) {
     e.preventDefault()
     e.stopPropagation()
@@ -400,6 +351,11 @@ const route = useRoute()
 const router = useRouter()
 let deepLinkBusy = false
 async function openFromRoute() {
+  // 从采购单据页「返回进货管理」回来带 ?tab=orders：停在采购单页签
+  if (route.query.tab === 'orders') {
+    activeTab.value = 'orders'
+    void router.replace({ query: { ...route.query, tab: undefined } })
+  }
   const id = Number(route.query.edit)
   if (!(id > 0) || deepLinkBusy) return
   deepLinkBusy = true
@@ -407,8 +363,7 @@ async function openFromRoute() {
     void router.replace({ query: { ...route.query, edit: undefined } })
     const record = await getPurchaseRecord(id)
     if (record.orderId) {
-      activeTab.value = 'orders'
-      await openEditForm({ id: record.orderId } as PurchaseOrder)
+      await router.push(`/purchase/orders/${record.orderId}`)
     } else {
       activeTab.value = 'direct'
       openEdit(record)
@@ -466,7 +421,7 @@ onBeforeUnmount(disablePurchaseShortcut)
     />
     <PurchaseOrderMetrics v-else :stats="orderStats" />
 
-    <!-- 录入区常驻：直发单行录入是高频动作，备货走「新建采购单」弹窗 -->
+    <!-- 录入区常驻：直发单行录入是高频动作，备货走「新建采购单」单据页 -->
     <PurchaseEntryPanel
       ref="entryPanel"
       :describe-conversion="describeRow"
@@ -569,74 +524,30 @@ onBeforeUnmount(disablePurchaseShortcut)
           :filters="orderFilters"
           :suppliers="suppliers"
           :total="orderTotal"
+          :exporting="orderExporting"
           @apply="applyOrderFilters"
           @reset="resetOrderFilters"
-          @create="openCreateForm"
+          @create="createOrder"
+          @export="exportOrderItems"
         />
 
         <PurchaseOrderTable
-          :describe-conversion="describeRow"
           :orders="orders"
           :loading="ordersLoading"
           :total="orderTotal"
           :page="orderPage"
           :page-size="orderPageSize"
           :filters="orderFilters"
-          :expanded-order-id="expandedOrderId"
-          :expanded-detail="expandedDetail"
-          :detail-loading="detailLoading"
-          :selected-item-ids="orderExportItemIds"
-          :selected-count="orderExportCount"
-          :selected-order-count="orderExportOrderCount"
-          @toggle-item-select="toggleOrderExportItem"
-          @toggle-order-items-select="toggleOrderExportItems"
-          @clear-selection="clearOrderExportSelection"
-          @export-excel="exportOrderItemsExcel"
-          @export-image="exportOrderItemsImage"
-          @toggle-expand="toggleExpand"
-          @edit="openEditForm"
-          @remove="order => removeOrder(order, confirmRemoveOrder)"
-          @pickup="openPickup"
-          @pay="openOrderPayment"
+          @open="openOrderDoc"
           @page="onOrderPageChange"
           @page-size="onOrderPageSizeChange"
-          @filter-pick="value => { orderFilters.pickState = value; applyOrderFilters(); }"
+          @filter-state="setOrderStateFilter"
           @filter-pay="value => { orderFilters.payStatus = value; applyOrderFilters(); }"
           @refresh="loadOrders(true)"
         />
       </template>
     </section>
   </div>
-
-  <PurchaseOrderFormModal
-    :visible="orderFormVisible"
-    :editing="orderFormEditing"
-    :suppliers="suppliers"
-    :goods-units="goodsUnits"
-    :goods-specs="goodsSpecs"
-    :saving="orderFormSaving"
-    @close="closeOrderForm"
-    @save="onOrderSave"
-    @goods-meta-changed="loadGoodsMeta"
-  />
-
-  <PurchasePickupDialog
-    :target="pickupTarget"
-    :pickups="expandedDetail?.pickups ?? []"
-    :saving="pickupSaving"
-    @close="closePickup"
-    @confirm="confirmPickup"
-    @undo="undoPickup"
-  />
-
-  <PurchaseOrderPaymentDialog
-    :target="orderPaymentTarget"
-    :methods="paymentMethods"
-    :saving="orderPaymentSaving"
-    @close="closeOrderPayment"
-    @confirm="confirmOrderPayment"
-    @correct="confirmOrderPayCorrection"
-  />
 
   <PurchaseCopyDialog
     v-model:visible="purchaseCopyDialogVisible"

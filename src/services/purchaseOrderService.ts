@@ -5,10 +5,12 @@ import type {
   PurchaseOrder,
   PurchaseOrderDetail,
   PurchaseOrderDraft,
+  PurchaseOrderExportRow,
   PurchaseOrderFilters,
   PurchaseOrderPayCorrectionDraft,
   PurchaseOrderPaymentDraft,
   PurchaseOrderStats,
+  PurchasePickupBatchDraft,
   PurchasePickupDraft,
 } from '../types'
 
@@ -55,6 +57,30 @@ export async function createPurchaseOrder(data: PurchaseOrderDraft): Promise<Pur
 
 export async function updatePurchaseOrder(id: number, data: PurchaseOrderDraft): Promise<PurchaseOrderDetail> {
   return apiPut<PurchaseOrderDetail>(`/api/purchase-orders/${id}`, data)
+}
+
+/** 确认开单：草稿按正式规则校验后分配单号，明细写进进货明细 */
+export async function openPurchaseOrder(id: number): Promise<PurchaseOrderDetail> {
+  return apiPost<PurchaseOrderDetail>(`/api/purchase-orders/${id}/open`, {})
+}
+
+/** 批量提货（行内只提一个编号也走这里）：一个事务，任一行超出未提量整批不保存 */
+export async function createPurchasePickupBatch(orderId: number, data: PurchasePickupBatchDraft): Promise<PurchaseOrderDetail> {
+  return apiPost<PurchaseOrderDetail>(`/api/purchase-orders/${orderId}/pickups`, data)
+}
+
+/** 撤销整批（一车）提货 */
+export async function deletePurchasePickupBatch(batchKey: string): Promise<PurchaseOrderDetail | null> {
+  return apiDelete<PurchaseOrderDetail | null>(`/api/purchase-pickup-batches/${encodeURIComponent(batchKey)}`)
+}
+
+/** 「导出明细」：按列表筛选条件取已开单的明细行，草稿不导出 */
+export async function getPurchaseOrderItemsForExport(
+  filters?: PurchaseOrderFilters,
+): Promise<{ rows: PurchaseOrderExportRow[]; truncated: boolean }> {
+  const { page: _page, pageSize: _pageSize, ...rest } = filters ?? {}
+  const query = { ...rest, warehouseId: await currentWarehouseParam() }
+  return apiGet(`/api/purchase-orders/items/export${toQueryString(query)}`)
 }
 
 export async function deletePurchaseOrder(id: number): Promise<void> {

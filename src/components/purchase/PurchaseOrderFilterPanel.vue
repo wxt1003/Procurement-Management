@@ -9,12 +9,14 @@ const props = defineProps<{
   filters: PurchaseOrderFilterState
   suppliers: Supplier[]
   total: number
+  exporting: boolean
 }>()
 
 const emit = defineEmits<{
   apply: []
   reset: []
   create: []
+  export: []
 }>()
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null
@@ -177,6 +179,15 @@ function handleResetAll() {
         <span class="fb-filter-count">共 {{ total }} 张单</span>
         <button type="button" class="fb-btn" title="重置所有筛选条件" @click="handleResetAll">
           <FluentIcon name="filter-dismiss" :size="14" /> 清除筛选
+        </button>
+        <button
+          type="button"
+          class="fb-btn"
+          :disabled="exporting"
+          title="按当前筛选条件导出所有已开单采购单的明细（Excel），草稿不导出"
+          @click="emit('export')"
+        >
+          <FluentIcon :name="exporting ? 'sync' : 'document-table'" :size="14" :class="{ spin: exporting }" /> 导出明细
         </button>
         <button
           type="button"

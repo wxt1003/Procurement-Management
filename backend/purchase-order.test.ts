@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
+  addPurchaseFeeName,
   createPurchase,
   createPurchaseOrder,
   createPurchasePickup,
@@ -232,6 +233,8 @@ try {
   assert.equal(getPurchases(db, {}).total, 1, '删采购单不能动到直发记录')
 
   // ── 费用：上车费按开单量收（行级），送货费整单收 ────────────────────
+  // 费用名称必须在「采购单费用名称」字典里：送货费是上线时灌进去的预设，抹零要先加
+  addPurchaseFeeName(db, '抹零')
   const feeOrder = createPurchaseOrder(db, {
     date: '2026-09-06',
     supplierId: 0,

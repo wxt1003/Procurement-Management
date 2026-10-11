@@ -211,7 +211,7 @@
     "spacing": 6
   },
   "src/components/sales/SalesFeeEditor.vue": {
-    "spacing": 3
+    "spacing": 2
   },
   "src/components/settings/DatabaseBackupSection.vue": {
     "spacing": 4
@@ -365,7 +365,7 @@
     "important": 5
   },
   "src/views/SettingsView.vue": {
-    "spacing": 2
+    "spacing": 1
   },
   "src/views/SetupView.vue": {
     "color": 40,
