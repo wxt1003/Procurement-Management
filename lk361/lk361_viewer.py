@@ -1,10 +1,11 @@
 """
 lk361 备份数据查看器：python lk361_viewer.py，自动打开 http://127.0.0.1:8361
 
-只读打开 lk361_archive.db（备份脚本同时在跑也不影响）。三个页签：
+打开 lk361_archive.db（备份脚本同时在跑也不影响），只写预备商品整理表 lk_prep；新系统 procurement.db 只读。四个页签：
 · 概况：备份进度、各类单据数、商品待清理问题的数量（点一下跳到商品页筛出来）；
 · 商品：lk_goods，看编号 / 规格 / 包装 / 库位 / 品牌拆分结果、单据里出现过的色号、最近进价售价、新系统有没有同编号；
-· 单据：按单号 / 客户 / 联系人 / 电话 / 地址 / 商品编号搜，点开看明细。
+· 单据：按单号 / 客户 / 联系人 / 电话 / 地址 / 商品编号搜，点开看明细；
+· 预备商品：lk361 有结存的商品，补齐新系统必填字段、合并同款，准备导入（逻辑在 lk361_prep.py）。
 页面只有一个文件 lk361_viewer.html，不依赖外网。
 """
 import argparse
@@ -17,6 +18,8 @@ from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+
+import lk361_prep as prep
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PAGE = SCRIPT_DIR / "lk361_viewer.html"
@@ -61,7 +64,7 @@ SCOPE_SQL = "(COALESCE(stock_qty, 0) <> 0 OR last_bill_date >= ?)"
 
 
 def connect(db_path):
-    db = sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True, check_same_thread=False)
+    db = sqlite3.connect(Path(db_path).resolve().as_uri(), uri=True, check_same_thread=False)
     db.row_factory = sqlite3.Row
     return db
 
@@ -155,8 +158,12 @@ def goods_list(db, q):
         where.append("bill_count > 0")
     elif q.get("used") == "0":
         where.append("COALESCE(bill_count, 0) = 0")
-    elif q.get("used") == "stock":
-        where.append("COALESCE(stock_qty, 0) <> 0")
+    stock_sql = {
+        "nonzero": "COALESCE(stock_qty, 0) <> 0", "positive": "stock_qty > 0",
+        "negative": "stock_qty < 0", "zero": "COALESCE(stock_qty, 0) = 0",
+    }.get(q.get("stock"))
+    if stock_sql:
+        where.append(stock_sql)
     if q.get("match") == "spec":
         where.append("new_same_spec > 0")
     elif q.get("match") == "code":
@@ -266,8 +273,17 @@ ROUTES = {
 }
 
 
+POST_ROUTES = {
+    "/api/prep/init": lambda db, body: prep.init_prep(db),
+    "/api/prep/update": lambda db, body: prep.update_prep(db, body.get("gids") or [], body.get("fields") or {}),
+    "/api/prep/merge": lambda db, body: prep.merge_prep(db, body.get("gids") or [], body.get("code")),
+    "/api/prep/unmerge": lambda db, body: prep.unmerge_prep(db, body.get("gids") or []),
+}
+
+
 class Handler(BaseHTTPRequestHandler):
     db = None
+    app = None  # 新系统数据库（只读），预备商品的下拉字典和「并入已有商品」用
     lock = threading.Lock()
 
     def log_message(self, *_args):
@@ -291,6 +307,12 @@ class Handler(BaseHTTPRequestHandler):
             with self.lock:
                 if url.path in ROUTES:
                     data = ROUTES[url.path](self.db, q)
+                elif url.path == "/api/prep":
+                    data = prep.list_prep(self.db, q, self.app)
+                elif url.path == "/api/prep/dicts":
+                    data = prep.dicts(self.app)
+                elif url.path == "/api/prep/suggest":
+                    data = prep.suggest_groups(self.db)
                 elif url.path.startswith("/api/goods/"):
                     data = goods_detail(self.db, int(url.path.rsplit("/", 1)[1]))
                 elif url.path.startswith("/api/bills/"):
@@ -301,17 +323,33 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # 查看器出错直接把原因给页面
             self.send(500, json.dumps({"error": str(exc)}, ensure_ascii=False), "application/json; charset=utf-8")
 
+    def do_POST(self):
+        url = urlparse(self.path)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length) or b"{}")
+            if url.path not in POST_ROUTES:
+                return self.send(404, "not found", "text/plain; charset=utf-8")
+            with self.lock:
+                data = POST_ROUTES[url.path](self.db, body)
+            self.send(200, json.dumps(data, ensure_ascii=False), "application/json; charset=utf-8")
+        except Exception as exc:
+            self.send(400, json.dumps({"error": str(exc)}, ensure_ascii=False), "application/json; charset=utf-8")
+
 
 def main():
     parser = argparse.ArgumentParser(description="lk361 备份数据查看器")
     parser.add_argument("--db", default=str(SCRIPT_DIR / "lk361_archive.db"))
     parser.add_argument("--port", type=int, default=8361)
+    parser.add_argument("--procurement-db", default=str(SCRIPT_DIR.parent / "procurement.db"), help="新系统数据库（只读）")
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
     if not os.path.exists(args.db):
         raise SystemExit(f"找不到 {args.db}，先运行 lk361_backup.py")
 
     Handler.db = connect(args.db)
+    prep.ensure(Handler.db)
+    Handler.app = prep.open_app(args.procurement_db)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     url = f"http://127.0.0.1:{args.port}/"
     print(f"lk361 查看器：{url}（Ctrl+C 退出）", flush=True)

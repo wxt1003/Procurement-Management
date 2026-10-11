@@ -16,6 +16,7 @@ import {
   createStockCountOrder,
   createSupplier,
   deleteStockCountOrder,
+  getBatchAverageCostCents,
   getDefaultWarehouseId,
   getStockBalanceQty,
   getStockCountOrder,
@@ -456,6 +457,63 @@ try {
   const zeroLeft = database.prepare('SELECT COUNT(*) AS c FROM stock_balances WHERE qty = 0').get() as { c: number }
   assert.equal(zeroLeft.c, 0, '只是查询多带零结存格子，结存表本身仍不留零行')
   assert.deepEqual(auditStockBalanceConsistency(database), [], '结存仍应等于流水合计')
+
+  /* ── 17. 期初建账带成本（2026-10-11）：迁移旧系统库存时带进价，参与加权平均 ─── */
+  const migrated = createGoods(database, { code: 'MIG01', spec: '600*600', unit: '片', price: 5 })
+  const costedOpening = createStockCountOrder(database, {
+    date: '2026-09-20', countType: 'OPENING', warehouseId,
+    items: [
+      { goodsId: migrated.id, colorCode: 'K7', actualQty: 100, costPrice: '3.2' },
+      { goodsId: migrated.id, colorCode: 'K8', actualQty: 50 }, // 没填成本
+    ],
+  })
+  assert.deepEqual(
+    getStockCountOrder(database, costedOpening.id).items!.map(item => [item.colorCode, item.costPrice]),
+    [['K7', 3.2], ['K8', null]],
+    '期初成本按行保存，没填的是 null',
+  )
+  postStockCountOrder(database, costedOpening.id, 0)
+  const costOf = (colorCode: string) => (getStockMovements(database, { goodsId: migrated.id, colorCode }) as Array<{ costCents: number }>)[0].costCents
+  assert.equal(costOf('K7'), 320, '填了成本的期初行，流水成本就用它')
+  assert.equal(costOf('K8'), 500, '没填成本的期初行照旧取档案进价')
+  assert.equal(getBatchAverageCostCents(database, migrated.id, 'K7'), 320, '期初建账参与加权平均')
+  assert.equal(getBatchAverageCostCents(database, migrated.id, 'K8'), 500)
+
+  // 之后再采购：期初 100 @ 3.20 + 采购 100 @ 4.00 → 均价 3.60
+  postStockMovement(database, {
+    date: '2026-09-22', type: 'PURCHASE_IN', goodsId: migrated.id, colorCode: 'K7', qty: 100, costCents: 400,
+    warehouseId, sourceType: 'inbound_item', sourceLineId: 9_000_001,
+  })
+  assert.equal(getBatchAverageCostCents(database, migrated.id, 'K7'), 360, '期初和采购一起按数量加权')
+
+  // 日常盘点不收成本；期初草稿改成日常盘点，已填的成本清掉
+  const routineWithCost = createStockCountOrder(database, {
+    date: '2026-09-23', warehouseId, items: [{ goodsId: migrated.id, colorCode: 'K7', actualQty: 200, costPrice: 9 }],
+  })
+  assert.equal(getStockCountOrder(database, routineWithCost.id).items![0].costPrice, null, '日常盘点不存成本')
+  deleteStockCountOrder(database, routineWithCost.id)
+  const switched = createStockCountOrder(database, {
+    date: '2026-09-23', countType: 'OPENING', warehouseId,
+    items: [{ goodsId: migrated.id, colorCode: 'K9', actualQty: 10, costPrice: 2 }],
+  })
+  updateStockCountOrder(database, switched.id, { countType: 'ROUTINE' })
+  assert.equal(getStockCountOrder(database, switched.id).items![0].costPrice, null, '改成日常盘点后期初成本清掉')
+  deleteStockCountOrder(database, switched.id)
+
+  expectError(() => createStockCountOrder(database, {
+    date: '2026-09-23', countType: 'OPENING', warehouseId,
+    items: [{ goodsId: migrated.id, colorCode: 'K9', actualQty: 10, costPrice: -1 }],
+  }), '期初成本无效')
+
+  // Excel 导入预检：可选「成本」列
+  const costPreview = previewStockCountImport(database, [
+    { code: 'MIG01', colorCode: 'C1', actualQty: '10', costPrice: '3.5' },
+    { code: 'MIG01', colorCode: 'C2', actualQty: '10', costPrice: '' },
+    { code: 'MIG01', colorCode: 'C3', actualQty: '10', costPrice: '-2' },
+    { code: 'MIG01', colorCode: 'C4', actualQty: '10', costPrice: '三块' },
+  ], warehouseId)
+  assert.deepEqual(costPreview.matched.map(row => [row.colorCode, row.costPrice]), [['C1', 3.5], ['C2', null]])
+  assert.deepEqual(costPreview.invalidCost.map(row => row.raw), ['-2', '三块'], '成本非法的行单独报出来，不导入')
 
   console.log('M1 过账入口与盘点单测试通过')
 } finally {

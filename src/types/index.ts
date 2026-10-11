@@ -914,6 +914,8 @@ export interface StockCountItem {
   bookQty: number
   actualQty: number
   diffQty: number
+  /** 期初建账的单位成本（元）；null = 没填（过账取批次均价 / 档案进价）。日常盘点恒为 null */
+  costPrice: number | null
   remark: string
 }
 
@@ -958,6 +960,8 @@ export interface StockCountItemDto {
   unit?: string
   bookQty?: number
   actualQty: number
+  /** 只有期初建账会保存；null = 没填 */
+  costPrice?: number | null
   remark?: string
 }
 
@@ -998,6 +1002,8 @@ export interface StockCountImportPreview {
     bookQty: number
     actualQty: number
     diffQty: number
+    /** 期初成本（元）；文件里没有「成本」列或留空为 null */
+    costPrice: number | null
   }>
   /** 编号（+ 供货商）在商品档案里找不到。不静默丢弃——丢掉就等于期初直接少货 */
   unknownCodes: Array<{ code: string; supplierName: string; colorCode: string; actualQty: number }>
@@ -1005,6 +1011,8 @@ export interface StockCountImportPreview {
   ambiguous: Array<{ code: string; supplierName: string; colorCode: string; candidates: string[] }>
   duplicates: Array<{ code: string; colorCode: string }>
   invalidQty: Array<{ code: string; colorCode: string; raw: string }>
+  /** 成本填了但不是不小于 0 的数字，整行不导入 */
+  invalidCost: Array<{ code: string; colorCode: string; raw: string }>
   /** 色号留空、已归入 DF 混池的行数 */
   defaultedColorCount: number
 }

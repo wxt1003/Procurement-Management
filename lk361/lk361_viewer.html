@@ -75,6 +75,33 @@
   details { margin-top: 16px; } summary { cursor: pointer; color: var(--t2); }
   pre { background: #fafafa; border: 1px solid var(--line); border-radius: 4px; padding: 10px; font-size: 12px; max-height: 360px; overflow: auto; }
   .empty { padding: 40px; text-align: center; color: var(--t3); }
+
+  /* ── 预备商品 ── */
+  .prep-sum { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  .prep-sum b { font-variant-numeric: tabular-nums; }
+  .prep-sum a { color: var(--brand); cursor: pointer; text-decoration: none; }
+  .batchbar { display: none; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 16px; background: var(--brand-bg); border-bottom: 1px solid var(--line); }
+  .batchbar.on { display: flex; }
+  .ci { height: 26px; padding: 0 6px; border: 1px solid transparent; border-radius: 4px; background: transparent; font: inherit; color: var(--t1); width: 100%; min-width: 0; }
+  .ci:hover { border-color: var(--line); background: var(--card); }
+  .ci:focus { border-color: var(--brand); background: var(--card); outline: none; }
+  .ci.miss { border-color: #f3c08a; background: var(--warn-bg); }
+  .ci.num { text-align: right; }
+  .prep td { padding: 3px 6px; }
+  .prep td.cell { min-width: 70px; }
+  .prep tr.grp td:first-child { box-shadow: inset 3px 0 0 var(--brand); }
+  .prep tr.skip td { opacity: .5; }
+  .prep tr.sel { background: var(--brand-bg); }
+  .hint2 { display: block; font-size: 11px; color: var(--t3); line-height: 14px; padding: 0 6px; white-space: nowrap; }
+  .chip { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 18px; cursor: pointer; border: 1px dashed var(--brand); color: var(--brand); background: var(--card); }
+  .chip:hover { background: var(--brand-bg); }
+  .pack { display: flex; align-items: center; gap: 2px; }
+  .pack .ci { width: 40px; }
+  .toast { position: fixed; right: 20px; bottom: 20px; z-index: 30; padding: 8px 14px; border-radius: 6px; background: #1f2328; color: #fff; font-size: 13px; opacity: 0; transition: opacity .15s; pointer-events: none; max-width: 420px; }
+  .toast.on { opacity: 1; }
+  .toast.err { background: var(--danger); }
+  .sg { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 12px; overflow: hidden; }
+  .sg-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #fafafa; border-bottom: 1px solid var(--line); }
 </style>
 </head>
 <body>
@@ -84,8 +111,9 @@
     <button data-tab="overview">概况</button>
     <button data-tab="goods">商品</button>
     <button data-tab="bills">单据</button>
+    <button data-tab="prep">预备商品</button>
   </nav>
-  <span class="hint">只读 · lk361_archive.db</span>
+  <span class="hint">lk361_archive.db · 只有「预备商品」会写入 · 新系统数据库只读</span>
 </header>
 <main id="app"></main>
 <div id="drawerWrap">
@@ -105,7 +133,7 @@ const RED_LABEL = { 1: '已被红冲', 2: '红冲单' };
 const SOURCE_LABEL = { brand_field: '品牌字段', origin_brand: 'origin 品牌', abbr: '缩写' };
 const state = {
   tab: 'overview',
-  goods: { q: '', category: '', issue: '', used: '', match: '', scope: '', supplier: '', action: '', brand: '', sort: 'recent', page: 1, size: 50 },
+  goods: { q: '', category: '', issue: '', used: '', match: '', scope: '', supplier: '', action: '', brand: '', stock: '', sort: 'recent', page: 1, size: 50 },
   bills: { q: '', type: '', from: '', to: '', red: '', page: 1, size: 50 },
 };
 let overviewCache = null;
@@ -127,7 +155,7 @@ async function api(path, params) {
 function setTab(tab) {
   state.tab = tab;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  ({ overview: renderOverview, goods: renderGoods, bills: renderBills })[tab]();
+  ({ overview: renderOverview, goods: renderGoods, bills: renderBills, prep: renderPrep })[tab]();
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
 
@@ -185,7 +213,7 @@ async function renderOverview() {
             const exact = !o.detailGapTo || o.detailGapTo < sc.cutoff;
             const cell = (v, f) => `<td class="num"><a href="#" onclick='gotoGoods(${JSON.stringify(Object.assign({ scope: sc.key }, f))});return false'>${num(v || 0, 0)}</a></td>`;
             return `<tr><td>${sc.label}<span class="muted"> · ${sc.cutoff} 起</span>${exact ? '' : ' <span class="tag warn" title="这段时间的明细还没拉完，数字偏少">偏少</span>'}</td>
-              ${cell(sc.total, {})}${cell(sc.withStock, { scope: '', used: 'stock' })}${cell(sc.existing, { action: 'existing' })}
+              ${cell(sc.total, {})}${cell(sc.withStock, { scope: '', stock: 'nonzero' })}${cell(sc.existing, { action: 'existing' })}
               ${cell(sc.newWithSupplier, { action: 'create', supplier: 'single' })}${cell(sc.newNoSupplier, { action: 'create', supplier: 'none' })}</tr>`;
           }).join('')}</tbody>
         </table>
@@ -219,7 +247,7 @@ async function renderOverview() {
 }
 
 function gotoGoods(filter) {
-  Object.assign(state.goods, { q: '', category: '', issue: '', used: '', match: '', scope: '', supplier: '', action: '', brand: '', page: 1 }, filter);
+  Object.assign(state.goods, { q: '', category: '', issue: '', used: '', match: '', scope: '', supplier: '', action: '', brand: '', stock: '', page: 1 }, filter);
   setTab('goods');
 }
 function gotoBills(filter) {
@@ -236,7 +264,8 @@ async function renderGoods() {
       <input type="search" id="gq" placeholder="编号 / 货号 / 规格 / 品牌 / 库位 / 色号" value="${esc(f.q)}">
       <select id="gcat"><option value="">全部分类</option>${overviewCache.categories.map(c => `<option ${c.name === f.category ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
       <select id="gissue"><option value="">全部问题</option>${Object.entries(ISSUE_LABEL).map(([k, v]) => `<option value="${k}" ${k === f.issue ? 'selected' : ''}>${v}</option>`).join('')}</select>
-      <select id="gused">${[['', '有无单据'], ['1', '有单据'], ['0', '没有单据'], ['stock', 'lk 有结存']].map(([k, v]) => `<option value="${k}" ${k === f.used ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <select id="gused">${[['', '有无单据'], ['1', '有单据'], ['0', '没有单据']].map(([k, v]) => `<option value="${k}" ${k === f.used ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <select id="gstock">${[['', 'lk 结存'], ['nonzero', '结存不为 0'], ['positive', '结存大于 0'], ['negative', '结存为负'], ['zero', '结存为 0']].map(([k, v]) => `<option value="${k}" ${k === f.stock ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <select id="gmatch">${[['', '新系统对照'], ['spec', '同编号同规格'], ['code', '同编号、规格不同'], ['none', '新系统没有']].map(([k, v]) => `<option value="${k}" ${k === f.match ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <select id="gscope">${[['', '导入范围：全部'], ['1y', '建议范围 · 近 1 年'], ['2y', '建议范围 · 近 2 年'], ['3y', '建议范围 · 近 3 年']].map(([k, v]) => `<option value="${k}" ${k === f.scope ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <select id="gaction">${[['', '导入动作'], ['existing', '新系统已有（对上）'], ['create', '需要新建']].map(([k, v]) => `<option value="${k}" ${k === f.action ? 'selected' : ''}>${v}</option>`).join('')}</select>
@@ -247,7 +276,7 @@ async function renderGoods() {
     </div>
     <div class="card"><div id="glist"><div class="empty">加载中…</div></div></div>`;
   const bind = (id, key) => $(id).onchange = (e) => { f[key] = e.target.value; f.page = 1; loadGoods(); };
-  bind('#gcat', 'category'); bind('#gissue', 'issue'); bind('#gused', 'used'); bind('#gmatch', 'match'); bind('#gsort', 'sort');
+  bind('#gcat', 'category'); bind('#gissue', 'issue'); bind('#gused', 'used'); bind('#gstock', 'stock'); bind('#gmatch', 'match'); bind('#gsort', 'sort');
   bind('#gbrand', 'brand'); bind('#gscope', 'scope'); bind('#gaction', 'action'); bind('#gsupplier', 'supplier');
   let timer;
   $('#gq').oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { f.q = e.target.value; f.page = 1; loadGoods(); }, 300); };
@@ -389,6 +418,249 @@ async function openBill(billid) {
       <div style="overflow:auto"><table><thead><tr><th>#</th><th>编号</th><th>货号</th><th>规格</th><th>品牌</th><th>色号</th><th>origin</th><th>仓库</th><th class="num">数量</th><th class="num">单价</th><th class="num">折扣</th><th class="num">金额</th><th class="num">成本</th><th>备注</th></tr></thead><tbody>
       ${d.lines.filter(l => l.body === body).map(l => `<tr class="row" onclick="openGoods(${l.gid})"><td class="muted">${l.line_no + 1}</td><td class="strong">${esc(l.goods_name)}</td><td class="muted">${dash(l.gcode)}</td><td>${dash(l.spec)}</td><td>${dash(l.brand)}</td><td>${l.pattern ? `<span class="color">${esc(l.pattern)}</span>` : dash()}</td><td class="muted">${esc(l.origin)}</td><td class="muted">${esc(l.store)}</td><td class="num">${num(l.qty)} ${esc(l.unit)}</td><td class="num">${money(l.taxed_price)}</td><td class="num">${l.discount != null && l.discount !== 100 ? num(l.discount) + '%' : ''}</td><td class="num">${money(l.taxed_money)}</td><td class="num muted">${money(l.cost_money)}</td><td class="muted">${esc(l.remark)}</td></tr>`).join('')}
       </tbody></table></div>`).join('')}`;
+}
+
+
+/* ───────── 预备商品 ───────── */
+const PREP_PROBLEM = { code: '缺编号', supplier: '缺供货商', spec: '缺规格', unit: '缺单位', price: '缺进价', color: '缺色号', stock_gone: '结存已不大于 0' };
+state.prep = { q: '', status: 'todo', problem: '', category: '', candidate: '', group: '', sort: '', page: 1, size: 100 };
+const prepSel = new Set();
+let prepDicts = null;
+let prepRows = [];
+
+function toast(msg, err) {
+  let el = document.querySelector('.toast');
+  if (!el) { el = document.createElement('div'); el.className = 'toast'; document.body.appendChild(el); }
+  el.textContent = msg; el.classList.toggle('err', !!err); el.classList.add('on');
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), err ? 4000 : 1500);
+}
+async function post(path, body) {
+  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+async function renderPrep() {
+  if (!overviewCache) overviewCache = await api('/api/overview');
+  if (!prepDicts) prepDicts = await api('/api/prep/dicts');
+  const f = state.prep;
+  const brands = [...new Set(prepDicts.suppliers.flatMap(x => x.brands))];
+  $('#app').innerHTML = `
+    <datalist id="dl-supplier">${prepDicts.suppliers.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
+    <datalist id="dl-spec">${prepDicts.specs.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <datalist id="dl-unit">${prepDicts.units.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <datalist id="dl-loc">${prepDicts.locations.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <datalist id="dl-brand">${brands.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <div class="toolbar">
+      <input type="search" id="pq" placeholder="编号 / 货号 / 供货商 / 品牌 / 规格 / 色号 / 库位" value="${esc(f.q)}">
+      <select id="pstatus">${[['', '全部'], ['todo', '待处理'], ['done', '合规'], ['skip', '跳过']].map(([k, v]) => `<option value="${k}" ${k === f.status ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <select id="pproblem"><option value="">全部问题</option>${Object.entries(PREP_PROBLEM).map(([k, v]) => `<option value="${k}" ${k === f.problem ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <select id="pcat"><option value="">全部分类</option>${overviewCache.categories.map(c => `<option ${c.name === f.category ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+      <select id="pgroup">${[['', '合并组：不限'], ['merged', '只看已合并的']].map(([k, v]) => `<option value="${k}" ${k === f.group ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <select id="pcand"><option value="">按候选供货商</option></select>
+      <button class="btn" onclick="openSuggest()">合并建议</button>
+      <button class="btn" onclick="Object.assign(state.prep,{q:'',status:'todo',problem:'',category:'',candidate:'',group:'',page:1});renderPrep()">清除筛选</button>
+    </div>
+    <div class="card prep">
+      <div class="prep-sum" id="psum"></div>
+      <div class="batchbar" id="pbatch">
+        <b id="pselcount"></b>
+        <select id="bfield">
+          <option value="supplier_name">供货商</option><option value="spec">规格</option><option value="unit">单位</option>
+          <option value="brand">品牌</option><option value="location">库位</option><option value="price">进价</option>
+          <option value="pack">包装（如 件=7）</option><option value="code">编号</option>
+        </select>
+        <input id="bvalue" placeholder="值" style="width:160px">
+        <button class="btn" onclick="batchSet()">批量设置</button>
+        <span class="muted">|</span>
+        <button class="btn" onclick="batchCandidate()">采用候选供货商</button>
+        <button class="btn" onclick="batchFields({color:'DF'})">色号设为 DF</button>
+        <button class="btn" onclick="mergeSelected()">合并为一组</button>
+        <button class="btn" onclick="unmergeSelected()">拆出组</button>
+        <button class="btn" onclick="batchFields({status:'skip'})">跳过（不导入）</button>
+        <button class="btn" onclick="batchFields({status:'todo'})">恢复</button>
+        <button class="btn" onclick="prepSel.clear();loadPrep()">取消选择</button>
+      </div>
+      <div id="plist"><div class="empty">加载中…</div></div>
+    </div>`;
+  const bind = (id, key) => $(id).onchange = (e) => { f[key] = e.target.value; f.page = 1; loadPrep(); };
+  bind('#pstatus', 'status'); bind('#pproblem', 'problem'); bind('#pcat', 'category'); bind('#pgroup', 'group'); bind('#pcand', 'candidate');
+  let timer;
+  $('#pq').oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { f.q = e.target.value; f.page = 1; loadPrep(); }, 300); };
+  $('#bfield').onchange = () => { $('#bvalue').setAttribute('list', ({ supplier_name: 'dl-supplier', spec: 'dl-spec', unit: 'dl-unit', brand: 'dl-brand', location: 'dl-loc' })[$('#bfield').value] || ''); };
+  $('#bfield').onchange();
+  loadPrep();
+}
+
+async function loadPrep() {
+  const scrollY = window.scrollY;
+  const d = await api('/api/prep', state.prep);
+  prepRows = d.rows;
+  const s = d.summary;
+  if (s.total === 0) {
+    $('#psum').innerHTML = '';
+    $('#plist').innerHTML = `<div class="empty">还没有预备商品。<br><br><button class="btn" onclick="initPrep()">把 lk361 结存 > 0 的商品加进来（${num(s.notAdded, 0)} 个）</button></div>`;
+    return;
+  }
+  $('#pcand').innerHTML = `<option value="">按候选供货商</option>` + s.candidates.map(c => `<option value="${esc(c.name)}" ${c.name === state.prep.candidate ? 'selected' : ''}>候选 ${esc(c.name)}（${c.count} 个未定）</option>`).join('');
+  const pick = (k, v) => `<a onclick="Object.assign(state.prep,{status:'${k}',problem:'${v || ''}',page:1});renderPrep()">`;
+  $('#psum').innerHTML = `
+    预备商品 <b>${num(s.total, 0)}</b>
+    · ${pick('done')}合规 <b>${num(s.done, 0)}</b></a>
+    · ${pick('todo')}待处理 <b>${num(s.todo, 0)}</b></a>
+    · ${pick('skip')}跳过 <b>${num(s.skip, 0)}</b></a>
+    · 合并组 <b>${num(s.mergedGroups, 0)}</b>
+    · <a onclick="gotoGoods({used:'stock',sort:'stock_asc'})" title="负库存不导入，盘点后在新系统补">负库存不导入 <b>${num(s.negative, 0)}</b></a>
+    ${s.notAdded ? `· <a onclick="initPrep()">lk361 新增了 ${s.notAdded} 个有结存的，点这里加进来</a>` : ''}
+    <span class="muted" style="margin-left:auto">待处理里：${s.problems.filter(p => p.count).map(p => `${pick('todo', p.key)}${p.label} ${p.count}</a>`).join(' · ')}</span>`;
+  $('#plist').innerHTML = d.rows.length ? `
+    <div class="scroll"><table>
+      <thead><tr>
+        <th><input type="checkbox" onclick="toggleAll(this.checked)"></th>
+        <th>编号</th><th>lk361 货号 · 全名</th><th>供货商</th><th>规格</th><th>单位</th><th>包装</th>
+        <th>品牌</th><th>库位</th><th>原 origin / 品牌字段</th><th>色号</th><th class="num">进价（期初成本）</th><th class="num sortable" title="点一下按 lk 结存排序，再点切换高低、第三次恢复按编号" onclick="togglePrepStockSort()">lk 结存${({ stock_desc: ' ↓', stock_asc: ' ↑' })[state.prep.sort] || ''}</th><th>新系统</th><th>状态</th>
+      </tr></thead>
+      <tbody>${d.rows.map(prepRow).join('')}</tbody>
+    </table></div>
+    ${pager(d, 'prep', loadPrep)}` : '<div class="empty">没有符合条件的预备商品</div>';
+  updateBatchBar();
+  window.scrollTo(0, scrollY);
+}
+
+/* 点「lk 结存」表头：高→低、低→高、恢复按编号 循环 */
+function togglePrepStockSort() {
+  const f = state.prep;
+  f.sort = ({ '': 'stock_desc', stock_desc: 'stock_asc' })[f.sort] ?? '';
+  f.page = 1;
+  loadPrep();
+}
+
+function prepRow(r) {
+  const miss = (k) => r.problems.includes(k) ? ' miss' : '';
+  const inp = (field, value, opts = {}) =>
+    `<input class="ci${opts.num ? ' num' : ''}${opts.miss || ''}" ${opts.list ? `list="${opts.list}"` : ''} value="${esc(value ?? '')}" placeholder="${opts.ph || ''}"
+      style="${opts.w ? `width:${opts.w}px` : ''}" onchange="saveField(${r.gid}, '${field}', this.value)">`;
+  const grouped = r.group_size > 1;
+  const cand = !r.supplier_name && r.suggest_supplier_name
+    ? `<span class="chip" title="按${({ brand_field: '品牌字段', origin_brand: 'origin 品牌', abbr: '缩写' })[r.suggest_source] || ''}「${esc(r.suggest_by)}」对上，点一下采用" onclick="saveField(${r.gid}, 'supplier_name', '${esc(r.suggest_supplier_name)}')">采用 ${esc(r.suggest_supplier_name)}?</span>` : '';
+  const status = r.status === 'skip' ? '<span class="tag">跳过</span>'
+    : r.problems.length ? r.problems.map(k => `<span class="tag warn">${PREP_PROBLEM[k]}</span>`).join('') : '<span class="tag ok">合规</span>';
+  const target = r.targets.length
+    ? `<select class="ci" onchange="saveField(${r.gid}, 'target_goods_id', this.value)">
+         <option value="">新建商品</option>
+         ${r.targets.map(t => `<option value="${t.id}" ${t.id === r.target_goods_id ? 'selected' : ''}>并入 #${t.id} ${esc(t.supplier_name || '')}</option>`).join('')}
+       </select>`
+    : '<span class="muted">新建</span>';
+  return `<tr class="${grouped ? 'grp' : ''} ${r.status === 'skip' ? 'skip' : ''} ${prepSel.has(r.gid) ? 'sel' : ''}">
+    <td><input type="checkbox" ${prepSel.has(r.gid) ? 'checked' : ''} onclick="toggleSel(${r.gid}, this.checked)"></td>
+    <td class="cell">${inp('code', r.code, { miss: miss('code'), w: 110 })}${grouped ? `<span class="hint2"><a href="#" onclick="state.prep.group='${r.group_key}';state.prep.status='';renderPrep();return false">组 · ${r.group_size} 个批次</a></span>` : ''}</td>
+    <td><span class="muted">${esc(r.lk_code)}</span><span class="hint2" style="padding:0">${esc(r.fullname)} · ${esc(r.category || '未分类')}</span></td>
+    <td class="cell">${inp('supplier_name', r.supplier_name, { list: 'dl-supplier', miss: miss('supplier'), w: 100 })}${cand ? `<span class="hint2">${cand}</span>` : ''}</td>
+    <td class="cell">${inp('spec', r.spec, { list: 'dl-spec', miss: miss('spec'), w: 90 })}</td>
+    <td class="cell">${inp('unit', r.unit, { list: 'dl-unit', miss: miss('unit'), w: 50 })}</td>
+    <td><div class="pack">1${inp('pack_unit', r.pack_unit, { ph: '件' })}=${inp('pack_qty', r.pack_qty, { num: true, ph: '数量' })}<span class="muted">${esc(r.unit || '')}</span></div></td>
+    <td class="cell">${inp('brand', r.brand, { list: 'dl-brand', w: 80 })}${r.lk_maker ? `<span class="hint2" title="商品页的「品牌」：origin 里拆出的中文">lk：${esc(r.lk_maker)}</span>` : ''}</td>
+    <td class="cell">${inp('location', r.location, { list: 'dl-loc', w: 60 })}${r.lk_location && r.lk_location !== r.location ? `<span class="hint2">lk：${esc(r.lk_location)}</span>` : ''}</td>
+    <td class="muted">${esc([r.origin, r.lk_brand && r.lk_brand !== r.lk_maker ? `品牌:${r.lk_brand}` : ''].filter(Boolean).join(' · '))}${r.origin_unparsed ? ` <span class="tag danger">${esc(r.origin_unparsed)}</span>` : ''}</td>
+    <td class="cell" style="white-space:nowrap">${inp('color', r.color, { miss: miss('color'), w: 70, ph: '真实色号' })}
+      ${r.color !== 'DF' ? `<span class="chip" onclick="saveField(${r.gid}, 'color', 'DF')" title="不知道真实色号，记成未指定色号">DF</span>` : ''}
+      ${r.lk_colors && r.lk_colors !== r.color ? `<span class="hint2">单据：${esc(r.lk_colors)}</span>` : ''}</td>
+    <td class="cell">${inp('price', r.price, { num: true, miss: miss('price'), w: 80 })}<span class="hint2" style="text-align:right">lk 进价 ${r.last_in_price != null ? money(r.last_in_price) : '—'}${r.last_in_date ? ' · ' + esc(r.last_in_date) : ''}</span></td>
+    <td class="num">${num(r.stock_qty)}</td>
+    <td>${target}</td>
+    <td>${status}</td>
+  </tr>`;
+}
+
+async function saveField(gid, field, value) {
+  try {
+    await post('/api/prep/update', { gids: [gid], fields: { [field]: value } });
+    toast('已保存');
+    loadPrep();
+  } catch (e) { toast('保存失败：' + e.message, true); }
+}
+function toggleSel(gid, on) { on ? prepSel.add(gid) : prepSel.delete(gid); updateBatchBar(); }
+function toggleAll(on) { prepRows.forEach(r => on ? prepSel.add(r.gid) : prepSel.delete(r.gid)); loadPrep(); }
+function updateBatchBar() {
+  const bar = $('#pbatch'); if (!bar) return;
+  bar.classList.toggle('on', prepSel.size > 0);
+  $('#pselcount').textContent = `已选 ${prepSel.size} 个`;
+}
+async function batchFields(fields) {
+  try {
+    await post('/api/prep/update', { gids: [...prepSel], fields });
+    toast(`已更新 ${prepSel.size} 个`); loadPrep();
+  } catch (e) { toast('失败：' + e.message, true); }
+}
+function batchSet() {
+  const field = $('#bfield').value, value = $('#bvalue').value.trim();
+  if (field === 'pack') {
+    const m = value.match(/^\s*([^=\s]+)\s*=\s*([\d.]+)\s*$/);
+    if (!m) return toast('包装格式：件=7', true);
+    return batchFields({ pack_unit: m[1], pack_qty: m[2] });
+  }
+  if (!value && !confirm('值为空，确定要把选中的都清空吗？')) return;
+  batchFields({ [field]: value });
+}
+async function batchCandidate() {
+  const rows = prepRows.filter(r => prepSel.has(r.gid) && r.suggest_supplier_name && !r.supplier_name);
+  if (!rows.length) return toast('选中的里没有「有候选、还没定供货商」的', true);
+  const byName = {};
+  rows.forEach(r => (byName[r.suggest_supplier_name] ||= []).push(r.gid));
+  try {
+    for (const [name, gids] of Object.entries(byName)) await post('/api/prep/update', { gids, fields: { supplier_name: name } });
+    toast(`已采用候选：${rows.length} 个`); loadPrep();
+  } catch (e) { toast('失败：' + e.message, true); }
+}
+async function mergeSelected() {
+  const rows = prepRows.filter(r => prepSel.has(r.gid));
+  if (rows.length < 2) return toast('至少选两个才能合并', true);
+  const code = prompt(`把 ${rows.length} 个合并成新系统的同一个商品。\n供货商 / 规格 / 单位 / 包装 / 品牌统一成第一个的，色号、库位、进价各自保留。\n\n统一后的编号：`, rows[0].code || '');
+  if (code === null) return;
+  try {
+    const res = await post('/api/prep/merge', { gids: rows.map(r => r.gid), code });
+    prepSel.clear(); toast(`已合并：${res.members} 个批次`); loadPrep();
+  } catch (e) { toast('合并失败：' + e.message, true); }
+}
+async function unmergeSelected() {
+  try { await post('/api/prep/unmerge', { gids: [...prepSel] }); prepSel.clear(); toast('已拆出'); loadPrep(); }
+  catch (e) { toast('失败：' + e.message, true); }
+}
+async function initPrep() {
+  try { const res = await post('/api/prep/init'); toast(`已加入 ${res.added} 个`); renderPrep(); }
+  catch (e) { toast('失败：' + e.message, true); }
+}
+
+/* 合并建议：编号去掉字母后的数字串 + 规格相同 */
+async function openSuggest() {
+  openDrawer('合并建议', '<div class="empty">加载中…</div>');
+  const d = await api('/api/prep/suggest');
+  $('#drawerTitle').textContent = `合并建议 · ${d.groups.length} 组`;
+  $('#drawerBody').innerHTML = `<p class="muted">编号去掉字母后数字相同、规格也相同的，可能是同一款砖的不同批次。勾选确认后合并；同色号的结存导入时会相加。</p>` +
+    (d.groups.length ? d.groups.map((g, i) => {
+      const codes = [...new Set(g.members.map(m => m.code).filter(Boolean))];
+      return `<div class="sg" id="sg${i}">
+        <div class="sg-head"><b>${esc(g.digits)}</b><span class="muted">${esc(g.spec || '无规格')} · ${g.members.length} 个</span>
+          <span style="margin-left:auto">统一编号 <input id="sgc${i}" value="${esc(codes.sort((a, b) => b.length - a.length)[0] || '')}" style="width:130px"></span>
+          <button class="btn" onclick="mergeSuggest(${i})">合并勾选的</button></div>
+        <table><thead><tr><th></th><th>编号</th><th>lk 货号</th><th>色号</th><th>品牌</th><th>供货商</th><th>库位</th><th>分类</th><th class="num">结存</th><th>当前组</th></tr></thead><tbody>
+        ${g.members.map(m => `<tr><td><input type="checkbox" checked data-gid="${m.gid}"></td><td class="strong">${esc(m.code)}</td><td class="muted">${esc(m.lk_code)}</td>
+          <td>${m.color ? `<span class="color">${esc(m.color)}</span>` : '<span class="muted">—</span>'}</td><td>${dash(m.brand)}</td><td>${dash(m.supplier_name)}</td>
+          <td>${dash(m.location)}</td><td class="muted">${dash(m.category)}</td><td class="num">${num(m.stock_qty)}</td><td class="muted">${m.group_key === m.gid ? '—' : '组 ' + m.group_key}</td></tr>`).join('')}
+        </tbody></table></div>`;
+    }).join('') : '<div class="empty">没有建议</div>');
+  window._suggest = d.groups;
+}
+async function mergeSuggest(i) {
+  const gids = [...document.querySelectorAll(`#sg${i} input[data-gid]:checked`)].map(x => Number(x.dataset.gid));
+  if (gids.length < 2) return toast('至少勾两个', true);
+  try {
+    const res = await post('/api/prep/merge', { gids, code: $(`#sgc${i}`).value });
+    toast(`已合并：${res.members} 个批次`);
+    $(`#sg${i}`).remove();
+    if (state.tab === 'prep') loadPrep();
+  } catch (e) { toast('合并失败：' + e.message, true); }
 }
 
 /* ───────── 公共 ───────── */

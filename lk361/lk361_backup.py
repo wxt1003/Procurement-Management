@@ -4,6 +4,8 @@ lk361（来肯云商）历史数据备份：把已过账单据（含明细）和
 lk361 到期后无法登录，这里趁还能用把数据整体搬下来，供新系统查询。
 
   python lk361_backup.py               # 全量：登录 → 档案 → 单据头 → 明细（可中断，重跑只补缺的）
+  python lk361_backup.py --daily       # 每日增量：只拉本地最近单据日期 ~ 今天的新单，刷新库存，写日志
+  python lk361_backup.py --daily --since 2026-10-07   # 增量从指定日期开始拉
   python lk361_backup.py --workers 6   # 明细并发数，默认 4
   python lk361_backup.py --verify      # 只核对：库里的单据数和 lk361 上的是否一致
   python lk361_backup.py --show XSCKD-20261009-0004   # 打印某张单的完整原始数据
@@ -122,13 +124,25 @@ def load_credentials():
     return username, password
 
 
+def launch_browser(p, headed=False):
+    """优先用 Playwright 自带的 Chromium；升级后没下载浏览器时改用系统装的 Edge / Chrome"""
+    options = {"headless": not headed, "args": ["--disable-blink-features=AutomationControlled"]}
+    errors = []
+    for channel in (None, "msedge", "chrome"):
+        try:
+            return p.chromium.launch(**options, **({"channel": channel} if channel else {}))
+        except Exception as exc:  # 浏览器不存在时换下一个
+            errors.append(f"{channel or 'chromium'}: {str(exc).splitlines()[0]}")
+    raise RuntimeError("找不到可用的浏览器：" + "；".join(errors))
+
+
 def browser_login(username, password, headed=False):
     """用浏览器登录（过易盾验证 + 跳过到期弹窗），返回 cookie 列表"""
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=not headed, args=["--disable-blink-features=AutomationControlled"])
+        browser = launch_browser(p, headed)
         context = browser.new_context(
             user_agent=USER_AGENT, viewport={"width": 1600, "height": 900}, locale="zh-CN", timezone_id="Asia/Shanghai",
         )
@@ -346,6 +360,37 @@ CREATE TABLE IF NOT EXISTS lk_master (
 
 CREATE TABLE IF NOT EXISTS lk_meta (key TEXT PRIMARY KEY, value TEXT);
 
+-- 每日增量（--daily）的记录：一次运行一行；同时追加到 lk361_sync.log
+CREATE TABLE IF NOT EXISTS lk_sync_log (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  started_at     TEXT NOT NULL,
+  finished_at    TEXT,
+  date_from      TEXT,      -- 这次拉的单据日期范围
+  date_to        TEXT,
+  new_bills      INTEGER,
+  detail_failed  INTEGER,   -- 新单里明细没拉下来的（下次运行会补）
+  stock_changed  INTEGER    -- 库存有变动的商品数
+);
+-- 这次新增的单据，详情 JOIN lk_bill
+CREATE TABLE IF NOT EXISTS lk_sync_bill (
+  sync_id  INTEGER NOT NULL,
+  billid   INTEGER NOT NULL,
+  PRIMARY KEY (sync_id, billid)
+);
+-- 这次库存变动的商品：old/new 是 lk361 商品档案里的结存，bill_qty 是这次新单据按出入库方向合计的数量
+CREATE TABLE IF NOT EXISTS lk_sync_stock (
+  sync_id   INTEGER NOT NULL,
+  gid       INTEGER NOT NULL,
+  code      TEXT,
+  name      TEXT,
+  spec      TEXT,
+  old_qty   REAL,
+  new_qty   REAL,
+  diff      REAL,
+  bill_qty  REAL,
+  PRIMARY KEY (sync_id, gid)
+);
+
 CREATE VIEW IF NOT EXISTS v_lk_line AS
 SELECT b.billcode, b.billname, b.billdate, b.ifred, b.partner_name, b.contactor, b.phone, b.addr,
        l.body, l.line_no, l.gcode, l.goods_name, l.spec, l.brand, l.pattern, l.origin, l.store,
@@ -393,19 +438,7 @@ def save_bill_list(db, client):
         )
         if len(rows) != total:
             raise RuntimeError(f"{year} 年单据头没拉全：{len(rows)} / {total}")
-        db.executemany(
-            """INSERT INTO lk_bill(billid, billtype, billname, billcode, billdate, postdate, ifred, statusname,
-                                   partner_name, employee, remark, summary, amount, settled_text, order_billcode, list_json)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT(billid) DO UPDATE SET ifred = excluded.ifred, statusname = excluded.statusname,
-                 settled_text = excluded.settled_text, list_json = excluded.list_json""",
-            [(
-                r["billid"], r["billtype"], r.get("billname") or BILL_TYPE_NAMES.get(r["billtype"]), r.get("billcode"),
-                day(r.get("billdate")), r.get("postdate"), r.get("ifred"), r.get("statusname"),
-                r.get("dfullname"), r.get("bfullname"), r.get("remark"), r.get("comment"), r.get("taxedmoney"),
-                r.get("ifsettled"), r.get("orderbillcode"), json.dumps(r, ensure_ascii=False),
-            ) for r in rows],
-        )
+        upsert_bills(db, rows)
         db.commit()
         total_rows += len(rows)
         print(f"单据头 {year}: {len(rows)} 张", flush=True)
@@ -413,6 +446,22 @@ def save_bill_list(db, client):
     db.execute("INSERT OR REPLACE INTO lk_meta VALUES ('list_at', ?)", (datetime.now().isoformat(timespec="seconds"),))
     db.commit()
     return total_rows
+
+
+def upsert_bills(db, rows):
+    db.executemany(
+        """INSERT INTO lk_bill(billid, billtype, billname, billcode, billdate, postdate, ifred, statusname,
+                               partner_name, employee, remark, summary, amount, settled_text, order_billcode, list_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(billid) DO UPDATE SET ifred = excluded.ifred, statusname = excluded.statusname,
+             settled_text = excluded.settled_text, list_json = excluded.list_json""",
+        [(
+            r["billid"], r["billtype"], r.get("billname") or BILL_TYPE_NAMES.get(r["billtype"]), r.get("billcode"),
+            day(r.get("billdate")), r.get("postdate"), r.get("ifred"), r.get("statusname"),
+            r.get("dfullname"), r.get("bfullname"), r.get("remark"), r.get("comment"), r.get("taxedmoney"),
+            r.get("ifsettled"), r.get("orderbillcode"), json.dumps(r, ensure_ascii=False),
+        ) for r in rows],
+    )
 
 
 def line_values(billid, body, line_no, r):
@@ -757,6 +806,118 @@ def verify(db, client):
     return ok and missing == 0
 
 
+# ───────────────────────── 每日增量 ─────────────────────────
+
+def goods_stock(db):
+    """商品档案里的 lk361 当前结存 {gid: qty}"""
+    return dict(db.execute("SELECT id, json_extract(json, '$.qty') FROM lk_master WHERE kind = 'goods'"))
+
+
+def daily_sync(db, client, workers, procurement_db, log_path, since=None):
+    """只拉 本地最近单据日期 ~ 今天 的单据（含明细），重拉档案刷新库存，变动记进 lk_sync_* 和日志文件。
+    不核对以往数据。起点那天也重拉，因为上次运行之后那天可能又开了单"""
+    started = datetime.now()
+    since = since or db.execute("SELECT MAX(billdate) FROM lk_bill").fetchone()[0]
+    if not since:
+        raise SystemExit("本地还没有单据，先不带 --daily 跑一次全量")
+    today = date.today().isoformat()
+    print(f"增量更新：{since} ~ {today}", flush=True)
+
+    old_stock = goods_stock(db)
+    rows, total = client.fetch_all(
+        "cc.erp.bll.report.reportmanager.getdatalist", lambda page, size: bill_list_postdata(since, today, page, size),
+    )
+    if len(rows) != total:
+        raise RuntimeError(f"单据头没拉全：{len(rows)} / {total}")
+    known = {billid for (billid,) in db.execute("SELECT billid FROM lk_bill WHERE billdate >= ?", (since,))}
+    new_ids = [r["billid"] for r in rows if r["billid"] not in known]
+    upsert_bills(db, rows)
+    db.execute("INSERT OR REPLACE INTO lk_meta VALUES ('list_at', ?)", (datetime.now().isoformat(timespec="seconds"),))
+    db.commit()
+    print(f"单据头：{since} 起共 {len(rows)} 张，新增 {len(new_ids)} 张", flush=True)
+
+    save_details(db, client, workers)
+    save_masters(db, client)  # 商品档案带 lk361 的当前结存，库存以它为准
+    new_stock = goods_stock(db)
+
+    sync_id = db.execute(
+        "INSERT INTO lk_sync_log(started_at, date_from, date_to) VALUES (?, ?, ?)",
+        (started.isoformat(timespec="seconds"), since, today),
+    ).lastrowid
+    db.executemany("INSERT INTO lk_sync_bill VALUES (?, ?)", [(sync_id, b) for b in new_ids])
+
+    # 新单据按出入库方向合计的数量（红冲单 qty 本身是负数，正好抵掉原单）；换货单 body0 换出、body1 换入
+    bill_qty = dict(db.execute(
+        """SELECT l.gid, ROUND(SUM(l.qty * CASE
+             WHEN b.billtype IN (501, 602, 706) THEN 1
+             WHEN b.billtype IN (502, 601, 705) THEN -1
+             WHEN b.billtype = 603 THEN CASE l.body WHEN 'body1' THEN 1 ELSE -1 END
+             ELSE 0 END), 4)
+           FROM lk_bill_line l JOIN lk_bill b ON b.billid = l.billid
+           JOIN lk_sync_bill s ON s.billid = l.billid AND s.sync_id = ?
+           WHERE l.gid IS NOT NULL GROUP BY l.gid""",
+        (sync_id,),
+    ))
+    names = {gid: (code, name, spec) for gid, code, name, spec in db.execute(
+        "SELECT id, json_extract(json, '$.code'), name, json_extract(json, '$.spec') FROM lk_master WHERE kind = 'goods'")}
+    changes = []
+    for gid in sorted(set(old_stock) | set(new_stock)):
+        old, new = old_stock.get(gid), new_stock.get(gid)
+        diff = round((new or 0) - (old or 0), 4)
+        if diff:
+            code, name, spec = names.get(gid, (None, None, None))
+            changes.append((sync_id, gid, code, name, spec, old, new, diff, bill_qty.get(gid)))
+    db.executemany(f"INSERT INTO lk_sync_stock VALUES ({', '.join('?' * 9)})", changes)
+
+    failed = db.execute(
+        "SELECT COUNT(*) FROM lk_bill b JOIN lk_sync_bill s ON s.billid = b.billid AND s.sync_id = ? WHERE b.detail_at IS NULL",
+        (sync_id,),
+    ).fetchone()[0]
+    db.execute(
+        "UPDATE lk_sync_log SET finished_at = ?, new_bills = ?, detail_failed = ?, stock_changed = ? WHERE id = ?",
+        (datetime.now().isoformat(timespec="seconds"), len(new_ids), failed, len(changes), sync_id),
+    )
+    db.commit()
+
+    build_goods(db, procurement_db)  # lk_goods.stock_qty / 最近售价等跟着更新
+    write_sync_log(db, sync_id, log_path)
+    print(f"完成，用时 {(datetime.now() - started).total_seconds() / 60:.1f} 分钟。日志：{log_path}")
+
+
+def write_sync_log(db, sync_id, log_path):
+    """把这次增量追加到文本日志，同时打印出来"""
+    started, date_from, date_to, new_bills, failed, stock_changed = db.execute(
+        "SELECT started_at, date_from, date_to, new_bills, detail_failed, stock_changed FROM lk_sync_log WHERE id = ?",
+        (sync_id,),
+    ).fetchone()
+    bills = db.execute(
+        """SELECT b.billcode, b.billdate, b.billname, b.ifred, b.partner_name, b.amount, b.line_count
+           FROM lk_bill b JOIN lk_sync_bill s ON s.billid = b.billid AND s.sync_id = ?
+           ORDER BY b.billdate, b.postdate, b.billcode""",
+        (sync_id,),
+    ).fetchall()
+    by_type = {}
+    for bill in bills:
+        by_type[bill[2]] = by_type.get(bill[2], 0) + 1
+    out = [f"===== {started.replace('T', ' ')}  增量 {date_from} ~ {date_to} ====="]
+    out.append(f"新增单据 {new_bills} 张" + (f"（{'，'.join(f'{k} {v}' for k, v in by_type.items())}）" if by_type else "")
+               + (f"，{failed} 张明细没拉到，下次运行会补" if failed else ""))
+    red = {1: " [已红冲]", 2: " [红冲单]"}
+    for code, billdate, name, ifred, partner, amount, lines in bills:
+        out.append(f"  {code}  {billdate}  {name}{red.get(ifred, '')}  {partner or '-'}  金额 {amount or 0:g}  {lines or 0} 行")
+    out.append(f"库存变动 {stock_changed} 个商品（原 → 新，括号里是本次新单据合计；对不上的标 *，多半是补录了以前日期的单或盘点调整）：")
+    for code, name, spec, old, new, diff, bill_qty in db.execute(
+        "SELECT code, name, spec, old_qty, new_qty, diff, bill_qty FROM lk_sync_stock WHERE sync_id = ? ORDER BY name, code",
+        (sync_id,),
+    ):
+        mark = "" if bill_qty is not None and round(bill_qty - diff, 4) == 0 else " *"
+        out.append(f"  {name or '-'}  {spec or ''}  [{code or '-'}]  {old or 0:g} → {new or 0:g}  ({diff:+g} / 单据 {bill_qty or 0:+g}){mark}")
+    text = "\n".join(out) + "\n\n"
+    with open(log_path, "a", encoding="utf-8") as f:
+        f.write(text)
+    print(text, end="")
+
+
 def show(db, billcode):
     rows = db.execute("SELECT r.data FROM lk_bill b JOIN lk_bill_raw r ON r.billid = b.billid WHERE b.billcode = ?", (billcode,)).fetchall()
     if not rows:
@@ -774,6 +935,9 @@ def main():
     parser.add_argument("--limit", type=int, help="这次最多拉多少张明细（试跑用）")
     parser.add_argument("--headed", action="store_true", help="显示浏览器窗口（验证码过不去时手动过）")
     parser.add_argument("--skip-list", action="store_true", help="不重新拉单据头，只补明细")
+    parser.add_argument("--daily", action="store_true", help="每日增量：只拉本地最近单据日期之后的新单并刷新库存")
+    parser.add_argument("--since", metavar="YYYY-MM-DD", help="配合 --daily：从这天开始拉（默认本地最近的单据日期）")
+    parser.add_argument("--sync-log", default=os.path.join(SCRIPT_DIR, "lk361_sync.log"), help="增量日志文件")
     parser.add_argument("--verify", action="store_true", help="只核对数量")
     parser.add_argument("--show", metavar="单号", help="打印某张单的完整原始数据")
     parser.add_argument("--build-goods", action="store_true", help="只重建 lk_goods（不联网）")
@@ -795,6 +959,9 @@ def main():
     client = Lk361Client(args.cookies, username, password, args.headed)
     if args.verify:
         sys.exit(0 if verify(db, client) else 1)
+    if args.daily:
+        daily_sync(db, client, args.workers, args.procurement_db, args.sync_log, args.since)
+        return
 
     started = time.time()
     if not args.skip_list:

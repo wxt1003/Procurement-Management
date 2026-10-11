@@ -1,6 +1,6 @@
 关掉以后重新打开：python lk361/lk361_viewer.py，会自动打开浏览器。数据库是只读打开的，和备份脚本同时运行也没关系。
 接着备份：python lk361/lk361_backup.py --skip-list，从断点继续，大约还要 55 分钟。跑完会自动重建 lk_goods。
-增量拉取数据：python lk361/lk361_backup.py --skip-list
+每日增量更新：python lk361/lk361_backup.py --daily（日志在 lk361/lk361_sync.log）
 几个值得先看的数字
   - 重复：「编号+规格重复」有 2,763 个，比如 18511 800*800 有两条。这是清理的大头，也是以后同步时最需要人工判断的地方。
   - 没有规格：1,848 个，大多是配件和外调商品。
@@ -10,3 +10,5 @@
 claude --resume 653fe88a-152f-4286-a61e-47dfa5d6ef38
 打印功能session
 claude --resume 76f6c50b-8e36-476b-b266-0b903456de9d
+claude --resume 51d8d303-b923-4392-bd68-ece39c999625
+

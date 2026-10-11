@@ -84,7 +84,8 @@ try {
     })
 
   const tile = createGoods(database, { code: '84301', brand: '路易多拉', spec: '400*800', unit: '片', price: 4.6 })
-  const slab = createGoods(database, { code: '126M05', brand: '陶壹馬', spec: '600*1200', unit: '片', price: 9 })
+  // slab 档案没填进价：期初建账没有成本可记，这批货卖出去就是「找不到成本」的场景
+  const slab = createGoods(database, { code: '126M05', brand: '陶壹馬', spec: '600*1200', unit: '片', price: 0 })
   const customer = createDebtCustomer(database, { name: '唐老师', type: 'INDIVIDUAL' })
   const ledger = createDebtLedger(database, { customerId: customer.id, address: '城东工地 3 号楼' })
 
@@ -139,10 +140,10 @@ try {
   `).get(ret.id) as { cost_cents: number }
   assert.equal(returnMovement.cost_cents, 433, '销售退货流水同样记成本')
   assert.equal(movementCost(database, 'COUNT_ADJUST', slab.id)?.cost_cents, 3000, '盘点流水记批次加权平均成本')
-  assert.equal(movementCost(database, 'OPENING', slab.id)?.cost_cents, 900, '期初建账时还没有入库成本，退而取档案进价（price = 9）')
+  assert.equal(movementCost(database, 'OPENING', slab.id)?.cost_cents, 0, '期初没填成本、档案也没进价，成本记 0（不进加权平均）')
   assert.ok(
     Math.abs((getBatchAverageCostCents(database, tile.id, '2605') ?? 0) - 130000 / 300) < 1e-9,
-    '退货回库的流水虽带成本，也不该进加权平均——只认采购入库',
+    '退货回库的流水虽带成本，也不该进加权平均——只认采购入库和期初建账',
   )
 
   /* ── 3. T6.1 汇总表：按编号 ───────────────────────────────── */

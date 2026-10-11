@@ -66,6 +66,8 @@ interface DraftItem {
   unit: string
   bookQty: number
   actualQty: number
+  /** 期初建账的单位成本（元），空串 = 没填。日常盘点不显示也不保存 */
+  costPrice: number | ''
   remark: string
 }
 
@@ -87,6 +89,7 @@ const typeOptions = [
 ]
 
 const status = computed(() => order.value?.status ?? 'DRAFT')
+const isOpening = computed(() => form.countType === 'OPENING')
 /** 单据上的仓库和当前仓库不一致（打开了别的仓库的历史单据 / 草稿） */
 const warehouseMismatch = computed(() => Boolean(form.warehouseId) && form.warehouseId !== currentWarehouseId.value)
 /** 所有作业只针对当前仓库：别的仓库的草稿只读，切到那个仓库才能改、才能过账 */
@@ -104,6 +107,15 @@ function round(value: number) {
 
 function diffOf(item: DraftItem) {
   return round(Number(item.actualQty || 0) - item.bookQty)
+}
+
+/** 期初成本：空串 = 没填；填了要是不小于 0 的数字 */
+function costValid(item: DraftItem) {
+  return item.costPrice === '' || (Number.isFinite(Number(item.costPrice)) && Number(item.costPrice) >= 0)
+}
+
+function costText(value: number | '') {
+  return value === '' ? '—' : `¥${Number(value).toFixed(2)}`
 }
 
 function signed(value: number) {
@@ -136,6 +148,7 @@ function fillFrom(source: StockCountOrder) {
     unit: item.unit,
     bookQty: item.bookQty,
     actualQty: item.actualQty,
+    costPrice: item.costPrice ?? '',
     remark: item.remark,
   }))
 }
@@ -208,6 +221,7 @@ function onPicked(line: PickedCountLine) {
     ...line,
     // 负库存的格子实物不可能是负数，实盘默认按 0，由盘点员核对
     actualQty: Math.max(line.bookQty, 0),
+    costPrice: '',
     remark: '',
   })
   firstPicked ??= `${line.goodsId}|${line.colorCode}`
@@ -247,6 +261,7 @@ async function pullStock() {
         bookQty: row.qty,
         // 负库存的格子实物不可能是负数，实盘默认按 0 带出，由盘点员核对
         actualQty: Math.max(row.qty, 0),
+        costPrice: '',
         remark: '',
       })
       added += 1
@@ -289,6 +304,8 @@ async function pickFile() {
         supplierName: header.findIndex(h => /供货商|供应商|厂家|supplier/i.test(h)),
         colorCode: header.findIndex(h => /色号|批次|color|batch/i.test(h)),
         actualQty: header.findIndex(h => /实盘|数量|qty|quantity/i.test(h)),
+        // 可选：期初建账的单位成本。日常盘点导入时忽略
+        costPrice: header.findIndex(h => /成本|进价|cost/i.test(h)),
       }
       if (col.code < 0 || col.actualQty < 0) {
         appToast.error('导入失败', new Error('未找到「编号」或「实盘数量」列，表头需包含：编号、供货商（可选）、色号（可选）、实盘数量'))
@@ -299,6 +316,7 @@ async function pickFile() {
         supplierName: col.supplierName >= 0 ? (cells[col.supplierName] ?? '') : '',
         colorCode: col.colorCode >= 0 ? (cells[col.colorCode] ?? '') : '',
         actualQty: cells[col.actualQty] ?? '',
+        costPrice: isOpening.value && col.costPrice >= 0 ? (cells[col.costPrice] ?? '') : '',
       })).filter(row => row.code.trim())
       preview.value = await previewStockCountImport(payload, form.warehouseId)
     } catch (err) {
@@ -319,6 +337,8 @@ function applyPreview() {
     const existing = items.value.findIndex(item => item.goodsId === row.goodsId && item.colorCode === row.colorCode)
     if (existing >= 0) {
       items.value[existing].actualQty = row.actualQty
+      // 文件里没填成本就保留已录的
+      if (row.costPrice != null) items.value[existing].costPrice = row.costPrice
       replaced += 1
     } else {
       items.value.push({
@@ -330,6 +350,7 @@ function applyPreview() {
         unit: row.unit,
         bookQty: row.bookQty,
         actualQty: row.actualQty,
+        costPrice: row.costPrice ?? '',
         remark: '',
       })
       added += 1
@@ -340,8 +361,10 @@ function applyPreview() {
 }
 
 function downloadTemplate() {
-  // 供货商可留空：编号没重名时照常匹配；重名时不填会在预检里列出来
-  const csv = '﻿编号,供货商,色号,实盘数量\n84301,佛山宏宇陶瓷,2605,700\n48006,,,240\n'
+  // 供货商可留空：编号没重名时照常匹配；重名时不填会在预检里列出来。期初建账多一列单位成本（可留空）
+  const csv = isOpening.value
+    ? '﻿编号,供货商,色号,实盘数量,成本\n84301,佛山宏宇陶瓷,2605,700,4.6\n48006,,,240,\n'
+    : '﻿编号,供货商,色号,实盘数量\n84301,佛山宏宇陶瓷,2605,700\n48006,,,240\n'
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -369,6 +392,8 @@ const lineStats = computed(() => {
   }
   return { gainLines, lossLines, sameLines, gain: round(gain), loss: round(loss) }
 })
+/** 期初建账里没填成本的行：过账时退而取批次均价 / 档案进价，档案也没进价的卖出去就算不出毛利 */
+const missingCostLines = computed(() => isOpening.value ? items.value.filter(item => item.costPrice === '').length : 0)
 
 function focusLine(position: number) {
   const target = linesRef.value?.querySelector<HTMLInputElement>(`input[data-line="${position}"]`)
@@ -407,6 +432,7 @@ function buildDto() {
       unit: item.unit,
       bookQty: item.bookQty,
       actualQty: Number(item.actualQty || 0),
+      costPrice: isOpening.value && item.costPrice !== '' ? Number(item.costPrice) : null,
       remark: item.remark,
     })),
   }
@@ -421,6 +447,10 @@ async function save(silent = false): Promise<boolean> {
   }
   if (items.value.some(item => !Number.isFinite(Number(item.actualQty)) || Number(item.actualQty) < 0)) {
     appToast.warn('实盘数量无效', '需要是不小于 0 的数字', 2500)
+    return false
+  }
+  if (isOpening.value && items.value.some(item => !costValid(item))) {
+    appToast.warn('期初成本无效', '需要是不小于 0 的数字，不知道可以留空', 2500)
     return false
   }
   saving.value = true
@@ -578,7 +608,8 @@ const banner = computed(() => {
     return {
       tone: 'is-warn',
       title: '期初建账',
-      text: '账面数取加入明细时的结存（新仓一般为 0），过账写入「期初建账」流水。一个仓库一般只做一次，几百行建议用导入。',
+      text: '账面数取加入明细时的结存（新仓一般为 0），过账写入「期初建账」流水。一个仓库一般只做一次，几百行建议用导入。'
+        + '「成本」填这批货的单位进价，会算进批次加权平均成本，卖出去才有毛利；留空则取商品档案进价。',
     }
   }
   return {
@@ -804,6 +835,20 @@ watch(() => route.params.id, (id) => {
                   </span>
                 </td>
               </tr>
+              <tr v-if="isOpening">
+                <td>
+                  成本无效（非数字或负数）
+                  <div v-if="preview.invalidCost.length > 0" class="sk-precheck-detail">
+                    {{ preview.invalidCost.slice(0, 8).map(r => `${r.code}=${r.raw}`).join('、') }} —— 这些行不会导入
+                  </div>
+                </td>
+                <td class="num strong" :class="{ 'is-danger': preview.invalidCost.length > 0 }">{{ preview.invalidCost.length }}</td>
+                <td class="ctr">
+                  <span class="pill" :class="preview.invalidCost.length > 0 ? 'pill--pending' : 'pill--done'">
+                    {{ preview.invalidCost.length > 0 ? '需处理' : '通过' }}
+                  </span>
+                </td>
+              </tr>
               <tr>
                 <td>
                   同一商品的同一色号重复出现
@@ -839,6 +884,9 @@ watch(() => route.params.id, (id) => {
             盘亏 <b class="is-danger">{{ lineStats.lossLines }}</b> 行
             <span class="tnum is-danger">({{ signed(lineStats.loss) }})</span> ·
             无差异 <b>{{ lineStats.sameLines }}</b> 行<template v-if="editable">（过账时跳过）</template>
+            <template v-if="missingCostLines > 0">
+              · <span class="is-warn" title="过账时取商品档案进价；档案也没进价的，卖出去算不出毛利">未填成本 <b>{{ missingCostLines }}</b> 行</span>
+            </template>
           </span>
           <label class="sk-check"><input v-model="onlyDiff" type="checkbox" />只看有差异项</label>
         </div>
@@ -862,6 +910,7 @@ watch(() => route.params.id, (id) => {
                 <th class="num" style="width: 96px">账面</th>
                 <th class="num" style="width: 120px">实盘</th>
                 <th class="num" style="width: 96px">差异</th>
+                <th v-if="isOpening" class="num" style="width: 110px" title="单位进价（元），算进批次加权平均成本">成本</th>
                 <th>备注</th>
                 <th v-if="editable" class="ctr" style="width: 44px"></th>
               </tr>
@@ -899,6 +948,15 @@ watch(() => route.params.id, (id) => {
                     @click="openLineLedger(item)"
                   >{{ signed(diffOf(item)) }}</button>
                   <template v-else>{{ signed(diffOf(item)) }}</template>
+                </td>
+                <td v-if="isOpening" class="num">
+                  <input
+                    v-if="editable"
+                    v-model.number="item.costPrice"
+                    class="sk-cell-input tnum" :class="{ 'is-invalid': !costValid(item) }"
+                    inputmode="decimal" placeholder="档案进价"
+                  />
+                  <span v-else :class="{ muted: item.costPrice === '' }">{{ costText(item.costPrice) }}</span>
                 </td>
                 <td>
                   <input v-if="editable" v-model="item.remark" class="sk-cell-input sk-cell-text" placeholder="" />
@@ -1020,6 +1078,9 @@ watch(() => route.params.id, (id) => {
   font-size: var(--fui-fs-base); text-align: right; outline: none;
 }
 .sk-cell-input:focus { border-color: var(--fui-stroke-focus-1); box-shadow: 0 0 0 1px var(--fui-stroke-focus-1); }
+.sk-cell-input.is-invalid { border-color: var(--fui-danger-fg); }
+/* 期初建账「未填成本 N 行」 */
+.sk-line-sum .is-warn, .sk-line-sum .is-warn b { color: var(--fui-warning-fg); }
 .sk-cell-text { width: 100%; min-width: 120px; text-align: left; font-family: inherit; }
 .sk-del {
   width: 24px; height: 24px; border: none; border-radius: var(--fui-radius-md);

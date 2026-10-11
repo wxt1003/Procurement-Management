@@ -75,7 +75,7 @@ export async function voidStockCountOrder(id: number): Promise<StockCountOrder> 
  */
 export async function previewStockCountImport(
   /** goodsId 可选：已知是哪件商品时给上，编号重名时才不会找错 */
-  rows: Array<{ goodsId?: number; code: string; supplierName?: string; colorCode: string; actualQty: string }>,
+  rows: Array<{ goodsId?: number; code: string; supplierName?: string; colorCode: string; actualQty: string; costPrice?: string }>,
   warehouseId?: number,
 ): Promise<StockCountImportPreview> {
   return apiPost<StockCountImportPreview>('/api/stock-counts/import-preview', { rows, warehouseId })

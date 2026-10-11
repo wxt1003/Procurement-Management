@@ -48,6 +48,7 @@ import {
 import { useSalesConversion } from '../composables/useSalesConversion'
 import {
   createSalesOrder,
+  createSalesReturn,
   deleteSalesOrder,
   getSalesLedger,
   getSalesOrder,
@@ -847,9 +848,17 @@ const reversalVisible = ref(false)
 const reversalPreview = ref<SalesReversalPreview | null>(null)
 const reversalBusy = ref(false)
 
-async function openReversal() {
+/** 本次红冲后要不要照原单再开一张草稿（出库单 → 出库草稿，退货单 → 退货草稿） */
+const reversalCopy = ref(false)
+
+const reverseMenuItems = [
+  { label: '红冲并复制', command: () => { void openReversal(true) } },
+]
+
+async function openReversal(copy = false) {
   if (!order.value) return
   if (blockedByWarehouse()) return
+  reversalCopy.value = copy
   try {
     reversalPreview.value = await previewSalesReversal(order.value.id)
     reversalVisible.value = true
@@ -862,6 +871,8 @@ async function doReverse(payload: { reason: string; remark: string }) {
   const preview = reversalPreview.value
   if (!preview) return
   reversalBusy.value = true
+  // 红冲后原单的明细照旧能读，但先把要复制的单据拿在手里
+  const source = reversalCopy.value ? order.value : null
   try {
     const result = await reverseSalesOrder(preview.order.id, payload)
     reversalVisible.value = false
@@ -872,10 +883,54 @@ async function doReverse(payload: { reason: string; remark: string }) {
       preview.linkedDebts.length ? 8000 : 4000,
     )
     order.value = await getSalesOrder(preview.order.id)
+    if (source) await copyAsDraft(source)
   } catch (err) {
     appToast.error('红冲失败', err)
   } finally {
     reversalBusy.value = false
+  }
+}
+
+/** 红冲并复制：原单已红冲，照它的内容开一张新草稿（日期取今天）并跳过去。失败不影响已完成的红冲 */
+async function copyAsDraft(source: SalesOrder) {
+  try {
+    const walkIn = source.isWalkIn ? {
+      address: source.address,
+      recipient: source.recipient,
+      recipientPhone: source.recipientPhone,
+    } : {}
+    const common = {
+      date: todayIso(),
+      warehouseId: source.warehouseId,
+      remark: source.remark,
+      ...toMoreInfoDto(moreInfoOf(source)),
+      payments: (source.payments ?? []).map(payment => ({ ...payment })),
+      roundOffCents: source.roundOffCents ?? 0,
+      fees: source.fees ?? [],
+    }
+    const draft = source.docType === 'RETURN'
+      ? await createSalesReturn({
+        ...common,
+        ...walkIn,
+        ledgerId: source.ledgerId,
+        reason: source.reason || undefined,
+        lines: (source.items ?? []).map(item => ({
+          goodsId: item.goodsId, colorCode: item.colorCode, qty: item.qty, priceCents: item.priceCents,
+        })),
+      })
+      : await createSalesOrder({
+        ...common,
+        ...(source.isWalkIn ? { address: source.address } : {}),
+        customerId: source.customerId,
+        ledgerId: source.ledgerId,
+        recipient: source.recipient,
+        recipientPhone: source.recipientPhone,
+        items: (source.items ?? []).map(item => toItemDto(draftFromItem(item))),
+      })
+    appToast.success('已复制为新草稿', '照原单内容生成，改完再过账', 3000)
+    await router.push(`/sales-orders/${draft.id}`)
+  } catch (err) {
+    appToast.error('红冲已完成，但复制新单失败', err)
   }
 }
 
@@ -1158,15 +1213,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </template>
 
             <!-- 已过账、未红冲的退货单：红冲放在打印左边 -->
-            <Button
+            <SplitButton
               v-if="order && posted && order.docType === 'RETURN' && !order.reversedById"
-              size="small" severity="danger" outlined :disabled="!canReverse || warehouseMismatch"
-              :title="canReverse ? '这张退货单开错了 → 红冲。只能整单冲，退回的货从库存扣回，原单从此只读' : '需要「红冲单据」权限'"
-              @click="openReversal"
+              size="small" severity="danger" outlined :model="reverseMenuItems" :disabled="!canReverse || warehouseMismatch"
+              :button-props="{ title: canReverse ? '这张退货单开错了 → 红冲。只能整单冲，退回的货从库存扣回，原单从此只读' : '需要「红冲单据」权限' }"
+              :menu-button-props="{ 'aria-label': '更多红冲方式', title: '更多红冲方式' }"
+              @click="openReversal()"
             >
               <FluentIcon name="dismiss-circle" :size="13" />
               <span>整单红冲</span>
-            </Button>
+            </SplitButton>
 
             <!-- 已过账的出库 / 退货单：补打。出库单的其余动作按钮跟在后面 -->
             <Button v-if="printable" size="small" severity="secondary" outlined title="打印这张单据" @click="printOrder">
@@ -1186,14 +1242,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <FluentIcon name="arrow-undo" :size="13" />
                 <span>开销售退货</span>
               </Button>
-              <Button
-                size="small" severity="danger" outlined :disabled="!canReverse || warehouseMismatch"
-                :title="canReverse ? '这张单从头到尾就是个错误 → 红冲。只能整单冲，原单从此只读' : '需要「红冲单据」权限'"
-                @click="openReversal"
+              <SplitButton
+                size="small" severity="danger" outlined :model="reverseMenuItems" :disabled="!canReverse || warehouseMismatch"
+                :button-props="{ title: canReverse ? '这张单从头到尾就是个错误 → 红冲。只能整单冲，原单从此只读' : '需要「红冲单据」权限' }"
+                :menu-button-props="{ 'aria-label': '更多红冲方式', title: '更多红冲方式' }"
+                @click="openReversal()"
               >
                 <FluentIcon name="dismiss-circle" :size="13" />
                 <span>整单红冲</span>
-              </Button>
+              </SplitButton>
             </template>
           </div>
         </header>

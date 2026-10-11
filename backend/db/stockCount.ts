@@ -1,6 +1,9 @@
 /**
- * 盘点单。**期初库存的唯一来源**——本项目不迁移外部进销存数据，上线那天仓里有多少货，
- * 只能靠人工盘一次录进来。日常也用它处理盘盈盘亏。
+ * 盘点单。**期初库存的唯一来源**——上线那天仓里有多少货，靠一张期初建账单录进来
+ * （人工盘点，或从旧系统 lk361 整理后导入）。日常也用它处理盘盈盘亏。
+ *
+ * 期初建账可以逐行带单位成本（cost_price，2026-10-11）：过账时写进 OPENING 流水，
+ * 并参与批次加权平均（见 salesCost.ts），这批货卖出去才有成本、有毛利。日常盘点不带成本。
  *
  * 状态流 DRAFT → POSTED / VOID。过账后不可改也不可删，错了只能再开一张反向盘点单。
  *
@@ -50,6 +53,8 @@ export interface StockCountItem {
   actualQty: number
   /** actualQty - bookQty，不落库，读出来时算 */
   diffQty: number
+  /** 期初建账的单位成本（元）；null = 没填，过账时取批次均价 / 档案进价。日常盘点恒为 null */
+  costPrice: number | null
   remark: string
 }
 
@@ -216,7 +221,7 @@ export function createStockCountOrder(db: AppDatabase, input: StockCountOrderInp
       now,
     )
     const orderId = Number(result.lastInsertRowid)
-    replaceItems(db, orderId, warehouseId, data.items)
+    replaceItems(db, orderId, warehouseId, countType, data.items)
 
     writeLog(db, `新建盘点单：<strong>${escapeHtml(orderNo)}</strong>`, 'goods')
     return getStockCountOrder(db, orderId)
@@ -228,6 +233,7 @@ export function updateStockCountOrder(db: AppDatabase, id: number, input: StockC
   const update = db.transaction((orderId: number, data: StockCountOrderInput) => {
     const before = requireDraft(db, orderId, '修改')
     const warehouseId = readPositiveNumber(data.warehouseId) ?? Number(before.warehouse_id)
+    const countType = readCountType(data.countType ?? before.count_type)
 
     db.prepare(`
       UPDATE stock_count_orders
@@ -235,14 +241,16 @@ export function updateStockCountOrder(db: AppDatabase, id: number, input: StockC
       WHERE id = ?
     `).run(
       normalizeIsoDate(data.date ?? before.date),
-      readCountType(data.countType ?? before.count_type),
+      countType,
       warehouseId,
       String(data.remark ?? before.remark ?? '').trim(),
       nowLocal(),
       orderId,
     )
 
-    if (data.items !== undefined) replaceItems(db, orderId, warehouseId, data.items)
+    if (data.items !== undefined) replaceItems(db, orderId, warehouseId, countType, data.items)
+    // 改成日常盘点：已存的期初成本不再有意义，清掉，免得改回期初时冒出旧值
+    if (countType !== 'OPENING') db.prepare('UPDATE stock_count_items SET cost_price = NULL WHERE order_id = ?').run(orderId)
     return getStockCountOrder(db, orderId)
   })
   return update(id, input)
@@ -354,14 +362,7 @@ export function postStockCountOrder(
         unit: item.unit,
         warehouseId,
         qty: diff,
-        // 盘盈亏按批次当前的加权平均入库成本计价，报表据此算盘亏损失。
-        // 没走过入库审核的批次（期初建账、没有流水的编号盘盈）找不到入库成本，
-        // 退而用商品档案上的进价；档案也没填才记 0。
-        // 这个成本只记在盘点流水上，加权平均只认 PURCHASE_IN，不会反过来污染它。
-        costCents: Math.round(
-          getBatchAverageCostCents(db, Number(item.goods_id), String(item.color_code ?? 'DF'))
-            ?? goodsPriceCents(db, Number(item.goods_id)),
-        ),
+        costCents: countCostCents(db, countType, item),
         sourceType: STOCK_COUNT_SOURCE_TYPE,
         sourceLineId: Number(item.id),
         operatorId: operator,
@@ -437,6 +438,8 @@ export interface StockCountImportRow {
   supplierName?: unknown
   colorCode?: unknown
   actualQty?: unknown
+  /** 期初成本（元），可留空 */
+  costPrice?: unknown
 }
 
 interface ImportGoodsRow { id: number; code: string; spec: string; unit: string; supplier_name: string }
@@ -452,6 +455,8 @@ export interface StockCountImportPreview {
     bookQty: number
     actualQty: number
     diffQty: number
+    /** 期初成本（元）；文件里没有这一列或留空为 null */
+    costPrice: number | null
   }>
   /** 编号（+ 供货商）在商品档案里找不到。**不静默丢弃**——丢掉就等于期初直接少货 */
   unknownCodes: Array<{ code: string; supplierName: string; colorCode: string; actualQty: number }>
@@ -464,6 +469,8 @@ export interface StockCountImportPreview {
   duplicates: Array<{ code: string; colorCode: string }>
   /** 数量非法（非数字/负数） */
   invalidQty: Array<{ code: string; colorCode: string; raw: string }>
+  /** 成本填了但不是不小于 0 的数字。整行不导入——成本错了毛利跟着错 */
+  invalidCost: Array<{ code: string; colorCode: string; raw: string }>
   /** 色号留空，已归入 DF 混池 */
   defaultedColorCount: number
 }
@@ -486,6 +493,7 @@ export function previewStockCountImport(
     ambiguous: [],
     duplicates: [],
     invalidQty: [],
+    invalidCost: [],
     defaultedColorCount: 0,
   }
   const seen = new Set<string>()
@@ -507,6 +515,13 @@ export function previewStockCountImport(
     const actualQty = Number(rawQty)
     if (!rawQty || !Number.isFinite(actualQty) || actualQty < 0) {
       preview.invalidQty.push({ code, colorCode, raw: rawQty })
+      continue
+    }
+
+    const rawCost = String(raw?.costPrice ?? '').trim()
+    const costPrice = rawCost === '' ? null : Number(rawCost)
+    if (costPrice !== null && (!Number.isFinite(costPrice) || costPrice < 0)) {
+      preview.invalidCost.push({ code, colorCode, raw: rawCost })
       continue
     }
 
@@ -547,6 +562,7 @@ export function previewStockCountImport(
       bookQty,
       actualQty,
       diffQty: roundQty(actualQty - bookQty),
+      costPrice,
     })
   }
 
@@ -567,6 +583,30 @@ function narrowBySupplier(goods: ImportGoodsRow[], supplierName: string): Import
 
 /* ── 内部 ─────────────────────────────────────────────────── */
 
+/**
+ * 盘点流水的单位成本（分）：
+ * · 期初建账填了成本 → 就用它（迁移库存时带的进价，会参与加权平均）；
+ * · 否则按批次当前的加权平均入库成本，报表据此算盘亏损失；
+ * · 批次还没有任何带成本的入库（没填成本的期初、没有流水的编号盘盈）→ 退而用商品档案上的进价，
+ *   档案也没填才记 0。0 不进加权平均，这批货卖出去会显示「找不到成本」。
+ * 日常盘点的成本是按均价记的，加权平均不认 COUNT_ADJUST，不会反过来污染它。
+ */
+function countCostCents(db: AppDatabase, countType: StockCountType, item: Record<string, unknown>): number {
+  if (countType === 'OPENING' && item.cost_price != null) return Math.round(Number(item.cost_price) * 100)
+  return Math.round(
+    getBatchAverageCostCents(db, Number(item.goods_id), String(item.color_code ?? 'DF'))
+      ?? goodsPriceCents(db, Number(item.goods_id)),
+  )
+}
+
+/** 期初成本：空 = 没填（null）；填了必须是不小于 0 的数字 */
+function readCostPrice(value: unknown, code: string): number | null {
+  if (value === undefined || value === null || String(value).trim() === '') return null
+  const cost = Number(value)
+  if (!Number.isFinite(cost) || cost < 0) throw createValidationError(`期初成本无效：${code}`)
+  return Math.round(cost * 10000) / 10000
+}
+
 function requireDraft(db: AppDatabase, orderId: number, action: string) {
   const row = db.prepare('SELECT * FROM stock_count_orders WHERE id = ?')
     .get(orderId) as Record<string, unknown> | undefined
@@ -585,15 +625,15 @@ function requireDraft(db: AppDatabase, orderId: number, action: string) {
  * 整体替换明细。account 那边行级 patch 是为了并发编辑，盘点单没有这个需求——
  * 草稿一次一个人改，整体替换简单且不会漏删。
  */
-function replaceItems(db: AppDatabase, orderId: number, warehouseId: number, items: unknown) {
+function replaceItems(db: AppDatabase, orderId: number, warehouseId: number, countType: StockCountType, items: unknown) {
   if (items === undefined) return
   if (!Array.isArray(items)) throw createValidationError('盘点明细格式无效')
 
   db.prepare('DELETE FROM stock_count_items WHERE order_id = ?').run(orderId)
   const insert = db.prepare(`
     INSERT INTO stock_count_items
-      (order_id, goods_id, code, spec, color_code, unit, book_qty, actual_qty, remark)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (order_id, goods_id, code, spec, color_code, unit, book_qty, actual_qty, cost_price, remark)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `)
   const findGoods = db.prepare('SELECT id, code, spec, unit FROM goods WHERE id = ?')
 
@@ -627,6 +667,8 @@ function replaceItems(db: AppDatabase, orderId: number, warehouseId: number, ite
       colorCode,
       String(goods.unit ?? ''),
       bookQty, actualQty,
+      // 只有期初建账带成本
+      countType === 'OPENING' ? readCostPrice(raw?.costPrice, String(goods.code ?? '')) : null,
       String(raw?.remark ?? '').trim(),
     )
   }
@@ -679,6 +721,7 @@ function rowToItem(row: Record<string, unknown>): StockCountItem {
     bookQty,
     actualQty,
     diffQty: roundQty(actualQty - bookQty),
+    costPrice: row.cost_price == null ? null : Number(row.cost_price),
     remark: String(row.remark ?? ''),
   }
 }

@@ -5,13 +5,15 @@
  * 价格不同，已经卖掉的货的成本也不该跟着变，否则历史月份的毛利会被改写。
  *
  * 成本口径：这个「编号 × 色号」批次在过账时的**加权平均入库成本**——
- * 所有带成本的采购入库流水（PURCHASE_IN 且 cost_cents > 0），Σ(数量 × 单位成本) ÷ Σ数量。
- * 只认采购入库：M6 起销售退货、盘盈的流水也带成本，但那是按这个均价记的，
- * 再算进均价里就成了自己算自己。
+ * 所有带成本的采购入库和期初建账流水（PURCHASE_IN / OPENING 且 qty > 0、cost_cents > 0），
+ * Σ(数量 × 单位成本) ÷ Σ数量。
+ * 期初建账算进来（2026-10-11 用户定）：从旧系统迁移的库存带着进价建账，不算进来的话
+ * 这批货卖出去全是「找不到成本」，毛利算不出。
+ * 销售退货、盘盈的流水也带成本，但那是按这个均价记的，再算进均价里就成了自己算自己，所以不认。
  * 不分仓库：成本是批次的属性，和放在哪个仓库无关。
  * 落到明细行上的是**整行成本**（整数分），不是单位成本，毛利按行相减不再有舍入。
- * 找不到任何带成本的入库（期初盘点进来、从没走过入库审核）时记 NULL，毛利统计时单独数出来，
- * 不当成 0——当成 0 会让毛利虚高。
+ * 找不到任何带成本的入库（期初建账没填成本、商品档案也没进价，又从没走过入库审核）时记 NULL，
+ * 毛利统计时单独数出来，不当成 0——当成 0 会让毛利虚高。
  *
  * 退货行同样快照（退回来的货按当时的加权平均成本冲减）；红冲单照抄原单的快照。
  */
@@ -27,7 +29,7 @@ export function batchAverageCostSql(goodsIdExpr: string, colorCodeExpr: string):
     SELECT SUM(avg_m.qty * avg_m.cost_cents) * 1.0 / SUM(avg_m.qty)
     FROM stock_movements avg_m
     WHERE avg_m.goods_id = ${goodsIdExpr} AND avg_m.color_code = ${colorCodeExpr}
-      AND avg_m.type = 'PURCHASE_IN' AND avg_m.qty > 0 AND avg_m.cost_cents > 0
+      AND avg_m.type IN ('PURCHASE_IN', 'OPENING') AND avg_m.qty > 0 AND avg_m.cost_cents > 0
   )`
 }
 

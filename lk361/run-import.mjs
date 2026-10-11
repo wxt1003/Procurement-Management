@@ -1,0 +1,32 @@
+// lk361 导入脚本的启动器：把 lk361_import.ts 打包后用 Electron 自带的 Node 运行
+// （better-sqlite3 是按 Electron 的 ABI 编译的，本机 node 直接加载会失败，和 npm test 同一个道理）。
+// 用法见 lk361_import.ts 顶部注释；在项目根目录运行：node lk361/run-import.mjs [参数]
+import { build } from 'esbuild'
+import { mkdir } from 'node:fs/promises'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+
+const runtime = process.env.TEST_RUNTIME === 'node' ? process.execPath : (await import('electron')).default
+const outDir = path.resolve('.tmp')
+await mkdir(outDir, { recursive: true })
+const outfile = path.join(outDir, 'lk361-import.cjs')
+
+await build({
+  entryPoints: [path.resolve('lk361/lk361_import.ts')],
+  outfile,
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node20',
+  external: ['better-sqlite3'],
+  define: { 'import.meta.env.VITE_API_BASE_URL': '""' },
+  logLevel: 'warning',
+})
+
+const child = spawn(runtime, [outfile, ...process.argv.slice(2)], {
+  cwd: process.cwd(),
+  env: process.env.TEST_RUNTIME === 'node' ? { ...process.env } : { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+  stdio: 'inherit',
+  windowsHide: true,
+})
+child.once('exit', code => { process.exitCode = code ?? 1 })
