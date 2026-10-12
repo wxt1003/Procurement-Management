@@ -1,0 +1,1385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>数据分析看板 · demo v3</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<script src="../../../node_modules/echarts/dist/echarts.min.js"></script>
+<!-- lk361 存档按天汇总（只读导出，不入库）：node .tmp/analytics-demo/export-lk361.mjs lk361/lk361_archive.db .tmp/analytics-demo/lk361-sales.js
+     找不到时总览退回模拟数据 -->
+<script src="../../../.tmp/analytics-demo/lk361-sales.js"></script>
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   数据分析看板 · demo v1（2026-10-12）
+   外壳照三个主页面统一的版式：通栏页头 → 下划线页签 → 过滤栏 → 卡片。
+   卡片不加阴影（DESIGN.md），颜色全部引用 fluent-tokens。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── 拟新增到 src/styles/fluent-tokens.css 的图表 token ──────────────────
+   项目里还没有图表色。下面 8 色已用 dataviz 校验脚本跑过：
+   亮色（白底）/ 暗色（#242424 底）色盲相邻区分、明度带、彩度全部通过；
+   亮色第 3/4/5 色对白底对比度不足 3:1 → 用到它们的图必须有图例 + 直接标注或表格。
+   正式实现时搬进 fluent-tokens.css，这里是原型里唯一允许的色值字面量。 */
+:root {
+  --fui-chart-1: #2a78d6; --fui-chart-2: #eb6834; --fui-chart-3: #1baf7a; --fui-chart-4: #eda100;
+  --fui-chart-5: #e87ba4; --fui-chart-6: #008300; --fui-chart-7: #6250d6; --fui-chart-8: #e34948;
+}
+.dark {
+  --fui-chart-1: #3987e5; --fui-chart-2: #d95926; --fui-chart-3: #199e70; --fui-chart-4: #c98500;
+  --fui-chart-5: #d55181; --fui-chart-6: #008300; --fui-chart-7: #9085e9; --fui-chart-8: #e66767;
+}
+
+.demo-ctl { display: flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.demo-ctl select { font: inherit; font-size: var(--fui-fs-sm); padding: 2px 6px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); color: var(--fui-text-1); }
+
+.app { min-height: calc(100vh - 92px); display: flex; flex-direction: column; background: var(--fui-neutral-bg-2); color: var(--fui-text-2); }
+
+/* ── 通栏页头 ── */
+.bar { padding: 6px 20px 0; background: var(--fui-neutral-bg-1); border-bottom: 1px solid var(--fui-stroke-2); }
+.bar-row { display: flex; align-items: center; gap: 16px; min-height: 48px; }
+.bar h1 { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; color: var(--fui-text-1); }
+.bar .desc { margin: 2px 0 0; font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; }
+.bar .spacer { flex: 1; }
+.tabs { display: flex; align-items: flex-end; gap: 4px; }
+.tab {
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  height: 36px; padding: 0 12px; border: none; border-radius: var(--fui-radius-md) var(--fui-radius-md) 0 0; background: transparent;
+  font: inherit; font-size: var(--fui-fs-base); color: var(--fui-text-2); cursor: pointer; white-space: nowrap;
+}
+.tab:hover { color: var(--fui-text-1); background: var(--fui-neutral-hover); }
+.tab.on { color: var(--fui-text-1); font-weight: 600; }
+.tab.on::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--fui-brand); }
+.tab-count {
+  min-width: 18px; height: 18px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--fui-radius-full); font-size: var(--fui-fs-xs); font-weight: 600; background: var(--fui-warning-bg); color: var(--fui-warning-fg);
+}
+
+/* ── 过滤栏：时间段一行放在所有图表上方 ── */
+.filters { display: flex; align-items: center; gap: 12px; padding: 12px 20px 0; flex-wrap: wrap; }
+.seg { display: inline-flex; padding: 2px; border-radius: var(--fui-radius-md); background: var(--fui-segmented-bg, var(--fui-neutral-bg-3)); }
+.seg button {
+  height: 26px; padding: 0 10px; border: none; border-radius: var(--fui-radius-md); background: transparent;
+  font: inherit; font-size: var(--fui-fs-sm); color: var(--fui-text-2); cursor: pointer;
+}
+.seg button.on { background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-weight: 600; box-shadow: 0 0 0 1px var(--fui-stroke-2); }
+.filters .range { font-size: var(--fui-fs-sm); color: var(--fui-text-3); font-family: var(--fui-font-number); }
+.filters .spacer { flex: 1; }
+
+.btn {
+  height: 28px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1);
+  font: inherit; font-size: var(--fui-fs-sm); color: var(--fui-text-1); cursor: pointer; white-space: nowrap;
+}
+.btn:hover { background: var(--fui-neutral-hover); }
+.btn.primary { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand); }
+.btn.primary:hover { background: var(--fui-brand-hover); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.link { border: none; background: none; padding: 0; font: inherit; font-size: var(--fui-fs-sm); color: var(--fui-brand); cursor: pointer; }
+.link:hover { text-decoration: underline; }
+
+/* ── 内容区 ── */
+.body { padding: 12px 20px 24px; }
+.view { display: none; }
+.view.on { display: block; }
+.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.s12 { grid-column: span 12; } .s8 { grid-column: span 8; } .s6 { grid-column: span 6; } .s4 { grid-column: span 4; } .s5 { grid-column: span 5; } .s7 { grid-column: span 7; }
+
+.card { background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); overflow: hidden; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--fui-stroke-subtle); }
+.card-head h3 { margin: 0; font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
+.card-head p { margin: 2px 0 0; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.card-head .right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.card-body { padding: 12px 16px; }
+.card-scroll { max-height: 320px; overflow: auto; }
+.chart { width: 100%; height: 260px; }
+.chart.tall { height: 320px; }
+.chart.short { height: 200px; }
+
+/* ── 指标卡 ── */
+.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.kpi { padding: 12px 16px; background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); cursor: pointer; }
+.kpi:hover { border-color: var(--fui-brand-border); }
+.kpi-l { display: flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.kpi-v { margin-top: 6px; font-family: var(--fui-font-number); font-size: var(--fui-fs-display); font-weight: 600; color: var(--fui-text-1); white-space: nowrap; }
+.kpi-v small { font-size: var(--fui-fs-sm); font-weight: 400; color: var(--fui-text-3); margin-left: 2px; }
+.kpi-d { margin-top: 4px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; }
+.kpi.locked { cursor: default; background: var(--fui-neutral-bg-2); }
+.kpi.locked .kpi-v { font-size: var(--fui-fs-md); color: var(--fui-text-3); font-weight: 400; }
+.up-good, .down-good { color: var(--fui-success-fg); font-weight: 600; }
+.up-bad, .down-bad { color: var(--fui-danger-fg); font-weight: 600; }
+.flat { color: var(--fui-text-3); }
+.tag {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--fui-radius-sm);
+  font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap;
+  background: var(--fui-neutral-bg-3); color: var(--fui-text-2);
+}
+.tag.warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.tag.danger { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.tag.ok { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.tag.brand { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.lock-ico { font-size: var(--fui-fs-xs); }
+
+/* ── 表格 ── */
+table.t { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-base); }
+table.t th {
+  position: sticky; top: 0; z-index: 1; padding: 8px 12px; text-align: left; white-space: nowrap;
+  background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-3); font-size: var(--fui-fs-xs); font-weight: 600;
+}
+table.t td { padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); white-space: nowrap; }
+table.t tbody tr:hover { background: var(--fui-neutral-hover); }
+table.t tbody tr.click { cursor: pointer; }
+table.t .num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+table.t .muted { color: var(--fui-text-3); }
+table.t .strong { font-weight: 600; color: var(--fui-text-1); }
+.inbar { position: relative; display: inline-block; width: 80px; height: 6px; border-radius: 2px; background: var(--fui-neutral-bg-3); vertical-align: middle; margin-right: 8px; }
+.inbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--fui-chart-1); }
+
+/* ── 洞察列表 ── */
+.insights { display: flex; flex-direction: column; }
+.ins { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--fui-stroke-subtle); }
+.ins:last-child { border-bottom: none; }
+.ins-ico { width: 20px; height: 20px; border-radius: var(--fui-radius-full); display: inline-flex; align-items: center; justify-content: center; font-size: var(--fui-fs-xs); font-weight: 600; }
+.ins-ico.warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.ins-ico.danger { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.ins-ico.good { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.ins-ico.info { background: var(--fui-info-bg); color: var(--fui-info-fg); }
+.ins-t { font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
+.ins-d { margin-top: 2px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); line-height: 1.6; }
+.ins-m { margin-top: 4px; display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* ── AI 简报 ── */
+.brief { font-size: var(--fui-fs-base); line-height: 1.75; color: var(--fui-text-1); }
+.brief h4 { margin: 12px 0 4px; font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-3); }
+.brief h4:first-child { margin-top: 0; }
+.brief ul { margin: 0; padding-left: 18px; }
+.brief .lead { font-size: var(--fui-fs-md); font-weight: 600; }
+.ai-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.payload { margin: 0; padding: 12px; max-height: 260px; overflow: auto; border-top: 1px solid var(--fui-stroke-subtle); background: var(--fui-neutral-bg-2); font-family: Consolas, monospace; font-size: var(--fui-fs-xs); color: var(--fui-text-2); white-space: pre; }
+
+/* ── AI 问答 ── */
+.chat { display: flex; flex-direction: column; height: 600px; }
+.chat-log { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.msg { max-width: 92%; font-size: var(--fui-fs-base); line-height: 1.7; }
+.msg.user { align-self: flex-end; padding: 8px 12px; border-radius: var(--fui-radius-lg); background: var(--fui-brand); color: var(--fui-on-brand); }
+.msg.bot { align-self: flex-start; color: var(--fui-text-1); }
+.tool { margin: 4px 0 8px; padding: 6px 10px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-2); font-family: Consolas, monospace; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.tool b { color: var(--fui-brand); font-weight: 600; }
+.msg.bot table.t { margin: 6px 0; border: 1px solid var(--fui-stroke-2); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--fui-stroke-subtle); }
+.chip {
+  height: 26px; padding: 0 10px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-full); background: var(--fui-neutral-bg-1);
+  font: inherit; font-size: var(--fui-fs-sm); color: var(--fui-text-2); cursor: pointer;
+}
+.chip:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
+.chat-in { display: flex; gap: 8px; padding: 10px 16px 12px; }
+.chat-in input { flex: 1; height: 32px; padding: 0 10px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-base); outline: none; }
+.chat-in input:focus { border-color: var(--fui-stroke-focus-1); }
+
+/* ── AI 接口配置（正式实现放「设置」页） ── */
+.form { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 12px 16px; align-items: center; font-size: var(--fui-fs-base); }
+.form label.l { color: var(--fui-text-3); text-align: right; }
+.form input[type=text], .form input[type=password], .form input[type=number], .form select {
+  height: 30px; padding: 0 10px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-base); width: 100%; max-width: 420px;
+}
+.form .hint { grid-column: 2; margin-top: -6px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.form .checks { display: flex; flex-direction: column; gap: 6px; }
+.form .checks label { display: flex; gap: 6px; align-items: center; color: var(--fui-text-2); }
+.test-res { font-size: var(--fui-fs-sm); }
+
+.locked-box { padding: 32px 16px; text-align: center; color: var(--fui-text-3); font-size: var(--fui-fs-sm); }
+.locked-box strong { display: block; margin-bottom: 4px; color: var(--fui-text-1); font-size: var(--fui-fs-base); }
+.foot-note { margin-top: 8px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.mt { margin-top: 12px; }
+
+/* 设计说明 */
+.doc { max-width: 1080px; }
+.doc h2 { margin: 24px 0 8px; font-size: var(--fui-fs-lg); color: var(--fui-text-1); }
+.doc h2:first-child { margin-top: 0; }
+.doc p, .doc li { font-size: var(--fui-fs-base); line-height: 1.75; color: var(--fui-text-2); }
+.doc code { font-size: var(--fui-fs-sm); }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>数据分析看板</h1>
+  <span class="pt-milestone">demo v3 · 2026-10-12</span>
+  <span class="pt-spacer"></span>
+  <span class="demo-ctl">演示账号
+    <select id="roleSel">
+      <option value="admin">管理员（可看成本）</option>
+      <option value="staff">店员（无成本权限）</option>
+    </select>
+  </span>
+  <span class="demo-ctl">AI
+    <select id="aiSel">
+      <option value="off">未配置</option>
+      <option value="on">已配置</option>
+    </select>
+  </span>
+  <a href="#" id="darkBtn">切换暗色</a>
+  <a href="index.html">← 原型总览</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab active" data-screen="s-board">看板页</button>
+  <button class="pt-tab" data-screen="s-config">AI 接口配置（设置页）</button>
+  <button class="pt-tab" data-screen="s-doc">设计说明 / 待定</button>
+</div>
+
+<!-- ═════════════ 看板页 ═════════════ -->
+<div class="pt-screen active" id="s-board" style="padding:0">
+<div class="app">
+  <div class="bar">
+    <div class="bar-row">
+      <div>
+        <h1>数据分析</h1>
+        <p class="desc" id="dataDesc">渝北店 · 数据截至 2026-10-12 · 演示数据（模拟 180 天）</p>
+      </div>
+      <span class="spacer"></span>
+      <button class="btn" onclick="toast('正式版：导出当前页签的明细为 Excel')">导出</button>
+      <button class="btn" onclick="renderAll(); toast('已按最新数据重算')">刷新</button>
+    </div>
+    <div class="tabs" id="viewTabs">
+      <button class="tab on" data-view="v-overview">经营总览</button>
+      <button class="tab" data-view="v-sales">销售分析</button>
+      <button class="tab" data-view="v-stock">库存健康 <span class="tab-count" id="stockCount"></span></button>
+      <button class="tab" data-view="v-ai">AI 助手</button>
+    </div>
+  </div>
+
+  <div class="filters">
+    <div class="seg" id="periodSeg">
+      <button data-p="d7">近 7 天</button>
+      <button data-p="d30" class="on">近 30 天</button>
+      <button data-p="mtd">本月</button>
+      <button data-p="lm">上月</button>
+      <button data-p="d90">近 90 天</button>
+    </div>
+    <span class="range" id="rangeText"></span>
+    <span class="spacer"></span>
+    <span class="range" id="compareText"></span>
+  </div>
+
+  <div class="body">
+    <!-- 经营总览 -->
+    <div class="view on" id="v-overview">
+      <div class="kpis" id="kpis"></div>
+      <div class="grid mt">
+        <div class="card s8">
+          <div class="card-head">
+            <div><h3>销售趋势</h3><p id="trendSub">每日净销售额（出库 − 退货 − 红冲）</p></div>
+            <div class="right"><button class="link" onclick="switchView('v-sales')">销售分析 →</button></div>
+          </div>
+          <div class="chart tall" id="chTrend"></div>
+        </div>
+        <div class="card s4">
+          <div class="card-head">
+            <div><h3>AI 经营简报</h3><p id="briefSub"></p></div>
+            <div class="right"><button class="link" onclick="switchView('v-ai')">展开 →</button></div>
+          </div>
+          <div class="card-body brief" id="briefMini"></div>
+        </div>
+        <div class="card s12">
+          <div class="card-head">
+            <div><h3>往年同期</h3><p id="yoySub">每月净销售额，今年与前两年对比</p></div>
+            <div class="right"><span class="tag" id="yoySrc"></span></div>
+          </div>
+          <div class="grid" style="gap:0">
+            <div class="s7" style="border-right:1px solid var(--fui-stroke-subtle)"><div class="chart tall" id="chYoy"></div></div>
+            <div class="s5"><div class="card-scroll" style="max-height:320px"><table class="t" id="yoyTable"></table></div></div>
+          </div>
+        </div>
+        <div class="card s6">
+          <div class="card-head">
+            <div><h3>值得注意</h3><p>规则自动找出的变化，点进去看明细 <span class="tag" id="insSimTag" style="display:none">模拟</span></p></div>
+          </div>
+          <div class="insights card-scroll" id="insightsMini"></div>
+        </div>
+        <div class="card s6">
+          <div class="card-head">
+            <div><h3>畅销编号 Top 10</h3><p id="topSub">按净销售额</p></div>
+            <div class="right"><button class="link" onclick="switchView('v-sales')">全部 →</button></div>
+          </div>
+          <div class="chart tall" id="chTopGoods"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 销售分析 -->
+    <div class="view" id="v-sales">
+      <div class="grid">
+        <div class="card s12">
+          <div class="card-head">
+            <div><h3>销售趋势</h3><p>净销售额<span class="cost-only">；下方为毛利率</span></p></div>
+            <div class="right">
+              <div class="seg" id="granSeg"><button data-g="day" class="on">日</button><button data-g="week">周</button><button data-g="month">月</button></div>
+            </div>
+          </div>
+          <div class="chart tall" id="chTrend2"></div>
+        </div>
+        <div class="card s7">
+          <div class="card-head">
+            <div><h3>编号 ABC 分级</h3><p>按净销售额从高到低累计：前 70% 为 A 类，70–90% 为 B 类，其余 C 类</p></div>
+          </div>
+          <div class="chart" id="chAbc"></div>
+          <div class="card-body" style="padding-top:0"><table class="t" id="abcTable"></table></div>
+        </div>
+        <div class="card s5">
+          <div class="card-head">
+            <div><h3>规格结构</h3><p>各规格净销售额占比</p></div>
+          </div>
+          <div class="chart tall" id="chSpec"></div>
+        </div>
+        <div class="card s12">
+          <div class="card-head">
+            <div><h3>客户排行</h3><p id="custSub">沉睡 = 以前常来、近 30 天没下单；散客不进排行</p></div>
+            <div class="right">
+              <div class="seg" id="custTypeSeg"><button data-t="" class="on">全部</button><button data-t="COMPANY">公司客户</button><button data-t="RETAIL">零售客户</button><button data-t="INDIVIDUAL">个人客户</button></div>
+            </div>
+          </div>
+          <div class="card-scroll"><table class="t" id="custTable"></table></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 库存健康 -->
+    <div class="view" id="v-stock">
+      <div class="kpis" id="stockKpis" style="grid-template-columns: repeat(5, minmax(0, 1fr))"></div>
+      <div class="grid mt">
+        <div class="card s6">
+          <div class="card-head"><div><h3>库龄分布</h3><p id="ageSub">按编号：任一色号最后一次出库距今；只算有结存的编号</p></div></div>
+          <div class="chart" id="chAge"></div>
+        </div>
+        <div class="card s6">
+          <div class="card-head"><div><h3>出入库走势</h3><p>每周入库与出库数量（片）</p></div></div>
+          <div class="chart" id="chFlow"></div>
+        </div>
+        <div class="card s6">
+          <div class="card-head"><div><h3>缺货风险</h3><p>可售天数 = 结存 ÷ 近 30 天日均出库，低于 7 天列出</p></div></div>
+          <div class="card-scroll"><table class="t" id="lowTable"></table></div>
+        </div>
+        <div class="card s6">
+          <div class="card-head"><div><h3>呆滞库存</h3><p id="staleSub">60 天以上没有出库（阈值沿用库存预警规则）</p></div>
+            <div class="right"><label class="demo-ctl">结存大于 <select id="staleMin"><option value="0">不限</option><option value="10" selected>10 片</option><option value="50">50 片</option><option value="100">100 片</option><option value="200">200 片</option></select></label></div></div>
+          <div class="card-scroll"><table class="t" id="staleTable"></table></div>
+        </div>
+        <div class="card s12">
+          <div class="card-head"><div><h3>色号零头</h3><p>同一编号有在售色号时，结存不足 5 片的旧色号——优先清掉，免得开单选错批次</p></div></div>
+          <div class="card-scroll"><table class="t" id="remnantTable"></table></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI 助手 -->
+    <div class="view" id="v-ai">
+      <div class="grid">
+        <div class="card s7">
+          <div class="card-head">
+            <div><h3>AI 经营简报</h3><p id="briefSub2"></p></div>
+            <div class="right">
+              <button class="btn" id="payloadBtn">发送给模型的数据</button>
+              <button class="btn primary" id="regenBtn">重新生成</button>
+            </div>
+          </div>
+          <div class="card-body brief" id="briefFull"></div>
+          <pre class="payload" id="payload" style="display:none"></pre>
+          <div class="card-head" style="border-top:1px solid var(--fui-stroke-subtle)">
+            <div><h3>依据：规则洞察</h3><p>简报只能引用这些结论和汇总指标，不自己编数</p></div>
+          </div>
+          <div class="insights" id="insightsFull"></div>
+        </div>
+        <div class="card s5">
+          <div class="card-head">
+            <div><h3>问数据</h3><p>模型只能调用已登记的指标查询，不直接写 SQL</p></div>
+          </div>
+          <div class="chat">
+            <div class="chat-log" id="chatLog"></div>
+            <div class="chips" id="chatChips"></div>
+            <div class="chat-in">
+              <input id="chatInput" placeholder="比如：上个月哪些编号毛利最低？" autocomplete="off">
+              <button class="btn primary" id="chatSend">发送</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ═════════════ AI 接口配置 ═════════════ -->
+<div class="pt-screen" id="s-config">
+  <div class="pt-note">
+    <strong>放在哪</strong>
+    <ul>
+      <li>正式实现放「设置 → AI 接口」，只有管理员能进。看板上「AI 未配置」时简报卡片给一个跳到这里的链接。</li>
+      <li>API Key 只存在服务端（加密落库），前端只能看到「已设置 ····a1f3」，读不回明文；调用也都由服务端发出。</li>
+    </ul>
+  </div>
+  <div class="grid mt" style="max-width:1080px">
+    <div class="card s12">
+      <div class="card-head"><div><h3>AI 接口</h3><p>供应商还没定：先按「OpenAI 兼容接口」做通用适配，Claude 走它自己的接口格式，两种覆盖国内外主流模型</p></div></div>
+      <div class="card-body">
+        <div class="form">
+          <label class="l">启用</label>
+          <label><input type="checkbox" id="cfgOn"> 启用 AI 分析（关掉后简报退回规则模板，问答不可用）</label>
+
+          <label class="l">接口类型</label>
+          <select id="cfgProvider">
+            <option value="openai">OpenAI 兼容接口（DeepSeek / 通义千问 / Kimi / 智谱 / 本地 Ollama 等）</option>
+            <option value="anthropic">Anthropic Claude</option>
+          </select>
+
+          <label class="l">预设</label>
+          <select id="cfgPreset"></select>
+
+          <label class="l">接口地址</label>
+          <input type="text" id="cfgUrl">
+
+          <label class="l">模型名称</label>
+          <input type="text" id="cfgModel">
+
+          <label class="l">API Key</label>
+          <input type="password" id="cfgKey" placeholder="未设置">
+          <div class="hint">保存后不再回显；要换就重新填一个</div>
+
+          <label class="l">超时</label>
+          <input type="number" id="cfgTimeout" value="60" style="max-width:120px">
+          <div class="hint">秒。简报一般 10–30 秒</div>
+
+          <label class="l">每日调用上限</label>
+          <input type="number" value="200" style="max-width:120px">
+          <div class="hint">整个门店合计，防止误操作烧钱；到上限后当天只用规则模板</div>
+
+          <label class="l">允许发送</label>
+          <div class="checks">
+            <label><input type="checkbox" checked disabled> 汇总指标（销售额、单数、库存量等）——必须</label>
+            <label><input type="checkbox" checked> 商品编号、规格</label>
+            <label><input type="checkbox" id="cfgCost"> 毛利、成本（仅管理员发起时）</label>
+            <label><input type="checkbox"> 客户名称（默认关：发出去的是「客户 #12」这样的代号）</label>
+            <label><input type="checkbox" disabled> 电话、地址、单据明细——永远不发</label>
+          </div>
+
+          <label class="l"></label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn" id="cfgTest">测试连接</button>
+            <button class="btn primary" onclick="toast('已保存（演示）')">保存</button>
+            <span class="test-res" id="cfgTestRes"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card s12">
+      <div class="card-head"><div><h3>调用记录</h3><p>每次调用记一行：谁、做什么、用了多少 token、耗时。不存发送内容</p></div></div>
+      <table class="t">
+        <thead><tr><th>时间</th><th>账号</th><th>用途</th><th>模型</th><th class="num">输入 token</th><th class="num">输出 token</th><th class="num">耗时</th><th>结果</th></tr></thead>
+        <tbody>
+          <tr><td class="num">2026-10-12 08:30</td><td>（首次登录 · admin）</td><td>每日简报</td><td>deepseek-chat</td><td class="num">3,412</td><td class="num">586</td><td class="num">8.2 秒</td><td><span class="tag ok">成功</span></td></tr>
+          <tr><td class="num">2026-10-11 16:05</td><td>admin</td><td>问数据</td><td>deepseek-chat</td><td class="num">1,980</td><td class="num">244</td><td class="num">4.6 秒</td><td><span class="tag ok">成功</span></td></tr>
+          <tr><td class="num">2026-10-11 08:30</td><td>（首次登录 · admin）</td><td>每日简报</td><td>deepseek-chat</td><td class="num">—</td><td class="num">—</td><td class="num">60.0 秒</td><td><span class="tag danger">超时 · 已用规则模板</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════════ 设计说明 ═════════════ -->
+<div class="pt-screen" id="s-doc">
+  <div class="doc">
+    <h2>已定（2026-10-12）</h2>
+    <ul>
+      <li>第一期只做进销存（销售 + 库存）；以后扩到欠款、进货。</li>
+      <li>AI 供应商未定 → 做接口配置（见「AI 接口配置」页），后期再选。</li>
+      <li>AI 简报可以发<strong>汇总数据</strong>给外部模型。</li>
+      <li>毛利、成本只给有管理权限的人看（右上角切「店员」看效果：毛利卡、成本列、库存金额都锁住；问答里问毛利会被拒）。</li>
+      <li>图表用 ECharts（已 <code>npm install echarts</code>，6.1.0）。</li>
+    </ul>
+
+    <h2>已定（v1 反馈，2026-10-12）</h2>
+    <ul>
+      <li>毛利 / 成本挂现有的「查看成本」权限（<code>canViewCost</code>），不另设。</li>
+      <li>总览的净销售额<strong>含单据费用</strong>（和收款对得上）；商品、规格分析只算货款。</li>
+      <li>看板是<strong>登录后的首页</strong>。</li>
+      <li>AI 简报<strong>每天首次登录后生成</strong>；不做周报。</li>
+      <li>经营总览加<strong>往年同比</strong>，往年数据来自 <code>lk361/lk361_archive.db</code>（v2 已加：指标卡第二行「同比」、趋势图叠去年同期折线、「往年同期」卡片）。</li>
+    </ul>
+
+    <h2>v2 · 往年同比怎么接 lk361</h2>
+    <ul>
+      <li><strong>不在运行时读 lk361 文件</strong>：做一次导入，把 lk361 的销售出库 / 退货按天汇总、按「日期 × 编号 × 规格」汇总，写进新库的两张表（暂定 <code>legacy_sales_daily</code>、<code>legacy_sales_goods_daily</code>）。看板只查新库。</li>
+      <li>口径：取 <code>ifred = 0</code> 的单据（被红冲的原单和冲销单两两相抵，等于净额）；销售额用明细 <code>total_money</code>，成本用明细 <code>cost_money</code>（lk361 自己的成本价）。</li>
+      <li>lk361 存档里的数据：2018-08-08 至 2026-10-11，只有<strong>渝北仓库</strong>。巴南、铜梁两店没有往年数据，同比显示「无往年数据」。</li>
+      <li>原型里总览的销售数字全部来自 lk361 真实汇总（门店到 10-11 还在用 lk361 开单）；其余页签仍是模拟数据。导出脚本在 <code>.tmp/analytics-demo/</code>，不入库。</li>
+    </ul>
+
+    <h2>v2 · AI 简报「每天首次登录后生成」的做法</h2>
+    <ul>
+      <li>按<strong>门店 × 权限级别</strong>各生成一份：有「查看成本」的一份（含毛利），没有的一份（不含）。当天该级别第一个人进首页时触发。</li>
+      <li>生成要 10–30 秒：先显示规则模板版，生成完原地替换；同一天不重复生成，手动「重新生成」除外（计入每日上限）。</li>
+      <li>失败 / 超时 / 到上限：保留规则模板版，卡片上写原因，不弹错误。</li>
+    </ul>
+
+    <h2>AI 分三层</h2>
+    <ol>
+      <li><strong>规则洞察</strong>（不需要 AI）：后端按固定规则算出「值得注意」的变化——销量异动、毛利率下滑、沉睡客户、缺货、呆滞、成本缺失。结果确定、可核对，AI 没配置时看板照样有用。</li>
+      <li><strong>经营简报</strong>：把汇总指标 + 规则洞察交给模型写成一段中文（结论 / 关注点 / 建议）。模型只能引用给它的数字。点「发送给模型的数据」能看到完整的发送内容——没有客户名、电话、地址。每天首次登录后生成一次，也可手动重新生成。</li>
+      <li><strong>问数据</strong>：模型通过「工具调用」查询下面的指标注册表，拿到结果再回答；回答里附上调了哪个指标、什么参数，方便核对。权限在工具层拦：店员调成本类指标直接返回「无权限」。</li>
+    </ol>
+
+    <h2>指标注册表（扩展的关键）</h2>
+    <p>每个指标登记一次：编号、名称、业务域、口径说明、是否涉及成本、可用维度、点开去哪。看板卡片、导出、AI 工具都从这张表取——以后加欠款（应收余额、账龄）、进货（未提货金额、到货及时率）只是往表里加行。</p>
+    <table class="t" id="registryTable" style="border:1px solid var(--fui-stroke-2)"></table>
+
+    <h2>口径</h2>
+    <ul>
+      <li><strong>净销售额</strong> = 已过账出库单货款 − 退货单货款 − 红冲（冲出库为负、冲退货为正）。草稿、作废不算。</li>
+      <li><strong>毛利</strong> = 净销售额 − 出库流水成本（<code>stock_movements.cost_cents</code>，退货按原成本冲回）。期初没填成本的流水成本为 0，这部分单独标「成本缺失」，不混进毛利率。</li>
+      <li><strong>周转天数</strong>用数量算：结存 ÷ 近 30 天日均出库。不涉及成本，店员也能看。</li>
+      <li><strong>门店</strong>：跟随顶栏当前门店（一店一库）。跨门店对比放第四期。</li>
+    </ul>
+
+    <h2>正式实现需要的后端改动</h2>
+    <ul>
+      <li>新增 <code>backend/db/analytics/</code>：指标注册表 + 各指标查询（SQLite 现算，按日期 / 编号 / 客户聚合）；路由 <code>/api/analytics/metrics/:id</code>。成本类指标在服务端按 <code>canViewCost</code> 拦。</li>
+      <li>新增 <code>ai_settings</code>（接口类型、地址、模型、加密 Key、上限、发送范围）和 <code>ai_call_logs</code>（不存内容）。</li>
+      <li>AI 适配层：OpenAI 兼容 + Anthropic 两种格式，统一成「发消息 + 工具调用」接口；超时 / 失败退回规则模板。</li>
+      <li>数据量大了再加按日汇总表（过账时增量更新，同结存冗余的做法）。现在 SQLite 现算足够。</li>
+      <li>前端：路由 <code>/analytics</code>，侧栏新增「数据分析」；图表封装一个 <code>EChart.vue</code>，颜色读 <code>--fui-chart-*</code>，切暗色时重绘。</li>
+    </ul>
+
+    <h2>已定（v2 反馈，2026-10-12）</h2>
+    <ul>
+      <li><strong>切换日</strong>暂不确定（lk361 还有十来天到期）→ 做成设置项「lk361 停用日」，空着时总览全部用新系统数据、同比显示「无往年数据」。填了（例如 10-15）之后：该日及以前取 lk361，次日起取新系统。生产库是干净的，同一天不会两边都有数据。</li>
+      <li><strong>只导汇总，不导原始单据</strong>（原始存档 468MB，主要是 lk_bill_raw / lk_bill）。实测三张汇总表：
+        <ul>
+          <li><code>legacy_sales_daily</code>：每天一行，出库 / 退货金额与成本、出库单数——2,818 行，0.15MB</li>
+          <li><code>legacy_sales_goods_month</code>：月 × 编号 × 规格——36,669 行，2.6MB（含索引）</li>
+          <li><code>legacy_sales_goods_day</code>：日 × 编号 × 规格，<strong>只保留停用日前 13 个月</strong>——约 1 万行，约 1MB（全量是 9MB，不要）</li>
+        </ul>
+        合计约 3.5MB，主库 10MB → 约 14MB。编号用 lk361 的 fullname 原样存，不和新系统商品挂钩（只用于显示）。导入在晚上跑，停用前可以重复导（先清后写）。</li>
+      <li>同比<strong>按日历日</strong>对齐。</li>
+      <li>同比毛利率<strong>加一行小字</strong>说明 lk361 成本口径（见「往年同期」表格下方）。</li>
+    </ul>
+
+    <h2>已定（v3 反馈，2026-10-12）</h2>
+    <ul>
+      <li>客户排行加<strong>客户类型</strong>筛选（公司 / 零售 / 个人，同客户档案的类型），表里多一列类型；散客不进排行。</li>
+      <li><strong>取消「定价来源」卡片</strong>。定价来源指标仍留在注册表里，给「毛利率下滑」这类规则洞察和 AI 用，不上看板。</li>
+      <li><strong>库龄分布按编号数</strong>：编号的库龄 = 它所有色号里最近一次出库距今（有一个色号还在卖，编号就不算老），只算有结存的编号；悬停显示该段结存片数。</li>
+      <li><strong>呆滞库存加结存过滤</strong>：结存大于 不限 / 10 / 50 / 100 / 200 片，默认 10 片；卡片标题写「显示 N / 共 M 个色号」。</li>
+    </ul>
+
+    <h2>待你定（v3）</h2>
+    <ol>
+      <li>原型还有没有要改的？没有的话我开始按第一期（总览 / 销售 / 库存 + 规则洞察 + lk361 汇总导入）写正式代码，AI 接口放第二步。</li>
+    </ol>
+
+    <h2>原型说明</h2>
+    <ul>
+      <li>数据全部是浏览器里模拟生成的 180 天（规格分布、价位参照商品档案），编号是虚构的。生产库目前进销存只有 9 月下旬以来的几十张单，撑不起看板；正式实现时再用生产库副本核对。</li>
+      <li>为了演示洞察，模拟数据里故意埋了：一个编号近期放量、一个编号下滑、一位老客户沉睡、近 30 天手改价变多导致毛利率下滑、国庆三天销量低谷、几个编号期初没成本。</li>
+      <li>简报文字是模板拼出来的「示意」，真实由模型生成；问答只支持下方示例问题，用来演示工具调用和权限拦截。</li>
+    </ul>
+  </div>
+</div>
+
+<div id="toast" style="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:8px 16px;border-radius:var(--fui-radius-md);background:var(--fui-text-1);color:var(--fui-neutral-bg-1);font-size:var(--fui-fs-sm);display:none;z-index:50"></div>
+
+<script>
+/* ════════════════════════ 工具 ════════════════════════ */
+const $ = id => document.getElementById(id)
+const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+const DAYS = 180
+const TODAY = new Date(2026, 9, 12)
+const DAY0 = new Date(TODAY); DAY0.setDate(DAY0.getDate() - (DAYS - 1))
+function dayStr(i) { const d = new Date(DAY0); d.setDate(d.getDate() + i); return d.toISOString ? fmtD(d) : '' }
+function fmtD(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+function dayIndex(date) { return Math.round((date - DAY0) / 86400000) }
+const yuan = v => '¥' + Math.round(v).toLocaleString('zh-CN')
+const yuanShort = v => Math.abs(v) >= 10000 ? '¥' + (v / 10000).toFixed(1) + '万' : yuan(v)
+const intf = v => Math.round(v).toLocaleString('zh-CN')
+const pct = (v, d = 1) => (v * 100).toFixed(d) + '%'
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 2200) }
+
+let seed = 20261012
+function rnd() { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
+const between = (a, b) => a + (b - a) * rnd()
+const pickW = (arr, w) => { let s = 0; for (const x of w) s += x; let r = rnd() * s; for (let i = 0; i < arr.length; i++) { r -= w[i]; if (r <= 0) return arr[i] } return arr[arr.length - 1] }
+function poisson(l) { let L = Math.exp(-l), k = 0, p = 1; do { k++; p *= rnd() } while (p > L); return k - 1 }
+
+/* ════════════════════════ 模拟数据 ════════════════════════
+   规格分布、价位参照商品档案（600*1200 / 300*600 / 600*600 最多）。编号虚构。 */
+const SPECS = [
+  ['600*1200', 658, 48, 95, 'big'], ['300*600', 487, 12, 26, 'small'], ['600*600', 386, 22, 48, 'mid'],
+  ['800*800', 277, 32, 66, 'mid'], ['400*800', 248, 20, 40, 'mid'], ['300*300', 231, 6, 14, 'small'],
+  ['750*1500', 135, 95, 168, 'big'], ['200*1000', 67, 14, 30, 'small'], ['900*1800', 28, 160, 260, 'big'],
+]
+const PREFIX = ['YM', 'ZG', 'DL', 'KS', 'QJ', 'MW', 'HX']
+const goods = []
+for (let i = 0; i < 120; i++) {
+  const s = pickW(SPECS, SPECS.map(x => x[1]))
+  const price = Math.round(between(s[2], s[3]))
+  const colors = []
+  const nColor = 1 + Math.floor(rnd() * 3)
+  for (let c = 0; c < nColor; c++) colors.push(String.fromCharCode(65 + Math.floor(rnd() * 6)) + (100 + Math.floor(rnd() * 900)))
+  goods.push({
+    id: i + 1, code: PREFIX[i % PREFIX.length] + (6100 + Math.floor(rnd() * 3800)), spec: s[0], size: s[4], unit: '片',
+    price, cost: Math.round(price * between(0.70, 0.82) * 100) / 100, colors,
+    w: 1 / Math.pow(i + 1, 0.85), costMissing: [7, 25, 60].includes(i),
+  })
+}
+// 埋的故事：#3 近 10 天放量；#1 近 14 天下滑；#40–49 近 80 天不再出货（呆滞）
+const SURGE = goods[3], DROP = goods[1], STALE = goods.slice(40, 50)
+
+const CUST_NAMES = ['鑫源装饰', '渝北张工', '宏达建材', '李建华', '美家装饰公司', '王师傅', '筑家工程队', '陈姐', '金科物业维修', '刘总工地',
+  '居然装饰', '蓝天施工队', '周老板', '欧派门店', '杨工', '佳和装饰', '赵姐', '北城工程', '孙师傅', '万家装饰',
+  '何工', '东方建设', '罗老板', '安居装饰', '吴师傅', '恒达工程', '徐姐', '城南装修队', '郑工', '星河装饰']
+const custType = name => /公司|装饰|工程|建材|物业|建设|门店/.test(name) ? 'COMPANY' : /师傅|工$|施工队|装修队/.test(name) ? 'INDIVIDUAL' : 'RETAIL'
+const CUST_TYPE_LABEL = { COMPANY: '公司客户', RETAIL: '零售客户', INDIVIDUAL: '个人客户' }
+const customers = CUST_NAMES.map((name, i) => ({ id: i + 1, name, type: custType(name), w: 1 / Math.pow(i + 1, 0.9) }))
+const SILENT = customers[2]
+
+const lines = []   // {d, orderNo, docType, cust, g, color, qty(带符号), amount(带符号), cost(带符号, 缺失为 0), costMissing, src, ref}
+let orderSeq = 0
+for (let d = 0; d < DAYS; d++) {
+  const date = new Date(DAY0); date.setDate(date.getDate() + d)
+  const wd = date.getDay()
+  let base = 7 * (wd === 0 || wd === 6 ? 1.25 : 1) * (0.85 + 0.3 * d / DAYS)
+  const md = fmtD(date).slice(5)
+  if (md >= '10-01' && md <= '10-03') base *= 0.35
+  const n = poisson(base)
+  for (let o = 0; o < n; o++) {
+    orderSeq++
+    const orderNo = 'XS' + fmtD(date).replace(/-/g, '').slice(2) + String(orderSeq % 1000).padStart(3, '0')
+    let cust = rnd() < 0.25 ? null : pickW(customers, customers.map(c => c.w))
+    if (cust === SILENT && d > DAYS - 46) cust = customers[5]
+    const nLine = pickW([1, 2, 3, 4, 5], [35, 30, 18, 10, 7])
+    const used = new Set()
+    for (let k = 0; k < nLine; k++) {
+      const w = goods.map(g => {
+        let x = g.w
+        if (g === SURGE && d > DAYS - 11) x *= 4
+        if (g === DROP && d > DAYS - 15) x *= 0.25
+        if (STALE.includes(g) && d > DAYS - 81) x = 0
+        return used.has(g.id) ? 0 : x
+      })
+      const g = pickW(goods, w); used.add(g.id)
+      const color = g.colors[Math.floor(rnd() * g.colors.length)]
+      const qty = Math.round(g.size === 'big' ? between(8, 60) : g.size === 'mid' ? between(20, 120) : between(30, 200))
+      const late = d > DAYS - 31
+      const src = pickW(['TIER', 'LAST_CUSTOMER', 'LAST_GLOBAL', 'MANUAL'], late ? [30, 25, 13, 32] : [36, 30, 14, 20])
+      const factor = src === 'MANUAL' ? (late ? between(0.84, 0.98) : between(0.9, 1.02)) : between(0.98, 1.05)
+      const price = Math.round(g.price * factor * 100) / 100
+      const amount = qty * price
+      const cost = g.costMissing ? 0 : qty * g.cost
+      lines.push({ d, orderNo, docType: 'OUT', cust, g, color, qty, amount, cost, costMissing: g.costMissing, src, ref: g.price * qty })
+      if (rnd() < 0.03) {
+        const rd = d + 1 + Math.floor(rnd() * 8)
+        if (rd < DAYS) {
+          const rq = Math.ceil(qty * between(0.2, 0.6))
+          lines.push({ d: rd, orderNo: 'TH' + orderNo.slice(2), docType: 'RETURN', cust, g, color, qty: -rq, amount: -rq * price, cost: g.costMissing ? 0 : -rq * g.cost, costMissing: g.costMissing, src, ref: -g.price * rq })
+        }
+      }
+    }
+  }
+}
+
+/* 库存：按近 30 天出库推一个合理的结存，再埋缺货 / 呆滞 / 零头 */
+const cells = []
+for (const g of goods) {
+  g.colors.forEach((color, ci) => {
+    const out30 = lines.filter(l => l.g === g && l.color === color && l.d > DAYS - 31).reduce((s, l) => s + l.qty, 0)
+    let qty = Math.round(Math.max(0, out30 / 30) * between(10, 90))
+    if ((g === SURGE || g === goods[0] || g === goods[5]) && ci === 0) qty = Math.round(Math.max(1, out30 / 30) * between(2, 5))
+    if (STALE.includes(g)) qty = Math.round(between(80, 420))
+    if (ci > 0 && rnd() < 0.18) qty = 1 + Math.floor(rnd() * 4)
+    if (qty <= 0 && rnd() < 0.5) qty = Math.round(between(20, 120))
+    let lastOut = -1
+    for (const l of lines) if (l.g === g && l.color === color && l.docType === 'OUT' && l.d > lastOut) lastOut = l.d
+    if (qty > 0) cells.push({ g, color, qty, lastOut, unitCost: g.costMissing ? 0 : g.cost })
+  })
+}
+// 每周入库（片）：围绕出库上下浮动
+const weeksIn = []
+for (let w = 0; w < Math.ceil(DAYS / 7); w++) {
+  const out = lines.filter(l => Math.floor(l.d / 7) === w).reduce((s, l) => s + l.qty, 0)
+  weeksIn.push(Math.round(out * between(0.75, 1.25)))
+}
+
+/* ════════════════════════ 指标注册表 ════════════════════════
+   正式实现在后端；看板卡片和 AI 工具调用都从这里取。cost=true 的需要「查看成本」权限。 */
+const state = { period: 'd30', gran: 'day', role: 'admin', ai: 'off', custType: '', staleMin: 10 }
+const canCost = () => state.role === 'admin'
+
+function periodRange(p) {
+  const end = DAYS - 1
+  if (p === 'd7') return { from: end - 6, to: end, label: '近 7 天', prev: { from: end - 13, to: end - 7 } }
+  if (p === 'd30') return { from: end - 29, to: end, label: '近 30 天', prev: { from: end - 59, to: end - 30 } }
+  if (p === 'd90') return { from: end - 89, to: end, label: '近 90 天', prev: { from: end - 179, to: end - 90 } }
+  const mStart = dayIndex(new Date(2026, 9, 1))
+  if (p === 'mtd') return { from: mStart, to: end, label: '本月', prev: { from: dayIndex(new Date(2026, 8, 1)), to: dayIndex(new Date(2026, 8, 12)) }, prevLabel: '上月同期' }
+  return { from: dayIndex(new Date(2026, 8, 1)), to: mStart - 1, label: '上月', prev: { from: dayIndex(new Date(2026, 7, 1)), to: dayIndex(new Date(2026, 7, 31)) } }
+}
+const inR = (r) => l => l.d >= r.from && l.d <= r.to
+
+function summary(r) {
+  const ls = lines.filter(inR(r))
+  const amount = ls.reduce((s, l) => s + l.amount, 0)
+  const costed = ls.filter(l => !l.costMissing)
+  const costedAmt = costed.reduce((s, l) => s + l.amount, 0)
+  const cost = costed.reduce((s, l) => s + l.cost, 0)
+  const orders = new Set(ls.filter(l => l.docType === 'OUT').map(l => l.orderNo)).size
+  const outAmt = ls.filter(l => l.docType === 'OUT').reduce((s, l) => s + l.amount, 0)
+  const retAmt = -ls.filter(l => l.docType === 'RETURN').reduce((s, l) => s + l.amount, 0)
+  const missingAmt = ls.filter(l => l.costMissing).reduce((s, l) => s + l.amount, 0)
+  return { amount, gross: costedAmt - cost, margin: costedAmt ? (costedAmt - cost) / costedAmt : 0, orders, avg: orders ? outAmt / orders : 0, returnRate: outAmt ? retAmt / outAmt : 0, missingAmt, qty: ls.reduce((s, l) => s + l.qty, 0) }
+}
+function byGoods(r) {
+  const m = new Map()
+  for (const l of lines.filter(inR(r))) {
+    const x = m.get(l.g) || { g: l.g, qty: 0, amount: 0, cost: 0, costedAmt: 0, missing: l.g.costMissing }
+    x.qty += l.qty; x.amount += l.amount
+    if (!l.costMissing) { x.cost += l.cost; x.costedAmt += l.amount }
+    m.set(l.g, x)
+  }
+  return [...m.values()].map(x => ({ ...x, gross: x.costedAmt - x.cost, margin: x.costedAmt ? (x.costedAmt - x.cost) / x.costedAmt : null })).sort((a, b) => b.amount - a.amount)
+}
+function byCustomer(r) {
+  const m = new Map()
+  for (const l of lines) {
+    if (!l.cust) continue
+    const x = m.get(l.cust) || { c: l.cust, orders: new Set(), amount: 0, cost: 0, costedAmt: 0, last: -1, everOrders: new Set() }
+    if (l.docType === 'OUT') { x.everOrders.add(l.orderNo); if (l.d > x.last) x.last = l.d }
+    if (l.d >= r.from && l.d <= r.to) {
+      if (l.docType === 'OUT') x.orders.add(l.orderNo)
+      x.amount += l.amount
+      if (!l.costMissing) { x.cost += l.cost; x.costedAmt += l.amount }
+    }
+    m.set(l.cust, x)
+  }
+  return [...m.values()].map(x => ({ ...x, orderCount: x.orders.size, margin: x.costedAmt ? (x.costedAmt - x.cost) / x.costedAmt : null, sleeping: x.everOrders.size >= 6 && x.last < DAYS - 30 }))
+    .sort((a, b) => b.amount - a.amount)
+}
+function bySource(r) {
+  const names = { TIER: '按客户价位', LAST_CUSTOMER: '该客户上次价', LAST_GLOBAL: '最近成交价', MANUAL: '手填 / 手改' }
+  const ls = lines.filter(l => inR(r)(l) && l.docType === 'OUT')
+  const total = ls.reduce((s, l) => s + l.amount, 0)
+  return Object.keys(names).map(k => {
+    const xs = ls.filter(l => l.src === k)
+    const amt = xs.reduce((s, l) => s + l.amount, 0), ref = xs.reduce((s, l) => s + l.ref, 0)
+    return { key: k, name: names[k], amount: amt, share: total ? amt / total : 0, dev: ref ? amt / ref - 1 : 0, n: xs.length }
+  })
+}
+function stockStats() {
+  const out30 = new Map()
+  for (const l of lines) if (l.d > DAYS - 31) { const k = l.g.id + '|' + l.color; out30.set(k, (out30.get(k) || 0) + l.qty) }
+  const rows = cells.map(c => {
+    const daily = Math.max(0, (out30.get(c.g.id + '|' + c.color) || 0) / 30)
+    return { ...c, daily, cover: daily > 0 ? c.qty / daily : Infinity, idle: c.lastOut < 0 ? 999 : DAYS - 1 - c.lastOut, value: c.qty * c.unitCost }
+  })
+  const totalQty = rows.reduce((s, r) => s + r.qty, 0)
+  const dailyAll = rows.reduce((s, r) => s + r.daily, 0)
+  const stale = rows.filter(r => r.idle >= 60).sort((a, b) => b.qty - a.qty)
+  const byGoodsCells = new Map()
+  for (const r of rows) { const a = byGoodsCells.get(r.g) || []; a.push(r); byGoodsCells.set(r.g, a) }
+  const remnants = rows.filter(r => r.qty < 5 && (byGoodsCells.get(r.g) || []).some(o => o !== r && o.qty >= 5))
+  // 零头色号本来就该清掉，不算缺货
+  const low = rows.filter(r => r.daily > 0 && r.cover < 7 && !remnants.includes(r)).sort((a, b) => a.cover - b.cover)
+  return { rows, totalQty, value: rows.reduce((s, r) => s + r.value, 0), missingCost: rows.filter(r => r.unitCost === 0).length, turnover: dailyAll ? totalQty / dailyAll : 0, low, stale, remnants }
+}
+
+const REGISTRY = [
+  { id: 'sales.netAmount', name: '净销售额', domain: '销售', cost: false, dims: '时间、编号、规格、客户', desc: '出库货款 − 退货 − 红冲', drill: '销售台账' },
+  { id: 'sales.grossProfit', name: '毛利额 / 毛利率', domain: '销售', cost: true, dims: '时间、编号、规格、客户', desc: '净销售额 − 出库流水成本；成本缺失的行不进毛利率', drill: '销售台账' },
+  { id: 'sales.orderCount', name: '出库单数 / 客单价', domain: '销售', cost: false, dims: '时间、客户', desc: '已过账出库单；客单价 = 出库货款 ÷ 单数', drill: '销售台账' },
+  { id: 'sales.returnRate', name: '退货率', domain: '销售', cost: false, dims: '时间、编号', desc: '退货货款 ÷ 出库货款', drill: '退货单列表' },
+  { id: 'sales.topGoods', name: '编号排行 / ABC', domain: '销售', cost: false, dims: '时间、规格；排序：销售额 / 数量 / 毛利*', desc: '按毛利排序需要成本权限', drill: '库存台账（该编号）' },
+  { id: 'sales.customerRank', name: '客户排行 / 沉睡客户', domain: '销售', cost: false, dims: '时间', desc: '沉睡 = 累计 ≥6 单且近 30 天没下单', drill: '客户的单据' },
+  { id: 'sales.priceSource', name: '定价来源', domain: '销售', cost: false, dims: '时间、编号', desc: '按 sales_order_items.price_source 汇总；偏离 = 成交额 ÷ 档案参考价 − 1', drill: '手改价的单据（不上看板，只供规则洞察 / AI 用）' },
+  { id: 'stock.balance', name: '库存数量 / 周转天数', domain: '库存', cost: false, dims: '编号、规格、色号', desc: '周转天数 = 结存 ÷ 近 30 天日均出库', drill: '库存台账' },
+  { id: 'stock.value', name: '库存金额', domain: '库存', cost: true, dims: '编号、规格', desc: '结存 × 入库加权成本', drill: '库存台账' },
+  { id: 'stock.lowCover', name: '缺货风险', domain: '库存', cost: false, dims: '编号、色号', desc: '可售天数 < 7', drill: '库存台账' },
+  { id: 'stock.stale', name: '呆滞 / 库龄', domain: '库存', cost: false, dims: '编号、色号', desc: '最后出库距今 ≥ 60 天（沿用库存预警规则）', drill: '库存预警页签' },
+  { id: 'stock.remnants', name: '色号零头', domain: '库存', cost: false, dims: '编号、色号', desc: '有在售色号时、结存 < 5 的旧色号', drill: '库存台账' },
+  { id: 'quality.costMissing', name: '成本缺失', domain: '数据质量', cost: false, dims: '编号', desc: '出库流水 cost_cents = 0 的销售额', drill: '期初 / 盘点单' },
+  { id: 'debt.*', name: '（第四期）应收余额、账龄、回款', domain: '欠款', cost: false, dims: '—', desc: '接 debt_ledgers / 地址账本', drill: '—' },
+  { id: 'purchase.*', name: '（第四期）进货额、未提货、供货商排行', domain: '进货', cost: true, dims: '—', desc: '接 purchase_records / purchase_orders', drill: '—' },
+]
+
+/* ════════════════════════ 规则洞察 ════════════════════════ */
+function insights(r) {
+  const out = []
+  const cur = byGoods(r), prev = new Map(byGoods(r.prev).map(x => [x.g, x]))
+  const moves = cur.map(x => ({ x, p: prev.get(x.g)?.qty || 0 })).filter(o => o.p >= 60)
+  const ups = moves.filter(o => o.x.qty / o.p >= 1.6).sort((a, b) => b.x.qty / b.p - a.x.qty / a.p).slice(0, 1)
+  const downs = byGoods(r.prev).filter(p => p.qty >= 60).map(p => ({ p, c: cur.find(x => x.g === p.g)?.qty || 0 })).filter(o => o.c / o.p.qty <= 0.5).sort((a, b) => a.c / a.p.qty - b.c / b.p.qty).slice(0, 1)
+  for (const o of ups) out.push({ lv: 'good', ico: '↑', title: `${o.x.g.code}（${o.x.g.spec}）销量放大 ${pct(o.x.qty / o.p - 1, 0)}`, detail: `${intf(o.p)} → ${intf(o.x.qty)} 片。注意结存够不够卖，必要时提前补货。`, tags: ['sales.topGoods', 'stock.lowCover'], cost: false })
+  for (const o of downs) out.push({ lv: 'warn', ico: '↓', title: o.c > 0 ? `${o.p.g.code}（${o.p.g.spec}）销量下滑 ${pct(1 - o.c / o.p.qty, 0)}` : `${o.p.g.code}（${o.p.g.spec}）这段时间一片没卖`, detail: `${intf(o.p.qty)} → ${intf(o.c)} 片。原来是主力编号，看看是不是缺货、调价或客户转走。`, tags: ['sales.topGoods'], cost: false })
+  const s = summary(r), sp = summary(r.prev)
+  if (sp.margin - s.margin > 0.015) {
+    const src = bySource(r).find(x => x.key === 'MANUAL'), srcP = bySource(r.prev).find(x => x.key === 'MANUAL')
+    out.push({ lv: 'danger', ico: '!', title: `毛利率下滑 ${((sp.margin - s.margin) * 100).toFixed(1)} 个点`, detail: `${pct(sp.margin)} → ${pct(s.margin)}。手改价占比 ${pct(srcP.share, 0)} → ${pct(src.share, 0)}，平均比参考价低 ${pct(-src.dev)}，是主要原因。`, tags: ['sales.grossProfit', 'sales.priceSource'], cost: true })
+  }
+  const sleeping = byCustomer(r).filter(c => c.sleeping).sort((a, b) => b.everOrders.size - a.everOrders.size)
+  if (sleeping.length) out.push({ lv: 'warn', ico: 'z', title: `${sleeping.length} 位老客户近 30 天没下单`, detail: sleeping.slice(0, 3).map(c => `${c.c.name}（累计 ${c.everOrders.size} 单，最近 ${dayStr(c.last)}）`).join('、') + '。可以回访一下。', tags: ['sales.customerRank'], cost: false, names: true, anon: `${sleeping.length} 位老客户近 30 天没下单（累计单数 ${sleeping.slice(0, 3).map(c => c.everOrders.size).join(' / ')}）` })
+  const st = stockStats()
+  if (st.low.length) out.push({ lv: 'danger', ico: '!', title: `${st.low.length} 个色号可售不足 7 天`, detail: st.low.slice(0, 3).map(x => `${x.g.code} ${x.color} 还够 ${x.cover.toFixed(1)} 天`).join('；') + '。', tags: ['stock.lowCover'], cost: false })
+  if (st.stale.length) out.push({ lv: 'warn', ico: '◷', title: `${st.stale.length} 个色号 60 天以上没出库`, detail: `合计 ${intf(st.stale.reduce((a, x) => a + x.qty, 0))} 片` + (canCost() ? `，占用 ${yuan(st.stale.reduce((a, x) => a + x.value, 0))}` : '') + '。考虑促销或退回供货商。', tags: ['stock.stale'], cost: false })
+  if (s.missingAmt > 0) out.push({ lv: 'info', ico: 'i', title: `${yuan(s.missingAmt)} 销售额没有成本`, detail: '这些编号期初建账时没填成本，毛利率已把它们排除在外。到盘点单 / 期初补上成本后自动纳入。', tags: ['quality.costMissing'], cost: false })
+  return out.filter(x => canCost() || !x.cost)
+}
+
+/* ════════════════════════ ECharts 公共样式 ════════════════════════ */
+const charts = {}
+function C() {
+  return {
+    s: [1, 2, 3, 4, 5, 6, 7, 8].map(i => cssVar('--fui-chart-' + i)),
+    text1: cssVar('--fui-text-1'), text2: cssVar('--fui-text-2'), text3: cssVar('--fui-text-3'),
+    grid: cssVar('--fui-stroke-subtle'), axis: cssVar('--fui-stroke-2'), surface: cssVar('--fui-neutral-bg-1'),
+    warn: cssVar('--fui-warning-fg'), danger: cssVar('--fui-danger-fg'), font: cssVar('--fui-font-number') || 'sans-serif',
+  }
+}
+function base(c) {
+  return {
+    animationDuration: 300,
+    textStyle: { fontFamily: c.font, color: c.text2, fontSize: 12 },
+    tooltip: {
+      trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: c.text3, type: 'dashed' } },
+      backgroundColor: c.surface, borderColor: c.axis, borderWidth: 1, padding: [8, 12],
+      textStyle: { color: c.text1, fontSize: 12 }, extraCssText: 'box-shadow: var(--fui-shadow-flyout); border-radius: 4px;',
+    },
+    grid: { left: 12, right: 16, top: 24, bottom: 8, containLabel: true },
+  }
+}
+const axisX = (c, data, extra = {}) => ({ type: 'category', data, axisLine: { lineStyle: { color: c.axis } }, axisTick: { show: false }, axisLabel: { color: c.text3, fontSize: 11 }, ...extra })
+const axisY = (c, fmt, extra = {}) => ({ type: 'value', splitLine: { lineStyle: { color: c.grid } }, axisLabel: { color: c.text3, fontSize: 11, formatter: fmt }, ...extra })
+function chart(id, option) {
+  const el = $(id)
+  if (!el || el.offsetParent === null) return
+  if (!charts[id]) charts[id] = echarts.init(el, null, { renderer: 'svg' })
+  charts[id].setOption(option, true)
+  charts[id].resize()
+}
+const tipRow = (color, name, val) => `<div style="display:flex;align-items:center;gap:8px;line-height:20px"><span style="width:8px;height:8px;border-radius:2px;background:${color}"></span><span style="flex:1">${name}</span><b style="font-weight:600">${val}</b></div>`
+
+/* ════════════════════════ 总览数据源 ════════════════════════
+   正式版：新系统上线日之前的日期取 lk361 导入的按天汇总，之后取新系统单据。
+   原型：有 lk361 导出就全部用它（门店到 10-11 都还在 lk361 开单），没有就退回模拟数据。 */
+const LK = window.LK361 || null
+const LK_ROWS = LK ? LK.daily : []
+const LK_MAP = new Map(LK_ROWS.map(r => [r[0], r]))
+const parseD = s => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10))
+function shiftYear(ds, n) { let md = ds.slice(4); if (md === '-02-29') md = '-02-28'; return (+ds.slice(0, 4) + n) + md }
+function datesBetween(from, to) { const out = [], d = parseD(from), e = parseD(to); while (d <= e) { out.push(fmtD(d)); d.setDate(d.getDate() + 1) } return out }
+function ovSummary(from, to) {
+  if (!LK) {
+    const a = dayIndex(parseD(from)), b = dayIndex(parseD(to))
+    return b < 0 ? { amount: 0, gross: 0, margin: 0, orders: 0, avg: 0, returnRate: 0 } : summary({ from: Math.max(0, a), to: b })
+  }
+  let outAmt = 0, retAmt = 0, outCost = 0, retCost = 0, orders = 0
+  for (const r of LK_ROWS) { if (r[0] < from || r[0] > to) continue; outAmt += r[1]; retAmt += r[2]; outCost += r[3]; retCost += r[4]; orders += r[5] }
+  const amount = outAmt - retAmt, cost = outCost - retCost
+  return { amount, gross: amount - cost, margin: amount ? (amount - cost) / amount : 0, orders, avg: orders ? outAmt / orders : 0, returnRate: outAmt ? retAmt / outAmt : 0 }
+}
+function ovDayAmount(ds) {
+  if (LK) { const r = LK_MAP.get(ds); return r ? r[1] - r[2] : 0 }
+  const i = dayIndex(parseD(ds))
+  return lines.filter(l => l.d === i).reduce((s, l) => s + l.amount, 0)
+}
+function ovTop(from, to) {
+  if (!LK) return byGoods({ from: dayIndex(parseD(from)), to: dayIndex(parseD(to)) }).map(x => ({ code: x.g.code, spec: x.g.spec, amount: x.amount, qty: x.qty, margin: x.margin }))
+  const m = new Map()
+  for (const [d, code, spec, amt, qty] of LK.goods) {
+    if (d < from || d > to) continue
+    const k = code + '|' + spec, x = m.get(k) || { code, spec, amount: 0, qty: 0, margin: null }
+    x.amount += amt; x.qty += qty; m.set(k, x)
+  }
+  return [...m.values()].sort((a, b) => b.amount - a.amount)
+}
+function ovMonthly(year) {
+  const cut = LK ? LK.through : dayStr(DAYS - 1)
+  return Array.from({ length: 12 }, (_, m) => {
+    const from = `${year}-${String(m + 1).padStart(2, '0')}-01`
+    if (from > cut) return null
+    const to = fmtD(new Date(year, m + 1, 0))
+    return Math.round(ovSummary(from, to < cut ? to : cut).amount)
+  })
+}
+
+/* ════════════════════════ 渲染：总览 ════════════════════════ */
+function delta(cur, prev, goodWhenUp = true, isRate = false) {
+  if (!prev) return '<span class="flat">上期无数据</span>'
+  const diff = isRate ? cur - prev : cur / prev - 1
+  if (Math.abs(diff) < 0.0005) return '<span class="flat">— 持平</span>'
+  const up = diff > 0
+  const cls = up === goodWhenUp ? (up ? 'up-good' : 'down-good') : (up ? 'up-bad' : 'down-bad')
+  const txt = isRate ? `${(Math.abs(diff) * 100).toFixed(1)} 个点` : pct(Math.abs(diff))
+  return `<span class="${cls}">${up ? '▲' : '▼'} ${txt}</span>`
+}
+function ovRanges() {
+  const r = periodRange(state.period)
+  const from = dayStr(r.from), to = dayStr(r.to)
+  return { r, from, to, pFrom: dayStr(r.prev.from), pTo: dayStr(r.prev.to), yFrom: shiftYear(from, -1), yTo: shiftYear(to, -1) }
+}
+function renderKpis() {
+  const o = ovRanges(), s = ovSummary(o.from, o.to), p = ovSummary(o.pFrom, o.pTo), y = ovSummary(o.yFrom, o.yTo)
+  const lock = (name) => `<div class="kpi locked" title="需要「查看成本」权限"><div class="kpi-l">${name} <span class="lock-ico">🔒</span></div><div class="kpi-v">无权限查看</div><div class="kpi-d">需要「查看成本」权限</div><div class="kpi-d">&nbsp;</div></div>`
+  const tile = (name, v, dp, dy, title = '') => `<div class="kpi" onclick="switchView('v-sales')" title="${title}"><div class="kpi-l">${name}</div><div class="kpi-v">${v}</div><div class="kpi-d">环比 ${dp}</div><div class="kpi-d">同比 ${dy}</div></div>`
+  $('kpis').innerHTML = [
+    tile('净销售额', yuanShort(s.amount), delta(s.amount, p.amount), delta(s.amount, y.amount), '已过账出库 − 退货 − 红冲，含单据费用'),
+    canCost() ? tile('毛利额', yuanShort(s.gross), delta(s.gross, p.gross), delta(s.gross, y.gross)) : lock('毛利额'),
+    canCost() ? tile('毛利率', pct(s.margin), delta(s.margin, p.margin, true, true), delta(s.margin, y.margin, true, true) + (LK ? ' <span class="flat" title="lk361 时期按 lk361 自己的成本价计算，和新系统入库成本口径不完全相同">· lk361 口径</span>' : '')) : lock('毛利率'),
+    tile('出库单数', intf(s.orders) + '<small>单</small>', delta(s.orders, p.orders), delta(s.orders, y.orders)),
+    tile('客单价', yuan(s.avg), delta(s.avg, p.avg), delta(s.avg, y.avg)),
+    tile('退货率', pct(s.returnRate), delta(s.returnRate, p.returnRate, false, true), delta(s.returnRate, y.returnRate, false, true)),
+  ].join('')
+}
+/* 总览趋势：本期每日柱 + 去年同期折线（同一单位、同一根轴）；超过 31 天按 7 天一组 */
+function overviewTrendOption() {
+  const c = C(), o = ovRanges()
+  const cur = datesBetween(o.from, o.to), ly = cur.map(d => shiftYear(d, -1))
+  const step = cur.length > 31 ? 7 : 1
+  const labels = [], a = [], b = []
+  for (let i = 0; i < cur.length; i += step) {
+    const seg = cur.slice(i, i + step), segY = ly.slice(i, i + step)
+    labels.push(step === 1 ? seg[0].slice(5) : seg[0].slice(5) + ' 起')
+    a.push(Math.round(seg.reduce((s, d) => s + ovDayAmount(d), 0)))
+    b.push(Math.round(segY.reduce((s, d) => s + ovDayAmount(d), 0)))
+  }
+  const hasLy = b.some(v => v !== 0)
+  const opt = base(c)
+  opt.grid = { left: 12, right: 56, top: 32, bottom: 8, containLabel: true }
+  opt.legend = { top: 0, right: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 4, textStyle: { color: c.text2, fontSize: 11 } }
+  opt.xAxis = axisX(c, labels)
+  opt.yAxis = axisY(c, v => v >= 10000 ? v / 10000 + '万' : v)
+  opt.tooltip.formatter = ps => {
+    const i = ps[0].dataIndex
+    return `<div style="margin-bottom:4px;color:${c.text3}">${labels[i]}${step > 1 ? '（7 天）' : ''}</div>` + tipRow(c.s[0], '本期', yuan(a[i])) +
+      (hasLy ? tipRow(c.s[1], '去年同期', yuan(b[i])) + `<div style="margin-top:4px;color:${c.text3}">同比 ${b[i] ? (a[i] >= b[i] ? '+' : '') + pct(a[i] / b[i] - 1) : '—'}</div>` : '')
+  }
+  opt.series = [{ type: 'bar', name: '本期', data: a, barMaxWidth: 18, itemStyle: { color: c.s[0], borderRadius: [4, 4, 0, 0] } }]
+  if (hasLy) opt.series.push({ type: 'line', name: '去年同期', data: b, showSymbol: false, symbolSize: 8, lineStyle: { width: 2, color: c.s[1] }, itemStyle: { color: c.s[1] }, endLabel: { show: true, color: c.text2, fontSize: 11, formatter: '去年' } })
+  return opt
+}
+function renderYoy() {
+  if (!LK) {
+    $('yoySrc').textContent = '没有往年数据'
+    $('chYoy').innerHTML = '<div class="locked-box" style="padding-top:110px"><strong>没有找到 lk361 汇总</strong>运行 .tmp/analytics-demo/export-lk361.mjs 后刷新</div>'
+    $('yoyTable').innerHTML = ''
+    return
+  }
+  const c = C(), thisYear = +LK.through.slice(0, 4), cutMD = LK.through.slice(4)
+  $('yoySrc').textContent = `lk361 存档 · 至 ${LK.through}`
+  $('yoySub').textContent = `每月净销售额，今年与前两年对比；今年 ${+cutMD.slice(1, 3)} 月只到 ${+cutMD.slice(4)} 日`
+  const years = [thisYear, thisYear - 1, thisYear - 2]
+  const months = Array.from({ length: 12 }, (_, i) => (i + 1) + '月')
+  const opt = base(c)
+  opt.grid = { left: 12, right: 48, top: 32, bottom: 8, containLabel: true }
+  opt.legend = { top: 0, right: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 4, textStyle: { color: c.text2, fontSize: 11 } }
+  opt.xAxis = axisX(c, months)
+  opt.yAxis = axisY(c, v => v >= 10000 ? v / 10000 + '万' : v)
+  opt.tooltip.formatter = ps => `<div style="margin-bottom:4px;color:${c.text3}">${months[ps[0].dataIndex]}</div>` + ps.filter(p => p.value != null).map(p => tipRow(p.color, p.seriesName, yuan(p.value))).join('')
+  opt.series = years.map((y, i) => ({
+    type: 'line', name: y + ' 年', data: ovMonthly(y), showSymbol: false, symbolSize: 8,
+    lineStyle: { width: 2, color: c.s[i] }, itemStyle: { color: c.s[i] },
+    endLabel: { show: true, color: c.text2, fontSize: 11, formatter: String(y) },
+  }))
+  // 今年最后一个月没过完：那一段改成虚线，免得看成「断崖下跌」
+  const curData = opt.series[0].data, last = curData.findLastIndex(v => v != null)
+  if (last > 0) {
+    opt.series[0].data = curData.map((v, i) => i < last ? v : null)
+    opt.series.push({
+      type: 'line', name: thisYear + ' 年', data: curData.map((v, i) => i >= last - 1 && i <= last ? v : null), showSymbol: true, symbol: 'circle', symbolSize: 8,
+      lineStyle: { width: 2, type: 'dashed', color: c.s[0] }, itemStyle: { color: c.s[0] },
+      label: { show: true, position: 'bottom', color: c.text3, fontSize: 11, formatter: p => p.dataIndex === last ? `${last + 1}月至 ${+cutMD.slice(4)} 日` : '' },
+      tooltip: { show: false },
+    })
+  }
+  opt.legend.data = years.map(y => y + ' 年')
+  opt.tooltip.formatter = ps => `<div style="margin-bottom:4px;color:${c.text3}">${months[ps[0].dataIndex]}</div>` +
+    [...new Map(ps.filter(p => p.value != null).map(p => [p.seriesName, p])).values()].map(p => tipRow(p.color, p.seriesName + (p.seriesIndex === 3 && p.dataIndex === last ? '（未完）' : ''), yuan(p.value))).join('')
+  chart('chYoy', opt)
+
+  const rows = []
+  for (let y = thisYear; y >= 2019; y--) {
+    const ytd = ovSummary(`${y}-01-01`, `${y}${cutMD}`), prev = ovSummary(`${y - 1}-01-01`, `${y - 1}${cutMD}`)
+    rows.push({ y, ytd, prev, full: y === thisYear ? null : ovSummary(`${y}-01-01`, `${y}-12-31`) })
+  }
+  $('yoyTable').innerHTML = `<thead><tr><th>年份</th><th class="num">1/1–${cutMD.slice(1).replace('-', '/')}</th><th class="num">同比</th>${canCost() ? '<th class="num">毛利率</th>' : ''}<th class="num">单数</th><th class="num">全年</th></tr></thead><tbody>` +
+    rows.map(x => `<tr><td class="strong">${x.y}</td><td class="num">${yuanShort(x.ytd.amount)}</td><td class="num">${x.y === 2019 ? '<span class="flat">—</span>' : delta(x.ytd.amount, x.prev.amount)}</td>${canCost() ? `<td class="num">${pct(x.ytd.margin)}</td>` : ''}<td class="num">${intf(x.ytd.orders)}</td><td class="num muted">${x.full ? yuanShort(x.full.amount) : '进行中'}</td></tr>`).join('') + '</tbody>' +
+    (canCost() ? '<caption style="caption-side:bottom;text-align:left;padding:8px 12px" class="foot-note">lk361 时期的毛利率按 lk361 自己的成本价计算，和新系统的入库成本口径不完全相同，同比仅供参考。</caption>' : '')
+}
+function dailySeries(r, gran) {
+  const buckets = new Map()
+  const key = d => {
+    const ds = dayStr(d)
+    if (gran === 'month') return ds.slice(0, 7)
+    if (gran === 'week') { const wStart = d - ((new Date(DAY0.getTime() + d * 86400000).getDay() + 6) % 7); return dayStr(Math.max(wStart, r.from)).slice(5) + ' 周' }
+    return ds.slice(5)
+  }
+  for (let d = r.from; d <= r.to; d++) if (!buckets.has(key(d))) buckets.set(key(d), { amount: 0, costedAmt: 0, cost: 0 })
+  for (const l of lines.filter(inR(r))) {
+    const b = buckets.get(key(l.d))
+    b.amount += l.amount
+    if (!l.costMissing) { b.costedAmt += l.amount; b.cost += l.cost }
+  }
+  const labels = [...buckets.keys()]
+  return { labels, amount: labels.map(k => Math.round(buckets.get(k).amount)), margin: labels.map(k => { const b = buckets.get(k); return b.costedAmt > 0 ? +((b.costedAmt - b.cost) / b.costedAmt * 100).toFixed(1) : null }) }
+}
+function trendOption(r, gran, withMargin) {
+  const c = C(), s = dailySeries(r, gran)
+  const o = base(c)
+  const twoGrids = withMargin && canCost()
+  o.grid = twoGrids ? [{ left: 12, right: 16, top: 16, height: '52%', containLabel: true }, { left: 12, right: 16, top: '70%', bottom: 8, containLabel: true }] : o.grid
+  o.xAxis = twoGrids ? [axisX(c, s.labels, { gridIndex: 0, axisLabel: { show: false } }), axisX(c, s.labels, { gridIndex: 1 })] : axisX(c, s.labels)
+  o.yAxis = twoGrids ? [axisY(c, v => v >= 10000 ? v / 10000 + '万' : v, { gridIndex: 0 }), axisY(c, '{value}%', { gridIndex: 1, splitNumber: 2, scale: true })] : axisY(c, v => v >= 10000 ? v / 10000 + '万' : v)
+  o.axisPointer = { link: [{ xAxisIndex: 'all' }] }
+  o.tooltip.formatter = ps => {
+    const i = ps[0].dataIndex
+    return `<div style="margin-bottom:4px;color:${c.text3}">${s.labels[i]}</div>` + tipRow(c.s[0], '净销售额', yuan(s.amount[i])) + (twoGrids ? tipRow(c.s[1], '毛利率', s.margin[i] == null ? '—' : s.margin[i] + '%') : '')
+  }
+  o.series = [{ type: 'bar', name: '净销售额', data: s.amount, barMaxWidth: 18, itemStyle: { color: c.s[0], borderRadius: [4, 4, 0, 0] } }]
+  if (twoGrids) o.series.push({ type: 'line', name: '毛利率', xAxisIndex: 1, yAxisIndex: 1, data: s.margin, showSymbol: false, symbolSize: 8, connectNulls: true, lineStyle: { width: 2, color: c.s[1] }, itemStyle: { color: c.s[1] } })
+  return o
+}
+function renderOverview() {
+  const r = periodRange(state.period)
+  $('trendSub').textContent = `净销售额（出库 − 退货 − 红冲，含单据费用）· ${r.label}${r.to - r.from > 31 ? ' · 每 7 天一组' : ' · 每日'}，折线为去年同期`
+  chart('chTrend', overviewTrendOption())
+  const ov = ovRanges()
+  const top = ovTop(ov.from, ov.to).slice(0, 10).reverse(), c = C()
+  $('topSub').textContent = '按净销售额' + (LK ? ' · lk361 存档' : '')
+  const o = base(c)
+  o.grid = { left: 12, right: 64, top: 8, bottom: 8, containLabel: true }
+  o.tooltip = { ...o.tooltip, trigger: 'item', formatter: p => { const x = top[p.dataIndex]; return `<div style="margin-bottom:4px">${x.code} · ${x.spec}</div>` + tipRow(c.s[0], '净销售额', yuan(x.amount)) + tipRow(c.text3, '数量', intf(x.qty)) + (canCost() && x.margin != null ? tipRow(c.text3, '毛利率', pct(x.margin)) : '') } }
+  o.xAxis = axisY(c, v => v >= 10000 ? v / 10000 + '万' : v, { splitNumber: 3 })
+  o.yAxis = axisX(c, top.map(x => x.code.length > 14 ? x.code.slice(0, 14) + '…' : x.code), { axisLabel: { color: c.text2, fontSize: 11 } })
+  o.series = [{ type: 'bar', data: top.map(x => Math.round(x.amount)), barMaxWidth: 14, itemStyle: { color: c.s[0], borderRadius: [0, 4, 4, 0] }, label: { show: true, position: 'right', color: c.text2, fontSize: 11, formatter: p => yuanShort(p.value) } }]
+  chart('chTopGoods', o)
+  renderYoy()
+  $('insSimTag').style.display = LK ? '' : 'none'
+  const ins = insights(r)
+  $('insightsMini').innerHTML = insightHtml(ins)
+  $('insightsFull').innerHTML = insightHtml(ins)
+  renderBrief(ins)
+}
+function insightHtml(ins) {
+  if (!ins.length) return '<div class="locked-box"><strong>这段时间没什么异常</strong>规则都没触发</div>'
+  return ins.map(x => `<div class="ins"><span class="ins-ico ${x.lv}">${x.ico}</span><div><div class="ins-t">${x.title}</div><div class="ins-d">${x.detail}</div><div class="ins-m">${x.tags.map(t => `<span class="tag">${t}</span>`).join('')}</div></div></div>`).join('')
+}
+
+/* ════════════════════════ 渲染：销售分析 ════════════════════════ */
+function renderSales() {
+  const r = periodRange(state.period), c = C()
+  document.querySelectorAll('.cost-only').forEach(e => e.style.display = canCost() ? '' : 'none')
+  chart('chTrend2', trendOption(r, state.gran, true))
+
+  // ABC：累计占比曲线（不画双轴），A/B 分界用参考线
+  const g = byGoods(r).filter(x => x.amount > 0), total = g.reduce((s, x) => s + x.amount, 0)
+  let acc = 0
+  const cum = g.map(x => { acc += x.amount; return +(acc / total * 100).toFixed(1) })
+  const cls = cum.map((v, i) => (i === 0 || cum[i - 1] < 70) ? 'A' : (cum[i - 1] < 90 ? 'B' : 'C'))
+  const o = base(c)
+  o.grid = { left: 12, right: 24, top: 24, bottom: 8, containLabel: true }
+  o.xAxis = axisX(c, g.map((x, i) => '第 ' + (i + 1)), { axisLabel: { color: c.text3, fontSize: 11, interval: Math.ceil(g.length / 8) } })
+  o.yAxis = axisY(c, '{value}%', { max: 100 })
+  o.tooltip.formatter = ps => { const i = ps[0].dataIndex; return `<div style="margin-bottom:4px">第 ${i + 1} 名 · ${g[i].g.code}（${cls[i]} 类）</div>` + tipRow(c.s[0], '累计占比', cum[i] + '%') + tipRow(c.text3, '本编号', yuan(g[i].amount)) }
+  o.series = [{
+    type: 'line', data: cum, showSymbol: false, symbolSize: 8, lineStyle: { width: 2, color: c.s[0] }, itemStyle: { color: c.s[0] },
+    markLine: { silent: true, symbol: 'none', lineStyle: { color: c.text3, type: 'dashed' }, label: { position: 'insideStartTop', color: c.text3, fontSize: 11, formatter: p => p.value === 70 ? 'A / B 分界 70%' : 'B / C 分界 90%' }, data: [{ yAxis: 70 }, { yAxis: 90 }] },
+  }]
+  chart('chAbc', o)
+  const grp = ['A', 'B', 'C'].map(k => { const xs = g.filter((_, i) => cls[i] === k); return { k, n: xs.length, amt: xs.reduce((s, x) => s + x.amount, 0), qty: xs.reduce((s, x) => s + x.qty, 0) } })
+  $('abcTable').innerHTML = `<thead><tr><th>分级</th><th class="num">编号数</th><th class="num">占编号</th><th class="num">销售额</th><th class="num">占销售额</th><th>建议</th></tr></thead><tbody>` +
+    grp.map(x => `<tr><td class="strong">${x.k} 类</td><td class="num">${x.n}</td><td class="num">${pct(x.n / g.length, 0)}</td><td class="num">${yuan(x.amt)}</td><td class="num">${pct(x.amt / total, 0)}</td><td class="muted">${{ A: '保证不断货，重点盯结存', B: '正常补货', C: '少备货，考虑清理' }[x.k]}</td></tr>`).join('') + '</tbody>'
+
+  // 规格结构：横向条形，前 7 + 其他
+  const specMap = new Map()
+  for (const x of g) specMap.set(x.g.spec, (specMap.get(x.g.spec) || 0) + x.amount)
+  let specs = [...specMap.entries()].sort((a, b) => b[1] - a[1])
+  if (specs.length > 7) specs = [...specs.slice(0, 7), ['其他', specs.slice(7).reduce((s, x) => s + x[1], 0)]]
+  specs.reverse()
+  const o2 = base(c)
+  o2.grid = { left: 12, right: 56, top: 8, bottom: 8, containLabel: true }
+  o2.tooltip = { ...o2.tooltip, trigger: 'item', formatter: p => tipRow(c.s[0], specs[p.dataIndex][0], yuan(specs[p.dataIndex][1]) + ' · ' + pct(specs[p.dataIndex][1] / total)) }
+  o2.xAxis = axisY(c, v => v >= 10000 ? v / 10000 + '万' : v, { splitNumber: 3 })
+  o2.yAxis = axisX(c, specs.map(x => x[0]), { axisLabel: { color: c.text2, fontSize: 11 } })
+  o2.series = [{ type: 'bar', data: specs.map(x => Math.round(x[1])), barMaxWidth: 14, itemStyle: { color: c.s[0], borderRadius: [0, 4, 4, 0] }, label: { show: true, position: 'right', color: c.text2, fontSize: 11, formatter: p => pct(p.value / total, 0) } }]
+  chart('chSpec', o2)
+
+  const all = byCustomer(r).filter(x => x.orderCount > 0 || x.sleeping)
+  const cs = all.filter(x => !state.custType || x.c.type === state.custType).slice(0, 30)
+  const maxAmt = Math.max(...cs.map(x => x.amount), 1)
+  const typeAmt = cs.reduce((a, x) => a + x.amount, 0), allAmt = all.reduce((a, x) => a + x.amount, 0)
+  $('custSub').textContent = state.custType
+    ? `${CUST_TYPE_LABEL[state.custType]} ${cs.length} 位，净销售额 ${yuan(typeAmt)}，占有名客户的 ${pct(allAmt ? typeAmt / allAmt : 0, 0)}；沉睡 = 以前常来、近 30 天没下单`
+    : '沉睡 = 以前常来、近 30 天没下单；散客不进排行'
+  $('custTable').innerHTML = `<thead><tr><th>客户</th><th>类型</th><th class="num">单数</th><th>净销售额</th>${canCost() ? '<th class="num">毛利率</th>' : ''}<th class="num">最近下单</th><th></th></tr></thead><tbody>` +
+    (cs.map(x => `<tr class="click" onclick="toast('正式版：打开销售台账，按客户「${x.c.name}」筛选')"><td class="strong">${x.c.name}</td><td class="muted">${CUST_TYPE_LABEL[x.c.type]}</td><td class="num">${x.orderCount}</td><td class="num" style="text-align:left"><span class="inbar"><i style="width:${Math.max(0, x.amount / maxAmt * 100)}%"></i></span>${yuan(x.amount)}</td>${canCost() ? `<td class="num">${x.margin == null ? '—' : pct(x.margin)}</td>` : ''}<td class="num muted">${dayStr(x.last)}</td><td>${x.sleeping ? '<span class="tag warn">沉睡</span>' : ''}</td></tr>`).join('') || `<tr><td colspan="7" class="muted">这段时间没有${CUST_TYPE_LABEL[state.custType] || '客户'}下单</td></tr>`) + '</tbody>'
+}
+/* ════════════════════════ 渲染：库存健康 ════════════════════════ */
+function renderStock() {
+  const st = stockStats(), c = C()
+  $('stockCount').textContent = st.low.length || ''
+  const lock = `<div class="kpi locked"><div class="kpi-l">库存金额 <span class="lock-ico">🔒</span></div><div class="kpi-v">无权限查看</div><div class="kpi-d">需要「查看成本」权限</div></div>`
+  $('stockKpis').innerHTML = [
+    `<div class="kpi"><div class="kpi-l">结存数量</div><div class="kpi-v">${intf(st.totalQty)}<small>片</small></div><div class="kpi-d">${st.rows.length} 个编号色号</div></div>`,
+    canCost() ? `<div class="kpi"><div class="kpi-l">库存金额</div><div class="kpi-v">${yuanShort(st.value)}</div><div class="kpi-d">${st.missingCost ? `<span class="up-bad">${st.missingCost} 个色号缺成本，未计入</span>` : '按入库加权成本'}</div></div>` : lock,
+    `<div class="kpi"><div class="kpi-l">周转天数</div><div class="kpi-v">${st.turnover.toFixed(0)}<small>天</small></div><div class="kpi-d">结存 ÷ 近 30 天日均出库</div></div>`,
+    `<div class="kpi" onclick="document.getElementById('lowTable').scrollIntoView({block:'center'})"><div class="kpi-l">缺货风险</div><div class="kpi-v" style="color:var(--fui-danger-fg)">${st.low.length}<small>个色号</small></div><div class="kpi-d">可售不足 7 天</div></div>`,
+    `<div class="kpi" onclick="document.getElementById('staleTable').scrollIntoView({block:'center'})"><div class="kpi-l">呆滞</div><div class="kpi-v" style="color:var(--fui-warning-fg)">${st.stale.length}<small>个色号</small></div><div class="kpi-d">60 天以上没出库</div></div>`,
+  ].join('')
+
+  // 库龄：单系列，按数量（有成本权限时可切金额，这里简化为数量）
+  const buckets = [['0–30 天', 0, 30], ['31–60 天', 31, 60], ['61–90 天', 61, 90], ['90 天以上', 91, 99999]]
+  // 编号的库龄 = 它所有色号里最近一次出库距今（有一个色号还在卖，编号就不算老）
+  const perGoods = new Map()
+  for (const r of st.rows) {
+    const x = perGoods.get(r.g) || { idle: 99999, qty: 0 }
+    x.idle = Math.min(x.idle, r.idle); x.qty += r.qty; perGoods.set(r.g, x)
+  }
+  const gl = [...perGoods.values()]
+  const ageN = buckets.map(b => gl.filter(x => x.idle >= b[1] && x.idle <= b[2]))
+  const o = base(c)
+  o.tooltip = { ...o.tooltip, trigger: 'item', formatter: p => { const xs = ageN[p.dataIndex]; return tipRow(c.s[0], buckets[p.dataIndex][0], `${xs.length} 个编号 · ${pct(xs.length / gl.length, 0)}`) + tipRow(c.text3, '结存合计', intf(xs.reduce((a, x) => a + x.qty, 0)) + ' 片') } }
+  o.xAxis = axisX(c, buckets.map(b => b[0]))
+  o.yAxis = axisY(c, v => intf(v), { minInterval: 1 })
+  o.series = [{ type: 'bar', data: ageN.map(xs => xs.length), barMaxWidth: 40, itemStyle: { color: p => p.dataIndex >= 2 ? c.warn : c.s[0], borderRadius: [4, 4, 0, 0] }, label: { show: true, position: 'top', color: c.text2, fontSize: 11, formatter: p => p.value + ' 个' } }]
+  chart('chAge', o)
+
+  // 出入库：两条线，同一单位同一轴；直接标注 + 图例
+  const weeks = Math.ceil(DAYS / 7)
+  const wl = [], win = [], wout = []
+  for (let w = Math.max(0, weeks - 13); w < weeks; w++) {
+    wl.push(dayStr(w * 7).slice(5))
+    win.push(weeksIn[w]); wout.push(Math.round(lines.filter(l => Math.floor(l.d / 7) === w).reduce((s, l) => s + l.qty, 0)))
+  }
+  const o2 = base(c)
+  o2.grid = { left: 12, right: 40, top: 32, bottom: 8, containLabel: true }
+  o2.legend = { top: 0, right: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 4, textStyle: { color: c.text2, fontSize: 11 } }
+  o2.xAxis = axisX(c, wl)
+  o2.yAxis = axisY(c, v => intf(v))
+  o2.tooltip.formatter = ps => `<div style="margin-bottom:4px;color:${c.text3}">${wl[ps[0].dataIndex]} 那周</div>` + ps.map(p => tipRow(p.color, p.seriesName, intf(p.value) + ' 片')).join('')
+  const endLabel = { show: true, color: c.text2, fontSize: 11, formatter: p => p.seriesName }
+  o2.series = [
+    { type: 'line', name: '入库', data: win, showSymbol: false, symbolSize: 8, lineStyle: { width: 2, color: c.s[0] }, itemStyle: { color: c.s[0] }, endLabel },
+    { type: 'line', name: '出库', data: wout, showSymbol: false, symbolSize: 8, lineStyle: { width: 2, color: c.s[1] }, itemStyle: { color: c.s[1] }, endLabel },
+  ]
+  chart('chFlow', o2)
+
+  const row = x => `<td class="strong">${x.g.code}</td><td class="muted">${x.g.spec}</td><td><span class="tag brand">${x.color}</span></td>`
+  $('lowTable').innerHTML = `<thead><tr><th>编号</th><th>规格</th><th>色号</th><th class="num">结存</th><th class="num">日均出库</th><th class="num">可售天数</th></tr></thead><tbody>` +
+    (st.low.map(x => `<tr class="click" onclick="toast('正式版：打开库存台账 ${x.g.code}')">${row(x)}<td class="num">${intf(x.qty)}</td><td class="num">${x.daily.toFixed(1)}</td><td class="num ${x.cover < 3 ? 'up-bad' : ''}">${x.cover.toFixed(1)} 天</td></tr>`).join('') || '<tr><td colspan="6" class="muted">没有</td></tr>') + '</tbody>'
+  const staleShown = st.stale.filter(x => x.qty > state.staleMin)
+  $('staleSub').textContent = `60 天以上没有出库（阈值沿用库存预警规则）· 显示 ${staleShown.length} / 共 ${st.stale.length} 个色号`
+  $('staleTable').innerHTML = `<thead><tr><th>编号</th><th>规格</th><th>色号</th><th class="num">结存</th>${canCost() ? '<th class="num">占用金额</th>' : ''}<th class="num">没出库</th></tr></thead><tbody>` +
+    (staleShown.map(x => `<tr class="click" onclick="toast('正式版：打开库存台账 ${x.g.code}')">${row(x)}<td class="num">${intf(x.qty)}</td>${canCost() ? `<td class="num">${x.unitCost ? yuan(x.value) : '<span class="muted">缺成本</span>'}</td>` : ''}<td class="num">${x.idle >= 999 ? '从未出库' : x.idle + ' 天'}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">没有</td></tr>') + '</tbody>'
+  $('remnantTable').innerHTML = `<thead><tr><th>编号</th><th>规格</th><th>零头色号</th><th class="num">结存</th><th>同编号在售色号</th><th class="num">最后出库</th></tr></thead><tbody>` +
+    (st.remnants.map(x => `<tr>${row(x)}<td class="num">${x.qty}</td><td>${st.rows.filter(o => o.g === x.g && o !== x && o.qty >= 5).map(o => `<span class="tag">${o.color} · ${intf(o.qty)}</span>`).join(' ')}</td><td class="num muted">${x.lastOut < 0 ? '—' : dayStr(x.lastOut)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">没有</td></tr>') + '</tbody>'
+}
+
+/* ════════════════════════ AI：简报 ════════════════════════ */
+function payloadFor(r, ins) {
+  const ov = ovRanges(), s = ovSummary(ov.from, ov.to), p = ovSummary(ov.pFrom, ov.pTo), y = ovSummary(ov.yFrom, ov.yTo), st = stockStats()
+  const k = { 净销售额: Math.round(s.amount), 上期净销售额: Math.round(p.amount), 去年同期净销售额: Math.round(y.amount), 出库单数: s.orders, 去年同期出库单数: y.orders, 客单价: Math.round(s.avg), 退货率: +(s.returnRate * 100).toFixed(1) }
+  if (canCost() && $('cfgCost').checked) Object.assign(k, { 毛利率: +(s.margin * 100).toFixed(1), 上期毛利率: +(p.margin * 100).toFixed(1), 去年同期毛利率: +(y.margin * 100).toFixed(1) })
+  return {
+    门店: '渝北店', 期间: `${ov.from} ~ ${ov.to}`, 对比期间: `${ov.pFrom} ~ ${ov.pTo}`, 去年同期: `${ov.yFrom} ~ ${ov.yTo}`,
+    指标: k,
+    畅销编号: byGoods(r).slice(0, 5).map(x => ({ 编号: x.g.code, 规格: x.g.spec, 数量: Math.round(x.qty), 销售额: Math.round(x.amount) })),
+    库存: { 结存片数: Math.round(st.totalQty), 周转天数: Math.round(st.turnover), 缺货风险色号数: st.low.length, 呆滞色号数: st.stale.length },
+    规则洞察: ins.map(x => x.names ? x.anon : `${x.title}。${x.detail}`),
+    说明: '客户名称未发送（设置里关闭）；不含电话、地址、单据明细。',
+  }
+}
+function renderBrief(ins) {
+  const r = periodRange(state.period), st = stockStats()
+  const ov = ovRanges(), s = ovSummary(ov.from, ov.to), p = ovSummary(ov.pFrom, ov.pTo), y = ovSummary(ov.yFrom, ov.yTo)
+  const meta = state.ai === 'on'
+    ? `<span class="tag ok">AI 生成</span><span>deepseek-chat · 今天首次登录时生成 08:12</span>`
+    : `<span class="tag">规则模板</span><span>AI 未配置，用模板拼的。<button class="link" onclick="document.querySelector('[data-screen=s-config]').click()">去配置 →</button></span>`
+  $('briefSub').innerHTML = $('briefSub2').innerHTML = `<span class="ai-meta">${meta}</span>`
+  const chg = (a, b) => b ? `${a >= b ? '多' : '少'} ${pct(Math.abs(a / b - 1))}` : '无可比数据'
+  const lead = state.ai === 'on'
+    ? `${r.label}净销售额 ${yuanShort(s.amount)}，比上期${chg(s.amount, p.amount)}，比去年同期${chg(s.amount, y.amount)}${canCost() ? `；毛利率 ${pct(s.margin)}，${s.margin < y.margin ? `低于去年同期的 ${pct(y.margin)}` : `不低于去年同期（${pct(y.margin)}）`}` : ''}。`
+    : `${r.label}净销售额 ${yuanShort(s.amount)}（上期 ${yuanShort(p.amount)}，去年同期 ${yuanShort(y.amount)}）${canCost() ? `，毛利率 ${pct(s.margin)}（去年同期 ${pct(y.margin)}）` : ''}。`
+  const focus = ins.slice(0, 3).map(x => `<li>${x.title}${state.ai === 'on' ? '——' + x.detail : ''}</li>`).join('')
+  const todo = state.ai === 'on'
+    ? [st.low.length ? `今天先给 ${st.low.slice(0, 2).map(x => x.g.code).join('、')} 下补货单，按现在的走量撑不过一周。` : '',
+       canCost() && s.margin < p.margin ? '手改价低于参考价 10% 以上的，开单时加一道确认（或者把常改的客户调到合适的价位档）。' : '',
+       st.stale.length ? `呆滞的 ${st.stale.length} 个色号挑结存最多的几个做清仓价，或者问供货商能不能退。` : '',
+       ins.some(x => x.names) ? '沉睡的几位老客户这周打个电话回访。' : ''].filter(Boolean).map(x => `<li>${x}</li>`).join('')
+    : '<li class="muted">配置 AI 后由模型给出建议；模板只列事实，不写建议。</li>'
+  const html = `<div class="lead">${lead}</div><h4>值得关注${LK ? '（原型里是模拟数据）' : ''}</h4><ul>${focus || '<li>无</li>'}</ul><h4>建议</h4><ul>${todo}</ul>` + (state.ai === 'on' ? '<div class="foot-note">示意文本：正式版由模型根据「发送给模型的数据」撰写，不会出现数据里没有的数字。</div>' : '')
+  $('briefFull').innerHTML = html
+  $('briefMini').innerHTML = `<div class="lead">${lead}</div><h4>值得关注${LK ? '（原型里是模拟数据）' : ''}</h4><ul>${ins.slice(0, 3).map(x => `<li>${x.title}</li>`).join('') || '<li>无</li>'}</ul>`
+  $('payload').textContent = JSON.stringify(payloadFor(r, ins), null, 2)
+}
+
+/* ════════════════════════ AI：问数据（演示工具调用 + 权限拦截） ════════════════════════ */
+const QA = [
+  {
+    q: '上个月哪些编号毛利最低？', cost: true,
+    run() {
+      const r = periodRange('lm')
+      const xs = byGoods(r).filter(x => x.margin != null && x.amount > 2000).sort((a, b) => a.margin - b.margin).slice(0, 5)
+      return {
+        call: `sales.topGoods({ period: "${dayStr(r.from)}~${dayStr(r.to)}", orderBy: "margin", asc: true, minAmount: 2000, limit: 5 })`,
+        table: ['编号', '规格', '销售额', '毛利率'], rows: xs.map(x => [x.g.code, x.g.spec, yuan(x.amount), pct(x.margin)]),
+        text: `上个月毛利率最低的是 ${xs[0].g.code}（${pct(xs[0].margin)}）。这几个编号手改价比较多，建议看看是不是价位档设低了。只统计销售额 2,000 元以上的编号，太小的波动大没意义。`,
+      }
+    },
+  },
+  {
+    q: '哪些货快卖断了？', cost: false,
+    run() {
+      const st = stockStats(), xs = st.low.slice(0, 6)
+      return {
+        call: 'stock.lowCover({ maxDays: 7, limit: 6 })',
+        table: ['编号', '色号', '结存', '还够几天'], rows: xs.map(x => [x.g.code, x.color, intf(x.qty), x.cover.toFixed(1) + ' 天']),
+        text: xs.length ? `有 ${st.low.length} 个色号按近 30 天的走量撑不过一周，最紧的是 ${xs[0].g.code} ${xs[0].color}。` : '没有快卖断的。',
+      }
+    },
+  },
+  {
+    q: '国庆期间销量怎么样？', cost: false,
+    run() {
+      const r = { from: dayIndex(new Date(2026, 9, 1)), to: dayIndex(new Date(2026, 9, 7)) }
+      const pr = { from: r.from - 7, to: r.to - 7 }
+      const s = summary(r), p = summary(pr)
+      return {
+        call: 'sales.netAmount({ period: "2026-10-01~2026-10-07", compare: "previous" })',
+        table: ['期间', '净销售额', '出库单数'], rows: [['10-01 ~ 10-07', yuan(s.amount), s.orders], ['09-24 ~ 09-30', yuan(p.amount), p.orders]],
+        text: `国庆这周净销售额 ${yuanShort(s.amount)}，比前一周${s.amount < p.amount ? '少' : '多'} ${pct(Math.abs(s.amount / p.amount - 1), 0)}，主要是 1–3 号几乎没开单，4 号以后恢复正常。`,
+      }
+    },
+  },
+  {
+    q: '最近谁不来买了？', cost: false,
+    run() {
+      const xs = byCustomer(periodRange('d30')).filter(c => c.sleeping)
+      return {
+        call: 'sales.customerRank({ filter: "sleeping", sleepDays: 30 })',
+        table: ['客户', '累计单数', '最近下单'], rows: xs.map(c => [c.c.name, c.everOrders.size, dayStr(c.last)]),
+        text: xs.length ? `${xs.map(c => c.c.name).join('、')} 以前常来，最近 30 天没下单。客户名只在本机显示，发给模型的是代号。` : '没有。',
+      }
+    },
+  },
+]
+function addMsg(html, who) { const d = document.createElement('div'); d.className = 'msg ' + who; d.innerHTML = html; $('chatLog').appendChild(d); $('chatLog').scrollTop = 1e6 }
+function ask(text) {
+  addMsg(text.replace(/</g, '&lt;'), 'user')
+  if (state.ai !== 'on') { addMsg('AI 还没配置，暂时不能问。规则洞察和看板不受影响。', 'bot'); return }
+  const qa = QA.find(x => x.q === text) || QA.find(x => [...x.q.replace(/[？?]/g, '')].filter(ch => text.includes(ch)).length >= 4)
+  if (!qa) { addMsg('原型只支持下面几个示例问题。正式版里模型会自己挑合适的指标去查。', 'bot'); return }
+  if (qa.cost && !canCost()) {
+    addMsg(`<div class="tool">调用 <b>${qa.run().call.split('(')[0]}</b> → <span class="up-bad">拒绝：需要「查看成本」权限</span></div>这个问题要用到毛利数据，你的账号没有查看成本的权限。可以问我销量、库存相关的问题。`, 'bot')
+    return
+  }
+  const res = qa.run()
+  const tbl = `<table class="t"><thead><tr>${res.table.map((h, i) => `<th class="${i ? 'num' : ''}">${h}</th>`).join('')}</tr></thead><tbody>${res.rows.map(r => `<tr>${r.map((v, i) => `<td class="${i ? 'num' : 'strong'}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+  addMsg(`<div class="tool">调用 <b>${res.call.split('(')[0]}</b>(${res.call.slice(res.call.indexOf('(') + 1, -1)})</div>${tbl}${res.text}`, 'bot')
+}
+function renderChat() {
+  $('chatLog').innerHTML = ''
+  addMsg(state.ai === 'on' ? '你可以问销售、库存方面的问题。我会先查指标，再回答，并告诉你查了什么。' : 'AI 还没配置。配置好后可以在这里直接问数据。', 'bot')
+  $('chatChips').innerHTML = QA.map(x => `<button class="chip">${x.q}${x.cost ? ' 🔒' : ''}</button>`).join('')
+  $('chatChips').querySelectorAll('.chip').forEach((b, i) => b.onclick = () => ask(QA[i].q))
+}
+
+/* ════════════════════════ 设计说明：注册表 ════════════════════════ */
+function renderRegistry() {
+  $('registryTable').innerHTML = `<thead><tr><th>指标编号</th><th>名称</th><th>业务域</th><th>成本权限</th><th>维度</th><th>口径</th><th>点开去</th></tr></thead><tbody>` +
+    REGISTRY.map(x => `<tr><td><code>${x.id}</code></td><td class="strong">${x.name}</td><td>${x.domain}</td><td>${x.cost ? '<span class="tag warn">需要</span>' : ''}</td><td class="muted">${x.dims}</td><td class="muted" style="white-space:normal">${x.desc}</td><td class="muted">${x.drill}</td></tr>`).join('') + '</tbody>'
+}
+
+/* ════════════════════════ AI 配置页 ════════════════════════ */
+const PRESETS = {
+  openai: [['DeepSeek', 'https://api.deepseek.com/v1', 'deepseek-chat'], ['通义千问', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'qwen-plus'], ['Kimi', 'https://api.moonshot.cn/v1', 'moonshot-v1-32k'], ['本地 Ollama', 'http://127.0.0.1:11434/v1', 'qwen2.5:14b'], ['自定义', '', '']],
+  anthropic: [['Claude', 'https://api.anthropic.com', 'claude-sonnet-5-5'], ['自定义', '', '']],
+}
+function fillPresets() {
+  const list = PRESETS[$('cfgProvider').value]
+  $('cfgPreset').innerHTML = list.map((p, i) => `<option value="${i}">${p[0]}</option>`).join('')
+  applyPreset()
+}
+function applyPreset() { const p = PRESETS[$('cfgProvider').value][+$('cfgPreset').value]; $('cfgUrl').value = p[1]; $('cfgModel').value = p[2] }
+$('cfgProvider').onchange = fillPresets
+$('cfgPreset').onchange = applyPreset
+$('cfgTest').onclick = () => {
+  $('cfgTestRes').innerHTML = '<span class="flat">正在连接…</span>'
+  setTimeout(() => {
+    $('cfgTestRes').innerHTML = $('cfgKey').value.trim()
+      ? '<span class="tag ok">连接成功</span> <span class="flat">返回 1.8 秒，模型支持工具调用</span>'
+      : '<span class="tag danger">失败</span> <span class="flat">没填 API Key</span>'
+  }, 700)
+}
+fillPresets()
+
+/* ════════════════════════ 切换 ════════════════════════ */
+function renderAll() {
+  const r = periodRange(state.period)
+  $('rangeText').textContent = `${dayStr(r.from)} ~ ${dayStr(r.to)}`
+  $('compareText').textContent = `环比 ${dayStr(r.prev.from)} ~ ${dayStr(r.prev.to)} · 同比 ${shiftYear(dayStr(r.from), -1)} ~ ${shiftYear(dayStr(r.to), -1)}`
+  $('dataDesc').textContent = LK
+    ? `渝北店 · 总览的销售数据来自 lk361 存档（至 ${LK.through}）· 销售分析 / 库存 / AI 页签和「值得注意」为模拟数据`
+    : '渝北店 · 数据截至 2026-10-12 · 演示数据（模拟 180 天）'
+  renderKpis()
+  renderOverview()
+  renderSales()
+  renderStock()
+}
+function switchView(id) {
+  document.querySelectorAll('#viewTabs .tab').forEach(t => t.classList.toggle('on', t.dataset.view === id))
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === id))
+  $('periodSeg').parentElement.style.display = id === 'v-stock' ? 'none' : ''
+  renderAll()
+  window.scrollTo(0, 0)
+}
+document.querySelectorAll('#viewTabs .tab').forEach(t => t.onclick = () => switchView(t.dataset.view))
+document.querySelectorAll('#periodSeg button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#periodSeg button').forEach(x => x.classList.toggle('on', x === b))
+  state.period = b.dataset.p; renderAll()
+})
+document.querySelectorAll('#granSeg button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#granSeg button').forEach(x => x.classList.toggle('on', x === b))
+  state.gran = b.dataset.g; renderSales()
+})
+document.querySelectorAll('#custTypeSeg button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#custTypeSeg button').forEach(x => x.classList.toggle('on', x === b))
+  state.custType = b.dataset.t; renderSales()
+})
+$('staleMin').onchange = e => { state.staleMin = +e.target.value; renderStock() }
+$('roleSel').onchange = e => { state.role = e.target.value; renderAll(); renderChat() }
+$('aiSel').onchange = e => { state.ai = e.target.value; $('cfgOn').checked = state.ai === 'on'; renderAll(); renderChat() }
+$('regenBtn').onclick = () => { renderOverview(); toast(state.ai === 'on' ? '已重新生成（演示）' : 'AI 未配置，已按规则模板刷新') }
+$('payloadBtn').onclick = () => { const p = $('payload'); p.style.display = p.style.display === 'none' ? 'block' : 'none' }
+$('cfgCost').onchange = () => renderOverview()
+$('chatSend').onclick = () => { const v = $('chatInput').value.trim(); if (v) { ask(v); $('chatInput').value = '' } }
+$('chatInput').onkeydown = e => { if (e.key === 'Enter') $('chatSend').click() }
+$('darkBtn').onclick = e => { e.preventDefault(); document.documentElement.classList.toggle('dark'); renderAll() }
+document.querySelectorAll('.pt-tab').forEach(t => t.onclick = () => {
+  document.querySelectorAll('.pt-tab').forEach(x => x.classList.toggle('active', x === t))
+  document.querySelectorAll('.pt-screen').forEach(s => s.classList.toggle('active', s.id === t.dataset.screen))
+  if (t.dataset.screen === 's-board') renderAll()
+})
+window.addEventListener('resize', () => Object.values(charts).forEach(ch => ch.resize()))
+
+/* 支持 ?v=v-sales&role=staff&ai=on&s=s-config 直达，方便截图 */
+const qs = new URLSearchParams(location.search)
+if (qs.get('role')) { state.role = qs.get('role'); $('roleSel').value = state.role }
+if (qs.get('ai')) { state.ai = qs.get('ai'); $('aiSel').value = state.ai; $('cfgOn').checked = state.ai === 'on' }
+if (qs.get('dark')) document.documentElement.classList.add('dark')
+renderRegistry()
+renderChat()
+if (qs.get('s')) document.querySelector(`[data-screen=${qs.get('s')}]`).click()
+switchView(qs.get('v') || 'v-overview')
+if (qs.get('ask')) ask(QA[+qs.get('ask')].q)
+</script>
+</body>
+</html>

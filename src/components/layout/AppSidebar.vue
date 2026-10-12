@@ -108,7 +108,7 @@ onBeforeUnmount(() => {
 <template>
   <aside class="sidebar">
     <!-- Brand -->
-    <div class="sidebar-brand" @click="router.push('/purchase')">
+    <div class="sidebar-brand" @click="router.push('/analytics')">
       <div class="brand-logo">
         <img :src="appIconUrl" class="brand-logo-img" alt="AIO DataCenter" draggable="false" />
       </div>

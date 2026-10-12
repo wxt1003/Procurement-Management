@@ -117,6 +117,20 @@
   /* ── 页面底色：工作区底 ── */
   --fui-page-bg: #FFFFFF;
 
+  /* ── 图表分类色（数据分析看板，ECharts 从这里读）──────────────────
+     按固定顺序取用，不循环、不按排名变色；第 9 个系列归入「其他」。
+     这组 8 色用 dataviz 校验脚本跑过：白底 / 暗色底（#242424）上相邻色的
+     色盲区分、明度带、彩度都通过；亮色第 3/4/5 色对白底对比度不足 3:1，
+     用到它们的图必须有图例 + 直接标注。状态色（成功 / 警告 / 危险）不要拿来当系列色。 */
+  --fui-chart-1: #2a78d6;
+  --fui-chart-2: #eb6834;
+  --fui-chart-3: #1baf7a;
+  --fui-chart-4: #eda100;
+  --fui-chart-5: #e87ba4;
+  --fui-chart-6: #008300;
+  --fui-chart-7: #6250d6;
+  --fui-chart-8: #e34948;
+
   /* ── 全局层级（z-index）。组件内部的局部叠放（1~40）照常写数字；
         跨组件、会和别的浮层比高低的，一律用这里的档位，加新档先在这里排好位置。
         PrimeVue 自己的弹窗 / 下拉由它的 zIndex 配置管理（Toast 基数 10000，见 App.vue） ── */
@@ -180,6 +194,16 @@
   --fui-success-fg:     #54B054;
   --fui-success-bg:     #0B2912;
   --fui-success-stroke: #1B5E28;
+
+  /* 图表分类色：同一组色相按暗色底重新取的明度（不是自动反转） */
+  --fui-chart-1: #3987e5;
+  --fui-chart-2: #d95926;
+  --fui-chart-3: #199e70;
+  --fui-chart-4: #c98500;
+  --fui-chart-5: #d55181;
+  --fui-chart-6: #008300;
+  --fui-chart-7: #9085e9;
+  --fui-chart-8: #e66767;
   --fui-warning-fg:     #FCE183;
   --fui-warning-bg:     #2B2004;
   --fui-warning-stroke: #6B531D;

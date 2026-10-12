@@ -1,0 +1,102 @@
+/*
+ * 数据分析看板各页签共用（scoped 引入）。表格、页头沿用 components/stock/stock-page.css 的 .sk-*；
+ * 这里只放看板特有的：卡片网格、指标卡、洞察列表。原型：specs/002-inventory/prototypes/analytics-dashboard.html
+ * 卡片不加阴影，用 --fui-stroke-2 描边（DESIGN.md）。
+ */
+.an-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.an-s12 { grid-column: span 12; }
+.an-s8 { grid-column: span 8; }
+.an-s7 { grid-column: span 7; }
+.an-s6 { grid-column: span 6; }
+.an-s5 { grid-column: span 5; }
+.an-s4 { grid-column: span 4; }
+
+.an-card {
+  min-width: 0;
+  display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background-color: var(--fui-neutral-bg-1);
+}
+.an-card-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 16px; border-bottom: 1px solid var(--fui-stroke-subtle);
+}
+.an-card-title { margin: 0; font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
+.an-card-sub { margin: 2px 0 0; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.an-card-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.an-card-body { padding: 12px 16px; }
+.an-chart { padding: 8px 12px 4px; }
+.an-scroll { max-height: 320px; overflow: auto; }
+.an-foot-note { margin: 0; padding: 8px 16px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); border-top: 1px solid var(--fui-stroke-subtle); }
+
+/* 指标卡 */
+.an-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.an-kpis.is-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.an-kpi {
+  min-width: 0; padding: 12px 16px;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg);
+  background-color: var(--fui-neutral-bg-1);
+}
+.an-kpi.is-locked { background-color: var(--fui-neutral-bg-2); }
+.an-kpi-label { display: flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.an-kpi-value {
+  margin-top: 6px; font-family: var(--fui-font-number); font-size: var(--fui-fs-display); font-weight: 600;
+  color: var(--fui-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.an-kpi-value small { margin-left: 2px; font-size: var(--fui-fs-sm); font-weight: 400; color: var(--fui-text-3); }
+.an-kpi-value.is-danger { color: var(--fui-danger-fg); }
+.an-kpi-value.is-warn { color: var(--fui-warning-fg); }
+.an-kpi.is-locked .an-kpi-value { font-size: var(--fui-fs-md); font-weight: 400; color: var(--fui-text-3); }
+.an-kpi-line { margin-top: 4px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.an-kpi.is-click { cursor: pointer; }
+.an-kpi.is-click:hover { border-color: var(--fui-brand-border); }
+
+.an-delta { font-weight: 600; }
+.an-delta.is-good { color: var(--fui-success-fg); }
+.an-delta.is-bad { color: var(--fui-danger-fg); }
+.an-delta.is-flat { color: var(--fui-text-3); font-weight: 400; }
+
+/* 洞察 */
+.an-insight {
+  width: 100%; display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px;
+  padding: 10px 16px; border: none; border-bottom: 1px solid var(--fui-stroke-subtle);
+  background: transparent; font: inherit; text-align: left; cursor: pointer;
+}
+.an-insight:last-child { border-bottom: none; }
+.an-insight:hover { background-color: var(--fui-neutral-hover); }
+.an-insight-icon {
+  width: 20px; height: 20px; border-radius: var(--fui-radius-full);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: var(--fui-fs-xs); font-weight: 600;
+}
+.an-insight-icon.is-good { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.an-insight-icon.is-warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.an-insight-icon.is-danger { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.an-insight-icon.is-info { background: var(--fui-info-bg); color: var(--fui-info-fg); }
+.an-insight-title { font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
+.an-insight-detail { margin-top: 2px; font-size: var(--fui-fs-sm); line-height: 1.6; color: var(--fui-text-2); }
+
+/* 分段按钮（时间段、日周月、客户类型） */
+.an-seg { display: inline-flex; padding: 2px; border-radius: var(--fui-radius-md); background: var(--fui-segmented-bg, var(--fui-neutral-bg-3)); }
+.an-seg button {
+  height: 26px; padding: 0 10px; border: none; border-radius: var(--fui-radius-md); background: transparent;
+  font: inherit; font-size: var(--fui-fs-sm); color: var(--fui-text-2); cursor: pointer; white-space: nowrap;
+}
+.an-seg button.is-on { background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-weight: 600; box-shadow: 0 0 0 1px var(--fui-stroke-2); }
+
+/* 表格内的比例条 */
+.an-bar { position: relative; display: inline-block; width: 80px; height: 6px; margin-right: 8px; border-radius: var(--fui-radius-sm); background: var(--fui-neutral-bg-3); vertical-align: middle; }
+.an-bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--fui-radius-sm); background: var(--fui-chart-1); }
+
+.an-empty { padding: 32px 16px; text-align: center; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.an-empty strong { display: block; margin-bottom: 4px; font-size: var(--fui-fs-base); color: var(--fui-text-1); }
+.an-loading { opacity: .6; transition: opacity .12s ease; }
+
+.dark .an-card,
+.dark .an-kpi { background-color: var(--fui-neutral-bg-2); }
+
+@media (max-width: 1200px) {
+  .an-kpis, .an-kpis.is-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .an-s8, .an-s7, .an-s6, .an-s5, .an-s4 { grid-column: span 12; }
+}

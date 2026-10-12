@@ -16,6 +16,7 @@ import InventorySettingsPanel from '../components/stock/InventorySettingsPanel.v
 import DotMatrixLayoutEditor from '../components/print/DotMatrixLayoutEditor.vue'
 import RemoteConnectionSection from '../components/settings/RemoteConnectionSection.vue'
 import SecurityCodeSection from '../components/settings/SecurityCodeSection.vue'
+import Lk361SalesSection from '../components/settings/Lk361SalesSection.vue'
 import DictionarySection, { type DictionaryApi } from '../components/settings/DictionarySection.vue'
 import DatabaseBackupSection from '../components/settings/DatabaseBackupSection.vue'
 import DatabaseMaintenanceSection from '../components/settings/DatabaseMaintenanceSection.vue'
@@ -105,6 +106,7 @@ const purchaseFeeNameApi: DictionaryApi = {
     <div v-if="activeTab === 'general'" class="settings-content">
       <RemoteConnectionSection />
       <SecurityCodeSection v-if="isAdmin" />
+      <Lk361SalesSection v-if="isAdmin" />
     </div>
 
     <!-- Tab 2: 系统字段管理 -->

@@ -152,7 +152,7 @@ async function handleLogin() {
     } else {
       localStorage.removeItem(REMEMBER_KEY)
     }
-    const redirectPath = (route.query.redirect as string) || '/purchase'
+    const redirectPath = (route.query.redirect as string) || '/analytics'
     // 等主界面加载完再结束 loading，免得按钮先恢复、登录页又停一会儿才跳走，像卡住了
     await router.push(redirectPath)
   } catch (err: any) {

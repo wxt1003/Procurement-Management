@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20261011
+export const CURRENT_SCHEMA_VERSION = 20261012
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -943,6 +943,46 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       FOREIGN KEY (quote_id) REFERENCES quotes(id) ON DELETE CASCADE,
       FOREIGN KEY (goods_id) REFERENCES goods(id)
     );
+
+    -- ── 数据分析看板：lk361 旧系统的销售汇总 ─────────────────────────
+    -- lk361 停用日及以前的销售数字从这里取（同比、趋势），之后取新系统单据。
+    -- 只存汇总、不存原始单据：原始存档 468MB，看板用不到明细（2026-10-12 用户定）。
+    -- 由 lk361/run-import.mjs sales 整表重写；金额、成本是整数分，取自 lk361 明细的
+    -- total_money / cost_money（lk361 自己的成本价，和新系统入库成本口径不完全相同）。
+    -- 只有渝北店的库里有数据（lk361 只有渝北仓库）。
+    CREATE TABLE IF NOT EXISTS lk361_sales_daily (
+      date              TEXT    PRIMARY KEY,
+      out_cents         INTEGER NOT NULL DEFAULT 0,
+      refund_cents      INTEGER NOT NULL DEFAULT 0,
+      out_cost_cents    INTEGER NOT NULL DEFAULT 0,
+      refund_cost_cents INTEGER NOT NULL DEFAULT 0,
+      -- 加工费、运费、上楼费（lk361 当商品开在明细里）的净额：算进销售额、不算进毛利，
+      -- 和新系统的单据费用同一口径
+      fee_cents         INTEGER NOT NULL DEFAULT 0,
+      out_orders        INTEGER NOT NULL DEFAULT 0
+    ) WITHOUT ROWID;
+
+    -- 编号（lk361 的 fullname）× 规格按月汇总，全部年份；净额 = 出库 − 退货。费用行（xx费）不进编号汇总
+    CREATE TABLE IF NOT EXISTS lk361_sales_goods_month (
+      month          TEXT    NOT NULL,
+      code           TEXT    NOT NULL,
+      spec           TEXT    NOT NULL DEFAULT '',
+      net_cents      INTEGER NOT NULL DEFAULT 0,
+      net_cost_cents INTEGER NOT NULL DEFAULT 0,
+      net_qty        REAL    NOT NULL DEFAULT 0,
+      PRIMARY KEY (month, code, spec)
+    ) WITHOUT ROWID;
+
+    -- 同上按天，只留最后 13 个月（「近 30 天畅销编号」这类卡片按天比去年同期用；全量要 9MB）
+    CREATE TABLE IF NOT EXISTS lk361_sales_goods_day (
+      date           TEXT    NOT NULL,
+      code           TEXT    NOT NULL,
+      spec           TEXT    NOT NULL DEFAULT '',
+      net_cents      INTEGER NOT NULL DEFAULT 0,
+      net_cost_cents INTEGER NOT NULL DEFAULT 0,
+      net_qty        REAL    NOT NULL DEFAULT 0,
+      PRIMARY KEY (date, code, spec)
+    ) WITHOUT ROWID;
   
 `
 

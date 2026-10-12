@@ -6,6 +6,7 @@ import { isAuthenticated, isSystemAdmin } from '../services/authSession'
  * 页面全部按需加载：以前 20 多个页面（含 2000+ 行的考勤、设置、报价编辑）同步打进首包。
  * 只拆 JS；CSS 仍合成一个文件随首屏加载（vite.config.ts 的 cssCodeSplit: false 说明了原因）。
  */
+const AnalyticsView = () => import('../views/AnalyticsView.vue')
 const SupplierView = () => import('../views/SupplierView.vue')
 const GoodsView = () => import('../views/GoodsView.vue')
 const SpecProfileView = () => import('../views/SpecProfileView.vue')
@@ -33,7 +34,13 @@ const UserManagementView = () => import('../views/UserManagementView.vue')
 const StylePreviewView = () => import('../views/StylePreviewView.vue')
 
 const routes = [
-  { path: '/', redirect: '/purchase' },
+  // 登录后的首页是数据分析看板（2026-10-12 用户定）
+  { path: '/', redirect: '/analytics' },
+  {
+    path: '/analytics',
+    component: AnalyticsView,
+    meta: { title: '数据分析', navKey: 'analytics', keepAlive: true },
+  },
   {
     path: '/login',
     component: LoginView,
@@ -206,7 +213,7 @@ const routes = [
     meta: { title: '系统设置', navKey: 'settings' },
   },
   // 不认识的地址（含正式包里已不注册的 /style-preview）回首页，不再显示空白页
-  { path: '/:pathMatch(.*)*', redirect: '/purchase' },
+  { path: '/:pathMatch(.*)*', redirect: '/analytics' },
 ]
 
 const router = createRouter({
@@ -236,7 +243,7 @@ router.beforeEach(async (to, _from, next) => {
   }
 
   if (to.path === '/setup') {
-    return next({ path: isAuthenticated() ? '/purchase' : '/login' })
+    return next({ path: isAuthenticated() ? '/analytics' : '/login' })
   }
 
   const authed = isAuthenticated()

@@ -68,7 +68,7 @@ export function setDatabaseRebuildPassword(db: AppDatabase, password: unknown) {
 }
 
 /**
- * 重建时保留的表：系统设置（含各种口令、备份目录、单据打印等配置）、门店仓库、
+ * 重建时保留的表：系统设置（含各种口令、备份目录、单据打印等配置）、门店仓库、lk361 销售汇总、
  * 账号四张表（单店合一库 / 测试库里和业务表在同一个文件）、请求与同步的观测记录。
  * 以 legacy_ 开头的是多门店改造时留底的老账号表，也不动。
  *
@@ -87,6 +87,10 @@ export const REBUILD_KEEP_TABLES = new Set([
   'api_request_events',
   'api_client_observations',
   'data_change_events',
+  // lk361 旧系统的销售汇总：是历史参考数据，不是新系统的业务单据，重建不清
+  'lk361_sales_daily',
+  'lk361_sales_goods_month',
+  'lk361_sales_goods_day',
 ])
 
 export function listRebuildTables(db: AppDatabase) {
