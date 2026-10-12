@@ -65,7 +65,10 @@ export interface GoodsSalesRow {
 
 export type AnalyticsInsightLevel = 'good' | 'warn' | 'danger' | 'info'
 
+export type AnalyticsInsightKind = 'goods-up' | 'goods-down' | 'margin' | 'sleeping' | 'low-cover' | 'stale' | 'cost-missing'
+
 export interface AnalyticsInsight {
+  kind: AnalyticsInsightKind
   level: AnalyticsInsightLevel
   title: string
   detail: string
@@ -284,7 +287,7 @@ export function getSalesSummary(db: AppDatabase, range: DateRange, warehouseId?:
 
 /* ── 按天 ─────────────────────────────────────────────────── */
 
-function dailySeries(db: AppDatabase, range: DateRange, warehouseId: number | undefined, cutoff: string, showCost: boolean): DailyPoint[] {
+export function dailySeries(db: AppDatabase, range: DateRange, warehouseId: number | undefined, cutoff: string, showCost: boolean): DailyPoint[] {
   const byDate = new Map<string, { net: number; profit: number; costed: number }>()
   for (let date = range.from; date <= range.to; date = shiftIsoDate(date, 1)) byDate.set(date, { net: 0, profit: 0, costed: 0 })
   const split = splitRange(range, cutoff)
@@ -331,7 +334,7 @@ function dailySeries(db: AppDatabase, range: DateRange, warehouseId: number | un
 
 /* ── 按编号 ───────────────────────────────────────────────── */
 
-function goodsSales(db: AppDatabase, range: DateRange, warehouseId: number | undefined, cutoff: string, showCost: boolean): GoodsSalesRow[] {
+export function goodsSales(db: AppDatabase, range: DateRange, warehouseId: number | undefined, cutoff: string, showCost: boolean): GoodsSalesRow[] {
   const map = new Map<string, { code: string; spec: string; net: number; qty: number; profit: number; costed: number }>()
   const add = (code: string, spec: string, net: number, qty: number, profit: number, costed: number) => {
     const key = `${code}\u0000${spec}`
@@ -383,7 +386,7 @@ function goodsSales(db: AppDatabase, range: DateRange, warehouseId: number | und
 
 /* ── 客户（只有新系统） ──────────────────────────────────── */
 
-function customerSales(db: AppDatabase, range: DateRange, warehouseId: number | undefined, cutoff: string, showCost: boolean) {
+export function customerSales(db: AppDatabase, range: DateRange, warehouseId: number | undefined, cutoff: string, showCost: boolean) {
   const since = cutoff ? shiftIsoDate(cutoff, 1) : ''
   const current = splitRange(range, cutoff).current
   const wh = whSql(warehouseId)
@@ -450,6 +453,7 @@ function buildInsights(
   cutoff: string,
   showCost: boolean,
   stock: AnalyticsStock,
+  customerNames = true,
 ): AnalyticsInsight[] {
   const out: AnalyticsInsight[] = []
   const cur = goodsSales(db, range, warehouseId, cutoff, false)
@@ -465,7 +469,7 @@ function buildInsights(
     .sort((a, b) => b.row.qty / b.before - a.row.qty / a.before)[0]
   if (surge) {
     out.push({
-      level: 'good', tab: 'sales',
+      kind: 'goods-up', level: 'good', tab: 'sales',
       title: `${label(surge.row)}销量放大 ${percentText(surge.row.qty / surge.before - 1)}`,
       detail: `${Math.round(surge.before)} → ${Math.round(surge.row.qty)}。注意结存够不够卖，必要时提前补货。`,
     })
@@ -477,14 +481,14 @@ function buildInsights(
     .sort((a, b) => a.after / a.row.qty - b.after / b.row.qty)[0]
   if (drop) {
     out.push({
-      level: 'warn', tab: 'sales',
+      kind: 'goods-down', level: 'warn', tab: 'sales',
       title: drop.after > 0 ? `${label(drop.row)}销量下滑 ${percentText(1 - drop.after / drop.row.qty)}` : `${label(drop.row)}这段时间没有卖出`,
       detail: `${Math.round(drop.row.qty)} → ${drop.after < 0 ? `净退回 ${Math.round(-drop.after)}` : Math.round(drop.after)}。原来卖得不少，看看是不是缺货、调价或客户转走。`,
     })
   }
   if (showCost && current.marginRate !== null && previous.marginRate !== null && previous.marginRate - current.marginRate > 0.015) {
     out.push({
-      level: 'danger', tab: 'sales',
+      kind: 'margin', level: 'danger', tab: 'sales',
       title: `毛利率下滑 ${((previous.marginRate - current.marginRate) * 100).toFixed(1)} 个点`,
       detail: `${percentText(previous.marginRate, 1)} → ${percentText(current.marginRate, 1)}。${manualPriceNote(db, range, previousRange, warehouseId, cutoff)}`,
     })
@@ -494,14 +498,15 @@ function buildInsights(
     .sort((a, b) => b.totalOrders - a.totalOrders)
   if (sleeping.length) {
     out.push({
-      level: 'warn', tab: 'sales',
+      kind: 'sleeping', level: 'warn', tab: 'sales',
       title: `${sleeping.length} 位老客户近 ${SLEEP_DAYS} 天没下单`,
-      detail: `${sleeping.slice(0, 3).map(row => `${row.name}（累计 ${row.totalOrders} 单，最近 ${row.lastDate}）`).join('、')}。可以回访一下。`,
+      // 发给 AI 时不带客户名（设置里关着时），用「客户 #id」代号
+      detail: `${sleeping.slice(0, 3).map(row => `${customerNames ? row.name : `客户 #${row.id}`}（累计 ${row.totalOrders} 单，最近 ${row.lastDate}）`).join('、')}。可以回访一下。`,
     })
   }
   if (stock.lowCover.length) {
     out.push({
-      level: 'danger', tab: 'stock',
+      kind: 'low-cover', level: 'danger', tab: 'stock',
       title: `${stock.lowCover.length} 个色号可售不足 ${LOW_COVER_DAYS} 天`,
       detail: `${stock.lowCover.slice(0, 3).map(row => `${row.code} ${row.colorCode} 还够 ${row.coverDays.toFixed(1)} 天`).join('；')}。`,
     })
@@ -510,14 +515,14 @@ function buildInsights(
     const qty = stock.stale.rows.reduce((sum, row) => sum + row.qty, 0)
     const value = stock.stale.rows.reduce((sum, row) => sum + (row.valueCents ?? 0), 0)
     out.push({
-      level: 'warn', tab: 'stock',
+      kind: 'stale', level: 'warn', tab: 'stock',
       title: `${stock.stale.rows.length} 个色号 ${stock.stale.days} 天以上没出库`,
       detail: `合计 ${Math.round(qty)}${showCost && value ? `，占用 ¥${(value / 100).toFixed(0)}` : ''}。考虑促销或退回供货商。`,
     })
   }
   if (current.costMissingLines > 0) {
     out.push({
-      level: 'info', tab: 'sales',
+      kind: 'cost-missing', level: 'info', tab: 'sales',
       title: `${current.costMissingLines} 行销售没有成本`,
       detail: '这些批次找不到入库成本（期初建账没填成本），毛利率已把它们排除在外。补上成本后新开的单会自动纳入。',
     })
@@ -672,7 +677,13 @@ function weeklyFlow(db: AppDatabase, warehouseId: number | undefined, today: str
 
 /* ── 接口 ─────────────────────────────────────────────────── */
 
-export function getAnalyticsOverview(db: AppDatabase, range: DateRange, previousRange: DateRange, warehouseId?: number): AnalyticsOverview {
+export function getAnalyticsOverview(
+  db: AppDatabase,
+  range: DateRange,
+  previousRange: DateRange,
+  warehouseId?: number,
+  options: { customerNames?: boolean } = {},
+): AnalyticsOverview {
   const cutoff = getEffectiveLk361Cutoff(db)
   const showCost = canViewCost(db)
   const lastYearRange = { from: shiftYear(range.from, -1), to: shiftYear(range.to, -1) }
@@ -691,7 +702,7 @@ export function getAnalyticsOverview(db: AppDatabase, range: DateRange, previous
       lastYear: dailySeries(db, lastYearRange, warehouseId, cutoff, false),
     },
     topGoods: goodsSales(db, range, warehouseId, cutoff, showCost).slice(0, 10),
-    insights: buildInsights(db, current, previous, range, previousRange, warehouseId, cutoff, showCost, stock),
+    insights: buildInsights(db, current, previous, range, previousRange, warehouseId, cutoff, showCost, stock, options.customerNames ?? true),
   }
 }
 

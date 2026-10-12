@@ -8,6 +8,7 @@
  * · 色号、开单数量、单价、上车费、备注都在行里改；回车依次跳格，备注里回车回到空白行继续录。
  * · 已开单的单据多一列「提货」：「提 N」点开行内提货浮层（父组件处理）。
  * · 已提过货的行不能删、开单量不能小于已提量；已入库的行色号不能再改（库存按原色号记过账）。
+ * · readonly（作废的单）：整张表只读，没有空白行和「新增行」，提货列只显示「—」/ 已提完。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { searchByCode } from '../../services/goodsService'
@@ -22,6 +23,8 @@ const props = defineProps<{
   opened: boolean
   /** 正在行内提货的那一行（按钮高亮） */
   pickingKey?: number | null
+  /** 只读（作废的单）：输入框、按钮全部禁用 */
+  readonly?: boolean
 }>()
 
 const items = defineModel<PurchaseDraftItem[]>({ required: true })
@@ -161,6 +164,8 @@ function remove(index: number) {
 }
 
 const remainOf = (item: PurchaseDraftItem) => Math.round((num(item.qty) - item.pickedQty) * 10000) / 10000
+/** 全部提完而且提到的都入库了 */
+const allDone = (item: PurchaseDraftItem) => remainOf(item) <= 0 && item.receivedQty >= item.pickedQty
 
 function onPick(item: PurchaseDraftItem, event: MouseEvent) {
   emit('pick', item, event.currentTarget as HTMLElement)
@@ -239,24 +244,27 @@ function onCodeBlur(event: FocusEvent) {
       </div>
     </div>
 
-    <div ref="tableRef" class="sd-table-scroll"><table class="sd-table">
+    <!-- 表格是固定布局，只有「规格」列不定宽：最小宽度要给规格留出位置，窄屏横向滚动，不能把它挤成 0 -->
+    <!-- 只读时用 fieldset disabled 一次禁用表里所有输入框和按钮 -->
+    <fieldset class="ro-fieldset" :disabled="readonly">
+    <div ref="tableRef" class="sd-table-scroll"><table class="sd-table" :class="opened ? 'is-opened' : 'is-draft'">
       <colgroup>
-        <col style="width: 40px"><col style="width: 150px"><col><col style="width: 96px">
-        <col :style="{ width: opened ? '140px' : '120px' }">
-        <template v-if="opened"><col style="width: 72px"><col style="width: 72px"></template>
-        <col style="width: 104px"><col style="width: 96px">
-        <col style="width: 110px"><col :style="{ width: opened ? '150px' : '180px' }">
-        <col v-if="opened" style="width: 96px"><col style="width: 48px">
+        <col style="width: 40px"><col :style="{ width: opened ? '140px' : '150px' }"><col><col :style="{ width: opened ? '90px' : '96px' }">
+        <col :style="{ width: opened ? '110px' : '120px' }">
+        <col v-if="opened" style="width: 140px">
+        <col :style="{ width: opened ? '96px' : '104px' }"><col :style="{ width: opened ? '88px' : '96px' }">
+        <col :style="{ width: opened ? '104px' : '110px' }"><col :style="{ width: opened ? '130px' : '180px' }">
+        <col v-if="opened" style="width: 48px"><col style="width: 48px">
       </colgroup>
       <thead>
         <tr>
           <th class="num">#</th><th>编号</th><th>规格</th><th>色号</th>
           <th class="num">开单数量</th>
-          <template v-if="opened"><th class="num">已提</th><th class="num">未提</th></template>
+          <th v-if="opened" class="num" title="该编号已提货 / 已入库 / 还没提的数量；提完且都入库后显示绿色">已提 / 已入库 / 未提</th>
           <th class="num">单价</th>
           <th class="num" title="按开单数量收取的上车费，每单位多少钱">上车费/单位</th>
           <th class="num">金额</th><th>备注</th>
-          <th v-if="opened" class="ctr" title="点「提货」登记这个编号的提货；一车多个编号用页头「登记提货」">提货</th>
+          <th v-if="opened" class="ctr" title="点提货图标登记这个编号的提货；一车多个编号用页头「登记提货」">提货</th>
           <th />
         </tr>
       </thead>
@@ -272,7 +280,7 @@ function onCodeBlur(event: FocusEvent) {
               :title="item.receivedQty > 0 ? `已入库 ${item.receivedQty}，色号不能再改` : '同一编号色号不同 = 不同批次（有色差），保存时不合并'"
             >
           </td>
-          <td class="num qty-cell">
+          <td class="num">
             <input
               class="sd-cell-input qty-input"
               :class="{ 'is-err': num(item.qty) < item.pickedQty }"
@@ -281,14 +289,14 @@ function onCodeBlur(event: FocusEvent) {
               @input="item.qty = readNumber($event)" @keydown.enter.prevent="enterNext(item, 'qty')"
             >
             <span class="muted unit">{{ item.unit }}</span>
-            <span v-if="opened && item.receivedQty > 0" class="sub-line" :class="{ done: remainOf(item) <= 0 }">
-              已入库 {{ item.receivedQty }}
-            </span>
           </td>
-          <template v-if="opened">
-            <td class="num tnum">{{ item.id ? item.pickedQty : '—' }}</td>
-            <td class="num tnum" :class="{ 'is-warn-text': item.id && remainOf(item) > 0 }">{{ item.id ? remainOf(item) : '—' }}</td>
-          </template>
+          <td v-if="opened" class="num tnum" :class="{ 'is-done-text': item.id && allDone(item) }">
+            <template v-if="item.id">
+              {{ item.pickedQty }} / {{ item.receivedQty }} /
+              <span :class="{ 'is-warn-text': remainOf(item) > 0 }">{{ remainOf(item) }}</span>
+            </template>
+            <template v-else>—</template>
+          </td>
           <td class="num">
             <input
               class="sd-cell-input price-input" :value="item.price ?? ''" placeholder="0.00" inputmode="decimal"
@@ -312,16 +320,19 @@ function onCodeBlur(event: FocusEvent) {
             >
           </td>
           <td v-if="opened" class="ctr">
-            <template v-if="!item.id"><span class="muted" title="保存修改后才能提货">—</span></template>
+            <template v-if="readonly"><span class="muted">—</span></template>
+            <template v-else-if="!item.id"><span class="muted" title="保存修改后才能提货">—</span></template>
             <button
-              v-else-if="remainOf(item) > 0" type="button" class="pick-chip" :class="{ 'is-open': pickingKey === item.key }"
-              title="登记这个编号的提货" @click="onPick(item, $event)"
-            >提货</button>
-            <span v-else class="done-txt">已提完</span>
+              v-else-if="remainOf(item) > 0" type="button" class="pick-btn" :class="{ 'is-open': pickingKey === item.key }"
+              title="登记这个编号的提货" :aria-label="`登记 ${item.code} 的提货`" @click="onPick(item, $event)"
+            >
+              <FluentIcon name="box" :size="13" />
+            </button>
+            <span v-else class="done-txt" title="已提完"><FluentIcon name="checkmark" :size="13" /></span>
           </td>
           <td class="ctr">
             <button
-              type="button" class="row-remove" :disabled="item.pickedQty > 0"
+              v-if="!readonly" type="button" class="row-remove" :disabled="item.pickedQty > 0"
               :title="item.pickedQty > 0 ? `已提货 ${item.pickedQty}，不能删除` : '删除这一行'"
               @click="remove(index)"
             >
@@ -331,7 +342,7 @@ function onCodeBlur(event: FocusEvent) {
         </tr>
 
         <!-- 空白行：选了编号才成为一行 -->
-        <tr class="is-blank">
+        <tr v-if="!readonly" class="is-blank">
           <td class="num muted">{{ items.length + 1 }}</td>
           <td>
             <span class="sd-code-select" :class="{ 'is-open': popOpen }">
@@ -345,12 +356,13 @@ function onCodeBlur(event: FocusEvent) {
               <FluentIcon name="chevron-down" :size="12" class="sd-code-chevron" />
             </span>
           </td>
-          <td :colspan="opened ? 11 : 8" />
+          <td :colspan="opened ? 10 : 8" />
         </tr>
       </tbody>
     </table></div>
+    </fieldset>
 
-    <div class="sd-grid-foot">
+    <div v-if="!readonly" class="sd-grid-foot">
       <button type="button" class="sd-add-row" :disabled="!hasSupplier" @click="focusCode">
         <FluentIcon name="add" :size="12" />
         <span>新增行</span>
@@ -364,6 +376,7 @@ function onCodeBlur(event: FocusEvent) {
 <style scoped>
 .items-section { border-top: 1px solid var(--fui-stroke-subtle); }
 .items-section .sd-sec-head { border-bottom: none; }
+.ro-fieldset { min-width: 0; margin: 0; padding: 0; border: none; }
 .entry-pop {
   position: fixed;
   z-index: 20;
@@ -409,32 +422,30 @@ function onCodeBlur(event: FocusEvent) {
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entry-miss { padding: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
 
+/* 定宽列之和 + 规格列至少 140px */
+.sd-table.is-draft { min-width: 1090px; }
+.sd-table.is-opened { min-width: 1180px; }
 .qty-input { width: 64px; }
 .price-input { width: 72px; }
 .fee-input { width: 56px; }
 .color-input { width: 100%; }
 .unit { margin-left: 4px; }
-.sd-table td.qty-cell { line-height: 1.2; }
-.sub-line { display: block; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
-.sub-line.done { color: var(--fui-success-fg); }
-.pick-chip {
+.is-done-text { color: var(--fui-success-fg); }
+.pick-btn {
+  width: 24px;
   height: 24px;
-  padding: 0 8px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   border: 1px solid var(--fui-brand-border);
   border-radius: var(--fui-radius-md);
   background: var(--fui-brand-subtle);
   color: var(--fui-brand);
-  font: inherit;
-  font-size: var(--fui-fs-sm);
-  font-weight: 600;
-  white-space: nowrap;
   cursor: pointer;
 }
-.pick-chip:hover { border-color: var(--fui-brand); }
-.pick-chip.is-open { border-color: var(--fui-brand); background: var(--fui-brand); color: var(--fui-on-brand); }
-.done-txt { color: var(--fui-success-fg); font-size: var(--fui-fs-sm); }
+.pick-btn:hover { border-color: var(--fui-brand); }
+.pick-btn.is-open { border-color: var(--fui-brand); background: var(--fui-brand); color: var(--fui-on-brand); }
+.done-txt { display: inline-flex; color: var(--fui-success-fg); }
 .row-remove {
   width: 24px;
   height: 24px;

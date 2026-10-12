@@ -425,7 +425,7 @@ export interface PurchaseFilters {
 // 一次向供货商开单多个编号，货暂存供货商处，按需分批提货、整单结算。
 
 /** DRAFT = 草稿（不占单号、不能提货付款），OPEN = 已开单 */
-export type PurchaseOrderStatus = 'DRAFT' | 'OPEN'
+export type PurchaseOrderStatus = 'DRAFT' | 'OPEN' | 'VOID'
 
 export interface PurchaseOrder {
   id: number
@@ -466,6 +466,8 @@ export interface PurchaseOrder {
   createdAt: string
   /** 确认开单的时间；草稿和这一列上线前开的单是空串 */
   openedAt: string
+  /** 作废时间；没作废是空串 */
+  voidedAt: string
   updatedAt: string
 }
 
@@ -1056,6 +1058,8 @@ export interface PendingInboundLine {
   recordId: number
   /** 非空 = 备货型采购单的明细行，可入库量受已提货量限制 */
   orderId: number | null
+  /** 所属采购单号（CG-…）；调货记录（直发型）没有单号，为空串 */
+  purchaseOrderNo: string
   /** 已提货量。备货型的入库上限，直发型恒为 0 */
   pickedQty: number
   date: string
@@ -1151,6 +1155,10 @@ export interface StockInboundOrder {
   reversedByNo: string
   /** 退货原因 / 红冲原因 */
   reason: string
+  /** 来源采购单（明细行指回的进货记录所属的备货型采购单），按单号排序 */
+  purchaseOrders: Array<{ id: number; orderNo: string }>
+  /** 含调货记录（直发型进货，没有单号） */
+  hasDirectRecords: boolean
   supplierId: number
   supplierName: string
   /** 供应商类型（生产厂家 / 代理商 / 经销商或自定义），没关联供应商为 null */

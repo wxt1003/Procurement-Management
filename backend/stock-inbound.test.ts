@@ -37,6 +37,7 @@ import {
   createUser,
   deletePurchase,
   deletePurchaseOrder,
+  voidPurchaseOrder,
   deletePurchasePickup,
   ensureDefaultOrganization,
   getDefaultWarehouseId,
@@ -235,6 +236,13 @@ try {
   const feeLine = getPendingInbound(database).flatMap(g => g.lines).find(l => l.recordId === feeA)
   assert.equal(feeLine?.feeRate, 0.13, '待审行要带上车费，界面据此算默认入库单价')
   assert.equal(feeLine?.price, 4.6)
+  const feeOrderNo = getPurchaseOrder(database, feeOrder.id).orderNo
+  assert.ok(feeOrderNo, '开好的采购单有单号')
+  assert.equal(feeLine?.purchaseOrderNo, feeOrderNo, '待审行带出来源采购单号')
+  assert.ok(
+    getPendingInbound(database, { search: feeOrderNo }).flatMap(g => g.lines).some(l => l.recordId === feeA),
+    '待审队列能按采购单号搜',
+  )
 
   expectError(
     () => approveInbound(database, { warehouseId, lines: [{ recordId: feeA, receivedQty: 210, costPrice: -1 }] }, bob.id),
@@ -253,6 +261,13 @@ try {
   assert.equal(feeItemA.costPrice, 4.73, '没传单价时入库成本 = 进价 4.60 + 上车费 0.13')
   assert.equal(costRow(feeItemA.id).cost_cents, 473, '库存流水记的是入库成本，不是进价')
   assert.equal(feeItemB.costPrice, 4.85, '手工单价按分取整')
+  const feeInboundRow = getInboundOrder(database, feeInbound.id)
+  assert.deepEqual(feeInboundRow.purchaseOrders, [{ id: feeOrder.id, orderNo: feeOrderNo }], '入库单带出来源采购单')
+  assert.equal(feeInboundRow.hasDirectRecords, false)
+  assert.ok(
+    (getInboundOrders(database, { search: feeOrderNo }) as Array<{ id: number }>).some(row => row.id === feeInbound.id),
+    '入库单历史能按来源采购单号搜',
+  )
   assert.equal(costRow(feeItemB.id).cost_cents, 485)
 
   // 采购退货：退款按进价，出库成本按入库成本
@@ -304,6 +319,8 @@ try {
   assert.equal(orders.length, 2, '两张入库单（退货单默认不混进来）')
   const detail = getInboundOrder(database, order.id)
   assert.equal(detail.items?.length, 2)
+  assert.deepEqual(detail.purchaseOrders, [], '调货记录没有采购单号')
+  assert.equal(detail.hasDirectRecords, true, '调货记录入的库要标出来')
   const diffItem = detail.items?.find(item => item.code === '84301')
   assert.equal(diffItem?.diffQty, -5)
   assert.equal(diffItem?.diffReason, '破损')
@@ -379,6 +396,7 @@ try {
     '供应商不能再改',
   )
   expectError(() => deletePurchaseOrder(database, stockOrder.id), '不能删除')
+  expectError(() => voidPurchaseOrder(database, stockOrder.id), '不能作废', '有货入库的采购单不能作废')
 
   // 第二批提 180，提满，自动进队列
   createPurchasePickup(database, { recordId: stockItemId, date: '2026-09-25', qty: 180 })

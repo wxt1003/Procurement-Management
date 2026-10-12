@@ -480,7 +480,7 @@ async function renderPrep() {
         <button class="btn" onclick="unmergeSelected()">拆出组</button>
         <button class="btn" onclick="batchFields({status:'skip'})">跳过（不导入）</button>
         <button class="btn" onclick="batchFields({status:'todo'})">恢复</button>
-        <button class="btn" onclick="prepSel.clear();loadPrep()">取消选择</button>
+        <button class="btn" onclick="prepSel.clear();toggleAll(false)">取消选择</button>
       </div>
       <div id="plist"><div class="empty">加载中…</div></div>
     </div>`;
@@ -495,6 +495,7 @@ async function renderPrep() {
 
 async function loadPrep() {
   const scrollY = window.scrollY;
+  const innerTop = $('#plist .scroll')?.scrollTop || 0;
   const d = await api('/api/prep', state.prep);
   prepRows = d.rows;
   const s = d.summary;
@@ -503,17 +504,7 @@ async function loadPrep() {
     $('#plist').innerHTML = `<div class="empty">还没有预备商品。<br><br><button class="btn" onclick="initPrep()">把 lk361 结存 > 0 的商品加进来（${num(s.notAdded, 0)} 个）</button></div>`;
     return;
   }
-  $('#pcand').innerHTML = `<option value="">按候选供货商</option>` + s.candidates.map(c => `<option value="${esc(c.name)}" ${c.name === state.prep.candidate ? 'selected' : ''}>候选 ${esc(c.name)}（${c.count} 个未定）</option>`).join('');
-  const pick = (k, v) => `<a onclick="Object.assign(state.prep,{status:'${k}',problem:'${v || ''}',page:1});renderPrep()">`;
-  $('#psum').innerHTML = `
-    预备商品 <b>${num(s.total, 0)}</b>
-    · ${pick('done')}合规 <b>${num(s.done, 0)}</b></a>
-    · ${pick('todo')}待处理 <b>${num(s.todo, 0)}</b></a>
-    · ${pick('skip')}跳过 <b>${num(s.skip, 0)}</b></a>
-    · 合并组 <b>${num(s.mergedGroups, 0)}</b>
-    · <a onclick="gotoGoods({used:'stock',sort:'stock_asc'})" title="负库存不导入，盘点后在新系统补">负库存不导入 <b>${num(s.negative, 0)}</b></a>
-    ${s.notAdded ? `· <a onclick="initPrep()">lk361 新增了 ${s.notAdded} 个有结存的，点这里加进来</a>` : ''}
-    <span class="muted" style="margin-left:auto">待处理里：${s.problems.filter(p => p.count).map(p => `${pick('todo', p.key)}${p.label} ${p.count}</a>`).join(' · ')}</span>`;
+  renderPrepSummary(s);
   $('#plist').innerHTML = d.rows.length ? `
     <div class="scroll"><table>
       <thead><tr>
@@ -526,6 +517,49 @@ async function loadPrep() {
     ${pager(d, 'prep', loadPrep)}` : '<div class="empty">没有符合条件的预备商品</div>';
   updateBatchBar();
   window.scrollTo(0, scrollY);
+  const sc = $('#plist .scroll'); if (sc) sc.scrollTop = innerTop;
+}
+
+/* 改完数据只换掉受影响的行（含同组成员），不重画整张表：
+   滚动位置、光标都留在原处；改完已不符合当前筛选的行也先留着，下次筛选/翻页再消失 */
+async function refreshPrepRows(gids) {
+  if (!gids.length) return;
+  const d = await api('/api/prep', { group_of: gids.join(','), status: '', size: 500 });
+  renderPrepSummary(d.summary);
+  const active = document.activeElement;
+  const activeTr = active && active.closest && active.closest('#plist tr[data-gid]');
+  const focusGid = activeTr && activeTr.dataset.gid;
+  const focusIdx = activeTr ? [...activeTr.querySelectorAll('input, select')].indexOf(active) : -1;
+  const caret = active && active.selectionStart != null ? [active.selectionStart, active.selectionEnd] : null;
+  for (const r of d.rows) {
+    const tr = document.querySelector(`#plist tr[data-gid="${r.gid}"]`);
+    if (!tr) continue;
+    const i = prepRows.findIndex(x => x.gid === r.gid);
+    if (i >= 0) prepRows[i] = r;
+    tr.outerHTML = prepRow(r);
+  }
+  if (focusGid) {
+    const el = document.querySelector(`#plist tr[data-gid="${focusGid}"]`)?.querySelectorAll('input, select')[focusIdx];
+    if (el && el !== active) {
+      el.focus({ preventScroll: true });
+      if (caret && el.setSelectionRange) try { el.setSelectionRange(...caret); } catch (_) {}
+    }
+  }
+  updateBatchBar();
+}
+
+function renderPrepSummary(s) {
+  $('#pcand').innerHTML = `<option value="">按候选供货商</option>` + s.candidates.map(c => `<option value="${esc(c.name)}" ${c.name === state.prep.candidate ? 'selected' : ''}>候选 ${esc(c.name)}（${c.count} 个未定）</option>`).join('');
+  const pick = (k, v) => `<a onclick="Object.assign(state.prep,{status:'${k}',problem:'${v || ''}',page:1});renderPrep()">`;
+  $('#psum').innerHTML = `
+    预备商品 <b>${num(s.total, 0)}</b>
+    · ${pick('done')}合规 <b>${num(s.done, 0)}</b></a>
+    · ${pick('todo')}待处理 <b>${num(s.todo, 0)}</b></a>
+    · ${pick('skip')}跳过 <b>${num(s.skip, 0)}</b></a>
+    · 合并组 <b>${num(s.mergedGroups, 0)}</b>
+    · <a onclick="gotoGoods({used:'stock',sort:'stock_asc'})" title="负库存不导入，盘点后在新系统补">负库存不导入 <b>${num(s.negative, 0)}</b></a>
+    ${s.notAdded ? `· <a onclick="initPrep()">lk361 新增了 ${s.notAdded} 个有结存的，点这里加进来</a>` : ''}
+    <span class="muted" style="margin-left:auto">待处理里：${s.problems.filter(p => p.count).map(p => `${pick('todo', p.key)}${p.label} ${p.count}</a>`).join(' · ')}</span>`;
 }
 
 /* 点「lk 结存」表头：高→低、低→高、恢复按编号 循环 */
@@ -552,12 +586,12 @@ function prepRow(r) {
          ${r.targets.map(t => `<option value="${t.id}" ${t.id === r.target_goods_id ? 'selected' : ''}>并入 #${t.id} ${esc(t.supplier_name || '')}</option>`).join('')}
        </select>`
     : '<span class="muted">新建</span>';
-  return `<tr class="${grouped ? 'grp' : ''} ${r.status === 'skip' ? 'skip' : ''} ${prepSel.has(r.gid) ? 'sel' : ''}">
+  return `<tr data-gid="${r.gid}" class="${grouped ? 'grp' : ''} ${r.status === 'skip' ? 'skip' : ''} ${prepSel.has(r.gid) ? 'sel' : ''}">
     <td><input type="checkbox" ${prepSel.has(r.gid) ? 'checked' : ''} onclick="toggleSel(${r.gid}, this.checked)"></td>
     <td class="cell">${inp('code', r.code, { miss: miss('code'), w: 110 })}${grouped ? `<span class="hint2"><a href="#" onclick="state.prep.group='${r.group_key}';state.prep.status='';renderPrep();return false">组 · ${r.group_size} 个批次</a></span>` : ''}</td>
     <td><span class="muted">${esc(r.lk_code)}</span><span class="hint2" style="padding:0">${esc(r.fullname)} · ${esc(r.category || '未分类')}</span></td>
     <td class="cell">${inp('supplier_name', r.supplier_name, { list: 'dl-supplier', miss: miss('supplier'), w: 100 })}${cand ? `<span class="hint2">${cand}</span>` : ''}</td>
-    <td class="cell">${inp('spec', r.spec, { list: 'dl-spec', miss: miss('spec'), w: 90 })}</td>
+    <td class="cell"><div class="pack">${inp('spec', r.spec, { list: 'dl-spec', miss: miss('spec'), w: 90 })}<span class="muted" title="规格单位，取自新系统">${esc(r.spec_unit || '')}</span></div></td>
     <td class="cell">${inp('unit', r.unit, { list: 'dl-unit', miss: miss('unit'), w: 50 })}</td>
     <td><div class="pack">1${inp('pack_unit', r.pack_unit, { ph: '件' })}=${inp('pack_qty', r.pack_qty, { num: true, ph: '数量' })}<span class="muted">${esc(r.unit || '')}</span></div></td>
     <td class="cell">${inp('brand', r.brand, { list: 'dl-brand', w: 80 })}${r.lk_maker ? `<span class="hint2" title="商品页的「品牌」：origin 里拆出的中文">lk：${esc(r.lk_maker)}</span>` : ''}</td>
@@ -577,11 +611,22 @@ async function saveField(gid, field, value) {
   try {
     await post('/api/prep/update', { gids: [gid], fields: { [field]: value } });
     toast('已保存');
-    loadPrep();
+    await refreshPrepRows([gid]);
   } catch (e) { toast('保存失败：' + e.message, true); }
 }
-function toggleSel(gid, on) { on ? prepSel.add(gid) : prepSel.delete(gid); updateBatchBar(); }
-function toggleAll(on) { prepRows.forEach(r => on ? prepSel.add(r.gid) : prepSel.delete(r.gid)); loadPrep(); }
+function toggleSel(gid, on) {
+  on ? prepSel.add(gid) : prepSel.delete(gid);
+  document.querySelector(`#plist tr[data-gid="${gid}"]`)?.classList.toggle('sel', on);
+  updateBatchBar();
+}
+function toggleAll(on) {
+  prepRows.forEach(r => on ? prepSel.add(r.gid) : prepSel.delete(r.gid));
+  document.querySelectorAll('#plist tr[data-gid]').forEach(tr => {
+    tr.classList.toggle('sel', on);
+    const box = tr.querySelector('input[type=checkbox]'); if (box) box.checked = on;
+  });
+  updateBatchBar();
+}
 function updateBatchBar() {
   const bar = $('#pbatch'); if (!bar) return;
   bar.classList.toggle('on', prepSel.size > 0);
@@ -590,7 +635,7 @@ function updateBatchBar() {
 async function batchFields(fields) {
   try {
     await post('/api/prep/update', { gids: [...prepSel], fields });
-    toast(`已更新 ${prepSel.size} 个`); loadPrep();
+    toast(`已更新 ${prepSel.size} 个`); await refreshPrepRows([...prepSel]);
   } catch (e) { toast('失败：' + e.message, true); }
 }
 function batchSet() {
@@ -610,7 +655,7 @@ async function batchCandidate() {
   rows.forEach(r => (byName[r.suggest_supplier_name] ||= []).push(r.gid));
   try {
     for (const [name, gids] of Object.entries(byName)) await post('/api/prep/update', { gids, fields: { supplier_name: name } });
-    toast(`已采用候选：${rows.length} 个`); loadPrep();
+    toast(`已采用候选：${rows.length} 个`); await refreshPrepRows(rows.map(r => r.gid));
   } catch (e) { toast('失败：' + e.message, true); }
 }
 async function mergeSelected() {

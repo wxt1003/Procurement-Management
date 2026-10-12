@@ -13,6 +13,7 @@
  * 卡片、表格、分页脚的样式与库存管理同一套（components/stock/stock-page.css，2026-10-01 统一）。
  */
 import { computed, onMounted, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Pagination from '../layout/Pagination.vue'
 import { getInboundOrdersPaged } from '../../services/stockInboundService'
@@ -40,6 +41,15 @@ const emit = defineEmits<{
 }>()
 
 const { canViewCost } = usePermissions()
+const router = useRouter()
+
+/** 来源单号：备货型采购单号（可点开），调货记录没有单号 */
+function sourceTitle(order: StockInboundOrder) {
+  return [...order.purchaseOrders.map(item => item.orderNo), ...(order.hasDirectRecords ? ['调货记录'] : [])].join('、')
+}
+function openPurchaseOrder(id: number) {
+  void router.push(`/purchase/orders/${id}`)
+}
 /** 只列顶栏「当前仓库」的单据 */
 const { currentWarehouseId, ensureCurrentWarehouse } = useCurrentWarehouse()
 
@@ -133,9 +143,10 @@ defineExpose({ reload })
         <table v-else class="sk-table ledger-table">
           <thead>
             <tr>
-              <th style="width: 280px">单号</th>
               <th style="width: 104px">日期</th>
-              <th style="width: 270px">供应商</th>
+              <th style="width: 220px">供应商</th>
+              <th style="width: 250px">单号</th>
+              <th style="width: 200px" title="入库的货来自哪张采购单；调货记录没有单号">来源单号</th>
               <th>原单 / 原因</th>
               <th class="num" style="width: 52px">行数</th>
               <th class="num" style="width: 84px">数量</th>
@@ -146,6 +157,15 @@ defineExpose({ reload })
           </thead>
           <tbody>
             <tr v-for="order in orders" :key="order.id" class="is-row" @dblclick="emit('open-order', order.id)">
+              <td class="tnum muted nowrap">{{ order.date }}</td>
+              <td :title="order.supplierName">
+                <span class="supplier-cell">
+                  <span v-if="order.supplierType" class="supplier-kind" :class="supplierTypeClass(order.supplierType)">
+                    {{ supplierTypeLabel(order.supplierType) }}
+                  </span>
+                  <span class="supplier-name">{{ order.supplierName || '—' }}</span>
+                </span>
+              </td>
               <td class="strong tnum nowrap">
                 <span class="pill pill--plain pill--type" :class="`pill--${order.docType.toLowerCase()}`" :title="DOC_LABEL[order.docType].title">
                   {{ DOC_LABEL[order.docType].label }}
@@ -155,14 +175,16 @@ defineExpose({ reload })
                   已红冲
                 </span>
               </td>
-              <td class="tnum muted nowrap">{{ order.date }}</td>
-              <td :title="order.supplierName">
-                <span class="supplier-cell">
-                  <span v-if="order.supplierType" class="supplier-kind" :class="supplierTypeClass(order.supplierType)">
-                    {{ supplierTypeLabel(order.supplierType) }}
-                  </span>
-                  <span class="supplier-name">{{ order.supplierName || '—' }}</span>
-                </span>
+              <td class="ellipsis" :title="sourceTitle(order)">
+                <template v-if="order.purchaseOrders.length">
+                  <button type="button" class="order-no src-po" title="打开这张采购单" @click.stop="openPurchaseOrder(order.purchaseOrders[0].id)">
+                    {{ order.purchaseOrders[0].orderNo }}
+                  </button>
+                  <span v-if="order.purchaseOrders.length > 1" class="muted"> 等 {{ order.purchaseOrders.length }} 张</span>
+                  <span v-if="order.hasDirectRecords" class="muted"> · 含调货</span>
+                </template>
+                <span v-else-if="order.hasDirectRecords" class="muted">调货记录</span>
+                <span v-else class="muted">—</span>
               </td>
               <td class="ellipsis">
                 <span v-if="order.docType === 'IN'" class="muted">—</span>
@@ -222,6 +244,7 @@ defineExpose({ reload })
   font-family: var(--fui-font-number); font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-brand);
 }
 .order-no:hover { text-decoration: underline; }
+.src-po { font-size: var(--fui-fs-sm); font-weight: 500; }
 
 /* 供应商：类型胶囊 + 名称（名称过长省略，胶囊不压缩）。胶囊配色和进货管理页同一套 */
 .supplier-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }

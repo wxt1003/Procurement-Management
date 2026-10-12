@@ -45,6 +45,8 @@
   color: var(--fui-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .an-kpi-value small { margin-left: 2px; font-size: var(--fui-fs-sm); font-weight: 400; color: var(--fui-text-3); }
+/* 金额写全（不折成「万」），七位数以上换小一号字，窄卡片也放得下 */
+.an-kpi-value.is-long { font-size: var(--fui-fs-xl); line-height: 32px; }
 .an-kpi-value.is-danger { color: var(--fui-danger-fg); }
 .an-kpi-value.is-warn { color: var(--fui-warning-fg); }
 .an-kpi.is-locked .an-kpi-value { font-size: var(--fui-fs-md); font-weight: 400; color: var(--fui-text-3); }
@@ -88,6 +90,12 @@
 /* 表格内的比例条 */
 .an-bar { position: relative; display: inline-block; width: 80px; height: 6px; margin-right: 8px; border-radius: var(--fui-radius-sm); background: var(--fui-neutral-bg-3); vertical-align: middle; }
 .an-bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--fui-radius-sm); background: var(--fui-chart-1); }
+
+/* AI 简报 */
+.an-brief { font-size: var(--fui-fs-base); line-height: 1.75; color: var(--fui-text-1); }
+.an-brief-lead { margin: 0; font-size: var(--fui-fs-md); font-weight: 600; }
+.an-brief-h { margin: 12px 0 4px; font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-3); }
+.an-brief-list { margin: 0; padding-left: 20px; }
 
 .an-empty { padding: 32px 16px; text-align: center; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .an-empty strong { display: block; margin-bottom: 4px; font-size: var(--fui-fs-base); color: var(--fui-text-1); }

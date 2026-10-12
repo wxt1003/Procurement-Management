@@ -17,6 +17,7 @@ import {
   correctPurchaseOrderPayAmount,
   payPurchaseOrder,
   updatePurchaseOrder,
+  voidPurchaseOrder,
   type AppDatabase,
 } from './db'
 
@@ -223,14 +224,35 @@ try {
   assert.equal(afterUndo.items.find(item => item.code === 'A')!.pickedQty, 30)
   assert.equal(afterUndo.pickedQty, 330)
 
-  // ── 删单要连明细和流水一起清掉 ──────────────────────────────────────
-  deletePurchaseOrder(db, order.id)
-  assert.equal(getPurchaseOrders(db, {}).total, 0)
+  // ── 已开单的不能删，只能作废；付过款的要先把已付更正为 0 ─────────────
+  expectValidationError(() => deletePurchaseOrder(db!, order.id), '只能作废')
+  expectValidationError(() => voidPurchaseOrder(db!, order.id), '更正为 0')
+  correctPurchaseOrderPayAmount(db, order.id, { paidAmount: 0, date: '2026-09-28', method: null })
+  const beforeVoid = getPurchaseOrder(db, order.id)
+  const voided = voidPurchaseOrder(db, order.id)
+  assert.equal(voided.status, 'VOID')
+  assert.equal(voided.orderNo, beforeVoid.orderNo, '作废保留单号')
+  assert.ok(voided.voidedAt, '记下作废时间')
+  assert.equal(voided.items.length, beforeVoid.items.length, '明细按作废时的样子留档')
+  assert.equal(voided.pickups.length, beforeVoid.pickups.length, '提货记录也留档')
+  assert.equal(voided.pickedQty, beforeVoid.pickedQty)
+  assert.equal(voided.payableAmount, beforeVoid.payableAmount)
+  // 明细和流水从 purchase_records / purchase_pickups 撤掉：待提货、待入库、进货明细都不再算它
   assert.equal((db.prepare('SELECT COUNT(*) AS count FROM purchase_records WHERE order_id IS NOT NULL')
     .get() as { count: number }).count, 0)
   assert.equal((db.prepare('SELECT COUNT(*) AS count FROM purchase_pickups')
     .get() as { count: number }).count, 0)
-  assert.equal(getPurchases(db, {}).total, 1, '删采购单不能动到直发记录')
+  assert.equal(getPurchases(db, {}).total, 1, '作废采购单不能动到直发记录')
+  assert.equal(getPurchaseOrders(db, {}).total, 1, '作废的单还在列表里')
+  assert.equal(getPurchaseOrders(db, { search: beforeVoid.orderNo }).total, 1, '作废的单能按单号搜到')
+  assert.equal(getPurchaseOrderStats(db, {}).totalOrders, 0, '作废的单不进指标')
+  assert.equal(getPurchaseOrders(db, { pickState: 'pending' }).total, 0, '作废的单不算待提货')
+  expectValidationError(() => voidPurchaseOrder(db!, order.id), '已经作废')
+  expectValidationError(() => updatePurchaseOrder(db!, order.id, {
+    date: voided.date, supplierId: voided.supplierId, supplierName: voided.supplierName, items: voided.items,
+  }), '已作废')
+  expectValidationError(() => payPurchaseOrder(db!, order.id, { amount: 1, date: '2026-09-28', method: '现金' }), '已作废')
+  expectValidationError(() => deletePurchaseOrder(db!, order.id), '只能作废')
 
   // ── 费用：上车费按开单量收（行级），送货费整单收 ────────────────────
   // 费用名称必须在「采购单费用名称」字典里：送货费是上线时灌进去的预设，抹零要先加
@@ -311,10 +333,13 @@ try {
   assert.equal(feeCleared.orderFeeAmount, 0)
   assert.equal(feeCleared.fees.length, 0)
 
-  // 删单要把整单费用一起清掉
-  deletePurchaseOrder(db, feeOrder.id)
-  assert.equal((db.prepare('SELECT COUNT(*) AS count FROM purchase_order_fees')
-    .get() as { count: number }).count, 0)
+  // 作废：整单费用跟着单头留档，但不再进指标
+  correctPurchaseOrderPayAmount(db, feeOrder.id, { paidAmount: 0, date: '2026-09-28', method: null })
+  const feeVoided = voidPurchaseOrder(db, feeOrder.id)
+  assert.equal(feeVoided.status, 'VOID')
+  assert.equal(feeVoided.fees.length, feeCleared.fees.length)
+  assert.equal(feeVoided.payableAmount, feeCleared.payableAmount)
+  assert.equal(getPurchaseOrderStats(db, {}).payableAmount, 0, '作废的单不算应付')
 
   console.log('备货型采购单与提货流水测试通过')
 } finally {

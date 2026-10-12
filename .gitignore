@@ -34,6 +34,8 @@ tsconfig.node.tsbuildinfo
 *.db
 *.db-wal
 *.db-shm
+# AI 接口 Key 的加密密钥（放在数据库旁边，绝不入库）
+.ai-key
 backups/
 
 # Local config

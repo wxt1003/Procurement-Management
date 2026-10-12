@@ -83,8 +83,14 @@ export async function getPurchaseOrderItemsForExport(
   return apiGet(`/api/purchase-orders/items/export${toQueryString(query)}`)
 }
 
+/** 只能删草稿；已开单的用 voidPurchaseOrder 作废 */
 export async function deletePurchaseOrder(id: number): Promise<void> {
   return apiDelete<void>(`/api/purchase-orders/${id}`)
+}
+
+/** 作废已开单的采购单：有货入库、已付款的不能作废（后端拦） */
+export async function voidPurchaseOrder(id: number): Promise<PurchaseOrderDetail> {
+  return apiPost<PurchaseOrderDetail>(`/api/purchase-orders/${id}/void`, {})
 }
 
 export async function payPurchaseOrder(id: number, data: PurchaseOrderPaymentDraft): Promise<PurchaseOrderDetail> {

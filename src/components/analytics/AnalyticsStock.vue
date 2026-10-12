@@ -8,7 +8,7 @@ import { useRouter } from 'vue-router'
 import EChart from './EChart.vue'
 import { baseOption, categoryAxis, legend, readChartPalette, tipRow, tipTitle, valueAxis } from './chartTheme'
 import { getAnalyticsStock, type AnalyticsStock, type StockCellRow } from '../../services/analyticsService'
-import { percent, yuan, yuanShort } from '../../domain/analyticsPresentation'
+import { percent, yuan } from '../../domain/analyticsPresentation'
 import { colorLabel, DF_CODE } from '../../composables/useColorLabel'
 import { useAppToast } from '../../composables/useAppToast'
 
@@ -111,7 +111,7 @@ const staleRows = computed(() => (data.value?.stale.rows ?? []).filter(row => ro
       </div>
       <div v-if="data?.canViewCost" class="an-kpi">
         <div class="an-kpi-label">库存金额</div>
-        <div class="an-kpi-value">{{ data.valueCents === null ? '—' : yuanShort(data.valueCents) }}</div>
+        <div class="an-kpi-value" :class="{ 'is-long': data.valueCents !== null && yuan(data.valueCents).length > 9 }">{{ data.valueCents === null ? '—' : yuan(data.valueCents) }}</div>
         <div class="an-kpi-line">
           <span v-if="data.costMissingCells" class="an-delta is-bad">{{ data.costMissingCells }} 个色号缺成本，未计入</span>
           <template v-else>按批次加权平均入库成本</template>

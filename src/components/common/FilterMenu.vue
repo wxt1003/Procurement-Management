@@ -94,14 +94,18 @@ onBeforeUnmount(() => {
           <FluentIcon name="chevron-left" :size="12" />
           <span>{{ field.label }}</span>
         </button>
-        <button
-          v-for="option in field.options" :key="option.value" type="button" class="fm-item"
-          :class="{ 'is-selected': field.value === option.value }" role="radio" :aria-checked="field.value === option.value"
-          @click="pick(option)"
-        >
-          <span class="fm-label">{{ option.label }}</span>
-          <FluentIcon v-if="field.value === option.value" name="checkmark" :size="13" class="fm-check" />
-        </button>
+        <!-- 选项多（供应商、单号）时在弹层里滚动 -->
+        <div class="fm-options">
+          <button
+            v-for="option in field.options" :key="option.value" type="button" class="fm-item"
+            :class="{ 'is-selected': field.value === option.value }" role="radio" :aria-checked="field.value === option.value"
+            :title="option.label" @click="pick(option)"
+          >
+            <span class="fm-label">{{ option.label }}</span>
+            <FluentIcon v-if="field.value === option.value" name="checkmark" :size="13" class="fm-check" />
+          </button>
+          <div v-if="!field.options.length" class="fm-head">没有可选的值</div>
+        </div>
       </template>
     </div>
   </div>
@@ -182,7 +186,8 @@ onBeforeUnmount(() => {
 }
 .fm-item:hover { background: var(--fui-neutral-hover); }
 .fm-item.is-selected { color: var(--fui-brand); font-weight: 600; }
-.fm-label { flex: 1; white-space: nowrap; }
+.fm-options { max-height: 320px; overflow-y: auto; }
+.fm-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fm-current { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fui-fs-sm); color: var(--fui-brand); }
 .fm-check { color: var(--fui-brand); }
 .fm-arrow { color: var(--fui-text-3); }

@@ -2,7 +2,7 @@
 /**
  * 数据分析（登录后首页）。原型 specs/002-inventory/prototypes/analytics-dashboard.html v3。
  * 三个页签：经营总览 / 销售分析 / 库存健康；时间段对前两个页签生效，库存看当前时点。
- * AI 简报与问数据是第二期（AI 接口未定），这一期只有规则洞察（总览里的「值得注意」）。
+ * 第四个页签「AI 助手」：经营简报 + 问数据（第二期）；AI 接口在参数设置里配，没配时只有规则洞察。
  */
 import { computed, onActivated, ref } from 'vue'
 import Button from 'primevue/button'
@@ -10,17 +10,19 @@ import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
 import AnalyticsOverview from '../components/analytics/AnalyticsOverview.vue'
 import AnalyticsSales from '../components/analytics/AnalyticsSales.vue'
 import AnalyticsStock from '../components/analytics/AnalyticsStock.vue'
+import AnalyticsAi from '../components/analytics/AnalyticsAi.vue'
 import { useCurrentWarehouse } from '../composables/useCurrentWarehouse'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { useRouteTab } from '../composables/useRouteTab'
 import { PERIOD_OPTIONS, periodOf, type PeriodKey } from '../domain/analyticsPresentation'
 
-type AnalyticsTab = 'overview' | 'sales' | 'stock'
-const tab = useRouteTab('/analytics', ['overview', 'sales', 'stock'] as const, 'overview')
+type AnalyticsTab = 'overview' | 'sales' | 'stock' | 'ai'
+const tab = useRouteTab('/analytics', ['overview', 'sales', 'stock', 'ai'] as const, 'overview')
 const tabs: PageTab<AnalyticsTab>[] = [
   { value: 'overview', label: '经营总览' },
   { value: 'sales', label: '销售分析' },
   { value: 'stock', label: '库存健康' },
+  { value: 'ai', label: 'AI 助手' },
 ]
 
 const { currentWarehouseId, ensureCurrentWarehouse } = useCurrentWarehouse()
@@ -66,7 +68,7 @@ useDataSyncRefresh(['stock', 'goods', 'debt-customers', 'settings'], async () =>
       <PageTabs v-model="tab" :tabs="tabs" aria-label="数据分析页签" />
     </header>
 
-    <div v-if="tab !== 'stock'" class="an-filters">
+    <div v-if="tab === 'overview' || tab === 'sales'" class="an-filters">
       <div class="an-seg" role="group" aria-label="时间段">
         <button
           v-for="item in PERIOD_OPTIONS" :key="item.value" type="button"
@@ -85,7 +87,8 @@ useDataSyncRefresh(['stock', 'goods', 'debt-customers', 'settings'], async () =>
       @go="value => (tab = value)"
     />
     <AnalyticsSales v-else-if="tab === 'sales'" :period="period" :warehouse-id="currentWarehouseId" :reload-key="reloadKey" />
-    <AnalyticsStock v-else :warehouse-id="currentWarehouseId" :reload-key="reloadKey" />
+    <AnalyticsStock v-else-if="tab === 'stock'" :warehouse-id="currentWarehouseId" :reload-key="reloadKey" />
+    <AnalyticsAi v-else :warehouse-id="currentWarehouseId" :reload-key="reloadKey" />
   </div>
 </template>
 

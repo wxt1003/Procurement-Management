@@ -130,16 +130,9 @@ export function yuan(cents: number): string {
   return `¥${Math.round(cents / 100).toLocaleString('zh-CN')}`
 }
 
-/** 指标卡用：一万以上写成「¥12.3万」 */
-export function yuanShort(cents: number): string {
-  const value = cents / 100
-  return Math.abs(value) >= 10000 ? `¥${(value / 10000).toFixed(1)}万` : yuan(cents)
-}
-
-/** 坐标轴用：不带 ¥ */
+/** 坐标轴用：不带 ¥，整元带千分位。金额一律写全，不折成「万」（用户要求） */
 export function axisYuan(cents: number): string {
-  const value = cents / 100
-  return Math.abs(value) >= 10000 ? `${+(value / 10000).toFixed(1)}万` : String(Math.round(value))
+  return Math.round(cents / 100).toLocaleString('zh-CN')
 }
 
 export function percent(rate: number, digits = 1): string {

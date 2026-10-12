@@ -1,5 +1,5 @@
 /** 数据分析看板（登录后首页）。类型与 backend/db/analytics.ts 对应；金额都是整数分 */
-import { apiGet, apiPut, toQueryString } from './api'
+import { apiGet, apiPost, apiPut, LONG_REQUEST_TIMEOUT_MS, toQueryString } from './api'
 
 export interface DateRange {
   from: string
@@ -142,4 +142,113 @@ export function getLk361SalesStatus() {
 
 export function setLk361Cutoff(cutoffDate: string) {
   return apiPut<Lk361SalesStatus>('/api/analytics/lk361/cutoff', { cutoffDate })
+}
+
+/* ── AI（第二期）。类型与 backend/db/aiSettings.ts、backend/ai/analyticsAi.ts 对应 ── */
+
+export type AiLevel = 'cost' | 'basic'
+
+export interface AiStatus {
+  enabled: boolean
+  ready: boolean
+  level: AiLevel
+  model: string
+  usedToday: number
+  dailyLimit: number
+  allowCost: boolean
+}
+
+export interface AiBriefContent {
+  lead: string
+  focus: string[]
+  actions: string[]
+}
+
+export interface AiBrief {
+  date: string
+  level: AiLevel
+  content: AiBriefContent
+  payload: unknown
+  model: string
+  inputTokens: number
+  outputTokens: number
+  createdAt: string
+}
+
+export interface AiBriefState {
+  status: AiStatus
+  brief: AiBrief | null
+}
+
+export interface AskToolCall {
+  name: string
+  label: string
+  args: Record<string, unknown>
+  ok: boolean
+  error: string
+}
+
+export interface AskResult {
+  answer: string
+  toolCalls: AskToolCall[]
+  inputTokens: number
+  outputTokens: number
+}
+
+export interface AiSettingsView {
+  enabled: boolean
+  provider: 'openai' | 'anthropic'
+  baseUrl: string
+  model: string
+  timeoutSec: number
+  dailyLimit: number
+  allowGoodsCodes: boolean
+  allowCost: boolean
+  allowCustomerNames: boolean
+  keySet: boolean
+  keyTail: string
+  usedToday: number
+}
+
+export interface AiCallLog {
+  id: number
+  createdAt: string
+  userName: string
+  purpose: 'brief' | 'ask' | 'test'
+  model: string
+  inputTokens: number
+  outputTokens: number
+  durationMs: number
+  ok: boolean
+  error: string
+}
+
+export function getAiBrief() {
+  return apiGet<AiBriefState>('/api/analytics/ai/brief')
+}
+
+/** 生成要 10–30 秒，用长超时；后端同一天同一级别只生成一份 */
+export function generateAiBrief(warehouseId: number | undefined, force = false) {
+  return apiPost<AiBrief>('/api/analytics/ai/brief', { warehouseId: warehouseId || undefined, force }, { timeoutMs: LONG_REQUEST_TIMEOUT_MS })
+}
+
+export function askAi(question: string, history: Array<{ role: 'user' | 'assistant'; text: string }>, warehouseId?: number) {
+  return apiPost<AskResult>('/api/analytics/ai/ask', { question, history, warehouseId: warehouseId || undefined }, { timeoutMs: LONG_REQUEST_TIMEOUT_MS })
+}
+
+export function getAiSettings() {
+  return apiGet<AiSettingsView>('/api/analytics/ai/settings')
+}
+
+/** apiKey：不传 = 不动；'' = 清除 */
+export function saveAiSettings(input: Partial<Omit<AiSettingsView, 'keySet' | 'keyTail' | 'usedToday'>> & { apiKey?: string }) {
+  return apiPut<AiSettingsView>('/api/analytics/ai/settings', input)
+}
+
+export function getAiCallLogs() {
+  return apiGet<AiCallLog[]>('/api/analytics/ai/logs')
+}
+
+export function testAiConnection() {
+  return apiPost<{ ok: boolean; reply: string; durationMs: number; model: string }>('/api/analytics/ai/test', {}, { timeoutMs: LONG_REQUEST_TIMEOUT_MS })
 }

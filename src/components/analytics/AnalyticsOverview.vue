@@ -5,6 +5,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import EChart from './EChart.vue'
+import AnalyticsBriefCard from './AnalyticsBriefCard.vue'
 import { baseOption, categoryAxis, legend, readChartPalette, tipRow, tipTitle, valueAxis } from './chartTheme'
 import {
   getAnalyticsOverview,
@@ -12,6 +13,7 @@ import {
   type AnalyticsInsight,
   type AnalyticsOverview,
   type AnalyticsYoy,
+  type AiBriefContent,
 } from '../../services/analyticsService'
 import {
   axisYuan,
@@ -20,7 +22,6 @@ import {
   percent,
   shiftYear,
   yuan,
-  yuanShort,
   type DeltaView,
   type Period,
 } from '../../domain/analyticsPresentation'
@@ -33,7 +34,7 @@ const props = defineProps<{
   reloadKey: number
 }>()
 
-const emit = defineEmits<{ go: [tab: 'sales' | 'stock'] }>()
+const emit = defineEmits<{ go: [tab: 'sales' | 'stock' | 'ai'] }>()
 
 const appToast = useAppToast()
 const data = ref<AnalyticsOverview | null>(null)
@@ -81,13 +82,13 @@ const kpis = computed<Kpi[]>(() => {
   const legacyNote = d.cutoff && y.legacyDays > 0 ? 'lk361 口径' : ''
   const tiles: Kpi[] = [
     {
-      label: '净销售额', value: yuanShort(c.netCents),
+      label: '净销售额', value: yuan(c.netCents),
       vsPrevious: deltaOf(c.netCents, p.netCents), vsLastYear: deltaOf(c.netCents, y.netCents),
       title: '已过账出库 − 退货（被红冲的单不计），含单据费用',
     },
     d.canViewCost
       ? {
-        label: '毛利额', value: yuanShort(c.profitCents ?? 0),
+        label: '毛利额', value: yuan(c.profitCents ?? 0),
         vsPrevious: deltaOf(c.profitCents, p.profitCents), vsLastYear: deltaOf(c.profitCents, y.profitCents),
         title: '只算货款、不含单据费用；没有成本的行不计',
       }
@@ -232,9 +233,21 @@ const topOption = computed(() => {
   option.series = [{
     type: 'bar', data: rows.map(row => row.netCents), barMaxWidth: 14,
     itemStyle: { color: p.series[0], borderRadius: [0, 4, 4, 0] },
-    label: { show: true, position: 'right', color: p.text2, fontSize: 11, formatter: (item: { value: number }) => yuanShort(item.value) },
+    label: { show: true, position: 'right', color: p.text2, fontSize: 11, formatter: (item: { value: number }) => yuan(item.value) },
   }]
   return option
+})
+
+/* AI 简报的规则模板版：AI 没启用、还在生成、失败时显示。只列事实，不写建议 */
+const briefTemplate = computed<AiBriefContent | null>(() => {
+  const d = data.value
+  if (!d) return null
+  const c = d.current
+  const parts = [`${props.period.label}净销售额 ${yuan(c.netCents)}`]
+  if (d.previous.netCents) parts.push(`比${props.period.previousLabel}${c.netCents >= d.previous.netCents ? '多' : '少'} ${percent(Math.abs(c.netCents / d.previous.netCents - 1))}`)
+  if (d.lastYear.netCents) parts.push(`比去年同期${c.netCents >= d.lastYear.netCents ? '多' : '少'} ${percent(Math.abs(c.netCents / d.lastYear.netCents - 1))}`)
+  if (c.marginRate !== null) parts.push(`毛利率 ${percent(c.marginRate)}`)
+  return { lead: `${parts.join('，')}。`, focus: d.insights.slice(0, 3).map(item => item.title), actions: [] }
 })
 
 const insightIcon: Record<AnalyticsInsight['level'], string> = { good: '↑', warn: '!', danger: '!', info: 'i' }
@@ -252,7 +265,7 @@ const insightIcon: Record<AnalyticsInsight['level'], string> = { good: '↑', wa
           {{ kpi.label }}
           <FluentIcon v-if="kpi.locked" name="lock" :size="12" />
         </div>
-        <div class="an-kpi-value">{{ kpi.value }}<small v-if="kpi.unit">{{ kpi.unit }}</small></div>
+        <div class="an-kpi-value" :class="{ 'is-long': kpi.value.length > 9 }" :title="kpi.value">{{ kpi.value }}<small v-if="kpi.unit">{{ kpi.unit }}</small></div>
         <template v-if="kpi.locked">
           <div class="an-kpi-line">需要「审核采购入库」权限</div>
         </template>
@@ -269,7 +282,7 @@ const insightIcon: Record<AnalyticsInsight['level'], string> = { good: '↑', wa
     </div>
 
     <div class="an-grid">
-      <section class="an-card an-s12" aria-label="销售趋势">
+      <section class="an-card an-s8" aria-label="销售趋势">
         <header class="an-card-head">
           <div>
             <h3 class="an-card-title">销售趋势</h3>
@@ -283,6 +296,11 @@ const insightIcon: Record<AnalyticsInsight['level'], string> = { good: '↑', wa
         </header>
         <div class="an-chart"><EChart :option="trendOption" :height="300" label="本期每日净销售额与去年同期对比" /></div>
       </section>
+
+      <AnalyticsBriefCard
+        class="an-s4 an-brief-card" :warehouse-id="warehouseId" :reload-key="reloadKey" :template="briefTemplate"
+        @open="emit('go', 'ai')"
+      />
 
       <section class="an-card an-s12" aria-label="往年同期">
         <header class="an-card-head">
@@ -311,7 +329,7 @@ const insightIcon: Record<AnalyticsInsight['level'], string> = { good: '↑', wa
                 <tbody>
                   <tr v-for="(item, index) in yoyYears" :key="item.year">
                     <td class="strong">{{ item.year }}<span v-if="item.since" class="muted an-since">（{{ Number(item.since.slice(5, 7)) }}/{{ Number(item.since.slice(8)) }} 起）</span></td>
-                    <td class="num">{{ yuanShort(item.ytd.netCents) }}</td>
+                    <td class="num">{{ yuan(item.ytd.netCents) }}</td>
                     <td class="num">
                       <template v-if="index < yoyYears.length - 1 && !item.since && !yoyYears[index + 1].since">
                         <span
@@ -323,7 +341,7 @@ const insightIcon: Record<AnalyticsInsight['level'], string> = { good: '↑', wa
                     </td>
                     <td v-if="yoy?.canViewCost" class="num">{{ item.ytd.marginRate === null ? '—' : percent(item.ytd.marginRate) }}</td>
                     <td class="num">{{ item.ytd.orders.toLocaleString('zh-CN') }}</td>
-                    <td class="num muted">{{ item.full ? yuanShort(item.full.netCents) : '进行中' }}</td>
+                    <td class="num muted">{{ item.full ? yuan(item.full.netCents) : '进行中' }}</td>
                   </tr>
                 </tbody>
               </table>
@@ -379,6 +397,7 @@ const insightIcon: Record<AnalyticsInsight['level'], string> = { good: '↑', wa
 <style scoped>
 .an-tab { display: flex; flex-direction: column; gap: 12px; }
 .an-yoy { gap: 0; }
+.an-brief-card { align-self: stretch; }
 .an-yoy-table { border-left: 1px solid var(--fui-stroke-subtle); }
 .an-since { font-weight: 400; font-size: var(--fui-fs-xs); }
 </style>

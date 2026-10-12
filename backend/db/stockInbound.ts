@@ -75,6 +75,8 @@ export interface PendingInboundLine {
   recordId: number
   /** 非空 = 备货型采购单的明细行，可入库量受已提货量限制 */
   orderId: number | null
+  /** 所属采购单号（CG-…）；调货记录（直发型）没有单号，为空串 */
+  purchaseOrderNo: string
   /** 已提货量。备货型的入库上限，直发型恒为 0 */
   pickedQty: number
   date: string
@@ -127,9 +129,9 @@ export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters 
     params.push(warehouseId)
   }
   if (filters.search) {
-    where.push('(r.code LIKE ? OR r.supplier_name LIKE ?)')
+    where.push('(r.code LIKE ? OR r.supplier_name LIKE ? OR po.order_no LIKE ?)')
     const like = `%${String(filters.search).trim()}%`
-    params.push(like, like)
+    params.push(like, like, like)
   }
   if (filters.dateFrom) {
     where.push('r.date >= ?')
@@ -142,9 +144,10 @@ export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters 
 
   // 品牌取商品档案现在的值（进货记录上没存）：审核时一眼认出是哪个牌子的哪个编号，编号会重名
   const rows = db.prepare(`
-    SELECT r.*, COALESCE(g.brand, '') AS brand
+    SELECT r.*, COALESCE(g.brand, '') AS brand, COALESCE(po.order_no, '') AS purchase_order_no
     FROM purchase_records r
     LEFT JOIN goods g ON g.id = r.goods_id
+    LEFT JOIN purchase_orders po ON po.id = r.order_id
     WHERE ${where.join(' AND ')}
     ORDER BY r.date DESC, r.supplier_id, r.id
   `).all(...params) as Record<string, unknown>[]
@@ -244,6 +247,10 @@ export interface StockInboundOrder {
   reversedByNo: string
   /** 退货原因 / 红冲原因 */
   reason: string
+  /** 来源采购单（明细行指回的进货记录所属的备货型采购单），按单号排序 */
+  purchaseOrders: Array<{ id: number; orderNo: string }>
+  /** 含调货记录（直发型进货，没有单号） */
+  hasDirectRecords: boolean
   supplierId: number
   supplierName: string
   /** 供应商类型；没关联供应商为 null */
@@ -535,14 +542,44 @@ export function approveInbound(
 
 /* ── 入库单查询 ───────────────────────────────────────────── */
 
+/**
+ * 入库单的来源：明细行指回的进货记录属于哪些采购单（备货型，有单号），有没有调货记录（直发型，没有单号）。
+ * 一张入库单是「同一天同一供应商的一车」，可能混着几张采购单和调货记录。
+ */
+const PURCHASE_SOURCE_JOIN = `
+    LEFT JOIN (
+      SELECT si.order_id,
+             GROUP_CONCAT(DISTINCT spo.id || ':' || spo.order_no) AS purchase_order_refs,
+             MAX(CASE WHEN sr.id IS NOT NULL AND sr.order_id IS NULL THEN 1 ELSE 0 END) AS has_direct_records
+      FROM stock_inbound_items si
+      LEFT JOIN purchase_records sr ON sr.id = si.record_id
+      LEFT JOIN purchase_orders spo ON spo.id = sr.order_id
+      GROUP BY si.order_id
+    ) psrc ON psrc.order_id = o.id`
+const PURCHASE_SOURCE_COLUMNS = `COALESCE(psrc.purchase_order_refs, '') AS purchase_order_refs,
+           COALESCE(psrc.has_direct_records, 0) AS has_direct_records`
+
+/** "12:CG-20261012-01,9:CG-20261011-02" → 按单号排好的 [{ id, orderNo }] */
+function readPurchaseOrderRefs(value: unknown): Array<{ id: number; orderNo: string }> {
+  return String(value ?? '').split(',').filter(Boolean).map(ref => {
+    const at = ref.indexOf(':')
+    return { id: Number(ref.slice(0, at)), orderNo: ref.slice(at + 1) }
+  }).filter(ref => ref.id > 0 && ref.orderNo).sort((a, b) => a.orderNo.localeCompare(b.orderNo))
+}
+
 export function getInboundOrders(db: AppDatabase, filters: StockInboundFilters = {}) {
   const where: string[] = ['1=1']
   const params: unknown[] = []
 
   if (filters.search) {
-    where.push('(o.order_no LIKE ? OR o.supplier_name LIKE ?)')
+    // 也能按来源采购单号搜
+    where.push(`(o.order_no LIKE ? OR o.supplier_name LIKE ? OR EXISTS (
+      SELECT 1 FROM stock_inbound_items si
+      JOIN purchase_records sr ON sr.id = si.record_id
+      JOIN purchase_orders spo ON spo.id = sr.order_id
+      WHERE si.order_id = o.id AND spo.order_no LIKE ?))`)
     const like = `%${String(filters.search).trim()}%`
-    params.push(like, like)
+    params.push(like, like, like)
   }
   // 缺省只看入库单：退货与红冲各有自己的列表，混在一起会让「本月入库」口径失真
   if (filters.docType !== 'ALL') {
@@ -587,6 +624,7 @@ export function getInboundOrders(db: AppDatabase, filters: StockInboundFilters =
            COALESCE(agg.total_qty, 0)  AS total_qty,
            COALESCE(agg.diff_qty, 0)   AS diff_qty,
            COALESCE(agg.total_cost, 0) AS total_cost,
+           ${PURCHASE_SOURCE_COLUMNS},
            sup.type AS supplier_type
     FROM stock_inbound_orders o
     LEFT JOIN suppliers sup ON sup.id = o.supplier_id
@@ -602,6 +640,7 @@ export function getInboundOrders(db: AppDatabase, filters: StockInboundFilters =
              SUM(received_qty * COALESCE(cost_price, price)) AS total_cost
       FROM stock_inbound_items GROUP BY order_id
     ) agg ON agg.order_id = o.id
+    ${PURCHASE_SOURCE_JOIN}
     WHERE ${whereSql}
     ORDER BY o.date DESC, o.id DESC`
   const countSql = `SELECT COUNT(*) AS total FROM stock_inbound_orders o WHERE ${whereSql}`
@@ -629,6 +668,7 @@ export function getInboundOrder(db: AppDatabase, id: number): StockInboundOrder 
            au.display_name AS approved_by_name,
            src.order_no AS source_order_no,
            rev.order_no AS reversed_by_no,
+           ${PURCHASE_SOURCE_COLUMNS},
            sup.type AS supplier_type
     FROM stock_inbound_orders o
     LEFT JOIN suppliers sup ON sup.id = o.supplier_id
@@ -637,6 +677,7 @@ export function getInboundOrder(db: AppDatabase, id: number): StockInboundOrder 
     LEFT JOIN users au ON au.id = o.approved_by
     LEFT JOIN stock_inbound_orders src ON src.id = o.source_order_id
     LEFT JOIN stock_inbound_orders rev ON rev.id = o.reversed_by_id
+    ${PURCHASE_SOURCE_JOIN}
     WHERE o.id = ?
   `).get(id) as Record<string, unknown> | undefined
   if (!row) throw createValidationError(`入库单不存在（ID:${id}）`)
@@ -693,6 +734,7 @@ function rowToPendingLine(row: Record<string, unknown>, batches: StockBatch[]): 
   return {
     recordId: Number(row.id),
     orderId: row.order_id == null ? null : Number(row.order_id),
+    purchaseOrderNo: String(row.purchase_order_no ?? ''),
     pickedQty: roundQty(Number(row.picked_qty ?? 0)),
     date: String(row.date ?? ''),
     goodsId: Number(row.goods_id ?? 0),
@@ -724,6 +766,8 @@ export function rowToInboundOrder(row: Record<string, unknown>): StockInboundOrd
     reversedById: Number(row.reversed_by_id ?? 0),
     reversedByNo: String(row.reversed_by_no ?? ''),
     reason: String(row.reason ?? ''),
+    purchaseOrders: readPurchaseOrderRefs(row.purchase_order_refs),
+    hasDirectRecords: Number(row.has_direct_records ?? 0) === 1,
     supplierId: Number(row.supplier_id ?? 0),
     supplierName: String(row.supplier_name ?? ''),
     supplierType: row.supplier_type == null ? null : String(row.supplier_type),

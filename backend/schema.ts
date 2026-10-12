@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20261012
+export const CURRENT_SCHEMA_VERSION = 20261013
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -983,6 +983,40 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       net_qty        REAL    NOT NULL DEFAULT 0,
       PRIMARY KEY (date, code, spec)
     ) WITHOUT ROWID;
+
+    -- ── 数据分析看板：AI ─────────────────────────────────────────────
+    -- AI 接口配置在 app_settings（ai_settings / ai_api_key，Key 加密存，见 db/aiSettings.ts）。
+    -- 调用记录：谁、做什么、用了多少 token、耗时、成败。**不存发送和返回的内容**。
+    CREATE TABLE IF NOT EXISTS ai_call_logs (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_at    TEXT    NOT NULL,
+      user_id       INTEGER NOT NULL DEFAULT 0,
+      user_name     TEXT    NOT NULL DEFAULT '',
+      -- brief = 经营简报 / ask = 问数据 / test = 测试连接
+      purpose       TEXT    NOT NULL,
+      model         TEXT    NOT NULL DEFAULT '',
+      input_tokens  INTEGER NOT NULL DEFAULT 0,
+      output_tokens INTEGER NOT NULL DEFAULT 0,
+      duration_ms   INTEGER NOT NULL DEFAULT 0,
+      ok            INTEGER NOT NULL DEFAULT 1,
+      error         TEXT    NOT NULL DEFAULT ''
+    );
+
+    -- 经营简报：每天按权限级别各一份（cost = 含毛利，给有「查看成本」权限的人；basic = 不含）。
+    -- payload 是当时发给模型的汇总数据，界面上「发送给模型的数据」原样展示；不含客户电话、地址、单据明细。
+    CREATE TABLE IF NOT EXISTS ai_briefs (
+      date          TEXT    NOT NULL,
+      level         TEXT    NOT NULL,
+      content       TEXT    NOT NULL,
+      payload       TEXT    NOT NULL,
+      model         TEXT    NOT NULL DEFAULT '',
+      input_tokens  INTEGER NOT NULL DEFAULT 0,
+      output_tokens INTEGER NOT NULL DEFAULT 0,
+      created_at    TEXT    NOT NULL,
+      user_id       INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (date, level),
+      CHECK (level IN ('cost', 'basic'))
+    );
   
 `
 
@@ -1069,6 +1103,11 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'purchase_orders', column: 'status', definition: "TEXT NOT NULL DEFAULT 'OPEN'" },
   { table: 'purchase_orders', column: 'draft_items', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'purchase_orders', column: 'opened_at', definition: "TEXT NOT NULL DEFAULT ''" },
+  /* 采购单作废（2026-10-12）：status = VOID。已开单的采购单不再彻底删除，只能作废（有货入库、已付款的不能作废）。
+     作废时明细和提货流水搬进 void_snapshot（JSON，{ items, pickups }），从 purchase_records / purchase_pickups 删掉——
+     理由同草稿：那两张表十几处在直接查，作废的行留在里面每处都得加过滤。单号保留，单据还能打开查看 */
+  { table: 'purchase_orders', column: 'void_snapshot', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'purchase_orders', column: 'voided_at', definition: "TEXT NOT NULL DEFAULT ''" },
   // 同一次提交（一车）的提货流水同一个值，提货记录按它分组、整批撤销。'' = 这一列上线前的老流水，每条自成一批
   { table: 'purchase_pickups', column: 'batch_key', definition: "TEXT NOT NULL DEFAULT ''" },
   // ── M3 售价体系 ──────────────────────────────────────────────────────

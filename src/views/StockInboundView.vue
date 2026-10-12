@@ -28,7 +28,10 @@
  *
  * 2026-10-01 已入库页签的过滤栏照销售业务做：单据日期用 DateRangeFilter（快捷范围 + 自定义起止），
  * 「＋ 添加筛选」里选字段（单据类型：入库单 / 采购退货单 / 红冲单），选中的显示成标签，另有「清除筛选」。
- * 筛选状态放在本页（和搜索框一样），通过 props 交给台账；待审核页签只有搜索。
+ * 筛选状态放在本页（和搜索框一样），通过 props 交给台账。
+ *
+ * 2026-10-12 待审核页签也加「＋ 添加筛选」（样式同销售单据列表）：供货商、来源单号（采购单号 / 调货记录）。
+ * 在前端对已取回的队列筛，选项取自当前队列；按来源单号筛时卡片里只剩这张单的行，审核入库也只入这些行。
  */
 import { computed, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -133,6 +136,56 @@ function clearLedgerFilters() {
   ledgerSearch.value = ''
   ledgerQuery.value = ''
 }
+/* 待审核的筛选：供货商、来源单号。调货记录没有单号，用一个固定值代表 */
+const DIRECT_SOURCE = '__direct__'
+const pendingSupplier = ref<string | undefined>(undefined)
+const pendingSource = ref<string | undefined>(undefined)
+const sourceOf = (line: PendingInboundLine) => line.purchaseOrderNo || DIRECT_SOURCE
+const pendingFilterFields = computed<FilterMenuField[]>(() => {
+  const suppliers = new Map<string, string>()
+  const sources = new Set<string>()
+  for (const group of groups.value) {
+    suppliers.set(String(group.supplierId), group.supplierName || '未填供应商')
+    for (const line of group.lines) sources.add(sourceOf(line))
+  }
+  const sourceOptions = [...sources].filter(value => value !== DIRECT_SOURCE).sort().reverse()
+    .map(value => ({ label: value, value }))
+  if (sources.has(DIRECT_SOURCE)) sourceOptions.push({ label: '调货记录（无单号）', value: DIRECT_SOURCE })
+  return [
+    {
+      key: 'supplier', label: '供货商', value: pendingSupplier.value,
+      options: [...suppliers].map(([value, label]) => ({ label, value })).sort((a, b) => a.label.localeCompare(b.label, 'zh-CN')),
+    },
+    { key: 'source', label: '来源单号', value: pendingSource.value, options: sourceOptions },
+  ]
+})
+const pendingSupplierLabel = computed(() => pendingFilterFields.value[0].options.find(o => o.value === pendingSupplier.value)?.label ?? '')
+const pendingSourceLabel = computed(() => pendingSource.value === DIRECT_SOURCE ? '调货记录' : (pendingSource.value ?? ''))
+const pendingHasFilters = computed(() => Boolean(search.value || pendingSupplier.value || pendingSource.value))
+function onPickPendingFilter(key: string, value: string) {
+  if (key === 'supplier') pendingSupplier.value = value
+  else pendingSource.value = value
+}
+function clearPendingFilters() {
+  pendingSupplier.value = undefined
+  pendingSource.value = undefined
+  if (search.value) {
+    search.value = ''
+    void load()
+  }
+}
+/** 筛过的队列：按来源单号筛时，卡片里只留这张单的行 */
+const visibleGroups = computed<PendingInboundGroup[]>(() => groups.value.flatMap(group => {
+  if (pendingSupplier.value && String(group.supplierId) !== pendingSupplier.value) return []
+  if (!pendingSource.value) return [group]
+  const lines = group.lines.filter(line => sourceOf(line) === pendingSource.value)
+  if (!lines.length) return []
+  return [lines.length === group.lines.length ? group : {
+    ...group, lines, lineCount: lines.length,
+    totalQty: Math.round(lines.reduce((sum, line) => sum + line.remainingQty, 0) * 10000) / 10000,
+  }]
+}))
+
 const tabs = computed<PageTab<'pending' | 'orders'>[]>(() => [
   { value: 'pending', label: '待审核单', count: groups.value.length, tone: 'warn' },
   { value: 'orders', label: '入库单历史' },
@@ -160,7 +213,7 @@ interface QueueEntry {
   position: number
 }
 const entries = computed<QueueEntry[]>(() => {
-  const list: QueueEntry[] = groups.value.map((group, index) => ({ key: group.key, date: group.date, group, position: index }))
+  const list: QueueEntry[] = visibleGroups.value.map((group, index) => ({ key: group.key, date: group.date, group, position: index }))
   for (const [key, receipt] of Object.entries(receipts)) {
     if (list.some(entry => entry.key === key)) continue
     // 原来排在第 i 位；它离开队列后，原来的第 i+1 位补上来成了第 i 位，所以放在它前面
@@ -200,7 +253,7 @@ const newBatchLines = computed(() =>
   allLines.value.filter(line => batchStateOf(line.batches, draftOf(line).batch).kind === 'new').length,
 )
 const todayQty = computed(() => todayOrders.value.reduce((sum, order) => sum + order.totalQty, 0))
-const allCollapsed = computed(() => groups.value.length > 0 && groups.value.every(group => collapsed.has(group.key)))
+const allCollapsed = computed(() => visibleGroups.value.length > 0 && visibleGroups.value.every(group => collapsed.has(group.key)))
 
 /**
  * 各车卡片共用一套列宽，上下对齐；看不到成本时少两列，不能审核时没有末尾的修改列。
@@ -261,7 +314,7 @@ async function approve(group: PendingInboundGroup) {
       unit: [...new Set(group.lines.map(line => line.unit).filter(Boolean))].length === 1 ? group.lines[0].unit : '',
       date: group.date,
       supplierName: group.supplierName,
-      position: groups.value.findIndex(item => item.key === group.key),
+      position: visibleGroups.value.findIndex(item => item.key === group.key),
     }
     for (const line of check.selected) delete drafts[line.recordId]
     // 这车没勾的行留在队列，下次默认还是勾上
@@ -281,7 +334,7 @@ function toggle(key: string) {
 
 function toggleAll() {
   const fold = !allCollapsed.value
-  for (const group of groups.value) {
+  for (const group of visibleGroups.value) {
     if (fold) collapsed.add(group.key)
     else collapsed.delete(group.key)
   }
@@ -408,7 +461,7 @@ watch(warehouseId, () => { void load(true) })
         <div v-else class="sk-chips" />
 
         <div v-if="tab === 'pending'" class="sk-actions">
-          <Button v-if="groups.length > 0" size="small" severity="secondary" outlined @click="toggleAll">
+          <Button v-if="visibleGroups.length > 0" size="small" severity="secondary" outlined @click="toggleAll">
             <FluentIcon :name="allCollapsed ? 'chevron-down' : 'chevron-up'" :size="14" />
             <span>{{ allCollapsed ? '全部展开' : '全部折叠' }}</span>
           </Button>
@@ -424,7 +477,16 @@ watch(warehouseId, () => { void load(true) })
     <!-- ── 2. 过滤栏：待审核只有搜索；已入库另有单据日期、单据类型。两个页签各管各的 ── -->
     <div class="sk-toolbar sk-fbar" aria-label="搜索与筛选">
       <div class="sk-fgroup">
-        <template v-if="tab === 'orders'">
+        <template v-if="tab === 'pending'">
+          <FilterTag v-if="pendingSupplier" label="供货商" :value="pendingSupplierLabel" @clear="pendingSupplier = undefined" />
+          <FilterTag v-if="pendingSource" label="来源" :value="pendingSourceLabel" @clear="pendingSource = undefined" />
+          <FilterMenu :fields="pendingFilterFields" @pick="onPickPendingFilter" />
+          <button v-if="pendingHasFilters" type="button" class="sk-clear" title="重置所有筛选条件" @click="clearPendingFilters">
+            <FluentIcon name="filter-dismiss" :size="13" />
+            <span>清除筛选</span>
+          </button>
+        </template>
+        <template v-else>
           <DateRangeFilter :from="ledgerDateFrom" :to="ledgerDateTo" @change="setLedgerDateRange" />
           <FilterTag v-if="ledgerDocType" label="类型" :value="docTypeLabel" @clear="ledgerDocType = undefined" />
           <FilterMenu :fields="ledgerFilterFields" @pick="onPickLedgerFilter" />
@@ -437,11 +499,11 @@ watch(warehouseId, () => { void load(true) })
       <div class="sk-fgroup sk-fgroup-search">
         <SearchBox
           v-if="tab === 'pending'" key="pending"
-          v-model="search" placeholder="搜索编号、供应商..." :debounce="300" @search="load()"
+          v-model="search" placeholder="搜索编号、供应商、采购单号..." :debounce="300" @search="load()"
         />
         <SearchBox
           v-else key="orders"
-          v-model="ledgerSearch" placeholder="搜索单号、供应商..." :debounce="300"
+          v-model="ledgerSearch" placeholder="搜索单号、供应商、采购单号..." :debounce="300"
           @search="ledgerQuery = ledgerSearch"
         />
       </div>
@@ -465,7 +527,7 @@ watch(warehouseId, () => { void load(true) })
 
       <!-- 空队列要把「为什么空」说清楚，不解释的话用户只会以为功能坏了 -->
       <div v-else-if="entries.length === 0" class="empty">
-        <template v-if="search">
+        <template v-if="pendingHasFilters">
           <FluentIcon name="search" :size="26" />
           <strong>没有匹配的记录</strong>
         </template>

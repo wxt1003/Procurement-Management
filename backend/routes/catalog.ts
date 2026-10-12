@@ -17,6 +17,7 @@ import {
   deleteGoodsUnit,
   deletePurchase,
   deletePurchaseOrder,
+  voidPurchaseOrder,
   deletePurchasePickupBatch,
   deletePurchasePickup,
   deleteQuote,
@@ -130,6 +131,7 @@ export const catalogRoutes: RouteDef[] = [
   },
   { method: 'DELETE', path: '/api/purchase-orders/:id', auth: 'user', handler: ({ db, id }) => { deletePurchaseOrder(db, id()) } },
   { method: 'POST', path: '/api/purchase-orders/:id/open', auth: 'user', handler: ({ db, id }) => openPurchaseOrder(db, id()) },
+  { method: 'POST', path: '/api/purchase-orders/:id/void', auth: 'user', handler: ({ db, id }) => voidPurchaseOrder(db, id()) },
   {
     method: 'POST', path: '/api/purchase-orders/:id/pickups', auth: 'user',
     handler: async ({ body, db, id }) => {

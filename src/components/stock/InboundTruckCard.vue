@@ -108,8 +108,31 @@ function lineCheck(line: PendingInboundLine) {
 }
 
 /** 编号下面那行小字：品牌 · 规格（没填品牌就只有规格） */
+/**
+ * 这一车的来源单据：备货型采购单有单号（可点开），调货记录（直发型）没有单号。
+ * 同一天同一供应商的一车可能混着几张采购单和调货记录，这时每行下面也标出来源
+ */
+const sources = computed(() => {
+  const orders = new Map<number, string>()
+  let direct = false
+  for (const line of lines.value) {
+    if (line.orderId && line.purchaseOrderNo) orders.set(line.orderId, line.purchaseOrderNo)
+    else direct = true
+  }
+  return {
+    orders: [...orders].map(([id, orderNo]) => ({ id, orderNo })).sort((a, b) => a.orderNo.localeCompare(b.orderNo)),
+    direct,
+  }
+})
+const mixedSources = computed(() => sources.value.orders.length + (sources.value.direct ? 1 : 0) > 1)
+
 function codeNote(line: PendingInboundLine) {
-  return [line.brand, line.spec].filter(Boolean).join(' · ')
+  const source = mixedSources.value ? (line.purchaseOrderNo || '调货记录') : ''
+  return [line.brand, line.spec, source].filter(Boolean).join(' · ')
+}
+
+function openPurchaseOrder(id: number) {
+  void router.push(`/purchase/orders/${id}`)
 }
 
 /** 批次格子下面那行小字要的全部信息 */
@@ -479,6 +502,15 @@ function onKeydown(event: KeyboardEvent) {
             <span class="tnum">{{ totalQty.toLocaleString() }}{{ unit }}</span>
             <template v-if="canViewCost"><i /><span class="tnum">发货总计 ¥{{ formatMoney(buyAmount) }}</span></template>
             <template v-if="showCost"><i /><span class="tnum is-brand">入库成本 ¥{{ formatMoney(check.cost) }}</span></template>
+            <i />
+            <span class="src">
+              来源
+              <template v-for="(order, index) in sources.orders" :key="order.id">
+                <template v-if="index">、</template>
+                <button type="button" class="receipt-link tnum" title="打开这张采购单" @click="openPurchaseOrder(order.id)">{{ order.orderNo }}</button>
+              </template>
+              <template v-if="sources.direct">{{ sources.orders.length ? '、' : '' }}调货记录</template>
+            </span>
           </span>
           <span v-if="badges.length" class="badges">
             <span v-for="badge in badges" :key="badge.text" class="tag" :class="`tag--${badge.tone}`">{{ badge.text }}</span>
@@ -522,7 +554,7 @@ function onKeydown(event: KeyboardEvent) {
         <span class="pad" :title="locations.length ? '选填；不选沿用这批货现在的库位' : '还没有库位，到 设置 → 系统字段管理 添加'">
           库位<template v-if="canApprove && !locations.length"> <button type="button" class="col-link" @click="router.push('/settings')">去添加</button></template>
         </span>
-        <span class="r">应收量</span>
+        <span class="r">采购量</span>
         <span class="r">实收数量</span>
         <span class="r pad-r">收货差异</span>
         <template v-if="canViewCost">

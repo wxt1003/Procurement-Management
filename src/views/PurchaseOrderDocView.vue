@@ -6,10 +6,12 @@
  * 状态：新建中 →「保存草稿」→ 草稿 →「确认开单」→ 已开单。
  * · 草稿不占单号，不能提货、付款，也不进待提货和指标；确认开单时才分配单号、明细才写进进货明细。
  * · 已开单仍可改（已提货的行不能删、开单量不能小于已提量，后端同样拦）。
- * · 提货在本页登记：明细行「提 N」→ 行内浮层（只提一个编号）；页头「登记提货」→ 弹窗勾选（一车多个编号）。
- *   一次提交是一个批次，「提货记录」页签按批次显示、可整批撤销。有没保存的修改时先保存再提货。
+ * · 提货在本页登记：明细行提货图标 → 行内浮层（只提一个编号）；页头「登记提货」→ 弹窗勾选（一车多个编号）。
+ *   「提货记录」页签按提货日期分组。有没保存的修改时先保存再提货。
  * · 付款按整张采购单结算，侧栏「登记付款」沿用 PurchaseOrderPaymentDialog（里面能更正已付）。
  * · 整单费用名称只能从「设置 → 系统字段管理 → 采购单费用名称」选。
+ * · 已开单的不删除，只能「作废」（2026-10-12）：有货入库、已付款的不能作废，要先把已付更正为 0。
+ *   作废后单号后面挂「已作废」，整张单只读，明细和提货记录按作废时的样子留档。草稿仍是直接删除。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
@@ -33,11 +35,11 @@ import {
   createPurchasePickupBatch,
   deletePurchaseOrder,
   deletePurchasePickup,
-  deletePurchasePickupBatch,
   getPurchaseOrder,
   openPurchaseOrder,
   payPurchaseOrder,
   updatePurchaseOrder,
+  voidPurchaseOrder,
 } from '../services/purchaseOrderService'
 import { getSuppliers } from '../services/supplierService'
 import { createGoods, getGoodsSpecs, getGoodsUnits } from '../services/goodsService'
@@ -84,8 +86,10 @@ const fees = ref<SalesFeeDraft[]>([])
 const editorRef = ref<InstanceType<typeof PurchaseOrderItemsEditor> | null>(null)
 
 const isNew = computed(() => String(route.params.id) === 'new')
-const status = computed<'NEW' | 'DRAFT' | 'OPEN'>(() => order.value?.status ?? 'NEW')
+const status = computed<'NEW' | 'DRAFT' | 'OPEN' | 'VOID'>(() => order.value?.status ?? 'NEW')
 const opened = computed(() => status.value === 'OPEN')
+/** 已作废：只读，不能改、不能提货付款 */
+const voided = computed(() => status.value === 'VOID')
 const activeTab = ref<'detail' | 'pickups'>('detail')
 watch(() => route.params.id, () => { activeTab.value = 'detail' })
 
@@ -167,7 +171,7 @@ const supplierOptions = computed(() => suppliers.value.map(supplier => ({
   value: supplier.id,
   subtext: [supplier.address, supplier.phone].filter(Boolean).join(' · '),
 })))
-const supplierLocked = computed(() => opened.value || items.value.length > 0)
+const supplierLocked = computed(() => opened.value || voided.value || items.value.length > 0)
 const selectedSupplier = computed(() => suppliers.value.find(supplier => supplier.id === form.supplierId) ?? null)
 function pickSupplier(value: string | number | null) {
   const supplier = suppliers.value.find(item => item.id === Number(value)) ?? null
@@ -305,27 +309,62 @@ async function saveOpen(): Promise<boolean> {
   }
 }
 
+/** 删除草稿：草稿没有单号，删了不留记录 */
 function confirmDelete() {
   const target = order.value
-  if (!target || blockedByWarehouse()) return
-  const isDraft = target.status === 'DRAFT'
+  if (!target || target.status !== 'DRAFT' || blockedByWarehouse()) return
   ask({
-    header: isDraft ? '删除这张草稿？' : `删除采购单 ${target.orderNo}？`,
+    header: '删除这张草稿？',
     tone: 'danger',
-    body: isDraft
-      ? '草稿没有单号，删除后不留记录。'
-      : target.pickedQty > 0
-        ? `该单已提货 ${target.pickedQty}，提货流水会一并删除。已有编号入库的采购单不能删除。`
-        : '删除后不留记录。已有编号入库的采购单不能删除。',
+    body: '草稿没有单号，删除后不留记录。',
     acceptLabel: '删除',
     onAccept: async () => {
       try {
         await deletePurchaseOrder(target.id)
         markClean()
-        appToast.info(isDraft ? '草稿已删除' : '采购单已删除', target.supplierName, 2000)
+        appToast.info('草稿已删除', target.supplierName, 2000)
         void router.replace({ path: '/purchase', query: { tab: 'orders' } })
       } catch (err) {
         appToast.error('删除失败', err)
+      }
+    },
+  })
+}
+
+/** 作废已开单的采购单。入库过、付过款的先在这里拦下说清楚（后端同样拦） */
+function confirmVoid() {
+  const target = order.value
+  if (!target || !opened.value || blockedByWarehouse()) return
+  const receivedCount = target.items.filter(item => item.receivedQty > 0).length
+  if (receivedCount > 0) {
+    appToast.warn('不能作废', `已有 ${receivedCount} 个编号入库，库存已经按它记过账了。如需更正请走采购退货或红冲`, 5000)
+    return
+  }
+  if (target.payAmount > 0) {
+    appToast.warn('不能作废', `这张单已付 ${yuan(target.payAmount)}。请先点左侧「${target.unpaidAmount > 0 ? '登记付款' : '修改付款'}」，把已付更正为 0 再作废`, 5000)
+    return
+  }
+  if (dirty.value) {
+    appToast.warn('先保存或撤销修改', '有没保存的修改，作废前先「保存修改」或刷新页面放弃修改', 3000)
+    return
+  }
+  ask({
+    header: `作废采购单 ${target.orderNo}？`,
+    tone: 'danger',
+    body: target.pickedQty > 0
+      ? `该单已提货 ${target.pickedQty}，这些提货会一并撤下，也从待入库审核里撤下。作废后单号保留、单据只读，不再计入待提货和统计，不能恢复。`
+      : '作废后单号保留、单据只读，不再计入待提货和统计，不能恢复。',
+    acceptLabel: '作废',
+    onAccept: async () => {
+      busy.value = true
+      try {
+        absorb(await voidPurchaseOrder(target.id))
+        activeTab.value = 'detail'
+        appToast.info('采购单已作废', target.orderNo, 2500)
+      } catch (err) {
+        appToast.error('作废失败', err)
+      } finally {
+        busy.value = false
       }
     },
   })
@@ -427,27 +466,6 @@ function undoPickup(pickup: PurchasePickup) {
   })
 }
 
-function undoBatch(batchKey: string, count: number) {
-  ask({
-    header: `撤销这一车（${count} 个编号）？`,
-    tone: 'danger',
-    body: '撤销后这些货回到「未提」，也从待入库审核里撤下。',
-    acceptLabel: '撤销整批',
-    onAccept: async () => {
-      busy.value = true
-      try {
-        const detail = await deletePurchasePickupBatch(batchKey)
-        if (detail) absorb(detail)
-        appToast.info('已撤销整批提货', '', 2000)
-      } catch (err) {
-        appToast.error('撤销失败', err)
-      } finally {
-        busy.value = false
-      }
-    },
-  })
-}
-
 /* ── 付款 ── */
 const paymentTarget = ref<PurchaseOrderDetail | null>(null)
 const paymentSaving = ref(false)
@@ -515,6 +533,7 @@ function onKeydown(event: KeyboardEvent) {
   if (!((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's')) return
   if (pickDialogVisible.value || paymentTarget.value || quickAddVisible.value) return
   event.preventDefault()
+  if (voided.value) return
   if (opened.value) {
     if (dirty.value) void saveOpen()
   } else {
@@ -566,6 +585,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <span class="sd-lbl">状态</span>
             <span v-if="status === 'NEW'" class="muted">新建中</span>
             <span v-else-if="status === 'DRAFT'" class="po-dot">草稿</span>
+            <span v-else-if="voided" class="po-dot is-void">已作废</span>
             <span v-else-if="pickState" class="po-dot" :class="pickState.tone">{{ pickState.label }}</span>
           </div>
         </div>
@@ -579,7 +599,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <div class="po-num"><span>未提货</span><b class="tnum" :class="{ 'is-warn-text': remainingQty > 0 }">{{ remainingQty }}</b></div>
               <div class="po-num">
                 <span>提货记录</span>
-                <button type="button" class="sd-link" @click="activeTab = 'pickups'">{{ new Set(order.pickups.map(p => p.batchKey)).size }} 车</button>
+                <button type="button" class="sd-link" @click="activeTab = 'pickups'">{{ new Set(order.pickups.map(p => p.date)).size }} 天</button>
               </div>
             </div>
           </div>
@@ -590,9 +610,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <div class="po-num"><span>已付</span><b class="tnum">{{ yuan(order.payAmount) }}</b></div>
               <div class="po-num"><span>未结清</span><b class="tnum" :class="{ 'is-warn-text': order.unpaidAmount > 0 }">{{ yuan(order.unpaidAmount) }}</b></div>
             </div>
-            <Button size="small" severity="secondary" outlined :disabled="warehouseMismatch" @click="openPayment">
+            <!-- 还欠钱：主按钮登记付款；结清了：描边按钮，进去更正已付 -->
+            <Button
+              v-if="order.unpaidAmount > 0 || order.payAmount <= 0" size="small"
+              :disabled="warehouseMismatch" @click="openPayment"
+            >
               <FluentIcon name="wallet" :size="13" />
               <span>登记付款</span>
+            </Button>
+            <Button v-else size="small" outlined :disabled="warehouseMismatch" title="已结清，可以更正已付金额" @click="openPayment">
+              <FluentIcon name="edit" :size="13" />
+              <span>修改付款</span>
             </Button>
           </div>
         </template>
@@ -606,10 +634,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <div>存草稿<br><span class="tnum">{{ order.createdAt }}</span></div>
                 <div v-if="order.openedAt">确认开单<br><span class="tnum">{{ order.openedAt }}</span></div>
                 <div v-if="order.pickups[0]">最近提货<br><span class="tnum">{{ order.pickups[0].date }}</span></div>
+                <div v-if="order.voidedAt">作废<br><span class="tnum">{{ order.voidedAt }}</span></div>
               </template>
             </div>
           </div>
-          <div class="sd-side-item is-split">
+          <div v-if="!voided" class="sd-side-item is-split">
             <span class="sd-lbl">快捷键</span>
             <div class="sd-kbd-row"><span>{{ opened ? '保存修改' : '保存草稿' }}</span><span class="sd-kbd">Ctrl+S</span></div>
             <div class="sd-kbd-row"><span>选中编号 / 下一格</span><span class="sd-kbd">Enter</span></div>
@@ -626,12 +655,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <div class="sd-title">
               <h1 :class="{ 'is-no': order?.orderNo }">{{ title }}</h1>
               <span v-if="status === 'DRAFT'" class="po-dot">草稿</span>
+              <span v-if="voided" class="sd-pay-chip po-void-chip">已作废</span>
               <span v-if="pickState" class="po-dot" :class="pickState.tone">{{ pickState.label }}</span>
               <span v-if="payState" class="sd-pay-chip" :class="payState.tone">{{ payState.label }}</span>
             </div>
           </div>
 
-          <div class="sd-actions">
+          <div v-if="!voided" class="sd-actions">
             <template v-if="!opened">
               <Button v-if="!order" size="small" severity="secondary" outlined @click="backToList">放弃</Button>
               <Button v-else size="small" severity="danger" outlined :disabled="warehouseMismatch" @click="confirmDelete">删除草稿</Button>
@@ -646,7 +676,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </Button>
             </template>
             <template v-else>
-              <Button size="small" severity="danger" outlined :disabled="warehouseMismatch" @click="confirmDelete">删除</Button>
+              <Button
+                size="small" severity="danger" outlined :disabled="warehouseMismatch || busy"
+                title="作废后单号保留、单据只读，不再计入待提货和统计" @click="confirmVoid"
+              >作废</Button>
               <Button size="small" severity="secondary" outlined :loading="saving" :disabled="!dirty || warehouseMismatch" @click="saveOpen">
                 <FluentIcon name="save" :size="13" />
                 <span>保存修改</span>
@@ -663,7 +696,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           </div>
         </header>
 
-        <div v-if="warehouseMismatch" class="sd-callout is-warn">
+        <div v-if="voided" class="sd-callout is-warn">
+          <div>这张采购单已于 {{ order?.voidedAt.slice(0, 16) }} 作废。明细和提货记录按作废时的样子留档，不计入待提货、待入库审核和统计，不能再修改。</div>
+        </div>
+        <div v-else-if="warehouseMismatch" class="sd-callout is-warn">
           <div>这张单属于「{{ warehouseName }}」，不是当前仓库。保存、提货、付款前先在顶栏把当前仓库切换到「{{ warehouseName }}」。</div>
         </div>
         <div v-if="status === 'DRAFT'" class="sd-callout is-info">
@@ -673,7 +709,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <div>已提货 {{ totals.picked }}：提过货的行不能删除，开单量不能小于已提量；已入库的行色号不能再改。</div>
         </div>
 
-        <nav v-if="opened" class="sd-tabs" role="tablist" aria-label="采购单内容">
+        <nav v-if="opened || voided" class="sd-tabs" role="tablist" aria-label="采购单内容">
           <button
             type="button" role="tab" class="sd-tab" :class="{ on: activeTab === 'detail' }"
             :aria-selected="activeTab === 'detail'" @click="activeTab = 'detail'"
@@ -683,7 +719,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             :aria-selected="activeTab === 'pickups'" @click="activeTab = 'pickups'"
           >
             <span>提货记录</span>
-            <span class="sd-tab-count">{{ new Set(order?.pickups.map(p => p.batchKey) ?? []).size }}</span>
+            <span class="sd-tab-count">{{ new Set(order?.pickups.map(p => p.date) ?? []).size }}</span>
           </button>
         </nav>
 
@@ -709,7 +745,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </div>
               <div class="sd-field">
                 <label>开单日期 <span class="sd-req">*</span></label>
-                <input v-model="form.date" type="date" class="sd-input tnum">
+                <input v-model="form.date" type="date" class="sd-input tnum" :disabled="voided">
               </div>
               <div class="sd-field">
                 <label>入库仓库</label>
@@ -719,14 +755,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </div>
               <div class="sd-field sd-span-3">
                 <label>备注</label>
-                <input v-model="form.remark" class="sd-input" maxlength="200">
+                <input v-model="form.remark" class="sd-input" maxlength="200" :disabled="voided">
               </div>
             </div>
           </section>
 
           <PurchaseOrderItemsEditor
             ref="editorRef" v-model="items" :supplier-id="form.supplierId" :supplier-name="form.supplierName"
-            :opened="opened" :picking-key="pickTarget?.key ?? null"
+            :opened="opened || voided" :readonly="voided" :picking-key="pickTarget?.key ?? null"
             @pick="onPickRow" @quick-add="openQuickAdd"
           />
 
@@ -734,7 +770,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <div>
               <div class="sd-t-row"><span>行数</span><span class="val">{{ items.length }}</span></div>
               <div class="sd-t-row"><span>开单数量</span><span class="val">{{ totals.qty }}</span></div>
-              <template v-if="opened">
+              <template v-if="opened || voided">
                 <div class="sd-t-row"><span>已提货</span><span class="val">{{ totals.picked }}</span></div>
                 <div class="sd-t-row"><span>未提货</span><span class="val" :class="{ 'is-warn-text': remainingQty > 0 }">{{ remainingQty }}</span></div>
               </template>
@@ -746,7 +782,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <span>上车费 <span class="muted po-sub">按行自动算</span></span>
                 <span class="val">{{ yuan(totals.itemFee) }}</span>
               </div>
+              <!-- 作废的单：整单费用只显示 -->
+              <template v-if="voided">
+                <div v-for="(fee, index) in fees" :key="index" class="sd-t-row">
+                  <span>{{ fee.name }}</span><span class="val">{{ yuan(Number(fee.amount) || 0) }}</span>
+                </div>
+              </template>
               <SalesFeeEditor
+                v-else
                 v-model="fees" doc-type="OUT" :load-names="getPurchaseFeeNames"
                 hint="正数计入应付（如送货费 200），负数是抹零或优惠（如 -20）"
                 empty-tip="还没有费用名称，请先到「设置 → 系统字段管理 → 采购单费用名称」添加"
@@ -765,9 +808,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </div>
 
         <PurchasePickupRecords
-          v-if="opened && order" v-show="activeTab === 'pickups'"
-          :items="order.items" :pickups="order.pickups" :busy="busy"
-          @undo="undoPickup" @undo-batch="undoBatch"
+          v-if="(opened || voided) && order" v-show="activeTab === 'pickups'"
+          :items="order.items" :pickups="order.pickups" :busy="busy" :readonly="voided"
+          @undo="undoPickup"
         />
       </main>
     </div>
@@ -809,6 +852,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .po-dot.is-warn::before { background: var(--fui-warning-fg); }
 .po-dot.is-brand::before { background: var(--fui-brand); }
 .po-dot.is-done::before { background: var(--fui-success-fg); }
+.po-dot.is-void::before { background: var(--fui-danger-fg); }
+.po-void-chip { background: var(--fui-danger-bg); border-color: var(--fui-danger-stroke); color: var(--fui-danger-fg); }
 
 /* 侧栏：提货进度、付款数字 */
 .po-bar { height: 6px; overflow: hidden; border-radius: var(--fui-radius-full); background: var(--fui-neutral-bg-3); }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { bucketDaily, classifyAbc, deltaOf, periodOf, shiftYear, yuanShort } from './analyticsPresentation'
+import { axisYuan, bucketDaily, classifyAbc, deltaOf, periodOf, shiftYear, yuan } from './analyticsPresentation'
 
 // 时间段与对比期间
 assert.deepEqual(periodOf('d7', '2026-10-12').range, { from: '2026-10-06', to: '2026-10-12' })
@@ -39,7 +39,8 @@ assert.deepEqual(abc.map(row => row.cls), ['A', 'B', 'C'], '净额为负的不�
 assert.deepEqual(deltaOf(110, 100), { text: '10.0%', tone: 'good', arrow: '▲' })
 assert.equal(deltaOf(0.05, 0.03, { upIsGood: false, isRate: true }).tone, 'bad', '退货率上升是坏事')
 assert.equal(deltaOf(100, 0).text, '无可比数据')
-assert.equal(yuanShort(987600), '¥9,876')
-assert.equal(yuanShort(42700000), '¥42.7万')
+assert.equal(yuan(987600), '¥9,876')
+assert.equal(yuan(42700000), '¥427,000', '金额写全，不折成「万」')
+assert.equal(axisYuan(123456700), '1,234,567')
 
 console.log('✅ analyticsPresentation tests passed')

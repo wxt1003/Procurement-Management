@@ -186,6 +186,7 @@ const pageTotals = computed(() => {
             <td class="tnum po-no-cell">
               <template v-if="order.orderNo">{{ order.orderNo }}</template>
               <span v-else class="po-draft-tag">草稿 · 未分配单号</span>
+              <span v-if="order.status === 'VOID'" class="po-void-tag">已作废</span>
             </td>
             <td class="tnum po-muted-cell">{{ order.date }}</td>
             <td :title="order.supplierName">
@@ -201,6 +202,7 @@ const pageTotals = computed(() => {
             <!-- 提货进度：进度条本身就把状态说清楚了，状态文字留在 title 里。草稿还没开单，没有进度 -->
             <td>
               <span v-if="order.status === 'DRAFT'" class="po-muted-cell">开单 {{ formatQty(order.totalQty) }} · 草稿</span>
+              <span v-else-if="order.status === 'VOID'" class="po-muted-cell">开单 {{ formatQty(order.totalQty) }} · 已作废，不计入统计</span>
               <div v-else class="po-progress-cell" :title="pickTitle(order)">
                 <div class="po-progress-track" :class="`is-${pickState(order)}`">
                   <div
@@ -220,19 +222,17 @@ const pageTotals = computed(() => {
             </td>
 
             <td class="tnum" style="text-align: right">
-              <div class="po-amount-cell">
-                <span class="po-amount-main">¥{{ formatCurrency(order.payableAmount) }}</span>
-                <span
-                  v-if="order.feeAmount !== 0" class="po-amount-sub"
-                  :title="`货款 ¥${formatCurrency(order.totalAmount)}　上车费 ¥${formatCurrency(order.itemFeeAmount)}　整单费用 ¥${formatCurrency(order.orderFeeAmount)}`"
-                >
-                  货款 {{ formatCurrency(order.totalAmount) }} + 费 {{ formatCurrency(order.feeAmount) }}
-                </span>
-              </div>
+              <!-- 单行显示（行高和调货记录一致）；有费用时拆分写在悬停提示里 -->
+              <span
+                class="po-amount-main"
+                :title="order.feeAmount !== 0
+                  ? `货款 ¥${formatCurrency(order.totalAmount)}　上车费 ¥${formatCurrency(order.itemFeeAmount)}　整单费用 ¥${formatCurrency(order.orderFeeAmount)}`
+                  : undefined"
+              >¥{{ formatCurrency(order.payableAmount) }}</span>
             </td>
 
             <td>
-              <span v-if="order.status === 'DRAFT'" class="po-muted-cell">—</span>
+              <span v-if="order.status === 'DRAFT' || order.status === 'VOID'" class="po-muted-cell">—</span>
               <span v-else class="po-pay-cell" :class="{ 'is-paid': order.payStatus === 1 }">
                 <span class="po-pay-status">{{ order.payStatus === 1 ? '已结清' : '未结清' }}</span>
                 <span class="tnum po-pay-amount">¥{{ formatCurrency(order.payAmount) }} / {{ formatCurrency(order.payableAmount) }}</span>
@@ -277,9 +277,27 @@ const pageTotals = computed(() => {
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
+.po-void-tag {
+  margin-left: 6px;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--fui-danger-stroke);
+  border-radius: var(--fui-radius-sm);
+  background: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+  font-family: var(--fui-font-base);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+}
 .po-summary-row { cursor: pointer; }
+/* 行高对齐调货记录：那边数量格下面有一行「≈ N 箱」换算，行高约 48px，不是表格默认的 40px */
+.po-table tbody td { height: 48px; }
 /* 结算格以前能单独点开付款，现在整行进单据页：不再给它单独的悬停框 */
 .po-pay-cell, .po-pay-cell:hover { border-color: transparent; background: transparent; cursor: inherit; }
+/* 结算格排成一行：行高和调货记录一致 */
+.po-pay-cell { flex-direction: row; align-items: center; gap: 6px; padding: 0; }
 .po-summary-row:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: -2px; }
 .po-empty-cell { padding: 48px 16px; text-align: center; color: var(--fui-text-disabled); }
 .po-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: var(--fui-fs-sm); }

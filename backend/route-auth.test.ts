@@ -37,6 +37,9 @@ const USER_WRITE_ROUTES = [
   'DELETE /api/supplier-types/*name',
   'DELETE /api/suppliers/:id',
   'DELETE /api/todos/:id',
+  // 数据分析 AI：只读业务数据，写的只是简报表和调用记录；毛利在工具里按「查看成本」权限拦（2026-10-12）
+  'POST /api/analytics/ai/ask',
+  'POST /api/analytics/ai/brief',
   'POST /api/attendance/employees',
   'POST /api/attendance/salary/access',
   'POST /api/auth/logout',
@@ -53,6 +56,7 @@ const USER_WRITE_ROUTES = [
   'POST /api/price-tiers',
   'POST /api/purchase-orders',
   'POST /api/purchase-orders/:id/open',
+  'POST /api/purchase-orders/:id/void',
   'POST /api/purchase-orders/:id/pickups',
   'POST /api/purchase-pickups',
   'POST /api/purchases',

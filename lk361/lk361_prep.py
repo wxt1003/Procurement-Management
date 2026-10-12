@@ -149,6 +149,11 @@ def list_prep(db, q, app_db=None):
     elif q.get("group"):
         where.append("p.group_key = ?")
         args.append(int(q["group"]))
+    if q.get("group_of"):
+        # 改完后只刷新这几行：连同它们所在组的成员（组级字段会一起变）
+        ids = [int(x) for x in str(q["group_of"]).split(",") if x.strip()] or [0]
+        where.append(f"p.group_key IN (SELECT group_key FROM lk_prep WHERE gid IN ({','.join('?' * len(ids))}))")
+        args += ids
     sql = PREP_SELECT + (f" WHERE {' AND '.join(where)}" if where else "")
     by_code = "COALESCE(p.code, g.code) COLLATE NOCASE, p.group_key, p.gid"
     stock_order = {"stock_desc": "g.stock_qty DESC, ", "stock_asc": "g.stock_qty ASC, "}.get(q.get("sort"), "")
@@ -169,8 +174,10 @@ def list_prep(db, q, app_db=None):
         data = [r for r in data if q["problem"] in r["problems"]]
 
     targets = target_candidates(app_db, data) if app_db else {}
+    spec_units = spec_unit_map(app_db) if app_db else {}
     for row in data:
         row["targets"] = targets.get(row["gid"], [])
+        row["spec_unit"] = spec_units.get(_norm_spec(row["spec"]), "")
     total = len(data)
     page = max(1, int(q.get("page", 1)))
     size = min(500, max(10, int(q.get("size", 100))))
@@ -350,6 +357,22 @@ def dicts(app):
         "profiles": [dict(r) for r in app.execute(
             "SELECT id, size_text, base_unit, sub_unit, sub_per_base FROM goods_spec_profiles ORDER BY size_text")],
     }
+
+
+def _norm_spec(spec):
+    return re.sub(r"[×xX＊]", "*", re.sub(r"\s+", "", spec or ""))
+
+
+def spec_unit_map(app):
+    """新系统里 规格 → 规格单位（如 mm）。先看规格档案（默认箱规优先），没有再取商品档案里该规格最常用的"""
+    result = {}
+    for r in app.execute("""
+        SELECT spec, spec_unit FROM goods WHERE spec <> '' AND spec_unit <> ''
+        GROUP BY spec, spec_unit ORDER BY COUNT(*)"""):
+        result[_norm_spec(r["spec"])] = r["spec_unit"]
+    for r in app.execute("SELECT size_text, spec_unit FROM goods_spec_profiles WHERE spec_unit <> '' ORDER BY is_default"):
+        result[_norm_spec(r["size_text"])] = r["spec_unit"]
+    return result
 
 
 def target_candidates(app, rows):

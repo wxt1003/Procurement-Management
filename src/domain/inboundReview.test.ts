@@ -21,7 +21,7 @@ const bt = (colorCode: string, qty: number, location = '', extra: Partial<StockB
 
 function line(patch: Partial<PendingInboundLine> = {}): PendingInboundLine {
   return {
-    recordId: 1, orderId: null, pickedQty: 0, date: '2026-09-23', goodsId: 10,
+    recordId: 1, orderId: null, purchaseOrderNo: '', pickedQty: 0, date: '2026-09-23', goodsId: 10,
     code: '48006', brand: '路易多拉', spec: '400*800', specUnit: 'mm', colorCode: 'A2', unit: '片',
     orderedQty: 160, receivedQty: 0, remainingQty: 160, price: 4.6, feeRate: 0,
     batches: [bt('A2', 218, 'A-01'), bt('1', 120)],

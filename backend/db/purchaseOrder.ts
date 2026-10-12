@@ -113,12 +113,12 @@ export function buildPurchaseOrderWhere(filters: PurchaseOrderFilters) {
   if (search) {
     // 按编号搜索要能命中「含该编号的单」，所以走明细表的 EXISTS；草稿的明细在 draft_items（JSON）里，直接 LIKE。
     // 草稿的占位单号 DRAFT-<id> 对外不显示，不参与单号匹配
-    where += ` AND ((o.status = 'OPEN' AND o.order_no LIKE ?) OR o.supplier_name LIKE ? OR o.remark LIKE ?
+    where += ` AND ((o.status IN ('OPEN', 'VOID') AND o.order_no LIKE ?) OR o.supplier_name LIKE ? OR o.remark LIKE ?
       OR EXISTS (SELECT 1 FROM purchase_records r WHERE r.order_id = o.id AND (r.code LIKE ? OR r.spec LIKE ?))
       OR (o.status = 'DRAFT' AND o.draft_items LIKE ?))`
     params.push(...Array(6).fill(`%${search}%`))
   }
-  if (filters.status === 'DRAFT' || filters.status === 'OPEN') {
+  if (filters.status === 'DRAFT' || filters.status === 'OPEN' || filters.status === 'VOID') {
     where += ' AND o.status = ?'
     params.push(filters.status)
   }
@@ -222,6 +222,12 @@ ${PURCHASE_ORDER_JOIN_SQL}
       items: readDraftItems(row.draft_items).map(draftItemToOrderItem),
       pickups: [],
     }
+  }
+  if (row.status === 'VOID') {
+    const fees = db.prepare('SELECT * FROM purchase_order_fees WHERE order_id = ? ORDER BY id')
+      .all(id) as Record<string, unknown>[]
+    const snapshot = readVoidSnapshot(row.void_snapshot)
+    return { ...rowToPurchaseOrder(row), fees: fees.map(rowToPurchaseOrderFee), items: snapshot.items, pickups: snapshot.pickups }
   }
 
   const items = db.prepare(`
@@ -465,6 +471,7 @@ function normalizeDraftInput(data: PurchaseOrderInput) {
 function assertStatus(db: AppDatabase, orderId: number, expected: 'DRAFT' | 'OPEN', action: string) {
   const row = db.prepare('SELECT status FROM purchase_orders WHERE id = ?').get(orderId) as { status?: string } | undefined
   if (!row) throw createValidationError(`采购单不存在（ID:${orderId}）`)
+  if (row.status === 'VOID') throw createValidationError(`采购单已作废，不能${action}`)
   if (row.status !== expected) {
     throw createValidationError(expected === 'OPEN' ? `草稿还没开单，不能${action}` : `采购单已开单，不能${action}`)
   }
@@ -583,6 +590,7 @@ export function updatePurchaseOrder(db: AppDatabase, id: number, data: PurchaseO
       .get(orderId) as { order_no?: string; warehouse_id?: number; status?: string } | undefined
     if (!current) throw createValidationError(`采购单不存在（ID:${orderId}）`)
     if (current.status === 'DRAFT') return updatePurchaseOrderDraft(db, orderId, input)
+    if (current.status === 'VOID') throw createValidationError('采购单已作废，不能修改')
     // 仓库开单时定了就不改；新加的明细行照抄单头
     const warehouseId = Number(current.warehouse_id ?? 0) || resolveWarehouseId(db, undefined)
     const draft = normalizePurchaseOrderInput(input)
@@ -674,34 +682,80 @@ export function updatePurchaseOrder(db: AppDatabase, id: number, data: PurchaseO
   return updateTx(id, data)
 }
 
+/** 删除只给草稿：草稿没有单号、没进任何统计，删了不留记录。已开单的只能作废（voidPurchaseOrder） */
 export function deletePurchaseOrder(db: AppDatabase, id: number) {
   const deleteTx = db.transaction((orderId: number) => {
-    const row = db.prepare('SELECT order_no, supplier_name, status FROM purchase_orders WHERE id = ?')
-      .get(orderId) as { order_no?: string; supplier_name?: string; status?: string } | undefined
+    const row = db.prepare('SELECT supplier_name, status FROM purchase_orders WHERE id = ?')
+      .get(orderId) as { supplier_name?: string; status?: string } | undefined
     if (!row) throw createValidationError(`采购单不存在（ID:${orderId}）`)
-    // 有货已经入了库就不能删：删掉的是明细，库存里那批货就没了来源
-    const received = db.prepare(`
-      SELECT COUNT(*) AS c FROM purchase_records WHERE order_id = ? AND received_qty > 0
-    `).get(orderId) as { c: number }
-    if (Number(received.c ?? 0) > 0) {
-      throw createValidationError(
-        `采购单 ${String(row.order_no ?? '')} 已有 ${received.c} 个编号入库，不能删除——`
-        + '库存已经按它记过账了。如需更正请走采购退货或红冲。',
-      )
-    }
-    db.prepare('DELETE FROM purchase_pickups WHERE record_id IN (SELECT id FROM purchase_records WHERE order_id = ?)').run(orderId)
-    db.prepare('DELETE FROM purchase_records WHERE order_id = ?').run(orderId)
+    if (row.status !== 'DRAFT') throw createValidationError('已开单的采购单不能删除，只能作废')
     db.prepare('DELETE FROM purchase_order_fees WHERE order_id = ?').run(orderId)
     db.prepare('DELETE FROM purchase_orders WHERE id = ?').run(orderId)
-    writeLog(
-      db,
-      row.status === 'DRAFT'
-        ? `删除采购单草稿：供货商 ${escapeHtml(String(row.supplier_name ?? ''))}`
-        : `删除采购单：<strong>${escapeHtml(String(row.order_no ?? ''))}</strong>，供货商 ${escapeHtml(String(row.supplier_name ?? ''))}`,
-      'purchase',
-    )
+    writeLog(db, `删除采购单草稿：供货商 ${escapeHtml(String(row.supplier_name ?? ''))}`, 'purchase')
   })
   deleteTx(id)
+}
+
+/**
+ * 作废已开单的采购单。单头、单号、整单费用留着，单据还能打开查看（只读）；
+ * 明细和提货流水搬进 void_snapshot 后从 purchase_records / purchase_pickups 删掉，
+ * 这样待提货、待入库审核、进货明细、最近进价、指标都自动不再算它。
+ * · 有编号已经入库的不能作废：库存已经按它记过账了，走采购退货或红冲；
+ * · 已付过款的不能作废：付款只记在单头上，作废后这笔钱就对不上了，先把已付更正为 0。
+ */
+export function voidPurchaseOrder(db: AppDatabase, id: number) {
+  const voidTx = db.transaction((orderId: number) => {
+    const row = db.prepare('SELECT order_no, supplier_name, status, pay_amount FROM purchase_orders WHERE id = ?')
+      .get(orderId) as { order_no?: string; supplier_name?: string; status?: string; pay_amount?: number } | undefined
+    if (!row) throw createValidationError(`采购单不存在（ID:${orderId}）`)
+    if (row.status === 'DRAFT') throw createValidationError('草稿还没开单，直接删除即可')
+    if (row.status === 'VOID') throw createValidationError('这张采购单已经作废了')
+    const orderNo = String(row.order_no ?? '')
+    const received = db.prepare('SELECT COUNT(*) AS c FROM purchase_records WHERE order_id = ? AND received_qty > 0')
+      .get(orderId) as { c: number }
+    if (Number(received.c ?? 0) > 0) {
+      throw createValidationError(
+        `采购单 ${orderNo} 已有 ${received.c} 个编号入库，不能作废——库存已经按它记过账了。如需更正请走采购退货或红冲。`,
+      )
+    }
+    const paid = roundMoney(Number(row.pay_amount ?? 0))
+    if (paid > 0) {
+      throw createValidationError(`采购单 ${orderNo} 已付 ¥${paid.toFixed(2)}，不能作废。请先在「修改付款」里把已付更正为 0。`)
+    }
+
+    const detail = getPurchaseOrder(db, orderId)
+    const snapshot = JSON.stringify({ items: detail.items, pickups: detail.pickups })
+    db.prepare('DELETE FROM purchase_pickups WHERE record_id IN (SELECT id FROM purchase_records WHERE order_id = ?)').run(orderId)
+    db.prepare('DELETE FROM purchase_records WHERE order_id = ?').run(orderId)
+    const now = nowLocal()
+    db.prepare(`
+      UPDATE purchase_orders SET status = 'VOID', void_snapshot = ?, voided_at = ?, pay_status = 0, updated_at = ?
+      WHERE id = ?`).run(snapshot, now, now, orderId)
+    writeLog(
+      db,
+      `作废采购单：<strong>${escapeHtml(orderNo)}</strong>，供货商 ${escapeHtml(String(row.supplier_name ?? ''))}`
+        + (detail.pickedQty > 0 ? `，已提货 ${detail.pickedQty} 一并撤下` : ''),
+      'purchase',
+    )
+    return getPurchaseOrder(db, orderId)
+  })
+  return voidTx(id)
+}
+
+type VoidSnapshotItem = ReturnType<typeof rowToPurchase> & { remainingQty: number; inboundableQty: number }
+type VoidSnapshotPickup = ReturnType<typeof rowToPurchasePickup>
+
+/** 作废快照：作废那一刻的明细和提货流水，形状和已开单时 getPurchaseOrder 返回的一样 */
+function readVoidSnapshot(raw: unknown): { items: VoidSnapshotItem[]; pickups: VoidSnapshotPickup[] } {
+  try {
+    const parsed = JSON.parse(String(raw || '{}')) as { items?: unknown; pickups?: unknown }
+    return {
+      items: Array.isArray(parsed.items) ? parsed.items as VoidSnapshotItem[] : [],
+      pickups: Array.isArray(parsed.pickups) ? parsed.pickups as VoidSnapshotPickup[] : [],
+    }
+  } catch {
+    return { items: [], pickups: [] }
+  }
 }
 
 /**
@@ -985,17 +1039,21 @@ export function correctPurchaseOrderPayAmount(
 
 export function rowToPurchaseOrder(row: Record<string, unknown>) {
   const isDraft = row.status === 'DRAFT'
-  // 草稿明细不在 purchase_records 里，汇总从 draft_items 现算
+  const isVoid = row.status === 'VOID'
+  // 草稿明细不在 purchase_records 里，汇总从 draft_items 现算；作废单从作废快照现算
   const draftItems = isDraft ? readDraftItems(row.draft_items) : []
-  const itemCount = isDraft ? draftItems.length : Number(row.item_count ?? 0)
-  const totalQty = isDraft ? draftItems.reduce((sum, item) => sum + item.qty, 0) : Number(row.total_qty ?? 0)
-  const pickedQty = isDraft ? 0 : Number(row.picked_qty ?? 0)
+  const voidItems = isVoid ? readVoidSnapshot(row.void_snapshot).items : []
+  const itemCount = isDraft ? draftItems.length : isVoid ? voidItems.length : Number(row.item_count ?? 0)
+  const totalQty = isDraft ? draftItems.reduce((sum, item) => sum + item.qty, 0)
+    : isVoid ? voidItems.reduce((sum, item) => sum + item.qty, 0) : Number(row.total_qty ?? 0)
+  const pickedQty = isDraft ? 0
+    : isVoid ? voidItems.reduce((sum, item) => sum + item.pickedQty, 0) : Number(row.picked_qty ?? 0)
   const totalAmount = roundMoney(isDraft
     ? draftItems.reduce((sum, item) => sum + roundMoney(item.qty * item.price), 0)
-    : Number(row.total_amount ?? 0))
+    : isVoid ? voidItems.reduce((sum, item) => sum + item.subtotal, 0) : Number(row.total_amount ?? 0))
   const itemFeeAmount = roundMoney(isDraft
     ? draftItems.reduce((sum, item) => sum + roundMoney(item.qty * item.feeRate), 0)
-    : Number(row.item_fee_amount ?? 0))
+    : isVoid ? voidItems.reduce((sum, item) => sum + item.feeAmount, 0) : Number(row.item_fee_amount ?? 0))
   const feeAmount = roundMoney(itemFeeAmount + Number(row.order_fee_amount ?? 0))
   const payableAmount = roundMoney(totalAmount + feeAmount)
   const payAmount = roundMoney(Number(row.pay_amount ?? 0))
@@ -1003,7 +1061,7 @@ export function rowToPurchaseOrder(row: Record<string, unknown>) {
     id: Number(row.id),
     /** 草稿的 order_no 是占位的 DRAFT-<id>，对外一律空串：单号开单时才分配 */
     orderNo: isDraft ? '' : String(row.order_no ?? ''),
-    status: isDraft ? 'DRAFT' as const : 'OPEN' as const,
+    status: isDraft ? 'DRAFT' as const : isVoid ? 'VOID' as const : 'OPEN' as const,
     date: String(row.date ?? ''),
     supplierId: Number(row.supplier_id ?? 0),
     supplierName: String(row.supplier_name ?? ''),
@@ -1028,6 +1086,8 @@ export function rowToPurchaseOrder(row: Record<string, unknown>) {
     createdAt: String(row.created_at ?? ''),
     /** 确认开单的时间；草稿和这一列上线前开的单是空串 */
     openedAt: String(row.opened_at ?? ''),
+    /** 作废时间；没作废是空串 */
+    voidedAt: String(row.voided_at ?? ''),
     updatedAt: String(row.updated_at ?? ''),
   }
 }

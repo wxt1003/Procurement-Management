@@ -127,9 +127,22 @@ async function main() {
     assert.equal(filledStats.data.totalOrders, 1)
     assert.equal(filledStats.data.pendingQty, 170)
 
+    // 已开单的不能删，只能作废；付过款的先把已付更正为 0
     const removed = await fetch(`${server.baseUrl}/api/purchase-orders/${orderId}`, { method: 'DELETE', headers })
-    assert.equal(removed.status, 200)
-    assert.equal((await readResponse(await fetch(`${server.baseUrl}/api/purchase-orders`, { headers }))).data.total, 0)
+    assert.equal(removed.status, 422)
+    const paidVoid = await fetch(`${server.baseUrl}/api/purchase-orders/${orderId}/void`, { method: 'POST', headers, body: '{}' })
+    assert.equal(paidVoid.status, 422)
+    assert.match(String((await readResponse(paidVoid)).error?.message ?? ''), /更正为 0/)
+    await readOk(await fetch(`${server.baseUrl}/api/purchase-orders/${orderId}/payment-correction`, {
+      method: 'PUT', headers, body: JSON.stringify({ paidAmount: 0, date: '2026-09-12', method: null }),
+    }), '已付更正为 0')
+    const voided = await readOk(await fetch(`${server.baseUrl}/api/purchase-orders/${orderId}/void`, {
+      method: 'POST', headers, body: '{}',
+    }), '作废')
+    assert.equal(voided.data.status, 'VOID')
+    assert.equal((await readResponse(await fetch(`${server.baseUrl}/api/purchase-orders`, { headers }))).data.total, 1, '作废的单还在列表里')
+    const voidStats = await readResponse(await fetch(`${server.baseUrl}/api/purchase-orders/stats`, { headers }))
+    assert.equal(voidStats.data.totalOrders, 0, '作废的单不进指标')
 
     // ── 采购单据页（2026-10-11）：草稿 → 确认开单 → 批量提货 → 整批撤销 → 导出明细 ──
     const supplierId = Number((await readOk(await fetch(`${server.baseUrl}/api/suppliers`, {
