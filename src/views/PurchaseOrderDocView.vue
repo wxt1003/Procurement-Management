@@ -359,7 +359,8 @@ async function onPickRow(item: PurchaseDraftItem, anchor: HTMLElement) {
   pickTarget.value = item
   // 等浮层拿到新的 target 再打开：show() 里按它的未提量填默认数量
   await nextTick()
-  pickPopover.value?.show(new MouseEvent('click'), anchor)
+  // PrimeVue 靠 event.currentTarget 认「点的是触发按钮」；传空事件会被紧接着冒泡到 document 的这次点击当成外部点击立刻关掉
+  pickPopover.value?.show({ currentTarget: anchor } as unknown as Event, anchor)
   if (wasOpen) {
     await nextTick()
     pickPopover.value?.alignOverlay()

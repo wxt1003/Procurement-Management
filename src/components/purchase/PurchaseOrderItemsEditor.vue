@@ -242,17 +242,21 @@ function onCodeBlur(event: FocusEvent) {
     <div ref="tableRef" class="sd-table-scroll"><table class="sd-table">
       <colgroup>
         <col style="width: 40px"><col style="width: 150px"><col><col style="width: 96px">
-        <col :style="{ width: opened ? '140px' : '120px' }"><col style="width: 104px"><col style="width: 96px">
+        <col :style="{ width: opened ? '140px' : '120px' }">
+        <template v-if="opened"><col style="width: 72px"><col style="width: 72px"></template>
+        <col style="width: 104px"><col style="width: 96px">
         <col style="width: 110px"><col :style="{ width: opened ? '150px' : '180px' }">
         <col v-if="opened" style="width: 96px"><col style="width: 48px">
       </colgroup>
       <thead>
         <tr>
           <th class="num">#</th><th>编号</th><th>规格</th><th>色号</th>
-          <th class="num">开单数量</th><th class="num">单价</th>
+          <th class="num">开单数量</th>
+          <template v-if="opened"><th class="num">已提</th><th class="num">未提</th></template>
+          <th class="num">单价</th>
           <th class="num" title="按开单数量收取的上车费，每单位多少钱">上车费/单位</th>
           <th class="num">金额</th><th>备注</th>
-          <th v-if="opened" class="ctr" title="点「提 N」登记这个编号的提货；一车多个编号用页头「登记提货」">提货</th>
+          <th v-if="opened" class="ctr" title="点「提货」登记这个编号的提货；一车多个编号用页头「登记提货」">提货</th>
           <th />
         </tr>
       </thead>
@@ -277,10 +281,14 @@ function onCodeBlur(event: FocusEvent) {
               @input="item.qty = readNumber($event)" @keydown.enter.prevent="enterNext(item, 'qty')"
             >
             <span class="muted unit">{{ item.unit }}</span>
-            <span v-if="opened && item.pickedQty > 0" class="sub-line" :class="{ done: remainOf(item) <= 0 }">
-              已提 {{ item.pickedQty }}<template v-if="item.receivedQty > 0"> · 已入库 {{ item.receivedQty }}</template>
+            <span v-if="opened && item.receivedQty > 0" class="sub-line" :class="{ done: remainOf(item) <= 0 }">
+              已入库 {{ item.receivedQty }}
             </span>
           </td>
+          <template v-if="opened">
+            <td class="num tnum">{{ item.id ? item.pickedQty : '—' }}</td>
+            <td class="num tnum" :class="{ 'is-warn-text': item.id && remainOf(item) > 0 }">{{ item.id ? remainOf(item) : '—' }}</td>
+          </template>
           <td class="num">
             <input
               class="sd-cell-input price-input" :value="item.price ?? ''" placeholder="0.00" inputmode="decimal"
@@ -308,7 +316,7 @@ function onCodeBlur(event: FocusEvent) {
             <button
               v-else-if="remainOf(item) > 0" type="button" class="pick-chip" :class="{ 'is-open': pickingKey === item.key }"
               title="登记这个编号的提货" @click="onPick(item, $event)"
-            >提 {{ remainOf(item) }}</button>
+            >提货</button>
             <span v-else class="done-txt">已提完</span>
           </td>
           <td class="ctr">
@@ -317,7 +325,7 @@ function onCodeBlur(event: FocusEvent) {
               :title="item.pickedQty > 0 ? `已提货 ${item.pickedQty}，不能删除` : '删除这一行'"
               @click="remove(index)"
             >
-              <FluentIcon name="dismiss" :size="12" />
+              <FluentIcon name="delete" :size="13" />
             </button>
           </td>
         </tr>
@@ -337,7 +345,7 @@ function onCodeBlur(event: FocusEvent) {
               <FluentIcon name="chevron-down" :size="12" class="sd-code-chevron" />
             </span>
           </td>
-          <td :colspan="opened ? 9 : 8" />
+          <td :colspan="opened ? 11 : 8" />
         </tr>
       </tbody>
     </table></div>
