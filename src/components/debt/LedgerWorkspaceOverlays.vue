@@ -4,6 +4,7 @@ import QuickCustomerDialog from '../customer/QuickCustomerDialog.vue'
 import DebtTxFormModal from './DebtTxFormModal.vue'
 import LedgerDepositPickerDialog from './LedgerDepositPickerDialog.vue'
 import LedgerReminderIgnoreDialog from './LedgerReminderIgnoreDialog.vue'
+import LedgerReviewDialog from './LedgerReviewDialog.vue'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
 
 const {
@@ -26,6 +27,8 @@ const {
   editingTx,
   txModalResetKey,
   paymentPrefill,
+  paymentReminders,
+  activePaymentReminder,
   onSaveTx,
   closeTxModal,
   handleOpenDepositPicker,
@@ -42,6 +45,10 @@ const {
   confirmIgnorePaymentReminder,
   closeIgnoreDialog,
   registerFromIgnoreDialog,
+  reviewDialogItem,
+  reviewSaving,
+  closeReviewDialog,
+  confirmReview,
 } = useLedgerWorkspace()
 </script>
 
@@ -67,6 +74,8 @@ const {
   <DebtTxFormModal :visible="txModalVisible" :mode="txModalMode" :ledger="txModalLedger"
                    :editing-tx="editingTx" :reset-key="txModalResetKey"
                    :payment-prefill="paymentPrefill"
+                   :account-reminders="paymentReminders"
+                   :active-reminder-key="activePaymentReminder?.syncKey ?? null"
                    @save="onSaveTx" @close="closeTxModal"
                    @open-deposit-picker="handleOpenDepositPicker" />
   <LedgerDepositPickerDialog
@@ -85,5 +94,11 @@ const {
     @close="closeIgnoreDialog"
     @confirm="confirmIgnorePaymentReminder"
     @register="registerFromIgnoreDialog"
+  />
+  <LedgerReviewDialog
+    :item="reviewDialogItem"
+    :busy="reviewSaving"
+    @close="closeReviewDialog"
+    @confirm="confirmReview"
   />
 </template>

@@ -30,9 +30,11 @@ import {
   getPaymentMethods,
   getSalesOrder,
   openAppDatabase,
+  PERMISSION_KEYS,
   postSalesOrder,
   postStockMovement,
   reverseSalesOrder,
+  setUserPermissions,
   updateDebtTransaction,
   voidSalesOrder,
   type AppDatabase,
@@ -61,6 +63,8 @@ try {
   const org = ensureDefaultOrganization(database)
   const bob = createUser(database, { username: 'bob', displayName: '王会计', organizationId: org.id, isSystemAdmin: false }, 'scrypt$fake$hash')
   const amy = createUser(database, { username: 'amy', displayName: '李店长', organizationId: org.id, isSystemAdmin: false }, 'scrypt$fake$hash')
+  // 下面李店长会改小、删除欠款，要「复核地址账本」权限
+  setUserPermissions(database, amy.id, [PERMISSION_KEYS.DEBT_REVIEW])
 
   const tile = createGoods(database, { code: '84301', brand: '路易多拉', spec: '400*800', unit: '片', price: 4.6 })
   postStockMovement(database, {

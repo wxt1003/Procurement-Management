@@ -20,6 +20,7 @@ import {
   getDebtLedgerTransactions,
   getDebtLedgers,
   getDebtLedgersByCustomer,
+  getDebtReviewWindow,
   getDebtSalesOrders,
   getDepositRecord,
   getDepositRecords,
@@ -28,13 +29,15 @@ import {
   getPaymentBalancesBeforeDate,
   getPaymentInitialBalanceStatus,
   getPaymentInitialBalances,
-  getUnlinkedLedgerPayments,
+  getPendingDebtReviews,
   ignoreAccountPaymentReminder,
   patchAccountEntry,
   reorderAccountEntries,
   restoreAccountPaymentReminder,
+  reviewDebtTransaction,
   saveAccountEntriesForDate,
   setDebtCustomerActive,
+  setDebtReviewStartDate,
   setPaymentInitialBalances,
   updateDebtCustomer,
   updateDebtLedger,
@@ -64,6 +67,8 @@ function accountSaveHooks(context: ApiContext, commandId: unknown, date: unknown
  */
 /** 每日流水、定金的增删改。没有这个权限的账号只读 */
 const ACCOUNT_EDIT = { permission: PERMISSION_KEYS.ACCOUNT_EDIT }
+/** 复核账本里对不上资金流水的收款 / 退货冲减。删除、改小欠款也要它，在 db 层按改动内容判断 */
+const DEBT_REVIEW = { permission: PERMISSION_KEYS.DEBT_REVIEW }
 
 export const financeRoutes: RouteDef[] = [
   /* ── 期初余额 ── */
@@ -75,6 +80,13 @@ export const financeRoutes: RouteDef[] = [
   {
     method: 'PUT', path: '/api/settings/payment-initial-balances', auth: 'admin',
     handler: async ({ body, db }) => setPaymentInitialBalances(db, (await body())?.balances),
+  },
+
+  /* ── 账本复核起始日 ── */
+  { method: 'GET', path: '/api/settings/debt-review', auth: 'user', handler: ({ db }) => getDebtReviewWindow(db) },
+  {
+    method: 'PUT', path: '/api/settings/debt-review', auth: 'admin',
+    handler: async ({ body, db }) => setDebtReviewStartDate(db, (await body() as { startDate?: unknown } | null)?.startDate),
   },
 
   /* ── 每日流水 ── */
@@ -189,10 +201,6 @@ export const financeRoutes: RouteDef[] = [
 
   /* ── 付款提醒 ── */
   { method: 'GET', path: '/api/debt/payment-reminders', auth: 'user', handler: ({ db }) => getAccountPaymentReminders(db) },
-  {
-    method: 'GET', path: '/api/debt/unlinked-payments', auth: 'user',
-    handler: ({ db, query }) => getUnlinkedLedgerPayments(db, query('date')),
-  },
   {
     method: 'POST', path: '/api/debt/payment-reminders/ignore', auth: 'user',
     handler: async ({ body, db }) => {
@@ -342,6 +350,17 @@ export const financeRoutes: RouteDef[] = [
       const saved = updateDebtTransaction(db, txId, await body(), user.id)
       setMutationMetadata(req, { depositIds: saved.depositId ? [saved.depositId] : [] })
       return saved
+    },
+  },
+  {
+    method: 'GET', path: '/api/debt/reviews', auth: DEBT_REVIEW,
+    handler: ({ db }) => getPendingDebtReviews(db),
+  },
+  {
+    method: 'POST', path: '/api/debt/transactions/:id/review', auth: DEBT_REVIEW,
+    handler: async ({ body, db, id, user }) => {
+      const data = await body() as { note?: unknown } | null
+      return reviewDebtTransaction(db, id(), data?.note, user.displayName || user.username)
     },
   },
   {

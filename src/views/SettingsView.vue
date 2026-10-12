@@ -18,6 +18,7 @@ import RemoteConnectionSection from '../components/settings/RemoteConnectionSect
 import SecurityCodeSection from '../components/settings/SecurityCodeSection.vue'
 import Lk361SalesSection from '../components/settings/Lk361SalesSection.vue'
 import AiSettingsSection from '../components/settings/AiSettingsSection.vue'
+import DebtReviewSection from '../components/settings/DebtReviewSection.vue'
 import DictionarySection, { type DictionaryApi } from '../components/settings/DictionarySection.vue'
 import DatabaseBackupSection from '../components/settings/DatabaseBackupSection.vue'
 import DatabaseMaintenanceSection from '../components/settings/DatabaseMaintenanceSection.vue'
@@ -107,6 +108,7 @@ const purchaseFeeNameApi: DictionaryApi = {
     <div v-if="activeTab === 'general'" class="settings-content">
       <RemoteConnectionSection />
       <SecurityCodeSection v-if="isAdmin" />
+      <DebtReviewSection v-if="isAdmin" />
       <Lk361SalesSection v-if="isAdmin" />
       <AiSettingsSection v-if="isAdmin" />
     </div>

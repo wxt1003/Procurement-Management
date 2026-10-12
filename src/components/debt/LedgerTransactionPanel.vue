@@ -2,6 +2,7 @@
 import Button from 'primevue/button'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
 import { debtTransactionAmountText, debtTransactionAmountClass, debtTransactionMetaText } from '../../domain/ledgerPresentation'
+import type { DebtTransaction } from '../../types'
 
 const {
   inlineLedger,
@@ -10,7 +11,18 @@ const {
   openEditTx,
   onDeleteTx,
   exportCurrentLedgerStatement,
+  canReviewDebt,
+  openReviewDialog,
 } = useLedgerWorkspace()
+
+function reviewHint(tx: DebtTransaction) {
+  const what = tx.type === 'DEBT' ? '退货冲减了欠款' : '每日流水里没有这笔收款'
+  return canReviewDebt.value ? `${what}，点击复核` : `${what}，待管理员复核`
+}
+
+function reviewedHint(tx: DebtTransaction) {
+  return `${tx.reviewedBy || '管理员'} 于 ${tx.reviewedAt} 复核${tx.reviewNote ? `：${tx.reviewNote}` : ''}`
+}
 </script>
 
 <template>
@@ -59,6 +71,23 @@ const {
                   <span class="tx-type">{{ tx.type === 'DEBT' ? '欠款' : '收款' }}</span>
                   <span v-if="tx.sourceType === 'ACCOUNT_ENTRY'" class="tx-sync-source">资金流水同步</span>
                   <span v-else-if="tx.sourceType === 'ACCOUNT_PAYMENT_REMINDER'" class="tx-sync-source">流水记录同步</span>
+                  <!-- 没有资金流水作证：所有人都看得见，只有复核权限的人点得动 -->
+                  <button
+                    v-if="tx.needsReview && canReviewDebt"
+                    type="button"
+                    class="tx-review-mark"
+                    :aria-label="reviewHint(tx)"
+                    v-tooltip.top="reviewHint(tx)"
+                    @click="openReviewDialog(tx)"
+                  >!</button>
+                  <span
+                    v-else-if="tx.needsReview"
+                    class="tx-review-mark"
+                    role="img"
+                    :aria-label="reviewHint(tx)"
+                    v-tooltip.top="reviewHint(tx)"
+                  >!</span>
+                  <span v-else-if="tx.reviewedAt" class="tx-reviewed" v-tooltip.top="reviewedHint(tx)">已复核</span>
                 </div>
                 <div class="tx-sub">
                   <span v-if="tx.remark" class="tx-remark" :title="tx.remark">{{ tx.remark }}</span>
@@ -93,6 +122,37 @@ const {
 </template>
 
 <style scoped>
+/* 待复核标记：和记收款弹窗里「付款方式不一致」同一个圈「!」 */
+.tx-review-mark {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--fui-warning-fg);
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-warning-fg);
+  font-family: inherit;
+  font-size: var(--fui-fs-xs);
+  font-weight: 400;
+  line-height: 1;
+  cursor: help;
+}
+
+button.tx-review-mark { cursor: pointer; }
+
+button.tx-review-mark:hover { background: var(--fui-warning-bg); }
+
+.tx-reviewed {
+  flex: 0 0 auto;
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  cursor: help;
+}
+
 .pv-empty {
   padding: 40px;
   text-align: center;

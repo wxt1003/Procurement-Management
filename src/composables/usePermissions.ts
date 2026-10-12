@@ -65,6 +65,8 @@ export function usePermissions() {
     canAdjustStock: computed(() => permissions.value.includes('stock.adjust')),
     /** 每日流水 / 定金能否增删改；没有就只读（后端同样拦写接口） */
     canEditAccount: computed(() => permissions.value.includes('account.edit')),
+    /** 复核账本里对不上资金流水的收款；删除 / 改小欠款也要它（后端同样拦） */
+    canReviewDebt: computed(() => permissions.value.includes('debt.review')),
     refreshPermissions: () => load(true),
   }
 }

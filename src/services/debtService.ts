@@ -2,7 +2,7 @@ import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import type {
   Customer, Ledger, DebtTransaction,
   CreateCustomerDto, CreateLedgerDto, CustomerProfileDto, CustomerProfileResult, CreateDebtTxDto, DebtSalesOrder, AccountPaymentReminder,
-  AccountPaymentReminderIgnoreResult, DebtDashboardStats, UnlinkedLedgerPayment,
+  AccountPaymentReminderIgnoreResult, DebtDashboardStats, PendingDebtReview,
 } from '../types'
 
 export async function getDebtStats(month?: string): Promise<DebtDashboardStats> {
@@ -57,11 +57,6 @@ export async function restoreAccountPaymentReminder(syncKey: string): Promise<{ 
   return apiPost<{ syncKey: string }>('/api/debt/payment-reminders/restore', { syncKey })
 }
 
-/** 选欠款地址时用：哪些地址的账本里有钱还没进资金流水（相对 date 的 ±7 天内） */
-export async function getUnlinkedLedgerPayments(date: string): Promise<UnlinkedLedgerPayment[]> {
-  return apiGet<UnlinkedLedgerPayment[]>(`/api/debt/unlinked-payments${toQueryString({ date })}`)
-}
-
 export async function createCustomer(dto: CreateCustomerDto): Promise<Customer> {
   return apiPost<Customer>('/api/debt/customers', dto)
 }
@@ -110,6 +105,30 @@ export async function updateDebtTransaction(txId: number | string, dto: CreateDe
 
 export async function deleteDebtTransaction(ledgerId: number, txId: number | string): Promise<void> {
   return apiDelete<void>(`/api/debt/ledgers/${ledgerId}/transactions/${txId}`)
+}
+
+export interface DebtReviewWindow {
+  /** 上线前的老数据按流水日期从这天起复核，管理员可改 */
+  startDate: string
+  /** 功能上线时刻，之后录入 / 改金额的流水一律进复核，不可改 */
+  enabledAt: string
+}
+
+export async function getDebtReviewWindow(): Promise<DebtReviewWindow> {
+  return apiGet<DebtReviewWindow>('/api/settings/debt-review')
+}
+
+export async function setDebtReviewStartDate(startDate: string): Promise<DebtReviewWindow> {
+  return apiPut<DebtReviewWindow>('/api/settings/debt-review', { startDate })
+}
+
+/** 待复核的账本流水。只有「复核地址账本」权限能调 */
+export async function getPendingDebtReviews(): Promise<PendingDebtReview[]> {
+  return apiGet<PendingDebtReview[]>('/api/debt/reviews')
+}
+
+export async function reviewDebtTransaction(txId: number | string, note: string): Promise<DebtTransaction> {
+  return apiPost<DebtTransaction>(`/api/debt/transactions/${txId}/review`, { note })
 }
 
 export async function archiveLedger(ledgerId: number): Promise<Ledger> {

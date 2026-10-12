@@ -17,6 +17,7 @@ import {
   createConflictError,
   createValidationError,
   escapeHtml,
+  getSetting,
   moneyToCents,
   nowLocal,
   readNullableString,
@@ -24,10 +25,12 @@ import {
   readPositiveNumber,
   requireIsoDate,
   requirePositiveVersion,
+  setSetting,
 } from '../core'
 import {
   writeLog,
 } from '../log'
+import { PERMISSION_KEYS, createForbiddenError, userHasPermission } from '../permission'
 import {
   normalizeDepositStatus,
 } from './deposit'
@@ -35,6 +38,105 @@ import { recordSalesDebtEvent } from '../salesEvents'
 
 export const ACCOUNT_ENTRY_DEBT_SOURCE = 'ACCOUNT_ENTRY'
 export const ACCOUNT_PAYMENT_REMINDER_SOURCE = 'ACCOUNT_PAYMENT_REMINDER'
+
+/* ── 账本复核（防私收） ──────────────────────────────────────────────────
+ *
+ * 地址账本本身证明不了钱进了公司：店员私下收了客户的钱，再往账本里补一笔收款把欠款冲平，
+ * 只看账本是发现不了的。能作证的只有每日流水 —— 所以一笔「让欠款变少」的账本流水，
+ * 要么对得上一条资金流水，要么就得有复核权限的人看过点头。
+ *
+ * 要复核的是：
+ *   · 收款，且没有资金流水作证：没关联「欠款入账」、关联的那条已删 / 金额或地址对不上了、
+ *     也不是定金抵扣（定金本身走每日流水）。「抹零/优惠」同样在内 —— 对欠款的效果和假收款一样；
+ *   · 负数欠款（退货冲减）。
+ * 删除欠款、改小欠款不打标记，直接要权限（assertCanReduceDebt）。
+ */
+
+/**
+ * 复核口径从哪里开始，两个条件取「或」：
+ *
+ * · startDate —— **按流水日期**，管历史数据。默认取每日流水里最早一笔「欠款入账」的日期
+ *   （那之前的账本收款本来就没有流水可对），管理员可以在设置里改。
+ * · enabledAt —— 这个功能第一次运行的时刻，**只写一次、不可改**，管以后：这之后录入、
+ *   或改过金额的流水一律进复核，不看流水日期。否则把假收款的日期填到起算日之前，
+ *   或者把起算日之前的老收款金额改大，就能整笔躲过去。
+ */
+export const DEBT_REVIEW_START_SETTING = 'debt_review_start_date'
+export const DEBT_REVIEW_ENABLED_AT_SETTING = 'debt_review_enabled_at'
+
+export interface DebtReviewWindow {
+  startDate: string
+  enabledAt: string
+}
+
+export function getDebtReviewWindow(db: AppDatabase): DebtReviewWindow {
+  let enabledAt = getSetting(db, DEBT_REVIEW_ENABLED_AT_SETTING).trim()
+  if (!enabledAt) {
+    enabledAt = nowLocal()
+    setSetting(db, DEBT_REVIEW_ENABLED_AT_SETTING, enabledAt)
+  }
+  let startDate = getSetting(db, DEBT_REVIEW_START_SETTING).trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+    // 首次取定后存下来：跟着数据漂的话，删掉最早那条流水就能让一批收款悄悄退出复核
+    const row = db.prepare("SELECT MIN(date) AS first_date FROM account_entries WHERE entry_type = '欠款入账'")
+      .get() as { first_date?: string | null } | undefined
+    startDate = row?.first_date ? String(row.first_date) : enabledAt.slice(0, 10)
+    setSetting(db, DEBT_REVIEW_START_SETTING, startDate)
+  }
+  return { startDate, enabledAt }
+}
+
+/** 改历史数据的起算日。只影响「功能上线前」的流水；上线后录入的不受它影响 */
+export function setDebtReviewStartDate(db: AppDatabase, date: unknown) {
+  const startDate = requireIsoDate(String(date ?? '').trim(), '复核起始日期')
+  const before = getDebtReviewWindow(db)
+  setSetting(db, DEBT_REVIEW_START_SETTING, startDate)
+  writeLog(db, `修改账本复核起始日期：${before.startDate} → ${startDate}`, 'system')
+  return getDebtReviewWindow(db)
+}
+
+/** DEBT_TX_NEEDS_REVIEW_SQL 的两个参数，顺序固定 */
+export function debtReviewParams(db: AppDatabase) {
+  const { startDate, enabledAt } = getDebtReviewWindow(db)
+  return [startDate, enabledAt] as const
+}
+
+/**
+ * 「这条流水要复核」的判定，表别名 t，带两个参数：debtReviewParams(db)。
+ */
+export const DEBT_TX_NEEDS_REVIEW_SQL = `(
+  COALESCE(t.deleted_at, '') = ''
+  AND t.reviewed_at = ''
+  AND (t.date >= ? OR MAX(COALESCE(t.created_at, ''), COALESCE(t.amended_at, '')) >= ?)
+  AND (
+    (t.type = 'DEBT' AND t.amount_cents < 0)
+    OR (
+      t.type = 'PAYMENT'
+      AND t.deposit_id IS NULL
+      AND t.source_type <> '${ACCOUNT_ENTRY_DEBT_SOURCE}'
+      AND NOT (
+        t.source_type = '${ACCOUNT_PAYMENT_REMINDER_SOURCE}'
+        AND EXISTS (
+          SELECT 1 FROM account_entries a
+          WHERE a.sync_key = t.source_key
+            AND a.entry_type = '欠款入账'
+            AND a.debt_ledger_id = t.ledger_id
+            AND a.amount_cents = t.amount_cents
+        )
+      )
+    )
+  )
+)`
+
+/**
+ * 删除欠款、改小欠款要「复核地址账本」权限 —— 效果和补一笔假收款一样，却不会留下待复核的收款。
+ * 没有操作人（测试、脚本的进程内直调）不拦：权限是 API 边界的事，路由一定会带上 user.id。
+ */
+function assertCanReduceDebt(db: AppDatabase, operatorId: number | undefined, action: string) {
+  if (operatorId == null) return
+  if (userHasPermission(db, operatorId, PERMISSION_KEYS.DEBT_REVIEW)) return
+  throw createForbiddenError(`${action}需要「复核地址账本」权限，请找管理员处理`)
+}
 
 export const DEBT_LEDGER_TOTALS_SQL = `
   SELECT
@@ -159,12 +261,13 @@ export function getDebtLedgersByCustomer(db: AppDatabase, customerId: number) {
 
 export function getDebtLedgerTransactions(db: AppDatabase, ledgerId: number) {
   return (db.prepare(`
-    SELECT t.*, d.version AS deposit_version
+    SELECT t.*, d.version AS deposit_version,
+      CASE WHEN ${DEBT_TX_NEEDS_REVIEW_SQL} THEN 1 ELSE 0 END AS needs_review
     FROM debt_transactions t
     LEFT JOIN deposit_records d ON d.id = t.deposit_id
     WHERE t.ledger_id = ? AND COALESCE(t.deleted_at, '') = ''
     ORDER BY t.date DESC, t.id DESC
-  `).all(ledgerId) as Record<string, unknown>[]).map(rowToDebtTx)
+  `).all(...debtReviewParams(db), ledgerId) as Record<string, unknown>[]).map(rowToDebtTx)
 }
 
 export function getDebtSalesOrders(db: AppDatabase, query: unknown = '') {
@@ -609,6 +712,23 @@ export function updateDebtTransaction(db: AppDatabase, txId: number | string, da
     } else if (previousDepositId) {
       assertDebtTransactionDepositStillValid(db, previousDepositId, clean.amountCents)
     }
+    const beforeType = String(before.type ?? '')
+    const beforeAmountCents = Number(before.amount_cents ?? 0)
+    const beforeLedgerId = Number(before.ledger_id)
+    if (beforeType === 'DEBT') {
+      // 挪到别的地址 = 原地址的欠款整笔没了；改类型、改金额按改后对欠款的影响比
+      const afterEffect = clean.type === 'DEBT' ? clean.amountCents : -clean.amountCents
+      const reduced = beforeLedgerId !== clean.ledgerId ? beforeAmountCents > 0 : afterEffect < beforeAmountCents
+      if (reduced) assertCanReduceDebt(db, operatorId, '改小欠款')
+    }
+    // 动了钱（金额、类型、地址）：之前的复核作废，并以这次改动的时间重新进入复核口径（enabledAt 那一支）
+    if (beforeType !== clean.type || beforeAmountCents !== clean.amountCents || beforeLedgerId !== clean.ledgerId) {
+      db.prepare(`
+        UPDATE debt_transactions
+        SET amended_at = ?, reviewed_at = '', reviewed_by = '', review_note = ''
+        WHERE id = ?
+      `).run(nowLocal(), id)
+    }
     db.prepare(`
       UPDATE debt_transactions
       SET ledger_id = ?, type = ?, amount_cents = ?, date = ?, order_no = ?, method = ?, deposit_order_no = ?, deposit_id = ?, remark = ?
@@ -625,7 +745,6 @@ export function updateDebtTransaction(db: AppDatabase, txId: number | string, da
       clean.remark,
       id,
     )
-    const beforeLedgerId = Number(before.ledger_id)
     recomputeDebtLedger(db, beforeLedgerId)
     if (beforeLedgerId !== clean.ledgerId) recomputeDebtLedger(db, clean.ledgerId)
     // 记在改后的账本上；挪到了别的地址的，原地址也记一条（这笔流水从它那里移走了）
@@ -654,6 +773,9 @@ export function deleteDebtTransaction(db: AppDatabase, ledgerId: number, txId: n
     }
     const ledger = db.prepare('SELECT status FROM debt_ledgers WHERE id = ?').get(rawLedgerId) as { status?: string } | undefined
     if (ledger?.status === 'ARCHIVED') throw createValidationError('已归档账本不可删除流水')
+    if (String(before.type ?? '') === 'DEBT' && Number(before.amount_cents ?? 0) > 0) {
+      assertCanReduceDebt(db, operatorId, '删除欠款')
+    }
     const depositId = readPositiveInteger(before.deposit_id)
     if (depositId) releaseDepositFromDebtTransaction(db, depositId)
     db.prepare("UPDATE debt_transactions SET deleted_at = ? WHERE id = ? AND COALESCE(deleted_at, '') = ''").run(nowLocal(), id)
@@ -671,11 +793,12 @@ export type NormalizedDebtTransaction = ReturnType<typeof normalizeDebtTransacti
 
 export function getDebtTransactionRow(db: AppDatabase, id: number) {
   return db.prepare(`
-    SELECT t.*, d.version AS deposit_version
+    SELECT t.*, d.version AS deposit_version,
+      CASE WHEN ${DEBT_TX_NEEDS_REVIEW_SQL} THEN 1 ELSE 0 END AS needs_review
     FROM debt_transactions t
     LEFT JOIN deposit_records d ON d.id = t.deposit_id
     WHERE t.id = ? AND COALESCE(t.deleted_at, '') = ''
-  `).get(id) as Record<string, unknown>
+  `).get(...debtReviewParams(db), id) as Record<string, unknown>
 }
 
 export function claimDepositForDebtTransaction(db: AppDatabase, transaction: NormalizedDebtTransaction) {
@@ -847,6 +970,12 @@ export function rowToDebtTx(row: Record<string, unknown>) {
     remark: row.remark ? String(row.remark) : undefined,
     balance: centsToMoney(Number(row.balance_cents ?? 0)),
     createdAt: row.created_at == null ? undefined : String(row.created_at),
+    needsReview: Number(row.needs_review ?? 0) === 1,
+    ...(row.reviewed_at ? {
+      reviewedAt: String(row.reviewed_at),
+      reviewedBy: String(row.reviewed_by ?? ''),
+      reviewNote: String(row.review_note ?? ''),
+    } : {}),
   }
 }
 
@@ -1041,54 +1170,6 @@ export function findLikelyRecordedLedgerPayment(
     paymentMethod: row.method == null ? '' : String(row.method),
     remark: row.remark == null ? '' : String(row.remark),
   }
-}
-
-export interface UnlinkedLedgerPaymentSummary {
-  ledgerId: number
-  count: number
-  amount: number
-  latestDate: string
-}
-
-/**
- * 按地址汇总「账本里记了、但没进资金流水」的收款。
- *
- * 资金流水页选欠款地址时要用：那里显示的欠款额是 `debt_ledgers.total`，
- * 而用户一旦先在账本里记了收款，这笔钱就已经从 total 里扣掉了 ——
- * 地址看着像结清了，用户反而看不到这次该记多少。
- *
- * 钱没有丢，只是变成了一笔**没有来源的收款**（source_type 为空 = 没有对应的资金流水）。
- * 把它单独汇出来，选择器就能一边说实话（欠款 ¥0），一边把原因和金额摆出来。
- *
- * 窗口跟 findLikelyRecordedLedgerPayment 共用 ±7 天：选地址时看到的那笔，
- * 正是之后在待办里点「忽略」能被自动关联上的那笔，两处口径必须是同一个。
- * 也顺带让「本来就不打算进流水」的现金收款过几天自动退场，不至于长期杵在这儿。
- */
-export function getUnlinkedLedgerPayments(db: AppDatabase, date: unknown): UnlinkedLedgerPaymentSummary[] {
-  const cleanDate = requireIsoDate(String(date ?? '').trim(), '流水日期')
-  const rows = db.prepare(`
-    SELECT
-      t.ledger_id,
-      COUNT(*) AS payment_count,
-      SUM(t.amount_cents) AS amount_cents,
-      MAX(t.date) AS latest_date
-    FROM debt_transactions t
-    JOIN debt_ledgers l ON l.id = t.ledger_id
-    WHERE t.type = 'PAYMENT'
-      AND COALESCE(t.deleted_at, '') = ''
-      AND TRIM(COALESCE(t.source_type, '')) = ''
-      AND t.deposit_id IS NULL
-      AND l.status = 'ACTIVE'
-      AND ABS(julianday(t.date) - julianday(?)) <= ?
-    GROUP BY t.ledger_id
-  `).all(cleanDate, ACCOUNT_PAYMENT_MATCH_WINDOW_DAYS) as Record<string, unknown>[]
-
-  return rows.map(row => ({
-    ledgerId: Number(row.ledger_id ?? 0),
-    count: Number(row.payment_count ?? 0),
-    amount: centsToMoney(Number(row.amount_cents ?? 0)),
-    latestDate: String(row.latest_date ?? ''),
-  }))
 }
 
 export function assertAccountPaymentReminderSource(

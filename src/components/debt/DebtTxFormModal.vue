@@ -11,7 +11,8 @@ import Textarea from 'primevue/textarea'
 import DatePicker from 'primevue/datepicker'
 import Button from 'primevue/button'
 import { getPaymentMethods } from '../../services/settingsService'
-import type { Ledger, DebtTransaction, DebtTxType, CreateDebtTxDto } from '../../types'
+import { moneyToCents } from '../../utils/money'
+import type { Ledger, DebtTransaction, DebtTxType, CreateDebtTxDto, AccountPaymentReminder } from '../../types'
 
 interface PaymentPrefill {
   key: number
@@ -31,6 +32,10 @@ const props = defineProps<{
   editingTx?: DebtTransaction | null
   resetKey?: number
   paymentPrefill?: PaymentPrefill | null
+  /** 资金流水待办（全量）：用来判断这笔收款会对上哪条「欠款入账」 */
+  accountReminders?: AccountPaymentReminder[]
+  /** 从待办快捷入口进来时，这笔收款就是在补这条待办 */
+  activeReminderKey?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -328,6 +333,35 @@ const previewBalance = computed(() => {
   return currentMode.value === 'DEBT' ? editingBase + amt : editingBase - amt
 })
 
+/**
+ * 这笔收款保存后会销掉哪条资金流水待办。
+ *
+ * 走待办快捷入口就是那一条；手录则照后端 findClaimableAccountPaymentReminderKey 的口径
+ * 去猜：同地址、同金额，日期撞上的优先，其次最早的。带定金的收款后端不认领，这里也不猜。
+ */
+const claimedReminder = computed<AccountPaymentReminder | null>(() => {
+  if (currentMode.value !== 'PAYMENT' || props.editingTx || !props.ledger) return null
+  if (form.depositId != null || form.depositOrderNo) return null
+  const reminders = (props.accountReminders ?? []).filter(reminder => reminder.action === 'CREATE_PAYMENT')
+  if (props.activeReminderKey) return reminders.find(reminder => reminder.syncKey === props.activeReminderKey) ?? null
+  const amountCents = moneyToCents(form.amount)
+  if (amountCents <= 0) return null
+  const date = toIsoDate(form.date)
+  const candidates = reminders
+    .filter(reminder => reminder.ledgerId === props.ledger!.id && moneyToCents(reminder.amount) === amountCents)
+    .sort((left, right) =>
+      Number(left.date !== date) - Number(right.date !== date)
+      || left.date.localeCompare(right.date)
+      || Number(left.accountEntryId ?? 0) - Number(right.accountEntryId ?? 0))
+  return candidates[0] ?? null
+})
+
+/** 选中的收款方式和对应资金流水的不一样 —— 只提示，不拦保存 */
+function isMethodMismatch(method: string) {
+  const expected = claimedReminder.value?.paymentMethod
+  return Boolean(expected) && form.method === method && method !== expected
+}
+
 const previewDelta = computed(() => {
   const amt = Number(form.amount) || 0
   return currentMode.value === 'DEBT' ? amt : -amt
@@ -616,7 +650,11 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                       :tabindex="form.method === m ? 0 : -1"
                       :disabled="isDepositDeduction"
                       @keydown="onOptionRadioKeydown($event, paymentMethods, m, selectPaymentMethod, '.payment-pill')"
-                      @click="selectPaymentMethod(m)">{{ m }}</button>
+                      @click="selectPaymentMethod(m)">
+                {{ m }}
+                <span v-if="isMethodMismatch(m)" v-tooltip.top="'和每日流水付款方式不一致'"
+                      class="dtx-pill-mismatch" aria-label="和每日流水付款方式不一致">!</span>
+              </button>
               <span v-if="!paymentMethods.length" class="dtx-pill-empty">未配置付款方式，请前往系统设置添加</span>
             </div>
             <small v-if="methodErr" class="dtx-order-error">
@@ -1465,6 +1503,27 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-pill:disabled {
   cursor: not-allowed;
   opacity: 0.6;
+}
+
+/* 选中的收款方式和资金流水对不上：角标挂在按钮右上角，不挤占按钮文字 */
+.dtx-pill-mismatch {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--fui-warning-fg);
+  border-radius: var(--fui-radius-full);
+  /* 底色只为盖住按钮边角，让圈和「!」不和选中态的蓝底混在一起 */
+  background-color: var(--fui-neutral-bg-1);
+  color: var(--fui-warning-fg);
+  font-size: var(--fui-fs-xs);
+  font-weight: 400;
+  line-height: 1;
+  cursor: help;
 }
 
 .dtx-pill-remove {

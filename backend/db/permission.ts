@@ -42,6 +42,7 @@ export const PERMISSION_KEYS = {
   STOCK_ADJUST: 'stock.adjust',
   STOCK_REVERSE: 'stock.reverse',
   ACCOUNT_EDIT: 'account.edit',
+  DEBT_REVIEW: 'debt.review',
 } as const
 
 export type PermissionKey = typeof PERMISSION_KEYS[keyof typeof PERMISSION_KEYS]
@@ -93,6 +94,14 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
     key: PERMISSION_KEYS.ACCOUNT_EDIT,
     label: '编辑每日流水 / 定金',
     description: '可新增、修改、删除每日流水和定金记录；不勾选只能查看',
+    group: '财务',
+  },
+  {
+    // 地址账本防私收（2026-10-12 用户定）：每日流水对不上的收款、退货冲减要有人复核；
+    // 删欠款、改小欠款也只给这个权限。店员记账照常，只是「让欠款变少」的路要过一道人
+    key: PERMISSION_KEYS.DEBT_REVIEW,
+    label: '复核地址账本',
+    description: '可复核每日流水里对不上的账本收款与退货冲减，可删除或改小欠款记录。建议只给老板或财务',
     group: '财务',
   },
 ]

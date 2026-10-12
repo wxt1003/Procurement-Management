@@ -101,6 +101,68 @@ export function getLinkedDebtOrderRefs(db: AppDatabase): LinkedDebtOrderRef[] {
   return refs
 }
 
+/**
+ * 把一条「欠款入账」和账本里那笔先记上的收款接上（同地址、同金额、±7 天、未被关联）。
+ * 接上之后这笔收款就有了资金流水作证，不再待复核；日后流水被删，它也会进「待删除」提醒。
+ */
+function linkAccountEntryToLedgerPayment(
+  db: AppDatabase,
+  syncKey: string,
+  entry: { ledgerId: number, amountCents: number, date: string, ledgerAddress: string },
+) {
+  const match = findLikelyRecordedLedgerPayment(db, entry.ledgerId, entry.amountCents, entry.date)
+  if (!match) return null
+  db.prepare('UPDATE debt_transactions SET source_type = ?, source_key = ? WHERE id = ?')
+    .run(ACCOUNT_PAYMENT_REMINDER_SOURCE, syncKey, match.transactionId)
+  db.prepare("UPDATE account_entries SET payment_reminder_ignored_at = '' WHERE sync_key = ?").run(syncKey)
+  writeLog(
+    db,
+    `资金流水关联已有收款：<strong>${escapeHtml(entry.ledgerAddress)}</strong> ${match.date} 的流水 ID ${match.transactionId}`,
+    'other',
+  )
+  return match
+}
+
+/**
+ * 保存每日流水后，替这一天还没被认领的「欠款入账」去账本里找先记上的那笔收款。
+ *
+ * 和账本那侧的自动认领（findClaimableAccountPaymentReminderKey）对称：
+ * 不管先记账本还是先记流水，两边金额地址对得上就自动接上，不用再去待办里点「忽略」。
+ * 这里要卡 ±7 天 —— 候选是账本里历史上所有没关联的收款，不卡就会认到陈年旧账。
+ */
+function autoLinkAccountDebtEntries(db: AppDatabase, date: string) {
+  const rows = db.prepare(`
+    SELECT a.sync_key, a.date, a.debt_ledger_id, a.amount_cents, l.address AS ledger_address
+    FROM account_entries a
+    JOIN debt_ledgers l ON l.id = a.debt_ledger_id
+    WHERE a.date = ?
+      AND a.entry_type = '欠款入账'
+      AND a.amount_cents > 0
+      AND TRIM(COALESCE(a.sync_key, '')) <> ''
+      AND NOT EXISTS (
+        SELECT 1
+        FROM debt_transactions t
+        WHERE (
+            (t.source_type = ? AND t.source_key = a.sync_key)
+            OR (
+              t.source_type = ?
+              AND (t.source_key = a.sync_key OR t.source_key LIKE a.sync_key || ':%')
+            )
+          )
+          AND COALESCE(t.deleted_at, '') = ''
+      )
+    ORDER BY a.sort_order ASC, a.id ASC
+  `).all(date, ACCOUNT_PAYMENT_REMINDER_SOURCE, ACCOUNT_ENTRY_DEBT_SOURCE) as Record<string, unknown>[]
+  for (const row of rows) {
+    linkAccountEntryToLedgerPayment(db, String(row.sync_key), {
+      ledgerId: Number(row.debt_ledger_id),
+      amountCents: Number(row.amount_cents),
+      date: String(row.date),
+      ledgerAddress: String(row.ledger_address ?? ''),
+    })
+  }
+}
+
 export function getAccountPaymentReminders(db: AppDatabase): AccountPaymentReminder[] {
   const missingPaymentRows = db.prepare(`
     SELECT
@@ -270,18 +332,10 @@ export function ignoreAccountPaymentReminder(db: AppDatabase, syncKey: unknown, 
     )
     if (claimed) return { resolution: 'ALREADY_LINKED' as const, syncKey: cleanKey }
 
-    const match = findLikelyRecordedLedgerPayment(db, ledgerId, amountCents, date)
-    if (match) {
-      db.prepare('UPDATE debt_transactions SET source_type = ?, source_key = ? WHERE id = ?')
-        .run(ACCOUNT_PAYMENT_REMINDER_SOURCE, cleanKey, match.transactionId)
-      db.prepare("UPDATE account_entries SET payment_reminder_ignored_at = '' WHERE sync_key = ?").run(cleanKey)
-      writeLog(
-        db,
-        `待办关联已有收款：<strong>${escapeHtml(String(entry.ledger_address ?? ''))}</strong> ${match.date} 的流水 ID ${match.transactionId}`,
-        'other',
-      )
-      return { resolution: 'LINKED' as const, syncKey: cleanKey, match }
-    }
+    const match = linkAccountEntryToLedgerPayment(db, cleanKey, {
+      ledgerId, amountCents, date, ledgerAddress: String(entry.ledger_address ?? ''),
+    })
+    if (match) return { resolution: 'LINKED' as const, syncKey: cleanKey, match }
 
     if (!forced) {
       throw createConflictError(
@@ -377,6 +431,7 @@ export function saveAccountEntriesForDate(
 
     const now = nowLocal()
     applyAccountDayRows(db, cleanDate, previousRows, normalized, now)
+    autoLinkAccountDebtEntries(db, cleanDate)
 
     incrementAccountDayRevision(db, cleanDate)
     writeLog(db, `保存每日流水：<strong>${escapeHtml(cleanDate)}</strong>，共 ${normalized.length} 条`, 'system')
@@ -469,6 +524,7 @@ export function patchAccountEntry(
     testHooks?.afterReconcile?.()
     const now = nowLocal()
     applyAccountDayRows(db, cleanDate, previousRows, normalized, now)
+    autoLinkAccountDebtEntries(db, cleanDate)
     incrementAccountDayRevision(db, cleanDate)
     writeLog(db, `保存流水：<strong>${escapeHtml(cleanDate)}</strong> / ${escapeHtml(cleanSyncKey)}`, 'system')
 

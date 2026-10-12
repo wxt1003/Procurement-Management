@@ -7,7 +7,7 @@ import { useConfirm } from 'primevue/useconfirm'
 import {
   getLedgers, getLedgerTransactions, createDebtTransaction, updateDebtTransaction,
   deleteDebtTransaction, archiveLedger, debtOrderNoExists, getAccountPaymentReminders, getDebtStats,
-  ignoreAccountPaymentReminder, restoreAccountPaymentReminder,
+  ignoreAccountPaymentReminder, restoreAccountPaymentReminder, getPendingDebtReviews, reviewDebtTransaction,
 } from '../services/debtService'
 import { ApiError } from '../services/api'
 import { getDeposits } from '../services/depositService'
@@ -17,8 +17,9 @@ import { copyTextToClipboard } from '../utils/clipboard'
 import { useLedgerFilters } from './useLedgerFilters'
 import { useLedgerPrint } from './useLedgerPrint'
 import { useLedgerDepositPicker } from './useLedgerDepositPicker'
-import type { Ledger, DebtTransaction, DebtTxType, CreateDebtTxDto, DepositRecord, AccountPaymentReminder, DebtDashboardStats, DebtCustomerRank } from '../types'
+import type { Ledger, DebtTransaction, DebtTxType, CreateDebtTxDto, DepositRecord, AccountPaymentReminder, DebtDashboardStats, DebtCustomerRank, PendingDebtReview } from '../types'
 import { useDataSyncRefresh } from './useDataSyncRefresh'
+import { usePermissions } from './usePermissions'
 import type { IconMenuItem } from '../components/common/icons'
 
 interface MonthGroup { month: string; items: DebtTransaction[] }
@@ -36,6 +37,9 @@ function createLedgerWorkspaceController() {
   const paymentReminders = ref<AccountPaymentReminder[]>([])
   const remindersLoading = ref(false)
   const loading = ref(false)
+  const { canReviewDebt } = usePermissions()
+  /** 待复核的账本流水（跨地址）。只有「复核地址账本」权限的人拉得到，其他人恒为空 */
+  const pendingReviews = ref<PendingDebtReview[]>([])
 
   // ── Inline pane ─────────────────────────────────────────────────────────
   const inlineLedger = ref<Ledger | null>(null)
@@ -103,6 +107,21 @@ function createLedgerWorkspaceController() {
     }
   }
 
+  async function loadPendingReviews() {
+    if (!canReviewDebt.value) {
+      pendingReviews.value = []
+      return
+    }
+    try {
+      pendingReviews.value = await getPendingDebtReviews()
+    } catch (error) {
+      pendingReviews.value = []
+      showToast({ severity: 'error', summary: '待复核流水加载失败', detail: errMsg(error), life: 3500 })
+    }
+  }
+  // 权限是异步拉的：首屏 load 时往往还不知道自己能不能复核，拿到后补一次
+  watch(canReviewDebt, can => { void (can ? loadPendingReviews() : (pendingReviews.value = [])) })
+
   async function loadDebtStats() {
     try {
       debtStats.value = await getDebtStats()
@@ -117,7 +136,7 @@ function createLedgerWorkspaceController() {
       loading.value = true
     }
     try {
-      const [loadedLedgers] = await Promise.all([getLedgers(), loadPaymentReminders(), loadDebtStats()])
+      const [loadedLedgers] = await Promise.all([getLedgers(), loadPaymentReminders(), loadDebtStats(), loadPendingReviews()])
       ledgers.value = loadedLedgers
 
       if (inlineLedger.value) {
@@ -429,6 +448,67 @@ function createLedgerWorkspaceController() {
     }
   }
 
+  // ── 账本复核 ─────────────────────────────────────────────────────────────
+  const reviewDialogItem = ref<PendingDebtReview | null>(null)
+  const reviewSaving = ref(false)
+
+  /** 从账本流水行上点「!」进来：用当前打开的地址把流水补成待复核条目的样子 */
+  function reviewItemFromTx(tx: DebtTransaction): PendingDebtReview | null {
+    const ledger = inlineLedger.value
+    if (!ledger) return null
+    return {
+      transactionId: Number(tx.id),
+      ledgerId: ledger.id,
+      ledgerAddress: ledger.address,
+      ledgerStatus: ledger.status,
+      customer: ledger.customer,
+      type: tx.type,
+      amount: tx.amount,
+      date: tx.date,
+      method: tx.method ?? '',
+      remark: tx.remark ?? '',
+      createdAt: tx.createdAt ?? '',
+    }
+  }
+
+  function openReviewDialog(target: PendingDebtReview | DebtTransaction) {
+    if (!canReviewDebt.value) return
+    const item = 'transactionId' in target ? target : reviewItemFromTx(target)
+    if (item) reviewDialogItem.value = item
+  }
+
+  function closeReviewDialog() {
+    if (reviewSaving.value) return
+    reviewDialogItem.value = null
+  }
+
+  async function confirmReview(note: string) {
+    const item = reviewDialogItem.value
+    if (!item || reviewSaving.value) return
+    reviewSaving.value = true
+    try {
+      await reviewDebtTransaction(item.transactionId, note)
+      showToast({ severity: 'success', summary: '已复核', detail: `${item.ledgerAddress} ¥${item.amount.toLocaleString()}`, life: 2000 })
+      reviewDialogItem.value = null
+    } catch (error) {
+      showToast({ severity: 'error', summary: '复核失败', detail: errMsg(error), life: 3500 })
+    } finally {
+      reviewSaving.value = false
+    }
+    await loadPendingReviews()
+    if (inlineLedger.value?.id === item.ledgerId) inlineTx.value = await getLedgerTransactions(item.ledgerId)
+  }
+
+  /** 待复核清单里点地址：打开那个账本看上下文（已归档的也能看，只是不能记账） */
+  async function openReviewLedger(item: PendingDebtReview) {
+    const target = ledgers.value.find(ledger => ledger.id === item.ledgerId)
+    if (!target) {
+      showToast({ severity: 'warn', summary: '欠款地址不存在', detail: '请刷新账本后重试', life: 2500 })
+      return
+    }
+    await openInline(target)
+  }
+
   function openEditTx(tx: DebtTransaction) {
     if (!inlineLedger.value || inlineLedger.value.status === 'ARCHIVED') {
       showToast({ severity: 'warn', summary: '已归档账本不可编辑', life: 2000 })
@@ -509,11 +589,16 @@ function createLedgerWorkspaceController() {
         // 手录的收款被后端认领成了某条资金流水待办 —— 用户没点过待办入口，
         // 待办却少了一条，不说一声他会以为通知自己丢了。
         const autoClaimed = !payload.sourceType && created?.sourceType === 'ACCOUNT_PAYMENT_REMINDER'
+        const detail = autoClaimed
+          ? '金额与地址对上了资金流水的欠款入账，已一并销掉该笔收款待办'
+          : created?.needsReview
+            ? '每日流水里还没有这笔钱，已标记待复核；记上对应的欠款入账后会自动消除'
+            : undefined
         showToast({
           severity: 'success',
           summary: data.type === 'DEBT' ? '已记欠款' : '已记收款',
-          detail: autoClaimed ? '金额与地址对上了资金流水的欠款入账，已一并销掉该笔收款待办' : undefined,
-          life: autoClaimed ? 3200 : 2000,
+          detail,
+          life: detail ? 3200 : 2000,
         })
       }
       const closeAfterSave = options.closeAfterSave || Boolean(reminder)
@@ -545,6 +630,11 @@ function createLedgerWorkspaceController() {
     }
     if (tx.sourceType === 'ACCOUNT_ENTRY') {
       showToast({ severity: 'info', summary: '请在资金流水中删除这笔收款', life: 2600 })
+      return
+    }
+    // 后端同样拦；这里先说清楚，免得确认完了才被拒
+    if (tx.type === 'DEBT' && tx.amount > 0 && !canReviewDebt.value) {
+      showToast({ severity: 'warn', summary: '删除欠款需要「复核地址账本」权限', detail: '请找管理员处理', life: 3000 })
       return
     }
     const ledgerId = inlineLedger.value.id
@@ -626,6 +716,8 @@ function createLedgerWorkspaceController() {
     // Data
     ledgers,
     paymentReminders,
+    pendingReviews,
+    canReviewDebt,
     actionableReminders,
     ignoredReminders,
     remindersLoading,
@@ -693,6 +785,13 @@ function createLedgerWorkspaceController() {
     openEditTx,
     onSaveTx,
     onDeleteTx,
+    // Review
+    reviewDialogItem,
+    reviewSaving,
+    openReviewDialog,
+    closeReviewDialog,
+    confirmReview,
+    openReviewLedger,
     // Deposit picker
     depositPickerVisible,
     depositPickerLoading,

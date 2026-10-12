@@ -7,7 +7,6 @@ import {
   getAccountPaymentReminders,
   getAccountEntriesSnapshot,
   getDatabaseGeneration,
-  getUnlinkedLedgerPayments,
   ignoreAccountPaymentReminder,
   openAppDatabase,
   restoreAccountPaymentReminder,
@@ -385,13 +384,27 @@ try {
       subject: '忽略测试地址', paymentMethod: '现金', debtLedgerId: ledgerId, amount, remark: '',
     }], revision, `ignore-${syncKey}-${revision}`, getDatabaseGeneration(ignoreDb))
 
-  // ① 账本里先有一笔手录收款（日期早 3 天），再录资金流水 → 提醒带出「疑似已有」
-  //    注意这笔 PAYMENT 早于账本入账，所以正向自动认领帮不上忙：反向缺口就是这个。
+  // ⓪ 账本里先有一笔手录收款（日期早 3 天），再录资金流水 → 保存流水时就自动接上，不留待办
+  const recordedFirst = createDebtTransaction(ignoreDb, {
+    ledgerId, type: 'PAYMENT', amount: 60, date: '2026-07-29', method: '现金', remark: '先记账本',
+  })
+  assert.ok(!recordedFirst.sourceType)
+  saveEntry('ledger-first', '2026-08-01', 60, 0)
+  assert.equal(getAccountPaymentReminders(ignoreDb).length, 0)
+  const autoLinkedRow = ignoreDb.prepare('SELECT source_type, source_key FROM debt_transactions WHERE id = ?')
+    .get(recordedFirst.id) as { source_type: string, source_key: string }
+  assert.equal(autoLinkedRow.source_type, 'ACCOUNT_PAYMENT_REMINDER')
+  assert.equal(autoLinkedRow.source_key, 'ledger-first')
+
+  // ① 自动关联没赶上的（账本那笔后来才改成同金额）→ 提醒带出「疑似已有」，「忽略」时接上
   const existingTx = createDebtTransaction(ignoreDb, {
-    ledgerId, type: 'PAYMENT', amount: 80, date: '2026-08-02', method: '现金', remark: '客户现金还款',
+    ledgerId, type: 'PAYMENT', amount: 75, date: '2026-08-02', method: '现金', remark: '客户现金还款',
   })
   assert.ok(!existingTx.sourceType)
   saveEntry('ignore-with-match', '2026-08-05', 80, 0)
+  updateDebtTransaction(ignoreDb, existingTx.id, {
+    ledgerId, type: 'PAYMENT', amount: 80, date: '2026-08-02', method: '现金', remark: '客户现金还款',
+  })
 
   const [withMatch] = getAccountPaymentReminders(ignoreDb)
   assert.equal(withMatch.syncKey, 'ignore-with-match')
@@ -475,42 +488,6 @@ try {
   const revived = getAccountPaymentReminders(ignoreDb)
   assert.equal(revived.length, 1)
   assert.equal(revived[0].ignoredAt, undefined)
-
-  // ⑦ 资金流水页选地址时要用的「账本记了但没进流水」汇总
-  {
-    const probeDate = '2026-10-10'
-    assert.deepEqual(getUnlinkedLedgerPayments(ignoreDb, probeDate), [])
-
-    // 两笔手录收款（都没有来源）→ 合并成一条，金额累加、日期取最近
-    const cashA = createDebtTransaction(ignoreDb, {
-      ledgerId, type: 'PAYMENT', amount: 120, date: '2026-10-08', method: '现金',
-    })
-    const cashB = createDebtTransaction(ignoreDb, {
-      ledgerId, type: 'PAYMENT', amount: 30, date: '2026-10-12', method: '现金',
-    })
-    const [summary] = getUnlinkedLedgerPayments(ignoreDb, probeDate)
-    assert.equal(summary.ledgerId, ledgerId)
-    assert.equal(summary.count, 2)
-    assert.equal(summary.amount, 150)
-    assert.equal(summary.latestDate, '2026-10-12')
-
-    // 超出 ±7 天的不算：和「忽略」的匹配窗口必须是同一个口径
-    assert.deepEqual(getUnlinkedLedgerPayments(ignoreDb, '2026-10-25'), [])
-
-    // 有来源的收款（走资金流水同步过来的）本来就对得上，不该出现在这里
-    saveAccountEntriesForDate(ignoreDb, '2026-10-08', [{
-      syncKey: 'unlinked-probe', date: '2026-10-08', direction: 'INCOME', entryType: '欠款入账',
-      subject: '忽略测试地址', paymentMethod: '现金', debtLedgerId: ledgerId, amount: 120, remark: '',
-    }], 0, 'unlinked-probe-create', getDatabaseGeneration(ignoreDb))
-    ignoreAccountPaymentReminder(ignoreDb, 'unlinked-probe', false)
-    const [afterLink] = getUnlinkedLedgerPayments(ignoreDb, probeDate)
-    assert.equal(afterLink.count, 1)
-    assert.equal(afterLink.amount, 30)
-
-    deleteDebtTransaction(ignoreDb, ledgerId, cashA.id)
-    deleteDebtTransaction(ignoreDb, ledgerId, cashB.id)
-    assert.deepEqual(getUnlinkedLedgerPayments(ignoreDb, probeDate), [])
-  }
 
   // ⑧ 非欠款入账的流水没有待办可忽略
   saveAccountEntriesForDate(ignoreDb, '2026-09-20', [{

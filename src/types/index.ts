@@ -178,14 +178,6 @@ export interface AccountPaymentLikelyMatch {
   remark: string
 }
 
-/** 某个地址上「账本记了、但没进资金流水」的收款汇总（±7 天窗口内） */
-export interface UnlinkedLedgerPayment {
-  ledgerId: number
-  count: number
-  amount: number
-  latestDate: string
-}
-
 export type AccountPaymentReminderResolution = 'LINKED' | 'IGNORED' | 'ALREADY_LINKED'
 
 export interface AccountPaymentReminderIgnoreResult {
@@ -1729,6 +1721,7 @@ export type PermissionKey =
   | 'stock.adjust'
   | 'stock.reverse'
   | 'account.edit'
+  | 'debt.review'
 
 export interface PermissionDefinition {
   key: PermissionKey
@@ -1797,6 +1790,26 @@ export interface DebtTransaction {
   remark?: string
   balance: number
   createdAt?: string
+  /** 让欠款变少、却没有资金流水作证（无关联的收款 / 退货冲减），等「复核地址账本」的人放行 */
+  needsReview?: boolean
+  reviewedAt?: string
+  reviewedBy?: string
+  reviewNote?: string
+}
+
+/** 待复核的账本流水（跨地址，含已归档地址） */
+export interface PendingDebtReview {
+  transactionId: number
+  ledgerId: number
+  ledgerAddress: string
+  ledgerStatus: LedgerStatus
+  customer: string
+  type: DebtTxType
+  amount: number
+  date: string
+  method: string
+  remark: string
+  createdAt: string
 }
 
 export interface DebtSalesOrder {

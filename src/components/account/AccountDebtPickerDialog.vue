@@ -4,8 +4,6 @@ import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Dialog from 'primevue/dialog'
 import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
-import type { Ledger } from '../../types'
-import type { IconName } from '../common/icons'
 
 const {
   debtOrderDialogVisible,
@@ -20,17 +18,12 @@ const {
   selectDebtLedger,
   applyDebtOrderSelection,
   handleDebtOrderDialogHide,
-  ledgerUnlinkedPayment,
-  ledgerGrossTotal,
 } = useAccountWorkspace()
 
 /* ═══════════════════════════════════════════════════════════════════════════
    这个弹窗只做一件事：把当前这笔「欠款入账」资金流水，绑到某个客户地址账本上。
-   难得的不是「选地址」，而是**冲抵**：地址账本里可能已经先记了一笔收款
-   （账本已记、但还没进资金流水），于是 ledger.total 已经是冲抵后的数，
-   用户在这里只看到 ¥0 会不知道这笔钱去哪了。
-   所以每一行都要回答三件事：这是哪个地址 / 原来欠多少 / 账本里那笔未入流水的
-   收款，是不是就是**我正在录的这笔**（金额对得上就叫「与本笔一致」）。
+   地址账本里先记了收款、还没进资金流水的，这里**不提示**（2026-10-12 用户定）：
+   那笔收款要么保存流水时自动对上，要么在地址账本里挂「!」等有复核权限的人处理。
    ═══════════════════════════════════════════════════════════════════════════ */
 
 const showSettled = ref(false)
@@ -42,11 +35,6 @@ function formatMoneyVal(val: number | null | undefined): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })
-}
-
-/** 这个地址有没有「账本已记、未入流水」的收款 */
-function isOffset(ledger: Ledger): boolean {
-  return Boolean(ledgerUnlinkedPayment(ledger))
 }
 
 /** 金额语义色：正数=还欠（红），负数=多收结余（绿），零=平 */
@@ -65,59 +53,13 @@ function balanceLabel(val: number): string {
   return '当前欠款'
 }
 
-/** 冲抵状态胶囊：主数字是「原始欠款」时，得说清冲抵后是什么状态 */
-function offsetStatus(ledger: Ledger): { label: string, tone: string } {
-  const current = Number(ledger.total || 0)
-  if (current === 0) return { label: '已结清', tone: 'is-success' }
-  if (current > 0) return { label: '部分冲抵', tone: 'is-warning' }
-  return { label: '账面结余', tone: 'is-info' }
-}
-
-/** 当前待关联流水行的金额（用来判断账本那笔收款是不是就是本笔） */
-const flowAmount = computed(() => Math.abs(Number(debtOrderTargetRow.value?.amount || 0)))
-
-/**
- * 账本已记但未入流水的那笔收款：金额 + 最近日期 + 冲抵后的当前账面。
- * 这一行是整行的「为什么」——把两个数的来路一次讲清。
- */
-function offsetNote(ledger: Ledger): string {
-  const pending = ledgerUnlinkedPayment(ledger)
-  if (!pending) return ''
-  const head = pending.count > 1
-    ? `地址账本有 ${pending.count} 笔付款记录，共 ¥${formatMoneyVal(pending.amount)}未记入流水`
-    : `地址账本有 ¥${formatMoneyVal(pending.amount)}付款记录未记入流水`
-  return `${head}（记录日期:${pending.latestDate}）`
-}
-
-/** 与本笔流水的金额是否对得上——这是把「困惑的对账」变成「安心的确认」的关键 */
-function matchChip(ledger: Ledger): { tone: string, text: string } | null {
-  const pending = ledgerUnlinkedPayment(ledger)
-  const flow = flowAmount.value
-  if (!pending || flow <= 0) return null
-  const same = Math.round(pending.amount * 100) === Math.round(flow * 100)
-  return same
-    ? { tone: 'is-success', text: '与本笔金额一致' }
-    : { tone: 'is-warning', text: `与本笔 ¥${formatMoneyVal(flow)} 不一致` }
-}
-
-function noteTone(ledger: Ledger): string {
-  return matchChip(ledger)?.tone ?? 'is-info'
-}
-
-function noteIcon(ledger: Ledger): IconName {
-  const tone = matchChip(ledger)?.tone
-  if (tone === 'is-success') return 'checkmark-circle'
-  if (tone === 'is-warning') return 'warning'
-  return 'info'
-}
-
 /** 默认视图收起来的已结清地址（搜索时为空，因为搜索本来就是查全部） */
 const hiddenLedgers = computed(() =>
   debtLedgers.value.filter(ledger => !filteredDebtLedgers.value.some(item => item.id === ledger.id)))
 
 const settledCount = computed(() => hiddenLedgers.value.length)
 
-/** 列表最终渲染的数据：默认只给欠款/待入流水的，开关打开后把已结清的补在后面。
+/** 列表最终渲染的数据：默认只给还欠着的，开关打开后把已结清的补在后面。
     搜索永远覆盖全部地址，此时不再叠加开关，避免把不匹配的行混进来。 */
 const displayLedgers = computed(() => {
   if (debtOrderSearch.value.trim()) return filteredDebtLedgers.value
@@ -258,7 +200,7 @@ async function moveSelection(delta: number) {
             {{ debtOrderSearch ? `没有找到与「${debtOrderSearch}」匹配的地址` : '暂无欠款地址' }}
           </p>
           <p class="dbp-empty-desc">
-            {{ debtOrderSearch ? '换个地址名、客户名或手机号再试' : '当前没有需要关联的欠款，或待入流水的收款' }}
+            {{ debtOrderSearch ? '换个地址名、客户名或手机号再试' : '当前没有需要关联的欠款' }}
           </p>
         </div>
 
@@ -281,9 +223,6 @@ async function moveSelection(delta: number) {
             <span class="dbp-row-main">
               <span class="dbp-row-title">
                 <strong class="dbp-address">{{ ledger.address }}</strong>
-                <span v-if="isOffset(ledger)" class="dbp-pill" :class="offsetStatus(ledger).tone">
-                  {{ offsetStatus(ledger).label }}
-                </span>
               </span>
               <span class="dbp-row-meta">
                 <span>{{ ledger.customer || '未登记客户' }}</span>
@@ -297,21 +236,10 @@ async function moveSelection(delta: number) {
             </span>
 
             <span class="dbp-row-amount">
-              <strong class="dbp-amount" :class="amountTone(ledgerGrossTotal(ledger))">
-                ¥{{ formatMoneyVal(ledgerGrossTotal(ledger)) }}
+              <strong class="dbp-amount" :class="amountTone(ledger.total)">
+                ¥{{ formatMoneyVal(Math.abs(ledger.total)) }}
               </strong>
-              <span class="dbp-amount-label">
-                {{ isOffset(ledger) ? '原始欠款' : balanceLabel(ledger.total) }}
-              </span>
-            </span>
-
-            <!-- 冲抵说明：独占一行，讲清「已记多少 / 现在账面多少 / 是否就是本笔」 -->
-            <span v-if="isOffset(ledger)" class="dbp-note" :class="noteTone(ledger)">
-              <FluentIcon :name="noteIcon(ledger)" :size="12" class="dbp-note-icon" />
-              <span class="dbp-note-text">{{ offsetNote(ledger) }}</span>
-              <span v-if="matchChip(ledger)" class="dbp-note-chip" :class="matchChip(ledger)!.tone">
-                {{ matchChip(ledger)!.text }}
-              </span>
+              <span class="dbp-amount-label">{{ balanceLabel(ledger.total) }}</span>
             </span>
           </button>
         </template>
@@ -328,20 +256,11 @@ async function moveSelection(delta: number) {
             <span class="dbp-footer-weak">{{ selectedDebtLedger.customer || '未登记客户' }}</span>
             <i class="dbp-dot">·</i>
             <span class="dbp-footer-amount">
-              {{ isOffset(selectedDebtLedger) ? '原始欠款' : '欠款金额' }}
-              <strong :class="amountTone(ledgerGrossTotal(selectedDebtLedger))">
-                ¥{{ formatMoneyVal(ledgerGrossTotal(selectedDebtLedger)) }}
+              {{ balanceLabel(selectedDebtLedger.total) }}
+              <strong :class="amountTone(selectedDebtLedger.total)">
+                ¥{{ formatMoneyVal(Math.abs(selectedDebtLedger.total)) }}
               </strong>
             </span>
-            <template v-if="isOffset(selectedDebtLedger)">
-              <i class="dbp-dot">·</i>
-              <span class="dbp-footer-amount">
-                当前账面
-                <strong :class="amountTone(selectedDebtLedger.total)">
-                  ¥{{ formatMoneyVal(Math.abs(selectedDebtLedger.total)) }}
-                </strong>
-              </span>
-            </template>
           </template>
           <template v-else>
             <FluentIcon name="info" :size="14" class="dbp-footer-hint-icon" />
@@ -678,36 +597,6 @@ async function moveSelection(delta: number) {
   color: var(--fui-stroke-1, #cbd5e1);
 }
 
-.dbp-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border: 1px solid transparent;
-  border-radius: var(--fui-radius-md, 4px);
-  font-size: var(--fui-fs-xs);
-  font-weight: 600;
-  line-height: 15px;
-  white-space: nowrap;
-}
-
-.dbp-pill.is-success {
-  border-color: var(--fui-success-stroke, #bbf7d0);
-  background: var(--fui-success-bg, #f0fdf4);
-  color: var(--fui-success-fg, #16a34a);
-}
-
-.dbp-pill.is-warning {
-  border-color: var(--fui-warning-stroke, #fef08a);
-  background: var(--fui-warning-bg, #fefce8);
-  color: var(--fui-warning-fg, #ca8a04);
-}
-
-.dbp-pill.is-info {
-  border-color: var(--fui-info-stroke, #bfdbfe);
-  background: var(--fui-info-bg, #eff6ff);
-  color: var(--fui-info-fg, #0f6cbd);
-}
-
 /* 金额列：主数字 + 口径标签，一律右对齐 */
 .dbp-row-amount {
   display: flex;
@@ -745,73 +634,6 @@ async function moveSelection(delta: number) {
   line-height: 15px;
   color: var(--fui-text-3, #64748b);
   white-space: nowrap;
-}
-
-/* ── 冲抵说明条 ── */
-.dbp-note {
-  grid-column: 2 / -1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: 0;
-  padding: 6px 10px;
-  border-radius: var(--fui-radius-md, 4px);
-  font-size: var(--fui-fs-sm);
-  line-height: 16px;
-}
-
-.dbp-note.is-info {
-  background: var(--fui-info-bg, #eff6ff);
-  color: var(--fui-text-2, #475569);
-}
-
-.dbp-note.is-success {
-  background: var(--fui-success-bg, #f0fdf4);
-  color: var(--fui-text-2, #475569);
-}
-
-.dbp-note.is-warning {
-  background: var(--fui-warning-bg, #fefce8);
-  color: var(--fui-text-2, #475569);
-}
-
-.dbp-note-icon {
-  flex-shrink: 0;
-}
-
-.dbp-note.is-info .dbp-note-icon {
-  color: var(--fui-info-fg, #0f6cbd);
-}
-
-.dbp-note.is-success .dbp-note-icon {
-  color: var(--fui-success-fg, #16a34a);
-}
-
-.dbp-note.is-warning .dbp-note-icon {
-  color: var(--fui-warning-fg, #ca8a04);
-}
-
-.dbp-note-text {
-  font-variant-numeric: tabular-nums;
-}
-
-.dbp-note-chip {
-  margin-left: auto;
-  padding: 1px 6px;
-  border-radius: var(--fui-radius-md, 4px);
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-.dbp-note-chip.is-success {
-  background: var(--fui-success-bg, #f0fdf4);
-  color: var(--fui-success-fg, #16a34a);
-}
-
-.dbp-note-chip.is-warning {
-  background: var(--fui-warning-bg, #fefce8);
-  color: var(--fui-warning-fg, #ca8a04);
 }
 
 /* ── 骨架 / 空态 ── */

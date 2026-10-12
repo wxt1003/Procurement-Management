@@ -19,7 +19,7 @@ import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import Popover from 'primevue/popover'
 import { useToast } from 'primevue/usetoast'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
-import type { AccountPaymentReminder } from '../../types'
+import type { AccountPaymentReminder, PendingDebtReview } from '../../types'
 
 const {
   actionableReminders: reminders,
@@ -31,6 +31,9 @@ const {
   openPaymentReminder,
   ignorePaymentReminder,
   restorePaymentReminder,
+  pendingReviews,
+  openReviewDialog,
+  openReviewLedger,
 } = useLedgerWorkspace()
 
 const toast = useToast()
@@ -42,14 +45,16 @@ let openTimer: ReturnType<typeof setTimeout> | null = null
 
 const createList = computed(() => reminders.value.filter(r => r.action === 'CREATE_PAYMENT'))
 const deleteList = computed(() => reminders.value.filter(r => r.action === 'DELETE_PAYMENT'))
-const hasDelete = computed(() => deleteList.value.length > 0)
+/** 待复核（只有复核权限的人拿得到）和流水待办一起计数：都是要有人去处理的账 */
+const totalCount = computed(() => reminders.value.length + pendingReviews.value.length)
+const hasDelete = computed(() => deleteList.value.length > 0 || pendingReviews.value.length > 0)
 const totalAmount = computed(() => reminders.value.reduce((sum, r) => sum + (r.amount || 0), 0))
 /** 角标超过 99 就收成 99+，免得把圆形撑成长条 */
-const badgeText = computed(() => (reminders.value.length > 99 ? '99+' : String(reminders.value.length)))
+const badgeText = computed(() => (totalCount.value > 99 ? '99+' : String(totalCount.value)))
 /** 按钮只剩图标+角标，文字说明全靠 tooltip / aria-label 兜住 */
 const triggerLabel = computed(() =>
-  reminders.value.length
-    ? `账本流水待办 ${reminders.value.length} 笔，点击查看`
+  totalCount.value
+    ? `账本流水待办 ${totalCount.value} 笔，点击查看`
     : '账本流水待办：暂无')
 
 function formatMoney(value: number) {
@@ -99,6 +104,16 @@ function handleIgnore(reminder: AccountPaymentReminder) {
 
 function handleRestore(reminder: AccountPaymentReminder) {
   void restorePaymentReminder(reminder)
+}
+
+function handleReview(item: PendingDebtReview) {
+  popover.value?.hide()
+  openReviewDialog(item)
+}
+
+function handleViewLedger(item: PendingDebtReview) {
+  popover.value?.hide()
+  void openReviewLedger(item)
 }
 
 /** 确认框一开就让位，否则浮层会僵在遮罩底下，看着像没关掉的残影 */
@@ -152,14 +167,14 @@ onBeforeUnmount(() => {
       ref="triggerEl"
       type="button"
       class="lrt-trigger"
-      :class="{ 'is-idle': !reminders.length, 'is-danger': hasDelete, 'is-popping': isPopping }"
+      :class="{ 'is-idle': !totalCount, 'is-danger': hasDelete, 'is-popping': isPopping }"
       :aria-label="triggerLabel"
       v-tooltip.top="triggerLabel"
       aria-haspopup="dialog"
       @click="toggle"
     >
       <FluentIcon :name="hasDelete ? 'warning' : 'warning'" :size="20" />
-      <span v-if="reminders.length" class="lrt-badge">{{ badgeText }}</span>
+      <span v-if="totalCount" class="lrt-badge">{{ badgeText }}</span>
     </button>
 
     <Popover ref="popover" class="lrt-popover">
@@ -167,21 +182,45 @@ onBeforeUnmount(() => {
         <header class="lrt-head">
           <div class="lrt-head-text">
             <h3 class="lrt-title">账本流水待办</h3>
-            <p class="lrt-sub">{{ reminders.length }} 笔 · 合计 ¥{{ formatMoney(totalAmount) }}</p>
+            <p class="lrt-sub">
+              {{ reminders.length }} 笔 · 合计 ¥{{ formatMoney(totalAmount) }}<template v-if="pendingReviews.length"> · 待复核 {{ pendingReviews.length }} 笔</template>
+            </p>
           </div>
         </header>
 
         <div class="lrt-list">
-          <div v-if="loading && !reminders.length" class="lrt-hint">
+          <div v-if="loading && !totalCount" class="lrt-hint">
             <FluentIcon name="sync" :size="16" class="lrt-spin" />
             <span>正在读取待办流水…</span>
           </div>
-          <div v-else-if="!reminders.length" class="lrt-hint">
+          <div v-else-if="!totalCount" class="lrt-hint">
             <FluentIcon name="checkmark-circle" :filled="true" :size="18" />
             <span>暂无待处理流水</span>
           </div>
 
           <template v-else>
+            <!-- 最要紧的放最上面：账本里让欠款变少、每日流水却没有对应进账的 -->
+            <section v-if="pendingReviews.length" class="lrt-group">
+              <h4 class="lrt-group-head">
+                <span class="lrt-tag lrt-tag--danger">待复核</span>
+                <span class="lrt-group-count">{{ pendingReviews.length }} 笔</span>
+                <span class="lrt-group-note">账本减了欠款，每日流水没有进账</span>
+              </h4>
+              <article v-for="item in pendingReviews" :key="`review:${item.transactionId}`" class="lrt-row is-delete">
+                <div class="lrt-row-top">
+                  <span class="lrt-addr" :title="item.ledgerAddress">{{ item.ledgerAddress }}</span>
+                  <span class="lrt-amt is-delete">¥{{ formatMoney(Math.abs(item.amount)) }}</span>
+                </div>
+                <div class="lrt-row-bottom">
+                  <span class="lrt-meta">
+                    {{ item.customer }} · {{ item.date }} · {{ item.type === 'DEBT' ? '退货冲减' : (item.method || '收款') }}<template v-if="item.ledgerStatus === 'ARCHIVED'"> · 已归档</template>
+                  </span>
+                  <button type="button" class="lrt-act is-ghost" @click="handleViewLedger(item)">查看</button>
+                  <button type="button" class="lrt-act is-delete" @click="handleReview(item)">复核</button>
+                </div>
+              </article>
+            </section>
+
             <section v-if="createList.length" class="lrt-group">
               <h4 class="lrt-group-head">
                 <span class="lrt-tag lrt-tag--brand">待补录收款</span>

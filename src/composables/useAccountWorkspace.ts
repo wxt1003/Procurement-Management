@@ -106,8 +106,6 @@ const {
   debtLedgers,
   debtLedgerSelectedId,
   debtOrderTargetRow,
-  ledgerUnlinkedPayment,
-  ledgerGrossTotal,
   filteredDebtLedgers,
   hiddenDebtLedgerCount,
   selectedDebtLedger,
@@ -116,7 +114,7 @@ const {
   selectDebtLedger,
   applyDebtOrderSelection,
   handleDebtOrderDialogHide,
-} = createDebtOrderPicker({ accountSync: accountSyncHandle, activeDate, findRowBySyncKey, readOnly, scheduleAutoSave, toast })
+} = createDebtOrderPicker({ accountSync: accountSyncHandle, findRowBySyncKey, readOnly, scheduleAutoSave, toast })
 const {
   depositDialogVisible,
   depositSaving,
@@ -1324,8 +1322,6 @@ watch(accountSubView, (view) => {
     updateEntryPaymentMethod,
     handleEntryTypeChange,
     loadDebtLedgers,
-    ledgerUnlinkedPayment,
-    ledgerGrossTotal,
     hiddenDebtLedgerCount,
     openDebtOrderDialog,
     selectDebtLedger,
