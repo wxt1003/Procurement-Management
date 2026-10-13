@@ -37,6 +37,7 @@ import {
   reviewDebtTransaction,
   saveAccountEntriesForDate,
   setDebtCustomerActive,
+  setDebtReviewSalesStartDate,
   setDebtReviewStartDate,
   setPaymentInitialBalances,
   updateDebtCustomer,
@@ -86,7 +87,16 @@ export const financeRoutes: RouteDef[] = [
   { method: 'GET', path: '/api/settings/debt-review', auth: 'user', handler: ({ db }) => getDebtReviewWindow(db) },
   {
     method: 'PUT', path: '/api/settings/debt-review', auth: 'admin',
-    handler: async ({ body, db }) => setDebtReviewStartDate(db, (await body() as { startDate?: unknown } | null)?.startDate),
+    handler: async ({ body, db }) => {
+      const input = (await body() as { startDate?: unknown, salesStartDate?: unknown } | null) ?? {}
+      // 两个日期各自可选，只改传了的；一个都没传就是空请求，交给 setter 报校验错
+      if (input.salesStartDate === undefined) return setDebtReviewStartDate(db, input.startDate)
+      if (input.startDate === undefined) return setDebtReviewSalesStartDate(db, input.salesStartDate)
+      return db.transaction(() => {
+        setDebtReviewStartDate(db, input.startDate)
+        return setDebtReviewSalesStartDate(db, input.salesStartDate)
+      })()
+    },
   },
 
   /* ── 每日流水 ── */

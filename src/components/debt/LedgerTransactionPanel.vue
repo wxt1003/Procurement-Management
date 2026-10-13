@@ -16,7 +16,7 @@ const {
 } = useLedgerWorkspace()
 
 function reviewHint(tx: DebtTransaction) {
-  const what = tx.type === 'DEBT' ? '退货冲减了欠款' : '每日流水里没有这笔收款'
+  const what = tx.type === 'DEBT' ? '销售业务里没有金额一致的退货单' : '每日流水里没有这笔收款'
   return canReviewDebt.value ? `${what}，点击复核` : `${what}，待管理员复核`
 }
 

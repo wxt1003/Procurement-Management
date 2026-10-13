@@ -112,14 +112,16 @@ export interface DebtReviewWindow {
   startDate: string
   /** 功能上线时刻，之后录入 / 改金额的流水一律进复核，不可改 */
   enabledAt: string
+  /** 本系统进销存启用日期：流水日期在这之前的退货冲减（单号来自外部系统）不进复核 */
+  salesStartDate: string
 }
 
 export async function getDebtReviewWindow(): Promise<DebtReviewWindow> {
   return apiGet<DebtReviewWindow>('/api/settings/debt-review')
 }
 
-export async function setDebtReviewStartDate(startDate: string): Promise<DebtReviewWindow> {
-  return apiPut<DebtReviewWindow>('/api/settings/debt-review', { startDate })
+export async function setDebtReviewDates(dates: { startDate: string, salesStartDate: string }): Promise<DebtReviewWindow> {
+  return apiPut<DebtReviewWindow>('/api/settings/debt-review', dates)
 }
 
 /** 待复核的账本流水。只有「复核地址账本」权限能调 */

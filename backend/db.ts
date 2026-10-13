@@ -101,7 +101,7 @@ export { deleteAccountEntry, getAccountEntriesByDate, getAccountEntriesSnapshot,
 export type { AccountSaveTestHooks } from './db/money/account'
 export { archiveDebtLedger, createDebtCustomer, createDebtLedger, createDebtCustomerWithLedger, createDebtTransaction, debtOrderNoExists, ensureWalkInCustomer, isWalkInCustomerId, deleteDebtTransaction, getDebtCustomers, getDebtDashboardStats, getDebtLedgerTransactions, getDebtLedgers, getDebtLedgersByCustomer, getDebtSalesOrders, setDebtCustomerActive, updateDebtCustomer, updateDebtLedger, updateDebtTransaction } from './db/money/debt'
 export { getPendingDebtReviews, reviewDebtTransaction } from './db/money/debtReview'
-export { getDebtReviewWindow, setDebtReviewStartDate } from './db/money/debt'
+export { getDebtReviewWindow, setDebtReviewSalesStartDate, setDebtReviewStartDate } from './db/money/debt'
 export type { PendingDebtReview } from './db/money/debtReview'
 export type { DebtCustomerRank, DebtDashboardStats } from './db/money/debt'
 export { createDepositRecord, deleteDepositRecord, getDepositRecord, getDepositRecords, getDepositSourceDates, updateDepositRecord } from './db/money/deposit'

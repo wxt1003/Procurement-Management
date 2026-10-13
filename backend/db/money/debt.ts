@@ -48,7 +48,9 @@ export const ACCOUNT_PAYMENT_REMINDER_SOURCE = 'ACCOUNT_PAYMENT_REMINDER'
  * 要复核的是：
  *   · 收款，且没有资金流水作证：没关联「欠款入账」、关联的那条已删 / 金额或地址对不上了、
  *     也不是定金抵扣（定金本身走每日流水）。「抹零/优惠」同样在内 —— 对欠款的效果和假收款一样；
- *   · 负数欠款（退货冲减）。
+ *   · 负数欠款（退货冲减），且对不上销售业务里的退货单：同单号、同地址、已过账未红冲、
+ *     金额一致的退货单本身就是作证（2026-10-13 用户定），对不上的（手填单号、金额改过、
+ *     退货单被红冲）照样要复核；流水日期在进销存启用日（salesStartDate）之前的不复核。
  * 删除欠款、改小欠款不打标记，直接要权限（assertCanReduceDebt）。
  */
 
@@ -60,13 +62,19 @@ export const ACCOUNT_PAYMENT_REMINDER_SOURCE = 'ACCOUNT_PAYMENT_REMINDER'
  * · enabledAt —— 这个功能第一次运行的时刻，**只写一次、不可改**，管以后：这之后录入、
  *   或改过金额的流水一律进复核，不看流水日期。否则把假收款的日期填到起算日之前，
  *   或者把起算日之前的老收款金额改大，就能整笔躲过去。
+ *
+ * 另有 salesStartDate —— 本系统进销存的启用日期，**只管退货冲减**。项目起初只记欠款，
+ * 单号来自外部进销存，那时的退货单在本系统里根本没有，对不上是必然的；所以流水日期在这天
+ * 之前的退货冲减不进复核（2026-10-13 用户定）。默认取第一张已过账销售单的日期，管理员可改。
  */
 export const DEBT_REVIEW_START_SETTING = 'debt_review_start_date'
 export const DEBT_REVIEW_ENABLED_AT_SETTING = 'debt_review_enabled_at'
+export const DEBT_REVIEW_SALES_START_SETTING = 'debt_review_sales_start_date'
 
 export interface DebtReviewWindow {
   startDate: string
   enabledAt: string
+  salesStartDate: string
 }
 
 export function getDebtReviewWindow(db: AppDatabase): DebtReviewWindow {
@@ -83,7 +91,15 @@ export function getDebtReviewWindow(db: AppDatabase): DebtReviewWindow {
     startDate = row?.first_date ? String(row.first_date) : enabledAt.slice(0, 10)
     setSetting(db, DEBT_REVIEW_START_SETTING, startDate)
   }
-  return { startDate, enabledAt }
+  let salesStartDate = getSetting(db, DEBT_REVIEW_SALES_START_SETTING).trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(salesStartDate)) {
+    // 同上，首次取定就存下来，不跟着数据漂
+    const row = db.prepare("SELECT MIN(date) AS first_date FROM sales_orders WHERE status = 'POSTED'")
+      .get() as { first_date?: string | null } | undefined
+    salesStartDate = row?.first_date ? String(row.first_date) : enabledAt.slice(0, 10)
+    setSetting(db, DEBT_REVIEW_SALES_START_SETTING, salesStartDate)
+  }
+  return { startDate, enabledAt, salesStartDate }
 }
 
 /** 改历史数据的起算日。只影响「功能上线前」的流水；上线后录入的不受它影响 */
@@ -95,21 +111,43 @@ export function setDebtReviewStartDate(db: AppDatabase, date: unknown) {
   return getDebtReviewWindow(db)
 }
 
-/** DEBT_TX_NEEDS_REVIEW_SQL 的两个参数，顺序固定 */
+/** 改进销存启用日期：流水日期在这之前的退货冲减不进复核 */
+export function setDebtReviewSalesStartDate(db: AppDatabase, date: unknown) {
+  const salesStartDate = requireIsoDate(String(date ?? '').trim(), '进销存启用日期')
+  const before = getDebtReviewWindow(db)
+  setSetting(db, DEBT_REVIEW_SALES_START_SETTING, salesStartDate)
+  writeLog(db, `修改进销存启用日期（退货冲减复核）：${before.salesStartDate} → ${salesStartDate}`, 'system')
+  return getDebtReviewWindow(db)
+}
+
+/** DEBT_TX_NEEDS_REVIEW_SQL 的三个参数，顺序固定 */
 export function debtReviewParams(db: AppDatabase) {
-  const { startDate, enabledAt } = getDebtReviewWindow(db)
-  return [startDate, enabledAt] as const
+  const { startDate, enabledAt, salesStartDate } = getDebtReviewWindow(db)
+  return [startDate, enabledAt, salesStartDate] as const
 }
 
 /**
- * 「这条流水要复核」的判定，表别名 t，带两个参数：debtReviewParams(db)。
+ * 「这条流水要复核」的判定，表别名 t，带三个参数：debtReviewParams(db)。
  */
 export const DEBT_TX_NEEDS_REVIEW_SQL = `(
   COALESCE(t.deleted_at, '') = ''
   AND t.reviewed_at = ''
   AND (t.date >= ? OR MAX(COALESCE(t.created_at, ''), COALESCE(t.amended_at, '')) >= ?)
   AND (
-    (t.type = 'DEBT' AND t.amount_cents < 0)
+    (
+      t.type = 'DEBT'
+      AND t.amount_cents < 0
+      AND t.date >= ?
+      AND NOT EXISTS (
+        SELECT 1 FROM sales_orders so
+        WHERE so.order_no = t.order_no
+          AND so.ledger_id = t.ledger_id
+          AND so.doc_type = 'RETURN'
+          AND so.status = 'POSTED'
+          AND so.reversed_by_id = 0
+          AND so.total_cents = -t.amount_cents
+      )
+    )
     OR (
       t.type = 'PAYMENT'
       AND t.deposit_id IS NULL

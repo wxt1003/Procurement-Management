@@ -15,6 +15,7 @@ import {
   PERMISSION_KEYS,
   reviewDebtTransaction,
   saveAccountEntriesForDate,
+  setDebtReviewSalesStartDate,
   setDebtReviewStartDate,
   setUserPermissions,
   updateDebtTransaction,
@@ -30,6 +31,8 @@ try {
   // 口径固定：历史按流水日期从 08-01 起算；功能 08-01 零点上线，之后录入 / 改金额的一律进复核
   db.prepare("INSERT INTO app_settings(key, value) VALUES ('debt_review_start_date', '2026-08-01')").run()
   db.prepare("INSERT INTO app_settings(key, value) VALUES ('debt_review_enabled_at', '2026-08-01 00:00:00')").run()
+  // 进销存 08-01 启用：这之前的退货冲减单号来自外部系统，不复核
+  db.prepare("INSERT INTO app_settings(key, value) VALUES ('debt_review_sales_start_date', '2026-08-01')").run()
   db.prepare(`
     INSERT INTO debt_customers(type, name, phone, remark, status, created_at)
     VALUES ('INDIVIDUAL', '复核测试客户', '', '', 'ACTIVE', '2026-08-01 09:00:00')
@@ -60,8 +63,37 @@ try {
   const backdated = createDebtTransaction(db, { ledgerId, type: 'PAYMENT', amount: 30, date: '2026-01-05', method: '微信' })
   assert.equal(backdated.needsReview, true, '上线后录入的，流水日期填到起算日之前也躲不过去')
   const returned = createDebtTransaction(db, { ledgerId, type: 'DEBT', amount: -50, date: '2026-08-03', orderNo: 'XSTHD-20260803-0001' })
-  assert.equal(returned.needsReview, true, '退货冲减也让欠款变少，要复核')
+  assert.equal(returned.needsReview, true, '退货冲减对不上销售退货单（没这张单），要复核')
   assert.deepEqual(pendingIds().sort(), [bare.id, discount.id, backdated.id, returned.id].map(Number).sort())
+
+  /* ── 1b. 退货冲减对得上销售业务里的退货单（同单号、同地址、已过账、金额一致）就不用复核 ── */
+  const addReturnOrder = (orderNo: string, totalCents: number) => Number(db.prepare(`
+    INSERT INTO sales_orders(order_no, date, status, customer_id, ledger_id, total_cents, doc_type, created_at, updated_at)
+    VALUES (?, '2026-08-03', 'POSTED', 1, ?, ?, 'RETURN', '2026-08-03 10:00:00', '2026-08-03 10:00:00')
+  `).run(orderNo, ledgerId, totalCents).lastInsertRowid)
+  const returnOrderId = addReturnOrder('XSTHD-20260803-0002', 8000)
+  const matchedReturn = createDebtTransaction(db, { ledgerId, type: 'DEBT', amount: -80, date: '2026-08-03', orderNo: 'XSTHD-20260803-0002' })
+  assert.equal(matchedReturn.needsReview, false, '金额和退货单一致，退货单本身就是作证')
+  addReturnOrder('XSTHD-20260803-0003', 9000)
+  const mismatchedReturn = createDebtTransaction(db, { ledgerId, type: 'DEBT', amount: -100, date: '2026-08-03', orderNo: 'XSTHD-20260803-0003' })
+  assert.equal(mismatchedReturn.needsReview, true, '冲减金额比退货单多，要复核')
+  db.prepare('UPDATE sales_orders SET reversed_by_id = 999 WHERE id = ?').run(returnOrderId)
+  assert.equal(txOf(matchedReturn.id).needsReview, true, '退货单被红冲后，那笔冲减就没了作证')
+  db.prepare('UPDATE sales_orders SET reversed_by_id = 0 WHERE id = ?').run(returnOrderId)
+  assert.equal(txOf(matchedReturn.id).needsReview, false)
+  deleteDebtTransaction(db, ledgerId, Number(mismatchedReturn.id))
+
+  /* ── 1c. 进销存启用前的退货冲减：单号来自外部系统，对不上是必然的，不复核 ── */
+  const legacyReturn = createDebtTransaction(db, { ledgerId, type: 'DEBT', amount: -60, date: '2026-07-20', orderNo: 'TH-OLD-0001' })
+  assert.equal(legacyReturn.needsReview, false, '进销存启用前的退货冲减不复核')
+  const legacyPayment = createDebtTransaction(db, { ledgerId, type: 'PAYMENT', amount: 60, date: '2026-07-20', method: '现金' })
+  assert.equal(legacyPayment.needsReview, true, '启用日只管退货冲减，收款照旧')
+  setDebtReviewSalesStartDate(db, '2026-07-01')
+  assert.equal(txOf(legacyReturn.id).needsReview, true, '启用日往前调，这笔就落进复核范围')
+  setDebtReviewSalesStartDate(db, '2026-08-01')
+  assert.equal(txOf(legacyReturn.id).needsReview, false)
+  deleteDebtTransaction(db, ledgerId, Number(legacyReturn.id))
+  deleteDebtTransaction(db, ledgerId, Number(legacyPayment.id))
 
   /* ── 2. 有资金流水作证的不用复核：先记流水 / 先记账本都能自动接上 ── */
   saveEntry('flow-first', '2026-08-04', 200)
