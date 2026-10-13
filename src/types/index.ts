@@ -1073,6 +1073,8 @@ export interface PendingInboundLine {
   /** 这个编号在入库仓库里现有的批次，审核时选「并入哪一批」 */
   batches: StockBatch[]
   submitStatus: PurchaseSubmitStatus
+  /** 商品档案绑定的规格 id（0 = 跟随尺寸默认）。费用分摊工具按它算件数、重量 */
+  goodsSpecId: number
 }
 
 export interface StockBatch {

@@ -120,18 +120,22 @@ export function getGoodsStats(db: AppDatabase) {
 /**
  * 按编号模糊搜。limit 可选：不传就全返回（录单处的老用法）；传了则编号完全相同的排最前，
  * 免得输入完整编号时，要找的那件被一堆「包含它」的编号挤出前 N 条。
+ * supplierId 可选：只搜这家供货商名下的。必须在 SQL 里先过滤再 LIMIT——取回前 N 条再在前端按供货商筛，
+ * 短关键字（如「15」）会被别家的编号占满名额，搜不到本家的 715012。
  */
-export function searchGoodsByCode(db: AppDatabase, code: unknown, limit?: unknown) {
+export function searchGoodsByCode(db: AppDatabase, code: unknown, limit?: unknown, supplierId?: unknown) {
   const text = String(code ?? '').trim()
   const max = readPositiveNumber(limit)
+  const supplier = readPositiveNumber(supplierId)
   const base = `
     SELECT g.*, s.name AS supplier_name
     FROM goods g
     LEFT JOIN suppliers s ON s.id = g.supplier_id
-    WHERE g.code LIKE ?`
+    WHERE g.code LIKE ?${supplier ? ' AND g.supplier_id = ?' : ''}`
+  const params: unknown[] = supplier ? [`%${text}%`, supplier] : [`%${text}%`]
   const rows = max
-    ? db.prepare(`${base} ORDER BY (g.code = ? COLLATE NOCASE) DESC, g.code, g.id DESC LIMIT ?`).all(`%${text}%`, text, max)
-    : db.prepare(`${base} ORDER BY g.id DESC`).all(`%${text}%`)
+    ? db.prepare(`${base} ORDER BY (g.code = ? COLLATE NOCASE) DESC, g.code, g.id DESC LIMIT ?`).all(...params, text, max)
+    : db.prepare(`${base} ORDER BY g.id DESC`).all(...params)
   return (rows as Record<string, unknown>[]).map(rowToGoods)
 }
 

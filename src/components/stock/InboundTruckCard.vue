@@ -817,7 +817,6 @@ function onKeydown(event: KeyboardEvent) {
   background: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md, 6px);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
   overflow: hidden;
   transition: border-color .12s ease, box-shadow .12s ease;
 }
@@ -863,16 +862,16 @@ function onKeydown(event: KeyboardEvent) {
 .supplier:disabled { cursor: default; }
 .meta { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); white-space: nowrap; }
 .meta i { width: 3px; height: 3px; border-radius: 50%; background: var(--fui-text-3); opacity: .6; }
-.badges { display: inline-flex; gap: 5px; }
+.badges { display: inline-flex; gap: 6px; }
 .tag {
-  display: inline-flex; align-items: center; height: 19px; padding: 0 7px;
+  display: inline-flex; align-items: center; height: 19px; padding: 0 6px;
   border-radius: var(--fui-radius-sm, 3px); border: 1px solid transparent;
   font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap;
 }
 .tag--warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
 .tag--brand { background: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
 .spacer { flex: 1; }
-.why { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-danger-fg); white-space: nowrap; }
+.why { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-danger-fg); white-space: nowrap; }
 /* 固定宽度：文字恒为「审核入库」，数量放在按钮左边的 .approve-sum，所以每张卡片的按钮一样宽 */
 .approve-btn { width: 96px; height: 28px; gap: 6px; justify-content: center; white-space: nowrap; flex-shrink: 0; }
 .approve-sum { min-width: 96px; text-align: right; font-size: var(--fui-fs-sm); color: var(--fui-text-2); white-space: nowrap; }
@@ -880,7 +879,7 @@ function onKeydown(event: KeyboardEvent) {
 /* ── 回执 ── */
 .receipt {
   display: flex; align-items: center; gap: 10px;
-  padding: 9px 16px;
+  padding: 8px 16px;
   background: var(--fui-success-bg); border-bottom: 1px solid var(--fui-success-stroke);
   font-size: var(--fui-fs-sm); color: var(--fui-text-2);
 }
@@ -902,7 +901,7 @@ function onKeydown(event: KeyboardEvent) {
 /* ── 明细：极简微表头，避免多卡片视觉沉重 ── */
 .thead {
   display: grid; grid-template-columns: var(--ir-cols); align-items: center; column-gap: 10px;
-  height: 26px; padding: 0 14px;
+  height: 26px; padding: 0 12px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
   font-size: var(--fui-fs-xs); font-weight: 500; color: var(--fui-text-3); white-space: nowrap;
 }
@@ -921,13 +920,13 @@ function onKeydown(event: KeyboardEvent) {
   color: var(--fui-text-3); cursor: pointer;
 }
 .line:hover .edit-btn { border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-1); }
-.edit-btn:hover { color: var(--fui-brand); border-color: var(--fui-brand-border) !important; }
+.line .edit-btn:hover { color: var(--fui-brand); border-color: var(--fui-brand-border); }
 
 /* 各列顶部对齐：每一列的「主行」（输入框 / 编号 / 数字 / 按钮）统一 28px，补充小字都在主行下面。
    原来 align-items: center 会让「输入框 + 小字」的列和只有输入框的列上下错开 */
 .line {
   display: grid; grid-template-columns: var(--ir-cols); align-items: start; column-gap: 10px;
-  padding: 6px 14px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
   font-size: var(--fui-fs-base);
 }
@@ -948,10 +947,10 @@ function onKeydown(event: KeyboardEvent) {
 .ro.num { text-align: right; }
 .sub {
   display: flex; align-items: center; gap: 4px; min-height: 16px;
-  padding: 0 1px 0 8px;
+  padding: 0 2px 0 8px;
   font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; overflow: hidden;
 }
-.sub--r { justify-content: flex-end; padding: 0 8px 0 1px; }
+.sub--r { justify-content: flex-end; padding: 0 8px 0 2px; }
 .sub--flush { padding: 0; display: block; text-overflow: ellipsis; }
 .sub .ok { color: var(--fui-success-fg); }
 .sub .new { color: var(--fui-warning-fg); font-weight: 600; }
@@ -964,7 +963,7 @@ function onKeydown(event: KeyboardEvent) {
 
 /* 平时像文字，悬停/聚焦才露出输入框 */
 .fld {
-  width: 100%; height: 28px; padding: 0 7px;
+  width: 100%; height: 28px; padding: 0 6px;
   border: 1px solid transparent; border-radius: var(--fui-radius-md, 4px);
   background: transparent; color: var(--fui-text-1);
   font-family: inherit; font-size: var(--fui-fs-base); outline: none;
@@ -975,7 +974,7 @@ function onKeydown(event: KeyboardEvent) {
 .fld--num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-weight: 600; }
 .fld--batch { font-family: var(--fui-font-number); font-weight: 600; }
 .fld--batch::placeholder { color: var(--fui-text-3); font-weight: 400; font-style: italic; }
-.fld--loc { padding: 0 3px; cursor: pointer; }
+.fld--loc { padding: 0 4px; cursor: pointer; }
 .fld--loc.is-inherit { color: var(--fui-text-3); }
 .fld--loc option { color: var(--fui-text-1); }
 /* 定宽：出现「清空」项后原生 select 会按最长选项变宽，卡片头会跳 */
@@ -1009,14 +1008,14 @@ function onKeydown(event: KeyboardEvent) {
 .reason-box { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
 .reason-label { font-weight: 600; color: var(--fui-warning-fg); }
 .chip {
-  height: 22px; padding: 0 9px; border-radius: 9999px;
+  height: 22px; padding: 0 10px; border-radius: var(--fui-radius-full);
   border: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-1);
   font-family: inherit; font-size: var(--fui-fs-sm); color: var(--fui-text-1); cursor: pointer;
   transition: all .1s ease;
 }
 .chip:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
 .chip.on { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand, #fff); font-weight: 600; }
-.reason-hint { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.reason-hint { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 
 .spin { animation: truck-spin 1s linear infinite; }
 @keyframes truck-spin { to { transform: rotate(360deg); } }

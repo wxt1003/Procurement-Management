@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>车次费用分摊</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+/*
+  费用分摊计算工具原型（2026-10-13）
+  · 最终定稿（已实现：src/components/stock/FreightAllocationDialog.vue，计算 src/domain/freightAllocation.ts）：
+    **只是替代人工算账的工具**。算完「采用」把 进价 + 上车费 + 每单位分摊 填进待审核卡片的「入库成本单价」，
+    和手填一样；不存车次、不在卡片上挂标签、不拦审核入库，所有待审核的货都能勾。
+  · 流程 = 页头「费用分摊」→ ① 从待审核卡片里勾出同一车的货（可跨供货商、跨卡片）→ ② 录费用、计算 → 采用
+  · 分摊结果 = 公共费用按比例分到的份额 + 编号自己的费用；负数费用不分摊
+  · 采用后不改采购单价、不动应付供货商，只改入库成本单价
+  · 本原型页面里卡片上的「未分摊」「第 N 车」、审核入库置灰，是 v1/v2 的做法，已被用户否掉，以下方「原型要点」为准
+*/
+body { background: var(--fui-page-bg); }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 16px; }
+.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.muted { color: var(--fui-text-3); }
+.r { text-align: right; }
+
+.scene { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.seg { display: inline-flex; background: var(--fui-segmented-bg); border-radius: var(--fui-radius-md); padding: 2px; gap: 2px; }
+.seg button { border: 0; background: transparent; height: 26px; padding: 0 10px; border-radius: var(--fui-radius-sm); font: inherit; font-size: var(--fui-fs-sm); color: var(--fui-text-2); cursor: pointer; }
+.seg button.on { background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-weight: 500; }
+
+h2 { font-size: var(--fui-fs-lg); font-weight: 600; margin: 0 0 4px; }
+.sub { font-size: var(--fui-fs-sm); color: var(--fui-text-3); margin-bottom: 16px; }
+
+/* 车卡片（简化版待入库审核） */
+.card { background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); margin-bottom: 12px; overflow: hidden; }
+.card-head { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2); flex-wrap: wrap; }
+.card-head .t { font-weight: 600; }
+.card-head .sp { flex: 1; }
+table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-base); }
+th { font-size: var(--fui-fs-xs); font-weight: 500; color: var(--fui-text-3); text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--fui-stroke-2); white-space: nowrap; }
+td { padding: 8px 10px; border-bottom: 1px solid var(--fui-stroke-subtle); vertical-align: middle; }
+tr:last-child td { border-bottom: 0; }
+.code { font-weight: 600; }
+.note { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+
+.chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: var(--fui-radius-full); font-size: var(--fui-fs-xs); font-weight: 500; border: 1px solid; white-space: nowrap; }
+.chip.warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
+.chip.ok { background: var(--fui-success-bg); color: var(--fui-success-fg); border-color: var(--fui-success-stroke); }
+.chip.brand { background: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
+.chip.gray { background: var(--fui-neutral-bg-3); color: var(--fui-text-2); border-color: var(--fui-stroke-2); }
+
+.btn { height: 30px; padding: 0 12px; border-radius: var(--fui-radius-md); border: 1px solid var(--fui-stroke-1); background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-base); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.btn:hover { background: var(--fui-neutral-hover); }
+.btn.primary { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand); }
+.btn.primary:hover { background: var(--fui-brand-hover); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.sm { height: 26px; padding: 0 8px; font-size: var(--fui-fs-sm); }
+.link { border: 0; background: none; color: var(--fui-brand); font: inherit; font-size: var(--fui-fs-sm); cursor: pointer; padding: 0; }
+.card-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--fui-stroke-2); font-size: var(--fui-fs-sm); }
+.cost-plus { font-size: var(--fui-fs-xs); color: var(--fui-brand); }
+
+/* 弹窗 */
+.mask { position: fixed; inset: 0; background: var(--fui-dialog-overlay); display: none; align-items: flex-start; justify-content: center; padding: 32px 16px; overflow: auto; z-index: 100; }
+.mask.show { display: flex; }
+.dlg { background: var(--fui-neutral-bg-1); border-radius: var(--fui-radius-lg); box-shadow: var(--fui-shadow-dialog); width: 100%; max-width: 1120px; }
+.dlg-head { display: flex; align-items: center; gap: 12px; padding: 16px 20px 12px; border-bottom: 1px solid var(--fui-stroke-2); }
+.dlg-head h3 { margin: 0; font-size: var(--fui-fs-md); font-weight: 600; }
+.dlg-head .sp { flex: 1; }
+.x { border: 0; background: none; font-size: var(--fui-fs-lg); color: var(--fui-text-3); cursor: pointer; }
+.dlg-body { padding: 16px 20px; display: grid; gap: 20px; }
+.sec-t { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.sec-t b { font-size: var(--fui-fs-base); font-weight: 600; }
+.sec-t span { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.sec-t .sp { flex: 1; }
+
+.fees { display: grid; grid-template-columns: 1fr 300px; gap: 20px; }
+@media (max-width: 860px) { .fees { grid-template-columns: 1fr; } }
+.fee-row { display: grid; grid-template-columns: 140px 120px 1fr 28px; gap: 8px; margin-bottom: 6px; align-items: center; }
+.in { height: 30px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); padding: 0 8px; font: inherit; font-size: var(--fui-fs-base); background: var(--fui-neutral-bg-1); color: var(--fui-text-1); width: 100%; min-width: 0; }
+.in:focus { outline: none; border-color: var(--fui-brand); }
+.in.r { text-align: right; }
+.in.err { border-color: var(--fui-danger-fg); background: var(--fui-danger-bg); }
+.in.need { border-color: var(--fui-warning-fg); background: var(--fui-warning-bg); }
+.in.edited { border-color: var(--fui-brand); background: var(--fui-brand-subtle); }
+.basis { background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); padding: 12px; font-size: var(--fui-fs-sm); }
+.basis .seg { margin: 6px 0 8px; }
+.err-text { color: var(--fui-danger-fg); font-size: var(--fui-fs-xs); }
+
+.alloc td { padding: 6px 8px; }
+.alloc th { padding: 6px 8px; }
+.alloc .in { height: 28px; }
+.own { display: flex; gap: 4px; align-items: center; }
+.own select { width: 82px; flex: none; }
+.own .in.r { width: 72px; }
+.big { font-weight: 600; }
+.hl { background: var(--fui-brand-subtle); }
+.src-tag { display: inline-block; font-size: var(--fui-fs-xs); padding: 0 6px; border-radius: var(--fui-radius-sm); background: var(--fui-neutral-bg-3); color: var(--fui-text-2); margin-left: 4px; }
+tfoot td { border-top: 1px solid var(--fui-stroke-2); font-weight: 600; background: var(--fui-neutral-bg-2); }
+
+.check { display: flex; gap: 24px; flex-wrap: wrap; padding: 10px 12px; border-radius: var(--fui-radius-md); font-size: var(--fui-fs-sm); border: 1px solid; }
+.check.ok { background: var(--fui-success-bg); border-color: var(--fui-success-stroke); }
+.check.bad { background: var(--fui-danger-bg); border-color: var(--fui-danger-stroke); }
+.check b { font-weight: 600; }
+
+.dlg-foot { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); border-radius: 0 0 var(--fui-radius-lg) var(--fui-radius-lg); }
+.dlg-foot .sp { flex: 1; }
+
+.picker { border: 1px dashed var(--fui-stroke-1); border-radius: var(--fui-radius-md); padding: 10px 12px; font-size: var(--fui-fs-sm); display: none; }
+.picker.show { display: block; }
+.picker label { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+
+.notes { margin-top: 24px; background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); padding: 16px 20px; font-size: var(--fui-fs-sm); line-height: 1.7; }
+.notes h4 { margin: 0 0 6px; font-size: var(--fui-fs-base); }
+.notes ol { margin: 0; padding-left: 20px; }
+
+.page-head { display: flex; align-items: flex-start; gap: 12px; }
+.page-head > div { flex: 1; }
+.steps { display: flex; gap: 6px; align-items: center; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.steps .on { color: var(--fui-brand); font-weight: 600; }
+.pick-card { border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); margin-bottom: 8px; }
+.pick-card.sel { border-color: var(--fui-brand-border); }
+.pick-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md) var(--fui-radius-md) 0 0; }
+.pick-head .sp { flex: 1; }
+.pick-line { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--fui-stroke-subtle); cursor: pointer; }
+.pick-line:last-child { border-bottom: 0; }
+.pick-line:hover { background: var(--fui-neutral-hover); }
+.pick-line.off { cursor: default; color: var(--fui-text-3); }
+.pick-line.off:hover { background: transparent; }
+.pick-line .grow { flex: 1; }
+.pick-cols { display: grid; grid-template-columns: 1fr 280px; gap: 16px; }
+@media (max-width: 860px) { .pick-cols { grid-template-columns: 1fr; } }
+.sel-sum { background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); padding: 12px; font-size: var(--fui-fs-sm); align-self: start; position: sticky; top: 0; }
+.sel-sum .row { display: flex; justify-content: space-between; padding: 2px 0; }
+.sel-sum .big { font-size: var(--fui-fs-md); }
+.line-state { font-size: var(--fui-fs-xs); }
+.line-state.ok { color: var(--fui-success-fg); }
+.line-state.warn { color: var(--fui-warning-fg); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="scene">
+    <span>演示数据：</span>
+    <div class="seg" id="sceneSeg">
+      <button data-s="1" class="on">场景 1 · 按重量分</button>
+      <button data-s="2">场景 2 · A 多一笔取货费</button>
+      <button data-s="3">场景 3 · 按件各收各的</button>
+    </div>
+    <span id="sceneHint"></span>
+  </div>
+
+  <div class="page-head">
+    <div>
+      <h2>待入库审核</h2>
+      <div class="sub">每张卡片是同一天、同一供货商的提货。一车货可能拉了几家的，点右边「费用分摊」，把同一车的货勾进来再算；入库后分摊不能再改。</div>
+    </div>
+    <button class="btn primary" id="openCalc">费用分摊<span class="chip warn" id="pendingCount" style="height:18px"></span></button>
+  </div>
+  <div id="cards"></div>
+
+  <div class="notes">
+    <h4>原型要点（2026-10-13 定稿，已实现）</h4>
+    <ol>
+      <li><b>只是计算工具</b>：替代人工算账，算完把结果写进待审核卡片的「入库成本单价」。不存车次、卡片上不挂任何分摊标签、不分摊照样能审核入库。（本页卡片上的「未分摊」「第 N 车」、审核入库置灰是被否掉的旧做法。）</li>
+      <li>入口在待审核页头「费用分摊」（有审核入库权限才显示）。流程：<b>① 从待审核卡片里勾出同一车的货 → ② 录费用、计算 → 「采用，填入入库单价」</b>。</li>
+      <li>第 ① 步列出所有待审核卡片，<b>每一行都能勾</b>，可以跨供货商、跨卡片；卡片头的勾选框一次勾整张卡。右边汇总编号数、供货商、来源单据、件数、重量。</li>
+      <li>采用后卡片上显示「已调整 · 原 4.60」，填进去的单价照样能手改。弹窗关了再开，上次录的费用和勾选还在（「清空重来」或刷新页面才清空）。</li>
+      <li>费用分两类：<b>公共费用</b>（运费、下车费……按比例分）和<b>编号自己的费用</b>（固定金额，或每件 × 单价）。场景 3 只填自己的费用，公共费用留空。</li>
+      <li>负数费用不能录入（抹零、优惠不进成本）。费用名称沿用「采购单费用名称」字典。</li>
+      <li>采用后<b>不改采购单价、不改应付供货商</b>（钱是付给物流的），只把「每单位分摊」带进入库单价：进价 4.60 + 分摊 0.38 = 入库 4.98。</li>
+      <li>入库成本按分记账，每片分摊四舍五入到分，会有尾差，弹窗底部写明（场景 1 按每片取到分记进成本 1202 元，比费用多 2 元）。</li>
+      <li>按重量分时，重量默认用系统按规格算的（件数 × 每件重量），<b>每格都能改</b>（比如过磅和系统有出入）；改过的格子标蓝，下面写系统值，点「恢复」或清空就回到系统值。规格里没录重量的编号必须手填（黄框）。</li>
+    </ol>
+    <h4 style="margin-top:12px">同日其他改动</h4>
+    <ol>
+      <li>采购单据页合计区「上车费 按行自动算」金额为 0 时不显示（明细行的「上车费」列保留）。</li>
+      <li>修复：新建采购单录编号时，短关键字（如「15」）搜不到本供货商的 715012。原因是先取所有供货商的前 30 条再按供货商筛，名额被别家占满；改成后端先按供货商过滤再取前 30 条。</li>
+    </ol>
+  </div>
+</div>
+
+<div class="mask" id="mask">
+  <div class="dlg" role="dialog" aria-modal="true">
+    <div class="dlg-head">
+      <h3 id="dlgTitle">费用分摊</h3>
+      <div class="steps"><span id="st1">① 选这一车的货</span><span>›</span><span id="st2">② 录费用、计算</span></div>
+      <span class="muted" id="dlgSuppliers" style="font-size:var(--fui-fs-sm)"></span>
+      <span class="sp"></span>
+      <button class="x" id="dlgClose" aria-label="关闭">×</button>
+    </div>
+    <div class="dlg-body" id="step1">
+      <div class="pick-cols">
+        <div id="pickList"></div>
+        <div class="sel-sum" id="selSum"></div>
+      </div>
+    </div>
+    <div class="dlg-body" id="step2">
+      <div class="fees">
+        <div>
+          <div class="sec-t"><b>公共费用</b><span>按比例分到每个编号；负数（抹零、优惠）不分摊</span><span class="sp"></span><button class="link" id="addFee">+ 加一项</button></div>
+          <div id="feeRows"></div>
+        </div>
+        <div class="basis">
+          <div>公共费用按什么分</div>
+          <div class="seg" id="basisSeg">
+            <button data-b="weight" class="on">重量</button>
+            <button data-b="box">件数</button>
+            <button data-b="piece">最小单位数</button>
+            <button data-b="amount">货款</button>
+          </div>
+          <div class="muted" id="basisHint"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="sec-t"><b>这一车的货</b><span>编号自己的费用（如单独的取货费、按件计价的物流费）填在「单独费用」</span><span class="sp"></span><button class="link" id="backPick">‹ 回去增减货</button></div>
+        <div style="overflow-x:auto">
+          <table class="alloc">
+            <thead><tr>
+              <th>编号</th><th class="r">本车数量</th><th class="r">重量 kg</th><th class="r">占比</th>
+              <th class="r">公共分摊</th><th>单独费用</th><th class="r">费用合计</th>
+              <th class="r">每单位分摊</th><th class="r">进价</th><th class="r">入库单价</th>
+            </tr></thead>
+            <tbody id="allocBody"></tbody>
+            <tfoot id="allocFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div class="check" id="checkBox"></div>
+    </div>
+    <div class="dlg-foot" id="foot1">
+      <button class="btn" id="noFee">所选的货没有费用</button>
+      <span class="sp"></span>
+      <button class="btn" data-close>取消</button>
+      <button class="btn primary" id="next">下一步：录费用</button>
+    </div>
+    <div class="dlg-foot" id="foot2">
+      <button class="btn" id="prev">上一步</button>
+      <button class="btn" id="undo" style="display:none">撤销这一车</button>
+      <span class="sp"></span>
+      <button class="btn" data-close>取消</button>
+      <button class="btn primary" id="adopt">采用</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ── 演示数据 ── qty 是采购单位（最小单位：片 / 平方），perBox = 每件几个最小单位，kgPerBox = 每件重量（0 = 没录） */
+const BASE_CARDS = [
+  { id: 'c0', date: '2026-10-12', supplier: '佛山宏达陶瓷', lines: [
+    { id: 'd', code: 'D', spec: '750×1500', order: 'CG-20261008-001', qty: 300, unit: '片', perBox: 2, boxUnit: '件', kgPerBox: 48, price: 26 },
+  ] },
+  { id: 'c1', date: '2026-10-13', supplier: '佛山宏达陶瓷', lines: [
+    { id: 'a', code: 'A', spec: '800×800', order: 'CG-20261010-003', qty: 700, unit: '片', perBox: 7, boxUnit: '件', kgPerBox: 20, price: 4.6 },
+    { id: 'b', code: 'B', spec: '600×1200', order: 'CG-20261010-003', qty: 600, unit: '片', perBox: 3, boxUnit: '件', kgPerBox: 20, price: 9.8 },
+  ] },
+  { id: 'c2', date: '2026-10-13', supplier: '佛山美景建材', lines: [
+    { id: 'c', code: 'C', spec: '600×600', order: 'CG-20261011-001', qty: 600, unit: '片', perBox: 4, boxUnit: '件', kgPerBox: 0, price: 5.2 },
+  ] },
+  { id: 'c3', date: '2026-10-13', supplier: '江西恒泰石材', lines: [
+    { id: 'e', code: 'E', spec: '岩板 1600×3200', order: 'CG-20261012-002', qty: 6, unit: '片', perBox: 2, boxUnit: '件', kgPerBox: 45, price: 38 },
+    { id: 'f', code: 'F', spec: '岩板 900×1800', order: 'CG-20261012-002', qty: 4, unit: '平方', perBox: 1, boxUnit: '件', kgPerBox: 60, price: 120 },
+  ] },
+]
+const SCENES = {
+  1: { hint: '这一车拉了宏达的 A、B 和美景的 C（C 没录重量，要手填 3000kg；可以试试把 A 的重量改成过磅的 2100）', fees: [{ name: '运费', amount: '1000' }, { name: '下车费', amount: '200' }], basis: 'weight', own: {}, manualKg: {} },
+  2: { hint: '同场景 1，A 另有 50 元取货费', fees: [{ name: '运费', amount: '1000' }, { name: '下车费', amount: '200' }], basis: 'weight', own: { a: { mode: 'fixed', value: '50' } }, manualKg: {} },
+  3: { hint: '这一车拉了恒泰的 E、F，物流按件收：E 20 元/件，F 10 元/件', fees: [], basis: 'box', own: { e: { mode: 'rate', value: '20' }, f: { mode: 'rate', value: '10' } }, manualKg: {} },
+}
+
+const FEE_NAMES = ['运费', '下车费', '取货费', '物流费', '装车费']
+const BASIS_HINT = {
+  weight: '按每个编号本车重量占比分。规格里没录重量的要手填。',
+  box: '按件数占比分（每件不论大小一样贵）。',
+  piece: '按最小单位（片 / 平方）数量占比分。',
+  amount: '按本车货款占比分（贵的货多分）。',
+}
+
+let scene, cards, trips, lineTrip, state
+// trips: [{ no, status: 'done' | 'none', lineIds, perUnit, total, state }]；lineTrip[lineId] = trip
+
+const $ = id => document.getElementById(id)
+const round2 = v => Math.round(v * 100) / 100
+const money = v => (v < 0 ? '−' : '') + '¥' + Math.abs(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fix = (v, d = 2) => Number(v).toLocaleString('zh-CN', { minimumFractionDigits: d, maximumFractionDigits: d })
+const boxes = l => l.qty / l.perBox
+const allLines = () => cards.flatMap(c => c.lines.map(l => ({ ...l, card: c })))
+
+function loadScene(n) {
+  scene = n
+  cards = JSON.parse(JSON.stringify(BASE_CARDS))
+  trips = []
+  lineTrip = {}
+  $('sceneHint').textContent = SCENES[n].hint
+  closeDlg()
+  renderCards()
+}
+
+/* ── 卡片 ── */
+function renderCards() {
+  const pending = allLines().filter(l => !lineTrip[l.id]).length
+  $('pendingCount').textContent = pending ? `${pending} 行未分摊` : ''
+  $('pendingCount').style.display = pending ? '' : 'none'
+  $('cards').innerHTML = cards.map(c => {
+    const todo = c.lines.filter(l => !lineTrip[l.id]).length
+    const chip = todo === c.lines.length ? '<span class="chip warn">未分摊费用</span>'
+      : todo ? `<span class="chip warn">${todo} 行未分摊</span>`
+      : '<span class="chip ok">费用已分摊</span>'
+    const rows = c.lines.map(l => {
+      const trip = lineTrip[l.id]
+      const per = trip && trip.status === 'done' ? (trip.perUnit[l.id] ?? 0) : 0
+      const st = !trip ? '<span class="line-state warn">未分摊</span>'
+        : `<button class="link" onclick="openTrip(${trip.no})">第 ${trip.no} 车${trip.status === 'none' ? ' · 无费用' : ''}</button>`
+      return `<tr>
+        <td><div class="code">${l.code}</div><div class="note">${l.spec} · ${l.order}</div></td>
+        <td class="r tnum">${l.qty}${l.unit}<div class="note">${fix(boxes(l), 0)}${l.boxUnit}</div></td>
+        <td>${st}</td>
+        <td class="r tnum">${fix(l.price)}</td>
+        <td class="r tnum"><b>${fix(l.price + per)}</b>${per ? `<div class="cost-plus">含分摊 ${fix(per)}</div>` : ''}</td>
+      </tr>`
+    }).join('')
+    return `<div class="card">
+      <div class="card-head">
+        <span class="t">${c.supplier}</span><span class="muted tnum">${c.date}</span>${chip}<span class="sp"></span>
+      </div>
+      <table><thead><tr><th>编号</th><th class="r">实收</th><th>费用分摊</th><th class="r">进价</th><th class="r">入库单价</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="card-foot">
+        ${todo ? '<span class="muted">还有没分摊费用的行，先点页头「费用分摊」</span>' : ''}
+        <button class="btn primary" ${todo ? 'disabled' : ''}>审核入库</button>
+      </div>
+    </div>`
+  }).join('')
+}
+
+/* ── 弹窗 ── */
+function freshState() {
+  const s = SCENES[scene]
+  return { no: 0, selected: [], fees: s.fees.map(f => ({ ...f })), basis: s.basis, own: JSON.parse(JSON.stringify(s.own)), manualKg: { ...s.manualKg } }
+}
+function openCalc() {
+  state = freshState()
+  showStep(1)
+  $('mask').classList.add('show')
+}
+function openTrip(no) {
+  const trip = trips.find(t => t.no === no)
+  state = trip.state ? JSON.parse(JSON.stringify(trip.state)) : { ...freshState(), selected: [...trip.lineIds] }
+  state.no = no
+  showStep(trip.status === 'none' ? 1 : 2)
+  $('mask').classList.add('show')
+}
+function closeDlg() { $('mask').classList.remove('show') }
+
+function showStep(n) {
+  $('step1').style.display = n === 1 ? '' : 'none'
+  $('foot1').style.display = n === 1 ? '' : 'none'
+  $('step2').style.display = n === 2 ? '' : 'none'
+  $('foot2').style.display = n === 2 ? '' : 'none'
+  $('st1').className = n === 1 ? 'on' : ''
+  $('st2').className = n === 2 ? 'on' : ''
+  $('dlgTitle').textContent = state.no ? `修改第 ${state.no} 车` : '费用分摊 · 新的一车'
+  $('undo').style.display = state.no ? '' : 'none'
+  n === 1 ? renderPick() : renderDlg()
+}
+
+/* 第 ① 步：从待审核卡片里勾货。别的车已分摊的行灰掉 */
+function takenByOther(l) {
+  const trip = lineTrip[l.id]
+  return trip && trip.no !== state.no ? trip : null
+}
+function renderPick() {
+  $('pickList').innerHTML = cards.map(c => {
+    const free = c.lines.filter(l => !takenByOther(l))
+    const on = free.filter(l => state.selected.includes(l.id)).length
+    const all = free.length && on === free.length
+    return `<div class="pick-card ${on ? 'sel' : ''}">
+      <label class="pick-head">
+        <input type="checkbox" ${all ? 'checked' : ''} ${free.length ? '' : 'disabled'} onchange="pickCard('${c.id}',this.checked)">
+        <b>${c.supplier}</b><span class="muted tnum">${c.date}</span><span class="sp"></span>
+        <span class="muted" style="font-size:var(--fui-fs-xs)">${c.lines.length} 个编号</span>
+      </label>
+      ${c.lines.map(l => {
+        const other = takenByOther(l)
+        return `<label class="pick-line ${other ? 'off' : ''}">
+          <input type="checkbox" ${state.selected.includes(l.id) ? 'checked' : ''} ${other ? 'disabled' : ''} onchange="pickLine('${l.id}',this.checked)">
+          <span class="code">${l.code}</span>
+          <span class="grow note">${l.spec} · ${l.order}</span>
+          <span class="tnum">${fix(boxes(l), 0)}${l.boxUnit}</span>
+          <span class="tnum muted" style="width:64px;text-align:right">${l.qty}${l.unit}</span>
+          <span class="line-state ${other ? 'ok' : ''}" style="width:72px;text-align:right">${other ? `已在第 ${other.no} 车` : ''}</span>
+        </label>`
+      }).join('')}
+    </div>`
+  }).join('')
+
+  const sel = allLines().filter(l => state.selected.includes(l.id))
+  const sups = [...new Set(sel.map(l => l.card.supplier))]
+  const orders = [...new Set(sel.map(l => l.order))]
+  const kg = sel.reduce((s, l) => s + (l.kgPerBox > 0 ? boxes(l) * l.kgPerBox : 0), 0)
+  const noKg = sel.filter(l => !(l.kgPerBox > 0)).length
+  $('selSum').innerHTML = `
+    <div class="big" style="font-weight:600;margin-bottom:6px">这一车</div>
+    <div class="row"><span>编号</span><b class="tnum">${sel.length}</b></div>
+    <div class="row"><span>供货商</span><b class="tnum">${sups.length}</b></div>
+    <div class="row"><span>采购单</span><b class="tnum">${orders.length}</b></div>
+    <div class="row"><span>件数</span><b class="tnum">${fix(sel.reduce((s, l) => s + boxes(l), 0), 0)}</b></div>
+    <div class="row"><span>重量</span><b class="tnum">${kg ? fix(kg, 0) + 'kg' : '—'}</b></div>
+    ${noKg ? `<div class="line-state warn" style="margin-top:4px">${noKg} 个编号没录重量，按重量分时要手填</div>` : ''}
+    ${sups.length ? `<div class="muted" style="margin-top:8px">${sups.join('、')}</div>` : '<div class="muted" style="margin-top:8px">从左边勾出同一车拉回来的货，可以跨供货商</div>'}`
+  $('dlgSuppliers').textContent = ''
+  $('next').disabled = !sel.length
+  $('noFee').disabled = !sel.length
+}
+function pickLine(id, on) {
+  state.selected = on ? [...state.selected, id] : state.selected.filter(x => x !== id)
+  renderPick()
+}
+function pickCard(cardId, on) {
+  const c = cards.find(x => x.id === cardId)
+  const ids = c.lines.filter(l => !takenByOther(l)).map(l => l.id)
+  state.selected = on ? [...new Set([...state.selected, ...ids])] : state.selected.filter(x => !ids.includes(x))
+  renderPick()
+}
+
+/* 第 ② 步：录费用、计算 */
+/** 系统按规格算的重量；规格没录每件重量返回 null */
+const systemKg = l => (l.kgPerBox > 0 ? boxes(l) * l.kgPerBox : null)
+/** 手改过的用手改值，否则用系统值 */
+function weightOf(l) {
+  const v = Number(state.manualKg[l.id])
+  return v > 0 ? v : systemKg(l)
+}
+function basisOf(l) {
+  switch (state.basis) {
+    case 'weight': return weightOf(l)
+    case 'box': return boxes(l)
+    case 'piece': return l.qty
+    case 'amount': return l.qty * l.price
+  }
+}
+function ownOf(l) {
+  const o = state.own[l.id]
+  if (!o || o.mode === 'none') return 0
+  const v = Number(o.value) || 0
+  return o.mode === 'fixed' ? v : v * boxes(l)
+}
+
+function compute() {
+  const lines = allLines().filter(l => state.selected.includes(l.id))
+  const feeErr = state.fees.some(f => f.amount !== '' && !(Number(f.amount) >= 0))
+  const pool = round2(state.fees.reduce((s, f) => s + (Number(f.amount) > 0 ? Number(f.amount) : 0), 0))
+  const bases = lines.map(basisOf)
+  const missing = pool > 0 ? lines.filter((l, i) => bases[i] == null) : []
+  const sumBasis = bases.reduce((s, v) => s + (v || 0), 0)
+  // 公共费用按分分配，尾差给最后一行，保证合计正好等于费用
+  let left = Math.round(pool * 100)
+  const rows = lines.map((l, i) => {
+    let share = 0
+    if (pool > 0 && sumBasis > 0 && !missing.length) {
+      share = i === lines.length - 1 ? left : Math.round(pool * 100 * (bases[i] / sumBasis))
+      left -= share
+    }
+    share /= 100
+    const own = round2(ownOf(l))
+    const total = round2(share + own)
+    const perUnit = l.qty > 0 ? total / l.qty : 0
+    return { l, basis: bases[i], ratio: sumBasis ? (bases[i] || 0) / sumBasis : 0, share, own, total, perUnit2: round2(perUnit) }
+  })
+  const ownSum = round2(rows.reduce((s, r) => s + r.own, 0))
+  const allocated = round2(rows.reduce((s, r) => s + r.total, 0))
+  const booked = round2(rows.reduce((s, r) => s + r.perUnit2 * r.l.qty, 0))
+  return { lines, rows, pool, ownSum, total: round2(pool + ownSum), allocated, booked, missing, feeErr }
+}
+
+function renderDlg() {
+  const sups = [...new Set(allLines().filter(l => state.selected.includes(l.id)).map(l => l.card.supplier))]
+  $('dlgSuppliers').textContent = sups.join(' + ')
+
+  $('feeRows').innerHTML = state.fees.length ? state.fees.map((f, i) => {
+    const bad = f.amount !== '' && !(Number(f.amount) >= 0)
+    return `<div class="fee-row">
+      <select class="in" onchange="state.fees[${i}].name=this.value;renderDlg()">${FEE_NAMES.map(n => `<option ${n === f.name ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <input class="in r tnum ${bad ? 'err' : ''}" value="${f.amount}" placeholder="金额" oninput="state.fees[${i}].amount=this.value;renderLive()">
+      <span class="err-text">${bad ? '不能是负数：抹零、优惠不进成本' : ''}</span>
+      <button class="x" onclick="state.fees.splice(${i},1);renderDlg()" aria-label="删除">×</button>
+    </div>`
+  }).join('') : '<div class="muted" style="font-size:var(--fui-fs-sm)">没有公共费用。只按编号各收各的（场景 3）就留空。</div>'
+
+  document.querySelectorAll('#basisSeg button').forEach(b => b.classList.toggle('on', b.dataset.b === state.basis))
+  $('basisHint').textContent = BASIS_HINT[state.basis]
+  renderLive()
+}
+
+function renderLive() {
+  const c = compute()
+  const multi = new Set(c.lines.map(l => l.card.supplier)).size > 1
+  $('allocBody').innerHTML = c.rows.map(r => {
+    const l = r.l
+    const o = state.own[l.id] || { mode: 'none', value: '' }
+    const sys = systemKg(l)
+    const edited = Number(state.manualKg[l.id]) > 0 && Number(state.manualKg[l.id]) !== sys
+    const shown = weightOf(l)
+    const kgCell = state.basis === 'weight' && c.pool > 0
+      ? `<input class="in r tnum ${shown == null ? 'need' : edited ? 'edited' : ''}" style="width:84px" value="${shown == null ? '' : Math.round(shown * 10) / 10}" placeholder="手填"
+          title="${sys == null ? '规格里没录每件重量，填本车这个编号的总重量' : '系统按规格算的重量，和过磅有出入可以直接改'}" onchange="setKg('${l.id}',this.value)">
+        ${edited && sys != null ? `<div class="note">系统 ${fix(sys, 0)} · <button class="link" style="font-size:inherit" onclick="setKg('${l.id}','')">恢复</button></div>` : ''}
+        ${sys == null ? '<div class="note">规格没录重量</div>' : ''}`
+      : (shown != null ? fix(shown, 0) + (edited ? '<div class="note">手改过</div>' : '') : '<span class="muted">—</span>')
+    return `<tr>
+      <td><span class="code">${l.code}</span>${multi ? `<span class="src-tag">${l.card.supplier}</span>` : ''}<div class="note">${l.spec} · ${l.order}</div></td>
+      <td class="r tnum">${fix(boxes(l), 0)}${l.boxUnit}<div class="note">${l.qty}${l.unit}</div></td>
+      <td class="r tnum">${kgCell}</td>
+      <td class="r tnum">${c.pool ? (r.ratio * 100).toFixed(1) + '%' : '<span class="muted">—</span>'}</td>
+      <td class="r tnum">${c.pool ? fix(r.share) : '<span class="muted">—</span>'}</td>
+      <td><div class="own">
+        <select class="in" onchange="setOwn('${l.id}','mode',this.value)">
+          <option value="none" ${o.mode === 'none' ? 'selected' : ''}>无</option>
+          <option value="fixed" ${o.mode === 'fixed' ? 'selected' : ''}>固定金额</option>
+          <option value="rate" ${o.mode === 'rate' ? 'selected' : ''}>每${l.boxUnit}</option>
+        </select>
+        ${o.mode === 'none' ? '' : `<input class="in r tnum" value="${o.value}" placeholder="${o.mode === 'rate' ? '元/' + l.boxUnit : '元'}" onchange="setOwn('${l.id}','value',this.value,true)">`}
+      </div>${o.mode === 'rate' && r.own ? `<div class="note">${fix(boxes(l), 0)}${l.boxUnit} × ${o.value} = ${fix(r.own)}</div>` : ''}</td>
+      <td class="r tnum">${fix(r.total)}</td>
+      <td class="r tnum hl"><b>${fix(r.perUnit2)}</b><span class="muted">/${l.unit}</span><div class="note">${fix(r.total)} ÷ ${l.qty}</div></td>
+      <td class="r tnum">${fix(l.price)}</td>
+      <td class="r tnum big">${fix(l.price + r.perUnit2)}</td>
+    </tr>`
+  }).join('')
+  $('allocFoot').innerHTML = `<tr><td>合计 ${c.rows.length} 个编号</td><td></td><td></td><td></td>
+    <td class="r tnum">${fix(c.pool)}</td><td class="r tnum">${fix(c.ownSum)}</td><td class="r tnum">${fix(c.allocated)}</td><td></td><td></td><td></td></tr>`
+
+  let err = ''
+  if (!c.lines.length) err = '没有选货，点「回去增减货」'
+  else if (c.feeErr) err = '公共费用里有负数'
+  else if (c.missing.length) err = `${c.missing.map(l => l.code).join('、')} 没有重量，填上才能按重量分`
+  else if (c.total <= 0) err = '还没录费用。这车确实没费用，点「上一步」再点「所选的货没有费用」'
+  const diff = round2(c.booked - c.total)
+  $('checkBox').className = 'check ' + (err ? 'bad' : 'ok')
+  $('checkBox').innerHTML = err ? `<span>${err}</span>` : `
+    <span>本车费用 <b class="tnum">${money(c.total)}</b>（公共 ${money(c.pool)} + 单独 ${money(c.ownSum)}）</span>
+    <span>已分到编号 <b class="tnum">${money(c.allocated)}</b> ✓</span>
+    <span>按每单位取到分记入成本 <b class="tnum">${money(c.booked)}</b>${diff ? `，四舍五入尾差 ${money(diff)}` : ''}</span>`
+  $('adopt').disabled = !!err
+}
+
+function setKg(id, value) {
+  const v = Number(value)
+  // 清空或改回系统值 = 用系统值
+  if (!(v > 0) || v === systemKg(allLines().find(l => l.id === id))) delete state.manualKg[id]
+  else state.manualKg[id] = v
+  renderLive()
+}
+
+function setOwn(id, key, value, live) {
+  const o = state.own[id] || (state.own[id] = { mode: 'none', value: '' })
+  o[key] = value
+  if (key === 'mode' && value === 'none') o.value = ''
+  live ? renderLive() : renderDlg()
+}
+
+function removeTrip(no) {
+  trips = trips.filter(t => t.no !== no)
+  Object.keys(lineTrip).forEach(id => { if (lineTrip[id].no === no) delete lineTrip[id] })
+}
+function save(none) {
+  const no = state.no || (trips.reduce((m, t) => Math.max(m, t.no), 0) + 1)
+  const c = none ? null : compute()
+  removeTrip(no)
+  const trip = none
+    ? { no, status: 'none', lineIds: [...state.selected], perUnit: {}, total: 0, state: null }
+    : { no, status: 'done', lineIds: [...state.selected], perUnit: Object.fromEntries(c.rows.map(r => [r.l.id, r.perUnit2])), total: c.total, state: JSON.parse(JSON.stringify({ ...state, no })) }
+  trips.push(trip)
+  trip.lineIds.forEach(id => { lineTrip[id] = trip })
+  closeDlg()
+  renderCards()
+}
+
+$('sceneSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return
+  document.querySelectorAll('#sceneSeg button').forEach(x => x.classList.toggle('on', x === b))
+  loadScene(Number(b.dataset.s))
+})
+$('basisSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return
+  state.basis = b.dataset.b; renderDlg()
+})
+$('addFee').onclick = () => { state.fees.push({ name: FEE_NAMES[0], amount: '' }); renderDlg() }
+$('openCalc').onclick = openCalc
+$('dlgClose').onclick = closeDlg
+document.querySelectorAll('[data-close]').forEach(b => { b.onclick = closeDlg })
+$('next').onclick = () => showStep(2)
+$('prev').onclick = () => showStep(1)
+$('backPick').onclick = () => showStep(1)
+$('adopt').onclick = () => save(false)
+$('noFee').onclick = () => save(true)
+$('undo').onclick = () => { removeTrip(state.no); closeDlg(); renderCards() }
+
+loadScene(1)
+</script>
+</body>
+</html>

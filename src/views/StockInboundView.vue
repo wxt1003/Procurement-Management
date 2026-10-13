@@ -43,6 +43,7 @@ import DateRangeFilter from '../components/common/DateRangeFilter.vue'
 import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
 import InboundTruckCard from '../components/stock/InboundTruckCard.vue'
 import InboundOrderLedger from '../components/stock/InboundOrderLedger.vue'
+import FreightAllocationDialog from '../components/stock/FreightAllocationDialog.vue'
 import {
   approveInbound,
   getInboundOrders,
@@ -64,6 +65,7 @@ import {
   checkGroup,
   createDraft,
   describeQueueDay,
+  formatCost,
   lineAmount,
   type InboundLineDraft,
   type InboundReceipt,
@@ -242,6 +244,24 @@ const sections = computed(() => {
 
 /* ── 概览 ── */
 const allLines = computed(() => groups.value.flatMap(group => group.lines))
+
+/*
+ * ── 费用分摊计算工具（2026-10-13）：只是替代人工算账 ──
+ * 把同一车的运费、下车费分到各编号，「采用」后把算好的单价填进卡片的「入库成本单价」，和手填一样；
+ * 不存、不挂标签、不拦入库。
+ */
+const freightVisible = ref(false)
+function applyFreight(costs: Array<{ recordId: number; costPrice: number }>) {
+  let filled = 0
+  for (const { recordId, costPrice } of costs) {
+    const line = allLines.value.find(item => item.recordId === recordId)
+    if (!line) continue
+    draftOf(line).costPrice = formatCost(costPrice)
+    filled += 1
+  }
+  freightVisible.value = false
+  appToast.success(`已填入 ${filled} 行的入库成本单价`, '填进去的单价照样能改', 2500)
+}
 
 const oldestAge = computed(() =>
   groups.value.reduce((max, group) => Math.max(max, describeQueueDay(group.date, today.value).age), 0),
@@ -461,6 +481,13 @@ watch(warehouseId, () => { void load(true) })
         <div v-else class="sk-chips" />
 
         <div v-if="tab === 'pending'" class="sk-actions">
+          <Button
+            v-if="canApproveInbound && canViewCost && groups.length > 0" size="small" severity="secondary" outlined
+            title="把一车的运费、下车费等分摊到各编号，算好的单价填进入库成本单价" @click="freightVisible = true"
+          >
+            <FluentIcon name="vehicle-truck" :size="14" />
+            <span>费用分摊</span>
+          </Button>
           <Button v-if="visibleGroups.length > 0" size="small" severity="secondary" outlined @click="toggleAll">
             <FluentIcon :name="allCollapsed ? 'chevron-down' : 'chevron-up'" :size="14" />
             <span>{{ allCollapsed ? '全部展开' : '全部折叠' }}</span>
@@ -581,6 +608,11 @@ watch(warehouseId, () => { void load(true) })
         <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 入库这一车</span>
       </p>
     </div>
+
+    <FreightAllocationDialog
+      :visible="freightVisible" :groups="groups" :can-view-cost="canViewCost"
+      @close="freightVisible = false" @apply="applyFreight"
+    />
 
     <!-- ── 已入库 ── -->
     <InboundOrderLedger

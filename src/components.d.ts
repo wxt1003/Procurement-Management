@@ -53,6 +53,7 @@ declare module 'vue' {
     FilterTag: typeof import('./components/common/FilterTag.vue')['default']
     Fluent2Pane: typeof import('./components/stylepreview/Fluent2Pane.vue')['default']
     FluentIcon: typeof import('./components/common/FluentIcon.vue')['default']
+    FreightAllocationDialog: typeof import('./components/stock/FreightAllocationDialog.vue')['default']
     GoodsFormModal: typeof import('./components/goods/GoodsFormModal.vue')['default']
     GoodsPickerModal: typeof import('./components/purchase/GoodsPickerModal.vue')['default']
     InboundOrderDrawer: typeof import('./components/stock/InboundOrderDrawer.vue')['default']

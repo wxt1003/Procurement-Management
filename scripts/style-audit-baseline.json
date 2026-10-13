@@ -235,9 +235,7 @@
     "spacing": 3
   },
   "src/components/stock/InboundTruckCard.vue": {
-    "color": 1,
-    "spacing": 13,
-    "important": 1
+    "spacing": 1
   },
   "src/components/stock/InventorySettingsPanel.vue": {
     "color": 1,

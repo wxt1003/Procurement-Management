@@ -19,9 +19,9 @@ export async function getGoodsStats(): Promise<GoodsStats> {
   catch { return { totalGoods: 0, totalCatalogValue: 0, linkedSupplierCount: 0 } }
 }
 
-/** limit 可选：给了就只取前 N 条，完全相同的编号排最前 */
-export async function searchByCode(code: string, limit?: number): Promise<Goods[]> {
-  try { return await apiGet<Goods[]>(`/api/goods/search${toQueryString({ code, limit })}`) }
+/** limit 可选：给了就只取前 N 条，完全相同的编号排最前。supplierId 可选：只搜这家供货商名下的（后端先过滤再取前 N 条） */
+export async function searchByCode(code: string, limit?: number, supplierId?: number): Promise<Goods[]> {
+  try { return await apiGet<Goods[]>(`/api/goods/search${toQueryString({ code, limit, supplierId })}`) }
   catch { return [] }
 }
 

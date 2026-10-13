@@ -173,7 +173,7 @@ export const catalogRoutes: RouteDef[] = [
   { method: 'GET', path: '/api/goods/stats', auth: 'user', handler: ({ db }) => getGoodsStats(db) },
   {
     method: 'GET', path: '/api/goods/search', auth: 'user',
-    handler: ({ db, query }) => searchGoodsByCode(db, query('code') || '', query('limit')),
+    handler: ({ db, query }) => searchGoodsByCode(db, query('code') || '', query('limit'), query('supplierId')),
   },
   { method: 'POST', path: '/api/goods', auth: 'user', handler: async ({ body, db }) => createGoods(db, await body()) },
   {

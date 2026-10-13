@@ -778,7 +778,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </div>
             <div>
               <div class="sd-t-row"><span>货款</span><span class="val">{{ yuan(totals.goods) }}</span></div>
-              <div class="sd-t-row" title="各行 开单数量 × 上车费 之和">
+              <div v-if="totals.itemFee !== 0" class="sd-t-row" title="各行 开单数量 × 上车费 之和">
                 <span>上车费 <span class="muted po-sub">按行自动算</span></span>
                 <span class="val">{{ yuan(totals.itemFee) }}</span>
               </div>

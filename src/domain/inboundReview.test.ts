@@ -26,6 +26,7 @@ function line(patch: Partial<PendingInboundLine> = {}): PendingInboundLine {
     orderedQty: 160, receivedQty: 0, remainingQty: 160, price: 4.6, feeRate: 0,
     batches: [bt('A2', 218, 'A-01'), bt('1', 120)],
     submitStatus: 1,
+    goodsSpecId: 0,
     ...patch,
   }
 }

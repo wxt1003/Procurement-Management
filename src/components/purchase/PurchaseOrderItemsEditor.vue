@@ -49,7 +49,7 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined
 let searchSeq = 0
 
 async function searchMine(keyword: string) {
-  const all = await searchByCode(keyword, 30)
+  const all = await searchByCode(keyword, 30, props.supplierId)
   return all.filter(goods => goods.supplierId === props.supplierId)
 }
 

@@ -98,6 +98,8 @@ export interface PendingInboundLine {
   /** 这个编号在入库仓库里现有的批次，审核时选「并入哪一批」用 */
   batches: StockBatch[]
   submitStatus: number
+  /** 商品档案绑定的规格 id（0 = 跟随尺寸默认）。费用分摊工具按它算件数、重量 */
+  goodsSpecId: number
 }
 
 export interface PendingInboundGroup {
@@ -144,7 +146,7 @@ export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters 
 
   // 品牌取商品档案现在的值（进货记录上没存）：审核时一眼认出是哪个牌子的哪个编号，编号会重名
   const rows = db.prepare(`
-    SELECT r.*, COALESCE(g.brand, '') AS brand, COALESCE(po.order_no, '') AS purchase_order_no
+    SELECT r.*, COALESCE(g.brand, '') AS brand, COALESCE(g.spec_id, 0) AS goods_spec_id, COALESCE(po.order_no, '') AS purchase_order_no
     FROM purchase_records r
     LEFT JOIN goods g ON g.id = r.goods_id
     LEFT JOIN purchase_orders po ON po.id = r.order_id
@@ -752,6 +754,7 @@ function rowToPendingLine(row: Record<string, unknown>, batches: StockBatch[]): 
     feeRate: Number(row.fee_rate ?? 0),
     batches,
     submitStatus: Number(row.submit_status ?? 0),
+    goodsSpecId: Number(row.goods_spec_id ?? 0),
   }
 }
 
