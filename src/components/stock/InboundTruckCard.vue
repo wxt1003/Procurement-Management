@@ -17,6 +17,10 @@
  *
  * 2026-09-28 按重做后的原型换版式：每车自带表头（不再全页共用一条），
  * 卡片头灰底，差异原因是整行的黄色通栏（选项是胶囊），收货差异右对齐，每行末尾「到进货记录修改」。
+ *
+ * 2026-10-14 调货记录的退货行（数量为负）也进队列，单独成一张「退货」卡片（group.isReturn）：
+ * 审核 = 从选定批次扣库存、生成采购退货单。批次只能选库存里已有的（不能新建），
+ * 不选库位、不填单价（出库成本后端按批次加权平均算），不参与费用分摊。
  */
 import { computed, nextTick, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -35,6 +39,7 @@ import {
   formatCost,
   inheritedLocation,
   isCostAdjusted,
+  returnCostOf,
   isSimilarBatch,
   lineAmount,
   type InboundLineDraft,
@@ -70,6 +75,7 @@ const emit = defineEmits<{
 const router = useRouter()
 
 const lines = computed(() => props.group.lines)
+const isReturn = computed(() => props.group.isReturn)
 const check = computed(() => checkGroup(lines.value, props.draftOf, props.canViewCost))
 const totalQty = computed(() => lines.value.reduce((sum, line) => sum + line.remainingQty, 0))
 const buyAmount = computed(() => lines.value.reduce((sum, line) => sum + line.remainingQty * (line.price ?? 0), 0))
@@ -80,6 +86,7 @@ const unit = computed(() => {
 /** 入库成本和进货金额不一样（有上车费、改了单价、少收）时才在卡片头多显示一项 */
 const showCost = computed(() =>
   props.canViewCost
+  && !isReturn.value
   && check.value.cost != null
   && !check.value.blocker
   && check.value.selected.length === lines.value.length
@@ -95,6 +102,12 @@ const badges = computed(() => {
   }).length
   const kinds = lines.value.map(line => batchStateOf(line.batches, props.draftOf(line).batch).kind)
   const newCount = kinds.filter(kind => kind === 'new').length
+  if (isReturn.value) {
+    // 退货：只提示差异和库存里没有的批次；禁用的批次照样能退，没有单价可调
+    if (diffCount) list.push({ text: `${diffCount} 行有差异`, tone: 'warn' })
+    if (newCount) list.push({ text: `${newCount} 行批次库存里没有`, tone: 'warn' })
+    return list
+  }
   const offCount = kinds.filter(kind => kind === 'disabled').length
   // 单价是费用分摊算出来的单独标出来，别的改动才算「单价有调整」
   const allocated = props.canViewCost && lines.value.some(line => isCostAllocated(line, props.draftOf(line)))
@@ -191,6 +204,7 @@ function diffLabel(value: number) {
 }
 
 function shortNote(line: PendingInboundLine) {
+  if (line.isReturn) return '少退的部分不再扣库存，与供应商线下处理'
   return line.orderId
     ? '备货型：少收的片数当场结清，不再挂在采购单上'
     : '直发：少收金额只做标记，与供应商线下结算'
@@ -314,8 +328,9 @@ const popModel = computed(() => {
   }
 
   const top: PopItem[] = []
-  if (state.kind === 'disabled') top.push({ type: 'enable', code: state.colorCode })
-  else if (state.kind === 'new') top.push({ type: 'new', code: typed || DF_CODE })
+  // 退货只能从已有批次扣：不给「新建批次」；禁用的批次也能退，不用先启用
+  if (!line.isReturn && state.kind === 'disabled') top.push({ type: 'enable', code: state.colorCode })
+  else if (!line.isReturn && state.kind === 'new') top.push({ type: 'new', code: typed || DF_CODE })
   const entered = toColorCode(line.colorCode) || DF_CODE
   const bottom: PopItem[] = alignBatch(line.batches, entered) !== alignBatch(line.batches, draft.batch)
     ? [{ type: 'restore', code: entered }]
@@ -479,10 +494,10 @@ function onKeydown(event: KeyboardEvent) {
     <div v-if="receipt" class="receipt">
       <span class="receipt-ok"><FluentIcon name="checkmark" :size="11" /></span>
       <span>
-        已生成采购入库单
+        {{ isReturn ? '已生成采购退货单' : '已生成采购入库单' }}
         <button type="button" class="receipt-link tnum" @click="emit('openOrder', receipt.orderId)">{{ receipt.orderNo }}</button>
-        · <b class="tnum">{{ receipt.lineCount }}</b> 行 <b class="tnum">{{ receipt.qty.toLocaleString() }}</b>{{ receipt.unit }}
-        <template v-if="canViewCost && receipt.cost != null"> · 入库成本 <b class="tnum">¥{{ formatMoney(receipt.cost) }}</b></template>
+        · <b class="tnum">{{ receipt.lineCount }}</b> 行 <b class="tnum">{{ isReturn ? '−' : '' }}{{ receipt.qty.toLocaleString() }}</b>{{ receipt.unit }}
+        <template v-if="canViewCost && receipt.cost != null && !isReturn"> · 入库成本 <b class="tnum">¥{{ formatMoney(receipt.cost) }}</b></template>
         <span v-if="receipt.diff !== 0" class="tnum">（差异 {{ diffLabel(receipt.diff) }}）</span>
       </span>
       <span v-if="receipt.left > 0" class="muted">· 剩余 {{ receipt.left }} 行待审</span>
@@ -500,12 +515,13 @@ function onKeydown(event: KeyboardEvent) {
         <button type="button" class="supplier" :disabled="lines.length === 0" @click="emit('toggle')">
           {{ group.supplierName || '未填供应商' }}
         </button>
-        <span v-if="lines.length === 0" class="meta">已全部审核入库</span>
+        <span v-if="isReturn" class="tag tag--return" title="调货记录里数量为负的退货：审核后从选定批次扣库存，生成采购退货单">退货 · 审核后扣库存</span>
+        <span v-if="lines.length === 0" class="meta">{{ isReturn ? '已全部审核退货' : '已全部审核入库' }}</span>
         <template v-else>
           <span class="meta">
             {{ lines.length }} 行明细<i />
             <span class="tnum">{{ totalQty.toLocaleString() }}{{ unit }}</span>
-            <template v-if="canViewCost"><i /><span class="tnum">发货总计 ¥{{ formatMoney(buyAmount) }}</span></template>
+            <template v-if="canViewCost"><i /><span class="tnum">{{ isReturn ? '退货货款' : '货款总计' }} ¥{{ formatMoney(buyAmount) }}</span></template>
             <template v-if="showCost"><i /><span class="tnum is-brand">入库成本 ¥{{ formatMoney(check.cost) }}</span></template>
             <i />
             <span class="src">
@@ -525,7 +541,7 @@ function onKeydown(event: KeyboardEvent) {
 
       <div v-if="lines.length > 0" class="truck-head-right">
         <select
-          v-if="canApprove && locations.length > 0 && lines.length > 1"
+          v-if="canApprove && !isReturn && locations.length > 0 && lines.length > 1"
           class="head-loc" title="把这一车的每一行都放到同一个库位"
           @change="applyLocationToAll"
         >
@@ -545,7 +561,7 @@ function onKeydown(event: KeyboardEvent) {
             @click="emit('approve')"
           >
             <FluentIcon :name="busy ? 'sync' : 'checkmark'" :size="13" :class="{ spin: busy }" />
-            <span>审核入库</span>
+            <span>{{ isReturn ? '审核退货' : '审核入库' }}</span>
           </Button>
         </template>
       </div>
@@ -555,16 +571,29 @@ function onKeydown(event: KeyboardEvent) {
       <div class="thead">
         <span />
         <span>商品编号 / 品牌 · 规格</span>
-        <span class="pad">色号 → 入库批次</span>
-        <span class="pad" :title="locations.length ? '选填；不选沿用这批货现在的库位' : '还没有库位，到 设置 → 系统字段管理 添加'">
-          库位<template v-if="canApprove && !locations.length"> <button type="button" class="col-link" @click="router.push('/settings')">去添加</button></template>
-        </span>
-        <span class="r">采购量</span>
-        <span class="r">实收数量</span>
-        <span class="r pad-r">收货差异</span>
-        <template v-if="canViewCost">
-          <span class="r">入库成本单价</span>
-          <span class="r">入库金额</span>
+        <template v-if="isReturn">
+          <span class="pad">从哪个批次扣</span>
+          <span class="pad">库位</span>
+          <span class="r">退货量</span>
+          <span class="r">实退数量</span>
+          <span class="r pad-r">退货差异</span>
+          <template v-if="canViewCost">
+            <span class="r">出库成本</span>
+            <span class="r">退货金额</span>
+          </template>
+        </template>
+        <template v-else>
+          <span class="pad">色号 → 入库批次</span>
+          <span class="pad" :title="locations.length ? '选填；不选沿用这批货现在的库位' : '还没有库位，到 设置 → 系统字段管理 添加'">
+            库位<template v-if="canApprove && !locations.length"> <button type="button" class="col-link" @click="router.push('/settings')">去添加</button></template>
+          </span>
+          <span class="r">采购量</span>
+          <span class="r">实收数量</span>
+          <span class="r pad-r">收货差异</span>
+          <template v-if="canViewCost">
+            <span class="r">入库成本单价</span>
+            <span class="r">入库金额</span>
+          </template>
         </template>
         <span v-if="canApprove" />
       </div>
@@ -603,7 +632,18 @@ function onKeydown(event: KeyboardEvent) {
             <span v-else class="ro tnum">{{ colorLabel(draftOf(line).batch) }}</span>
             <span class="sub" :title="batchInfo(line).changedFrom ? `录入时填的是 ${colorLabel(batchInfo(line).changedFrom)}` : ''">
               <template v-if="batchInfo(line).changedFrom"><s>{{ colorLabel(batchInfo(line).changedFrom) }}</s> →</template>
-              <template v-if="batchInfo(line).merge">
+              <!-- 退货：从已有批次扣，库存里没有这个批次就拦下 -->
+              <template v-if="line.isReturn">
+                <template v-if="batchInfo(line).merge">
+                  从 {{ colorLabel(batchInfo(line).merge!.colorCode) }} 扣 · 现有 {{ batchInfo(line).merge!.qty }}
+                </template>
+                <template v-else-if="batchInfo(line).disabled">从 {{ colorLabel(batchInfo(line).disabled) }} 扣（已禁用的批次）</template>
+                <template v-else>
+                  <span class="off">库存里没有这个批次</span>
+                  · {{ batchInfo(line).activeCount ? `点开选已有的 ${batchInfo(line).activeCount} 个批次` : '这个编号没有库存' }}
+                </template>
+              </template>
+              <template v-else-if="batchInfo(line).merge">
                 <FluentIcon name="arrow-right" :size="10" class="ok" />
                 并入 {{ colorLabel(batchInfo(line).merge!.colorCode) }} · 现有 {{ batchInfo(line).merge!.qty }}
               </template>
@@ -631,7 +671,8 @@ function onKeydown(event: KeyboardEvent) {
           </div>
 
           <!-- 库位：选填，不选沿用批次现在的库位 -->
-          <div class="stack">
+          <span v-if="line.isReturn" class="ro muted">—</span>
+          <div v-else class="stack">
             <select
               v-if="canApprove && locations.length > 0"
               v-model="draftOf(line).location"
@@ -670,15 +711,34 @@ function onKeydown(event: KeyboardEvent) {
               <span class="d1 tnum">{{ diffLabel(lineCheck(line).diff) }} {{ line.unit }}</span>
               <span class="d2 tnum">
                 <template v-if="canViewCost && line.price != null">
-                  {{ lineCheck(line).diff < 0 ? '少收 ' : '' }}¥{{ formatMoney(Math.abs(lineCheck(line).diff) * line.price) }}（按进价）
+                  {{ lineCheck(line).diff < 0 ? (line.isReturn ? '少退 ' : '少收 ') : '' }}¥{{ formatMoney(Math.abs(lineCheck(line).diff) * line.price) }}（按进价）
                 </template>
+                <template v-else-if="line.isReturn">少退</template>
                 <template v-else>{{ lineCheck(line).diff < 0 ? '少收' : '多收' }}</template>
               </span>
             </template>
             <span v-else class="muted dash">—</span>
           </div>
 
-          <template v-if="canViewCost">
+          <!-- 退货不填单价：出库成本 = 所选批次的加权平均入库成本（没有就按进价），只读；退货金额按进价 -->
+          <template v-if="canViewCost && line.isReturn">
+            <div class="stack">
+              <template v-if="batchStateOf(line.batches, draftOf(line).batch).kind === 'new' || returnCostOf(line, draftOf(line)).cost == null">
+                <span class="ro num muted">—</span>
+                <span class="sub sub--r">先选库存里的批次</span>
+              </template>
+              <template v-else>
+                <span class="ro num">{{ formatCost(returnCostOf(line, draftOf(line)).cost!) }}</span>
+                <span class="sub sub--r" :title="returnCostOf(line, draftOf(line)).fallback ? '这批货没有带成本的入库记录，审核时按进价出库' : '这批货历次入库成本的加权平均，审核时按它出库'">
+                  {{ returnCostOf(line, draftOf(line)).fallback ? '无入库成本，按进价' : '批次加权平均' }}
+                </span>
+              </template>
+            </div>
+            <span class="num amt">
+              {{ lineCheck(line).error || line.price == null ? '—' : `¥${formatMoney(Number(draftOf(line).receivedQty) * line.price)}` }}
+            </span>
+          </template>
+          <template v-else-if="canViewCost">
             <div class="stack">
               <input
                 v-if="canApprove"
@@ -879,6 +939,8 @@ function onKeydown(event: KeyboardEvent) {
 }
 .tag--warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
 .tag--brand { background: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
+/* 退货卡片：红色，和进货卡片一眼分开 */
+.tag--return { flex: none; background: var(--fui-danger-bg); color: var(--fui-danger-fg); border-color: var(--fui-danger-stroke); }
 .spacer { flex: 1; }
 .why { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-danger-fg); white-space: nowrap; }
 /* 固定宽度：文字恒为「审核入库」，数量放在按钮左边的 .approve-sum，所以每张卡片的按钮一样宽 */

@@ -1,8 +1,13 @@
 <script setup lang="ts">
+/**
+ * 调货记录详情抽屉。**只能查看**（2026-10-14 用户定）：不在这里编辑、删除、登记付款、切换入库状态，
+ * 这些操作都回表格行上的菜单 / 付款胶囊去做。只保留复制和关闭。
+ */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  formatPurchaseStockStatus,
+  formatPurchaseInboundStatus,
   formatPurchasePayStatus,
+  isPurchaseRecordReceived,
   isPurchaseRecordEditable,
   purchaseRecordLockReason,
   supplierTypeLabel,
@@ -42,11 +47,6 @@ const conversion = computed(() => {
 const emit = defineEmits<{
   'update:visible': [value: boolean]
   close: []
-  edit: [record: PurchaseRecord]
-  /** 带上事件对象：登记付款的浮层要锚在触发它的按钮上（抽屉里这个也算一个入口） */
-  cyclePay: [record: PurchaseRecord, event: MouseEvent]
-  cycleStock: [record: PurchaseRecord]
-  remove: [record: PurchaseRecord]
 }>()
 
 const drawerEl = ref<HTMLElement | null>(null)
@@ -102,7 +102,7 @@ async function copyAllDetails() {
     `数量：${props.formatSignedNumber(r.qty)}`,
     `单价：¥${Number(r.price).toFixed(2)}`,
     `小计：${formatSignedCurrency(r.subtotal)}`,
-    `入库状态：${formatPurchaseStockStatus(r.stockStatus, r.qty)}`,
+    `入库状态：${formatPurchaseInboundStatus(r)}`,
     `结算状态：${formatPurchasePayStatus(r.payStatus, r.qty)} (金额: ${r.payAmount != null ? formatSignedCurrency(r.payAmount) : '—'}, 方式: ${r.payMethod || '—'}, 日期: ${r.payDate || '—'})`,
     `送货/地址：${r.address || '—'}`,
     `备注说明：${r.remark || '—'}`,
@@ -244,18 +244,14 @@ onBeforeUnmount(() => {
               <!-- 入库状态 -->
               <span
                 class="fui-status-pill"
-                :class="{
-                  'fui-status-pill--success': record.stockStatus === 1,
-                  'fui-status-pill--warning': record.stockStatus === 0,
-                  'fui-status-pill--info': record.stockStatus === 2,
-                }"
+                :class="isPurchaseRecordReceived(record) ? 'fui-status-pill--success' : 'fui-status-pill--warning'"
               >
                 <FluentIcon
-                  :name="record.stockStatus === 1 ? 'checkmark-circle' : (record.stockStatus === 0 ? 'clock' : 'document-text')"
+                  :name="isPurchaseRecordReceived(record) ? 'checkmark-circle' : 'clock'"
                   :size="14"
                   aria-hidden="true"
                 />
-                {{ formatPurchaseStockStatus(record.stockStatus, record.qty) }}
+                {{ formatPurchaseInboundStatus(record) }}
               </span>
 
               <!-- 付款/退款状态 -->
@@ -395,15 +391,6 @@ onBeforeUnmount(() => {
                 <FluentIcon name="payment" :size="16" class="fui-card-icon" aria-hidden="true" />
                 <h4 id="fui-card-pay-title" class="fui-card-title">资金结算与收付款记录</h4>
               </div>
-              <button
-                type="button"
-                class="fui-btn-link fui-btn-link--primary"
-                title="切换或登记付款"
-                @click.stop="emit('cyclePay', record, $event)"
-              >
-                <FluentIcon name="sync" :size="14" aria-hidden="true" />
-                {{ record.payStatus === 1 ? '变更结算' : '立即登记结算' }}
-              </button>
             </div>
 
             <div class="fui-detail-grid">
@@ -436,14 +423,6 @@ onBeforeUnmount(() => {
               <div class="fui-field-item">
                 <span class="fui-field-label">{{ isReturn ? '退款操作日期' : '付款操作日期' }}</span>
                 <span class="fui-field-value tnum">{{ record.payDate || '—' }}</span>
-              </div>
-            </div>
-
-            <!-- 未付款快捷引导栏 -->
-            <div v-if="record.payStatus === 0" class="fui-callout fui-callout--warning">
-              <FluentIcon name="warning" :size="16" class="fui-callout-icon" aria-hidden="true" />
-              <div class="fui-callout-content">
-                <span class="fui-callout-text">该单据当前为待结算状态，可点击右上角按钮直接进行出入账登记。</span>
               </div>
             </div>
           </section>
@@ -481,17 +460,6 @@ onBeforeUnmount(() => {
                   {{ isEditable ? '支持直接编辑' : `单据已锁定 (${lockReason})` }}
                 </span>
               </div>
-              <div class="fui-system-info-row">
-                <span class="fui-sys-label">入库流转</span>
-                <button
-                  type="button"
-                  class="fui-btn-link fui-btn-link--secondary"
-                  @click="emit('cycleStock', record)"
-                >
-                  <FluentIcon name="sync" :size="14" aria-hidden="true" />
-                  切换入库状态 ({{ formatPurchaseStockStatus(record.stockStatus, record.qty) }})
-                </button>
-              </div>
             </div>
           </section>
         </div>
@@ -517,26 +485,6 @@ onBeforeUnmount(() => {
               @click="close"
             >
               关闭
-            </button>
-
-            <button
-              v-if="record && isEditable"
-              type="button"
-              class="fui-btn fui-btn-primary"
-              @click="emit('edit', record); close()"
-            >
-              <FluentIcon name="edit" :size="14" aria-hidden="true" />
-              编辑记录
-            </button>
-            <button
-              v-else-if="record"
-              type="button"
-              class="fui-btn fui-btn-primary"
-              disabled
-              :title="`单据处于${lockReason}状态，不可直接编辑`"
-            >
-              <FluentIcon name="lock" :size="14" aria-hidden="true" />
-              已锁定不可编辑
             </button>
           </div>
         </footer>

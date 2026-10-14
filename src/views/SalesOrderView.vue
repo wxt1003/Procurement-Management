@@ -7,6 +7,8 @@
  * · 列表只看、不操作：过账、作废、退货、红冲都进单据页做——过账前人至少要看一眼单据内容。
  * · 欠款列只陈述事实（已记账 / 未记账 / 已付清）。「已付清」= 开单时在收银台选了付款方式；
  *   没选的也可能是线下现结，所以「未记账」不是待办；只有「红冲后欠款还挂着」「退货欠款记反」两种才算需要人工处理。
+ * · 2026-10-14 用户定：未付款也未记账（退货：未退款也未冲减）的单不能一直挂着，页头下面出一条警告横幅，
+ *   两个页签的张数都列出来、点了直接筛；没有关闭按钮，处理完（登记付款或记入账本）张数归零才消失。
  * · 顶部统计同后端 getSalesStats：单量按类型分开数（悬停看明细）；销售、退款金额不计红冲单和被红冲的原单；
  *   毛利只给有「看成本」权限的人（后端就脱敏成 null），按过账时的成本快照算，单据费用不计。
  * · 单据日期用 DateRangeFilter（快捷范围 + 自定义起止），按单据日期筛。两个页签默认都是「近 7 天」（2026-10-10 用户定），
@@ -226,6 +228,17 @@ const pendingTitle = computed(() => tab.value === 'return'
   ? '已过账、没选「已退款」、也没冲减过欠款的退货单——点一下筛出来，逐张确认要不要冲'
   : '已过账、没选「已付款」、也没记过欠款的出库单——点一下筛出来，逐张确认要不要记')
 
+/** 横幅「去处理」：切到对应页签，筛出全部日期里未记账 / 未冲减的单 */
+function jumpPending(target: TabKey) {
+  tabFilters[target] = { ...blankFilters(), dateFrom: undefined, dateTo: undefined, debt: 'none' }
+  if (target === tab.value) setDebtAllDates('none')
+  else tab.value = target
+}
+const pendingBanner = computed(() => [
+  { tab: 'out' as const, count: stats.value.debtPendingOutCount, text: '张销售单未付款、也没记入地址账本' },
+  { tab: 'return' as const, count: stats.value.debtPendingReturnCount, text: '张退货单未退款、也没冲减欠款' },
+].filter(item => item.count > 0))
+
 /* ── 数据 ── */
 async function refreshStats() {
   stats.value = await getSalesStats()
@@ -340,6 +353,21 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
       </div>
       <PageTabs v-model="tab" :tabs="docTabs" aria-label="销售单据类型" />
     </header>
+
+    <!-- 未付款 / 未记账的单不能一直挂着：处理完才消失，不给关闭 -->
+    <div v-if="pendingBanner.length" class="sd-pending" role="alert">
+      <FluentIcon name="warning" :size="16" class="sd-pending-icon" />
+      <div class="sd-pending-text">
+        <strong>有单据还没收钱、也没记账，请及时处理</strong>
+        <span>
+          <template v-for="(item, index) in pendingBanner" :key="item.tab">
+            <template v-if="index">；</template>
+            <button type="button" class="sd-pending-link" @click="jumpPending(item.tab)">{{ item.count }} {{ item.text }}</button>
+          </template>
+          。请及时到【单据页面】->【收银台】处理！
+        </span>
+      </div>
+    </div>
 
     <!-- ── 2. 过滤栏 ── -->
     <div class="sk-toolbar sk-fbar" aria-label="搜索与筛选">
@@ -559,6 +587,20 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 .sd-table tbody td { height: 40px; overflow: hidden; white-space: nowrap; }
 .sd-table tbody tr.is-muted td { color: var(--fui-text-3); }
 .sd-table tbody tr.is-muted .strong { color: var(--fui-text-2); font-weight: 500; }
+/* 未付款 / 未记账横幅 */
+.sd-pending {
+  flex: none; display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px;
+  border: 1px solid var(--fui-warning-stroke); border-radius: var(--fui-radius-md);
+  background: var(--fui-warning-bg); font-size: var(--fui-fs-sm); line-height: 1.6; color: var(--fui-text-2);
+}
+.sd-pending-icon { flex: none; margin-top: 2px; color: var(--fui-warning-fg); }
+.sd-pending-text { display: flex; flex-wrap: wrap; column-gap: 12px; min-width: 0; }
+.sd-pending-text strong { color: var(--fui-text-1); font-weight: 600; }
+.sd-pending-link {
+  padding: 0; border: 0; background: none; font: inherit; font-weight: 600;
+  color: var(--fui-warning-fg); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.sd-pending-link:hover { color: var(--fui-text-1); }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; }
 .is-back { color: var(--fui-success-fg); }
 .addr { margin-left: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }

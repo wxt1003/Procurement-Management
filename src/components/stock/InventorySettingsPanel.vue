@@ -115,7 +115,7 @@ onMounted(async () => {
 
 <template>
   <!-- ── 销售价位 ── -->
-  <section class="settings-section narrow-card">
+  <section class="settings-section">
     <div class="section-header">
       <div class="section-icon"><FluentIcon name="tag" :size="20" /></div>
       <div class="section-info">
@@ -212,7 +212,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-/* 卡片外壳。
+/* 卡片外壳（2026-10-14 按 DESIGN.md 统一：无阴影、不做悬停变色、不限宽，同 settings/settings-section.css）。
    照抄 SettingsView 的 .settings-section 一族，而不是指望继承——
    scoped 样式只会作用到子组件的根节点，`.section-header` 这些嵌套类
    拿不到父组件的 scope id，不在这里写一份就会整段没样式。 */
@@ -220,31 +220,25 @@ onMounted(async () => {
   background: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
-  padding: 16px 20px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  box-shadow: var(--fui-shadow-card);
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  min-width: 0;
 }
-.settings-section:hover {
-  box-shadow: 0 4px 14px rgba(32, 21, 21, 0.08);
-  border-color: var(--fui-brand);
-}
-.settings-section.narrow-card { max-width: 580px; }
 
 .section-header {
   display: flex;
   align-items: center;
   gap: 12px;
   margin-bottom: 12px;
-  padding-bottom: 10px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--fui-stroke-2);
 }
 .section-icon {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   background: var(--fui-brand-subtle);
-  border-radius: var(--fui-radius-lg);
+  border-radius: var(--fui-radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -253,7 +247,7 @@ onMounted(async () => {
 }
 .section-info { display: flex; flex-direction: column; gap: 2px; }
 .section-title {
-  font-size: var(--fui-fs-lg);
+  font-size: var(--fui-fs-md);
   font-weight: 600;
   color: var(--fui-text-1);
   margin: 0;

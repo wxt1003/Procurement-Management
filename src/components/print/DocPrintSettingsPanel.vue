@@ -85,7 +85,7 @@ async function save() {
 </script>
 
 <template>
-  <section :class="props.embedded ? 'dps-embedded' : 'settings-section narrow-card'">
+  <section :class="props.embedded ? 'dps-embedded' : 'settings-section'">
     <p v-if="props.embedded" class="dps-intro">A4 / A5 打印和导出 PDF 用；抬头也用在四联上。销售出库 / 退货单、采购入库单共用，全局生效</p>
     <div v-else class="section-header">
       <div class="section-icon"><FluentIcon name="print" :size="20" /></div>
@@ -177,30 +177,24 @@ async function save() {
   background: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
-  padding: 16px 20px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  box-shadow: var(--fui-shadow-card);
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  min-width: 0;
 }
-.settings-section:hover {
-  box-shadow: 0 4px 14px rgba(32, 21, 21, 0.08);
-  border-color: var(--fui-brand);
-}
-.settings-section.narrow-card { max-width: 580px; }
 .section-header {
   display: flex;
   align-items: center;
   gap: 12px;
   margin-bottom: 12px;
-  padding-bottom: 10px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--fui-stroke-2);
 }
 .section-icon {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   background: var(--fui-brand-subtle);
-  border-radius: var(--fui-radius-lg);
+  border-radius: var(--fui-radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -208,7 +202,7 @@ async function save() {
   color: var(--fui-brand);
 }
 .section-info { display: flex; flex-direction: column; gap: 2px; }
-.section-title { font-size: var(--fui-fs-lg); font-weight: 600; color: var(--fui-text-1); margin: 0; }
+.section-title { font-size: var(--fui-fs-md); font-weight: 600; color: var(--fui-text-1); margin: 0; }
 .section-desc { font-size: var(--fui-fs-sm); color: var(--fui-text-3); margin: 0; }
 
 .dps-embedded { display: flex; flex-direction: column; gap: 12px; }

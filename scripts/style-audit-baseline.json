@@ -177,7 +177,6 @@
     "radius": 2
   },
   "src/components/print/DocPrintSettingsPanel.vue": {
-    "color": 1,
     "spacing": 1
   },
   "src/components/print/doc-print.css": {
@@ -227,7 +226,6 @@
     "spacing": 1
   },
   "src/components/settings/settings-section.css": {
-    "color": 2,
     "font-weight": 1
   },
   "src/components/stock/InboundOrderDrawer.vue": {
@@ -238,7 +236,6 @@
     "spacing": 1
   },
   "src/components/stock/InventorySettingsPanel.vue": {
-    "color": 1,
     "spacing": 4
   },
   "src/components/stock/PurchaseReturnModal.vue": {

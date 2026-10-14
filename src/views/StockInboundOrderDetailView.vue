@@ -319,7 +319,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
                     <th>规格 / 品牌</th>
                     <th style="width: 90px">色号批次</th>
                     <th style="width: 100px">存放库位</th>
-                    <th class="num" style="width: 90px">{{ order.docType === 'RETURN' ? '原入库量' : '应收数量' }}</th>
+                    <th class="num" style="width: 90px">{{ order.docType === 'RETURN' ? (order.sourceOrderId ? '原入库量' : '应退数量') : '应收数量' }}</th>
                     <th class="num" style="width: 90px">{{ order.docType === 'RETURN' ? '退货实发' : '实收数量' }}</th>
                     <th class="num" style="width: 80px">收货差异</th>
                     <th style="width: 130px">差异原因</th>

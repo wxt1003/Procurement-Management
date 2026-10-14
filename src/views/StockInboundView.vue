@@ -237,7 +237,10 @@ const entries = computed<QueueEntry[]>(() => {
       key,
       date: receipt.date,
       position: receipt.position - 0.5,
-      group: { key, date: receipt.date, supplierId: 0, supplierName: receipt.supplierName, lineCount: 0, totalQty: 0, lines: [] },
+      group: {
+        key, date: receipt.date, supplierId: 0, supplierName: receipt.supplierName, lineCount: 0, totalQty: 0,
+        isReturn: key.endsWith('|return'), lines: [],
+      },
     })
   }
   return list.sort((a, b) => b.date.localeCompare(a.date) || a.position - b.position)
@@ -266,6 +269,8 @@ const allLines = computed(() => groups.value.flatMap(group => group.lines))
  * 审核入库后后端自动把记录标成已入库。
  */
 const freightVisible = ref(false)
+/** 退货卡片是往外退的货，不分摊运费，不给费用分摊里勾 */
+const freightGroups = computed(() => groups.value.filter(group => !group.isReturn))
 function applyFreight(costs: Array<{ recordId: number; costPrice: number }>) {
   let filled = 0
   for (const { recordId, costPrice } of costs) {
@@ -339,7 +344,7 @@ async function approve(group: PendingInboundGroup) {
   const withCost = canViewCost.value
   const check = checkGroup(group.lines, draftOf, withCost)
   if (check.blocker) {
-    appToast.warn('还不能入库', check.blocker, 3000)
+    appToast.warn(group.isReturn ? '还不能退货' : '还不能入库', check.blocker, 3000)
     return
   }
   busyKey.value = group.key
@@ -366,7 +371,7 @@ async function approve(group: PendingInboundGroup) {
     for (const line of group.lines) if (drafts[line.recordId]) drafts[line.recordId].on = true
     await load(true)
   } catch (err) {
-    appToast.error('入库失败', err)
+    appToast.error(group.isReturn ? '退货失败' : '入库失败', err)
   } finally {
     busyKey.value = ''
   }
@@ -512,7 +517,7 @@ watch(warehouseId, () => { void load(true) })
             title="把一车的运费、下车费等分摊到各编号，算好的单价填进入库成本单价；也能查分摊历史记录" @click="freightVisible = true"
           >
             <FluentIcon name="vehicle-truck" :size="14" />
-            <span>费用分摊</span>
+            <span>费用分摊计算器</span>
           </Button>
           <Button v-if="visibleGroups.length > 0" size="small" severity="secondary" outlined @click="toggleAll">
             <FluentIcon :name="allCollapsed ? 'chevron-down' : 'chevron-up'" :size="14" />
@@ -646,7 +651,7 @@ watch(warehouseId, () => { void load(true) })
     </div>
 
     <FreightAllocationDialog
-      :visible="freightVisible" :groups="groups" :can-view-cost="canViewCost"
+      :visible="freightVisible" :groups="freightGroups" :can-view-cost="canViewCost"
       @close="freightVisible = false" @apply="applyFreight" @open-order="openOrderFromFreight"
     />
 

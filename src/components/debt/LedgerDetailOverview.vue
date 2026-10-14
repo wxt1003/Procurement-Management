@@ -15,8 +15,15 @@ const {
   isSettledAmount,
 } = useLedgerWorkspace()
 
-/** 账本余额归零后方可归档 */
-const canArchive = computed(() => isSettledAmount(inlineLedger.value?.total ?? 0))
+/** 账本余额归零、且没有待审核（待复核）的流水，才能归档；后端同样会拦。归档不要额外权限 */
+const pendingReviewCount = computed(() => inlineTx.value.filter(tx => tx.needsReview).length)
+const settled = computed(() => isSettledAmount(inlineLedger.value?.total ?? 0))
+const canArchive = computed(() => settled.value && pendingReviewCount.value === 0)
+const archiveTitle = computed(() => {
+  if (!settled.value) return '账本余额归零后才可归档'
+  if (pendingReviewCount.value) return `还有 ${pendingReviewCount.value} 笔待审核的流水，审核完才能归档`
+  return '归档账本：归档后账本只读保存'
+})
 
 /**
  * 未结清时不用原生 disabled：Chrome 不给 disabled 元素弹 title，
@@ -96,8 +103,8 @@ function handleArchive() {
           class="profile-archive-btn"
           :class="{ 'is-locked': !canArchive }"
           :aria-disabled="!canArchive"
-          :title="canArchive ? '归档账本：归档后账本只读保存' : '账本余额归零后才可归档'"
-          :aria-label="canArchive ? '归档账本' : '账本未结清，暂不可归档'"
+          :title="archiveTitle"
+          :aria-label="canArchive ? '归档账本' : archiveTitle"
           @click.stop="handleArchive"
         >
           <FluentIcon name="archive" :size="14" />

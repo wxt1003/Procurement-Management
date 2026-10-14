@@ -157,10 +157,6 @@ onMounted(loadRebuildStatus)
   border-color: var(--fui-danger-stroke);
 }
 
-.danger-section:hover {
-  border-color: var(--fui-danger-fg);
-}
-
 .danger-icon {
   background: var(--fui-danger-bg);
 }

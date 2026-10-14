@@ -91,6 +91,8 @@ export function getPurchases(db: AppDatabase, filters: PurchaseFilters = {}) {
   const params: unknown[] = []
   const supplierId = readPositiveNumber(filters.supplierId)
   const stockStatus = readOptionalStatus(filters.stockStatus)
+  // 审核状态：表格快选「待审核」按它筛，不按录入时的 stock_status（待审核的进货行 stock_status 还是 0）
+  const submitStatus = readPositiveNumber(filters.submitStatus)
   const payStatus = readOptionalStatus(filters.payStatus)
   const warehouseId = readPositiveNumber(filters.warehouseId)
 
@@ -118,6 +120,12 @@ export function getPurchases(db: AppDatabase, filters: PurchaseFilters = {}) {
     sql += ' AND pr.stock_status = ?'
     countSql += ' AND pr.stock_status = ?'
     params.push(stockStatus)
+  }
+  // 调货记录只留两个状态（2026-10-14）：2 = 已入库，含进销存上线前的历史记录（9）；1 = 待审核，其余还没过账的都算
+  if (submitStatus) {
+    const clause = submitStatus === 2 ? ' AND pr.submit_status IN (2, 9)' : ' AND pr.submit_status NOT IN (2, 9)'
+    sql += clause
+    countSql += clause
   }
   if (payStatus !== undefined) {
     sql += ' AND pr.pay_status = ?'
@@ -176,6 +184,8 @@ export function getDashboardStats(db: AppDatabase, filters: PurchaseFilters = {}
   const params: unknown[] = []
   const supplierId = readPositiveNumber(filters.supplierId)
   const stockStatus = readOptionalStatus(filters.stockStatus)
+  // 审核状态：表格快选「待审核」按它筛，不按录入时的 stock_status（待审核的进货行 stock_status 还是 0）
+  const submitStatus = readPositiveNumber(filters.submitStatus)
   const payStatus = readOptionalStatus(filters.payStatus)
   const warehouseId = readPositiveNumber(filters.warehouseId)
 
@@ -198,6 +208,9 @@ export function getDashboardStats(db: AppDatabase, filters: PurchaseFilters = {}
   if (stockStatus !== undefined) {
     where += ' AND pr.stock_status = ?'
     params.push(stockStatus)
+  }
+  if (submitStatus) {
+    where += submitStatus === 2 ? ' AND pr.submit_status IN (2, 9)' : ' AND pr.submit_status NOT IN (2, 9)'
   }
   if (payStatus !== undefined) {
     where += ' AND pr.pay_status = ?'

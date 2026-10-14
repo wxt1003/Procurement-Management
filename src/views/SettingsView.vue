@@ -177,7 +177,7 @@ const purchaseFeeNameApi: DictionaryApi = {
     </div>
 
     <!-- Tab 4: 数据库管理 -->
-    <div v-else-if="activeTab === 'database' && isAdmin" class="settings-content settings-content--natural-height">
+    <div v-else-if="activeTab === 'database' && isAdmin" class="settings-content">
       <DatabaseBackupSection />
       <DatabaseMaintenanceSection />
     </div>
@@ -248,29 +248,34 @@ const purchaseFeeNameApi: DictionaryApi = {
 }
 
 .settings-content {
-  padding: 24px;
-  max-width: 1200px;
   width: 100%;
+  max-width: 1120px;
+  padding: 20px 24px 32px;
   box-sizing: border-box;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
-  gap: 20px;
-  align-items: stretch;
 }
 
 /*
- * 默认让同一行的卡片等高：系统配置那一屏的两张卡片靠 margin-top:auto 把底部操作条
- * 对齐，等高是前提。数据库这一屏没有底部操作条，两张卡片内容量又差很多，
- * 等高只会让「数据库维护」下半截空着，所以这一屏让卡片各按自身高度排。
+ * 版面（2026-10-14 重排）：两列瀑布流，卡片按各自内容高度从上往下排。
+ * 以前用 auto-fit 网格：一个页签只有一张卡片时它会撑满整行（看着像样式失效），
+ * 同一行又被拉成等高，矮的卡片下面空一大截。现在每张卡片永远只占一列宽、高度跟内容走；
+ * 窗口窄到放不下两列（每列至少 400px）时自动变成一列。
+ * 需要整行宽的卡片（如 AI 接口带调用记录表）在自己组件里写 column-span: all。
  */
+.settings-content:not(.settings-content--print) {
+  columns: 2 400px;
+  column-gap: 16px;
+}
 
-.settings-content--natural-height {
-  align-items: start;
+.settings-content:not(.settings-content--print) > * {
+  break-inside: avoid;
+  margin-bottom: 16px;
 }
 
 /* 单据打印：左边排版画布要宽（7 pt 的字放大了才看得清），右边设置卡片定宽；这一页放宽到 1600 */
 .settings-content--print {
   max-width: 1600px;
+  display: grid;
+  gap: 16px;
   grid-template-columns: minmax(0, 1fr) 360px;
   align-items: start;
 }

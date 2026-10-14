@@ -3,26 +3,19 @@
  * 每个区块组件以 <style scoped src> 引入，作用域仍限定在各自组件内。
  */
 
-/* Section */
+/* Section
+ * 2026-10-14 按 DESIGN.md 统一：卡片不加阴影、不做悬停变色，靠 --fui-stroke-2 边框区分；
+ * 卡片宽度由设置页的两列版面决定（SettingsView 的 .settings-content），卡片自己不限宽、不拉高。
+ */
 
 .settings-section {
   background: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
-  padding: 16px 20px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  box-shadow: var(--fui-shadow-card);
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
-}
-
-.settings-section:hover {
-  box-shadow: 0 4px 14px rgba(32, 21, 21, 0.08);
-  border-color: var(--fui-brand);
-}
-
-.settings-section.narrow-card {
-  max-width: 580px;
+  min-width: 0;
 }
 
 .section-header {
@@ -30,19 +23,20 @@
   align-items: center;
   gap: 12px;
   margin-bottom: 12px;
-  padding-bottom: 10px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--fui-stroke-2);
 }
 
 .section-icon {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   background: var(--fui-brand-subtle);
-  border-radius: var(--fui-radius-lg);
+  border-radius: var(--fui-radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  color: var(--fui-brand);
 }
 
 .section-icon i {
@@ -57,7 +51,7 @@
 }
 
 .section-title {
-  font-size: var(--fui-fs-lg);
+  font-size: var(--fui-fs-md);
   font-weight: 600;
   color: var(--fui-text-1);
   margin: 0;
@@ -65,6 +59,7 @@
 
 .section-desc {
   font-size: var(--fui-fs-sm);
+  line-height: 1.5;
   color: var(--fui-text-3);
   margin: 0;
 }
@@ -124,12 +119,4 @@
 .req {
   color: var(--fui-danger-fg);
   font-weight: 700;
-}
-
-
-/* 卡片 hover 的投影是按浅色底调的（rgba(32,21,21,.08)），暗底上等于没有；
-   描边变亮已经给了反馈，这里把投影补深一档，保持"浮起来"的手感。 */
-
-.dark .settings-section:hover {
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }

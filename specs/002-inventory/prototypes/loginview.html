@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIO DataCenter - 登录页视觉升级交互预览</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    /* ==========================================
+       方案一：科技网格 + 弥散极光动画与样式
+       ========================================== */
+    .theme-aurora-bg {
+      background-color: #f8fafc;
+      background-image: 
+        linear-gradient(to right, rgba(37, 99, 235, 0.055) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(37, 99, 235, 0.055) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+
+    .theme-aurora-mask {
+      background: radial-gradient(circle at 50% 50%, transparent 20%, #f8fafc 90%);
+    }
+
+    /* 十字准星装饰点 */
+    .theme-aurora-crosses {
+      background-image: radial-gradient(rgba(37, 99, 235, 0.22) 1px, transparent 1px);
+      background-size: 128px 128px;
+    }
+
+    @keyframes auroraFloat1 {
+      0% { transform: translate(0px, 0px) scale(1); }
+      50% { transform: translate(60px, 40px) scale(1.12); }
+      100% { transform: translate(-20px, 70px) scale(0.95); }
+    }
+
+    @keyframes auroraFloat2 {
+      0% { transform: translate(0px, 0px) scale(1); }
+      50% { transform: translate(-70px, -50px) scale(1.15); }
+      100% { transform: translate(40px, -30px) scale(0.92); }
+    }
+
+    .aurora-blob-1 {
+      animation: auroraFloat1 14s infinite ease-in-out alternate;
+    }
+
+    .aurora-blob-2 {
+      animation: auroraFloat2 18s infinite ease-in-out alternate;
+    }
+
+    /* ==========================================
+       方案三：深邃暗夜流光 + 3D透视科技网格地平线
+       ========================================== */
+    .theme-dark-bg {
+      background-color: #070b14;
+      background-image: 
+        radial-gradient(ellipse 80% 50% at 50% -15%, rgba(59, 130, 246, 0.32), transparent 70%),
+        radial-gradient(ellipse 60% 50% at 85% 95%, rgba(99, 102, 241, 0.16), transparent 65%),
+        radial-gradient(ellipse 50% 40% at 15% 85%, rgba(14, 165, 233, 0.12), transparent 60%);
+    }
+
+    .perspective-grid-wrapper {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 48vh;
+      overflow: hidden;
+      perspective: 650px;
+      pointer-events: none;
+    }
+
+    .perspective-grid-plane {
+      position: absolute;
+      top: 0;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      transform-origin: 50% 0%;
+      transform: rotateX(72deg);
+      background-image:
+        linear-gradient(to right, rgba(59, 130, 246, 0.2) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(59, 130, 246, 0.2) 1px, transparent 1px);
+      background-size: 56px 56px;
+      mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.85) 35%, transparent 95%);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.85) 35%, transparent 95%);
+      animation: gridMoveForward 12s linear infinite;
+    }
+
+    @keyframes gridMoveForward {
+      0% { background-position: 0 0; }
+      100% { background-position: 0 56px; }
+    }
+
+    /* ==========================================
+       方案四：3D 等距服务器浮动与数据脉冲动效
+       ========================================== */
+    @keyframes isoFloatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-10px); }
+    }
+    @keyframes isoFloatReverse {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(8px); }
+    }
+    @keyframes pulseDash {
+      to { stroke-dashoffset: -48; }
+    }
+    .iso-float-main {
+      animation: isoFloatSlow 6s ease-in-out infinite;
+    }
+    .iso-float-sub1 {
+      animation: isoFloatReverse 5s ease-in-out infinite;
+    }
+    .iso-float-sub2 {
+      animation: isoFloatSlow 7s ease-in-out infinite 1s;
+    }
+    .data-stream-line {
+      stroke-dasharray: 6 6;
+      animation: pulseDash 1.6s linear infinite;
+    }
+
+    /* ==========================================
+       卡片与表单细节过渡与高质感阴影
+       ========================================== */
+    .card-transition {
+      transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* 方案一/二 精致多层阴影 */
+    .card-elevated-light {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      box-shadow: 
+        0 20px 45px -15px rgba(15, 23, 42, 0.07),
+        0 8px 18px -6px rgba(37, 99, 235, 0.05),
+        0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+    }
+
+    /* 方案三 暗夜磨砂玻璃卡片 */
+    .card-dark-glass {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      box-shadow: 
+        0 25px 50px -12px rgba(0, 0, 0, 0.65),
+        0 0 35px -5px rgba(37, 99, 235, 0.18),
+        0 1px 0 0 rgba(255, 255, 255, 0.12) inset;
+    }
+
+    /* 方案三 暗夜高对比纯白卡片 */
+    .card-dark-contrast-white {
+      background: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 
+        0 25px 60px -15px rgba(0, 0, 0, 0.7),
+        0 0 40px 0 rgba(59, 130, 246, 0.22);
+    }
+
+    /* 原版极简卡片 */
+    .card-original {
+      background: #ffffff;
+      border: 1px solid #eef2f6;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.025);
+    }
+
+    /* 代码滚动条美化 */
+    .code-scroll::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    .code-scroll::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    .code-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+    .code-scroll::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="relative min-h-screen w-full overflow-x-hidden">
+
+  <!-- =====================================================================
+       顶部悬浮方案切换器（毛玻璃胶囊导航栏）
+       ===================================================================== -->
+  <header class="fixed top-4 left-0 right-0 z-50 flex flex-col items-center px-4 pointer-events-none">
+    <div id="top-switcher-bar" class="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 p-1.5 rounded-2xl bg-white/85 backdrop-blur-xl border border-slate-200/90 shadow-lg shadow-slate-900/5 transition-all duration-300 max-w-full">
+      
+      <!-- 方案按钮组 -->
+      <button onclick="switchTheme('aurora')" id="btn-aurora" class="theme-btn flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all duration-200 bg-blue-600 text-white shadow-sm shadow-blue-600/30">
+        <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+        <span>方案一：科技网格 + 弥散极光</span>
+        <span class="hidden md:inline-block text-[10px] px-1.5 py-0.5 rounded bg-white/20 font-semibold">推荐</span>
+      </button>
+
+      <button onclick="switchTheme('particles')" id="btn-particles" class="theme-btn flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all duration-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100/80">
+        <svg class="w-3.5 h-3.5 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+        <span>方案二：动态拓扑粒子</span>
+      </button>
+
+      <button onclick="switchTheme('dark')" id="btn-dark" class="theme-btn flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all duration-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100/80">
+        <svg class="w-3.5 h-3.5 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+        </svg>
+        <span>方案三：深邃暗夜流光</span>
+      </button>
+
+      <button onclick="switchTheme('split')" id="btn-split" class="theme-btn flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all duration-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100/80">
+        <svg class="w-3.5 h-3.5 text-cyan-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7" />
+        </svg>
+        <span>方案四：企业级左右分栏</span>
+      </button>
+
+      <div class="h-5 w-[1px] bg-slate-200 mx-0.5 hidden sm:block"></div>
+
+      <button onclick="switchTheme('original')" id="btn-original" class="theme-btn flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all duration-200 text-slate-500 hover:text-slate-800 hover:bg-slate-100/80">
+        <span>原生简单版 (对比)</span>
+      </button>
+
+      <div class="h-5 w-[1px] bg-slate-200 mx-0.5 hidden sm:block"></div>
+
+      <!-- 复制当前方案代码按钮 -->
+      <button onclick="openCodeModal()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800 active:scale-95 transition-all shadow-sm">
+        <svg class="w-3.5 h-3.5 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+        </svg>
+        <span>获取当前方案代码</span>
+      </button>
+    </div>
+
+    <!-- 方案三专属子控制器：切换磨砂玻璃卡片 或 高对比亮白卡片 -->
+    <div id="dark-card-subtoggle" class="pointer-events-auto hidden mt-2.5 items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900/90 backdrop-blur-md border border-slate-700/80 text-xs text-slate-300 shadow-lg transition-all">
+      <span class="text-slate-400">暗夜卡片风格：</span>
+      <button onclick="setDarkCardStyle('glass')" id="subbtn-glass" class="px-2.5 py-1 rounded-full font-medium bg-blue-600 text-white transition-all">
+        深色磨砂玻璃 (Glassmorphism)
+      </button>
+      <button onclick="setDarkCardStyle('white')" id="subbtn-white" class="px-2.5 py-1 rounded-full font-medium text-slate-300 hover:text-white transition-all">
+        高对比亮白卡片 (保留原卡片)
+      </button>
+    </div>
+
+    <!-- 当前方案设计亮点简短提示条 -->
+    <div id="scheme-tip-pill" class="pointer-events-auto mt-2 px-3.5 py-1 rounded-full bg-white/75 backdrop-blur-md border border-slate-200/70 text-[12px] text-slate-600 shadow-sm flex items-center gap-2 transition-all duration-300">
+      <span id="scheme-tip-badge" class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+      <span id="scheme-tip-text">细微蓝灰科技网格 + 呼吸弥散极光 + 卡片顶部 3px 品牌渐变装饰条与柔和多层阴影（纯 CSS 零依赖）</span>
+    </div>
+  </header>
+
+
+  <!-- =====================================================================
+       主舞台容器：承载所有背景层与登录框
+       ===================================================================== -->
+  <main id="stage-wrapper" class="relative w-full min-h-screen flex items-center justify-center transition-colors duration-500 bg-[#f8fafc]">
+
+    <!-- -------------------------------------------------------------------
+         背景层 1：方案一（科技网格 + 弥散极光）
+         ------------------------------------------------------------------- -->
+    <div id="bg-layer-aurora" class="absolute inset-0 pointer-events-none overflow-hidden transition-opacity duration-500 opacity-100">
+      <!-- 科技细网格 -->
+      <div class="absolute inset-0 theme-aurora-bg"></div>
+      <!-- 十字节点装饰 -->
+      <div class="absolute inset-0 theme-aurora-crosses opacity-60"></div>
+      <!-- 径向柔和遮罩 -->
+      <div class="absolute inset-0 theme-aurora-mask"></div>
+      
+      <!-- 左上角品牌蓝弥散极光 -->
+      <div class="aurora-blob-1 absolute -top-28 -left-24 w-[520px] h-[520px] rounded-full bg-blue-500/15 blur-[95px]"></div>
+      <!-- 右下角靛紫青弥散极光 -->
+      <div class="aurora-blob-2 absolute -bottom-32 -right-24 w-[500px] h-[500px] rounded-full bg-indigo-500/15 blur-[95px]"></div>
+      <!-- 中部偏右微弱青色光晕 -->
+      <div class="aurora-blob-1 absolute top-1/4 right-1/4 w-[320px] h-[320px] rounded-full bg-sky-400/10 blur-[80px]"></div>
+
+      <!-- 左右两侧微弱的数据中心抽象几何装饰线 (SVG) -->
+      <svg class="absolute left-8 bottom-8 w-64 h-64 text-blue-600/[0.04] hidden lg:block" viewBox="0 0 200 200" fill="none">
+        <path d="M20 180 L100 140 L180 180 L100 220 Z" stroke="currentColor" stroke-width="1.5"/>
+        <path d="M20 140 L100 100 L180 140 L100 180 Z" stroke="currentColor" stroke-width="1.5"/>
+        <path d="M20 100 L100 60 L180 100 L100 140 Z" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="20" y1="100" x2="20" y2="180" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="100" y1="60" x2="100" y2="220" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="180" y1="100" x2="180" y2="180" stroke="currentColor" stroke-width="1.5"/>
+      </svg>
+    </div>
+
+    <!-- -------------------------------------------------------------------
+         背景层 2：方案二（HTML5 Canvas 动态数据拓扑节点与数据包传输）
+         ------------------------------------------------------------------- -->
+    <div id="bg-layer-particles" class="absolute inset-0 pointer-events-none overflow-hidden transition-opacity duration-500 opacity-0 hidden">
+      <div class="absolute inset-0 bg-gradient-to-b from-[#f4f7fb] via-[#f8fafc] to-[#eef4ff]"></div>
+      <canvas id="topology-canvas" class="absolute inset-0 w-full h-full pointer-events-auto"></canvas>
+    </div>
+
+    <!-- -------------------------------------------------------------------
+         背景层 3：方案三（深邃暗夜流光 + 3D 透视科技网格地平线）
+         ------------------------------------------------------------------- -->
+    <div id="bg-layer-dark" class="absolute inset-0 pointer-events-none overflow-hidden transition-opacity duration-500 opacity-0 hidden theme-dark-bg">
+      <!-- 顶部星尘细微点阵 -->
+      <div class="absolute inset-0" style="background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px); background-size: 36px 36px;"></div>
+      
+      <!-- 顶部聚光灯束效果 -->
+      <div class="absolute -top-40 left-1/2 -translate-x-1/2 w-[760px] h-[380px] bg-blue-500/20 rounded-full blur-[110px]"></div>
+      
+      <!-- 底部 3D 透视动态科技地平线网格 -->
+      <div class="perspective-grid-wrapper">
+        <div class="perspective-grid-plane"></div>
+      </div>
+    </div>
+
+
+    <!-- ===================================================================
+         主内容布局容器（兼容居中单卡片模式 与 方案四左右分栏模式）
+         =================================================================== -->
+    <div id="layout-container" class="relative z-10 w-full min-h-screen flex flex-col items-center justify-center px-4 py-20 transition-all duration-500">
+
+      <!-- -----------------------------------------------------------------
+           方案四专属：左侧 48% 深蓝品牌与 3D 算力中心视觉展示区
+           ----------------------------------------------------------------- -->
+      <aside id="split-left-panel" class="hidden lg:w-[48%] xl:w-[46%] min-h-screen relative overflow-hidden flex-col justify-between p-12 xl:p-16 text-white select-none"
+             style="background: linear-gradient(135deg, #0b1938 0%, #173470 48%, #1d4ed8 100%);">
+        
+        <!-- 品牌区内部背景装饰纹理 -->
+        <div class="absolute inset-0 pointer-events-none opacity-25"
+             style="background-image: linear-gradient(to right, rgba(255,255,255,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.08) 1px, transparent 1px); background-size: 40px 40px;"></div>
+        <div class="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-blue-400/20 blur-[90px] pointer-events-none"></div>
+        <div class="absolute -bottom-32 -right-20 w-[420px] h-[420px] rounded-full bg-cyan-400/20 blur-[100px] pointer-events-none"></div>
+
+        <!-- 顶部大号品牌标识 -->
+        <div class="relative z-10 flex items-center gap-3.5 pt-8">
+          <div class="w-11 h-11 rounded-xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center shadow-lg">
+            <!-- 3D 立方体图标 -->
+            <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+              <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+              <line x1="12" y1="22.08" x2="12" y2="12"></line>
+            </svg>
+          </div>
+          <div>
+            <div class="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+              <span>AIO DataCenter</span>
+              <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-blue-400/20 border border-blue-300/30 text-blue-100">Enterprise</span>
+            </div>
+            <p class="text-xs text-blue-200/80 mt-0.5">All-In-One Intelligent Infrastructure Platform</p>
+          </div>
+        </div>
+
+        <!-- 中部：3D 等距视角（Isometric）数据中心算力拓扑 SVG 插画 + 核心价值主张 -->
+        <div class="relative z-10 my-auto py-8">
+          <div class="w-full max-w-[440px] mx-auto mb-6">
+            <svg viewBox="0 0 460 320" class="w-full h-auto drop-shadow-2xl" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="isoTopGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.9"/>
+                  <stop offset="100%" stop-color="#3b82f6" stop-opacity="0.7"/>
+                </linearGradient>
+                <linearGradient id="isoLeftGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#2563eb" stop-opacity="0.85"/>
+                  <stop offset="100%" stop-color="#1d4ed8" stop-opacity="0.5"/>
+                </linearGradient>
+                <linearGradient id="isoRightGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#1e40af" stop-opacity="0.9"/>
+                  <stop offset="100%" stop-color="#1e3a8a" stop-opacity="0.6"/>
+                </linearGradient>
+                <linearGradient id="basePlatform" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#ffffff" stop-opacity="0.18"/>
+                  <stop offset="100%" stop-color="#93c5fd" stop-opacity="0.04"/>
+                </linearGradient>
+              </defs>
+
+              <!-- 底层等距算力底座平台 -->
+              <polygon points="230,295 60,210 230,125 400,210" fill="url(#basePlatform)" stroke="rgba(147,197,253,0.35)" stroke-width="1.5"/>
+              <polygon points="230,278 90,208 230,138 370,208" fill="none" stroke="rgba(147,197,253,0.2)" stroke-width="1" stroke-dasharray="4 4"/>
+
+              <!-- 动态数据流脉冲连接线 -->
+              <path d="M230 205 L130 165" stroke="#38bdf8" stroke-width="2" class="data-stream-line"/>
+              <path d="M230 205 L330 165" stroke="#38bdf8" stroke-width="2" class="data-stream-line"/>
+              <path d="M230 205 L230 265" stroke="#60a5fa" stroke-width="2" class="data-stream-line"/>
+
+              <!-- 左侧分布式子节点 -->
+              <g class="iso-float-sub1">
+                <polygon points="130,145 85,122 130,100 175,122" fill="url(#isoTopGrad)"/>
+                <polygon points="85,122 85,155 130,178 130,145" fill="url(#isoLeftGrad)"/>
+                <polygon points="175,122 175,155 130,178 130,145" fill="url(#isoRightGrad)"/>
+                <circle cx="130" cy="122" r="4" fill="#e0f2fe"/>
+              </g>
+
+              <!-- 右侧分布式存储节点 -->
+              <g class="iso-float-sub2">
+                <polygon points="330,145 285,122 330,100 375,122" fill="url(#isoTopGrad)"/>
+                <polygon points="285,122 285,155 330,178 330,145" fill="url(#isoLeftGrad)"/>
+                <polygon points="375,122 375,155 330,178 330,145" fill="url(#isoRightGrad)"/>
+                <circle cx="330" cy="122" r="4" fill="#e0f2fe"/>
+              </g>
+
+              <!-- 中心核心数据中心主机架（三层堆叠全息机柜） -->
+              <g class="iso-float-main">
+                <!-- 机架下层 -->
+                <polygon points="230,175 160,140 230,105 300,140" fill="url(#isoTopGrad)" stroke="#93c5fd" stroke-width="1"/>
+                <polygon points="160,140 160,172 230,207 230,175" fill="url(#isoLeftGrad)"/>
+                <polygon points="300,140 300,172 230,207 230,175" fill="url(#isoRightGrad)"/>
+                <circle cx="182" cy="164" r="2.5" fill="#4ade80"/>
+                <circle cx="192" cy="169" r="2.5" fill="#38bdf8"/>
+
+                <!-- 机架中层 -->
+                <polygon points="230,132 160,97 230,62 300,97" fill="url(#isoTopGrad)" stroke="#93c5fd" stroke-width="1"/>
+                <polygon points="160,97 160,129 230,164 230,132" fill="url(#isoLeftGrad)"/>
+                <polygon points="300,97 300,129 230,164 230,132" fill="url(#isoRightGrad)"/>
+                <circle cx="182" cy="121" r="2.5" fill="#4ade80"/>
+                <circle cx="192" cy="126" r="2.5" fill="#38bdf8"/>
+
+                <!-- 机架顶层 -->
+                <polygon points="230,89 160,54 230,19 300,54" fill="url(#isoTopGrad)" stroke="#bae6fd" stroke-width="1.2"/>
+                <polygon points="160,54 160,86 230,121 230,89" fill="url(#isoLeftGrad)"/>
+                <polygon points="300,54 300,86 230,121 230,89" fill="url(#isoRightGrad)"/>
+                <circle cx="182" cy="78" r="2.5" fill="#4ade80"/>
+                <circle cx="192" cy="83" r="2.5" fill="#38bdf8"/>
+
+                <!-- 顶部发光核心标识 -->
+                <polygon points="230,64 205,52 230,40 255,52" fill="#e0f2fe" fill-opacity="0.85"/>
+              </g>
+            </svg>
+          </div>
+
+          <!-- 品牌 Slogan 与特性标签 -->
+          <div class="space-y-4 max-w-md mx-auto lg:mx-0">
+            <h2 class="text-2xl xl:text-3xl font-bold tracking-tight leading-snug text-white">
+              新一代智能全栈<br/>数据中心管理平台
+            </h2>
+            <p class="text-sm text-blue-100/80 leading-relaxed">
+              集异构算力调度、全链路实时遥测、自动化运维与零信任安全防护于一体，构建高可用企业级数字底座。
+            </p>
+            <!-- 3 个核心指标胶囊 -->
+            <div class="pt-2 flex flex-wrap gap-2.5">
+              <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/10 backdrop-blur-sm border border-white/15 text-xs text-blue-50">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <span>99.99% 高可用架构</span>
+              </div>
+              <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/10 backdrop-blur-sm border border-white/15 text-xs text-blue-50">
+                <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+                <span>毫秒级算力监控</span>
+              </div>
+              <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/10 backdrop-blur-sm border border-white/15 text-xs text-blue-50">
+                <span class="w-2 h-2 rounded-full bg-indigo-300"></span>
+                <span>零信任安全访问</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 左侧底部版权与状态信息 -->
+        <div class="relative z-10 flex items-center justify-between text-xs text-blue-200/70 border-t border-white/10 pt-5">
+          <span>© 2026 AIO DataCenter Infrastructure</span>
+          <span class="font-mono">Release v0.3.83</span>
+        </div>
+      </aside>
+
+
+      <!-- -----------------------------------------------------------------
+           右侧 / 居中区域：原版核心元素 1:1 还原与质感升级登录框
+           ----------------------------------------------------------------- -->
+      <section id="login-section-wrapper" class="w-full flex flex-col items-center justify-center">
+        
+        <!-- 登录卡片主体 -->
+        <div id="aio-login-card" class="card-transition relative w-full max-w-[390px] rounded-xl p-8 sm:p-9 card-elevated-light overflow-hidden">
+          
+          <!-- 卡片顶部 3px 品牌渐变装饰条（原版隐藏，升级版开启） -->
+          <div id="card-top-accent" class="absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-blue-600 via-indigo-500 to-sky-400 transition-opacity duration-300 opacity-100"></div>
+
+          <!-- 1. 品牌 Logo + 名称区域 -->
+          <div class="flex items-center gap-2.5 mb-6">
+            <div class="w-8 h-8 rounded-lg bg-[#3b66b0] flex items-center justify-center shadow-sm shadow-blue-900/20 flex-shrink-0">
+              <!-- 还原截图中的白色立体方块线条 SVG 图标 -->
+              <svg class="w-[18px] h-[18px] text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                <line x1="12" y1="22.08" x2="12" y2="12"></line>
+              </svg>
+            </div>
+            <span id="brand-title-text" class="text-[14px] font-semibold text-slate-800 tracking-tight">AIO DataCenter</span>
+          </div>
+
+          <!-- 2. 标题与副标题区域 -->
+          <div class="mb-6">
+            <h1 id="login-heading" class="text-[22px] font-bold text-slate-900 tracking-tight leading-snug">登录</h1>
+            <p id="login-subheading" class="text-[12px] text-slate-400 mt-1">使用您的账号继续</p>
+          </div>
+
+          <!-- 3. 登录表单区域 -->
+          <form id="login-form" onsubmit="handleLoginSubmit(event)" class="space-y-4">
+            
+            <!-- 用户名输入项 -->
+            <div>
+              <label id="label-username" for="input-username" class="block text-[12px] font-medium text-slate-600 mb-1.5">
+                用户名
+              </label>
+              <input
+                id="input-username"
+                type="text"
+                value="admin"
+                autocomplete="username"
+                required
+                class="w-full h-[38px] px-3.5 rounded-md bg-[#f1f5f9] text-[13px] text-slate-800 border border-transparent focus:bg-white focus:border-[#3b66b0] focus:ring-2 focus:ring-[#3b66b0]/15 outline-none transition-all"
+              />
+            </div>
+
+            <!-- 密码输入项 -->
+            <div>
+              <label id="label-password" for="input-password" class="block text-[12px] font-medium text-slate-600 mb-1.5">
+                密码
+              </label>
+              <div class="relative flex items-center">
+                <input
+                  id="input-password"
+                  type="password"
+                  value="aio_datacenter_2026"
+                  autocomplete="current-password"
+                  required
+                  class="w-full h-[38px] pl-3.5 pr-10 rounded-md bg-white text-[13px] text-slate-800 border border-[#3b66b0] ring-2 ring-[#3b66b0]/10 focus:border-[#2563eb] focus:ring-2 focus:ring-blue-500/20 outline-none transition-all tracking-wider"
+                />
+                <!-- 眼睛切换明文/密文按钮 -->
+                <button
+                  type="button"
+                  onclick="togglePasswordVisibility()"
+                  class="absolute right-2.5 p-1 text-slate-400 hover:text-slate-600 transition-colors rounded"
+                  title="显示/隐藏密码"
+                >
+                  <svg id="eye-icon-open" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                  </svg>
+                  <svg id="eye-icon-closed" class="w-4 h-4 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- 记住用户名复选框 -->
+            <div class="pt-0.5 flex items-center justify-between">
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked
+                  class="w-3.5 h-3.5 rounded border-slate-300 text-[#3b66b0] focus:ring-[#3b66b0] accent-[#3b66b0] cursor-pointer"
+                />
+                <span id="label-remember" class="text-[12px] text-slate-500">记住用户名</span>
+              </label>
+            </div>
+
+            <!-- 登录按钮 -->
+            <div class="pt-1">
+              <button
+                id="submit-btn"
+                type="submit"
+                class="w-full h-[38px] rounded-md bg-gradient-to-b from-[#4272c4] to-[#345da3] hover:from-[#3b66b0] hover:to-[#2c508f] active:scale-[0.99] text-white text-[13px] font-medium shadow-md shadow-blue-900/15 transition-all flex items-center justify-center gap-2"
+              >
+                <span id="submit-btn-text">登录</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 4. 底部版权与系统版本说明（与原图一致位于卡片正下方） -->
+        <p id="footer-help-text" class="mt-5 text-[12px] text-slate-400 text-center tracking-wide transition-colors duration-300">
+          如需新账号或重置密码，请联系系统管理员 &nbsp;·&nbsp; v0.3.83
+        </p>
+
+      </section>
+
+    </div>
+  </main>
+
+
+  <!-- =====================================================================
+       代码查看与一键复制模态框 (Modal)
+       ===================================================================== -->
+  <div id="code-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+    <div class="w-full max-w-3xl rounded-2xl bg-slate-900 border border-slate-700/80 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+      
+      <!-- 弹窗头部 -->
+      <div class="flex items-center justify-between px-6 py-4 bg-slate-800/70 border-b border-slate-700/80">
+        <div class="flex items-center gap-2.5">
+          <span class="w-3 h-3 rounded-full bg-emerald-400"></span>
+          <h3 id="modal-scheme-title" class="text-sm sm:text-base font-semibold text-white">
+            方案一：科技网格 + 弥散极光（完整 CSS/HTML 代码）
+          </h3>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="copyCurrentCode()" id="copy-code-btn" class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-all">
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            <span id="copy-btn-label">一键复制代码</span>
+          </button>
+          <button onclick="closeCodeModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700/60 transition-colors">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 代码内容区 -->
+      <div class="p-5 overflow-y-auto code-scroll flex-1 bg-[#0b1120]">
+        <pre class="text-xs sm:text-[13px] leading-relaxed font-mono text-blue-100 whitespace-pre-wrap break-all select-all"><code id="modal-code-content"></code></pre>
+      </div>
+
+      <!-- 弹窗底部提示 -->
+      <div class="px-6 py-3 bg-slate-800/40 border-t border-slate-800 text-xs text-slate-400 flex items-center justify-between">
+        <span>提示：您可以直接将上述代码集成到现有的 Vue / React / HTML 登录页组件中。</span>
+        <button onclick="closeCodeModal()" class="text-slate-300 hover:text-white font-medium">关闭窗口</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- =====================================================================
+       交互逻辑与动态拓扑 Canvas 引擎
+       ===================================================================== -->
+  <script>
+    // 当前激活方案状态
+    let currentTheme = 'aurora';
+    let darkCardMode = 'glass'; // 'glass' | 'white'
+
+    // 各方案说明文案与独立生产代码模板
+    const schemeMeta = {
+      aurora: {
+        title: '方案一：科技网格 + 弥散极光（最推荐，现代 SaaS 极简风）',
+        tip: '细微蓝灰科技网格 + 呼吸弥散极光 + 卡片顶部 3px 品牌渐变装饰条与柔和多层阴影（纯 CSS 零依赖）',
+        code: `<!-- 方案一：科技网格 + 弥散极光背景（纯 CSS 零依赖，直接包裹现有登录框即可） -->
+<style>
+  .login-page-aurora {
+    position: relative;
+    width: 100vw;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background-color: #f8fafc;
+    /* 细微蓝灰科技网格 */
+    background-image: 
+      linear-gradient(to right, rgba(37, 99, 235, 0.055) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(37, 99, 235, 0.055) 1px, transparent 1px);
+    background-size: 32px 32px;
+    overflow: hidden;
+  }
+
+  /* 左上与右下呼吸弥散光晕 */
+  .login-page-aurora::before,
+  .login-page-aurora::after {
+    content: '';
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(95px);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .login-page-aurora::before {
+    width: 520px;
+    height: 520px;
+    background: rgba(59, 130, 246, 0.15);
+    top: -120px;
+    left: -100px;
+    animation: auroraFloat 14s infinite ease-in-out alternate;
+  }
+  .login-page-aurora::after {
+    width: 500px;
+    height: 500px;
+    background: rgba(99, 102, 241, 0.14);
+    bottom: -120px;
+    right: -100px;
+    animation: auroraFloat 18s infinite ease-in-out alternate-reverse;
+  }
+
+  @keyframes auroraFloat {
+    0% { transform: translate(0, 0) scale(1); }
+    100% { transform: translate(50px, 35px) scale(1.12); }
+  }
+
+  /* 升级后的登录卡片质感 */
+  .aio-login-card {
+    position: relative;
+    z-index: 1;
+    width: 390px;
+    padding: 36px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    border-top: 3px solid #3b66b0; /* 顶部精致品牌色装饰线 */
+    box-shadow: 
+      0 20px 45px -15px rgba(15, 23, 42, 0.07),
+      0 8px 18px -6px rgba(37, 99, 235, 0.05);
+  }
+</style>
+
+<div class="login-page-aurora">
+  <div class="aio-login-card">
+    <!-- 在此放入您原有的 AIO DataCenter 登录表单内容 -->
+  </div>
+</div>`
+      },
+
+      particles: {
+        title: '方案二：动态数据拓扑粒子 + 数据流脉冲（契合 DataCenter 主题）',
+        tip: '背景缓慢游动几何拓扑节点，且连线上有实时流动的“数据包光点”，支持鼠标微引力互动',
+        code: `<!-- 方案二：HTML5 Canvas 动态数据中心拓扑节点与数据流脉冲背景 -->
+<div class="login-topology-wrapper" style="position:relative; width:100vw; height:100vh; background:#f8fafc; display:flex; align-items:center; justify-content:center; overflow:hidden;">
+  <canvas id="datacenter-canvas" style="position:absolute; inset:0; width:100%; height:100%;"></canvas>
+  
+  <div class="aio-login-card" style="position:relative; z-index:10; width:390px; padding:36px; border-radius:12px; background:rgba(255,255,255,0.88); backdrop-filter:blur(16px); box-shadow:0 20px 45px -15px rgba(15,23,42,0.08);">
+    <!-- 您的 AIO DataCenter 登录框内容 -->
+  </div>
+</div>
+
+<script>
+  const canvas = document.getElementById('datacenter-canvas');
+  const ctx = canvas.getContext('2d');
+  let nodes = [];
+
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  for (let i = 0; i < 48; i++) {
+    nodes.push({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      vx: (Math.random() - 0.5) * 0.45,
+      vy: (Math.random() - 0.5) * 0.45,
+      r: Math.random() * 2 + 1.5
+    });
+  }
+
+  function animate() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < nodes.length; i++) {
+      let n1 = nodes[i];
+      n1.x += n1.vx; n1.y += n1.vy;
+      if (n1.x < 0 || n1.x > canvas.width) n1.vx *= -1;
+      if (n1.y < 0 || n1.y > canvas.height) n1.vy *= -1;
+
+      ctx.beginPath();
+      ctx.arc(n1.x, n1.y, n1.r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(59, 102, 176, 0.35)';
+      ctx.fill();
+
+      for (let j = i + 1; j < nodes.length; j++) {
+        let n2 = nodes[j];
+        let dist = Math.hypot(n1.x - n2.x, n1.y - n2.y);
+        if (dist < 160) {
+          ctx.beginPath();
+          ctx.moveTo(n1.x, n1.y);
+          ctx.lineTo(n2.x, n2.y);
+          ctx.strokeStyle = \`rgba(59, 130, 246, \${0.15 * (1 - dist / 160)})\`;
+          ctx.stroke();
+        }
+      }
+    }
+    requestAnimationFrame(animate);
+  }
+  animate();
+<\/script>`
+      },
+
+      dark: {
+        title: '方案三：深邃暗夜流光 + 3D 透视网格地平线（大厂云平台深色风）',
+        tip: '深空暗夜蓝背景 + 顶部聚光灯 + 底部 3D 动态透视网格（点击上方子开关可切换“磨砂玻璃”或“亮白高对比卡片”）',
+        code: `<!-- 方案三：深邃暗夜流光背景 + 磨砂玻璃/亮白卡片 -->
+<style>
+  .login-dark-stage {
+    position: relative;
+    width: 100vw;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background-color: #070b14;
+    background-image: 
+      radial-gradient(ellipse 80% 50% at 50% -15%, rgba(59, 130, 246, 0.32), transparent 70%),
+      radial-gradient(ellipse 60% 50% at 85% 95%, rgba(99, 102, 241, 0.16), transparent 65%);
+    overflow: hidden;
+  }
+
+  /* 磨砂玻璃暗色登录卡片 */
+  .aio-card-dark-glass {
+    position: relative;
+    z-index: 10;
+    width: 390px;
+    padding: 36px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.72);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65), 0 0 35px -5px rgba(37, 99, 235, 0.18);
+    color: #f8fafc;
+  }
+</style>
+
+<div class="login-dark-stage">
+  <div class="aio-card-dark-glass">
+    <!-- 您的 AIO DataCenter 登录表单内容 -->
+  </div>
+</div>`
+      },
+
+      split: {
+        title: '方案四：企业级左右分栏布局（彻底告别大屏 85% 空旷留白）',
+        tip: '左侧 48% 品牌与 3D 等距数据中心插画展示区 + 右侧 52% 纯净登录操作区，最适合 1920×1080 大屏显示器',
+        code: `<!-- 方案四：企业级左右分栏布局（左侧品牌视觉展示区 + 右侧登录区） -->
+<div style="display: flex; min-height: 100vh; width: 100vw; background: #f8fafc;">
+  
+  <!-- 左侧 48% 品牌与 3D 算力视觉展示区 -->
+  <aside style="width: 48%; background: linear-gradient(135deg, #0b1938 0%, #173470 48%, #1d4ed8 100%); color: #fff; padding: 64px; display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden;">
+    <div>
+      <h2 style="font-size: 20px; font-weight: 700;">AIO DataCenter</h2>
+    </div>
+    <div style="my: auto;">
+      <!-- 此处可放置 3D 等距服务器插画 SVG -->
+      <h1 style="font-size: 32px; font-weight: 700; margin-bottom: 16px;">新一代智能全栈<br/>数据中心管理平台</h1>
+      <p style="font-size: 14px; opacity: 0.85; line-height: 1.7;">集异构算力调度、全链路实时遥测、自动化运维与零信任安全防护于一体。</p>
+    </div>
+    <div style="font-size: 12px; opacity: 0.7;">© 2026 AIO DataCenter · v0.3.83</div>
+  </aside>
+
+  <!-- 右侧 52% 登录表单操作区 -->
+  <main style="width: 52%; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 40px;">
+    <div style="width: 390px; background: #fff; padding: 36px; border-radius: 12px; box-shadow: 0 20px 45px -15px rgba(15, 23, 42, 0.06);">
+      <!-- 您的 AIO DataCenter 登录表单内容 -->
+    </div>
+  </main>
+
+</div>`
+      },
+
+      original: {
+        title: '原生简单版（用于对比升级前后的视觉差异）',
+        tip: '当前为原图还原状态：大屏下四周留白超过 85%，缺少层次感与“DataCenter”产品属性呼应',
+        code: `<!-- 原生极简版结构 -->
+<div style="width:100vw; height:100vh; background:#f8fafc; display:flex; flex-direction:column; align-items:center; justify-content:center;">
+  <div style="width:390px; background:#fff; border:1px solid #eef2f6; border-radius:10px; padding:36px;">
+    <!-- 原有登录表单 -->
+  </div>
+</div>`
+      }
+    };
+
+    // 切换主题核心函数
+    function switchTheme(themeName) {
+      currentTheme = themeName;
+
+      // 1. 更新顶部导航按钮高亮状态
+      const buttons = ['aurora', 'particles', 'dark', 'split', 'original'];
+      buttons.forEach(name => {
+        const btn = document.getElementById(`btn-${name}`);
+        if (name === themeName) {
+          btn.className = 'theme-btn flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all duration-200 bg-blue-600 text-white shadow-sm shadow-blue-600/30';
+        } else {
+          btn.className = 'theme-btn flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all duration-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100/80';
+        }
+      });
+
+      // 2. 更新提示胶囊文案
+      document.getElementById('scheme-tip-text').textContent = schemeMeta[themeName].tip;
+
+      // 3. 控制背景图层显隐
+      const layerAurora = document.getElementById('bg-layer-aurora');
+      const layerParticles = document.getElementById('bg-layer-particles');
+      const layerDark = document.getElementById('bg-layer-dark');
+      const darkSubToggle = document.getElementById('dark-card-subtoggle');
+
+      layerAurora.classList.add('opacity-0', 'hidden');
+      layerParticles.classList.add('opacity-0', 'hidden');
+      layerDark.classList.add('opacity-0', 'hidden');
+      darkSubToggle.classList.add('hidden');
+      darkSubToggle.classList.remove('flex');
+
+      if (themeName === 'aurora') {
+        layerAurora.classList.remove('hidden');
+        requestAnimationFrame(() => layerAurora.classList.remove('opacity-0'));
+      } else if (themeName === 'particles') {
+        layerParticles.classList.remove('hidden');
+        requestAnimationFrame(() => {
+          layerParticles.classList.remove('opacity-0');
+          resizeCanvas();
+        });
+      } else if (themeName === 'dark') {
+        layerDark.classList.remove('hidden');
+        darkSubToggle.classList.remove('hidden');
+        darkSubToggle.classList.add('flex');
+        requestAnimationFrame(() => layerDark.classList.remove('opacity-0'));
+      }
+
+      // 4. 控制方案四左右分栏与单卡片居中布局切换
+      const layoutContainer = document.getElementById('layout-container');
+      const splitLeftPanel = document.getElementById('split-left-panel');
+      const loginSectionWrapper = document.getElementById('login-section-wrapper');
+
+      if (themeName === 'split') {
+        layoutContainer.className = 'relative z-10 w-full min-h-screen flex flex-col lg:flex-row items-stretch justify-between p-0 transition-all duration-500';
+        splitLeftPanel.classList.remove('hidden');
+        splitLeftPanel.classList.add('flex');
+        loginSectionWrapper.className = 'w-full lg:w-[52%] xl:w-[54%] min-h-screen flex flex-col items-center justify-center px-6 py-24 bg-[#f8fafc] relative';
+        loginSectionWrapper.style.backgroundImage = 'radial-gradient(rgba(37, 99, 235, 0.07) 1px, transparent 1px)';
+        loginSectionWrapper.style.backgroundSize = '24px 24px';
+      } else {
+        layoutContainer.className = 'relative z-10 w-full min-h-screen flex flex-col items-center justify-center px-4 py-20 transition-all duration-500';
+        splitLeftPanel.classList.add('hidden');
+        splitLeftPanel.classList.remove('flex');
+        loginSectionWrapper.className = 'w-full flex flex-col items-center justify-center';
+        loginSectionWrapper.style.backgroundImage = 'none';
+      }
+
+      // 5. 应用卡片样式与深浅色文字适配
+      applyCardVisuals(themeName);
+    }
+
+    // 根据主题与子开关设置登录卡片的细节样式
+    function applyCardVisuals(themeName) {
+      const card = document.getElementById('aio-login-card');
+      const topAccent = document.getElementById('card-top-accent');
+      const brandTitle = document.getElementById('brand-title-text');
+      const heading = document.getElementById('login-heading');
+      const subheading = document.getElementById('login-subheading');
+      const labelUser = document.getElementById('label-username');
+      const labelPass = document.getElementById('label-password');
+      const labelRem = document.getElementById('label-remember');
+      const inputUser = document.getElementById('input-username');
+      const inputPass = document.getElementById('input-password');
+      const footerText = document.getElementById('footer-help-text');
+
+      // 默认浅色文字样式重置
+      const setLightCardText = () => {
+        brandTitle.className = 'text-[14px] font-semibold text-slate-800 tracking-tight';
+        heading.className = 'text-[22px] font-bold text-slate-900 tracking-tight leading-snug';
+        subheading.className = 'text-[12px] text-slate-400 mt-1';
+        labelUser.className = 'block text-[12px] font-medium text-slate-600 mb-1.5';
+        labelPass.className = 'block text-[12px] font-medium text-slate-600 mb-1.5';
+        labelRem.className = 'text-[12px] text-slate-500';
+        inputUser.className = 'w-full h-[38px] px-3.5 rounded-md bg-[#f1f5f9] text-[13px] text-slate-800 border border-transparent focus:bg-white focus:border-[#3b66b0] focus:ring-2 focus:ring-[#3b66b0]/15 outline-none transition-all';
+        inputPass.className = 'w-full h-[38px] pl-3.5 pr-10 rounded-md bg-white text-[13px] text-slate-800 border border-[#3b66b0] ring-2 ring-[#3b66b0]/10 focus:border-[#2563eb] focus:ring-2 focus:ring-blue-500/20 outline-none transition-all tracking-wider';
+      };
+
+      if (themeName === 'original') {
+        card.className = 'card-transition relative w-full max-w-[390px] rounded-xl p-8 sm:p-9 card-original overflow-hidden';
+        topAccent.classList.add('opacity-0');
+        setLightCardText();
+        footerText.className = 'mt-5 text-[12px] text-slate-400 text-center tracking-wide';
+      } else if (themeName === 'dark') {
+        topAccent.classList.remove('opacity-0');
+        footerText.className = 'mt-5 text-[12px] text-slate-400 text-center tracking-wide';
+
+        if (darkCardMode === 'glass') {
+          card.className = 'card-transition relative w-full max-w-[390px] rounded-xl p-8 sm:p-9 card-dark-glass overflow-hidden';
+          brandTitle.className = 'text-[14px] font-semibold text-slate-100 tracking-tight';
+          heading.className = 'text-[22px] font-bold text-white tracking-tight leading-snug';
+          subheading.className = 'text-[12px] text-slate-400 mt-1';
+          labelUser.className = 'block text-[12px] font-medium text-slate-300 mb-1.5';
+          labelPass.className = 'block text-[12px] font-medium text-slate-300 mb-1.5';
+          labelRem.className = 'text-[12px] text-slate-400';
+          inputUser.className = 'w-full h-[38px] px-3.5 rounded-md bg-slate-800/90 text-[13px] text-slate-100 border border-slate-700 focus:bg-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/25 outline-none transition-all';
+          inputPass.className = 'w-full h-[38px] pl-3.5 pr-10 rounded-md bg-slate-900/90 text-[13px] text-slate-100 border border-blue-500/80 ring-2 ring-blue-500/15 focus:border-blue-400 outline-none transition-all tracking-wider';
+        } else {
+          // 暗夜背景 + 高对比亮白卡片
+          card.className = 'card-transition relative w-full max-w-[390px] rounded-xl p-8 sm:p-9 card-dark-contrast-white overflow-hidden';
+          setLightCardText();
+        }
+      } else {
+        // 方案一、方案二、方案四
+        card.className = 'card-transition relative w-full max-w-[390px] rounded-xl p-8 sm:p-9 card-elevated-light overflow-hidden';
+        topAccent.classList.remove('opacity-0');
+        setLightCardText();
+        footerText.className = 'mt-5 text-[12px] text-slate-400 text-center tracking-wide';
+      }
+    }
+
+    // 方案三子开关：切换暗色毛玻璃或高对比白卡片
+    function setDarkCardStyle(mode) {
+      darkCardMode = mode;
+      const btnGlass = document.getElementById('subbtn-glass');
+      const btnWhite = document.getElementById('subbtn-white');
+      if (mode === 'glass') {
+        btnGlass.className = 'px-2.5 py-1 rounded-full font-medium bg-blue-600 text-white transition-all';
+        btnWhite.className = 'px-2.5 py-1 rounded-full font-medium text-slate-300 hover:text-white transition-all';
+      } else {
+        btnWhite.className = 'px-2.5 py-1 rounded-full font-medium bg-blue-600 text-white transition-all';
+        btnGlass.className = 'px-2.5 py-1 rounded-full font-medium text-slate-300 hover:text-white transition-all';
+      }
+      applyCardVisuals('dark');
+    }
+
+    // 密码明文/密文切换
+    function togglePasswordVisibility() {
+      const passInput = document.getElementById('input-password');
+      const iconOpen = document.getElementById('eye-icon-open');
+      const iconClosed = document.getElementById('eye-icon-closed');
+      if (passInput.type === 'password') {
+        passInput.type = 'text';
+        iconOpen.classList.add('hidden');
+        iconClosed.classList.remove('hidden');
+      } else {
+        passInput.type = 'password';
+        iconOpen.classList.remove('hidden');
+        iconClosed.classList.add('hidden');
+      }
+    }
+
+    // 模拟登录点击加载动效
+    function handleLoginSubmit(e) {
+      e.preventDefault();
+      const btn = document.getElementById('submit-btn');
+      const btnText = document.getElementById('submit-btn-text');
+      btn.disabled = true;
+      btnText.innerHTML = '正在验证身份...';
+      setTimeout(() => {
+        btnText.innerHTML = '✓ 登录成功，正在进入 AIO 控制台';
+        setTimeout(() => {
+          btn.disabled = false;
+          btnText.innerHTML = '登录';
+        }, 1400);
+      }, 650);
+    }
+
+    // 弹窗打开与一键复制代码逻辑
+    function openCodeModal() {
+      const modal = document.getElementById('code-modal');
+      const titleEl = document.getElementById('modal-scheme-title');
+      const codeEl = document.getElementById('modal-code-content');
+      titleEl.textContent = schemeMeta[currentTheme].title;
+      codeEl.textContent = schemeMeta[currentTheme].code;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeCodeModal() {
+      const modal = document.getElementById('code-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function copyCurrentCode() {
+      const codeText = schemeMeta[currentTheme].code;
+      const tempTextArea = document.createElement('textarea');
+      tempTextArea.value = codeText;
+      document.body.appendChild(tempTextArea);
+      tempTextArea.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempTextArea);
+
+      const copyLabel = document.getElementById('copy-btn-label');
+      copyLabel.textContent = '✓ 已复制到剪贴板！';
+      setTimeout(() => {
+        copyLabel.textContent = '一键复制代码';
+      }, 2000);
+    }
+
+    // =====================================================================
+    // 方案二：HTML5 Canvas 动态拓扑节点与实时数据包传输动画引擎
+    // =====================================================================
+    const canvas = document.getElementById('topology-canvas');
+    const ctx = canvas.getContext('2d');
+    let particles = [];
+    let packets = []; // 在节点连线上流动的数据光点
+    let mouse = { x: null, y: null, radius: 170 };
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      initParticles();
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('mousemove', (e) => {
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+    });
+    window.addEventListener('mouseout', () => {
+      mouse.x = null;
+      mouse.y = null;
+    });
+
+    function initParticles() {
+      particles = [];
+      packets = [];
+      const count = Math.min(58, Math.floor((canvas.width * canvas.height) / 24000));
+      for (let i = 0; i < count; i++) {
+        particles.push({
+          x: Math.random() * canvas.width,
+          y: Math.random() * canvas.height,
+          vx: (Math.random() - 0.5) * 0.45,
+          vy: (Math.random() - 0.5) * 0.45,
+          radius: Math.random() * 2 + 1.5,
+          isHub: Math.random() < 0.18 // 18% 概率作为数据中心核心大节点
+        });
+      }
+    }
+
+    function animateTopology() {
+      if (currentTheme === 'particles') {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // 更新并绘制所有拓扑节点
+        for (let i = 0; i < particles.length; i++) {
+          let p1 = particles[i];
+          p1.x += p1.vx;
+          p1.y += p1.vy;
+
+          if (p1.x < 0 || p1.x > canvas.width) p1.vx *= -1;
+          if (p1.y < 0 || p1.y > canvas.height) p1.vy *= -1;
+
+          // 鼠标微引力互动
+          if (mouse.x !== null && mouse.y !== null) {
+            let dx = mouse.x - p1.x;
+            let dy = mouse.y - p1.y;
+            let dist = Math.hypot(dx, dy);
+            if (dist < mouse.radius) {
+              ctx.beginPath();
+              ctx.moveTo(p1.x, p1.y);
+              ctx.lineTo(mouse.x, mouse.y);
+              ctx.strokeStyle = `rgba(37, 99, 235, ${0.18 * (1 - dist / mouse.radius)})`;
+              ctx.lineWidth = 1;
+              ctx.stroke();
+            }
+          }
+
+          // 绘制节点圆点
+          ctx.beginPath();
+          ctx.arc(p1.x, p1.y, p1.isHub ? p1.radius * 1.6 : p1.radius, 0, Math.PI * 2);
+          ctx.fillStyle = p1.isHub ? 'rgba(37, 99, 235, 0.55)' : 'rgba(59, 102, 176, 0.32)';
+          ctx.fill();
+
+          if (p1.isHub) {
+            ctx.beginPath();
+            ctx.arc(p1.x, p1.y, p1.radius * 3.2, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(59, 130, 246, 0.18)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+
+          // 节点之间连线
+          for (let j = i + 1; j < particles.length; j++) {
+            let p2 = particles[j];
+            let dist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+            const maxDist = 165;
+            if (dist < maxDist) {
+              let alpha = 0.16 * (1 - dist / maxDist);
+              ctx.beginPath();
+              ctx.moveTo(p1.x, p1.y);
+              ctx.lineTo(p2.x, p2.y);
+              ctx.strokeStyle = `rgba(59, 102, 176, ${alpha})`;
+              ctx.lineWidth = 1;
+              ctx.stroke();
+
+              // 随机生成在线条上传输的数据脉冲包
+              if (packets.length < 18 && Math.random() < 0.0008) {
+                packets.push({
+                  from: p1,
+                  to: p2,
+                  progress: 0,
+                  speed: 0.012 + Math.random() * 0.012
+                });
+              }
+            }
+          }
+        }
+
+        // 绘制正在连线上高速传输的数据脉冲光点
+        for (let k = packets.length - 1; k >= 0; k--) {
+          let pkt = packets[k];
+          pkt.progress += pkt.speed;
+          if (pkt.progress >= 1) {
+            packets.splice(k, 1);
+            continue;
+          }
+          let curX = pkt.from.x + (pkt.to.x - pkt.from.x) * pkt.progress;
+          let curY = pkt.from.y + (pkt.to.y - pkt.from.y) * pkt.progress;
+
+          ctx.beginPath();
+          ctx.arc(curX, curY, 2.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#2563eb';
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(curX, curY, 6, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(37, 99, 235, 0.22)';
+          ctx.fill();
+        }
+      }
+      requestAnimationFrame(animateTopology);
+    }
+
+    window.onload = function () {
+      resizeCanvas();
+      animateTopology();
+    };
+  </script>
+</body>
+</html>

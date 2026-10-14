@@ -421,6 +421,8 @@ export interface PurchaseFilters {
   dateTo?: string
   supplierId?: number | string
   stockStatus?: number | string
+  /** 审核状态（submit_status）。表格快选「待审核」传 1 */
+  submitStatus?: number | string
   payStatus?: number | string
   search?: string
   qtyDirection?: 'in' | 'out' | string

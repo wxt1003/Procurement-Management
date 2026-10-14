@@ -1,9 +1,9 @@
 import type { Ref } from 'vue'
 import { useConfirm } from 'primevue/useconfirm'
 import type { ToastMessageOptions } from 'primevue/toast'
-import { deletePurchaseRecord, updatePurchaseRecord } from '../../services/purchaseService'
+import { deletePurchaseRecord } from '../../services/purchaseService'
 import { errMsg } from '../../utils/errors'
-import type { PurchaseRecord, StockStatus } from '../../types'
+import type { PurchaseRecord } from '../../types'
 
 type Options = {
   selected: Ref<PurchaseRecord[]>
@@ -37,17 +37,6 @@ export function usePurchaseRecordActions({ selected, editingRecord, resetForm, l
     })
   }
 
-  async function cycleStockStatus(record: PurchaseRecord) {
-    let next: StockStatus
-    if (record.qty < 0) {
-      // 退货记录入库状态在「已入库」(1) 与「已退单」(2) 两个状态之间切换
-      next = record.stockStatus === 1 ? 2 : 1
-    } else {
-      next = ((record.stockStatus + 1) % 3) as StockStatus
-    }
-    await updatePurchaseRecord(record.id, { stockStatus: next })
-    await loadRecords()
-  }
-
-  return { removeRecord, cycleStockStatus }
+  // 入库状态不再能手工切换（2026-10-14）：只有审核过账一条路
+  return { removeRecord }
 }

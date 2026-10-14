@@ -13,6 +13,7 @@ import {
   isCostAdjusted,
   isCostAllocated,
   lineAmount,
+  returnCostOf,
   syncDraftCost,
   type InboundLineDraft,
 } from './inboundReview'
@@ -31,6 +32,8 @@ function line(patch: Partial<PendingInboundLine> = {}): PendingInboundLine {
     goodsSpecId: 0,
     allocatedUnitFee: null,
     freightAllocationId: 0,
+    isReturn: false,
+    batchCosts: null,
     ...patch,
   }
 }
@@ -160,6 +163,23 @@ assert.equal(edited.costPrice, '4.90', '手改过的单价保持不动')
 // 分摊作废（数量变了，后端不再给每单位分摊）：没手改过的回到默认单价
 assert.equal(syncDraftCost(line({ feeRate: 0.13 }), opened), true)
 assert.equal(opened.costPrice, '4.73')
+
+/* ── 调货退货行 ── */
+{
+  const ret = line({ isReturn: true, orderedQty: 20, remainingQty: 20 })
+  const draftOf = () => ({ ...createDraft(ret), costPrice: '' })
+  assert.equal(checkLine(ret, draftOf(), true).costError, false, '退货行不填单价，不算单价有误')
+  assert.equal(checkGroup([ret], draftOf, true).blocker, '', '从已有批次 A2 扣，可以审核')
+  const unknown = () => ({ ...createDraft(ret), batch: 'Z9' })
+  assert.match(checkGroup([ret], unknown, true).blocker, /库存里没有/, '退货不能扣库存里没有的批次')
+  const dto = buildApproveLines([ret], draftOf, true)[0]
+  assert.equal(dto.costPrice, undefined, '退货不传单价')
+  assert.equal(dto.location, undefined, '退货不传库位')
+  // 出库成本：所选批次的加权平均入库成本，没有就按进价
+  const costed = line({ isReturn: true, batchCosts: { A2: 5.12 } })
+  assert.deepEqual(returnCostOf(costed, createDraft(costed)), { cost: 5.12, fallback: false })
+  assert.deepEqual(returnCostOf(costed, { ...createDraft(costed), batch: '1' }), { cost: 4.6, fallback: true })
+}
 
 assert.deepEqual(describeQueueDay('2026-09-23', '2026-09-23'), { label: '今天 · 9月23日 周三', age: 0 })
 assert.deepEqual(describeQueueDay('2026-09-22', '2026-09-23'), { label: '昨天 · 9月22日 周二', age: 1 })

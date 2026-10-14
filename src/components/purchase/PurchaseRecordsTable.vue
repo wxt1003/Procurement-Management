@@ -3,8 +3,9 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Pagination from '../layout/Pagination.vue'
 import PurchaseDetailDrawer from './PurchaseDetailDrawer.vue'
 import {
-  formatPurchaseStockStatus,
+  formatPurchaseInboundStatus,
   formatPurchasePayStatus,
+  isPurchaseRecordReceived,
   isPurchaseRecordDeletable as isRecordDeletable,
   isPurchaseRecordEditable as isRecordEditable,
   purchaseRecordLockReason as recordLockReason,
@@ -13,7 +14,7 @@ import {
   formatSignedCurrency,
   type PurchaseFilterState,
 } from '../../domain/purchasePresentation'
-import type { PurchaseRecord, QtyDirection, StockStatus } from '../../types'
+import type { PurchaseRecord, QtyDirection } from '../../types'
 import type { ConversionDisplay, ConvertibleRow } from '../../domain/specConversion'
 import { useColorLabel } from '../../composables/useColorLabel'
 
@@ -127,39 +128,33 @@ const optionalColumnLabels: Record<OptionalColumn, string> = {
 }
 
 /**
- * 入库审核流的状态呈现。1待审核 2已入库 3已驳回 9历史冻结。
- *
- * **没有「提交」这一步**：录入后就自动是待审核。直发型的 0 只会出现在退款行
- * （数量不为正，走采购退货，不入库）。
- *
- * 9 是进销存上线前的存量记录：不进审核流、不产生库存流水，
- * 状态仍按老规矩手工流转（它们的 stockStatus 本来就是人工点出来的）。
+ * 入库状态只有两个（2026-10-14 用户定）：**待审核 / 已入库**（退货行说「已退货」），按审核状态判断，
+ * 见 formatPurchaseInboundStatus。进销存上线前的历史记录（9）算已入库，原来的「未入库 / 已打单」不再区分；
+ * 也不能再手工点着切换——入库只有审核过账一条路。
  */
-const SUBMIT_LABEL: Record<number, string> = {
-  0: '不入库', 1: '待审核', 2: '已入库', 3: '已驳回', 9: '历史',
-}
-const SUBMIT_TONE: Record<number, string> = {
-  0: 'pending', 1: 'processing', 2: 'complete', 3: 'danger', 9: 'pending',
-}
-const SUBMIT_HINT: Record<number, string> = {
-  0: '退款行走采购退货，不进入库流程',
-  1: '已在「采购入库 › 待审核」里，等持「审核采购入库」权限的人核对实收量后过账',
-  2: '已过账，库存已增加。数量、编号、色号、供应商不能再改，也不能删除',
-  3: '已被驳回。改一下编号、色号、数量等关键信息后会自动回到待审核',
-  9: '进销存上线前的历史记录',
+function inboundHint(r: PurchaseRecord) {
+  if (r.submitStatus === 9) return '进销存上线前的历史记录'
+  if (isPurchaseRecordReceived(r)) {
+    return r.qty < 0
+      ? '已过账，库存已扣减。数量、编号、色号、供应商不能再改，也不能删除'
+      : '已过账，库存已增加。数量、编号、色号、供应商不能再改，也不能删除'
+  }
+  return r.qty < 0
+    ? '在「采购入库 › 待审核」里，审核后从库存扣减、生成采购退货单。不审核的话货退了库存却没减'
+    : '在「采购入库 › 待审核」里，等持「审核采购入库」权限的人核对实收量后过账'
 }
 
 const emit = defineEmits<{
   'update:selected': [value: PurchaseRecord[]]
   rowContextmenu: [row: PurchaseRecord, event: MouseEvent]
-  cycleStock: [row: PurchaseRecord]
   /** 事件对象要一路传上去：登记付款是个锚在这个胶囊上的浮层，不带锚点就没法定位 */
   cyclePay: [row: PurchaseRecord, event: MouseEvent]
   edit: [row: PurchaseRecord]
   remove: [row: PurchaseRecord]
   page: [value: number]
   pageSize: [value: number]
-  filterStock: [value: StockStatus | null]
+  /** 快选：按审核状态筛，1 待审核，2 已入库 */
+  filterInbound: [value: 1 | 2 | null]
   filterPay: [value: 0 | 1 | null]
   filterQtyDirection: [value: QtyDirection | null]
   copySelected: []
@@ -227,19 +222,14 @@ function handleDocumentClick() {
 onMounted(() => document.addEventListener('click', handleDocumentClick))
 onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick))
 
-const inStockCount = computed(() => props.records.filter(r => r.stockStatus === 1).length)
-const unstockedCount = computed(() => props.records.filter(r => r.stockStatus === 0).length)
-const invoicedCount = computed(() => props.records.filter(r => r.stockStatus === 2).length)
+const receivedCount = computed(() => props.records.filter(isPurchaseRecordReceived).length)
+const pendingCount = computed(() => props.records.length - receivedCount.value)
 
 const paidCount = computed(() => props.records.filter(r => r.payStatus === 1).length)
 const unpaidCount = computed(() => props.records.filter(r => r.payStatus === 0).length)
 
 const purchaseCount = computed(() => props.records.filter(r => r.qty > 0).length)
 const returnCount = computed(() => props.records.filter(r => r.qty < 0).length)
-
-function getStockLabel(r: PurchaseRecord) {
-  return formatPurchaseStockStatus(r.stockStatus, r.qty)
-}
 
 function getPayLabel(r: PurchaseRecord) {
   return formatPurchasePayStatus(r.payStatus, r.qty)
@@ -371,12 +361,13 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
         <div class="fb-toolbar-divider"></div>
 
         <!-- ② 入库状态分段快选块 -->
+        <!-- 入库状态只有「待审核 / 已入库」两个（2026-10-14），按审核状态筛；退货行的「已入库」叫「已退货」 -->
         <div class="fb-segment-group fb-segment-group--stock" title="快速筛选入库状态">
           <button
             type="button"
             class="fb-segment-btn"
-            :class="{ active: filters?.stockStatus == null }"
-            @click="emit('filterStock', null)"
+            :class="{ active: filters?.submitStatus == null }"
+            @click="emit('filterInbound', null)"
           >
             <span>全部</span>
             <span class="fb-segment-badge">{{ records.length }}</span>
@@ -384,52 +375,25 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
           <button
             type="button"
             class="fb-segment-btn"
-            :class="{ active: filters?.stockStatus === 1 }"
-            @click="emit('filterStock', 1)"
+            :class="{ active: filters?.submitStatus === 1 }"
+            title="在「采购入库 › 待审核」里等人过账的记录"
+            @click="emit('filterInbound', 1)"
           >
-            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-success-fg, #0E700E)"></span>
-            <span>已入库</span>
-            <span class="fb-segment-badge">{{ inStockCount }}</span>
+            <span class="stock-dot stock-dot--amber"></span>
+            <span>待审核</span>
+            <span class="fb-segment-badge">{{ pendingCount }}</span>
           </button>
-
-          <!-- 退货状态下仅展示：已入库、已退单 -->
-          <template v-if="filters?.qtyDirection === 'out'">
-            <button
-              type="button"
-              class="fb-segment-btn"
-              :class="{ active: filters?.stockStatus === 2 }"
-              @click="emit('filterStock', 2)"
-            >
-              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-brand, #0F6CBD)"></span>
-              <span>已退单</span>
-              <span class="fb-segment-badge">{{ invoicedCount }}</span>
-            </button>
-          </template>
-
-          <!-- 进货或全部状态下展示：未入库、已打单 -->
-          <template v-else>
-            <button
-              type="button"
-              class="fb-segment-btn"
-              :class="{ active: filters?.stockStatus === 0 }"
-              @click="emit('filterStock', 0)"
-            >
-              <span class="stock-dot stock-dot--amber"></span>
-              <span class="stock-dot stock-dot--green"></span>
-              <span>未入库</span>
-              <span class="fb-segment-badge">{{ unstockedCount }}</span>
-            </button>
-            <button
-              type="button"
-              class="fb-segment-btn"
-              :class="{ active: filters?.stockStatus === 2 }"
-              @click="emit('filterStock', 2)"
-            >
-              <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--fui-brand, #0F6CBD)"></span>
-              <span>已打单</span>
-              <span class="fb-segment-badge">{{ invoicedCount }}</span>
-            </button>
-          </template>
+          <button
+            type="button"
+            class="fb-segment-btn"
+            :class="{ active: filters?.submitStatus === 2 }"
+            title="已审核过账的记录，含进销存上线前的历史记录"
+            @click="emit('filterInbound', 2)"
+          >
+            <span class="stock-dot stock-dot--green"></span>
+            <span>{{ filters?.qtyDirection === 'out' ? '已退货' : '已入库' }}</span>
+            <span class="fb-segment-badge">{{ receivedCount }}</span>
+          </button>
         </div>
 
         <div class="fb-toolbar-divider"></div>
@@ -752,36 +716,13 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
               </div>
             </td>
 
-            <!-- 入库状态。
-                 进销存上线后**不再允许手工点击流转**：入库是审核过账的结果，
-                 手点一下就把状态改了，库存却没动，账实立刻分家。
-                 历史冻结记录（submitStatus = 9）保留原来的手工流转，
-                 它们不进审核流、也不产生库存流水。 -->
+            <!-- 入库状态：只有待审核 / 已入库（退货叫已退货），只看不点——入库只有审核过账一条路 -->
             <td style="text-align: center">
-              <button
-                v-if="r.submitStatus === 9"
-                type="button"
-                class="fb-status-pill status-action"
-                :class="[
-                  r.qty < 0
-                    ? (r.stockStatus === 1 ? 'complete' : 'processing')
-                    : (r.stockStatus === 1 ? 'complete' : (r.stockStatus === 2 ? 'processing' : 'pending dual-dot'))
-                ]"
-                title="进销存上线前的历史记录，状态仍可手工流转"
-                @click.stop="emit('cycleStock', r)"
-              >
-                <template v-if="r.qty >= 0 && r.stockStatus === 0">
-                  <span class="stock-dot stock-dot--amber"></span>
-                  <span class="stock-dot stock-dot--green"></span>
-                </template>
-                <span>{{ getStockLabel(r) }}</span>
-              </button>
               <span
-                v-else
                 class="fb-status-pill"
-                :class="SUBMIT_TONE[r.submitStatus] ?? 'pending'"
-                :title="SUBMIT_HINT[r.submitStatus] ?? ''"
-              >{{ SUBMIT_LABEL[r.submitStatus] ?? '草稿' }}</span>
+                :class="isPurchaseRecordReceived(r) ? 'complete' : 'processing'"
+                :title="inboundHint(r)"
+              >{{ formatPurchaseInboundStatus(r) }}</span>
             </td>
 
             <!-- Payment Status (Soft Badge) -->
@@ -908,10 +849,6 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
       :copy-purchase-cell="copyPurchaseCell"
       @update:visible="value => { if (!value) closeDetails() }"
       @close="closeDetails"
-      @edit="r => { emit('edit', r); closeDetails() }"
-      @cycle-pay="(r, event) => { emit('cyclePay', r, event) }"
-      @cycle-stock="r => { emit('cycleStock', r) }"
-      @remove="r => { emit('remove', r); closeDetails() }"
     />
 
     <!-- Unified Bottom Bar: Summary on Left + Pagination on Right -->

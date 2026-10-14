@@ -151,7 +151,7 @@ onMounted(load)
 </script>
 
 <template>
-  <section class="settings-section narrow-card">
+  <section class="settings-section">
     <div class="section-header">
       <div class="section-icon"><FluentIcon :name="icon" :size="20" /></div>
       <div class="section-info">

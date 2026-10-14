@@ -20,6 +20,10 @@
  * 实测 503 条直发记录分成 341 组、分布在 71 天里，其中 73% 的组只有 1 行。
  * 逐单打开审核对这种分布是浪费，主路径是「扫一眼 → 整组通过」。
  *
+ * **调货记录的退货行**（数量为负，2026-10-14 用户定）也进这个队列：同一天同一供应商的退货单独成一张卡片，
+ * 审核时从选定的已有批次扣库存（PURCHASE_RETURN_OUT），生成一张采购退货单（CGTHD，不引用原入库单，
+ * 原因「调货退货」）。以前退货行不进审核流，货退回去了库存没减，成了幽灵库存。
+ *
  * 依赖方向：goods ← purchase ← stock ← stockInbound。
  */
 import {
@@ -59,6 +63,7 @@ import {
   setBatchLocation,
   warehouseNameOf,
 } from './stock'
+import { getBatchAverageCostCents } from './salesCost'
 import { resolveStorageLocation } from './storageLocation'
 import { displayColorCode } from './stockAlertRules'
 
@@ -109,6 +114,13 @@ export interface PendingInboundLine {
   allocatedUnitFee: number | null
   /** 上面那条分摊记录的 id，没有为 0 */
   freightAllocationId: number
+  /** 调货记录的退货行（数量为负）：审核 = 从库存扣减。数量字段都是正数（要退多少） */
+  isReturn: boolean
+  /**
+   * 退货行：各批次的出库成本单价（元）= 批次加权平均入库成本，按色号查；没有带成本入库的批次不在里面
+   * （审核时按进价出库）。进货行和无成本权限时为 null
+   */
+  batchCosts: Record<string, number> | null
 }
 
 export interface PendingInboundGroup {
@@ -119,6 +131,8 @@ export interface PendingInboundGroup {
   supplierName: string
   lineCount: number
   totalQty: number
+  /** 退货卡片：同一天同一供应商的退货行单独一组，审核生成采购退货单 */
+  isReturn: boolean
   lines: PendingInboundLine[]
 }
 
@@ -180,7 +194,9 @@ export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters 
   for (const row of rows) {
     const date = String(row.date ?? '')
     const supplierId = Number(row.supplier_id ?? 0)
-    const key = `${date}|${supplierId}`
+    // 退货和进货分两张卡片：一次审核只生成一张单，入库单和退货单不能混
+    const isReturn = inboundCapOf(row).isReturn
+    const key = `${date}|${supplierId}${isReturn ? '|return' : ''}`
     let group = groups.get(key)
     if (!group) {
       group = {
@@ -190,12 +206,22 @@ export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters 
         supplierName: String(row.supplier_name ?? ''),
         lineCount: 0,
         totalQty: 0,
+        isReturn,
         lines: [],
       }
       groups.set(key, group)
     }
     const line = rowToPendingLine(row, batches.get(Number(row.goods_id ?? 0)) ?? [])
-    group.lines.push(maskCostFields(line, allowCost, ['price', 'feeRate', 'allocatedUnitFee']))
+    // 退货行的出库成本：审核时按所选批次的加权平均入库成本出库（口径同 approveInbound），先算好给界面显示
+    if (line.isReturn && line.goodsId > 0) {
+      const costs: Record<string, number> = {}
+      for (const batch of line.batches) {
+        const average = getBatchAverageCostCents(db, line.goodsId, batch.colorCode)
+        if (average != null) costs[batch.colorCode] = roundMoney(average / 100)
+      }
+      line.batchCosts = costs
+    }
+    group.lines.push(maskCostFields(line, allowCost, ['price', 'feeRate', 'allocatedUnitFee', 'batchCosts']))
     group.lineCount += 1
     group.totalQty = roundQty(group.totalQty + line.remainingQty)
   }
@@ -227,7 +253,8 @@ export function getPendingInboundStats(db: AppDatabase, warehouseId?: number): P
       COALESCE(SUM(CASE WHEN submit_status = ?
         -- 备货型只有提到手的货才能入库，上限是已提货量而不是开单量；
         -- 已结清的短收量不会再入库，要扣掉（口径同 inboundCapOf）
-        THEN MAX(0, (CASE WHEN order_id IS NULL THEN qty ELSE picked_qty END) - received_qty - short_qty)
+        -- 调货记录的退货行数量为负，按绝对值算
+        THEN MAX(0, (CASE WHEN order_id IS NULL THEN ABS(qty) ELSE picked_qty END) - received_qty - short_qty)
         ELSE 0 END), 0) AS pendingQty,
       COALESCE(SUM(CASE WHEN submit_status = ? AND order_id IS NOT NULL AND picked_qty < qty
         THEN 1 ELSE 0 END), 0) AS awaitingPickupLines,
@@ -364,6 +391,8 @@ export function approveInbound(
       remark: string
     }
     const prepared: Prepared[] = []
+    /** 这一批是退货（调货记录的负数行）还是入库；两种不能混在一次审核里 */
+    let isReturn: boolean | null = null
     let supplierId = 0
     let supplierName = ''
     let date = ''
@@ -388,22 +417,25 @@ export function approveInbound(
       if (status === SUBMIT_STATUS.LEGACY) throw createValidationError(`编号 ${code} 是历史冻结记录，不进入库流程`)
       if (status !== SUBMIT_STATUS.PENDING) throw createValidationError(`编号 ${code} 当前没有可入库的数量`)
 
-      // 应入量：直发型是开单量，备货型是「已提货 − 已入库」（见 inboundCapOf）
+      // 应入量：直发型是开单量，备货型是「已提货 − 已入库」（见 inboundCapOf）；退货行是要退出去的量
       const cap = inboundCapOf(record)
+      if (isReturn == null) isReturn = cap.isReturn
+      else if (isReturn !== cap.isReturn) throw createValidationError('退货和进货要分开审核')
       const orderedQty = cap.remaining
-      const capLabel = cap.isStocking ? '本次可入库量' : '开单量'
+      const capLabel = cap.isReturn ? '退货量' : cap.isStocking ? '本次可入库量' : '开单量'
+      const actLabel = cap.isReturn ? '实退' : '实收'
       const receivedQty = roundQty(readNumber(line?.receivedQty))
-      if (!(receivedQty > 0)) throw createValidationError(`编号 ${code} 的实收数量必须大于 0`)
+      if (!(receivedQty > 0)) throw createValidationError(`编号 ${code} 的${actLabel}数量必须大于 0`)
       if (!(orderedQty > 0)) {
         throw createValidationError(`编号 ${code} 没有可入库的数量，请先登记提货`)
       }
       if (receivedQty > orderedQty) {
-        throw createValidationError(`编号 ${code} 实收 ${receivedQty} 超过${capLabel} ${orderedQty}`)
+        throw createValidationError(`编号 ${code} ${actLabel} ${receivedQty} 超过${capLabel} ${orderedQty}`)
       }
       const diffReason = String(line?.diffReason ?? '').trim()
       if (receivedQty !== orderedQty && !diffReason) {
         throw createValidationError(
-          `编号 ${code} 实收 ${receivedQty} 与${capLabel} ${orderedQty} 不符，必须填写差异原因`,
+          `编号 ${code} ${actLabel} ${receivedQty} 与${capLabel} ${orderedQty} 不符，必须填写差异原因`,
         )
       }
 
@@ -418,6 +450,32 @@ export function approveInbound(
         throw createValidationError('一次只能过账同一天、同一供应商的明细')
       }
 
+      const goodsId = Number(record.goods_id ?? 0)
+      const colorCode = resolveBatchColorCode(db, goodsId, warehouseId, line?.colorCode ?? record.color_code)
+
+      if (cap.isReturn) {
+        // 退货只能从库存里已有的批次扣：扣一个不存在的批次只会凭空造出一个负数格子
+        const batches = goodsId > 0 ? getBatchesByGoods(db, [goodsId], warehouseId).get(goodsId) ?? [] : []
+        if (goodsId > 0 && !batches.some(batch => batch.colorCode === colorCode)) {
+          throw createValidationError(
+            `编号 ${code} 在「${warehouseNameOf(db, warehouseId)}」没有批次「${displayColorCode(db, colorCode)}」，退货要从已有的批次里扣`,
+          )
+        }
+        // 出库按这批货的加权平均入库成本（同销售出库），没有就按进价；界面上传的单价不认
+        const average = goodsId > 0 ? getBatchAverageCostCents(db, goodsId, colorCode) : null
+        prepared.push({
+          record,
+          receivedQty,
+          orderedQty,
+          colorCode,
+          costPrice: average == null ? roundMoney(Number(record.price ?? 0)) : roundMoney(average / 100),
+          location: '',
+          diffReason,
+          remark: String(line?.remark ?? '').trim(),
+        })
+        continue
+      }
+
       // 入库成本：没传就按进价 + 上车费。按分取整——库存流水的成本就是整数分
       const defaultCost = Number(record.price ?? 0) + Number(record.fee_rate ?? 0)
       const rawCost = line?.costPrice
@@ -428,11 +486,8 @@ export function approveInbound(
         throw createValidationError(`编号 ${code} 的入库单价无效`)
       }
 
-      const colorCode = resolveBatchColorCode(
-        db, Number(record.goods_id ?? 0), warehouseId, line?.colorCode ?? record.color_code,
-      )
       // 禁用的批次不再进货：撞上了拒绝，免得货并进一个「不会再来」的批次。界面上已经拦了，这里兜底
-      if (isBatchDisabled(db, Number(record.goods_id ?? 0), colorCode, warehouseId)) {
+      if (isBatchDisabled(db, goodsId, colorCode, warehouseId)) {
         throw createValidationError(
           `编号 ${code} 的批次「${displayColorCode(db, colorCode)}」已禁用：先到库存台账启用，或改成别的批次`,
         )
@@ -453,15 +508,18 @@ export function approveInbound(
     }
 
     const now = nowLocal()
-    const orderNo = buildInboundNo(db, date)
+    // 退货行生成采购退货单（CGTHD），不引用原入库单（调货记录本来就没有），原因固定写「调货退货」
+    const returning = isReturn === true
+    const orderNo = buildInboundNo(db, date, returning ? 'CGTHD' : 'RKD')
     const orderResult = db.prepare(`
       INSERT INTO stock_inbound_orders
-        (order_no, date, supplier_id, supplier_name, warehouse_id,
+        (order_no, date, doc_type, reason, supplier_id, supplier_name, warehouse_id,
          submitted_by, approved_by, approved_at, remark, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       // submitted_by 已经没有「提交」这回事了，列保留给历史单据，新单写 0
-      orderNo, date, supplierId, supplierName, warehouseId,
+      orderNo, date, returning ? 'RETURN' : 'IN', returning ? DIRECT_RETURN_REASON : '',
+      supplierId, supplierName, warehouseId,
       0, approver, now,
       String(input?.remark ?? '').trim(), now,
     )
@@ -475,7 +533,7 @@ export function approveInbound(
     `)
     const updateRecord = db.prepare(`
       UPDATE purchase_records
-      SET received_qty = ?, short_qty = ?, submit_status = ?, stock_status = 1, color_code = ?
+      SET received_qty = ?, short_qty = ?, submit_status = ?, stock_status = ?, color_code = ?
       WHERE id = ?
     `)
 
@@ -493,12 +551,30 @@ export function approveInbound(
         item.location, item.diffReason, item.remark,
       )
       const itemId = Number(itemResult.lastInsertRowid)
-      // 这批货算过费用分摊的，把分摊记录标成已入库、记下实际入库单价
-      linkFreightAllocation(db, recordId, orderId, item.costPrice)
+      // 这批货算过费用分摊的，把分摊记录标成已入库、记下实际入库单价（退货不分摊运费）
+      if (!returning) linkFreightAllocation(db, recordId, orderId, item.costPrice)
 
       // goods_id = 0 的历史行（手填编号没挂档案）不产生库存流水——
       // 库存必须挂在真实商品上，否则台账里会冒出一个无主的格子
-      if (goodsId > 0) {
+      if (goodsId > 0 && returning) {
+        postStockMovement(db, {
+          date,
+          type: 'PURCHASE_RETURN_OUT',
+          goodsId,
+          code: record.code,
+          spec: record.spec,
+          colorCode: item.colorCode,
+          unit: record.unit,
+          warehouseId,
+          // 退回给供应商 = 出库，为负；负库存按全局策略处理（postStockMovement 里拦）
+          qty: -item.receivedQty,
+          costCents: Math.round(item.costPrice * 100),
+          sourceType: STOCK_INBOUND_SOURCE_TYPE,
+          sourceLineId: itemId,
+          operatorId: approver,
+          remark: item.diffReason || DIRECT_RETURN_REASON,
+        })
+      } else if (goodsId > 0) {
         postStockMovement(db, {
           date,
           type: 'PURCHASE_IN',
@@ -542,15 +618,17 @@ export function approveInbound(
         newReceived,
         newShort,
         done ? SUBMIT_STATUS.RECEIVED : SUBMIT_STATUS.DRAFT,
+        // 退货行的入库状态 2 =「已退单」（录入时默认 1，表示货还没退出去）
+        returning ? 2 : 1,
         item.colorCode,
         recordId,
       )
     }
 
-    const diffLines = prepared.filter(item => item.receivedQty !== roundQty(Number(item.record.qty ?? 0))).length
+    const diffLines = prepared.filter(item => item.receivedQty !== Math.abs(roundQty(Number(item.record.qty ?? 0)))).length
     writeLog(
       db,
-      `入库过账：<strong>${escapeHtml(orderNo)}</strong>（${escapeHtml(supplierName)}）`
+      `${returning ? '调货退货过账' : '入库过账'}：<strong>${escapeHtml(orderNo)}</strong>（${escapeHtml(supplierName)}）`
       + `${prepared.length} 行${diffLines > 0 ? `，其中 ${diffLines} 行有差异` : ''}`,
       'purchase',
     )
@@ -725,10 +803,13 @@ export function getInboundOrder(db: AppDatabase, id: number): StockInboundOrder 
 
 /* ── 内部 ─────────────────────────────────────────────────── */
 
-/** RKD-YYYYMMDD-NNNN，按单据日期而不是当天，方便和进货记录对得上 */
-function buildInboundNo(db: AppDatabase, date: string) {
+/** 调货记录退货生成的采购退货单的原因 */
+const DIRECT_RETURN_REASON = '调货退货'
+
+/** RKD-YYYYMMDD-NNNN（调货退货是 CGTHD-…），按单据日期而不是当天，方便和进货记录对得上 */
+function buildInboundNo(db: AppDatabase, date: string, kind: 'RKD' | 'CGTHD' = 'RKD') {
   const datePart = (date || nowLocal().slice(0, 10)).replace(/-/g, '')
-  const prefix = `RKD-${datePart}-`
+  const prefix = `${kind}-${datePart}-`
   const last = db.prepare(
     'SELECT order_no FROM stock_inbound_orders WHERE order_no LIKE ? ORDER BY order_no DESC LIMIT 1',
   ).get(`${prefix}%`) as { order_no?: string } | undefined
@@ -739,7 +820,7 @@ function buildInboundNo(db: AppDatabase, date: string) {
     const candidate = prefix + String(seq).padStart(4, '0')
     if (!exists.get(candidate)) return candidate
   }
-  throw createValidationError('当日入库单号已用尽')
+  throw createValidationError(kind === 'RKD' ? '当日入库单号已用尽' : '当日采购退货单号已用尽')
 }
 
 function readBoolean(value: unknown): boolean {
@@ -757,7 +838,8 @@ function roundMoney(value: number): number {
 }
 
 function rowToPendingLine(row: Record<string, unknown>, batches: StockBatch[]): PendingInboundLine {
-  const orderedQty = roundQty(Number(row.qty ?? 0))
+  // 退货行数量为负，队列里一律显示要退多少（正数）
+  const orderedQty = Math.abs(roundQty(Number(row.qty ?? 0)))
   const cap = inboundCapOf(row)
   const receivedQty = cap.received
   return {
@@ -787,6 +869,8 @@ function rowToPendingLine(row: Record<string, unknown>, batches: StockBatch[]): 
       ? Number(row.fa_unit_fee_cents ?? 0) / 100
       : null,
     freightAllocationId: Number(row.fa_allocation_id ?? 0),
+    isReturn: cap.isReturn,
+    batchCosts: null,
   }
 }
 

@@ -128,11 +128,18 @@ try {
     '直发型录入后有可入库量，应直接进入待审核，不需要人点提交',
   )
   assert.ok(inQueue(database, r1.id), '新录入的记录应立刻出现在待入库队列')
+  // 调货记录表格的快选「待审核」按审核状态筛（这时 stock_status 还是 0）
+  assert.ok(getPurchases(database, { submitStatus: 1 }).rows.some(row => row.id === r1.id), '快选「待审核」能筛出它')
+  assert.ok(!getPurchases(database, { submitStatus: 2 }).rows.some(row => row.id === r1.id))
 
-  // 退款行（数量不为正）走采购退货，不进入库队列
+  // 调货记录的退货行（数量为负）也进队列，单独一张退货卡片（2026-10-14，审核流程见第 20 节）。
+  // 这里只看进没进队列，看完删掉，免得影响后面按组数、件数的断言
   const refund = mkRecord({ qty: -20 })
-  assert.equal(recordById(database, refund.id).submitStatus, SUBMIT_STATUS.DRAFT)
-  assert.ok(!inQueue(database, refund.id), '退款行不该进入库队列')
+  assert.equal(recordById(database, refund.id).submitStatus, SUBMIT_STATUS.PENDING, '退货行录入后也进待审核')
+  const refundGroup = getPendingInbound(database).find(g => g.lines.some(l => l.recordId === refund.id))
+  assert.ok(refundGroup?.isReturn && refundGroup.key.endsWith('|return'), '退货行单独一组，不和同车进货混')
+  assert.equal(refundGroup.lines[0].remainingQty, 20, '队列里退货量显示正数')
+  deletePurchase(database, refund.id)
 
   // 历史冻结的记录不会因为被改动就混进队列
   const legacy = mkRecord({ date: '2026-01-05' })
@@ -140,6 +147,9 @@ try {
     .run(SUBMIT_STATUS.LEGACY, legacy.id)
   updatePurchase(database, legacy.id, { qty: 90 })
   assert.equal(recordById(database, legacy.id).submitStatus, SUBMIT_STATUS.LEGACY, '改动历史记录不该让它进队列')
+  // 调货记录只留两个状态：历史记录算「已入库」，不算「待审核」
+  assert.ok(getPurchases(database, { submitStatus: 2 }).rows.some(row => row.id === legacy.id), '历史记录算已入库')
+  assert.ok(!getPurchases(database, { submitStatus: 1 }).rows.some(row => row.id === legacy.id))
 
   /* ── 2. 待审队列按「日期 × 供应商」分组 ─────────────────── */
   const r2 = mkRecord({ goodsId: tileB.id, code: tileB.code, qty: 50 })
@@ -702,6 +712,57 @@ try {
   ).run().lastInsertRowid)
   assert.equal(updateWarehouse(database, spareId, { isActive: false }).isActive, false, '空的多余仓库可以停用')
   expectError(() => updateWarehouse(database, spareId, { isActive: true }), '停用的仓库不能再启用')
+
+  /* ── 20. 调货记录退货（数量为负）：审核后扣库存，不然是幽灵库存（2026-10-14）──── */
+  const retGoods = createGoods(database, { code: 'R2010', brand: '测试', spec: '600*600', unit: '片', price: 5 })
+  const retDate = '2026-10-14'
+  const mkRet = (over: Record<string, unknown>) => createPurchase(database, {
+    date: retDate, goodsId: retGoods.id, code: retGoods.code, spec: retGoods.spec, unit: '片',
+    supplierId: 9, supplierName: '退货测试', price: 5, colorCode: 'A1', ...over,
+  })
+  const retIn = mkRet({ qty: 30 })
+  approveInbound(database, { warehouseId, lines: [{ recordId: retIn.id, receivedQty: 30, colorCode: 'A1', costPrice: 5.5 }] }, bob.id)
+  assert.equal(getStockBalanceQty(database, retGoods.id, 'A1', warehouseId), 30)
+
+  const retOut = mkRet({ qty: -12 })
+  const retMore = mkRet({ qty: 5 })
+  const retLine = getPendingInbound(database).flatMap(g => g.lines).find(l => l.recordId === retOut.id)
+  assert.ok(retLine?.isReturn, '退货行带 isReturn')
+  assert.equal(retLine.batchCosts?.A1, 5.5, '队列里给出各批次的出库成本（批次加权平均入库成本）')
+  expectError(
+    () => approveInbound(database, { warehouseId, lines: [{ recordId: retOut.id, receivedQty: 12 }, { recordId: retMore.id, receivedQty: 5 }] }, bob.id),
+    '分开审核',
+  )
+  expectError(
+    () => approveInbound(database, { warehouseId, lines: [{ recordId: retOut.id, receivedQty: 12, colorCode: 'Z9' }] }, bob.id),
+    '退货要从已有的批次里扣',
+  )
+  expectError(
+    () => approveInbound(database, { warehouseId, lines: [{ recordId: retOut.id, receivedQty: 13, colorCode: 'A1' }] }, bob.id),
+    '超过退货量',
+  )
+
+  const retOrder = approveInbound(database, { warehouseId, lines: [{ recordId: retOut.id, receivedQty: 12, colorCode: 'A1' }] }, bob.id)
+  assert.equal(retOrder.docType, 'RETURN', '生成采购退货单')
+  assert.match(retOrder.orderNo, /^CGTHD-20261014-/)
+  assert.equal(retOrder.reason, '调货退货')
+  assert.equal(retOrder.sourceOrderId, 0, '调货退货不引用原入库单')
+  assert.equal(retOrder.items?.[0].costPrice, 5.5, '出库成本按批次加权平均入库成本，不按进价')
+  assert.equal(getStockBalanceQty(database, retGoods.id, 'A1', warehouseId), 18, '审核后库存扣掉退货量')
+  assert.deepEqual(auditStockBalanceConsistency(database), [], '退货过账后结存仍等于流水合计')
+
+  const retAfter = recordById(database, retOut.id)
+  assert.equal(retAfter.submitStatus, SUBMIT_STATUS.RECEIVED)
+  assert.equal(retAfter.receivedQty, 12, '已退出去的量记正数')
+  assert.equal(retAfter.stockStatus, 2, '退货行审核后是「已退单」')
+  assert.ok(!inQueue(database, retOut.id), '审核过的退货行离开队列')
+  expectError(() => deletePurchase(database, retOut.id), '已入库')
+  expectError(() => approveInbound(database, { warehouseId, lines: [{ recordId: retOut.id, receivedQty: 12, colorCode: 'A1' }] }, bob.id), '不能重复过账')
+  assert.ok(
+    (getInboundOrders(database, { docType: 'RETURN' }) as Array<{ id: number; hasDirectRecords: boolean }>)
+      .some(row => row.id === retOrder.id && row.hasDirectRecords),
+    '退货单出现在采购退货列表，来源是调货记录',
+  )
 
   console.log('M2 采购入库审核流测试通过')
 } finally {

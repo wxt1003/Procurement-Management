@@ -27,9 +27,10 @@
 import { computed, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
+import Select from 'primevue/select'
 import FreightAllocationHistory from './FreightAllocationHistory.vue'
 import { useSpecProfiles } from '../../composables/useSpecProfiles'
-import { resolveSpecProfile } from '../../domain/specProfile'
+import { formatSpecConversion, resolveSpecProfile } from '../../domain/specProfile'
 import { weightOf } from '../../domain/specConversion'
 import {
   FREIGHT_BASIS_LABELS,
@@ -123,19 +124,24 @@ function reset() {
 }
 
 /* ── 件数、重量：按规格换算算，没有换算的按数量当件数 ── */
-interface Metrics { boxes: number; boxUnit: string; converted: boolean; systemKg: number | null }
+interface Metrics {
+  boxes: number; boxUnit: string; converted: boolean; systemKg: number | null
+  /** 换算规则 `7片/箱 · 28kg/箱`，第 ② 步显示在编号下面；没有规格为 null */
+  rule: string | null
+}
 function metricsOf(line: PendingInboundLine): Metrics {
   const resolved = resolveSpecProfile(specProfiles.value, line.spec, line.goodsSpecId, line.unit)
   const profile = resolved?.profile
   const qty = line.remainingQty
   const systemKg = profile ? weightOf(qty, line.unit, profile) : null
+  const rule = profile ? formatSpecConversion(profile) || null : null
   if (profile && profile.baseUnit && line.unit === profile.baseUnit) {
-    return { boxes: qty, boxUnit: profile.baseUnit, converted: true, systemKg }
+    return { boxes: qty, boxUnit: profile.baseUnit, converted: true, systemKg, rule }
   }
   if (profile && profile.subUnit && line.unit === profile.subUnit && profile.subPerBase > 0) {
-    return { boxes: Math.round(qty / profile.subPerBase * 100) / 100, boxUnit: profile.baseUnit, converted: true, systemKg }
+    return { boxes: Math.round(qty / profile.subPerBase * 100) / 100, boxUnit: profile.baseUnit, converted: true, systemKg, rule }
   }
-  return { boxes: qty, boxUnit: line.unit, converted: false, systemKg }
+  return { boxes: qty, boxUnit: line.unit, converted: false, systemKg, rule }
 }
 
 const weightOfLine = (line: PendingInboundLine, metrics: Metrics) => manualKg.value[line.recordId] ?? metrics.systemKg
@@ -429,7 +435,11 @@ async function apply() {
             <div class="fa-blk-t"><span class="fa-no">1</span>费用</div>
             <div v-if="!fees.length" class="muted fa-xs fa-tip">没有公共费用。只按编号各收各的就留空，在右边每行填「单独费用」。</div>
             <div v-for="(fee, index) in fees" :key="index" class="fa-fee">
-              <input v-model="fee.name" class="fa-in" list="fa-fee-names" placeholder="名称" maxlength="20">
+              <!-- 不用 <datalist>：浏览器会按框里已有的文字筛选，默认填了名称后下拉只剩一项。editable 下拉总列出整个字典，也能手填 -->
+              <Select
+                v-model="fee.name" :options="feeNames" editable size="small" placeholder="名称"
+                class="fa-name" :pt="{ label: { maxlength: 20 } }"
+              />
               <div class="fa-amt">
                 <input v-model="fee.amount" class="fa-in r tnum" :class="{ err: feeBad(fee) }" placeholder="0.00" inputmode="decimal">
               </div>
@@ -438,10 +448,7 @@ async function apply() {
               </button>
               <div v-if="feeBad(fee)" class="fa-err">不能是负数：抹零、优惠不进成本</div>
             </div>
-            <datalist id="fa-fee-names">
-              <option v-for="name in feeNames" :key="name" :value="name" />
-            </datalist>
-            <button type="button" class="fa-add" @click="addFee">+ 加一项费用</button>
+            <button type="button" class="fa-add" @click="addFee">+ 新的费用</button>
             <div class="fa-fee-sum"><span class="muted">费用合计</span><b class="tnum">{{ yuan(result.pool) }}</b></div>
           </div>
 
@@ -515,6 +522,10 @@ async function apply() {
                     <b class="tnum">{{ row.line.code }}</b>
                     <span v-if="multiSupplier" class="fa-tag">{{ row.group.supplierName }}</span>
                     <div class="muted fa-xs">{{ [row.line.spec, row.line.purchaseOrderNo || '调货记录'].filter(Boolean).join(' · ') }}</div>
+                    <div v-if="row.metrics.rule" class="fa-rule fa-xs tnum" :class="{ 'is-warn': !row.metrics.converted }">
+                      换算 {{ row.metrics.rule }}<template v-if="!row.metrics.converted">（{{ row.line.unit }}换算不了，按数量当件数）</template>
+                    </div>
+                    <div v-else class="fa-rule fa-xs is-warn">没有换算规则，按数量当件数</div>
                   </td>
                   <td class="r tnum" :class="{ 'is-basis': basisCol('box') }">{{ trim(row.metrics.boxes) }}{{ row.metrics.boxUnit }}</td>
                   <td class="r tnum" :class="{ 'is-basis': basisCol('qty') }">{{ row.line.remainingQty }}{{ row.line.unit }}</td>
@@ -757,6 +768,7 @@ async function apply() {
 
 /* ② 公共费用 */
 .fa-fee { display: grid; grid-template-columns: 88px minmax(0, 1fr) 24px; gap: 6px; align-items: center; margin-bottom: 6px; }
+.fa-name { width: 100%; min-width: 0; }
 .fa-amt { position: relative; display: flex; align-items: center; }
 .fa-amt::before { content: '¥'; position: absolute; left: 8px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); pointer-events: none; }
 .fa-amt .fa-in { padding-left: 20px; }
@@ -842,6 +854,8 @@ async function apply() {
 .fa-table tbody td.is-cost b { color: var(--fui-brand); font-size: var(--fui-fs-base); }
 .fa-code { white-space: normal; }
 .fa-code .fa-xs { white-space: nowrap; }
+.fa-rule { margin-top: 2px; white-space: nowrap; color: var(--fui-text-2); }
+.fa-rule.is-warn { color: var(--fui-warning-fg); }
 .fa-code b, .fa-table td b { font-weight: 600; color: var(--fui-text-1); }
 .fa-tag {
   margin-left: 4px; padding: 0 6px; border-radius: var(--fui-radius-sm);

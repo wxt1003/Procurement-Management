@@ -188,15 +188,24 @@ try {
   deleteDebtTransaction(db, ledgerId, discount.id, staff.id)
   assert.equal(txOf(discount.id), undefined, '删收款会让欠款变多，不拦')
 
-  /* ── 8. 冲平后归档的地址，待复核照样列出来 ── */
+  /* ── 8. 有待复核流水的账本不能归档（2026-10-14）；规则之前就归档了的，待复核照样列出来 ── */
   const hideout = addLedger('冲平归档地址')
   createDebtTransaction(db, { ledgerId: hideout, type: 'DEBT', amount: 600, date: '2026-08-08', orderNo: 'XSCKD-20260808-0001' })
   const fake = createDebtTransaction(db, { ledgerId: hideout, type: 'PAYMENT', amount: 600, date: '2026-08-08', method: '现金' })
-  archiveDebtLedger(db, hideout)
+  assert.throws(() => archiveDebtLedger(db, hideout), /1 笔待审核的流水/, '冲平了但还有待复核的流水，不能归档')
+  // 这条规则上线前就归档了的老账本
+  db.prepare("UPDATE debt_ledgers SET status = 'ARCHIVED' WHERE id = ?").run(hideout)
   const archivedItem = getPendingDebtReviews(db).find(item => item.transactionId === Number(fake.id))
   assert.equal(archivedItem?.ledgerStatus, 'ARCHIVED')
   reviewDebtTransaction(db, Number(fake.id), '', '老板')
   assert.ok(!pendingIds().includes(Number(fake.id)), '已归档地址的流水也能复核')
+
+  // 复核完就能归档，不要额外权限
+  const settledLedger = addLedger('复核完归档地址')
+  createDebtTransaction(db, { ledgerId: settledLedger, type: 'DEBT', amount: 300, date: '2026-08-09', orderNo: 'XSCKD-20260809-0001' })
+  const cash = createDebtTransaction(db, { ledgerId: settledLedger, type: 'PAYMENT', amount: 300, date: '2026-08-09', method: '现金' })
+  reviewDebtTransaction(db, Number(cash.id), '', '老板')
+  assert.equal(archiveDebtLedger(db, settledLedger).status, 'ARCHIVED', '没有待复核流水就能归档')
 
   console.log('地址账本复核测试通过')
 } finally {

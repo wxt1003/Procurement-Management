@@ -1066,12 +1066,28 @@
   gap: 6px;
 }
 
+/* 行尾操作按钮（查看 / 更多）：平时不带边框，悬停、键盘聚焦、菜单展开时才露出主题色边框 */
 .purchase-action-wrap .fb-btn {
   width: 28px;
   height: 28px;
   padding: 0;
-  border-radius: var(--fui-radius-sm, 3px);
+  border-radius: var(--fui-radius-sm);
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--fui-text-2);
   position: relative;
+}
+
+.purchase-action-wrap .fb-btn:hover,
+.purchase-action-wrap .fb-btn:focus-visible,
+.purchase-action-wrap .fb-btn[aria-expanded='true'] {
+  border-color: var(--fui-brand);
+  background-color: transparent;
+  color: var(--fui-brand);
+}
+
+.purchase-action-wrap .fb-btn:active {
+  background-color: var(--fui-brand-subtle);
 }
 
 .purchase-column-menu,

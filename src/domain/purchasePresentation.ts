@@ -1,10 +1,11 @@
-import type { PurchaseRecord, QtyDirection, StockStatus } from '../types'
+import type { PurchaseRecord, QtyDirection } from '../types'
 
 export type PurchaseFilterState = {
   dateFrom: Date | null
   dateTo: Date | null
   search: string
-  stockStatus: StockStatus | null
+  /** 快选按审核状态筛：1 待审核，2 已入库（含进销存上线前的历史记录） */
+  submitStatus: 1 | 2 | null
   payStatus: 0 | 1 | null
   supplierId: number | null
   qtyDirection: QtyDirection | null
@@ -28,14 +29,6 @@ export type PurchaseEntryForm = {
   address: string
   remark: string
 }
-
-export const PURCHASE_STOCK_LABELS = ['未入库', '已入库', '已打单'] as const
-
-export const PURCHASE_STOCK_OPTIONS = [
-  { label: '未入库', value: 0 as StockStatus },
-  { label: '已入库', value: 1 as StockStatus },
-  { label: '已打单', value: 2 as StockStatus },
-]
 
 export const PURCHASE_PAY_OPTIONS = [
   { label: '未付款', value: 0 as const },
@@ -131,11 +124,20 @@ export function formatSignedCurrency(value: number) {
   return numberValue < 0 ? `(¥${formatted})` : `¥${formatted}`
 }
 
-export function formatPurchaseStockStatus(status: StockStatus, qty = 0): string {
-  if (qty < 0) {
-    return status === 1 ? '已入库' : '已退单'
-  }
-  return PURCHASE_STOCK_LABELS[status] ?? '未入库'
+/**
+ * 调货记录只有两个状态（2026-10-14 用户定）：**待审核 / 已入库**，退货行说「已退货」。
+ * 按审核状态 submit_status 判断，不再看 stock_status：
+ * · 2 已过账、9 进销存上线前的历史记录 → 已入库（历史记录的「未入库 / 已入库 / 已打单」不再区分）
+ * · 其余（1 待审核，以及 0 / 3 这类还没过账的）→ 待审核
+ * stock_status 列还在库里，只是界面不再显示、不再能手工切换。
+ */
+export function isPurchaseRecordReceived(record: Pick<PurchaseRecord, 'submitStatus'>) {
+  return record.submitStatus === 2 || record.submitStatus === 9
+}
+
+export function formatPurchaseInboundStatus(record: Pick<PurchaseRecord, 'submitStatus' | 'qty'>): string {
+  if (!isPurchaseRecordReceived(record)) return '待审核'
+  return record.qty < 0 ? '已退货' : '已入库'
 }
 
 export function formatPurchasePayStatus(status: 0 | 1, qty = 0): string {
@@ -145,12 +147,9 @@ export function formatPurchasePayStatus(status: 0 | 1, qty = 0): string {
   return status === 1 ? '已付款' : '未付款'
 }
 
+/** 还在待审核、也没付（退）款的才能编辑；已入库的数量、编号这些都锁了，后端也会拦 */
 export function isPurchaseRecordEditable(record: PurchaseRecord) {
-  if (record.qty < 0) {
-    // 退货记录初始默认状态为已入库(1)且待退款(0)
-    return record.stockStatus === 1 && record.payStatus === 0
-  }
-  return record.stockStatus === 0 && record.payStatus === 0
+  return !isPurchaseRecordReceived(record) && record.payStatus === 0
 }
 
 /**
@@ -164,12 +163,7 @@ export function isPurchaseRecordDeletable(record: PurchaseRecord) {
 
 export function purchaseRecordLockReason(record: PurchaseRecord) {
   const parts: string[] = []
-  if (record.qty < 0) {
-    if (record.stockStatus !== 1) parts.push(record.stockStatus === 2 ? '已退单' : '已入库')
-    if (record.payStatus === 1) parts.push('已退款')
-  } else {
-    if (record.stockStatus !== 0) parts.push(PURCHASE_STOCK_LABELS[record.stockStatus] ?? '已入库')
-    if (record.payStatus === 1) parts.push('已付款')
-  }
+  if (isPurchaseRecordReceived(record)) parts.push(formatPurchaseInboundStatus(record))
+  if (record.payStatus === 1) parts.push(record.qty < 0 ? '已退款' : '已付款')
   return parts.join('、')
 }

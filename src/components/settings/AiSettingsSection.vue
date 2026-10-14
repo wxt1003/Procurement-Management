@@ -236,7 +236,8 @@ const PURPOSE_LABEL: Record<AiCallLog['purpose'], string> = { brief: '经营简�
 
 <style scoped src="./settings-section.css"></style>
 <style scoped>
-.ai-section { grid-column: 1 / -1; }
+/* 带调用记录表，在设置页的两列版面里占整行 */
+.ai-section { column-span: all; }
 .ai-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 .ai-select {
   width: 100%; height: 30px; padding: 0 8px;

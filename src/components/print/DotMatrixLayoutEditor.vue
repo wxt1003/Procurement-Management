@@ -451,7 +451,7 @@ const hasText = (id: DotMatrixFieldId) => id === 'notes' || id === 'copies' || i
   background: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
-  padding: 16px 20px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -460,14 +460,14 @@ const hasText = (id: DotMatrixFieldId) => id === 'notes' || id === 'copies' || i
   display: flex;
   align-items: center;
   gap: 12px;
-  padding-bottom: 10px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--fui-stroke-2);
 }
 .section-icon {
   width: 32px;
   height: 32px;
   background: var(--fui-brand-subtle);
-  border-radius: var(--fui-radius-lg);
+  border-radius: var(--fui-radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -475,7 +475,7 @@ const hasText = (id: DotMatrixFieldId) => id === 'notes' || id === 'copies' || i
   color: var(--fui-brand);
 }
 .section-info { display: flex; flex-direction: column; gap: 2px; }
-.section-title { font-size: var(--fui-fs-lg); font-weight: 600; color: var(--fui-text-1); margin: 0; }
+.section-title { font-size: var(--fui-fs-md); font-weight: 600; color: var(--fui-text-1); margin: 0; }
 .section-desc { font-size: var(--fui-fs-sm); color: var(--fui-text-3); margin: 0; }
 
 .dme-loading { display: flex; align-items: center; gap: 8px; padding: 12px 0; color: var(--fui-text-3); font-size: var(--fui-fs-sm); }

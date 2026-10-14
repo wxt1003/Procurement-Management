@@ -150,6 +150,7 @@ export function readPurchaseFilters(url: URL): PurchaseFilters {
     dateTo: url.searchParams.get('dateTo') || undefined,
     supplierId: readOptionalNumber(url.searchParams.get('supplierId')),
     stockStatus: readOptionalNumber(url.searchParams.get('stockStatus')),
+    submitStatus: readOptionalNumber(url.searchParams.get('submitStatus')),
     payStatus: readOptionalNumber(url.searchParams.get('payStatus')),
     search: url.searchParams.get('search') || undefined,
     qtyDirection: url.searchParams.get('qtyDirection') || undefined,

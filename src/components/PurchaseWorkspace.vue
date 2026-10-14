@@ -199,7 +199,7 @@ watch(paymentTarget, value => {
   if (!value) paymentPopover.value?.hide()
 })
 
-const { removeRecord, cycleStockStatus } = usePurchaseRecordActions({
+const { removeRecord } = usePurchaseRecordActions({
   selected,
   editingRecord,
   resetForm,
@@ -505,13 +505,12 @@ onBeforeUnmount(disablePurchaseShortcut)
         :format-signed-number="formatSignedNumber"
         :copy-purchase-cell="copyPurchaseCell"
         @row-contextmenu="onPurchaseRowContextMenu"
-        @cycle-stock="cycleStockStatus"
         @cycle-pay="onCyclePay"
         @edit="openEdit"
         @remove="removeRecord"
         @page="onPageChange"
         @page-size="onPageSizeChange"
-        @filter-stock="val => { filters.stockStatus = val; applyFilters(); }"
+        @filter-inbound="val => { filters.submitStatus = val; applyFilters(); }"
         @filter-pay="val => { filters.payStatus = val; applyFilters(); }"
         @filter-qty-direction="val => { filters.qtyDirection = val; applyFilters(); }"
         @copy-selected="() => openPurchaseCopyDialog()"

@@ -7,7 +7,7 @@ import { buildTableImageBlob } from '../../utils/tableImage'
 import { errMsg } from '../../utils/errors'
 import {
   formatSignedNumber,
-  formatPurchaseStockStatus,
+  formatPurchaseInboundStatus,
   formatPurchasePayStatus,
 } from '../../domain/purchasePresentation'
 import type { PurchaseFilters, PurchaseRecord } from '../../types'
@@ -54,7 +54,7 @@ export function usePurchaseCopyExport({ showToast, buildRecordFilters, total, pa
         row.supplierName,
         row.price,
         row.subtotal.toFixed(2),
-        formatPurchaseStockStatus(row.stockStatus, row.qty),
+        formatPurchaseInboundStatus(row),
         formatPurchasePayStatus(row.payStatus, row.qty),
         row.payAmount != null ? row.payAmount.toFixed(2) : '',
         row.payDate ?? '',

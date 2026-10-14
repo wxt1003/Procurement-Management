@@ -194,18 +194,33 @@ export interface LineCheck {
 export function checkLine(line: PendingInboundLine, draft: InboundLineDraft, withCost: boolean): LineCheck {
   const costText = draft.costPrice.trim()
   const cost = Number(costText)
-  const costError = withCost && (costText === '' || !Number.isFinite(cost) || cost < 0)
+  // 退货行不填单价：后端按这批货的加权平均入库成本出库
+  const costError = withCost && !line.isReturn && (costText === '' || !Number.isFinite(cost) || cost < 0)
 
   const text = draft.receivedQty.trim()
   const qty = Number(text)
   if (text === '' || !Number.isFinite(qty) || qty <= 0) {
-    return { error: '实收须大于 0', hint: '整行没到货就取消勾选', diff: 0, needReason: false, costError }
+    return line.isReturn
+      ? { error: '实退须大于 0', hint: '这次没退就取消勾选', diff: 0, needReason: false, costError }
+      : { error: '实收须大于 0', hint: '整行没到货就取消勾选', diff: 0, needReason: false, costError }
   }
   if (qty > line.remainingQty) {
-    return { error: `超过应收 ${line.remainingQty}`, hint: '多到的货另录一条进货记录', diff: 0, needReason: false, costError }
+    return line.isReturn
+      ? { error: `超过应退 ${line.remainingQty}`, hint: '多退的货另录一条退货记录', diff: 0, needReason: false, costError }
+      : { error: `超过应收 ${line.remainingQty}`, hint: '多到的货另录一条进货记录', diff: 0, needReason: false, costError }
   }
   const diff = round4(qty - line.remainingQty)
   return { error: '', hint: '', diff, needReason: diff !== 0 && !draft.diffReason, costError }
+}
+
+/**
+ * 退货行的出库成本单价：所选批次的加权平均入库成本；这批没有带成本的入库时按进价（fallback），
+ * 口径同后端 approveInbound。不能看成本时 cost 为 null
+ */
+export function returnCostOf(line: PendingInboundLine, draft: InboundLineDraft): { cost: number | null; fallback: boolean } {
+  const batchCost = line.batchCosts?.[alignBatch(line.batches, draft.batch)]
+  if (batchCost != null) return { cost: batchCost, fallback: false }
+  return { cost: line.price, fallback: true }
 }
 
 export function isCostAdjusted(line: PendingInboundLine, draft: InboundLineDraft): boolean {
@@ -242,6 +257,7 @@ export function checkGroup(
   let badCost = 0
   let noReason = 0
   let disabledBatch = 0
+  let noBatch = 0
   let qty = 0
   let diff = 0
   let cost: number | null = withCost ? 0 : null
@@ -251,17 +267,25 @@ export function checkGroup(
     if (check.costError) badCost += 1
     if (check.error) { badQty += 1; continue }
     if (check.needReason) noReason += 1
-    if (batchStateOf(line.batches, draft.batch).kind === 'disabled') disabledBatch += 1
+    const batchKind = batchStateOf(line.batches, draft.batch).kind
+    // 退货只能从库存里已有的批次扣（禁用的批次也能退）；进货不能并进禁用的批次
+    if (line.isReturn ? batchKind === 'new' : batchKind === 'disabled') {
+      if (line.isReturn) noBatch += 1
+      else disabledBatch += 1
+    }
     qty = round4(qty + Number(draft.receivedQty))
     diff = round4(diff + check.diff)
-    if (cost != null) {
+    // 退货行没有入库成本，合计不算它
+    if (cost != null && !line.isReturn) {
       const amount = lineAmount(draft)
       cost = amount == null ? null : round2(cost + amount)
     }
   }
+  const isReturn = lines.some(line => line.isReturn)
   let blocker = ''
-  if (selected.length === 0) blocker = '没有勾选要入库的行'
-  else if (badQty) blocker = `${badQty} 行实收数量有误`
+  if (selected.length === 0) blocker = isReturn ? '没有勾选要退的行' : '没有勾选要入库的行'
+  else if (badQty) blocker = `${badQty} 行${isReturn ? '实退' : '实收'}数量有误`
+  else if (noBatch) blocker = `${noBatch} 行的批次库存里没有，退货要从已有批次里扣`
   else if (disabledBatch) blocker = `${disabledBatch} 行的批次已禁用，改成别的批次或先启用`
   else if (badCost) blocker = `${badCost} 行入库单价有误`
   else if (noReason) blocker = `还有 ${noReason} 行没选差异原因`
@@ -283,6 +307,8 @@ export function buildApproveLines(
       colorCode: alignBatch(line.batches, draft.batch),
       diffReason: qty !== line.remainingQty ? draft.diffReason : '',
     }
+    // 退货行不传库位、单价：货是往外退的，出库成本后端按批次加权平均算
+    if (line.isReturn) return dto
     const location = effectiveLocation(line, draft)
     if (location) dto.location = location
     if (withCost) dto.costPrice = round2(Number(draft.costPrice))

@@ -406,6 +406,8 @@ export interface PurchaseFilters {
   dateTo?: string
   supplierId?: number
   stockStatus?: StockStatus
+  /** 审核状态，表格快选：1 待审核，2 已入库（后端连历史记录 9 一起算） */
+  submitStatus?: number
   payStatus?: PayStatus
   qtyDirection?: QtyDirection
   search?: string
@@ -1082,6 +1084,13 @@ export interface PendingInboundLine {
   allocatedUnitFee: number | null
   /** 上面那条分摊记录的 id，没有为 0 */
   freightAllocationId: number
+  /** 调货记录的退货行（数量为负）：审核 = 从库存扣减。数量字段都是正数（要退多少） */
+  isReturn: boolean
+  /**
+   * 退货行：各批次的出库成本单价（元）= 批次加权平均入库成本，按色号查；没有的批次审核时按进价出库。
+   * 进货行和无成本权限时为 null
+   */
+  batchCosts: Record<string, number> | null
 }
 
 export interface StockBatch {
@@ -1096,13 +1105,15 @@ export interface StockBatch {
 }
 
 export interface PendingInboundGroup {
-  /** `${date}|${supplierId}` —— 一组就是一车货 */
+  /** `${date}|${supplierId}` —— 一组就是一车货；退货卡片后面再加 `|return` */
   key: string
   date: string
   supplierId: number
   supplierName: string
   lineCount: number
   totalQty: number
+  /** 退货卡片：调货记录的退货行，审核生成采购退货单、扣库存 */
+  isReturn: boolean
   lines: PendingInboundLine[]
 }
 

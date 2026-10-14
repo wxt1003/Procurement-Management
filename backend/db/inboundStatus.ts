@@ -19,8 +19,10 @@ import {
  * 1 待审核 · 2 已入库 · 3 已驳回 · 9 历史冻结。
  *
  * 0 仍然存在，但含义从「草稿，等人提交」变成了「**当前没有可入库的量**」——
- * 只会出现在两种情况：备货型还没提货（或本批已审完、等下一次提货），
- * 以及数量不为正的退款行。
+ * 只会出现在备货型还没提货（或本批已审完、等下一次提货）时。
+ *
+ * 调货记录的退货行（数量为负）2026-10-14 起也进待审核队列（用户定）：审核时从选定批次扣库存、
+ * 生成采购退货单（CGTHD）。以前它不进审核流，货退回去了库存却没减，成了幽灵库存。
  */
 export const SUBMIT_STATUS = {
   /** 当前没有可入库的量。不是草稿，没有人需要对它做什么 */
@@ -57,11 +59,16 @@ export function inboundCapOf(record: {
   const received = roundQty(Number(record.received_qty ?? 0))
   const short = roundQty(Number(record.short_qty ?? 0))
   const isStocking = record.order_id != null
+  const qty = roundQty(Number(record.qty ?? 0))
+  // 调货记录的退货行：数量为负，按绝对值算要退出去多少；received_qty 记的是已经退出去（扣了库存）的量
+  const isReturn = !isStocking && qty < 0
   const ceiling = isStocking
     ? roundQty(Number(record.picked_qty ?? 0))
-    : roundQty(Number(record.qty ?? 0))
+    : Math.abs(qty)
   return {
     isStocking,
+    /** 调货记录的退货行，审核 = 从库存扣减 */
+    isReturn,
     /** 备货型 = 已提货量，直发型 = 开单量 */
     ceiling,
     received,
@@ -70,7 +77,7 @@ export function inboundCapOf(record: {
     /** 本次还能入多少 */
     remaining: Math.max(0, roundQty(ceiling - received - short)),
     /** 开单量是否已经全部了结（入库 + 短收）。备货型据此判定「已入库」 */
-    settled: roundQty(received + short) >= roundQty(Number(record.qty ?? 0)),
+    settled: roundQty(received + short) >= (isStocking ? qty : Math.abs(qty)),
   }
 }
 
@@ -108,8 +115,8 @@ export function syncInboundStatus(db: AppDatabase, recordId: number, clearReject
     // 直发型一次入完就结束，实收少于开单量是破损/少发，不会再补货
     if (status === SUBMIT_STATUS.RECEIVED) return
     if (status === SUBMIT_STATUS.REJECTED && !clearRejection) return
-    // 退款行（数量不为正）走采购退货，不是入库
-    next = qty > 0 && cap.remaining > 0 ? SUBMIT_STATUS.PENDING : SUBMIT_STATUS.DRAFT
+    // 退货行（数量为负）同样进队列：审核时扣库存（2026-10-14），见文件头 SUBMIT_STATUS 的说明
+    next = qty !== 0 && cap.remaining > 0 ? SUBMIT_STATUS.PENDING : SUBMIT_STATUS.DRAFT
   }
 
   const leavingRejection = status === SUBMIT_STATUS.REJECTED && next !== SUBMIT_STATUS.REJECTED

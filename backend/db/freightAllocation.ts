@@ -151,7 +151,10 @@ export function createFreightAllocation(db: AppDatabase, input: Record<string, u
     if (Number(record.submit_status ?? 0) !== SUBMIT_STATUS.PENDING) {
       throw createValidationError(`编号 ${code} 已经不在待入库队列里，刷新后重算`)
     }
-    const qty = inboundCapOf(record).remaining
+    const cap = inboundCapOf(record)
+    // 调货退货行也在待入库队列里，但它是往外退的货，不分摊运费
+    if (cap.isReturn) throw createValidationError(`编号 ${code} 是退货，不参与费用分摊`)
+    const qty = cap.remaining
     if (!(qty > 0)) throw createValidationError(`编号 ${code} 没有可入库的数量`)
     const ownMode = String(line?.ownMode ?? 'none') as FreightOwnMode
     if (!OWN_MODES.has(ownMode)) throw createValidationError(`编号 ${code} 的单独费用方式无效`)

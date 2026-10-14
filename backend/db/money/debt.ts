@@ -897,6 +897,14 @@ export function archiveDebtLedger(db: AppDatabase, ledgerId: number) {
   assertNotWalkInLedger(db, ledgerId)
   const ledger = getDebtLedger(db, ledgerId)
   if (moneyToCents(ledger.total) !== 0) throw createValidationError('仅欠款为 0 的账本可归档')
+  // 还有待复核的流水不能归档（2026-10-14 用户定）：假收款冲平欠款后顺手归档，正是最该先被人看过的那种。
+  // 归档本身不要额外权限，只看流水有没有复核完
+  const pending = db.prepare(`
+    SELECT COUNT(*) AS n FROM debt_transactions t WHERE t.ledger_id = ? AND ${DEBT_TX_NEEDS_REVIEW_SQL}
+  `).get(ledgerId, ...debtReviewParams(db)) as { n: number }
+  if (Number(pending.n) > 0) {
+    throw createValidationError(`这个账本还有 ${pending.n} 笔待审核的流水，审核完才能归档`)
+  }
   db.prepare("UPDATE debt_ledgers SET status = 'ARCHIVED' WHERE id = ?").run(ledgerId)
   writeLog(db, `归档欠款账本：<strong>${escapeHtml(ledger.address)}</strong>`, 'other')
   return getDebtLedger(db, ledgerId)

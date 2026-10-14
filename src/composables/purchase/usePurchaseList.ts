@@ -23,7 +23,7 @@ export function usePurchaseList({ formatDate, showToast, loadSuppliers: fetchSup
     dateFrom: null,
     dateTo: null,
     search: '',
-    stockStatus: null,
+    submitStatus: null,
     payStatus: null,
     supplierId: null,
     qtyDirection: null,
@@ -50,7 +50,7 @@ export function usePurchaseList({ formatDate, showToast, loadSuppliers: fetchSup
     const clean: PurchaseFilters = { page: targetPage, pageSize: targetPageSize }
     if (filters.dateFrom) clean.dateFrom = formatDate(filters.dateFrom)
     if (filters.dateTo) clean.dateTo = formatDate(filters.dateTo)
-    if (filters.stockStatus != null) clean.stockStatus = filters.stockStatus
+    if (filters.submitStatus != null) clean.submitStatus = filters.submitStatus
     if (filters.payStatus != null) clean.payStatus = filters.payStatus
     if (filters.supplierId != null) clean.supplierId = filters.supplierId
     if (filters.qtyDirection != null) clean.qtyDirection = filters.qtyDirection
@@ -97,7 +97,7 @@ export function usePurchaseList({ formatDate, showToast, loadSuppliers: fetchSup
   function resetFilters() {
     filters.dateFrom = null
     filters.dateTo = null
-    filters.stockStatus = null
+    filters.submitStatus = null
     filters.payStatus = null
     filters.supplierId = null
     filters.qtyDirection = null
