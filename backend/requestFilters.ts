@@ -62,6 +62,8 @@ export function readStockInboundFilters(url: URL): StockInboundFilters {
     dateFrom: url.searchParams.get('dateFrom') || undefined,
     dateTo: url.searchParams.get('dateTo') || undefined,
     approvedDate: url.searchParams.get('approvedDate') || undefined,
+    approvedFrom: url.searchParams.get('approvedFrom') || undefined,
+    approvedTo: url.searchParams.get('approvedTo') || undefined,
     onlyDiff: url.searchParams.get('onlyDiff') ?? undefined,
     page: readOptionalNumber(url.searchParams.get('page')),
     pageSize: readOptionalNumber(url.searchParams.get('pageSize')),

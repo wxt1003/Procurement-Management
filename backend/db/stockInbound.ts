@@ -38,6 +38,7 @@ import {
 import {
   writeLog,
 } from './log'
+import { linkFreightAllocation } from './freightAllocation'
 import {
   canViewCost,
   createForbiddenError,
@@ -100,6 +101,14 @@ export interface PendingInboundLine {
   submitStatus: number
   /** 商品档案绑定的规格 id（0 = 跟随尺寸默认）。费用分摊工具按它算件数、重量 */
   goodsSpecId: number
+  /**
+   * 费用分摊算出的每单位分摊（元），取这条记录最新一次、还没入库的分摊记录。
+   * 前端用 进价 + 上车费 + 它 预填入库单价——算分摊的人和审核的人不是同一个时，审核人也能看到算好的价。
+   * 分摊后本车数量变了（改了进货记录、又登记了提货），每单位就不对了，返回 null。无成本权限时为 null
+   */
+  allocatedUnitFee: number | null
+  /** 上面那条分摊记录的 id，没有为 0 */
+  freightAllocationId: number
 }
 
 export interface PendingInboundGroup {
@@ -146,10 +155,17 @@ export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters 
 
   // 品牌取商品档案现在的值（进货记录上没存）：审核时一眼认出是哪个牌子的哪个编号，编号会重名
   const rows = db.prepare(`
-    SELECT r.*, COALESCE(g.brand, '') AS brand, COALESCE(g.spec_id, 0) AS goods_spec_id, COALESCE(po.order_no, '') AS purchase_order_no
+    SELECT r.*, COALESCE(g.brand, '') AS brand, COALESCE(g.spec_id, 0) AS goods_spec_id, COALESCE(po.order_no, '') AS purchase_order_no,
+           fa.allocation_id AS fa_allocation_id, fa.qty AS fa_qty, fa.unit_fee_cents AS fa_unit_fee_cents
     FROM purchase_records r
     LEFT JOIN goods g ON g.id = r.goods_id
     LEFT JOIN purchase_orders po ON po.id = r.order_id
+    -- 最新一次、还没入库的费用分摊（同 linkFreightAllocation 挂单的口径）
+    LEFT JOIN freight_allocation_lines fa ON fa.id = (
+      SELECT fl.id FROM freight_allocation_lines fl
+      WHERE fl.record_id = r.id AND fl.inbound_order_id = 0
+      ORDER BY fl.allocation_id DESC LIMIT 1
+    )
     WHERE ${where.join(' AND ')}
     ORDER BY r.date DESC, r.supplier_id, r.id
   `).all(...params) as Record<string, unknown>[]
@@ -179,7 +195,7 @@ export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters 
       groups.set(key, group)
     }
     const line = rowToPendingLine(row, batches.get(Number(row.goods_id ?? 0)) ?? [])
-    group.lines.push(maskCostFields(line, allowCost, ['price', 'feeRate']))
+    group.lines.push(maskCostFields(line, allowCost, ['price', 'feeRate', 'allocatedUnitFee']))
     group.lineCount += 1
     group.totalQty = roundQty(group.totalQty + line.remainingQty)
   }
@@ -477,6 +493,8 @@ export function approveInbound(
         item.location, item.diffReason, item.remark,
       )
       const itemId = Number(itemResult.lastInsertRowid)
+      // 这批货算过费用分摊的，把分摊记录标成已入库、记下实际入库单价
+      linkFreightAllocation(db, recordId, orderId, item.costPrice)
 
       // goods_id = 0 的历史行（手填编号没挂档案）不产生库存流水——
       // 库存必须挂在真实商品上，否则台账里会冒出一个无主的格子
@@ -610,6 +628,15 @@ export function getInboundOrders(db: AppDatabase, filters: StockInboundFilters =
   if (filters.approvedDate) {
     where.push('substr(o.approved_at, 1, 10) = ?')
     params.push(String(filters.approvedDate).trim())
+  }
+  // 审核时间范围（入库单历史的「审核时间」筛选）：按审核那天的日期比，含两端
+  if (filters.approvedFrom) {
+    where.push('substr(o.approved_at, 1, 10) >= ?')
+    params.push(String(filters.approvedFrom).trim())
+  }
+  if (filters.approvedTo) {
+    where.push("o.approved_at <> '' AND substr(o.approved_at, 1, 10) <= ?")
+    params.push(String(filters.approvedTo).trim())
   }
   if (readBoolean(filters.onlyDiff)) {
     where.push('EXISTS (SELECT 1 FROM stock_inbound_items i WHERE i.order_id = o.id AND i.received_qty <> i.ordered_qty)')
@@ -755,6 +782,11 @@ function rowToPendingLine(row: Record<string, unknown>, batches: StockBatch[]): 
     batches,
     submitStatus: Number(row.submit_status ?? 0),
     goodsSpecId: Number(row.goods_spec_id ?? 0),
+    // 分摊时的本车数量和现在的可入库量对不上，每单位分摊就作废，回到默认单价
+    allocatedUnitFee: row.fa_allocation_id != null && roundQty(Number(row.fa_qty ?? 0)) === cap.remaining
+      ? Number(row.fa_unit_fee_cents ?? 0) / 100
+      : null,
+    freightAllocationId: Number(row.fa_allocation_id ?? 0),
   }
 }
 

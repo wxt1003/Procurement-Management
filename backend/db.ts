@@ -161,6 +161,8 @@ export {
 export type { DocPrintPaper, DocPrintSettings } from './db/docPrint'
 export { getManagedWarehouses, updateWarehouse } from './db/warehouseAdmin'
 export type { StockBalance, StockConsistencyIssue, StockMovement, StockMovementInput, StockNegativePolicy, StockPostResult, StockStats, Warehouse } from './db/stock'
+export { createFreightAllocation, deleteFreightAllocation, getFreightAllocation, getFreightAllocations, updateFreightAllocationNote } from './db/freightAllocation'
+export type { FreightAllocation, FreightAllocationFee, FreightAllocationLine, FreightAllocationStatus, FreightAllocationSummary } from './db/freightAllocation'
 export { STOCK_INBOUND_SOURCE_TYPE, SUBMIT_STATUS, approveInbound, getInboundOrder, getInboundOrders, getPendingInbound, getPendingInboundStats } from './db/stockInbound'
 export { hasReceivedStock, inboundCapOf, syncInboundStatus } from './db/inboundStatus'
 export type { InboundDocType, PendingInboundGroup, PendingInboundLine, PendingInboundStats, StockInboundItem, StockInboundOrder } from './db/stockInbound'

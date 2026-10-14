@@ -30,6 +30,7 @@ import {
   checkGroup,
   checkLine,
   defaultCostPrice,
+  isCostAllocated,
   effectiveLocation,
   formatCost,
   inheritedLocation,
@@ -95,10 +96,14 @@ const badges = computed(() => {
   const kinds = lines.value.map(line => batchStateOf(line.batches, props.draftOf(line).batch).kind)
   const newCount = kinds.filter(kind => kind === 'new').length
   const offCount = kinds.filter(kind => kind === 'disabled').length
-  const adjusted = props.canViewCost && lines.value.some(line => isCostAdjusted(line, props.draftOf(line)))
+  // 单价是费用分摊算出来的单独标出来，别的改动才算「单价有调整」
+  const allocated = props.canViewCost && lines.value.some(line => isCostAllocated(line, props.draftOf(line)))
+  const adjusted = props.canViewCost && lines.value.some(line =>
+    isCostAdjusted(line, props.draftOf(line)) && !isCostAllocated(line, props.draftOf(line)))
   if (diffCount) list.push({ text: `${diffCount} 行有差异`, tone: 'warn' })
   if (offCount) list.push({ text: `${offCount} 行批次已禁用`, tone: 'warn' })
   if (newCount) list.push({ text: `${newCount} 个新批次`, tone: 'warn' })
+  if (allocated) list.push({ text: '已分摊运费', tone: 'brand' })
   if (adjusted) list.push({ text: '单价有调整', tone: 'brand' })
   return list
 })
@@ -685,7 +690,11 @@ function onKeydown(event: KeyboardEvent) {
               >
               <span v-else class="ro num">{{ draftOf(line).costPrice }}</span>
               <span class="sub sub--r tnum">
-                <template v-if="isCostAdjusted(line, draftOf(line))">
+                <template v-if="isCostAllocated(line, draftOf(line))">
+                  <span class="is-brand" title="按费用分摊算的：进价 + 上车费 + 每单位分摊。可以在费用分摊的历史记录里查">按费用分摊</span>
+                  · 原 {{ formatCost(defaultCostPrice(line) ?? 0) }}
+                </template>
+                <template v-else-if="isCostAdjusted(line, draftOf(line))">
                   <span class="is-brand">已调整</span> · 原 {{ formatCost(defaultCostPrice(line) ?? 0) }}
                 </template>
                 <template v-else-if="line.feeRate">进价 {{ formatCost(line.price ?? 0) }} + 上车 {{ formatCost(line.feeRate) }}</template>

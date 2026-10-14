@@ -5,8 +5,12 @@
  * 过账失败必须让调用方看见，静默吞掉一次入库，账就开始漂了。
  */
 import { currentWarehouseParam } from '../composables/useCurrentWarehouse'
-import { apiGet, apiPost, toQueryString } from './api'
+import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import type {
+  FreightAllocation,
+  FreightAllocationDto,
+  FreightAllocationStatus,
+  FreightAllocationSummary,
   InboundReturnablePrepared,
   InboundReversalPreview,
   InboundReversalResult,
@@ -101,4 +105,28 @@ export async function previewInboundReversal(id: number): Promise<InboundReversa
 /** 整单红冲入库单。需要 stock.reverse 权限 */
 export async function reverseInboundOrder(id: number, data: ReversalDto): Promise<InboundReversalResult> {
   return apiPost<InboundReversalResult>(`/api/stock-inbound/orders/${id}/reverse`, data)
+}
+
+/* ── 费用分摊记录（2026-10-14）：「采用」时存，审核入库后后端自动挂上入库单 ── */
+
+export async function getFreightAllocations(filters: { search?: string; status?: FreightAllocationStatus } = {}): Promise<FreightAllocationSummary[]> {
+  const warehouseId = await currentWarehouseParam()
+  return apiGet<FreightAllocationSummary[]>(`/api/stock-inbound/freight-allocations${toQueryString({ warehouseId, ...filters })}`)
+}
+
+export function getFreightAllocation(id: number): Promise<FreightAllocation> {
+  return apiGet<FreightAllocation>(`/api/stock-inbound/freight-allocations/${id}`)
+}
+
+export async function createFreightAllocation(dto: FreightAllocationDto): Promise<FreightAllocation> {
+  const warehouseId = dto.warehouseId ?? await currentWarehouseParam()
+  return apiPost<FreightAllocation>('/api/stock-inbound/freight-allocations', { ...dto, warehouseId })
+}
+
+export function updateFreightAllocationNote(id: number, note: string): Promise<FreightAllocation> {
+  return apiPut<FreightAllocation>(`/api/stock-inbound/freight-allocations/${id}/note`, { note })
+}
+
+export function deleteFreightAllocation(id: number): Promise<{ id: number }> {
+  return apiDelete<{ id: number }>(`/api/stock-inbound/freight-allocations/${id}`)
 }

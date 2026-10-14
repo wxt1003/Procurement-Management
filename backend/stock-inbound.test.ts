@@ -334,6 +334,15 @@ try {
   assert.equal((getInboundOrders(database, { warehouseId }) as unknown[]).length, 2, '本仓库的入库单都在')
   assert.equal((getInboundOrders(database, { warehouseId: otherWarehouseId }) as unknown[]).length, 0, '别的仓库看不到')
 
+  // 按审核时间范围筛（入库单历史的「审核时间」），按审核那天的日期比、含两端
+  const approvedDay = (getInboundOrders(database, { warehouseId }) as Array<{ approvedAt: string }>)[0].approvedAt.slice(0, 10)
+  assert.equal(
+    (getInboundOrders(database, { warehouseId, approvedFrom: approvedDay, approvedTo: approvedDay }) as unknown[]).length, 2,
+    '当天审核的都在',
+  )
+  assert.equal((getInboundOrders(database, { warehouseId, approvedTo: '2000-01-01' }) as unknown[]).length, 0, '审核时间早于范围的不在')
+  assert.equal((getInboundOrders(database, { warehouseId, approvedFrom: '2999-01-01' }) as unknown[]).length, 0, '审核时间晚于范围的不在')
+
   /* ── 11. 无效入参 ────────────────────────────────────────── */
   expectError(() => approveInbound(database, { warehouseId, lines: [] }, bob.id), '没有要入库的明细')
   expectError(
@@ -390,10 +399,11 @@ try {
       unit: item.unit, colorCode: item.colorCode, qty: item.qty, price: item.price, ...itemOver,
     })),
   })
-  expectError(() => updatePurchaseOrder(database, stockOrder.id, orderPayload({}, { colorCode: 'ZZ' })), '不能再改')
+  // 已开单的采购单整张锁定（2026-10-14），改色号、换供应商都在入口被拦下
+  expectError(() => updatePurchaseOrder(database, stockOrder.id, orderPayload({}, { colorCode: 'ZZ' })), '已开单')
   expectError(
     () => updatePurchaseOrder(database, stockOrder.id, orderPayload({ supplierId: 4, supplierName: '别家' })),
-    '供应商不能再改',
+    '已开单',
   )
   expectError(() => deletePurchaseOrder(database, stockOrder.id), '不能删除')
   expectError(() => voidPurchaseOrder(database, stockOrder.id), '不能作废', '有货入库的采购单不能作废')
@@ -419,11 +429,9 @@ try {
   assert.equal(getStockBalanceQty(database, tile.id, 'A1', warehouseId), 300)
   assert.deepEqual(auditStockBalanceConsistency(database), [], '分批入库后结存仍应等于流水合计')
 
-  // 已入满的行把开单量改大，应重新打开——多订的那部分以后还要提货入库
-  updatePurchaseOrder(database, stockOrder.id, orderPayload({}, { qty: 350 }))
-  assert.equal(recordById(database, stockItemId).submitStatus, SUBMIT_STATUS.DRAFT, '改大开单量后应重新打开等提货')
-  createPurchasePickup(database, { recordId: stockItemId, date: '2026-09-26', qty: 50 })
-  assert.ok(inQueue(database, stockItemId), '多订的那部分提货后应能继续入库')
+  // 已开单的采购单不能再改开单量（以前改大会重新打开，2026-10-14 起锁定，多订的另开一张单）
+  expectError(() => updatePurchaseOrder(database, stockOrder.id, orderPayload({}, { qty: 350 })), '已开单')
+  assert.equal(recordById(database, stockItemId).submitStatus, SUBMIT_STATUS.RECEIVED, '被拦下后仍是已入库')
 
   /* ── 12a. 红冲按原单的入库成本冲回 ────────────────────────── */
   // 单独开一张，免得红冲改动后面几段要用的记录
@@ -465,15 +473,8 @@ try {
   )
   assert.equal(getPurchaseOrder(database, shortOrder.id).items[0].inboundableQty, 0, '采购单上不该再显示有可入库量')
 
-  // 改一下采购单（触发重新判定），那 2 片不该重新冒进队列
-  updatePurchaseOrder(database, shortOrder.id, {
-    date: '2026-09-27', supplierId: 5, supplierName: '华亿', remark: '改个备注',
-    items: getPurchaseOrder(database, shortOrder.id).items.map(item => ({
-      id: item.id, goodsId: item.goodsId, code: item.code, spec: item.spec,
-      unit: item.unit, colorCode: item.colorCode, qty: item.qty, price: item.price,
-    })),
-  })
-  assert.ok(!inQueue(database, shortAll), '已结清的短收不该因为改单重新进队列')
+  // 那 2 片不该再冒进队列
+  assert.ok(!inQueue(database, shortAll), '已结清的短收不该重新进队列')
   assert.equal(shortRow(shortAll).submit_status, SUBMIT_STATUS.RECEIVED)
 
   // 分批：提 100 收 90，再提 50——第二批可入库量应是 50，不是 60

@@ -144,6 +144,10 @@ def list_prep(db, q, app_db=None):
     if q.get("candidate"):
         where.append("g.suggest_supplier_name = ? AND COALESCE(p.supplier_name, '') = ''")
         args.append(q["candidate"])
+    if q.get("idle_cutoff"):
+        # 这段时间内没有任何出入库 / 销售单据（含从来没有单据的）
+        where.append("COALESCE(g.last_bill_date, '') < ?")
+        args.append(q["idle_cutoff"])
     if q.get("group") == "merged":
         where.append("(SELECT COUNT(*) FROM lk_prep m WHERE m.group_key = p.group_key) > 1")
     elif q.get("group"):

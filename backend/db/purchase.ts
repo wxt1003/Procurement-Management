@@ -309,9 +309,19 @@ export function createPurchase(db: AppDatabase, data: PurchaseInput) {
   return createTx(data)
 }
 
+/**
+ * 采购单的明细行（备货型，order_id 非空）只能在采购单里操作：已开单的采购单锁定（2026-10-14 用户定），
+ * 不能绕过采购单从进货记录接口单改、单删
+ */
+function assertNotOrderLine(row: { order_id?: unknown; code?: unknown }) {
+  if (row.order_id == null) return
+  throw createValidationError(`编号 ${String(row.code ?? '')} 是采购单的明细，已开单的采购单不能修改、删除明细，只能登记提货`)
+}
+
 export function updatePurchase(db: AppDatabase, id: number, data: PurchaseInput) {
   const updateTx = db.transaction((purchaseId: number, input: PurchaseInput) => {
     const before = getPurchaseRow(db, purchaseId)
+    assertNotOrderLine(before)
     const fields: string[] = []
     const params: unknown[] = []
     const map: Array<[keyof PurchaseInput, string, (value: unknown) => unknown]> = [
@@ -394,13 +404,14 @@ export function updatePurchase(db: AppDatabase, id: number, data: PurchaseInput)
 export function deletePurchase(db: AppDatabase, id: number) {
   const deleteTx = db.transaction((purchaseId: number) => {
     const row = db.prepare(`
-      SELECT date, supplier_name, code, spec, received_qty, submit_status
+      SELECT date, supplier_name, code, spec, received_qty, submit_status, order_id
       FROM purchase_records WHERE id = ?
     `).get(purchaseId) as {
       date: string; supplier_name: string; code: string; spec?: string
-      received_qty?: number; submit_status?: number
+      received_qty?: number; submit_status?: number; order_id?: number | null
     } | undefined
     if (!row) throw createValidationError(`进货记录不存在（ID:${purchaseId}）`)
+    assertNotOrderLine(row)
     // 已入库的记录删掉，库存里那批货就没了来源——流水还在，单据却找不到了
     if (hasReceivedStock(row)) {
       throw createValidationError(

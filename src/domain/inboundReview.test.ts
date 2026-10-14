@@ -11,7 +11,9 @@ import {
   effectiveLocation,
   inheritedLocation,
   isCostAdjusted,
+  isCostAllocated,
   lineAmount,
+  syncDraftCost,
   type InboundLineDraft,
 } from './inboundReview'
 import type { PendingInboundLine, StockBatch } from '../types'
@@ -27,6 +29,8 @@ function line(patch: Partial<PendingInboundLine> = {}): PendingInboundLine {
     batches: [bt('A2', 218, 'A-01'), bt('1', 120)],
     submitStatus: 1,
     goodsSpecId: 0,
+    allocatedUnitFee: null,
+    freightAllocationId: 0,
     ...patch,
   }
 }
@@ -36,7 +40,7 @@ assert.equal(defaultCostPrice(line({ feeRate: 0.13 })), 4.73, '默认入库单�
 assert.equal(defaultCostPrice(line({ price: null, feeRate: null })), null, '不能看成本时没有默认单价')
 
 const draft = createDraft(line({ feeRate: 0.13 }))
-assert.deepEqual(draft, { on: true, receivedQty: '160', batch: 'A2', costPrice: '4.73', location: '', diffReason: '' })
+assert.deepEqual(draft, { on: true, receivedQty: '160', batch: 'A2', costPrice: '4.73', location: '', diffReason: '', autoCost: '4.73' })
 assert.equal(createDraft(line({ colorCode: '' })).batch, 'DF', '没填色号就是 DF 批次')
 assert.equal(createDraft(line({ price: null })).costPrice, '', '不能看成本时单价留空')
 
@@ -137,6 +141,26 @@ const noLoc = buildApproveLines([withLoc], () => ({ ...createDraft(withLoc), bat
 assert.equal('location' in noLoc[0], false, '没有库位就不传')
 
 /* ── 日期分段 ── */
+/* ── 费用分摊算出的单价（2026-10-14）：A 算分摊、B 审核，B 打开也是分摊后的单价 ── */
+const allocated = line({ feeRate: 0.13, allocatedUnitFee: 0.57, freightAllocationId: 3 })
+assert.equal(createDraft(allocated).costPrice, '5.30', '算过分摊的按 进价 + 上车费 + 每单位分摊 预填')
+assert.equal(isCostAllocated(allocated, createDraft(allocated)), true)
+assert.equal(isCostAllocated(allocated, { ...createDraft(allocated), costPrice: '5.40' }), false, '手改过就不算分摊单价')
+assert.equal(createDraft(line({ price: null, allocatedUnitFee: null })).costPrice, '', '不能看成本时仍留空')
+
+// 页面已打开（草稿按默认单价），别人算了分摊、队列刷新：没手改过的行跟着换
+const opened = createDraft(line({ feeRate: 0.13 }))
+assert.equal(syncDraftCost(allocated, opened), true)
+assert.equal(opened.costPrice, '5.30')
+assert.equal(syncDraftCost(allocated, opened), false, '预填值没变就不动')
+// 手改过的行不被覆盖
+const edited = { ...createDraft(line({ feeRate: 0.13 })), costPrice: '4.90' }
+assert.equal(syncDraftCost(allocated, edited), false)
+assert.equal(edited.costPrice, '4.90', '手改过的单价保持不动')
+// 分摊作废（数量变了，后端不再给每单位分摊）：没手改过的回到默认单价
+assert.equal(syncDraftCost(line({ feeRate: 0.13 }), opened), true)
+assert.equal(opened.costPrice, '4.73')
+
 assert.deepEqual(describeQueueDay('2026-09-23', '2026-09-23'), { label: '今天 · 9月23日 周三', age: 0 })
 assert.deepEqual(describeQueueDay('2026-09-22', '2026-09-23'), { label: '昨天 · 9月22日 周二', age: 1 })
 assert.deepEqual(describeQueueDay('2026-09-21', '2026-09-23'), { label: '9月21日 周一', age: 2 })

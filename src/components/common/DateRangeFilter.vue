@@ -9,10 +9,17 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { dateToIso } from '../../utils/date'
 
-const props = withDefaults(defineProps<{ from?: string; to?: string; label?: string }>(), {
+const props = withDefaults(defineProps<{
+  from?: string
+  to?: string
+  label?: string
+  /** 显示哪几个快捷范围（按 key），不传 = 今天 / 近 7 天 / 本月 / 上月 / 近 30 天 */
+  presets?: string[]
+}>(), {
   from: undefined,
   to: undefined,
   label: '单据日期',
+  presets: () => ['today', '7d', 'month', 'last-month', '30d'],
 })
 const emit = defineEmits<{ change: [range: { from?: string; to?: string }] }>()
 
@@ -23,8 +30,10 @@ const shift = (days: number) => {
   date.setDate(date.getDate() + days)
   return dateToIso(date)
 }
-const PRESETS: Preset[] = [
+const ALL_PRESETS: Preset[] = [
   { key: 'today', label: '今天', range: () => ({ from: shift(0), to: shift(0) }) },
+  { key: 'yesterday', label: '昨天', range: () => ({ from: shift(-1), to: shift(-1) }) },
+  { key: '3d', label: '近 3 天', range: () => ({ from: shift(-2), to: shift(0) }) },
   { key: '7d', label: '近 7 天', range: () => ({ from: shift(-6), to: shift(0) }) },
   {
     key: 'month', label: '本月',
@@ -39,9 +48,12 @@ const PRESETS: Preset[] = [
   },
   { key: '30d', label: '近 30 天', range: () => ({ from: shift(-29), to: shift(0) }) },
 ]
+const PRESETS = computed(() => props.presets
+  .map(key => ALL_PRESETS.find(preset => preset.key === key))
+  .filter((preset): preset is Preset => preset != null))
 
 const hasRange = computed(() => Boolean(props.from || props.to))
-const activePreset = computed(() => PRESETS.find(preset => {
+const activePreset = computed(() => PRESETS.value.find(preset => {
   const range = preset.range()
   return range.from === props.from && range.to === props.to
 }) ?? null)

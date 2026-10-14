@@ -2,6 +2,11 @@
 import {
   PERMISSION_KEYS,
   approveInbound,
+  createFreightAllocation,
+  deleteFreightAllocation,
+  getFreightAllocation,
+  getFreightAllocations,
+  updateFreightAllocationNote,
   createPriceTier,
   createPurchaseReturn,
   createStockCountOrder,
@@ -157,6 +162,35 @@ export const stockRoutes: RouteDef[] = [
   {
     method: 'GET', path: '/api/stock-inbound/orders/:id', auth: 'user', versionCheck: false,
     handler: ({ db, id }) => getInboundOrder(db, id()),
+  },
+  /* ── 费用分摊记录（2026-10-14）：「采用」时存，审核入库时由 approveInbound 挂上入库单。
+     记录里有进价和入库成本，查看也要审核采购入库权限（= 能看成本） */
+  {
+    method: 'GET', path: '/api/stock-inbound/freight-allocations', auth: INBOUND_APPROVE, versionCheck: false,
+    handler: ({ db, query }) => getFreightAllocations(db, {
+      warehouseId: query('warehouseId'), search: query('search'), status: query('status'),
+    }),
+  },
+  {
+    method: 'POST', path: '/api/stock-inbound/freight-allocations', auth: INBOUND_APPROVE, versionCheck: false,
+    handler: async ({ body, db, user }) => createFreightAllocation(db, await body(), user.id),
+  },
+  {
+    method: 'GET', path: '/api/stock-inbound/freight-allocations/:id', auth: INBOUND_APPROVE, versionCheck: false,
+    handler: ({ db, id }) => getFreightAllocation(db, id()),
+  },
+  // 只改备注，数字只读
+  {
+    method: 'PUT', path: '/api/stock-inbound/freight-allocations/:id/note', auth: INBOUND_APPROVE, versionCheck: false,
+    handler: async ({ body, db, id }) => {
+      const recordId = id()
+      return updateFreightAllocationNote(db, recordId, (await body())?.note)
+    },
+  },
+  // 一行都没入库的才能删
+  {
+    method: 'DELETE', path: '/api/stock-inbound/freight-allocations/:id', auth: INBOUND_APPROVE, versionCheck: false,
+    handler: ({ db, id }) => deleteFreightAllocation(db, id()),
   },
   // 采购退货 = 货出库，和开销售出库单同一类权力
   {

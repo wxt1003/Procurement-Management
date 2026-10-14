@@ -308,6 +308,8 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path in ROUTES:
                     data = ROUTES[url.path](self.db, q)
                 elif url.path == "/api/prep":
+                    if q.get("idle") in SCOPES:
+                        q["idle_cutoff"] = scope_cutoff(q["idle"])
                     data = prep.list_prep(self.db, q, self.app)
                 elif url.path == "/api/prep/dicts":
                     data = prep.dicts(self.app)

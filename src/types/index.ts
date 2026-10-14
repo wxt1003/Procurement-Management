@@ -1075,6 +1075,13 @@ export interface PendingInboundLine {
   submitStatus: PurchaseSubmitStatus
   /** 商品档案绑定的规格 id（0 = 跟随尺寸默认）。费用分摊工具按它算件数、重量 */
   goodsSpecId: number
+  /**
+   * 费用分摊算出的每单位分摊（元）：这条记录最新一次、还没入库的分摊记录。有值时入库单价按
+   * 进价 + 上车费 + 它 预填，算分摊的人和审核的人不是同一个也能看到。分摊后数量变了、不能看成本时为 null
+   */
+  allocatedUnitFee: number | null
+  /** 上面那条分摊记录的 id，没有为 0 */
+  freightAllocationId: number
 }
 
 export interface StockBatch {
@@ -1109,6 +1116,75 @@ export interface PendingInboundStats {
   legacyLines: number
   /** 冻结的分界日期，空串 = 迁移还没跑过 */
   cutoverDate: string
+}
+
+/* ── 费用分摊记录（2026-10-14）：「采用」时存，审核入库后自动标已入库。金额单位：元 ── */
+export type FreightAllocationStatus = 'pending' | 'partial' | 'done'
+
+export interface FreightAllocationLine {
+  id: number
+  recordId: number
+  code: string
+  spec: string
+  supplierName: string
+  purchaseOrderNo: string
+  unit: string
+  qty: number
+  boxes: number
+  boxUnit: string
+  weightKg: number | null
+  ratio: number
+  share: number
+  ownMode: 'none' | 'fixed' | 'rate'
+  ownValue: number
+  own: number
+  unitFee: number
+  /** 分摊算出的入库单价 */
+  calcCostPrice: number
+  inboundOrderId: number
+  inboundOrderNo: string
+  /** 实际入库单价，还没入库为 null */
+  inboundCostPrice: number | null
+}
+
+export interface FreightAllocationSummary {
+  id: number
+  warehouseId: number
+  basis: 'weight' | 'box' | 'qty' | 'amount'
+  fees: Array<{ name: string; amount: number }>
+  pool: number
+  ownTotal: number
+  total: number
+  booked: number
+  note: string
+  createdBy: number
+  createdByName: string
+  createdAt: string
+  lineCount: number
+  inboundLineCount: number
+  status: FreightAllocationStatus
+  suppliers: string[]
+  codes: string[]
+}
+
+export interface FreightAllocation extends FreightAllocationSummary {
+  lines: FreightAllocationLine[]
+}
+
+export interface FreightAllocationDto {
+  warehouseId?: number
+  basis: FreightAllocationSummary['basis']
+  note: string
+  fees: Array<{ name: string; amount: number }>
+  lines: Array<{
+    recordId: number
+    basisValue: number | null
+    boxes: number
+    boxUnit: string
+    weightKg: number | null
+    ownMode: FreightAllocationLine['ownMode']
+    ownValue: number
+  }>
 }
 
 export interface StockInboundItem {
@@ -1183,6 +1259,9 @@ export interface StockInboundFilters {
   dateTo?: string
   /** 按审核（过账）日期筛，YYYY-MM-DD */
   approvedDate?: string
+  /** 按审核（过账）日期范围筛，YYYY-MM-DD，含两端 */
+  approvedFrom?: string
+  approvedTo?: string
   onlyDiff?: boolean
   page?: number
   pageSize?: number

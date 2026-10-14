@@ -128,6 +128,9 @@ export interface StockInboundFilters {
   dateTo?: string
   /** 按审核（过账）日期筛，YYYY-MM-DD。单据日期是进货日期，「今天审了哪些」要按这个 */
   approvedDate?: string
+  /** 按审核（过账）日期范围筛，YYYY-MM-DD，含两端（入库单历史的「审核时间」筛选） */
+  approvedFrom?: string
+  approvedTo?: string
   onlyDiff?: boolean | string
   page?: number
   pageSize?: number

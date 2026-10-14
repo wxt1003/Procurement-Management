@@ -586,98 +586,16 @@ export function createPurchaseOrder(db: AppDatabase, data: PurchaseOrderInput) {
 
 export function updatePurchaseOrder(db: AppDatabase, id: number, data: PurchaseOrderInput) {
   const updateTx = db.transaction((orderId: number, input: PurchaseOrderInput) => {
-    const current = db.prepare('SELECT order_no, warehouse_id, status FROM purchase_orders WHERE id = ?')
-      .get(orderId) as { order_no?: string; warehouse_id?: number; status?: string } | undefined
+    const current = db.prepare('SELECT order_no, status FROM purchase_orders WHERE id = ?')
+      .get(orderId) as { order_no?: string; status?: string } | undefined
     if (!current) throw createValidationError(`采购单不存在（ID:${orderId}）`)
     if (current.status === 'DRAFT') return updatePurchaseOrderDraft(db, orderId, input)
     if (current.status === 'VOID') throw createValidationError('采购单已作废，不能修改')
-    // 仓库开单时定了就不改；新加的明细行照抄单头
-    const warehouseId = Number(current.warehouse_id ?? 0) || resolveWarehouseId(db, undefined)
-    const draft = normalizePurchaseOrderInput(input)
-    assertPurchaseFeeNames(db, draft.fees)
-    for (const item of draft.items) item.colorCode = storedColorCode(db, item.colorCode)
-
-    const existing = db.prepare(`
-      SELECT id, goods_id, code, color_code, unit, qty, picked_qty, received_qty, supplier_id, submit_status
-      FROM purchase_records WHERE order_id = ?
-    `).all(orderId) as Array<{
-      id: number; goods_id: number; code: string; color_code: string; unit: string
-      qty: number; picked_qty: number; received_qty: number; supplier_id: number; submit_status: number
-    }>
-    const existingById = new Map(existing.map(row => [row.id, row]))
-    const keptIds = new Set<number>()
-
-    /* 有货已经入了库的明细，商品身份和供应商不能再改——库存流水已经按原值记过账了。
-       开单量可以改大（多订的那部分以后还能提货入库），不能改到低于已提量（下面有校验）。 */
-    const received = existing.filter(row => Number(row.received_qty ?? 0) > 0)
-    if (received.length > 0 && draft.supplierId !== received[0].supplier_id) {
-      throw createValidationError(
-        `采购单里有 ${received.length} 个编号已经入库，供应商不能再改。如需更正请走采购退货或红冲。`,
-      )
-    }
-    const sameColor = (a: unknown, b: unknown) =>
-      (String(a ?? '').trim() || 'DF') === (String(b ?? '').trim() || 'DF')
-
-    for (const item of draft.items) {
-      const prior = item.id ? existingById.get(item.id) : undefined
-      if (!prior) {
-        insertPurchaseOrderItem(db, orderId, { ...draft, warehouseId }, item)
-        continue
-      }
-      // 已经提过货的编号不能把开单量改到低于已提量，否则剩余量会变成负数。
-      if (item.qty < prior.picked_qty) {
-        throw createValidationError(`编号 ${item.code} 已提货 ${prior.picked_qty}，开单量不能小于已提量`)
-      }
-      if (Number(prior.received_qty ?? 0) > 0) {
-        const identityChanged = item.goodsId !== prior.goods_id
-          || item.code !== prior.code
-          || item.unit !== prior.unit
-          || !sameColor(item.colorCode, prior.color_code)
-        if (identityChanged) {
-          throw createValidationError(
-            `编号 ${prior.code} 已入库 ${prior.received_qty}，编号、色号、单位不能再改——`
-            + '库存已经按原值记过账了。如需更正请走采购退货或红冲。',
-          )
-        }
-      }
-      keptIds.add(prior.id)
-      db.prepare(`
-        UPDATE purchase_records
-        SET date = ?, goods_id = ?, code = ?, spec = ?, spec_unit = ?, color_code = ?, unit = ?, qty = ?,
-            supplier_id = ?, supplier_name = ?, price = ?, subtotal = ?,
-            fee_rate = ?, fee_unit = ?, fee_amount = ?, remark = ?
-        WHERE id = ?`).run(
-        draft.date, item.goodsId, item.code, item.spec,
-        lookupGoodsSpecUnit(db, item.goodsId), item.colorCode, item.unit, item.qty,
-        draft.supplierId, draft.supplierName, item.price, roundMoney(item.qty * item.price),
-        item.feeRate, item.feeUnit, item.feeAmount, item.remark, prior.id,
-      )
-      /* 开单量改大后，已入满的行要重新打开，否则多订的那部分永远入不了库。
-         改了编号/色号/数量的被驳回行算「修正过」，回到待审核。 */
-      const corrected = item.goodsId !== prior.goods_id
-        || item.code !== prior.code
-        || !sameColor(item.colorCode, prior.color_code)
-        || item.qty !== prior.qty
-      syncInboundStatus(db, prior.id, corrected)
-    }
-
-    for (const prior of existing) {
-      if (keptIds.has(prior.id)) continue
-      if (prior.picked_qty > 0) {
-        throw createValidationError(`编号 ${prior.code} 已提货 ${prior.picked_qty}，不能从采购单中移除`)
-      }
-      db.prepare('DELETE FROM purchase_records WHERE id = ?').run(prior.id)
-    }
-
-    db.prepare(`
-      UPDATE purchase_orders
-      SET date = ?, supplier_id = ?, supplier_name = ?, remark = ?, updated_at = ?
-      WHERE id = ?`).run(draft.date, draft.supplierId, draft.supplierName, draft.remark, nowLocal(), orderId)
-    if (draft.fees) replacePurchaseOrderFees(db, orderId, draft.fees)
-
-    syncPurchaseOrderPayStatus(db, orderId)
-    writeLog(db, `更新采购单：<strong>${escapeHtml(String(current.order_no ?? ''))}</strong>`, 'purchase')
-    return getPurchaseOrder(db, orderId)
+    /* 已开单（过账）的采购单锁定（2026-10-14 用户定）：明细、费用、日期、备注都不能再改，只能登记提货、付款。
+       开错了作废重开；已入库的走采购退货或红冲。以前这里能改单（开单量改大重新打开、换色号等），已去掉 */
+    throw createValidationError(
+      `采购单 ${String(current.order_no ?? '')} 已开单，明细不能再修改，只能登记提货、付款。开错了请作废后重开`,
+    )
   })
   return updateTx(id, data)
 }

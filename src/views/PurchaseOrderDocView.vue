@@ -5,7 +5,8 @@
  *
  * 状态：新建中 →「保存草稿」→ 草稿 →「确认开单」→ 已开单。
  * · 草稿不占单号，不能提货、付款，也不进待提货和指标；确认开单时才分配单号、明细才写进进货明细。
- * · 已开单仍可改（已提货的行不能删、开单量不能小于已提量，后端同样拦）。
+ * · 已开单 = 过账，整张单锁定（2026-10-14 用户定）：明细、费用、日期、备注都不能再改，没有「保存修改」，
+ *   只能登记提货、付款、作废（后端同样拦）。开错了作废重开；已入库的走采购退货或红冲。
  * · 提货在本页登记：明细行提货图标 → 行内浮层（只提一个编号）；页头「登记提货」→ 弹窗勾选（一车多个编号）。
  *   「提货记录」页签按提货日期分组。有没保存的修改时先保存再提货。
  * · 付款按整张采购单结算，侧栏「登记付款」沿用 PurchaseOrderPaymentDialog（里面能更正已付）。
@@ -101,8 +102,8 @@ function markClean() {
   snapshot.value = serialize()
 }
 function confirmDiscard() {
-  if (!dirty.value) return Promise.resolve(true)
-  return askDiscard(() => (opened.value ? saveOpen() : saveDraft(true, true)))
+  if (!dirty.value || contentLocked.value) return Promise.resolve(true)
+  return askDiscard(() => saveDraft(true, true))
 }
 onBeforeRouteLeave(() => confirmDiscard())
 onBeforeRouteUpdate(() => confirmDiscard())
@@ -172,6 +173,8 @@ const supplierOptions = computed(() => suppliers.value.map(supplier => ({
   subtext: [supplier.address, supplier.phone].filter(Boolean).join(' · '),
 })))
 const supplierLocked = computed(() => opened.value || voided.value || items.value.length > 0)
+/** 单据内容不能改：已开单（过账）或已作废 */
+const contentLocked = computed(() => opened.value || voided.value)
 const selectedSupplier = computed(() => suppliers.value.find(supplier => supplier.id === form.supplierId) ?? null)
 function pickSupplier(value: string | number | null) {
   const supplier = suppliers.value.find(item => item.id === Number(value)) ?? null
@@ -290,25 +293,6 @@ async function confirmOpen() {
   }
 }
 
-/** 已开单的修改 */
-async function saveOpen(): Promise<boolean> {
-  const target = order.value
-  if (!target || saving.value || !opened.value || blockedByWarehouse()) return false
-  const draft = buildDraft(true)
-  if (!draft) return false
-  saving.value = true
-  try {
-    absorb(await updatePurchaseOrder(target.id, draft))
-    appToast.success('已保存修改', `${target.orderNo}`, 2500)
-    return true
-  } catch (err) {
-    appToast.error('保存失败', err)
-    return false
-  } finally {
-    saving.value = false
-  }
-}
-
 /** 删除草稿：草稿没有单号，删了不留记录 */
 function confirmDelete() {
   const target = order.value
@@ -342,10 +326,6 @@ function confirmVoid() {
   }
   if (target.payAmount > 0) {
     appToast.warn('不能作废', `这张单已付 ${yuan(target.payAmount)}。请先点左侧「${target.unpaidAmount > 0 ? '登记付款' : '修改付款'}」，把已付更正为 0 再作废`, 5000)
-    return
-  }
-  if (dirty.value) {
-    appToast.warn('先保存或撤销修改', '有没保存的修改，作废前先「保存修改」或刷新页面放弃修改', 3000)
     return
   }
   ask({
@@ -382,10 +362,7 @@ const pickPopover = ref<InstanceType<typeof PurchasePickupPopover> | null>(null)
 const pickDialogVisible = ref(false)
 
 function pickupBlocked() {
-  if (blockedByWarehouse()) return true
-  if (!dirty.value) return false
-  appToast.warn('先保存修改', '提货量按库里的开单量校验，请先「保存修改」再登记提货', 3000)
-  return true
+  return blockedByWarehouse()
 }
 
 async function onPickRow(item: PurchaseDraftItem, anchor: HTMLElement) {
@@ -477,9 +454,7 @@ async function runPayment(action: () => Promise<PurchaseOrderDetail>, failTitle:
   paymentSaving.value = true
   try {
     const detail = await action()
-    // 付款不动明细：只换单据本身，界面上没保存的修改留着
-    if (dirty.value) order.value = detail
-    else absorb(detail)
+    absorb(detail)
     paymentTarget.value = null
     appToast.success(detail.payStatus === 1 ? '本单已结清' : '付款已记录', `累计已付 ${yuan(detail.payAmount)}`, 2500)
   } catch (err) {
@@ -533,18 +508,15 @@ function onKeydown(event: KeyboardEvent) {
   if (!((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's')) return
   if (pickDialogVisible.value || paymentTarget.value || quickAddVisible.value) return
   event.preventDefault()
-  if (voided.value) return
-  if (opened.value) {
-    if (dirty.value) void saveOpen()
-  } else {
-    void saveDraft()
-  }
+  // 已开单、已作废的单不能改，没有可保存的
+  if (contentLocked.value) return
+  void saveDraft()
 }
 
 /* 别处改了这张单（另一台电脑提货、入库审核）：没有没保存的修改时跟着刷新 */
 useDataSyncRefresh(['purchases', 'suppliers', 'goods'], async () => {
   suppliers.value = await getSuppliers()
-  if (order.value && !dirty.value && !saving.value && !busy.value) {
+  if (order.value && (!dirty.value || contentLocked.value) && !saving.value && !busy.value) {
     absorb(await getPurchaseOrder(order.value.id))
   }
 })
@@ -564,7 +536,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <FluentIcon name="chevron-left" :size="14" />
         <span>返回进货管理</span>
       </button>
-      <span v-if="dirty" class="sd-dirty">有未保存的修改</span>
+      <span v-if="dirty && !contentLocked" class="sd-dirty">有未保存的修改</span>
     </nav>
 
     <div v-if="loading" class="sd-loading">
@@ -638,9 +610,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </template>
             </div>
           </div>
-          <div v-if="!voided" class="sd-side-item is-split">
+          <div v-if="!contentLocked" class="sd-side-item is-split">
             <span class="sd-lbl">快捷键</span>
-            <div class="sd-kbd-row"><span>{{ opened ? '保存修改' : '保存草稿' }}</span><span class="sd-kbd">Ctrl+S</span></div>
+            <div class="sd-kbd-row"><span>保存草稿</span><span class="sd-kbd">Ctrl+S</span></div>
             <div class="sd-kbd-row"><span>选中编号 / 下一格</span><span class="sd-kbd">Enter</span></div>
             <div class="sd-kbd-row"><span>候选上下移动</span><span class="sd-kbd">↑ ↓</span></div>
           </div>
@@ -680,11 +652,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 size="small" severity="danger" outlined :disabled="warehouseMismatch || busy"
                 title="作废后单号保留、单据只读，不再计入待提货和统计" @click="confirmVoid"
               >作废</Button>
-              <Button size="small" severity="secondary" outlined :loading="saving" :disabled="!dirty || warehouseMismatch" @click="saveOpen">
-                <FluentIcon name="save" :size="13" />
-                <span>保存修改</span>
-                <span class="sd-kbd">Ctrl+S</span>
-              </Button>
               <Button
                 size="small" :disabled="busy || remainingQty <= 0 || warehouseMismatch"
                 :title="remainingQty <= 0 ? '已全部提完' : '一车拉的几个编号一次登记'" @click="openPickDialog"
@@ -705,8 +672,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <div v-if="status === 'DRAFT'" class="sd-callout is-info">
           <div>草稿不占单号，不能提货、付款，也不计入待提货和统计。确认开单后才分配单号。</div>
         </div>
-        <div v-else-if="opened && totals.picked > 0" class="sd-callout is-info">
-          <div>已提货 {{ totals.picked }}：提过货的行不能删除，开单量不能小于已提量；已入库的行色号不能再改。</div>
+        <div v-else-if="opened" class="sd-callout is-info">
+          <div>已开单的采购单不能再修改明细、费用，只能登记提货、付款。开错了可以作废后重开（有货入库或已付款的不能作废）。</div>
         </div>
 
         <nav v-if="opened || voided" class="sd-tabs" role="tablist" aria-label="采购单内容">
@@ -745,7 +712,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </div>
               <div class="sd-field">
                 <label>开单日期 <span class="sd-req">*</span></label>
-                <input v-model="form.date" type="date" class="sd-input tnum" :disabled="voided">
+                <div v-if="contentLocked" class="sd-val tnum">{{ form.date }}</div>
+                <input v-else v-model="form.date" type="date" class="sd-input tnum">
               </div>
               <div class="sd-field">
                 <label>入库仓库</label>
@@ -755,14 +723,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </div>
               <div class="sd-field sd-span-3">
                 <label>备注</label>
-                <input v-model="form.remark" class="sd-input" maxlength="200" :disabled="voided">
+                <div v-if="contentLocked" class="sd-val">{{ form.remark || '—' }}</div>
+                <input v-else v-model="form.remark" class="sd-input" maxlength="200">
               </div>
             </div>
           </section>
 
           <PurchaseOrderItemsEditor
             ref="editorRef" v-model="items" :supplier-id="form.supplierId" :supplier-name="form.supplierName"
-            :opened="opened || voided" :readonly="voided" :picking-key="pickTarget?.key ?? null"
+            :opened="opened || voided" :readonly="voided" :locked="opened" :picking-key="pickTarget?.key ?? null"
             @pick="onPickRow" @quick-add="openQuickAdd"
           />
 
@@ -782,8 +751,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <span>上车费 <span class="muted po-sub">按行自动算</span></span>
                 <span class="val">{{ yuan(totals.itemFee) }}</span>
               </div>
-              <!-- 作废的单：整单费用只显示 -->
-              <template v-if="voided">
+              <!-- 已开单、作废的单：整单费用只显示 -->
+              <template v-if="contentLocked">
                 <div v-for="(fee, index) in fees" :key="index" class="sd-t-row">
                   <span>{{ fee.name }}</span><span class="val">{{ yuan(Number(fee.amount) || 0) }}</span>
                 </div>

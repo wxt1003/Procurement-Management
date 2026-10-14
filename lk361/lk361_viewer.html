@@ -423,7 +423,7 @@ async function openBill(billid) {
 
 /* ───────── 预备商品 ───────── */
 const PREP_PROBLEM = { code: '缺编号', supplier: '缺供货商', spec: '缺规格', unit: '缺单位', price: '缺进价', color: '缺色号', stock_gone: '结存已不大于 0' };
-state.prep = { q: '', status: 'todo', problem: '', category: '', candidate: '', group: '', sort: '', page: 1, size: 100 };
+state.prep = { q: '', status: 'todo', problem: '', category: '', candidate: '', group: '', idle: '', sort: '', page: 1, size: 100 };
 const prepSel = new Set();
 let prepDicts = null;
 let prepRows = [];
@@ -458,9 +458,10 @@ async function renderPrep() {
       <select id="pproblem"><option value="">全部问题</option>${Object.entries(PREP_PROBLEM).map(([k, v]) => `<option value="${k}" ${k === f.problem ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <select id="pcat"><option value="">全部分类</option>${overviewCache.categories.map(c => `<option ${c.name === f.category ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
       <select id="pgroup">${[['', '合并组：不限'], ['merged', '只看已合并的']].map(([k, v]) => `<option value="${k}" ${k === f.group ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <select id="pidle">${[['', '最近业务：不限'], ['1y', '近 1 年没有出入库/销售'], ['2y', '近 2 年没有出入库/销售'], ['3y', '近 3 年没有出入库/销售']].map(([k, v]) => `<option value="${k}" ${k === f.idle ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <select id="pcand"><option value="">按候选供货商</option></select>
       <button class="btn" onclick="openSuggest()">合并建议</button>
-      <button class="btn" onclick="Object.assign(state.prep,{q:'',status:'todo',problem:'',category:'',candidate:'',group:'',page:1});renderPrep()">清除筛选</button>
+      <button class="btn" onclick="Object.assign(state.prep,{q:'',status:'todo',problem:'',category:'',candidate:'',group:'',idle:'',page:1});renderPrep()">清除筛选</button>
     </div>
     <div class="card prep">
       <div class="prep-sum" id="psum"></div>
@@ -485,7 +486,7 @@ async function renderPrep() {
       <div id="plist"><div class="empty">加载中…</div></div>
     </div>`;
   const bind = (id, key) => $(id).onchange = (e) => { f[key] = e.target.value; f.page = 1; loadPrep(); };
-  bind('#pstatus', 'status'); bind('#pproblem', 'problem'); bind('#pcat', 'category'); bind('#pgroup', 'group'); bind('#pcand', 'candidate');
+  bind('#pstatus', 'status'); bind('#pproblem', 'problem'); bind('#pcat', 'category'); bind('#pgroup', 'group'); bind('#pidle', 'idle'); bind('#pcand', 'candidate');
   let timer;
   $('#pq').oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { f.q = e.target.value; f.page = 1; loadPrep(); }, 300); };
   $('#bfield').onchange = () => { $('#bvalue').setAttribute('list', ({ supplier_name: 'dl-supplier', spec: 'dl-spec', unit: 'dl-unit', brand: 'dl-brand', location: 'dl-loc' })[$('#bfield').value] || ''); };

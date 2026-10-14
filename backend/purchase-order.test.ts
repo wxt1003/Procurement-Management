@@ -6,6 +6,7 @@ import {
   createPurchase,
   createPurchaseOrder,
   createPurchasePickup,
+  deletePurchase,
   deletePurchaseOrder,
   deletePurchasePickup,
   getNextPurchaseOrderNo,
@@ -16,6 +17,7 @@ import {
   openAppDatabase,
   correctPurchaseOrderPayAmount,
   payPurchaseOrder,
+  updatePurchase,
   updatePurchaseOrder,
   voidPurchaseOrder,
   type AppDatabase,
@@ -178,44 +180,21 @@ try {
   assert.equal(clearedPay.payStatus, 0)
   payPurchaseOrder(db, order.id, { amount: 26000, date: '2026-09-27', method: '转账' })
 
-  // ── 改单：已提货的编号有保护 ────────────────────────────────────────
+  // ── 已开单（过账）的采购单锁定：明细、费用、日期、备注都不能改，只能提货、付款（2026-10-14） ──
   const editable = getPurchaseOrder(db, order.id)
-  const buildItems = (mutate: (items: typeof editable.items) => unknown[]) => ({
-    date: editable.date,
-    supplierId: editable.supplierId,
-    supplierName: editable.supplierName,
-    items: mutate(editable.items),
-  })
-
+  const sameItems = {
+    date: editable.date, supplierId: editable.supplierId, supplierName: editable.supplierName, items: editable.items,
+  }
+  expectValidationError(() => updatePurchaseOrder(db!, order.id, sameItems), '已开单，明细不能再修改')
   expectValidationError(
-    () => updatePurchaseOrder(db!, order.id, buildItems(items => items.map(item =>
-      item.code === 'A' ? { ...item, qty: 40 } : item))),
-    'A 已提货 50，开单量不能小于已提量',
+    () => updatePurchaseOrder(db!, order.id, { ...sameItems, items: [...editable.items, { code: 'E', spec: '900x900', unit: '箱', qty: 10, price: 90 }] }),
+    '已开单',
   )
-  expectValidationError(
-    () => updatePurchaseOrder(db!, order.id, buildItems(items => items.filter(item => item.code !== 'A'))),
-    'A 已提货 50，不能从采购单中移除',
-  )
-
-  // 加一个未提货的新编号、并把 A 的开单量调大，都应该放行
-  const updated = updatePurchaseOrder(db, order.id, buildItems(items => [
-    ...items.map(item => (item.code === 'A' ? { ...item, qty: 120 } : item)),
-    { code: 'E', spec: '900x900', unit: '箱', qty: 10, price: 90 },
-  ]))
-  assert.equal(updated.itemCount, 5)
-  assert.equal(updated.totalQty, 430)
-  assert.equal(updated.items.find(item => item.code === 'A')!.remainingQty, 70)
-  assert.equal(updated.totalAmount, 26000 + 20 * 50 + 10 * 90)
-  assert.equal(updated.payStatus, 0, '总额变大后已付款不再覆盖全额，应自动退回未结清')
-
-  // 未提货的编号可以自由删除
-  const trimmed = updatePurchaseOrder(db, order.id, {
-    date: updated.date,
-    supplierId: updated.supplierId,
-    supplierName: updated.supplierName,
-    items: updated.items.filter(item => item.code !== 'E'),
-  })
-  assert.equal(trimmed.itemCount, 4)
+  expectValidationError(() => updatePurchaseOrder(db!, order.id, { ...sameItems, remark: '改个备注' }), '已开单')
+  // 也不能绕过采购单，从进货记录接口单改、单删明细
+  expectValidationError(() => updatePurchase(db!, itemA.id, { qty: 999 }), '是采购单的明细')
+  expectValidationError(() => deletePurchase(db!, itemA.id), '是采购单的明细')
+  assert.equal(getPurchaseOrder(db, order.id).totalQty, editable.totalQty, '被拦下后明细没变')
 
   // ── 撤销提货流水，已提量要跟着回退 ──────────────────────────────────
   const detail = getPurchaseOrder(db, order.id)
@@ -310,35 +289,17 @@ try {
   assert.equal(feeStats.feeAmount, 300)
   assert.equal(feeStats.payableAmount, 6500)
 
-  // 改单：数量变了行费用要跟着重算；不传 fees 则整单费用保持原样
-  const feeEditable = getPurchaseOrder(db, feeOrder.id)
-  const feeUpdated = updatePurchaseOrder(db, feeOrder.id, {
-    date: feeEditable.date,
-    supplierId: feeEditable.supplierId,
-    supplierName: feeEditable.supplierName,
-    items: feeEditable.items.map(item => (item.code === 'F' ? { ...item, qty: 200 } : item)),
-  })
-  assert.equal(feeUpdated.items.find(item => item.code === 'F')!.feeAmount, 200, '开单量翻倍，上车费跟着翻倍')
-  assert.equal(feeUpdated.orderFeeAmount, 190, '没传 fees 就不该动整单费用')
-  assert.equal(feeUpdated.payStatus, 0, '应付变大后应退回未结清')
-
-  // 传空数组才是清空
-  const feeCleared = updatePurchaseOrder(db, feeOrder.id, {
-    date: feeUpdated.date,
-    supplierId: feeUpdated.supplierId,
-    supplierName: feeUpdated.supplierName,
-    items: feeUpdated.items,
-    fees: [],
-  })
-  assert.equal(feeCleared.orderFeeAmount, 0)
-  assert.equal(feeCleared.fees.length, 0)
+  // 已开单后整单费用也不能改
+  expectValidationError(() => updatePurchaseOrder(db!, feeOrder.id, {
+    date: feeOrder.date, supplierId: feeOrder.supplierId, supplierName: feeOrder.supplierName, items: feeOrder.items, fees: [],
+  }), '已开单')
 
   // 作废：整单费用跟着单头留档，但不再进指标
   correctPurchaseOrderPayAmount(db, feeOrder.id, { paidAmount: 0, date: '2026-09-28', method: null })
   const feeVoided = voidPurchaseOrder(db, feeOrder.id)
   assert.equal(feeVoided.status, 'VOID')
-  assert.equal(feeVoided.fees.length, feeCleared.fees.length)
-  assert.equal(feeVoided.payableAmount, feeCleared.payableAmount)
+  assert.equal(feeVoided.fees.length, feeOrder.fees.length)
+  assert.equal(feeVoided.payableAmount, feeOrder.payableAmount)
   assert.equal(getPurchaseOrderStats(db, {}).payableAmount, 0, '作废的单不算应付')
 
   console.log('备货型采购单与提货流水测试通过')

@@ -34,6 +34,9 @@ const props = defineProps<{
   docType?: InboundDocType
   dateFrom?: string
   dateTo?: string
+  /** 审核时间范围（YYYY-MM-DD） */
+  approvedFrom?: string
+  approvedTo?: string
 }>()
 const emit = defineEmits<{
   'open-order': [id: number]
@@ -67,7 +70,10 @@ const {
   onPageChange,
   onPageSizeChange,
 } = usePagedList<StockInboundOrder, StockInboundFilters>({
-  defaultFilters: () => ({ search: props.search, docType: props.docType ?? 'ALL', dateFrom: props.dateFrom, dateTo: props.dateTo }),
+  defaultFilters: () => ({
+    search: props.search, docType: props.docType ?? 'ALL', dateFrom: props.dateFrom, dateTo: props.dateTo,
+    approvedFrom: props.approvedFrom, approvedTo: props.approvedTo,
+  }),
   defaultPageSize: 25,
   load: params => getInboundOrdersPaged({ ...params, warehouseId: currentWarehouseId.value || undefined }),
 })
@@ -80,16 +86,23 @@ const DOC_LABEL: Record<InboundDocType, { label: string; title: string }> = {
 }
 
 /** 有没有生效的筛选：空状态据此说「没有匹配」还是「暂无入库单」 */
-const hasFilters = computed(() => Boolean(props.search || props.docType || props.dateFrom || props.dateTo))
+const hasFilters = computed(() => Boolean(
+  props.search || props.docType || props.dateFrom || props.dateTo || props.approvedFrom || props.approvedTo,
+))
 
-// 搜索词和三个筛选任一变化都重新查，回到第一页
-watch(() => [props.search, props.docType, props.dateFrom, props.dateTo] as const, ([search, docType, dateFrom, dateTo]) => {
-  filters.value.search = search
-  filters.value.docType = docType ?? 'ALL'
-  filters.value.dateFrom = dateFrom
-  filters.value.dateTo = dateTo
-  void applyFilters()
-})
+// 搜索词和各个筛选任一变化都重新查，回到第一页
+watch(
+  () => [props.search, props.docType, props.dateFrom, props.dateTo, props.approvedFrom, props.approvedTo] as const,
+  ([search, docType, dateFrom, dateTo, approvedFrom, approvedTo]) => {
+    filters.value.search = search
+    filters.value.docType = docType ?? 'ALL'
+    filters.value.dateFrom = dateFrom
+    filters.value.dateTo = dateTo
+    filters.value.approvedFrom = approvedFrom
+    filters.value.approvedTo = approvedTo
+    void applyFilters()
+  },
+)
 
 function approvedTime(order: StockInboundOrder) {
   return order.approvedAt ? order.approvedAt.slice(5, 16) : ''

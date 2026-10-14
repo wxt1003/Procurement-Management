@@ -30,6 +30,8 @@
  * 「＋ 添加筛选」里选字段（单据类型：入库单 / 采购退货单 / 红冲单），选中的显示成标签，另有「清除筛选」。
  * 筛选状态放在本页（和搜索框一样），通过 props 交给台账。
  *
+ * 2026-10-14 已入库页签加「审核时间」日期筛选（今天 / 昨天 / 近 3 天 / 近 7 天 / 本月 / 自定义），和单据日期并列。
+ *
  * 2026-10-12 待审核页签也加「＋ 添加筛选」（样式同销售单据列表）：供货商、来源单号（采购单号 / 调货记录）。
  * 在前端对已取回的队列筛，选项取自当前队列；按来源单号筛时卡片里只剩这张单的行，审核入库也只入这些行。
  */
@@ -67,6 +69,7 @@ import {
   describeQueueDay,
   formatCost,
   lineAmount,
+  syncDraftCost,
   type InboundLineDraft,
   type InboundReceipt,
 } from '../domain/inboundReview'
@@ -112,6 +115,10 @@ watch(tab, value => { if (value === 'orders') ledgerMounted.value = true })
 const ledgerDocType = ref<InboundDocType | undefined>(undefined)
 const ledgerDateFrom = ref<string | undefined>(undefined)
 const ledgerDateTo = ref<string | undefined>(undefined)
+/** 审核（过账）时间范围：单据日期是进货日期，「这几天审了哪些」要按审核时间 */
+const ledgerApprovedFrom = ref<string | undefined>(undefined)
+const ledgerApprovedTo = ref<string | undefined>(undefined)
+const APPROVED_PRESETS = ['today', 'yesterday', '3d', '7d', 'month']
 const DOC_TYPE_OPTIONS: Array<{ label: string; value: InboundDocType }> = [
   { label: '入库单', value: 'IN' },
   { label: '采购退货单', value: 'RETURN' },
@@ -122,7 +129,8 @@ const ledgerFilterFields = computed<FilterMenuField[]>(() => [
 ])
 const docTypeLabel = computed(() => DOC_TYPE_OPTIONS.find(o => o.value === ledgerDocType.value)?.label ?? '')
 const ledgerHasFilters = computed(() => Boolean(
-  ledgerQuery.value || ledgerDocType.value || ledgerDateFrom.value || ledgerDateTo.value,
+  ledgerQuery.value || ledgerDocType.value || ledgerDateFrom.value || ledgerDateTo.value
+  || ledgerApprovedFrom.value || ledgerApprovedTo.value,
 ))
 function onPickLedgerFilter(_key: string, value: string) {
   ledgerDocType.value = value as InboundDocType
@@ -131,10 +139,16 @@ function setLedgerDateRange(range: { from?: string; to?: string }) {
   ledgerDateFrom.value = range.from
   ledgerDateTo.value = range.to
 }
+function setLedgerApprovedRange(range: { from?: string; to?: string }) {
+  ledgerApprovedFrom.value = range.from
+  ledgerApprovedTo.value = range.to
+}
 function clearLedgerFilters() {
   ledgerDocType.value = undefined
   ledgerDateFrom.value = undefined
   ledgerDateTo.value = undefined
+  ledgerApprovedFrom.value = undefined
+  ledgerApprovedTo.value = undefined
   ledgerSearch.value = ''
   ledgerQuery.value = ''
 }
@@ -246,9 +260,10 @@ const sections = computed(() => {
 const allLines = computed(() => groups.value.flatMap(group => group.lines))
 
 /*
- * ── 费用分摊计算工具（2026-10-13）：只是替代人工算账 ──
+ * ── 费用分摊计算工具（2026-10-13）：替代人工算账 ──
  * 把同一车的运费、下车费分到各编号，「采用」后把算好的单价填进卡片的「入库成本单价」，和手填一样；
- * 不存、不挂标签、不拦入库。
+ * 不挂标签、不拦入库。2026-10-14 起「采用」时会存一条分摊记录（弹窗里的「历史记录」），
+ * 审核入库后后端自动把记录标成已入库。
  */
 const freightVisible = ref(false)
 function applyFreight(costs: Array<{ recordId: number; costPrice: number }>) {
@@ -260,7 +275,12 @@ function applyFreight(costs: Array<{ recordId: number; costPrice: number }>) {
     filled += 1
   }
   freightVisible.value = false
-  appToast.success(`已填入 ${filled} 行的入库成本单价`, '填进去的单价照样能改', 2500)
+  appToast.success(`已填入 ${filled} 行的入库成本单价`, '已存进费用分摊历史记录，填进去的单价照样能改', 3000)
+}
+/** 历史记录里点了入库单号：弹窗 Teleport 在 body 上，先关掉再跳，不然会盖在入库单页上 */
+function openOrderFromFreight(orderId: number) {
+  freightVisible.value = false
+  openOrder(orderId)
 }
 
 const oldestAge = computed(() =>
@@ -298,6 +318,11 @@ async function load(silent = false) {
       getStorageLocations(),
     ])
     groups.value = list
+    // 别人刚算了费用分摊（或分摊作废），没手改过单价的行跟着换成新的预填值
+    for (const line of list.flatMap(group => group.lines)) {
+      const draft = drafts[line.recordId]
+      if (draft) syncDraftCost(line, draft)
+    }
     stats.value = nextStats
     todayOrders.value = orders
     locations.value = nextLocations
@@ -480,10 +505,11 @@ watch(warehouseId, () => { void load(true) })
         </div>
         <div v-else class="sk-chips" />
 
+        <!-- 「费用分摊」两个页签都显示、队列空了也显示：还要从这里进去查分摊历史记录 -->
         <div v-if="tab === 'pending'" class="sk-actions">
           <Button
-            v-if="canApproveInbound && canViewCost && groups.length > 0" size="small" severity="secondary" outlined
-            title="把一车的运费、下车费等分摊到各编号，算好的单价填进入库成本单价" @click="freightVisible = true"
+            v-if="canApproveInbound && canViewCost" size="small" severity="secondary" outlined
+            title="把一车的运费、下车费等分摊到各编号，算好的单价填进入库成本单价；也能查分摊历史记录" @click="freightVisible = true"
           >
             <FluentIcon name="vehicle-truck" :size="14" />
             <span>费用分摊</span>
@@ -495,6 +521,12 @@ watch(warehouseId, () => { void load(true) })
           <Button size="small" severity="secondary" outlined @click="showLedger()">
             <FluentIcon name="receipt" :size="14" />
             <span>今日入库单（{{ todayOrders.length }}）</span>
+          </Button>
+        </div>
+        <div v-else-if="canApproveInbound && canViewCost" class="sk-actions">
+          <Button size="small" severity="secondary" outlined title="查看费用分摊历史记录" @click="freightVisible = true">
+            <FluentIcon name="vehicle-truck" :size="14" />
+            <span>费用分摊</span>
           </Button>
         </div>
       </div>
@@ -514,6 +546,10 @@ watch(warehouseId, () => { void load(true) })
           </button>
         </template>
         <template v-else>
+          <DateRangeFilter
+            label="审核时间" :presets="APPROVED_PRESETS"
+            :from="ledgerApprovedFrom" :to="ledgerApprovedTo" @change="setLedgerApprovedRange"
+          />
           <DateRangeFilter :from="ledgerDateFrom" :to="ledgerDateTo" @change="setLedgerDateRange" />
           <FilterTag v-if="ledgerDocType" label="类型" :value="docTypeLabel" @clear="ledgerDocType = undefined" />
           <FilterMenu :fields="ledgerFilterFields" @pick="onPickLedgerFilter" />
@@ -611,7 +647,7 @@ watch(warehouseId, () => { void load(true) })
 
     <FreightAllocationDialog
       :visible="freightVisible" :groups="groups" :can-view-cost="canViewCost"
-      @close="freightVisible = false" @apply="applyFreight"
+      @close="freightVisible = false" @apply="applyFreight" @open-order="openOrderFromFreight"
     />
 
     <!-- ── 已入库 ── -->
@@ -621,6 +657,8 @@ watch(warehouseId, () => { void load(true) })
       :doc-type="ledgerDocType"
       :date-from="ledgerDateFrom"
       :date-to="ledgerDateTo"
+      :approved-from="ledgerApprovedFrom"
+      :approved-to="ledgerApprovedTo"
       @open-order="openOrder"
       @go-pending="tab = 'pending'"
     />

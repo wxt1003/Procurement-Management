@@ -24,6 +24,11 @@ export interface InboundLineDraft {
   /** 放到哪个库位。空串 = 沿用所并入批次现在的库位（见 effectiveLocation） */
   location: string
   diffReason: string
+  /**
+   * 自动预填的入库单价（默认单价，或按费用分摊算的）。costPrice 还等于它 = 没人手改过：
+   * 别人算了费用分摊、队列刷新后，没手改过的行跟着换成分摊后的单价，手改过的不动（见 syncDraftCost）
+   */
+  autoCost: string
 }
 
 const round2 = (value: number) => Math.round(value * 100) / 100
@@ -35,22 +40,57 @@ export function defaultCostPrice(line: Pick<PendingInboundLine, 'price' | 'feeRa
   return round2(line.price + (line.feeRate ?? 0))
 }
 
+/** 按费用分摊算的入库单价 = 进价 + 上车费 + 每单位分摊。没分摊过、不能看成本时返回 null */
+export function allocatedCostPrice(line: Pick<PendingInboundLine, 'price' | 'feeRate' | 'allocatedUnitFee'>): number | null {
+  if (line.price == null || line.allocatedUnitFee == null) return null
+  return round2(line.price + (line.feeRate ?? 0) + line.allocatedUnitFee)
+}
+
+/** 预填的入库单价：算过费用分摊的用分摊后的，否则 进价 + 上车费 */
+export function autoCostPrice(line: Pick<PendingInboundLine, 'price' | 'feeRate' | 'allocatedUnitFee'>): number | null {
+  return allocatedCostPrice(line) ?? defaultCostPrice(line)
+}
+
 /** 单价按分显示、按分提交——库存流水的成本就是整数分 */
 export function formatCost(value: number): string {
   return round2(value).toFixed(2)
 }
 
 export function createDraft(line: PendingInboundLine): InboundLineDraft {
-  const cost = defaultCostPrice(line)
+  const cost = autoCostPrice(line)
+  const costPrice = cost == null ? '' : formatCost(cost)
   return {
     on: true,
     // 预填应收量：绝大多数情况直接就对，不用动
     receivedQty: String(line.remainingQty),
     batch: line.colorCode.trim() || DEFAULT_BATCH,
-    costPrice: cost == null ? '' : formatCost(cost),
+    costPrice,
     location: '',
     diffReason: '',
+    autoCost: costPrice,
   }
+}
+
+/**
+ * 队列刷新后对齐已有草稿的单价：预填值变了（别人算了费用分摊、分摊作废）而这行没手改过，就换成新的预填值；
+ * 手改过的保持不动。返回是否改了
+ */
+export function syncDraftCost(line: PendingInboundLine, draft: InboundLineDraft): boolean {
+  const cost = autoCostPrice(line)
+  const next = cost == null ? '' : formatCost(cost)
+  if (next === draft.autoCost) return false
+  const untouched = draft.costPrice === draft.autoCost
+  draft.autoCost = next
+  if (!untouched) return false
+  draft.costPrice = next
+  return true
+}
+
+/** 这一行的单价正是费用分摊算出来的 */
+export function isCostAllocated(line: PendingInboundLine, draft: InboundLineDraft): boolean {
+  const cost = allocatedCostPrice(line)
+  if (cost == null || draft.costPrice.trim() === '') return false
+  return round2(Number(draft.costPrice)) === cost
 }
 
 /** 入库回执：入库后卡片原地显示的那一条 */

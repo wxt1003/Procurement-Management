@@ -23,7 +23,6 @@ import {
   setDefaultSpecProfile,
   updateGoods,
   updatePurchase,
-  updatePurchaseOrder,
   updateSpecProfile,
   type AppDatabase,
 } from './db'
@@ -258,16 +257,9 @@ try {
   // 编号查不到商品（goodsId = 0）时存空串，与这一列上线前 LEFT JOIN 取到 NULL 的表现一致
   assert.equal(updatePurchase(db, direct.id, { goodsId: 0, code: '手填' }).specUnit, '')
 
-  const editedOrder = updatePurchaseOrder(db, order.id, {
-    date: '2026-09-07', supplierId: 0, supplierName: '李老板',
-    items: [{
-      id: order.items[0].id, goodsId: otherGoods.id, code: 'C-1', spec: '300x600', unit: '箱', qty: 20, price: 60,
-    }],
-  })
-  assert.equal(editedOrder.items[0].specUnit, 'inch')
-
   // 阶段 4a 要用的解析入口：单据带出编号当前绑定的规格 id，而不是按 spec 文本猜
-  updateGoods(db, otherGoods.id, { specId: rebuilt.id })
+  // （已开单的采购单 2026-10-14 起锁定，不能再换编号，所以直接给原编号绑规格）
+  updateGoods(db, snapGoods.id, { specId: rebuilt.id })
   assert.equal(getPurchaseOrder(db, order.id).items[0].goodsSpecId, rebuilt.id)
 
   // ── 尺寸改名 / 合并 ─────────────────────────────────────────────────

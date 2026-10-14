@@ -9,6 +9,7 @@
  * · 已开单的单据多一列「提货」：「提 N」点开行内提货浮层（父组件处理）。
  * · 已提过货的行不能删、开单量不能小于已提量；已入库的行色号不能再改（库存按原色号记过账）。
  * · readonly（作废的单）：整张表只读，没有空白行和「新增行」，提货列只显示「—」/ 已提完。
+ * · locked（已开单 = 过账，2026-10-14 用户定）：明细只显示不能改、不能增删，提货列照常可点。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { searchByCode } from '../../services/goodsService'
@@ -25,7 +26,11 @@ const props = defineProps<{
   pickingKey?: number | null
   /** 只读（作废的单）：输入框、按钮全部禁用 */
   readonly?: boolean
+  /** 锁定（已开单）：明细只显示、不能增删改，只留提货 */
+  locked?: boolean
 }>()
+/** 明细内容不能改：作废或已开单 */
+const frozen = computed(() => Boolean(props.readonly || props.locked))
 
 const items = defineModel<PurchaseDraftItem[]>({ required: true })
 
@@ -274,14 +279,18 @@ function onCodeBlur(event: FocusEvent) {
           <td class="strong tnum ellipsis" :title="item.code">{{ item.code }}</td>
           <td class="ellipsis" :title="item.spec">{{ item.spec ? `${item.spec}${item.specUnit}` : '—' }}</td>
           <td>
+            <span v-if="frozen" class="ro-cell tnum">{{ item.colorCode || '—' }}</span>
             <input
+              v-else
               v-model.trim="item.colorCode" class="sd-cell-input is-text color-input tnum" placeholder="—" maxlength="30"
               :disabled="item.receivedQty > 0"
               :title="item.receivedQty > 0 ? `已入库 ${item.receivedQty}，色号不能再改` : '同一编号色号不同 = 不同批次（有色差），保存时不合并'"
             >
           </td>
           <td class="num">
+            <span v-if="frozen" class="ro-cell tnum">{{ item.qty ?? 0 }}</span>
             <input
+              v-else
               class="sd-cell-input qty-input"
               :class="{ 'is-err': num(item.qty) < item.pickedQty }"
               :value="item.qty ?? ''" placeholder="0" inputmode="decimal"
@@ -298,13 +307,17 @@ function onCodeBlur(event: FocusEvent) {
             <template v-else>—</template>
           </td>
           <td class="num">
+            <span v-if="frozen" class="ro-cell tnum">{{ formatMoney(num(item.price)) }}</span>
             <input
+              v-else
               class="sd-cell-input price-input" :value="item.price ?? ''" placeholder="0.00" inputmode="decimal"
               @input="item.price = readNumber($event)" @keydown.enter.prevent="enterNext(item, 'price')"
             >
           </td>
           <td class="num">
+            <span v-if="frozen" class="ro-cell tnum">{{ num(item.feeRate) ? formatMoney(num(item.feeRate)) : '—' }}</span>
             <input
+              v-else
               class="sd-cell-input fee-input" :value="item.feeRate ?? ''" placeholder="0.00" inputmode="decimal"
               :title="`每${item.unit || '单位'}收多少上车费，不收就空着`"
               @input="item.feeRate = readNumber($event)" @keydown.enter.prevent="enterNext(item, 'fee')"
@@ -314,7 +327,9 @@ function onCodeBlur(event: FocusEvent) {
             ¥{{ formatMoney(lineGoods(item) + lineFee(item)) }}
           </td>
           <td>
+            <span v-if="frozen" class="ro-cell ellipsis" :title="item.remark">{{ item.remark || '—' }}</span>
             <input
+              v-else
               v-model="item.remark" class="sd-cell-input is-text remark-input" maxlength="100"
               @keydown.enter.prevent="enterNext(item, 'remark')"
             >
@@ -332,7 +347,7 @@ function onCodeBlur(event: FocusEvent) {
           </td>
           <td class="ctr">
             <button
-              v-if="!readonly" type="button" class="row-remove" :disabled="item.pickedQty > 0"
+              v-if="!frozen" type="button" class="row-remove" :disabled="item.pickedQty > 0"
               :title="item.pickedQty > 0 ? `已提货 ${item.pickedQty}，不能删除` : '删除这一行'"
               @click="remove(index)"
             >
@@ -342,7 +357,7 @@ function onCodeBlur(event: FocusEvent) {
         </tr>
 
         <!-- 空白行：选了编号才成为一行 -->
-        <tr v-if="!readonly" class="is-blank">
+        <tr v-if="!frozen" class="is-blank">
           <td class="num muted">{{ items.length + 1 }}</td>
           <td>
             <span class="sd-code-select" :class="{ 'is-open': popOpen }">
@@ -362,7 +377,7 @@ function onCodeBlur(event: FocusEvent) {
     </table></div>
     </fieldset>
 
-    <div v-if="!readonly" class="sd-grid-foot">
+    <div v-if="!frozen" class="sd-grid-foot">
       <button type="button" class="sd-add-row" :disabled="!hasSupplier" @click="focusCode">
         <FluentIcon name="add" :size="12" />
         <span>新增行</span>
@@ -377,6 +392,8 @@ function onCodeBlur(event: FocusEvent) {
 .items-section { border-top: 1px solid var(--fui-stroke-subtle); }
 .items-section .sd-sec-head { border-bottom: none; }
 .ro-fieldset { min-width: 0; margin: 0; padding: 0; border: none; }
+/* 锁定 / 作废时单元格只显示文字，和输入框对齐 */
+.ro-cell { display: inline-block; max-width: 100%; padding: 0 6px; color: var(--fui-text-1); vertical-align: middle; }
 .entry-pop {
   position: fixed;
   z-index: 20;

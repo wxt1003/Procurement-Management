@@ -562,6 +562,57 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       CHECK (received_qty = ordered_qty OR TRIM(diff_reason) <> '')
     );
 
+    -- 费用分摊记录（2026-10-14）：待审核页「费用分摊」点「采用」时存一条，事后查当时怎么算的。
+    -- 数字是采用时的计算结果，只读；备注可改。没有任何一行入库的记录可以删。
+    -- 金额都是整数分；fees_json = [{ name, amountCents }]
+    CREATE TABLE IF NOT EXISTS freight_allocations (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      warehouse_id  INTEGER NOT NULL DEFAULT 0,
+      -- weight / box / qty / amount
+      basis         TEXT    NOT NULL,
+      fees_json     TEXT    NOT NULL DEFAULT '[]',
+      pool_cents    INTEGER NOT NULL DEFAULT 0,
+      own_cents     INTEGER NOT NULL DEFAULT 0,
+      -- 按每单位（到分）× 数量 记进成本的合计，和 pool + own 差的是尾差
+      booked_cents  INTEGER NOT NULL DEFAULT 0,
+      note          TEXT    NOT NULL DEFAULT '',
+      created_by    INTEGER NOT NULL DEFAULT 0,
+      created_at    TEXT    NOT NULL,
+      CHECK (basis IN ('weight', 'box', 'qty', 'amount'))
+    );
+
+    -- 分摊记录的明细，一个编号一行。编号、规格、供货商等是采用时的快照。
+    -- 审核入库时（approveInbound）按 record_id 找最新一条还没挂单的行，写上入库单和实际入库单价；
+    -- 同一批货采用过两次的，旧记录一直是未入库（2026-10-14 用户定）
+    CREATE TABLE IF NOT EXISTS freight_allocation_lines (
+      id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+      allocation_id      INTEGER NOT NULL,
+      record_id          INTEGER NOT NULL,
+      code               TEXT    NOT NULL DEFAULT '',
+      spec               TEXT    NOT NULL DEFAULT '',
+      supplier_name      TEXT    NOT NULL DEFAULT '',
+      purchase_order_no  TEXT    NOT NULL DEFAULT '',
+      unit               TEXT    NOT NULL DEFAULT '',
+      qty                REAL    NOT NULL DEFAULT 0,
+      boxes              REAL    NOT NULL DEFAULT 0,
+      box_unit           TEXT    NOT NULL DEFAULT '',
+      -- 重量（kg），规格没录又没手填的为 NULL
+      weight_kg          REAL,
+      ratio              REAL    NOT NULL DEFAULT 0,
+      share_cents        INTEGER NOT NULL DEFAULT 0,
+      own_mode           TEXT    NOT NULL DEFAULT 'none',
+      own_value          REAL    NOT NULL DEFAULT 0,
+      own_cents          INTEGER NOT NULL DEFAULT 0,
+      unit_fee_cents     INTEGER NOT NULL DEFAULT 0,
+      -- 分摊算出的入库单价 = 进价 + 上车费 + 每单位分摊
+      calc_cost_cents    INTEGER NOT NULL DEFAULT 0,
+      -- 审核入库后才有：入库单、实际入库单价（审核时可能手改过）
+      inbound_order_id   INTEGER NOT NULL DEFAULT 0,
+      inbound_cost_cents INTEGER,
+      FOREIGN KEY (allocation_id) REFERENCES freight_allocations(id) ON DELETE CASCADE,
+      CHECK (own_mode IN ('none', 'fixed', 'rate'))
+    );
+
     -- 批次当前放在哪个库位。单独成表而不是加在 stock_balances 上：
     -- 结存归零时那一行会被删掉，库位不该跟着丢——同一批补货进来多半还放老地方。
     -- 只记「现在在哪」，不按库位拆数量；每次入库指定了库位就覆盖。
@@ -1283,6 +1334,10 @@ export const CREATE_BUSINESS_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_l
     CREATE INDEX IF NOT EXISTS idx_stock_inbound_orders_supplier ON stock_inbound_orders(supplier_id);
     CREATE INDEX IF NOT EXISTS idx_stock_inbound_items_order ON stock_inbound_items(order_id, id);
     CREATE INDEX IF NOT EXISTS idx_stock_inbound_items_record ON stock_inbound_items(record_id);
+    CREATE INDEX IF NOT EXISTS idx_freight_alloc_wh ON freight_allocations(warehouse_id, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_freight_lines_alloc ON freight_allocation_lines(allocation_id, id);
+    -- 审核入库时按进货记录找还没挂单的分摊行
+    CREATE INDEX IF NOT EXISTS idx_freight_lines_record ON freight_allocation_lines(record_id, inbound_order_id);
     CREATE INDEX IF NOT EXISTS idx_goods_prices_tier ON goods_prices(tier);
     CREATE INDEX IF NOT EXISTS idx_price_tiers_active ON price_tiers(is_active, sort_order);
     -- 草稿不占单号，所以空串可以重复；只对已分配的号做唯一约束

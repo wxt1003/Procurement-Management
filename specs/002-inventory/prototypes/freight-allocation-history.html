@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>费用分摊 · 历史记录</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--fui-page-bg);
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-sans);
+  font-size: var(--fui-fs-base);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.muted { color: var(--fui-text-3); }
+.r { text-align: right; }
+.xs { font-size: var(--fui-fs-xs); }
+.grow { flex: 1; }
+.warn { color: var(--fui-warning-fg); }
+
+/* ── 顶部原型导航条与演示场景切换器 ── */
+.pt-bar {
+  display: flex; align-items: center; gap: 12px; padding: 10px 24px;
+  background: #0f172a; color: #f8fafc; font-size: var(--fui-fs-sm);
+}
+.pt-bar h1 { margin: 0; font-size: var(--fui-fs-base); font-weight: 600; letter-spacing: 0.2px; }
+.pt-milestone {
+  padding: 2px 8px; border-radius: var(--fui-radius-full);
+  background: rgba(255,255,255,0.12); color: #93c5fd; font-size: var(--fui-fs-xs); font-family: var(--fui-font-number);
+}
+.pt-spacer { flex: 1; }
+.pt-bar a { color: #cbd5e1; text-decoration: none; transition: color 0.15s; }
+.pt-bar a:hover { color: #ffffff; }
+
+.scene {
+  max-width: 1200px; margin: 12px auto; padding: 8px 14px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-3);
+}
+.scene-label { font-weight: 600; color: var(--fui-text-2); }
+.seg {
+  display: inline-flex; background: var(--fui-segmented-bg);
+  border-radius: var(--fui-radius-md); padding: 2px; gap: 2px;
+}
+.seg button {
+  border: 0; background: transparent; height: 26px; padding: 0 11px;
+  border-radius: var(--fui-radius-sm); font: inherit; font-size: var(--fui-fs-xs);
+  color: var(--fui-text-2); cursor: pointer; transition: all 0.15s;
+}
+.seg button:hover { color: var(--fui-text-1); }
+.seg button.on {
+  background: var(--fui-neutral-bg-1); color: var(--fui-brand);
+  font-weight: 600; box-shadow: var(--fui-shadow-sm);
+}
+
+/* ── 通用按钮与表单控件 ── */
+.btn {
+  height: 32px; padding: 0 14px; border-radius: var(--fui-radius-md);
+  border: 1px solid var(--fui-stroke-1); background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-sm); font-weight: 500;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  transition: all 0.15s ease; box-shadow: var(--fui-shadow-sm);
+}
+.btn:hover:not(:disabled) { background: var(--fui-neutral-hover); border-color: #94a3b8; }
+.btn.primary {
+  background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand);
+  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.25);
+}
+.btn.primary:hover:not(:disabled) { background: var(--fui-brand-hover); border-color: var(--fui-brand-hover); }
+.btn.text { border-color: transparent; background: transparent; color: var(--fui-text-2); box-shadow: none; }
+.btn.text:hover:not(:disabled) { background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+
+.link {
+  border: 0; background: none; padding: 0; color: var(--fui-brand);
+  font: inherit; font-size: var(--fui-fs-xs); font-weight: 500; cursor: pointer;
+}
+.link:hover { text-decoration: underline; }
+
+.in {
+  width: 100%; min-width: 0; height: 28px; padding: 0 8px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1);
+  font: inherit; font-size: var(--fui-fs-sm); outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+}
+.in:hover { border-color: #94a3b8; }
+.in:focus {
+  border-color: var(--fui-stroke-focus-1);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+}
+.in.r { text-align: right; }
+.in.err { border-color: var(--fui-danger-fg); background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.in.need { border-color: #f59e0b; background: var(--fui-warning-bg); }
+.in.edited { border-color: var(--fui-brand); background: var(--fui-brand-subtle); font-weight: 600; color: var(--fui-brand); }
+
+/* ── 弹窗主容器：高度固定 760px，内部独立滚动 ── */
+.stage { display: flex; justify-content: center; padding: 0 16px 24px; }
+.dlg {
+  width: 1200px; max-width: 100%;
+  height: min(760px, calc(100vh - 88px)); min-height: 540px;
+  display: flex; flex-direction: column;
+  background: var(--fui-neutral-bg-1);
+  border-radius: var(--fui-radius-xl);
+  box-shadow: var(--fui-shadow-dialog);
+  overflow: hidden;
+}
+
+/* 弹窗顶栏 */
+.dlg-hd {
+  flex: none; display: flex; align-items: center; gap: 16px;
+  height: 54px; padding: 0 20px;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
+}
+.dlg-title {
+  font-size: var(--fui-fs-lg); font-weight: 700; color: var(--fui-text-1);
+  display: flex; align-items: center; gap: 8px;
+}
+.dlg-title::before {
+  content: ""; display: inline-block; width: 4px; height: 16px;
+  border-radius: 2px; background: var(--fui-brand);
+}
+
+/* 胶囊式步骤条 */
+.steps {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2);
+  font-size: var(--fui-fs-xs); color: var(--fui-text-3);
+}
+.step {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px 6px; border-radius: var(--fui-radius-full);
+  cursor: pointer; user-select: none; transition: all 0.15s;
+}
+.step:hover { color: var(--fui-text-1); }
+.step i {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; border-radius: var(--fui-radius-full);
+  border: 1px solid var(--fui-stroke-1); background: var(--fui-neutral-bg-1);
+  font-style: normal; font-size: 11px; font-weight: 700;
+}
+.step.on { color: var(--fui-brand); font-weight: 600; }
+.step.on i { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand); }
+.step.done { color: var(--fui-text-2); }
+.step.done i { border-color: var(--fui-brand); background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.steps .bar { width: 16px; height: 1px; background: var(--fui-stroke-1); }
+
+.hd-badge {
+  font-size: var(--fui-fs-xs); color: var(--fui-text-2);
+  background: var(--fui-neutral-bg-3); padding: 3px 10px;
+  border-radius: var(--fui-radius-full); max-width: 360px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.dlg-x {
+  margin-left: auto; width: 28px; height: 28px; border-radius: var(--fui-radius-md);
+  border: 0; background: transparent; font-size: 18px; color: var(--fui-text-3);
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+.dlg-x:hover { background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
+
+/* ── 主体：左 272px 侧栏 + 右自适应列表 ── */
+.dlg-body {
+  flex: 1; min-height: 0;
+  display: grid; grid-template-columns: 272px minmax(0, 1fr);
+}
+.side {
+  min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 14px;
+  border-right: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+}
+.main {
+  min-height: 0; display: flex; flex-direction: column;
+  background: var(--fui-neutral-bg-1);
+}
+.main-hd {
+  flex: none; display: flex; align-items: center; gap: 8px;
+  padding: 12px 16px 10px;
+}
+.main-hd b { font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
+.main-scroll {
+  flex: 1; min-height: 0; overflow: auto;
+  margin: 0 16px 14px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-sm);
+}
+
+/* 弹窗底栏 */
+.dlg-ft {
+  flex: none; display: flex; align-items: center; gap: 10px;
+  height: 56px; padding: 0 20px;
+  background: var(--fui-neutral-bg-1);
+  border-top: 1px solid var(--fui-stroke-2);
+}
+
+/* ── 左侧栏区块卡片化 ── */
+.side-card {
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  padding: 12px;
+  box-shadow: var(--fui-shadow-sm);
+}
+.blk-t {
+  display: flex; align-items: center; gap: 7px;
+  margin-bottom: 10px; font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-1);
+}
+.no {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; border-radius: var(--fui-radius-full);
+  background: var(--fui-text-1); color: var(--fui-neutral-bg-1);
+  font-size: 11px; font-weight: 700; font-family: var(--fui-font-number);
+}
+.kv {
+  display: flex; justify-content: space-between; align-items: baseline;
+  gap: 8px; padding: 3px 0; font-size: var(--fui-fs-xs); color: var(--fui-text-2);
+}
+.kv b { font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-1); }
+
+/* ① 选货时的 2x2 统计网格 */
+.stat-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;
+}
+.stat-box {
+  padding: 8px 10px; border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-subtle);
+}
+.stat-box .lbl { font-size: 11px; color: var(--fui-text-3); margin-bottom: 2px; }
+.stat-box .val { font-size: var(--fui-fs-md); font-weight: 700; color: var(--fui-text-1); }
+
+/* 公共费用录入行 */
+.fee {
+  display: grid; grid-template-columns: 88px minmax(0, 1fr) 22px;
+  gap: 6px; align-items: center; margin-bottom: 6px;
+}
+.fee-amt-wrap {
+  position: relative; display: flex; align-items: center;
+}
+.fee-amt-wrap::before {
+  content: "¥"; position: absolute; left: 7px;
+  font-size: var(--fui-fs-xs); color: var(--fui-text-4); pointer-events: none;
+}
+.fee-amt-wrap .in { padding-left: 18px; }
+.fee-err {
+  grid-column: 1 / -1; margin-top: -2px; padding-left: 2px;
+  font-size: 11px; color: var(--fui-danger-fg);
+}
+.x {
+  width: 22px; height: 22px; border-radius: var(--fui-radius-sm);
+  border: 0; background: transparent; color: var(--fui-text-4);
+  cursor: pointer; font-size: 15px; display: inline-flex; align-items: center; justify-content: center;
+  transition: all 0.15s;
+}
+.x:hover { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+
+.btn-add-fee {
+  width: 100%; height: 28px; margin-top: 2px;
+  border: 1px dashed var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2); color: var(--fui-brand);
+  font: inherit; font-size: var(--fui-fs-xs); font-weight: 500;
+  cursor: pointer; transition: all 0.15s;
+}
+.btn-add-fee:hover { border-color: var(--fui-brand); background: var(--fui-brand-subtle); }
+
+.fee-sum {
+  display: flex; justify-content: space-between; align-items: baseline;
+  padding-top: 8px; margin-top: 8px;
+  border-top: 1px dashed var(--fui-stroke-2);
+  font-size: var(--fui-fs-xs);
+}
+.fee-sum b { font-size: var(--fui-fs-md); font-weight: 700; color: var(--fui-brand); }
+
+/* ── ② 按什么分：突出主色区块 + 2x2 按钮矩阵 ── */
+.basis {
+  border: 1.5px solid var(--fui-brand-border);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  overflow: hidden;
+  box-shadow: 0 2px 8px -2px rgba(37, 99, 235, 0.08);
+  transition: all 0.2s;
+}
+.basis-hd {
+  padding: 9px 12px;
+  background: linear-gradient(90deg, var(--fui-brand-subtle) 0%, #f8fafc 100%);
+  border-bottom: 1px solid var(--fui-brand-border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.basis-hd .t {
+  line-height: 1; display: flex; align-items: center; gap: 7px;
+  font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-brand);
+}
+.basis-hd .t .no { background: var(--fui-brand); color: var(--fui-on-brand); }
+.basis-opts {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding: 10px;
+}
+.opt {
+  position: relative; height: 38px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1);
+  font: inherit; font-size: var(--fui-fs-sm); font-weight: 600;
+  cursor: pointer; transition: all 0.15s ease;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+}
+.opt:hover { border-color: var(--fui-brand); color: var(--fui-brand); background: var(--fui-brand-subtle); }
+.opt.on {
+  border-color: var(--fui-brand); background: var(--fui-brand); color: var(--fui-on-brand);
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
+}
+.opt.on::after {
+  content: "✓"; font-size: 11px; opacity: 0.9; margin-left: 2px;
+}
+/* 无公共费用时的置灰状态 */
+.basis.idle { border-color: var(--fui-stroke-2); box-shadow: none; }
+.basis.idle .basis-hd { background: var(--fui-neutral-bg-3); border-color: var(--fui-stroke-2); }
+.basis.idle .basis-hd .t { color: var(--fui-text-3); }
+.basis.idle .basis-hd .t .no { background: var(--fui-text-4); }
+.basis.idle .opt { color: var(--fui-text-3); background: var(--fui-neutral-bg-2); border-color: var(--fui-stroke-2); }
+.basis.idle .opt.on {
+  border-color: var(--fui-stroke-1); background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-2); box-shadow: none;
+}
+
+/* ── ③ 核对结果账单卡 ── */
+.result {
+  padding: 10px 12px; border-radius: var(--fui-radius-md);
+  border: 1px solid; font-size: var(--fui-fs-xs);
+}
+.result.ok {
+  background: var(--fui-success-bg); border-color: var(--fui-success-stroke);
+}
+.result.ok .kv b { color: #065f46; }
+.result.bad {
+  background: var(--fui-danger-bg); border-color: var(--fui-danger-stroke);
+  color: var(--fui-danger-fg); font-weight: 500; line-height: 1.5;
+  display: flex; align-items: flex-start; gap: 6px;
+}
+.result.bad::before { content: "⚠"; font-size: 14px; line-height: 1.2; flex: none; }
+.tail-badge {
+  margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--fui-success-stroke);
+  color: var(--fui-text-3); display: flex; justify-content: space-between;
+}
+
+/* ── 右侧表格：吸顶表头、吸底合计行、高亮分摊列与结果列 ── */
+table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  font-size: var(--fui-fs-sm);
+}
+th {
+  position: sticky; top: 0; z-index: 2;
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+  font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-text-3);
+  text-align: left; white-space: nowrap;
+}
+th.r { text-align: right; }
+td {
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  vertical-align: middle; white-space: nowrap;
+  background: var(--fui-neutral-bg-1);
+  transition: background-color 0.1s;
+}
+tbody tr:hover td { background: var(--fui-neutral-hover); }
+
+tfoot td {
+  position: sticky; bottom: 0; z-index: 2;
+  padding: 8px 6px;
+  border-top: 1px solid var(--fui-stroke-1); border-bottom: 0;
+  background: var(--fui-neutral-bg-2);
+  font-weight: 700; color: var(--fui-text-1);
+  box-shadow: 0 -2px 6px rgba(15, 23, 42, 0.03);
+}
+tfoot .sub { font-weight: 500; color: var(--fui-text-2); }
+tfoot .mixed { display: inline-block; white-space: normal; max-width: 72px; line-height: 1.25; }
+
+/* 当前分摊依据列高亮 */
+th.basis-col {
+  color: var(--fui-brand); background: var(--fui-brand-subtle);
+  border-bottom-color: var(--fui-brand-border);
+}
+.basis-pill {
+  display: inline-block; margin-left: 3px; padding: 1px 5px;
+  border-radius: var(--fui-radius-sm); background: var(--fui-brand);
+  color: var(--fui-on-brand); font-size: 10px; font-weight: 600; vertical-align: 1px;
+}
+td.basis-col { background: #f5f9ff; }
+tbody tr:hover td.basis-col { background: var(--fui-brand-subtle-hover); }
+tfoot td.basis-col {
+  background: var(--fui-brand-subtle); color: var(--fui-brand);
+  border-top-color: var(--fui-brand-border);
+}
+
+/* 最终入库单价列视觉强调 */
+th.cost-col { color: var(--fui-text-1); background: #f1f5f9; }
+td.cost-col { background: #fafafa; }
+td.cost-col b { color: var(--fui-brand); font-size: var(--fui-fs-base); }
+
+.tag {
+  display: inline-block; margin-left: 5px; padding: 1px 6px;
+  border-radius: var(--fui-radius-sm); background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-2); font-size: 11px; font-weight: 500; vertical-align: 1px;
+}
+.kg { width: 68px; height: 28px; }
+
+/* 单独费用：合一胶囊复合框（省空间、更美观） */
+.own {
+  display: inline-flex; align-items: center;
+  height: 28px; border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1);
+  overflow: hidden; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.own:hover { border-color: #94a3b8; }
+.own:focus-within {
+  border-color: var(--fui-stroke-focus-1);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+}
+.own.active { border-color: #93c5fd; background: #f8fbff; }
+.own select {
+  width: 56px; height: 100%; border: 0; border-right: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2); color: var(--fui-text-2);
+  padding: 0 2px 0 5px; font: inherit; font-size: var(--fui-fs-xs); font-weight: 500;
+  outline: none; cursor: pointer;
+}
+.own.active select { background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+.own input {
+  width: 56px; height: 100%; border: 0; background: transparent;
+  padding: 0 6px; font: inherit; font-size: var(--fui-fs-sm);
+  color: var(--fui-text-1); outline: none;
+}
+
+td.code-cell { white-space: normal; }
+td.code-cell .xs { white-space: nowrap; margin-top: 1px; }
+.unit b { font-weight: 700; color: var(--fui-text-1); }
+.code { font-weight: 700; color: var(--fui-text-1); }
+
+/* ── ① 选货卡片列表 ── */
+.pick { display: block; padding: 0 16px 16px; flex: 1; min-height: 0; overflow-y: auto; }
+.card {
+  margin-bottom: 10px; overflow: hidden;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.card.picked {
+  border-color: var(--fui-brand-border);
+  box-shadow: 0 2px 8px -2px rgba(37, 99, 235, 0.07);
+}
+.card-hd {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; background: var(--fui-neutral-bg-2);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  cursor: pointer; user-select: none;
+}
+.card.picked .card-hd { background: var(--fui-brand-subtle); border-bottom-color: var(--fui-brand-border); }
+.line {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-subtle);
+  cursor: pointer; user-select: none; transition: background-color 0.1s;
+}
+.line:last-child { border-bottom: 0; }
+.line:hover { background: var(--fui-neutral-hover); }
+.line.on { background: #f8fbff; }
+.line .q { width: 84px; text-align: right; }
+input[type="checkbox"] {
+  width: 15px; height: 15px; accent-color: var(--fui-brand); cursor: pointer; margin: 0;
+}
+
+/* ── 底部设计说明 ── */
+.notes {
+  max-width: 1200px; margin: 0 auto 48px; padding: 18px 24px;
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-xl); font-size: var(--fui-fs-sm); line-height: 1.75;
+  color: var(--fui-text-2); box-shadow: var(--fui-shadow-sm);
+}
+.notes h3 { margin: 8px 0 6px; font-size: var(--fui-fs-md); font-weight: 700; color: var(--fui-text-1); }
+.notes h3:first-child { margin-top: 0; }
+.notes ol, .notes ul { margin: 0 0 10px; padding-left: 20px; }
+
+/* ── 历史记录（2026-10-14 新增） ── */
+.hd-hist {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; margin-left: auto;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-xs); font-weight: 500; cursor: pointer;
+}
+.hd-hist:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
+.hd-hist.on { border-color: var(--fui-brand); background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.hd-hist .cnt { padding: 0 6px; border-radius: var(--fui-radius-full); background: var(--fui-neutral-bg-3); font-size: 11px; }
+.dlg-hd .dlg-x { margin-left: 0; }
+.h-filter { display: flex; flex-direction: column; gap: 8px; }
+.h-filter .seg { align-self: flex-start; }
+.h-list { display: flex; flex-direction: column; gap: 6px; }
+.h-item {
+  display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; text-align: left; cursor: pointer;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); font: inherit; color: var(--fui-text-1);
+}
+.h-item:hover { border-color: var(--fui-brand-border); }
+.h-item.on { border-color: var(--fui-brand); background: var(--fui-brand-subtle); }
+.h-item .r1 { display: flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); font-weight: 600; }
+.h-item .r2, .h-item .r3 { font-size: var(--fui-fs-xs); color: var(--fui-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--fui-radius-full); font-size: 11px; font-weight: 500; border: 1px solid; white-space: nowrap; }
+.chip.wait { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
+.chip.part { background: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
+.chip.done { background: var(--fui-success-bg); color: var(--fui-success-fg); border-color: var(--fui-success-stroke); }
+.h-sum { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 16px 10px; }
+.h-sum .stat-box .val { font-size: var(--fui-fs-base); }
+.h-sum .stat-box .sub { font-size: var(--fui-fs-xs); color: var(--fui-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h-note { flex: none; display: flex; align-items: flex-start; gap: 8px; margin: 0 16px 10px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.h-note textarea { flex: 1; min-height: 32px; height: 32px; resize: vertical; padding: 6px 8px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); font: inherit; font-size: var(--fui-fs-sm); color: var(--fui-text-1); outline: none; }
+.h-note textarea:focus { border-color: var(--fui-stroke-focus-1); }
+.h-note .lbl { flex: none; padding-top: 7px; }
+.saved { color: var(--fui-success-fg); }
+.note-in { width: 100%; min-height: 52px; resize: vertical; padding: 6px 8px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); font: inherit; font-size: var(--fui-fs-xs); color: var(--fui-text-1); outline: none; }
+.note-in:focus { border-color: var(--fui-stroke-focus-1); }
+.btn.danger { color: var(--fui-danger-fg); }
+.btn.danger:hover:not(:disabled) { background: var(--fui-danger-bg); border-color: var(--fui-danger-stroke); }
+.changed { color: var(--fui-warning-fg); }
+.toast { position: fixed; left: 50%; top: 72px; transform: translateX(-50%); padding: 8px 14px; border-radius: var(--fui-radius-md); background: var(--fui-text-1); color: var(--fui-neutral-bg-1); font-size: var(--fui-fs-sm); box-shadow: var(--fui-shadow-dialog); z-index: 10; }
+.h-empty { padding: 32px 12px; text-align: center; color: var(--fui-text-3); font-size: var(--fui-fs-sm); }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>费用分摊 · 历史记录</h1>
+  <span class="pt-milestone">002-inventory</span>
+  <span class="pt-spacer"></span>
+  <a href="freight-allocation-agy.html">布局原型（已上线）</a>
+  <a href="index.html">← 原型总览</a>
+</div>
+
+<div class="scene">
+  <span class="scene-label">演示数据</span>
+  <div class="seg" id="sceneSeg">
+    <button data-s="many">一车 14 个编号</button>
+    <button data-s="one">一车 1 个编号</button>
+    <button data-s="box">按件收的物流</button>
+  </div>
+  <span id="sceneHint" class="xs muted"></span>
+  <span class="grow"></span>
+  <button class="btn" style="height:26px;font-size:var(--fui-fs-xs)" onclick="simulateInbound()" title="把历史里第一条没入完的记录，下一家供货商的货标成已审核入库">模拟：审核入库一车</button>
+  <span class="scene-label">步骤</span>
+  <div class="seg" id="stepSeg">
+    <button data-step="1">① 选货</button>
+    <button data-step="2">② 录费用</button>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="dlg" role="dialog" aria-label="费用分摊">
+    <div class="dlg-hd">
+      <span class="dlg-title">费用分摊</span>
+      <div class="steps" id="steps"></div>
+      <span class="hd-badge" id="hdDesc" style="display:none"></span>
+      <button class="hd-hist" id="histBtn" onclick="toggleHistory()"></button>
+      <button class="dlg-x" aria-label="关闭" title="关闭">×</button>
+    </div>
+    <div class="dlg-body">
+      <aside class="side" id="side"></aside>
+      <section class="main" id="main"></section>
+    </div>
+    <div class="dlg-ft" id="foot"></div>
+  </div>
+</div>
+
+<div class="notes">
+  <h3>费用分摊历史记录（2026-10-14 用户定）</h3>
+  <ol>
+    <li><b>什么时候存</b>：点「采用，填入入库单价」就存一条，状态「未入库」。里面的货审核入库后自动变成「部分入库 / 已入库」，挂上入库单号。点上方「模拟：审核入库一车」可以看状态变化。</li>
+    <li><b>在哪看</b>：弹窗页头右边「历史记录」，切到历史视图：左边列表（可搜编号 / 供货商 / 备注，按状态筛），右边是这条记录的明细。点「‹ 返回计算」回到原来的步骤，正在算的不丢。</li>
+    <li><b>记什么</b>：时间、操作人、公共费用各项、分法、本车费用 / 记进成本、备注；每个编号的数量、重量、公共分摊、单独费用、每单位分摊、<b>分摊算出的单价</b>和<b>实际入库单价</b>（入库时手改过就标「入库时改过」）、入库单号。</li>
+    <li><b>能改什么</b>：数字只读；备注随时能改（第 ② 步左下也能先写好，采用时一起存）。<b>没入库的记录</b>可以删；部分入库 / 已入库的不能删。</li>
+  </ol>
+  <h3>待确认</h3>
+  <ul>
+    <li>同一批货采用了两次（算了一遍又重算），两条记录都会留着；审核入库时只把<b>最新那条</b>标成已入库，旧的一直是「未入库」，可以手动删。这样行吗？</li>
+    <li>入库单被红冲后，记录里不改状态（它记的是当时的账），点入库单号能看到红冲。这样行吗？</li>
+    <li>入库单详情页要不要反过来显示「这单的费用分摊记录」？这次先不做。</li>
+  </ul>
+  <h3>正式实现的后端改动</h3>
+  <ul>
+    <li>新表 <code>freight_allocations</code>（时间、操作人、仓库、分法、费用明细、合计、备注）和 <code>freight_allocation_lines</code>（进货记录 id、编号快照、各项数字、分摊算出单价、实际入库单价、入库单 id）。</li>
+    <li>接口：保存（采用时）、列表、详情、改备注、删除（只许未入库）。</li>
+    <li>审核入库（approveInbound）的同一个事务里：按进货记录 id 找最新一条还没挂单的分摊行，写上入库单 id 和实际入库单价。</li>
+  </ul>
+</div>
+
+<script>
+/* ── 演示数据（延续 v1/v2 原型）：qty 是进货单位，perBox = 每件几个，kgPerBox = 每件重量（0 = 规格没录） ── */
+const L = (id, code, spec, order, qty, unit, perBox, kgPerBox, price, feeRate = 0) => ({ id, code, spec, order, qty, unit, perBox, kgPerBox, price, feeRate })
+const SCENES = {
+  many: {
+    hint: '14 个编号，列表在框里滚；W-12 规格没录重量',
+    groups: [
+      { key: 'g1', date: '2026-10-13', supplier: '佛山宏达陶瓷', lines: [
+        L(1, 'A801', '800×800', 'CG-20261010-003', 700, '片', 4, 26, 4.6, 0.2),
+        L(2, 'A802', '800×800', 'CG-20261010-003', 280, '片', 4, 26, 4.6, 0.2),
+        L(3, 'B612', '600×1200', 'CG-20261010-003', 600, '片', 2, 30, 9.8, 0.3),
+        L(4, 'B613', '600×1200', 'CG-20261010-003', 120, '片', 2, 30, 9.8, 0.3),
+        L(5, 'D715', '750×1500', 'CG-20261008-001', 300, '片', 2, 48, 26),
+      ] },
+      { key: 'g2', date: '2026-10-13', supplier: '佛山美景建材', lines: [
+        L(6, 'C660', '600×600', 'CG-20261011-001', 600, '片', 4, 22, 5.2),
+        L(7, 'C661', '600×600', 'CG-20261011-001', 240, '片', 4, 22, 5.2),
+        L(8, 'W-12', '300×600 墙砖', 'CG-20261011-001', 900, '片', 10, 0, 2.1),
+        L(9, 'K30', '300×300 防滑', 'CG-20261011-001', 400, '片', 10, 16, 1.6),
+      ] },
+      { key: 'g3', date: '2026-10-13', supplier: '江西恒泰石材', lines: [
+        L(10, 'E1632', '岩板 1600×3200', 'CG-20261012-002', 6, '片', 1, 90, 380),
+        L(11, 'F918', '岩板 900×1800', 'CG-20261012-002', 4, '平方', 1, 60, 120),
+        L(12, 'F919', '岩板 900×1800', 'CG-20261012-002', 8, '平方', 1, 60, 120),
+      ] },
+      { key: 'g4', date: '2026-10-12', supplier: '佛山宏达陶瓷', lines: [
+        L(13, 'T200', '200×1200 木纹', '', 160, '片', 8, 24, 6.5),
+        L(14, 'T201', '200×1200 木纹', '', 80, '片', 8, 24, 6.5),
+      ] },
+    ],
+    fees: [{ name: '运费', amount: '1600' }, { name: '下车费', amount: '320' }], basis: 'weight', own: {}, pick: 'all',
+  },
+  one: {
+    hint: '只有 1 个编号，弹窗高度不变',
+    groups: [
+      { key: 'g1', date: '2026-10-13', supplier: '佛山宏达陶瓷', lines: [L(1, 'D715', '750×1500', 'CG-20261008-001', 300, '片', 2, 48, 26)] },
+    ],
+    fees: [{ name: '运费', amount: '450' }], basis: 'weight', own: {}, pick: 'all',
+  },
+  box: {
+    hint: '没有公共费用，物流按件收：E1632 20 元/件，F918 10 元/件——「按什么分」整块变灰',
+    groups: [
+      { key: 'g3', date: '2026-10-13', supplier: '江西恒泰石材', lines: [
+        L(10, 'E1632', '岩板 1600×3200', 'CG-20261012-002', 6, '片', 1, 90, 380),
+        L(11, 'F918', '岩板 900×1800', 'CG-20261012-002', 4, '平方', 1, 60, 120),
+      ] },
+    ],
+    fees: [], basis: 'box', own: { 10: { mode: 'rate', value: '20' }, 11: { mode: 'rate', value: '10' } }, pick: 'all',
+  },
+}
+const FEE_NAMES = ['运费', '下车费', '取货费', '物流费', '装车费']
+const LABEL = { weight: '按重量', box: '按件数', qty: '按数量', amount: '按货款' }
+const HINT = {
+  weight: '按每个编号本车重量的占比分。重量默认按规格算，和过磅有出入可以在右边表格里直接改。',
+  box: '按件数占比分（每件不论大小一样贵）。',
+  qty: '按数量占比分（片、平方……）。单位不一样的货混在一起时不建议用。',
+  amount: '按本车货款占比分（贵的货多分）。',
+}
+
+let S
+/* ── 历史记录演示数据（虚构）：lines 里 inNo 有值 = 已审核入库 ── */
+const HL = (code, supplier, spec, order, qty, unit, kg, share, own, unitFee, calc, inCost, inNo) => ({ code, supplier, spec, order, qty, unit, kg, share, own, unitFee, calc, inCost, inNo })
+let HISTORY = [
+  { id: 4, at: '2026-10-14 09:32', by: '张三', note: '粤E·8K312 王师傅', basis: 'weight', fees: [{ name: '运费', amount: 1600 }, { name: '下车费', amount: 320 }], pool: 1920, ownTotal: 0, booked: 1919.6, lines: [
+    HL('A801', '佛山宏达陶瓷', '800×800', 'CG-20261010-003', 700, '片', 4550, 293.96, 0, 0.42, 5.22, 5.22, 'RK-20261014-001'),
+    HL('B612', '佛山宏达陶瓷', '600×1200', 'CG-20261010-003', 600, '片', 9000, 503.94, 0, 0.84, 10.94, 10.94, 'RK-20261014-001'),
+    HL('C660', '佛山美景建材', '600×600', 'CG-20261011-001', 600, '片', 3300, 251.97, 0, 0.42, 5.62, null, null),
+    HL('K30', '佛山美景建材', '300×300', 'CG-20261011-001', 400, '片', 640, 67.19, 0, 0.17, 1.77, null, null),
+    HL('E1632', '江西恒泰石材', '1600×3200', 'CG-20261012-002', 6, '片', 540, 803.0, 0, 133.83, 513.83, null, null),
+  ] },
+  { id: 3, at: '2026-10-13 16:05', by: '李四', note: '', basis: 'weight', fees: [{ name: '运费', amount: 450 }], pool: 450, ownTotal: 0, booked: 450, lines: [
+    HL('D715', '佛山宏达陶瓷', '750×1500', 'CG-20261008-001', 300, '片', 7200, 450, 0, 1.5, 27.5, 28, 'RK-20261013-002'),
+  ] },
+  { id: 2, at: '2026-10-12 10:40', by: '张三', note: '物流按件收', basis: 'box', fees: [], pool: 0, ownTotal: 160, booked: 160, lines: [
+    HL('E1632', '江西恒泰石材', '1600×3200', 'CG-20261012-002', 6, '片', 540, 0, 120, 20, 400, 400, 'RK-20261012-003'),
+    HL('F918', '江西恒泰石材', '900×1800', 'CG-20261012-002', 4, '平方', 240, 0, 40, 10, 130, 130, 'RK-20261012-003'),
+  ] },
+  { id: 1, at: '2026-10-10 15:12', by: '李四', note: '试算，后来重算了', basis: 'amount', fees: [{ name: '运费', amount: 800 }], pool: 800, ownTotal: 0, booked: 800.2, lines: [
+    HL('T200', '佛山宏达陶瓷', '200×1200', '', 160, '片', 3840, 533.33, 0, 3.33, 9.83, null, null),
+    HL('T201', '佛山宏达陶瓷', '200×1200', '', 80, '片', 1920, 266.67, 0, 3.33, 9.83, null, null),
+  ] },
+]
+const H = { view: 'calc', sel: 4, q: '', status: 'all', note: '' }
+const statusOf = r => { const n = r.lines.filter(l => l.inNo).length; return n === 0 ? 'wait' : n === r.lines.length ? 'done' : 'part' }
+const STATUS_LABEL = { wait: '未入库', part: '部分入库', done: '已入库' }
+const chip = st => `<span class="chip ${st}">${STATUS_LABEL[st]}</span>`
+function toast(text) {
+  const el = document.createElement('div'); el.className = 'toast'; el.textContent = text
+  document.body.appendChild(el); setTimeout(() => el.remove(), 2200)
+}
+function toggleHistory() { H.view = H.view === 'calc' ? 'history' : 'calc'; render() }
+const $ = id => document.getElementById(id)
+const r2 = v => Math.round(v * 100) / 100
+const fix = (v, d = 2) => Number(v).toLocaleString('zh-CN', { minimumFractionDigits: d, maximumFractionDigits: d })
+const yuan = v => '¥' + fix(v)
+const int = v => Math.round(v).toLocaleString('zh-CN')
+const trim = v => String(r2(v))
+const boxes = l => r2(l.qty / l.perBox)
+const lines = () => S.groups.flatMap(g => g.lines.map(l => ({ ...l, group: g })))
+const chosen = () => lines().filter(l => S.selected.includes(l.id))
+const systemKg = l => (l.kgPerBox > 0 ? boxes(l) * l.kgPerBox : null)
+const weightOf = l => S.manualKg[l.id] ?? systemKg(l)
+const basisValue = (l, b = S.basis) => b === 'weight' ? weightOf(l) : b === 'box' ? boxes(l) : b === 'qty' ? l.qty : l.qty * l.price
+const ownOf = l => S.own[l.id] ?? { mode: 'none', value: '' }
+const ownAmount = l => { const o = ownOf(l); const v = Number(o.value) || 0; return o.mode === 'fixed' ? v : o.mode === 'rate' ? v * boxes(l) : 0 }
+
+function load(name) {
+  const s = SCENES[name]
+  S = { scene: name, step: 2, groups: s.groups, selected: s.groups.flatMap(g => g.lines.map(l => l.id)),
+    fees: JSON.parse(JSON.stringify(s.fees)), basis: s.basis, own: JSON.parse(JSON.stringify(s.own)), manualKg: {} }
+  $('sceneHint').textContent = s.hint
+  render()
+}
+
+/** 同 domain/freightAllocation.ts：公共费用按分分配，零头给最后一行 */
+function compute() {
+  const ls = chosen()
+  const feeErr = S.fees.some(f => f.amount !== '' && !(Number(f.amount) >= 0))
+  const pool = r2(S.fees.reduce((s, f) => s + (Number(f.amount) > 0 ? Number(f.amount) : 0), 0))
+  const vals = ls.map(l => basisValue(l))
+  const missing = pool > 0 ? ls.filter((l, i) => vals[i] == null) : []
+  const sum = vals.reduce((s, v) => s + (v || 0), 0)
+  let left = Math.round(pool * 100)
+  const rows = ls.map((l, i) => {
+    let share = 0
+    if (pool > 0 && sum > 0 && !missing.length) {
+      share = i === ls.length - 1 ? left : Math.round(pool * 100 * ((vals[i] || 0) / sum))
+      left -= share
+    }
+    share /= 100
+    const own = r2(ownAmount(l))
+    const total = r2(share + own)
+    return { l, ratio: sum ? (vals[i] || 0) / sum : 0, share, own, total, unitFee: l.qty > 0 ? r2(total / l.qty) : 0 }
+  })
+  const ownTotal = r2(rows.reduce((s, r) => s + r.own, 0))
+  const allocated = r2(rows.reduce((s, r) => s + r.total, 0))
+  const booked = r2(rows.reduce((s, r) => s + r.unitFee * r.l.qty, 0))
+  let problem = ''
+  if (!ls.length) problem = '没有选货，回第 ① 步勾货'
+  else if (feeErr) problem = '公共费用不能是负数：抹零、优惠不进成本'
+  else if (missing.length) problem = S.basis === 'weight' ? `${missing.map(l => l.code).join('、')} 没有重量，在表格里填上才能按重量分` : `${missing.map(l => l.code).join('、')} 缺${LABEL[S.basis].slice(1)}，换一种分法`
+  return { rows, pool, ownTotal, total: r2(pool + ownTotal), allocated, booked, problem }
+}
+
+/** 本车合计：件数、数量（按单位分开）、重量（已知 + 缺几个）、货款 */
+function totals(ls) {
+  const kgKnown = ls.reduce((s, l) => s + (weightOf(l) ?? 0), 0)
+  const noKg = ls.filter(l => weightOf(l) == null).length
+  const byUnit = {}
+  for (const l of ls) byUnit[l.unit] = r2((byUnit[l.unit] ?? 0) + l.qty)
+  return {
+    boxes: r2(ls.reduce((s, l) => s + boxes(l), 0)), kg: kgKnown, noKg, byUnit,
+    qtyText: Object.entries(byUnit).map(([u, q]) => `${q.toLocaleString('zh-CN')}${u}`).join(' + '),
+    amount: r2(ls.reduce((s, l) => s + l.qty * l.price, 0)),
+    suppliers: [...new Set(ls.map(l => l.group.supplier))],
+    orders: new Set(ls.map(l => l.order || `直发${l.id}`)).size,
+  }
+}
+const kgText = t => t.noKg ? `${int(t.kg)} kg · 缺 ${t.noKg} 个` : `${int(t.kg)} kg`
+
+function render() {
+  $('histBtn').className = 'hd-hist' + (H.view === 'history' ? ' on' : '')
+  $('histBtn').innerHTML = H.view === 'history' ? '‹ 返回计算' : `历史记录 <span class="cnt tnum">${HISTORY.length}</span>`
+  if (H.view === 'history') { renderHistory(); return }
+  $('steps').style.display = ''
+  
+/* ── 采用：填入入库单价，同时存一条历史记录 ── */
+function applyAndSave() {
+  const c = compute()
+  const now = new Date()
+  const pad = n => String(n).padStart(2, '0')
+  const rec = {
+    id: Math.max(0, ...HISTORY.map(r => r.id)) + 1,
+    at: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`,
+    by: '张三', note: H.note, basis: S.basis,
+    fees: S.fees.filter(f => f.amount !== '').map(f => ({ name: f.name, amount: Number(f.amount) })),
+    pool: c.pool, ownTotal: c.ownTotal, booked: c.booked,
+    lines: c.rows.map(r => {
+      const calc = r2(r.l.price + r.l.feeRate + r.unitFee)
+      return HL(r.l.code, r.l.group.supplier, r.l.spec, r.l.order, r.l.qty, r.l.unit, weightOf(r.l), r.share, r.own, r.unitFee, calc, null, null)
+    }),
+  }
+  HISTORY.unshift(rec)
+  H.sel = rec.id
+  H.note = ''
+  $('noteBox')?.remove()
+  render()
+  toast(`已填入 ${c.rows.length} 行的入库成本单价，已存进历史记录`)
+}
+
+/* 模拟审核入库：第一条没入完的记录里，下一家供货商的货标成已入库 */
+function simulateInbound() {
+  const rec = HISTORY.find(r => statusOf(r) !== 'done')
+  if (!rec) { toast('历史记录都已入库'); return }
+  const sup = rec.lines.find(l => !l.inNo).supplier
+  const no = 'RK-20261014-0' + String(10 + rec.id)
+  rec.lines.forEach(l => { if (!l.inNo && l.supplier === sup) { l.inNo = no; l.inCost = l.calc } })
+  H.sel = rec.id
+  render()
+  toast(`${sup} 那一车已审核入库：${no}`)
+}
+
+/* ── 历史视图：左列表、右明细 ── */
+function filteredHistory() {
+  const q = H.q.trim().toLowerCase()
+  return HISTORY.filter(r => (H.status === 'all' || statusOf(r) === H.status)
+    && (!q || r.note.toLowerCase().includes(q) || r.lines.some(l => l.code.toLowerCase().includes(q) || l.supplier.includes(q))))
+}
+function renderHistory() {
+  $('steps').style.display = 'none'
+  $('hdDesc').style.display = 'none'
+  const counts = { all: HISTORY.length, wait: 0, part: 0, done: 0 }
+  HISTORY.forEach(r => counts[statusOf(r)]++)
+  $('side').innerHTML = `
+    <div class="h-filter">
+      <input class="in" placeholder="搜编号、供货商、备注" value="${H.q}" oninput="H.q=this.value;renderHistoryList()">
+      <div class="seg">${['all', 'wait', 'part', 'done'].map(k => `<button class="${H.status === k ? 'on' : ''}" onclick="H.status='${k}';renderHistory()">${k === 'all' ? '全部' : STATUS_LABEL[k]} ${counts[k]}</button>`).join('')}</div>
+    </div>
+    <div class="h-list" id="hList"></div>`
+  renderHistoryList()
+}
+function renderHistoryList() {
+  const list = filteredHistory()
+  if (!list.some(r => r.id === H.sel)) H.sel = list[0]?.id ?? null
+  $('hList').innerHTML = list.length ? list.map(r => {
+    const sups = [...new Set(r.lines.map(l => l.supplier))]
+    return `<button class="h-item ${r.id === H.sel ? 'on' : ''}" onclick="H.sel=${r.id};renderHistoryList()">
+      <span class="r1"><span class="tnum">${r.at.slice(5)}</span><span class="grow"></span>${chip(statusOf(r))}</span>
+      <span class="r2">${sups.join(' + ')}</span>
+      <span class="r3 tnum">${r.lines.length} 个编号 · ${r.pool > 0 ? LABEL[r.basis] : '只有单独费用'} · ${yuan(r2(r.pool + r.ownTotal))}${r.note ? ' · ' + r.note : ''}</span>
+    </button>`
+  }).join('') : '<div class="h-empty">没有匹配的记录</div>'
+  renderHistoryDetail()
+}
+function renderHistoryDetail() {
+  const r = HISTORY.find(x => x.id === H.sel)
+  if (!r) {
+    $('main').innerHTML = '<div class="h-empty" style="margin:auto">还没有分摊记录。算完点「采用」就会存一条。</div>'
+    $('foot').innerHTML = '<span class="grow"></span><button class="btn" onclick="toggleHistory()">‹ 返回计算</button>'
+    return
+  }
+  const st = statusOf(r)
+  const orders = [...new Set(r.lines.map(l => l.inNo).filter(Boolean))]
+  const multi = new Set(r.lines.map(l => l.supplier)).size > 1
+  const doneN = r.lines.filter(l => l.inNo).length
+  $('main').innerHTML = `
+    <div class="main-hd">
+      <b class="tnum">${r.at}</b><span class="xs muted">${r.by} 采用</span>${chip(st)}
+      <span class="xs muted">${doneN}/${r.lines.length} 个编号已入库</span>
+      <span class="grow"></span>
+      ${st === 'wait'
+        ? `<button class="btn danger" style="height:26px;font-size:var(--fui-fs-xs)" onclick="delRecord(${r.id})">删除这条记录</button>`
+        : '<span class="xs muted" title="已有货入库的记录是入库成本的依据">已有货入库，不能删</span>'}
+    </div>
+    <div class="h-sum">
+      <div class="stat-box"><div class="lbl">公共费用</div><div class="val tnum">${yuan(r.pool)}</div><div class="sub">${r.fees.length ? r.fees.map(f => `${f.name} ${fix(f.amount)}`).join(' · ') : '无'}</div></div>
+      <div class="stat-box"><div class="lbl">分法</div><div class="val">${r.pool > 0 ? LABEL[r.basis] : '—'}</div><div class="sub">${r.pool > 0 ? '公共费用按此比例分' : '只有单独费用'}</div></div>
+      <div class="stat-box"><div class="lbl">本车费用</div><div class="val tnum">${yuan(r2(r.pool + r.ownTotal))}</div><div class="sub">公共 ${fix(r.pool)} + 单独 ${fix(r.ownTotal)}</div></div>
+      <div class="stat-box"><div class="lbl">入库单</div><div class="val tnum">${orders.length ? orders.length + ' 张' : '—'}</div><div class="sub" title="${orders.join('、')}">${orders.length ? orders.join('、') : '还没审核入库'}</div></div>
+    </div>
+    <div class="h-note">
+      <span class="lbl">备注</span>
+      <textarea placeholder="车牌、司机、物流公司、过磅单号…" onchange="saveNote(${r.id}, this.value)">${r.note}</textarea>
+      <span class="lbl xs saved" id="noteSaved"></span>
+    </div>
+    <div class="main-scroll">
+      <table>
+        <thead><tr>
+          <th>编号</th><th class="r">数量</th><th class="r">重量 kg</th><th class="r">公共分摊</th><th class="r">单独费用</th>
+          <th class="r">每单位分摊</th><th class="r">分摊算出单价</th><th class="r cost-col">实际入库单价</th><th>入库单</th>
+        </tr></thead>
+        <tbody>${r.lines.map(l => {
+          const changed = l.inCost != null && l.inCost !== l.calc
+          return `<tr>
+            <td class="code-cell"><span class="code tnum">${l.code}</span>${multi ? `<span class="tag">${l.supplier}</span>` : ''}<div class="xs muted">${[l.spec, l.order || '调货记录'].join(' · ')}</div></td>
+            <td class="r tnum">${l.qty}${l.unit}</td>
+            <td class="r tnum">${l.kg == null ? '—' : int(l.kg)}</td>
+            <td class="r tnum">${r.pool > 0 ? fix(l.share) : '—'}</td>
+            <td class="r tnum">${l.own ? fix(l.own) : '—'}</td>
+            <td class="r tnum unit"><b>${fix(l.unitFee)}</b><span class="muted">/${l.unit}</span></td>
+            <td class="r tnum">${fix(l.calc)}</td>
+            <td class="r tnum cost-col">${l.inCost == null ? '<span class="muted">—</span>' : `<b>${fix(l.inCost)}</b>${changed ? '<div class="xs changed">入库时改过</div>' : ''}`}</td>
+            <td>${l.inNo ? `<a class="link tnum" href="javascript:void 0" title="打开入库单">${l.inNo}</a>` : '<span class="xs muted">未入库</span>'}</td>
+          </tr>`
+        }).join('')}</tbody>
+        <tfoot><tr>
+          <td>合计 ${r.lines.length} 个编号</td><td></td>
+          <td class="r tnum">${int(r.lines.reduce((s, l) => s + (l.kg ?? 0), 0))}</td>
+          <td class="r tnum">${fix(r.pool)}</td><td class="r tnum">${fix(r.ownTotal)}</td>
+          <td class="r tnum"><span class="sub xs">记进成本 ${fix(r.booked)}</span></td><td></td><td class="cost-col"></td><td></td>
+        </tr></tfoot>
+      </table>
+    </div>`
+  $('foot').innerHTML = `<span class="xs muted">数字是采用时的计算结果，只读；备注随时能改</span><span class="grow"></span><button class="btn" onclick="toggleHistory()">‹ 返回计算</button>`
+}
+function saveNote(id, value) {
+  HISTORY.find(r => r.id === id).note = value
+  renderHistoryList()
+  $('noteSaved').textContent = '已保存'
+}
+function delRecord(id) {
+  if (!confirm('删除这条分摊记录？只删记录，不影响已经填进卡片的入库单价。')) return
+  HISTORY = HISTORY.filter(r => r.id !== id)
+  render()
+  toast('已删除')
+}
+
+document.querySelectorAll('#sceneSeg button').forEach(b => b.classList.toggle('on', b.dataset.s === S.scene))
+  document.querySelectorAll('#stepSeg button').forEach(b => b.classList.toggle('on', Number(b.dataset.step) === S.step))
+  $('steps').innerHTML = `
+    <span class="step ${S.step === 1 ? 'on' : 'done'}" onclick="S.step=1;render()"><i>${S.step === 1 ? '1' : '✓'}</i>选这一车的货</span>
+    <span class="bar"></span>
+    <span class="step ${S.step === 2 ? 'on' : ''}" onclick="if(chosen().length){S.step=2;render()}"><i>2</i>录费用、计算</span>`
+  const t = totals(chosen())
+  const hd = $('hdDesc')
+  if (S.step === 2 && t.suppliers.length) {
+    hd.textContent = t.suppliers.join(' + ')
+    hd.style.display = ''
+  } else {
+    hd.style.display = 'none'
+  }
+  if (S.step === 1) renderPick(); else renderCalc()
+}
+
+/* ── ① 选货 ── */
+function renderPick() {
+  const ls = chosen()
+  const allCount = lines().length
+  const t = totals(ls)
+  $('side').innerHTML = `
+    <div class="side-card">
+      <div class="blk-t">这一车汇总</div>
+      <div class="stat-grid">
+        <div class="stat-box"><div class="lbl">已选编号</div><div class="val tnum">${ls.length} <span class="xs muted" style="font-weight:400">/ ${allCount}</span></div></div>
+        <div class="stat-box"><div class="lbl">总件数</div><div class="val tnum">${trim(t.boxes)}</div></div>
+      </div>
+      <div class="kv"><span>供货商</span><b class="tnum">${t.suppliers.length} 家</b></div>
+      <div class="kv"><span>来源单据</span><b class="tnum">${t.orders} 张</b></div>
+      <div class="kv"><span>预估总重</span><b class="tnum ${t.noKg ? 'warn' : ''}">${ls.length ? kgText(t) : '—'}</b></div>
+      ${t.noKg ? `<div class="xs warn" style="margin-top:6px;padding:6px 8px;background:var(--fui-warning-bg);border-radius:var(--fui-radius-sm)">⚠ ${t.noKg} 个编号规格没录重量，按重量分时要手填</div>` : ''}
+    </div>
+    <div class="xs muted" style="padding:0 4px">${t.suppliers.length ? '已含：' + t.suppliers.join('、') : '从右边勾出同一车拉回来的货，可以跨供货商、跨卡片自由组合。'}</div>`
+
+  const prevScroll = document.querySelector('.pick')?.scrollTop ?? 0
+  $('main').innerHTML = `
+    <div class="main-hd">
+      <b>待审核的货</b><span class="xs muted">勾出同一车拉回来的</span>
+      <span class="grow"></span>
+      ${ls.length < allCount ? `<button class="link" onclick="S.selected=lines().map(l=>l.id);render()">全选全部 (${allCount})</button>` : ''}
+    </div>
+    <div class="pick">${S.groups.map(g => {
+      const on = g.lines.filter(l => S.selected.includes(l.id)).length
+      return `<div class="card ${on ? 'picked' : ''}">
+        <label class="card-hd"><input type="checkbox" data-gkey="${g.key}" ${on === g.lines.length ? 'checked' : ''} onchange="toggleGroup('${g.key}')">
+          <b>${g.supplier}</b><span class="muted tnum xs">${g.date}</span><span class="grow"></span><span class="xs muted">已选 ${on}/${g.lines.length} 个编号</span></label>
+        ${g.lines.map(l => {
+          const picked = S.selected.includes(l.id)
+          return `<label class="line ${picked ? 'on' : ''}"><input type="checkbox" ${picked ? 'checked' : ''} onchange="toggleLine(${l.id})">
+          <b class="tnum code">${l.code}</b><span class="grow xs muted">${[l.spec, l.order || '调货记录'].join(' · ')}</span>
+          <span class="tnum">${trim(boxes(l))}件</span><span class="tnum muted q">${l.qty}${l.unit}</span></label>`
+        }).join('')}
+      </div>`
+    }).join('')}</div>`
+
+  // 设置半选状态并还原滚动位置
+  S.groups.forEach(g => {
+    const on = g.lines.filter(l => S.selected.includes(l.id)).length
+    const cb = document.querySelector(`input[data-gkey="${g.key}"]`)
+    if (cb) cb.indeterminate = on > 0 && on < g.lines.length
+  })
+  const pickEl = document.querySelector('.pick')
+  if (pickEl) pickEl.scrollTop = prevScroll
+
+  $('foot').innerHTML = `
+    ${ls.length ? '<button class="btn text" onclick="S.selected=[];render()">清空重来</button>' : ''}
+    <span class="grow"></span>
+    <button class="btn">取消</button>
+    <button class="btn primary" ${ls.length ? '' : 'disabled'} onclick="S.step=2;render()">下一步：录费用 →</button>`
+}
+function toggleLine(id) { S.selected = S.selected.includes(id) ? S.selected.filter(x => x !== id) : [...S.selected, id]; render() }
+function toggleGroup(key) {
+  const ids = S.groups.find(g => g.key === key).lines.map(l => l.id)
+  const all = ids.every(id => S.selected.includes(id))
+  S.selected = all ? S.selected.filter(id => !ids.includes(id)) : [...new Set([...S.selected, ...ids])]
+  render()
+}
+
+/* ── ② 录费用、计算 ── */
+function renderCalc() {
+  $('side').innerHTML = `
+    <div class="side-card">
+      <div class="blk-t"><span class="no">1</span>公共费用<span class="grow"></span></div>
+      <div id="feeRows"></div>
+      <button class="btn-add-fee" onclick="S.fees.push({name:'运费',amount:''});renderCalc()">+ 加一项费用</button>
+      <datalist id="feeNames">${FEE_NAMES.map(n => `<option value="${n}">`).join('')}</datalist>
+      <div class="fee-sum"><span class="muted">公共费用合计</span><b class="tnum" id="poolSum"></b></div>
+    </div>
+    <div id="basisBox"></div>
+    <div id="resultBox"></div>`
+  $('feeRows').innerHTML = S.fees.length ? S.fees.map((f, i) => `
+    <div class="fee">
+      <input class="in" list="feeNames" value="${f.name}" placeholder="名称" onchange="S.fees[${i}].name=this.value">
+      <div class="fee-amt-wrap">
+        <input class="in r tnum" id="fee${i}" value="${f.amount}" placeholder="0.00" inputmode="decimal" oninput="S.fees[${i}].amount=this.value;renderLive()">
+      </div>
+      <button class="x" title="删掉这一项" onclick="S.fees.splice(${i},1);renderCalc()">×</button>
+      <div class="fee-err" id="feeErr${i}"></div>
+    </div>`).join('') : '<div class="xs muted" style="margin-bottom:8px;padding:6px 8px;background:var(--fui-neutral-bg-2);border-radius:var(--fui-radius-sm)">没有公共费用。只按编号各收各的就留空，在右边每行填「单独费用」。</div>'
+  $('foot').innerHTML = `
+    <button class="btn" onclick="S.step=1;render()">‹ 上一步</button>
+    <span class="grow"></span>
+    <button class="btn">取消</button>
+    <button class="btn primary" id="applyBtn" onclick="applyAndSave()">采用，填入入库单价</button>`
+  renderLive()
+}
+
+function renderLive() {
+  const c = compute()
+  const ls = chosen()
+  const t = totals(ls)
+  S.fees.forEach((f, i) => {
+    const bad = f.amount !== '' && !(Number(f.amount) >= 0)
+    $('fee' + i)?.classList.toggle('err', bad)
+    if ($('feeErr' + i))$('feeErr' + i).textContent = bad ? '不能是负数：抹零、优惠不进成本' : ''
+  })
+  $('poolSum').textContent = yuan(c.pool)
+
+  // ② 按什么分
+  const idle = c.pool <= 0
+  $('basisBox').innerHTML = `
+    <div class="basis ${idle ? 'idle' : ''}">
+      <div class="basis-hd">
+        <div class="t"><span class="no">2</span>公共费用按什么分</div>
+        ${idle ? '<span class="xs muted">无公共费用</span>' : ''}
+      </div>
+      <div class="basis-opts" role="radiogroup" aria-label="分摊依据">
+        ${['weight', 'box', 'qty', 'amount'].map(b => `
+          <button class="opt ${S.basis === b ? 'on' : ''}" role="radio" aria-checked="${S.basis === b}" title="${HINT[b]}" onclick="S.basis='${b}';renderLive()">${LABEL[b]}</button>`).join('')}
+      </div>
+    </div>`
+
+  // ③ 核对
+  $('resultBox').innerHTML = c.problem ? `<div class="side-card"><div class="blk-t"><span class="no">3</span>核对</div><div class="result bad">${c.problem}</div></div>` : `
+    <div class="side-card">
+      <div class="blk-t"><span class="no">3</span>核对</div>
+      <div class="result ok">
+        <div class="kv"><span>本车费用</span><b class="tnum">${yuan(c.total)}</b></div>
+        <div class="kv muted xs" style="padding-top:0"><span>公共 ${yuan(c.pool)} + 单独 ${yuan(c.ownTotal)}</span></div>
+        <div class="kv" style="margin-top:4px"><span>已分到编号</span><b class="tnum">${yuan(c.allocated)}</b></div>
+        <div class="kv"><span>按每单位到分记进成本</span><b class="tnum">${yuan(c.booked)}</b></div>
+        ${r2(c.booked - c.total) ? `<div class="xs tail-badge"><span>四舍五入尾差</span><span class="tnum">${c.booked > c.total ? '+' : '−'}${yuan(Math.abs(r2(c.booked - c.total)))}</span></div>` : ''}
+      </div>
+    </div>`
+  $('applyBtn').disabled = !!c.problem
+  if (!$('noteBox')) {
+    const box = document.createElement('div'); box.id = 'noteBox'; box.className = 'side-card'
+    box.innerHTML = `<div class="blk-t">备注 <span class="xs muted" style="font-weight:400">采用时一起存进历史记录</span></div>
+      <textarea class="note-in" placeholder="车牌、司机、物流公司、过磅单号…" oninput="H.note=this.value">${H.note}</textarea>`
+    $('side').appendChild(box)
+  }
+
+  // 记录右侧表格当前滚动条位置，防止重绘跳回顶部
+  const prevScrollTop = document.querySelector('.main-scroll')?.scrollTop ?? 0
+  const prevScrollLeft = document.querySelector('.main-scroll')?.scrollLeft ?? 0
+
+  // 右边表格
+  const multi = t.suppliers.length > 1
+  const hl = col => (!idle && (S.basis === col || (S.basis === 'amount' && col === 'price'))) ? 'basis-col' : ''
+  const th = (col, text) => `<th class="r ${hl(col)}">${text}${hl(col) ? '<span class="basis-pill">分摊依据</span>' : ''}</th>`
+  const singleUnit = Object.keys(t.byUnit).length === 1
+  $('main').innerHTML = `
+    <div class="main-hd">
+      <b>这一车的货</b><span class="xs muted">${ls.length} 个编号 · 编号自己的费用（单独取货费、按件计价的物流费）填在「单独费用」</span>
+      <span class="grow"></span><button class="link" onclick="S.step=1;render()">‹ 回去增减货</button>
+    </div>
+    <div class="main-scroll">
+      <table>
+        <thead><tr>
+          <th>编号</th>${th('box', '件数')}${th('qty', '数量')}${th('weight', '重量 kg')}
+          <th class="r">公共分摊</th><th>单独费用</th><th class="r">每单位分摊</th>
+          ${th('price', '进价')}<th class="r cost-col">入库单价</th>
+        </tr></thead>
+        <tbody>${c.rows.map(r => {
+          const l = r.l, o = ownOf(l), sys = systemKg(l), manual = S.manualKg[l.id] != null, w = weightOf(l)
+          const kgCell = S.basis === 'weight'
+            ? `<input class="in r tnum kg ${w == null && c.pool > 0 ? 'need' : ''} ${manual ? 'edited' : ''}" value="${w == null ? '' : Math.round(w * 10) / 10}" placeholder="手填"
+                 title="${sys == null ? '规格里没录每件重量，填本车这个编号的总重量' : '系统按规格算的重量，和过磅有出入可以直接改'}" onchange="setKg(${l.id}, this.value)">
+               ${manual && sys != null ? `<div class="xs muted">系统 ${int(sys)} · <button class="link xs" onclick="setKg(${l.id}, '')">恢复</button></div>` : sys == null ? '<div class="xs warn">规格没录重量</div>' : ''}`
+            : `${w == null ? '<span class="muted">—</span>' : int(w)}${manual ? '<div class="xs muted">手改过</div>' : ''}`
+          const cost = r2(l.price + l.feeRate + r.unitFee)
+          return `<tr>
+            <td class="code-cell"><span class="code tnum">${l.code}</span>${multi ? `<span class="tag">${l.group.supplier}</span>` : ''}<div class="xs muted">${[l.spec, l.order || '调货记录'].join(' · ')}</div></td>
+            <td class="r tnum ${hl('box')}">${trim(boxes(l))}件</td>
+            <td class="r tnum ${hl('qty')}">${l.qty}${l.unit}</td>
+            <td class="r tnum ${hl('weight')}">${kgCell}</td>
+            <td class="r tnum">${c.pool > 0 ? `${fix(r.share)}<div class="xs muted">占 ${(r.ratio * 100).toFixed(1)}%</div>` : '<span class="muted">—</span>'}</td>
+            <td><div class="own ${o.mode !== 'none' ? 'active' : ''}">
+              <select onchange="setOwn(${l.id}, this.value, null)">
+                <option value="none" ${o.mode === 'none' ? 'selected' : ''}>无</option>
+                <option value="fixed" ${o.mode === 'fixed' ? 'selected' : ''}>固定</option>
+                <option value="rate" ${o.mode === 'rate' ? 'selected' : ''}>每件</option>
+              </select>
+              <input class="r tnum" value="${o.value}" placeholder="${o.mode === 'rate' ? '元/件' : '金额'}" inputmode="decimal" onchange="setOwn(${l.id}, null, this.value)">
+            </div>${o.mode === 'rate' && r.own ? `<div class="xs muted tnum" style="margin-top:2px">${trim(boxes(l))}件 × ${o.value} = ${fix(r.own)}</div>` : ''}</td>
+            <td class="r tnum unit"><b>${fix(r.unitFee)}</b><span class="muted">/${l.unit}</span><div class="xs muted">${fix(r.total)} ÷${l.qty}</div></td>
+            <td class="r tnum ${hl('price')}">${fix(l.price)}${S.basis === 'amount' && !idle ? `<div class="xs muted">货款 ${fix(l.qty * l.price)}</div>` : ''}</td>
+            <td class="r tnum cost-col"><b>${fix(cost)}</b>${l.feeRate ? `<div class="xs muted">含上车 ${fix(l.feeRate)}</div>` : ''}</td>
+          </tr>`
+        }).join('')}</tbody>
+        <tfoot><tr>
+          <td>合计 ${ls.length} 个编号</td>
+          <td class="r tnum ${hl('box')}">${trim(t.boxes)}件</td>
+          <td class="r tnum ${hl('qty')}">${singleUnit ? t.qtyText : `<span class="sub xs mixed">${t.qtyText}</span>`}</td>
+          <td class="r tnum ${hl('weight')}">${int(t.kg)}${t.noKg ? `<div class="sub xs warn">缺 ${t.noKg} 个</div>` : ''}</td>
+          <td class="r tnum">${fix(c.pool)}</td>
+          <td class="r tnum">${fix(c.ownTotal)}</td>
+          <td class="r tnum"><span class="sub xs">共 ${fix(c.allocated)}</span></td>
+          <td class="r tnum ${hl('price')}">${S.basis === 'amount' && !idle ? `<span class="sub xs">货款 ${fix(t.amount)}</span>` : ''}</td>
+          <td class="cost-col"></td>
+        </tr></tfoot>
+      </table>
+    </div>`
+
+  const scrollEl = document.querySelector('.main-scroll')
+  if (scrollEl) {
+    scrollEl.scrollTop = prevScrollTop
+    scrollEl.scrollLeft = prevScrollLeft
+  }
+}
+function setKg(id, value) {
+  const l = chosen().find(x => x.id === id)
+  const kg = Number(value)
+  if (!(kg > 0) || kg === systemKg(l)) delete S.manualKg[id]
+  else S.manualKg[id] = kg
+  renderLive()
+}
+/** 输入框一直显示：选「无」时直接填金额，自动当作固定金额；改回「无」清空金额 */
+function setOwn(id, mode, value) {
+  const o = ownOf({ id })
+  let next = mode ?? o.mode
+  if (mode == null && next === 'none' && String(value).trim() !== '') next = 'fixed'
+  S.own[id] = { mode: next, value: next === 'none' ? '' : (value ?? o.value) }
+  renderLive()
+}
+
+document.querySelectorAll('#sceneSeg button').forEach(b => b.onclick = () => load(b.dataset.s))
+document.querySelectorAll('#stepSeg button').forEach(b => b.onclick = () => { S.step = Number(b.dataset.step); render() })
+const q = new URLSearchParams(location.search)
+load(q.get('s') || 'many')
+if (q.get('step') === '1') { S.step = 1; render() }
+if (q.get('view') === 'history') { H.view = 'history'; render() }
+</script>
+</body>
+</html>

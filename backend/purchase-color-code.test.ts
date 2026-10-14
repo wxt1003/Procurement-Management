@@ -4,12 +4,14 @@ import path from 'node:path'
 import Database from 'better-sqlite3'
 import {
   createGoods,
+  createSupplier,
   createPurchase,
   createPurchaseOrder,
   getPurchaseOrder,
   getPurchases,
   openAppDatabase,
   updatePurchase,
+  openPurchaseOrder,
   updatePurchaseOrder,
   type AppDatabase,
 } from './db'
@@ -79,14 +81,21 @@ try {
   assert.equal(order.items[1].colorCode, '')
   assert.equal(getPurchaseOrder(db, order.id).items[0].colorCode, 'D1')
 
-  // ── 写入点 4：采购单明细 UPDATE（编辑已有行）─────────────────────────
-  const edited = updatePurchaseOrder(db, order.id, {
-    date: '2026-09-08', supplierId: 0, supplierName: '张老板',
+  // ── 写入点 4：草稿改色号后开单（已开单的采购单 2026-10-14 起锁定，改明细只能在草稿里）──
+  // 草稿必须选供货商
+  const draftSupplier = createSupplier(db, { name: '张老板', type: '厂家' })
+  const draftOrder = createPurchaseOrder(db, {
+    date: '2026-09-08', supplierId: draftSupplier.id, supplierName: '张老板', draft: true,
+    items: [{ goodsId: goods.id, code: 'A-1', spec: '600x1200', colorCode: 'D1', unit: '片', qty: 200, price: 30 }],
+  })
+  updatePurchaseOrder(db, draftOrder.id, {
+    date: '2026-09-08', supplierId: draftSupplier.id, supplierName: '张老板',
     items: [
-      { id: order.items[0].id, goodsId: goods.id, code: 'A-1', spec: '600x1200', colorCode: 'E5', unit: '片', qty: 200, price: 30 },
-      { id: order.items[1].id, goodsId: goods.id, code: 'A-1', spec: '600x1200', colorCode: 'F6', unit: '片', qty: 50, price: 30 },
+      { goodsId: goods.id, code: 'A-1', spec: '600x1200', colorCode: 'E5', unit: '片', qty: 200, price: 30 },
+      { goodsId: goods.id, code: 'A-1', spec: '600x1200', colorCode: 'F6', unit: '片', qty: 50, price: 30 },
     ],
   })
+  const edited = openPurchaseOrder(db, draftOrder.id)
   assert.equal(edited.items[0].colorCode, 'E5')
   assert.equal(edited.items[1].colorCode, 'F6')
 

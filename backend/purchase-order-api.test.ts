@@ -111,8 +111,8 @@ async function main() {
     const purchases = await readResponse(await fetch(`${server.baseUrl}/api/purchases`, { headers }))
     assert.equal(purchases.data.total, 0, '采购单明细不能出现在直发进货列表')
 
-    // ── 改单与删单 ──
-    const updated = await readResponse(await fetch(`${server.baseUrl}/api/purchase-orders/${orderId}`, {
+    // ── 已开单的采购单锁定（2026-10-14）：改单被拦下，只能提货、付款 ──
+    const updated = await fetch(`${server.baseUrl}/api/purchase-orders/${orderId}`, {
       method: 'PUT',
       headers,
       body: JSON.stringify({
@@ -120,12 +120,13 @@ async function main() {
         supplierName: '李老板',
         items: detail.data.items.map((item: any) => ({ ...item, qty: item.code === 'A' ? 120 : item.qty })),
       }),
-    }))
-    assert.equal(updated.data.totalQty, 220)
+    })
+    assert.equal(updated.status, 422)
+    assert.match(String((await readResponse(updated)).error?.message ?? ''), /已开单/)
 
     const filledStats = await readResponse(await fetch(`${server.baseUrl}/api/purchase-orders/stats`, { headers }))
     assert.equal(filledStats.data.totalOrders, 1)
-    assert.equal(filledStats.data.pendingQty, 170)
+    assert.equal(filledStats.data.pendingQty, 150, '开单量没被改，仍是 200 − 已提 50')
 
     // 已开单的不能删，只能作废；付过款的先把已付更正为 0
     const removed = await fetch(`${server.baseUrl}/api/purchase-orders/${orderId}`, { method: 'DELETE', headers })
